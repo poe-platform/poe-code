@@ -149,6 +149,11 @@ pub(super) fn write(
                 ("video", _) => b"V_MPEG4/ISO/AVC",
                 ("audio", b"wvpk") => b"A_WAVPACK4",
                 ("audio", _) if audio.clear_samples => b"A_AAC",
+                ("audio", _) if original.is_some_and(|t| t.codec_id.starts_with("A_PCM/")) => {
+                    original.unwrap().codec_id.as_bytes()
+                }
+                ("audio", b"\x01\0\0\0") => b"A_PCM/INT/LIT",
+                ("audio", b"\x03\0\0\0") => b"A_PCM/FLOAT/IEEE",
                 ("audio", b"vorb") => b"A_VORBIS",
                 ("audio", b"Opus") => b"A_OPUS",
                 ("audio", b"fLaC") => b"A_FLAC",
@@ -257,7 +262,7 @@ pub(super) fn write(
                     })
                     .unwrap_or_else(|| {
                         (
-                            if fourcc == b"wvpk" {
+                            if matches!(fourcc, b"wvpk" | b"\x01\0\0\0" | b"\x03\0\0\0") {
                                 t.scale
                             } else {
                                 u32_at(entry, 24) >> 16

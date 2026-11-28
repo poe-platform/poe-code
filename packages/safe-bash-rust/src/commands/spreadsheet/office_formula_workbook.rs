@@ -519,8 +519,6 @@ pub(in crate::commands) fn cache(
         calc.work = work;
         calc.sheets = names;
         calc.matrices.clear();
-        calc.cleared.clear();
-        calc.iterated.clear();
         for coord in &affected {
             calc.results.remove(coord);
         }

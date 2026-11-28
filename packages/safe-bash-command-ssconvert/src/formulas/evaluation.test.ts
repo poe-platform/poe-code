@@ -46,13 +46,13 @@ it("uses cached values for noniterative cycles and bounded iterations for self r
     { row: 0, column: 0, formula: "=A1+1", formulaDirty: true, value: n(0) }
   ] }] };
   expect(recalculateWorkbook({ ...book, iteration: { ...book.iteration!, enabled: false } }, context).sheets[0]!.cells[0]!.value).toEqual(n(1));
-  expect(recalculateWorkbook(book, context).sheets[0]!.cells[0]!.value).toEqual(n(2));
+  expect(recalculateWorkbook(book, context).sheets[0]!.cells[0]!.value).toEqual(n(3));
 });
-it("reads the current value after recursive evaluation clears the dirty flag", () => {
+it("iterates a self reference until its change is below tolerance", () => {
   const book: Workbook = { iteration: { enabled: true, maximum: 100, tolerance: 1 }, sheets: [{ id: "s", name: "Sheet1", cells: [
     { row: 0, column: 0, formula: "=A1/2", formulaDirty: true, value: n(100) }
   ] }] };
-  expect(recalculateWorkbook(book, context).sheets[0]!.cells[0]!.value).toEqual(n(25));
+  expect(recalculateWorkbook(book, context).sheets[0]!.cells[0]!.value).toEqual(n(0.78125));
 });
 it("materializes shared formulas and projects array results without flattening dimensions", () => {
   const book: Workbook = { sheets: [{ id: "s", name: "Sheet1", cells: [

@@ -227,7 +227,7 @@ it("returns #REF for unresolved explicitly authorized external requests", () => 
   expect(recalculateWorkbook(input, { ...context, externalReferences: { resolve() { return undefined; } } }).sheets[0]!.cells[0]!.value).toEqual({ kind: "error", value: "#REF!" });
 });
 
-it.each([[1, 2], [0, 2]] as const)("counts recursive dirty-flag self-iteration passes at tolerance %s", (tolerance, expectedDraws) => {
+it.each([[1, 1], [0, 4]] as const)("stops self-iteration at the tolerance or iteration cap for tolerance %s", (tolerance, expectedDraws) => {
   let draws = 0;
   const input: Workbook = { ...book([{ row: 0, column: 0, formula: "=A1+RAND()*0", formulaDirty: true, value: n(7) }]),
     iteration: { enabled: true, maximum: 4, tolerance } };
@@ -235,7 +235,7 @@ it.each([[1, 2], [0, 2]] as const)("counts recursive dirty-flag self-iteration p
   expect(draws).toBe(expectedDraws);
 });
 
-it.each([[1, 2], [0, 2]] as const)("uses exact string value differences with strict tolerance %s", (tolerance, expectedDraws) => {
+it.each([[1, 1], [0, 4]] as const)("uses exact string value differences with strict tolerance %s", (tolerance, expectedDraws) => {
   let draws = 0;
   const input: Workbook = { ...book([{ row: 0, column: 0, formula: '=IF(A1="same",IF(RAND()<1,"same","other"),"same")', formulaDirty: true, value: { kind: "string", value: "same" } }]),
     iteration: { enabled: true, maximum: 4, tolerance } };

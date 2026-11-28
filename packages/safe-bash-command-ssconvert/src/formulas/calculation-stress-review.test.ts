@@ -216,22 +216,22 @@ it("keeps qualified sparse TABLE arguments inert through canceled output evaluat
   expect(input.sheets[0]!.cells[0]!.cachedResult).toEqual({ kind: "number", value: 30 });
 });
 
-it.each([1, 3, 10])("uses released recursive dirty-flag clearing for self iteration cap %i", maximum => {
+it.each([1, 3, 10])("honors the configured self iteration cap %i", maximum => {
   const input: Workbook = { iteration: { enabled: true, maximum, tolerance: 0 }, sheets: [{ id: "s", name: "Sheet1", cells: [{ row: 0, column: 0, formula: "=A1+1", value: { kind: "number", value: 0 }, cachedResult: { kind: "number", value: 0 }, formulaDirty: true }] }] };
-  expect(recalculateWorkbook(input, context).sheets[0]!.cells[0]!.value).toEqual({ kind: "number", value: 2 });
+  expect(recalculateWorkbook(input, context).sheets[0]!.cells[0]!.value).toEqual({ kind: "number", value: maximum });
 });
 
-it("reads the current self value after the recursive calculation clears its dirty flag", () => {
+it("iterates the current self value until the configured tolerance", () => {
   const input: Workbook = { iteration: { enabled: true, maximum: 100, tolerance: 1 }, sheets: [{ id: "s", name: "Sheet1", cells: [{ row: 0, column: 0, formula: "=A1/2", value: { kind: "number", value: 100 }, cachedResult: { kind: "number", value: 100 }, formulaDirty: true }] }] };
-  expect(recalculateWorkbook(input, context).sheets[0]!.cells[0]!.value).toEqual({ kind: "number", value: 25 });
+  expect(recalculateWorkbook(input, context).sheets[0]!.cells[0]!.value).toEqual({ kind: "number", value: 0.78125 });
 });
 
-it.each([false, true])("keeps completed dependencies cached while preserving multi-cell cycle storage order: %s", reverse => {
+it.each([false, true])("refreshes completed dependencies on every multi-cell iteration in storage order: %s", reverse => {
   const cells = [{ row: 0, column: 0, formula: "=B1+1", value: { kind: "number" as const, value: 0 }, cachedResult: { kind: "number" as const, value: 0 }, formulaDirty: true },
     { row: 0, column: 1, formula: "=A1+1", value: { kind: "number" as const, value: 0 }, cachedResult: { kind: "number" as const, value: 0 }, formulaDirty: true }];
   if (reverse) cells.reverse();
   const input: Workbook = { iteration: { enabled: true, maximum: 3, tolerance: 0 }, sheets: [{ id: "s", name: "Sheet1", cells }] };
-  expect(recalculateWorkbook(input, context).sheets[0]!.cells.map(cell => cell.value)).toEqual([{ kind: "number", value: 2 }, { kind: "number", value: 1 }]);
+  expect(recalculateWorkbook(input, context).sheets[0]!.cells.map(cell => cell.value)).toEqual([{ kind: "number", value: 6 }, { kind: "number", value: 5 }]);
   expect(input.sheets[0]!.cells.map(cell => cell.cachedResult)).toEqual([{ kind: "number", value: 0 }, { kind: "number", value: 0 }]);
 });
 

@@ -64,7 +64,8 @@ export function* recalculateWorkbookSteps(input: Workbook, context: CapabilityCo
   const indexes = new Map<Sheet, Map<string, Cell>>();
   const fetchedCells = new Set<Cell>();
   for (const sheet of [...book.sheets, ...book.detachedSheets ?? []]) indexes.set(sheet, new Map(sheet.cells.map(cell => [`${cell.row}:${cell.column}`, cell])));
-  const results = new Map<Cell, CellValue>(), visiting = new Set<Cell>(), iterated = new Set<Cell>();
+  const results = new Map<Cell, CellValue>(), visiting = new Set<Cell>();
+  const iterationResults: { cell: Cell; change: number }[] = [];
   const functionEmptyValues = new WeakSet<Value>();
   const cleared = new Set<Cell>(), tablePending = new Set<Cell>();
   const arrayKeys = new Map<Cell, string>();
@@ -520,7 +521,12 @@ export function* recalculateWorkbookSteps(input: Workbook, context: CapabilityCo
     }
     if (visiting.has(cell)) {
       cellEvaluation?.onCycle?.();
-      if (book.iteration?.enabled && !iterationRoot) { iterationRoot = cell; iterated.add(cell); }
+      if (book.iteration?.enabled) {
+        // An overlapping cycle belongs to the earliest active caller.
+        const path = [...visiting];
+        if (!iterationRoot || path.indexOf(cell) < path.indexOf(iterationRoot)) iterationRoot = cell;
+        return currentValues.get(cell) ?? cell.cachedResult ?? cell.value;
+      }
       // dependent_eval clears NEEDS_RECALC even for a recursive cycle bottom.
       cleared.add(cell);
       return currentValues.get(cell) ?? cell.cachedResult ?? cell.value;
@@ -532,9 +538,10 @@ export function* recalculateWorkbookSteps(input: Workbook, context: CapabilityCo
     const group = sheet.formulaGroups?.find(g => g.id === cell.formulaGroup && g.kind === "array");
     const position = { sheet: sheet.id, row: group?.range.startRow ?? cell.row, column: group?.range.startColumn ?? cell.column };
     const node = expressions.get(cell) ?? parse(cell.formula, position);
-    let result: CellValue = cell.cachedResult ?? cell.value;
+    let result: CellValue = currentValues.get(cell) ?? cell.cachedResult ?? cell.value;
+    const previous = result, iterationStart = iterationResults.length;
     try {
-      let remaining = book.iteration?.maximum ?? 0;
+      let remaining = Math.max(1, book.iteration?.maximum ?? 0);
       while (true) {
         tick();
         const key = `${sheet.id}:${group?.id ?? ""}`;
@@ -543,19 +550,25 @@ export function* recalculateWorkbookSteps(input: Workbook, context: CapabilityCo
         const output = group ? matrix(value) : undefined;
         const next = output ? output.rows[output.rows.length === 1 ? 0 : cell.row - position.row]?.[(output.rows[0]?.length ?? 0) === 1 ? 0 : cell.column - position.column] ?? error("#N/A") : scalar(value, position);
         const nonempty = displayedPrecision(cell, next.kind === "blank" && (value.kind === "range" || !functionEmptyValues.has(next) && !functionEmptyValues.has(value)) ? numericResult(0) : next);
-        if (iterationRoot !== cell || !iterated.has(cell)) { result = nonempty; if (iterationRoot === cell) iterationRoot = undefined; break; }
-        iterated.delete(cell);
-        if (remaining-- <= 0) { iterationRoot = undefined; break; }
+        if (iterationRoot !== cell) { result = nonempty; break; }
         const tolerance = book.iteration!.tolerance;
-        const converged = difference(result, nonempty) < tolerance;
-        result = nonempty; results.set(cell, result);
-        results.delete(cell); matrices.clear();
-        if (!converged) iterationRoot = undefined;
-        // A reentered cycle reads this iteration's value, independently of imported cache.
+        const converged = difference(result, nonempty) < tolerance &&
+          iterationResults.slice(iterationStart).every(entry => entry.change < tolerance);
+        result = nonempty;
         currentValues.set(cell, result);
+        if (converged || --remaining <= 0) { iterationRoot = undefined; break; }
+        // Every dependency evaluated inside this cycle must see the next pass,
+        // including completed inner cycles. Keep their latest values as seeds.
+        for (const { cell: member } of iterationResults.splice(iterationStart)) {
+          tick(); results.delete(member); cleared.delete(member);
+        }
+        matrices.clear();
       }
     } finally { visiting.delete(cell); activeCell = previousCell; }
-    results.set(cell, result); currentValues.set(cell, result); cleared.add(cell); return result;
+    results.set(cell, result); currentValues.set(cell, result); cleared.add(cell);
+    if (book.iteration?.enabled && visiting.size) iterationResults.push({ cell, change: difference(previous, result) });
+    else if (!visiting.size) iterationResults.length = 0;
+    return result;
   }
   const currentValues = new Map<Cell, CellValue>();
   const dependencyRanges: [Cell, CalculationRange][] = [];

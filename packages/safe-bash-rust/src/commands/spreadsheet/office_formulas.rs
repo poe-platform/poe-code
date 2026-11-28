@@ -1458,6 +1458,14 @@ where
         Some(left)
     }
 }
+fn value_difference(previous: &Value, next: &Value) -> f64 {
+    match (previous, next) {
+        (Value::Number(a), Value::Number(b)) => (a - b).abs(),
+        _ if previous == next => 0.,
+        _ => f64::INFINITY,
+    }
+}
+
 struct Calculation<'a> {
     table_inputs: Vec<(Coord, Value)>,
     dynamic: Option<spill::Dynamic>,
@@ -1483,8 +1491,8 @@ struct Calculation<'a> {
     lambdas: Vec<Arc<lambda::Closure<'a>>>,
     name_origin: Option<Coord>,
     iteration_root: Option<Coord>,
-    iterated: BTreeSet<Coord>,
-    cleared: BTreeSet<Coord>,
+    iteration_stack: Vec<Coord>,
+    iteration_results: Vec<(Coord, f64)>,
     expressions: BTreeMap<Coord, Expr>,
     results: BTreeMap<Coord, Value>,
     visiting: BTreeSet<Coord>,
@@ -1536,8 +1544,8 @@ impl<'a> Calculation<'a> {
             lambdas: Vec::new(),
             name_origin: None,
             iteration_root: None,
-            iterated: BTreeSet::new(),
-            cleared: BTreeSet::new(),
+            iteration_stack: Vec::new(),
+            iteration_results: Vec::new(),
         }
     }
     fn tick(&mut self, depth: usize) -> Option<()> {
@@ -1605,9 +1613,6 @@ impl<'a> Calculation<'a> {
                 value.clone()
             });
         }
-        if self.cleared.contains(&coord) {
-            return Some(self.values.get(&coord).cloned().unwrap_or(Value::Blank));
-        }
         if self.visiting.contains(&coord) {
             if !self.book.iteration.as_ref().is_some_and(|i| i.enabled) {
                 return Some(Value::Error(if self.dynamic.is_some() {
@@ -1616,13 +1621,13 @@ impl<'a> Calculation<'a> {
                     "Err:522"
                 }));
             }
-            if self.book.iteration.as_ref().is_some_and(|i| i.enabled)
-                && self.iteration_root.is_none()
-            {
+            // Overlapping cycles belong to the earliest active caller.
+            if self.iteration_root.is_none_or(|root| {
+                self.iteration_stack.iter().position(|&cell| cell == coord)
+                    < self.iteration_stack.iter().position(|&cell| cell == root)
+            }) {
                 self.iteration_root = Some(coord);
-                self.iterated.insert(coord);
             }
-            self.cleared.insert(coord);
             return Some(self.values.get(&coord).cloned().unwrap_or(Value::Blank));
         }
         if let Some(expr) = self.expressions.remove(&coord) {
@@ -1635,11 +1640,22 @@ impl<'a> Calculation<'a> {
             let legacy = self.legacy_formulas.contains(&coord);
             let array = std::mem::replace(&mut self.array, self.dynamic.is_some() && !legacy);
             self.visiting.insert(coord);
+            let iterative = self.book.iteration.as_ref().is_some_and(|i| i.enabled);
+            if iterative {
+                self.iteration_stack.push(coord);
+            }
+            let iteration_start = self.iteration_results.len();
             let active_names = std::mem::take(&mut self.visiting_names);
             let active_locals = std::mem::take(&mut self.locals);
             let name_origin = self.name_origin.take();
-            let mut remaining = self.book.iteration.as_ref().map_or(0, |i| i.maximum);
+            let mut remaining = self.book.iteration.as_ref().map_or(1, |i| i.maximum.max(1));
             let mut value = self.values.get(&coord).cloned().unwrap_or(Value::Blank);
+            let previous = if iterative {
+                self.charge_value(&value)?;
+                Some(value.clone())
+            } else {
+                None
+            };
             loop {
                 let extra_operands = std::mem::replace(&mut self.extra_operands, false);
                 let next = if self
@@ -1682,31 +1698,34 @@ impl<'a> Calculation<'a> {
                     value if extra && !matches!(value, Value::Error(_)) => Value::Error("Err:509"),
                     value => value,
                 };
-                if self.iteration_root != Some(coord) || !self.iterated.remove(&coord) {
+                if self.iteration_root != Some(coord) {
                     value = next;
-                    if self.iteration_root == Some(coord) {
-                        self.iteration_root = None;
-                    }
                     break;
                 }
+                let tolerance = self.book.iteration.as_ref()?.tolerance;
+                let converged = value_difference(&value, &next) < tolerance
+                    && self.iteration_results[iteration_start..]
+                        .iter()
+                        .all(|(_, change)| *change < tolerance);
+                value = next;
+                if converged {
+                    self.iteration_root = None;
+                    break;
+                }
+                remaining -= 1;
                 if remaining == 0 {
                     self.iteration_root = None;
                     value = Value::Error("Err:523");
                     break;
                 }
-                remaining -= 1;
-                let difference = match (&value, &next) {
-                    (Value::Number(a), Value::Number(b)) => (a - b).abs(),
-                    _ => f64::INFINITY,
-                };
-                if difference >= self.book.iteration.as_ref()?.tolerance {
-                    self.iteration_root = None;
-                }
-                value = next;
-                if let Value::Text(s) | Value::UninternedText(s) = &value {
-                    self.work = self.work.checked_sub(s.len())?;
-                }
+                self.charge_value(&value)?;
                 self.values.insert(coord, value.clone());
+                // Refresh every dependency calculated inside the cycle, including
+                // completed inner cycles, using the latest values as seeds.
+                for (member, _) in self.iteration_results.drain(iteration_start..) {
+                    self.work = self.work.checked_sub(1)?;
+                    self.results.remove(&member);
+                }
                 self.matrices.clear();
             }
             self.array = array;
@@ -1717,6 +1736,18 @@ impl<'a> Calculation<'a> {
             self.locals = active_locals;
             self.name_origin = name_origin;
             self.visiting.remove(&coord);
+            if iterative {
+                self.iteration_stack.pop();
+                self.charge_value(&value)?;
+                self.values.insert(coord, value.clone());
+                if self.iteration_stack.is_empty() {
+                    self.iteration_results.clear();
+                } else {
+                    self.work = self.work.checked_sub(std::mem::size_of::<(Coord, f64)>())?;
+                    self.iteration_results
+                        .push((coord, value_difference(previous.as_ref()?, &value)));
+                }
+            }
             self.expressions.insert(coord, expr);
             if let Value::Text(text) | Value::UninternedText(text) = &value {
                 self.work = self.work.checked_sub(text.len())?;

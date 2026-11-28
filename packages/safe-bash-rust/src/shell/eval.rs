@@ -6954,7 +6954,7 @@ impl<'a> EvalState<'a> {
                 } else {
                     if mode == DispatchMode::EnvShebang {
                         sub_eval.functions.clear();
-                    } else if effective_cmd == "timeout" {
+                    } else if matches!(effective_cmd, "timeout" | "stdbuf") {
                         sub_eval
                             .functions
                             .retain(|name, _| sub_eval.exported_functions.contains(name));

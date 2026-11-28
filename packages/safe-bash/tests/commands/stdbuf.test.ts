@@ -61,6 +61,10 @@ for (const [script, stdout, exitCode] of [
   ["stdbuf echo hidden", "", 125],
   ["stdbuf -x0 echo hidden", "", 125],
   ["stdbuf -o0 sh -c 'printf error >&2; exit 7'", "", 7],
+  ["stdbuf -o0 sh -c 'printf x; printf y >&2; printf z' 2>&1", "xyz", 0],
+  ["printf abc | { stdbuf -o0 head -c1; cat; }", "abc", 0],
+  ["echo() { printf hidden; }; stdbuf -o0 echo expected; echo", "expected\nhidden", 0],
+  ["f() { printf inherited; }; export -f f; stdbuf -o0 sh -c f", "inherited", 0],
 ] as const) {
   test(script, async t => {
     const shell = new Shell({ fs: createMemoryFileSystem() }).use(agentCommands());

@@ -44,6 +44,7 @@ for (const args of [
   ["-o-1", "echo"], ["-o1.5K", "echo"], ["-o1B", "echo"],
   ["-o18446744073709551616", "echo"], ["-o16E", "echo"],
   ["-o1m", "echo"], ["-o1g", "echo"], ["-o+K", "echo"], ["-o1 ", "echo"],
+  ["-o18446744073709551615Q", "echo"], ["-oé", "echo"],
 ]) test(`rejects invalid invocation ${JSON.stringify(args)} without running a child`, async () => {
   const result = await fixture(args).run();
   assert.equal(result.exitCode, 125);

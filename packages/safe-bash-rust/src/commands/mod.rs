@@ -7,6 +7,7 @@ pub mod fs;
 mod gh_config;
 pub mod integrations;
 pub mod search;
+mod stdbuf;
 pub mod structured;
 pub mod spreadsheet;
 pub mod text;
@@ -1061,6 +1062,13 @@ where
     ) -> ChildRun,
 {
     let CommandInput { text: stdin, file } = input;
+    if cmd == "stdbuf" {
+        return Ok(Some(match stdbuf::command(args) {
+            Ok(words) => exec_sub(words, stdin, cwd, env, ChildIo::Inherit { stderr_before: "" })
+                .unwrap_or_else(std::convert::identity),
+            Err(out) => out,
+        }));
+    }
     if cmd == "env" {
         return Ok(Some(run_env_command(
             args,

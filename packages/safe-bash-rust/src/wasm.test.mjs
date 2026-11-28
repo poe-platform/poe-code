@@ -1,4 +1,5 @@
 import "./qpdf-inline-images.wasm.test.mjs";
+import "./stdbuf.wasm.test.mjs";
 import "./pdftk-stamps.wasm.test.mjs";
 import "./qpdf-ranges.wasm.test.mjs";
 import "./qpdf-selections.wasm.test.mjs";

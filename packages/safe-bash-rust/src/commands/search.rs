@@ -421,6 +421,7 @@ pub fn is_known_command(name: &str) -> bool {
             | "dos2unix"
             | "unix2dos"
             | "timeout"
+            | "stdbuf"
             | "disown"
             | "kill"
             | "csvcut"

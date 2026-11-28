@@ -1,0 +1,119 @@
+use crate::shell::builtins::BuiltinOutcome;
+
+fn valid_size(mode: &str) -> bool {
+    let mode = mode.trim_start_matches([' ', '\t', '\n', '\r', '\u{b}', '\u{c}']);
+    let signed = mode.starts_with('+');
+    let mode = mode.strip_prefix('+').unwrap_or(mode);
+    let end = mode.bytes().take_while(u8::is_ascii_digit).count();
+    if end == 0 && (signed || mode.is_empty()) {
+        return false;
+    }
+    let suffix = &mode[end..];
+    let multiplier = if suffix.is_empty() {
+        1
+    } else {
+        let first = suffix.as_bytes()[0];
+        let Some(power) = b"KMGTPEZYRQ"
+            .iter()
+            .position(|&c| c == if first == b'k' { b'K' } else { first })
+        else {
+            return false;
+        };
+        let base: u128 = match &suffix[1..] {
+            "" | "iB" => 1024,
+            "B" => 1000,
+            _ => return false,
+        };
+        base.pow(power as u32 + 1)
+    };
+    let size = if end == 0 {
+        Some(1)
+    } else {
+        mode[..end].parse::<u64>().ok()
+    };
+    size.and_then(|size| u128::from(size).checked_mul(multiplier))
+        .is_some_and(|size| size <= u128::from(u64::MAX))
+}
+
+pub(super) fn command(args: &[String]) -> Result<&[String], BuiltinOutcome> {
+    let fail = |message: String| BuiltinOutcome {
+        stdout: String::new(),
+        stderr: format!("stdbuf: {message}\n"),
+        exit_code: 125,
+    };
+    let mut offset = 0;
+    let mut has_mode = false;
+    while let Some(arg) = args.get(offset) {
+        if arg == "--" {
+            offset += 1;
+            break;
+        }
+        if arg == "-" || !arg.starts_with('-') {
+            break;
+        }
+        if matches!(arg.as_str(), "--help" | "--version") {
+            return Err(BuiltinOutcome {
+                stdout: if arg == "--help" {
+                    "Usage: stdbuf OPTION... COMMAND [ARG]...\n  -i, --input=MODE\n  -o, --output=MODE\n  -e, --error=MODE\nValidate buffering modes and run COMMAND; virtual streams are unchanged.\n"
+                } else {
+                    "stdbuf (safe-bash)\n"
+                }.into(),
+                stderr: String::new(),
+                exit_code: 0,
+            });
+        }
+        let (stream, mode) = if let Some(long) = arg.strip_prefix("--") {
+            let (prefix, attached) = long
+                .split_once('=')
+                .map_or((long, None), |(key, value)| (key, Some(value)));
+            let name = ["input", "output", "error"]
+                .into_iter()
+                .find(|name| !prefix.is_empty() && name.starts_with(prefix));
+            let Some(name) = name else {
+                return Err(fail(format!("unrecognized option '{arg}'")));
+            };
+            (
+                name.as_bytes()[0],
+                attached.or_else(|| {
+                    offset += 1;
+                    args.get(offset).map(String::as_str)
+                }),
+            )
+        } else {
+            let stream = arg.as_bytes()[1];
+            if !matches!(stream, b'i' | b'o' | b'e') {
+                return Err(fail(format!(
+                    "invalid option -- '{}'",
+                    arg[1..].chars().next().unwrap()
+                )));
+            }
+            (
+                stream,
+                if arg.len() == 2 {
+                    offset += 1;
+                    args.get(offset).map(String::as_str)
+                } else {
+                    Some(&arg[2..])
+                },
+            )
+        };
+        let Some(mode) = mode else {
+            return Err(fail(format!("option '{arg}' requires an argument")));
+        };
+        if mode == "L" && stream == b'i' {
+            return Err(fail("line buffering stdin is meaningless".into()));
+        }
+        if mode != "L" && !valid_size(mode) {
+            return Err(fail(format!("invalid mode '{mode}'")));
+        }
+        has_mode = true;
+        offset += 1;
+    }
+    if offset == args.len() {
+        return Err(fail("missing operand".into()));
+    }
+    if !has_mode {
+        return Err(fail("you must specify a buffering mode option".into()));
+    }
+    Ok(&args[offset..])
+}

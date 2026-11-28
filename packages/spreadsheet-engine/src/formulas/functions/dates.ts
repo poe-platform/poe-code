@@ -175,9 +175,11 @@ export const dateFunctions: Readonly<Record<string, FunctionImplementation>> = {
   },
   WEEKNUM: (a, h) => {
     const date = serialDate(numberArg(a, 0, h), h), method = Math.floor(numberArg(a, 1, h, 1));
-    if (!date || ![1, 2, 21, 150].includes(method)) return error("#VALUE!");
-    const first = gregorian(date.getUTCFullYear(), 1, 1), offset = method === 1 ? first.getUTCDay() : (first.getUTCDay() + 6) % 7;
-    return numericResult(method > 2 ? isoWeek(date) : 1 + Math.floor(((date.getTime() - first.getTime()) / DAY + offset) / 7));
+    if (!date || ![1, 2, 11, 12, 13, 14, 15, 16, 17, 21, 150].includes(method)) return error("#VALUE!");
+    if (method === 21 || method === 150) return numericResult(isoWeek(date));
+    const start = method === 1 || method === 17 ? 0 : method === 2 ? 1 : method - 10;
+    const first = gregorian(date.getUTCFullYear(), 1, 1), offset = (first.getUTCDay() - start + 7) % 7;
+    return numericResult(1 + Math.floor(((date.getTime() - first.getTime()) / DAY + offset) / 7));
   },
   DAYS: (a, h) => { const to = serialDate(Math.floor(numberArg(a, 0, h)), h), from = serialDate(Math.floor(numberArg(a, 1, h)), h); return from && to ? numericResult(dayCount(from, to, 1)) : error("#VALUE!"); },
   DAYS360: (a, h) => {

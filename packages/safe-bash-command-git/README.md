@@ -11,7 +11,7 @@ shell.use(gitCommands());
 await shell.exec('git init -b main; git add .; git commit -m "Initial commit"');
 ```
 
-`git archive --format=zip -o release.zip HEAD` writes a ZIP archive; `.zip` output names infer ZIP when no format is supplied, and explicit `--format=tar` overrides the extension. `git archive HEAD report` exports only the committed report; directory and wildcard selections are supported, and unmatched paths fail before archive bytes are written. `git clean -f -e invoice.txt` preserves the excluded file while removing other untracked files; `--exclude` and repeated exclusion patterns are also supported. `git apply` validates every file before changing the worktree, so a rejected multi-file patch leaves all files unchanged.
+`git archive --format=zip -o release.zip HEAD` writes a ZIP archive; `.zip` output names infer ZIP when no format is supplied, and explicit `--format=tar` overrides the extension. `git archive HEAD report` exports only the committed report; directory and wildcard selections are supported, and unmatched paths fail before archive bytes are written. `git clean -f -e invoice.txt` preserves the excluded file while removing other untracked files; `--exclude` and repeated exclusion patterns are also supported. `git apply` validates every file before changing the worktree, so a rejected multi-file patch leaves all files unchanged. `git apply --directory=regional update.patch` prefixes patch paths with `regional/`, leaving same-named files at the repository root untouched; `--directory regional` is also accepted.
 
 | Commands | Purpose |
 | --- | --- |

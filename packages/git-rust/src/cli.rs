@@ -5742,6 +5742,10 @@ fn apply_unified_patch(
             filters.push((false, pattern));
         }
     }
+    let directory = join(&[directory]);
+    if directory.starts_with('/') || directory == ".." || directory.starts_with("../") {
+        return Err(format!("invalid directory: {directory}"));
+    }
     let check_only = options.contains(&"--check");
     let stat = options.contains(&"--stat");
     let numstat = options.contains(&"--numstat");
@@ -5993,14 +5997,14 @@ fn apply_unified_patch(
             old_path = if p == "/dev/null" {
                 None
             } else {
-                Some(join(&[directory, p.strip_prefix("a/").unwrap_or(p)]))
+                Some(join(&[&directory, p.strip_prefix("a/").unwrap_or(p)]))
             };
         } else if let Some(rest) = raw_line.strip_prefix("+++ ").filter(|_| current_hunk.is_empty()) {
             let p = rest.trim();
             new_path = if p == "/dev/null" {
                 None
             } else {
-                Some(join(&[directory, p.strip_prefix("b/").unwrap_or(p)]))
+                Some(join(&[&directory, p.strip_prefix("b/").unwrap_or(p)]))
             };
         } else if raw_line.starts_with("@@ ") {
             if !current_hunk.is_empty() {

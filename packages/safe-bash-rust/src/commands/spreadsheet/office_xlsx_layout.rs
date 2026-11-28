@@ -1,7 +1,7 @@
 //! Appearance and worksheet metadata for editable XLSX workbooks.
 use super::super::model::{
-    Axis, CalculatedColumn, ColorFilter, Comment, DynamicFilter, Filter, FilterField, Style, Table,
-    TableStyle, TextRun, TopFilter,
+    Axis, CalculatedColumn, ColorFilter, Comment, DynamicFilter, Filter, FilterField, PageBreak,
+    Style, Table, TableStyle, TextRun, TopFilter,
 };
 use super::{Imported, LIMIT, attr, coordinate, elements, xml};
 use std::{
@@ -579,6 +579,32 @@ pub(super) fn retain(
             );
             sheet.print.header_margin = number(margins, "header");
             sheet.print.footer_margin = number(margins, "footer");
+        }
+        for (tag, breaks) in [
+            ("rowBreaks", &mut sheet.print.row_breaks),
+            ("colBreaks", &mut sheet.print.column_breaks),
+        ] {
+            for group in elements(&nodes, tag) {
+                for brk in elements(&group.children, "brk") {
+                    imported.remaining = imported
+                        .remaining
+                        .checked_sub(std::mem::size_of::<PageBreak>())
+                        .ok_or(LIMIT)?;
+                    let integer = |key, default| -> Result<usize, String> {
+                        attr(brk, key)
+                            .unwrap_or(default)
+                            .parse()
+                            .map_err(|_| "Invalid XLSX page break".into())
+                    };
+                    breaks.push(PageBreak {
+                        id: integer("id", "0")?,
+                        min: integer("min", "0")?,
+                        max: integer("max", "0")?,
+                        manual: flag(brk, "man"),
+                        pivot: flag(brk, "pt"),
+                    });
+                }
+            }
         }
         sheet.filter = auto_filter(&nodes, &differential, &mut imported.remaining)?;
         if let Some(format) = elements(&nodes, "sheetFormatPr").first() {

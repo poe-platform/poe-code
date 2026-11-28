@@ -360,12 +360,21 @@ structure!(HeaderFooter {
     scale_with_doc,
     align_with_margins
 });
+structure!(PageBreak {
+    id,
+    min,
+    max,
+    manual,
+    pivot
+});
 structure!(Print {
     header_margin,
     footer_margin,
     orientation,
     margins,
-    scale
+    scale;
+    row_breaks = Vec::new(),
+    column_breaks = Vec::new()
 });
 impl Codec for Filter {
     fn json(&self) -> Json {

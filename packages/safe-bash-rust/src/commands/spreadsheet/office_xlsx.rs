@@ -2161,6 +2161,61 @@ mod tests {
     use crate::commands::structured::{JVal, parse_json_stream, write_zip_stored};
 
     #[test]
+    fn editable_xlsx_roundtrip_preserves_page_breaks() {
+        use super::super::Spreadsheet;
+        let limit = 5_000_000;
+        let base = Spreadsheet::new().export_xlsx(limit).unwrap();
+        let mut parts = read_office_archive(&base);
+        let breaks = r#"<rowBreaks count="2" manualBreakCount="1"><brk id="1" min="0" max="16383" man="1"/><brk id="8" min="2" max="5" pt="1"/></rowBreaks><colBreaks count="1" manualBreakCount="1"><brk id="3" min="0" max="1048575" man="1"/></colBreaks>"#;
+        parts.insert("xl/worksheets/sheet1.xml".into(), format!(r#"<worksheet xmlns="http://schemas.openxmlformats.org/spreadsheetml/2006/main"><sheetData><row r="1"><c r="A1" t="str"><v>INVOICE-101</v></c></row><row r="2"><c r="A2" t="str"><v>INVOICE-202</v></c></row></sheetData>{breaks}</worksheet>"#).into_bytes());
+        let input = write_zip_stored(
+            &parts
+                .iter()
+                .map(|(k, v)| (k.as_str(), v.as_slice()))
+                .collect::<Vec<_>>(),
+        );
+        let mut book = Spreadsheet::import_xlsx(&input, limit).unwrap();
+        for _ in 0..2 {
+            let saved = book.export_xlsx(limit).unwrap();
+            let parts = read_office_archive(&saved);
+            let doc = xml::parse(
+                std::str::from_utf8(&parts["xl/worksheets/sheet1.xml"]).unwrap(),
+                None,
+                None,
+            )
+            .unwrap();
+            let expected =
+                xml::parse(&format!("<worksheet>{breaks}</worksheet>"), None, None).unwrap();
+            for tag in ["rowBreaks", "colBreaks"] {
+                let actual = elements(&doc.nodes, tag);
+                let expected = elements(&expected.nodes, tag);
+                assert_eq!(actual.len(), 1, "missing {tag}");
+                for key in ["count", "manualBreakCount"] {
+                    assert_eq!(attr(actual[0], key), attr(expected[0], key));
+                }
+                let actual = elements(&actual[0].children, "brk");
+                let expected = elements(&expected[0].children, "brk");
+                assert_eq!(actual.len(), expected.len());
+                for (a, e) in actual.iter().zip(expected) {
+                    for key in ["id", "min", "max"] {
+                        assert_eq!(attr(a, key), attr(e, key));
+                    }
+                    for key in ["man", "pt"] {
+                        assert_eq!(
+                            matches!(attr(a, key), Some("1" | "true")),
+                            matches!(attr(e, key), Some("1" | "true"))
+                        );
+                    }
+                }
+            }
+            book = Spreadsheet::import_xlsx(&saved, limit).unwrap();
+            book = Spreadsheet::from_json(&book.to_json(), limit).unwrap();
+        }
+        assert_eq!(book.input(0, 0, 0), "INVOICE-101");
+        assert_eq!(book.input(0, 1, 0), "INVOICE-202");
+    }
+
+    #[test]
     fn editable_xlsx_roundtrip_preserves_hyperlink_destinations() {
         use super::super::Spreadsheet;
         let base = Spreadsheet::new().export_xlsx(1_000_000).unwrap();

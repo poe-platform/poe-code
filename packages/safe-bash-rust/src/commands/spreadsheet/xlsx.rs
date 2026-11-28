@@ -175,11 +175,20 @@ pub enum Scale {
 }
 #[derive(Default)]
 pub struct Print {
+    pub row_breaks: Vec<PageBreak>,
+    pub column_breaks: Vec<PageBreak>,
     pub orientation: Option<&'static str>,
     pub margins: Option<[Option<f64>; 4]>,
     pub header_margin: Option<f64>,
     pub footer_margin: Option<f64>,
     pub scale: Option<Scale>,
+}
+pub struct PageBreak {
+    pub id: usize,
+    pub min: usize,
+    pub max: usize,
+    pub manual: bool,
+    pub pivot: bool,
 }
 pub struct Filter {
     pub column_visibility: bool,
@@ -1071,6 +1080,38 @@ pub(in crate::commands) fn write_cells(
             );
         }
         header.push_str("</headerFooter>");
+        let mut page_breaks = String::new();
+        for (tag, breaks) in [
+            ("rowBreaks", &sh.print.row_breaks),
+            ("colBreaks", &sh.print.column_breaks),
+        ] {
+            if breaks.is_empty() {
+                continue;
+            }
+            write!(
+                page_breaks,
+                "<{tag} count=\"{}\" manualBreakCount=\"{}\">",
+                breaks.len(),
+                breaks.iter().filter(|b| b.manual).count()
+            )
+            .ok()?;
+            for brk in breaks {
+                write!(
+                    page_breaks,
+                    r#"<brk id="{}" min="{}" max="{}" man="{}" pt="{}"/>"#,
+                    brk.id,
+                    brk.min,
+                    brk.max,
+                    u8::from(brk.manual),
+                    u8::from(brk.pivot)
+                )
+                .ok()?;
+                if page_breaks.len() > limit {
+                    return None;
+                }
+            }
+            write!(page_breaks, "</{tag}>").ok()?;
+        }
         let margins = sh.print.margins.unwrap_or([None; 4]);
         let (fit, width, height, scale) = match sh.print.scale {
             Some(Scale::Fit(w, h)) => (1, w, h, 100.),
@@ -1225,6 +1266,7 @@ pub(in crate::commands) fn write_cells(
             filter = filter,
             tables = table_parts,
             header = header,
+            page_breaks = page_breaks,
             header_margin = attribute_number(sh.print.header_margin.unwrap_or(1.)),
             footer_margin = attribute_number(sh.print.footer_margin.unwrap_or(1.)),
             drawing = format!(

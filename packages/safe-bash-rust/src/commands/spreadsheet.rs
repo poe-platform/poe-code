@@ -218,8 +218,8 @@ mod editor_tables;
 mod wildcard;
 pub use model::{
     ArrayFormula, Axis, CalculatedColumn, ColorFilter, DynamicFilter, Filter, FilterField,
-    HeaderFooter, Hyperlink, NamedExpression, Sheet, Style, Table, TableStyle, TopFilter, TypedCell, Value,
-    Workbook as WorkbookOptions,
+    HeaderFooter, Hyperlink, NamedExpression, PageBreak, Sheet, Style, Table, TableStyle,
+    TopFilter, TypedCell, Value, Workbook as WorkbookOptions,
 };
 
 #[path = "spreadsheet/json.rs"]

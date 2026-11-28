@@ -5784,7 +5784,7 @@ fn apply_unified_patch(
             return Ok(());
         };
         let selected = filters.iter()
-            .find(|(_, pattern)| glob::Pattern::new(pattern).is_ok_and(|pattern| pattern.matches(rel)))
+            .find(|(_, pattern)| glob::Pattern::new(pattern).map_or(*pattern == rel, |pattern| pattern.matches(rel)))
             .map(|(include, _)| *include)
             .unwrap_or_else(|| !filters.iter().any(|(include, _)| *include));
         if !selected {

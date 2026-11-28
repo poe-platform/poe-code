@@ -21768,6 +21768,19 @@ fn sqlite_mutates(upper: &str) -> bool {
     false
 }
 
+fn restore_sql_cte_tables(
+    tables: &mut BTreeMap<String, SqlTable>,
+    bindings: &mut Vec<(String, Option<SqlTable>)>,
+) {
+    for (name, previous) in bindings.drain(..).rev() {
+        if let Some(table) = previous {
+            tables.insert(name, table);
+        } else {
+            tables.remove(&name);
+        }
+    }
+}
+
 fn cmd_sqlite3(args: &[String], stdin: &str, cwd: &str, fs: &dyn SafeBashFs) -> BuiltinOutcome {
     let mut mode = "list".to_string();
     let mut header_mode = false;
@@ -23406,7 +23419,7 @@ fn cmd_sqlite3(args: &[String], stdin: &str, cwd: &str, fs: &dyn SafeBashFs) -> 
                 norm[4..].trim()
             };
             let mut resolved_any_cte = false;
-            let mut cte_names: Vec<String> = Vec::new();
+            let mut cte_bindings = Vec::new();
             while !rest.to_ascii_uppercase().starts_with("SELECT ")
                 && !rest.to_ascii_uppercase().starts_with("INSERT ")
                 && !rest.to_ascii_uppercase().starts_with("REPLACE ")
@@ -23478,9 +23491,7 @@ fn cmd_sqlite3(args: &[String], stdin: &str, cwd: &str, fs: &dyn SafeBashFs) -> 
                             Ok(Some(table)) => table,
                             Ok(None) => break,
                             Err(error) => {
-                                for cname in &cte_names {
-                                    tables.remove(cname);
-                                }
+                                restore_sql_cte_tables(&mut tables, &mut cte_bindings);
                                 errors.push_str(&error);
                                 break 'statements;
                             }
@@ -23517,9 +23528,7 @@ fn cmd_sqlite3(args: &[String], stdin: &str, cwd: &str, fs: &dyn SafeBashFs) -> 
                         ) {
                             Ok(value) => value,
                             Err(error) => {
-                                for cname in &cte_names {
-                                    tables.remove(cname);
-                                }
+                                restore_sql_cte_tables(&mut tables, &mut cte_bindings);
                                 errors.push_str(&error);
                                 break 'statements;
                             }
@@ -23539,22 +23548,20 @@ fn cmd_sqlite3(args: &[String], stdin: &str, cwd: &str, fs: &dyn SafeBashFs) -> 
                     if !all_rows.is_empty() {
                         resolved_any_cte = true;
                     }
-                    cte_names.push(cte_name.clone());
-                    tables.insert(
-                        cte_name,
+                    let previous = tables.insert(
+                        cte_name.clone(),
                         SqlTable {
                             columns: cols,
                             rows: all_rows,
                             ..SqlTable::default()
                         },
                     );
+                    cte_bindings.push((cte_name, previous));
                 } else if let Some(mut cte_tbl) =
                     match resolve_sql_from_table(&format!("({inner_sql})"), &tables, &views) {
                         Ok(value) => value,
                         Err(error) => {
-                            for cname in &cte_names {
-                                tables.remove(cname);
-                            }
+                            restore_sql_cte_tables(&mut tables, &mut cte_bindings);
                             errors.push_str(&error);
                             break 'statements;
                         }
@@ -23564,8 +23571,8 @@ fn cmd_sqlite3(args: &[String], stdin: &str, cwd: &str, fs: &dyn SafeBashFs) -> 
                         cte_tbl.columns = cols;
                     }
                     resolved_any_cte = true;
-                    cte_names.push(cte_name.clone());
-                    tables.insert(cte_name, cte_tbl);
+                    let previous = tables.insert(cte_name.clone(), cte_tbl);
+                    cte_bindings.push((cte_name, previous));
                 }
                 rest = paren_slice[close_rel + 1..]
                     .trim()
@@ -23587,9 +23594,7 @@ fn cmd_sqlite3(args: &[String], stdin: &str, cwd: &str, fs: &dyn SafeBashFs) -> 
                 ) {
                     Ok(value) => value,
                     Err(error) => {
-                        for cname in &cte_names {
-                            tables.remove(cname);
-                        }
+                        restore_sql_cte_tables(&mut tables, &mut cte_bindings);
                         errors.push_str(&error);
                         break 'statements;
                     }
@@ -23632,9 +23637,7 @@ fn cmd_sqlite3(args: &[String], stdin: &str, cwd: &str, fs: &dyn SafeBashFs) -> 
                         }
                     }
                     Err(e) => {
-                        for cname in &cte_names {
-                            tables.remove(cname);
-                        }
+                        restore_sql_cte_tables(&mut tables, &mut cte_bindings);
                         errors.push_str(&e);
                         break;
                     }
@@ -23653,9 +23656,7 @@ fn cmd_sqlite3(args: &[String], stdin: &str, cwd: &str, fs: &dyn SafeBashFs) -> 
                 ) {
                     Ok(chunk) => chunk,
                     Err(e) => {
-                        for cname in &cte_names {
-                            tables.remove(cname);
-                        }
+                        restore_sql_cte_tables(&mut tables, &mut cte_bindings);
                         errors.push_str(&e);
                         break 'statements;
                     }
@@ -23691,9 +23692,7 @@ fn cmd_sqlite3(args: &[String], stdin: &str, cwd: &str, fs: &dyn SafeBashFs) -> 
                     dot_mode_csv,
                 );
             }
-            for cname in cte_names {
-                tables.remove(&cname);
-            }
+            restore_sql_cte_tables(&mut tables, &mut cte_bindings);
         } else if upper.starts_with("SELECT") {
             if upper.contains(" MATCH ") && !tables.values().any(|t| t.is_fts5) {
                 return err_out("Error: MATCH requires an FTS5 table or column\n", 1);
@@ -47008,7 +47007,7 @@ mod tests {
             "/db",
             &vfs,
         );
-        assert_eq!(dup_ins.exit_code, 1);
+        assert_eq!(dup_ins.exit_code, 19);
         assert!(
             dup_ins
                 .stderr

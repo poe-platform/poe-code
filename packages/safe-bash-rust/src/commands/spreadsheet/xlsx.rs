@@ -1592,12 +1592,6 @@ pub(in crate::commands) fn write_cells(
         rels.push(format!(r#"<Relationship Id="xmlMaps" Type="{REL}/xmlMaps" Target="xmlMaps.xml"/>"#));
         sheet_types.push(r#"<Override PartName="/xl/xmlMaps.xml" ContentType="application/xml"/>"#.into());
     }
-    if let Some(maps) = &workbook.xml_maps {
-        work.checked_sub(maps.len())?;
-        add("xl/xmlMaps.xml".into(), maps.as_bytes().to_vec())?;
-        rels.push(format!(r#"<Relationship Id="xmlMaps" Type="{REL}/xmlMaps" Target="xmlMaps.xml"/>"#));
-        sheet_types.push(r#"<Override PartName="/xl/xmlMaps.xml" ContentType="application/xml"/>"#.into());
-    }
     rels.reverse();
     add("xl/_rels/workbook.xml.rels".into(),format!("{XML}<Relationships xmlns=\"http://schemas.openxmlformats.org/package/2006/relationships\">{}</Relationships>\n",rels.join("")).into_bytes())?;
     sheet_types.reverse();

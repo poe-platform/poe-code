@@ -22436,6 +22436,7 @@ fn cmd_sqlite3(args: &[String], stdin: &str, cwd: &str, fs: &dyn SafeBashFs) -> 
         if upper.starts_with("BEGIN") {
             tx_snapshot = Some((
                 tables.clone(),
+                views.clone(),
                 indexes.clone(),
                 triggers.clone(),
                 user_version,
@@ -22469,6 +22470,7 @@ fn cmd_sqlite3(args: &[String], stdin: &str, cwd: &str, fs: &dyn SafeBashFs) -> 
                 sp_name,
                 (
                     tables.clone(),
+                    views.clone(),
                     indexes.clone(),
                     triggers.clone(),
                     user_version,
@@ -22513,8 +22515,14 @@ fn cmd_sqlite3(args: &[String], stdin: &str, cwd: &str, fs: &dyn SafeBashFs) -> 
                     .trim()
                     .to_ascii_lowercase();
                 if let Some(pos) = savepoints.iter().rposition(|(name, _)| name == &sp_name) {
-                    (tables, indexes, triggers, user_version, application_id) =
-                        savepoints[pos].1.clone();
+                    (
+                        tables,
+                        views,
+                        indexes,
+                        triggers,
+                        user_version,
+                        application_id,
+                    ) = savepoints[pos].1.clone();
                     savepoints.truncate(pos + 1);
                 } else {
                     errors.push_str(&format!("Error: stepping, no such savepoint: {sp_name}\n"));
@@ -22527,7 +22535,14 @@ fn cmd_sqlite3(args: &[String], stdin: &str, cwd: &str, fs: &dyn SafeBashFs) -> 
                     .take()
                     .or_else(|| savepoints.first().map(|(_, snap)| snap.clone()))
                 {
-                    (tables, indexes, triggers, user_version, application_id) = snap;
+                    (
+                        tables,
+                        views,
+                        indexes,
+                        triggers,
+                        user_version,
+                        application_id,
+                    ) = snap;
                 }
                 savepoints.clear();
                 defer_foreign_keys = false;
@@ -23701,7 +23716,14 @@ fn cmd_sqlite3(args: &[String], stdin: &str, cwd: &str, fs: &dyn SafeBashFs) -> 
     // Closing the connection rolls back any transaction that did not commit.
     if let Some(snap) = tx_snapshot.or_else(|| savepoints.into_iter().next().map(|(_, snap)| snap))
     {
-        (tables, indexes, triggers, user_version, application_id) = snap;
+        (
+            tables,
+            views,
+            indexes,
+            triggers,
+            user_version,
+            application_id,
+        ) = snap;
     }
     if dirty && !readonly_mode && db_path != ":memory:" {
         if tables.values().any(|t| t.is_fts5) {

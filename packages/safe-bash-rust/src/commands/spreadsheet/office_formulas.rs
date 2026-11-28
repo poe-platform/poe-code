@@ -1859,6 +1859,8 @@ impl<'a> Calculation<'a> {
             if matches!(a, Value::Blank | Value::Empty) {
                 a = if matches!(b, Value::Text(_) | Value::UninternedText(_)) {
                     Value::Text(String::new())
+                } else if matches!(b, Value::Bool(_)) {
+                    Value::Bool(false)
                 } else {
                     Value::Number(0.)
                 };
@@ -1866,11 +1868,18 @@ impl<'a> Calculation<'a> {
             if matches!(b, Value::Blank | Value::Empty) {
                 b = if matches!(a, Value::Text(_) | Value::UninternedText(_)) {
                     Value::Text(String::new())
+                } else if matches!(a, Value::Bool(_)) {
+                    Value::Bool(false)
                 } else {
                     Value::Number(0.)
                 };
             }
+            // Excel comparisons order numbers < text < booleans; arithmetic
+            // still coerces booleans through Value::numeric.
             let order = match (&a, &b) {
+                (Value::Bool(a), Value::Bool(b)) => a.cmp(b),
+                (Value::Bool(_), _) => Ordering::Greater,
+                (_, Value::Bool(_)) => Ordering::Less,
                 (
                     Value::Text(a) | Value::UninternedText(a),
                     Value::Text(b) | Value::UninternedText(b),

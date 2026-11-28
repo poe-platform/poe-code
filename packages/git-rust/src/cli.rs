@@ -3659,7 +3659,7 @@ pub fn execute_git_cli_with_input(
                     };
                     text
                 };
-                match apply_unified_patch(fs, &repo_root, &patch_text, reverse, sub_args) {
+                match apply_unified_patch(fs, &repo_root, &gitdir, &patch_text, reverse, sub_args) {
                     Ok(patch) => result.stdout.push_str(&patch.output),
                     Err(msg) => {
                         result.exit_code = 1;
@@ -3715,7 +3715,7 @@ pub fn execute_git_cli_with_input(
                 let body = body.join("\n");
                 let message = if body.trim().is_empty() { subject.clone() }
                     else { format!("{subject}\n\n{}", body.trim()) };
-                let patch = match apply_unified_patch(fs, &repo_root, &mail, false, &[]) {
+                let patch = match apply_unified_patch(fs, &repo_root, &gitdir, &mail, false, &[]) {
                     Ok(patch) => patch,
                     Err(msg) => return CliResult::err(1, format!("error: {msg}\n")),
                 };
@@ -5659,6 +5659,7 @@ struct AppliedPatch {
 fn apply_unified_patch(
     fs: &MemoryFs,
     repo_root: &str,
+    gitdir: &str,
     patch_text: &str,
     reverse: bool,
     options: &[&str],
@@ -5688,6 +5689,14 @@ fn apply_unified_patch(
     let numstat = options.contains(&"--numstat");
     let reporting = stat || numstat || options.contains(&"--summary");
     let apply = options.contains(&"--apply") || (!check_only && !reporting);
+    let cached = options.contains(&"--cached");
+    let index = if cached || options.contains(&"--index") {
+        Some(crate::GitIndexManager::acquire(fs, gitdir, |index| Ok(index.clone()))
+            .map_err(|error| error.to_string())?)
+    } else {
+        None
+    };
+    let mut index_changes = Vec::new();
     let mut paths = std::collections::BTreeSet::new();
     let mut old_path: Option<String> = None;
     let mut new_path: Option<String> = None;
@@ -5695,7 +5704,7 @@ fn apply_unified_patch(
     let mut current_hunk: Vec<String> = Vec::new();
     let mut stat_lines: Vec<String> = Vec::new();
 
-    let flush_file = |fs: &MemoryFs,
+    let mut flush_file = |fs: &MemoryFs,
                       old_p: &Option<String>,
                       new_p: &Option<String>,
                       hunks: &[Vec<String>],
@@ -5745,8 +5754,39 @@ fn apply_unified_patch(
             return Ok(());
         }
         let full_path = join(&[repo_root, rel]);
-        let mut lines: Vec<String> = fs
-            .read_str(&full_path)
+        let source = if reverse { new_p } else { old_p };
+        let mut mode = 0o100644;
+        let body = if let Some(index) = &index {
+            let entry = index.entries_map().get(rel);
+            if index.unmerged_paths().iter().any(|path| path == rel) {
+                return Err(format!("{rel}: is unmerged"));
+            }
+            if source.is_some() != entry.is_some() {
+                return Err(format!("{rel}: does not match index"));
+            }
+            let bytes = if let Some(entry) = entry {
+                mode = entry.mode;
+                Some(crate::_read_object(fs, gitdir, &entry.oid, "content")
+                    .map_err(|error| error.to_string())?.object)
+            } else {
+                None
+            };
+            if !cached {
+                let stats = fs.lstat(&full_path).ok();
+                let working = if stats.as_ref().is_some_and(|s| s.is_symbolic_link()) {
+                    fs.readlink(&full_path).ok()
+                } else {
+                    fs.read(&full_path)
+                };
+                if working != bytes || stats.as_ref().map(|s| crate::utils::normalize_mode(s.mode)) != entry.map(|e| e.mode) {
+                    return Err(format!("{rel}: does not match index"));
+                }
+            }
+            bytes.map(|bytes| String::from_utf8_lossy(&bytes).into_owned())
+        } else {
+            fs.read_str(&full_path)
+        };
+        let mut lines: Vec<String> = body
             .map(|s| s.lines().map(ToString::to_string).collect())
             .unwrap_or_default();
 
@@ -5804,14 +5844,22 @@ fn apply_unified_patch(
                 new_p.is_none()
             };
             if is_delete && lines.is_empty() {
-                let _ = fs.rm(&full_path);
+                if index.is_some() {
+                    index_changes.push((rel.to_string(), None, mode));
+                } else {
+                    let _ = fs.rm(&full_path);
+                }
             } else {
                 let new_body = if lines.is_empty() {
                     String::new()
                 } else {
                     format!("{}\n", lines.join("\n"))
                 };
-                fs.write_str(&full_path, &new_body);
+                if index.is_some() {
+                    index_changes.push((rel.to_string(), Some(new_body), mode));
+                } else {
+                    fs.write_str(&full_path, &new_body);
+                }
             }
         }
         Ok(())
@@ -5857,5 +5905,39 @@ fn apply_unified_patch(
         hunks.push(current_hunk);
     }
     flush_file(fs, &old_path, &new_path, &hunks, &mut stat_lines, &mut paths)?;
+    if !index_changes.is_empty() {
+        crate::GitIndexManager::acquire(fs, gitdir, |index| {
+            for (path, body, mode) in &index_changes {
+                if let Some(body) = body {
+                    let oid = write_blob(fs, gitdir, body.as_bytes())?;
+                    let stats = crate::fs::FileStat {
+                        kind: crate::fs::NodeKind::File,
+                        mode: *mode, size: body.len() as u64,
+                        ino: 0, dev: 0, uid: 0, gid: 0,
+                        ctime_seconds: 0, ctime_nanoseconds: 0,
+                        mtime_seconds: 0, mtime_nanoseconds: 0,
+                    };
+                    index.insert(path, Some(&stats), &oid, 0);
+                } else {
+                    index.delete(path);
+                }
+            }
+            Ok(())
+        }).map_err(|error| error.to_string())?;
+        if !cached {
+            for (path, body, mode) in index_changes {
+                let full_path = join(&[repo_root, &path]);
+                if let Some(body) = body {
+                    if mode == 0o120000 {
+                        fs.writelink(&full_path, body.as_bytes()).map_err(|error| error.message)?;
+                    } else {
+                        fs.write_with_mode(&full_path, body.as_bytes(), mode);
+                    }
+                } else {
+                    let _ = fs.rm(&full_path);
+                }
+            }
+        }
+    }
     Ok(AppliedPatch { output: stat_lines.concat(), paths })
 }

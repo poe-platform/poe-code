@@ -90,6 +90,7 @@ impl Spreadsheet {
             hyperlinks: Vec::new(),
             empty_headers: false,
             header_footer: None,
+            scenarios: None,
             sparkline_extensions: None,
             default_row_height: Some(21.),
             default_column_width: Some(90.),

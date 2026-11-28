@@ -1366,6 +1366,7 @@ mod tests {
                 hyperlinks: Vec::new(),
                 empty_headers: false,
                 header_footer: None,
+                scenarios: None,
                 sparkline_extensions: None,
                 default_row_height: None,
                 frozen_rows: 0,

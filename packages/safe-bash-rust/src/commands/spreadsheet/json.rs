@@ -515,6 +515,28 @@ structure!(NamedExpression {
     position,
     compiled
 });
+structure!(super::Scenarios {
+    current,
+    show,
+    sqref,
+    scenarios
+});
+structure!(super::Scenario {
+    name,
+    count,
+    locked,
+    hidden,
+    user,
+    comment,
+    input_cells
+});
+structure!(super::ScenarioInput {
+    reference,
+    value,
+    number_format,
+    deleted,
+    undone
+});
 structure!(Hyperlink {
     reference,
     target,
@@ -575,6 +597,7 @@ impl Sheet<String> {
             ),
             ("empty_headers", self.empty_headers.json()),
             ("header_footer", self.header_footer.json()),
+            ("scenarios", self.scenarios.json()),
             ("sparkline_extensions", self.sparkline_extensions.json()),
             ("default_row_height", self.default_row_height.json()),
             ("default_column_width", self.default_column_width.json()),
@@ -622,6 +645,7 @@ impl Sheet<String> {
                 .unwrap_or_default(),
             empty_headers: Codec::read(v.get("empty_headers").unwrap_or(&Json::Null))?,
             header_footer: Codec::read(v.get("header_footer").unwrap_or(&Json::Null))?,
+            scenarios: Codec::read(v.get("scenarios").unwrap_or(&Json::Null))?,
             sparkline_extensions: Codec::read(
                 v.get("sparkline_extensions").unwrap_or(&Json::Null),
             )?,

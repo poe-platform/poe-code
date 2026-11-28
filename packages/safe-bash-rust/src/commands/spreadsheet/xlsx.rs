@@ -339,6 +339,7 @@ pub struct HeaderFooter {
 }
 pub struct Sheet<S> {
     pub header_footer: Option<HeaderFooter>,
+    pub scenarios: Option<super::Scenarios>,
     pub sparkline_extensions: Option<String>,
     pub hyperlinks: Vec<Hyperlink>,
     pub validations: Vec<super::validation::DataValidation>,
@@ -1242,6 +1243,7 @@ pub(in crate::commands) fn write_cells(
         let file = format!(
             include_str!("xlsx/worksheet.xml"),
             hyperlinks = hyperlinks,
+            scenarios = super::scenarios::write(sh.scenarios.as_ref(), &mut work)?,
             validations = super::validation::write(&sh.validations, &mut work)?,
             conditional = conditional,
             extensions = if extensions.is_empty() {

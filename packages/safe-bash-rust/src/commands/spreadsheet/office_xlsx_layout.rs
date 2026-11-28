@@ -647,6 +647,7 @@ pub(super) fn retain(
             }
         }
         sheet.filter = auto_filter(&nodes, &differential, &mut imported.remaining)?;
+        sheet.scenarios = super::super::scenarios::read(&nodes, &mut imported.remaining)?;
         if let Some(format) = elements(&nodes, "sheetFormatPr").first() {
             sheet.default_row_height = number(format, "defaultRowHeight").filter(|n| *n > 0.);
             sheet.default_column_width = number(format, "defaultColWidth")

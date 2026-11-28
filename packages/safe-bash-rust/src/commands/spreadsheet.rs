@@ -229,6 +229,9 @@ pub use model::{
 mod json;
 #[path = "spreadsheet/validation.rs"]
 mod validation;
+#[path = "spreadsheet/scenarios.rs"]
+mod scenarios;
+pub use scenarios::{Scenario, ScenarioInput, Scenarios};
 pub use validation::DataValidation;
 
 #[cfg(test)]

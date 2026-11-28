@@ -1,13 +1,15 @@
 import assert from "node:assert/strict";
 import test from "node:test";
-import {Shell, agentCommands, createMemoryFileSystem} from "@poe-platform/safe-bash";
 import {RustWasmBash} from "./index.js";
 
 for (const runtime of ["TypeScript", "Rust"]) {
   test(`${runtime} stdbuf preserves external invocation and inherited streams`, async () => {
-    const shell = runtime === "TypeScript"
-      ? new Shell({fs: createMemoryFileSystem()}).use(agentCommands())
-      : new RustWasmBash({cwd: "/", forceNative: true});
+    let shell;
+    if (runtime === "Rust") shell = new RustWasmBash({cwd: "/", forceNative: true});
+    else {
+      const {Shell, agentCommands, createMemoryFileSystem} = await import("@poe-platform/safe-bash");
+      shell = new Shell({fs: createMemoryFileSystem()}).use(agentCommands());
+    }
     try {
       for (const [script, stdout, stderr, exitCode] of [
         ["printf 'a\\n' | stdbuf -oL cat", "a\n", "", 0],

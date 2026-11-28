@@ -47,7 +47,7 @@ pub fn try_run_archive_command(
         ));
     }
     match cmd {
-        "base64" | "base32" => Some(run_base_cmd(
+        "base64" | "base32" | "basenc" => Some(run_base_cmd(
             cmd,
             args,
             super::CommandInput {
@@ -1272,7 +1272,14 @@ fn base_decoder(
     for (idx, &b) in alphabet.iter().enumerate() {
         lookup[b as usize] = idx as i16;
     }
-    lookup[b'=' as usize] = -1;
+    if a_bits >= 5 {
+        lookup[b'=' as usize] = -1;
+    }
+    if a_bits == 4 {
+        for digit in 10..16 {
+            lookup[b'a' as usize + digit - 10] = digit as i16;
+        }
+    }
     let mut quantum = [0i16; 8];
     let mut q_len = 0;
     move |data, eof, out| {
@@ -1292,7 +1299,7 @@ fn base_decoder(
             }
         }
         if eof && q_len != 0 {
-            if quantum[q_len - 1] != -1 {
+            if a_bits >= 5 && quantum[q_len - 1] != -1 {
                 quantum[q_len..a_quantum].fill(-1);
                 q_len = a_quantum;
             }
@@ -1319,12 +1326,7 @@ pub(super) fn run_base_cmd(
     fs: &dyn SafeBashFs,
     write: &mut super::CommandWriter,
 ) -> BuiltinOutcome {
-    let (alphabet, a_bits, a_quantum, lengths): (&[u8], u32, usize, &[usize]) = if name == "base32"
-    {
-        (B32_CHARS, 5, 8, &[2, 4, 5, 7, 8])
-    } else {
-        (B64_CHARS, 6, 4, &[2, 3, 4])
-    };
+    let mut encoding = if name == "basenc" { "" } else { name };
     let mut decode = false;
     let mut ignore_garbage = false;
     let mut wrap_cols: usize = 76;
@@ -1358,6 +1360,18 @@ pub(super) fn run_base_cmd(
                 None => (&a[2..], None),
             };
             match opt_name {
+                "base64" | "base64url" | "base32" | "base32hex" | "base16" | "base2msbf"
+                | "base2lsbf" | "z85"
+                    if name == "basenc" =>
+                {
+                    if eq_val.is_some() {
+                        return err_out(
+                            &format!("{name}: option '--{opt_name}' does not take an argument\n"),
+                            2,
+                        );
+                    }
+                    encoding = opt_name;
+                }
                 "decode" | "ignore-garbage" => {
                     if eq_val.is_some() {
                         return err_out(
@@ -1424,9 +1438,22 @@ pub(super) fn run_base_cmd(
         }
         i += 1;
     }
+    if encoding.is_empty() {
+        return err_out("basenc: missing encoding type\n", 1);
+    }
     if files.len() > 1 {
         return err_out(&format!("{name}: extra operand '{}'\n", files[1]), 2);
     }
+    let (alphabet, a_bits, a_quantum, lengths): (&[u8], u32, usize, &[usize]) = match encoding {
+        "base64" => (B64_CHARS, 6, 4, &[2, 3, 4]),
+        "base64url" => (b"ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789-_", 6, 4, &[2, 3, 4]),
+        "base32" => (B32_CHARS, 5, 8, &[2, 4, 5, 7, 8]),
+        "base32hex" => (b"0123456789ABCDEFGHIJKLMNOPQRSTUV", 5, 8, &[2, 4, 5, 7, 8]),
+        "base16" => (b"0123456789ABCDEF", 4, 2, &[2]),
+        "base2msbf" | "base2lsbf" => (b"01", 1, 8, &[8]),
+        "z85" => (b"0123456789abcdefghijklmnopqrstuvwxyzABCDEFGHIJKLMNOPQRSTUVWXYZ.-:+=^!/*?&<>()[]{}@%$#", 0, 5, &[]),
+        _ => unreachable!(),
+    };
     let limit = fs.max_input_bytes();
     let mut left = limit;
     let mut result = ok_out("");
@@ -1436,6 +1463,8 @@ pub(super) fn run_base_cmd(
     let mask = (1 << a_bits) - 1;
     let mut valid = true;
     let mut writable = true;
+    let (mut z85_value, mut z85_used) = (0u64, 0usize);
+    let mut invalid_length = false;
     let mut convert = |data: &[u8], eof: bool| {
         let mut flush = |bytes: &mut Vec<u8>| {
             if !bytes.is_empty() {
@@ -1444,8 +1473,65 @@ pub(super) fn run_base_cmd(
             }
             writable
         };
-        if decode {
+        if encoding == "z85" {
+            for &byte in data {
+                if decode {
+                    if matches!(byte, b'\n' | b'\r') {
+                        continue;
+                    }
+                    let Some(digit) = alphabet.iter().position(|&symbol| symbol == byte) else {
+                        if ignore_garbage {
+                            continue;
+                        }
+                        valid = false;
+                        break;
+                    };
+                    z85_value = z85_value * 85 + digit as u64;
+                } else {
+                    z85_value = z85_value * 256 + u64::from(byte);
+                }
+                z85_used += 1;
+                if z85_used == if decode { 5 } else { 4 } {
+                    if decode {
+                        if z85_value > u64::from(u32::MAX) {
+                            valid = false;
+                            break;
+                        }
+                        bytes.extend_from_slice(&(z85_value as u32).to_be_bytes());
+                    } else {
+                        let mut divisor = 85u64.pow(4);
+                        for _ in 0..5 {
+                            bytes.push(alphabet[(z85_value / divisor) as usize]);
+                            z85_value %= divisor;
+                            divisor /= 85;
+                            column += 1;
+                            if wrap_cols != 0 && column == wrap_cols {
+                                bytes.push(b'\n');
+                                column = 0;
+                            }
+                        }
+                    }
+                    z85_value = 0;
+                    z85_used = 0;
+                }
+                if bytes.len() >= 16000 && !flush(&mut bytes) {
+                    return false;
+                }
+            }
+            if eof {
+                valid = z85_used == 0;
+                invalid_length = !decode && !valid;
+                if !decode && valid && wrap_cols != 0 && column != 0 {
+                    bytes.push(b'\n');
+                }
+            }
+        } else if decode {
             valid = decoder(data, eof, &mut bytes);
+            if encoding == "base2lsbf" {
+                for byte in &mut bytes {
+                    *byte = byte.reverse_bits();
+                }
+            }
         } else {
             let emit = |byte, bytes: &mut Vec<u8>, symbols: &mut usize, column: &mut usize| {
                 bytes.push(byte);
@@ -1457,6 +1543,11 @@ pub(super) fn run_base_cmd(
                 }
             };
             for &byte in data {
+                let byte = if encoding == "base2lsbf" {
+                    byte.reverse_bits()
+                } else {
+                    byte
+                };
                 carry = (carry << 8) | u32::from(byte);
                 bits += 8;
                 while bits >= a_bits {
@@ -1537,9 +1628,15 @@ pub(super) fn run_base_cmd(
         convert(&[], true);
     }
     if writable
-        && let Some(message) = read
-            .err()
-            .or_else(|| (!valid).then(|| "invalid input".into()))
+        && let Some(message) = read.err().or_else(|| {
+            (!valid).then(|| {
+                if invalid_length {
+                    "invalid input (length must be multiple of 4 characters)".into()
+                } else {
+                    "invalid input".into()
+                }
+            })
+        })
     {
         result.exit_code = 1;
         write(2, &format!("{name}: {message}\n"), &mut result);

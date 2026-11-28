@@ -1,0 +1,94 @@
+use safe_bash_rust::{SafeBashFs, Shell};
+
+#[test]
+fn basenc_encodings_match_gnu_and_round_trip_binary() {
+    for (encoding, expected) in [
+        ("base64", "AAH+/w=="),
+        ("base64url", "AAH-_w=="),
+        ("base32", "AAA757Y="),
+        ("base32hex", "000VTVO="),
+        ("base16", "0001FEFF"),
+        ("base2msbf", "00000000000000011111111011111111"),
+        ("base2lsbf", "00000000100000000111111111111111"),
+        ("z85", "00i90"),
+    ] {
+        let (mut shell, _) = Shell::with_memory_fs();
+        let result = shell
+            .exec(&format!(
+                "printf '\\000\\001\\376\\377' | basenc --{encoding} -w0"
+            ))
+            .unwrap();
+        assert_eq!(result.exit_code, 0, "{encoding}: {result:?}");
+        assert_eq!(result.stdout, expected, "{encoding}");
+        let decoded = shell
+            .exec(&format!(
+                "printf '%s' '{expected}' | basenc --{encoding} -d | basenc --base16 -w0"
+            ))
+            .unwrap();
+        assert_eq!(decoded.exit_code, 0, "{encoding}: {decoded:?}");
+        assert_eq!(decoded.stdout, "0001FEFF", "{encoding}");
+    }
+}
+
+#[test]
+fn basenc_hex_is_case_insensitive_and_does_not_discard_valid_digits() {
+    for (input, options, expected) in [
+        ("ff", "-d", "FF"),
+        ("aAbBcCdDeEfF", "-d", "AABBCCDDEEFF"),
+        ("a!b:c?d", "-di", "ABCD"),
+        ("0a\nFf\r12", "-d", "0AFF12"),
+    ] {
+        let (mut shell, _) = Shell::with_memory_fs();
+        let result = shell.exec(&format!("set -o pipefail; printf '%s' '{input}' | basenc --base16 {options} | basenc --base16 -w0")).unwrap();
+        assert_eq!(result.exit_code, 0, "{result:?}");
+        assert_eq!(result.stdout, expected);
+    }
+}
+
+#[test]
+fn basenc_reports_partial_invalid_input_and_requires_an_encoding() {
+    for (script, stdout, status) in [
+        ("printf hello | basenc", "", 1),
+        (
+            "printf 00FFz | basenc --base16 -d | basenc --base16 -w0",
+            "00FF",
+            1,
+        ),
+        ("printf F | basenc --base16 -d", "", 1),
+        ("printf 0110000 | basenc --base2msbf -d", "", 1),
+        ("printf '#####' | basenc --z85 -d", "", 1),
+        ("printf hello | basenc --z85 -w0", "xK#0@", 1),
+        ("printf abc | basenc --base16 -w3", "616\n263\n", 0),
+        ("printf ab | basenc --base16 --base64 -w0", "YWI=", 0),
+    ] {
+        let (mut shell, _) = Shell::with_memory_fs();
+        let result = shell.exec(&format!("set -o pipefail; {script}")).unwrap();
+        assert_eq!(result.exit_code, status, "{script}: {result:?}");
+        assert_eq!(result.stdout, stdout, "{script}");
+    }
+}
+
+#[test]
+fn basenc_files_information_and_limits() {
+    let (mut shell, fs) = Shell::with_memory_fs();
+    fs.write_file("/data", b"abcd").unwrap();
+    let result = shell.exec("basenc --base16 /data").unwrap();
+    assert_eq!(
+        (result.exit_code, result.stdout.as_str()),
+        (0, "61626364\n")
+    );
+    for option in ["--help", "--version"] {
+        let result = shell.exec(&format!("basenc {option}")).unwrap();
+        assert_eq!(result.exit_code, 0, "{result:?}");
+        assert!(result.stdout.contains("basenc"));
+    }
+    fs.write_file("/garbage", b"~~~").unwrap();
+    shell.set_limits(safe_bash_rust::ShellLimits {
+        max_input_bytes: 2,
+        ..Default::default()
+    });
+    for encoding in ["base64", "base16", "base32hex", "base2lsbf", "z85"] {
+        let result = shell.exec(&format!("basenc --{encoding} -di /garbage"));
+        assert!(result.unwrap_err().contains("maxInputBytes"), "{encoding}");
+    }
+}

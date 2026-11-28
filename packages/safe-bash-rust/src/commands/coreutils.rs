@@ -208,6 +208,12 @@ pub fn gnu_information_sync(
             "[OPTION]... [FILE]",
             0,
         ),
+        "basenc" => (
+            "Encode or decode data in the selected base.",
+            "--base64|--base64url|--base32|--base32hex|--base16|--base2msbf|--base2lsbf|--z85|-d, --decode|-i, --ignore-garbage|-w, --wrap=COLS",
+            "[OPTION]... [FILE]",
+            0,
+        ),
         "basename" => (
             "Remove directory components and an optional suffix from names.",
             "-a, --multiple|-s, --suffix=SUFFIX|-z, --zero",

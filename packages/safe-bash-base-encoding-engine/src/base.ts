@@ -106,6 +106,9 @@ function decodeQuantumInto(quantum: Int16Array, qLen: number, alphabet: Alphabet
 async function decode(context: CommandContext, files: readonly string[], alphabet: Alphabet, ignore: boolean, maxInputBytes: number): Promise<void> {
   const lookup = new Int16Array(256).fill(-2);
   for (let index = 0; index < alphabet.symbols.length; index++) lookup[alphabet.symbols.charCodeAt(index)] = index;
+  if (alphabet === alphabets.base16) {
+    for (let digit = 10; digit < 16; digit++) lookup[97 + digit - 10] = digit;
+  }
   if (alphabet.bits >= 5) lookup[61] = -1;
   const aQuantum = alphabet.quantum;
   const quantum = new Int16Array(8);

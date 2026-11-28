@@ -475,6 +475,7 @@ pub fn is_known_command(name: &str) -> bool {
             | "cksum"
             | "base64"
             | "base32"
+            | "basenc"
             | "xxd"
             | "strings"
             | "od"

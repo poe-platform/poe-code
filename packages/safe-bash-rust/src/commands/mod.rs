@@ -1162,7 +1162,7 @@ where
             write,
         )));
     }
-    if matches!(cmd, "base64" | "base32") {
+    if matches!(cmd, "base64" | "base32" | "basenc") {
         return Ok(Some(archive::run_base_cmd(
             cmd,
             args,

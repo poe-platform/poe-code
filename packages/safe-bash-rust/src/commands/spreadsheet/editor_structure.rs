@@ -321,7 +321,8 @@ impl Spreadsheet {
                 }
                 cell.openformula = Some(format!("msoxl:={formula}"));
                 cell.formula = Some(formula);
-                cell.value = None;
+                // JSON cloning omits formula results; restore the seed for iteration.
+                cell.value = self.sheets[s].cells[&(r, c)].value.clone();
                 cell.value_format = None;
             }
             for group in &mut sheet.arrays {

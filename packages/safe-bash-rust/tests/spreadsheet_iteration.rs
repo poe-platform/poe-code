@@ -62,3 +62,43 @@ fn unchanged_cycle_root_still_waits_for_other_members() {
     };
     assert!((actual - 10000.).abs() < 1e-9);
 }
+
+#[test]
+fn structural_edits_preserve_the_starting_value_of_circular_valuations() {
+    let source = include_bytes!("fixtures/iterative-equity.xlsx");
+    for (columns, start, delta, row, column) in [
+        (false, 9, 1, 3, 1),
+        (false, 9, -1, 3, 1),
+        (true, 9, 1, 3, 1),
+        (true, 9, -1, 3, 1),
+        (false, 0, 1, 4, 1),
+        (true, 0, 1, 3, 2),
+        (true, 0, -1, 3, 0),
+    ] {
+        let mut book = Spreadsheet::import_xlsx(source, LIMIT).unwrap();
+        assert_eq!(book.display(0, 3, 1, LIMIT).unwrap(), "1000", "import");
+        book.edit_axis(0, columns, start, delta, LIMIT).unwrap();
+        let saved = book.export_xlsx(LIMIT).unwrap();
+        let reopened = Spreadsheet::import_xlsx(&saved, LIMIT).unwrap();
+        for book in [&book, &reopened] {
+            for row in [row, row + 1] {
+                assert_eq!(
+                    book.display(0, row, column, LIMIT).unwrap(),
+                    "1000",
+                    "columns={columns}, start={start}, delta={delta}, row={row}"
+                );
+            }
+        }
+    }
+}
+
+#[test]
+fn structural_edits_still_recalculate_formulas_and_deleted_references() {
+    let mut book = Spreadsheet::new();
+    book.edit(&[(0, 0, 0, "7"), (0, 1, 0, "=A1+ROW()")], LIMIT)
+        .unwrap();
+    book.edit_axis(0, false, 0, 1, LIMIT).unwrap();
+    assert_eq!(book.display(0, 2, 0, LIMIT).unwrap(), "10");
+    book.edit_axis(0, false, 1, -1, LIMIT).unwrap();
+    assert_eq!(book.display(0, 1, 0, LIMIT).unwrap(), "#REF!");
+}

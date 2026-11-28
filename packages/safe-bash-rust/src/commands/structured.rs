@@ -42655,18 +42655,10 @@ fn cmd_pandoc(args: &[String], stdin: &str, cwd: &str, fs: &dyn SafeBashFs) -> B
             ];
             write_zip_stored(&entries)
         }
-        "epub" | "epub3" => {
-            let md_src = render_pandoc_markdown(&blocks, false, true, true, true);
-            let html_src = render_pandoc_html(
-                &blocks, true, false, false, false, &title, "", "", "", false,
-            );
-            let entries: Vec<(&str, &[u8])> = vec![
-                ("mimetype", b"application/epub+zip"),
-                ("EPUB/ch1.xhtml", html_src.as_bytes()),
-                ("__pandoc_source.md", md_src.as_bytes()),
-            ];
-            write_zip_stored(&entries)
-        }
+        "epub" | "epub3" => match pandoc_epub::write(&blocks, &title) {
+            Ok(bytes) => bytes,
+            Err((code, message)) => return err_out(message, code),
+        },
         _ => render_pandoc_html(
             &blocks,
             standalone,

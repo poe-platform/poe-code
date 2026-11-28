@@ -5,6 +5,67 @@ use std::{
     collections::{HashMap, HashSet},
 };
 
+// The bounded HTML parser normalizes void elements and named entities before
+// serialization as XML, including raw HTML supplied by the document.
+fn xhtml(nodes: &[super::HtmlNode], output: &mut String) {
+    for node in nodes {
+        match node {
+            super::HtmlNode::Text(text) => {
+                output.push_str(&xml::Escaping::Unicode.escape(text, false))
+            }
+            super::HtmlNode::Element(element) => {
+                output.push('<');
+                output.push_str(&element.tag);
+                for (key, value) in &element.attrs {
+                    output.push_str(&format!(
+                        " {key}=\"{}\"",
+                        xml::Escaping::Unicode.escape(value, true)
+                    ));
+                }
+                if element.children.is_empty() {
+                    output.push_str(" />");
+                } else {
+                    output.push('>');
+                    xhtml(&element.children, output);
+                    output.push_str(&format!("</{}>", element.tag));
+                }
+            }
+        }
+    }
+}
+
+pub(super) fn write(blocks: &[PandocBlock], title: &str) -> Result<Vec<u8>, Error> {
+    let html =
+        super::render_pandoc_html(blocks, false, false, false, false, title, "", "", "", false);
+    let nodes = super::bounded_html_dom(&html).ok_or(LIMIT)?;
+    let title =
+        xml::Escaping::Unicode.escape(if title.is_empty() { "Document" } else { title }, false);
+    let mut chapter = format!(
+        "<?xml version=\"1.0\" encoding=\"UTF-8\"?><html xmlns=\"http://www.w3.org/1999/xhtml\"><head><title>{title}</title></head><body>"
+    );
+    xhtml(&nodes, &mut chapter);
+    chapter.push_str("</body></html>");
+    let identifier: String = crate::commands::archive::sha256_bytes(chapter.as_bytes())
+        .iter()
+        .map(|byte| format!("{byte:02x}"))
+        .collect();
+    let container = r#"<?xml version="1.0" encoding="UTF-8"?><container version="1.0" xmlns="urn:oasis:names:tc:opendocument:xmlns:container"><rootfiles><rootfile full-path="EPUB/package.opf" media-type="application/oebps-package+xml"/></rootfiles></container>"#;
+    // Keep the archive reproducible without consulting a host clock.
+    let package = format!(
+        r#"<?xml version="1.0" encoding="UTF-8"?><package xmlns="http://www.idpf.org/2007/opf" version="3.0" unique-identifier="book-id"><metadata xmlns:dc="http://purl.org/dc/elements/1.1/"><dc:identifier id="book-id">urn:sha256:{identifier}</dc:identifier><dc:title>{title}</dc:title><dc:language>und</dc:language><meta property="dcterms:modified">1970-01-01T00:00:00Z</meta></metadata><manifest><item id="chapter" href="ch1.xhtml" media-type="application/xhtml+xml"/><item id="nav" href="nav.xhtml" media-type="application/xhtml+xml" properties="nav"/></manifest><spine><itemref idref="chapter"/></spine></package>"#
+    );
+    let nav = format!(
+        r#"<?xml version="1.0" encoding="UTF-8"?><html xmlns="http://www.w3.org/1999/xhtml" xmlns:epub="http://www.idpf.org/2007/ops"><head><title>{title}</title></head><body><nav epub:type="toc" id="toc"><h1>Contents</h1><ol><li><a href="ch1.xhtml">{title}</a></li></ol></nav></body></html>"#
+    );
+    Ok(super::write_zip_stored(&[
+        ("mimetype", b"application/epub+zip"),
+        ("META-INF/container.xml", container.as_bytes()),
+        ("EPUB/package.opf", package.as_bytes()),
+        ("EPUB/nav.xhtml", nav.as_bytes()),
+        ("EPUB/ch1.xhtml", chapter.as_bytes()),
+    ]))
+}
+
 type Error = (i32, &'static str);
 const INVALID: Error = (1, "pandoc: invalid EPUB archive or referenced XML part\n");
 const LIMIT: Error = (1, "pandoc: EPUB input or nesting limit exceeded\n");

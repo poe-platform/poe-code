@@ -310,6 +310,8 @@ pub struct Workbook {
     pub string_ref_syntax: StringRefSyntax,
     pub iteration: Option<Iteration>,
     pub names: Vec<NamedExpression>,
+    /// Authored XML export schemas and map IDs.
+    pub xml_maps: Option<String>,
     pub name_dependencies: BTreeMap<usize, Vec<usize>>,
     pub name_uses: Vec<(usize, usize)>,
     pub tables: Vec<Table>,
@@ -366,6 +368,8 @@ pub struct Sheet<S> {
     pub threaded_comments: Option<String>,
     /// Authored named-view definitions, including their independent filter selections.
     pub named_sheet_views: Option<String>,
+    /// XML export bindings belonging to this worksheet.
+    pub single_xml_cells: Option<String>,
     pub empty_headers: bool,
     /// Worksheet defaults in points; absent values retain legacy converter defaults.
     pub default_row_height: Option<f64>,
@@ -1343,6 +1347,15 @@ pub(in crate::commands) fn write_cells(
             write!(sheet_rels, r#"<Relationship Id="rId2" Type="{REL}/vmlDrawing" Target="../drawings/vmlDrawing{n}.vml"/><Relationship Id="rId1" Type="{REL}/comments" Target="../comments{n}.xml"/>"#).ok()?;
             comment_types.push(format!(r#"<Override PartName="/xl/comments{n}.xml" ContentType="application/vnd.openxmlformats-officedocument.spreadsheetml.comments+xml"/>"#));
         }
+        if let Some(cells) = &sh.single_xml_cells {
+            work = work.checked_sub(cells.len())?;
+            add(
+                format!("xl/tables/tableSingleCells{n}.xml"),
+                cells.as_bytes().to_vec(),
+            )?;
+            write!(sheet_rels, r#"<Relationship Id="singleXmlCells" Type="{REL}/tableSingleCells" Target="../tables/tableSingleCells{n}.xml"/>"#).ok()?;
+            sheet_types.push(format!(r#"<Override PartName="/xl/tables/tableSingleCells{n}.xml" ContentType="application/vnd.openxmlformats-officedocument.spreadsheetml.tableSingleCells+xml"/>"#));
+        }
         if let Some(views) = &sh.named_sheet_views {
             if views.len() > limit {
                 return None;
@@ -1572,6 +1585,12 @@ pub(in crate::commands) fn write_cells(
         add("xl/persons/person.xml".into(), source.as_bytes().to_vec())?;
         rels.push(r#"<Relationship Id="persons" Type="http://schemas.microsoft.com/office/2017/10/relationships/person" Target="persons/person.xml"/>"#.into());
         sheet_types.push(r#"<Override PartName="/xl/persons/person.xml" ContentType="application/vnd.ms-excel.person+xml"/>"#.into());
+    }
+    if let Some(maps) = &workbook.xml_maps {
+        work.checked_sub(maps.len())?;
+        add("xl/xmlMaps.xml".into(), maps.as_bytes().to_vec())?;
+        rels.push(format!(r#"<Relationship Id="xmlMaps" Type="{REL}/xmlMaps" Target="xmlMaps.xml"/>"#));
+        sheet_types.push(r#"<Override PartName="/xl/xmlMaps.xml" ContentType="application/xml"/>"#.into());
     }
     if let Some(maps) = &workbook.xml_maps {
         work.checked_sub(maps.len())?;

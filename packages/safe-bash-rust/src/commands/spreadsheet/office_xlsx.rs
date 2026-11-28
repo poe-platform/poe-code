@@ -1131,6 +1131,29 @@ fn string_content(nodes: &[xml::Node]) -> (String, bool) {
     }
 }
 
+fn xml_mapping_part(
+    entries: &BTreeMap<String, Vec<u8>>,
+    path: &str,
+    root: &str,
+    remaining: &mut usize,
+) -> Result<String, String> {
+    let bytes = entries
+        .get(path.trim_start_matches('/'))
+        .ok_or("Missing XLSX XML mapping part")?;
+    *remaining = remaining
+        .checked_sub(bytes.len().checked_mul(16).ok_or(LIMIT)?)
+        .ok_or(LIMIT)?;
+    let source = super::office_xml::decode(bytes)?;
+    let nodes = xml::parse(&source, None, None)?.nodes;
+    if !nodes.iter().any(|node| matches!(node, xml::Node::Element(el)
+        if el.namespace == "http://schemas.openxmlformats.org/spreadsheetml/2006/main"
+            && el.tag.rsplit(':').next() == Some(root)))
+    {
+        return Err("Invalid XLSX XML mapping part".into());
+    }
+    Ok(source)
+}
+
 fn read(
     entries: &BTreeMap<String, Vec<u8>>,
     limit: usize,
@@ -1339,6 +1362,9 @@ fn read(
         return Err("Workbook must have at least one visible sheet".into());
     }
     let mut remaining = limit;
+    if editable && let Some(path) = related(&relationships, directory, "xmlMaps") {
+        book.xml_maps = Some(xml_mapping_part(entries, &path, "MapInfo", &mut remaining)?);
+    }
     if editable && let Some(path) = related(&relationships, directory, "person") {
         book.person_list = Some(super::model::threaded_comments::load(
             entries,
@@ -1451,6 +1477,7 @@ fn read(
             comments: Vec::new(),
             threaded_comments: None,
             named_sheet_views: None,
+            single_xml_cells: None,
             validations: Vec::new(),
             hyperlinks: Vec::new(),
             empty_headers: false,
@@ -1707,6 +1734,7 @@ fn read(
             comments: Vec::new(),
             threaded_comments: None,
             named_sheet_views: None,
+            single_xml_cells: None,
             validations: Vec::new(),
             hyperlinks: Vec::new(),
             empty_headers: true,

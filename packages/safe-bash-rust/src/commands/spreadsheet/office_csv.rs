@@ -1363,6 +1363,7 @@ mod tests {
                 comments: Vec::new(),
                 threaded_comments: None,
                 named_sheet_views: None,
+                single_xml_cells: None,
                 validations: Vec::new(),
                 hyperlinks: Vec::new(),
                 empty_headers: false,

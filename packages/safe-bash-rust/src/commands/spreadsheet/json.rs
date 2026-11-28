@@ -580,6 +580,7 @@ impl Sheet<String> {
             ("comments", self.comments.json()),
             ("threaded_comments", self.threaded_comments.json()),
             ("named_sheet_views", self.named_sheet_views.json()),
+            ("single_xml_cells", self.single_xml_cells.json()),
             (
                 "hyperlinks",
                 if self.hyperlinks.is_empty() {
@@ -635,6 +636,7 @@ impl Sheet<String> {
             comments: Codec::read(v.get("comments").unwrap_or(&Json::Null))?,
             threaded_comments: Codec::read(v.get("threaded_comments").unwrap_or(&Json::Null))?,
             named_sheet_views: Codec::read(v.get("named_sheet_views").unwrap_or(&Json::Null))?,
+            single_xml_cells: Codec::read(v.get("single_xml_cells").unwrap_or(&Json::Null))?,
             hyperlinks: v
                 .get("hyperlinks")
                 .map(Codec::read)
@@ -788,6 +790,7 @@ impl Codec for Workbook {
             ("string_ref_syntax", self.string_ref_syntax.json()),
             ("iteration", self.iteration.json()),
             ("names", self.names.json()),
+            ("xml_maps", self.xml_maps.json()),
             ("name_dependencies", self.name_dependencies.json()),
             ("name_uses", self.name_uses.json()),
             ("tables", self.tables.json()),
@@ -838,6 +841,7 @@ impl Codec for Workbook {
             string_ref_syntax: Codec::read(v.get("string_ref_syntax").unwrap_or(&Json::Null))?,
             iteration: Codec::read(v.get("iteration").unwrap_or(&Json::Null))?,
             names: Codec::read(v.get("names").unwrap_or(&Json::Null))?,
+            xml_maps: Codec::read(v.get("xml_maps").unwrap_or(&Json::Null))?,
             name_dependencies: Codec::read(v.get("name_dependencies").unwrap_or(&Json::Null))?,
             name_uses: Codec::read(v.get("name_uses").unwrap_or(&Json::Null))?,
             tables: Codec::read(v.get("tables").unwrap_or(&Json::Null))?,

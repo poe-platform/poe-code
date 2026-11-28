@@ -895,13 +895,28 @@ pub(super) fn retain(
                 continue;
             }
             let kind = attr(relation, "Type").and_then(|s| s.rsplit('/').next());
-            if !matches!(kind, Some("table" | "comments" | "namedSheetView" | "threadedComment")) {
+            if !matches!(
+                kind,
+                Some("table" | "comments" | "namedSheetView" | "threadedComment" | "tableSingleCells")
+            ) {
                 continue;
             }
             let Some(target) = attr(relation, "Target") else {
                 continue;
             };
             let target = crate::vfs::resolve_posix_path(&format!("/{directory}"), target);
+            if kind == Some("tableSingleCells") {
+                if sheet.single_xml_cells.is_some() {
+                    return Err("Multiple XLSX single XML cells parts".into());
+                }
+                sheet.single_xml_cells = Some(super::xml_mapping_part(
+                    entries,
+                    &target,
+                    "singleXmlCells",
+                    &mut imported.remaining,
+                )?);
+                continue;
+            }
             if kind == Some("namedSheetView") {
                 let bytes = entries
                     .get(target.trim_start_matches('/'))

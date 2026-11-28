@@ -140,6 +140,57 @@ pub(super) fn encode(im: &Raster, density: u32, limit: usize) -> Result<Vec<u8>,
     Ok(out)
 }
 
+pub(super) fn animation<'a>(
+    frames: impl Iterator<Item = (&'a Raster, u32)> + Clone,
+    repeat: u16,
+    limit: usize,
+) -> Result<Vec<u8>, &'static str> {
+    let (mut width, mut height, mut alpha) = (0, 0, false);
+    for (image, _) in frames.clone() {
+        if image.width == 0 || image.height == 0 || image.width > 16384 || image.height > 16384 {
+            return Err("Invalid WebP dimensions");
+        }
+        width = width.max(image.width);
+        height = height.max(image.height);
+        alpha |= image.pixels.iter().any(|p| p[3] != 255);
+    }
+    if limit < 44 {
+        return Err("output byte limit exceeded");
+    }
+    let mut out = b"RIFF\0\0\0\0WEBPVP8X\x0a\0\0\0".to_vec();
+    out.extend_from_slice(&[2 | (u8::from(alpha) << 4), 0, 0, 0]);
+    out.extend_from_slice(&((width - 1) as u32).to_le_bytes()[..3]);
+    out.extend_from_slice(&((height - 1) as u32).to_le_bytes()[..3]);
+    out.extend_from_slice(b"ANIM\x06\0\0\0\0\0\0\0");
+    out.extend_from_slice(&repeat.to_le_bytes());
+    for (image, duration) in frames {
+        let encoded = encode(image, 72, limit.saturating_sub(out.len() + 12))?;
+        let (_, data) = chunks(&encoded)
+            .find(|(kind, _)| *kind == b"VP8L")
+            .ok_or("Invalid WebP lossless frame")?;
+        let size = 24 + data.len().next_multiple_of(2);
+        if out.len().saturating_add(8 + size) > limit.min(u32::MAX as usize) {
+            return Err("output byte limit exceeded");
+        }
+        out.extend_from_slice(b"ANMF");
+        out.extend_from_slice(&(size as u32).to_le_bytes());
+        out.extend_from_slice(&[0; 6]); // Frame origin.
+        out.extend_from_slice(&((image.width - 1) as u32).to_le_bytes()[..3]);
+        out.extend_from_slice(&((image.height - 1) as u32).to_le_bytes()[..3]);
+        out.extend_from_slice(&duration.to_le_bytes()[..3]);
+        out.push(3); // Replace pixels, then clear before the next frame.
+        out.extend_from_slice(b"VP8L");
+        out.extend_from_slice(&(data.len() as u32).to_le_bytes());
+        out.extend_from_slice(data);
+        if data.len() % 2 != 0 {
+            out.push(0);
+        }
+    }
+    let size = (out.len() - 8) as u32;
+    out[4..8].copy_from_slice(&size.to_le_bytes());
+    Ok(out)
+}
+
 #[path = "webp_lossless.rs"]
 mod lossless;
 

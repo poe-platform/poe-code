@@ -264,6 +264,64 @@ impl Snapshots {
 }
 
 impl Images {
+    pub fn encode(
+        mut self,
+        format: &str,
+        quality: f64,
+        timing: gif::Timing,
+        limit: usize,
+    ) -> Result<Vec<u8>, &'static str> {
+        match format {
+            "tiff" => super::frame_output::tiff(
+                self.frames.iter().map(|s| (&s.image, s.image.density)),
+                limit,
+            ),
+            "webp" if self.frames.len() > 1 => {
+                let source = self.frames[0].timing.as_ref();
+                let delays = if timing.explicit_delay {
+                    timing.delays
+                } else {
+                    source.map_or(&[][..], |s| s.delays.as_slice())
+                };
+                super::webp::animation(
+                    self.frames.iter().enumerate().map(|(index, scene)| {
+                        let delay = delays
+                            .get(index)
+                            .or_else(|| delays.last())
+                            .copied()
+                            .unwrap_or(0);
+                        (&scene.image, u32::from(delay) * 10)
+                    }),
+                    timing
+                        .repeat
+                        .or_else(|| {
+                            source
+                                .and_then(|s| s.repeat)
+                                .map(|n| if n == 0 { 0 } else { n.saturating_add(1) })
+                        })
+                        .unwrap_or(0),
+                    limit,
+                )
+            }
+            "rgb" | "rgba" => self
+                .frames
+                .into_iter()
+                .try_fold(Vec::new(), |mut output, scene| {
+                    let bytes = scene.encode(format, quality, limit)?;
+                    if output.len().saturating_add(bytes.len()) > limit {
+                        return Err("output byte limit exceeded");
+                    }
+                    output.extend(bytes);
+                    Ok(output)
+                }),
+            _ => self
+                .frames
+                .pop()
+                .ok_or("no images defined")?
+                .encode(format, quality, limit),
+        }
+    }
+
     pub fn stage_split(
         self,
         name: SceneName,
@@ -554,10 +612,12 @@ pub(super) fn evaluate(
                     super::png_pixels::named_destination(spec).unwrap_or((top.format, *spec));
                 let name = SceneName::parse(path);
                 let split = stack.len() > 1 && (!adjoin || !matches!(name, SceneName::Literal));
+                let join = !split && matches!(format, "tiff" | "webp");
+                let mut frames = Vec::new();
                 let mut writes = Vec::new();
                 let mut size = 0usize;
                 for (index, (scene, start)) in stack.iter().enumerate() {
-                    let write = split || index + 1 == stack.len();
+                    let write = join || split || index + 1 == stack.len();
                     if !write && start == at {
                         continue;
                     }
@@ -568,7 +628,13 @@ pub(super) fn evaluate(
                     if !keep {
                         scene.timing = None;
                     }
-                    if write {
+                    if join {
+                        size = size.saturating_add(scene.image.pixels.len().saturating_mul(4));
+                        if size > limit {
+                            return Err("image exceeds memory budget".into());
+                        }
+                        frames.push(scene);
+                    } else if write {
                         let path = if split {
                             name.filename(path, index, limit)?
                         } else {
@@ -581,6 +647,10 @@ pub(super) fn evaluate(
                         }
                         writes.push((path, bytes));
                     }
+                }
+                if join {
+                    let bytes = Images { frames }.encode(format, *quality, Default::default(), limit)?;
+                    writes.push((path.to_owned(), bytes));
                 }
                 for (path, bytes) in writes {
                     snapshots.stage(path, bytes, limit)?;

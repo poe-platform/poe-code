@@ -12920,7 +12920,7 @@ fn cmd_magick(
                 if arg == "-delay" {
                     delay = Some((n.round().max(0.) % 65536.) as u16);
                 } else {
-                    repeat = Some(((n - 1.).trunc().max(0.) % 65536.) as u16);
+                    repeat = Some(n);
                 }
                 i += 2;
             }
@@ -13415,7 +13415,10 @@ fn cmd_magick(
         let timing = gif::Timing {
             flags: 0,
             delays: delay.as_slice(),
-            repeat,
+            repeat: repeat.map(|n| {
+                let loops = if dest.0 == "webp" { n } else { n - 1. };
+                (loops.trunc().max(0.) % 65536.) as u16
+            }),
             explicit_delay: delay.is_some(),
         };
         let gif_input =
@@ -13429,7 +13432,11 @@ fn cmd_magick(
         };
         let scene_name = magick_stack::SceneName::parse(dest.1);
         let split = !adjoin || !matches!(scene_name, magick_stack::SceneName::Literal);
-        if use_stack || split || canvas.is_none() && tiff::signature(bytes) {
+        if use_stack
+            || split
+            || canvas.is_none() && tiff::signature(bytes)
+            || gif_input && matches!(dest.0, "tiff" | "webp")
+        {
             let transform = |im: &mut png_pixels::Raster, range: std::ops::Range<usize>, gif| {
                 let keep_timing = !ops[range.clone()]
                     .iter()
@@ -13459,7 +13466,7 @@ fn cmd_magick(
             };
             let mut snapshots = magick_stack::Snapshots::default();
             let limit = fs.max_input_bytes();
-            let mut images = match magick_stack::evaluate(
+            let images = match magick_stack::evaluate(
                 steps,
                 ops.len(),
                 transform,
@@ -13521,20 +13528,8 @@ fn cmd_magick(
             }
             let bytes = if dest.0 == "gif" {
                 images.gif(timing, kernel, limit)
-            } else if matches!(dest.0, "rgb" | "rgba") {
-                images.frames.into_iter().try_fold(
-                    Vec::new(),
-                    |mut output, scene| {
-                        let bytes = scene.encode(dest.0, quality, limit)?;
-                        if output.len().saturating_add(bytes.len()) > limit {
-                            return Err("output byte limit exceeded");
-                        }
-                        output.extend(bytes);
-                        Ok(output)
-                    },
-                )
             } else {
-                images.frames.pop()?.encode(dest.0, quality, limit)
+                images.encode(dest.0, quality, timing, limit)
             };
             let bytes = match bytes {
                 Ok(b) => b,

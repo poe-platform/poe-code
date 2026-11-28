@@ -21890,8 +21890,8 @@ fn cmd_sqlite3(args: &[String], stdin: &str, cwd: &str, fs: &dyn SafeBashFs) -> 
     let mut recursive_triggers_enabled = false;
     if db_path != ":memory:" {
         let full = resolve_posix_path(cwd, &db_path);
-        if let Ok(bytes) = fs.read_file(&full) {
-            deserialize_sql_db(
+        match fs.read_file(&full) {
+            Ok(bytes) => deserialize_sql_db(
                 &bytes,
                 &mut tables,
                 &mut views,
@@ -21899,7 +21899,16 @@ fn cmd_sqlite3(args: &[String], stdin: &str, cwd: &str, fs: &dyn SafeBashFs) -> 
                 &mut triggers,
                 &mut user_version,
                 &mut application_id,
-            );
+            ),
+            Err(_) if fs.exists(&full) => {
+                return err_out(
+                    &format!(
+                        "Error: unable to open database \"{db_path}\": unable to open database file\n"
+                    ),
+                    1,
+                );
+            }
+            Err(_) => {}
         }
     }
 
@@ -23724,7 +23733,11 @@ fn cmd_sqlite3(args: &[String], stdin: &str, cwd: &str, fs: &dyn SafeBashFs) -> 
             user_version,
             application_id,
         );
-        let _ = fs.write_file(&full, &bytes);
+        if let Err(error) = fs.write_file(&full, &bytes) {
+            errors.push_str(&format!(
+                "Error: unable to write database \"{db_path}\": {error}\n"
+            ));
+        }
     }
 
     let raise_fail = errors.starts_with(SQL_RAISE_FAIL_PREFIX);

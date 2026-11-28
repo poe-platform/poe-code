@@ -27606,6 +27606,8 @@ fn eval_sql_select(
                     .rows
                     .into_iter()
                     .filter(|row| right.rows.contains(row))
+                    .collect::<BTreeSet<_>>()
+                    .into_iter()
                     .collect(),
                 " EXCEPT " => left
                     .rows

@@ -38,6 +38,10 @@ it.each([
 
 it.each([
   ["=ISPMT(.1,1.9,3.9,100)", -20 / 3],
+  ["=ISPMT(.01,0,12,120000)", -1200],
+  ["=ISPMT(.01,1,12,120000)", -1100],
+  ["=ISPMT(.01,11,12,120000)", -100],
+  ["=ISPMT(0,0,12,120000)", 0],
   ["=DDB(100,0,4,1.5)", 50 * Math.sqrt(.5)],
   ["=DDB(100,0,4,.5)", 50],
   ["=DDB(80000,8000,2,1,3)", 72000],
@@ -77,7 +81,8 @@ it.each([
   ["=RRI(1,100,110)", .1], ["=EUROCONVERT(1,\"DEM\",\"EUR\",FALSE)", .51]
 ] as const)("covers financial source branch %s", (formula, value) => expect(calculate(formula)).toEqual({ kind: "number", value: expect.closeTo(value, 10) }));
 it.each([
-  ["=SLN(100,0,0)", "#NUM!"], ["=ISPMT(.1,0,3,100)", "#NUM!"],
+  ["=SLN(100,0,0)", "#NUM!"], ["=ISPMT(.1,-1,3,100)", "#NUM!"],
+  ["=ISPMT(.1,4,3,100)", "#NUM!"],
   ["=DDB(100,0,4,0)", "#NUM!"], ["=DB(0,0,4,1)", "#NUM!"],
   ["=ACCRINTM(1,2,.1,1000,5)", "#NUM!"],
   ["=ACCRINTM(1,2,.1,1000,-.5)", "#NUM!"],

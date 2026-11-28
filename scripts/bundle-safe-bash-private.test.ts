@@ -185,9 +185,10 @@ it("exposes canonical ls factories through public package imports without changi
 it("exposes canonical trash factories through public package imports", async () => {
   const api = await import("@poe-platform/safe-bash");
   const core = await import("@poe-platform/safe-bash/core");
+  const browser = await import("../packages/safe-bash/src/core.browser.js");
   const command = await import("@poe-platform/safe-bash/commands/trash");
   const canonical = await import("safe-bash-command-trash");
-  for (const entry of [api, core, command]) {
+  for (const entry of [api, core, browser, command]) {
     expect(entry.createTrashCommand).toBe(canonical.createTrashCommand);
     expect(entry.createTrashCommands).toBe(canonical.createTrashCommands);
     expect(entry.trashCommands).toBe(canonical.trashCommands);

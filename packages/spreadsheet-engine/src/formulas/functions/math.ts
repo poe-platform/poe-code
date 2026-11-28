@@ -93,7 +93,7 @@ export function preciseHypot(x: number, y: number, host?: Pick<FunctionHost, "ti
 const unary: Readonly<Record<string, (x: number) => number>> = {
   ABS: Math.abs, SIGN: Math.sign, SQRT: Math.sqrt, SQRTPI: x => Math.sqrt(Math.PI * x),
   INT: fakeFloor, CEIL: fakeCeil, SIN: Math.sin, COS: Math.cos, TAN: Math.tan,
-  ASIN: Math.asin, ATAN: Math.atan, ACOT: x => Math.atan(1 / x),
+  ASIN: Math.asin, ATAN: Math.atan, ACOT: x => Math.atan2(1, x),
   SINH: Math.sinh, COSH: Math.cosh, TANH: Math.tanh, ASINH: Math.asinh, ACOSH: Math.acosh,
   ATANH: x => Math.abs(x) >= 1 ? NaN : Math.atanh(x), ACOTH: x => Math.abs(x) <= 1 ? NaN : Math.abs(x) > 2 ? Math.log1p(2 / (x - 1)) / 2 : Math.sign(x) * Math.log((Math.abs(x) - 1) / (Math.abs(x) + 1)) / -2,
   SEC: x => 1 / Math.cos(x), CSC: x => 1 / Math.sin(x), COT: x => 1 / Math.tan(x),

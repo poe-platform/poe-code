@@ -22561,7 +22561,9 @@ fn cmd_sqlite3(args: &[String], stdin: &str, cwd: &str, fs: &dyn SafeBashFs) -> 
                     user_version,
                     application_id,
                 );
-                let _ = fs.write_file(&full, &bytes);
+                if fs.write_file(&full, &bytes).is_err() {
+                    return err_out(&format!("Error: cannot open \"{target}\"\n"), 1);
+                }
             }
             continue;
         }

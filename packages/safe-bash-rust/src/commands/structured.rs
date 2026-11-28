@@ -21055,8 +21055,6 @@ fn serialize_sql_db(
     user_version: i64,
     application_id: i64,
 ) -> Vec<u8> {
-    let encoding = tables.encoding.max(1);
-
     struct MasterEntry {
         m_type: String,
         name: String,

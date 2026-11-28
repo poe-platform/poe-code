@@ -23368,11 +23368,21 @@ fn cmd_sqlite3(args: &[String], stdin: &str, cwd: &str, fs: &dyn SafeBashFs) -> 
                 if let Some(to_pos) = rest_rc_up.find(" TO ") {
                     let old_c = rest_rc[..to_pos].trim().trim_matches('"');
                     let new_c = rest_rc[to_pos + 4..].trim().trim_matches('"');
-                    if tables.tables.get(&tname).is_some_and(|table| {
-                        table.columns.iter().any(|column| {
-                            column.eq_ignore_ascii_case(new_c)
-                                && !column.eq_ignore_ascii_case(old_c)
-                        })
+                    let Some(table) = tables.tables.get(&tname) else {
+                        errors.push_str(&format!("Error: in prepare, no such table: {tname}\n"));
+                        break 'statements;
+                    };
+                    if !table
+                        .columns
+                        .iter()
+                        .any(|column| column.eq_ignore_ascii_case(old_c))
+                    {
+                        errors
+                            .push_str(&format!("Error: in prepare, no such column: \"{old_c}\"\n"));
+                        break 'statements;
+                    }
+                    if table.columns.iter().any(|column| {
+                        column.eq_ignore_ascii_case(new_c) && !column.eq_ignore_ascii_case(old_c)
                     }) {
                         errors.push_str(&format!("Error: duplicate column name: {new_c}\n"));
                         break 'statements;
@@ -23434,6 +23444,10 @@ fn cmd_sqlite3(args: &[String], stdin: &str, cwd: &str, fs: &dyn SafeBashFs) -> 
                 let old_t =
                     resolve_sql_table_name(&tables, after_at[..rt_pos].trim().trim_matches('"'))
                         .to_owned();
+                if !tables.tables.contains_key(&old_t) {
+                    errors.push_str(&format!("Error: in prepare, no such table: {old_t}\n"));
+                    break 'statements;
+                }
                 let new_t = after_at[rt_pos + " RENAME TO ".len()..]
                     .trim()
                     .trim_matches('"')
@@ -23561,7 +23575,15 @@ fn cmd_sqlite3(args: &[String], stdin: &str, cwd: &str, fs: &dyn SafeBashFs) -> 
                                 r.remove(c_idx);
                             }
                         }
+                    } else {
+                        errors.push_str(&format!(
+                            "Error: in prepare, no such column: \"{col_name}\"\n"
+                        ));
+                        break 'statements;
                     }
+                } else {
+                    errors.push_str(&format!("Error: in prepare, no such table: {tname}\n"));
+                    break 'statements;
                 }
             } else if let Some(ac_pos) = after_at_up.find(" ADD ") {
                 let tname =

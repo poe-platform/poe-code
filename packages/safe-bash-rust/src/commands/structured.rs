@@ -20313,7 +20313,18 @@ fn parse_create_table_metadata(create_sql: &str) -> (SqlTable, Option<usize>, Ve
                 {
                     SQL_NULL.to_string()
                 } else if let Some(stripped) = after_d.strip_prefix('\'') {
-                    sql_text_value(stripped.split('\'').next().unwrap_or(""))
+                    let mut value = String::new();
+                    let mut chars = stripped.chars().peekable();
+                    while let Some(ch) = chars.next() {
+                        if ch == '\'' {
+                            if chars.peek() != Some(&'\'') {
+                                break;
+                            }
+                            chars.next();
+                        }
+                        value.push(ch);
+                    }
+                    sql_text_value(&value)
                 } else {
                     after_d
                         .split_whitespace()

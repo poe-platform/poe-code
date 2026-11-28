@@ -58,3 +58,40 @@ fn sqlite_default_values_checks_not_null_constraints() {
             .contains("NOT NULL constraint failed: requests.status")
     );
 }
+
+#[test]
+fn sqlite_quoted_defaults_survive_separate_connections() {
+    for (default, expected) in [
+        ("'O''Brien'", "O'Brien"),
+        ("'O''Brien' NOT NULL", "O'Brien"),
+        ("''''", "'"),
+        ("'''quoted'''", "'quoted'"),
+        ("'l''été, d''hier'", "l'été, d'hier"),
+        ("''", ""),
+    ] {
+        let mut shell = Shell::new(
+            Arc::new(MemoryVfs::new()),
+            ShellOptions {
+                mode: BackendMode::NativeOnly,
+                cwd: Some("/".into()),
+                env: BTreeMap::from([("LC_ALL".into(), "C".into()), ("TZ".into(), "UTC".into())]),
+            },
+        );
+        for sql in [
+            format!("CREATE TABLE t(id INTEGER PRIMARY KEY, customer TEXT DEFAULT {default});"),
+            "INSERT INTO t(id) VALUES(1);".into(),
+        ] {
+            let result = shell
+                .exec(&format!("sqlite3 db <<'SQL'\n{sql}\nSQL"))
+                .unwrap();
+            assert_eq!(result.exit_code, 0, "{default}: {result:?}");
+            assert_eq!(result.stderr, "", "{default}");
+            assert!(!result.used_typescript_bridge);
+        }
+        let result = shell.exec("sqlite3 db 'SELECT customer FROM t;'").unwrap();
+        assert_eq!(result.exit_code, 0, "{default}: {result:?}");
+        assert_eq!(result.stderr, "", "{default}");
+        assert_eq!(result.stdout, format!("{expected}\n"), "{default}");
+        assert!(!result.used_typescript_bridge);
+    }
+}

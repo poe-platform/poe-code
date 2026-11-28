@@ -43606,9 +43606,9 @@ fn cmd_pandoc(args: &[String], stdin: &str, cwd: &str, fs: &dyn SafeBashFs) -> B
             Ok(bytes) => bytes,
             Err(message) => return err_out(&format!("pandoc: {message}\n"), 1),
         },
-        "epub" | "epub3" => match pandoc_epub::write(&blocks, &title) {
+        "epub" | "epub3" => match pandoc_epub::write(&blocks, &title, cwd, fs) {
             Ok(bytes) => bytes,
-            Err((code, message)) => return err_out(message, code),
+            Err(message) => return err_out(&format!("pandoc: {message}\n"), 1),
         },
         _ => render_pandoc_html(
             &blocks,

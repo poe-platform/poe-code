@@ -1,5 +1,5 @@
 use super::{PandocBlock, XmlElement, XmlNode, parse_pandoc_html, serialize_xml_pretty, xml};
-use crate::commands::codecs::zip_directory;
+use crate::{commands::codecs::zip_directory, vfs::SafeBashFs};
 use std::{
     borrow::Cow,
     collections::{HashMap, HashSet},
@@ -34,10 +34,57 @@ fn xhtml(nodes: &[super::HtmlNode], output: &mut String) {
     }
 }
 
-pub(super) fn write(blocks: &[PandocBlock], title: &str) -> Result<Vec<u8>, Error> {
+pub(super) fn write(
+    blocks: &[PandocBlock],
+    title: &str,
+    cwd: &str,
+    fs: &dyn SafeBashFs,
+) -> Result<Vec<u8>, String> {
     let html =
         super::render_pandoc_html(blocks, false, false, false, false, title, "", "", "", false);
-    let nodes = super::bounded_html_dom(&html).ok_or(LIMIT)?;
+    let mut nodes = super::bounded_html_dom(&html).ok_or("EPUB document nesting limit exceeded")?;
+    let mut pending: Vec<_> = nodes.iter_mut().collect();
+    let mut sources = Vec::new();
+    let mut count = 0usize;
+    while let Some(node) = pending.pop() {
+        count += 1;
+        if count > fs.shell_limits().max_parse_units {
+            return Err("E_LIMIT: EPUB document node limit exceeded".into());
+        }
+        if let super::HtmlNode::Element(element) = node {
+            if element.tag == "img"
+                && let Some((_, source)) = element.attrs.iter_mut().find(|(key, _)| key == "src")
+            {
+                sources.push(source);
+            }
+            pending.extend(element.children.iter_mut());
+        }
+    }
+    let resources = super::pandoc_binary_json::read_resources(
+        sources.iter().map(|source| source.to_string()).collect(),
+        cwd,
+        fs,
+    )?;
+    let mut paths = HashMap::new();
+    let mut images = Vec::new();
+    let mut manifest = String::new();
+    for (index, (source, bytes)) in resources.iter().enumerate() {
+        let header = document_ast_rust::cooperate::block_on(
+            terminal_png_rust::office_image::characterize(bytes),
+        )
+        .map_err(|message| format!("Image {source}: {message}"))?;
+        let extension = header.mime.strip_prefix("image/").unwrap();
+        let path = format!("media/image{index}.{extension}");
+        manifest.push_str(&format!(
+            r#"<item id="image{index}" href="{path}" media-type="{}"/>"#,
+            header.mime
+        ));
+        images.push((format!("EPUB/{path}"), bytes.as_slice()));
+        paths.insert(source.as_str(), path);
+    }
+    for source in sources {
+        *source = paths[source.as_str()].clone();
+    }
     let title =
         xml::Escaping::Unicode.escape(if title.is_empty() { "Document" } else { title }, false);
     let mut chapter = format!(
@@ -52,18 +99,20 @@ pub(super) fn write(blocks: &[PandocBlock], title: &str) -> Result<Vec<u8>, Erro
     let container = r#"<?xml version="1.0" encoding="UTF-8"?><container version="1.0" xmlns="urn:oasis:names:tc:opendocument:xmlns:container"><rootfiles><rootfile full-path="EPUB/package.opf" media-type="application/oebps-package+xml"/></rootfiles></container>"#;
     // Keep the archive reproducible without consulting a host clock.
     let package = format!(
-        r#"<?xml version="1.0" encoding="UTF-8"?><package xmlns="http://www.idpf.org/2007/opf" version="3.0" unique-identifier="book-id"><metadata xmlns:dc="http://purl.org/dc/elements/1.1/"><dc:identifier id="book-id">urn:sha256:{identifier}</dc:identifier><dc:title>{title}</dc:title><dc:language>und</dc:language><meta property="dcterms:modified">1970-01-01T00:00:00Z</meta></metadata><manifest><item id="chapter" href="ch1.xhtml" media-type="application/xhtml+xml"/><item id="nav" href="nav.xhtml" media-type="application/xhtml+xml" properties="nav"/></manifest><spine><itemref idref="chapter"/></spine></package>"#
+        r#"<?xml version="1.0" encoding="UTF-8"?><package xmlns="http://www.idpf.org/2007/opf" version="3.0" unique-identifier="book-id"><metadata xmlns:dc="http://purl.org/dc/elements/1.1/"><dc:identifier id="book-id">urn:sha256:{identifier}</dc:identifier><dc:title>{title}</dc:title><dc:language>und</dc:language><meta property="dcterms:modified">1970-01-01T00:00:00Z</meta></metadata><manifest><item id="chapter" href="ch1.xhtml" media-type="application/xhtml+xml"/><item id="nav" href="nav.xhtml" media-type="application/xhtml+xml" properties="nav"/>{manifest}</manifest><spine><itemref idref="chapter"/></spine></package>"#
     );
     let nav = format!(
         r#"<?xml version="1.0" encoding="UTF-8"?><html xmlns="http://www.w3.org/1999/xhtml" xmlns:epub="http://www.idpf.org/2007/ops"><head><title>{title}</title></head><body><nav epub:type="toc" id="toc"><h1>Contents</h1><ol><li><a href="ch1.xhtml">{title}</a></li></ol></nav></body></html>"#
     );
-    Ok(super::write_zip_stored(&[
+    let mut entries: Vec<(&str, &[u8])> = vec![
         ("mimetype", b"application/epub+zip"),
         ("META-INF/container.xml", container.as_bytes()),
         ("EPUB/package.opf", package.as_bytes()),
         ("EPUB/nav.xhtml", nav.as_bytes()),
         ("EPUB/ch1.xhtml", chapter.as_bytes()),
-    ]))
+    ];
+    entries.extend(images.iter().map(|(path, bytes)| (path.as_str(), *bytes)));
+    Ok(super::write_zip_stored(&entries))
 }
 
 type Error = (i32, &'static str);

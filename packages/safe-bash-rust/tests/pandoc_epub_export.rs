@@ -99,3 +99,167 @@ fn epub_export_serializes_xhtml_and_required_metadata() {
         }
     }
 }
+
+fn elements<'a>(
+    nodes: &'a [office_package_rust::xml::Node],
+    tag: &str,
+) -> Vec<&'a office_package_rust::xml::Element> {
+    let mut result = Vec::new();
+    for node in nodes {
+        if let office_package_rust::xml::Node::Element(element) = node {
+            if element.tag == tag {
+                result.push(element);
+            }
+            result.extend(elements(&element.children, tag));
+        }
+    }
+    result
+}
+
+fn attr<'a>(element: &'a office_package_rust::xml::Element, key: &str) -> &'a str {
+    &element
+        .attrs
+        .iter()
+        .find(|(name, _)| name == key)
+        .unwrap()
+        .1
+}
+
+#[test]
+fn epub_export_packages_original_images_and_resolves_every_reference() {
+    let receipt = include_bytes!("fixtures/pandoc-epub-receipt.png").as_slice();
+    let second = terminal_png_rust::png::encode(1, 1, &[0, 0, 255, 255]).unwrap();
+    for format in ["epub", "epub3"] {
+        for source in [
+            "# Inspection\n\n![Signed receipt](receipt.png)\n",
+            "![Signed receipt](receipt.png)\n\n![Second receipt](images/receipt.png)\n",
+            "![Signed receipt](receipt.png)\n\n![Signed again](receipt.png)\n\n<div><img src=\"images/receipt.png\" alt=\"Second receipt\"></div>\n",
+        ] {
+            let fs = MemoryVfs::new();
+            fs.mkdir("/inspection", false, 0o755).unwrap();
+            fs.mkdir("/inspection/images", false, 0o755).unwrap();
+            fs.write_file("/inspection/receipt.png", receipt).unwrap();
+            fs.write_file("/inspection/images/receipt.png", &second)
+                .unwrap();
+            fs.write_file("/inspection/inspection.md", source.as_bytes())
+                .unwrap();
+            let mut shell = Shell::new(
+                Arc::new(fs.clone()),
+                ShellOptions {
+                    cwd: Some("/inspection".into()),
+                    mode: BackendMode::NativeOnly,
+                    ..Default::default()
+                },
+            );
+            let result = shell
+                .exec(&format!(
+                    "pandoc -f markdown -t {format} inspection.md -o /book.epub"
+                ))
+                .unwrap();
+            assert_eq!(result.exit_code, 0, "{}", result.stderr);
+            let bytes = fs.read_file("/book.epub").unwrap();
+            let parts = safe_bash_rust::commands::codecs::parse_zip_archive(&bytes).unwrap();
+            let parse = |name| {
+                let part = parts.iter().find(|part| part.name == name).unwrap();
+                office_package_rust::xml::parse(
+                    std::str::from_utf8(&part.content).unwrap(),
+                    None,
+                    None,
+                )
+                .unwrap()
+            };
+            let chapter = parse("EPUB/ch1.xhtml");
+            let package = parse("EPUB/package.opf");
+            let images = elements(&chapter.nodes, "img");
+            let manifest = elements(&package.nodes, "item");
+            assert_eq!(
+                images.len(),
+                if source.contains("Signed again") {
+                    3
+                } else if source.contains("Second receipt") {
+                    2
+                } else {
+                    1
+                }
+            );
+            let mut paths = std::collections::HashSet::new();
+            for image in images {
+                let reference = attr(image, "src");
+                assert!(!reference.starts_with('/') && !reference.contains(".."));
+                let path = format!("EPUB/{reference}");
+                let part = parts
+                    .iter()
+                    .find(|part| part.name == path)
+                    .unwrap_or_else(|| panic!("missing packaged image {path}"));
+                let expected = if attr(image, "alt") == "Second receipt" {
+                    second.as_slice()
+                } else {
+                    receipt
+                };
+                assert_eq!(part.content, expected, "image bytes must remain unchanged");
+                let entries: Vec<_> = manifest
+                    .iter()
+                    .filter(|entry| attr(entry, "href") == reference)
+                    .collect();
+                assert_eq!(entries.len(), 1);
+                assert_eq!(attr(entries[0], "media-type"), "image/png");
+                paths.insert(path);
+            }
+            assert_eq!(
+                paths.len(),
+                if source.contains("Second receipt") {
+                    2
+                } else {
+                    1
+                }
+            );
+            assert_eq!(
+                parts.len(),
+                5 + paths.len(),
+                "repeated references share one image"
+            );
+        }
+    }
+}
+
+#[test]
+fn epub_image_errors_preserve_existing_output() {
+    for source in [
+        "missing.png",
+        "https://example.com/receipt.png",
+        "large.png",
+    ] {
+        let fs = MemoryVfs::new();
+        fs.write_file("/book.epub", b"KEEP").unwrap();
+        fs.write_file("/large.png", &[0; 1024]).unwrap();
+        let mut shell = Shell::new(
+            Arc::new(fs.clone()),
+            ShellOptions {
+                cwd: Some("/".into()),
+                mode: BackendMode::NativeOnly,
+                ..Default::default()
+            },
+        );
+        shell.set_limits(safe_bash_rust::ShellLimits {
+            max_input_bytes: 512,
+            ..Default::default()
+        });
+        let result = shell
+            .exec_with_options(
+                "pandoc -f markdown -t epub -o /book.epub",
+                ExecOptions {
+                    stdin: Some(format!("![Receipt]({source})")),
+                    ..Default::default()
+                },
+            )
+            .unwrap();
+        assert_ne!(result.exit_code, 0, "{source}");
+        let expected = match source {
+            "missing.png" => "Image missing.png",
+            "large.png" => "Document resource byte limit",
+            _ => "Remote images must be explicitly embedded",
+        };
+        assert!(result.stderr.contains(expected), "{}", result.stderr);
+        assert_eq!(fs.read_file("/book.epub").unwrap(), b"KEEP");
+    }
+}

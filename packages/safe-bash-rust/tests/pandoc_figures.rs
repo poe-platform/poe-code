@@ -163,7 +163,7 @@ fn figures_preserve_images_and_visible_captions_in_binary_and_existing_writers()
             _ => {
                 let html = part(&bytes, "EPUB/ch1.xhtml");
                 assert!(html.contains("<figure>"));
-                assert!(html.contains("src=\"pixel.png\""));
+                assert!(html.contains("src=\"media/image0.png\""));
                 assert!(html.contains(
                     "<figcaption aria-hidden=\"true\">CAPTION <em>EMPH</em></figcaption>"
                 ));

@@ -23010,6 +23010,12 @@ fn cmd_sqlite3(args: &[String], stdin: &str, cwd: &str, fs: &dyn SafeBashFs) -> 
                             ));
                             break 'statements;
                         }
+                        if tbl.columns.len() == 1 {
+                            errors.push_str(&format!(
+                                "Error: in prepare, cannot drop column \"{col_name}\": no other columns exist\n"
+                            ));
+                            break 'statements;
+                        }
                         tbl.create_sql.clear();
                         tbl.columns.remove(c_idx);
                         if c_idx < tbl.metadata.len() {

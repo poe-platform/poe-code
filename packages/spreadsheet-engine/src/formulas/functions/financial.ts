@@ -60,7 +60,7 @@ function bondPrice(c: Coupon, rate: number, yieldRate: number, redemption: numbe
   const den = 100 * rate / frequency, base = yieldRate / frequency, exponent = c.remaining / c.days;
   if (c.count === 1) return (redemption + den) / (1 + exponent * base) - c.elapsed / c.days * den;
   host.tick();
-  const sum = den * growth(base, 1 - c.count - exponent) * growthDelta(base, c.count) / base;
+  const sum = base === 0 ? den * c.count : den * growth(base, 1 - c.count - exponent) * growthDelta(base, c.count) / base;
   return redemption / growth(base, c.count - 1 + exponent) + sum - c.elapsed / c.days * den;
 }
 const euroRates: Readonly<Record<string, number>> = { ATS: 13.7603, BEF: 40.3399, CYP: .585274, DEM: 1.95583, EEK: 15.6466, ESP: 166.386, EUR: 1, FIM: 5.94573, FRF: 6.55957, GRD: 340.75, IEP: .787564, ITL: 1936.27, LUF: 40.3399, MTL: .4293, NLG: 2.20371, PTE: 200.482, SIT: 239.64, SKK: 30.126 };

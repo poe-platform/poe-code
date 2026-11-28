@@ -141,14 +141,13 @@ it("rounds negative French depreciation ties to even", () => expect(calculate("=
 
 // Authenticated released native oracle: out/ssconvert-date-finance-comparison.json.
 it.each([
-  ["=PRICE(DATE(2024,1,1),DATE(2025,1,1),.1,0,100,2,0)", "#NUM!"],
   ["=IRR({-1;TRUE})", "#VALUE!"],
   ["=FVSCHEDULE(100,{.1;TRUE})", "#VALUE!"],
   ["=MIRR({-100;TRUE},.1,.1)", "#VALUE!"],
   ["=XNPV(.1,{-100;TRUE},{1;366})", "#VALUE!"],
   ["=IRR({-100;#DIV/0!})", "#DIV/0!"],
   ["=FVSCHEDULE(100,{.1;#DIV/0!})", "#DIV/0!"]
-] as const)("preserves released collection and zero-yield failure %s", (formula, value) => expect(calculate(formula)).toEqual({ kind: "error", value }));
+] as const)("preserves released collection errors %s", (formula, value) => expect(calculate(formula)).toEqual({ kind: "error", value }));
 it("keeps the released finite zero-yield one-coupon formula", () => expect(calculate("=PRICE(DATE(2024,7,1),DATE(2025,1,1),.1,0,100,2,0)")).toEqual({ kind: "number", value: 105 }));
 it("matches the captured aarch64 FMA IRR multiple-root residual", () => expect(calculate("=IRR({-100;200;-100})")).toEqual({ kind: "number", value: expect.closeTo(5.907981582180289e-9, 20) }));
 
@@ -187,4 +186,24 @@ it.each(["DURATION", "MDURATION"])("weights every remaining payment from settlem
   expect(calculate(`=${name}(DATE(2024,4,1),DATE(2025,1,1),.06,.05,2,0)`)).toEqual({
     kind: "number", value: expect.closeTo(duration / (name === "MDURATION" ? 1.025 : 1), 12)
   });
+});
+
+// At zero yield, price is redemption plus all remaining coupons minus accrued interest.
+it.each([
+  ["=PRICE(DATE(2024,1,1),DATE(2025,1,1),.1,0,100,2,0)", 110],
+  ["=PRICE(DATE(2026,1,1),DATE(2028,1,1),.05,0,100,1,0)", 110],
+  ["=PRICE(DATE(2026,1,1),DATE(2028,1,1),.05,0,100,2,0)", 110],
+  ["=PRICE(DATE(2026,1,1),DATE(2028,1,1),.05,0,100,4,0)", 110],
+  ["=PRICE(DATE(2026,4,1),DATE(2028,1,1),.05,0,100,2,0)", 108.75],
+  ["=PRICE(DATE(2026,4,1),DATE(2028,1,1),.05,0,100,2,1)", 110 - 2.5 * 90 / 181],
+  ["=PRICE(DATE(2026,4,1),DATE(2028,1,1),.05,0,100,2,2)", 108.75],
+  ["=PRICE(DATE(2026,4,1),DATE(2028,1,1),.05,0,100,2,3)", 110 - 2.5 * 90 / 182.5],
+  ["=PRICE(DATE(2026,4,1),DATE(2028,1,1),.05,0,100,2,4)", 108.75],
+  ["=PRICE(DATE(2026,1,1),DATE(2028,1,1),0,0,95,2,0)", 95],
+  ["=PRICE(DATE(2026,1,1),DATE(2028,1,1),.05,0,95,2,0)", 105],
+  ["=PRICE(DATE(2026,1,1),DATE(2028,1,1),.05,1e-12,100,2,0)", 109.9999999997875],
+  ["=PRICE(DATE(2026,1,1),DATE(2028,1,1),.05,.05,100,2,0)", 100],
+  ["=YIELD(DATE(2026,1,1),DATE(2028,1,1),.05,100,100,2,0)", .05]
+] as const)("prices undiscounted coupons and preserves nonzero yields: %s", (formula, value) => {
+  expect(calculate(formula)).toEqual({ kind: "number", value: expect.closeTo(value, 10) });
 });

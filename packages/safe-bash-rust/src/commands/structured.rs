@@ -22833,13 +22833,34 @@ fn cmd_sqlite3(args: &[String], stdin: &str, cwd: &str, fs: &dyn SafeBashFs) -> 
             continue;
         }
         if upper.starts_with("DROP VIEW ") {
-            let vname = stmt
-                .split_whitespace()
-                .last()
-                .unwrap_or("")
-                .trim_matches('"');
-            views.remove(vname);
-            tables.remove(vname);
+            let rest = stmt["DROP VIEW ".len()..].trim();
+            let if_exists = rest.to_ascii_uppercase().starts_with("IF EXISTS ");
+            let name = if if_exists {
+                rest["IF EXISTS ".len()..].trim()
+            } else {
+                rest
+            };
+            let name = name.trim_matches('"');
+            if let Some(vname) = views
+                .keys()
+                .find(|key| key.eq_ignore_ascii_case(name))
+                .cloned()
+            {
+                views.remove(&vname);
+                tables.remove(&vname);
+            } else {
+                let name = resolve_sql_table_name(&tables, name);
+                if tables.contains_key(name) {
+                    errors.push_str(&format!(
+                        "Error: in prepare, use DROP TABLE to delete table {name}\n"
+                    ));
+                    break;
+                }
+                if !if_exists {
+                    errors.push_str(&format!("Error: in prepare, no such view: {name}\n"));
+                    break;
+                }
+            }
             continue;
         }
         if upper.starts_with("ALTER TABLE ") {

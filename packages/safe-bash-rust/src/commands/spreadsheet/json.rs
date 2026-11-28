@@ -1314,12 +1314,20 @@ impl Spreadsheet {
                     .filter_map(|a| a.style.as_ref()),
             ) {
                 work = work
-                    .checked_sub(
-                        style.retained_bytes()
-                            + std::mem::size_of::<(&Style, (usize, &Arc<Style>))>(),
-                    )
+                    .checked_sub(std::mem::size_of::<(&Style, (usize, &Arc<Style>))>())
                     .ok_or("Imported styles exceed their limit")?;
-                styles.entry(style).or_insert((0, style)).0 += 1;
+                match styles.entry(style) {
+                    std::collections::btree_map::Entry::Occupied(mut entry) => {
+                        entry.get_mut().0 += 1;
+                    }
+                    std::collections::btree_map::Entry::Vacant(entry) => {
+                        // Column ranges share a style; charge its payload only once.
+                        work = work
+                            .checked_sub(style.retained_bytes())
+                            .ok_or("Imported styles exceed their limit")?;
+                        entry.insert((1, style));
+                    }
+                }
             }
         }
         self.options.styles = styles
@@ -1719,6 +1727,34 @@ mod tests {
                 .iter()
                 .all(|(k, v)| *k != "Bold" || v != "1")
         );
+    }
+
+    #[test]
+    fn imported_style_budget_counts_unique_payloads_and_each_reference() {
+        let mut book = Spreadsheet::new();
+        book.edit(&[(0, 0, 0, "3"), (0, 1, 0, "5")], 1_000_000)
+            .unwrap();
+        let style = Style {
+            family: "Arial".into(),
+            ..Style::default()
+        };
+        // Equal values must share a definition even with separate allocations.
+        for cell in book.sheets[0].cells.values_mut() {
+            cell.style = Some(Arc::new(style.clone()));
+        }
+        let budget =
+            style.retained_bytes() + 2 * std::mem::size_of::<(&Style, (usize, &Arc<Style>))>();
+        assert!(book.intern_import_styles(budget - 1).is_err());
+        book.intern_import_styles(budget).unwrap();
+        assert_eq!(book.options.styles.len(), 1);
+        let cell = book.sheets[0].cells.get_mut(&(1, 0)).unwrap();
+        Arc::make_mut(cell.style.as_mut().unwrap()).family = "Times".into();
+        let distinct = book.to_json();
+        assert!(book.intern_import_styles(budget).is_err());
+        assert_eq!(book.to_json(), distinct);
+        book.intern_import_styles(budget + style.retained_bytes())
+            .unwrap();
+        assert!(book.options.styles.is_empty());
     }
 
     #[test]

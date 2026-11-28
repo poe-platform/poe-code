@@ -33,3 +33,12 @@ fn sqlite_delete_correlated_exists_selects_target_rows() {
         assert_eq!(result.stderr, "", "{predicate}");
     }
 }
+
+#[test]
+fn sqlite_delete_correlated_exists_binds_temporary_target() {
+    let (mut shell, _) = Shell::with_memory_fs();
+    let result = shell.exec("sqlite3 :memory: 'CREATE TABLE a(id); INSERT INTO a VALUES(900); CREATE TEMP TABLE a(id); INSERT INTO a VALUES(1),(2); CREATE TABLE b(id); INSERT INTO b VALUES(2); DELETE FROM a WHERE NOT EXISTS (SELECT 1 FROM b WHERE b.id=a.id); SELECT id FROM a; SELECT id FROM main.a;'").unwrap();
+    assert_eq!(result.exit_code, 0, "{}", result.stderr);
+    assert_eq!(result.stdout, "2\n900\n");
+    assert_eq!(result.stderr, "");
+}

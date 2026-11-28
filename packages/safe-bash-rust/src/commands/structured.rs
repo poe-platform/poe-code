@@ -25826,12 +25826,19 @@ fn exec_sql_delete(
                 .to_string()
         })
         .collect();
+    let predicate_columns: Vec<String> = t_cols
+        .iter()
+        .map(|column| {
+            let qualifier = tname.strip_prefix(SQL_TEMP_PREFIX).unwrap_or(&tname);
+            format!("{qualifier}.{column}")
+        })
+        .collect();
     let tables_snap = tables.clone();
     let mut default_references = Vec::new();
     let mut selected_rows = Vec::new();
     for (index, row) in target.rows.iter().enumerate() {
         if match where_clause {
-            Some(wc) => eval_sql_where(wc, &target.columns, &target.metadata, row, &tables_snap)?,
+            Some(wc) => eval_sql_where(wc, &predicate_columns, &target.metadata, row, &tables_snap)?,
             None => true,
         } {
             selected_rows.push(index);

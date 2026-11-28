@@ -645,6 +645,7 @@ pub fn execute_git_cli_with_input(
             let mut quiet = false;
             let mut amend = false;
             let mut only = false;
+            let mut allow_empty = false;
             let mut stage_all = false;
             let mut no_verify = false;
             let mut custom_author: Option<(String, String)> = None;
@@ -688,6 +689,11 @@ pub fn execute_git_cli_with_input(
                 }
                 if arg == "--amend" {
                     amend = true;
+                    i += 1;
+                    continue;
+                }
+                if arg == "--allow-empty" {
+                    allow_empty = true;
                     i += 1;
                     continue;
                 }
@@ -948,7 +954,7 @@ pub fn execute_git_cli_with_input(
                 amend,
                 false,
                 false,
-                false,
+                !commit_paths.is_empty() && !allow_empty,
                 None,
                 merge_parents.as_deref(),
                 commit_tree.as_deref(),

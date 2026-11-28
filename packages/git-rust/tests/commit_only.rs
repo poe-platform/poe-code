@@ -86,3 +86,62 @@ fn amend_only_preserves_tree_index_and_worktree() {
         );
     }
 }
+
+#[test]
+fn unchanged_path_commit_preserves_staged_content() {
+    for flags in [vec!["--only"], vec!["-o"], vec![]] {
+        let fs = MemoryFs::new();
+        assert_eq!(
+            execute_git_cli(&fs, "/repo", &["init", "-b", "main"]).exit_code,
+            0
+        );
+        fs.write_str("/repo/report", "baseline\n");
+        fs.write_str("/repo/other", "other baseline\n");
+        assert_eq!(execute_git_cli(&fs, "/repo", &["add", "."]).exit_code, 0);
+        assert_eq!(
+            execute_git_cli(&fs, "/repo", &["commit", "-m", "baseline"]).exit_code,
+            0
+        );
+        let head = resolve_ref(&fs, "/repo/.git", "HEAD", None).unwrap();
+        fs.write_str("/repo/report", "staged only\n");
+        fs.write_str("/repo/other", "other staged\n");
+        assert_eq!(execute_git_cli(&fs, "/repo", &["add", "."]).exit_code, 0);
+        fs.write_str("/repo/report", "baseline\n");
+        let index = fs.read("/repo/.git/index").unwrap();
+        let reflog = fs.read("/repo/.git/logs/HEAD");
+        let mut args = vec!["commit"];
+        args.extend(flags);
+        args.extend(["-m", "chosen", "--", "report"]);
+
+        let result = execute_git_cli(&fs, "/repo", &args);
+        assert_ne!(result.exit_code, 0, "{args:?}: {}", result.stdout);
+        assert_eq!(resolve_ref(&fs, "/repo/.git", "HEAD", None).unwrap(), head);
+        assert_eq!(fs.read("/repo/.git/index").unwrap(), index);
+        assert_eq!(fs.read("/repo/.git/logs/HEAD"), reflog);
+        assert_eq!(
+            execute_git_cli(&fs, "/repo", &["show", ":report"]).stdout,
+            "staged only\n"
+        );
+        assert_eq!(fs.read_str("/repo/report").unwrap(), "baseline\n");
+
+        fs.write_str("/repo/report", "chosen working content\n");
+        let result = execute_git_cli(&fs, "/repo", &args);
+        assert_eq!(result.exit_code, 0, "{}", result.stderr);
+        assert_eq!(
+            execute_git_cli(&fs, "/repo", &["show", "HEAD:report"]).stdout,
+            "chosen working content\n"
+        );
+        assert_eq!(
+            execute_git_cli(&fs, "/repo", &["show", ":report"]).stdout,
+            "chosen working content\n"
+        );
+        assert_eq!(
+            execute_git_cli(&fs, "/repo", &["show", "HEAD:other"]).stdout,
+            "other baseline\n"
+        );
+        assert_eq!(
+            execute_git_cli(&fs, "/repo", &["show", ":other"]).stdout,
+            "other staged\n"
+        );
+    }
+}

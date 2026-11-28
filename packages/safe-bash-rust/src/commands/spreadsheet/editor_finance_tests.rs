@@ -110,6 +110,31 @@ fn rate_uses_the_guess_handles_zero_and_returns_real_roots() {
 }
 
 #[test]
+fn advance_payment_rates_repay_the_loan_and_survive_xlsx_roundtrip() {
+    for guess in ["", ",0", ",0.5", ",-0.9"] {
+        let mut book = Spreadsheet::new();
+        let formula = format!("=RATE(2,-70,100,0,1{guess})");
+        book.edit(
+            &[
+                (0, 0, 0, &formula),
+                (0, 1, 0, "=(100-70)*(1+A1)-70"),
+                (0, 2, 0, "=RATE(2,-30,100,0,1)"),
+                (0, 3, 0, "=RATE(1,-70,100,0,1)"),
+            ],
+            LIMIT,
+        )
+        .unwrap();
+        let imported = Spreadsheet::import_xlsx(&book.export_xlsx(LIMIT).unwrap(), LIMIT).unwrap();
+        for book in [&book, &imported] {
+            close(value(book, 0, 0), 4. / 3.);
+            close(value(book, 1, 0), 0.);
+            close(value(book, 2, 0), -4. / 7.);
+            assert_eq!(book.display(0, 3, 0, LIMIT).unwrap(), "#NUM!");
+        }
+    }
+}
+
+#[test]
 fn interest_and_principal_arrays_agree_with_cumulative_payments() {
     for kind in [0, 1] {
         let mut book = Spreadsheet::new();

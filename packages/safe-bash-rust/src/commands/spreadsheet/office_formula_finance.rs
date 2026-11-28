@@ -131,6 +131,14 @@ fn solve_rate(
     }
     let scale = pmt.abs().max(pv.abs()).max(fv.abs()).max(1.);
     let (pmt, pv, fv) = (pmt / scale, pv / scale, fv / scale);
+    // With advance payments and no final balance, solve at the last payment
+    // instead of one period later. This removes the (1 + rate) factor whose
+    // zero at -1 can otherwise attract Newton's method to a false solution.
+    let (n, pv, start) = if start && fv == 0. {
+        (n - 1., pv + pmt, false)
+    } else {
+        (n, pv, start)
+    };
     let when = if start { 1. } else { 0. };
     let mut rate = guess;
     for _ in 0..100 {

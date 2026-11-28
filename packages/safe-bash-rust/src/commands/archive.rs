@@ -1285,7 +1285,7 @@ fn base_decoder(
     move |data, eof, out| {
         for &byte in data {
             let symbol = lookup[byte as usize];
-            if (ignore_garbage && symbol == -2) || matches!(byte, 10 | 13) {
+            if (ignore_garbage && symbol == -2) || byte == 10 {
                 continue;
             }
             quantum[q_len] = symbol;
@@ -1481,7 +1481,7 @@ pub(super) fn run_base_cmd(
             }
             for &byte in data {
                 if decode {
-                    if matches!(byte, b'\n' | b'\r') {
+                    if byte == b'\n' {
                         continue;
                     }
                     let Some(digit) = alphabet.iter().position(|&symbol| symbol == byte) else {

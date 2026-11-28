@@ -36,7 +36,7 @@ fn basenc_hex_is_case_insensitive_and_does_not_discard_valid_digits() {
         ("ff", "-d", "FF"),
         ("aAbBcCdDeEfF", "-d", "AABBCCDDEEFF"),
         ("a!b:c?d", "-di", "ABCD"),
-        ("0a\nFf\r12", "-d", "0AFF12"),
+        ("0a\nFf\r12", "-di", "0AFF12"),
     ] {
         let (mut shell, _) = Shell::with_memory_fs();
         let result = shell.exec(&format!("set -o pipefail; printf '%s' '{input}' | basenc --base16 {options} | basenc --base16 -w0")).unwrap();

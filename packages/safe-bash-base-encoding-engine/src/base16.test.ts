@@ -8,7 +8,7 @@ for (const [input, ignore, expected] of [
   ["ff", false, [255]],
   ["aAbBcCdDeEfF", false, [170, 187, 204, 221, 238, 255]],
   ["a!b:c?d", true, [171, 205]],
-  ["0a\nFf\r12", false, [10, 255, 18]],
+  ["0a\nFf\r12", true, [10, 255, 18]],
 ] as const) {
   for (const split of [false, true]) test(`base16 decodes ${JSON.stringify(input)} across ${split ? "single-byte" : "whole-input"} chunks`, async () => {
     const bytes: number[] = [];

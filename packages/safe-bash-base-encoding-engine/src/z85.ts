@@ -22,7 +22,7 @@ export async function z85(context: CommandContext, files: readonly string[], dec
     if (!decode && chunk.length % 4) throw new PublicDiagnostic("invalid input (length must be multiple of 4 characters)");
     for (const byte of chunk) {
       if (decode) {
-        if (byte === 10 || byte === 13) continue;
+        if (byte === 10) continue;
         const digit = symbols.indexOf(String.fromCharCode(byte));
         if (digit < 0) {
           if (ignore) continue;

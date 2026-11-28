@@ -17,10 +17,10 @@ test("encoding reports cumulative source bytes to the host input budget", async 
 });
 
 for (const [name, encoded] of [["base64", "aGVs\r\nbG8K\r\n"], ["base32", "NBSW\r\nY3DPBI======\r\n"]] as const) {
-  test(`${name} decodes CRLF-wrapped data across chunk boundaries`, async () => {
+  test(`${name} decodes CRLF-wrapped data with ignore-garbage across chunk boundaries`, async () => {
     let output = "", error = "";
     const result = await createBaseCommand(name, Infinity).execute({
-      command: name, args: ["-d"], cwd: "/", env: {}, fs: createMemoryFileSystem(),
+      command: name, args: ["-di"], cwd: "/", env: {}, fs: createMemoryFileSystem(),
       stdin: (async function* () { for (const char of encoded) yield new TextEncoder().encode(char); })(),
       stdout: { async write(bytes) { output += new TextDecoder().decode(bytes); } },
       stderr: { async write(bytes) { error += new TextDecoder().decode(bytes); } },

@@ -572,6 +572,7 @@ impl Sheet<String> {
             ),
             ("empty_headers", self.empty_headers.json()),
             ("header_footer", self.header_footer.json()),
+            ("sparkline_extensions", self.sparkline_extensions.json()),
             ("default_row_height", self.default_row_height.json()),
             ("default_column_width", self.default_column_width.json()),
             ("frozen_rows", self.frozen_rows.json()),
@@ -617,6 +618,9 @@ impl Sheet<String> {
                 .unwrap_or_default(),
             empty_headers: Codec::read(v.get("empty_headers").unwrap_or(&Json::Null))?,
             header_footer: Codec::read(v.get("header_footer").unwrap_or(&Json::Null))?,
+            sparkline_extensions: Codec::read(
+                v.get("sparkline_extensions").unwrap_or(&Json::Null),
+            )?,
             default_row_height: Codec::read(v.get("default_row_height").unwrap_or(&Json::Null))?,
             default_column_width: Codec::read(
                 v.get("default_column_width").unwrap_or(&Json::Null),

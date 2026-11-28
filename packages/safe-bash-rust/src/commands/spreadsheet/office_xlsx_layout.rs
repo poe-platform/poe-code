@@ -536,6 +536,46 @@ pub(super) fn retain(
                 &mut imported.remaining,
             )?);
         let sheet = &mut imported.sheets[index];
+        // Sparkline extensions are self-contained except for namespaces inherited
+        // from the worksheet and extension list. Keep all chart settings intact.
+        let mut sparklines = xml::EncodedOutput {
+            bytes: Vec::new(),
+            encoding: None,
+            limit: imported.remaining,
+        };
+        for root in elements(&nodes, "worksheet") {
+            for list in elements(&root.children, "extLst") {
+                for extension in elements(&list.children, "ext") {
+                    if attr(extension, "uri") != Some("{05C60535-1F16-4fd2-B633-F4F36F0B64E0}") {
+                        continue;
+                    }
+                    let mut extension = extension.clone();
+                    for (key, value) in list.attrs.iter().chain(&root.attrs) {
+                        if (key == "xmlns" || key.starts_with("xmlns:"))
+                            && !extension.attrs.iter().any(|(name, _)| name == key)
+                        {
+                            extension.attrs.push((key.clone(), value.clone()));
+                        }
+                    }
+                    crate::commands::structured::serialize_xml_pretty(
+                        &extension,
+                        false,
+                        false,
+                        xml::Escaping::Unicode,
+                        &mut sparklines,
+                    )
+                    .map_err(|_| LIMIT)?;
+                }
+            }
+        }
+        if !sparklines.bytes.is_empty() {
+            imported.remaining = imported
+                .remaining
+                .checked_sub(sparklines.bytes.len())
+                .ok_or(LIMIT)?;
+            sheet.sparkline_extensions =
+                Some(String::from_utf8(sparklines.bytes).map_err(|_| LIMIT)?);
+        }
         // Imported sheets without labels must also stay blank when printed.
         sheet.empty_headers = true;
         if let Some(header) = elements(&nodes, "headerFooter").first() {

@@ -337,6 +337,7 @@ pub struct HeaderFooter {
 }
 pub struct Sheet<S> {
     pub header_footer: Option<HeaderFooter>,
+    pub sparkline_extensions: Option<String>,
     pub hyperlinks: Vec<Hyperlink>,
     pub validations: Vec<super::validation::DataValidation>,
     pub name: S,
@@ -1221,6 +1222,15 @@ pub(in crate::commands) fn write_cells(
                 &mut work,
             )?);
         }
+        if !extensions.is_empty() {
+            extensions = format!(
+                r#"<ext uri="{{78C0D931-6437-407D-A8EE-F0AAD7539E65}}" xmlns:x14="http://schemas.microsoft.com/office/spreadsheetml/2009/9/main"><x14:conditionalFormattings>{extensions}</x14:conditionalFormattings></ext>"#
+            );
+        }
+        if let Some(sparklines) = &sh.sparkline_extensions {
+            work = work.checked_sub(sparklines.len())?;
+            extensions.push_str(sparklines);
+        }
         if drawings.contains_key(&idx) {
             let number = idx + 1;
             write!(sheet_rels,r#"<Relationship Id="chartDrawing" Type="{REL}/drawing" Target="../drawings/drawing{number}.xml"/>"#).ok()?;
@@ -1233,9 +1243,7 @@ pub(in crate::commands) fn write_cells(
             extensions = if extensions.is_empty() {
                 String::new()
             } else {
-                format!(
-                    r#"<extLst><ext uri="{{78C0D931-6437-407D-A8EE-F0AAD7539E65}}" xmlns:x14="http://schemas.microsoft.com/office/spreadsheetml/2009/9/main"><x14:conditionalFormattings>{extensions}</x14:conditionalFormattings></ext></extLst>"#
-                )
+                format!("<extLst>{extensions}</extLst>")
             },
             fit = fit,
             fit_width = attribute_number(width),

@@ -23879,6 +23879,83 @@ fn format_sql_returning(
     Ok(ret_out)
 }
 
+fn sql_generated_columns(table: &SqlTable) -> Result<Vec<(usize, String)>, String> {
+    let mut pending = BTreeMap::new();
+    for (column, expression) in &table.generated {
+        let mut dependencies = BTreeSet::new();
+        let mut chars = expression.char_indices().peekable();
+        let mut previous = "";
+        while let Some((start, ch)) = chars.next() {
+            let quote = match ch {
+                '\'' | '"' | '`' => Some(ch),
+                '[' => Some(']'),
+                _ => None,
+            };
+            if let Some(end_quote) = quote {
+                while let Some((_, next)) = chars.next() {
+                    if next == end_quote {
+                        if end_quote != ']' && chars.peek().is_some_and(|(_, c)| *c == end_quote) {
+                            chars.next();
+                        } else {
+                            break;
+                        }
+                    }
+                }
+            } else if ch.is_alphanumeric() || ch == '_' || !ch.is_ascii() {
+                while chars.peek().is_some_and(|(_, c)| {
+                    c.is_alphanumeric() || matches!(c, '_' | '$') || !c.is_ascii()
+                }) {
+                    chars.next();
+                }
+            } else {
+                continue;
+            }
+            let end = chars.peek().map_or(expression.len(), |(i, _)| *i);
+            let token = &expression[start..end];
+            let identifier = match quote {
+                Some(q) => token[1..token.len() - 1].replace(&format!("{q}{q}"), &q.to_string()),
+                None => token.to_string(),
+            };
+            // Literals, function names, qualifiers, cast types and collations
+            // are not references to generated columns.
+            if ch != '\''
+                && !ch.is_ascii_digit()
+                && !expression[end..].trim_start().starts_with(['(', '.'])
+                && !previous.eq_ignore_ascii_case("COLLATE")
+                && !previous.eq_ignore_ascii_case("AS")
+                && table
+                    .generated
+                    .contains_key(&identifier.to_ascii_lowercase())
+            {
+                dependencies.insert(identifier.to_ascii_lowercase());
+            }
+            previous = token;
+        }
+        pending.insert(column.clone(), dependencies);
+    }
+    let mut ordered = Vec::with_capacity(pending.len());
+    while !pending.is_empty() {
+        let column = pending
+            .iter()
+            .find(|(_, dependencies)| dependencies.is_empty())
+            .map(|(column, _)| column.clone())
+            .ok_or_else(|| {
+                format!(
+                    "Error: generated column loop on \"{}\"\n",
+                    pending.keys().next().unwrap()
+                )
+            })?;
+        pending.remove(&column);
+        for dependencies in pending.values_mut() {
+            dependencies.remove(&column);
+        }
+        if let Some(position) = find_sql_col(&table.columns, &column) {
+            ordered.push((position, table.generated[&column].clone()));
+        }
+    }
+    Ok(ordered)
+}
+
 #[allow(clippy::too_many_arguments)]
 fn exec_sql_insert(
     stmt: &str,
@@ -23993,6 +24070,12 @@ fn exec_sql_insert(
         }
     }
 
+    let generated = tables
+        .get(&tname)
+        .map(sql_generated_columns)
+        .transpose()?
+        .unwrap_or_default();
+
     // Resolve targets once, preserving SQL clause order rather than index order.
     // None as an action means DO NOTHING; None as a target is the final catch-all.
     let mut upserts = Vec::new();
@@ -24079,12 +24162,11 @@ fn exec_sql_insert(
     let stmt_snap = tables.clone();
     let mut affected_rows: Vec<Vec<String>> = Vec::new();
     for vals in value_tuples {
-        let (defaults_clone, gen_clone, chk_clone, fk_clone, unique_idx_clone, is_fts5) = tables
+        let (defaults_clone, chk_clone, fk_clone, unique_idx_clone, is_fts5) = tables
             .get(&tname)
             .map(|t| {
                 (
                     t.defaults.clone(),
-                    t.generated.clone(),
                     t.check_exprs.clone(),
                     t.foreign_keys.clone(),
                     t.unique_indexes.clone(),
@@ -24137,11 +24219,9 @@ fn exec_sql_insert(
                 tbl.next_seq = first_v;
             }
         }
-        for (gcol, gexpr) in &gen_clone {
-            if let Some(gpos) = find_sql_col(&t_cols, gcol) {
-                row[gpos] = eval_sql_row_value(gexpr, &t_cols, &row, tables)
-                    .inspect_err(|_| *tables = stmt_snap.clone())?;
-            }
+        for (position, expression) in &generated {
+            row[*position] = eval_sql_row_value(expression, &t_cols, &row, tables)
+                .inspect_err(|_| *tables = stmt_snap.clone())?;
         }
         if let Some(table) = tables.get(&tname) {
             apply_sql_row_affinity(&mut row, &table.metadata, &t_cols, &tname)
@@ -24292,12 +24372,10 @@ fn exec_sql_insert(
                             }
                         }
                     }
-                    for (gcol, gexpr) in &gen_clone {
-                        if let Some(gpos) = find_sql_col(&t_cols, gcol) {
-                            updated_row[gpos] =
-                                eval_sql_row_value(gexpr, &t_cols, &updated_row, tables)
-                                    .inspect_err(|_| *tables = stmt_snap.clone())?;
-                        }
+                    for (position, expression) in &generated {
+                        updated_row[*position] =
+                            eval_sql_row_value(expression, &t_cols, &updated_row, tables)
+                                .inspect_err(|_| *tables = stmt_snap.clone())?;
                     }
                     apply_sql_row_affinity(
                         &mut updated_row,
@@ -24505,7 +24583,7 @@ fn exec_sql_update(
                 .to_string()
         })
         .collect();
-    let gen_clone = target.generated.clone();
+    let generated = sql_generated_columns(&target)?;
     let checks = target.check_exprs.clone();
     let mut eval_metadata = target.metadata.clone();
     eval_metadata.extend_from_within(..);
@@ -24576,10 +24654,8 @@ fn exec_sql_update(
             for (c_idx, rhs_expr) in &assigns {
                 new_r[*c_idx] = eval_sql_row_value(rhs_expr, &eval_cols, &eval_r, &tables_snap)?;
             }
-            for (gcol, gexpr) in &gen_clone {
-                if let Some(gpos) = find_sql_col(&t_cols, gcol) {
-                    new_r[gpos] = eval_sql_row_value(gexpr, &t_cols, &new_r, &tables_snap)?;
-                }
+            for (position, expression) in &generated {
+                new_r[*position] = eval_sql_row_value(expression, &t_cols, &new_r, &tables_snap)?;
             }
             apply_sql_row_affinity(&mut new_r, &target.metadata, &t_cols, &tname)?;
             updated_pairs.push((r_idx, old_r, new_r));

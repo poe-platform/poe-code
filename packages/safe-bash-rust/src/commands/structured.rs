@@ -23390,6 +23390,20 @@ fn cmd_sqlite3(args: &[String], stdin: &str, cwd: &str, fs: &dyn SafeBashFs) -> 
                     for sql in views.values_mut() {
                         *sql = rename_sql_view_column(sql, &tname, old_c, new_c, &tables);
                     }
+                    for trigger in &mut triggers {
+                        trigger.body = sqlite_rename::rename_trigger_column(
+                            &trigger.body,
+                            &tname,
+                            old_c,
+                            new_c,
+                            &tables,
+                        );
+                        if let Some(condition) = &mut trigger.when_expr {
+                            *condition = sqlite_rename::rename_trigger_column(
+                                condition, &tname, old_c, new_c, &tables,
+                            );
+                        }
+                    }
                     if let Some(tbl) = tables.tables.get_mut(&tname) {
                         tbl.create_sql.clear();
                         for col in &mut tbl.columns {

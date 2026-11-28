@@ -50,3 +50,130 @@ fn sqlite_rename_column_trigger_changes_roll_back() {
         assert_eq!(stored.stdout, "9\n");
     }
 }
+
+#[test]
+fn sqlite_rename_column_updates_trigger_on_another_table() {
+    let (mut shell, _) = Shell::with_memory_fs();
+    let setup = shell.exec("sqlite3 /db 'CREATE TABLE invoice(amount INT); INSERT INTO invoice VALUES(40); CREATE TABLE booking(amount INT); CREATE TABLE history(amount INT); CREATE TRIGGER post AFTER INSERT ON booking BEGIN UPDATE invoice SET amount=amount+NEW.amount; INSERT INTO history(amount) VALUES(NEW.amount); END;'").unwrap();
+    assert_eq!(setup.exit_code, 0, "{setup:?}");
+    let renamed = shell
+        .exec("sqlite3 /db 'ALTER TABLE invoice RENAME COLUMN amount TO gross;'")
+        .unwrap();
+    assert_eq!(renamed.exit_code, 0, "{renamed:?}");
+    let stored = shell.exec("sqlite3 /db 'INSERT INTO booking VALUES(5); SELECT gross FROM invoice; SELECT amount FROM history;'").unwrap();
+    assert_eq!(stored.exit_code, 0, "{stored:?}");
+    assert_eq!(stored.stdout, "45\n5\n");
+}
+
+#[test]
+fn sqlite_renamed_cross_table_triggers_match_independent_sqlite() {
+    use safe_bash_rust::{MemoryVfs, SafeBashFs, ShellOptions};
+    use std::io::Write;
+    use std::process::{Command, Stdio};
+    use std::sync::Arc;
+
+    fn python(script: &str, input: &[u8]) -> Vec<u8> {
+        let mut child = Command::new("python3")
+            .args(["-c", script])
+            .stdin(Stdio::piped())
+            .stdout(Stdio::piped())
+            .stderr(Stdio::piped())
+            .spawn()
+            .unwrap();
+        child.stdin.take().unwrap().write_all(input).unwrap();
+        let output = child.wait_with_output().unwrap();
+        assert!(
+            output.status.success(),
+            "{}",
+            String::from_utf8_lossy(&output.stderr)
+        );
+        output.stdout
+    }
+
+    for (trigger, action, query) in [
+        (
+            "CREATE TRIGGER post AFTER INSERT ON booking BEGIN UPDATE invoice SET amount=amount+NEW.amount; INSERT INTO history(amount) VALUES(NEW.amount); END;",
+            "INSERT INTO booking VALUES(5);",
+            "SELECT gross FROM invoice",
+        ),
+        (
+            "CREATE TRIGGER post AFTER INSERT ON booking BEGIN INSERT INTO invoice(amount) VALUES(NEW.amount); END;",
+            "INSERT INTO booking VALUES(5);",
+            "SELECT gross FROM invoice ORDER BY gross",
+        ),
+        (
+            "CREATE TRIGGER post AFTER INSERT ON booking BEGIN DELETE FROM invoice WHERE amount=NEW.amount; END;",
+            "INSERT INTO booking VALUES(40);",
+            "SELECT count(*) FROM invoice",
+        ),
+        (
+            "CREATE TRIGGER post AFTER INSERT ON booking BEGIN INSERT INTO history(amount) SELECT i.amount+NEW.amount FROM invoice AS i; END;",
+            "INSERT INTO booking VALUES(5);",
+            "SELECT amount FROM history",
+        ),
+        (
+            "CREATE TRIGGER post AFTER INSERT ON booking WHEN (SELECT amount FROM invoice)>NEW.amount BEGIN INSERT INTO history(amount) VALUES(NEW.amount); END;",
+            "INSERT INTO booking VALUES(5);",
+            "SELECT amount FROM history",
+        ),
+        (
+            "CREATE TRIGGER post AFTER INSERT ON booking BEGIN UPDATE invoice SET amount=amount+(SELECT amount FROM booking LIMIT 1); END;",
+            "INSERT INTO booking VALUES(5);",
+            "SELECT gross FROM invoice",
+        ),
+        (
+            "CREATE TRIGGER post AFTER INSERT ON booking BEGIN UPDATE invoice SET `amount`=[amount]+NEW.amount /* amount stays in comments */; INSERT INTO history(amount) VALUES('amount'); END;",
+            "INSERT INTO booking VALUES(5);",
+            "SELECT gross,(SELECT amount FROM history) FROM invoice",
+        ),
+    ] {
+        let setup = format!(
+            "CREATE TABLE invoice(amount INT); INSERT INTO invoice VALUES(40); CREATE TABLE booking(amount INT); CREATE TABLE history(amount); {trigger}"
+        );
+        let pristine = python(
+            "import sqlite3,sys\nc=sqlite3.connect(':memory:')\nc.executescript(sys.stdin.read())\nsys.stdout.buffer.write(c.serialize())",
+            setup.as_bytes(),
+        );
+        let readback = format!(
+            "assert c.execute('PRAGMA integrity_check').fetchall()==[('ok',)]\nc.executescript({action:?})\nprint(c.execute({query:?}).fetchall())"
+        );
+        let migration = "ALTER TABLE invoice RENAME COLUMN amount TO gross;";
+        let expected = python(
+            &format!(
+                "import sqlite3,sys\nc=sqlite3.connect(':memory:')\nc.deserialize(sys.stdin.buffer.read())\nc.executescript({migration:?})\n{readback}"
+            ),
+            &pristine,
+        );
+        for imported in [true, false] {
+            let fs = Arc::new(MemoryVfs::new());
+            let mut shell = Shell::new(fs.clone(), ShellOptions::default());
+            if imported {
+                fs.write_file("/ledger.db", &pristine).unwrap();
+            } else {
+                let result = shell
+                    .exec(&format!("sqlite3 /ledger.db <<'SQL'\n{setup}\nSQL"))
+                    .unwrap();
+                assert_eq!(result.exit_code, 0, "{result:?}");
+            }
+            let result = shell
+                .exec(&format!("sqlite3 /ledger.db '{migration}'"))
+                .unwrap();
+            assert_eq!(result.exit_code, 0, "{result:?}");
+            // Reopening and writing must retain the rewritten trigger definition.
+            let result = shell
+                .exec("sqlite3 /ledger.db 'CREATE TABLE unrelated(n);'")
+                .unwrap();
+            assert_eq!(result.exit_code, 0, "{result:?}");
+            assert_eq!(
+                python(
+                    &format!(
+                        "import sqlite3,sys\nc=sqlite3.connect(':memory:')\nc.deserialize(sys.stdin.buffer.read())\n{readback}"
+                    ),
+                    &fs.read_file("/ledger.db").unwrap()
+                ),
+                expected,
+                "{trigger}, imported={imported}"
+            );
+        }
+    }
+}

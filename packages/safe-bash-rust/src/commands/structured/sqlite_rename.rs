@@ -63,3 +63,168 @@ pub(super) fn rename_expression_column(expression: &str, old: &str, new: &str) -
     }
     output
 }
+
+// Resolve each statement/query separately: a trigger's owner does not determine
+// the tables referenced by its body, and nested SELECTs can shadow outer columns.
+pub(super) fn rename_trigger_column(
+    sql: &str,
+    table: &str,
+    old: &str,
+    new: &str,
+    tables: &super::SqlDatabase,
+) -> String {
+    let tokens = super::sql_identifier_tokens(sql);
+    let mut scopes = vec![0; tokens.len()];
+    let mut parents = vec![None];
+    let mut stack = vec![0];
+    for (i, (start, end, token)) in tokens.iter().enumerate() {
+        if token == ";" || sql[*start..*end].eq_ignore_ascii_case("SELECT") {
+            let parent = if token == ";" {
+                None
+            } else {
+                Some(*stack.last().unwrap())
+            };
+            parents.push(parent);
+            *stack.last_mut().unwrap() = parents.len() - 1;
+        }
+        scopes[i] = *stack.last().unwrap();
+        if token == "(" {
+            stack.push(scopes[i]);
+        } else if token == ")" && stack.len() > 1 {
+            stack.pop();
+        }
+    }
+    let mut sources = vec![Vec::<(&str, &str)>::new(); parents.len()];
+    let mut declarations = std::collections::BTreeSet::new();
+    let mut insert_columns = std::collections::BTreeMap::new();
+    for i in 0..tokens.len() {
+        let keyword = tokens[i].2.to_ascii_uppercase();
+        if !matches!(keyword.as_str(), "UPDATE" | "INTO" | "FROM" | "JOIN")
+            || !sql[tokens[i].0..tokens[i].1].eq_ignore_ascii_case(&keyword)
+        {
+            continue;
+        }
+        let mut source = i + 1;
+        if keyword == "UPDATE"
+            && tokens
+                .get(source)
+                .is_some_and(|t| t.2.eq_ignore_ascii_case("OR"))
+        {
+            source += 2;
+        }
+        let Some((_, _, name)) = tokens.get(source) else {
+            continue;
+        };
+        if name == "(" {
+            continue;
+        }
+        declarations.insert(source);
+        let mut alias = source + 1;
+        if tokens
+            .get(alias)
+            .is_some_and(|t| t.2.eq_ignore_ascii_case("AS"))
+        {
+            alias += 1;
+        }
+        let alias_name = tokens.get(alias).filter(|(start, end, name)| {
+            let quoted = sql[*start..*end].starts_with(['"', '`', '[']);
+            quoted
+                || name
+                    .chars()
+                    .next()
+                    .is_some_and(|c| c.is_alphabetic() || c == '_')
+                    && !matches!(
+                        name.to_ascii_uppercase().as_str(),
+                        "SET"
+                            | "VALUES"
+                            | "SELECT"
+                            | "DEFAULT"
+                            | "WHERE"
+                            | "JOIN"
+                            | "LEFT"
+                            | "RIGHT"
+                            | "INNER"
+                            | "OUTER"
+                            | "CROSS"
+                            | "FULL"
+                            | "ON"
+                            | "USING"
+                            | "GROUP"
+                            | "ORDER"
+                            | "HAVING"
+                            | "LIMIT"
+                            | "UNION"
+                            | "EXCEPT"
+                            | "INTERSECT"
+                            | "RETURNING"
+                    )
+        });
+        if alias_name.is_some() {
+            declarations.insert(alias);
+        }
+        if keyword == "INTO" {
+            if tokens.get(source + 1).is_some_and(|t| t.2 == "(") {
+                for (column, token) in tokens.iter().enumerate().skip(source + 2) {
+                    if token.2 == ")" {
+                        break;
+                    }
+                    insert_columns.insert(column, name.as_str());
+                }
+            }
+        } else {
+            sources[scopes[i]].push((name, alias_name.map_or(name.as_str(), |t| t.2.as_str())));
+        }
+    }
+    let mut output = sql.to_string();
+    for i in (0..tokens.len()).rev() {
+        let (start, end, name) = &tokens[i];
+        if !name.eq_ignore_ascii_case(old)
+            || declarations.contains(&i)
+            || tokens
+                .get(i + 1)
+                .is_some_and(|t| matches!(t.2.as_str(), "." | "("))
+            || i > 0
+                && matches!(
+                    tokens[i - 1].2.to_ascii_uppercase().as_str(),
+                    "AS" | "COLLATE"
+                )
+        {
+            continue;
+        }
+        let qualifier = (i >= 2 && tokens[i - 1].2 == ".").then(|| tokens[i - 2].2.as_str());
+        // OLD/NEW belong to the trigger owner and are rewritten by the caller.
+        if qualifier.is_some_and(|q| q.eq_ignore_ascii_case("NEW") || q.eq_ignore_ascii_case("OLD"))
+        {
+            continue;
+        }
+        let mut bound = insert_columns.get(&i).copied();
+        let mut scope = Some(scopes[i]);
+        while bound.is_none() {
+            let Some(current) = scope else { break };
+            let mut candidates = sources[current].iter().filter(|(name, alias)| {
+                qualifier.map_or_else(
+                    || {
+                        tables
+                            .tables
+                            .get(super::resolve_sql_table_name(tables, name))
+                            .is_some_and(|t| t.columns.iter().any(|c| c.eq_ignore_ascii_case(old)))
+                    },
+                    |q| q.eq_ignore_ascii_case(alias),
+                )
+            });
+            if let Some((name, _)) = candidates.next() {
+                if candidates.next().is_none() {
+                    bound = Some(*name);
+                }
+                break;
+            }
+            scope = parents[current];
+        }
+        if bound.is_some_and(|name| {
+            super::resolve_sql_table_name(tables, name).eq_ignore_ascii_case(table)
+        }) {
+            output.replace_range(*start..*end, &format!("\"{}\"", new.replace('"', "\"\"")));
+        }
+    }
+    output
+}

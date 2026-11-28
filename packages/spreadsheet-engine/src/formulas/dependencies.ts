@@ -4,6 +4,7 @@ import type { FormulaNode, ParsePosition } from "./ast.js";
 import { foldSheetName } from "@poe-code/spreadsheet-ast/case-fold";
 import { parseExpression } from "./parser.js";
 import { parseNamedExpression } from "./named-expressions.js";
+import { resolveTableColumn } from "./table-columns.js";
 import { gnumericGrammar, sylkGrammar } from "./conventions.js";
 import { binary, numeric, numericResult } from "./values.js";
 import { DEFAULT_SHEET_SIZE } from "@poe-code/spreadsheet-ast";
@@ -95,6 +96,11 @@ export function buildDependencyGraph(
   function staticRanges(node: FormulaNode, position: ParsePosition, names: Set<NamedExpression>, depth: number): readonly CalculationRange[] {
     tick();
     if (depth > maximumDepth) throw new SsconvertError("resource-limit", "ssconvert formula dependency depth limit exceeded");
+    if (node.kind === "table-column") {
+      const resolved = resolveTableColumn(book, node, tick);
+      const value = resolved && resolve(resolved, position);
+      return value ? [value] : [];
+    }
     if (node.kind === "reference") { const value = resolve(node, position); return value ? [value] : []; }
     if (node.kind === "parentheses") return staticRanges(node.child, position, names, depth + 1);
     if (node.kind === "name") {
@@ -112,7 +118,7 @@ export function buildDependencyGraph(
       if (text?.kind !== "string" || node.args[1] && (!mode || mode.kind !== "boolean" && mode.kind !== "number")) return [];
       const a1 = !mode || (mode.kind === "boolean" || mode.kind === "number") && Boolean(mode.value);
       const parsed = parseExpression(text.value, { grammar: a1 ? gnumericGrammar : sylkGrammar, position, workbook: book });
-      return parsed.ok && ["reference", "parentheses", "name"].includes(parsed.document.root.kind) ? staticRanges(parsed.document.root, position, names, depth + 1) : [];
+      return parsed.ok && ["reference", "table-column", "parentheses", "name"].includes(parsed.document.root.kind) ? staticRanges(parsed.document.root, position, names, depth + 1) : [];
     }
     if (node.kind === "call" && node.name === "OFFSET" && node.args[0]) {
       const number = (node: FormulaNode | undefined) => { const value = staticScalar(node, position); return value && numeric(value); };
@@ -145,6 +151,7 @@ export function buildDependencyGraph(
       if (depth > maximumDepth) throw new SsconvertError("resource-limit", "ssconvert formula dependency depth limit exceeded");
       tick();
       if (node.kind === "call" && ["RAND", "NOW", "TODAY"].includes(node.name) || node.kind === "reference" && node.label && node.label.kind !== "radical") volatile.add(cell);
+      if (node.kind === "table-column") for (const value of staticRanges(node, position, names, depth)) range(cell, value);
       if (node.kind === "reference") {
         const { label, ...anchor } = node;
         const value = resolve(anchor, position);

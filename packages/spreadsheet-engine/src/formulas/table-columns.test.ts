@@ -1,0 +1,35 @@
+import { expect, it } from "vitest";
+import { parseExpression } from "./parser.js";
+import { serializeExpression } from "./serialization.js";
+import { rewriteReferences } from "./rewriting.js";
+import { excelGrammar, gnumericGrammar, odfGrammar, sylkGrammar } from "./conventions.js";
+
+const position = { sheet: "report", row: 0, column: 1 };
+
+it.each(["PaidInvoices", "Table1", "A1"])("retains the table identity of %s when copying a column formula", table => {
+  const source = `=SUM(${table}[Revenue])+A1`;
+  const parsed = parseExpression(source, { position, grammar: excelGrammar });
+  expect(parsed.ok).toBe(true);
+  if (!parsed.ok) return;
+  expect(serializeExpression(parsed.document, gnumericGrammar, false, true)).toBe(source);
+  expect(rewriteReferences(parsed.document, { translation: "copy", position: { ...position, row: 1 } })).toBe(`=SUM(${table}[Revenue])+A2`);
+  expect(() => serializeExpression(parsed.document, odfGrammar)).toThrow("table column reference");
+});
+
+it("roundtrips escaped table column delimiters without treating them as selectors", () => {
+  const source = "=SUM(Invoices[Amount '[$'] '# '@ ''])";
+  const parsed = parseExpression(source, { position, grammar: excelGrammar });
+  expect(parsed.ok).toBe(true);
+  if (!parsed.ok) return;
+  expect(parsed.document.root).toMatchObject({ kind: "call", args: [{ kind: "table-column", table: "Invoices", column: "Amount [$] # @ '" }] });
+  expect(serializeExpression(parsed.document, excelGrammar, false, true)).toBe(source);
+});
+
+it.each(["=SUM(Invoices[Revenue)", "=SUM(Invoices[])", "=SUM(Invoices[#All])", "=SUM(Invoices[@Revenue])", "=SUM(Invoices[[Revenue]])"])("rejects malformed or unsupported table selectors: %s", source => {
+  expect(parseExpression(source, { position, grammar: excelGrammar }).ok).toBe(false);
+});
+
+it("retains relative R1C1 references in the SYLK grammar", () => {
+  const parsed = parseExpression("=R[1]C[-1]", { position, grammar: sylkGrammar });
+  expect(parsed.ok && parsed.document.root).toMatchObject({ kind: "reference", first: { row: { relative: true, value: 1 }, column: { relative: true, value: -1 } } });
+});

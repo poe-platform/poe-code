@@ -19,7 +19,7 @@ export async function writeXlsxSheetMetadata(sheet: Sheet, number: number, xml: 
   let print = settings.print;
   let filters = "", rules = "", conditionalRules = "";
   const parts: { name: string; content: string; type: string; relation: string }[] = [];
-  const handled = new Set(["PrintInformation", "SheetLayout", "Styles", "pivotTableDefinition"]);
+  const handled = new Set(["PrintInformation", "SheetLayout", "Styles", "tableParts", "pivotTableDefinition"]);
   const render = (node: MetadataNode): string => {
     charge();
     if (node.namespace !== namespace || Object.keys(node.attributes).some(name => name === "xmlns" || name.includes(":") && name !== "xml:space"))
@@ -230,6 +230,12 @@ export async function writeXlsxSheetMetadata(sheet: Sheet, number: number, xml: 
       conditionalRules += render(node); continue;
     }
     if (node?.namespace === namespace && record.kind === "dataValidations") { rules += render(node); continue; }
+    if (node?.namespace === namespace && record.kind === "table") {
+      const name = `tables/table${number}-${parts.length + 1}.xml`;
+      parts.push({ name, relation: "table", type: "application/vnd.openxmlformats-officedocument.spreadsheetml.table+xml",
+        content: xml("table", { ...node.attributes, xmlns: namespace }, node.children.map(render).join("")) });
+      continue;
+    }
     // Retained relationship IDs cannot be copied into a new package without their targets.
     await context.diagnostic?.({ code: "xlsx-write-loss", severity: "warning", message: `XLSX writer does not export sheet '${sheet.name}' record '${record.kind}'` });
   }

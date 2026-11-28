@@ -410,6 +410,24 @@ export function parseExpression(source: string, options: FormulaParseOptions): F
       // A following argument list takes precedence over address recognition.
       let lookahead = offset;
       while (word(source[lookahead])) lookahead++;
+      if ((grammar.id === "excel" || grammar.id === "gnumeric") && source[lookahead] === "[" && lookahead > offset && !digit(c)) {
+        const table = source.slice(offset, lookahead);
+        offset = lookahead + 1;
+        let column = "";
+        while (offset < source.length && source[offset] !== "]") {
+          const character = source[offset++]!;
+          if (character === "'") {
+            const escaped = source[offset++];
+            if (escaped === undefined || !"[]#'@".includes(escaped)) fail("Invalid table column escape");
+            column += escaped;
+          } else {
+            if ("[#@".includes(character)) fail("Unsupported table column selector");
+            column += character;
+          }
+        }
+        if (!column || source[offset++] !== "]") fail("Invalid table column reference");
+        return node({ kind: "table-column", table, column, start, end: offset });
+      }
       while (whitespace(source[lookahead])) lookahead++;
       const reference = source[lookahead] === "(" && lookahead > offset ? undefined : referenceOrName();
       if (reference) return reference;

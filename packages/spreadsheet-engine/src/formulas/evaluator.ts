@@ -8,6 +8,7 @@ import type { FormulaNode, ParsePosition } from "./ast.js";
 import { parseExpression } from "./parser.js";
 import { buildDependencyGraph, type CalculationRange } from "./dependencies.js";
 import { parseNamedExpression } from "./named-expressions.js";
+import { resolveTableColumn } from "./table-columns.js";
 import { localReferenceRange } from "./local-references.js";
 import { resolveLabelReference } from "./label-references.js";
 import { translateFormulaGroup } from "./workbook.js";
@@ -139,6 +140,10 @@ export function* recalculateWorkbookSteps(input: Workbook, context: CapabilityCo
   function indirectRange(node: FormulaNode, position: ParsePosition, names: Set<object>, depth = 0): Value {
     tick();
     if (depth > (context.limits.formulaDependencyDepth ?? Infinity)) throw new SsconvertError("resource-limit", "ssconvert formula dependency depth limit exceeded");
+    if (node.kind === "table-column") {
+      const resolved = resolveTableColumn(book, node, tick);
+      return resolved ? reference(resolved, position) : error("#REF!");
+    }
     if (node.kind === "reference") return reference(node, position);
     if (node.kind === "parentheses") return indirectRange(node.child, position, names, depth + 1);
     if (node.kind !== "name" || node.workbook !== undefined && node.workbook !== "") return error("#REF!");
@@ -197,6 +202,10 @@ export function* recalculateWorkbookSteps(input: Workbook, context: CapabilityCo
     try {
       if (node.kind === "literal") return node.value;
       if (node.kind === "omitted") return blank;
+      if (node.kind === "table-column") {
+        const resolved = resolveTableColumn(book, node, tick);
+        return resolved ? reference(resolved, position) : error("#REF!");
+      }
       if (node.kind === "reference") {
         const value = reference(node, position);
         return !wantReference && !node.label && !node.last && node.first.row && node.first.column ? scalar(value, position) : value;

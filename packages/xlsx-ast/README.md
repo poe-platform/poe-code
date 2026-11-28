@@ -3,6 +3,8 @@
 Read and write XLSX workbooks using the shared spreadsheet model and explicit
 resource limits, cancellation and host capabilities. The implementation covers
 worksheet cells, formulas, styles, names, comments and workbook metadata.
+Named Excel tables and column formulas such as `SUM(PaidInvoices[Revenue])`
+survive XLSX saves and recalculate when their source values change.
 XLSX saves retain pivot tables, shared caches, source ranges, field layouts and
 refresh-on-open settings, so spreadsheet applications can refresh reports after
 the source cells change.

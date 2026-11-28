@@ -804,6 +804,14 @@ export async function readXlsx(bytes: Uint8Array | RangeSource, context: Capabil
       let comments = commentsPart ? await opc.document(commentsPart.target) : undefined;
       if (comments) comments = await recognize(comments, "xlsx_comments_dtd", context);
       records.push(...readXlsxMetadata(source));
+      for (const table of children(child(source, "tableParts"), "tablePart")) {
+        const part = sheetRelations.find(part => part.id === attr(table, "id", relationships)
+          && part.type === relationships + "/table" && !part.external);
+        if (!part) invalid("missing table part");
+        const document = await opc.document(part.target);
+        rootIs(document, "table");
+        records.push(record(document, part.target));
+      }
       const noteDrawings: XmlElement[] = [];
       for (const extension of children(child(source, "extLst"), "ext")) {
         if (attr(extension, "uri") === undefined) await context.diagnostic?.({ severity: "warning", code: "xlsx-extension",
@@ -1268,9 +1276,11 @@ export function createXlsxStreamWriter(edition: "2006" | "2008"): NonNullable<Co
       for (const part of sheetPivots.parts) await addPivot(part);
       for (const ref of sheetPivots.references) rels.push({ id: ref.id, type: relationships + "/pivotTable", target: "../" + ref.name });
       let legacyDrawing: string | undefined;
+      let tableParts = "";
       for (const part of metadata.parts) {
         const id = `rId${rels.length + 1}`; rels.push({ id, type: relationships + "/" + part.relation, target: "../" + part.name });
         if (part.relation === "vmlDrawing") legacyDrawing = id;
+        if (part.relation === "table") tableParts += xml("tablePart", { "r:id": id });
         await add("xl/" + part.name, part.content, part.relation === "vmlDrawing" ? undefined : part.type);
       }
       let hyperlinks = "";
@@ -1297,6 +1307,7 @@ export function createXlsxStreamWriter(edition: "2006" | "2008"): NonNullable<Co
         if (hyperlinks) yield xml("hyperlinks", {}, hyperlinks);
         yield metadata.print;
         if (legacyDrawing) yield xml("legacyDrawing", { "r:id": legacyDrawing });
+        if (tableParts) yield xml("tableParts", { count: metadata.parts.filter(part => part.relation === "table").length }, tableParts);
       }
       const sheetXml = xmlStream("worksheet", { xmlns: namespace, "xmlns:r": relationships, "xmlns:gnmx": "http://www.gnumeric.org/ext/spreadsheetml" }, worksheet());
       const partName = `worksheets/sheet${index + 1}.xml`;

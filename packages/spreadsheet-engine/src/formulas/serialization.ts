@@ -144,6 +144,12 @@ export function serializeExpression(document: FormulaDocument, grammar = documen
         value.value.kind === "error" && grammar.quotedErrors && !["#NAME?", "#REF!", "#VALUE!", "#NUM!", "#DIV/0!", "#N/A", "#NULL!"].includes(value.value.value) ? "#" + quoteFormulaString(value.value.value, '"', grammar) :
         value.value.kind === "boolean" ? (value.value.value ? "TRUE" : "FALSE") + (grammar.booleanFunctions ? "()" : "") : value.value.kind === "number" && options.numberLiteral ? options.numberLiteral(value.value.value) : String(value.value.value);
       case "omitted": return "";
+      case "table-column": {
+        if (grammar.id !== "excel" && grammar.id !== "gnumeric")
+          throw new SsconvertError("unsupported-feature", "Unsupported ssconvert feature: table column reference in target grammar");
+        const column = [...value.column].map(character => "[]#'@".includes(character) ? "'" + character : character).join("");
+        return value.table + "[" + column + "]";
+      }
       case "reference": return value.first.workbook !== undefined && value.first.workbook !== "" && !value.label && options.externalReference ? options.externalReference(value) : value.label ? grammar.quotedLabels === "openformula" && options.quotedLabel
         ? quoteFormulaString(options.quotedLabel(value), "'", grammar) : serializeLabelReference(value, grammar, position) : options.reference ? options.reference(value) : serializeReference(
         options.relativeSheets === "fixed" ? { ...value.first, sheetRelative: false } : value.first,

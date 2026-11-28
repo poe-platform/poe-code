@@ -2,6 +2,8 @@ import { DEFAULT_SHEET_SIZE, type CellRange, type CellValue, type Workbook } fro
 import { parseExpression } from "../../formulas/parser.js";
 import { rewriteReferences } from "../../formulas/rewriting.js";
 import type { FormulaDocument, FormulaNode, FormulaParseOptions, ParsePosition } from "../../formulas/ast.js";
+import { resolveTableColumn } from "../../formulas/table-columns.js";
+import { SsconvertError } from "../../contracts.js";
 import { foldSheetName } from "@poe-code/spreadsheet-ast/case-fold";
 
 export type Expression =
@@ -30,6 +32,7 @@ export function parseFormula(text: string, book: Workbook, sheet: string, onName
     } } : {}) });
   } catch (error) { if (error === unresolved) return undefined; throw error; }
   if (!parsed.ok) return undefined;
+  let tableWork = 0;
   function convert(node: FormulaNode): Expression {
     switch (node.kind) {
       case "literal": return { kind: "value", value: node.value };
@@ -44,6 +47,13 @@ export function parseFormula(text: string, book: Workbook, sheet: string, onName
         if (node.workbook !== undefined && node.workbook !== "" || !target) throw unresolved;
         return { kind: "name", name: node.name, ...(node.sheet ? { sheet: target.id } : {}),
           ...(node.workbook === "" && node.sheet === undefined ? { global: true } : {}) };
+      }
+      case "table-column": {
+        const reference = resolveTableColumn(book, node, () => {
+          budgets.signal?.throwIfAborted();
+          if (++tableWork > (budgets.maximumNodes ?? Infinity)) throw new SsconvertError("resource-limit", "ssconvert table column lookup limit exceeded");
+        });
+        return reference ? convert(reference) : { kind: "value", value: { kind: "error", value: "#REF!" } };
       }
       case "reference": {
         const first = node.first, last = node.last ?? first;

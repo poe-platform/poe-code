@@ -48,6 +48,7 @@ export type FormulaNode = Span & (
   | { readonly kind: "reference"; readonly first: ReferenceEndpoint; readonly last?: ReferenceEndpoint;
       /** A live label anchor, not the data range it currently selects. */
       readonly label?: LabelReference }
+  | { readonly kind: "table-column"; readonly table: string; readonly column: string }
   | { readonly kind: "name"; readonly name: string; readonly sheet?: string;
       readonly relocation?: NameRelocation;
       /** Empty means the current workbook; without a sheet it selects only global names. */

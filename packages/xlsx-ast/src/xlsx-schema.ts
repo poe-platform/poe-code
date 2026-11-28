@@ -90,6 +90,8 @@ export const xlsxSchemas: Readonly<Record<string, readonly XlsxSchemaNode[]>> = 
   "xlsx_sheet_dtd": [
     ["START", "START", "-1", null],
     ["START", "SHEET", "XL_NS_SS", "worksheet"],
+    ["SHEET", "TABLE_PARTS", "XL_NS_SS", "tableParts"],
+    ["TABLE_PARTS", "TABLE_PART", "XL_NS_SS", "tablePart"],
     ["SHEET", "EXTLST", "XL_NS_SS", "extLst"],
     ["EXTLST", "EXTITEM", "XL_NS_SS", "ext"],
     ["EXTITEM", "EXT_TABTEXTCOLOR", "XL_NS_GNM_EXT", "tabTextColor"],

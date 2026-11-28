@@ -22566,10 +22566,8 @@ fn cmd_sqlite3(args: &[String], stdin: &str, cwd: &str, fs: &dyn SafeBashFs) -> 
                 if tname.starts_with(SQL_TEMP_PREFIX) {
                     continue;
                 }
-                dump_s.push_str(&format!(
-                    "CREATE TABLE {tname} ({});\n",
-                    tbl.columns.join(", ")
-                ));
+                dump_s.push_str(&synthesize_table_create_sql(tname, tbl));
+                dump_s.push_str(";\n");
                 for r in &tbl.rows {
                     let vals: Vec<String> = r
                         .iter()

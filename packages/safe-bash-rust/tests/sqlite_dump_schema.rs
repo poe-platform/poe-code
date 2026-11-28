@@ -61,6 +61,70 @@ assert c.execute('PRAGMA integrity_check').fetchall() == [('ok',)]
 }
 
 #[test]
+fn dump_preserves_table_constraints() {
+    for populated in [false, true] {
+        let source = python(
+            &format!(
+                r#"
+import sqlite3, sys
+c = sqlite3.connect(':memory:')
+c.executescript('''
+CREATE TABLE invoices(code TEXT UNIQUE);
+CREATE TABLE ledger(id INTEGER PRIMARY KEY, code TEXT NOT NULL DEFAULT 'pending', amount INTEGER CHECK(amount >= 0), UNIQUE(code, amount));
+{}
+''')
+sys.stdout.buffer.write(c.serialize())
+"#,
+                if populated {
+                    "INSERT INTO invoices VALUES('paid-7');"
+                } else {
+                    ""
+                }
+            ),
+            &[],
+        );
+        let vfs = Arc::new(MemoryVfs::new());
+        vfs.write_file("/db", &source).unwrap();
+        let mut shell = Shell::new(
+            vfs,
+            ShellOptions {
+                mode: BackendMode::NativeOnly,
+                cwd: Some("/".into()),
+                ..ShellOptions::default()
+            },
+        );
+        let dump = shell.exec("sqlite3 /db .dump").unwrap();
+        assert_eq!(dump.exit_code, 0, "{}", dump.stderr);
+        python(
+            r#"
+import sqlite3, sys
+c = sqlite3.connect(':memory:')
+c.executescript(sys.stdin.read())
+c.execute("INSERT OR IGNORE INTO invoices VALUES('paid-7')")
+c.execute("INSERT OR IGNORE INTO invoices VALUES('paid-7')")
+assert c.execute('SELECT count(*) FROM invoices').fetchone() == (1,)
+c.execute('INSERT INTO ledger(id, amount) VALUES(1, 5)')
+assert c.execute('SELECT code FROM ledger').fetchone() == ('pending',)
+for sql in [
+    "INSERT INTO ledger VALUES(1, 'other', 6)",
+    "INSERT INTO ledger VALUES(2, NULL, 6)",
+    "INSERT INTO ledger VALUES(2, 'other', -1)",
+    "INSERT INTO ledger VALUES(2, 'pending', 5)",
+]:
+    try:
+        c.execute(sql)
+    except sqlite3.IntegrityError:
+        pass
+    else:
+        raise AssertionError('constraint was lost: ' + sql)
+assert c.execute('PRAGMA integrity_check').fetchall() == [('ok',)]
+"#,
+            dump.stdout.as_bytes(),
+        );
+    }
+}
+
+#[test]
 fn dump_restores_schema_objects_after_data() {
     for populated in [false, true] {
         let source = python(

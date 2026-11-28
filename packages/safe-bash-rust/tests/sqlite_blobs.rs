@@ -103,7 +103,7 @@ fn sqlite_blob_output_and_exports_preserve_values() {
         ),
         (
             "CREATE TABLE t(b BLOB); INSERT INTO t VALUES(X'00ff10'),(X'');\n.dump",
-            "BEGIN TRANSACTION;\nCREATE TABLE t (b);\nINSERT INTO t VALUES (X'00FF10');\nINSERT INTO t VALUES (X'');\nCOMMIT;\n",
+            "BEGIN TRANSACTION;\nCREATE TABLE t(b BLOB);\nINSERT INTO t VALUES (X'00FF10');\nINSERT INTO t VALUES (X'');\nCOMMIT;\n",
         ),
         (".mode json\nSELECT X'4142' AS b;", "[{\"b\":\"AB\"}]\n"),
     ] {

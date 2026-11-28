@@ -7,6 +7,7 @@ type Units = readonly (readonly [string, number])[];
 function unit(name: string, units: Units, prefixes: Units): readonly [number, number] | undefined {
   const direct = units.find(([key]) => name === key);
   if (direct) return [direct[1], 1];
+  if (exactUnits.has(name)) return undefined;
   const prefix = prefixes.find(([key]) => name.startsWith(key));
   const found = units.find(([key]) => key === (prefix ? name.slice(prefix[0].length) : name));
   if (!found) return undefined;
@@ -23,6 +24,8 @@ const groups: readonly (readonly [Units, Units])[] = [
   [conversionUnits.speed_units, conversionUnits.prefixes],
   [conversionUnits.area_units, conversionUnits.prefixes]
 ];
+// Exact unit names take precedence over prefixes in every dimension (min is minutes, not milli-inches).
+const exactUnits = new Set(groups.flatMap(([units]) => units.map(([name]) => name)));
 const toKelvin: Readonly<Record<string, (n: number) => number>> = {
   K: n => n, C: n => n + 273.15, F: n => (n - 32) * 5 / 9 + 273.15,
   Rank: n => n * 5 / 9, Reau: n => n * 5 / 4 + 273.15

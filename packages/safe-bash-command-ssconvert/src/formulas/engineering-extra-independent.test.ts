@@ -11,6 +11,15 @@ function calculate(formula: string) {
   ] }] }, context).sheets[0]!.cells[0]!.value;
 }
 it.each<[string, number | string]>([
+  ['=CONVERT(90,"min","hr")', 1.5],
+  ['=CONVERT(1.5,"hr","min")', 90],
+  ['=CONVERT(90,"mn","hr")', 1.5],
+  ['=CONVERT(90,"min","mn")', 90],
+  ['=CONVERT(90,"mn","min")', 90],
+  ['=CONVERT(1,"min","sec")', 60],
+  ['=CONVERT(1,"min","in")', '#NUM!'],
+  ['=CONVERT(1,"in","min")', '#NUM!'],
+  ['=CONVERT(1,"m","mm")', 1000],
   ['=CONVERT(0,"m","g")', '#NUM!'],
   ['=CONVERT(1,"unknown","m")', '#N/A'],
   ['=CONVERT(1,"byte","Yibyte")', 2 ** -80],

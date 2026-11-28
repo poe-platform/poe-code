@@ -150,6 +150,10 @@ export const conversionUnits = {
       525960.0
     ],
     [
+      "min",
+      525960.0
+    ],
+    [
       "sec",
       31557600.0
     ]

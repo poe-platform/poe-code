@@ -3284,6 +3284,31 @@ pub fn execute_git_cli_with_input(
         },
         "revert" => {
             let no_commit = sub_args.contains(&"-n") || sub_args.contains(&"--no-commit");
+            let mut mainline = None;
+            let mut positionals = Vec::new();
+            let mut args = sub_args.iter().copied();
+            while let Some(arg) = args.next() {
+                if arg == "--" {
+                    positionals.extend(args);
+                    break;
+                }
+                let value = if matches!(arg, "-m" | "--mainline") {
+                    let Some(value) = args.next() else {
+                        return CliResult::err(129, format!("error: option '{arg}' requires a value\n"));
+                    };
+                    Some(value)
+                } else {
+                    arg.strip_prefix("--mainline=").or_else(|| arg.strip_prefix("-m"))
+                };
+                if let Some(value) = value {
+                    match value.parse::<usize>() {
+                        Ok(parent) if parent > 0 => mainline = Some(parent),
+                        _ => return CliResult::err(129, "error: mainline expects a number greater than zero\n"),
+                    }
+                } else if !arg.starts_with('-') {
+                    positionals.push(arg);
+                }
+            }
             if positionals.is_empty() {
                 return CliResult::err(128, "fatal: revert requires a commit\n");
             }
@@ -3300,7 +3325,16 @@ pub fn execute_git_cli_with_input(
                     let Ok(target_commit) = crate::commands::plumbing::read_commit(fs, &gitdir, &commit_oid) else {
                         return CliResult::err(128, format!("fatal: could not read commit {commit_oid}\n"));
                     };
-                    let parent_oid = match target_commit.commit.parent.first() {
+                    let parents = &target_commit.commit.parent;
+                    let parent = match mainline {
+                        Some(number) => match parents.get(number - 1) {
+                            Some(parent) => Some(parent),
+                            None => return CliResult::err(128, format!("error: commit {commit_oid} does not have parent {number}\n")),
+                        },
+                        None if parents.len() > 1 => return CliResult::err(128, format!("error: commit {commit_oid} is a merge but no -m option was given\n")),
+                        None => parents.first(),
+                    };
+                    let parent_oid = match parent {
                         Some(parent) => parent.clone(),
                         None => match crate::commands::plumbing::write_tree(fs, &gitdir, &[]) {
                             Ok(tree) => tree,

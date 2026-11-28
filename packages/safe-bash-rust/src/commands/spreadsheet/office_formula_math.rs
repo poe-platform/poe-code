@@ -47,7 +47,7 @@ pub(super) fn calculate(name: &str, args: &[&Value], date1904: bool, excel: bool
         }
         numbers[i] = match arg {
             Value::Text(s) | Value::UninternedText(s) => {
-                if (threshold || matches!(name, "FISHER" | "FISHERINV" | "MROUND"))
+                if (excel || threshold || matches!(name, "FISHER" | "FISHERINV" | "MROUND"))
                     && (s.trim().eq_ignore_ascii_case("true")
                         || s.trim().eq_ignore_ascii_case("false"))
                 {

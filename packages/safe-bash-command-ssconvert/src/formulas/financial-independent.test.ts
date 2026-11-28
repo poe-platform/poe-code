@@ -130,3 +130,20 @@ it.each([
 ] as const)("preserves released collection and zero-yield failure %s", (formula, value) => expect(calculate(formula)).toEqual({ kind: "error", value }));
 it("keeps the released finite zero-yield one-coupon formula", () => expect(calculate("=PRICE(DATE(2024,7,1),DATE(2025,1,1),.1,0,100,2,0)")).toEqual({ kind: "number", value: 105 }));
 it("matches the captured aarch64 FMA IRR multiple-root residual", () => expect(calculate("=IRR({-100;200;-100})")).toEqual({ kind: "number", value: expect.closeTo(5.907981582180289e-9, 20) }));
+
+// A two-payment advance loan pays 110 / 2.1 immediately, then accrues
+// interest only on the remaining principal before the second payment.
+it.each([
+  ["=IPMT(.1,1,2,100,0,1)", 0],
+  ["=PPMT(.1,1,2,100,0,1)", -110 / 2.1],
+  ["=IPMT(.1,2,2,100,0,1)", -(100 - 110 / 2.1) * .1],
+  ["=PPMT(.1,2,2,100,0,1)", -(100 - 110 / 2.1)],
+  ["=IPMT(.1,1,2,-100,20,1)", 0],
+  ["=PPMT(.1,1,2,-100,20,1)", 101 / 2.31],
+  ["=IPMT(0,1,2,100,0,1)", 0],
+  ["=PPMT(0,1,2,100,0,1)", -50],
+  ["=CUMIPMT(.1,2,100,1,1,1)", 0],
+  ["=CUMPRINC(.1,2,100,1,1,1)", -110 / 2.1],
+] as const)("splits advance payments by accrued interest: %s", (formula, value) => {
+  expect(calculate(formula)).toEqual({ kind: "number", value: expect.closeTo(value, 10) });
+});

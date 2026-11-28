@@ -9,6 +9,8 @@ shell.use(gitCommands());
 await shell.exec('git init -b main; git add .; git commit -m "Initial commit"');
 ```
 
+`git clean -f -e invoice.txt` preserves the excluded file while removing other untracked files; `--exclude` and repeated exclusion patterns are also supported.
+
 | Commands | Purpose |
 | --- | --- |
 | `init`, `config`, `status`, `add`, `stage`, `rm`, `mv`, `clean`, `update-index` | Manage a repository, worktree, and stage files |

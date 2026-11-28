@@ -649,9 +649,8 @@ pub fn restore(
 fn directory_can_be_cleaned(
     fs: &MemoryFs,
     root: &str,
-    gitdir: &str,
     directory: &str,
-    include_ignored: bool,
+    is_excluded: &impl Fn(&str, bool) -> bool,
 ) -> Result<bool, GitError> {
     let base = format!("{}/", root.trim_end_matches('/'));
     let mut pending = vec![directory.to_string()];
@@ -670,14 +669,7 @@ fn directory_can_be_cleaned(
             let path = full
                 .strip_prefix(&base)
                 .ok_or_else(|| GitError::internal("clean path outside repository"))?;
-            let ignored_path = if stat.is_directory() {
-                format!("{path}/")
-            } else {
-                path.to_string()
-            };
-            if !include_ignored
-                && crate::GitIgnoreManager::is_ignored(fs, root, Some(gitdir), &ignored_path)
-            {
+            if is_excluded(path, stat.is_directory()) {
                 return Ok(false);
             }
             if stat.is_directory() {
@@ -694,19 +686,82 @@ pub fn clean(
     gitdir: &str,
     cwd: &str,
     args: &[&str],
-    paths: &[String],
 ) -> Result<String, GitError> {
-    let flag = |short: char, long: &str| {
-        args.iter().any(|a| {
-            *a == long || (a.starts_with('-') && !a.starts_with("--") && a[1..].contains(short))
-        })
-    };
-    let dry = flag('n', "--dry-run");
-    if !dry && !flag('f', "--force") {
+    let (mut dry, mut force, mut directories, mut ignored) = (false, false, false, false);
+    let mut paths = Vec::new();
+    let mut exclusions = Vec::new();
+    let mut args = args.iter().copied();
+    while let Some(arg) = args.next() {
+        match arg {
+            "--" => {
+                paths.extend(args.map(|path| crate::cli::repository_path(root, cwd, path)));
+                break;
+            }
+            "--exclude" => exclusions.extend(crate::managers::parse_ignore_rules(
+                args.next()
+                    .ok_or_else(|| GitError::internal("clean --exclude requires a pattern"))?,
+            )),
+            "--dry-run" => dry = true,
+            "--force" => force = true,
+            "--directories" => directories = true,
+            "--ignored" => ignored = true,
+            _ if arg.starts_with("--exclude=") => {
+                exclusions.extend(crate::managers::parse_ignore_rules(&arg[10..]));
+            }
+            _ if arg.starts_with('-') && !arg.starts_with("--") && arg != "-" => {
+                let mut flags = arg[1..].chars();
+                while let Some(flag) = flags.next() {
+                    match flag {
+                        'n' => dry = true,
+                        'f' => force = true,
+                        'd' => directories = true,
+                        'x' => ignored = true,
+                        'q' => {}
+                        'e' => {
+                            let pattern = if flags.as_str().is_empty() {
+                                args.next().ok_or_else(|| {
+                                    GitError::internal("clean -e requires a pattern")
+                                })?
+                            } else {
+                                flags.as_str()
+                            };
+                            exclusions.extend(crate::managers::parse_ignore_rules(pattern));
+                            break;
+                        }
+                        _ => {
+                            return Err(GitError::internal(&format!(
+                                "unknown clean option: -{flag}"
+                            )));
+                        }
+                    }
+                }
+            }
+            _ if arg.starts_with("--") => {
+                return Err(GitError::internal(&format!("unknown clean option: {arg}")));
+            }
+            _ => paths.push(crate::cli::repository_path(root, cwd, arg)),
+        }
+    }
+    if !dry && !force {
         return Err(GitError::internal("clean requires -f or -n"));
     }
-    let directories = flag('d', "--directories") || !paths.is_empty();
-    let ignored = flag('x', "--ignored");
+    let directories = directories || !paths.is_empty();
+    let is_excluded = |path: &str, is_dir: bool| {
+        let (excluded, unexcluded) = crate::managers::evaluate_ignore(&exclusions, path, is_dir);
+        excluded
+            || (!unexcluded
+                && !ignored
+                && crate::GitIgnoreManager::is_ignored(
+                    fs,
+                    root,
+                    Some(gitdir),
+                    &if is_dir {
+                        format!("{path}/")
+                    } else {
+                        path.to_string()
+                    },
+                ))
+    };
     let tracked = list_files(fs, gitdir, None)?;
     let base = format!("{}/", root.trim_end_matches('/'));
     let display_base = format!("{}/", cwd.trim_end_matches('/'));
@@ -734,15 +789,7 @@ pub fn clean(
             let tracked_entry = tracked
                 .iter()
                 .any(|p| p == path || p.starts_with(&format!("{path}/")));
-            let ignored_path = if stat.is_directory() {
-                format!("{path}/")
-            } else {
-                path.to_string()
-            };
-            if !tracked_entry
-                && !ignored
-                && crate::GitIgnoreManager::is_ignored(fs, root, Some(gitdir), &ignored_path)
-            {
+            if is_excluded(path, stat.is_directory()) {
                 continue;
             }
             if stat.is_directory() {
@@ -752,7 +799,7 @@ pub fn clean(
                 if !tracked_entry
                     && selected
                     && directories
-                    && directory_can_be_cleaned(fs, root, gitdir, &full, ignored)?
+                    && directory_can_be_cleaned(fs, root, &full, &is_excluded)?
                 {
                     candidates.push((
                         full.clone(),

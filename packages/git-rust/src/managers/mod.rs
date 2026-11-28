@@ -715,14 +715,14 @@ impl GitIgnoreManager {
 }
 
 #[derive(Debug, Clone)]
-struct IgnoreRule {
+pub(crate) struct IgnoreRule {
     negated: bool,
     dir_only: bool,
     anchored: bool,
     pattern: String,
 }
 
-fn parse_ignore_rules(text: &str) -> Vec<IgnoreRule> {
+pub(crate) fn parse_ignore_rules(text: &str) -> Vec<IgnoreRule> {
     let mut rules = Vec::new();
     for raw_line in text.lines() {
         let mut line = raw_line.trim_end_matches('\r');
@@ -767,7 +767,7 @@ fn parse_ignore_rules(text: &str) -> Vec<IgnoreRule> {
     rules
 }
 
-fn evaluate_ignore(rules: &[IgnoreRule], path: &str, is_dir: bool) -> (bool, bool) {
+pub(crate) fn evaluate_ignore(rules: &[IgnoreRule], path: &str, is_dir: bool) -> (bool, bool) {
     let mut ignored = false;
     let mut unignored = false;
     for rule in rules {

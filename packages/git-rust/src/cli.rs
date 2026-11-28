@@ -1597,20 +1597,13 @@ pub fn execute_git_cli_with_input(
                         })
                         .map(|_| String::new())
                 }
-                _ => {
-                    let paths: Vec<_> = positionals
-                        .iter()
-                        .map(|p| repository_path(&repo_root, &effective_cwd, p))
-                        .collect();
-                    crate::cli_files::clean(
-                        fs,
-                        &repo_root,
-                        &gitdir,
-                        &effective_cwd,
-                        sub_args,
-                        &paths,
-                    )
-                }
+                _ => crate::cli_files::clean(
+                    fs,
+                    &repo_root,
+                    &gitdir,
+                    &effective_cwd,
+                    sub_args,
+                ),
             };
             match result {
                 Ok(out) => CliResult::ok(out),

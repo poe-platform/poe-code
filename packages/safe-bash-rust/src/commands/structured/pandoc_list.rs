@@ -45,7 +45,7 @@ impl Numbering {
             _ => None,
         }
     }
-    fn marker(&self, i: usize, markdown: bool) -> String {
+    pub(super) fn marker(&self, i: usize, markdown: bool) -> String {
         let n = self.start.saturating_add(i as i64);
         let mut numeral = n.to_string();
         if !markdown {

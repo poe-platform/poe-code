@@ -41882,6 +41882,27 @@ fn render_pandoc_rst(blocks: &[PandocBlock]) -> Result<String, &'static str> {
     let mut parts = Vec::new();
     for block in blocks {
         match block {
+            PandocBlock::List(numbering, items) => {
+                let mut entries = Vec::new();
+                for (i, item) in items.iter().enumerate() {
+                    let marker = numbering
+                        .as_ref()
+                        .map_or_else(|| "- ".into(), |n| n.marker(i, false));
+                    let rendered = render_pandoc_rst(item)?;
+                    let mut entry = marker.clone();
+                    for (line_no, line) in rendered.trim_end_matches('\n').split('\n').enumerate() {
+                        if line_no > 0 {
+                            entry.push('\n');
+                            if !line.is_empty() {
+                                entry.extend(std::iter::repeat_n(' ', marker.len()));
+                            }
+                        }
+                        entry.push_str(line);
+                    }
+                    entries.push(entry);
+                }
+                parts.push(entries.join("\n\n"));
+            }
             PandocBlock::CodeBlock(attr, code) => {
                 let directive = match attr.classes.first() {
                     Some(language) => format!(".. code:: {language}"),
@@ -42077,6 +42098,25 @@ fn render_pandoc_latex(blocks: &[PandocBlock]) -> String {
                     "\\{cmd}{{{}}}",
                     render_pandoc_inlines_latex(inlines)
                 ));
+            }
+            PandocBlock::List(numbering, items) => {
+                let environment = if numbering.is_some() {
+                    "enumerate"
+                } else {
+                    "itemize"
+                };
+                let mut list = format!("\\begin{{{environment}}}\n");
+                for (i, item) in items.iter().enumerate() {
+                    list.push_str("\\item");
+                    if let Some(numbering) = numbering {
+                        list.push_str(&format!("[{}]", numbering.marker(i, false).trim_end()));
+                    }
+                    list.push(' ');
+                    list.push_str(render_pandoc_latex(item).trim_end_matches('\n'));
+                    list.push('\n');
+                }
+                list.push_str(&format!("\\end{{{environment}}}"));
+                parts.push(list);
             }
             PandocBlock::Table(table) => parts.push(pandoc_latex_table::render(table)),
             PandocBlock::Para(inlines) | PandocBlock::Plain(inlines) => {

@@ -302,7 +302,7 @@ fn canonical_markdown_writer_preserves_lists_tasks_code_tables_and_raw_styles() 
             let numbering = part(&bytes, "word/numbering.xml");
             assert!(numbering.contains("<w:start w:val=\"5\""));
             assert!(!body.contains(['☒', '☑', '☐']));
-            for (label, marker) in [("DONE", '☑'), ("TODO", '☐')] {
+            for (label, marker) in [("DONE", '☒'), ("TODO", '☐')] {
                 let paragraph = body.split("<w:p>").find(|p| p.contains(label)).unwrap();
                 let paragraph = paragraph.split("</w:p>").next().unwrap();
                 assert_eq!(paragraph.matches("<w:numPr>").count(), 1);

@@ -77,7 +77,7 @@ fn task_markers_replace_bullets_and_share_hanging_alignment() {
     let numbering = part(&package, "word/numbering.xml");
     for (text, marker) in [
         ("Pending item", "☐"),
-        ("Completed item", "☑"),
+        ("Completed item", "☒"),
         ("Ordinary bullet", "•"),
     ] {
         let p = paragraph_xml(&body, text);
@@ -104,7 +104,7 @@ fn task_markers_replace_bullets_and_share_hanging_alignment() {
         !body.contains("[x]")
             && !body.contains("[ ]")
             && !body.contains('☐')
-            && !body.contains('☑')
+            && !body.contains('☒')
     );
 }
 #[test]
@@ -139,7 +139,7 @@ fn nested_tasks_and_direction_scopes_keep_one_marker_per_item() {
     );
     assert!(
         definition(&numbering, paragraph_xml(&body, "Nested completed"))
-            .contains("<w:lvlText w:val=\"☑\"/>")
+            .contains("<w:lvlText w:val=\"☒\"/>")
     );
     let nested = paragraph_xml(&body, "Nested completed");
     assert!(
@@ -170,7 +170,7 @@ fn ordinary_ordered_items_keep_their_positions_around_tasks() {
     );
     assert!(
         definition(&numbering, paragraph_xml(&body, "Eighth task"))
-            .contains("<w:lvlText w:val=\"☑\"/>")
+            .contains("<w:lvlText w:val=\"☒\"/>")
     );
     let ninth = definition(&numbering, paragraph_xml(&body, "Ninth"));
     assert!(ninth.contains("<w:start w:val=\"9\"/>"));

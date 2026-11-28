@@ -590,7 +590,8 @@ impl Writer {
         .unwrap();
         for level in 0..=8 {
             let (fmt, marker) = if let Some(checked) = checked {
-                ("bullet", if checked { "☑" } else { "☐" }.into())
+                // Pandoc recognizes the ballot box with X as a completed task.
+                ("bullet", if checked { "☒" } else { "☐" }.into())
             } else if start.is_some() {
                 (
                     match style {

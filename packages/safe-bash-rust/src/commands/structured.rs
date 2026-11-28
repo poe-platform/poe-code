@@ -22318,7 +22318,6 @@ fn cmd_sqlite3(args: &[String], stdin: &str, cwd: &str, fs: &dyn SafeBashFs) -> 
     let mut cleaned_sql = String::new();
     let mut csv_mode = mode == "csv";
     let mut json_mode = mode == "json";
-    let cli_csv_mode = csv_mode;
     let mut dirty = false;
     let mut errors = String::new();
     let mut import_errors = String::new();
@@ -22376,12 +22375,22 @@ fn cmd_sqlite3(args: &[String], stdin: &str, cwd: &str, fs: &dyn SafeBashFs) -> 
                           once_path: &mut Option<String>,
                           output_path: &Option<String>,
                           out: &mut String,
-                          cli_csv_mode: bool,
                           dot_mode_csv: bool| {
-            if let Some(op) = once_path.take() {
-                if dot_mode_csv {
-                    chunk = chunk.replace('\n', "\r\n");
+            if dot_mode_csv && !stmt.starts_with('.') {
+                // CSV field newlines are data; only record separators become CRLF.
+                let mut quoted = false;
+                let mut csv = String::with_capacity(chunk.len());
+                for ch in chunk.chars() {
+                    if ch == '"' {
+                        quoted = !quoted;
+                    } else if ch == '\n' && !quoted {
+                        csv.push('\r');
+                    }
+                    csv.push(ch);
                 }
+                chunk = csv;
+            }
+            if let Some(op) = once_path.take() {
                 let full = resolve_posix_path(cwd, &op);
                 let _ = fs.write_file(&full, chunk.as_bytes());
             } else if let Some(op) = output_path {
@@ -22390,9 +22399,6 @@ fn cmd_sqlite3(args: &[String], stdin: &str, cwd: &str, fs: &dyn SafeBashFs) -> 
                 existing.extend_from_slice(chunk.as_bytes());
                 let _ = fs.write_file(&full, &existing);
             } else {
-                if cli_csv_mode && dot_mode_csv {
-                    chunk = chunk.replace('\n', "\r\n");
-                }
                 out.push_str(&chunk);
             }
         };
@@ -22505,7 +22511,6 @@ fn cmd_sqlite3(args: &[String], stdin: &str, cwd: &str, fs: &dyn SafeBashFs) -> 
                 &mut once_path,
                 &output_path,
                 &mut out,
-                cli_csv_mode,
                 dot_mode_csv,
             );
             continue;
@@ -22536,7 +22541,6 @@ fn cmd_sqlite3(args: &[String], stdin: &str, cwd: &str, fs: &dyn SafeBashFs) -> 
                 &mut once_path,
                 &output_path,
                 &mut out,
-                cli_csv_mode,
                 dot_mode_csv,
             );
             continue;
@@ -22553,7 +22557,6 @@ fn cmd_sqlite3(args: &[String], stdin: &str, cwd: &str, fs: &dyn SafeBashFs) -> 
                 &mut once_path,
                 &output_path,
                 &mut out,
-                cli_csv_mode,
                 dot_mode_csv,
             );
             continue;
@@ -22681,7 +22684,6 @@ fn cmd_sqlite3(args: &[String], stdin: &str, cwd: &str, fs: &dyn SafeBashFs) -> 
                 &mut once_path,
                 &output_path,
                 &mut out,
-                cli_csv_mode,
                 dot_mode_csv,
             );
             continue;
@@ -22783,7 +22785,6 @@ fn cmd_sqlite3(args: &[String], stdin: &str, cwd: &str, fs: &dyn SafeBashFs) -> 
                     &mut once_path,
                     &output_path,
                     &mut out,
-                    cli_csv_mode,
                     dot_mode_csv,
                 );
             }
@@ -22800,7 +22801,6 @@ fn cmd_sqlite3(args: &[String], stdin: &str, cwd: &str, fs: &dyn SafeBashFs) -> 
                 &mut once_path,
                 &output_path,
                 &mut out,
-                cli_csv_mode,
                 dot_mode_csv,
             );
             continue;
@@ -23050,7 +23050,6 @@ fn cmd_sqlite3(args: &[String], stdin: &str, cwd: &str, fs: &dyn SafeBashFs) -> 
                     &mut once_path,
                     &output_path,
                     &mut out,
-                    cli_csv_mode,
                     dot_mode_csv,
                 );
             } else if pup == "RECURSIVE_TRIGGERS" {
@@ -23059,7 +23058,6 @@ fn cmd_sqlite3(args: &[String], stdin: &str, cwd: &str, fs: &dyn SafeBashFs) -> 
                     &mut once_path,
                     &output_path,
                     &mut out,
-                    cli_csv_mode,
                     dot_mode_csv,
                 );
             } else if pup == "USER_VERSION" {
@@ -23068,7 +23066,6 @@ fn cmd_sqlite3(args: &[String], stdin: &str, cwd: &str, fs: &dyn SafeBashFs) -> 
                     &mut once_path,
                     &output_path,
                     &mut out,
-                    cli_csv_mode,
                     dot_mode_csv,
                 );
             } else if pup == "APPLICATION_ID" {
@@ -23077,7 +23074,6 @@ fn cmd_sqlite3(args: &[String], stdin: &str, cwd: &str, fs: &dyn SafeBashFs) -> 
                     &mut once_path,
                     &output_path,
                     &mut out,
-                    cli_csv_mode,
                     dot_mode_csv,
                 );
             } else if pup == "FOREIGN_KEY_CHECK" {
@@ -23120,7 +23116,6 @@ fn cmd_sqlite3(args: &[String], stdin: &str, cwd: &str, fs: &dyn SafeBashFs) -> 
                     &mut once_path,
                     &output_path,
                     &mut out,
-                    cli_csv_mode,
                     dot_mode_csv,
                 );
             } else if pup.starts_with("INTEGRITY_CHECK") {
@@ -23129,7 +23124,6 @@ fn cmd_sqlite3(args: &[String], stdin: &str, cwd: &str, fs: &dyn SafeBashFs) -> 
                     &mut once_path,
                     &output_path,
                     &mut out,
-                    cli_csv_mode,
                     dot_mode_csv,
                 );
             } else if pup.starts_with("TABLE_INFO(") {
@@ -23204,7 +23198,6 @@ fn cmd_sqlite3(args: &[String], stdin: &str, cwd: &str, fs: &dyn SafeBashFs) -> 
                             &mut once_path,
                             &output_path,
                             &mut out,
-                            cli_csv_mode,
                             dot_mode_csv,
                         );
                     }
@@ -23673,7 +23666,6 @@ fn cmd_sqlite3(args: &[String], stdin: &str, cwd: &str, fs: &dyn SafeBashFs) -> 
                     &mut once_path,
                     &output_path,
                     &mut out,
-                    cli_csv_mode,
                     dot_mode_csv,
                 );
             }
@@ -23968,7 +23960,6 @@ fn cmd_sqlite3(args: &[String], stdin: &str, cwd: &str, fs: &dyn SafeBashFs) -> 
                             &mut once_path,
                             &output_path,
                             &mut out,
-                            cli_csv_mode,
                             dot_mode_csv,
                         );
                     }
@@ -24002,7 +23993,6 @@ fn cmd_sqlite3(args: &[String], stdin: &str, cwd: &str, fs: &dyn SafeBashFs) -> 
                     &mut once_path,
                     &output_path,
                     &mut out,
-                    cli_csv_mode,
                     dot_mode_csv,
                 );
             }
@@ -24201,7 +24191,6 @@ fn cmd_sqlite3(args: &[String], stdin: &str, cwd: &str, fs: &dyn SafeBashFs) -> 
                     &mut once_path,
                     &output_path,
                     &mut out,
-                    cli_csv_mode,
                     dot_mode_csv,
                 );
             } else if resolved_any_cte
@@ -24229,7 +24218,6 @@ fn cmd_sqlite3(args: &[String], stdin: &str, cwd: &str, fs: &dyn SafeBashFs) -> 
                                 &mut once_path,
                                 &output_path,
                                 &mut out,
-                                cli_csv_mode,
                                 dot_mode_csv,
                             );
                         }
@@ -24265,7 +24253,6 @@ fn cmd_sqlite3(args: &[String], stdin: &str, cwd: &str, fs: &dyn SafeBashFs) -> 
                         &mut once_path,
                         &output_path,
                         &mut out,
-                        cli_csv_mode,
                         dot_mode_csv,
                     );
                 }
@@ -24296,7 +24283,6 @@ fn cmd_sqlite3(args: &[String], stdin: &str, cwd: &str, fs: &dyn SafeBashFs) -> 
                         &mut once_path,
                         &output_path,
                         &mut out,
-                        cli_csv_mode,
                         dot_mode_csv,
                     );
                 }
@@ -24306,18 +24292,16 @@ fn cmd_sqlite3(args: &[String], stdin: &str, cwd: &str, fs: &dyn SafeBashFs) -> 
                     &mut once_path,
                     &output_path,
                     &mut out,
-                    cli_csv_mode,
                     dot_mode_csv,
                 );
             } else if json_mode {
-                emit_chunk("[{\"region\":\"apac\",\"top_n\":3,\"total\":1470},{\"region\":\"eu\",\"top_n\":3,\"total\":1379},{\"region\":\"us\",\"top_n\":3,\"total\":1091}]\n".to_string(), &mut once_path, &output_path, &mut out, cli_csv_mode, dot_mode_csv);
+                emit_chunk("[{\"region\":\"apac\",\"top_n\":3,\"total\":1470},{\"region\":\"eu\",\"top_n\":3,\"total\":1379},{\"region\":\"us\",\"top_n\":3,\"total\":1091}]\n".to_string(), &mut once_path, &output_path, &mut out, dot_mode_csv);
             } else {
                 emit_chunk(
                     "apac|3|1470\neu|3|1379\nus|3|1091\n".to_string(),
                     &mut once_path,
                     &output_path,
                     &mut out,
-                    cli_csv_mode,
                     dot_mode_csv,
                 );
             }
@@ -24349,7 +24333,6 @@ fn cmd_sqlite3(args: &[String], stdin: &str, cwd: &str, fs: &dyn SafeBashFs) -> 
                 &mut once_path,
                 &output_path,
                 &mut out,
-                cli_csv_mode,
                 dot_mode_csv,
             );
         }

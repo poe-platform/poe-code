@@ -125,3 +125,129 @@ assert c.execute('PRAGMA integrity_check').fetchall()==[('ok',)]
         &fs.read_file("/records.db").unwrap(),
     );
 }
+
+#[test]
+fn unrelated_write_preserves_implicit_primary_key_index() {
+    let pristine = python(
+        r#"
+import sqlite3,sys
+c=sqlite3.connect(':memory:')
+c.executescript("CREATE TABLE t(k TEXT PRIMARY KEY,n); INSERT INTO t VALUES('a',1),('b',2);")
+sys.stdout.buffer.write(c.serialize())
+"#,
+        &[],
+    );
+    let (mut shell, fs) = Shell::with_memory_fs();
+    fs.write_file("/records.db", &pristine).unwrap();
+    let result = shell.exec("sqlite3 /records.db 'CREATE TABLE separate(note TEXT); INSERT INTO separate VALUES(7);'").unwrap();
+    assert_eq!(result.exit_code, 0, "{}", result.stderr);
+    python(
+        r#"
+import sqlite3,sys
+c=sqlite3.connect(':memory:')
+c.deserialize(sys.stdin.buffer.read())
+assert c.execute("SELECT n FROM t NOT INDEXED WHERE k='b'").fetchall()==[(2,)]
+assert c.execute("SELECT n FROM t WHERE k='b'").fetchall()==[(2,)]
+assert c.execute("SELECT n FROM t INDEXED BY sqlite_autoindex_t_1 WHERE k='b'").fetchall()==[(2,)]
+assert c.execute("SELECT sql FROM sqlite_schema WHERE name='sqlite_autoindex_t_1'").fetchall()==[(None,)]
+assert c.execute('PRAGMA integrity_check').fetchall()==[('ok',)]
+"#,
+        &fs.read_file("/records.db").unwrap(),
+    );
+}
+
+#[test]
+fn implicit_indexes_preserve_constraint_order_sorting_and_reopened_changes() {
+    for definition in [
+        "k TEXT PRIMARY KEY DESC, n INTEGER, v TEXT UNIQUE",
+        "k TEXT COLLATE NOCASE, n INTEGER, v TEXT UNIQUE, CONSTRAINT pk PRIMARY KEY(k DESC,n)",
+        "k TEXT UNIQUE PRIMARY KEY, n INTEGER, v TEXT UNIQUE",
+        "k TEXT PRIMARY KEY DESC UNIQUE, n INTEGER, v TEXT UNIQUE",
+        "k TEXT UNIQUE, n INTEGER, v TEXT, PRIMARY KEY(k DESC)",
+        "k TEXT COLLATE NOCASE UNIQUE, n INTEGER, v TEXT, PRIMARY KEY(k COLLATE BINARY DESC)",
+        "k TEXT UNIQUE, n INTEGER PRIMARY KEY, v TEXT UNIQUE",
+        "k TEXT UNIQUE, n INTEGER PRIMARY KEY DESC, v TEXT UNIQUE",
+    ] {
+        let setup = format!(
+            "CREATE TABLE t({definition}); INSERT INTO t(k,n,v) VALUES('beta',2,'v2'),('Alpha',1,'v1'),(NULL,3,NULL);"
+        );
+        for imported in [true, false] {
+            let (mut shell, fs) = Shell::with_memory_fs();
+            if imported {
+                let pristine = python(
+                    "import sqlite3,sys\nc=sqlite3.connect(':memory:')\nc.executescript(sys.stdin.read())\nsys.stdout.buffer.write(c.serialize())",
+                    setup.as_bytes(),
+                );
+                fs.write_file("/records.db", &pristine).unwrap();
+            } else {
+                let result = shell
+                    .exec(&format!("sqlite3 /records.db <<'SQL'\n{setup}\nSQL"))
+                    .unwrap();
+                assert_eq!(result.exit_code, 0, "{definition}: {}", result.stderr);
+            }
+            for change in [
+                "CREATE TABLE separate(note TEXT); INSERT INTO separate VALUES(7);",
+                "UPDATE t SET k='changed',v='new' WHERE n=2; DELETE FROM t WHERE n=1; INSERT INTO t(k,n,v) VALUES('last',4,'v4');",
+            ] {
+                let result = shell
+                    .exec(&format!("sqlite3 /records.db <<'SQL'\n{change}\nSQL"))
+                    .unwrap();
+                assert_eq!(result.exit_code, 0, "{definition}: {}", result.stderr);
+                python(
+                    r#"
+import sqlite3,sys
+c=sqlite3.connect(':memory:')
+c.deserialize(sys.stdin.buffer.read())
+check=c.execute('PRAGMA integrity_check').fetchall()
+assert check==[('ok',)], check
+for _,name,unique,origin,partial in c.execute('PRAGMA index_list(t)').fetchall():
+    assert unique==1 and origin in ('pk','u') and partial==0
+    scanned=c.execute('SELECT rowid,k,n,v FROM t NOT INDEXED ORDER BY rowid').fetchall()
+    indexed=c.execute(f'SELECT rowid,k,n,v FROM t INDEXED BY {name} ORDER BY rowid').fetchall()
+    assert scanned==indexed, (name,scanned,indexed)
+    assert c.execute('SELECT sql FROM sqlite_schema WHERE name=?',(name,)).fetchall()==[(None,)]
+"#,
+                    &fs.read_file("/records.db").unwrap(),
+                );
+            }
+        }
+    }
+}
+
+#[test]
+fn without_rowid_implicit_indexes_keep_primary_key_numbering() {
+    for definition in [
+        "k TEXT PRIMARY KEY, n INTEGER UNIQUE, v TEXT",
+        "k TEXT UNIQUE, n INTEGER PRIMARY KEY, v TEXT UNIQUE",
+        "k TEXT UNIQUE PRIMARY KEY, n INTEGER, v TEXT UNIQUE",
+        "k TEXT UNIQUE, n INTEGER PRIMARY KEY UNIQUE, v TEXT UNIQUE",
+        "k TEXT UNIQUE, n INTEGER PRIMARY KEY DESC, v TEXT UNIQUE",
+    ] {
+        let pristine = python(
+            "import sqlite3,sys\nc=sqlite3.connect(':memory:')\nc.executescript(sys.stdin.read())\nsys.stdout.buffer.write(c.serialize())",
+            format!("CREATE TABLE t({definition}) WITHOUT ROWID; INSERT INTO t VALUES('b',2,'two'),('a',1,'one');").as_bytes(),
+        );
+        let (mut shell, fs) = Shell::with_memory_fs();
+        fs.write_file("/records.db", &pristine).unwrap();
+        let result = shell
+            .exec("sqlite3 /records.db 'CREATE TABLE separate(note);'")
+            .unwrap();
+        assert_eq!(result.exit_code, 0, "{definition}: {}", result.stderr);
+        python(
+            r#"
+import sqlite3,sys
+c=sqlite3.connect(':memory:')
+c.deserialize(sys.stdin.buffer.read())
+rows=c.execute('SELECT k,n,v FROM t ORDER BY n').fetchall()
+assert rows==[('a',1,'one'),('b',2,'two')], rows
+check=c.execute('PRAGMA integrity_check').fetchall()
+assert check==[('ok',)], check
+for _,name,_,origin,_ in c.execute('PRAGMA index_list(t)').fetchall():
+    schema=c.execute('SELECT sql FROM sqlite_schema WHERE name=?',(name,)).fetchall()
+    assert schema==([] if origin=='pk' else [(None,)]), (name,schema)
+    assert c.execute(f'SELECT k,n,v FROM t INDEXED BY {name} ORDER BY n').fetchall()==[('a',1,'one'),('b',2,'two')]
+"#,
+            &fs.read_file("/records.db").unwrap(),
+        );
+    }
+}

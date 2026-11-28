@@ -10,6 +10,7 @@ mod csvstat_json;
 mod in2csv_json;
 mod jq_generator;
 mod sheet_name_fold;
+mod sqlite_implicit_indexes;
 mod sqlite_rename;
 #[cfg(test)]
 mod sqlite_trigger_tests;
@@ -20750,6 +20751,8 @@ fn sqlite_without_rowid_key(table: &SqlTable) -> Vec<(usize, bool, bool)> {
         .iter()
         .enumerate()
         .filter_map(|(i, name)| {
+            let name = parse_sql_order_term(name).0;
+            let name = split_sql_collation(name).map_or(name, |(name, _)| name);
             let column = find_sql_col(&table.columns, name)?;
             let (desc, nocase) = table.primary_key_order.get(i).copied().unwrap_or_default();
             Some((
@@ -20784,7 +20787,7 @@ fn serialize_sql_db(
         name: String,
         tbl_name: String,
         rootpage: usize,
-        sql: String,
+        sql: Option<String>,
     }
 
     let mut extra_pages: Vec<Vec<u8>> = Vec::new();
@@ -20896,18 +20899,42 @@ fn serialize_sql_db(
             name: tname.clone(),
             tbl_name: tname.clone(),
             rootpage: root_page,
-            sql: create_sql.clone(),
+            sql: Some(create_sql.clone()),
         });
 
-        for (name, sql) in &tbl.index_sql {
+        let explicit_indexes = tbl.index_sql.iter().filter_map(|(name, sql)| {
             if !indexes.contains(name) {
-                continue;
+                return None;
             }
-            let Some(open) = sql.find('(') else { continue };
-            let Some(close) = find_matching_paren(&sql[open..]).map(|n| open + n) else {
-                continue;
-            };
-            let terms = split_top_level_comma(&sql[open + 1..close]);
+            let open = sql.find('(')?;
+            let close = find_matching_paren(&sql[open..]).map(|n| open + n)?;
+            let terms = split_top_level_comma(&sql[open + 1..close])
+                .into_iter()
+                .map(str::to_string)
+                .collect();
+            Some((
+                name.clone(),
+                Some(sql.clone()),
+                terms,
+                sql_index_predicate(sql),
+            ))
+        });
+        let implicit_indexes =
+            sqlite_implicit_indexes::implicit_index_terms(&create_sql, tbl, rowid_alias_col)
+                .into_iter()
+                .enumerate()
+                // WITHOUT ROWID uses the table root for its primary key, but
+                // still reserves that autoindex number for later constraints.
+                .filter(|(_, (_, primary))| primary_key.is_empty() || !primary)
+                .map(|(i, (terms, _))| {
+                    (
+                        format!("sqlite_autoindex_{tname}_{}", i + 1),
+                        None,
+                        terms,
+                        None,
+                    )
+                });
+        for (name, sql, terms, predicate) in explicit_indexes.chain(implicit_indexes) {
             let mut terms: Vec<_> = terms
                 .iter()
                 .map(|term| {
@@ -20930,7 +20957,6 @@ fn serialize_sql_db(
                     terms.push(("", Some(column), desc, nocase));
                 }
             }
-            let predicate = sql_index_predicate(sql);
             let mut records = Vec::new();
             for ((rowid, values), row) in btree_rows.iter().zip(&tbl.rows) {
                 if predicate.is_some_and(|p| {
@@ -20988,10 +21014,10 @@ fn serialize_sql_db(
             extra_pages.extend(pages);
             master_entries.push(MasterEntry {
                 m_type: "index".to_string(),
-                name: name.clone(),
+                name,
                 tbl_name: tname.clone(),
                 rootpage,
-                sql: sql.clone(),
+                sql,
             });
         }
 
@@ -21017,7 +21043,7 @@ fn serialize_sql_db(
             name: "sqlite_sequence".to_string(),
             tbl_name: "sqlite_sequence".to_string(),
             rootpage: root_page,
-            sql: "CREATE TABLE sqlite_sequence(name,seq)".to_string(),
+            sql: Some("CREATE TABLE sqlite_sequence(name,seq)".to_string()),
         });
     }
 
@@ -21027,7 +21053,7 @@ fn serialize_sql_db(
             name: vname.clone(),
             tbl_name: vname.clone(),
             rootpage: 0,
-            sql: view_sql.clone(),
+            sql: Some(view_sql.clone()),
         });
     }
 
@@ -21066,7 +21092,7 @@ fn serialize_sql_db(
             name: tr.name.clone(),
             tbl_name: tr.table.clone(),
             rootpage: 0,
-            sql: tr_sql,
+            sql: Some(tr_sql),
         });
     }
 
@@ -21081,7 +21107,7 @@ fn serialize_sql_db(
                     SqlBtreeVal::Text(m.name.clone()),
                     SqlBtreeVal::Text(m.tbl_name.clone()),
                     SqlBtreeVal::Int(m.rootpage as i64),
-                    SqlBtreeVal::Text(m.sql.clone()),
+                    m.sql.clone().map_or(SqlBtreeVal::Null, SqlBtreeVal::Text),
                 ],
             )
         })

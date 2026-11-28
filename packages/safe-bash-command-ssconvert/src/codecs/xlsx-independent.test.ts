@@ -99,10 +99,10 @@ it("imports native numeric prefixes without rejecting trailing bytes", async () 
   const { book } = await load('<sheetData><row><c><v>12junk</v></c></row></sheetData>');
   expect(book.sheets[0]!.cells[0]!.value).toEqual({ kind: "number", value: 12 });
 });
-it("uses the native unknown ISO-date cell type warning and numeric fallback", async () => {
+it("imports ISO-date cells as spreadsheet date serials", async () => {
   const { book, messages } = await load('<sheetData><row><c t="d"><v>2020-01-01T00:00:00Z</v></c></row></sheetData>');
-  expect(book.sheets[0]!.cells[0]!.value).toEqual({ kind: "number", value: 2020 });
-  expect(messages).toEqual(["S!A1 : Unknown enum value 'd' for attribute t"]);
+  expect(book.sheets[0]!.cells[0]!.value).toEqual({ kind: "number", value: 43831 });
+  expect(messages).toEqual([]);
 });
 it("silences unknown prefixes registered by the native worksheet namespace scan", async () => {
   const { messages } = await load('<sheetData/><f:mystery xmlns:f="urn:foreign"/>');

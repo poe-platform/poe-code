@@ -3,6 +3,8 @@
 Read and write XLSX workbooks using the shared spreadsheet model and explicit
 resource limits, cancellation and host capabilities. The implementation covers
 worksheet cells, formulas, styles, names, comments and workbook metadata.
+Namespace aliases and extension declarations preserve cell values, shared strings
+and currency formats. Unrecognized worksheets fail before output is written.
 What-if data tables retain their row and column input bindings through XLSX saves
 and recalculate when scenario values change.
 ISO date and time cells retain their values and date arithmetic in both Excel date systems.

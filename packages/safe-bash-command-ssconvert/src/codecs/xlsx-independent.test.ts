@@ -70,9 +70,9 @@ it("reports missing extension uri at native implied cell position", async () => 
   const { messages } = await load('<sheetData><row><c><v>1</v></c><c><v>2</v></c></row></sheetData><extLst><ext><other/></ext></extLst>');
   expect(messages).toEqual(['S!C2 : Encountered uninterpretable "ext" extension with missing namespace']);
 });
-it("matches native local-name fallback for foreign namespace cells", async () => {
+it("ignores foreign namespace cells instead of matching their local names", async () => {
   const { book } = await load('<sheetData><row><c xmlns="urn:foreign" r="A1" t="inlineStr"><is><t>hello</t></is></c></row></sheetData>');
-  expect(book.sheets[0]!.cells).toMatchObject([{ value: { kind: "string", value: "hello" } }]);
+  expect(book.sheets[0]!.cells).toEqual([]);
 });
 it("snapshots shared formula groups and translated references through the engine", async () => {
   const { book } = await load('<sheetData><row r="1"><c r="A1"><f t="shared" si="0" ref="A1:A2">B1+$C$1</f><v>5</v></c></row><row r="2"><c r="A2"><f t="shared" si="0"/><v>7</v></c></row></sheetData>');
@@ -104,7 +104,7 @@ it("imports ISO-date cells as spreadsheet date serials", async () => {
   expect(book.sheets[0]!.cells[0]!.value).toEqual({ kind: "number", value: 43831 });
   expect(messages).toEqual([]);
 });
-it("silences unknown prefixes registered by the native worksheet namespace scan", async () => {
+it("ignores unknown prefixed worksheet extensions", async () => {
   const { messages } = await load('<sheetData/><f:mystery xmlns:f="urn:foreign"/>');
   expect(messages).toEqual([]);
 });

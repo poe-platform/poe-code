@@ -7,15 +7,6 @@
 // by LibreOffice sc/source/filter/oox/pagesettings.cxx (bce0998afefdbc355585ca324285661a2170ba77).
 export type XlsxSchemaNode = readonly [parent: string, state: string, namespace: string, element: string | null];
 
-// check_children_for_ns in the stable workbook/sheet/string/style/theme/comment
-// and core-property DTDs. Ordinary GSF_XML_IN_NODE declarations do not scan
-// namespace declarations on their children (gsf-libxml.c gsf_xml_in_start_element).
-export const xlsxNamespaceScanElements: ReadonlySet<string> = new Set([
-  "worksheet", "extLst", "ext", "dataValidations", "externalLink", "comments",
-  "workbook", "sheets", "sst", "styleSheet", "theme", "coreProperties"
-]);
-
-
 export const xlsxNamespaces: Readonly<Record<string, readonly string[]>> = {
   "XL_NS_SS": [
     "http://schemas.openxmlformats.org/spreadsheetml/2006/main",

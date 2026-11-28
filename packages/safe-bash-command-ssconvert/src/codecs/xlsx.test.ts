@@ -109,10 +109,10 @@ it("copies borrowed bytes and observes cancellation", async () => {
   const controller = new AbortController(); const reason = new Error("cancelled"); controller.abort(reason);
   await expect(readXlsx(new Uint8Array(), { ...context, signal: controller.signal })).rejects.toBe(reason);
 });
-it("matches native namespace scanning at sheet declarations and its absence at cells", async () => {
+it("resolves default namespaces at both sheet declarations and cells", async () => {
   const drawing = "http://schemas.openxmlformats.org/drawingml/2006/main";
   const book = await readXlsx(await fixture(parts(`<sheetData><row><c xmlns="${drawing}" r="A1"><v>99</v></c><c r="B1"><v>7</v></c></row></sheetData>`)), context);
-  expect(book.sheets[0]!.cells.map(cell => [cell.column, cell.value])).toEqual([[0, { kind: "number", value: 99 }], [1, { kind: "number", value: 7 }]]);
+  expect(book.sheets[0]!.cells.map(cell => [cell.column, cell.value])).toEqual([[1, { kind: "number", value: 7 }]]);
   const workbook = `<workbook xmlns="${ss}" xmlns:r="${rel}"><sheets><sheet xmlns="${drawing}" name="Foreign" r:id="s"/><sheet name="Actual" r:id="s"/></sheets></workbook>`;
   expect((await readXlsx(await fixture(parts("<sheetData/>", workbook)), context)).sheets.map(sheet => sheet.name)).toEqual(["Actual"]);
 });

@@ -61,7 +61,7 @@ it.each(["1", "-1", "0.0", "0e0", "0x0", "junk", " ", "9007199254740992", "0\u00
   } finally { await engine.dispose(); }
 });
 
-it.each(["mystery", "c"])("warns for unregistered unknown-prefix %s below a non-scanning row and drops its subtree", async element => {
+it.each(["mystery", "c"])("ignores foreign namespace %s below a row and drops its subtree", async element => {
   const { engine } = await setup("0", limits,
     `<sheetData><row><u:${element} xmlns:u="urn:unscanned"><u:v>99</u:v></u:${element}><c r="B1"><v>42</v></c></row></sheetData>`);
   const diagnostics: Diagnostic[] = [];
@@ -69,14 +69,12 @@ it.each(["mystery", "c"])("warns for unregistered unknown-prefix %s below a non-
     const book = await engine.readWorkbook({ kind: "resource", uri: "/book.xlsx" }, {}, {
       signal: new AbortController().signal, async diagnostic(d) { diagnostics.push(d); }
     });
-    expect(diagnostics.map(d => new TextDecoder().decode(d.bytes))).toEqual([
-      `Unexpected element 'u:${element}' in state : \n\tworksheet -> sheetData -> row\n`
-    ]);
+    expect(diagnostics).toEqual([]);
     expect(book.sheets[0]!.cells.map(cell => [cell.column, cell.value])).toEqual([[1, { kind: "number", value: 42 }]]);
   } finally { await engine.dispose(); }
 });
 
-it("retains inline text below a default DrawingML cell whose parent does not scan namespaces", async () => {
+it("rejects a DrawingML cell and its inline text regardless of the parent namespace", async () => {
   const { engine } = await setup("0", limits,
     '<sheetData><row><c xmlns="http://schemas.openxmlformats.org/drawingml/2006/main" r="A1" t="inlineStr"><is><t>kept</t></is></c></row></sheetData>');
   const diagnostics: Diagnostic[] = [];
@@ -84,8 +82,8 @@ it("retains inline text below a default DrawingML cell whose parent does not sca
     const book = await engine.readWorkbook({ kind: "resource", uri: "/book.xlsx" }, {}, {
       signal: new AbortController().signal, async diagnostic(d) { diagnostics.push(d); }
     });
-    expect(book.sheets[0]!.cells[0]!.value).toEqual({ kind: "string", value: "kept" });
-    expect(diagnostics).toEqual([]);
+    expect(book.sheets[0]!.cells).toEqual([]);
+    expect(diagnostics.map(d => d.message)).toEqual(["Unexpected element 'c' in state : \n\tworksheet -> sheetData -> row\n"]);
   } finally { await engine.dispose(); }
 });
 

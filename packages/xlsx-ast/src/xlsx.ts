@@ -28,7 +28,7 @@ import { parseExpression } from "@poe-code/spreadsheet-engine/formulas/parser";
 import { excelGrammar, gnumericGrammar } from "@poe-code/spreadsheet-engine/formulas/conventions";
 import { quoteFormulaString, serializeExpression } from "@poe-code/spreadsheet-engine/formulas/serialization";
 import { rewriteReferences, visitFormula } from "@poe-code/spreadsheet-engine/formulas/rewriting";
-import { xlsxSchemas, xlsxNamespaces, xlsxNamespaceScanElements, type XlsxSchemaNode } from "./xlsx-schema.js";
+import { xlsxSchemas, xlsxNamespaces, type XlsxSchemaNode } from "./xlsx-schema.js";
 import { converterLocale } from "@poe-code/spreadsheet-engine/locale/runtime";
 import { readXlsxMetadata, readXlsxComments, gnode } from "./xlsx-metadata.js";
 import { xlsxColumnWidthPoints, xlsxProtectionDefaults, xlsxPasswordAlgorithmFields } from "./xlsx-sheet-settings.js";
@@ -95,28 +95,13 @@ const schemaEdges = Object.fromEntries(Object.entries(xlsxSchemas).map(([name, s
 async function recognize(root: XmlElement, schema: string, context: CapabilityContext,
   streamed?: { children(root: XmlElement): AsyncIterable<XmlElement>; stage(parent: XmlElement, node: XmlElement): Promise<boolean>; complete?(parent: XmlElement, node: XmlElement): void }): Promise<XmlElement> {
   const edges = schemaEdges[schema]; if (!edges) return root;
-  const prefixes = new Map<string, string>(), namespacePrefixes = new Map<string, string>(), unknownPrefixes = new Set<string>();
-  async function visit(node: XmlElement, parent: string, ancestors: readonly string[], inheritedNamespace: string): Promise<XmlElement | undefined> {
+  async function visit(node: XmlElement, parent: string, ancestors: readonly string[]): Promise<XmlElement | undefined> {
     context.signal.throwIfAborted();
     const matches = edges!.get(parent + ":" + node.localName) ?? [];
-    const scans = ancestors.length === 0 || xlsxNamespaceScanElements.has(ancestors[ancestors.length - 1]!);
-    let namespace = inheritedNamespace;
-    if (scans) for (const attribute of node.attributes) {
-      if (attribute.namespace !== "http://www.w3.org/2000/xmlns/") continue;
-      const key = Object.keys(xlsxNamespaces).find(key => xlsxNamespaces[key]!.includes(attribute.value));
-      if (attribute.name === "xmlns") { if (key) namespace = key; }
-      else if (key) {
-        const prefix = attribute.localName;
-        if (!prefixes.has(prefix)) {
-          prefixes.set(prefix, key);
-          if (!namespacePrefixes.has(key)) namespacePrefixes.set(key, prefix);
-        }
-      } else unknownPrefixes.add(attribute.localName);
-    }
-    const colon = node.name.indexOf(":"), prefix = colon < 0 ? undefined : node.name.slice(0, colon);
-    const match = matches.find(m => prefix === undefined ? m[2] === namespace : namespacePrefixes.get(m[2]) === prefix);
+    const match = matches.find(m => xlsxNamespaces[m[2]]?.includes(node.namespace));
     if (!match) {
-      if (prefix !== undefined && unknownPrefixes.has(prefix)) return undefined;
+      if (ancestors.length === 0 && schema === "xlsx_sheet_dtd") invalid("unrecognized worksheet root");
+      if (node.name.includes(":") && !Object.values(xlsxNamespaces).some(namespaces => namespaces.includes(node.namespace))) return undefined;
       const message = `Unexpected element '${node.name}' in state : \n\t${ancestors.join(" -> ")}\n`;
       await context.diagnostic?.({ code: "xlsx-unknown-element", severity: "warning", message,
         bytes: warningBytes(message, context) });
@@ -133,20 +118,19 @@ async function recognize(root: XmlElement, schema: string, context: CapabilityCo
         while (contentAt < node.content.length && node.content[contentAt] !== item) content.push(node.content[contentAt++]!);
         contentAt++;
       }
-      const child = await visit(item, match[1], [...ancestors, node.localName], namespace);
+      const child = await visit(item, match[1], [...ancestors, node.localName]);
       if (child && !(await streamed?.stage(node, child))) { accepted.push(child); content?.push(child); }
     }
     if (content) while (contentAt < node.content.length) content.push(node.content[contentAt++]!);
     const result = { ...node, ...(content ? { content } : {}), namespace: xlsxNamespaces[match[2]]?.[0] ?? node.namespace, children: accepted,
       attributes: node.attributes.map(attribute => {
-        const colon = attribute.name.indexOf(":");
-        const key = colon < 0 ? undefined : prefixes.get(attribute.name.slice(0, colon));
+        const key = Object.keys(xlsxNamespaces).find(key => xlsxNamespaces[key]!.includes(attribute.namespace));
         return key ? { ...attribute, namespace: xlsxNamespaces[key]![0]! } : attribute;
       }) };
     streamed?.complete?.(node, result);
     return result;
   }
-  return await visit(root, "START", [], "") ?? { ...root, children: [] };
+  return await visit(root, "START", []) ?? { ...root, children: [] };
 }
 function invalid(message: string): never { throw new SsconvertError("io", `E Invalid XLSX: ${message}`); }
 function limit(message: string): never { throw new SsconvertError("resource-limit", `ssconvert XLSX ${message} limit exceeded`); }

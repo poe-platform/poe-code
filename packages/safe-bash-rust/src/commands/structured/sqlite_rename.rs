@@ -1,6 +1,6 @@
-// CHECK expressions contain only references to the current row. Rename whole
+// CHECK and index expressions reference the current row. Rename whole
 // identifier tokens, leaving literals, function names and collations intact.
-pub(super) fn rename_check_column(expression: &str, old: &str, new: &str) -> String {
+pub(super) fn rename_expression_column(expression: &str, old: &str, new: &str) -> String {
     let mut output = String::with_capacity(expression.len());
     let mut chars = expression.char_indices().peekable();
     let mut previous = "";

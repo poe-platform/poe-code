@@ -23426,7 +23426,22 @@ fn cmd_sqlite3(args: &[String], stdin: &str, cwd: &str, fs: &dyn SafeBashFs) -> 
                             }
                         }
                         for check in &mut tbl.check_exprs {
-                            *check = sqlite_rename::rename_check_column(check, old_c, new_c);
+                            *check = sqlite_rename::rename_expression_column(check, old_c, new_c);
+                        }
+                        for (_, terms, _) in &mut tbl.unique_indexes {
+                            for term in terms {
+                                *term = sqlite_rename::rename_expression_column(term, old_c, new_c);
+                            }
+                        }
+                        for sql in tbl.index_sql.values_mut() {
+                            if let Some(open) = sql.find('(') {
+                                let renamed = sqlite_rename::rename_expression_column(
+                                    &sql[open..],
+                                    old_c,
+                                    new_c,
+                                );
+                                sql.replace_range(open.., &renamed);
+                            }
                         }
                     }
                 }

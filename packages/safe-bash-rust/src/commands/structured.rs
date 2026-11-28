@@ -7107,7 +7107,13 @@ fn parse_yaml_key_value(
         }
         return JVal::Str(text);
     }
-    if val_s.is_empty() || (val_s.starts_with('&') && !val_s.contains(' ')) {
+    if val_s.is_empty()
+        || matches!(
+            val_s,
+            "!!seq" | "!!map" | "!<tag:yaml.org,2002:seq>" | "!<tag:yaml.org,2002:map>"
+        )
+        || (val_s.starts_with('&') && !val_s.contains(' '))
+    {
         let anchor = val_s.strip_prefix('&').map(|s| s.trim().to_string());
         let child = if *idx < lines.len()
             && (lines[*idx].0 > parent_indent

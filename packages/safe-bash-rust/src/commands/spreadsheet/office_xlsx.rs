@@ -1329,6 +1329,11 @@ fn read(
             }
             continue;
         };
+        if editable && attr(rel, "Type").is_some_and(|kind| kind.ends_with("/chartsheet")) {
+            return Err(format!(
+                "Workbook contains unsupported chart sheet {name:?}; importing it would change the tab type when saved"
+            ));
+        }
         let Some(target) = attr(rel, "Target").filter(|target| !editable || !target.is_empty())
         else {
             if editable {

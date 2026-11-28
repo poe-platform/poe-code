@@ -992,6 +992,11 @@ export function createXlsxStreamWriter(edition: "2006" | "2008"): NonNullable<Co
     const source = "metadata" in input ? await ownWorkbookSource(input, context.limits, () => context.signal.throwIfAborted(), context.createWorkingStorage?.bind(context)) : undefined;
     let book = snapshotXlsxWorkbook(source?.metadata ?? input as Workbook, context, charge);
     const suppliedCells = (sheet: Sheet) => source?.cells(sheet.id) ?? sheet.cells;
+    for (const record of book.unsupportedRecords ?? []) {
+      charge();
+      if (record.kind === "non-worksheet")
+        throw new SsconvertError("unsupported-feature", "Unsupported XLSX non-worksheet sheet: export would lose workbook tabs, including chart sheets");
+    }
     if (book.sheets.length > context.limits.sheets) limit("sheets");
     let admittedCells = 0;
     for (const sheet of book.sheets) {

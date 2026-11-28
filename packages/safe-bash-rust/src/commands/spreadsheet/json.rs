@@ -554,6 +554,7 @@ impl Sheet<String> {
             ("merges", self.merges.json()),
             ("arrays", self.arrays.json()),
             ("comments", self.comments.json()),
+            ("named_sheet_views", self.named_sheet_views.json()),
             (
                 "hyperlinks",
                 if self.hyperlinks.is_empty() {
@@ -606,6 +607,7 @@ impl Sheet<String> {
             merges: Codec::read(v.get("merges").unwrap_or(&Json::Null))?,
             arrays: Codec::read(v.get("arrays").unwrap_or(&Json::Null))?,
             comments: Codec::read(v.get("comments").unwrap_or(&Json::Null))?,
+            named_sheet_views: Codec::read(v.get("named_sheet_views").unwrap_or(&Json::Null))?,
             hyperlinks: v
                 .get("hyperlinks")
                 .map(Codec::read)

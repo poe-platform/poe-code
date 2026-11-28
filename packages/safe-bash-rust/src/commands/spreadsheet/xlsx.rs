@@ -353,6 +353,8 @@ pub struct Sheet<S> {
     pub merges: Vec<[usize; 4]>,
     pub arrays: Vec<ArrayFormula<S>>,
     pub comments: Vec<Comment>,
+    /// Authored named-view definitions, including their independent filter selections.
+    pub named_sheet_views: Option<String>,
     pub empty_headers: bool,
     /// Worksheet defaults in points; absent values retain legacy converter defaults.
     pub default_row_height: Option<f64>,
@@ -1301,6 +1303,17 @@ pub(in crate::commands) fn write_cells(
             )?;
             write!(sheet_rels, r#"<Relationship Id="rId2" Type="{REL}/vmlDrawing" Target="../drawings/vmlDrawing{n}.vml"/><Relationship Id="rId1" Type="{REL}/comments" Target="../comments{n}.xml"/>"#).ok()?;
             comment_types.push(format!(r#"<Override PartName="/xl/comments{n}.xml" ContentType="application/vnd.openxmlformats-officedocument.spreadsheetml.comments+xml"/>"#));
+        }
+        if let Some(views) = &sh.named_sheet_views {
+            if views.len() > limit {
+                return None;
+            }
+            add(
+                format!("xl/namedSheetViews/namedSheetView{n}.xml"),
+                views.as_bytes().to_vec(),
+            )?;
+            write!(sheet_rels, r#"<Relationship Id="namedSheetView" Type="http://schemas.microsoft.com/office/2019/04/relationships/namedSheetView" Target="../namedSheetViews/namedSheetView{n}.xml"/>"#).ok()?;
+            sheet_types.push(format!(r#"<Override PartName="/xl/namedSheetViews/namedSheetView{n}.xml" ContentType="application/vnd.ms-excel.namedsheetviews+xml"/>"#));
         }
         if !sheet_rels.is_empty() {
             add(format!("xl/worksheets/_rels/sheet{n}.xml.rels"), format!(r#"{XML}<Relationships xmlns="http://schemas.openxmlformats.org/package/2006/relationships">{sheet_rels}</Relationships>

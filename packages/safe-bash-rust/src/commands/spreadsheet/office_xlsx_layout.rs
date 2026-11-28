@@ -884,13 +884,31 @@ pub(super) fn retain(
                 continue;
             }
             let kind = attr(relation, "Type").and_then(|s| s.rsplit('/').next());
-            if !matches!(kind, Some("table" | "comments")) {
+            if !matches!(kind, Some("table" | "comments" | "namedSheetView")) {
                 continue;
             }
             let Some(target) = attr(relation, "Target") else {
                 continue;
             };
             let target = crate::vfs::resolve_posix_path(&format!("/{directory}"), target);
+            if kind == Some("namedSheetView") {
+                let bytes = entries
+                    .get(target.trim_start_matches('/'))
+                    .ok_or("Missing XLSX named sheet views part")?;
+                imported.remaining = imported
+                    .remaining
+                    .checked_sub(bytes.len().checked_mul(16).ok_or(LIMIT)?)
+                    .ok_or(LIMIT)?;
+                let source = super::super::office_xml::decode(bytes)?;
+                let nodes = xml::parse(&source, None, None)?.nodes;
+                if elements(&nodes, "namedSheetViews").len() != 1 {
+                    return Err("Invalid XLSX named sheet views part".into());
+                }
+                if sheet.named_sheet_views.replace(source).is_some() {
+                    return Err("Multiple XLSX named sheet views parts".into());
+                }
+                continue;
+            }
             if kind == Some("comments") {
                 let bytes = entries
                     .get(target.trim_start_matches('/'))

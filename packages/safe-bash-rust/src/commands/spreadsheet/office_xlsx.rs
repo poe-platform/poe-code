@@ -1432,6 +1432,7 @@ fn read(
             merges: Vec::new(),
             arrays: Vec::new(),
             comments: Vec::new(),
+            named_sheet_views: None,
             validations: Vec::new(),
             hyperlinks: Vec::new(),
             empty_headers: false,
@@ -1685,6 +1686,7 @@ fn read(
             merges: Vec::new(),
             arrays: Vec::new(),
             comments: Vec::new(),
+            named_sheet_views: None,
             validations: Vec::new(),
             hyperlinks: Vec::new(),
             empty_headers: true,
@@ -2170,6 +2172,102 @@ pub(super) fn workbook(
 mod tests {
     use super::*;
     use crate::commands::structured::{JVal, parse_json_stream, write_zip_stored};
+
+    #[test]
+    fn editable_xlsx_preserves_named_sheet_views() {
+        // Reduced from LibreOffice sc/qa/unit/data/xlsx/NamedSheetViews.xlsx.
+        let input = include_bytes!("fixtures/named-sheet-view-orders.xlsx");
+        let original = read_office_archive(input);
+        let mut book = super::super::Spreadsheet::import_xlsx(input, 50_000_000).unwrap();
+        for edited in [false, true] {
+            if edited {
+                book.edit(&[(0, 1, 0, "1003")], 1_000_000).unwrap();
+                book = super::super::Spreadsheet::from_json(&book.to_json(), 50_000_000).unwrap();
+            }
+            let output = book.export_xlsx(50_000_000).unwrap();
+            let parts = read_office_archive(&output);
+            let path = "xl/namedSheetViews/namedSheetView1.xml";
+            assert_eq!(parts.get(path), original.get(path), "saved overdue view");
+            let rels = xml::parse(
+                std::str::from_utf8(&parts["xl/worksheets/_rels/sheet1.xml.rels"]).unwrap(),
+                None,
+                None,
+            )
+            .unwrap();
+            assert!(elements(&rels.nodes, "Relationship").iter().any(|rel| {
+                attr(rel, "Type")
+                    == Some(
+                        "http://schemas.microsoft.com/office/2019/04/relationships/namedSheetView",
+                    )
+                    && attr(rel, "Target") == Some("../namedSheetViews/namedSheetView1.xml")
+            }));
+            let types = xml::parse(
+                std::str::from_utf8(&parts["[Content_Types].xml"]).unwrap(),
+                None,
+                None,
+            )
+            .unwrap();
+            assert!(elements(&types.nodes, "Override").iter().any(|part| {
+                attr(part, "PartName") == Some("/xl/namedSheetViews/namedSheetView1.xml")
+                    && attr(part, "ContentType")
+                        == Some("application/vnd.ms-excel.namedsheetviews+xml")
+            }));
+            let reopened = super::super::Spreadsheet::import_xlsx(&output, 50_000_000).unwrap();
+            assert_eq!(
+                reopened.display(0, 1, 0, 1_000_000).unwrap(),
+                if edited { "1003" } else { "1001" }
+            );
+            assert_eq!(reopened.display(0, 1, 1, 1_000_000).unwrap(), "Paid");
+            assert_eq!(reopened.display(0, 2, 0, 1_000_000).unwrap(), "1002");
+            assert_eq!(reopened.display(0, 2, 1, 1_000_000).unwrap(), "Overdue");
+            assert!(reopened.sheets[0].rows.values().all(|row| !row.hidden));
+            assert!(
+                reopened.sheets[0]
+                    .filter
+                    .as_ref()
+                    .unwrap()
+                    .fields
+                    .as_ref()
+                    .is_none_or(|fields| fields.is_empty())
+            );
+        }
+    }
+
+    #[test]
+    fn named_sheet_views_follow_internal_relationships_and_require_valid_parts() {
+        let input = include_bytes!("fixtures/named-sheet-view-orders.xlsx");
+        for (target, mode, valid) in [
+            ("/xl/views/orders.xml", "Internal", true),
+            ("../views/orders.xml", "Internal", true),
+            ("../views/missing.xml", "Internal", false),
+            ("https://example.org/views.xml", "External", true),
+        ] {
+            let mut parts = read_office_archive(input);
+            let views = parts
+                .remove("xl/namedSheetViews/namedSheetView1.xml")
+                .unwrap();
+            parts.insert("xl/views/orders.xml".into(), views);
+            parts.insert("xl/worksheets/_rels/sheet1.xml.rels".into(), format!(
+                r#"<Relationships><Relationship Id="view" Type="http://schemas.microsoft.com/office/2019/04/relationships/namedSheetView" Target="{target}" TargetMode="{mode}"/></Relationships>"#
+            ).into_bytes());
+            let entries: Vec<_> = parts
+                .iter()
+                .map(|(path, bytes)| (path.as_str(), bytes.as_slice()))
+                .collect();
+            let bytes = write_zip_stored(&entries);
+            let result = super::super::Spreadsheet::import_xlsx(&bytes, 50_000_000);
+            assert_eq!(result.is_ok(), valid, "{target}");
+            if let Ok(book) = result {
+                assert_eq!(
+                    book.sheets[0].named_sheet_views.is_some(),
+                    mode == "Internal"
+                );
+            }
+        }
+        let mut book = super::super::Spreadsheet::import_xlsx(input, 50_000_000).unwrap();
+        book.sheets[0].named_sheet_views = Some(" ".repeat(100_001));
+        assert!(book.export_xlsx(100_000).is_err());
+    }
 
     #[test]
     fn editable_xlsx_roundtrip_preserves_page_breaks() {

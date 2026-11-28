@@ -762,6 +762,13 @@ export function createSqlite3Command(options: Sqlite3CommandsOptions = {}): Comm
       const parts = splitDotCommandArgs(line);
       const cmd = (parts[0] ?? "").toLowerCase();
 
+      if ([".headers", ".header", ".bail"].includes(cmd) && parts.length !== 2) {
+        await writeText(context.stderr, `Usage: ${cmd === ".header" ? ".headers" : cmd} on|off\n`);
+        state.exitCode = 1;
+        state.exitRequested = state.bail;
+        return;
+      }
+
       if ([".q", ".qu", ".qui", ".quit", ".ex", ".exi", ".exit"].includes(cmd)) {
         state.exitRequested = true;
         if (cmd.startsWith(".ex") && parts[1] !== undefined) {
@@ -1637,6 +1644,7 @@ export function evalSyncSqlite3(
     const executeDotCommandSync = (line: string): boolean => {
       const parts = splitDotCommandArgs(line);
       const cmd = (parts[0] ?? "").toLowerCase();
+      if ([".headers", ".header", ".bail"].includes(cmd) && parts.length !== 2) return false;
       if ([".q", ".qu", ".qui", ".quit", ".ex", ".exi", ".exit"].includes(cmd)) {
         state.exitRequested = true;
         if (cmd.startsWith(".ex") && parts[1] !== undefined) {

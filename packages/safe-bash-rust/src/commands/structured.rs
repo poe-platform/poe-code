@@ -22470,6 +22470,29 @@ fn cmd_sqlite3(args: &[String], stdin: &str, cwd: &str, fs: &dyn SafeBashFs) -> 
             .split_whitespace()
             .next()
             .filter(|name| name.starts_with('.'));
+        if let Some(cmd @ (".headers" | ".bail")) = dot_command {
+            let argument = stmt[cmd.len()..].trim_start();
+            let end = if let Some(&quote @ (b'\'' | b'"')) = argument.as_bytes().first() {
+                let bytes = argument.as_bytes();
+                let mut end = 1;
+                while end < bytes.len() && bytes[end] != quote {
+                    if quote == b'"' && bytes[end] == b'\\' && end + 1 < bytes.len() {
+                        end += 1;
+                    }
+                    end += 1;
+                }
+                (end + usize::from(end < bytes.len())).min(bytes.len())
+            } else {
+                argument.find(char::is_whitespace).unwrap_or(argument.len())
+            };
+            if argument.is_empty() || !argument[end..].trim().is_empty() {
+                errors.push_str(&format!("Usage: {cmd} on|off\n"));
+                if bail {
+                    break;
+                }
+                continue;
+            }
+        }
         if let Some(cmd @ (".q" | ".qu" | ".qui" | ".quit" | ".ex" | ".exi" | ".exit")) = dot_command {
             if cmd.starts_with(".ex") {
                 let rest = stmt[cmd.len()..].trim_start();

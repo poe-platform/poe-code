@@ -1,6 +1,41 @@
 use safe_bash_rust::{ExecOptions, Shell};
 
 #[test]
+fn sqlite_table_checks_preserve_inventory_after_reopening() {
+    for constraint in [
+        "CONSTRAINT ck CHECK(reserved<=qty)",
+        "CONSTRAINT \"inventory CHECK PRIMARY KEY\" CHECK(reserved<=qty)",
+        "CHECK(reserved<=qty)",
+        "CHECK (reserved<=qty)",
+    ] {
+        let (mut shell, _) = Shell::with_memory_fs();
+        let setup = shell.exec(&format!(
+            "sqlite3 /db 'CREATE TABLE t(id INTEGER PRIMARY KEY, qty INTEGER, reserved INTEGER, {constraint}); INSERT INTO t VALUES(1,10,5);'"
+        )).unwrap();
+        assert_eq!(setup.exit_code, 0, "{constraint}: {setup:?}");
+        for statement in ["UPDATE t SET reserved=20", "INSERT INTO t VALUES(2,10,20)"] {
+            let result = shell.exec(&format!("sqlite3 /db '{statement}'")).unwrap();
+            let stored = shell.exec("sqlite3 /db 'SELECT * FROM t'").unwrap();
+            assert_eq!(stored.exit_code, 0, "{stored:?}");
+            assert_eq!(stored.stdout, "1|10|5\n", "{constraint}: {result:?}");
+            assert_ne!(result.exit_code, 0, "{constraint}: {result:?}");
+            assert!(
+                result.stderr.contains("CHECK constraint failed"),
+                "{result:?}"
+            );
+        }
+        let valid = shell
+            .exec("sqlite3 /db 'UPDATE t SET reserved=qty;'")
+            .unwrap();
+        assert_eq!(valid.exit_code, 0, "{valid:?}");
+        let stored = shell
+            .exec("sqlite3 /db 'SELECT qty,reserved FROM t'")
+            .unwrap();
+        assert_eq!(stored.stdout, "10|10\n");
+    }
+}
+
+#[test]
 fn sqlite_update_enforces_check_constraints_through_shell() {
     let (mut shell, _) = Shell::with_memory_fs();
     let result = shell.exec_with_options(

@@ -20247,6 +20247,17 @@ fn parse_create_table_metadata(create_sql: &str) -> (SqlTable, Option<usize>, Ve
                 }
                 continue;
             }
+            if (cu == "CONSTRAINT" || cu == "CHECK" || c_up.trim_start().starts_with("CHECK("))
+                && let Some((before, rest)) =
+                    split_top_level_sql_cmp(&format!(" {c_up}"), " CHECK")
+                && rest.trim_start().starts_with('(')
+            {
+                let after_check = c_norm[before.len() + 5..].trim_start();
+                if let Some(close) = find_matching_paren(after_check) {
+                    check_exprs.push(after_check[1..close].trim().to_string());
+                }
+                continue;
+            }
             let is_primary_key =
                 cu == "PRIMARY" || (cu == "CONSTRAINT" && c_up.contains("PRIMARY KEY"));
             if is_primary_key
@@ -20285,16 +20296,6 @@ fn parse_create_table_metadata(create_sql: &str) -> (SqlTable, Option<usize>, Ve
                 continue;
             }
             if cname.is_empty() || matches!(cu.as_str(), "UNIQUE" | "CHECK" | "CONSTRAINT") {
-                if cu == "CHECK"
-                    && let Some(cp) = c_up.find("CHECK")
-                {
-                    let after_c = &c_norm[cp + 5..];
-                    if let Some(co) = after_c.find('(')
-                        && let Some(cc) = find_matching_paren(&after_c[co..])
-                    {
-                        check_exprs.push(after_c[co + 1..co + cc].trim().to_string());
-                    }
-                }
                 continue;
             }
             if let Some((_, rest)) = split_top_level_sql_cmp(&format!("{c_up} "), " UNIQUE ") {

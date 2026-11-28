@@ -715,6 +715,15 @@ pub(in crate::commands) fn read(
         recognize_workbook(root, diagnostics);
     }
     let rels = relationships(&entries, &path)?;
+    if elements(&rels, "Relationship").iter().any(|relation| {
+        attr(relation, "Type")
+            == Some("http://schemas.openxmlformats.org/officeDocument/2006/relationships/powerPivotData")
+    }) {
+        return Err(
+            "Unsupported XLSX Power Pivot data model: conversion would lose embedded table data"
+                .into(),
+        );
+    }
     let style_doc = related(&rels, &path, "styles")
         .map(|p| parse(&entries, &p))
         .transpose()?

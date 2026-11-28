@@ -1202,6 +1202,15 @@ fn read(
     let (directory, filename) = workbook_path.rsplit_once('/').unwrap();
     let relationship_path = format!("{directory}/_rels/{filename}.rels");
     let relationships = parse(relationship_path.trim_start_matches('/'))?;
+    if elements(&relationships, "Relationship").iter().any(|relation| {
+        attr(relation, "Type")
+            == Some("http://schemas.openxmlformats.org/officeDocument/2006/relationships/powerPivotData")
+    }) {
+        return Err(
+            "Unsupported XLSX Power Pivot data model: conversion would lose embedded table data"
+                .into(),
+        );
+    }
     let missing_relationships = !entries.contains_key(relationship_path.trim_start_matches('/'));
     let metadata_path = related(&relationships, directory, "sheetMetadata");
     let metadata = if editable {

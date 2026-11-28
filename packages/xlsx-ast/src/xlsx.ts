@@ -411,6 +411,10 @@ export async function readXlsx(bytes: Uint8Array | RangeSource, context: Capabil
     let workbook = await opc.document(workbookPath);
     if (workbook.localName !== "workbook" || !spreadsheetNamespaces.has(workbook.namespace)) return { sheets: [] };
     const workbookRelations = await opc.relations(workbookPath);
+    opc.charge(workbookRelations.length);
+    if (workbookRelations.some(relation => relation.type === relationships + "/powerPivotData")) {
+      throw new SsconvertError("unsupported-feature", "Unsupported XLSX Power Pivot data model: conversion would lose embedded table data");
+    }
     const related = async (type: string, streamElements?: XmlStreamLimits["streamElements"]): Promise<XmlElement | undefined> => {
       const relation = workbookRelations.find(r => r.type === relationships + "/" + type);
       if (!relation) return undefined; if (relation.external) invalid(`external ${type} part`);

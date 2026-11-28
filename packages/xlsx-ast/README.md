@@ -3,6 +3,8 @@
 Read and write XLSX workbooks using the shared spreadsheet model and explicit
 resource limits, cancellation and host capabilities. The implementation covers
 worksheet cells, formulas, styles, names, comments and workbook metadata.
+Workbooks with embedded Power Pivot data models are rejected on import to prevent
+conversions from silently deleting model tables that are absent from worksheet cells.
 Ordinary saves retain complete cached array results, including FILTER payment lists,
 and preserve Excel FILTER/SORT formula names for recalculation in Excel or Calc.
 Explicit recalculation still requires locally supported functions.

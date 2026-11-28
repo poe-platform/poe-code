@@ -10542,7 +10542,8 @@ export class Runtime {
       // Exec can retain this substitution after the creating function returns.
       const references = new PipeDescriptorFrame(owner);
       const inheritedIO = isolateIO({
-        ...io, [invocationScope]: owner, [valueScope]: undefined, stdin: closedSource, stdinIsDefault: false, processSubstitutions: undefined, }, references);
+        ...io, [invocationScope]: owner, stdin: closedSource, stdinIsDefault: false, processSubstitutions: undefined, }, references);
+      Reflect.deleteProperty(inheritedIO, valueScope);
       const inheritedDescriptors = new PreparedDescriptorFrame(references, this.budget);
       inheritedDescriptors.acquire(inheritedIO.descriptors!);
       const runtime = new Runtime(this.sourceFs, this.commands, this.middleware, this.budget, this.commandSignal, this.fileWrites, this.outputFiles, this.commandSignal, this.cancellation, this.cancellationState, this.cancellationOwner, this.cancellationDepth, this.cancellationMaxDepth, this.outcomeFrame, this.inputProfile);

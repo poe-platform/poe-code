@@ -271,6 +271,10 @@ export function* recalculateWorkbookSteps(input: Workbook, context: CapabilityCo
         }
         return mapBinary(node.op, a, evaluate(node.right, position, array, names), position, array);
       }
+      if (node.name === "SINGLE") {
+        if (node.args.length !== 1) return error("#N/A");
+        return scalar(evaluate(node.args[0]!, position, true, names), position);
+      }
       if (node.name === "IF") {
         if (node.args.length < 1 || node.args.length > 3) return error("#N/A");
         if (array) {

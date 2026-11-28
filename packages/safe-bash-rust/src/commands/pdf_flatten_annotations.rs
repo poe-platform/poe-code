@@ -280,6 +280,17 @@ impl<'a> LayerState<'a> {
                             write!(bytes, " {} cm", [a, bm, c, d, e, f].map(number).join(" "))
                                 .unwrap()
                         }
+                        // Inlining a Form must retain its implicit BBox clip in
+                        // form coordinates, after applying the appearance matrix.
+                        write!(
+                            bytes,
+                            " {} {} {} {} re W n",
+                            number(b(0, 0.)),
+                            number(b(1, 0.)),
+                            number(b(2, w.max(1.)) - b(0, 0.)),
+                            number(b(3, h.max(1.)) - b(1, 0.))
+                        )
+                        .unwrap();
                         if bytes.len().saturating_add(paint.len()) > *left {
                             return Err(LARGE.into());
                         }

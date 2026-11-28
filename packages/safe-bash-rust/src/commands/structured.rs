@@ -25691,7 +25691,7 @@ fn exec_sql_update(
     } else {
         resolve_sql_from_table(&tname, tables, views)?
     };
-    let Some(target) = target else {
+    let Some(mut target) = target else {
         return Ok(String::new());
     };
     let t_cols: Vec<String> = target
@@ -25706,10 +25706,12 @@ fn exec_sql_update(
         .collect();
     let generated = sql_generated_columns(&target)?;
     let checks = target.check_exprs.clone();
+    target.columns = t_cols.clone();
+    target.add_rowid_columns();
     let mut eval_metadata = target.metadata.clone();
     eval_metadata.extend_from_within(..);
-    let mut eval_cols = t_cols.clone();
-    for c in &t_cols {
+    let mut eval_cols = target.columns.clone();
+    for c in &target.columns {
         eval_cols.push(format!("{qualifier}.{c}"));
     }
     let from_table = if let Some(fp) = from_pos {
@@ -25795,8 +25797,8 @@ fn exec_sql_update(
             }
         };
         if matches {
-            let old_r = r.clone();
-            let mut new_r = r.clone();
+            let old_r = r[..t_cols.len()].to_vec();
+            let mut new_r = old_r.clone();
             for (c_idx, rhs_expr) in &assigns {
                 new_r[*c_idx] = eval_sql_row_value(rhs_expr, &eval_cols, &eval_r, &tables_snap)?;
             }

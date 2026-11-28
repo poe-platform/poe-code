@@ -128,6 +128,7 @@ impl Reader<'_, '_> {
         if id == "image2" && bytes.starts_with(b"qoif") {super::qoi::images(&bytes,limit)?;}
         if id == "image2" && super::netpbm::signature(&bytes) {super::ffmpeg_pnm::images(&bytes,limit)?;}
         match id {
+            "flac" => return Err("FLAC input is not supported: native FLAC decoding is unavailable".into()),
             "aiff" if media_stdin(path) => {
                 let doc=super::aiff::Document::read(&bytes,true,limit)?;
                 let end=doc.offset+doc.data.len();

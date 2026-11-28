@@ -269,15 +269,19 @@ export const financialFunctions: Readonly<Record<string, FunctionImplementation>
     return (name === "DISC" ? y : x) === 0 ? error("#NUM!") : numericResult((y - x) / (name === "DISC" ? y : x) * year / days);
   }) satisfies FunctionImplementation])),
   ...Object.fromEntries(["TBILLEQ", "TBILLPRICE", "TBILLYIELD"].map(name => [name, ((a, h) => {
-    const days = Math.floor(numberArg(a, 1, h)) - Math.floor(numberArg(a, 0, h)), x = numberArg(a, 2, h);
-    if (days < 0 || days > 365 || x < 0 || name === "TBILLYIELD" && (days === 0 || x === 0)) return error("#NUM!");
+    const settlement = Math.floor(numberArg(a, 0, h)), maturity = Math.floor(numberArg(a, 1, h)), x = numberArg(a, 2, h), days = maturity - settlement;
+    if (days < 0 || x < 0 || name === "TBILLYIELD" && (days === 0 || x === 0)) return error("#NUM!");
+    if (days > 365) {
+      const from = serialDate(settlement, h);
+      if (!from || maturity > dateSerial(shiftMonths(from, 12), h)) return error("#NUM!");
+    }
     if (name === "TBILLPRICE") return numericResult(100 * (1 - x * days / 360));
     if (name === "TBILLYIELD") return numericResult((100 - x) / x * 360 / days);
     const denominator = 360 - x * days;
     if (denominator === 0) return error("#DIV/0!");
     if (days < 183) return numericResult(365 * x / denominator);
     if (denominator < 0) return error("#NUM!");
-    const t = days / 365, gain = x * days / denominator;
+    const t = days / (days === 366 ? 366 : 365), gain = x * days / denominator;
     // Rationalize the positive quadratic root to retain tiny discount rates.
     return numericResult(2 * gain / (t + Math.sqrt(t * t + 2 * (t - .5) * gain)));
   }) satisfies FunctionImplementation])),

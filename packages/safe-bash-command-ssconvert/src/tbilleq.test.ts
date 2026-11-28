@@ -18,6 +18,18 @@ const context: CapabilityContext = {
 // IronCalc/IronCalc at 4b72c356200583572b2de0327710f81515b5604c,
 // xlsx/tests/calc_tests/FINANCIAL/TBILLs.xlsx.
 it.each([
+  { fixture: "tbill-leap.xlsx", sheet: "Report", column: 1, expected: [
+    { row: 0, value: { kind: "number", value: expect.closeTo(93.9, 12) } },
+    { row: 1, value: { kind: "number", value: expect.closeTo(939000, 8) } },
+    { row: 2, value: { kind: "number", value: expect.closeTo(93.9, 12) } },
+    { row: 3, value: { kind: "number", value: expect.closeTo(93.91666666666667, 12) } }
+  ] },
+  { fixture: "tbill-leap-excel-reference.xlsx", sheet: "Sheet1", column: 3, expected: [
+    { row: 4, value: { kind: "number", value: expect.closeTo(0.8482759796652481, 12) } },
+    { row: 5, value: { kind: "number", value: expect.closeTo(0.8522961312491701, 12) } },
+    { row: 6, value: { kind: "number", value: expect.closeTo(0.8482759796652481, 12) } },
+    { row: 7, value: { kind: "error", value: "#NUM!" } }
+  ] },
   { fixture: "tbilleq-bill.xlsx", sheet: "Report", column: 1, expected: [
     { row: 0, value: { kind: "number", value: expect.closeTo(0.08640442726216278, 12) } },
     { row: 1, value: { kind: "string", value: "PASS" } },
@@ -27,7 +39,7 @@ it.each([
     { row: 1, value: { kind: "number", value: expect.closeTo(0.67843866171003719, 12) } },
     { row: 3, value: { kind: "number", value: expect.closeTo(2.5066048253748145, 12) } }
   ] }
-])("preserves Treasury yields and dependent decisions in $fixture after recalculation", async ({ fixture, sheet, column, expected }) => {
+])("preserves Treasury values and dependent decisions in $fixture after recalculation", async ({ fixture, sheet, column, expected }) => {
   const fs = new MemoryFileSystem();
   const input = new Uint8Array(await readFile(new URL(`./fixtures/${fixture}`, import.meta.url)));
   await fs.writeFile("/input.xlsx", input);

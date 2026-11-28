@@ -17,7 +17,7 @@ it.each([
   ["TBILLEQ(1,361,1)", "#DIV/0!"],
   ["TBILLEQ(1,361,2)", "#NUM!"],
   ["TBILLEQ(1,184,2)", "#NUM!"],
-  ["TBILLEQ(1,367,.08)", "#NUM!"],
+  ["TBILLEQ(1,368,.08)", "#NUM!"],
   ["TBILLPRICE(1,361,.8)", 20],
   ["TBILLYIELD(1,361,20)", 4]
 ] as const)("calculates %s", (formula, expected) => {
@@ -29,22 +29,53 @@ it.each([
     : { kind: "error", value: expected });
 });
 
-it.each([182, 183, 200, 360, 365])("prices a %s-day bill consistently with its bond-equivalent yield", days => {
+it.each([182, 183, 200, 360, 365, 366])("prices a %s-day bill consistently with its bond-equivalent yield", days => {
   for (const discount of [1e-14, .08, .8]) {
     const book = recalculateWorkbook({ sheets: [{ id: "s", name: "Bills", cells: [
-      { row: 0, column: 0, formula: `=TBILLEQ(1,${1 + days},${discount})`, value: { kind: "blank" } }
+      { row: 0, column: 0, formula: `=TBILLEQ(DATE(2024,1,1),DATE(2024,1,1)+${days},${discount})`, value: { kind: "blank" } }
     ] }] }, context, true);
     const value = book.sheets[0]!.cells[0]!.value;
     expect(value.kind).toBe("number");
     if (value.kind !== "number") throw new Error("Expected a Treasury yield");
     const yieldRate = value.value;
     const price = 1 - discount * days / 360;
+    const year = days === 366 ? 366 : 365;
     // Short bills accrue simple interest; longer bills compound across a
-    // half-year period and the remaining fraction of a 365-day year.
+    // half-year period and the remaining fraction of the bill year.
     const redemption = days < 183
       ? price * (1 + yieldRate * days / 365)
-      : price * (1 + yieldRate / 2) * (1 + yieldRate * (days / 365 - .5));
+      : price * (1 + yieldRate / 2) * (1 + yieldRate * (days / year - .5));
     expect(redemption).toBeCloseTo(1, 12);
-    if (discount === 1e-14) expect(yieldRate / discount).toBeCloseTo(365 / 360, 12);
+    if (discount === 1e-14) expect(yieldRate / discount).toBeCloseTo(year / 360, 12);
   }
 });
+
+for (const dateSystem of ["1900", "1904"] as const) {
+  for (const name of ["TBILLPRICE", "TBILLYIELD", "TBILLEQ"] as const) {
+    it.each([
+      ["DATE(2024,1,1)", "DATE(2025,1,1)", 366],
+      ["DATE(2023,3,1)", "DATE(2024,3,1)", 366],
+      ["DATE(2024,1,1)+.75", "DATE(2025,1,1)+.999999", 366],
+      ["DATE(1940,1,30)", "DATE(1941,1,30)", 366],
+      ["DATE(2024,1,2)", "DATE(2025,1,1)", 365],
+      ["DATE(2025,1,1)", "DATE(2026,1,1)", 365],
+      ["DATE(2024,2,29)", "DATE(2025,2,28)", 365],
+      ["DATE(2023,2,28)", "DATE(2024,2,29)", undefined],
+      ["DATE(2024,2,29)", "DATE(2025,3,1)", undefined],
+      ["DATE(2024,1,1)", "DATE(2025,1,2)", undefined],
+      ["DATE(2025,1,1)", "DATE(2026,1,2)", undefined],
+      ["DATE(2024,1,2)", "DATE(2024,1,1)", undefined]
+    ] as const)(`${name} validates %s to %s by calendar anniversary (${dateSystem})`, (start, end, days) => {
+      const book = recalculateWorkbook({ dateSystem, sheets: [{ id: "s", name: "Bills", cells: [
+        { row: 0, column: 0, formula: `=${name}(${start},${end},${name === "TBILLYIELD" ? 93.9 : .5})`, value: { kind: "blank" } }
+      ] }] }, context, true);
+      const expected = days === undefined ? "#NUM!" : name === "TBILLPRICE"
+        ? days === 366 ? 49.16666666666667 : 49.30555555555556
+        : name === "TBILLYIELD" ? (100 - 93.9) / 93.9 * 360 / days
+        : days === 366 ? 0.8522961312491701 : 0.8482759796652481;
+      expect(book.sheets[0]!.cells[0]!.value).toEqual(typeof expected === "number"
+        ? { kind: "number", value: expect.closeTo(expected, 12) }
+        : { kind: "error", value: expected });
+    });
+  }
+}

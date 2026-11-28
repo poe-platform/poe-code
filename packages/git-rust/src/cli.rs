@@ -4,7 +4,7 @@ use crate::commands::plumbing::{
     get_config, init, list_remotes, read_tree, rename_branch, set_config, tag, write_blob,
 };
 use crate::commands::worktree::{
-    abort_merge, add, checkout, cherry_pick, commit, list_files, merge, remove, reset_index, stash,
+    abort_merge, add, checkout, cherry_pick, commit, list_files, merge_many, remove, reset_index, stash,
     status_matrix,
 };
 use crate::fs::MemoryFs;
@@ -856,9 +856,10 @@ pub fn execute_git_cli_with_input(
                 && let Some(mh) = fs.read_str(&join(&[&gitdir, "MERGE_HEAD"]))
                 && let Ok(head_oid) = resolve_ref(fs, &gitdir, "HEAD", None)
             {
-                let mh_oid = mh.trim().to_string();
-                if !mh_oid.is_empty() {
-                    Some(vec![head_oid, mh_oid])
+                let mut parents = vec![head_oid];
+                parents.extend(mh.lines().map(str::trim).filter(|line| !line.is_empty()).map(str::to_string));
+                if parents.len() > 1 {
+                    Some(parents)
                 } else {
                     None
                 }
@@ -2090,7 +2091,7 @@ pub fn execute_git_cli_with_input(
             }
             let mut args = sub_args.iter().copied();
             let mut message = None;
-            let mut target = None;
+            let mut targets = Vec::new();
             let mut allow_unrelated_histories = false;
             while let Some(arg) = args.next() {
                 if arg == "--allow-unrelated-histories" {
@@ -2107,23 +2108,36 @@ pub fn execute_git_cli_with_input(
                     .or_else(|| arg.strip_prefix("-m"))
                 {
                     message = Some(value);
-                } else if (!arg.starts_with('-') || arg == "-") && target.is_none() {
-                    target = Some(arg);
+                } else if arg == "--" {
+                    targets.extend(args);
+                    break;
+                } else if !arg.starts_with('-') || arg == "-" {
+                    targets.push(arg);
                 }
             }
-            let Some(raw_target) = target else {
+            if targets.is_empty() {
                 return CliResult::err(128, "fatal: No commit specified\n");
-            };
-            let resolved_prev = if raw_target == "-" {
+            }
+            let previous = if targets.contains(&"-") {
                 crate::cli_history::previous_branch(fs, &gitdir, 1)
             } else {
                 None
             };
-            let target_ref = resolved_prev.as_deref().unwrap_or(raw_target);
-            let theirs = match crate::cli_history::resolve_commit(fs, &gitdir, target_ref) {
-                Ok(oid) => oid,
-                Err(e) => return CliResult::err(128, format!("fatal: {}\n", e.message)),
-            };
+            let mut theirs = Vec::new();
+            for target in &mut targets {
+                if *target == "-" {
+                    *target = previous.as_deref().unwrap_or("-");
+                }
+                match crate::cli_history::resolve_commit(fs, &gitdir, target) {
+                    Ok(oid) => {
+                        if !theirs.contains(&oid) {
+                            theirs.push(oid);
+                        }
+                    }
+                    Err(e) => return CliResult::err(128, format!("fatal: {}\n", e.message)),
+                }
+            }
+            let target_ref = targets.join("', '");
             let squash = sub_args.contains(&"--squash");
             let no_commit = sub_args.contains(&"--no-commit");
             let no_ff = sub_args.contains(&"--no-ff");
@@ -2136,17 +2150,14 @@ pub fn execute_git_cli_with_input(
                 Err(e) => return CliResult::err(128, format!("fatal: {}\n", e.message)),
             };
             let default_message = format!("Merge branch '{target_ref}' into {}\n", current_branch(fs, &gitdir, false, false).ok().flatten().unwrap_or_else(|| "HEAD".to_string()));
-            match merge(
+            match merge_many(
                 fs,
                 Some(&repo_root),
                 &gitdir,
-                None,
                 &theirs,
                 !no_ff && !squash && !no_commit,
                 sub_args.contains(&"--ff-only"),
-                false,
                 squash || no_commit,
-                false,
                 Some(message.unwrap_or(&default_message)),
                 Some(author),
                 Some(committer),
@@ -2156,7 +2167,7 @@ pub fn execute_git_cli_with_input(
                     if squash {
                         fs.write_str(
                             &join(&[&gitdir, "SQUASH_MSG"]),
-                            &format!("Squashed commit of the following:\n\ncommit {theirs}\n"),
+                            &format!("Squashed commit of the following:\n\ncommit {}\n", theirs.join("\ncommit ")),
                         );
                         return CliResult::ok(
                             "Squash commit -- not updating HEAD\nAutomatic merge went well; stopped before committing as requested\n"
@@ -2164,7 +2175,7 @@ pub fn execute_git_cli_with_input(
                         );
                     }
                     if no_commit {
-                        fs.write_str(&join(&[&gitdir, "MERGE_HEAD"]), &format!("{theirs}\n"));
+                        fs.write_str(&join(&[&gitdir, "MERGE_HEAD"]), &format!("{}\n", theirs.join("\n")));
                         fs.write_str(
                             &join(&[&gitdir, "MERGE_MSG"]),
                             &format!(

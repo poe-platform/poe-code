@@ -1227,6 +1227,107 @@ pub fn merge(
     })
 }
 
+/// Merge all requested heads, publishing the combined tree only after every merge succeeds.
+#[allow(clippy::too_many_arguments)]
+pub fn merge_many(
+    fs: &MemoryFs,
+    dir: Option<&str>,
+    gitdir: &str,
+    theirs: &[String],
+    fast_forward: bool,
+    fast_forward_only: bool,
+    no_update_branch: bool,
+    message: Option<&str>,
+    author: Option<Author>,
+    committer: Option<Author>,
+    allow_unrelated_histories: bool,
+) -> Result<MergeReport, GitError> {
+    if theirs.is_empty() {
+        return Err(GitError::missing_parameter("theirs"));
+    }
+    let gdir = discover_gitdir(fs, gitdir);
+    let our_oid = GitRefManager::resolve(fs, &gdir, "HEAD", None)?;
+    let mut heads = Vec::new();
+    for target in theirs {
+        let oid = GitRefManager::resolve(fs, &gdir, target, None)?;
+        if !heads.contains(&oid) {
+            heads.push(oid);
+        }
+    }
+    // Redundant heads must not prevent a fast-forward or create duplicate parents.
+    let mut independent = Vec::new();
+    for head in &heads {
+        let mut redundant = head == &our_oid || is_descendent(fs, &gdir, &our_oid, head, None)?;
+        for other in &heads {
+            if !redundant && other != head {
+                redundant = is_descendent(fs, &gdir, other, head, None)?;
+            }
+        }
+        if !redundant {
+            independent.push(head.clone());
+        }
+    }
+    if independent.len() < 2 {
+        return merge(
+            fs, dir, &gdir, None, independent.first().unwrap_or(&our_oid),
+            fast_forward, fast_forward_only, false, no_update_branch, false,
+            message, author, committer, allow_unrelated_histories,
+        );
+    }
+    if fast_forward_only {
+        return Err(GitError::fast_forward());
+    }
+
+    let mut parents = vec![our_oid.clone()];
+    if fast_forward {
+        for head in &independent {
+            if is_descendent(fs, &gdir, head, &our_oid, None)? {
+                parents.clear();
+                break;
+            }
+        }
+    }
+    parents.extend(independent.iter().cloned());
+
+    // Build intermediate commits only in the object database. In particular, a
+    // conflict in a later head must not leave earlier heads merged into HEAD.
+    let mut combined = our_oid.clone();
+    for head in &independent {
+        let report = merge(
+            fs, None, &gdir, Some(&combined), head, true, false, false, true, true,
+            message, author.clone(), committer.clone(), allow_unrelated_histories,
+        )?;
+        if let Some(oid) = report.oid {
+            combined = oid;
+        } else {
+            let mut virtual_commit = read_commit(fs, &gdir, &combined)?.commit;
+            virtual_commit.tree = report.tree.expect("a merged tree without a commit");
+            virtual_commit.parent = vec![combined, head.clone()];
+            virtual_commit.gpgsig = None;
+            combined = write_commit(fs, &gdir, &virtual_commit)?;
+        }
+    }
+    let (tree, _) = merge_trees_3way(
+        fs, dir, &gdir, &our_oid, Some(&our_oid), &combined,
+        "HEAD", "base", "merged heads", true, false,
+    )?;
+    if no_update_branch {
+        return Ok(MergeReport {
+            oid: None, already_merged: false, fast_forward: false,
+            merge_commit: false, tree: Some(tree),
+        });
+    }
+    let default_message = format!("Merge branches {}\n", theirs.join(", "));
+    let oid = commit(
+        fs, &gdir, Some(message.unwrap_or(&default_message)), author, committer,
+        false, false, false, false, None, Some(&parents), Some(&tree),
+    )?;
+    Ok(MergeReport {
+        oid: Some(oid), already_merged: false, fast_forward: false,
+        merge_commit: true, tree: Some(tree),
+    })
+}
+
 pub(crate) fn recursive_merge_base(
     fs: &MemoryFs,
     gitdir: &str,

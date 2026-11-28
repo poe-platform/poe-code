@@ -223,9 +223,10 @@ pub(super) fn calculate(
         return Some(Value::Error("#NUM!"));
     }
     let f = frequency as f64;
-    // Actual/360 and actual/365 denominators need not equal the calendar
-    // coupon period. Discount using the actual days until the next payment.
-    let q = if matches!(basis, 2 | 3) {
+    // Excel PRICE/YIELD with multiple coupons use E - A as the remaining
+    // period, even when actual/360 or actual/365 differs from calendar days.
+    // Duration and a single coupon use the actual remaining day count.
+    let q = if matches!(basis, 2 | 3) && (duration || n == 1) {
         days(settlement, next, basis, false, date1904) / e
     } else {
         (e - a) / e
@@ -275,7 +276,7 @@ pub(super) fn calculate(
         } else {
             let (mut lo, mut hi) = (-36., 710.);
             if q < 0. && coupon > 0. {
-                // A 30/360 interval can put the next payment a little before time
+                // A fixed day-count denominator can put the next payment before time
                 // zero. Price is then convex but no longer decreasing at all
                 // yields. Locate its minimum and solve on the decreasing side.
                 let (mut left, mut right) = (0., hi);

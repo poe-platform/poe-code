@@ -23,14 +23,14 @@ fn near(actual: f64, expected: f64) {
 }
 
 #[test]
-fn actual_360_price_uses_remaining_days_across_leap_coupon() {
+fn actual_360_price_uses_excel_coupon_fraction_across_leap_coupon() {
     let mut book = Spreadsheet::new();
-    // First price independently recalculated by Calc and Gnumeric. The adjacent
-    // dates use the same maturity-anchored cash flows and actual/360 fractions.
+    // Excel discounts multiple coupons using (E - A) / E. These prices use
+    // direct sums of maturity-anchored cash flows across the leap coupon.
     for (settlement, expected) in [
-        ("DATE(2020,2,28)", 94.2775045869529),
-        ("DATE(2020,2,29)", 94.27448031280868),
-        ("DATE(2020,3,1)", 94.27778512906332),
+        ("DATE(2020,2,28)", 94.358639474744),
+        ("DATE(2020,2,29)", 94.33963350870594),
+        ("DATE(2020,3,1)", 94.34294732796104),
     ] {
         book.edit(
             &[
@@ -77,11 +77,11 @@ fn regular_bonds_match_upstream_prices_yields_and_duration() {
         ),
         (
             "=PRICE(DATE(2008,11,11),DATE(2021,3,1),0.0785,0.0625,100,2,2)",
-            113.55952659651275,
+            113.57920636475,
         ),
         (
             "=PRICE(DATE(2008,11,11),DATE(2021,3,1),0.0785,0.0625,100,2,3)",
-            113.6103904696955,
+            113.581273866497,
         ),
         (
             "=PRICE(DATE(2008,11,11),DATE(2021,3,1),0.0785,0.0625,100,2,4)",
@@ -122,13 +122,13 @@ fn price_actual_360_across_leap_year_coupon_boundary() {
         2_000_000,
     )
     .unwrap();
-    // Independently recalculated by LibreOffice Calc and Gnumeric.
+    // Direct sum of the Excel coupon fractions, including accrued interest.
     let actual = numeric(&book, 0, 0);
-    assert!((actual - 94.2775045869529).abs() <= 1e-8, "{actual}");
+    assert!((actual - 94.358639474744).abs() <= 1e-8, "{actual}");
 }
 
 #[test]
-fn actual_basis_bonds_use_remaining_calendar_days_for_discounting() {
+fn actual_basis_bonds_distinguish_excel_price_and_duration_periods() {
     for date1904 in [false, true] {
         let mut book = Spreadsheet::new();
         book.options.date1904 = date1904;
@@ -166,6 +166,16 @@ fn actual_basis_bonds_use_remaining_calendar_days_for_discounting() {
                 let duration = weighted / dirty / f;
                 if payments == 1 {
                     dirty = (100. + coupon) / (1. + q * 0.051 / f);
+                }
+                // PRICE/YIELD normalize the remaining fraction for multiple coupons;
+                // DURATION keeps the calendar fraction calculated above.
+                if payments > 1 {
+                    let price_q = (period - accrued_days) / period;
+                    dirty = 0.;
+                    for payment in 0..payments {
+                        let flow = coupon + if payment == payments - 1 { 100. } else { 0. };
+                        dirty += flow / discount.powf(price_q + payment as f64);
+                    }
                 }
                 let price = dirty - coupon * accrued_days / period;
                 for (formula, expected) in [
@@ -604,8 +614,8 @@ fn upstream_duration_and_yield_frequency_basis_examples() {
         (1, 1, 0.0804467519494),
         (4, 1, 0.0804921326093),
         (2, 0, 0.0804841133636),
-        (2, 2, 0.08045558312606604),
-        (2, 3, 0.0805265663055803),
+        (2, 2, 0.0804842576475),
+        (2, 3, 0.0804841172323),
         (2, 4, 0.0804841133636),
     ] {
         book.edit(

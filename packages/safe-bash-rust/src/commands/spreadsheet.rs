@@ -608,3 +608,7 @@ mod editor_pivot_calculation_tests;
 #[cfg(test)]
 #[path = "spreadsheet/editor_filter_color_tests.rs"]
 mod editor_filter_color_tests;
+
+#[cfg(test)]
+#[path = "spreadsheet/editor_bond_cache_tests.rs"]
+mod editor_bond_cache_tests;

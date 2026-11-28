@@ -259,7 +259,7 @@ export const dateFunctions: Readonly<Record<string, FunctionImplementation>> = {
       const cursor = new Date(first); cursor.setUTCDate(cursor.getUTCDate() + weeks * 7);
       for (; cursor <= last; cursor.setUTCDate(cursor.getUTCDate() + 1)) { h.tick(); if (weekend[cursor.getUTCDay()] === 0) result++; }
       for (const holiday of holidays) { h.tick(); const d = serialDate(holiday, h)!; if (d >= first && d <= last && weekend[d.getUTCDay()] === 0) result--; }
-      return numericResult(international && start > end ? -result : result);
+      return numericResult(start > end ? -result : result);
     }
     let remaining = Math.abs(Math.trunc(input)); const step = input < 0 ? -1 : 1;
     if (weekend.every(n => n !== 0) && remaining) return error("#VALUE!");

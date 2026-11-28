@@ -24161,7 +24161,7 @@ fn exec_sql_insert(
 
     let stmt_snap = tables.clone();
     let mut affected_rows: Vec<Vec<String>> = Vec::new();
-    for vals in value_tuples {
+    'insert_row: for vals in value_tuples {
         let (defaults_clone, chk_clone, fk_clone, unique_idx_clone, is_fts5) = tables
             .get(&tname)
             .map(|t| {
@@ -24443,18 +24443,44 @@ fn exec_sql_insert(
         }
 
         let mut replaced_rows = Vec::new();
-        if let Some(tbl) = tables.get_mut(&tname) {
-            for idx in replace_conflicts.into_iter().rev() {
-                replaced_rows.push(tbl.rows.remove(idx));
-                tbl.rowids.remove(idx);
+        let replaced_rowids: Vec<_> = replace_conflicts
+            .into_iter()
+            .map(|idx| tables[&tname].rowids[idx])
+            .collect();
+        for rowid in replaced_rowids {
+            let Some(idx) = tables[&tname].rowids.iter().position(|id| *id == rowid) else {
+                continue;
+            };
+            let old_row = tables[&tname].rows[idx].clone();
+            if recursive_triggers_enabled
+                && !fire_sql_triggers(
+                    &tname,
+                    SqlTriggerOp::Delete,
+                    &[],
+                    SqlTriggerTiming::Before,
+                    &t_cols,
+                    Some(&old_row),
+                    None,
+                    tables,
+                    views,
+                    triggers,
+                    recursive_triggers_enabled,
+                )
+                .inspect_err(|_| *tables = stmt_snap.clone())?
+            {
+                continue 'insert_row;
             }
-        }
-        if foreign_keys_enabled {
-            for old_row in &replaced_rows {
+            let tbl = tables.get_mut(&tname).unwrap();
+            let Some(idx) = tbl.rowids.iter().position(|id| *id == rowid) else {
+                continue;
+            };
+            replaced_rows.push(tbl.rows.remove(idx));
+            tbl.rowids.remove(idx);
+            if foreign_keys_enabled {
                 sql_foreign_key_delete_actions(
                     &tname,
                     &t_cols,
-                    old_row,
+                    &old_row,
                     tables,
                     views,
                     triggers,
@@ -24462,6 +24488,22 @@ fn exec_sql_insert(
                     in_transaction,
                     defer_foreign_keys,
                     true,
+                )
+                .inspect_err(|_| *tables = stmt_snap.clone())?;
+            }
+            if recursive_triggers_enabled {
+                fire_sql_triggers(
+                    &tname,
+                    SqlTriggerOp::Delete,
+                    &[],
+                    SqlTriggerTiming::After,
+                    &t_cols,
+                    Some(&old_row),
+                    None,
+                    tables,
+                    views,
+                    triggers,
+                    recursive_triggers_enabled,
                 )
                 .inspect_err(|_| *tables = stmt_snap.clone())?;
             }

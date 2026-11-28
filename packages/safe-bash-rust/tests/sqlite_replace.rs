@@ -198,3 +198,84 @@ fn rejected_replacement_preserves_the_existing_row() {
     assert_eq!(result.exit_code, 0, "{result:?}");
     assert_eq!(result.stdout, "1|a|old\n");
 }
+
+#[test]
+fn replace_delete_triggers_respect_recursive_setting_and_persist_audit() {
+    for verb in ["REPLACE", "INSERT OR REPLACE"] {
+        for setting in ["ON", "OFF"] {
+            let mut shell = Shell::new(
+                Arc::new(MemoryVfs::new()),
+                ShellOptions {
+                    mode: BackendMode::NativeOnly,
+                    cwd: Some("/".into()),
+                    ..Default::default()
+                },
+            );
+            let setup = shell.exec("sqlite3 db 'CREATE TABLE t(id INTEGER PRIMARY KEY, v INT UNIQUE); CREATE TABLE audit(phase, x, n); INSERT INTO t VALUES(1,10),(2,20); CREATE TRIGGER b BEFORE DELETE ON t BEGIN INSERT INTO audit VALUES(1,OLD.v,(SELECT count(*) FROM t)); END; CREATE TRIGGER d AFTER DELETE ON t BEGIN INSERT INTO audit VALUES(2,OLD.v,(SELECT count(*) FROM t)); END;'").unwrap();
+            assert_eq!((setup.exit_code, setup.stderr.as_str()), (0, ""));
+            let result = shell
+                .exec(&format!(
+                    "sqlite3 db 'PRAGMA recursive_triggers={setting}; {verb} INTO t VALUES(1,12);'"
+                ))
+                .unwrap();
+            assert_eq!((result.exit_code, result.stderr.as_str()), (0, ""));
+            let result = shell
+                .exec(
+                    "sqlite3 db 'SELECT * FROM audit ORDER BY phase; SELECT * FROM t ORDER BY id;'",
+                )
+                .unwrap();
+            assert_eq!((result.exit_code, result.stderr.as_str()), (0, ""));
+            assert_eq!(
+                result.stdout,
+                if setting == "ON" {
+                    "1|10|2\n2|10|1\n1|12\n2|20\n"
+                } else {
+                    "1|12\n2|20\n"
+                },
+                "{verb}, {setting}"
+            );
+        }
+    }
+}
+
+#[test]
+fn replace_delete_trigger_failure_rolls_back_rows_and_audit() {
+    let mut shell = Shell::new(
+        Arc::new(MemoryVfs::new()),
+        ShellOptions {
+            mode: BackendMode::NativeOnly,
+            cwd: Some("/".into()),
+            ..Default::default()
+        },
+    );
+    let setup = shell.exec("sqlite3 db \"CREATE TABLE t(id INTEGER PRIMARY KEY,v); CREATE TABLE audit(x); INSERT INTO t VALUES(1,10); CREATE TRIGGER d AFTER DELETE ON t BEGIN INSERT INTO audit VALUES(OLD.v); SELECT RAISE(ABORT,'blocked'); END;\"").unwrap();
+    assert_eq!((setup.exit_code, setup.stderr.as_str()), (0, ""));
+    let result = shell
+        .exec("sqlite3 db 'PRAGMA recursive_triggers=ON; REPLACE INTO t VALUES(1,12);'")
+        .unwrap();
+    assert_eq!(result.exit_code, 1, "{result:?}");
+    let result = shell
+        .exec("sqlite3 db 'SELECT * FROM t; SELECT * FROM audit;'")
+        .unwrap();
+    assert_eq!((result.exit_code, result.stderr.as_str()), (0, ""));
+    assert_eq!(result.stdout, "1|10\n");
+}
+
+#[test]
+fn replace_audits_each_conflicting_row_once() {
+    let mut shell = Shell::new(
+        Arc::new(MemoryVfs::new()),
+        ShellOptions {
+            mode: BackendMode::NativeOnly,
+            cwd: Some("/".into()),
+            ..Default::default()
+        },
+    );
+    let result = shell.exec("sqlite3 db 'CREATE TABLE t(id INTEGER PRIMARY KEY,v INT UNIQUE); CREATE TABLE audit(x); INSERT INTO t VALUES(1,10),(2,20),(3,30); CREATE TRIGGER d AFTER DELETE ON t BEGIN INSERT INTO audit VALUES(OLD.v); END; PRAGMA recursive_triggers=ON; REPLACE INTO t VALUES(1,20); REPLACE INTO t VALUES(3,30);'").unwrap();
+    assert_eq!((result.exit_code, result.stderr.as_str()), (0, ""));
+    let result = shell
+        .exec("sqlite3 db 'SELECT * FROM audit ORDER BY x; SELECT * FROM t ORDER BY id;'")
+        .unwrap();
+    assert_eq!((result.exit_code, result.stderr.as_str()), (0, ""));
+    assert_eq!(result.stdout, "10\n20\n30\n1|20\n3|30\n");
+}

@@ -811,10 +811,11 @@ export class Evaluator {
         return inputs.map(input => input.isDocumentRoot ? { ...input, node: input.document.doc.contents! } : input);
       }
       const output: Candidate[] = [];
-      const groups = inputs.length > 1 && inputs.every(input => input.isDocumentRoot) ? [inputs] : inputs.map(input => [input]);
+      const groups = inputs.every(input => input.isDocumentRoot) ? [inputs] : inputs.map(input => [input]);
       for (const group of groups) {
         const readOnly = omitMissing || ["+", "==", "!="].includes(operator);
         const left = await next(expression.left, group, false, readOnly);
+        if (!group.length && !left.length) continue;
         if (operator === "//") { const matches = left.filter(candidate => truth(candidate.node, yaml)); output.push(...(matches.length ? matches : await next(expression.right, group, false))); continue; }
         if (operator === "and" || operator === "or") {
           const emit = (result: boolean) => {
@@ -838,15 +839,20 @@ export class Evaluator {
           continue;
         }
         const right = await next(expression.right, group, false, readOnly);
-        if (operator === "+" && (!left.length || !right.length)) { output.push(...(left.length ? left : right)); continue; }
-        if (["==", "!="].includes(operator) && (!left.length || !right.length)) {
+        if (group.length && operator === "+" && (!left.length || !right.length)) { output.push(...(left.length ? left : right)); continue; }
+        if (["==", "!=", "<", "<=", ">", ">="].includes(operator) && (!left.length || !right.length)) {
+          const bothEmpty = !left.length && !right.length;
           const candidates = left.length ? left : right.length ? right : group.slice(0, 1);
           for (const candidate of candidates) {
-            const equal = !left.length && !right.length || nodeTag(candidate.node, yaml) === "!!null";
-            const result = operator === "==" ? equal : !equal;
-            const value = this.child(scalar(yaml, this.work, result), candidate);
-            if (!left.length && !right.length) value.outputOrigin = { fileIndex: 0, documentIndex: 0 };
-            output.push(value);
+            const equal = bothEmpty || nodeTag(candidate.node, yaml) === "!!null";
+            const result = operator === "==" ? equal : operator === "!=" ? !equal : bothEmpty && (operator === "<=" || operator === ">=");
+            const node = scalar(yaml, this.work, result);
+            if (bothEmpty) {
+              this.work.node();
+              output.push({node, isDerived: true, document: {
+                doc: new yaml.Document(node), filename: "", fileIndex: 0, documentIndex: 0, format: "yaml",
+              }, outputOrigin: {fileIndex: 0, documentIndex: 0}});
+            } else output.push(this.child(node, candidate));
           }
           continue;
         }

@@ -53,6 +53,8 @@ Bind values with `.a as $v | {"k": $v}`, or merge files with
 `yq ea '. as $item ireduce ({}; . * $item)' a.yml b.yml`.
 Scalar literals do not inherit filenames, document indexes, or paths from selected
 nodes. `select(false) | 1` still produces `1` after the selection becomes empty.
+Literal calculations such as `select(false) | (1 + 2)` also produce a result;
+expressions that need a selected value, such as `. + 1`, remain empty.
 Merge flags append arrays (`*+`), merge arrays by index (`*d`), update only existing
 keys (`*?`), or add only new keys (`*n`). Combine flags, for example
 `yq ea 'select(fi == 0) *?+ select(fi == 1)' a.yml b.yml`.

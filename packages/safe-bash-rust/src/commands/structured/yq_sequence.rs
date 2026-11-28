@@ -235,8 +235,14 @@ fn evaluate(
         } else {
             1
         };
-        for group in inputs.chunks(width) {
+        for group in inputs
+            .chunks(width)
+            .chain(inputs.is_empty().then_some(inputs))
+        {
             let left = collect(left, group, vars, bindings)?;
+            if group.is_empty() && left.is_empty() {
+                continue;
+            }
             if op == "//" {
                 let matches: Vec<_> = left
                     .into_iter()
@@ -291,7 +297,7 @@ fn evaluate(
                 continue;
             }
             let right = collect(right, group, vars, bindings)?;
-            if op == "+" && (left.is_empty() || right.is_empty()) {
+            if !group.is_empty() && op == "+" && (left.is_empty() || right.is_empty()) {
                 for candidate in left.into_iter().chain(right) {
                     if emit(candidate)?.is_break() {
                         return Ok(ControlFlow::Break(()));
@@ -299,7 +305,9 @@ fn evaluate(
                 }
                 continue;
             }
-            if matches!(op, "==" | "!=") && (left.is_empty() || right.is_empty()) {
+            if matches!(op, "==" | "!=" | "<" | "<=" | ">" | ">=")
+                && (left.is_empty() || right.is_empty())
+            {
                 let both_empty = left.is_empty() && right.is_empty();
                 let candidates = if !left.is_empty() {
                     &left[..]
@@ -310,15 +318,15 @@ fn evaluate(
                 };
                 for candidate in candidates {
                     let equal = both_empty || matches!(&*candidate.value, JVal::Null);
-                    let value = equal == (op == "==");
+                    let value = match op {
+                        "==" => equal,
+                        "!=" => !equal,
+                        _ => both_empty && matches!(op, "<=" | ">="),
+                    };
                     if emit(Candidate {
                         value: Rc::new(JVal::Bool(value)),
                         root: false,
-                        document: if both_empty {
-                            Some(0)
-                        } else {
-                            candidate.document
-                        },
+                        document: if both_empty { None } else { candidate.document },
                         origin: if both_empty { 0 } else { candidate.origin },
                     })?
                     .is_break()

@@ -75,7 +75,7 @@ fn sqlite_renamed_check_preserves_function_names_and_quoted_references() {
     assert!(
         schema
             .stdout
-            .contains("CHECK (count >= 0 AND length('length') >= `count`)"),
+            .contains("CHECK(count >= 0 AND length('length') >= `count`)"),
         "{schema:?}"
     );
     for value in [-1, 7] {

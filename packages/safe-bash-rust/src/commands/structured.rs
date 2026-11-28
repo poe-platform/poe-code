@@ -23404,8 +23404,53 @@ fn cmd_sqlite3(args: &[String], stdin: &str, cwd: &str, fs: &dyn SafeBashFs) -> 
                             );
                         }
                     }
+                    for (name, table) in &mut tables.tables {
+                        let local = name == &tname;
+                        if !local
+                            && !table.foreign_keys.iter().any(|fk| {
+                                fk.parent_table.eq_ignore_ascii_case(&tname)
+                                    && fk.parent_col.eq_ignore_ascii_case(old_c)
+                            })
+                        {
+                            continue;
+                        }
+                        table.create_sql = sqlite_rename::rename_table_column(
+                            &synthesize_table_create_sql(name, table),
+                            local,
+                            &tname,
+                            old_c,
+                            new_c,
+                        );
+                        for fk in &mut table.foreign_keys {
+                            if fk.parent_table.eq_ignore_ascii_case(&tname)
+                                && fk.parent_col.eq_ignore_ascii_case(old_c)
+                            {
+                                fk.parent_col = new_c.to_string();
+                            }
+                            if local && fk.child_col.eq_ignore_ascii_case(old_c) {
+                                fk.child_col = new_c.to_string();
+                            }
+                        }
+                    }
                     if let Some(tbl) = tables.tables.get_mut(&tname) {
-                        tbl.create_sql.clear();
+                        for col in tbl
+                            .primary_key_cols
+                            .iter_mut()
+                            .chain(&mut tbl.not_null_cols)
+                        {
+                            if col.eq_ignore_ascii_case(old_c) {
+                                *col = new_c.to_string();
+                            }
+                        }
+                        if let Some(default) = tbl.defaults.remove(&old_c.to_ascii_lowercase()) {
+                            tbl.defaults.insert(new_c.to_ascii_lowercase(), default);
+                        }
+                        if tbl
+                            .not_null_replace_cols
+                            .remove(&old_c.to_ascii_lowercase())
+                        {
+                            tbl.not_null_replace_cols.insert(new_c.to_ascii_lowercase());
+                        }
                         for col in &mut tbl.columns {
                             if col.eq_ignore_ascii_case(old_c) {
                                 *col = new_c.to_string();

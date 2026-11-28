@@ -177,13 +177,7 @@ pub(super) fn calculate(
                 }
             }
             "COUPDAYBS" => a,
-            "COUPDAYSNC" => {
-                if basis == 0 {
-                    days(prev.max(0), next, 0, true, date1904) - a
-                } else {
-                    days(settlement, next, basis, false, date1904)
-                }
-            }
+            "COUPDAYSNC" => days(settlement, next, basis, false, date1904),
             "COUPDAYS" => {
                 if basis == 1 && prev != settlement {
                     // Excel's COUPDAYS actual/actual deliberately uses a drifting

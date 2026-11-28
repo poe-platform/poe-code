@@ -255,6 +255,44 @@ fn coupon_dates_preserve_maturity_month_ends_and_day_count_bases() {
 }
 
 #[test]
+fn coupdaysnc_counts_the_interval_to_the_next_coupon() {
+    for date1904 in [false, true] {
+        let mut book = Spreadsheet::new();
+        book.options.date1904 = date1904;
+        for (settlement, maturity, frequency, basis, want) in [
+            ("DATE(2025,2,26)", "DATE(2025,8,28)", 2, 0, 2.),
+            ("DATE(2025,2,27)", "DATE(2025,8,28)", 2, 0, 1.),
+            ("DATE(2024,2,27)", "DATE(2024,8,29)", 2, 0, 2.),
+            ("DATE(2025,2,26)", "DATE(2025,8,31)", 2, 0, 2.),
+            ("DATE(2025,2,26)", "DATE(2025,2,28)", 1, 0, 2.),
+            ("DATE(2025,2,26)", "DATE(2025,8,28)", 4, 0, 2.),
+            ("DATE(2025,2,26)", "DATE(2025,8,28)", 2, 1, 2.),
+            ("DATE(2025,2,26)", "DATE(2025,8,28)", 2, 2, 2.),
+            ("DATE(2025,2,26)", "DATE(2025,8,28)", 2, 3, 2.),
+            ("DATE(2025,2,26)", "DATE(2025,8,28)", 2, 4, 2.),
+            ("DATE(2025,2,28)", "DATE(2025,8,28)", 2, 0, 178.),
+            ("DATE(2025,1,31)", "DATE(2025,7,31)", 2, 0, 180.),
+            ("DATE(2025,3,30)", "DATE(2025,8,31)", 2, 0, 150.),
+        ] {
+            let formula = format!("=COUPDAYSNC({settlement},{maturity},{frequency},{basis})");
+            book.edit(&[(0, 0, 0, &formula)], 2_000_000).unwrap();
+            assert_eq!(numeric(&book, 0, 0), want, "{date1904}: {formula}");
+        }
+        book.edit(
+            &[(
+                0,
+                0,
+                0,
+                "=COUPNCD(DATE(2025,2,26),DATE(2025,8,28),2,0)-DATE(2025,2,28)",
+            )],
+            2_000_000,
+        )
+        .unwrap();
+        assert_eq!(numeric(&book, 0, 0), 0.);
+    }
+}
+
+#[test]
 fn coupdays_on_coupon_dates_uses_the_following_maturity_anchored_period() {
     for date1904 in [false, true] {
         let mut book = Spreadsheet::new();

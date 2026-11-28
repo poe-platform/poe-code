@@ -2,7 +2,18 @@ use super::{
     PandocBlock, PandocInline, render_pandoc_markdown, write_zip_stored, xml_escape_attr_or_text,
 };
 
-const NAMESPACES: &str = r#"xmlns:office="urn:oasis:names:tc:opendocument:xmlns:office:1.0" xmlns:text="urn:oasis:names:tc:opendocument:xmlns:text:1.0" xmlns:style="urn:oasis:names:tc:opendocument:xmlns:style:1.0" xmlns:fo="urn:oasis:names:tc:opendocument:xmlns:xsl-fo-compatible:1.0" xmlns:table="urn:oasis:names:tc:opendocument:xmlns:table:1.0" xmlns:xlink="http://www.w3.org/1999/xlink" office:version="1.2""#;
+use crate::vfs::SafeBashFs;
+use std::collections::BTreeMap;
+use terminal_png_rust::office_image::RasterHeader;
+
+struct Writer<'a> {
+    cwd: &'a str,
+    fs: &'a dyn SafeBashFs,
+    images: BTreeMap<String, (String, Vec<u8>, RasterHeader)>,
+    image_bytes: usize,
+}
+
+const NAMESPACES: &str = r#"xmlns:office="urn:oasis:names:tc:opendocument:xmlns:office:1.0" xmlns:text="urn:oasis:names:tc:opendocument:xmlns:text:1.0" xmlns:style="urn:oasis:names:tc:opendocument:xmlns:style:1.0" xmlns:fo="urn:oasis:names:tc:opendocument:xmlns:xsl-fo-compatible:1.0" xmlns:table="urn:oasis:names:tc:opendocument:xmlns:table:1.0" xmlns:draw="urn:oasis:names:tc:opendocument:xmlns:drawing:1.0" xmlns:svg="urn:oasis:names:tc:opendocument:xmlns:svg-compatible:1.0" xmlns:xlink="http://www.w3.org/1999/xlink" office:version="1.2""#;
 
 // ODF collapses literal whitespace; encode it explicitly, including in code.
 fn text(value: &str) -> String {
@@ -22,10 +33,11 @@ fn text(value: &str) -> String {
     out
 }
 
-fn inlines(nodes: &[PandocInline]) -> String {
-    let mut out = String::new();
-    for node in nodes {
-        match node {
+impl Writer<'_> {
+    fn inlines(&mut self, nodes: &[PandocInline]) -> Result<String, String> {
+        let mut out = String::new();
+        for node in nodes {
+            match node {
             PandocInline::Space | PandocInline::SoftBreak => out.push(' '),
             PandocInline::LineBreak => out.push_str("<text:line-break/>"),
             PandocInline::Text(value)
@@ -45,90 +57,130 @@ fn inlines(nodes: &[PandocInline]) -> String {
                     PandocInline::Superscript(_) => "Superscript",
                     _ => "SmallCaps",
                 };
-                out.push_str(&format!("<text:span text:style-name=\"{style}\">{}</text:span>", inlines(children)));
+                out.push_str(&format!("<text:span text:style-name=\"{style}\">{}</text:span>", self.inlines(children)?));
             }
             PandocInline::Link(_, children, target, _) => out.push_str(&format!(
                 "<text:a xlink:type=\"simple\" xlink:href=\"{}\">{}</text:a>",
-                xml_escape_attr_or_text(target), inlines(children)
+                xml_escape_attr_or_text(target), self.inlines(children)?
             )),
-            PandocInline::Span(_, children) | PandocInline::Image(_, children, _, _) => out.push_str(&inlines(children)),
+            PandocInline::Span(_, children) => out.push_str(&self.inlines(children)?),
+            PandocInline::Image(_, _, source, _) => {
+                if !self.images.contains_key(source) {
+                    if self.images.len() >= self.fs.shell_limits().max_parse_units {
+                        return Err("E_LIMIT: Document resource limit exceeded".into());
+                    }
+                    let mut resources = super::pandoc_binary_json::read_resources(
+                        [source.clone()].into(), self.cwd, self.fs,
+                    )?;
+                    let bytes = resources.remove(source).unwrap();
+                    self.image_bytes = self.image_bytes.saturating_add(bytes.len());
+                    if self.image_bytes > self.fs.shell_limits().max_memory_bytes {
+                        return Err("E_LIMIT: Document resource byte limit exceeded".into());
+                    }
+                    let header = mcp_protocol_rust::cooperate::block_on(
+                        terminal_png_rust::office_image::characterize(&bytes),
+                    ).map_err(str::to_string)?;
+                    let extension = header.mime.strip_prefix("image/").unwrap();
+                    let path = format!("Pictures/image{}.{}", self.images.len() + 1, extension);
+                    self.images.insert(source.clone(), (path, bytes, header));
+                }
+                let (path, _, header) = &self.images[source];
+                let width = f64::from(header.width) / header.dpi_x.unwrap_or(96.);
+                let height = f64::from(header.height) / header.dpi_y.unwrap_or(96.);
+                out.push_str(&format!(
+                    "<draw:frame text:anchor-type=\"as-char\" svg:width=\"{width}in\" svg:height=\"{height}in\"><draw:image xlink:href=\"{path}\" xlink:type=\"simple\" xlink:show=\"embed\" xlink:actuate=\"onLoad\"/></draw:frame>"
+                ));
+            }
             PandocInline::Quoted(kind, children) => {
                 let (open, close) = if *kind == "SingleQuote" { ('‘', '’') } else { ('“', '”') };
                 out.push(open);
-                out.push_str(&inlines(children));
+                out.push_str(&self.inlines(children)?);
                 out.push(close);
             }
-            PandocInline::Note(children) => out.push_str(&format!("<text:note text:note-class=\"footnote\"><text:note-citation>*</text:note-citation><text:note-body>{}</text:note-body></text:note>", blocks(children))),
+            PandocInline::Note(children) => out.push_str(&format!("<text:note text:note-class=\"footnote\"><text:note-citation>*</text:note-citation><text:note-body>{}</text:note-body></text:note>", self.blocks(children)?)),
             PandocInline::Raw(..) | PandocInline::NoteReference(_) => {}
         }
-    }
-    out
-}
-
-fn blocks(nodes: &[PandocBlock]) -> String {
-    let mut out = String::new();
-    for node in nodes {
-        match node {
-            PandocBlock::Header(level, _, children) => out.push_str(&format!(
-                "<text:h text:outline-level=\"{level}\">{}</text:h>",
-                inlines(children)
-            )),
-            PandocBlock::Para(children) | PandocBlock::Plain(children) => {
-                out.push_str(&format!("<text:p>{}</text:p>", inlines(children)))
-            }
-            PandocBlock::CodeBlock(_, value) => {
-                out.push_str(&format!("<text:p>{}</text:p>", text(value)))
-            }
-            PandocBlock::Div(_, children) | PandocBlock::BlockQuote(children) => {
-                out.push_str(&blocks(children))
-            }
-            PandocBlock::Figure(_, _, caption, children) => {
-                out.push_str(&blocks(children));
-                out.push_str(&blocks(caption));
-            }
-            PandocBlock::List(numbering, items) => {
-                let style = if numbering.is_some() {
-                    "Numbered"
-                } else {
-                    "Bullet"
-                };
-                out.push_str(&format!("<text:list text:style-name=\"{style}\">"));
-                for (index, item) in items.iter().enumerate() {
-                    if let Some(numbering) = numbering.as_ref().filter(|_| index == 0) {
-                        out.push_str(&format!(
-                            "<text:list-item text:start-value=\"{}\">",
-                            numbering.start
-                        ));
-                    } else {
-                        out.push_str("<text:list-item>");
-                    }
-                    out.push_str(&blocks(item));
-                    out.push_str("</text:list-item>");
-                }
-                out.push_str("</text:list>");
-            }
-            PandocBlock::Table(table) => {
-                out.push_str("<table:table>");
-                for row in table.head.iter().chain(&table.body) {
-                    out.push_str("<table:table-row>");
-                    for cell in row {
-                        out.push_str("<table:table-cell office:value-type=\"string\">");
-                        out.push_str(&blocks(&cell.blocks));
-                        out.push_str("</table:table-cell>");
-                    }
-                    out.push_str("</table:table-row>");
-                }
-                out.push_str("</table:table>");
-            }
-            PandocBlock::HorizontalRule => out.push_str("<text:p>────────────────────</text:p>"),
-            PandocBlock::Raw(..) => {}
-            PandocBlock::Vector(_) => unreachable!("Vector requires JSON, DOCX, or PDF output"),
         }
+        Ok(out)
     }
-    out
+
+    fn blocks(&mut self, nodes: &[PandocBlock]) -> Result<String, String> {
+        let mut out = String::new();
+        for node in nodes {
+            match node {
+                PandocBlock::Header(level, _, children) => out.push_str(&format!(
+                    "<text:h text:outline-level=\"{level}\">{}</text:h>",
+                    self.inlines(children)?
+                )),
+                PandocBlock::Para(children) | PandocBlock::Plain(children) => {
+                    out.push_str(&format!("<text:p>{}</text:p>", self.inlines(children)?))
+                }
+                PandocBlock::CodeBlock(_, value) => {
+                    out.push_str(&format!("<text:p>{}</text:p>", text(value)))
+                }
+                PandocBlock::Div(_, children) | PandocBlock::BlockQuote(children) => {
+                    out.push_str(&self.blocks(children)?)
+                }
+                PandocBlock::Figure(_, _, caption, children) => {
+                    out.push_str(&self.blocks(children)?);
+                    out.push_str(&self.blocks(caption)?);
+                }
+                PandocBlock::List(numbering, items) => {
+                    let style = if numbering.is_some() {
+                        "Numbered"
+                    } else {
+                        "Bullet"
+                    };
+                    out.push_str(&format!("<text:list text:style-name=\"{style}\">"));
+                    for (index, item) in items.iter().enumerate() {
+                        if let Some(numbering) = numbering.as_ref().filter(|_| index == 0) {
+                            out.push_str(&format!(
+                                "<text:list-item text:start-value=\"{}\">",
+                                numbering.start
+                            ));
+                        } else {
+                            out.push_str("<text:list-item>");
+                        }
+                        out.push_str(&self.blocks(item)?);
+                        out.push_str("</text:list-item>");
+                    }
+                    out.push_str("</text:list>");
+                }
+                PandocBlock::Table(table) => {
+                    out.push_str("<table:table>");
+                    for row in table.head.iter().chain(&table.body) {
+                        out.push_str("<table:table-row>");
+                        for cell in row {
+                            out.push_str("<table:table-cell office:value-type=\"string\">");
+                            out.push_str(&self.blocks(&cell.blocks)?);
+                            out.push_str("</table:table-cell>");
+                        }
+                        out.push_str("</table:table-row>");
+                    }
+                    out.push_str("</table:table>");
+                }
+                PandocBlock::HorizontalRule => {
+                    out.push_str("<text:p>────────────────────</text:p>")
+                }
+                PandocBlock::Raw(..) => {}
+                PandocBlock::Vector(_) => unreachable!("Vector requires JSON, DOCX, or PDF output"),
+            }
+        }
+        Ok(out)
+    }
 }
 
-pub(super) fn write(nodes: &[PandocBlock]) -> Vec<u8> {
+pub(super) fn write(
+    nodes: &[PandocBlock],
+    cwd: &str,
+    fs: &dyn SafeBashFs,
+) -> Result<Vec<u8>, String> {
+    let mut writer = Writer {
+        cwd,
+        fs,
+        images: BTreeMap::new(),
+        image_bytes: 0,
+    };
     let mut styles = String::new();
     for (name, properties) in [
         ("Strong", "fo:font-weight=\"bold\""),
@@ -157,16 +209,33 @@ pub(super) fn write(nodes: &[PandocBlock]) -> Vec<u8> {
     );
     let content = format!(
         "<?xml version=\"1.0\" encoding=\"UTF-8\"?><office:document-content {NAMESPACES}><office:body><office:text>{}</office:text></office:body></office:document-content>",
-        blocks(nodes)
+        writer.blocks(nodes)?
     );
     // Keep the existing source part for the native reader's lossless round trip.
     let source = render_pandoc_markdown(nodes, false, true, true, true);
-    let manifest = r#"<?xml version="1.0" encoding="UTF-8"?><manifest:manifest xmlns:manifest="urn:oasis:names:tc:opendocument:xmlns:manifest:1.0" manifest:version="1.2"><manifest:file-entry manifest:full-path="/" manifest:media-type="application/vnd.oasis.opendocument.text" manifest:version="1.2"/><manifest:file-entry manifest:full-path="content.xml" manifest:media-type="text/xml"/><manifest:file-entry manifest:full-path="styles.xml" manifest:media-type="text/xml"/><manifest:file-entry manifest:full-path="__pandoc_source.md" manifest:media-type="text/plain"/></manifest:manifest>"#;
-    write_zip_stored(&[
+    let mut manifest = String::from(
+        r#"<?xml version="1.0" encoding="UTF-8"?><manifest:manifest xmlns:manifest="urn:oasis:names:tc:opendocument:xmlns:manifest:1.0" manifest:version="1.2"><manifest:file-entry manifest:full-path="/" manifest:media-type="application/vnd.oasis.opendocument.text" manifest:version="1.2"/><manifest:file-entry manifest:full-path="content.xml" manifest:media-type="text/xml"/><manifest:file-entry manifest:full-path="styles.xml" manifest:media-type="text/xml"/><manifest:file-entry manifest:full-path="__pandoc_source.md" manifest:media-type="text/plain"/>"#,
+    );
+    for (path, _, header) in writer.images.values() {
+        manifest.push_str(&format!(
+            "<manifest:file-entry manifest:full-path=\"{path}\" manifest:media-type=\"{}\"/>",
+            header.mime
+        ));
+    }
+    manifest.push_str("</manifest:manifest>");
+    let mut entries: Vec<(&str, &[u8])> = vec![
         ("mimetype", b"application/vnd.oasis.opendocument.text"),
         ("content.xml", content.as_bytes()),
         ("styles.xml", styles.as_bytes()),
         ("META-INF/manifest.xml", manifest.as_bytes()),
         ("__pandoc_source.md", source.as_bytes()),
-    ])
+    ];
+    for (path, bytes, _) in writer.images.values() {
+        entries.push((path.as_str(), bytes));
+    }
+    let bytes = write_zip_stored(&entries);
+    if bytes.len() > fs.shell_limits().max_memory_bytes {
+        return Err("E_LIMIT: Document output byte limit exceeded".into());
+    }
+    Ok(bytes)
 }

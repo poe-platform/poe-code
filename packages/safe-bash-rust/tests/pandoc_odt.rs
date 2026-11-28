@@ -121,3 +121,129 @@ fn odt_native_round_trip_preserves_existing_reader_behavior() {
     assert_eq!(result.exit_code, 0, "{}", result.stderr);
     assert_eq!(result.stdout.trim(), "Ledger\n\nQuarterly total 950.");
 }
+
+#[test]
+fn odt_embeds_single_multiple_and_repeated_images() {
+    for sources in [
+        vec!["receipt.png"],
+        vec!["receipt.png", "other.png"],
+        vec!["receipt.png", "receipt.png"],
+    ] {
+        let fs = MemoryVfs::new();
+        for (name, color) in [
+            ("receipt.png", [255, 0, 0, 255]),
+            ("other.png", [0, 255, 0, 255]),
+        ] {
+            fs.write_file(
+                &format!("/{name}"),
+                &terminal_png_rust::png::encode(1, 1, &color).unwrap(),
+            )
+            .unwrap();
+        }
+        let source = sources
+            .iter()
+            .enumerate()
+            .map(|(i, name)| format!("![Caption{i}]({name})\n\n"))
+            .collect::<String>();
+        fs.write_file("/inspection.md", source.as_bytes()).unwrap();
+        let mut shell = Shell::new(
+            Arc::new(fs.clone()),
+            ShellOptions {
+                cwd: Some("/".into()),
+                mode: BackendMode::NativeOnly,
+                ..Default::default()
+            },
+        );
+        let result = shell
+            .exec("pandoc -f markdown -t odt inspection.md -o inspection.odt")
+            .unwrap();
+        assert_eq!(result.exit_code, 0, "{}", result.stderr);
+        let entries = parse_zip_archive(&fs.read_file("/inspection.odt").unwrap()).unwrap();
+        let xml = String::from_utf8(
+            entries
+                .iter()
+                .find(|p| p.name == "content.xml")
+                .unwrap()
+                .content
+                .clone(),
+        )
+        .unwrap();
+        let manifest = String::from_utf8(
+            entries
+                .iter()
+                .find(|p| p.name == "META-INF/manifest.xml")
+                .unwrap()
+                .content
+                .clone(),
+        )
+        .unwrap();
+        let refs = xml
+            .split("<draw:image ")
+            .skip(1)
+            .map(|image| {
+                image
+                    .split("xlink:href=\"")
+                    .nth(1)
+                    .unwrap()
+                    .split('"')
+                    .next()
+                    .unwrap()
+            })
+            .collect::<Vec<_>>();
+        assert_eq!(refs.len(), sources.len(), "{xml}");
+        assert_eq!(xml.matches("<draw:frame ").count(), sources.len());
+        for (i, (reference, source)) in refs.iter().zip(&sources).enumerate() {
+            let packaged = entries
+                .iter()
+                .find(|p| &p.name == reference)
+                .expect("image reference resolves");
+            assert_eq!(
+                packaged.content,
+                fs.read_file(&format!("/{source}")).unwrap()
+            );
+            assert!(manifest.contains(&format!(
+                "manifest:full-path=\"{reference}\" manifest:media-type=\"image/png\""
+            )));
+            assert_eq!(
+                xml.matches(&format!("Caption{i}")).count(),
+                1,
+                "caption appears once"
+            );
+        }
+        assert_eq!(
+            entries
+                .iter()
+                .filter(|p| p.name.starts_with("Pictures/"))
+                .count(),
+            sources
+                .iter()
+                .collect::<std::collections::BTreeSet<_>>()
+                .len()
+        );
+    }
+}
+
+#[test]
+fn odt_missing_image_does_not_overwrite_output() {
+    let fs = MemoryVfs::new();
+    fs.write_file("/result.odt", b"KEEP").unwrap();
+    let mut shell = Shell::new(
+        Arc::new(fs.clone()),
+        ShellOptions {
+            cwd: Some("/".into()),
+            mode: BackendMode::NativeOnly,
+            ..Default::default()
+        },
+    );
+    let result = shell
+        .exec_with_options(
+            "pandoc -f markdown -t odt -o result.odt",
+            ExecOptions {
+                stdin: Some("![receipt](missing.png)".into()),
+                ..Default::default()
+            },
+        )
+        .unwrap();
+    assert_ne!(result.exit_code, 0);
+    assert_eq!(fs.read_file("/result.odt").unwrap(), b"KEEP");
+}

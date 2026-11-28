@@ -151,15 +151,17 @@ fn figures_preserve_images_and_visible_captions_in_binary_and_existing_writers()
                     "PDF must include visible caption with formatting"
                 );
             }
-            _ => {
-                let html = part(
-                    &bytes,
-                    if target == "odt" {
-                        "content.xml"
-                    } else {
-                        "EPUB/ch1.xhtml"
-                    },
+            "odt" => {
+                let xml = part(&bytes, "content.xml");
+                assert!(xml.contains("<draw:image "));
+                assert!(xml.contains("xlink:href=\"Pictures/image1.png\""));
+                assert!(
+                    xml.contains("CAPTION <text:span text:style-name=\"Emph\">EMPH</text:span>")
                 );
+                assert_eq!(xml.matches("CAPTION").count(), 1);
+            }
+            _ => {
+                let html = part(&bytes, "EPUB/ch1.xhtml");
                 assert!(html.contains("<figure>"));
                 assert!(html.contains("src=\"pixel.png\""));
                 assert!(html.contains(

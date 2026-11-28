@@ -1,6 +1,8 @@
 //! Poe Code spreadsheet calculation and editable workbook API.
 // Preserve upstream numerical coefficients and regression literals verbatim.
 #![allow(clippy::excessive_precision)]
+#[path = "spreadsheet/chart.rs"]
+pub mod chart;
 #[path = "spreadsheet/delimited.rs"]
 mod delimited;
 pub use delimited::delimited as parse_delimited;

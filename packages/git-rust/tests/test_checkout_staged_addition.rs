@@ -170,3 +170,61 @@ fn forced_checkout_still_replaces_the_index() {
     assert_eq!(ok(&fs, &["ls-files"]), "a\nadded\nb\n");
     assert_eq!(ok(&fs, &["show", ":a"]), "topic\n");
 }
+
+#[test]
+fn checkout_rejects_target_deletion_of_staged_changes() {
+    for args in [
+        vec!["switch", "topic"],
+        vec!["checkout", "topic"],
+        vec!["switch", "-c", "work", "topic"],
+        vec!["checkout", "-b", "work", "topic"],
+    ] {
+        for (content, mode) in [("staged-only-revision", 0o100644), ("old\n", 0o100755)] {
+            for working in [None, Some("old\n"), Some(content)] {
+                let fs = setup();
+                fs.write_with_mode("/repo/removed", content.as_bytes(), mode);
+                ok(&fs, &["add", "removed"]);
+                if let Some(working) = working {
+                    fs.write_str("/repo/removed", working);
+                } else {
+                    fs.unlink("/repo/removed").unwrap();
+                }
+                let index = fs.read("/repo/.git/index");
+                let head = ok(&fs, &["rev-parse", "HEAD"]);
+                let result = execute_git_cli(&fs, "/repo", &args);
+                assert_ne!(result.exit_code, 0, "{args:?}, {content:?}, {working:?}");
+                assert!(result.stderr.contains("removed"));
+                assert_eq!(fs.read("/repo/.git/index"), index);
+                assert_eq!(ok(&fs, &["rev-parse", "HEAD"]), head);
+                assert_eq!(ok(&fs, &["branch", "--show-current"]), "main\n");
+                assert_eq!(ok(&fs, &["show", ":removed"]), content);
+                assert_eq!(fs.read_str("/repo/removed").as_deref(), working);
+                assert_eq!(fs.read_str("/repo/a").as_deref(), Some("base\n"));
+                assert!(!fs.exists("/repo/added"));
+                assert!(!fs.exists("/repo/.git/refs/heads/work"));
+            }
+        }
+    }
+}
+
+#[test]
+fn checkout_allows_target_deletion_when_index_is_unchanged_or_forced() {
+    for command in ["switch", "checkout"] {
+        for force in [false, true] {
+            let fs = setup();
+            if force {
+                fs.write_str("/repo/removed", "staged-only-revision");
+                ok(&fs, &["add", "removed"]);
+            }
+            fs.unlink("/repo/removed").unwrap();
+            let mut args = vec![command, "topic"];
+            if force {
+                args.push("--force");
+            }
+            ok(&fs, &args);
+            assert_eq!(ok(&fs, &["branch", "--show-current"]), "topic\n");
+            assert_eq!(ok(&fs, &["ls-files", "removed"]), "");
+            assert!(!fs.exists("/repo/removed"));
+        }
+    }
+}

@@ -923,6 +923,13 @@ pub fn checkout(
                     }
                     for (path, staged) in index.entries_map() {
                         if let Some(previous) = head_map.get(path)
+                            && !target_map.contains_key(path)
+                            && (staged.oid != previous.oid
+                                || format!("{:06o}", staged.mode) != previous.mode)
+                        {
+                            conflicts.push(path.clone());
+                        }
+                        if let Some(previous) = head_map.get(path)
                             && let Some(target) = target_map.get(path)
                             && previous.oid == target.oid
                             && previous.mode == target.mode

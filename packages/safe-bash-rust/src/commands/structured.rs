@@ -22571,9 +22571,21 @@ fn cmd_sqlite3(args: &[String], stdin: &str, cwd: &str, fs: &dyn SafeBashFs) -> 
                 }
                 dump_s.push_str(&synthesize_table_create_sql(tname, tbl));
                 dump_s.push_str(";\n");
+                let writable_columns: Vec<_> = tbl
+                    .columns
+                    .iter()
+                    .enumerate()
+                    .filter(|(_, name)| !tbl.generated.contains_key(&name.to_ascii_lowercase()))
+                    .collect();
+                let column_list = writable_columns
+                    .iter()
+                    .map(|(_, name)| format!("\"{}\"", name.replace('"', "\"\"")))
+                    .collect::<Vec<_>>()
+                    .join(", ");
                 for r in &tbl.rows {
-                    let vals: Vec<String> = r
+                    let vals: Vec<String> = writable_columns
                         .iter()
+                        .map(|(position, _)| &r[*position])
                         .map(|c| {
                             if c == SQL_NULL {
                                 "NULL".to_string()
@@ -22592,7 +22604,8 @@ fn cmd_sqlite3(args: &[String], stdin: &str, cwd: &str, fs: &dyn SafeBashFs) -> 
                         })
                         .collect();
                     dump_s.push_str(&format!(
-                        "INSERT INTO {tname} VALUES ({});\n",
+                        "INSERT INTO \"{}\" ({column_list}) VALUES ({});\n",
+                        tname.replace('"', "\"\""),
                         vals.join(", ")
                     ));
                 }

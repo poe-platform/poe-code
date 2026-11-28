@@ -22,6 +22,47 @@ fn python(script: &str, input: &[u8]) -> Vec<u8> {
 }
 
 #[test]
+fn dump_restores_generated_columns() {
+    let source = python(
+        r#"
+import sqlite3, sys
+c = sqlite3.connect(':memory:')
+c.executescript('''
+CREATE TABLE entries(net INTEGER, tax INTEGER GENERATED ALWAYS AS(net/10) STORED);
+INSERT INTO entries(net) VALUES(70);
+CREATE TABLE mixed(first INTEGER AS(net+1) STORED, net INTEGER, tax INTEGER AS(net/10) STORED, "select" TEXT, last INTEGER AS(net+2) STORED);
+INSERT INTO mixed(net,"select") VALUES(70,'O''Brien'),(NULL,NULL);
+''')
+sys.stdout.buffer.write(c.serialize())
+"#,
+        &[],
+    );
+    let vfs = Arc::new(MemoryVfs::new());
+    vfs.write_file("/db", &source).unwrap();
+    let mut shell = Shell::new(
+        vfs,
+        ShellOptions {
+            mode: BackendMode::NativeOnly,
+            cwd: Some("/".into()),
+            ..ShellOptions::default()
+        },
+    );
+    let dump = shell.exec("sqlite3 /db .dump").unwrap();
+    assert_eq!(dump.exit_code, 0, "{}", dump.stderr);
+    python(
+        r#"
+import sqlite3, sys
+c = sqlite3.connect(':memory:')
+c.executescript(sys.stdin.read())
+assert c.execute('SELECT net,tax FROM entries').fetchall() == [(70,7)]
+assert c.execute('SELECT * FROM mixed').fetchall() == [(71,70,7,"O'Brien",72),(None,None,None,None,None)]
+assert c.execute('PRAGMA integrity_check').fetchall() == [('ok',)]
+"#,
+        dump.stdout.as_bytes(),
+    );
+}
+
+#[test]
 fn dump_restores_null_values() {
     let source = python(
         r#"

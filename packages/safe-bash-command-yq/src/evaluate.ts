@@ -770,7 +770,7 @@ export class Evaluator {
           }
           nodes = expanded;
         }
-        for (const node of nodes) if (node.items.length || !expression.fields.length) output.push(this.child(node, input));
+        for (const node of nodes) if (node.items.length || !expression.fields.length) output.push({ ...this.child(node, input), ...(!expression.fields.length ? {scalarText: "{}"} : {}) });
       }
       return output;
     }
@@ -864,6 +864,13 @@ export class Evaluator {
       return output;
     }
     if (expression.kind !== "call") throw new MikeError("bad expression, please check expression syntax");
+    if (expression.name === "error") {
+      const candidates = await next(expression.args[0]!);
+      const first = candidates[0];
+      if (!first) throw new MikeError("aborted");
+      const candidate = dereference(first, yaml, this.work);
+      throw new MikeError(candidate.scalarText ?? (yaml.isScalar(candidate.node) ? scalarText(candidate.node, yaml) : ""));
+    }
     const output: Candidate[] = [];
     for (const input of inputs) {
       const name = expression.name;

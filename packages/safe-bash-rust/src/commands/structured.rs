@@ -99,6 +99,7 @@ struct JqFilter<'a> {
 
 #[derive(Clone, Default)]
 struct YqDocMeta {
+    scalar_text: Option<String>,
     file_index: usize,
     doc_index: usize,
     filename: String,
@@ -358,6 +359,7 @@ fn extract_yaml_doc_meta(
         doc_index,
         filename: filename.to_string(),
         head_comment: head_comments.join("\n"),
+        scalar_text: None,
         anchors,
         aliases,
         styles,
@@ -6171,8 +6173,16 @@ fn parse_yq_input_docs_with_meta(
     let mut current_doc = String::new();
     let mut started = false;
     let finish = |doc: &mut String, docs: &mut Vec<_>| {
-        let meta = extract_yaml_doc_meta(doc, file_index, docs.len(), fname);
-        docs.push((json(parse_nested_yaml(doc)), meta));
+        let mut meta = extract_yaml_doc_meta(doc, file_index, docs.len(), fname);
+        let value = parse_nested_yaml(doc);
+        if matches!(value, JVal::Number(_, _)) {
+            meta.scalar_text = doc
+                .lines()
+                .map(strip_yaml_comment)
+                .find(|line| !line.is_empty())
+                .map(str::to_owned);
+        }
+        docs.push((json(value), meta));
         doc.clear();
     };
     for raw_line in input.split_inclusive('\n') {

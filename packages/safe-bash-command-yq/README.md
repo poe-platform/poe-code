@@ -40,6 +40,8 @@ Check array values with `any` and `all`, or apply a condition with `any_c(. > 3)
 and `all_c(. > 3)`. Empty arrays return `false` for `any` and `true` for `all`.
 Filter with `select(.tags | contains(["x"]))`; `contains` matches string substrings,
 array subsets, and recursively contained map values.
+Abort evaluation with `error("message")`; `error(.)` uses the first selected node's
+scalar spelling, and an empty selection reports `aborted`.
 Check lists with `any` or `all`, or apply a predicate with `any_c(. > 3)` and
 `all_c(. > 3)`. Empty lists yield `false` for `any` and `true` for `all`.
 Decode embedded documents with `.c | from_json | .d` or `.a | from_yaml | .b`.

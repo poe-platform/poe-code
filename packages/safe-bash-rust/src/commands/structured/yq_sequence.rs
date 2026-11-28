@@ -8,6 +8,7 @@ struct Candidate {
     document: Option<usize>,
     root: bool,
     origin: usize,
+    scalar_text: Option<Rc<str>>,
 }
 
 type Flow = Result<ControlFlow<()>, JqFault>;
@@ -38,6 +39,11 @@ pub(super) fn visit(
             document: Some(document),
             root: true,
             origin: document,
+            scalar_text: yq
+                .docs
+                .get(document)
+                .and_then(|meta| meta.scalar_text.as_deref())
+                .map(Rc::from),
         });
     }
     let next_document = yq.next.get();
@@ -94,6 +100,9 @@ fn collect(
     let mut remaining = vars.max_value_bytes;
     let _ = evaluate(expression, inputs, vars, bindings, &mut |candidate| {
         charge(&candidate.value, &mut remaining)?;
+        remaining = remaining
+            .checked_sub(candidate.scalar_text.as_ref().map_or(0, |text| text.len()))
+            .ok_or(JqFault::Limit("maxMemoryBytes"))?;
         output.push(candidate);
         Ok(ControlFlow::Continue(()))
     })?;
@@ -177,6 +186,7 @@ fn evaluate(
                 document: None,
                 root: false,
                 origin: 0,
+                scalar_text: None,
             });
         }
         let body = expression[1..expression.len() - 1].trim();
@@ -194,6 +204,11 @@ fn evaluate(
                         bindings,
                         &mut |candidate| {
                             charge(&candidate.value, &mut remaining)?;
+                            remaining = remaining
+                                .checked_sub(
+                                    candidate.scalar_text.as_ref().map_or(0, |text| text.len()),
+                                )
+                                .ok_or(JqFault::Limit("maxMemoryBytes"))?;
                             items.push(Rc::unwrap_or_clone(candidate.value));
                             Ok(ControlFlow::Continue(()))
                         },
@@ -202,6 +217,7 @@ fn evaluate(
             }
             let candidate = Candidate {
                 value: Rc::new(JVal::Array(items)),
+                scalar_text: None,
                 root: false,
                 origin: if together { 0 } else { group[0].origin },
                 ..group[0].clone()
@@ -273,6 +289,7 @@ fn evaluate(
                         value: Rc::new(JVal::Bool(value)),
                         document: None,
                         origin: 0,
+                        scalar_text: None,
                         root: false,
                     })
                 };
@@ -328,6 +345,7 @@ fn evaluate(
                         root: false,
                         document: if both_empty { None } else { candidate.document },
                         origin: if both_empty { 0 } else { candidate.origin },
+                        scalar_text: None,
                     })?
                     .is_break()
                     {
@@ -366,6 +384,7 @@ fn evaluate(
                     };
                     if emit(Candidate {
                         value: Rc::new(value),
+                        scalar_text: None,
                         root: false,
                         origin: first.origin,
                         ..first.clone()
@@ -388,6 +407,7 @@ fn evaluate(
                 document: None,
                 root: false,
                 origin: 0,
+                scalar_text: None,
             })?
             .is_break()
             {
@@ -395,6 +415,33 @@ fn evaluate(
             }
         }
         return Ok(ControlFlow::Continue(()));
+    }
+    let (name, argument) = expression
+        .find('(')
+        .filter(|&pos| is_matching_outer_delim(&expression[pos..], '(', ')'))
+        .map_or((expression, None), |pos| {
+            (
+                expression[..pos].trim(),
+                Some(expression[pos + 1..expression.len() - 1].trim()),
+            )
+        });
+    if name == "error" {
+        let Some(argument) = argument.filter(|argument| !argument.is_empty()) else {
+            return Err("'error' expects 1 arg but received none".into());
+        };
+        let candidates = collect(argument, inputs, vars, bindings)?;
+        let Some(candidate) = candidates.first() else {
+            return Err("aborted".into());
+        };
+        let message = candidate
+            .scalar_text
+            .as_deref()
+            .map(str::to_owned)
+            .unwrap_or_else(|| match &*candidate.value {
+                JVal::Array(_) | JVal::Object(_) => String::new(),
+                value => value.to_raw_string(true, false),
+            });
+        return Err(JqFault::Error(1, JVal::Str(message)));
     }
     if let Some(variable) = expression.strip_prefix('$') {
         let end = variable
@@ -439,6 +486,13 @@ fn evaluate(
                 document: input.document,
                 root: input.root && preserves_input,
                 origin: if default_origin { 0 } else { input.origin },
+                scalar_text: if expression == "{}" {
+                    Some(Rc::from("{}"))
+                } else if preserves_input {
+                    input.scalar_text.clone()
+                } else {
+                    None
+                },
             })
         })?
         .is_break()

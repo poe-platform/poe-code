@@ -13,6 +13,7 @@ export interface NativeDocument {
 }
 export interface Candidate {
   node: Node;
+  scalarText?: string;
   document: NativeDocument;
   outputOrigin?: { fileIndex: number; documentIndex: number };
   isDerived?: boolean;

@@ -1,0 +1,21 @@
+import assert from "node:assert/strict";
+import test from "node:test";
+import {RustWasmBash} from "./index.js";
+
+test("Rust col resolves overstrikes and reverse feeds without a bridge", async () => {
+  const shell = new RustWasmBash({cwd: "/", forceNative: true});
+  try {
+    for (const [script, stdout] of [
+      ["printf 'ab\\bc\\tZ\\n' | col -bx", "ac      Z\n"],
+      ["printf 'a\\nb\\vc\\n' | col -b", "ac\nb\n"],
+      ["printf '界\\tZ\\n' | col -x", "界      Z\n"],
+    ]) {
+      const result = await shell.exec(script);
+      assert.deepEqual([result.exitCode, result.stdout, result.stderr], [0, stdout, ""]);
+    }
+    const help = await shell.exec("col --help");
+    assert.equal(help.exitCode, 0);
+    assert.match(help.stdout, /--no-backspaces/u);
+    assert.equal(shell._companion, null);
+  } finally {await shell.dispose();}
+});

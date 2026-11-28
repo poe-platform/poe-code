@@ -422,6 +422,7 @@ pub fn is_known_command(name: &str) -> bool {
             | "unix2dos"
             | "timeout"
             | "stdbuf"
+            | "col"
             | "disown"
             | "kill"
             | "csvcut"

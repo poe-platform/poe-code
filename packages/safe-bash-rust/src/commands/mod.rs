@@ -1,5 +1,6 @@
 pub mod archive;
 pub mod codecs;
+mod col;
 pub mod coreutils;
 #[path = "../document/mod.rs"]
 pub mod document;
@@ -1168,6 +1169,14 @@ where
             args,
             CommandInput { text: stdin, file },
             cwd,
+            fs,
+            write,
+        )));
+    }
+    if cmd == "col" {
+        return Ok(Some(col::run(
+            args,
+            CommandInput { text: stdin, file },
             fs,
             write,
         )));

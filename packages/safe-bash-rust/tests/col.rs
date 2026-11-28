@@ -1,0 +1,105 @@
+use safe_bash_rust::{SafeBashFs, Shell, ShellLimits};
+
+#[test]
+fn col_handles_overstrikes_tabs_and_reverse_feeds() {
+    for (options, input, expected) in [
+        ("-b", "ab\\bc\\n", "ac\n"),
+        ("-bx", "ab\\bc\\tZ\\n", "ac      Z\n"),
+        ("", "ab\\bc\\n", "ab\u{8}c\n"),
+        ("-b", "abc\\rX\\n", "Xbc\n"),
+        ("-b", "a\\nb\\vc\\n", "ac\nb\n"),
+        ("-b", "        x   \\n", "\tx\n"),
+        ("-b", "plain", "plain\n"),
+        ("-b", "\\n\\n", "\n\n"),
+        ("-b", "", ""),
+        ("-b", "aé\\bZ\\n", "aZ\n"),
+        ("-bx", "界\\tZ\\n", "界      Z\n"),
+        ("--no-backspaces --spaces", "a\\ta\\bX\\n", "a       X\n"),
+        ("-x -h", "a\\tZ\\n", "a\tZ\n"),
+        ("-h -x", "a\\tZ\\n", "a       Z\n"),
+        ("-p", "a\\001b\\n", "a\u{1}b\n"),
+        ("", "a\\001b\\n", "ab\n"),
+    ] {
+        let (mut shell, _) = Shell::with_memory_fs();
+        let result = shell
+            .exec(&format!("printf '{input}' | col {options}"))
+            .unwrap();
+        assert_eq!(result.exit_code, 0, "{options} {input}: {result:?}");
+        assert_eq!(result.stdout, expected, "{options} {input}");
+        assert_eq!(result.stderr, "");
+    }
+}
+
+#[test]
+fn col_is_discoverable_and_validates_arguments_and_utf8() {
+    let (mut shell, _) = Shell::with_memory_fs();
+    let result = shell.exec("command -v col").unwrap();
+    assert_eq!(result.exit_code, 0, "{result:?}");
+    assert!(result.stdout.contains("col"));
+    for option in [
+        "--help",
+        "-H",
+        "--version",
+        "-V",
+        "--help file",
+        "--he",
+        "--ver",
+    ] {
+        let result = shell.exec(&format!("col {option}")).unwrap();
+        assert_eq!(result.exit_code, 0, "{result:?}");
+        assert!(result.stdout.contains("col"));
+    }
+    let result = shell.exec("printf 'a\\tb\\n' | col --sp").unwrap();
+    assert_eq!(result.exit_code, 0, "{result:?}");
+    assert_eq!(result.stdout, "a       b\n");
+    for args in ["--bad", "file", "--spaces=yes", "-- file", "-"] {
+        let result = shell.exec(&format!("col {args}")).unwrap();
+        assert_eq!(result.exit_code, 1, "{args}: {result:?}");
+        assert_eq!(result.stdout, "");
+        assert!(result.stderr.starts_with("col:"));
+    }
+    let result = shell.exec("printf '\\377' | col").unwrap();
+    assert_eq!(result.exit_code, 1, "{result:?}");
+    assert_eq!(result.stdout, "");
+    assert!(result.stderr.contains("UTF-8"));
+}
+
+#[test]
+fn col_reads_redirects_and_enforces_input_and_output_limits() {
+    let (mut shell, fs) = Shell::with_memory_fs();
+    fs.write_file("/data", b"a\tb\n").unwrap();
+    let result = shell.exec("col -x < /data").unwrap();
+    assert_eq!(result.stdout, "a       b\n");
+    shell.set_limits(ShellLimits {
+        max_input_bytes: 2,
+        ..Default::default()
+    });
+    let result = shell.exec("col < /data").unwrap();
+    assert_eq!(result.exit_code, 1);
+    assert_eq!(result.stdout, "");
+    assert!(result.stderr.contains("file too large"));
+    shell.set_limits(ShellLimits {
+        max_output_bytes: 2,
+        ..Default::default()
+    });
+    assert!(
+        shell
+            .exec("col -x < /data")
+            .unwrap_err()
+            .contains("maxOutputBytes")
+    );
+}
+
+#[test]
+fn col_preserves_utf8_and_cursor_state_at_read_boundaries() {
+    let (mut shell, fs) = Shell::with_memory_fs();
+    let input = format!("{}é\u{8}Z\tX\n", " ".repeat(65535));
+    fs.write_file("/data", input.as_bytes()).unwrap();
+    let result = shell.exec("col -bx < /data").unwrap();
+    assert_eq!(result.exit_code, 0, "{}", result.stderr);
+    assert_eq!(result.stdout, format!("{}Z        X\n", " ".repeat(65535)));
+    fs.write_file("/data", &[0xc3]).unwrap();
+    let result = shell.exec("col < /data").unwrap();
+    assert_eq!(result.exit_code, 1);
+    assert!(result.stderr.contains("UTF-8"));
+}

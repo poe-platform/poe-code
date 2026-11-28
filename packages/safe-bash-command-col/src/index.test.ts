@@ -58,3 +58,12 @@ test("col rejects unsupported arguments and describes its supported flags", asyn
   assert.equal(help.exitCode, 0);
   assert.match(help.stdout, /--no-backspaces/u);
 });
+
+test("col accepts unambiguous long options and help before operand validation", async () => {
+  assert.deepEqual(await run(["--sp"], "a\tb\n"), { exitCode: 0, stdout: "a       b\n", stderr: "" });
+  for (const args of [["--he"], ["--help", "file"], ["--ver"]]) {
+    const result = await run(args, "");
+    assert.equal(result.exitCode, 0, result.stderr);
+    assert.match(result.stdout, /col/u);
+  }
+});

@@ -55,7 +55,7 @@ it.each<[string, CellValue]>([
   ["=VLOOKUP(2,{1,7;2,8},2,FALSE)", n(8)], ["=VLOOKUP(2,{1,7;2,8},0)", e("#VALUE!")],
   ["=XLOOKUP(2,{1;2},{7;8})", n(8)], ["=XLOOKUP(2,{1;2},{7})", e("#REF!")],
   ["=XMATCH(2,{2;2;2},0,2)", n(2)], ["=XMATCH(3,{1;2},0,2)", e("#N/A")],
-  ["=XMATCH(2,{1;2;2},0,-1)", n(3)], ["=XMATCH(4,{5;3;1},-1,-2)", n(1)],
+  ["=XMATCH(2,{1;2;2},0,-1)", n(3)], ["=XMATCH(4,{5;3;1},-1,-2)", n(2)],
   ["=ARRAY(7,8)", n(7)], ["=ARRAY()", e("#VALUE!")],
   ["=FLIP({1;2;3})", n(3)], ["=FLIP()", e("#N/A")]
 ])("independently stresses %s", (formula, expected) => { expect(calculate(formula)).toEqual(expected); });
@@ -147,4 +147,24 @@ it("evaluates an INDEX area selector exactly once", () => {
   const result = recalculateWorkbook(book, { ...context, random: { next: () => { calls++; return calls === 1 ? 0.75 : 0; } } }, true);
   expect(result.sheets[0]!.cells.find(c => c.column === 1)!.value).toEqual(n(8));
   expect(calls).toBe(1);
+});
+
+// Approximate match modes describe value order, independently of search direction.
+it.each([2, -2])("selects numeric neighbours with binary search mode %s", search => {
+  const values = search === 2 ? [10, 20, 30, 40, 50] : [50, 40, 30, 20, 10];
+  for (const separator of [",", ";"]) {
+    const array = `{${values.join(separator)}}`;
+    for (const mode of [-1, 0, 1]) {
+      for (const seek of [5, 10, 25, 30, 50, 55]) {
+        const candidates = values.filter(value => mode === -1 ? value <= seek : mode === 1 ? value >= seek : value === seek);
+        const selected = mode === -1 ? Math.max(...candidates) : Math.min(...candidates);
+        expect(calculate(`=XMATCH(${seek},${array},${mode},${search})`)).toEqual(
+          candidates.length ? n(values.indexOf(selected) + 1) : e("#N/A")
+        );
+        expect(calculate(`=XLOOKUP(${seek},${array},${array},"missing",${mode},${search})`)).toEqual(
+          candidates.length ? n(selected) : s("missing")
+        );
+      }
+    }
+  }
 });

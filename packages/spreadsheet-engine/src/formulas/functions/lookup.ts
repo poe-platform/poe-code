@@ -46,8 +46,9 @@ function find(value: Value, seek: CellValue, vertical: boolean, mode: number, se
       if (order > 0) { last = mid; low = mid + 1; } else high = mid - 1;
     }
     if (legacy) return last < 0 ? -1 : data[last]!.index;
-    const selected = mode === -1 ? last : mode === 1 && last + 1 < data.length ? last + 1 : -1;
-    return selected < 0 ? -1 : data[selected]!.index;
+    // Descending searches put the smaller neighbour at low rather than high.
+    const selected = mode === -direction ? high : mode === direction ? low : -1;
+    return selected < 0 || selected >= data.length ? -1 : data[selected]!.index;
   }
   const ordered = searchMode === -1 ? [...data].reverse() : data;
   for (const item of ordered) {

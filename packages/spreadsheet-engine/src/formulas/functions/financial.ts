@@ -152,10 +152,10 @@ export const financialFunctions: Readonly<Record<string, FunctionImplementation>
     const ipmt = interest(r, per, n, pv, fv, t); return numericResult(name === "IPMT" ? ipmt : payment(r, n, pv, fv, t) - ipmt);
   }) satisfies FunctionImplementation])),
   ...Object.fromEntries(["CUMIPMT", "CUMPRINC"].map(name => [name, ((a, h) => {
-    const r = numberArg(a, 0, h), n = Math.trunc(numberArg(a, 1, h)), pv = numberArg(a, 2, h), start = Math.trunc(numberArg(a, 3, h)), end = Math.trunc(numberArg(a, 4, h)), t = numberArg(a, 5, h) === 0 ? 0 : 1;
+    const r = numberArg(a, 0, h), n = Math.trunc(numberArg(a, 1, h)), pv = numberArg(a, 2, h), start = numberArg(a, 3, h), end = numberArg(a, 4, h), t = numberArg(a, 5, h) === 0 ? 0 : 1;
     if (r <= 0 || n <= 0 || pv <= 0 || start < 1 || end < start || end > n) return error("#NUM!");
     let total = 0; const pmt = payment(r, n, pv, 0, t);
-    for (let per = start; per <= end; per++) { h.tick(); const ipmt = interest(r, per, n, pv, 0, t); total += name === "CUMIPMT" ? ipmt : pmt - ipmt; }
+    for (let per = Math.ceil(start); per <= end; per++) { h.tick(); const ipmt = interest(r, per, n, pv, 0, t); total += name === "CUMIPMT" ? ipmt : pmt - ipmt; }
     return numericResult(total);
   }) satisfies FunctionImplementation])),
   ISPMT: (a, h) => { const r = numberArg(a, 0, h), per = Math.trunc(numberArg(a, 1, h)), n = Math.trunc(numberArg(a, 2, h)), pv = numberArg(a, 3, h); return per < 1 || per >= n + 1 ? error("#NUM!") : numericResult(-pv * r * (1 - per / n)); },

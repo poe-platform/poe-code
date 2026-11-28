@@ -18535,6 +18535,7 @@ struct SqlTable {
     // Index name, key columns, and declaration-level ON CONFLICT IGNORE.
     unique_indexes: Vec<(String, Vec<String>, bool)>,
     primary_key_cols: Vec<String>,
+    primary_key_order: Vec<(bool, Option<bool>)>,
     index_sql: BTreeMap<String, String>,
     is_fts5: bool,
     next_seq: usize,
@@ -20246,6 +20247,7 @@ fn parse_create_table_metadata(create_sql: &str) -> (SqlTable, Option<usize>, Ve
     let mut foreign_keys = Vec::new();
     let mut unique_indexes = Vec::new();
     let mut primary_key_cols = Vec::new();
+    let mut primary_key_order = Vec::new();
     let mut rowid_alias_col: Option<usize> = None;
     let mut is_text_cols: Vec<bool> = Vec::new();
     let mut metadata = Vec::new();
@@ -20308,6 +20310,14 @@ fn parse_create_table_metadata(create_sql: &str) -> (SqlTable, Option<usize>, Ve
                         .eq(["ON", "CONFLICT", "IGNORE"]);
                     if is_primary_key {
                         primary_key_cols.extend(key_cols.iter().cloned());
+                        primary_key_order.extend(
+                            split_top_level_comma(&c_norm[open + 1..open + close])
+                                .iter()
+                                .map(|term| {
+                                    let (expr, desc, _) = parse_sql_order_term(term);
+                                    (desc, split_sql_collation(expr).map(|(_, nocase)| nocase))
+                                }),
+                        );
                     }
                     unique_indexes.push((String::new(), key_cols, ignore));
                 }
@@ -20376,6 +20386,7 @@ fn parse_create_table_metadata(create_sql: &str) -> (SqlTable, Option<usize>, Ve
                 unique_indexes.push((String::new(), vec![cname.clone()], ignore));
                 pk_col_count += 1;
                 primary_key_cols.push(cname.clone());
+                primary_key_order.push((rest.split_whitespace().next() == Some("DESC"), None));
                 // SQLite's column-level INTEGER PRIMARY KEY DESC is not a rowid alias.
                 if type_tok == "INTEGER"
                     && rest.split_whitespace().next() != Some("DESC")
@@ -20410,6 +20421,7 @@ fn parse_create_table_metadata(create_sql: &str) -> (SqlTable, Option<usize>, Ve
             foreign_keys,
             unique_indexes,
             primary_key_cols,
+            primary_key_order,
             index_sql: BTreeMap::new(),
             is_fts5: false,
             next_seq: 0,
@@ -20685,6 +20697,41 @@ fn rename_sql_view_column(
     result
 }
 
+// WITHOUT ROWID records store primary-key columns first, using index B-trees.
+fn sqlite_without_rowid_key(table: &SqlTable) -> Vec<(usize, bool, bool)> {
+    if !table
+        .create_sql
+        .to_ascii_uppercase()
+        .contains("WITHOUT ROWID")
+    {
+        return Vec::new();
+    }
+    table
+        .primary_key_cols
+        .iter()
+        .enumerate()
+        .filter_map(|(i, name)| {
+            let column = find_sql_col(&table.columns, name)?;
+            let (desc, nocase) = table.primary_key_order.get(i).copied().unwrap_or_default();
+            Some((
+                column,
+                desc,
+                nocase.unwrap_or_else(|| table.metadata.get(column).is_some_and(|m| m.nocase)),
+            ))
+        })
+        .collect()
+}
+
+fn sqlite_storage_columns(table: &SqlTable, key: &[(usize, bool, bool)]) -> Vec<usize> {
+    let mut columns: Vec<_> = key.iter().map(|(column, _, _)| *column).collect();
+    for column in 0..table.columns.len() {
+        if !columns.contains(&column) {
+            columns.push(column);
+        }
+    }
+    columns
+}
+
 fn serialize_sql_db(
     tables: &BTreeMap<String, SqlTable>,
     views: &BTreeMap<String, String>,
@@ -20712,7 +20759,8 @@ fn serialize_sql_db(
             continue;
         }
         let create_sql = synthesize_table_create_sql(tname, tbl);
-        let (_, rowid_alias_col, is_text_cols) = parse_create_table_metadata(&create_sql);
+        let (schema, rowid_alias_col, is_text_cols) = parse_create_table_metadata(&create_sql);
+        let primary_key = sqlite_without_rowid_key(&schema);
 
         let can_use_rowid_alias = if let Some(pk_idx) = rowid_alias_col {
             let mut seen = BTreeSet::new();
@@ -20781,7 +20829,26 @@ fn serialize_sql_db(
             btree_rows.push((rowid, vals));
         }
 
-        let (root_page, built_pages) = sqlite_build_table_pages(&btree_rows, next_page_num, false);
+        let (root_page, built_pages) = if primary_key.is_empty() {
+            sqlite_build_table_pages(&btree_rows, next_page_num, false)
+        } else {
+            let columns = sqlite_storage_columns(&schema, &primary_key);
+            let mut rows: Vec<_> = btree_rows.iter().map(|(_, values)| values).collect();
+            rows.sort_by(|a, b| {
+                for &(column, desc, nocase) in &primary_key {
+                    let order = sqlite_compare_index_values(&a[column], &b[column], nocase);
+                    if !order.is_eq() {
+                        return if desc { order.reverse() } else { order };
+                    }
+                }
+                std::cmp::Ordering::Equal
+            });
+            let records: Vec<_> = rows
+                .iter()
+                .map(|values| columns.iter().map(|&i| values[i].clone()).collect())
+                .collect();
+            sqlite_build_index_pages(&records, next_page_num)
+        };
         next_page_num += built_pages.len();
         extra_pages.extend(built_pages);
 
@@ -20802,7 +20869,7 @@ fn serialize_sql_db(
                 continue;
             };
             let terms = split_top_level_comma(&sql[open + 1..close]);
-            let terms: Vec<_> = terms
+            let mut terms: Vec<_> = terms
                 .iter()
                 .map(|term| {
                     let (expr, desc, _) = parse_sql_order_term(term);
@@ -20817,6 +20884,13 @@ fn serialize_sql_db(
                     (expr, column, desc, nocase)
                 })
                 .collect();
+            for &(column, desc, nocase) in &primary_key {
+                if !terms.iter().any(|(_, indexed, _, collation)| {
+                    *indexed == Some(column) && *collation == nocase
+                }) {
+                    terms.push(("", Some(column), desc, nocase));
+                }
+            }
             let predicate = sql_index_predicate(sql);
             let mut records = Vec::new();
             for ((rowid, values), row) in btree_rows.iter().zip(&tbl.rows) {
@@ -20852,7 +20926,9 @@ fn serialize_sql_db(
                     };
                     record.push(value);
                 }
-                record.push(SqlBtreeVal::Int(*rowid));
+                if primary_key.is_empty() {
+                    record.push(SqlBtreeVal::Int(*rowid));
+                }
                 records.push(record);
             }
             records.sort_by(|a, b| {
@@ -20862,7 +20938,11 @@ fn serialize_sql_db(
                         return if *desc { order.reverse() } else { order };
                     }
                 }
-                sqlite_compare_index_values(a.last().unwrap(), b.last().unwrap(), false)
+                if primary_key.is_empty() {
+                    sqlite_compare_index_values(a.last().unwrap(), b.last().unwrap(), false)
+                } else {
+                    std::cmp::Ordering::Equal
+                }
             });
             let (rootpage, pages) = sqlite_build_index_pages(&records, next_page_num);
             next_page_num += pages.len();
@@ -21059,6 +21139,14 @@ fn deserialize_sql_db(
                     continue;
                 }
                 let (mut tbl, rowid_alias_col, _) = parse_create_table_metadata(&m_sql);
+                let mut storage_positions = vec![0; tbl.columns.len()];
+                for (stored, column) in
+                    sqlite_storage_columns(&tbl, &sqlite_without_rowid_key(&tbl))
+                        .into_iter()
+                        .enumerate()
+                {
+                    storage_positions[column] = stored;
+                }
                 if m_rootpage > 1 {
                     let raw_rows = sqlite_parse_table_btree_rows(
                         bytes,
@@ -21072,8 +21160,8 @@ fn deserialize_sql_db(
                             max_rowid = rowid;
                         }
                         let mut row_strs = Vec::with_capacity(tbl.columns.len());
-                        for col_i in 0..tbl.columns.len() {
-                            let cell_s = match r_vals.get(col_i) {
+                        for (col_i, &stored_column) in storage_positions.iter().enumerate() {
+                            let cell_s = match r_vals.get(stored_column) {
                                 // ALTER TABLE ADD COLUMN leaves older records shorter.
                                 // Only absent fields inherit defaults; stored NULLs stay NULL.
                                 None if Some(col_i) != rowid_alias_col => tbl

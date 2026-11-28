@@ -4928,8 +4928,6 @@ fn cmd_tar(args: &[String], stdin: &str, cwd: &str, fs: &dyn SafeBashFs) -> Buil
                     || (!norm_wanted.is_empty()
                         && (plain_norm == norm_wanted
                             || norm_name.starts_with(&format!("{norm_wanted}/"))))
-                    || crate::shell::expand::glob_match(wanted, plain_name)
-                    || crate::shell::expand::glob_match(norm_wanted, plain_norm)
             };
             if is_match {
                 occ_counts[idx] += 1;

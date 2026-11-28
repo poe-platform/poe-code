@@ -469,3 +469,34 @@ print(c.execute('SELECT id FROM t ORDER BY id').fetchall())
     assert_eq!(expected, b"[(3,)]\n");
     assert_eq!(actual, expected);
 }
+
+#[test]
+fn nocase_in_delete_persists_survivors_for_independent_sqlite_reader() {
+    let pristine = python(
+        "import sqlite3,sys\nc=sqlite3.connect(':memory:')\nc.executescript(\"CREATE TABLE t(id INTEGER PRIMARY KEY,code TEXT); INSERT INTO t VALUES(1,'A'),(2,'b'),(3,'C');\")\nsys.stdout.buffer.write(c.serialize())",
+        &[],
+    );
+    let vfs = Arc::new(MemoryVfs::new());
+    vfs.write_file("/records.db", &pristine).unwrap();
+    let mut shell = Shell::new(
+        vfs.clone(),
+        ShellOptions {
+            mode: BackendMode::NativeOnly,
+            cwd: Some("/".into()),
+            ..Default::default()
+        },
+    );
+    let selected = shell.exec("sqlite3 /records.db \"SELECT id,code FROM t; SELECT id FROM t WHERE code COLLATE NOCASE IN ('a','b') ORDER BY id;\"").unwrap();
+    assert_eq!(selected.stdout, "1|A\n2|b\n3|C\n1\n2\n", "{selected:?}");
+    let result = shell
+        .exec("sqlite3 /records.db \"DELETE FROM t WHERE code COLLATE NOCASE IN ('a','b');\"")
+        .unwrap();
+    assert_eq!(result.exit_code, 0, "{}", result.stderr);
+    let check = "import sqlite3,sys\nc=sqlite3.connect(':memory:')\nc.deserialize(sys.stdin.buffer.read())\nrows=c.execute('SELECT id FROM t ORDER BY id').fetchall()\nassert rows==[(3,)],rows\nassert c.execute('PRAGMA integrity_check').fetchall()==[('ok',)]";
+    python(check, &vfs.read_file("/records.db").unwrap());
+    let reference = python(
+        "import sqlite3,sys\nc=sqlite3.connect(':memory:')\nc.deserialize(sys.stdin.buffer.read())\nc.execute(\"DELETE FROM t WHERE code COLLATE NOCASE IN ('a','b')\")\nc.commit()\nsys.stdout.buffer.write(c.serialize())",
+        &pristine,
+    );
+    python(check, &reference);
+}

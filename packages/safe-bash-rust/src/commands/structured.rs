@@ -32176,7 +32176,9 @@ fn eval_sql_predicate(
                 }
                 for item in split_top_level_comma(inner) {
                     let value = eval_sql_row_expr(item, columns, row, tables)?;
-                    if value == SQL_NULL || value == lv {
+                    if value == SQL_NULL
+                        || compare_sql_values((lhs, &lv), ("", &value), columns, metadata).is_eq()
+                    {
                         return Ok(Some(false));
                     }
                 }
@@ -32186,7 +32188,10 @@ fn eval_sql_predicate(
                 .into_iter()
                 .map(|it| eval_sql_row_expr(it, columns, row, tables))
                 .collect::<Result<_, String>>()?;
-            return Ok(Some(items.contains(&lv)));
+            // IN-list candidates have no affinity or collation; use the left operand's.
+            return Ok(Some(items.iter().any(|value| {
+                compare_sql_values((lhs, &lv), ("", value), columns, metadata).is_eq()
+            })));
         }
     }
 

@@ -107,3 +107,54 @@ fn sqlite3_nocase_applies_to_update_and_delete_predicates() {
         assert_eq!(result.stdout, expected, "{mutation}");
     }
 }
+
+#[test]
+fn sqlite3_in_list_uses_left_collation_and_persists_deletion() {
+    for (declaration, predicate, selected, survivors) in [
+        ("TEXT", "code COLLATE NOCASE IN ('a','b')", "1\n2\n", "3\n"),
+        ("TEXT COLLATE NOCASE", "code IN ('a','b')", "1\n2\n", "3\n"),
+        (
+            "TEXT",
+            "code COLLATE NOCASE NOT IN ('a','b')",
+            "3\n",
+            "1\n2\n",
+        ),
+        ("TEXT", "code IN ('a','b')", "2\n", "1\n3\n"),
+        (
+            "TEXT COLLATE NOCASE",
+            "code COLLATE BINARY IN ('a','b')",
+            "2\n",
+            "1\n3\n",
+        ),
+        ("TEXT", "code IN ('a' COLLATE NOCASE,'b')", "2\n", "1\n3\n"),
+        ("TEXT", "code COLLATE NOCASE IN ('ä')", "", "1\n2\n3\n"),
+    ] {
+        let mut shell = Shell::new(
+            Arc::new(MemoryVfs::new()),
+            ShellOptions {
+                mode: BackendMode::NativeOnly,
+                ..Default::default()
+            },
+        );
+        let setup = shell.exec(&format!("sqlite3 /codes.db <<'SQL'\nCREATE TABLE t(id INTEGER PRIMARY KEY,code {declaration}); INSERT INTO t VALUES(1,'A'),(2,'b'),(3,'Ä');\nSQL")).unwrap();
+        assert_eq!(setup.exit_code, 0, "{}", setup.stderr);
+        let selected_rows = shell
+            .exec(&format!(
+                "sqlite3 /codes.db <<'SQL'\nSELECT id FROM t WHERE {predicate} ORDER BY id;\nSQL"
+            ))
+            .unwrap();
+        assert_eq!(selected_rows.exit_code, 0, "{}", selected_rows.stderr);
+        assert_eq!(selected_rows.stdout, selected, "{declaration}: {predicate}");
+        let deleted = shell
+            .exec(&format!(
+                "sqlite3 /codes.db <<'SQL'\nDELETE FROM t WHERE {predicate};\nSQL"
+            ))
+            .unwrap();
+        assert_eq!(deleted.exit_code, 0, "{}", deleted.stderr);
+        let reopened = shell
+            .exec("sqlite3 /codes.db 'SELECT id FROM t ORDER BY id;'")
+            .unwrap();
+        assert_eq!(reopened.exit_code, 0, "{}", reopened.stderr);
+        assert_eq!(reopened.stdout, survivors, "{declaration}: {predicate}");
+    }
+}

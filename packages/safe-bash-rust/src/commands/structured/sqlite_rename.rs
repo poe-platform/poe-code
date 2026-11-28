@@ -421,6 +421,7 @@ pub(super) fn rename_column(tables: &mut super::SqlDatabase, table: &str, old: &
         renamed.rowids = std::mem::take(&mut entry.rowids);
         renamed.hidden_star_columns = std::mem::take(&mut entry.hidden_star_columns);
         renamed.next_seq = entry.next_seq;
+        renamed.imported_csv = entry.imported_csv;
         renamed.index_sql = std::mem::take(&mut entry.index_sql);
         renamed.unique_indexes.extend(
             std::mem::take(&mut entry.unique_indexes)

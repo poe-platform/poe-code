@@ -247,3 +247,25 @@ c.execute('INSERT INTO payment VALUES(7)')
         &fs.read_file("/ledger.db").unwrap(),
     );
 }
+
+#[test]
+fn renamed_csv_column_keeps_numeric_looking_text() {
+    let (mut shell, fs) = Shell::with_memory_fs();
+    fs.write_file("/data.csv", b"id,label\n0012,invoice\n")
+        .unwrap();
+    let result = shell.exec("sqlite3 /db <<'SQL'\n.mode csv\n.import /data.csv invoice\nALTER TABLE invoice RENAME COLUMN id TO number;\n.mode json\nSELECT number,label FROM invoice;\nSQL").unwrap();
+    assert_eq!((result.exit_code, result.stderr.as_str()), (0, ""));
+    assert_eq!(
+        result.stdout,
+        "[{\"number\":\"0012\",\"label\":\"invoice\"}]\n"
+    );
+    python(
+        r#"
+import sqlite3,sys
+c=sqlite3.connect(':memory:')
+c.deserialize(sys.stdin.buffer.read())
+assert c.execute('SELECT number,typeof(number),label FROM invoice').fetchall()==[('0012','text','invoice')]
+"#,
+        &fs.read_file("/db").unwrap(),
+    );
+}

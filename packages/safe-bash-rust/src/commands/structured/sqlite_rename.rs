@@ -298,3 +298,28 @@ pub(super) fn rename_table_column(
     }
     result
 }
+
+// Change only the declared table name, preserving the rest of the stored schema.
+pub(super) fn rename_schema_table(sql: &mut String, keyword: &str, new: &str) {
+    let tokens = super::sql_identifier_tokens(sql);
+    let Some(position) = tokens
+        .iter()
+        .position(|(start, end, _)| sql[*start..*end].eq_ignore_ascii_case(keyword))
+    else {
+        return;
+    };
+    let mut owner = position + 1;
+    if tokens
+        .get(owner)
+        .is_some_and(|(start, end, _)| sql[*start..*end].eq_ignore_ascii_case("IF"))
+    {
+        owner += 3; // IF NOT EXISTS
+    }
+    if tokens.get(owner + 1).is_some_and(|(_, _, name)| name == ".") {
+        owner += 2;
+    }
+    if let Some((start, end, _)) = tokens.get(owner) {
+        let new = new.strip_prefix(super::SQL_TEMP_PREFIX).unwrap_or(new);
+        sql.replace_range(*start..*end, &format!("\"{}\"", new.replace('"', "\"\"")));
+    }
+}

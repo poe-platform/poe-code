@@ -18944,12 +18944,12 @@ fn sql_trigger_create_statement(tr: &SqlTrigger) -> String {
         _ => String::new(),
     };
     format!(
-        "CREATE TRIGGER \"{}\" {} {}{} ON {}{} BEGIN {}; END",
+        "CREATE TRIGGER \"{}\" {} {}{} ON \"{}\"{} BEGIN {}; END",
         tr.name.replace('"', "\"\""),
         timing_s,
         op_s,
         update_of,
-        tr.table,
+        tr.table.replace('"', "\"\""),
         when_s,
         tr.body.trim().trim_end_matches(';')
     )
@@ -21628,12 +21628,7 @@ fn deserialize_sql_db(
                     };
                     if let Some(on_p) = hdr_up.find(" ON ") {
                         let after_on = hdr[on_p + 4..].trim();
-                        let tname = after_on
-                            .split_whitespace()
-                            .next()
-                            .unwrap_or("")
-                            .trim_matches('"')
-                            .to_string();
+                        let tname = sql_trigger_name(after_on);
                         let after_on_up = after_on.to_ascii_uppercase();
                         let when_expr = after_on_up
                             .find(" WHEN ")
@@ -23541,26 +23536,14 @@ fn cmd_sqlite3(args: &[String], stdin: &str, cwd: &str, fs: &dyn SafeBashFs) -> 
                     break 'statements;
                 }
                 if let Some(mut tbl) = tables.tables.remove(&old_t) {
-                    tbl.create_sql.clear();
+                    tbl.create_sql = synthesize_table_create_sql(&old_t, &tbl);
+                    sqlite_rename::rename_schema_table(&mut tbl.create_sql, "TABLE", &new_t);
                     for sql in tbl.index_sql.values_mut() {
-                        // Only the owner after ON changes, not index names,
-                        // column expressions or literals containing the old name.
-                        let tokens = sql_identifier_tokens(sql);
-                        if let Some(on) = tokens
-                            .iter()
-                            .position(|(start, end, _)| sql[*start..*end].eq_ignore_ascii_case("ON"))
-                            && let Some((start, end, _)) = tokens.get(on + 1)
-                        {
-                            let name = new_t.strip_prefix(SQL_TEMP_PREFIX).unwrap_or(&new_t);
-                            sql.replace_range(
-                                *start..*end,
-                                &format!("\"{}\"", name.replace('"', "\"\"")),
-                            );
-                        }
+                        sqlite_rename::rename_schema_table(sql, "ON", &new_t);
                     }
                     for trigger in &mut triggers {
                         if trigger.table.eq_ignore_ascii_case(&old_t) {
-                            trigger.table = new_t.clone();
+                            trigger.table.clone_from(&new_t);
                         }
                     }
                     tables.tables.insert(new_t, tbl);

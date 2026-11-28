@@ -5603,6 +5603,18 @@ fn apply_unified_patch(
     reverse: bool,
     options: &[&str],
 ) -> Result<AppliedPatch, String> {
+    let mut directory = "";
+    let mut args = options.iter();
+    while let Some(arg) = args.next() {
+        if *arg == "--" {
+            break;
+        }
+        if *arg == "--directory" {
+            directory = args.next().ok_or("option 'directory' requires a value")?;
+        } else if let Some(value) = arg.strip_prefix("--directory=") {
+            directory = value;
+        }
+    }
     let check_only = options.contains(&"--check");
     let stat = options.contains(&"--stat");
     let numstat = options.contains(&"--numstat");
@@ -5744,14 +5756,14 @@ fn apply_unified_patch(
             old_path = if p == "/dev/null" {
                 None
             } else {
-                Some(p.strip_prefix("a/").unwrap_or(p).to_string())
+                Some(join(&[directory, p.strip_prefix("a/").unwrap_or(p)]))
             };
         } else if let Some(rest) = raw_line.strip_prefix("+++ ") {
             let p = rest.trim();
             new_path = if p == "/dev/null" {
                 None
             } else {
-                Some(p.strip_prefix("b/").unwrap_or(p).to_string())
+                Some(join(&[directory, p.strip_prefix("b/").unwrap_or(p)]))
             };
         } else if raw_line.starts_with("@@ ") {
             if !current_hunk.is_empty() {

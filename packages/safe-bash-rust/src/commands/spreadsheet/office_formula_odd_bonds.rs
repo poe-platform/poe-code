@@ -117,9 +117,16 @@ pub(super) fn calculate(
                 date1904,
             )
             .max(0.);
-            total += contribution / length;
-            accrued += a / length;
-            remaining += dsc / length;
+            // Fixed actual bases count calendar days against the contractual
+            // year, even when a projected coupon period crosses a leap day.
+            let denominator = match basis {
+                2 => 360. / frequency,
+                3 => 365. / frequency,
+                _ => length,
+            };
+            total += contribution / denominator;
+            accrued += a / denominator;
+            remaining += dsc / denominator;
             front = late;
         }
         let accrued_amount = coupon * accrued;

@@ -28326,15 +28326,19 @@ fn eval_sql_select(
                             } else if fn_up.starts_with("SUM(") {
                                 let col_idx = find_sql_col(&tbl.columns, inner).unwrap_or(0);
                                 let mut sum = 0.0f64;
+                                let mut has_value = false;
                                 for &oi in &p_indices[start_pos..=end_pos] {
                                     if let Some(v) = filtered[oi]
                                         .get(col_idx)
-                                        .and_then(|s| s.parse::<f64>().ok())
+                                        .filter(|value| *value != SQL_NULL)
                                     {
-                                        sum += v;
+                                        has_value = true;
+                                        sum += v.parse::<f64>().unwrap_or(0.0);
                                     }
                                 }
-                                if (sum - sum.round()).abs() < 1e-9 {
+                                if !has_value {
+                                    SQL_NULL.to_string()
+                                } else if (sum - sum.round()).abs() < 1e-9 {
                                     (sum.round() as i64).to_string()
                                 } else {
                                     sum.to_string()
@@ -28662,15 +28666,19 @@ fn eval_sql_select(
                             }
                             SqlWinFn::Sum { col_idx } => {
                                 let mut sum = 0.0f64;
+                                let mut has_value = false;
                                 for &oi in &p_indices[start_pos..=end_pos] {
                                     if let Some(v) = filtered[oi]
                                         .get(*col_idx)
-                                        .and_then(|s| s.parse::<f64>().ok())
+                                        .filter(|value| *value != SQL_NULL)
                                     {
-                                        sum += v;
+                                        has_value = true;
+                                        sum += v.parse::<f64>().unwrap_or(0.0);
                                     }
                                 }
-                                if (sum - sum.round()).abs() < 1e-9 {
+                                if !has_value {
+                                    SQL_NULL.to_string()
+                                } else if (sum - sum.round()).abs() < 1e-9 {
                                     (sum.round() as i64).to_string()
                                 } else {
                                     sum.to_string()
@@ -29927,13 +29935,13 @@ fn eval_sql_row_value(
     if let Some((sp, op)) = find_sql_binary_operator(s) {
         let lv_s = eval_sql_row_expr(&s[..sp], cols, row, tables)?;
         let rv_s = eval_sql_row_expr(&s[sp + op.len()..], cols, row, tables)?;
+        if lv_s == SQL_NULL || rv_s == SQL_NULL {
+            return Ok(SQL_NULL.to_string());
+        }
         if op == "&" {
             return Ok(sql_bitwise_and(&lv_s, &rv_s));
         }
         if op == "||" {
-            if lv_s == SQL_NULL || rv_s == SQL_NULL {
-                return Ok(SQL_NULL.to_string());
-            }
             let lv = if lv_s == "\x00LIT_NULL" {
                 "NULL"
             } else {

@@ -17,7 +17,7 @@ it.each([
   ['=VALUE(" TRUE")', e("#VALUE!")],
   ['=VALUE("TRUE ")', e("#VALUE!")],
   ['=NUMBERVALUE(" FALSE",".")', { kind: "boolean", value: false }],
-  ['=N("TRUE")', { kind: "boolean", value: true }],
+  ['=N("TRUE")', n(0)],
   ['=LEFT("abc","TRUE")', { kind: "string", value: "a" }]
 ] as [string, CellValue][])("preserves released boolean number matching for %s", (formula, expected) => {
   expect(evaluate(formula)).toEqual(expected);

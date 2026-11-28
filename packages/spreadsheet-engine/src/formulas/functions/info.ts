@@ -1,7 +1,6 @@
 import { formatA1 } from "@poe-code/spreadsheet-ast";
-import { blank, error, numeric, numericResult, rendered } from "../values.js";
+import { blank, error, numeric, numericResult } from "../values.js";
 import { bool, collect, numberArg, scalarArg, str, textArg, unsupported } from "./common.js";
-import { matchNumber } from "./text.js";
 import { parseExpression } from "../parser.js";
 import { serializeExpression } from "../serialization.js";
 import type { FormulaNode } from "../ast.js";
@@ -117,11 +116,9 @@ export const infoFunctions: Readonly<Record<string, FunctionImplementation>> = {
   },
   N: (args, host) => {
     const value = scalarArg(args, 0, host);
-    if (value.kind === "byte-string") return numericResult(0);
+    if (value.kind === "byte-string" || value.kind === "string") return numericResult(0);
     if (value.kind === "number" || value.kind === "boolean") return numericResult(numeric(value)!);
-    if (value.kind !== "string") return error("#NUM!");
-    const matched = matchNumber(rendered(value), host);
-    return typeof matched === "boolean" ? bool(matched) : numericResult(matched ?? 0);
+    return error("#NUM!");
   },
   TYPE: args => {
     const value = args[0];

@@ -36,7 +36,7 @@ it("retains raw boolean and number criteria type identity", () => {
   expect(database(n(1))).toEqual(n(68));
 });
 it.each<[string, CellValue]>([
-  ['=VALUE("TRUE")', b(true)], ['=N("FALSE")', b(false)], ['=NUMBERVALUE("  TRUE",".")', b(true)],
+  ['=VALUE("TRUE")', b(true)], ['=N("FALSE")', n(0)], ['=NUMBERVALUE("  TRUE",".")', b(true)],
   ['=LEFT("abc","TRUE")', s("a")], ['=IF("FALSE",7,9)', n(9)]
 ])("independently checks matched boolean through %s", (formula, expected) => {
   const book: Workbook = { sheets: [{ id: "s", name: "Sheet1", cells: [

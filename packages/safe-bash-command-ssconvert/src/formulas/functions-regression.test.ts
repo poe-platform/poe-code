@@ -26,7 +26,7 @@ it.each<[string, CellValue]>([
   ["=IFS(FALSE,1/0,TRUE,7)", number(7)], ["=IFS(1,7)", error("#VALUE!")],
   ['=LEN("a😀é")', number(3)], ['=LENB("a😀é")', number(7)],
   ['=LEFTB("Lévy",2)', text("L")], ['=MIDB("Lévy",3,2)', error("#VALUE!")],
-  ["=ISERROR(1/0)", boolean(true)], ["=ISERROR(7)", boolean(false)], ['=N("12")', number(12)],
+  ["=ISERROR(1/0)", boolean(true)], ["=ISERROR(7)", boolean(false)], ['=N("12")', number(0)],
   ['=ADDRESS(2,3)', text("$C$2")], ['=MATCH(3,{1;3;5},0)', number(2)],
   ['=INDEX({1,2;3,4},2,2)', number(4)], ['=INDEX({1,2},0)', error("#REF!")]
   ,['=ASC("ＡＢＣ")', text("ABC")], ['=ASC("")', text("")],

@@ -5377,9 +5377,18 @@ fn cmd_yq(
             && !null_input
             && (stdin.trim_start().starts_with('{') || stdin.trim_start().starts_with('[')));
     let quote_yaml = is_json_in && !pretty_print;
-    let is_derived_filter = {
-        let ft = final_filter.trim();
-        ft.ends_with('}') || ft.ends_with(']') || eval_all_wrap_array
+    let collects_array = {
+        let mut expression = final_filter.clone();
+        loop {
+            let ft = expression.trim();
+            if is_matching_outer_delim(ft, '(', ')') {
+                expression = ft[1..ft.len() - 1].trim().to_string();
+            } else if let Some(mut stages) = split_jq_top(ft, '|') {
+                expression = stages.pop().unwrap();
+            } else {
+                break is_matching_outer_delim(ft, '[', ']') || eval_all_wrap_array;
+            }
+        }
     };
 
     let mut docs = Vec::new();
@@ -5593,7 +5602,7 @@ fn cmd_yq(
                 yaml_docs.push(jval_to_yaml(v, 0, quote_yaml, tags, &[], &references, ""));
             }
         }
-        let joined = if yaml_docs.len() > 1 && !is_derived_filter && !no_doc {
+        let joined = if yaml_docs.len() > 1 && !collects_array && !no_doc {
             yaml_docs.join("---\n")
         } else {
             yaml_docs.join("")

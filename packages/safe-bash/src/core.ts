@@ -230,6 +230,10 @@ export { createAudioCommand, createAudioCommands, audioCommands, type AudioComma
 export { createSortCommand, createSortCommands, sortCommands, defaultSortLimits, type SortCommandsOptions, type SortLimits } from "./commands/sort/index.js";
 
 export * from "./commands/col/index.js";
+export * from "./commands/ls/index.js";
+export * from "./commands/trash/index.js";
+export * from "./commands/enable/index.js";
+export * from "./commands/basenc/index.js";
 export * from "./commands/colrm/index.js";
 export * from "./commands/zgrep/index.js";
 export * from "./commands/zegrep/index.js";

@@ -15,7 +15,7 @@ const pkg = "http://schemas.openxmlformats.org/package/2006/relationships";
 const context: CapabilityContext = { signal: new AbortController().signal, own() {}, limits: defaultSsconvertLimits,
   environment: { env: {}, locale: "C", timezone: "UTC" } };
 
-async function invoice(part: string, declarations: string, body?: string) {
+async function invoice(part: string, declarations: string, body?: string, strict = false) {
   const xml: Record<string, string> = {
     "_rels/.rels": `<Relationships xmlns="${pkg}"><Relationship Id="w" Type="${rel}/officeDocument" Target="xl/workbook.xml"/></Relationships>`,
     "xl/_rels/workbook.xml.rels": `<Relationships xmlns="${pkg}"><Relationship Id="s" Type="${rel}/worksheet" Target="worksheets/sheet1.xml"/><Relationship Id="t" Type="${rel}/styles" Target="styles.xml"/><Relationship Id="v" Type="${rel}/sharedStrings" Target="sharedStrings.xml"/></Relationships>`,
@@ -28,7 +28,9 @@ async function invoice(part: string, declarations: string, body?: string) {
   const zip = createZipCodec(), entries = [];
   const limits: ZipLimits = { maxArchiveBytes: 1000000, maxEntryBytes: 1000000, maxTotalBytes: 1000000,
     maxMembers: 100, maxPathBytes: 1024, maxDepth: 32, maxPaxBytes: 10000, maxTextBytes: 1000000, chunkSize: 4096 };
-  for (const [name, text] of Object.entries(xml)) entries.push(await zip.makeZipEntry(name, new TextEncoder().encode(text),
+  for (const [name, text] of Object.entries(xml)) entries.push(await zip.makeZipEntry(name, new TextEncoder().encode(strict ? text
+    .split(ss).join("http://purl.oclc.org/ooxml/spreadsheetml/main")
+    .split(rel).join("http://purl.oclc.org/ooxml/officeDocument/relationships") : text),
     { modified: new Date(0), mode: 0o644, directory: false, symlink: false, compression: "store" }, limits, context.signal));
   return zip.writeZipArchive({ entries, comment: new Uint8Array() }, limits, context.signal);
 }
@@ -106,4 +108,38 @@ it.each(["saved.xlsx", "existing.xlsx", "invoices.xlsx"])("rejects an unrecogniz
   expect(await fs.readFile("/invoices.xlsx")).toEqual(input);
   expect(new TextDecoder().decode(await fs.readFile("/existing.xlsx"))).toBe("existing workbook");
   await expect(fs.readFile("/saved.xlsx")).rejects.toThrow();
+});
+
+it.each(["strict", "transitional"])("preserves Shipment!A1 from the %s workbook through ssconvert", async edition => {
+  const input = new Uint8Array(await readFile(new URL(`./fixtures/shipment-${edition}.xlsx`, import.meta.url)));
+  const { fs, result, errors } = await convert(input);
+  expect(result.exitCode, errors).toBe(0);
+  for (const bytes of [input, await fs.readFile("/saved.xlsx")]) {
+    const book = await readXlsx(bytes, context);
+    expect(book.sheets).toHaveLength(1);
+    expect(book.sheets[0]!.name).toBe("Shipment");
+    expect(book.sheets[0]!.cells).toMatchObject([{ row: 0, column: 0, value: { kind: "number", value: 4250 } }]);
+  }
+});
+
+it("preserves Strict shared strings and currency styles through ssconvert", async () => {
+  const input = await invoice("xl/workbook.xml", `xmlns:x="${ss}"`, undefined, true);
+  const { fs, result, errors } = await convert(input);
+  expect(result.exitCode, errors).toBe(0);
+  for (const bytes of [input, await fs.readFile("/saved.xlsx")]) {
+    const book = await readXlsx(bytes, context), cells = book.sheets[0]!.cells;
+    expect(cells.map(cell => ("value" in cell.value ? cell.value.value : undefined))).toEqual(["Order", "Total", "North", 300, "South", 300]);
+    expect(cells.filter(cell => cell.column === 1 && cell.row > 0).map(cell => cell.format)).toEqual(['"USD"0.00', '"EUR"0.00']);
+  }
+  expect(errors).not.toContain("Unexpected element");
+});
+
+
+it.each(["_rels/.rels", "xl/_rels/workbook.xml.rels"])("rejects external Strict relationships in %s without replacing output", async part => {
+  const type = part === "_rels/.rels" ? "officeDocument" : "worksheet";
+  const input = await invoice(part, "", `<Relationships xmlns="${pkg}"><Relationship Id="s" Type="${rel}/${type}" Target="https://example.com/workbook.xml" TargetMode="External"/></Relationships>`, true);
+  const { fs, result, errors } = await convert(input, "existing.xlsx");
+  expect(result.exitCode).not.toBe(0);
+  expect(errors).toContain(part === "_rels/.rels" ? "No workbook stream found" : "missing worksheet relationship");
+  expect(new TextDecoder().decode(await fs.readFile("/existing.xlsx"))).toBe("existing workbook");
 });

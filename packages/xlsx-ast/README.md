@@ -8,8 +8,8 @@ conversions from silently deleting model tables that are absent from worksheet c
 Ordinary saves retain complete cached array results, including FILTER payment lists,
 and preserve Excel FILTER/SORT formula names for recalculation in Excel or Calc.
 Explicit recalculation still requires locally supported functions.
-Namespace aliases and extension declarations preserve cell values, shared strings
-and currency formats. Unrecognized worksheets fail before output is written.
+ISO Strict and Transitional workbooks preserve cell values, shared strings and
+currency formats, including namespace aliases and extension declarations. Unrecognized worksheets fail before output is written.
 External workbook links retain their sheet names and saved cell caches, so offline
 spreadsheet applications can recalculate dependent formulas after local edits.
 What-if data tables retain their row and column input bindings through XLSX saves

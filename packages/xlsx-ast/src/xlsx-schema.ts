@@ -10,6 +10,7 @@ export type XlsxSchemaNode = readonly [parent: string, state: string, namespace:
 export const xlsxNamespaces: Readonly<Record<string, readonly string[]>> = {
   "XL_NS_SS": [
     "http://schemas.openxmlformats.org/spreadsheetml/2006/main",
+    "http://purl.oclc.org/ooxml/spreadsheetml/main",
     "http://schemas.openxmlformats.org/spreadsheetml/2006/7/main",
     "http://schemas.openxmlformats.org/spreadsheetml/2006/5/main",
     "http://schemas.microsoft.com/office/excel/2006/2",
@@ -37,7 +38,8 @@ export const xlsxNamespaces: Readonly<Record<string, readonly string[]>> = {
     "http://www.gnumeric.org/ext/spreadsheetml"
   ],
   "XL_NS_DOC_REL": [
-    "http://schemas.openxmlformats.org/officeDocument/2006/relationships"
+    "http://schemas.openxmlformats.org/officeDocument/2006/relationships",
+    "http://purl.oclc.org/ooxml/officeDocument/relationships"
   ],
   "XL_NS_PKG_REL": [
     "http://schemas.openxmlformats.org/package/2006/relationships"

@@ -73,14 +73,9 @@ function isoDateSerial(source: string, date1904: boolean): number {
 
 const standardErrors = new Set(["#NAME?", "#REF!", "#VALUE!", "#NUM!", "#DIV/0!", "#N/A", "#NULL!"]);
 
-const spreadsheetNamespaces = new Set([
-  "http://schemas.openxmlformats.org/spreadsheetml/2006/main",
-  "http://schemas.openxmlformats.org/spreadsheetml/2006/7/main",
-  "http://schemas.openxmlformats.org/spreadsheetml/2006/5/main",
-  "http://schemas.microsoft.com/office/excel/2006/2",
-  "http://schemas.microsoft.com/office/spreadsheetml/2009/9/main"
-]);
+const spreadsheetNamespaces = new Set(xlsxNamespaces["XL_NS_SS"]);
 const relationships = "http://schemas.openxmlformats.org/officeDocument/2006/relationships";
+const strictRelationships = "http://purl.oclc.org/ooxml/officeDocument/relationships";
 const packageRelationships = "http://schemas.openxmlformats.org/package/2006/relationships";
 function warningBytes(message: string, context: CapabilityContext): Uint8Array {
   const text = converterLocale(context.environment) === "C"
@@ -329,7 +324,8 @@ async function openPackage(bytes: Uint8Array | RangeSource, context: CapabilityC
       const id = attr(item, "Id"), type = attr(item, "Type"), target = attr(item, "Target");
       if (!id || !type || !target || ids.has(id)) invalid("invalid or duplicate relationship"); ids.add(id);
       const external = attr(item, "TargetMode") === "External";
-      result.push({ id, type, target: external ? target : path(base, target), external });
+      result.push({ id, type: type.startsWith(strictRelationships + "/") ? relationships + type.slice(strictRelationships.length) : type,
+        target: external ? target : path(base, target), external });
     }
     return result;
   }

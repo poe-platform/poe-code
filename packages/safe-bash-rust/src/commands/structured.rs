@@ -20500,18 +20500,8 @@ fn parse_create_view(sql: &str) -> Option<(String, Vec<String>, &str)> {
     Some((name, columns, query.trim_end_matches(';').trim()))
 }
 
-// Keep source positions so renaming a bound column preserves literals and view declarations.
-fn rename_sql_view_column(
-    sql: &str,
-    table: &str,
-    old: &str,
-    new: &str,
-    tables: &BTreeMap<String, SqlTable>,
-) -> String {
-    let Some((_, _, query)) = parse_create_view(sql) else {
-        return sql.to_string();
-    };
-    let offset = query.as_ptr() as usize - sql.as_ptr() as usize;
+// Retain source spans and skip literals/comments when rewriting column references.
+fn sql_identifier_tokens(query: &str) -> Vec<(usize, usize, String)> {
     let mut tokens = Vec::new();
     let mut chars = query.char_indices().peekable();
     while let Some((start, ch)) = chars.next() {
@@ -20567,6 +20557,22 @@ fn rename_sql_view_column(
         let end = chars.peek().map_or(query.len(), |(index, _)| *index);
         tokens.push((start, end, name));
     }
+    tokens
+}
+
+// Keep source positions so renaming a bound column preserves literals and view declarations.
+fn rename_sql_view_column(
+    sql: &str,
+    table: &str,
+    old: &str,
+    new: &str,
+    tables: &BTreeMap<String, SqlTable>,
+) -> String {
+    let Some((_, _, query)) = parse_create_view(sql) else {
+        return sql.to_string();
+    };
+    let offset = query.as_ptr() as usize - sql.as_ptr() as usize;
+    let tokens = sql_identifier_tokens(query);
     let mut scopes = vec![0; tokens.len()];
     let mut stack = vec![0];
     let mut scope_count = 1;
@@ -22679,6 +22685,20 @@ fn cmd_sqlite3(args: &[String], stdin: &str, cwd: &str, fs: &dyn SafeBashFs) -> 
                         for col in &mut tbl.columns {
                             if col.eq_ignore_ascii_case(old_c) {
                                 *col = new_c.to_string();
+                            }
+                        }
+                        for check in &mut tbl.check_exprs {
+                            let tokens = sql_identifier_tokens(check);
+                            for (index, (start, end, name)) in tokens.iter().enumerate().rev() {
+                                if name.eq_ignore_ascii_case(old_c)
+                                    && !tokens.get(index + 1).is_some_and(|token| {
+                                        matches!(token.2.as_str(), "(" | ".")
+                                    })
+                                    && !(index > 0
+                                        && tokens[index - 1].2.eq_ignore_ascii_case("AS"))
+                                {
+                                    check.replace_range(*start..*end, new_c);
+                                }
                             }
                         }
                         for trigger in &mut triggers {

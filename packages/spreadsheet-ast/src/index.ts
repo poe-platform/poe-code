@@ -113,6 +113,8 @@ export interface Workbook {
   readonly names?: readonly NamedExpression[];
   readonly dateSystem?: "1900" | "1904";
   readonly calculationMode?: "automatic" | "manual";
+  /** False rounds cell values to their displayed precision before calculation. */
+  readonly fullPrecision?: boolean;
   /** Permit automatic label lookup outside declared label ranges. */
   readonly automaticLabelLookup?: boolean;
   readonly iteration?: {

@@ -627,3 +627,6 @@ mod editor_bond_cache_tests;
 #[cfg(test)]
 #[path = "spreadsheet/editor_page_number_tests.rs"]
 mod editor_page_number_tests;
+#[cfg(test)]
+#[path = "spreadsheet/editor_precision_tests.rs"]
+mod editor_precision_tests;

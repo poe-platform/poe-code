@@ -437,6 +437,74 @@ pub(in crate::commands) fn text(
     ))
 }
 
+pub(super) fn precision_as_displayed(n: f64, format: &str, work: &mut usize) -> Option<f64> {
+    use super::dates;
+    *work = work.checked_sub(format.len().checked_mul(32)?.checked_add(512)?)?;
+    let Ok(sections) = dates::sections(format, true) else {
+        return Some(n);
+    };
+    let Some((pattern, _)) = dates::select(&sections, n) else {
+        return Some(n);
+    };
+    let tokens = dates::tokens(pattern, work).ok()?;
+    if format_kind(&tokens, sections.first()?.currency) != FormatKind::Number
+        || pattern.eq_ignore_ascii_case("General")
+    {
+        return Some(n);
+    }
+    let parts: Vec<_> = tokens
+        .iter()
+        .filter(|t| !t.escaped)
+        .flat_map(|t| t.text.chars())
+        .collect();
+    let digit = |c: &char| matches!(c, '0' | '#' | '?');
+    let Some(last) = parts.iter().rposition(digit) else {
+        return Some(n);
+    };
+    // Fraction masks do not specify decimal precision.
+    if parts.contains(&'/') {
+        return Some(n);
+    }
+    let exponent = parts.iter().position(|c| matches!(c, 'E' | 'e'));
+    let mantissa = &parts[..exponent.unwrap_or(parts.len())];
+    let point = mantissa
+        .iter()
+        .position(|c| *c == '.')
+        .unwrap_or(mantissa.len());
+    let decimals = mantissa
+        .get(point + 1..)
+        .unwrap_or(&[])
+        .iter()
+        .filter(|c| digit(c))
+        .count() as i32;
+    let last_whole = mantissa[..point].iter().rposition(digit);
+    let scaling = parts
+        .iter()
+        .enumerate()
+        .filter(|(i, c)| {
+            **c == ',' && (*i > last || last_whole.is_some_and(|w| *i > w && *i < point))
+        })
+        .count() as i32;
+    let percent = parts.iter().filter(|c| **c == '%').count() as i32;
+    let shift = 2 * percent - 3 * scaling;
+    let decimals = if exponent.is_some() && n != 0. {
+        decimals - n.abs().log10().floor() as i32
+    } else {
+        decimals + shift
+    };
+    let scale = 10f64.powi(decimals);
+    let scaled = n * scale;
+    Some(if scale > 0. && scale.is_finite() && scaled.is_finite() {
+        if decimals >= 0 {
+            fixed(n.abs(), decimals as usize).parse::<f64>().ok()? * n.signum()
+        } else {
+            scaled.round() / scale
+        }
+    } else {
+        n
+    })
+}
+
 fn fixed(value: f64, precision: usize) -> String {
     // Round the native decimal input representation, not the slightly lower
     // binary value of numbers such as 1.005 and 2.675.

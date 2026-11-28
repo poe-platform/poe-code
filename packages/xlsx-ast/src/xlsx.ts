@@ -896,6 +896,7 @@ export async function readXlsx(bytes: Uint8Array | RangeSource, context: Capabil
       }
     }
     const book: Workbook = { sheets, names, dateSystem: boolean(attr(properties, "date1904")) || attr(properties, "date1904") === "on" ? "1904" : "1900",
+      ...(attr(calc, "fullPrecision") !== undefined ? { fullPrecision: !["0", "false", "off"].includes(attr(calc, "fullPrecision")!) } : {}),
       calculationMode: attr(calc, "calcMode") === "manual" ? "manual" : "automatic",
       ...(calc ? { iteration: { enabled: boolean(attr(calc, "iterate")), maximum: integer(attr(calc, "iterateCount"), 100), tolerance: number(attr(calc, "iterateDelta"), 0.001) } } : {}),
       ...(active ? { activeSheet: active.id } : {}), ...(view ? { view: { xlsx: data(view) } } : {}),
@@ -1403,7 +1404,7 @@ export function createXlsxStreamWriter(edition: "2006" | "2008"): NonNullable<Co
     await add("xl/workbook.xml", xml("workbook", { xmlns: namespace, "xmlns:r": relationships },
       xml("fileVersion", { lastEdited: 4, lowestEdited: 4, rupBuild: 3820 }) + xml("workbookPr", { date1904: book.dateSystem === "1904" ? 1 : 0 }) +
       protection.content + xml("bookViews", {}, xml("workbookView", { activeTab: active })) + xml("sheets", {}, sheetNodes.join("")) + (externalReferences ? xml("externalReferences", {}, externalReferences) : "") + xml("definedNames", {}, names) +
-      xml("calcPr", { calcMode: book.calculationMode === "manual" ? "manual" : "auto", iterate: book.iteration?.enabled === false ? 0 : 1,
+      xml("calcPr", { ...(book.fullPrecision === undefined ? {} : { fullPrecision: book.fullPrecision ? 1 : 0 }), calcMode: book.calculationMode === "manual" ? "manual" : "auto", iterate: book.iteration?.enabled === false ? 0 : 1,
         iterateCount: book.iteration?.maximum ?? 100, iterateDelta: book.iteration?.tolerance ?? 0.001 }) +
       (pivotCaches ? xml("pivotCaches", {}, pivotCaches) : "") +
       xml("webPublishing", { allowPng: 1, css: 0, ...(edition === "2006" ? { codePage: 1252 } : { characterSet: "UTF-8" }) })));

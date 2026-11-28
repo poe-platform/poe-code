@@ -310,6 +310,7 @@ pub struct Workbook {
     pub default_style: Option<Arc<Style>>,
     pub case_insensitive: bool,
     pub date1904: bool,
+    pub precision_as_displayed: bool,
     pub recalculate: bool,
     pub lookup_search: LookupSearch,
     pub lookup_substring: bool,
@@ -1507,6 +1508,7 @@ pub(in crate::commands) fn write_cells(
             pivot_caches = pivot_caches,
             names = names,
             date1904 = u8::from(workbook.date1904),
+            precision = if workbook.precision_as_displayed { " fullPrecision=\"0\"" } else { "" },
             iterate = u8::from(
                 workbook
                     .iteration

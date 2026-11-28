@@ -21,6 +21,30 @@ export function rounded(value: number, decimals: number): number {
   if (!Number.isFinite(Math.abs(value) * scale)) return value;
   return Math.sign(value) * Math.floor(Math.abs(value) * scale + .5) / scale;
 }
+export function precisionAsDisplayed(value: number, format: string, host: FormatHost): number {
+  let sections;
+  try { sections = parseFormatSections(format, host); }
+  catch (error) { if (error instanceof FormatSyntaxError) return value; throw error; }
+  const pattern = selectFormatSection(sections, value).section.pattern;
+  if (pattern.toLowerCase() === "general") return value;
+  const tokens = scanFormat(pattern, host).filter(token => !token.literal);
+  // Dates, times and fractions do not specify decimal precision.
+  if (tokens.some(token => "ymdhs/".includes(token.text.toLowerCase()))) return value;
+  const digit = (token: { text: string }) => "0#?".includes(token.text);
+  const last = tokens.reduce((last, token, index) => digit(token) ? index : last, -1);
+  if (last < 0) return value;
+  const exponent = tokens.findIndex(token => token.text.toLowerCase() === "e");
+  const mantissa = exponent < 0 ? tokens : tokens.slice(0, exponent);
+  const decimal = mantissa.findIndex(token => token.text === ".");
+  const point = decimal < 0 ? mantissa.length : decimal;
+  const places = mantissa.slice(point + 1).filter(digit).length;
+  const lastWhole = mantissa.slice(0, point).reduce((last, token, index) => digit(token) ? index : last, -1);
+  const scaling = tokens.filter((token, index) => token.text === "," && (index > last || index > lastWhole && index < point)).length;
+  const percent = tokens.filter(token => token.text === "%").length;
+  const decimals = exponent >= 0 && value !== 0
+    ? places - Math.floor(Math.log10(Math.abs(value))) : places + 2 * percent - 3 * scaling;
+  return Number(fixedNumber(value, decimals, false));
+}
 export function fixedNumber(value: number, decimals: number, grouping: boolean, decimalShift = 0): string {
   // Decimal printf rounds the binary64 input once. Pre-rounding with a
   // multiplication loses which side of a decimal halfway point it occupies.

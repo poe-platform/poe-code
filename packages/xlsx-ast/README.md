@@ -3,6 +3,8 @@
 Read and write XLSX workbooks using the shared spreadsheet model and explicit
 resource limits, cancellation and host capabilities. The implementation covers
 worksheet cells, formulas, styles, names, comments and workbook metadata.
+Excel’s “Set precision as displayed” setting survives saves; recalculation uses
+the rounded cell values for dependent formulas.
 XLSX export rejects imported worksheet drawings (including text boxes and charts)
 with an unsupported-feature error instead of saving a workbook that loses them.
 The same protection applies to extended (x14) data validation rules, including

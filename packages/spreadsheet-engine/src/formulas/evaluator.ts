@@ -1,3 +1,4 @@
+import { precisionAsDisplayed } from "../formatting/number-format.js";
 import { WORK_QUANTUM } from "../cooperative.js";
 import { functionDescriptors } from "./function-descriptors.js";
 import { snapshotRuntimeFunctions } from "./runtime-functions.js";
@@ -504,12 +505,17 @@ export function* recalculateWorkbookSteps(input: Workbook, context: CapabilityCo
       matrices.clear(); for (const [key, value] of savedMatrices) matrices.set(key, value);
     }
   }
+  function displayedPrecision(cell: Cell, value: CellValue): CellValue {
+    const format = cell.format ?? cellValueFormat(cell);
+    return book.fullPrecision === false && value.kind === "number" && format
+      ? { ...value, value: precisionAsDisplayed(value.value, format, { book, context, tick }) } : value;
+  }
   function calculate(cell: Cell, sheet: Sheet): CellValue {
     tick();
     const cached = results.get(cell); if (cached) return cached;
     if (cleared.has(cell)) return currentValues.get(cell) ?? cell.cachedResult ?? cell.value;
     if (!cell.formula || !pending.has(cell) && !tablePending.has(cell)) {
-      const value = cell.cachedResult ?? cell.value, format = cellValueFormat(cell);
+      const value = displayedPrecision(cell, cell.cachedResult ?? cell.value), format = cellValueFormat(cell);
       return value.kind === "number" && format !== undefined ? { ...value, format } : value;
     }
     if (visiting.has(cell)) {
@@ -536,7 +542,7 @@ export function* recalculateWorkbookSteps(input: Workbook, context: CapabilityCo
         if (!value) { onEvaluate?.(position); value = evaluate(node, position, Boolean(group)); if (group) matrices.set(key, value); }
         const output = group ? matrix(value) : undefined;
         const next = output ? output.rows[output.rows.length === 1 ? 0 : cell.row - position.row]?.[(output.rows[0]?.length ?? 0) === 1 ? 0 : cell.column - position.column] ?? error("#N/A") : scalar(value, position);
-        const nonempty = next.kind === "blank" && (value.kind === "range" || !functionEmptyValues.has(next) && !functionEmptyValues.has(value)) ? numericResult(0) : next;
+        const nonempty = displayedPrecision(cell, next.kind === "blank" && (value.kind === "range" || !functionEmptyValues.has(next) && !functionEmptyValues.has(value)) ? numericResult(0) : next);
         if (iterationRoot !== cell || !iterated.has(cell)) { result = nonempty; if (iterationRoot === cell) iterationRoot = undefined; break; }
         iterated.delete(cell);
         if (remaining-- <= 0) { iterationRoot = undefined; break; }
@@ -596,6 +602,10 @@ export function* recalculateWorkbookSteps(input: Workbook, context: CapabilityCo
     const original = originals.get(sheet.id)!.get(`${cell.row}:${cell.column}`);
     const result = results.get(cell);
     if (cellEvaluation && cell.formula && pending.has(cell) && !result) return { ...original ?? cell, formulaDirty: true };
+    if (!cell.formula && book.fullPrecision === false) {
+      const value = displayedPrecision(cell, cell.value);
+      return { ...original ?? cell, value };
+    }
     if (!result || !cell.formula || !pending.has(cell)) return original ?? cell;
     const { displayedText: ignoredDisplayedText, ...retained } = cell;
     // Function auto-formats apply to the expression result, not its operands.

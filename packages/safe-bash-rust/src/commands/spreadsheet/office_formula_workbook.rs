@@ -302,6 +302,12 @@ fn calculation<'a>(
                 let format = Format::import(format, &mut calc.work)?;
                 calc.formats.insert(position, format);
             }
+            if book.precision_as_displayed && cell.formula.is_none() {
+                let value = calc.displayed_precision(position, calc.values[&position].clone())?;
+                calc.values.insert(position, value.clone());
+                calc.results.insert(position, value);
+                missing.insert(position);
+            }
             if (recalculate || cell.value.is_none())
                 && let Some(source) = cell.openformula.as_ref().or(cell.formula.as_ref())
             {

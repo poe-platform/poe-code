@@ -372,6 +372,7 @@ export function snapshotWorkbook(book: Workbook, limits: WorkbookLimits, onWork?
     ["iteration", "view", "properties"]
   );
   checkImportedRecords(owned.unsupportedRecords);
+  optionalType(owned.fullPrecision, "boolean", "Invalid full precision setting");
   optionalType(owned.automaticLabelLookup, "boolean", "Invalid automatic label lookup setting");
   const ids = new Map<string, Sheet>();
   const names = new Set<string>();

@@ -1570,6 +1570,17 @@ impl<'a> Calculation<'a> {
         }
         Some(())
     }
+    fn displayed_precision(&mut self, coord: Coord, value: Value) -> Option<Value> {
+        if self.book.precision_as_displayed
+            && let Value::Number(n) = value
+            && let Some(format) = self.formats.get(&coord)
+        {
+            return Some(Value::Number(super::number_format::precision_as_displayed(
+                n, format.pattern, &mut self.work,
+            )?));
+        }
+        Some(value)
+    }
     fn cell(&mut self, coord: Coord, depth: usize) -> Option<Value> {
         self.tick(depth)?;
         if self.formula_sources.contains_key(&coord) || self.expressions.contains_key(&coord) {
@@ -1657,6 +1668,7 @@ impl<'a> Calculation<'a> {
                     }
                     value => value,
                 };
+                let next = self.displayed_precision(coord, next)?;
                 let extra = std::mem::replace(&mut self.extra_operands, extra_operands);
                 let next = match next {
                     Value::LiteralError(error) => Value::Error(error),
@@ -1722,6 +1734,7 @@ impl<'a> Calculation<'a> {
             });
         }
         let value = self.values.get(&coord).cloned().unwrap_or(Value::Blank);
+        let value = self.displayed_precision(coord, value)?;
         if matches!(value, Value::Blank | Value::Empty) {
             self.read_spill_range(coord, coord)?;
         }

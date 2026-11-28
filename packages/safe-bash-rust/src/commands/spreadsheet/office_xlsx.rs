@@ -1282,6 +1282,7 @@ fn read(
         .first()
         .is_some_and(|el| attr(el, "calcMode") == Some("manual"));
     if let Some(el) = calc.first() {
+        book.precision_as_displayed = matches!(attr(el, "fullPrecision"), Some("0" | "false" | "off"));
         book.iteration = Some(Iteration {
             enabled: matches!(attr(el, "iterate"), Some("1" | "true")),
             maximum: attr(el, "iterateCount")

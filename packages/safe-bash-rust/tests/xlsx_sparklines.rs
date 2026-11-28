@@ -3,6 +3,53 @@ use safe_bash_rust::commands::{codecs::parse_zip_archive, spreadsheet::Spreadshe
 const LIMIT: usize = 50_000_000;
 
 #[test]
+fn renaming_sparkline_source_preserves_trend_and_anchor() {
+    for name in ["Settled", "Owner's & settled"] {
+        let mut book = Spreadsheet::import_xlsx(
+            include_bytes!("fixtures/weekly-receipts-sparkline.xlsx"),
+            LIMIT,
+        )
+        .unwrap();
+        let values: Vec<_> = (1..=12)
+            .map(|c| book.display(1, 0, c, LIMIT).unwrap())
+            .collect();
+        book.rename_sheet(1, name, LIMIT).unwrap();
+        let saved = book.export_xlsx(LIMIT).unwrap();
+        let reopened = Spreadsheet::import_xlsx(&saved, LIMIT).unwrap();
+        let xml = reopened.sheets[0].sparkline_extensions.as_ref().unwrap();
+        let expected = if name == "Settled" {
+            "Settled!B1:M1"
+        } else {
+            "'Owner''s &amp; settled'!B1:M1"
+        };
+        assert!(xml.contains(expected), "{xml}");
+        assert!(!xml.contains("Receipts!"), "{xml}");
+        assert!(xml.contains(">A2</"), "{xml}");
+        assert!(xml.contains("rgb=\"FFDB11BD\""), "{xml}");
+        assert_eq!(
+            values,
+            (1..=12)
+                .map(|c| reopened.display(1, 0, c, LIMIT).unwrap())
+                .collect::<Vec<_>>()
+        );
+    }
+}
+
+#[test]
+fn deleting_sparkline_source_marks_reference_missing() {
+    let mut book = Spreadsheet::import_xlsx(
+        include_bytes!("fixtures/weekly-receipts-sparkline.xlsx"),
+        LIMIT,
+    )
+    .unwrap();
+    book.delete_sheet(1, LIMIT).unwrap();
+    let xml = book.sheets[0].sparkline_extensions.as_ref().unwrap();
+    assert!(xml.contains("#REF!"), "{xml}");
+    assert!(!xml.contains("Receipts!"), "{xml}");
+    assert!(xml.contains(">A2</"), "{xml}");
+}
+
+#[test]
 fn saving_report_preserves_sparkline_and_source_values() {
     // Reduced from LibreOffice sc/qa/unit/data/xlsx/Sparklines.xlsx.
     let input = include_bytes!("fixtures/libreoffice-sparkline.xlsx");

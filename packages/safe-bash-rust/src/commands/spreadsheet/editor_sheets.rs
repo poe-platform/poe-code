@@ -332,6 +332,16 @@ impl Spreadsheet {
             }
         }
         let mut drawing_work = limit / 4;
+        for (sheet, source_sheet) in next.sheets.iter_mut().enumerate() {
+            if replacement.is_none() && sheet == changed {
+                continue;
+            }
+            if let Some(source) = &mut source_sheet.sparkline_extensions {
+                *source = rewrite_sparklines(source, &mut drawing_work, |formula| {
+                    rewrite(formula, None, sheet, (0, 0), false)
+                })?;
+            }
+        }
         for (&sheet, drawing) in &mut next.options.drawings {
             if replacement.is_none() && sheet == changed {
                 continue;
@@ -343,4 +353,62 @@ impl Spreadsheet {
         next.options.formula_origins.clear();
         Ok(next)
     }
+}
+
+fn rewrite_sparklines(
+    source: &str,
+    work: &mut usize,
+    mut rewrite: impl FnMut(&str) -> Result<String, String>,
+) -> Result<String, String> {
+    use crate::commands::structured::{
+        serialize_xml_pretty,
+        xml::{self, Node},
+    };
+    const LIMIT: &str = "Sheet change exceeds its sparkline limit";
+    *work = work
+        .checked_sub(source.len().checked_mul(64).ok_or(LIMIT)?)
+        .ok_or(LIMIT)?;
+    let mut nodes = xml::parse(source, None, None)?.nodes;
+    let mut pending: Vec<_> = nodes.iter_mut().collect();
+    let mut changed = false;
+    while let Some(node) = pending.pop() {
+        let Node::Element(element) = node else {
+            continue;
+        };
+        if element.namespace == "http://schemas.microsoft.com/office/excel/2006/main"
+            && element.tag.rsplit(':').next() == Some("f")
+        {
+            let formula: String = element
+                .children
+                .iter()
+                .filter_map(|node| match node {
+                    Node::Text(text, _) | Node::Cdata(text) => Some(text.as_str()),
+                    _ => None,
+                })
+                .collect();
+            let updated = rewrite(&formula)?;
+            if updated != formula {
+                element.children = vec![Node::Text(updated, None)];
+                element.self_closing = false;
+                changed = true;
+            }
+        }
+        pending.extend(element.children.iter_mut());
+    }
+    if !changed {
+        return Ok(source.to_owned());
+    }
+    let mut output = xml::EncodedOutput {
+        bytes: Vec::new(),
+        encoding: None,
+        limit: *work,
+    };
+    for node in &nodes {
+        if let Node::Element(element) = node {
+            serialize_xml_pretty(element, false, false, xml::Escaping::Unicode, &mut output)
+                .map_err(|_| LIMIT)?;
+        }
+    }
+    *work = work.checked_sub(output.bytes.len()).ok_or(LIMIT)?;
+    String::from_utf8(output.bytes).map_err(|_| LIMIT.into())
 }

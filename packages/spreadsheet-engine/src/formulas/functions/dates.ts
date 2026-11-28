@@ -122,7 +122,10 @@ export const dateFunctions: Readonly<Record<string, FunctionImplementation>> = {
   },
   DATEVALUE: (a, h) => { const n = numberArg(a, 0, h); return numericResult(n >= 2147483647 || n < -2147483648 ? 2147483647 : Math.floor(n + 0.5 / 86400)); },
   TIMEVALUE: (a, h) => { const n = numberArg(a, 0, h); return numericResult(n - Math.trunc(n)); },
-  TIME: (a, h) => { const hour = numberArg(a, 0, h) % 24, minute = numberArg(a, 1, h), second = numberArg(a, 2, h); const n = (hour * 3600 + minute * 60 + second) / 86400; return hour < 0 || minute < 0 || second < 0 ? error("#NUM!") : numericResult(n - Math.floor(n)); },
+  TIME: (a, h) => {
+    const seconds = numberArg(a, 0, h) * 3600 + numberArg(a, 1, h) * 60 + numberArg(a, 2, h);
+    return seconds < 0 ? error("#NUM!") : numericResult((seconds % 86400) / 86400);
+  },
   "ODF.TIME": (a, h) => numericResult((numberArg(a, 0, h) * 3600 + numberArg(a, 1, h) * 60 + numberArg(a, 2, h)) / 86400),
   NOW: (_a, h) => numericResult(dateSerial(localNow(h).time, h)),
   TODAY: (_a, h) => numericResult(Math.floor(dateSerial(localNow(h).time, h))),

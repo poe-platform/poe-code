@@ -20,6 +20,10 @@ it.each([
   ["=DAYS(DATE(1900,3,1),DATE(1900,2,28))", 1],
   ["=NETWORKDAYS(DATE(2024,1,1),DATE(2024,1,7))", 5],
   ["=WORKDAY(DATE(2024,1,5),1)", 45299], ["=TIME(25,0,0)", 1 / 24],
+  ["=TIME(12,-2,10)", 43090 / 86400], ["=TIME(12,0,-110)", 43090 / 86400],
+  ["=TIME(-1,120,10)", 3610 / 86400], ["=TIME(24,-2,10)", 86290 / 86400],
+  ["=TIME(36,-2,10)", 43090 / 86400], ["=TIME(-24,1440,0)", 0],
+  ["=TIME(0,0,86400)", 0], ["=TIME(1,-60,0)", 0],
   ["=ODF.TIME(-1,0,0)", -1 / 24], ["=ISOWEEKNUM(DATE(2021,1,1))", 53],
   ["=EASTERSUNDAY(2024)", 45382], ["=HDATE_YEAR(2024,1,1)", 5784],
   ["=PV(0,10,-100)", 1000], ["=FV(0,10,-100)", 1000], ["=PMT(0,10,1000)", -100],
@@ -47,3 +51,9 @@ it.each([
   ["=ODDFPRICE(DATE(2024,1,1),DATE(2025,1,1),DATE(2024,1,1),DATE(2024,7,1),.1,.1,100,2,0)", 100],
   ["=ODDFYIELD(DATE(2024,1,1),DATE(2025,1,1),DATE(2024,1,1),DATE(2024,7,1),.1,100,100,2,0)", .1]
 ] as const)("calculates coupon/amortization case %s", (formula, value) => expect(calculate(formula)).toEqual({ kind: "number", value: expect.closeTo(value, 10) }));
+
+it.each(["=TIME(0,-1,0)", "=TIME(0,0,-1)", "=TIME(-1,0,0)", "=TIME(-25,120,0)"])(
+  "rejects a negative combined time in %s", formula => {
+    expect(calculate(formula)).toEqual({ kind: "error", value: "#NUM!" });
+  }
+);

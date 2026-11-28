@@ -110,6 +110,7 @@ struct YqDocMeta {
 struct YqDocuments<'a> {
     docs: &'a [YqDocMeta],
     next: Cell<usize>,
+    output_counts: RefCell<Vec<usize>>,
 }
 
 impl<'a> JqScope<'a> {
@@ -1478,6 +1479,7 @@ fn cmd_jq_core(
             return err_out("", 1);
         }
         let mut invocation_last = None;
+        let mut output_count = 0;
         let emitted = visit_jq(&filter_str, &input_val, &vars, &mut |r| {
             if raw_output0
                 && !ascii_output
@@ -1533,8 +1535,12 @@ fn cmd_jq_core(
             if !input.publish_staged(1, &mut out) {
                 return Err(JqFault::Halt(1, String::new()));
             }
+            output_count += 1;
             Ok(ControlFlow::Continue(()))
         });
+        if let Some(yq) = yq {
+            yq.output_counts.borrow_mut().push(output_count);
+        }
         stderr.push_str(&std::mem::take(&mut inputs.borrow_mut().warnings));
         if let Some(e) = inputs.borrow_mut().file_error.take() {
             terminal = diagnostic(&e);
@@ -5469,6 +5475,7 @@ fn cmd_yq(
     let yq = YqDocuments {
         docs: &doc_metas,
         next: Cell::new(0),
+        output_counts: RefCell::new(Vec::new()),
     };
     let outcome = cmd_jq_core(
         &jq_args,
@@ -5603,7 +5610,26 @@ fn cmd_yq(
             }
         }
         let joined = if yaml_docs.len() > 1 && !collects_array && !no_doc {
-            yaml_docs.join("---\n")
+            let counts = yq.output_counts.borrow();
+            let mut origins = counts
+                .iter()
+                .enumerate()
+                .flat_map(|(index, &count)| std::iter::repeat_n(index, count));
+            let mut previous = None;
+            let mut joined = String::new();
+            for (index, doc) in yaml_docs.iter().enumerate() {
+                let origin = if eval_all {
+                    index
+                } else {
+                    origins.next().unwrap_or(index)
+                };
+                if previous.is_some_and(|previous| previous != origin) {
+                    joined.push_str("---\n");
+                }
+                joined.push_str(doc);
+                previous = Some(origin);
+            }
+            joined
         } else {
             yaml_docs.join("")
         };

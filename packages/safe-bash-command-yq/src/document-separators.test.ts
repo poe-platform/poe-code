@@ -1,0 +1,26 @@
+import assert from "node:assert/strict";
+import test from "node:test";
+import { createMemoryFileSystem } from "@poe-code/safe-fs/core";
+import { createCommandArguments, toByteSource } from "safe-bash-contracts";
+import { createYqCommand } from "./index.js";
+
+for (const [input, args, expected] of [
+  ["[true, false]\n", ["any, all"], "true\nfalse\n"],
+  ["a: 1\nb: 2\n", [".a, .b"], "1\n2\n"],
+  ["a: 1\n---\na: 2\n", [".a, .a"], "1\n1\n---\n2\n2\n"],
+  ["a: 1\n---\na: 2\n", ["-N", ".a, .a"], "1\n1\n2\n2\n"],
+  ["a: 1\n---\na: 2\n", ["-ojson", ".a, .a"], "1\n1\n2\n2\n"],
+  ["a: 1\n---\na: 2\n", ["select(.a == 2) | (.a, .a)"], "2\n2\n"],
+  ["a: 1\n---\na: 2\n", ["[.a]"], "- 1\n- 2\n"],
+  ["a: 1\n---\na: 2\n", ["eval-all", ".a, .a"], "1\n---\n2\n---\n1\n---\n2\n"],
+] as const) test(`yq retains source document boundaries for ${args.join(" ")}`, async () => {
+  let stdout = "", stderr = "";
+  const result = await createYqCommand().execute({
+    command: "yq", ...createCommandArguments([...args]), cwd: "/", env: {},
+    fs: createMemoryFileSystem(), stdin: toByteSource(input), signal: new AbortController().signal,
+    stdout: { async write(bytes) { stdout += new TextDecoder().decode(bytes); } },
+    stderr: { async write(bytes) { stderr += new TextDecoder().decode(bytes); } },
+  });
+  assert.equal(result.exitCode, 0, stderr);
+  assert.equal(stdout, expected);
+});

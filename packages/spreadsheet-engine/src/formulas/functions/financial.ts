@@ -162,8 +162,8 @@ export const financialFunctions: Readonly<Record<string, FunctionImplementation>
     const n = Math.trunc(numberArg(a, 0, h)), pmt = numberArg(a, 1, h), pv = numberArg(a, 2, h), fv = numberArg(a, 3, h), t = numberArg(a, 4, h) === 0 ? 0 : 1;
     if (n <= 0) return error("#NUM!");
     const limit = Math.min(1e10, Math.pow(Number.MAX_VALUE / 1e10, 1 / n) - 1), guess = numberArg(a, 5, h, .1);
-    const solve = new FinancialGoalSeek(r => r > -1 && r !== 0 ? pv * growth(r, n) + pmt * (1 + r * t) * annuity(r, n) + fv : NaN, h, -limit, limit,
-      r => r > -1 && r !== 0 ? -pmt * annuity(r, n) / r + growth(r, n - 1) * n * (pv + pmt * (t + 1 / r)) : NaN);
+    const solve = new FinancialGoalSeek(r => r > -1 ? pv * growth(r, n) + pmt * (1 + r * t) * annuity(r, n) + fv : NaN, h, -limit, limit,
+      r => r === 0 ? n * pv + pmt * n * (t + (n - 1) / 2) : r > -1 ? -pmt * annuity(r, n) / r + growth(r, n - 1) * n * (pv + pmt * (t + 1 / r)) : NaN);
     if (solve.newton(guess)) return numericResult(solve.root);
     for (let factor = 2; !solve.bracketed && factor < 100; factor *= 2) { solve.point(guess * factor); solve.point(guess / factor); }
     return numericResult(solve.bisect() ? solve.root : NaN);

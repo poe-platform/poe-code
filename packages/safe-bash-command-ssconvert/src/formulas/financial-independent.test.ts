@@ -20,6 +20,10 @@ it.each([
   ["=SYD(100,0,2,4)", -100 / 3],
   ["=IRR({-100;200100},2000)", 2000],
   ["=RATE(1,0,-100,200100)", 2000],
+  ["=RATE(48,-200,8000,0,0,0)", .0077014724882],
+  ["=RATE(1,0,-100,100,0,0)", 0],
+  ["=RATE(1,0,-100,90,0,0)", -.1],
+  ["=RATE(2,-100,180,0,1,0)", .25],
   ["=IRR({-100;50})", -.5]
 ] as const)("matches independent source case %s", (formula, value) => {
   expect(calculate(formula)).toEqual({ kind: "number", value: expect.closeTo(value, 10) });
@@ -27,7 +31,6 @@ it.each([
 it.each([
   ["=IRR({-100;200100})", "#NUM!"],
   ["=RRI(0,100,110)", "#DIV/0!"], ["=RRI(1,0,110)", "#DIV/0!"],
-  ["=RATE(1,0,-100,100,0,0)", "#NUM!"],
   ["=PRICE(DATE(2024,1,1),DATE(2025,1,1),.1,-.1,100,2,0)", "#NUM!"]
 ] as const)("matches independent source error %s", (formula, value) => {
   expect(calculate(formula)).toEqual({ kind: "error", value });

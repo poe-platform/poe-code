@@ -28825,13 +28825,6 @@ fn exec_sql_aggregate_select(
                     eval_sql_group_expr(expression, &aggregate_columns, &frame, tables, 0)?
                 } else if fn_up.starts_with("ROW_NUMBER(") {
                     (pos + 1).to_string()
-                } else if fn_up.starts_with("CUME_DIST(") || fn_up.starts_with("PERCENT_RANK(") {
-                    sql_window_distribution(
-                        &p_indices,
-                        pos,
-                        fn_up.starts_with("CUME_DIST("),
-                        cmp_rows,
-                    )
                 } else if fn_up.starts_with("DENSE_RANK(") {
                     cur_dense.to_string()
                 } else if fn_up.starts_with("CUME_DIST(") || fn_up.starts_with("PERCENT_RANK(") {

@@ -287,3 +287,21 @@ fn invalid_definitions_and_exhausted_budgets_fail_without_partial_results() {
         assert!(set_chart_kind(&invalid, ChartKind::Area, &mut { LIMIT }).is_err());
     }
 }
+
+#[test]
+fn horizontal_value_error_bars_follow_values_when_converting_to_scatter() {
+    let xml = source(include_bytes!("fixtures/charts/chart_bar01.xlsx")).replace(
+        "<c:cat>",
+        "<c:errBars><c:errDir val=\"x\"/><c:errBarType val=\"both\"/><c:errValType val=\"fixedVal\"/><c:val val=\"2\"/></c:errBars><c:cat>",
+    );
+    assert_eq!(xml.matches("<c:errDir val=\"x\"/>").count(), 2);
+    let converted = set_chart_kind(&xml, ChartKind::Scatter, &mut { LIMIT }).unwrap();
+    // The original horizontal value axis becomes the scatter Y axis, while
+    // categories become X. Errors must stay attached to the measured values.
+    assert_eq!(converted.matches("<c:errDir val=\"y\"/>").count(), 2);
+    assert!(!converted.contains("<c:errDir val=\"x\"/>"));
+    assert_eq!(
+        structure(&set_chart_kind(&converted, ChartKind::Bar, &mut { LIMIT }).unwrap()),
+        structure(&xml)
+    );
+}

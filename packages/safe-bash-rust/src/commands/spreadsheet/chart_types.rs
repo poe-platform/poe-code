@@ -217,7 +217,7 @@ fn series(
         if let Node::Element(error) = child
             && error.namespace == CHART
             && local(error) == "errBars"
-            && kind != ChartKind::Scatter
+            && (kind != ChartKind::Scatter || horizontal(old))
         {
             value(error, "errDir", if horizontal(kind) { "x" } else { "y" });
         }

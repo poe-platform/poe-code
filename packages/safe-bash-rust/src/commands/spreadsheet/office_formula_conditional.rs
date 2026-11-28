@@ -267,12 +267,8 @@ impl Calculation<'_> {
         for criterion in criteria {
             blank_matches &= criterion.matches(&Value::Blank, &mut self.work)?;
         }
-        if blank_matches && area > offsets.len() as u64 {
-            if counts {
-                count = area - offsets.len() as u64;
-            }
-            minimum = 0.;
-            maximum = 0.;
+        if counts && blank_matches && area > offsets.len() as u64 {
+            count = area - offsets.len() as u64;
         }
         for &(row, col) in offsets {
             self.tick(depth)?;
@@ -295,7 +291,6 @@ impl Calculation<'_> {
             let n = match value {
                 Value::Number(n) => n,
                 Value::Error(e) | Value::LiteralError(e) => return Some(Value::Error(e)),
-                Value::Blank | Value::Empty if !average => 0.,
                 _ => continue,
             };
             count += 1;

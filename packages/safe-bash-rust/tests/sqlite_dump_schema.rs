@@ -22,6 +22,45 @@ fn python(script: &str, input: &[u8]) -> Vec<u8> {
 }
 
 #[test]
+fn dump_restores_null_values() {
+    let source = python(
+        r#"
+import sqlite3, sys
+c = sqlite3.connect(':memory:')
+c.executescript('''
+CREATE TABLE invoices(id INTEGER, paid INTEGER, note TEXT);
+INSERT INTO invoices VALUES(1,NULL,'NULL'),(2,0,''),(3,1,'O''Brien');
+''')
+sys.stdout.buffer.write(c.serialize())
+"#,
+        &[],
+    );
+    let vfs = Arc::new(MemoryVfs::new());
+    vfs.write_file("/db", &source).unwrap();
+    let mut shell = Shell::new(
+        vfs,
+        ShellOptions {
+            mode: BackendMode::NativeOnly,
+            cwd: Some("/".into()),
+            ..ShellOptions::default()
+        },
+    );
+    let dump = shell.exec("sqlite3 /db .dump").unwrap();
+    assert_eq!(dump.exit_code, 0, "{}", dump.stderr);
+    python(
+        r#"
+import sqlite3, sys
+c = sqlite3.connect(':memory:')
+c.executescript(sys.stdin.read())
+assert c.execute('SELECT count(*),sum(paid IS NULL) FROM invoices').fetchone() == (3,1)
+assert c.execute('SELECT * FROM invoices ORDER BY id').fetchall() == [(1,None,'NULL'),(2,0,''),(3,1,"O'Brien")]
+assert c.execute('PRAGMA integrity_check').fetchall() == [('ok',)]
+"#,
+        dump.stdout.as_bytes(),
+    );
+}
+
+#[test]
 fn dump_restores_schema_objects_after_data() {
     for populated in [false, true] {
         let source = python(

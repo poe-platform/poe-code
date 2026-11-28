@@ -22574,7 +22574,9 @@ fn cmd_sqlite3(args: &[String], stdin: &str, cwd: &str, fs: &dyn SafeBashFs) -> 
                     let vals: Vec<String> = r
                         .iter()
                         .map(|c| {
-                            if let Some(hex) = c.strip_prefix(SQL_BLOB_PREFIX) {
+                            if c == SQL_NULL {
+                                "NULL".to_string()
+                            } else if let Some(hex) = c.strip_prefix(SQL_BLOB_PREFIX) {
                                 format!("X'{hex}'")
                             } else if !tbl.imported_csv && c.parse::<f64>().is_ok() {
                                 c.clone()

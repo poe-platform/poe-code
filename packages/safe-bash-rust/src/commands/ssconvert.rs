@@ -57,6 +57,11 @@ pub(super) fn append_sheets(
         .iter()
         .map(|s| case_fold::sheet_key(&s.name))
         .collect::<std::collections::BTreeSet<_>>();
+    let original_names = incoming
+        .sheets
+        .iter()
+        .map(|s| s.name.clone())
+        .collect::<Vec<_>>();
     let mut changes = std::collections::BTreeMap::new();
     for sheet in &mut incoming.sheets {
         let old = sheet.name.clone();
@@ -89,6 +94,13 @@ pub(super) fn append_sheets(
         occupied.insert(case_fold::sheet_key(&sheet.name));
     }
     if !changes.is_empty() {
+        let mapping = original_names
+            .iter()
+            .map(|name| {
+                let renamed = changes.get(&case_fold::sheet_key(name)).unwrap_or(name);
+                (name.as_str(), Some(renamed.as_str()))
+            })
+            .collect::<Vec<_>>();
         let names = incoming
             .sheets
             .iter()
@@ -133,16 +145,11 @@ pub(super) fn append_sheets(
                     .map(|n| &mut n.expression),
             )
         {
-            let input = format!("msoxl:={source}");
-            if let Some(parsed) =
-                formula::convert(true, &input, false, work, true).map_err(str::to_owned)?
-            {
-                let canonical = parsed
-                    .native_xlsx(&names, &mut work)
-                    .map_err(str::to_owned)?;
-                *source =
-                    formula::rename(&canonical, &changes, &mut work).map_err(str::to_owned)?;
-            }
+            // These are Excel formulas; Gnumeric parsing changes their quoting.
+            *source =
+                crate::commands::spreadsheet::map_sheet_references(source, &mapping, &mut work)
+                    .ok_or("document exceeds byte limit")?
+                    .0;
         }
         for source in incoming
             .sheets

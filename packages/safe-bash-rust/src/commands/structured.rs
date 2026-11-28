@@ -23955,7 +23955,11 @@ fn sql_foreign_key_satisfied(
         .get(resolve_sql_table_name(tables, &fk.parent_table))
         .is_some_and(|parent| {
             let parent_indices: Option<Vec<_>> = if fk.parent_col.is_empty() {
-                Some(vec![0])
+                parent
+                    .primary_key_cols
+                    .iter()
+                    .map(|col| find_sql_col(&parent.columns, col))
+                    .collect()
             } else {
                 split_top_level_comma(&fk.parent_col)
                     .into_iter()

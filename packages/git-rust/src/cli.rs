@@ -5755,10 +5755,11 @@ fn apply_unified_patch(
         None
     };
     let mut index_changes = Vec::new();
-    let mut changes = std::collections::BTreeMap::<String, Option<String>>::new();
+    let mut changes = std::collections::BTreeMap::<String, Option<(Vec<u8>, u32)>>::new();
     let mut paths = std::collections::BTreeSet::new();
     let mut old_path: Option<String> = None;
     let mut new_path: Option<String> = None;
+    let mut modes = (None, None);
     let mut hunks: Vec<Vec<String>> = Vec::new();
     let mut current_hunk: Vec<String> = Vec::new();
     let mut stat_lines: Vec<String> = Vec::new();
@@ -5767,6 +5768,7 @@ fn apply_unified_patch(
                       old_p: &Option<String>,
                       new_p: &Option<String>,
                       hunks: &[Vec<String>],
+                      modes: (Option<u32>, Option<u32>),
                       stat_lines: &mut Vec<String>,
                       paths: &mut std::collections::BTreeSet<String>|
      -> Result<(), String> {
@@ -5814,7 +5816,10 @@ fn apply_unified_patch(
         }
         let full_path = join(&[repo_root, rel]);
         let source = if reverse { new_p } else { old_p };
-        if source.is_none() && !cached
+        let destination = if reverse { old_p } else { new_p };
+        let source_rel = source.as_deref().unwrap_or(rel);
+        let source_path = join(&[repo_root, source_rel]);
+        if source != destination && destination.is_some() && !cached
             && changes.get(&full_path).map_or_else(
                 || fs.lstat(&full_path).is_ok(), Option::is_some,
             )
@@ -5823,8 +5828,11 @@ fn apply_unified_patch(
         }
         let mut mode = 0o100644;
         let body = if let Some(index) = &index {
-            let entry = index.entries_map().get(rel);
-            if index.unmerged_paths().iter().any(|path| path == rel) {
+            let entry = index.entries_map().get(source_rel);
+            if source != destination && destination.is_some() && index.entries_map().contains_key(rel) {
+                return Err(format!("{rel}: already exists in index"));
+            }
+            if index.unmerged_paths().iter().any(|path| path == source_rel) {
                 return Err(format!("{rel}: is unmerged"));
             }
             if source.is_some() != entry.is_some() {
@@ -5838,23 +5846,43 @@ fn apply_unified_patch(
                 None
             };
             if !cached {
-                let stats = fs.lstat(&full_path).ok();
+                let stats = fs.lstat(&source_path).ok();
                 let working = if stats.as_ref().is_some_and(|s| s.is_symbolic_link()) {
-                    fs.readlink(&full_path).ok()
+                    fs.readlink(&source_path).ok()
                 } else {
-                    fs.read(&full_path)
+                    fs.read(&source_path)
                 };
                 if working != bytes || stats.as_ref().map(|s| crate::utils::normalize_mode(s.mode)) != entry.map(|e| e.mode) {
                     return Err(format!("{rel}: does not match index"));
                 }
             }
-            bytes.map(|bytes| String::from_utf8_lossy(&bytes).into_owned())
+            bytes
+        } else if source.is_none() {
+            None
         } else {
-            changes.get(&full_path).cloned().unwrap_or_else(|| fs.read_str(&full_path))
+            let file = changes.get(&source_path).cloned().unwrap_or_else(|| {
+                let stats = fs.lstat(&source_path).ok()?;
+                let bytes = if stats.is_symbolic_link() {
+                    fs.readlink(&source_path).ok()?
+                } else {
+                    fs.read(&source_path)?
+                };
+                Some((bytes, crate::utils::normalize_mode(stats.mode)))
+            });
+            file.map(|(bytes, source_mode)| { mode = source_mode; bytes })
         };
-        let mut lines: Vec<String> = body
-            .map(|s| s.split_inclusive('\n').map(ToString::to_string).collect())
-            .unwrap_or_default();
+        if source.is_some() && body.is_none() {
+            return Err(format!("{source_rel}: does not exist"));
+        }
+        mode = (if reverse { modes.0 } else { modes.1 }).unwrap_or(mode);
+        let body = body.unwrap_or_default();
+        let mut lines: Vec<String> = if hunks.is_empty() {
+            Vec::new()
+        } else {
+            std::str::from_utf8(&body)
+                .map_err(|_| format!("{source_rel}: cannot apply text hunks to non-UTF-8 data"))?
+                .split_inclusive('\n').map(ToString::to_string).collect()
+        };
 
         let mut offset = 0isize;
         for hunk in hunks {
@@ -5903,24 +5931,23 @@ fn apply_unified_patch(
                 return Err(format!("patch failed: {rel} does not match context"));
             }
         }
+        let new_body = if hunks.is_empty() { body } else { lines.concat().into_bytes() };
+        if destination.is_none() && !new_body.is_empty() {
+            return Err(format!("{source_rel}: deletion patch leaves content"));
+        }
         if apply {
-            let is_delete = if reverse {
-                old_p.is_none()
-            } else {
-                new_p.is_none()
-            };
-            if is_delete && lines.is_empty() {
+            if source != destination && let Some(source_rel) = source {
                 if index.is_some() {
-                    index_changes.push((rel.to_string(), None, mode));
+                    index_changes.push((source_rel.clone(), None, mode));
                 } else {
-                    changes.insert(full_path, None);
+                    changes.insert(source_path, None);
                 }
-            } else {
-                let new_body = lines.concat();
+            }
+            if destination.is_some() {
                 if index.is_some() {
                     index_changes.push((rel.to_string(), Some(new_body), mode));
                 } else {
-                    changes.insert(full_path, Some(new_body));
+                    changes.insert(full_path, Some((new_body, mode)));
                 }
             }
         }
@@ -5937,10 +5964,30 @@ fn apply_unified_patch(
             if !current_hunk.is_empty() {
                 hunks.push(std::mem::take(&mut current_hunk));
             }
-            flush_file(fs, &old_path, &new_path, &hunks, &mut stat_lines, &mut paths)?;
+            flush_file(fs, &old_path, &new_path, &hunks, modes, &mut stat_lines, &mut paths)?;
             hunks.clear();
+            modes = (None, None);
+            let header = raw_line.strip_prefix("diff --git a/")
+                .and_then(|header| header.split_once(" b/"))
+                .ok_or("unsupported diff paths")?;
+            old_path = Some(join(&[directory, header.0]));
+            new_path = Some(join(&[directory, header.1]));
+        } else if raw_line.starts_with("copy from ") || raw_line.starts_with("copy to ") {
+            return Err("copy patches are not supported".to_string());
+        } else if let Some(path) = raw_line.strip_prefix("rename from ") {
+            old_path = Some(join(&[directory, path]));
+        } else if let Some(path) = raw_line.strip_prefix("rename to ") {
+            new_path = Some(join(&[directory, path]));
+        } else if let Some(mode) = raw_line.strip_prefix("old mode ") {
+            modes.0 = Some(u32::from_str_radix(mode, 8).map_err(|_| "invalid old mode")?);
+        } else if let Some(mode) = raw_line.strip_prefix("new mode ") {
+            modes.1 = Some(u32::from_str_radix(mode, 8).map_err(|_| "invalid new mode")?);
+        } else if let Some(mode) = raw_line.strip_prefix("new file mode ") {
             old_path = None;
+            modes.1 = Some(u32::from_str_radix(mode, 8).map_err(|_| "invalid new file mode")?);
+        } else if let Some(mode) = raw_line.strip_prefix("deleted file mode ") {
             new_path = None;
+            modes.0 = Some(u32::from_str_radix(mode, 8).map_err(|_| "invalid deleted file mode")?);
         } else if let Some(rest) = raw_line.strip_prefix("--- ").filter(|_| current_hunk.is_empty()) {
             let p = rest.trim();
             old_path = if p == "/dev/null" {
@@ -5977,10 +6024,16 @@ fn apply_unified_patch(
     if !current_hunk.is_empty() {
         hunks.push(current_hunk);
     }
-    flush_file(fs, &old_path, &new_path, &hunks, &mut stat_lines, &mut paths)?;
+    flush_file(fs, &old_path, &new_path, &hunks, modes, &mut stat_lines, &mut paths)?;
     for (path, body) in changes {
         match body {
-            Some(body) => fs.write_str(&path, &body),
+            Some((body, mode)) => {
+                if mode == 0o120000 {
+                    fs.writelink(&path, &body).map_err(|error| error.message)?;
+                } else {
+                    fs.write_with_mode(&path, &body, mode);
+                }
+            }
             None => { let _ = fs.rm(&path); }
         }
     }
@@ -5988,7 +6041,7 @@ fn apply_unified_patch(
         crate::GitIndexManager::acquire(fs, gitdir, |index| {
             for (path, body, mode) in &index_changes {
                 if let Some(body) = body {
-                    let oid = write_blob(fs, gitdir, body.as_bytes())?;
+                    let oid = write_blob(fs, gitdir, body)?;
                     let stats = crate::fs::FileStat {
                         kind: crate::fs::NodeKind::File,
                         mode: *mode, size: body.len() as u64,
@@ -6008,9 +6061,9 @@ fn apply_unified_patch(
                 let full_path = join(&[repo_root, &path]);
                 if let Some(body) = body {
                     if mode == 0o120000 {
-                        fs.writelink(&full_path, body.as_bytes()).map_err(|error| error.message)?;
+                        fs.writelink(&full_path, &body).map_err(|error| error.message)?;
                     } else {
-                        fs.write_with_mode(&full_path, body.as_bytes(), mode);
+                        fs.write_with_mode(&full_path, &body, mode);
                     }
                 } else {
                     let _ = fs.rm(&full_path);

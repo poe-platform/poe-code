@@ -18,3 +18,6 @@ Rendering regressions additionally use the unchanged `chart_area01.xlsx`,
 Chart-authoring tests port the corresponding XlsxWriter comparison cases,
 including the unchanged `chart_bar09.xlsx` and `chart_bar10.xlsx` stacked-bar
 fixtures. They compare Office XML, live SVG output, and Excel round trips.
+
+Chart-inspector and title-editing tests additionally retain the original
+`chart_bar06.xlsx` and `chart_bar07.xlsx` literal/linked title and axis cases.

@@ -17,12 +17,15 @@ mod anchor_api;
 mod objects;
 #[path = "chart_authoring.rs"]
 mod authoring;
+#[path = "chart_inspection.rs"]
+mod inspection;
 #[path = "drawing_anchors.rs"]
 mod anchors;
 #[path = "drawing_render.rs"]
 mod render;
 pub use anchor_api::{DrawingAnchor, DrawingMarker};
 pub use authoring::{ChartDefinition, ChartKind, ChartSeries};
+pub use inspection::{ChartInfo, ChartSource, ChartSourceRole, inspect_chart, set_chart_title};
 pub use render::RenderedChart;
 
 /// One worksheet drawing part and its chart relationships. Keeping the full

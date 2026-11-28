@@ -51,6 +51,30 @@ fn point(
 }
 
 impl Spreadsheet {
+    /// Preview one authored or draft chart using this workbook's live values.
+    /// This does not add a drawing, recalculate volatile cells, or mutate XML.
+    pub fn render_chart(
+        &self,
+        sheet: usize,
+        source: &str,
+        size: [f64; 2],
+        limit: usize,
+    ) -> Result<String, String> {
+        self.sheets.get(sheet).ok_or("Unknown chart worksheet")?;
+        if size.iter().any(|n| !n.is_finite() || *n <= 0.) {
+            return Err("Invalid chart size".into());
+        }
+        let mut work = limit;
+        let nodes = self.chart_nodes(sheet, source, limit / 4, &mut work)?;
+        svg::render(
+            &nodes,
+            self.options.theme.as_deref(),
+            size,
+            "chart-preview",
+            &mut work,
+        )
+    }
+
     /// Render intersecting charts using current calculated values. The source
     /// workbook is unchanged. The area and returned bounds are CSS pixels.
     pub fn render_charts(
@@ -120,8 +144,9 @@ impl Spreadsheet {
             let graphic = child(frame, "graphic").ok_or("Missing chart graphic")?;
             let data = child(graphic, "graphicData").ok_or("Missing chart data")?;
             let chart = child(data, "chart").ok_or("Missing chart reference")?;
-            let (_, id) = relationship_attribute(chart, &[root, anchor, frame, graphic, data, chart])
-                .ok_or("Missing chart relationship")?;
+            let (_, id) =
+                relationship_attribute(chart, &[root, anchor, frame, graphic, data, chart])
+                    .ok_or("Missing chart relationship")?;
             let xml = drawing.charts.get(id).ok_or("Missing chart definition")?;
             let nodes = self.chart_nodes(sheet, xml, query_budget, &mut work)?;
             let identifier = format!("chart-{sheet}-{index}");

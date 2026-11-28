@@ -6,8 +6,8 @@ pub mod chart;
 #[path = "spreadsheet/drawings.rs"]
 mod drawings;
 pub use drawings::{
-    ChartDefinition, ChartKind, ChartSeries, DrawingAnchor, DrawingMarker, RenderedChart,
-    WorksheetDrawing, map_chart_formulas,
+    ChartDefinition, ChartKind, ChartSeries, ChartInfo, ChartSource, ChartSourceRole, DrawingAnchor, DrawingMarker, RenderedChart,
+    WorksheetDrawing, map_chart_formulas, inspect_chart, set_chart_title,
 };
 #[path = "spreadsheet/delimited.rs"]
 mod delimited;

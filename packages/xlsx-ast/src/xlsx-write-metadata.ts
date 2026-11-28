@@ -19,7 +19,7 @@ export async function writeXlsxSheetMetadata(sheet: Sheet, number: number, xml: 
   let print = settings.print;
   let filters = "", rules = "", conditionalRules = "";
   const parts: { name: string; content: string; type: string; relation: string }[] = [];
-  const handled = new Set(["PrintInformation", "SheetLayout", "Styles"]);
+  const handled = new Set(["PrintInformation", "SheetLayout", "Styles", "pivotTableDefinition"]);
   const render = (node: MetadataNode): string => {
     charge();
     if (node.namespace !== namespace || Object.keys(node.attributes).some(name => name === "xmlns" || name.includes(":") && name !== "xml:space"))

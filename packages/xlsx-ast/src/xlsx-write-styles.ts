@@ -38,9 +38,16 @@ export function createXlsxStyles(xml: ElementWriter, edition: "2006" | "2008", n
     const key = JSON.stringify(entry); const existing = keys.get(key); if (existing !== undefined) return existing;
     keys.set(key, styles.length); styles.push(entry); return styles.length - 1;
   }
+  const custom = new Map<string, number>();
+  function numberFormat(format: string): number {
+    const builtin = builtinFormats.get(format);
+    if (builtin !== undefined) return builtin;
+    let id = custom.get(format);
+    if (id === undefined) { id = 100 + custom.size; custom.set(format, id); }
+    return id;
+  }
   function serialize(): string {
-    const custom = new Map<string, number>();
-    for (const style of styles) if (!builtinFormats.has(style.format) && !custom.has(style.format)) custom.set(style.format, 100 + custom.size);
+    for (const style of styles) numberFormat(style.format);
     const fonts: string[] = [], fills = [xml("fill", {}, xml("patternFill", { patternType: "none" })), xml("fill", {}, xml("patternFill", { patternType: "gray125" }))], borders: string[] = [];
     const fontIds = new Map<string, number>(), fillIds = new Map(fills.map((fill, i) => [fill, i])), borderIds = new Map<string, number>();
     const intern = (text: string, array: string[], map: Map<string, number>) => {
@@ -102,7 +109,7 @@ export function createXlsxStyles(xml: ElementWriter, edition: "2006" | "2008", n
     if (existing !== undefined) return existing;
     differentialIds.set(key, dxfs.length); dxfs.push(node); return dxfs.length - 1;
   }
-  return { register, differential, serialize, retainedDifferentialCount: retained.length };
+  return { register, differential, serialize, numberFormat, retainedDifferentialCount: retained.length };
 }
 export function styleRecord(style: Readonly<Record<string, ImportedValue>> | undefined): MetadataNode | undefined {
   const node = metadataNode(style?.gnumeric);

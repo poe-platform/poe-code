@@ -1,3 +1,4 @@
+import { readXlsxPivots, createXlsxPivots, type PivotPart } from "./xlsx-pivots.js";
 import { createAxisStorage } from "@poe-code/spreadsheet-engine/workbook/axis-storage";
 import { createXlsxCellStorage } from "./cell-storage.js";
 import { createWorksheetIndexes, type XlsxSharedFormula } from "./worksheet-indexes.js";
@@ -416,7 +417,8 @@ export async function readXlsx(bytes: Uint8Array | RangeSource, context: Capabil
     const workbookRecords: UnsupportedRecord[] = children(workbook, "workbookProtection").map(node => record(node, workbookPath));
     const differentialStyles = child(styleRoot, "dxfs");
     if (differentialStyles) workbookRecords.push(record(differentialStyles, workbookRelations.find(relation => relation.type === relationships + "/styles")!.target));
-    for (const type of ["theme", "externalLink", "pivotCacheDefinition"]) {
+    workbookRecords.push(...await readXlsxPivots(workbook, workbookRelations, opc, styleRoot, context));
+    for (const type of ["theme", "externalLink"]) {
       for (const relation of workbookRelations.filter(r => r.type === relationships + "/" + type && !r.external))
         workbookRecords.push(record(await opc.document(relation.target), relation.target));
     }
@@ -485,6 +487,7 @@ export async function readXlsx(bytes: Uint8Array | RangeSource, context: Capabil
       let source = await opc.document(relation.target, storedRows?.streamElements, storedRows?.restore); rootIs(source, "worksheet");
       source = await recognize(source, "xlsx_sheet_dtd", context, storedRows);
       const sheetRelations = await opc.relations(relation.target);
+      const pivots = await readXlsxPivots(source, sheetRelations, opc, styleRoot, context);
       const cells = storedCells?.sheet(sheets.length) ?? new Map<number, Cell>();
       const rows: AxisMetadata[] = [], columns: AxisMetadata[] = [], groups: FormulaGroup[] = [];
       const indexes = storedIndexes?.sheet();
@@ -767,7 +770,7 @@ export async function readXlsx(bytes: Uint8Array | RangeSource, context: Capabil
       }
       if (!deferredAxes) for await (const column of columnState.values()) columns.push(column);
       if (deferredAxes) axisSources.push({ indexes: indexes!, defaultRowHeight });
-      const records: UnsupportedRecord[] = [];
+      const records: UnsupportedRecord[] = [...pivots];
       const hyperlinkRegions: ImportedValue[] = [];
       for (const link of children(child(source, "hyperlinks"), "hyperlink")) {
         const bounds = range(attr(link, "ref"));
@@ -812,7 +815,7 @@ export async function readXlsx(bytes: Uint8Array | RangeSource, context: Capabil
         if (part.external) continue;
         const referencedDrawing = ["drawing", "legacyDrawing", "legacyDrawingHF"].some(type => children(source, type)
           .some(node => attr(node, "id", relationships) === part.id));
-        if (["comments", "pivotTable"].some(type => part.type === relationships + "/" + type)
+        if (part.type === relationships + "/comments"
           || referencedDrawing && ["drawing", "vmlDrawing"].some(type => part.type === relationships + "/" + type)) {
           const document = await opc.document(part.target);
           records.push(record(document, part.target));
@@ -1021,6 +1024,15 @@ export function createXlsxStreamWriter(edition: "2006" | "2008"): NonNullable<Co
       xml("Relationships", { xmlns: packageRelationships }, [...items].reverse().map(r => xml("Relationship", {
         Id: r.id, Type: r.type, Target: r.target, ...(r.external ? { TargetMode: "External" } : {}) })).join(""));
     const workbookRelations: { id: string; type: string; target: string }[] = [];
+    const pivots = createXlsxPivots(book, xml, context, charge, styles.numberFormat);
+    async function addPivot(part: PivotPart) {
+      await add("xl/" + part.name, part.content, "application/vnd.openxmlformats-officedocument.spreadsheetml." + part.type + "+xml");
+      if (part.relations.length) {
+        const slash = part.name.lastIndexOf("/");
+        await add("xl/" + part.name.slice(0, slash + 1) + "_rels/" + part.name.slice(slash + 1) + ".rels", relationshipXml(part.relations));
+      }
+    }
+    for (const part of pivots.parts) await addPivot(part);
     const externalLinks = new XlsxExternalLinkWriter(book, charge);
     // States 1/2 mean seen once/repeated; state >= 3 stores assigned ID + 3.
     // The same external key table serves both counting and stable ID lookup.
@@ -1252,6 +1264,9 @@ export function createXlsxStreamWriter(edition: "2006" | "2008"): NonNullable<Co
       if (nextColumn < columns) appendColumn(nextColumn + 1, columns, { style: columnDefaultStyle, width: metadata.defaultColumnWidth / xlsxColumnWidthPoints });
       if (columnRun) cols += xml("col", { min: columnRun.first, max: columnRun.last, ...columnRun.attributes });
       const rels: { id: string; type: string; target: string; external?: boolean }[] = [];
+      const sheetPivots = pivots.sheet(sheet, index + 1);
+      for (const part of sheetPivots.parts) await addPivot(part);
+      for (const ref of sheetPivots.references) rels.push({ id: ref.id, type: relationships + "/pivotTable", target: "../" + ref.name });
       let legacyDrawing: string | undefined;
       for (const part of metadata.parts) {
         const id = `rId${rels.length + 1}`; rels.push({ id, type: relationships + "/" + part.relation, target: "../" + part.name });
@@ -1351,11 +1366,17 @@ export function createXlsxStreamWriter(edition: "2006" | "2008"): NonNullable<Co
         { id: "rId1", type: relationships + "/externalLinkPath", target, external: true }
       ]));
     }
+    const pivotCaches = pivots.references.map(ref => {
+      const id = `rId${workbookRelations.length + 1}`;
+      workbookRelations.push({ id, type: relationships + "/pivotCacheDefinition", target: ref.name });
+      return xml("pivotCache", { cacheId: ref.cacheId, "r:id": id });
+    }).join("");
     await add("xl/workbook.xml", xml("workbook", { xmlns: namespace, "xmlns:r": relationships },
       xml("fileVersion", { lastEdited: 4, lowestEdited: 4, rupBuild: 3820 }) + xml("workbookPr", { date1904: book.dateSystem === "1904" ? 1 : 0 }) +
       protection.content + xml("bookViews", {}, xml("workbookView", { activeTab: active })) + xml("sheets", {}, sheetNodes.join("")) + (externalReferences ? xml("externalReferences", {}, externalReferences) : "") + xml("definedNames", {}, names) +
       xml("calcPr", { calcMode: book.calculationMode === "manual" ? "manual" : "auto", iterate: book.iteration?.enabled === false ? 0 : 1,
         iterateCount: book.iteration?.maximum ?? 100, iterateDelta: book.iteration?.tolerance ?? 0.001 }) +
+      (pivotCaches ? xml("pivotCaches", {}, pivotCaches) : "") +
       xml("webPublishing", { allowPng: 1, css: 0, ...(edition === "2006" ? { codePage: 1252 } : { characterSet: "UTF-8" }) })));
     await add("xl/_rels/workbook.xml.rels", relationshipXml(workbookRelations));
     // libgsf visits sibling package children in reverse creation order, including directories.
@@ -1387,7 +1408,7 @@ export function createXlsxStreamWriter(edition: "2006" | "2008"): NonNullable<Co
       { id: "rId4", type: relationships + "/custom-properties", target: "docProps/custom.xml" }
     ]));
     for (const record of book.unsupportedRecords ?? []) {
-      if (protection.handled.has(record) || record === theme?.record || record === differentialRecord) continue;
+      if (pivots.handled.has(record) || protection.handled.has(record) || record === theme?.record || record === differentialRecord) continue;
       const node = metadataNode(record.data, charge);
       const office = "urn:oasis:names:tc:opendocument:xmlns:office:1.0", meta = "urn:oasis:names:tc:opendocument:xmlns:meta:1.0";
       if (record.kind === "document-meta" && node?.namespace === office && node.children.length === 1 &&

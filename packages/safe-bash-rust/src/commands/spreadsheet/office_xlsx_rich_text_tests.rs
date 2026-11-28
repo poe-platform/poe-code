@@ -111,7 +111,10 @@ fn xlsx_rich_text_excludes_phonetics_and_preserves_authored_controls() {
             "xl/worksheets/sheet1.xml"
         };
         let xml = std::str::from_utf8(&parts[path]).unwrap();
-        assert!(!xml.contains("guide"), "{xml}");
+        assert!(
+            xml.contains(r#"<rPh sb="0" eb="3"><t>guide</t></rPh>"#),
+            "{xml}"
+        );
         assert!(xml.contains("one&#13;"), "{xml}");
     }
 }
@@ -127,4 +130,90 @@ fn xlsx_rich_text_charges_each_retained_run_against_the_limit() {
         .unwrap()
         .unwrap();
     assert_eq!(runs.len(), 100);
+}
+
+#[test]
+fn xlsx_phonetics_preserve_supplier_names_readings_and_sumif() {
+    let bytes = include_bytes!("fixtures/phonetic-supplier-balances.xlsx");
+    let mut book = Spreadsheet::import_xlsx(bytes, LIMIT).unwrap();
+    for _ in 0..2 {
+        for row in [1, 2] {
+            assert!(matches!(&book.sheets[0].cells[&(row, 1)].value,
+                Some(super::Value::Text(value)) if value == "角田"));
+        }
+        assert!(matches!(
+            book.sheets[0].cells[&(1, 4)].value,
+            Some(super::Value::Number(1950.))
+        ));
+        book = Spreadsheet::from_json(&book.to_json(), LIMIT).unwrap();
+        let bytes = book.export_xlsx(LIMIT).unwrap();
+        let parts = read_office_archive(&bytes);
+        let sheet = std::str::from_utf8(&parts["xl/worksheets/sheet1.xml"]).unwrap();
+        let nodes = super::xml::parse(sheet, None, None).unwrap().nodes;
+        let total = super::elements(&nodes, "c")
+            .into_iter()
+            .find(|cell| super::attr(cell, "r") == Some("E2"))
+            .unwrap();
+        assert_eq!(
+            super::text(super::elements(&total.children, "v")[0]),
+            "1950"
+        );
+        // Different readings must not collapse into one shared string.
+        for reading in ["ツノダ", "カクタ"] {
+            assert!(
+                sheet.contains(&format!(r#"<rPh sb="0" eb="2"><t>{reading}</t></rPh>"#)),
+                "{sheet}"
+            );
+        }
+        assert!(
+            sheet.contains(r#"<phoneticPr fontId="0" type="fullwidthKatakana" alignment="left"/>"#),
+            "{sheet}"
+        );
+        book = Spreadsheet::import_xlsx(&bytes, LIMIT).unwrap();
+    }
+    book.edit(&[(0, 1, 1, "Replacement")], LIMIT).unwrap();
+    let parts = read_office_archive(&book.export_xlsx(LIMIT).unwrap());
+    let sheet = std::str::from_utf8(&parts["xl/worksheets/sheet1.xml"]).unwrap();
+    assert!(!sheet.contains("ツノダ"));
+    assert!(sheet.contains("カクタ"));
+}
+
+#[test]
+fn xlsx_phonetics_round_trip_plain_inline_and_shared_strings() {
+    let content = r#"<t>角田</t><rPh sb="0" eb="2"><t>ツノダ</t></rPh><phoneticPr fontId="0" type="fullwidthKatakana" alignment="left"/>"#;
+    for shared in [false, true] {
+        let book = Spreadsheet::import_xlsx(&workbook(content, shared), LIMIT).unwrap();
+        assert!(matches!(&book.sheets[0].cells[&(1, 3)].value,
+            Some(super::Value::Text(value)) if value == "角田"));
+        let parts = read_office_archive(&book.export_xlsx(LIMIT).unwrap());
+        let path = if shared {
+            "xl/sharedStrings.xml"
+        } else {
+            "xl/worksheets/sheet1.xml"
+        };
+        let xml = std::str::from_utf8(&parts[path]).unwrap();
+        assert!(xml.contains(content), "{xml}");
+    }
+}
+
+#[test]
+fn xlsx_phonetics_preserve_offsets_controls_and_enforce_limits() {
+    let content = r#"<t>𠮷田</t><rPh sb="0" eb="2"><t> よし_x0009_&amp; </t></rPh><rPh sb="2" eb="3"><t>だ</t></rPh>"#;
+    let nodes = super::xml::parse(&format!("<si>{content}</si>"), None, None)
+        .unwrap()
+        .nodes;
+    let item = super::elements(&nodes, "si")[0];
+    assert!(super::rich_text::phonetics(&item.children, &mut 1).is_err());
+    let phonetics = super::rich_text::phonetics(&item.children, &mut 10000)
+        .unwrap()
+        .unwrap();
+    assert_eq!(phonetics.runs[0].text, " よし\t& ");
+    assert_eq!((phonetics.runs[0].start, phonetics.runs[0].end), (0, 2));
+    assert_eq!((phonetics.runs[1].start, phonetics.runs[1].end), (2, 3));
+    let book = Spreadsheet::import_xlsx(&workbook(content, false), LIMIT).unwrap();
+    let bytes = book.export_xlsx(LIMIT).unwrap();
+    let book = Spreadsheet::import_xlsx(&bytes, LIMIT).unwrap();
+    let cell = &book.sheets[0].cells[&(1, 3)];
+    assert!(matches!(&cell.value, Some(super::Value::Text(value)) if value == "𠮷田"));
+    assert!(cell.phonetics.as_deref() == Some(phonetics.as_ref()));
 }

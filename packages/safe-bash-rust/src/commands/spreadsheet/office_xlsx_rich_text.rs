@@ -1,5 +1,5 @@
 //! Retain SpreadsheetML text runs in the editable workbook's existing representation.
-use super::super::model::TextRun;
+use super::super::model::{PhoneticRun, Phonetics, TextRun};
 use super::{LIMIT, attr, colors::Palette, elements, text, xml};
 use std::sync::Arc;
 
@@ -101,4 +101,65 @@ pub(super) fn read(
         });
     }
     Ok(Some(Arc::new(runs)))
+}
+
+pub(super) fn phonetics(
+    nodes: &[xml::Node],
+    remaining: &mut usize,
+) -> Result<Option<Arc<Phonetics>>, String> {
+    let mut result = None;
+    for node in nodes {
+        let xml::Node::Element(el) = node else {
+            continue;
+        };
+        let kind = el.tag.rsplit(':').next().unwrap_or("");
+        if !matches!(kind, "rPh" | "phoneticPr") {
+            continue;
+        }
+        if result.is_none() {
+            *remaining = remaining
+                .checked_sub(std::mem::size_of::<Phonetics>() + 64)
+                .ok_or(LIMIT)?;
+            result = Some(Phonetics {
+                runs: Vec::new(),
+                font_id: None,
+                kind: None,
+                alignment: None,
+            });
+        }
+        let result = result.as_mut().unwrap();
+        if kind == "rPh" {
+            let start = attr(el, "sb")
+                .and_then(|s| s.parse().ok())
+                .ok_or("Invalid phonetic start")?;
+            let end = attr(el, "eb")
+                .and_then(|s| s.parse().ok())
+                .ok_or("Invalid phonetic end")?;
+            let value = super::super::xlsx_string::decode(&text(el));
+            *remaining = remaining
+                .checked_sub(value.len() + std::mem::size_of::<PhoneticRun>() + 64)
+                .ok_or(LIMIT)?;
+            result.runs.push(PhoneticRun {
+                start,
+                end,
+                text: value,
+            });
+        } else {
+            result.font_id = Some(
+                attr(el, "fontId")
+                    .and_then(|s| s.parse().ok())
+                    .ok_or("Invalid phonetic font")?,
+            );
+            for (name, target) in [
+                ("type", &mut result.kind),
+                ("alignment", &mut result.alignment),
+            ] {
+                if let Some(value) = attr(el, name) {
+                    *remaining = remaining.checked_sub(value.len()).ok_or(LIMIT)?;
+                    *target = Some(value.into());
+                }
+            }
+        }
+    }
+    Ok(result.map(Arc::new))
 }

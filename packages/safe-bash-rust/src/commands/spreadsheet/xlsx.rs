@@ -20,7 +20,7 @@ pub use comments::Comment;
 mod rich_text;
 #[path = "xlsx_threaded_comments.rs"]
 pub(super) mod threaded_comments;
-pub use rich_text::TextRun;
+pub use rich_text::{PhoneticRun, Phonetics, TextRun};
 #[path = "xlsx_pivots.rs"]
 mod pivots;
 #[path = "xlsx_external_links.rs"]
@@ -101,6 +101,7 @@ pub struct TypedCell<S> {
     pub value_format: Option<S>,
     pub style: Option<Arc<Style>>,
     pub rich_text: Option<Arc<Vec<TextRun>>>,
+    pub phonetics: Option<Arc<Phonetics>>,
 }
 impl<S: AsRef<str>> TypedCell<S> {
     /// Preserve calendar values when moving literal cells between Excel epochs.
@@ -506,6 +507,7 @@ pub(in crate::commands) fn write_cells(
                     value_format: None,
                     style: None,
                     rich_text: None,
+                    phonetics: None,
                 });
                 cell.value = Some(value.clone());
                 if let Some(style) = spills.styles.get(&(sheet, r, c)) {
@@ -531,7 +533,7 @@ pub(in crate::commands) fn write_cells(
             if cell.formula.is_none() {
                 if let Some(Value::Text(s)) = &cell.value {
                     *counts
-                        .entry((s.as_str(), cell.rich_text.as_deref()))
+                        .entry((s.as_str(), cell.rich_text.as_deref(), cell.phonetics.as_deref()))
                         .or_insert(0usize) += 1;
                 }
             }
@@ -839,20 +841,28 @@ pub(in crate::commands) fn write_cells(
                     Some(Value::Text(s))
                         if !is_formula
                             && counts
-                                .get(&(s.as_str(), cell.rich_text.as_deref()))
+                                .get(&(
+                                    s.as_str(),
+                                    cell.rich_text.as_deref(),
+                                    cell.phonetics.as_deref(),
+                                ))
                                 .copied()
                                 .unwrap_or(0)
                                 > 1 =>
                     {
                         references += 1;
                         let next = ids.len();
-                        let key = (s.as_str(), cell.rich_text.as_deref());
+                        let key = (s.as_str(), cell.rich_text.as_deref(), cell.phonetics.as_deref());
                         if !ids.contains_key(&key) {
                             let content = match &cell.rich_text {
                                 Some(runs) => rich_text::write(runs, limit)?,
                                 None => text(s.as_str()),
                             };
-                            write!(strings, "<si>{content}</si>").ok()?;
+                            let phonetics = match &cell.phonetics {
+                                Some(p) => p.write(limit)?,
+                                None => String::new(),
+                            };
+                            write!(strings, "<si>{content}{phonetics}</si>").ok()?;
                             ids.insert(key, next);
                         }
                         let id = ids.get(&key)?;
@@ -864,7 +874,11 @@ pub(in crate::commands) fn write_cells(
                             Some(runs) => rich_text::write(runs, limit)?,
                             None => text(s.as_str()),
                         };
-                        write!(rows, r#" t="inlineStr"><is>{content}</is>"#).ok()?;
+                        let phonetics = match &cell.phonetics {
+                            Some(p) => p.write(limit)?,
+                            None => String::new(),
+                        };
+                        write!(rows, r#" t="inlineStr"><is>{content}{phonetics}</is>"#).ok()?;
                         None
                     }
                     value => {

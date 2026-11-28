@@ -1101,7 +1101,19 @@ struct Imported {
 }
 
 fn string_content(nodes: &[xml::Node]) -> (String, bool) {
-    let portions = elements(nodes, "t");
+    fn collect_portions<'a>(nodes: &'a [xml::Node], output: &mut Vec<&'a xml::Element>) {
+        for node in nodes {
+            if let xml::Node::Element(el) = node {
+                match el.tag.rsplit(':').next() {
+                    Some("t") => output.push(el),
+                    Some("is" | "r") => collect_portions(&el.children, output),
+                    _ => {}
+                }
+            }
+        }
+    }
+    let mut portions = Vec::new();
+    collect_portions(nodes, &mut portions);
     let rich = portions.len() > 1 || !elements(nodes, "rPr").is_empty();
     let value: String = portions
         .iter()
@@ -1752,6 +1764,7 @@ fn read(
                         value_format: None,
                         style: None,
                         rich_text: None,
+                        phonetics: None,
                     },
                 );
             }
@@ -2007,6 +2020,7 @@ fn read(
                         value_format: None,
                         style: None,
                         rich_text: None,
+                        phonetics: None,
                     });
                     if (row, col) != (r, c) {
                         // XLSX matrix membership replaces follower formulas.
@@ -2086,6 +2100,7 @@ fn read(
                 cell.formula_display = None;
                 cell.value_format = None;
                 cell.rich_text = None;
+                cell.phonetics = None;
                 if cell.format.as_deref().is_some_and(|f| f == "General") {
                     cell.format = None;
                 }

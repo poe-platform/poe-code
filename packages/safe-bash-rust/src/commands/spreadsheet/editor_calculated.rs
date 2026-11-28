@@ -204,10 +204,12 @@ impl Spreadsheet {
                     value_format: None,
                     style: None,
                     rich_text: None,
+                    phonetics: None,
                 });
                 cell.value = None;
                 cell.value_format = None;
                 cell.rich_text = None;
+                cell.phonetics = None;
                 cell.legacy_formula = false;
                 cell.formula = Some(source.clone());
                 cell.openformula = Some(format!("msoxl:={source}"));

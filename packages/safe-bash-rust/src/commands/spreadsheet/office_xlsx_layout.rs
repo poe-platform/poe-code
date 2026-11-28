@@ -517,7 +517,10 @@ pub(super) fn retain(
         .into_iter()
         .map(|item| {
             imported.remaining = imported.remaining.checked_sub(32).ok_or(LIMIT)?;
-            super::rich_text::read(&item.children, &colors, &mut imported.remaining)
+            Ok((
+                super::rich_text::read(&item.children, &colors, &mut imported.remaining)?,
+                super::rich_text::phonetics(&item.children, &mut imported.remaining)?,
+            ))
         })
         .collect::<Result<Vec<_>, String>>()?;
     let styles = styles(&style_nodes, &colors, &mut imported.remaining)?;
@@ -699,24 +702,31 @@ pub(super) fn retain(
                     if let Some(typed) = sheet.cells.get_mut(&position) {
                         typed.style = style;
                         if typed.formula.is_none() {
-                            let runs = match attr(cell, "t") {
+                            let (runs, phonetics) = match attr(cell, "t") {
                                 Some("inlineStr") => child(cell, "is")
                                     .map(|item| {
-                                        super::rich_text::read(
-                                            &item.children,
-                                            &colors,
-                                            &mut imported.remaining,
-                                        )
+                                        Ok::<_, String>((
+                                            super::rich_text::read(
+                                                &item.children,
+                                                &colors,
+                                                &mut imported.remaining,
+                                            )?,
+                                            super::rich_text::phonetics(
+                                                &item.children,
+                                                &mut imported.remaining,
+                                            )?,
+                                        ))
                                     })
                                     .transpose()?
-                                    .flatten(),
+                                    .unwrap_or_default(),
                                 Some("s") => child(cell, "v")
                                     .and_then(|v| super::text(v).parse::<usize>().ok())
                                     .and_then(|i| shared.get(i))
                                     .cloned()
-                                    .flatten(),
-                                _ => None,
+                                    .unwrap_or_default(),
+                                _ => (None, None),
                             };
+                            typed.phonetics = phonetics;
                             if let Some(runs) = runs {
                                 // Keep the scalar value identical to the authored runs,
                                 // including escaped controls and significant whitespace.

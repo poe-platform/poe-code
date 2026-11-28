@@ -1353,6 +1353,7 @@ mod tests {
                         value_format: None,
                         style: None,
                         rich_text: None,
+                        phonetics: None,
                     },
                 )]
                 .into(),

@@ -342,6 +342,13 @@ structure!(super::DataValidation {
     formula2
 });
 structure!(TextRun { text, attributes });
+structure!(PhoneticRun { start, end, text });
+structure!(Phonetics {
+    runs,
+    font_id,
+    kind,
+    alignment
+});
 structure!(Comment {
     row,
     column,
@@ -1239,6 +1246,7 @@ impl TypedCell<String> {
             ),
             ("style", style),
             ("rich_text", self.rich_text.json()),
+            ("phonetics", self.phonetics.json()),
         ])])
     }
     fn read_styles(v: &Json, definitions: &BTreeMap<String, Arc<Style>>) -> Result<Self> {
@@ -1282,6 +1290,7 @@ impl TypedCell<String> {
             value_format: optional!(value_format),
             style: read_style(v.get("style").unwrap_or(&Json::Null), definitions)?,
             rich_text: optional!(rich_text),
+            phonetics: optional!(phonetics),
         })
     }
 }

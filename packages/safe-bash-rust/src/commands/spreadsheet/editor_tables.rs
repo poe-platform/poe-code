@@ -439,6 +439,7 @@ impl Spreadsheet {
                     value_format: None,
                     style: None,
                     rich_text: None,
+                    phonetics: None,
                 });
             cell.value = Some(model::Value::Text(label.clone()));
             cell.formula = None;
@@ -446,6 +447,7 @@ impl Spreadsheet {
             cell.formula_display = None;
             cell.value_format = None;
             cell.rich_text = None;
+            cell.phonetics = None;
             columns.push(label);
             edits.push((sheet, top, column, Some(cell)));
         }
@@ -556,6 +558,7 @@ impl Spreadsheet {
                         value_format: None,
                         style: None,
                         rich_text: None,
+                        phonetics: None,
                     });
                 cell.value = Some(model::Value::Text(label.clone()));
                 cell.formula = None;
@@ -563,6 +566,7 @@ impl Spreadsheet {
                 cell.formula_display = None;
                 cell.value_format = None;
                 cell.rich_text = None;
+                cell.phonetics = None;
                 edits.insert(coord, Some(cell));
                 columns.push(label);
             }

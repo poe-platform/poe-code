@@ -204,6 +204,7 @@ impl Spreadsheet {
                     value_format: None,
                     style: None,
                     rich_text: None,
+                    phonetics: None,
                 });
             cell.value = None;
             cell.formula = None;
@@ -212,6 +213,7 @@ impl Spreadsheet {
             cell.formula_display = None;
             cell.value_format = None;
             cell.rich_text = None;
+            cell.phonetics = None;
             if let Some(literal) = text.strip_prefix('\'') {
                 cell.value = Some(model::Value::Text(literal.into()));
             } else if self.options.tables.iter().any(|t| {
@@ -476,6 +478,7 @@ impl Spreadsheet {
                 value_format: None,
                 style: None,
                 rich_text: None,
+                phonetics: None,
             });
             cell.value = Some(value.clone());
             if let Some(style) = self.spills.styles.get(&(sheet, row, column)) {

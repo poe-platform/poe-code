@@ -97,3 +97,54 @@ pub(super) fn write(runs: &[TextRun], limit: usize) -> Option<String> {
     }
     Some(out)
 }
+
+/// Excel phonetic guides are metadata, never part of the scalar cell value.
+#[derive(Clone, Eq, PartialEq, Ord, PartialOrd)]
+pub struct PhoneticRun {
+    pub start: usize,
+    pub end: usize,
+    pub text: String,
+}
+
+#[derive(Clone, Eq, PartialEq, Ord, PartialOrd)]
+pub struct Phonetics {
+    pub runs: Vec<PhoneticRun>,
+    pub font_id: Option<usize>,
+    pub kind: Option<String>,
+    pub alignment: Option<String>,
+}
+
+impl Phonetics {
+    pub(super) fn write(&self, limit: usize) -> Option<String> {
+        let mut out = String::new();
+        for run in &self.runs {
+            if run.text.len() > limit.saturating_sub(out.len()) {
+                return None;
+            }
+            write!(
+                out,
+                r#"<rPh sb="{}" eb="{}">{}</rPh>"#,
+                run.start,
+                run.end,
+                text(&run.text)
+            )
+            .ok()?;
+            if out.len() > limit {
+                return None;
+            }
+        }
+        if let Some(font_id) = self.font_id {
+            write!(out, r#"<phoneticPr fontId="{font_id}""#).ok()?;
+            for (key, value) in [("type", &self.kind), ("alignment", &self.alignment)] {
+                if let Some(value) = value {
+                    if value.len() > limit.saturating_sub(out.len()) {
+                        return None;
+                    }
+                    write!(out, r#" {key}="{}""#, escaped(value)).ok()?;
+                }
+            }
+            out.push_str("/>");
+        }
+        (out.len() <= limit).then_some(out)
+    }
+}

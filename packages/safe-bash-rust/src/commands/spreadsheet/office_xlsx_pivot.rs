@@ -719,6 +719,7 @@ pub(super) fn retain(
                     cell.openformula = None;
                     cell.formula_display = None;
                     cell.rich_text = None;
+                    cell.phonetics = None;
                 }
             }
         }

@@ -180,6 +180,7 @@ impl Spreadsheet {
                                     value_format: None,
                                     style: None,
                                     rich_text: None,
+                                    phonetics: None,
                                 });
                         cell.style = shared;
                         cell.format = format.clone();

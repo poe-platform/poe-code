@@ -24754,13 +24754,7 @@ fn exec_sql_insert(
         }
     } else if let Some(sel_pos) = select_pos_opt {
         let sel_sql = norm[sel_pos..val_end].trim();
-        let sel_out = exec_sql_select_ext(
-            sel_sql, tables, views, false, false, false, false, false, None, false, "\x1f",
-            SQL_NULL,
-        )?;
-        for line in sel_out.lines() {
-            value_tuples.push(line.split('\x1f').map(|s| s.to_string()).collect());
-        }
+        value_tuples = eval_sql_select(sel_sql, tables, views)?.rows;
     } else {
         return Ok(String::new());
     }
@@ -26194,16 +26188,11 @@ fn resolve_sql_from_table(
                     ..SqlTable::default()
                 }));
             }
-            let sub_out = exec_sql_select_ext(
-                inner_sql, tables, views, false, false, false, false, false, None, true, "\x1f",
-                SQL_NULL,
-            )?;
-            let mut lines = sub_out.lines();
-            let hdr_line = lines.next().unwrap_or("");
-            let cols: Vec<String> = if hdr_line.is_empty() {
+            let result = eval_sql_select(inner_sql, tables, views)?;
+            let cols = if result.columns.is_empty() {
                 vec!["val".to_string()]
             } else {
-                hdr_line.split('\x1f').map(|s| s.to_string()).collect()
+                result.columns
             };
             let alias = trimmed[close + 1..].trim();
             let alias = alias
@@ -26222,12 +26211,9 @@ fn resolve_sql_from_table(
                     }
                 })
                 .collect();
-            let rows: Vec<Vec<String>> = lines
-                .map(|l| l.split('\x1f').map(|s| s.to_string()).collect())
-                .collect();
             return Ok(Some(SqlTable {
                 columns: cols,
-                rows,
+                rows: result.rows,
                 imported_csv: false,
                 ..SqlTable::default()
             }));
@@ -26682,22 +26668,14 @@ fn resolve_sql_from_table(
         };
         let (_, columns, query) = parse_create_view(vsql)
             .ok_or_else(|| format!("Error: malformed view: {raw_tname}\n"))?;
-        let sub_out = exec_sql_select_ext(
-            query, tables, views, false, false, false, false, false, None, true, "\x1f", SQL_NULL,
-        )?;
-        let mut lines = sub_out.lines();
-        let hdr_line = lines.next().unwrap_or("");
-        let cols: Vec<String> = if columns.is_empty() {
-            hdr_line.split('\x1f').map(|s| s.to_string()).collect()
-        } else {
-            columns
-        };
-        let rows: Vec<Vec<String>> = lines
-            .map(|l| l.split('\x1f').map(|s| s.to_string()).collect())
-            .collect();
+        let result = eval_sql_select(query, tables, views)?;
         SqlTable {
-            columns: cols,
-            rows,
+            columns: if columns.is_empty() {
+                result.columns
+            } else {
+                columns
+            },
+            rows: result.rows,
             imported_csv: false,
             ..SqlTable::default()
         }
@@ -27225,6 +27203,13 @@ fn parse_sql_limit(clause: &str, tables: &SqlDatabase) -> Result<(usize, usize),
     ))
 }
 
+#[derive(Default)]
+struct SqlSelectResult {
+    columns: Vec<String>,
+    rows: Vec<Vec<String>>,
+    numeric_columns: Option<Vec<bool>>,
+}
+
 #[allow(clippy::too_many_arguments)]
 fn exec_sql_select_with_mode(
     stmt: &str,
@@ -27238,6 +27223,26 @@ fn exec_sql_select_with_mode(
     nullvalue: &str,
     widths: &[usize],
 ) -> Result<String, String> {
+    let result = eval_sql_select(stmt, tables, views)?;
+    Ok(format_sql_result_rows(
+        &result.columns,
+        &result.rows,
+        result.numeric_columns.as_deref(),
+        mode,
+        insert_table,
+        header_mode,
+        sep,
+        row_sep,
+        nullvalue,
+        widths,
+    ))
+}
+
+fn eval_sql_select(
+    stmt: &str,
+    tables: &BTreeMap<String, SqlTable>,
+    views: &BTreeMap<String, String>,
+) -> Result<SqlSelectResult, String> {
     let stmt_norm = stmt.replace(['\r', '\n', '\t'], " ");
     let stmt = stmt_norm.as_str();
     let upper = stmt.to_ascii_uppercase();
@@ -27270,68 +27275,31 @@ fn exec_sql_select_with_mode(
                 .min()
                 .unwrap_or(stmt.len());
             let right_sql = stmt[kp + kw.len()..right_end].trim();
-            // UNION must compare storage values before display formatting strips text tags.
-            let union = kw == " UNION ";
-            let child_sep = if union { "\x1f" } else { sep };
-            let child_nullvalue = if union { SQL_NULL } else { nullvalue };
-            let child_header = union || header_mode;
-            let left_out = exec_sql_select_ext(
-                left_sql,
-                tables,
-                views,
-                false,
-                false,
-                false,
-                false,
-                false,
-                None,
-                child_header,
-                child_sep,
-                child_nullvalue,
-            )?;
-            let right_out = exec_sql_select_ext(
-                right_sql,
-                tables,
-                views,
-                false,
-                false,
-                false,
-                false,
-                false,
-                None,
-                false,
-                child_sep,
-                child_nullvalue,
-            )?;
-            let mut left_lines_iter = left_out.lines();
-            let hdr_opt = if child_header {
-                left_lines_iter.next().map(|s| s.to_string())
-            } else {
-                None
-            };
-            let left_lines: Vec<String> = left_lines_iter.map(|l| l.to_string()).collect();
-            let right_lines: Vec<String> = right_out.lines().map(|l| l.to_string()).collect();
-            let mut combined: Vec<String> = match kw {
-                " INTERSECT " => left_lines
+            let left = eval_sql_select(left_sql, tables, views)?;
+            let right = eval_sql_select(right_sql, tables, views)?;
+            let mut combined: Vec<Vec<String>> = match kw {
+                " INTERSECT " => left
+                    .rows
                     .into_iter()
-                    .filter(|l| right_lines.contains(l))
+                    .filter(|row| right.rows.contains(row))
                     .collect(),
-                " EXCEPT " => left_lines
+                " EXCEPT " => left
+                    .rows
                     .into_iter()
-                    .filter(|l| !right_lines.contains(l))
+                    .filter(|row| !right.rows.contains(row))
                     .collect::<BTreeSet<_>>()
                     .into_iter()
                     .collect(),
                 " UNION ALL " => {
-                    let mut v = left_lines;
-                    v.extend(right_lines);
-                    v
+                    let mut rows = left.rows;
+                    rows.extend(right.rows);
+                    rows
                 }
                 _ => {
                     let mut rows = BTreeMap::new();
-                    for line in left_lines.into_iter().chain(right_lines) {
-                        let key: Vec<String> = line
-                            .split(child_sep)
+                    for row in left.rows.into_iter().chain(right.rows) {
+                        let key: Vec<String> = row
+                            .iter()
                             .map(|value| {
                                 // Keep integers exact; converting them to f64 loses IDs above 2^53.
                                 if let Ok(integer) = value.parse::<i64>() {
@@ -27349,7 +27317,7 @@ fn exec_sql_select_with_mode(
                                 value.to_string()
                             })
                             .collect();
-                        rows.insert(key, line);
+                        rows.insert(key, row);
                     }
                     rows.into_values().collect()
                 }
@@ -27359,8 +27327,8 @@ fn exec_sql_select_with_mode(
                 let ord_spec = stmt[op + 10..ord_end].trim();
                 let desc = ord_spec.to_ascii_uppercase().ends_with(" DESC");
                 combined.sort_by(|a, b| {
-                    let ka = a.rsplit(child_sep).next().unwrap_or(a);
-                    let kb = b.rsplit(child_sep).next().unwrap_or(b);
+                    let ka = a.last().map(String::as_str).unwrap_or("");
+                    let kb = b.last().map(String::as_str).unwrap_or("");
                     let ord = match (ka.parse::<f64>(), kb.parse::<f64>()) {
                         (Ok(na), Ok(nb)) => {
                             na.partial_cmp(&nb).unwrap_or(std::cmp::Ordering::Equal)
@@ -27374,38 +27342,10 @@ fn exec_sql_select_with_mode(
                 let (limit, offset) = parse_sql_limit(&stmt[lp + 7..], tables)?;
                 combined = combined.into_iter().skip(offset).take(limit).collect();
             }
-            if union {
-                let headers = hdr_opt
-                    .unwrap_or_default()
-                    .split(child_sep)
-                    .map(str::to_string)
-                    .collect::<Vec<_>>();
-                let rows = combined
-                    .iter()
-                    .map(|line| line.split(child_sep).map(str::to_string).collect())
-                    .collect::<Vec<_>>();
-                return Ok(format_sql_result_rows(
-                    &headers,
-                    &rows,
-                    None,
-                    mode,
-                    insert_table,
-                    header_mode,
-                    sep,
-                    row_sep,
-                    nullvalue,
-                    widths,
-                ));
-            }
-            let mut res = String::new();
-            if let Some(h) = hdr_opt {
-                res.push_str(&h);
-                res.push('\n');
-            }
-            if !combined.is_empty() {
-                res.push_str(&format!("{}\n", combined.join("\n")));
-            }
-            return Ok(res);
+            return Ok(SqlSelectResult {
+                rows: combined,
+                ..left
+            });
         }
     }
 
@@ -27430,18 +27370,11 @@ fn exec_sql_select_with_mode(
                 vals.push(eval_sql_row_value(trimmed, &[], &[], tables)?);
             }
         }
-        return Ok(format_sql_result_rows(
-            &aliases,
-            &[vals],
-            None,
-            mode,
-            insert_table,
-            header_mode,
-            sep,
-            row_sep,
-            nullvalue,
-            widths,
-        ));
+        return Ok(SqlSelectResult {
+            columns: aliases,
+            rows: vec![vals],
+            numeric_columns: None,
+        });
     };
 
     let mut is_distinct = false;
@@ -27486,7 +27419,7 @@ fn exec_sql_select_with_mode(
         .unwrap_or(after_from.len());
     let from_spec = after_from[..table_end].trim();
     let Some(mut tbl) = resolve_sql_from_table(from_spec, tables, views)? else {
-        return Ok(String::new());
+        return Ok(SqlSelectResult::default());
     };
     let visible_columns = tbl.columns.len();
     tbl.add_rowid_column();
@@ -27554,13 +27487,6 @@ fn exec_sql_select_with_mode(
             order_clause,
             limit,
             offset,
-            mode,
-            insert_table,
-            header_mode,
-            sep,
-            row_sep,
-            nullvalue,
-            widths,
         );
     }
 
@@ -28489,18 +28415,11 @@ fn exec_sql_select_with_mode(
         .take(limit)
         .map(|(_, vals)| vals)
         .collect();
-    Ok(format_sql_result_rows(
-        &proj_headers,
-        &only_rows,
-        Some(&proj_is_num),
-        mode,
-        insert_table,
-        header_mode,
-        sep,
-        row_sep,
-        nullvalue,
-        widths,
-    ))
+    Ok(SqlSelectResult {
+        columns: proj_headers,
+        rows: only_rows,
+        numeric_columns: Some(proj_is_num),
+    })
 }
 
 #[allow(clippy::too_many_arguments)]
@@ -28514,14 +28433,7 @@ fn exec_sql_aggregate_select(
     order_clause: Option<&str>,
     limit: usize,
     offset: usize,
-    mode: &str,
-    insert_table: Option<&str>,
-    header_mode: bool,
-    sep: &str,
-    row_sep: &str,
-    nullvalue: &str,
-    widths: &[usize],
-) -> Result<String, String> {
+) -> Result<SqlSelectResult, String> {
     let raw_items = split_top_level_comma(select_part);
     let mut exprs: Vec<(String, String)> = Vec::new();
     for item in raw_items {
@@ -28929,18 +28841,11 @@ fn exec_sql_aggregate_select(
         .take(limit)
         .map(|(_, r)| r)
         .collect();
-    Ok(format_sql_result_rows(
-        &hdr,
-        &only_rows,
-        None,
-        mode,
-        insert_table,
-        header_mode,
-        sep,
-        row_sep,
-        nullvalue,
-        widths,
-    ))
+    Ok(SqlSelectResult {
+        columns: hdr,
+        rows: only_rows,
+        numeric_columns: None,
+    })
 }
 
 fn split_top_level_sql_cmp<'a>(s: &'a str, op: &str) -> Option<(&'a str, &'a str)> {
@@ -31152,7 +31057,7 @@ fn eval_sql_group_expr(
         let mut best_num: Option<f64> = None;
         let mut best_str: Option<String> = None;
         for r in grp {
-            let v = eval_sql_row_expr(inner_expr, cols, r, &empty_tables)?;
+            let v = eval_sql_row_value(inner_expr, cols, r, &empty_tables)?;
             if v == SQL_NULL {
                 continue;
             }

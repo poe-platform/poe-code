@@ -7,6 +7,82 @@ use safe_bash_rust::commands::{
 const LIMIT: usize = 50_000_000;
 const FORECAST: &[u8] = include_bytes!("fixtures/forecast-scenarios.xlsx");
 
+#[test]
+fn axis_edits_move_saved_scenario_inputs_with_the_forecast() {
+    for (columns, start, delta, reference, row, column) in [
+        (false, 0, 1, "B2", 1, 1),
+        (true, 0, 2, "D1", 0, 3),
+        (true, 0, -1, "A1", 0, 0),
+        (false, 3, 1, "B1", 0, 1),
+    ] {
+        let mut book = Spreadsheet::import_xlsx(FORECAST, LIMIT).unwrap();
+        book.add_sheet("Unrelated").unwrap();
+        book.sheets[1].scenarios = Spreadsheet::import_xlsx(FORECAST, LIMIT).unwrap().sheets[0]
+            .scenarios
+            .take();
+        book.edit_axis(0, columns, start, delta, LIMIT).unwrap();
+        let saved = book.export_xlsx(LIMIT).unwrap();
+        assert!(
+            scenario_fields(&saved)
+                .iter()
+                .filter(|(tag, _)| tag == "inputCells")
+                .all(|(_, attrs)| attrs.contains(&("r".into(), reference.into())))
+        );
+        let mut book = Spreadsheet::import_xlsx(&saved, LIMIT).unwrap();
+        assert_eq!(
+            book.sheets[1].scenarios.as_ref().unwrap().scenarios[1].input_cells[0].reference,
+            "B1"
+        );
+        let input = &book.sheets[0].scenarios.as_ref().unwrap().scenarios[1].input_cells[0];
+        assert_eq!(input.reference, reference);
+        let value = input.value.clone().unwrap();
+        assert_eq!(book.display(0, row + 1, column, LIMIT).unwrap(), "400");
+        book.edit(&[(0, row, column, &value)], LIMIT).unwrap();
+        assert_eq!(book.display(0, row + 1, column, LIMIT).unwrap(), "120");
+    }
+}
+
+#[test]
+fn deleted_scenario_targets_are_removed_and_counts_follow_survivors() {
+    let mut book = Spreadsheet::import_xlsx(FORECAST, LIMIT).unwrap();
+    let scenarios = book.sheets[0].scenarios.as_mut().unwrap();
+    scenarios.sqref = Some("B1 B3:B4".into());
+    scenarios.scenarios[1]
+        .input_cells
+        .push(safe_bash_rust::commands::spreadsheet::ScenarioInput {
+            reference: "B3".into(),
+            value: Some("25".into()),
+            number_format: None,
+            deleted: None,
+            undone: None,
+        });
+    scenarios.scenarios[1].count = Some("2".into());
+    book.edit_axis(0, false, 0, -1, LIMIT).unwrap();
+    let book = Spreadsheet::import_xlsx(&book.export_xlsx(LIMIT).unwrap(), LIMIT).unwrap();
+    let scenarios = book.sheets[0].scenarios.as_ref().unwrap();
+    assert_eq!(scenarios.sqref.as_deref(), Some("B2:B3"));
+    assert!(scenarios.scenarios[0].input_cells.is_empty());
+    assert_eq!(scenarios.scenarios[0].count.as_deref(), Some("0"));
+    assert_eq!(scenarios.scenarios[1].count.as_deref(), Some("1"));
+    assert_eq!(scenarios.scenarios[1].input_cells[0].reference, "B2");
+    assert_eq!(
+        scenarios.scenarios[1].input_cells[0].value.as_deref(),
+        Some("25")
+    );
+}
+
+#[test]
+fn insertions_cannot_push_saved_scenario_inputs_off_the_sheet() {
+    for (columns, reference) in [(false, "B1048576"), (true, "XFD1")] {
+        let mut book = Spreadsheet::import_xlsx(FORECAST, LIMIT).unwrap();
+        book.sheets[0].scenarios.as_mut().unwrap().scenarios[1].input_cells[0].reference =
+            reference.into();
+        let before = book.to_json();
+        assert!(book.edit_axis(0, columns, 0, 1, LIMIT).is_err());
+        assert_eq!(book.to_json(), before);
+    }
+}
+
 fn scenario_fields(bytes: &[u8]) -> Vec<(String, Vec<(String, String)>)> {
     let parts = parse_zip_archive(bytes).unwrap();
     let sheet = parts

@@ -31899,6 +31899,13 @@ fn eval_sql_predicate(
     }
     let upper = trimmed.to_ascii_uppercase();
 
+    // CASE owns its branch predicates; evaluate the result before inspecting
+    // comparisons or boolean operators inside those branches.
+    if upper.starts_with("CASE ") && upper.ends_with(" END") {
+        let value = eval_sql_row_expr(trimmed, columns, row, tables)?;
+        return Ok((value != SQL_NULL).then(|| value.trim().parse::<f64>().unwrap_or(0.0) != 0.0));
+    }
+
     // Top-level OR (lower precedence than AND)
     if let Some(or_p) = find_top_sql_bool_kw(&upper, " OR ") {
         let left = eval_sql_predicate(&trimmed[..or_p], columns, metadata, row, tables)?;

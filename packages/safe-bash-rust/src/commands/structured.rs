@@ -31968,6 +31968,7 @@ fn eval_sql_scalar_expr(expr: &str) -> String {
             return fmt
                 .replace("%G", &format!("{iso_year:04}"))
                 .replace("%V", &format!("{iso_week:02}"))
+                .replace("%u", &((days + 3).rem_euclid(7) + 1).to_string())
                 .replace("%Y", &format!("{y:04}"))
                 .replace("%m", &format!("{m:02}"))
                 .replace("%d", &format!("{d:02}"))

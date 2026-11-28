@@ -15,6 +15,66 @@ fn close(a: f64, b: f64) {
 }
 
 #[test]
+fn sumproduct_paid_ledger_preserves_imported_and_saved_totals() {
+    let bytes = include_bytes!("fixtures/sumproduct-paid-ledger.xlsx");
+    let book = Spreadsheet::import_xlsx(bytes, LIMIT).unwrap();
+    assert_eq!(book.display(1, 1, 1, LIMIT).unwrap(), "40");
+    let saved = book.export_xlsx(LIMIT).unwrap();
+    let parts = crate::commands::structured::read_office_archive(&saved);
+    let report = std::str::from_utf8(&parts["xl/worksheets/sheet2.xml"]).unwrap();
+    let doc = crate::commands::structured::xml::parse(report, None, None).unwrap();
+    let cells = super::xml_elements(&doc.nodes, "c");
+    let cell = cells
+        .iter()
+        .find(|c| super::xml_attribute(c, "r") == Some("B2"))
+        .unwrap();
+    assert_eq!(
+        super::xml_text(super::xml_elements(&cell.children, "v")[0]),
+        "40"
+    );
+    let restored = Spreadsheet::import_xlsx(&saved, LIMIT).unwrap();
+    assert_eq!(restored.display(1, 1, 1, LIMIT).unwrap(), "40");
+}
+
+#[test]
+fn sumproduct_array_expressions_do_not_depend_on_formula_position() {
+    for formula in [
+        "=SUMPRODUCT((Invoices!A1:A2=\"Paid\")*Invoices!B1:B2)",
+        "=SUMPRODUCT(--(Invoices!A1:A2=\"Paid\"),Invoices!B1:B2)",
+        "=SUMPRODUCT(-(Invoices!A1:A2<>\"Open\"),-Invoices!B1:B2)",
+        "=SUMPRODUCT(Invoices!B1:B2%)*100-70",
+    ] {
+        for row in [0, 1, 5] {
+            let mut parts: std::collections::BTreeMap<_, _> =
+                crate::commands::codecs::parse_zip_archive(include_bytes!(
+                    "fixtures/sumproduct-paid-ledger.xlsx"
+                ))
+                .unwrap()
+                .into_iter()
+                .map(|part| (part.name, part.content))
+                .collect();
+            let expression = formula[1..].replace('&', "&amp;").replace('<', "&lt;");
+            parts.insert("xl/worksheets/sheet2.xml".into(), format!(
+                "<worksheet xmlns=\"http://schemas.openxmlformats.org/spreadsheetml/2006/main\"><sheetData><row r=\"{r}\"><c r=\"B{r}\"><f>{expression}</f><v>40</v></c></row></sheetData></worksheet>",
+                r = row + 1,
+            ).into_bytes());
+            let bytes = crate::commands::structured::write_zip_stored(
+                &parts
+                    .iter()
+                    .map(|(k, v)| (k.as_str(), v.as_slice()))
+                    .collect::<Vec<_>>(),
+            );
+            let book = Spreadsheet::import_xlsx(&bytes, LIMIT).unwrap();
+            assert_eq!(
+                book.display(1, row, 1, LIMIT).unwrap(),
+                "40",
+                "{formula} at row {row}"
+            );
+        }
+    }
+}
+
+#[test]
 fn sumproduct_preserves_shape_and_distinguishes_coercion_from_arithmetic() {
     let mut book = Spreadsheet::new();
     for (formula, expected) in [

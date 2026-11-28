@@ -165,7 +165,11 @@ impl Calculation<'_> {
         let mut dimensions = None;
         let mut products = BTreeMap::<(usize, usize), f64>::new();
         for (i, arg) in args.iter().enumerate() {
-            let value = self.eval(arg, pos, depth + 1, true)?.into_range();
+            // SUMPRODUCT evaluates expressions as arrays even in legacy workbooks.
+            let array = std::mem::replace(&mut self.array, true);
+            let value = self.eval(arg, pos, depth + 1, true);
+            self.array = array;
+            let value = value?.into_range();
             let size = match shape(&value, false) {
                 Ok(s) => s,
                 Err(e) => return Some(Value::Error(e)),

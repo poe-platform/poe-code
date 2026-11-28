@@ -18520,6 +18520,7 @@ struct SqlTable {
     rows: Vec<Vec<String>>,
     rowids: Vec<i64>,
     imported_csv: bool,
+    // SQL expressions, evaluated when a row needs its column default.
     defaults: BTreeMap<String, String>,
     generated: BTreeMap<String, String>,
     not_null_cols: Vec<String>,
@@ -18555,15 +18556,17 @@ impl SqlTable {
                 || self.not_null_replace_cols.contains(&key),
                 |action| action == "REPLACE",
             );
-            if replace && let Some(default) = self.defaults.get(&key).filter(|v| *v != SQL_NULL) {
-                row[index] = default.clone();
+            if replace && let Some(default) = self.defaults.get(&key) {
+                row[index] = eval_sql_row_value(default, &[], &[], &BTreeMap::new())?;
                 apply_sql_row_affinity(
                     &mut row[index..=index],
                     self.metadata.get(index..=index).unwrap_or_default(),
                     &self.columns[index..=index],
                     table_name,
                 )?;
-                continue;
+                if row[index] != SQL_NULL {
+                    continue;
+                }
             }
             if conflict_action == Some("IGNORE") {
                 return Ok(false);
@@ -20111,19 +20114,8 @@ fn synthesize_table_create_sql(tname: &str, tbl: &SqlTable) -> String {
         if let Some(gexpr) = tbl.generated.get(&col.to_ascii_lowercase()) {
             def.push_str(&format!(" GENERATED ALWAYS AS ({gexpr})"));
         }
-        if let Some(dval) = tbl.defaults.get(&col.to_ascii_lowercase()) {
-            if dval == SQL_NULL {
-                def.push_str(" DEFAULT NULL");
-            } else if dval.parse::<f64>().is_ok() {
-                def.push_str(&format!(" DEFAULT {dval}"));
-            } else {
-                def.push_str(&format!(
-                    " DEFAULT '{}'",
-                    dval.strip_prefix(SQL_TEXT_PREFIX)
-                        .unwrap_or(dval)
-                        .replace('\'', "''")
-                ));
-            }
+        if let Some(default) = tbl.defaults.get(&col.to_ascii_lowercase()) {
+            def.push_str(&format!(" DEFAULT {default}"));
         }
         if tbl
             .not_null_cols
@@ -20169,6 +20161,35 @@ fn synthesize_table_create_sql(tname: &str, tbl: &SqlTable) -> String {
         ""
     };
     format!("CREATE TABLE {tname} ({}){strict}", parts.join(", "))
+}
+
+fn sql_column_default(column: &str) -> Option<&str> {
+    let upper = column.to_ascii_uppercase();
+    let (head, _) = split_top_level_sql_cmp(&upper, " DEFAULT ")?;
+    let expression = column[head.len() + 9..].trim_start();
+    if expression.starts_with('(') {
+        return find_matching_paren(expression).map(|end| &expression[..=end]);
+    }
+    let mut chars = expression.char_indices().peekable();
+    let (_, mut quote) = chars.next()?;
+    if matches!(quote, 'x' | 'X') && chars.peek().is_some_and(|(_, ch)| *ch == '\'') {
+        quote = chars.next()?.1;
+    }
+    if matches!(quote, '\'' | '"') {
+        while let Some((index, ch)) = chars.next() {
+            if ch == quote {
+                if chars.peek().is_some_and(|(_, next)| *next == quote) {
+                    chars.next();
+                } else {
+                    return Some(&expression[..index + ch.len_utf8()]);
+                }
+            }
+        }
+        return None;
+    }
+    let value = expression.trim_start_matches(['+', '-']).trim_start();
+    let end = value.find(char::is_whitespace).unwrap_or(value.len());
+    Some(&expression[..expression.len() - value.len() + end])
 }
 
 fn parse_create_table_metadata(create_sql: &str) -> (SqlTable, Option<usize>, Vec<bool>) {
@@ -20306,36 +20327,8 @@ fn parse_create_table_metadata(create_sql: &str) -> (SqlTable, Option<usize>, Ve
                     .eq(["ON", "CONFLICT", "IGNORE"]);
                 unique_indexes.push((String::new(), vec![cname.clone()], ignore));
             }
-            if let Some(dp) = c_up.find(" DEFAULT ") {
-                let after_d = c_norm[dp + 9..].trim();
-                let dval = if after_d
-                    .split_whitespace()
-                    .next()
-                    .is_some_and(|v| v.eq_ignore_ascii_case("NULL"))
-                {
-                    SQL_NULL.to_string()
-                } else if let Some(stripped) = after_d.strip_prefix('\'') {
-                    let mut value = String::new();
-                    let mut chars = stripped.chars().peekable();
-                    while let Some(ch) = chars.next() {
-                        if ch == '\'' {
-                            if chars.peek() != Some(&'\'') {
-                                break;
-                            }
-                            chars.next();
-                        }
-                        value.push(ch);
-                    }
-                    sql_text_value(&value)
-                } else {
-                    after_d
-                        .split_whitespace()
-                        .next()
-                        .unwrap_or("")
-                        .trim_matches('"')
-                        .to_string()
-                };
-                defaults.insert(cname.to_ascii_lowercase(), dval);
+            if let Some(default) = sql_column_default(&c_norm) {
+                defaults.insert(cname.to_ascii_lowercase(), default.to_string());
             }
             if let Some(fk) = parse_sql_fk_clause(&cname, &c_norm) {
                 foreign_keys.push(fk);
@@ -21091,7 +21084,9 @@ fn deserialize_sql_db(
                                 None if Some(col_i) != rowid_alias_col => tbl
                                     .defaults
                                     .get(&tbl.columns[col_i].to_ascii_lowercase())
-                                    .cloned()
+                                    .and_then(|default| {
+                                        eval_sql_row_value(default, &[], &[], &BTreeMap::new()).ok()
+                                    })
                                     .unwrap_or_else(|| SQL_NULL.to_string()),
                                 None | Some(SqlBtreeVal::Null) => {
                                     if Some(col_i) == rowid_alias_col {
@@ -21397,7 +21392,15 @@ fn deserialize_sql_db(
                     "defaults" => {
                         if let JVal::Object(dmap) = fv {
                             for (dk, dv) in dmap {
-                                tbl.defaults.insert(dk, dv.to_raw_string(true, false));
+                                let value = dv.to_raw_string(true, false);
+                                let expression = if value == SQL_NULL {
+                                    "NULL".to_string()
+                                } else if value.parse::<f64>().is_ok() {
+                                    value
+                                } else {
+                                    format!("'{}'", sql_value_text(&value).replace('\'', "''"))
+                                };
+                                tbl.defaults.insert(dk, expression);
                             }
                         }
                     }
@@ -22511,7 +22514,13 @@ fn cmd_sqlite3(args: &[String], stdin: &str, cwd: &str, fs: &dyn SafeBashFs) -> 
                                 .get(&key)
                                 .cloned()
                                 .unwrap_or_else(|| ("TEXT".to_string(), 0, String::new(), 0));
-                            let dflt = dflt.strip_prefix(SQL_TEXT_PREFIX).unwrap_or(&dflt);
+                            let dflt = if dflt.starts_with('(')
+                                && find_matching_paren(&dflt) == Some(dflt.len() - 1)
+                            {
+                                &dflt[1..dflt.len() - 1]
+                            } else {
+                                &dflt
+                            };
                             chunk.push_str(&format!("{cid}|{col}|{ctype}|{notnull}|{dflt}|{pk}\n"));
                         }
                         emit_chunk(
@@ -22802,17 +22811,22 @@ fn cmd_sqlite3(args: &[String], stdin: &str, cwd: &str, fs: &dyn SafeBashFs) -> 
                     .unwrap_or("")
                     .trim_matches('"')
                     .to_string();
-                let col_up = col_spec.to_ascii_uppercase();
-                let def_val = if let Some(dp) = col_up.find(" DEFAULT ") {
-                    eval_sql_scalar_expr(col_spec[dp + 9..].trim())
-                } else {
-                    SQL_NULL.to_string()
+                let default = sql_column_default(col_spec);
+                let def_val = match default {
+                    Some(expression) => match eval_sql_row_value(expression, &[], &[], &tables) {
+                        Ok(value) => value,
+                        Err(error) => {
+                            errors.push_str(&error);
+                            break;
+                        }
+                    },
+                    None => SQL_NULL.to_string(),
                 };
                 if let Some(tbl) = tables.get_mut(&tname) {
                     tbl.create_sql.clear();
-                    if col_up.contains(" DEFAULT ") {
+                    if let Some(default) = default {
                         tbl.defaults
-                            .insert(col_name.to_ascii_lowercase(), def_val.clone());
+                            .insert(col_name.to_ascii_lowercase(), default.to_string());
                     }
                     tbl.metadata
                         .resize(tbl.columns.len(), SqlColumnMetadata::default());
@@ -24245,13 +24259,21 @@ fn exec_sql_insert(
             .unwrap_or_default();
         let mut row: Vec<String> = t_cols
             .iter()
-            .map(|tc| {
-                defaults_clone
-                    .get(&tc.to_ascii_lowercase())
-                    .cloned()
-                    .unwrap_or_else(|| SQL_NULL.to_string())
+            .enumerate()
+            .map(|(index, tc)| {
+                let supplied = explicit_cols.as_ref().map_or(index < vals.len(), |cols| {
+                    cols.iter().any(|column| column.eq_ignore_ascii_case(tc))
+                });
+                if supplied {
+                    return Ok(SQL_NULL.to_string());
+                }
+                defaults_clone.get(&tc.to_ascii_lowercase()).map_or_else(
+                    || Ok(SQL_NULL.to_string()),
+                    |default| eval_sql_row_value(default, &[], &[], tables),
+                )
             })
-            .collect();
+            .collect::<Result<_, String>>()
+            .inspect_err(|_| *tables = stmt_snap.clone())?;
         if let Some(ref cols) = explicit_cols {
             if let Some(first_tc) = t_cols.first()
                 && !cols.iter().any(|c| c.eq_ignore_ascii_case(first_tc))
@@ -24923,10 +24945,25 @@ fn exec_sql_update(
                                     "CASCADE" => cr[c_idx] = new_pval.clone(),
                                     "SET NULL" => cr[c_idx] = SQL_NULL.to_string(),
                                     "SET DEFAULT" => {
-                                        cr[c_idx] = c_defs
+                                        cr[c_idx] = match c_defs
                                             .get(&fk.child_col.to_ascii_lowercase())
-                                            .cloned()
-                                            .unwrap_or_else(|| SQL_NULL.to_string());
+                                            .map_or_else(
+                                                || Ok(SQL_NULL.to_string()),
+                                                |default| {
+                                                    eval_sql_row_value(
+                                                        default,
+                                                        &[],
+                                                        &[],
+                                                        &BTreeMap::new(),
+                                                    )
+                                                },
+                                            ) {
+                                            Ok(value) => value,
+                                            Err(error) => {
+                                                *tables = tables_snap;
+                                                return Err(error);
+                                            }
+                                        };
                                     }
                                     _ => {}
                                 }
@@ -25101,15 +25138,17 @@ fn sql_foreign_key_delete_actions(
                             }
                         }
                         "SET DEFAULT" => {
-                            let defaults: Vec<_> = child_indices
+                            let defaults = child_indices
                                 .iter()
                                 .map(|&index| {
-                                    c_defs
-                                        .get(&c_cols[index].to_ascii_lowercase())
-                                        .cloned()
-                                        .unwrap_or_else(|| SQL_NULL.to_string())
+                                    c_defs.get(&c_cols[index].to_ascii_lowercase()).map_or_else(
+                                        || Ok(SQL_NULL.to_string()),
+                                        |default| {
+                                            eval_sql_row_value(default, &[], &[], &BTreeMap::new())
+                                        },
+                                    )
                                 })
-                                .collect();
+                                .collect::<Result<Vec<_>, String>>()?;
                             for cr in &mut ctbl.rows {
                                 if matches_parent(cr) {
                                     for (&index, value) in child_indices.iter().zip(&defaults) {

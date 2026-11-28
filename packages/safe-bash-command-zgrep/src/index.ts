@@ -9,10 +9,42 @@ import { options as parseOptions, diagnostic, UsageError } from "safe-bash-io-en
 export interface ZgrepLimits { readonly maxDecodedBytes: number; }
 export interface ZgrepCommandsOptions extends GzipHelperOptions, GrepCommandsOptions {}
 
+// gzip's wrapper handles information before grep validates deferred options.
+function informationOption(args: readonly string[]): "--help" | "--version" | undefined {
+  for (let index = 0; index < args.length; index++) {
+    const arg = args[index]!;
+    if (arg === "--") break;
+    if (arg.startsWith("--")) {
+      const name = arg.slice(2);
+      if (name && "help".startsWith(name)) return "--help";
+      if (name && "version".startsWith(name)) return "--version";
+      if (name.startsWith("di") || name.startsWith("rec")) throw new UsageError(`option ${arg} is not supported by zgrep`);
+      if (!name.includes("=") && (name.startsWith("binary-") || name === "file" || name.startsWith("la") || name.startsWith("ma") || name.startsWith("reg"))) index++;
+    } else if (arg.startsWith("-")) {
+      for (let offset = 1; offset < arg.length; offset++) {
+        const flag = arg[offset]!;
+        if (flag === "r" || flag === "R" || flag === "d") throw new UsageError(`option -${flag} is not supported by zgrep`);
+        if (flag === "V") return "--version";
+        if ("ABCDXdefm".includes(flag)) {
+          if (offset === arg.length - 1) index++;
+          break;
+        }
+        if (!"0123456789EFGHIKLPRTUVZabchilnoqrsuvwxyz".includes(flag)) break;
+      }
+    }
+  }
+  return undefined;
+}
+
 export function createZgrepCommand(options: ZgrepCommandsOptions = {}): CommandDefinition {
   const grep = createGrepCommand(options);
   const command = define("zgrep", async context => {
     const carrier = getCommandArguments(context);
+    const information = informationOption(context.args);
+    if (information) {
+      const args = carrier.withValues([information]);
+      return grep.execute({...context, args: args.args, argumentValues: args});
+    }
     const operands: number[] = [];
     const parsed = parseOptions(context.args, GREP_SHORT_OPTIONS, GREP_LONG_OPTIONS, false, index => operands.push(index));
     if (parsed.flags.has("help") || parsed.flags.has("V")) return grep.execute(context);

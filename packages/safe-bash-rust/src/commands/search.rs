@@ -3762,6 +3762,15 @@ fn cmd_grep(
         stderr: format!("{invoked_as}: {message}\n"),
         exit_code: 2,
     };
+    let information_args = if invoked_as == "zgrep" {
+        match zgrep::information_option(args) {
+            Ok(information) => information.map(|flag| vec![flag.to_string()]),
+            Err(message) => return error(message),
+        }
+    } else {
+        None
+    };
+    let args = information_args.as_deref().unwrap_or(args);
     let number = |value: &str| {
         value
             .parse::<u64>()

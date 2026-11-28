@@ -17,6 +17,9 @@ mod anchor_api;
 mod objects;
 #[path = "chart_authoring.rs"]
 mod authoring;
+#[path = "chart_types.rs"]
+mod types;
+pub use types::set_chart_kind;
 #[path = "chart_inspection.rs"]
 mod inspection;
 #[path = "drawing_anchors.rs"]

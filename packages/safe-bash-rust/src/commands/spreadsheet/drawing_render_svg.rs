@@ -226,7 +226,12 @@ pub(super) fn render(
             child(node, if kind == "scatter" { "yVal" } else { "val" }),
             work,
         )?);
-        let x = numeric(points(child(node, "xVal"), work)?);
+        let x = if kind == "scatter" && child(node, "xVal").is_none() {
+            // OOXML permits an omitted X source; use implicit point indices.
+            (1..=values.len()).map(|i| i as f64).collect()
+        } else {
+            numeric(points(child(node, "xVal"), work)?)
+        };
         let categories = points(child(node, "cat"), work)?;
         let paint = color(child(node, "spPr"), &colors, &colors[i % colors.len()]);
         series.push(Series {

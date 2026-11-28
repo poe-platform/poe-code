@@ -29,13 +29,13 @@ pub struct ChartInfo {
     /// Same document order as `map_chart_formulas`, including extension formulas.
     pub sources: Vec<ChartSource>,
 }
-fn chart_child<'a>(element: &'a Element, name: &str) -> Option<&'a Element> {
+pub(super) fn chart_child<'a>(element: &'a Element, name: &str) -> Option<&'a Element> {
     element.children.iter().find_map(|n| match n {
         Node::Element(e) if e.namespace == CHART && local(e) == name => Some(e),
         _ => None,
     })
 }
-fn chart_kind(chart: &Element) -> Option<ChartKind> {
+pub(super) fn chart_kind(chart: &Element) -> Option<ChartKind> {
     let plots: Vec<_> = chart_child(chart, "plotArea")?
         .children
         .iter()

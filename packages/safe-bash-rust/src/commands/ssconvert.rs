@@ -38,13 +38,13 @@ pub(super) fn append_sheets(
         .names
         .iter()
         .filter(|name| name.sheet.is_none())
-        .map(|name| name.name.as_str())
+        .map(|name| case_fold::sheet_key(&name.name))
         .collect::<std::collections::BTreeSet<_>>();
     if let Some(name) = incoming
         .properties
         .names
         .iter()
-        .filter(|name| name.sheet.is_none() && names.contains(name.name.as_str()))
+        .filter(|name| name.sheet.is_none() && names.contains(&case_fold::sheet_key(&name.name)))
         .min_by(|a, b| a.name.cmp(&b.name))
     {
         return Err(format!(

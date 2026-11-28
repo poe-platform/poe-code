@@ -69,7 +69,10 @@ fn merge_keeps_local_scopes_and_renames_references_with_the_sheet() {
             "name=\"ContractAmount\" localSheetId=\"1\"",
         )],
     );
-    let second = replace_xml(&first, &[(">40<", ">50<")]);
+    let second = replace_xml(
+        &first,
+        &[("ContractAmount", "contractamount"), (">40<", ">50<")],
+    );
     let (fs, mut shell) = shell(&first, &second);
     let result = shell
         .exec("ssconvert --merge-to=/merged.xlsx /first.xlsx /second.xlsx")
@@ -80,7 +83,7 @@ fn merge_keeps_local_scopes_and_renames_references_with_the_sheet() {
         book.options
             .names
             .iter()
-            .filter(|n| n.name == "ContractAmount")
+            .filter(|n| n.name.eq_ignore_ascii_case("ContractAmount"))
             .map(|n| n.sheet)
             .collect::<Vec<_>>(),
         [Some(1), Some(3)]
@@ -93,19 +96,42 @@ fn merge_keeps_local_scopes_and_renames_references_with_the_sheet() {
 
 #[test]
 fn duplicate_workbook_names_reject_merge_without_changing_files() {
-    let (fs, mut shell) = shell(CONTRACT, CONTRACT);
-    fs.write_file("/merged.xlsx", b"existing output").unwrap();
-    let before = fs.export_entries().unwrap();
-    let result = shell
-        .exec("ssconvert --merge-to=/merged.xlsx /first.xlsx /second.xlsx")
-        .unwrap();
-    assert_eq!(result.exit_code, 1);
-    assert_eq!(result.stdout, "");
-    assert_eq!(
-        result.stderr,
-        "Adding sheets from file:///first.xlsx\nAdding sheets from file:///second.xlsx\nName conflict during merge: 'ContractAmount' appears twice at workbook scope.\n"
-    );
-    assert_eq!(fs.export_entries().unwrap(), before);
+    for (first_name, second_name) in [
+        ("ContractAmount", "ContractAmount"),
+        ("UnitPrice", "unitprice"),
+        ("unitprice", "UNITPRICE"),
+        ("ÉastPrice", "éastprice"),
+    ] {
+        let first = replace_xml(CONTRACT, &[("ContractAmount", first_name)]);
+        let second = replace_xml(
+            CONTRACT,
+            &[
+                ("ContractAmount", second_name),
+                ("Invoices", "WestInvoices"),
+                ("Report", "WestReport"),
+                (">40<", ">50<"),
+            ],
+        );
+        for existing_output in [false, true] {
+            let (fs, mut shell) = shell(&first, &second);
+            if existing_output {
+                fs.write_file("/merged.xlsx", b"existing output").unwrap();
+            }
+            let before = fs.export_entries().unwrap();
+            let result = shell
+                .exec("ssconvert --merge-to=/merged.xlsx /first.xlsx /second.xlsx")
+                .unwrap();
+            assert_eq!(result.exit_code, 1, "{first_name} / {second_name}");
+            assert_eq!(result.stdout, "");
+            assert_eq!(
+                result.stderr,
+                format!(
+                    "Adding sheets from file:///first.xlsx\nAdding sheets from file:///second.xlsx\nName conflict during merge: '{second_name}' appears twice at workbook scope.\n"
+                )
+            );
+            assert_eq!(fs.export_entries().unwrap(), before);
+        }
+    }
 }
 
 #[test]
@@ -158,33 +184,6 @@ fn local_name_does_not_collide_with_a_workbook_name() {
         .unwrap();
     assert_eq!(book.display(1, 0, 1, LIMIT).unwrap(), "82");
     assert_eq!(book.display(3, 0, 1, LIMIT).unwrap(), "102");
-}
-
-#[test]
-fn workbook_name_collisions_are_case_sensitive_like_gnumeric() {
-    let second = replace_xml(
-        CONTRACT,
-        &[("ContractAmount", "contractamount"), (">40<", ">50<")],
-    );
-    let (fs, mut shell) = shell(CONTRACT, &second);
-    let result = shell
-        .exec("ssconvert --merge-to=/merged.xlsx /first.xlsx /second.xlsx")
-        .unwrap();
-    assert_eq!(result.exit_code, 0, "{}", result.stderr);
-    let entries = parse_zip_archive(&fs.read_file("/merged.xlsx").unwrap()).unwrap();
-    let workbook = entries
-        .iter()
-        .find(|e| e.name == "xl/workbook.xml")
-        .unwrap();
-    let xml = std::str::from_utf8(&workbook.content).unwrap();
-    assert!(xml.contains("name=\"ContractAmount\""));
-    assert!(xml.contains("name=\"contractamount\""));
-    let result = shell
-        .exec("ssconvert --recalc -S /merged.xlsx /sheet-%n.csv")
-        .unwrap();
-    assert_eq!(result.exit_code, 0, "{}", result.stderr);
-    assert_eq!(fs.read_file("/sheet-1.csv").unwrap(), b"Net,80\n");
-    assert_eq!(fs.read_file("/sheet-3.csv").unwrap(), b"Net,100\n");
 }
 
 #[test]

@@ -373,6 +373,12 @@ pub(super) fn retain(
                     .and_then(|e| attr(e, "pivotShowAs"))
                     .or_else(|| attr(field, "showDataAs"))
                     .unwrap_or("normal");
+                let kind = match kind {
+                    "percentOfTotal" => "totalPercent",
+                    "percentOfRow" => "rowPercent",
+                    "percentOfCol" => "colPercent",
+                    kind => kind,
+                };
                 let calculation = if kind == "normal" {
                     None
                 } else {

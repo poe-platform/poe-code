@@ -336,7 +336,18 @@ pub(super) fn write(
                 return None;
             }
             if !show.extended() {
-                write!(values, r#" showDataAs="{}""#, escaped(&show.kind)).ok()?;
+                let kind = match show.kind.as_str() {
+                    "totalPercent" => "percentOfTotal",
+                    "rowPercent" => "percentOfRow",
+                    "colPercent" => "percentOfCol",
+                    kind => kind,
+                };
+                write!(values, r#" showDataAs="{}""#, escaped(kind)).ok()?;
+                if matches!(kind, "percentOfTotal" | "percentOfRow" | "percentOfCol") {
+                    // Calc drops the calculation without a valid base field,
+                    // even though these percentages do not use one.
+                    values.push_str(r#" baseField="0""#);
+                }
             }
             if show.needs_field() {
                 match show.base_field {

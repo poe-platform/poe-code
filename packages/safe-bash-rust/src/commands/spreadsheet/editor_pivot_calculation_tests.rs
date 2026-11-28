@@ -399,3 +399,74 @@ fn relative_pivot_index_avoids_spurious_overflow_and_underflow() {
     number(&book, 1, 2, 1.);
     number(&book, 3, 3, 1.);
 }
+
+#[test]
+fn relative_pivot_percentage_ooxml_names_import_and_export() {
+    use crate::commands::structured::{read_office_archive, write_zip_stored};
+    for (internal, standard, expected) in [
+        ("totalPercent", "percentOfTotal", 0.3),
+        ("rowPercent", "percentOfRow", 0.6),
+        ("colPercent", "percentOfCol", 0.5),
+    ] {
+        let book = workbook(internal, "sum", "");
+        let bytes = book.export_xlsx(LIMIT).unwrap();
+        let mut parts = read_office_archive(&bytes);
+        let path = "xl/pivotTables/pivotTable1.xml";
+        let xml = String::from_utf8(parts[path].clone()).unwrap();
+        assert!(xml.contains(&format!("showDataAs=\"{standard}\"")), "{xml}");
+        assert!(
+            xml.contains("baseField=\"0\""),
+            "LibreOffice needs a valid base field: {xml}"
+        );
+        // Accept old exports as well as standard OOXML without changing JSON names.
+        for spelling in [standard, internal] {
+            parts.insert(path.into(), xml.replace(standard, spelling).into_bytes());
+            let bytes = write_zip_stored(
+                &parts
+                    .iter()
+                    .map(|(k, v)| (k.as_str(), v.as_slice()))
+                    .collect::<Vec<_>>(),
+            );
+            let mut restored = Spreadsheet::import_xlsx(&bytes, LIMIT).unwrap();
+            let pivot = restored.options.pivots.values().next().unwrap();
+            assert_eq!(pivot.values[0].calculation.as_ref().unwrap().kind, internal);
+            number(&restored, 1, 1, expected);
+            number(&restored, 3, 3, 1.);
+            restored.edit(&[(0, 3, 2, "120")], LIMIT).unwrap();
+            number(
+                &restored,
+                1,
+                1,
+                match internal {
+                    "totalPercent" => 120. / 260.,
+                    "rowPercent" => 120. / 160.,
+                    _ => 120. / 180.,
+                },
+            );
+        }
+    }
+}
+
+#[test]
+fn relative_pivot_market_share_imports_standard_percentage() {
+    let book = Spreadsheet::import_xlsx(
+        include_bytes!("../../../tests/fixtures/pivot-market-share.xlsx"),
+        LIMIT,
+    )
+    .unwrap();
+    let restored = Spreadsheet::import_xlsx(&book.export_xlsx(LIMIT).unwrap(), LIMIT).unwrap();
+    for book in [&book, &restored] {
+        let pivot = book.options.pivots.values().next().unwrap();
+        assert_eq!(
+            pivot.values[0].calculation.as_ref().unwrap().kind,
+            "totalPercent"
+        );
+        for (offset, expected) in [(1, "0.4"), (2, "0.6"), (3, "1")] {
+            assert_eq!(
+                book.display(pivot.sheet, pivot.row + offset, pivot.column + 1, LIMIT)
+                    .unwrap(),
+                expected
+            );
+        }
+    }
+}

@@ -42,7 +42,8 @@ pub enum PivotItem {
 
 #[derive(Clone)]
 pub struct PivotCalculation {
-    /// OOXML showDataAs or Office 2010 pivotShowAs name.
+    /// OOXML showDataAs or Office 2010 pivotShowAs name, except the legacy
+    /// percentage names totalPercent, rowPercent, and colPercent.
     pub kind: String,
     /// None also represents a deleted base field; evaluation returns #REF!.
     pub base_field: Option<usize>,

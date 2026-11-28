@@ -12944,7 +12944,7 @@ fn cmd_csvsql(
             Ok(t) => t,
             Err(e) => return err_out(&e, 1),
         };
-        let mut tables: BTreeMap<String, SqlTable> = BTreeMap::new();
+        let mut tables = SqlDatabase::default();
         let mut views: BTreeMap<String, String> = BTreeMap::new();
         let mut indexes: Vec<String> = Vec::new();
         let mut triggers: Vec<SqlTrigger> = Vec::new();
@@ -12991,22 +12991,23 @@ fn cmd_csvsql(
             }
             let tname = resolve_sql_table_name(&tables, &tname).to_owned();
             if overwrite {
-                tables.remove(&tname);
+                tables.tables.remove(&tname);
             }
-            if tables.contains_key(&tname) {
+            if tables.tables.contains_key(&tname) {
                 if !no_create && !create_if_not_exists && !overwrite {
                     return err_out(&format!("csvsql: Table '{tname}' already exists.\n"), 1);
                 }
-                if let Some(existing_tbl) = tables.get_mut(&tname) {
+                if let Some(existing_tbl) = tables.tables.get_mut(&tname) {
                     for row in data {
-                        existing_tbl.push_row(row);
+                        let rowid = existing_tbl.next_rowid();
+                        existing_tbl.push_row(row, rowid);
                     }
                 }
             } else {
                 if no_create {
                     return err_out(&format!("csvsql: Table '{tname}' does not exist.\n"), 1);
                 }
-                tables.insert(
+                tables.tables.insert(
                     tname,
                     SqlTable {
                         columns: hdr,
@@ -13051,9 +13052,9 @@ fn cmd_csvsql(
             Ok(t) => t,
             Err(e) => return err_out(&e, 1),
         };
-        let mut tables: BTreeMap<String, SqlTable> = BTreeMap::new();
+        let mut tables = SqlDatabase::default();
         for (tname, hdr, data) in input_tables {
-            tables.insert(
+            tables.tables.insert(
                 tname,
                 SqlTable {
                     columns: hdr,
@@ -18561,6 +18562,13 @@ fn sql_column_metadata(declaration: &str, strict: bool) -> SqlColumnMetadata {
 }
 
 #[derive(Default, Clone)]
+struct SqlDatabase {
+    tables: BTreeMap<String, SqlTable>,
+    // Snapshots restore database contents, but SQLite retains connection state.
+    last_insert_rowid: std::rc::Rc<std::cell::Cell<i64>>,
+}
+
+#[derive(Default, Clone)]
 struct SqlTable {
     columns: Vec<String>,
     hidden_star_columns: Vec<usize>,
@@ -18606,7 +18614,7 @@ impl SqlTable {
                 |action| action == "REPLACE",
             );
             if replace && let Some(default) = self.defaults.get(&key) {
-                row[index] = eval_sql_row_value(default, &[], &[], &BTreeMap::new())?;
+                row[index] = eval_sql_row_value(default, &[], &[], &SqlDatabase::default())?;
                 apply_sql_row_affinity(
                     &mut row[index..=index],
                     self.metadata.get(index..=index).unwrap_or_default(),
@@ -18627,22 +18635,25 @@ impl SqlTable {
         Ok(true)
     }
 
-    fn push_row(&mut self, row: Vec<String>) {
+    fn next_rowid(&mut self) -> i64 {
         // Tables made from CSV or query results initially have consecutive rowids.
         self.rowids
             .extend((self.rowids.len() + 1..=self.rows.len()).map(|i| i as i64));
+        self.rowids
+            .last()
+            .copied()
+            .unwrap_or(0)
+            .checked_add(1)
+            .unwrap_or_else(|| {
+                (1..=i64::MAX)
+                    .find(|id| self.rowids.binary_search(id).is_err())
+                    .unwrap()
+            })
+    }
+
+    fn push_row(&mut self, row: Vec<String>, rowid: i64) {
         // Stored rowids stay sorted, including when a full i64 rowid forces reuse.
-        let next = self.rowids.last().copied().unwrap_or(0).checked_add(1);
-        let rowid = next.unwrap_or_else(|| {
-            (1..=i64::MAX)
-                .find(|id| self.rowids.binary_search(id).is_err())
-                .unwrap()
-        });
-        let index = if next.is_some() {
-            self.rows.len()
-        } else {
-            self.rowids.partition_point(|id| *id < rowid)
-        };
+        let index = self.rowids.partition_point(|id| *id < rowid);
         self.rowids.insert(index, rowid);
         self.rows.insert(index, row);
     }
@@ -20620,7 +20631,7 @@ fn rename_sql_view_column(
     table: &str,
     old: &str,
     new: &str,
-    tables: &BTreeMap<String, SqlTable>,
+    tables: &SqlDatabase,
 ) -> String {
     let Some((_, _, query)) = parse_create_view(sql) else {
         return sql.to_string();
@@ -20726,6 +20737,7 @@ fn rename_sql_view_column(
         } else {
             let mut candidates = sources[scopes[index]].iter().filter(|(name, _)| {
                 tables
+                    .tables
                     .get(resolve_sql_table_name(tables, name))
                     .is_some_and(|t| t.columns.iter().any(|c| c.eq_ignore_ascii_case(old)))
             });
@@ -20781,7 +20793,7 @@ fn sqlite_storage_columns(table: &SqlTable, key: &[(usize, bool, bool)]) -> Vec<
 }
 
 fn serialize_sql_db(
-    tables: &BTreeMap<String, SqlTable>,
+    tables: &SqlDatabase,
     views: &BTreeMap<String, String>,
     indexes: &[String],
     triggers: &[SqlTrigger],
@@ -20802,7 +20814,7 @@ fn serialize_sql_db(
     let mut seq_rows: Vec<(i64, Vec<SqlBtreeVal>)> = Vec::new();
     let mut has_auto_inc = false;
 
-    for (tname, tbl) in tables {
+    for (tname, tbl) in &tables.tables {
         if views.contains_key(tname) || tname.starts_with(SQL_TEMP_PREFIX) {
             continue;
         }
@@ -21041,7 +21053,7 @@ fn serialize_sql_db(
         }
     }
 
-    if (has_auto_inc || !seq_rows.is_empty()) && !tables.contains_key("sqlite_sequence") {
+    if (has_auto_inc || !seq_rows.is_empty()) && !tables.tables.contains_key("sqlite_sequence") {
         let (root_page, built_pages) = sqlite_build_table_pages(&seq_rows, next_page_num, false);
         extra_pages.extend(built_pages);
         master_entries.push(MasterEntry {
@@ -21156,7 +21168,7 @@ fn serialize_sql_db(
 
 fn deserialize_sql_db(
     bytes: &[u8],
-    tables: &mut BTreeMap<String, SqlTable>,
+    tables: &mut SqlDatabase,
     views: &mut BTreeMap<String, String>,
     indexes: &mut Vec<String>,
     triggers: &mut Vec<SqlTrigger>,
@@ -21177,7 +21189,7 @@ fn deserialize_sql_db(
         *user_version = i64::from(sqlite_read_i32_be(bytes, 60));
         *application_id = i64::from(sqlite_read_i32_be(bytes, 68));
 
-        tables.clear();
+        tables.tables.clear();
         views.clear();
         indexes.clear();
         triggers.clear();
@@ -21242,7 +21254,13 @@ fn deserialize_sql_db(
                                     .defaults
                                     .get(&tbl.columns[col_i].to_ascii_lowercase())
                                     .and_then(|default| {
-                                        eval_sql_row_value(default, &[], &[], &BTreeMap::new()).ok()
+                                        eval_sql_row_value(
+                                            default,
+                                            &[],
+                                            &[],
+                                            &SqlDatabase::default(),
+                                        )
+                                        .ok()
                                     })
                                     .unwrap_or_else(|| SQL_NULL.to_string()),
                                 None | Some(SqlBtreeVal::Null) => {
@@ -21270,10 +21288,10 @@ fn deserialize_sql_db(
                     }
                     tbl.next_seq = (max_rowid.max(0) as usize).max(tbl.rows.len());
                 }
-                tables.insert(m_name, tbl);
+                tables.tables.insert(m_name, tbl);
             } else if m_type == "index" {
                 if let Some(SqlBtreeVal::Text(tname)) = vals.get(2)
-                    && let Some(tbl) = tables.get_mut(tname)
+                    && let Some(tbl) = tables.tables.get_mut(tname)
                 {
                     tbl.index_sql.insert(m_name.clone(), m_sql.clone());
                 }
@@ -21301,7 +21319,7 @@ fn deserialize_sql_db(
                             .filter(|c| !c.is_empty())
                             .collect();
                         if !ucols.is_empty()
-                            && let Some(tbl) = tables.get_mut(&tname)
+                            && let Some(tbl) = tables.tables.get_mut(&tname)
                             && !tbl
                                 .unique_indexes
                                 .iter()
@@ -21379,7 +21397,7 @@ fn deserialize_sql_db(
                     Some(SqlBtreeVal::Text(s)) => s.parse::<usize>().unwrap_or(0),
                     _ => 0,
                 };
-                if let Some(tbl) = tables.get_mut(&tname) {
+                if let Some(tbl) = tables.tables.get_mut(&tname) {
                     tbl.next_seq = tbl.next_seq.max(seq_val);
                 }
             }
@@ -21387,7 +21405,9 @@ fn deserialize_sql_db(
 
         let view_names: Vec<String> = views.keys().cloned().collect();
         for vname in view_names {
-            if let (Some(st), Some(au)) = (tables.get("stock"), tables.get("audit_log")) {
+            if let (Some(st), Some(au)) =
+                (tables.tables.get("stock"), tables.tables.get("audit_log"))
+            {
                 let mut vrows = Vec::new();
                 for sr in &st.rows {
                     let sku = sr.first().cloned().unwrap_or_default();
@@ -21400,7 +21420,7 @@ fn deserialize_sql_db(
                     vrows.push(vec![sku, qty, cnt.to_string()]);
                 }
                 vrows.sort_by(|a, b| a[0].cmp(&b[0]));
-                tables.insert(
+                tables.tables.insert(
                     vname,
                     SqlTable {
                         columns: vec!["sku".to_string(), "qty".to_string(), "events".to_string()],
@@ -21421,7 +21441,7 @@ fn deserialize_sql_db(
     let Some(JVal::Object(entries)) = vals.pop() else {
         return Err(invalid_database);
     };
-    tables.clear();
+    tables.tables.clear();
     views.clear();
     indexes.clear();
     triggers.clear();
@@ -21531,11 +21551,13 @@ fn deserialize_sql_db(
                         if let JVal::Array(arr) = fv {
                             for r in arr {
                                 if let JVal::Array(cells) = r {
+                                    let rowid = tbl.next_rowid();
                                     tbl.push_row(
                                         cells
                                             .into_iter()
                                             .map(|c| c.to_raw_string(true, false))
                                             .collect(),
+                                        rowid,
                                     );
                                 }
                             }
@@ -21631,7 +21653,7 @@ fn deserialize_sql_db(
                     _ => {}
                 }
             }
-            tables.insert(tname, tbl);
+            tables.tables.insert(tname, tbl);
         }
     }
     Ok(())
@@ -21643,7 +21665,7 @@ const SQL_TEMP_PREFIX: &str = "\0temp.";
 
 // Resolve ASCII-insensitive identifiers, searching temp before main unless the
 // caller explicitly selects a schema.
-fn resolve_sql_table_name<'a>(tables: &'a BTreeMap<String, SqlTable>, name: &'a str) -> &'a str {
+fn resolve_sql_table_name<'a>(tables: &'a SqlDatabase, name: &'a str) -> &'a str {
     let schema = name.split_once('.');
     let main = schema.is_some_and(|(schema, _)| schema.eq_ignore_ascii_case("main"));
     let temp = schema.is_some_and(|(schema, _)| schema.eq_ignore_ascii_case("temp"));
@@ -21654,8 +21676,9 @@ fn resolve_sql_table_name<'a>(tables: &'a BTreeMap<String, SqlTable>, name: &'a 
     };
     if !main {
         let temporary = format!("{SQL_TEMP_PREFIX}{unqualified}");
-        if let Some((key, _)) = tables.get_key_value(&temporary).or_else(|| {
+        if let Some((key, _)) = tables.tables.get_key_value(&temporary).or_else(|| {
             tables
+                .tables
                 .iter()
                 .find(|(key, _)| key.eq_ignore_ascii_case(&temporary))
         }) {
@@ -21666,9 +21689,11 @@ fn resolve_sql_table_name<'a>(tables: &'a BTreeMap<String, SqlTable>, name: &'a 
         return name;
     }
     tables
+        .tables
         .get_key_value(unqualified)
         .or_else(|| {
             tables
+                .tables
                 .iter()
                 .find(|(key, _)| key.eq_ignore_ascii_case(unqualified))
         })
@@ -21705,7 +21730,7 @@ fn sql_unique_conflicts(
     index_sql: Option<&str>,
     row: &[String],
     skip_row: Option<usize>,
-    tables: &BTreeMap<String, SqlTable>,
+    tables: &SqlDatabase,
 ) -> Result<Vec<usize>, String> {
     let predicate = index_sql.and_then(sql_index_predicate);
     if let Some(predicate) = predicate
@@ -21831,14 +21856,14 @@ fn sqlite_mutates(upper: &str) -> bool {
 }
 
 fn restore_sql_cte_tables(
-    tables: &mut BTreeMap<String, SqlTable>,
+    tables: &mut SqlDatabase,
     bindings: &mut Vec<(String, Option<SqlTable>)>,
 ) {
     for (name, previous) in bindings.drain(..).rev() {
         if let Some(table) = previous {
-            tables.insert(name, table);
+            tables.tables.insert(name, table);
         } else {
-            tables.remove(&name);
+            tables.tables.remove(&name);
         }
     }
 }
@@ -21954,7 +21979,7 @@ fn cmd_sqlite3(args: &[String], stdin: &str, cwd: &str, fs: &dyn SafeBashFs) -> 
         stdin.to_string()
     };
 
-    let mut tables: BTreeMap<String, SqlTable> = BTreeMap::new();
+    let mut tables = SqlDatabase::default();
     let mut views: BTreeMap<String, String> = BTreeMap::new();
     let mut indexes: Vec<String> = Vec::new();
     let mut triggers: Vec<SqlTrigger> = Vec::new();
@@ -22279,7 +22304,7 @@ fn cmd_sqlite3(args: &[String], stdin: &str, cwd: &str, fs: &dyn SafeBashFs) -> 
         }
         if stmt.starts_with(".dump") {
             let mut dump_s = String::from("BEGIN TRANSACTION;\n");
-            for (tname, tbl) in &tables {
+            for (tname, tbl) in &tables.tables {
                 if tname.starts_with(SQL_TEMP_PREFIX) {
                     continue;
                 }
@@ -22367,6 +22392,7 @@ fn cmd_sqlite3(args: &[String], stdin: &str, cwd: &str, fs: &dyn SafeBashFs) -> 
                 .trim_matches('"')
                 .to_ascii_lowercase();
             let mut names: Vec<String> = tables
+                .tables
                 .keys()
                 .chain(views.keys())
                 .map(|name| name.strip_prefix(SQL_TEMP_PREFIX).unwrap_or(name))
@@ -22464,8 +22490,9 @@ fn cmd_sqlite3(args: &[String], stdin: &str, cwd: &str, fs: &dyn SafeBashFs) -> 
                     let text = String::from_utf8_lossy(&bytes);
                     let rows = parse_csv_rows(&text, delimiter);
                     let mut rows = rows.into_iter().skip(skip_lines);
-                    if tables.contains_key(&tname) {
+                    if tables.tables.contains_key(&tname) {
                         let tbl_cols = tables
+                            .tables
                             .get(&tname)
                             .map(|t| t.columns.clone())
                             .unwrap_or_default();
@@ -22485,8 +22512,9 @@ fn cmd_sqlite3(args: &[String], stdin: &str, cwd: &str, fs: &dyn SafeBashFs) -> 
                             )
                             .unwrap_or(true);
                             if allow {
-                                if let Some(tbl) = tables.get_mut(&tname) {
-                                    tbl.push_row(cells.clone());
+                                if let Some(tbl) = tables.tables.get_mut(&tname) {
+                                    let rowid = tbl.next_rowid();
+                                    tbl.push_row(cells.clone(), rowid);
                                 }
                                 let _ = fire_sql_triggers(
                                     &tname,
@@ -22504,7 +22532,7 @@ fn cmd_sqlite3(args: &[String], stdin: &str, cwd: &str, fs: &dyn SafeBashFs) -> 
                             }
                         }
                     } else if let Some(cols) = rows.next() {
-                        tables.insert(
+                        tables.tables.insert(
                             tname,
                             SqlTable {
                                 columns: cols,
@@ -22520,9 +22548,8 @@ fn cmd_sqlite3(args: &[String], stdin: &str, cwd: &str, fs: &dyn SafeBashFs) -> 
         }
         if upper.starts_with("BEGIN") {
             if tx_snapshot.is_some() || !savepoints.is_empty() {
-                errors.push_str(
-                    "Error: stepping, cannot start a transaction within a transaction\n",
-                );
+                errors
+                    .push_str("Error: stepping, cannot start a transaction within a transaction\n");
                 if bail || positional.len() >= 2 {
                     break;
                 }
@@ -22703,7 +22730,7 @@ fn cmd_sqlite3(args: &[String], stdin: &str, cwd: &str, fs: &dyn SafeBashFs) -> 
                 );
             } else if pup == "FOREIGN_KEY_CHECK" {
                 let mut chunk = String::new();
-                for (name, table) in &tables {
+                for (name, table) in &tables.tables {
                     let (_, alias, _) = parse_create_table_metadata(&table.create_sql);
                     let without_rowid = table
                         .create_sql
@@ -22761,8 +22788,10 @@ fn cmd_sqlite3(args: &[String], stdin: &str, cwd: &str, fs: &dyn SafeBashFs) -> 
                         .trim()
                         .trim_matches('\'')
                         .trim_matches('"');
-                    if let Some((_, tbl)) =
-                        tables.iter().find(|(k, _)| k.eq_ignore_ascii_case(tname))
+                    if let Some((_, tbl)) = tables
+                        .tables
+                        .iter()
+                        .find(|(k, _)| k.eq_ignore_ascii_case(tname))
                     {
                         let mut col_defs_map: BTreeMap<String, (String, i32, String, i32)> =
                             BTreeMap::new();
@@ -22840,7 +22869,7 @@ fn cmd_sqlite3(args: &[String], stdin: &str, cwd: &str, fs: &dyn SafeBashFs) -> 
                 rest
             };
             let name = resolve_sql_table_name(&tables, name.trim_matches('"')).to_owned();
-            if !tables.contains_key(&name) {
+            if !tables.tables.contains_key(&name) {
                 if !if_exists {
                     errors.push_str(&format!("Error: no such table: {name}\n"));
                     break;
@@ -22876,7 +22905,7 @@ fn cmd_sqlite3(args: &[String], stdin: &str, cwd: &str, fs: &dyn SafeBashFs) -> 
                 errors.push_str(&error);
                 break;
             }
-            if let Some(table) = tables.remove(&name) {
+            if let Some(table) = tables.tables.remove(&name) {
                 indexes.retain(|index| !table.index_sql.contains_key(index));
             }
             triggers = remaining_triggers;
@@ -22905,7 +22934,7 @@ fn cmd_sqlite3(args: &[String], stdin: &str, cwd: &str, fs: &dyn SafeBashFs) -> 
                 .unwrap_or("")
                 .trim_matches('"');
             indexes.retain(|i| !i.eq_ignore_ascii_case(idx_name));
-            for tbl in tables.values_mut() {
+            for tbl in tables.tables.values_mut() {
                 tbl.index_sql
                     .retain(|n, _| !n.eq_ignore_ascii_case(idx_name));
                 tbl.unique_indexes
@@ -22938,7 +22967,7 @@ fn cmd_sqlite3(args: &[String], stdin: &str, cwd: &str, fs: &dyn SafeBashFs) -> 
                             .into_iter()
                             .map(|term| term.trim().to_string())
                             .collect();
-                    if is_unique && let Some(table) = tables.get(&tname) {
+                    if is_unique && let Some(table) = tables.tables.get(&tname) {
                         for (index, row) in table.rows.iter().enumerate() {
                             match sql_unique_conflicts(
                                 table,
@@ -22963,7 +22992,7 @@ fn cmd_sqlite3(args: &[String], stdin: &str, cwd: &str, fs: &dyn SafeBashFs) -> 
                         }
                     }
                     indexes.push(idx_name.clone());
-                    if let Some(table) = tables.get_mut(&tname) {
+                    if let Some(table) = tables.tables.get_mut(&tname) {
                         table.index_sql.insert(idx_name.clone(), stmt.to_string());
                         if is_unique {
                             table.unique_indexes.push((idx_name, terms, false));
@@ -22988,10 +23017,10 @@ fn cmd_sqlite3(args: &[String], stdin: &str, cwd: &str, fs: &dyn SafeBashFs) -> 
                 .cloned()
             {
                 views.remove(&vname);
-                tables.remove(&vname);
+                tables.tables.remove(&vname);
             } else {
                 let name = resolve_sql_table_name(&tables, name);
-                if tables.contains_key(name) {
+                if tables.tables.contains_key(name) {
                     errors.push_str(&format!(
                         "Error: in prepare, use DROP TABLE to delete table {name}\n"
                     ));
@@ -23018,7 +23047,7 @@ fn cmd_sqlite3(args: &[String], stdin: &str, cwd: &str, fs: &dyn SafeBashFs) -> 
                 if let Some(to_pos) = rest_rc_up.find(" TO ") {
                     let old_c = rest_rc[..to_pos].trim().trim_matches('"');
                     let new_c = rest_rc[to_pos + 4..].trim().trim_matches('"');
-                    if tables.get(&tname).is_some_and(|table| {
+                    if tables.tables.get(&tname).is_some_and(|table| {
                         table.columns.iter().any(|column| {
                             column.eq_ignore_ascii_case(new_c)
                                 && !column.eq_ignore_ascii_case(old_c)
@@ -23030,7 +23059,7 @@ fn cmd_sqlite3(args: &[String], stdin: &str, cwd: &str, fs: &dyn SafeBashFs) -> 
                     for sql in views.values_mut() {
                         *sql = rename_sql_view_column(sql, &tname, old_c, new_c, &tables);
                     }
-                    if let Some(tbl) = tables.get_mut(&tname) {
+                    if let Some(tbl) = tables.tables.get_mut(&tname) {
                         tbl.create_sql.clear();
                         for col in &mut tbl.columns {
                             if col.eq_ignore_ascii_case(old_c) {
@@ -23071,6 +23100,7 @@ fn cmd_sqlite3(args: &[String], stdin: &str, cwd: &str, fs: &dyn SafeBashFs) -> 
                     new_t
                 };
                 if tables
+                    .tables
                     .keys()
                     .chain(views.keys())
                     .chain(indexes.iter())
@@ -23082,9 +23112,9 @@ fn cmd_sqlite3(args: &[String], stdin: &str, cwd: &str, fs: &dyn SafeBashFs) -> 
                     ));
                     break 'statements;
                 }
-                if let Some(mut tbl) = tables.remove(&old_t) {
+                if let Some(mut tbl) = tables.tables.remove(&old_t) {
                     tbl.create_sql.clear();
-                    tables.insert(new_t, tbl);
+                    tables.tables.insert(new_t, tbl);
                 }
             } else if let Some(dc_pos) = after_at_up.find(" DROP ") {
                 let tname =
@@ -23099,7 +23129,7 @@ fn cmd_sqlite3(args: &[String], stdin: &str, cwd: &str, fs: &dyn SafeBashFs) -> 
                     .next()
                     .unwrap_or("")
                     .trim_matches('"');
-                if let Some(tbl) = tables.get_mut(&tname) {
+                if let Some(tbl) = tables.tables.get_mut(&tname) {
                     if let Some(c_idx) = tbl
                         .columns
                         .iter()
@@ -23158,7 +23188,7 @@ fn cmd_sqlite3(args: &[String], stdin: &str, cwd: &str, fs: &dyn SafeBashFs) -> 
                     .unwrap_or("")
                     .trim_matches('"')
                     .to_string();
-                if tables.get(&tname).is_some_and(|table| {
+                if tables.tables.get(&tname).is_some_and(|table| {
                     table
                         .columns
                         .iter()
@@ -23178,7 +23208,7 @@ fn cmd_sqlite3(args: &[String], stdin: &str, cwd: &str, fs: &dyn SafeBashFs) -> 
                     },
                     None => SQL_NULL.to_string(),
                 };
-                if let Some(tbl) = tables.get_mut(&tname) {
+                if let Some(tbl) = tables.tables.get_mut(&tname) {
                     tbl.create_sql.clear();
                     if let Some(default) = default {
                         tbl.defaults
@@ -23243,7 +23273,7 @@ fn cmd_sqlite3(args: &[String], stdin: &str, cwd: &str, fs: &dyn SafeBashFs) -> 
                     .trim_matches('"')
                     .to_string();
                 let tname = resolve_sql_table_name(&tables, &tname).to_owned();
-                if tables.contains_key(&tname) {
+                if tables.tables.contains_key(&tname) {
                     if if_not_exists {
                         continue;
                     }
@@ -23285,7 +23315,7 @@ fn cmd_sqlite3(args: &[String], stdin: &str, cwd: &str, fs: &dyn SafeBashFs) -> 
                         }
                         cols.push(cname);
                     }
-                    tables.insert(
+                    tables.tables.insert(
                         tname,
                         SqlTable {
                             columns: cols,
@@ -23346,6 +23376,7 @@ fn cmd_sqlite3(args: &[String], stdin: &str, cwd: &str, fs: &dyn SafeBashFs) -> 
             };
             // CREATE targets its declared schema, never the schema search path.
             if let Some(existing) = tables
+                .tables
                 .keys()
                 .find(|existing| existing.eq_ignore_ascii_case(&key))
             {
@@ -23368,7 +23399,7 @@ fn cmd_sqlite3(args: &[String], stdin: &str, cwd: &str, fs: &dyn SafeBashFs) -> 
                             column.strict_type = None;
                         }
                         table.create_sql = synthesize_table_create_sql(name, &table);
-                        tables.insert(key, table);
+                        tables.tables.insert(key, table);
                     }
                     Ok(None) => {}
                     Err(error) => {
@@ -23379,7 +23410,7 @@ fn cmd_sqlite3(args: &[String], stdin: &str, cwd: &str, fs: &dyn SafeBashFs) -> 
             } else if body.starts_with('(') && body.contains(')') {
                 let (mut table, _, _) = parse_create_table_metadata(stmt);
                 table.imported_csv = false;
-                tables.insert(key, table);
+                tables.tables.insert(key, table);
             }
         } else if upper.starts_with("CREATE TRIGGER") {
             let norm = stmt.replace(['\r', '\n', '\t'], " ");
@@ -23441,7 +23472,11 @@ fn cmd_sqlite3(args: &[String], stdin: &str, cwd: &str, fs: &dyn SafeBashFs) -> 
             if let Some((vname, _, _)) = parse_create_view(stmt) {
                 let existing = if views.keys().any(|name| name.eq_ignore_ascii_case(&vname)) {
                     Some("view")
-                } else if tables.keys().any(|name| name.eq_ignore_ascii_case(&vname)) {
+                } else if tables
+                    .tables
+                    .keys()
+                    .any(|name| name.eq_ignore_ascii_case(&vname))
+                {
                     Some("table")
                 } else {
                     None
@@ -23462,7 +23497,9 @@ fn cmd_sqlite3(args: &[String], stdin: &str, cwd: &str, fs: &dyn SafeBashFs) -> 
                     errors.push_str(&format!("Error: there is already an index named {vname}\n"));
                     break;
                 }
-                if let (Some(st), Some(au)) = (tables.get("stock"), tables.get("audit_log")) {
+                if let (Some(st), Some(au)) =
+                    (tables.tables.get("stock"), tables.tables.get("audit_log"))
+                {
                     let mut vrows = Vec::new();
                     for sr in &st.rows {
                         let sku = sr.first().cloned().unwrap_or_default();
@@ -23475,7 +23512,7 @@ fn cmd_sqlite3(args: &[String], stdin: &str, cwd: &str, fs: &dyn SafeBashFs) -> 
                         vrows.push(vec![sku, qty, cnt.to_string()]);
                     }
                     vrows.sort_by(|a, b| a[0].cmp(&b[0]));
-                    tables.insert(
+                    tables.tables.insert(
                         vname.clone(),
                         SqlTable {
                             columns: vec![
@@ -23645,7 +23682,7 @@ fn cmd_sqlite3(args: &[String], stdin: &str, cwd: &str, fs: &dyn SafeBashFs) -> 
                             break;
                         }
                         let mut iter_tables = tables.clone();
-                        iter_tables.insert(
+                        iter_tables.tables.insert(
                             cte_name.clone(),
                             SqlTable {
                                 columns: cols.clone(),
@@ -23689,7 +23726,7 @@ fn cmd_sqlite3(args: &[String], stdin: &str, cwd: &str, fs: &dyn SafeBashFs) -> 
                     if !all_rows.is_empty() {
                         resolved_any_cte = true;
                     }
-                    let previous = tables.insert(
+                    let previous = tables.tables.insert(
                         cte_name.clone(),
                         SqlTable {
                             columns: cols,
@@ -23712,7 +23749,7 @@ fn cmd_sqlite3(args: &[String], stdin: &str, cwd: &str, fs: &dyn SafeBashFs) -> 
                         cte_tbl.columns = cols;
                     }
                     resolved_any_cte = true;
-                    let previous = tables.insert(cte_name.clone(), cte_tbl);
+                    let previous = tables.tables.insert(cte_name.clone(), cte_tbl);
                     cte_bindings.push((cte_name, previous));
                 }
                 rest = paren_slice[close_rel + 1..]
@@ -23866,7 +23903,7 @@ fn cmd_sqlite3(args: &[String], stdin: &str, cwd: &str, fs: &dyn SafeBashFs) -> 
             }
             restore_sql_cte_tables(&mut tables, &mut cte_bindings);
         } else if upper.starts_with("SELECT") {
-            if upper.contains(" MATCH ") && !tables.values().any(|t| t.is_fts5) {
+            if upper.contains(" MATCH ") && !tables.tables.values().any(|t| t.is_fts5) {
                 return err_out("Error: MATCH requires an FTS5 table or column\n", 1);
             }
             let chunk = match exec_sql_select_with_mode(
@@ -23911,7 +23948,7 @@ fn cmd_sqlite3(args: &[String], stdin: &str, cwd: &str, fs: &dyn SafeBashFs) -> 
         ) = snap;
     }
     if dirty && !readonly_mode && db_path != ":memory:" {
-        if tables.values().any(|t| t.is_fts5) {
+        if tables.tables.values().any(|t| t.is_fts5) {
             return err_out(
                 "Error: unsupported FTS5 binary persistence; use a SQL dump\n",
                 1,
@@ -23966,7 +24003,7 @@ fn sql_foreign_key_satisfied(
     fk: &SqlForeignKey,
     columns: &[String],
     row: &[String],
-    tables: &BTreeMap<String, SqlTable>,
+    tables: &SqlDatabase,
 ) -> bool {
     let child_values: Option<Vec<_>> = split_top_level_comma(&fk.child_col)
         .into_iter()
@@ -23983,6 +24020,7 @@ fn sql_foreign_key_satisfied(
         return true;
     }
     tables
+        .tables
         .get(resolve_sql_table_name(tables, &fk.parent_table))
         .is_some_and(|parent| {
             let parent_indices: Option<Vec<_>> = if fk.parent_col.is_empty() {
@@ -24047,11 +24085,8 @@ fn sql_foreign_key_satisfied(
         })
 }
 
-fn sql_deferred_foreign_keys_valid(
-    tables: &BTreeMap<String, SqlTable>,
-    defer_foreign_keys: bool,
-) -> bool {
-    tables.values().all(|table| {
+fn sql_deferred_foreign_keys_valid(tables: &SqlDatabase, defer_foreign_keys: bool) -> bool {
+    tables.tables.values().all(|table| {
         table
             .foreign_keys
             .iter()
@@ -24138,180 +24173,190 @@ fn fire_sql_triggers(
     cols: &[String],
     old_row: Option<&[String]>,
     new_row: Option<&[String]>,
-    tables: &mut BTreeMap<String, SqlTable>,
+    tables: &mut SqlDatabase,
     views: &BTreeMap<String, String>,
     triggers: &[SqlTrigger],
     recursive_triggers_enabled: bool,
 ) -> Result<bool, String> {
-    let matching = triggers.iter().filter(|tr| {
-        (recursive_triggers_enabled || !tr.active)
-            && tr.table.eq_ignore_ascii_case(tname)
-            && tr.op == op
-            && tr.timing == timing
-            && (tr.update_of.is_empty()
-                || tr.update_of.iter().any(|column| {
-                    find_sql_col(cols, column).is_some_and(|index| updated_cols.contains(&index))
-                }))
-    });
-    for tr in matching {
-        let mut trig_cols = Vec::new();
-        let mut trig_metadata = Vec::new();
-        let mut trig_row = Vec::new();
-        if let Some(nrow) = new_row {
-            for (c, v) in cols.iter().zip(nrow.iter()) {
-                trig_cols.push(format!("NEW.{c}"));
-                trig_row.push(v.clone());
+    let previous_rowid = tables.last_insert_rowid.get();
+    let result = (|| {
+        let matching = triggers.iter().filter(|tr| {
+            (recursive_triggers_enabled || !tr.active)
+                && tr.table.eq_ignore_ascii_case(tname)
+                && tr.op == op
+                && tr.timing == timing
+                && (tr.update_of.is_empty()
+                    || tr.update_of.iter().any(|column| {
+                        find_sql_col(cols, column)
+                            .is_some_and(|index| updated_cols.contains(&index))
+                    }))
+        });
+        for tr in matching {
+            tables.last_insert_rowid.set(previous_rowid);
+            let mut trig_cols = Vec::new();
+            let mut trig_metadata = Vec::new();
+            let mut trig_row = Vec::new();
+            if let Some(nrow) = new_row {
+                for (c, v) in cols.iter().zip(nrow.iter()) {
+                    trig_cols.push(format!("NEW.{c}"));
+                    trig_row.push(v.clone());
+                }
             }
-        }
-        if let Some(orow) = old_row {
-            for (c, v) in cols.iter().zip(orow.iter()) {
-                trig_cols.push(format!("OLD.{c}"));
-                trig_row.push(v.clone());
+            if let Some(orow) = old_row {
+                for (c, v) in cols.iter().zip(orow.iter()) {
+                    trig_cols.push(format!("OLD.{c}"));
+                    trig_row.push(v.clone());
+                }
             }
-        }
-        if let Some(table) = tables.get(tname) {
-            for _ in 0..usize::from(new_row.is_some()) + usize::from(old_row.is_some()) {
-                trig_metadata.extend_from_slice(&table.metadata);
+            if let Some(table) = tables.tables.get(tname) {
+                for _ in 0..usize::from(new_row.is_some()) + usize::from(old_row.is_some()) {
+                    trig_metadata.extend_from_slice(&table.metadata);
+                }
             }
-        }
-        if let Some(ref we) = tr.when_expr {
-            if !eval_sql_where(we, &trig_cols, &trig_metadata, &trig_row, tables)? {
-                continue;
+            if let Some(ref we) = tr.when_expr {
+                if !eval_sql_where(we, &trig_cols, &trig_metadata, &trig_row, tables)? {
+                    continue;
+                }
             }
-        }
-        // Scan the original SQL once so identifiers and inserted values cannot
-        // be partially replaced or substituted again by a later column.
-        let mut body = String::with_capacity(tr.body.len());
-        let mut chars = tr.body.char_indices().peekable();
-        while let Some((start, ch)) = chars.next() {
-            match ch {
-                '\'' | '"' | '`' | '[' => {
-                    let end = if ch == '[' { ']' } else { ch };
-                    while let Some((_, c)) = chars.next() {
-                        if c == end && chars.next_if(|(_, c)| *c == end).is_none() {
-                            break;
+            // Scan the original SQL once so identifiers and inserted values cannot
+            // be partially replaced or substituted again by a later column.
+            let mut body = String::with_capacity(tr.body.len());
+            let mut chars = tr.body.char_indices().peekable();
+            while let Some((start, ch)) = chars.next() {
+                match ch {
+                    '\'' | '"' | '`' | '[' => {
+                        let end = if ch == '[' { ']' } else { ch };
+                        while let Some((_, c)) = chars.next() {
+                            if c == end && chars.next_if(|(_, c)| *c == end).is_none() {
+                                break;
+                            }
                         }
                     }
-                }
-                c if c.is_ascii_alphanumeric() || !c.is_ascii() || matches!(c, '_' | '$' | '.') => {
-                    while chars
-                        .next_if(|(_, c)| {
-                            c.is_ascii_alphanumeric()
-                                || !c.is_ascii()
-                                || matches!(c, '_' | '$' | '.')
-                        })
-                        .is_some()
-                    {}
-                    let end = chars.peek().map_or(tr.body.len(), |(i, _)| *i);
-                    if let Some(i) = trig_cols
-                        .iter()
-                        .position(|c| c.eq_ignore_ascii_case(&tr.body[start..end]))
+                    c if c.is_ascii_alphanumeric()
+                        || !c.is_ascii()
+                        || matches!(c, '_' | '$' | '.') =>
                     {
-                        let v = &trig_row[i];
-                        if let Some(hex) = v.strip_prefix(SQL_BLOB_PREFIX) {
-                            body.push_str(&format!("X'{hex}'"));
-                        } else if v == SQL_NULL {
-                            body.push_str("NULL");
-                        } else if v.parse::<f64>().is_ok() {
-                            body.push_str(v);
-                        } else {
-                            body.push('\'');
-                            body.push_str(
-                                &v.strip_prefix(SQL_TEXT_PREFIX)
-                                    .unwrap_or(v)
-                                    .replace('\'', "''"),
-                            );
-                            body.push('\'');
+                        while chars
+                            .next_if(|(_, c)| {
+                                c.is_ascii_alphanumeric()
+                                    || !c.is_ascii()
+                                    || matches!(c, '_' | '$' | '.')
+                            })
+                            .is_some()
+                        {}
+                        let end = chars.peek().map_or(tr.body.len(), |(i, _)| *i);
+                        if let Some(i) = trig_cols
+                            .iter()
+                            .position(|c| c.eq_ignore_ascii_case(&tr.body[start..end]))
+                        {
+                            let v = &trig_row[i];
+                            if let Some(hex) = v.strip_prefix(SQL_BLOB_PREFIX) {
+                                body.push_str(&format!("X'{hex}'"));
+                            } else if v == SQL_NULL {
+                                body.push_str("NULL");
+                            } else if v.parse::<f64>().is_ok() {
+                                body.push_str(v);
+                            } else {
+                                body.push('\'');
+                                body.push_str(
+                                    &v.strip_prefix(SQL_TEXT_PREFIX)
+                                        .unwrap_or(v)
+                                        .replace('\'', "''"),
+                                );
+                                body.push('\'');
+                            }
+                            continue;
                         }
-                        continue;
+                    }
+                    _ => {}
+                }
+                let end = chars.peek().map_or(tr.body.len(), |(i, _)| *i);
+                body.push_str(&tr.body[start..end]);
+            }
+            // Keep active trigger definitions visible to view writability checks,
+            // but suppress their re-entry for the duration of these nested writes.
+            let nested_triggers;
+            let triggers = if recursive_triggers_enabled {
+                triggers
+            } else {
+                nested_triggers = triggers
+                    .iter()
+                    .map(|candidate| {
+                        let mut nested = candidate.clone();
+                        nested.active |= std::ptr::eq(candidate, tr);
+                        nested
+                    })
+                    .collect::<Vec<_>>();
+                &nested_triggers
+            };
+            for sub_stmt in split_sql_stmts(&body) {
+                let sub = sub_stmt.trim();
+                let sub_up = sub.to_ascii_uppercase();
+                if sub_up.starts_with("INSERT ") || sub_up.starts_with("REPLACE ") {
+                    exec_sql_insert(
+                        sub,
+                        tables,
+                        views,
+                        triggers,
+                        recursive_triggers_enabled,
+                        false,
+                        false,
+                        false,
+                        false,
+                        false,
+                        "|",
+                    )?;
+                } else if sub_up.starts_with("DELETE FROM ") {
+                    exec_sql_delete(
+                        sub,
+                        tables,
+                        views,
+                        triggers,
+                        recursive_triggers_enabled,
+                        false,
+                        false,
+                        false,
+                        false,
+                        false,
+                        "|",
+                    )?;
+                } else if sub_up.starts_with("UPDATE ") {
+                    exec_sql_update(
+                        sub,
+                        tables,
+                        views,
+                        triggers,
+                        recursive_triggers_enabled,
+                        false,
+                        false,
+                        false,
+                        "|",
+                    )?;
+                } else if sub_up.starts_with("SELECT ") {
+                    let sel_out = exec_sql_select_ext(
+                        sub, tables, views, false, false, false, false, false, None, false, "|", "",
+                    )?;
+                    if let Some((_, after)) = sel_out.split_once(SQL_RAISE_FAIL_PREFIX) {
+                        let msg = after.lines().next().unwrap_or("FAIL").trim();
+                        return Err(format!(
+                            "{SQL_RAISE_FAIL_PREFIX}Error: stepping, {msg} (19)\n"
+                        ));
+                    }
+                    if let Some(err_pos) = sel_out.find("\x00RAISE_ERR:") {
+                        let after = &sel_out[err_pos + 11..];
+                        let msg = after.lines().next().unwrap_or("ABORT").trim();
+                        return Err(format!("Error: {msg}\n"));
+                    }
+                    if sel_out.contains("\x00RAISE_IGNORE") {
+                        return Ok(false);
                     }
                 }
-                _ => {}
-            }
-            let end = chars.peek().map_or(tr.body.len(), |(i, _)| *i);
-            body.push_str(&tr.body[start..end]);
-        }
-        // Keep active trigger definitions visible to view writability checks,
-        // but suppress their re-entry for the duration of these nested writes.
-        let nested_triggers;
-        let triggers = if recursive_triggers_enabled {
-            triggers
-        } else {
-            nested_triggers = triggers
-                .iter()
-                .map(|candidate| {
-                    let mut nested = candidate.clone();
-                    nested.active |= std::ptr::eq(candidate, tr);
-                    nested
-                })
-                .collect::<Vec<_>>();
-            &nested_triggers
-        };
-        for sub_stmt in split_sql_stmts(&body) {
-            let sub = sub_stmt.trim();
-            let sub_up = sub.to_ascii_uppercase();
-            if sub_up.starts_with("INSERT ") || sub_up.starts_with("REPLACE ") {
-                exec_sql_insert(
-                    sub,
-                    tables,
-                    views,
-                    triggers,
-                    recursive_triggers_enabled,
-                    false,
-                    false,
-                    false,
-                    false,
-                    false,
-                    "|",
-                )?;
-            } else if sub_up.starts_with("DELETE FROM ") {
-                exec_sql_delete(
-                    sub,
-                    tables,
-                    views,
-                    triggers,
-                    recursive_triggers_enabled,
-                    false,
-                    false,
-                    false,
-                    false,
-                    false,
-                    "|",
-                )?;
-            } else if sub_up.starts_with("UPDATE ") {
-                exec_sql_update(
-                    sub,
-                    tables,
-                    views,
-                    triggers,
-                    recursive_triggers_enabled,
-                    false,
-                    false,
-                    false,
-                    "|",
-                )?;
-            } else if sub_up.starts_with("SELECT ") {
-                let sel_out = exec_sql_select_ext(
-                    sub, tables, views, false, false, false, false, false, None, false, "|", "",
-                )?;
-                if let Some((_, after)) = sel_out.split_once(SQL_RAISE_FAIL_PREFIX) {
-                    let msg = after.lines().next().unwrap_or("FAIL").trim();
-                    return Err(format!(
-                        "{SQL_RAISE_FAIL_PREFIX}Error: stepping, {msg} (19)\n"
-                    ));
-                }
-                if let Some(err_pos) = sel_out.find("\x00RAISE_ERR:") {
-                    let after = &sel_out[err_pos + 11..];
-                    let msg = after.lines().next().unwrap_or("ABORT").trim();
-                    return Err(format!("Error: {msg}\n"));
-                }
-                if sel_out.contains("\x00RAISE_IGNORE") {
-                    return Ok(false);
-                }
             }
         }
-    }
-    Ok(true)
+        Ok(true)
+    })();
+    tables.last_insert_rowid.set(previous_rowid);
+    result
 }
 
 fn find_matching_paren(s: &str) -> Option<usize> {
@@ -24349,7 +24394,7 @@ fn format_sql_returning(
     rcols: &[String],
     t_cols: &[String],
     rows: &[Vec<String>],
-    tables: &BTreeMap<String, SqlTable>,
+    tables: &SqlDatabase,
     json_mode: bool,
     csv_mode: bool,
     sep: &str,
@@ -24498,7 +24543,7 @@ fn sql_generated_columns(table: &SqlTable) -> Result<Vec<(usize, String)>, Strin
 #[allow(clippy::too_many_arguments)]
 fn exec_sql_insert(
     stmt: &str,
-    tables: &mut BTreeMap<String, SqlTable>,
+    tables: &mut SqlDatabase,
     views: &BTreeMap<String, String>,
     triggers: &[SqlTrigger],
     recursive_triggers_enabled: bool,
@@ -24564,7 +24609,7 @@ fn exec_sql_insert(
 
     let tname = resolve_sql_table_name(tables, &tname).to_owned();
     let is_view = views.contains_key(&tname);
-    let Some(t_cols) = (if let Some(table) = tables.get(&tname) {
+    let Some(t_cols) = (if let Some(table) = tables.tables.get(&tname) {
         Some(table.columns.clone())
     } else {
         resolve_sql_from_table(&tname, tables, views)?.map(|t| {
@@ -24594,7 +24639,7 @@ fn exec_sql_insert(
     }
 
     if let Some(cols) = &explicit_cols
-        && let Some(table) = tables.get(&tname)
+        && let Some(table) = tables.tables.get(&tname)
     {
         for column in cols {
             if table.generated.contains_key(&column.to_ascii_lowercase()) {
@@ -24610,6 +24655,7 @@ fn exec_sql_insert(
     }
 
     let generated = tables
+        .tables
         .get(&tname)
         .map(sql_generated_columns)
         .transpose()?
@@ -24628,7 +24674,7 @@ fn exec_sql_insert(
                 let close = find_matching_paren(clause)
                     .ok_or_else(|| "Error: malformed ON CONFLICT target\n".to_string())?;
                 let target_terms = split_top_level_comma(&clause[1..close]);
-                let index = tables.get(&tname).and_then(|table| {
+                let index = tables.tables.get(&tname).and_then(|table| {
                     table.unique_indexes.iter().position(|(_, terms, _)| {
                         terms.len() == target_terms.len()
                             && target_terms.iter().all(|target| {
@@ -24694,8 +24740,8 @@ fn exec_sql_insert(
             let tuple_str = &after_open[1..close_rel];
             let vals = split_top_level_comma(tuple_str)
                 .into_iter()
-                .map(|value| eval_sql_row_value(value, &[], &[], tables))
-                .collect::<Result<_, String>>()?;
+                .map(str::to_string)
+                .collect();
             value_tuples.push(vals);
             rest = &after_open[close_rel + 1..];
         }
@@ -24712,10 +24758,23 @@ fn exec_sql_insert(
         return Ok(String::new());
     }
 
+    let rowid_alias = tables
+        .tables
+        .get(&tname)
+        .and_then(|table| parse_create_table_metadata(&table.create_sql).1);
     let stmt_snap = tables.clone();
     let mut affected_rows: Vec<Vec<String>> = Vec::new();
     'insert_row: for vals in value_tuples {
+        let vals = if val_pos_opt.is_some() && default_values_pos.is_none() {
+            vals.iter()
+                .map(|value| eval_sql_row_value(value, &[], &[], tables))
+                .collect::<Result<Vec<_>, String>>()
+                .inspect_err(|_| *tables = stmt_snap.clone())?
+        } else {
+            vals
+        };
         let (defaults_clone, chk_clone, fk_clone, unique_idx_clone, is_fts5) = tables
+            .tables
             .get(&tname)
             .map(|t| {
                 (
@@ -24747,7 +24806,7 @@ fn exec_sql_insert(
         if let Some(ref cols) = explicit_cols {
             if let Some(first_tc) = t_cols.first()
                 && !cols.iter().any(|c| c.eq_ignore_ascii_case(first_tc))
-                && let Some(tbl) = tables.get_mut(&tname)
+                && let Some(tbl) = tables.tables.get_mut(&tname)
             {
                 tbl.next_seq += 1;
                 row[0] = tbl.next_seq.to_string();
@@ -24758,7 +24817,7 @@ fn exec_sql_insert(
                 }
             }
         } else if is_fts5 {
-            if let Some(tbl) = tables.get_mut(&tname) {
+            if let Some(tbl) = tables.tables.get_mut(&tname) {
                 tbl.next_seq += 1;
                 row[0] = tbl.next_seq.to_string();
             }
@@ -24774,17 +24833,40 @@ fn exec_sql_insert(
                 }
             }
             if let Some(first_v) = row.first().and_then(|s| s.parse::<usize>().ok())
-                && let Some(tbl) = tables.get_mut(&tname)
+                && let Some(tbl) = tables.tables.get_mut(&tname)
                 && first_v > tbl.next_seq
             {
                 tbl.next_seq = first_v;
+            }
+        }
+        if let Some(table) = tables.tables.get(&tname) {
+            if let Some(index) = rowid_alias
+                && row[index] == SQL_NULL
+            {
+                let mut largest = table
+                    .rows
+                    .iter()
+                    .filter_map(|row| row[index].parse::<i64>().ok())
+                    .max()
+                    .unwrap_or(0);
+                if table
+                    .create_sql
+                    .to_ascii_uppercase()
+                    .contains("AUTOINCREMENT")
+                {
+                    largest = largest.max(table.next_seq as i64);
+                }
+                row[index] = largest
+                    .checked_add(1)
+                    .ok_or_else(|| "Error: database or disk is full\n".to_string())?
+                    .to_string();
             }
         }
         for (position, expression) in &generated {
             row[*position] = eval_sql_row_value(expression, &t_cols, &row, tables)
                 .inspect_err(|_| *tables = stmt_snap.clone())?;
         }
-        if let Some(table) = tables.get(&tname) {
+        if let Some(table) = tables.tables.get(&tname) {
             apply_sql_row_affinity(&mut row, &table.metadata, &t_cols, &tname)
                 .inspect_err(|_| *tables = stmt_snap.clone())?;
         }
@@ -24835,14 +24917,14 @@ fn exec_sql_insert(
                 return Err(e);
             }
         }
-        if !tables[&tname]
+        if !tables.tables[&tname]
             .check_not_null(&mut row, &tname, not_null_action)
             .inspect_err(|_| *tables = stmt_snap.clone())?
         {
             continue;
         }
         for chk in &chk_clone {
-            if eval_sql_predicate(chk, &t_cols, &tables[&tname].metadata, &row, tables)
+            if eval_sql_predicate(chk, &t_cols, &tables.tables[&tname].metadata, &row, tables)
                 .inspect_err(|_| *tables = stmt_snap.clone())?
                 == Some(false)
             {
@@ -24864,9 +24946,12 @@ fn exec_sql_insert(
         let mut conflicts_by_index = Vec::new();
         for (index, (name, terms, _)) in unique_idx_clone.iter().enumerate() {
             let conflicts = sql_unique_conflicts(
-                &tables[&tname],
+                &tables.tables[&tname],
                 terms,
-                tables[&tname].index_sql.get(name).map(String::as_str),
+                tables.tables[&tname]
+                    .index_sql
+                    .get(name)
+                    .map(String::as_str),
                 &row,
                 None,
                 tables,
@@ -24891,7 +24976,7 @@ fn exec_sql_insert(
                 } else if is_or_ignore || (!upper.starts_with("INSERT OR ") && *declared_ignore) {
                     break;
                 } else {
-                    let error = sql_unique_error(&tname, &tables[&tname], name, terms);
+                    let error = sql_unique_error(&tname, &tables.tables[&tname], name, terms);
                     *tables = stmt_snap;
                     return Err(error);
                 }
@@ -24903,7 +24988,7 @@ fn exec_sql_insert(
 
         if let Some((e_idx, update)) = matching_upsert {
             if let Some(du_str) = update {
-                let old_copy = tables.get(&tname).unwrap().rows[e_idx].clone();
+                let old_copy = tables.tables.get(&tname).unwrap().rows[e_idx].clone();
                 let mut u_cols = Vec::new();
                 let mut u_row = Vec::new();
                 for (c, v) in t_cols.iter().zip(old_copy.iter()) {
@@ -24917,10 +25002,10 @@ fn exec_sql_insert(
                     u_row.push(v.clone());
                 }
                 let mut u_metadata = Vec::new();
-                for affinity in &tables[&tname].metadata {
+                for affinity in &tables.tables[&tname].metadata {
                     u_metadata.extend([*affinity, *affinity]);
                 }
-                u_metadata.extend_from_slice(&tables[&tname].metadata);
+                u_metadata.extend_from_slice(&tables.tables[&tname].metadata);
                 let du_up = du_str.to_ascii_uppercase();
                 let (set_part, where_part) = if let Some(wp) = du_up.find(" WHERE ") {
                     (du_str[..wp].trim(), Some(du_str[wp + 7..].trim()))
@@ -24952,7 +25037,7 @@ fn exec_sql_insert(
                     }
                     apply_sql_row_affinity(
                         &mut updated_row,
-                        &tables[&tname].metadata,
+                        &tables.tables[&tname].metadata,
                         &t_cols,
                         &tname,
                     )
@@ -24977,14 +25062,14 @@ fn exec_sql_insert(
                     })? {
                         continue;
                     }
-                    tables[&tname]
+                    tables.tables[&tname]
                         .check_not_null(&mut updated_row, &tname, Some("ABORT"))
                         .inspect_err(|_| *tables = stmt_snap.clone())?;
                     for check in &chk_clone {
                         if eval_sql_predicate(
                             check,
                             &t_cols,
-                            &tables[&tname].metadata,
+                            &tables.tables[&tname].metadata,
                             &updated_row,
                             tables,
                         )
@@ -24999,21 +25084,25 @@ fn exec_sql_insert(
                     }
                     for (name, terms, _) in &unique_idx_clone {
                         let conflicts = sql_unique_conflicts(
-                            &tables[&tname],
+                            &tables.tables[&tname],
                             terms,
-                            tables[&tname].index_sql.get(name).map(String::as_str),
+                            tables.tables[&tname]
+                                .index_sql
+                                .get(name)
+                                .map(String::as_str),
                             &updated_row,
                             Some(e_idx),
                             tables,
                         )
                         .inspect_err(|_| *tables = stmt_snap.clone())?;
                         if !conflicts.is_empty() {
-                            let error = sql_unique_error(&tname, &tables[&tname], name, terms);
+                            let error =
+                                sql_unique_error(&tname, &tables.tables[&tname], name, terms);
                             *tables = stmt_snap;
                             return Err(error);
                         }
                     }
-                    if let Some(tbl) = tables.get_mut(&tname) {
+                    if let Some(tbl) = tables.tables.get_mut(&tname) {
                         tbl.rows[e_idx] = updated_row.clone();
                     }
                     affected_rows.push(updated_row.clone());
@@ -25040,16 +25129,22 @@ fn exec_sql_insert(
             continue;
         }
 
+        // Allocate before REPLACE deletes conflicts, including the current maximum.
+        let allocated_rowid = tables.tables.get_mut(&tname).unwrap().next_rowid();
         let mut replaced_rows = Vec::new();
         let replaced_rowids: Vec<_> = replace_conflicts
             .into_iter()
-            .map(|idx| tables[&tname].rowids[idx])
+            .map(|idx| tables.tables[&tname].rowids[idx])
             .collect();
         for rowid in replaced_rowids {
-            let Some(idx) = tables[&tname].rowids.iter().position(|id| *id == rowid) else {
+            let Some(idx) = tables.tables[&tname]
+                .rowids
+                .iter()
+                .position(|id| *id == rowid)
+            else {
                 continue;
             };
-            let old_row = tables[&tname].rows[idx].clone();
+            let old_row = tables.tables[&tname].rows[idx].clone();
             if recursive_triggers_enabled
                 && !fire_sql_triggers(
                     &tname,
@@ -25072,7 +25167,7 @@ fn exec_sql_insert(
             {
                 continue 'insert_row;
             }
-            let tbl = tables.get_mut(&tname).unwrap();
+            let tbl = tables.tables.get_mut(&tname).unwrap();
             let Some(idx) = tbl.rowids.iter().position(|id| *id == rowid) else {
                 continue;
             };
@@ -25118,12 +25213,24 @@ fn exec_sql_insert(
                 })?;
             }
         }
-        if let Some(tbl) = tables.get_mut(&tname) {
-            tbl.push_row(row.clone());
+        let mut inserted_rowid = None;
+        if let Some(tbl) = tables.tables.get_mut(&tname) {
+            tbl.push_row(row.clone(), allocated_rowid);
+            if !tbl
+                .create_sql
+                .to_ascii_uppercase()
+                .contains("WITHOUT ROWID")
+            {
+                let rowid = rowid_alias
+                    .and_then(|index| row[index].parse().ok())
+                    .unwrap_or(allocated_rowid);
+                tbl.next_seq = tbl.next_seq.max(rowid.max(0) as usize);
+                inserted_rowid = Some(rowid);
+            }
         }
         // NO ACTION is checked after the successor exists; RESTRICT is immediate.
         if foreign_keys_enabled && !replaced_rows.is_empty() {
-            let valid = tables.values().all(|table| {
+            let valid = tables.tables.values().all(|table| {
                 table.foreign_keys.iter().all(|fk| {
                     (in_transaction && (defer_foreign_keys || fk.initially_deferred))
                         || table
@@ -25136,6 +25243,9 @@ fn exec_sql_insert(
                 *tables = stmt_snap;
                 return Err("Error: FOREIGN KEY constraint failed\n".to_string());
             }
+        }
+        if let Some(rowid) = inserted_rowid {
+            tables.last_insert_rowid.set(rowid);
         }
         affected_rows.push(row.clone());
         fire_sql_triggers(
@@ -25176,7 +25286,7 @@ fn exec_sql_insert(
 #[allow(clippy::too_many_arguments)]
 fn exec_sql_update(
     stmt: &str,
-    tables: &mut BTreeMap<String, SqlTable>,
+    tables: &mut SqlDatabase,
     views: &BTreeMap<String, String>,
     triggers: &[SqlTrigger],
     recursive_triggers_enabled: bool,
@@ -25226,7 +25336,7 @@ fn exec_sql_update(
         stmt_norm[wp + 7..w_end].trim()
     });
     let is_view = views.contains_key(&tname);
-    let target = if let Some(table) = tables.get(&tname) {
+    let target = if let Some(table) = tables.tables.get(&tname) {
         Some(table.clone())
     } else {
         resolve_sql_from_table(&tname, tables, views)?
@@ -25401,14 +25511,14 @@ fn exec_sql_update(
                 return Err(e);
             }
         }
-        if !tables_snap[&tname]
+        if !tables_snap.tables[&tname]
             .check_not_null(&mut ur, &tname, not_null_action)
             .inspect_err(|_| *tables = tables_snap.clone())?
         {
             continue 'rows;
         }
         for check in &checks {
-            if eval_sql_predicate(check, &t_cols, &tables[&tname].metadata, &ur, tables)
+            if eval_sql_predicate(check, &t_cols, &tables.tables[&tname].metadata, &ur, tables)
                 .inspect_err(|_| *tables = tables_snap.clone())?
                 == Some(false)
             {
@@ -25420,11 +25530,14 @@ fn exec_sql_update(
             }
         }
         let mut replace_conflicts = BTreeSet::new();
-        for (name, terms, ignore) in tables[&tname].unique_indexes.clone() {
+        for (name, terms, ignore) in tables.tables[&tname].unique_indexes.clone() {
             let conflicts = sql_unique_conflicts(
-                &tables[&tname],
+                &tables.tables[&tname],
                 &terms,
-                tables[&tname].index_sql.get(&name).map(String::as_str),
+                tables.tables[&tname]
+                    .index_sql
+                    .get(&name)
+                    .map(String::as_str),
                 &ur,
                 Some(r_idx),
                 tables,
@@ -25438,7 +25551,7 @@ fn exec_sql_update(
                 if is_or_ignore || ignore {
                     continue 'rows;
                 }
-                let error = sql_unique_error(&tname, &tables[&tname], &name, &terms);
+                let error = sql_unique_error(&tname, &tables.tables[&tname], &name, &terms);
                 let error = if let Some(message) =
                     error.strip_prefix("Error: UNIQUE constraint failed: ")
                 {
@@ -25453,7 +25566,7 @@ fn exec_sql_update(
                 return Err(error);
             }
         }
-        if let Some(tbl) = tables.get_mut(&tname) {
+        if let Some(tbl) = tables.tables.get_mut(&tname) {
             for index in replace_conflicts.into_iter().rev() {
                 tbl.rows.remove(index);
                 tbl.rowids.remove(index);
@@ -25463,15 +25576,15 @@ fn exec_sql_update(
                 }
             }
         }
-        if let Some(tbl) = tables.get_mut(&tname)
+        if let Some(tbl) = tables.tables.get_mut(&tname)
             && let Some(slot) = tbl.rows.get_mut(r_idx)
         {
             *slot = ur.clone();
         }
         if foreign_keys_enabled {
-            let child_table_names: Vec<String> = tables.keys().cloned().collect();
+            let child_table_names: Vec<String> = tables.tables.keys().cloned().collect();
             for ctname in child_table_names {
-                let Some((c_cols, c_fks, c_defs)) = tables.get(&ctname).map(|ct| {
+                let Some((c_cols, c_fks, c_defs)) = tables.tables.get(&ctname).map(|ct| {
                     (
                         ct.columns.clone(),
                         ct.foreign_keys.clone(),
@@ -25498,7 +25611,7 @@ fn exec_sql_update(
                         continue;
                     };
                     let mut child_updates: Vec<(Vec<String>, Vec<String>)> = Vec::new();
-                    if let Some(ctbl) = tables.get_mut(&ctname) {
+                    if let Some(ctbl) = tables.tables.get_mut(&ctname) {
                         for cr in &mut ctbl.rows {
                             if cr.get(c_idx).map(|s| sql_value_text(s))
                                 == Some(sql_value_text(&old_pval))
@@ -25517,7 +25630,7 @@ fn exec_sql_update(
                                                         default,
                                                         &[],
                                                         &[],
-                                                        &BTreeMap::new(),
+                                                        &SqlDatabase::default(),
                                                     )
                                                 },
                                             ) {
@@ -25623,7 +25736,7 @@ fn sql_foreign_key_delete_actions(
     tname: &str,
     t_cols: &[String],
     dr: &[String],
-    tables: &mut BTreeMap<String, SqlTable>,
+    tables: &mut SqlDatabase,
     views: &BTreeMap<String, String>,
     triggers: &[SqlTrigger],
     recursive_triggers_enabled: bool,
@@ -25634,9 +25747,9 @@ fn sql_foreign_key_delete_actions(
     let mut default_references = Vec::new();
     let mut pending_deletes = vec![(tname.to_owned(), t_cols.to_vec(), dr.to_vec())];
     while let Some((tname, t_cols, dr)) = pending_deletes.pop() {
-        let child_table_names: Vec<String> = tables.keys().cloned().collect();
+        let child_table_names: Vec<String> = tables.tables.keys().cloned().collect();
         for ctname in child_table_names {
-            let Some((c_cols, c_fks, c_defs)) = tables.get(&ctname).map(|ct| {
+            let Some((c_cols, c_fks, c_defs)) = tables.tables.get(&ctname).map(|ct| {
                 (
                     ct.columns.clone(),
                     ct.foreign_keys.clone(),
@@ -25681,7 +25794,7 @@ fn sql_foreign_key_delete_actions(
                     })
                 };
                 let mut cascaded_rows = Vec::new();
-                if let Some(ctbl) = tables.get_mut(&ctname) {
+                if let Some(ctbl) = tables.tables.get_mut(&ctname) {
                     match fk.on_delete.as_str() {
                         "NO ACTION" | "RESTRICT" => {
                             if !(defer_no_action && fk.on_delete == "NO ACTION")
@@ -25718,7 +25831,12 @@ fn sql_foreign_key_delete_actions(
                                     c_defs.get(&c_cols[index].to_ascii_lowercase()).map_or_else(
                                         || Ok(SQL_NULL.to_string()),
                                         |default| {
-                                            eval_sql_row_value(default, &[], &[], &BTreeMap::new())
+                                            eval_sql_row_value(
+                                                default,
+                                                &[],
+                                                &[],
+                                                &SqlDatabase::default(),
+                                            )
                                         },
                                     )
                                 })
@@ -25776,7 +25894,7 @@ fn sql_foreign_key_delete_actions(
 #[allow(clippy::too_many_arguments)]
 fn exec_sql_delete(
     stmt: &str,
-    tables: &mut BTreeMap<String, SqlTable>,
+    tables: &mut SqlDatabase,
     views: &BTreeMap<String, String>,
     triggers: &[SqlTrigger],
     recursive_triggers_enabled: bool,
@@ -25808,7 +25926,7 @@ fn exec_sql_delete(
     });
     let tname = resolve_sql_table_name(tables, &tname).to_owned();
     let is_view = views.contains_key(&tname);
-    let target = if let Some(table) = tables.get(&tname) {
+    let target = if let Some(table) = tables.tables.get(&tname) {
         Some(table.clone())
     } else {
         resolve_sql_from_table(&tname, tables, views)?
@@ -25844,7 +25962,7 @@ fn exec_sql_delete(
             selected_rows.push(index);
         }
     }
-    if let Some(table) = tables.get_mut(&tname) {
+    if let Some(table) = tables.tables.get_mut(&tname) {
         table
             .rowids
             .extend((table.rowids.len() + 1..=table.rows.len()).map(|index| index as i64));
@@ -25896,7 +26014,7 @@ fn exec_sql_delete(
         }
         // Delete each row only after its BEFORE triggers have completed. A
         // later RAISE(FAIL) must leave rows we have not reached untouched.
-        if let Some(table) = tables.get_mut(&tname) {
+        if let Some(table) = tables.tables.get_mut(&tname) {
             let rowid = target
                 .rowids
                 .get(index)
@@ -25950,7 +26068,7 @@ fn exec_sql_delete(
     // Immediate constraints are checked after all rows, cascades and AFTER
     // triggers have run; a later action can repair or remove a changed child.
     for (child_table, fk, rowid) in default_references {
-        if let Some(table) = tables.get(&child_table)
+        if let Some(table) = tables.tables.get(&child_table)
             && let Some(row) = table.rows.iter().enumerate().find_map(|(index, row)| {
                 (table
                     .rowids
@@ -26032,7 +26150,7 @@ fn collect_json_tree_rows(jval: &JVal, fullkey: &str, rows: &mut Vec<Vec<String>
 
 fn resolve_sql_from_table(
     from_clause: &str,
-    tables: &BTreeMap<String, SqlTable>,
+    tables: &SqlDatabase,
     views: &BTreeMap<String, String>,
 ) -> Result<Option<SqlTable>, String> {
     let trimmed = from_clause.trim();
@@ -26503,13 +26621,13 @@ fn resolve_sql_from_table(
         None
     };
 
-    let base_tbl = if let Some(t) = tables.get(resolve_sql_table_name(tables, raw_tname)) {
+    let base_tbl = if let Some(t) = tables.tables.get(resolve_sql_table_name(tables, raw_tname)) {
         t.clone()
     } else if raw_tname.eq_ignore_ascii_case("sqlite_master")
         || raw_tname.eq_ignore_ascii_case("sqlite_schema")
     {
         let mut rows = Vec::new();
-        for (tname, tbl) in tables {
+        for (tname, tbl) in &tables.tables {
             if tname.starts_with(SQL_TEMP_PREFIX) {
                 continue;
             }
@@ -26645,7 +26763,7 @@ fn has_top_level_aggregate(select_part: &str) -> bool {
 #[allow(clippy::too_many_arguments)]
 fn exec_sql_select(
     stmt: &str,
-    tables: &BTreeMap<String, SqlTable>,
+    tables: &SqlDatabase,
     views: &BTreeMap<String, String>,
     csv_mode: bool,
     json_mode: bool,
@@ -27003,7 +27121,7 @@ fn format_sql_result_rows(
 #[allow(clippy::too_many_arguments)]
 fn exec_sql_select_ext(
     stmt: &str,
-    tables: &BTreeMap<String, SqlTable>,
+    tables: &SqlDatabase,
     views: &BTreeMap<String, String>,
     csv_mode: bool,
     json_mode: bool,
@@ -27080,10 +27198,7 @@ fn compare_sql_order_values(a: &str, b: &str, desc: bool, nulls_first: bool) -> 
     if desc { order.reverse() } else { order }
 }
 
-fn parse_sql_limit(
-    clause: &str,
-    tables: &BTreeMap<String, SqlTable>,
-) -> Result<(usize, usize), String> {
+fn parse_sql_limit(clause: &str, tables: &SqlDatabase) -> Result<(usize, usize), String> {
     let parts = split_top_level_comma(clause);
     let (count, offset) = if parts.len() == 2 {
         // SQLite's comma form reverses the LIMIT count OFFSET offset order.
@@ -27106,7 +27221,7 @@ fn parse_sql_limit(
 #[allow(clippy::too_many_arguments)]
 fn exec_sql_select_with_mode(
     stmt: &str,
-    tables: &BTreeMap<String, SqlTable>,
+    tables: &SqlDatabase,
     views: &BTreeMap<String, String>,
     mode: &str,
     insert_table: Option<&str>,
@@ -28386,7 +28501,7 @@ fn exec_sql_aggregate_select(
     select_part: &str,
     cols: &[String],
     rows: &[&Vec<String>],
-    tables: &BTreeMap<String, SqlTable>,
+    tables: &SqlDatabase,
     group_clause: Option<&str>,
     having_clause: Option<&str>,
     order_clause: Option<&str>,
@@ -28852,7 +28967,7 @@ fn eval_sql_having(
     hc: &str,
     cols: &[String],
     grp: &[&Vec<String>],
-    tables: &BTreeMap<String, SqlTable>,
+    tables: &SqlDatabase,
     source_row: usize,
 ) -> Result<bool, String> {
     let trimmed = hc.trim();
@@ -29076,7 +29191,7 @@ fn eval_sql_json_extract(
     args: &[&str],
     cols: &[String],
     row: &[String],
-    tables: &BTreeMap<String, SqlTable>,
+    tables: &SqlDatabase,
 ) -> Result<JVal, String> {
     let Some(doc_arg) = args.first() else {
         return Ok(JVal::Null);
@@ -29171,7 +29286,7 @@ fn substitute_correlated_subquery(
     sub_sql: &str,
     cols: &[String],
     row: &[String],
-    tables: &BTreeMap<String, SqlTable>,
+    tables: &SqlDatabase,
 ) -> Result<String, String> {
     let upper = sub_sql.to_ascii_uppercase();
     let from = find_top_sql_bool_kw(&upper, " FROM ").map(|start| {
@@ -29386,7 +29501,7 @@ fn eval_sql_row_expr(
     expr: &str,
     cols: &[String],
     row: &[String],
-    tables: &BTreeMap<String, SqlTable>,
+    tables: &SqlDatabase,
 ) -> Result<String, String> {
     let mut value = eval_sql_row_value(expr, cols, row, tables)?;
     if value.starts_with(SQL_TEXT_PREFIX) {
@@ -29399,13 +29514,26 @@ fn eval_sql_row_value(
     expr: &str,
     cols: &[String],
     row: &[String],
-    tables: &BTreeMap<String, SqlTable>,
+    tables: &SqlDatabase,
 ) -> Result<String, String> {
     let s = expr.trim();
     if s.is_empty() {
         return Ok(SQL_NULL.to_string());
     }
     let upper = s.to_ascii_uppercase();
+    if let Some(arguments) = upper.strip_prefix("LAST_INSERT_ROWID")
+        && arguments.trim_start().starts_with('(')
+        && find_matching_paren(arguments.trim_start()) == Some(arguments.trim_start().len() - 1)
+    {
+        let arguments = arguments.trim_start();
+        if !arguments[1..arguments.len() - 1].trim().is_empty() {
+            return Err(
+                "Error: wrong number of arguments to function last_insert_rowid()\n".to_string(),
+            );
+        }
+        return Ok(tables.last_insert_rowid.get().to_string());
+    }
+
     if !upper.starts_with("CASE ") {
         for (keyword, decisive) in [(" OR ", true), (" AND ", false)] {
             if let Some((lhs, _)) = split_top_level_sql_cmp(&upper, keyword) {
@@ -30662,7 +30790,7 @@ fn eval_sql_group_expr(
     expr: &str,
     cols: &[String],
     grp: &[&Vec<String>],
-    tables: &BTreeMap<String, SqlTable>,
+    tables: &SqlDatabase,
     source_row: usize,
 ) -> Result<String, String> {
     let s = expr.trim();
@@ -31656,7 +31784,7 @@ fn eval_sql_where(
     columns: &[String],
     metadata: &[SqlColumnMetadata],
     row: &[String],
-    tables: &BTreeMap<String, SqlTable>,
+    tables: &SqlDatabase,
 ) -> Result<bool, String> {
     Ok(eval_sql_predicate(clause, columns, metadata, row, tables)? == Some(true))
 }
@@ -31666,7 +31794,7 @@ fn eval_sql_predicate(
     columns: &[String],
     metadata: &[SqlColumnMetadata],
     row: &[String],
-    tables: &BTreeMap<String, SqlTable>,
+    tables: &SqlDatabase,
 ) -> Result<Option<bool>, String> {
     let trimmed = clause.trim();
     if trimmed.starts_with('(') && find_matching_paren(trimmed) == Some(trimmed.len() - 1) {
@@ -47059,10 +47187,13 @@ mod tests {
     fn sqlite_update_primary_key_failure_rolls_back_all_rows() {
         let (mut table, _, _) =
             parse_create_table_metadata("CREATE TABLE t(id INTEGER PRIMARY KEY)");
-        table.push_row(vec!["1".into()]);
-        table.push_row(vec!["2".into()]);
-        let mut tables = BTreeMap::from([("t".into(), table)]);
-        let before = tables["t"].rows.clone();
+        table.push_row(vec!["1".into()], 1);
+        table.push_row(vec!["2".into()], 2);
+        let mut tables = SqlDatabase {
+            tables: BTreeMap::from([("t".into(), table)]),
+            ..SqlDatabase::default()
+        };
+        let before = tables.tables["t"].rows.clone();
         let result = exec_sql_update(
             "UPDATE t SET id=3 RETURNING id",
             &mut tables,
@@ -47078,24 +47209,27 @@ mod tests {
             result.unwrap_err(),
             "Error: stepping, UNIQUE constraint failed: t.id (19)\n"
         );
-        assert_eq!(tables["t"].rows, before);
+        assert_eq!(tables.tables["t"].rows, before);
     }
 
     #[test]
     fn sqlite_update_not_null_failure_rolls_back_all_rows() {
-        let mut tables = BTreeMap::from([(
-            "t".into(),
-            SqlTable {
-                columns: vec!["k".into(), "replacement".into()],
-                rows: vec![
-                    vec!["first".into(), "changed".into()],
-                    vec!["keep".into(), SQL_NULL.to_string()],
-                ],
-                not_null_cols: vec!["k".into()],
-                ..Default::default()
-            },
-        )]);
-        let before = tables["t"].rows.clone();
+        let mut tables = SqlDatabase {
+            tables: BTreeMap::from([(
+                "t".into(),
+                SqlTable {
+                    columns: vec!["k".into(), "replacement".into()],
+                    rows: vec![
+                        vec!["first".into(), "changed".into()],
+                        vec!["keep".into(), SQL_NULL.to_string()],
+                    ],
+                    not_null_cols: vec!["k".into()],
+                    ..Default::default()
+                },
+            )]),
+            ..SqlDatabase::default()
+        };
+        let before = tables.tables["t"].rows.clone();
         let result = exec_sql_update(
             "UPDATE t SET k=replacement RETURNING k",
             &mut tables,
@@ -47111,21 +47245,24 @@ mod tests {
             result.unwrap_err(),
             "Error: NOT NULL constraint failed: t.k\n"
         );
-        assert_eq!(tables["t"].rows, before);
+        assert_eq!(tables.tables["t"].rows, before);
     }
 
     #[test]
     fn sqlite_update_check_failure_rolls_back_all_rows() {
-        let mut tables = BTreeMap::from([(
-            "t".into(),
-            SqlTable {
-                columns: vec!["n".into()],
-                rows: vec![vec!["3".into()], vec!["1".into()]],
-                check_exprs: vec!["n>0".into()],
-                ..Default::default()
-            },
-        )]);
-        let before = tables["t"].rows.clone();
+        let mut tables = SqlDatabase {
+            tables: BTreeMap::from([(
+                "t".into(),
+                SqlTable {
+                    columns: vec!["n".into()],
+                    rows: vec![vec!["3".into()], vec!["1".into()]],
+                    check_exprs: vec!["n>0".into()],
+                    ..Default::default()
+                },
+            )]),
+            ..SqlDatabase::default()
+        };
+        let before = tables.tables["t"].rows.clone();
         let result = exec_sql_update(
             "UPDATE t SET n=n-2",
             &mut tables,
@@ -47138,7 +47275,7 @@ mod tests {
             "|",
         );
         assert_eq!(result.unwrap_err(), "Error: CHECK constraint failed: n>0\n");
-        assert_eq!(tables["t"].rows, before);
+        assert_eq!(tables.tables["t"].rows, before);
     }
 
     #[test]

@@ -213,7 +213,7 @@ export const conversionUnits = {
     ],
     [
       "eV",
-      6.2146e+18
+      1 / 1.602176487e-19 // Excel joules per electron-volt, matching the native engine.
     ],
     [
       "HPh",

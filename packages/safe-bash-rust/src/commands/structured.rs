@@ -103,6 +103,7 @@ struct YqDocMeta {
     anchors: BTreeMap<String, String>,
     aliases: BTreeMap<String, String>,
     styles: BTreeMap<String, String>,
+    tags: BTreeMap<Vec<String>, String>,
 }
 
 struct YqDocuments<'a> {
@@ -276,6 +277,7 @@ fn extract_yaml_doc_meta(
     let mut anchors = BTreeMap::new();
     let mut aliases = BTreeMap::new();
     let mut styles = BTreeMap::new();
+    let mut tags = BTreeMap::new();
     let mut path_stack: Vec<(usize, String)> = Vec::new();
 
     for line in raw_doc.lines() {
@@ -318,6 +320,12 @@ fn extract_yaml_doc_meta(
                 anchors.insert(full_path.clone(), aname);
                 val_s = rest[end..].trim();
             }
+            if let Some((tag, value)) = split_yaml_local_tag(val_s) {
+                let mut path: Vec<String> = path_stack.iter().map(|(_, key)| key.clone()).collect();
+                path.push(key.clone());
+                tags.insert(path, tag.to_string());
+                val_s = value;
+            }
             if let Some(al) = val_s.strip_prefix('*') {
                 aliases.insert(full_path.clone(), al.trim().to_string());
             } else if val_s.starts_with('\'') && val_s.ends_with('\'') && val_s.len() >= 2 {
@@ -348,6 +356,7 @@ fn extract_yaml_doc_meta(
         anchors,
         aliases,
         styles,
+        tags,
     }
 }
 
@@ -4749,7 +4758,7 @@ fn format_yq_single_val(
             if raw_output && let JVal::Str(s) = v {
                 format!("{s}\n")
             } else {
-                jval_to_yaml(v, 0, quote_yaml)
+                jval_to_yaml(v, 0, quote_yaml, None, &[])
             }
         }
     }
@@ -5561,11 +5570,16 @@ fn cmd_yq(
         nul_out
     } else if output_format == "yaml" || output_format == "y" {
         let mut yaml_docs = Vec::new();
-        for v in &vals {
+        for (index, v) in vals.iter().enumerate() {
             if raw_output && let JVal::Str(s) = v {
                 yaml_docs.push(format!("{s}\n"));
             } else {
-                yaml_docs.push(jval_to_yaml(v, 0, quote_yaml));
+                let tags = if inplace && vals.len() == doc_metas.len() {
+                    doc_metas.get(index).map(|meta| &meta.tags)
+                } else {
+                    None
+                };
+                yaml_docs.push(jval_to_yaml(v, 0, quote_yaml, tags, &[]));
             }
         }
         let joined = if yaml_docs.len() > 1 && !is_derived_filter && !no_doc {
@@ -6173,7 +6187,18 @@ fn parse_yq_input_docs_with_meta(
     Ok(docs)
 }
 
-fn jval_to_yaml(val: &JVal, indent: usize, quote_all: bool) -> String {
+fn jval_to_yaml(
+    val: &JVal,
+    indent: usize,
+    quote_all: bool,
+    tags: Option<&BTreeMap<Vec<String>, String>>,
+    path: &[String],
+) -> String {
+    if let Some(tag) = tags.and_then(|tags| tags.get(path))
+        && !matches!(val, JVal::Array(_) | JVal::Object(_))
+    {
+        return format!("{tag} {}", jval_to_yaml(val, indent, quote_all, None, path));
+    }
     let pad = " ".repeat(indent);
     match val {
         JVal::Null => "null\n".to_string(),
@@ -6187,6 +6212,7 @@ fn jval_to_yaml(val: &JVal, indent: usize, quote_all: bool) -> String {
                 || s.contains(": ")
                 || s.contains(" #")
                 || s.contains("\t#")
+                || s.starts_with('!')
                 || s.starts_with('@')
                 || s.starts_with('#')
             {
@@ -6197,27 +6223,45 @@ fn jval_to_yaml(val: &JVal, indent: usize, quote_all: bool) -> String {
         }
         JVal::Array(items) => {
             let mut out = String::new();
-            for item in items {
+            for (index, item) in items.iter().enumerate() {
+                let mut child_path = path.to_vec();
+                child_path.push(index.to_string());
                 match item {
                     JVal::Object(entries) if !entries.is_empty() => {
-                        let first_yaml =
-                            jval_to_yaml(&JVal::Object(vec![entries[0].clone()]), 0, quote_all);
+                        let first_yaml = jval_to_yaml(
+                            &JVal::Object(vec![entries[0].clone()]),
+                            0,
+                            quote_all,
+                            tags,
+                            &child_path,
+                        );
                         out.push_str(&format!("{pad}- {first_yaml}"));
                         if entries.len() > 1 {
                             let rest_yaml = jval_to_yaml(
                                 &JVal::Object(entries[1..].to_vec()),
                                 indent + 2,
                                 quote_all,
+                                tags,
+                                &child_path,
                             );
                             out.push_str(&rest_yaml);
                         }
                     }
                     JVal::Object(_) | JVal::Array(_) => {
                         out.push_str(&format!("{pad}-\n"));
-                        out.push_str(&jval_to_yaml(item, indent + 2, quote_all));
+                        out.push_str(&jval_to_yaml(
+                            item,
+                            indent + 2,
+                            quote_all,
+                            tags,
+                            &child_path,
+                        ));
                     }
                     _ => {
-                        out.push_str(&format!("{pad}- {}", jval_to_yaml(item, 0, quote_all)));
+                        out.push_str(&format!(
+                            "{pad}- {}",
+                            jval_to_yaml(item, 0, quote_all, tags, &child_path)
+                        ));
                     }
                 }
             }
@@ -6226,6 +6270,8 @@ fn jval_to_yaml(val: &JVal, indent: usize, quote_all: bool) -> String {
         JVal::Object(entries) => {
             let mut out = String::new();
             for (k, v) in entries {
+                let mut child_path = path.to_vec();
+                child_path.push(k.clone());
                 let k_fmt = if quote_all
                     || k.chars().any(|c| c < ' ')
                     || k.starts_with('@')
@@ -6241,10 +6287,13 @@ fn jval_to_yaml(val: &JVal, indent: usize, quote_all: bool) -> String {
                 match v {
                     JVal::Object(_) | JVal::Array(_) => {
                         out.push_str(&format!("{pad}{k_fmt}:\n"));
-                        out.push_str(&jval_to_yaml(v, indent + 2, quote_all));
+                        out.push_str(&jval_to_yaml(v, indent + 2, quote_all, tags, &child_path));
                     }
                     _ => {
-                        out.push_str(&format!("{pad}{k_fmt}: {}", jval_to_yaml(v, 0, quote_all)));
+                        out.push_str(&format!(
+                            "{pad}{k_fmt}: {}",
+                            jval_to_yaml(v, 0, quote_all, tags, &child_path)
+                        ));
                     }
                 }
             }
@@ -6783,6 +6832,14 @@ fn parse_nested_yaml(input: &str) -> JVal {
     parse_yaml_block(&lines, &mut idx, 0, &mut anchors)
 }
 
+fn split_yaml_local_tag(s: &str) -> Option<(&str, &str)> {
+    if !s.starts_with('!') || s.starts_with("!!") || s.starts_with("!<tag:yaml.org,2002:") {
+        return None;
+    }
+    let (tag, value) = s.split_once(char::is_whitespace)?;
+    Some((tag, value.trim_start()))
+}
+
 fn parse_yaml_scalar(raw: &str, anchors: &mut BTreeMap<String, JVal>) -> JVal {
     let mut s = strip_yaml_comment(raw);
     let mut anchor_name: Option<String> = None;
@@ -6794,9 +6851,10 @@ fn parse_yaml_scalar(raw: &str, anchors: &mut BTreeMap<String, JVal>) -> JVal {
     if let Some(alias) = s.strip_prefix('*') {
         return anchors.get(alias.trim()).cloned().unwrap_or(JVal::Null);
     }
-    let string_tag = s
-        .strip_prefix("!!str")
-        .filter(|rest| rest.is_empty() || rest.starts_with(char::is_whitespace));
+    let string_tag = split_yaml_local_tag(s).map(|(_, value)| value).or_else(|| {
+        s.strip_prefix("!!str")
+            .filter(|rest| rest.is_empty() || rest.starts_with(char::is_whitespace))
+    });
     if let Some(value) = string_tag {
         s = value.trim();
     }

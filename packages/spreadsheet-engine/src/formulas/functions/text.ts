@@ -134,7 +134,7 @@ function temporalNumber(source: string, host: Pick<FunctionHost, "context" | "bo
   if (!dateAllowed && (hour >= 24 || minute >= 60)) return undefined;
   return sign * (hour * 3600 + minute * 60 + second) / 86400;
 }
-export function matchNumber(source: string, host: Pick<FunctionHost, "context" | "book" | "tick">, separator?: string, grouping?: string): number | boolean | undefined {
+export function matchNumber(source: string, host: Pick<FunctionHost, "context" | "book" | "tick">, separator?: string, grouping?: string, allowTemporal = true): number | boolean | undefined {
   if (!["C", "C.UTF-8", "C.utf8", "en_US", "en_US.UTF-8", "de_DE", "de_DE.UTF-8", "de_DE.utf8"].includes(host.context.environment.locale)) unsupported("uncaptured number locale");
   const locale = formattingLocale(host.context.environment.locale);
   separator ??= locale.decimal;
@@ -148,13 +148,13 @@ export function matchNumber(source: string, host: Pick<FunctionHost, "context" |
   if (text.startsWith("$")) text = text.slice(1).trim();
   grouping ??= locale.thousand;
   const parts = text.split(separator);
-  if (parts.length > 2) return locale.decimal === "." ? temporalNumber(source, host) : undefined;
+  if (parts.length > 2) return allowTemporal && locale.decimal === "." ? temporalNumber(source, host) : undefined;
   const integral = parts[0]!.split(grouping);
   if (integral.length > 1 && (integral[0]!.length > 4 || integral.slice(1).some(part => part.length !== 3))) return undefined;
   text = integral.join("") + (parts.length === 2 ? "." + parts[1] : "");
   const n = numericText(text);
   if (n !== undefined) return n * sign;
-  return locale.decimal === "." ? temporalNumber(source, host) : undefined;
+  return allowTemporal && locale.decimal === "." ? temporalNumber(source, host) : undefined;
 }
 interface DelimiterMatch { readonly start: number; readonly end: number; readonly row: boolean }
 function delimiterMatches(source: string, columns: Value, rows: Value | undefined, insensitive: boolean, host: FunctionHost): DelimiterMatch[] {
@@ -328,7 +328,8 @@ export const textFunctions: Readonly<Record<string, FunctionImplementation>> = {
     if (Array.from(separator).length !== 1 || Array.from(grouping).length !== 1 || separator === grouping) return error("#VALUE!");
     const value = scalarArg(args, 0, host); if (value.kind === "blank" || value.kind === "number" || value.kind === "boolean") return value;
     const source = rendered(value).trimStart();
-    const n = matchNumber(source, host, separator, grouping) ?? matchNumber(source, host); return n === undefined ? error("#VALUE!") : typeof n === "boolean" ? bool(n) : numericResult(n);
+    // Explicit numeric separators must not fall back to calendar or locale parsing.
+    const n = matchNumber(source, host, separator, grouping, false); return n === undefined ? error("#VALUE!") : typeof n === "boolean" ? bool(n) : numericResult(n);
   },
   ...Object.fromEntries(["FIXED", "DOLLAR"].map(name => [name, ((args, host) => {
     const n = numberArg(args, 0, host), decimals = Math.trunc(numberArg(args, 1, host, 2));

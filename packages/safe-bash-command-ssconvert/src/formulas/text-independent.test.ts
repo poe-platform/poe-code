@@ -239,3 +239,32 @@ it.each<[string, CellValue]>([
 ])("matches native NUMBERVALUE separators for %s", (formula, expected) => {
   expect(calculate(formula)).toEqual(expected);
 });
+
+// NUMBERVALUE accepts numeric text, while VALUE also recognizes dates and times.
+it.each([
+  '=NUMBERVALUE("1.5.5")',
+  '=NUMBERVALUE("1.5.5",".",",")',
+  '=NUMBERVALUE("1,5,5",",",".")',
+  '=NUMBERVALUE("1,234,567",",",".")',
+  '=NUMBERVALUE("1;5;5",";",",")',
+  '=NUMBERVALUE("1.5.5",";",",")',
+  '=NUMBERVALUE("1/5/2005")',
+  '=NUMBERVALUE("2005-01-05",".",",")',
+  '=NUMBERVALUE("12:30")',
+  '=NUMBERVALUE("12:30",".",",")'
+])("rejects nonnumeric text in %s", formula => {
+  expect(calculate(formula)).toEqual(e("#VALUE!"));
+});
+
+it.each<[string, CellValue]>([
+  ['=NUMBERVALUE("12.50")', n(12.5)],
+  ['=NUMBERVALUE("12.50",".",",")', n(12.5)],
+  ['=NUMBERVALUE("12,50",",",".")', n(12.5)],
+  ['=NUMBERVALUE("1.25e2")', n(125)],
+  ['=NUMBERVALUE("12.5%")', n(0.125)],
+  ['=IFERROR(NUMBERVALUE("1.5.5"),"REVIEW")', s("REVIEW")],
+  ['=VALUE("1.5.5")', n(38357)],
+  ['=VALUE("12:00")', n(0.5)]
+])("preserves numeric and VALUE conversion in %s", (formula, expected) => {
+  expect(calculate(formula)).toEqual(expected);
+});

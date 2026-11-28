@@ -5974,14 +5974,14 @@ fn apply_unified_patch(
             let header = raw_line.strip_prefix("diff --git a/")
                 .and_then(|header| header.split_once(" b/"))
                 .ok_or("unsupported diff paths")?;
-            old_path = Some(join(&[directory, header.0]));
-            new_path = Some(join(&[directory, header.1]));
+            old_path = Some(join(&[&directory, header.0]));
+            new_path = Some(join(&[&directory, header.1]));
         } else if raw_line.starts_with("copy from ") || raw_line.starts_with("copy to ") {
             return Err("copy patches are not supported".to_string());
         } else if let Some(path) = raw_line.strip_prefix("rename from ") {
-            old_path = Some(join(&[directory, path]));
+            old_path = Some(join(&[&directory, path]));
         } else if let Some(path) = raw_line.strip_prefix("rename to ") {
-            new_path = Some(join(&[directory, path]));
+            new_path = Some(join(&[&directory, path]));
         } else if let Some(mode) = raw_line.strip_prefix("old mode ") {
             modes.0 = Some(u32::from_str_radix(mode, 8).map_err(|_| "invalid old mode")?);
         } else if let Some(mode) = raw_line.strip_prefix("new mode ") {

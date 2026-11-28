@@ -143,7 +143,7 @@ it("preserves the portable export surface when canonical owners remain external"
         } }],
       });
       const module = { exports: {} as { api: { createCsplitCommand(): { name: string } }; canonical: unknown } };
-      runInNewContext(consumer.outputFiles[0]!.text, { module, TextEncoder, TextDecoder, Uint8Array });
+      runInNewContext(consumer.outputFiles[0]!.text, { module, TextEncoder, TextDecoder, Uint8Array, AbortSignal });
       expect(module.exports.api.createCsplitCommand).toBe(module.exports.canonical);
       expect(module.exports.api.createCsplitCommand().name).toBe("csplit");
     }
@@ -151,6 +151,21 @@ it("preserves the portable export surface when canonical owners remain external"
   }));
   expect(names[1]).toEqual(names[0]);
 }, 120_000);
+
+it("exposes canonical ls factories through public package imports without changing standard commands", async () => {
+  const api = await import("@poe-platform/safe-bash");
+  const core = await import("@poe-platform/safe-bash/core");
+  const command = await import("@poe-platform/safe-bash/commands/ls");
+  const canonical = await import("safe-bash-command-ls");
+  for (const entry of [api, core, command]) {
+    expect(entry.createLsCommand).toBe(canonical.createLsCommand);
+    expect(entry.createLsCommands).toBe(canonical.createLsCommands);
+    expect(entry.lsCommands).toBe(canonical.lsCommands);
+  }
+  expect(api.createLsCommand().name).toBe("ls");
+  expect(api.createLsCommands().map(command => command.name)).toEqual(["ls"]);
+  expect(api.createStandardCommands().filter(command => command.name === "ls")).toHaveLength(1);
+});
 
 it("keeps root conditional runtimes unresolved until browser or workerd consumption", async () => {
   const options = resolveBrowserShellBuild(process.cwd(), {

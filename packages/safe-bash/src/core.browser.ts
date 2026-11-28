@@ -1,6 +1,10 @@
 export * from "./core.js";
 
 // Named exports survive ESM bundling when their canonical owners stay external.
+export { lsCommands, createLsCommand, createLsCommands, type LsCommandsOptions, type LsLimits } from "./commands/ls/index.js";
+export { basencCommands, createBasencCommand, createBasencCommands, type BasencCommandsOptions, type BasencLimits } from "./commands/basenc/index.js";
+export { enableCommands, createEnableCommand, createEnableCommands, type EnableCommandsOptions, type EnableLimits } from "./commands/enable/index.js";
+export { trashCommands, createTrashCommand, createTrashCommands, type TrashCommandsOptions, type TrashLimits, type TrashBackend, type TrashItem } from "./commands/trash/index.js";
 export {
   applyPatchCommands,
   builtInDirectContextExecutors,

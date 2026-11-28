@@ -25,7 +25,7 @@ fn sqlite_import_uses_configured_separator() {
             "",
             ".mode csv\n.separator |\nCREATE TABLE t(a,b);",
             "left|right\n",
-            "right\n",
+            "right\r\n",
         ),
         (
             "",

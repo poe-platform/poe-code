@@ -605,6 +605,9 @@ pub(super) fn retain(
                 .into_iter()
                 .map(|field| (field, selections.remove(&field).expect("page selection")))
                 .collect();
+            // Hidden items on fields outside the layout are dormant choices,
+            // not active filters or additional page fields.
+            selections.retain(|field, _| rows.contains(field) || columns.contains(field));
             for (field, selected) in pages.into_iter().chain(selections) {
                 let selected = selected
                     .map(|selected| {

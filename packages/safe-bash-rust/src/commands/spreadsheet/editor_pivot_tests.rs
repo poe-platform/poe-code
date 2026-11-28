@@ -447,6 +447,37 @@ fn pivot_outputs_reject_typed_paste_clear_merge_and_tables_but_allow_formats() {
 }
 
 #[test]
+fn dormant_pivot_item_selections_do_not_filter_orders_or_create_page_fields() {
+    use crate::commands::structured::read_office_archive;
+    // Unmodified LibreOffice ea13a92b, MPL-2.0:
+    // sc/qa/unit/data/xlsx/pivottable_rowcolpage_field_filter.xlsx.
+    let book = Spreadsheet::import_xlsx(
+        include_bytes!("fixtures/libreoffice-pivot-field-filter.xlsx"),
+        LIMIT,
+    )
+    .unwrap();
+    let bytes = book.export_xlsx(LIMIT).unwrap();
+    let excel = Spreadsheet::import_xlsx(&bytes, LIMIT).unwrap();
+    let json = Spreadsheet::from_json(&book.to_json(), LIMIT).unwrap();
+    for book in [&book, &excel, &json] {
+        assert_eq!(book.display(0, 5, 0, LIMIT).unwrap(), "1");
+        assert_eq!(book.display(1, 1, 3, LIMIT).unwrap(), "$4,270");
+        assert_eq!(book.display(0, 5, 1, LIMIT).unwrap(), "4270");
+        let pivot = book.options.pivots.values().next().unwrap();
+        assert_eq!(
+            pivot.filters.iter().map(|f| f.field).collect::<Vec<_>>(),
+            vec![5, 0, 4]
+        );
+    }
+    let parts = read_office_archive(&bytes);
+    let definition = String::from_utf8(parts["xl/pivotTables/pivotTable1.xml"].clone()).unwrap();
+    assert!(
+        definition
+            .contains("<pageFields count=\"1\"><pageField fld=\"5\" hier=\"-1\"/></pageFields>")
+    );
+}
+
+#[test]
 fn pivot_import_page_selection_uses_pivot_item_then_shared_item() {
     use crate::commands::structured::{read_office_archive, write_zip_stored};
     let mut parts = read_office_archive(include_bytes!("fixtures/xlsxwriter-pivot-table04.xlsx"));

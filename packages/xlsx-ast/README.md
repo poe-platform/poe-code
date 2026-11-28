@@ -10,6 +10,8 @@ and recalculate when scenario values change.
 ISO date and time cells retain their values and date arithmetic in both Excel date systems.
 Excel’s “Set precision as displayed” setting survives saves; recalculation uses
 the rounded cell values for dependent formulas.
+What-if data tables retain their row and column input bindings through XLSX saves
+and recalculate when scenario values change.
 XLSX export rejects imported worksheet drawings (including text boxes and charts)
 with an unsupported-feature error instead of saving a workbook that loses them.
 The same protection applies to extended (x14) data validation rules, including

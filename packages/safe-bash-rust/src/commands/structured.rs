@@ -22819,59 +22819,26 @@ fn cmd_sqlite3(args: &[String], stdin: &str, cwd: &str, fs: &dyn SafeBashFs) -> 
                             .get(&tname)
                             .map(|t| t.columns.clone())
                             .unwrap_or_default();
-                        let has_insert_triggers = triggers.iter().any(|trigger| {
-                            trigger.table.eq_ignore_ascii_case(&tname)
-                                && trigger.op == SqlTriggerOp::Insert
-                        });
-                        for mut cells in rows {
+                        for cells in rows {
+                            let mut cells: Vec<String> =
+                                cells.iter().map(|cell| sql_text_value(cell)).collect();
                             cells.resize(tbl_cols.len(), SQL_NULL.to_string());
-                            let row_snapshot = has_insert_triggers.then(|| tables.clone());
-                            let allow = match fire_sql_triggers(
-                                &tname,
-                                SqlTriggerOp::Insert,
-                                &[],
-                                SqlTriggerTiming::Before,
-                                &tbl_cols,
-                                None,
-                                Some(&cells),
+                            // Each CSV row is its own INSERT: reject invalid rows while
+                            // retaining earlier rows and continuing with later input.
+                            let _ = exec_sql_insert(
+                                &format!("INSERT INTO \"{tname}\" VALUES"),
+                                Some(cells),
                                 &mut tables,
                                 &views,
                                 &triggers,
                                 recursive_triggers_enabled,
-                            ) {
-                                Ok(allow) => allow,
-                                Err(error) => {
-                                    if !error.starts_with(SQL_RAISE_FAIL_PREFIX)
-                                        && let Some(snapshot) = row_snapshot
-                                    {
-                                        tables = snapshot;
-                                    }
-                                    continue;
-                                }
-                            };
-                            if allow {
-                                if let Some(tbl) = tables.tables.get_mut(&tname) {
-                                    let rowid = tbl.next_rowid();
-                                    tbl.push_row(cells.clone(), rowid);
-                                }
-                                if let Err(error) = fire_sql_triggers(
-                                    &tname,
-                                    SqlTriggerOp::Insert,
-                                    &[],
-                                    SqlTriggerTiming::After,
-                                    &tbl_cols,
-                                    None,
-                                    Some(&cells),
-                                    &mut tables,
-                                    &views,
-                                    &triggers,
-                                    recursive_triggers_enabled,
-                                ) && !error.starts_with(SQL_RAISE_FAIL_PREFIX)
-                                    && let Some(snapshot) = row_snapshot
-                                {
-                                    tables = snapshot;
-                                }
-                            }
+                                foreign_keys_enabled,
+                                tx_snapshot.is_some() || !savepoints.is_empty(),
+                                defer_foreign_keys,
+                                json_mode,
+                                csv_mode,
+                                &sep,
+                            );
                         }
                     } else if let Some(cols) = rows.next() {
                         let rows = rows
@@ -23931,6 +23898,7 @@ fn cmd_sqlite3(args: &[String], stdin: &str, cwd: &str, fs: &dyn SafeBashFs) -> 
         } else if upper.starts_with("INSERT ") || upper.starts_with("REPLACE ") {
             match exec_sql_insert(
                 stmt,
+                None,
                 &mut tables,
                 &views,
                 &triggers,
@@ -24191,6 +24159,7 @@ fn cmd_sqlite3(args: &[String], stdin: &str, cwd: &str, fs: &dyn SafeBashFs) -> 
             {
                 match exec_sql_insert(
                     rest,
+                    None,
                     &mut tables,
                     &views,
                     &triggers,
@@ -24696,6 +24665,7 @@ fn fire_sql_triggers(
                 if sub_up.starts_with("INSERT ") || sub_up.starts_with("REPLACE ") {
                     exec_sql_insert(
                         sub,
+                        None,
                         tables,
                         views,
                         triggers,
@@ -24944,6 +24914,7 @@ fn sql_generated_columns(table: &SqlTable) -> Result<Vec<(usize, String)>, Strin
 #[allow(clippy::too_many_arguments)]
 fn exec_sql_insert(
     stmt: &str,
+    imported_row: Option<Vec<String>>,
     tables: &mut SqlDatabase,
     views: &BTreeMap<String, String>,
     triggers: &[SqlTrigger],
@@ -25128,7 +25099,10 @@ fn exec_sql_insert(
     }
 
     let mut value_tuples: Vec<Vec<String>> = Vec::new();
-    if default_values_pos.is_some() {
+    let is_import = imported_row.is_some();
+    if let Some(row) = imported_row {
+        value_tuples.push(row);
+    } else if default_values_pos.is_some() {
         value_tuples.push(Vec::new());
     } else if let Some(val_pos) = val_pos_opt {
         let tail = &norm[val_pos + 6..val_end];
@@ -25160,7 +25134,7 @@ fn exec_sql_insert(
     let stmt_snap = tables.clone();
     let mut affected_rows: Vec<Vec<String>> = Vec::new();
     'insert_row: for vals in value_tuples {
-        let vals = if val_pos_opt.is_some() && default_values_pos.is_none() {
+        let vals = if !is_import && val_pos_opt.is_some() && default_values_pos.is_none() {
             vals.iter()
                 .map(|value| eval_sql_row_value(value, &[], &[], tables))
                 .collect::<Result<Vec<_>, String>>()

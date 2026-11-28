@@ -120,7 +120,7 @@ impl Spreadsheet {
             let graphic = child(frame, "graphic").ok_or("Missing chart graphic")?;
             let data = child(graphic, "graphicData").ok_or("Missing chart data")?;
             let chart = child(data, "chart").ok_or("Missing chart reference")?;
-            let id = relationship_id(chart, &[root, anchor, frame, graphic, data, chart])
+            let (_, id) = relationship_attribute(chart, &[root, anchor, frame, graphic, data, chart])
                 .ok_or("Missing chart relationship")?;
             let xml = drawing.charts.get(id).ok_or("Missing chart definition")?;
             let nodes = self.chart_nodes(sheet, xml, query_budget, &mut work)?;

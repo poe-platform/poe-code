@@ -13,6 +13,8 @@ const REL: &str = "http://schemas.openxmlformats.org/officeDocument/2006/relatio
 const LIMIT: &str = "Chart exceeds its work limit";
 #[path = "drawing_anchor_api.rs"]
 mod anchor_api;
+#[path = "drawing_objects.rs"]
+mod objects;
 #[path = "drawing_anchors.rs"]
 mod anchors;
 #[path = "drawing_render.rs"]
@@ -135,7 +137,7 @@ fn serialize(nodes: &[Node], work: &mut usize) -> Result<String, String> {
     Ok(output)
 }
 
-fn relationship_id<'a>(element: &'a Element, scopes: &[&Element]) -> Option<&'a str> {
+fn relationship_attribute<'a>(element: &'a Element, scopes: &[&Element]) -> Option<(&'a str, &'a str)> {
     element.attrs.iter().find_map(|(key, value)| {
         let (prefix, name) = key.split_once(':')?;
         if name != "id" {
@@ -146,7 +148,7 @@ fn relationship_id<'a>(element: &'a Element, scopes: &[&Element]) -> Option<&'a 
             .iter()
             .rev()
             .find_map(|scope| attribute(scope, &binding));
-        (namespace == Some(REL)).then_some(value.as_str())
+        (namespace == Some(REL)).then_some((key.as_str(), value.as_str()))
     })
 }
 
@@ -277,7 +279,7 @@ impl WorksheetDrawing {
             {
                 return Err("Unsupported worksheet drawings; frame is not a chart".into());
             }
-            let id = relationship_id(
+            let (_, id) = relationship_attribute(
                 charts[0],
                 &[drawing, anchor, frame, graphic, data, charts[0]],
             )

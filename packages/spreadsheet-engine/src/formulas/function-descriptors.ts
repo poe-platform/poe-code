@@ -6,6 +6,7 @@ export const functionDescriptors: Readonly<Record<string, { readonly signature: 
   ...numericFunctionDescriptors,
   ...statisticsFunctionDescriptors,
   ...dateFinanceFunctionDescriptors,
+  "EXCEL.MMULT": numericFunctionDescriptors.MMULT,
   "DAVERAGE": {
     "signature": "rSr",
     "flags": "GNM_FUNC_SIMPLE",

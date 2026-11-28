@@ -12,6 +12,7 @@ export const gnumericGrammar: FormulaGrammar = Object.freeze({
 export const excelGrammar: FormulaGrammar = Object.freeze({ ...gnumericGrammar,
   id: "excel", stringEscape: "double", singleQuotedStrings: false, quotedErrors: false, functionPrefixes: Object.freeze(["_XLFN.", "_XLFNODF.", "_XLFNGNUMERIC."]),
   functionPrefixAliases: Object.freeze({ "_XLFN.": Object.freeze({ ...excelStatisticsImports, "ERF.PRECISE": "ERF", "ERFC.PRECISE": "ERFC", "GAMMALN.PRECISE": "GAMMALN" }) }),
+  functionAliases: Object.freeze({ MMULT: "EXCEL.MMULT" }),
   functionExportAliases: excelNumericFunctionNames, excelNumericHandlers: true
 });
 export const odfGrammar: FormulaGrammar = Object.freeze({ ...gnumericGrammar,

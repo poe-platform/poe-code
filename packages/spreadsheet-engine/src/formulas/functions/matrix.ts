@@ -9,11 +9,12 @@ function zeros(rows: number, columns: number, host: FunctionHost): number[][] {
   if (rows * columns > host.context.limits.cells) throw new SsconvertError("resource-limit", "ssconvert calculation array limit exceeded");
   return Array.from({ length: rows }, () => Array.from({ length: columns }, () => { host.tick(); return 0; }));
 }
-function numbers(value: Value, host: FunctionHost): number[][] | CellValue {
+function numbers(value: Value, host: FunctionHost, numericOnly = false): number[][] | CellValue {
   const rows = host.matrix(value).rows, result = zeros(rows.length, rows[0]?.length ?? 0, host);
   for (let row = 0; row < rows.length; row++) for (let column = 0; column < rows[row]!.length; column++) {
     host.tick(); const cell = rows[row]![column]!;
     if (cell.kind === "error") return cell;
+    if (numericOnly && cell.kind !== "number") return error("#VALUE!");
     // Native matrix coercion uses strtod's decimal prefix, not format matching.
     if (cell.kind === "string") {
       const text = cell.value.trimStart().toLowerCase(), unsigned = text[0] === "+" || text[0] === "-" ? text.slice(1) : text;
@@ -64,12 +65,13 @@ export const matrixFunctions: Readonly<Record<string, FunctionImplementation>> =
     const n = numberArg(args, 0, host);
     return n < 1 || n > 5000 ? error("#NUM!") : output(identity(Math.trunc(n), host), host);
   },
-  ...Object.fromEntries(["MDETERM", "MINVERSE", "LINSOLVE", "CHOLESKY", "EIGEN", "MMULT", "MPSEUDOINVERSE"].map(name => [name, ((args, host) => {
-    const a = numbers(args[0]!, host); if (!Array.isArray(a)) return a;
+  ...Object.fromEntries(["MDETERM", "MINVERSE", "LINSOLVE", "CHOLESKY", "EIGEN", "MMULT", "EXCEL.MMULT", "MPSEUDOINVERSE"].map(name => [name, ((args, host) => {
+    const multiply = name === "MMULT" || name === "EXCEL.MMULT";
+    const a = numbers(args[0]!, host, name === "EXCEL.MMULT"); if (!Array.isArray(a)) return a;
     const n = a.length, columns = a[0]?.length ?? 0;
-    if (!n || !columns || !["MMULT", "MPSEUDOINVERSE"].includes(name) && n !== columns) return error("#VALUE!");
-    if (name === "MMULT") {
-      const b = numbers(args[1]!, host); if (!Array.isArray(b)) return b;
+    if (!n || !columns || !multiply && name !== "MPSEUDOINVERSE" && n !== columns) return error("#VALUE!");
+    if (multiply) {
+      const b = numbers(args[1]!, host, name === "EXCEL.MMULT"); if (!Array.isArray(b)) return b;
       if (columns !== b.length || !b[0]?.length) return error("#VALUE!");
       const result = zeros(n, b[0].length, host);
       for (let i = 0; i < n; i++) for (let j = 0; j < b[0].length; j++) {

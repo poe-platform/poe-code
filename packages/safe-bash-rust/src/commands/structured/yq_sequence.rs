@@ -5,7 +5,7 @@ use std::{collections::BTreeMap, ops::ControlFlow, rc::Rc};
 #[derive(Clone)]
 struct Candidate {
     value: Rc<JVal>,
-    document: usize,
+    document: Option<usize>,
     root: bool,
     origin: usize,
 }
@@ -35,12 +35,13 @@ pub(super) fn visit(
         let document = first_document + index;
         candidates.push(Candidate {
             value: Rc::new(value.clone()),
-            document,
+            document: Some(document),
             root: true,
             origin: document,
         });
     }
-    evaluate(
+    let next_document = yq.next.get();
+    let result = evaluate(
         expression,
         &candidates,
         vars,
@@ -49,7 +50,9 @@ pub(super) fn visit(
             yq.output_origins.borrow_mut().push(candidate.origin);
             emit(Rc::unwrap_or_clone(candidate.value))
         },
-    )
+    );
+    yq.next.set(next_document);
+    result
 }
 
 fn charge(value: &JVal, remaining: &mut usize) -> Result<(), JqFault> {
@@ -244,16 +247,38 @@ fn evaluate(
                 }
                 continue;
             }
-            if op == "and" && left.is_empty() {
-                if emit(Candidate {
-                    value: Rc::new(JVal::Bool(false)),
-                    document: 0,
-                    origin: 0,
-                    root: false,
-                })?
-                .is_break()
-                {
-                    return Ok(ControlFlow::Break(()));
+            if matches!(op, "and" | "or") {
+                let mut emit_bool = |value| {
+                    vars.remaining_loop_iterations.set(
+                        vars.remaining_loop_iterations
+                            .get()
+                            .checked_sub(1)
+                            .ok_or(JqFault::Limit("maxSteps"))?,
+                    );
+                    emit(Candidate {
+                        value: Rc::new(JVal::Bool(value)),
+                        document: None,
+                        origin: 0,
+                        root: false,
+                    })
+                };
+                for first in left.iter().map(Some).chain(left.is_empty().then_some(None)) {
+                    let truthy = first.is_some_and(|candidate| candidate.value.is_truthy());
+                    if if op == "and" { !truthy } else { truthy } {
+                        if emit_bool(truthy)?.is_break() {
+                            return Ok(ControlFlow::Break(()));
+                        }
+                        continue;
+                    }
+                    let right = collect(right, group, vars, bindings)?;
+                    if right.is_empty() && emit_bool(false)?.is_break() {
+                        return Ok(ControlFlow::Break(()));
+                    }
+                    for second in right {
+                        if emit_bool(second.value.is_truthy())?.is_break() {
+                            return Ok(ControlFlow::Break(()));
+                        }
+                    }
                 }
                 continue;
             }
@@ -266,7 +291,7 @@ fn evaluate(
                 }
                 continue;
             }
-            if matches!(op, "==" | "!=" | "and" | "or") && (left.is_empty() || right.is_empty()) {
+            if matches!(op, "==" | "!=") && (left.is_empty() || right.is_empty()) {
                 let both_empty = left.is_empty() && right.is_empty();
                 let candidates = if !left.is_empty() {
                     &left[..]
@@ -277,16 +302,15 @@ fn evaluate(
                 };
                 for candidate in candidates {
                     let equal = both_empty || matches!(&*candidate.value, JVal::Null);
-                    let value = match op {
-                        "and" => false,
-                        "or" => !both_empty && candidate.value.is_truthy(),
-                        "==" => equal,
-                        _ => !equal,
-                    };
+                    let value = equal == (op == "==");
                     if emit(Candidate {
                         value: Rc::new(JVal::Bool(value)),
                         root: false,
-                        document: if both_empty { 0 } else { candidate.document },
+                        document: if both_empty {
+                            Some(0)
+                        } else {
+                            candidate.document
+                        },
                         origin: if both_empty { 0 } else { candidate.origin },
                     })?
                     .is_break()
@@ -306,8 +330,6 @@ fn evaluate(
                     );
                     let (l, r) = (&*first.value, &*second.value);
                     let value = match op {
-                        "and" => JVal::Bool(l.is_truthy() && r.is_truthy()),
-                        "or" => JVal::Bool(l.is_truthy() || r.is_truthy()),
                         "==" | "!=" => {
                             let equal = match (l, r) {
                                 (JVal::Str(a), JVal::Str(b)) => super::yq_glob_match(a, b),
@@ -361,7 +383,9 @@ fn evaluate(
         }
     }
     for input in inputs {
-        vars.yq.unwrap().next.set(input.document + 1);
+        let yq = vars.yq.unwrap();
+        yq.next
+            .set(input.document.map_or(yq.docs.len() + 1, |index| index + 1));
         let preserves_input = expression == "."
             || expression.starts_with("select(")
             || super::yq_references::keeps_root(expression);

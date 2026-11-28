@@ -806,17 +806,34 @@ export class Evaluator {
         const readOnly = omitMissing || ["+", "==", "!="].includes(operator);
         const left = await next(expression.left, group, false, readOnly);
         if (operator === "//") { const matches = left.filter(candidate => truth(candidate.node, yaml)); output.push(...(matches.length ? matches : await next(expression.right, group, false))); continue; }
-        if (operator === "and" && !left.length) {
-          output.push({ ...this.child(scalar(yaml, this.work, false), group[0]!), outputOrigin: { fileIndex: 0, documentIndex: 0 } });
+        if (operator === "and" || operator === "or") {
+          const emit = (result: boolean) => {
+            this.work.node();
+            const node = scalar(yaml, this.work, result);
+            output.push({ node, isDerived: true, document: {
+              doc: new yaml.Document(node), filename: "", fileIndex: 0, documentIndex: 0, format: "yaml",
+            }, outputOrigin: { fileIndex: 0, documentIndex: 0 } });
+          };
+          if (!left.length && operator === "and") emit(false);
+          else for (const first of left.length ? left : [undefined]) {
+            const firstTruthy = first !== undefined && truth(first.node, yaml);
+            if (operator === "and" ? !firstTruthy : firstTruthy) { emit(firstTruthy); continue; }
+            const right = await next(expression.right, group, false, readOnly);
+            if (!right.length) emit(false);
+            for (const second of right) {
+              { const t = this.work.tick(); if (t) await t; }
+              emit(truth(second.node, yaml));
+            }
+          }
           continue;
         }
         const right = await next(expression.right, group, false, readOnly);
         if (operator === "+" && (!left.length || !right.length)) { output.push(...(left.length ? left : right)); continue; }
-        if (["==", "!=", "and", "or"].includes(operator) && (!left.length || !right.length)) {
+        if (["==", "!="].includes(operator) && (!left.length || !right.length)) {
           const candidates = left.length ? left : right.length ? right : group.slice(0, 1);
           for (const candidate of candidates) {
             const equal = !left.length && !right.length || nodeTag(candidate.node, yaml) === "!!null";
-            const result = operator === "and" ? false : operator === "or" ? !!(left.length || right.length) && truth(candidate.node, yaml) : operator === "==" ? equal : !equal;
+            const result = operator === "==" ? equal : !equal;
             const value = this.child(scalar(yaml, this.work, result), candidate);
             if (!left.length && !right.length) value.outputOrigin = { fileIndex: 0, documentIndex: 0 };
             output.push(value);
@@ -824,7 +841,7 @@ export class Evaluator {
           continue;
         }
         for (const first of left) for (const second of right) {
-          const node = operator === "and" || operator === "or" ? scalar(yaml, this.work, operator === "and" ? truth(first.node, yaml) && truth(second.node, yaml) : truth(first.node, yaml) || truth(second.node, yaml)) : await this.binary(operator, first.node, second.node);
+          const node = await this.binary(operator, first.node, second.node);
           output.push(this.child(node, first));
         }
       }

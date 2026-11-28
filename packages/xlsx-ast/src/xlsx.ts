@@ -6,6 +6,7 @@ import { createXlsxCellStorage } from "./cell-storage.js";
 import { createWorksheetIndexes, type XlsxSharedFormula } from "./worksheet-indexes.js";
 import { createWorksheetStorage } from "./worksheet-storage.js";
 import { createSharedStringStorage } from "./shared-string-storage.js";
+import { readXlsxCellMetadata, writeXlsxCellMetadata } from "./xlsx-cell-metadata.js";
 import { writeXlsxTheme } from "./xlsx-theme.js";
 import { writeXlsxWorkbookProtection } from "./xlsx-workbook-protection.js";
 import type { Codec, WorkbookSource } from "@poe-code/spreadsheet-engine/codecs/types";
@@ -447,6 +448,12 @@ export async function readXlsx(bytes: Uint8Array | RangeSource, context: Capabil
     workbook = await recognize(workbook, "xlsx_workbook_dtd", context);
     const date1904 = boolean(attr(child(workbook, "workbookPr"), "date1904")) || attr(child(workbook, "workbookPr"), "date1904") === "on";
     const workbookRecords: UnsupportedRecord[] = children(workbook, "workbookProtection").map(node => record(node, workbookPath));
+    const cellMetadata = await related("sheetMetadata");
+    if (cellMetadata) {
+      rootIs(cellMetadata, "metadata");
+      workbookRecords.push({ source: workbookRelations.find(r => r.type === relationships + "/sheetMetadata")!.target,
+        kind: "metadata", disposition: "retained", data: readXlsxCellMetadata(cellMetadata) });
+    }
     const differentialStyles = child(styleRoot, "dxfs");
     if (differentialStyles) workbookRecords.push(record(differentialStyles, workbookRelations.find(relation => relation.type === relationships + "/styles")!.target));
     workbookRecords.push(...await readXlsxPivots(workbook, workbookRelations, opc, styleRoot, context));
@@ -730,7 +737,11 @@ export async function readXlsx(bytes: Uint8Array | RangeSource, context: Capabil
               ...(expression === undefined ? previous?.formula && value.kind !== "blank" ? { cachedResult: value } : {}
                 : { formula: expression, ...semantics, formulaDirty: arrayRange !== undefined || !hasCache, ...(cache === undefined ? {} : { cachedResult: cache }) }),
               ...(f && expression === undefined && !hasCache && previous?.formula ? { formulaDirty: true } : {}),
-              ...(groupId ? { formulaGroup: groupId } : {}), ...(style ?? {}), ...(richText ? { richText } : {}) };
+              ...(groupId ? { formulaGroup: groupId } : {}), ...(style ?? {}), ...(richText ? { richText } : {}),
+              ...(cellMetadata && attr(node, "cm") !== undefined ? {
+                style: { ...(previous ? {} : cellStyles[0]?.style), ...retained.style, ...style?.style,
+                  xlsxCellMetadata: attr(node, "cm")! }
+              } : {}) };
             if (index === undefined) { await cellIndexes.set(key, cells.size); await cells.set(cells.size, cell); }
             else await cells.set(index, cell);
           }
@@ -1033,6 +1044,7 @@ export function createXlsxStreamWriter(edition: "2006" | "2008"): NonNullable<Co
       }) };
     }
     const namespace = "http://schemas.openxmlformats.org/spreadsheetml/2006/main";
+    const cellMetadata = writeXlsxCellMetadata(book, xml, charge);
     const differentialRecord = book.unsupportedRecords?.find(record => record.kind === "dxfs" && metadataNode(record.data, charge)?.namespace === namespace);
     const differentialNode = metadataNode(differentialRecord?.data, charge);
     if (differentialNode && (differentialNode.name !== "dxfs" || Object.keys(differentialNode.attributes).some(key => key !== "count") || differentialNode.children.some(node => node.name !== "dxf")))
@@ -1269,7 +1281,8 @@ export function createXlsxStreamWriter(edition: "2006" | "2008"): NonNullable<Co
                   type = value.kind === "boolean" ? "b" : value.kind === "error" ? "e" : undefined;
                   body += xml("v", {}, value.kind === "boolean" ? value.value ? "1" : "0" : value.kind === "number" ? gnumericNumber(value.value) : escapeXlsx(standardErrors.has(value.value) ? value.value : "#" + quoteFormulaString(value.value, '"', gnumericGrammar)));
                 }
-                yield xml("c", { r: formatA1(cell.row, cell.column), s: style !== columnDefaultStyle ? style : undefined, t: type }, body);
+                yield xml("c", { r: formatA1(cell.row, cell.column), s: style !== columnDefaultStyle ? style : undefined, t: type,
+                  cm: cellMetadata && typeof cell.style?.xlsxCellMetadata === "string" ? cell.style.xlsxCellMetadata : undefined }, body);
                 next = await cursor.next();
               }
             }
@@ -1389,6 +1402,10 @@ export function createXlsxStreamWriter(edition: "2006" | "2008"): NonNullable<Co
     }
     await add("xl/styles.xml", styles.serialize(), "application/vnd.openxmlformats-officedocument.spreadsheetml.styles+xml");
     workbookRelations.push({ id: `rId${workbookRelations.length + 1}`, type: relationships + "/styles", target: "styles.xml" });
+    if (cellMetadata) {
+      await add("xl/metadata.xml", cellMetadata.content, "application/vnd.openxmlformats-officedocument.spreadsheetml.sheetMetadata+xml");
+      workbookRelations.push({ id: `rId${workbookRelations.length + 1}`, type: relationships + "/sheetMetadata", target: "metadata.xml" });
+    }
     const theme = writeXlsxTheme(book, xml, charge);
     if (theme) {
       await add("xl/theme/theme1.xml", theme.content, "application/vnd.openxmlformats-officedocument.theme+xml");
@@ -1480,7 +1497,7 @@ export function createXlsxStreamWriter(edition: "2006" | "2008"): NonNullable<Co
       { id: "rId4", type: relationships + "/custom-properties", target: "docProps/custom.xml" }
     ]));
     for (const record of book.unsupportedRecords ?? []) {
-      if (pivots.handled.has(record) || protection.handled.has(record) || record === theme?.record || record === differentialRecord) continue;
+      if (pivots.handled.has(record) || protection.handled.has(record) || record === theme?.record || record === differentialRecord || record === cellMetadata?.record) continue;
       const node = metadataNode(record.data, charge);
       const office = "urn:oasis:names:tc:opendocument:xmlns:office:1.0", meta = "urn:oasis:names:tc:opendocument:xmlns:meta:1.0";
       if (record.kind === "document-meta" && node?.namespace === office && node.children.length === 1 &&

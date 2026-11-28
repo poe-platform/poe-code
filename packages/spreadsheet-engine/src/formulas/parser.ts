@@ -134,7 +134,7 @@ export function parseExpression(source: string, options: FormulaParseOptions): F
       if (!Number.isSafeInteger(value)) { offset = start; return undefined; }
     }
     const base = kind === "row" ? grammar.rowBase ?? 1 : 1;
-    if (!count || value < base) { offset = start; return undefined; }
+    if (!count || value < base || kind === "column" && value > 16384) { offset = start; return undefined; }
     return { value: value - base - (relative ? position[kind] : 0), relative };
   }
   function axisR1C1(marker: string, origin: number): Axis | undefined {
@@ -525,7 +525,8 @@ export function parseExpression(source: string, options: FormulaParseOptions): F
       if (grammar.nativeNames) {
         if (spelling[0] !== "_" && !isUnicodeAlpha(spelling.codePointAt(0)!) || Array.from(spelling).some(c => c !== "_" && !isUnicodeAlphanumeric(c.codePointAt(0)!)))
           fail(`'${spelling}' cannot be used as a name`, start, offset);
-        let letters = 0; while (letter(spelling[letters])) letters++;
+        let letters = 0, column = 0;
+        while (letter(spelling[letters])) { column = column * 26 + spelling[letters]!.toUpperCase().charCodeAt(0) - 64; letters++; }
         let digits = letters; while (digit(spelling[digits])) digits++;
         let reservedR1C1 = false;
         if (spelling[0]?.toUpperCase() === "R") {
@@ -537,7 +538,7 @@ export function parseExpression(source: string, options: FormulaParseOptions): F
             reservedR1C1 = cursor > columnStart && cursor === spelling.length;
           }
         }
-        if (reservedR1C1 || letters > 0 && letters <= 4 && digits > letters && digits === spelling.length || spelling.includes(".") || spelling.includes("$")) fail(`'${spelling}' cannot be used as a name`, start, offset);
+        if (reservedR1C1 || column > 0 && column <= 16384 && digits > letters && digits === spelling.length || spelling.includes(".") || spelling.includes("$")) fail(`'${spelling}' cannot be used as a name`, start, offset);
       }
       options.onName?.(spelling);
       return node({ kind: "name", start, end: offset, name: spelling });

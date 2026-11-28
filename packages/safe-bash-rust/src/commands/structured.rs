@@ -23345,14 +23345,15 @@ fn cmd_sqlite3(args: &[String], stdin: &str, cwd: &str, fs: &dyn SafeBashFs) -> 
                 name.clone()
             };
             // CREATE targets its declared schema, never the schema search path.
-            if tables
+            if let Some(existing) = tables
                 .keys()
-                .any(|existing| existing.eq_ignore_ascii_case(&key))
+                .find(|existing| existing.eq_ignore_ascii_case(&key))
             {
                 if if_not_exists {
                     continue;
                 }
-                errors.push_str(&format!("Error: table {name} already exists\n"));
+                let existing = existing.strip_prefix(SQL_TEMP_PREFIX).unwrap_or(existing);
+                errors.push_str(&format!("Error: table {existing} already exists\n"));
                 break;
             }
             let body = stmt[*name_end..].trim();

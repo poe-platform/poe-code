@@ -46,12 +46,6 @@ function monthlyDays(from: Date, to: Date, basis: number, host: FunctionHost): n
   const adjust = basis === 0 && from.getUTCMonth() === 1 && to.getUTCMonth() !== 1 && from.getUTCFullYear() === to.getUTCFullYear() ? leapYear(from.getUTCFullYear()) ? 1 : 2 : 0;
   return months * 30 + days - adjust;
 }
-function couponCount(settle: Date, mature: Date, frequency: number, eom: boolean): number {
-  let months = (mature.getUTCFullYear() - settle.getUTCFullYear()) * 12 + mature.getUTCMonth() - settle.getUTCMonth();
-  const date = shiftMonths(mature, -months, eom && mature.getUTCDate() === gregorian(mature.getUTCFullYear(), mature.getUTCMonth() + 2, 0).getUTCDate());
-  if (settle.getUTCDate() >= date.getUTCDate()) months--;
-  return 1 + Math.trunc(months / (12 / frequency));
-}
 interface Coupon { previous: Date; next: Date; count: number; elapsed: number; remaining: number; days: number }
 function coupon(settlement: Date, maturity: Date, frequency: number, basis: number, eom: boolean, host: FunctionHost): Coupon {
   const end = eom && maturity.getUTCDate() === gregorian(maturity.getUTCFullYear(), maturity.getUTCMonth() + 2, 0).getUTCDate();
@@ -246,18 +240,20 @@ export const financialFunctions: Readonly<Record<string, FunctionImplementation>
     const settle = serialDate(numberArg(a, 0, h), h), mature = serialDate(numberArg(a, 1, h), h), rate = numberArg(a, 2, h), y = numberArg(a, 3, h), duration = name.endsWith("DURATION"), redemption = duration ? 100 : numberArg(a, 4, h), freq = Math.trunc(numberArg(a, duration ? 4 : 5, h)), basis = basisArg(a, duration ? 5 : 6, h);
     if (!settle || !mature) return error(name === "YIELD" || duration ? "#NUM!" : "#VALUE!");
     if ((!duration && (settle > mature || rate < 0 || redemption <= 0)) || ![1, 2, 4].includes(freq) || basis < 0 || basis > 5) return error("#NUM!");
-    const c = duration ? undefined : coupon(settle, mature, freq, basis, true, h);
+    const c = coupon(settle, mature, freq, basis, true, h);
     if (name === "PRICE" && y < 0) return error("#NUM!");
-    if (name === "PRICE") return numericResult(bondPrice(c!, rate, y, redemption, freq, h));
+    if (name === "PRICE") return numericResult(bondPrice(c, rate, y, redemption, freq, h));
     if (name === "YIELD") {
       if (y < 0) return error("#NUM!");
-      if (c!.count <= 1) { const den = y / 100 + c!.elapsed / c!.days * rate / freq; return numericResult(((redemption / 100 + rate / freq) - den) / den * freq * c!.days / c!.remaining); }
-      return numericResult(financialRoot(r => bondPrice(c!, rate, r, redemption, freq, h) - y, .1, h));
+      if (c.count <= 1) { const den = y / 100 + c.elapsed / c.days * rate / freq; return numericResult(((redemption / 100 + rate / freq) - den) / den * freq * c.days / c.remaining); }
+      return numericResult(financialRoot(r => bondPrice(c, rate, r, redemption, freq, h) - y, .1, h));
     }
-    let weighted = 0, total = 0; const count = couponCount(settle, mature, freq, name === "DURATION");
+    let weighted = 0, total = 0; const count = c.count;
     for (let t = 1; t < count; t++) { h.tick(); const pv = 100 * rate / freq / Math.pow(1 + y / freq, t); total += pv; weighted += pv * t; }
     const last = (100 * rate / freq + 100) / Math.pow(1 + y / freq, count); total += last; weighted += last * count;
-    return numericResult(weighted / total / freq / (name === "MDURATION" ? 1 + y / freq : 1));
+    // The common fractional discount cancels in the weighted average.
+    // Shift the payment times from whole periods to time since settlement.
+    return numericResult((weighted / total - 1 + c.remaining / c.days) / freq / (name === "MDURATION" ? 1 + y / freq : 1));
   }) satisfies FunctionImplementation])),
   ...Object.fromEntries(["ACCRINTM", "INTRATE", "RECEIVED", "PRICEDISC", "DISC", "YIELDDISC"].map(name => [name, ((a, h) => {
     const from = serialDate(numberArg(a, 0, h), h), to = serialDate(numberArg(a, 1, h), h), x = numberArg(a, 2, h), y = numberArg(a, 3, h, name === "ACCRINTM" ? 1000 : 0), basis = basisArg(a, 4, h);

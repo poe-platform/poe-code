@@ -52,8 +52,8 @@ it.each([
   ["=ACCRINTM(DATE(2024,1,31),DATE(2024,2,29),.1,1000,4)", 100 * 28 / 360],
   ["=ACCRINTM(DATE(2024,2,29),DATE(2024,3,31),.1,1000,0)", 100 * 31 / 360],
   ["=PRICEDISC(DATE(2024,1,31),DATE(2024,2,29),.1,100,0)", 100 * (1 - .1 * 28 / 360)],
-  ["=DURATION(DATE(2024,4,1),DATE(2025,1,1),0,.1,2,0)", 1],
-  ["=MDURATION(DATE(2024,4,1),DATE(2025,1,1),0,.1,2,0)", 1 / 1.05],
+  ["=DURATION(DATE(2024,4,1),DATE(2025,1,1),0,.1,2,0)", .75],
+  ["=MDURATION(DATE(2024,4,1),DATE(2025,1,1),0,.1,2,0)", .75 / 1.05],
   ["=MIRR({-100;110},.1,.1)", .1],
   ["=XNPV(.1,{-100;110},{1;366})", 0],
   ["=XIRR({-100;110},{1;366})", .1],
@@ -162,4 +162,24 @@ it.each([
   ["=CUMPRINC(.1,2,100,1,1,1)", -110 / 2.1],
 ] as const)("splits advance payments by accrued interest: %s", (formula, value) => {
   expect(calculate(formula)).toEqual({ kind: "number", value: expect.closeTo(value, 10) });
+});
+
+// A single remaining cash flow has duration equal to its time from settlement.
+it.each([1, 2, 4])("weights one-day cash flows at frequency %s", frequency => {
+  for (const [basis, days] of [[0, 360], [1, frequency === 1 ? 365 : frequency === 2 ? 181 : 91], [2, 360], [3, 365], [4, 360]] as const) {
+    const duration = basis === 1 ? 1 / days / frequency : 1 / days;
+    for (const name of ["DURATION", "MDURATION"]) {
+      expect(calculate(`=${name}(DATE(2025,6,30),DATE(2025,7,1),.06,.05,${frequency},${basis})`)).toEqual({
+        kind: "number", value: expect.closeTo(duration / (name === "MDURATION" ? 1 + .05 / frequency : 1), 12)
+      });
+    }
+  }
+});
+it.each(["DURATION", "MDURATION"])("weights every remaining payment from settlement for %s", name => {
+  // Semiannual payments of 3 in 0.25 years and 103 in 0.75 years.
+  const first = 3 / Math.pow(1.025, .5), last = 103 / Math.pow(1.025, 1.5);
+  const duration = (.25 * first + .75 * last) / (first + last);
+  expect(calculate(`=${name}(DATE(2024,4,1),DATE(2025,1,1),.06,.05,2,0)`)).toEqual({
+    kind: "number", value: expect.closeTo(duration / (name === "MDURATION" ? 1.025 : 1), 12)
+  });
 });

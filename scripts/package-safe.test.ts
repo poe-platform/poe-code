@@ -498,10 +498,16 @@ it.each([
 it("preserves public contract exports when the browser bundle externalizes their canonical runtime", async () => {
   const entry = readFileSync(new URL("../packages/safe-bash/src/core.browser.ts", import.meta.url), "utf8");
   const parsed = ts.createSourceFile("core.browser.ts", entry, ts.ScriptTarget.Latest, true);
-  const coreNames = parsed.statements.filter(ts.isExportDeclaration).flatMap(statement =>
-    statement.moduleSpecifier && ts.isStringLiteral(statement.moduleSpecifier) && statement.moduleSpecifier.text === "./core.js"
-      && statement.exportClause && ts.isNamedExports(statement.exportClause)
-      ? statement.exportClause.elements.map(element => element.name.text) : []);
+  const localExports = new Map<string, string[]>();
+  for (const statement of parsed.statements.filter(ts.isExportDeclaration)) {
+    if (statement.isTypeOnly || !statement.moduleSpecifier || !ts.isStringLiteral(statement.moduleSpecifier)
+      || !statement.moduleSpecifier.text.startsWith("./")) continue;
+    const specifier = statement.moduleSpecifier.text;
+    const names = statement.exportClause && ts.isNamedExports(statement.exportClause)
+      ? statement.exportClause.elements.filter(element => !element.isTypeOnly).map(element => element.name.text) : [];
+    localExports.set(specifier, [...(localExports.get(specifier) ?? []), ...names]);
+  }
+  const coreNames = [...localExports.values()].flat();
   const publicContracts = {
     command: ["CommandArgumentIdentityError", "createCommandArguments", "getCommandArguments", "commandRuntimeIdentity", "CommandRegistry", "validateExitCode"],
     "command-requirements": ["evaluateCommandSupport", "assertCommandRequirements"],
@@ -519,7 +525,10 @@ it("preserves public contract exports when the browser bundle externalizes their
       && statement.moduleSpecifier.text.startsWith("safe-bash-contracts/") && !statement.isTypeOnly)
     .map(statement => statement.getText(coreParsed)).join("\n");
   const modules = new Map([
-    ["shell", forwarding + "\n" + contractExports + "\n" + coreNames.map(name => `export const ${name} = {};`).join("\n")],
+    ...[...localExports].map(([specifier, names]) => [
+      specifier, (specifier === "./core.js" ? forwarding + "\n" + contractExports + "\n" : "")
+        + names.map(name => `export const ${name} = {};`).join("\n"),
+    ] as [string, string]),
     ["safe-bash-contracts", forwarding + '\nexport const shellValueBytes = {};'],
     ...Object.entries(publicContracts).map(([subpath, names]) => [
       "safe-bash-contracts/" + subpath, names.map(name => `export const ${name} = {};`).join("\n"),
@@ -529,14 +538,14 @@ it("preserves public contract exports when the browser bundle externalizes their
     name: "canonical-contract-fixture",
     setup(builder: import("esbuild").PluginBuild) {
       builder.onResolve({ filter: /.*/ }, args => {
-        const filename = args.path === "./core.js" ? "shell" : args.path;
+        const filename = args.path;
         return modules.has(filename) || filename === "artifact" ? { path: filename, namespace: "fixture" } : undefined;
       });
       builder.onLoad({ filter: /.*/, namespace: "fixture" }, args => ({ contents: modules.get(args.path)!, loader: "js" }));
     },
   } satisfies import("esbuild").Plugin;
   const artifact = await build({
-    stdin: { contents: entry, resolveDir: process.cwd() }, bundle: true, write: false,
+    stdin: { contents: entry, loader: "ts", resolveDir: process.cwd() }, bundle: true, write: false,
     format: "esm", platform: "browser", plugins: [{
       name: "external-canonical-contracts",
       setup(builder) {
@@ -1582,7 +1591,7 @@ describe("scoped safe package artifacts", () => {
       ["safe-bash-command-dos2unix", ["index"]],
       ["safe-bash-command-unix2dos", ["index"]],
       ["safe-bash-compression-engine", [
-        "index", "bounded-codec", "codec-loader", "codec", "crc", "errors", "file-operation", "files",
+        "index", "bounded-codec", "codec-loader", "codec", "crc", "decoded-input", "errors", "file-operation", "files",
         "gunzip", "internal", "operand", "options", "stream", "zstd-decode",
         "native/bz2", "native/types", "native/xz", "native/zstd",
       ]],

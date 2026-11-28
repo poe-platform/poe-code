@@ -263,7 +263,10 @@ fn resolve(
     if sections == 0 {
         sections = 2;
     }
-    if !all && (sections & 1 != 0 && !table.header || sections & 4 != 0 && !table.totals) {
+    if !all
+        && (sections & 1 != 0 && !table.header
+            || sections & 4 != 0 && !table.totals && sections & 2 == 0)
+    {
         return error();
     }
     let mut spans = Vec::new();

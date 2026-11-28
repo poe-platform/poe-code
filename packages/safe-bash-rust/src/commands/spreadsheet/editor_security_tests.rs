@@ -372,6 +372,43 @@ fn discount_functions_invert_prices_and_use_independent_bases() {
 }
 
 #[test]
+fn discounted_notes_use_the_settlement_year_for_actual_actual() {
+    for date1904 in [false, true] {
+        let mut book = Spreadsheet::new();
+        book.options.date1904 = date1904;
+        // Calendar day counts, independent of YEARFRAC's average year length.
+        // The first price agrees with Calc and Gnumeric: 46.0887978142077.
+        for (start, end, days, days360, year) in [
+            ("2024,8,20", "2030,4,28", 2077., 2048., 366.),
+            ("2023,8,20", "2030,4,28", 2443., 2408., 365.),
+            ("2024,8,20", "2025,4,28", 251., 248., 366.),
+            ("2100,8,20", "2101,4,28", 251., 248., 365.),
+            ("2000,8,20", "2001,4,28", 251., 248., 366.),
+        ] {
+            for (basis, fraction) in [
+                days360 / 360.,
+                days / year,
+                days / 360.,
+                days / 365.,
+                days360 / 360.,
+            ]
+            .into_iter()
+            .enumerate()
+            {
+                for (name, args, want) in [
+                    ("PRICEDISC", "0.095,100", 100. * (1. - 0.095 * fraction)),
+                    ("RECEIVED", "100,0.095", 100. / (1. - 0.095 * fraction)),
+                ] {
+                    let formula = format!("={name}(DATE({start}),DATE({end}),{args},{basis})");
+                    book.edit(&[(0, 0, 0, &formula)], LIMIT).unwrap();
+                    near(number(&book, 0, 0), want);
+                }
+            }
+        }
+    }
+}
+
+#[test]
 fn treasury_bills_preserve_tiny_discounts_and_calendar_year_limits() {
     for date1904 in [false, true] {
         let mut book = Spreadsheet::new();

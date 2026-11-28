@@ -25478,11 +25478,19 @@ fn exec_sql_update(
     } else {
         "UPDATE ".len()
     };
-    let tname = resolve_sql_table_name(
-        tables,
-        stmt_norm[table_start..set_pos].trim().trim_matches('"'),
-    )
-    .to_owned();
+    let target_clause = stmt_norm[table_start..set_pos].trim();
+    let alias_pos = split_top_level_sql_cmp(&target_clause.to_ascii_uppercase(), " AS ")
+        .map(|(name, _)| name.len());
+    let (target_name, target_alias) = if let Some(pos) = alias_pos {
+        (
+            target_clause[..pos].trim(),
+            Some(target_clause[pos + 4..].trim().trim_matches('"')),
+        )
+    } else {
+        (target_clause, None)
+    };
+    let tname = resolve_sql_table_name(tables, target_name.trim_matches('"')).to_owned();
+    let qualifier = target_alias.unwrap_or(&tname);
     let ret_pos = upper.rfind(" RETURNING ");
     let returning_cols: Option<Vec<String>> = ret_pos.map(|rp| {
         split_top_level_comma(&stmt_norm[rp + 11..])
@@ -25524,7 +25532,7 @@ fn exec_sql_update(
     eval_metadata.extend_from_within(..);
     let mut eval_cols = t_cols.clone();
     for c in &t_cols {
-        eval_cols.push(format!("{tname}.{c}"));
+        eval_cols.push(format!("{qualifier}.{c}"));
     }
     let from_table = if let Some(fp) = from_pos {
         let from_clause = stmt_norm[fp + 6..set_end].trim();

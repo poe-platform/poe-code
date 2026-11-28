@@ -141,3 +141,39 @@ fn update_assignment_preserves_quoted_and_subquery_from() {
     assert_eq!(result.exit_code, 0, "{result:?}");
     assert_eq!(result.stdout, "8|text FROM u\n");
 }
+
+#[test]
+fn update_from_target_alias_persists_matching_stock_changes() {
+    for (target, qualifier) in [
+        ("stock AS s", "s"),
+        ("stock", "stock"),
+        ("\"stock\" as \"s\"", "s"),
+    ] {
+        let (mut shell, _) = Shell::with_memory_fs();
+        for (sql, expected) in [
+            ("CREATE TABLE stock(sku TEXT, qty INTEGER); CREATE TABLE shipped(sku TEXT, amount INTEGER); INSERT INTO stock VALUES('A',35),('B',20); INSERT INTO shipped VALUES('A',3);".to_string(), ""),
+            (format!("UPDATE {target} SET qty={qualifier}.qty-p.amount FROM shipped p WHERE p.sku={qualifier}.sku;"), ""),
+            ("SELECT sku,qty FROM stock ORDER BY sku;".to_string(), "A|32\nB|20\n"),
+        ] {
+            let result = shell.exec_with_options("sqlite3 /stock.db", ExecOptions {
+                cwd: Some("/".into()),
+                env: BTreeMap::from([("LC_ALL".into(), "C".into()), ("TZ".into(), "UTC".into())]),
+                stdin: Some(sql.clone()),
+                ..Default::default()
+            }).unwrap();
+            assert_eq!(result.exit_code, 0, "{sql}: {result:?}");
+            assert_eq!(result.stderr, "", "{sql}");
+            assert_eq!(result.stdout, expected, "{sql}");
+        }
+    }
+}
+
+#[test]
+fn update_from_target_alias_preserves_triggers_and_returning() {
+    assert_eq!(
+        run_sql(
+            "CREATE TABLE stock(sku TEXT, qty INTEGER); CREATE TABLE shipped(sku TEXT, amount INTEGER); CREATE TABLE audit(old_qty,new_qty); INSERT INTO stock VALUES('A',35); INSERT INTO shipped VALUES('A',3); CREATE TRIGGER changed AFTER UPDATE ON stock BEGIN INSERT INTO audit VALUES(OLD.qty,NEW.qty); END; UPDATE stock AS s SET qty=s.qty-p.amount FROM shipped p WHERE p.sku=s.sku RETURNING sku,qty; SELECT * FROM audit;"
+        ),
+        "A|32\n35|32\n"
+    );
+}

@@ -9,7 +9,9 @@ function unit(name: string, units: Units, prefixes: Units): readonly [number, nu
   if (direct) return [direct[1], 1];
   const prefix = prefixes.find(([key]) => name.startsWith(key));
   const found = units.find(([key]) => key === (prefix ? name.slice(prefix[0].length) : name));
-  return found ? [found[1], prefix?.[1] ?? 1] : undefined;
+  if (!found) return undefined;
+  const power = found[0].endsWith("2") ? 2 : found[0].endsWith("3") ? 3 : 1;
+  return [found[1], (prefix?.[1] ?? 1) ** power];
 }
 const groups: readonly (readonly [Units, Units])[] = [
   [conversionUnits.weight_units, conversionUnits.prefixes], [conversionUnits.distance_units, conversionUnits.prefixes],

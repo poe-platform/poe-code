@@ -38,7 +38,7 @@ fn sqlite_unique_column_rejects_duplicate_inserts_and_preserves_rows() {
                 "sqlite3 /work/unique.db \"INSERT INTO t VALUES{values};\""
             ))
             .unwrap();
-        assert_eq!(result.exit_code, 1);
+        assert_eq!(result.exit_code, 19, "{result:?}");
         assert!(result.stderr.contains("UNIQUE constraint failed: t.k"));
         let result = shell
             .exec("sqlite3 /work/unique.db 'SELECT k FROM t;'")

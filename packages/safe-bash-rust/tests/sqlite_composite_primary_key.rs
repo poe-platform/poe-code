@@ -41,7 +41,7 @@ fn sqlite_composite_primary_key_persists_and_rolls_back_only_failed_insert() {
         let result = shell.exec(
             "sqlite3 /db \"INSERT INTO t VALUES(2,1); INSERT INTO t VALUES(3,1),(1,1); SELECT count(*) FROM t;\""
         ).unwrap();
-        assert_eq!(result.exit_code, 1, "{key}: {result:?}");
+        assert_eq!(result.exit_code, 19, "{key}: {result:?}");
         assert_eq!(result.stdout, "");
         assert!(
             result.stderr.contains("UNIQUE constraint failed:"),
@@ -88,7 +88,7 @@ fn sqlite_composite_primary_key_rolls_back_insert_select_and_trigger_rows() {
     let result = shell.exec(
         "sqlite3 /db 'WITH source(a,b) AS (VALUES(1,2),(1,1)) INSERT INTO t SELECT * FROM source;'"
     ).unwrap();
-    assert_eq!(result.exit_code, 1, "{result:?}");
+    assert_eq!(result.exit_code, 19, "{result:?}");
     assert!(
         result.stderr.contains("UNIQUE constraint failed: t.a, t.b"),
         "{result:?}"

@@ -20300,13 +20300,7 @@ fn parse_create_table_metadata(create_sql: &str) -> (SqlTable, Option<usize>, Ve
                     let key_cols: Vec<String> =
                         split_top_level_comma(&c_norm[open + 1..open + close])
                             .into_iter()
-                            .map(|col| {
-                                col.split_whitespace()
-                                    .next()
-                                    .unwrap_or("")
-                                    .trim_matches('"')
-                                    .to_string()
-                            })
+                            .map(|col| col.trim().to_string())
                             .collect();
                     let ignore = c_up[open + close + 1..]
                         .split_whitespace()
@@ -21530,9 +21524,19 @@ fn sql_unique_conflicts(
     {
         return Ok(Vec::new());
     }
-    let expressions: Vec<&str> = terms
+    let expressions: Vec<_> = terms
         .iter()
-        .map(|term| parse_sql_order_term(term).0)
+        .map(|term| {
+            let expression = parse_sql_order_term(term).0;
+            let (expression, explicit_nocase) = split_sql_collation(expression)
+                .map_or((expression, None), |(inner, nocase)| (inner, Some(nocase)));
+            let nocase = explicit_nocase.unwrap_or_else(|| {
+                find_sql_col(&table.columns, expression)
+                    .and_then(|index| table.metadata.get(index))
+                    .is_some_and(|column| column.nocase)
+            });
+            (expression, nocase)
+        })
         .collect();
     let evaluate = |expression: &str, row: &[String]| {
         let column = split_sql_collation(expression).map_or(expression, |(inner, _)| inner);
@@ -21547,7 +21551,7 @@ fn sql_unique_conflicts(
     };
     let key: Vec<String> = expressions
         .iter()
-        .map(|expr| evaluate(expr, row))
+        .map(|(expr, _)| evaluate(expr, row))
         .collect::<Result<_, String>>()?;
     if key.iter().any(|value| value == SQL_NULL) {
         return Ok(Vec::new());
@@ -21563,9 +21567,14 @@ fn sql_unique_conflicts(
             continue;
         }
         let mut matches = true;
-        for (expression, value) in expressions.iter().zip(&key) {
+        for ((expression, nocase), value) in expressions.iter().zip(&key) {
             let existing_value = evaluate(expression, existing)?;
-            if existing_value == SQL_NULL || existing_value != *value {
+            let equal = if *nocase {
+                existing_value.eq_ignore_ascii_case(value)
+            } else {
+                existing_value == *value
+            };
+            if existing_value == SQL_NULL || !equal {
                 matches = false;
                 break;
             }
@@ -22797,15 +22806,16 @@ fn cmd_sqlite3(args: &[String], stdin: &str, cwd: &str, fs: &dyn SafeBashFs) -> 
                         .iter()
                         .position(|c| c.eq_ignore_ascii_case(col_name))
                     {
-                        let key_kind = if tbl
-                            .primary_key_cols
-                            .iter()
-                            .any(|c| c.eq_ignore_ascii_case(col_name))
-                        {
+                        let is_key_column = |term: &String| {
+                            let expression = parse_sql_order_term(term).0;
+                            let column = split_sql_collation(expression)
+                                .map_or(expression, |(inner, _)| inner);
+                            find_sql_col(&tbl.columns, column) == Some(c_idx)
+                        };
+                        let key_kind = if tbl.primary_key_cols.iter().any(is_key_column) {
                             Some("PRIMARY KEY")
                         } else if tbl.unique_indexes.iter().any(|(name, columns, _)| {
-                            name.is_empty()
-                                && columns.iter().any(|c| c.eq_ignore_ascii_case(col_name))
+                            name.is_empty() && columns.iter().any(is_key_column)
                         }) {
                             Some("UNIQUE")
                         } else {
@@ -23540,6 +23550,14 @@ fn cmd_sqlite3(args: &[String], stdin: &str, cwd: &str, fs: &dyn SafeBashFs) -> 
         errors.drain(..SQL_RAISE_FAIL_PREFIX.len());
     }
 
+    if positional.len() >= 2
+        && let Some(constraint) = errors.strip_prefix("Error: UNIQUE constraint failed: ")
+    {
+        errors = format!(
+            "Error: stepping, UNIQUE constraint failed: {} (19)\n",
+            constraint.trim_end()
+        );
+    }
     BuiltinOutcome {
         stdout: out,
         exit_code: if raise_fail
@@ -24223,8 +24241,22 @@ fn exec_sql_insert(
                         terms.len() == target_terms.len()
                             && target_terms.iter().all(|target| {
                                 let target = parse_sql_order_term(target).0;
+                                let (target, target_collation) = split_sql_collation(target)
+                                    .map_or((target, None), |(inner, nocase)| (inner, Some(nocase)));
                                 terms.iter().any(|term| {
                                     let term = parse_sql_order_term(term).0;
+                                    let (term, term_collation) = split_sql_collation(term)
+                                        .map_or((term, None), |(inner, nocase)| (inner, Some(nocase)));
+                                    if let Some(nocase) = target_collation {
+                                        let term_nocase = term_collation.unwrap_or_else(|| {
+                                            find_sql_col(&t_cols, term)
+                                                .and_then(|index| table.metadata.get(index))
+                                                .is_some_and(|column| column.nocase)
+                                        });
+                                        if nocase != term_nocase {
+                                            return false;
+                                        }
+                                    }
                                     term.eq_ignore_ascii_case(target)
                                         || find_sql_col(&t_cols, term).is_some_and(|column| {
                                             find_sql_col(&t_cols, target) == Some(column)

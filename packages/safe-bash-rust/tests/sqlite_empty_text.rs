@@ -73,7 +73,7 @@ fn sqlite_empty_text_satisfies_not_null_and_participates_in_unique_constraints()
     let result = shell
         .exec("sqlite3 /constraints.db \"INSERT INTO t VALUES('');\"")
         .unwrap();
-    assert_eq!(result.exit_code, 1);
+    assert_eq!(result.exit_code, 19);
     assert!(result.stderr.contains("UNIQUE constraint failed"));
     let result = shell
         .exec("sqlite3 /constraints.db 'UPDATE t SET k=NULL'")

@@ -60,7 +60,7 @@ fn sqlite_upsert_does_not_handle_an_unmatched_unique_constraint() {
     let result = shell
         .exec("sqlite3 /ledger.db 'INSERT INTO t VALUES(2,2),(3,1) ON CONFLICT(id) DO NOTHING;'")
         .unwrap();
-    assert_eq!(result.exit_code, 1, "{result:?}");
+    assert_eq!(result.exit_code, 19, "{result:?}");
     assert!(
         result.stderr.contains("UNIQUE constraint failed: t.k"),
         "{result:?}"

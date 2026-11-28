@@ -12,7 +12,7 @@ fn declared_ignore_retains_first_row_through_shell() {
         for persisted in [false, true] {
             for (verb, code, output) in [
                 ("INSERT", 0, "1\n"),
-                ("INSERT OR ABORT", 1, ""),
+                ("INSERT OR ABORT", 19, ""),
                 ("INSERT OR REPLACE", 0, "1\n"),
             ] {
                 let mut shell = Shell::new(
@@ -40,7 +40,10 @@ fn declared_ignore_retains_first_row_through_shell() {
                 if code == 0 {
                     assert_eq!(result.stderr, "", "{script}");
                 } else {
-                    assert_eq!(result.stderr, "Error: UNIQUE constraint failed: t.k\n");
+                    assert_eq!(
+                        result.stderr,
+                        "Error: stepping, UNIQUE constraint failed: t.k (19)\n"
+                    );
                 }
             }
         }

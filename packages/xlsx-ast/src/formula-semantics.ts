@@ -41,7 +41,9 @@ export function readFormulaSemantics(node: XmlElement | undefined): FormulaSeman
  * the original OpenFormula expression and an optional named-expression anchor. */
 export function readOpenFormula(node: XmlElement | undefined): { source: string; position?: ParsePosition } | undefined {
   const source = node?.attributes.find(attribute => attribute.namespace === namespace && attribute.localName === "openformula")?.value;
-  if (source === undefined) return undefined;
+  // Native Excel annotations already have an equivalent standard formula.
+  // Let the caller parse that fallback with its format-specific grammar.
+  if (source === undefined || source.startsWith("msoxl:=")) return undefined;
   if (!source.startsWith("of:=")) throw new SsconvertError("io", "Invalid ssconvert OpenFormula expression");
   const anchor = node?.attributes.find(attribute => attribute.namespace === namespace && attribute.localName === "openformula-origin")?.value;
   if (anchor === undefined) return { source };

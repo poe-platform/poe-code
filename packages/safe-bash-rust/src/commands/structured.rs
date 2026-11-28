@@ -31307,11 +31307,16 @@ fn apply_sql_datetime_modifiers(
         }
     };
 
+    let mut floor_days = 0;
     for md in modifiers {
         if md == "unixepoch" {
             return None;
         }
-        if md == "start of month" {
+        if md == "floor" {
+            d -= floor_days;
+        } else if md == "ceiling" {
+            floor_days = 0;
+        } else if md == "start of month" {
             d = 1;
         } else if md == "start of year" {
             m = 1;
@@ -31338,17 +31343,27 @@ fn apply_sql_datetime_modifiers(
                 m += 12;
                 y -= 1;
             }
+            floor_days = (d - days_in_month(y, m)).max(0);
+        } else if let Some(v) = md
+            .strip_suffix(" years")
+            .or_else(|| md.strip_suffix(" year"))
+        {
+            y = y.checked_add(v.trim().parse::<i32>().ok()?)?;
+            floor_days = (d - days_in_month(y, m)).max(0);
         } else if let Some(v) = md.strip_suffix(" days").or_else(|| md.strip_suffix(" day")) {
+            floor_days = 0;
             d += v.trim().parse::<i32>().unwrap_or(0);
         } else if let Some(v) = md
             .strip_suffix(" hours")
             .or_else(|| md.strip_suffix(" hour"))
         {
+            floor_days = 0;
             hh += v.trim().parse::<i32>().unwrap_or(0);
         } else if let Some(v) = md
             .strip_suffix(" minutes")
             .or_else(|| md.strip_suffix(" minute"))
         {
+            floor_days = 0;
             mm += v.trim().parse::<i32>().unwrap_or(0);
         }
         while mm >= 60 {

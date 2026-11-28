@@ -21254,7 +21254,7 @@ fn deserialize_sql_db(
                                 }
                                 Some(SqlBtreeVal::Int(n)) => n.to_string(),
                                 Some(SqlBtreeVal::Float(f)) => {
-                                    if f.fract() == 0.0 && f.abs() < 1e15 {
+                                    if f.fract() == 0.0 {
                                         format!("{f:.1}")
                                     } else {
                                         f.to_string()

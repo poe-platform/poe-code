@@ -23070,6 +23070,18 @@ fn cmd_sqlite3(args: &[String], stdin: &str, cwd: &str, fs: &dyn SafeBashFs) -> 
                 } else {
                     new_t
                 };
+                if tables
+                    .keys()
+                    .chain(views.keys())
+                    .chain(indexes.iter())
+                    .any(|name| name.eq_ignore_ascii_case(&new_t))
+                {
+                    let new_t = new_t.strip_prefix(SQL_TEMP_PREFIX).unwrap_or(&new_t);
+                    errors.push_str(&format!(
+                        "Error: in prepare, there is already another table or index with this name: {new_t}\n"
+                    ));
+                    break 'statements;
+                }
                 if let Some(mut tbl) = tables.remove(&old_t) {
                     tbl.create_sql.clear();
                     tables.insert(new_t, tbl);

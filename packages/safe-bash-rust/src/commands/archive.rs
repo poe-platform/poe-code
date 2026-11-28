@@ -3684,7 +3684,7 @@ fn cmd_tar(args: &[String], stdin: &str, cwd: &str, fs: &dyn SafeBashFs) -> Buil
     let mut excludes: Vec<String> = Vec::new();
     let mut transforms = Vec::new();
     let mut operands: Vec<TarOperand> = Vec::new();
-    let mut pending_files_from: Vec<(String, bool, bool, usize)> = Vec::new();
+    let mut pending_files_from: Vec<(String, bool, bool, usize, bool)> = Vec::new();
 
     let read_exclude_file = |xf: &str, excludes: &mut Vec<String>| {
         let raw = if xf == "-" {
@@ -4065,7 +4065,13 @@ fn cmd_tar(args: &[String], stdin: &str, cwd: &str, fs: &dyn SafeBashFs) -> Buil
                 i += 1;
                 let ff = args[i].clone();
                 has_files_from = true;
-                pending_files_from.push((ff, null_delim, verbatim_files_from, excludes.len()));
+                pending_files_from.push((
+                    ff,
+                    null_delim,
+                    verbatim_files_from,
+                    excludes.len(),
+                    recursion,
+                ));
                 i += 1;
                 continue;
             }
@@ -4076,6 +4082,7 @@ fn cmd_tar(args: &[String], stdin: &str, cwd: &str, fs: &dyn SafeBashFs) -> Buil
                     null_delim,
                     verbatim_files_from,
                     excludes.len(),
+                    recursion,
                 ));
                 i += 1;
                 continue;
@@ -4521,6 +4528,7 @@ fn cmd_tar(args: &[String], stdin: &str, cwd: &str, fs: &dyn SafeBashFs) -> Buil
                                     null_delim,
                                     verbatim_files_from,
                                     excludes.len(),
+                                    recursion,
                                 ));
                                 break;
                             } else if i + 1 < args.len() {
@@ -4530,6 +4538,7 @@ fn cmd_tar(args: &[String], stdin: &str, cwd: &str, fs: &dyn SafeBashFs) -> Buil
                                     null_delim,
                                     verbatim_files_from,
                                     excludes.len(),
+                                    recursion,
                                 ));
                             } else {
                                 return err_out("tar: missing argument for -T\n", 2);
@@ -4586,7 +4595,7 @@ fn cmd_tar(args: &[String], stdin: &str, cwd: &str, fs: &dyn SafeBashFs) -> Buil
         i += 1;
     }
 
-    for (ff, list_null, list_verbatim, ff_exclude_count) in pending_files_from {
+    for (ff, list_null, list_verbatim, ff_exclude_count, ff_recursion) in pending_files_from {
         let final_null = list_null || null_delim;
         let final_verbatim = list_verbatim || verbatim_files_from || final_null;
         process_files_from(
@@ -4595,7 +4604,7 @@ fn cmd_tar(args: &[String], stdin: &str, cwd: &str, fs: &dyn SafeBashFs) -> Buil
             final_verbatim,
             &mut current_dir,
             ff_exclude_count,
-            recursion,
+            ff_recursion,
             &mut operands,
         );
     }
@@ -4923,11 +4932,11 @@ fn cmd_tar(args: &[String], stdin: &str, cwd: &str, fs: &dyn SafeBashFs) -> Buil
                     || (!delete_mode && crate::shell::expand::glob_match(norm_wanted, plain_norm))
             } else {
                 plain_name == wanted
-                    || name.starts_with(&format!("{wanted}/"))
+                    || (op.recursion && name.starts_with(&format!("{wanted}/")))
                     || (!delete_mode
                         && !norm_wanted.is_empty()
                         && (plain_norm == norm_wanted
-                            || norm_name.starts_with(&format!("{norm_wanted}/"))))
+                            || (op.recursion && norm_name.starts_with(&format!("{norm_wanted}/")))))
             };
             if is_match {
                 occ_counts[idx] += 1;

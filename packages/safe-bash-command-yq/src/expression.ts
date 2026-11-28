@@ -194,7 +194,7 @@ export function compileExpression(source: string, security: { readonly disableEn
       if ((peek().text === "tag" || peek().text === "style") && minimum <= 3) {
         result = { kind: "pipe", operator: "|", left: result, right: { kind: "call", name: take().text, args: [] } }; continue;
       }
-      if (peek().text === "as" && minimum <= 2) {
+      if (peek().text === "as" && minimum <= 3) {
         take(); expect("$");
         const name = take();
         if (name.kind !== "name" || name.offset !== tokens[position - 2]!.offset + 1) throw new MikeError("bad expression, please check expression syntax");

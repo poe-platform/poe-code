@@ -22,6 +22,11 @@ for (const [input, args, expected] of [
   ["a: 1\n---\na: 2\n", ["eval-all", "select(documentIndex == 1) | [.a], 0"], "- 2\n0\n0\n"],
   ["a: 1\n---\na: 2\n", ["eval-all", "select(documentIndex == 1) | .a, 0"], "2\n---\n0\n0\n"],
   ["a: 1\n---\na: 2\n", ["eval-all", "documentIndex + 1"], "1\n1\n2\n2\n"],
+  ["a: 1\n---\na: 2\n", [".a | []"], "[]\n---\n[]\n"],
+  ["a: 1\n---\na: 2\n", ["[]"], "[]\n[]\n"],
+  ["a: 1\n---\na: 2\n", ["documentIndex"], "0\n1\n"],
+  ["a: 1\n---\na: 2\n", ["1"], "1\n1\n"],
+  ["a: 1\n---\na: 2\n", ["select(.a == 2) | .a, 0"], "0\n---\n2\n---\n0\n"],
 ] as const) test(`yq retains source document boundaries for ${args.join(" ")}`, async () => {
   let stdout = "", stderr = "";
   const result = await createYqCommand().execute({

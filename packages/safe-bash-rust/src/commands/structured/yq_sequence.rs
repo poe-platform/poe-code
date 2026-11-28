@@ -1,6 +1,6 @@
-//! Mike yq eval-all runs operators over candidates from every input document.
+//! Mike yq operators carry document provenance through each candidate sequence.
 use super::{JVal, JqFault, JqScope, is_matching_outer_delim, jq_parser, split_jq_top, visit_jq};
-use std::{ops::ControlFlow, rc::Rc};
+use std::{collections::BTreeMap, ops::ControlFlow, rc::Rc};
 
 #[derive(Clone)]
 struct Candidate {
@@ -19,14 +19,20 @@ pub(super) fn visit(
     vars: &JqScope<'_>,
     emit: &mut dyn FnMut(JVal) -> Flow,
 ) -> Flow {
-    let JVal::Array(documents) = input else {
-        return Err("expected slurped yq documents".into());
-    };
     let yq = vars.yq.expect("yq sequence context");
+    let (documents, first_document) = if yq.eval_all {
+        let JVal::Array(documents) = input else {
+            return Err("expected slurped yq documents".into());
+        };
+        (documents.as_slice(), 0)
+    } else {
+        (std::slice::from_ref(input), yq.next.get().saturating_sub(1))
+    };
     let mut remaining = vars.max_value_bytes;
     let mut candidates = Vec::new();
-    for (document, value) in documents.iter().enumerate() {
+    for (index, value) in documents.iter().enumerate() {
         charge(value, &mut remaining)?;
+        let document = first_document + index;
         candidates.push(Candidate {
             value: Rc::new(value.clone()),
             document,
@@ -34,10 +40,16 @@ pub(super) fn visit(
             origin: document,
         });
     }
-    evaluate(expression, &candidates, vars, &mut |candidate| {
-        yq.output_origins.borrow_mut().push(candidate.origin);
-        emit(Rc::unwrap_or_clone(candidate.value))
-    })
+    evaluate(
+        expression,
+        &candidates,
+        vars,
+        &BTreeMap::new(),
+        &mut |candidate| {
+            yq.output_origins.borrow_mut().push(candidate.origin);
+            emit(Rc::unwrap_or_clone(candidate.value))
+        },
+    )
 }
 
 fn charge(value: &JVal, remaining: &mut usize) -> Result<(), JqFault> {
@@ -73,10 +85,11 @@ fn collect(
     expression: &str,
     inputs: &[Candidate],
     vars: &JqScope<'_>,
+    bindings: &BTreeMap<String, Candidate>,
 ) -> Result<Vec<Candidate>, JqFault> {
     let mut output = Vec::new();
     let mut remaining = vars.max_value_bytes;
-    let _ = evaluate(expression, inputs, vars, &mut |candidate| {
+    let _ = evaluate(expression, inputs, vars, bindings, &mut |candidate| {
         charge(&candidate.value, &mut remaining)?;
         output.push(candidate);
         Ok(ControlFlow::Continue(()))
@@ -88,6 +101,7 @@ fn evaluate(
     expression: &str,
     inputs: &[Candidate],
     vars: &JqScope<'_>,
+    bindings: &BTreeMap<String, Candidate>,
     emit: &mut Emit<'_>,
 ) -> Flow {
     vars.check_stack()?;
@@ -101,26 +115,57 @@ fn evaluate(
     // Mike yq's comma has lower precedence than its pipeline operator.
     if let Some(branches) = split_jq_top(expression, ',') {
         for branch in branches {
-            if evaluate(&branch, inputs, vars, emit)?.is_break() {
+            if evaluate(&branch, inputs, vars, bindings, emit)?.is_break() {
                 return Ok(ControlFlow::Break(()));
             }
         }
         return Ok(ControlFlow::Continue(()));
     }
     if let Some(stages) = split_jq_top(expression, '|')
-        // Scoped bindings and path metadata still need the scalar evaluator's
-        // complete pipeline, including the expression before the pipe.
-        && !stages.iter().any(|stage| super::split_jq_binary(stage, " as ").is_some())
+        // Path metadata still needs the expression before the pipe.
         && !(stages.len() == 2 && matches!(stages[1].as_str(), "anchor" | "alias" | "style"))
     {
         let mut current = inputs.to_vec();
-        for stage in &stages[..stages.len() - 1] {
-            current = collect(stage, &current, vars)?;
+        for (index, stage) in stages[..stages.len() - 1].iter().enumerate() {
+            if let Some((source, target)) = super::split_jq_binary_right(stage, " as ")
+                && let Some(name) = target.trim().strip_prefix('$')
+                && !name.is_empty()
+                && name.chars().all(|c| c == '_' || c.is_ascii_alphanumeric())
+            {
+                let body = stages[index + 1..].join(" | ");
+                let together = current.iter().all(|candidate| candidate.root);
+                let groups = if together {
+                    vec![current.as_slice()]
+                } else {
+                    current.chunks(1).collect()
+                };
+                for group in groups {
+                    for candidate in collect(&source, group, vars, bindings)? {
+                        let mut scoped = bindings.clone();
+                        let mut bound_vars = vars.clone();
+                        bound_vars
+                            .bindings
+                            .insert(name.into(), (*candidate.value).clone());
+                        scoped.insert(name.into(), candidate);
+                        if evaluate(&body, group, &bound_vars, &scoped, emit)?.is_break() {
+                            return Ok(ControlFlow::Break(()));
+                        }
+                    }
+                }
+                return Ok(ControlFlow::Continue(()));
+            }
+            current = collect(stage, &current, vars, bindings)?;
         }
-        return evaluate(stages.last().unwrap(), &current, vars, emit);
+        return evaluate(stages.last().unwrap(), &current, vars, bindings, emit);
     }
     if is_matching_outer_delim(expression, '(', ')') {
-        return evaluate(&expression[1..expression.len() - 1], inputs, vars, emit);
+        return evaluate(
+            &expression[1..expression.len() - 1],
+            inputs,
+            vars,
+            bindings,
+            emit,
+        );
     }
     if is_matching_outer_delim(expression, '[', ']') {
         let body = expression[1..expression.len() - 1].trim();
@@ -131,11 +176,17 @@ fn evaluate(
             let mut remaining = vars.max_value_bytes;
             if !body.is_empty() {
                 for input in group {
-                    let _ = evaluate(body, std::slice::from_ref(input), vars, &mut |candidate| {
-                        charge(&candidate.value, &mut remaining)?;
-                        items.push(Rc::unwrap_or_clone(candidate.value));
-                        Ok(ControlFlow::Continue(()))
-                    })?;
+                    let _ = evaluate(
+                        body,
+                        std::slice::from_ref(input),
+                        vars,
+                        bindings,
+                        &mut |candidate| {
+                            charge(&candidate.value, &mut remaining)?;
+                            items.push(Rc::unwrap_or_clone(candidate.value));
+                            Ok(ControlFlow::Continue(()))
+                        },
+                    )?;
                 }
             }
             let candidate = Candidate {
@@ -174,14 +225,14 @@ fn evaluate(
             1
         };
         for group in inputs.chunks(width) {
-            let left = collect(left, group, vars)?;
+            let left = collect(left, group, vars, bindings)?;
             if op == "//" {
                 let matches: Vec<_> = left
                     .into_iter()
                     .filter(|candidate| candidate.value.is_truthy())
                     .collect();
                 if matches.is_empty() {
-                    if evaluate(right, group, vars, emit)?.is_break() {
+                    if evaluate(right, group, vars, bindings, emit)?.is_break() {
                         return Ok(ControlFlow::Break(()));
                     }
                 } else {
@@ -193,7 +244,7 @@ fn evaluate(
                 }
                 continue;
             }
-            let right = collect(right, group, vars)?;
+            let right = collect(right, group, vars, bindings)?;
             for first in &left {
                 for second in &right {
                     vars.remaining_loop_iterations.set(
@@ -238,6 +289,25 @@ fn evaluate(
             }
         }
         return Ok(ControlFlow::Continue(()));
+    }
+    if let Some(variable) = expression.strip_prefix('$') {
+        let end = variable
+            .find(|c: char| c != '_' && !c.is_ascii_alphanumeric())
+            .unwrap_or(variable.len());
+        if let Some(candidate) = bindings.get(&variable[..end]) {
+            let suffix = &variable[end..];
+            if suffix.is_empty() {
+                return emit(candidate.clone());
+            }
+            if suffix.starts_with(['.', '[']) {
+                let path = if suffix.starts_with('[') {
+                    format!(".{suffix}")
+                } else {
+                    suffix.into()
+                };
+                return evaluate(&path, std::slice::from_ref(candidate), vars, bindings, emit);
+            }
+        }
     }
     for input in inputs {
         vars.yq.unwrap().next.set(input.document + 1);

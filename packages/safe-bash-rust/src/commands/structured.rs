@@ -111,7 +111,6 @@ struct YqDocMeta {
 struct YqDocuments<'a> {
     docs: &'a [YqDocMeta],
     next: Cell<usize>,
-    output_counts: RefCell<Vec<usize>>,
     eval_all: bool,
     output_origins: RefCell<Vec<usize>>,
 }
@@ -1482,7 +1481,6 @@ fn cmd_jq_core(
             return err_out("", 1);
         }
         let mut invocation_last = None;
-        let mut output_count = 0;
         let mut emit = |r| {
             if raw_output0
                 && !ascii_output
@@ -1538,17 +1536,13 @@ fn cmd_jq_core(
             if !input.publish_staged(1, &mut out) {
                 return Err(JqFault::Halt(1, String::new()));
             }
-            output_count += 1;
             Ok(ControlFlow::Continue(()))
         };
-        let emitted = if yq.is_some_and(|yq| yq.eval_all) {
+        let emitted = if yq.is_some_and(|yq| yq.eval_all || !slurp) {
             yq_sequence::visit(&filter_str, &input_val, &vars, &mut emit)
         } else {
             visit_jq(&filter_str, &input_val, &vars, &mut emit)
         };
-        if let Some(yq) = yq {
-            yq.output_counts.borrow_mut().push(output_count);
-        }
         stderr.push_str(&std::mem::take(&mut inputs.borrow_mut().warnings));
         if let Some(e) = inputs.borrow_mut().file_error.take() {
             terminal = diagnostic(&e);
@@ -5387,19 +5381,6 @@ fn cmd_yq(
             && !null_input
             && (stdin.trim_start().starts_with('{') || stdin.trim_start().starts_with('[')));
     let quote_yaml = is_json_in && !pretty_print;
-    let collects_array = {
-        let mut expression = final_filter.clone();
-        loop {
-            let ft = expression.trim();
-            if is_matching_outer_delim(ft, '(', ')') {
-                expression = ft[1..ft.len() - 1].trim().to_string();
-            } else if let Some(mut stages) = split_jq_top(ft, '|') {
-                expression = stages.pop().unwrap();
-            } else {
-                break is_matching_outer_delim(ft, '[', ']');
-            }
-        }
-    };
 
     let mut docs = Vec::new();
     let mut doc_metas = Vec::new();
@@ -5479,7 +5460,6 @@ fn cmd_yq(
     let yq = YqDocuments {
         docs: &doc_metas,
         next: Cell::new(0),
-        output_counts: RefCell::new(Vec::new()),
         eval_all: eval_all && !legacy_reduce,
         output_origins: RefCell::new(Vec::new()),
     };
@@ -5611,20 +5591,12 @@ fn cmd_yq(
                 yaml_docs.push(jval_to_yaml(v, 0, quote_yaml, tags, &[], &references, ""));
             }
         }
-        let joined = if yaml_docs.len() > 1 && (!collects_array || yq.eval_all) && !no_doc {
-            let counts = yq.output_counts.borrow();
-            let mut origins = counts
-                .iter()
-                .enumerate()
-                .flat_map(|(index, &count)| std::iter::repeat_n(index, count));
+        let joined = if yaml_docs.len() > 1 && !no_doc {
+            let origins = yq.output_origins.borrow();
             let mut previous = None;
             let mut joined = String::new();
             for (index, doc) in yaml_docs.iter().enumerate() {
-                let origin = if yq.eval_all {
-                    yq.output_origins.borrow().get(index).copied().unwrap_or(0)
-                } else {
-                    origins.next().unwrap_or(index)
-                };
+                let origin = origins.get(index).copied().unwrap_or(0);
                 if previous.is_some_and(|previous| previous != origin) {
                     joined.push_str("---\n");
                 }

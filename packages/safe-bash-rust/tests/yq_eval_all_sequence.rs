@@ -16,6 +16,17 @@ fn yq_eval_all_preserves_sequence_order_and_collects_in_context() {
         ("select(documentIndex == 1) | .a, .b", "2\n10\n20\n"),
         (".a + .b", "11\n21\n12\n22\n"),
         (".a + 1", "2\n2\n3\n3\n"),
+        (".a as $x | .b + $x", "11\n21\n12\n22\n"),
+        (".a as $x | [$x]", "[1,1]\n[2,2]\n"),
+        (".a as $x | (.b, $x)", "10\n20\n1\n10\n20\n2\n"),
+        (". as $x | $x.a", "1\n2\n"),
+        (".a as $x | $x | documentIndex", "0\n1\n"),
+        (".a as $x | select(false) | $x", "1\n2\n"),
+        ("(.a,.b) | . as $x | . + $x", "2\n4\n20\n40\n"),
+        (
+            ".a as $x | [(.b as $y | $y), $x]",
+            "[10,1,20,1]\n[10,2,20,2]\n",
+        ),
     ] {
         let (mut shell, _) = Shell::with_memory_fs();
         let result = shell

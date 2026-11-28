@@ -597,8 +597,8 @@ export class Evaluator {
     if (expression.kind === "variable") {
       const bound = variables.get(expression.name);
       if (!bound) throw new MikeError(`undefined variable: $${expression.name}`);
-      this.work.node(inputs.length);
-      return inputs.map(() => bound);
+      this.work.node();
+      return [bound];
     }
     if (expression.kind === "bind" || expression.kind === "reduce") {
       const output: Candidate[] = [];
@@ -613,10 +613,11 @@ export class Evaluator {
         }
         return accumulator;
       }
-      for (const input of inputs) {
-        for (const item of await next(expression.source, [input], false)) {
+      const groups = inputs.every(input => input.isDocumentRoot) ? [inputs] : inputs.map(input => [input]);
+      for (const group of groups) {
+        for (const item of await next(expression.source, group, false)) {
           scoped.set(expression.name, item);
-          output.push(...await this.run(expression.body, [input], create, depth + 1, omitMissing, scoped));
+          output.push(...await this.run(expression.body, group, create, depth + 1, omitMissing, scoped));
         }
       }
       this.work.node(output.length);

@@ -257,7 +257,10 @@ export const lookupSpecialForms: Readonly<Record<string, SpecialForm>> = {
       if (offsets[2]! < 0 || offsets[2]! >= value.sheets.length) return error("#REF!");
       value = { ...value, sheets: [value.sheets[offsets[2]!]!] };
     } else if (offsets[2] !== 0) return error("#REF!");
-    const row = offsets[0]!, column = offsets[1]!, dims = dimensions(value);
+    const dims = dimensions(value);
+    // With no column argument, a single-row source uses the index as a column.
+    const horizontal = args.length === 2 && dims.height === 1;
+    const row = horizontal ? 0 : offsets[0]!, column = horizontal ? offsets[0]! : offsets[1]!;
     if (row < 0 || column < 0 || row >= dims.height || column >= dims.width) return error("#REF!");
     if (value.kind === "range") return { ...value, firstRow: value.firstRow + row, lastRow: value.firstRow + row, firstColumn: value.firstColumn + column, lastColumn: value.firstColumn + column };
     if (value.kind !== "matrix") return error("#REF!");

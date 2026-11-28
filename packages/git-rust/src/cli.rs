@@ -5633,6 +5633,7 @@ fn apply_unified_patch(
     options: &[&str],
 ) -> Result<AppliedPatch, String> {
     let mut directory = "";
+    let mut filters = Vec::new();
     let mut args = options.iter();
     while let Some(arg) = args.next() {
         if *arg == "--" {
@@ -5642,6 +5643,13 @@ fn apply_unified_patch(
             directory = args.next().ok_or("option 'directory' requires a value")?;
         } else if let Some(value) = arg.strip_prefix("--directory=") {
             directory = value;
+        } else if matches!(*arg, "--include" | "--exclude") {
+            let pattern = args.next().ok_or_else(|| format!("option '{arg}' requires a value"))?;
+            filters.push((*arg == "--include", *pattern));
+        } else if let Some(pattern) = arg.strip_prefix("--include=") {
+            filters.push((true, pattern));
+        } else if let Some(pattern) = arg.strip_prefix("--exclude=") {
+            filters.push((false, pattern));
         }
     }
     let check_only = options.contains(&"--check");
@@ -5674,6 +5682,13 @@ fn apply_unified_patch(
         let Some(rel) = target_rel else {
             return Ok(());
         };
+        let selected = filters.iter()
+            .find(|(_, pattern)| glob::Pattern::new(pattern).is_ok_and(|pattern| pattern.matches(rel)))
+            .map(|(include, _)| *include)
+            .unwrap_or_else(|| !filters.iter().any(|(include, _)| *include));
+        if !selected {
+            return Ok(());
+        }
         for path in old_p.iter().chain(new_p.iter()) { paths.insert(path.clone()); }
         if stat || numstat {
             let mut added = 0usize;

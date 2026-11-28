@@ -1,6 +1,7 @@
 //! Typed sort order adapted from Univer's sheets-sort/controllers/utils.ts
 //! (Apache-2.0, see LICENSE.Univer). Stable ties retain the original record order.
-use super::{Spreadsheet, collation, model::Value};
+use super::{Spreadsheet, collation, coordinate, model::Value};
+use crate::commands::structured::xlsx_idx_to_col_ref;
 use std::collections::BTreeMap;
 
 impl Spreadsheet {
@@ -145,6 +146,19 @@ impl Spreadsheet {
         for comment in &mut next.sheets[sheet].comments {
             if (start..end).contains(&comment.row) && (left..=right).contains(&comment.column) {
                 comment.row = destinations[comment.row - start];
+            }
+        }
+        for link in &mut next.sheets[sheet].hyperlinks {
+            if let Some((row, column)) = coordinate(&link.reference)
+                && (start..end).contains(&row)
+                && (left..=right).contains(&column)
+                && destinations[row - start] != row
+            {
+                link.reference = format!(
+                    "{}{}",
+                    xlsx_idx_to_col_ref(column),
+                    destinations[row - start] + 1
+                );
             }
         }
         for array in &mut next.sheets[sheet].arrays {

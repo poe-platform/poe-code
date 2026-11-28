@@ -2023,6 +2023,99 @@ fn table_sort_moves_formulas_styles_and_comments_and_preserves_totals() {
 }
 
 #[test]
+fn table_sort_moves_hyperlinks_with_records_and_preserves_links_outside_data() {
+    use super::model::Hyperlink;
+    let limit = 20_000_000;
+    let mut book = Spreadsheet::new();
+    book.add_sheet("Other").unwrap();
+    book.edit(
+        &[
+            (0, 1, 1, "Sort key"),
+            (0, 1, 2, "Receipt"),
+            (0, 2, 1, "2"),
+            (0, 2, 2, "Open B"),
+            (0, 3, 1, "1"),
+            (0, 3, 2, "Open A"),
+            (0, 4, 1, "Total"),
+        ],
+        limit,
+    )
+    .unwrap();
+    book.add_table(0, "Invoices", [1, 1, 4, 2], limit).unwrap();
+    book.options.tables[0].totals = true;
+    for (sheet, reference, invoice) in [
+        (0, "C3", "B"),
+        (0, "C4", "A"),
+        (0, "B3", "internal"),
+        (0, "A3", "left"),
+        (0, "D3", "right"),
+        (0, "C1", "above"),
+        (0, "C2", "header"),
+        (0, "C5", "totals"),
+        (0, "C6", "below"),
+        (1, "C3", "other-sheet"),
+    ] {
+        book.sheets[sheet].hyperlinks.push(Hyperlink {
+            reference: reference.into(),
+            target: (invoice != "internal")
+                .then(|| format!("https://example.org/receipts/{invoice}")),
+            target_mode: (invoice != "internal").then(|| "External".into()),
+            location: Some("Other!A1".into()),
+            display: Some(format!("Open {invoice}")),
+            tooltip: Some(format!("Receipt {invoice}")),
+        });
+    }
+    let original = book.to_json();
+    let original_book = Spreadsheet::from_json(&original, limit).unwrap();
+    assert!(book.sort_table(0, 0, false, 1).is_err());
+    assert_eq!(book.to_json(), original);
+    for descending in [false, true] {
+        book.sort_table(0, 0, descending, limit).unwrap();
+        let expected = if descending {
+            ["C3", "C4", "B3", "A3", "D3", "C1", "C2", "C5", "C6"]
+        } else {
+            ["C4", "C3", "B4", "A3", "D3", "C1", "C2", "C5", "C6"]
+        };
+        for reopened in [
+            Spreadsheet::from_json(&book.to_json(), limit).unwrap(),
+            Spreadsheet::import_xlsx(&book.export_xlsx(limit).unwrap(), limit).unwrap(),
+        ] {
+            assert_eq!(
+                reopened.input(0, 2, 2),
+                if descending { "Open B" } else { "Open A" }
+            );
+            for (link, reference) in reopened.sheets[0].hyperlinks.iter().zip(expected) {
+                assert_eq!(link.reference, reference);
+            }
+            // All destination and presentation metadata must survive the move.
+            for (sheet, before) in original_book.sheets.iter().enumerate() {
+                assert_eq!(
+                    reopened.sheets[sheet].hyperlinks.len(),
+                    before.hyperlinks.len()
+                );
+                for (link, old) in reopened.sheets[sheet]
+                    .hyperlinks
+                    .iter()
+                    .zip(&before.hyperlinks)
+                {
+                    assert_eq!(link.target, old.target);
+                    assert_eq!(link.target_mode, old.target_mode);
+                    assert_eq!(link.location, old.location);
+                    assert_eq!(link.display, old.display);
+                    assert_eq!(link.tooltip, old.tooltip);
+                    if sheet == 1 {
+                        assert_eq!(link.reference, old.reference);
+                    }
+                }
+            }
+        }
+        let before = book.to_json();
+        assert!(book.sort_table(0, 0, descending, limit).unwrap().is_empty());
+        assert_eq!(book.to_json(), before);
+    }
+}
+
+#[test]
 fn table_sort_rejects_intersecting_multi_cell_arrays_and_overlapping_tables() {
     use super::model::ArrayFormula;
     let mut book = Spreadsheet::new();

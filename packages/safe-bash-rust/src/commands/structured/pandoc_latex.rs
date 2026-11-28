@@ -1,5 +1,22 @@
 use super::{PandocAttr, PandocInline};
 
+pub(super) fn escape(text: &str) -> String {
+    let mut out = String::new();
+    for ch in text.chars() {
+        match ch {
+            '&' | '%' | '$' | '#' | '_' | '{' | '}' => {
+                out.push('\\');
+                out.push(ch);
+            }
+            '\\' => out.push_str("\\textbackslash{}"),
+            '~' => out.push_str("\\textasciitilde{}"),
+            '^' => out.push_str("\\textasciicircum{}"),
+            _ => out.push(ch),
+        }
+    }
+    out
+}
+
 pub(super) fn verbatim(input: &str) -> Option<(&str, usize)> {
     let delimiter = input.chars().next()?;
     if delimiter.is_whitespace() || delimiter.is_ascii_alphabetic() {

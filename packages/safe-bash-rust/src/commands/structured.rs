@@ -41223,14 +41223,16 @@ fn render_pandoc_inlines_latex(inlines: &[PandocInline]) -> String {
             PandocInline::Space => out.push(' '),
             PandocInline::SoftBreak => out.push('\n'),
             PandocInline::LineBreak => out.push_str("\\\\\n"),
-            PandocInline::Text(s) => out.push_str(s),
+            PandocInline::Text(s) => out.push_str(&pandoc_latex::escape(s)),
             PandocInline::Strong(c) => {
                 out.push_str(&format!("\\textbf{{{}}}", render_pandoc_inlines_latex(c)))
             }
             PandocInline::Emph(c) => {
                 out.push_str(&format!("\\emph{{{}}}", render_pandoc_inlines_latex(c)))
             }
-            PandocInline::Code(_, c) => out.push_str(&format!("\\texttt{{{c}}}")),
+            PandocInline::Code(_, c) => {
+                out.push_str(&format!("\\texttt{{{}}}", pandoc_latex::escape(c)))
+            }
             PandocInline::Raw(format, text) => {
                 if matches!(format.as_str(), "latex" | "tex") {
                     out.push_str(text);
@@ -41305,6 +41307,7 @@ fn render_pandoc_latex(blocks: &[PandocBlock]) -> String {
                     render_pandoc_inlines_latex(inlines)
                 ));
             }
+            PandocBlock::Table(table) => parts.push(pandoc_latex_table::render(table)),
             PandocBlock::Para(inlines) | PandocBlock::Plain(inlines) => {
                 parts.push(render_pandoc_inlines_latex(inlines));
             }

@@ -1,4 +1,4 @@
-use super::{PandocBlock, pandoc_table, parse_pandoc_latex};
+use super::{PandocBlock, pandoc_table, parse_pandoc_latex, render_pandoc_latex};
 use std::fmt::Alignment;
 
 pub(super) fn parse(input: &str) -> Option<(pandoc_table::Table, &str)> {
@@ -69,4 +69,28 @@ pub(super) fn parse(input: &str) -> Option<(pandoc_table::Table, &str)> {
         table.body.push(row);
     }
     Some((table, rest))
+}
+
+pub(super) fn render(table: &pandoc_table::Table) -> String {
+    let columns: String = table
+        .cols
+        .iter()
+        .map(|(align, _)| match align {
+            Some(Alignment::Center) => 'c',
+            Some(Alignment::Right) => 'r',
+            _ => 'l',
+        })
+        .collect();
+    let mut out = format!("\\begin{{tabular}}{{{columns}}}\n");
+    for row in table.head.iter().chain(&table.body) {
+        for (i, cell) in row.iter().enumerate() {
+            if i > 0 {
+                out.push_str(" & ");
+            }
+            out.push_str(render_pandoc_latex(&cell.blocks).trim_end_matches('\n'));
+        }
+        out.push_str(" \\\\\n");
+    }
+    out.push_str("\\end{tabular}");
+    out
 }

@@ -21386,6 +21386,12 @@ fn deserialize_sql_db(
     application_id: &mut i64,
 ) -> Result<(), &'static str> {
     if bytes.is_empty() {
+        tables.tables.clear();
+        views.clear();
+        indexes.clear();
+        triggers.clear();
+        *user_version = 0;
+        *application_id = 0;
         return Ok(());
     }
     if bytes.len() >= 100 && bytes.starts_with(SQLITE_MAGIC_BYTES) && bytes[16] != b'{' {

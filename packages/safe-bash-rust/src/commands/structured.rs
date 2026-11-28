@@ -39554,6 +39554,7 @@ fn cmd_ssconvert(
                 return err_out(&error, 1);
             }
             merged.properties.xlsx_2006 = exporter == "Gnumeric_Excel:xlsx";
+            let mut stderr = String::new();
             for infile in &positional {
                 match load_workbook_from_file(
                     infile,
@@ -39570,19 +39571,20 @@ fn cmd_ssconvert(
                                 recalc_workbook_sheet(sh);
                             }
                         }
+                        stderr.push_str(&format!(
+                            "Adding sheets from {}\n",
+                            ssconvert::uri(cwd, infile)
+                        ));
                         if let Err(error) =
                             ssconvert::append_sheets(&mut merged, loaded, fs.max_input_bytes())
                         {
-                            return err_out(&error, 1);
+                            stderr.push_str(&error);
+                            return err_out(&stderr, 1);
                         }
                     }
                     Err(e) => return err_out(&e, 1),
                 }
             }
-            let mut stderr: String = positional
-                .iter()
-                .map(|path| format!("Adding sheets from {}\n", ssconvert::uri(cwd, path)))
-                .collect();
             match write_workbook_to_file(
                 &target_out,
                 cwd,

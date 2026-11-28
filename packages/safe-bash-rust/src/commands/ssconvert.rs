@@ -33,6 +33,25 @@ pub(super) fn append_sheets(
     limit: usize,
 ) -> Result<(), String> {
     use crate::commands::archive::{office::case_fold, office_ods::formula};
+    let names = target
+        .properties
+        .names
+        .iter()
+        .filter(|name| name.sheet.is_none())
+        .map(|name| name.name.as_str())
+        .collect::<std::collections::BTreeSet<_>>();
+    if let Some(name) = incoming
+        .properties
+        .names
+        .iter()
+        .filter(|name| name.sheet.is_none() && names.contains(name.name.as_str()))
+        .min_by(|a, b| a.name.cmp(&b.name))
+    {
+        return Err(format!(
+            "Name conflict during merge: '{}' appears twice at workbook scope.\n",
+            name.name
+        ));
+    }
     let mut occupied = target
         .sheets
         .iter()
@@ -76,42 +95,77 @@ pub(super) fn append_sheets(
             .map(|s| s.name.clone())
             .collect::<Vec<_>>();
         let mut work = limit;
-        for sheet in &mut incoming.sheets {
-            if let Some(typed) = &mut sheet.typed {
-                for source in typed
+        for source in incoming
+            .sheets
+            .iter_mut()
+            .filter_map(|s| s.typed.as_mut())
+            .flat_map(|sheet| {
+                sheet
                     .cells
                     .values_mut()
                     .filter_map(|c| c.formula.as_mut())
-                    .chain(typed.arrays.iter_mut().map(|g| &mut g.expression))
-                {
-                    let input = format!("msoxl:={source}");
-                    if let Some(parsed) =
-                        formula::convert(true, &input, false, work, true).map_err(str::to_owned)?
-                    {
-                        let canonical = parsed
-                            .native_xlsx(&names, &mut work)
-                            .map_err(str::to_owned)?;
-                        *source = formula::rename(&canonical, &changes, &mut work)
-                            .map_err(str::to_owned)?;
-                    }
-                }
-                for source in typed
+                    .chain(sheet.arrays.iter_mut().map(|g| &mut g.expression))
+            })
+            .chain(
+                incoming
+                    .properties
+                    .names
+                    .iter_mut()
+                    .map(|n| &mut n.expression),
+            )
+        {
+            let input = format!("msoxl:={source}");
+            if let Some(parsed) =
+                formula::convert(true, &input, false, work, true).map_err(str::to_owned)?
+            {
+                let canonical = parsed
+                    .native_xlsx(&names, &mut work)
+                    .map_err(str::to_owned)?;
+                *source =
+                    formula::rename(&canonical, &changes, &mut work).map_err(str::to_owned)?;
+            }
+        }
+        for source in incoming
+            .sheets
+            .iter_mut()
+            .filter_map(|s| s.typed.as_mut())
+            .flat_map(|sheet| {
+                sheet
                     .cells
                     .values_mut()
                     .filter_map(|c| c.openformula.as_mut())
                     .chain(
-                        typed
+                        sheet
                             .arrays
                             .iter_mut()
                             .filter_map(|g| g.openformula.as_mut()),
                     )
-                {
-                    *source =
-                        formula::rename(source, &changes, &mut work).map_err(str::to_owned)?;
-                }
-            }
+            })
+            .chain(
+                incoming
+                    .properties
+                    .names
+                    .iter_mut()
+                    .filter_map(|n| n.openformula.as_mut()),
+            )
+        {
+            *source = formula::rename(source, &changes, &mut work).map_err(str::to_owned)?;
         }
     }
+    let sheet_offset = target.sheets.len();
+    let name_offset = target.properties.names.len();
+    for name in &mut incoming.properties.names {
+        name.sheet = name.sheet.map(|sheet| sheet + sheet_offset);
+        name.position.0 += sheet_offset;
+    }
+    target.properties.array_string_names.extend(
+        incoming
+            .properties
+            .array_string_names
+            .into_iter()
+            .map(|i| i + name_offset),
+    );
+    target.properties.names.extend(incoming.properties.names);
     target.sheets.extend(incoming.sheets);
     Ok(())
 }

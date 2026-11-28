@@ -6862,7 +6862,7 @@ fn parse_yaml_scalar(raw: &str, anchors: &mut BTreeMap<String, JVal>) -> JVal {
         let mut entries = Vec::new();
         for part in split_top_level_comma(inner) {
             if let Some((k, v)) = split_yaml_mapping_entry(part) {
-                let key = k.trim().trim_matches('"').trim_matches('\'').to_string();
+                let key = parse_yaml_key(k);
                 entries.push((key, parse_yaml_scalar(v.trim(), anchors)));
             }
         }
@@ -6931,6 +6931,16 @@ fn parse_yaml_scalar(raw: &str, anchors: &mut BTreeMap<String, JVal>) -> JVal {
     val
 }
 
+fn parse_yaml_key(raw: &str) -> String {
+    let key = raw.trim();
+    if key.starts_with(['"', '\''])
+        && let JVal::Str(value) = parse_yaml_scalar(key, &mut BTreeMap::new())
+    {
+        return value;
+    }
+    key.to_string()
+}
+
 fn parse_yaml_block(
     lines: &[(usize, &str)],
     idx: &mut usize,
@@ -6972,7 +6982,7 @@ fn parse_yaml_block(
                     }
                 {
                     let mut item_map = Vec::new();
-                    let key = k.trim().trim_matches('"').trim_matches('\'').to_string();
+                    let key = parse_yaml_key(k);
                     let val_s = v.trim();
                     let key_indent = indent + text.len() - after_dash.len();
                     let first_val = parse_yaml_key_value(lines, idx, key_indent, val_s, anchors);
@@ -7003,7 +7013,7 @@ fn parse_yaml_block(
             break;
         }
         if let Some((k, v)) = split_yaml_mapping_entry(text) {
-            let key = k.trim().trim_matches('"').trim_matches('\'').to_string();
+            let key = parse_yaml_key(k);
             let val_s = v.trim();
             *idx += 1;
             let val = parse_yaml_key_value(lines, idx, indent, val_s, anchors);

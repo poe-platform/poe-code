@@ -1,4 +1,4 @@
-use safe_bash_rust::{ExecOptions, Shell};
+use safe_bash_rust::{ExecOptions, SafeBashFs, Shell};
 use std::collections::BTreeMap;
 
 #[test]
@@ -54,5 +54,33 @@ fn yq_preserves_colons_in_quoted_mapping_keys() {
         assert_eq!(result.exit_code, 0, "{input}: {}", result.stderr);
         assert_eq!(result.stdout, expected, "{input}");
         assert_eq!(result.stderr, "", "{input}");
+    }
+}
+
+#[test]
+fn yq_decodes_quoted_mapping_keys_in_block_flow_and_sequence_maps() {
+    let (mut shell, fs) = Shell::with_memory_fs();
+    for (key, expected) in [
+        ("\"a\\tb\"", "\"a\\tb\""),
+        ("\"it\\\"s\"", "\"it\\\"s\""),
+        ("\"a\\\\b\"", "\"a\\\\b\""),
+        ("\"\\u03bb\"", "\"λ\""),
+        ("'it''s'", "\"it's\""),
+        ("''", "\"\""),
+        ("plain", "\"plain\""),
+    ] {
+        for (document, prefix) in [
+            (format!("{key}: keep\n"), ""),
+            (format!("{{{key}: keep}}\n"), ""),
+            (format!("- {key}: keep\n"), ".[0] | "),
+            (format!("[{{{key}: keep}}]\n"), ".[0] | "),
+        ] {
+            fs.write_file("/doc.yaml", document.as_bytes()).unwrap();
+            let result = shell
+                .exec(&format!("yq -ojson '{prefix}keys | .[0]' /doc.yaml"))
+                .unwrap();
+            assert_eq!(result.exit_code, 0, "{document}: {result:?}");
+            assert_eq!(result.stdout, format!("{expected}\n"), "{document}");
+        }
     }
 }

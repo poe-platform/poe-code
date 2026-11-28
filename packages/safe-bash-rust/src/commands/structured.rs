@@ -20327,12 +20327,12 @@ fn parse_create_table_metadata(create_sql: &str) -> (SqlTable, Option<usize>, Ve
             if let Some(fk) = parse_sql_fk_clause(&cname, &c_norm) {
                 foreign_keys.push(fk);
             }
-            if let Some(gp) = c_up.find("GENERATED ALWAYS AS") {
-                let after_g = &c_norm[gp + 19..];
-                if let Some(go) = after_g.find('(')
-                    && let Some(gc) = find_matching_paren(&after_g[go..])
+            if let Some((before, _)) = split_top_level_sql_cmp(&c_up, " AS") {
+                let after_g = c_norm[before.len() + 3..].trim_start();
+                if after_g.starts_with('(')
+                    && let Some(gc) = find_matching_paren(after_g)
                 {
-                    let gexpr = after_g[go + 1..go + gc].trim().to_string();
+                    let gexpr = after_g[1..gc].trim().to_string();
                     generated.insert(cname.to_ascii_lowercase(), gexpr);
                 }
             }

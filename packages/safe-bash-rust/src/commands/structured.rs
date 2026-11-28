@@ -18527,6 +18527,7 @@ struct SqlTable {
     foreign_keys: Vec<SqlForeignKey>,
     // Index name, key columns, and declaration-level ON CONFLICT IGNORE.
     unique_indexes: Vec<(String, Vec<String>, bool)>,
+    primary_key_cols: Vec<String>,
     index_sql: BTreeMap<String, String>,
     is_fts5: bool,
     next_seq: usize,
@@ -20217,6 +20218,7 @@ fn parse_create_table_metadata(create_sql: &str) -> (SqlTable, Option<usize>, Ve
     let mut check_exprs = Vec::new();
     let mut foreign_keys = Vec::new();
     let mut unique_indexes = Vec::new();
+    let mut primary_key_cols = Vec::new();
     let mut rowid_alias_col: Option<usize> = None;
     let mut is_text_cols: Vec<bool> = Vec::new();
     let mut metadata = Vec::new();
@@ -20272,6 +20274,9 @@ fn parse_create_table_metadata(create_sql: &str) -> (SqlTable, Option<usize>, Ve
                         .split_whitespace()
                         .take(3)
                         .eq(["ON", "CONFLICT", "IGNORE"]);
+                    if is_primary_key {
+                        primary_key_cols.extend(key_cols.iter().cloned());
+                    }
                     unique_indexes.push((String::new(), key_cols, ignore));
                 }
                 if is_primary_key {
@@ -20363,6 +20368,7 @@ fn parse_create_table_metadata(create_sql: &str) -> (SqlTable, Option<usize>, Ve
                     .eq(["ON", "CONFLICT", "IGNORE"]);
                 unique_indexes.push((String::new(), vec![cname.clone()], ignore));
                 pk_col_count += 1;
+                primary_key_cols.push(cname.clone());
                 // SQLite's column-level INTEGER PRIMARY KEY DESC is not a rowid alias.
                 if type_tok == "INTEGER"
                     && rest.split_whitespace().next() != Some("DESC")
@@ -20396,6 +20402,7 @@ fn parse_create_table_metadata(create_sql: &str) -> (SqlTable, Option<usize>, Ve
             check_exprs,
             foreign_keys,
             unique_indexes,
+            primary_key_cols,
             index_sql: BTreeMap::new(),
             is_fts5: false,
             next_seq: 0,
@@ -22501,12 +22508,32 @@ fn cmd_sqlite3(args: &[String], stdin: &str, cwd: &str, fs: &dyn SafeBashFs) -> 
                     .unwrap_or("")
                     .trim_matches('"');
                 if let Some(tbl) = tables.get_mut(&tname) {
-                    tbl.create_sql.clear();
                     if let Some(c_idx) = tbl
                         .columns
                         .iter()
                         .position(|c| c.eq_ignore_ascii_case(col_name))
                     {
+                        let key_kind = if tbl
+                            .primary_key_cols
+                            .iter()
+                            .any(|c| c.eq_ignore_ascii_case(col_name))
+                        {
+                            Some("PRIMARY KEY")
+                        } else if tbl.unique_indexes.iter().any(|(name, columns, _)| {
+                            name.is_empty()
+                                && columns.iter().any(|c| c.eq_ignore_ascii_case(col_name))
+                        }) {
+                            Some("UNIQUE")
+                        } else {
+                            None
+                        };
+                        if let Some(kind) = key_kind {
+                            errors.push_str(&format!(
+                                "Error: in prepare, cannot drop {kind} column: \"{col_name}\"\n"
+                            ));
+                            break 'statements;
+                        }
+                        tbl.create_sql.clear();
                         tbl.columns.remove(c_idx);
                         if c_idx < tbl.metadata.len() {
                             tbl.metadata.remove(c_idx);

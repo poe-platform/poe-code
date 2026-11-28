@@ -86,3 +86,18 @@ fn sqlite_upsert_check_allows_valid_updates_and_skipped_conflicts() {
         .unwrap();
     assert_eq!(stored.stdout, "1|5\n2|7\n");
 }
+
+#[test]
+fn sqlite_upsert_check_allows_null_results() {
+    let (mut shell, _) = Shell::with_memory_fs();
+    let setup = shell.exec("sqlite3 /db 'CREATE TABLE t(id INTEGER PRIMARY KEY, qty INT CHECK(qty>=0)); INSERT INTO t VALUES(1,9);'").unwrap();
+    assert_eq!(setup.exit_code, 0, "{setup:?}");
+    let result = shell
+        .exec("sqlite3 /db 'INSERT INTO t VALUES(1,5) ON CONFLICT(id) DO UPDATE SET qty=NULL;'")
+        .unwrap();
+    assert_eq!(result.exit_code, 0, "{result:?}");
+    assert_eq!(result.stderr, "");
+    let stored = shell.exec("sqlite3 /db 'SELECT id,qty FROM t;'").unwrap();
+    assert_eq!(stored.exit_code, 0, "{stored:?}");
+    assert_eq!(stored.stdout, "1|\n");
+}

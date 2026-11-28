@@ -24557,7 +24557,7 @@ fn exec_sql_insert(
                         .check_not_null(&mut updated_row, &tname, Some("ABORT"))
                         .inspect_err(|_| *tables = stmt_snap.clone())?;
                     for check in &chk_clone {
-                        if !eval_sql_where(
+                        if eval_sql_predicate(
                             check,
                             &t_cols,
                             &tables[&tname].metadata,
@@ -24565,6 +24565,7 @@ fn exec_sql_insert(
                             tables,
                         )
                         .inspect_err(|_| *tables = stmt_snap.clone())?
+                            == Some(false)
                         {
                             *tables = stmt_snap;
                             return Err(format!(

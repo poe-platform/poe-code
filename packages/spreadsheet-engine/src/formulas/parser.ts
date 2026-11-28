@@ -413,6 +413,8 @@ export function parseExpression(source: string, options: FormulaParseOptions): F
       if ((grammar.id === "excel" || grammar.id === "gnumeric") && source[lookahead] === "[" && lookahead > offset && !digit(c)) {
         const table = source.slice(offset, lookahead);
         offset = lookahead + 1;
+        const currentRow = source.slice(offset, offset + 13).toUpperCase() === "[#THIS ROW],[";
+        if (currentRow) offset += 13;
         let column = "";
         while (offset < source.length && source[offset] !== "]") {
           const character = source[offset++]!;
@@ -426,7 +428,8 @@ export function parseExpression(source: string, options: FormulaParseOptions): F
           }
         }
         if (!column || source[offset++] !== "]") fail("Invalid table column reference");
-        return node({ kind: "table-column", table, column, start, end: offset });
+        if (currentRow && source[offset++] !== "]") fail("Invalid current-row table reference");
+        return node({ kind: "table-column", table, column, ...(currentRow ? { currentRow: true } : {}), start, end: offset });
       }
       while (whitespace(source[lookahead])) lookahead++;
       const reference = source[lookahead] === "(" && lookahead > offset ? undefined : referenceOrName();

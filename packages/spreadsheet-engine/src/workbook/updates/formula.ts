@@ -49,7 +49,7 @@ export function parseFormula(text: string, book: Workbook, sheet: string, onName
           ...(node.workbook === "" && node.sheet === undefined ? { global: true } : {}) };
       }
       case "table-column": {
-        const reference = resolveTableColumn(book, node, () => {
+        const reference = resolveTableColumn(book, node, position, () => {
           budgets.signal?.throwIfAborted();
           if (++tableWork > (budgets.maximumNodes ?? Infinity)) throw new SsconvertError("resource-limit", "ssconvert table column lookup limit exceeded");
         });

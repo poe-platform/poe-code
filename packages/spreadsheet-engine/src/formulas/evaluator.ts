@@ -143,7 +143,7 @@ export function* recalculateWorkbookSteps(input: Workbook, context: CapabilityCo
     tick();
     if (depth > (context.limits.formulaDependencyDepth ?? Infinity)) throw new SsconvertError("resource-limit", "ssconvert formula dependency depth limit exceeded");
     if (node.kind === "table-column") {
-      const resolved = resolveTableColumn(book, node, tick);
+      const resolved = resolveTableColumn(book, node, position, tick);
       return resolved ? reference(resolved, position) : error("#REF!");
     }
     if (node.kind === "reference") return reference(node, position);
@@ -216,7 +216,7 @@ export function* recalculateWorkbookSteps(input: Workbook, context: CapabilityCo
       if (node.kind === "literal") return node.value;
       if (node.kind === "omitted") return blank;
       if (node.kind === "table-column") {
-        const resolved = resolveTableColumn(book, node, tick);
+        const resolved = resolveTableColumn(book, node, position, tick);
         return resolved ? reference(resolved, position) : error("#REF!");
       }
       if (node.kind === "reference") {

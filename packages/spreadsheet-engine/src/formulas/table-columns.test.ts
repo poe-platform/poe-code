@@ -33,3 +33,17 @@ it("retains relative R1C1 references in the SYLK grammar", () => {
   const parsed = parseExpression("=R[1]C[-1]", { position, grammar: sylkGrammar });
   expect(parsed.ok && parsed.document.root).toMatchObject({ kind: "reference", first: { row: { relative: true, value: 1 }, column: { relative: true, value: -1 } } });
 });
+
+it("preserves current-row selectors and their escapes when copying formulas", () => {
+  const source = "=ReadingTable[[#This Row],[Reading '#]]-B2";
+  const parsed = parseExpression(source, { position: { ...position, row: 2 }, grammar: excelGrammar });
+  expect(parsed.ok).toBe(true);
+  if (!parsed.ok) return;
+  expect(serializeExpression(parsed.document, excelGrammar, false, true)).toBe(source);
+  expect(rewriteReferences(parsed.document, { translation: "copy", position: { ...position, row: 3 } }))
+    .toBe("=ReadingTable[[#This Row],[Reading '#]]-B3");
+});
+
+it.each(["=T[[#This Row],[Reading]", "=T[[#This Row],[]]", "=T[[#All],[Reading]]"])("rejects invalid current-row selectors: %s", source => {
+  expect(parseExpression(source, { position, grammar: excelGrammar }).ok).toBe(false);
+});

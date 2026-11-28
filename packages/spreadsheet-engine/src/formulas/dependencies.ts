@@ -97,7 +97,7 @@ export function buildDependencyGraph(
     tick();
     if (depth > maximumDepth) throw new SsconvertError("resource-limit", "ssconvert formula dependency depth limit exceeded");
     if (node.kind === "table-column") {
-      const resolved = resolveTableColumn(book, node, tick);
+      const resolved = resolveTableColumn(book, node, position, tick);
       const value = resolved && resolve(resolved, position);
       return value ? [value] : [];
     }

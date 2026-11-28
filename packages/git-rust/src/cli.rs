@@ -5925,6 +5925,9 @@ fn apply_unified_patch(
     };
 
     for raw_line in patch_text.lines() {
+        if raw_line == "GIT binary patch" {
+            return Err("binary patches are not supported".to_string());
+        }
         if raw_line.starts_with("diff --git ") {
             if !current_hunk.is_empty() {
                 hunks.push(std::mem::take(&mut current_hunk));

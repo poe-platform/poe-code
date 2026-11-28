@@ -20541,8 +20541,6 @@ fn parse_create_table_metadata(create_sql: &str) -> (SqlTable, Option<usize>, Ve
         );
     }
 
-    let is_imported_csv =
-        stmt.starts_with("CREATE TABLE \"") && stmt.contains("\"(") && stmt.ends_with(" TEXT)");
     let mut cols = Vec::new();
     let mut defaults = BTreeMap::new();
     let mut generated = BTreeMap::new();
@@ -20726,7 +20724,7 @@ fn parse_create_table_metadata(create_sql: &str) -> (SqlTable, Option<usize>, Ve
             rows: Vec::new(),
             rowids: Vec::new(),
             hidden_star_columns: Vec::new(),
-            imported_csv: is_imported_csv,
+            imported_csv: false,
             defaults,
             generated,
             not_null_cols,

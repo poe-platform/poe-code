@@ -213,3 +213,37 @@ assert c.execute('SELECT * FROM payment').fetchall()==[(7,'id')]
         &fs.read_file("/db").unwrap(),
     );
 }
+
+#[test]
+fn quoted_parent_table_preserves_key_and_storage_types_after_later_write() {
+    let database = python(
+        r#"import sqlite3,sys
+c=sqlite3.connect(':memory:')
+c.executescript('CREATE TABLE "invoice"(id INTEGER PRIMARY KEY,label TEXT); CREATE TABLE payment(invoice_id INTEGER REFERENCES invoice(id)); INSERT INTO invoice VALUES(7,\'invoice\');')
+sys.stdout.buffer.write(c.serialize())"#,
+        &[],
+    );
+    let (mut shell, fs) = Shell::with_memory_fs();
+    fs.write_file("/ledger.db", &database).unwrap();
+    let migration = shell
+        .exec("sqlite3 /ledger.db 'ALTER TABLE invoice RENAME COLUMN id TO number;'")
+        .unwrap();
+    assert_eq!((migration.exit_code, migration.stderr.as_str()), (0, ""));
+    let later = shell
+        .exec("sqlite3 /ledger.db 'CREATE TABLE unrelated(note TEXT);'")
+        .unwrap();
+    assert_eq!((later.exit_code, later.stderr.as_str()), (0, ""));
+    python(
+        r#"
+import sqlite3,sys
+c=sqlite3.connect(':memory:')
+c.deserialize(sys.stdin.buffer.read())
+assert c.execute('PRAGMA integrity_check').fetchall()==[('ok',)]
+assert c.execute('SELECT number,typeof(number),label FROM invoice').fetchall()==[(7,'integer','invoice')]
+assert c.execute('PRAGMA table_info(invoice)').fetchone()[5]==1
+c.execute('PRAGMA foreign_keys=ON')
+c.execute('INSERT INTO payment VALUES(7)')
+"#,
+        &fs.read_file("/ledger.db").unwrap(),
+    );
+}

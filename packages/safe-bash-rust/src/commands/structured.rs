@@ -27283,7 +27283,7 @@ fn exec_sql_select_with_mode(
 
 fn eval_sql_select(
     stmt: &str,
-    tables: &BTreeMap<String, SqlTable>,
+    tables: &SqlDatabase,
     views: &BTreeMap<String, String>,
 ) -> Result<SqlSelectResult, String> {
     let stmt_norm = stmt.replace(['\r', '\n', '\t'], " ");

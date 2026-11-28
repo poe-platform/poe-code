@@ -20411,12 +20411,7 @@ fn parse_create_table_metadata(create_sql: &str) -> (SqlTable, Option<usize>, Ve
         for c in split_top_level_comma(cols_def) {
             let c_norm = c.replace(['\r', '\n', '\t'], " ");
             let c_up = c_norm.to_ascii_uppercase();
-            let cname = c_norm
-                .split_whitespace()
-                .next()
-                .unwrap_or("")
-                .trim_matches('"')
-                .to_string();
+            let (cname, declaration) = sql_identifier(&c_norm).unwrap_or_default();
             let cu = cname.to_ascii_uppercase();
             if cu == "FOREIGN" {
                 if let Some(fk) = parse_sql_fk_clause("", &c_norm) {
@@ -20527,9 +20522,9 @@ fn parse_create_table_metadata(create_sql: &str) -> (SqlTable, Option<usize>, Ve
                     check_exprs.push(after_c[co + 1..co + cc].trim().to_string());
                 }
             }
-            let type_tok = c_norm
+            let type_tok = declaration
                 .split_whitespace()
-                .nth(1)
+                .next()
                 .unwrap_or("")
                 .to_ascii_uppercase();
             if let Some((_, rest)) = split_top_level_sql_cmp(&c_up, " PRIMARY KEY") {
@@ -20586,67 +20581,67 @@ fn parse_create_table_metadata(create_sql: &str) -> (SqlTable, Option<usize>, Ve
     )
 }
 
-fn parse_create_view(sql: &str) -> Option<(String, Vec<String>, &str)> {
-    fn identifier(sql: &str) -> Option<(String, &str)> {
-        let sql = sql.trim_start();
-        let mut chars = sql.char_indices();
-        let (_, first) = chars.next()?;
-        let closing = match first {
-            '"' | '\'' | '`' => Some(first),
-            '[' => Some(']'),
-            _ => None,
-        };
-        if let Some(closing) = closing {
-            let mut name = String::new();
-            while let Some((index, ch)) = chars.next() {
-                if ch == closing {
-                    if closing != ']' && chars.as_str().starts_with(closing) {
-                        name.push(ch);
-                        chars.next();
-                    } else {
-                        return Some((name, sql[index + ch.len_utf8()..].trim_start()));
-                    }
-                } else {
+fn sql_identifier(sql: &str) -> Option<(String, &str)> {
+    let sql = sql.trim_start();
+    let mut chars = sql.char_indices();
+    let (_, first) = chars.next()?;
+    let closing = match first {
+        '"' | '\'' | '`' => Some(first),
+        '[' => Some(']'),
+        _ => None,
+    };
+    if let Some(closing) = closing {
+        let mut name = String::new();
+        while let Some((index, ch)) = chars.next() {
+            if ch == closing {
+                if closing != ']' && chars.as_str().starts_with(closing) {
                     name.push(ch);
+                    chars.next();
+                } else {
+                    return Some((name, sql[index + ch.len_utf8()..].trim_start()));
                 }
+            } else {
+                name.push(ch);
             }
-            return None;
         }
-        let end = sql
-            .find(|ch: char| ch.is_whitespace() || matches!(ch, '(' | ')' | ',' | '.'))
-            .unwrap_or(sql.len());
-        (end > 0).then(|| (sql[..end].to_string(), sql[end..].trim_start()))
+        return None;
     }
+    let end = sql
+        .find(|ch: char| ch.is_whitespace() || matches!(ch, '(' | ')' | ',' | '.'))
+        .unwrap_or(sql.len());
+    (end > 0).then(|| (sql[..end].to_string(), sql[end..].trim_start()))
+}
 
+fn parse_create_view(sql: &str) -> Option<(String, Vec<String>, &str)> {
     let mut rest = sql;
     for expected in ["CREATE", "VIEW"] {
-        let (keyword, tail) = identifier(rest)?;
+        let (keyword, tail) = sql_identifier(rest)?;
         if !keyword.eq_ignore_ascii_case(expected) {
             return None;
         }
         rest = tail;
     }
-    let (mut name, mut rest) = identifier(rest)?;
+    let (mut name, mut rest) = sql_identifier(rest)?;
     if name.eq_ignore_ascii_case("IF")
-        && identifier(rest).is_some_and(|(keyword, _)| keyword.eq_ignore_ascii_case("NOT"))
+        && sql_identifier(rest).is_some_and(|(keyword, _)| keyword.eq_ignore_ascii_case("NOT"))
     {
         for expected in ["NOT", "EXISTS"] {
-            let (keyword, tail) = identifier(rest)?;
+            let (keyword, tail) = sql_identifier(rest)?;
             if !keyword.eq_ignore_ascii_case(expected) {
                 return None;
             }
             rest = tail;
         }
-        (name, rest) = identifier(rest)?;
+        (name, rest) = sql_identifier(rest)?;
     }
     if let Some(tail) = rest.strip_prefix('.') {
-        (name, rest) = identifier(tail)?;
+        (name, rest) = sql_identifier(tail)?;
     }
     let mut columns = Vec::new();
     if let Some(tail) = rest.strip_prefix('(') {
         rest = tail;
         loop {
-            let (column, tail) = identifier(rest)?;
+            let (column, tail) = sql_identifier(rest)?;
             columns.push(column);
             if let Some(tail) = tail.strip_prefix(')') {
                 rest = tail;
@@ -20655,7 +20650,7 @@ fn parse_create_view(sql: &str) -> Option<(String, Vec<String>, &str)> {
             rest = tail.strip_prefix(',')?;
         }
     }
-    let (keyword, query) = identifier(rest)?;
+    let (keyword, query) = sql_identifier(rest)?;
     if !keyword.eq_ignore_ascii_case("AS") {
         return None;
     }

@@ -47,6 +47,44 @@ fn unrelated_write_preserves_explicit_index_for_independent_sqlite_reader() {
 }
 
 #[test]
+fn unrelated_write_preserves_index_on_column_with_spaces() {
+    let pristine = python(
+        r#"
+import sqlite3,sys
+c=sqlite3.connect(':memory:')
+c.executescript('''
+CREATE TABLE t(id INTEGER PRIMARY KEY,"region name" TEXT);
+CREATE INDEX ix ON t("region name");
+INSERT INTO t VALUES(1,'Boston'),(2,'Austin');
+''')
+sys.stdout.buffer.write(c.serialize())
+"#,
+        &[],
+    );
+    let check = r#"
+import sqlite3,sys
+c=sqlite3.connect(':memory:')
+c.deserialize(sys.stdin.buffer.read())
+assert c.execute('SELECT id FROM t INDEXED BY ix WHERE "region name"=\'Boston\'').fetchall()==[(1,)]
+assert c.execute('PRAGMA integrity_check').fetchall()==[('ok',)]
+"#;
+    python(check, &pristine);
+    let vfs = Arc::new(MemoryVfs::new());
+    vfs.write_file("/records.db", &pristine).unwrap();
+    let mut shell = Shell::new(
+        vfs.clone(),
+        ShellOptions {
+            mode: BackendMode::NativeOnly,
+            cwd: Some("/".into()),
+            ..ShellOptions::default()
+        },
+    );
+    let result = shell.exec("sqlite3 /records.db 'CREATE TABLE unrelated(note TEXT); INSERT INTO unrelated VALUES(1);'").unwrap();
+    assert_eq!(result.exit_code, 0, "{}", result.stderr);
+    python(check, &vfs.read_file("/records.db").unwrap());
+}
+
+#[test]
 fn index_pages_preserve_order_overflow_and_changes_after_reopening() {
     let pristine = python(
         r#"

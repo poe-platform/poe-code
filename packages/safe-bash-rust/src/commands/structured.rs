@@ -6181,6 +6181,7 @@ fn jval_to_yaml(val: &JVal, indent: usize, quote_all: bool) -> String {
         JVal::Number(_, _) => format!("{}\n", val.to_json_string(true, false, 0)),
         JVal::Str(s) => {
             if quote_all
+                || s.chars().any(|c| c < ' ')
                 || s.parse::<f64>().is_ok()
                 || matches!(s.as_str(), "true" | "false" | "null" | "~" | "")
                 || s.contains(": ")
@@ -6189,7 +6190,7 @@ fn jval_to_yaml(val: &JVal, indent: usize, quote_all: bool) -> String {
                 || s.starts_with('@')
                 || s.starts_with('#')
             {
-                format!("\"{}\"\n", s.replace('\\', "\\\\").replace('"', "\\\""))
+                format!("{}\n", escape_json_str(s))
             } else {
                 format!("{s}\n")
             }
@@ -6226,13 +6227,14 @@ fn jval_to_yaml(val: &JVal, indent: usize, quote_all: bool) -> String {
             let mut out = String::new();
             for (k, v) in entries {
                 let k_fmt = if quote_all
+                    || k.chars().any(|c| c < ' ')
                     || k.starts_with('@')
                     || k.starts_with('#')
                     || k.contains(':')
                     || k.contains(" #")
                     || k.contains("\t#")
                 {
-                    format!("\"{}\"", k.replace('\\', "\\\\").replace('"', "\\\""))
+                    escape_json_str(k)
                 } else {
                     k.clone()
                 };

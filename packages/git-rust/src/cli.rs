@@ -5663,7 +5663,18 @@ fn apply_unified_patch(
             .map(|s| s.lines().map(ToString::to_string).collect())
             .unwrap_or_default();
 
+        let mut offset = 0isize;
         for hunk in hunks {
+            // Destination coordinates already include earlier hunks' line-count changes.
+            let range = hunk.first()
+                .and_then(|header| header.split_whitespace().nth(if reverse { 1 } else { 2 }))
+                .and_then(|range| range.strip_prefix(if reverse { '-' } else { '+' }))
+                .ok_or_else(|| format!("invalid patch hunk: {rel}"))?;
+            let (start, count) = range.split_once(',').unwrap_or((range, "1"));
+            let start = start.parse::<usize>().map_err(|_| format!("invalid patch hunk: {rel}"))?;
+            let count = count.parse::<usize>().map_err(|_| format!("invalid patch hunk: {rel}"))?;
+            let base = if count == 0 { start } else { start.saturating_sub(1) };
+            let expected = base.saturating_add_signed(offset).min(lines.len());
             let mut removed: Vec<String> = Vec::new();
             let mut added: Vec<String> = Vec::new();
             for line in hunk {
@@ -5684,11 +5695,16 @@ fn apply_unified_patch(
                     added.push(rest.to_string());
                 }
             }
-            if removed.is_empty() {
-                lines.extend(added);
-            } else if let Some(pos) = (0..=lines.len().saturating_sub(removed.len()))
-                .find(|& idx| lines[idx..idx + removed.len()] == removed[..])
-            {
+            // Prefer the declared location, then search outward, forward before backward.
+            let position = (0..=lines.len()).find_map(|distance| {
+                [expected.checked_add(distance), expected.checked_sub(distance)]
+                    .into_iter().flatten()
+                    .find(|&pos| pos <= lines.len()
+                        && removed.len() <= lines.len() - pos
+                        && lines[pos..pos + removed.len()] == removed[..])
+            });
+            if let Some(pos) = position {
+                offset = pos as isize - base as isize;
                 lines.splice(pos..pos + removed.len(), added);
             } else {
                 return Err(format!("patch failed: {rel} does not match context"));
@@ -5741,6 +5757,7 @@ fn apply_unified_patch(
             if !current_hunk.is_empty() {
                 hunks.push(std::mem::take(&mut current_hunk));
             }
+            current_hunk.push(raw_line.to_string());
         } else if raw_line == "-- " {
             break;
         } else if (old_path.is_some() || new_path.is_some())

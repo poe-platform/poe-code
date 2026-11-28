@@ -729,6 +729,13 @@ export class Evaluator {
     }
     if (expression.kind === "pipe") return next(expression.right, await next(expression.left));
     if (expression.kind === "array") {
+      if (!inputs.length) {
+        this.work.node(2);
+        const node = new yaml.YAMLSeq();
+        return [{node, isDerived: true, document: {
+          doc: new yaml.Document(node), filename: "", fileIndex: 0, documentIndex: 0, format: "yaml",
+        }, outputOrigin: {fileIndex: 0, documentIndex: 0}}];
+      }
       const output: Candidate[] = [];
       const groups = inputs.length && inputs.every(input => input.isDocumentRoot) ? [inputs] : inputs.map(input => [input]);
       for (const group of groups) {

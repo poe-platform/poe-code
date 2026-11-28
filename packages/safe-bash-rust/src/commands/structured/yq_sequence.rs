@@ -171,6 +171,14 @@ fn evaluate(
         );
     }
     if is_matching_outer_delim(expression, '[', ']') {
+        if inputs.is_empty() {
+            return emit(Candidate {
+                value: Rc::new(JVal::Array(Vec::new())),
+                document: None,
+                root: false,
+                origin: 0,
+            });
+        }
         let body = expression[1..expression.len() - 1].trim();
         let together = inputs.iter().all(|candidate| candidate.root);
         let width = if together { inputs.len().max(1) } else { 1 };

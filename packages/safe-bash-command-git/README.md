@@ -11,14 +11,14 @@ shell.use(gitCommands());
 await shell.exec('git init -b main; git add .; git commit -m "Initial commit"');
 ```
 
-`git archive HEAD report` exports only the committed report; directory and wildcard selections are supported, and unmatched paths fail before archive bytes are written. `git clean -f -e invoice.txt` preserves the excluded file while removing other untracked files; `--exclude` and repeated exclusion patterns are also supported. `git apply` validates every file before changing the worktree, so a rejected multi-file patch leaves all files unchanged.
+`git archive --format=zip -o release.zip HEAD` writes a ZIP archive; `.zip` output names infer ZIP when no format is supplied, and explicit `--format=tar` overrides the extension. `git archive HEAD report` exports only the committed report; directory and wildcard selections are supported, and unmatched paths fail before archive bytes are written. `git clean -f -e invoice.txt` preserves the excluded file while removing other untracked files; `--exclude` and repeated exclusion patterns are also supported. `git apply` validates every file before changing the worktree, so a rejected multi-file patch leaves all files unchanged.
 
 | Commands | Purpose |
 | --- | --- |
 | `init`, `config`, `status`, `add`, `stage`, `rm`, `mv`, `clean`, `update-index` | Manage a repository, worktree, and stage files |
 | `commit`, `log`, `shortlog`, `describe`, `diff`, `show`, `grep`, `blame`, `reset`, `restore`, `checkout` | Inspect and update history, index, and worktree |
 | `branch`, `switch`, `tag`, `merge`, `rebase`, `cherry-pick`, `revert`, `stash`, `notes`, `reflog` | Manage branches, rebases, notes, reflogs, and stashes |
-| `format-patch`, `apply`, `am`, `archive`, `submodule`, `worktree` | Generate/apply patches, export tar archives, and manage submodules/worktrees |
+| `format-patch`, `apply`, `am`, `archive`, `submodule`, `worktree` | Generate/apply patches, export tar or ZIP archives, and manage submodules/worktrees |
 | `rev-parse`, `rev-list`, `for-each-ref`, `cat-file`, `hash-object`, `ls-files`, `ls-tree`, `ls-remote`, `show-ref`, `symbolic-ref`, `update-ref`, `merge-base`, `merge-tree`, `merge-file`, `fmt-merge-msg`, `rerere`, `interpret-trailers`, `column`, `check-ignore`, `check-attr`, `check-ref-format`, `diff-tree`, `diff-index`, `diff-files`, `write-tree`, `read-tree`, `commit-tree`, `mktree`, `mktag`, `pack-refs`, `index-pack`, `unpack-objects`, `verify-pack`, `patch-id`, `mailinfo`, `help`, `show-index`, `checkout-index`, `verify-commit`, `verify-tag`, `fsck`, `gc`, `prune`, `repack`, `count-objects`, `bisect`, `bundle`, `cherry`, `range-diff`, `sparse-checkout`, `replace`, `stripspace`, `show-branch`, `whatchanged`, `request-pull`, `var`, `name-rev` | Inspect and maintain Git objects, refs, and repository state |
 | `remote`, `clone`, `fetch`, `pull`, `push` | Exchange changes through explicitly supplied HTTP |
 

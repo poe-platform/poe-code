@@ -3739,18 +3739,27 @@ pub fn execute_git_cli_with_input(
             if sub_args.contains(&"--list") || sub_args.contains(&"-l") {
                 return CliResult::ok("tar\nzip\n");
             }
+            use std::io::{Cursor, Write};
+
+            let mut format = None;
             let mut prefix = String::new();
             let mut out_file: Option<String> = None;
             let mut arch_pos: Vec<&str> = Vec::new();
             let mut i = 0;
             while i < sub_args.len() {
+                if let Some(value) = sub_args[i].strip_prefix("--format=") {
+                    format = Some(value);
+                    i += 1;
+                    continue;
+                }
+                if sub_args[i] == "--format" && i + 1 < sub_args.len() {
+                    format = Some(sub_args[i + 1]);
+                    i += 2;
+                    continue;
+                }
                 if sub_args[i] == "--" {
                     arch_pos.extend_from_slice(&sub_args[i + 1..]);
                     break;
-                }
-                if sub_args[i] == "--format" && i + 1 < sub_args.len() {
-                    i += 2;
-                    continue;
                 }
                 if let Some(p) = sub_args[i].strip_prefix("--prefix=") {
                     prefix = p.to_string();
@@ -3771,6 +3780,12 @@ pub fn execute_git_cli_with_input(
                     arch_pos.push(sub_args[i]);
                 }
                 i += 1;
+            }
+            let format = format.unwrap_or_else(|| {
+                if out_file.as_ref().is_some_and(|path| path.ends_with(".zip")) { "zip" } else { "tar" }
+            });
+            if !matches!(format, "tar" | "zip") {
+                return CliResult::err(128, format!("fatal: Unknown archive format '{format}'\n"));
             }
             let tree_ish = arch_pos.first().copied().unwrap_or("HEAD");
             let Ok(commit_oid) = crate::cli_history::resolve(fs, &gitdir, tree_ish) else {
@@ -3803,7 +3818,8 @@ pub fn execute_git_cli_with_input(
                     return CliResult::err(128, format!("fatal: pathspec '{arg}' did not match any files\n"));
                 }
             }
-            let mut tar_bytes: Vec<u8> = Vec::new();
+            let mut archive_bytes = Vec::new();
+            let mut zip = (format == "zip").then(|| zip::ZipWriter::new(Cursor::new(Vec::new())));
             for (fpath, selected) in files.into_iter().zip(selected) {
                 if !selected { continue; }
                 let entry = &tree[&fpath];
@@ -3811,14 +3827,32 @@ pub fn execute_git_cli_with_input(
                     continue;
                 };
                 let entry_name = format!("{prefix}{}", &fpath[directory_prefix.len()..]);
-                append_tar_entry(&mut tar_bytes, &entry_name, &blob_res.blob, &entry.mode);
+                if let Some(zip) = &mut zip {
+                    let options = zip::write::SimpleFileOptions::default()
+                        .compression_method(zip::CompressionMethod::Stored);
+                    if let Err(error) = zip.start_file(&entry_name, options) {
+                        return CliResult::err(128, format!("fatal: {error}\n"));
+                    }
+                    if let Err(error) = zip.write_all(&blob_res.blob) {
+                        return CliResult::err(128, format!("fatal: {error}\n"));
+                    }
+                } else {
+                    append_tar_entry(&mut archive_bytes, &entry_name, &blob_res.blob, &entry.mode);
+                }
             }
-            tar_bytes.extend(std::iter::repeat_n(0u8, 1024));
+            if let Some(zip) = zip {
+                archive_bytes = match zip.finish() {
+                    Ok(cursor) => cursor.into_inner(),
+                    Err(error) => return CliResult::err(128, format!("fatal: {error}\n")),
+                };
+            } else {
+                archive_bytes.extend(std::iter::repeat_n(0u8, 1024));
+            }
             if let Some(dest) = out_file {
-                fs.write(&dest, &tar_bytes);
+                fs.write(&dest, &archive_bytes);
                 CliResult::ok("")
             } else {
-                CliResult::ok_bytes(tar_bytes)
+                CliResult::ok_bytes(archive_bytes)
             }
         }
         "submodule" => {

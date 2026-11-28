@@ -898,6 +898,12 @@ pub(in crate::commands) fn read(
         }
         let dimensions = default_dimensions(&doc)?;
         let relations = relationships(&entries, &path)?;
+        if let Some(target) = related(&relations, &path, "drawing") {
+            book.drawings.insert(
+                sheets.len(),
+                crate::commands::spreadsheet::drawings::import(&entries, &target, &mut remaining)?,
+            );
+        }
         let mut drawings = Vec::new();
         for drawing in elements(&doc, "legacyDrawing") {
             if let Some(rel) = elements(&relations, "Relationship").into_iter().find(|r| {

@@ -236,6 +236,7 @@ pub(in crate::commands) struct LabelRange {
 }
 #[derive(Default)]
 pub(in crate::commands) struct Workbook {
+    pub drawings: BTreeMap<usize, crate::commands::spreadsheet::WorksheetDrawing>,
     pub document_properties: BTreeMap<String, super::JVal>,
     pub gnumeric: Option<super::xml::Element>,
     pub odf: Option<crate::commands::archive::office_ods::Source>,
@@ -453,6 +454,14 @@ pub(in crate::commands) fn write_cells<S: AsRef<str>>(
         )?;
         table_types.push(format!(r#"<Override PartName="/xl/tables/table{n}.xml" ContentType="application/vnd.openxmlformats-officedocument.spreadsheetml.table+xml"/>"#));
     }
+    let mut drawing_work = limit;
+    crate::commands::spreadsheet::drawings::write_parts(
+        &workbook.drawings,
+        sheets.len(),
+        &mut drawing_work,
+        &mut add,
+        &mut table_types,
+    )?;
     let mut rels = vec![];
     let mut nodes = String::new();
     let mut names = String::new();
@@ -864,6 +873,10 @@ pub(in crate::commands) fn write_cells<S: AsRef<str>>(
         let (fit, print) = self::gnumeric::print(gnumeric, &sh.print, sh.empty_headers).ok()?;
         let mut table_parts = String::new();
         let mut sheet_rels = String::new();
+        if workbook.drawings.contains_key(&idx) {
+            let number = idx + 1;
+            write!(sheet_rels, r#"<Relationship Id="chartDrawing" Type="{REL}/drawing" Target="../drawings/drawing{number}.xml"/>"#).ok()?;
+        }
         for (index, _) in workbook
             .tables
             .iter()
@@ -955,11 +968,19 @@ pub(in crate::commands) fn write_cells<S: AsRef<str>>(
             filter = filter,
             rules = rules,
             tables = table_parts,
-            drawing = if sh.comments.is_empty() {
-                ""
-            } else {
-                r#"<legacyDrawing r:id="rId2"/>"#
-            }
+            drawing = format!(
+                "{}{}",
+                if workbook.drawings.contains_key(&idx) {
+                    r#"<drawing r:id="chartDrawing"/>"#
+                } else {
+                    ""
+                },
+                if sh.comments.is_empty() {
+                    ""
+                } else {
+                    r#"<legacyDrawing r:id="rId2"/>"#
+                }
+            )
         );
         let n = idx + 1;
         if !sh.comments.is_empty() {

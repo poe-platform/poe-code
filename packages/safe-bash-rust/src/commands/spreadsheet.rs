@@ -4,7 +4,7 @@
 #[path = "spreadsheet/chart.rs"]
 pub mod chart;
 #[path = "spreadsheet/drawings.rs"]
-mod drawings;
+pub(in crate::commands) mod drawings;
 pub use drawings::{
     ChartDefinition, ChartKind, ChartSeries, ChartInfo, ChartSource, ChartSourceRole, DrawingAnchor, DrawingMarker, RenderedChart,
     WorksheetDrawing, map_chart_formulas, inspect_chart, set_chart_title, set_chart_kind,

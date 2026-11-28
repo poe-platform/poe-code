@@ -619,30 +619,13 @@ pub(in crate::commands) fn write_cells(
             table_types.push(format!(r#"<Override PartName="/xl/{path}.xml" ContentType="application/vnd.openxmlformats-officedocument.spreadsheetml.{kind}+xml"/>"#));
         }
     }
-    let mut chart_id = 0;
-    for (&sheet, drawing) in drawings {
-        if sheet >= sheets.len() {
-            return None;
-        }
-        drawing.validate(&mut work).ok()?;
-        let number = sheet + 1;
-        add(
-            format!("xl/drawings/drawing{number}.xml"),
-            drawing.xml.as_bytes().to_vec(),
-        )?;
-        table_types.push(format!(r#"<Override PartName="/xl/drawings/drawing{number}.xml" ContentType="application/vnd.openxmlformats-officedocument.drawing+xml"/>"#));
-        let mut relationships = String::new();
-        for (id, chart) in &drawing.charts {
-            chart_id += 1;
-            add(
-                format!("xl/charts/chart{chart_id}.xml"),
-                chart.as_bytes().to_vec(),
-            )?;
-            write!(relationships,r#"<Relationship Id="{}" Type="{REL}/chart" Target="../charts/chart{chart_id}.xml"/>"#,crate::commands::structured::xml::Escaping::Unicode.escape(id, true)).ok()?;
-            table_types.push(format!(r#"<Override PartName="/xl/charts/chart{chart_id}.xml" ContentType="application/vnd.openxmlformats-officedocument.drawingml.chart+xml"/>"#));
-        }
-        add(format!("xl/drawings/_rels/drawing{number}.xml.rels"),format!(r#"{XML}<Relationships xmlns="http://schemas.openxmlformats.org/package/2006/relationships">{relationships}</Relationships>"#).into_bytes())?;
-    }
+    super::drawings::write_parts(
+        drawings,
+        sheets.len(),
+        &mut work,
+        &mut add,
+        &mut table_types,
+    )?;
     let mut rels = vec![];
     let mut nodes = String::new();
     let mut names = String::new();

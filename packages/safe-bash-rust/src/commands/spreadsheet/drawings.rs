@@ -383,7 +383,7 @@ pub fn map_chart_formulas(
     }
 }
 
-pub(super) fn import(
+pub(in crate::commands) fn import(
     entries: &BTreeMap<String, Vec<u8>>,
     path: &str,
     work: &mut usize,
@@ -691,4 +691,40 @@ impl Spreadsheet {
         })?;
         Ok(nodes)
     }
+}
+
+/// Emit workbook-wide part IDs while preserving drawing-local relationship IDs.
+pub(in crate::commands) fn write_parts(
+    drawings: &BTreeMap<usize, WorksheetDrawing>,
+    sheet_count: usize,
+    work: &mut usize,
+    mut add: impl FnMut(String, Vec<u8>) -> Option<()>,
+    types: &mut Vec<String>,
+) -> Option<()> {
+    const XML: &str = "<?xml version=\"1.0\" encoding=\"UTF-8\" standalone=\"yes\"?>\n";
+    let mut chart_id = 0;
+    for (&sheet, drawing) in drawings {
+        if sheet >= sheet_count {
+            return None;
+        }
+        drawing.validate(work).ok()?;
+        let number = sheet + 1;
+        add(
+            format!("xl/drawings/drawing{number}.xml"),
+            drawing.xml.as_bytes().to_vec(),
+        )?;
+        types.push(format!(r#"<Override PartName="/xl/drawings/drawing{number}.xml" ContentType="application/vnd.openxmlformats-officedocument.drawing+xml"/>"#));
+        let mut relationships = String::new();
+        for (id, chart) in &drawing.charts {
+            chart_id += 1;
+            add(
+                format!("xl/charts/chart{chart_id}.xml"),
+                chart.as_bytes().to_vec(),
+            )?;
+            write!(relationships,r#"<Relationship Id="{}" Type="{REL}/chart" Target="../charts/chart{chart_id}.xml"/>"#,crate::commands::structured::xml::Escaping::Unicode.escape(id, true)).ok()?;
+            types.push(format!(r#"<Override PartName="/xl/charts/chart{chart_id}.xml" ContentType="application/vnd.openxmlformats-officedocument.drawingml.chart+xml"/>"#));
+        }
+        add(format!("xl/drawings/_rels/drawing{number}.xml.rels"),format!(r#"{XML}<Relationships xmlns="http://schemas.openxmlformats.org/package/2006/relationships">{relationships}</Relationships>"#).into_bytes())?;
+    }
+    Some(())
 }

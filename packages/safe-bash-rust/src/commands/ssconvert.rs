@@ -95,6 +95,25 @@ pub(super) fn append_sheets(
             .map(|s| s.name.clone())
             .collect::<Vec<_>>();
         let mut work = limit;
+        for drawing in incoming.properties.drawings.values_mut() {
+            for chart in drawing.charts.values_mut() {
+                let before = work;
+                let mut formula_work = work;
+                *chart =
+                    crate::commands::spreadsheet::map_chart_formulas(chart, &mut work, |source| {
+                        let input = format!("msoxl:={source}");
+                        let canonical = formula::convert(true, &input, false, formula_work, true)
+                            .map_err(str::to_owned)?
+                            .ok_or("Unsupported chart source formula")?
+                            .native_xlsx(&names, &mut formula_work)
+                            .map_err(str::to_owned)?;
+                        formula::rename(&canonical, &changes, &mut formula_work).map_err(str::to_owned)
+                    })?;
+                work = work
+                    .checked_sub(before - formula_work)
+                    .ok_or("Chart exceeds its work limit")?;
+            }
+        }
         for source in incoming
             .sheets
             .iter_mut()
@@ -169,6 +188,13 @@ pub(super) fn append_sheets(
             .map(|i| i + name_offset),
     );
     target.properties.names.extend(incoming.properties.names);
+    target.properties.drawings.extend(
+        incoming
+            .properties
+            .drawings
+            .into_iter()
+            .map(|(sheet, drawing)| (sheet + sheet_offset, drawing)),
+    );
     target.sheets.extend(incoming.sheets);
     Ok(())
 }

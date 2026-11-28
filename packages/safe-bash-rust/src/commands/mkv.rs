@@ -284,6 +284,13 @@ pub(super) fn write(
                             u32::from(u16_at(entry, 16)),
                         )
                     });
+                let (ch, bits) = match original
+                    .filter(|_| codec.starts_with(b"A_PCM/"))
+                    .map(|t| t.info.codec)
+                {
+                    Some(super::super::super::media_probe::Codec::Audio { channels, bits, .. }) => (channels, bits),
+                    _ => (ch, u32::from(u16_at(entry, 18))),
+                };
                 let rate = audio
                     .rate
                     .unwrap_or(original.map_or(rate, |t| t.sample_rate.unwrap_or(t.info.scale)));
@@ -310,7 +317,7 @@ pub(super) fn write(
                 w.group(0xe1, |w| {
                     w.element(0xb5, &f64::from(rate).to_be_bytes())?;
                     w.uint(0x9f, u64::from(channels))?;
-                    w.uint(0x6264, u64::from(u16_at(entry, 18)))
+                    w.uint(0x6264, u64::from(bits))
                 })?;
             }
             Ok(())
@@ -603,17 +610,24 @@ pub(super) fn as_mp4(
                     "audio",
                     *b"soun",
                     b"SoundHandler".as_slice(),
-                    audio_sample_entry(
-                        tag,
-                        rate,
-                        channels,
-                        bits,
-                        if t.private.is_empty() {
-                            &fallback
-                        } else {
-                            t.private
-                        },
-                    ),
+                    if matches!(tag, b"fl32" | b"fl64") {
+                        super::pcm_entry(
+                            super::super::super::ffmpeg_pcm::Format::Float(bits as u16, false),
+                            rate, channels, &[], true,
+                        )?
+                    } else {
+                        audio_sample_entry(
+                            tag,
+                            rate,
+                            channels,
+                            bits,
+                            if t.private.is_empty() {
+                                &fallback
+                            } else {
+                                t.private
+                            },
+                        )
+                    },
                     0,
                     0,
                 )

@@ -3784,7 +3784,7 @@ pub(in super::super) fn remux(
             Streams::Mp4(t) => {
                 let (track, _) = &t[i];
                 if let Some(original) = track.original.matroska()
-                    && original.codec_id == "A_PCM/INT/LIT" && opts.audio_codec != Some("copy")
+                    && track.pcm_format().is_some() && opts.audio_codec != Some("copy")
                 {
                     let period = original.info.ticks / f64::from(original.info.scale);
                     let (pcm, frames) = track.decode_pcm(bytes, seek, period, opts.limit)?;

@@ -350,7 +350,14 @@ impl StreamInfo {
                     b"vorb" => ("vorbis", "Vorbis"),
                     b".mp3" => ("mp3", "MP3 (MPEG audio layer 3)"),
                     b"fLaC" => ("flac", "FLAC (Free Lossless Audio Codec)"),
+                    b"sowt" if bits == 24 => ("pcm_s24le", "PCM signed 24-bit little-endian"),
+                    b"sowt" if bits == 32 => ("pcm_s32le", "PCM signed 32-bit little-endian"),
                     b"sowt" => ("pcm_s16le", "PCM signed 16-bit little-endian"),
+                    b"twos" if bits == 24 => ("pcm_s24be", "PCM signed 24-bit big-endian"),
+                    b"twos" if bits == 32 => ("pcm_s32be", "PCM signed 32-bit big-endian"),
+                    b"twos" => ("pcm_s16be", "PCM signed 16-bit big-endian"),
+                    b"fl32" => ("pcm_f32le", "PCM 32-bit floating point little-endian"),
+                    b"fl64" => ("pcm_f64le", "PCM 64-bit floating point little-endian"),
                     b"avc1" => ("h264", "H.264 / AVC / MPEG-4 AVC / MPEG-4 part 10"),
                     _ => ("aac", "AAC (Advanced Audio Coding)"),
                 };
@@ -373,7 +380,13 @@ impl StreamInfo {
                     ),
                     (
                         "sample_fmt",
-                        Str(if tag == b"sowt" { "s16" } else { "fltp" }.into()),
+                        Str(match tag {
+                            b"sowt" | b"twos" if bits > 16 => "s32",
+                            b"sowt" | b"twos" => "s16",
+                            b"fl32" => "flt",
+                            b"fl64" => "dbl",
+                            _ => "fltp",
+                        }.into()),
                     ),
                     ("sample_rate", Str(rate.to_string())),
                     ("channels", Number(channels.into(), None)),
@@ -579,10 +592,16 @@ impl Codec {
             ];
             match self {
                 Codec::Subtitle { .. } => {}
-                Codec::Audio { channels, tag, .. } => row.extend([
+                Codec::Audio { channels, tag, bits, .. } => row.extend([
                     (
                         "sample_fmt",
-                        Str(if tag == b"sowt" { "s16" } else { "fltp" }.into()),
+                        Str(match tag {
+                            b"sowt" | b"twos" if bits > 16 => "s32",
+                            b"sowt" | b"twos" => "s16",
+                            b"fl32" => "flt",
+                            b"fl64" => "dbl",
+                            _ => "fltp",
+                        }.into()),
                     ),
                     ("nb_samples", Number(ticks, None)),
                     ("channels", Number(channels.into(), None)),

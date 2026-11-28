@@ -168,8 +168,14 @@ impl<'a> Header<'a> {
                 b"wvpk"
             } else if self.codec.contains("A_FLAC") {
                 b"fLaC"
-            } else if self.codec.contains("A_PCM") {
+            } else if self.codec == "A_PCM/INT/BIG" {
+                b"twos"
+            } else if self.codec == "A_PCM/INT/LIT" {
                 b"sowt"
+            } else if self.codec == "A_PCM/FLOAT/IEEE" && self.bits == 32 {
+                b"fl32"
+            } else if self.codec == "A_PCM/FLOAT/IEEE" && self.bits == 64 {
+                b"fl64"
             } else {
                 b"avc1"
             };

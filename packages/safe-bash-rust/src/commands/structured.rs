@@ -31723,13 +31723,22 @@ fn apply_sql_datetime_modifiers(
                 .to_ascii_lowercase()
         })
         .peekable();
-    let (mut y, mut m, mut d, mut hh, mut mm, ss) = if modifiers
-        .peek()
-        .is_some_and(|modifier| modifier == "unixepoch")
+    let interpretation =
+        modifiers.next_if(|modifier| modifier == "unixepoch" || modifier == "auto");
+    let numeric = base.trim().parse::<f64>().ok();
+    let (mut y, mut m, mut d, mut hh, mut mm, ss) = if interpretation.as_deref()
+        == Some("unixepoch")
+        || (interpretation.as_deref() == Some("auto") && numeric.is_some())
     {
-        modifiers.next();
+        let value = numeric?;
+        // Auto prefers Julian days in SQLite's date range, then Unix seconds.
         // SQLite rounds to milliseconds from the Julian epoch before formatting.
-        let millis = base.trim().parse::<f64>().ok()? * 1000.0 + 210_866_760_000_000.0;
+        let millis =
+            if interpretation.as_deref() == Some("auto") && (0.0..5_373_484.5).contains(&value) {
+                value * 86_400_000.0
+            } else {
+                value * 1000.0 + 210_866_760_000_000.0
+            };
         if !(0.0..464_269_060_800_000.0).contains(&millis) {
             return None;
         }
@@ -31819,7 +31828,7 @@ fn apply_sql_datetime_modifiers(
 
     let mut floor_days = 0;
     for md in modifiers {
-        if md == "unixepoch" {
+        if md == "unixepoch" || md == "auto" {
             return None;
         }
         if md == "floor" {

@@ -1,7 +1,7 @@
 // Bake the page rotation into the paint operations. A single-owner Contents
 // object can be replaced in place; a shared one must survive for the other page.
 use super::super::pdf_rewrite::{encode, set};
-use super::{ObjectId, Objects, PageTree, Rotation, Value, geometry};
+use super::{ObjectId, Objects, PageTree, Rotation, Value, geometry, media_box};
 use std::collections::BTreeMap;
 const BAD: &str = "invalid rotated PDF page";
 const LARGE: &str = "PDF output byte limit exceeded";
@@ -25,7 +25,7 @@ impl<'a> Objects<'a> {
         let mut modified: BTreeMap<ObjectId, Value> = BTreeMap::new();
         for (i, &id) in pages.iter().enumerate() {
             let old = self.page_dict(id, tree).ok_or(BAD)?;
-            let (w, h, old_rotation) = geometry(self, tree, &old);
+            let (_, _, old_rotation) = geometry(self, tree, &old);
             let rotation = rotations
                 .get(i)
                 .copied()
@@ -41,6 +41,9 @@ impl<'a> Objects<'a> {
                 }
                 continue;
             }
+            let [x0, y0, x1, y1] = media_box(self, tree, &old);
+            let x_sum = x0 + x1;
+            let y_sum = y0 + y1;
             let map = |obj: &mut Self, v: &Value<'a>| {
                 let (_, Value::Array(a)) = obj.lookup_value(v)? else {
                     return None;
@@ -53,16 +56,16 @@ impl<'a> Objects<'a> {
                         .unwrap_or(0.);
                 }
                 let point = |x, y| match rotation {
-                    90. => (y, w - x),
-                    180. => (w - x, h - y),
-                    _ => (h - y, x),
+                    90. => (y, x_sum - x),
+                    180. => (x_sum - x, y_sum - y),
+                    _ => (y_sum - y, x),
                 };
                 let (x0, y0) = point(vals[0], vals[1]);
                 let (x1, y1) = point(vals[2], vals[3]);
                 Some(rect([x0.min(x1), y0.min(y1), x0.max(x1), y0.max(y1)]))
             };
             if rotation != 180. {
-                set(&mut fields, b"MediaBox", rect([0., 0., h, w]));
+                set(&mut fields, b"MediaBox", rect([y0, x0, y1, x1]));
             }
             for key in [b"CropBox".as_slice(), b"BleedBox", b"TrimBox", b"ArtBox"] {
                 if let Some(v) = old.get(key).and_then(|v| map(self, v)) {
@@ -116,9 +119,9 @@ impl<'a> Objects<'a> {
                 }
             }
             let mut bytes = match rotation {
-                90. => format!("q\n0 -1 1 0 0 {w} cm\n"),
-                180. => format!("q\n-1 0 0 -1 {w} {h} cm\n"),
-                _ => format!("q\n0 1 -1 0 {h} 0 cm\n"),
+                90. => format!("q\n0 -1 1 0 0 {x_sum} cm\n"),
+                180. => format!("q\n-1 0 0 -1 {x_sum} {y_sum} cm\n"),
+                _ => format!("q\n0 1 -1 0 {y_sum} 0 cm\n"),
             }
             .into_bytes();
             let content = old.get(b"Contents");

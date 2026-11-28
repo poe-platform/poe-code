@@ -21,6 +21,10 @@ fn sqlite_reads_and_preserves_encoded_schema_and_rows() {
         assert_eq!(fs.read_file("/records.db").unwrap(), *bytes);
         let write = shell.exec("sqlite3 /records.db 'CREATE TABLE separate(note TEXT); INSERT INTO separate VALUES(7);'").unwrap();
         assert_eq!(write.exit_code, 0, "{write:?}");
+        assert_eq!(
+            &fs.read_file("/records.db").unwrap()[56..60],
+            &bytes[56..60]
+        );
         let read = shell
             .exec("sqlite3 /records.db 'SELECT n FROM original; SELECT note FROM separate;'")
             .unwrap();

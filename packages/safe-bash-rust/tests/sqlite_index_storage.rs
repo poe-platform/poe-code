@@ -500,3 +500,49 @@ fn nocase_in_delete_persists_survivors_for_independent_sqlite_reader() {
     );
     python(check, &reference);
 }
+
+#[test]
+fn unrelated_write_preserves_encoding_and_binary_index_order() {
+    for encoding in ["UTF-8", "UTF-16le", "UTF-16be"] {
+        let pristine = python(
+            &format!(
+                r#"
+import sqlite3,sys
+c=sqlite3.connect(':memory:')
+c.executescript("""
+PRAGMA encoding='{encoding}';
+CREATE TABLE invoices(id INTEGER PRIMARY KEY,code TEXT);
+INSERT INTO invoices VALUES(1,char(256)),(2,'A'),(3,'B'),(4,'😀');
+CREATE INDEX by_code ON invoices(code);
+CREATE INDEX descending_code ON invoices(code DESC);
+CREATE INDEX nocase_code ON invoices(code COLLATE NOCASE);
+CREATE TABLE names(code TEXT PRIMARY KEY) WITHOUT ROWID;
+INSERT INTO names SELECT code FROM invoices;
+""")
+sys.stdout.buffer.write(c.serialize())
+"#
+            ),
+            &[],
+        );
+        let query = r#"
+import sqlite3,sys
+c=sqlite3.connect(':memory:')
+c.deserialize(sys.stdin.buffer.read())
+assert c.execute('PRAGMA integrity_check').fetchall()==[('ok',)]
+print(c.execute('PRAGMA encoding').fetchall())
+for index in ['by_code', 'descending_code', 'nocase_code']:
+    print(c.execute("SELECT id FROM invoices INDEXED BY "+index+" WHERE code > 'A' ORDER BY code").fetchall())
+print(c.execute('SELECT code FROM names ORDER BY code').fetchall())
+"#;
+        let expected = python(query, &pristine);
+        let (mut shell, fs) = Shell::with_memory_fs();
+        fs.write_file("/ledger.db", &pristine).unwrap();
+        let result = shell.exec("sqlite3 /ledger.db 'CREATE TABLE unrelated(note TEXT); INSERT INTO unrelated VALUES(1);'").unwrap();
+        assert_eq!(result.exit_code, 0, "{result:?}");
+        assert_eq!(
+            python(query, &fs.read_file("/ledger.db").unwrap()),
+            expected,
+            "{encoding}"
+        );
+    }
+}

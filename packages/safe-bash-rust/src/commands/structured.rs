@@ -18759,6 +18759,7 @@ fn sql_column_metadata(declaration: &str, strict: bool) -> SqlColumnMetadata {
 
 #[derive(Default, Clone)]
 struct SqlDatabase {
+    encoding: u32,
     tables: BTreeMap<String, SqlTable>,
     // Snapshots restore database contents, but SQLite retains connection state.
     last_insert_rowid: std::rc::Rc<std::cell::Cell<i64>>,
@@ -19781,7 +19782,15 @@ fn sqlite_encode_varint(value: i64) -> Vec<u8> {
     parts
 }
 
-fn sqlite_encode_record_value(val: &SqlBtreeVal) -> (i64, Vec<u8>) {
+fn sqlite_encode_text(text: &str, encoding: u32) -> Vec<u8> {
+    match encoding {
+        2 => text.encode_utf16().flat_map(u16::to_le_bytes).collect(),
+        3 => text.encode_utf16().flat_map(u16::to_be_bytes).collect(),
+        _ => text.as_bytes().to_vec(),
+    }
+}
+
+fn sqlite_encode_record_value(val: &SqlBtreeVal, encoding: u32) -> (i64, Vec<u8>) {
     match val {
         SqlBtreeVal::Null => (0, Vec::new()),
         SqlBtreeVal::Int(0) => (8, Vec::new()),
@@ -19799,15 +19808,18 @@ fn sqlite_encode_record_value(val: &SqlBtreeVal) -> (i64, Vec<u8>) {
         }
         SqlBtreeVal::Float(f) => (7, f.to_be_bytes().to_vec()),
         SqlBtreeVal::Text(s) => {
-            let b = s.as_bytes().to_vec();
+            let b = sqlite_encode_text(s, encoding);
             ((b.len() as i64) * 2 + 13, b)
         }
         SqlBtreeVal::Blob(b) => ((b.len() as i64) * 2 + 12, b.clone()),
     }
 }
 
-fn sqlite_encode_record(values: &[SqlBtreeVal]) -> Vec<u8> {
-    let parts: Vec<(i64, Vec<u8>)> = values.iter().map(sqlite_encode_record_value).collect();
+fn sqlite_encode_record(values: &[SqlBtreeVal], encoding: u32) -> Vec<u8> {
+    let parts: Vec<(i64, Vec<u8>)> = values
+        .iter()
+        .map(|value| sqlite_encode_record_value(value, encoding))
+        .collect();
     let serial_varints: Vec<Vec<u8>> = parts
         .iter()
         .map(|(st, _)| sqlite_encode_varint(*st))
@@ -20126,13 +20138,17 @@ fn sqlite_parse_table_btree_rows(
 
 // Index interior cells own their separator record (unlike table B-trees).
 // Build all leaves at the same depth, and allocate overflow pages before nodes.
-fn sqlite_build_index_pages(records: &[Vec<SqlBtreeVal>], start: usize) -> (usize, Vec<Vec<u8>>) {
+fn sqlite_build_index_pages(
+    records: &[Vec<SqlBtreeVal>],
+    start: usize,
+    encoding: u32,
+) -> (usize, Vec<Vec<u8>>) {
     let mut pages = Vec::new();
     let mut cells = Vec::with_capacity(records.len());
     let max_local = ((SQLITE_PAGE_SIZE - 12) * 64) / 255 - 23;
     let min_local = ((SQLITE_PAGE_SIZE - 12) * 32) / 255 - 23;
     for record in records {
-        let payload = sqlite_encode_record(record);
+        let payload = sqlite_encode_record(record, encoding);
         let mut cell = sqlite_encode_varint(payload.len() as i64);
         let local = if payload.len() <= max_local {
             payload.len()
@@ -20200,6 +20216,7 @@ fn sqlite_compare_index_values(
     a: &SqlBtreeVal,
     b: &SqlBtreeVal,
     collation: SqlCollation,
+    encoding: u32,
 ) -> std::cmp::Ordering {
     use SqlBtreeVal::*;
     match (a, b) {
@@ -20216,6 +20233,9 @@ fn sqlite_compare_index_values(
             .unwrap_or(std::cmp::Ordering::Equal),
         (Int(_) | Float(_), _) => std::cmp::Ordering::Less,
         (_, Int(_) | Float(_)) => std::cmp::Ordering::Greater,
+        (Text(a), Text(b)) if collation == SqlCollation::Binary && matches!(encoding, 2 | 3) => {
+            sqlite_encode_text(a, encoding).cmp(&sqlite_encode_text(b, encoding))
+        }
         (Text(a), Text(b)) => collation.compare(a, b),
         (Blob(a), Blob(b)) => a.cmp(b),
         (Text(_), Blob(_)) => std::cmp::Ordering::Less,
@@ -20227,6 +20247,7 @@ fn sqlite_build_table_pages(
     rows: &[(i64, Vec<SqlBtreeVal>)],
     start_page_number: usize,
     is_page_one: bool,
+    encoding: u32,
 ) -> (usize, Vec<Vec<u8>>) {
     let page_size = SQLITE_PAGE_SIZE;
     let mut pages: Vec<Vec<u8>> = vec![vec![0u8; page_size]];
@@ -20237,7 +20258,7 @@ fn sqlite_build_table_pages(
 
     let mut encoded_cells: Vec<(i64, Vec<u8>)> = Vec::with_capacity(sorted_rows.len());
     for (rowid, values) in &sorted_rows {
-        let payload = sqlite_encode_record(values);
+        let payload = sqlite_encode_record(values, encoding);
         let payload_size = payload.len();
         let p_size_var = sqlite_encode_varint(payload_size as i64);
         let r_id_var = sqlite_encode_varint(*rowid);
@@ -21034,6 +21055,8 @@ fn serialize_sql_db(
     user_version: i64,
     application_id: i64,
 ) -> Vec<u8> {
+    let encoding = tables.encoding.max(1);
+
     struct MasterEntry {
         m_type: String,
         name: String,
@@ -21124,13 +21147,14 @@ fn serialize_sql_db(
         }
 
         let (root_page, built_pages) = if primary_key.is_empty() {
-            sqlite_build_table_pages(&btree_rows, next_page_num, false)
+            sqlite_build_table_pages(&btree_rows, next_page_num, false, encoding)
         } else {
             let columns = sqlite_storage_columns(&schema, &primary_key);
             let mut rows: Vec<_> = btree_rows.iter().map(|(_, values)| values).collect();
             rows.sort_by(|a, b| {
                 for &(column, desc, collation) in &primary_key {
-                    let order = sqlite_compare_index_values(&a[column], &b[column], collation);
+                    let order =
+                        sqlite_compare_index_values(&a[column], &b[column], collation, encoding);
                     if !order.is_eq() {
                         return if desc { order.reverse() } else { order };
                     }
@@ -21141,7 +21165,7 @@ fn serialize_sql_db(
                 .iter()
                 .map(|values| columns.iter().map(|&i| values[i].clone()).collect())
                 .collect();
-            sqlite_build_index_pages(&records, next_page_num)
+            sqlite_build_index_pages(&records, next_page_num, encoding)
         };
         next_page_num += built_pages.len();
         extra_pages.extend(built_pages);
@@ -21251,7 +21275,7 @@ fn serialize_sql_db(
             }
             records.sort_by(|a, b| {
                 for (i, (_, _, desc, collation)) in terms.iter().enumerate() {
-                    let order = sqlite_compare_index_values(&a[i], &b[i], *collation);
+                    let order = sqlite_compare_index_values(&a[i], &b[i], *collation, encoding);
                     if !order.is_eq() {
                         return if *desc { order.reverse() } else { order };
                     }
@@ -21261,12 +21285,13 @@ fn serialize_sql_db(
                         a.last().unwrap(),
                         b.last().unwrap(),
                         SqlCollation::Binary,
+                        encoding,
                     )
                 } else {
                     std::cmp::Ordering::Equal
                 }
             });
-            let (rootpage, pages) = sqlite_build_index_pages(&records, next_page_num);
+            let (rootpage, pages) = sqlite_build_index_pages(&records, next_page_num, encoding);
             next_page_num += pages.len();
             extra_pages.extend(pages);
             master_entries.push(MasterEntry {
@@ -21293,7 +21318,8 @@ fn serialize_sql_db(
     }
 
     if (has_auto_inc || !seq_rows.is_empty()) && !tables.tables.contains_key("sqlite_sequence") {
-        let (root_page, built_pages) = sqlite_build_table_pages(&seq_rows, next_page_num, false);
+        let (root_page, built_pages) =
+            sqlite_build_table_pages(&seq_rows, next_page_num, false, encoding);
         extra_pages.extend(built_pages);
         master_entries.push(MasterEntry {
             m_type: "table".to_string(),
@@ -21344,7 +21370,7 @@ fn serialize_sql_db(
         })
         .collect();
 
-    let (_, mut master_pages) = sqlite_build_table_pages(&master_rows, 1, true);
+    let (_, mut master_pages) = sqlite_build_table_pages(&master_rows, 1, true, encoding);
     let mut all_pages = Vec::with_capacity(1 + extra_pages.len());
     all_pages.push(master_pages.remove(0));
     all_pages.extend(extra_pages);
@@ -21363,7 +21389,7 @@ fn serialize_sql_db(
     sqlite_write_u32_be(p1, 28, total_pages);
     sqlite_write_u32_be(p1, 40, 1);
     sqlite_write_u32_be(p1, 44, 4);
-    sqlite_write_u32_be(p1, 56, 1);
+    sqlite_write_u32_be(p1, 56, encoding);
     sqlite_write_u32_be(p1, 60, user_version as i32 as u32);
     sqlite_write_u32_be(p1, 68, application_id as i32 as u32);
     sqlite_write_u32_be(p1, 92, 2);
@@ -21399,6 +21425,7 @@ fn deserialize_sql_db(
     application_id: &mut i64,
 ) -> Result<(), &'static str> {
     if bytes.is_empty() {
+        tables.encoding = 0;
         tables.tables.clear();
         views.clear();
         indexes.clear();
@@ -21416,6 +21443,7 @@ fn deserialize_sql_db(
         if page_size < 512 || (page_size & (page_size - 1)) != 0 {
             page_size = SQLITE_PAGE_SIZE;
         }
+        tables.encoding = sqlite_read_u32_be(bytes, 56);
         *user_version = i64::from(sqlite_read_i32_be(bytes, 60));
         *application_id = i64::from(sqlite_read_i32_be(bytes, 68));
 
@@ -21671,6 +21699,7 @@ fn deserialize_sql_db(
     let Some(JVal::Object(entries)) = vals.pop() else {
         return Err(invalid_database);
     };
+    tables.encoding = 0;
     tables.tables.clear();
     views.clear();
     indexes.clear();
@@ -24333,6 +24362,7 @@ fn sql_foreign_key_satisfied(
                                     &key_value(parent_value, SqlAffinity::None),
                                     &key_value(value, metadata.affinity),
                                     metadata.collation,
+                                    tables.encoding,
                                 ) == std::cmp::Ordering::Equal
                             })
                         })

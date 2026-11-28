@@ -27477,6 +27477,46 @@ fn exec_sql_select_ext(
     )
 }
 
+fn sql_window_partition_exprs(spec: &str) -> Vec<&str> {
+    let tokens = sql_identifier_tokens(spec);
+    let mut depth = 0;
+    let mut start = None;
+    for (index, (offset, _, name)) in tokens.iter().enumerate() {
+        if spec[*offset..].starts_with(['\'', '"', '`', '[']) {
+            continue;
+        }
+        match name.as_str() {
+            "(" => depth += 1,
+            ")" => depth -= 1,
+            _ if depth == 0 => {
+                let followed_by = tokens
+                    .get(index + 1)
+                    .is_some_and(|(_, _, name)| name.eq_ignore_ascii_case("BY"));
+                if name.eq_ignore_ascii_case("PARTITION") && followed_by {
+                    start = Some(tokens[index + 1].1);
+                } else if let Some(start) = start
+                    && ((name.eq_ignore_ascii_case("ORDER") && followed_by)
+                        || matches!(
+                            name.to_ascii_uppercase().as_str(),
+                            "ROWS" | "RANGE" | "GROUPS"
+                        ) && tokens.get(index + 1).is_some_and(|(_, _, bound)| {
+                            matches!(
+                                bound.to_ascii_uppercase().as_str(),
+                                "BETWEEN" | "UNBOUNDED" | "CURRENT"
+                            ) || bound.parse::<usize>().is_ok()
+                        }))
+                {
+                    return split_top_level_comma(spec[start..*offset].trim());
+                }
+            }
+            _ => {}
+        }
+    }
+    start.map_or_else(Vec::new, |start| {
+        split_top_level_comma(spec[start..].trim())
+    })
+}
+
 fn parse_sql_order_term(term: &str) -> (&str, bool, bool) {
     let mut expr = term.trim();
     let upper = expr.to_ascii_uppercase();
@@ -27831,7 +27871,7 @@ fn eval_sql_select(
         },
         Win {
             func: SqlWinFn,
-            part_idx: Option<usize>,
+            partition_keys: Vec<Vec<String>>,
             order_keys: Vec<(usize, bool)>,
             frame_bounds: Option<(isize, isize)>,
         },
@@ -27898,18 +27938,19 @@ fn eval_sql_select(
                 {
                     let fn_part = expr_s[..over_pos].trim();
                     let fn_up = fn_part.to_ascii_uppercase();
-                    let over_spec = expr_s[over_pos + 5..]
-                        .trim()
-                        .trim_start_matches('(')
-                        .trim_end_matches(')')
-                        .trim();
+                    let over_spec = expr_s[over_pos + 5..].trim();
+                    let over_spec = over_spec[1..over_spec.len() - 1].trim();
                     let over_up = over_spec.to_ascii_uppercase();
-                    let mut part_idx = None;
-                    if let Some(pp) = over_up.find("PARTITION BY ") {
-                        let after_p = &over_spec[pp + 13..];
-                        let p_col = after_p.split_whitespace().next().unwrap_or("");
-                        part_idx = find_sql_col(&tbl.columns, p_col);
-                    }
+                    let part_exprs = sql_window_partition_exprs(over_spec);
+                    let partition_keys = filtered
+                        .iter()
+                        .map(|row| {
+                            part_exprs
+                                .iter()
+                                .map(|expr| eval_sql_row_value(expr, &tbl.columns, row, tables))
+                                .collect::<Result<Vec<_>, String>>()
+                        })
+                        .collect::<Result<Vec<_>, String>>()?;
                     let mut order_keys = Vec::new();
                     if let Some(op) = over_up.find("ORDER BY ") {
                         let mut after_o = over_spec[op + 9..].trim();
@@ -28052,7 +28093,7 @@ fn eval_sql_select(
                         alias,
                         SqlProj::Win {
                             func,
-                            part_idx,
+                            partition_keys,
                             order_keys,
                             frame_bounds,
                         },
@@ -28207,12 +28248,7 @@ fn eval_sql_select(
                             let fn_up = fn_part.to_ascii_uppercase();
                             let over_spec = expanded_e[over_open + 1..over_close].trim();
                             let over_up = over_spec.to_ascii_uppercase();
-                            let mut part_idx = None;
-                            if let Some(pp) = over_up.find("PARTITION BY ") {
-                                let after_p = &over_spec[pp + 13..];
-                                let p_col = after_p.split_whitespace().next().unwrap_or("");
-                                part_idx = find_sql_col(&tbl.columns, p_col);
-                            }
+                            let part_exprs = sql_window_partition_exprs(over_spec);
                             let mut order_keys = Vec::new();
                             if let Some(op) = over_up.find("ORDER BY ") {
                                 let mut after_o = over_spec[op + 9..].trim();
@@ -28249,13 +28285,19 @@ fn eval_sql_select(
                             }
                             let open_p = fn_part.find('(').unwrap_or(0);
                             let inner = fn_part[open_p + 1..fn_part.len().saturating_sub(1)].trim();
-                            let my_part = part_idx.and_then(|pi| r.get(pi).map(|s| s.as_str()));
-                            let mut p_indices: Vec<usize> = (0..filtered.len())
-                                .filter(|&oi| {
-                                    part_idx.and_then(|pi| filtered[oi].get(pi).map(|s| s.as_str()))
-                                        == my_part
-                                })
-                                .collect();
+                            let partition_key = |row: &[String]| {
+                                part_exprs
+                                    .iter()
+                                    .map(|expr| eval_sql_row_value(expr, &tbl.columns, row, tables))
+                                    .collect::<Result<Vec<_>, String>>()
+                            };
+                            let my_part = partition_key(r)?;
+                            let mut p_indices = Vec::new();
+                            for (index, row) in filtered.iter().enumerate() {
+                                if partition_key(row)? == my_part {
+                                    p_indices.push(index);
+                                }
+                            }
                             let cmp_rows = |a_i: usize, b_i: usize| -> std::cmp::Ordering {
                                 for &(col_i, desc) in &order_keys {
                                     let va =
@@ -28456,16 +28498,12 @@ fn eval_sql_select(
                     }
                     SqlProj::Win {
                         func,
-                        part_idx,
+                        partition_keys,
                         order_keys,
                         frame_bounds,
                     } => {
-                        let my_part = part_idx.and_then(|pi| r.get(pi).map(|s| s.as_str()));
                         let mut p_indices: Vec<usize> = (0..filtered.len())
-                            .filter(|&oi| {
-                                part_idx.and_then(|pi| filtered[oi].get(pi).map(|s| s.as_str()))
-                                    == my_part
-                            })
+                            .filter(|&oi| partition_keys[oi] == partition_keys[my_idx])
                             .collect();
                         let cmp_rows = |a_i: usize, b_i: usize| -> std::cmp::Ordering {
                             for &(col_i, desc) in order_keys {
@@ -28984,16 +29022,7 @@ fn exec_sql_aggregate_select(
         let over_spec = e[over_pos + 5..].trim();
         let over_spec = over_spec[1..over_spec.len() - 1].trim();
         let over_up = over_spec.to_ascii_uppercase();
-        let part_expr: Option<String> = if let Some(pp) = over_up.find("PARTITION BY ") {
-            let after_p = &over_spec[pp + 13..];
-            let end_p = after_p
-                .to_ascii_uppercase()
-                .find(" ORDER BY ")
-                .unwrap_or(after_p.len());
-            Some(after_p[..end_p].trim().to_string())
-        } else {
-            None
-        };
+        let part_exprs = sql_window_partition_exprs(over_spec);
         let mut order_exprs: Vec<(String, bool)> = Vec::new();
         if let Some(op) = over_up.find("ORDER BY ") {
             let mut after_o = over_spec[op + 9..].trim();
@@ -29095,13 +29124,12 @@ fn exec_sql_aggregate_select(
             None
         };
 
-        let mut partitions: BTreeMap<String, Vec<usize>> = BTreeMap::new();
+        let mut partitions: BTreeMap<Vec<String>, Vec<usize>> = BTreeMap::new();
         for row_i in 0..out_rows.len() {
-            let pk = part_expr
-                .as_deref()
+            let pk = part_exprs
+                .iter()
                 .map(|pe| eval_grp_key(row_i, pe))
-                .transpose()?
-                .unwrap_or_default();
+                .collect::<Result<_, String>>()?;
             partitions.entry(pk).or_default().push(row_i);
         }
         let order_keys: Vec<Vec<String>> = (0..out_rows.len())

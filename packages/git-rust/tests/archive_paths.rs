@@ -1,4 +1,59 @@
 use git_rust::{CliResult, MemoryFs, execute_git_cli};
+use std::io::Read;
+
+#[test]
+fn archive_preserves_long_names_and_payloads() {
+    let fs = MemoryFs::new();
+    ok(&fs, &["init", "-b", "main"]);
+    let shared = format!("order-{}", "A".repeat(94));
+    let files = [
+        (format!("{shared}-east.txt"), "paid\n"),
+        (format!("{shared}-west.txt"), "pending\n"),
+        ("b".repeat(100), "boundary\n"),
+        (format!("{}é.txt", "c".repeat(99)), "unicode\n"),
+        (
+            format!("{}nested/report.txt", "directory/".repeat(30)),
+            "nested\n",
+        ),
+        ("short.txt".to_string(), "short\n"),
+    ];
+    for (name, content) in &files {
+        fs.write_str(&format!("/repo/{name}"), content);
+    }
+    ok(&fs, &["add", "."]);
+    ok(&fs, &["commit", "-m", "release"]);
+    for prefix in ["", "release/"] {
+        let prefix_arg = format!("--prefix={prefix}");
+        ok(&fs, &["archive", &prefix_arg, "-o", "release.tar", "HEAD"]);
+        let bytes = fs.read("/repo/release.tar").unwrap();
+        let stdout = ok(&fs, &["archive", &prefix_arg, "HEAD"]);
+        assert_eq!(
+            stdout
+                .stdout_bytes
+                .unwrap_or_else(|| stdout.stdout.into_bytes()),
+            bytes
+        );
+        let mut archive = tar::Archive::new(bytes.as_slice());
+        let mut restored = archive
+            .entries()
+            .unwrap()
+            .map(|entry| {
+                let mut entry = entry.unwrap();
+                let name = entry.path().unwrap().to_string_lossy().into_owned();
+                let mut content = String::new();
+                entry.read_to_string(&mut content).unwrap();
+                (name, content)
+            })
+            .collect::<Vec<_>>();
+        restored.sort();
+        let mut expected = files
+            .iter()
+            .map(|(name, content)| (format!("{prefix}{name}"), content.to_string()))
+            .collect::<Vec<_>>();
+        expected.sort();
+        assert_eq!(restored, expected);
+    }
+}
 
 fn ok(fs: &MemoryFs, args: &[&str]) -> CliResult {
     let result = execute_git_cli(fs, "/repo", args);

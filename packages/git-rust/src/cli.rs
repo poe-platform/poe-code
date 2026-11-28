@@ -5626,6 +5626,16 @@ pub(crate) fn format_commit(
 
 
 fn append_tar_entry(out: &mut Vec<u8>, name: &str, data: &[u8]) {
+    if name.len() > 100 {
+        // GNU long-name records apply to the following entry, including UTF-8 paths.
+        let mut long_name = name.as_bytes().to_vec();
+        long_name.push(0);
+        append_tar_record(out, "././@LongLink", &long_name, b'L');
+    }
+    append_tar_record(out, name, data, b'0');
+}
+
+fn append_tar_record(out: &mut Vec<u8>, name: &str, data: &[u8], kind: u8) {
     let mut header = [0u8; 512];
     let name_bytes = name.as_bytes();
     let copy_len = name_bytes.len().min(100);
@@ -5637,7 +5647,7 @@ fn append_tar_entry(out: &mut Vec<u8>, name: &str, data: &[u8]) {
     header[124..135].copy_from_slice(size_str.as_bytes());
     header[136..147].copy_from_slice(b"14255441620");
     header[148..156].fill(b' ');
-    header[156] = b'0';
+    header[156] = kind;
     header[257..263].copy_from_slice(b"ustar\0");
     header[263..265].copy_from_slice(b"00");
     let checksum: u32 = header.iter().map(|&b| u32::from(b)).sum();

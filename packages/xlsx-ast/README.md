@@ -11,7 +11,10 @@ the source cells change.
 Imported note rectangles, visibility, movement and protection flags survive text edits and XLSX
 re-export when the note has an unambiguous cell identity. Non-printing notes retain
 their print setting, and edits to that setting take effect on export. Other VML properties
-remain subject to loss diagnostics.
+remain subject to loss diagnostics. Self-contained Excel form controls retain their
+captions, properties and worksheet anchors across XLSX saves, including sheets
+with editable notes. Controls requiring additional related resources remain
+subject to loss diagnostics.
 Formula exports preserve control characters and literal escape tokens in cells,
 defined names, validation rules and conditional formatting.
 Imports resolve numbered external links to their declared workbook paths in cell,

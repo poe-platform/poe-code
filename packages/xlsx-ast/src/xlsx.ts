@@ -1,4 +1,5 @@
 import { readXlsxPivots, createXlsxPivots, type PivotPart } from "./xlsx-pivots.js";
+import { readXlsxControls } from "./xlsx-controls.js";
 import { createAxisStorage } from "@poe-code/spreadsheet-engine/workbook/axis-storage";
 import { createXlsxCellStorage } from "./cell-storage.js";
 import { createWorksheetIndexes, type XlsxSharedFormula } from "./worksheet-indexes.js";
@@ -485,9 +486,11 @@ export async function readXlsx(bytes: Uint8Array | RangeSource, context: Capabil
         workbookRecords.push({ source: relation.target, kind: "non-worksheet", disposition: "dropped" }); continue;
       }
       let source = await opc.document(relation.target, storedRows?.streamElements, storedRows?.restore); rootIs(source, "worksheet");
-      source = await recognize(source, "xlsx_sheet_dtd", context, storedRows);
       const sheetRelations = await opc.relations(relation.target);
+      const controls = await readXlsxControls(source, sheetRelations, opc, context);
       const pivots = await readXlsxPivots(source, sheetRelations, opc, styleRoot, context);
+      if (controls) source = { ...source, children: source.children.filter(node => !controls.elements.includes(node) || ["drawing", "legacyDrawing"].includes(node.localName)) };
+      source = await recognize(source, "xlsx_sheet_dtd", context, storedRows);
       const cells = storedCells?.sheet(sheets.length) ?? new Map<number, Cell>();
       const rows: AxisMetadata[] = [], columns: AxisMetadata[] = [], groups: FormulaGroup[] = [];
       const indexes = storedIndexes?.sheet();
@@ -770,7 +773,7 @@ export async function readXlsx(bytes: Uint8Array | RangeSource, context: Capabil
       }
       if (!deferredAxes) for await (const column of columnState.values()) columns.push(column);
       if (deferredAxes) axisSources.push({ indexes: indexes!, defaultRowHeight });
-      const records: UnsupportedRecord[] = [...pivots];
+      const records: UnsupportedRecord[] = [...(controls ? [controls.record] : []), ...pivots];
       const hyperlinkRegions: ImportedValue[] = [];
       for (const link of children(child(source, "hyperlinks"), "hyperlink")) {
         const bounds = range(attr(link, "ref"));
@@ -818,7 +821,8 @@ export async function readXlsx(bytes: Uint8Array | RangeSource, context: Capabil
           message: `${name}!${formatA1(nextRow, cells.size ? (await cells.get(cells.size - 1))!.column + 1 : 0)} : Encountered uninterpretable "ext" extension with missing namespace` });
       }
       const handled = new Set(["sheetData", "cols", "dimension", "mergeCells", "sheetViews"]);
-      for (const node of source.children) if (spreadsheetNamespaces.has(node.namespace) && !handled.has(node.localName)) records.push(record(node, relation.target));
+      for (const node of source.children) if (spreadsheetNamespaces.has(node.namespace) && !handled.has(node.localName)
+        && !(controls && ["drawing", "legacyDrawing"].includes(node.localName))) records.push(record(node, relation.target));
       for (const part of sheetRelations) {
         if (part.external) continue;
         const referencedDrawing = ["drawing", "legacyDrawing", "legacyDrawingHF"].some(type => children(source, type)
@@ -826,7 +830,7 @@ export async function readXlsx(bytes: Uint8Array | RangeSource, context: Capabil
         if (part.type === relationships + "/comments"
           || referencedDrawing && ["drawing", "vmlDrawing"].some(type => part.type === relationships + "/" + type)) {
           const document = await opc.document(part.target);
-          records.push(record(document, part.target));
+          if (!controls?.ids.has(part.id) || comments && part.type === relationships + "/vmlDrawing") records.push(record(document, part.target));
           if (part.type === relationships + "/vmlDrawing" && children(source, "legacyDrawing").some(node => attr(node, "id", relationships) === part.id)) noteDrawings.push(document);
         }
       }
@@ -1278,8 +1282,8 @@ export function createXlsxStreamWriter(edition: "2006" | "2008"): NonNullable<Co
       let legacyDrawing: string | undefined;
       let tableParts = "";
       for (const part of metadata.parts) {
-        const id = `rId${rels.length + 1}`; rels.push({ id, type: relationships + "/" + part.relation, target: "../" + part.name });
-        if (part.relation === "vmlDrawing") legacyDrawing = id;
+        const id = part.id ?? `rId${rels.length + 1}`; rels.push({ id, type: relationships + "/" + part.relation, target: "../" + part.name });
+        if (part.relation === "vmlDrawing" && !part.id) legacyDrawing = id;
         if (part.relation === "table") tableParts += xml("tablePart", { "r:id": id });
         await add("xl/" + part.name, part.content, part.relation === "vmlDrawing" ? undefined : part.type);
       }
@@ -1307,6 +1311,7 @@ export function createXlsxStreamWriter(edition: "2006" | "2008"): NonNullable<Co
         if (hyperlinks) yield xml("hyperlinks", {}, hyperlinks);
         yield metadata.print;
         if (legacyDrawing) yield xml("legacyDrawing", { "r:id": legacyDrawing });
+        yield metadata.controls;
         if (tableParts) yield xml("tableParts", { count: metadata.parts.filter(part => part.relation === "table").length }, tableParts);
       }
       const sheetXml = xmlStream("worksheet", { xmlns: namespace, "xmlns:r": relationships, "xmlns:gnmx": "http://www.gnumeric.org/ext/spreadsheetml" }, worksheet());

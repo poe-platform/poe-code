@@ -1,3 +1,4 @@
+import { writeXlsxControls, type ControlPart } from "./xlsx-controls.js";
 import { readCommentGeometry } from "./comment-geometry.js";
 import type { CapabilityContext } from "@poe-code/spreadsheet-engine/contracts";
 import { parseA1, formatA1, type Sheet, type Workbook, type Cell } from "@poe-code/spreadsheet-ast";
@@ -18,7 +19,7 @@ export async function writeXlsxSheetMetadata(sheet: Sheet, number: number, xml: 
   const pi = records.find(r => r.record.kind === "PrintInformation")?.node;
   let print = settings.print;
   let filters = "", rules = "", conditionalRules = "";
-  const parts: { name: string; content: string; type: string; relation: string }[] = [];
+  const parts: ControlPart[] = [];
   const handled = new Set(["PrintInformation", "SheetLayout", "Styles", "tableParts", "pivotTableDefinition"]);
   const render = (node: MetadataNode): string => {
     charge();
@@ -168,6 +169,8 @@ export async function writeXlsxSheetMetadata(sheet: Sheet, number: number, xml: 
         }).join("")) });
     if (objects.children.every(n => ["CellComment", "GnmCellComment"].includes(n.name))) handled.add("Objects");
   }
+  const controlRecord = sheet.unsupportedRecords?.find(record => record.kind === "formControls");
+  const controls = writeXlsxControls(controlRecord, number, parts, xml, context, charge);
   const regions = records.find(r => r.record.kind === "Styles")?.node?.children ?? [];
   let validations = ""; let validationCount = 0;
   for (const region of regions) {
@@ -218,7 +221,8 @@ export async function writeXlsxSheetMetadata(sheet: Sheet, number: number, xml: 
   if (validationCount) rules += xml("dataValidations", { count: validationCount }, validations);
   for (const { record, node } of records) {
     context.signal.throwIfAborted();
-    if (handled.has(record.kind) || settings.handled.has(record) || record.kind === "autoFilter") continue;
+    if (handled.has(record.kind) || settings.handled.has(record) || record.kind === "autoFilter" || record === controlRecord) continue;
+    if (controlRecord && record.kind === "xml" && node?.children.some(child => child.namespace === "urn:schemas-microsoft-com:vml")) continue;
     if (record.source === "Gnumeric_XmlIO:sax" && (record.kind === "Rows" && sheet.rows !== undefined || record.kind === "Cols" && sheet.columns !== undefined)) continue;
     if (node?.namespace === namespace && record.kind === "conditionalFormatting") {
       for (const rule of node.children) {
@@ -246,7 +250,7 @@ export async function writeXlsxSheetMetadata(sheet: Sheet, number: number, xml: 
       await context.diagnostic?.({ code: "xlsx-write-loss", severity: "warning", message: `XLSX writer does not export sheet '${sheet.name}' style '${node.name}'` });
     }
   }
-  return { filters, rules: conditionalRules + rules, parts, ...settings, print };
+  return { filters, rules: conditionalRules + rules, parts, controls, ...settings, print };
 }
 export function writeXlsxProperties(book: Workbook, xml: ElementWriter) {
   const vt = "http://schemas.openxmlformats.org/officeDocument/2006/docPropsVTypes";

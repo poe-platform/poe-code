@@ -22163,6 +22163,67 @@ fn restore_sql_cte_tables(
     }
 }
 
+fn parse_sqlite_exit_code(argument: &str) -> Option<i32> {
+    let negative = argument.starts_with('-');
+    let mut offset = usize::from(negative || argument.starts_with('+'));
+    let hexadecimal = argument[offset..].starts_with("0x");
+    if hexadecimal {
+        offset += 2;
+    }
+    let radix = if hexadecimal { 16 } else { 10 };
+    let maximum = if hexadecimal {
+        u64::MAX
+    } else {
+        i64::MAX as u64
+    };
+    let mut value = 0u64;
+    while let Some(&byte) = argument.as_bytes().get(offset) {
+        let Some(digit) = char::from(byte).to_digit(radix) else {
+            break;
+        };
+        let Some(next) = value
+            .checked_mul(u64::from(radix))
+            .and_then(|v| v.checked_add(u64::from(digit)))
+        else {
+            return if negative { None } else { Some(255) };
+        };
+        if next > maximum {
+            return if negative { None } else { Some(255) };
+        }
+        value = next;
+        offset += 1;
+    }
+    let multiplier = match argument[offset..].to_ascii_lowercase().as_str() {
+        "k" | "kb" => Some(1000),
+        "kib" => Some(1024),
+        "m" | "mb" => Some(1000000),
+        "mib" => Some(1048576),
+        "g" | "gb" => Some(1000000000),
+        "gib" => Some(1073741824),
+        _ => None,
+    };
+    if let Some(multiplier) = multiplier {
+        let Some(next) = value
+            .checked_mul(multiplier)
+            .filter(|&v| v <= i64::MAX as u64)
+        else {
+            return if negative { None } else { Some(255) };
+        };
+        value = next;
+    }
+    if negative {
+        if value > i64::MAX as u64 {
+            return None;
+        }
+        value = value.wrapping_neg();
+    }
+    if value as u32 == 0 {
+        None
+    } else {
+        Some((value & 255) as i32)
+    }
+}
+
 fn cmd_sqlite3(args: &[String], stdin: &str, cwd: &str, fs: &dyn SafeBashFs) -> BuiltinOutcome {
     let mut mode = "list".to_string();
     let mut header_mode = false;
@@ -22321,6 +22382,7 @@ fn cmd_sqlite3(args: &[String], stdin: &str, cwd: &str, fs: &dyn SafeBashFs) -> 
     let mut dirty = false;
     let mut errors = String::new();
     let mut import_errors = String::new();
+    let mut requested_exit_code = None;
     let mut dot_mode_csv = false;
     let mut insert_table: Option<String> = None;
     let mut once_path: Option<String> = None;
@@ -22408,6 +22470,18 @@ fn cmd_sqlite3(args: &[String], stdin: &str, cwd: &str, fs: &dyn SafeBashFs) -> 
             .split_whitespace()
             .next()
             .filter(|name| name.starts_with('.'));
+        if let Some(cmd @ (".q" | ".qu" | ".qui" | ".quit" | ".ex" | ".exi" | ".exit")) = dot_command {
+            if cmd.starts_with(".ex") {
+                let rest = stmt[cmd.len()..].trim_start();
+                let argument = if let Some(quote @ ('\'' | '"')) = rest.chars().next() {
+                    rest[1..].split(quote).next().unwrap_or("")
+                } else {
+                    rest.split_whitespace().next().unwrap_or("")
+                };
+                requested_exit_code = parse_sqlite_exit_code(argument);
+            }
+            break;
+        }
         let mutates = if let Some(cmd) = dot_command {
             matches!(cmd, ".import" | ".restore")
         } else {
@@ -24413,7 +24487,9 @@ fn cmd_sqlite3(args: &[String], stdin: &str, cwd: &str, fs: &dyn SafeBashFs) -> 
     }
     BuiltinOutcome {
         stdout: out,
-        exit_code: if raise_fail
+        exit_code: if let Some(code) = requested_exit_code {
+            code
+        } else if raise_fail
             || errors.starts_with("Error: stepping, cannot store ")
             || errors.starts_with("Error: stepping, UNIQUE constraint failed:")
             || errors.starts_with("Error: stepping, CHECK constraint failed:")

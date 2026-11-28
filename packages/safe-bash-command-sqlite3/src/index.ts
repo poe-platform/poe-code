@@ -219,6 +219,34 @@ function resolveVfsPath(cwd: string, p: string): string {
 }
 
 
+function parseSqliteExitCode(argument: string): number | undefined {
+  const negative = argument.startsWith("-");
+  let offset = negative || argument.startsWith("+") ? 1 : 0;
+  const hexadecimal = argument.startsWith("0x", offset);
+  if (hexadecimal) offset += 2;
+  const radix = hexadecimal ? 16n : 10n;
+  const maximum = hexadecimal ? 0xffffffffffffffffn : 0x7fffffffffffffffn;
+  let value = 0n;
+  for (; offset < argument.length; offset++) {
+    const digit = "0123456789abcdef".indexOf(argument[offset]!.toLowerCase());
+    if (digit < 0 || digit >= Number(radix)) break;
+    value = value * radix + BigInt(digit);
+    if (value > maximum) return negative ? undefined : 255;
+  }
+  const suffix = argument.slice(offset).toLowerCase();
+  const multipliers: Record<string, bigint> = {k: 1000n, kb: 1000n, kib: 1024n, m: 1000000n, mb: 1000000n, mib: 1048576n, g: 1000000000n, gb: 1000000000n, gib: 1073741824n};
+  const multiplier = Object.hasOwn(multipliers, suffix) ? multipliers[suffix] : undefined;
+  if (multiplier !== undefined) {
+    value *= multiplier;
+    if (value > 0x7fffffffffffffffn) return negative ? undefined : 255;
+  }
+  if (negative) {
+    if (value > 0x7fffffffffffffffn) return undefined;
+    value = -value;
+  }
+  return BigInt.asIntN(32, value) === 0n ? undefined : Number(BigInt.asUintN(8, value));
+}
+
 function coerceInjectedSqlValue(v: unknown): SqlValue {
   if (v === null || v === undefined) {
     return null;
@@ -734,10 +762,10 @@ export function createSqlite3Command(options: Sqlite3CommandsOptions = {}): Comm
       const parts = splitDotCommandArgs(line);
       const cmd = (parts[0] ?? "").toLowerCase();
 
-      if (cmd === ".quit" || cmd === ".exit" || cmd === ".q") {
+      if ([".q", ".qu", ".qui", ".quit", ".ex", ".exi", ".exit"].includes(cmd)) {
         state.exitRequested = true;
-        if (parts[1] !== undefined) {
-          state.exitCode = Number(parts[1]) || 0;
+        if (cmd.startsWith(".ex") && parts[1] !== undefined) {
+          state.exitCode = parseSqliteExitCode(parts[1]) ?? state.exitCode;
         }
         return;
       }
@@ -1609,10 +1637,10 @@ export function evalSyncSqlite3(
     const executeDotCommandSync = (line: string): boolean => {
       const parts = splitDotCommandArgs(line);
       const cmd = (parts[0] ?? "").toLowerCase();
-      if (cmd === ".quit" || cmd === ".exit" || cmd === ".q") {
+      if ([".q", ".qu", ".qui", ".quit", ".ex", ".exi", ".exit"].includes(cmd)) {
         state.exitRequested = true;
-        if (parts[1] !== undefined) {
-          state.exitCode = Number(parts[1]) || 0;
+        if (cmd.startsWith(".ex") && parts[1] !== undefined) {
+          state.exitCode = parseSqliteExitCode(parts[1]) ?? state.exitCode;
         }
         return state.exitCode === 0;
       }

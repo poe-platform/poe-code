@@ -106,26 +106,27 @@ impl WorksheetDrawing {
                 return Ok(());
             }
             let from = marker(anchor, "from", edit.columns)?;
-            let moved = (
-                edit.point(from.0)
-                    .unwrap_or(edit.start.min(edit.maximum() - 1)),
-                from.1,
-            );
+            let move_point = |(index, offset): (usize, i64)| -> Result<_, String> {
+                let index = match edit.point(index) {
+                    Some(index) => index,
+                    None if edit.delta > 0 => {
+                        return Err(
+                            "Insertion would push a chart anchor outside the worksheet".into()
+                        );
+                    }
+                    None => edit.start.min(edit.maximum() - 1),
+                };
+                Ok((index, offset))
+            };
             if local(anchor) == "oneCellAnchor" {
-                set_marker(anchor, "from", edit.columns, moved);
+                set_marker(anchor, "from", edit.columns, move_point(from)?);
                 return Ok(());
             }
             let to = marker(anchor, "to", edit.columns)?;
             let (from, to) = match attribute(anchor, "editAs").unwrap_or("twoCell") {
-                "twoCell" => (
-                    moved,
-                    (
-                        edit.point(to.0)
-                            .unwrap_or(edit.start.min(edit.maximum() - 1)),
-                        to.1,
-                    ),
-                ),
+                "twoCell" => (move_point(from)?, move_point(to)?),
                 "oneCell" => {
+                    let moved = move_point(from)?;
                     let size = physical(before, default, to, work)?
                         - physical(before, default, from, work)?;
                     let end = physical(after, default, moved, work)? + size;

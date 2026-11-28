@@ -538,3 +538,37 @@ fn numeric_chart_caches_match_xlsxwriter_blank_and_nonnumeric_rules() {
         ]
     );
 }
+
+#[test]
+fn inserting_axes_cannot_wrap_chart_anchors_off_the_end_of_a_sheet() {
+    for columns in [false, true] {
+        let mut book = Spreadsheet::import_xlsx(BAR, LIMIT).unwrap();
+        let drawing = book.options.drawings.get_mut(&0).unwrap();
+        drawing.xml = if columns {
+            drawing
+                .xml
+                .replace("<xdr:col>4</xdr:col>", "<xdr:col>16382</xdr:col>")
+                .replace("<xdr:col>11</xdr:col>", "<xdr:col>16383</xdr:col>")
+        } else {
+            drawing
+                .xml
+                .replace("<xdr:row>8</xdr:row>", "<xdr:row>1048574</xdr:row>")
+                .replace("<xdr:row>22</xdr:row>", "<xdr:row>1048575</xdr:row>")
+        };
+        let before = book.to_json();
+        assert!(
+            book.edit_axis(0, columns, 0, 2, LIMIT).is_err(),
+            "inserting columns={columns} moved a chart to the wrong end of the sheet"
+        );
+        assert_eq!(book.to_json(), before);
+        // Absolute drawings keep their physical position and do not move off
+        // the sheet with the inserted cells.
+        let drawing = book.options.drawings.get_mut(&0).unwrap();
+        drawing.xml = drawing.xml.replace(
+            "<xdr:twoCellAnchor>",
+            "<xdr:twoCellAnchor editAs=\"absolute\">",
+        );
+        book.edit_axis(0, columns, 0, 2, LIMIT).unwrap();
+        book.export_xlsx(LIMIT).unwrap();
+    }
+}

@@ -31941,45 +31941,33 @@ fn eval_sql_predicate(
         }
     }
 
-    if let Some(nb_p) = find_top_sql_bool_kw(&upper, " NOT BETWEEN ") {
-        let lhs = trimmed[..nb_p].trim();
-        let rest_b = &trimmed[nb_p + 13..];
-        let rest_b_up = rest_b.to_ascii_uppercase();
-        if let Some(and_p) = find_top_sql_bool_kw(&rest_b_up, " AND ") {
+    let between = find_top_sql_bool_kw(&upper, " NOT BETWEEN ")
+        .map(|position| (position, 13, true))
+        .or_else(|| find_top_sql_bool_kw(&upper, " BETWEEN ").map(|position| (position, 9, false)));
+    if let Some((position, length, negated)) = between {
+        let lhs = trimmed[..position].trim();
+        let bounds = &trimmed[position + length..];
+        if let Some(and_p) = find_top_sql_bool_kw(&bounds.to_ascii_uppercase(), " AND ") {
             let lv = eval_sql_row_expr(lhs, columns, row, tables)?;
-            let low = eval_sql_row_expr(rest_b[..and_p].trim(), columns, row, tables)?;
-            let high = eval_sql_row_expr(rest_b[and_p + 5..].trim(), columns, row, tables)?;
-            let inside =
-                compare_sql_values((lhs, &lv), (&rest_b[..and_p], &low), columns, metadata)
+            let low_expr = bounds[..and_p].trim();
+            let high_expr = bounds[and_p + 5..].trim();
+            let low = eval_sql_row_expr(low_expr, columns, row, tables)?;
+            let high = eval_sql_row_expr(high_expr, columns, row, tables)?;
+            let above_low = (lv != SQL_NULL && low != SQL_NULL).then(|| {
+                compare_sql_values((lhs, &lv), (low_expr, &low), columns, metadata)
                     != std::cmp::Ordering::Less
-                    && compare_sql_values(
-                        (lhs, &lv),
-                        (&rest_b[and_p + 5..], &high),
-                        columns,
-                        metadata,
-                    ) != std::cmp::Ordering::Greater;
-            return Ok(Some(!inside));
-        }
-    }
-
-    if let Some(b_p) = find_top_sql_bool_kw(&upper, " BETWEEN ") {
-        let lhs = trimmed[..b_p].trim();
-        let rest_b = &trimmed[b_p + 9..];
-        let rest_b_up = rest_b.to_ascii_uppercase();
-        if let Some(and_p) = find_top_sql_bool_kw(&rest_b_up, " AND ") {
-            let lv = eval_sql_row_expr(lhs, columns, row, tables)?;
-            let low = eval_sql_row_expr(rest_b[..and_p].trim(), columns, row, tables)?;
-            let high = eval_sql_row_expr(rest_b[and_p + 5..].trim(), columns, row, tables)?;
-            return Ok(Some(
-                compare_sql_values((lhs, &lv), (&rest_b[..and_p], &low), columns, metadata)
-                    != std::cmp::Ordering::Less
-                    && compare_sql_values(
-                        (lhs, &lv),
-                        (&rest_b[and_p + 5..], &high),
-                        columns,
-                        metadata,
-                    ) != std::cmp::Ordering::Greater,
-            ));
+            });
+            let below_high = (lv != SQL_NULL && high != SQL_NULL).then(|| {
+                compare_sql_values((lhs, &lv), (high_expr, &high), columns, metadata)
+                    != std::cmp::Ordering::Greater
+            });
+            // BETWEEN is >= AND <=: a false comparison dominates an unknown one.
+            let inside = match (above_low, below_high) {
+                (Some(false), _) | (_, Some(false)) => Some(false),
+                (Some(true), Some(true)) => Some(true),
+                _ => None,
+            };
+            return Ok(inside.map(|value| if negated { !value } else { value }));
         }
     }
 

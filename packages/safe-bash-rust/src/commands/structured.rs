@@ -6278,6 +6278,8 @@ fn jval_to_yaml(
                 format!("{s}\n")
             }
         }
+        JVal::Array(items) if items.is_empty() => "[]\n".into(),
+        JVal::Object(entries) if entries.is_empty() => "{}\n".into(),
         JVal::Array(items) => {
             let mut out = String::new();
             for (index, item) in items.iter().enumerate() {
@@ -6324,7 +6326,7 @@ fn jval_to_yaml(
                             out.push_str(&rest_yaml);
                         }
                     }
-                    JVal::Object(_) | JVal::Array(_) => {
+                    JVal::Array(items) if !items.is_empty() => {
                         out.push_str(&format!("{pad}-\n"));
                         out.push_str(&jval_to_yaml(
                             item,
@@ -6381,7 +6383,8 @@ fn jval_to_yaml(
                     references,
                     &child_path,
                 );
-                if matches!(v, JVal::Object(_) | JVal::Array(_))
+                if (matches!(v, JVal::Object(entries) if !entries.is_empty())
+                    || matches!(v, JVal::Array(items) if !items.is_empty()))
                     && !references.contains_key(&child_path)
                 {
                     out.push_str(&format!("{pad}{k_fmt}:\n{child}"));
@@ -6393,7 +6396,9 @@ fn jval_to_yaml(
         }
     };
     if let Some(anchor) = reference {
-        if matches!(val, JVal::Object(_) | JVal::Array(_)) {
+        if matches!(val, JVal::Object(entries) if !entries.is_empty())
+            || matches!(val, JVal::Array(items) if !items.is_empty())
+        {
             format!("{anchor}\n{yaml}")
         } else {
             format!("{anchor} {yaml}")

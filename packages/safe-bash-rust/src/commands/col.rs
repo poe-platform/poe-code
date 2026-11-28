@@ -79,16 +79,21 @@ pub(super) fn run(
     let record_limit = 1024 * 1024;
     let input_limit = limits.max_input_bytes.min(16 * 1024 * 1024);
     let mut rows: BTreeMap<i64, BTreeMap<usize, Vec<(char, usize)>>> = BTreeMap::new();
-    let (mut row, mut column, mut last_line, mut first_line) = (0i64, 0usize, 0i64, 0i64);
+    let (mut row, mut column, mut last_line, mut first_line) = (0i64, 0usize, i64::MIN, 0i64);
     let mut retained = 0usize;
     let mut escape = false;
     let mut consume = |text: &str| -> Result<(), String> {
         for character in text.chars() {
             if escape {
                 escape = false;
-                if character == '7' {
-                    row -= 1;
-                    first_line = first_line.min(row);
+                match character {
+                    '7' => row -= 2,
+                    '8' => row -= 1,
+                    '9' => {
+                        row += 1;
+                        last_line = last_line.max((row + 1).div_euclid(2));
+                    }
+                    _ => {}
                 }
                 continue;
             }
@@ -98,14 +103,13 @@ pub(super) fn run(
                     continue;
                 }
                 '\n' => {
-                    row += 1;
+                    row += 2;
                     column = 0;
-                    last_line = last_line.max(row);
+                    last_line = last_line.max((row + 1).div_euclid(2));
                     continue;
                 }
                 '\u{b}' => {
-                    row -= 1;
-                    first_line = first_line.min(row);
+                    row -= 2;
                     continue;
                 }
                 '\r' => {
@@ -142,13 +146,15 @@ pub(super) fn run(
             if retained > record_limit {
                 return Err("record limit exceeded".into());
             }
-            let cells = rows.entry(row).or_default().entry(column).or_default();
+            let position = (row + 1).div_euclid(2);
+            let cells = rows.entry(position).or_default().entry(column).or_default();
             if no_backspaces {
                 cells.clear();
             }
             cells.push((character, width));
             column += width;
-            last_line = last_line.max(row + 1);
+            first_line = first_line.min(position);
+            last_line = last_line.max(position + 1);
         }
         Ok(())
     };
@@ -180,6 +186,7 @@ pub(super) fn run(
     if !pending.is_empty() {
         return fail("input must be valid UTF-8");
     }
+    last_line = last_line.max(first_line + i64::from(input_bytes > 0));
     for line_number in first_line..last_line {
         let mut output_column = 0;
         if let Some(line) = rows.get(&line_number) {

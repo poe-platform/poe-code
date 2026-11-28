@@ -23,6 +23,16 @@ fn col_handles_overstrikes_tabs_and_reverse_feeds() {
         ("", "a\\001b\\n", "ab\n"),
         ("", "a\\000b\\n", "ab\n"),
         ("-p", "a\\000b\\n", "a\0b\n"),
+        ("-bx", "a\\0339b\\n", "a\n b\n"),
+        ("-bx", "a\\0338b\\n", "ab\n"),
+        ("-bx", "a\\0339b\\0339c\\n", "a\n bc\n"),
+        ("-bx", "a\\0338b\\0338c\\n", "  c\nab\n"),
+        ("-bx", "a\\0339b\\0338c\\n", "a c\n b\n"),
+        ("-bx", "\\0338\\na", "\na\n"),
+        ("-bx", "\\0338\\0338\\0338a", "a\n"),
+        ("-bx", "a\\0339b", "a\n b\n"),
+        ("-bx", "\\0339\\0339\\0339", "\n\n"),
+        ("-bx", "\\0338\\0338\\0338", "\n"),
     ] {
         let (mut shell, _) = Shell::with_memory_fs();
         let result = shell
@@ -102,6 +112,11 @@ fn col_preserves_utf8_and_cursor_state_at_read_boundaries() {
     let result = shell.exec("col -bx < /data").unwrap();
     assert_eq!(result.exit_code, 0, "{}", result.stderr);
     assert_eq!(result.stdout, format!("{}Z        X\n", " ".repeat(65535)));
+    let input = format!("a{}\u{1b}9b\u{1b}8c\n", "\r".repeat(65534));
+    fs.write_file("/data", input.as_bytes()).unwrap();
+    let result = shell.exec("col -bx < /data").unwrap();
+    assert_eq!(result.exit_code, 0, "{}", result.stderr);
+    assert_eq!(result.stdout, "ac\nb\n");
     fs.write_file("/data", &[0xc3]).unwrap();
     let result = shell.exec("col < /data").unwrap();
     assert_eq!(result.exit_code, 1);

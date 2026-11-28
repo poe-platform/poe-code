@@ -34,6 +34,16 @@ for (const [args, input, expected] of [
   [["-p"], "a\x01b\n", "a\x01b\n"],
   [[], "a\0b\n", "ab\n"],
   [["-p"], "a\0b\n", "a\0b\n"],
+  [["-bx"], "a\x1b9b\n", "a\n b\n"],
+  [["-bx"], "a\x1b8b\n", "ab\n"],
+  [["-bx"], "a\x1b9b\x1b9c\n", "a\n bc\n"],
+  [["-bx"], "a\x1b8b\x1b8c\n", "  c\nab\n"],
+  [["-bx"], "a\x1b9b\x1b8c\n", "a c\n b\n"],
+  [["-bx"], "\x1b8\na", "\na\n"],
+  [["-bx"], "\x1b8\x1b8\x1b8a", "a\n"],
+  [["-bx"], "a\x1b9b", "a\n b\n"],
+  [["-bx"], "\x1b9\x1b9\x1b9", "\n\n"],
+  [["-bx"], "\x1b8\x1b8\x1b8", "\n"],
 ] as const) test(`col ${JSON.stringify(args)} ${JSON.stringify(input)}`, async () => {
   assert.deepEqual(await run([...args], input), { exitCode: 0, stdout: expected, stderr: "" });
 });
@@ -54,6 +64,13 @@ test("col carries reverse line feed escape sequences across input chunks", async
     yield new TextEncoder().encode("7c\n");
   } };
   assert.deepEqual(await run(["-bx"], input), { exitCode: 0, stdout: "ac\nb\n", stderr: "" });
+});
+
+test("col carries half-line positions across split escape sequences", async () => {
+  const input: ByteSource = { async *[Symbol.asyncIterator]() {
+    for (const text of ["a\x1b", "9b\x1b", "8c\n"]) yield new TextEncoder().encode(text);
+  } };
+  assert.deepEqual(await run(["-bx"], input), { exitCode: 0, stdout: "a c\n b\n", stderr: "" });
 });
 
 for (const limits of [{ maxInputBytes: 2 }, { maxOutputBytes: 2 }, { maxRecordBytes: 2 }, { maxSteps: 2 }]) {

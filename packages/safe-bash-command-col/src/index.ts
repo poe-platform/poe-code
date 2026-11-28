@@ -29,18 +29,20 @@ export function createColCommand(options: ColCommandsOptions = {}): CommandDefin
     if (parsed.operands.length) throw new UsageError("unexpected operand");
     const noBackspaces = parsed.flags.has("b");
     const rows = new Map<number, Map<number, { text: string; width: number }[]>>();
-    let row = 0, column = 0, lastLine = 0, firstLine = 0, retained = 0, escape = false;
+    let row = 0, column = 0, lastLine = -Infinity, firstLine = 0, retained = 0, escape = false, hasInput = false;
     const consume = async (text: string) => {
       for (const character of text) {
         const step = session.step(); if (step) await step;
         if (escape) {
           escape = false;
-          if (character === "7") { row--; firstLine = Math.min(firstLine, row); }
+          if (character === "7") row -= 2;
+          else if (character === "8") row--;
+          else if (character === "9") { row++; lastLine = Math.max(lastLine, Math.ceil(row / 2)); }
           continue;
         }
         if (character === "\x1b") { escape = true; continue; }
-        if (character === "\n") { row++; column = 0; lastLine = Math.max(lastLine, row); continue; }
-        if (character === "\v") { row--; firstLine = Math.min(firstLine, row); continue; }
+        if (character === "\n") { row += 2; column = 0; lastLine = Math.max(lastLine, Math.ceil(row / 2)); continue; }
+        if (character === "\v") { row -= 2; continue; }
         if (character === "\r") { column = 0; continue; }
         if (character === "\b") { column = Math.max(0, column - 1); continue; }
         if (character === "\t") { column += 8 - column % 8; continue; }
@@ -50,21 +52,27 @@ export function createColCommand(options: ColCommandsOptions = {}): CommandDefin
         session.check(column + 1, limits.maxRecordBytes, "column");
         retained += encoder.encode(character).length;
         session.check(retained, limits.maxRecordBytes, "record");
-        let line = rows.get(row);
-        if (!line) { line = new Map(); rows.set(row, line); }
+        const position = Math.ceil(row / 2);
+        let line = rows.get(position);
+        if (!line) { line = new Map(); rows.set(position, line); }
         const cell = { text: character, width: Math.max(0, width) };
         const previous = line.get(column);
         if (noBackspaces || !previous) line.set(column, [cell]);
         else previous.push(cell);
         column += cell.width;
-        lastLine = Math.max(lastLine, row + 1);
+        firstLine = Math.min(firstLine, position);
+        lastLine = Math.max(lastLine, position + 1);
       }
     };
     const decoder = new TextDecoder("utf-8", { fatal: true, ignoreBOM: true });
     await session.files(["-"], async source => {
-      for await (const bytes of source) await consume(decoder.decode(bytes, { stream: true }));
+      for await (const bytes of source) {
+        hasInput ||= bytes.length > 0;
+        await consume(decoder.decode(bytes, { stream: true }));
+      }
       await consume(decoder.decode());
     });
+    lastLine = Math.max(lastLine, firstLine + (hasInput ? 1 : 0));
     for (let lineNumber = firstLine; lineNumber < lastLine; lineNumber++) {
       const step = session.step(); if (step) await step;
       let outputColumn = 0;

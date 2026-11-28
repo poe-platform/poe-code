@@ -5853,7 +5853,7 @@ fn apply_unified_patch(
             changes.get(&full_path).cloned().unwrap_or_else(|| fs.read_str(&full_path))
         };
         let mut lines: Vec<String> = body
-            .map(|s| s.lines().map(ToString::to_string).collect())
+            .map(|s| s.split_inclusive('\n').map(ToString::to_string).collect())
             .unwrap_or_default();
 
         let mut offset = 0isize;
@@ -5916,11 +5916,7 @@ fn apply_unified_patch(
                     changes.insert(full_path, None);
                 }
             } else {
-                let new_body = if lines.is_empty() {
-                    String::new()
-                } else {
-                    format!("{}\n", lines.join("\n"))
-                };
+                let new_body = lines.concat();
                 if index.is_some() {
                     index_changes.push((rel.to_string(), Some(new_body), mode));
                 } else {
@@ -5931,7 +5927,9 @@ fn apply_unified_patch(
         Ok(())
     };
 
-    for raw_line in patch_text.lines() {
+    for patch_line in patch_text.split_inclusive('\n') {
+        let raw_line = patch_line.strip_suffix('\n').unwrap_or(patch_line);
+        let raw_line = raw_line.strip_suffix('\r').unwrap_or(raw_line);
         if raw_line == "GIT binary patch" {
             return Err("binary patches are not supported".to_string());
         }
@@ -5962,12 +5960,18 @@ fn apply_unified_patch(
                 hunks.push(std::mem::take(&mut current_hunk));
             }
             current_hunk.push(raw_line.to_string());
+        } else if raw_line == "\\ No newline at end of file" {
+            if let Some(line) = current_hunk.last_mut()
+                && line.ends_with('\n')
+            {
+                line.pop();
+            }
         } else if raw_line == "-- " {
             break;
         } else if (old_path.is_some() || new_path.is_some())
             && (raw_line.starts_with('+') || raw_line.starts_with('-') || raw_line.starts_with(' '))
         {
-            current_hunk.push(raw_line.to_string());
+            current_hunk.push(patch_line.to_string());
         }
     }
     if !current_hunk.is_empty() {

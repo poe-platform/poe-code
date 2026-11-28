@@ -413,41 +413,50 @@ fn names(data: &[u8], rename: &BTreeMap<String, String>, limit: usize) -> Result
     Ok(out)
 }
 
-// qpdf replaces one literal /name at a time and only before a PDF delimiter.
+// Preserve the original content bytes except for resource-name tokens. Strings,
+// comments, compound operands and inline image payloads are not resource names.
 pub(super) fn qpdf_name(
     bytes: &[u8],
     old: &str,
     new: &str,
     limit: usize,
 ) -> Result<Vec<u8>, String> {
-    let mut key = vec![b'/'];
-    for unit in old.encode_utf16() {
-        let Ok(b) = u8::try_from(unit) else {
-            return Ok(bytes.to_vec());
-        };
-        key.push(b);
-    }
-    let replacement = new.encode_utf16().map(|n| n as u8).collect::<Vec<_>>();
+    let replacement = encode_name(new);
     let mut out = Vec::new();
-    let mut i = 0;
-    while i < bytes.len() {
-        if bytes[i..].starts_with(&key)
-            && bytes
-                .get(i + key.len())
-                .is_none_or(|b| b" \t\n\r/<>[]()".contains(b))
-        {
-            if replacement.len() + 1 > limit.saturating_sub(out.len()) {
-                return Err(LARGE.into());
+    let mut cursor = super::super::Cursor(bytes);
+    let mut tokens = bytes.len();
+    while !cursor.0.is_empty() {
+        let before = cursor.0;
+        cursor.skip();
+        let prefix = &before[..before.len() - cursor.0.len()];
+        let start = cursor.0;
+        let mut renamed = false;
+        if !start.is_empty() {
+            let value = cursor.value(0, &mut tokens, true).ok_or(BAD)?;
+            if value.word() == Some(b"BI") {
+                super::pdf_content_edit::inline(&mut cursor, &mut tokens)?;
+            } else {
+                renamed = value
+                    .word()
+                    .and_then(|word| word.strip_prefix(b"/"))
+                    .is_some_and(|name| pdf_string::name(name) == old);
             }
+        }
+        let raw = &start[..start.len() - cursor.0.len()];
+        let size = if renamed {
+            replacement.len() + 1
+        } else {
+            raw.len()
+        };
+        if prefix.len().saturating_add(size) > limit.saturating_sub(out.len()) {
+            return Err(LARGE.into());
+        }
+        out.extend_from_slice(prefix);
+        if renamed {
             out.push(b'/');
             out.extend_from_slice(&replacement);
-            i += key.len();
         } else {
-            if out.len() >= limit {
-                return Err(LARGE.into());
-            }
-            out.push(bytes[i]);
-            i += 1;
+            out.extend_from_slice(raw);
         }
     }
     Ok(out)
@@ -863,5 +872,57 @@ impl PageSource<'_> {
             tree.insert(id, Some(Value::Dict(fields)));
         }
         Ok((edit.next, edit.left))
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn qpdf_renames_names_without_changing_strings_comments_or_image_data() {
+        for (input, expected) in [
+            (
+                "/F1 12 Tf (Receipt INV/F1) Tj",
+                "/Renamed 12 Tf (Receipt INV/F1) Tj",
+            ),
+            (
+                r"/F1 12 Tf [(nested (/F1) and escaped \( /F1 \)) 10 <2F4631>] TJ",
+                r"/Renamed 12 Tf [(nested (/F1) and escaped \( /F1 \)) 10 <2F4631>] TJ",
+            ),
+            (
+                "% /F1\n/F1% comment /F1\r/F10 /F1",
+                "% /F1\n/Renamed% comment /F1\r/F10 /Renamed",
+            ),
+            ("/F#31 12 Tf", "/Renamed 12 Tf"),
+            (
+                "/Span << /ActualText (INV/F1) >> BDC /F1 12 Tf",
+                "/Span << /ActualText (INV/F1) >> BDC /Renamed 12 Tf",
+            ),
+            (
+                "BI /W 4 /H 1 /CS /G /BPC 8 ID /F1  EI /F1 12 Tf",
+                "BI /W 4 /H 1 /CS /G /BPC 8 ID /F1  EI /Renamed 12 Tf",
+            ),
+        ] {
+            assert_eq!(
+                qpdf_name(input.as_bytes(), "F1", "Renamed", 4096).unwrap(),
+                expected.as_bytes(),
+                "{input}"
+            );
+        }
+    }
+
+    #[test]
+    fn qpdf_name_enforces_the_output_limit_and_escapes_resource_names() {
+        assert_eq!(
+            qpdf_name(b"/F#31 12 Tf", "F1", "Font A", 16).unwrap(),
+            b"/Font#20A 12 Tf"
+        );
+        assert_eq!(qpdf_name(b"/F1", "F1", "Longer", 6).unwrap_err(), LARGE);
+        assert_eq!(
+            qpdf_name(b"(INV/F1)", "F1", "Longer", 7).unwrap_err(),
+            LARGE
+        );
+        assert_eq!(qpdf_name(b"/F1", "F1", "Longer", 7).unwrap(), b"/Longer");
     }
 }

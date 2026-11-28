@@ -1,0 +1,244 @@
+//! Sparse worksheet coordinates shared by chart rendering and placement.
+use super::{DrawingAnchor, DrawingMarker, pay};
+use crate::commands::spreadsheet::{Axis, Sheet, Spreadsheet};
+use std::collections::{BTreeMap, BTreeSet};
+
+fn emu(value: f64, scale: f64) -> Result<i128, String> {
+    let value = (value * scale).round();
+    if !value.is_finite() || value < 0. || value >= i64::MAX as f64 {
+        return Err("Chart position exceeds coordinate limits".into());
+    }
+    Ok(value as i128)
+}
+struct Positions {
+    default: i128,
+    // Cumulative deviation from the default size, after each changed axis.
+    changes: Vec<(usize, i128)>,
+    maximum: usize,
+}
+impl Positions {
+    fn new(
+        axes: &BTreeMap<usize, Axis>,
+        filtered: &BTreeSet<usize>,
+        default: f64,
+        maximum: usize,
+        work: &mut usize,
+    ) -> Result<Self, String> {
+        pay(work, 128)?;
+        let default_size = emu(default, 12700.)?;
+        let mut changes = Vec::new();
+        let mut entries = axes.iter().peekable();
+        let mut hidden = filtered.iter().peekable();
+        let mut delta = 0;
+        loop {
+            let index = match (entries.peek(), hidden.peek()) {
+                (Some((a, _)), Some(b)) => **a.min(b),
+                (Some((a, _)), None) => **a,
+                (None, Some(b)) => **b,
+                (None, None) => break,
+            };
+            pay(work, 64)?;
+            if index >= maximum {
+                return Err("Invalid chart row or column index".into());
+            }
+            let axis = if entries.peek().is_some_and(|(key, _)| **key == index) {
+                entries.next().map(|(_, axis)| axis)
+            } else {
+                None
+            };
+            let filtered = hidden.peek().is_some_and(|key| **key == index);
+            if filtered {
+                hidden.next();
+            }
+            let size = if filtered || axis.is_some_and(|axis| axis.hidden) {
+                0
+            } else {
+                emu(axis.and_then(|axis| axis.size).unwrap_or(default), 12700.)?
+            };
+            if size != default_size {
+                delta += size - default_size;
+                changes.push((index, delta));
+            }
+        }
+        Ok(Self {
+            default: default_size,
+            changes,
+            maximum,
+        })
+    }
+    fn position(&self, index: usize, offset: i64) -> Result<i128, String> {
+        if index >= self.maximum {
+            return Err("Invalid chart anchor coordinate".into());
+        }
+        let end = self.changes.partition_point(|(at, _)| *at < index);
+        Ok(index as i128 * self.default
+            + i128::from(offset)
+            + end.checked_sub(1).map_or(0, |last| self.changes[last].1))
+    }
+    fn locate(&self, position: i128) -> Result<(usize, i64), String> {
+        let (mut low, mut high) = (0, self.maximum);
+        while high - low > 1 {
+            let middle = low + (high - low) / 2;
+            if self.position(middle, 0)? <= position {
+                low = middle;
+            } else {
+                high = middle;
+            }
+        }
+        let offset = position - self.position(low, 0)?;
+        Ok((
+            low,
+            i64::try_from(offset).map_err(|_| "Chart position exceeds coordinate limits")?,
+        ))
+    }
+}
+pub(super) struct Coordinates {
+    columns: Positions,
+    rows: Positions,
+}
+impl Coordinates {
+    pub(super) fn new(
+        sheet: &Sheet<String>,
+        filtered: &BTreeSet<usize>,
+        work: &mut usize,
+    ) -> Result<Self, String> {
+        Ok(Self {
+            columns: Positions::new(
+                &sheet.columns,
+                &BTreeSet::new(),
+                sheet.default_column_width.unwrap_or(48.),
+                16_384,
+                work,
+            )?,
+            rows: Positions::new(
+                &sheet.rows,
+                filtered,
+                sheet.default_row_height.unwrap_or(12.75),
+                1_048_576,
+                work,
+            )?,
+        })
+    }
+    fn point(&self, marker: DrawingMarker) -> Result<[i128; 2], String> {
+        Ok([
+            self.columns.position(marker.column, marker.column_offset)?,
+            self.rows.position(marker.row, marker.row_offset)?,
+        ])
+    }
+    pub(super) fn bounds(&self, anchor: &DrawingAnchor) -> Result<[f64; 4], String> {
+        let values = match *anchor {
+            DrawingAnchor::TwoCell { from, to } => {
+                let [x, y] = self.point(from)?;
+                let [right, bottom] = self.point(to)?;
+                [x, y, (right - x).max(0), (bottom - y).max(0)]
+            }
+            DrawingAnchor::OneCell {
+                from,
+                width,
+                height,
+            } => {
+                let [x, y] = self.point(from)?;
+                [x, y, i128::from(width), i128::from(height)]
+            }
+            DrawingAnchor::Absolute {
+                x,
+                y,
+                width,
+                height,
+            } => [x, y, width, height].map(i128::from),
+        };
+        Ok(values.map(|value| value as f64 / 9525.))
+    }
+    fn marker_at(
+        &self,
+        original: DrawingMarker,
+        [x, y]: [i128; 2],
+    ) -> Result<DrawingMarker, String> {
+        let before = self.point(original)?;
+        let (column, column_offset) = if x == before[0] {
+            (original.column, original.column_offset)
+        } else {
+            self.columns.locate(x)?
+        };
+        let (row, row_offset) = if y == before[1] {
+            (original.row, original.row_offset)
+        } else {
+            self.rows.locate(y)?
+        };
+        Ok(DrawingMarker {
+            row,
+            column,
+            row_offset,
+            column_offset,
+        })
+    }
+}
+impl Spreadsheet {
+    /// CSS-pixel rectangles for a batch of anchors, with filtered and manually
+    /// hidden axes collapsed exactly as in `render_charts`. Does not recalculate.
+    pub fn chart_bounds(
+        &self,
+        sheet: usize,
+        positions: &[DrawingAnchor],
+        limit: usize,
+    ) -> Result<Vec<[f64; 4]>, String> {
+        let source = self.sheets.get(sheet).ok_or("Unknown chart worksheet")?;
+        let mut work = limit;
+        let filter_budget = work / 8;
+        pay(&mut work, filter_budget)?;
+        let filtered = self.filtered_rows(sheet, filter_budget)?;
+        let coordinates = Coordinates::new(source, &filtered, &mut work)?;
+        positions
+            .iter()
+            .map(|anchor| {
+                pay(&mut work, 128)?;
+                coordinates.bounds(anchor)
+            })
+            .collect()
+    }
+    /// Place an existing anchor at a visible worksheet rectangle. Retains its
+    /// placement mode and unchanged hidden-axis markers; does not change the
+    /// workbook. Use `set_anchors` to apply the result to an independent drawing.
+    pub fn chart_anchor_at(
+        &self,
+        sheet: usize,
+        original: &DrawingAnchor,
+        bounds: [f64; 4],
+        limit: usize,
+    ) -> Result<DrawingAnchor, String> {
+        let source = self.sheets.get(sheet).ok_or("Unknown chart worksheet")?;
+        if bounds.iter().any(|v| !v.is_finite() || *v < 0.) || bounds[2] <= 0. || bounds[3] <= 0. {
+            return Err("Chart position and size must be finite, with a positive size".into());
+        }
+        let [x, y, width, height] = bounds.map(|v| emu(v, 9525.));
+        let (x, y, width, height) = (x?, y?, width?, height?);
+        if width == 0 || height == 0 {
+            return Err("Chart size is too small".into());
+        }
+        let mut work = limit;
+        let filter_budget = work / 8;
+        pay(&mut work, filter_budget)?;
+        let filtered = self.filtered_rows(sheet, filter_budget)?;
+        let coordinates = Coordinates::new(source, &filtered, &mut work)?;
+        if coordinates.bounds(original)? == bounds {
+            return Ok(original.clone());
+        }
+        Ok(match *original {
+            DrawingAnchor::TwoCell { from, to } => DrawingAnchor::TwoCell {
+                from: coordinates.marker_at(from, [x, y])?,
+                to: coordinates.marker_at(to, [x + width, y + height])?,
+            },
+            DrawingAnchor::OneCell { from, .. } => DrawingAnchor::OneCell {
+                from: coordinates.marker_at(from, [x, y])?,
+                width: width as i64,
+                height: height as i64,
+            },
+            DrawingAnchor::Absolute { .. } => DrawingAnchor::Absolute {
+                x: x as i64,
+                y: y as i64,
+                width: width as i64,
+                height: height as i64,
+            },
+        })
+    }
+}

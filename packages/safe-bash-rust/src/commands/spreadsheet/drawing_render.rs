@@ -1,7 +1,7 @@
 //! Bounded, self-contained SVG views of the preserved workbook chart parts.
 //! Authored XML is parsed as data; no authored SVG, script or URL is emitted.
+use super::geometry::Coordinates;
 use super::*;
-use crate::commands::spreadsheet::{DrawingAnchor, DrawingMarker, Sheet};
 #[path = "drawing_render_svg.rs"]
 mod svg;
 
@@ -13,41 +13,6 @@ pub struct RenderedChart {
     pub bounds: [f64; 4],
     /// Unsupported chart types retain their place and a display error.
     pub svg: Result<String, String>,
-}
-
-fn point(
-    sheet: &Sheet<String>,
-    filtered: &std::collections::BTreeSet<usize>,
-    marker: DrawingMarker,
-    work: &mut usize,
-) -> Result<[f64; 2], String> {
-    let default = sheet.default_row_height.unwrap_or(12.75);
-    let mut hidden_height = 0.;
-    for row in filtered.range(..marker.row) {
-        pay(work, 32)?;
-        let axis = sheet.rows.get(row);
-        if axis.is_none_or(|a| !a.hidden) {
-            hidden_height +=
-                (axis.and_then(|a| a.size).unwrap_or(default) * 12700.).round() / 9525.;
-        }
-    }
-    Ok([
-        anchors::physical(
-            &sheet.columns,
-            sheet.default_column_width.unwrap_or(48.),
-            (marker.column, marker.column_offset),
-            work,
-        )? as f64
-            / 9525.,
-        anchors::physical(
-            &sheet.rows,
-            sheet.default_row_height.unwrap_or(12.75),
-            (marker.row, marker.row_offset),
-            work,
-        )? as f64
-            / 9525.
-            - hidden_height,
-    ])
 }
 
 impl Spreadsheet {
@@ -95,6 +60,7 @@ impl Spreadsheet {
         pay(&mut work, filter_budget)?;
         let filtered = self.filtered_rows(sheet, filter_budget)?;
         let positions = drawing.anchors(source, &mut work)?;
+        let coordinates = Coordinates::new(source, &filtered, &mut work)?;
         let nodes = parse(&drawing.xml, &mut work)?;
         let root = root(&nodes)?;
         let anchors = root.children.iter().filter_map(|n| match n {
@@ -104,32 +70,7 @@ impl Spreadsheet {
         let query_budget = work / 4 / positions.len().max(1);
         let mut views = Vec::new();
         for (index, (anchor, position)) in anchors.zip(positions).enumerate() {
-            let bounds = match position {
-                DrawingAnchor::TwoCell { from, to } => {
-                    let [x, y] = point(source, &filtered, from, &mut work)?;
-                    let [right, bottom] = point(source, &filtered, to, &mut work)?;
-                    [x, y, (right - x).max(0.), (bottom - y).max(0.)]
-                }
-                DrawingAnchor::OneCell {
-                    from,
-                    width,
-                    height,
-                } => {
-                    let [x, y] = point(source, &filtered, from, &mut work)?;
-                    [x, y, width as f64 / 9525., height as f64 / 9525.]
-                }
-                DrawingAnchor::Absolute {
-                    x,
-                    y,
-                    width,
-                    height,
-                } => [
-                    x as f64 / 9525.,
-                    y as f64 / 9525.,
-                    width as f64 / 9525.,
-                    height as f64 / 9525.,
-                ],
-            };
+            let bounds = coordinates.bounds(&position)?;
             let [x, y, width, height] = bounds;
             if width <= 0.
                 || height <= 0.

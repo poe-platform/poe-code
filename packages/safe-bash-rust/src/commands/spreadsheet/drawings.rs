@@ -21,6 +21,8 @@ mod authoring;
 mod inspection;
 #[path = "drawing_anchors.rs"]
 mod anchors;
+#[path = "drawing_geometry.rs"]
+mod geometry;
 #[path = "drawing_render.rs"]
 mod render;
 pub use anchor_api::{DrawingAnchor, DrawingMarker};

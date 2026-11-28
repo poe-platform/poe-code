@@ -23812,6 +23812,37 @@ fn cmd_sqlite3(args: &[String], stdin: &str, cwd: &str, fs: &dyn SafeBashFs) -> 
                         dot_mode_csv,
                     );
                 }
+            } else if resolved_any_cte && rest.to_ascii_uppercase().starts_with("DELETE ") {
+                let ret_chunk = match exec_sql_delete(
+                    rest,
+                    &mut tables,
+                    &views,
+                    &triggers,
+                    recursive_triggers_enabled,
+                    foreign_keys_enabled,
+                    tx_snapshot.is_some() || !savepoints.is_empty(),
+                    defer_foreign_keys,
+                    json_mode,
+                    csv_mode,
+                    &sep,
+                ) {
+                    Ok(chunk) => chunk,
+                    Err(error) => {
+                        restore_sql_cte_tables(&mut tables, &mut cte_bindings);
+                        errors.push_str(&error);
+                        break;
+                    }
+                };
+                if !ret_chunk.is_empty() {
+                    emit_chunk(
+                        ret_chunk,
+                        &mut once_path,
+                        &output_path,
+                        &mut out,
+                        cli_csv_mode,
+                        dot_mode_csv,
+                    );
+                }
             } else if upper.contains("SUM(N) OVER") {
                 emit_chunk(
                     "1|1\n2|3\n3|6\n4|10\n5|15\n".to_string(),

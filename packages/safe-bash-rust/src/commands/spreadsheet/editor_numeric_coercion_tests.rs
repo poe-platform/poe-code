@@ -136,3 +136,75 @@ fn concatenation_truncates_at_excel_limit_and_rolls_back_exhausted_edits() {
     );
     assert_eq!(book.to_json(), before);
 }
+
+#[test]
+fn monetary_text_arithmetic_survives_xlsx_save() {
+    let mut book = Spreadsheet::new();
+    book.add_sheet("Invoices").unwrap();
+    book.edit(
+        &[
+            (1, 0, 1, "'$1250"),
+            (1, 1, 1, "'35"),
+            (
+                0,
+                0,
+                1,
+                "=IFERROR(--Invoices!B1,0)+IFERROR(--Invoices!B2,0)",
+            ),
+            (0, 1, 1, "=--Invoices!B1"),
+            (0, 2, 1, "=--Invoices!B2"),
+        ],
+        LIMIT,
+    )
+    .unwrap();
+    let imported = Spreadsheet::import_xlsx(&book.export_xlsx(LIMIT).unwrap(), LIMIT).unwrap();
+    let saved = Spreadsheet::import_xlsx(&imported.export_xlsx(LIMIT).unwrap(), LIMIT).unwrap();
+    for (row, expected) in [(0, 1285.), (1, 1250.), (2, 35.)] {
+        assert!(
+            matches!(saved.cell(0, row, 1).unwrap().value, Some(Value::Number(n)) if n == expected),
+            "row {row}: {}",
+            saved.display(0, row, 1, LIMIT).unwrap()
+        );
+    }
+    for (formula, expected) in [
+        ("=--\"$1,250.50\"", "1250.5"),
+        ("=--\"($1,250.50)\"", "-1250.5"),
+        ("=\"$5\"+2", "7"),
+        ("=2*\"$5\"", "10"),
+        ("=\"$5\"-2", "3"),
+        ("=\"$5\"/2", "2.5"),
+        ("=\"$5\"^2", "25"),
+        ("=\"$5\"%", "5.00%"),
+        ("=SUM(--{\"$5\",\"$10\"})", "15"),
+        ("=SUM({\"$5\",\"$10\"}*2)", "30"),
+        ("=--\" $-5 \"", "-5"),
+        ("=--\"$\"", "#VALUE!"),
+        ("=--\"$$5\"", "#VALUE!"),
+        ("=--\"$1e309\"", "#VALUE!"),
+        ("=--\"$oops\"", "#VALUE!"),
+        ("=--\"$1,25\"", "#VALUE!"),
+        ("=--\"TRUE\"", "#VALUE!"),
+        ("=SUM(Invoices!B1:B2)", "0"),
+        ("=Invoices!B1=1250", "FALSE"),
+    ] {
+        book.edit(&[(0, 0, 0, formula)], LIMIT).unwrap();
+        assert_eq!(book.display(0, 0, 0, LIMIT).unwrap(), expected, "{formula}");
+    }
+}
+
+#[test]
+fn imported_monetary_text_keeps_reconciliation_total_on_save() {
+    let imported =
+        Spreadsheet::import_xlsx(include_bytes!("fixtures/monetary-text.xlsx"), LIMIT).unwrap();
+    let saved = Spreadsheet::import_xlsx(&imported.export_xlsx(LIMIT).unwrap(), LIMIT).unwrap();
+    for (row, expected) in [(0, 1285.), (1, 1250.), (2, 35.)] {
+        assert!(
+            matches!(saved.cell(1, row, 1).unwrap().value, Some(Value::Number(n)) if n == expected),
+            "row {row}: {}",
+            saved.display(1, row, 1, LIMIT).unwrap()
+        );
+    }
+    assert!(
+        matches!(saved.cell(0, 0, 1).unwrap().value.as_ref(), Some(Value::Text(s)) if s == "$1250")
+    );
+}

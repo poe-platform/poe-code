@@ -186,15 +186,26 @@ export function* recalculateWorkbookSteps(input: Workbook, context: CapabilityCo
     }
     return { kind: "matrix", rows };
   }
+  function monetaryOperand(value: CellValue): CellValue {
+    if (value.kind !== "string" || !value.value.includes("$")) return value;
+    const number = matchNumber(value.value, { context, book, tick });
+    return typeof number === "number" ? numericResult(number) : error("#VALUE!");
+  }
   function mapBinary(op: string, a: Value, b: Value, position: ParsePosition, array: boolean): Value {
     const admission = { tick, maximum: context.limits.outputBytes };
-    if (!array || a.kind !== "range" && a.kind !== "matrix" && b.kind !== "range" && b.kind !== "matrix") return binary(op, scalar(a, position), scalar(b, position), admission);
+    const apply = (left: CellValue, right: CellValue) => {
+      if (["+", "-", "*", "/", "^"].includes(op)) {
+        left = monetaryOperand(left); right = monetaryOperand(right);
+      }
+      return binary(op, left, right, admission);
+    };
+    if (!array || a.kind !== "range" && a.kind !== "matrix" && b.kind !== "range" && b.kind !== "matrix") return apply(scalar(a, position), scalar(b, position));
     const x = matrix(a), y = matrix(b);
     const dimension = (a: number, b: number) => a === 1 ? b : b === 1 ? a : Math.min(a, b);
     const rows = dimension(x.rows.length, y.rows.length), columns = dimension(x.rows[0]?.length ?? 0, y.rows[0]?.length ?? 0);
     if (rows * columns > context.limits.cells) throw new SsconvertError("resource-limit", "ssconvert calculation array limit exceeded");
     const at = (v: Matrix, r: number, c: number) => v.rows[v.rows.length === 1 ? 0 : r]?.[(v.rows[0]?.length ?? 0) === 1 ? 0 : c] ?? error("#N/A");
-    return { kind: "matrix", rows: Array.from({ length: rows }, (_, r) => Array.from({ length: columns }, (_, c) => { tick(); return binary(op, at(x, r, c), at(y, r, c), admission); })) };
+    return { kind: "matrix", rows: Array.from({ length: rows }, (_, r) => Array.from({ length: columns }, (_, c) => { tick(); return apply(at(x, r, c), at(y, r, c)); })) };
   }
   function evaluate(node: FormulaNode, position: ParsePosition, array = false, names = new Set<object>(), wantReference = true, aggregate = false): Value {
     tick();
@@ -230,7 +241,7 @@ export function* recalculateWorkbookSteps(input: Workbook, context: CapabilityCo
       if (node.kind === "unary") {
         const apply = (value: CellValue) => {
           if (value.kind === "error" || node.op === "+") return value;
-          const n = numeric(value); return n === undefined ? error("#VALUE!") : numericResult(node.op === "-" ? -n : n / 100);
+          const n = numeric(monetaryOperand(value)); return n === undefined ? error("#VALUE!") : numericResult(node.op === "-" ? -n : n / 100);
         };
         const v = evaluate(node.child, position, array, names);
         return array && (v.kind === "range" || v.kind === "matrix") ? { kind: "matrix", rows: matrix(v).rows.map(row => row.map(apply)) } : apply(scalar(v, position));
@@ -276,7 +287,7 @@ export function* recalculateWorkbookSteps(input: Workbook, context: CapabilityCo
         if (!array || a.kind !== "range" && a.kind !== "matrix") {
           const left = scalar(a, position);
           if (left.kind === "error") return left;
-          if (["+", "-", "*", "/", "^"].includes(node.op) && numeric(left) === undefined) return error("#VALUE!");
+          if (["+", "-", "*", "/", "^"].includes(node.op) && numeric(monetaryOperand(left)) === undefined) return error("#VALUE!");
         }
         return mapBinary(node.op, a, evaluate(node.right, position, array, names), position, array);
       }

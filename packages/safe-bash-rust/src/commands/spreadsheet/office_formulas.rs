@@ -1860,6 +1860,21 @@ impl<'a> Calculation<'a> {
             value => Some(vec![vec![value]]),
         }
     }
+    fn monetary_operand(&mut self, value: Value) -> Option<Value> {
+        if let Value::Text(text) | Value::UninternedText(text) = &value {
+            self.work = self.work.checked_sub(text.len())?;
+            if text.contains('$') {
+                return number_text::calculate(
+                    "VALUE",
+                    &[&value],
+                    self.book.date1904,
+                    false,
+                    &mut self.work,
+                );
+            }
+        }
+        Some(value)
+    }
     fn binary(&mut self, op: &str, mut a: Value, mut b: Value) -> Option<Value> {
         if matches!(op, "=" | "<>" | "<" | ">" | "<=" | ">=") {
             use std::cmp::Ordering;
@@ -1968,6 +1983,8 @@ impl<'a> Calculation<'a> {
             text.push_str(&right);
             Some(Value::Text(text))
         } else {
+            let a = self.monetary_operand(a)?;
+            let b = self.monetary_operand(b)?;
             Some(binary(op, a, b))
         }
     }
@@ -2110,7 +2127,11 @@ impl<'a> Calculation<'a> {
                     for row in &mut rows {
                         for value in row {
                             self.tick(depth)?;
-                            *value = unary(*op, std::mem::replace(value, Value::Blank));
+                            let mut operand = std::mem::replace(value, Value::Blank);
+                            if *op != b'+' {
+                                operand = self.monetary_operand(operand)?;
+                            }
+                            *value = unary(*op, operand);
                         }
                     }
                     return Some(Value::Matrix(rows));
@@ -2122,6 +2143,11 @@ impl<'a> Calculation<'a> {
                 };
                 let value = self.implicit_invalid_range(child, value, pos)?;
                 let value = self.scalar(value, pos, depth + 1)?;
+                let value = if *op == b'+' {
+                    value
+                } else {
+                    self.monetary_operand(value)?
+                };
                 self.result_format = format;
                 self.previous_format = self.result_format;
                 Some(unary(*op, value))

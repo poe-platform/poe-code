@@ -22851,6 +22851,11 @@ fn cmd_sqlite3(args: &[String], stdin: &str, cwd: &str, fs: &dyn SafeBashFs) -> 
                             },
                         );
                     }
+                } else {
+                    errors.push_str(&format!("Error: cannot open \"{}\"\n", pos_parts[0]));
+                    if bail {
+                        break;
+                    }
                 }
             }
             continue;

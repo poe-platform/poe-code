@@ -57,7 +57,7 @@ fn basenc_reports_partial_invalid_input_and_requires_an_encoding() {
         ("printf F | basenc --base16 -d", "", 1),
         ("printf 0110000 | basenc --base2msbf -d", "", 1),
         ("printf '#####' | basenc --z85 -d", "", 1),
-        ("printf hello | basenc --z85 -w0", "xK#0@", 1),
+        ("printf hello | basenc --z85 -w0", "", 1),
         ("printf abc | basenc --base16 -w3", "616\n263\n", 0),
         ("printf ab | basenc --base16 --base64 -w0", "YWI=", 0),
     ] {
@@ -65,6 +65,40 @@ fn basenc_reports_partial_invalid_input_and_requires_an_encoding() {
         let result = shell.exec(&format!("set -o pipefail; {script}")).unwrap();
         assert_eq!(result.exit_code, status, "{script}: {result:?}");
         assert_eq!(result.stdout, stdout, "{script}");
+    }
+}
+
+#[test]
+fn z85_rejects_incomplete_final_blocks_without_emitting_them() {
+    let (mut shell, fs) = Shell::with_memory_fs();
+    for size in [4, 5, 30719, 30720, 30721, 30724, 61439, 61440, 61441] {
+        fs.write_file("/data", &vec![b'a'; size]).unwrap();
+        for wrap in [0, 1, 76] {
+            let result = shell.exec(&format!("basenc --z85 -w{wrap} /data")).unwrap();
+            let valid = size % 4 == 0;
+            let encoded_bytes = if valid { size } else { size / 30720 * 30720 };
+            let encoded = "vprOM".repeat(encoded_bytes / 4);
+            let expected = if wrap == 0 {
+                encoded
+            } else {
+                let mut wrapped = encoded
+                    .as_bytes()
+                    .chunks(wrap)
+                    .map(|line| std::str::from_utf8(line).unwrap())
+                    .collect::<Vec<_>>()
+                    .join("\n");
+                if valid && !wrapped.is_empty() {
+                    wrapped.push('\n');
+                }
+                wrapped
+            };
+            assert_eq!(
+                result.exit_code,
+                if valid { 0 } else { 1 },
+                "size={size}, wrap={wrap}"
+            );
+            assert_eq!(result.stdout, expected, "size={size}, wrap={wrap}");
+        }
     }
 }
 

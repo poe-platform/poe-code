@@ -1,7 +1,7 @@
 import { PublicDiagnostic } from "safe-bash-contracts/diagnostics";
 import type { CommandContext } from "safe-bash-contracts";
 import { output } from "safe-bash-io-engine/internal";
-import { sources } from "./shared.js";
+import { rows, sources } from "./shared.js";
 
 const symbols = "0123456789abcdefghijklmnopqrstuvwxyzABCDEFGHIJKLMNOPQRSTUVWXYZ.-:+=^!/*?&<>()[]{}@%$#";
 
@@ -12,10 +12,14 @@ export async function z85(context: CommandContext, files: readonly string[], dec
   const buffer = new Uint8Array(16384);
   let length = 0;
   const emit = (byte: number): void => {
+    if (!decode && wrap && column === wrap) { buffer[length++] = 10; column = 0; }
     buffer[length++] = byte;
-    if (!decode && wrap && ++column === wrap) { buffer[length++] = 10; column = 0; }
+    if (!decode) column++;
   };
-  for await (const chunk of sources(context, files, maxInputBytes)) {
+  const source = sources(context, files, maxInputBytes);
+  // GNU validates each 30 KiB input block before publishing its encoding.
+  for await (const chunk of decode ? source : rows(source, 30720)) {
+    if (!decode && chunk.length % 4) throw new PublicDiagnostic("invalid input (length must be multiple of 4 characters)");
     for (const byte of chunk) {
       if (decode) {
         if (byte === 10 || byte === 13) continue;

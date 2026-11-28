@@ -1474,6 +1474,11 @@ pub(super) fn run_base_cmd(
             writable
         };
         if encoding == "z85" {
+            if !decode && !data.len().is_multiple_of(4) {
+                valid = false;
+                invalid_length = true;
+                return false;
+            }
             for &byte in data {
                 if decode {
                     if matches!(byte, b'\n' | b'\r') {
@@ -1501,14 +1506,14 @@ pub(super) fn run_base_cmd(
                     } else {
                         let mut divisor = 85u64.pow(4);
                         for _ in 0..5 {
-                            bytes.push(alphabet[(z85_value / divisor) as usize]);
-                            z85_value %= divisor;
-                            divisor /= 85;
-                            column += 1;
                             if wrap_cols != 0 && column == wrap_cols {
                                 bytes.push(b'\n');
                                 column = 0;
                             }
+                            bytes.push(alphabet[(z85_value / divisor) as usize]);
+                            z85_value %= divisor;
+                            divisor /= 85;
+                            column += 1;
                         }
                     }
                     z85_value = 0;
@@ -1584,11 +1589,29 @@ pub(super) fn run_base_cmd(
         flush(&mut bytes) && valid
     };
     let mut stopped = false;
+    // GNU validates each 30 KiB input block before publishing its encoding.
+    let mut z85_block = Vec::new();
     let mut feed = |chunk: &[u8]| -> Result<bool, String> {
         left = left
             .checked_sub(chunk.len())
             .ok_or_else(|| fs.limit_error("maxInputBytes", limit))?;
-        stopped = !chunk.chunks(8192).all(|part| convert(part, false));
+        if encoding == "z85" && !decode {
+            let mut remaining = chunk;
+            while !remaining.is_empty() {
+                let size = remaining.len().min(30720 - z85_block.len());
+                z85_block.extend_from_slice(&remaining[..size]);
+                remaining = &remaining[size..];
+                if z85_block.len() == 30720 {
+                    stopped = !convert(&z85_block, false);
+                    z85_block.clear();
+                    if stopped {
+                        break;
+                    }
+                }
+            }
+        } else {
+            stopped = !chunk.chunks(8192).all(|part| convert(part, false));
+        }
         Ok(!stopped)
     };
     let read = if files.first().is_none_or(|f| f == "-") {
@@ -1625,7 +1648,7 @@ pub(super) fn run_base_cmd(
             .map_err(|e| super::coreutils::stream_file_error(e, "readStream", &path))
     };
     if read.is_ok() && !stopped {
-        convert(&[], true);
+        convert(&z85_block, true);
     }
     if writable
         && let Some(message) = read.err().or_else(|| {

@@ -18,6 +18,8 @@ test("Rust basenc encodes binary data and accepts lowercase hex without a bridge
     }
     const hex = await shell.exec("printf 'fF00aB' | basenc --base16 -d | basenc --base16 -w0");
     assert.deepEqual([hex.exitCode, hex.stdout, hex.stderr], [0, "FF00AB", ""]);
+    const incomplete = await shell.exec("printf hello | basenc --z85 -w0");
+    assert.deepEqual([incomplete.exitCode, incomplete.stdout, incomplete.stderr], [1, "", "basenc: invalid input (length must be multiple of 4 characters)\n"]);
     assert.equal(shell._companion, null);
   } finally {await shell.dispose();}
 });

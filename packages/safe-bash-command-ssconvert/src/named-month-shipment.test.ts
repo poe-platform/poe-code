@@ -8,17 +8,15 @@ import { xlsxFormat } from "./formats/xlsx.js";
 import type { CapabilityContext } from "./contracts.js";
 
 const context: CapabilityContext = {
-  signal: new AbortController().signal,
+  signal: new AbortController().signal, own() {},
   environment: { env: {}, locale: "C", timezone: "UTC" },
-  limits: { inputBytes: 1000000, outputBytes: 1000000, cells: 100, sheets: 10, operations: 10000 },
-  own() {}
+  limits: { inputBytes: 1000000, outputBytes: 1000000, cells: 100, sheets: 10, operations: 10000 }
 };
 
-it("retains the November shipment when its promised date uses an English month name", async () => {
+it("retains the November shipment when recalculating a promised date stored as text", async () => {
   const fs = new MemoryFileSystem();
   await fs.writeFile("/input.xlsx", new Uint8Array(await readFile(new URL("./fixtures/named-month-shipment.xlsx", import.meta.url))));
-  const errors: string[] = [];
-  const cleanups: (() => void | Promise<void>)[] = [];
+  const errors: string[] = [], cleanups: (() => void | Promise<void>)[] = [];
   try {
     const result = await createSsconvertCommand({ formats: [xlsxFormat] }).execute({
       command: "ssconvert", cwd: "/", env: {}, fs,
@@ -33,7 +31,7 @@ it("retains the November shipment when its promised date uses an English month n
     for (const [row, value] of [46354, 4250, 46354].entries()) expect(report.cells.find(cell => cell.row === row && cell.column === 1)).toMatchObject({
       value: { kind: "number", value }, cachedResult: { kind: "number", value }
     });
-  } finally {
-    for (const cleanup of cleanups.reverse()) await cleanup();
-  }
+    expect(output.sheets.find(sheet => sheet.name === "Invoices")!.cells.find(cell => cell.row === 0 && cell.column === 1)?.value)
+      .toEqual({ kind: "string", value: "28-Nov-2026" });
+  } finally { for (const cleanup of cleanups.reverse()) await cleanup(); }
 });

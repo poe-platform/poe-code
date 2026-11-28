@@ -70,52 +70,42 @@ function width(name: string, source: string, host: FunctionHost): CellValue {
   }
   return boundedText(result, host);
 }
-const englishMonths = ["january", "february", "march", "april", "may", "june", "july", "august", "september", "october", "november", "december"];
-// Released number-match.c recognizes numeric/named-month dates, clock and elapsed times.
+// Recognize numeric and English month-name dates, clock and elapsed times.
 function temporalNumber(source: string, host: Pick<FunctionHost, "context" | "book" | "tick">, dateAllowed = true): number | undefined {
   const digitString = (text: string) => !!text && Array.from(text).every(c => { host.tick(); return c >= "0" && c <= "9"; });
   let text = source.trim(), sign = 1;
-  // Scan three calendar fields, leaving a trailing clock for format_match_time.
-  const parts: string[] = []; let position = 0, commaSeparator = false;
+  // Each date separator is independent in re_yyyymmdd3/re_mmddyyyy. Scan
+  // the date prefix so a trailing clock uses format_match_time rules.
+  const parts: string[] = []; let position = 0, namedSeparator = false;
   for (let index = 0; index < 3; index++) {
     const start = position;
     while (position < text.length) {
-      const c = text[position]!;
+      host.tick(); const c = text[position]!;
       if (!(c >= "0" && c <= "9" || c >= "A" && c <= "Z" || c >= "a" && c <= "z")) break;
-      host.tick(); position++;
+      position++;
     }
     parts.push(text.slice(start, position));
-    if (index < 2) {
-      const end = position;
-      while (text[position] === " ") { host.tick(); position++; }
-      if (text[position] === ",") commaSeparator = true;
-      if ("-/.,".includes(text[position] ?? "\0")) position++;
-      while (text[position] === " ") { host.tick(); position++; }
-      if (position === end) break;
-    }
+    if (index === 2) break;
+    const separator = text[position] ?? "\0";
+    if ("-/.,".includes(separator)) position++;
+    else if (separator !== " ") break;
+    if (separator === "," || separator === " ") namedSeparator = true;
+    while (text[position] === " ") { host.tick(); position++; }
   }
-  // Normalize only a complete English month name or its three-letter abbreviation.
-  // The numeric path below retains calendar validation, year cutoffs and epochs.
   if (dateAllowed && parts.length === 3) {
-    const monthIndex = parts.findIndex(part => englishMonths.some(month => part.toLowerCase() === month || part.toLowerCase() === month.slice(0, 3)));
-    if (commaSeparator && monthIndex !== 0 && monthIndex !== 1) return undefined;
-    if (monthIndex === 0 || monthIndex === 1) {
-      const month = englishMonths.findIndex(month => parts[monthIndex]!.toLowerCase() === month || parts[monthIndex]!.toLowerCase() === month.slice(0, 3)) + 1;
-      if (monthIndex === 0) parts[0] = String(month);
-      else if (parts[0]!.length === 4) parts[1] = String(month);
-      else { parts[1] = parts[0]!; parts[0] = String(month); }
-    }
-  }
-  if (dateAllowed && parts.length === 3 && parts.every(digitString)) {
-    const yearFirst = parts[0]!.length === 4;
+    const yearFirst = parts[0]!.length === 4 && digitString(parts[0]!);
     const yearText = parts[yearFirst ? 0 : 2]!;
     let year = Number(yearText);
-    const monthText = parts[yearFirst ? 1 : 0]!, dayText = parts[yearFirst ? 2 : 1]!;
-    const month = Number(monthText), day = Number(dayText);
+    const monthIndex = yearFirst || !digitString(parts[1]!) ? 1 : 0;
+    const monthText = parts[monthIndex]!, dayText = parts[yearFirst ? 2 : 1 - monthIndex]!;
+    const monthName = monthText.toLowerCase();
+    const namedMonth = formattingLocale("C").months.findIndex(name => name.toLowerCase() === monthName || name.slice(0, 3).toLowerCase() === monthName) + 1;
+    if (!digitString(yearText) || !digitString(dayText) || (!namedMonth && (namedSeparator || !digitString(monthText) || monthText.length > 2))) return undefined;
+    const month = namedMonth || Number(monthText), day = Number(dayText);
     if (yearFirst && year < 1582) return undefined;
     if (year <= 29) year += 2000;
     else if (year <= 99) year += 1900;
-    if (year < 1582 || year > 9999 || yearText.length > 4 || monthText.length > 2 || dayText.length > 2) return undefined;
+    if (year < 1582 || year > 9999 || yearText.length > 4 || dayText.length > 2) return undefined;
     const date = new Date(Date.UTC(year!, month! - 1, day!));
     if (date.getUTCFullYear() !== year || date.getUTCMonth() !== month! - 1 || date.getUTCDate() !== day) return undefined;
     const use1904 = host.book.dateSystem === "1904";
@@ -172,7 +162,8 @@ export function matchNumber(source: string, host: Pick<FunctionHost, "context" |
   const parts = text.split(separator);
   if (parts.length > 2) return allowTemporal && locale.decimal === "." ? temporalNumber(source, host) : undefined;
   const integral = parts[0]!.split(grouping);
-  if (integral.length > 1 && (integral[0]!.length > 4 || integral.slice(1).some(part => part.length !== 3))) return allowTemporal && locale.decimal === "." ? temporalNumber(source, host) : undefined;
+  if (integral.length > 1 && (integral[0]!.length > 4 || integral.slice(1).some(part => part.length !== 3)))
+    return allowTemporal && locale.decimal === "." ? temporalNumber(source, host) : undefined;
   text = integral.join("") + (parts.length === 2 ? "." + parts[1] : "");
   const n = numericText(text);
   if (n !== undefined) return n * sign;

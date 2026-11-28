@@ -3630,16 +3630,45 @@ pub fn execute_git_cli_with_input(
         }
         "apply" => {
             let reverse = sub_args.contains(&"-R") || sub_args.contains(&"--reverse");
-            let patch_text = if let Some(&patch_arg) = positionals.last().filter(|arg| **arg != "-") {
-                let Some(text) = fs.read_str(&absolute_path(&effective_cwd, patch_arg)) else {
-                    return CliResult::err(128, format!("fatal: can't open patch '{patch_arg}'\n"));
-                };
-                text
-            } else { stdin_text.to_string() };
-            match apply_unified_patch(fs, &repo_root, &patch_text, reverse, sub_args) {
-                Ok(patch) => CliResult::ok(patch.output),
-                Err(msg) => CliResult::err(1, format!("error: {msg}\n")),
+            let mut patch_args = Vec::new();
+            let mut args = sub_args.iter().copied();
+            while let Some(arg) = args.next() {
+                if arg == "--" {
+                    patch_args.extend(args);
+                    break;
+                }
+                if matches!(arg, "--directory" | "--include" | "--exclude" | "-p" | "-C" | "--whitespace") {
+                    args.next();
+                } else if arg == "-" || !arg.starts_with('-') {
+                    patch_args.push(arg);
+                }
             }
+            if patch_args.is_empty() {
+                patch_args.push("-");
+            }
+            let mut input = stdin_text.as_ref();
+            let mut result = CliResult::ok("");
+            for patch_arg in patch_args {
+                let patch_text = if patch_arg == "-" {
+                    std::mem::take(&mut input).to_string()
+                } else {
+                    let Some(text) = fs.read_str(&absolute_path(&effective_cwd, patch_arg)) else {
+                        result.exit_code = 128;
+                        result.stderr = format!("fatal: can't open patch '{patch_arg}'\n");
+                        return result;
+                    };
+                    text
+                };
+                match apply_unified_patch(fs, &repo_root, &patch_text, reverse, sub_args) {
+                    Ok(patch) => result.stdout.push_str(&patch.output),
+                    Err(msg) => {
+                        result.exit_code = 1;
+                        result.stderr = format!("error: {msg}\n");
+                        return result;
+                    }
+                }
+            }
+            result
         }
         "am" => {
             let Some(&patch_arg) = positionals.last() else {

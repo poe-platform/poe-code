@@ -3629,8 +3629,6 @@ pub fn execute_git_cli_with_input(
             CliResult::ok(stdout_buf)
         }
         "apply" => {
-            let check_only = sub_args.contains(&"--check");
-            let stat_only = sub_args.contains(&"--stat");
             let reverse = sub_args.contains(&"-R") || sub_args.contains(&"--reverse");
             let patch_text = if let Some(&patch_arg) = positionals.last().filter(|arg| **arg != "-") {
                 let Some(text) = fs.read_str(&absolute_path(&effective_cwd, patch_arg)) else {
@@ -3638,7 +3636,7 @@ pub fn execute_git_cli_with_input(
                 };
                 text
             } else { stdin_text.to_string() };
-            match apply_unified_patch(fs, &repo_root, &patch_text, reverse, check_only, stat_only) {
+            match apply_unified_patch(fs, &repo_root, &patch_text, reverse, sub_args) {
                 Ok(patch) => CliResult::ok(patch.output),
                 Err(msg) => CliResult::err(1, format!("error: {msg}\n")),
             }
@@ -3688,7 +3686,7 @@ pub fn execute_git_cli_with_input(
                 let body = body.join("\n");
                 let message = if body.trim().is_empty() { subject.clone() }
                     else { format!("{subject}\n\n{}", body.trim()) };
-                let patch = match apply_unified_patch(fs, &repo_root, &mail, false, false, false) {
+                let patch = match apply_unified_patch(fs, &repo_root, &mail, false, &[]) {
                     Ok(patch) => patch,
                     Err(msg) => return CliResult::err(1, format!("error: {msg}\n")),
                 };
@@ -5603,9 +5601,13 @@ fn apply_unified_patch(
     repo_root: &str,
     patch_text: &str,
     reverse: bool,
-    check_only: bool,
-    stat_only: bool,
+    options: &[&str],
 ) -> Result<AppliedPatch, String> {
+    let check_only = options.contains(&"--check");
+    let stat = options.contains(&"--stat");
+    let numstat = options.contains(&"--numstat");
+    let reporting = stat || numstat || options.contains(&"--summary");
+    let apply = options.contains(&"--apply") || (!check_only && !reporting);
     let mut paths = std::collections::BTreeSet::new();
     let mut old_path: Option<String> = None;
     let mut new_path: Option<String> = None;
@@ -5632,18 +5634,27 @@ fn apply_unified_patch(
             return Ok(());
         };
         for path in old_p.iter().chain(new_p.iter()) { paths.insert(path.clone()); }
-        if stat_only {
-            let mut changes = 0usize;
-            for h in hunks {
-                for l in h {
-                    if (l.starts_with('+') && !l.starts_with("+++"))
-                        || (l.starts_with('-') && !l.starts_with("---"))
-                    {
-                        changes += 1;
-                    }
+        if stat || numstat {
+            let mut added = 0usize;
+            let mut removed = 0usize;
+            for line in hunks.iter().flatten() {
+                if line.starts_with('+') {
+                    added += 1;
+                } else if line.starts_with('-') {
+                    removed += 1;
                 }
             }
-            stat_lines.push(format!(" {rel} | {changes}\n"));
+            if reverse {
+                std::mem::swap(&mut added, &mut removed);
+            }
+            if numstat {
+                stat_lines.push(format!("{added}\t{removed}\t{rel}\n"));
+            }
+            if stat {
+                stat_lines.push(format!(" {rel} | {}\n", added + removed));
+            }
+        }
+        if !apply && !check_only {
             return Ok(());
         }
         let full_path = join(&[repo_root, rel]);
@@ -5683,7 +5694,7 @@ fn apply_unified_patch(
                 return Err(format!("patch failed: {rel} does not match context"));
             }
         }
-        if !check_only {
+        if apply {
             let is_delete = if reverse {
                 old_p.is_none()
             } else {

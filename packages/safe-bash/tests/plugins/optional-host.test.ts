@@ -14,6 +14,8 @@ import { compileEre } from "../../src/commands/regex-execution/ere/syntax.js";
 import { prepareUtf8EreSubject } from "../../src/commands/regex-execution/ere/matcher.js";
 import { parseTomlDocument } from "safe-bash-command-yq/toml";
 import { YqLedger } from "safe-bash-command-yq/accounting";
+import { Pattern } from "safe-bash-regex-engine";
+import { Budget, ProgramError } from "safe-bash-regex-engine/text/budget";
 import { Decimal, numberText } from "../../src/commands/structured/numbers.js";
 import { utf8ByteLength, utf8Encoder, utf8Decoder, encodeBase64, decodeBase64, compareBytes } from "../../src/commands/structured/bytes.js";
 import { Shell } from "../../src/shell/shell.js";
@@ -64,8 +66,12 @@ for (const profile of [
 
 test("optional host preserves canonical helper and type identities", async () => {
   const host = await import("../../src/optional-host.js");
+  for (const [name, value] of Object.entries({ Pattern, Budget, ProgramError })) {
+    assert.equal(Reflect.get(host, name), value, name);
+    assert.equal(Object.hasOwn(core, name), false, `${name} must not enter the default barrel`);
+  }
   const expected = { PagedStorage, IntegerTable, UsageError, ByteInputBudget, inputRequirements, textOutputRequirements, decoder, diagnostic, encoder, isDefaultCommandOptions, syncCommandEvaluators, registerDefaultExecutor, registerDefaultExecutors, builtInDirectContextExecutors, latin1Text, codeOf, compareCopyIdentity, compareObservedEntries, output, pathOf, EreLedger, EreSyntaxError, EreUnsupportedError, EreProfileLimitError, compileEre, prepareUtf8EreSubject, parseTomlDocument, YqLedger, Decimal, numberText, portableTrapExtension, executeRead, jobsExtension, signalName, utf8ByteLength, utf8Encoder, utf8Decoder, encodeBase64, decodeBase64, compareBytes };
-  assert.deepEqual(Object.keys(host).sort(), Object.keys(expected).sort());
+  assert.deepEqual(Object.keys(host).sort(), [...Object.keys(expected), "Pattern", "Budget", "ProgramError"].sort());
   for (const name of Object.keys(expected) as (keyof typeof expected)[]) {
     assert.equal(host[name], expected[name], name);
   }

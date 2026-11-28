@@ -106,6 +106,19 @@ function fixture() {
 }
 
 describe("optional-owned compiled graph", () => {
+  it("routes yq substitution regex bindings through the canonical optional host", async () => {
+    const { volume, options } = fixture();
+    const imports = 'import { Pattern } from "safe-bash-regex-engine";\nimport { Budget, ProgramError } from "safe-bash-regex-engine/text/budget";\n';
+    for (const file of ["helper.js", "index.d.ts"]) {
+      volume.writeFileSync(core + "/dist/commands/yes/" + file, imports);
+    }
+    await expect(buildOptionalPackage(options)).resolves.toMatchObject({ status: 0 });
+    for (const file of ["helper.js", "index.d.ts"]) {
+      expect(volume.readFileSync(optional + "/dist/opt-in/commands/yes/" + file, "utf8").toString())
+        .toBe('import { Pattern } from "@poe-platform/safe-bash/optional-host";\nimport { Budget, ProgramError } from "@poe-platform/safe-bash/optional-host";\n');
+    }
+  });
+
   it("retains declared extension entrypoints forwarded through core", async () => {
     const { volume, options } = fixture();
     const manifest = JSON.parse(volume.readFileSync(core + "/package.json", "utf8").toString());

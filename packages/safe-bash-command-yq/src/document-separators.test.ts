@@ -13,6 +13,15 @@ for (const [input, args, expected] of [
   ["a: 1\n---\na: 2\n", ["select(.a == 2) | (.a, .a)"], "2\n2\n"],
   ["a: 1\n---\na: 2\n", ["[.a]"], "- 1\n- 2\n"],
   ["a: 1\n---\na: 2\n", ["eval-all", ".a, .a"], "1\n---\n2\n---\n1\n---\n2\n"],
+  ["a: 1\n---\na: 2\n", [".a + 1"], "2\n---\n3\n"],
+  ["a: 1\n---\na: 2\n", ["eval-all", ".a + 1"], "2\n2\n---\n3\n3\n"],
+  ["a: 1\n---\na: 2\n", [".a | [.]"], "- 1\n---\n- 2\n"],
+  ["a: 1\n---\na: 2\n", ["eval-all", ".a | [.]"], "- 1\n---\n- 2\n"],
+  ["a: 1\n---\na: 2\n", [".a | type"], "!!int\n---\n!!int\n"],
+  ["a: 1\n---\na: 2\n", ['{"a": .a}'], "a: 1\n---\na: 2\n"],
+  ["a: 1\n---\na: 2\n", ["eval-all", "select(documentIndex == 1) | [.a], 0"], "- 2\n0\n0\n"],
+  ["a: 1\n---\na: 2\n", ["eval-all", "select(documentIndex == 1) | .a, 0"], "2\n---\n0\n0\n"],
+  ["a: 1\n---\na: 2\n", ["eval-all", "documentIndex + 1"], "1\n1\n2\n2\n"],
 ] as const) test(`yq retains source document boundaries for ${args.join(" ")}`, async () => {
   let stdout = "", stderr = "";
   const result = await createYqCommand().execute({

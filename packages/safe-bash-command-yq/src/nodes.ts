@@ -14,6 +14,7 @@ export interface NativeDocument {
 export interface Candidate {
   node: Node;
   document: NativeDocument;
+  outputOrigin?: { fileIndex: number; documentIndex: number };
   isDerived?: boolean;
   isDocumentRoot?: true;
   parent?: YAMLMap | YAMLSeq;

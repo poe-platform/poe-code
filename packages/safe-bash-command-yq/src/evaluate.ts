@@ -124,6 +124,7 @@ export class Evaluator {
   child(node: Node, parent: Candidate, collection?: YAMLMap | YAMLSeq, slot?: number): Candidate {
     this.work.node();
     return { node, document: parent.document, isDerived: collection === undefined || parent.isDerived === true,
+      ...(parent.outputOrigin ? { outputOrigin: parent.outputOrigin } : {}),
       ...(collection === undefined ? {} : { parent: collection, slot: slot! }),
       ...(collection === undefined ? parent.ancestry ? { ancestry: parent.ancestry } : {} : {
         ancestry: { parent, key: this.yaml.isMap(collection) ? collection.items[slot!]!.key as Node : slot! },
@@ -626,7 +627,7 @@ export class Evaluator {
     if (expression.kind === "literal") return inputs.map(input => {
       const node = scalar(yaml, this.work, expression.value, typeof expression.value === "number");
       if (yaml.isScalar(node) && expression.source !== undefined) node.source = expression.source;
-      return this.child(node, input);
+      return { ...this.child(node, input), outputOrigin: { fileIndex: 0, documentIndex: 0 } };
     });
     if (expression.kind === "interpolate") {
       const output: Candidate[] = [];
@@ -735,7 +736,9 @@ export class Evaluator {
         if (expression.body) for (const input of group) {
           for (const candidate of await next(expression.body, [input], false)) node.items.push(await cloneNode(candidate.node, yaml, this.work));
         }
-        output.push(this.child(node, group[0]!));
+        const candidate = this.child(node, group[0]!);
+        if (group[0]!.isDocumentRoot) candidate.outputOrigin = { fileIndex: 0, documentIndex: 0 };
+        output.push(candidate);
       }
       return output;
     }
@@ -1248,7 +1251,9 @@ export class Evaluator {
         else if (yaml.isSeq(base.node)) base.node.items.forEach((_, index) => node.items.push(scalar(yaml, this.work, BigInt(index))));
         output.push(this.child(node, input)); continue;
       } else if (name === "style") result = yaml.isScalar(base.node) ? base.node.type === "QUOTE_SINGLE" ? "single" : base.node.type === "QUOTE_DOUBLE" ? "double" : base.node.type === "BLOCK_FOLDED" ? "folded" : base.node.type === "BLOCK_LITERAL" ? "literal" : "" : yaml.isCollection(base.node) && base.node.flow ? "flow" : "";
-      output.push(this.child(scalar(yaml, this.work, result), input));
+      const candidate = this.child(scalar(yaml, this.work, result), input);
+      if (["documentIndex", "document_index", "di", "fileIndex", "file_index", "fi", "filename"].includes(name)) candidate.outputOrigin = { fileIndex: 0, documentIndex: 0 };
+      output.push(candidate);
     }
     return output;
   }

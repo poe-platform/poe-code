@@ -536,6 +536,50 @@ pub(super) fn retain(
                 &mut imported.remaining,
             )?);
         let sheet = &mut imported.sheets[index];
+        // Imported sheets without labels must also stay blank when printed.
+        sheet.empty_headers = true;
+        if let Some(header) = elements(&nodes, "headerFooter").first() {
+            let labels = super::super::model::HeaderFooter {
+                odd_header: child(header, "oddHeader").map(super::text),
+                odd_footer: child(header, "oddFooter").map(super::text),
+                even_header: child(header, "evenHeader").map(super::text),
+                even_footer: child(header, "evenFooter").map(super::text),
+                first_header: child(header, "firstHeader").map(super::text),
+                first_footer: child(header, "firstFooter").map(super::text),
+                different_first: attr(header, "differentFirst")
+                    .map(|_| flag(header, "differentFirst")),
+                different_odd_even: attr(header, "differentOddEven")
+                    .map(|_| flag(header, "differentOddEven")),
+                scale_with_doc: attr(header, "scaleWithDoc").map(|_| flag(header, "scaleWithDoc")),
+                align_with_margins: attr(header, "alignWithMargins")
+                    .map(|_| flag(header, "alignWithMargins")),
+            };
+            imported.remaining = imported
+                .remaining
+                .checked_sub(
+                    256 + [
+                        &labels.odd_header,
+                        &labels.odd_footer,
+                        &labels.even_header,
+                        &labels.even_footer,
+                        &labels.first_header,
+                        &labels.first_footer,
+                    ]
+                    .into_iter()
+                    .flatten()
+                    .map(String::len)
+                    .sum::<usize>(),
+                )
+                .ok_or(LIMIT)?;
+            sheet.header_footer = Some(labels);
+        }
+        if let Some(margins) = elements(&nodes, "pageMargins").first() {
+            sheet.print.margins = Some(
+                ["left", "right", "top", "bottom"].map(|key| number(margins, key).map(|n| n * 72.)),
+            );
+            sheet.print.header_margin = number(margins, "header");
+            sheet.print.footer_margin = number(margins, "footer");
+        }
         sheet.filter = auto_filter(&nodes, &differential, &mut imported.remaining)?;
         if let Some(format) = elements(&nodes, "sheetFormatPr").first() {
             sheet.default_row_height = number(format, "defaultRowHeight").filter(|n| *n > 0.);

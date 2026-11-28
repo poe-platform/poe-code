@@ -177,6 +177,8 @@ pub enum Scale {
 pub struct Print {
     pub orientation: Option<&'static str>,
     pub margins: Option<[Option<f64>; 4]>,
+    pub header_margin: Option<f64>,
+    pub footer_margin: Option<f64>,
     pub scale: Option<Scale>,
 }
 pub struct Filter {
@@ -311,7 +313,21 @@ pub struct Hyperlink {
     pub display: Option<String>,
     pub tooltip: Option<String>,
 }
+#[derive(Default)]
+pub struct HeaderFooter {
+    pub odd_header: Option<String>,
+    pub odd_footer: Option<String>,
+    pub even_header: Option<String>,
+    pub even_footer: Option<String>,
+    pub first_header: Option<String>,
+    pub first_footer: Option<String>,
+    pub different_first: Option<bool>,
+    pub different_odd_even: Option<bool>,
+    pub scale_with_doc: Option<bool>,
+    pub align_with_margins: Option<bool>,
+}
 pub struct Sheet<S> {
+    pub header_footer: Option<HeaderFooter>,
     pub hyperlinks: Vec<Hyperlink>,
     pub validations: Vec<super::validation::DataValidation>,
     pub name: S,
@@ -1003,11 +1019,58 @@ pub(in crate::commands) fn write_cells(
         } else {
             String::new()
         };
-        let header = if sh.empty_headers {
-            "<oddHeader/><oddFooter/>"
+        let mut header = String::from("<headerFooter");
+        if let Some(labels) = &sh.header_footer {
+            work = work.checked_sub(
+                512 + [
+                    &labels.odd_header,
+                    &labels.odd_footer,
+                    &labels.even_header,
+                    &labels.even_footer,
+                    &labels.first_header,
+                    &labels.first_footer,
+                ]
+                .into_iter()
+                .flatten()
+                .map(|s| s.len().saturating_mul(6))
+                .sum::<usize>(),
+            )?;
+            for (key, value) in [
+                ("differentFirst", labels.different_first),
+                ("differentOddEven", labels.different_odd_even),
+                ("scaleWithDoc", labels.scale_with_doc),
+                ("alignWithMargins", labels.align_with_margins),
+            ] {
+                if let Some(value) = value {
+                    write!(header, " {key}=\"{}\"", u8::from(value)).ok()?;
+                }
+            }
+            header.push('>');
+            for (tag, value) in [
+                ("oddHeader", &labels.odd_header),
+                ("oddFooter", &labels.odd_footer),
+                ("evenHeader", &labels.even_header),
+                ("evenFooter", &labels.even_footer),
+                ("firstHeader", &labels.first_header),
+                ("firstFooter", &labels.first_footer),
+            ] {
+                if let Some(value) = value {
+                    write!(
+                        header,
+                        "<{tag}>{}</{tag}>",
+                        xml_escape_text(value).replace('\r', "&#13;")
+                    )
+                    .ok()?;
+                }
+            }
+        } else if sh.empty_headers {
+            header.push_str("><oddHeader/><oddFooter/>");
         } else {
-            "<oddHeader>&amp;C&amp;A</oddHeader><oddFooter>&amp;CPage &amp;P</oddFooter>"
-        };
+            header.push_str(
+                "><oddHeader>&amp;C&amp;A</oddHeader><oddFooter>&amp;CPage &amp;P</oddFooter>",
+            );
+        }
+        header.push_str("</headerFooter>");
         let margins = sh.print.margins.unwrap_or([None; 4]);
         let (fit, width, height, scale) = match sh.print.scale {
             Some(Scale::Fit(w, h)) => (1, w, h, 100.),
@@ -1162,6 +1225,8 @@ pub(in crate::commands) fn write_cells(
             filter = filter,
             tables = table_parts,
             header = header,
+            header_margin = attribute_number(sh.print.header_margin.unwrap_or(1.)),
+            footer_margin = attribute_number(sh.print.footer_margin.unwrap_or(1.)),
             drawing = format!(
                 "{}{}",
                 if drawings.contains_key(&idx) {

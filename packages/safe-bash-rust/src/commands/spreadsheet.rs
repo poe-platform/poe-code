@@ -218,7 +218,7 @@ mod editor_tables;
 mod wildcard;
 pub use model::{
     ArrayFormula, Axis, CalculatedColumn, ColorFilter, DynamicFilter, Filter, FilterField,
-    Hyperlink, NamedExpression, Sheet, Style, Table, TableStyle, TopFilter, TypedCell, Value,
+    HeaderFooter, Hyperlink, NamedExpression, Sheet, Style, Table, TableStyle, TopFilter, TypedCell, Value,
     Workbook as WorkbookOptions,
 };
 

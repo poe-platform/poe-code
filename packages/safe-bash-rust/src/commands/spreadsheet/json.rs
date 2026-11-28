@@ -348,7 +348,21 @@ structure!(Comment {
     author,
     runs
 });
+structure!(HeaderFooter {
+    odd_header,
+    odd_footer,
+    even_header,
+    even_footer,
+    first_header,
+    first_footer,
+    different_first,
+    different_odd_even,
+    scale_with_doc,
+    align_with_margins
+});
 structure!(Print {
+    header_margin,
+    footer_margin,
     orientation,
     margins,
     scale
@@ -548,6 +562,7 @@ impl Sheet<String> {
                 },
             ),
             ("empty_headers", self.empty_headers.json()),
+            ("header_footer", self.header_footer.json()),
             ("default_row_height", self.default_row_height.json()),
             ("default_column_width", self.default_column_width.json()),
             ("frozen_rows", self.frozen_rows.json()),
@@ -592,6 +607,7 @@ impl Sheet<String> {
                 .transpose()?
                 .unwrap_or_default(),
             empty_headers: Codec::read(v.get("empty_headers").unwrap_or(&Json::Null))?,
+            header_footer: Codec::read(v.get("header_footer").unwrap_or(&Json::Null))?,
             default_row_height: Codec::read(v.get("default_row_height").unwrap_or(&Json::Null))?,
             default_column_width: Codec::read(
                 v.get("default_column_width").unwrap_or(&Json::Null),

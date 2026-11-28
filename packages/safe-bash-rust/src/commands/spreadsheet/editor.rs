@@ -88,6 +88,7 @@ impl Spreadsheet {
             validations: Vec::new(),
             hyperlinks: Vec::new(),
             empty_headers: false,
+            header_footer: None,
             default_row_height: Some(21.),
             default_column_width: Some(90.),
         });

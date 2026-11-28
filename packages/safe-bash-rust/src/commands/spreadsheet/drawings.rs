@@ -15,11 +15,14 @@ const LIMIT: &str = "Chart exceeds its work limit";
 mod anchor_api;
 #[path = "drawing_objects.rs"]
 mod objects;
+#[path = "chart_authoring.rs"]
+mod authoring;
 #[path = "drawing_anchors.rs"]
 mod anchors;
 #[path = "drawing_render.rs"]
 mod render;
 pub use anchor_api::{DrawingAnchor, DrawingMarker};
+pub use authoring::{ChartDefinition, ChartKind, ChartSeries};
 pub use render::RenderedChart;
 
 /// One worksheet drawing part and its chart relationships. Keeping the full

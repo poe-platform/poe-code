@@ -14,3 +14,7 @@ exported values and properties. The numeric-cache rules follow XlsxWriter's
 Rendering regressions additionally use the unchanged `chart_area01.xlsx`,
 `chart_doughnut01.xlsx`, `chart_scatter01.xlsx`, `chart_column02.xlsx` and
 `chart_column03.xlsx` from the same revision and directory.
+
+Chart-authoring tests port the corresponding XlsxWriter comparison cases,
+including the unchanged `chart_bar09.xlsx` and `chart_bar10.xlsx` stacked-bar
+fixtures. They compare Office XML, live SVG output, and Excel round trips.

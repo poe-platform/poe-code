@@ -10,6 +10,7 @@ mod csvstat_json;
 mod in2csv_json;
 mod jq_generator;
 mod sheet_name_fold;
+mod sqlite_rename;
 #[cfg(test)]
 mod sqlite_trigger_tests;
 #[cfg(test)]
@@ -22718,6 +22719,9 @@ fn cmd_sqlite3(args: &[String], stdin: &str, cwd: &str, fs: &dyn SafeBashFs) -> 
                             if let Some(condition) = &mut trigger.when_expr {
                                 *condition = rename_sql_trigger_row_column(condition, old_c, new_c);
                             }
+                        }
+                        for check in &mut tbl.check_exprs {
+                            *check = sqlite_rename::rename_check_column(check, old_c, new_c);
                         }
                     }
                 }

@@ -1,12 +1,20 @@
 use safe_bash_rust::{MemoryVfs, SafeBashFs, commands::archive::try_run_archive_command};
 use std::fmt::Write;
 
-fn pdf(w: f64, h: f64, rotation: u16, origin: (f64, f64), paint: &str) -> Vec<u8> {
+fn pdf(
+    w: f64,
+    h: f64,
+    rotation: u16,
+    origin: (f64, f64),
+    user_unit: Option<f64>,
+    paint: &str,
+) -> Vec<u8> {
+    let unit = user_unit.map_or(String::new(), |unit| format!("/UserUnit {unit}"));
     let objects = [
         "<< /Type /Catalog /Pages 2 0 R >>".into(),
         "<< /Type /Pages /Kids [3 0 R] /Count 1 >>".into(),
         format!(
-            "<< /Type /Page /Parent 2 0 R /MediaBox [{} {} {} {}] /Rotate {rotation} /Resources << >> /Contents 4 0 R >>",
+            "<< /Type /Page /Parent 2 0 R /MediaBox [{} {} {} {}] /Rotate {rotation} {unit} /Resources << >> /Contents 4 0 R >>",
             origin.0,
             origin.1,
             origin.0 + w,
@@ -61,6 +69,7 @@ fn pdftk_and_qpdf_keep_distinct_stamp_geometry() {
                         300.,
                         rotation,
                         if shifted { (10., 20.) } else { (0., 0.) },
+                        None,
                         "",
                     ),
                 )
@@ -72,6 +81,7 @@ fn pdftk_and_qpdf_keep_distinct_stamp_geometry() {
                         h,
                         0,
                         if shifted { (20., 20.) } else { (0., 0.) },
+                        None,
                         "1 0 0 rg 30 40 20 30 re f",
                     ),
                 )
@@ -169,6 +179,82 @@ fn pdftk_and_qpdf_keep_distinct_stamp_geometry() {
                     );
                 }
             }
+        }
+    }
+}
+
+#[test]
+fn qpdf_stamp_scales_relative_page_units_and_still_fits_the_destination() {
+    for (source_unit, target_unit, matrix, expected) in [
+        (Some(2.), Some(1.), "2 0 0 2 100 100", (120, 240, 160, 280)),
+        (
+            Some(1.),
+            Some(2.),
+            "0.5 0 0 0.5 175 175",
+            (180, 210, 190, 220),
+        ),
+        (Some(2.), Some(2.), "1 0 0 1 150 150", (160, 220, 180, 240)),
+        (None, None, "1 0 0 1 150 150", (160, 220, 180, 240)),
+        (Some(2.), None, "2 0 0 2 100 100", (120, 240, 160, 280)),
+        (None, Some(2.), "0.5 0 0 0.5 175 175", (180, 210, 190, 220)),
+        (Some(10.), Some(1.), "4 0 0 4 0 0", (40, 280, 120, 360)),
+    ] {
+        for layer in ["--overlay", "--underlay"] {
+            let fs = MemoryVfs::new();
+            let target = pdf(400., 400., 0, (0., 0.), target_unit, "");
+            let source = pdf(
+                100.,
+                100.,
+                0,
+                (0., 0.),
+                source_unit,
+                "1 0 0 rg 10 10 20 20 re f",
+            );
+            fs.write_file("/original.pdf", &target).unwrap();
+            fs.write_file("/stamp.pdf", &source).unwrap();
+            let args = [
+                "/original.pdf",
+                layer,
+                "/stamp.pdf",
+                "--",
+                "/result.pdf",
+                "--stream-data=uncompress",
+            ]
+            .map(String::from);
+            let result =
+                try_run_archive_command("qpdf", &args, "", "/", &Default::default(), &fs).unwrap();
+            assert_eq!((result.exit_code, result.stderr.as_str()), (0, ""));
+            let output = fs.read_file("/result.pdf").unwrap();
+            assert!(
+                String::from_utf8_lossy(&output).contains(&format!("{matrix} cm")),
+                "{layer} source {source_unit:?}, target {target_unit:?}: {}",
+                String::from_utf8_lossy(&output)
+            );
+            let args = ["-r", "72", "-singlefile", "/result.pdf", "/rendered"].map(String::from);
+            let rendered =
+                try_run_archive_command("pdftoppm", &args, "", "/", &Default::default(), &fs)
+                    .unwrap();
+            assert_eq!((rendered.exit_code, rendered.stderr.as_str()), (0, ""));
+            let ppm = fs.read_file("/rendered.ppm").unwrap();
+            let pixels = ppm.strip_prefix(b"P6\n400 400\n255\n").unwrap();
+            let mut bounds = (400, 400, 0, 0);
+            let mut count = 0;
+            for (i, pixel) in pixels.chunks_exact(3).enumerate() {
+                if pixel[0] >= 160 && pixel[1] <= 60 && pixel[2] <= 60 {
+                    count += 1;
+                    bounds.0 = bounds.0.min(i % 400);
+                    bounds.1 = bounds.1.min(i / 400);
+                    bounds.2 = bounds.2.max(i % 400 + 1);
+                    bounds.3 = bounds.3.max(i / 400 + 1);
+                }
+            }
+            assert_eq!(
+                bounds, expected,
+                "{layer} source {source_unit:?}, target {target_unit:?}"
+            );
+            assert_eq!(count, (expected.2 - expected.0) * (expected.3 - expected.1));
+            assert_eq!(fs.read_file("/original.pdf").unwrap(), target);
+            assert_eq!(fs.read_file("/stamp.pdf").unwrap(), source);
         }
     }
 }

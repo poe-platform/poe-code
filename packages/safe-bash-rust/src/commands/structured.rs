@@ -24875,14 +24875,39 @@ fn exec_sql_update(
     } else {
         None
     };
-    let assigns: Vec<(usize, String)> = split_top_level_comma(set_clause)
-        .into_iter()
-        .filter_map(|item| {
-            let (lhs, rhs) = item.split_once('=')?;
-            let idx = find_sql_col(&t_cols, lhs.trim())?;
-            Some((idx, rhs.trim().to_string()))
-        })
-        .collect();
+    let mut assigns = Vec::new();
+    for item in split_top_level_comma(set_clause) {
+        let (lhs, rhs) = split_top_level_sql_cmp(item, "=")
+            .ok_or_else(|| "Error: invalid UPDATE assignment\n".to_string())?;
+        let (lhs, rhs) = (lhs.trim(), rhs.trim());
+        let (columns, expressions) = if lhs.starts_with('(') {
+            if find_matching_paren(lhs) != Some(lhs.len() - 1)
+                || !rhs.starts_with('(')
+                || find_matching_paren(rhs) != Some(rhs.len() - 1)
+            {
+                return Err("Error: row value misused\n".to_string());
+            }
+            (
+                split_top_level_comma(&lhs[1..lhs.len() - 1]),
+                split_top_level_comma(&rhs[1..rhs.len() - 1]),
+            )
+        } else {
+            (vec![lhs], vec![rhs])
+        };
+        if columns.len() != expressions.len() {
+            return Err(format!(
+                "Error: {} columns assigned {} values\n",
+                columns.len(),
+                expressions.len()
+            ));
+        }
+        for (column, expression) in columns.into_iter().zip(expressions) {
+            let column = column.trim();
+            let index = find_sql_col(&t_cols, column)
+                .ok_or_else(|| format!("Error: no such column: {column}\n"))?;
+            assigns.push((index, expression.trim()));
+        }
+    }
     let updated_cols: Vec<usize> = assigns.iter().map(|(index, _)| *index).collect();
     let mut updated_pairs: Vec<(usize, Vec<String>, Vec<String>)> = Vec::new();
     let tables_snap = tables.clone();

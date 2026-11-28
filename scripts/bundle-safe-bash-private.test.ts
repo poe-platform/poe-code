@@ -198,6 +198,22 @@ it("exposes canonical trash factories through public package imports", async () 
   expect(api.trashCommands().name).toBe("trash-commands");
 });
 
+it("exposes canonical basenc factories through public package imports", async () => {
+  const api = await import("@poe-platform/safe-bash");
+  const core = await import("@poe-platform/safe-bash/core");
+  const browser = await import("../packages/safe-bash/src/core.browser.js");
+  const command = await import("@poe-platform/safe-bash/commands/basenc");
+  const canonical = await import("safe-bash-command-basenc");
+  for (const entry of [api, core, browser, command]) {
+    expect(entry.createBasencCommand).toBe(canonical.createBasencCommand);
+    expect(entry.createBasencCommands).toBe(canonical.createBasencCommands);
+    expect(entry.basencCommands).toBe(canonical.basencCommands);
+  }
+  expect(api.createBasencCommand().name).toBe("basenc");
+  expect(api.createBasencCommands().map(command => command.name)).toEqual(["basenc"]);
+  expect(api.createStandardCommands().filter(command => command.name === "basenc")).toHaveLength(0);
+});
+
 it("keeps root conditional runtimes unresolved until browser or workerd consumption", async () => {
   const options = resolveBrowserShellBuild(process.cwd(), {
     imports: { "#git-wasm": {

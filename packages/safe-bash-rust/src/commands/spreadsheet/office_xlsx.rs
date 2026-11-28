@@ -2265,6 +2265,116 @@ mod tests {
     }
 
     #[test]
+    fn axis_edits_preserve_xlsx_hyperlink_associations() {
+        use super::super::Spreadsheet;
+        let base = Spreadsheet::new().export_xlsx(1_000_000).unwrap();
+        let mut parts = read_office_archive(&base);
+        parts.insert("xl/worksheets/sheet1.xml".into(), br#"<worksheet xmlns="http://schemas.openxmlformats.org/spreadsheetml/2006/main" xmlns:r="http://schemas.openxmlformats.org/officeDocument/2006/relationships"><sheetData><row r="2"><c r="C2" t="inlineStr"><is><t>Open B</t></is></c></row><row r="3"><c r="C3" t="inlineStr"><is><t>Open A</t></is></c></row></sheetData><hyperlinks><hyperlink ref="C2" r:id="B" tooltip="Receipt B"/><hyperlink ref="C3" r:id="A"/><hyperlink ref="E2:F4" location="Sheet1!A1" display="Internal"/></hyperlinks></worksheet>"#.to_vec());
+        parts.insert("xl/worksheets/_rels/sheet1.xml.rels".into(), br#"<Relationships xmlns="http://schemas.openxmlformats.org/package/2006/relationships"><Relationship Id="B" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/hyperlink" Target="https://example.org/receipts/B" TargetMode="External"/><Relationship Id="A" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/hyperlink" Target="https://example.org/receipts/A" TargetMode="External"/></Relationships>"#.to_vec());
+        let input = write_zip_stored(
+            &parts
+                .iter()
+                .map(|(k, v)| (k.as_str(), v.as_slice()))
+                .collect::<Vec<_>>(),
+        );
+        for (columns, start, delta, expected) in [
+            (false, 0, 1, vec!["C3", "C4", "E3:F5"]),
+            (true, 0, 1, vec!["D2", "D3", "F2:G4"]),
+            (false, 2, 1, vec!["C2", "C4", "E2:F5"]),
+            (true, 5, 1, vec!["C2", "C3", "E2:G4"]),
+            (false, 1, -1, vec!["C2", "E2:F3"]),
+            (true, 2, -1, vec!["D2:E4"]),
+            (false, 2, -1, vec!["C2", "E2:F3"]),
+            (false, 1, -3, vec![]),
+            (true, 4, -1, vec!["C2", "C3", "E2:E4"]),
+            (true, 2, -4, vec![]),
+        ] {
+            let mut book = Spreadsheet::import_xlsx(&input, 1_000_000).unwrap();
+            book.edit_axis(0, columns, start, delta, 1_000_000).unwrap();
+            let output = read_office_archive(&book.export_xlsx(1_000_000).unwrap());
+            let sheet = xml::parse(
+                std::str::from_utf8(&output["xl/worksheets/sheet1.xml"]).unwrap(),
+                None,
+                None,
+            )
+            .unwrap();
+            let links = elements(&sheet.nodes, "hyperlink");
+            assert_eq!(
+                links
+                    .iter()
+                    .map(|link| attr(link, "ref").unwrap())
+                    .collect::<Vec<_>>(),
+                expected,
+                "columns={columns}, start={start}, delta={delta}"
+            );
+            for link in links {
+                if let Some(id) = attr(link, "id") {
+                    let rels = xml::parse(
+                        std::str::from_utf8(&output["xl/worksheets/_rels/sheet1.xml.rels"])
+                            .unwrap(),
+                        None,
+                        None,
+                    )
+                    .unwrap();
+                    let relation = elements(&rels.nodes, "Relationship")
+                        .into_iter()
+                        .find(|r| attr(r, "Id") == Some(id))
+                        .unwrap();
+                    let cell = elements(&sheet.nodes, "c")
+                        .into_iter()
+                        .find(|c| attr(c, "r") == attr(link, "ref"))
+                        .unwrap();
+                    let is_b = attr(relation, "Target") == Some("https://example.org/receipts/B");
+                    assert_eq!(
+                        attr(relation, "Target"),
+                        Some(if is_b {
+                            "https://example.org/receipts/B"
+                        } else {
+                            "https://example.org/receipts/A"
+                        })
+                    );
+                    assert_eq!(text(cell), if is_b { "Open B" } else { "Open A" });
+                    assert_eq!(attr(link, "tooltip"), is_b.then_some("Receipt B"));
+                    assert_eq!(attr(relation, "TargetMode"), Some("External"));
+                } else {
+                    assert_eq!(attr(link, "location"), Some("Sheet1!A1"));
+                    assert_eq!(attr(link, "display"), Some("Internal"));
+                }
+            }
+        }
+    }
+
+    #[test]
+    fn axis_edits_reject_pushing_empty_hyperlink_cells_off_sheet() {
+        use super::super::{Spreadsheet, model::Hyperlink};
+        for (columns, reference) in [
+            (false, "A1048576"),
+            (true, "XFD1"),
+            (false, "A1:A1048576"),
+            (true, "A1:XFD1"),
+        ] {
+            let mut book = Spreadsheet::new();
+            book.sheets[0].hyperlinks.push(Hyperlink {
+                reference: reference.into(),
+                target: Some("https://example.org/receipt".into()),
+                target_mode: Some("External".into()),
+                location: None,
+                display: None,
+                tooltip: None,
+            });
+            let before = book.to_json();
+            assert!(
+                book.edit_axis(0, columns, 0, 1, 1_000_000).is_err(),
+                "{reference}"
+            );
+            assert_eq!(book.to_json(), before);
+            let other = book.add_sheet("Other").unwrap();
+            book.edit_axis(other, columns, 0, 1, 1_000_000).unwrap();
+            assert_eq!(book.sheets[0].hyperlinks[0].reference, reference);
+        }
+    }
+
+    #[test]
     fn chart_drawings_do_not_block_read_only_cell_extraction() {
         let rows = read_xlsx(
             include_bytes!("../../../tests/fixtures/workbook-chart.xlsx"),

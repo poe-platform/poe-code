@@ -180,6 +180,12 @@ impl Spreadsheet {
                     .comments
                     .iter()
                     .any(|c| edit.point(if columns { c.column } else { c.row }).is_none())
+                || source.hyperlinks.iter().any(|link| {
+                    link.reference.split(':').any(|reference| {
+                        super::coordinate(reference)
+                            .is_some_and(|(r, c)| edit.point(if columns { c } else { r }).is_none())
+                    })
+                })
                 || source
                     .validations
                     .iter()
@@ -572,6 +578,16 @@ impl Spreadsheet {
                 false
             }
         });
+        for link in &mut target.hyperlinks {
+            link.reference = xlsx_references::map_axis_references(
+                &link.reference,
+                &names,
+                sheet,
+                edit,
+                &mut work,
+            )?;
+        }
+        target.hyperlinks.retain(|link| link.reference != "#REF!");
         target.merges = target
             .merges
             .iter()

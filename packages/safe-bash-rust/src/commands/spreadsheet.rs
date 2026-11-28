@@ -5,7 +5,7 @@
 pub mod chart;
 #[path = "spreadsheet/drawings.rs"]
 mod drawings;
-pub use drawings::WorksheetDrawing;
+pub use drawings::{DrawingAnchor, DrawingMarker, WorksheetDrawing, map_chart_formulas};
 #[path = "spreadsheet/delimited.rs"]
 mod delimited;
 pub use delimited::delimited as parse_delimited;

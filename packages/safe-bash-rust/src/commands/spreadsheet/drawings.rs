@@ -11,8 +11,11 @@ const CHART: &str = "http://schemas.openxmlformats.org/drawingml/2006/chart";
 const MAIN: &str = "http://schemas.openxmlformats.org/drawingml/2006/main";
 const REL: &str = "http://schemas.openxmlformats.org/officeDocument/2006/relationships";
 const LIMIT: &str = "Chart exceeds its work limit";
+#[path = "drawing_anchor_api.rs"]
+mod anchor_api;
 #[path = "drawing_anchors.rs"]
 mod anchors;
+pub use anchor_api::{DrawingAnchor, DrawingMarker};
 
 /// One worksheet drawing part and its chart relationships. Keeping the full
 /// XML preserves settings the chart editor does not yet expose. Relationship
@@ -320,26 +323,47 @@ impl WorksheetDrawing {
     ) -> Result<(), String> {
         let mut changed = BTreeMap::new();
         for (id, source) in &self.charts {
-            let mut nodes = parse(source, work)?;
-            let mut dirty = false;
-            visit(&mut nodes, |element| {
-                if element.namespace == CHART && local(element) == "f" {
-                    let old = text(element);
-                    let value = map(&old)?;
-                    if old != value {
-                        element.children = vec![Node::Text(value, None)];
-                        element.self_closing = false;
-                        dirty = true;
-                    }
-                }
-                Ok(())
-            })?;
-            if dirty {
-                changed.insert(id.clone(), serialize(&nodes, work)?);
+            let updated = map_chart_formulas(source, work, &mut map)?;
+            if updated != *source {
+                changed.insert(id.clone(), updated);
             }
         }
         self.charts.extend(changed);
         Ok(())
+    }
+}
+
+/// Visit chart formulas in document order without exposing XML details to
+/// spreadsheet clients. Unchanged formulas preserve the exact input text;
+/// other chart properties and derived caches remain intact.
+pub fn map_chart_formulas(
+    source: &str,
+    work: &mut usize,
+    mut map: impl FnMut(&str) -> Result<String, String>,
+) -> Result<String, String> {
+    let mut nodes = parse(source, work)?;
+    let chart = root(&nodes)?;
+    if chart.namespace != CHART || local(chart) != "chartSpace" {
+        return Err("Unsupported chart definition".into());
+    }
+    let mut dirty = false;
+    visit(&mut nodes, |element| {
+        if element.namespace == CHART && local(element) == "f" {
+            let old = text(element);
+            let value = map(&old)?;
+            if old != value {
+                element.children = vec![Node::Text(value, None)];
+                element.self_closing = false;
+                dirty = true;
+            }
+        }
+        Ok(())
+    })?;
+    if dirty {
+        serialize(&nodes, work)
+    } else {
+        pay(work, source.len())?;
+        Ok(source.to_owned())
     }
 }
 

@@ -5,7 +5,7 @@ use super::{
 use crate::commands::spreadsheet::{Axis, editor_structure::AxisEdit};
 use std::collections::BTreeMap;
 
-fn marker(anchor: &Element, name: &str, columns: bool) -> Result<(usize, i64), String> {
+pub(super) fn marker(anchor: &Element, name: &str, columns: bool) -> Result<(usize, i64), String> {
     let point = child(anchor, name).ok_or("Missing chart anchor marker")?;
     let coordinate = child(point, if columns { "col" } else { "row" })
         .ok_or("Missing chart anchor coordinate")?;
@@ -20,7 +20,12 @@ fn marker(anchor: &Element, name: &str, columns: bool) -> Result<(usize, i64), S
             .map_err(|_| "Invalid chart anchor offset")?,
     ))
 }
-fn set_marker(anchor: &mut Element, name: &str, columns: bool, (index, offset): (usize, i64)) {
+pub(super) fn set_marker(
+    anchor: &mut Element,
+    name: &str,
+    columns: bool,
+    (index, offset): (usize, i64),
+) {
     for node in &mut anchor.children {
         if let Node::Element(point) = node
             && local(point) == name
@@ -48,7 +53,7 @@ fn emu(points: f64) -> Result<i128, String> {
     }
     Ok(value as i128)
 }
-fn physical(
+pub(super) fn physical(
     axes: &BTreeMap<usize, Axis>,
     default: f64,
     (index, offset): (usize, i64),
@@ -66,7 +71,7 @@ fn physical(
     }
     Ok(position)
 }
-fn locate(
+pub(super) fn locate(
     axes: &BTreeMap<usize, Axis>,
     default: f64,
     position: i128,

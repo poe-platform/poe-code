@@ -22,8 +22,10 @@ fn logical_reducers_distinguish_direct_text_references_and_array_elements() {
             ("\"false\"", "FALSE"),
             ("\"0\"", "#VALUE!"),
             ("\"1\"", "#VALUE!"),
-            ("\"\",TRUE", "TRUE"),
-            ("\"text\",FALSE", "FALSE"),
+            ("\"\",TRUE", "#VALUE!"),
+            ("\"text\",FALSE", "#VALUE!"),
+            ("\"1\",1", "#VALUE!"),
+            ("0,\"0\"", "#VALUE!"),
             ("{\"text\",TRUE}", "TRUE"),
             ("{\"TRUE\",FALSE}", "FALSE"),
             ("{\"text\",\"TRUE\"}", "#VALUE!"),
@@ -154,6 +156,42 @@ fn logical_reducers_keep_atomic_budget_failure_and_roundtrip_types() {
     ] {
         for (r, want) in [(0, "TRUE"), (1, "FALSE"), (2, "TRUE"), (3, "#N/A")] {
             assert_eq!(b.display(0, r, 0, LIMIT).unwrap(), want);
+        }
+    }
+}
+
+#[test]
+fn logical_reducers_reject_invalid_approval_text_through_xlsx_save() {
+    // Minimized from Apache POI FormulaEvalTestData_Copy.xlsx, retaining
+    // Excel's AND("1",1) formula and #VALUE! cache at J136. Source (Apache-2.0):
+    // https://github.com/apache/poi/blob/52401ba0d834014c098a60873f24022ee401df3f/test-data/spreadsheet/FormulaEvalTestData_Copy.xlsx
+    let book = Spreadsheet::import_xlsx(
+        include_bytes!("fixtures/excel-and-numeric-text.xlsx"),
+        LIMIT,
+    )
+    .unwrap();
+    let saved = book.export_xlsx(LIMIT).unwrap();
+    let parts = crate::commands::structured::read_office_archive(&saved);
+    let sheet = std::str::from_utf8(parts.get("xl/worksheets/sheet1.xml").unwrap()).unwrap();
+    assert!(sheet.contains("<v>#VALUE!</v>"), "{sheet}");
+    let restored = Spreadsheet::import_xlsx(&saved, LIMIT).unwrap();
+    assert_eq!(restored.display(0, 135, 9, LIMIT).unwrap(), "#VALUE!");
+
+    let mut book = Spreadsheet::new();
+    book.edit(
+        &[
+            (0, 0, 0, "=IFERROR(IF(AND(\"1\",1),4250,0),0)"),
+            (0, 1, 0, "=IFERROR(IF(OR(\"1\",1),4250,0),0)"),
+            (0, 2, 0, "=IFERROR(IF(AND(TRUE,1),4250,0),0)"),
+            (0, 3, 0, "=IFERROR(IF(OR(FALSE,1),4250,0),0)"),
+        ],
+        LIMIT,
+    )
+    .unwrap();
+    let saved = book.export_xlsx(LIMIT).unwrap();
+    for book in [book, Spreadsheet::import_xlsx(&saved, LIMIT).unwrap()] {
+        for (row, expected) in [(0, "0"), (1, "0"), (2, "4250"), (3, "4250")] {
+            assert_eq!(book.display(0, row, 0, LIMIT).unwrap(), expected);
         }
     }
 }

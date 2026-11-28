@@ -10,6 +10,9 @@ use std::{
 #[path = "xlsx_styles.rs"]
 mod styles;
 pub use styles::Style;
+#[path = "xlsx_revisions.rs"]
+pub(super) mod revisions;
+pub use revisions::RevisionHistory;
 #[path = "xlsx_comments.rs"]
 mod comments;
 pub use comments::Comment;
@@ -292,6 +295,7 @@ pub enum StringRefSyntax {
 }
 #[derive(Default)]
 pub struct Workbook {
+    pub revisions: Option<RevisionHistory>,
     // Imported style definitions stay stable; cell edits replace their own style.
     pub styles: BTreeMap<String, Arc<Style>>,
     pub default_style: Option<Arc<Style>>,
@@ -412,6 +416,17 @@ pub(in crate::commands) fn write_cells(
     drawings: &BTreeMap<usize, super::WorksheetDrawing>,
 ) -> Option<Vec<u8>> {
     let active = sheets.iter().position(|s| s.state == "visible")?;
+    if let Some(history) = &workbook.revisions {
+        let ids: BTreeSet<_> = history.sheet_ids.iter().copied().collect();
+        if history.sheet_ids.len() != sheets.len()
+            || ids.len() != sheets.len()
+            || ids
+                .iter()
+                .any(|&id| id == 0 || id > u32::MAX.into() || id > history.last_sheet_id)
+        {
+            return None;
+        }
+    }
     if sheets.iter().any(|s| {
         s.frozen_rows >= 1_048_576
             || s.frozen_columns >= 16_384
@@ -1348,7 +1363,11 @@ pub(in crate::commands) fn write_cells(
         ));
         write!(
             nodes,
-            r#"<sheet name="{name}" sheetId="{n}" r:id="rId{n}" state="{}"/>"#,
+            r#"<sheet name="{name}" sheetId="{}" r:id="rId{n}" state="{}"/>"#,
+            workbook
+                .revisions
+                .as_ref()
+                .map_or(n as u64, |history| history.sheet_ids[idx]),
             sh.state
         )
         .ok()?;
@@ -1496,6 +1515,45 @@ pub(in crate::commands) fn write_cells(
             rels.len() + 1
         ));
         sheet_types.push(r#"<Override PartName="/xl/metadata.xml" ContentType="application/vnd.openxmlformats-officedocument.spreadsheetml.sheetMetadata+xml"/>"#.into());
+    }
+    if let Some(history) = &workbook.revisions {
+        for (name, kind, content) in [
+            (
+                "revisionHeaders.xml",
+                "revisionHeaders",
+                Some(&history.headers),
+            ),
+            ("userNames.xml", "usernames", history.users.as_ref()),
+        ] {
+            if let Some(content) = content {
+                rels.push(format!(
+                    r#"<Relationship Id="rId{}" Type="{REL}/{kind}" Target="revisions/{name}"/>"#,
+                    rels.len() + 1
+                ));
+                let mime = if kind == "usernames" {
+                    "userNames"
+                } else {
+                    kind
+                };
+                sheet_types.push(format!(r#"<Override PartName="/xl/revisions/{name}" ContentType="application/vnd.openxmlformats-officedocument.spreadsheetml.{mime}+xml"/>"#));
+                work = work.checked_sub(content.len())?;
+                add(format!("xl/revisions/{name}"), content.clone())?;
+            }
+        }
+        let mut relationships = String::new();
+        for (i, (id, content)) in history.logs.iter().enumerate() {
+            let name = format!("revisionLog{}.xml", i + 1);
+            work = work.checked_sub(content.len().checked_add(id.len().checked_mul(6)?)?)?;
+            write!(
+                relationships,
+                r#"<Relationship Id="{}" Type="{REL}/revisionLog" Target="{name}"/>"#,
+                escaped(id)
+            )
+            .ok()?;
+            sheet_types.push(format!(r#"<Override PartName="/xl/revisions/{name}" ContentType="application/vnd.openxmlformats-officedocument.spreadsheetml.revisionLog+xml"/>"#));
+            add(format!("xl/revisions/{name}"), content.clone())?;
+        }
+        add("xl/revisions/_rels/revisionHeaders.xml.rels".into(), format!(r#"{XML}<Relationships xmlns="http://schemas.openxmlformats.org/package/2006/relationships">{relationships}</Relationships>"#).into_bytes())?;
     }
     rels.reverse();
     add("xl/_rels/workbook.xml.rels".into(),format!("{XML}<Relationships xmlns=\"http://schemas.openxmlformats.org/package/2006/relationships\">{}</Relationships>\n",rels.join("")).into_bytes())?;

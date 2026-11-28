@@ -51,6 +51,9 @@ impl Spreadsheet {
         }
         let mut next = self.with_sheet_references(sheet, None, limit)?;
         next.sheets.remove(sheet);
+        if let Some(history) = &mut next.options.revisions {
+            history.sheet_ids.remove(sheet);
+        }
         let shift = |s: usize| (s != sheet).then(|| s - usize::from(s > sheet));
         next.options.drawings = next
             .options

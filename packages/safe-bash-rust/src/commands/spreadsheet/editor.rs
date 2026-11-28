@@ -70,6 +70,15 @@ impl Spreadsheet {
         {
             return Err("Sheet names must be unique and contain 1–31 valid characters".into());
         }
+        if let Some(history) = &mut self.options.revisions {
+            let id = history
+                .last_sheet_id
+                .checked_add(1)
+                .filter(|&id| id <= u32::MAX.into())
+                .ok_or("Tracked workbook sheet IDs exhausted")?;
+            history.sheet_ids.push(id);
+            history.last_sheet_id = id;
+        }
         let index = self.sheets.len();
         self.sheets.push(model::Sheet {
             state: "visible",

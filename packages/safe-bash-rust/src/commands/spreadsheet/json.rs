@@ -756,6 +756,14 @@ structure!(PivotTable {
     layout = None
 });
 
+structure!(RevisionHistory {
+    headers,
+    logs,
+    users,
+    sheet_ids,
+    last_sheet_id
+});
+
 impl Codec for Workbook {
     fn json(&self) -> Json {
         object([
@@ -768,6 +776,7 @@ impl Codec for Workbook {
                 },
             ),
             ("default_style", self.default_style.json()),
+            ("revisions", self.revisions.json()),
             ("case_insensitive", self.case_insensitive.json()),
             ("date1904", self.date1904.json()),
             ("recalculate", self.recalculate.json()),
@@ -816,6 +825,7 @@ impl Codec for Workbook {
                 .transpose()?
                 .unwrap_or_default(),
             default_style: Codec::read(v.get("default_style").unwrap_or(&Json::Null))?,
+            revisions: Codec::read(v.get("revisions").unwrap_or(&Json::Null))?,
             case_insensitive: Codec::read(v.get("case_insensitive").unwrap_or(&Json::Null))?,
             date1904: Codec::read(v.get("date1904").unwrap_or(&Json::Null))?,
             recalculate: Codec::read(v.get("recalculate").unwrap_or(&Json::Null))?,
@@ -1365,6 +1375,17 @@ impl Spreadsheet {
                 .collect::<Result<_>>()?,
             options,
         };
+        if let Some(history) = &book.options.revisions {
+            let ids: BTreeSet<_> = history.sheet_ids.iter().copied().collect();
+            if history.sheet_ids.len() != book.sheets.len()
+                || ids.len() != book.sheets.len()
+                || ids
+                    .iter()
+                    .any(|&id| id == 0 || id > u32::MAX.into() || id > history.last_sheet_id)
+            {
+                return Err("Invalid tracked workbook sheet IDs".into());
+            }
+        }
         if book.sheets.is_empty() {
             return Err("Workbook must have at least one sheet".into());
         }

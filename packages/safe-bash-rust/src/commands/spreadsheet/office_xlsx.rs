@@ -1339,6 +1339,15 @@ fn read(
         return Err("Workbook must have at least one visible sheet".into());
     }
     let mut remaining = limit;
+    if editable {
+        book.revisions = super::model::revisions::read(
+            entries,
+            &relationships,
+            &workbook,
+            directory,
+            &mut remaining,
+        )?;
+    }
     let value_errors = if editable {
         let values = related(&relationships, directory, "rdRichValue");
         let structures = related(&relationships, directory, "rdRichValueStructure");

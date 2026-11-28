@@ -18717,6 +18717,47 @@ fn sql_trigger_update_columns(header: &str) -> Vec<String> {
         .collect()
 }
 
+fn rename_sql_trigger_row_column(source: &str, old: &str, new: &str) -> String {
+    // Only OLD/NEW fields belong to the triggering table. Bare columns can
+    // belong to a different table written by the trigger.
+    let mut result = String::with_capacity(source.len());
+    let mut chars = source.char_indices().peekable();
+    while let Some((start, ch)) = chars.next() {
+        match ch {
+            '\'' | '"' | '`' | '[' => {
+                let closing = if ch == '[' { ']' } else { ch };
+                while let Some((_, c)) = chars.next() {
+                    if c == closing && chars.next_if(|(_, c)| *c == closing).is_none() {
+                        break;
+                    }
+                }
+            }
+            c if c.is_ascii_alphanumeric() || !c.is_ascii() || matches!(c, '_' | '$' | '.') => {
+                while chars
+                    .next_if(|(_, c)| {
+                        c.is_ascii_alphanumeric() || !c.is_ascii() || matches!(c, '_' | '$' | '.')
+                    })
+                    .is_some()
+                {}
+                let end = chars.peek().map_or(source.len(), |(i, _)| *i);
+                if let Some((row, column)) = source[start..end].split_once('.')
+                    && (row.eq_ignore_ascii_case("OLD") || row.eq_ignore_ascii_case("NEW"))
+                    && column.eq_ignore_ascii_case(old)
+                {
+                    result.push_str(row);
+                    result.push('.');
+                    result.push_str(new);
+                    continue;
+                }
+            }
+            _ => {}
+        }
+        let end = chars.peek().map_or(source.len(), |(i, _)| *i);
+        result.push_str(&source[start..end]);
+    }
+    result
+}
+
 #[derive(Clone)]
 enum SqlWinFn {
     FilteredAggregate(String),
@@ -22415,6 +22456,21 @@ fn cmd_sqlite3(args: &[String], stdin: &str, cwd: &str, fs: &dyn SafeBashFs) -> 
                         for col in &mut tbl.columns {
                             if col.eq_ignore_ascii_case(old_c) {
                                 *col = new_c.to_string();
+                            }
+                        }
+                        for trigger in &mut triggers {
+                            if !trigger.table.eq_ignore_ascii_case(&tname) {
+                                continue;
+                            }
+                            for column in &mut trigger.update_of {
+                                if sql_trigger_name(column).eq_ignore_ascii_case(old_c) {
+                                    *column = new_c.to_string();
+                                }
+                            }
+                            trigger.body =
+                                rename_sql_trigger_row_column(&trigger.body, old_c, new_c);
+                            if let Some(condition) = &mut trigger.when_expr {
+                                *condition = rename_sql_trigger_row_column(condition, old_c, new_c);
                             }
                         }
                     }

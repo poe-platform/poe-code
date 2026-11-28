@@ -736,7 +736,27 @@ pub(super) fn retain(
                 }
             }
         }
-        for col in elements(&nodes, "col") {
+        let worksheet = nodes.iter().find_map(|node| match node {
+            xml::Node::Element(root) if root.tag.rsplit(':').next() == Some("worksheet") => {
+                Some(root)
+            }
+            _ => None,
+        });
+        for col in worksheet
+            .into_iter()
+            .flat_map(|root| &root.children)
+            .filter_map(|node| match node {
+                xml::Node::Element(cols) if cols.tag.rsplit(':').next() == Some("cols") => {
+                    Some(cols)
+                }
+                _ => None,
+            })
+            .flat_map(|cols| &cols.children)
+            .filter_map(|node| match node {
+                xml::Node::Element(col) if col.tag.rsplit(':').next() == Some("col") => Some(col),
+                _ => None,
+            })
+        {
             let min = number(col, "min").unwrap_or(0.) as usize;
             let max = number(col, "max").unwrap_or(0.) as usize;
             if min == 0 || max < min || max > 16_384 {
@@ -819,6 +839,46 @@ pub(super) fn retain(
             .into_iter()
             .filter_map(|rel| attr(rel, "Id").map(|id| (id, rel)))
             .collect();
+        let unsupported_form = || {
+            format!(
+                "Worksheet {:?} contains unsupported form controls; importing it would lose them when saved",
+                sheet.name
+            )
+        };
+        if !elements(&nodes, "control").is_empty() {
+            return Err(unsupported_form());
+        }
+        for drawing in elements(&nodes, "legacyDrawing") {
+            let id = attr(drawing, "id").ok_or_else(unsupported_form)?;
+            let target = relationships
+                .get(id)
+                .copied()
+                .filter(|relation| {
+                    attr(relation, "TargetMode") != Some("External")
+                        && attr(relation, "Type").and_then(|s| s.rsplit('/').next())
+                            == Some("vmlDrawing")
+                })
+                .and_then(|relation| attr(relation, "Target"))
+                .ok_or_else(unsupported_form)?;
+            let target = crate::vfs::resolve_posix_path(&format!("/{directory}"), target);
+            let bytes = entries
+                .get(target.trim_start_matches('/'))
+                .ok_or_else(unsupported_form)?;
+            imported.remaining = imported
+                .remaining
+                .checked_sub(bytes.len().checked_mul(16).ok_or(LIMIT)?)
+                .ok_or(LIMIT)?;
+            let drawing_nodes = load(entries, &target)?;
+            // Comment boxes are reconstructed from the comments part on export.
+            // Other VML shapes have no editable representation and would be lost.
+            for shape in elements(&drawing_nodes, "shape") {
+                if child(shape, "ClientData").and_then(|data| attr(data, "ObjectType"))
+                    != Some("Note")
+                {
+                    return Err(unsupported_form());
+                }
+            }
+        }
         for link in elements(&nodes, "hyperlink") {
             let reference = attr(link, "ref").ok_or("Missing XLSX hyperlink reference")?;
             area(reference).ok_or("Invalid XLSX hyperlink range")?;

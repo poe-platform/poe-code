@@ -3,6 +3,31 @@ use crate::shell::builtins::BuiltinOutcome;
 use crate::vfs::SafeBashFs;
 use std::collections::BTreeMap;
 
+fn advance_lines(
+    distance: i64,
+    fine: bool,
+    write: &mut CommandWriter,
+    outcome: &mut BuiltinOutcome,
+) -> bool {
+    let full_lines = if fine { distance / 2 } else { distance };
+    for _ in 0..full_lines {
+        if !write(1, "\n", outcome) {
+            return false;
+        }
+    }
+    !fine
+        || distance % 2 == 0
+        || write(
+            1,
+            if full_lines == 0 {
+                "\u{1b}9\r"
+            } else {
+                "\u{1b}9"
+            },
+            outcome,
+        )
+}
+
 pub(super) fn run(
     args: &[String],
     mut stdin: CommandInput,
@@ -16,6 +41,7 @@ pub(super) fn run(
     };
     let mut tabs = true;
     let mut no_backspaces = false;
+    let mut fine = false;
     let mut pass = false;
     let mut help = false;
     let mut version = false;
@@ -33,6 +59,7 @@ pub(super) fn run(
         let flags = if let Some(name) = arg.strip_prefix("--") {
             let Some((_, flag)) = [
                 ("no-backspaces", "b"),
+                ("fine", "f"),
                 ("tabs", "h"),
                 ("spaces", "x"),
                 ("pass", "p"),
@@ -50,6 +77,7 @@ pub(super) fn run(
         for flag in flags.chars() {
             match flag {
                 'b' => no_backspaces = true,
+                'f' => fine = true,
                 'h' => tabs = true,
                 'x' => tabs = false,
                 'p' => pass = true,
@@ -66,7 +94,7 @@ pub(super) fn run(
     };
     if help || version {
         outcome.stdout = if help {
-            "Usage: col [options]\nFilter reverse line feeds and overstrikes from standard input.\n  -b, --no-backspaces  keep the last character at each column\n  -x, --spaces         expand tabs to spaces\n  -h, --tabs           compress spaces to tabs (default)\n  -p, --pass           preserve unknown control characters\n  -H, --help\n  -V, --version\n"
+            "Usage: col [options]\nFilter reverse line feeds and overstrikes from standard input.\n  -b, --no-backspaces  keep the last character at each column\n  -f, --fine           preserve half-line spacing\n  -x, --spaces         expand tabs to spaces\n  -h, --tabs           compress spaces to tabs (default)\n  -p, --pass           preserve unknown control characters\n  -H, --help\n  -V, --version\n"
         } else {
             "col (safe-bash virtual implementation)\n"
         }.into();
@@ -80,6 +108,7 @@ pub(super) fn run(
     let input_limit = limits.max_input_bytes.min(16 * 1024 * 1024);
     let mut rows: BTreeMap<i64, BTreeMap<usize, Vec<(char, usize)>>> = BTreeMap::new();
     let (mut row, mut column, mut last_line, mut first_line) = (0i64, 0usize, i64::MIN, 0i64);
+    let mut max_motion = 0;
     let mut retained = 0usize;
     let mut escape = false;
     let mut consume = |text: &str| -> Result<(), String> {
@@ -91,6 +120,7 @@ pub(super) fn run(
                     '8' => row -= 1,
                     '9' => {
                         row += 1;
+                        max_motion = max_motion.max(row);
                         last_line = last_line.max((row + 1).div_euclid(2));
                     }
                     _ => {}
@@ -105,6 +135,7 @@ pub(super) fn run(
                 '\n' => {
                     row += 2;
                     column = 0;
+                    max_motion = max_motion.max(row);
                     last_line = last_line.max((row + 1).div_euclid(2));
                     continue;
                 }
@@ -146,7 +177,7 @@ pub(super) fn run(
             if retained > record_limit {
                 return Err("record limit exceeded".into());
             }
-            let position = (row + 1).div_euclid(2);
+            let position = if fine { row } else { (row + 1).div_euclid(2) };
             let cells = rows.entry(position).or_default().entry(column).or_default();
             if no_backspaces {
                 cells.clear();
@@ -187,39 +218,52 @@ pub(super) fn run(
         return fail("input must be valid UTF-8");
     }
     last_line = last_line.max(first_line + i64::from(input_bytes > 0));
-    for line_number in first_line..last_line {
-        let mut output_column = 0;
-        if let Some(line) = rows.get(&line_number) {
-            for (&position, cells) in line {
-                while output_column < position {
-                    let next_tab = output_column + 8 - output_column % 8;
-                    let use_tab = tabs && next_tab <= position && next_tab > output_column + 1;
-                    if !write(1, if use_tab { "\t" } else { " " }, &mut outcome) {
-                        return outcome;
-                    }
-                    output_column = if use_tab { next_tab } else { output_column + 1 };
-                }
-                let mut previous_width = 0;
-                for &(character, width) in cells {
-                    if !write(1, &"\u{8}".repeat(previous_width), &mut outcome) {
-                        return outcome;
-                    }
-                    let mut bytes = [0; 4];
-                    if !write(
-                        1,
-                        &crate::vfs::shell_text(character.encode_utf8(&mut bytes)),
-                        &mut outcome,
-                    ) {
-                        return outcome;
-                    }
-                    previous_width = width;
-                }
-                output_column = position + previous_width;
-            }
-        }
-        if !write(1, "\n", &mut outcome) {
+    let mut output_line = first_line;
+    for (&line_number, line) in &rows {
+        if !advance_lines(line_number - output_line, fine, write, &mut outcome) {
             return outcome;
         }
+        output_line = line_number;
+        let mut output_column = 0;
+        for (&position, cells) in line {
+            while output_column < position {
+                let next_tab = output_column + 8 - output_column % 8;
+                let use_tab = tabs && next_tab <= position && next_tab > output_column + 1;
+                if !write(1, if use_tab { "\t" } else { " " }, &mut outcome) {
+                    return outcome;
+                }
+                output_column = if use_tab { next_tab } else { output_column + 1 };
+            }
+            let mut previous_width = 0;
+            for &(character, width) in cells {
+                if !write(1, &"\u{8}".repeat(previous_width), &mut outcome) {
+                    return outcome;
+                }
+                let mut bytes = [0; 4];
+                if !write(
+                    1,
+                    &crate::vfs::shell_text(character.encode_utf8(&mut bytes)),
+                    &mut outcome,
+                ) {
+                    return outcome;
+                }
+                previous_width = width;
+            }
+            output_column = position + previous_width;
+        }
     }
+    let trailing = if fine {
+        let distance = max_motion - output_line.max(0);
+        if max_motion % 2 != 0 {
+            distance + 1
+        } else if distance == 0 && input_bytes > 0 {
+            2
+        } else {
+            distance
+        }
+    } else {
+        last_line - output_line
+    };
+    advance_lines(trailing, fine, write, &mut outcome);
     outcome
 }

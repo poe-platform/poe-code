@@ -44,6 +44,18 @@ for (const [args, input, expected] of [
   [["-bx"], "a\x1b9b", "a\n b\n"],
   [["-bx"], "\x1b9\x1b9\x1b9", "\n\n"],
   [["-bx"], "\x1b8\x1b8\x1b8", "\n"],
+  [["-bfx"], "a\x1b9b\n", "a\x1b9\r b\n\x1b9"],
+  [["-bfx"], "a\x1b9b", "a\x1b9\r b\x1b9\r"],
+  [["-bfx"], "a\x1b8b\n", " b\x1b9\ra\n"],
+  [["-bfx"], "a\x1b9b\x1b9c\n", "a\x1b9\r b\x1b9\r  c\n"],
+  [["-bfx"], "a\x1b9b\x1b8c\n", "a c\x1b9\r b\x1b9\r"],
+  [["-bfx"], "a\n\n\x1b8b", "a\n\x1b9b\x1b9\r"],
+  [["-bfx"], "\x1b9a", "\x1b9\ra\x1b9\r"],
+  [["-bfx"], "\x1b8\x1b8\x1b8a", "a\n"],
+  [["-bfx"], "a\x1b9\n", "a\n\n"],
+  [["-bfx"], "", ""],
+  [["--fine", "--spaces"], "a\x1b9b\n", "a\x1b9\r b\n\x1b9"],
+  [["--fi", "-x"], "a\x1b9b\n", "a\x1b9\r b\n\x1b9"],
 ] as const) test(`col ${JSON.stringify(args)} ${JSON.stringify(input)}`, async () => {
   assert.deepEqual(await run([...args], input), { exitCode: 0, stdout: expected, stderr: "" });
 });
@@ -71,6 +83,7 @@ test("col carries half-line positions across split escape sequences", async () =
     for (const text of ["a\x1b", "9b\x1b", "8c\n"]) yield new TextEncoder().encode(text);
   } };
   assert.deepEqual(await run(["-bx"], input), { exitCode: 0, stdout: "a c\n b\n", stderr: "" });
+  assert.deepEqual(await run(["-bfx"], input), { exitCode: 0, stdout: "a c\x1b9\r b\x1b9\r", stderr: "" });
 });
 
 for (const limits of [{ maxInputBytes: 2 }, { maxOutputBytes: 2 }, { maxRecordBytes: 2 }, { maxSteps: 2 }]) {
@@ -78,6 +91,9 @@ for (const limits of [{ maxInputBytes: 2 }, { maxOutputBytes: 2 }, { maxRecordBy
     const result = await run(["-b"], "abc\n", { limits });
     assert.equal(result.exitCode, 1);
     assert.match(result.stderr, /limit exceeded/u);
+    const fine = await run(["-bf"], "a\x1b9bc\n", { limits });
+    assert.equal(fine.exitCode, 1);
+    assert.match(fine.stderr, /limit exceeded/u);
   });
 }
 
@@ -86,6 +102,7 @@ test("col rejects unsupported arguments and describes its supported flags", asyn
   const help = await run(["--help"], "");
   assert.equal(help.exitCode, 0);
   assert.match(help.stdout, /--no-backspaces/u);
+  assert.match(help.stdout, /--fine/u);
 });
 
 test("col accepts unambiguous long options and help before operand validation", async () => {

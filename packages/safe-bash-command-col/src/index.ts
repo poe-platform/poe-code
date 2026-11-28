@@ -14,22 +14,23 @@ export function createColCommand(options: ColCommandsOptions = {}): CommandDefin
   } });
   return command("col", limits, async session => {
     let tabs = true;
-    const parsed = parseOptions(session.context.args, "bhxpHV", {
-      "no-backspaces": "b", tabs: "h", spaces: "x", pass: "p", help: "H", version: "V",
+    const parsed = parseOptions(session.context.args, "bfhxpHV", {
+      "no-backspaces": "b", fine: "f", tabs: "h", spaces: "x", pass: "p", help: "H", version: "V",
     }, false, undefined, undefined, flag => {
       if (flag === "h" || flag === "x") tabs = flag === "h";
     });
     const encoder = new TextEncoder();
     if (parsed.flags.has("H") || parsed.flags.has("V")) {
       await session.output(encoder.encode(parsed.flags.has("H")
-        ? "Usage: col [options]\nFilter reverse line feeds and overstrikes from standard input.\n  -b, --no-backspaces  keep the last character at each column\n  -x, --spaces         expand tabs to spaces\n  -h, --tabs           compress spaces to tabs (default)\n  -p, --pass           preserve unknown control characters\n  -H, --help\n  -V, --version\n"
+        ? "Usage: col [options]\nFilter reverse line feeds and overstrikes from standard input.\n  -b, --no-backspaces  keep the last character at each column\n  -f, --fine           preserve half-line spacing\n  -x, --spaces         expand tabs to spaces\n  -h, --tabs           compress spaces to tabs (default)\n  -p, --pass           preserve unknown control characters\n  -H, --help\n  -V, --version\n"
         : "col (safe-bash virtual implementation)\n"));
       return;
     }
     if (parsed.operands.length) throw new UsageError("unexpected operand");
     const noBackspaces = parsed.flags.has("b");
+    const fine = parsed.flags.has("f");
     const rows = new Map<number, Map<number, { text: string; width: number }[]>>();
-    let row = 0, column = 0, lastLine = -Infinity, firstLine = 0, retained = 0, escape = false, hasInput = false;
+    let row = 0, column = 0, lastLine = -Infinity, firstLine = 0, maxMotion = 0, retained = 0, escape = false, hasInput = false;
     const consume = async (text: string) => {
       for (const character of text) {
         const step = session.step(); if (step) await step;
@@ -37,11 +38,11 @@ export function createColCommand(options: ColCommandsOptions = {}): CommandDefin
           escape = false;
           if (character === "7") row -= 2;
           else if (character === "8") row--;
-          else if (character === "9") { row++; lastLine = Math.max(lastLine, Math.ceil(row / 2)); }
+          else if (character === "9") { row++; maxMotion = Math.max(maxMotion, row); lastLine = Math.max(lastLine, Math.ceil(row / 2)); }
           continue;
         }
         if (character === "\x1b") { escape = true; continue; }
-        if (character === "\n") { row += 2; column = 0; lastLine = Math.max(lastLine, Math.ceil(row / 2)); continue; }
+        if (character === "\n") { row += 2; column = 0; maxMotion = Math.max(maxMotion, row); lastLine = Math.max(lastLine, Math.ceil(row / 2)); continue; }
         if (character === "\v") { row -= 2; continue; }
         if (character === "\r") { column = 0; continue; }
         if (character === "\b") { column = Math.max(0, column - 1); continue; }
@@ -52,7 +53,7 @@ export function createColCommand(options: ColCommandsOptions = {}): CommandDefin
         session.check(column + 1, limits.maxRecordBytes, "column");
         retained += encoder.encode(character).length;
         session.check(retained, limits.maxRecordBytes, "record");
-        const position = Math.ceil(row / 2);
+        const position = fine ? row : Math.ceil(row / 2);
         let line = rows.get(position);
         if (!line) { line = new Map(); rows.set(position, line); }
         const cell = { text: character, width: Math.max(0, width) };
@@ -73,10 +74,21 @@ export function createColCommand(options: ColCommandsOptions = {}): CommandDefin
       await consume(decoder.decode());
     });
     lastLine = Math.max(lastLine, firstLine + (hasInput ? 1 : 0));
-    for (let lineNumber = firstLine; lineNumber < lastLine; lineNumber++) {
+    const advance = async (distance: number) => {
+      const fullLines = fine ? Math.floor(distance / 2) : distance;
+      for (let index = 0; index < fullLines; index++) {
+        const step = session.step(); if (step) await step;
+        await session.output(Uint8Array.of(10));
+      }
+      if (fine && distance % 2) await session.output(encoder.encode(fullLines ? "\x1b9" : "\x1b9\r"));
+    };
+    let outputLine = firstLine;
+    for (const [lineNumber, line] of [...rows].sort((a, b) => a[0] - b[0])) {
       const step = session.step(); if (step) await step;
+      await advance(lineNumber - outputLine);
+      outputLine = lineNumber;
       let outputColumn = 0;
-      for (const [position, cells] of [...(rows.get(lineNumber) ?? [])].sort((a, b) => a[0] - b[0])) {
+      for (const [position, cells] of [...line].sort((a, b) => a[0] - b[0])) {
         while (outputColumn < position) {
           const step = session.step(); if (step) await step;
           const nextTab = outputColumn + 8 - outputColumn % 8;
@@ -91,8 +103,13 @@ export function createColCommand(options: ColCommandsOptions = {}): CommandDefin
         }
         outputColumn = position + cells.at(-1)!.width;
       }
-      await session.output(Uint8Array.of(10));
     }
+    if (fine) {
+      let trailing = maxMotion - Math.max(0, outputLine);
+      if (maxMotion % 2) trailing++;
+      else if (!trailing && hasInput) trailing = 2;
+      await advance(trailing);
+    } else await advance(lastLine - outputLine);
   });
 }
 

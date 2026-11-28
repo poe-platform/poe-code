@@ -33,6 +33,18 @@ fn col_handles_overstrikes_tabs_and_reverse_feeds() {
         ("-bx", "a\\0339b", "a\n b\n"),
         ("-bx", "\\0339\\0339\\0339", "\n\n"),
         ("-bx", "\\0338\\0338\\0338", "\n"),
+        ("-bfx", "a\\0339b\\n", "a\u{1b}9\r b\n\u{1b}9"),
+        ("-bfx", "a\\0339b", "a\u{1b}9\r b\u{1b}9\r"),
+        ("-bfx", "a\\0338b\\n", " b\u{1b}9\ra\n"),
+        ("-bfx", "a\\0339b\\0339c\\n", "a\u{1b}9\r b\u{1b}9\r  c\n"),
+        ("-bfx", "a\\0339b\\0338c\\n", "a c\u{1b}9\r b\u{1b}9\r"),
+        ("-bfx", "a\\n\\n\\0338b", "a\n\u{1b}9b\u{1b}9\r"),
+        ("-bfx", "\\0339a", "\u{1b}9\ra\u{1b}9\r"),
+        ("-bfx", "\\0338\\0338\\0338a", "a\n"),
+        ("-bfx", "a\\0339\\n", "a\n\n"),
+        ("-bfx", "", ""),
+        ("--fine --spaces", "a\\0339b\\n", "a\u{1b}9\r b\n\u{1b}9"),
+        ("--fi -x", "a\\0339b\\n", "a\u{1b}9\r b\n\u{1b}9"),
     ] {
         let (mut shell, _) = Shell::with_memory_fs();
         let result = shell
@@ -117,6 +129,9 @@ fn col_preserves_utf8_and_cursor_state_at_read_boundaries() {
     let result = shell.exec("col -bx < /data").unwrap();
     assert_eq!(result.exit_code, 0, "{}", result.stderr);
     assert_eq!(result.stdout, "ac\nb\n");
+    let result = shell.exec("col -bfx < /data").unwrap();
+    assert_eq!(result.exit_code, 0, "{}", result.stderr);
+    assert_eq!(result.stdout, "ac\u{1b}9\rb\u{1b}9\r");
     fs.write_file("/data", &[0xc3]).unwrap();
     let result = shell.exec("col < /data").unwrap();
     assert_eq!(result.exit_code, 1);

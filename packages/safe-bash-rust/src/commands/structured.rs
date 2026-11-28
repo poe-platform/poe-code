@@ -32235,12 +32235,19 @@ fn eval_sql_where(
 
 fn sql_row_components(mut expression: &str) -> Vec<&str> {
     expression = expression.trim();
+    let scalar = expression;
     while expression.starts_with('(')
         && find_matching_paren(expression) == Some(expression.len() - 1)
     {
         expression = expression[1..expression.len() - 1].trim();
     }
-    split_top_level_comma(expression)
+    let components = split_top_level_comma(expression);
+    if components.len() == 1 {
+        // Scalar subqueries need their parentheses during expression evaluation.
+        vec![scalar]
+    } else {
+        components
+    }
 }
 
 fn eval_sql_predicate(

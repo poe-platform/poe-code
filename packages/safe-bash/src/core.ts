@@ -186,6 +186,10 @@ export { expandCommands, createExpandCommand, createExpandCommands, type ExpandC
 export { fgrepCommands, createFgrepCommand, createFgrepCommands, type FgrepCommandsOptions } from "./commands/fgrep/index.js";
 export { grepCommands, createGrepCommand, createGrepCommands, type GrepCommandsOptions } from "./commands/grep/index.js";
 export { joinCommands, createJoinCommand, createJoinCommands, type JoinCommandsOptions } from "./commands/join/index.js";
+export { lsCommands, createLsCommand, createLsCommands, type LsCommandsOptions, type LsLimits } from "./commands/ls/index.js";
+export { basencCommands, createBasencCommand, createBasencCommands, type BasencCommandsOptions, type BasencLimits } from "./commands/basenc/index.js";
+export { enableCommands, createEnableCommand, createEnableCommands, type EnableCommandsOptions, type EnableLimits } from "./commands/enable/index.js";
+export { trashCommands, createTrashCommand, createTrashCommands, type TrashCommandsOptions, type TrashLimits, type TrashBackend, type TrashItem } from "./commands/trash/index.js";
 export { jqCommands, createJqCommand, createJqCommands, type JqCommandsOptions } from "./commands/jq/index.js";
 export { mcpCommands, createMcpCommand, createMcpCommands, type McpCommandsOptions } from "safe-bash-command-mcp";
 export { md5sumCommands, createMd5sumCommand, createMd5sumCommands, type Md5sumCommandsOptions } from "./commands/md5sum/index.js";

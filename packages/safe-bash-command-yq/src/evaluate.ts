@@ -727,11 +727,17 @@ export class Evaluator {
     }
     if (expression.kind === "pipe") return next(expression.right, await next(expression.left));
     if (expression.kind === "array") {
-      if (!inputs.length) return [];
-      this.work.node();
-      const node = new yaml.YAMLSeq();
-      if (expression.body) for (const candidate of await next(expression.body, inputs, false)) node.items.push(await cloneNode(candidate.node, yaml, this.work));
-      return [this.child(node, inputs[0]!)];
+      const output: Candidate[] = [];
+      const groups = inputs.length && inputs.every(input => input.isDocumentRoot) ? [inputs] : inputs.map(input => [input]);
+      for (const group of groups) {
+        this.work.node();
+        const node = new yaml.YAMLSeq();
+        if (expression.body) for (const input of group) {
+          for (const candidate of await next(expression.body, [input], false)) node.items.push(await cloneNode(candidate.node, yaml, this.work));
+        }
+        output.push(this.child(node, group[0]!));
+      }
+      return output;
     }
     if (expression.kind === "object") {
       const output: Candidate[] = [];

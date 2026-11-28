@@ -6762,7 +6762,9 @@ fn parse_nested_yaml(input: &str) -> JVal {
     let mut anchors = BTreeMap::new();
     if lines.len() == 1 {
         let only = strip_yaml_comment(lines[0].1);
-        if only != "-" && !only.starts_with("- ") && split_yaml_mapping_entry(only).is_none() {
+        if only.starts_with(['[', '{'])
+            || (only != "-" && !only.starts_with("- ") && split_yaml_mapping_entry(only).is_none())
+        {
             return parse_yaml_scalar(only, &mut anchors);
         }
     }

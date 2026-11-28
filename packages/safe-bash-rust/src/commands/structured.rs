@@ -20320,8 +20320,7 @@ fn parse_create_table_metadata(create_sql: &str) -> (SqlTable, Option<usize>, Ve
                 continue;
             }
             if (cu == "CONSTRAINT" || cu == "CHECK" || c_up.trim_start().starts_with("CHECK("))
-                && let Some((before, rest)) =
-                    split_top_level_sql_cmp(&format!(" {c_up}"), " CHECK")
+                && let Some((before, rest)) = split_top_level_sql_cmp(&format!(" {c_up}"), " CHECK")
                 && rest.trim_start().starts_with('(')
             {
                 let after_check = c_norm[before.len() + 5..].trim_start();
@@ -41050,6 +41049,24 @@ fn render_pandoc_rst(blocks: &[PandocBlock]) -> Result<String, &'static str> {
     let mut parts = Vec::new();
     for block in blocks {
         match block {
+            PandocBlock::CodeBlock(attr, code) => {
+                let directive = match attr.classes.first() {
+                    Some(language) => format!(".. code:: {language}"),
+                    None => "::".into(),
+                };
+                let body = code
+                    .split('\n')
+                    .map(|line| {
+                        if line.is_empty() {
+                            String::new()
+                        } else {
+                            format!("   {line}")
+                        }
+                    })
+                    .collect::<Vec<_>>()
+                    .join("\n");
+                parts.push(format!("{directive}\n\n{body}"));
+            }
             PandocBlock::Figure(_, _, caption, children) => {
                 if let [PandocBlock::Plain(nodes)] = children.as_slice()
                     && let [PandocInline::Image(_, _, url, _)] = nodes.as_slice()

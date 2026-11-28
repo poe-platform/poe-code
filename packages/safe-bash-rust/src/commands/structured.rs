@@ -20874,24 +20874,28 @@ fn sql_identifier_tokens(query: &str) -> Vec<(usize, usize, String)> {
     tokens
 }
 
-// Keep source positions so renaming a bound column preserves literals and view declarations.
-fn rename_sql_view_column(
+// Keep source positions so renaming bound columns preserves literals and declarations.
+fn rename_sql_column_references(
     sql: &str,
     table: &str,
     old: &str,
     new: &str,
     tables: &SqlDatabase,
 ) -> String {
-    let Some((_, _, query)) = parse_create_view(sql) else {
-        return sql.to_string();
-    };
+    let query = parse_create_view(sql).map_or(sql, |(_, _, query)| query);
     let offset = query.as_ptr() as usize - sql.as_ptr() as usize;
     let tokens = sql_identifier_tokens(query);
     let mut scopes = vec![0; tokens.len()];
     let mut stack = vec![0];
     let mut scope_count = 1;
     for (index, (_, _, token)) in tokens.iter().enumerate() {
-        if token.eq_ignore_ascii_case("SELECT") {
+        if matches!(
+            query[tokens[index].0..tokens[index].1]
+                .to_ascii_uppercase()
+                .as_str(),
+            "SELECT" | "UPDATE" | "INSERT" | "DELETE" | ";"
+        ) && (index == 0 || tokens[index - 1].2 != ".")
+        {
             *stack.last_mut().unwrap() = scope_count;
             scope_count += 1;
         }
@@ -20906,7 +20910,7 @@ fn rename_sql_view_column(
     let mut declarations = BTreeSet::new();
     let mut in_from = vec![false; scope_count];
     for index in 0..tokens.len() {
-        let token = tokens[index].2.to_ascii_uppercase();
+        let token = query[tokens[index].0..tokens[index].1].to_ascii_uppercase();
         let scope = scopes[index];
         if matches!(
             token.as_str(),
@@ -20914,11 +20918,20 @@ fn rename_sql_view_column(
         ) {
             in_from[scope] = false;
         }
-        if token != "FROM" && token != "JOIN" && !(token == "," && in_from[scope]) {
+        let write_target = matches!(token.as_str(), "UPDATE" | "INTO");
+        if !write_target && token != "FROM" && token != "JOIN" && !(token == "," && in_from[scope])
+        {
             continue;
         }
-        in_from[scope] = true;
-        let source = index + 1;
+        in_from[scope] = !write_target;
+        let mut source = index + 1;
+        if token == "UPDATE"
+            && tokens
+                .get(source)
+                .is_some_and(|t| t.2.eq_ignore_ascii_case("OR"))
+        {
+            source += 2;
+        }
         let Some((_, _, name)) = tokens.get(source) else {
             continue;
         };
@@ -20937,6 +20950,10 @@ fn rename_sql_view_column(
             !matches!(
                 t.2.to_ascii_uppercase().as_str(),
                 "WHERE"
+                    | "SET"
+                    | "VALUES"
+                    | "SELECT"
+                    | "("
                     | "JOIN"
                     | "LEFT"
                     | "RIGHT"
@@ -20971,7 +20988,11 @@ fn rename_sql_view_column(
         let (start, end, name) = &tokens[index];
         if !name.eq_ignore_ascii_case(old)
             || declarations.contains(&index)
-            || index > 0 && tokens[index - 1].2.eq_ignore_ascii_case("AS")
+            || index > 0
+                && matches!(
+                    tokens[index - 1].2.to_ascii_uppercase().as_str(),
+                    "AS" | "COLLATE"
+                )
             || tokens
                 .get(index + 1)
                 .is_some_and(|t| matches!(t.2.as_str(), "." | "("))
@@ -23394,7 +23415,21 @@ fn cmd_sqlite3(args: &[String], stdin: &str, cwd: &str, fs: &dyn SafeBashFs) -> 
                         break 'statements;
                     }
                     for sql in views.values_mut() {
-                        *sql = rename_sql_view_column(sql, &tname, old_c, new_c, &tables);
+                        *sql = rename_sql_column_references(sql, &tname, old_c, new_c, &tables);
+                    }
+                    for trigger in &mut triggers {
+                        trigger.body = rename_sql_column_references(
+                            &trigger.body,
+                            &tname,
+                            old_c,
+                            new_c,
+                            &tables,
+                        );
+                        if let Some(condition) = &mut trigger.when_expr {
+                            *condition = rename_sql_column_references(
+                                condition, &tname, old_c, new_c, &tables,
+                            );
+                        }
                     }
                     for trigger in &mut triggers {
                         trigger.body = sqlite_rename::rename_trigger_column(

@@ -22787,8 +22787,13 @@ fn cmd_sqlite3(args: &[String], stdin: &str, cwd: &str, fs: &dyn SafeBashFs) -> 
                             .get(&tname)
                             .map(|t| t.columns.clone())
                             .unwrap_or_default();
+                        let has_insert_triggers = triggers.iter().any(|trigger| {
+                            trigger.table.eq_ignore_ascii_case(&tname)
+                                && trigger.op == SqlTriggerOp::Insert
+                        });
                         for cells in rows {
-                            let allow = fire_sql_triggers(
+                            let row_snapshot = has_insert_triggers.then(|| tables.clone());
+                            let allow = match fire_sql_triggers(
                                 &tname,
                                 SqlTriggerOp::Insert,
                                 &[],
@@ -22800,14 +22805,23 @@ fn cmd_sqlite3(args: &[String], stdin: &str, cwd: &str, fs: &dyn SafeBashFs) -> 
                                 &views,
                                 &triggers,
                                 recursive_triggers_enabled,
-                            )
-                            .unwrap_or(true);
+                            ) {
+                                Ok(allow) => allow,
+                                Err(error) => {
+                                    if !error.starts_with(SQL_RAISE_FAIL_PREFIX)
+                                        && let Some(snapshot) = row_snapshot
+                                    {
+                                        tables = snapshot;
+                                    }
+                                    continue;
+                                }
+                            };
                             if allow {
                                 if let Some(tbl) = tables.tables.get_mut(&tname) {
                                     let rowid = tbl.next_rowid();
                                     tbl.push_row(cells.clone(), rowid);
                                 }
-                                let _ = fire_sql_triggers(
+                                if let Err(error) = fire_sql_triggers(
                                     &tname,
                                     SqlTriggerOp::Insert,
                                     &[],
@@ -22819,7 +22833,11 @@ fn cmd_sqlite3(args: &[String], stdin: &str, cwd: &str, fs: &dyn SafeBashFs) -> 
                                     &views,
                                     &triggers,
                                     recursive_triggers_enabled,
-                                );
+                                ) && !error.starts_with(SQL_RAISE_FAIL_PREFIX)
+                                    && let Some(snapshot) = row_snapshot
+                                {
+                                    tables = snapshot;
+                                }
                             }
                         }
                     } else if let Some(cols) = rows.next() {

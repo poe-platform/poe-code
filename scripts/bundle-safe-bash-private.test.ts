@@ -152,6 +152,21 @@ it("preserves the portable export surface when canonical owners remain external"
   expect(names[1]).toEqual(names[0]);
 }, 120_000);
 
+it("exposes canonical enable factories through public package imports", async () => {
+  const api = await import("@poe-platform/safe-bash");
+  const core = await import("@poe-platform/safe-bash/core");
+  const browser = await import("../packages/safe-bash/src/core.browser.js");
+  const command = await import("@poe-platform/safe-bash/commands/enable");
+  const canonical = await import("safe-bash-command-enable");
+  for (const entry of [api, core, browser, command]) {
+    expect(entry.createEnableCommand).toBe(canonical.createEnableCommand);
+    expect(entry.createEnableCommands).toBe(canonical.createEnableCommands);
+    expect(entry.enableCommands).toBe(canonical.enableCommands);
+  }
+  expect(api.createEnableCommand().name).toBe("enable");
+  expect(api.createEnableCommands().map(command => command.name)).toEqual(["enable"]);
+});
+
 it("exposes canonical ls factories through public package imports without changing standard commands", async () => {
   const api = await import("@poe-platform/safe-bash");
   const core = await import("@poe-platform/safe-bash/core");

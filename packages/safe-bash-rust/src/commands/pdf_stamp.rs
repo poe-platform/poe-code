@@ -8,7 +8,6 @@ use super::super::{
 };
 use super::{
     ID, Matrix, ObjectId, Objects, PageSource, PageTree, Value, attribute, concat, geometry,
-    media_box,
 };
 use std::collections::{BTreeMap, BTreeSet};
 
@@ -148,7 +147,7 @@ fn pdftk_placement((dw, dh, dr): (f64, f64, f64), (sw, sh, sr): (f64, f64, f64))
         .collect::<Vec<_>>();
     format!("q\n{} cm\n", parts.join(" "))
 }
-// qpdf centers in MediaBox coordinates and never enlarges a smaller stamp.
+// qpdf centers the effective print boxes and never enlarges a smaller stamp.
 fn qpdf_placement(dst: [f64; 4], src: [f64; 4], rotation: f64) -> String {
     let [dx0, dy0, dx1, dy1] = dst;
     let [sx0, sy0, sx1, sy1] = src;
@@ -240,6 +239,13 @@ fn transformed_rect([x0, y0, x1, y1]: [f64; 4], [a, b, c, d, e, f]: Matrix) -> [
     bounds
 }
 
+fn trim_box<'a>(obj: &mut Objects<'a>, tree: &PageTree<'a>, page: &Value<'a>) -> [f64; 4] {
+    [b"TrimBox".as_slice(), b"CropBox", b"MediaBox"]
+        .into_iter()
+        .find_map(|key| attribute(obj, tree, page, key, |o, v| numbers(o, &v)))
+        .unwrap_or([0., 0., 612., 792.])
+}
+
 // qpdf copies annotations with the form placement matrix, before the source
 // form's own rotation/UserUnit matrix. Its placement rectangle is the TrimBox.
 fn annotation_page<'a>(
@@ -248,10 +254,7 @@ fn annotation_page<'a>(
     page: &Value<'a>,
     inverse: bool,
 ) -> ([f64; 4], Matrix) {
-    let bounds = [b"TrimBox".as_slice(), b"CropBox", b"MediaBox"]
-        .into_iter()
-        .find_map(|key| attribute(obj, tree, page, key, |o, v| numbers(o, &v)))
-        .unwrap_or([0., 0., 612., 792.]);
+    let bounds = trim_box(obj, tree, page);
     let mut scale = attribute(obj, tree, page, b"UserUnit", |_, v| v.number()).unwrap_or(1.);
     let mut rotate = attribute(obj, tree, page, b"Rotate", |_, v| v.number()).unwrap_or(0.);
     if inverse {
@@ -633,10 +636,14 @@ impl PageSource<'_> {
                 geometry(src, &self.tree, &other),
             );
             let place = if qpdf {
-                qpdf_placement(
-                    media_box(dst, tree, &page),
-                    media_box(src, &self.tree, &other),
-                    dst_size.2 - src_size.2,
+                let dst_box = trim_box(dst, tree, &page);
+                let src_box @ [x0, y0, x1, y1] = trim_box(src, &self.tree, &other);
+                // Flattened page contents need the same clip as qpdf's Form BBox.
+                format!(
+                    "{}{x0} {y0} {} {} re W n\n",
+                    qpdf_placement(dst_box, src_box, dst_size.2 - src_size.2),
+                    x1 - x0,
+                    y1 - y0,
                 )
             } else {
                 pdftk_placement(dst_size, src_size)

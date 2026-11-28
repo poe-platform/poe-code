@@ -1,0 +1,163 @@
+use safe_bash_rust::{BackendMode, MemoryVfs, SafeBashFs, Shell, ShellOptions};
+use std::{fmt::Write, sync::Arc};
+
+fn pdf(page_boxes: &str, parent_boxes: &str, paint: &str) -> Vec<u8> {
+    let objects = [
+        "<< /Type /Catalog /Pages 2 0 R >>".into(),
+        format!("<< /Type /Pages /Kids [3 0 R] /Count 1 {parent_boxes} >>"),
+        format!(
+            "<< /Type /Page /Parent 2 0 R /MediaBox [0 0 200 200] {page_boxes} /Resources << >> /Contents 4 0 R >>"
+        ),
+        format!("<< /Length {} >>\nstream\n{paint}\nendstream", paint.len()),
+        "[70 50 190 110]".into(),
+    ];
+    let mut pdf = "%PDF-1.4\n".to_string();
+    let mut offsets = Vec::new();
+    for (i, object) in objects.iter().enumerate() {
+        offsets.push(pdf.len());
+        writeln!(pdf, "{} 0 obj\n{object}\nendobj", i + 1).unwrap();
+    }
+    let xref = pdf.len();
+    writeln!(pdf, "xref\n0 6\n0000000000 65535 f ").unwrap();
+    for offset in offsets {
+        writeln!(pdf, "{offset:010} 00000 n ").unwrap();
+    }
+    write!(
+        pdf,
+        "trailer\n<< /Size 6 /Root 1 0 R >>\nstartxref\n{xref}\n%%EOF\n"
+    )
+    .unwrap();
+    pdf.into_bytes()
+}
+
+#[test]
+fn qpdf_centers_and_clips_the_effective_print_box() {
+    // Bounds at 72 DPI, in top-left raster coordinates. The asymmetric trim
+    // shifts the original 15x15 mark 30 points left and 20 points up.
+    // Qualified independently with native qpdf and Poppler.
+    for (source_boxes, source_parent, destination_boxes, paint, expected) in [
+        (
+            "/TrimBox [70 50 190 110]",
+            "",
+            "",
+            "95 95 15 15 re f",
+            Some([65, 70, 80, 85]),
+        ),
+        (
+            "/TrimBox [70 50 190 110] /Rotate 90",
+            "",
+            "",
+            "95 95 15 15 re f",
+            Some([115, 65, 130, 80]),
+        ),
+        (
+            "/TrimBox 5 0 R",
+            "",
+            "",
+            "95 95 15 15 re f",
+            Some([65, 70, 80, 85]),
+        ),
+        (
+            "/CropBox [70 50 190 110]",
+            "",
+            "",
+            "95 95 15 15 re f",
+            Some([65, 70, 80, 85]),
+        ),
+        (
+            "",
+            "/CropBox [70 50 190 110]",
+            "",
+            "95 95 15 15 re f",
+            Some([65, 70, 80, 85]),
+        ),
+        ("", "", "", "95 95 15 15 re f", Some([95, 90, 110, 105])),
+        (
+            "/TrimBox [70 50 190 110] /CropBox [0 0 200 200]",
+            "",
+            "",
+            "95 95 15 15 re f",
+            Some([65, 70, 80, 85]),
+        ),
+        (
+            "/TrimBox [70 50 190 110]",
+            "",
+            "/TrimBox [10 20 130 80]",
+            "95 95 15 15 re f",
+            Some([35, 120, 50, 135]),
+        ),
+        (
+            "/TrimBox [70 50 190 110]",
+            "",
+            "/CropBox [10 20 130 80]",
+            "95 95 15 15 re f",
+            Some([35, 120, 50, 135]),
+        ),
+        ("/TrimBox [70 50 190 110]", "", "", "20 20 15 15 re f", None),
+        (
+            "/TrimBox [70 50 190 110]",
+            "",
+            "",
+            "60 95 30 30 re f",
+            Some([40, 70, 60, 85]),
+        ),
+    ] {
+        for layer in ["overlay", "underlay"] {
+            let fs = Arc::new(MemoryVfs::new());
+            // A blue destination mark detects a source clip leaking into the
+            // destination layer, especially when drawing an underlay first.
+            let original = pdf(destination_boxes, "", "0 0 1 rg 15 25 5 5 re f");
+            let stamp = pdf(
+                source_boxes,
+                source_parent,
+                &format!("q 1 0 0 rg {paint} Q"),
+            );
+            fs.write_file("/original.pdf", &original).unwrap();
+            fs.write_file("/stamp.pdf", &stamp).unwrap();
+            let mut shell = Shell::new(
+                fs.clone(),
+                ShellOptions {
+                    mode: BackendMode::NativeOnly,
+                    ..Default::default()
+                },
+            );
+            for command in [
+                format!("qpdf original.pdf --{layer} stamp.pdf -- result.pdf"),
+                "pdftoppm -r 72 -png -singlefile result.pdf rendered".into(),
+                "convert rendered.png rendered.ppm".into(),
+            ] {
+                let result = shell.exec(&command).unwrap();
+                assert_eq!(
+                    (result.exit_code, result.stderr.as_str()),
+                    (0, ""),
+                    "{command}"
+                );
+            }
+            let ppm = fs.read_file("/rendered.ppm").unwrap();
+            let pixels = ppm.strip_prefix(b"P6\n200 200\n255\n").unwrap();
+            let mut bounds = [200, 200, 0, 0];
+            let mut red = 0;
+            let mut blue = 0;
+            for (i, pixel) in pixels.chunks_exact(3).enumerate() {
+                if pixel[0] >= 160 && pixel[1] <= 60 && pixel[2] <= 60 {
+                    bounds[0] = bounds[0].min(i % 200);
+                    bounds[1] = bounds[1].min(i / 200);
+                    bounds[2] = bounds[2].max(i % 200 + 1);
+                    bounds[3] = bounds[3].max(i / 200 + 1);
+                    red += 1;
+                }
+                if pixel[2] >= 160 && pixel[0] <= 60 && pixel[1] <= 60 {
+                    blue += 1;
+                }
+            }
+            assert_eq!(
+                if red == 0 { None } else { Some(bounds) },
+                expected,
+                "{layer}: source {source_boxes} parent {source_parent} destination {destination_boxes} paint {paint}"
+            );
+            assert_eq!(blue, 25, "source clipping leaked into destination");
+            assert_eq!(fs.read_file("/original.pdf").unwrap(), original);
+            assert_eq!(fs.read_file("/stamp.pdf").unwrap(), stamp);
+        }
+    }
+}

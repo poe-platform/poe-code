@@ -202,8 +202,25 @@ impl Spreadsheet {
         let mut next = Self::from_json(&self.to_json(), limit / 2)?;
         let mut work = limit / 2;
         if let Some(source) = &source.threaded_comments {
-            next.sheets[sheet].threaded_comments =
-                model::threaded_comments::edit(source, edit, &mut work)?;
+            next.sheets[sheet].threaded_comments = model::threaded_comments::edit(
+                source,
+                |row, column| {
+                    let Some(value) = edit.point(if edit.columns { column } else { row }) else {
+                        if edit.delta > 0 {
+                            return Err(
+                                "Insertion would push a threaded comment off the sheet".into()
+                            );
+                        }
+                        return Ok(None);
+                    };
+                    Ok(Some(if edit.columns {
+                        (row, value)
+                    } else {
+                        (value, column)
+                    }))
+                },
+                &mut work,
+            )?;
         }
         if columns && delta > 0 {
             for table in self
@@ -599,6 +616,41 @@ impl Spreadsheet {
             )?;
         }
         target.hyperlinks.retain(|link| link.reference != "#REF!");
+        if let Some(scenarios) = &mut target.scenarios {
+            if let Some(sqref) = &mut scenarios.sqref {
+                let mut ranges = Vec::new();
+                for reference in sqref.split_whitespace() {
+                    let mapped = xlsx_references::map_axis_references(
+                        reference, &names, sheet, edit, &mut work,
+                    )?;
+                    if mapped != "#REF!" {
+                        ranges.push(mapped);
+                    }
+                }
+                *sqref = ranges.join(" ");
+            }
+            for scenario in &mut scenarios.scenarios {
+                let count = scenario.input_cells.len();
+                for input in &mut scenario.input_cells {
+                    input.reference = xlsx_references::map_axis_references(
+                        &input.reference,
+                        &names,
+                        sheet,
+                        edit,
+                        &mut work,
+                    )?;
+                    if delta > 0 && input.reference == "#REF!" {
+                        return Err("Insertion would push a scenario input off the sheet".into());
+                    }
+                }
+                scenario
+                    .input_cells
+                    .retain(|input| input.reference != "#REF!");
+                if scenario.input_cells.len() != count {
+                    scenario.count = Some(scenario.input_cells.len().to_string());
+                }
+            }
+        }
         target.merges = target
             .merges
             .iter()

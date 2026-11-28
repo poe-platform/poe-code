@@ -148,6 +148,20 @@ impl Spreadsheet {
                 comment.row = destinations[comment.row - start];
             }
         }
+        if let Some(source) = &source.threaded_comments {
+            next.sheets[sheet].threaded_comments = super::model::threaded_comments::edit(
+                source,
+                |row, column| {
+                    let row = if (start..end).contains(&row) && (left..=right).contains(&column) {
+                        destinations[row - start]
+                    } else {
+                        row
+                    };
+                    Ok(Some((row, column)))
+                },
+                &mut work,
+            )?;
+        }
         for link in &mut next.sheets[sheet].hyperlinks {
             if let Some((row, column)) = coordinate(&link.reference)
                 && (start..end).contains(&row)

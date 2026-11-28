@@ -1,9 +1,7 @@
 //! Preserve review XML, including identity, reply, mention and resolution metadata.
 use super::{Sheet, Workbook};
 use crate::commands::{
-    spreadsheet::{
-        coordinate, editor_structure::AxisEdit, xml_attribute as attr, xml_elements as elements,
-    },
+    spreadsheet::{coordinate, xml_attribute as attr, xml_elements as elements},
     structured::{self, xml},
 };
 use std::collections::{BTreeMap, BTreeSet};
@@ -110,7 +108,7 @@ pub(in super::super) fn validate(
 
 pub(in super::super) fn edit(
     source: &str,
-    edit: AxisEdit,
+    mut relocate: impl FnMut(usize, usize) -> Result<Option<(usize, usize)>, String>,
     work: &mut usize,
 ) -> Result<Option<String>, String> {
     let mut root = parse(source, "ThreadedComments", work)?;
@@ -123,16 +121,8 @@ pub(in super::super) fn edit(
             let (row, column) = attr(comment, "ref")
                 .and_then(coordinate)
                 .ok_or("Invalid XLSX threaded comment cell reference")?;
-            let Some(value) = edit.point(if edit.columns { column } else { row }) else {
-                if edit.delta > 0 {
-                    return Err("Insertion would push a threaded comment off the sheet".into());
-                }
+            let Some((row, column)) = relocate(row, column)? else {
                 continue;
-            };
-            let (row, column) = if edit.columns {
-                (row, value)
-            } else {
-                (value, column)
             };
             let reference = comment
                 .attrs

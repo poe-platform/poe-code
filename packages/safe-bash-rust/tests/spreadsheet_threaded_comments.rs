@@ -125,6 +125,54 @@ fn threaded_review_survives_edits_json_and_repeated_xlsx_saves() {
 }
 
 #[test]
+fn threaded_reviews_follow_sorted_invoices_with_their_compatibility_note() {
+    let mut book = Spreadsheet::import_xlsx(SOURCE, LIMIT).unwrap();
+    book.edit(
+        &[
+            (0, 0, 0, "Invoice"),
+            (0, 0, 1, "Amount"),
+            (0, 1, 0, "WEST-200"),
+            (0, 1, 1, "650"),
+            (0, 2, 0, "EAST-100"),
+            (0, 2, 1, "400"),
+        ],
+        LIMIT,
+    )
+    .unwrap();
+    book.add_table(0, "Invoices", [0, 0, 2, 1], LIMIT).unwrap();
+    for (descending, reference) in [(false, "A3"), (true, "A2")] {
+        book.sort_table(0, 0, descending, LIMIT).unwrap();
+        let west_row = if descending { 1 } else { 2 };
+        assert_eq!(book.input(0, west_row, 0), "WEST-200");
+        assert_eq!(book.input(0, west_row, 1), "650");
+        assert_eq!(book.input(0, 3 - west_row, 0), "EAST-100");
+        assert_eq!(book.input(0, 3 - west_row, 1), "400");
+        let saved = book.export_xlsx(LIMIT).unwrap();
+        check_thread(&saved, reference);
+        let archive = parts(&saved);
+        let note = elements(&archive["xl/comments1.xml"].nodes, "comment")[0];
+        assert_eq!(attr(note, "ref"), reference);
+        book = Spreadsheet::import_xlsx(&saved, LIMIT).unwrap();
+        assert!(book.sort_table(0, 0, descending, LIMIT).unwrap().is_empty());
+        check_thread(&book.export_xlsx(LIMIT).unwrap(), reference);
+    }
+}
+
+#[test]
+fn sorting_preserves_reviews_outside_the_table_data() {
+    // A2 is respectively in the header, above the table, or left of its data.
+    for area in [[1, 0, 3, 1], [2, 0, 4, 1], [0, 1, 2, 1]] {
+        let mut book = Spreadsheet::import_xlsx(SOURCE, LIMIT).unwrap();
+        let [top, left, bottom, _] = area;
+        book.edit(&[(0, top + 1, left, "Z"), (0, bottom, left, "A")], LIMIT)
+            .unwrap();
+        book.add_table(0, "Invoices", area, LIMIT).unwrap();
+        assert!(!book.sort_table(0, 0, false, LIMIT).unwrap().is_empty());
+        check_thread(&book.export_xlsx(LIMIT).unwrap(), "A2");
+    }
+}
+
+#[test]
 fn threaded_reviews_follow_grid_edits_and_deleted_cells_remove_the_discussion() {
     let mut book = Spreadsheet::import_xlsx(SOURCE, LIMIT).unwrap();
     book.edit_axis(0, false, 1, 2, LIMIT).unwrap();

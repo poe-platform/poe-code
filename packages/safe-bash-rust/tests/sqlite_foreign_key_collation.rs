@@ -106,3 +106,65 @@ fn sqlite_foreign_key_check_uses_parent_collation_and_affinity() {
     assert_eq!(check.stdout, "c|2|p|0\nnorth|007\nsouth|007\n");
     assert_eq!((check.exit_code, check.stderr.as_str()), (0, ""));
 }
+
+#[test]
+fn foreign_keys_use_parent_collation_and_affinity_after_reopening() {
+    for (parent, child, parent_value, child_value, valid) in [
+        ("TEXT COLLATE NOCASE", "TEXT", "'North'", "'north'", true),
+        ("TEXT", "TEXT COLLATE NOCASE", "'North'", "'north'", false),
+        ("INTEGER", "TEXT", "1", "'01'", true),
+        ("INTEGER", "TEXT", "1", "'1.0'", true),
+        ("INTEGER", "TEXT", "1", "' 1 '", true),
+        ("TEXT", "INTEGER", "'01'", "1", false),
+        ("", "TEXT", "'01'", "'1'", false),
+        (
+            "INTEGER",
+            "TEXT",
+            "9007199254740992",
+            "'9007199254740993'",
+            false,
+        ),
+        ("TEXT COLLATE NOCASE", "TEXT", "'North'", "'south'", false),
+    ] {
+        for deferred in [false, true] {
+            let (mut shell, _) = Shell::with_memory_fs();
+            let constraint = if deferred {
+                " DEFERRABLE INITIALLY DEFERRED"
+            } else {
+                ""
+            };
+            let setup = shell.exec(&format!(
+                "sqlite3 /db <<'SQL'\nCREATE TABLE p(id {parent} PRIMARY KEY); CREATE TABLE c(k {child} REFERENCES p(id){constraint}); INSERT INTO p VALUES({parent_value});\nSQL"
+            )).unwrap();
+            assert_eq!(setup.exit_code, 0, "{}", setup.stderr);
+            let insert = shell.exec(&format!(
+                "sqlite3 /db <<'SQL'\nPRAGMA foreign_keys=ON; BEGIN; INSERT INTO c VALUES({child_value}); COMMIT;\nSQL"
+            )).unwrap();
+            assert_eq!(
+                insert.exit_code == 0,
+                valid,
+                "{parent}, {child}, deferred={deferred}: {}",
+                insert.stderr
+            );
+            let rows = shell
+                .exec("sqlite3 /db 'SELECT count(*) FROM c; PRAGMA foreign_key_check;'")
+                .unwrap();
+            assert_eq!(rows.exit_code, 0, "{}", rows.stderr);
+            assert_eq!(rows.stdout, if valid { "1\n" } else { "0\n" });
+        }
+    }
+}
+
+#[test]
+fn compound_foreign_keys_apply_each_parent_columns_rules() {
+    let (mut shell, _) = Shell::with_memory_fs();
+    let setup = shell.exec("sqlite3 /db <<'SQL'\nCREATE TABLE p(name TEXT COLLATE NOCASE, id INTEGER, PRIMARY KEY(name,id)); CREATE TABLE c(name TEXT, id TEXT, FOREIGN KEY(name,id) REFERENCES p(name,id)); INSERT INTO p VALUES('North',1);\nSQL").unwrap();
+    assert_eq!(setup.exit_code, 0, "{}", setup.stderr);
+    let insert = shell.exec("sqlite3 /db <<'SQL'\nPRAGMA foreign_keys=ON; INSERT INTO c VALUES('north','01'); UPDATE c SET name='NORTH',id='001';\nSQL").unwrap();
+    assert_eq!(insert.exit_code, 0, "{}", insert.stderr);
+    let rows = shell
+        .exec("sqlite3 /db 'SELECT * FROM c; PRAGMA foreign_key_check;'")
+        .unwrap();
+    assert_eq!(rows.exit_code, 0, "{}", rows.stderr);
+    assert_eq!(rows.stdout, "NORTH|001\n");
+}

@@ -91,6 +91,79 @@ fn refused_branch_checkout_preserves_staged_additions() {
 }
 
 #[test]
+fn checkout_rejects_conflicting_staged_addition_even_without_working_copy() {
+    for args in [
+        vec!["switch", "topic"],
+        vec!["checkout", "topic"],
+        vec!["switch", "-c", "work", "topic"],
+        vec!["checkout", "-b", "work", "topic"],
+    ] {
+        for working in [None, Some("new\n")] {
+            let fs = setup();
+            fs.write_str("/repo/added", "unique staged text\n");
+            ok(&fs, &["add", "added"]);
+            if let Some(content) = working {
+                fs.write_str("/repo/added", content);
+            } else {
+                fs.unlink("/repo/added").unwrap();
+            }
+            let index = fs.read("/repo/.git/index");
+            let head = ok(&fs, &["rev-parse", "HEAD"]);
+            let result = execute_git_cli(&fs, "/repo", &args);
+            assert_ne!(result.exit_code, 0, "{args:?}: {}", result.stdout);
+            assert!(result.stderr.contains("added"));
+            assert_eq!(fs.read("/repo/.git/index"), index);
+            assert_eq!(ok(&fs, &["rev-parse", "HEAD"]), head);
+            assert_eq!(ok(&fs, &["branch", "--show-current"]), "main\n");
+            assert_eq!(ok(&fs, &["show", ":added"]), "unique staged text\n");
+            assert_eq!(fs.read_str("/repo/added").as_deref(), working);
+            assert_eq!(fs.read_str("/repo/a").as_deref(), Some("base\n"));
+            assert!(!fs.exists("/repo/.git/refs/heads/work"));
+        }
+    }
+}
+
+#[test]
+fn checkout_rejects_staged_addition_with_conflicting_mode() {
+    let fs = setup();
+    fs.write_with_mode("/repo/added", b"new\n", 0o100755);
+    ok(&fs, &["add", "added"]);
+    fs.unlink("/repo/added").unwrap();
+    let index = fs.read("/repo/.git/index");
+    let result = execute_git_cli(&fs, "/repo", &["switch", "topic"]);
+    assert_ne!(result.exit_code, 0);
+    assert_eq!(fs.read("/repo/.git/index"), index);
+    assert_eq!(ok(&fs, &["branch", "--show-current"]), "main\n");
+    assert!(!fs.exists("/repo/added"));
+}
+
+#[test]
+fn checkout_allows_matching_or_forced_staged_addition() {
+    for command in ["switch", "checkout"] {
+        for force in [false, true] {
+            let fs = setup();
+            fs.write_str(
+                "/repo/added",
+                if force {
+                    "unique staged text\n"
+                } else {
+                    "new\n"
+                },
+            );
+            ok(&fs, &["add", "added"]);
+            fs.unlink("/repo/added").unwrap();
+            let mut args = vec![command, "topic"];
+            if force {
+                args.push("--force");
+            }
+            ok(&fs, &args);
+            assert_eq!(ok(&fs, &["branch", "--show-current"]), "topic\n");
+            assert_eq!(ok(&fs, &["show", ":added"]), "new\n");
+        }
+    }
+}
+
+#[test]
 fn forced_checkout_still_replaces_the_index() {
     let fs = setup();
     ok(&fs, &["checkout", "-f", "topic"]);

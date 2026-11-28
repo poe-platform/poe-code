@@ -907,6 +907,21 @@ pub fn checkout(
 
         if !force {
             let mut conflicts = Vec::new();
+            if filepaths.is_none() {
+                GitIndexManager::acquire(fs, &gdir, |index| {
+                    for (path, staged) in index.entries_map() {
+                        // A staged addition can be the only remaining copy of user data.
+                        if !head_map.contains_key(path)
+                            && let Some(target) = target_map.get(path)
+                            && (staged.oid != target.oid
+                                || format!("{:06o}", staged.mode) != target.mode)
+                        {
+                            conflicts.push(path.clone());
+                        }
+                    }
+                    Ok(())
+                })?;
+            }
             for (path, target_entry) in &target_map {
                 if let Some(filters) = filepaths
                     && !filters.iter().any(|f| path == f || path.starts_with(&format!("{f}/"))) {

@@ -334,7 +334,7 @@ export const financialFunctions: Readonly<Record<string, FunctionImplementation>
       if (cost < 0 || salvage < 0 || life <= 0 || start <= 0 || start > life || factor <= 0) return error("#NUM!");
       if (salvage >= cost) return numericResult(0);
       if (start < 1 && life < 1) return numericResult(cost - salvage);
-      const fraction = factor / life, prior = -cost * growthDelta(-fraction, Math.max(1, start) - 1), remaining = cost - prior;
+      const fraction = Math.min(1, factor / life), prior = -cost * growthDelta(-fraction, Math.max(1, start) - 1), remaining = cost - prior;
       return numericResult(Math.min(remaining * fraction, Math.max(0, remaining - salvage)));
     }
     if (start < 0 || end < start || end > life || cost < 0 || salvage > cost || factor <= 0) return error("#NUM!");

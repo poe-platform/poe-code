@@ -22877,6 +22877,15 @@ fn cmd_sqlite3(args: &[String], stdin: &str, cwd: &str, fs: &dyn SafeBashFs) -> 
                 if let Some(to_pos) = rest_rc_up.find(" TO ") {
                     let old_c = rest_rc[..to_pos].trim().trim_matches('"');
                     let new_c = rest_rc[to_pos + 4..].trim().trim_matches('"');
+                    if tables.get(&tname).is_some_and(|table| {
+                        table.columns.iter().any(|column| {
+                            column.eq_ignore_ascii_case(new_c)
+                                && !column.eq_ignore_ascii_case(old_c)
+                        })
+                    }) {
+                        errors.push_str(&format!("Error: duplicate column name: {new_c}\n"));
+                        break 'statements;
+                    }
                     for sql in views.values_mut() {
                         *sql = rename_sql_view_column(sql, &tname, old_c, new_c, &tables);
                     }
@@ -22999,6 +23008,15 @@ fn cmd_sqlite3(args: &[String], stdin: &str, cwd: &str, fs: &dyn SafeBashFs) -> 
                     .unwrap_or("")
                     .trim_matches('"')
                     .to_string();
+                if tables.get(&tname).is_some_and(|table| {
+                    table
+                        .columns
+                        .iter()
+                        .any(|column| column.eq_ignore_ascii_case(&col_name))
+                }) {
+                    errors.push_str(&format!("Error: duplicate column name: {col_name}\n"));
+                    break 'statements;
+                }
                 let default = sql_column_default(col_spec);
                 let def_val = match default {
                     Some(expression) => match eval_sql_row_value(expression, &[], &[], &tables) {

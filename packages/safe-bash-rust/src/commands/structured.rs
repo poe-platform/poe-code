@@ -6184,6 +6184,8 @@ fn jval_to_yaml(val: &JVal, indent: usize, quote_all: bool) -> String {
                 || s.parse::<f64>().is_ok()
                 || matches!(s.as_str(), "true" | "false" | "null" | "~" | "")
                 || s.contains(": ")
+                || s.contains(" #")
+                || s.contains("\t#")
                 || s.starts_with('@')
                 || s.starts_with('#')
             {
@@ -6223,12 +6225,17 @@ fn jval_to_yaml(val: &JVal, indent: usize, quote_all: bool) -> String {
         JVal::Object(entries) => {
             let mut out = String::new();
             for (k, v) in entries {
-                let k_fmt =
-                    if quote_all || k.starts_with('@') || k.starts_with('#') || k.contains(':') {
-                        format!("\"{}\"", k.replace('\\', "\\\\").replace('"', "\\\""))
-                    } else {
-                        k.clone()
-                    };
+                let k_fmt = if quote_all
+                    || k.starts_with('@')
+                    || k.starts_with('#')
+                    || k.contains(':')
+                    || k.contains(" #")
+                    || k.contains("\t#")
+                {
+                    format!("\"{}\"", k.replace('\\', "\\\\").replace('"', "\\\""))
+                } else {
+                    k.clone()
+                };
                 match v {
                     JVal::Object(_) | JVal::Array(_) => {
                         out.push_str(&format!("{pad}{k_fmt}:\n"));

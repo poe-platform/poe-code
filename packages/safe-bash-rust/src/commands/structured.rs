@@ -23419,22 +23419,6 @@ fn cmd_sqlite3(args: &[String], stdin: &str, cwd: &str, fs: &dyn SafeBashFs) -> 
                                 *col = new_c.to_string();
                             }
                         }
-                        for (_, terms, _) in &mut tbl.unique_indexes {
-                            for term in terms {
-                                *term = sqlite_rename::rename_expression_column(term, old_c, new_c);
-                            }
-                        }
-                        for sql in tbl.index_sql.values_mut() {
-                            if let Some(open) = sql.find('(') {
-                                let renamed = sqlite_rename::rename_expression_column(
-                                    &sql[open..],
-                                    old_c,
-                                    new_c,
-                                );
-                                sql.truncate(open);
-                                sql.push_str(&renamed);
-                            }
-                        }
                         for trigger in &mut triggers {
                             if !trigger.table.eq_ignore_ascii_case(&tname) {
                                 continue;

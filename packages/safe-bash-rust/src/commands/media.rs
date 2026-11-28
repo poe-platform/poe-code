@@ -13429,7 +13429,7 @@ fn cmd_magick(
         };
         let scene_name = magick_stack::SceneName::parse(dest.1);
         let split = !adjoin || !matches!(scene_name, magick_stack::SceneName::Literal);
-        if use_stack || split {
+        if use_stack || split || canvas.is_none() && tiff::signature(bytes) {
             let transform = |im: &mut png_pixels::Raster, range: std::ops::Range<usize>, gif| {
                 let keep_timing = !ops[range.clone()]
                     .iter()

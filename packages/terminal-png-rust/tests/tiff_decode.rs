@@ -507,3 +507,37 @@ fn repeated_padded_tiles_obey_a_cumulative_decompression_budget() {
         vec![[0, 0, 0, 255]; 100]
     );
 }
+
+#[test]
+fn tiff_directory_enumeration_is_endian_aware_and_bounded() {
+    for little in [true, false] {
+        let word = |n: u32| {
+            if little {
+                n.to_le_bytes()
+            } else {
+                n.to_be_bytes()
+            }
+        };
+        let mut bytes = if little {
+            b"II*\0".to_vec()
+        } else {
+            b"MM\0*".to_vec()
+        };
+        bytes.extend(word(8));
+        bytes.extend([0, 0]);
+        bytes.extend(word(14));
+        bytes.extend([0, 0]);
+        bytes.extend(word(0));
+        assert_eq!(tiff::Tiff::directories(&bytes, 1024).unwrap(), [8, 14]);
+        assert_eq!(
+            tiff::Tiff::directories(&bytes, 4 * size_of::<usize>()).unwrap_err(),
+            "image exceeds memory budget"
+        );
+        bytes[16..20].copy_from_slice(&word(8));
+        assert!(tiff::Tiff::directories(&bytes, 1024).is_err());
+        bytes[16..20].copy_from_slice(&word(u32::MAX));
+        assert!(tiff::Tiff::directories(&bytes, 1024).is_err());
+        bytes.truncate(19);
+        assert!(tiff::Tiff::directories(&bytes, 1024).is_err());
+    }
+}

@@ -491,6 +491,32 @@ pub(super) fn evaluate(
                                 .collect::<Vec<_>>(),
                         );
                     }
+                } else if format == Some("tiff") {
+                    let directories = super::tiff::Tiff::directories(bytes, limit)?;
+                    let selected = if let Modifier::Pages(spec) = modifier {
+                        Some(indices(spec, directories.len(), limit, true)?)
+                    } else {
+                        None
+                    };
+                    let mut unique = selected.clone().unwrap_or_default();
+                    unique.sort_unstable();
+                    unique.dedup();
+                    for (index, &directory) in directories.iter().enumerate() {
+                        if selected.is_some() && unique.binary_search(&index).is_err() {
+                            continue;
+                        }
+                        let im =
+                            super::tiff::Tiff::parse_directory(bytes, directory, limit)?.decode()?;
+                        push(Raster::from(im), "tiff", None)?;
+                    }
+                    if let Some(selected) = selected {
+                        order = Some(
+                            selected
+                                .into_iter()
+                                .map(|idx| unique.binary_search(&idx).unwrap())
+                                .collect(),
+                        );
+                    }
                 } else if let Some(format) = format {
                     let im = Raster::decode(bytes, limit)?;
                     push(im, format, None)?;

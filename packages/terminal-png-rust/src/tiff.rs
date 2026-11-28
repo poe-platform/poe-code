@@ -62,11 +62,57 @@ impl<'a> Tiff<'a> {
         block_on(Self::parse_async(bytes, limit))
     }
     pub async fn parse_async(bytes: &'a [u8], limit: usize) -> Result<Self> {
+        let little = bytes.starts_with(b"II");
+        let directory = word(bytes.get(4..8).ok_or(INVALID)?, little) as usize;
+        Self::parse_directory_async(bytes, directory, limit).await
+    }
+
+    /// Enumerate classic TIFF image directories without decoding their pixels.
+    pub fn directories(bytes: &[u8], limit: usize) -> Result<Vec<usize>> {
+        block_on(async {
+            if !signature(bytes) {
+                return Err(INVALID);
+            }
+            let little = bytes.starts_with(b"II");
+            let mut directory = word(bytes.get(4..8).ok_or(INVALID)?, little) as usize;
+            let mut directories = Vec::new();
+            let mut seen = std::collections::HashSet::new();
+            while directory != 0 {
+                yield_now().await;
+                // Account for both the ordered offsets and the cycle-detection table.
+                if directories.len() >= limit / (4 * size_of::<usize>()) {
+                    return Err(LIMIT);
+                }
+                if directory < 8 || !seen.insert(directory) {
+                    return Err(INVALID);
+                }
+                let dir = bytes.get(directory..).ok_or(INVALID)?;
+                let count = word(dir.get(..2).ok_or(INVALID)?, little) as usize;
+                let next = dir.get(2 + 12 * count..6 + 12 * count).ok_or(INVALID)?;
+                directories.push(directory);
+                directory = word(next, little) as usize;
+            }
+            if directories.is_empty() {
+                return Err(INVALID);
+            }
+            Ok(directories)
+        })
+    }
+
+    /// Parse a directory while retaining TIFF's file-relative data offsets.
+    pub fn parse_directory(bytes: &'a [u8], directory: usize, limit: usize) -> Result<Self> {
+        block_on(Self::parse_directory_async(bytes, directory, limit))
+    }
+
+    async fn parse_directory_async(
+        bytes: &'a [u8],
+        directory: usize,
+        limit: usize,
+    ) -> Result<Self> {
         if !signature(bytes) {
             return Err(INVALID);
         }
         let little = bytes.starts_with(b"II");
-        let directory = word(bytes.get(4..8).ok_or(INVALID)?, little) as usize;
         if directory < 8 {
             return Err(INVALID);
         }

@@ -458,6 +458,7 @@ structure!(TableStyle {
     show_row_stripes,
     show_column_stripes
 });
+structure!(QueryTable { xml, columns });
 impl Codec for Table {
     fn json(&self) -> Json {
         object([
@@ -468,6 +469,7 @@ impl Codec for Table {
             ("filter", self.filter.json()),
             ("columns", self.columns.json()),
             ("style", self.style.json()),
+            ("query", self.query.json()),
             ("calculated_columns", self.calculated_columns.json()),
             ("totals", self.totals.json()),
         ])
@@ -475,6 +477,7 @@ impl Codec for Table {
     fn read(v: &Json) -> Result<Self> {
         Ok(Self {
             style: Codec::read(v.get("style").unwrap_or(&Json::Null))?,
+            query: Codec::read(v.get("query").unwrap_or(&Json::Null))?,
             calculated_columns: v
                 .get("calculated_columns")
                 .map(BTreeMap::<usize, CalculatedColumn>::read)
@@ -791,6 +794,7 @@ impl Codec for Workbook {
             ("iteration", self.iteration.json()),
             ("names", self.names.json()),
             ("xml_maps", self.xml_maps.json()),
+            ("connections", self.connections.json()),
             ("name_dependencies", self.name_dependencies.json()),
             ("name_uses", self.name_uses.json()),
             ("tables", self.tables.json()),
@@ -842,6 +846,7 @@ impl Codec for Workbook {
             iteration: Codec::read(v.get("iteration").unwrap_or(&Json::Null))?,
             names: Codec::read(v.get("names").unwrap_or(&Json::Null))?,
             xml_maps: Codec::read(v.get("xml_maps").unwrap_or(&Json::Null))?,
+            connections: Codec::read(v.get("connections").unwrap_or(&Json::Null))?,
             name_dependencies: Codec::read(v.get("name_dependencies").unwrap_or(&Json::Null))?,
             name_uses: Codec::read(v.get("name_uses").unwrap_or(&Json::Null))?,
             tables: Codec::read(v.get("tables").unwrap_or(&Json::Null))?,
@@ -1578,6 +1583,7 @@ mod tests {
             compiled: None,
         });
         book.options.tables.push(Table {
+            query: None,
             style: None,
             calculated_columns: Default::default(),
             columns: Vec::new(),
@@ -1621,6 +1627,7 @@ mod tests {
         assert!(Spreadsheet::from_json(&book.to_json(), 10_000_000).is_err());
         book.sheets[0].merges.clear();
         book.options.tables.push(Table {
+            query: None,
             style: None,
             calculated_columns: Default::default(),
             columns: Vec::new(),

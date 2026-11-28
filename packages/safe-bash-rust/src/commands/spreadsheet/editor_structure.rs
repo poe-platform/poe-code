@@ -648,6 +648,14 @@ impl Spreadsheet {
                 return false;
             };
             if columns {
+                if let Some(query) = &mut table.query {
+                    query.columns = std::mem::take(&mut query.columns)
+                        .into_iter()
+                        .filter_map(|(column, binding)| {
+                            Some((edit.point(old[1] + column)?.checked_sub(area[1])?, binding))
+                        })
+                        .collect();
+                }
                 table.calculated_columns = std::mem::take(&mut table.calculated_columns)
                     .into_iter()
                     .filter_map(|(column, definition)| {

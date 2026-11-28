@@ -897,7 +897,13 @@ pub(super) fn retain(
             let kind = attr(relation, "Type").and_then(|s| s.rsplit('/').next());
             if !matches!(
                 kind,
-                Some("table" | "comments" | "namedSheetView" | "threadedComment" | "tableSingleCells")
+                Some(
+                    "table"
+                        | "comments"
+                        | "namedSheetView"
+                        | "threadedComment"
+                        | "tableSingleCells"
+                )
             ) {
                 continue;
             }
@@ -1042,7 +1048,62 @@ pub(super) fn retain(
                     })
                 })
                 .transpose()?;
+            let (table_directory, filename) = target.rsplit_once('/').unwrap();
+            let relation_path = format!("{table_directory}/_rels/{filename}.rels");
+            let mut query = None;
+            if let Some(bytes) = entries.get(relation_path.trim_start_matches('/')) {
+                imported.remaining = imported
+                    .remaining
+                    .checked_sub(bytes.len().checked_mul(16).ok_or(LIMIT)?)
+                    .ok_or(LIMIT)?;
+                for relation in elements(&load(entries, &relation_path)?, "Relationship") {
+                    if attr(relation, "Type").and_then(|s| s.rsplit('/').next())
+                        != Some("queryTable")
+                    {
+                        continue;
+                    }
+                    if query.is_some() || attr(relation, "TargetMode") == Some("External") {
+                        return Err("Invalid XLSX query table relationship".into());
+                    }
+                    let path = crate::vfs::resolve_posix_path(
+                        table_directory,
+                        attr(relation, "Target").ok_or("Missing XLSX query table target")?,
+                    );
+                    let source = super::xml_mapping_part(
+                        entries,
+                        &path,
+                        "queryTable",
+                        &mut imported.remaining,
+                    )?;
+                    if imported.book.connections.is_none() {
+                        return Err("Missing XLSX query connections".into());
+                    }
+                    let mut columns = BTreeMap::new();
+                    for (index, column) in elements(&table.children, "tableColumn")
+                        .into_iter()
+                        .enumerate()
+                    {
+                        imported.remaining = imported.remaining.checked_sub(128).ok_or(LIMIT)?;
+                        let id = attr(column, "id")
+                            .and_then(|s| s.parse().ok())
+                            .ok_or("Invalid XLSX query column ID")?;
+                        let field = attr(column, "queryTableFieldId")
+                            .map(str::parse)
+                            .transpose()
+                            .map_err(|_| "Invalid XLSX query field ID")?;
+                        columns.insert(index, (id, field));
+                    }
+                    query = Some(super::super::model::QueryTable {
+                        xml: source,
+                        columns,
+                    });
+                }
+            }
+            if attr(table, "tableType") == Some("queryTable") && query.is_none() {
+                return Err("Missing XLSX query table relationship".into());
+            }
             imported.book.tables.push(Table {
+                query,
                 style,
                 calculated_columns,
                 columns: elements(&table.children, "tableColumn")

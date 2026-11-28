@@ -450,6 +450,7 @@ impl Spreadsheet {
             edits.push((sheet, top, column, Some(cell)));
         }
         self.options.tables.push(model::Table {
+            query: None,
             style: None,
             calculated_columns: Default::default(),
             name: name.into(),

@@ -198,11 +198,16 @@ pub(super) fn write<S: AsRef<str>>(
     let mut remaining = limit.checked_sub(256)?;
     let name = attribute(&table.name, &mut remaining)?;
     let mut output = format!(
-        r#"{XML}<table xmlns="{SS}" id="{id}" name="{name}" displayName="{name}" ref="{}" headerRowCount="{}" totalsRowCount="{}" totalsRowShown="{}">"#,
+        r#"{XML}<table xmlns="{SS}" id="{id}" name="{name}" displayName="{name}" ref="{}" headerRowCount="{}" totalsRowCount="{}" totalsRowShown="{}"{}>"#,
         area(table.area, false),
         u8::from(table.header),
         u8::from(table.totals),
-        u8::from(table.totals)
+        u8::from(table.totals),
+        if table.query.is_some() {
+            r#" tableType="queryTable""#
+        } else {
+            ""
+        }
     );
     if let Some(source) = &table.filter {
         let filter = filter(source, colors, remaining)?;
@@ -213,6 +218,9 @@ pub(super) fn write<S: AsRef<str>>(
     remaining = remaining.checked_sub(count.checked_mul(128)?)?;
     write!(output, r#"<tableColumns count="{count}">"#).ok()?;
     let mut used = std::collections::BTreeSet::new();
+    let last_query_column = table.query.as_ref().map_or(0, |query| {
+        query.columns.values().map(|(id, _)| *id).max().unwrap_or(0)
+    });
     for index in 0..count {
         let value = if table.header {
             sheet
@@ -239,13 +247,31 @@ pub(super) fn write<S: AsRef<str>>(
             }
             name = format!("{original}{suffix}");
         }
+        let column_id = if let Some(query) = &table.query {
+            if let Some((id, _)) = query.columns.get(&index) {
+                *id
+            } else {
+                last_query_column.checked_add(index + 1)?
+            }
+        } else {
+            index + 1
+        };
         write!(
             output,
             r#"<tableColumn id="{}" name="{}""#,
-            index + 1,
+            column_id,
             attribute(&name, &mut remaining)?
         )
         .ok()?;
+        if let Some(field) = table
+            .query
+            .as_ref()
+            .and_then(|q| q.columns.get(&index))
+            .and_then(|(_, field)| *field)
+        {
+            remaining = remaining.checked_sub(48)?;
+            write!(output, r#" queryTableFieldId="{field}""#).ok()?;
+        }
         if let Some(column) = table.calculated_columns.get(&index) {
             let formula = super::super::formula_arguments::rewrite(
                 &column.formula,

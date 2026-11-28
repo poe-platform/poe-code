@@ -16,10 +16,10 @@ pub use revisions::RevisionHistory;
 #[path = "xlsx_comments.rs"]
 mod comments;
 pub use comments::Comment;
-#[path = "xlsx_threaded_comments.rs"]
-pub(super) mod threaded_comments;
 #[path = "xlsx_rich_text.rs"]
 mod rich_text;
+#[path = "xlsx_threaded_comments.rs"]
+pub(super) mod threaded_comments;
 pub use rich_text::TextRun;
 #[path = "xlsx_pivots.rs"]
 mod pivots;
@@ -250,7 +250,13 @@ pub struct TableStyle {
     pub show_row_stripes: bool,
     pub show_column_stripes: bool,
 }
+pub struct QueryTable {
+    pub xml: String,
+    /// Column index to authored (table column ID, query field ID).
+    pub columns: BTreeMap<usize, (usize, Option<usize>)>,
+}
 pub struct Table {
+    pub query: Option<QueryTable>,
     pub style: Option<TableStyle>,
     pub calculated_columns: BTreeMap<usize, CalculatedColumn>,
     pub columns: Vec<String>,
@@ -312,6 +318,7 @@ pub struct Workbook {
     pub names: Vec<NamedExpression>,
     /// Authored XML export schemas and map IDs.
     pub xml_maps: Option<String>,
+    pub connections: Option<String>,
     pub name_dependencies: BTreeMap<usize, Vec<usize>>,
     pub name_uses: Vec<(usize, usize)>,
     pub tables: Vec<Table>,
@@ -572,6 +579,15 @@ pub(in crate::commands) fn write_cells(
             format!("xl/tables/table{n}.xml"),
             tables::write(table, sheets, workbook, &filter_colors, n, limit)?.into_bytes(),
         )?;
+        if let Some(query) = &table.query {
+            work = work.checked_sub(query.xml.len())?;
+            add(
+                format!("xl/queryTables/queryTable{n}.xml"),
+                query.xml.as_bytes().to_vec(),
+            )?;
+            add(format!("xl/tables/_rels/table{n}.xml.rels"), format!(r#"{XML}<Relationships xmlns="http://schemas.openxmlformats.org/package/2006/relationships"><Relationship Id="queryTable" Type="{REL}/queryTable" Target="../queryTables/queryTable{n}.xml"/></Relationships>"#).into_bytes())?;
+            table_types.push(format!(r#"<Override PartName="/xl/queryTables/queryTable{n}.xml" ContentType="application/vnd.openxmlformats-officedocument.spreadsheetml.queryTable+xml"/>"#));
+        }
         table_types.push(format!(r#"<Override PartName="/xl/tables/table{n}.xml" ContentType="application/vnd.openxmlformats-officedocument.spreadsheetml.table+xml"/>"#));
     }
     for (index, pivot) in workbook.pivots.values().enumerate() {
@@ -1589,8 +1605,19 @@ pub(in crate::commands) fn write_cells(
     if let Some(maps) = &workbook.xml_maps {
         work.checked_sub(maps.len())?;
         add("xl/xmlMaps.xml".into(), maps.as_bytes().to_vec())?;
-        rels.push(format!(r#"<Relationship Id="xmlMaps" Type="{REL}/xmlMaps" Target="xmlMaps.xml"/>"#));
-        sheet_types.push(r#"<Override PartName="/xl/xmlMaps.xml" ContentType="application/xml"/>"#.into());
+        rels.push(format!(
+            r#"<Relationship Id="xmlMaps" Type="{REL}/xmlMaps" Target="xmlMaps.xml"/>"#
+        ));
+        sheet_types
+            .push(r#"<Override PartName="/xl/xmlMaps.xml" ContentType="application/xml"/>"#.into());
+    }
+    if let Some(connections) = &workbook.connections {
+        work.checked_sub(connections.len())?;
+        add("xl/connections.xml".into(), connections.as_bytes().to_vec())?;
+        rels.push(format!(
+            r#"<Relationship Id="connections" Type="{REL}/connections" Target="connections.xml"/>"#
+        ));
+        sheet_types.push(r#"<Override PartName="/xl/connections.xml" ContentType="application/vnd.openxmlformats-officedocument.spreadsheetml.connections+xml"/>"#.into());
     }
     rels.reverse();
     add("xl/_rels/workbook.xml.rels".into(),format!("{XML}<Relationships xmlns=\"http://schemas.openxmlformats.org/package/2006/relationships\">{}</Relationships>\n",rels.join("")).into_bytes())?;

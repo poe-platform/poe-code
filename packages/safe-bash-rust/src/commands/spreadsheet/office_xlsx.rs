@@ -1145,10 +1145,11 @@ fn xml_mapping_part(
         .ok_or(LIMIT)?;
     let source = super::office_xml::decode(bytes)?;
     let nodes = xml::parse(&source, None, None)?.nodes;
-    if !nodes.iter().any(|node| matches!(node, xml::Node::Element(el)
+    if !nodes.iter().any(|node| {
+        matches!(node, xml::Node::Element(el)
         if el.namespace == "http://schemas.openxmlformats.org/spreadsheetml/2006/main"
-            && el.tag.rsplit(':').next() == Some(root)))
-    {
+            && el.tag.rsplit(':').next() == Some(root))
+    }) {
         return Err("Invalid XLSX XML mapping part".into());
     }
     Ok(source)
@@ -1362,6 +1363,14 @@ fn read(
         return Err("Workbook must have at least one visible sheet".into());
     }
     let mut remaining = limit;
+    if editable && let Some(path) = related(&relationships, directory, "connections") {
+        book.connections = Some(xml_mapping_part(
+            entries,
+            &path,
+            "connections",
+            &mut remaining,
+        )?);
+    }
     if editable && let Some(path) = related(&relationships, directory, "xmlMaps") {
         book.xml_maps = Some(xml_mapping_part(entries, &path, "MapInfo", &mut remaining)?);
     }

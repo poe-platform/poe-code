@@ -86,6 +86,10 @@ pub(super) fn run(
         for character in text.chars() {
             if escape {
                 escape = false;
+                if character == '7' {
+                    row -= 1;
+                    first_line = first_line.min(row);
+                }
                 continue;
             }
             match character {

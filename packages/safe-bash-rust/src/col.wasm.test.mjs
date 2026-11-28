@@ -8,6 +8,8 @@ test("Rust col resolves overstrikes and reverse feeds without a bridge", async (
     for (const [script, stdout] of [
       ["printf 'ab\\bc\\tZ\\n' | col -bx", "ac      Z\n"],
       ["printf 'a\\nb\\vc\\n' | col -b", "ac\nb\n"],
+      ["printf 'a\\nb\\0337c\\n' | col -bx", "ac\nb\n"],
+      ["printf 'a\\0337b\\n' | col -bx", " b\na\n"],
       ["printf '界\\tZ\\n' | col -x", "界      Z\n"],
     ]) {
       const result = await shell.exec(script);

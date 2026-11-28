@@ -8,6 +8,8 @@ fn col_handles_overstrikes_tabs_and_reverse_feeds() {
         ("", "ab\\bc\\n", "ab\u{8}c\n"),
         ("-b", "abc\\rX\\n", "Xbc\n"),
         ("-b", "a\\nb\\vc\\n", "ac\nb\n"),
+        ("-bx", "a\\nb\\0337c\\n", "ac\nb\n"),
+        ("-bx", "a\\0337b\\n", " b\na\n"),
         ("-b", "        x   \\n", "\tx\n"),
         ("-b", "plain", "plain\n"),
         ("-b", "\\n\\n", "\n\n"),

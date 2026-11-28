@@ -21,6 +21,8 @@ for (const [args, input, expected] of [
   [[], "ab\bc\n", "ab\bc\n"],
   [["-b"], "abc\rX\n", "Xbc\n"],
   [["-b"], "a\nb\vc\n", "ac\nb\n"],
+  [["-bx"], "a\nb\x1b7c\n", "ac\nb\n"],
+  [["-bx"], "a\x1b7b\n", " b\na\n"],
   [["-b"], "        x   \n", "\tx\n"],
   [["-b"], "plain", "plain\n"],
   [["-b"], "\n\n", "\n\n"],
@@ -42,6 +44,14 @@ test("col carries UTF-8 and cursor state across reused input chunks", async () =
     finally { chunk.fill(0); }
   } };
   assert.equal((await run(["-bx"], input)).stdout, "aZ      X\n");
+});
+
+test("col carries reverse line feed escape sequences across input chunks", async () => {
+  const input: ByteSource = { async *[Symbol.asyncIterator]() {
+    yield new TextEncoder().encode("a\nb\x1b");
+    yield new TextEncoder().encode("7c\n");
+  } };
+  assert.deepEqual(await run(["-bx"], input), { exitCode: 0, stdout: "ac\nb\n", stderr: "" });
 });
 
 for (const limits of [{ maxInputBytes: 2 }, { maxOutputBytes: 2 }, { maxRecordBytes: 2 }, { maxSteps: 2 }]) {

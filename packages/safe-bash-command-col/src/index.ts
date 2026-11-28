@@ -33,7 +33,11 @@ export function createColCommand(options: ColCommandsOptions = {}): CommandDefin
     const consume = async (text: string) => {
       for (const character of text) {
         const step = session.step(); if (step) await step;
-        if (escape) { escape = false; continue; }
+        if (escape) {
+          escape = false;
+          if (character === "7") { row--; firstLine = Math.min(firstLine, row); }
+          continue;
+        }
         if (character === "\x1b") { escape = true; continue; }
         if (character === "\n") { row++; column = 0; lastLine = Math.max(lastLine, row); continue; }
         if (character === "\v") { row--; firstLine = Math.min(firstLine, row); continue; }

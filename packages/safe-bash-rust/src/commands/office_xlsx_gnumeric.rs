@@ -160,7 +160,7 @@ fn sheet_format(nodes: &[Node]) -> Option<Element> {
     }
     Some(result)
 }
-fn serialize(nodes: &[Node], limit: usize) -> Result<Vec<u8>, String> {
+pub(in crate::commands) fn serialize(nodes: &[Node], limit: usize) -> Result<Vec<u8>, String> {
     fn write(nodes: &[Node], out: &mut xml::EncodedOutput) -> std::fmt::Result {
         for node in nodes {
             match node {
@@ -898,6 +898,32 @@ pub(in crate::commands) fn read(
         }
         let dimensions = default_dimensions(&doc)?;
         let relations = relationships(&entries, &path)?;
+        for binding in elements(&doc, "tablePart") {
+            let relation = elements(&relations, "Relationship")
+                .into_iter()
+                .find(|r| {
+                    attr(r, "Id") == attr(binding, "id")
+                        && attr(r, "Type").is_some_and(|t| t.ends_with("/table"))
+                        && attr(r, "TargetMode") != Some("External")
+                })
+                .ok_or("Error: conversion failed: E Invalid XLSX: missing table relationship\n")?;
+            let target = crate::vfs::resolve_posix_path(
+                path.rsplit_once('/').map_or("/", |p| p.0),
+                attr(relation, "Target").unwrap_or(""),
+            );
+            let nodes = parse(&entries, &target)?;
+            let definition = elements(&nodes, "table")
+                .into_iter()
+                .next()
+                .ok_or("Error: conversion failed: E Invalid XLSX: missing table definition\n")?;
+            let name = attr(definition, "name")
+                .ok_or("Error: conversion failed: E Invalid XLSX: missing table name\n")?;
+            book.tables.push(xlsx::Table {
+                name: name.into(),
+                sheet: sheets.len(),
+                definition: definition.clone(),
+            });
+        }
         if let Some(target) = related(&relations, &path, "drawing") {
             book.drawings.insert(
                 sheets.len(),

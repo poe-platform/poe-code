@@ -1,4 +1,4 @@
-use super::{Dialect, Filter, SS, Sheet, Table, Value, XML, escaped, xlsx_idx_to_col_ref};
+use super::{Dialect, Filter, Table, escaped, xlsx_idx_to_col_ref};
 use std::fmt::Write;
 
 pub(super) fn area([r1, c1, r2, c2]: [usize; 4], absolute: bool) -> String {
@@ -164,58 +164,17 @@ pub(super) fn filter(source: &Filter, limit: usize, dialect: Dialect) -> Option<
     Some(output)
 }
 
-pub(super) fn write<S: AsRef<str>>(
-    table: &Table,
-    sheet: &Sheet<S>,
-    id: usize,
-    limit: usize,
-) -> Option<String> {
-    let mut remaining = limit.checked_sub(256)?;
-    let name = attribute(&table.name, &mut remaining)?;
-    let mut output = format!(
-        r#"{XML}<table xmlns="{SS}" id="{id}" name="{name}" displayName="{name}" ref="{}" headerRowCount="{}" totalsRowCount="0" totalsRowShown="0">"#,
-        area(table.area, false),
-        u8::from(table.header)
-    );
-    if let Some(source) = &table.filter {
-        let filter = filter(source, remaining, Dialect::LibreOffice)?;
-        remaining = remaining.checked_sub(filter.len())?;
-        output.push_str(&filter);
+pub(super) fn write(table: &Table, id: usize, limit: usize) -> Option<Vec<u8>> {
+    let mut definition = table.definition.clone();
+    let value = id.to_string();
+    if let Some((_, old)) = definition.attrs.iter_mut().find(|(key, _)| key == "id") {
+        *old = value;
+    } else {
+        definition.attrs.push(("id".into(), value));
     }
-    let count = table.area[3].checked_sub(table.area[1])?.checked_add(1)?;
-    remaining = remaining.checked_sub(count.checked_mul(128)?)?;
-    write!(output, r#"<tableColumns count="{count}">"#).ok()?;
-    let mut used = std::collections::BTreeSet::new();
-    for index in 0..count {
-        let value = if table.header {
-            sheet
-                .cells
-                .get(&(table.area[0], table.area[1] + index))
-                .and_then(|cell| cell.value.as_ref())
-        } else {
-            None
-        };
-        let original = match value {
-            Some(Value::Text(s)) if !s.as_ref().is_empty() => s.as_ref().to_owned(),
-            _ => format!("Column{}", index + 1),
-        };
-        remaining = remaining.checked_sub(original.len().checked_mul(4)?)?;
-        let mut name = original.clone();
-        for suffix in 2..=index + 2 {
-            remaining = remaining.checked_sub(name.len() + 1)?;
-            if used.insert(name.to_lowercase()) {
-                break;
-            }
-            name = format!("{original}{suffix}");
-        }
-        write!(
-            output,
-            r#"<tableColumn id="{}" name="{}"/>"#,
-            index + 1,
-            attribute(&name, &mut remaining)?
-        )
-        .ok()?;
-    }
-    output.push_str("</tableColumns></table>");
-    Some(output)
+    crate::commands::archive::office::xlsx_gnumeric::serialize(
+        &[super::super::xml::Node::Element(definition)],
+        limit,
+    )
+    .ok()
 }

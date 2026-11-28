@@ -38,18 +38,34 @@ pub(super) fn append_sheets(
         .names
         .iter()
         .filter(|name| name.sheet.is_none())
-        .map(|name| case_fold::sheet_key(&name.name))
+        .map(|name| name.name.as_str())
+        .chain(
+            target
+                .properties
+                .tables
+                .iter()
+                .map(|table| table.name.as_str()),
+        )
+        .map(case_fold::sheet_key)
         .collect::<std::collections::BTreeSet<_>>();
     if let Some(name) = incoming
         .properties
         .names
         .iter()
-        .filter(|name| name.sheet.is_none() && names.contains(&case_fold::sheet_key(&name.name)))
-        .min_by(|a, b| a.name.cmp(&b.name))
+        .filter(|name| name.sheet.is_none())
+        .map(|name| name.name.as_str())
+        .chain(
+            incoming
+                .properties
+                .tables
+                .iter()
+                .map(|table| table.name.as_str()),
+        )
+        .filter(|name| names.contains(&case_fold::sheet_key(name)))
+        .min()
     {
         return Err(format!(
-            "Name conflict during merge: '{}' appears twice at workbook scope.\n",
-            name.name
+            "Name conflict during merge: '{name}' appears twice at workbook scope.\n"
         ));
     }
     let mut occupied = target
@@ -126,6 +142,30 @@ pub(super) fn append_sheets(
                     .ok_or("Chart exceeds its work limit")?;
             }
         }
+        for table in &mut incoming.properties.tables {
+            let mut pending = vec![&mut table.definition];
+            while let Some(node) = pending.pop() {
+                work = work.checked_sub(1).ok_or("document exceeds byte limit")?;
+                if matches!(
+                    node.tag.rsplit(':').next(),
+                    Some("calculatedColumnFormula" | "totalsRowFormula")
+                ) {
+                    for child in &mut node.children {
+                        if let super::xml::Node::Text(source, _) = child {
+                            *source = crate::commands::spreadsheet::map_sheet_references(
+                                source, &mapping, &mut work,
+                            )
+                            .ok_or("document exceeds byte limit")?
+                            .0;
+                        }
+                    }
+                }
+                pending.extend(node.children.iter_mut().filter_map(|child| match child {
+                    super::xml::Node::Element(child) => Some(child),
+                    _ => None,
+                }));
+            }
+        }
         for source in incoming
             .sheets
             .iter_mut()
@@ -195,6 +235,10 @@ pub(super) fn append_sheets(
             .map(|i| i + name_offset),
     );
     target.properties.names.extend(incoming.properties.names);
+    for table in &mut incoming.properties.tables {
+        table.sheet += sheet_offset;
+    }
+    target.properties.tables.extend(incoming.properties.tables);
     target.properties.drawings.extend(
         incoming
             .properties

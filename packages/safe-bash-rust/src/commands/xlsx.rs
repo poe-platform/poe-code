@@ -183,9 +183,7 @@ pub(in crate::commands) struct FilterField {
 pub(in crate::commands) struct Table {
     pub name: String,
     pub sheet: usize,
-    pub area: [usize; 4],
-    pub header: bool,
-    pub filter: Option<Filter>,
+    pub definition: super::xml::Element,
 }
 pub(in crate::commands) struct Iteration {
     pub enabled: bool,
@@ -450,7 +448,7 @@ pub(in crate::commands) fn write_cells<S: AsRef<str>>(
         let n = index + 1;
         add(
             format!("xl/tables/table{n}.xml"),
-            tables::write(table, sheets.get(table.sheet)?, n, limit)?.into_bytes(),
+            tables::write(table, n, limit)?,
         )?;
         table_types.push(format!(r#"<Override PartName="/xl/tables/table{n}.xml" ContentType="application/vnd.openxmlformats-officedocument.spreadsheetml.table+xml"/>"#));
     }

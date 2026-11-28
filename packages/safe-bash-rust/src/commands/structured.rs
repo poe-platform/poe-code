@@ -22591,8 +22591,16 @@ fn cmd_sqlite3(args: &[String], stdin: &str, cwd: &str, fs: &dyn SafeBashFs) -> 
                                 "NULL".to_string()
                             } else if let Some(hex) = c.strip_prefix(SQL_BLOB_PREFIX) {
                                 format!("X'{hex}'")
-                            } else if !tbl.imported_csv && c.parse::<f64>().is_ok() {
-                                c.clone()
+                            } else if !tbl.imported_csv
+                                && let Ok(number) = c.parse::<f64>()
+                            {
+                                if number == f64::INFINITY {
+                                    "9.0e+999".to_string()
+                                } else if number == f64::NEG_INFINITY {
+                                    "-9.0e+999".to_string()
+                                } else {
+                                    c.clone()
+                                }
                             } else {
                                 format!(
                                     "'{}'",

@@ -22301,6 +22301,7 @@ fn cmd_sqlite3(args: &[String], stdin: &str, cwd: &str, fs: &dyn SafeBashFs) -> 
     let cli_csv_mode = csv_mode;
     let mut dirty = false;
     let mut errors = String::new();
+    let mut import_errors = String::new();
     let mut dot_mode_csv = false;
     let mut insert_table: Option<String> = None;
     let mut once_path: Option<String> = None;
@@ -22822,20 +22823,16 @@ fn cmd_sqlite3(args: &[String], stdin: &str, cwd: &str, fs: &dyn SafeBashFs) -> 
                     let rows = parse_csv_rows(&text, delimiter);
                     let mut rows = rows.into_iter().skip(skip_lines);
                     if tables.tables.contains_key(&tname) {
-                        let tbl_cols = tables
-                            .tables
-                            .get(&tname)
-                            .map(|t| t.columns.clone())
-                            .unwrap_or_default();
-                        for cells in rows {
-                            let mut cells: Vec<String> =
+                        let column_count = tables.tables[&tname].columns.len();
+                        let insert =
+                            format!("INSERT INTO \"{}\" VALUES", tname.replace('"', "\"\""));
+                        for (row_index, cells) in rows.enumerate() {
+                            let mut values: Vec<String> =
                                 cells.iter().map(|cell| sql_text_value(cell)).collect();
-                            cells.resize(tbl_cols.len(), SQL_NULL.to_string());
-                            // Each CSV row is its own INSERT: reject invalid rows while
-                            // retaining earlier rows and continuing with later input.
-                            let _ = exec_sql_insert(
-                                &format!("INSERT INTO \"{tname}\" VALUES"),
-                                Some(cells),
+                            values.resize(column_count, SQL_NULL.to_string());
+                            if let Err(error) = exec_sql_insert(
+                                &insert,
+                                Some(values),
                                 &mut tables,
                                 &views,
                                 &triggers,
@@ -22843,10 +22840,17 @@ fn cmd_sqlite3(args: &[String], stdin: &str, cwd: &str, fs: &dyn SafeBashFs) -> 
                                 foreign_keys_enabled,
                                 tx_snapshot.is_some() || !savepoints.is_empty(),
                                 defer_foreign_keys,
-                                json_mode,
-                                csv_mode,
+                                false,
+                                false,
                                 &sep,
-                            );
+                            ) {
+                                import_errors.push_str(&format!(
+                                    "{}:{}: {}",
+                                    pos_parts[0],
+                                    skip_lines + row_index + 1,
+                                    error.strip_prefix(SQL_RAISE_FAIL_PREFIX).unwrap_or(&error),
+                                ));
+                            }
                         }
                     } else if let Some(cols) = rows.next() {
                         let rows = rows
@@ -24439,7 +24443,7 @@ fn cmd_sqlite3(args: &[String], stdin: &str, cwd: &str, fs: &dyn SafeBashFs) -> 
         } else {
             i32::from(!errors.is_empty())
         },
-        stderr: errors,
+        stderr: format!("{import_errors}{errors}"),
     }
 }
 
@@ -24989,7 +24993,7 @@ fn sql_generated_columns(table: &SqlTable) -> Result<Vec<(usize, String)>, Strin
 #[allow(clippy::too_many_arguments)]
 fn exec_sql_insert(
     stmt: &str,
-    imported_row: Option<Vec<String>>,
+    bound_values: Option<Vec<String>>,
     tables: &mut SqlDatabase,
     views: &BTreeMap<String, String>,
     triggers: &[SqlTrigger],
@@ -25173,10 +25177,10 @@ fn exec_sql_insert(
         }
     }
 
+    let bound = bound_values.is_some();
     let mut value_tuples: Vec<Vec<String>> = Vec::new();
-    let is_import = imported_row.is_some();
-    if let Some(row) = imported_row {
-        value_tuples.push(row);
+    if let Some(values) = bound_values {
+        value_tuples.push(values);
     } else if default_values_pos.is_some() {
         value_tuples.push(Vec::new());
     } else if let Some(val_pos) = val_pos_opt {
@@ -25209,7 +25213,7 @@ fn exec_sql_insert(
     let stmt_snap = tables.clone();
     let mut affected_rows: Vec<Vec<String>> = Vec::new();
     'insert_row: for vals in value_tuples {
-        let vals = if !is_import && val_pos_opt.is_some() && default_values_pos.is_none() {
+        let vals = if !bound && val_pos_opt.is_some() && default_values_pos.is_none() {
             vals.iter()
                 .map(|value| eval_sql_row_value(value, &[], &[], tables))
                 .collect::<Result<Vec<_>, String>>()

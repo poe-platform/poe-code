@@ -24347,7 +24347,10 @@ fn cmd_sqlite3(args: &[String], stdin: &str, cwd: &str, fs: &dyn SafeBashFs) -> 
                 Ok(value) => value,
                 Err(error) => {
                     errors.push_str(&error);
-                    break 'statements;
+                    if bail || positional.len() >= 2 {
+                        break 'statements;
+                    }
+                    continue 'statements;
                 }
             };
             emit_chunk(
@@ -27107,7 +27110,7 @@ fn resolve_sql_from_table(
         }
     } else {
         let Some(vsql) = views.get(raw_tname) else {
-            return Ok(None);
+            return Err(format!("Error: no such table: {raw_tname}\n"));
         };
         let (_, columns, query) = parse_create_view(vsql)
             .ok_or_else(|| format!("Error: malformed view: {raw_tname}\n"))?;

@@ -71,6 +71,29 @@ fn sqlite_drop_table_removes_indexes_and_triggers_without_firing_them() {
 }
 
 #[test]
+fn sqlite_recreated_table_does_not_inherit_dropped_insert_trigger() {
+    let mut shell = shell();
+    let setup = shell.exec("sqlite3 db 'CREATE TABLE t(n); CREATE TABLE audit(n); CREATE TRIGGER ar AFTER INSERT ON t BEGIN INSERT INTO audit VALUES(NEW.n); END;'").unwrap();
+    assert_eq!(setup.exit_code, 0, "{setup:?}");
+    let result = shell
+        .exec(
+            "sqlite3 db 'DROP TABLE t; CREATE TABLE t(n); INSERT INTO t VALUES(7);'\nprintf \"operation=%s\\n\" \"$?\"\nsqlite3 db 'SELECT n FROM audit;'",
+        )
+        .unwrap();
+    assert_eq!(result.exit_code, 0, "{result:?}");
+    assert_eq!(result.stdout, "operation=0\n");
+    assert_eq!(result.stderr, "");
+    assert!(!result.used_typescript_bridge);
+
+    let reopened = shell
+        .exec("sqlite3 db <<'SQL'\nSELECT n FROM t; SELECT count(*) FROM audit; SELECT count(*) FROM sqlite_master WHERE type='trigger';\nSQL")
+        .unwrap();
+    assert_eq!(reopened.exit_code, 0, "{reopened:?}");
+    assert_eq!(reopened.stdout, "7\n0\n0\n");
+    assert_eq!(reopened.stderr, "");
+}
+
+#[test]
 fn sqlite_drop_table_can_be_rolled_back() {
     for ending in ["ROLLBACK;", "", "ROLLBACK TO s; RELEASE s;"] {
         let mut shell = shell();

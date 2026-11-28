@@ -3776,9 +3776,11 @@ pub fn execute_git_cli_with_input(
             let Ok(commit_oid) = crate::cli_history::resolve(fs, &gitdir, tree_ish) else {
                 return CliResult::err(128, format!("fatal: not a valid object name: {tree_ish}\n"));
             };
-            let Ok(mut files) = list_files(fs, &gitdir, Some(&commit_oid)) else {
+            let mut tree = std::collections::BTreeMap::new();
+            if crate::commands::worktree::collect_tree_map(fs, &gitdir, &commit_oid, "", &mut tree).is_err() {
                 return CliResult::err(128, format!("fatal: failed to read tree for {tree_ish}\n"));
-            };
+            }
+            let mut files: Vec<_> = tree.keys().cloned().collect();
             let directory = repository_path(&repo_root, &effective_cwd, ".");
             let directory_prefix = if directory == "." { String::new() } else { format!("{directory}/") };
             files.retain(|path| path.starts_with(&directory_prefix));
@@ -3804,11 +3806,12 @@ pub fn execute_git_cli_with_input(
             let mut tar_bytes: Vec<u8> = Vec::new();
             for (fpath, selected) in files.into_iter().zip(selected) {
                 if !selected { continue; }
-                let Ok(blob_res) = crate::commands::plumbing::read_blob(fs, &gitdir, &commit_oid, Some(&fpath)) else {
+                let entry = &tree[&fpath];
+                let Ok(blob_res) = crate::commands::plumbing::read_blob(fs, &gitdir, &entry.oid, None) else {
                     continue;
                 };
                 let entry_name = format!("{prefix}{}", &fpath[directory_prefix.len()..]);
-                append_tar_entry(&mut tar_bytes, &entry_name, &blob_res.blob);
+                append_tar_entry(&mut tar_bytes, &entry_name, &blob_res.blob, &entry.mode);
             }
             tar_bytes.extend(std::iter::repeat_n(0u8, 1024));
             if let Some(dest) = out_file {
@@ -5625,22 +5628,31 @@ pub(crate) fn format_commit(
 }
 
 
-fn append_tar_entry(out: &mut Vec<u8>, name: &str, data: &[u8]) {
+fn append_tar_entry(out: &mut Vec<u8>, name: &str, data: &[u8], mode: &str) {
     if name.len() > 100 {
         // GNU long-name records apply to the following entry, including UTF-8 paths.
         let mut long_name = name.as_bytes().to_vec();
         long_name.push(0);
-        append_tar_record(out, "././@LongLink", &long_name, b'L');
+        append_tar_record(out, "././@LongLink", &long_name, b'L', 0o644, &[]);
     }
-    append_tar_record(out, name, data, b'0');
+    if mode == "120000" {
+        if data.len() > 100 {
+            let mut long_link = data.to_vec();
+            long_link.push(0);
+            append_tar_record(out, "././@LongLink", &long_link, b'K', 0o644, &[]);
+        }
+        append_tar_record(out, name, &[], b'2', 0o777, data);
+    } else {
+        append_tar_record(out, name, data, b'0', if mode == "100755" { 0o755 } else { 0o644 }, &[]);
+    }
 }
 
-fn append_tar_record(out: &mut Vec<u8>, name: &str, data: &[u8], kind: u8) {
+fn append_tar_record(out: &mut Vec<u8>, name: &str, data: &[u8], kind: u8, mode: u32, link: &[u8]) {
     let mut header = [0u8; 512];
     let name_bytes = name.as_bytes();
     let copy_len = name_bytes.len().min(100);
     header[..copy_len].copy_from_slice(&name_bytes[..copy_len]);
-    header[100..107].copy_from_slice(b"0000644");
+    header[100..107].copy_from_slice(format!("{mode:07o}").as_bytes());
     header[108..115].copy_from_slice(b"0000000");
     header[116..123].copy_from_slice(b"0000000");
     let size_str = format!("{:011o}", data.len());
@@ -5648,6 +5660,8 @@ fn append_tar_record(out: &mut Vec<u8>, name: &str, data: &[u8], kind: u8) {
     header[136..147].copy_from_slice(b"14255441620");
     header[148..156].fill(b' ');
     header[156] = kind;
+    let link_len = link.len().min(100);
+    header[157..157 + link_len].copy_from_slice(&link[..link_len]);
     header[257..263].copy_from_slice(b"ustar\0");
     header[263..265].copy_from_slice(b"00");
     let checksum: u32 = header.iter().map(|&b| u32::from(b)).sum();

@@ -2,6 +2,79 @@ use git_rust::{CliResult, MemoryFs, execute_git_cli};
 use std::io::Read;
 
 #[test]
+fn archive_preserves_committed_modes_and_symlinks() {
+    let fs = MemoryFs::new();
+    ok(&fs, &["init", "-b", "main"]);
+    fs.write_with_mode("/repo/bin/report", b"report\n", 0o100755);
+    fs.write_str("/repo/document", "document\n");
+    let long_target = "target/".repeat(20);
+    for (name, target) in [("link", "document"), ("long-link", long_target.as_str())] {
+        fs.symlink(target, &format!("/repo/{name}")).unwrap();
+    }
+    ok(&fs, &["add", "."]);
+    ok(&fs, &["commit", "-m", "release"]);
+    let tree = ok(&fs, &["ls-tree", "-r", "HEAD"]).stdout;
+    assert!(tree.contains("100755 blob"), "{tree}");
+    assert!(tree.contains("120000 blob"), "{tree}");
+    fs.write_str("/repo/bin/report", "uncommitted\n");
+    ok(&fs, &["add", "bin/report"]);
+    for prefix in ["release/".to_string(), "long/".repeat(25)] {
+        let prefix_arg = format!("--prefix={prefix}");
+        ok(&fs, &["archive", &prefix_arg, "-o", "release.tar", "HEAD"]);
+        let bytes = fs.read("/repo/release.tar").unwrap();
+        let stdout = ok(&fs, &["archive", &prefix_arg, "HEAD"]);
+        assert_eq!(
+            stdout
+                .stdout_bytes
+                .unwrap_or_else(|| stdout.stdout.into_bytes()),
+            bytes
+        );
+        let mut archive = tar::Archive::new(bytes.as_slice());
+        let mut count = 0;
+        for entry in archive.entries().unwrap() {
+            let mut entry = entry.unwrap();
+            let path = entry.path().unwrap().to_string_lossy().into_owned();
+            let name = path.strip_prefix(&prefix).unwrap();
+            let mut content = String::new();
+            entry.read_to_string(&mut content).unwrap();
+            match name {
+                "bin/report" | "document" => {
+                    assert!(entry.header().entry_type().is_file());
+                    assert_eq!(
+                        entry.header().mode().unwrap(),
+                        if name == "bin/report" { 0o755 } else { 0o644 }
+                    );
+                    assert_eq!(
+                        content,
+                        if name == "bin/report" {
+                            "report\n"
+                        } else {
+                            "document\n"
+                        }
+                    );
+                }
+                "link" | "long-link" => {
+                    assert!(entry.header().entry_type().is_symlink());
+                    assert_eq!(entry.size(), 0);
+                    assert!(content.is_empty());
+                    assert_eq!(
+                        entry.link_name().unwrap().unwrap().to_str().unwrap(),
+                        if name == "link" {
+                            "document"
+                        } else {
+                            &long_target
+                        }
+                    );
+                }
+                _ => panic!("unexpected entry {name}"),
+            }
+            count += 1;
+        }
+        assert_eq!(count, 4);
+    }
+}
+
+#[test]
 fn archive_preserves_long_names_and_payloads() {
     let fs = MemoryFs::new();
     ok(&fs, &["init", "-b", "main"]);

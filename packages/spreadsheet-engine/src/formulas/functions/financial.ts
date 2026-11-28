@@ -273,7 +273,13 @@ export const financialFunctions: Readonly<Record<string, FunctionImplementation>
     if (days < 0 || days > 365 || x < 0 || name === "TBILLYIELD" && (days === 0 || x === 0)) return error("#NUM!");
     if (name === "TBILLPRICE") return numericResult(100 * (1 - x * days / 360));
     if (name === "TBILLYIELD") return numericResult((100 - x) / x * 360 / days);
-    return 360 - x * days === 0 ? error("#DIV/0!") : numericResult(365 * x / (360 - x * days));
+    const denominator = 360 - x * days;
+    if (denominator === 0) return error("#DIV/0!");
+    if (days < 183) return numericResult(365 * x / denominator);
+    if (denominator < 0) return error("#NUM!");
+    const t = days / 365, gain = x * days / denominator;
+    // Rationalize the positive quadratic root to retain tiny discount rates.
+    return numericResult(2 * gain / (t + Math.sqrt(t * t + 2 * (t - .5) * gain)));
   }) satisfies FunctionImplementation])),
   ACCRINT: (a, h) => {
     const issue = serialDate(numberArg(a, 0, h), h), first = serialDate(numberArg(a, 1, h), h), settle = serialDate(numberArg(a, 2, h), h);

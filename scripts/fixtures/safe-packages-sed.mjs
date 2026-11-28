@@ -41,7 +41,7 @@ export async function verifySed() {
     assert(new TextDecoder().decode(await fs.readFile('/input')) === 'new new\nkeep\n', 'sed publication');
     assert(new TextDecoder().decode(await fs.readFile('/input.bak')) === 'old old\nkeep\n', 'sed backup');
     const missing = await shell.exec('sed p /missing');
-    assert(missing.exitCode === 1 && missing.stderr.includes('ENOENT'), 'sed filesystem diagnostic');
+    assert(missing.exitCode === 2 && missing.stderr === "sed: can't read /missing: No such file or directory\n", 'sed filesystem diagnostic');
     shell.use(sedCommands({ replace: true, maxProgramInstructions: 1 }));
     const bounded = await shell.exec('sed "p;p"', { stdin: 'x\n' });
     assert(bounded.exitCode === 2 && bounded.stderr.includes('program instruction limit'), 'sed explicit budget');

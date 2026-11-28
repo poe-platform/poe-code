@@ -22519,6 +22519,15 @@ fn cmd_sqlite3(args: &[String], stdin: &str, cwd: &str, fs: &dyn SafeBashFs) -> 
             continue;
         }
         if upper.starts_with("BEGIN") {
+            if tx_snapshot.is_some() || !savepoints.is_empty() {
+                errors.push_str(
+                    "Error: stepping, cannot start a transaction within a transaction\n",
+                );
+                if bail || positional.len() >= 2 {
+                    break;
+                }
+                continue;
+            }
             tx_snapshot = Some((
                 tables.clone(),
                 views.clone(),

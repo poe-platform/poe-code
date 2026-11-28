@@ -38,7 +38,7 @@ transactions, or authorization; an embedding server supplies those policies.
 
 `git reset --keep` and `git reset --merge` check local changes before moving HEAD or replacing the index. Both preserve unrelated unstaged edits; `--keep` also refuses overlapping staged changes. A refused reset leaves repository and working files unchanged.
 
-Checking out another commit, including with `switch -c` or `checkout -b`, preserves unrelated staged additions and their working files. Branch deletion refuses the checked-out branch. Use `branch -d` for merged branches or `branch -D` to delete an unmerged branch.
+Checking out another commit, including with `switch -c` or `checkout -b`, preserves unrelated staged additions and their working files, as well as unstaged deletions of unchanged paths. Use `git add -u` to stage those deletions after switching branches. Branch deletion refuses the checked-out branch. Use `branch -d` for merged branches or `branch -D` to delete an unmerged branch.
 
 ## Using `git-rust` as Your Local `git` CLI
 

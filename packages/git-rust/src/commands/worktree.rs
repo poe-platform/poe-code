@@ -905,6 +905,7 @@ pub fn checkout(
         }
         let head_map = get_head_tree_map(fs, &gdir, "HEAD")?;
         let mut staged_deletions = BTreeSet::new();
+        let mut unstaged_deletions = BTreeSet::new();
 
         if !force {
             let mut conflicts = Vec::new();
@@ -921,6 +922,16 @@ pub fn checkout(
                         }
                     }
                     for (path, staged) in index.entries_map() {
+                        if let Some(previous) = head_map.get(path)
+                            && let Some(target) = target_map.get(path)
+                            && previous.oid == target.oid
+                            && previous.mode == target.mode
+                            && staged.oid == target.oid
+                            && format!("{:06o}", staged.mode) == target.mode
+                            && fs.lstat(&join(&[dir, path])).is_err_and(|err| err.code == "ENOENT")
+                        {
+                            unstaged_deletions.insert(path.clone());
+                        }
                         // A staged addition can be the only remaining copy of user data.
                         if !head_map.contains_key(path)
                             && let Some(target) = target_map.get(path)
@@ -965,7 +976,9 @@ pub fn checkout(
 
         if !dry_run {
             for target_entry in target_map.values() {
-                if !staged_deletions.contains(&target_entry.path) {
+                if !staged_deletions.contains(&target_entry.path)
+                    && !unstaged_deletions.contains(&target_entry.path)
+                {
                     assert_no_symlink_in_leading_path(fs, dir, &target_entry.path)?;
                 }
             }
@@ -990,8 +1003,9 @@ pub fn checkout(
                         // Staged additions outside both trees belong to the user,
                         // not the branch being replaced.
                         for entry in index.entries() {
-                            if head_map.contains_key(&entry.path)
-                                || target_map.contains_key(&entry.path)
+                            if !unstaged_deletions.contains(&entry.path)
+                                && (head_map.contains_key(&entry.path)
+                                    || target_map.contains_key(&entry.path))
                             {
                                 index.delete(&entry.path);
                             }
@@ -999,8 +1013,8 @@ pub fn checkout(
                     }
                 }
                 for (path, entry) in &target_map {
-                    // Keep the user's index deletion and any now-untracked working bytes.
-                    if staged_deletions.contains(path) {
+                    // Preserve local deletions when this branch does not change the path.
+                    if staged_deletions.contains(path) || unstaged_deletions.contains(path) {
                         continue;
                     }
                     if let Some(filters) = filepaths

@@ -21101,10 +21101,10 @@ fn serialize_sql_db(
                     vals.push(SqlBtreeVal::Blob(bytes));
                 } else if let Some(text) = cell_str.strip_prefix(SQL_TEXT_PREFIX) {
                     vals.push(SqlBtreeVal::Text(text.to_string()));
-                } else if tbl.imported_csv {
-                    vals.push(SqlBtreeVal::Text(cell_str.to_string()));
                 } else if cell_str == SQL_NULL {
                     vals.push(SqlBtreeVal::Null);
+                } else if tbl.imported_csv {
+                    vals.push(SqlBtreeVal::Text(cell_str.to_string()));
                 } else {
                     let is_text_col = is_text_cols.get(col_i).copied().unwrap_or(false);
                     if !is_text_col
@@ -22791,7 +22791,8 @@ fn cmd_sqlite3(args: &[String], stdin: &str, cwd: &str, fs: &dyn SafeBashFs) -> 
                             trigger.table.eq_ignore_ascii_case(&tname)
                                 && trigger.op == SqlTriggerOp::Insert
                         });
-                        for cells in rows {
+                        for mut cells in rows {
+                            cells.resize(tbl_cols.len(), SQL_NULL.to_string());
                             let row_snapshot = has_insert_triggers.then(|| tables.clone());
                             let allow = match fire_sql_triggers(
                                 &tname,
@@ -22841,11 +22842,17 @@ fn cmd_sqlite3(args: &[String], stdin: &str, cwd: &str, fs: &dyn SafeBashFs) -> 
                             }
                         }
                     } else if let Some(cols) = rows.next() {
+                        let rows = rows
+                            .map(|mut cells| {
+                                cells.resize(cols.len(), SQL_NULL.to_string());
+                                cells
+                            })
+                            .collect();
                         tables.tables.insert(
                             tname,
                             SqlTable {
                                 columns: cols,
-                                rows: rows.collect(),
+                                rows,
                                 imported_csv: true,
                                 ..SqlTable::default()
                             },

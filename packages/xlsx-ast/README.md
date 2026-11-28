@@ -3,6 +3,8 @@
 Read and write XLSX workbooks using the shared spreadsheet model and explicit
 resource limits, cancellation and host capabilities. The implementation covers
 worksheet cells, formulas, styles, names, comments and workbook metadata.
+What-if data tables retain their row and column input bindings through XLSX saves
+and recalculate when scenario values change.
 Excel’s “Set precision as displayed” setting survives saves; recalculation uses
 the rounded cell values for dependent formulas.
 XLSX export rejects imported worksheet drawings (including text boxes and charts)

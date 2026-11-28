@@ -885,6 +885,18 @@ pub(in crate::commands) fn write_cells(
                                 .arrays
                                 .iter()
                                 .find(|g| g.range[0] == i && g.range[1] == j);
+                            let data_table = if array.is_some() {
+                                let names: Vec<_> = sheets.iter().map(|s| s.name.clone()).collect();
+                                super::formulas::data_tables::export(
+                                    cell.openformula.as_deref().unwrap_or(f),
+                                    (idx, i, j),
+                                    workbook,
+                                    &names,
+                                    &mut work,
+                                )?
+                            } else {
+                                None
+                            };
                             rows.push_str("<f");
                             let area = dynamic
                                 .map(|&[w, h]| [i, j, w, h])
@@ -894,7 +906,8 @@ pub(in crate::commands) fn write_cells(
                                 let last = format!("{}{}", xlsx_idx_to_col_ref(c + w - 1), r + h);
                                 write!(
                                     rows,
-                                    r#" t="array" ref="{}""#,
+                                    r#" {} ref="{}""#,
+                                    data_table.as_deref().unwrap_or("t=\"array\""),
                                     if first == last {
                                         first
                                     } else {
@@ -903,7 +916,9 @@ pub(in crate::commands) fn write_cells(
                                 )
                                 .ok()?;
                             }
-                            if let Some(openformula) = &cell.openformula {
+                            if let Some(openformula) = &cell.openformula
+                                && data_table.is_none()
+                            {
                                 write!(rows,r#" xmlns:ssc="urn:poe-code:ssconvert:formulas:1" ssc:openformula="{}" xmlns:mc="http://schemas.openxmlformats.org/markup-compatibility/2006" mc:Ignorable="ssc""#,escaped(openformula.as_str()).replace('\t', "&#9;").replace('\n', "&#10;")).ok()?;
                             }
                             let formula = if spills.is_some() && f.contains('#') {
@@ -925,7 +940,11 @@ pub(in crate::commands) fn write_cells(
                             } else {
                                 std::borrow::Cow::Borrowed(formula.as_ref())
                             };
-                            write!(rows, ">{}</f>", escaped(&formula)).ok()?;
+                            if data_table.is_some() {
+                                rows.push_str("/>");
+                            } else {
+                                write!(rows, ">{}</f>", escaped(&formula)).ok()?;
+                            }
                         }
                         value.as_ref()
                     }

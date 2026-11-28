@@ -1643,13 +1643,25 @@ fn read(
                 // raw-formula behavior for its native compatibility fixtures.
                 let source = formula
                     .map(|f| {
+                        if formula_type == "dataTable" {
+                            let bounds = attr(f, "ref").ok_or("Missing XLSX data-table range")?;
+                            let (first, last) = bounds.split_once(':').unwrap_or((bounds, bounds));
+                            let a = coordinate(first).ok_or("Invalid XLSX data-table range")?;
+                            let b = coordinate(last).ok_or("Invalid XLSX data-table range")?;
+                            if r == 0 || c == 0 || a != (r, c) || b.0 < r || b.1 < c {
+                                return Err("Invalid XLSX data-table range");
+                            }
+                            return formulas::data_tables::import(f)
+                                .ok_or("Invalid XLSX data table");
+                        }
                         let source = text(f);
-                        if editable {
+                        Ok(if editable {
                             super::xlsx_string::decode(&source)
                         } else {
                             source
-                        }
+                        })
                     })
+                    .transpose()?
                     .or_else(|| match (kind, &typed) {
                         ("b", Some(Value::Bool(value))) if !editable => {
                             Some(if *value { "TRUE()" } else { "FALSE()" }.into())
@@ -1663,7 +1675,7 @@ fn read(
                 if kind == "b" && formula.is_none() && !editable {
                     typed = None;
                 }
-                if source.is_some() && !matches!(formula_type, "shared" | "array") {
+                if source.is_some() && !matches!(formula_type, "shared" | "array" | "dataTable") {
                     remaining = remaining
                         .checked_sub(std::mem::size_of::<((usize, usize, usize), bool)>())
                         .ok_or(LIMIT)?;
@@ -1680,7 +1692,7 @@ fn read(
                                 shared_strings.insert(position);
                             }
                         }
-                    } else if formula_type == "array"
+                    } else if matches!(formula_type, "array" | "dataTable")
                         && let Some(range) = attr(f, "ref")
                     {
                         let (a, b) = range.split_once(':').unwrap_or((range, range));
@@ -1709,7 +1721,7 @@ fn read(
                     TypedCell {
                         legacy_formula: editable
                             && formula.is_some()
-                            && formula_type != "array"
+                            && !matches!(formula_type, "array" | "dataTable")
                             && !dynamic,
                         value: typed,
                         formula: source,

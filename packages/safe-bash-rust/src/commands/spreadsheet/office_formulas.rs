@@ -6,6 +6,8 @@ mod bessel;
 pub(super) mod clock;
 #[path = "office_formula_complex.rs"]
 mod complex;
+#[path = "office_formula_data_tables.rs"]
+pub(super) mod data_tables;
 #[path = "office_formula_higher_order.rs"]
 mod higher_order;
 #[path = "office_formula_lambda.rs"]
@@ -1457,6 +1459,7 @@ where
     }
 }
 struct Calculation<'a> {
+    table_inputs: Vec<(Coord, Value)>,
     dynamic: Option<spill::Dynamic>,
     book: &'a Workbook,
     pivot_anchors: BTreeMap<Coord, &'a super::pivot::PivotTable>,
@@ -1501,6 +1504,7 @@ impl<'a> Calculation<'a> {
     ) -> Self {
         Self {
             dynamic: None,
+            table_inputs: Vec::new(),
             book,
             pivot_anchors: BTreeMap::new(),
             pivot_sources: BTreeMap::new(),
@@ -1583,6 +1587,9 @@ impl<'a> Calculation<'a> {
     }
     fn cell(&mut self, coord: Coord, depth: usize) -> Option<Value> {
         self.tick(depth)?;
+        if !self.table_inputs.is_empty() {
+            return self.scenario_cell(coord, depth);
+        }
         if self.formula_sources.contains_key(&coord) || self.expressions.contains_key(&coord) {
             if let Some(state) = &mut self.dynamic {
                 state.dependency(coord, &mut self.work)?;
@@ -2470,6 +2477,9 @@ impl<'a> Calculation<'a> {
         }
     }
     fn call(&mut self, name: &str, args: &[Expr], pos: Coord, depth: usize) -> Option<Value> {
+        if matches!(name, "TABLE" | "MULTIPLE.OPERATIONS") && self.array_sizes.contains_key(&pos) {
+            return self.data_table(args, pos, depth);
+        }
         if name == "GOOGLEFINANCE" {
             if !(1..=5).contains(&args.len()) {
                 return Some(Value::Error("#ERROR!"));

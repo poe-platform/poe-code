@@ -1,5 +1,6 @@
 import { readXlsxPivots, createXlsxPivots, type PivotPart } from "./xlsx-pivots.js";
 import { readXlsxControls } from "./xlsx-controls.js";
+import { readDataTable, writeDataTable } from "./data-tables.js";
 import { createAxisStorage } from "@poe-code/spreadsheet-engine/workbook/axis-storage";
 import { createXlsxCellStorage } from "./cell-storage.js";
 import { createWorksheetIndexes, type XlsxSharedFormula } from "./worksheet-indexes.js";
@@ -593,7 +594,14 @@ export async function readXlsx(bytes: Uint8Array | RangeSource, context: Capabil
               sourceEligible = false;
               const kind = attr(f, "t"), si = kind === "shared" ? attr(f, "si") : undefined;
               const existing = si === undefined ? undefined : await shared.get(si), ref = attr(f, "ref");
-              if (existing && ref === undefined) {
+              if (kind === "dataTable") {
+                if (!ref) invalid("missing data-table range");
+                arrayRange = range(ref);
+                if (position.row < 1 || position.column < 1 || arrayRange.startRow !== position.row || arrayRange.startColumn !== position.column) invalid("invalid data-table anchor");
+                if ((arrayRange.endRow - arrayRange.startRow + 1) * (arrayRange.endColumn - arrayRange.startColumn + 1) > context.limits.cells) limit("cells");
+                expression = readDataTable(f);
+                groupId = `array-${position.row}-${position.column}`;
+              } else if (existing && ref === undefined) {
                 // Native followers reuse the parsed definition even if they contain text.
                 semantics = existing.arrayStringLiterals ? { arrayStringLiterals: true } : {};
                 const parsed = parseExpression(existing.expression, { maximumDepth: context.limits.formulaDepth, position: { sheet: id, row: existing.row, column: existing.column }, ...semantics, signal: context.signal });
@@ -1194,7 +1202,10 @@ export function createXlsxStreamWriter(edition: "2006" | "2008"): NonNullable<Co
                 let type: string | undefined, body = "";
                 charge(sheet.formulaGroups?.length ?? 0);
                 const array = sheet.formulaGroups?.find(g => g.kind === "array" && g.range.startRow <= cell.row && g.range.endRow >= cell.row && g.range.startColumn <= cell.column && g.range.endColumn >= cell.column);
-                if (cell.formula && (!array || cell.row === array.range.startRow && cell.column === array.range.startColumn))
+                const table = array && cell.row === array.range.startRow && cell.column === array.range.startColumn
+                  ? writeDataTable(array, sheet.id, book, context) : undefined;
+                if (table) body += xml("f", { ...table, ref: rangeText(array!.range) });
+                else if (cell.formula && (!array || cell.row === array.range.startRow && cell.column === array.range.startColumn))
                   body += xml("f", { ...(array ? { t: "array", ref: rangeText(array.range) } : {}),
                     ...formulaSemanticsAttributes(array?.arrayStringLiterals ?? cell.arrayStringLiterals, true, cell.formula) },
                     escapeXlsx(encodeXlsxString(exportXlsxFormula(book, cell.formula, sheet, cell.row, cell.column, context, array?.arrayStringLiterals ?? cell.arrayStringLiterals, externalLinks))));

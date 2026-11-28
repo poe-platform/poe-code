@@ -32319,6 +32319,8 @@ fn eval_sql_predicate(
     for (operator, distinct) in [
         (" IS NOT DISTINCT FROM ", false),
         (" IS DISTINCT FROM ", true),
+        (" IS NOT ", true),
+        (" IS ", false),
     ] {
         if let Some((lhs, _)) = split_top_level_sql_cmp(&upper, operator) {
             let position = lhs.len();
@@ -32334,17 +32336,6 @@ fn eval_sql_predicate(
             };
             return Ok(Some(equal != distinct));
         }
-    }
-
-    if upper.ends_with(" IS NOT NULL") {
-        let lhs = trimmed[..trimmed.len() - 12].trim();
-        let v = eval_sql_row_expr(lhs, columns, row, tables)?;
-        return Ok(Some(v != SQL_NULL));
-    }
-    if upper.ends_with(" IS NULL") {
-        let lhs = trimmed[..trimmed.len() - 8].trim();
-        let v = eval_sql_row_expr(lhs, columns, row, tables)?;
-        return Ok(Some(v == SQL_NULL));
     }
 
     if let Some((position, keyword, negate)) = [(" NOT LIKE ", true), (" LIKE ", false)]

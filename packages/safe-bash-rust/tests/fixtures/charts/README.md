@@ -21,3 +21,9 @@ fixtures. They compare Office XML, live SVG output, and Excel round trips.
 
 Chart-inspector and title-editing tests additionally retain the original
 `chart_bar06.xlsx` and `chart_bar07.xlsx` literal/linked title and axis cases.
+
+Data-label regressions use the unchanged `chart_data_labels01.xlsx`–`15`,
+`18`–`31`, and `48`–`54` cases from that revision. They cover supported plot
+families, positions, text and number formats, custom or cell-linked labels,
+deletions, point overrides, live edits and Excel round trips. Radar/stock labels
+and advanced fill/text layout are not counted as supported rendering cases.

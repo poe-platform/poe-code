@@ -4,6 +4,10 @@ use crate::commands::spreadsheet::chart::{
     SeriesRequest,
 };
 
+#[path = "drawing_render_labels.rs"]
+mod labels;
+use labels::{Labels, Position};
+
 fn children<'a>(node: &'a Element, name: &'a str) -> impl Iterator<Item = &'a Element> {
     node.children.iter().filter_map(move |n| match n {
         Node::Element(e) if e.namespace == CHART && local(e) == name => Some(e),
@@ -179,6 +183,7 @@ fn tick(n: f64, percent: bool) -> String {
 pub(super) fn render(
     nodes: &[Node],
     theme: Option<&str>,
+    date1904: bool,
     [width, height]: [f64; 2],
     id: &str,
     work: &mut usize,
@@ -300,6 +305,7 @@ pub(super) fn render(
     if !title.is_empty() {
         label(&mut out, width / 2., 24., &title, "middle", 16);
     }
+    let mut data_labels = String::new();
     if circular {
         let count = if kind == "pie" { 1 } else { series.len() };
         let radius = pw.min(ph) / 2.;
@@ -311,6 +317,7 @@ pub(super) fn render(
         let ring = radius * (1. - hole) / count as f64;
         for (i, series) in series.iter().take(count).enumerate() {
             write!(out, r#"<g data-series="{i}">"#).unwrap();
+            let labels = Labels::new(group, series, work)?;
             let request = PieRequest {
                 values: &series.values,
                 negative_mode: NegativeMode::Absolute,
@@ -326,8 +333,9 @@ pub(super) fn render(
                 separation: number(series.node, "explosion").unwrap_or(0.) / 100.,
                 element_separation: None,
             };
-            for wedge in chart::pie_wedges(&request, work)? {
-                let wedge = wedge?;
+            pay(work, series.values.len().checked_mul(128).ok_or(LIMIT)?)?;
+            let wedges = chart::pie_wedges(&request, work)?.collect::<Result<Vec<_>, _>>()?;
+            for wedge in wedges {
                 let [cx, cy] = wedge.center;
                 let r = wedge.radius;
                 let inner = wedge.inner_radius;
@@ -354,6 +362,21 @@ pub(super) fn render(
                     .and_then(|v| v.as_deref())
                     .unwrap_or(&series.name);
                 write!(out,r#"<path d="{path}" fill="{}" stroke="var(--chart-paper)"><title>{}: {}</title></path>"#,color(paint,&colors,&colors[wedge.index%colors.len()]),escape(name),series.values[wedge.index]).unwrap();
+                labels.render(
+                    &mut data_labels,
+                    series,
+                    wedge.index,
+                    Position::Pie {
+                        center: [cx, cy],
+                        radius: r,
+                        inner,
+                        angle: mid,
+                    },
+                    &colors,
+                    &color(paint, &colors, &colors[wedge.index % colors.len()]),
+                    date1904,
+                    work,
+                )?;
             }
             out.push_str("</g>");
         }
@@ -367,9 +390,13 @@ pub(super) fn render(
             kind,
             [left, top, pw, ph],
             id,
+            &colors,
+            date1904,
+            &mut data_labels,
             work,
         )?;
     }
+    out.push_str(&data_labels);
     if legend.is_some() {
         let entries: Vec<_> = if circular {
             series[0]
@@ -447,6 +474,9 @@ fn cartesian(
     kind: &str,
     [left, top, pw, ph]: [f64; 4],
     id: &str,
+    colors: &[String],
+    date1904: bool,
+    data_labels: &mut String,
     work: &mut usize,
 ) -> Result<(), String> {
     let horizontal = kind == "bar";
@@ -656,6 +686,7 @@ fn cartesian(
     positive.fill(0.);
     negative.fill(0.);
     for (si, s) in series.iter().enumerate() {
+        let labels = Labels::new(group, s, work)?;
         write!(out, r#"<g data-series="{si}" clip-path="url(#{id})">"#).unwrap();
         let mut ys = Vec::with_capacity(s.values.len());
         let mut bases = Vec::with_capacity(s.values.len());
@@ -712,6 +743,22 @@ fn cartesian(
                     (cat, p.min(zero), bar, (p - zero).abs())
                 };
                 write!(out,r#"<rect x="{x:.3}" y="{y:.3}" width="{w:.3}" height="{h:.3}" fill="{}"><title>{}: {}</title></rect>"#,s.color,escape(&s.name),s.values[i]).unwrap();
+                labels.render(
+                    data_labels,
+                    s,
+                    i,
+                    Position::Bar {
+                        horizontal,
+                        category: cat + bar / 2.,
+                        end: p,
+                        base: zero,
+                        stacked,
+                    },
+                    colors,
+                    &s.color,
+                    date1904,
+                    work,
+                )?;
             }
         } else {
             let request = SeriesRequest {
@@ -825,6 +872,36 @@ fn cartesian(
                     let fill = color(shape, &[], &s.color);
                     let outline = color(shape.and_then(|p| child(p, "ln")), &[], &s.color);
                     write!(out,r#"<g data-marker="{}"><path d="{}" fill="{fill}"/><path d="{}" fill="none" stroke="{outline}" stroke-width="{:.3}" stroke-linecap="square" stroke-linejoin="miter"/><title>{}: {}</title></g>"#,geometry.shape,path(&geometry.fill),path(&geometry.outline),geometry.stroke_width,escape(&s.name),s.values[i]).unwrap();
+                }
+            }
+            for (i, n) in ys.iter().enumerate() {
+                let x = categories.map(if scatter {
+                    s.x.get(i).copied().unwrap_or(f64::NAN)
+                } else {
+                    i as f64 + 1.
+                });
+                let y = value.map(*n);
+                if x.is_finite() && y.is_finite() && x.abs() != f64::MAX && y.abs() != f64::MAX {
+                    labels.render(
+                        data_labels,
+                        s,
+                        i,
+                        Position::Point {
+                            x,
+                            y,
+                            area_base: (kind == "area").then(|| {
+                                if stacked {
+                                    value.map(bases[i])
+                                } else {
+                                    baseline
+                                }
+                            }),
+                        },
+                        colors,
+                        &s.color,
+                        date1904,
+                        work,
+                    )?;
                 }
             }
             // Values are also exposed when a line has no visible markers.

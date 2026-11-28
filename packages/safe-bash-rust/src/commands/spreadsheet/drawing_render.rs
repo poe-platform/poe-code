@@ -34,6 +34,7 @@ impl Spreadsheet {
         svg::render(
             &nodes,
             self.options.theme.as_deref(),
+            self.options.date1904,
             size,
             "chart-preview",
             &mut work,
@@ -94,6 +95,7 @@ impl Spreadsheet {
             let svg = svg::render(
                 &nodes,
                 self.options.theme.as_deref(),
+                self.options.date1904,
                 [width, height],
                 &identifier,
                 &mut work,

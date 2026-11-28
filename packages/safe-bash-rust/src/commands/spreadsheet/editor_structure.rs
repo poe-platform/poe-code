@@ -186,6 +186,13 @@ impl Spreadsheet {
                             .is_some_and(|(r, c)| edit.point(if columns { c } else { r }).is_none())
                     })
                 })
+                || (if columns {
+                    &source.print.column_breaks
+                } else {
+                    &source.print.row_breaks
+                })
+                .iter()
+                .any(|brk| edit.point(brk.id).is_none())
                 || source
                     .validations
                     .iter()
@@ -560,6 +567,19 @@ impl Spreadsheet {
             }
         }
         let target = &mut next.sheets[sheet];
+        let breaks = if columns {
+            &mut target.print.column_breaks
+        } else {
+            &mut target.print.row_breaks
+        };
+        breaks.retain_mut(|brk| {
+            if let Some(id) = edit.point(brk.id) {
+                brk.id = id;
+                true
+            } else {
+                false
+            }
+        });
         let frozen = if columns {
             &mut target.frozen_columns
         } else {

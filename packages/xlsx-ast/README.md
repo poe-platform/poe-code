@@ -5,6 +5,8 @@ resource limits, cancellation and host capabilities. The implementation covers
 worksheet cells, formulas, styles, names, comments and workbook metadata.
 XLSX export rejects imported worksheet drawings (including text boxes and charts)
 with an unsupported-feature error instead of saving a workbook that loses them.
+The same protection applies to extended (x14) data validation rules, including
+approved-value lists and their stop messages.
 Named Excel tables and column formulas such as `SUM(PaidInvoices[Revenue])`
 survive XLSX saves and recalculate when their source values change.
 XLSX saves retain pivot tables, shared caches, source ranges, field layouts and

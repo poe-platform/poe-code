@@ -965,6 +965,12 @@ export function createXlsxStreamWriter(edition: "2006" | "2008"): NonNullable<Co
         charge();
         if (record.kind === "drawing" || record.kind === "wsDr")
           throw new SsconvertError("unsupported-feature", `Unsupported XLSX worksheet drawing in '${sheet.name}': export would lose shapes or charts`);
+        if (record.kind === "extLst") {
+          const extensions = metadataNode(record.data, charge);
+          if (extensions?.children.some(extension => extension.children.some(node =>
+            node.namespace === "http://schemas.microsoft.com/office/spreadsheetml/2009/9/main" && node.name === "dataValidations")))
+            throw new SsconvertError("unsupported-feature", `Unsupported XLSX extended data validation in '${sheet.name}': export would lose cell constraints`);
+        }
       }
     }
     let missingCache = false;

@@ -20818,11 +20818,7 @@ fn serialize_sql_db(
                     (expr, column, desc, nocase)
                 })
                 .collect();
-            let predicate = sql[close + 1..].trim().trim_end_matches(';').trim();
-            let predicate = predicate
-                .get(..6)
-                .filter(|s| s.eq_ignore_ascii_case("WHERE "))
-                .map(|_| &predicate[6..]);
+            let predicate = sql_index_predicate(sql);
             let mut records = Vec::new();
             for ((rowid, values), row) in btree_rows.iter().zip(&tbl.rows) {
                 if predicate.is_some_and(|p| {
@@ -21503,13 +21499,32 @@ fn find_sql_col(cols: &[String], target: &str) -> Option<usize> {
     })
 }
 
+fn sql_index_predicate(sql: &str) -> Option<&str> {
+    let open = sql.find('(')?;
+    let close = open + find_matching_paren(&sql[open..])?;
+    let suffix = sql[close + 1..].trim().trim_end_matches(';').trim();
+    if !suffix.get(..5)?.eq_ignore_ascii_case("WHERE") {
+        return None;
+    }
+    let predicate = &suffix[5..];
+    (predicate.starts_with(char::is_whitespace) || predicate.starts_with('('))
+        .then(|| predicate.trim())
+}
+
 fn sql_unique_conflicts(
     table: &SqlTable,
     terms: &[String],
+    index_sql: Option<&str>,
     row: &[String],
     skip_row: Option<usize>,
     tables: &BTreeMap<String, SqlTable>,
 ) -> Result<Vec<usize>, String> {
+    let predicate = index_sql.and_then(sql_index_predicate);
+    if let Some(predicate) = predicate
+        && !eval_sql_where(predicate, &table.columns, &table.metadata, row, tables)?
+    {
+        return Ok(Vec::new());
+    }
     let expressions: Vec<&str> = terms
         .iter()
         .map(|term| parse_sql_order_term(term).0)
@@ -21535,6 +21550,11 @@ fn sql_unique_conflicts(
     let mut conflicts = Vec::new();
     for (index, existing) in table.rows.iter().enumerate() {
         if Some(index) == skip_row {
+            continue;
+        }
+        if let Some(predicate) = predicate
+            && !eval_sql_where(predicate, &table.columns, &table.metadata, existing, tables)?
+        {
             continue;
         }
         let mut matches = true;
@@ -22640,7 +22660,14 @@ fn cmd_sqlite3(args: &[String], stdin: &str, cwd: &str, fs: &dyn SafeBashFs) -> 
                             .collect();
                     if is_unique && let Some(table) = tables.get(&tname) {
                         for (index, row) in table.rows.iter().enumerate() {
-                            match sql_unique_conflicts(table, &terms, row, Some(index), &tables) {
+                            match sql_unique_conflicts(
+                                table,
+                                &terms,
+                                Some(stmt),
+                                row,
+                                Some(index),
+                                &tables,
+                            ) {
                                 Ok(conflicts) if conflicts.is_empty() => {}
                                 Ok(_) => {
                                     errors.push_str(&sql_unique_error(
@@ -24388,9 +24415,16 @@ fn exec_sql_insert(
         }
 
         let mut conflicts_by_index = Vec::new();
-        for (index, (_, terms, _)) in unique_idx_clone.iter().enumerate() {
-            let conflicts = sql_unique_conflicts(&tables[&tname], terms, &row, None, tables)
-                .inspect_err(|_| *tables = stmt_snap.clone())?;
+        for (index, (name, terms, _)) in unique_idx_clone.iter().enumerate() {
+            let conflicts = sql_unique_conflicts(
+                &tables[&tname],
+                terms,
+                tables[&tname].index_sql.get(name).map(String::as_str),
+                &row,
+                None,
+                tables,
+            )
+            .inspect_err(|_| *tables = stmt_snap.clone())?;
             if !conflicts.is_empty() {
                 conflicts_by_index.push((index, conflicts));
             }
@@ -24500,6 +24534,7 @@ fn exec_sql_insert(
                         let conflicts = sql_unique_conflicts(
                             &tables[&tname],
                             terms,
+                            tables[&tname].index_sql.get(name).map(String::as_str),
                             &updated_row,
                             Some(e_idx),
                             tables,
@@ -24865,8 +24900,15 @@ fn exec_sql_update(
         }
         let mut replace_conflicts = BTreeSet::new();
         for (name, terms, ignore) in tables[&tname].unique_indexes.clone() {
-            let conflicts = sql_unique_conflicts(&tables[&tname], &terms, &ur, Some(r_idx), tables)
-                .inspect_err(|_| *tables = tables_snap.clone())?;
+            let conflicts = sql_unique_conflicts(
+                &tables[&tname],
+                &terms,
+                tables[&tname].index_sql.get(&name).map(String::as_str),
+                &ur,
+                Some(r_idx),
+                tables,
+            )
+            .inspect_err(|_| *tables = tables_snap.clone())?;
             if !conflicts.is_empty() {
                 if is_or_replace {
                     replace_conflicts.extend(conflicts);

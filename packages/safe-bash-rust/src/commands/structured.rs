@@ -23534,6 +23534,7 @@ fn cmd_sqlite3(args: &[String], stdin: &str, cwd: &str, fs: &dyn SafeBashFs) -> 
         stdout: out,
         exit_code: if errors.starts_with("Error: stepping, cannot store ")
             || errors.starts_with("Error: stepping, UNIQUE constraint failed:")
+            || errors.starts_with("Error: stepping, CHECK constraint failed:")
             || errors.starts_with("Error: stepping, FOREIGN KEY constraint failed")
         {
             19
@@ -24531,6 +24532,22 @@ fn exec_sql_insert(
                     tables[&tname]
                         .check_not_null(&mut updated_row, &tname, Some("ABORT"))
                         .inspect_err(|_| *tables = stmt_snap.clone())?;
+                    for check in &chk_clone {
+                        if !eval_sql_where(
+                            check,
+                            &t_cols,
+                            &tables[&tname].metadata,
+                            &updated_row,
+                            tables,
+                        )
+                        .inspect_err(|_| *tables = stmt_snap.clone())?
+                        {
+                            *tables = stmt_snap;
+                            return Err(format!(
+                                "Error: stepping, CHECK constraint failed: {check} (19)\n"
+                            ));
+                        }
+                    }
                     for (name, terms, _) in &unique_idx_clone {
                         let conflicts = sql_unique_conflicts(
                             &tables[&tname],

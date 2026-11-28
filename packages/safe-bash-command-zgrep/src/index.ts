@@ -15,7 +15,7 @@ export function createZgrepCommand(options: ZgrepCommandsOptions = {}): CommandD
     const carrier = getCommandArguments(context);
     const operands: number[] = [];
     const parsed = parseOptions(context.args, GREP_SHORT_OPTIONS, GREP_LONG_OPTIONS, false, index => operands.push(index));
-    if (parsed.flags.has("help")) return grep.execute(context);
+    if (parsed.flags.has("help") || parsed.flags.has("V")) return grep.execute(context);
     for (const flag of ["r", "R", "d", "D"]) if (parsed.flags.has(flag)) throw new UsageError(`option -${flag} is not supported by zgrep`);
     if (!parsed.flags.has("e") && !parsed.flags.has("f")) {
       if (!operands.length) throw new UsageError("missing pattern");

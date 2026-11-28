@@ -64,10 +64,10 @@ function isSyncResolved(promise: unknown): boolean {
 const NEWLINE_BYTES = new Uint8Array([10]);
 const NUL_BYTES = new Uint8Array([0]);
 const SINGLE_STDIN_FILE: readonly { name: string; nested: boolean }[] = Object.freeze([Object.freeze({ name: "-", nested: false })]);
-export const GREP_SHORT_OPTIONS = "GEFPivnclLqhHowxae:f:m:szA:B:C:bZrRd:D:IT";
+export const GREP_SHORT_OPTIONS = "GEFPivnclLqhHowxae:f:m:szA:B:C:bZrRd:D:ITV";
 export const GREP_LONG_OPTIONS: Readonly<Record<string, string | false>> = Object.freeze({
   color: "color:", colour: "color:", "binary-files": "binary-files:", binary: false,
-  label: "label:", "initial-tab": "T", "group-separator": "group-separator:", help: false,
+  label: "label:", "initial-tab": "T", "group-separator": "group-separator:", help: false, version: "V",
   "basic-regexp": "G", "extended-regexp": "E", "fixed-strings": "F", "perl-regexp": "P", "ignore-case": "i",
   "invert-match": "v", "line-number": "n", count: "c", "files-with-matches": "l",
   "files-without-match": "L", quiet: "q", silent: "q", "no-filename": "h", "with-filename": "H",
@@ -610,6 +610,10 @@ async function executeGrepWithSession(
       });
       if (fileSelection) parsed.flags.delete(fileSelection === "l" ? "L" : "l");
       if (filenameOption) parsed.flags.delete(filenameOption === "h" ? "H" : "h");
+      if (parsed.flags.has("V")) {
+        await output(context, `${context.command} (safe-bash)\n`);
+        return { exitCode: 0 };
+      }
       if (parsed.flags.has("help")) {
         await output(context, `Usage: grep [OPTION]... PATTERN [FILE]...
 Print lines matching PATTERN. With no FILE, or FILE -, read standard input.
@@ -658,6 +662,7 @@ Print lines matching PATTERN. With no FILE, or FILE -, read standard input.
       --initial-tab       Insert a tab after line prefixes
       --group-separator=SEP Use SEP between context groups
       --help              Display this help and exit
+  -V, --version           Display implementation information and exit
       --                  End options
 
 Exit status: 0 when a line is selected, 1 when none is selected, 2 on error.

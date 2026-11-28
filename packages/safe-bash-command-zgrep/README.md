@@ -8,3 +8,4 @@ shell.use(zgrepCommands());
 ```
 
 Accepts the underlying utility options and a cumulative `maxDecodedBytes` limit.
+Use `--version` or `-V` to identify the Safe Bash implementation without decoding input.

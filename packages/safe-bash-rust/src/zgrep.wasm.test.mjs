@@ -2,6 +2,33 @@ import assert from "node:assert/strict";
 import test from "node:test";
 import {RustWasmBash} from "./index.js";
 
+for (const runtime of ["TypeScript", "Rust"]) {
+  test(`${runtime} grep family supports version flags without requiring a pattern`, async () => {
+    let shell;
+    if (runtime === "Rust") shell = new RustWasmBash({cwd: "/", forceNative: true});
+    else {
+      const {Shell, agentCommands, createMemoryFileSystem} = await import("@poe-platform/safe-bash");
+      shell = new Shell({fs: createMemoryFileSystem()}).use(agentCommands());
+    }
+    try {
+      assert.equal((await shell.exec("printf '%s\\n' --version other > /patterns")).exitCode, 0);
+      for (const name of ["grep", "egrep", "fgrep", "rgrep", "zgrep"]) {
+        for (const args of ["--version", "--v", "--ver", "-V", "-iV", "--version /missing.gz"]) {
+          const result = await shell.exec(`${name} ${args}`);
+          assert.deepEqual([result.exitCode, result.stdout, result.stderr], [0, `${name} (safe-bash)\n`, ""]);
+        }
+        for (const args of ["-e --version", "-- --version"]) {
+          const result = await shell.exec(`${name} ${args} /patterns`);
+          assert.deepEqual([result.exitCode, result.stdout, result.stderr], [0, "--version\n", ""]);
+        }
+        const unread = await shell.exec(`printf payload | { ${name} --version; cat; }`);
+        assert.deepEqual([unread.exitCode, unread.stdout, unread.stderr], [0, `${name} (safe-bash)\npayload`, ""]);
+      }
+      if (runtime === "Rust") assert.equal(shell._companion, null);
+    } finally { await shell.dispose(); }
+  });
+}
+
 test("Rust zgrep searches gzip and plain files without a TypeScript bridge", async () => {
   const shell = new RustWasmBash({cwd: "/", forceNative: true});
   try {

@@ -2,6 +2,41 @@ use safe_bash_rust::commands::codecs::gzip_compress;
 use safe_bash_rust::{SafeBashFs, Shell};
 
 #[test]
+fn grep_family_version_options_preserve_patterns_and_skip_inputs() {
+    let (mut shell, fs) = Shell::with_memory_fs();
+    fs.write_file("/patterns", b"--version\nother\n").unwrap();
+    for name in ["grep", "egrep", "fgrep", "rgrep", "zgrep"] {
+        for args in [
+            "--version",
+            "--v",
+            "--ver",
+            "-V",
+            "-iV",
+            "--version /missing.gz",
+            "-f - --version",
+        ] {
+            let result = shell.exec(&format!("{name} {args}")).unwrap();
+            assert_eq!(result.exit_code, 0, "{name} {args}: {result:?}");
+            assert_eq!(result.stdout, format!("{name} (safe-bash)\n"));
+            assert_eq!(result.stderr, "");
+            assert!(!result.used_typescript_bridge);
+        }
+        for args in ["-e --version", "-- --version"] {
+            let result = shell
+                .exec(&format!("{name} {args} /patterns"))
+                .unwrap();
+            assert_eq!(result.exit_code, 0, "{name} {args}: {result:?}");
+            assert_eq!(result.stdout, "--version\n");
+            assert_eq!(result.stderr, "");
+        }
+        let result = shell.exec(&format!("{name} --version=yes")).unwrap();
+        assert_eq!(result.exit_code, 2, "{name}: {result:?}");
+        assert_eq!(result.stdout, "");
+        assert!(result.stderr.contains("does not take an argument"));
+    }
+}
+
+#[test]
 fn zgrep_searches_plain_compressed_and_concatenated_inputs() {
     let (mut shell, fs) = Shell::with_memory_fs();
     let input = b"hit\nmiss\nHIT again\n";

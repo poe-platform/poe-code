@@ -5,6 +5,26 @@ import { createCommandArguments, toByteSource } from "safe-bash-contracts";
 import { createGrepCommands } from "./index.js";
 import { createGrepAliases } from "./aliases.js";
 
+for (const name of ["grep", "egrep", "fgrep", "rgrep"]) {
+  for (const option of ["--version", "--v", "--ver", "-V", "-iV"]) {
+    test(`${name} ${option} reports its implementation without reading input`, async () => {
+      const grep = createGrepCommands()[0]!;
+      const command = name === "grep" ? grep : createGrepAliases(grep).find(command => command.name === name)!;
+      const values = createCommandArguments([option]);
+      let stdout = "", stderr = "";
+      const result = await command.execute({
+        command: name, args: values.args, argumentValues: values, cwd: "/", env: {},
+        fs: createMemoryFileSystem(),
+        stdin: { [Symbol.asyncIterator]() { assert.fail("version must not read stdin"); } },
+        stdout: { async write(bytes) { stdout += new TextDecoder().decode(bytes); } },
+        stderr: { async write(bytes) { stderr += new TextDecoder().decode(bytes); } },
+        signal: new AbortController().signal,
+      });
+      assert.deepEqual({ ...result, stdout, stderr }, { exitCode: 0, stdout: `${name} (safe-bash)\n`, stderr: "" });
+    });
+  }
+}
+
 for (const option of ["--color", "--colour"]) {
   for (const [args, expected] of [
     [[option, "a"], "a\n"],

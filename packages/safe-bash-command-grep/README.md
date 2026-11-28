@@ -15,6 +15,7 @@ matching preserves original output bytes. Case folding and word boundaries use A
 Regex searches skip files containing NUL or invalid UTF-8 subjects and continue searching
 the remaining files; use `-a` to explicitly search binary input as text.
 `egrep` and `fgrep` select extended and fixed matching; `rgrep` enables recursive search (`grep -r`).
+Use `--version` or `-V` to identify the Safe Bash implementation without searching input.
 
 ```ts
 import { Shell, agentCommands, createMemoryFileSystem } from "@poe-platform/safe-bash";

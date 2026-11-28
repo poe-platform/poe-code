@@ -1339,6 +1339,14 @@ fn read(
         return Err("Workbook must have at least one visible sheet".into());
     }
     let mut remaining = limit;
+    if editable && let Some(path) = related(&relationships, directory, "person") {
+        book.person_list = Some(super::model::threaded_comments::load(
+            entries,
+            &path,
+            "personList",
+            &mut remaining,
+        )?);
+    }
     if editable {
         book.revisions = super::model::revisions::read(
             entries,
@@ -1441,6 +1449,7 @@ fn read(
             merges: Vec::new(),
             arrays: Vec::new(),
             comments: Vec::new(),
+            threaded_comments: None,
             named_sheet_views: None,
             validations: Vec::new(),
             hyperlinks: Vec::new(),
@@ -1696,6 +1705,7 @@ fn read(
             merges: Vec::new(),
             arrays: Vec::new(),
             comments: Vec::new(),
+            threaded_comments: None,
             named_sheet_views: None,
             validations: Vec::new(),
             hyperlinks: Vec::new(),
@@ -1986,6 +1996,11 @@ fn read(
     // early compiler error is otherwise persisted over the original formula.
     if editable {
         layout::retain(&mut imported, entries)?;
+        super::model::threaded_comments::validate(
+            &imported.sheets,
+            &imported.book,
+            &mut imported.remaining,
+        )?;
         for (s, [r, c, w, h]) in dynamic_ranges {
             let sheet = &mut imported.sheets[s];
             let mut empty = Vec::new();

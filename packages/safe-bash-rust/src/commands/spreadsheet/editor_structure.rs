@@ -201,6 +201,10 @@ impl Spreadsheet {
         }
         let mut next = Self::from_json(&self.to_json(), limit / 2)?;
         let mut work = limit / 2;
+        if let Some(source) = &source.threaded_comments {
+            next.sheets[sheet].threaded_comments =
+                model::threaded_comments::edit(source, edit, &mut work)?;
+        }
         if columns && delta > 0 {
             for table in self
                 .options

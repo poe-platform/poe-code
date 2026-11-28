@@ -16,6 +16,8 @@ pub use revisions::RevisionHistory;
 #[path = "xlsx_comments.rs"]
 mod comments;
 pub use comments::Comment;
+#[path = "xlsx_threaded_comments.rs"]
+pub(super) mod threaded_comments;
 #[path = "xlsx_rich_text.rs"]
 mod rich_text;
 pub use rich_text::TextRun;
@@ -295,6 +297,7 @@ pub enum StringRefSyntax {
 }
 #[derive(Default)]
 pub struct Workbook {
+    pub person_list: Option<String>,
     pub revisions: Option<RevisionHistory>,
     // Imported style definitions stay stable; cell edits replace their own style.
     pub styles: BTreeMap<String, Arc<Style>>,
@@ -360,6 +363,7 @@ pub struct Sheet<S> {
     pub merges: Vec<[usize; 4]>,
     pub arrays: Vec<ArrayFormula<S>>,
     pub comments: Vec<Comment>,
+    pub threaded_comments: Option<String>,
     /// Authored named-view definitions, including their independent filter selections.
     pub named_sheet_views: Option<String>,
     pub empty_headers: bool,
@@ -437,6 +441,7 @@ pub(in crate::commands) fn write_cells(
     // Borrow authored cells. Only derived output needs a temporary export cell;
     // the workbook and its strings/styles are otherwise never cloned.
     let mut work = limit;
+    threaded_comments::validate(sheets, workbook, &mut work).ok()?;
     let mut filter_colors = BTreeMap::new();
     for filter in sheets
         .iter()
@@ -1320,6 +1325,14 @@ pub(in crate::commands) fn write_cells(
             )
         );
         let n = idx + 1;
+        if let Some(source) = &sh.threaded_comments {
+            add(
+                format!("xl/threadedComments/threadedComment{n}.xml"),
+                source.as_bytes().to_vec(),
+            )?;
+            write!(sheet_rels, r#"<Relationship Id="threadedComments" Type="http://schemas.microsoft.com/office/2017/10/relationships/threadedComment" Target="../threadedComments/threadedComment{n}.xml"/>"#).ok()?;
+            comment_types.push(format!(r#"<Override PartName="/xl/threadedComments/threadedComment{n}.xml" ContentType="application/vnd.ms-excel.threadedcomments+xml"/>"#));
+        }
         if !sh.comments.is_empty() {
             let (comments, drawing) = comments::write(&sh.comments, limit)?;
             add(format!("xl/comments{n}.xml"), comments.into_bytes())?;
@@ -1554,6 +1567,17 @@ pub(in crate::commands) fn write_cells(
             add(format!("xl/revisions/{name}"), content.clone())?;
         }
         add("xl/revisions/_rels/revisionHeaders.xml.rels".into(), format!(r#"{XML}<Relationships xmlns="http://schemas.openxmlformats.org/package/2006/relationships">{relationships}</Relationships>"#).into_bytes())?;
+    }
+    if let Some(source) = &workbook.person_list {
+        add("xl/persons/person.xml".into(), source.as_bytes().to_vec())?;
+        rels.push(r#"<Relationship Id="persons" Type="http://schemas.microsoft.com/office/2017/10/relationships/person" Target="persons/person.xml"/>"#.into());
+        sheet_types.push(r#"<Override PartName="/xl/persons/person.xml" ContentType="application/vnd.ms-excel.person+xml"/>"#.into());
+    }
+    if let Some(maps) = &workbook.xml_maps {
+        work.checked_sub(maps.len())?;
+        add("xl/xmlMaps.xml".into(), maps.as_bytes().to_vec())?;
+        rels.push(format!(r#"<Relationship Id="xmlMaps" Type="{REL}/xmlMaps" Target="xmlMaps.xml"/>"#));
+        sheet_types.push(r#"<Override PartName="/xl/xmlMaps.xml" ContentType="application/xml"/>"#.into());
     }
     rels.reverse();
     add("xl/_rels/workbook.xml.rels".into(),format!("{XML}<Relationships xmlns=\"http://schemas.openxmlformats.org/package/2006/relationships\">{}</Relationships>\n",rels.join("")).into_bytes())?;

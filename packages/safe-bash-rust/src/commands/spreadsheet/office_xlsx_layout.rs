@@ -895,7 +895,7 @@ pub(super) fn retain(
                 continue;
             }
             let kind = attr(relation, "Type").and_then(|s| s.rsplit('/').next());
-            if !matches!(kind, Some("table" | "comments" | "namedSheetView")) {
+            if !matches!(kind, Some("table" | "comments" | "namedSheetView" | "threadedComment")) {
                 continue;
             }
             let Some(target) = attr(relation, "Target") else {
@@ -918,6 +918,18 @@ pub(super) fn retain(
                 if sheet.named_sheet_views.replace(source).is_some() {
                     return Err("Multiple XLSX named sheet views parts".into());
                 }
+                continue;
+            }
+            if kind == Some("threadedComment") {
+                if sheet.threaded_comments.is_some() {
+                    return Err("Multiple XLSX threaded comment parts".into());
+                }
+                sheet.threaded_comments = Some(super::super::model::threaded_comments::load(
+                    entries,
+                    &target,
+                    "ThreadedComments",
+                    &mut imported.remaining,
+                )?);
                 continue;
             }
             if kind == Some("comments") {

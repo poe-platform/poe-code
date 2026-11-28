@@ -1361,6 +1361,7 @@ mod tests {
                 merges: Vec::new(),
                 arrays: Vec::new(),
                 comments: Vec::new(),
+                threaded_comments: None,
                 named_sheet_views: None,
                 validations: Vec::new(),
                 hyperlinks: Vec::new(),

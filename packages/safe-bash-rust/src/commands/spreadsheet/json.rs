@@ -578,6 +578,7 @@ impl Sheet<String> {
             ("merges", self.merges.json()),
             ("arrays", self.arrays.json()),
             ("comments", self.comments.json()),
+            ("threaded_comments", self.threaded_comments.json()),
             ("named_sheet_views", self.named_sheet_views.json()),
             (
                 "hyperlinks",
@@ -632,6 +633,7 @@ impl Sheet<String> {
             merges: Codec::read(v.get("merges").unwrap_or(&Json::Null))?,
             arrays: Codec::read(v.get("arrays").unwrap_or(&Json::Null))?,
             comments: Codec::read(v.get("comments").unwrap_or(&Json::Null))?,
+            threaded_comments: Codec::read(v.get("threaded_comments").unwrap_or(&Json::Null))?,
             named_sheet_views: Codec::read(v.get("named_sheet_views").unwrap_or(&Json::Null))?,
             hyperlinks: v
                 .get("hyperlinks")
@@ -767,6 +769,7 @@ structure!(RevisionHistory {
 impl Codec for Workbook {
     fn json(&self) -> Json {
         object([
+            ("person_list", self.person_list.json()),
             (
                 "styles",
                 if self.styles.is_empty() {
@@ -819,6 +822,7 @@ impl Codec for Workbook {
             return Err("Expected workbook object".into());
         }
         Ok(Self {
+            person_list: Codec::read(v.get("person_list").unwrap_or(&Json::Null))?,
             styles: v
                 .get("styles")
                 .map(BTreeMap::read)
@@ -1386,6 +1390,7 @@ impl Spreadsheet {
                 return Err("Invalid tracked workbook sheet IDs".into());
             }
         }
+        threaded_comments::validate(&book.sheets, &book.options, &mut work)?;
         if book.sheets.is_empty() {
             return Err("Workbook must have at least one sheet".into());
         }

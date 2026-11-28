@@ -22,8 +22,18 @@ fn python(script: &str, input: &[u8]) -> Vec<u8> {
 }
 
 #[test]
-fn renamed_indexed_column_remains_readable_by_independent_sqlite() {
+fn renamed_indexed_table_or_column_remains_readable_by_independent_sqlite() {
     for (setup, migration, query) in [
+        (
+            "CREATE TABLE invoice(amount INT); INSERT INTO invoice VALUES(40); CREATE INDEX by_amount ON invoice(amount);",
+            "ALTER TABLE invoice RENAME TO bill;",
+            "SELECT amount FROM bill INDEXED BY by_amount WHERE amount=40",
+        ),
+        (
+            "CREATE TABLE invoice(invoice INT, label TEXT); INSERT INTO invoice VALUES(40,'invoice'); CREATE UNIQUE INDEX invoice_idx ON invoice(invoice DESC) WHERE label='invoice'; CREATE TABLE history(amount); CREATE TRIGGER invoice_log AFTER UPDATE ON invoice BEGIN INSERT INTO history VALUES(NEW.invoice); END;",
+            "ALTER TABLE INVOICE RENAME TO bill; UPDATE bill SET invoice=41;",
+            "SELECT invoice,label,(SELECT amount FROM history) FROM bill INDEXED BY invoice_idx WHERE label='invoice'",
+        ),
         (
             "CREATE TABLE invoice(amount INT); INSERT INTO invoice VALUES(40); CREATE INDEX by_amount ON invoice(amount);",
             "ALTER TABLE invoice RENAME COLUMN amount TO gross;",
@@ -135,6 +145,32 @@ fn renamed_unique_index_enforces_new_column_before_and_after_reopening() {
         );
         python(
             "import sqlite3,sys\nc=sqlite3.connect(':memory:')\nc.deserialize(sys.stdin.buffer.read())\nassert c.execute('PRAGMA integrity_check').fetchall()==[('ok',)]\nassert c.execute('SELECT gross FROM invoice INDEXED BY by_amount ORDER BY gross').fetchall()==[(40,),(50,)]",
+            &fs.read_file("/ledger.db").unwrap(),
+        );
+    }
+}
+
+#[test]
+fn table_rename_keeps_trigger_and_unique_index_after_reopening_and_rollback() {
+    for migration in [
+        "ALTER TABLE invoice RENAME TO bill;",
+        "BEGIN; ALTER TABLE invoice RENAME TO discarded; ROLLBACK; ALTER TABLE invoice RENAME TO bill;",
+        "SAVEPOINT s; ALTER TABLE invoice RENAME TO discarded; ROLLBACK TO s; RELEASE s; ALTER TABLE invoice RENAME TO bill;",
+    ] {
+        let (mut shell, fs) = Shell::with_memory_fs();
+        let setup = shell.exec("sqlite3 /ledger.db 'CREATE TABLE invoice(amount INT); INSERT INTO invoice VALUES(40); CREATE UNIQUE INDEX by_amount ON invoice(amount); CREATE TABLE history(amount); CREATE TRIGGER invoice_log AFTER INSERT ON invoice BEGIN INSERT INTO history VALUES(NEW.amount); END;'").unwrap();
+        assert_eq!(setup.exit_code, 0, "{setup:?}");
+        let renamed = shell
+            .exec(&format!(
+                "sqlite3 /ledger.db '{migration} INSERT INTO bill VALUES(41);'"
+            ))
+            .unwrap();
+        assert_eq!(renamed.exit_code, 0, "{renamed:?}");
+        let reopened = shell.exec("sqlite3 /ledger.db 'INSERT INTO bill VALUES(42); SELECT amount FROM history ORDER BY amount; INSERT INTO bill VALUES(40);'").unwrap();
+        assert_eq!(reopened.stdout, "41\n42\n", "{reopened:?}");
+        assert_eq!(reopened.exit_code, 19, "{reopened:?}");
+        python(
+            "import sqlite3,sys\nc=sqlite3.connect(':memory:')\nc.deserialize(sys.stdin.buffer.read())\nassert c.execute('PRAGMA integrity_check').fetchall()==[('ok',)]\nc.execute('INSERT INTO bill VALUES(43)')\nassert c.execute('SELECT amount FROM history ORDER BY amount').fetchall()==[(41,),(42,),(43,)]",
             &fs.read_file("/ledger.db").unwrap(),
         );
     }

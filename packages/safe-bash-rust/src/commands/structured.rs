@@ -23457,6 +23457,27 @@ fn cmd_sqlite3(args: &[String], stdin: &str, cwd: &str, fs: &dyn SafeBashFs) -> 
                 }
                 if let Some(mut tbl) = tables.tables.remove(&old_t) {
                     tbl.create_sql.clear();
+                    for sql in tbl.index_sql.values_mut() {
+                        // Only the owner after ON changes, not index names,
+                        // column expressions or literals containing the old name.
+                        let tokens = sql_identifier_tokens(sql);
+                        if let Some(on) = tokens
+                            .iter()
+                            .position(|(start, end, _)| sql[*start..*end].eq_ignore_ascii_case("ON"))
+                            && let Some((start, end, _)) = tokens.get(on + 1)
+                        {
+                            let name = new_t.strip_prefix(SQL_TEMP_PREFIX).unwrap_or(&new_t);
+                            sql.replace_range(
+                                *start..*end,
+                                &format!("\"{}\"", name.replace('"', "\"\"")),
+                            );
+                        }
+                    }
+                    for trigger in &mut triggers {
+                        if trigger.table.eq_ignore_ascii_case(&old_t) {
+                            trigger.table = new_t.clone();
+                        }
+                    }
                     tables.tables.insert(new_t, tbl);
                 }
             } else if let Some(dc_pos) = after_at_up.find(" DROP ") {

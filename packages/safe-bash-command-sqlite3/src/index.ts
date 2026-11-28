@@ -156,7 +156,7 @@ interface CliSessionState extends QueryOutputOptions {
 
 function setOutputMode(state: CliSessionState, mode: string, argument?: string): void {
   if (!["list", "csv", "column", "line", "json", "tabs", "html", "markdown", "box", "table", "quote", "ascii", "insert"].includes(mode)) {
-    return;
+    throw new Error("mode should be one of: ascii box column csv html insert json line list markdown quote table tabs");
   }
   state.mode = mode as OutputMode;
   switch (mode) {

@@ -22432,6 +22432,28 @@ fn cmd_sqlite3(args: &[String], stdin: &str, cwd: &str, fs: &dyn SafeBashFs) -> 
                 .copied()
                 .unwrap_or("list")
                 .to_ascii_lowercase();
+            if !matches!(
+                m_name.as_str(),
+                "ascii"
+                    | "box"
+                    | "column"
+                    | "csv"
+                    | "html"
+                    | "insert"
+                    | "json"
+                    | "line"
+                    | "list"
+                    | "markdown"
+                    | "quote"
+                    | "table"
+                    | "tabs"
+            ) {
+                errors.push_str("Error: mode should be one of: ascii box column csv html insert json line list markdown quote table tabs\n");
+                if bail {
+                    break;
+                }
+                continue;
+            }
             let m_arg = parts.get(1).copied();
             mode = m_name.clone();
             csv_mode = false;

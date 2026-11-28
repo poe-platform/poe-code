@@ -26459,6 +26459,7 @@ fn resolve_sql_from_table(
             return Ok(Some(SqlTable {
                 columns: cols,
                 rows: result.rows,
+                metadata: result.metadata,
                 imported_csv: false,
                 ..SqlTable::default()
             }));
@@ -27451,6 +27452,7 @@ fn parse_sql_limit(clause: &str, tables: &SqlDatabase) -> Result<(usize, usize),
 #[derive(Default)]
 struct SqlSelectResult {
     columns: Vec<String>,
+    metadata: Vec<SqlColumnMetadata>,
     rows: Vec<Vec<String>>,
     numeric_columns: Option<Vec<bool>>,
 }
@@ -27618,7 +27620,7 @@ fn eval_sql_select(
         return Ok(SqlSelectResult {
             columns: aliases,
             rows: vec![vals],
-            numeric_columns: None,
+            ..SqlSelectResult::default()
         });
     };
 
@@ -27725,6 +27727,7 @@ fn eval_sql_select(
         return exec_sql_aggregate_select(
             select_part,
             &tbl.columns,
+            &tbl.metadata,
             &filtered,
             tables,
             group_clause,
@@ -28662,6 +28665,16 @@ fn eval_sql_select(
         .collect();
     Ok(SqlSelectResult {
         columns: proj_headers,
+        metadata: proj_specs
+            .iter()
+            .map(|(_, spec)| match spec {
+                SqlProj::Col { idx, .. } => tbl.metadata.get(*idx).copied().unwrap_or_default(),
+                SqlProj::Expr(expr) => sql_expression_metadata(expr, &tbl.columns, &tbl.metadata)
+                    .0
+                    .unwrap_or_default(),
+                SqlProj::Win { .. } => SqlColumnMetadata::default(),
+            })
+            .collect(),
         rows: only_rows,
         numeric_columns: Some(proj_is_num),
     })
@@ -28671,6 +28684,7 @@ fn eval_sql_select(
 fn exec_sql_aggregate_select(
     select_part: &str,
     cols: &[String],
+    metadata: &[SqlColumnMetadata],
     rows: &[&Vec<String>],
     tables: &SqlDatabase,
     group_clause: Option<&str>,
@@ -29168,6 +29182,14 @@ fn exec_sql_aggregate_select(
         .collect();
     Ok(SqlSelectResult {
         columns: hdr,
+        metadata: exprs
+            .iter()
+            .map(|(expr, _)| {
+                sql_expression_metadata(expr, cols, metadata)
+                    .0
+                    .unwrap_or_default()
+            })
+            .collect(),
         rows: only_rows,
         numeric_columns: None,
     })
@@ -31972,33 +31994,38 @@ fn find_top_sql_bool_kw(upper: &str, kw: &str) -> Option<usize> {
     None
 }
 
+fn sql_expression_metadata(
+    expression: &str,
+    columns: &[String],
+    metadata: &[SqlColumnMetadata],
+) -> (Option<SqlColumnMetadata>, Option<SqlCollation>) {
+    let mut expression = expression.trim();
+    let mut explicit_collation = None;
+    loop {
+        if expression.starts_with('(')
+            && find_matching_paren(expression) == Some(expression.len() - 1)
+        {
+            expression = expression[1..expression.len() - 1].trim();
+        } else if let Some((inner, collation)) = split_sql_collation(expression) {
+            explicit_collation.get_or_insert(collation);
+            expression = inner.trim();
+        } else {
+            break;
+        }
+    }
+    let column = find_sql_col(columns, expression)
+        .map(|index| metadata.get(index).copied().unwrap_or_default());
+    (column, explicit_collation)
+}
+
 fn compare_sql_values(
     lhs: (&str, &str),
     rhs: (&str, &str),
     columns: &[String],
     metadata: &[SqlColumnMetadata],
 ) -> std::cmp::Ordering {
-    let operand = |expression: &str| {
-        let mut expression = expression.trim();
-        let mut explicit_collation = None;
-        loop {
-            if expression.starts_with('(')
-                && find_matching_paren(expression) == Some(expression.len() - 1)
-            {
-                expression = expression[1..expression.len() - 1].trim();
-            } else if let Some((inner, collation)) = split_sql_collation(expression) {
-                explicit_collation.get_or_insert(collation);
-                expression = inner.trim();
-            } else {
-                break;
-            }
-        }
-        let column = find_sql_col(columns, expression)
-            .map(|index| metadata.get(index).copied().unwrap_or_default());
-        (column, explicit_collation)
-    };
-    let (left, left_collation) = operand(lhs.0);
-    let (right, right_collation) = operand(rhs.0);
+    let (left, left_collation) = sql_expression_metadata(lhs.0, columns, metadata);
+    let (right, right_collation) = sql_expression_metadata(rhs.0, columns, metadata);
     let la = left.unwrap_or_default().affinity;
     let ra = right.unwrap_or_default().affinity;
     // Explicit COLLATE wins over column defaults; the left operand wins ties.
@@ -32006,18 +32033,34 @@ fn compare_sql_values(
         .or(right_collation)
         .or_else(|| left.or(right).map(|column| column.collation))
         .unwrap_or_default();
-    let compare_text = || collation.compare(lhs.1, rhs.1);
-    // Numeric column affinity takes precedence over text affinity. Otherwise a
-    // text column compares numeric-looking IDs as text, including leading zeros.
+    compare_sql_typed_values((lhs.1, la), (rhs.1, ra), collation)
+}
+
+fn compare_sql_typed_values(
+    lhs: (&str, SqlAffinity),
+    rhs: (&str, SqlAffinity),
+    collation: SqlCollation,
+) -> std::cmp::Ordering {
+    let (left, la) = lhs;
+    let (right, ra) = rhs;
+    // Affinity may convert numeric TEXT, but never a BLOB.
+    if left.starts_with(SQL_BLOB_PREFIX) || right.starts_with(SQL_BLOB_PREFIX) {
+        return left.cmp(right);
+    }
+    let (left, right) = if la != SqlAffinity::None || ra != SqlAffinity::None {
+        (sql_value_text(left), sql_value_text(right))
+    } else {
+        (left, right)
+    };
     if (la == SqlAffinity::Text || ra == SqlAffinity::Text)
         && la != SqlAffinity::Numeric
         && ra != SqlAffinity::Numeric
     {
-        return compare_text();
+        return collation.compare(left, right);
     }
-    match (lhs.1.parse::<f64>(), rhs.1.parse::<f64>()) {
+    match (left.parse::<f64>(), right.parse::<f64>()) {
         (Ok(a), Ok(b)) => a.partial_cmp(&b).unwrap_or(std::cmp::Ordering::Equal),
-        _ => compare_text(),
+        _ => collation.compare(left, right),
     }
 }
 
@@ -32189,21 +32232,24 @@ fn eval_sql_predicate(
                 }
                 let values = expressions
                     .iter()
-                    .map(|expression| eval_sql_row_expr(expression, columns, row, tables))
+                    .map(|expression| eval_sql_row_value(expression, columns, row, tables))
                     .collect::<Result<Vec<_>, _>>()?;
                 let mut found = Some(false);
                 for candidate in &result.rows {
                     let mut equal = Some(true);
-                    for ((expression, value), other) in
-                        expressions.iter().zip(&values).zip(candidate)
+                    for (index, ((expression, value), other)) in
+                        expressions.iter().zip(&values).zip(candidate).enumerate()
                     {
+                        let (left, explicit_collation) =
+                            sql_expression_metadata(expression, columns, metadata);
+                        let left = left.unwrap_or_default();
+                        let right = result.metadata.get(index).copied().unwrap_or_default();
                         if value == SQL_NULL || other == SQL_NULL {
                             equal = None;
-                        } else if compare_sql_values(
-                            (expression, value),
-                            ("", other),
-                            columns,
-                            metadata,
+                        } else if compare_sql_typed_values(
+                            (value, left.affinity),
+                            (other, right.affinity),
+                            explicit_collation.unwrap_or(left.collation),
                         ) != std::cmp::Ordering::Equal
                         {
                             equal = Some(false);

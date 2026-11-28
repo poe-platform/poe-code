@@ -21376,6 +21376,19 @@ fn serialize_sql_db(
     out
 }
 
+fn check_sqlite_journal_mode(bytes: &[u8]) -> Result<(), &'static str> {
+    // The main file alone is not a complete snapshot of a WAL-mode database.
+    if bytes.len() >= 100
+        && bytes.starts_with(SQLITE_MAGIC_BYTES)
+        && (bytes[18] == 2 || bytes[19] == 2)
+    {
+        return Err(
+            "Error: unsupported WAL-mode database; use SQLite to checkpoint it and set PRAGMA journal_mode=DELETE before importing\n",
+        );
+    }
+    Ok(())
+}
+
 fn deserialize_sql_db(
     bytes: &[u8],
     tables: &mut SqlDatabase,
@@ -21394,6 +21407,7 @@ fn deserialize_sql_db(
         *application_id = 0;
         return Ok(());
     }
+    check_sqlite_journal_mode(bytes)?;
     if bytes.len() >= 100 && bytes.starts_with(SQLITE_MAGIC_BYTES) && bytes[16] != b'{' {
         let mut page_size = sqlite_read_u16_be(bytes, 16);
         if page_size == 1 {
@@ -22585,6 +22599,11 @@ fn cmd_sqlite3(args: &[String], stdin: &str, cwd: &str, fs: &dyn SafeBashFs) -> 
             let target = rest.trim().trim_matches('\'').trim_matches('"');
             if !target.is_empty() {
                 let full = resolve_posix_path(cwd, target);
+                if let Ok(existing) = fs.read_file(&full)
+                    && let Err(error) = check_sqlite_journal_mode(&existing)
+                {
+                    return err_out(error, 26);
+                }
                 let bytes = serialize_sql_db(
                     &tables,
                     &views,

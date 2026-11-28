@@ -50,6 +50,7 @@ mod pandoc_list;
 mod pandoc_lua;
 mod pandoc_metadata;
 mod pandoc_notes;
+mod pandoc_odt;
 mod pandoc_plain_table;
 mod pandoc_raw_inline;
 mod pandoc_table;
@@ -42652,18 +42653,7 @@ fn cmd_pandoc(args: &[String], stdin: &str, cwd: &str, fs: &dyn SafeBashFs) -> B
             }
             bytes
         }
-        "odt" => {
-            let md_src = render_pandoc_markdown(&blocks, false, true, true, true);
-            let html_src = render_pandoc_html(
-                &blocks, false, false, false, false, &title, "", "", "", false,
-            );
-            let entries: Vec<(&str, &[u8])> = vec![
-                ("mimetype", b"application/vnd.oasis.opendocument.text"),
-                ("content.xml", html_src.as_bytes()),
-                ("__pandoc_source.md", md_src.as_bytes()),
-            ];
-            write_zip_stored(&entries)
-        }
+        "odt" => pandoc_odt::write(&blocks),
         "epub" | "epub3" => match pandoc_epub::write(&blocks, &title) {
             Ok(bytes) => bytes,
             Err((code, message)) => return err_out(message, code),

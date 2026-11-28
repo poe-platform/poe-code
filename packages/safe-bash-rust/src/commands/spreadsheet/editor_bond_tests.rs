@@ -81,7 +81,7 @@ fn regular_bonds_match_upstream_prices_yields_and_duration() {
         ),
         (
             "=PRICE(DATE(2008,11,11),DATE(2021,3,1),0.0785,0.0625,100,2,3)",
-            113.581273866497,
+            113.6103904696955,
         ),
         (
             "=PRICE(DATE(2008,11,11),DATE(2021,3,1),0.0785,0.0625,100,2,4)",
@@ -106,6 +106,103 @@ fn regular_bonds_match_upstream_prices_yields_and_duration() {
     ] {
         book.edit(&[(0, 0, 0, formula)], LIMIT).unwrap();
         near(numeric(&book, 0, 0), want);
+    }
+}
+
+#[test]
+fn price_actual_360_across_leap_year_coupon_boundary() {
+    let mut book = Spreadsheet::new();
+    book.edit(
+        &[(
+            0,
+            0,
+            0,
+            "=PRICE(DATE(2020,2,28),DATE(2024,2,29),0.035,0.051,100,1,2)",
+        )],
+        2_000_000,
+    )
+    .unwrap();
+    // Independently recalculated by LibreOffice Calc and Gnumeric.
+    let actual = numeric(&book, 0, 0);
+    assert!((actual - 94.2775045869529).abs() <= 1e-8, "{actual}");
+}
+
+#[test]
+fn actual_basis_bonds_use_remaining_calendar_days_for_discounting() {
+    for date1904 in [false, true] {
+        let mut book = Spreadsheet::new();
+        book.options.date1904 = date1904;
+        // Maturity-anchored coupon dates bracket the leap day. On the coupon
+        // date the next annual period has 365 days, semiannual 184, quarterly 92.
+        for (settlement, frequency, accrued_days, remaining_days, payments) in [
+            ("DATE(2020,2,28)", 1, 365., 1., 5),
+            ("DATE(2020,2,29)", 1, 0., 365., 4),
+            ("DATE(2020,3,1)", 1, 1., 364., 4),
+            ("DATE(2020,2,28)", 2, 181., 1., 9),
+            ("DATE(2020,2,29)", 2, 0., 184., 8),
+            ("DATE(2020,3,1)", 2, 1., 183., 8),
+            ("DATE(2020,2,28)", 4, 90., 1., 17),
+            ("DATE(2020,2,29)", 4, 0., 92., 16),
+            ("DATE(2020,3,1)", 4, 1., 91., 16),
+            ("DATE(2024,2,28)", 1, 365., 1., 1),
+            ("DATE(2024,2,28)", 2, 181., 1., 1),
+            ("DATE(2024,2,28)", 4, 90., 1., 1),
+        ] {
+            for (basis, year_days) in [(2, 360.), (3, 365.)] {
+                let f = frequency as f64;
+                let period = year_days / f;
+                let coupon = 3.5 / f;
+                let q = remaining_days / period;
+                let discount = 1. + 0.051 / f;
+                let mut dirty = 0.;
+                let mut weighted = 0.;
+                for payment in 0..payments {
+                    let time = q + payment as f64;
+                    let flow = coupon + if payment == payments - 1 { 100. } else { 0. };
+                    let present = flow / discount.powf(time);
+                    dirty += present;
+                    weighted += time * present;
+                }
+                let duration = weighted / dirty / f;
+                if payments == 1 {
+                    dirty = (100. + coupon) / (1. + q * 0.051 / f);
+                }
+                let price = dirty - coupon * accrued_days / period;
+                for (formula, expected) in [
+                    (
+                        format!(
+                            "=PRICE({settlement},DATE(2024,2,29),0.035,0.051,100,{frequency},{basis})"
+                        ),
+                        price,
+                    ),
+                    (
+                        format!(
+                            "=YIELD({settlement},DATE(2024,2,29),0.035,{price},100,{frequency},{basis})"
+                        ),
+                        0.051,
+                    ),
+                    (
+                        format!(
+                            "=DURATION({settlement},DATE(2024,2,29),0.035,0.051,{frequency},{basis})"
+                        ),
+                        duration,
+                    ),
+                    (
+                        format!(
+                            "=MDURATION({settlement},DATE(2024,2,29),0.035,0.051,{frequency},{basis})"
+                        ),
+                        duration / discount,
+                    ),
+                ] {
+                    book.edit(&[(0, 0, 0, &formula)], 2_000_000).unwrap();
+                    let actual = numeric(&book, 0, 0);
+                    assert!(
+                        (actual - expected).abs() <= 1e-8,
+                        "{date1904}: {formula}: {actual} != {expected}"
+                    );
+                }
+            }
+        }
     }
 }
 
@@ -241,21 +338,21 @@ fn price_matches_independent_cash_flows_and_yield_recovers_input() {
             }
         }
     }
-    // Actual/360 can make the accrued fraction exceed one near a coupon.
-    // The next coupon remains in the future and PRICE/YIELD must agree.
+    // European 30/360 can make the accrued fraction exceed one near a coupon.
+    // A valid small yield still exists even when price rises again at huge yields.
     book.edit(
         &[
             (
                 0,
                 0,
                 0,
-                "=PRICE(DATE(2024,8,30),DATE(2025,8,31),0.05,0.06,100,2,2)",
+                "=PRICE(DATE(2024,8,30),DATE(2025,8,31),0.05,0.06,100,2,4)",
             ),
             (
                 0,
                 0,
                 1,
-                "=YIELD(DATE(2024,8,30),DATE(2025,8,31),0.05,A1,100,2,2)",
+                "=YIELD(DATE(2024,8,30),DATE(2025,8,31),0.05,A1,100,2,4)",
             ),
         ],
         LIMIT,
@@ -508,7 +605,7 @@ fn upstream_duration_and_yield_frequency_basis_examples() {
         (4, 1, 0.0804921326093),
         (2, 0, 0.0804841133636),
         (2, 2, 0.08045558312606604),
-        (2, 3, 0.0804841172323),
+        (2, 3, 0.0805265663055803),
         (2, 4, 0.0804841133636),
     ] {
         book.edit(

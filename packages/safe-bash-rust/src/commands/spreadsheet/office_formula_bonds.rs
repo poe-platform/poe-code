@@ -223,9 +223,10 @@ pub(super) fn calculate(
         return Some(Value::Error("#NUM!"));
     }
     let f = frequency as f64;
-    // Actual/360 fixes the denominator, not the calendar length of the coupon.
-    let q = if basis == 2 {
-        (next - settlement) as f64 / e
+    // Actual/360 and actual/365 denominators need not equal the calendar
+    // coupon period. Discount using the actual days until the next payment.
+    let q = if matches!(basis, 2 | 3) {
+        days(settlement, next, basis, false, date1904) / e
     } else {
         (e - a) / e
     };
@@ -274,7 +275,7 @@ pub(super) fn calculate(
         } else {
             let (mut lo, mut hi) = (-36., 710.);
             if q < 0. && coupon > 0. {
-                // Actual/365 can put the next payment a little before time
+                // A 30/360 interval can put the next payment a little before time
                 // zero. Price is then convex but no longer decreasing at all
                 // yields. Locate its minimum and solve on the decreasing side.
                 let (mut left, mut right) = (0., hi);

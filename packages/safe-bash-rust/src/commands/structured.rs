@@ -20803,7 +20803,7 @@ fn serialize_sql_db(
     let mut has_auto_inc = false;
 
     for (tname, tbl) in tables {
-        if views.contains_key(tname) {
+        if views.contains_key(tname) || tname.starts_with(SQL_TEMP_PREFIX) {
             continue;
         }
         let create_sql = synthesize_table_create_sql(tname, tbl);
@@ -21064,6 +21064,9 @@ fn serialize_sql_db(
     }
 
     for tr in triggers {
+        if tr.table.starts_with(SQL_TEMP_PREFIX) {
+            continue;
+        }
         let op_s = match tr.op {
             SqlTriggerOp::Insert => "INSERT",
             SqlTriggerOp::Update => "UPDATE",
@@ -21634,16 +21637,42 @@ fn deserialize_sql_db(
     Ok(())
 }
 
-// Resolve ASCII-insensitive identifiers without changing stored schema names.
+// A NUL cannot occur in a SQL identifier, keeping temporary storage keys distinct
+// from permanent names (including quoted names containing a dot).
+const SQL_TEMP_PREFIX: &str = "\0temp.";
+
+// Resolve ASCII-insensitive identifiers, searching temp before main unless the
+// caller explicitly selects a schema.
 fn resolve_sql_table_name<'a>(tables: &'a BTreeMap<String, SqlTable>, name: &'a str) -> &'a str {
+    let schema = name.split_once('.');
+    let main = schema.is_some_and(|(schema, _)| schema.eq_ignore_ascii_case("main"));
+    let temp = schema.is_some_and(|(schema, _)| schema.eq_ignore_ascii_case("temp"));
+    let unqualified = if main || temp {
+        schema.unwrap().1.trim_matches('"')
+    } else {
+        name
+    };
+    if !main {
+        let temporary = format!("{SQL_TEMP_PREFIX}{unqualified}");
+        if let Some((key, _)) = tables.get_key_value(&temporary).or_else(|| {
+            tables
+                .iter()
+                .find(|(key, _)| key.eq_ignore_ascii_case(&temporary))
+        }) {
+            return key;
+        }
+    }
+    if temp {
+        return name;
+    }
     tables
-        .get_key_value(name)
+        .get_key_value(unqualified)
         .or_else(|| {
             tables
                 .iter()
-                .find(|(key, _)| key.eq_ignore_ascii_case(name))
+                .find(|(key, _)| key.eq_ignore_ascii_case(unqualified))
         })
-        .map_or(name, |(key, _)| key.as_str())
+        .map_or(unqualified, |(key, _)| key.as_str())
 }
 
 fn find_sql_col(cols: &[String], target: &str) -> Option<usize> {
@@ -22251,6 +22280,9 @@ fn cmd_sqlite3(args: &[String], stdin: &str, cwd: &str, fs: &dyn SafeBashFs) -> 
         if stmt.starts_with(".dump") {
             let mut dump_s = String::from("BEGIN TRANSACTION;\n");
             for (tname, tbl) in &tables {
+                if tname.starts_with(SQL_TEMP_PREFIX) {
+                    continue;
+                }
                 dump_s.push_str(&format!(
                     "CREATE TABLE {tname} ({});\n",
                     tbl.columns.join(", ")
@@ -22337,8 +22369,9 @@ fn cmd_sqlite3(args: &[String], stdin: &str, cwd: &str, fs: &dyn SafeBashFs) -> 
             let mut names: Vec<String> = tables
                 .keys()
                 .chain(views.keys())
+                .map(|name| name.strip_prefix(SQL_TEMP_PREFIX).unwrap_or(name))
                 .filter(|n| !n.to_ascii_lowercase().starts_with("sqlite_"))
-                .cloned()
+                .map(str::to_string)
                 .collect();
             names.sort();
             names.dedup();
@@ -22811,9 +22844,14 @@ fn cmd_sqlite3(args: &[String], stdin: &str, cwd: &str, fs: &dyn SafeBashFs) -> 
                 .filter(|trigger| !trigger.table.eq_ignore_ascii_case(&name))
                 .cloned()
                 .collect();
+            let delete_name = if name.starts_with(SQL_TEMP_PREFIX) {
+                name.clone()
+            } else {
+                format!("main.\"{}\"", name.replace('"', "\"\""))
+            };
             if foreign_keys_enabled
                 && let Err(error) = exec_sql_delete(
-                    &format!("DELETE FROM \"{name}\""),
+                    &format!("DELETE FROM {delete_name}"),
                     &mut tables,
                     &views,
                     &remaining_triggers,
@@ -23018,6 +23056,11 @@ fn cmd_sqlite3(args: &[String], stdin: &str, cwd: &str, fs: &dyn SafeBashFs) -> 
                     .trim()
                     .trim_matches('"')
                     .to_string();
+                let new_t = if old_t.starts_with(SQL_TEMP_PREFIX) {
+                    format!("{SQL_TEMP_PREFIX}{new_t}")
+                } else {
+                    new_t
+                };
                 if let Some(mut tbl) = tables.remove(&old_t) {
                     tbl.create_sql.clear();
                     tables.insert(new_t, tbl);
@@ -23243,35 +23286,67 @@ fn cmd_sqlite3(args: &[String], stdin: &str, cwd: &str, fs: &dyn SafeBashFs) -> 
             }
             continue;
         }
-        if upper.starts_with("CREATE TABLE") {
-            let normalized = stmt.replace(['\r', '\n', '\t'], " ");
-            if let Some((head, _)) =
-                split_top_level_sql_cmp(&normalized.to_ascii_uppercase(), " AS ")
+        if upper.starts_with("CREATE TABLE")
+            || upper.starts_with("CREATE TEMP TABLE")
+            || upper.starts_with("CREATE TEMPORARY TABLE")
+        {
+            let tokens = sql_identifier_tokens(stmt);
+            let mut temporary = tokens[1].2.eq_ignore_ascii_case("TEMP")
+                || tokens[1].2.eq_ignore_ascii_case("TEMPORARY");
+            let mut name_index = if temporary { 3 } else { 2 };
+            let if_not_exists = tokens
+                .get(name_index)
+                .is_some_and(|(_, _, name)| name.eq_ignore_ascii_case("IF"));
+            if if_not_exists {
+                name_index += 3;
+            }
+            let Some((_, _, name)) = tokens.get(name_index) else {
+                continue;
+            };
+            if tokens
+                .get(name_index + 1)
+                .is_some_and(|(_, _, token)| token == ".")
             {
-                let query = normalized[head.len() + 4..].trim();
-                let head = normalized["CREATE TABLE".len()..head.len()].trim();
-                let if_not_exists = head.to_ascii_uppercase().starts_with("IF NOT EXISTS ");
-                let head = if if_not_exists {
-                    head["IF NOT EXISTS".len()..].trim()
-                } else {
-                    head
-                };
-                let tname = head.trim_matches('"');
-                let tname = resolve_sql_table_name(&tables, tname).to_owned();
-                if tables.contains_key(&tname) {
-                    if if_not_exists {
-                        continue;
-                    }
-                    errors.push_str(&format!("Error: table {tname} already exists\n"));
+                if name.eq_ignore_ascii_case("temp") {
+                    temporary = true;
+                } else if !name.eq_ignore_ascii_case("main") || temporary {
+                    errors.push_str("Error: invalid schema for table\n");
                     break;
                 }
+                name_index += 2;
+            }
+            let Some((_, name_end, name)) = tokens.get(name_index) else {
+                continue;
+            };
+            let key = if temporary {
+                format!("{SQL_TEMP_PREFIX}{name}")
+            } else {
+                name.clone()
+            };
+            // CREATE targets its declared schema, never the schema search path.
+            if tables
+                .keys()
+                .any(|existing| existing.eq_ignore_ascii_case(&key))
+            {
+                if if_not_exists {
+                    continue;
+                }
+                errors.push_str(&format!("Error: table {name} already exists\n"));
+                break;
+            }
+            let body = stmt[*name_end..].trim();
+            if body
+                .get(..2)
+                .is_some_and(|keyword| keyword.eq_ignore_ascii_case("AS"))
+            {
+                let query = body[2..].trim();
                 match resolve_sql_from_table(&format!("({query})"), &tables, &views) {
                     Ok(Some(mut table)) => {
                         for column in &mut table.metadata {
                             column.strict_type = None;
                         }
-                        table.create_sql = synthesize_table_create_sql(&tname, &table);
-                        tables.insert(tname, table);
+                        table.create_sql = synthesize_table_create_sql(name, &table);
+                        tables.insert(key, table);
                     }
                     Ok(None) => {}
                     Err(error) => {
@@ -23279,28 +23354,10 @@ fn cmd_sqlite3(args: &[String], stdin: &str, cwd: &str, fs: &dyn SafeBashFs) -> 
                         break;
                     }
                 }
-            } else if let Some(open) = stmt.find('(') {
-                if stmt.contains(')') {
-                    let head = stmt["CREATE TABLE".len()..open].trim();
-                    let if_not_exists = head.to_ascii_uppercase().starts_with("IF NOT EXISTS ");
-                    let head = if if_not_exists {
-                        head["IF NOT EXISTS".len()..].trim()
-                    } else {
-                        head
-                    };
-                    let tname = head.trim_matches('"').to_string();
-                    let tname = resolve_sql_table_name(&tables, &tname).to_owned();
-                    if tables.contains_key(&tname) {
-                        if if_not_exists {
-                            continue;
-                        }
-                        errors.push_str(&format!("Error: table {tname} already exists\n"));
-                        break;
-                    }
-                    let (mut table, _, _) = parse_create_table_metadata(stmt);
-                    table.imported_csv = false;
-                    tables.insert(tname, table);
-                }
+            } else if body.starts_with('(') && body.contains(')') {
+                let (mut table, _, _) = parse_create_table_metadata(stmt);
+                table.imported_csv = false;
+                tables.insert(key, table);
             }
         } else if upper.starts_with("CREATE TRIGGER") {
             let norm = stmt.replace(['\r', '\n', '\t'], " ");
@@ -23349,7 +23406,7 @@ fn cmd_sqlite3(args: &[String], stdin: &str, cwd: &str, fs: &dyn SafeBashFs) -> 
                     triggers.push(SqlTrigger {
                         active: false,
                         name: sql_trigger_name(name),
-                        table: tname,
+                        table: resolve_sql_table_name(&tables, &tname).to_owned(),
                         op,
                         update_of: sql_trigger_update_columns(hdr),
                         timing,
@@ -25112,7 +25169,12 @@ fn exec_sql_update(
         stmt_norm[wp + 7..w_end].trim()
     });
     let is_view = views.contains_key(&tname);
-    let Some(target) = resolve_sql_from_table(&tname, tables, views)? else {
+    let target = if let Some(table) = tables.get(&tname) {
+        Some(table.clone())
+    } else {
+        resolve_sql_from_table(&tname, tables, views)?
+    };
+    let Some(target) = target else {
         return Ok(String::new());
     };
     let t_cols: Vec<String> = target
@@ -25689,7 +25751,12 @@ fn exec_sql_delete(
     });
     let tname = resolve_sql_table_name(tables, &tname).to_owned();
     let is_view = views.contains_key(&tname);
-    let Some(target) = resolve_sql_from_table(&tname, tables, views)? else {
+    let target = if let Some(table) = tables.get(&tname) {
+        Some(table.clone())
+    } else {
+        resolve_sql_from_table(&tname, tables, views)?
+    };
+    let Some(target) = target else {
         return Ok(String::new());
     };
     let t_cols: Vec<String> = target
@@ -26379,6 +26446,9 @@ fn resolve_sql_from_table(
     {
         let mut rows = Vec::new();
         for (tname, tbl) in tables {
+            if tname.starts_with(SQL_TEMP_PREFIX) {
+                continue;
+            }
             rows.push(vec![
                 "table".to_string(),
                 tname.clone(),
@@ -41286,7 +41356,7 @@ fn cmd_pandoc(args: &[String], stdin: &str, cwd: &str, fs: &dyn SafeBashFs) -> B
     const PANDOC_OUTPUT_FORMATS: &str = concat!(
         "commonmark\ncommonmark_x\ndocx\nepub\nepub3\ngfm\nhtml\nhtml5\njson\nlatex\n",
         "markdown\nmarkdown_github\nmarkdown_mmd\nmarkdown_phpextra\nmarkdown_strict\n",
-        "md\nodt\npdf\nplain\npptx\nrst\nrtf\n"
+        "md\nodt\npdf\nplain\nrst\nrtf\n"
     );
     const PANDOC_HELP: &str = concat!(
         "Usage: pandoc -f FORMAT -t FORMAT [OPTIONS] [FILE|- ...]\n",
@@ -41315,7 +41385,7 @@ fn cmd_pandoc(args: &[String], stdin: &str, cwd: &str, fs: &dyn SafeBashFs) -> B
         "Output formats:\n",
         "commonmark\ncommonmark_x\ndocx\nepub\nepub3\ngfm\nhtml\nhtml5\njson\nlatex\n",
         "markdown\nmarkdown_github\nmarkdown_mmd\nmarkdown_phpextra\nmarkdown_strict\n",
-        "md\nodt\npdf\nplain\npptx\nrst\nrtf\n"
+        "md\nodt\npdf\nplain\nrst\nrtf\n"
     );
 
     if args.iter().any(|a| a.contains('\0')) {
@@ -41842,7 +41912,6 @@ fn cmd_pandoc(args: &[String], stdin: &str, cwd: &str, fs: &dyn SafeBashFs) -> B
         "odt",
         "pdf",
         "plain",
-        "pptx",
         "rst",
         "rtf",
     ];

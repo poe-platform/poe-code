@@ -1,5 +1,5 @@
 import { commandRuntimeIdentity, getCommandArguments, toByteSource, withInputByteBudget, type CommandDefinition, type VirtualShellPlugin } from "safe-bash-contracts";
-import { collect, define, input } from "safe-bash-io-engine/internal";
+import { collect, define, input, output } from "safe-bash-io-engine/internal";
 import { type GzipHelperOptions } from "safe-bash-compression-engine/decoded-input";
 import { createGrepCommand, type GrepCommandsOptions } from "safe-bash-command-grep";
 import { GREP_SHORT_OPTIONS, GREP_LONG_OPTIONS } from "safe-bash-command-grep/grep";
@@ -41,6 +41,41 @@ export function createZgrepCommand(options: ZgrepCommandsOptions = {}): CommandD
   const command = define("zgrep", async context => {
     const carrier = getCommandArguments(context);
     const information = informationOption(context.args);
+    if (information === "--help") {
+      await output(context, `Usage: zgrep [OPTION]... PATTERN [FILE]...
+Search gzip-compressed or plain files for lines matching PATTERN.
+With no FILE, or FILE -, read standard input.
+
+  -E, --extended-regexp     Use extended regular expressions
+  -F, --fixed-strings       Use fixed strings
+  -e, --regexp=PATTERN      Add a pattern (repeatable)
+  -f, --file=FILE           Read patterns from FILE
+  -i, --ignore-case         Ignore case distinctions
+  -v, --invert-match        Select nonmatching lines
+  -w, --word-regexp         Match whole words
+  -x, --line-regexp         Match whole lines
+  -n, --line-number         Print line numbers
+  -H, --with-filename       Print filenames
+  -h, --no-filename         Suppress filenames
+  -o, --only-matching       Print only matching parts
+  -c, --count               Print matching line counts
+  -l, --files-with-matches  Print filenames with matches
+  -L, --files-without-match Print filenames without matches
+  -q, --quiet, --silent     Suppress normal output
+  -m, --max-count=NUM       Stop after NUM selected lines per file
+  -A, --after-context=NUM   Print NUM lines after selected lines
+  -B, --before-context=NUM  Print NUM lines before selected lines
+  -C, --context=NUM         Print NUM lines before and after selected lines
+      --help                Display this help and exit
+  -V, --version             Display implementation information and exit
+      --                    End options
+
+Recursive, directory and device traversal are not supported.
+Exit status: 0 when a line is selected, 1 when none is selected, 2 on error.
+Regular expression support depends on the configured regex executor.
+`);
+      return {exitCode: 0};
+    }
     if (information) {
       const args = carrier.withValues([information]);
       return grep.execute({...context, args: args.args, argumentValues: args});

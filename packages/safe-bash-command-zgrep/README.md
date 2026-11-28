@@ -7,7 +7,8 @@ import { zgrepCommands } from "safe-bash-command-zgrep";
 shell.use(zgrepCommands());
 ```
 
-Accepts the underlying utility options and a cumulative `maxDecodedBytes` limit.
+Accepts grep search options and a cumulative `maxDecodedBytes` limit.
+Use `--help` for common options; recursive, directory and device traversal are unsupported.
 Use `--version` or `-V` to identify the Safe Bash implementation without decoding input.
 
 The first `--help` or `--version` request takes effect before deferred grep

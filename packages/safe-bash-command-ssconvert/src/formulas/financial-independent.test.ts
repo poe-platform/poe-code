@@ -87,10 +87,20 @@ it.each([
   ["=FVSCHEDULE(100,{.1;\"bad\"})", "#VALUE!"]
 ] as const)("covers financial source invalid input %s", (formula, value) => expect(calculate(formula)).toEqual({ kind: "error", value }));
 
-it.each(["XNPV(.1,B1:B3,C1:C3)", "XIRR(B1:B3,C1:C3)"])("ignores aligned blank pairs in %s", expression => {
+it.each(["XNPV(.1,B1:B3,C1:C3)", "XIRR(B1:B3,C1:C3)"])("handles a payment without a date in %s", expression => {
   const result = calculate(`=${expression}`, [
     { row: 0, column: 1, value: { kind: "number", value: -100 } },
     { row: 1, column: 1, value: { kind: "number", value: 999 } },
+    { row: 2, column: 1, value: { kind: "number", value: 110 } },
+    { row: 0, column: 2, value: { kind: "number", value: 1 } },
+    { row: 2, column: 2, value: { kind: "number", value: 366 } }
+  ]);
+  expect(result).toEqual(expression.startsWith("XNPV") ? { kind: "error", value: "#NUM!" }
+    : { kind: "number", value: expect.closeTo(.1, 10) });
+});
+it.each(["XNPV(.1,B1:B3,C1:C3)", "XIRR(B1:B3,C1:C3)"])("ignores pairs with both cells blank in %s", expression => {
+  const result = calculate(`=${expression}`, [
+    { row: 0, column: 1, value: { kind: "number", value: -100 } },
     { row: 2, column: 1, value: { kind: "number", value: 110 } },
     { row: 0, column: 2, value: { kind: "number", value: 1 } },
     { row: 2, column: 2, value: { kind: "number", value: 366 } }

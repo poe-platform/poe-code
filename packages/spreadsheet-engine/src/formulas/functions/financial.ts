@@ -195,7 +195,10 @@ export const financialFunctions: Readonly<Record<string, FunctionImplementation>
       const value = rawValues[i]!, date = rawDates[i]!;
       if (value.kind === "error") return value; if (date.kind === "error") return date;
       if (value.kind === "boolean" || date.kind === "boolean") return error("#VALUE!");
-      if (value.kind === "blank" || date.kind === "blank") continue;
+      if (value.kind === "blank" || date.kind === "blank") {
+        if (name === "XNPV" && value.kind !== date.kind) return error("#NUM!");
+        continue;
+      }
       const x = numeric(value), d = numeric(date); if (x === undefined || d === undefined) return error("#VALUE!");
       xs.push(x); dates.push(name === "XNPV" ? Math.trunc(d) : d);
     }

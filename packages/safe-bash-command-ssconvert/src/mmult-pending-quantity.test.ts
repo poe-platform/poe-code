@@ -17,7 +17,7 @@ const context: CapabilityContext = {
 
 // The source caches #VALUE!, INCOMPLETE, and 60 for a quote with one pending quantity.
 it.each(["pending", "blank", "zero"] as const)("keeps the XLSX release decision correct with a %s quantity", async quantity => {
-  let input = new Uint8Array(await readFile(new URL("./fixtures/mmult-pending-quantity.xlsx", import.meta.url)));
+  let input: Uint8Array = new Uint8Array(await readFile(new URL("./fixtures/mmult-pending-quantity.xlsx", import.meta.url)));
   if (quantity !== "pending") {
     const parts = readZipArchiveEntries(input);
     const sheet = new TextDecoder().decode(parts.get("xl/worksheets/sheet1.xml"));

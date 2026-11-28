@@ -16,8 +16,9 @@ const groups: readonly (readonly [Units, Units])[] = [
   [conversionUnits.time_units, []], [conversionUnits.pressure_units, conversionUnits.prefixes],
   [conversionUnits.force_units, conversionUnits.prefixes], [conversionUnits.energy_units, conversionUnits.prefixes],
   [conversionUnits.power_units, conversionUnits.prefixes], [conversionUnits.magnetism_units, conversionUnits.prefixes],
-  [conversionUnits.liquid_units, conversionUnits.prefixes], [conversionUnits.information_units, conversionUnits.prefixes],
-  [conversionUnits.information_units, conversionUnits.binary_prefixes], [conversionUnits.speed_units, conversionUnits.prefixes],
+  [conversionUnits.liquid_units, conversionUnits.prefixes],
+  [conversionUnits.information_units, [...conversionUnits.binary_prefixes, ...conversionUnits.prefixes]],
+  [conversionUnits.speed_units, conversionUnits.prefixes],
   [conversionUnits.area_units, conversionUnits.prefixes]
 ];
 const toKelvin: Readonly<Record<string, (n: number) => number>> = {

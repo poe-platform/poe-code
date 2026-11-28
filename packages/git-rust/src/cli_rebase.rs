@@ -116,6 +116,27 @@ pub(crate) fn run(
             )?;
         }
         let original = crate::resolve_ref(fs, gitdir, "HEAD", None)?;
+        let incoming: std::collections::BTreeSet<_> =
+            crate::commands::worktree::list_files(fs, gitdir, Some(&onto_oid))?
+                .into_iter()
+                .collect();
+        for (path, head, worktree, staged) in status_matrix(fs, root, Some(gitdir), None, None)? {
+            if head != 0 || staged != 0 || worktree == 0 {
+                continue;
+            }
+            let prefix = format!("{path}/");
+            let incoming_child = incoming
+                .range(prefix.clone()..)
+                .next()
+                .is_some_and(|candidate| candidate.starts_with(&prefix));
+            let incoming_parent = std::iter::successors(Some(path.as_str()), |candidate| {
+                candidate.rsplit_once('/').map(|(parent, _)| parent)
+            })
+            .any(|candidate| incoming.contains(candidate));
+            if incoming_child || incoming_parent {
+                return Err(GitError::checkout_conflict(vec![path]));
+            }
+        }
         let branch = crate::current_branch(fs, gitdir, true, false)?.unwrap_or_default();
         let upstream_history = crate::commands::plumbing::log(
             fs,

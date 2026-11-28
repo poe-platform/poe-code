@@ -108,7 +108,19 @@ export const statisticsFunctions: Readonly<Record<string, FunctionImplementation
   FISHERINV: (a,h) => numericResult(Math.tanh(numberArg(a,0,h))),
   PERMUTATIONA: (a,h) => { const n = fakeFloor(numberArg(a,0,h)), k = fakeFloor(numberArg(a,1,h)); return n < 0 || k < 0 ? error('#NUM!') : numericResult(k === 0 ? 1 : n ** k); },
   PERMUT: (a,h) => { const n = fakeFloor(numberArg(a,0,h)), k = fakeFloor(numberArg(a,1,h)); if (n < 0 || k < 0 || k > n) return error('#NUM!'); let result = 1; for (let i = 0; i < k; i++) { h.tick(); result *= n - i; if (!Number.isFinite(result)) break; } return numericResult(result); },
-  FREQUENCY: (a,h) => { const xs = statisticalNumbers(a[0]!,h), bins = statisticalNumbers(a[1]!,h); if (!Array.isArray(xs)) return xs; if (!Array.isArray(bins)) return bins; statisticalSort(bins,h); const counts = Array.from({length:bins.length + 1}, () => 0); for (const x of xs) { h.tick(); const i = bins.findIndex(b => x <= b); counts[i < 0 ? bins.length : i]!++; } return admitMatrix(counts.map(n => [numericResult(n)]),h); },
+  FREQUENCY: (a,h) => {
+    const xs = statisticalNumbers(a[0]!,h), bins = statisticalNumbers(a[1]!,h);
+    if (!Array.isArray(xs)) return xs;
+    if (!Array.isArray(bins)) return bins;
+    const order = bins.map((_, index) => index).sort((left, right) => { h.tick(); return bins[left]! - bins[right]!; });
+    const counts = Array.from({length:bins.length + 1}, () => 0);
+    for (const x of xs) {
+      h.tick();
+      const index = order.find(index => { h.tick(); return x <= bins[index]!; });
+      counts[index ?? bins.length]!++;
+    }
+    return admitMatrix(counts.map(n => [numericResult(n)]),h);
+  },
   PROB: (a,h) => { const pairs = statisticalPairs(a[0]!,a[1]!,h); if (!Array.isArray(pairs)) return pairs; const [xs,ps] = pairs; if (!xs.length || ps.some(p => p < 0 || p > 1) || Math.abs(sum(ps,h.tick) - 1) > 1e-7) return error('#NUM!'); const lo = numberArg(a,2,h), hi = numberArg(a,3,h,lo); return numericResult(sum(ps.filter((_,i) => xs[i]! >= lo && xs[i]! <= hi),h.tick)); },
 };
 export function subtotalSpecialForm(aggregate: boolean, nodes: Parameters<SpecialForm>[0], host: FunctionHost): Value {

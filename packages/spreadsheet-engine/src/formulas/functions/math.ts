@@ -285,7 +285,7 @@ export const mathSpecialForms: Readonly<Record<string, SpecialForm>> = {
     for (const value of values) {
       host.tick();
       const integer = fakeFloor(value);
-      if (integer < 0 || integer > 2 ** 52 || name === "LCM" && (integer < 1 || result > 2n ** 52n)) return error("#NUM!");
+      if (integer < 0 || integer > 2 ** 52 || name === "LCM" && result > 2n ** 52n) return error("#NUM!");
       const x = BigInt(integer); let a = result, b = x;
       while (b) { host.tick(); const remainder = a % b; a = b; b = remainder; }
       result = name === "GCD" ? a : a === 0n ? 0n : result / a * x;

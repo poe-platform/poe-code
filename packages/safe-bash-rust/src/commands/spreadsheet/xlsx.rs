@@ -182,6 +182,8 @@ pub struct Print {
     pub header_margin: Option<f64>,
     pub footer_margin: Option<f64>,
     pub scale: Option<Scale>,
+    pub first_page_number: Option<u32>,
+    pub use_first_page_number: bool,
 }
 pub struct PageBreak {
     pub id: usize,
@@ -1252,6 +1254,13 @@ pub(in crate::commands) fn write_cells(
             fit_height = attribute_number(height),
             scale = attribute_number(scale),
             orientation = sh.print.orientation.unwrap_or("portrait"),
+            first_page_number = sh
+                .print
+                .first_page_number
+                .map_or_else(String::new, |number| {
+                    format!(r#" firstPageNumber="{number}""#)
+                }),
+            use_first_page_number = u8::from(sh.print.use_first_page_number),
             left = attribute_number(margins[0].unwrap_or(72.) / 72.),
             right = attribute_number(margins[1].unwrap_or(72.) / 72.),
             top = attribute_number(margins[2].unwrap_or(120.) / 72.),

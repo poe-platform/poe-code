@@ -620,3 +620,7 @@ mod editor_filter_color_tests;
 #[cfg(test)]
 #[path = "spreadsheet/editor_bond_cache_tests.rs"]
 mod editor_bond_cache_tests;
+
+#[cfg(test)]
+#[path = "spreadsheet/editor_page_number_tests.rs"]
+mod editor_page_number_tests;

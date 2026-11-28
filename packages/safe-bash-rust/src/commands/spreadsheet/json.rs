@@ -82,7 +82,7 @@ macro_rules! integer {($($t:ty),*)=>{$(impl Codec for $t {
     fn json(&self)->Json {Json::Number(*self as f64)}
     fn read(v:&Json)->Result<Self> {let n=f64::read(v)?; if n.fract()!=0. || n < <$t>::MIN as f64 || n > (<$t>::MAX as f64).min(9_007_199_254_740_991.) {Err("Invalid workbook integer".into())}else{Ok(n as $t)}}
 })*};}
-integer!(usize, u64, u8, i64);
+integer!(usize, u64, u32, u8, i64);
 impl<T: Codec> Codec for Option<T> {
     fn json(&self) -> Json {
         self.as_ref().map_or(Json::Null, Codec::json)
@@ -372,9 +372,11 @@ structure!(Print {
     footer_margin,
     orientation,
     margins,
-    scale;
+    scale,
+    first_page_number;
     row_breaks = Vec::new(),
-    column_breaks = Vec::new()
+    column_breaks = Vec::new(),
+    use_first_page_number = false
 });
 impl Codec for Filter {
     fn json(&self) -> Json {

@@ -766,6 +766,16 @@ pub(super) fn retain(
             imported.remaining = imported.remaining.checked_sub(32).ok_or(LIMIT)?;
             sheet.merges.push([r, c, end_c - c + 1, end_r - r + 1]);
         }
+        if let Some(setup) = elements(&nodes, "pageSetup").first() {
+            sheet.print.first_page_number = attr(setup, "firstPageNumber")
+                .map(|value| {
+                    value
+                        .parse::<u32>()
+                        .map_err(|_| "Invalid XLSX first page number")
+                })
+                .transpose()?;
+            sheet.print.use_first_page_number = flag(setup, "useFirstPageNumber");
+        }
         if let Some(view) = elements(&nodes, "sheetView").first() {
             if let Some(pane) = child(view, "pane")
                 && matches!(attr(pane, "state"), Some("frozen" | "frozenSplit"))

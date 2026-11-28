@@ -10,10 +10,16 @@ import type { FunctionHost, FunctionImplementation, SpecialForm } from "./types.
 
 function fakeCeil(x: number): number { return x === Math.floor(x) ? x : Math.ceil(nextAfter(x, -Infinity)); }
 function fakeRound(x: number): number { return x === Math.floor(x) ? x : Math.sign(x) * fakeFloor(Math.abs(x) + .5); }
+function roundDown(x: number): number {
+  const integer = Math.round(x);
+  // Excel suppresses binary arithmetic noise at decimal rounding boundaries.
+  // Keep genuine fractional values and large integers at their original precision.
+  return Math.abs(x - integer) < 0.5 && Number(x.toPrecision(15)) === integer ? integer : fakeTrunc(x);
+}
 function digitRound(x: number, digits: number, mode: string): number {
   if (x === 0) return x;
   digits = Math.trunc(Math.max(-2147483647, Math.min(2147483647, digits)));
-  const rounding = mode === "ROUND" ? fakeRound : mode === "ROUNDUP" ? (n: number) => n < 0 ? -fakeCeil(-n) : fakeCeil(n) : fakeTrunc;
+  const rounding = mode === "ROUND" ? fakeRound : mode === "ROUNDUP" ? (n: number) => n < 0 ? -fakeCeil(-n) : fakeCeil(n) : mode === "ROUNDDOWN" ? roundDown : fakeTrunc;
   if (digits >= 0) {
     // A binary rational terminates after at most this many decimal places.
     const bits = new DataView(new ArrayBuffer(8));

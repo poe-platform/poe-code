@@ -342,32 +342,6 @@ fn add_path_to_index(
     Ok(())
 }
 
-pub(crate) fn cached_removal_conflicts(
-    fs: &MemoryFs,
-    dir: &str,
-    gitdir: &str,
-    paths: &[String],
-) -> Result<Vec<String>, GitError> {
-    let head = get_head_tree_map(fs, gitdir, "HEAD")?;
-    GitIndexManager::acquire(fs, gitdir, |index| {
-        let mut conflicts = Vec::new();
-        for path in paths {
-            let Some(entry) = index.entries_map().get(path) else { continue };
-            let matches_head = head.get(path).is_some_and(|head| {
-                head.oid == entry.oid && head.mode == format!("{:o}", entry.mode)
-            });
-            let matches_worktree = compute_workdir_oid(fs, dir, gitdir, path)
-                .is_some_and(|(oid, stat)| {
-                    oid == entry.oid && crate::utils::normalize_mode(stat.mode) == entry.mode
-                });
-            if !matches_head && !matches_worktree {
-                conflicts.push(path.clone());
-            }
-        }
-        Ok(conflicts)
-    })
-}
-
 pub fn remove(
     fs: &MemoryFs,
     gitdir: &str,
@@ -376,6 +350,41 @@ pub fn remove(
     let gdir = discover_gitdir(fs, gitdir);
     GitIndexManager::acquire(fs, &gdir, |index| {
         index.delete(filepath);
+        Ok(())
+    })
+}
+
+pub(crate) fn check_remove_cached(
+    fs: &MemoryFs,
+    dir: &str,
+    gitdir: &str,
+    paths: &[String],
+) -> Result<(), GitError> {
+    let head = get_head_tree_map(fs, gitdir, "HEAD")?;
+    let filemode = GitConfigManager::get(fs, gitdir)
+        .get("core.filemode").and_then(|value| value.as_bool()).unwrap_or(true);
+    GitIndexManager::acquire(fs, gitdir, |index| {
+        let unmerged = index.unmerged_paths();
+        for path in paths {
+            let Some(entry) = index.entries_map().get(path) else { continue };
+            if unmerged.contains(path) {
+                continue;
+            }
+            // Git permits cached removal of files already missing from the worktree.
+            let Some((oid, stat)) = compute_workdir_oid(fs, dir, gitdir, path) else { continue };
+            let mode_mask = if filemode { u32::MAX } else { !0o111 };
+            let matches_worktree = entry.oid == oid
+                && entry.mode & mode_mask == crate::utils::normalize_mode(stat.mode) & mode_mask;
+            let matches_head = head.get(path).is_some_and(|previous|
+                previous.oid == entry.oid && previous.mode == format!("{:06o}", entry.mode));
+            if !matches_worktree && !matches_head {
+                return Err(GitError::new(
+                    ErrorCode::CheckoutConflictError,
+                    format!("the following file has staged content different from both the\nfile and the HEAD:\n    {path}\n(use -f to force removal)"),
+                    BTreeMap::new(),
+                ));
+            }
+        }
         Ok(())
     })
 }

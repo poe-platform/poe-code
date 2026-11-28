@@ -543,22 +543,18 @@ pub fn execute_git_cli_with_input(
                 }
                 selected.extend(matches);
             }
-            if sub_args.contains(&"--cached")
-                && !sub_args.iter().any(|arg| matches!(*arg, "-f" | "--force"))
+            let cached = sub_args.contains(&"--cached");
+            let force = sub_args.contains(&"-f") || sub_args.contains(&"--force");
+            if cached && !force
+                && let Err(e) = crate::commands::worktree::check_remove_cached(fs, &repo_root, &gitdir, &selected)
             {
-                match crate::commands::worktree::cached_removal_conflicts(fs, &repo_root, &gitdir, &selected) {
-                    Ok(paths) if !paths.is_empty() => return CliResult::err(1, format!(
-                        "error: the following files have staged content different from both the file and the HEAD:\n    {}\n(use -f to force removal)\n", paths.join("\n    ")
-                    )),
-                    Err(e) => return CliResult::err(128, format!("fatal: {}\n", e.message)),
-                    _ => {}
-                }
+                return CliResult::err(1, format!("error: {}\n", e.message));
             }
             for path in selected {
                 if let Err(e) = remove(fs, &gitdir, &path) {
                     return CliResult::err(128, format!("fatal: {}\n", e.message));
                 }
-                if !sub_args.contains(&"--cached") {
+                if !cached {
                     let _ = fs.unlink(&join(&[&repo_root, &path]));
                 }
             }

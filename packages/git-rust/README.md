@@ -32,6 +32,8 @@ nested delta reads. Invalid UTF-8 or duplicate tree names are rejected instead
 of being silently changed. These codecs do not provide HTTP routing, storage
 transactions, or authorization; an embedding server supplies those policies.
 
+`git rm --cached` refuses to discard staged content that differs from both HEAD and the working file, leaving all selected index entries unchanged. Use `--force` to override this protection; cached removal always preserves working files.
+
 `git reset --keep` and `git reset --merge` check local changes before moving HEAD or replacing the index. Both preserve unrelated unstaged edits; `--keep` also refuses overlapping staged changes. A refused reset leaves repository and working files unchanged.
 
 Checking out another commit, including with `switch -c` or `checkout -b`, preserves unrelated staged additions and their working files. Branch deletion refuses the checked-out branch. Use `branch -d` for merged branches or `branch -D` to delete an unmerged branch.

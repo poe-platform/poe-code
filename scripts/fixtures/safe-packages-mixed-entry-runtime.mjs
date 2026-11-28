@@ -22,6 +22,8 @@ export const expectedAgentCommandNames = Object.freeze([
   "pdftocairo", "pdftohtml", "pdftoppm", "pdftotext", "pdfunite", "qpdf", "sips", "soffice", "sponge",
   "sql2csv", "sqlite3", "ssconvert", "ssh", "ssh-keygen", "uname", "unrtf", "whoami", "wkhtmltopdf", "xan", "yes", "yq",
   "lzma", "unlzma", "lzcat",
+  "basenc", "col", "colrm", "stdbuf", "trash-list", "trash-put", "trash-restore",
+  "zcmp", "zdiff", "zegrep", "zfgrep", "zgrep", "zless", "zmore",
   "true", "false", "echo", "pwd", "basename", "dirname", "printf", "mkdir", "touch",
   "cp", "install", "mv", "rm", "rmdir", "ln", "readlink", "realpath", "ls", "cat", "head", "tail",
   "wc", "tee", "tr", "sort", "uniq", "cut", "grep", "test", "[", "env", "xargs", "find",

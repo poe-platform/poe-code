@@ -28,7 +28,7 @@ it.each([
  ['=_xlfn.BINOM.INV(8,0.4,0.3)','=R.QBINOM(0.3,8,0.4)'],
  ['=_xlfn.CHISQ.DIST(2,4,TRUE)','=R.PCHISQ(2,4)'],
  ['=_xlfn.F.DIST(2,4,6,FALSE)','=R.DF(2,4,6)'],
- ['=_xlfn.T.DIST(2,4,A1)','=IF(A1,R.PT(2,4),R.DT(2,4))'],
+ ['=_xlfn.T.DIST(2,4,A1)','=IF(A1,R.PT(2,TRUNC(4)),R.DT(2,TRUNC(4)))'],
  ['=_xlfn.LOGNORM.DIST(2,0,1,TRUE)','=R.PLNORM(2,0,1)'],
  ['=_xlfn.NEGBINOM.DIST(2,4,0.3,FALSE)','=R.DNBINOM(2,4,0.3)'],
 ])('imports released statistical argument handler %s',(source,expected)=> {

@@ -514,6 +514,8 @@ export function parseExpression(source: string, options: FormulaParseOptions): F
           const distribution = distributions[imported];
           if (distribution && args.length === distribution[0]) {
             const cumulative = args[args.length - 1]!, parameters = args.slice(0, -1);
+            // Excel truncates degrees of freedom; native R distributions accept fractions.
+            if (imported === "T.DIST") parameters[1] = call("TRUNC", [parameters[1]!]);
             if (cumulative.kind === "literal" && (cumulative.value.kind === "number" || cumulative.value.kind === "boolean"))
               return call(cumulative.value.value ? distribution[1] : distribution[2], parameters);
             return call("IF", [cumulative, call(distribution[1], parameters), call(distribution[2], parameters)]);

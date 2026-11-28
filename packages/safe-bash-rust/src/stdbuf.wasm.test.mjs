@@ -34,6 +34,12 @@ for (const runtime of ["TypeScript", "Rust"]) {
         assert.equal(result.stdout, "", script);
         assert.equal(result.exitCode, exitCode, `${script}: ${result.stderr}`);
       }
+      for (const option of ["--h", "--he", "--v", "--ver"]) {
+        const result = await shell.exec(`stdbuf ${option}`);
+        assert.equal(result.exitCode, 0, result.stderr);
+        assert.equal(result.stderr, "");
+        assert.equal(result.stdout.startsWith("Usage:"), "--help".startsWith(option));
+      }
       if (runtime === "Rust") assert.equal(shell._companion, null);
     } finally { await shell.dispose(); }
   });

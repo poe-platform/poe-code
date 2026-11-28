@@ -69,6 +69,10 @@ fn stdbuf_validates_modes_before_running_commands() {
         "-o1m",
         "-o+K",
         "-x0",
+        "--he=yes",
+        "--ver=yes",
+        "-o --he",
+        "-- --he",
     ] {
         let (mut shell, _) = Shell::with_memory_fs();
         let result = shell
@@ -118,11 +122,25 @@ fn stdbuf_is_external_and_discovers_external_commands() {
 #[test]
 fn stdbuf_information_and_missing_operands() {
     let (mut shell, _) = Shell::with_memory_fs();
-    for option in ["--help", "--version"] {
+    for option in [
+        "--h",
+        "--he",
+        "--hel",
+        "--help",
+        "--v",
+        "--ve",
+        "--ver",
+        "--version",
+    ] {
         let result = shell.exec(&format!("stdbuf {option}")).unwrap();
         assert_eq!(result.exit_code, 0, "{result:?}");
         assert!(result.stdout.contains("stdbuf"));
         assert_eq!(result.stderr, "");
+        assert_eq!(
+            result.stdout.starts_with("Usage:"),
+            "--help".starts_with(option)
+        );
+        assert!(!result.used_typescript_bridge);
     }
     for args in [
         "",

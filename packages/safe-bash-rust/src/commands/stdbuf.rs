@@ -51,9 +51,9 @@ pub(super) fn command(args: &[String]) -> Result<&[String], BuiltinOutcome> {
         if arg == "-" || !arg.starts_with('-') {
             break;
         }
-        if matches!(arg.as_str(), "--help" | "--version") {
+        if "--help".starts_with(arg) || "--version".starts_with(arg) {
             return Err(BuiltinOutcome {
-                stdout: if arg == "--help" {
+                stdout: if "--help".starts_with(arg) {
                     "Usage: stdbuf OPTION... COMMAND [ARG]...\n  -i, --input=MODE\n  -o, --output=MODE\n  -e, --error=MODE\nValidate buffering modes and run COMMAND; virtual streams are unchanged.\n"
                 } else {
                     "stdbuf (safe-bash)\n"

@@ -45,6 +45,7 @@ for (const args of [
   ["-o18446744073709551616", "echo"], ["-o16E", "echo"],
   ["-o1m", "echo"], ["-o1g", "echo"], ["-o+K", "echo"], ["-o1 ", "echo"],
   ["-o18446744073709551615Q", "echo"], ["-oé", "echo"],
+  ["--he=yes"], ["--ver=yes"], ["-o", "--he"], ["--", "--he"],
 ]) test(`rejects invalid invocation ${JSON.stringify(args)} without running a child`, async () => {
   const result = await fixture(args).run();
   assert.equal(result.exitCode, 125);
@@ -85,11 +86,12 @@ test("cancellation and child failures retain their identity", async () => {
   await assert.rejects(fixture(["-oL", "echo"], { async invoke() { throw reason; } }).run(), error => error === reason);
 });
 
-for (const option of ["--help", "--version"]) test(`${option} succeeds without invoking a child`, async () => {
-  const result = await fixture([option]).run();
+for (const option of ["--help", "--h", "--he", "--hel", "--version", "--v", "--ve", "--ver"]) test(`${option} succeeds without invoking a child`, async () => {
+  const result = await fixture([option], {stdin: {[Symbol.asyncIterator]() {assert.fail("information must not read stdin");}}}).run();
   assert.equal(result.exitCode, 0);
   assert.equal(result.stderr, "");
   assert.ok(result.stdout.includes("stdbuf"));
+  assert.equal(result.stdout.startsWith("Usage:"), "--help".startsWith(option));
   assert.equal(result.invoked, false);
 });
 

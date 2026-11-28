@@ -65,8 +65,8 @@ export function createStdbufCommand(options: StdbufCommandsOptions = {}): Comman
         const arg = args[offset]!;
         if (arg === "--") { offset++; break; }
         if (arg === "-" || !arg.startsWith("-")) break;
-        if (arg === "--help" || arg === "--version") {
-          await writeDiagnostic(context.stdout, arg === "--help"
+        if ("--help".startsWith(arg) || "--version".startsWith(arg)) {
+          await writeDiagnostic(context.stdout, "--help".startsWith(arg)
             ? "Usage: stdbuf OPTION... COMMAND [ARG]...\n  -i, --input=MODE\n  -o, --output=MODE\n  -e, --error=MODE\nValidate buffering modes and run COMMAND; virtual streams are unchanged.\n"
             : "stdbuf (safe-bash)\n", context.signal);
           return { exitCode: 0 };

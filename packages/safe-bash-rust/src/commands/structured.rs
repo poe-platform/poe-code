@@ -13045,7 +13045,10 @@ fn cmd_csvsql(
                 });
             }
         }
-        if let Some((_, error)) = out.split_once("\x00RAISE_ERR:") {
+        if let Some((_, error)) = out
+            .split_once("\x00RAISE_ERR:")
+            .or_else(|| out.split_once(SQL_RAISE_FAIL_PREFIX))
+        {
             return err_out(&format!("Runtime error: {error}\n"), 1);
         }
         if line_numbers && !out.is_empty() {
@@ -18312,6 +18315,8 @@ async fn filter_xpath_items(
 
 // SQL rows and expressions use strings; reserve a distinct internal value for SQL NULL.
 const SQL_NULL: &str = "\x00SQL_NULL";
+// RAISE(FAIL) stops execution without undoing writes already made.
+const SQL_RAISE_FAIL_PREFIX: &str = "\x00RAISE_FAIL:";
 // Numeric-looking text needs a tag because row cells otherwise use plain strings.
 const SQL_TEXT_PREFIX: &str = "\x00TEXT:";
 
@@ -22731,9 +22736,9 @@ fn cmd_sqlite3(args: &[String], stdin: &str, cwd: &str, fs: &dyn SafeBashFs) -> 
                             let tokens = sql_identifier_tokens(check);
                             for (index, (start, end, name)) in tokens.iter().enumerate().rev() {
                                 if name.eq_ignore_ascii_case(old_c)
-                                    && !tokens.get(index + 1).is_some_and(|token| {
-                                        matches!(token.2.as_str(), "(" | ".")
-                                    })
+                                    && !tokens
+                                        .get(index + 1)
+                                        .is_some_and(|token| matches!(token.2.as_str(), "(" | "."))
                                     && !(index > 0
                                         && tokens[index - 1].2.eq_ignore_ascii_case("AS"))
                                 {
@@ -23530,9 +23535,15 @@ fn cmd_sqlite3(args: &[String], stdin: &str, cwd: &str, fs: &dyn SafeBashFs) -> 
         let _ = fs.write_file(&full, &bytes);
     }
 
+    let raise_fail = errors.starts_with(SQL_RAISE_FAIL_PREFIX);
+    if raise_fail {
+        errors.drain(..SQL_RAISE_FAIL_PREFIX.len());
+    }
+
     BuiltinOutcome {
         stdout: out,
-        exit_code: if errors.starts_with("Error: stepping, cannot store ")
+        exit_code: if raise_fail
+            || errors.starts_with("Error: stepping, cannot store ")
             || errors.starts_with("Error: stepping, UNIQUE constraint failed:")
             || errors.starts_with("Error: stepping, CHECK constraint failed:")
             || errors.starts_with("Error: stepping, FOREIGN KEY constraint failed")
@@ -23873,6 +23884,12 @@ fn fire_sql_triggers(
                 let sel_out = exec_sql_select_ext(
                     sub, tables, views, false, false, false, false, false, None, false, "|", "",
                 )?;
+                if let Some((_, after)) = sel_out.split_once(SQL_RAISE_FAIL_PREFIX) {
+                    let msg = after.lines().next().unwrap_or("FAIL").trim();
+                    return Err(format!(
+                        "{SQL_RAISE_FAIL_PREFIX}Error: stepping, {msg} (19)\n"
+                    ));
+                }
                 if let Some(err_pos) = sel_out.find("\x00RAISE_ERR:") {
                     let after = &sel_out[err_pos + 11..];
                     let msg = after.lines().next().unwrap_or("ABORT").trim();
@@ -24364,7 +24381,9 @@ fn exec_sql_insert(
                 Ok(true) => affected_rows.push(row),
                 Ok(false) => {}
                 Err(e) => {
-                    *tables = stmt_snap;
+                    if !e.starts_with(SQL_RAISE_FAIL_PREFIX) {
+                        *tables = stmt_snap;
+                    }
                     return Err(e);
                 }
             }
@@ -24386,7 +24405,9 @@ fn exec_sql_insert(
             Ok(false) => continue,
             Ok(true) => {}
             Err(e) => {
-                *tables = stmt_snap;
+                if !e.starts_with(SQL_RAISE_FAIL_PREFIX) {
+                    *tables = stmt_snap;
+                }
                 return Err(e);
             }
         }
@@ -24525,8 +24546,11 @@ fn exec_sql_insert(
                         triggers,
                         recursive_triggers_enabled,
                     )
-                    .inspect_err(|_| *tables = stmt_snap.clone())?
-                    {
+                    .inspect_err(|error| {
+                        if !error.starts_with(SQL_RAISE_FAIL_PREFIX) {
+                            *tables = stmt_snap.clone();
+                        }
+                    })? {
                         continue;
                     }
                     tables[&tname]
@@ -24581,7 +24605,11 @@ fn exec_sql_insert(
                         triggers,
                         recursive_triggers_enabled,
                     )
-                    .inspect_err(|_| *tables = stmt_snap.clone())?;
+                    .inspect_err(|error| {
+                        if !error.starts_with(SQL_RAISE_FAIL_PREFIX) {
+                            *tables = stmt_snap.clone();
+                        }
+                    })?;
                 }
             }
             continue;
@@ -24611,7 +24639,11 @@ fn exec_sql_insert(
                     triggers,
                     recursive_triggers_enabled,
                 )
-                .inspect_err(|_| *tables = stmt_snap.clone())?
+                .inspect_err(|error| {
+                    if !error.starts_with(SQL_RAISE_FAIL_PREFIX) {
+                        *tables = stmt_snap.clone();
+                    }
+                })?
             {
                 continue 'insert_row;
             }
@@ -24634,7 +24666,11 @@ fn exec_sql_insert(
                     defer_foreign_keys,
                     true,
                 )
-                .inspect_err(|_| *tables = stmt_snap.clone())?;
+                .inspect_err(|error| {
+                    if !error.starts_with(SQL_RAISE_FAIL_PREFIX) {
+                        *tables = stmt_snap.clone();
+                    }
+                })?;
             }
             if recursive_triggers_enabled {
                 fire_sql_triggers(
@@ -24650,7 +24686,11 @@ fn exec_sql_insert(
                     triggers,
                     recursive_triggers_enabled,
                 )
-                .inspect_err(|_| *tables = stmt_snap.clone())?;
+                .inspect_err(|error| {
+                    if !error.starts_with(SQL_RAISE_FAIL_PREFIX) {
+                        *tables = stmt_snap.clone();
+                    }
+                })?;
             }
         }
         if let Some(tbl) = tables.get_mut(&tname) {
@@ -24686,7 +24726,11 @@ fn exec_sql_insert(
             triggers,
             recursive_triggers_enabled,
         )
-        .inspect_err(|_| *tables = stmt_snap.clone())?;
+        .inspect_err(|error| {
+            if !error.starts_with(SQL_RAISE_FAIL_PREFIX) {
+                *tables = stmt_snap.clone();
+            }
+        })?;
     }
 
     if let Some(rcols) = returning_cols {
@@ -24872,7 +24916,9 @@ fn exec_sql_update(
                 Ok(true) => affected_rows.push(ur),
                 Ok(false) => {}
                 Err(e) => {
-                    *tables = tables_snap;
+                    if !e.starts_with(SQL_RAISE_FAIL_PREFIX) {
+                        *tables = tables_snap;
+                    }
                     return Err(e);
                 }
             }
@@ -24894,7 +24940,9 @@ fn exec_sql_update(
             Ok(false) => continue,
             Ok(true) => {}
             Err(e) => {
-                *tables = tables_snap;
+                if !e.starts_with(SQL_RAISE_FAIL_PREFIX) {
+                    *tables = tables_snap;
+                }
                 return Err(e);
             }
         }
@@ -25053,7 +25101,11 @@ fn exec_sql_update(
                             triggers,
                             recursive_triggers_enabled,
                         )
-                        .inspect_err(|_| *tables = tables_snap.clone())?;
+                        .inspect_err(|error| {
+                            if !error.starts_with(SQL_RAISE_FAIL_PREFIX) {
+                                *tables = tables_snap.clone();
+                            }
+                        })?;
                         fire_sql_triggers(
                             &ctname,
                             SqlTriggerOp::Update,
@@ -25067,7 +25119,11 @@ fn exec_sql_update(
                             triggers,
                             recursive_triggers_enabled,
                         )
-                        .inspect_err(|_| *tables = tables_snap.clone())?;
+                        .inspect_err(|error| {
+                            if !error.starts_with(SQL_RAISE_FAIL_PREFIX) {
+                                *tables = tables_snap.clone();
+                            }
+                        })?;
                     }
                 }
             }
@@ -25086,7 +25142,9 @@ fn exec_sql_update(
             triggers,
             recursive_triggers_enabled,
         ) {
-            *tables = tables_snap;
+            if !e.starts_with(SQL_RAISE_FAIL_PREFIX) {
+                *tables = tables_snap;
+            }
             return Err(e);
         }
     }
@@ -25310,37 +25368,23 @@ fn exec_sql_delete(
         .collect();
     let tables_snap = tables.clone();
     let mut default_references = Vec::new();
-    let mut deleted_rows: Vec<Vec<String>> = Vec::new();
-    if is_view {
-        for row in target.rows {
-            if match where_clause {
-                Some(wc) => {
-                    eval_sql_where(wc, &target.columns, &target.metadata, &row, &tables_snap)?
-                }
-                None => true,
-            } {
-                deleted_rows.push(row);
-            }
-        }
-    } else if let Some(tbl) = tables.get_mut(&tname) {
-        if let Some(wc) = where_clause {
-            let mut keep_rows = Vec::with_capacity(tbl.rows.len());
-            for row in &tbl.rows {
-                let delete =
-                    eval_sql_where(wc, &target.columns, &target.metadata, row, &tables_snap)?;
-                keep_rows.push(!delete);
-                if delete {
-                    deleted_rows.push(row.clone());
-                }
-            }
-            let mut keep = keep_rows.into_iter();
-            tbl.retain_rows(|_| keep.next().unwrap_or(false));
-        } else {
-            deleted_rows = std::mem::take(&mut tbl.rows);
-            tbl.rowids.clear();
+    let mut selected_rows = Vec::new();
+    for (index, row) in target.rows.iter().enumerate() {
+        if match where_clause {
+            Some(wc) => eval_sql_where(wc, &target.columns, &target.metadata, row, &tables_snap)?,
+            None => true,
+        } {
+            selected_rows.push(index);
         }
     }
-    for dr in &deleted_rows {
+    if let Some(table) = tables.get_mut(&tname) {
+        table
+            .rowids
+            .extend((table.rowids.len() + 1..=table.rows.len()).map(|index| index as i64));
+    }
+    let mut deleted_rows = Vec::new();
+    for index in selected_rows {
+        let dr = &target.rows[index];
         if is_view {
             if let Err(e) = fire_sql_triggers(
                 &tname,
@@ -25355,12 +25399,15 @@ fn exec_sql_delete(
                 triggers,
                 recursive_triggers_enabled,
             ) {
-                *tables = tables_snap;
+                if !e.starts_with(SQL_RAISE_FAIL_PREFIX) {
+                    *tables = tables_snap;
+                }
                 return Err(e);
             }
+            deleted_rows.push(dr.clone());
             continue;
         }
-        fire_sql_triggers(
+        if !fire_sql_triggers(
             &tname,
             SqlTriggerOp::Delete,
             &[],
@@ -25373,7 +25420,27 @@ fn exec_sql_delete(
             triggers,
             recursive_triggers_enabled,
         )
-        .inspect_err(|_| *tables = tables_snap.clone())?;
+        .inspect_err(|error| {
+            if !error.starts_with(SQL_RAISE_FAIL_PREFIX) {
+                *tables = tables_snap.clone();
+            }
+        })? {
+            continue;
+        }
+        // Delete each row only after its BEFORE triggers have completed. A
+        // later RAISE(FAIL) must leave rows we have not reached untouched.
+        if let Some(table) = tables.get_mut(&tname) {
+            let rowid = target
+                .rowids
+                .get(index)
+                .copied()
+                .unwrap_or((index + 1) as i64);
+            if let Some(current) = table.rowids.iter().position(|&id| id == rowid) {
+                table.rows.remove(current);
+                table.rowids.remove(current);
+            }
+        }
+        deleted_rows.push(dr.clone());
         if foreign_keys_enabled {
             let changed_references = sql_foreign_key_delete_actions(
                 &tname,
@@ -25387,7 +25454,11 @@ fn exec_sql_delete(
                 defer_foreign_keys,
                 false,
             )
-            .inspect_err(|_| *tables = tables_snap.clone())?;
+            .inspect_err(|error| {
+                if !error.starts_with(SQL_RAISE_FAIL_PREFIX) {
+                    *tables = tables_snap.clone();
+                }
+            })?;
             default_references.extend(changed_references);
         }
         fire_sql_triggers(
@@ -25403,7 +25474,11 @@ fn exec_sql_delete(
             triggers,
             recursive_triggers_enabled,
         )
-        .inspect_err(|_| *tables = tables_snap.clone())?;
+        .inspect_err(|error| {
+            if !error.starts_with(SQL_RAISE_FAIL_PREFIX) {
+                *tables = tables_snap.clone();
+            }
+        })?;
     }
     // Immediate constraints are checked after all rows, cascades and AFTER
     // triggers have run; a later action can repair or remove a changed child.
@@ -28949,7 +29024,10 @@ fn eval_sql_row_value(
             .get(1)
             .map(|a| eval_sql_row_expr(a, cols, row, tables))
             .transpose()?
-            .unwrap_or(mode);
+            .unwrap_or_else(|| mode.clone());
+        if mode == "FAIL" {
+            return Ok(format!("{SQL_RAISE_FAIL_PREFIX}{msg}"));
+        }
         return Ok(format!("\x00RAISE_ERR:{msg}"));
     }
     if (upper.starts_with("COALESCE(") || upper.starts_with("IFNULL(")) && s.ends_with(')') {

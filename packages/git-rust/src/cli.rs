@@ -5933,14 +5933,14 @@ fn apply_unified_patch(
             hunks.clear();
             old_path = None;
             new_path = None;
-        } else if let Some(rest) = raw_line.strip_prefix("--- ") {
+        } else if let Some(rest) = raw_line.strip_prefix("--- ").filter(|_| current_hunk.is_empty()) {
             let p = rest.trim();
             old_path = if p == "/dev/null" {
                 None
             } else {
                 Some(join(&[directory, p.strip_prefix("a/").unwrap_or(p)]))
             };
-        } else if let Some(rest) = raw_line.strip_prefix("+++ ") {
+        } else if let Some(rest) = raw_line.strip_prefix("+++ ").filter(|_| current_hunk.is_empty()) {
             let p = rest.trim();
             new_path = if p == "/dev/null" {
                 None

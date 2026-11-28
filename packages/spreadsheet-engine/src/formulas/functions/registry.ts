@@ -52,6 +52,10 @@ export function callFunction(name: string, nodes: Parameters<SpecialForm>[0], ho
   const iteration = new Set<number>();
   for (let index = 0; index < nodes.length; index++) {
     host.tick(); const type = types[index] ?? (optional?.rest ?? "?");
+    if (index >= minimum && index < types.length && nodes[index]!.kind === "omitted") {
+      args.push(undefined);
+      continue;
+    }
     let value: Value | undefined = host.evaluate(nodes[index]!, type === "A" || type === "r", type === "A" || type === "r" || !!optional?.rest && type === "?");
     if (type === "A" || type === "r") {
       if (value.kind === "error") return value;

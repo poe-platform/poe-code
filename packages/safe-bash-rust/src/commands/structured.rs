@@ -32196,13 +32196,45 @@ fn eval_sql_predicate(
     }
 
     for op in ["!=", "<>", ">=", "<=", "=", ">", "<"] {
-        if let Some((lhs, rhs)) = trimmed.split_once(op) {
-            let lv = eval_sql_row_expr(lhs.trim(), columns, row, tables)?;
-            let rv = eval_sql_row_expr(rhs.trim(), columns, row, tables)?;
-            if lv == SQL_NULL || rv == SQL_NULL {
+        if let Some((lhs, rhs)) = split_top_level_sql_cmp(trimmed, op) {
+            fn components(mut expression: &str) -> Vec<&str> {
+                expression = expression.trim();
+                while expression.starts_with('(')
+                    && find_matching_paren(expression) == Some(expression.len() - 1)
+                {
+                    expression = expression[1..expression.len() - 1].trim();
+                }
+                split_top_level_comma(expression)
+            }
+            let left = components(lhs);
+            let right = components(rhs);
+            if left.len() != right.len() {
+                return Err("row value misused".into());
+            }
+            let equality = matches!(op, "=" | "!=" | "<>");
+            let mut unknown = false;
+            let mut ord = std::cmp::Ordering::Equal;
+            for (lhs, rhs) in left.into_iter().zip(right) {
+                let lv = eval_sql_row_expr(lhs.trim(), columns, row, tables)?;
+                let rv = eval_sql_row_expr(rhs.trim(), columns, row, tables)?;
+                if lv == SQL_NULL || rv == SQL_NULL {
+                    if !equality {
+                        return Ok(None);
+                    }
+                    unknown = true;
+                    continue;
+                }
+                ord = compare_sql_values((lhs, &lv), (rhs, &rv), columns, metadata);
+                if ord != std::cmp::Ordering::Equal {
+                    // An unequal pair decides ordering and disproves equality,
+                    // even if another pair was NULL.
+                    unknown = false;
+                    break;
+                }
+            }
+            if unknown {
                 return Ok(None);
             }
-            let ord = compare_sql_values((lhs, &lv), (rhs, &rv), columns, metadata);
             return Ok(Some(match op {
                 "=" => ord == std::cmp::Ordering::Equal,
                 "!=" | "<>" => ord != std::cmp::Ordering::Equal,

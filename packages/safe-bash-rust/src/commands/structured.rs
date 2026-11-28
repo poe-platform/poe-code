@@ -20389,7 +20389,7 @@ fn synthesize_table_create_sql(tname: &str, tbl: &SqlTable) -> String {
     }
     let mut parts: Vec<String> = Vec::new();
     for (index, col) in tbl.columns.iter().enumerate() {
-        let mut def = col.clone();
+        let mut def = format!("\"{}\"", col.replace('"', "\"\""));
         let metadata = tbl.metadata.get(index).copied().unwrap_or_default();
         if let Some(declared_type) = metadata.strict_type {
             def.push(' ');
@@ -23570,12 +23570,10 @@ fn cmd_sqlite3(args: &[String], stdin: &str, cwd: &str, fs: &dyn SafeBashFs) -> 
                 if col_spec.to_ascii_uppercase().starts_with("COLUMN ") {
                     col_spec = col_spec[7..].trim();
                 }
-                let col_name = col_spec
-                    .split_whitespace()
-                    .next()
-                    .unwrap_or("")
-                    .trim_matches('"')
-                    .to_string();
+                let Some((col_name, _)) = sql_identifier(col_spec) else {
+                    errors.push_str("Error: in prepare, invalid column definition\n");
+                    break 'statements;
+                };
                 if tables.tables.get(&tname).is_some_and(|table| {
                     table
                         .columns

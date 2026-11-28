@@ -25038,14 +25038,36 @@ fn sql_foreign_key_delete_actions(
                 if !fk.parent_table.eq_ignore_ascii_case(&tname) {
                     continue;
                 }
-                let p_idx = if fk.parent_col.is_empty() {
-                    0
+                let parent_indices: Option<Vec<_>> = if fk.parent_col.is_empty() {
+                    Some(vec![0])
                 } else {
-                    find_sql_col(&t_cols, &fk.parent_col).unwrap_or(0)
+                    split_top_level_comma(&fk.parent_col)
+                        .into_iter()
+                        .map(|col| find_sql_col(&t_cols, col))
+                        .collect()
                 };
-                let pval = dr.get(p_idx).cloned().unwrap_or_default();
-                let Some(c_idx) = find_sql_col(&c_cols, &fk.child_col) else {
+                let child_indices: Option<Vec<_>> = split_top_level_comma(&fk.child_col)
+                    .into_iter()
+                    .map(|col| find_sql_col(&c_cols, col))
+                    .collect();
+                let (Some(parent_indices), Some(child_indices)) = (parent_indices, child_indices)
+                else {
                     continue;
+                };
+                if parent_indices.len() != child_indices.len() {
+                    continue;
+                }
+                let matches_parent = |row: &[String]| {
+                    parent_indices.iter().zip(&child_indices).all(|(p, c)| {
+                        match (dr.get(*p), row.get(*c)) {
+                            (Some(parent), Some(child)) => {
+                                parent != SQL_NULL
+                                    && child != SQL_NULL
+                                    && sql_value_text(parent) == sql_value_text(child)
+                            }
+                            _ => false,
+                        }
+                    })
                 };
                 let mut cascaded_rows = Vec::new();
                 if let Some(ctbl) = tables.get_mut(&ctname) {
@@ -25055,19 +25077,14 @@ fn sql_foreign_key_delete_actions(
                                 && !(in_transaction
                                     && (defer_foreign_keys
                                         || fk.initially_deferred && fk.on_delete == "NO ACTION"))
-                                && pval != SQL_NULL
-                                && ctbl.rows.iter().any(|cr| {
-                                    cr.get(c_idx).map(|s| sql_value_text(s))
-                                        == Some(sql_value_text(&pval))
-                                })
+                                && ctbl.rows.iter().any(|cr| matches_parent(cr))
                             {
                                 return Err("Error: FOREIGN KEY constraint failed\n".to_string());
                             }
                         }
                         "CASCADE" => {
                             ctbl.retain_rows(|cr| {
-                                let keep = cr.get(c_idx).map(|s| sql_value_text(s))
-                                    != Some(sql_value_text(&pval));
+                                let keep = !matches_parent(cr);
                                 if !keep {
                                     cascaded_rows.push(cr.clone());
                                 }
@@ -25076,24 +25093,33 @@ fn sql_foreign_key_delete_actions(
                         }
                         "SET NULL" => {
                             for cr in &mut ctbl.rows {
-                                if cr.get(c_idx).map(|s| sql_value_text(s))
-                                    == Some(sql_value_text(&pval))
-                                {
-                                    cr[c_idx] = SQL_NULL.to_string();
+                                if matches_parent(cr) {
+                                    for &index in &child_indices {
+                                        cr[index] = SQL_NULL.to_string();
+                                    }
                                 }
                             }
                         }
                         "SET DEFAULT" => {
-                            let def_v = c_defs
-                                .get(&fk.child_col.to_ascii_lowercase())
-                                .cloned()
-                                .unwrap_or_else(|| SQL_NULL.to_string());
+                            let defaults: Vec<_> = child_indices
+                                .iter()
+                                .map(|&index| {
+                                    c_defs
+                                        .get(&c_cols[index].to_ascii_lowercase())
+                                        .cloned()
+                                        .unwrap_or_else(|| SQL_NULL.to_string())
+                                })
+                                .collect();
                             for cr in &mut ctbl.rows {
-                                if cr.get(c_idx).map(|s| sql_value_text(s))
-                                    == Some(sql_value_text(&pval))
-                                {
-                                    cr[c_idx] = def_v.clone();
-                                    apply_sql_row_affinity(cr, &ctbl.metadata, &c_cols, &ctname)?;
+                                if matches_parent(cr) {
+                                    for (&index, value) in child_indices.iter().zip(&defaults) {
+                                        cr[index] = value.clone();
+                                    }
+                                    if let Err(error) =
+                                        apply_sql_row_affinity(cr, &ctbl.metadata, &c_cols, &ctname)
+                                    {
+                                        return Err(error);
+                                    }
                                 }
                             }
                         }

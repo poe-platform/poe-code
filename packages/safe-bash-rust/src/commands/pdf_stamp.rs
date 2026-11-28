@@ -147,8 +147,9 @@ fn pdftk_placement((dw, dh, dr): (f64, f64, f64), (sw, sh, sr): (f64, f64, f64))
         .collect::<Vec<_>>();
     format!("q\n{} cm\n", parts.join(" "))
 }
-// qpdf centers the effective print boxes and never enlarges a smaller stamp.
-fn qpdf_placement(dst: [f64; 4], src: [f64; 4], rotation: f64) -> String {
+// qpdf centers the effective print boxes and never enlarges a smaller stamp
+// beyond its physical size in the destination's user units.
+fn qpdf_placement(dst: [f64; 4], src: [f64; 4], rotation: f64, relative_unit: f64) -> String {
     let [dx0, dy0, dx1, dy1] = dst;
     let [sx0, sy0, sx1, sy1] = src;
     let (w, h) = ((sx1 - sx0).abs(), (sy1 - sy0).abs());
@@ -157,7 +158,7 @@ fn qpdf_placement(dst: [f64; 4], src: [f64; 4], rotation: f64) -> String {
     }
     let r = rotation.rem_euclid(360.);
     let side = r == 90. || r == 270.;
-    let s = 1_f64
+    let s = relative_unit
         .min((dx1 - dx0).abs() / if side { h } else { w })
         .min((dy1 - dy0).abs() / if side { w } else { h });
     let a = if r == 180. {
@@ -638,10 +639,19 @@ impl PageSource<'_> {
             let place = if qpdf {
                 let dst_box = trim_box(dst, tree, &page);
                 let src_box @ [x0, y0, x1, y1] = trim_box(src, &self.tree, &other);
+                let dst_unit =
+                    attribute(dst, tree, &page, b"UserUnit", |_, v| v.number()).unwrap_or(1.);
+                let src_unit = attribute(src, &self.tree, &other, b"UserUnit", |_, v| v.number())
+                    .unwrap_or(1.);
                 // Flattened page contents need the same clip as qpdf's Form BBox.
                 format!(
                     "{}{x0} {y0} {} {} re W n\n",
-                    qpdf_placement(dst_box, src_box, dst_size.2 - src_size.2),
+                    qpdf_placement(
+                        dst_box,
+                        src_box,
+                        dst_size.2 - src_size.2,
+                        src_unit / dst_unit
+                    ),
                     x1 - x0,
                     y1 - y0,
                 )

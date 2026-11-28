@@ -31,7 +31,7 @@ fn pdf(page_boxes: &str, parent_boxes: &str, paint: &str) -> Vec<u8> {
 }
 
 #[test]
-fn qpdf_centers_and_clips_the_effective_print_box() {
+fn qpdf_scales_centers_and_clips_the_effective_print_box() {
     // Bounds at 72 DPI, in top-left raster coordinates. The asymmetric trim
     // shifts the original 15x15 mark 30 points left and 20 points up.
     // Qualified independently with native qpdf and Poppler.
@@ -72,6 +72,34 @@ fn qpdf_centers_and_clips_the_effective_print_box() {
             Some([65, 70, 80, 85]),
         ),
         ("", "", "", "95 95 15 15 re f", Some([95, 90, 110, 105])),
+        (
+            "/CropBox [0 0 100 100] /UserUnit 2",
+            "",
+            "",
+            "10 10 20 20 re f",
+            Some([20, 140, 60, 180]),
+        ),
+        (
+            "/CropBox [0 0 100 100]",
+            "",
+            "/UserUnit 2",
+            "10 10 20 20 re f",
+            Some([80, 110, 90, 120]),
+        ),
+        (
+            "/CropBox [0 0 100 100] /UserUnit 2",
+            "",
+            "/UserUnit 2",
+            "10 10 20 20 re f",
+            Some([60, 120, 80, 140]),
+        ),
+        (
+            "/CropBox [0 0 100 100] /UserUnit 4",
+            "",
+            "",
+            "10 10 20 20 re f",
+            Some([20, 140, 60, 180]),
+        ),
         (
             "/TrimBox [70 50 190 110] /CropBox [0 0 200 200]",
             "",
@@ -155,6 +183,9 @@ fn qpdf_centers_and_clips_the_effective_print_box() {
                 expected,
                 "{layer}: source {source_boxes} parent {source_parent} destination {destination_boxes} paint {paint}"
             );
+            if let Some([x0, y0, x1, y1]) = expected {
+                assert_eq!(red, (x1 - x0) * (y1 - y0));
+            }
             assert_eq!(blue, 25, "source clipping leaked into destination");
             assert_eq!(fs.read_file("/original.pdf").unwrap(), original);
             assert_eq!(fs.read_file("/stamp.pdf").unwrap(), stamp);

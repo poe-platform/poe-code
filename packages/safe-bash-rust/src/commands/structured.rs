@@ -27106,6 +27106,11 @@ fn exec_sql_select_with_mode(
                 .min()
                 .unwrap_or(stmt.len());
             let right_sql = stmt[kp + kw.len()..right_end].trim();
+            // UNION must compare storage values before display formatting strips text tags.
+            let union = kw == " UNION ";
+            let child_sep = if union { "\x1f" } else { sep };
+            let child_nullvalue = if union { SQL_NULL } else { nullvalue };
+            let child_header = union || header_mode;
             let left_out = exec_sql_select_ext(
                 left_sql,
                 tables,
@@ -27116,16 +27121,26 @@ fn exec_sql_select_with_mode(
                 false,
                 false,
                 None,
-                header_mode,
-                sep,
-                nullvalue,
+                child_header,
+                child_sep,
+                child_nullvalue,
             )?;
             let right_out = exec_sql_select_ext(
-                right_sql, tables, views, false, false, false, false, false, None, false, sep,
-                nullvalue,
+                right_sql,
+                tables,
+                views,
+                false,
+                false,
+                false,
+                false,
+                false,
+                None,
+                false,
+                child_sep,
+                child_nullvalue,
             )?;
             let mut left_lines_iter = left_out.lines();
-            let hdr_opt = if header_mode {
+            let hdr_opt = if child_header {
                 left_lines_iter.next().map(|s| s.to_string())
             } else {
                 None
@@ -27149,11 +27164,30 @@ fn exec_sql_select_with_mode(
                     v
                 }
                 _ => {
-                    let mut set = std::collections::BTreeSet::new();
-                    for l in left_lines.into_iter().chain(right_lines) {
-                        set.insert(l);
+                    let mut rows = BTreeMap::new();
+                    for line in left_lines.into_iter().chain(right_lines) {
+                        let key: Vec<String> = line
+                            .split(child_sep)
+                            .map(|value| {
+                                // Keep integers exact; converting them to f64 loses IDs above 2^53.
+                                if let Ok(integer) = value.parse::<i64>() {
+                                    return integer.to_string();
+                                }
+                                if let Ok(real) = value.parse::<f64>() {
+                                    if real.fract() == 0.0
+                                        && real >= i64::MIN as f64
+                                        && real < -(i64::MIN as f64)
+                                    {
+                                        return (real as i64).to_string();
+                                    }
+                                    return format!("{real:?}");
+                                }
+                                value.to_string()
+                            })
+                            .collect();
+                        rows.insert(key, line);
                     }
-                    set.into_iter().collect()
+                    rows.into_values().collect()
                 }
             };
             if let Some(op) = ord_pos {
@@ -27161,8 +27195,8 @@ fn exec_sql_select_with_mode(
                 let ord_spec = stmt[op + 10..ord_end].trim();
                 let desc = ord_spec.to_ascii_uppercase().ends_with(" DESC");
                 combined.sort_by(|a, b| {
-                    let ka = a.rsplit(sep).next().unwrap_or(a);
-                    let kb = b.rsplit(sep).next().unwrap_or(b);
+                    let ka = a.rsplit(child_sep).next().unwrap_or(a);
+                    let kb = b.rsplit(child_sep).next().unwrap_or(b);
                     let ord = match (ka.parse::<f64>(), kb.parse::<f64>()) {
                         (Ok(na), Ok(nb)) => {
                             na.partial_cmp(&nb).unwrap_or(std::cmp::Ordering::Equal)
@@ -27175,6 +27209,29 @@ fn exec_sql_select_with_mode(
             if let Some(lp) = lim_pos {
                 let (limit, offset) = parse_sql_limit(&stmt[lp + 7..], tables)?;
                 combined = combined.into_iter().skip(offset).take(limit).collect();
+            }
+            if union {
+                let headers = hdr_opt
+                    .unwrap_or_default()
+                    .split(child_sep)
+                    .map(str::to_string)
+                    .collect::<Vec<_>>();
+                let rows = combined
+                    .iter()
+                    .map(|line| line.split(child_sep).map(str::to_string).collect())
+                    .collect::<Vec<_>>();
+                return Ok(format_sql_result_rows(
+                    &headers,
+                    &rows,
+                    None,
+                    mode,
+                    insert_table,
+                    header_mode,
+                    sep,
+                    row_sep,
+                    nullvalue,
+                    widths,
+                ));
             }
             let mut res = String::new();
             if let Some(h) = hdr_opt {

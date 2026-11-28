@@ -20,3 +20,17 @@ it.each([
   }, true);
   expect(book.sheets[0]!.cells[0]!.value).toEqual({ kind: "number", value: expected });
 });
+
+it.each([2, -1, -0.5, 0.5, 1.5])("rejects cumulative payment timing code %s", timing => {
+  const book = recalculateWorkbook({ sheets: [{ id: "s", name: "Loan", cells:
+    ["CUMIPMT", "CUMPRINC"].map((name, row) => ({ row, column: 0,
+      formula: `=${name}(0.1,2,100,1,2,${timing})`, value: { kind: "blank" as const },
+    }))
+  }] }, {
+    signal: new AbortController().signal, own() {}, environment: { env: {}, locale: "C", timezone: "UTC" },
+    limits: { inputBytes: 10000, outputBytes: 10000, cells: 10, sheets: 1, operations: 1000, workbookWork: 10000 },
+  }, true);
+  expect(book.sheets[0]!.cells.map(cell => cell.value)).toEqual([
+    { kind: "error", value: "#NUM!" }, { kind: "error", value: "#NUM!" },
+  ]);
+});

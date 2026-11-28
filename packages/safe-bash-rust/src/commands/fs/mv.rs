@@ -397,7 +397,7 @@ pub(super) fn cmd_mv(
             return err_out(&format!("mv: {e}\n"), 1);
         }
     }
-    let mut destinations = std::collections::HashSet::new();
+    let mut destinations = std::collections::BTreeSet::new();
     for src_raw in sources {
         let (src, disp_target, target) = match paths(src_raw) {
             Ok(paths) => paths,
@@ -433,7 +433,12 @@ pub(super) fn cmd_mv(
                     return Ok(());
                 }
             }
-            if backup_mode != BackupMode::Numbered && destinations.contains(&target) {
+            if backup_mode != BackupMode::Numbered
+                && destinations.contains(&target)
+                && let Some((source, destination)) = inspect_pair()?
+                && source.kind != VfsEntryKind::Directory
+                && destination.kind != VfsEntryKind::Directory
+            {
                 return Err(format!(
                     "will not overwrite just-created {} with {}",
                     shell_quoted_operand(&disp_target),
@@ -519,7 +524,9 @@ pub(super) fn cmd_mv(
                 }
                 return Err(e);
             }
-            destinations.insert(target.clone());
+            if sources.len() > 1 {
+                destinations.insert(target.clone());
+            }
             if verbose {
                 let suffix = backup
                     .as_ref()

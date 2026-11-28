@@ -1369,6 +1369,9 @@ fn read(
         return Err("Workbook must have at least one visible sheet".into());
     }
     let mut remaining = limit;
+    book.external_links = super::model::external_links::read(
+        entries, &relationships, &workbook, directory, &mut remaining,
+    )?;
     if editable && let Some(path) = related(&relationships, directory, "connections") {
         book.connections = Some(xml_mapping_part(
             entries,

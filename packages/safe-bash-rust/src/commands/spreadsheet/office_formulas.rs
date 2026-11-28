@@ -237,6 +237,7 @@ pub(super) enum Expr {
     Value(Value),
     Ref(Reference),
     Range(Reference, Reference),
+    External(usize, String, Reference, Reference),
     Name(usize),
     Local(usize),
     Lambda(Vec<bool>, Arc<Expr>),
@@ -738,17 +739,12 @@ where
             self.space();
             let name = self.word();
             self.reference_or_name(Some("[0]"), name)
-        } else if (self.editor || self.local_tokens.is_some())
+        } else if (self.xlsx || self.editor || self.local_tokens.is_some())
             && !self.r1c1
             && !self.odf
-            && self.source.starts_with(['[', '\''])
-            && let Some((prefix, reference)) =
-                super::xlsx_references::external_reference(self.source)
+            && let Some(external) = self.external_reference()
         {
-            // Retain unresolved external workbook coordinates as a name error,
-            // just as quoted external references, rather than rejecting the edit.
-            self.source = &self.source[prefix + reference.end..];
-            Expr::Value(Value::Error("#NAME?"))
+            external
         } else if (self.xlsx || self.editor)
             && !self.r1c1
             && !self.odf
@@ -2120,6 +2116,9 @@ impl<'a> Calculation<'a> {
                     self.previous_format = self.result_format;
                 }
                 Some(value.clone())
+            }
+            Expr::External(book, sheet, first, last) => {
+                self.external_value(*book, sheet, first, last, pos)
             }
             Expr::Ref(cell) => {
                 if cell.unknown_name {

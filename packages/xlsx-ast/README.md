@@ -5,6 +5,8 @@ resource limits, cancellation and host capabilities. The implementation covers
 worksheet cells, formulas, styles, names, comments and workbook metadata.
 Namespace aliases and extension declarations preserve cell values, shared strings
 and currency formats. Unrecognized worksheets fail before output is written.
+External workbook links retain their sheet names and saved cell caches, so offline
+spreadsheet applications can recalculate dependent formulas after local edits.
 What-if data tables retain their row and column input bindings through XLSX saves
 and recalculate when scenario values change.
 ISO date and time cells retain their values and date arithmetic in both Excel date systems.

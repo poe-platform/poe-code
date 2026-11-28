@@ -1438,7 +1438,7 @@ export function createXlsxStreamWriter(edition: "2006" | "2008"): NonNullable<Co
       workbookRelations.push({ id, type: relationships + "/externalLink", target: "externalLinks/" + filename });
       externalReferences += xml("externalReference", { "r:id": id });
       await add("xl/externalLinks/" + filename, xml("externalLink", { xmlns: namespace, "xmlns:r": relationships },
-        xml("externalBook", { "r:id": "rId1" }, xml("sheetNames", {}, [...link.sheets.values()].map(sheet => xml("sheetName", { val: encodeXlsxString(sheet) })).join("")) + (definitions ? xml("definedNames", {}, definitions) : "") + xml("sheetDataSet", {}))),
+        xml("externalBook", { "r:id": "rId1" }, xml("sheetNames", {}, [...link.sheets.values()].map(sheet => xml("sheetName", { val: encodeXlsxString(sheet) })).join("")) + (definitions ? xml("definedNames", {}, definitions) : "") + externalLinks.cache(target, xml))),
         "application/vnd.openxmlformats-officedocument.spreadsheetml.externalLink+xml");
       await add("xl/externalLinks/_rels/" + filename + ".rels", relationshipXml([
         { id: "rId1", type: relationships + "/externalLinkPath", target, external: true }
@@ -1486,7 +1486,7 @@ export function createXlsxStreamWriter(edition: "2006" | "2008"): NonNullable<Co
       { id: "rId4", type: relationships + "/custom-properties", target: "docProps/custom.xml" }
     ]));
     for (const record of book.unsupportedRecords ?? []) {
-      if (pivots.handled.has(record) || protection.handled.has(record) || record === theme?.record || record === differentialRecord || record === cellMetadata?.record) continue;
+      if (externalLinks.handled.has(record) || pivots.handled.has(record) || protection.handled.has(record) || record === theme?.record || record === differentialRecord || record === cellMetadata?.record) continue;
       const node = metadataNode(record.data, charge);
       const office = "urn:oasis:names:tc:opendocument:xmlns:office:1.0", meta = "urn:oasis:names:tc:opendocument:xmlns:meta:1.0";
       if (record.kind === "document-meta" && node?.namespace === office && node.children.length === 1 &&

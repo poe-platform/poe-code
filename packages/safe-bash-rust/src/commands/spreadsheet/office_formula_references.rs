@@ -56,6 +56,46 @@ impl<'a, S> Parser<'a, S>
 where
     S: Iterator<Item = &'a str> + Clone,
 {
+    pub(super) fn external_reference(&mut self) -> Option<Expr> {
+        let (prefix, token) = super::super::xlsx_references::external_reference(self.source)?;
+        let qualifier = &self.source[..prefix - 1];
+        let qualifier = qualifier
+            .strip_prefix('\'')
+            .and_then(|s| s.strip_suffix('\''))
+            .unwrap_or(qualifier)
+            .replace("''", "'");
+        self.source = &self.source[prefix + token.end..];
+        let Some((book, sheet)) = qualifier.strip_prefix('[').and_then(|s| s.split_once(']'))
+        else {
+            return Some(Expr::Value(Value::Error("#NAME?")));
+        };
+        let Some(book) = book.parse::<usize>().ok().and_then(|n| n.checked_sub(1)) else {
+            return Some(Expr::Value(Value::Error("#NAME?")));
+        };
+        let reference = |address: super::super::xlsx_references::Address| Reference {
+            sheet: Axis {
+                value: 0,
+                relative: false,
+            },
+            row: Axis {
+                value: address.row.0 as i64 - if address.row.1 { 0 } else { self.position.1 },
+                relative: !address.row.1,
+            },
+            column: Axis {
+                value: address.column.0 as i64 - if address.column.1 { 0 } else { self.position.2 },
+                relative: !address.column.1,
+            },
+            unknown_name: false,
+            wrap: false,
+        };
+        Some(Expr::External(
+            book,
+            sheet_key(sheet),
+            reference(token.first),
+            reference(token.last),
+        ))
+    }
+
     pub(super) fn xlsx_reference(&mut self) -> Option<Expr> {
         let token = super::super::xlsx_references::parse(self.source, self.sheets.clone())?;
         if token.unknown && self.source[token.end..].trim_ascii_start().starts_with('(') {
@@ -456,6 +496,56 @@ impl Calculation<'_> {
                 value
             },
         )
+    }
+
+    pub(super) fn external_value(
+        &mut self,
+        book: usize,
+        sheet: &str,
+        first: &Reference,
+        last: &Reference,
+        pos: Coord,
+    ) -> Option<Value> {
+        let Some(cells) = self
+            .book
+            .external_links
+            .get(book)
+            .and_then(|link| link.sheets.get(sheet))
+        else {
+            return Some(Value::Error("#REF!"));
+        };
+        let axis = |axis: Axis, origin: usize, maximum: i64| {
+            let value = axis.value + if axis.relative { origin as i64 } else { 0 };
+            (0..maximum).contains(&value).then_some(value as usize)
+        };
+        let (Some(r1), Some(c1), Some(r2), Some(c2)) = (
+            axis(first.row, pos.1, 1_048_576),
+            axis(first.column, pos.2, 16_384),
+            axis(last.row, pos.1, 1_048_576),
+            axis(last.column, pos.2, 16_384),
+        ) else {
+            return Some(Value::Error("#REF!"));
+        };
+        if r1 == r2 && c1 == c2 {
+            return super::workbook::cached_value(cells.get(&(r1, c1)), &mut self.work);
+        }
+        let (r1, r2, c1, c2) = (r1.min(r2), r1.max(r2), c1.min(c2), c1.max(c2));
+        let count = (r2 - r1 + 1).checked_mul(c2 - c1 + 1)?;
+        self.work = self
+            .work
+            .checked_sub(count.checked_mul(std::mem::size_of::<Value>() + 32)?)?;
+        let mut rows = Vec::with_capacity(r2 - r1 + 1);
+        for row in r1..=r2 {
+            let mut values = Vec::with_capacity(c2 - c1 + 1);
+            for col in c1..=c2 {
+                values.push(super::workbook::cached_value(
+                    cells.get(&(row, col)),
+                    &mut self.work,
+                )?);
+            }
+            rows.push(values);
+        }
+        Some(Value::Matrix(rows))
     }
 
     pub(super) fn range(

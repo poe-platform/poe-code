@@ -23,6 +23,9 @@ pub(super) mod threaded_comments;
 pub use rich_text::TextRun;
 #[path = "xlsx_pivots.rs"]
 mod pivots;
+#[path = "xlsx_external_links.rs"]
+pub(super) mod external_links;
+pub use external_links::ExternalLink;
 #[path = "xlsx_tables.rs"]
 mod tables;
 
@@ -303,6 +306,7 @@ pub enum StringRefSyntax {
 }
 #[derive(Default)]
 pub struct Workbook {
+    pub external_links: Vec<ExternalLink>,
     pub person_list: Option<String>,
     pub revisions: Option<RevisionHistory>,
     // Imported style definitions stay stable; cell edits replace their own style.
@@ -1504,6 +1508,19 @@ pub(in crate::commands) fn write_cells(
     ] {
         add(name.into(), data.to_vec())?;
     }
+    let mut external_references = String::new();
+    for (index, link) in workbook.external_links.iter().enumerate() {
+        let id = index + 1;
+        let rel = rels.len() + 1;
+        rels.push(format!(r#"<Relationship Id="rId{rel}" Type="{REL}/externalLink" Target="externalLinks/externalLink{id}.xml"/>"#));
+        write!(external_references, r#"<externalReference r:id="rId{rel}"/>"#).ok()?;
+        sheet_types.push(format!(r#"<Override PartName="/xl/externalLinks/externalLink{id}.xml" ContentType="application/vnd.openxmlformats-officedocument.spreadsheetml.externalLink+xml"/>"#));
+        add(format!("xl/externalLinks/externalLink{id}.xml"), link.xml.as_bytes().to_vec())?;
+        add(format!("xl/externalLinks/_rels/externalLink{id}.xml.rels"), link.relationships.as_bytes().to_vec())?;
+    }
+    if !external_references.is_empty() {
+        external_references = format!("<externalReferences>{external_references}</externalReferences>");
+    }
     let mut pivot_caches = String::new();
     for (index, _) in workbook.pivots.iter().enumerate() {
         let id = index + 1;
@@ -1523,6 +1540,7 @@ pub(in crate::commands) fn write_cells(
         format!(
             include_str!("xlsx/workbook.xml"),
             nodes = nodes,
+            external_references = external_references,
             active = active,
             pivot_caches = pivot_caches,
             names = names,

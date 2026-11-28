@@ -178,7 +178,7 @@ pub(in crate::commands) fn resolve_pivot_source(
     Ok((first.0, [first.1, first.2, last.1, last.2]))
 }
 
-fn cached_value(value: Option<&CellValue<String>>, work: &mut usize) -> Option<Value> {
+pub(super) fn cached_value(value: Option<&CellValue<String>>, work: &mut usize) -> Option<Value> {
     Some(match value {
         Some(CellValue::Empty) => Value::Empty,
         Some(CellValue::Number(n)) => Value::Number(*n),
@@ -898,7 +898,7 @@ fn depends_on_volatile(
     }
     match expr {
         // LET binding expressions are visited through their containing call.
-        Expr::Value(_) | Expr::Local(_) => Some(false),
+        Expr::Value(_) | Expr::Local(_) | Expr::External(..) => Some(false),
         Expr::Ref(a) | Expr::Range(a, _) => {
             let b = if let Expr::Range(_, b) = expr { b } else { a };
             let Value::Range(a, b) = calc.range(a, b, position, named) else {

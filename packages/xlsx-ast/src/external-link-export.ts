@@ -1,17 +1,28 @@
 import { SsconvertError } from "@poe-code/spreadsheet-engine/contracts";
 import { foldSheetName } from "@poe-code/spreadsheet-ast/case-fold";
-import type { Workbook } from "@poe-code/spreadsheet-ast";
+import type { Workbook, UnsupportedRecord, ImportedValue } from "@poe-code/spreadsheet-ast";
 import { retainedExternalNameDefinitions, externalNameKey, type ExternalBookDefinitions, type ExternalNameDefinition } from "@poe-code/spreadsheet-engine/codecs/external-name-definitions";
 import type { FormulaNode, ParsePosition } from "@poe-code/spreadsheet-engine/formulas/ast";
+import { metadataNode, escapeXlsx, type MetadataNode, type ElementWriter } from "@poe-code/spreadsheet-engine/codecs/xlsx-write-support";
 import { excelGrammar } from "@poe-code/spreadsheet-engine/formulas/conventions";
 import { quoteFormulaString, serializeReference } from "@poe-code/spreadsheet-engine/formulas/serialization";
 
 /** An XLSX link table is ordered independently of workbook relationship IDs. */
 export class XlsxExternalLinkWriter {
   readonly books = new Map<string, { index: number; sheets: Map<string, string>; names: Map<string, { name: string; sheet?: string }>; definitions: ReadonlyMap<string, ExternalNameDefinition> }>();
+  readonly handled = new Set<UnsupportedRecord>();
+  private readonly caches = new Map<string, { record: UnsupportedRecord; node: MetadataNode }>();
   private readonly definitions: Map<string, ExternalBookDefinitions>;
   constructor(book: Workbook, private readonly charge: (amount?: number) => void) {
     this.definitions = retainedExternalNameDefinitions(book, charge);
+    for (const record of book.unsupportedRecords ?? []) {
+      charge();
+      if (record.kind !== "externalLink" || !record.data || typeof record.data !== "object" || Array.isArray(record.data)) continue;
+      const retained = (record.data as Readonly<Record<string, ImportedValue>>).externalNameDefinitions;
+      if (!retained || typeof retained !== "object" || Array.isArray(retained) || !("workbook" in retained) || typeof retained.workbook !== "string") continue;
+      const node = metadataNode(record.data, charge)?.children.find(node => node.name === "externalBook");
+      if (node) this.caches.set(retained.workbook, { record, node });
+    }
   }
   private register(workbook: string, sheets: readonly (string | undefined)[]) {
     this.charge(workbook.length + 1);
@@ -27,6 +38,22 @@ export class XlsxExternalLinkWriter {
     }
     for (const sheet of sheets) if (sheet !== undefined) { this.charge(sheet.length + 1); const key = foldSheetName(sheet); if (!book.sheets.has(key)) book.sheets.set(key, sheet); }
     return book;
+  }
+  cache(target: string, xml: ElementWriter): string {
+    const retained = this.caches.get(target);
+    const render = (node: MetadataNode): string => {
+      this.charge();
+      if (node.namespace !== "http://schemas.openxmlformats.org/spreadsheetml/2006/main" ||
+        Object.keys(node.attributes).some(name => name === "xmlns" || name.includes(":") && name !== "xml:space"))
+        throw new SsconvertError("unsupported-feature", "Unsupported XLSX external cache namespace or relationship");
+      return xml(node.name, node.attributes, escapeXlsx(node.text) + node.children.map(render).join(""));
+    };
+    const cache = retained?.node.children.find(node => node.name === "sheetDataSet");
+    const result = cache ? render(cache) : xml("sheetDataSet");
+    if (retained && retained.node.children.every(node => {
+      this.charge(); return ["sheetNames", "definedNames", "sheetDataSet"].includes(node.name);
+    })) this.handled.add(retained.record);
+    return result;
   }
   reference(node: Extract<FormulaNode, { kind: "reference" }>, position: ParsePosition): string {
     if (node.first.sheet && node.last?.sheet && foldSheetName(node.first.sheet) !== foldSheetName(node.last.sheet)) {

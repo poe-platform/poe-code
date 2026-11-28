@@ -771,6 +771,24 @@ structure!(RevisionHistory {
     last_sheet_id
 });
 
+impl Codec for ExternalLink {
+    fn json(&self) -> Json {
+        object([
+            ("xml", self.xml.json()),
+            ("relationships", self.relationships.json()),
+        ])
+    }
+    fn read(v: &Json) -> Result<Self> {
+        let source = String::read(field(v, "xml")?)?;
+        let relationships = String::read(field(v, "relationships")?)?;
+        let mut work = source
+            .len()
+            .saturating_add(relationships.len())
+            .saturating_mul(32);
+        Self::from_parts(source, relationships, &mut work)
+    }
+}
+
 impl Codec for Workbook {
     fn json(&self) -> Json {
         object([
@@ -785,6 +803,7 @@ impl Codec for Workbook {
             ),
             ("default_style", self.default_style.json()),
             ("revisions", self.revisions.json()),
+            ("external_links", self.external_links.json()),
             ("case_insensitive", self.case_insensitive.json()),
             ("date1904", self.date1904.json()),
             ("precisionAsDisplayed", self.precision_as_displayed.json()),
@@ -837,6 +856,7 @@ impl Codec for Workbook {
                 .transpose()?
                 .unwrap_or_default(),
             default_style: Codec::read(v.get("default_style").unwrap_or(&Json::Null))?,
+            external_links: Codec::read(v.get("external_links").unwrap_or(&Json::Null))?,
             revisions: Codec::read(v.get("revisions").unwrap_or(&Json::Null))?,
             case_insensitive: Codec::read(v.get("case_insensitive").unwrap_or(&Json::Null))?,
             date1904: Codec::read(v.get("date1904").unwrap_or(&Json::Null))?,

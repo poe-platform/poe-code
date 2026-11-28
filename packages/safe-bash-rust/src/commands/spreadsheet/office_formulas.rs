@@ -2780,8 +2780,8 @@ impl<'a> Calculation<'a> {
         }
         let excel_count = name == "COUNT.XLSX";
         let name = if excel_count { "COUNT" } else { name };
-        if name == "SUBTOTAL" {
-            return self.subtotal(args, pos, depth);
+        if matches!(name, "SUBTOTAL" | "AGGREGATE") {
+            return self.subtotal(args, pos, depth, name == "AGGREGATE");
         }
         if matches!(
             name,

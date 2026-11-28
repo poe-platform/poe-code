@@ -34,3 +34,23 @@ it.each(["buffered", "range"])("composes xlsx read/write with %s input", async (
     expect(roundtrip.sheets[0]!.cells.find(cell => cell.row === 1 && cell.column === 0)?.value).toMatchObject({ kind: "number", value: 42 });
   } finally { await engine.dispose(); }
 });
+
+it("recalculates AGGREGATE invoice payments while ignoring pending prices", async () => {
+  const { readFile } = await import("node:fs/promises");
+  const bytes = await readFile(new URL("../../safe-bash-rust/src/commands/spreadsheet/fixtures/aggregate-payments.xlsx", import.meta.url));
+  const engine = createEngine({ formats: [xlsxFormat] });
+  const operation = { signal: new AbortController().signal };
+  const output: Uint8Array[] = [];
+  try {
+    await engine.convert({
+      input: { kind: "stream", filename: "payments.xlsx", source: [bytes] },
+      destination: { kind: "stream", sink: { async write(bytes) { output.push(bytes); } } },
+      exportType: "Gnumeric_Excel:xlsx2", recalc: true
+    }, operation);
+    const book = await engine.readWorkbook({ kind: "stream", filename: "saved.xlsx", source: output }, {}, operation);
+    const run = book.sheets.find(sheet => sheet.name === "Run")!;
+    for (let row = 0; row < 3; row++) {
+      expect(run.cells.find(cell => cell.row === row && cell.column === 1)?.value).toMatchObject({ kind: "number", value: 650 });
+    }
+  } finally { await engine.dispose(); }
+});

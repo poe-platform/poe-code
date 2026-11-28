@@ -111,22 +111,37 @@ export const statisticsFunctions: Readonly<Record<string, FunctionImplementation
   FREQUENCY: (a,h) => { const xs = statisticalNumbers(a[0]!,h), bins = statisticalNumbers(a[1]!,h); if (!Array.isArray(xs)) return xs; if (!Array.isArray(bins)) return bins; statisticalSort(bins,h); const counts = Array.from({length:bins.length + 1}, () => 0); for (const x of xs) { h.tick(); const i = bins.findIndex(b => x <= b); counts[i < 0 ? bins.length : i]!++; } return admitMatrix(counts.map(n => [numericResult(n)]),h); },
   PROB: (a,h) => { const pairs = statisticalPairs(a[0]!,a[1]!,h); if (!Array.isArray(pairs)) return pairs; const [xs,ps] = pairs; if (!xs.length || ps.some(p => p < 0 || p > 1) || Math.abs(sum(ps,h.tick) - 1) > 1e-7) return error('#NUM!'); const lo = numberArg(a,2,h), hi = numberArg(a,3,h,lo); return numericResult(sum(ps.filter((_,i) => xs[i]! >= lo && xs[i]! <= hi),h.tick)); },
 };
-export const subtotalSpecialForm: SpecialForm = (nodes, host) => {
+export function subtotalSpecialForm(aggregate: boolean, nodes: Parameters<SpecialForm>[0], host: FunctionHost): Value {
+  if (aggregate && (nodes.length < 3 || nodes.length > 255)) return error("#VALUE!");
   if (!nodes.length) return error('#NUM!'); const code = host.scalar(host.evaluate(nodes[0]!));
   if (code.kind === 'error') return code;
   const number = numeric(code); if (number === undefined) return error('#VALUE!');
-  const k = Math.trunc(number), name = ['AVERAGE','COUNT','COUNTA','MAX','MIN','PRODUCT','STDEV','STDEVP','SUM','VAR','VARP'][(k > 100 ? k - 100 : k) - 1];
+  let options = 0;
+  if (aggregate) {
+    const value = host.scalar(host.evaluate(nodes[1]!));
+    if (value.kind === 'error') return value;
+    const number = numeric(value);
+    if (number === undefined) return error('#VALUE!');
+    options = Math.trunc(number);
+    if (options < 0 || options > 7) return error('#VALUE!');
+  }
+  const k = Math.trunc(number);
+  if (aggregate && (k < 1 || k > 11)) return error('#VALUE!');
+  const hidden = aggregate ? options % 2 === 1 : k > 100;
+  const ignoreErrors = aggregate && [2, 3, 6, 7].includes(options);
+  const ignoreNested = !aggregate || options < 4;
+  const name = ['AVERAGE','COUNT','COUNTA','MAX','MIN','PRODUCT','STDEV','STDEVP','SUM','VAR','VARP'][(k > 100 ? k - 100 : k) - 1];
   if (!name) return error('#VALUE!');
   const cells: CellValue[] = [];
   const containsSubtotal = (node: FormulaNode): boolean => {
     host.tick();
-    if (node.kind === 'call') return node.name === 'SUBTOTAL' || node.args.some(containsSubtotal);
+    if (node.kind === 'call') return (node.name === 'SUBTOTAL' || node.name === 'AGGREGATE') || node.args.some(containsSubtotal);
     if (node.kind === 'binary') return containsSubtotal(node.left) || containsSubtotal(node.right);
     if (node.kind === 'unary' || node.kind === 'parentheses') return containsSubtotal(node.child);
     if (node.kind === 'array') return node.rows.some(row => row.some(containsSubtotal));
     return false;
   };
-  const append = (cell: CellValue) => { if (cells.length >= host.context.limits.cells) throw new SsconvertError('resource-limit','ssconvert calculation array limit exceeded'); cells.push(cell); };
+  const append = (cell: CellValue) => { if (ignoreErrors && cell.kind === 'error') return; if (cells.length >= host.context.limits.cells) throw new SsconvertError('resource-limit','ssconvert calculation array limit exceeded'); cells.push(cell); };
   const visit = (value: Value): void => {
     if (value.kind === 'set') { for (const child of value.values) visit(child); return; }
     if (value.kind !== 'range') { for (const cell of collect(value,host)) append(cell); return; }
@@ -134,10 +149,10 @@ export const subtotalSpecialForm: SpecialForm = (nodes, host) => {
     if (area > host.context.limits.cells) throw new SsconvertError('resource-limit','ssconvert calculation range limit exceeded');
     for (const sheet of value.sheets) for (let row = value.firstRow; row <= value.lastRow; row++) {
       host.tick();
-      if (k > 100 && sheet.rows?.some(metadata => { host.tick(); return metadata.index === row && metadata.hidden; })) continue;
+      if (hidden && sheet.rows?.some(metadata => { host.tick(); return metadata.index === row && metadata.hidden; })) continue;
       for (let column = value.firstColumn; column <= value.lastColumn; column++) {
         host.tick(); const cell = host.cell(sheet,row,column);
-        if (cell?.formula) {
+        if (ignoreNested && cell?.formula) {
           const parsed = parseExpression(cell.formula,{ maximumDepth: host.context.limits.formulaDepth,position:{sheet:sheet.id,row,column},workbook:host.book,signal:host.context.signal,maximumLength:host.context.limits.inputBytes,maximumNodes:host.context.limits.workbookWork ?? host.context.limits.cells * 32 + host.context.limits.inputBytes});
           if (parsed.ok && containsSubtotal(parsed.document.root)) continue;
         }
@@ -145,9 +160,9 @@ export const subtotalSpecialForm: SpecialForm = (nodes, host) => {
       }
     }
   };
-  for (const node of nodes.slice(1)) visit(host.evaluate(node, true, false, true));
+  for (const node of nodes.slice(aggregate ? 2 : 1)) visit(host.evaluate(node, true, false, true));
   const values: Value[] = [{kind:'matrix',rows:cells.map(cell => [cell])}];
   if (name !== 'PRODUCT' && name !== 'SUM') return statisticalAggregate(name,values,host);
   const xs = statisticalNumbers(values[0]!,host); if (!Array.isArray(xs)) return xs;
   return numericResult(name === 'SUM' ? sum(xs,host.tick) : product(xs));
-};
+}

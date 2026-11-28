@@ -21,8 +21,14 @@ fn nested(expression: &Expr, work: &mut usize) -> Option<bool> {
     Some(false)
 }
 impl Calculation<'_> {
-    pub(super) fn subtotal(&mut self, args: &[Expr], pos: Coord, depth: usize) -> Option<Value> {
-        if !(2..=255).contains(&args.len()) {
+    pub(super) fn subtotal(
+        &mut self,
+        args: &[Expr],
+        pos: Coord,
+        depth: usize,
+        aggregate: bool,
+    ) -> Option<Value> {
+        if !(if aggregate { 3 } else { 2 }..=255).contains(&args.len()) {
             return Some(Value::Error("#VALUE!"));
         }
         let operation = self.eval(&args[0], pos, depth + 1, true)?;
@@ -33,10 +39,33 @@ impl Calculation<'_> {
         let Some(operation) = operation.numeric().map(f64::trunc) else {
             return Some(Value::Error("#VALUE!"));
         };
-        if !(1. ..=11.).contains(&operation) && !(101. ..=111.).contains(&operation) {
+        if !(1. ..=11.).contains(&operation) && (aggregate || !(101. ..=111.).contains(&operation))
+        {
             return Some(Value::Error("#VALUE!"));
         }
-        let hidden = operation > 100.;
+        let options = if aggregate {
+            let value = self.eval(&args[1], pos, depth + 1, true)?;
+            let value = self.scalar(value, pos, depth + 1)?;
+            if let Value::Error(e) | Value::LiteralError(e) = value {
+                return Some(Value::Error(e));
+            }
+            let Some(option) = value.numeric().map(f64::trunc) else {
+                return Some(Value::Error("#VALUE!"));
+            };
+            if !(0. ..=7.).contains(&option) {
+                return Some(Value::Error("#VALUE!"));
+            }
+            option as u8
+        } else {
+            0
+        };
+        let hidden = if aggregate {
+            options % 2 == 1
+        } else {
+            operation > 100.
+        };
+        let ignore_errors = aggregate && matches!(options, 2 | 3 | 6 | 7);
+        let ignore_nested = !aggregate || options < 4;
         let operation = operation as u8 % 100;
         let mut count = 0usize;
         let mut nonempty = 0usize;
@@ -45,7 +74,7 @@ impl Calculation<'_> {
         let mut product = 1.;
         let mut minimum = f64::INFINITY;
         let mut maximum = f64::NEG_INFINITY;
-        for arg in &args[1..] {
+        for arg in &args[if aggregate { 2 } else { 1 }..] {
             let mut pending = vec![self.eval(arg, pos, depth + 1, true)?];
             while let Some(value) = pending.pop() {
                 self.tick(depth)?;
@@ -78,12 +107,16 @@ impl Calculation<'_> {
                     {
                         continue;
                     }
-                    if let Some(expression) = self.expressions.get(&coord)
+                    if ignore_nested
+                        && let Some(expression) = self.expressions.get(&coord)
                         && nested(expression, &mut self.work)?
                     {
                         continue;
                     }
                     let value = self.cell(coord, depth + 1)?;
+                    if ignore_errors && matches!(value, Value::Error(_) | Value::LiteralError(_)) {
+                        continue;
+                    }
                     if !matches!(value, Value::Blank | Value::Empty) {
                         nonempty += 1;
                     }

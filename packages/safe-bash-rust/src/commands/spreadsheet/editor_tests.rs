@@ -3079,3 +3079,79 @@ fn date_epoch_conversion_handles_early_dates_and_rejects_unrepresentable_days() 
     assert!(cell.convert_date_system(false, true, &mut 0).is_err());
     assert_eq!(cell.to_json(), original);
 }
+
+#[test]
+fn aggregate_keeps_approved_invoices_with_pending_prices() {
+    let mut book = Spreadsheet::new();
+    book.edit(
+        &[
+            (0, 0, 0, "400"),
+            (0, 1, 0, "250"),
+            (0, 2, 0, "=NA()"),
+            (0, 0, 1, "=AGGREGATE(9,6,A1:A3)"),
+            (0, 1, 1, "=IFERROR(B1,0)"),
+            (0, 2, 1, "=A1+A2"),
+            (0, 3, 1, "=AGGREGATE(9,4,A1:A3)"),
+        ],
+        50_000_000,
+    )
+    .unwrap();
+    for (amount, expected) in [("400", "650"), ("500", "750")] {
+        book.edit(&[(0, 0, 0, amount)], 50_000_000).unwrap();
+        let bytes = book.export_xlsx(50_000_000).unwrap();
+        let reopened = Spreadsheet::import_xlsx(&bytes, 50_000_000).unwrap();
+        for row in 0..3 {
+            assert_eq!(reopened.display(0, row, 1, 50_000_000).unwrap(), expected);
+        }
+        assert_eq!(reopened.display(0, 3, 1, 50_000_000).unwrap(), "#N/A");
+    }
+}
+
+#[test]
+fn aggregate_invoice_fixture_recalculates_xlsx_caches() {
+    let bytes = include_bytes!("fixtures/aggregate-payments.xlsx");
+    let book = Spreadsheet::import_xlsx(bytes, 50_000_000).unwrap();
+    let bytes = book.export_xlsx(50_000_000).unwrap();
+    let reopened = Spreadsheet::import_xlsx(&bytes, 50_000_000).unwrap();
+    let sheet = reopened
+        .sheets
+        .iter()
+        .position(|s| s.name == "Run")
+        .unwrap();
+    for row in 0..3 {
+        assert_eq!(reopened.display(sheet, row, 1, 50_000_000).unwrap(), "650");
+    }
+}
+
+#[test]
+fn aggregate_options_control_hidden_errors_and_nested_totals() {
+    let mut book = Spreadsheet::new();
+    book.sheets[0].rows.insert(
+        1,
+        super::Axis {
+            hidden: true,
+            ..Default::default()
+        },
+    );
+    book.edit(
+        &[
+            (0, 0, 0, "400"),
+            (0, 1, 0, "250"),
+            (0, 2, 0, "=NA()"),
+            (0, 3, 0, "=SUBTOTAL(9,A1:A2)"),
+        ],
+        50_000_000,
+    )
+    .unwrap();
+    for (option, expected) in ["#N/A", "#N/A", "650", "400", "#N/A", "#N/A", "1300", "1050"]
+        .iter()
+        .enumerate()
+    {
+        book.edit(
+            &[(0, 0, 1, &format!("=AGGREGATE(9,{option},A1:A4)"))],
+            50_000_000,
+        )
+        .unwrap();
+        assert_eq!(book.display(0, 0, 1, 50_000_000).unwrap(), *expected);
+    }
+}

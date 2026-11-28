@@ -41985,6 +41985,24 @@ fn render_pandoc_rst(blocks: &[PandocBlock]) -> Result<String, &'static str> {
                 ));
             }
             PandocBlock::Para(nodes) | PandocBlock::Plain(nodes) => parts.push(inlines(nodes)?),
+            PandocBlock::Table(table) => {
+                let mut text = format!(".. list-table::\n   :header-rows: {}\n", table.head.len());
+                for row in table.head.iter().chain(&table.body) {
+                    for (column, cell) in row.iter().enumerate() {
+                        if cell.span != (1, 1) {
+                            return Err("E_UNSUPPORTED_FEATURE: RST table cell spans\n");
+                        }
+                        let content = render_pandoc_rst(&cell.blocks)?;
+                        text.push_str(if column == 0 {
+                            "\n   * - "
+                        } else {
+                            "\n     - "
+                        });
+                        text.push_str(&content.trim_end_matches('\n').replace('\n', "\n       "));
+                    }
+                }
+                parts.push(text);
+            }
             _ if pandoc_inlines::blocks_have_scripts(std::slice::from_ref(block)) => {
                 return Err("E_UNSUPPORTED_FEATURE: RST scripts in unsupported block container\n");
             }
@@ -47232,6 +47250,30 @@ fn cmd_csvpy(args: &[String], stdin: &str, cwd: &str, fs: &dyn SafeBashFs) -> Bu
 mod tests {
     use super::*;
     use crate::vfs::MemoryVfs;
+
+    #[test]
+    fn rst_table_preserves_multiple_cell_blocks_and_rejects_spans() {
+        let mut table = pandoc_table::Table::simple(
+            vec!["Item".into()],
+            vec![vec!["North".into()]],
+            None,
+            None,
+            false,
+        )
+        .unwrap();
+        table.body[0][0]
+            .blocks
+            .push(PandocBlock::Para(vec![PandocInline::Text("South".into())]));
+        assert_eq!(
+            render_pandoc_rst(&[PandocBlock::Table(table.clone())]).unwrap(),
+            ".. list-table::\n   :header-rows: 1\n\n   * - Item\n   * - North\n       \n       South\n"
+        );
+        table.body[0][0].span = (2, 1);
+        assert_eq!(
+            render_pandoc_rst(&[PandocBlock::Table(table)]),
+            Err("E_UNSUPPORTED_FEATURE: RST table cell spans\n")
+        );
+    }
 
     #[test]
     fn html_entity_rules_do_not_change_xml_decoding() {

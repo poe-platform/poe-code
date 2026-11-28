@@ -1,3 +1,4 @@
+import {encodeSqlText} from "./text-bytes.js";
 import {yieldTurn} from "safe-bash-contracts/yield";
 import {resolvePath} from '@poe-code/safe-fs/core';
 import {FsError, type CommandContext, type FileStaging} from 'safe-bash-contracts';
@@ -6,7 +7,6 @@ import {openFileOutput} from 'safe-bash-contracts/filesystem-output';
 import type {SqlValue} from './engine.js';
 
 export async function* encodeOutput(parts: Iterable<string> | AsyncIterable<string>, signal?: AbortSignal): AsyncGenerator<Uint8Array> {
-  const encoder = new TextEncoder();
   let high = '', steps = 0;
   for await (const part of parts) {
     signal?.throwIfAborted();
@@ -15,10 +15,10 @@ export async function* encodeOutput(parts: Iterable<string> | AsyncIterable<stri
       let value = high + part.slice(offset, offset + 4096); high = '';
       const last = value.charCodeAt(value.length - 1);
       if (last >= 0xd800 && last <= 0xdbff) { high = value.at(-1)!; value = value.slice(0, -1); }
-      if (value) yield encoder.encode(value);
+      if (value) yield encodeSqlText(value);
     }
   }
-  if (high) yield encoder.encode(high);
+  if (high) yield encodeSqlText(high);
 }
 
 export function* sqlQuoteParts(value: SqlValue, newlines = true): Generator<string> {

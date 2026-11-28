@@ -1,5 +1,6 @@
 import {formatQueryParts, type QueryOutputOptions} from "./query-output.js";
 import {encodeOutput, formatSqlQuote, publishSqliteOutput, sqlQuoteParts} from "./stream-output.js";
+import {decodeSqlText, encodeSqlText} from "./text-bytes.js";
 import { CsvRows } from "./csv-rows.js";
 import { retainInput } from "./retained-input.js";
 import { readFileStream } from "safe-bash-contracts/filesystem";
@@ -365,46 +366,72 @@ function normalizeInjectedEngine(raw: InjectableSqliteEngine): SqliteEngineInsta
 }
 
 function splitDotCommandArgs(line: string): string[] {
+  const bytes = encodeSqlText(line);
   const args: string[] = [];
+  const isSpace = (byte: number) => byte === 32 || (byte >= 9 && byte <= 13);
+  let end = bytes.indexOf(0);
+  if (end < 0) end = bytes.length;
+  while (end > 0 && isSpace(bytes[end - 1]!)) end--;
+  if (bytes[end - 1] === 59) {
+    end--;
+    while (end > 0 && isSpace(bytes[end - 1]!)) end--;
+  }
   let i = 0;
-  while (i < line.length) {
-    while (i < line.length && /\s/.test(line[i]!)) {
-      i += 1;
+  while (i < end) {
+    while (i < end && isSpace(bytes[i]!)) i++;
+    if (i === end) break;
+    const quote = bytes[i] === 34 || bytes[i] === 39 ? bytes[i++]! : 0;
+    const start = i;
+    while (i < end && (quote ? bytes[i] !== quote : !isSpace(bytes[i]!))) {
+      if (quote === 34 && bytes[i] === 92 && i + 1 < end) i++;
+      i++;
     }
-    if (i >= line.length) {
-      break;
-    }
-    const ch = line[i]!;
-    if (ch === '"' || ch === "'") {
-      const q = ch;
-      i += 1;
-      let val = "";
-      while (i < line.length && line[i] !== q) {
-        if (line[i] === "\\" && i + 1 < line.length) {
-          const next = line[i + 1]!;
-          if (next === "n") {
-            val += "\n";
-          } else if (next === "t") {
-            val += "\t";
-          } else {
-            val += next;
+    const stop = i;
+    if (i < end) i++;
+    let written = start;
+    for (let read = start; read < stop; read++) {
+      let byte = bytes[read]!;
+      // Only double quotes resolve escapes, and numeric escapes are raw bytes.
+      if (quote === 34 && byte === 92 && read + 1 < stop) {
+        byte = bytes[++read]!;
+        switch (byte) {
+          case 97: byte = 7; break;  // a
+          case 98: byte = 8; break;  // b
+          case 116: byte = 9; break; // t
+          case 110: byte = 10; break; // n
+          case 118: byte = 11; break; // v
+          case 102: byte = 12; break; // f
+          case 114: byte = 13; break; // r
+          case 120: { // x: at most two hex digits; no digits resolves to NUL.
+            byte = 0;
+            for (let count = 0; count < 2 && read + 1 < stop; count++) {
+              const next = bytes[read + 1]!;
+              const digit = next >= 48 && next <= 57 ? next - 48
+                : next >= 65 && next <= 70 ? next - 55
+                : next >= 97 && next <= 102 ? next - 87 : -1;
+              if (digit < 0) break;
+              byte = byte * 16 + digit;
+              read++;
+            }
+            break;
           }
-          i += 2;
-          continue;
+          default:
+            if (byte >= 48 && byte <= 55) {
+              byte -= 48;
+              for (let count = 1; count < 3 && read + 1 < stop; count++) {
+                const next = bytes[read + 1]!;
+                if (next < 48 || next > 55) break;
+                byte = (byte * 8 + next - 48) & 255;
+                read++;
+              }
+            }
         }
-        val += line[i]!;
-        i += 1;
       }
-      i += 1;
-      args.push(val);
-    } else {
-      let val = "";
-      while (i < line.length && !/\s/.test(line[i]!)) {
-        val += line[i]!;
-        i += 1;
-      }
-      args.push(val);
+      bytes[written++] = byte;
     }
+    const value = bytes.subarray(start, written);
+    const nul = value.indexOf(0);
+    args.push(decodeSqlText(nul < 0 ? value : value.subarray(0, nul)));
   }
   return args;
 }
@@ -1383,7 +1410,7 @@ export function createSqlite3Command(options: Sqlite3CommandsOptions = {}): Comm
         const trimmed = line.trim();
         if (sqlBuffer.length === 0 && trimmed.startsWith(".") && !/^\.\d/.test(trimmed)) {
           try {
-            await executeDotCommand(trimmed);
+            await executeDotCommand(line);
           } catch (err) {
             context.signal.throwIfAborted();
             const msg = err instanceof Error ? err.message : String(err);
@@ -1947,7 +1974,7 @@ export function evalSyncSqlite3(
       for (const line of lines) {
         const trimmed = line.trim();
         if (sqlBuffer.length === 0 && trimmed.startsWith(".") && !/^\.\d/.test(trimmed)) {
-          if (!executeDotCommandSync(trimmed)) return false;
+          if (!executeDotCommandSync(line)) return false;
           if (state.exitRequested) return true;
         } else {
           sqlBuffer.push(line);
@@ -1985,7 +2012,8 @@ export function evalSyncSqlite3(
       }
     }
 
-    if (state.exitCode !== 0 || out.includes("\0")) return undefined;
+    // The string-only fast path cannot return invalid UTF-8 bytes losslessly.
+    if (state.exitCode !== 0 || out.includes("\0") || /[\udc80-\udcff]/u.test(out)) return undefined;
     for (const save of pendingSaves) {
       if (!save.file || save.file.endsWith("/") || save.file.endsWith("/.") || save.file.includes("/./") || /(?:^|\/)\.\.(?:\/|$)/u.test(save.file)) return undefined;
     }

@@ -178,9 +178,9 @@ test('bulk import ending in a rejected row reports zero changes', async () => {
 });
 
 for (const [setup, content, expected] of [
-  ['.separator , ;', 'a,b;c,d;', '61|62\n63|64\n'],
-  ['.separator , ;', '"a;b","c";d,e;', '613B62|63\n64|65\n'],
-  ['.separator , ;', 'a,b\nc;d,e;', '61|620A63\n64|65\n'],
+  ['.separator , ";"', 'a,b;c,d;', '61|62\n63|64\n'],
+  ['.separator , ";"', '"a;b","c";d,e;', '613B62|63\n64|65\n'],
+  ['.separator , ";"', 'a,b\nc;d,e;', '61|620A63\n64|65\n'],
   ['.mode csv', 'a,b\r\nc,d\n', '61|62\n63|64\n']
 ]) {
   test(`import row separators: ${JSON.stringify(content)}`, async () => {

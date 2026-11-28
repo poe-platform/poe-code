@@ -3,6 +3,9 @@
 #![allow(clippy::excessive_precision)]
 #[path = "spreadsheet/chart.rs"]
 pub mod chart;
+#[path = "spreadsheet/drawings.rs"]
+mod drawings;
+pub use drawings::WorksheetDrawing;
 #[path = "spreadsheet/delimited.rs"]
 mod delimited;
 pub use delimited::delimited as parse_delimited;

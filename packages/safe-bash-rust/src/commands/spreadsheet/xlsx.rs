@@ -294,6 +294,8 @@ pub struct Workbook {
     pub name_uses: Vec<(usize, usize)>,
     pub tables: Vec<Table>,
     pub pivots: BTreeMap<String, super::pivot::PivotTable>,
+    pub drawings: BTreeMap<usize, super::WorksheetDrawing>,
+    pub theme: Option<String>,
     pub conditional_formats: Vec<super::conditional::ConditionalFormat>,
     pub formula_origins: BTreeMap<(usize, usize, usize), (usize, usize, usize)>,
     // Microsoft ODS cell arrays bypass Calc's shared-string pool.
@@ -376,6 +378,7 @@ pub(in crate::commands) fn write_cells(
     workbook: &Workbook,
     limit: usize,
     spills: Option<&super::formulas::SpillCache>,
+    drawings: &BTreeMap<usize, super::WorksheetDrawing>,
 ) -> Option<Vec<u8>> {
     let active = sheets.iter().position(|s| s.state == "visible")?;
     if sheets.iter().any(|s| {
@@ -537,6 +540,30 @@ pub(in crate::commands) fn write_cells(
         ] {
             table_types.push(format!(r#"<Override PartName="/xl/{path}.xml" ContentType="application/vnd.openxmlformats-officedocument.spreadsheetml.{kind}+xml"/>"#));
         }
+    }
+    let mut chart_id = 0;
+    for (&sheet, drawing) in drawings {
+        if sheet >= sheets.len() {
+            return None;
+        }
+        drawing.validate(&mut work).ok()?;
+        let number = sheet + 1;
+        add(
+            format!("xl/drawings/drawing{number}.xml"),
+            drawing.xml.as_bytes().to_vec(),
+        )?;
+        table_types.push(format!(r#"<Override PartName="/xl/drawings/drawing{number}.xml" ContentType="application/vnd.openxmlformats-officedocument.drawing+xml"/>"#));
+        let mut relationships = String::new();
+        for (id, chart) in &drawing.charts {
+            chart_id += 1;
+            add(
+                format!("xl/charts/chart{chart_id}.xml"),
+                chart.as_bytes().to_vec(),
+            )?;
+            write!(relationships,r#"<Relationship Id="{}" Type="{REL}/chart" Target="../charts/chart{chart_id}.xml"/>"#,crate::commands::structured::xml::Escaping::Unicode.escape(id, true)).ok()?;
+            table_types.push(format!(r#"<Override PartName="/xl/charts/chart{chart_id}.xml" ContentType="application/vnd.openxmlformats-officedocument.drawingml.chart+xml"/>"#));
+        }
+        add(format!("xl/drawings/_rels/drawing{number}.xml.rels"),format!(r#"{XML}<Relationships xmlns="http://schemas.openxmlformats.org/package/2006/relationships">{relationships}</Relationships>"#).into_bytes())?;
     }
     let mut rels = vec![];
     let mut nodes = String::new();
@@ -1090,6 +1117,10 @@ pub(in crate::commands) fn write_cells(
                 &mut work,
             )?);
         }
+        if drawings.contains_key(&idx) {
+            let number = idx + 1;
+            write!(sheet_rels,r#"<Relationship Id="chartDrawing" Type="{REL}/drawing" Target="../drawings/drawing{number}.xml"/>"#).ok()?;
+        }
         let file = format!(
             include_str!("xlsx/worksheet.xml"),
             hyperlinks = hyperlinks,
@@ -1131,11 +1162,19 @@ pub(in crate::commands) fn write_cells(
             filter = filter,
             tables = table_parts,
             header = header,
-            drawing = if sh.comments.is_empty() {
-                ""
-            } else {
-                r#"<legacyDrawing r:id="rId2"/>"#
-            }
+            drawing = format!(
+                "{}{}",
+                if drawings.contains_key(&idx) {
+                    r#"<drawing r:id="chartDrawing"/>"#
+                } else {
+                    ""
+                },
+                if sh.comments.is_empty() {
+                    ""
+                } else {
+                    r#"<legacyDrawing r:id="rId2"/>"#
+                }
+            )
         );
         let n = idx + 1;
         if !sh.comments.is_empty() {
@@ -1223,6 +1262,14 @@ pub(in crate::commands) fn write_cells(
         )?
         .into_bytes(),
     )?;
+    if let Some(theme) = &workbook.theme {
+        add("xl/theme/theme1.xml".into(), theme.as_bytes().to_vec())?;
+        rels.push(format!(
+            r#"<Relationship Id="rId{}" Type="{REL}/theme" Target="theme/theme1.xml"/>"#,
+            rels.len() + 1
+        ));
+        table_types.push(r#"<Override PartName="/xl/theme/theme1.xml" ContentType="application/vnd.openxmlformats-officedocument.theme+xml"/>"#.into());
+    }
     for (name, data) in [
         (
             "docProps/app.xml",

@@ -37,15 +37,35 @@ impl Spreadsheet {
                 maximum_size.floor()
             ));
         }
-        count
+        let cost = count
             .checked_mul(std::mem::size_of::<Axis>() + 128)
             .filter(|&work| work <= limit)
             .ok_or("Size edit exceeds its work limit")?;
+        let mut work = limit - cost;
+        let sheet_index = sheet;
+        let drawing = self.options.drawings.get_mut(&sheet);
         let sheet = self.sheets.get_mut(sheet).ok_or("Sheet no longer exists")?;
+        let default = if columns {
+            sheet.default_column_width.unwrap_or(48.)
+        } else {
+            sheet.default_row_height.unwrap_or(12.75)
+        };
         let axes = if columns {
             &mut sheet.columns
         } else {
             &mut sheet.rows
+        };
+        let previous = if drawing.is_some() {
+            work = work
+                .checked_sub(
+                    axes.len()
+                        .checked_mul(std::mem::size_of::<Axis>() + 128)
+                        .ok_or("Chart sizing exceeds limit")?,
+                )
+                .ok_or("Chart sizing exceeds limit")?;
+            Some(axes.clone())
+        } else {
+            None
         };
         for index in start..end {
             if let Some(pixels) = pixels {
@@ -55,6 +75,23 @@ impl Spreadsheet {
                 if *axis == Axis::default() {
                     axes.remove(&index);
                 }
+            }
+        }
+        if let (Some(drawing), Some(previous)) = (drawing, previous) {
+            if let Err(error) = drawing.edit_axis(
+                super::editor_structure::AxisEdit {
+                    sheet: sheet_index,
+                    columns,
+                    start,
+                    delta: 0,
+                },
+                &previous,
+                axes,
+                default,
+                &mut work,
+            ) {
+                *axes = previous;
+                return Err(error);
             }
         }
         Ok(())

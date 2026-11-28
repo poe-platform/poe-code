@@ -103,6 +103,14 @@ impl Spreadsheet {
                 rewrite(source)?;
             }
         }
+        let mut drawing_work = limit / 4;
+        for drawing in next.options.drawings.values_mut() {
+            drawing.rewrite(&mut drawing_work, |source| {
+                let mut source = source.to_owned();
+                rewrite(&mut source)?;
+                Ok(source)
+            })?;
+        }
         next.options.tables[index].name = name.into();
         next.spills = super::formulas::cache(&mut next.sheets, &next.options, None, work, true)
             .ok_or("Table rename exceeds its calculation limit")?;
@@ -294,6 +302,13 @@ impl Spreadsheet {
                 }
             }
         }
+        let mut drawing_work = limit / 4;
+        for (&sheet, drawing) in &mut next.options.drawings {
+            drawing.rewrite(&mut drawing_work, |source| {
+                Ok(rewrite(source, None, (sheet, 0, 0), (0, 0), false, false)?
+                    .unwrap_or_else(|| source.to_owned()))
+            })?;
+        }
         for position in origins {
             next.options.formula_origins.remove(&position);
         }
@@ -468,6 +483,7 @@ impl Spreadsheet {
             .into_iter()
             .map(|(s, r, c, cell)| ((s, r, c), cell))
             .collect();
+        let mut drawing_work = limit / 4;
         for (index, table) in self.options.tables.iter().enumerate() {
             if !table.header
                 || !edits.keys().any(|&(s, r, c)| {
@@ -599,6 +615,13 @@ impl Spreadsheet {
                 for source in rule.rule.formulas_mut() {
                     rewrite(source, (rule.sheet, r, c))?;
                 }
+            }
+            for (&sheet, drawing) in &mut next.options.drawings {
+                drawing.rewrite(&mut drawing_work, |source| {
+                    let mut source = source.to_owned();
+                    rewrite(&mut source, (sheet, 0, 0))?;
+                    Ok(source)
+                })?;
             }
             for name in &mut next.options.names {
                 let pos = (

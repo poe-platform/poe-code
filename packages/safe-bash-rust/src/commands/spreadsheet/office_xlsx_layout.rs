@@ -759,29 +759,16 @@ pub(super) fn retain(
                 .and_then(|relation| attr(relation, "Target"))
                 .ok_or_else(unsupported)?;
             let target = crate::vfs::resolve_posix_path(&format!("/{directory}"), target);
-            let bytes = entries
-                .get(target.trim_start_matches('/'))
-                .ok_or_else(unsupported)?;
-            imported.remaining = imported
-                .remaining
-                .checked_sub(bytes.len().checked_mul(16).ok_or(LIMIT)?)
-                .ok_or(LIMIT)?;
-            let drawing_nodes = load(entries, &target)?;
-            let root = drawing_nodes.iter().find_map(|node| match node {
-                xml::Node::Element(element) => Some(element),
-                _ => None,
-            });
-            // Google Sheets emits empty drawing parts even without any objects.
-            if !root.is_some_and(|root| {
-                root.tag.rsplit(':').next() == Some("wsDr")
-                    && !root
-                        .children
-                        .iter()
-                        .any(|n| matches!(n, xml::Node::Element(_)))
-            }) {
-                return Err(unsupported());
+            let definition =
+                super::super::drawings::import(entries, &target, &mut imported.remaining)
+                    .map_err(|error| format!("Worksheet drawings: {error}"))?;
+            if !definition.charts.is_empty()
+                && imported.book.drawings.insert(index, definition).is_some()
+            {
+                return Err("Multiple worksheet drawings parts".into());
             }
         }
+
         for relation in elements(&rels, "Relationship") {
             if attr(relation, "TargetMode") == Some("External") {
                 continue;
@@ -933,6 +920,15 @@ pub(super) fn retain(
                 }
             }
         }
+    }
+    if !imported.book.drawings.is_empty()
+        && let Some(path) = &imported.theme_path
+    {
+        imported.book.theme = Some(super::super::drawings::import_theme(
+            entries,
+            path,
+            &mut imported.remaining,
+        )?);
     }
     Ok(())
 }

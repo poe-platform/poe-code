@@ -722,6 +722,15 @@ impl Codec for Workbook {
             ("name_dependencies", self.name_dependencies.json()),
             ("name_uses", self.name_uses.json()),
             ("tables", self.tables.json()),
+            ("theme", self.theme.json()),
+            (
+                "drawings",
+                if self.drawings.is_empty() {
+                    Json::Null
+                } else {
+                    self.drawings.json()
+                },
+            ),
             (
                 "pivots",
                 if self.pivots.is_empty() {
@@ -761,6 +770,12 @@ impl Codec for Workbook {
             name_dependencies: Codec::read(v.get("name_dependencies").unwrap_or(&Json::Null))?,
             name_uses: Codec::read(v.get("name_uses").unwrap_or(&Json::Null))?,
             tables: Codec::read(v.get("tables").unwrap_or(&Json::Null))?,
+            theme: Codec::read(v.get("theme").unwrap_or(&Json::Null))?,
+            drawings: v
+                .get("drawings")
+                .map(BTreeMap::read)
+                .transpose()?
+                .unwrap_or_default(),
             pivots: v
                 .get("pivots")
                 .map(BTreeMap::read)
@@ -779,6 +794,7 @@ impl Codec for Workbook {
         })
     }
 }
+structure!(super::WorksheetDrawing { xml, charts });
 structure!(ConditionalFormat {
     sheet,
     ranges,
@@ -1365,6 +1381,7 @@ impl Spreadsheet {
         }
         book.validate_conditional_formats(&book.options.conditional_formats, &mut work)?;
         book.validate_pivots(&mut work)?;
+        book.validate_drawings(&mut work)?;
         let mut table_names = BTreeSet::new();
         if book.options.tables.iter().any(|t| {
             let mut columns = BTreeSet::new();

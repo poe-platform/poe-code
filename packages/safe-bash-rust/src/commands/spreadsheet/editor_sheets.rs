@@ -52,6 +52,12 @@ impl Spreadsheet {
         let mut next = self.with_sheet_references(sheet, None, limit)?;
         next.sheets.remove(sheet);
         let shift = |s: usize| (s != sheet).then(|| s - usize::from(s > sheet));
+        next.options.drawings = next
+            .options
+            .drawings
+            .into_iter()
+            .filter_map(|(index, drawing)| shift(index).map(|index| (index, drawing)))
+            .collect();
         next.options.pivots.retain(|_, pivot| {
             let Some(destination) = shift(pivot.sheet) else {
                 return false;
@@ -321,6 +327,15 @@ impl Spreadsheet {
                     *source = rewrite(source, None, sheet, (0, 0), false)?;
                 }
             }
+        }
+        let mut drawing_work = limit / 4;
+        for (&sheet, drawing) in &mut next.options.drawings {
+            if replacement.is_none() && sheet == changed {
+                continue;
+            }
+            drawing.rewrite(&mut drawing_work, |source| {
+                rewrite(source, None, sheet, (0, 0), false)
+            })?;
         }
         next.options.formula_origins.clear();
         Ok(next)

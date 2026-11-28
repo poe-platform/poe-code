@@ -384,6 +384,12 @@ impl Spreadsheet {
                 }
             }
         }
+        let mut drawing_work = limit / 4;
+        for (&sheet, drawing) in &mut next.options.drawings {
+            drawing.rewrite(&mut drawing_work, |source| {
+                rewrite(source, None, (sheet, 0, 0), (0, 0), false)
+            })?;
+        }
         for rule in &mut next.options.conditional_formats {
             let old_anchor = rule
                 .anchor()
@@ -737,6 +743,25 @@ impl Spreadsheet {
                     next.fill_table_columns(index, first, end - 1, None, true, &mut work)?;
                 }
             }
+        }
+        if let Some(drawing) = next.options.drawings.get_mut(&sheet) {
+            let before = &self.sheets[sheet];
+            let after = &next.sheets[sheet];
+            drawing.edit_axis(
+                edit,
+                if columns {
+                    &before.columns
+                } else {
+                    &before.rows
+                },
+                if columns { &after.columns } else { &after.rows },
+                if columns {
+                    before.default_column_width.unwrap_or(48.)
+                } else {
+                    before.default_row_height.unwrap_or(12.75)
+                },
+                &mut work,
+            )?;
         }
         next.edit_pivots(edit)?;
         next.validate_pivots(&mut work)?;

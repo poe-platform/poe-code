@@ -746,12 +746,14 @@ impl Spreadsheet {
     pub fn export_xlsx(&self, limit: usize) -> Result<Vec<u8>, String> {
         let mut limit = limit;
         self.validate_conditional_formats(&self.options.conditional_formats, &mut limit)?;
+        let drawings = self.xlsx_drawings(&mut limit)?;
         model::write_cells(
             model::Dialect::LibreOffice,
             &self.sheets,
             &self.options,
             limit,
             Some(&self.spills),
+            &drawings,
         )
         .ok_or_else(|| "Workbook exceeds XLSX output limit".into())
     }

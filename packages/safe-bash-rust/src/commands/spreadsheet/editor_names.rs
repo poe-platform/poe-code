@@ -228,6 +228,14 @@ impl Spreadsheet {
                     )?;
                 }
             }
+            let mut drawing_work = limit / 4;
+            for (&sheet, drawing) in &mut next.options.drawings {
+                drawing.rewrite(&mut drawing_work, |source| {
+                    let mut source = source.to_owned();
+                    rewrite(&mut source, (sheet, 0, 0), Some(sheet), None)?;
+                    Ok(source)
+                })?;
+            }
         }
         next.options.name_dependencies.clear();
         next.options.name_uses.clear();

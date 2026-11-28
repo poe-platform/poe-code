@@ -26,7 +26,7 @@ it.each<[string, CellValue]>([
   ['=ISODD("\t3suffix")', b(true)], ['=ISODD("3 suffix")', b(true)],
   ['=ISODD("+ 3")', b(false)], ['=ISODD("0x3")', b(false)],
   ["=ISODD(-3.9)", b(true)], ["=ISEVEN(-2.9)", b(true)],
-  ["=N(A1)", e("#NUM!")], ["=N(TRUE)", n(1)], ["=N(FALSE)", n(0)],
+  ["=N(A1)", n(0)], ["=N(TRUE)", n(1)], ["=N(FALSE)", n(0)],
   ['=N("word")', n(0)], ['=N("25%")', n(0)], ["=N(1/0)", e("#DIV/0!")],
   ["=TYPE(A1)", n(1)], ["=TYPE({1,2})", n(64)], ["=TYPE(1/0)", n(16)],
   ["=TYPE(TRUE)", n(4)], ["=TYPE()", e("#N/A")], ["=TYPE(1,2)", e("#N/A")],
@@ -72,4 +72,20 @@ it("CELL address and coord omit the sheet name even for remote references", () =
     { id: "remote", name: "Remote Sheet", cells: [] }
   ] };
   expect(recalculateWorkbook(book, context).sheets[0]!.cells.map(cell => cell.value)).toEqual([s("$B$3"), s("$B$3")]);
+});
+
+// N follows Excel value types, even when text looks like a number or boolean.
+it.each<[CellValue, CellValue]>([
+  [s("60240"), n(0)], [s("10"), n(0)], [s("25%"), n(0)],
+  [s("TRUE"), n(0)], [s("FALSE"), n(0)], [s(""), n(0)],
+  [{ kind: "byte-string", value: "ff" }, n(0)],
+  [n(4250), n(4250)], [n(-2.5), n(-2.5)],
+  [b(true), n(1)], [b(false), n(0)], [{ kind: "blank" }, n(0)],
+  [e("#N/A"), e("#N/A")], [e("#DIV/0!"), e("#DIV/0!")]
+])("N preserves the type of referenced value %j", (value, expected) => {
+  expect(calculate("=N(A1)", [{ row: 0, column: 0, value }])).toEqual(expected);
+});
+
+it("N does not parse text returned by another formula", () => {
+  expect(calculate('=N(IF(TRUE,"60240",4250))')).toEqual(n(0));
 });

@@ -116,9 +116,8 @@ export const infoFunctions: Readonly<Record<string, FunctionImplementation>> = {
   },
   N: (args, host) => {
     const value = scalarArg(args, 0, host);
-    if (value.kind === "byte-string" || value.kind === "string") return numericResult(0);
-    if (value.kind === "number" || value.kind === "boolean") return numericResult(numeric(value)!);
-    return error("#NUM!");
+    if (value.kind === "number" || value.kind === "error") return value;
+    return numericResult(value.kind === "boolean" && value.value ? 1 : 0);
   },
   TYPE: args => {
     const value = args[0];

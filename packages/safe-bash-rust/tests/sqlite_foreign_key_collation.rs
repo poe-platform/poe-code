@@ -4,6 +4,8 @@ use safe_bash_rust::Shell;
 fn sqlite_foreign_keys_use_parent_collation_after_reopening() {
     for (parent_type, child_type, parent, child, valid) in [
         ("TEXT COLLATE NOCASE", "TEXT", "'North'", "'north'", true),
+        ("TEXT COLLATE RTRIM", "TEXT", "'x '", "'x'", true),
+        ("TEXT COLLATE RTRIM", "TEXT", "'x'", "'x'||char(9)", false),
         (
             "TEXT COLLATE NOCASE",
             "TEXT COLLATE BINARY",

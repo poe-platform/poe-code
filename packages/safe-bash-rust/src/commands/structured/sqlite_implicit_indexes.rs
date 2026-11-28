@@ -110,14 +110,15 @@ pub(super) fn implicit_index_terms(
             .map(|term| {
                 let (expr, _, _) = parse_sql_order_term(term);
                 let (expr, collation) = split_sql_collation(expr)
-                    .map_or((expr, None), |(expr, nocase)| (expr, Some(nocase)));
+                    .map_or((expr, None), |(expr, collation)| (expr, Some(collation)));
                 let column = find_sql_col(&table.columns, expr);
-                let nocase = collation.unwrap_or_else(|| {
+                let collation = collation.unwrap_or_else(|| {
                     column
                         .and_then(|i| table.metadata.get(i))
-                        .is_some_and(|m| m.nocase)
+                        .map(|m| m.collation)
+                        .unwrap_or_default()
                 });
-                (column, nocase)
+                (column, collation)
             })
             .collect();
         if let Some(index) = keys.iter().position(|existing| existing == &key) {

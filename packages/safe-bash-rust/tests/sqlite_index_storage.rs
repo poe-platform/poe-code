@@ -251,3 +251,124 @@ for _,name,_,origin,_ in c.execute('PRAGMA index_list(t)').fetchall():
         );
     }
 }
+
+#[test]
+fn unrelated_write_preserves_rtrim_index_matches_and_rowid_ties() {
+    let pristine = python(
+        r#"
+import sqlite3,sys
+c=sqlite3.connect(':memory:')
+c.executescript("CREATE TABLE s(id INTEGER PRIMARY KEY,k TEXT); INSERT INTO s VALUES(1,'x '),(2,'x'||char(9)),(3,'x'); CREATE INDEX idx ON s(k COLLATE RTRIM);")
+sys.stdout.buffer.write(c.serialize())
+"#,
+        &[],
+    );
+    let (mut shell, fs) = Shell::with_memory_fs();
+    fs.write_file("/records.db", &pristine).unwrap();
+    let result = shell
+        .exec("sqlite3 /records.db 'CREATE TABLE separate(note TEXT);'")
+        .unwrap();
+    assert_eq!(result.exit_code, 0, "{}", result.stderr);
+    python(
+        r#"
+import sqlite3,sys
+c=sqlite3.connect(':memory:')
+c.deserialize(sys.stdin.buffer.read())
+rows=c.execute("SELECT id FROM s INDEXED BY idx WHERE k='x' COLLATE RTRIM ORDER BY id").fetchall()
+assert rows==[(1,),(3,)], rows
+check=c.execute('PRAGMA integrity_check').fetchall()
+assert check==[('ok',)], check
+"#,
+        &fs.read_file("/records.db").unwrap(),
+    );
+}
+
+#[test]
+fn rtrim_index_pages_preserve_inherited_overridden_and_composite_collations() {
+    let setup = r#"
+CREATE TABLE t(id INTEGER PRIMARY KEY, k TEXT COLLATE RTRIM, n INTEGER);
+INSERT INTO t VALUES(1,'x ',2),(2,'x'||char(9),1),(3,'x',3),(4,'x  ',1),(5,'X',0),(6,'x'||char(160),0),(7,NULL,0);
+CREATE INDEX inherited ON t(k);
+CREATE INDEX descending ON t(k COLLATE "rtrim" DESC,n DESC);
+CREATE INDEX binary_override ON t(k COLLATE BINARY);
+CREATE INDEX expression ON t(lower(k) COLLATE RTRIM,n);
+CREATE INDEX partial ON t(k COLLATE RTRIM) WHERE k='x';
+CREATE TABLE w(k TEXT COLLATE RTRIM,n INTEGER,PRIMARY KEY(k DESC,n)) WITHOUT ROWID;
+INSERT INTO w VALUES('x ',2),('x'||char(9),1),('x',3),('x  ',1),('X',0),('x'||char(160),0);
+CREATE INDEX secondary ON w(n,k COLLATE BINARY);
+CREATE TABLE u(k TEXT COLLATE RTRIM UNIQUE, UNIQUE(k COLLATE BINARY));
+INSERT INTO u VALUES('x '),('x'||char(9)),('y');
+"#;
+    for imported in [true, false] {
+        let (mut shell, fs) = Shell::with_memory_fs();
+        if imported {
+            let pristine = python(
+                "import sqlite3,sys\nc=sqlite3.connect(':memory:')\nc.executescript(sys.stdin.read())\nsys.stdout.buffer.write(c.serialize())",
+                setup.as_bytes(),
+            );
+            fs.write_file("/records.db", &pristine).unwrap();
+        } else {
+            let result = shell
+                .exec(&format!("sqlite3 /records.db <<'SQL'\n{setup}\nSQL"))
+                .unwrap();
+            assert_eq!(result.exit_code, 0, "{}", result.stderr);
+        }
+        for change in [
+            "CREATE TABLE separate(note TEXT);",
+            "UPDATE t SET n=4 WHERE id=1; INSERT INTO separate VALUES('saved');",
+        ] {
+            let result = shell
+                .exec(&format!("sqlite3 /records.db <<'SQL'\n{change}\nSQL"))
+                .unwrap();
+            assert_eq!(result.exit_code, 0, "{}", result.stderr);
+            python(
+                r#"
+import sqlite3,sys
+c=sqlite3.connect(':memory:')
+c.deserialize(sys.stdin.buffer.read())
+check=c.execute('PRAGMA integrity_check').fetchall()
+assert check==[('ok',)], check
+for index,predicate,order in [
+    ('inherited', "k='x'", 'k,id'),
+    ('descending', "k='x'", 'k DESC,n DESC,id'),
+    ('binary_override', "k='x' COLLATE BINARY", 'k COLLATE BINARY,id'),
+    ('expression', "lower(k)='x' COLLATE RTRIM", 'lower(k) COLLATE RTRIM,n,id'),
+    ('partial', "k='x'", 'k,id'),
+]:
+    indexed=c.execute(f'SELECT id FROM t INDEXED BY {index} WHERE {predicate} ORDER BY {order}').fetchall()
+    scanned=c.execute(f'SELECT id FROM t NOT INDEXED WHERE {predicate} ORDER BY {order}').fetchall()
+    assert indexed==scanned, (index,indexed,scanned)
+assert c.execute("SELECT n FROM w WHERE k='x' ORDER BY n").fetchall()==[(1,),(2,),(3,)]
+assert c.execute("SELECT n FROM w INDEXED BY secondary WHERE k='x' ORDER BY n").fetchall()==[(1,),(2,),(3,)]
+assert len(c.execute('PRAGMA index_list(u)').fetchall())==2
+"#,
+                &fs.read_file("/records.db").unwrap(),
+            );
+        }
+    }
+}
+
+#[test]
+fn rtrim_unique_indexes_use_the_same_equality_after_reopening() {
+    for schema in [
+        "CREATE TABLE t(k TEXT COLLATE RTRIM UNIQUE)",
+        "CREATE TABLE t(k TEXT); CREATE UNIQUE INDEX idx ON t(k COLLATE RTRIM)",
+    ] {
+        let (mut shell, _) = Shell::with_memory_fs();
+        let setup = shell
+            .exec(&format!(
+                "sqlite3 /records.db <<'SQL'\n{schema}; INSERT INTO t VALUES('x '),('x'||char(9));\nSQL"
+            ))
+            .unwrap();
+        assert_eq!(setup.exit_code, 0, "{}", setup.stderr);
+        let duplicate = shell
+            .exec("sqlite3 /records.db \"INSERT INTO t VALUES('x');\"")
+            .unwrap();
+        assert_eq!(duplicate.exit_code, 19, "{duplicate:?}");
+        let rows = shell
+            .exec("sqlite3 /records.db \"SELECT count(*) FROM t; SELECT count(*) FROM t WHERE k='x' COLLATE RTRIM; SELECT count(*) FROM t WHERE k='x' COLLATE BINARY;\"")
+            .unwrap();
+        assert_eq!(rows.exit_code, 0, "{}", rows.stderr);
+        assert_eq!(rows.stdout, "2\n1\n0\n");
+    }
+}

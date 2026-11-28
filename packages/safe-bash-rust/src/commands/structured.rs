@@ -18494,21 +18494,47 @@ enum SqlAffinity {
     Numeric,
 }
 
+#[derive(Clone, Copy, Default, PartialEq, Eq)]
+enum SqlCollation {
+    #[default]
+    Binary,
+    NoCase,
+    RTrim,
+}
+
+impl SqlCollation {
+    fn compare(self, a: &str, b: &str) -> std::cmp::Ordering {
+        match self {
+            Self::Binary => a.cmp(b),
+            Self::NoCase => a
+                .bytes()
+                .map(|b| b.to_ascii_lowercase())
+                .cmp(b.bytes().map(|b| b.to_ascii_lowercase())),
+            Self::RTrim => a.trim_end_matches(' ').cmp(b.trim_end_matches(' ')),
+        }
+    }
+}
+
 #[derive(Clone, Copy, Default)]
 struct SqlColumnMetadata {
     strict_type: Option<&'static str>,
     affinity: SqlAffinity,
-    nocase: bool,
+    collation: SqlCollation,
 }
 
-fn split_sql_collation(expression: &str) -> Option<(&str, bool)> {
+fn split_sql_collation(expression: &str) -> Option<(&str, SqlCollation)> {
     let upper = expression.to_ascii_uppercase();
     let (before, after) = split_top_level_sql_cmp(&upper, " COLLATE ")?;
     let name = after
         .split_whitespace()
         .next()?
         .trim_matches(['\'', '"', '`', '[', ']']);
-    Some((&expression[..before.len()], name == "NOCASE"))
+    let collation = match name {
+        "NOCASE" => SqlCollation::NoCase,
+        "RTRIM" => SqlCollation::RTrim,
+        _ => SqlCollation::Binary,
+    };
+    Some((&expression[..before.len()], collation))
 }
 
 fn sql_column_metadata(declaration: &str, strict: bool) -> SqlColumnMetadata {
@@ -18564,7 +18590,9 @@ fn sql_column_metadata(declaration: &str, strict: bool) -> SqlColumnMetadata {
             None
         },
         affinity,
-        nocase: split_sql_collation(declaration).is_some_and(|(_, nocase)| nocase),
+        collation: split_sql_collation(declaration)
+            .map(|(_, collation)| collation)
+            .unwrap_or_default(),
     }
 }
 
@@ -18593,7 +18621,7 @@ struct SqlTable {
     // Index name, key columns, and declaration-level ON CONFLICT IGNORE.
     unique_indexes: Vec<(String, Vec<String>, bool)>,
     primary_key_cols: Vec<String>,
-    primary_key_order: Vec<(bool, Option<bool>)>,
+    primary_key_order: Vec<(bool, Option<SqlCollation>)>,
     index_sql: BTreeMap<String, String>,
     is_fts5: bool,
     next_seq: usize,
@@ -19974,7 +20002,7 @@ fn sqlite_build_index_pages(records: &[Vec<SqlBtreeVal>], start: usize) -> (usiz
 fn sqlite_compare_index_values(
     a: &SqlBtreeVal,
     b: &SqlBtreeVal,
-    nocase: bool,
+    collation: SqlCollation,
 ) -> std::cmp::Ordering {
     use SqlBtreeVal::*;
     match (a, b) {
@@ -19991,11 +20019,7 @@ fn sqlite_compare_index_values(
             .unwrap_or(std::cmp::Ordering::Equal),
         (Int(_) | Float(_), _) => std::cmp::Ordering::Less,
         (_, Int(_) | Float(_)) => std::cmp::Ordering::Greater,
-        (Text(a), Text(b)) if nocase => a
-            .bytes()
-            .map(|b| b.to_ascii_lowercase())
-            .cmp(b.bytes().map(|b| b.to_ascii_lowercase())),
-        (Text(a), Text(b)) => a.cmp(b),
+        (Text(a), Text(b)) => collation.compare(a, b),
         (Blob(a), Blob(b)) => a.cmp(b),
         (Text(_), Blob(_)) => std::cmp::Ordering::Less,
         (Blob(_), Text(_)) => std::cmp::Ordering::Greater,
@@ -20175,8 +20199,10 @@ fn synthesize_table_create_sql(tname: &str, tbl: &SqlTable) -> String {
                 SqlAffinity::None => {}
             }
         }
-        if metadata.nocase {
-            def.push_str(" COLLATE NOCASE");
+        match metadata.collation {
+            SqlCollation::Binary => {}
+            SqlCollation::NoCase => def.push_str(" COLLATE NOCASE"),
+            SqlCollation::RTrim => def.push_str(" COLLATE RTRIM"),
         }
         if let Some(gexpr) = tbl.generated.get(&col.to_ascii_lowercase()) {
             def.push_str(&format!(" GENERATED ALWAYS AS ({gexpr})"));
@@ -20379,7 +20405,10 @@ fn parse_create_table_metadata(create_sql: &str) -> (SqlTable, Option<usize>, Ve
                                 .iter()
                                 .map(|term| {
                                     let (expr, desc, _) = parse_sql_order_term(term);
-                                    (desc, split_sql_collation(expr).map(|(_, nocase)| nocase))
+                                    (
+                                        desc,
+                                        split_sql_collation(expr).map(|(_, collation)| collation),
+                                    )
                                 }),
                         );
                     }
@@ -20763,7 +20792,7 @@ fn rename_sql_view_column(
 }
 
 // WITHOUT ROWID records store primary-key columns first, using index B-trees.
-fn sqlite_without_rowid_key(table: &SqlTable) -> Vec<(usize, bool, bool)> {
+fn sqlite_without_rowid_key(table: &SqlTable) -> Vec<(usize, bool, SqlCollation)> {
     if !table
         .create_sql
         .to_ascii_uppercase()
@@ -20779,17 +20808,23 @@ fn sqlite_without_rowid_key(table: &SqlTable) -> Vec<(usize, bool, bool)> {
             let name = parse_sql_order_term(name).0;
             let name = split_sql_collation(name).map_or(name, |(name, _)| name);
             let column = find_sql_col(&table.columns, name)?;
-            let (desc, nocase) = table.primary_key_order.get(i).copied().unwrap_or_default();
+            let (desc, collation) = table.primary_key_order.get(i).copied().unwrap_or_default();
             Some((
                 column,
                 desc,
-                nocase.unwrap_or_else(|| table.metadata.get(column).is_some_and(|m| m.nocase)),
+                collation.unwrap_or_else(|| {
+                    table
+                        .metadata
+                        .get(column)
+                        .map(|m| m.collation)
+                        .unwrap_or_default()
+                }),
             ))
         })
         .collect()
 }
 
-fn sqlite_storage_columns(table: &SqlTable, key: &[(usize, bool, bool)]) -> Vec<usize> {
+fn sqlite_storage_columns(table: &SqlTable, key: &[(usize, bool, SqlCollation)]) -> Vec<usize> {
     let mut columns: Vec<_> = key.iter().map(|(column, _, _)| *column).collect();
     for column in 0..table.columns.len() {
         if !columns.contains(&column) {
@@ -20902,8 +20937,8 @@ fn serialize_sql_db(
             let columns = sqlite_storage_columns(&schema, &primary_key);
             let mut rows: Vec<_> = btree_rows.iter().map(|(_, values)| values).collect();
             rows.sort_by(|a, b| {
-                for &(column, desc, nocase) in &primary_key {
-                    let order = sqlite_compare_index_values(&a[column], &b[column], nocase);
+                for &(column, desc, collation) in &primary_key {
+                    let order = sqlite_compare_index_values(&a[column], &b[column], collation);
                     if !order.is_eq() {
                         return if desc { order.reverse() } else { order };
                     }
@@ -20964,22 +20999,23 @@ fn serialize_sql_db(
                 .iter()
                 .map(|term| {
                     let (expr, desc, _) = parse_sql_order_term(term);
-                    let (expr, explicit_nocase) = split_sql_collation(expr)
-                        .map_or((expr, None), |(expr, nocase)| (expr, Some(nocase)));
+                    let (expr, explicit_collation) = split_sql_collation(expr)
+                        .map_or((expr, None), |(expr, collation)| (expr, Some(collation)));
                     let column = find_sql_col(&tbl.columns, expr);
-                    let nocase = explicit_nocase.unwrap_or_else(|| {
+                    let collation = explicit_collation.unwrap_or_else(|| {
                         column
                             .and_then(|i| tbl.metadata.get(i))
-                            .is_some_and(|m| m.nocase)
+                            .map(|m| m.collation)
+                            .unwrap_or_default()
                     });
-                    (expr, column, desc, nocase)
+                    (expr, column, desc, collation)
                 })
                 .collect();
-            for &(column, desc, nocase) in &primary_key {
-                if !terms.iter().any(|(_, indexed, _, collation)| {
-                    *indexed == Some(column) && *collation == nocase
+            for &(column, desc, collation) in &primary_key {
+                if !terms.iter().any(|(_, indexed, _, indexed_collation)| {
+                    *indexed == Some(column) && *indexed_collation == collation
                 }) {
-                    terms.push(("", Some(column), desc, nocase));
+                    terms.push(("", Some(column), desc, collation));
                 }
             }
             let mut records = Vec::new();
@@ -21022,14 +21058,18 @@ fn serialize_sql_db(
                 records.push(record);
             }
             records.sort_by(|a, b| {
-                for (i, (_, _, desc, nocase)) in terms.iter().enumerate() {
-                    let order = sqlite_compare_index_values(&a[i], &b[i], *nocase);
+                for (i, (_, _, desc, collation)) in terms.iter().enumerate() {
+                    let order = sqlite_compare_index_values(&a[i], &b[i], *collation);
                     if !order.is_eq() {
                         return if *desc { order.reverse() } else { order };
                     }
                 }
                 if primary_key.is_empty() {
-                    sqlite_compare_index_values(a.last().unwrap(), b.last().unwrap(), false)
+                    sqlite_compare_index_values(
+                        a.last().unwrap(),
+                        b.last().unwrap(),
+                        SqlCollation::Binary,
+                    )
                 } else {
                     std::cmp::Ordering::Equal
                 }
@@ -21749,14 +21789,17 @@ fn sql_unique_conflicts(
         .iter()
         .map(|term| {
             let expression = parse_sql_order_term(term).0;
-            let (expression, explicit_nocase) = split_sql_collation(expression)
-                .map_or((expression, None), |(inner, nocase)| (inner, Some(nocase)));
-            let nocase = explicit_nocase.unwrap_or_else(|| {
+            let (expression, explicit_collation) = split_sql_collation(expression)
+                .map_or((expression, None), |(inner, collation)| {
+                    (inner, Some(collation))
+                });
+            let collation = explicit_collation.unwrap_or_else(|| {
                 find_sql_col(&table.columns, expression)
                     .and_then(|index| table.metadata.get(index))
-                    .is_some_and(|column| column.nocase)
+                    .map(|column| column.collation)
+                    .unwrap_or_default()
             });
-            (expression, nocase)
+            (expression, collation)
         })
         .collect();
     let evaluate = |expression: &str, row: &[String]| {
@@ -21788,13 +21831,9 @@ fn sql_unique_conflicts(
             continue;
         }
         let mut matches = true;
-        for ((expression, nocase), value) in expressions.iter().zip(&key) {
+        for ((expression, collation), value) in expressions.iter().zip(&key) {
             let existing_value = evaluate(expression, existing)?;
-            let equal = if *nocase {
-                existing_value.eq_ignore_ascii_case(value)
-            } else {
-                existing_value == *value
-            };
+            let equal = collation.compare(&existing_value, value).is_eq();
             if existing_value == SQL_NULL || !equal {
                 matches = false;
                 break;
@@ -24084,7 +24123,7 @@ fn sql_foreign_key_satisfied(
                                 sqlite_compare_index_values(
                                     &key_value(parent_value, SqlAffinity::None),
                                     &key_value(value, metadata.affinity),
-                                    metadata.nocase,
+                                    metadata.collation,
                                 ) == std::cmp::Ordering::Equal
                             })
                         })
@@ -24687,18 +24726,18 @@ fn exec_sql_insert(
                             && target_terms.iter().all(|target| {
                                 let target = parse_sql_order_term(target).0;
                                 let (target, target_collation) = split_sql_collation(target)
-                                    .map_or((target, None), |(inner, nocase)| (inner, Some(nocase)));
+                                    .map_or((target, None), |(inner, collation)| (inner, Some(collation)));
                                 terms.iter().any(|term| {
                                     let term = parse_sql_order_term(term).0;
                                     let (term, term_collation) = split_sql_collation(term)
-                                        .map_or((term, None), |(inner, nocase)| (inner, Some(nocase)));
-                                    if let Some(nocase) = target_collation {
-                                        let term_nocase = term_collation.unwrap_or_else(|| {
+                                        .map_or((term, None), |(inner, collation)| (inner, Some(collation)));
+                                    if let Some(collation) = target_collation {
+                                        let term_collation = term_collation.unwrap_or_else(|| {
                                             find_sql_col(&t_cols, term)
                                                 .and_then(|index| table.metadata.get(index))
-                                                .is_some_and(|column| column.nocase)
+                                                .map(|column| column.collation).unwrap_or_default()
                                         });
-                                        if nocase != term_nocase {
+                                        if collation != term_collation {
                                             return false;
                                         }
                                     }
@@ -31730,8 +31769,8 @@ fn compare_sql_values(
                 && find_matching_paren(expression) == Some(expression.len() - 1)
             {
                 expression = expression[1..expression.len() - 1].trim();
-            } else if let Some((inner, nocase)) = split_sql_collation(expression) {
-                explicit_collation.get_or_insert(nocase);
+            } else if let Some((inner, collation)) = split_sql_collation(expression) {
+                explicit_collation.get_or_insert(collation);
                 expression = inner.trim();
             } else {
                 break;
@@ -31746,20 +31785,11 @@ fn compare_sql_values(
     let la = left.unwrap_or_default().affinity;
     let ra = right.unwrap_or_default().affinity;
     // Explicit COLLATE wins over column defaults; the left operand wins ties.
-    let nocase = left_collation
+    let collation = left_collation
         .or(right_collation)
-        .or_else(|| left.or(right).map(|column| column.nocase))
-        .unwrap_or(false);
-    let compare_text = || {
-        if nocase {
-            lhs.1
-                .bytes()
-                .map(|b| b.to_ascii_lowercase())
-                .cmp(rhs.1.bytes().map(|b| b.to_ascii_lowercase()))
-        } else {
-            lhs.1.cmp(rhs.1)
-        }
-    };
+        .or_else(|| left.or(right).map(|column| column.collation))
+        .unwrap_or_default();
+    let compare_text = || collation.compare(lhs.1, rhs.1);
     // Numeric column affinity takes precedence over text affinity. Otherwise a
     // text column compares numeric-looking IDs as text, including leading zeros.
     if (la == SqlAffinity::Text || ra == SqlAffinity::Text)

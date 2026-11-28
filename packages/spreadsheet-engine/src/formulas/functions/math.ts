@@ -1,4 +1,4 @@
-import { error, numericResult, product, sum } from "../values.js";
+import { error, numericResult, numericText, product, sum } from "../values.js";
 import { collect, numberArg } from "./common.js";
 import { fakeFloor, fakeTrunc, nextAfter } from "./floating-point.js";
 import { gamma } from "./scientific.js";
@@ -260,6 +260,11 @@ export const mathSpecialForms: Readonly<Record<string, SpecialForm>> = {
     for (const node of nodes) for (const cell of collect(host.evaluate(node, true, false, true), host)) {
       if (cell.kind === "error") return cell;
       if (cell.kind === "number") values.push(cell.value);
+      else if ((name === "GCD" || name === "LCM") && cell.kind === "string") {
+        const number = numericText(cell.value);
+        if (number === undefined) return error("#VALUE!");
+        values.push(number);
+      }
       else if (name === "SUMA") values.push(cell.kind === "boolean" ? Number(cell.value) : 0);
     }
     if (name === "SUMA") return numericResult(sum(values, host.tick));

@@ -3744,6 +3744,14 @@ pub fn execute_git_cli_with_input(
             let mut arch_pos: Vec<&str> = Vec::new();
             let mut i = 0;
             while i < sub_args.len() {
+                if sub_args[i] == "--" {
+                    arch_pos.extend_from_slice(&sub_args[i + 1..]);
+                    break;
+                }
+                if sub_args[i] == "--format" && i + 1 < sub_args.len() {
+                    i += 2;
+                    continue;
+                }
                 if let Some(p) = sub_args[i].strip_prefix("--prefix=") {
                     prefix = p.to_string();
                     i += 1;
@@ -3768,15 +3776,38 @@ pub fn execute_git_cli_with_input(
             let Ok(commit_oid) = crate::cli_history::resolve(fs, &gitdir, tree_ish) else {
                 return CliResult::err(128, format!("fatal: not a valid object name: {tree_ish}\n"));
             };
-            let Ok(files) = list_files(fs, &gitdir, Some(&commit_oid)) else {
+            let Ok(mut files) = list_files(fs, &gitdir, Some(&commit_oid)) else {
                 return CliResult::err(128, format!("fatal: failed to read tree for {tree_ish}\n"));
             };
+            let directory = repository_path(&repo_root, &effective_cwd, ".");
+            let directory_prefix = if directory == "." { String::new() } else { format!("{directory}/") };
+            files.retain(|path| path.starts_with(&directory_prefix));
+            let paths = arch_pos.get(1..).unwrap_or_default();
+            let mut selected = vec![paths.is_empty(); files.len()];
+            for &arg in paths {
+                let path = repository_path(&repo_root, &effective_cwd, arg);
+                let path = path.trim_end_matches('/');
+                let pattern = glob::Pattern::new(path).ok();
+                let mut matched = false;
+                for (index, file) in files.iter().enumerate() {
+                    if path == "." || std::iter::successors(Some(file.as_str()), |candidate| {
+                        candidate.rsplit_once('/').map(|(parent, _)| parent)
+                    }).any(|candidate| candidate == path || pattern.as_ref().is_some_and(|p| p.matches(candidate))) {
+                        selected[index] = true;
+                        matched = true;
+                    }
+                }
+                if !matched {
+                    return CliResult::err(128, format!("fatal: pathspec '{arg}' did not match any files\n"));
+                }
+            }
             let mut tar_bytes: Vec<u8> = Vec::new();
-            for fpath in files {
+            for (fpath, selected) in files.into_iter().zip(selected) {
+                if !selected { continue; }
                 let Ok(blob_res) = crate::commands::plumbing::read_blob(fs, &gitdir, &commit_oid, Some(&fpath)) else {
                     continue;
                 };
-                let entry_name = format!("{prefix}{fpath}");
+                let entry_name = format!("{prefix}{}", &fpath[directory_prefix.len()..]);
                 append_tar_entry(&mut tar_bytes, &entry_name, &blob_res.blob);
             }
             tar_bytes.extend(std::iter::repeat_n(0u8, 1024));

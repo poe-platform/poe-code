@@ -2,7 +2,7 @@
 
 Full-featured Rust Git implementation with both a standalone native CLI binary (`git-rust`) for local host development and an import-free WebAssembly engine for `@poe-platform/safe-bash`. Merging histories without a common ancestor requires `git merge --allow-unrelated-histories`; the default refusal leaves HEAD, index, and worktree unchanged. `git stash push -u` includes and removes untracked files; `stash apply` and `stash pop` refuse untracked-file collisions and retain the stash on failure. `git rm --cached` refuses to discard staged content that differs from both HEAD and the working file; use `--force` to override. The Rust `merge` API takes `allow_unrelated_histories` as its final argument; pass `false` for the default protection. `git merge rates fees` includes all named branches in one merge. Conflicting multi-head merges leave HEAD, the index, and working files unchanged. Rust callers can use `merge_many` with a slice of refs; the single-ref `merge` API remains available.
 
-`git clean -f -e invoice.txt` preserves the excluded file while removing other untracked files; `--exclude` and repeated exclusion patterns are also supported.
+`git archive HEAD report` exports only the committed report; directory and wildcard selections are supported, and unmatched paths fail before archive bytes are written. `git clean -f -e invoice.txt` preserves the excluded file while removing other untracked files; `--exclude` and repeated exclusion patterns are also supported.
 
 ## Why git-rust?
 

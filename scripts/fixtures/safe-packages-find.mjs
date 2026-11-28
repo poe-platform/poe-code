@@ -34,6 +34,9 @@ export const verification = (async () => {
     }
     const followed = await shell.exec("find -L /tree/link -printf '%y:%f'");
     check(followed.stdout === "f:link" && followed.exitCode === 0, "find logical symlink traversal");
+    await fs.utimes("/tree/file", 0, Date.UTC(2020, 5, 1) + 1);
+    const calendar = await shell.exec("TZ=America/New_York find /tree/file -newermt '2020-05-31 20:00:00' ! -newermt '@1590969600.001'");
+    check(calendar.exitCode === 0 && calendar.stdout === "/tree/file\n" && calendar.stderr === "", "find packaged IANA timezone and daylight saving rules");
     const original = shell.commands.get("find");
     let collision;
     try { await findCommands().setup(shell); } catch (error) { collision = error; }

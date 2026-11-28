@@ -4921,7 +4921,6 @@ fn cmd_tar(args: &[String], stdin: &str, cwd: &str, fs: &dyn SafeBashFs) -> Buil
             let is_match = if wildcards {
                 crate::shell::expand::glob_match(wanted, plain_name)
                     || crate::shell::expand::glob_match(norm_wanted, plain_norm)
-                    || tar_matches_exclude(plain_name, std::slice::from_ref(&op.name))
             } else {
                 plain_name == wanted
                     || name.starts_with(&format!("{wanted}/"))

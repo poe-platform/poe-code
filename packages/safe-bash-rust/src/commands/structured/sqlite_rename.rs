@@ -53,8 +53,16 @@ pub(super) fn rename_expression_column(expression: &str, old: &str, new: &str) -
                 output.push(ch);
                 output.push_str(&new.replace(q, &format!("{q}{q}")));
                 output.push(q);
-            } else {
+            } else if new.starts_with(|ch: char| ch.is_alphabetic() || ch == '_')
+                && new
+                    .chars()
+                    .all(|ch| ch.is_alphanumeric() || matches!(ch, '_' | '$'))
+            {
                 output.push_str(new);
+            } else {
+                output.push('"');
+                output.push_str(&new.replace('"', "\"\""));
+                output.push('"');
             }
         } else {
             output.push_str(token);
@@ -315,11 +323,110 @@ pub(super) fn rename_schema_table(sql: &mut String, keyword: &str, new: &str) {
     {
         owner += 3; // IF NOT EXISTS
     }
-    if tokens.get(owner + 1).is_some_and(|(_, _, name)| name == ".") {
+    if tokens
+        .get(owner + 1)
+        .is_some_and(|(_, _, name)| name == ".")
+    {
         owner += 2;
     }
     if let Some((start, end, _)) = tokens.get(owner) {
         let new = new.strip_prefix(super::SQL_TEMP_PREFIX).unwrap_or(new);
         sql.replace_range(*start..*end, &format!("\"{}\"", new.replace('"', "\"\"")));
+    }
+}
+
+// Preserve declarations (including INTEGER PRIMARY KEY and WITHOUT ROWID) and
+// reparse them so persisted SQL and the running connection share the same keys.
+pub(super) fn rename_column(tables: &mut super::SqlDatabase, table: &str, old: &str, new: &str) {
+    for (name, entry) in &mut tables.tables {
+        let local = name.eq_ignore_ascii_case(table);
+        if !local
+            && !entry
+                .foreign_keys
+                .iter()
+                .any(|key| key.parent_table.eq_ignore_ascii_case(table))
+        {
+            continue;
+        }
+        let mut sql = super::synthesize_table_create_sql(name, entry);
+        let tokens = super::sql_identifier_tokens(&sql);
+        let Some(&(open, _, _)) = tokens
+            .iter()
+            .find(|(start, end, _)| &sql[*start..*end] == "(")
+        else {
+            continue;
+        };
+        let Some(close) = super::find_matching_paren(&sql[open..]) else {
+            continue;
+        };
+        let mut edits = Vec::new();
+        for declaration in super::split_top_level_comma(&sql[open + 1..open + close]) {
+            let offset = declaration.as_ptr() as usize - sql.as_ptr() as usize;
+            let tokens = super::sql_identifier_tokens(declaration);
+            let Some((start, end, column)) = tokens.first() else {
+                continue;
+            };
+            let first = &declaration[*start..*end];
+            let constraint = ["CONSTRAINT", "PRIMARY", "UNIQUE", "FOREIGN", "CHECK"]
+                .iter()
+                .any(|keyword| first.eq_ignore_ascii_case(keyword));
+            if local && !constraint && column.eq_ignore_ascii_case(old) {
+                edits.push((
+                    offset + start,
+                    offset + end,
+                    format!("\"{}\"", new.replace('"', "\"\"")),
+                ));
+            }
+            let mut position = usize::from(!constraint);
+            while position < tokens.len() {
+                let (start, end, _) = &tokens[position];
+                let keyword = &declaration[*start..*end];
+                let mut rename = local
+                    && ["CHECK", "KEY", "UNIQUE", "AS"]
+                        .iter()
+                        .any(|candidate| keyword.eq_ignore_ascii_case(candidate));
+                if keyword.eq_ignore_ascii_case("REFERENCES") {
+                    position += 1;
+                    rename = tokens
+                        .get(position)
+                        .is_some_and(|(_, _, parent)| parent.eq_ignore_ascii_case(table));
+                }
+                if let Some((start, end, _)) = tokens.get(position + 1)
+                    && &declaration[*start..*end] == "("
+                    && let Some(close) = super::find_matching_paren(&declaration[*start..])
+                {
+                    let end = start + close;
+                    if rename {
+                        edits.push((
+                            offset + start + 1,
+                            offset + end,
+                            rename_expression_column(&declaration[start + 1..end], old, new),
+                        ));
+                    }
+                    while tokens
+                        .get(position + 1)
+                        .is_some_and(|(start, _, _)| *start <= end)
+                    {
+                        position += 1;
+                    }
+                }
+                position += 1;
+            }
+        }
+        for (start, end, replacement) in edits.into_iter().rev() {
+            sql.replace_range(start..end, &replacement);
+        }
+        let (mut renamed, _, _) = super::parse_create_table_metadata(&sql);
+        renamed.rows = std::mem::take(&mut entry.rows);
+        renamed.rowids = std::mem::take(&mut entry.rowids);
+        renamed.hidden_star_columns = std::mem::take(&mut entry.hidden_star_columns);
+        renamed.next_seq = entry.next_seq;
+        renamed.index_sql = std::mem::take(&mut entry.index_sql);
+        renamed.unique_indexes.extend(
+            std::mem::take(&mut entry.unique_indexes)
+                .into_iter()
+                .filter(|(name, _, _)| !name.is_empty()),
+        );
+        *entry = renamed;
     }
 }

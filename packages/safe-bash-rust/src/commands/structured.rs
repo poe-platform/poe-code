@@ -20555,6 +20555,7 @@ fn parse_create_table_metadata(create_sql: &str) -> (SqlTable, Option<usize>, Ve
     let mut primary_key_order = Vec::new();
     let mut rowid_alias_col: Option<usize> = None;
     let mut is_text_cols: Vec<bool> = Vec::new();
+    let mut integer_columns = Vec::new();
     let mut metadata = Vec::new();
     let mut pk_col_count = 0usize;
 
@@ -20704,12 +20705,19 @@ fn parse_create_table_metadata(create_sql: &str) -> (SqlTable, Option<usize>, Ve
             let is_text =
                 type_tok.contains("TEXT") || type_tok.contains("CHAR") || type_tok.contains("CLOB");
             is_text_cols.push(is_text);
+            integer_columns.push(type_tok == "INTEGER");
             metadata.push(sql_column_metadata(&c_norm, strict));
             cols.push(cname);
         }
     }
     if pk_col_count > 1 {
         rowid_alias_col = None;
+    }
+    if pk_col_count == 2 && primary_key_cols.len() == 1 && !upper.contains("WITHOUT ROWID") {
+        rowid_alias_col = cols.iter().enumerate().find_map(|(index, column)| {
+            (integer_columns[index] && column.eq_ignore_ascii_case(&primary_key_cols[0]))
+                .then_some(index)
+        });
     }
     (
         SqlTable {
@@ -23445,58 +23453,8 @@ fn cmd_sqlite3(args: &[String], stdin: &str, cwd: &str, fs: &dyn SafeBashFs) -> 
                             );
                         }
                     }
-                    for (name, table) in &mut tables.tables {
-                        let local = name == &tname;
-                        if !local
-                            && !table.foreign_keys.iter().any(|fk| {
-                                fk.parent_table.eq_ignore_ascii_case(&tname)
-                                    && fk.parent_col.eq_ignore_ascii_case(old_c)
-                            })
-                        {
-                            continue;
-                        }
-                        table.create_sql = sqlite_rename::rename_table_column(
-                            &synthesize_table_create_sql(name, table),
-                            local,
-                            &tname,
-                            old_c,
-                            new_c,
-                        );
-                        for fk in &mut table.foreign_keys {
-                            if fk.parent_table.eq_ignore_ascii_case(&tname)
-                                && fk.parent_col.eq_ignore_ascii_case(old_c)
-                            {
-                                fk.parent_col = new_c.to_string();
-                            }
-                            if local && fk.child_col.eq_ignore_ascii_case(old_c) {
-                                fk.child_col = new_c.to_string();
-                            }
-                        }
-                    }
+                    sqlite_rename::rename_column(&mut tables, &tname, old_c, new_c);
                     if let Some(tbl) = tables.tables.get_mut(&tname) {
-                        for col in tbl
-                            .primary_key_cols
-                            .iter_mut()
-                            .chain(&mut tbl.not_null_cols)
-                        {
-                            if col.eq_ignore_ascii_case(old_c) {
-                                *col = new_c.to_string();
-                            }
-                        }
-                        if let Some(default) = tbl.defaults.remove(&old_c.to_ascii_lowercase()) {
-                            tbl.defaults.insert(new_c.to_ascii_lowercase(), default);
-                        }
-                        if tbl
-                            .not_null_replace_cols
-                            .remove(&old_c.to_ascii_lowercase())
-                        {
-                            tbl.not_null_replace_cols.insert(new_c.to_ascii_lowercase());
-                        }
-                        for col in &mut tbl.columns {
-                            if col.eq_ignore_ascii_case(old_c) {
-                                *col = new_c.to_string();
-                            }
-                        }
                         for trigger in &mut triggers {
                             if !trigger.table.eq_ignore_ascii_case(&tname) {
                                 continue;

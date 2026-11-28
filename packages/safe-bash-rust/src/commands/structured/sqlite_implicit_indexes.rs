@@ -52,6 +52,9 @@ pub(super) fn implicit_index_terms(
             }
             let after = position + if primary { 2 } else { 1 };
             let terms = if table_constraint {
+                if primary && rowid_alias.is_some() {
+                    break;
+                }
                 let Some((open, _, token)) = tokens.get(after) else {
                     break;
                 };

@@ -3278,7 +3278,7 @@ fn try_eval_jq_builtin(
                     let JVal::Array(items) = input else {
                         let name = if is_any { "any" } else { "all" };
                         return Err(
-                            format!("{name} only supports arrays, was {}", yq_tag(input)).into()
+                            format!("{name} only supports arrays, was {}", yq_tag(input)).into(),
                         );
                     };
                     let mut result = !is_any;
@@ -13108,6 +13108,9 @@ fn cmd_csvsql(
             return err_out("csvsql: --insert requires --db\n", 1);
         };
         let db_path = sqlite_db_path_from_url(u, cwd);
+        if let Err(error) = check_sqlite_rollback_journal(&db_path, fs) {
+            return err_out(error, 26);
+        }
         let input_tables = match load_input_tables() {
             Ok(t) => t,
             Err(e) => return err_out(&e, 1),
@@ -21402,6 +21405,22 @@ fn serialize_sql_db(
     out
 }
 
+fn check_sqlite_rollback_journal(path: &str, fs: &dyn SafeBashFs) -> Result<(), &'static str> {
+    let path = super::fs::canonicalize_posix_path(path, 'm', false, fs)
+        .map_err(|_| "Error: unable to resolve database path\n")?;
+    let journal = format!("{path}-journal");
+    match fs.read_file(&journal) {
+        // SQLite invalidates PERSIST journals by zeroing the header. Empty
+        // TRUNCATE journals also carry no recovery data. Reject other content
+        // conservatively: this engine cannot recover it or inspect writer locks.
+        Ok(bytes) if bytes.iter().take(28).any(|byte| *byte != 0) => Err(
+            "Error: unsupported rollback journal; use SQLite to recover the database before importing\n",
+        ),
+        Err(_) if fs.exists(&journal) => Err("Error: unable to read database rollback journal\n"),
+        _ => Ok(()),
+    }
+}
+
 fn check_sqlite_journal_mode(bytes: &[u8]) -> Result<(), &'static str> {
     // The main file alone is not a complete snapshot of a WAL-mode database.
     if bytes.len() >= 100
@@ -22248,6 +22267,9 @@ fn cmd_sqlite3(args: &[String], stdin: &str, cwd: &str, fs: &dyn SafeBashFs) -> 
     let mut recursive_triggers_enabled = false;
     if db_path != ":memory:" {
         let full = resolve_posix_path(cwd, &db_path);
+        if let Err(error) = check_sqlite_rollback_journal(&full, fs) {
+            return err_out(error, 26);
+        }
         match fs.read_file(&full) {
             Ok(bytes) => {
                 if let Err(error) = deserialize_sql_db(
@@ -22628,6 +22650,9 @@ fn cmd_sqlite3(args: &[String], stdin: &str, cwd: &str, fs: &dyn SafeBashFs) -> 
             let target = rest.trim().trim_matches('\'').trim_matches('"');
             if !target.is_empty() {
                 let full = resolve_posix_path(cwd, target);
+                if let Err(error) = check_sqlite_rollback_journal(&full, fs) {
+                    return err_out(error, 26);
+                }
                 if let Ok(existing) = fs.read_file(&full)
                     && let Err(error) = check_sqlite_journal_mode(&existing)
                 {
@@ -22652,6 +22677,9 @@ fn cmd_sqlite3(args: &[String], stdin: &str, cwd: &str, fs: &dyn SafeBashFs) -> 
             let target = rest.trim().trim_matches('\'').trim_matches('"');
             if !target.is_empty() {
                 let full = resolve_posix_path(cwd, target);
+                if let Err(error) = check_sqlite_rollback_journal(&full, fs) {
+                    return err_out(error, 26);
+                }
                 if let Ok(bytes) = fs.read_file(&full) {
                     dirty = true;
                     if let Err(error) = deserialize_sql_db(

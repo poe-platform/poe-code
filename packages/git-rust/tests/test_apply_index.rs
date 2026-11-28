@@ -171,7 +171,13 @@ fn index_rejects_missing_files_mode_changes_and_untracked_collisions() {
             "missing" => {
                 fs.rm("/repo/invoice").unwrap();
             }
-            "mode" => fs.write_with_mode("/repo/invoice", b"pending\n", 0o100755),
+            "mode" => {
+                assert_eq!(
+                    execute_git_cli(&fs, "/repo", &["config", "core.filemode", "true"]).exit_code,
+                    0
+                );
+                fs.write_with_mode("/repo/invoice", b"pending\n", 0o100755);
+            }
             _ => {
                 fs.write_str("/repo/new", "local\n");
                 fs.write_str(

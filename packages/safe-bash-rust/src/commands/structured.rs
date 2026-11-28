@@ -21701,6 +21701,7 @@ fn cmd_sqlite3(args: &[String], stdin: &str, cwd: &str, fs: &dyn SafeBashFs) -> 
     let mut user_version: i64 = 0;
     let mut application_id: i64 = 0;
     let mut foreign_keys_enabled = false;
+    let mut defer_foreign_keys = false;
     let mut recursive_triggers_enabled = false;
     if db_path != ":memory:" {
         let full = resolve_posix_path(cwd, &db_path);
@@ -22249,7 +22250,7 @@ fn cmd_sqlite3(args: &[String], stdin: &str, cwd: &str, fs: &dyn SafeBashFs) -> 
         {
             if foreign_keys_enabled
                 && (tx_snapshot.is_some() || !savepoints.is_empty())
-                && !sql_deferred_foreign_keys_valid(&tables)
+                && !sql_deferred_foreign_keys_valid(&tables, defer_foreign_keys)
             {
                 errors.push_str("Error: FOREIGN KEY constraint failed\n");
                 if bail || positional.len() >= 2 {
@@ -22258,6 +22259,7 @@ fn cmd_sqlite3(args: &[String], stdin: &str, cwd: &str, fs: &dyn SafeBashFs) -> 
                 continue;
             }
             tx_snapshot = None;
+            defer_foreign_keys = false;
             savepoints.clear();
             continue;
         }
@@ -22277,7 +22279,7 @@ fn cmd_sqlite3(args: &[String], stdin: &str, cwd: &str, fs: &dyn SafeBashFs) -> 
                 if pos == 0
                     && tx_snapshot.is_none()
                     && foreign_keys_enabled
-                    && !sql_deferred_foreign_keys_valid(&tables)
+                    && !sql_deferred_foreign_keys_valid(&tables, defer_foreign_keys)
                 {
                     errors.push_str("Error: FOREIGN KEY constraint failed\n");
                     if bail || positional.len() >= 2 {
@@ -22286,6 +22288,9 @@ fn cmd_sqlite3(args: &[String], stdin: &str, cwd: &str, fs: &dyn SafeBashFs) -> 
                     continue;
                 }
                 savepoints.truncate(pos);
+                if tx_snapshot.is_none() && savepoints.is_empty() {
+                    defer_foreign_keys = false;
+                }
             }
             continue;
         }
@@ -22315,6 +22320,7 @@ fn cmd_sqlite3(args: &[String], stdin: &str, cwd: &str, fs: &dyn SafeBashFs) -> 
                     (tables, indexes, triggers) = snap;
                 }
                 savepoints.clear();
+                defer_foreign_keys = false;
             }
             continue;
         }
@@ -22330,6 +22336,9 @@ fn cmd_sqlite3(args: &[String], stdin: &str, cwd: &str, fs: &dyn SafeBashFs) -> 
                     let value = rhs.trim().to_ascii_uppercase();
                     recursive_triggers_enabled =
                         matches!(value.as_str(), "ON" | "1" | "TRUE" | "YES");
+                } else if lhs.trim().eq_ignore_ascii_case("defer_foreign_keys") {
+                    let value = rhs.trim().to_ascii_uppercase();
+                    defer_foreign_keys = matches!(value.as_str(), "ON" | "1" | "TRUE" | "YES");
                 } else if lhs.trim().eq_ignore_ascii_case("foreign_keys")
                     && tx_snapshot.is_none()
                     && savepoints.is_empty()
@@ -22337,6 +22346,15 @@ fn cmd_sqlite3(args: &[String], stdin: &str, cwd: &str, fs: &dyn SafeBashFs) -> 
                     let rv = rhs.trim().to_ascii_uppercase();
                     foreign_keys_enabled = matches!(rv.as_str(), "ON" | "1" | "TRUE" | "YES");
                 }
+            } else if pup == "DEFER_FOREIGN_KEYS" {
+                emit_chunk(
+                    format!("{}\n", u8::from(defer_foreign_keys)),
+                    &mut once_path,
+                    &output_path,
+                    &mut out,
+                    cli_csv_mode,
+                    dot_mode_csv,
+                );
             } else if pup == "RECURSIVE_TRIGGERS" {
                 emit_chunk(
                     format!("{}\n", u8::from(recursive_triggers_enabled)),
@@ -22519,6 +22537,7 @@ fn cmd_sqlite3(args: &[String], stdin: &str, cwd: &str, fs: &dyn SafeBashFs) -> 
                     recursive_triggers_enabled,
                     true,
                     tx_snapshot.is_some() || !savepoints.is_empty(),
+                    defer_foreign_keys,
                     json_mode,
                     csv_mode,
                     &sep,
@@ -22781,6 +22800,7 @@ fn cmd_sqlite3(args: &[String], stdin: &str, cwd: &str, fs: &dyn SafeBashFs) -> 
                 recursive_triggers_enabled,
                 foreign_keys_enabled,
                 tx_snapshot.is_some() || !savepoints.is_empty(),
+                defer_foreign_keys,
                 json_mode,
                 csv_mode,
                 &sep,
@@ -23026,6 +23046,7 @@ fn cmd_sqlite3(args: &[String], stdin: &str, cwd: &str, fs: &dyn SafeBashFs) -> 
                 recursive_triggers_enabled,
                 foreign_keys_enabled,
                 tx_snapshot.is_some() || !savepoints.is_empty(),
+                defer_foreign_keys,
                 json_mode,
                 csv_mode,
                 &sep,
@@ -23293,6 +23314,7 @@ fn cmd_sqlite3(args: &[String], stdin: &str, cwd: &str, fs: &dyn SafeBashFs) -> 
                     recursive_triggers_enabled,
                     foreign_keys_enabled,
                     tx_snapshot.is_some() || !savepoints.is_empty(),
+                    defer_foreign_keys,
                     json_mode,
                     csv_mode,
                     &sep,
@@ -23492,12 +23514,15 @@ fn sql_foreign_key_satisfied(
         })
 }
 
-fn sql_deferred_foreign_keys_valid(tables: &BTreeMap<String, SqlTable>) -> bool {
+fn sql_deferred_foreign_keys_valid(
+    tables: &BTreeMap<String, SqlTable>,
+    defer_foreign_keys: bool,
+) -> bool {
     tables.values().all(|table| {
         table
             .foreign_keys
             .iter()
-            .filter(|fk| fk.initially_deferred)
+            .filter(|fk| defer_foreign_keys || fk.initially_deferred)
             .all(|fk| {
                 table
                     .rows
@@ -23703,6 +23728,7 @@ fn fire_sql_triggers(
                     false,
                     false,
                     false,
+                    false,
                     "|",
                 )?;
             } else if sub_up.starts_with("DELETE FROM ") {
@@ -23712,6 +23738,7 @@ fn fire_sql_triggers(
                     views,
                     triggers,
                     recursive_triggers_enabled,
+                    false,
                     false,
                     false,
                     false,
@@ -23861,6 +23888,7 @@ fn exec_sql_insert(
     recursive_triggers_enabled: bool,
     foreign_keys_enabled: bool,
     in_transaction: bool,
+    defer_foreign_keys: bool,
     json_mode: bool,
     csv_mode: bool,
     sep: &str,
@@ -24178,7 +24206,7 @@ fn exec_sql_insert(
         }
         if foreign_keys_enabled {
             for fk in &fk_clone {
-                if !(in_transaction && fk.initially_deferred)
+                if !(in_transaction && (defer_foreign_keys || fk.initially_deferred))
                     && !sql_foreign_key_satisfied(fk, &t_cols, &row, tables)
                 {
                     *tables = stmt_snap;
@@ -24766,6 +24794,7 @@ fn exec_sql_delete(
     recursive_triggers_enabled: bool,
     foreign_keys_enabled: bool,
     in_transaction: bool,
+    defer_foreign_keys: bool,
     json_mode: bool,
     csv_mode: bool,
     sep: &str,
@@ -24901,8 +24930,9 @@ fn exec_sql_delete(
                             match fk.on_delete.as_str() {
                                 "NO ACTION" | "RESTRICT" => {
                                     if !(in_transaction
-                                        && fk.initially_deferred
-                                        && fk.on_delete == "NO ACTION")
+                                        && (defer_foreign_keys
+                                            || fk.initially_deferred
+                                                && fk.on_delete == "NO ACTION"))
                                         && pval != SQL_NULL
                                         && ctbl.rows.iter().any(|cr| {
                                             cr.get(c_idx).map(|s| sql_value_text(s))

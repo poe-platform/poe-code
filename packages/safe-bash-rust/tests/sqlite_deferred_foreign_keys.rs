@@ -353,3 +353,82 @@ fn sqlite_deferred_foreign_keys_survive_reopen_and_never_persist_uncommitted_row
         assert_eq!(reopened.stdout, "7\n");
     }
 }
+
+#[test]
+fn sqlite_pragma_defers_immediate_foreign_keys_until_transaction_ends() {
+    for (transaction, succeeds, count) in [
+        (
+            "BEGIN; INSERT INTO c VALUES(3); INSERT INTO p VALUES(3); COMMIT;",
+            true,
+            1,
+        ),
+        (
+            "SAVEPOINT outer; INSERT INTO c VALUES(3); INSERT INTO p VALUES(3); RELEASE outer;",
+            true,
+            1,
+        ),
+        ("BEGIN; INSERT INTO c VALUES(3); COMMIT;", false, 0),
+        (
+            "SAVEPOINT outer; INSERT INTO c VALUES(3); RELEASE outer;",
+            false,
+            0,
+        ),
+        ("INSERT INTO c VALUES(3);", false, 0),
+        ("BEGIN; INSERT INTO c VALUES(3); ROLLBACK;", true, 0),
+    ] {
+        let mut shell = shell();
+        let setup = shell.exec("sqlite3 /pragma.db 'CREATE TABLE p(k INTEGER PRIMARY KEY); CREATE TABLE c(v INT REFERENCES p(k));'").unwrap();
+        assert_eq!(setup.exit_code, 0, "{setup:?}");
+        let result = shell.exec(&format!("sqlite3 /pragma.db 'PRAGMA foreign_keys=ON; PRAGMA defer_foreign_keys=ON; {transaction}'")).unwrap();
+        assert_eq!(
+            result.exit_code,
+            i32::from(!succeeds),
+            "{transaction}: {result:?}"
+        );
+        let stored = shell
+            .exec("sqlite3 /pragma.db 'SELECT count(*) FROM c;'")
+            .unwrap();
+        assert_eq!(stored.stdout, format!("{count}\n"), "{transaction}");
+        if count == 1 {
+            assert_eq!(
+                shell
+                    .exec("sqlite3 /pragma.db 'SELECT v FROM c;'")
+                    .unwrap()
+                    .stdout,
+                "3\n"
+            );
+        }
+    }
+}
+
+#[test]
+fn sqlite_pragma_deferral_resets_at_transaction_end() {
+    for end in ["COMMIT", "ROLLBACK", "RELEASE outer"] {
+        let begin = if end == "RELEASE outer" {
+            "SAVEPOINT outer"
+        } else {
+            "BEGIN"
+        };
+        let result = shell().exec(&format!("sqlite3 :memory: 'PRAGMA defer_foreign_keys; PRAGMA defer_foreign_keys=ON; {begin}; PRAGMA defer_foreign_keys; {end}; PRAGMA defer_foreign_keys;'")).unwrap();
+        assert_eq!(result.exit_code, 0, "{result:?}");
+        assert_eq!(result.stdout, "0\n1\n0\n", "{end}");
+    }
+}
+
+#[test]
+fn sqlite_pragma_defers_parent_delete_even_with_restrict() {
+    for action in ["NO ACTION", "RESTRICT"] {
+        let mut shell = shell();
+        let setup = shell.exec(&format!("sqlite3 /delete.db 'CREATE TABLE p(k PRIMARY KEY); CREATE TABLE c(v REFERENCES p(k) ON DELETE {action}); INSERT INTO p VALUES(3); INSERT INTO c VALUES(3);'")).unwrap();
+        assert_eq!(setup.exit_code, 0, "{setup:?}");
+        let result = shell.exec("sqlite3 /delete.db 'PRAGMA foreign_keys=ON; PRAGMA defer_foreign_keys=ON; BEGIN; DELETE FROM p; INSERT INTO p VALUES(3); COMMIT;'").unwrap();
+        assert_eq!(result.exit_code, 0, "{action}: {result:?}");
+        assert_eq!(
+            shell
+                .exec("sqlite3 /delete.db 'SELECT v FROM c; SELECT k FROM p;'")
+                .unwrap()
+                .stdout,
+            "3\n3\n"
+        );
+    }
+}

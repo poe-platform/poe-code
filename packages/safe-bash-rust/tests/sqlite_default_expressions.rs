@@ -61,7 +61,7 @@ fn sqlite_calculated_defaults_survive_schema_reconstruction() {
     assert_eq!(result.stderr, "");
     assert_eq!(
         result.stdout,
-        "integer|30|text|5\n0|qty|NUMERIC|0|3 * 10|0\n1|note|TEXT|0|4 + 1|0\n"
+        "integer|30|text|5\n0|qty|INT|0|3 * 10|0\n1|note|TEXT|0|4 + 1|0\n"
     );
 }
 

@@ -10,6 +10,7 @@ mod csvstat_json;
 mod in2csv_json;
 mod jq_generator;
 mod sheet_name_fold;
+mod sqlite_add_column;
 mod sqlite_implicit_indexes;
 mod sqlite_rename;
 #[cfg(test)]
@@ -23570,46 +23571,13 @@ fn cmd_sqlite3(args: &[String], stdin: &str, cwd: &str, fs: &dyn SafeBashFs) -> 
                 if col_spec.to_ascii_uppercase().starts_with("COLUMN ") {
                     col_spec = col_spec[7..].trim();
                 }
-                let Some((col_name, _)) = sql_identifier(col_spec) else {
-                    errors.push_str("Error: in prepare, invalid column definition\n");
-                    break 'statements;
-                };
-                if tables.tables.get(&tname).is_some_and(|table| {
-                    table
-                        .columns
-                        .iter()
-                        .any(|column| column.eq_ignore_ascii_case(&col_name))
-                }) {
-                    errors.push_str(&format!("Error: duplicate column name: {col_name}\n"));
-                    break 'statements;
-                }
-                let default = sql_column_default(col_spec);
-                let def_val = match default {
-                    Some(expression) => match eval_sql_row_value(expression, &[], &[], &tables) {
-                        Ok(value) => value,
-                        Err(error) => {
-                            errors.push_str(&error);
-                            break;
-                        }
-                    },
-                    None => SQL_NULL.to_string(),
-                };
-                if let Some(tbl) = tables.tables.get_mut(&tname) {
-                    tbl.create_sql.clear();
-                    if let Some(default) = default {
-                        tbl.defaults
-                            .insert(col_name.to_ascii_lowercase(), default.to_string());
+                match sqlite_add_column::add_column(&tables, &tname, col_spec, foreign_keys_enabled) {
+                    Ok(table) => {
+                        tables.tables.insert(tname, table);
                     }
-                    tbl.metadata
-                        .resize(tbl.columns.len(), SqlColumnMetadata::default());
-                    let strict = tbl
-                        .metadata
-                        .iter()
-                        .any(|column| column.strict_type.is_some());
-                    tbl.metadata.push(sql_column_metadata(col_spec, strict));
-                    tbl.columns.push(col_name);
-                    for r in &mut tbl.rows {
-                        r.push(def_val.clone());
+                    Err(error) => {
+                        errors.push_str(&error);
+                        break 'statements;
                     }
                 }
             }

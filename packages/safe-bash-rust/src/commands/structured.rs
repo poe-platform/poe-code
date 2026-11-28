@@ -1626,6 +1626,7 @@ fn eval_jq_atom(expr: &str, input: &JVal, vars: &JqScope<'_>) -> Result<Vec<JVal
         return Ok(vec![match vars.bindings.get(var_name) {
             Some(v) => v.clone(),
             None if var_name == "ENV" => vars.environment(),
+            None if vars.yq.is_some() => return Ok(Vec::new()),
             None => JVal::Null,
         }]);
     }

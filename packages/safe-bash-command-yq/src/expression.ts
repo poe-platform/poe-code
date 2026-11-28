@@ -207,7 +207,7 @@ export function compileExpression(source: string, security: { readonly disableEn
           result = { kind: "reduce", name: name.text, source: result, initial, body };
         } else {
           expect("|");
-          result = { kind: "bind", name: name.text, source: result, body: parse() };
+          result = { kind: "bind", name: name.text, source: result, body: parse(2) };
         }
         continue;
       }

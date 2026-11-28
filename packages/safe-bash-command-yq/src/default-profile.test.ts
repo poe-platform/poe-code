@@ -23,7 +23,7 @@ for (const factory of [() => createYqCommand(), () => createYqCommands()[0]!, ()
       [[".[] as $x ireduce (42; . + $x)"], "[]\n", "42\n", 0],
       [[".a as $x | .b + $x"], "a: 2\nb: 3\n", "5\n", 0],
       [["-o=json", "-I=0", "2 as $x | sort_by(. * $x)"], "[3,1,2]\n", "[1,2,3]\n", 0],
-      [["$missing"], "a: 1\n", "", 1],
+      [["$missing"], "a: 1\n", "", 0],
       [["ea", ". as $item ireduce ({}; . * $item)", "/a.yml", "/b.yml"], "", "a: 1\nb: 2\n", 0],
       [["-n", "-o=json", "-I=0", '{a: 1, b: "two"}'], "", '{"a":1,"b":"two"}\n', 0],
       [["-o=json", "-I=0", '{name: .name, count: .count}'], "name: poe-code\ncount: 5\n", '{"name":"poe-code","count":5}\n', 0],

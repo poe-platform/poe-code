@@ -596,7 +596,7 @@ export class Evaluator {
     const yaml = this.yaml;
     if (expression.kind === "variable") {
       const bound = variables.get(expression.name);
-      if (!bound) throw new MikeError(`undefined variable: $${expression.name}`);
+      if (!bound) return [];
       this.work.node();
       return [bound];
     }
@@ -806,13 +806,20 @@ export class Evaluator {
         const readOnly = omitMissing || ["+", "==", "!="].includes(operator);
         const left = await next(expression.left, group, false, readOnly);
         if (operator === "//") { const matches = left.filter(candidate => truth(candidate.node, yaml)); output.push(...(matches.length ? matches : await next(expression.right, group, false))); continue; }
+        if (operator === "and" && !left.length) {
+          output.push({ ...this.child(scalar(yaml, this.work, false), group[0]!), outputOrigin: { fileIndex: 0, documentIndex: 0 } });
+          continue;
+        }
         const right = await next(expression.right, group, false, readOnly);
         if (operator === "+" && (!left.length || !right.length)) { output.push(...(left.length ? left : right)); continue; }
-        if ((operator === "==" || operator === "!=") && (!left.length || !right.length)) {
-          const candidates = left.length ? left : right.length ? right : group;
+        if (["==", "!=", "and", "or"].includes(operator) && (!left.length || !right.length)) {
+          const candidates = left.length ? left : right.length ? right : group.slice(0, 1);
           for (const candidate of candidates) {
             const equal = !left.length && !right.length || nodeTag(candidate.node, yaml) === "!!null";
-            output.push(this.child(scalar(yaml, this.work, operator === "==" ? equal : !equal), candidate));
+            const result = operator === "and" ? false : operator === "or" ? !!(left.length || right.length) && truth(candidate.node, yaml) : operator === "==" ? equal : !equal;
+            const value = this.child(scalar(yaml, this.work, result), candidate);
+            if (!left.length && !right.length) value.outputOrigin = { fileIndex: 0, documentIndex: 0 };
+            output.push(value);
           }
           continue;
         }

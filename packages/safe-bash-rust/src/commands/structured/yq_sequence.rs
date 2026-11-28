@@ -244,7 +244,58 @@ fn evaluate(
                 }
                 continue;
             }
+            if op == "and" && left.is_empty() {
+                if emit(Candidate {
+                    value: Rc::new(JVal::Bool(false)),
+                    document: 0,
+                    origin: 0,
+                    root: false,
+                })?
+                .is_break()
+                {
+                    return Ok(ControlFlow::Break(()));
+                }
+                continue;
+            }
             let right = collect(right, group, vars, bindings)?;
+            if op == "+" && (left.is_empty() || right.is_empty()) {
+                for candidate in left.into_iter().chain(right) {
+                    if emit(candidate)?.is_break() {
+                        return Ok(ControlFlow::Break(()));
+                    }
+                }
+                continue;
+            }
+            if matches!(op, "==" | "!=" | "and" | "or") && (left.is_empty() || right.is_empty()) {
+                let both_empty = left.is_empty() && right.is_empty();
+                let candidates = if !left.is_empty() {
+                    &left[..]
+                } else if !right.is_empty() {
+                    &right[..]
+                } else {
+                    &group[..1]
+                };
+                for candidate in candidates {
+                    let equal = both_empty || matches!(&*candidate.value, JVal::Null);
+                    let value = match op {
+                        "and" => false,
+                        "or" => !both_empty && candidate.value.is_truthy(),
+                        "==" => equal,
+                        _ => !equal,
+                    };
+                    if emit(Candidate {
+                        value: Rc::new(JVal::Bool(value)),
+                        root: false,
+                        document: if both_empty { 0 } else { candidate.document },
+                        origin: if both_empty { 0 } else { candidate.origin },
+                    })?
+                    .is_break()
+                    {
+                        return Ok(ControlFlow::Break(()));
+                    }
+                }
+                continue;
+            }
             for first in &left {
                 for second in &right {
                     vars.remaining_loop_iterations.set(

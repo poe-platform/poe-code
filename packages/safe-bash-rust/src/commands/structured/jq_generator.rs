@@ -227,6 +227,8 @@ fn visit_filter(s: &str, input: &JVal, vars: &JqScope<'_>, emit: &mut Emit<'_>) 
                 })?;
                 if let Some(new) = first {
                     super::set_jq_jval_path(&mut updated, &path, new)?;
+                } else if vars.yq.is_some() {
+                    super::set_jq_jval_path(&mut updated, &path, old)?;
                 } else {
                     deletions.push(path);
                 }
@@ -235,7 +237,9 @@ fn visit_filter(s: &str, input: &JVal, vars: &JqScope<'_>, emit: &mut Emit<'_>) 
             return emit(updated);
         }
         if matches!(op, "=" | "+=" | "-=" | "*=" | "/=" | "%=" | "//=") {
-            return visit_jq(right, input, vars, &mut |rhs| {
+            let mut matched = false;
+            let flow = visit_jq(right, input, vars, &mut |rhs| {
+                matched = true;
                 let mut updated = input.clone();
                 for path in super::resolve_jq_lhs_paths(left, input, vars)? {
                     let value = if op == "=" {
@@ -254,7 +258,17 @@ fn visit_filter(s: &str, input: &JVal, vars: &JqScope<'_>, emit: &mut Emit<'_>) 
                     super::set_jq_jval_path(&mut updated, &path, value)?;
                 }
                 emit(updated)
-            });
+            })?;
+            return if !matched && vars.yq.is_some() {
+                let mut updated = input.clone();
+                for path in super::resolve_jq_lhs_paths(left, input, vars)? {
+                    let old = super::get_jq_jval_path(&updated, &path);
+                    super::set_jq_jval_path(&mut updated, &path, old)?;
+                }
+                emit(updated)
+            } else {
+                Ok(flow)
+            };
         }
         let mut remaining = crate::ShellLimits::default().max_loop_iterations;
         let mut emit_pair = |l: &JVal, r: &JVal| {

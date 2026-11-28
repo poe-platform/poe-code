@@ -207,28 +207,43 @@ export const dateFunctions: Readonly<Record<string, FunctionImplementation>> = {
     if (unit === "md") start.setUTCDate(start.getUTCDate() + from.getUTCDate() - adjusted.getUTCDate());
     return numericResult(dayCount(start, end, 1));
   },
-  ...Object.fromEntries(["WORKDAY", "NETWORKDAYS"].map(name => [name, ((a, h) => {
-    const start = Math.floor(numberArg(a, 0, h) + 0.5 / 86400), input = numberArg(a, 1, h);
+  ...Object.fromEntries(["WORKDAY", "NETWORKDAYS", "WORKDAY.INTL", "NETWORKDAYS.INTL"].map(name => [name, ((a, h) => {
+    const international = name.endsWith(".INTL"), network = name.startsWith("NETWORKDAYS");
+    const start = Math.floor(numberArg(a, 0, h) + (international ? 0 : 0.5 / 86400)), input = numberArg(a, 1, h);
     const date = serialDate(start, h);
-    const end = Math.floor(input + 0.5 / 86400);
-    if (name === "NETWORKDAYS" && (start <= 0 || end <= 0)) return error("#NUM!");
+    const end = Math.floor(input + (international ? 0 : 0.5 / 86400));
+    if (network && (start <= 0 || end <= 0)) return error("#NUM!");
     if (!date) return error("#VALUE!");
-    if (name === "NETWORKDAYS" && !serialDate(end, h)) return error("#VALUE!");
-    if (name === "WORKDAY" && Math.abs(input) > 1073741823) return error("#NUM!");
+    if (network && !serialDate(end, h)) return error("#VALUE!");
+    if (!network && Math.abs(input) > 1073741823) return error("#NUM!");
     const weekend: number[] = [];
-    if (a[3]) for (const value of collect(a[3], h)) {
+    if (international) {
+      const value = h.scalar(a[2] ?? { kind: "blank" });
+      if (value.kind === "error") return value;
+      if (value.kind === "string") {
+        if (value.value.length !== 7 || Array.from(value.value).some(day => day !== "0" && day !== "1")) return error("#VALUE!");
+        // Excel strings run Monday–Sunday; Date.getUTCDay() starts on Sunday.
+        weekend.push(Number(value.value[6]), ...Array.from(value.value.slice(0, 6), Number));
+      } else {
+        const code = value.kind === "blank" ? 1 : Math.trunc(numberArg([value], 0, h));
+        if (!(code >= 1 && code <= 7 || code >= 11 && code <= 17)) return error("#NUM!");
+        const first = code <= 7 ? code - 1 : code - 11;
+        for (let day = 0; day < 7; day++) weekend.push(Number(day === first || code <= 7 && day === (first + 6) % 7));
+      }
+    } else if (a[3]) for (const value of collect(a[3], h)) {
       if (value.kind === "blank") continue;
       if (value.kind === "error") return value;
       weekend.push(numberArg([value], 0, h));
     } else weekend.push(1, 0, 0, 0, 0, 0, 1);
     if (weekend.length !== 7 || weekend.some(Number.isNaN)) return error("#VALUE!");
-    if (name === "NETWORKDAYS") {
+    if (network) {
       if (weekend.every(n => n !== 0)) return numericResult(0);
     } else {
       if (weekend.every(n => n !== 0)) return Math.trunc(input) ? error("#VALUE!") : numericResult(dateSerial(date, h));
     }
     const holidays = new Set<number>();
-    if (a[2]) for (const value of collect(a[2], h)) {
+    const holidayArg = a[international ? 3 : 2];
+    if (holidayArg) for (const value of collect(holidayArg, h)) {
       if (value.kind === "blank" || value.kind === "boolean") continue;
       if (value.kind === "error") return value;
       const n = numberArg([value], 0, h), d = serialDate(Math.trunc(n), h);
@@ -236,7 +251,7 @@ export const dateFunctions: Readonly<Record<string, FunctionImplementation>> = {
       holidays.add(Math.trunc(n));
     }
     const working = (d: Date) => weekend[d.getUTCDay()] === 0 && !holidays.has(dateSerial(d, h));
-    if (name === "NETWORKDAYS") {
+    if (network) {
       const other = serialDate(end, h)!;
       const first = date < other ? date : other, last = date < other ? other : date;
       const days = dayCount(first, last, 1) + 1, weeks = Math.floor(days / 7);
@@ -244,7 +259,7 @@ export const dateFunctions: Readonly<Record<string, FunctionImplementation>> = {
       const cursor = new Date(first); cursor.setUTCDate(cursor.getUTCDate() + weeks * 7);
       for (; cursor <= last; cursor.setUTCDate(cursor.getUTCDate() + 1)) { h.tick(); if (weekend[cursor.getUTCDay()] === 0) result++; }
       for (const holiday of holidays) { h.tick(); const d = serialDate(holiday, h)!; if (d >= first && d <= last && weekend[d.getUTCDay()] === 0) result--; }
-      return numericResult(result);
+      return numericResult(international && start > end ? -result : result);
     }
     let remaining = Math.abs(Math.trunc(input)); const step = input < 0 ? -1 : 1;
     if (weekend.every(n => n !== 0) && remaining) return error("#VALUE!");

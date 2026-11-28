@@ -645,8 +645,9 @@ const released = [
 ] as const;
 it("retains all released signatures and implementations", () => {
   const implementation = { ...dateFunctions, ...calendarFunctions, ...financialFunctions, ...financialSpecialForms, ...derivativeFunctions };
-  expect(Object.keys(dateFinanceFunctionDescriptors).sort()).toEqual(released.map(row => row[0]).sort());
-  expect(Object.keys(implementation).sort()).toEqual(released.map(row => row[0]).sort());
+  const names = [...released.map(row => row[0]), "WORKDAY.INTL", "NETWORKDAYS.INTL"].sort();
+  expect(Object.keys(dateFinanceFunctionDescriptors).sort()).toEqual(names);
+  expect(Object.keys(implementation).sort()).toEqual(names);
   for (const [name, signature, group] of released) expect(dateFinanceFunctionDescriptors[name]).toMatchObject({ signature, group });
 });
 

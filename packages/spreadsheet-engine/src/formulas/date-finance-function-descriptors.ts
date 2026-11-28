@@ -1,4 +1,4 @@
-/** Released 1.12.61 descriptors, authenticated archive; see function-coverage.json. */
+/** Released 1.12.61 descriptors plus Excel international workday functions. */
 export const dateFinanceFunctionDescriptors = {
   "DATE": {
     "signature": "fff",
@@ -50,6 +50,11 @@ export const dateFinanceFunctionDescriptors = {
     "flags": "GNM_FUNC_SIMPLE + GNM_FUNC_AUTO_UNITLESS",
     "group": "fn-date"
   },
+  "NETWORKDAYS.INTL": {
+    "signature": "ff|??",
+    "flags": "GNM_FUNC_SIMPLE + GNM_FUNC_AUTO_UNITLESS",
+    "group": "fn-date"
+  },
   "NETWORKDAYS": {
     "signature": "ff|?A",
     "flags": "GNM_FUNC_SIMPLE + GNM_FUNC_AUTO_UNITLESS",
@@ -93,6 +98,11 @@ export const dateFinanceFunctionDescriptors = {
   "WEEKNUM": {
     "signature": "f|f",
     "flags": "GNM_FUNC_SIMPLE + GNM_FUNC_AUTO_UNITLESS",
+    "group": "fn-date"
+  },
+  "WORKDAY.INTL": {
+    "signature": "ff|??",
+    "flags": "GNM_FUNC_SIMPLE + GNM_FUNC_AUTO_DATE",
     "group": "fn-date"
   },
   "WORKDAY": {

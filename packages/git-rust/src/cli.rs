@@ -3284,69 +3284,81 @@ pub fn execute_git_cli_with_input(
         },
         "revert" => {
             let no_commit = sub_args.contains(&"-n") || sub_args.contains(&"--no-commit");
-            let Some(&target_rev) = positionals.last() else {
+            if positionals.is_empty() {
                 return CliResult::err(128, "fatal: revert requires a commit\n");
-            };
-            let Ok(commit_oid) = crate::cli_history::resolve_commit(fs, &gitdir, target_rev) else {
-                return CliResult::err(128, format!("fatal: bad revision '{target_rev}'\n"));
-            };
-            let Ok(target_commit) = crate::commands::plumbing::read_commit(fs, &gitdir, &commit_oid) else {
-                return CliResult::err(128, format!("fatal: could not read commit {commit_oid}\n"));
-            };
-            let parent_oid = match target_commit.commit.parent.first() {
-                Some(parent) => parent.clone(),
-                None => match crate::commands::plumbing::write_tree(fs, &gitdir, &[]) {
-                    Ok(tree) => tree,
-                    Err(e) => return CliResult::err(128, format!("fatal: {}\n", e.message)),
-                },
-            };
-            let head_oid = match resolve_ref(fs, &gitdir, "HEAD", None) {
-                Ok(oid) => oid,
-                Err(e) => return CliResult::err(128, format!("fatal: {}\n", e.message)),
-            };
-            let index_tree = match crate::GitIndexManager::acquire(fs, &gitdir, |index| {
-                crate::commands::worktree::construct_index_tree(fs, &gitdir, index, false)
-            }) {
-                Ok(tree) => tree,
-                Err(e) => return CliResult::err(128, format!("fatal: {}\n", e.message)),
-            };
-            if !no_commit {
-                match crate::read_commit(fs, &gitdir, &head_oid) {
-                    Ok(head) if head.commit.tree == index_tree => {},
-                    Ok(_) => return CliResult::err(1, "error: your index contains uncommitted changes\n"),
-                    Err(e) => return CliResult::err(128, format!("fatal: {}\n", e.message)),
+            }
+            let mut targets = Vec::new();
+            for target_rev in positionals {
+                match crate::cli_history::resolve_commit(fs, &gitdir, target_rev) {
+                    Ok(oid) => targets.push(oid),
+                    Err(_) => return CliResult::err(128, format!("fatal: bad revision '{target_rev}'\n")),
                 }
             }
-            let our_tree = if no_commit { index_tree } else { head_oid };
-            let merged_tree = match crate::commands::worktree::merge_trees_3way(
-                fs, None, &gitdir, &our_tree, Some(&commit_oid), &parent_oid,
-                "HEAD", &commit_oid, &parent_oid, true, false,
-            ) {
-                Ok((tree, conflicts)) if conflicts.is_empty() => tree,
-                Ok((_, conflicts)) => return CliResult::err(1, format!("error: revert conflicts in {}\n", conflicts.join(", "))),
-                Err(e) => return CliResult::err(128, format!("fatal: {}\n", e.message)),
-            };
-            if let Err(e) = checkout(fs, &repo_root, Some(&gitdir), Some(&merged_tree), None, None, false, true, false, false, false) {
-                return CliResult::err(128, format!("fatal: {}\n", e.message));
-            }
-            if no_commit {
-                CliResult::ok("")
-            } else {
-                let author = match crate::environment::configured_identity(fs, &gitdir, "AUTHOR") {
-                Ok(value) => value,
-                Err(e) => return CliResult::err(128, format!("fatal: {}\n", e.message)),
-            };
-            let committer = match crate::environment::configured_identity(fs, &gitdir, "COMMITTER") {
-                Ok(value) => value,
-                Err(e) => return CliResult::err(128, format!("fatal: {}\n", e.message)),
-            };
-                let subj = target_commit.commit.message.lines().next().unwrap_or("commit");
-                let revert_msg = format!("Revert \"{subj}\"\n\nThis reverts commit {commit_oid}.\n");
-                match commit(fs, &gitdir, Some(&revert_msg), Some(author), Some(committer), false, false, false, false, None, None, None) {
-                    Ok(new_oid) => CliResult::ok(format!("[revert {}] Revert \"{subj}\"\n", &new_oid[..7])),
-                    Err(e) => CliResult::err(128, format!("fatal: {}\n", e.message)),
+            let mut output = String::new();
+            for commit_oid in targets {
+                let mut result = (|| {
+                    let Ok(target_commit) = crate::commands::plumbing::read_commit(fs, &gitdir, &commit_oid) else {
+                        return CliResult::err(128, format!("fatal: could not read commit {commit_oid}\n"));
+                    };
+                    let parent_oid = match target_commit.commit.parent.first() {
+                        Some(parent) => parent.clone(),
+                        None => match crate::commands::plumbing::write_tree(fs, &gitdir, &[]) {
+                            Ok(tree) => tree,
+                            Err(e) => return CliResult::err(128, format!("fatal: {}\n", e.message)),
+                        },
+                    };
+                    let head_oid = match resolve_ref(fs, &gitdir, "HEAD", None) {
+                        Ok(oid) => oid,
+                        Err(e) => return CliResult::err(128, format!("fatal: {}\n", e.message)),
+                    };
+                    let index_tree = match crate::GitIndexManager::acquire(fs, &gitdir, |index| {
+                        crate::commands::worktree::construct_index_tree(fs, &gitdir, index, false)
+                    }) {
+                        Ok(tree) => tree,
+                        Err(e) => return CliResult::err(128, format!("fatal: {}\n", e.message)),
+                    };
+                    if !no_commit {
+                        match crate::read_commit(fs, &gitdir, &head_oid) {
+                            Ok(head) if head.commit.tree == index_tree => {},
+                            Ok(_) => return CliResult::err(1, "error: your index contains uncommitted changes\n"),
+                            Err(e) => return CliResult::err(128, format!("fatal: {}\n", e.message)),
+                        }
+                    }
+                    let our_tree = if no_commit { index_tree } else { head_oid };
+                    match crate::commands::worktree::merge_trees_3way(
+                        fs, Some(&repo_root), &gitdir, &our_tree, Some(&commit_oid), &parent_oid,
+                        "HEAD", &commit_oid, &parent_oid, true, false,
+                    ) {
+                        Ok((_, conflicts)) if conflicts.is_empty() => {},
+                        Ok((_, conflicts)) => return CliResult::err(1, format!("error: revert conflicts in {}\n", conflicts.join(", "))),
+                        Err(e) => return CliResult::err(128, format!("fatal: {}\n", e.message)),
+                    };
+                    if no_commit {
+                        CliResult::ok("")
+                    } else {
+                        let author = match crate::environment::configured_identity(fs, &gitdir, "AUTHOR") {
+                            Ok(value) => value,
+                            Err(e) => return CliResult::err(128, format!("fatal: {}\n", e.message)),
+                        };
+                        let committer = match crate::environment::configured_identity(fs, &gitdir, "COMMITTER") {
+                            Ok(value) => value,
+                            Err(e) => return CliResult::err(128, format!("fatal: {}\n", e.message)),
+                        };
+                        let subj = target_commit.commit.message.lines().next().unwrap_or("commit");
+                        let revert_msg = format!("Revert \"{subj}\"\n\nThis reverts commit {commit_oid}.\n");
+                        match commit(fs, &gitdir, Some(&revert_msg), Some(author), Some(committer), false, false, false, false, None, None, None) {
+                            Ok(new_oid) => CliResult::ok(format!("[revert {}] Revert \"{subj}\"\n", &new_oid[..7])),
+                            Err(e) => CliResult::err(128, format!("fatal: {}\n", e.message)),
+                        }
+                    }
+                })();
+                output.push_str(&result.stdout);
+                if result.exit_code != 0 {
+                    result.stdout = output;
+                    return result;
                 }
             }
+            CliResult::ok(output)
         }
         "notes" => {
             let mut note_ref = "refs/notes/commits";

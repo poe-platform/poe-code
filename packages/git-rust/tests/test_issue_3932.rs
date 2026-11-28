@@ -170,3 +170,88 @@ fn am_stages_patch_additions_and_deletions_only() {
     assert!(!fs.exists("/repo/file"));
     assert_eq!(fs.read_str("/repo/new").unwrap(), "new\n");
 }
+
+#[test]
+fn revert_multiple_commits_in_order() {
+    let fs = repo();
+    commit(&fs, "base\n", "base");
+    for name in ["tax", "fee"] {
+        fs.write_str(&format!("/repo/{name}"), name);
+        ok(&fs, &["add", name]);
+        ok(&fs, &["commit", "-m", name]);
+        ok(&fs, &["tag", name]);
+    }
+    let result = ok(&fs, &["revert", "--no-edit", "fee", "tax"]);
+    assert_eq!(result.lines().count(), 2);
+    assert_eq!(ok(&fs, &["ls-tree", "--name-only", "HEAD"]), "file\n");
+    assert_eq!(
+        ok(&fs, &["log", "-2", "--format=%s"]),
+        "Revert \"tax\"\nRevert \"fee\"\n"
+    );
+}
+
+#[test]
+fn revert_resolves_all_revisions_before_changing_head() {
+    let fs = repo();
+    commit(&fs, "base\n", "base");
+    commit(&fs, "one\n", "one");
+    commit(&fs, "two\n", "two");
+    ok(&fs, &["revert", "HEAD", "HEAD~1"]);
+    assert_eq!(fs.read_str("/repo/file").unwrap(), "base\n");
+}
+
+#[test]
+fn revert_multiple_without_committing_accumulates_index_changes() {
+    let fs = repo();
+    commit(&fs, "base\n", "base");
+    let one = commit(&fs, "one\n", "one");
+    let head = commit(&fs, "two\n", "two");
+    ok(&fs, &["revert", "--no-commit", &head, &one]);
+    assert_eq!(fs.read_str("/repo/file").unwrap(), "base\n");
+    assert_eq!(ok(&fs, &["rev-parse", "HEAD"]).trim(), head);
+    assert_eq!(ok(&fs, &["show", ":file"]), "base\n");
+}
+
+#[test]
+fn revert_stops_on_conflict_and_reports_completed_commits() {
+    let fs = repo();
+    commit(&fs, "base\n", "base");
+    let one = commit(&fs, "one\n", "one");
+    commit(&fs, "two\n", "two");
+    fs.write_str("/repo/fee", "fee\n");
+    ok(&fs, &["add", "fee"]);
+    ok(&fs, &["commit", "-m", "fee"]);
+    let result = run(&fs, &["revert", "HEAD", &one, "HEAD~1"]);
+    assert_ne!(result.exit_code, 0);
+    assert!(result.stderr.contains("conflict"), "{}", result.stderr);
+    assert!(result.stdout.contains("Revert \"fee\""));
+    assert!(!fs.exists("/repo/fee"));
+    assert_eq!(fs.read_str("/repo/file").unwrap(), "two\n");
+    assert_eq!(ok(&fs, &["log", "-1", "--format=%s"]), "Revert \"fee\"\n");
+}
+
+#[test]
+fn revert_rejects_invalid_revision_before_applying_any_changes() {
+    let fs = repo();
+    commit(&fs, "base\n", "base");
+    let head = commit(&fs, "one\n", "one");
+    let result = run(&fs, &["revert", "missing", "HEAD"]);
+    assert_ne!(result.exit_code, 0);
+    assert!(result.stderr.contains("bad revision 'missing'"));
+    assert_eq!(ok(&fs, &["rev-parse", "HEAD"]).trim(), head);
+    assert_eq!(fs.read_str("/repo/file").unwrap(), "one\n");
+}
+
+#[test]
+fn revert_multiple_preserves_unstaged_changes_on_failure() {
+    let fs = repo();
+    commit(&fs, "base\n", "base");
+    let one = commit(&fs, "one\n", "one");
+    let head = commit(&fs, "two\n", "two");
+    fs.write_str("/repo/file", "local work\n");
+    let result = run(&fs, &["revert", "--no-commit", &head, &one]);
+    assert_ne!(result.exit_code, 0);
+    assert_eq!(fs.read_str("/repo/file").unwrap(), "local work\n");
+    assert_eq!(ok(&fs, &["show", ":file"]), "two\n");
+    assert_eq!(ok(&fs, &["rev-parse", "HEAD"]).trim(), head);
+}

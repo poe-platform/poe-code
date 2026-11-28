@@ -6809,7 +6809,7 @@ fn parse_nested_yaml(input: &str) -> JVal {
                 let value =
                     split_yaml_mapping_entry(value).map_or(value, |(_, value)| value.trim());
                 let value = strip_yaml_comment(value);
-                if value == ">" || yaml_literal_header(value).is_some() {
+                if yaml_block_scalar_header(value).is_some() {
                     scalar_parent_indent = Some(indent);
                 }
                 Some((indent, stripped))
@@ -7025,8 +7025,8 @@ fn parse_yaml_block(
     JVal::Object(map)
 }
 
-fn yaml_literal_header(value: &str) -> Option<(Option<usize>, char)> {
-    let rest = value.strip_prefix('|')?;
+fn yaml_block_scalar_header(value: &str) -> Option<(Option<usize>, char)> {
+    let rest = value.strip_prefix(['|', '>'])?;
     let (header, comment) = rest.split_once([' ', '\t']).unwrap_or((rest, ""));
     if !comment.trim().is_empty() && !comment.trim_start().starts_with('#') {
         return None;
@@ -7051,7 +7051,7 @@ fn parse_yaml_key_value(
     anchors: &mut BTreeMap<String, JVal>,
 ) -> JVal {
     let val_s = strip_yaml_comment(val_s);
-    if let Some((indent, chomp)) = yaml_literal_header(val_s) {
+    if let Some((indent, chomp)) = yaml_block_scalar_header(val_s) {
         let mut base = indent.map(|indent| parent_indent + indent);
         let mut text = String::new();
         while let Some(&(indent, line)) = lines.get(*idx) {
@@ -7071,54 +7071,39 @@ fn parse_yaml_key_value(
             }
             *idx += 1;
         }
+        if val_s.starts_with('>') {
+            let body = text.trim_end_matches('\n');
+            let mut lines = body.split('\n').peekable();
+            let mut folded = String::with_capacity(text.len());
+            while let Some(line) = lines.next() {
+                folded.push_str(line);
+                if let Some(&next) = lines.peek() {
+                    if !line.is_empty() && !line.starts_with([' ', '\t']) {
+                        if next.is_empty()
+                            && lines
+                                .clone()
+                                .find(|line| !line.is_empty())
+                                .is_some_and(|line| !line.starts_with([' ', '\t']))
+                        {
+                            continue;
+                        }
+                        if !next.is_empty() && !next.starts_with([' ', '\t']) {
+                            folded.push(' ');
+                            continue;
+                        }
+                    }
+                    folded.push('\n');
+                }
+            }
+            folded.push_str(&text[body.len()..]);
+            text = folded;
+        }
         if chomp != '+' {
             let clipped = text.ends_with('\n') && text.chars().any(|c| c != '\n');
             text.truncate(text.trim_end_matches('\n').len());
             if chomp != '-' && clipped {
                 text.push('\n');
             }
-        }
-        return JVal::Str(text);
-    }
-    if val_s == ">" {
-        let mut block_lines = Vec::new();
-        let mut block_indent: Option<usize> = None;
-        while *idx < lines.len()
-            && (lines[*idx].1.trim().is_empty() || lines[*idx].0 > parent_indent)
-        {
-            let (li, lt) = lines[*idx];
-            let lt = lt.trim_end_matches(['\r', '\n']);
-            if lt.is_empty() {
-                block_lines.push(String::new());
-            } else {
-                let base = *block_indent.get_or_insert(li);
-                let extra = " ".repeat(li.saturating_sub(base));
-                block_lines.push(format!("{extra}{lt}"));
-            }
-            *idx += 1;
-        }
-        // Clip trailing empty lines; fold only ordinary text, preserving paragraph
-        // breaks and the newlines around more-indented content.
-        while block_lines.last().is_some_and(String::is_empty) {
-            block_lines.pop();
-        }
-        let mut text = String::new();
-        for (i, line) in block_lines.iter().enumerate() {
-            text.push_str(line);
-            if val_s == ">"
-                && !line.is_empty()
-                && !line.starts_with(' ')
-                && let Some(next) = block_lines.get(i + 1)
-            {
-                if next.is_empty() {
-                    continue;
-                }
-                if !next.starts_with(' ') {
-                    text.push(' ');
-                    continue;
-                }
-            }
-            text.push('\n');
         }
         return JVal::Str(text);
     }

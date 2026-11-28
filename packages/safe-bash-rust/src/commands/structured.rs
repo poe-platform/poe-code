@@ -1554,6 +1554,11 @@ fn cmd_jq_core(
             }
             Err(JqFault::Error(code, value) | JqFault::Input(code, value)) => {
                 let error = value.to_raw_string(true, false);
+                if yq.is_some() {
+                    terminal = format!("Error: {error}\n");
+                    status = 1;
+                    break;
+                }
                 if inputs.borrow_mut().report(&error, null_input).is_err() {
                     return err_out(&output_error(), 5);
                 }
@@ -2512,15 +2517,21 @@ fn try_eval_jq_builtin(
                 return Ok(Some(vec![best]));
             }
         }
-        "any" => {
+        "any" | "all" => {
             if let JVal::Array(a) = input {
-                return Ok(Some(vec![JVal::Bool(a.iter().any(|v| v.is_truthy()))]));
+                let result = if s == "any" {
+                    a.iter().any(|v| v.is_truthy())
+                } else {
+                    a.iter().all(|v| v.is_truthy())
+                };
+                return Ok(Some(vec![JVal::Bool(result)]));
+            }
+            if vars.yq.is_some() {
+                return Err(format!("{s} only supports arrays, was {}", yq_tag(input)).into());
             }
         }
-        "all" => {
-            if let JVal::Array(a) = input {
-                return Ok(Some(vec![JVal::Bool(a.iter().all(|v| v.is_truthy()))]));
-            }
+        "any_c" | "all_c" if vars.yq.is_some() => {
+            return Err(format!("'{s}' expects 1 arg but received none").into());
         }
         "first" => {
             if let JVal::Array(a) = input {
@@ -3240,6 +3251,28 @@ fn try_eval_jq_builtin(
                         .next()
                         .unwrap_or(JVal::Array(Vec::new()));
                     return eval_jq("from_entries", &mapped, vars).map(Some);
+                }
+                "any_c" | "all_c" if vars.yq.is_some() => {
+                    if arg_expr.trim().is_empty() {
+                        return Err(format!("'{fname}' expects 1 arg but received none").into());
+                    }
+                    let is_any = fname == "any_c";
+                    let JVal::Array(items) = input else {
+                        let name = if is_any { "any" } else { "all" };
+                        return Err(
+                            format!("{name} only supports arrays, was {}", yq_tag(input)).into()
+                        );
+                    };
+                    let mut result = !is_any;
+                    for item in items {
+                        if let Some(value) = eval_jq(arg_expr, item, vars)?.first()
+                            && value.is_truthy() == is_any
+                        {
+                            result = is_any;
+                            break;
+                        }
+                    }
+                    return Ok(Some(vec![JVal::Bool(result)]));
                 }
                 "any" | "all" => {
                     let is_any = fname == "any";

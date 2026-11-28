@@ -6815,6 +6815,7 @@ fn parse_yaml_scalar(raw: &str, anchors: &mut BTreeMap<String, JVal>) -> JVal {
             .collect();
         JVal::Array(items)
     } else if ((s.starts_with('"') && s.ends_with('"'))
+        || (s.starts_with('\'') && s.ends_with('\''))
         || matches!(
             s.split_whitespace().next(),
             Some("!!str" | "!<tag:yaml.org,2002:str>")

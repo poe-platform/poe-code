@@ -348,13 +348,21 @@ fn hypergeometric(x: f64, n: f64, m: f64, population: f64, work: &mut usize) -> 
         work,
     )?;
     let mut result = 1.;
-    loop {
+    let mut numerator_factor = next_factor(&mut numerator);
+    let mut denominator_factor = next_factor(&mut denominator);
+    while numerator_factor.is_some() || denominator_factor.is_some() {
         *work = work.checked_sub(numerator.len() + denominator.len() + 1)?;
-        let (numerator, denominator) = (next_factor(&mut numerator), next_factor(&mut denominator));
-        if numerator.is_none() && denominator.is_none() {
-            break;
+        // Keep the intermediate product near one. Pairing the descending
+        // factors can underflow before later ratios restore a finite PMF.
+        if let Some(factor) = numerator_factor
+            && (result < 1. || denominator_factor.is_none())
+        {
+            result *= factor;
+            numerator_factor = next_factor(&mut numerator);
+        } else {
+            result /= denominator_factor.unwrap();
+            denominator_factor = next_factor(&mut denominator);
         }
-        result *= numerator.unwrap_or(1.) / denominator.unwrap_or(1.);
     }
     Some(result)
 }
@@ -362,6 +370,44 @@ fn hypergeometric(x: f64, n: f64, m: f64, population: f64, work: &mut usize) -> 
 #[cfg(test)]
 mod tests {
     use super::{Value, calculate, excel};
+
+    #[test]
+    fn hypergeometric_matches_exact_small_distributions() {
+        let choose = |n: u32, k: u32| {
+            if k > n {
+                0
+            } else {
+                (1..=k).fold(1_u64, |value, i| {
+                    value * u64::from(n + 1 - i) / u64::from(i)
+                })
+            }
+        };
+        for population in 0..=16 {
+            for n in 0..=population {
+                for m in 0..=population {
+                    let mut cumulative = 0;
+                    for x in 0..=n {
+                        let mass = choose(m, x) * choose(population - m, n - x);
+                        cumulative += mass;
+                        for (flag, count) in [(0., mass), (1., cumulative)] {
+                            let expected = count as f64 / choose(population, n) as f64;
+                            let Some(Value::Number(actual)) = calculate(
+                                "HYPGEOM.DIST",
+                                [x as f64, n as f64, m as f64, population as f64, flag],
+                                &mut 100_000,
+                            ) else {
+                                panic!("HYPGEOM.DIST({x},{n},{m},{population},{flag})");
+                            };
+                            assert!(
+                                (actual - expected).abs() < 1e-14,
+                                "HYPGEOM.DIST({x},{n},{m},{population},{flag}): {actual} != {expected}"
+                            );
+                        }
+                    }
+                }
+            }
+        }
+    }
 
     #[test]
     fn combinatorial_excel_keeps_native_calc_errors_and_work_limits() {

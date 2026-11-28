@@ -959,7 +959,14 @@ export function createXlsxStreamWriter(edition: "2006" | "2008"): NonNullable<Co
     const suppliedCells = (sheet: Sheet) => source?.cells(sheet.id) ?? sheet.cells;
     if (book.sheets.length > context.limits.sheets) limit("sheets");
     let admittedCells = 0;
-    for (const sheet of book.sheets) { charge(); admittedCells += sheet.cells.length; if (admittedCells > context.limits.cells) limit("cells"); }
+    for (const sheet of book.sheets) {
+      charge(); admittedCells += sheet.cells.length; if (admittedCells > context.limits.cells) limit("cells");
+      for (const record of sheet.unsupportedRecords ?? []) {
+        charge();
+        if (record.kind === "drawing" || record.kind === "wsDr")
+          throw new SsconvertError("unsupported-feature", `Unsupported XLSX worksheet drawing in '${sheet.name}': export would lose shapes or charts`);
+      }
+    }
     let missingCache = false;
     const missing = new Map<string, Set<Cell>>();
     const sheets = book.sheets.map(sheet => ({ ...sheet, cells: sheet.cells.map(cell => {

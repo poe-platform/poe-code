@@ -3910,8 +3910,7 @@ fn binary(op: &str, a: Value, mut b: Value) -> Value {
     }
     if op == "^"
         && (left == 0. && right < 0.
-            || left < 0.
-                && (right.fract() != 0. || !(-2147483648. ..=2147483647.).contains(&right)))
+            || left < 0. && !(-2147483648. ..=2147483647.).contains(&right))
     {
         return Value::Error("#NUM!");
     }
@@ -3946,7 +3945,7 @@ fn binary(op: &str, a: Value, mut b: Value) -> Value {
                 let scale = f64::from_bits(((power.floor() as i32 + 1023) as u64) << 52);
                 scale * std::f64::consts::SQRT_2
             } else {
-                left.powf(right)
+                mathematics::real_power(left, right)
             }
         }
     };

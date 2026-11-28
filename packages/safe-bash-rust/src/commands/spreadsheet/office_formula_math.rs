@@ -9,6 +9,18 @@
 use super::{Value, lookup::number};
 use std::f64::consts::PI;
 
+pub(super) fn real_power(base: f64, exponent: f64) -> f64 {
+    let inverse = 1. / exponent;
+    let integer = inverse.round();
+    let odd_root = (inverse - integer).abs() <= integer.abs() / (16_777_216. * 16_777_216.)
+        && integer % 2. != 0.;
+    if base < 0. && odd_root {
+        -(-base).powf(exponent)
+    } else {
+        base.powf(exponent)
+    }
+}
+
 pub(super) fn arguments(name: &str) -> Option<(usize, usize)> {
     Some(match name {
         "PI" => (0, 0),
@@ -191,15 +203,7 @@ pub(super) fn calculate(name: &str, args: &[&Value], date1904: bool, excel: bool
             if y == 0. {
                 return Value::Number(1.);
             }
-            let inverse = 1. / y;
-            let integer = inverse.round();
-            let odd_root = (inverse - integer).abs() <= integer.abs() / (16_777_216. * 16_777_216.)
-                && integer % 2. != 0.;
-            let result = if x < 0. && odd_root {
-                -(-x).powf(y)
-            } else {
-                x.powf(y)
-            };
+            let result = real_power(x, y);
             if result.is_infinite() {
                 return Value::Error("#DIV/0!");
             }

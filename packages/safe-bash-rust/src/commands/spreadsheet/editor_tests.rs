@@ -966,6 +966,72 @@ fn typed_cell_replacement_supports_undo_without_reinterpreting_text() {
 }
 
 #[test]
+fn negative_cube_root_excel_cache_survives_save() {
+    use super::{xml_attribute, xml_elements, xml_text};
+    use crate::commands::structured::{read_office_archive, xml};
+
+    // Reduced from IronCalc POWER.xlsx, revision
+    // 4b72c356200583572b2de0327710f81515b5604c (LICENSE.IronCalc).
+    let input = include_bytes!("fixtures/negative-cube-root.xlsx");
+    let book = Spreadsheet::import_xlsx(input, 10_000_000).unwrap();
+    let saved = book.export_xlsx(10_000_000).unwrap();
+    for bytes in [input.as_slice(), saved.as_slice()] {
+        let parts = read_office_archive(bytes);
+        let source = String::from_utf8(parts["xl/worksheets/sheet1.xml"].clone()).unwrap();
+        let document = xml::parse(&source, None, None).unwrap();
+        let cell = xml_elements(&document.nodes, "c")
+            .into_iter()
+            .find(|c| xml_attribute(c, "r") == Some("F9"))
+            .unwrap();
+        assert_ne!(xml_attribute(cell, "t"), Some("e"));
+        let value = xml_text(xml_elements(&cell.children, "v")[0])
+            .parse::<f64>()
+            .unwrap();
+        assert!((value + 2.).abs() < 1e-14, "cached F9: {value}");
+    }
+}
+
+#[test]
+fn negative_base_powers_keep_real_odd_roots_when_saved() {
+    let cases = [
+        ("=(-8)^(1/3)", "-2"),
+        ("=(-8)^(-1/3)", "-0.5"),
+        ("=(-32)^(1/5)", "-2"),
+        ("=(-8)^(1/2)", "#NUM!"),
+        ("=(-8)^0.333333", "#NUM!"),
+        ("=(-8)^2", "64"),
+        ("=(-8)^3", "-512"),
+        ("=(-8)^0", "1"),
+        ("=0^(-1/3)", "#NUM!"),
+        ("=A1*3", "-6"),
+    ];
+    let mut book = Spreadsheet::new();
+    let edits: Vec<_> = cases
+        .iter()
+        .enumerate()
+        .map(|(r, (f, _))| (0, r, 0, *f))
+        .collect();
+    book.edit(&edits, 10_000_000).unwrap();
+    for (r, (formula, expected)) in cases.iter().enumerate() {
+        assert_eq!(
+            book.display(0, r, 0, 100_000).unwrap(),
+            *expected,
+            "{formula}"
+        );
+    }
+    let bytes = book.export_xlsx(10_000_000).unwrap();
+    let restored = Spreadsheet::import_xlsx(&bytes, 10_000_000).unwrap();
+    for (r, (formula, expected)) in cases.iter().enumerate() {
+        assert_eq!(restored.input(0, r, 0), *formula);
+        assert_eq!(
+            restored.display(0, r, 0, 100_000).unwrap(),
+            *expected,
+            "saved {formula}"
+        );
+    }
+}
+
+#[test]
 fn ironcalc_math_ports_cover_domains_and_composed_formulas() {
     let mut book = Spreadsheet::new();
     let cases = [

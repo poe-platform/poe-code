@@ -23534,6 +23534,7 @@ fn cmd_sqlite3(args: &[String], stdin: &str, cwd: &str, fs: &dyn SafeBashFs) -> 
         stdout: out,
         exit_code: if errors.starts_with("Error: stepping, cannot store ")
             || errors.starts_with("Error: stepping, UNIQUE constraint failed:")
+            || errors.starts_with("Error: stepping, FOREIGN KEY constraint failed")
         {
             19
         } else {
@@ -25099,7 +25100,8 @@ fn sql_foreign_key_delete_actions(
     in_transaction: bool,
     defer_foreign_keys: bool,
     defer_no_action: bool,
-) -> Result<(), String> {
+) -> Result<Vec<(String, SqlForeignKey, i64)>, String> {
+    let mut default_references = Vec::new();
     let mut pending_deletes = vec![(tname.to_owned(), t_cols.to_vec(), dr.to_vec())];
     while let Some((tname, t_cols, dr)) = pending_deletes.pop() {
         let child_table_names: Vec<String> = tables.keys().cloned().collect();
@@ -25191,8 +25193,20 @@ fn sql_foreign_key_delete_actions(
                                     )
                                 })
                                 .collect::<Result<Vec<_>, String>>()?;
-                            for cr in &mut ctbl.rows {
+                            for (row_index, cr) in ctbl.rows.iter_mut().enumerate() {
                                 if matches_parent(cr) {
+                                    if !(in_transaction
+                                        && (defer_foreign_keys || fk.initially_deferred))
+                                    {
+                                        default_references.push((
+                                            ctname.clone(),
+                                            fk.clone(),
+                                            ctbl.rowids
+                                                .get(row_index)
+                                                .copied()
+                                                .unwrap_or((row_index + 1) as i64),
+                                        ));
+                                    }
                                     for (&index, value) in child_indices.iter().zip(&defaults) {
                                         cr[index] = value.clone();
                                     }
@@ -25226,7 +25240,7 @@ fn sql_foreign_key_delete_actions(
             }
         }
     }
-    Ok(())
+    Ok(default_references)
 }
 
 #[allow(clippy::too_many_arguments)]
@@ -25278,6 +25292,7 @@ fn exec_sql_delete(
         })
         .collect();
     let tables_snap = tables.clone();
+    let mut default_references = Vec::new();
     let mut deleted_rows: Vec<Vec<String>> = Vec::new();
     if is_view {
         for row in target.rows {
@@ -25343,7 +25358,7 @@ fn exec_sql_delete(
         )
         .inspect_err(|_| *tables = tables_snap.clone())?;
         if foreign_keys_enabled {
-            sql_foreign_key_delete_actions(
+            let changed_references = sql_foreign_key_delete_actions(
                 &tname,
                 &t_cols,
                 dr,
@@ -25356,6 +25371,7 @@ fn exec_sql_delete(
                 false,
             )
             .inspect_err(|_| *tables = tables_snap.clone())?;
+            default_references.extend(changed_references);
         }
         fire_sql_triggers(
             &tname,
@@ -25371,6 +25387,25 @@ fn exec_sql_delete(
             recursive_triggers_enabled,
         )
         .inspect_err(|_| *tables = tables_snap.clone())?;
+    }
+    // Immediate constraints are checked after all rows, cascades and AFTER
+    // triggers have run; a later action can repair or remove a changed child.
+    for (child_table, fk, rowid) in default_references {
+        if let Some(table) = tables.get(&child_table)
+            && let Some(row) = table.rows.iter().enumerate().find_map(|(index, row)| {
+                (table
+                    .rowids
+                    .get(index)
+                    .copied()
+                    .unwrap_or((index + 1) as i64)
+                    == rowid)
+                    .then_some(row)
+            })
+            && !sql_foreign_key_satisfied(&fk, &table.columns, row, tables)
+        {
+            *tables = tables_snap;
+            return Err("Error: stepping, FOREIGN KEY constraint failed (19)\n".to_string());
+        }
     }
     if let Some(rcols) = returning_cols {
         return format_sql_returning(

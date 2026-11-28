@@ -20489,6 +20489,189 @@ fn parse_create_view(sql: &str) -> Option<(String, Vec<String>, &str)> {
     Some((name, columns, query.trim_end_matches(';').trim()))
 }
 
+// Keep source positions so renaming a bound column preserves literals and view declarations.
+fn rename_sql_view_column(
+    sql: &str,
+    table: &str,
+    old: &str,
+    new: &str,
+    tables: &BTreeMap<String, SqlTable>,
+) -> String {
+    let Some((_, _, query)) = parse_create_view(sql) else {
+        return sql.to_string();
+    };
+    let offset = query.as_ptr() as usize - sql.as_ptr() as usize;
+    let mut tokens = Vec::new();
+    let mut chars = query.char_indices().peekable();
+    while let Some((start, ch)) = chars.next() {
+        if ch.is_whitespace() {
+            continue;
+        }
+        if ch == '-' && chars.peek().is_some_and(|(_, ch)| *ch == '-') {
+            for (_, ch) in chars.by_ref() {
+                if ch == '\n' {
+                    break;
+                }
+            }
+            continue;
+        }
+        if ch == '/' && chars.peek().is_some_and(|(_, ch)| *ch == '*') {
+            chars.next();
+            while let Some((_, ch)) = chars.next() {
+                if ch == '*' && chars.peek().is_some_and(|(_, ch)| *ch == '/') {
+                    chars.next();
+                    break;
+                }
+            }
+            continue;
+        }
+        let mut name = String::new();
+        if matches!(ch, '\'' | '"' | '`' | '[') {
+            let closing = if ch == '[' { ']' } else { ch };
+            while let Some((_, next)) = chars.next() {
+                if next == closing {
+                    if closing != ']' && chars.peek().is_some_and(|(_, ch)| *ch == closing) {
+                        chars.next();
+                    } else {
+                        break;
+                    }
+                }
+                name.push(next);
+            }
+            if ch == '\'' {
+                name.clear();
+            }
+        } else {
+            name.push(ch);
+            if ch.is_alphanumeric() || ch == '_' {
+                while let Some((_, next)) = chars.peek() {
+                    if !next.is_alphanumeric() && !matches!(next, '_' | '$') {
+                        break;
+                    }
+                    name.push(*next);
+                    chars.next();
+                }
+            }
+        }
+        let end = chars.peek().map_or(query.len(), |(index, _)| *index);
+        tokens.push((start, end, name));
+    }
+    let mut scopes = vec![0; tokens.len()];
+    let mut stack = vec![0];
+    let mut scope_count = 1;
+    for (index, (_, _, token)) in tokens.iter().enumerate() {
+        if token.eq_ignore_ascii_case("SELECT") {
+            *stack.last_mut().unwrap() = scope_count;
+            scope_count += 1;
+        }
+        scopes[index] = *stack.last().unwrap();
+        if token == "(" {
+            stack.push(scopes[index]);
+        } else if token == ")" && stack.len() > 1 {
+            stack.pop();
+        }
+    }
+    let mut sources = vec![Vec::new(); scope_count];
+    let mut declarations = BTreeSet::new();
+    let mut in_from = vec![false; scope_count];
+    for index in 0..tokens.len() {
+        let token = tokens[index].2.to_ascii_uppercase();
+        let scope = scopes[index];
+        if matches!(
+            token.as_str(),
+            "WHERE" | "GROUP" | "ORDER" | "HAVING" | "LIMIT" | "ON"
+        ) {
+            in_from[scope] = false;
+        }
+        if token != "FROM" && token != "JOIN" && !(token == "," && in_from[scope]) {
+            continue;
+        }
+        in_from[scope] = true;
+        let source = index + 1;
+        let Some((_, _, name)) = tokens.get(source) else {
+            continue;
+        };
+        if name == "(" {
+            continue;
+        }
+        declarations.insert(source);
+        let mut alias = source + 1;
+        if tokens
+            .get(alias)
+            .is_some_and(|t| t.2.eq_ignore_ascii_case("AS"))
+        {
+            alias += 1;
+        }
+        let alias_name = tokens.get(alias).filter(|t| {
+            !matches!(
+                t.2.to_ascii_uppercase().as_str(),
+                "WHERE"
+                    | "JOIN"
+                    | "LEFT"
+                    | "RIGHT"
+                    | "INNER"
+                    | "OUTER"
+                    | "CROSS"
+                    | "FULL"
+                    | "ON"
+                    | "USING"
+                    | "GROUP"
+                    | "ORDER"
+                    | "HAVING"
+                    | "LIMIT"
+                    | "UNION"
+                    | "EXCEPT"
+                    | "INTERSECT"
+                    | ","
+                    | ")"
+                    | ";"
+            )
+        });
+        if alias_name.is_some() {
+            declarations.insert(alias);
+        }
+        sources[scope].push((
+            name.as_str(),
+            alias_name.map_or(name.as_str(), |t| t.2.as_str()),
+        ));
+    }
+    let mut result = sql.to_string();
+    for index in (0..tokens.len()).rev() {
+        let (start, end, name) = &tokens[index];
+        if !name.eq_ignore_ascii_case(old)
+            || declarations.contains(&index)
+            || index > 0 && tokens[index - 1].2.eq_ignore_ascii_case("AS")
+            || tokens
+                .get(index + 1)
+                .is_some_and(|t| matches!(t.2.as_str(), "." | "("))
+        {
+            continue;
+        }
+        let bound = if index >= 2 && tokens[index - 1].2 == "." {
+            sources[scopes[index]]
+                .iter()
+                .find(|(_, alias)| alias.eq_ignore_ascii_case(&tokens[index - 2].2))
+                .map(|(name, _)| *name)
+        } else {
+            let mut candidates = sources[scopes[index]].iter().filter(|(name, _)| {
+                tables
+                    .get(resolve_sql_table_name(tables, name))
+                    .is_some_and(|t| t.columns.iter().any(|c| c.eq_ignore_ascii_case(old)))
+            });
+            let first = candidates.next();
+            if candidates.next().is_none() {
+                first.map(|(name, _)| *name)
+            } else {
+                None
+            }
+        };
+        if bound.is_some_and(|name| name.eq_ignore_ascii_case(table)) {
+            result.replace_range(offset + start..offset + end, new);
+        }
+    }
+    result
+}
+
 fn serialize_sql_db(
     tables: &BTreeMap<String, SqlTable>,
     views: &BTreeMap<String, String>,
@@ -22458,6 +22641,9 @@ fn cmd_sqlite3(args: &[String], stdin: &str, cwd: &str, fs: &dyn SafeBashFs) -> 
                 if let Some(to_pos) = rest_rc_up.find(" TO ") {
                     let old_c = rest_rc[..to_pos].trim().trim_matches('"');
                     let new_c = rest_rc[to_pos + 4..].trim().trim_matches('"');
+                    for sql in views.values_mut() {
+                        *sql = rename_sql_view_column(sql, &tname, old_c, new_c, &tables);
+                    }
                     if let Some(tbl) = tables.get_mut(&tname) {
                         tbl.create_sql.clear();
                         for col in &mut tbl.columns {

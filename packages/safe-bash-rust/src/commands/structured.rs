@@ -18910,6 +18910,38 @@ struct SqlTrigger {
     body: String,
 }
 
+fn sql_trigger_create_statement(tr: &SqlTrigger) -> String {
+    let op_s = match tr.op {
+        SqlTriggerOp::Insert => "INSERT",
+        SqlTriggerOp::Update => "UPDATE",
+        SqlTriggerOp::Delete => "DELETE",
+    };
+    let update_of = if tr.update_of.is_empty() {
+        String::new()
+    } else {
+        format!(" OF {}", tr.update_of.join(", "))
+    };
+    let timing_s = match tr.timing {
+        SqlTriggerTiming::Before => "BEFORE",
+        SqlTriggerTiming::After => "AFTER",
+        SqlTriggerTiming::InsteadOf => "INSTEAD OF",
+    };
+    let when_s = match &tr.when_expr {
+        Some(w) if !w.trim().is_empty() => format!(" WHEN {}", w.trim()),
+        _ => String::new(),
+    };
+    format!(
+        "CREATE TRIGGER \"{}\" {} {}{} ON {}{} BEGIN {}; END",
+        tr.name.replace('"', "\"\""),
+        timing_s,
+        op_s,
+        update_of,
+        tr.table,
+        when_s,
+        tr.body.trim().trim_end_matches(';')
+    )
+}
+
 fn sql_trigger_name(source: &str) -> String {
     let source = source.trim();
     let mut chars = source.chars().peekable();
@@ -21260,41 +21292,12 @@ fn serialize_sql_db(
         if tr.table.starts_with(SQL_TEMP_PREFIX) {
             continue;
         }
-        let op_s = match tr.op {
-            SqlTriggerOp::Insert => "INSERT",
-            SqlTriggerOp::Update => "UPDATE",
-            SqlTriggerOp::Delete => "DELETE",
-        };
-        let update_of = if tr.update_of.is_empty() {
-            String::new()
-        } else {
-            format!(" OF {}", tr.update_of.join(", "))
-        };
-        let timing_s = match tr.timing {
-            SqlTriggerTiming::Before => "BEFORE",
-            SqlTriggerTiming::After => "AFTER",
-            SqlTriggerTiming::InsteadOf => "INSTEAD OF",
-        };
-        let when_s = match &tr.when_expr {
-            Some(w) if !w.trim().is_empty() => format!(" WHEN {}", w.trim()),
-            _ => String::new(),
-        };
-        let tr_sql = format!(
-            "CREATE TRIGGER \"{}\" {} {}{} ON {}{} BEGIN {}; END",
-            tr.name.replace('"', "\"\""),
-            timing_s,
-            op_s,
-            update_of,
-            tr.table,
-            when_s,
-            tr.body.trim().trim_end_matches(';')
-        );
         master_entries.push(MasterEntry {
             m_type: "trigger".to_string(),
             name: tr.name.clone(),
             tbl_name: tr.table.clone(),
             rootpage: 0,
-            sql: Some(tr_sql),
+            sql: Some(sql_trigger_create_statement(tr)),
         });
     }
 
@@ -22514,6 +22517,25 @@ fn cmd_sqlite3(args: &[String], stdin: &str, cwd: &str, fs: &dyn SafeBashFs) -> 
                         "INSERT INTO {tname} VALUES ({});\n",
                         vals.join(", ")
                     ));
+                }
+            }
+            // Schema objects follow all rows so restoring data does not fire triggers.
+            for (name, table) in &tables.tables {
+                if !name.starts_with(SQL_TEMP_PREFIX) {
+                    for sql in table.index_sql.values() {
+                        dump_s.push_str(sql.trim_end_matches(';'));
+                        dump_s.push_str(";\n");
+                    }
+                }
+            }
+            for sql in views.values() {
+                dump_s.push_str(sql.trim_end_matches(';'));
+                dump_s.push_str(";\n");
+            }
+            for trigger in &triggers {
+                if !trigger.table.starts_with(SQL_TEMP_PREFIX) {
+                    dump_s.push_str(&sql_trigger_create_statement(trigger));
+                    dump_s.push_str(";\n");
                 }
             }
             dump_s.push_str("COMMIT;\n");

@@ -1,0 +1,86 @@
+use safe_bash_rust::{BackendMode, MemoryVfs, SafeBashFs, Shell, ShellOptions};
+use std::io::Write;
+use std::process::{Command, Stdio};
+use std::sync::Arc;
+
+fn python(script: &str, input: &[u8]) -> Vec<u8> {
+    let mut child = Command::new("python3")
+        .args(["-c", script])
+        .stdin(Stdio::piped())
+        .stdout(Stdio::piped())
+        .stderr(Stdio::piped())
+        .spawn()
+        .unwrap();
+    child.stdin.take().unwrap().write_all(input).unwrap();
+    let output = child.wait_with_output().unwrap();
+    assert!(
+        output.status.success(),
+        "{}",
+        String::from_utf8_lossy(&output.stderr)
+    );
+    output.stdout
+}
+
+#[test]
+fn dump_restores_schema_objects_after_data() {
+    for populated in [false, true] {
+        let source = python(
+            &format!(
+                r#"
+import sqlite3, sys
+c = sqlite3.connect(':memory:')
+c.executescript('''
+CREATE TABLE invoices(id INTEGER);
+CREATE TABLE posting_log(id INTEGER);
+CREATE TRIGGER record_post AFTER INSERT ON invoices BEGIN INSERT INTO posting_log VALUES(NEW.id); END;
+CREATE VIEW posted AS SELECT id FROM posting_log;
+CREATE UNIQUE INDEX invoice_id ON invoices(id);
+{} 
+''')
+sys.stdout.buffer.write(c.serialize())
+"#,
+                if populated {
+                    "INSERT INTO invoices VALUES(3);"
+                } else {
+                    ""
+                }
+            ),
+            &[],
+        );
+        let vfs = Arc::new(MemoryVfs::new());
+        vfs.write_file("/db", &source).unwrap();
+        let mut shell = Shell::new(
+            vfs,
+            ShellOptions {
+                mode: BackendMode::NativeOnly,
+                cwd: Some("/".into()),
+                ..ShellOptions::default()
+            },
+        );
+        let dump = shell.exec("sqlite3 /db .dump").unwrap();
+        assert_eq!(dump.exit_code, 0, "{}", dump.stderr);
+        python(
+            &format!(
+                r#"
+import sqlite3, sys
+c = sqlite3.connect(':memory:')
+c.executescript(sys.stdin.read())
+assert c.execute('SELECT count(*) FROM posting_log').fetchone() == ({},)
+c.execute('INSERT INTO invoices VALUES(7)')
+assert c.execute('SELECT id FROM posting_log WHERE id=7').fetchall() == [(7,)]
+assert c.execute('SELECT id FROM posted WHERE id=7').fetchall() == [(7,)]
+assert c.execute('SELECT id FROM invoices INDEXED BY invoice_id WHERE id=7').fetchall() == [(7,)]
+try:
+    c.execute('INSERT INTO invoices VALUES(7)')
+except sqlite3.IntegrityError:
+    pass
+else:
+    raise AssertionError('unique index was lost')
+assert c.execute('PRAGMA integrity_check').fetchall() == [('ok',)]
+"#,
+                usize::from(populated)
+            ),
+            dump.stdout.as_bytes(),
+        );
+    }
+}

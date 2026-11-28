@@ -132,3 +132,88 @@ assert db.execute('SELECT amount FROM t').fetchall() == [(990,)]
         );
     }
 }
+
+fn python_sqlite(script: &str, input: &[u8]) -> Vec<u8> {
+    let mut child = Command::new("python3")
+        .args(["-c", script])
+        .stdin(Stdio::piped())
+        .stdout(Stdio::piped())
+        .stderr(Stdio::piped())
+        .spawn()
+        .unwrap();
+    child.stdin.take().unwrap().write_all(input).unwrap();
+    let result = child.wait_with_output().unwrap();
+    assert!(
+        result.status.success(),
+        "{}",
+        String::from_utf8_lossy(&result.stderr)
+    );
+    result.stdout
+}
+
+#[test]
+fn drop_indexed_column_preserves_imported_database() {
+    for index in [
+        "CREATE INDEX by_amount ON invoice(amount)",
+        "CREATE UNIQUE INDEX by_amount ON invoice(id, amount DESC)",
+        "CREATE INDEX by_amount ON invoice(abs(\"AMOUNT\"))",
+        "CREATE INDEX by_amount ON invoice(id) WHERE [amount] > 0",
+    ] {
+        let pristine = python_sqlite(
+            "import sqlite3,sys\nc=sqlite3.connect(':memory:')\nc.executescript(sys.stdin.read())\nsys.stdout.buffer.write(c.serialize())",
+            format!("CREATE TABLE invoice(id INT,amount INT); INSERT INTO invoice VALUES(1,40); {index};").as_bytes(),
+        );
+        let (mut shell, fs) = Shell::with_memory_fs();
+        fs.write_file("/ledger.db", &pristine).unwrap();
+        let result = shell
+            .exec("sqlite3 /ledger.db 'ALTER TABLE invoice DROP COLUMN amount;'")
+            .unwrap();
+        assert_eq!(result.exit_code, 1, "{index}: {result:?}");
+        assert!(result.stderr.contains("by_amount"), "{result:?}");
+        let check = r#"
+import sqlite3,sys
+c=sqlite3.connect(':memory:')
+c.deserialize(sys.stdin.buffer.read())
+assert c.execute('PRAGMA integrity_check').fetchall()==[('ok',)]
+assert c.execute('SELECT amount FROM invoice WHERE id=1').fetchall()==[(40,)]
+print(c.execute("SELECT type,name,sql FROM sqlite_schema WHERE tbl_name='invoice' ORDER BY name").fetchall())
+"#;
+        assert_eq!(
+            python_sqlite(check, &fs.read_file("/ledger.db").unwrap()),
+            python_sqlite(check, &pristine)
+        );
+        python_sqlite(
+            "import sqlite3,sys\nc=sqlite3.connect(':memory:')\nc.deserialize(sys.stdin.buffer.read())\ntry:\n c.execute('ALTER TABLE invoice DROP COLUMN amount')\nexcept sqlite3.OperationalError:\n pass\nelse:\n raise AssertionError('SQLite accepted indexed column drop')",
+            &pristine,
+        );
+    }
+}
+
+#[test]
+fn drop_column_allows_unrelated_and_removed_indexes() {
+    for (column, index) in [
+        ("amount", "CREATE INDEX amount ON invoice(id)"),
+        (
+            "amount",
+            "CREATE INDEX by_id ON invoice(id) WHERE 'amount' <> ''",
+        ),
+        (
+            "amount",
+            "CREATE INDEX by_amount ON invoice(amount); DROP INDEX by_amount",
+        ),
+        ("abs", "CREATE INDEX by_id ON invoice(abs(id))"),
+        ("nocase", "CREATE INDEX by_id ON invoice(id COLLATE nocase)"),
+        (
+            "integer",
+            "CREATE INDEX by_id ON invoice(CAST(id AS integer))",
+        ),
+    ] {
+        let (mut shell, fs) = Shell::with_memory_fs();
+        let result = shell.exec(&format!("sqlite3 /ledger.db <<'SQL'\nCREATE TABLE invoice(id INT,{column} INT); INSERT INTO invoice VALUES(1,40); {index}; ALTER TABLE invoice DROP COLUMN {column};\nSQL")).unwrap();
+        assert_eq!(result.exit_code, 0, "{index}: {result:?}");
+        python_sqlite(
+            "import sqlite3,sys\nc=sqlite3.connect(':memory:')\nc.deserialize(sys.stdin.buffer.read())\nassert c.execute('PRAGMA integrity_check').fetchall()==[('ok',)]\nassert c.execute('SELECT * FROM invoice').fetchall()==[(1,)]",
+            &fs.read_file("/ledger.db").unwrap(),
+        );
+    }
+}

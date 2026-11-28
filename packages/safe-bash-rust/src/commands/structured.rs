@@ -23506,6 +23506,30 @@ fn cmd_sqlite3(args: &[String], stdin: &str, cwd: &str, fs: &dyn SafeBashFs) -> 
                             ));
                             break 'statements;
                         }
+                        for (name, sql) in &tbl.index_sql {
+                            let tokens = sql_identifier_tokens(sql);
+                            let Some(open) = tokens
+                                .iter()
+                                .position(|(start, end, _)| &sql[*start..*end] == "(")
+                            else {
+                                continue;
+                            };
+                            if tokens.iter().enumerate().skip(open + 1).any(
+                                |(i, (_, _, identifier))| {
+                                    identifier.eq_ignore_ascii_case(col_name)
+                                        && !tokens.get(i + 1).is_some_and(|(_, _, next)| {
+                                            matches!(next.as_str(), "(" | ".")
+                                        })
+                                        && !tokens[i - 1].2.eq_ignore_ascii_case("COLLATE")
+                                        && !tokens[i - 1].2.eq_ignore_ascii_case("AS")
+                                },
+                            ) {
+                                errors.push_str(&format!(
+                                    "Error: in prepare, error in index {name} after drop column: no such column: {col_name}\n"
+                                ));
+                                break 'statements;
+                            }
+                        }
                         tbl.create_sql.clear();
                         tbl.columns.remove(c_idx);
                         if c_idx < tbl.metadata.len() {

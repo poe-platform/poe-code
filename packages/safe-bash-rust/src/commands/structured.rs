@@ -28366,13 +28366,75 @@ fn exec_sql_aggregate_select(
     let mut exprs: Vec<(String, String)> = Vec::new();
     for item in raw_items {
         let trimmed = item.trim();
-        let upper = trimmed.to_ascii_uppercase();
-        if let Some(as_pos) = upper.rfind(" AS ")
-            && !trimmed[as_pos + 4..].contains(')')
-        {
-            let e = trimmed[..as_pos].trim().to_string();
-            let alias = trimmed[as_pos + 4..].trim().trim_matches('"').to_string();
-            exprs.push((e, alias));
+        let tokens = sql_identifier_tokens(trimmed);
+        let alias = tokens
+            .split_last()
+            .and_then(|((start, end, name), prefix)| {
+                let (previous_start, previous_end, _) = prefix.last()?;
+                let raw_alias = &trimmed[*start..*end];
+                let previous = trimmed[*previous_start..*previous_end].trim();
+                let quoted = raw_alias.starts_with(['\'', '"', '`', '[']);
+                if !quoted
+                    && (!raw_alias.starts_with(|c: char| c.is_alphabetic() || c == '_')
+                        || matches!(
+                            raw_alias.to_ascii_uppercase().as_str(),
+                            "NULL" | "TRUE" | "FALSE" | "END" | "ISNULL" | "NOTNULL"
+                        ))
+                {
+                    return None;
+                }
+                // Only a final, top-level name can alias the complete expression.
+                let depth = prefix.iter().fold(0i32, |depth, (start, end, _)| {
+                    match &trimmed[*start..*end] {
+                        "(" => depth + 1,
+                        ")" => depth - 1,
+                        _ => depth,
+                    }
+                });
+                if depth != 0 {
+                    return None;
+                }
+                let expression_end = if previous.eq_ignore_ascii_case("AS") {
+                    *previous_start
+                } else {
+                    // Do not consume the right operand of an operator or a collation.
+                    if !previous.ends_with(|c: char| {
+                        c.is_alphanumeric() || matches!(c, '_' | '$' | ')' | '\'' | '"' | '`' | ']')
+                    }) || matches!(
+                        previous.to_ascii_uppercase().as_str(),
+                        "AND"
+                            | "OR"
+                            | "NOT"
+                            | "IS"
+                            | "IN"
+                            | "LIKE"
+                            | "GLOB"
+                            | "REGEXP"
+                            | "MATCH"
+                            | "ESCAPE"
+                            | "BETWEEN"
+                            | "COLLATE"
+                            | "FROM"
+                            | "WHEN"
+                            | "THEN"
+                            | "ELSE"
+                    ) {
+                        return None;
+                    }
+                    *start
+                };
+                let alias = if raw_alias.starts_with('\'') {
+                    raw_alias
+                        .strip_prefix('\'')?
+                        .strip_suffix('\'')?
+                        .replace("''", "'")
+                } else {
+                    name.clone()
+                };
+                Some((trimmed[..expression_end].trim().to_string(), alias))
+            });
+        if let Some((expression, alias)) = alias {
+            exprs.push((expression, alias));
         } else {
             let def_alias = trimmed
                 .split('.')

@@ -23224,16 +23224,24 @@ fn cmd_sqlite3(args: &[String], stdin: &str, cwd: &str, fs: &dyn SafeBashFs) -> 
             } else if let Some(open) = stmt.find('(') {
                 if stmt.contains(')') {
                     let head = stmt["CREATE TABLE".len()..open].trim();
-                    let head = if head.to_ascii_uppercase().starts_with("IF NOT EXISTS ") {
+                    let if_not_exists = head.to_ascii_uppercase().starts_with("IF NOT EXISTS ");
+                    let head = if if_not_exists {
                         head["IF NOT EXISTS".len()..].trim()
                     } else {
                         head
                     };
                     let tname = head.trim_matches('"').to_string();
+                    let tname = resolve_sql_table_name(&tables, &tname).to_owned();
+                    if tables.contains_key(&tname) {
+                        if if_not_exists {
+                            continue;
+                        }
+                        errors.push_str(&format!("Error: table {tname} already exists\n"));
+                        break;
+                    }
                     let (mut table, _, _) = parse_create_table_metadata(stmt);
                     table.imported_csv = false;
-                    let tname = resolve_sql_table_name(&tables, &tname).to_owned();
-                    tables.entry(tname).or_insert(table);
+                    tables.insert(tname, table);
                 }
             }
         } else if upper.starts_with("CREATE TRIGGER") {

@@ -237,7 +237,13 @@ pub(super) fn calculate(
     let result = if duration {
         let last = q + n as f64 - 1.;
         let value = if rate == 0. {
-            last / f
+            if matches!(basis, 2 | 3) {
+                // A maturity-only cash flow uses the full actual-day interval,
+                // not a sum of nominal coupon periods with a partial first one.
+                (maturity - settlement) as f64 / (e * f)
+            } else {
+                last / f
+            }
         } else {
             *work = work.checked_sub((n as usize).checked_mul(32)?)?;
             let discount = 1. / (1. + yld / f);

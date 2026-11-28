@@ -423,6 +423,46 @@ fn price_matches_independent_cash_flows_and_yield_recovers_input() {
 }
 
 #[test]
+fn zero_coupon_duration_uses_actual_days_to_redemption() {
+    for date1904 in [false, true] {
+        let mut book = Spreadsheet::new();
+        book.options.date1904 = date1904;
+        // The reported interval spans 1,080 actual days, including leap day.
+        // Also cover a coupon-date settlement and a single remaining period.
+        for (settlement, maturity, days) in [
+            ("DATE(2027,3,14)", "DATE(2030,2,26)", 1080.),
+            ("DATE(2028,2,26)", "DATE(2030,2,26)", 731.),
+            ("DATE(2030,2,25)", "DATE(2030,2,26)", 1.),
+        ] {
+            for (basis, year_days) in [(2, 360.), (3, 365.)] {
+                for frequency in [4, 2, 1] {
+                    for yld in [0.04, 0., 1e300] {
+                        for name in ["DURATION", "MDURATION"] {
+                            let formula = format!(
+                                "={name}({settlement},{maturity},0,{yld},{frequency},{basis})"
+                            );
+                            book.edit(&[(0, 0, 0, &formula)], LIMIT).unwrap();
+                            let expected = days
+                                / year_days
+                                / if name == "MDURATION" {
+                                    1. + yld / frequency as f64
+                                } else {
+                                    1.
+                                };
+                            let actual = numeric(&book, 0, 0);
+                            assert!(
+                                (actual / expected - 1.).abs() < 1e-12,
+                                "{date1904}: {formula}: {actual} != {expected}"
+                            );
+                        }
+                    }
+                }
+            }
+        }
+    }
+}
+
+#[test]
 fn duration_handles_extreme_scales_and_matches_price_sensitivity() {
     let mut book = Spreadsheet::new();
     for (rate, yld) in [

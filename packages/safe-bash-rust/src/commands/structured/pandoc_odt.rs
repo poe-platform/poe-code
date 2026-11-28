@@ -28,7 +28,9 @@ fn inlines(nodes: &[PandocInline]) -> String {
         match node {
             PandocInline::Space | PandocInline::SoftBreak => out.push(' '),
             PandocInline::LineBreak => out.push_str("<text:line-break/>"),
-            PandocInline::Text(value) | PandocInline::Code(_, value) => out.push_str(&text(value)),
+            PandocInline::Text(value)
+            | PandocInline::Code(_, value)
+            | PandocInline::Math(_, value) => out.push_str(&text(value)),
             PandocInline::Strong(children)
             | PandocInline::Emph(children)
             | PandocInline::Strikeout(children)

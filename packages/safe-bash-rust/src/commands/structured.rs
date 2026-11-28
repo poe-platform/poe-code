@@ -39055,6 +39055,7 @@ enum PandocInline {
     Quoted(&'static str, Vec<PandocInline>),
     Span(PandocAttr, Vec<PandocInline>),
     Code(PandocAttr, String),
+    Math(bool, String),
     Raw(String, String),
     Link(PandocAttr, Vec<PandocInline>, String, String),
     Image(PandocAttr, Vec<PandocInline>, String, String),
@@ -39182,7 +39183,9 @@ fn inlines_plain_text(inlines: &[PandocInline]) -> String {
         match inl {
             PandocInline::Space | PandocInline::SoftBreak => out.push(' '),
             PandocInline::LineBreak => out.push('\n'),
-            PandocInline::Text(s) | PandocInline::Code(_, s) => out.push_str(s),
+            PandocInline::Text(s) | PandocInline::Code(_, s) | PandocInline::Math(_, s) => {
+                out.push_str(s)
+            }
             PandocInline::Raw(..) | PandocInline::Note(_) | PandocInline::NoteReference(_) => {}
             PandocInline::Image(_, c, _, _) => {
                 out.push_str(&format!("[{}]", inlines_plain_text(c)))
@@ -39801,6 +39804,26 @@ fn pandoc_inlines_to_json(inlines: &[PandocInline]) -> JVal {
                 ("t".into(), JVal::Str("Str".into())),
                 ("c".into(), JVal::Str(s.clone())),
             ])),
+            PandocInline::Math(display, source) => arr.push(JVal::Object(vec![
+                ("t".into(), JVal::Str("Math".into())),
+                (
+                    "c".into(),
+                    JVal::Array(vec![
+                        JVal::Object(vec![(
+                            "t".into(),
+                            JVal::Str(
+                                if *display {
+                                    "DisplayMath"
+                                } else {
+                                    "InlineMath"
+                                }
+                                .into(),
+                            ),
+                        )]),
+                        JVal::Str(source.clone()),
+                    ]),
+                ),
+            ])),
             PandocInline::Strong(c) => {
                 arr.push(JVal::Object(vec![
                     ("t".to_string(), JVal::Str("Strong".to_string())),
@@ -40090,6 +40113,23 @@ fn parse_pandoc_json_inlines(val: &JVal) -> Result<Vec<PandocInline>, String> {
                 };
                 PandocInline::Note(parse_pandoc_json_blocks(blocks)?)
             }
+            "Math" => {
+                let Some(JVal::Array(fields)) = c else {
+                    return Err(invalid());
+                };
+                let [JVal::Object(kind), JVal::Str(source)] = fields.as_slice() else {
+                    return Err(invalid());
+                };
+                let Some(JVal::Str(kind)) = jval_obj_get(kind, "t") else {
+                    return Err(invalid());
+                };
+                let display = match kind.as_str() {
+                    "InlineMath" => false,
+                    "DisplayMath" => true,
+                    _ => return Err(invalid()),
+                };
+                PandocInline::Math(display, source.clone())
+            }
             "RawInline" => {
                 let Some(JVal::Array(fields)) = c else {
                     return Err(invalid());
@@ -40329,6 +40369,14 @@ fn render_pandoc_inlines_html(inlines: &[PandocInline], ascii: bool) -> String {
             PandocInline::SoftBreak => out.push('\n'),
             PandocInline::LineBreak => out.push_str("<br>"),
             PandocInline::Text(s) => out.push_str(&html_escape_pandoc(s, ascii)),
+            PandocInline::Math(display, source) => {
+                let class = if *display { "display" } else { "inline" };
+                let delimiter = if *display { "$$" } else { "$" };
+                out.push_str(&format!(
+                    "<span class=\"math {class}\">{delimiter}{}{delimiter}</span>",
+                    html_escape_pandoc(source, ascii)
+                ));
+            }
             PandocInline::Raw(format, text) => {
                 if matches!(format.as_str(), "html" | "html5") {
                     out.push_str(text);
@@ -40821,6 +40869,10 @@ fn render_pandoc_inlines_md(
                 }
             }
             PandocInline::Code(_, c) => out.push_str(&format!("`{c}`")),
+            PandocInline::Math(display, source) => {
+                let delimiter = if *display { "$$" } else { "$" };
+                out.push_str(&format!("{delimiter}{source}{delimiter}"));
+            }
             PandocInline::Raw(format, text) => {
                 if raw_attribute {
                     mdq_write_inline_code(
@@ -41290,6 +41342,14 @@ fn render_pandoc_inlines_latex(inlines: &[PandocInline]) -> String {
             PandocInline::SoftBreak => out.push('\n'),
             PandocInline::LineBreak => out.push_str("\\\\\n"),
             PandocInline::Text(s) => out.push_str(&pandoc_latex::escape(s)),
+            PandocInline::Math(display, source) => {
+                let (open, close) = if *display {
+                    ("\\[", "\\]")
+                } else {
+                    ("\\(", "\\)")
+                };
+                out.push_str(&format!("{open}{source}{close}"));
+            }
             PandocInline::Strong(c) => {
                 out.push_str(&format!("\\textbf{{{}}}", render_pandoc_inlines_latex(c)))
             }
@@ -41395,7 +41455,7 @@ fn render_pandoc_inlines_rtf(inlines: &[PandocInline]) -> String {
             PandocInline::NoteReference(label) => out.push_str(&format!("[^{label}]")),
             PandocInline::Space | PandocInline::SoftBreak => out.push(' '),
             PandocInline::LineBreak => out.push_str("\\line "),
-            PandocInline::Text(s) | PandocInline::Code(_, s) => {
+            PandocInline::Text(s) | PandocInline::Code(_, s) | PandocInline::Math(_, s) => {
                 for ch in s.chars() {
                     match ch {
                         '\\' | '{' | '}' => {
@@ -41569,6 +41629,7 @@ fn cmd_pandoc(args: &[String], stdin: &str, cwd: &str, fs: &dyn SafeBashFs) -> B
         } else if matches!(
             name,
             "subscript"
+                | "tex_math_dollars"
                 | "superscript"
                 | "native_divs"
                 | "native_spans"
@@ -42442,6 +42503,7 @@ fn cmd_pandoc(args: &[String], stdin: &str, cwd: &str, fs: &dyn SafeBashFs) -> B
                 defs.pandoc_strikeout = extension(from_fmt.as_deref(), &in_fmt, "strikeout");
                 defs.pandoc_subscript = extension(from_fmt.as_deref(), &in_fmt, "subscript");
                 defs.pandoc_superscript = extension(from_fmt.as_deref(), &in_fmt, "superscript");
+                defs.pandoc_math = extension(from_fmt.as_deref(), &in_fmt, "tex_math_dollars");
                 defs.pandoc_smart = extension(from_fmt.as_deref(), &in_fmt, "smart");
                 defs.pandoc_implicit_figures =
                     extension(from_fmt.as_deref(), &in_fmt, "implicit_figures");

@@ -105,6 +105,7 @@ fn native_spans(
     s: &str,
     atoms: &MdqAtoms<'_>,
     defs: &MdqDefinitions,
+    math: &BTreeMap<usize, (usize, bool)>,
 ) -> Option<(BTreeMap<usize, NativeSpan>, BTreeSet<usize>)> {
     let mut skip = BTreeMap::new();
     let mut pending = vec![(0, atoms)];
@@ -136,6 +137,7 @@ fn native_spans(
             }
         }
     }
+    skip.extend(math.iter().map(|(&start, &(end, _))| (start, end)));
     let mut attribute_work = s.len().saturating_mul(4);
     let mut pairs = BTreeMap::new();
     let mut openers = BTreeSet::new();
@@ -243,6 +245,7 @@ fn emphasis(
     defs: &MdqDefinitions,
     strikeout: bool,
     depth: usize,
+    math: &BTreeMap<usize, (usize, bool)>,
 ) -> Option<BTreeMap<usize, mdq_emphasis::Marks>> {
     let mut pending = vec![(0..s.len(), depth)];
     let mut marks = BTreeMap::new();
@@ -257,6 +260,14 @@ fn emphasis(
             let atom = atoms
                 .get(atoms.partition_point(|(range, _)| range.start < at))
                 .filter(|(range, _)| range.start < scope.end);
+            if let Some((&start, &(end, _))) = math.range(at..scope.end).next()
+                && span.is_none_or(|(&pos, _)| start < pos)
+                && atom.is_none_or(|(range, _)| start < range.start)
+            {
+                opaque.push(start - scope.start..end - scope.start);
+                at = end;
+                continue;
+            }
             if let Some((&start, span)) =
                 span.filter(|(start, _)| atom.is_none_or(|(range, _)| **start <= range.start))
             {
@@ -311,10 +322,20 @@ fn parse_inner(
         }
         _ => true,
     });
+    let math = if defs.pandoc_math {
+        math_ranges(s, &atoms)
+    } else {
+        BTreeMap::new()
+    };
+    atoms.retain(|(range, _)| {
+        math.range(..=range.start)
+            .next_back()
+            .is_none_or(|(_, &(end, _))| range.start >= end)
+    });
     let (mut spans, span_openers) = if defs.pandoc_native_spans && s.contains('<')
         || defs.pandoc_bracketed_spans && s.contains('[')
     {
-        native_spans(s, &atoms, defs)?
+        native_spans(s, &atoms, defs, &math)?
     } else {
         Default::default()
     };
@@ -325,6 +346,7 @@ fn parse_inner(
         defs,
         definitions.is_none() || defs.pandoc_strikeout,
         depth,
+        &math,
     )?;
     let mut containers = Vec::new();
     let mut active_spans = Vec::new();
@@ -336,6 +358,18 @@ fn parse_inner(
         })
         .peekable();
     while i < bytes.len() {
+        if let Some(&(end, display)) = math.get(&i) {
+            if !cur.is_empty() {
+                out.push(PandocInline::Text(std::mem::take(&mut cur)));
+            }
+            let width = if display { 2 } else { 1 };
+            out.push(PandocInline::Math(
+                display,
+                s[i + width..end - width].into(),
+            ));
+            i = end;
+            continue;
+        }
         if let Some(span) = active_spans.pop_if(|span: &mut NativeSpan| span.close_start == i) {
             if !cur.is_empty() {
                 out.push(PandocInline::Text(std::mem::take(&mut cur)));
@@ -599,4 +633,65 @@ fn parse_inner(
         out.push(PandocInline::Text(cur));
     }
     Some(out)
+}
+
+// Find math before emphasis: TeX punctuation, links and escapes stay opaque.
+// Each successful pair consumes its suffix; an unmatched opener ends the scan.
+fn math_ranges(s: &str, atoms: &MdqAtoms<'_>) -> BTreeMap<usize, (usize, bool)> {
+    let bytes = s.as_bytes();
+    let ticks = mdq_backtick_runs(bytes);
+    let mut math = BTreeMap::new();
+    let mut at = 0;
+    while at < bytes.len() {
+        if let Some((range, _)) = atoms.get(atoms.partition_point(|(range, _)| range.start < at))
+            && range.start == at
+        {
+            at = range.end;
+            continue;
+        }
+        if bytes[at] == b'\\' && bytes.get(at + 1).is_some_and(u8::is_ascii_punctuation) {
+            at += 2;
+            continue;
+        }
+        if bytes[at] == b'`' {
+            let (width, close) = mdq_code_delimiters(bytes, at, &ticks);
+            at = close.unwrap_or(at) + width;
+            continue;
+        }
+        if bytes[at] != b'$' {
+            at += 1;
+            continue;
+        }
+        let display = bytes.get(at + 1) == Some(&b'$');
+        let width = if display { 2 } else { 1 };
+        let start = at + width;
+        if !display && s[start..].starts_with(char::is_whitespace) {
+            at = start;
+            continue;
+        }
+        let mut end = start;
+        while end < bytes.len() {
+            if bytes[end] == b'\\' && end + 1 < bytes.len() {
+                end += 2;
+            } else if bytes[end] == b'$'
+                && if display {
+                    bytes.get(end + 1) == Some(&b'$')
+                } else {
+                    end > start
+                        && !s[..end].ends_with(char::is_whitespace)
+                        && !bytes.get(end + 1).is_some_and(u8::is_ascii_digit)
+                }
+            {
+                break;
+            } else {
+                end += 1;
+            }
+        }
+        if end == bytes.len() {
+            break;
+        }
+        math.insert(at, (end + width, display));
+        at = end + width;
+    }
+    math
 }

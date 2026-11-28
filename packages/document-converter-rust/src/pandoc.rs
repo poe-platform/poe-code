@@ -646,6 +646,19 @@ impl Mapper<'_> {
                         ));
                     }
                 }
+                "Math" if self.format == Format::Docx => {
+                    let display = match tag(at(c, 0)?)?.as_str() {
+                        "InlineMath" => false,
+                        "DisplayMath" => true,
+                        _ => return self.fail("Invalid math type"),
+                    };
+                    let source = string(at(c, 1)?)?;
+                    let fragment = docx_ast_rust::math::write(&source, display)
+                        .await
+                        .map_err(|error| self.html_error(error))?;
+                    bound(self.limits, "retainedBytes", fragment.len())?;
+                    out.push(Inline::RawOpenXml(fragment));
+                }
                 "Math" if self.format == Format::Pdf && self.lossy => {
                     self.diagnostics.push((
                         "W_TABLE_LOSS",

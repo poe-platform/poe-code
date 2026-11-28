@@ -1,5 +1,6 @@
 //! Word output from a portable document tree, with editable OOXML package parts.
 mod drawing;
+pub mod math;
 use document_ast_rust::cooperate::{block_on, yield_now};
 use document_ast_rust::*;
 pub use office_package_rust::{Package, Part};

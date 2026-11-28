@@ -1,7 +1,10 @@
 # docx-ast-rust
 
 Create editable Word documents with explicit styles, heading hierarchy, tables,
-numbering, links and embedded images from `document-ast-rust` content. No Word
+numbering, links and embedded images from `document-ast-rust` content.
+`math::write` converts TeX expressions into editable Office Math for
+`Inline::RawOpenXml`, including scripts, sums, products, integrals, fractions and
+square roots. Unsupported commands and malformed expressions return an error. No Word
 installation, shell, browser or network service is required.
 
 ```rust

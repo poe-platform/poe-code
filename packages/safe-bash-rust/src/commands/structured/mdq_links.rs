@@ -302,6 +302,7 @@ pub(super) struct Definitions {
     pub pandoc_strikeout: bool,
     pub pandoc_subscript: bool,
     pub pandoc_superscript: bool,
+    pub pandoc_math: bool,
     pub pandoc_smart: bool,
     pub pandoc_native_divs: bool,
     pub pandoc_native_spans: bool,

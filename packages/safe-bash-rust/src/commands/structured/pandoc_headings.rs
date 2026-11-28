@@ -115,7 +115,9 @@ pub(super) fn read(
 fn heading_text(nodes: &[PandocInline], text: &mut String) {
     for node in nodes {
         match node {
-            PandocInline::Text(value) | PandocInline::Code(_, value) => text.push_str(value),
+            PandocInline::Text(value)
+            | PandocInline::Code(_, value)
+            | PandocInline::Math(_, value) => text.push_str(value),
             PandocInline::Space | PandocInline::SoftBreak | PandocInline::LineBreak => {
                 text.push(' ')
             }

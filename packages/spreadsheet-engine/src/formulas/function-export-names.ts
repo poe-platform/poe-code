@@ -5,6 +5,8 @@ export const excelNumericFunctionNames: Readonly<Record<string, string>> = Objec
   ...excelDateFinanceNames,
   ...excelStatisticsNames,
   "EXCEL.MMULT": "MMULT",
+  "EXCEL.FILTER": "_xlfn._xlws.FILTER",
+  "EXCEL.SORT": "_xlfn._xlws.SORT",
   "SINGLE": "_xlfn.SINGLE",
   "IMFACT": "_xlfngnumeric.IMFACT",
   "IMGAMMA": "_xlfngnumeric.IMGAMMA",

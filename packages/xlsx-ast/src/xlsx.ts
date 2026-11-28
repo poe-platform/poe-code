@@ -719,7 +719,7 @@ export async function readXlsx(bytes: Uint8Array | RangeSource, context: Capabil
             const cell: Cell = { ...(previous ? {} : cellStyles[0] ?? {}), ...retained, ...position,
               value: value.kind === "blank" && (expression === undefined || !hasCache) && previous ? previous.value : value,
               ...(expression === undefined ? previous?.formula && value.kind !== "blank" ? { cachedResult: value } : {}
-                : { formula: expression, ...semantics, formulaDirty: arrayRange !== undefined || !hasCache, ...(cache === undefined ? {} : { cachedResult: cache }) }),
+                : { formula: expression, ...semantics, formulaDirty: !hasCache, ...(cache === undefined ? {} : { cachedResult: cache }) }),
               ...(f && expression === undefined && !hasCache && previous?.formula ? { formulaDirty: true } : {}),
               ...(groupId ? { formulaGroup: groupId } : {}), ...(style ?? {}), ...(richText ? { richText } : {}),
               ...(cellMetadata && attr(node, "cm") !== undefined ? {
@@ -730,6 +730,23 @@ export async function readXlsx(bytes: Uint8Array | RangeSource, context: Capabil
             else await cells.set(index, cell);
           }
         }
+      }
+      // Complete array caches are as authoritative as scalar caches on load.
+      // Leave incomplete groups dirty so their missing members are calculated.
+      for (const group of arrayGroups.values()) {
+        const bounds = group.range;
+        const anchorIndex = await cellIndexes.get(bounds.startRow * 16384 + bounds.startColumn);
+        const anchor = anchorIndex === undefined ? undefined : await cells.get(anchorIndex);
+        if (!anchor || anchor.formulaDirty || anchor.formulaGroup !== group.id) continue;
+        let complete = true;
+        for (let row = bounds.startRow; complete && row <= bounds.endRow; row++) {
+          for (let column = bounds.startColumn; column <= bounds.endColumn; column++) {
+            opc.charge(1);
+            const index = await cellIndexes.get(row * 16384 + column);
+            if (index === undefined || (await cells.get(index))!.value.kind === "blank") { complete = false; break; }
+          }
+        }
+        if (!complete) await cells.set(anchorIndex!, { ...anchor, formulaDirty: true });
       }
       let completeSharedGroups = groups;
       if (groups.length) {

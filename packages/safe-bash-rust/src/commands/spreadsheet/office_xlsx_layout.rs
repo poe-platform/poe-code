@@ -953,7 +953,7 @@ pub(super) fn retain(
                     .into_iter()
                     .map(|column| {
                         attr(column, "name")
-                            .map(str::to_owned)
+                            .map(super::super::xlsx_string::decode)
                             .ok_or("Missing XLSX table column name".to_owned())
                     })
                     .collect::<Result<_, _>>()?,

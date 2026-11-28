@@ -18,7 +18,7 @@ mod marker;
 #[path = "chart/pie.rs"]
 mod pie;
 
-pub use axis::{AxisMap, AxisRequest, AxisScale};
+pub use axis::{AxisMap, AxisRequest, AxisScale, automatic_linear_bounds};
 pub use error_bar::{
     ErrorBarBounds, ErrorBarData, ErrorBarDirection, ErrorBarDisplay, ErrorBarKind,
     ErrorBarRequest, cartesian_error_bar_segments, error_bar_bounds,

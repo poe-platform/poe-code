@@ -1,4 +1,85 @@
 // gog-axis.c, Copyright (C) 2003-2004 Jody Goldberg. GPL-2.0-or-later.
+
+fn fake_floor(value: f64) -> f64 {
+    if value == value.floor() {
+        value
+    } else {
+        value.next_up().floor()
+    }
+}
+
+// frexp/ldexp evaluation order matters at exact tick boundaries. The normalized
+// mantissa is constructed from the IEEE bits so subnormals work without log2.
+fn loosen(value: f64, direction: f64) -> f64 {
+    if !value.is_finite() {
+        return value;
+    }
+    if value == 0. {
+        return direction * f64::EPSILON;
+    }
+    let (scaled, correction) = if value.is_subnormal() {
+        (value * 2_f64.powi(54), -54)
+    } else {
+        (value, 0)
+    };
+    let bits = scaled.to_bits();
+    let exponent = ((bits >> 52) & 0x7ff) as i32 - 1022 + correction;
+    let mantissa = f64::from_bits((bits & 0x800f_ffff_ffff_ffff) | (1022_u64 << 52));
+    let mantissa = mantissa + direction * f64::EPSILON;
+    if exponent == 1024 {
+        mantissa * 2. * 2_f64.powi(1023)
+    } else {
+        mantissa * 2_f64.powi(exponent)
+    }
+}
+
+/// GOffice's loose linear bounds: minimum, maximum, major and minor tick steps.
+/// Nonfinite or unrepresentable ranges return NaN bounds for caller validation.
+pub fn automatic_linear_bounds(mut minimum: f64, mut maximum: f64) -> [f64; 4] {
+    if !minimum.is_finite() || !maximum.is_finite() || minimum > maximum {
+        return [f64::NAN; 4];
+    }
+    let mut range = (maximum - minimum).abs();
+    if range > 0. && range / (minimum.abs() + maximum.abs()) <= f64::EPSILON {
+        range = 0.;
+    }
+    if range == 0. || range.next_down() <= 0. {
+        if maximum > 0. {
+            minimum = 0.;
+        } else if minimum < 0. {
+            maximum = 0.;
+        } else {
+            maximum = 1.;
+            minimum = 0.;
+        }
+        range = (maximum - minimum).abs();
+    }
+    let mut step = 10_f64.powf(fake_floor(range.log10()));
+    if range / step < 1.6 {
+        step /= 5.;
+    } else if range / step < 3. {
+        step /= 2.;
+    } else if range / step > 8. {
+        step *= 2.;
+    }
+    if !step.is_finite() || step <= 0. {
+        return [f64::NAN; 4];
+    }
+    let mut low = step * loosen(minimum / step, -1.).floor();
+    let mut high = step * loosen(maximum / step, 1.).ceil();
+    if low > 0. && low - 9.99 * step < 0. {
+        low = 0.;
+    } else if high < 0. && high + 9.99 * step > 0. {
+        high = 0.;
+    }
+    if low < 0. && minimum >= 0. {
+        low = 0.;
+    } else if high > 0. && maximum <= 0. {
+        high = 0.;
+    }
+    [low, high, step, step / 5.]
+}
+
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum AxisScale {
     Linear,

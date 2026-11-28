@@ -5814,6 +5814,13 @@ fn apply_unified_patch(
         }
         let full_path = join(&[repo_root, rel]);
         let source = if reverse { new_p } else { old_p };
+        if source.is_none() && !cached
+            && changes.get(&full_path).map_or_else(
+                || fs.lstat(&full_path).is_ok(), Option::is_some,
+            )
+        {
+            return Err(format!("{rel}: already exists in working directory"));
+        }
         let mut mode = 0o100644;
         let body = if let Some(index) = &index {
             let entry = index.entries_map().get(rel);

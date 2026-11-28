@@ -12949,8 +12949,8 @@ fn cmd_csvsql(
         let mut triggers: Vec<SqlTrigger> = Vec::new();
         let mut user_version: i64 = 0;
         let mut application_id: i64 = 0;
-        if let Ok(existing) = fs.read_file(&db_path) {
-            deserialize_sql_db(
+        if let Ok(existing) = fs.read_file(&db_path)
+            && let Err(error) = deserialize_sql_db(
                 &existing,
                 &mut tables,
                 &mut views,
@@ -12958,7 +12958,9 @@ fn cmd_csvsql(
                 &mut triggers,
                 &mut user_version,
                 &mut application_id,
-            );
+            )
+        {
+            return err_out(error, 26);
         }
         for (tname, hdr, data) in input_tables {
             if let Some(ref pre_sql) = before_insert {
@@ -12972,8 +12974,8 @@ fn cmd_csvsql(
                 );
                 let _ = fs.write_file(&db_path, &bytes);
                 let _ = cmd_sqlite3(&[db_path.clone(), pre_sql.clone()], "", cwd, fs);
-                if let Ok(updated) = fs.read_file(&db_path) {
-                    deserialize_sql_db(
+                if let Ok(updated) = fs.read_file(&db_path)
+                    && let Err(error) = deserialize_sql_db(
                         &updated,
                         &mut tables,
                         &mut views,
@@ -12981,7 +12983,9 @@ fn cmd_csvsql(
                         &mut triggers,
                         &mut user_version,
                         &mut application_id,
-                    );
+                    )
+                {
+                    return err_out(error, 26);
                 }
             }
             let tname = resolve_sql_table_name(&tables, &tname).to_owned();
@@ -13022,8 +13026,8 @@ fn cmd_csvsql(
             let _ = fs.write_file(&db_path, &bytes);
             if let Some(ref post_sql) = after_insert {
                 let _ = cmd_sqlite3(&[db_path.clone(), post_sql.clone()], "", cwd, fs);
-                if let Ok(updated) = fs.read_file(&db_path) {
-                    deserialize_sql_db(
+                if let Ok(updated) = fs.read_file(&db_path)
+                    && let Err(error) = deserialize_sql_db(
                         &updated,
                         &mut tables,
                         &mut views,
@@ -13031,7 +13035,9 @@ fn cmd_csvsql(
                         &mut triggers,
                         &mut user_version,
                         &mut application_id,
-                    );
+                    )
+                {
+                    return err_out(error, 26);
                 }
             }
         }
@@ -21153,9 +21159,9 @@ fn deserialize_sql_db(
     triggers: &mut Vec<SqlTrigger>,
     user_version: &mut i64,
     application_id: &mut i64,
-) {
+) -> Result<(), &'static str> {
     if bytes.is_empty() {
-        return;
+        return Ok(());
     }
     if bytes.len() >= 100 && bytes.starts_with(SQLITE_MAGIC_BYTES) && bytes[16] != b'{' {
         let mut page_size = sqlite_read_u16_be(bytes, 16);
@@ -21402,15 +21408,15 @@ fn deserialize_sql_db(
                 );
             }
         }
-        return;
+        return Ok(());
     }
 
     let payload = bytes.strip_prefix(b"SQLite format 3\0").unwrap_or(bytes);
-    let Ok(mut vals) = parse_json_stream(&String::from_utf8_lossy(payload)) else {
-        return;
-    };
+    let invalid_database = "Error: in prepare, file is not a database (26)\n";
+    let mut vals =
+        parse_json_stream(&String::from_utf8_lossy(payload)).map_err(|_| invalid_database)?;
     let Some(JVal::Object(entries)) = vals.pop() else {
-        return;
+        return Err(invalid_database);
     };
     tables.clear();
     views.clear();
@@ -21625,6 +21631,7 @@ fn deserialize_sql_db(
             tables.insert(tname, tbl);
         }
     }
+    Ok(())
 }
 
 // Resolve ASCII-insensitive identifiers without changing stored schema names.
@@ -21930,15 +21937,19 @@ fn cmd_sqlite3(args: &[String], stdin: &str, cwd: &str, fs: &dyn SafeBashFs) -> 
     if db_path != ":memory:" {
         let full = resolve_posix_path(cwd, &db_path);
         match fs.read_file(&full) {
-            Ok(bytes) => deserialize_sql_db(
-                &bytes,
-                &mut tables,
-                &mut views,
-                &mut indexes,
-                &mut triggers,
-                &mut user_version,
-                &mut application_id,
-            ),
+            Ok(bytes) => {
+                if let Err(error) = deserialize_sql_db(
+                    &bytes,
+                    &mut tables,
+                    &mut views,
+                    &mut indexes,
+                    &mut triggers,
+                    &mut user_version,
+                    &mut application_id,
+                ) {
+                    return err_out(error, 26);
+                }
+            }
             Err(_) if fs.exists(&full) => {
                 return err_out(
                     &format!(
@@ -22302,7 +22313,7 @@ fn cmd_sqlite3(args: &[String], stdin: &str, cwd: &str, fs: &dyn SafeBashFs) -> 
                 let full = resolve_posix_path(cwd, target);
                 if let Ok(bytes) = fs.read_file(&full) {
                     dirty = true;
-                    deserialize_sql_db(
+                    if let Err(error) = deserialize_sql_db(
                         &bytes,
                         &mut tables,
                         &mut views,
@@ -22310,7 +22321,9 @@ fn cmd_sqlite3(args: &[String], stdin: &str, cwd: &str, fs: &dyn SafeBashFs) -> 
                         &mut triggers,
                         &mut user_version,
                         &mut application_id,
-                    );
+                    ) {
+                        return err_out(error, 26);
+                    }
                 }
             }
             continue;

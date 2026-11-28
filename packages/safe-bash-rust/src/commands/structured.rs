@@ -32214,6 +32214,9 @@ fn compare_sql_typed_values(
     {
         return collation.compare(left, right);
     }
+    if let (Ok(a), Ok(b)) = (left.parse::<i64>(), right.parse::<i64>()) {
+        return a.cmp(&b);
+    }
     match (left.parse::<f64>(), right.parse::<f64>()) {
         (Ok(a), Ok(b)) => a.partial_cmp(&b).unwrap_or(std::cmp::Ordering::Equal),
         _ => collation.compare(left, right),

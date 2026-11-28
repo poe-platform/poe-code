@@ -135,6 +135,54 @@ fn intrate_uses_security_day_counts_at_month_ends() {
 }
 
 #[test]
+fn intrate_uses_security_us_30_360_month_end_intervals() {
+    for date1904 in [false, true] {
+        let mut book = Spreadsheet::new();
+        book.options.date1904 = date1904;
+        // Calc and Gnumeric both return 0.820668693009118 for this interval.
+        for (start, end, days) in [
+            ("DATE(2024,1,31)", "DATE(2024,2,29)", 28.),
+            ("DATE(2023,1,31)", "DATE(2023,2,28)", 27.),
+            ("DATE(2024,1,30)", "DATE(2024,2,29)", 29.),
+            ("DATE(2024,2,15)", "DATE(2024,3,15)", 29.),
+            ("DATE(2023,2,15)", "DATE(2023,3,15)", 28.),
+            ("DATE(2024,2,29)", "DATE(2024,3,31)", 31.),
+            ("DATE(2024,1,31)", "DATE(2024,3,30)", 59.),
+            ("DATE(2023,2,28)", "DATE(2024,3,31)", 393.),
+        ] {
+            for basis in [",0", ""] {
+                let formula = format!("=INTRATE({start},{end},94,100{basis})");
+                book.edit(&[(0, 0, 0, &formula)], LIMIT).unwrap();
+                near(number(&book, 0, 0), 6. / 94. * 360. / days);
+            }
+        }
+        // Other bases and YEARFRAC retain their own calendar rules.
+        for (formula, want) in [
+            (
+                "=INTRATE(DATE(2024,1,31),DATE(2024,2,29),94,100,1)",
+                6. / 94. * 366. / 29.,
+            ),
+            (
+                "=INTRATE(DATE(2024,1,31),DATE(2024,2,29),94,100,2)",
+                6. / 94. * 360. / 29.,
+            ),
+            (
+                "=INTRATE(DATE(2024,1,31),DATE(2024,2,29),94,100,3)",
+                6. / 94. * 365. / 29.,
+            ),
+            (
+                "=INTRATE(DATE(2024,1,31),DATE(2024,2,29),94,100,4)",
+                6. / 94. * 360. / 28.,
+            ),
+            ("=YEARFRAC(DATE(2024,1,31),DATE(2024,2,29),0)", 29. / 360.),
+        ] {
+            book.edit(&[(0, 0, 0, formula)], LIMIT).unwrap();
+            near(number(&book, 0, 0), want);
+        }
+    }
+}
+
+#[test]
 fn accrued_maturity_interest_reuses_all_year_fraction_bases() {
     let mut book = Spreadsheet::new();
     for (year, month, day, endyear, endmonth, endday) in [

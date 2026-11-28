@@ -1,0 +1,261 @@
+use super::{
+    InputTime, MediaInput,
+    ffmpeg_pcm::Format,
+    ffmpeg_wave::{Input, Wave},
+    mp4::mux::{self, Remux},
+};
+
+pub(super) struct Graph<'a> {
+    inputs: Vec<String>,
+    output: Option<&'a str>,
+    merge: bool,
+    normalize: bool,
+    duration: &'a str,
+}
+
+impl<'a> Graph<'a> {
+    pub fn parse(graph: &'a str) -> Result<Option<Self>, String> {
+        if !graph.split([',', ';']).any(|mut node| {
+            node = node.trim();
+            while let Some(label) = node.strip_prefix('[') {
+                let Some((_, tail)) = label.split_once(']') else {
+                    return false;
+                };
+                node = tail.trim_start();
+            }
+            matches!(
+                node.split(['=', '[']).next().unwrap_or("").trim(),
+                "amerge" | "amix"
+            )
+        }) {
+            return Ok(None);
+        }
+        let invalid = "Unsupported audio filter graph: expected one amerge or amix filter";
+        let mut rest = graph.trim();
+        let mut inputs = Vec::new();
+        while let Some(label) = rest.strip_prefix('[') {
+            let (label, tail) = label.split_once(']').ok_or(invalid)?;
+            let (index, stream) = label.split_once(':').unwrap_or((label, "a"));
+            index.parse::<usize>().map_err(|_| invalid)?;
+            if !matches!(stream, "a" | "a:0" | "0") {
+                return Err(invalid.into());
+            }
+            inputs.push(format!("{index}:{stream}"));
+            if inputs.len() > 64 {
+                return Err("Audio graph input limit exceeded".into());
+            }
+            rest = tail.trim_start();
+        }
+        let (filter, output) = if let Some((filter, label)) = rest.split_once('[') {
+            let label = label.strip_suffix(']').ok_or(invalid)?;
+            if label.is_empty() || label.contains(['[', ']', ';', ',']) {
+                return Err(invalid.into());
+            }
+            (filter.trim(), Some(&rest[filter.len()..]))
+        } else {
+            (rest, None)
+        };
+        let (name, args) = filter.split_once('=').unwrap_or((filter, ""));
+        let merge = match name.trim() {
+            "amerge" => true,
+            "amix" => false,
+            _ => return Err(invalid.into()),
+        };
+        let (mut count, mut normalize, mut duration) = (2usize, true, "longest");
+        for (i, option) in args.split(':').filter(|s| !s.is_empty()).enumerate() {
+            let (key, value) = option
+                .split_once('=')
+                .unwrap_or((if i == 0 { "inputs" } else { "" }, option));
+            match key.trim() {
+                "inputs" => {
+                    count = value
+                        .trim()
+                        .parse()
+                        .ok()
+                        .filter(|n| (1..=64).contains(n))
+                        .ok_or("Invalid audio graph input count")?
+                }
+                "normalize" if !merge => {
+                    normalize = match value.trim() {
+                        "0" | "false" => false,
+                        "1" | "true" => true,
+                        _ => return Err("Invalid amix normalization".into()),
+                    }
+                }
+                "duration" if !merge && matches!(value, "longest" | "shortest" | "first") => {
+                    duration = value
+                }
+                _ => return Err(format!("Unsupported audio graph option '{option}'")),
+            }
+        }
+        if inputs.is_empty() {
+            inputs = (0..count).map(|i| format!("{i}:a")).collect();
+        }
+        if inputs.len() != count {
+            return Err("Audio graph input count does not match its labels".into());
+        }
+        Ok(Some(Self {
+            inputs,
+            output,
+            merge,
+            normalize,
+            duration,
+        }))
+    }
+
+    pub fn render(
+        &self,
+        sources: &[MediaInput],
+        opts: Remux<'_>,
+        resources: &mut Vec<(String, Vec<u8>)>,
+    ) -> Result<Vec<u8>, String> {
+        if self.output.is_some_and(|label| opts.maps != [label])
+            || self.output.is_none() && !opts.maps.is_empty()
+        {
+            return Err("Audio graph output must be mapped exactly once".into());
+        }
+        if opts.audio_codec == Some("copy") {
+            return Err(mux::AUDIO_COPY_FILTER_ERROR.into());
+        }
+        if !opts.audio_filters.is_empty() {
+            return Err("Simple and complex audio filters cannot be used together".into());
+        }
+        let mut decoded = Vec::new();
+        let encoding = Format::Float(if self.merge { 64 } else { 32 }, false);
+        let codec = if self.merge { "pcm_f64le" } else { "pcm_f32le" };
+        let width = usize::from(encoding.bits() / 8);
+        let (mut rate, mut channels) = (None, None);
+        let mut remaining = opts.limit;
+        for selector in &self.inputs {
+            let pcm = mux::remux(
+                sources,
+                Remux {
+                    maps: &[selector],
+                    format: "wav",
+                    audio_codec: Some(codec),
+                    rate,
+                    channels: None,
+                    start: None,
+                    end: None,
+                    audio_filters: &[],
+                    video_filters: &[],
+                    strip_audio: false,
+                    strip_video: true,
+                    strip_subtitles: true,
+                    composition: None,
+                    concat: None,
+                    hls: None,
+                    shortest: false,
+                    metadata: &[],
+                    chapter_input: None,
+                    strip_metadata: true,
+                    limit: remaining,
+                    ..opts
+                },
+                0,
+                &mut Vec::new(),
+            )?;
+            let wave = Wave::read(&pcm)?;
+            // Multichannel amerge needs channel-layout negotiation and reordering.
+            if self.merge && wave.channels != 1 {
+                return Err("amerge currently requires mono inputs".into());
+            }
+            if !self.merge && channels.is_some_and(|count| count != wave.channels) {
+                return Err("amix currently requires matching input channel counts".into());
+            }
+            rate = Some(wave.rate);
+            channels = Some(wave.channels);
+            remaining = remaining
+                .checked_sub(pcm.capacity())
+                .ok_or("Audio graph memory limit exceeded")?;
+            decoded.push(pcm);
+        }
+        let waves: Vec<_> = decoded
+            .iter()
+            .map(|pcm| Wave::read(pcm))
+            .collect::<Result<_, _>>()?;
+        let first = waves.first().ok_or("Audio graph has no inputs")?;
+        let frames = |w: &Wave<'_>| w.data.len() / w.stride();
+        let shortest = waves.iter().map(frames).min().unwrap_or(0);
+        let longest = waves.iter().map(frames).max().unwrap_or(0);
+        let length = if self.merge || self.duration == "shortest" {
+            shortest
+        } else if self.duration == "first" {
+            frames(first)
+        } else {
+            longest
+        };
+        if !self.merge && self.normalize && length > shortest {
+            return Err("Normalized amix with unequal input durations is not supported".into());
+        }
+        let channels = if self.merge {
+            waves.len()
+        } else {
+            first.channels
+        };
+        let size = length
+            .checked_mul(channels)
+            .and_then(|n| n.checked_mul(width))
+            .filter(|&n| n <= remaining)
+            .ok_or("Audio graph memory limit exceeded")?;
+        let mut data = vec![0u8; size];
+        for frame in 0..length {
+            for channel in 0..channels {
+                let sample = if self.merge {
+                    let wave = &waves[channel];
+                    wave.format().sample(&wave.data[frame * wave.stride()..])
+                } else {
+                    let sum: f32 = waves
+                        .iter()
+                        .filter(|w| frame < frames(w))
+                        .map(|w| w.sample(frame, channel))
+                        .sum();
+                    if self.normalize {
+                        f64::from(sum / waves.len() as f32)
+                    } else {
+                        f64::from(sum)
+                    }
+                };
+                let offset = (frame * channels + channel) * width;
+                encoding.write_float(sample, &mut data[offset..offset + width]);
+            }
+        }
+        let wave = Wave::raw(encoding, &data, first.rate, channels as u32)?;
+        let pcm = Input::Wave(wave).render(
+            InputTime::default(),
+            &Remux {
+                maps: &[],
+                format: "wav",
+                audio_codec: Some(codec),
+                rate: None,
+                channels: None,
+                start: None,
+                end: None,
+                strip_audio: false,
+                metadata: &[],
+                concat: None,
+                hls: None,
+                limit: remaining.saturating_sub(data.capacity()),
+                ..opts
+            },
+        )?;
+        drop(waves);
+        drop(decoded);
+        drop(data);
+        let limit = opts.limit.saturating_sub(pcm.capacity());
+        mux::remux(
+            &[MediaInput::Bytes("wav", pcm)],
+            Remux {
+                maps: &[],
+                input_times: &[InputTime::default()],
+                input_paths: &[],
+                audio_inputs: &[],
+                chapter_input: None,
+                limit,
+                ..opts
+            },
+            0,
+            resources,
+        )
+    }
+}

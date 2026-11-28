@@ -2842,6 +2842,7 @@ mod elementary_audio;
 mod exr;
 #[path = "exr_piz.rs"]
 mod exr_piz;
+mod ffmpeg_audio_graph;
 #[path = "ffmpeg_input.rs"]
 mod ffmpeg_input;
 mod ffmpeg_pcm;
@@ -5122,12 +5123,13 @@ pub(super) fn cmd_ffmpeg(args: &[String], mut stdin: super::CommandInput, cwd: &
     }
     if muxer == Some("ico") && video_codec != Some("png") { return err_out("ffmpeg: ICO output requires -c:v png\n", 1); }
     let subtitle_output = matches!(muxer, Some("srt" | "webvtt" | "lrc" | "ass" | "microdvd" | "ttml"));
+    let audio_graph=match ffmpeg_audio_graph::Graph::parse(&fc_flag) {Ok(graph)=>graph,Err(e)=>return err_out(&format!("ffmpeg: {e}\n"),1)};
     let mut input_reader = ffmpeg_input::Reader {fs, cwd, stdin: &mut stdin, auto_convert: true, safe: true, warnings: String::new(), diagnostics: String::new()};
     let mut sources = Vec::new();
     if movie_output || subtitle_output || audio_output || muxer==Some("image2") && video_copy || matches!(muxer,Some("wav"|"w64"|"ffmetadata"|"null")) || frame_output || input_formats.iter().flatten().any(|name|media_format::by_name(name).is_some_and(|id|matches!(id,"caf"|"aiff"|"au"|"voc"|"ircam"|"nistsphere")||ffmpeg_pcm::Format::parse(id).is_some())){
         let composition=if inputs.len()>=2 {mp4::mux::Composition::parse(&fc_flag)}else{None};
         let concat=fc_flag.contains("concat=");
-        let chain = !fc_flag.is_empty() && !concat && composition.is_none();
+        let chain = !fc_flag.is_empty() && !concat && composition.is_none() && audio_graph.is_none();
         let source=&inputs[0];
         let input_format=input_formats[0];
         let generator = (frame_output && input_format==Some("lavfi")).then(||lavfi::Video::parse(source)).flatten();
@@ -5245,7 +5247,7 @@ pub(super) fn cmd_ffmpeg(args: &[String], mut stdin: super::CommandInput, cwd: &
             }
         }
         if muxer.and_then(ffmpeg_pcm::Format::parse).is_some() && !remux_inputs { return err_out("ffmpeg: Raw audio encoding requires decoded PCM audio\n",1); }
-        if !fc_flag.is_empty() && remux_inputs {
+        if !fc_flag.is_empty() && remux_inputs && audio_graph.is_none() {
             maps.clear();
             strip_video=false; strip_audio=false; strip_subtitles=false; rotation=None;
             if concat || composition.is_some(){shortest=false;}
@@ -5347,7 +5349,9 @@ pub(super) fn cmd_ffmpeg(args: &[String], mut stdin: super::CommandInput, cwd: &
             &graph_movie[..]
         }else{&sources[..]};
         let mut resources = Vec::new();
-        let output=if matches!(muxer,Some("wav"|"w64")) && !remux_inputs && inputs.len()==1 && fc_flag.is_empty() {
+        let output=if let Some(graph)=&audio_graph {
+            match graph.render(sources,remux,&mut resources) {Ok(data)=>Some(data),Err(e)=>return err_out(&format!("ffmpeg: {e}\n"),1)}
+        } else if matches!(muxer,Some("wav"|"w64")) && !remux_inputs && inputs.len()==1 && fc_flag.is_empty() {
             match ffmpeg_wave::Input::parse(format.unwrap_or(""),bytes).map_err(str::to_owned).and_then(|input|input.map(|a|a.render(input_times[0],&remux)).transpose()){
                 Ok(data)=>data, Err(e)=>return err_out(&format!("ffmpeg: {e}\n"),1)
             }
@@ -5426,6 +5430,7 @@ pub(super) fn cmd_ffmpeg(args: &[String], mut stdin: super::CommandInput, cwd: &
             return result;
         }
     }
+    if audio_graph.is_some() {return err_out("ffmpeg: Unsupported audio graph output format\n",1);}
     let InputTime{start:input_ss,to:input_to,duration:input_duration,..}=input_times[0];
     let ss_opt=ss_opt.or(input_ss);
     let to_opt=to_opt.or(input_to);

@@ -128,14 +128,21 @@ pub(super) fn calculate(
                         + product(100., rate, discounted - accrued * fraction)
                 }
             } else {
-                if remaining == 0. {
+                // US 30/360 fractions are not additive at month ends. Annualize
+                // over settlement-to-maturity, keeping interest issue-anchored.
+                let yield_term = if basis == 1 {
+                    (end - start) as f64 * accrued / (start - issue) as f64
+                } else {
+                    year_fraction(start, end, basis, date1904)
+                };
+                if yield_term == 0. {
                     return Some(Value::Error("#DIV/0!"));
                 }
                 let price = amount / 100.;
                 let scale = price.max(rate).max(1.);
                 let rate = rate / scale;
                 let price = price / scale;
-                ((1. / scale - price) + rate * remaining) / (price + rate * accrued) / remaining
+                ((1. / scale - price) + rate * remaining) / (price + rate * accrued) / yield_term
             }
         } else {
             let (a, b) = (values[2], values[3]);

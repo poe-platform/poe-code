@@ -314,6 +314,52 @@ fn maturity_prices_and_yields_share_issue_anchored_factors() {
 }
 
 #[test]
+fn maturity_yield_annualizes_the_settlement_to_maturity_day_count() {
+    for date1904 in [false, true] {
+        let mut book = Spreadsheet::new();
+        book.options.date1904 = date1904;
+        for (settlement, maturity, issue) in [
+            ("2024,2,29", "2024,3,1", "2024,1,31"),
+            ("2024,2,29", "2024,3,1", "2024,2,15"),
+            ("2024,2,29", "2024,3,1", "2023,12,15"),
+            ("2023,2,28", "2023,3,1", "2023,1,31"),
+        ] {
+            for basis in [0, 2] {
+                let formula = format!(
+                    "=YIELDMAT(DATE({settlement}),DATE({maturity}),DATE({issue}),0,99.98,{basis})"
+                );
+                book.edit(&[(0, 0, 0, &formula)], LIMIT).unwrap();
+                near(number(&book, 0, 0), 0.0720144028805603);
+            }
+        }
+    }
+}
+
+#[test]
+fn maturity_yield_keeps_issue_anchored_interest_at_february_end() {
+    let mut book = Spreadsheet::new();
+    // US 30/360: issue-to-settlement is 29 days, issue-to-maturity
+    // is 31 days, but settlement-to-maturity is only one day.
+    for rate in [0.05, 1.0] {
+        let expected =
+            ((100. + 100. * rate * 31. / 360.) / (99.98 + 100. * rate * 29. / 360.) - 1.) * 360.;
+        book.edit(
+            &[(
+                0,
+                0,
+                0,
+                &format!(
+                    "=YIELDMAT(DATE(2024,2,29),DATE(2024,3,1),DATE(2024,1,31),{rate},99.98,0)"
+                ),
+            )],
+            LIMIT,
+        )
+        .unwrap();
+        near(number(&book, 0, 0), expected);
+    }
+}
+
+#[test]
 fn discount_functions_invert_prices_and_use_independent_bases() {
     let mut book = Spreadsheet::new();
     for basis in 0..=4 {

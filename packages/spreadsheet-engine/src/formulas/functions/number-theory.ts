@@ -1,4 +1,4 @@
-import { error, numericResult } from "../values.js";
+import { error, numeric, numericResult } from "../values.js";
 import { bool, collect, numberArg } from "./common.js";
 import { fakeFloor } from "./floating-point.js";
 import type { FunctionHost, FunctionImplementation, SpecialForm } from "./types.js";
@@ -104,8 +104,10 @@ export const numberTheorySpecialForms: Readonly<Record<string, SpecialForm>> = O
     let result = name === "BITAND" ? (1n << 64n) - 1n : 0n, count = 0, invalid = false;
     for (const node of nodes) for (const cell of collect(host.evaluate(node, true, false, true), host)) {
       if (cell.kind === "error") return cell;
-      if (cell.kind !== "number" && cell.kind !== "boolean") continue;
-      const n = fakeFloor(Number(cell.value));
+      if (cell.kind === "blank") continue;
+      const value = numeric(cell);
+      if (value === undefined) continue;
+      const n = fakeFloor(value);
       if (n < 0 || n > bitMaximum) { invalid = true; continue; }
       count++; const x = BigInt(n);
       result = name === "BITAND" ? result & x : name === "BITOR" ? result | x : result ^ x;

@@ -24929,6 +24929,9 @@ fn exec_sql_insert(
                 .inspect_err(|_| *tables = stmt_snap.clone())?
                 == Some(false)
             {
+                if is_or_ignore {
+                    continue 'insert_row;
+                }
                 *tables = stmt_snap;
                 return Err(format!("Error: CHECK constraint failed: {chk}\n"));
             }

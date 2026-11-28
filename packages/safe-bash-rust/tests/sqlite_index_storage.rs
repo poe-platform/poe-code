@@ -410,3 +410,62 @@ fn rtrim_unique_indexes_use_the_same_equality_after_reopening() {
         assert_eq!(rows.stdout, "2\n1\n0\n");
     }
 }
+
+#[test]
+fn rtrim_delete_persists_the_same_survivors_as_native_sqlite() {
+    let pristine = python(
+        r#"
+import sqlite3,sys
+c=sqlite3.connect(':memory:')
+c.executescript("CREATE TABLE t(id INTEGER PRIMARY KEY,code TEXT); INSERT INTO t VALUES(1,'P '),(2,'P'),(3,'Q');")
+sys.stdout.buffer.write(c.serialize())
+"#,
+        &[],
+    );
+    let vfs = Arc::new(MemoryVfs::new());
+    vfs.write_file("/records.db", &pristine).unwrap();
+    let mut shell = Shell::new(
+        vfs.clone(),
+        ShellOptions {
+            mode: BackendMode::NativeOnly,
+            cwd: Some("/".into()),
+            env: [("LC_ALL".into(), "C".into()), ("TZ".into(), "UTC".into())].into(),
+        },
+    );
+    let selected = shell
+        .exec(
+            "sqlite3 /records.db \"SELECT id FROM t WHERE code COLLATE RTRIM = 'P' ORDER BY id;\"",
+        )
+        .unwrap();
+    assert_eq!(selected.exit_code, 0, "{}", selected.stderr);
+    assert_eq!(selected.stdout, "1\n2\n");
+    assert_eq!(selected.stderr, "");
+    let deleted = shell
+        .exec("sqlite3 /records.db \"DELETE FROM t WHERE code COLLATE RTRIM = 'P';\"")
+        .unwrap();
+    assert_eq!(deleted.exit_code, 0, "{}", deleted.stderr);
+    assert_eq!(deleted.stdout, "");
+    assert_eq!(deleted.stderr, "");
+    let expected = python(
+        r#"
+import sqlite3,sys
+c=sqlite3.connect(':memory:')
+c.deserialize(sys.stdin.buffer.read())
+c.execute("DELETE FROM t WHERE code COLLATE RTRIM = 'P'")
+print(c.execute('SELECT id FROM t ORDER BY id').fetchall())
+"#,
+        &pristine,
+    );
+    let actual = python(
+        r#"
+import sqlite3,sys
+c=sqlite3.connect(':memory:')
+c.deserialize(sys.stdin.buffer.read())
+assert c.execute('PRAGMA integrity_check').fetchall()==[('ok',)]
+print(c.execute('SELECT id FROM t ORDER BY id').fetchall())
+"#,
+        &vfs.read_file("/records.db").unwrap(),
+    );
+    assert_eq!(expected, b"[(3,)]\n");
+    assert_eq!(actual, expected);
+}

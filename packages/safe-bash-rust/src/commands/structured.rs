@@ -27,6 +27,7 @@ mod jq_json;
 pub(super) mod xml;
 mod xpath;
 mod yq_references;
+mod yq_sequence;
 mod yq_sub;
 use xml::{Element as XmlElement, Node as XmlNode};
 mod jq_number;
@@ -111,6 +112,8 @@ struct YqDocuments<'a> {
     docs: &'a [YqDocMeta],
     next: Cell<usize>,
     output_counts: RefCell<Vec<usize>>,
+    eval_all: bool,
+    output_origins: RefCell<Vec<usize>>,
 }
 
 impl<'a> JqScope<'a> {
@@ -1480,7 +1483,7 @@ fn cmd_jq_core(
         }
         let mut invocation_last = None;
         let mut output_count = 0;
-        let emitted = visit_jq(&filter_str, &input_val, &vars, &mut |r| {
+        let mut emit = |r| {
             if raw_output0
                 && !ascii_output
                 && let JVal::Str(ref s) = r
@@ -1537,7 +1540,12 @@ fn cmd_jq_core(
             }
             output_count += 1;
             Ok(ControlFlow::Continue(()))
-        });
+        };
+        let emitted = if yq.is_some_and(|yq| yq.eval_all) {
+            yq_sequence::visit(&filter_str, &input_val, &vars, &mut emit)
+        } else {
+            visit_jq(&filter_str, &input_val, &vars, &mut emit)
+        };
         if let Some(yq) = yq {
             yq.output_counts.borrow_mut().push(output_count);
         }
@@ -5354,9 +5362,11 @@ fn cmd_yq(
         jq_args.push("-c".to_string());
     }
 
-    let mut eval_all_wrap_array = false;
-    if eval_all && (final_filter.contains("select(fileIndex") || final_filter.contains("ireduce")) {
+    let legacy_reduce = eval_all && final_filter.contains("ireduce");
+    if eval_all {
         jq_args.push("-s".to_string());
+    }
+    if legacy_reduce {
         for idx in 0..10 {
             let pat1 = format!("select(fileIndex == {idx})");
             let pat2 = format!("select(fileIndex=={idx})");
@@ -5367,12 +5377,6 @@ fn cmd_yq(
             final_filter = final_filter
                 .replace(". as ", "reduce .[] as ")
                 .replace(" ireduce ", " ");
-        }
-    } else if eval_all {
-        let ft = final_filter.trim();
-        if ft.starts_with('[') && ft.ends_with(']') && is_matching_outer_delim(ft, '[', ']') {
-            eval_all_wrap_array = true;
-            final_filter = ft[1..ft.len() - 1].trim().to_string();
         }
     }
     jq_args.push(final_filter.clone());
@@ -5392,7 +5396,7 @@ fn cmd_yq(
             } else if let Some(mut stages) = split_jq_top(ft, '|') {
                 expression = stages.pop().unwrap();
             } else {
-                break is_matching_outer_delim(ft, '[', ']') || eval_all_wrap_array;
+                break is_matching_outer_delim(ft, '[', ']');
             }
         }
     };
@@ -5476,6 +5480,8 @@ fn cmd_yq(
         docs: &doc_metas,
         next: Cell::new(0),
         output_counts: RefCell::new(Vec::new()),
+        eval_all: eval_all && !legacy_reduce,
+        output_origins: RefCell::new(Vec::new()),
     };
     let outcome = cmd_jq_core(
         &jq_args,
@@ -5493,7 +5499,6 @@ fn cmd_yq(
 
     if (raw_output || join_output)
         && is_json_out
-        && !eval_all_wrap_array
         && split_exp.is_none()
         && !nul_output
     {
@@ -5525,12 +5530,9 @@ fn cmd_yq(
         return ok_out(&outcome.stdout);
     }
 
-    let Ok(mut vals) = parse_json_stream(&outcome.stdout) else {
+    let Ok(vals) = parse_json_stream(&outcome.stdout) else {
         return ok_out(&outcome.stdout);
     };
-    if eval_all_wrap_array {
-        vals = vec![JVal::Array(vals)];
-    }
 
     if let Some(ref s_exp) = split_exp {
         let ext = match output_format.as_str() {
@@ -5571,7 +5573,7 @@ fn cmd_yq(
         return ok_out("");
     }
 
-    let final_out = if is_json_out && !nul_output && !eval_all_wrap_array {
+    let final_out = if is_json_out && !nul_output {
         outcome.stdout
     } else if nul_output {
         let mut nul_out = String::new();
@@ -5609,7 +5611,7 @@ fn cmd_yq(
                 yaml_docs.push(jval_to_yaml(v, 0, quote_yaml, tags, &[], &references, ""));
             }
         }
-        let joined = if yaml_docs.len() > 1 && !collects_array && !no_doc {
+        let joined = if yaml_docs.len() > 1 && (!collects_array || yq.eval_all) && !no_doc {
             let counts = yq.output_counts.borrow();
             let mut origins = counts
                 .iter()
@@ -5618,8 +5620,8 @@ fn cmd_yq(
             let mut previous = None;
             let mut joined = String::new();
             for (index, doc) in yaml_docs.iter().enumerate() {
-                let origin = if eval_all {
-                    index
+                let origin = if yq.eval_all {
+                    yq.output_origins.borrow().get(index).copied().unwrap_or(0)
                 } else {
                     origins.next().unwrap_or(index)
                 };

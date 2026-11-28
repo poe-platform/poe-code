@@ -30,3 +30,35 @@ for (const [expression, expected] of [
   assert.equal(result.exitCode, 0, stderr);
   assert.equal(stdout, expected);
 });
+
+for (const [expression, expected] of [
+  ["select(fileIndex == 0) | .a", "1\n2\n"],
+  ["[fileIndex, documentIndex, .a]", "[0,0,1,0,1,2,1,0,3]\n"],
+  ["select(fi == 1) | .a, select(fi == 0) | .b", "3\n10\n20\n"],
+  ["select(fileIndex == 0) * select(fileIndex == 1)", '{"a":3,"b":30}\n{"a":3,"b":30}\n'],
+  [". as $item ireduce ({}; . * $item)", '{"a":3,"b":30}\n'],
+] as const) test(`yq eval-all file metadata: ${expression}`, async () => {
+  const fs = createMemoryFileSystem();
+  await fs.writeFile("/a.yml", new TextEncoder().encode("a: 1\nb: 10\n---\na: 2\nb: 20\n"));
+  await fs.writeFile("/b.yml", new TextEncoder().encode("a: 3\nb: 30\n"));
+  let stdout = "", stderr = "";
+  const result = await createYqCommand().execute({
+    command: "yq", ...createCommandArguments(["eval-all", "-ojson", "-I0", expression, "/a.yml", "/b.yml"]), cwd: "/", env: {},
+    fs, stdin: toByteSource(""), signal: new AbortController().signal,
+    stdout: { async write(bytes) { stdout += new TextDecoder().decode(bytes); } },
+    stderr: { async write(bytes) { stderr += new TextDecoder().decode(bytes); } },
+  });
+  assert.deepEqual({exitCode: result.exitCode, stdout, stderr}, {exitCode: 0, stdout: expected, stderr: ""});
+});
+
+test("yq eval-all bounds collected values", async () => {
+  let stderr = "";
+  const result = await createYqCommand({limits: {maxNodes: 100}}).execute({
+    command: "yq", ...createCommandArguments(["ea", `[${Array(200).fill(".a").join(",")}]`]), cwd: "/", env: {},
+    fs: createMemoryFileSystem(), stdin: toByteSource("a: 1\n---\na: 2\n"), signal: new AbortController().signal,
+    stdout: { async write() {} },
+    stderr: { async write(bytes) { stderr += new TextDecoder().decode(bytes); } },
+  });
+  assert.equal(result.exitCode, 1);
+  assert.match(stderr, /maxNodes/u);
+});

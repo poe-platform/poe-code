@@ -4,7 +4,7 @@ use safe_bash_rust::commands::spreadsheet::{Spreadsheet, Value};
 fn hypergeometric_large_sample_keeps_probability_in_range() {
     for formula in [
         "=HYPGEOM.DIST(750,1500,1500,3000,FALSE)",
-        "=HYPGEOMDIST(750,1500,1500,3000)",
+        "=HYPGEOMDIST(750,1500,1500,3000,FALSE)",
     ] {
         let mut book = Spreadsheet::new();
         book.edit(&[(0, 0, 0, formula)], 2_000_000).unwrap();

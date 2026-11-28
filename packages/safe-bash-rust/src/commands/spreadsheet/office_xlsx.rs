@@ -1361,6 +1361,15 @@ fn read(
             parse(values.as_deref().unwrap_or("").trim_start_matches('/')).unwrap_or_default();
         let structures =
             parse(structures.as_deref().unwrap_or("").trim_start_matches('/')).unwrap_or_default();
+        if elements(&structures, "s")
+            .iter()
+            .any(|structure| attr(structure, "t") == Some("_localImage"))
+        {
+            return Err(
+                "Workbook contains unsupported in-cell images; importing it would lose images when saved"
+                    .into(),
+            );
+        }
         super::value_metadata::errors(&metadata, &values, &structures)
     } else {
         Vec::new()

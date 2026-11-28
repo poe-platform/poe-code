@@ -20427,6 +20427,15 @@ fn synthesize_table_create_sql(tname: &str, tbl: &SqlTable) -> String {
         }
         parts.push(def);
     }
+    for (name, terms, ignore) in &tbl.unique_indexes {
+        if name.is_empty() {
+            parts.push(format!(
+                "UNIQUE ({}){}",
+                terms.join(", "),
+                if *ignore { " ON CONFLICT IGNORE" } else { "" }
+            ));
+        }
+    }
     for chk in &tbl.check_exprs {
         parts.push(format!("CHECK ({chk})"));
     }
@@ -23410,6 +23419,22 @@ fn cmd_sqlite3(args: &[String], stdin: &str, cwd: &str, fs: &dyn SafeBashFs) -> 
                                 *col = new_c.to_string();
                             }
                         }
+                        for (_, terms, _) in &mut tbl.unique_indexes {
+                            for term in terms {
+                                *term = sqlite_rename::rename_expression_column(term, old_c, new_c);
+                            }
+                        }
+                        for sql in tbl.index_sql.values_mut() {
+                            if let Some(open) = sql.find('(') {
+                                let renamed = sqlite_rename::rename_expression_column(
+                                    &sql[open..],
+                                    old_c,
+                                    new_c,
+                                );
+                                sql.truncate(open);
+                                sql.push_str(&renamed);
+                            }
+                        }
                         for trigger in &mut triggers {
                             if !trigger.table.eq_ignore_ascii_case(&tname) {
                                 continue;
@@ -23442,6 +23467,14 @@ fn cmd_sqlite3(args: &[String], stdin: &str, cwd: &str, fs: &dyn SafeBashFs) -> 
                                 );
                                 sql.replace_range(open.., &renamed);
                             }
+                        }
+                        if let Some(expression) = tbl.generated.remove(&old_c.to_ascii_lowercase())
+                        {
+                            tbl.generated.insert(new_c.to_ascii_lowercase(), expression);
+                        }
+                        for expression in tbl.generated.values_mut() {
+                            *expression =
+                                sqlite_rename::rename_expression_column(expression, old_c, new_c);
                         }
                     }
                 }

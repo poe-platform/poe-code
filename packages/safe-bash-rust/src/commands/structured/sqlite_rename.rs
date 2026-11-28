@@ -1,4 +1,4 @@
-// CHECK and index expressions reference the current row. Rename whole
+// CHECK, index and generated expressions reference the current row. Rename whole
 // identifier tokens, leaving literals, function names and collations intact.
 pub(super) fn rename_expression_column(expression: &str, old: &str, new: &str) -> String {
     let mut output = String::with_capacity(expression.len());

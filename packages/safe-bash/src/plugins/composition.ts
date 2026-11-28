@@ -1,5 +1,6 @@
 import { createColCommands, type ColCommandsOptions } from "../commands/col/index.js";
 import { createColrmCommands, type ColrmCommandsOptions } from "../commands/colrm/index.js";
+import { createStdbufCommands } from "../commands/stdbuf/index.js";
 import type { GhCommandOptions } from "../lazy-gh.js";
 import { CommandRegistry, type CommandDefinition, type CommandHandler } from "../contracts/index.js";
 import { PublicDiagnostic } from "../diagnostics.js";

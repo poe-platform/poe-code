@@ -1,0 +1,844 @@
+use super::*;
+use crate::commands::spreadsheet::chart::{
+    self, AxisMap, AxisRequest, AxisScale, Interpolation, NegativeMode, PathCommand, PieRequest,
+    SeriesRequest,
+};
+
+fn children<'a>(node: &'a Element, name: &'a str) -> impl Iterator<Item = &'a Element> {
+    node.children.iter().filter_map(move |n| match n {
+        Node::Element(e) if e.namespace == CHART && local(e) == name => Some(e),
+        _ => None,
+    })
+}
+fn val<'a>(node: &'a Element, name: &str) -> Option<&'a str> {
+    child(node, name).and_then(|e| attribute(e, "val"))
+}
+fn number(node: &Element, name: &str) -> Option<f64> {
+    val(node, name)
+        .and_then(|n| n.parse::<f64>().ok())
+        .filter(|n| n.is_finite())
+}
+fn escape(s: &str) -> String {
+    s.chars()
+        .filter(|c| !c.is_control() || matches!(c, '\n' | '\t'))
+        .fold(String::new(), |mut out, c| {
+            match c {
+                '&' => out.push_str("&amp;"),
+                '<' => out.push_str("&lt;"),
+                '>' => out.push_str("&gt;"),
+                '"' => out.push_str("&quot;"),
+                _ => out.push(c),
+            };
+            out
+        })
+}
+fn label(out: &mut String, x: f64, y: f64, value: &str, anchor: &str, size: usize) {
+    let value = escape(value);
+    write!(out,r#"<text x="{x:.3}" y="{y:.3}" font-size="{size}" text-anchor="{anchor}" fill="var(--chart-ink)">{value}</text>"#).unwrap();
+}
+fn rich(node: &Element) -> String {
+    walk(&node.children)
+        .filter(|e| e.namespace == MAIN && local(e) == "t")
+        .map(text)
+        .collect::<Vec<_>>()
+        .join("")
+}
+fn points(node: Option<&Element>, work: &mut usize) -> Result<Vec<Option<String>>, String> {
+    let Some(node) = node else {
+        return Ok(Vec::new());
+    };
+    let cache = walk(&node.children).find(|e| {
+        e.namespace == CHART && matches!(local(e), "numCache" | "strCache" | "numLit" | "strLit")
+    });
+    let Some(cache) = cache else {
+        return Ok(Vec::new());
+    };
+    let mut count = val(cache, "ptCount")
+        .map(|n| n.parse::<usize>().map_err(|_| "Invalid chart point count"))
+        .transpose()?
+        .unwrap_or(0);
+    for point in children(cache, "pt") {
+        let index = attribute(point, "idx")
+            .ok_or("Missing chart point index")?
+            .parse::<usize>()
+            .map_err(|_| "Invalid chart point index")?;
+        count = count.max(index.checked_add(1).ok_or(LIMIT)?);
+    }
+    pay(work, count.checked_mul(64).ok_or(LIMIT)?)?;
+    let mut values = vec![None; count];
+    for point in children(cache, "pt") {
+        let index = attribute(point, "idx").unwrap().parse::<usize>().unwrap();
+        if let Some(value) = child(point, "v") {
+            values[index] = Some(text(value));
+        }
+    }
+    Ok(values)
+}
+fn numeric(points: Vec<Option<String>>) -> Vec<f64> {
+    points
+        .into_iter()
+        .map(|n| n.and_then(|n| n.parse::<f64>().ok()).unwrap_or(f64::NAN))
+        .collect()
+}
+fn palette(theme: Option<&str>, work: &mut usize) -> Result<Vec<String>, String> {
+    let mut colors = ["4472C4", "ED7D31", "A5A5A5", "FFC000", "5B9BD5", "70AD47"]
+        .map(|s| format!("#{s}"))
+        .to_vec();
+    if let Some(theme) = theme {
+        let nodes = parse(theme, work)?;
+        if let Some(scheme) = walk(&nodes).find(|e| e.namespace == MAIN && local(e) == "clrScheme")
+        {
+            for (i, color) in colors.iter_mut().enumerate() {
+                if let Some(entry) = child(scheme, &format!("accent{}", i + 1))
+                    && let Some(value) = walk(&entry.children).find_map(|e| match local(e) {
+                        "srgbClr" => attribute(e, "val"),
+                        "sysClr" => attribute(e, "lastClr"),
+                        _ => None,
+                    })
+                    && value.len() == 6
+                    && value.bytes().all(|b| b.is_ascii_hexdigit())
+                {
+                    *color = format!("#{value}");
+                }
+            }
+        }
+    }
+    Ok(colors)
+}
+fn color(node: Option<&Element>, colors: &[String], fallback: &str) -> String {
+    let Some(node) = node else {
+        return fallback.into();
+    };
+    if child(node, "noFill").is_some() {
+        return "none".into();
+    }
+    let Some(fill) = child(node, "solidFill") else {
+        return fallback.into();
+    };
+    for element in walk(&fill.children) {
+        match local(element) {
+            "srgbClr" => {
+                if let Some(s) = attribute(element, "val")
+                    .filter(|s| s.len() == 6 && s.bytes().all(|b| b.is_ascii_hexdigit()))
+                {
+                    return format!("#{s}");
+                }
+            }
+            "schemeClr" => {
+                if let Some(i) = attribute(element, "val")
+                    .and_then(|s| s.strip_prefix("accent"))
+                    .and_then(|s| s.parse::<usize>().ok())
+                    .filter(|&i| i > 0 && i <= colors.len())
+                {
+                    return colors[i - 1].clone();
+                }
+            }
+            _ => (),
+        }
+    }
+    fallback.into()
+}
+struct Series<'a> {
+    node: &'a Element,
+    name: String,
+    values: Vec<f64>,
+    x: Vec<f64>,
+    categories: Vec<Option<String>>,
+    color: String,
+}
+fn axis(scale: AxisScale, min: f64, max: f64, offset: f64, length: f64, inverted: bool) -> AxisMap {
+    AxisMap::new(AxisRequest {
+        scale,
+        minimum: min,
+        maximum: max,
+        offset,
+        length,
+        inverted,
+        circular: false,
+        span: [0., 1.],
+    })
+}
+fn ticks(low: f64, high: f64) -> (f64, f64, f64) {
+    let [low, high, step, _] = chart::automatic_linear_bounds(
+        if low.is_finite() { low } else { 0. },
+        if high.is_finite() { high } else { 1. },
+    );
+    (low, high, step)
+}
+fn tick(n: f64, percent: bool) -> String {
+    if percent {
+        format!("{:.0}%", n * 100.)
+    } else if n != 0. && (n.abs() < 0.001 || n.abs() >= 1e9) {
+        format!("{n:.2e}")
+    } else {
+        let s = format!("{n:.6}");
+        s.trim_end_matches('0').trim_end_matches('.').to_owned()
+    }
+}
+
+pub(super) fn render(
+    nodes: &[Node],
+    theme: Option<&str>,
+    [width, height]: [f64; 2],
+    id: &str,
+    work: &mut usize,
+) -> Result<String, String> {
+    let space = root(nodes)?;
+    let chart = child(space, "chart").ok_or("Missing chart")?;
+    let plot = child(chart, "plotArea").ok_or("Missing chart plot area")?;
+    let groups: Vec<_> = plot
+        .children
+        .iter()
+        .filter_map(|n| match n {
+            Node::Element(e) if e.namespace == CHART && local(e).ends_with("Chart") => Some(e),
+            _ => None,
+        })
+        .collect();
+    let [group] = groups.as_slice() else {
+        return Err("Combined chart rendering is not available yet".into());
+    };
+    let kind = match local(group) {
+        "barChart" => {
+            if val(group, "barDir") == Some("bar") {
+                "bar"
+            } else {
+                "column"
+            }
+        }
+        "lineChart" => "line",
+        "areaChart" => "area",
+        "pieChart" => "pie",
+        "doughnutChart" => "doughnut",
+        "scatterChart" => "scatter",
+        other => return Err(format!("Chart rendering is not available for {other}")),
+    };
+    let colors = palette(theme, work)?;
+    let mut series = Vec::new();
+    for (i, node) in children(group, "ser").enumerate() {
+        let tx = child(node, "tx");
+        let name = points(tx, work)?
+            .into_iter()
+            .flatten()
+            .next()
+            .or_else(|| tx.and_then(|t| child(t, "v")).map(text))
+            .unwrap_or_else(|| format!("Series {}", i + 1));
+        let values = numeric(points(
+            child(node, if kind == "scatter" { "yVal" } else { "val" }),
+            work,
+        )?);
+        let x = numeric(points(child(node, "xVal"), work)?);
+        let categories = points(child(node, "cat"), work)?;
+        let paint = color(child(node, "spPr"), &colors, &colors[i % colors.len()]);
+        series.push(Series {
+            node,
+            name,
+            values,
+            x,
+            categories,
+            color: paint,
+        });
+    }
+    if series.is_empty() {
+        return Err("The chart has no series".into());
+    }
+    let circular = matches!(kind, "pie" | "doughnut");
+    let title = child(chart, "title").map(rich).unwrap_or_default();
+    let legend = child(chart, "legend");
+    let legend_position = legend.and_then(|l| val(l, "legendPos")).unwrap_or("r");
+    let legend_side = legend.is_some() && !matches!(legend_position, "b" | "t");
+    let title_height = if title.is_empty() { 12. } else { 36. };
+    let legend_width = if legend_side {
+        (width * 0.25).clamp(70., 140.)
+    } else {
+        0.
+    };
+    let legend_height = if legend.is_some() && !legend_side {
+        32.
+    } else {
+        0.
+    };
+    let left = if circular { 18. } else { 56. }
+        + if legend_position == "l" {
+            legend_width
+        } else {
+            0.
+        };
+    let top = title_height
+        + if legend_position == "t" {
+            legend_height
+        } else {
+            0.
+        };
+    let pw = (width
+        - left
+        - 18.
+        - if legend_position != "l" {
+            legend_width
+        } else {
+            0.
+        })
+    .max(1.);
+    let ph = (height
+        - top
+        - if circular { 18. } else { 40. }
+        - if legend_position != "t" {
+            legend_height
+        } else {
+            0.
+        })
+    .max(1.);
+    let mut out = format!(
+        r#"<svg xmlns="http://www.w3.org/2000/svg" class="chart" width="{width}" height="{height}" viewBox="0 0 {width} {height}" role="img" data-chart="{kind}"><title>{}</title><style>svg.chart{{color-scheme:light;font:12px Arial,sans-serif;--chart-paper:#fff;--chart-ink:#333;--chart-line:#ddd}}@media(prefers-color-scheme:dark){{svg.chart{{color-scheme:dark;--chart-paper:#202020;--chart-ink:#eee;--chart-line:#454545}}}}</style><rect width="100%" height="100%" fill="{}" stroke="var(--chart-line)"/>"#,
+        escape(if title.is_empty() { kind } else { &title }),
+        color(child(space, "spPr"), &colors, "var(--chart-paper)")
+    );
+    if !title.is_empty() {
+        label(&mut out, width / 2., 24., &title, "middle", 16);
+    }
+    if circular {
+        let count = if kind == "pie" { 1 } else { series.len() };
+        let radius = pw.min(ph) / 2.;
+        let hole = if kind == "doughnut" {
+            number(group, "holeSize").unwrap_or(50.).clamp(10., 90.) / 100.
+        } else {
+            0.
+        };
+        let ring = radius * (1. - hole) / count as f64;
+        for (i, series) in series.iter().take(count).enumerate() {
+            write!(out, r#"<g data-series="{i}">"#).unwrap();
+            let request = PieRequest {
+                values: &series.values,
+                negative_mode: NegativeMode::Absolute,
+                center: [left + pw / 2., top + ph / 2.],
+                radius: radius - ring * i as f64,
+                inner_radius: if hole == 0. {
+                    0.
+                } else {
+                    radius - ring * (i + 1) as f64
+                },
+                initial_angle: number(group, "firstSliceAng").unwrap_or(0.),
+                span: 100.,
+                separation: number(series.node, "explosion").unwrap_or(0.) / 100.,
+                element_separation: None,
+            };
+            for wedge in chart::pie_wedges(&request, work)? {
+                let wedge = wedge?;
+                let [cx, cy] = wedge.center;
+                let r = wedge.radius;
+                let inner = wedge.inner_radius;
+                let start = wedge.start_angle;
+                let end = wedge.end_angle;
+                let mid = (start + end) / 2.;
+                let [x1, y1] = [cx + r * start.cos(), cy + r * start.sin()];
+                let [xm, ym] = [cx + r * mid.cos(), cy + r * mid.sin()];
+                let [x2, y2] = [cx + r * end.cos(), cy + r * end.sin()];
+                let mut path = format!(
+                    "M{x1:.3} {y1:.3}A{r:.3} {r:.3} 0 0 1 {xm:.3} {ym:.3}A{r:.3} {r:.3} 0 0 1 {x2:.3} {y2:.3}"
+                );
+                if inner > 0. {
+                    write!(path,"L{:.3} {:.3}A{inner:.3} {inner:.3} 0 0 0 {:.3} {:.3}A{inner:.3} {inner:.3} 0 0 0 {:.3} {:.3}Z",cx+inner*end.cos(),cy+inner*end.sin(),cx+inner*mid.cos(),cy+inner*mid.sin(),cx+inner*start.cos(),cy+inner*start.sin()).unwrap();
+                } else {
+                    write!(path, "L{cx:.3} {cy:.3}Z").unwrap();
+                }
+                let paint = children(series.node, "dPt")
+                    .find(|p| number(p, "idx") == Some(wedge.index as f64))
+                    .and_then(|p| child(p, "spPr"));
+                let name = series
+                    .categories
+                    .get(wedge.index)
+                    .and_then(|v| v.as_deref())
+                    .unwrap_or(&series.name);
+                write!(out,r#"<path d="{path}" fill="{}" stroke="var(--chart-paper)"><title>{}: {}</title></path>"#,color(paint,&colors,&colors[wedge.index%colors.len()]),escape(name),series.values[wedge.index]).unwrap();
+            }
+            out.push_str("</g>");
+        }
+    } else {
+        cartesian(
+            &mut out,
+            &series,
+            group,
+            plot,
+            chart,
+            kind,
+            [left, top, pw, ph],
+            id,
+            work,
+        )?;
+    }
+    if legend.is_some() {
+        let entries: Vec<_> = if circular {
+            series[0]
+                .values
+                .iter()
+                .enumerate()
+                .map(|(i, _)| {
+                    (
+                        series[0]
+                            .categories
+                            .get(i)
+                            .and_then(|v| v.as_deref())
+                            .map(str::to_owned)
+                            .unwrap_or_else(|| (i + 1).to_string()),
+                        colors[i % colors.len()].clone(),
+                    )
+                })
+                .collect()
+        } else {
+            series
+                .iter()
+                .map(|s| (s.name.clone(), s.color.clone()))
+                .collect()
+        };
+        let (mut x, mut y) = if legend_side {
+            (
+                if legend_position == "l" {
+                    12.
+                } else {
+                    width - legend_width + 4.
+                },
+                (height / 2. - entries.len() as f64 * 10.).max(top + 14.),
+            )
+        } else {
+            (
+                left,
+                if legend_position == "t" {
+                    title_height + 16.
+                } else {
+                    height - 10.
+                },
+            )
+        };
+        for (name, color) in entries {
+            pay(work, name.len() + 64)?;
+            write!(
+                out,
+                r#"<rect x="{x:.3}" y="{:.3}" width="10" height="10" fill="{color}"/>"#,
+                y - 9.
+            )
+            .unwrap();
+            let shortened: String = name
+                .chars()
+                .take(if legend_side { 16 } else { 20 })
+                .collect();
+            label(&mut out, x + 16., y, &shortened, "start", 11);
+            if legend_side {
+                y += 20.;
+            } else {
+                x += (shortened.chars().count() as f64 * 6. + 35.).max(70.);
+            }
+        }
+    }
+    out.push_str("</svg>");
+    Ok(out)
+}
+
+#[allow(clippy::too_many_arguments)]
+fn cartesian(
+    out: &mut String,
+    series: &[Series<'_>],
+    group: &Element,
+    plot: &Element,
+    chart: &Element,
+    kind: &str,
+    [left, top, pw, ph]: [f64; 4],
+    id: &str,
+    work: &mut usize,
+) -> Result<(), String> {
+    let horizontal = kind == "bar";
+    let scatter = kind == "scatter";
+    let stacked = matches!(val(group, "grouping"), Some("stacked" | "percentStacked"));
+    let percent = val(group, "grouping") == Some("percentStacked");
+    let count = series
+        .iter()
+        .map(|s| s.values.len())
+        .max()
+        .unwrap_or(0)
+        .max(1);
+    pay(work, count.checked_mul(64).ok_or(LIMIT)?)?;
+    let mut positive = vec![0.; count];
+    let mut negative = vec![0.; count];
+    let mut totals = vec![0.; count];
+    for s in series {
+        for (i, v) in s.values.iter().enumerate() {
+            pay(work, 1)?;
+            if v.is_finite() {
+                totals[i] += v.abs();
+                if *v >= 0. {
+                    positive[i] += v;
+                } else {
+                    negative[i] += v;
+                }
+            }
+        }
+    }
+    let domain: Vec<_> = if stacked {
+        positive
+            .iter()
+            .chain(&negative)
+            .enumerate()
+            .map(|(i, v)| {
+                if percent {
+                    *v / totals[i % count].max(f64::MIN_POSITIVE)
+                } else {
+                    *v
+                }
+            })
+            .collect()
+    } else {
+        series
+            .iter()
+            .flat_map(|s| s.values.iter().copied())
+            .filter(|v| v.is_finite())
+            .collect()
+    };
+    let (low, high, step) = ticks(
+        domain.iter().copied().fold(0., f64::min),
+        domain.iter().copied().fold(0., f64::max),
+    );
+    let (low, high) = if percent {
+        (low.max(-1.), high.min(1.))
+    } else {
+        (low, high)
+    };
+    let value_axis = children(plot, "valAx").last();
+    let scaling = value_axis.and_then(|a| child(a, "scaling"));
+    let low = scaling.and_then(|s| number(s, "min")).unwrap_or(low);
+    let high = scaling.and_then(|s| number(s, "max")).unwrap_or(high);
+    let reversed = scaling.and_then(|s| val(s, "orientation")) == Some("maxMin");
+    let log = scaling.and_then(|s| number(s, "logBase")).is_some();
+    let value = axis(
+        if log {
+            AxisScale::Logarithmic
+        } else {
+            AxisScale::Linear
+        },
+        if log && low <= 0. { 0.1 } else { low },
+        high,
+        if horizontal { left } else { top },
+        if horizontal { pw } else { ph },
+        if horizontal { reversed } else { !reversed },
+    );
+    let category_axis = children(plot, if scatter { "valAx" } else { "catAx" }).next();
+    let category_scaling = category_axis.and_then(|a| child(a, "scaling"));
+    let reverse_category = category_scaling.and_then(|a| val(a, "orientation")) == Some("maxMin");
+    let (xmin, xmax, xstep) = if scatter {
+        let mut min = f64::INFINITY;
+        let mut max = f64::NEG_INFINITY;
+        for s in series {
+            for x in &s.x {
+                if x.is_finite() {
+                    min = min.min(*x);
+                    max = max.max(*x);
+                }
+            }
+        }
+        let (a, b, step) = ticks(min, max);
+        (
+            category_scaling.and_then(|s| number(s, "min")).unwrap_or(a),
+            category_scaling.and_then(|s| number(s, "max")).unwrap_or(b),
+            category_axis
+                .and_then(|a| number(a, "majorUnit"))
+                .filter(|n| *n > 0.)
+                .unwrap_or(step),
+        )
+    } else {
+        (0.5, count as f64 + 0.5, 1.)
+    };
+    let categories = axis(
+        if scatter {
+            AxisScale::Linear
+        } else {
+            AxisScale::Category
+        },
+        xmin,
+        xmax,
+        if horizontal { top } else { left },
+        if horizontal { ph } else { pw },
+        if horizontal {
+            !reverse_category
+        } else {
+            reverse_category
+        },
+    );
+    if !value.valid() || !categories.valid() {
+        return Err("Invalid chart axis bounds".into());
+    }
+    let baseline = value.map(if log {
+        value.inverse(if horizontal { left } else { top + ph })
+    } else {
+        0_f64.clamp(low, high)
+    });
+    write!(out,r#"<defs><clipPath id="{id}"><rect x="{left}" y="{top}" width="{pw}" height="{ph}"/></clipPath></defs>"#).unwrap();
+    let increment = value_axis
+        .and_then(|a| number(a, "majorUnit"))
+        .filter(|n| *n > 0.)
+        .unwrap_or(step);
+    for i in 0..=100 {
+        let v = if log {
+            10_f64.powf((low.max(0.1).log10()).ceil() + i as f64)
+        } else {
+            low + i as f64 * increment
+        };
+        if v > high + increment * 0.00001 {
+            break;
+        }
+        let p = value.map(v);
+        if !p.is_finite() {
+            continue;
+        }
+        if horizontal {
+            write!(
+                out,
+                r#"<path d="M{p:.3} {top:.3}v{ph:.3}" stroke="var(--chart-line)"/>"#
+            )
+            .unwrap();
+            label(out, p, top + ph + 19., &tick(v, percent), "middle", 11);
+        } else {
+            write!(
+                out,
+                r#"<path d="M{left:.3} {p:.3}h{pw:.3}" stroke="var(--chart-line)"/>"#
+            )
+            .unwrap();
+            label(out, left - 8., p + 4., &tick(v, percent), "end", 11);
+        }
+    }
+    let max_labels = ((if horizontal { ph / 20. } else { pw / 55. }).floor() as usize).max(1);
+    if scatter {
+        let stride = (((xmax - xmin) / xstep / max_labels as f64).ceil()).max(1.);
+        for i in 0..=max_labels.min(100) {
+            let v = (xmin / xstep).ceil() * xstep + i as f64 * xstep * stride;
+            if v > xmax + xstep * 0.00001 {
+                break;
+            }
+            label(
+                out,
+                categories.map(v),
+                top + ph + 19.,
+                &tick(v, false),
+                "middle",
+                11,
+            );
+        }
+    } else {
+        for i in (0..count).step_by(count.div_ceil(max_labels)) {
+            let fallback = (i + 1).to_string();
+            let name = series
+                .iter()
+                .find_map(|s| s.categories.get(i).and_then(|s| s.as_deref()))
+                .unwrap_or(&fallback);
+            let p = categories.map(i as f64 + 1.);
+            if horizontal {
+                label(
+                    out,
+                    left - 8.,
+                    p + 4.,
+                    &name.chars().take(20).collect::<String>(),
+                    "end",
+                    11,
+                );
+            } else {
+                label(
+                    out,
+                    p,
+                    top + ph + 19.,
+                    &name.chars().take(20).collect::<String>(),
+                    "middle",
+                    11,
+                );
+            }
+        }
+    }
+    positive.fill(0.);
+    negative.fill(0.);
+    for (si, s) in series.iter().enumerate() {
+        write!(out, r#"<g data-series="{si}" clip-path="url(#{id})">"#).unwrap();
+        let mut ys = Vec::with_capacity(s.values.len());
+        let mut bases = Vec::with_capacity(s.values.len());
+        for (i, &n) in s.values.iter().enumerate() {
+            let n = if n.is_nan() && val(chart, "dispBlanksAs") == Some("zero") {
+                0.
+            } else {
+                n
+            };
+            let n = if percent {
+                n / totals[i].max(f64::MIN_POSITIVE)
+            } else {
+                n
+            };
+            let accumulator = if n >= 0. {
+                &mut positive[i]
+            } else {
+                &mut negative[i]
+            };
+            bases.push(if stacked { *accumulator } else { 0. });
+            ys.push(if stacked { n + *accumulator } else { n });
+            if n.is_finite() {
+                *accumulator += n;
+            }
+        }
+        if matches!(kind, "bar" | "column") {
+            let spacing = if horizontal { ph } else { pw } / count as f64;
+            let gap = number(group, "gapWidth").unwrap_or(150.).clamp(0., 500.) / 100.;
+            let overlap = number(group, "overlap")
+                .unwrap_or(if stacked { 100. } else { 0. })
+                .clamp(-100., 100.)
+                / 100.;
+            let slots = series.len() as f64 - (series.len() - 1) as f64 * overlap;
+            let bar = spacing / (slots + gap);
+            for (i, &n) in ys.iter().enumerate() {
+                pay(work, 64)?;
+                if !n.is_finite() {
+                    continue;
+                }
+                let p = value.map(n);
+                let zero = if stacked {
+                    value.map(bases[i])
+                } else {
+                    baseline
+                };
+                if !p.is_finite() || p.abs() == f64::MAX || !zero.is_finite() {
+                    continue;
+                }
+                let cat = categories.map(i as f64 + 1.) - slots * bar / 2.
+                    + si as f64 * bar * (1. - overlap);
+                let (x, y, w, h) = if horizontal {
+                    (p.min(zero), cat, (p - zero).abs(), bar)
+                } else {
+                    (cat, p.min(zero), bar, (p - zero).abs())
+                };
+                write!(out,r#"<rect x="{x:.3}" y="{y:.3}" width="{w:.3}" height="{h:.3}" fill="{}"><title>{}: {}</title></rect>"#,s.color,escape(&s.name),s.values[i]).unwrap();
+            }
+        } else {
+            let request = SeriesRequest {
+                count: s.values.len(),
+                x: if scatter { Some(&s.x) } else { None },
+                y: Some(&ys),
+                x_map: categories,
+                y_map: value,
+                interpolation: Interpolation::Linear,
+                skip_invalid: val(chart, "dispBlanksAs") == Some("span"),
+            };
+            let mut path = String::new();
+            let mut lower: Vec<[f64; 2]> = Vec::new();
+            let close = |path: &mut String, lower: &mut Vec<[f64; 2]>| {
+                if kind == "area" && !lower.is_empty() {
+                    for [x, y] in lower.drain(..).rev() {
+                        write!(path, "L{x:.3} {y:.3}").unwrap();
+                    }
+                    path.push('Z');
+                }
+            };
+            for command in chart::cartesian_series_path(&request, work) {
+                let (command, [x, y]) = match command? {
+                    PathCommand::Move(point) => {
+                        close(&mut path, &mut lower);
+                        ('M', point)
+                    }
+                    PathCommand::Line(point) => ('L', point),
+                };
+                write!(path, "{command}{x:.3} {y:.3}").unwrap();
+                if kind == "area" {
+                    let index = (categories.inverse(x).round() as usize).saturating_sub(1);
+                    let y = if stacked {
+                        value.map(bases.get(index).copied().unwrap_or(0.).max(if log {
+                            low.max(0.1)
+                        } else {
+                            f64::NEG_INFINITY
+                        }))
+                    } else {
+                        baseline
+                    };
+                    lower.push([x, y]);
+                }
+            }
+            close(&mut path, &mut lower);
+            let line = child(s.node, "spPr").and_then(|p| child(p, "ln"));
+            let stroke = color(line, &[], &s.color);
+            let stroke_width = line
+                .and_then(|p| attribute(p, "w"))
+                .and_then(|v| v.parse::<f64>().ok())
+                .filter(|n| n.is_finite() && *n >= 0.)
+                .map(|n| n / 9525.)
+                .unwrap_or(2.);
+            if kind != "scatter" || val(group, "scatterStyle") != Some("marker") {
+                write!(out,r#"<path d="{path}" fill="{}" stroke="{stroke}" stroke-width="{stroke_width:.3}"/>"#,if kind=="area"{&s.color}else{"none"}).unwrap();
+            }
+            let marker = child(s.node, "marker");
+            let symbol = marker.and_then(|m| val(m, "symbol")).unwrap_or(if scatter {
+                "circle"
+            } else {
+                "none"
+            });
+            if symbol != "none" {
+                for (i, n) in ys.iter().enumerate() {
+                    let x = categories.map(if scatter {
+                        s.x.get(i).copied().unwrap_or(f64::NAN)
+                    } else {
+                        i as f64 + 1.
+                    });
+                    let y = value.map(*n);
+                    if !x.is_finite()
+                        || !y.is_finite()
+                        || x.abs() == f64::MAX
+                        || y.abs() == f64::MAX
+                    {
+                        continue;
+                    }
+                    pay(work, 256)?;
+                    let symbol = match symbol {
+                        "triangle" => "triangle-up",
+                        "plus" => "cross",
+                        "star" => "asterisk",
+                        "auto" => ["square", "diamond", "triangle-up", "x", "circle"][si % 5],
+                        other => other,
+                    };
+                    let size = marker
+                        .and_then(|m| number(m, "size"))
+                        .unwrap_or(5.)
+                        .clamp(2., 72.) as u32;
+                    let geometry = chart::marker_geometry(symbol, size, [x, y], 4. / 3.);
+                    let path = |commands: &[chart::MarkerCommand]| {
+                        let mut path = String::new();
+                        for command in commands {
+                            match command {
+                                chart::MarkerCommand::Move([x, y]) => {
+                                    write!(path, "M{x:.3} {y:.3}")
+                                }
+                                chart::MarkerCommand::Line([x, y]) => {
+                                    write!(path, "L{x:.3} {y:.3}")
+                                }
+                                chart::MarkerCommand::Cubic([[a, b], [c, d], [x, y]]) => {
+                                    write!(path, "C{a:.3} {b:.3} {c:.3} {d:.3} {x:.3} {y:.3}")
+                                }
+                                chart::MarkerCommand::Close => write!(path, "Z"),
+                            }
+                            .unwrap();
+                        }
+                        path
+                    };
+                    let shape = marker.and_then(|m| child(m, "spPr"));
+                    let fill = color(shape, &[], &s.color);
+                    let outline = color(shape.and_then(|p| child(p, "ln")), &[], &s.color);
+                    write!(out,r#"<g data-marker="{}"><path d="{}" fill="{fill}"/><path d="{}" fill="none" stroke="{outline}" stroke-width="{:.3}" stroke-linecap="square" stroke-linejoin="miter"/><title>{}: {}</title></g>"#,geometry.shape,path(&geometry.fill),path(&geometry.outline),geometry.stroke_width,escape(&s.name),s.values[i]).unwrap();
+                }
+            }
+            // Values are also exposed when a line has no visible markers.
+            write!(
+                out,
+                "<title>{}: {}</title>",
+                escape(&s.name),
+                escape(
+                    &s.values
+                        .iter()
+                        .filter(|v| v.is_finite())
+                        .map(|v| tick(*v, false))
+                        .collect::<Vec<_>>()
+                        .join(", ")
+                )
+            )
+            .unwrap();
+        }
+        out.push_str("</g>");
+    }
+    Ok(())
+}

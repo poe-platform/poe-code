@@ -15,7 +15,10 @@ const LIMIT: &str = "Chart exceeds its work limit";
 mod anchor_api;
 #[path = "drawing_anchors.rs"]
 mod anchors;
+#[path = "drawing_render.rs"]
+mod render;
 pub use anchor_api::{DrawingAnchor, DrawingMarker};
+pub use render::RenderedChart;
 
 /// One worksheet drawing part and its chart relationships. Keeping the full
 /// XML preserves settings the chart editor does not yet expose. Relationship
@@ -509,142 +512,7 @@ impl Spreadsheet {
         for (&sheet, drawing) in &self.options.drawings {
             let mut charts = BTreeMap::new();
             for (id, source) in &drawing.charts {
-                let mut nodes = parse(source, work)?;
-                let requests: Vec<_> = walk(&nodes)
-                    .filter(|e| e.namespace == CHART && matches!(local(e), "numRef" | "strRef"))
-                    .filter_map(|e| child(e, "f").map(text))
-                    .collect();
-                // Resolve ordinary chart sources together, without recalculating
-                // volatile cells. Invalid references have no derived cache.
-                let budget = query_budget;
-                pay(work, budget)?;
-                let input: Vec<_> = requests
-                    .iter()
-                    .map(|s| (s.as_str(), (sheet, 0, 0)))
-                    .collect();
-                let ranges = match self.resolve_ranges(&input, budget) {
-                    Ok(ranges) => ranges.into_iter().map(Some).collect::<Vec<_>>(),
-                    Err(error) if error.contains("limit") => return Err(error),
-                    Err(_) => {
-                        let budget = query_budget;
-                        pay(work, budget)?;
-                        input
-                            .iter()
-                            .map(|request| {
-                                match self.resolve_ranges(&[*request], budget / input.len().max(1))
-                                {
-                                    Ok(ranges) => Ok(ranges.first().copied()),
-                                    Err(error) if error.contains("limit") => Err(error),
-                                    Err(_) => Ok(None),
-                                }
-                            })
-                            .collect::<Result<Vec<_>, String>>()?
-                    }
-                };
-                let mut ranges = ranges.into_iter();
-                visit(&mut nodes, |element| {
-                    if element.namespace != CHART {
-                        return Ok(());
-                    }
-                    let name = local(element);
-                    if name == "multiLvlStrRef" {
-                        // This optional cache is derived. Excel resolves its
-                        // hierarchical categories from the preserved formula.
-                        element.children.retain(|n|!matches!(n,Node::Element(e) if e.namespace==CHART && local(e)=="multiLvlStrCache"));
-                        return Ok(());
-                    }
-                    if !matches!(name, "numRef" | "strRef") || child(element, "f").is_none() {
-                        return Ok(());
-                    }
-                    let numeric = name == "numRef";
-                    let range = ranges.next().flatten();
-                    // Preserve offline external-workbook caches. The engine
-                    // never fetches these sources, and structural edits leave
-                    // their qualified references intact.
-                    if range.is_none()
-                        && child(element, "f").is_some_and(|f| {
-                            super::xlsx_references::external_reference(text(f).trim()).is_some()
-                        })
-                    {
-                        return Ok(());
-                    }
-                    let cache_name = if numeric { "numCache" } else { "strCache" };
-                    let format = child(element, cache_name)
-                        .and_then(|c| child(c, "formatCode"))
-                        .map(text)
-                        .unwrap_or_else(|| "General".into());
-                    let cache_index=element.children.iter().position(|n|matches!(n,Node::Element(e) if e.namespace==CHART && local(e)==cache_name))
-                        .unwrap_or_else(||element.children.iter().position(|n|matches!(n,Node::Element(e) if local(e)=="extLst")).unwrap_or(element.children.len()));
-                    element.children.retain(|n|!matches!(n,Node::Element(e) if e.namespace==CHART && local(e)==cache_name));
-                    let Some((s, [top, left, bottom, right])) = range else {
-                        return Ok(());
-                    };
-                    let count = (bottom - top + 1)
-                        .checked_mul(right - left + 1)
-                        .ok_or(LIMIT)?;
-                    pay(work, count.checked_mul(256).ok_or(LIMIT)?)?;
-                    let prefix = element
-                        .tag
-                        .rsplit_once(':')
-                        .map_or(String::new(), |(p, _)| format!("{p}:"));
-                    let mut children = Vec::new();
-                    if numeric {
-                        children.push(node(
-                            &prefix,
-                            "formatCode",
-                            vec![],
-                            vec![Node::Text(format, None)],
-                        ));
-                    }
-                    children.push(node(
-                        &prefix,
-                        "ptCount",
-                        vec![("val".into(), count.to_string())],
-                        vec![],
-                    ));
-                    for row in top..=bottom {
-                        for column in left..=right {
-                            let cell = self.cell(s, row, column);
-                            let value = cell.as_ref().and_then(|c| c.value.as_ref());
-                            let value = if numeric {
-                                // XlsxWriter chart.py _write_num_cache: blank slots
-                                // remain gaps and nonnumeric strings become zero.
-                                match value {
-                                    None | Some(Value::Empty) => continue,
-                                    Some(Value::Number(n)) => n.to_string(),
-                                    Some(Value::Bool(b)) => usize::from(*b).to_string(),
-                                    Some(Value::Text(s)) => {
-                                        super::decimal(s).unwrap_or(0.).to_string()
-                                    }
-                                    Some(Value::Error(_)) => "0".into(),
-                                }
-                            } else {
-                                match value {
-                                    None | Some(Value::Empty) => continue,
-                                    Some(Value::Text(s) | Value::Error(s)) => s.clone(),
-                                    Some(Value::Number(n)) => n.to_string(),
-                                    Some(Value::Bool(b)) => {
-                                        if *b { "TRUE" } else { "FALSE" }.into()
-                                    }
-                                }
-                            };
-                            pay(work, value.len().checked_mul(8).ok_or(LIMIT)?)?;
-                            let index = (row - top) * (right - left + 1) + column - left;
-                            children.push(node(
-                                &prefix,
-                                "pt",
-                                vec![("idx".into(), index.to_string())],
-                                vec![node(&prefix, "v", vec![], vec![Node::Text(value, None)])],
-                            ));
-                        }
-                    }
-                    element.children.insert(
-                        cache_index.min(element.children.len()),
-                        node(&prefix, cache_name, vec![], children),
-                    );
-                    element.self_closing = false;
-                    Ok(())
-                })?;
+                let nodes = self.chart_nodes(sheet, source, query_budget, work)?;
                 charts.insert(id.clone(), serialize(&nodes, work)?);
             }
             output.insert(
@@ -656,5 +524,158 @@ impl Spreadsheet {
             );
         }
         Ok(output)
+    }
+    fn chart_nodes(
+        &self,
+        sheet: usize,
+        source: &str,
+        query_budget: usize,
+        work: &mut usize,
+    ) -> Result<Vec<Node>, String> {
+        let mut nodes = parse(source, work)?;
+        let requests: Vec<_> = walk(&nodes)
+            .filter(|e| e.namespace == CHART && matches!(local(e), "numRef" | "strRef"))
+            .filter_map(|e| child(e, "f").map(text))
+            .collect();
+        // Resolve ordinary chart sources together, without recalculating
+        // volatile cells. Invalid references have no derived cache.
+        let budget = query_budget;
+        pay(work, budget)?;
+        let input: Vec<_> = requests
+            .iter()
+            .map(|s| (s.as_str(), (sheet, 0, 0)))
+            .collect();
+        let ranges = match self.resolve_ranges(&input, budget) {
+            Ok(ranges) => ranges.into_iter().map(Some).collect::<Vec<_>>(),
+            Err(error) if error.contains("limit") => return Err(error),
+            Err(_) => {
+                let budget = query_budget;
+                pay(work, budget)?;
+                input
+                    .iter()
+                    .map(|request| {
+                        match self.resolve_ranges(&[*request], budget / input.len().max(1)) {
+                            Ok(ranges) => Ok(ranges.first().copied()),
+                            Err(error) if error.contains("limit") => Err(error),
+                            Err(_) => Ok(None),
+                        }
+                    })
+                    .collect::<Result<Vec<_>, String>>()?
+            }
+        };
+        let mut ranges = ranges.into_iter();
+        visit(&mut nodes, |element| {
+            if element.namespace != CHART {
+                return Ok(());
+            }
+            let name = local(element);
+            if name == "multiLvlStrRef" {
+                // This optional cache is derived. Excel resolves its
+                // hierarchical categories from the preserved formula.
+                element.children.retain(|n|!matches!(n,Node::Element(e) if e.namespace==CHART && local(e)=="multiLvlStrCache"));
+                return Ok(());
+            }
+            if !matches!(name, "numRef" | "strRef") || child(element, "f").is_none() {
+                return Ok(());
+            }
+            let numeric = name == "numRef";
+            let range = ranges.next().flatten();
+            // Preserve offline external-workbook caches. The engine
+            // never fetches these sources, and structural edits leave
+            // their qualified references intact.
+            if range.is_none()
+                && child(element, "f").is_some_and(|f| {
+                    super::xlsx_references::external_reference(text(f).trim()).is_some()
+                })
+            {
+                return Ok(());
+            }
+            let cache_name = if numeric { "numCache" } else { "strCache" };
+            let format = child(element, cache_name)
+                .and_then(|c| child(c, "formatCode"))
+                .map(text)
+                .unwrap_or_else(|| "General".into());
+            let cache_index = element
+                .children
+                .iter()
+                .position(
+                    |n| matches!(n,Node::Element(e) if e.namespace==CHART && local(e)==cache_name),
+                )
+                .unwrap_or_else(|| {
+                    element
+                        .children
+                        .iter()
+                        .position(|n| matches!(n,Node::Element(e) if local(e)=="extLst"))
+                        .unwrap_or(element.children.len())
+                });
+            element.children.retain(
+                |n| !matches!(n,Node::Element(e) if e.namespace==CHART && local(e)==cache_name),
+            );
+            let Some((s, [top, left, bottom, right])) = range else {
+                return Ok(());
+            };
+            let count = (bottom - top + 1)
+                .checked_mul(right - left + 1)
+                .ok_or(LIMIT)?;
+            pay(work, count.checked_mul(256).ok_or(LIMIT)?)?;
+            let prefix = element
+                .tag
+                .rsplit_once(':')
+                .map_or(String::new(), |(p, _)| format!("{p}:"));
+            let mut children = Vec::new();
+            if numeric {
+                children.push(node(
+                    &prefix,
+                    "formatCode",
+                    vec![],
+                    vec![Node::Text(format, None)],
+                ));
+            }
+            children.push(node(
+                &prefix,
+                "ptCount",
+                vec![("val".into(), count.to_string())],
+                vec![],
+            ));
+            for row in top..=bottom {
+                for column in left..=right {
+                    let cell = self.cell(s, row, column);
+                    let value = cell.as_ref().and_then(|c| c.value.as_ref());
+                    let value = if numeric {
+                        // XlsxWriter chart.py _write_num_cache: blank slots
+                        // remain gaps and nonnumeric strings become zero.
+                        match value {
+                            None | Some(Value::Empty) => continue,
+                            Some(Value::Number(n)) => n.to_string(),
+                            Some(Value::Bool(b)) => usize::from(*b).to_string(),
+                            Some(Value::Text(s)) => super::decimal(s).unwrap_or(0.).to_string(),
+                            Some(Value::Error(_)) => "0".into(),
+                        }
+                    } else {
+                        match value {
+                            None | Some(Value::Empty) => continue,
+                            Some(Value::Text(s) | Value::Error(s)) => s.clone(),
+                            Some(Value::Number(n)) => n.to_string(),
+                            Some(Value::Bool(b)) => if *b { "TRUE" } else { "FALSE" }.into(),
+                        }
+                    };
+                    pay(work, value.len().checked_mul(8).ok_or(LIMIT)?)?;
+                    let index = (row - top) * (right - left + 1) + column - left;
+                    children.push(node(
+                        &prefix,
+                        "pt",
+                        vec![("idx".into(), index.to_string())],
+                        vec![node(&prefix, "v", vec![], vec![Node::Text(value, None)])],
+                    ));
+                }
+            }
+            element.children.insert(
+                cache_index.min(element.children.len()),
+                node(&prefix, cache_name, vec![], children),
+            );
+            element.self_closing = false;
+            Ok(())
+        })?;
+        Ok(nodes)
     }
 }

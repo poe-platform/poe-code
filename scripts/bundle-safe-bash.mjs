@@ -201,6 +201,7 @@ export function resolveBrowserShellBuild(rootDir, { alias = {}, external = [], i
       "commands/html-to-markdown/index.browser": path.join(directory, "src/commands/html-to-markdown/index.ts"),
       "commands/du/index.browser": path.join(directory, "src/commands/du/index.ts"),
       "commands/expr/index.browser": path.join(directory, "src/commands/expr/index.ts"),
+      "commands/enable/index.browser": path.join(directory, "src/commands/enable/index.ts"),
       "commands/apply-patch/index.browser": path.join(directory, "src/commands/apply-patch/index.ts"),
       "commands/chmod/index.browser": path.join(directory, "src/commands/chmod/index.ts"),
       "commands/stat/index.browser": path.join(directory, "src/commands/stat/index.ts"),

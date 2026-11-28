@@ -58,6 +58,34 @@ it("exposes the complete default shell under browser conditions without Node bui
   expect(result.outputFiles!.some(output => output.path.endsWith("/core.browser.js"))).toBe(true);
 });
 
+it("emits every declared browser and workerd browser entrypoint", async () => {
+  const directory = path.join(root, "packages/safe-bash");
+  const manifest = JSON.parse(await readFile(path.join(directory, "package.json"), "utf8"));
+  const outputs = new Set(portableBuild.outputFiles!.map(output => output.path));
+  for (const condition of ["browser", "workerd"]) {
+    for (const [route, target] of Object.entries(manifest.exports)) {
+      const selected = selectConditionalTarget(target, new Set([condition, "import", "default"]));
+      if (typeof selected === "string" && selected.endsWith(".browser.js")) {
+        expect(outputs.has(path.resolve(directory, selected)), `${condition}: ${route}`).toBe(true);
+      }
+    }
+  }
+});
+
+it("loads enable command factories through the public browser export", async () => {
+  const compiled = await bundlePublicConsumer(`
+    import { createEnableCommand, createEnableCommands, enableCommands } from "@poe-platform/safe-bash/commands/enable";
+    export const names = [createEnableCommand().name, ...createEnableCommands().map(command => command.name), enableCommands().name];
+  `);
+  const sandbox = createConsumerContext({
+    TextEncoder, TextDecoder, Uint8Array, ArrayBuffer, TransformStream, ReadableStream, WritableStream,
+    AbortController, AbortSignal, setTimeout, clearTimeout, queueMicrotask, crypto: globalThis.crypto, performance,
+    FormData, Blob, Response,
+  });
+  const consumer = runInContext(`(function(){ const module = { exports: {} }; ${compiled}; return module.exports; })()`, sandbox);
+  expect(consumer.names).toEqual(["enable", "enable", "enable"]);
+});
+
 it("exposes portable command plugins and media factories to browser consumers", async () => {
   for (const name of [
     "ffmpegCommands", "htmlqCommands", "csvcutCommands", "csvgrepCommands",
@@ -415,7 +443,7 @@ it("bundles the complete portable preset with one owned-argument identity", asyn
     "commands/grep-aliases/index.browser": path.join(root, "packages/safe-bash/src/commands/grep-aliases/index.ts"),
     ...Object.fromEntries([
       "metadata", "archive", "table-text", "stream-inspection", "stream-format", "split", "time-env",
-      "tree", "file", "column", "html-to-markdown", "du", "expr", "apply-patch", "chmod", "stat", "mktemp",
+      "tree", "file", "column", "html-to-markdown", "du", "expr", "enable", "apply-patch", "chmod", "stat", "mktemp",
     ].map(name => [`commands/${name}/index.browser`, path.join(root, `packages/safe-bash/src/commands/${name}/index.ts`)])),
     "ts-ast.browser": path.join(root, "packages/safe-bash/src/ts-ast.ts"),
     "ast-grep.browser": path.join(root, "packages/safe-bash/src/ast-grep.ts"),
@@ -468,24 +496,7 @@ it("bundles the complete portable preset with one owned-argument identity", asyn
   expect(browser.posixPath).toBe(filesystem.posixPath);
   expect(browser.posixPath.join("/a", "..", "b")).toBe("/b");
   const names = browser.createAgentCommands().map(command => command.name).sort();
-  expect(names).toHaveLength(190);
-  expect(names).toEqual([
-    "bc", "cal", "compare", "composite", "convert", "csvclean", "csvcut", "csvformat", "csvgrep", "csvjoin",
-    "csvjson", "csvlook", "csvpy", "csvsort", "csvsql", "csvstack", "csvstat", "dd", "df", "diff3", "envsubst",
-    "exiftool", "fd", "ffmpeg", "ffprobe", "getconf", "gpg", "hostname", "htmlq", "id", "identify", "in2csv",
-    "less", "libreoffice", "locale", "magick", "mmdc", "mogrify", "montage", "more", "ncal", "nproc", "op",
-    "openssl", "pandoc", "pathchk", "pdfdetach", "pdffonts", "pdfimages", "pdfinfo", "pdfseparate", "pdftk",
-    "pdftocairo", "pdftohtml", "pdftoppm", "pdftotext", "pdfunite", "qpdf", "sips", "soffice", "sponge",
-    "sql2csv", "sqlite3", "ssconvert", "ssh", "ssh-keygen", "uname", "unrtf", "whoami", "wkhtmltopdf", "xan", "yes", "yq",
-    "lzma", "unlzma", "lzcat",
-    "gh", "true", "false", "echo", "pwd", "basename", "dirname", "printf", "mkdir", "touch",
-    "cp", "mv", "rm", "rmdir", "ln", "readlink", "realpath", "ls", "cat", "head", "tail",
-    "wc", "tee", "tr", "sort", "uniq", "cut", "grep", "test", "[", "env", "xargs", "find",
-    "sed", "awk", "jq", "rg", "base64", "base32", "xxd", "od", "sha512sum", "sha384sum", "sha256sum", "sha224sum", "sha1sum",
-    "md5sum", "cksum", "gzip", "gunzip", "zcat", "bzip2", "bunzip2", "bzcat", "xz", "unxz", "xzcat", "zstd", "unzstd", "zstdcat", "cmp", "fmt", "shuf", "numfmt", "diff", "patch", "chmod", "install", "stat", "mktemp", "truncate", "tar", "zip", "unzip",
-    "paste", "comm", "join", "tac", "expand", "fold", "strings", "seq", "nl", "rev", "unexpand", "split",
-    "date", "sleep", "printenv", "tree", "file", "egrep", "fgrep", "rgrep", "column", "html-to-markdown", "du", "expr", "which", "timeout", "apply_patch", "xq", "xmllint", "csplit", "pr", "tsort", "factor", "getopt", "hexdump", "hd", "iconv", "dos2unix", "unix2dos", "mdq",
-  ].sort());
+  expect(names).toEqual(mixedConsumer.expectedAgentCommandNames);
   const commands = new browser.CommandRegistry();
   const plugin = browser.agentCommands({ regexExecutor: browser.createBoundedRegexProvider() });
   try {

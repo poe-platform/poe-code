@@ -31975,6 +31975,16 @@ fn eval_sql_where(
     Ok(eval_sql_predicate(clause, columns, metadata, row, tables)? == Some(true))
 }
 
+fn sql_row_components(mut expression: &str) -> Vec<&str> {
+    expression = expression.trim();
+    while expression.starts_with('(')
+        && find_matching_paren(expression) == Some(expression.len() - 1)
+    {
+        expression = expression[1..expression.len() - 1].trim();
+    }
+    split_top_level_comma(expression)
+}
+
 fn eval_sql_predicate(
     clause: &str,
     columns: &[String],
@@ -32102,71 +32112,75 @@ fn eval_sql_predicate(
         }
     }
 
-    if let Some(in_p) = find_top_sql_bool_kw(&upper, " NOT IN (") {
+    let in_clause = find_top_sql_bool_kw(&upper, " NOT IN (")
+        .map(|position| (position, 8, true))
+        .or_else(|| find_top_sql_bool_kw(&upper, " IN (").map(|position| (position, 4, false)));
+    if let Some((in_p, length, negated)) = in_clause {
         let lhs = trimmed[..in_p].trim();
-        let lv = eval_sql_row_expr(lhs, columns, row, tables)?;
-        let paren_s = trimmed[in_p + 8..].trim();
+        let paren_s = trimmed[in_p + length..].trim();
         if let Some(close) = find_matching_paren(paren_s) {
             let inner = paren_s[1..close].trim();
             if inner.to_ascii_uppercase().starts_with("SELECT ") {
                 let sub_sql = substitute_correlated_subquery(inner, columns, row, tables)?;
-                let res = exec_sql_select_ext(
-                    &sub_sql,
-                    tables,
-                    &BTreeMap::new(),
-                    false,
-                    false,
-                    false,
-                    false,
-                    false,
-                    None,
-                    false,
-                    "|",
-                    SQL_NULL,
-                )?;
-                return Ok(Some(!res.lines().any(|value| {
-                    lv == SQL_NULL || value == SQL_NULL || value.trim() == lv
-                })));
+                let result = eval_sql_select(&sub_sql, tables, &BTreeMap::new())?;
+                let expressions = sql_row_components(lhs);
+                if expressions.len() != result.columns.len() {
+                    return Err(format!(
+                        "sub-select returns {} columns - expected {}",
+                        result.columns.len(),
+                        expressions.len()
+                    ));
+                }
+                let values = expressions
+                    .iter()
+                    .map(|expression| eval_sql_row_expr(expression, columns, row, tables))
+                    .collect::<Result<Vec<_>, _>>()?;
+                let mut found = Some(false);
+                for candidate in &result.rows {
+                    let mut equal = Some(true);
+                    for ((expression, value), other) in
+                        expressions.iter().zip(&values).zip(candidate)
+                    {
+                        if value == SQL_NULL || other == SQL_NULL {
+                            equal = None;
+                        } else if compare_sql_values(
+                            (expression, value),
+                            ("", other),
+                            columns,
+                            metadata,
+                        ) != std::cmp::Ordering::Equal
+                        {
+                            equal = Some(false);
+                            break;
+                        }
+                    }
+                    match equal {
+                        Some(true) => {
+                            found = Some(true);
+                            break;
+                        }
+                        None => found = None,
+                        Some(false) => {}
+                    }
+                }
+                return Ok(found.map(|value| value != negated));
             }
-            if inner.is_empty() {
-                return Ok(Some(true));
-            }
-            // A NULL operand or candidate makes an unmatched NOT IN unknown,
-            // which does not qualify a row for WHERE.
-            if lv == SQL_NULL {
-                return Ok(Some(false));
-            }
-            for item in split_top_level_comma(inner) {
-                let value = eval_sql_row_expr(item, columns, row, tables)?;
-                if value == SQL_NULL || value == lv {
+            let lv = eval_sql_row_expr(lhs, columns, row, tables)?;
+            if negated {
+                if inner.is_empty() {
+                    return Ok(Some(true));
+                }
+                // A NULL operand or candidate excludes an unmatched NOT IN row.
+                if lv == SQL_NULL {
                     return Ok(Some(false));
                 }
-            }
-            return Ok(Some(true));
-        }
-    }
-
-    if let Some(in_p) = find_top_sql_bool_kw(&upper, " IN (") {
-        let lhs = trimmed[..in_p].trim();
-        let lv = eval_sql_row_expr(lhs, columns, row, tables)?;
-        let paren_s = trimmed[in_p + 4..].trim();
-        if let Some(close) = find_matching_paren(paren_s) {
-            let inner = paren_s[1..close].trim();
-            if inner.to_ascii_uppercase().starts_with("SELECT ") {
-                let sub_sql = substitute_correlated_subquery(inner, columns, row, tables)?;
-                let res = exec_sql_select(
-                    &sub_sql,
-                    tables,
-                    &BTreeMap::new(),
-                    false,
-                    false,
-                    false,
-                    false,
-                    None,
-                    false,
-                    "|",
-                )?;
-                return Ok(Some(res.lines().any(|l| l.trim() == lv)));
+                for item in split_top_level_comma(inner) {
+                    let value = eval_sql_row_expr(item, columns, row, tables)?;
+                    if value == SQL_NULL || value == lv {
+                        return Ok(Some(false));
+                    }
+                }
+                return Ok(Some(true));
             }
             let items: Vec<String> = split_top_level_comma(inner)
                 .into_iter()
@@ -32287,17 +32301,8 @@ fn eval_sql_predicate(
 
     for op in ["!=", "<>", ">=", "<=", "=", ">", "<"] {
         if let Some((lhs, rhs)) = split_top_level_sql_cmp(trimmed, op) {
-            fn components(mut expression: &str) -> Vec<&str> {
-                expression = expression.trim();
-                while expression.starts_with('(')
-                    && find_matching_paren(expression) == Some(expression.len() - 1)
-                {
-                    expression = expression[1..expression.len() - 1].trim();
-                }
-                split_top_level_comma(expression)
-            }
-            let left = components(lhs);
-            let right = components(rhs);
+            let left = sql_row_components(lhs);
+            let right = sql_row_components(rhs);
             if left.len() != right.len() {
                 return Err("row value misused".into());
             }

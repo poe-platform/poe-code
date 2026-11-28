@@ -72,6 +72,28 @@ fn security_formulas_match_documented_examples() {
 }
 
 #[test]
+fn discounted_notes_use_settlement_year_for_actual_actual() {
+    for date1904 in [false, true] {
+        let mut book = Spreadsheet::new();
+        book.options.date1904 = date1904;
+        for (start, end, days, year) in [
+            ("2024,8,20", "2030,4,28", 2077., 366.),
+            ("2023,8,20", "2030,4,28", 2443., 365.),
+            ("2024,8,20", "2025,4,28", 251., 366.),
+        ] {
+            for (name, amounts, expected) in [
+                ("PRICEDISC", "0.095,100", 100. * (1. - 0.095 * days / year)),
+                ("RECEIVED", "100,0.095", 100. / (1. - 0.095 * days / year)),
+            ] {
+                let formula = format!("={name}(DATE({start}),DATE({end}),{amounts},1)");
+                book.edit(&[(0, 0, 0, &formula)], LIMIT).unwrap();
+                near(number(&book, 0, 0), expected);
+            }
+        }
+    }
+}
+
+#[test]
 fn intrate_uses_security_day_counts_at_month_ends() {
     // LibreOffice GetYearDiff: calendar days are not clamped to day 30.
     // The January-to-leap-day result also agrees with Gnumeric 1.12.62.

@@ -142,9 +142,12 @@ pub(super) fn calculate(
             if a <= 0. || b <= 0. {
                 return Some(Value::Error("#NUM!"));
             }
-            let fraction = if name == "INTRATE" {
+            let fraction = if name == "INTRATE"
+                || basis == 1 && matches!(name, "PRICEDISC" | "RECEIVED")
+            {
                 // INTRATE uses unadjusted calendar days in 30-day months,
-                // unlike YEARFRAC, and anchors actual/actual to settlement.
+                // unlike YEARFRAC. These securities anchor actual/actual
+                // to the settlement year's length even across multiple years.
                 let (y1, m1, d1) = calendar(start, date1904);
                 let (y2, m2, d2) = calendar(end, date1904);
                 let leap = y1 % 4 == 0 && (y1 % 100 != 0 || y1 % 400 == 0);

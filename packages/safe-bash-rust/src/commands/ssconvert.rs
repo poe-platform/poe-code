@@ -153,6 +153,9 @@ pub(super) fn append_sheets(
         }
     }
     let sheet_offset = target.sheets.len();
+    // Keep the common epoch without changing date serials, amounts, or durations.
+    target.properties.date1904 = incoming.properties.date1904
+        && (sheet_offset == 0 || target.properties.date1904);
     let name_offset = target.properties.names.len();
     for name in &mut incoming.properties.names {
         name.sheet = name.sheet.map(|sheet| sheet + sheet_offset);
@@ -1261,6 +1264,72 @@ mod tests {
     use super::super::{JVal, cmd_ssconvert, parse_json_stream, read_office_archive};
     use crate::{MemoryVfs, SafeBashFs};
     use std::collections::BTreeMap;
+
+    #[test]
+    fn merge_preserves_common_1904_dates_amounts_and_durations() {
+        let fs = MemoryVfs::new();
+        fs.mkdir_all("/work").unwrap();
+        for (name, bytes) in [
+            (
+                "east.xlsx",
+                include_bytes!("../../tests/fixtures/ssconvert-1904-east.xlsx").as_slice(),
+            ),
+            (
+                "west.xlsx",
+                include_bytes!("../../tests/fixtures/ssconvert-1904-west.xlsx").as_slice(),
+            ),
+        ] {
+            fs.write_file(&format!("/work/{name}"), bytes).unwrap();
+        }
+        let result = cmd_ssconvert(
+            &[
+                "--merge-to=combined.xlsx".into(),
+                "east.xlsx".into(),
+                "west.xlsx".into(),
+            ],
+            "",
+            "/work",
+            &BTreeMap::new(),
+            &fs,
+        );
+        assert_eq!(result.exit_code, 0, "{}", result.stderr);
+        let merged = super::super::load_workbook_from_file(
+            "combined.xlsx",
+            "/work",
+            None,
+            None,
+            &fs,
+            &mut String::new(),
+        )
+        .unwrap();
+        assert!(merged.properties.date1904);
+        assert_eq!(merged.sheets.len(), 2);
+        for (sheet, name, date) in [
+            (&merged.sheets[0], "East", "2026-06-15"),
+            (&merged.sheets[1], "West", "2026-11-15"),
+        ] {
+            assert_eq!(sheet.name, name);
+            let cells = &sheet.typed.as_ref().unwrap().cells;
+            for (position, expected) in [
+                ((1, 0), date),
+                ((1, 1), "42000"),
+                ((1, 2), "28:15"),
+                ((2, 0), "2026"),
+            ] {
+                assert_eq!(
+                    super::cell_text(
+                        &cells[&position],
+                        false,
+                        merged.properties.date1904,
+                        &mut 1_000_000
+                    )
+                    .as_deref(),
+                    Some(expected)
+                );
+            }
+            assert_eq!(cells[&(2, 0)].formula.as_deref(), Some("YEAR(A2)"));
+        }
+    }
 
     #[test]
     fn exporter_selection_and_destinations_match_production() {

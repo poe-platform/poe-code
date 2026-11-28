@@ -904,11 +904,22 @@ pub fn checkout(
             return Err(e);
         }
         let head_map = get_head_tree_map(fs, &gdir, "HEAD")?;
+        let mut staged_deletions = BTreeSet::new();
 
         if !force {
             let mut conflicts = Vec::new();
             if filepaths.is_none() {
                 GitIndexManager::acquire(fs, &gdir, |index| {
+                    for (path, previous) in &head_map {
+                        if !index.entries_map().contains_key(path) {
+                            staged_deletions.insert(path.clone());
+                            if let Some(target) = target_map.get(path)
+                                && (target.oid != previous.oid || target.mode != previous.mode)
+                            {
+                                conflicts.push(path.clone());
+                            }
+                        }
+                    }
                     for (path, staged) in index.entries_map() {
                         // A staged addition can be the only remaining copy of user data.
                         if !head_map.contains_key(path)
@@ -923,6 +934,9 @@ pub fn checkout(
                 })?;
             }
             for (path, target_entry) in &target_map {
+                if staged_deletions.contains(path) {
+                    continue;
+                }
                 if let Some(filters) = filepaths
                     && !filters.iter().any(|f| path == f || path.starts_with(&format!("{f}/"))) {
                         continue;
@@ -936,6 +950,7 @@ pub fn checkout(
             }
             for (path, h_entry) in &head_map {
                 if !target_map.contains_key(path)
+                    && !staged_deletions.contains(path)
                     && let Some((w_oid, _)) = compute_workdir_oid(fs, dir, &gdir, path)
                         && w_oid != h_entry.oid {
                             conflicts.push(path.clone());
@@ -950,12 +965,15 @@ pub fn checkout(
 
         if !dry_run {
             for target_entry in target_map.values() {
-                assert_no_symlink_in_leading_path(fs, dir, &target_entry.path)?;
+                if !staged_deletions.contains(&target_entry.path) {
+                    assert_no_symlink_in_leading_path(fs, dir, &target_entry.path)?;
+                }
             }
 
             if filepaths.is_none() {
                 for (path, h_entry) in &head_map {
                     if !target_map.contains_key(path)
+                        && !staged_deletions.contains(path)
                         && h_entry.entry_type != "commit"
                         && h_entry.mode != "160000"
                     {
@@ -981,6 +999,10 @@ pub fn checkout(
                     }
                 }
                 for (path, entry) in &target_map {
+                    // Keep the user's index deletion and any now-untracked working bytes.
+                    if staged_deletions.contains(path) {
+                        continue;
+                    }
                     if let Some(filters) = filepaths
                         && !filters.iter().any(|f| path == f || path.starts_with(&format!("{f}/"))) {
                             continue;

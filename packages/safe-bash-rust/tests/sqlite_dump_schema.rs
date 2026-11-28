@@ -1,4 +1,4 @@
-use safe_bash_rust::{BackendMode, MemoryVfs, SafeBashFs, Shell, ShellOptions};
+use safe_bash_rust::{BackendMode, ExecOptions, MemoryVfs, SafeBashFs, Shell, ShellOptions};
 use std::io::Write;
 use std::process::{Command, Stdio};
 use std::sync::Arc;
@@ -224,6 +224,93 @@ assert c.execute('PRAGMA integrity_check').fetchall() == [('ok',)]
 "#,
                 usize::from(populated)
             ),
+            dump.stdout.as_bytes(),
+        );
+    }
+}
+
+#[test]
+fn dumped_persistent_invoice_table_keeps_uniqueness_after_native_restore() {
+    let source = python(
+        r#"
+import sqlite3, sys
+c = sqlite3.connect(':memory:')
+c.executescript("CREATE TABLE invoices(code TEXT UNIQUE); INSERT INTO invoices VALUES('paid-7');")
+sys.stdout.buffer.write(c.serialize())
+"#,
+        &[],
+    );
+    let (mut shell, fs) = Shell::with_memory_fs();
+    fs.write_file("/db", &source).unwrap();
+    let dump = shell.exec("sqlite3 /db .dump").unwrap();
+    assert_eq!(dump.exit_code, 0, "{dump:?}");
+    assert_eq!(dump.stderr, "");
+    assert!(!dump.used_typescript_bridge);
+    assert_eq!(fs.read_file("/db").unwrap(), source);
+    let restored = python(
+        r#"
+import sqlite3, sys
+c = sqlite3.connect(':memory:')
+c.executescript(sys.stdin.read())
+c.execute("INSERT OR IGNORE INTO invoices VALUES('paid-7')")
+print(c.execute('SELECT count(*) FROM invoices').fetchone()[0])
+print(c.execute('PRAGMA integrity_check').fetchone()[0])
+"#,
+        dump.stdout.as_bytes(),
+    );
+    assert_eq!(restored, b"1\nok\n", "{}", dump.stdout);
+}
+
+#[test]
+fn dump_preserves_declared_table_constraints_and_options() {
+    let schema = "CREATE TABLE invoices(id INTEGER PRIMARY KEY, code TEXT COLLATE NOCASE NOT NULL UNIQUE, amount INTEGER DEFAULT 7 CHECK(amount > 0), FOREIGN KEY(id) REFERENCES accounts(id)) WITHOUT ROWID";
+    for persistent in [false, true] {
+        let (mut shell, _) = Shell::with_memory_fs();
+        let database = if persistent { "/db" } else { ":memory:" };
+        let setup = format!(
+            "CREATE TABLE accounts(id INTEGER PRIMARY KEY); INSERT INTO accounts VALUES(1),(2),(3); {schema}; INSERT INTO invoices VALUES(1,'paid-7',7);\n"
+        );
+        let result = shell
+            .exec_with_options(
+                &format!("sqlite3 {database}"),
+                ExecOptions {
+                    stdin: Some(if persistent { setup } else { setup + ".dump" }),
+                    ..Default::default()
+                },
+            )
+            .unwrap();
+        assert_eq!(result.exit_code, 0, "{result:?}");
+        let dump = if persistent {
+            shell.exec("sqlite3 /db .dump").unwrap()
+        } else {
+            result
+        };
+        assert_eq!(dump.exit_code, 0, "{dump:?}");
+        assert_eq!(dump.stderr, "");
+        assert!(dump.stdout.contains(schema), "{}", dump.stdout);
+        python(
+            r#"
+import sqlite3, sys
+c = sqlite3.connect(':memory:')
+c.executescript(sys.stdin.read())
+c.execute('PRAGMA foreign_keys=ON')
+for sql in [
+    "INSERT INTO invoices VALUES(2,'PAID-7',7)",
+    "INSERT INTO invoices VALUES(2,NULL,7)",
+    "INSERT INTO invoices VALUES(1,'other',7)",
+    "INSERT INTO invoices VALUES(3,'other',0)",
+    "INSERT INTO invoices VALUES(4,'other',7)",
+]:
+    try:
+        c.execute(sql)
+    except sqlite3.IntegrityError:
+        pass
+    else:
+        raise AssertionError(sql)
+c.execute("INSERT INTO invoices(id,code) VALUES(2,'next')")
+assert c.execute('SELECT amount FROM invoices WHERE id=2').fetchone() == (7,)
+assert c.execute('PRAGMA integrity_check').fetchall() == [('ok',)]
+"#,
             dump.stdout.as_bytes(),
         );
     }

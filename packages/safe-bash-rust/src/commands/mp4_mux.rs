@@ -2010,6 +2010,7 @@ pub(in super::super) const AUDIO_COPY_FILTER_ERROR: &str = "Filtering and stream
 pub(in super::super) struct Remux<'a> {
     pub video_sync: Option<y4m::Sync>,
     pub video_sync_options: &'a [(&'a str, &'a str)],
+    pub dispositions: &'a [(&'a str, bool)],
     pub apng_plays: u32,
     pub mkv_crc: bool,
     pub id3_version: u8,
@@ -2252,7 +2253,7 @@ impl<'a> Remux<'a> {
     }
 
     fn passthrough(limit: usize) -> Self {
-        Remux {video_sync: None,video_sync_options:&[],
+        Remux {dispositions:&[],video_sync: None,video_sync_options:&[],
             mkv_crc: true,
             apng_plays: 1,
             id3_version: 4,
@@ -2416,6 +2417,11 @@ fn materialize<'a>(
             && !(seek.start.is_some_and(|s| s != 0.) && opts.audio_codec == Some("copy") && super::super::ffmpeg_pcm::Format::parse(opts.format).is_some()
                 && source.decoded().and_then(|c| c.timings.as_ref()).is_some_and(|times| times.iter().any(|(cut, duration)| duration.is_none() && cut.start.zip(cut.to).is_none())))
             && super::super::ffmpeg_pcm::Format::parse(format).is_none()
+            // Audio decoders need the original Matroska packets and timestamps
+            // to apply input seeks at sample boundaries.
+            && !(matches!(format, "mkv" | "webm") && opts.audio_codec != Some("copy")
+                && (matches!(opts.format, "caf" | "aiff" | "au" | "voc" | "ircam" | "wav" | "w64")
+                    || super::super::ffmpeg_pcm::Format::parse(opts.format).is_some()))
             && !(matches!(opts.format, "srt" | "webvtt" | "lrc" | "ass" | "ttml") && matches!(format, "mp4" | "mov"))
             && !(matches!(opts.format, "lrc" | "ttml") && matches!(format, "srt" | "webvtt"))
             && !(opts.format == "ttml" && matches!(format, "mkv" | "webm"))
@@ -3775,6 +3781,17 @@ pub(in super::super) fn remux(
             },
             Streams::Mp4(t) => {
                 let (track, _) = &t[i];
+                if let Some(original) = track.original.matroska()
+                    && original.codec_id == "A_PCM/INT/LIT" && opts.audio_codec != Some("copy")
+                {
+                    let period = original.info.ticks / f64::from(original.info.scale);
+                    let (pcm, frames) = track.decode_pcm(bytes, seek, period, opts.limit)?;
+                    let mut wave = ffmpeg_wave::Wave::raw(track.pcm_format().ok_or("Invalid PCM sample description")?, &pcm, track.audio_rate().ok_or("Invalid PCM sample rate")?, u32::from(track.channels()))?;
+                    wave.frames = &frames;
+                    return ffmpeg_wave::Input::Wave(wave).render(InputTime::default(), &Remux {
+                        limit: opts.limit.saturating_sub(pcm.capacity() + frames.capacity() * size_of::<ffmpeg_wave::Frame>()), ..opts
+                    });
+                }
                 if track.pcm_format().is_some() && matches!(inputs[j],MediaInput::Bytes("mp4"|"mov",_)|MediaInput::Joined(..)) {
                     let original=match &inputs[j] {MediaInput::Bytes(_,bytes)|MediaInput::Joined(bytes,_)=>bytes.as_slice(),_=>unreachable!()};
                     let (tracks,_)=super::read_tracks(original,super::movie(original)?)?;
@@ -5018,6 +5035,12 @@ pub(in super::super) fn remux(
                 );
         }
         tracks.push(track);
+    }
+    for &(selector, enabled) in opts.dispositions {
+        let map = if selector.is_empty() { "0".to_owned() } else { format!("0:{selector}") };
+        for (_, index) in select_tracks(&[&map], 1, |_| tracks.len(), |_, i| tracks[i].kind)? {
+            tracks[index].enabled = enabled;
+        }
     }
     if audio.clear_samples && !encode_aac && encode_pcm.is_none() && !matches!(opts.format,"mpegts"|"avi"|"flv"|"mkv"|"webm") {
         for (track, &(j, i)) in tracks.iter_mut().zip(&selected) {

@@ -4827,6 +4827,7 @@ pub(super) fn cmd_ffmpeg(args: &[String], mut stdin: super::CommandInput, cwd: &
     let mut input_fps = None;
     let mut vsync = None;
     let mut video_sync_options = Vec::new();
+    let mut dispositions = Vec::new();
     let mut ss_opt: Option<f64> = None;
     let mut to_opt: Option<f64> = None;
     let mut t_opt: Option<f64> = None;
@@ -5025,6 +5026,17 @@ pub(super) fn cmd_ffmpeg(args: &[String], mut stdin: super::CommandInput, cwd: &
             "-map_chapters" => {
                 let Some(value)=args.get(i+1).and_then(|s|s.parse::<i32>().ok()) else {return err_out("ffmpeg: Invalid chapter mapping\n",234);};
                 chapter_input=Some(value);i+=2;
+            }
+            option if option == "-disposition" || option.starts_with("-disposition:") => {
+                let Some(value) = args.get(i + 1) else { return err_out("ffmpeg: Missing disposition value\n", 1); };
+                let enabled = match value.as_str() {
+                    "default" | "+default" | "1" => true,
+                    "0" | "-default" => false,
+                    _ => return err_out("ffmpeg: Unsupported disposition value\n", 1),
+                };
+                let selector = option.strip_prefix("-disposition:").unwrap_or("");
+                dispositions.push((selector, enabled));
+                i += 2;
             }
             "-map_metadata" if i + 1 < args.len() => { strip_metadata=args[i+1]=="-1"; i+=2; }
             "-hls_list_size" | "-hls_flags" | "-b:v"
@@ -5322,7 +5334,7 @@ pub(super) fn cmd_ffmpeg(args: &[String], mut stdin: super::CommandInput, cwd: &
         let hls = (muxer == Some("hls")).then_some(Hls { fs, cwd, dir: &out_dir, time: hls_time, pattern: hls_pattern, fmp4: hls_fmp4 });
         let subtitle_decode = std::cell::RefCell::new((false, String::new()));
         if muxer==Some("aiff") {for (key,_) in &mut meta_tags {key.make_ascii_lowercase();}}
-        let mut remux=mp4::mux::Remux{video_sync,video_sync_options:&video_sync_options, block_size,trellis,mkv_crc,id3_version,write_id3,apng_plays,hls,composition,concat:concat.then_some(&mut decoded),audio_codec,video_codec,audio_bitrate,strip_metadata,chapter_input,disable_chpl,subtitle_codec,subtitle_language,bitexact,rate:ar_opt.filter(|_|!audio_copy),channels:ac_opt.filter(|_|!audio_copy),audio_filters:&audio_filters,video_filters:&vf_flags,maps:&maps,strip_audio,strip_video,strip_subtitles,shortest,start:ss_opt,input_seek:false,end,source_end:end,loop_duration:None,input_times:&input_times,input_paths:&inputs,audio_inputs:&audio_inputs,subtitle_rates:&subtitle_rates,subtitle_decode:Some(&subtitle_decode),frames:vframes_opt,format:output_container,fragmented,faststart,stdout,metadata:&meta_tags,rotation,limit:fs.max_input_bytes()};
+        let mut remux=mp4::mux::Remux{dispositions:&dispositions,video_sync,video_sync_options:&video_sync_options, block_size,trellis,mkv_crc,id3_version,write_id3,apng_plays,hls,composition,concat:concat.then_some(&mut decoded),audio_codec,video_codec,audio_bitrate,strip_metadata,chapter_input,disable_chpl,subtitle_codec,subtitle_language,bitexact,rate:ar_opt.filter(|_|!audio_copy),channels:ac_opt.filter(|_|!audio_copy),audio_filters:&audio_filters,video_filters:&vf_flags,maps:&maps,strip_audio,strip_video,strip_subtitles,shortest,start:ss_opt,input_seek:false,end,source_end:end,loop_duration:None,input_times:&input_times,input_paths:&inputs,audio_inputs:&audio_inputs,subtitle_rates:&subtitle_rates,subtitle_decode:Some(&subtitle_decode),frames:vframes_opt,format:output_container,fragmented,faststart,stdout,metadata:&meta_tags,rotation,limit:fs.max_input_bytes()};
         // Cutting a graph first materializes its decoded frames as AVC. Let the
         // packet slicer handle keyframes, partial samples, and edit lists.
         let graph_movie;

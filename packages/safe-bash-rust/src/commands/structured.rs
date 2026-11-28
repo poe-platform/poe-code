@@ -18744,8 +18744,9 @@ fn sql_column_metadata(declaration: &str, strict: bool) -> SqlColumnMetadata {
 
 #[derive(Default, Clone)]
 struct SqlDatabase {
-    encoding: u32,
     tables: BTreeMap<String, SqlTable>,
+    // Zero denotes a new database; serialization defaults it to UTF-8.
+    encoding: u32,
     // Snapshots restore database contents, but SQLite retains connection state.
     last_insert_rowid: std::rc::Rc<std::cell::Cell<i64>>,
 }
@@ -19767,12 +19768,14 @@ fn sqlite_encode_varint(value: i64) -> Vec<u8> {
     parts
 }
 
-fn sqlite_encode_text(text: &str, encoding: u32) -> Vec<u8> {
-    match encoding {
-        2 => text.encode_utf16().flat_map(u16::to_le_bytes).collect(),
-        3 => text.encode_utf16().flat_map(u16::to_be_bytes).collect(),
-        _ => text.as_bytes().to_vec(),
-    }
+fn sqlite_utf16_bytes(text: &str, encoding: u32) -> impl Iterator<Item = u8> + '_ {
+    text.encode_utf16().flat_map(move |unit| {
+        if encoding == 2 {
+            unit.to_le_bytes()
+        } else {
+            unit.to_be_bytes()
+        }
+    })
 }
 
 fn sqlite_encode_record_value(val: &SqlBtreeVal, encoding: u32) -> (i64, Vec<u8>) {
@@ -19793,7 +19796,10 @@ fn sqlite_encode_record_value(val: &SqlBtreeVal, encoding: u32) -> (i64, Vec<u8>
         }
         SqlBtreeVal::Float(f) => (7, f.to_be_bytes().to_vec()),
         SqlBtreeVal::Text(s) => {
-            let b = sqlite_encode_text(s, encoding);
+            let b = match encoding {
+                2 | 3 => sqlite_utf16_bytes(s, encoding).collect(),
+                _ => s.as_bytes().to_vec(),
+            };
             ((b.len() as i64) * 2 + 13, b)
         }
         SqlBtreeVal::Blob(b) => ((b.len() as i64) * 2 + 12, b.clone()),
@@ -20219,7 +20225,7 @@ fn sqlite_compare_index_values(
         (Int(_) | Float(_), _) => std::cmp::Ordering::Less,
         (_, Int(_) | Float(_)) => std::cmp::Ordering::Greater,
         (Text(a), Text(b)) if collation == SqlCollation::Binary && matches!(encoding, 2 | 3) => {
-            sqlite_encode_text(a, encoding).cmp(&sqlite_encode_text(b, encoding))
+            sqlite_utf16_bytes(a, encoding).cmp(sqlite_utf16_bytes(b, encoding))
         }
         (Text(a), Text(b)) => collation.compare(a, b),
         (Blob(a), Blob(b)) => a.cmp(b),
@@ -21059,6 +21065,7 @@ fn serialize_sql_db(
         sql: Option<String>,
     }
 
+    let encoding = tables.encoding.max(1);
     let mut extra_pages: Vec<Vec<u8>> = Vec::new();
     let mut next_page_num = 2usize;
     let mut master_entries: Vec<MasterEntry> = Vec::new();
@@ -21709,8 +21716,8 @@ fn deserialize_sql_db(
     let Some(JVal::Object(entries)) = vals.pop() else {
         return Err(invalid_database);
     };
-    tables.encoding = 0;
     tables.tables.clear();
+    tables.encoding = 0;
     views.clear();
     indexes.clear();
     triggers.clear();

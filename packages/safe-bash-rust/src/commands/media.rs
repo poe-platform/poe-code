@@ -4807,6 +4807,7 @@ pub(super) fn cmd_ffmpeg(args: &[String], mut stdin: super::CommandInput, cwd: &
     let mut block_size=1024;
     let mut trellis=0;
     let mut strip_metadata=false;
+    let mut stream_metadata=Vec::new();
     let mut chapter_input=None;
     let mut disable_chpl=false;
     let mut id3_version=4;
@@ -4987,11 +4988,15 @@ pub(super) fn cmd_ffmpeg(args: &[String], mut stdin: super::CommandInput, cwd: &
                 if let Some((k, v)) = args[i + 1].split_once('=') {
                     if k.eq_ignore_ascii_case("language") && matches!(a, "-metadata:s" | "-metadata:s:s" | "-metadata:s:s:0" | "-metadata:s:0") { subtitle_language = Some(v); }
                     if k=="rotate"{rotation=Some(v.parse::<i32>().unwrap_or(0));}
-                    if k == "title" {
-                        meta_title = Some(v.to_string());
+                    if let Some(spec) = a.strip_prefix("-metadata:s:").or_else(|| (a == "-metadata:s").then_some("")) {
+                        stream_metadata.push((spec, k, v));
+                    } else {
+                        if k == "title" {
+                            meta_title = Some(v.to_string());
+                        }
+                        if let Some((_, value)) = meta_tags.iter_mut().find(|(key, _)| key.eq_ignore_ascii_case(k)) { *value = v.to_owned(); }
+                        else { meta_tags.push((k.to_owned(), v.to_owned())); }
                     }
-                    if let Some((_, value)) = meta_tags.iter_mut().find(|(key, _)| key.eq_ignore_ascii_case(k)) { *value = v.to_owned(); }
-                    else { meta_tags.push((k.to_owned(), v.to_owned())); }
                 }
                 i += 2;
             }
@@ -5336,7 +5341,7 @@ pub(super) fn cmd_ffmpeg(args: &[String], mut stdin: super::CommandInput, cwd: &
         let hls = (muxer == Some("hls")).then_some(Hls { fs, cwd, dir: &out_dir, time: hls_time, pattern: hls_pattern, fmp4: hls_fmp4 });
         let subtitle_decode = std::cell::RefCell::new((false, String::new()));
         if muxer==Some("aiff") {for (key,_) in &mut meta_tags {key.make_ascii_lowercase();}}
-        let mut remux=mp4::mux::Remux{dispositions:&dispositions,video_sync,video_sync_options:&video_sync_options, block_size,trellis,mkv_crc,id3_version,write_id3,apng_plays,hls,composition,concat:concat.then_some(&mut decoded),audio_codec,video_codec,audio_bitrate,strip_metadata,chapter_input,disable_chpl,subtitle_codec,subtitle_language,bitexact,rate:ar_opt.filter(|_|!audio_copy),channels:ac_opt.filter(|_|!audio_copy),audio_filters:&audio_filters,video_filters:&vf_flags,maps:&maps,strip_audio,strip_video,strip_subtitles,shortest,start:ss_opt,input_seek:false,end,source_end:end,loop_duration:None,input_times:&input_times,input_paths:&inputs,audio_inputs:&audio_inputs,subtitle_rates:&subtitle_rates,subtitle_decode:Some(&subtitle_decode),frames:vframes_opt,format:output_container,fragmented,faststart,stdout,metadata:&meta_tags,rotation,limit:fs.max_input_bytes()};
+        let mut remux=mp4::mux::Remux{dispositions:&dispositions,video_sync,video_sync_options:&video_sync_options, block_size,trellis,mkv_crc,id3_version,write_id3,apng_plays,hls,composition,concat:concat.then_some(&mut decoded),audio_codec,video_codec,audio_bitrate,strip_metadata,chapter_input,disable_chpl,subtitle_codec,subtitle_language,bitexact,rate:ar_opt.filter(|_|!audio_copy),channels:ac_opt.filter(|_|!audio_copy),audio_filters:&audio_filters,video_filters:&vf_flags,maps:&maps,strip_audio,strip_video,strip_subtitles,shortest,start:ss_opt,input_seek:false,end,source_end:end,loop_duration:None,input_times:&input_times,input_paths:&inputs,audio_inputs:&audio_inputs,subtitle_rates:&subtitle_rates,subtitle_decode:Some(&subtitle_decode),frames:vframes_opt,format:output_container,fragmented,faststart,stdout,metadata:&meta_tags,stream_metadata:&stream_metadata,rotation,limit:fs.max_input_bytes()};
         // Cutting a graph first materializes its decoded frames as AVC. Let the
         // packet slicer handle keyframes, partial samples, and edit lists.
         let graph_movie;

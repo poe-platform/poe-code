@@ -61,6 +61,7 @@ struct Header<'a> {
     codec: String,
     private: &'a [u8],
     language: String,
+    title: Option<String>,
     width: Option<u32>,
     height: Option<u32>,
     field_order: Option<&'static str>,
@@ -79,6 +80,7 @@ impl<'a> Header<'a> {
             codec: "V_MPEG4/ISO/AVC".into(),
             private: &[],
             language: "und".into(),
+            title: None,
             width: None,
             height: None,
             field_order: None,
@@ -96,6 +98,7 @@ impl<'a> Header<'a> {
                 0x86 => h.codec = string(b),
                 0x63a2 => h.private = b,
                 0x22b59c => h.language = string(b),
+                0x536e => h.title = Some(string(b)),
                 0xe0 | 0xe1 => {
                     for (field, v) in elements(b, false) {
                         match (id, field) {
@@ -369,6 +372,7 @@ impl<'a> Movie<'a> {
 pub(super) struct Track<'a> {
     pub default: bool,
     pub codec_delay_ns: u64,
+    pub title: Option<String>,
     channel_layout: Option<&'static str>,
     pub field_order: Option<&'static str>,
     pub codec_id: String,
@@ -552,6 +556,7 @@ pub(super) fn parse(bytes: &[u8], limit: usize) -> Result<Document<'_>, &'static
                 _ => None,
             },
             private: h.private,
+            title: h.title,
             info: StreamInfo {
                 codec,
                 profile,
@@ -715,6 +720,11 @@ pub(in super::super) fn report(
                 .filter(|(i, t)| media_probe::selected(select, t.kind, *i, t.ordinal))
                 .map(|(i, t)| {
                     let mut row = t.info.stream(i, counts);
+                    if let Some(title) = &t.title
+                        && let Some((_, JVal::Object(tags))) = row.iter_mut().find(|(key, _)| *key == "tags")
+                    {
+                        tags.push(("title".into(), JVal::Str(title.clone())));
+                    }
                     if t.codec_id == "A_WAVPACK4" {
                         let flags = t
                             .blocks

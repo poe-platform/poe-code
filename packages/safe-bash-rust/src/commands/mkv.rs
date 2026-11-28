@@ -94,6 +94,7 @@ pub(super) fn write(
     webm: bool,
     write_crc: bool,
     metadata: &BTreeMap<String, String>,
+    stream_metadata: &[(&str, &str, &str)],
     audio: &Options,
     source_tags: &[super::Original<'_>],
     chapters: &[super::super::super::ffmpeg_input::Chapter],
@@ -176,10 +177,23 @@ pub(super) fn write(
                 w.element(0x63a2, entry.get(8..).unwrap_or_default())?;
             }
             let lang = [10, 5, 0].map(|shift| ((t.language >> shift) & 31) as u8 + 96);
-            w.element(
-                0x22b59c,
-                original.map_or(lang.as_slice(), |t| t.info.language.as_bytes()),
-            )?;
+            let mut language = original.map_or(lang.as_slice(), |t| t.info.language.as_bytes());
+            let mut title = original.and_then(|t| t.title.as_deref());
+            let ordinal = tracks[..i].iter().filter(|track| track.kind == t.kind).count();
+            for &(spec, key, value) in stream_metadata {
+                if !super::super::super::media_probe::selected(Some(spec), t.kind, i, ordinal) {
+                    continue;
+                }
+                if key.eq_ignore_ascii_case("language") {
+                    language = if value.is_empty() { b"und" } else { value.as_bytes() };
+                } else if key.eq_ignore_ascii_case("title") {
+                    title = Some(value);
+                }
+            }
+            w.element(0x22b59c, language)?;
+            if let Some(title) = title.filter(|s| !s.is_empty()) {
+                w.element(0x536e, title.as_bytes())?;
+            }
             if !matches!(codec, b"A_AAC" | b"A_WAVPACK4" | b"V_MPEG4/ISO/AVC" | b"V_MS/VFW/FOURCC")
                 && t.kind != "subtitle"
                 && let Some(o) = original

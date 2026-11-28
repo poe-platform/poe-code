@@ -28685,6 +28685,66 @@ fn exec_sql_aggregate_select(
             )
         };
 
+        // Window aggregates consume one value per surviving group, not the
+        // original input rows. Evaluate the argument before applying the frame.
+        let aggregate = fn_part.split_once('(').filter(|(name, rest)| {
+            matches!(
+                name.trim().to_ascii_uppercase().as_str(),
+                "SUM" | "TOTAL" | "AVG" | "MIN" | "MAX" | "COUNT"
+            ) && rest.ends_with(')')
+        });
+        let aggregate_values = aggregate
+            .map(|(_, rest)| {
+                let argument = rest[..rest.len() - 1].trim();
+                (0..out_rows.len())
+                    .map(|row_i| {
+                        Ok(vec![if argument == "*" {
+                            "1".to_string()
+                        } else {
+                            eval_grp_key(row_i, argument)?
+                        }])
+                    })
+                    .collect::<Result<Vec<_>, String>>()
+            })
+            .transpose()?;
+        let aggregate_expression = aggregate.map(|(name, _)| format!("{name}(value)"));
+        let aggregate_columns = ["value".to_string()];
+        let row_bounds = if let Some(fp) = over_up.find("ROWS ") {
+            let bounds = over_up[fp + 5..].trim();
+            let (start, end) = if let Some(between) = bounds.strip_prefix("BETWEEN ") {
+                between
+                    .split_once(" AND ")
+                    .ok_or_else(|| "invalid window frame".to_string())?
+            } else {
+                (bounds, "CURRENT ROW")
+            };
+            let parse_bound = |bound: &str| -> Result<isize, String> {
+                match bound.trim() {
+                    "UNBOUNDED PRECEDING" => Ok(isize::MIN),
+                    "UNBOUNDED FOLLOWING" => Ok(isize::MAX),
+                    "CURRENT ROW" => Ok(0),
+                    bound => {
+                        let (count, direction) = bound
+                            .split_once(' ')
+                            .ok_or_else(|| "invalid window frame".to_string())?;
+                        let count = count
+                            .parse::<isize>()
+                            .ok()
+                            .filter(|&count| count >= 0)
+                            .ok_or_else(|| "invalid window frame offset".to_string())?;
+                        match direction.trim() {
+                            "PRECEDING" => Ok(-count),
+                            "FOLLOWING" => Ok(count),
+                            _ => Err("invalid window frame".to_string()),
+                        }
+                    }
+                }
+            };
+            Some((parse_bound(start)?, parse_bound(end)?))
+        } else {
+            None
+        };
+
         let mut partitions: BTreeMap<String, Vec<usize>> = BTreeMap::new();
         for row_i in 0..out_rows.len() {
             let pk = part_expr
@@ -28736,7 +28796,34 @@ fn exec_sql_aggregate_select(
                         cur_dense += 1;
                     }
                 }
-                let val = if fn_up.starts_with("ROW_NUMBER(") {
+                let val = if let (Some(values), Some(expression)) =
+                    (&aggregate_values, &aggregate_expression)
+                {
+                    let (start, end) = if let Some((start, end)) = row_bounds {
+                        let len = p_indices.len() as isize;
+                        (
+                            (pos as isize).saturating_add(start).clamp(0, len) as usize,
+                            (pos as isize)
+                                .saturating_add(end)
+                                .saturating_add(1)
+                                .clamp(0, len) as usize,
+                        )
+                    } else if order_exprs.is_empty() {
+                        (0, p_indices.len())
+                    } else {
+                        // The default RANGE frame includes all current-row peers.
+                        let end =
+                            p_indices.partition_point(|&index| !cmp_rows(index, row_i).is_gt());
+                        (0, end)
+                    };
+                    let frame: Vec<&Vec<String>> = p_indices
+                        .get(start..end)
+                        .unwrap_or_default()
+                        .iter()
+                        .map(|&index| &values[index])
+                        .collect();
+                    eval_sql_group_expr(expression, &aggregate_columns, &frame, tables, 0)?
+                } else if fn_up.starts_with("ROW_NUMBER(") {
                     (pos + 1).to_string()
                 } else if fn_up.starts_with("CUME_DIST(") || fn_up.starts_with("PERCENT_RANK(") {
                     sql_window_distribution(

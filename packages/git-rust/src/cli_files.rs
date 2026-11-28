@@ -651,14 +651,23 @@ fn directory_can_be_cleaned(
     root: &str,
     directory: &str,
     is_excluded: &impl Fn(&str, bool) -> bool,
+    only_ignored: bool,
 ) -> Result<bool, GitError> {
     let base = format!("{}/", root.trim_end_matches('/'));
     let mut pending = vec![directory.to_string()];
     while let Some(directory) = pending.pop() {
-        for name in fs
+        let names = fs
             .readdir(&directory)
-            .map_err(|e| GitError::internal(&e.message))?
-        {
+            .map_err(|e| GitError::internal(&e.message))?;
+        if only_ignored && names.is_empty() {
+            let path = directory
+                .strip_prefix(&base)
+                .ok_or_else(|| GitError::internal("clean path outside repository"))?;
+            if is_excluded(path, true) {
+                return Ok(false);
+            }
+        }
+        for name in names {
             if name == ".git" {
                 return Ok(false);
             }
@@ -669,7 +678,7 @@ fn directory_can_be_cleaned(
             let path = full
                 .strip_prefix(&base)
                 .ok_or_else(|| GitError::internal("clean path outside repository"))?;
-            if is_excluded(path, stat.is_directory()) {
+            if (!only_ignored || !stat.is_directory()) && is_excluded(path, stat.is_directory()) {
                 return Ok(false);
             }
             if stat.is_directory() {
@@ -688,6 +697,7 @@ pub fn clean(
     args: &[&str],
 ) -> Result<String, GitError> {
     let (mut dry, mut force, mut directories, mut ignored) = (false, false, false, false);
+    let mut only_ignored = false;
     let mut paths = Vec::new();
     let mut exclusions = Vec::new();
     let mut args = args.iter().copied();
@@ -716,6 +726,7 @@ pub fn clean(
                         'f' => force = true,
                         'd' => directories = true,
                         'x' => ignored = true,
+                        'X' => only_ignored = true,
                         'q' => {}
                         'e' => {
                             let pattern = if flags.as_str().is_empty() {
@@ -745,10 +756,15 @@ pub fn clean(
     if !dry && !force {
         return Err(GitError::internal("clean requires -f or -n"));
     }
+    if ignored && only_ignored {
+        return Err(GitError::internal(
+            "options '-x' and '-X' cannot be used together",
+        ));
+    }
     let directories = directories || !paths.is_empty();
     let is_excluded = |path: &str, is_dir: bool| {
         let (excluded, unexcluded) = crate::managers::evaluate_ignore(&exclusions, path, is_dir);
-        excluded
+        let excluded = excluded
             || (!unexcluded
                 && !ignored
                 && crate::GitIgnoreManager::is_ignored(
@@ -760,7 +776,12 @@ pub fn clean(
                     } else {
                         path.to_string()
                     },
-                ))
+                ));
+        if only_ignored {
+            !excluded
+        } else {
+            excluded
+        }
     };
     let tracked = list_files(fs, gitdir, None)?;
     let base = format!("{}/", root.trim_end_matches('/'));
@@ -789,7 +810,7 @@ pub fn clean(
             let tracked_entry = tracked
                 .iter()
                 .any(|p| p == path || p.starts_with(&format!("{path}/")));
-            if is_excluded(path, stat.is_directory()) {
+            if (!only_ignored || !stat.is_directory()) && is_excluded(path, stat.is_directory()) {
                 continue;
             }
             if stat.is_directory() {
@@ -798,15 +819,17 @@ pub fn clean(
                 }
                 if !tracked_entry
                     && selected
-                    && directories
-                    && directory_can_be_cleaned(fs, root, &full, &is_excluded)?
+                    && (directories || only_ignored)
+                    && directory_can_be_cleaned(fs, root, &full, &is_excluded, only_ignored)?
                 {
-                    candidates.push((
-                        full.clone(),
-                        format!("{}/", full.strip_prefix(&display_base).unwrap_or(path)),
-                        true,
-                    ));
-                } else if tracked_entry || directories {
+                    if directories {
+                        candidates.push((
+                            full.clone(),
+                            format!("{}/", full.strip_prefix(&display_base).unwrap_or(path)),
+                            true,
+                        ));
+                    }
+                } else if tracked_entry || directories || only_ignored {
                     pending.push(full);
                 }
             } else if !tracked_entry && selected {

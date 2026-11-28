@@ -4797,6 +4797,8 @@ pub(super) fn cmd_ffmpeg(args: &[String], mut stdin: super::CommandInput, cwd: &
     let mut audio_inputs=Vec::new();
     let mut pending_audio=(44100,1);
     let mut input_times=Vec::new();
+    let mut input_sseof=Vec::new();
+    let mut pending_sseof=None;
     let mut subtitle_rates=Vec::new();
     let mut pending_subfps=None;
     let mut pending_time=InputTime::default();
@@ -4892,6 +4894,7 @@ pub(super) fn cmd_ffmpeg(args: &[String], mut stdin: super::CommandInput, cwd: &
                 pending_audio=(44100,1);
                 image_options.push((input_start.take(),input_fps.take()));
                 input_times.push(std::mem::take(&mut pending_time));
+                input_sseof.push(pending_sseof.take());
                 subtitle_rates.push(pending_subfps.take());
                 i += 2;
             }
@@ -4956,6 +4959,14 @@ pub(super) fn cmd_ffmpeg(args: &[String], mut stdin: super::CommandInput, cwd: &
                 let Some(value) = args.get(i + 1) else { return err_out("ffmpeg: Missing vsync value\n", 234); };
                 vsync = Some(match y4m::SyncMode::parse(value, true) { Ok(mode) => mode, Err(e) => return err_out(&format!("ffmpeg: {e}\n"), 234) });
                 i += 2;
+            }
+            "-sseof" => {
+                let Some(value)=args.get(i+1) else {return err_out("ffmpeg: Missing -sseof value\n",234);};
+                let offset=value.strip_prefix('-').map(parse_ffmpeg_timestamp).filter(|v|v.is_finite() && *v>0.);
+                let Some(offset)=offset else {return err_out("ffmpeg: -sseof value must be negative\n",234);};
+                if !args[i+2..].iter().any(|arg|arg=="-i") {return err_out("ffmpeg: -sseof is an input option\n",234);}
+                pending_sseof=Some(-offset);
+                i+=2;
             }
             "-ss" if i + 1 < args.len() => {
                 let target=if args[i+2..].iter().any(|arg|arg=="-i"){&mut pending_time.start}else{&mut ss_opt};
@@ -5131,7 +5142,7 @@ pub(super) fn cmd_ffmpeg(args: &[String], mut stdin: super::CommandInput, cwd: &
     let audio_graph=match ffmpeg_audio_graph::Graph::parse(&fc_flag) {Ok(graph)=>graph,Err(e)=>return err_out(&format!("ffmpeg: {e}\n"),1)};
     let mut input_reader = ffmpeg_input::Reader {fs, cwd, stdin: &mut stdin, auto_convert: true, safe: true, warnings: String::new(), diagnostics: String::new()};
     let mut sources = Vec::new();
-    if movie_output || subtitle_output || audio_output || muxer==Some("image2") && video_copy || matches!(muxer,Some("wav"|"w64"|"ffmetadata"|"null")) || frame_output || input_formats.iter().flatten().any(|name|media_format::by_name(name).is_some_and(|id|matches!(id,"caf"|"aiff"|"au"|"voc"|"ircam"|"nistsphere")||ffmpeg_pcm::Format::parse(id).is_some())){
+    if input_sseof.iter().any(Option::is_some) || movie_output || subtitle_output || audio_output || muxer==Some("image2") && video_copy || matches!(muxer,Some("wav"|"w64"|"ffmetadata"|"null")) || frame_output || input_formats.iter().flatten().any(|name|media_format::by_name(name).is_some_and(|id|matches!(id,"caf"|"aiff"|"au"|"voc"|"ircam"|"nistsphere")||ffmpeg_pcm::Format::parse(id).is_some())){
         let composition=if inputs.len()>=2 {mp4::mux::Composition::parse(&fc_flag)}else{None};
         let concat=fc_flag.contains("concat=");
         let chain = !fc_flag.is_empty() && !concat && composition.is_none() && audio_graph.is_none();
@@ -5150,6 +5161,19 @@ pub(super) fn cmd_ffmpeg(args: &[String], mut stdin: super::CommandInput, cwd: &
                 Ok(input) => input, Err(e) => return err_out(&format!("ffmpeg: {}\n", e.message), e.status),
             };
             if subtitle_rates[i].is_some() && !matches!(input, MediaInput::Bytes("aqtitle" | "microdvd", _)) { return err_out("ffmpeg: Option subfps not found\n", 8); }
+            if input_times[i].start.is_none() && let Some(offset)=input_sseof[i] {
+                let wave=match &input {
+                    MediaInput::Bytes("wav"|"w64",bytes)=>match ffmpeg_wave::Wave::read(bytes) {
+                        Ok(wave) if matches!(wave.tag,1|3)=>wave,
+                        Ok(_)=>return err_out("ffmpeg: -sseof requires PCM WAV input\n",1),
+                        Err(e)=>return err_out(&format!("ffmpeg: {e}\n"),1),
+                    },
+                    _=>return err_out("ffmpeg: -sseof requires PCM WAV input\n",1),
+                };
+                let duration=(wave.data.len()/wave.stride()) as f64/f64::from(wave.rate);
+                let start=duration+offset;
+                if start>=0. {input_times[i].start=Some(start);}
+            }
             input_times[i] = cut.then(input_times[i]);
             let size = input.byte_size();
             let Some(left)=remaining.checked_sub(size)else{return err_out("ffmpeg: input byte limit exceeded\n",1)};

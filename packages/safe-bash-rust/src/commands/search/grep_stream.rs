@@ -212,6 +212,9 @@ pub(super) fn run(
     let mut failed = false;
     let mut selected = false;
     let mut group = false;
+    let compressed = files.name == "zgrep";
+    let mut input_remaining = fs.shell_limits().max_input_bytes;
+    let mut decoded_remaining = fs.shell_limits().max_memory_bytes;
     let delimiter = if cfg.null_data { 0 } else { b'\n' };
     for input in files.inputs(&targets, cwd, fs) {
         let (label, path, explicit) = match input {
@@ -223,7 +226,15 @@ pub(super) fn run(
                 None,
                 true,
             ),
-            SearchInput::File(name, path, explicit) => (name, Some(path), explicit),
+            SearchInput::File(name, path, explicit) => (
+                if compressed {
+                    cfg.stdin_label.clone().unwrap_or(name)
+                } else {
+                    name
+                },
+                Some(path),
+                explicit,
+            ),
             SearchInput::Error(e) => {
                 failed = true;
                 if !cfg.no_messages && !(out.write)(2, &e, &mut out.result) {
@@ -232,6 +243,9 @@ pub(super) fn run(
                 continue;
             }
         };
+        if compressed {
+            group = false;
+        }
         let named = !cfg.no_filename && (cfg.with_filename || targets.len() > 1 || !explicit);
         let mut records = Records {
             label: &label,
@@ -306,7 +320,20 @@ pub(super) fn run(
             }
             true
         };
-        let read = if let Some(path) = path {
+        let read = if compressed {
+            if cfg.max_count == Some(0) {
+                Ok(())
+            } else {
+                super::zgrep::read(
+                    &mut stdin,
+                    path.as_deref().unwrap_or("-"),
+                    fs,
+                    &mut input_remaining,
+                    &mut decoded_remaining,
+                    &mut scan,
+                )
+            }
+        } else if let Some(path) = path {
             (|| {
                 let memory = fs.supplies_single_chunk_input()
                     && path != "/dev"
@@ -382,7 +409,7 @@ pub(super) fn run(
             continue;
         }
         if cfg.quiet {
-            if records.count != 0 {
+            if records.count != 0 && !compressed {
                 out.result.exit_code = 0;
                 return out.result;
             }

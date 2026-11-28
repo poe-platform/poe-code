@@ -4,6 +4,7 @@ mod grep_stream;
 mod rg_ignore;
 mod rg_stream;
 mod rg_types;
+mod zgrep;
 use fd_glob::{FdGlob, GlobSyntax, IgnoreFile, RuleError};
 mod mdq_class;
 mod mdq_classes;
@@ -67,7 +68,7 @@ where
 {
     let stdin = &mut *input.text;
     match cmd {
-        "grep" | "egrep" | "fgrep" | "rgrep" => Some(cmd_grep(
+        "grep" | "egrep" | "fgrep" | "rgrep" | "zgrep" => Some(cmd_grep(
             cmd,
             args,
             input,
@@ -395,6 +396,7 @@ pub fn is_known_command(name: &str) -> bool {
             | "tree"
             | "file"
             | "grep"
+            | "zgrep"
             | "egrep"
             | "fgrep"
             | "rgrep"
@@ -3969,6 +3971,9 @@ fn cmd_grep(
         return ok_out(
             "Usage: grep [OPTION]... PATTERN [FILE]...\nPrint lines matching PATTERN. With no FILE, or FILE -, read standard input.\n\n  -G, --basic-regexp       Use basic regular expressions (default)\n  -E, --extended-regexp    Use extended regular expressions\n  -F, --fixed-strings      Use fixed strings\n  -e, --regexp=PATTERN     Add a pattern (repeatable)\n  -f, --file=FILE          Read patterns from FILE\n  -i, --ignore-case        Ignore case distinctions\n  -v, --invert-match       Select nonmatching lines\n  -w, --word-regexp        Match whole words\n  -x, --line-regexp        Match whole lines\n  -n, --line-number        Print line numbers\n  -H, --with-filename      Print filenames\n  -h, --no-filename        Suppress filenames\n  -o, --only-matching      Print only matching parts\n  -c, --count              Print matching line counts\n  -l, --files-with-matches Print filenames with matches\n  -L, --files-without-match Print filenames without matches\n  -q, --quiet, --silent    Suppress normal output\n  -m, --max-count=NUM      Stop after NUM selected lines per file\n  -A, --after-context=NUM  Print NUM lines after selected lines\n  -B, --before-context=NUM Print NUM lines before selected lines\n  -C, --context=NUM        Print NUM lines before and after selected lines\n  -s, --no-messages        Suppress file error messages\n  -a, --text               Process input as text\n  -z, --null-data          Use NUL-delimited records\n  -b, --byte-offset        Print byte offsets (match offsets with -o)\n  -Z, --null               Follow printed filenames with NUL\n  -r, --recursive          Search directories recursively\n  -R, --dereference-recursive Follow links during recursive search\n  -d, --directories=ACTION Read, skip or recurse into directories\n  -D, --devices=ACTION     Read or skip special files\n      --include=GLOB      Search matching basenames\n      --exclude=GLOB      Skip matching basenames\n      --exclude-dir=GLOB  Skip matching directories\n      --exclude-from=FILE Read exclusion globs from FILE\n      --no-group-separator Suppress separators between context groups\n      --no-ignore-case    Use case-sensitive matching\n      --line-buffered     Accepted; output writes are already awaited\n      --color=WHEN, --colour=WHEN Accept never or auto for non-terminal output\n      --binary-files=text Treat input as text within regex executor limits\n      --binary            Preserve bytes (no Windows text-mode translation)\n      --label=LABEL       Name standard input in filename prefixes\n      --initial-tab       Insert a tab after line prefixes\n      --group-separator=SEP Use SEP between context groups\n      --help              Display this help and exit\n      --                  End options\n\nExit status: 0 when a line is selected, 1 when none is selected, 2 on error.\nRegular expression support depends on the configured regex executor.\nThe default bounded matcher rejects BRE groups, intervals, backreferences and escape extensions.\nUse extended alternation: grep -E 'Remove upvote|Upvoted'\nFor literal alternatives: grep -F -e 'Remove upvote' -e 'Upvoted'\nIf an action succeeded but filtering failed, retry only the read-only verification;\ninspect the resulting state before repeating the action.\n",
         );
+    }
+    if invoked_as == "zgrep" && (saw_recursive || dir_action.is_some() || devices.is_some()) {
+        return error("recursive, directory and device options are not supported by zgrep".into());
     }
     if let Some(mode) = color
         && !matches!(mode, "never" | "auto")

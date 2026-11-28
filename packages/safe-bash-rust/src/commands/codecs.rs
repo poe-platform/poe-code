@@ -296,8 +296,11 @@ pub(super) fn gzip_decompress_bounded(data: &[u8], limit: usize) -> Result<Vec<u
     let mut remaining = data;
     let mut out = Vec::new();
     loop {
-        let (member, consumed) = gzip_member(remaining, limit - out.len())?;
-        out.extend_from_slice(&member);
+        let consumed = visit_gzip_member(remaining, limit - out.len(), &mut |member| {
+            out.extend_from_slice(member);
+            true
+        })?
+        .expect("gzip collector consumes the complete member");
         remaining = &remaining[consumed..];
         if remaining.is_empty() {
             return Ok(out);
@@ -305,7 +308,11 @@ pub(super) fn gzip_decompress_bounded(data: &[u8], limit: usize) -> Result<Vec<u
     }
 }
 
-fn gzip_member(data: &[u8], limit: usize) -> Result<(Vec<u8>, usize), String> {
+pub(super) fn visit_gzip_member(
+    data: &[u8],
+    limit: usize,
+    consume: &mut dyn FnMut(&[u8]) -> bool,
+) -> Result<Option<usize>, String> {
     let eof = "unexpected end of file";
     if data.get(..2).ok_or(eof)? != [0x1f, 0x8b] {
         return Err("not in gzip format".into());
@@ -339,6 +346,9 @@ fn gzip_member(data: &[u8], limit: usize) -> Result<(Vec<u8>, usize), String> {
     }
     let (member_out, consumed) = inflate_raw_bounded(&data[pos..], limit)?;
     pos += consumed;
+    if !consume(&member_out) {
+        return Ok(None);
+    }
     if pos + 8 > data.len() {
         return Err("unexpected end of file".into());
     }
@@ -352,7 +362,7 @@ fn gzip_member(data: &[u8], limit: usize) -> Result<(Vec<u8>, usize), String> {
     if (member_out.len() as u32) != expected_isize {
         return Err("incorrect length check".into());
     }
-    Ok((member_out, pos))
+    Ok(Some(pos))
 }
 
 // ============================================================================
@@ -2857,8 +2867,11 @@ pub fn zstd_decompress(data: &[u8], allow_foreign: bool) -> Result<Vec<u8>, Stri
         let rem = &data[pos..];
         if allow_foreign {
             if rem.len() >= 2 && rem[0] == 0x1f && rem[1] == 0x8b {
-                let (member, consumed) = gzip_member(rem, usize::MAX)?;
-                out.extend_from_slice(&member);
+                let consumed = visit_gzip_member(rem, usize::MAX, &mut |member| {
+                    out.extend_from_slice(member);
+                    true
+                })?
+                .expect("zstd collector consumes the complete gzip member");
                 pos += consumed;
                 continue;
             }

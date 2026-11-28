@@ -167,6 +167,22 @@ it("exposes canonical ls factories through public package imports without changi
   expect(api.createStandardCommands().filter(command => command.name === "ls")).toHaveLength(1);
 });
 
+it("exposes canonical trash factories through public package imports", async () => {
+  const api = await import("@poe-platform/safe-bash");
+  const core = await import("@poe-platform/safe-bash/core");
+  const command = await import("@poe-platform/safe-bash/commands/trash");
+  const canonical = await import("safe-bash-command-trash");
+  for (const entry of [api, core, command]) {
+    expect(entry.createTrashCommand).toBe(canonical.createTrashCommand);
+    expect(entry.createTrashCommands).toBe(canonical.createTrashCommands);
+    expect(entry.trashCommands).toBe(canonical.trashCommands);
+  }
+  expect(api.createTrashCommand().name).toBe("trash-put");
+  expect(api.createTrashCommands().map(command => command.name))
+    .toEqual(["trash-put", "trash-list", "trash-restore"]);
+  expect(api.trashCommands().name).toBe("trash-commands");
+});
+
 it("keeps root conditional runtimes unresolved until browser or workerd consumption", async () => {
   const options = resolveBrowserShellBuild(process.cwd(), {
     imports: { "#git-wasm": {

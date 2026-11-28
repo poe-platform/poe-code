@@ -23507,11 +23507,8 @@ fn sql_foreign_key_satisfied(
     let child_values: Option<Vec<_>> = split_top_level_comma(&fk.child_col)
         .into_iter()
         .map(|col| {
-            find_sql_col(columns, col).map(|index| {
-                row.get(index)
-                    .map(|value| sql_value_text(value))
-                    .unwrap_or(SQL_NULL)
-            })
+            find_sql_col(columns, col)
+                .map(|index| row.get(index).map(String::as_str).unwrap_or(SQL_NULL))
         })
         .collect();
     let Some(child_values) = child_values else {
@@ -23535,14 +23532,48 @@ fn sql_foreign_key_satisfied(
             let Some(parent_indices) = parent_indices else {
                 return false;
             };
+            // Keep storage classes intact and apply only the parent's affinity.
+            let key_value = |value: &str, affinity: SqlAffinity| {
+                if value == SQL_NULL {
+                    return SqlBtreeVal::Null;
+                }
+                if let Some(bytes) = sql_blob_bytes(value) {
+                    return SqlBtreeVal::Blob(bytes);
+                }
+                let text = sql_value_text(value);
+                if affinity != SqlAffinity::Text
+                    && (affinity == SqlAffinity::Numeric || !value.starts_with(SQL_TEXT_PREFIX))
+                {
+                    let numeric = if affinity == SqlAffinity::Numeric {
+                        text.trim_matches(|ch: char| ch.is_ascii_whitespace())
+                    } else {
+                        text
+                    };
+                    if let Ok(integer) = numeric.parse::<i64>() {
+                        return SqlBtreeVal::Int(integer);
+                    }
+                    if let Ok(real) = numeric.parse::<f64>()
+                        && real.is_finite()
+                    {
+                        return SqlBtreeVal::Float(real);
+                    }
+                }
+                SqlBtreeVal::Text(text.to_string())
+            };
             parent_indices.len() == child_values.len()
                 && parent.rows.iter().any(|parent_row| {
                     parent_indices
                         .iter()
                         .zip(&child_values)
                         .all(|(index, value)| {
-                            parent_row.get(*index).map(|value| sql_value_text(value))
-                                == Some(*value)
+                            let metadata = parent.metadata.get(*index).copied().unwrap_or_default();
+                            parent_row.get(*index).is_some_and(|parent_value| {
+                                sqlite_compare_index_values(
+                                    &key_value(parent_value, SqlAffinity::None),
+                                    &key_value(value, metadata.affinity),
+                                    metadata.nocase,
+                                ) == std::cmp::Ordering::Equal
+                            })
                         })
                 })
         })

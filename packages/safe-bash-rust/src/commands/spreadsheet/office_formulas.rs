@@ -1385,7 +1385,7 @@ where
                 && !right_source[bare_endpoint..]
                     .trim_start_matches(|c: char| c.is_whitespace() && (!self.xlsx || c.is_ascii()))
                     .starts_with('!');
-            let right = self.expression(prec + 1, depth + 1, stop_separator)?;
+            let mut right = self.expression(prec + 1, depth + 1, stop_separator)?;
             if self.xlsx && token == " " {
                 if matches!(right, Expr::Value(Value::Error("#NAME?"))) {
                     self.source = before;
@@ -1428,15 +1428,28 @@ where
             }
             if op == ":"
                 && !self.odf
-                && let (Expr::Ref(a), Expr::Ref(b)) = (&left, &right)
+                && let Expr::Ref(a) | Expr::Range(a, _) = &left
             {
-                let mut end = *b;
-                if inherit_sheet || !a.unknown_name && b.unknown_name {
-                    end.sheet = a.sheet;
-                    end.unknown_name = a.unknown_name;
+                // Whole R1C1 rows/columns expand to ranges. Both corners of
+                // an unqualified endpoint must inherit the source sheet.
+                let inherit = |end: &mut references::Reference| {
+                    if inherit_sheet || !a.unknown_name && end.unknown_name {
+                        end.sheet = a.sheet;
+                        end.unknown_name = a.unknown_name;
+                    }
+                };
+                match &mut right {
+                    Expr::Ref(end) => inherit(end),
+                    Expr::Range(first, last) => {
+                        inherit(first);
+                        inherit(last);
+                    }
+                    _ => {}
                 }
-                left = Expr::Range(*a, end);
-                continue;
+                if let (Expr::Ref(a), Expr::Ref(b)) = (&left, &right) {
+                    left = Expr::Range(*a, *b);
+                    continue;
+                }
             }
             left = Expr::Binary(op, Box::new(left), Box::new(right));
         }

@@ -106,3 +106,71 @@ fn address_indirect_recalculate_across_sheets_and_roundtrips() {
     book.edit(&[(1, 1, 2, "99")], LIMIT).unwrap();
     assert_eq!(book.display(0, 0, 2, LIMIT).unwrap(), "99");
 }
+
+#[test]
+fn indirect_r1c1_whole_axes_inherit_the_source_sheet() {
+    for (reference, expected) in [
+        ("Orders!R1:R2", "150"),
+        ("Orders!R2:R1", "150"),
+        ("Orders!C1:C2", "150"),
+        ("Orders!C2:C1", "150"),
+        ("'Orders'!R1:R2", "150"),
+        ("Orders!R[-4]:R[-3]", "150"),
+        ("Orders!C[-3]:C[-2]", "150"),
+        ("Orders!R1C1:R2C2", "150"),
+        ("Orders!R1:R2C2", "150"),
+        ("Orders!R1C1:R2", "150"),
+        ("Orders!R1:Sheet1!R2", "850"),
+        ("Orders!C1:Sheet1!C2", "850"),
+        ("Orders!R1:Orders!R2", "150"),
+        ("Orders!C1:Orders!C2", "150"),
+        ("R1:R2", "700"),
+        ("C1:C2", "700"),
+        ("Missing!R1:R2", "#REF!"),
+    ] {
+        let mut book = Spreadsheet::new();
+        book.add_sheet("Orders").unwrap();
+        let formula = format!("=SUM(INDIRECT(\"{reference}\",FALSE))");
+        book.edit(
+            &[
+                (1, 0, 0, "100"),
+                (1, 1, 1, "50"),
+                (0, 0, 1, "700"),
+                (0, 4, 3, &formula),
+                (0, 5, 3, "=SUM(Orders!A1:B2)"),
+            ],
+            LIMIT,
+        )
+        .unwrap();
+        for stage in 0..2 {
+            assert_eq!(
+                book.display(0, 4, 3, LIMIT).unwrap(),
+                expected,
+                "{reference}, stage {stage}"
+            );
+            assert_eq!(book.display(0, 5, 3, LIMIT).unwrap(), "150");
+            assert_eq!(book.display(0, 0, 1, LIMIT).unwrap(), "700");
+            if stage == 0 {
+                book = Spreadsheet::import_xlsx(&book.export_xlsx(LIMIT).unwrap(), LIMIT).unwrap();
+            }
+        }
+    }
+}
+
+#[test]
+fn indirect_r1c1_whole_rows_save_correct_formula_caches() {
+    let book = Spreadsheet::import_xlsx(
+        include_bytes!("fixtures/indirect-cross-sheet-whole-rows.xlsx"),
+        LIMIT,
+    )
+    .unwrap();
+    let saved = book.export_xlsx(LIMIT).unwrap();
+    let parts = crate::commands::structured::read_office_archive(&saved);
+    let report = std::str::from_utf8(&parts["xl/worksheets/sheet2.xml"]).unwrap();
+    assert_eq!(report.matches("<v>150</v>").count(), 2, "{report}");
+    assert!(report.contains("<v>700</v>"), "{report}");
+    let restored = Spreadsheet::import_xlsx(&saved, LIMIT).unwrap();
+    for (row, expected) in [(0, "700"), (2, "150"), (3, "150")] {
+        assert_eq!(restored.display(1, row, 1, LIMIT).unwrap(), expected);
+    }
+}

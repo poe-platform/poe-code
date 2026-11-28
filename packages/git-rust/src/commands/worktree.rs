@@ -768,49 +768,79 @@ pub fn commit(
     })
 }
 
-pub(crate) fn reset_guarded_worktree(
+pub(crate) fn reset_worktree(
     fs: &MemoryFs,
     dir: &str,
     gitdir: &str,
-    target: &str,
+    target: &BTreeMap<String, TreeEntry>,
     keep: bool,
 ) -> Result<(), GitError> {
-    let oid = crate::cli_history::resolve_commit(fs, gitdir, target)?;
-    let target_map = get_head_tree_map(fs, gitdir, &oid)?;
-    let head_map = get_head_tree_map(fs, gitdir, "HEAD")?;
-    let entries = GitIndexManager::acquire(fs, gitdir, |index| Ok(index.entries()))?;
-    let index_map: BTreeMap<_, _> = entries.iter().map(|e| (e.path.clone(), e)).collect();
-    let paths: BTreeSet<_> = target_map.keys().chain(head_map.keys()).chain(index_map.keys()).collect();
-    let mut changed = Vec::new();
-    let mut conflicts = Vec::new();
-    for path in paths {
-        let target = target_map.get(path).map(|e| (e.oid.as_str(), e.mode.clone()));
-        let head = head_map.get(path).map(|e| (e.oid.as_str(), e.mode.clone()));
-        let index = index_map.get(path).map(|e| (e.oid.as_str(), format!("{:o}", e.mode)));
-        if keep && index_map.get(path).is_some_and(|e| e.stages.iter().skip(1).any(Option::is_some)) {
-            conflicts.push(path.clone());
-        } else if &target != if keep { &head } else { &index } {
-            let work = compute_workdir_oid(fs, dir, gitdir, path);
-            let work = work.as_ref().map(|(oid, stat)| (oid.as_str(), format!("{:o}", crate::utils::normalize_mode(stat.mode))));
-            if work != index || (keep && index != head) {
-                conflicts.push(path.clone());
-            } else {
-                assert_no_symlink_in_leading_path(fs, dir, path)?;
-                if target.is_some() && fs.lstat(&join(&[dir, path])).is_ok_and(|s| s.is_directory()) {
-                    conflicts.push(path.clone());
-                }
-                changed.push(path.clone());
+    let head = get_head_tree_map(fs, gitdir, "HEAD")?;
+    let changed = GitIndexManager::acquire(fs, gitdir, |index| {
+        let unmerged = index.unmerged_paths();
+        if keep && !unmerged.is_empty() {
+            return Err(GitError::checkout_conflict(unmerged));
+        }
+        let entries = index.entries_map();
+        let paths: BTreeSet<_> = entries.keys().chain(head.keys()).chain(target.keys()).collect();
+        let mut changed = Vec::new();
+        for path in paths {
+            let staged = entries.get(path);
+            let previous = head.get(path);
+            let next = target.get(path);
+            let staged_value = staged.map(|entry| (entry.oid.as_str(), format!("{:06o}", entry.mode)));
+            let previous_value = previous.map(|entry| (entry.oid.as_str(), entry.mode.clone()));
+            let next_value = next.map(|entry| (entry.oid.as_str(), entry.mode.clone()));
+            let conflicted = unmerged.contains(path);
+            if !conflicted && (staged_value == next_value || (keep && previous_value == next_value)) {
+                continue;
             }
+            let working = compute_workdir_oid(fs, dir, gitdir, path);
+            let working_value = working.as_ref().map(|(oid, stat)|
+                (oid.as_str(), format!("{:06o}", crate::utils::normalize_mode(stat.mode))));
+            let full = join(&[dir, path]);
+            let gitlink = next.or(previous).is_some_and(|entry| entry.mode == "160000");
+            if (keep && staged_value != previous_value)
+                || (!conflicted && working_value.is_some() && working_value != staged_value)
+                || (!gitlink && fs.lstat(&full).is_ok_and(|stat| stat.is_directory())) {
+                return Err(GitError::checkout_conflict(vec![path.clone()]));
+            }
+            assert_no_symlink_in_leading_path(fs, dir, path)?;
+            if next.is_some() {
+                let mut parent = path.as_str();
+                while let Some((prefix, _)) = parent.rsplit_once('/') {
+                    if fs.lstat(&join(&[dir, prefix])).is_ok_and(|stat| !stat.is_directory())
+                        && !(entries.contains_key(prefix) && !target.contains_key(prefix)) {
+                        return Err(GitError::checkout_conflict(vec![prefix.to_string()]));
+                    }
+                    parent = prefix;
+                }
+            }
+            // Load every blob before changing any working file.
+            let blob = next.filter(|entry| entry.mode != "160000")
+                .map(|entry| read_blob(fs, gitdir, &entry.oid, None).map(|result| result.blob))
+                .transpose()?;
+            changed.push((path.clone(), blob));
+        }
+        Ok(changed)
+    })?;
+    for (path, _) in &changed {
+        if !fs.lstat(&join(&[dir, path])).is_ok_and(|stat| stat.is_directory()) {
+            let _ = fs.unlink(&join(&[dir, path]));
         }
     }
-    if !conflicts.is_empty() {
-        return Err(GitError::checkout_conflict(conflicts));
-    }
-    // Preflight the whole reset before changing any worktree or index entry.
-    checkout(fs, dir, Some(gitdir), Some(&oid), Some(&changed), None, false, true, false, true, false)?;
-    for path in changed {
-        if !target_map.contains_key(&path) {
-            let _ = fs.unlink(&join(&[dir, &path]));
+    for (path, blob) in changed {
+        let Some(entry) = target.get(&path) else { continue; };
+        let full = join(&[dir, &path]);
+        if entry.mode == "160000" {
+            let _ = fs.mkdir(&full);
+        } else if entry.mode == "120000" {
+            fs.writelink(&full, blob.as_ref().unwrap())
+                .map_err(|error| GitError::internal(&error.message))?;
+        } else {
+            let mode = u32::from_str_radix(&entry.mode, 8)
+                .map_err(|_| GitError::internal("invalid tree mode"))?;
+            fs.write_with_mode(&full, blob.as_ref().unwrap(), mode);
         }
     }
     Ok(())

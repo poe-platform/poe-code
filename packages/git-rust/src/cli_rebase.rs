@@ -22,12 +22,12 @@ pub(crate) fn run(
         }
         if abort {
             let original = fs.read_str(&key("orig-head")).unwrap_or_default();
-            crate::cli::reset_repository(fs, root, gitdir, original.trim(), true, false)?;
+            crate::cli::reset_repository(fs, root, gitdir, original.trim(), crate::cli::ResetMode::Hard)?;
             finish(fs, gitdir, &state)?;
             return Ok(String::new());
         }
         if skip {
-            crate::cli::reset_repository(fs, root, gitdir, "HEAD", true, false)?;
+            crate::cli::reset_repository(fs, root, gitdir, "HEAD", crate::cli::ResetMode::Hard)?;
         } else {
             let oid = fs
                 .read_str(&key("current"))
@@ -153,7 +153,7 @@ pub(crate) fn run(
         fs.write_str(&join(&[gitdir, "ORIG_HEAD"]), &format!("{original}\n"));
         // Keep the branch untouched until every commit has been replayed.
         fs.write_str(&join(&[gitdir, "HEAD"]), &format!("{original}\n"));
-        crate::cli::reset_repository(fs, root, gitdir, &onto_oid, true, false)?;
+        crate::cli::reset_repository(fs, root, gitdir, &onto_oid, crate::cli::ResetMode::Hard)?;
     }
     let todo = fs.read_str(&key("todo")).unwrap_or_default();
     let commits: Vec<_> = todo.lines().filter(|line| !line.is_empty()).collect();

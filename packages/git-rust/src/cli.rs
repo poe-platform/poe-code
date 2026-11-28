@@ -565,10 +565,23 @@ pub fn execute_git_cli_with_input(
             CliResult::ok("")
         }
         "reset" => {
-            if sub_args.iter().filter(|a| matches!(**a, "--hard" | "--soft" | "--mixed" | "--keep" | "--merge")).count() > 1 {
-                return CliResult::err(128, "fatal: Cannot do multiple reset modes.\n");
-            }
             let separator = sub_args.iter().position(|a| *a == "--");
+            let mut selected_mode = None;
+            for arg in &sub_args[..separator.unwrap_or(sub_args.len())] {
+                let mode = match *arg {
+                    "--hard" => ResetMode::Hard,
+                    "--soft" => ResetMode::Soft,
+                    "--mixed" => ResetMode::Mixed,
+                    "--keep" => ResetMode::Keep,
+                    "--merge" => ResetMode::Merge,
+                    _ => continue,
+                };
+                if selected_mode.is_some_and(|previous| previous != mode) {
+                    return CliResult::err(129, "error: incompatible reset modes\n");
+                }
+                selected_mode = Some(mode);
+            }
+            let mode = selected_mode.unwrap_or(ResetMode::Mixed);
             let target = positionals
                 .first()
                 .copied()
@@ -576,9 +589,7 @@ pub fn execute_git_cli_with_input(
             if target.is_none()
                 && !positionals.is_empty()
                 && separator.is_none()
-                && sub_args
-                    .iter()
-                    .any(|a| matches!(*a, "--hard" | "--soft" | "--mixed" | "--keep" | "--merge"))
+                && selected_mode.is_some()
             {
                 return CliResult::err(
                     128,
@@ -600,10 +611,10 @@ pub fn execute_git_cli_with_input(
                     .map(|p| repository_path(&repo_root, &effective_cwd, p))
                     .collect()
             };
+            if !paths.is_empty() && mode != ResetMode::Mixed {
+                return CliResult::err(128, "fatal: cannot do this reset with paths\n");
+            }
             let result = if !paths.is_empty() {
-                if sub_args.iter().any(|a| matches!(*a, "--keep" | "--merge")) {
-                    return CliResult::err(128, "fatal: Cannot do guarded reset with paths.\n");
-                }
                 let files: std::collections::BTreeSet<_> = list_files(fs, &gitdir, None)
                     .unwrap_or_default()
                     .into_iter()
@@ -620,20 +631,12 @@ pub fn execute_git_cli_with_input(
                     })
                     .try_for_each(|p| reset_index(fs, Some(&repo_root), &gitdir, &p, target))
             } else {
-                if sub_args.iter().any(|a| matches!(*a, "--keep" | "--merge"))
-                    && let Err(e) = crate::commands::worktree::reset_guarded_worktree(
-                        fs, &repo_root, &gitdir, target.unwrap_or("HEAD"),
-                        sub_args.contains(&"--keep"),
-                    ) {
-                        return CliResult::err(128, format!("fatal: {}\n", e.message));
-                }
                 reset_repository(
                     fs,
                     &repo_root,
                     &gitdir,
                     target.unwrap_or("HEAD"),
-                    sub_args.contains(&"--hard"),
-                    sub_args.contains(&"--soft"),
+                    mode,
                 )
             };
             match result {
@@ -5359,16 +5362,24 @@ pub(crate) fn repository_path(root: &str, cwd: &str, path: &str) -> String {
     }
 }
 
+#[derive(Clone, Copy, PartialEq, Eq)]
+pub(crate) enum ResetMode {
+    Hard,
+    Soft,
+    Mixed,
+    Keep,
+    Merge,
+}
+
 pub(crate) fn reset_repository(
     fs: &MemoryFs,
     root: &str,
     gitdir: &str,
     target: &str,
-    hard: bool,
-    soft: bool,
+    mode: ResetMode,
 ) -> Result<(), crate::GitError> {
     let oid = crate::cli_history::resolve_commit(fs, gitdir, target)?;
-    if hard {
+    if mode == ResetMode::Hard {
         let tracked = list_files(fs, gitdir, None)?;
         let target_files = list_files(fs, gitdir, Some(&oid))?;
         checkout(
@@ -5389,9 +5400,12 @@ pub(crate) fn reset_repository(
                 let _ = fs.unlink(&join(&[root, &path]));
             }
         }
-    } else if !soft {
+    } else if mode != ResetMode::Soft {
         let mut tree = std::collections::BTreeMap::new();
         crate::commands::worktree::collect_tree_map(fs, gitdir, &oid, "", &mut tree)?;
+        if matches!(mode, ResetMode::Keep | ResetMode::Merge) {
+            crate::commands::worktree::reset_worktree(fs, root, gitdir, &tree, mode == ResetMode::Keep)?;
+        }
         crate::GitIndexManager::acquire(fs, gitdir, |index| {
             index.clear();
             for (path, entry) in tree {

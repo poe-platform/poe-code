@@ -32,6 +32,8 @@ nested delta reads. Invalid UTF-8 or duplicate tree names are rejected instead
 of being silently changed. These codecs do not provide HTTP routing, storage
 transactions, or authorization; an embedding server supplies those policies.
 
+`git reset --keep` and `git reset --merge` check local changes before moving HEAD or replacing the index. Both preserve unrelated unstaged edits; `--keep` also refuses overlapping staged changes. A refused reset leaves repository and working files unchanged.
+
 Branch deletion refuses the checked-out branch. Use `branch -d` for merged branches or `branch -D` to delete an unmerged branch.
 
 ## Using `git-rust` as Your Local `git` CLI

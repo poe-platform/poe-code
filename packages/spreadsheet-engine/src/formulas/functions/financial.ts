@@ -197,10 +197,10 @@ export const financialFunctions: Readonly<Record<string, FunctionImplementation>
       if (value.kind === "boolean" || date.kind === "boolean") return error("#VALUE!");
       if (value.kind === "blank" || date.kind === "blank") continue;
       const x = numeric(value), d = numeric(date); if (x === undefined || d === undefined) return error("#VALUE!");
-      xs.push(x); dates.push(d);
+      xs.push(x); dates.push(name === "XNPV" ? Math.trunc(d) : d);
     }
     if (!xs.length) return error(name === "XIRR" ? "#VALUE!" : "#NUM!");
-    const f = (r: number) => { let total = 0; for (let i = 0; i < xs.length; i++) { h.tick(); const d = dates[i]! - dates[0]!; if (name === "XIRR" && d < 0) return NaN; total += xs[i]! / growth(r, d / 365); } return total; };
+    const f = (r: number) => { let total = 0; for (let i = 0; i < xs.length; i++) { h.tick(); const d = dates[i]! - dates[0]!; if (d < 0) return NaN; total += xs[i]! / growth(r, d / 365); } return total; };
     let result: number;
     if (name === "XNPV") result = f(numberArg(a, 0, h));
     else {

@@ -72,11 +72,8 @@ export async function flattenRetainedAnnotations(document: PdfRetainedDocument, 
             const record = new Uint8Array(8); new DataView(record.buffer).setFloat64(0, itemIndex);
             await survivorStorage.write(survivorStorage.allocate(8), record); survivors++; continue;
           }
-          const flagsNode = (await document.lookup(dictGet(annotation.value, "F")))?.value;
-          if (flagsNode?.kind === "number") {
-            const flags = flagsNode.value;
-            if ((flags & 3) !== 0 || (mode === "print" && (flags & 4) === 0) || (mode === "screen" && (flags & 32) !== 0)) continue;
-          }
+          const flags = await number(dictGet(annotation.value, "F"), 0);
+          if ((flags & 3) !== 0 || (mode === "print" && (flags & 4) === 0) || (mode === "screen" && (flags & 32) !== 0)) continue;
           const rect = await array(dictGet(annotation.value, "Rect"));
           const rx0 = await number(rect?.items[0], 72), ry0 = await number(rect?.items[1], 72);
           const rx1 = await number(rect?.items[2], rx0 + 50), ry1 = await number(rect?.items[3], ry0 + 20);

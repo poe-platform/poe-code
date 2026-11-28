@@ -138,17 +138,16 @@ impl<'a> LayerState<'a> {
                     keep.push(item);
                     continue;
                 }
-                if let Some(f) = get(&d, b"F")
+                let f = get(&d, b"F")
                     .and_then(|v| o.lookup_value(v))
                     .and_then(|(_, v)| v.number())
+                    .unwrap_or(0.);
+                let f = f.trunc().rem_euclid(4294967296.) as u32;
+                if f & 3 != 0
+                    || (mode == "print" && f & 4 == 0)
+                    || (mode == "screen" && f & 32 != 0)
                 {
-                    let f = f.trunc().rem_euclid(4294967296.) as u32;
-                    if f & 3 != 0
-                        || (mode == "print" && f & 4 == 0)
-                        || (mode == "screen" && f & 32 != 0)
-                    {
-                        continue;
-                    }
+                    continue;
                 }
                 let r = array(o, get(&d, b"Rect"));
                 let coord = |i: usize, n: f64| r.get(i).copied().flatten().unwrap_or(n);

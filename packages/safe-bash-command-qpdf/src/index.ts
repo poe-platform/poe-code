@@ -1931,17 +1931,14 @@ function* executeQpdfCli(
           survivingAnnots.push(item);
           continue;
         }
-        const flagsNode = asNumber(workingDoc.cos.resolve(dictGet(annotDict, "F")));
-        if (flagsNode !== undefined) {
-          const flags = flagsNode.value;
-          const isInvisibleOrHidden = (flags & 1) !== 0 || (flags & 2) !== 0;
-          if (isInvisibleOrHidden) continue;
-          if (flattenAnnotations === "print" && (flags & 4) === 0) {
-            continue;
-          }
-          if (flattenAnnotations === "screen" && (flags & 32) !== 0) {
-            continue;
-          }
+        const flags = asNumber(workingDoc.cos.resolve(dictGet(annotDict, "F")))?.value ?? 0;
+        const isInvisibleOrHidden = (flags & 1) !== 0 || (flags & 2) !== 0;
+        if (isInvisibleOrHidden) continue;
+        if (flattenAnnotations === "print" && (flags & 4) === 0) {
+          continue;
+        }
+        if (flattenAnnotations === "screen" && (flags & 32) !== 0) {
+          continue;
         }
         const rectArr = asArray(workingDoc.cos.resolve(dictGet(annotDict, "Rect")));
         const rx0 = asNumber(workingDoc.cos.resolve(rectArr?.items[0]))?.value ?? 72;

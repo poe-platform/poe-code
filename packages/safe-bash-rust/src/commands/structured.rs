@@ -24309,8 +24309,9 @@ fn exec_sql_insert(
             continue;
         }
         for chk in &chk_clone {
-            if !eval_sql_where(chk, &t_cols, &tables[&tname].metadata, &row, tables)
+            if eval_sql_predicate(chk, &t_cols, &tables[&tname].metadata, &row, tables)
                 .inspect_err(|_| *tables = stmt_snap.clone())?
+                == Some(false)
             {
                 *tables = stmt_snap;
                 return Err(format!("Error: CHECK constraint failed: {chk}\n"));
@@ -24792,8 +24793,9 @@ fn exec_sql_update(
             continue 'rows;
         }
         for check in &checks {
-            if !eval_sql_where(check, &t_cols, &tables[&tname].metadata, &ur, tables)
+            if eval_sql_predicate(check, &t_cols, &tables[&tname].metadata, &ur, tables)
                 .inspect_err(|_| *tables = tables_snap.clone())?
+                == Some(false)
             {
                 if is_or_ignore {
                     continue 'rows;
@@ -30769,9 +30771,19 @@ fn eval_sql_where(
     row: &[String],
     tables: &BTreeMap<String, SqlTable>,
 ) -> Result<bool, String> {
+    Ok(eval_sql_predicate(clause, columns, metadata, row, tables)? == Some(true))
+}
+
+fn eval_sql_predicate(
+    clause: &str,
+    columns: &[String],
+    metadata: &[SqlColumnMetadata],
+    row: &[String],
+    tables: &BTreeMap<String, SqlTable>,
+) -> Result<Option<bool>, String> {
     let trimmed = clause.trim();
     if trimmed.starts_with('(') && find_matching_paren(trimmed) == Some(trimmed.len() - 1) {
-        return eval_sql_where(
+        return eval_sql_predicate(
             &trimmed[1..trimmed.len() - 1],
             columns,
             metadata,
@@ -30783,10 +30795,16 @@ fn eval_sql_where(
 
     // Top-level OR (lower precedence than AND)
     if let Some(or_p) = find_top_sql_bool_kw(&upper, " OR ") {
-        return Ok(
-            eval_sql_where(&trimmed[..or_p], columns, metadata, row, tables)?
-                || eval_sql_where(&trimmed[or_p + 4..], columns, metadata, row, tables)?,
-        );
+        let left = eval_sql_predicate(&trimmed[..or_p], columns, metadata, row, tables)?;
+        if left == Some(true) {
+            return Ok(left);
+        }
+        let right = eval_sql_predicate(&trimmed[or_p + 4..], columns, metadata, row, tables)?;
+        return Ok(match (left, right) {
+            (_, Some(true)) => Some(true),
+            (Some(false), Some(false)) => Some(false),
+            _ => None,
+        });
     }
 
     // Top-level AND (skipping the AND of BETWEEN ... AND ...)
@@ -30804,10 +30822,16 @@ fn eval_sql_where(
                 scan_from = and_p + 5;
                 continue;
             }
-            return Ok(
-                eval_sql_where(&trimmed[..and_p], columns, metadata, row, tables)?
-                    && eval_sql_where(&trimmed[and_p + 5..], columns, metadata, row, tables)?,
-            );
+            let left = eval_sql_predicate(&trimmed[..and_p], columns, metadata, row, tables)?;
+            if left == Some(false) {
+                return Ok(left);
+            }
+            let right = eval_sql_predicate(&trimmed[and_p + 5..], columns, metadata, row, tables)?;
+            return Ok(match (left, right) {
+                (_, Some(false)) => Some(false),
+                (Some(true), Some(true)) => Some(true),
+                _ => None,
+            });
         }
     }
 
@@ -30828,7 +30852,7 @@ fn eval_sql_where(
                         columns,
                         metadata,
                     ) != std::cmp::Ordering::Greater;
-            return Ok(!inside);
+            return Ok(Some(!inside));
         }
     }
 
@@ -30840,7 +30864,7 @@ fn eval_sql_where(
             let lv = eval_sql_row_expr(lhs, columns, row, tables)?;
             let low = eval_sql_row_expr(rest_b[..and_p].trim(), columns, row, tables)?;
             let high = eval_sql_row_expr(rest_b[and_p + 5..].trim(), columns, row, tables)?;
-            return Ok(
+            return Ok(Some(
                 compare_sql_values((lhs, &lv), (&rest_b[..and_p], &low), columns, metadata)
                     != std::cmp::Ordering::Less
                     && compare_sql_values(
@@ -30849,18 +30873,14 @@ fn eval_sql_where(
                         columns,
                         metadata,
                     ) != std::cmp::Ordering::Greater,
-            );
+            ));
         }
     }
 
-    if upper.starts_with("NOT EXISTS") {
-        return Ok(!eval_sql_where(
-            &trimmed[4..],
-            columns,
-            metadata,
-            row,
-            tables,
-        )?);
+    if upper.starts_with("NOT ") {
+        return Ok(
+            eval_sql_predicate(&trimmed[4..], columns, metadata, row, tables)?.map(|value| !value),
+        );
     }
 
     if upper.starts_with("EXISTS") {
@@ -30882,7 +30902,7 @@ fn eval_sql_where(
                 false,
                 "|",
             )?;
-            return Ok(!res.trim().is_empty());
+            return Ok(Some(!res.trim().is_empty()));
         }
     }
 
@@ -30908,25 +30928,25 @@ fn eval_sql_where(
                     "|",
                     SQL_NULL,
                 )?;
-                return Ok(!res
-                    .lines()
-                    .any(|value| lv == SQL_NULL || value == SQL_NULL || value.trim() == lv));
+                return Ok(Some(!res.lines().any(|value| {
+                    lv == SQL_NULL || value == SQL_NULL || value.trim() == lv
+                })));
             }
             if inner.is_empty() {
-                return Ok(true);
+                return Ok(Some(true));
             }
             // A NULL operand or candidate makes an unmatched NOT IN unknown,
             // which does not qualify a row for WHERE.
             if lv == SQL_NULL {
-                return Ok(false);
+                return Ok(Some(false));
             }
             for item in split_top_level_comma(inner) {
                 let value = eval_sql_row_expr(item, columns, row, tables)?;
                 if value == SQL_NULL || value == lv {
-                    return Ok(false);
+                    return Ok(Some(false));
                 }
             }
-            return Ok(true);
+            return Ok(Some(true));
         }
     }
 
@@ -30950,25 +30970,25 @@ fn eval_sql_where(
                     false,
                     "|",
                 )?;
-                return Ok(res.lines().any(|l| l.trim() == lv));
+                return Ok(Some(res.lines().any(|l| l.trim() == lv)));
             }
             let items: Vec<String> = split_top_level_comma(inner)
                 .into_iter()
                 .map(|it| eval_sql_row_expr(it, columns, row, tables))
                 .collect::<Result<_, String>>()?;
-            return Ok(items.contains(&lv));
+            return Ok(Some(items.contains(&lv)));
         }
     }
 
     if upper.ends_with(" IS NOT NULL") {
         let lhs = trimmed[..trimmed.len() - 12].trim();
         let v = eval_sql_row_expr(lhs, columns, row, tables)?;
-        return Ok(v != SQL_NULL);
+        return Ok(Some(v != SQL_NULL));
     }
     if upper.ends_with(" IS NULL") {
         let lhs = trimmed[..trimmed.len() - 8].trim();
         let v = eval_sql_row_expr(lhs, columns, row, tables)?;
-        return Ok(v == SQL_NULL);
+        return Ok(Some(v == SQL_NULL));
     }
 
     if let Some((position, keyword, negate)) = [(" NOT LIKE ", true), (" LIKE ", false)]
@@ -30985,36 +31005,38 @@ fn eval_sql_where(
                 let mut chars = escape.chars();
                 let first = chars.next();
                 if escape == SQL_NULL || first.is_none() || chars.next().is_some() {
-                    return Ok(false);
+                    return Ok(Some(false));
                 }
                 (&rhs[..ep], first)
             } else {
                 (rhs, None)
             };
         let pattern = eval_sql_row_expr(pattern, columns, row, tables)?;
-        return Ok(value != SQL_NULL
-            && pattern != SQL_NULL
-            && (sql_like_match(&value, &pattern, escape) != negate));
+        return Ok(Some(
+            value != SQL_NULL
+                && pattern != SQL_NULL
+                && (sql_like_match(&value, &pattern, escape) != negate),
+        ));
     }
     if let Some(ngp) = find_top_sql_bool_kw(&upper, " NOT GLOB ") {
         let lv = eval_sql_row_expr(&trimmed[..ngp], columns, row, tables)?;
         let pat = eval_sql_row_expr(&trimmed[ngp + 10..], columns, row, tables)?;
-        return Ok(!sql_wildcard_match(
+        return Ok(Some(!sql_wildcard_match(
             lv.as_bytes(),
             pat.as_bytes(),
             b'*',
             b'?',
-        ));
+        )));
     }
     if let Some(gp) = find_top_sql_bool_kw(&upper, " GLOB ") {
         let lv = eval_sql_row_expr(&trimmed[..gp], columns, row, tables)?;
         let pat = eval_sql_row_expr(&trimmed[gp + 6..], columns, row, tables)?;
-        return Ok(sql_wildcard_match(
+        return Ok(Some(sql_wildcard_match(
             lv.as_bytes(),
             pat.as_bytes(),
             b'*',
             b'?',
-        ));
+        )));
     }
     if let Some(mp) = find_top_sql_bool_kw(&upper, " MATCH ") {
         let lhs_name = trimmed[..mp].trim();
@@ -31053,18 +31075,18 @@ fn eval_sql_where(
                     }
                 })
         };
-        return Ok(pat.split(" OR ").any(matches_all));
+        return Ok(Some(pat.split(" OR ").any(matches_all)));
     }
     if let Some(rp) = find_top_sql_bool_kw(&upper, " REGEXP ") {
         let lv = eval_sql_row_expr(&trimmed[..rp], columns, row, tables)?;
         let pat = eval_sql_row_expr(&trimmed[rp + 8..], columns, row, tables)?;
         if let Some(rest) = pat.strip_prefix('^') {
-            return Ok(lv.starts_with(rest));
+            return Ok(Some(lv.starts_with(rest)));
         }
         if let Some(rest) = pat.strip_suffix('$') {
-            return Ok(lv.ends_with(rest));
+            return Ok(Some(lv.ends_with(rest)));
         }
-        return Ok(lv.contains(&pat));
+        return Ok(Some(lv.contains(&pat)));
     }
 
     for op in ["!=", "<>", ">=", "<=", "=", ">", "<"] {
@@ -31072,10 +31094,10 @@ fn eval_sql_where(
             let lv = eval_sql_row_expr(lhs.trim(), columns, row, tables)?;
             let rv = eval_sql_row_expr(rhs.trim(), columns, row, tables)?;
             if lv == SQL_NULL || rv == SQL_NULL {
-                return Ok(false);
+                return Ok(None);
             }
             let ord = compare_sql_values((lhs, &lv), (rhs, &rv), columns, metadata);
-            return Ok(match op {
+            return Ok(Some(match op {
                 "=" => ord == std::cmp::Ordering::Equal,
                 "!=" | "<>" => ord != std::cmp::Ordering::Equal,
                 ">=" => ord != std::cmp::Ordering::Less,
@@ -31083,18 +31105,23 @@ fn eval_sql_where(
                 ">" => ord == std::cmp::Ordering::Greater,
                 "<" => ord == std::cmp::Ordering::Less,
                 _ => false,
-            });
+            }));
         }
     }
     if trimmed.is_empty() {
-        return Ok(true);
+        return Ok(Some(true));
     }
     let v = eval_sql_row_expr(trimmed, columns, row, tables)?;
-    Ok(!v.is_empty()
-        && v != "0"
-        && !v.eq_ignore_ascii_case("false")
-        && v != SQL_NULL
-        && v.parse::<f64>().map(|n| n != 0.0).unwrap_or(true))
+    if v == SQL_NULL {
+        return Ok(None);
+    }
+    Ok(Some(
+        !v.is_empty()
+            && v != "0"
+            && !v.eq_ignore_ascii_case("false")
+            && v != SQL_NULL
+            && v.parse::<f64>().map(|n| n != 0.0).unwrap_or(true),
+    ))
 }
 
 fn cmd_csvsort(args: &[String], stdin: &str, cwd: &str, fs: &dyn SafeBashFs) -> BuiltinOutcome {

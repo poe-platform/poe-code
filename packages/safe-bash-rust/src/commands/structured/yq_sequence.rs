@@ -371,6 +371,23 @@ fn evaluate(
         }
         return Ok(ControlFlow::Continue(()));
     }
+    if let Ok(value) = super::parse_single_json_strict(expression)
+        && !matches!(value, JVal::Array(_) | JVal::Object(_))
+    {
+        for _ in 0..inputs.len().max(1) {
+            if emit(Candidate {
+                value: Rc::new(value.clone()),
+                document: None,
+                root: false,
+                origin: 0,
+            })?
+            .is_break()
+            {
+                return Ok(ControlFlow::Break(()));
+            }
+        }
+        return Ok(ControlFlow::Continue(()));
+    }
     if let Some(variable) = expression.strip_prefix('$') {
         let end = variable
             .find(|c: char| c != '_' && !c.is_ascii_alphanumeric())

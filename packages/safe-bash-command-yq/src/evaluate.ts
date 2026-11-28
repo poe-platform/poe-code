@@ -625,10 +625,13 @@ export class Evaluator {
     }
     if (expression.kind === "identity") return inputs;
     if (expression.kind === "group") return next(expression.body);
-    if (expression.kind === "literal") return inputs.map(input => {
+    if (expression.kind === "literal") return Array.from({length: Math.max(1, inputs.length)}, () => {
       const node = scalar(yaml, this.work, expression.value, typeof expression.value === "number");
       if (yaml.isScalar(node) && expression.source !== undefined) node.source = expression.source;
-      return { ...this.child(node, input), outputOrigin: { fileIndex: 0, documentIndex: 0 } };
+      this.work.node();
+      return {node, isDerived: true, document: {
+        doc: new yaml.Document(node), filename: "", fileIndex: 0, documentIndex: 0, format: "yaml",
+      }, outputOrigin: {fileIndex: 0, documentIndex: 0}};
     });
     if (expression.kind === "interpolate") {
       const output: Candidate[] = [];

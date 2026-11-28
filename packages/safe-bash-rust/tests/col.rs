@@ -21,6 +21,8 @@ fn col_handles_overstrikes_tabs_and_reverse_feeds() {
         ("-h -x", "a\\tZ\\n", "a       Z\n"),
         ("-p", "a\\001b\\n", "a\u{1}b\n"),
         ("", "a\\001b\\n", "ab\n"),
+        ("", "a\\000b\\n", "ab\n"),
+        ("-p", "a\\000b\\n", "a\0b\n"),
     ] {
         let (mut shell, _) = Shell::with_memory_fs();
         let result = shell

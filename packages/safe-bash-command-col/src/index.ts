@@ -46,7 +46,7 @@ export function createColCommand(options: ColCommandsOptions = {}): CommandDefin
         if (character === "\t") { column += 8 - column % 8; continue; }
         if (character === " ") { column++; continue; }
         const width = portableWidth(character.codePointAt(0)!);
-        if (width < 0 && !parsed.flags.has("p")) continue;
+        if ((width < 0 || character === "\0") && !parsed.flags.has("p")) continue;
         session.check(column + 1, limits.maxRecordBytes, "column");
         retained += encoder.encode(character).length;
         session.check(retained, limits.maxRecordBytes, "record");

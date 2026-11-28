@@ -32,6 +32,8 @@ for (const [args, input, expected] of [
   [["--no-backspaces", "--spaces"], "a\ta\bX\n", "a       X\n"],
   [["-x", "-h"], "a\tZ\n", "a\tZ\n"],
   [["-p"], "a\x01b\n", "a\x01b\n"],
+  [[], "a\0b\n", "ab\n"],
+  [["-p"], "a\0b\n", "a\0b\n"],
 ] as const) test(`col ${JSON.stringify(args)} ${JSON.stringify(input)}`, async () => {
   assert.deepEqual(await run([...args], input), { exitCode: 0, stdout: expected, stderr: "" });
 });

@@ -11,6 +11,8 @@ test("Rust col resolves overstrikes and reverse feeds without a bridge", async (
       ["printf 'a\\nb\\0337c\\n' | col -bx", "ac\nb\n"],
       ["printf 'a\\0337b\\n' | col -bx", " b\na\n"],
       ["printf '界\\tZ\\n' | col -x", "界      Z\n"],
+      ["printf 'a\\000b\\n' | col -x", "ab\n"],
+      ["printf 'a\\000b\\n' | col -xp", "a\0b\n"],
     ]) {
       const result = await shell.exec(script);
       assert.deepEqual([result.exitCode, result.stdout, result.stderr], [0, stdout, ""]);

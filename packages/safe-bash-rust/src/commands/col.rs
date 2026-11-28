@@ -126,7 +126,7 @@ pub(super) fn run(
                 }
                 _ => {}
             }
-            let control = character != '\0' && character.is_control();
+            let control = character.is_control();
             if control && !pass {
                 continue;
             }

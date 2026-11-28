@@ -56,6 +56,7 @@ struct Header<'a> {
     id: u64,
     kind: u64,
     default_ns: u64,
+    codec_delay_ns: u64,
     default: bool,
     codec: String,
     private: &'a [u8],
@@ -73,6 +74,7 @@ impl<'a> Header<'a> {
             id,
             kind: 1,
             default_ns: 0,
+            codec_delay_ns: 0,
             default: true,
             codec: "V_MPEG4/ISO/AVC".into(),
             private: &[],
@@ -89,6 +91,7 @@ impl<'a> Header<'a> {
                 0xd7 => h.id = uint(b),
                 0x83 => h.kind = uint(b),
                 0x23e383 => h.default_ns = uint(b),
+                0x56aa => h.codec_delay_ns = uint(b),
                 0x88 => h.default = uint(b) != 0,
                 0x86 => h.codec = string(b),
                 0x63a2 => h.private = b,
@@ -365,6 +368,7 @@ impl<'a> Movie<'a> {
 }
 pub(super) struct Track<'a> {
     pub default: bool,
+    pub codec_delay_ns: u64,
     channel_layout: Option<&'static str>,
     pub field_order: Option<&'static str>,
     pub codec_id: String,
@@ -534,6 +538,7 @@ pub(super) fn parse(bytes: &[u8], limit: usize) -> Result<Document<'_>, &'static
             });
         let mut t = Track {
             default: h.default,
+            codec_delay_ns: h.codec_delay_ns,
             channel_layout,
             field_order: h.field_order,
             sample_rate: match codec {

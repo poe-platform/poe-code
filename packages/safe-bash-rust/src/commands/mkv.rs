@@ -161,6 +161,12 @@ pub(super) fn write(
                 _ => b"S_TEXT/UTF8",
             };
             w.element(0x86, codec)?;
+            if !audio.clear_samples
+                && let Some(original) = original
+                && original.codec_delay_ns != 0
+            {
+                w.uint(0x56aa, original.codec_delay_ns)?;
+            }
             if codec == b"S_TEXT/ASS" {
                 w.element(0x63a2, entry.get(8..).unwrap_or_default())?;
             }

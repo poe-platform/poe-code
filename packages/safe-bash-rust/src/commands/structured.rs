@@ -30228,6 +30228,30 @@ fn eval_sql_row_value(
         }
         return Ok("0".to_string());
     }
+    if (upper.starts_with("DATETIME(") || upper.starts_with("UNIXEPOCH(")) && s.ends_with(')') {
+        let unixepoch = upper.starts_with("UNIXEPOCH(");
+        let start = if unixepoch { 10 } else { 9 };
+        let args = split_top_level_comma(&s[start..s.len() - 1])
+            .into_iter()
+            .map(|arg| eval_sql_row_expr(arg, cols, row, tables))
+            .collect::<Result<Vec<_>, _>>()?;
+        let Some(base) = args.first() else {
+            return Ok(SQL_NULL.to_string());
+        };
+        if args.iter().any(|arg| arg == SQL_NULL) {
+            return Ok(SQL_NULL.to_string());
+        }
+        let modifiers: Vec<_> = args[1..].iter().map(String::as_str).collect();
+        let Some((y, m, d, hh, mm, ss)) = apply_sql_datetime_modifiers(base, &modifiers) else {
+            return Ok(SQL_NULL.to_string());
+        };
+        return Ok(if unixepoch {
+            let days = super::coreutils::days_from_civil(y.into(), m.into(), d.into());
+            (days * 86400 + i64::from(hh * 3600 + mm * 60 + ss)).to_string()
+        } else {
+            format!("{SQL_TEXT_PREFIX}{y:04}-{m:02}-{d:02} {hh:02}:{mm:02}:{ss:02}")
+        });
+    }
     if upper.starts_with("JULIANDAY(") && s.ends_with(')') {
         let args = split_top_level_comma(&s[10..s.len() - 1]);
         let Some(base) = args.first() else {

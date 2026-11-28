@@ -11,7 +11,7 @@ shell.use(gitCommands());
 await shell.exec('git init -b main; git add .; git commit -m "Initial commit"');
 ```
 
-`git archive HEAD report` exports only the committed report; directory and wildcard selections are supported, and unmatched paths fail before archive bytes are written. `git clean -f -e invoice.txt` preserves the excluded file while removing other untracked files; `--exclude` and repeated exclusion patterns are also supported.
+`git archive HEAD report` exports only the committed report; directory and wildcard selections are supported, and unmatched paths fail before archive bytes are written. `git clean -f -e invoice.txt` preserves the excluded file while removing other untracked files; `--exclude` and repeated exclusion patterns are also supported. `git apply` validates every file before changing the worktree, so a rejected multi-file patch leaves all files unchanged.
 
 | Commands | Purpose |
 | --- | --- |

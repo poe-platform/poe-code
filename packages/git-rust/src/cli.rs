@@ -5697,6 +5697,7 @@ fn apply_unified_patch(
         None
     };
     let mut index_changes = Vec::new();
+    let mut changes = std::collections::BTreeMap::<String, Option<String>>::new();
     let mut paths = std::collections::BTreeSet::new();
     let mut old_path: Option<String> = None;
     let mut new_path: Option<String> = None;
@@ -5784,7 +5785,7 @@ fn apply_unified_patch(
             }
             bytes.map(|bytes| String::from_utf8_lossy(&bytes).into_owned())
         } else {
-            fs.read_str(&full_path)
+            changes.get(&full_path).cloned().unwrap_or_else(|| fs.read_str(&full_path))
         };
         let mut lines: Vec<String> = body
             .map(|s| s.lines().map(ToString::to_string).collect())
@@ -5847,7 +5848,7 @@ fn apply_unified_patch(
                 if index.is_some() {
                     index_changes.push((rel.to_string(), None, mode));
                 } else {
-                    let _ = fs.rm(&full_path);
+                    changes.insert(full_path, None);
                 }
             } else {
                 let new_body = if lines.is_empty() {
@@ -5858,7 +5859,7 @@ fn apply_unified_patch(
                 if index.is_some() {
                     index_changes.push((rel.to_string(), Some(new_body), mode));
                 } else {
-                    fs.write_str(&full_path, &new_body);
+                    changes.insert(full_path, Some(new_body));
                 }
             }
         }
@@ -5905,6 +5906,12 @@ fn apply_unified_patch(
         hunks.push(current_hunk);
     }
     flush_file(fs, &old_path, &new_path, &hunks, &mut stat_lines, &mut paths)?;
+    for (path, body) in changes {
+        match body {
+            Some(body) => fs.write_str(&path, &body),
+            None => { let _ = fs.rm(&path); }
+        }
+    }
     if !index_changes.is_empty() {
         crate::GitIndexManager::acquire(fs, gitdir, |index| {
             for (path, body, mode) in &index_changes {

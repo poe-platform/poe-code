@@ -58,7 +58,10 @@ impl Criterion {
         }
         let order = match (&self.value, value) {
             (Value::Number(a), Value::Number(b)) => b.partial_cmp(a),
-            (Value::Number(a), Value::Text(b) | Value::UninternedText(b)) if equality => {
+            // Excel coerces numeric text for =, but <> includes all text cells.
+            (Value::Number(a), Value::Text(b) | Value::UninternedText(b))
+                if self.operator == "=" =>
+            {
                 *work = work.checked_sub(b.len())?;
                 b.trim()
                     .parse::<f64>()

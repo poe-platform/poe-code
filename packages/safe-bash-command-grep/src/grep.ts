@@ -539,6 +539,7 @@ async function executeGrepWithSession(
   limits: GrepLimits,
   maxPatternCount: number,
   bufferLimit: number,
+  patternStdin?: ByteSource,
 ): Promise<{ exitCode: number }> {
     try {
       let afterContext = 0;
@@ -728,8 +729,10 @@ inspect the resulting state before repeating the action.
       }
       const ePatterns = parsed.values.get("e");
       if (ePatterns) for (const pattern of ePatterns) addArgument(pattern);
+      // A compressed-input wrapper can keep -f - separate from search stdin.
+      const patternInput = patternStdin === undefined ? undefined : (async function* () { yield* patternStdin; })();
       for (const name of patternFiles) {
-        const source = name === "-" ? input(context) : requiredFileInput(context, grepRequirements, "pattern-file", name, bufferLimit - patternBytes);
+        const source = name === "-" ? patternInput ?? input(context) : requiredFileInput(context, grepRequirements, "pattern-file", name, bufferLimit - patternBytes);
         for await (const line of lines(admitted(source))) patterns.push(latin1Text(line.bytes));
       }
       if (positionalPattern !== undefined) addArgument(positionalPattern);
@@ -1023,7 +1026,7 @@ inspect the resulting state before repeating the action.
     }
 }
 
-export function createGrepCommands(executor: RegexExecutor, limits: GrepLimits = {}): CommandDefinition[] {
+export function createGrepCommands(executor: RegexExecutor, limits: GrepLimits = {}, patternStdin?: ByteSource): CommandDefinition[] {
   for (const [key, value] of Object.entries(limits)) {
     if (key === "ergonomicRegex") continue;
     if (value !== undefined && value !== Infinity && (!Number.isSafeInteger(value) || value < 1)) throw new RangeError("grep limits must be positive safe integers");
@@ -1066,7 +1069,7 @@ export function createGrepCommands(executor: RegexExecutor, limits: GrepLimits =
           }
         }
       }
-      return executeGrepSlow(context, executor, limits, maxPatternCount, bufferLimit);
+      return executeGrepSlow(context, executor, limits, maxPatternCount, bufferLimit, patternStdin);
     },
   }];
   builtInDirectContextExecutors.add(defs[0]!.execute);
@@ -1079,8 +1082,9 @@ function executeGrepSlow(
   limits: GrepLimits,
   maxPatternCount: number,
   bufferLimit: number,
+  patternStdin?: ByteSource,
 ): Promise<{ exitCode: number }> {
   return withRegexSession(context, executor, session =>
-    executeGrepWithSession(context, session, limits, maxPatternCount, bufferLimit),
+    executeGrepWithSession(context, session, limits, maxPatternCount, bufferLimit, patternStdin),
   );
 }

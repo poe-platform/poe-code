@@ -1,4 +1,4 @@
-import type { CommandDefinition, VirtualShellPlugin } from "safe-bash-contracts";
+import type { ByteSource, CommandDefinition, VirtualShellPlugin } from "safe-bash-contracts";
 import { RegexExecutor, type RegexExecutionOptions } from "safe-bash-regex-engine/execution/portable";
 import { createBoundedRegexProvider } from "safe-bash-regex-engine/execution/bounded-provider";
 import type { BoundedRegexProvider } from "safe-bash-regex-engine/execution/provider";
@@ -9,7 +9,7 @@ export interface GrepCommandsOptions extends RegexExecutionOptions, GrepLimits {
   readonly replace?: boolean;
 }
 
-export function createGrepCommand(options: GrepCommandsOptions = {}): CommandDefinition {
+export function createGrepCommand(options: GrepCommandsOptions = {}, patternStdin?: ByteSource): CommandDefinition {
   const { regexExecutor, maxPatterns, maxPatternBytes, maxLineBytes, maxContextBytes, maxFileBytes, ...regex } = options;
   const provider = regexExecutor === undefined ? createBoundedRegexProvider() : regexExecutor;
   return createSearchCommands(new RegexExecutor(provider, regex), {
@@ -18,7 +18,7 @@ export function createGrepCommand(options: GrepCommandsOptions = {}): CommandDef
     ...(maxContextBytes === undefined ? {} : { maxContextBytes }),
     ...(maxLineBytes === undefined ? {} : { maxLineBytes }),
     ...(maxFileBytes === undefined ? {} : { maxFileBytes }),
-  })[0]!;
+  }, patternStdin)[0]!;
 }
 
 export type { GrepLimits } from "./grep.js";

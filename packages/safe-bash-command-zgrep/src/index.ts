@@ -1,5 +1,5 @@
-import { commandRuntimeIdentity, getCommandArguments, withInputByteBudget, type CommandDefinition, type VirtualShellPlugin } from "safe-bash-contracts";
-import { define } from "safe-bash-io-engine/internal";
+import { commandRuntimeIdentity, getCommandArguments, toByteSource, withInputByteBudget, type CommandDefinition, type VirtualShellPlugin } from "safe-bash-contracts";
+import { collect, define, input } from "safe-bash-io-engine/internal";
 import { type GzipHelperOptions } from "safe-bash-compression-engine/decoded-input";
 import { createGrepCommand, type GrepCommandsOptions } from "safe-bash-command-grep";
 import { GREP_SHORT_OPTIONS, GREP_LONG_OPTIONS } from "safe-bash-command-grep/grep";
@@ -24,6 +24,10 @@ export function createZgrepCommand(options: ZgrepCommandsOptions = {}): CommandD
     const fileIndices = new Set(operands);
     const search = carrier.select(context.args.map((_, index) => index).filter(index => !fileIndices.has(index)));
     const files = operands.length ? operands.map(index => context.args[index]!) : ["-"];
+    const hasStdinPatterns = parsed.values.get("f")?.includes("-") ?? false;
+    const searchCommand = hasStdinPatterns
+      ? createGrepCommand(options, toByteSource(await collect(input(context), context.signal, options.maxPatternBytes)))
+      : grep;
     const decode = decodedInput(context, options);
     let status = 1;
     for (const file of files) {
@@ -32,7 +36,7 @@ export function createZgrepCommand(options: ZgrepCommandsOptions = {}): CommandD
         const prefix = [...(files.length > 1 ? ["-H"] : []), `--label=${file === "-" ? "(standard input)" : file}`];
         const args = carrier.withValues(prefix).concat(search);
         const { stdinInput: ignoredStdinInput, ...rest } = context;
-        result = (await grep.execute({ ...rest, args: args.args, argumentValues: args, stdin: decode(file), stdinIsDefault: false })).exitCode;
+        result = (await searchCommand.execute({ ...rest, args: args.args, argumentValues: args, stdin: hasStdinPatterns && file === "-" ? toByteSource("") : decode(file), stdinIsDefault: false })).exitCode;
         if (result > 1) status = 2;
         else if (result === 0 && status !== 2) status = 0;
       } catch (error) {

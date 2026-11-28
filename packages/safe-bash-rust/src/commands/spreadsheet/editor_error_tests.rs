@@ -4,6 +4,89 @@
 use super::{Spreadsheet, Value};
 const LIMIT: usize = 32 * 1024 * 1024;
 const ERRORS: [&str; 5] = ["#CALC!", "#SPILL!", "#GETTING_DATA", "#CIRC!", "#ERROR!"];
+
+#[test]
+fn unavailable_googlefinance_is_catchable_and_preserves_formulas() {
+    // https://support.google.com/docs/answer/3093281: ticker and four optional arguments.
+    // The local calculation engine has no Google Finance connection.
+    let formulas = [
+        "=GOOGLEFINANCE(\"NASDAQ:GOOG\")",
+        "=GOOGLEFINANCE(\"NASDAQ:GOOG\",\"price\",DATE(2026,1,1),DATE(2026,1,2),\"DAILY\")",
+        "=IFNA(GOOGLEFINANCE(\"NASDAQ:GOOG\"),\"Unavailable\")",
+        "=IFERROR(GOOGLEFINANCE(\"NASDAQ:GOOG\"),\"Fallback\")",
+        "=ISNA(GOOGLEFINANCE(\"NASDAQ:GOOG\"))",
+        "=ERROR.TYPE(GOOGLEFINANCE(\"NASDAQ:GOOG\"))",
+        "=IF(FALSE(),GOOGLEFINANCE(\"NASDAQ:GOOG\"),42)",
+        "=6*7",
+    ];
+    let mut book = Spreadsheet::new();
+    let edits = formulas
+        .iter()
+        .enumerate()
+        .map(|(row, text)| (0, row, 0, *text))
+        .collect::<Vec<_>>();
+    book.edit(&edits, LIMIT).unwrap();
+    let expected = [
+        "#N/A",
+        "#N/A",
+        "Unavailable",
+        "Fallback",
+        "TRUE",
+        "7",
+        "42",
+        "42",
+    ];
+    for restored in [
+        Spreadsheet::from_json(&book.to_json(), LIMIT).unwrap(),
+        Spreadsheet::import_xlsx(&book.export_xlsx(LIMIT).unwrap(), LIMIT).unwrap(),
+    ] {
+        for (row, value) in expected.into_iter().enumerate() {
+            assert_eq!(
+                restored.display(0, row, 0, LIMIT).unwrap(),
+                value,
+                "{}",
+                formulas[row]
+            );
+            assert_eq!(restored.input(0, row, 0), formulas[row]);
+        }
+        error(&restored, 0, 0, "#N/A");
+        error(&restored, 1, 0, "#N/A");
+    }
+}
+
+#[test]
+fn unavailable_googlefinance_keeps_argument_errors_and_count_validation() {
+    let mut book = Spreadsheet::new();
+    book.edit(
+        &[
+            (0, 0, 0, "#REF!"),
+            (0, 1, 0, "=GOOGLEFINANCE()"),
+            (
+                0,
+                2,
+                0,
+                "=GOOGLEFINANCE(\"GOOG\",\"price\",1,2,\"DAILY\",6)",
+            ),
+            (0, 3, 0, "=GOOGLEFINANCE(1/0)"),
+            (0, 4, 0, "=GOOGLEFINANCE(A1)"),
+            (0, 5, 0, "=GOOGLEFINANCE(\"GOOG\",#VALUE!)"),
+            (0, 6, 0, "=googlefinance(\"GOOG\")"),
+        ],
+        LIMIT,
+    )
+    .unwrap();
+    for (row, expected) in [
+        (1, "#ERROR!"),
+        (2, "#ERROR!"),
+        (3, "#DIV/0!"),
+        (4, "#REF!"),
+        (5, "#VALUE!"),
+        (6, "#N/A"),
+    ] {
+        error(&book, row, 0, expected);
+    }
+}
+
 fn error(book: &Spreadsheet, r: usize, c: usize, expected: &str) {
     assert!(
         matches!(book.cell(0,r,c).and_then(|c|c.value.clone()), Some(Value::Error(e)) if e == expected),

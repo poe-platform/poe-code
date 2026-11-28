@@ -2409,6 +2409,21 @@ impl<'a> Calculation<'a> {
         }
     }
     fn call(&mut self, name: &str, args: &[Expr], pos: Coord, depth: usize) -> Option<Value> {
+        if name == "GOOGLEFINANCE" {
+            if !(1..=5).contains(&args.len()) {
+                return Some(Value::Error("#ERROR!"));
+            }
+            for arg in args {
+                let value = self.eval(arg, pos, depth + 1, true)?;
+                let value = self.scalar(value, pos, depth + 1)?;
+                if let Value::Error(error) | Value::LiteralError(error) = value {
+                    return Some(Value::Error(error));
+                }
+            }
+            // Finance data is unavailable in the local engine. Keep the formula
+            // and use a typed error that IFNA/IFERROR can handle normally.
+            return Some(Value::Error("#N/A"));
+        }
         if matches!(name, "TODAY" | "NOW") {
             if !args.is_empty() {
                 return Some(Value::Error(if self.dynamic.is_some() {

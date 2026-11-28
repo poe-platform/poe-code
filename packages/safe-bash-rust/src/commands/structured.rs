@@ -31533,44 +31533,24 @@ fn eval_sql_group_expr(
     if (upper.starts_with("MAX(") || upper.starts_with("MIN(")) && upper.ends_with(')') {
         let is_max = upper.starts_with("MAX(");
         let inner_expr = &s[4..s.len() - 1];
-        let mut best_num: Option<f64> = None;
-        let mut best_str: Option<String> = None;
+        let mut best: Option<String> = None;
         for r in grp {
-            let v = eval_sql_row_value(inner_expr, cols, r, &empty_tables)?;
-            if v == SQL_NULL {
+            let value = eval_sql_row_value(inner_expr, cols, r, &empty_tables)?;
+            if value == SQL_NULL {
                 continue;
             }
-            if let Ok(n) = v.parse::<f64>() {
-                best_num = Some(match best_num {
-                    Some(b) => {
-                        if is_max {
-                            b.max(n)
-                        } else {
-                            b.min(n)
-                        }
-                    }
-                    None => n,
-                });
-            } else {
-                best_str = Some(match best_str {
-                    Some(b) => {
-                        if (is_max && v > b) || (!is_max && v < b) {
-                            v
-                        } else {
-                            b
-                        }
-                    }
-                    None => v,
-                });
+            let replace = best.as_ref().is_none_or(|current| {
+                let order = match (value.parse::<i64>(), current.parse::<i64>()) {
+                    (Ok(value), Ok(current)) => value.cmp(&current),
+                    _ => compare_sql_order_values(&value, current, false, false),
+                };
+                if is_max { order.is_gt() } else { order.is_lt() }
+            });
+            if replace {
+                best = Some(value);
             }
         }
-        if let Some(n) = best_num {
-            if (n - n.round()).abs() < 1e-9 {
-                return Ok((n.round() as i64).to_string());
-            }
-            return Ok(n.to_string());
-        }
-        return Ok(best_str.unwrap_or_else(|| SQL_NULL.to_string()));
+        return Ok(best.unwrap_or_else(|| SQL_NULL.to_string()));
     }
     if upper.starts_with("TOTAL(") && upper.ends_with(')') {
         let inner_expr = &s[6..s.len() - 1];

@@ -23321,6 +23321,29 @@ fn cmd_sqlite3(args: &[String], stdin: &str, cwd: &str, fs: &dyn SafeBashFs) -> 
             }
         } else if upper.starts_with("CREATE VIEW") {
             if let Some((vname, _, _)) = parse_create_view(stmt) {
+                let existing = if views.keys().any(|name| name.eq_ignore_ascii_case(&vname)) {
+                    Some("view")
+                } else if tables.keys().any(|name| name.eq_ignore_ascii_case(&vname)) {
+                    Some("table")
+                } else {
+                    None
+                };
+                if let Some(kind) = existing {
+                    if upper
+                        .split_whitespace()
+                        .skip(2)
+                        .take(3)
+                        .eq(["IF", "NOT", "EXISTS"])
+                    {
+                        continue;
+                    }
+                    errors.push_str(&format!("Error: {kind} {vname} already exists\n"));
+                    break;
+                }
+                if indexes.iter().any(|name| name.eq_ignore_ascii_case(&vname)) {
+                    errors.push_str(&format!("Error: there is already an index named {vname}\n"));
+                    break;
+                }
                 if let (Some(st), Some(au)) = (tables.get("stock"), tables.get("audit_log")) {
                     let mut vrows = Vec::new();
                     for sr in &st.rows {

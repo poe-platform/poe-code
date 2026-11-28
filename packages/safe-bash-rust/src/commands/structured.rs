@@ -3102,11 +3102,12 @@ fn try_eval_jq_builtin(
                     return Ok(Some(out));
                 }
                 "map" => {
-                    if let JVal::Array(a) = input {
+                    if matches!(input, JVal::Array(_) | JVal::Object(_)) {
                         let mut out = Vec::new();
-                        for item in a {
-                            out.extend(eval_jq(arg_expr, item, vars)?);
-                        }
+                        let _ = visit_jq(".[]", input, vars, &mut |item| {
+                            out.extend(eval_jq(arg_expr, &item, vars)?);
+                            Ok(ControlFlow::Continue(()))
+                        })?;
                         return Ok(Some(vec![JVal::Array(out)]));
                     }
                 }

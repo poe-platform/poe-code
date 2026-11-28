@@ -22923,20 +22923,6 @@ fn cmd_sqlite3(args: &[String], stdin: &str, cwd: &str, fs: &dyn SafeBashFs) -> 
                                 *col = new_c.to_string();
                             }
                         }
-                        for check in &mut tbl.check_exprs {
-                            let tokens = sql_identifier_tokens(check);
-                            for (index, (start, end, name)) in tokens.iter().enumerate().rev() {
-                                if name.eq_ignore_ascii_case(old_c)
-                                    && !tokens
-                                        .get(index + 1)
-                                        .is_some_and(|token| matches!(token.2.as_str(), "(" | "."))
-                                    && !(index > 0
-                                        && tokens[index - 1].2.eq_ignore_ascii_case("AS"))
-                                {
-                                    check.replace_range(*start..*end, new_c);
-                                }
-                            }
-                        }
                         for trigger in &mut triggers {
                             if !trigger.table.eq_ignore_ascii_case(&tname) {
                                 continue;
@@ -29171,6 +29157,15 @@ fn eval_sql_row_value(
     }
     if let Some((inner, _)) = split_sql_collation(s) {
         return eval_sql_row_value(inner, cols, row, tables);
+    }
+    if s.starts_with('"')
+        && s.ends_with('"')
+        && let Some(index) = find_sql_col(cols, s)
+    {
+        return Ok(row
+            .get(index)
+            .cloned()
+            .unwrap_or_else(|| SQL_NULL.to_string()));
     }
     if (s.starts_with('\'') && s.ends_with('\'')) || (s.starts_with('"') && s.ends_with('"')) {
         return Ok(sql_text_value(&s[1..s.len() - 1].replace("''", "'")));

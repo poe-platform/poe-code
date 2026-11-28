@@ -4927,7 +4927,22 @@ fn cmd_tar(args: &[String], stdin: &str, cwd: &str, fs: &dyn SafeBashFs) -> Buil
         for (idx, op) in operands.iter().enumerate() {
             let wanted = op.name.trim_start_matches('/').trim_end_matches('/');
             let norm_wanted = wanted.trim_start_matches("./");
-            let is_match = if wildcards {
+            let is_match = if delete_mode {
+                // Rewriting must not conflate separately stored names such as a and ./a.
+                let wanted = op.name.trim_end_matches('/');
+                let matches = |candidate: &str| {
+                    if wildcards {
+                        crate::shell::expand::glob_match(wanted, candidate)
+                    } else {
+                        candidate == wanted
+                    }
+                };
+                matches(entry_name.trim_end_matches('/'))
+                    || (op.recursion
+                        && entry_name
+                            .match_indices('/')
+                            .any(|(end, _)| matches(&entry_name[..end])))
+            } else if wildcards {
                 crate::shell::expand::glob_match(wanted, plain_name)
                     || (!delete_mode && crate::shell::expand::glob_match(norm_wanted, plain_norm))
             } else {

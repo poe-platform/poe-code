@@ -18847,9 +18847,8 @@ impl SqlTable {
         self.rowids = rowids;
     }
 
-    fn add_rowid_column(&mut self) {
+    fn add_rowid_columns(&mut self) {
         if self.create_sql.is_empty()
-            || find_sql_col(&self.columns, "rowid").is_some()
             || self
                 .create_sql
                 .to_ascii_uppercase()
@@ -18858,24 +18857,29 @@ impl SqlTable {
             return;
         }
         let (_, alias, _) = parse_create_table_metadata(&self.create_sql);
-        self.metadata
-            .resize(self.columns.len(), SqlColumnMetadata::default());
-        self.metadata.push(SqlColumnMetadata {
-            affinity: SqlAffinity::Numeric,
-            ..SqlColumnMetadata::default()
-        });
-        self.hidden_star_columns.push(self.columns.len());
-        self.columns.push("rowid".to_string());
-        for (index, row) in self.rows.iter_mut().enumerate() {
-            let rowid = alias.and_then(|i| row.get(i)).cloned().unwrap_or_else(|| {
-                self.rowids
-                    .get(index)
-                    .copied()
-                    .unwrap_or((index + 1) as i64)
-                    .to_string()
+        for name in ["rowid", "_rowid_", "oid"] {
+            if find_sql_col(&self.columns, name).is_some() {
+                continue;
+            }
+            self.metadata
+                .resize(self.columns.len(), SqlColumnMetadata::default());
+            self.metadata.push(SqlColumnMetadata {
+                affinity: SqlAffinity::Numeric,
+                ..SqlColumnMetadata::default()
             });
-            row.resize(self.columns.len() - 1, String::new());
-            row.push(rowid);
+            self.hidden_star_columns.push(self.columns.len());
+            self.columns.push(name.to_string());
+            for (index, row) in self.rows.iter_mut().enumerate() {
+                let rowid = alias.and_then(|i| row.get(i)).cloned().unwrap_or_else(|| {
+                    self.rowids
+                        .get(index)
+                        .copied()
+                        .unwrap_or((index + 1) as i64)
+                        .to_string()
+                });
+                row.resize(self.columns.len() - 1, String::new());
+                row.push(rowid);
+            }
         }
     }
 }
@@ -26112,7 +26116,7 @@ fn exec_sql_delete(
     } else {
         resolve_sql_from_table(&tname, tables, views)?
     };
-    let Some(target) = target else {
+    let Some(mut target) = target else {
         return Ok(String::new());
     };
     let t_cols: Vec<String> = target
@@ -26125,7 +26129,10 @@ fn exec_sql_delete(
                 .to_string()
         })
         .collect();
-    let predicate_columns: Vec<String> = t_cols
+    target.columns = t_cols.clone();
+    target.add_rowid_columns();
+    let predicate_columns: Vec<String> = target
+        .columns
         .iter()
         .map(|column| {
             let qualifier = tname.strip_prefix(SQL_TEMP_PREFIX).unwrap_or(&tname);
@@ -26137,7 +26144,9 @@ fn exec_sql_delete(
     let mut selected_rows = Vec::new();
     for (index, row) in target.rows.iter().enumerate() {
         if match where_clause {
-            Some(wc) => eval_sql_where(wc, &predicate_columns, &target.metadata, row, &tables_snap)?,
+            Some(wc) => {
+                eval_sql_where(wc, &predicate_columns, &target.metadata, row, &tables_snap)?
+            }
             None => true,
         } {
             selected_rows.push(index);
@@ -26150,7 +26159,7 @@ fn exec_sql_delete(
     }
     let mut deleted_rows = Vec::new();
     for index in selected_rows {
-        let dr = &target.rows[index];
+        let dr = &target.rows[index][..t_cols.len()];
         if is_view {
             if let Err(e) = fire_sql_triggers(
                 &tname,
@@ -26170,7 +26179,7 @@ fn exec_sql_delete(
                 }
                 return Err(e);
             }
-            deleted_rows.push(dr.clone());
+            deleted_rows.push(dr.to_vec());
             continue;
         }
         if !fire_sql_triggers(
@@ -26206,7 +26215,7 @@ fn exec_sql_delete(
                 table.rowids.remove(current);
             }
         }
-        deleted_rows.push(dr.clone());
+        deleted_rows.push(dr.to_vec());
         if foreign_keys_enabled {
             let changed_references = sql_foreign_key_delete_actions(
                 &tname,
@@ -27602,7 +27611,7 @@ fn eval_sql_select(
         return Ok(SqlSelectResult::default());
     };
     let visible_columns = tbl.columns.len();
-    tbl.add_rowid_column();
+    tbl.add_rowid_columns();
 
     let where_clause = where_pos.map(|wp| {
         let end = [group_pos, having_pos, order_pos, limit_pos]
@@ -29470,10 +29479,24 @@ fn substitute_correlated_subquery(
             .map_or(sub_sql.len(), |offset| start + offset);
         start..end
     });
-    let local = match from.as_ref() {
+    let mut local = match from.as_ref() {
         Some(range) => resolve_sql_from_table(&sub_sql[range.clone()], tables, &BTreeMap::new())?,
         None => None,
     };
+    if let Some(table) = &mut local {
+        let visible_columns = table.columns.len();
+        let qualifier = table
+            .columns
+            .first()
+            .and_then(|column| column.rsplit_once('.'))
+            .map(|(qualifier, _)| qualifier.to_string());
+        table.add_rowid_columns();
+        if let Some(qualifier) = qualifier {
+            for column in &mut table.columns[visible_columns..] {
+                *column = format!("{qualifier}.{column}");
+            }
+        }
+    }
     let matches = |column: &str, reference: &str| {
         column.eq_ignore_ascii_case(reference)
             || (!reference.contains('.')

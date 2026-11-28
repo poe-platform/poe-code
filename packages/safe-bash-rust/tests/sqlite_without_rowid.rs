@@ -10,7 +10,7 @@ db = sqlite3.connect(':memory:')
 db.executescript("""
 CREATE TABLE t(a TEXT,b INT,amount,PRIMARY KEY(a,b)) WITHOUT ROWID;
 INSERT INTO t VALUES('a',1,20),('b',2,50);
-CREATE TABLE reordered(amount, b INT, a TEXT COLLATE NOCASE, PRIMARY KEY(a DESC,b)) WITHOUT ROWID;
+CREATE TABLE reordered(amount, b INT, a TEXT COLLATE NOCASE, PRIMARY KEY(a COLLATE NOCASE DESC,b)) WITHOUT ROWID;
 CREATE INDEX by_amount ON reordered(amount);
 CREATE TABLE single(value, id INTEGER PRIMARY KEY DESC) WITHOUT ROWID;
 INSERT INTO single VALUES('x',8),('y',2);
@@ -39,7 +39,8 @@ db.deserialize(sys.stdin.buffer.read())
 assert db.execute('SELECT * FROM t ORDER BY a').fetchall() == [('a',1,20),('b',2,50)]
 assert db.execute('SELECT * FROM single ORDER BY id').fetchall() == [('y',2),('x',8)]
 assert db.execute('SELECT * FROM empty').fetchall() == []
-assert db.execute('SELECT * FROM reordered ORDER BY amount').fetchall() == [(i,i,('a' if i % 2 else 'B') + str(i)) for i in range(600)]
+rows = db.execute('SELECT * FROM reordered ORDER BY amount').fetchall()
+assert rows == [(i,i,('a' if i % 2 else 'B') + str(i)) for i in range(600)], (len(rows), rows[:10], db.execute('PRAGMA integrity_check').fetchall())
 assert db.execute('SELECT * FROM separate').fetchall() == [('7',)]
 assert db.execute('PRAGMA integrity_check').fetchall() == [('ok',)]
 "#]).stdin(Stdio::piped()).stdout(Stdio::piped()).stderr(Stdio::piped()).spawn().unwrap();

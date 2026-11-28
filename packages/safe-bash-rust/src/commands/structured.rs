@@ -20342,7 +20342,11 @@ fn parse_create_table_metadata(create_sql: &str) -> (SqlTable, Option<usize>, Ve
                         .take(3)
                         .eq(["ON", "CONFLICT", "IGNORE"]);
                     if is_primary_key {
-                        primary_key_cols.extend(key_cols.iter().cloned());
+                        primary_key_cols.extend(key_cols.iter().map(|term| {
+                            let (expr, _, _) = parse_sql_order_term(term);
+                            let expr = split_sql_collation(expr).map_or(expr, |(expr, _)| expr);
+                            expr.trim().trim_matches('"').to_string()
+                        }));
                         primary_key_order.extend(
                             split_top_level_comma(&c_norm[open + 1..open + close])
                                 .iter()

@@ -32217,6 +32217,26 @@ fn eval_sql_predicate(
         }
     }
 
+    for (operator, distinct) in [
+        (" IS NOT DISTINCT FROM ", false),
+        (" IS DISTINCT FROM ", true),
+    ] {
+        if let Some((lhs, _)) = split_top_level_sql_cmp(&upper, operator) {
+            let position = lhs.len();
+            let lhs = trimmed[..position].trim();
+            let rhs = trimmed[position + operator.len()..].trim();
+            let lv = eval_sql_row_expr(lhs, columns, row, tables)?;
+            let rv = eval_sql_row_expr(rhs, columns, row, tables)?;
+            let equal = if lv == SQL_NULL || rv == SQL_NULL {
+                lv == rv
+            } else {
+                compare_sql_values((lhs, &lv), (rhs, &rv), columns, metadata)
+                    == std::cmp::Ordering::Equal
+            };
+            return Ok(Some(equal != distinct));
+        }
+    }
+
     if upper.ends_with(" IS NOT NULL") {
         let lhs = trimmed[..trimmed.len() - 12].trim();
         let v = eval_sql_row_expr(lhs, columns, row, tables)?;

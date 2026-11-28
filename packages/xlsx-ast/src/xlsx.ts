@@ -41,6 +41,35 @@ import { gnumericNumber } from "@poe-code/spreadsheet-engine/codecs/gnumeric-num
 import { recalculateWorkbook } from "@poe-code/spreadsheet-engine/formulas/evaluator";
 import { formulaSemanticsAttributes, readFormulaSemantics, readOpenFormula } from "./formula-semantics.js";
 
+// ISO cells are numeric spreadsheet dates, independent of locale and timezone.
+function isoDateSerial(source: string, date1904: boolean): number {
+  const text = source.endsWith("Z") ? source.slice(0, -1) : source;
+  const parts = text.split("T");
+  const hasDate = parts[0]!.includes("-");
+  if (parts.length > 2 || !hasDate && parts.length !== 1) invalid("invalid ISO date cell");
+  let serial = 0;
+  const digits = (part: string): boolean => part.length > 0 && [...part].every(c => c >= "0" && c <= "9");
+  if (hasDate) {
+    const dateParts = parts[0]!.split("-");
+    if (dateParts.length !== 3 || dateParts[0]!.length !== 4 || !dateParts.every(digits)) invalid("invalid ISO date cell");
+    const [year, month, day] = dateParts.map(Number) as [number, number, number];
+    const date = new Date(0); date.setUTCFullYear(year, month - 1, day); date.setUTCHours(0, 0, 0, 0);
+    if (date.getUTCFullYear() !== year || date.getUTCMonth() !== month - 1 || date.getUTCDate() !== day) invalid("invalid ISO date cell");
+    const days = date.getTime() / 86400000;
+    serial = days + (date1904 ? 24107 : days < -25508 ? 25568 : 25569);
+  }
+  const time = hasDate ? parts[1] : parts[0];
+  if (time !== undefined) {
+    const clock = time.split(":");
+    if (clock.length !== 3 || !digits(clock[0]!) || !digits(clock[1]!) ||
+      clock[2]!.split(".").length > 2 || !clock[2]!.split(".").every(digits)) invalid("invalid ISO date cell");
+    const [hour, minute, second] = clock.map(Number) as [number, number, number];
+    if (hour >= 24 || minute >= 60 || second >= 60) invalid("invalid ISO date cell");
+    serial += (hour * 3600 + minute * 60 + second) / 86400;
+  }
+  return serial;
+}
+
 const standardErrors = new Set(["#NAME?", "#REF!", "#VALUE!", "#NUM!", "#DIV/0!", "#N/A", "#NULL!"]);
 
 const spreadsheetNamespaces = new Set([
@@ -416,6 +445,7 @@ export async function readXlsx(bytes: Uint8Array | RangeSource, context: Capabil
     const strings = storedStrings ?? children(stringRoot, "si").map(node => readXlsxString(node, context));
     const cellStyles = await readXlsxStyles(styleRoot, theme, context);
     workbook = await recognize(workbook, "xlsx_workbook_dtd", context);
+    const date1904 = boolean(attr(child(workbook, "workbookPr"), "date1904")) || attr(child(workbook, "workbookPr"), "date1904") === "on";
     const workbookRecords: UnsupportedRecord[] = children(workbook, "workbookProtection").map(node => record(node, workbookPath));
     const differentialStyles = child(styleRoot, "dxfs");
     if (differentialStyles) workbookRecords.push(record(differentialStyles, workbookRelations.find(relation => relation.type === relationships + "/styles")!.target));
@@ -577,6 +607,7 @@ export async function readXlsx(bytes: Uint8Array | RangeSource, context: Capabil
               }
               else if (type === "b") value = { kind: "boolean", value: raw[0] !== "0" };
               else if (type === "e") value = { kind: "error", value: raw };
+              else if (type === "d") value = { kind: "number", value: isoDateSerial(raw, date1904) };
               else {
                 if (type && type !== "n") await context.diagnostic?.({ code: "xlsx-cell-type", severity: "warning",
                   message: `${name}!${formatA1(position.row, position.column)} : Unknown enum value '${type}' for attribute t` });
@@ -889,7 +920,7 @@ export async function readXlsx(bytes: Uint8Array | RangeSource, context: Capabil
       const existing = names.findIndex(n => n.name === name && n.sheet === sheet?.id);
       if (existing < 0) names.push(imported); else names[existing] = imported;
     }
-    const calc = child(workbook, "calcPr"), properties = child(workbook, "workbookPr");
+    const calc = child(workbook, "calcPr");
     const view = child(child(workbook, "bookViews"), "workbookView"), active = sheets[integer(attr(view, "activeTab"))];
     const documentProperties: Record<string, ImportedValue> = {};
     const coreRelation = rootRelations.find(r => !r.external && r.type === packageRelationships + "/metadata/core-properties");
@@ -903,7 +934,7 @@ export async function readXlsx(bytes: Uint8Array | RangeSource, context: Capabil
         if (node.localName === "keywords" && node.text) documentProperties["dc:keywords"] = node.text.split(" ").filter(Boolean);
       }
     }
-    const book: Workbook = { sheets, names, dateSystem: boolean(attr(properties, "date1904")) || attr(properties, "date1904") === "on" ? "1904" : "1900",
+    const book: Workbook = { sheets, names, dateSystem: date1904 ? "1904" : "1900",
       ...(attr(calc, "fullPrecision") !== undefined ? { fullPrecision: !["0", "false", "off"].includes(attr(calc, "fullPrecision")!) } : {}),
       calculationMode: attr(calc, "calcMode") === "manual" ? "manual" : "automatic",
       ...(calc ? { iteration: { enabled: boolean(attr(calc, "iterate")), maximum: integer(attr(calc, "iterateCount"), 100), tolerance: number(attr(calc, "iterateDelta"), 0.001) } } : {}),

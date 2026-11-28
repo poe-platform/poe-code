@@ -20,12 +20,12 @@ test("full reader recognizes present inline formula caches, including empty stri
   ]);
   expect(book.sheets[0]!.cells[2]).not.toHaveProperty("cachedResult");
 });
-async function fixture(sheet: string) {
+async function fixture(sheet: string, date1904 = true) {
   const codec = createZipCodec(), signal = new AbortController().signal;
   const parts = {
     "_rels/.rels": `<Relationships xmlns="http://schemas.openxmlformats.org/package/2006/relationships"><Relationship Id="book" Type="${rel}/officeDocument" Target="xl/book.xml"/></Relationships>`,
     "[Content_Types].xml": '<Types xmlns="http://schemas.openxmlformats.org/package/2006/content-types"><Override PartName="/xl/book.xml" ContentType="application/vnd.openxmlformats-officedocument.spreadsheetml.sheet.main+xml"/></Types>',
-    "xl/book.xml": `<workbook xmlns="${ns}" xmlns:r="${rel}"><workbookPr date1904="1"/><bookViews><workbookView activeTab="0"/></bookViews><sheets><sheet name="Data" r:id="data"/></sheets></workbook>`,
+    "xl/book.xml": `<workbook xmlns="${ns}" xmlns:r="${rel}"><workbookPr date1904="${date1904 ? 1 : 0}"/><bookViews><workbookView activeTab="0"/></bookViews><sheets><sheet name="Data" r:id="data"/></sheets></workbook>`,
     "xl/_rels/book.xml.rels": `<Relationships xmlns="http://schemas.openxmlformats.org/package/2006/relationships"><Relationship Id="data" Type="${rel}/worksheet" Target="worksheets/data.xml"/><Relationship Id="strings" Type="${rel}/sharedStrings" Target="strings.xml"/><Relationship Id="styles" Type="${rel}/styles" Target="styles.xml"/></Relationships>`,
     "xl/strings.xml": `<sst xmlns="${ns}"><si><r><t>é</t></r><rPh><t>phonetic</t></rPh><r><t>漢</t></r></si></sst>`,
     "xl/styles.xml": `<styleSheet xmlns="${ns}"><numFmts><numFmt numFmtId="164" formatCode="yyyy-mm-dd"/></numFmts><cellXfs><xf numFmtId="0"/><xf numFmtId="164"/></cellXfs></styleSheet>`,
@@ -76,4 +76,44 @@ test.each([false, null, new SyntaxError("cancel")])("cached reader preserves can
   const input = await fixture(`<worksheet xmlns="${ns}"/>`);
   const controller = new AbortController(); controller.abort(reason);
   await expect(xlsx.readCachedXlsx({ ...input, signal: controller.signal })).rejects.toBe(reason);
+});
+
+
+test.each([false, true])("ISO date cells retain serials and recalculated caches after saving (1904=%s)", async date1904 => {
+  const input = await fixture(`<worksheet xmlns="${ns}"><sheetData>
+    <row r="1"><c r="B1" t="d" s="1"><v>2026-11-28</v></c></row>
+    <row r="2"><c r="B2" t="d"><v>15:45:00</v></c></row>
+    <row r="3"><c r="B3"><f>MONTH(B1)</f></c></row>
+    <row r="4"><c r="B4"><f>HOUR(B2)*60+MINUTE(B2)</f></c></row>
+    <row r="5"><c r="B5"><f>YEAR(B1+35)</f></c></row>
+    <row r="6"><c r="B6" t="d"><v>2026-11-28T15:45:00.125Z</v></c></row>
+    <row r="7"><c r="B7" t="d"><v>1900-02-28</v></c></row>
+    <row r="8"><c r="B8" t="d"><v>1900-03-01</v></c></row>
+    </sheetData></worksheet>`, date1904);
+  const context = { signal: input.signal, own() {}, environment: { env: {}, locale: "C", timezone: "UTC" },
+    limits: { inputBytes: 1000000, outputBytes: 1000000, cells: 100, sheets: 4, operations: 100000 } };
+  const { recalculateWorkbook } = await import("@poe-code/spreadsheet-engine/formulas/evaluator");
+  let book = await xlsx.readXlsx(await input.codec.writeZipArchive(input.archive, limits, input.signal), context);
+  const day = 46354 - (date1904 ? 1462 : 0);
+  const expected = [day, 15.75 / 24, 11, 945, 2027, day + (56700.125 / 86400), 59 - (date1904 ? 1461 : 0), 61 - (date1904 ? 1462 : 0)];
+  for (let save = 0; save < 2; save++) {
+    book = await recalculateWorkbook(book, context, true);
+    book.sheets[0]!.cells.forEach((cell, i) => {
+      expect(cell.value.kind).toBe("number");
+      if (cell.value.kind === "number") expect(cell.value.value).toBeCloseTo(expected[i]!, 9);
+    });
+    expect(book.sheets[0]!.cells[0]!.format).toBe("yyyy-mm-dd");
+    book = await xlsx.readXlsx(await xlsx.createXlsxWriter("2008")(book, [], context), context);
+    expect(book.sheets[0]!.cells.slice(2, 5).map(cell => cell.cachedResult)).toEqual(
+      [11, 945, 2027].map(value => ({ kind: "number", value })));
+  }
+});
+
+
+test.each(["2026-02-30", "2026-11-28T", "25:45:00", "15:60:00", "15:45:00garbage"])("rejects malformed ISO date cells: %s", async value => {
+  const input = await fixture(`<worksheet xmlns="${ns}"><sheetData><row r="1"><c r="A1" t="d"><v>${value}</v></c></row></sheetData></worksheet>`);
+  await expect(xlsx.readXlsx(await input.codec.writeZipArchive(input.archive, limits, input.signal), {
+    signal: input.signal, own() {}, environment: { env: {}, locale: "C", timezone: "UTC" },
+    limits: { inputBytes: 1000000, outputBytes: 1000000, cells: 100, sheets: 4, operations: 100000 }
+  })).rejects.toThrow("invalid ISO date cell");
 });

@@ -1591,6 +1591,14 @@ fn read(
                             .filter(|n| n.is_finite())
                             .unwrap_or(0.),
                     )),
+                    "d" => {
+                        let (day, time) = formulas::date_text::parse(
+                            value.strip_suffix('Z').unwrap_or(&value),
+                            book.date1904,
+                        )
+                        .ok_or(super::SOURCE_LOAD_ERROR)?;
+                        Some(Value::Number(day as f64 + time))
+                    }
                     "b" => Some(Value::Bool(matches!(value.as_str(), "1" | "true"))),
                     "e" => Some(Value::Error(value.clone())),
                     _ => Some(Value::Text(value.clone())),
@@ -1603,7 +1611,7 @@ fn read(
                         calculated = true;
                     }
                     if value.is_empty()
-                        || !(kind == "n"
+                        || !(matches!(kind, "n" | "d")
                             || kind == "str" && known
                             || kind == "b"
                                 && formula_type == "shared"
@@ -1613,7 +1621,12 @@ fn read(
                     }
                 }
                 {
-                    let display = if kind == "b" {
+                    let display = if kind == "d" {
+                        match &typed {
+                            Some(Value::Number(serial)) => dates::display_number(*serial),
+                            _ => value,
+                        }
+                    } else if kind == "b" {
                         if matches!(value.as_str(), "1" | "true") {
                             "TRUE"
                         } else {
@@ -1623,7 +1636,7 @@ fn read(
                     } else {
                         value
                     };
-                    raw_cells.insert((r, c), (display, kind == "n"));
+                    raw_cells.insert((r, c), (display, matches!(kind, "n" | "d")));
                 }
                 let index = attr(cell, "s")
                     .and_then(|v| v.parse::<usize>().ok())
@@ -2248,6 +2261,73 @@ pub(super) fn workbook(
 mod tests {
     use super::*;
     use crate::commands::structured::{JVal, parse_json_stream, write_zip_stored};
+
+    #[test]
+    fn iso_dates_survive_recalculation_and_xlsx_roundtrip() {
+        use super::super::Spreadsheet;
+        let limit = 5_000_000;
+        for date1904 in [false, true] {
+            let mut base = Spreadsheet::new();
+            base.options.date1904 = date1904;
+            let mut parts = read_office_archive(&base.export_xlsx(limit).unwrap());
+            parts.insert("xl/styles.xml".into(), br#"<styleSheet xmlns="http://schemas.openxmlformats.org/spreadsheetml/2006/main"><cellXfs count="3"><xf numFmtId="0"/><xf numFmtId="14"/><xf numFmtId="21"/></cellXfs></styleSheet>"#.to_vec());
+            parts.insert("xl/worksheets/sheet1.xml".into(), br#"<worksheet xmlns="http://schemas.openxmlformats.org/spreadsheetml/2006/main"><sheetData>
+              <row r="1"><c r="B1" t="d" s="1"><v>2026-11-28</v></c></row>
+              <row r="2"><c r="B2" t="d" s="2"><v>15:45:00</v></c></row>
+              <row r="3"><c r="B3"><f>MONTH(B1)</f></c></row>
+              <row r="4"><c r="B4"><f>HOUR(B2)*60+MINUTE(B2)</f></c></row>
+              <row r="5"><c r="B5"><f>YEAR(B1+35)</f></c></row>
+              <row r="6"><c r="B6" t="d"><v>2026-11-28T15:45:00.125Z</v></c></row>
+              <row r="7"><c r="B7" t="d"><v>1900-02-28</v></c></row>
+              <row r="8"><c r="B8" t="d"><v>1900-03-01</v></c></row>
+              </sheetData></worksheet>"#.to_vec());
+            let input = write_zip_stored(
+                &parts
+                    .iter()
+                    .map(|(k, v)| (k.as_str(), v.as_slice()))
+                    .collect::<Vec<_>>(),
+            );
+            let mut book = Spreadsheet::import_xlsx(&input, limit).unwrap();
+            let day = 46354. - if date1904 { 1462. } else { 0. };
+            let expected = [
+                day,
+                15.75 / 24.,
+                11.,
+                945.,
+                2027.,
+                day + 56700.125 / 86400.,
+                59. - if date1904 { 1461. } else { 0. },
+                61. - if date1904 { 1462. } else { 0. },
+            ];
+            for _ in 0..2 {
+                for (row, expected) in expected.iter().enumerate() {
+                    let cell = book.cell(0, row, 1).unwrap();
+                    let Some(Value::Number(actual)) = cell.value else {
+                        panic!("row {row}: expected numeric value");
+                    };
+                    assert!(
+                        (actual - expected).abs() < 1e-9,
+                        "row {row}: {actual} != {expected}"
+                    );
+                }
+                assert_eq!(
+                    book.cell(0, 0, 1).unwrap().format.as_deref(),
+                    Some("m/d/yy")
+                );
+                assert_eq!(
+                    book.cell(0, 1, 1).unwrap().format.as_deref(),
+                    Some("h:mm:ss")
+                );
+                let saved = book.export_xlsx(limit).unwrap();
+                let caches = read_xlsx(&saved, "raw", limit).unwrap();
+                for (row, expected) in expected.iter().enumerate() {
+                    let actual = caches[row][1].parse::<f64>().unwrap();
+                    assert!((actual - expected).abs() < 1e-9);
+                }
+                book = Spreadsheet::import_xlsx(&saved, limit).unwrap();
+            }
+        }
+    }
 
     #[test]
     fn editable_xlsx_preserves_named_sheet_views() {

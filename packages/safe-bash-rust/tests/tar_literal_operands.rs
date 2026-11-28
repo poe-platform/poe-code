@@ -69,9 +69,59 @@ fn tar_explicit_wildcards_still_select_matching_members() {
 fn tar_literal_directory_selects_descendants_without_matching_sibling() {
     let mut shell = fixture("invoices[1]/entry.csv", "invoices1/entry.csv");
     let result = shell
-        .exec("tar --delete -f accounts.tar './invoices[1]/'")
+        .exec("tar --delete -f accounts.tar 'invoices[1]/'")
         .unwrap();
     assert_eq!(result.exit_code, 0, "{result:?}");
     let result = shell.exec("tar tf accounts.tar").unwrap();
     assert_eq!(result.stdout, "invoices1/entry.csv\n");
+}
+
+#[test]
+fn tar_delete_preserves_distinct_dot_prefixed_members() {
+    for (selected, remaining, contents) in [
+        ("receipt.txt", "./receipt.txt", "Archived receipt"),
+        ("./receipt.txt", "receipt.txt", "Current receipt"),
+        ("receipts", "./receipts/receipt.txt", "Archived receipt"),
+        ("./receipts", "receipts/receipt.txt", "Current receipt"),
+    ] {
+        for options in ["", "--wildcards", "--occurrence=1"] {
+            let (mut shell, fs) = Shell::with_memory_fs();
+            let name = if selected.ends_with(".txt") {
+                "receipt.txt"
+            } else {
+                "receipts/receipt.txt"
+            };
+            fs.mkdir_all("/receipts").unwrap();
+            fs.write_file(&format!("/{name}"), b"Archived receipt")
+                .unwrap();
+            let result = shell
+                .exec(&format!("tar cf accounts.tar ./{name}"))
+                .unwrap();
+            assert_eq!(result.exit_code, 0, "{result:?}");
+            fs.write_file(&format!("/{name}"), b"Current receipt")
+                .unwrap();
+            let result = shell.exec(&format!("tar rf accounts.tar {name}")).unwrap();
+            assert_eq!(result.exit_code, 0, "{result:?}");
+            let operand = if options == "--wildcards" && !selected.ends_with(".txt") {
+                format!("{selected}/*")
+            } else {
+                selected.to_owned()
+            };
+            let result = shell
+                .exec(&format!(
+                    "tar --delete {options} -f accounts.tar '{operand}'"
+                ))
+                .unwrap();
+            assert_eq!(result.exit_code, 0, "{selected} {options}: {result:?}");
+            let result = shell.exec("tar tf accounts.tar").unwrap();
+            assert_eq!(
+                result.stdout,
+                format!("{remaining}\n"),
+                "{selected} {options}"
+            );
+            let result = shell.exec("tar xOf accounts.tar").unwrap();
+            assert_eq!(result.exit_code, 0, "{result:?}");
+            assert_eq!(result.stdout, contents, "{selected} {options}");
+        }
+    }
 }

@@ -4920,11 +4920,12 @@ fn cmd_tar(args: &[String], stdin: &str, cwd: &str, fs: &dyn SafeBashFs) -> Buil
             let norm_wanted = wanted.trim_start_matches("./");
             let is_match = if wildcards {
                 crate::shell::expand::glob_match(wanted, plain_name)
-                    || crate::shell::expand::glob_match(norm_wanted, plain_norm)
+                    || (!delete_mode && crate::shell::expand::glob_match(norm_wanted, plain_norm))
             } else {
                 plain_name == wanted
                     || name.starts_with(&format!("{wanted}/"))
-                    || (!norm_wanted.is_empty()
+                    || (!delete_mode
+                        && !norm_wanted.is_empty()
                         && (plain_norm == norm_wanted
                             || norm_name.starts_with(&format!("{norm_wanted}/"))))
             };

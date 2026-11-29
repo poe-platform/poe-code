@@ -5038,7 +5038,7 @@ fn cmd_yq(
     fs: &dyn SafeBashFs,
 ) -> BuiltinOutcome {
     let command_mode = mike_command_mode(args);
-    let mut raw_output = false;
+    let mut raw_output = None;
     let mut compact_output = false;
     let mut inplace = false;
     let mut pretty_print = false;
@@ -5153,7 +5153,7 @@ fn cmd_yq(
                     "h" | "help" => help_flag = enabled,
                     "V" | "version" => version_flag = enabled,
                     "P" | "prettyPrint" => pretty_print = enabled,
-                    "r" | "unwrapScalar" | "raw-output" => raw_output = enabled,
+                    "r" | "unwrapScalar" | "raw-output" => raw_output = Some(enabled),
                     "c" | "compact-output" | "yaml-compact-seq-indent" => compact_output = enabled,
                     "i" | "inplace" => inplace = enabled,
                     "N" | "no-doc" => no_doc = enabled,
@@ -5340,6 +5340,7 @@ fn cmd_yq(
     } else {
         output_opt
     };
+    let raw_output = raw_output.unwrap_or(output_format == "yaml");
 
     let mut final_filter = filter.unwrap_or_else(|| ".".to_string());
     if disable_env_ops
@@ -5571,6 +5572,13 @@ fn cmd_yq(
         let mut nul_out = String::new();
         for v in &vals {
             let s = format_yq_single_val(v, &output_format, compact_output, raw_output, quote_yaml);
+            if s.contains('\0') {
+                return BuiltinOutcome {
+                    stdout: if inplace { String::new() } else { nul_out },
+                    stderr: "Error: can't serialise value because it contains NUL char and you are using NUL separated output\n".to_string(),
+                    exit_code: 1,
+                };
+            }
             let trimmed = s
                 .strip_suffix("\r\n")
                 .or_else(|| s.strip_suffix('\n'))

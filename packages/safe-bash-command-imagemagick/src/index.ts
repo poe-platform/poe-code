@@ -4191,20 +4191,7 @@ function compileFxExpression(exprStr: string) {
     .map((s) => s.trim())
     .filter((s) => s.length > 0);
 
-  const compiledStmts = statements.map((stmt) => {
-    const assignMatch = /^([a-zA-Z_][a-zA-Z0-9_]*)\s*=\s*([^=].*)$/.exec(stmt);
-    if (assignMatch) {
-      const varName = assignMatch[1]!.toLowerCase();
-      variables.add(varName);
-      const rhsFn = compileSingleFxExpr(assignMatch[2]!, requireStatistics, variables);
-      return (ctx: FxEvalContext) => {
-        const val = rhsFn(ctx);
-        ctx.vars.set(varName, val);
-        return val;
-      };
-    }
-    return compileSingleFxExpr(stmt, requireStatistics, variables);
-  });
+  const compiledStmts = statements.map(stmt => compileSingleFxExpr(stmt, requireStatistics, variables));
 
   return Object.assign((ctx: FxEvalContext) => {
     let last = 0;
@@ -4215,7 +4202,7 @@ function compileFxExpression(exprStr: string) {
   }, { needsStatistics });
 }
 
-function compileSingleFxExpr(src: string, requireStatistics: () => void, variables: ReadonlySet<string>): (ctx: FxEvalContext) => number {
+function compileSingleFxExpr(src: string, requireStatistics: () => void, variables: Set<string>): (ctx: FxEvalContext) => number {
   type Tok = { type: "num" | "id" | "op" | "punc"; val: string };
   const tokens: Tok[] = [];
   let k = 0;
@@ -4243,12 +4230,12 @@ function compileSingleFxExpr(src: string, requireStatistics: () => void, variabl
       continue;
     }
     const two = src.slice(k, k + 2);
-    if (two === "==" || two === "!=" || two === "<=" || two === ">=" || two === "&&" || two === "||" || two === "**" || two === "<<" || two === ">>") {
+    if (["+=", "-=", "*=", "/=", "++", "--"].includes(two) || two === "==" || two === "!=" || two === "<=" || two === ">=" || two === "&&" || two === "||" || two === "**" || two === "<<" || two === ">>") {
       tokens.push({ type: "op", val: two });
       k += 2;
       continue;
     }
-    if ("+-*/%^<>!?&|".includes(ch)) {
+    if ("=+-*/%^<>!?&|".includes(ch)) {
       tokens.push({ type: "op", val: ch });
       k++;
       continue;
@@ -4269,13 +4256,48 @@ function compileSingleFxExpr(src: string, requireStatistics: () => void, variabl
     if (next()?.val !== value) throw new FxExpressionError(`Expected '${value}' in FX expression`);
   }
 
+  function parseAssignment(): (ctx: FxEvalContext) => number {
+    const name = peek()?.type === "id" ? peek()!.val.toLowerCase() : undefined;
+    const op = tokens[pos + 1]?.val;
+    if (name && op && ["=", "+=", "-=", "*=", "/="].includes(op)) {
+      if (op !== "=" && !variables.has(name)) throw new FxExpressionError(`Undefined FX variable: ${name}`);
+      pos += 2;
+      variables.add(name);
+      const right = parseAssignment();
+      return ctx => {
+        const rhs = right(ctx), previous = ctx.vars.get(name) ?? 0;
+        const value = op === "+=" ? previous + rhs : op === "-=" ? previous - rhs
+          : op === "*=" ? previous * rhs : op === "/=" ? previous / rhs : rhs;
+        ctx.vars.set(name, value);
+        return value;
+      };
+    }
+    return parseTernary();
+  }
+
+  function parseUpdate(): (ctx: FxEvalContext) => number {
+    const prefix = peek()?.type === "op";
+    const first = next()!, second = next();
+    const name = prefix ? second : first, op = prefix ? first.val : second?.val;
+    if (name?.type !== "id" || !variables.has(name.val.toLowerCase())) {
+      throw new FxExpressionError("Expected variable in FX update");
+    }
+    const variable = name.val.toLowerCase();
+    return ctx => {
+      const previous = ctx.vars.get(variable) ?? 0;
+      ctx.vars.set(variable, previous + (op === "++" ? 1 : -1));
+      // ImageMagick returns the old value for both prefix and postfix updates.
+      return previous;
+    };
+  }
+
   function parseTernary(): (ctx: FxEvalContext) => number {
     const cond = parseOr();
     if (peek()?.val === "?") {
       next();
-      const tBranch = parseTernary();
+      const tBranch = parseAssignment();
       expectToken(":");
-      const fBranch = parseTernary();
+      const fBranch = parseAssignment();
       return (ctx) => (cond(ctx) !== 0 ? tBranch(ctx) : fBranch(ctx));
     }
     return cond;
@@ -4419,6 +4441,8 @@ function compileSingleFxExpr(src: string, requireStatistics: () => void, variabl
   }
 
   function parseUnary(): (ctx: FxEvalContext) => number {
+    if (peek()?.val === "++" || peek()?.val === "--"
+      || peek()?.type === "id" && ["++", "--"].includes(tokens[pos + 1]?.val ?? "")) return parseUpdate();
     if (peek()?.val === "-") {
       next();
       const u = parsePower();
@@ -4447,7 +4471,7 @@ function compileSingleFxExpr(src: string, requireStatistics: () => void, variabl
     }
     if (tok.val === "(") {
       next();
-      const inner = parseTernary();
+      const inner = parseAssignment();
       expectToken(")");
       return inner;
     }
@@ -4459,10 +4483,10 @@ function compileSingleFxExpr(src: string, requireStatistics: () => void, variabl
         next();
         const args: Array<(ctx: FxEvalContext) => number> = [];
         if (peek()?.val !== ")") {
-          args.push(parseTernary());
+          args.push(parseAssignment());
           while (peek()?.val === ",") {
             next();
-            args.push(parseTernary());
+            args.push(parseAssignment());
           }
         }
         expectToken(")");
@@ -4589,7 +4613,7 @@ function compileSingleFxExpr(src: string, requireStatistics: () => void, variabl
       let imgIndex: ((ctx: FxEvalContext) => number) | undefined;
       if (name === "u" && peek()?.val === "[") {
         next();
-        imgIndex = parseTernary();
+        imgIndex = parseAssignment();
         expectToken("]");
       }
 
@@ -4603,9 +4627,9 @@ function compileSingleFxExpr(src: string, requireStatistics: () => void, variabl
 
       if (name === "p" && (peek()?.val === "{" || peek()?.val === "[")) {
         relative = next()!.val === "[";
-        coordX = parseTernary();
+        coordX = parseAssignment();
         expectToken(",");
-        coordY = parseTernary();
+        coordY = parseAssignment();
         expectToken(relative ? "]" : "}");
       }
       while (peek()?.val === ".") {
@@ -4621,9 +4645,9 @@ function compileSingleFxExpr(src: string, requireStatistics: () => void, variabl
         }
         if (sub === "p" && (peek()?.val === "{" || peek()?.val === "[")) {
           relative = next()!.val === "[";
-          coordX = parseTernary();
+          coordX = parseAssignment();
           expectToken(",");
-          coordY = parseTernary();
+          coordY = parseAssignment();
           expectToken(relative ? "]" : "}");
         } else if (sub === "page" && (name === "u" || name === "v" || name === "s")) {
           pageProperty = true;
@@ -4724,7 +4748,7 @@ function compileSingleFxExpr(src: string, requireStatistics: () => void, variabl
     throw new FxExpressionError(`Expected operand in FX expression, got: ${tok.val}`);
   }
 
-  const expression = parseTernary();
+  const expression = parseAssignment();
   if (peek()) throw new FxExpressionError(`Unexpected token in FX expression: ${peek()!.val}`);
   return expression;
 }

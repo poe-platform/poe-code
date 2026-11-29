@@ -90,6 +90,25 @@ pub(super) fn visit_jq(expr: &str, input: &JVal, vars: &JqScope<'_>, emit: &mut 
             emit,
         );
     }
+    if let Some(rest) = s
+        .strip_prefix("label")
+        .and_then(|s| s.trim_start().strip_prefix('$'))
+        && let Some((name, body)) = rest.split_once('|')
+    {
+        vars.check_stack()?;
+        let target = vars.next_label.get();
+        vars.next_label.set(target + 1);
+        let mut bound = vars.clone();
+        bound.labels.insert(name.trim().into(), target);
+        return protected(body, input, &bound, emit, |fault, _| {
+            if matches!(&fault, JqFault::Error(_, e) if *e == JVal::Object(vec![("__jq".into(), JVal::Number(target as f64, None))]))
+            {
+                Ok(Continue(()))
+            } else {
+                Err(fault)
+            }
+        });
+    }
     if s.contains('|')
         && let Some(pipes) = split_jq_top(s, '|')
     {
@@ -167,24 +186,6 @@ fn visit_filter(s: &str, input: &JVal, vars: &JqScope<'_>, emit: &mut Emit<'_>) 
         return visit_jq(after_semi.trim(), input, &next_vars, emit);
     }
 
-    if let Some(rest) = s
-        .strip_prefix("label")
-        .and_then(|s| s.trim_start().strip_prefix('$'))
-        && let Some((name, body)) = rest.split_once('|')
-    {
-        let target = vars.next_label.get();
-        vars.next_label.set(target + 1);
-        let mut bound = vars.clone();
-        bound.labels.insert(name.trim().into(), target);
-        return protected(body, input, &bound, emit, |fault, _| {
-            if matches!(&fault, JqFault::Error(_, e) if *e == JVal::Object(vec![("__jq".into(), JVal::Number(target as f64, None))]))
-            {
-                Ok(Continue(()))
-            } else {
-                Err(fault)
-            }
-        });
-    }
     if let Some(rest) = s.strip_prefix("try ") {
         let pair = split_jq_binary(rest, " catch ");
         let body = pair.as_ref().map_or(rest, |(body, _)| body);

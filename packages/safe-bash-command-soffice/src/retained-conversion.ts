@@ -4,7 +4,8 @@ import { retainSpreadsheetConversion } from "./retained-spreadsheet-conversion.j
 import { retainXlsxText } from "./retained-xlsx.js";
 import { RetainedOfficeBlocks } from "./retained-office-blocks.js";
 import { retainOdtText } from "./retained-odt.js";
-import { convertOdsStream } from "./spreadsheet.js";
+import { convertCsvSheets } from "./csv-sheets.js";
+import { convertOdsStream, starCalcCsvOptions } from "./spreadsheet.js";
 import { retainTextPdf } from "./retained-pdf.js";
 import { RetainedPlainText } from "./retained-plain.js";
 import { retainTextDocx, retainOfficeXml } from "./retained-docx.js";
@@ -55,6 +56,38 @@ export async function tryRetainedTextConversion(args: { readonly inputs: readonl
       const stem = dot >= 0 && dot < basename.length - 1 ? basename.slice(0, dot) : basename;
       const path = resolvePath(cwd, outdir, `${stem}.${format}`);
       let output = source;
+      const filterOptions = nextColon < 0 ? undefined : convertSpec.slice(nextColon + 1);
+      if (format === "csv" && starCalcCsvOptions(filterOptions).sheet !== 0 && [".xlsx", ".ods"].some(extension => input.toLowerCase().endsWith(extension))) {
+        const outputs: { name: string; snapshot: SofficeSnapshot }[] = [];
+        try {
+          await convertCsvSheets({ kind: "range", filename: input, source: { size: source.size,
+            async read(offset, maximum) {
+              signal.throwIfAborted();
+              return new Uint8Array(await storage.read(source.position + offset, Math.min(16384, maximum, source.size - offset)));
+            }
+          } }, filterOptions, signal, name => {
+            const snapshot = { position: storage.allocate(0), size: 0 };
+            outputs.push({ name, snapshot });
+            return { async write(bytes) {
+              for (let offset = 0; offset < bytes.length; offset += 16384) {
+                signal.throwIfAborted();
+                const part = bytes.subarray(offset, offset + 16384);
+                await storage.append(part); snapshot.size += part.length;
+              }
+            } };
+          }, { fs, directory: cwd });
+        } catch (error) {
+          signal.throwIfAborted(); stderr = `Error: conversion failed: ${error instanceof Error ? error.message : String(error)}\n`;
+          messages.length = 0; break;
+        }
+        messages.push(`convert ${input} -> ${path} using filter : ${explicitFilter || "Text - txt - csv (StarCalc)"}\n`);
+        for (const { name, snapshot } of outputs) {
+          const sheetPath = resolvePath(cwd, outdir, `${stem}-${name}.csv`);
+          sources.set(sheetPath, snapshot); pending.set(sheetPath, snapshot);
+          messages.push(`Writing sheet ${name} -> ${sheetPath}\n`);
+        }
+        continue;
+      }
       if (plainTableConversion(input) || input.toLowerCase().endsWith(".csv") || (input.toLowerCase().endsWith(".xlsx") && !spreadsheetTextConversion(input))) {
         try { output = await retainSpreadsheetConversion(storage, source, context, format, stem, nextColon < 0 ? undefined : convertSpec.slice(nextColon + 1), plainTableConversion(input) ? input.toLowerCase().endsWith(".md") ? "markdown" : "text" : input.toLowerCase().endsWith(".csv") ? "csv" : "xlsx"); }
         catch (error) {

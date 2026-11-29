@@ -1,0 +1,41 @@
+import { createEngine, type Input, type WorkingFiles } from "@poe-code/spreadsheet-engine";
+import { csvFormat } from "@poe-code/spreadsheet-format-csv";
+import { odsFormat } from "@poe-code/spreadsheet-format-ods";
+import { xlsxFormat } from "@poe-code/spreadsheet-format-xlsx";
+import type { ByteSink } from "safe-bash-contracts/io";
+import { starCalcCsvOptions, starCalcCsvEncoder } from "./spreadsheet.js";
+
+/** Route each worksheet's CSV stream to its own output without buffering cells. */
+export async function convertCsvSheets(input: Input, filter: string | undefined, signal: AbortSignal,
+  openSheet: (name: string) => ByteSink, workingFiles: WorkingFiles): Promise<void> {
+  const csv = starCalcCsvOptions(filter);
+  const exporter = csvFormat.services.find(service => service.direction === "write" && service.id === "stf_assistant")!;
+  let sink: ByteSink;
+  const engine = createEngine({ formats: [odsFormat, xlsxFormat, { ...csvFormat, services: [{ ...exporter,
+    async *writeWorkbookSource(source, options, context) {
+      const sheets = csv.sheet === -1 ? source.metadata.sheets : source.metadata.sheets.slice(csv.sheet - 1, csv.sheet);
+      if (!sheets.length) throw new RangeError(`Worksheet ${csv.sheet} does not exist`);
+      for (const sheet of sheets) {
+        context.signal.throwIfAborted();
+        // Sheet names are filenames here, never paths supplied by the workbook.
+        if (sheet.name.includes("/") || sheet.name.includes("\\") || sheet.name.includes("\0"))
+          throw new Error(`Invalid worksheet filename: ${sheet.name}`);
+        sink = openSheet(sheet.name);
+        const encoder = starCalcCsvEncoder(csv.charset), decoder = new TextDecoder("utf-8", { ignoreBOM: true });
+        for await (const bytes of exporter.writeWorkbookSource!(source, options, context, { sheets: [sheet.id] }))
+          yield encoder.encode(decoder.decode(bytes, { stream: true }));
+        yield encoder.encode(decoder.decode());
+      }
+    }
+  }] }], workingFiles });
+  const quoted = (value: string) => "'" + value.replaceAll("\\", "\\\\").replaceAll("'", "\\'") + "'";
+  let failed = true;
+  try {
+    await engine.transcode({ input, destination: { kind: "stream", sink: { async write(bytes) { await sink.write(bytes); } } },
+      exportType: "Gnumeric_stf:stf_assistant", exportOptions: [
+        "separator=" + quoted(csv.separator), "quote=" + quoted(csv.quote),
+        "quoting-mode=" + (csv.quoteAll ? "always" : "auto"), "eol=unix", "format=raw", "quoting-on-whitespace=false"
+      ] }, { signal });
+    failed = false;
+  } finally { await engine.dispose().catch(error => { if (!failed) throw error; }); }
+}

@@ -16,6 +16,7 @@ import { parseHtmlBlocks, escapeHtmlText, type DocBlock } from "./html.js";
 import { parseMarkdownTableRows } from "./text-table.js";
 import { yieldTurn } from "safe-bash-contracts/yield";
 import { MemoryFileSystem, resolvePath } from "@poe-code/safe-fs/core";
+import { convertCsvSheets } from "./csv-sheets.js";
 import { convertOds, starCalcCsvOptions, starCalcCsvEncoder } from "./spreadsheet.js";
 import { writeFileOutput } from "safe-bash-contracts/filesystem-output-budget";
 import {
@@ -950,7 +951,7 @@ function* runSofficeSteps(
   files: Map<string, Uint8Array>,
   cwd: string,
   signal: AbortSignal
-): Generator<undefined | (() => Promise<Uint8Array>), SofficeCliResult, Uint8Array | undefined> {
+): Generator<undefined | (() => Promise<Uint8Array | void>), SofficeCliResult, Uint8Array | void> {
   try {
     const parsed = parseSofficeArguments(argv, cwd);
     if ("exitCode" in parsed) return parsed;
@@ -1039,6 +1040,24 @@ function* runSofficeSteps(
 
       let outBytes: Uint8Array;
 
+      if (targetExt === "csv" && starCalcCsvOptions(filterOpts).sheet !== 0 && [".xlsx", ".ods"].some(extension => lowerIn.endsWith(extension))) {
+        const outputs: { name: string; chunks: Uint8Array[] }[] = [];
+        yield () => convertCsvSheets({ kind: "range", filename: inputPath, source: { size: inputBytes.length, async read(offset, maximum) { return inputBytes.subarray(offset, offset + maximum); } } }, filterOpts, signal, name => {
+          const chunks: Uint8Array[] = [];
+          outputs.push({ name, chunks });
+          return { async write(bytes) { chunks.push(bytes.slice()); } };
+        }, { fs: new MemoryFileSystem(), directory: "/" });
+        stdout += `convert ${inputPath} -> ${outPath} using filter : ${filterName}\n`;
+        for (const { name, chunks } of outputs) {
+          const path = resolvePath(cwd, outdir, `${stem}-${name}.csv`);
+          const bytes = new Uint8Array(chunks.reduce((size, chunk) => size + chunk.length, 0));
+          let offset = 0;
+          for (const chunk of chunks) { bytes.set(chunk, offset); offset += chunk.length; }
+          files.set(path, bytes);
+          stdout += `Writing sheet ${name} -> ${path}\n`;
+        }
+        continue;
+      }
       if (lowerIn.endsWith(".ods") && (targetExt === "csv" || targetExt === "xlsx")) {
         outBytes = (yield () => convertOds(inputBytes, targetExt, filterOpts, signal))!;
       } else if ([".docx", ".odt", ".ods", ".odp", ".rtf"].some(ext => lowerIn.endsWith(ext))) {
@@ -1241,6 +1260,7 @@ export async function runSofficeCli(
   signal.throwIfAborted();
   const parsed = parseSofficeArguments(argv, cwd);
   if (!("exitCode" in parsed) && parsed.inputs.length && parsed.inputs.some(input => input.toLowerCase().endsWith(".docx")) &&
+      !(parsed.convertSpec?.startsWith("csv:") && starCalcCsvOptions(parsed.convertSpec.split(":").slice(2).join(":")).sheet !== 0) &&
       (parsed.convertSpec || parsed.inputs.every(input => input.toLowerCase().endsWith(".docx")))) {
     const fs = new MemoryFileSystem();
     for (const [path, bytes] of files) {

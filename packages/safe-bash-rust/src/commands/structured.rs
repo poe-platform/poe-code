@@ -7403,7 +7403,7 @@ fn parse_yaml_block(
                 }
                 let after_dash = text.strip_prefix('-').unwrap_or("").trim();
                 *idx += 1;
-                if after_dash.is_empty() {
+                if strip_yaml_comment(after_dash).is_empty() {
                     if *idx < lines.len() && lines[*idx].0 > indent {
                         let child_indent = lines[*idx].0;
                         arr.push(parse_yaml_block(lines, idx, child_indent, anchors));
@@ -7429,7 +7429,7 @@ fn parse_yaml_block(
                     let key = parse_yaml_key(k);
                     let val_s = v.trim();
                     let key_indent = indent + text.len() - after_dash.len();
-                    let first_val = parse_yaml_key_value(lines, idx, key_indent, val_s, anchors);
+                    let first_val = parse_yaml_key_value(lines, idx, key_indent, val_s, true, anchors);
                     item_map.push((key, first_val));
                     if *idx < lines.len() && lines[*idx].0 > indent {
                         let child_indent = lines[*idx].0;
@@ -7442,7 +7442,7 @@ fn parse_yaml_block(
                     arr.push(JVal::Object(item_map));
                 } else {
                     arr.push(parse_yaml_key_value(
-                        lines, idx, indent, after_dash, anchors,
+                        lines, idx, indent, after_dash, false, anchors,
                     ));
                 }
             }
@@ -7460,7 +7460,7 @@ fn parse_yaml_block(
             let key = parse_yaml_key(k);
             let val_s = v.trim();
             *idx += 1;
-            let val = parse_yaml_key_value(lines, idx, indent, val_s, anchors);
+            let val = parse_yaml_key_value(lines, idx, indent, val_s, true, anchors);
             map.push((key, val));
         } else {
             *idx += 1;
@@ -7492,6 +7492,7 @@ fn parse_yaml_key_value(
     idx: &mut usize,
     parent_indent: usize,
     val_s: &str,
+    allow_indentless_sequence: bool,
     anchors: &mut BTreeMap<String, JVal>,
 ) -> JVal {
     let val_s = strip_yaml_comment(val_s);
@@ -7561,7 +7562,8 @@ fn parse_yaml_key_value(
         let anchor = val_s.strip_prefix('&').map(|s| s.trim().to_string());
         let child = if *idx < lines.len()
             && (lines[*idx].0 > parent_indent
-                || (lines[*idx].0 == parent_indent
+                || (allow_indentless_sequence
+                    && lines[*idx].0 == parent_indent
                     && (lines[*idx].1 == "-" || lines[*idx].1.starts_with("- "))))
         {
             let child_indent = lines[*idx].0;

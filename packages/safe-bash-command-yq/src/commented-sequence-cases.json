@@ -1,0 +1,494 @@
+[
+  {
+    "args": [
+      "-ojson",
+      "-I0",
+      "--",
+      "."
+    ],
+    "input": "- # comment\n- 1\n",
+    "exitCode": 0,
+    "stdout": "[null,1]\n",
+    "stderr": ""
+  },
+  {
+    "args": [
+      "-ojson",
+      "-I0",
+      "--",
+      ".[0]"
+    ],
+    "input": "- # comment\n- 1\n",
+    "exitCode": 0,
+    "stdout": "null\n",
+    "stderr": ""
+  },
+  {
+    "args": [
+      "-ojson",
+      "-I0",
+      "--",
+      "length"
+    ],
+    "input": "- # comment\n- 1\n",
+    "exitCode": 0,
+    "stdout": "2\n",
+    "stderr": ""
+  },
+  {
+    "args": [
+      "-ojson",
+      "-I0",
+      "--",
+      "."
+    ],
+    "input": "- # comment\n-\n",
+    "exitCode": 0,
+    "stdout": "[null,null]\n",
+    "stderr": ""
+  },
+  {
+    "args": [
+      "-ojson",
+      "-I0",
+      "--",
+      ".[0]"
+    ],
+    "input": "- # comment\n-\n",
+    "exitCode": 0,
+    "stdout": "null\n",
+    "stderr": ""
+  },
+  {
+    "args": [
+      "-ojson",
+      "-I0",
+      "--",
+      "length"
+    ],
+    "input": "- # comment\n-\n",
+    "exitCode": 0,
+    "stdout": "2\n",
+    "stderr": ""
+  },
+  {
+    "args": [
+      "-ojson",
+      "-I0",
+      "--",
+      "."
+    ],
+    "input": "- 1\n- # end\n",
+    "exitCode": 0,
+    "stdout": "[1,null]\n",
+    "stderr": ""
+  },
+  {
+    "args": [
+      "-ojson",
+      "-I0",
+      "--",
+      ".[0]"
+    ],
+    "input": "- 1\n- # end\n",
+    "exitCode": 0,
+    "stdout": "1\n",
+    "stderr": ""
+  },
+  {
+    "args": [
+      "-ojson",
+      "-I0",
+      "--",
+      "length"
+    ],
+    "input": "- 1\n- # end\n",
+    "exitCode": 0,
+    "stdout": "2\n",
+    "stderr": ""
+  },
+  {
+    "args": [
+      "-ojson",
+      "-I0",
+      "--",
+      "."
+    ],
+    "input": "- 1\n- # middle\n- 2\n",
+    "exitCode": 0,
+    "stdout": "[1,null,2]\n",
+    "stderr": ""
+  },
+  {
+    "args": [
+      "-ojson",
+      "-I0",
+      "--",
+      ".[0]"
+    ],
+    "input": "- 1\n- # middle\n- 2\n",
+    "exitCode": 0,
+    "stdout": "1\n",
+    "stderr": ""
+  },
+  {
+    "args": [
+      "-ojson",
+      "-I0",
+      "--",
+      "length"
+    ],
+    "input": "- 1\n- # middle\n- 2\n",
+    "exitCode": 0,
+    "stdout": "3\n",
+    "stderr": ""
+  },
+  {
+    "args": [
+      "-ojson",
+      "-I0",
+      "--",
+      "."
+    ],
+    "input": "a:\n  - # comment\n  - 1\nb: 2\n",
+    "exitCode": 0,
+    "stdout": "{\"a\":[null,1],\"b\":2}\n",
+    "stderr": ""
+  },
+  {
+    "args": [
+      "-ojson",
+      "-I0",
+      "--",
+      "length"
+    ],
+    "input": "a:\n  - # comment\n  - 1\nb: 2\n",
+    "exitCode": 0,
+    "stdout": "2\n",
+    "stderr": ""
+  },
+  {
+    "args": [
+      "-ojson",
+      "-I0",
+      "--",
+      "."
+    ],
+    "input": "- # comment\n  child: value\n- 2\n",
+    "exitCode": 0,
+    "stdout": "[{\"child\":\"value\"},2]\n",
+    "stderr": ""
+  },
+  {
+    "args": [
+      "-ojson",
+      "-I0",
+      "--",
+      ".[0]"
+    ],
+    "input": "- # comment\n  child: value\n- 2\n",
+    "exitCode": 0,
+    "stdout": "{\"child\":\"value\"}\n",
+    "stderr": ""
+  },
+  {
+    "args": [
+      "-ojson",
+      "-I0",
+      "--",
+      "length"
+    ],
+    "input": "- # comment\n  child: value\n- 2\n",
+    "exitCode": 0,
+    "stdout": "2\n",
+    "stderr": ""
+  },
+  {
+    "args": [
+      "-ojson",
+      "-I0",
+      "--",
+      "."
+    ],
+    "input": "- # comment\n  - 1\n  - 2\n- 3\n",
+    "exitCode": 0,
+    "stdout": "[[1,2],3]\n",
+    "stderr": ""
+  },
+  {
+    "args": [
+      "-ojson",
+      "-I0",
+      "--",
+      ".[0]"
+    ],
+    "input": "- # comment\n  - 1\n  - 2\n- 3\n",
+    "exitCode": 0,
+    "stdout": "[1,2]\n",
+    "stderr": ""
+  },
+  {
+    "args": [
+      "-ojson",
+      "-I0",
+      "--",
+      "length"
+    ],
+    "input": "- # comment\n  - 1\n  - 2\n- 3\n",
+    "exitCode": 0,
+    "stdout": "2\n",
+    "stderr": ""
+  },
+  {
+    "args": [
+      "-ojson",
+      "-I0",
+      "--",
+      "."
+    ],
+    "input": "- - # comment\n  - 2\n- 3\n",
+    "exitCode": 0,
+    "stdout": "[[null,2],3]\n",
+    "stderr": ""
+  },
+  {
+    "args": [
+      "-ojson",
+      "-I0",
+      "--",
+      ".[0]"
+    ],
+    "input": "- - # comment\n  - 2\n- 3\n",
+    "exitCode": 0,
+    "stdout": "[null,2]\n",
+    "stderr": ""
+  },
+  {
+    "args": [
+      "-ojson",
+      "-I0",
+      "--",
+      "length"
+    ],
+    "input": "- - # comment\n  - 2\n- 3\n",
+    "exitCode": 0,
+    "stdout": "2\n",
+    "stderr": ""
+  },
+  {
+    "args": [
+      "-ojson",
+      "-I0",
+      "--",
+      "."
+    ],
+    "input": "- # comment\n# next line\n- 1\n",
+    "exitCode": 0,
+    "stdout": "[null,1]\n",
+    "stderr": ""
+  },
+  {
+    "args": [
+      "-ojson",
+      "-I0",
+      "--",
+      ".[0]"
+    ],
+    "input": "- # comment\n# next line\n- 1\n",
+    "exitCode": 0,
+    "stdout": "null\n",
+    "stderr": ""
+  },
+  {
+    "args": [
+      "-ojson",
+      "-I0",
+      "--",
+      "length"
+    ],
+    "input": "- # comment\n# next line\n- 1\n",
+    "exitCode": 0,
+    "stdout": "2\n",
+    "stderr": ""
+  },
+  {
+    "args": [
+      "-ojson",
+      "-I0",
+      "--",
+      "."
+    ],
+    "input": "-\n- 1\n",
+    "exitCode": 0,
+    "stdout": "[null,1]\n",
+    "stderr": ""
+  },
+  {
+    "args": [
+      "-ojson",
+      "-I0",
+      "--",
+      ".[0]"
+    ],
+    "input": "-\n- 1\n",
+    "exitCode": 0,
+    "stdout": "null\n",
+    "stderr": ""
+  },
+  {
+    "args": [
+      "-ojson",
+      "-I0",
+      "--",
+      "length"
+    ],
+    "input": "-\n- 1\n",
+    "exitCode": 0,
+    "stdout": "2\n",
+    "stderr": ""
+  },
+  {
+    "args": [
+      "-ojson",
+      "-I0",
+      "--",
+      "."
+    ],
+    "input": "- \"# literal\"\n- 1\n",
+    "exitCode": 0,
+    "stdout": "[\"# literal\",1]\n",
+    "stderr": ""
+  },
+  {
+    "args": [
+      "-ojson",
+      "-I0",
+      "--",
+      ".[0]"
+    ],
+    "input": "- \"# literal\"\n- 1\n",
+    "exitCode": 0,
+    "stdout": "\"# literal\"\n",
+    "stderr": ""
+  },
+  {
+    "args": [
+      "-ojson",
+      "-I0",
+      "--",
+      "length"
+    ],
+    "input": "- \"# literal\"\n- 1\n",
+    "exitCode": 0,
+    "stdout": "2\n",
+    "stderr": ""
+  },
+  {
+    "args": [
+      "-ojson",
+      "-I0",
+      "--",
+      "."
+    ],
+    "input": "- key: value # comment\n- 1\n",
+    "exitCode": 0,
+    "stdout": "[{\"key\":\"value\"},1]\n",
+    "stderr": ""
+  },
+  {
+    "args": [
+      "-ojson",
+      "-I0",
+      "--",
+      ".[0]"
+    ],
+    "input": "- key: value # comment\n- 1\n",
+    "exitCode": 0,
+    "stdout": "{\"key\":\"value\"}\n",
+    "stderr": ""
+  },
+  {
+    "args": [
+      "-ojson",
+      "-I0",
+      "--",
+      "length"
+    ],
+    "input": "- key: value # comment\n- 1\n",
+    "exitCode": 0,
+    "stdout": "2\n",
+    "stderr": ""
+  },
+  {
+    "args": [
+      "-ojson",
+      "-I0",
+      "--",
+      "."
+    ],
+    "input": "- &empty # comment\n- 1\n",
+    "exitCode": 0,
+    "stdout": "[null,1]\n",
+    "stderr": ""
+  },
+  {
+    "args": [
+      "-ojson",
+      "-I0",
+      "--",
+      ".[0]"
+    ],
+    "input": "- &empty # comment\n- 1\n",
+    "exitCode": 0,
+    "stdout": "null\n",
+    "stderr": ""
+  },
+  {
+    "args": [
+      "-ojson",
+      "-I0",
+      "--",
+      "length"
+    ],
+    "input": "- &empty # comment\n- 1\n",
+    "exitCode": 0,
+    "stdout": "2\n",
+    "stderr": ""
+  },
+  {
+    "args": [
+      "-ojson",
+      "-I0",
+      "--",
+      "."
+    ],
+    "input": "- #key: value\n- 1\n",
+    "exitCode": 0,
+    "stdout": "[null,1]\n",
+    "stderr": ""
+  },
+  {
+    "args": [
+      "-ojson",
+      "-I0",
+      "--",
+      "."
+    ],
+    "input": "a:\n- # comment\n- 1\nb: 2\n",
+    "exitCode": 0,
+    "stdout": "{\"a\":[null,1],\"b\":2}\n",
+    "stderr": ""
+  },
+  {
+    "args": [
+      "-ojson",
+      "-I0",
+      "--",
+      "."
+    ],
+    "input": "- &empty # comment\n  child: value\n- 1\n",
+    "exitCode": 0,
+    "stdout": "[{\"child\":\"value\"},1]\n",
+    "stderr": ""
+  }
+]

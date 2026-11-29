@@ -14,7 +14,7 @@ mod sqlite_add_column;
 mod sqlite_cte;
 mod sqlite_dot;
 mod sqlite_implicit_indexes;
-mod sqlite_json_each;
+mod sqlite_json_table;
 mod sqlite_rename;
 mod sqlite_rename_table;
 mod sqlite_schema;
@@ -27492,55 +27492,6 @@ fn exec_sql_delete(
     Ok(String::new())
 }
 
-fn collect_json_tree_rows(jval: &JVal, fullkey: &str, rows: &mut Vec<Vec<String>>) {
-    match jval {
-        JVal::Object(entries) => {
-            rows.push(vec![
-                fullkey.to_string(),
-                "object".to_string(),
-                String::new(),
-            ]);
-            for (k, v) in entries {
-                collect_json_tree_rows(v, &format!("{fullkey}.{k}"), rows);
-            }
-        }
-        JVal::Array(items) => {
-            rows.push(vec![
-                fullkey.to_string(),
-                "array".to_string(),
-                String::new(),
-            ]);
-            for (idx, it) in items.iter().enumerate() {
-                collect_json_tree_rows(it, &format!("{fullkey}[{idx}]"), rows);
-            }
-        }
-        JVal::Str(s) => {
-            rows.push(vec![fullkey.to_string(), "text".to_string(), s.clone()]);
-        }
-        JVal::Number(n, _) => {
-            if (n - n.round()).abs() < 1e-9 {
-                rows.push(vec![
-                    fullkey.to_string(),
-                    "integer".to_string(),
-                    (n.round() as i64).to_string(),
-                ]);
-            } else {
-                rows.push(vec![fullkey.to_string(), "real".to_string(), n.to_string()]);
-            }
-        }
-        JVal::Bool(b) => {
-            rows.push(vec![
-                fullkey.to_string(),
-                if *b { "true" } else { "false" }.to_string(),
-                if *b { "1" } else { "0" }.to_string(),
-            ]);
-        }
-        JVal::Null => {
-            rows.push(vec![fullkey.to_string(), "null".to_string(), String::new()]);
-        }
-    }
-}
-
 fn resolve_sql_from_table(
     from_clause: &str,
     tables: &SqlDatabase,
@@ -27648,38 +27599,30 @@ fn resolve_sql_from_table(
 
     let sources = split_top_level_comma(trimmed);
     if sources.len() > 1
-        && let Some(right) = sources
-            .last()
-            .filter(|source| source.trim().to_ascii_uppercase().starts_with("JSON_EACH("))
+        && let Some(right) = sources.last().filter(|source| {
+            let upper = source.trim().to_ascii_uppercase();
+            upper.starts_with("JSON_EACH(") || upper.starts_with("JSON_TREE(")
+        })
     {
         let left = resolve_sql_from_table(&sources[..sources.len() - 1].join(", "), tables, views)?
             .ok_or_else(|| "Error: no such table\n".to_string())?;
-        return sqlite_json_each::table(right.trim(), Some(left), tables).map(Some);
+        return sqlite_json_table::table(right.trim(), Some(left), tables).map(Some);
     }
-    if upper.starts_with("JSON_EACH(")
+    if (upper.starts_with("JSON_EACH(") || upper.starts_with("JSON_TREE("))
         && sources.len() == 1
         && split_top_level_sql_cmp(&upper, " JOIN ").is_none()
     {
-        return sqlite_json_each::table(trimmed, None, tables).map(Some);
+        return sqlite_json_table::table(trimmed, None, tables).map(Some);
     }
 
-    if tables.preparing {
-        let columns = if upper.starts_with("GENERATE_SERIES(") {
-            vec!["value"]
-        } else if upper.starts_with("JSON_TREE(") {
-            vec!["fullkey", "type", "atom"]
-        } else {
-            Vec::new()
-        };
-        if !columns.is_empty() {
-            return Ok(Some(SqlTable {
-                columns: columns.into_iter().map(String::from).collect(),
-                ..SqlTable::default()
-            }));
-        }
+    if tables.preparing && upper.starts_with("GENERATE_SERIES(") {
+        return Ok(Some(SqlTable {
+            columns: vec!["value".to_string()],
+            ..SqlTable::default()
+        }));
     }
 
-    // 1b. Table-valued functions: generate_series, json_tree, json_each
+    // Table-valued generate_series.
     if upper.starts_with("GENERATE_SERIES(") {
         if let Some(open) = trimmed.find('(')
             && let Some(close_rel) = find_matching_paren(&trimmed[open..])
@@ -27704,33 +27647,6 @@ fn resolve_sql_from_table(
                 .collect();
             return Ok(Some(SqlTable {
                 columns: vec!["value".to_string()],
-                rows,
-                imported_csv: false,
-                ..SqlTable::default()
-            }));
-        }
-    }
-    if upper.starts_with("JSON_TREE(") {
-        if let Some(open) = trimmed.find('(')
-            && let Some(close_rel) = find_matching_paren(&trimmed[open..])
-        {
-            let doc_arg = trimmed[open + 1..open + close_rel]
-                .trim()
-                .trim_matches('\'')
-                .trim_matches('"')
-                .replace("''", "'");
-            let mut rows = Vec::new();
-            if let Ok(mut parsed) = parse_json_stream(&doc_arg)
-                && let Some(jval) = parsed.pop()
-            {
-                collect_json_tree_rows(&jval, "$", &mut rows);
-            }
-            return Ok(Some(SqlTable {
-                columns: vec![
-                    "fullkey".to_string(),
-                    "type".to_string(),
-                    "atom".to_string(),
-                ],
                 rows,
                 imported_csv: false,
                 ..SqlTable::default()

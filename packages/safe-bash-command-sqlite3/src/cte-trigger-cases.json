@@ -1,0 +1,58 @@
+[
+  {
+    "name": "insert body",
+    "setup": "CREATE TABLE source(n); INSERT INTO source VALUES(7); CREATE TABLE other(n); CREATE TABLE audit(n);CREATE TRIGGER tr AFTER INSERT ON other BEGIN INSERT INTO audit SELECT n FROM source; END;",
+    "statement": "WITH source(n) AS (VALUES(99)) INSERT INTO other VALUES(1);",
+    "check": "SELECT n FROM audit ORDER BY n;",
+    "stdout": "7\n"
+  },
+  {
+    "name": "update body",
+    "setup": "CREATE TABLE source(n); INSERT INTO source VALUES(7); CREATE TABLE other(n); CREATE TABLE audit(n);INSERT INTO other VALUES(1);CREATE TRIGGER tr AFTER UPDATE ON other BEGIN INSERT INTO audit SELECT n FROM source; END;",
+    "statement": "WITH source(n) AS (VALUES(99)) UPDATE other SET n=2;",
+    "check": "SELECT n FROM audit ORDER BY n;",
+    "stdout": "7\n"
+  },
+  {
+    "name": "delete body",
+    "setup": "CREATE TABLE source(n); INSERT INTO source VALUES(7); CREATE TABLE other(n); CREATE TABLE audit(n);INSERT INTO other VALUES(1);CREATE TRIGGER tr AFTER DELETE ON other BEGIN INSERT INTO audit SELECT n FROM source; END;",
+    "statement": "WITH source(n) AS (VALUES(99)) DELETE FROM other;",
+    "check": "SELECT n FROM audit ORDER BY n;",
+    "stdout": "7\n"
+  },
+  {
+    "name": "when condition",
+    "setup": "CREATE TABLE source(n); INSERT INTO source VALUES(7); CREATE TABLE other(n); CREATE TABLE audit(n);CREATE TRIGGER tr AFTER INSERT ON other WHEN (SELECT n FROM source)=7 BEGIN INSERT INTO audit VALUES(NEW.n); END;",
+    "statement": "WITH source(n) AS (VALUES(99)) INSERT INTO other VALUES(1);",
+    "check": "SELECT n FROM audit ORDER BY n;",
+    "stdout": "1\n"
+  },
+  {
+    "name": "multiple input rows",
+    "setup": "CREATE TABLE source(n); INSERT INTO source VALUES(7); CREATE TABLE other(n); CREATE TABLE audit(n);CREATE TRIGGER tr AFTER INSERT ON other BEGIN INSERT INTO audit SELECT n+NEW.n FROM source; END;",
+    "statement": "WITH source(n) AS (VALUES(99),(100)) INSERT INTO other SELECT n FROM source;",
+    "check": "SELECT n FROM other ORDER BY n;SELECT n FROM audit ORDER BY n;",
+    "stdout": "99\n100\n106\n107\n"
+  },
+  {
+    "name": "nested triggers",
+    "setup": "CREATE TABLE source(n); INSERT INTO source VALUES(7); CREATE TABLE other(n); CREATE TABLE audit(n);CREATE TABLE final(n); CREATE TRIGGER tr AFTER INSERT ON other BEGIN INSERT INTO audit SELECT n FROM source; END; CREATE TRIGGER nested AFTER INSERT ON audit BEGIN INSERT INTO final SELECT n FROM source; END;",
+    "statement": "WITH source(n) AS (VALUES(99)) INSERT INTO other VALUES(1);",
+    "check": "SELECT n FROM audit;SELECT n FROM final;",
+    "stdout": "7\n7\n"
+  },
+  {
+    "name": "ignored row",
+    "setup": "CREATE TABLE source(n); INSERT INTO source VALUES(7); CREATE TABLE other(n); CREATE TABLE audit(n);CREATE TRIGGER tr BEFORE INSERT ON other WHEN NEW.n=99 BEGIN SELECT RAISE(IGNORE); END;",
+    "statement": "WITH source(n) AS (VALUES(99),(100)) INSERT INTO other SELECT n FROM source;",
+    "check": "SELECT n FROM other;",
+    "stdout": "100\n"
+  },
+  {
+    "name": "returning restores caller scope",
+    "setup": "CREATE TABLE source(n); INSERT INTO source VALUES(7); CREATE TABLE other(n); CREATE TABLE audit(n);CREATE TRIGGER tr AFTER INSERT ON other BEGIN INSERT INTO audit SELECT n FROM source; END;",
+    "statement": "WITH source(n) AS (VALUES(99)) INSERT INTO other VALUES(1) RETURNING n,(SELECT n FROM source);",
+    "check": "SELECT n FROM audit ORDER BY n;",
+    "stdout": "1|99\n7\n"
+  }
+]

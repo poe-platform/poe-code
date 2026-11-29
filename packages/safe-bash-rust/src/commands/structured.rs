@@ -25084,6 +25084,7 @@ fn fire_sql_triggers(
     recursive_triggers_enabled: bool,
 ) -> Result<bool, String> {
     let previous_rowid = tables.last_insert_rowid.get();
+    let caller_ctes = std::mem::take(&mut tables.cte_scopes);
     let result = (|| {
         let matching = triggers.iter().filter(|tr| {
             (recursive_triggers_enabled || !tr.active)
@@ -25265,6 +25266,7 @@ fn fire_sql_triggers(
         }
         Ok(true)
     })();
+    tables.cte_scopes = caller_ctes;
     tables.last_insert_rowid.set(previous_rowid);
     result
 }

@@ -24,6 +24,7 @@ import "./sqlite-order-ordinal.wasm.test.mjs";
 import "./sqlite-unary-plus.wasm.test.mjs";
 import "./sqlite-parenthesized-from.wasm.test.mjs";
 import "./sqlite-cte-views.wasm.test.mjs";
+import "./sqlite-cte-triggers.wasm.test.mjs";
 import "./sqlite-rename-references.wasm.test.mjs";
 import "./sqlite-rename-collision.wasm.test.mjs";
 import "./sqlite-rename-index.wasm.test.mjs";

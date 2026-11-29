@@ -5678,15 +5678,21 @@ fn cmd_yq(
             functions: BTreeMap::new(),
             bindings: BTreeMap::new(),
             inputs: inputs.clone(),
-            yq: None,
+            yq: (!xq_xml_mode).then_some(&yq),
         };
         for (idx, v) in vals.iter().enumerate() {
             base_vars
                 .bindings
                 .insert("index".to_string(), JVal::Number(idx as f64, None));
-            let name = eval_jq(s_exp, v, &base_vars)
-                .ok()
-                .and_then(|mut r| r.drain(..).next())
+            let names = match eval_jq(s_exp, v, &base_vars) {
+                Ok(names) => names,
+                Err(JqFault::Error(_, value) | JqFault::Input(_, value)) => {
+                    return err_out(&format!("Error: {}\n", value.to_raw_string(true, false)), 1);
+                }
+                Err(JqFault::Limit(limit)) => return err_out(&format!("jq: {limit} limit exceeded\n"), 5),
+                Err(JqFault::Halt(code, message)) => return err_out(&message, code),
+            };
+            let name = names.into_iter().next()
                 .map(|nv| nv.to_raw_string(true, false))
                 .unwrap_or_default();
             if !name.is_empty() {

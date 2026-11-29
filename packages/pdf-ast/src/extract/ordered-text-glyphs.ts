@@ -79,7 +79,7 @@ export async function* orderedTextGlyphs(input:Iterable<PdfTextGlyph>|AsyncItera
       try{let previous:PdfTextGlyph|undefined;for await(const position of line.values()){const glyph=await read(position),gap=previous?textDirection(glyph).along-textDirection(previous).along-textDirection(previous).advance:0;
         const space=glyph.unicode===' '||glyph.unicode==='\t';
         const split=previous&&!space&&options.mode!=='bbox'&&gap>Math.max(previous.fontSize,glyph.fontSize)*(options.colSpacing??0.7);
-        yield {...glyph,lineStart:!previous||!!split};if(!space)previous=glyph;
+        yield {...glyph,lineStart:!previous||!!split};if(!space||options.preserveSpaces)previous=glyph;
       }}catch(error){lineFailed=true;throw error;}finally{await line.close().catch(error=>{if(!lineFailed)throw error;});}
     }
   }catch(error){failed=true;throw error;}finally{const results=await Promise.allSettled([cursor.return(),global.close()]);if(!failed)for(const result of results)if(result.status==='rejected')await Promise.reject(result.reason);}

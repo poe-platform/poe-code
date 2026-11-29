@@ -10,6 +10,8 @@ import type {
 } from "../ast.js";
 
 export interface ExtractTextOptions {
+  /** Keep literal space glyphs for HTML/XML conversion. */
+  readonly preserveSpaces?: boolean;
   /** Omit invisible and clipping-only text (PDF rendering modes 3 and 7). */
   readonly discardInvisible?: boolean | undefined;
   readonly mode?: "logical" | "layout" | "raw" | "bbox" | undefined;
@@ -108,7 +110,7 @@ export function extractPageFromDisplayList(
     for (const g of group) {
       const prev = previous;
       const space = g.unicode === " " || g.unicode === "\t";
-      if (!space) previous = g;
+      if (!space || options.preserveSpaces) previous = g;
       const cur = subLines[subLines.length - 1];
       if (!cur || !prev || space) {
         if (cur) cur.push(g);
@@ -147,7 +149,7 @@ export function extractPageFromDisplayList(
       };
 
       for (const g of sl) {
-        if (g.unicode === " " || g.unicode === "\t") {
+        if (!options.preserveSpaces && (g.unicode === " " || g.unicode === "\t")) {
           flushWord();
           continue;
         }

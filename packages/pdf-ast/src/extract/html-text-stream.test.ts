@@ -87,3 +87,23 @@ it.each([false, true])("bounds long font and line chunks and closes its font ind
   } finally { await document.close(); await source.close(); }
   expect(await fs.readdir("/scratch")).toEqual([]);
 });
+
+it.each([false, true])("preserves spaces across stored text chunks (XML=%s)", async xml => {
+  const original = PdfDocument.create(); original.addPage([200, 200]);
+  const fs = createMemoryFileSystem(); await fs.mkdir("/scratch"); await fs.writeFile("/input.pdf", original.save());
+  const storage = { fs, directory: "/scratch" }, source = await PdfFileSource.open(fs, "/input.pdf");
+  const document = await PdfRetainedDocument.open(source, storage);
+  const text = "x".repeat(2047) + "     & end";
+  try {
+    for await (const page of document.pages()) {
+      const index = await PdfRawTextIndex.create([{ unicode: text, fontName: "Helvetica", fontSize: 12, charCode: 65,
+        bbox: [0, 0, 100, 12], baselineY: 0, advanceWidth: 100, matrix: [1, 0, 0, 1, 0, 0], color: { r: 0, g: 0, b: 0 } }], storage);
+      try {
+        let result = "";
+        for await (const part of streamHtmlPageText(document, page, index, storage, { xml, height: 200 })) result += part;
+        expect(result).toContain("x".repeat(2047) + (xml ? "     &amp; end" : " &#160; &#160; &amp; end"));
+      } finally { await index.close(); }
+    }
+  } finally { await document.close(); await source.close(); }
+  expect(await fs.readdir("/scratch")).toEqual([]);
+});

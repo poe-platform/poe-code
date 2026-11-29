@@ -344,3 +344,22 @@ for (const flags of [[], ["-noframes"], ["-q"], ["-dataurls"], ["-xml"]]) test(`
   }
   await f.clean();
 });
+
+for (const mode of [[], ["-xml"], ["-s"], ["-c"], ["-c", "-noframes"]]) {
+  test(`pdftohtml preserves literal space runs: ${mode}`, async () => {
+    const doc = PdfDocument.create();
+    doc.addPage().drawText("Total:     42 items & code:  x   y", { x: 72, y: 710, size: 12 });
+    const args = [...mode, "-i", "-stdout", "/input.pdf"];
+    const expected = mode.includes("-xml") ? "Total:     42 items &amp; code:  x   y"
+      : "Total: &#160; &#160; 42 items &amp; code: &#160;x &#160; y";
+    const f = await fixture(doc.save(), args);
+    assert.equal((await createPdftohtmlCommand().execute(f.context)).exitCode, 0);
+    const outputPath = mode.includes("-c") ? mode.includes("-noframes") ? "/input.html" : "/input-1.html" : undefined;
+    assert.ok(new TextDecoder().decode(outputPath ? await f.fs.readFile(outputPath) : joined(f.stdout)).includes(expected));
+    const files = new Map([["/input.pdf", doc.save()]]);
+    const result = await runPdftohtmlCli(args, files);
+    assert.equal(result.exitCode, 0);
+    assert.ok((outputPath ? new TextDecoder().decode(files.get(outputPath)) : result.stdout).includes(expected));
+    await f.clean();
+  });
+}

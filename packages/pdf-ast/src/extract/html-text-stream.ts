@@ -138,10 +138,18 @@ export async function* streamHtmlPageText(document: PdfRetainedDocument, page: P
       } else if (!options.flowing) yield `  <p style="position:absolute;top:${top}pt;left:${left}pt;margin:0;">`;
       if (uri) { yield '<a href="'; for await (const part of chunks(uri)) yield escape(part); yield '">'; }
       if (bold) yield "<b>"; if (italic) yield "<i>";
-      let first = true;
+      let first = true, previousSpace = false;
       for await (const word of line.words()) {
-        if (!first) yield " "; first = false;
-        for await (const part of word.text()) { signal?.throwIfAborted(); yield escape(part); }
+        if (!first) { yield " "; previousSpace = true; } first = false;
+        for await (const part of word.text()) {
+          signal?.throwIfAborted();
+          if (xml) { yield escape(part); continue; }
+          let escaped = escape(part);
+          if (previousSpace && escaped.startsWith(" ")) escaped = "&#160;" + escaped.slice(1);
+          escaped = escaped.replaceAll("  ", " &#160;");
+          if (escaped) previousSpace = escaped.endsWith(" ");
+          yield escaped;
+        }
       }
       if (italic) yield "</i>"; if (bold) yield "</b>"; if (uri) yield "</a>";
       yield names ? "</text>\n" : options.flowing ? "<br/>\n" : "</p>\n";

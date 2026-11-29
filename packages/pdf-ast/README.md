@@ -261,7 +261,8 @@ without collecting line text. The caller supplies the document header/trailer
 and keeps ownership of the index.
 
 `streamHtmlPageText(document, page, index, storage, options)` streams styled HTML
-or XML text from an index created with `retainFontNames: true`. XML font IDs use
+or XML text from an index created with `retainFontNames: true` and
+`preserveSpaces: true` to retain literal space runs. XML font IDs use
 caller storage; an optional `images` iterator runs between font definitions and
 text. The caller owns the document and index throughout consumption.
 

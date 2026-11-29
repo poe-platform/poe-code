@@ -958,7 +958,7 @@ function* runPdftohtmlCliSteps(argv: readonly string[], files: Map<string, Uint8
             yield;
             const page = doc.getPage(p - 1);
             const { width, height } = page.getSize();
-            const extracted = page.extractPage({ discardInvisible: !parsed.hidden, wordBreakThreshold: parsed.wordBreakThreshold });
+            const extracted = page.extractPage({ preserveSpaces: true, discardInvisible: !parsed.hidden, wordBreakThreshold: parsed.wordBreakThreshold });
             const annots = extractPageAnnotations(doc.cos, page.pageDict);
             const pageImages = ignoreImages ? [] : (yield* extractDocumentImagesSteps(doc.cos, { firstPage: p, lastPage: p, signal: signal }));
             const fontKeyToBaseFont = new Map<string, string>();
@@ -1077,7 +1077,7 @@ function* runPdftohtmlCliSteps(argv: readonly string[], files: Map<string, Uint8
             yield;
             const page = doc.getPage(p - 1);
             const { width, height } = page.getSize();
-            const extracted = page.extractPage({ discardInvisible: !parsed.hidden, wordBreakThreshold: parsed.wordBreakThreshold });
+            const extracted = page.extractPage({ preserveSpaces: true, discardInvisible: !parsed.hidden, wordBreakThreshold: parsed.wordBreakThreshold });
             const annots = extractPageAnnotations(doc.cos, page.pageDict);
             const pageImages = ignoreImages ? [] : (yield* extractDocumentImagesSteps(doc.cos, { firstPage: p, lastPage: p, signal: signal }));
             lines.push(!parsed.singleDocument ? `<a id="page${p}"></a>` : `<div class="page" id="page${p}" style="position:relative;width:${Math.round(width * zoom)}pt;height:${Math.round(height * zoom)}pt;">`);
@@ -1120,7 +1120,7 @@ function* runPdftohtmlCliSteps(argv: readonly string[], files: Map<string, Uint8
                             ? decodePdfString(bfNode)
                             : cleanFontKey;
                     const lowerFont = family.toLowerCase();
-                    let styledHtmlText = escapeHtmlXml(line.text);
+                    let styledHtmlText = escapeHtmlXml(line.text).replaceAll("  ", " &#160;");
                     if (lowerFont.includes("italic") || lowerFont.includes("oblique")) {
                         styledHtmlText = `<i>${styledHtmlText}</i>`;
                     }

@@ -13,7 +13,7 @@ import type { ExtractTextOptions } from "./text.js";
  * An explicit actualText string takes precedence. Keep storage alive until create completes. */
 export type PdfRawTextGlyph = PdfTextGlyph;
 
-export interface PdfRawTextIndexOptions extends Pick<ExtractTextOptions, "discardDiagonal" | "discardInvisible" | "clipText" | "pageBounds" | "mode" | "colSpacing" | "wordBreakThreshold"> {
+export interface PdfRawTextIndexOptions extends Pick<ExtractTextOptions, "discardDiagonal" | "discardInvisible" | "clipText" | "pageBounds" | "mode" | "colSpacing" | "wordBreakThreshold" | "preserveSpaces"> {
   /** Page-rounded high-water allocation, including records and UTF-16 text. */
   readonly maxStorageBytes?: number;
   /** Required page geometry for logical column classification. */
@@ -160,7 +160,7 @@ export class PdfRawTextIndex {
         if (!line) { lineReference = geometry; lastGlyph = geometry; }
         line ??= { type3Size: ordered && (glyph as PdfOrderedTextGlyph).wordStart!==undefined ? glyph.type3FontSize : undefined, baseline: glyph.baselineY, firstWord: 0, lastWord: 0, count: 0, fontSize: 12, prefix: "", prefixStarted: false };
 
-        if (possibleSpace && next?.done) { await flushWord(); return; }
+        if (!this.options.preserveSpaces && possibleSpace && next?.done) { await flushWord(); return; }
         const wordStart=ordered?(glyph as PdfOrderedTextGlyph).wordStart:undefined;
         if (wordStart===true || (wordStart===undefined && previousGlyph && textWordBreak(previousGlyph, glyph, !ordered, this.options.wordBreakThreshold))) await flushWord();
         const observe = (text: string) => {

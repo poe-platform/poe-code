@@ -153,6 +153,8 @@ export async function replace(candidate: Candidate, incoming: Node, yaml: YamlMo
   }
   if (yaml.isScalar(node) && yaml.isScalar(previous) && previous.type !== undefined && previous.type !== "PLAIN"
     && nodeTag(node, yaml) === nodeTag(previous, yaml)) node.type = previous.type;
+  if (yaml.isCollection(node) && yaml.isCollection(previous) && previous.flow
+    && nodeTag(node, yaml) === nodeTag(previous, yaml)) node.flow = true;
   if (candidate.parent) {
     if (yaml.isMap(candidate.parent)) (candidate.parent.items[candidate.slot!] as Pair).value = node;
     else candidate.parent.items[candidate.slot!] = node;

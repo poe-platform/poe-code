@@ -28,41 +28,13 @@ pub(super) struct Style {
 }
 
 impl Style {
-    // Scalar spelling follows the replacement. An existing quote style wins;
-    // otherwise use the source style, including explicit float tags.
-    pub fn assigned_scalars(
+    // The replacement owns its children and scalar spelling. Keep an existing
+    // target style, or inherit the source style when the target has none.
+    pub fn assigned(
         target: Option<&Self>,
         source: Option<&Self>,
         value: &JVal,
     ) -> Option<Rc<Self>> {
-        let mut children = target.map_or_else(BTreeMap::new, |style| style.children.clone());
-        let mut assign = |key: String, value: &JVal| {
-            let child = Self::assigned_scalars(
-                children.get(&key).map(Rc::as_ref),
-                source
-                    .and_then(|style| style.children.get(&key))
-                    .map(Rc::as_ref),
-                value,
-            );
-            if let Some(child) = child {
-                children.insert(key, child);
-            } else {
-                children.remove(&key);
-            }
-        };
-        match value {
-            JVal::Array(items) => {
-                for (index, value) in items.iter().enumerate() {
-                    assign(index.to_string(), value);
-                }
-            }
-            JVal::Object(items) => {
-                for (key, value) in items {
-                    assign(key.clone(), value);
-                }
-            }
-            _ => {}
-        }
         Self::new(
             target
                 .and_then(|style| style.quote.get())
@@ -70,8 +42,9 @@ impl Style {
             target.and_then(|style| style.key_quote.get()),
             target.and_then(|style| style.alias.clone()),
             target.and_then(|style| style.anchor.clone()),
-            target.is_some_and(|style| style.flow.get()),
-            children,
+            target.is_some_and(|style| style.flow.get())
+                || source.is_some_and(|style| style.flow.get()),
+            source.map_or_else(BTreeMap::new, |style| style.children.clone()),
             target
                 .and_then(|style| style.float.clone())
                 .or_else(|| source.and_then(|style| style.float.clone()))
@@ -224,7 +197,7 @@ impl Style {
             self.key_quote.get(),
             if unchanged { self.alias.clone() } else { None },
             self.anchor.clone(),
-            self.flow.get(),
+            self.flow.get() && super::yq_tag(before) == super::yq_tag(after),
             children,
             float,
             if matches!(after, JVal::Null) {

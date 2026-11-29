@@ -1,0 +1,547 @@
+[
+  {
+    "input": "a: null\nb: null\n",
+    "args": [
+      "--",
+      ".a = .b"
+    ],
+    "exitCode": 0,
+    "stdout": "a: null\nb: null\n",
+    "stderr": ""
+  },
+  {
+    "input": "a: null\nb: [0]\n",
+    "args": [
+      "--",
+      ".a = .b"
+    ],
+    "exitCode": 0,
+    "stdout": "a: [0]\nb: [0]\n",
+    "stderr": ""
+  },
+  {
+    "input": "a: null\nb: \n- 0\n",
+    "args": [
+      "--",
+      ".a = .b"
+    ],
+    "exitCode": 0,
+    "stdout": "a:\n  - 0\nb:\n  - 0\n",
+    "stderr": ""
+  },
+  {
+    "input": "a: null\nb: {x: \"old\"}\n",
+    "args": [
+      "--",
+      ".a = .b"
+    ],
+    "exitCode": 0,
+    "stdout": "a: {x: \"old\"}\nb: {x: \"old\"}\n",
+    "stderr": ""
+  },
+  {
+    "input": "a: null\nb: \n  x: old\n",
+    "args": [
+      "--",
+      ".a = .b"
+    ],
+    "exitCode": 0,
+    "stdout": "a:\n  x: old\nb:\n  x: old\n",
+    "stderr": ""
+  },
+  {
+    "input": "a: null\nb: {x: [1, 2]}\n",
+    "args": [
+      "--",
+      ".a = .b"
+    ],
+    "exitCode": 0,
+    "stdout": "a: {x: [1, 2]}\nb: {x: [1, 2]}\n",
+    "stderr": ""
+  },
+  {
+    "input": "a: null\nb: \n  x:\n  - \"one\"\n",
+    "args": [
+      "--",
+      ".a = .b"
+    ],
+    "exitCode": 0,
+    "stdout": "a:\n  x:\n    - \"one\"\nb:\n  x:\n    - \"one\"\n",
+    "stderr": ""
+  },
+  {
+    "input": "a: [0]\nb: null\n",
+    "args": [
+      "--",
+      ".a = .b"
+    ],
+    "exitCode": 0,
+    "stdout": "a: null\nb: null\n",
+    "stderr": ""
+  },
+  {
+    "input": "a: [0]\nb: [0]\n",
+    "args": [
+      "--",
+      ".a = .b"
+    ],
+    "exitCode": 0,
+    "stdout": "a: [0]\nb: [0]\n",
+    "stderr": ""
+  },
+  {
+    "input": "a: [0]\nb: \n- 0\n",
+    "args": [
+      "--",
+      ".a = .b"
+    ],
+    "exitCode": 0,
+    "stdout": "a: [0]\nb:\n  - 0\n",
+    "stderr": ""
+  },
+  {
+    "input": "a: [0]\nb: {x: \"old\"}\n",
+    "args": [
+      "--",
+      ".a = .b"
+    ],
+    "exitCode": 0,
+    "stdout": "a: {x: \"old\"}\nb: {x: \"old\"}\n",
+    "stderr": ""
+  },
+  {
+    "input": "a: [0]\nb: \n  x: old\n",
+    "args": [
+      "--",
+      ".a = .b"
+    ],
+    "exitCode": 0,
+    "stdout": "a:\n  x: old\nb:\n  x: old\n",
+    "stderr": ""
+  },
+  {
+    "input": "a: [0]\nb: {x: [1, 2]}\n",
+    "args": [
+      "--",
+      ".a = .b"
+    ],
+    "exitCode": 0,
+    "stdout": "a: {x: [1, 2]}\nb: {x: [1, 2]}\n",
+    "stderr": ""
+  },
+  {
+    "input": "a: [0]\nb: \n  x:\n  - \"one\"\n",
+    "args": [
+      "--",
+      ".a = .b"
+    ],
+    "exitCode": 0,
+    "stdout": "a:\n  x:\n    - \"one\"\nb:\n  x:\n    - \"one\"\n",
+    "stderr": ""
+  },
+  {
+    "input": "a: \n- 0\nb: null\n",
+    "args": [
+      "--",
+      ".a = .b"
+    ],
+    "exitCode": 0,
+    "stdout": "a: null\nb: null\n",
+    "stderr": ""
+  },
+  {
+    "input": "a: \n- 0\nb: [0]\n",
+    "args": [
+      "--",
+      ".a = .b"
+    ],
+    "exitCode": 0,
+    "stdout": "a: [0]\nb: [0]\n",
+    "stderr": ""
+  },
+  {
+    "input": "a: \n- 0\nb: \n- 0\n",
+    "args": [
+      "--",
+      ".a = .b"
+    ],
+    "exitCode": 0,
+    "stdout": "a:\n  - 0\nb:\n  - 0\n",
+    "stderr": ""
+  },
+  {
+    "input": "a: \n- 0\nb: {x: \"old\"}\n",
+    "args": [
+      "--",
+      ".a = .b"
+    ],
+    "exitCode": 0,
+    "stdout": "a: {x: \"old\"}\nb: {x: \"old\"}\n",
+    "stderr": ""
+  },
+  {
+    "input": "a: \n- 0\nb: \n  x: old\n",
+    "args": [
+      "--",
+      ".a = .b"
+    ],
+    "exitCode": 0,
+    "stdout": "a:\n  x: old\nb:\n  x: old\n",
+    "stderr": ""
+  },
+  {
+    "input": "a: \n- 0\nb: {x: [1, 2]}\n",
+    "args": [
+      "--",
+      ".a = .b"
+    ],
+    "exitCode": 0,
+    "stdout": "a: {x: [1, 2]}\nb: {x: [1, 2]}\n",
+    "stderr": ""
+  },
+  {
+    "input": "a: \n- 0\nb: \n  x:\n  - \"one\"\n",
+    "args": [
+      "--",
+      ".a = .b"
+    ],
+    "exitCode": 0,
+    "stdout": "a:\n  x:\n    - \"one\"\nb:\n  x:\n    - \"one\"\n",
+    "stderr": ""
+  },
+  {
+    "input": "a: {x: \"old\"}\nb: null\n",
+    "args": [
+      "--",
+      ".a = .b"
+    ],
+    "exitCode": 0,
+    "stdout": "a: null\nb: null\n",
+    "stderr": ""
+  },
+  {
+    "input": "a: {x: \"old\"}\nb: [0]\n",
+    "args": [
+      "--",
+      ".a = .b"
+    ],
+    "exitCode": 0,
+    "stdout": "a: [0]\nb: [0]\n",
+    "stderr": ""
+  },
+  {
+    "input": "a: {x: \"old\"}\nb: \n- 0\n",
+    "args": [
+      "--",
+      ".a = .b"
+    ],
+    "exitCode": 0,
+    "stdout": "a:\n  - 0\nb:\n  - 0\n",
+    "stderr": ""
+  },
+  {
+    "input": "a: {x: \"old\"}\nb: {x: \"old\"}\n",
+    "args": [
+      "--",
+      ".a = .b"
+    ],
+    "exitCode": 0,
+    "stdout": "a: {x: \"old\"}\nb: {x: \"old\"}\n",
+    "stderr": ""
+  },
+  {
+    "input": "a: {x: \"old\"}\nb: \n  x: old\n",
+    "args": [
+      "--",
+      ".a = .b"
+    ],
+    "exitCode": 0,
+    "stdout": "a: {x: old}\nb:\n  x: old\n",
+    "stderr": ""
+  },
+  {
+    "input": "a: {x: \"old\"}\nb: {x: [1, 2]}\n",
+    "args": [
+      "--",
+      ".a = .b"
+    ],
+    "exitCode": 0,
+    "stdout": "a: {x: [1, 2]}\nb: {x: [1, 2]}\n",
+    "stderr": ""
+  },
+  {
+    "input": "a: {x: \"old\"}\nb: \n  x:\n  - \"one\"\n",
+    "args": [
+      "--",
+      ".a = .b"
+    ],
+    "exitCode": 0,
+    "stdout": "a: {x: [\"one\"]}\nb:\n  x:\n    - \"one\"\n",
+    "stderr": ""
+  },
+  {
+    "input": "a: \n  x: old\nb: null\n",
+    "args": [
+      "--",
+      ".a = .b"
+    ],
+    "exitCode": 0,
+    "stdout": "a: null\nb: null\n",
+    "stderr": ""
+  },
+  {
+    "input": "a: \n  x: old\nb: [0]\n",
+    "args": [
+      "--",
+      ".a = .b"
+    ],
+    "exitCode": 0,
+    "stdout": "a: [0]\nb: [0]\n",
+    "stderr": ""
+  },
+  {
+    "input": "a: \n  x: old\nb: \n- 0\n",
+    "args": [
+      "--",
+      ".a = .b"
+    ],
+    "exitCode": 0,
+    "stdout": "a:\n  - 0\nb:\n  - 0\n",
+    "stderr": ""
+  },
+  {
+    "input": "a: \n  x: old\nb: {x: \"old\"}\n",
+    "args": [
+      "--",
+      ".a = .b"
+    ],
+    "exitCode": 0,
+    "stdout": "a: {x: \"old\"}\nb: {x: \"old\"}\n",
+    "stderr": ""
+  },
+  {
+    "input": "a: \n  x: old\nb: \n  x: old\n",
+    "args": [
+      "--",
+      ".a = .b"
+    ],
+    "exitCode": 0,
+    "stdout": "a:\n  x: old\nb:\n  x: old\n",
+    "stderr": ""
+  },
+  {
+    "input": "a: \n  x: old\nb: {x: [1, 2]}\n",
+    "args": [
+      "--",
+      ".a = .b"
+    ],
+    "exitCode": 0,
+    "stdout": "a: {x: [1, 2]}\nb: {x: [1, 2]}\n",
+    "stderr": ""
+  },
+  {
+    "input": "a: \n  x: old\nb: \n  x:\n  - \"one\"\n",
+    "args": [
+      "--",
+      ".a = .b"
+    ],
+    "exitCode": 0,
+    "stdout": "a:\n  x:\n    - \"one\"\nb:\n  x:\n    - \"one\"\n",
+    "stderr": ""
+  },
+  {
+    "input": "a: {x: [1, 2]}\nb: null\n",
+    "args": [
+      "--",
+      ".a = .b"
+    ],
+    "exitCode": 0,
+    "stdout": "a: null\nb: null\n",
+    "stderr": ""
+  },
+  {
+    "input": "a: {x: [1, 2]}\nb: [0]\n",
+    "args": [
+      "--",
+      ".a = .b"
+    ],
+    "exitCode": 0,
+    "stdout": "a: [0]\nb: [0]\n",
+    "stderr": ""
+  },
+  {
+    "input": "a: {x: [1, 2]}\nb: \n- 0\n",
+    "args": [
+      "--",
+      ".a = .b"
+    ],
+    "exitCode": 0,
+    "stdout": "a:\n  - 0\nb:\n  - 0\n",
+    "stderr": ""
+  },
+  {
+    "input": "a: {x: [1, 2]}\nb: {x: \"old\"}\n",
+    "args": [
+      "--",
+      ".a = .b"
+    ],
+    "exitCode": 0,
+    "stdout": "a: {x: \"old\"}\nb: {x: \"old\"}\n",
+    "stderr": ""
+  },
+  {
+    "input": "a: {x: [1, 2]}\nb: \n  x: old\n",
+    "args": [
+      "--",
+      ".a = .b"
+    ],
+    "exitCode": 0,
+    "stdout": "a: {x: old}\nb:\n  x: old\n",
+    "stderr": ""
+  },
+  {
+    "input": "a: {x: [1, 2]}\nb: {x: [1, 2]}\n",
+    "args": [
+      "--",
+      ".a = .b"
+    ],
+    "exitCode": 0,
+    "stdout": "a: {x: [1, 2]}\nb: {x: [1, 2]}\n",
+    "stderr": ""
+  },
+  {
+    "input": "a: {x: [1, 2]}\nb: \n  x:\n  - \"one\"\n",
+    "args": [
+      "--",
+      ".a = .b"
+    ],
+    "exitCode": 0,
+    "stdout": "a: {x: [\"one\"]}\nb:\n  x:\n    - \"one\"\n",
+    "stderr": ""
+  },
+  {
+    "input": "a: \n  x:\n  - \"one\"\nb: null\n",
+    "args": [
+      "--",
+      ".a = .b"
+    ],
+    "exitCode": 0,
+    "stdout": "a: null\nb: null\n",
+    "stderr": ""
+  },
+  {
+    "input": "a: \n  x:\n  - \"one\"\nb: [0]\n",
+    "args": [
+      "--",
+      ".a = .b"
+    ],
+    "exitCode": 0,
+    "stdout": "a: [0]\nb: [0]\n",
+    "stderr": ""
+  },
+  {
+    "input": "a: \n  x:\n  - \"one\"\nb: \n- 0\n",
+    "args": [
+      "--",
+      ".a = .b"
+    ],
+    "exitCode": 0,
+    "stdout": "a:\n  - 0\nb:\n  - 0\n",
+    "stderr": ""
+  },
+  {
+    "input": "a: \n  x:\n  - \"one\"\nb: {x: \"old\"}\n",
+    "args": [
+      "--",
+      ".a = .b"
+    ],
+    "exitCode": 0,
+    "stdout": "a: {x: \"old\"}\nb: {x: \"old\"}\n",
+    "stderr": ""
+  },
+  {
+    "input": "a: \n  x:\n  - \"one\"\nb: \n  x: old\n",
+    "args": [
+      "--",
+      ".a = .b"
+    ],
+    "exitCode": 0,
+    "stdout": "a:\n  x: old\nb:\n  x: old\n",
+    "stderr": ""
+  },
+  {
+    "input": "a: \n  x:\n  - \"one\"\nb: {x: [1, 2]}\n",
+    "args": [
+      "--",
+      ".a = .b"
+    ],
+    "exitCode": 0,
+    "stdout": "a: {x: [1, 2]}\nb: {x: [1, 2]}\n",
+    "stderr": ""
+  },
+  {
+    "input": "a: \n  x:\n  - \"one\"\nb: \n  x:\n  - \"one\"\n",
+    "args": [
+      "--",
+      ".a = .b"
+    ],
+    "exitCode": 0,
+    "stdout": "a:\n  x:\n    - \"one\"\nb:\n  x:\n    - \"one\"\n",
+    "stderr": ""
+  },
+  {
+    "input": "a: null\nb: [1, 2]\n",
+    "args": [
+      "-P",
+      "--",
+      ".a = .b"
+    ],
+    "exitCode": 0,
+    "stdout": "a:\n  - 1\n  - 2\nb:\n  - 1\n  - 2\n",
+    "stderr": ""
+  },
+  {
+    "input": "a: [0]\nb:\n- 1\n- 2\n",
+    "args": [
+      "-P",
+      "--",
+      ".a = .b"
+    ],
+    "exitCode": 0,
+    "stdout": "a:\n  - 1\n  - 2\nb:\n  - 1\n  - 2\n",
+    "stderr": ""
+  },
+  {
+    "input": "a: [0]\nb:\n  x: 1\n",
+    "args": [
+      "-P",
+      "--",
+      ".a = .b"
+    ],
+    "exitCode": 0,
+    "stdout": "a:\n  x: 1\nb:\n  x: 1\n",
+    "stderr": ""
+  },
+  {
+    "input": "a: {x: \"old\"}\nb: {x: new}\n",
+    "args": [
+      "-P",
+      "--",
+      ".a = .b"
+    ],
+    "exitCode": 0,
+    "stdout": "a:\n  x: new\nb:\n  x: new\n",
+    "stderr": ""
+  },
+  {
+    "input": "a: {x: [0]}\nb:\n  x:\n  - 1\n",
+    "args": [
+      "-P",
+      "--",
+      ".a = .b"
+    ],
+    "exitCode": 0,
+    "stdout": "a:\n  x:\n    - 1\nb:\n  x:\n    - 1\n",
+    "stderr": ""
+  }
+]

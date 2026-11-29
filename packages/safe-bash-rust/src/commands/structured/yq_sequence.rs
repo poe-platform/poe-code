@@ -70,7 +70,7 @@ impl Candidate {
             return Ok(Self {
                 value: replacement.value.clone(),
                 scalar_text: replacement.scalar_text.clone(),
-                style: super::yq_style::Style::assigned_scalars(
+                style: super::yq_style::Style::assigned(
                     style.as_deref(),
                     replacement.style.as_deref(),
                     &replacement.value,

@@ -7261,9 +7261,16 @@ export class SqliteDatabase {
           let key: SqlValue = null;
           let parentPath = rootPath;
           if (segment !== undefined) {
-            const parentEnd = typeof segment === "string"
-              ? rootPath.length - segment.length - (rootPath.endsWith(`."${segment}"`) ? 3 : 1)
-              : rootPath.lastIndexOf("[");
+            let parentEnd = 0;
+            for (let index = 1; index < rootPath.length; index++) {
+              if (rootPath[index] === "." || rootPath[index] === "[") parentEnd = index;
+              if (rootPath[index] === "." && rootPath[index + 1] === '"') {
+                index += 2;
+                while (index < rootPath.length && rootPath[index] !== '"') {
+                  index += rootPath[index] === "\\" ? 2 : 1;
+                }
+              }
+            }
             parentPath = rootPath.slice(0, parentEnd);
             key = resolveJsonPathSegment(extractByJsonPath(parsed, parentPath), segment, rootPath) ?? null;
           }

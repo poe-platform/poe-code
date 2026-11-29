@@ -1,0 +1,614 @@
+[
+  {
+    "args": [
+      "-header",
+      "-quote",
+      ":memory:",
+      "SELECT j.key,j.value,j.type,j.atom,typeof(j.id) AS id_type,typeof(j.parent) AS parent_type,j.fullkey,j.path FROM json_tree('[1,{\"x\":true}]') AS j;"
+    ],
+    "input": "",
+    "stdout": "'key','value','type','atom','id_type','parent_type','fullkey','path'\nNULL,'[1,{\"x\":true}]','array',NULL,'integer','null','$','$'\n0,1,'integer',1,'integer','integer','$[0]','$'\n1,'{\"x\":true}','object',NULL,'integer','integer','$[1]','$'\n'x',1,'true',1,'integer','integer','$[1].x','$[1]'\n",
+    "stderr": "",
+    "exitCode": 0
+  },
+  {
+    "args": [
+      "-header",
+      "-quote",
+      ":memory:",
+      "CREATE TABLE t(n,payload); INSERT INTO t VALUES(7,'[1,{\"x\":true}]'); SELECT j.key,j.value,j.type,j.atom,typeof(j.id) AS id_type,typeof(j.parent) AS parent_type,j.fullkey,j.path FROM t,json_tree(t.payload) AS j;"
+    ],
+    "input": "",
+    "stdout": "'key','value','type','atom','id_type','parent_type','fullkey','path'\nNULL,'[1,{\"x\":true}]','array',NULL,'integer','null','$','$'\n0,1,'integer',1,'integer','integer','$[0]','$'\n1,'{\"x\":true}','object',NULL,'integer','integer','$[1]','$'\n'x',1,'true',1,'integer','integer','$[1].x','$[1]'\n",
+    "stderr": "",
+    "exitCode": 0
+  },
+  {
+    "args": [
+      "-header",
+      "-quote",
+      ":memory:",
+      "SELECT j.key,j.value,j.type,j.atom,typeof(j.id) AS id_type,typeof(j.parent) AS parent_type,j.fullkey,j.path FROM json_tree('{\"a\":1,\"b\":\"two\"}') AS j;"
+    ],
+    "input": "",
+    "stdout": "'key','value','type','atom','id_type','parent_type','fullkey','path'\nNULL,'{\"a\":1,\"b\":\"two\"}','object',NULL,'integer','null','$','$'\n'a',1,'integer',1,'integer','integer','$.a','$'\n'b','two','text','two','integer','integer','$.b','$'\n",
+    "stderr": "",
+    "exitCode": 0
+  },
+  {
+    "args": [
+      "-header",
+      "-quote",
+      ":memory:",
+      "CREATE TABLE t(n,payload); INSERT INTO t VALUES(7,'{\"a\":1,\"b\":\"two\"}'); SELECT j.key,j.value,j.type,j.atom,typeof(j.id) AS id_type,typeof(j.parent) AS parent_type,j.fullkey,j.path FROM t,json_tree(t.payload) AS j;"
+    ],
+    "input": "",
+    "stdout": "'key','value','type','atom','id_type','parent_type','fullkey','path'\nNULL,'{\"a\":1,\"b\":\"two\"}','object',NULL,'integer','null','$','$'\n'a',1,'integer',1,'integer','integer','$.a','$'\n'b','two','text','two','integer','integer','$.b','$'\n",
+    "stderr": "",
+    "exitCode": 0
+  },
+  {
+    "args": [
+      "-header",
+      "-quote",
+      ":memory:",
+      "SELECT j.key,j.value,j.type,j.atom,typeof(j.id) AS id_type,typeof(j.parent) AS parent_type,j.fullkey,j.path FROM json_tree('[true,false,null,\"01\",{\"x\":2},[3]]') AS j;"
+    ],
+    "input": "",
+    "stdout": "'key','value','type','atom','id_type','parent_type','fullkey','path'\nNULL,'[true,false,null,\"01\",{\"x\":2},[3]]','array',NULL,'integer','null','$','$'\n0,1,'true',1,'integer','integer','$[0]','$'\n1,0,'false',0,'integer','integer','$[1]','$'\n2,NULL,'null',NULL,'integer','integer','$[2]','$'\n3,'01','text','01','integer','integer','$[3]','$'\n4,'{\"x\":2}','object',NULL,'integer','integer','$[4]','$'\n'x',2,'integer',2,'integer','integer','$[4].x','$[4]'\n5,'[3]','array',NULL,'integer','integer','$[5]','$'\n0,3,'integer',3,'integer','integer','$[5][0]','$[5]'\n",
+    "stderr": "",
+    "exitCode": 0
+  },
+  {
+    "args": [
+      "-header",
+      "-quote",
+      ":memory:",
+      "CREATE TABLE t(n,payload); INSERT INTO t VALUES(7,'[true,false,null,\"01\",{\"x\":2},[3]]'); SELECT j.key,j.value,j.type,j.atom,typeof(j.id) AS id_type,typeof(j.parent) AS parent_type,j.fullkey,j.path FROM t,json_tree(t.payload) AS j;"
+    ],
+    "input": "",
+    "stdout": "'key','value','type','atom','id_type','parent_type','fullkey','path'\nNULL,'[true,false,null,\"01\",{\"x\":2},[3]]','array',NULL,'integer','null','$','$'\n0,1,'true',1,'integer','integer','$[0]','$'\n1,0,'false',0,'integer','integer','$[1]','$'\n2,NULL,'null',NULL,'integer','integer','$[2]','$'\n3,'01','text','01','integer','integer','$[3]','$'\n4,'{\"x\":2}','object',NULL,'integer','integer','$[4]','$'\n'x',2,'integer',2,'integer','integer','$[4].x','$[4]'\n5,'[3]','array',NULL,'integer','integer','$[5]','$'\n0,3,'integer',3,'integer','integer','$[5][0]','$[5]'\n",
+    "stderr": "",
+    "exitCode": 0
+  },
+  {
+    "args": [
+      "-header",
+      "-quote",
+      ":memory:",
+      "SELECT j.key,j.value,j.type,j.atom,typeof(j.id) AS id_type,typeof(j.parent) AS parent_type,j.fullkey,j.path FROM json_tree('[]') AS j;"
+    ],
+    "input": "",
+    "stdout": "'key','value','type','atom','id_type','parent_type','fullkey','path'\nNULL,'[]','array',NULL,'integer','null','$','$'\n",
+    "stderr": "",
+    "exitCode": 0
+  },
+  {
+    "args": [
+      "-header",
+      "-quote",
+      ":memory:",
+      "CREATE TABLE t(n,payload); INSERT INTO t VALUES(7,'[]'); SELECT j.key,j.value,j.type,j.atom,typeof(j.id) AS id_type,typeof(j.parent) AS parent_type,j.fullkey,j.path FROM t,json_tree(t.payload) AS j;"
+    ],
+    "input": "",
+    "stdout": "'key','value','type','atom','id_type','parent_type','fullkey','path'\nNULL,'[]','array',NULL,'integer','null','$','$'\n",
+    "stderr": "",
+    "exitCode": 0
+  },
+  {
+    "args": [
+      "-header",
+      "-quote",
+      ":memory:",
+      "SELECT j.key,j.value,j.type,j.atom,typeof(j.id) AS id_type,typeof(j.parent) AS parent_type,j.fullkey,j.path FROM json_tree('{}') AS j;"
+    ],
+    "input": "",
+    "stdout": "'key','value','type','atom','id_type','parent_type','fullkey','path'\nNULL,'{}','object',NULL,'integer','null','$','$'\n",
+    "stderr": "",
+    "exitCode": 0
+  },
+  {
+    "args": [
+      "-header",
+      "-quote",
+      ":memory:",
+      "CREATE TABLE t(n,payload); INSERT INTO t VALUES(7,'{}'); SELECT j.key,j.value,j.type,j.atom,typeof(j.id) AS id_type,typeof(j.parent) AS parent_type,j.fullkey,j.path FROM t,json_tree(t.payload) AS j;"
+    ],
+    "input": "",
+    "stdout": "'key','value','type','atom','id_type','parent_type','fullkey','path'\nNULL,'{}','object',NULL,'integer','null','$','$'\n",
+    "stderr": "",
+    "exitCode": 0
+  },
+  {
+    "args": [
+      "-header",
+      "-quote",
+      ":memory:",
+      "SELECT j.key,j.value,j.type,j.atom,typeof(j.id) AS id_type,typeof(j.parent) AS parent_type,j.fullkey,j.path FROM json_tree('null') AS j;"
+    ],
+    "input": "",
+    "stdout": "'key','value','type','atom','id_type','parent_type','fullkey','path'\nNULL,NULL,'null',NULL,'integer','null','$','$'\n",
+    "stderr": "",
+    "exitCode": 0
+  },
+  {
+    "args": [
+      "-header",
+      "-quote",
+      ":memory:",
+      "CREATE TABLE t(n,payload); INSERT INTO t VALUES(7,'null'); SELECT j.key,j.value,j.type,j.atom,typeof(j.id) AS id_type,typeof(j.parent) AS parent_type,j.fullkey,j.path FROM t,json_tree(t.payload) AS j;"
+    ],
+    "input": "",
+    "stdout": "'key','value','type','atom','id_type','parent_type','fullkey','path'\nNULL,NULL,'null',NULL,'integer','null','$','$'\n",
+    "stderr": "",
+    "exitCode": 0
+  },
+  {
+    "args": [
+      "-header",
+      "-quote",
+      ":memory:",
+      "SELECT j.key,j.value,j.type,j.atom,typeof(j.id) AS id_type,typeof(j.parent) AS parent_type,j.fullkey,j.path FROM json_tree('true') AS j;"
+    ],
+    "input": "",
+    "stdout": "'key','value','type','atom','id_type','parent_type','fullkey','path'\nNULL,1,'true',1,'integer','null','$','$'\n",
+    "stderr": "",
+    "exitCode": 0
+  },
+  {
+    "args": [
+      "-header",
+      "-quote",
+      ":memory:",
+      "CREATE TABLE t(n,payload); INSERT INTO t VALUES(7,'true'); SELECT j.key,j.value,j.type,j.atom,typeof(j.id) AS id_type,typeof(j.parent) AS parent_type,j.fullkey,j.path FROM t,json_tree(t.payload) AS j;"
+    ],
+    "input": "",
+    "stdout": "'key','value','type','atom','id_type','parent_type','fullkey','path'\nNULL,1,'true',1,'integer','null','$','$'\n",
+    "stderr": "",
+    "exitCode": 0
+  },
+  {
+    "args": [
+      "-header",
+      "-quote",
+      ":memory:",
+      "SELECT j.key,j.value,j.type,j.atom,typeof(j.id) AS id_type,typeof(j.parent) AS parent_type,j.fullkey,j.path FROM json_tree('\"text\"') AS j;"
+    ],
+    "input": "",
+    "stdout": "'key','value','type','atom','id_type','parent_type','fullkey','path'\nNULL,'text','text','text','integer','null','$','$'\n",
+    "stderr": "",
+    "exitCode": 0
+  },
+  {
+    "args": [
+      "-header",
+      "-quote",
+      ":memory:",
+      "CREATE TABLE t(n,payload); INSERT INTO t VALUES(7,'\"text\"'); SELECT j.key,j.value,j.type,j.atom,typeof(j.id) AS id_type,typeof(j.parent) AS parent_type,j.fullkey,j.path FROM t,json_tree(t.payload) AS j;"
+    ],
+    "input": "",
+    "stdout": "'key','value','type','atom','id_type','parent_type','fullkey','path'\nNULL,'text','text','text','integer','null','$','$'\n",
+    "stderr": "",
+    "exitCode": 0
+  },
+  {
+    "args": [
+      "-header",
+      "-quote",
+      ":memory:",
+      "SELECT j.key,j.value,j.type,j.atom,typeof(j.id) AS id_type,typeof(j.parent) AS parent_type,j.fullkey,j.path FROM json_tree('7') AS j;"
+    ],
+    "input": "",
+    "stdout": "'key','value','type','atom','id_type','parent_type','fullkey','path'\nNULL,7,'integer',7,'integer','null','$','$'\n",
+    "stderr": "",
+    "exitCode": 0
+  },
+  {
+    "args": [
+      "-header",
+      "-quote",
+      ":memory:",
+      "CREATE TABLE t(n,payload); INSERT INTO t VALUES(7,'7'); SELECT j.key,j.value,j.type,j.atom,typeof(j.id) AS id_type,typeof(j.parent) AS parent_type,j.fullkey,j.path FROM t,json_tree(t.payload) AS j;"
+    ],
+    "input": "",
+    "stdout": "'key','value','type','atom','id_type','parent_type','fullkey','path'\nNULL,7,'integer',7,'integer','null','$','$'\n",
+    "stderr": "",
+    "exitCode": 0
+  },
+  {
+    "args": [
+      "-header",
+      "-quote",
+      ":memory:",
+      "SELECT j.key,j.value,j.type,j.atom,typeof(j.id) AS id_type,typeof(j.parent) AS parent_type,j.fullkey,j.path FROM json_tree('1.5') AS j;"
+    ],
+    "input": "",
+    "stdout": "'key','value','type','atom','id_type','parent_type','fullkey','path'\nNULL,1.5,'real',1.5,'integer','null','$','$'\n",
+    "stderr": "",
+    "exitCode": 0
+  },
+  {
+    "args": [
+      "-header",
+      "-quote",
+      ":memory:",
+      "CREATE TABLE t(n,payload); INSERT INTO t VALUES(7,'1.5'); SELECT j.key,j.value,j.type,j.atom,typeof(j.id) AS id_type,typeof(j.parent) AS parent_type,j.fullkey,j.path FROM t,json_tree(t.payload) AS j;"
+    ],
+    "input": "",
+    "stdout": "'key','value','type','atom','id_type','parent_type','fullkey','path'\nNULL,1.5,'real',1.5,'integer','null','$','$'\n",
+    "stderr": "",
+    "exitCode": 0
+  },
+  {
+    "args": [
+      "-header",
+      "-quote",
+      ":memory:",
+      "SELECT j.key,j.value,j.type,j.atom,typeof(j.id) AS id_type,typeof(j.parent) AS parent_type,j.fullkey,j.path FROM json_tree('{\"a.b\":2,\"q\\\"uote\":3}') AS j;"
+    ],
+    "input": "",
+    "stdout": "'key','value','type','atom','id_type','parent_type','fullkey','path'\nNULL,'{\"a.b\":2,\"q\\\"uote\":3}','object',NULL,'integer','null','$','$'\n'a.b',2,'integer',2,'integer','integer','$.\"a.b\"','$'\n'q\"uote',3,'integer',3,'integer','integer','$.\"q\\\"uote\"','$'\n",
+    "stderr": "",
+    "exitCode": 0
+  },
+  {
+    "args": [
+      "-header",
+      "-quote",
+      ":memory:",
+      "CREATE TABLE t(n,payload); INSERT INTO t VALUES(7,'{\"a.b\":2,\"q\\\"uote\":3}'); SELECT j.key,j.value,j.type,j.atom,typeof(j.id) AS id_type,typeof(j.parent) AS parent_type,j.fullkey,j.path FROM t,json_tree(t.payload) AS j;"
+    ],
+    "input": "",
+    "stdout": "'key','value','type','atom','id_type','parent_type','fullkey','path'\nNULL,'{\"a.b\":2,\"q\\\"uote\":3}','object',NULL,'integer','null','$','$'\n'a.b',2,'integer',2,'integer','integer','$.\"a.b\"','$'\n'q\"uote',3,'integer',3,'integer','integer','$.\"q\\\"uote\"','$'\n",
+    "stderr": "",
+    "exitCode": 0
+  },
+  {
+    "args": [
+      "-header",
+      "-quote",
+      ":memory:",
+      "SELECT j.key,j.value,j.type,j.atom,typeof(j.id) AS id_type,typeof(j.parent) AS parent_type,j.fullkey,j.path FROM json_tree('{\"01\":\"1\",\"a_b\":true,\"é\":false,\"\":null}') AS j;"
+    ],
+    "input": "",
+    "stdout": "'key','value','type','atom','id_type','parent_type','fullkey','path'\nNULL,'{\"01\":\"1\",\"a_b\":true,\"é\":false,\"\":null}','object',NULL,'integer','null','$','$'\n'01','1','text','1','integer','integer','$.\"01\"','$'\n'a_b',1,'true',1,'integer','integer','$.\"a_b\"','$'\n'é',0,'false',0,'integer','integer','$.\"é\"','$'\n'',NULL,'null',NULL,'integer','integer','$.\"\"','$'\n",
+    "stderr": "",
+    "exitCode": 0
+  },
+  {
+    "args": [
+      "-header",
+      "-quote",
+      ":memory:",
+      "CREATE TABLE t(n,payload); INSERT INTO t VALUES(7,'{\"01\":\"1\",\"a_b\":true,\"é\":false,\"\":null}'); SELECT j.key,j.value,j.type,j.atom,typeof(j.id) AS id_type,typeof(j.parent) AS parent_type,j.fullkey,j.path FROM t,json_tree(t.payload) AS j;"
+    ],
+    "input": "",
+    "stdout": "'key','value','type','atom','id_type','parent_type','fullkey','path'\nNULL,'{\"01\":\"1\",\"a_b\":true,\"é\":false,\"\":null}','object',NULL,'integer','null','$','$'\n'01','1','text','1','integer','integer','$.\"01\"','$'\n'a_b',1,'true',1,'integer','integer','$.\"a_b\"','$'\n'é',0,'false',0,'integer','integer','$.\"é\"','$'\n'',NULL,'null',NULL,'integer','integer','$.\"\"','$'\n",
+    "stderr": "",
+    "exitCode": 0
+  },
+  {
+    "args": [
+      "-header",
+      "-quote",
+      ":memory:",
+      "SELECT j.key,j.value,j.type,j.atom,typeof(j.id) AS id_type,typeof(j.parent) AS parent_type,j.fullkey,j.path FROM json_tree('{\"items\":[1,{\"x\":2},null],\"a.b\":{\"q\\\"uote\":[3,4]}}','$.items') AS j;"
+    ],
+    "input": "",
+    "stdout": "'key','value','type','atom','id_type','parent_type','fullkey','path'\n'items','[1,{\"x\":2},null]','array',NULL,'integer','null','$.items','$'\n0,1,'integer',1,'integer','integer','$.items[0]','$.items'\n1,'{\"x\":2}','object',NULL,'integer','integer','$.items[1]','$.items'\n'x',2,'integer',2,'integer','integer','$.items[1].x','$.items[1]'\n2,NULL,'null',NULL,'integer','integer','$.items[2]','$.items'\n",
+    "stderr": "",
+    "exitCode": 0
+  },
+  {
+    "args": [
+      "-header",
+      "-quote",
+      ":memory:",
+      "CREATE TABLE t(n,payload); INSERT INTO t VALUES(7,'{\"items\":[1,{\"x\":2},null],\"a.b\":{\"q\\\"uote\":[3,4]}}'); SELECT j.key,j.value,j.type,j.atom,typeof(j.id) AS id_type,typeof(j.parent) AS parent_type,j.fullkey,j.path FROM t,json_tree(t.payload,'$.items') AS j;"
+    ],
+    "input": "",
+    "stdout": "'key','value','type','atom','id_type','parent_type','fullkey','path'\n'items','[1,{\"x\":2},null]','array',NULL,'integer','null','$.items','$'\n0,1,'integer',1,'integer','integer','$.items[0]','$.items'\n1,'{\"x\":2}','object',NULL,'integer','integer','$.items[1]','$.items'\n'x',2,'integer',2,'integer','integer','$.items[1].x','$.items[1]'\n2,NULL,'null',NULL,'integer','integer','$.items[2]','$.items'\n",
+    "stderr": "",
+    "exitCode": 0
+  },
+  {
+    "args": [
+      "-header",
+      "-quote",
+      ":memory:",
+      "SELECT j.key,j.value,j.type,j.atom,typeof(j.id) AS id_type,typeof(j.parent) AS parent_type,j.fullkey,j.path FROM json_tree('{\"items\":[1,{\"x\":2},null],\"a.b\":{\"q\\\"uote\":[3,4]}}','$.items[0]') AS j;"
+    ],
+    "input": "",
+    "stdout": "'key','value','type','atom','id_type','parent_type','fullkey','path'\n0,1,'integer',1,'integer','null','$.items[0]','$.items'\n",
+    "stderr": "",
+    "exitCode": 0
+  },
+  {
+    "args": [
+      "-header",
+      "-quote",
+      ":memory:",
+      "CREATE TABLE t(n,payload); INSERT INTO t VALUES(7,'{\"items\":[1,{\"x\":2},null],\"a.b\":{\"q\\\"uote\":[3,4]}}'); SELECT j.key,j.value,j.type,j.atom,typeof(j.id) AS id_type,typeof(j.parent) AS parent_type,j.fullkey,j.path FROM t,json_tree(t.payload,'$.items[0]') AS j;"
+    ],
+    "input": "",
+    "stdout": "'key','value','type','atom','id_type','parent_type','fullkey','path'\n0,1,'integer',1,'integer','null','$.items[0]','$.items'\n",
+    "stderr": "",
+    "exitCode": 0
+  },
+  {
+    "args": [
+      "-header",
+      "-quote",
+      ":memory:",
+      "SELECT j.key,j.value,j.type,j.atom,typeof(j.id) AS id_type,typeof(j.parent) AS parent_type,j.fullkey,j.path FROM json_tree('{\"items\":[1,{\"x\":2},null],\"a.b\":{\"q\\\"uote\":[3,4]}}','$.items[1]') AS j;"
+    ],
+    "input": "",
+    "stdout": "'key','value','type','atom','id_type','parent_type','fullkey','path'\n1,'{\"x\":2}','object',NULL,'integer','null','$.items[1]','$.items'\n'x',2,'integer',2,'integer','integer','$.items[1].x','$.items[1]'\n",
+    "stderr": "",
+    "exitCode": 0
+  },
+  {
+    "args": [
+      "-header",
+      "-quote",
+      ":memory:",
+      "CREATE TABLE t(n,payload); INSERT INTO t VALUES(7,'{\"items\":[1,{\"x\":2},null],\"a.b\":{\"q\\\"uote\":[3,4]}}'); SELECT j.key,j.value,j.type,j.atom,typeof(j.id) AS id_type,typeof(j.parent) AS parent_type,j.fullkey,j.path FROM t,json_tree(t.payload,'$.items[1]') AS j;"
+    ],
+    "input": "",
+    "stdout": "'key','value','type','atom','id_type','parent_type','fullkey','path'\n1,'{\"x\":2}','object',NULL,'integer','null','$.items[1]','$.items'\n'x',2,'integer',2,'integer','integer','$.items[1].x','$.items[1]'\n",
+    "stderr": "",
+    "exitCode": 0
+  },
+  {
+    "args": [
+      "-header",
+      "-quote",
+      ":memory:",
+      "SELECT j.key,j.value,j.type,j.atom,typeof(j.id) AS id_type,typeof(j.parent) AS parent_type,j.fullkey,j.path FROM json_tree('{\"items\":[1,{\"x\":2},null],\"a.b\":{\"q\\\"uote\":[3,4]}}','$.items[2]') AS j;"
+    ],
+    "input": "",
+    "stdout": "'key','value','type','atom','id_type','parent_type','fullkey','path'\n2,NULL,'null',NULL,'integer','null','$.items[2]','$.items'\n",
+    "stderr": "",
+    "exitCode": 0
+  },
+  {
+    "args": [
+      "-header",
+      "-quote",
+      ":memory:",
+      "CREATE TABLE t(n,payload); INSERT INTO t VALUES(7,'{\"items\":[1,{\"x\":2},null],\"a.b\":{\"q\\\"uote\":[3,4]}}'); SELECT j.key,j.value,j.type,j.atom,typeof(j.id) AS id_type,typeof(j.parent) AS parent_type,j.fullkey,j.path FROM t,json_tree(t.payload,'$.items[2]') AS j;"
+    ],
+    "input": "",
+    "stdout": "'key','value','type','atom','id_type','parent_type','fullkey','path'\n2,NULL,'null',NULL,'integer','null','$.items[2]','$.items'\n",
+    "stderr": "",
+    "exitCode": 0
+  },
+  {
+    "args": [
+      "-header",
+      "-quote",
+      ":memory:",
+      "SELECT j.key,j.value,j.type,j.atom,typeof(j.id) AS id_type,typeof(j.parent) AS parent_type,j.fullkey,j.path FROM json_tree('{\"items\":[1,{\"x\":2},null],\"a.b\":{\"q\\\"uote\":[3,4]}}','$.missing') AS j;"
+    ],
+    "input": "",
+    "stdout": "",
+    "stderr": "",
+    "exitCode": 0
+  },
+  {
+    "args": [
+      "-header",
+      "-quote",
+      ":memory:",
+      "CREATE TABLE t(n,payload); INSERT INTO t VALUES(7,'{\"items\":[1,{\"x\":2},null],\"a.b\":{\"q\\\"uote\":[3,4]}}'); SELECT j.key,j.value,j.type,j.atom,typeof(j.id) AS id_type,typeof(j.parent) AS parent_type,j.fullkey,j.path FROM t,json_tree(t.payload,'$.missing') AS j;"
+    ],
+    "input": "",
+    "stdout": "",
+    "stderr": "",
+    "exitCode": 0
+  },
+  {
+    "args": [
+      "-header",
+      "-quote",
+      ":memory:",
+      "SELECT j.key,j.value,j.type,j.atom,typeof(j.id) AS id_type,typeof(j.parent) AS parent_type,j.fullkey,j.path FROM json_tree('{\"items\":[1,{\"x\":2},null],\"a.b\":{\"q\\\"uote\":[3,4]}}','$.\"a.b\"') AS j;"
+    ],
+    "input": "",
+    "stdout": "'key','value','type','atom','id_type','parent_type','fullkey','path'\n'a.b','{\"q\\\"uote\":[3,4]}','object',NULL,'integer','null','$.\"a.b\"','$'\n'q\"uote','[3,4]','array',NULL,'integer','integer','$.\"a.b\".\"q\\\"uote\"','$.\"a.b\"'\n0,3,'integer',3,'integer','integer','$.\"a.b\".\"q\\\"uote\"[0]','$.\"a.b\".\"q\\\"uote\"'\n1,4,'integer',4,'integer','integer','$.\"a.b\".\"q\\\"uote\"[1]','$.\"a.b\".\"q\\\"uote\"'\n",
+    "stderr": "",
+    "exitCode": 0
+  },
+  {
+    "args": [
+      "-header",
+      "-quote",
+      ":memory:",
+      "CREATE TABLE t(n,payload); INSERT INTO t VALUES(7,'{\"items\":[1,{\"x\":2},null],\"a.b\":{\"q\\\"uote\":[3,4]}}'); SELECT j.key,j.value,j.type,j.atom,typeof(j.id) AS id_type,typeof(j.parent) AS parent_type,j.fullkey,j.path FROM t,json_tree(t.payload,'$.\"a.b\"') AS j;"
+    ],
+    "input": "",
+    "stdout": "'key','value','type','atom','id_type','parent_type','fullkey','path'\n'a.b','{\"q\\\"uote\":[3,4]}','object',NULL,'integer','null','$.\"a.b\"','$'\n'q\"uote','[3,4]','array',NULL,'integer','integer','$.\"a.b\".\"q\\\"uote\"','$.\"a.b\"'\n0,3,'integer',3,'integer','integer','$.\"a.b\".\"q\\\"uote\"[0]','$.\"a.b\".\"q\\\"uote\"'\n1,4,'integer',4,'integer','integer','$.\"a.b\".\"q\\\"uote\"[1]','$.\"a.b\".\"q\\\"uote\"'\n",
+    "stderr": "",
+    "exitCode": 0
+  },
+  {
+    "args": [
+      "-header",
+      "-quote",
+      ":memory:",
+      "SELECT j.key,j.value,j.type,j.atom,typeof(j.id) AS id_type,typeof(j.parent) AS parent_type,j.fullkey,j.path FROM json_tree('{\"items\":[1,{\"x\":2},null],\"a.b\":{\"q\\\"uote\":[3,4]}}','$.\"a.b\".\"q\\\"uote\"') AS j;"
+    ],
+    "input": "",
+    "stdout": "'key','value','type','atom','id_type','parent_type','fullkey','path'\n'q\"uote','[3,4]','array',NULL,'integer','null','$.\"a.b\".\"q\\\"uote\"','$.\"a.b\"'\n0,3,'integer',3,'integer','integer','$.\"a.b\".\"q\\\"uote\"[0]','$.\"a.b\".\"q\\\"uote\"'\n1,4,'integer',4,'integer','integer','$.\"a.b\".\"q\\\"uote\"[1]','$.\"a.b\".\"q\\\"uote\"'\n",
+    "stderr": "",
+    "exitCode": 0
+  },
+  {
+    "args": [
+      "-header",
+      "-quote",
+      ":memory:",
+      "CREATE TABLE t(n,payload); INSERT INTO t VALUES(7,'{\"items\":[1,{\"x\":2},null],\"a.b\":{\"q\\\"uote\":[3,4]}}'); SELECT j.key,j.value,j.type,j.atom,typeof(j.id) AS id_type,typeof(j.parent) AS parent_type,j.fullkey,j.path FROM t,json_tree(t.payload,'$.\"a.b\".\"q\\\"uote\"') AS j;"
+    ],
+    "input": "",
+    "stdout": "'key','value','type','atom','id_type','parent_type','fullkey','path'\n'q\"uote','[3,4]','array',NULL,'integer','null','$.\"a.b\".\"q\\\"uote\"','$.\"a.b\"'\n0,3,'integer',3,'integer','integer','$.\"a.b\".\"q\\\"uote\"[0]','$.\"a.b\".\"q\\\"uote\"'\n1,4,'integer',4,'integer','integer','$.\"a.b\".\"q\\\"uote\"[1]','$.\"a.b\".\"q\\\"uote\"'\n",
+    "stderr": "",
+    "exitCode": 0
+  },
+  {
+    "args": [
+      "-header",
+      "-quote",
+      ":memory:",
+      "SELECT j.key,j.value,j.type,j.atom,typeof(j.id) AS id_type,typeof(j.parent) AS parent_type,j.fullkey,j.path FROM json_tree('{\"items\":[1,{\"x\":2},null],\"a.b\":{\"q\\\"uote\":[3,4]}}','$.\"a.b\".\"q\\\"uote\"[1]') AS j;"
+    ],
+    "input": "",
+    "stdout": "'key','value','type','atom','id_type','parent_type','fullkey','path'\n1,4,'integer',4,'integer','null','$.\"a.b\".\"q\\\"uote\"[1]','$.\"a.b\".\"q\\\"uote\"'\n",
+    "stderr": "",
+    "exitCode": 0
+  },
+  {
+    "args": [
+      "-header",
+      "-quote",
+      ":memory:",
+      "CREATE TABLE t(n,payload); INSERT INTO t VALUES(7,'{\"items\":[1,{\"x\":2},null],\"a.b\":{\"q\\\"uote\":[3,4]}}'); SELECT j.key,j.value,j.type,j.atom,typeof(j.id) AS id_type,typeof(j.parent) AS parent_type,j.fullkey,j.path FROM t,json_tree(t.payload,'$.\"a.b\".\"q\\\"uote\"[1]') AS j;"
+    ],
+    "input": "",
+    "stdout": "'key','value','type','atom','id_type','parent_type','fullkey','path'\n1,4,'integer',4,'integer','null','$.\"a.b\".\"q\\\"uote\"[1]','$.\"a.b\".\"q\\\"uote\"'\n",
+    "stderr": "",
+    "exitCode": 0
+  },
+  {
+    "args": [
+      "-header",
+      "-quote",
+      ":memory:",
+      "SELECT j.key,j.value,j.type,j.atom,typeof(j.id) AS id_type,typeof(j.parent) AS parent_type,j.fullkey,j.path FROM json_tree('{\"items\":[1,{\"x\":2},null],\"a.b\":{\"q\\\"uote\":[3,4]}}','$.items[#-1]') AS j;"
+    ],
+    "input": "",
+    "stdout": "'key','value','type','atom','id_type','parent_type','fullkey','path'\n2,NULL,'null',NULL,'integer','null','$.items[#-1]','$.items'\n",
+    "stderr": "",
+    "exitCode": 0
+  },
+  {
+    "args": [
+      "-header",
+      "-quote",
+      ":memory:",
+      "CREATE TABLE t(n,payload); INSERT INTO t VALUES(7,'{\"items\":[1,{\"x\":2},null],\"a.b\":{\"q\\\"uote\":[3,4]}}'); SELECT j.key,j.value,j.type,j.atom,typeof(j.id) AS id_type,typeof(j.parent) AS parent_type,j.fullkey,j.path FROM t,json_tree(t.payload,'$.items[#-1]') AS j;"
+    ],
+    "input": "",
+    "stdout": "'key','value','type','atom','id_type','parent_type','fullkey','path'\n2,NULL,'null',NULL,'integer','null','$.items[#-1]','$.items'\n",
+    "stderr": "",
+    "exitCode": 0
+  },
+  {
+    "args": [
+      "-header",
+      "-quote",
+      ":memory:",
+      "SELECT j.key,j.value,j.type,j.atom,typeof(j.id) AS id_type,typeof(j.parent) AS parent_type,j.fullkey,j.path FROM json_tree(NULL) j;"
+    ],
+    "input": "",
+    "stdout": "",
+    "stderr": "",
+    "exitCode": 0
+  },
+  {
+    "args": [
+      "-header",
+      "-quote",
+      ":memory:",
+      "SELECT j.key,j.value,j.type,j.atom,typeof(j.id) AS id_type,typeof(j.parent) AS parent_type,j.fullkey,j.path FROM json_tree() j;"
+    ],
+    "input": "",
+    "stdout": "",
+    "stderr": "",
+    "exitCode": 0
+  },
+  {
+    "args": [
+      "-header",
+      "-quote",
+      ":memory:",
+      "SELECT j.key,j.value,j.type,j.atom,typeof(j.id) AS id_type,typeof(j.parent) AS parent_type,j.fullkey,j.path FROM json_tree(7) j;"
+    ],
+    "input": "",
+    "stdout": "'key','value','type','atom','id_type','parent_type','fullkey','path'\nNULL,7,'integer',7,'integer','null','$','$'\n",
+    "stderr": "",
+    "exitCode": 0
+  },
+  {
+    "args": [
+      "-header",
+      "-quote",
+      ":memory:",
+      "SELECT j.key,j.value,j.type,j.atom,typeof(j.id) AS id_type,typeof(j.parent) AS parent_type,j.fullkey,j.path FROM json_tree('[1]',NULL) j;"
+    ],
+    "input": "",
+    "stdout": "",
+    "stderr": "",
+    "exitCode": 0
+  },
+  {
+    "args": [
+      "-header",
+      "-quote",
+      ":memory:",
+      "SELECT value FROM json_tree('bad');"
+    ],
+    "input": "",
+    "stdout": "",
+    "stderr": "Error: stepping, malformed JSON\n",
+    "exitCode": 1
+  },
+  {
+    "args": [
+      "-header",
+      "-quote",
+      ":memory:",
+      "SELECT value FROM json_tree('bad',NULL);"
+    ],
+    "input": "",
+    "stdout": "",
+    "stderr": "Error: stepping, malformed JSON\n",
+    "exitCode": 1
+  },
+  {
+    "args": [
+      "-header",
+      "-quote",
+      ":memory:",
+      "SELECT value FROM json_tree(NULL,'bad');"
+    ],
+    "input": "",
+    "stdout": "",
+    "stderr": "",
+    "exitCode": 0
+  },
+  {
+    "args": [
+      "-header",
+      "-quote",
+      ":memory:",
+      "CREATE TABLE t(p); SELECT j.type,j.atom,j.fullkey FROM t,json_tree(t.p) j;"
+    ],
+    "input": "",
+    "stdout": "",
+    "stderr": "",
+    "exitCode": 0
+  },
+  {
+    "args": [
+      "-header",
+      "-quote",
+      ":memory:",
+      "CREATE TABLE t(p); INSERT INTO t VALUES('[1]'),('[2]'); SELECT j.key,j.value,j.type,j.atom,typeof(j.id) AS id_type,typeof(j.parent) AS parent_type,j.fullkey,j.path FROM t,json_tree(t.p) j;"
+    ],
+    "input": "",
+    "stdout": "'key','value','type','atom','id_type','parent_type','fullkey','path'\nNULL,'[1]','array',NULL,'integer','null','$','$'\n0,1,'integer',1,'integer','integer','$[0]','$'\nNULL,'[2]','array',NULL,'integer','null','$','$'\n0,2,'integer',2,'integer','integer','$[0]','$'\n",
+    "stderr": "",
+    "exitCode": 0
+  }
+]

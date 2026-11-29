@@ -41,14 +41,15 @@ export function starCalcCsvEncoder(charset: string): { encode(text: string): Uin
   return new TextEncoder();
 }
 
-export async function convertOds(
+export async function convertSpreadsheet(
   bytes: Uint8Array,
+  filename: string,
   target: "csv" | "xlsx",
   filterOptions: string | undefined,
   signal: AbortSignal
 ): Promise<Uint8Array> {
   const chunks: Uint8Array[] = [];
-  await convertOdsStream({ kind: "stream", filename: "input.ods", source: [bytes] },
+  await convertSpreadsheetStream({ kind: "stream", filename, source: [bytes] },
     { kind: "stream", sink: { async write(chunk) { chunks.push(chunk.slice()); } } }, target, filterOptions, signal);
   const output = new Uint8Array(chunks.reduce((size, chunk) => size + chunk.byteLength, 0));
   let offset = 0;
@@ -57,9 +58,9 @@ export async function convertOds(
 }
 
 /** Share import/export semantics while file callers supply ranges, sinks and backing storage. */
-export async function convertOdsStream(input: Input, destination: Extract<Destination, { kind: "stream" }>, target: "csv" | "xlsx",
+export async function convertSpreadsheetStream(input: Input, destination: Extract<Destination, { kind: "stream" }>, target: "csv" | "xlsx",
   filterOptions: string | undefined, signal: AbortSignal, workingFiles?: WorkingFiles): Promise<void> {
-  const engine = createEngine({ formats: [odsFormat, target === "csv" ? csvFormat : xlsxFormat],
+  const engine = createEngine({ formats: [odsFormat, xlsxFormat, csvFormat],
     ...(workingFiles ? { workingFiles } : {}) });
   const operation = { signal };
   let failed = true;

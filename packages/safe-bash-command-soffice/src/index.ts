@@ -18,7 +18,7 @@ import { parseMarkdownTableRows } from "./text-table.js";
 import { yieldTurn } from "safe-bash-contracts/yield";
 import { MemoryFileSystem, resolvePath } from "@poe-code/safe-fs/core";
 import { convertCsvSheets } from "./csv-sheets.js";
-import { convertOds, starCalcCsvOptions, starCalcCsvEncoder } from "./spreadsheet.js";
+import { convertSpreadsheet, starCalcCsvOptions, starCalcCsvEncoder } from "./spreadsheet.js";
 import { writeFileOutput } from "safe-bash-contracts/filesystem-output-budget";
 import {
   commandRuntimeIdentity,
@@ -1059,8 +1059,8 @@ function* runSofficeSteps(
         }
         continue;
       }
-      if (lowerIn.endsWith(".ods") && (targetExt === "csv" || targetExt === "xlsx")) {
-        outBytes = (yield () => convertOds(inputBytes, targetExt, filterOpts, signal))!;
+      if ((lowerIn.endsWith(".ods") && (targetExt === "csv" || targetExt === "xlsx")) || (lowerIn.endsWith(".xlsx") && targetExt === "xlsx")) {
+        outBytes = (yield () => convertSpreadsheet(inputBytes, inputPath, targetExt, filterOpts, signal))!;
       } else if ([".docx", ".odt", ".ods", ".odp", ".rtf"].some(ext => lowerIn.endsWith(ext))) {
         const docx = lowerIn.endsWith(".docx") ? parseDocxBlocks(inputBytes, targetExt === "pdf") : undefined;
         const blocks = docx

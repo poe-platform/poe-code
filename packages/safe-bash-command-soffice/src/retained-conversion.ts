@@ -5,7 +5,7 @@ import { retainXlsxText } from "./retained-xlsx.js";
 import { RetainedOfficeBlocks } from "./retained-office-blocks.js";
 import { retainOdtText } from "./retained-odt.js";
 import { convertCsvSheets } from "./csv-sheets.js";
-import { convertOdsStream, starCalcCsvOptions } from "./spreadsheet.js";
+import { convertSpreadsheetStream, starCalcCsvOptions } from "./spreadsheet.js";
 import { retainTextPdf } from "./retained-pdf.js";
 import { RetainedPlainText } from "./retained-plain.js";
 import { retainTextDocx, retainOfficeXml } from "./retained-docx.js";
@@ -88,7 +88,7 @@ export async function tryRetainedTextConversion(args: { readonly inputs: readonl
         }
         continue;
       }
-      if (plainTableConversion(input) || input.toLowerCase().endsWith(".csv") || (input.toLowerCase().endsWith(".xlsx") && !spreadsheetTextConversion(input))) {
+      if (plainTableConversion(input) || input.toLowerCase().endsWith(".csv") || (input.toLowerCase().endsWith(".xlsx") && format !== "xlsx" && !spreadsheetTextConversion(input))) {
         try { output = await retainSpreadsheetConversion(storage, source, context, format, stem, nextColon < 0 ? undefined : convertSpec.slice(nextColon + 1), plainTableConversion(input) ? input.toLowerCase().endsWith(".md") ? "markdown" : "text" : input.toLowerCase().endsWith(".csv") ? "csv" : "xlsx"); }
         catch (error) {
           signal.throwIfAborted(); stderr = `Error: conversion failed: ${error instanceof Error ? error.message : String(error)}\n`;
@@ -134,11 +134,11 @@ export async function tryRetainedTextConversion(args: { readonly inputs: readonl
           await storage.write(position + prefix.length + text.size, Uint8Array.of(10));
           output = { position, size: prefix.length + text.size + 1 };
         }
-      } else if (input.toLowerCase().endsWith(".ods") && (format === "csv" || format === "xlsx")) {
+      } else if ((input.toLowerCase().endsWith(".ods") && (format === "csv" || format === "xlsx")) || (input.toLowerCase().endsWith(".xlsx") && format === "xlsx")) {
         const position = storage.allocate(0);
         let size = 0;
         try {
-          await convertOdsStream({ kind: "range", filename: input, source: {
+          await convertSpreadsheetStream({ kind: "range", filename: input, source: {
             size: source.size,
             async read(offset, maximum) {
               signal.throwIfAborted();

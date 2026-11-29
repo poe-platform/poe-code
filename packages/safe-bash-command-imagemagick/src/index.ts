@@ -24357,7 +24357,8 @@ function* parseMontageArguments<Step>(argv: readonly string[], frameCount: (path
             if (value === undefined) return { exitCode: 1, stdout: "", stderr: "montage: missing argument for -frame\n" };
             const g = parseMagickGeometry(value);
             const width = Math.max(0, Math.round(g.width ?? 0)), height = Math.max(0, Math.round(g.height ?? g.width ?? 0));
-            frame = { size: Math.max(width, height), width, height, outer: g.x, inner: g.y };
+            const outer = g.hasOffset ? g.x : Math.max(0, Math.floor(width / 2) - 1);
+            frame = { size: Math.max(width, height), width, height, outer, inner: g.hasYOffset ? g.y : outer };
         }
         else if (t === "+frame") {
             frame = undefined;

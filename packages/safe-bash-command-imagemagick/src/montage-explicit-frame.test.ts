@@ -13,6 +13,12 @@ for (const mode of ["sync", "buffered", "retained", "command"] as const)
 it.each([
   { options: ["-frame", "2x2+1+1"], border: 2 },
   { options: ["-frame", "3"], border: 3 },
+  ...[1, 2, 4, 5, 6, 8, 10, 15].map(border => ({ options: ["-frame", String(border)], border })),
+  { options: ["-frame", "5x5"], border: 5 },
+  { options: ["-frame", "5x5+0"], border: 5 },
+  { options: ["-frame", "5x5+2"], border: 5 },
+  { options: ["-frame", "5x5+0+0"], border: 5 },
+  { options: ["-frame", "5x5+2+2"], border: 5 },
   { options: ["-frame", "2x3+1+1"], border: 3 },
   { options: ["+frame"], border: 0 },
   { options: ["-mode", "Frame", "+shadow", "-frame", "2x2+1+1"], border: 2 },
@@ -47,6 +53,9 @@ it.each([
   }
   const actual = decodeImage(output);
   expect([actual.width, actual.height]).toEqual([2 + border * 2, 1 + border * 2]);
+  if (options[0] === "-frame" && Number(options[1]) >= 4) {
+    for (const channel of actual.data.slice(0, 3)) expect(Math.abs(channel - 210)).toBeLessThanOrEqual(1);
+  }
   const left = options.includes("2x3+1+1") ? 2 : border;
   const offset = (border * actual.width + left) * 4;
   expect(actual.data.slice(offset, offset + 8)).toEqual(pixels);

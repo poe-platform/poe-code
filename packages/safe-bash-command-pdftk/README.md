@@ -8,7 +8,7 @@ Zero-dependency `pdftk` (PDF Toolkit) CLI for `@poe-platform/safe-bash` powered 
 
 | Operation | Description |
 | --- | --- |
-| `cat` / `shuffle` | Multi-handle page assembly (`A=a.pdf B=b.pdf cat A1-2 B1east A3-end`) |
+| `cat` / `shuffle` | Multi-handle page assembly (`A=a.pdf B=b.pdf cat A1-2 B1east A3-end`); exclude pages with `1-end~3-5` or `~2` |
 | `dump_data` / `dump_data_utf8` / `update_info` / `update_info_utf8` | Inspect and update PDF metadata (`InfoBegin`), hierarchical bookmarks (`BookmarkBegin`), and page labels (`PageLabelBegin`) |
 | `dump_data_fields` / `dump_data_fields_utf8` / `generate_fdf` | Inspect AcroForm fields (`FieldType`, `FieldName`, `FieldValue`, `FieldStateOption`) or export FDF |
 | `dump_data_annots` / `dump_data_annots_utf8` | Stream annotation reports, action chains and destinations using caller-backed traversal |

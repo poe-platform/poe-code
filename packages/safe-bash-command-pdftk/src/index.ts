@@ -74,7 +74,7 @@ function parseRotationSuffix(raw: string): { rest: string; rotation?: RotationSp
       return { rest: raw.slice(0, -word.length), rotation: spec };
     }
   }
-  if (lower === "end" || lower === "rend" || lower.endsWith("-end") || lower.endsWith("-rend") || lower.endsWith("odd") || lower.endsWith("even")) {
+  if (lower === "end" || lower === "rend" || lower.endsWith("-end") || lower.endsWith("-rend") || lower.endsWith("~end") || lower.endsWith("~rend") || lower.endsWith("odd") || lower.endsWith("even")) {
     return { rest: raw };
   }
   const lastChar = raw[raw.length - 1];
@@ -138,6 +138,7 @@ export function* iteratePdftkRangeToken(
       const rotationOnly = parseRotationSuffix(withoutQualifier);
       if (
         after.length === 0 ||
+        after.startsWith("~") ||
         (after[0]! >= "0" && after[0]! <= "9") ||
         afterLower.startsWith("end") ||
         afterLower.startsWith("r") ||
@@ -175,6 +176,19 @@ export function* iteratePdftkRangeToken(
     work = work.slice(0, -3);
   }
 
+  let excludedStart = 0;
+  let excludedEnd = 0;
+  const exclusionIndex = work.indexOf("~");
+  if (exclusionIndex !== -1) {
+    const excluded = work.slice(exclusionIndex + 1);
+    work = work.slice(0, exclusionIndex);
+    const dashIndex = excluded.indexOf("-");
+    const first = resolvePageEndpoint(dashIndex === -1 ? excluded : excluded.slice(0, dashIndex), totalPages);
+    const last = dashIndex === -1 ? first : resolvePageEndpoint(excluded.slice(dashIndex + 1), totalPages);
+    excludedStart = Math.min(first, last);
+    excludedEnd = Math.max(first, last);
+  }
+
   let startPage = 1;
   let endPage = totalPages;
   if (work.length > 0) {
@@ -190,6 +204,7 @@ export function* iteratePdftkRangeToken(
 
   const step = startPage <= endPage ? 1 : -1;
   for (let pageNumber = startPage; step > 0 ? pageNumber <= endPage : pageNumber >= endPage; pageNumber += step) {
+    if (pageNumber >= excludedStart && pageNumber <= excludedEnd) continue;
     if (qualifier === "even" && pageNumber % 2 !== 0 || qualifier === "odd" && pageNumber % 2 !== 1) continue;
     yield { handle, pageNumber, rotation };
   }

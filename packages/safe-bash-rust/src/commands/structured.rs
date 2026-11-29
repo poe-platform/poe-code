@@ -7384,19 +7384,32 @@ fn parse_nested_yaml(input: &str) -> JVal {
                 match root.kind {
                     Kind::Scalar => {
                         let mut text = String::from_utf16_lossy(&root.text);
-                        let header = strip_yaml_comment(lines[0].1)
-                            .split_whitespace()
-                            .last()
-                            .and_then(yaml_block_scalar_header);
+                        let header = root.block.and_then(|_| lines.iter().find_map(|(_, line)| {
+                            yaml_block_scalar_header(strip_yaml_comment(line))
+                        }));
+                        let first_line = source[..root.start].iter()
+                            .rposition(|unit| *unit == 10).map_or(0, |index| index + 1);
+                        let scalar_indent = root.start - first_line;
+                        // A dedented trailing comment ends the block before EOF.
                         if let Some((_, _, chomp)) = header
                             && !input.ends_with('\n')
                             && text.ends_with('\n')
+                            && input.lines().rev().find(|line| !line.trim().is_empty())
+                                .is_some_and(|line| line.len() - line.trim_start_matches(' ').len() >= scalar_indent)
                         {
-                            if input.rsplit('\n').next().is_some_and(|line| !line.trim().is_empty()) {
+                            let last_line = input.rsplit('\n').next().unwrap_or_default();
+                            if !last_line.trim().is_empty() {
                                 text.pop();
                             } else if chomp == ' ' {
                                 text.truncate(text.trim_end_matches('\n').len());
                                 if !text.is_empty() {
+                                    text.push('\n');
+                                }
+                            } else if chomp == '+' && !last_line.is_empty()
+                                && last_line.bytes().all(|byte| byte == b' ')
+                                && text.chars().any(|c| c != '\n')
+                            {
+                                if last_line.len() < scalar_indent {
                                     text.push('\n');
                                 }
                             }

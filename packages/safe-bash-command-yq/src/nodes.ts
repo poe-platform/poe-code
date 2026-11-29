@@ -401,6 +401,8 @@ export async function decodeDocuments(input: string | AsyncIterable<string>, fil
   let text = typeof input === "string" ? input : "";
   const documents: NativeDocument[] = [];
   let documentCount = 0;
+  let finalLineStart = 0;
+  let indentedEof = false;
   const sources: { token: import("yaml").CST.Document; prefix: import("yaml").CST.Token[] }[] = [];
   const originalText = text;
   let insertions: { offset: number; length: number }[] = [];
@@ -447,6 +449,14 @@ export async function decodeDocuments(input: string | AsyncIterable<string>, fil
     while (pending.length) {
       { const t = work.tick(); if (t) await t; }
       const node = pending.pop()!;
+      if (format === "yaml" && yaml.isScalar(node) && typeof node.value === "string"
+        && node.srcToken?.type === "block-scalar" && node.range?.[1] === finalLineStart && indentedEof
+        && node.srcToken.props.some(token => token.type === "block-scalar-header" && "source" in token && token.source.includes("+"))) {
+        // The CST excludes a final blank line shorter than the block's indent.
+        const value = node.value + "\n";
+        node.value = value;
+        node.source = value;
+      }
       if (format === "yaml" && yaml.isScalar(node) && typeof node.value === "string"
         && node.srcToken?.type === "block-scalar" && node.srcToken.source.length
         && !node.srcToken.source.endsWith("\n")) {
@@ -523,7 +533,16 @@ export async function decodeDocuments(input: string | AsyncIterable<string>, fil
       if (/^(?:---|\.\.\.)(?:[ \t\r\n]|$)/u.test(line)) documentBytes = 0;
       documentBytes += utf8ByteLength(line);
       if (documentBytes > work.limits.maxDocumentBytes) throw new MikeError("yq limit exceeded: maxDocumentBytes");
-      { const t = work.tick(line.length + 1); if (t) await t; }
+      let tailSteps = 0;
+      if (end === input.length) {
+        finalLineStart = newline < 0 ? offset : end;
+        indentedEof = newline < 0;
+        for (let index = finalLineStart; indentedEof && index < end; index++) {
+          tailSteps++;
+          indentedEof = input[index] === " ";
+        }
+      }
+      { const t = work.tick(line.length + 1 + tailSteps); if (t) await t; }
       offset = end;
     }
   };

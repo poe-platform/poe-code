@@ -57,3 +57,37 @@ it.each(["write","cancel"])("cleans form flattening storage after %s failure",as
  try{for await(const object of retainedCosObjects(input,storage))await store.set(object);document=await PdfRetainedDocument.openStore(store,storage,{rootRef:input.crossReference.rootRef,version:input.crossReference.version});armed=true;await expect(flattenRetainedForms(document,store,storage,controller.signal)).rejects.toBe(reason);}
  finally{armed=false;await document?.close();await store.close();await input.close();await source.close();}expect(await fs.readdir("/scratch")).toEqual([]);
 });
+
+it.each(["memory", "retained"])("keeps unchecked checkbox and unselected radio appearances when flattening %s forms", async mode => {
+ const doc = PdfDocument.create(), page = doc.addPage([100, 100]);
+ const appearance = (color: string) => doc.cos.allocateObject(cosStream(new TextEncoder().encode(`${color} rg 0 0 20 20 re f`), {compress: false, dict: cosDict({BBox: cosArray([0, 0, 20, 20].map(v => cosNumber(v)))})}));
+ const off = appearance("1 0 0"), on = appearance("0 0 1");
+ const widget = (x: number, state: string) => cosDict({Subtype: cosName("Widget"), Rect: cosArray([x, 40, x + 20, 60].map(v => cosNumber(v))), AS: cosName(state), AP: cosDict({N: cosDict({Off: off, Yes: on})})});
+ const checkbox = widget(10, "Off");
+ dictSet(checkbox, "FT", cosName("Btn"));dictSet(checkbox, "T", cosString("checkbox"));dictSet(checkbox, "V", cosName("Off"));
+ const checked = widget(40, "Yes"), unchecked = widget(70, "Off");
+ const checkboxRef = doc.cos.allocateObject(checkbox), checkedRef = doc.cos.allocateObject(checked), uncheckedRef = doc.cos.allocateObject(unchecked);
+ const parent = doc.cos.allocateObject(cosDict({FT: cosName("Btn"), Ff: cosNumber(32768), T: cosString("radio"), V: cosName("Yes"), Kids: cosArray([checkedRef, uncheckedRef])}));
+ dictSet(checked, "Parent", parent);dictSet(unchecked, "Parent", parent);
+ dictSet(page.pageDict, "Annots", cosArray([checkboxRef, checkedRef, uncheckedRef]));
+ dictSet(doc.cos.resolveDict(doc.cos.rootRef)!, "AcroForm", cosDict({Fields: cosArray([checkboxRef, parent])}));
+ let output = doc;
+ if(mode === "memory") flattenDocumentFormFields(doc.cos);
+ else {
+  const fs = createMemoryFileSystem();await fs.mkdir("/scratch");await fs.writeFile("/input", doc.save());
+  const storage = {fs, directory: "/scratch"}, source = await PdfFileSource.open(fs, "/input"), document = await PdfRetainedDocument.open(source, storage);
+  try {
+   const edited = await editRetainedDocument(document, storage, {flattenForms: true});
+   try {const chunks = [];for await(const chunk of saveRetainedDocumentChunks(edited.document, storage)) chunks.push(chunk);output = PdfDocument.load(new Uint8Array(Buffer.concat(chunks)));}
+   finally {await edited.close();}
+  } finally {await document.close();await source.close();}
+  expect(await fs.readdir("/scratch")).toEqual([]);
+ }
+ expect(output.getFormFields()).toEqual([]);
+ const {renderPdfPageToBitmap} = await import("../index.js");
+ const bitmap = renderPdfPageToBitmap(output.cos, 0, {dpi: 72, hideAnnotations: true});
+ for(const [x, color] of [[20, [255, 0, 0]], [50, [0, 0, 255]], [80, [255, 0, 0]]] as const) {
+  const offset = (50 * bitmap.width + x) * 4;
+  expect(Array.from(bitmap.data.slice(offset, offset + 3))).toEqual(color);
+ }
+});

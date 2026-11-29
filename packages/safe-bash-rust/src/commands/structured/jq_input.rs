@@ -614,7 +614,9 @@ impl Values<'_> {
             }
             if separator || (!self.sequence && self.failed && byte == Some(b'\n')) {
                 let events = std::mem::take(&mut self.parser.events);
+                let yq = self.parser.yq;
                 self.parser = Parser::new(self.stream, self.line, self.column);
+                self.parser.yq = yq;
                 self.parser.events = events;
                 self.failed = false;
             }
@@ -660,6 +662,7 @@ pub(super) fn files<'a>(
     sequence: bool,
     stream: bool,
     stream_errors: bool,
+    yq: bool,
 ) -> JqInputs<'a> {
     if files.is_empty() {
         files.push("-".into());
@@ -670,6 +673,8 @@ pub(super) fn files<'a>(
     } else {
         fs.remaining_output_bytes()
     };
+    let mut parser = Parser::new(stream, 1, 0);
+    parser.yq = yq;
     let values = Values {
         bytes: Bytes {
             single_chunk: !raw
@@ -696,7 +701,7 @@ pub(super) fn files<'a>(
         raw,
         slurp,
         sequence,
-        parser: Parser::new(stream, 1, 0),
+        parser,
         stream_errors,
         stream,
         failed: sequence,

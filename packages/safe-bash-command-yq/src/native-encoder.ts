@@ -1,6 +1,6 @@
 import { utf8ByteLength } from "safe-bash-query-engine/bytes";
 import type { Node } from "yaml";
-import { cloneNode, dereference, inspectNode, type Candidate, type YamlModule } from "./nodes.js";
+import { cloneNode, dereference, inspectNode, nodeTag, type Candidate, type YamlModule } from "./nodes.js";
 import { mikeLimits, MikeError, type NativeWork } from "./native-work.js";
 
 export interface EncodeOptions { format: "yaml" | "json"; indent: number; unwrap: boolean; compactSequence: boolean; prettyPrint?: boolean; preserveDocumentStart?: boolean }
@@ -42,14 +42,14 @@ export async function encodeNative(candidate: Candidate, options: EncodeOptions,
         }
         const custom = node.tag && !node.tag.startsWith("tag:yaml.org,2002:") && typeof node.value === "string" && /^(?:true|false|null|[+-]?[0-9]+(?:\.[0-9]+)?)$/u.test(node.value);
         const typed = node.tag === "tag:yaml.org,2002:int" || node.tag === "tag:yaml.org,2002:float" || node.tag === "tag:yaml.org,2002:bool" || node.tag === "tag:yaml.org,2002:null";
-        if (typeof node.value === "string" && (custom || typed)) {
+        if (nodeTag(node, yaml) === "!!float" && node.source && /^-?(?:0|[1-9][0-9]*)(?:\.[0-9]+)?(?:[eE][+-]?[0-9]+)?$/u.test(node.source)) append(node.source);
+        else if (typeof node.value === "string" && (custom || typed)) {
           const text = node.value;
           if (/^[+-]?[0-9]+$/u.test(text)) append(BigInt(text).toString());
           else if (/^[+-]?[0-9]+\.[0-9]+$/u.test(text)) append(JSON.stringify(Number(text)));
           else if (["true", "false", "null"].includes(text)) append(text);
           else throw new MikeError(`cannot encode ${node.tag} value as JSON`);
-        } else if (typeof node.value === "number" && node.tag === "tag:yaml.org,2002:float" && node.source && /^-?(?:0|[1-9][0-9]*)(?:\.[0-9]+)?(?:[eE][+-]?[0-9]+)?$/u.test(node.source)) append(node.source);
-        else append(typeof node.value === "string" ? JSON.stringify(node.value) : primitive(node));
+        } else append(typeof node.value === "string" ? JSON.stringify(node.value) : primitive(node));
         return;
       }
       if (yaml.isAlias(node)) throw new MikeError("cyclic YAML alias");

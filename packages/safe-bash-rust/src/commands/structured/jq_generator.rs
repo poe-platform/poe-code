@@ -42,8 +42,13 @@ pub(super) fn visit_jq(expr: &str, input: &JVal, vars: &JqScope<'_>, emit: &mut 
     if s == "." || s.is_empty() {
         return emit(input.clone());
     }
-    if super::jq_parser::starts_number(s)
-        && let Some(value) = super::jq_number::literal(s)
+    if (super::jq_parser::starts_number(s)
+        || vars.yq.is_some() && s.strip_prefix('-').is_some_and(super::jq_parser::starts_number))
+        && let Some(value) = if vars.yq.is_some() {
+            super::yq_sequence::number(s)
+        } else {
+            super::jq_number::literal(s)
+        }
     {
         return emit(value);
     }
@@ -1185,9 +1190,9 @@ fn object(
                     eval_jq(f, input, vars)?.pop()
                 }
                 Some(f)
-                    if (f.starts_with('"')
+                    if vars.yq.is_none() && ((f.starts_with('"')
                         || f.as_bytes().first().is_some_and(u8::is_ascii_digit))
-                        || matches!(f, "true" | "false" | "null") =>
+                        || matches!(f, "true" | "false" | "null")) =>
                 {
                     parse_single_json_strict(f).ok()
                 }

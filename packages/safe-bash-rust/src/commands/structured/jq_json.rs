@@ -18,6 +18,7 @@ pub(super) struct Parser {
     closed: bool,
     bom: usize,
     stream: bool,
+    pub yq: bool,
     pub line: usize,
     pub column: usize,
     pub events: VecDeque<JVal>,
@@ -34,6 +35,7 @@ impl Parser {
             closed: false,
             bom: 0,
             stream,
+            yq: false,
             line,
             column,
             events: VecDeque::new(),
@@ -102,7 +104,12 @@ impl Parser {
                     "Invalid literal"
                 });
             }
-            _ => number(text).ok_or(invalid)?,
+            _ => if self.yq {
+                super::yq_sequence::number(text)
+            } else {
+                number(text)
+            }
+            .ok_or(invalid)?,
         };
         self.token.clear();
         self.accept(value)

@@ -1215,6 +1215,7 @@ fn cmd_jq_core(
                         false,
                         false,
                         false,
+                        yq.is_some(),
                     );
                     match source.next() {
                         Ok(Some(value)) => value,
@@ -1389,6 +1390,7 @@ fn cmd_jq_core(
         seq_mode,
         stream_mode,
         stream_errors,
+        yq.is_some(),
     )));
     inputs.borrow_mut().publish = publish;
     let mut vars = JqScope {
@@ -1658,7 +1660,11 @@ fn eval_jq_atom(expr: &str, input: &JVal, vars: &JqScope<'_>) -> Result<Vec<JVal
         );
     }
 
-    if let Ok(mut parsed) = parse_json_stream(s) {
+    if let Ok(mut parsed) = if vars.yq.is_some() {
+        yq_sequence::parse_json(s)
+    } else {
+        parse_json_stream(s)
+    } {
         if parsed.len() == 1 {
             return Ok(vec![parsed.pop().unwrap()]);
         }
@@ -5516,7 +5522,7 @@ fn cmd_yq(
         return ok_out(&outcome.stdout);
     }
 
-    let Ok(vals) = parse_json_stream(&outcome.stdout) else {
+    let Ok(vals) = yq_sequence::parse_json(&outcome.stdout) else {
         return ok_out(&outcome.stdout);
     };
 
@@ -6151,7 +6157,7 @@ fn parse_yq_input_docs_with_meta(
     }
     let trimmed = input.trim_start();
     if (trimmed.starts_with('{') || trimmed.starts_with('['))
-        && let Ok(vals) = parse_json_stream(trimmed)
+        && let Ok(vals) = yq_sequence::parse_json(trimmed)
         && !vals.is_empty()
     {
         return Ok(vals
@@ -6950,6 +6956,15 @@ fn parse_yaml_scalar(raw: &str, anchors: &mut BTreeMap<String, JVal>) -> JVal {
     if let Some(value) = string_tag {
         s = value.trim();
     }
+    let float_tag = s
+        .strip_prefix("!!float")
+        .or_else(|| s.strip_prefix("!<tag:yaml.org,2002:float>"))
+        .filter(|rest| {
+            string_tag.is_none() && (rest.is_empty() || rest.starts_with(char::is_whitespace))
+        });
+    if let Some(value) = float_tag {
+        s = value.trim().trim_matches(['\'', '"']);
+    }
     let val = if let Some(inner) = s.strip_prefix('{').and_then(|v| v.strip_suffix('}')) {
         let mut entries = Vec::new();
         for part in split_top_level_comma(inner) {
@@ -7011,7 +7026,7 @@ fn parse_yaml_scalar(raw: &str, anchors: &mut BTreeMap<String, JVal>) -> JVal {
             {
                 value
             } else {
-                JVal::Number(n, None)
+                yq_sequence::number(clean).unwrap_or(JVal::Number(n, None))
             }
         } else {
             JVal::Str(clean.to_string())

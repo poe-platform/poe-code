@@ -12,8 +12,9 @@ function parseSimpleYamlScalar(raw: string): unknown {
   }
   if (/^[+-]?(?:[0-9]+\.[0-9]+|\.[0-9]+)$/.test(s)) {
     const n = Number(s);
-    if (Number.isFinite(n)) return n;
+    return Number.isFinite(n) && String(n) === s ? n : undefined;
   }
+  if (Number.isFinite(Number(s))) return undefined;
   if ((s.startsWith("\"") && s.endsWith("\"")) || (s.startsWith("\x27") && s.endsWith("\x27"))) {
     if (s.startsWith("\"")) {
       try { return JSON.parse(s); } catch { return undefined; }
@@ -32,7 +33,12 @@ function parseSimpleYamlOrToml(text: string, format: "yaml" | "toml"): unknown {
   const trimmed = text.trim();
   if (!trimmed) return undefined;
   if (format === "yaml" && (trimmed.startsWith("{") || trimmed.startsWith("["))) {
-    try { return JSON.parse(trimmed); } catch { /* fall through */ }
+    try {
+      return JSON.parse(trimmed, (_key: string, value: unknown, context?: {source?: string}) => {
+        if (typeof value === "number" && JSON.stringify(value) !== context?.source) throw new Error("numeric source spelling requires YAML nodes");
+        return value;
+      });
+    } catch { return undefined; }
   }
   if (format === "toml") {
     const root: Record<string, unknown> = {};
@@ -233,6 +239,8 @@ export function evalSyncYqPrep(
   }
   if (!explicitJson) return undefined;
   const filter = operands[0] ?? ".";
+  // The jq shortcut cannot carry yq numeric literal spelling through expressions.
+  if (/[0-9]/u.test(filter)) return undefined;
   const files = operands.slice(1);
   if (files.length > 1) return undefined;
   if (nullInput && (files.length > 0 || /\binputs?\b/.test(filter))) return undefined;

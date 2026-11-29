@@ -55,6 +55,8 @@ Bind values with `.a as $v | {"k": $v}`, or merge files with
 `yq ea '. as $item ireduce ({}; . * $item)' a.yml b.yml`.
 Scalar literals do not inherit filenames, document indexes, or paths from selected
 nodes. `select(false) | 1` still produces `1` after the selection becomes empty.
+JSON output preserves numeric spellings such as `1.20`, `1e+03`, and `-0.0`
+from YAML input and expression literals.
 Literal calculations such as `select(false) | (1 + 2)` also produce a result;
 expressions that need a selected value, such as `. + 1`, remain empty.
 Merge flags append arrays (`*+`), merge arrays by index (`*d`), update only existing

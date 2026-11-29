@@ -14,6 +14,50 @@ struct Candidate {
 type Flow = Result<ControlFlow<()>, JqFault>;
 type Emit<'a> = dyn FnMut(Candidate) -> Flow + 'a;
 
+pub(super) fn number(text: &str) -> Option<JVal> {
+    if !text.contains(['.', 'e', 'E']) {
+        return if text == "-0" {
+            Some(JVal::Number(0.0, None))
+        } else {
+            super::jq_number::literal(text)
+        };
+    }
+    let value = text.parse::<f64>().ok().filter(|value| value.is_finite())?;
+    let unsigned = text.strip_prefix('-').unwrap_or(text);
+    let (coefficient, exponent) = unsigned
+        .split_once(['e', 'E'])
+        .map_or((unsigned, None), |(c, e)| (c, Some(e)));
+    let (whole, fraction) = coefficient
+        .split_once('.')
+        .map_or((coefficient, None), |(w, f)| (w, Some(f)));
+    let digits = |s: &str| !s.is_empty() && s.bytes().all(|b| b.is_ascii_digit());
+    let json = digits(whole)
+        && (whole == "0" || !whole.starts_with('0'))
+        && fraction.is_none_or(digits)
+        && exponent.is_none_or(|e| digits(e.strip_prefix(['+', '-']).unwrap_or(e)));
+    let spelling = if json {
+        text.to_owned()
+    } else if value.fract() == 0.0 {
+        format!("{value:.1}")
+    } else {
+        value.to_string()
+    };
+    Some(JVal::Number(value, Some(spelling.into_boxed_str())))
+}
+
+pub(super) fn parse_json(input: &str) -> Result<Vec<JVal>, String> {
+    let mut parser = super::jq_json::Parser::new(false, 1, 0);
+    parser.yq = true;
+    let mut values = Vec::new();
+    for byte in input.bytes() {
+        parser.feed(byte).map_err(str::to_owned)?;
+        values.extend(parser.events.drain(..));
+    }
+    parser.finish(false, true).map_err(str::to_owned)?;
+    values.extend(parser.events);
+    Ok(values)
+}
+
 pub(super) fn visit(
     expression: &str,
     input: &JVal,
@@ -398,9 +442,12 @@ fn evaluate(
         }
         return Ok(ControlFlow::Continue(()));
     }
-    if let Ok(value) = super::parse_single_json_strict(expression)
+    if let Ok(mut value) = super::parse_single_json_strict(expression)
         && !matches!(value, JVal::Array(_) | JVal::Object(_))
     {
+        if matches!(value, JVal::Number(_, _)) {
+            value = number(expression).ok_or("invalid numeric literal")?;
+        }
         for _ in 0..inputs.len().max(1) {
             if emit(Candidate {
                 value: Rc::new(value.clone()),

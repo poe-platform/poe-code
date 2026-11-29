@@ -372,7 +372,9 @@ function parseColor(raw: string, precise = false): RgbaColor & { cmyk?: readonly
   const fnMatch = /^(s?rgba?|gr[ae]ya?|cmyka?|hs[bv]a?|hwba?|lab|cielab)\(\s*([^)]+)\s*\)$/i.exec(s);
   if (fnMatch) {
     const kind = fnMatch[1]!.toLowerCase();
-    const parts = fnMatch[2]!.split(/[\s,]+/).filter(Boolean);
+    const rgb = kind === "rgb" || kind === "rgba" || kind === "srgb" || kind === "srgba";
+    const componentsText = rgb ? fnMatch[2]!.replaceAll("/", " ") : fnMatch[2]!;
+    const parts = componentsText.split(/[\s,]+/).filter(Boolean);
     if (kind === "lab" || kind === "cielab") {
       const components = parts.map(part => Number(part.endsWith("%") ? part.slice(0, -1) : part) * (part.endsWith("%") ? 2.55 : 1));
       if (components.length !== 3 || components.some(value => !Number.isFinite(value))) return baseParseColor(s);
@@ -465,7 +467,7 @@ function parseColor(raw: string, precise = false): RgbaColor & { cmyk?: readonly
     const g = parseChanByte(parts[1], 0);
     const b = parseChanByte(parts[2], 0);
     const a = parseAlphaByte(parts[3]);
-    return { r, g, b, a };
+    return { r, g, b, a, ...(rgb && fnMatch[2]!.includes("/") ? { hasAlpha: true } : {}) };
   }
   const hslMatch = /^hsla?\(\s*([+-]?[\d.]+)\s*,\s*([\d.]+)%?\s*,\s*([\d.]+)%?(?:\s*,\s*([\d.]+))?\s*\)$/i.exec(s);
   if (precise && hslMatch) {

@@ -11,6 +11,7 @@ mod in2csv_json;
 mod jq_generator;
 mod sheet_name_fold;
 mod sqlite_add_column;
+mod sqlite_dot;
 mod sqlite_implicit_indexes;
 mod sqlite_rename;
 #[cfg(test)]
@@ -22414,7 +22415,7 @@ fn cmd_sqlite3(args: &[String], stdin: &str, cwd: &str, fs: &dyn SafeBashFs) -> 
             }
             if trimmed.starts_with('.') {
                 out.push_str(trimmed);
-                out.push_str(";\n");
+                out.push('\n');
                 continue;
             }
             out.push_str(line);
@@ -22434,7 +22435,7 @@ fn cmd_sqlite3(args: &[String], stdin: &str, cwd: &str, fs: &dyn SafeBashFs) -> 
     }
     expand_dot_reads(&sql_input, cwd, fs, &mut cleaned_sql);
 
-    'statements: for raw_stmt in split_sql_stmts(&cleaned_sql) {
+    'statements: for raw_stmt in sqlite_dot::statements(&cleaned_sql) {
         let mut stmt_owned = raw_stmt.trim().to_string();
         if stmt_owned.is_empty() {
             continue;
@@ -22462,13 +22463,20 @@ fn cmd_sqlite3(args: &[String], stdin: &str, cwd: &str, fs: &dyn SafeBashFs) -> 
                 }
                 chunk = csv;
             }
+            let file_bytes = || {
+                if stmt.split_whitespace().next() == Some(".print") {
+                    crate::vfs::stream_string_to_bytes(&chunk)
+                } else {
+                    chunk.as_bytes().to_vec()
+                }
+            };
             if let Some(op) = once_path.take() {
                 let full = resolve_posix_path(cwd, &op);
-                let _ = fs.write_file(&full, chunk.as_bytes());
+                let _ = fs.write_file(&full, &file_bytes());
             } else if let Some(op) = output_path {
                 let full = resolve_posix_path(cwd, op);
                 let mut existing = fs.read_file(&full).unwrap_or_default();
-                existing.extend_from_slice(chunk.as_bytes());
+                existing.extend_from_slice(&file_bytes());
                 let _ = fs.write_file(&full, &existing);
             } else {
                 out.push_str(&chunk);
@@ -22476,26 +22484,13 @@ fn cmd_sqlite3(args: &[String], stdin: &str, cwd: &str, fs: &dyn SafeBashFs) -> 
         };
 
         let upper = stmt.to_ascii_uppercase();
-        let dot_command = stmt
-            .split_whitespace()
-            .next()
-            .filter(|name| name.starts_with('.'));
+        let dot_parts = stmt.starts_with('.').then(|| sqlite_dot::arguments(stmt));
+        let dot_command = dot_parts
+            .as_ref()
+            .and_then(|parts| parts.first())
+            .map(String::as_str);
         if let Some(cmd @ (".headers" | ".bail")) = dot_command {
-            let argument = stmt[cmd.len()..].trim_start();
-            let end = if let Some(&quote @ (b'\'' | b'"')) = argument.as_bytes().first() {
-                let bytes = argument.as_bytes();
-                let mut end = 1;
-                while end < bytes.len() && bytes[end] != quote {
-                    if quote == b'"' && bytes[end] == b'\\' && end + 1 < bytes.len() {
-                        end += 1;
-                    }
-                    end += 1;
-                }
-                (end + usize::from(end < bytes.len())).min(bytes.len())
-            } else {
-                argument.find(char::is_whitespace).unwrap_or(argument.len())
-            };
-            if argument.is_empty() || !argument[end..].trim().is_empty() {
+            if dot_parts.as_ref().unwrap().len() != 2 {
                 errors.push_str(&format!("Usage: {cmd} on|off\n"));
                 if bail {
                     break;
@@ -22633,8 +22628,8 @@ fn cmd_sqlite3(args: &[String], stdin: &str, cwd: &str, fs: &dyn SafeBashFs) -> 
                 .collect();
             continue;
         }
-        if let Some(rest) = stmt.strip_prefix(".print") {
-            let msg = rest.strip_prefix(' ').unwrap_or(rest.trim());
+        if dot_command == Some(".print") {
+            let msg = dot_parts.as_ref().unwrap()[1..].join(" ");
             emit_chunk(
                 format!("{msg}\n"),
                 &mut once_path,

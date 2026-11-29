@@ -1,0 +1,106 @@
+/// SQLite shell arguments quote only at the start of a word. Backslashes are
+/// decoded only inside double quotes, as bytes before interpreting UTF-8.
+/// The statement reader has already removed an optional trailing semicolon.
+pub(super) fn arguments(line: &str) -> Vec<String> {
+    let mut bytes = crate::vfs::stream_string_to_bytes(line);
+    let mut end = bytes
+        .iter()
+        .position(|&byte| byte == 0)
+        .unwrap_or(bytes.len());
+    while end > 0 && matches!(bytes[end - 1], 9..=13 | 32) {
+        end -= 1;
+    }
+    bytes.truncate(end);
+    let mut args = Vec::new();
+    let mut i = 0;
+    while i < bytes.len() && bytes[i] != 0 {
+        while i < bytes.len() && matches!(bytes[i], 9..=13 | 32) {
+            i += 1;
+        }
+        if i == bytes.len() || bytes[i] == 0 {
+            break;
+        }
+        let quote = if matches!(bytes[i], b'\'' | b'"') {
+            let quote = bytes[i];
+            i += 1;
+            Some(quote)
+        } else {
+            None
+        };
+        let mut value = Vec::new();
+        while i < bytes.len()
+            && bytes[i] != 0
+            && quote.map_or_else(|| !matches!(bytes[i], 9..=13 | 32), |q| bytes[i] != q)
+        {
+            let mut byte = bytes[i];
+            i += 1;
+            if quote == Some(b'"') && byte == b'\\' && i < bytes.len() && bytes[i] != 0 {
+                byte = bytes[i];
+                i += 1;
+                byte = match byte {
+                    b'a' => 7,
+                    b'b' => 8,
+                    b't' => 9,
+                    b'n' => 10,
+                    b'v' => 11,
+                    b'f' => 12,
+                    b'r' => 13,
+                    b'x' => {
+                        let mut value = 0;
+                        for _ in 0..2 {
+                            let Some(digit) = bytes.get(i).and_then(|b| (*b as char).to_digit(16))
+                            else {
+                                break;
+                            };
+                            value = value * 16 + digit as u8;
+                            i += 1;
+                        }
+                        value
+                    }
+                    b'0'..=b'7' => {
+                        let mut value = byte - b'0';
+                        for _ in 1..3 {
+                            let Some(&digit @ b'0'..=b'7') = bytes.get(i) else {
+                                break;
+                            };
+                            value = value.wrapping_mul(8).wrapping_add(digit - b'0');
+                            i += 1;
+                        }
+                        value
+                    }
+                    byte => byte,
+                };
+            }
+            value.push(byte);
+        }
+        if quote.is_some_and(|quote| bytes.get(i) == Some(&quote)) {
+            i += 1;
+        }
+        value.truncate(value.iter().position(|&b| b == 0).unwrap_or(value.len()));
+        args.push(crate::vfs::bytes_to_stream_string(&value));
+    }
+    args
+}
+
+/// Dot commands end at a physical newline, independently of SQL quotes/comments.
+pub(super) fn statements(input: &str) -> Vec<String> {
+    let mut statements = Vec::new();
+    let mut sql = String::new();
+    for line in input.split_inclusive('\n') {
+        if line.trim_start().starts_with('.') {
+            statements.extend(super::split_sql_stmts(&sql));
+            sql.clear();
+            let line = line.split('\0').next().unwrap().trim();
+            statements.push(
+                line.strip_suffix(';')
+                    .unwrap_or(line)
+                    .trim_end()
+                    .to_string(),
+            );
+        } else {
+            sql.push_str(line);
+        }
+    }
+    statements.extend(super::split_sql_stmts(&sql));
+    statements
+}

@@ -891,6 +891,7 @@ interface MagickState {
   units?: "inch" | "cm" | "unknown";
   fuzz: number;
   alphaFuzz: number;
+  metric?: string;
   trimPercentBackground?: number;
   trimBackgroundColor?: RgbaColor;
   houghAccumulator?: boolean;
@@ -13830,6 +13831,14 @@ if (t === "-intent" || t === "+intent") {
             state.seed = BigInt(decimal.slice(0, end));
         }
         else if (t === "+seed") { state.seed = BigInt(Math.floor(Date.now() / 1000)); }
+        else if (t === "-metric") {
+            const raw = tokens[++i];
+            if (raw === undefined) throw new Error("missing an argument for option '-metric'");
+            const metric = raw.toLowerCase();
+            if (!["undefined", "ae", "mae", "mepp", "mse", "rmse", "fuzz", "pae", "psnr", "ssim", "dssim", "ncc", "dpc", "pdc", "phase", "phash"].includes(metric))
+                throw new Error(`unrecognized metric type '${raw}'`);
+            state.metric = metric === "undefined" ? "rmse" : metric;
+        }
         else if (t === "-precision") {
             const requested = parseMagickPrecision(tokens[++i] ?? "");
             if (requested !== 0) state.precision = requested < 1 ? 6 : Math.min(100, requested);
@@ -17173,10 +17182,11 @@ function* evaluatePipelineTokensSteps(tokens: readonly string[], files: Map<stri
             if (stack.length < 2) throw new Error("image sequence is required '-compare'");
             const first = stack[0]!, second = stack[1]!;
             const dimensions = { width: Math.max(first.width, second.width), height: Math.max(first.height, second.height), hasAlpha: false };
-            const result = yield* applyMagickRasterSteps(first, compareOperatorPixelSteps(first, second, state.alphaFuzz), signal, dimensions, [first, second, (first.readMask as RgbaImage | undefined) ?? first, (second.readMask as RgbaImage | undefined) ?? second]);
+            const properties = { ...first.properties };
+            const result = yield* applyMagickRasterSteps(first, compareOperatorPixelSteps(first, second, state.alphaFuzz, state.metric ?? "rmse", properties, state.precision), signal, dimensions, [first, second, (first.readMask as RgbaImage | undefined) ?? first, (second.readMask as RgbaImage | undefined) ?? second]);
             delete result.hueSamples;
             delete result.magickColorspace;
-            stack = [{ ...result, space: "srgb", channels: 3, isPalette: false, inactiveAlpha: false, readMask: undefined, writeMask: undefined, region: undefined }];
+            stack = [{ ...result, properties, space: "srgb", channels: 3, isPalette: false, inactiveAlpha: false, readMask: undefined, writeMask: undefined, region: undefined }];
         }
         else if ((t === "-stereo" || t === "-stegano") && !analysis.composite) {
             throw new ConvertSyntaxError(`unrecognized option '${t}'`);
@@ -19304,17 +19314,18 @@ async function tryConvertFilesResult(argv: readonly string[], input: ConvertFile
             }); continue;
         }
         if (!operandsOnly && token === "-compare") {
-            const { alphaFuzz: fuzz } = state;
+            const { alphaFuzz: fuzz, metric = "rmse", precision } = state;
             stackStep(async (stack, backend) => {
                 if (!stack.length) throw new Error("no images found for operation '-compare'");
                 if (stack.length < 2) throw new Error("image sequence is required '-compare'");
                 const first: StoredRgbaImage = (await stack.get(0))!, second: StoredRgbaImage = (await stack.get(1))!;
                 const dimensions = { width: Math.max(first.width, second.width), height: Math.max(first.height, second.height), hasAlpha: false };
-                const image = await transformStoredMagickRaster(first, backend, compareOperatorPixelSteps(first, second, fuzz), signal, dimensions, [first, second, (first.readMask as StoredRgbaImage | undefined) ?? first, (second.readMask as StoredRgbaImage | undefined) ?? second]);
+                const properties = { ...first.properties };
+                const image = await transformStoredMagickRaster(first, backend, compareOperatorPixelSteps(first, second, fuzz, metric, properties, precision), signal, dimensions, [first, second, (first.readMask as StoredRgbaImage | undefined) ?? first, (second.readMask as StoredRgbaImage | undefined) ?? second]);
                 const result = new StoredImageStack(backend.storage, signal, stack);
                 delete image.magickColorspace;
                 delete image.storedHueSamples;
-                const difference: StoredRgbaImage = { ...image, space: "srgb", channels: 3, isPalette: false, inactiveAlpha: false, readMask: undefined, storedWriteMask: undefined, region: undefined };
+                const difference: StoredRgbaImage = { ...image, properties, space: "srgb", channels: 3, isPalette: false, inactiveAlpha: false, readMask: undefined, storedWriteMask: undefined, region: undefined };
                 await result.push(difference);
                 return result;
             });

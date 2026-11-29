@@ -1,11 +1,11 @@
-import { compareImageSteps, type CompareImage, type CompareSamples } from "./compare-kernel.js";
+import { compareImageSteps, formatSignificantMetric, type CompareImage, type CompareSamples } from "./compare-kernel.js";
 import type { ConvolveRequest } from "./convolve-kernel.js";
 import { rgbToCmyk } from "./colorspace-cmyk.js";
 
 /** Drive the comparison kernel through the pipeline's bounded raster I/O. */
-export function* compareOperatorPixelSteps(first: CompareImage, second: CompareImage, fuzz: number): Generator<ConvolveRequest | undefined, void, Uint8Array | undefined> {
+export function* compareOperatorPixelSteps(first: CompareImage, second: CompareImage, fuzz: number, metric: string, properties: Record<string, string>, precision?: number): Generator<ConvolveRequest | undefined, void, Uint8Array | undefined> {
     const comparison = compareImageSteps(first, second, {
-        metric: "rmse", fuzz, highlightColor: { r: 241, g: 0, b: 30, a: 204 },
+        metric, fuzz, highlightColor: { r: 241, g: 0, b: 30, a: 204 },
         composeSrc: false, diff: true, highDepthDiff: true
     });
     let next = comparison.next();
@@ -43,4 +43,5 @@ export function* compareOperatorPixelSteps(first: CompareImage, second: CompareI
             next = comparison.next();
         }
     }
+    properties.distortion = formatSignificantMetric(next.value.distortion, precision);
 }

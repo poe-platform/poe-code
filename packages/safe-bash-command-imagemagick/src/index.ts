@@ -8240,13 +8240,22 @@ function hasAnnotationOffset(value: string): boolean {
     const digit = (char: string | undefined) => char !== undefined && char >= "0" && char <= "9";
     if ((value[0] === "+" || value[0] === "-") && digit(value[1])) return true;
     let i = 0;
-    while (digit(value[i])) i++;
-    return i > 0 && (i === value.length || (value[i] === "x" || value[i] === ",") && digit(value[i + 1]));
+    while (digit(value[i]) || value[i] === ".") i++;
+    return i > 0 && (i === value.length || value[i] === "+" || value[i] === "-" || (value[i] === "x" || value[i] === ",") && (digit(value[i + 1]) || value[i + 1] === "-" || value[i + 1] === "+"));
 }
 
 function* annotatePixelSteps(img: Pick<RgbaImage, "width" | "height">, offsetStr: string, text: string, state: MagickState): Generator<ConvolveRequest | undefined, void, Uint8Array | undefined> {
     const fill = state.fill;
-    const g = parseMagickGeometry(offsetStr);
+    const geometry = offsetStr.trim().toLowerCase();
+    const offsetStart = [...geometry].findIndex((character, index) => (character === "+" || character === "-")
+        && geometry[index - 1] !== "x" && geometry[index - 1] !== "e" && (index > 0 || !geometry.includes("x")));
+    const angles = (offsetStart < 0 ? geometry : geometry.slice(0, offsetStart)).split("x");
+    const angleX = Number(angles[0] || 0) * Math.PI / 180;
+    const angleY = Number(angles[1] ?? angles[0] ?? 0) * Math.PI / 180;
+    const a = Math.cos(angleX), b = Math.sin(angleX), c = -Math.sin(angleY), d = Math.cos(angleY);
+    const determinant = a * d - b * c;
+    if (!Number.isFinite(determinant) || Math.abs(determinant) < 1e-12) return;
+    const g = parseMagickGeometry(offsetStart < 0 ? "" : geometry.slice(offsetStart));
     const fontSize = state.pointsize;
     const estW = Math.max(8, Math.ceil(text.length * fontSize * 0.6));
     const estH = Math.max(8, Math.ceil(fontSize));
@@ -8268,7 +8277,9 @@ function* annotatePixelSteps(img: Pick<RgbaImage, "width" | "height">, offsetStr
         if (!bytes || bytes.length !== count * 4) throw new Error("Truncated annotation pixels");
         const dst = new Uint8Array(bytes);
         if (fill.a > 0) for (let i = 0; i < count; i++) {
-            const screenX = (start + i) % img.width, screenY = Math.floor((start + i) / img.width);
+            const dx = (start + i) % img.width + 0.5 - startX, dy = Math.floor((start + i) / img.width) + 0.5 - y * scale;
+            const screenX = Math.floor((d * dx - c * dy) / determinant + startX + 1e-9);
+            const screenY = Math.floor((a * dy - b * dx) / determinant + y * scale + 1e-9);
             const ci = Math.floor((screenX - Math.round(startX)) / advanceX);
             if (ci < 0 || ci >= text.length) continue;
             const ch = text.charCodeAt(ci);
@@ -24478,7 +24489,7 @@ function* runMontageCliSteps(argv: readonly string[], files: Map<string, Uint8Ar
     const analysis = { warnings: parsed.warnings };
     let progress = "";
     const squareCells = parseMagickGeometry(geometry).isPercent && !geometry.toLowerCase().includes("x");
-    const variableCells = !frame && !squareCells && cellW === undefined && cellH === undefined;
+    const variableCells = !squareCells && cellW === undefined && cellH === undefined;
     if (operands.length < 2) {
         return {
             exitCode: 1,
@@ -24945,12 +24956,12 @@ function* runMontageCliSteps(argv: readonly string[], files: Map<string, Uint8Ar
             if (variableCells) for (let index = 0; index < Math.min(n - pageStart, cols * rows); index++) {
                 if (++cooperativeWork % 64 === 0) yield;
                 const row = Math.floor(index / cols), image = images[pageStart + index]!;
-                rowWidths[row] = (rowWidths[row] ?? 0) + image.width + padX * 2;
-                rowHeights[row] = Math.max(rowHeights[row] ?? 0, image.height + padY * 2 + (shadow ? 4 : 0));
+                rowWidths[row] = (rowWidths[row] ?? 0) + image.width + padX * 2 + (frame ? frame.size * 2 : 0);
+                rowHeights[row] = Math.max(rowHeights[row] ?? 0, image.height + padY * 2 + (frame ? frame.size * 2 : 0) + (shadow ? 4 : 0));
             }
             const pageSize = Math.min(n - pageStart, cols * rows);
             if (variableCells && pageSize % cols) {
-                rowWidths[Math.floor(pageSize / cols)]! += (cols - pageSize % cols) * (images[pageStart + pageSize - 1]!.width + padX * 2);
+                rowWidths[Math.floor(pageSize / cols)]! += (cols - pageSize % cols) * (images[pageStart + pageSize - 1]!.width + padX * 2 + (frame ? frame.size * 2 : 0));
             }
             const canvasW = Math.max(1, originX + (variableCells ? Math.max(0, ...rowWidths) + (shadow ? 4 : 0) : cols * slotW + (shadow ? 4 : 0)));
             const canvasH = Math.max(1, originY + (variableCells ? rowHeights.reduce((sum, height) => sum + height, (rows - rowHeights.length) * padY * 2) : rows * slotH));
@@ -24982,7 +24993,7 @@ function* runMontageCliSteps(argv: readonly string[], files: Map<string, Uint8Ar
                 }
                 rowHeight = Math.max(rowHeight, im.height);
                 if ((im as MagickImage)[magickInput]?.filePath === "null:") {
-                    tileX += im.width + padX * 2;
+                    tileX += im.width + padX * 2 + (frame ? frame.size * 2 : 0);
                     detachRgbaBuffer(im.data);
                     continue;
                 }
@@ -24990,7 +25001,10 @@ function* runMontageCliSteps(argv: readonly string[], files: Map<string, Uint8Ar
                 const cellY = originY + (variableCells ? tileY : row * slotH) + padY;
                 if (frame) {
                     const previous = im;
-                    im = yield* applyMagickRasterSteps(im, magickFramePixels(im, maxThumbW + frame.width * 2, maxThumbH + frame.height * 2, state.borderColor, frame.outer || frame.inner ? matte : state.background, frame.width, frame.height, frame.outer, frame.inner), signal, { width: maxThumbW + frame.width * 2, height: maxThumbH + frame.height * 2, hasAlpha: true });
+                    const width = (variableCells ? im.width : maxThumbW) + frame.width * 2;
+                    const height = (variableCells ? im.height : maxThumbH) + frame.height * 2;
+                    tileX += im.width + padX * 2 + frame.size * 2;
+                    im = yield* applyMagickRasterSteps(im, magickFramePixels(im, width, height, state.borderColor, frame.outer || frame.inner ? matte : state.background, frame.width, frame.height, frame.outer, frame.inner), signal, { width, height, hasAlpha: true });
                     detachRgbaBuffer(previous.data);
                     if (!shadow) {
                         yield* compositeTile(im, cellX, cellY);
@@ -25121,7 +25135,7 @@ async function runMontageFiles(argv: readonly string[], input: ConvertFileInput,
     const analysis = { warnings: parsed.warnings };
     let progress = "";
     const squareCells = parseMagickGeometry(geometry).isPercent && !geometry.toLowerCase().includes("x");
-    const variableCells = !frame && !squareCells && cellW === undefined && cellH === undefined;
+    const variableCells = !squareCells && cellW === undefined && cellH === undefined;
     if (operands.length < 2) { await probeImageArguments(argv, input, stdinBytes, signal); return { exitCode: 1, stdout: "", stderr: analysis.warnings.replaceAll("magick: ", "montage: ") + "montage: missing an image filename\n" }; }
     const outSpec = operands.at(-1)!, paths = operands.slice(0, -1);
     let identifyOutput = "";
@@ -25447,11 +25461,11 @@ async function runMontageFiles(argv: readonly string[], input: ConvertFileInput,
                     const image = fast ? undefined : (await images.get(pageStart + index))!;
                     const width = image ? image.width : Number(await sources.get(BigInt((pageStart + index) * 5 + 2)));
                     const height = image ? image.height : Number(await sources.get(BigInt((pageStart + index) * 5 + 3)));
-                    rowWidth += width + padX * 2;
-                    rowHeight = Math.max(rowHeight, height + padY * 2 + (shadow ? 4 : 0));
+                    rowWidth += width + padX * 2 + (frame ? frame.size * 2 : 0);
+                    rowHeight = Math.max(rowHeight, height + padY * 2 + (frame ? frame.size * 2 : 0) + (shadow ? 4 : 0));
                     if (index % cols === cols - 1 || index === pageSize - 1) {
                         await rowHeights.set(BigInt(Math.floor(index / cols)), BigInt(rowHeight));
-                        if (index === pageSize - 1) rowWidth += (cols - 1 - index % cols) * (width + padX * 2);
+                        if (index === pageSize - 1) rowWidth += (cols - 1 - index % cols) * (width + padX * 2 + (frame ? frame.size * 2 : 0));
                         canvasWidth = Math.max(canvasWidth, rowWidth + (shadow ? 4 : 0));
                         canvasHeight += rowHeight;
                         rowWidth = rowHeight = 0;
@@ -25494,18 +25508,23 @@ async function runMontageFiles(argv: readonly string[], input: ConvertFileInput,
                 }
                 rowHeight = Math.max(rowHeight, image.height);
                 if ((image as StoredMagickImage)[magickInput]?.filePath === "null:") {
-                    tileX += image.width + padX * 2;
+                    tileX += image.width + padX * 2 + (frame ? frame.size * 2 : 0);
                     continue;
                 }
                 if (frame) {
-                    image = await transformStoredMagickRaster(image, backend, magickFramePixels(image, maxThumbW + frame.width * 2, maxThumbH + frame.height * 2, state.borderColor, frame.outer || frame.inner ? matte : state.background, frame.width, frame.height, frame.outer, frame.inner), signal, { width: maxThumbW + frame.width * 2, height: maxThumbH + frame.height * 2, hasAlpha: true });
+                    const width = (variableCells ? image.width : maxThumbW) + frame.width * 2;
+                    const height = (variableCells ? image.height : maxThumbH) + frame.height * 2;
+                    const cellX = (row === 0 ? originX : 0) + (variableCells ? tileX : col * slotW) + padX;
+                    const cellY = originY + (variableCells ? tileY : row * slotH) + padY;
+                    tileX += image.width + padX * 2 + frame.size * 2;
+                    image = await transformStoredMagickRaster(image, backend, magickFramePixels(image, width, height, state.borderColor, frame.outer || frame.inner ? matte : state.background, frame.width, frame.height, frame.outer, frame.inner), signal, { width, height, hasAlpha: true });
                     if (!shadow) {
-                        canvas = await compositeStoredMagick(canvas, image, backend, signal, (row === 0 ? originX : 0) + col * slotW + padX, originY + row * slotH + padY, state.composeRaw, undefined, false, true, false, false, 0, true);
+                        canvas = await compositeStoredMagick(canvas, image, backend, signal, cellX, cellY, state.composeRaw, undefined, false, true, false, false, 0, true);
                         continue;
                     }
                     let shadowImage = await transformStoredMagickRaster(image, backend, montageShadowPixels(image), signal, { width: image.width + 20, height: image.height + 20, hasAlpha: true });
                     shadowImage = await compositeStoredMagick(shadowImage, image, backend, signal, 0, 0, "over", undefined, false, true);
-                    canvas = await compositeStoredMagick(canvas, shadowImage, backend, signal, (row === 0 ? originX : 0) + col * slotW + padX, originY + row * slotH + padY, state.composeRaw, undefined, false, true, false, false, 0, true);
+                    canvas = await compositeStoredMagick(canvas, shadowImage, backend, signal, cellX, cellY, state.composeRaw, undefined, false, true, false, false, 0, true);
                     continue;
                 }
                 const width = fast ? Number(await sources.get(BigInt((pageStart + index) * 5 + 2))) : image.width, height = fast ? Number(await sources.get(BigInt((pageStart + index) * 5 + 3))) : image.height;

@@ -155,7 +155,7 @@ export function* compareImageSteps(imgA: CompareImage, imgB: CompareImage, optio
                 const dr = red ? Math.abs(rA - rB) : 0;
                 const dg = green ? Math.abs(gA - gB) : 0;
                 const db = blue ? Math.abs(bA - bB) : 0;
-                const da = opacity ? Math.abs(aA - aB) : 0;
+                const da = opacity && imgA.hasAlpha && imgB.hasAlpha ? Math.abs(aA - aB) : 0;
                 const alphaA = aA / 255;
                 const alphaB = aB / 255;
                 const pdr = red ? Math.abs(rA * alphaA - rB * alphaB) : 0;

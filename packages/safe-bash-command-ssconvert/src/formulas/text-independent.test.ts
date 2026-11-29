@@ -240,6 +240,21 @@ it.each<[string, CellValue]>([
   expect(calculate(formula)).toEqual(expected);
 });
 
+// Excel ignores spaces and tabs inside NUMBERVALUE's numeric text.
+it.each<[string, CellValue]>([
+  ['=NUMBERVALUE(" 3 000 ")', n(3000)],
+  ['=NUMBERVALUE("3"&CHAR(9)&"000")', n(3000)],
+  ['=NUMBERVALUE(" - 3 000 . 5 ",".",",")', n(-3000.5)],
+  ['=NUMBERVALUE("3 000,5",",",".")', n(3000.5)],
+  ['=NUMBERVALUE("1 . 2 5 e 2")', n(125)],
+  ['=NUMBERVALUE("1 2 . 5 %")', n(0.125)],
+  ['=NUMBERVALUE("1 . 5 . 5")', e("#VALUE!")],
+  ['=NUMBERVALUE("12 : 30")', e("#VALUE!")],
+  ['=VALUE("3 000")', e("#VALUE!")]
+])("handles numeric whitespace in %s", (formula, expected) => {
+  expect(calculate(formula)).toEqual(expected);
+});
+
 // NUMBERVALUE accepts numeric text, while VALUE also recognizes dates and times.
 it.each([
   '=NUMBERVALUE("1.5.5")',

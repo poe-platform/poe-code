@@ -340,7 +340,9 @@ export const textFunctions: Readonly<Record<string, FunctionImplementation>> = {
     const grouping = args[2] === undefined ? locale.thousand : textArg(args, 2, host);
     if (Array.from(separator).length !== 1 || Array.from(grouping).length !== 1 || separator === grouping) return error("#VALUE!");
     const value = scalarArg(args, 0, host); if (value.kind === "blank" || value.kind === "number" || value.kind === "boolean") return value;
-    const source = rendered(value).trimStart();
+    // Excel ignores spaces and tabs throughout NUMBERVALUE's numeric text.
+    let source = "";
+    for (const c of rendered(value).trimStart()) { host.tick(); if (c !== " " && c !== "\t") source += c; }
     // Explicit numeric separators must not fall back to calendar or locale parsing.
     const n = matchNumber(source, host, separator, grouping, false); return n === undefined ? error("#VALUE!") : typeof n === "boolean" ? bool(n) : numericResult(n);
   },

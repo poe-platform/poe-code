@@ -2,7 +2,7 @@ import { expect, it } from "vitest";
 import { MemoryFileSystem } from "@poe-code/safe-fs/core";
 import { runMagickCli, runMagickCliSync } from "./index.js";
 import { runSipsCli } from "safe-bash-command-sips";
-import { heifFixtures } from "../../image-ast/src/heif-fixtures.js";
+import { heifFixtures } from "@poe-code/image-ast/heif-fixtures";
 
 it.each(Object.entries(heifFixtures))("rejects unsupported %s without replacing output", async (format, fixture) => {
   const input = Buffer.from(fixture, "base64"), previous = new TextEncoder().encode("keep");

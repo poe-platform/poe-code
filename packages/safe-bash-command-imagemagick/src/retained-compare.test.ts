@@ -1,4 +1,4 @@
-import { legacyHeifFixture } from "../../image-ast/src/legacy-heif-fixture.js";
+import { legacyHeifFixture } from "@poe-code/image-ast/legacy-heif-fixture";
 import { createCommandArguments, type CommandContext } from "safe-bash-contracts/command";
 import { bindFileOutputBudget } from "safe-bash-contracts/filesystem-output-budget";
 import { expect, it } from "vitest";

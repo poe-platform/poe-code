@@ -1,4 +1,4 @@
-import { legacyHeifFixture } from "../../image-ast/src/legacy-heif-fixture.js";
+import { legacyHeifFixture } from "@poe-code/image-ast/legacy-heif-fixture";
 import { decodeImage } from "@poe-code/image-ast";
 import {expect,it} from "vitest";
 import sharp from "@poe-code/image-ast";

@@ -22,6 +22,14 @@
     "./portable": {
       "types": "./dist/portable.d.ts",
       "import": "./dist/portable.js"
+    },
+    "./heif-fixtures": {
+      "types": "./dist/heif-fixtures.d.ts",
+      "import": "./dist/heif-fixtures.js"
+    },
+    "./legacy-heif-fixture": {
+      "types": "./dist/legacy-heif-fixture.d.ts",
+      "import": "./dist/legacy-heif-fixture.js"
     }
   },
   "files": [

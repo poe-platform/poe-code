@@ -83,7 +83,7 @@ export function decodePdfImage(
   const density = options?.density ?? 72;
   const scale = density / 72;
   const pngBytes = renderPdfPageToPng(bytes, pageIdx, { scale });
-  const decoded = decodePngImage(pngBytes);
+  const { properties: ignoredProperties, ...decoded } = decodePngImage(pngBytes);
   return {
     ...decoded,
     format: "pdf",

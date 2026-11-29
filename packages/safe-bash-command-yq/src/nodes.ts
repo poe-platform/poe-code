@@ -465,11 +465,13 @@ export async function decodeDocuments(input: string | AsyncIterable<string>, fil
         const header = headerToken && "source" in headerToken ? headerToken.source : "";
         { const t = work.tick(source.length); if (t) await t; }
         const lastLine = source.slice(source.lastIndexOf("\n") + 1);
+        let blank = true;
+        for (const char of lastLine) if (char !== " " && char !== "\t" && char !== "\r") { blank = false; break; }
         let value = node.value;
         // Go omits the composer's synthetic break after content at EOF, but
         // retains a final indentation-only line under keep chomping.
-        if (!header.includes("-") && lastLine.trim()) value = value.endsWith("\n") ? value.slice(0, -1) : value;
-        else if (!lastLine.trim() && source.includes("\n") && header.includes("+")
+        if (!header.includes("-") && !blank) value = value.endsWith("\n") ? value.slice(0, -1) : value;
+        else if (blank && source.includes("\n") && header.includes("+")
           && !value.slice(0, -1).endsWith(" ") && !value.slice(0, -1).endsWith("\t")) value += "\n";
         node.value = value;
         node.source = value;

@@ -7394,11 +7394,11 @@ fn parse_nested_yaml(input: &str) -> JVal {
                         if let Some((_, _, chomp)) = header
                             && !input.ends_with('\n')
                             && text.ends_with('\n')
-                            && input.lines().rev().find(|line| !line.trim().is_empty())
+                            && input.lines().rev().find(|line| !line.trim_matches([' ', '\t', '\r']).is_empty())
                                 .is_some_and(|line| line.len() - line.trim_start_matches(' ').len() >= scalar_indent)
                         {
                             let last_line = input.rsplit('\n').next().unwrap_or_default();
-                            if !last_line.trim().is_empty() {
+                            if !last_line.trim_matches([' ', '\t', '\r']).is_empty() {
                                 text.pop();
                             } else if chomp == ' ' {
                                 text.truncate(text.trim_end_matches('\n').len());
@@ -7735,7 +7735,7 @@ fn parse_yaml_key_value(
         let mut base = indent.map(|indent| parent_indent + indent);
         let mut text = String::new();
         while let Some(&(indent, line)) = lines.get(*idx) {
-            let blank = line.trim().is_empty();
+            let blank = line.trim_matches([' ', '\t', '\r', '\n']).is_empty();
             if !blank && indent < base.unwrap_or(parent_indent + 1) {
                 break;
             }

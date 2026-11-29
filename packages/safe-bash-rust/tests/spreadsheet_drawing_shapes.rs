@@ -265,3 +265,14 @@ fn colors_unicode_and_malformed_shapes_have_bounded_safe_output() {
             .is_err()
     );
 }
+
+#[test]
+fn transparent_default_text_tracks_system_theme_and_authored_fills_override_preview_css() {
+    let transparent = render(&fixture(12), 0)[0].svg.clone().unwrap();
+    assert!(transparent.contains("color-scheme:light dark;fill:CanvasText"), "{transparent}");
+    let opaque = render(&fixture(1), 0)[0].svg.clone().unwrap();
+    assert!(!opaque.contains("CanvasText"));
+    assert!(opaque.contains("style=\"fill:#000000\""));
+    let red = render(&fixture(23), 0)[0].svg.clone().unwrap();
+    assert!(red.contains("style=\"fill:#FF0000\""));
+}

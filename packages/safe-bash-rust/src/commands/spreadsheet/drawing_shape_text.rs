@@ -241,7 +241,11 @@ pub(super) fn render(
         italic: false,
         underline: false,
         strike: false,
-        paint: "#000000".into(),
+        // Automatic text on a transparent shape follows the host color scheme.
+        // Explicit run fills and text over an authored fill retain their colors.
+        paint: if child(node, DRAWING, "spPr").is_some_and(|shape| child(shape, MAIN, "noFill").is_some()) {
+            "CanvasText"
+        } else { "#000000" }.into(),
         opacity: 1.,
     };
     let default = styled(
@@ -385,8 +389,10 @@ pub(super) fn render(
                 (false, true) => "line-through",
                 _ => "none",
             };
-            write!(svg, r#"<text x="{x:.3}" y="{baseline:.3}" xml:space="preserve" font-family="{},Arial,sans-serif" font-size="{:.3}" font-weight="{}" font-style="{}" text-decoration="{decoration}" fill="{}" fill-opacity="{:.6}" textLength="{width:.3}" lengthAdjust="spacingAndGlyphs">{}</text>"#,
-                xml_escape_text(&style.family), style.size, if style.bold {700} else {400}, if style.italic {"italic"} else {"normal"}, style.paint, style.opacity, xml_escape_text(&value)).unwrap();
+            let scheme = if style.paint == "CanvasText" { "color-scheme:light dark;" } else { "" };
+            // Inline fill also isolates the shape from a preview's grid text CSS.
+            write!(svg, r#"<text style="{scheme}fill:{}" x="{x:.3}" y="{baseline:.3}" xml:space="preserve" font-family="{},Arial,sans-serif" font-size="{:.3}" font-weight="{}" font-style="{}" text-decoration="{decoration}" fill="{}" fill-opacity="{:.6}" textLength="{width:.3}" lengthAdjust="spacingAndGlyphs">{}</text>"#,
+                style.paint, xml_escape_text(&style.family), style.size, if style.bold {700} else {400}, if style.italic {"italic"} else {"normal"}, style.paint, style.opacity, xml_escape_text(&value)).unwrap();
             x += width;
             start = end;
         }

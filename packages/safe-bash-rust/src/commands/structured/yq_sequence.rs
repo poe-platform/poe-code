@@ -304,6 +304,35 @@ pub(super) fn arithmetic(
     if op == "-" && matches!(left, JVal::Null) {
         return Ok(right.clone());
     }
+    if op == "*"
+        && let (JVal::Str(_), count @ JVal::Number(n, text))
+        | (count @ JVal::Number(n, text), JVal::Str(_)) = (left, right)
+    {
+        if super::yq_tag(count) != "!!int" {
+            return Err(format!(
+                "cannot multiply {} with {}",
+                super::yq_tag(left),
+                super::yq_tag(right)
+            )
+            .into());
+        }
+        if let Some(error) = text.as_ref().and_then(|text| hex_integer_error(text)) {
+            return Err(error.into());
+        }
+        let text = text
+            .as_ref()
+            .map(|text| text.text().to_owned())
+            .unwrap_or_else(|| n.to_string());
+        let count = text.parse::<i64>().map_err(|_| {
+            format!(
+                "strconv.ParseInt: parsing {}: value out of range",
+                JVal::Str(text.clone()).to_json_string(true, false, 0)
+            )
+        })?;
+        if count < 0 {
+            return Err(format!("cannot repeat string by a negative number ({count})").into());
+        }
+    }
     if let (JVal::Number(a, a_text), JVal::Number(b, b_text)) = (left, right) {
         if op == "/" || super::yq_tag(left) == "!!float" || super::yq_tag(right) == "!!float" {
             for text in [a_text, b_text].into_iter().flatten() {
@@ -793,15 +822,18 @@ fn evaluate(
                         } else {
                             let value =
                                 arithmetic(&old.value, &rhs.value, &op[..1], vars.max_value_bytes)?;
-                            let style = if matches!(op, "+=" | "-=")
+                            let source = if matches!(op, "+=" | "-=")
                                 && matches!(&*old.value, JVal::Null)
+                                || op == "*=" && matches!(&*rhs.value, JVal::Str(_))
                             {
-                                rhs.style.clone()
+                                rhs
                             } else {
-                                old.style
-                                    .as_ref()
-                                    .and_then(|style| style.updated(&old.value, &value))
+                                &old
                             };
+                            let style = source
+                                .style
+                                .as_ref()
+                                .and_then(|style| style.updated(&source.value, &value));
                             Candidate {
                                 value: Rc::new(value),
                                 style,
@@ -1037,13 +1069,18 @@ fn evaluate(
                     };
                     let style = if matches!(op, "==" | "!=" | "<" | "<=" | ">" | ">=") {
                         None
-                    } else if matches!(op, "+" | "-") && matches!(l, JVal::Null) {
-                        second.style.clone()
                     } else {
-                        first
+                        let source = if matches!(op, "+" | "-") && matches!(l, JVal::Null)
+                            || op == "*" && matches!(r, JVal::Str(_))
+                        {
+                            second
+                        } else {
+                            first
+                        };
+                        source
                             .style
                             .as_ref()
-                            .and_then(|style| style.updated(&first.value, &value))
+                            .and_then(|style| style.updated(&source.value, &value))
                     };
                     if emit(Candidate {
                         value: Rc::new(value),

@@ -560,6 +560,28 @@ export class Evaluator {
     }
     const first = value(left, yaml);
     const second = value(right, yaml);
+    if (operator === "*" && (typeof first === "string" && (typeof second === "bigint" || typeof second === "number")
+      || typeof second === "string" && (typeof first === "bigint" || typeof first === "number"))) {
+      const stringNode = typeof first === "string" ? left : right;
+      const countNode = typeof first === "string" ? right : left;
+      if (nodeTag(countNode, yaml) !== "!!int") throw new MikeError(`cannot multiply ${nodeTag(left, yaml)} with ${nodeTag(right, yaml)}`);
+      const error = hexIntegerError(countNode, yaml);
+      if (error) throw new MikeError(error);
+      const count = BigInt(typeof first === "string" ? second as number | bigint : first as number | bigint);
+      if (count !== BigInt.asIntN(64, count)) throw new MikeError(`strconv.ParseInt: parsing ${JSON.stringify(scalarText(countNode, yaml))}: value out of range`);
+      if (count < 0n) throw new MikeError(`cannot repeat string by a negative number (${count})`);
+      const text = typeof first === "string" ? first : second as string;
+      const bytes = utf8ByteLength(text) * Number(count);
+      if (bytes > this.work.limits.maxScalarBytes) throw new MikeError("yq limit exceeded: maxScalarBytes");
+      { const t = this.work.tick(bytes + 1); if (t) await t; }
+      const node = await cloneNode(stringNode, yaml, this.work);
+      if (yaml.isScalar(node)) {
+        const repeated = text.repeat(Number(count));
+        node.value = repeated;
+        node.source = repeated;
+      }
+      return node;
+    }
     if (operator === "+" && (typeof first === "string" || typeof second === "string")) {
       const text = scalarText(left, yaml) + (typeof first === "string" && second === null ? "" : scalarText(right, yaml));
       const result = scalar(yaml, this.work, text);

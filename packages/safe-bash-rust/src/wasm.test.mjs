@@ -28,6 +28,7 @@ import "./yq-root-properties.wasm.test.mjs";
 import "./yq-assignment-style.wasm.test.mjs";
 import "./yq-collection-assignment.wasm.test.mjs";
 import "./yq-null-subtraction.wasm.test.mjs";
+import "./yq-string-repeat.wasm.test.mjs";
 import "./yq-scalar-traversal.wasm.test.mjs";
 import "./yq-error.wasm.test.mjs";
 import "./yq-empty-collections.wasm.test.mjs";

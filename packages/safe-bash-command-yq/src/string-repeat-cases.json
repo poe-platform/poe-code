@@ -1,0 +1,420 @@
+[
+  {
+    "input": "",
+    "args": [
+      "-n",
+      "--",
+      "\"ab\" * -2"
+    ],
+    "exitCode": 1,
+    "stdout": "",
+    "stderr": "Error: cannot repeat string by a negative number (-2)\n"
+  },
+  {
+    "input": "",
+    "args": [
+      "-n",
+      "--",
+      "-2 * \"ab\""
+    ],
+    "exitCode": 1,
+    "stdout": "",
+    "stderr": "Error: cannot repeat string by a negative number (-2)\n"
+  },
+  {
+    "input": "",
+    "args": [
+      "-n",
+      "--",
+      "\"ab\" * 0"
+    ],
+    "exitCode": 0,
+    "stdout": "\n",
+    "stderr": ""
+  },
+  {
+    "input": "",
+    "args": [
+      "-n",
+      "--",
+      "0 * \"ab\""
+    ],
+    "exitCode": 0,
+    "stdout": "\n",
+    "stderr": ""
+  },
+  {
+    "input": "",
+    "args": [
+      "-n",
+      "--",
+      "\"ab\" * 1"
+    ],
+    "exitCode": 0,
+    "stdout": "ab\n",
+    "stderr": ""
+  },
+  {
+    "input": "",
+    "args": [
+      "-n",
+      "--",
+      "1 * \"ab\""
+    ],
+    "exitCode": 0,
+    "stdout": "ab\n",
+    "stderr": ""
+  },
+  {
+    "input": "",
+    "args": [
+      "-n",
+      "--",
+      "\"ab\" * 2"
+    ],
+    "exitCode": 0,
+    "stdout": "abab\n",
+    "stderr": ""
+  },
+  {
+    "input": "",
+    "args": [
+      "-n",
+      "--",
+      "2 * \"ab\""
+    ],
+    "exitCode": 0,
+    "stdout": "abab\n",
+    "stderr": ""
+  },
+  {
+    "input": "",
+    "args": [
+      "-n",
+      "--",
+      "\"ab\" * 1.0"
+    ],
+    "exitCode": 1,
+    "stdout": "",
+    "stderr": "Error: cannot multiply !!str with !!float\n"
+  },
+  {
+    "input": "",
+    "args": [
+      "-n",
+      "--",
+      "1.0 * \"ab\""
+    ],
+    "exitCode": 1,
+    "stdout": "",
+    "stderr": "Error: cannot multiply !!float with !!str\n"
+  },
+  {
+    "input": "",
+    "args": [
+      "-n",
+      "--",
+      "\"ab\" * 1.5"
+    ],
+    "exitCode": 1,
+    "stdout": "",
+    "stderr": "Error: cannot multiply !!str with !!float\n"
+  },
+  {
+    "input": "",
+    "args": [
+      "-n",
+      "--",
+      "1.5 * \"ab\""
+    ],
+    "exitCode": 1,
+    "stdout": "",
+    "stderr": "Error: cannot multiply !!float with !!str\n"
+  },
+  {
+    "input": "",
+    "args": [
+      "-n",
+      "--",
+      "\"ab\" * 0.0"
+    ],
+    "exitCode": 1,
+    "stdout": "",
+    "stderr": "Error: cannot multiply !!str with !!float\n"
+  },
+  {
+    "input": "",
+    "args": [
+      "-n",
+      "--",
+      "0.0 * \"ab\""
+    ],
+    "exitCode": 1,
+    "stdout": "",
+    "stderr": "Error: cannot multiply !!float with !!str\n"
+  },
+  {
+    "input": "",
+    "args": [
+      "-n",
+      "--",
+      "\"\u00e9\ud83d\ude00\" * 3"
+    ],
+    "exitCode": 0,
+    "stdout": "\u00e9\ud83d\ude00\u00e9\ud83d\ude00\u00e9\ud83d\ude00\n",
+    "stderr": ""
+  },
+  {
+    "input": "",
+    "args": [
+      "-n",
+      "--",
+      "3 * \"\u00e9\ud83d\ude00\""
+    ],
+    "exitCode": 0,
+    "stdout": "\u00e9\ud83d\ude00\u00e9\ud83d\ude00\u00e9\ud83d\ude00\n",
+    "stderr": ""
+  },
+  {
+    "input": "",
+    "args": [
+      "-n",
+      "--",
+      "\"\" * 9223372036854775807"
+    ],
+    "exitCode": 0,
+    "stdout": "\n",
+    "stderr": ""
+  },
+  {
+    "input": "",
+    "args": [
+      "-n",
+      "--",
+      "\"\" * 9223372036854775808"
+    ],
+    "exitCode": 1,
+    "stdout": "",
+    "stderr": "Error: strconv.ParseInt: parsing \"9223372036854775808\": value out of range\n"
+  },
+  {
+    "input": "",
+    "args": [
+      "-n",
+      "--",
+      "\"ab\" * 0x2"
+    ],
+    "exitCode": 0,
+    "stdout": "abab\n",
+    "stderr": ""
+  },
+  {
+    "input": "",
+    "args": [
+      "-n",
+      "--",
+      "\"ab\" * 02"
+    ],
+    "exitCode": 0,
+    "stdout": "abab\n",
+    "stderr": ""
+  },
+  {
+    "input": "",
+    "args": [
+      "-n",
+      "--",
+      "\"ab\" * -9223372036854775808"
+    ],
+    "exitCode": 1,
+    "stdout": "",
+    "stderr": "Error: cannot repeat string by a negative number (-9223372036854775808)\n"
+  },
+  {
+    "input": "s: \"ab\"\nn: 2\n",
+    "args": [
+      "--unwrapScalar=false",
+      "--",
+      ".s * .n"
+    ],
+    "exitCode": 0,
+    "stdout": "\"abab\"\n",
+    "stderr": ""
+  },
+  {
+    "input": "s: \"ab\"\nn: 2\n",
+    "args": [
+      "--unwrapScalar=false",
+      "--",
+      ".n * .s"
+    ],
+    "exitCode": 0,
+    "stdout": "\"abab\"\n",
+    "stderr": ""
+  },
+  {
+    "input": "s: \"ab\"\nn: 2\n",
+    "args": [
+      "--unwrapScalar=false",
+      "--",
+      ".s *= .n"
+    ],
+    "exitCode": 0,
+    "stdout": "s: \"abab\"\nn: 2\n",
+    "stderr": ""
+  },
+  {
+    "input": "s: 'ab'\nn: 2\n",
+    "args": [
+      "--unwrapScalar=false",
+      "--",
+      ".s * .n"
+    ],
+    "exitCode": 0,
+    "stdout": "'abab'\n",
+    "stderr": ""
+  },
+  {
+    "input": "s: 'ab'\nn: 2\n",
+    "args": [
+      "--unwrapScalar=false",
+      "--",
+      ".n * .s"
+    ],
+    "exitCode": 0,
+    "stdout": "'abab'\n",
+    "stderr": ""
+  },
+  {
+    "input": "s: 'ab'\nn: 2\n",
+    "args": [
+      "--unwrapScalar=false",
+      "--",
+      ".s *= .n"
+    ],
+    "exitCode": 0,
+    "stdout": "s: 'abab'\nn: 2\n",
+    "stderr": ""
+  },
+  {
+    "input": "s: ab\nn: 2\n",
+    "args": [
+      "--unwrapScalar=false",
+      "--",
+      ".s * .n"
+    ],
+    "exitCode": 0,
+    "stdout": "abab\n",
+    "stderr": ""
+  },
+  {
+    "input": "s: ab\nn: 2\n",
+    "args": [
+      "--unwrapScalar=false",
+      "--",
+      ".n * .s"
+    ],
+    "exitCode": 0,
+    "stdout": "abab\n",
+    "stderr": ""
+  },
+  {
+    "input": "s: ab\nn: 2\n",
+    "args": [
+      "--unwrapScalar=false",
+      "--",
+      ".s *= .n"
+    ],
+    "exitCode": 0,
+    "stdout": "s: abab\nn: 2\n",
+    "stderr": ""
+  },
+  {
+    "input": "s: \"ab\"\nn: 0\n",
+    "args": [
+      "--unwrapScalar=false",
+      "--",
+      ".s * .n"
+    ],
+    "exitCode": 0,
+    "stdout": "\"\"\n",
+    "stderr": ""
+  },
+  {
+    "input": "s: \"ab\"\nn: 0\n",
+    "args": [
+      "--unwrapScalar=false",
+      "--",
+      ".n * .s"
+    ],
+    "exitCode": 0,
+    "stdout": "\"\"\n",
+    "stderr": ""
+  },
+  {
+    "input": "s: \"ab\"\nn: 0\n",
+    "args": [
+      "--unwrapScalar=false",
+      "--",
+      ".s *= .n"
+    ],
+    "exitCode": 0,
+    "stdout": "s: \"\"\nn: 0\n",
+    "stderr": ""
+  },
+  {
+    "input": "s: \"ab\"\nn: 2\n",
+    "args": [
+      "--unwrapScalar=false",
+      "--",
+      ".n *= .s"
+    ],
+    "exitCode": 0,
+    "stdout": "s: \"ab\"\nn: \"abab\"\n",
+    "stderr": ""
+  },
+  {
+    "input": "s: 'ab'\nn: 2\n",
+    "args": [
+      "--unwrapScalar=false",
+      "--",
+      ".n *= .s"
+    ],
+    "exitCode": 0,
+    "stdout": "s: 'ab'\nn: 'abab'\n",
+    "stderr": ""
+  },
+  {
+    "input": "s: ab\nn: 2\n",
+    "args": [
+      "--unwrapScalar=false",
+      "--",
+      ".n *= .s"
+    ],
+    "exitCode": 0,
+    "stdout": "s: ab\nn: abab\n",
+    "stderr": ""
+  },
+  {
+    "input": "s: \"ab\"\nn: 0\n",
+    "args": [
+      "--unwrapScalar=false",
+      "--",
+      ".n *= .s"
+    ],
+    "exitCode": 0,
+    "stdout": "s: \"ab\"\nn: \"\"\n",
+    "stderr": ""
+  },
+  {
+    "input": "s: \"\"\nn: 9223372036854775808\n",
+    "args": [
+      "--unwrapScalar=false",
+      "--",
+      ".s * .n"
+    ],
+    "exitCode": 1,
+    "stdout": "",
+    "stderr": "Error: strconv.ParseInt: parsing \"9223372036854775808\": value out of range\n"
+  }
+]

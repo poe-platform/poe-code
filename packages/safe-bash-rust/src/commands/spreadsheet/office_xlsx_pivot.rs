@@ -4,7 +4,7 @@
 use super::super::{
     PivotCalculation, PivotCaptions, PivotDataAxis, PivotFieldLayout, PivotFilter, PivotItem,
     PivotLabelFilter, PivotLayout, PivotSource, PivotSubtotal, PivotTable, PivotValue,
-    model::Value,
+    PivotValueFilter, model::Value,
 };
 use super::{Imported, attr, elements, xml};
 use std::collections::{BTreeMap, BTreeSet};
@@ -652,11 +652,13 @@ pub(super) fn retain(
                     })
                     .transpose()?;
                 filters.push(PivotFilter {
+                    value: None,
                     field,
                     selected,
                     label: None,
                 });
             }
+            let mut value_order = BTreeMap::new();
             for container in &root.children {
                 let xml::Node::Element(container) = container else {
                     continue;
@@ -676,20 +678,92 @@ pub(super) fn retain(
                         return Err("Invalid pivot condition field".into());
                     }
                     let kind = attr(condition, "type").unwrap_or("unknown");
-                    let Some(operator) = kind.strip_prefix("caption") else {
-                        return Err(format!("Pivot condition {kind} is not supported yet"));
-                    };
                     if attr(condition, "mpFld").is_some_and(|v| v != "-1")
-                        || attr(condition, "iMeasureFld").is_some_and(|v| v != "-1")
                         || attr(condition, "iMeasureHier").is_some_and(|v| v != "-1")
                     {
                         return Err("Pivot member-property conditions are not supported yet".into());
                     }
+                    let (operator, numeric) = if let Some(op) = kind.strip_prefix("caption") {
+                        if attr(condition, "iMeasureFld").is_some_and(|v| v != "-1") {
+                            return Err("Invalid pivot label measure".into());
+                        }
+                        (op, false)
+                    } else if let Some(op) = kind.strip_prefix("value") {
+                        (op, true)
+                    } else {
+                        return Err(format!("Pivot condition {kind} is not supported yet"));
+                    };
                     let mut operator = operator.to_owned();
                     if !operator.is_ascii() || operator.is_empty() {
                         return Err("Invalid pivot label operator".into());
                     }
                     operator[..1].make_ascii_lowercase();
+                    if numeric {
+                        imported.remaining = imported
+                            .remaining
+                            .checked_sub(512)
+                            .ok_or("Pivot value filters exceed limit")?;
+                        let measure = index(condition, "iMeasureFld")?;
+                        if measure >= values.len() {
+                            return Err("Invalid pivot filter measure".into());
+                        }
+                        let clauses = elements(&condition.children, "customFilter");
+                        let between = matches!(operator.as_str(), "between" | "notBetween");
+                        if clauses.len() != if between { 2 } else { 1 } {
+                            return Err("Invalid pivot value operands".into());
+                        }
+                        let read = |op: &str| -> Result<f64, String> {
+                            let clause = clauses
+                                .iter()
+                                .find(|c| attr(c, "operator").unwrap_or("equal") == op)
+                                .ok_or("Invalid pivot value comparison")?;
+                            attr(clause, "val")
+                                .and_then(|s| s.parse::<f64>().ok())
+                                .filter(|v| v.is_finite())
+                                .ok_or("Invalid pivot value operand".into())
+                        };
+                        let (first, second) = match operator.as_str() {
+                            "between" => {
+                                (read("greaterThanOrEqual")?, Some(read("lessThanOrEqual")?))
+                            }
+                            "notBetween" => (read("lessThan")?, Some(read("greaterThan")?)),
+                            op => (read(op)?, None),
+                        };
+                        if between {
+                            let customs = elements(&condition.children, "customFilters");
+                            if customs.len() != 1
+                                || matches!(attr(customs[0], "and"), Some("1" | "true"))
+                                    != (operator == "between")
+                            {
+                                return Err("Invalid pivot value interval".into());
+                            }
+                        }
+                        let value = PivotValueFilter {
+                            operator,
+                            measure: Some(measure),
+                            value: first,
+                            second,
+                        };
+                        value.validate(&mut imported.remaining)?;
+                        let order = attr(condition, "evalOrder")
+                            .unwrap_or("0")
+                            .parse::<i32>()
+                            .map_err(|_| "Invalid pivot filter order")?;
+                        value_order.insert(field, (order, value_order.len()));
+                        if let Some(filter) = filters.iter_mut().find(|f| f.field == field) {
+                            if filter.value.replace(value).is_some() {
+                                return Err("Duplicate pivot value condition".into());
+                            }
+                        } else {
+                            filters.push(PivotFilter {
+                                field,
+                                selected: None,
+                                label: None,
+                                value: Some(value),
+                            });
+                        }
+                        continue;
+                    }
                     let value =
                         attr(condition, "stringValue1").ok_or("Missing pivot label operand")?;
                     let second = attr(condition, "stringValue2");
@@ -715,6 +789,7 @@ pub(super) fn retain(
                         }
                     } else {
                         filters.push(PivotFilter {
+                            value: None,
                             field,
                             selected: None,
                             label: Some(label),
@@ -726,6 +801,7 @@ pub(super) fn retain(
                 .remaining
                 .checked_sub(name.len().saturating_mul(2) + 512)
                 .ok_or("Pivot definitions exceed limit")?;
+            filters.sort_by_key(|filter| value_order.get(&filter.field).copied());
             let mut captions = PivotCaptions {
                 fields: Vec::new(),
                 row_header: attr(root, "rowHeaderCaption").map(super::super::xlsx_string::decode),

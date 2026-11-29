@@ -3,7 +3,7 @@
 use super::{
     ColorScaleThreshold, ConditionalFormat, ConditionalIcon, ConditionalRule, ConditionalValue,
     DataBar, IconSet, IconThreshold, PivotCalculation, PivotCaptions, PivotDataAxis,
-    PivotFieldLayout, PivotFilter, PivotItem, PivotLabelFilter, PivotLayout, PivotSource, PivotSubtotal, PivotTable,
+    PivotFieldLayout, PivotFilter, PivotItem, PivotLabelFilter, PivotValueFilter, PivotLayout, PivotSource, PivotSubtotal, PivotTable,
     PivotValue, Spreadsheet, TextOperator, ValueOperator, model::*,
 };
 use mcp_protocol_rust::json::Value as Json;
@@ -735,7 +735,8 @@ structure!(PivotSubtotal {
     aggregates,
     at_top
 });
-structure!(PivotFilter { field, selected; label = None });
+structure!(PivotFilter { field, selected; label = None, value = None });
+structure!(PivotValueFilter { operator, measure, value, second });
 structure!(PivotLabelFilter { operator, value, second });
 structure!(PivotFieldLayout {
     field,
@@ -1963,4 +1964,9 @@ mod tests {
             assert!(Spreadsheet::from_json(&invalid_document, 1_000_000).is_err());
         }
     }
+}
+
+impl PivotValueFilter {
+    pub fn to_json(&self) -> Json { self.json() }
+    pub fn from_json(value: &Json) -> Result<Self> { Self::read(value) }
 }

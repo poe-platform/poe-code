@@ -102,6 +102,67 @@ pub struct PivotFilter {
     /// None selects all values; an empty selection selects no records.
     pub selected: Option<Vec<Value<String>>>,
     pub label: Option<PivotLabelFilter>,
+    pub value: Option<PivotValueFilter>,
+}
+
+/// Conditions on an item's aggregate, in filter order. The measure indexes
+/// `PivotTable::values`; None retains a deleted measure as a broken reference.
+#[derive(Clone, Debug, PartialEq)]
+pub struct PivotValueFilter {
+    pub operator: String,
+    pub measure: Option<usize>,
+    pub value: f64,
+    pub second: Option<f64>,
+}
+
+impl PivotValueFilter {
+    pub(super) fn validate(&self, work: &mut usize) -> Result<(), String> {
+        *work = work
+            .checked_sub(self.operator.len().saturating_add(128))
+            .ok_or("Pivot value filter exceeds limit")?;
+        if !matches!(
+            self.operator.as_str(),
+            "equal"
+                | "notEqual"
+                | "greaterThan"
+                | "greaterThanOrEqual"
+                | "lessThan"
+                | "lessThanOrEqual"
+                | "between"
+                | "notBetween"
+        ) || matches!(self.operator.as_str(), "between" | "notBetween") != self.second.is_some()
+            || !self.value.is_finite()
+            || self.second.is_some_and(|v| !v.is_finite())
+            || self.measure.is_some_and(|m| m >= 16384)
+        {
+            return Err("Invalid pivot value filter".into());
+        }
+        Ok(())
+    }
+
+    pub(super) fn matches(&self, value: f64) -> bool {
+        // Use the same numeric comparison as formulas/database criteria: tiny
+        // rounding residuals from aggregates must not change an equality filter.
+        let compare = |bound| {
+            if formulas::approximately_equal(value, bound) {
+                std::cmp::Ordering::Equal
+            } else {
+                value.total_cmp(&bound)
+            }
+        };
+        let order = compare(self.value);
+        match self.operator.as_str() {
+            "equal" => order.is_eq(),
+            "notEqual" => !order.is_eq(),
+            "greaterThan" => order.is_gt(),
+            "greaterThanOrEqual" => !order.is_lt(),
+            "lessThan" => order.is_lt(),
+            "lessThanOrEqual" => !order.is_gt(),
+            "between" => !order.is_lt() && self.second.is_some_and(|end| !compare(end).is_gt()),
+            "notBetween" => order.is_lt() || self.second.is_some_and(|end| compare(end).is_gt()),
+            _ => false,
+        }
+    }
 }
 
 /// OOXML caption conditions, evaluated independently of manual item selections.
@@ -526,6 +587,12 @@ impl Spreadsheet {
                 if let Some(label) = &filter.label {
                     label.validate(work)?;
                 }
+                if let Some(value) = &filter.value {
+                    value.validate(work)?;
+                    if value.measure.is_some_and(|m| m >= pivot.values.len()) {
+                        return Err("Invalid pivot filter measure".into());
+                    }
+                }
                 if filter.field >= 16_384
                     || pivot.source_binding.is_none() && filter.field > right - left
                     || !fields.insert(filter.field)
@@ -703,8 +770,16 @@ impl Spreadsheet {
                     }
                     pivot.rows = pivot.rows.iter().filter_map(|&f| field(f)).collect();
                     pivot.columns = pivot.columns.iter().filter_map(|&f| field(f)).collect();
+                    let mut measures = Vec::with_capacity(pivot.values.len());
+                    let mut next_measure = 0;
                     pivot.values.retain_mut(|value| {
-                        if let Some(f) = field(value.field) {
+                        let mapped = field(value.field);
+                        measures.push(mapped.map(|_| {
+                            let index = next_measure;
+                            next_measure += 1;
+                            index
+                        }));
+                        if let Some(f) = mapped {
                             value.field = f;
                             if let Some(calculation) = &mut value.calculation {
                                 calculation.base_field = calculation.base_field.and_then(field);
@@ -720,6 +795,11 @@ impl Spreadsheet {
                     pivot.filters.retain_mut(|filter| {
                         if let Some(f) = field(filter.field) {
                             filter.field = f;
+                            if let Some(value) = &mut filter.value {
+                                value.measure = value
+                                    .measure
+                                    .and_then(|m| measures.get(m).copied().flatten());
+                            }
                             true
                         } else {
                             false
@@ -846,6 +926,9 @@ impl Spreadsheet {
         if let Some(label) = &filter.label {
             label.validate(&mut work)?;
         }
+        if let Some(value) = &filter.value {
+            value.validate(&mut work)?;
+        }
         let mut selected = BTreeMap::new();
         for value in filter.selected.iter().flatten() {
             work = work.checked_sub(128).ok_or("Pivot filter exceeds limit")?;
@@ -920,6 +1003,9 @@ impl Spreadsheet {
         if let Some(label) = &filter.label {
             label.validate(&mut work)?;
         }
+        if let Some(value) = &filter.value {
+            value.validate(&mut work)?;
+        }
         let mut edits = BTreeMap::new();
         for (value, included) in changes {
             work = work.checked_sub(128).ok_or("Pivot filter exceeds limit")?;
@@ -962,6 +1048,7 @@ impl Spreadsheet {
             field: filter.field,
             selected: Some(selected.into_values().collect()),
             label: filter.label.clone(),
+            value: filter.value.clone(),
         })
     }
 }

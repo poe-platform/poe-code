@@ -69,6 +69,7 @@ fn labels(book: &Spreadsheet) -> Vec<String> {
 fn label_conditions_recalculate_and_intersect_selections_after_json_and_excel() {
     let (mut book, mut pivot) = setup();
     pivot.filters = vec![PivotFilter {
+        value: None,
         field: 0,
         selected: None,
         label: Some(label("beginsWith", "ap", None)),
@@ -118,6 +119,7 @@ fn all_label_operators_apply_case_insensitive_bounds() {
         ("notBetween", "apricot", Some("PEAR"), vec!["Apple", "Plum"]),
     ] {
         pivot.filters = vec![PivotFilter {
+        value: None,
             field: 0,
             selected: None,
             label: Some(label(op, value, second)),
@@ -164,6 +166,7 @@ fn univer_text_match_groups_preserve_wildcards_and_typed_labels() {
         book.edit(&[(0, 1, 0, text)], LIMIT).unwrap();
         pivot.source[2] = 1;
         pivot.filters = vec![PivotFilter {
+        value: None,
             field: 0,
             selected: None,
             label: Some(label("equal", pattern, None)),
@@ -185,6 +188,7 @@ fn label_patterns_keep_literal_trailing_tildes_unicode_and_xml_attribute_whitesp
     ] {
         book.edit(&[(0, 1, 0, text)], LIMIT).unwrap();
         pivot.filters = vec![PivotFilter {
+        value: None,
             field: 0,
             selected: None,
             label: Some(label(op, operand, None)),

@@ -228,6 +228,7 @@ fn pivot_layout_without_group_fields_and_with_empty_filter() {
     assert_eq!(displayed(&book, 2, 2), ["Avg", "30"]);
     let mut pivot = book.options.pivots["sales"].clone();
     pivot.filters.push(super::PivotFilter {
+            value: None,
                 label: None,
         field: 0,
         selected: Some(vec![]),

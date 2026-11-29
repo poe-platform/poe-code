@@ -31,7 +31,7 @@ fn pivot_caption_conditions_import_and_unknown_conditions_do_not_disappear() {
             (0..8).any(|r| book.display(pivot.sheet, r, pivot.column, LIMIT).unwrap() == "Waffles");
         assert_eq!(result, present, "{kind}");
     }
-    for kind in ["valueGreaterThan", "dateBetween", "count", "unknown"] {
+    for kind in ["dateBetween", "count", "unknown"] {
         let mut parts = read_office_archive(include_bytes!(
             "../../../tests/fixtures/closedxml-pivot-renamed-field.xlsx"
         ));
@@ -175,5 +175,44 @@ fn invalid_pivot_cached_dates_fail_explicitly() {
             Ok(_) => panic!("Accepted invalid date: {date}"),
             Err(e) => assert!(e.contains("Invalid pivot item date"), "{date}: {e}"),
         }
+    }
+}
+
+#[test]
+fn pivot_value_conditions_read_ooxml_operands_and_measure_indices() {
+    // ClosedXML 057f5976's original renamed-field workbook (MIT) has a count
+    // measure over text. Insert conditions using the ECMA-376 CT_PivotFilter
+    // contract, independently of this engine's exporter.
+    for (operator, value, present) in [
+        ("greaterThan", "0", true),
+        ("greaterThan", "1", false),
+        ("lessThanOrEqual", "1", true),
+    ] {
+        let mut parts = read_office_archive(include_bytes!(
+            "../../../tests/fixtures/closedxml-pivot-renamed-field.xlsx"
+        ));
+        let bytes = parts.get_mut("xl/pivotTables/pivotTable.xml").unwrap();
+        let mut kind = operator.to_owned();
+        kind[..1].make_ascii_uppercase();
+        let filter = format!(
+            r#"<filters count="1"><filter fld="0" type="value{kind}" id="0" iMeasureFld="0"><autoFilter ref="A1"><filterColumn colId="0"><customFilters><customFilter operator="{operator}" val="{value}"/></customFilters></filterColumn></autoFilter></filter></filters><extLst>"#
+        );
+        *bytes = String::from_utf8(bytes.clone())
+            .unwrap()
+            .replacen("<extLst>", &filter, 1)
+            .into_bytes();
+        let bytes = write_zip_stored(
+            &parts
+                .iter()
+                .map(|(k, v)| (k.as_str(), v.as_slice()))
+                .collect::<Vec<_>>(),
+        );
+        let book = Spreadsheet::import_xlsx(&bytes, LIMIT).unwrap();
+        let pivot = book.options.pivots.values().next().unwrap();
+        assert_eq!(
+            (0..8).any(|r| book.display(pivot.sheet, r, pivot.column, LIMIT).unwrap() == "Waffles"),
+            present,
+            "{operator} {value}"
+        );
     }
 }

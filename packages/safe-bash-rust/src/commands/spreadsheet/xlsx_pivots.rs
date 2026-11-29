@@ -462,8 +462,9 @@ pub(super) fn write(
     let mut conditions = String::new();
     *work = work.checked_sub(pivot.filters.len().checked_mul(128)?)?;
     let label_count = pivot.filters.iter().filter(|f| f.label.is_some()).count();
-    if label_count > 0 {
-        write!(conditions, r#"<filters count="{label_count}">"#).ok()?;
+    let condition_count = label_count + pivot.filters.iter().filter(|f| f.value.is_some()).count();
+    if condition_count > 0 {
+        write!(conditions, r#"<filters count="{condition_count}">"#).ok()?;
         for (id, (field, label)) in pivot
             .filters
             .iter()
@@ -516,9 +517,44 @@ pub(super) fn write(
             }
             conditions.push_str("</customFilters></filterColumn></autoFilter></filter>");
         }
+        for (index, filter) in pivot
+            .filters
+            .iter()
+            .filter(|f| f.value.is_some())
+            .enumerate()
+        {
+            let value = filter.value.as_ref()?;
+            value.validate(work).ok()?;
+            *work = work.checked_sub(2048)?;
+            let measure = value.measure?;
+            let field = filter.field;
+            let id = label_count + index;
+            let mut kind = value.operator.clone();
+            kind[..1].make_ascii_uppercase();
+            let first = match value.operator.as_str() {
+                "between" => "greaterThanOrEqual",
+                "notBetween" => "lessThan",
+                op => op,
+            };
+            write!(conditions,r#"<filter fld="{field}" type="value{kind}" id="{id}" evalOrder="{id}" iMeasureFld="{measure}"><autoFilter ref="A1"><filterColumn colId="0"><customFilters{}><customFilter operator="{first}" val="{}"/>"#,
+                if value.operator=="between" {r#" and="1""#}else{""},value.value).ok()?;
+            if let Some(second) = value.second {
+                write!(
+                    conditions,
+                    r#"<customFilter operator="{}" val="{second}"/>"#,
+                    if value.operator == "between" {
+                        "lessThanOrEqual"
+                    } else {
+                        "greaterThan"
+                    }
+                )
+                .ok()?;
+            }
+            conditions.push_str("</customFilters></filterColumn></autoFilter></filter>");
+        }
         conditions.push_str("</filters>");
     }
-    let filter_attributes = if label_count > 0 {
+    let filter_attributes = if condition_count > 0 {
         r#" multipleFieldFilters="1""#
     } else {
         ""

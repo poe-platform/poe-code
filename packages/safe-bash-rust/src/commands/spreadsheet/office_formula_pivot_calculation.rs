@@ -2,7 +2,7 @@
 //! (MPL-2.0, LICENSE.LibreOffice) supplies item/total/running-total contracts.
 //! Cache original aggregates separately: visiting a comparison item must never
 //! observe a value already converted into a percentage or running total.
-use super::{Calculation, Coord, Expr, Groups, Key, Value};
+use super::{Calculation, Coord, Groups, Key, Value};
 use crate::commands::spreadsheet::pivot::{PivotItem, PivotTable, selected_key};
 use std::{collections::BTreeMap, ops::Bound};
 
@@ -62,39 +62,17 @@ impl Values<'_> {
             return Some(value.clone());
         }
         let rows = self.groups.get(&cell).map_or(&[][..], Vec::as_slice);
-        calc.work = calc.work.checked_sub(rows.len().checked_mul(64)?)?;
-        let mut values = Vec::with_capacity(rows.len());
-        for &row in rows {
-            values.push(calc.cell(
-                (
-                    self.source.0,
-                    row,
-                    self.source.1 + self.pivot.values[measure].field,
-                ),
-                self.depth + 1,
-            )?);
-        }
-        let result = match name {
-            "COUNT" => Value::Number(
-                values
-                    .iter()
-                    .filter(|v| matches!(v, Value::Number(_)))
-                    .count() as f64,
+        let result = calc.pivot_aggregate(
+            rows,
+            (
+                self.source.0,
+                self.source.1 + self.pivot.values[measure].field,
             ),
-            "COUNTA" => Value::Number(
-                values
-                    .iter()
-                    .filter(|v| !matches!(v, Value::Blank | Value::Empty))
-                    .count() as f64,
-            ),
-            _ if values.is_empty() => self.empty.clone(),
-            _ => calc.aggregate_excel(
-                name,
-                &[Expr::Value(Value::Matrix(vec![values]))],
-                self.pos,
-                self.depth + 1,
-            )?,
-        };
+            name,
+            self.pos,
+            self.depth,
+            &self.empty,
+        )?;
         calc.charge_value(&result)?;
         self.original.insert(key, result.clone());
         Some(result)

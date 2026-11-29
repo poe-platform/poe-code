@@ -289,6 +289,43 @@ impl Calculation<'_> {
         ))
     }
 
+    fn pivot_aggregate(
+        &mut self,
+        rows: &[usize],
+        source: (usize, usize),
+        name: &str,
+        pos: Coord,
+        depth: usize,
+        empty: &Value,
+    ) -> Option<Value> {
+        self.work = self.work.checked_sub(rows.len().checked_mul(64)?)?;
+        let mut values = Vec::with_capacity(rows.len());
+        for &row in rows {
+            values.push(self.cell((source.0, row, source.1), depth + 1)?);
+        }
+        Some(match name {
+            "COUNT" => Value::Number(
+                values
+                    .iter()
+                    .filter(|v| matches!(v, Value::Number(_)))
+                    .count() as f64,
+            ),
+            "COUNTA" => Value::Number(
+                values
+                    .iter()
+                    .filter(|v| !matches!(v, Value::Blank | Value::Empty))
+                    .count() as f64,
+            ),
+            _ if values.is_empty() => empty.clone(),
+            _ => self.aggregate_excel(
+                name,
+                &[Expr::Value(Value::Matrix(vec![values]))],
+                pos,
+                depth + 1,
+            )?,
+        })
+    }
+
     fn pivot_group(
         &mut self,
         source: (usize, usize),
@@ -401,6 +438,7 @@ impl Calculation<'_> {
         // Each source row participates in its intersection and optional totals.
         // Keep row indexes, not copies of its strings or numeric values.
         let mut groups = BTreeMap::<(Option<usize>, Option<usize>), Vec<usize>>::new();
+        let mut source_rows = Vec::new();
         for row in top + 1..=bottom {
             self.tick(depth)?;
             let mut included = true;
@@ -414,7 +452,8 @@ impl Calculation<'_> {
             if included {
                 for filter in &pivot.filters {
                     if let Some(label) = &filter.label {
-                        let value = self.cell((source_sheet, row, left + filter.field), depth + 1)?;
+                        let value =
+                            self.cell((source_sheet, row, left + filter.field), depth + 1)?;
                         if !label.matches(&super::strings::string(&value), &mut self.work)? {
                             included = false;
                             break;
@@ -425,6 +464,50 @@ impl Calculation<'_> {
             if !included {
                 continue;
             }
+            self.work = self.work.checked_sub(8)?;
+            source_rows.push(row);
+        }
+        // Value filters operate on whole items, using original aggregates before
+        // Show Values As. Their order is significant and retained by Excel evalOrder.
+        for filter in &pivot.filters {
+            let Some(condition) = &filter.value else {
+                continue;
+            };
+            let Some(measure) = condition.measure.and_then(|m| pivot.values.get(m)) else {
+                return Some(Value::Error("#REF!"));
+            };
+            let mut items = BTreeMap::<Key, Vec<usize>>::new();
+            for &row in &source_rows {
+                self.work = self.work.checked_sub(128)?;
+                let value = self.cell((source_sheet, row, left + filter.field), depth + 1)?;
+                items
+                    .entry(key(&value, &mut self.work)?)
+                    .or_default()
+                    .push(row);
+            }
+            source_rows.clear();
+            for records in items.into_values() {
+                let value = self.pivot_aggregate(
+                    &records,
+                    (source_sheet, left + measure.field),
+                    aggregate(&measure.aggregate)?,
+                    pos,
+                    depth,
+                    &Value::Empty,
+                )?;
+                if matches!(value, Value::Number(n) if condition.matches(n)) {
+                    self.work = self.work.checked_sub(records.len().checked_mul(8)?)?;
+                    source_rows.extend(records);
+                }
+            }
+            self.work = self.work.checked_sub(
+                source_rows
+                    .len()
+                    .checked_mul(source_rows.len().checked_ilog2().unwrap_or(0) as usize + 1)?,
+            )?;
+            source_rows.sort_unstable();
+        }
+        for row in source_rows {
             let mut axes = [Vec::new(), Vec::new()];
             for ((fields, groups), ids) in
                 [(&pivot.rows, &mut rows), (&pivot.columns, &mut columns)]

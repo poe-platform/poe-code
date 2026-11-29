@@ -1,0 +1,131 @@
+{
+  "fixtures": [
+    {
+      "name": "rgb16.png",
+      "alpha": false,
+      "base64": "iVBORw0KGgoAAAANSUhEUgAAAAMAAAABEAIAAADEEl+gAAAAIGNIUk0AAHomAACAhAAA+gAAAIDoAAB1MAAA6mAAADqYAAAXcJy6UTwAAAAGYktHRP///////wlY99wAAAAldEVYdGRhdGU6Y3JlYXRlADIwMjYtMTEtMjlUMDQ6NTM6NTIrMDA6MDBACXvvAAAAJXRFWHRkYXRlOm1vZGlmeQAyMDI2LTExLTI5VDA0OjUzOjUyKzAwOjAwMVTDUwAAACh0RVh0ZGF0ZTp0aW1lc3RhbXAAMjAyNi0xMS0yOVQwNDo1Mzo1MiswMDowMGZB4owAAAAcSURBVAjXY7QxlAjfdPoja1rNvJBvN0T6H/MCAEsmCIby3KIrAAAAAElFTkSuQmCC"
+    },
+    {
+      "name": "rgb16.tif",
+      "alpha": false,
+      "base64": "SUkqABoAAAAxPFcYy7I2LdN+H1AOI2KSLDMPAAABAwABAAAAAwAAAAEBAwABAAAAAQAAAAIBAwADAAAA1AAAAAMBAwABAAAAAQAAAAYBAwABAAAAAgAAAAoBAwABAAAAAQAAABEBBAABAAAACAAAABIBAwABAAAAAQAAABUBAwABAAAAAwAAABYBAwABAAAAAQAAABcBBAABAAAAEgAAABwBAwABAAAAAQAAACkBAwACAAAAAAABAD4BBQACAAAACgEAAD8BBQAGAAAA2gAAAAAAAAAQABAAEACF61EAAACAAMP1qAAAAAACzcxMAAAAAAHNzEwAAACAAM3MTAAAAAACj8L1AAAAABA3GqAAAAAAAiuHCgAAACAA"
+    },
+    {
+      "name": "rgb16.miff",
+      "alpha": false,
+      "base64": "aWQ9SW1hZ2VNYWdpY2sgdmVyc2lvbj0xLjAKY2xhc3M9RGlyZWN0Q2xhc3MgY29sb3JzPTAgYWxwaGEtdHJhaXQ9VW5kZWZpbmVkCm51bWJlci1jaGFubmVscz0zIG51bWJlci1tZXRhLWNoYW5uZWxzPTAgY2hhbm5lbC1tYXNrPTB4MDAwMDAwMDAwN2ZmZmZmZgpjb2x1bW5zPTMgcm93cz0xIGRlcHRoPTE2CnR5cGU9VHJ1ZUNvbG9yCmNvbG9yc3BhY2U9c1JHQgpwYWdlPTN4MSswKzAKcmVuZGVyaW5nLWludGVudD1QZXJjZXB0dWFsCmdhbW1hPTAuNDU0NTQ1CnJlZC1wcmltYXJ5PTAuNjQsMC4zMyBncmVlbi1wcmltYXJ5PTAuMywwLjYgYmx1ZS1wcmltYXJ5PTAuMTUsMC4wNgp3aGl0ZS1wb2ludD0wLjMxMjcsMC4zMjkKZGF0ZTpjcmVhdGU9MjAyNi0xMS0yOVQwNzowMzo0MSswMDowMApkYXRlOm1vZGlmeT0yMDI2LTExLTI5VDA3OjAzOjQxKzAwOjAwCmRhdGU6dGltZXN0YW1wPTIwMjYtMTEtMjlUMDc6MDU6MTgrMDA6MDAKcG5nOmJLR0Q9e2NodW5rIHdhcyBmb3VuZCAoc2VlIEJhY2tncm91bmQgY29sb3IsIGFib3ZlKX0KcG5nOmNIUk09e2NodW5rIHdhcyBmb3VuZCAoc2VlIENocm9tYXRpY2l0eSwgYWJvdmUpfQpwbmc6SUhEUi5iaXQtZGVwdGgtb3JpZz0xNgpwbmc6SUhEUi5iaXRfZGVwdGg9MTYKcG5nOklIRFIuY29sb3ItdHlwZS1vcmlnPTIKcG5nOklIRFIuY29sb3JfdHlwZT17MiAoVHJ1ZWNvbG9yKX0KcG5nOklIRFIuaW50ZXJsYWNlX21ldGhvZD17MCAoTm90IGludGVybGFjZWQpfQpwbmc6SUhEUi53aWR0aCxoZWlnaHQ9ezMsIDF9CnBuZzp0ZXh0PXszIHRFWHQvelRYdC9pVFh0IGNodW5rcyB3ZXJlIGZvdW5kfQoMCjoaPDEYV7LLLTZ+01AfIw6SYjMs"
+    },
+    {
+      "name": "rgba16.png",
+      "alpha": true,
+      "base64": "iVBORw0KGgoAAAANSUhEUgAAAAMAAAABEAYAAABLcMj3AAAAIGNIUk0AAHomAACAhAAA+gAAAIDoAAB1MAAA6mAAADqYAAAXcJy6UTwAAAAGYktHRP///////wlY99wAAAAHdElNRQfqCx0ENTQqJLLIAAAAJXRFWHRkYXRlOmNyZWF0ZQAyMDI2LTExLTI5VDA0OjUzOjUyKzAwOjAwQAl77wAAACV0RVh0ZGF0ZTptb2RpZnkAMjAyNi0xMS0yOVQwNDo1Mzo1MiswMDowMDFUw1MAAAAodEVYdGRhdGU6dGltZXN0YW1wADIwMjYtMTEtMjlUMDQ6NTM6NTIrMDA6MDBmQeKMAAAAIklEQVQI12O0MZQI33Q6Le0ja1rNvBAGhm83RPof8zIwAAB5JAlSUsz3/AAAAABJRU5ErkJggg=="
+    },
+    {
+      "name": "rgba16.tif",
+      "alpha": true,
+      "base64": "SUkqACAAAAAxPFcYy7JmZjYt034fUGZmDiNikiwzZmYQAAABAwABAAAAAwAAAAEBAwABAAAAAQAAAAIBAwAEAAAA5gAAAAMBAwABAAAAAQAAAAYBAwABAAAAAgAAAAoBAwABAAAAAQAAABEBBAABAAAACAAAABIBAwABAAAAAQAAABUBAwABAAAABAAAABYBAwABAAAAAQAAABcBBAABAAAAGAAAABwBAwABAAAAAQAAACkBAwACAAAAAAABAD4BBQACAAAAHgEAAD8BBQAGAAAA7gAAAFIBAwABAAAAAgAAAAAAAAAQABAAEAAQAIXrUQAAAIAAw/WoAAAAAALNzEwAAAAAAc3MTAAAAIAAzcxMAAAAAAKPwvUAAAAAEDcaoAAAAAACK4cKAAAAIAA="
+    },
+    {
+      "name": "rgba16.miff",
+      "alpha": true,
+      "base64": "aWQ9SW1hZ2VNYWdpY2sgdmVyc2lvbj0xLjAKY2xhc3M9RGlyZWN0Q2xhc3MgY29sb3JzPTAgYWxwaGEtdHJhaXQ9QmxlbmQKbnVtYmVyLWNoYW5uZWxzPTQgbnVtYmVyLW1ldGEtY2hhbm5lbHM9MCBjaGFubmVsLW1hc2s9MHgwMDAwMDAwMDA3ZmZmZmZmCm1hdHRlPVRydWUKY29sdW1ucz0zIHJvd3M9MSBkZXB0aD0xNgp0eXBlPVRydWVDb2xvckFscGhhCmNvbG9yc3BhY2U9c1JHQgpwYWdlPTN4MSswKzAKcmVuZGVyaW5nLWludGVudD1QZXJjZXB0dWFsCmdhbW1hPTAuNDU0NTQ1CnJlZC1wcmltYXJ5PTAuNjQsMC4zMyBncmVlbi1wcmltYXJ5PTAuMywwLjYgYmx1ZS1wcmltYXJ5PTAuMTUsMC4wNgp3aGl0ZS1wb2ludD0wLjMxMjcsMC4zMjkKZGF0ZTpjcmVhdGU9MjAyNi0xMS0yOVQwNzowMzo0MSswMDowMApkYXRlOm1vZGlmeT0yMDI2LTExLTI5VDA3OjAzOjQxKzAwOjAwCmRhdGU6dGltZXN0YW1wPTIwMjYtMTEtMjlUMDc6MDU6MTgrMDA6MDAKcG5nOmJLR0Q9e2NodW5rIHdhcyBmb3VuZCAoc2VlIEJhY2tncm91bmQgY29sb3IsIGFib3ZlKX0KcG5nOmNIUk09e2NodW5rIHdhcyBmb3VuZCAoc2VlIENocm9tYXRpY2l0eSwgYWJvdmUpfQpwbmc6SUhEUi5iaXQtZGVwdGgtb3JpZz0xNgpwbmc6SUhEUi5iaXRfZGVwdGg9MTYKcG5nOklIRFIuY29sb3ItdHlwZS1vcmlnPTYKcG5nOklIRFIuY29sb3JfdHlwZT17NiAoUkdCQSl9CnBuZzpJSERSLmludGVybGFjZV9tZXRob2Q9ezAgKE5vdCBpbnRlcmxhY2VkKX0KcG5nOklIRFIud2lkdGgsaGVpZ2h0PXszLCAxfQpwbmc6dGV4dD17MyB0RVh0L3pUWHQvaVRYdCBjaHVua3Mgd2VyZSBmb3VuZH0KcG5nOnRJTUU9MjAyNi0xMS0yOVQwNDo1Mzo1MloKDAo6GjwxGFeyy2ZmLTZ+01AfZmYjDpJiMyxmZg=="
+    }
+  ],
+  "cases": [
+    {
+      "name": "unchanged",
+      "args": [],
+      "expected": [
+        "# ImageMagick pixel enumeration: 3,1,0,65535,srgb\n0,0: (15409,6231,45771)  #3C311857B2CB  srgb(23.5126%,9.5079%,69.8421%)\n1,0: (11574,32467,20511)  #2D367ED3501F  srgb(17.6608%,49.5415%,31.2978%)\n2,0: (8974,37474,13100)  #230E9262332C  srgb(13.6934%,57.1817%,19.9893%)\n",
+        "# ImageMagick pixel enumeration: 3,1,0,65535,srgba\n0,0: (15409,6231,45771,26214)  #3C311857B2CB6666  srgba(23.5126%,9.5079%,69.8421%,0.4)\n1,0: (11574,32467,20511,26214)  #2D367ED3501F6666  srgba(17.6608%,49.5415%,31.2978%,0.4)\n2,0: (8974,37474,13100,26214)  #230E9262332C6666  srgba(13.6934%,57.1817%,19.9893%,0.4)\n"
+      ]
+    },
+    {
+      "name": "explicit 16-bit",
+      "args": [
+        "-depth",
+        "16"
+      ],
+      "expected": [
+        "# ImageMagick pixel enumeration: 3,1,0,65535,srgb\n0,0: (15409,6231,45771)  #3C311857B2CB  srgb(23.5126%,9.5079%,69.8421%)\n1,0: (11574,32467,20511)  #2D367ED3501F  srgb(17.6608%,49.5415%,31.2978%)\n2,0: (8974,37474,13100)  #230E9262332C  srgb(13.6934%,57.1817%,19.9893%)\n",
+        "# ImageMagick pixel enumeration: 3,1,0,65535,srgba\n0,0: (15409,6231,45771,26214)  #3C311857B2CB6666  srgba(23.5126%,9.5079%,69.8421%,0.4)\n1,0: (11574,32467,20511,26214)  #2D367ED3501F6666  srgba(17.6608%,49.5415%,31.2978%,0.4)\n2,0: (8974,37474,13100,26214)  #230E9262332C6666  srgba(13.6934%,57.1817%,19.9893%,0.4)\n"
+      ]
+    },
+    {
+      "name": "explicit 8-bit",
+      "args": [
+        "-depth",
+        "8"
+      ],
+      "expected": [
+        "# ImageMagick pixel enumeration: 3,1,0,255,srgb\n0,0: (60,24,178)  #3C18B2  srgb(60,24,178)\n1,0: (45,126,80)  #2D7E50  srgb(45,126,80)\n2,0: (35,146,51)  #239233  srgb(35,146,51)\n",
+        "# ImageMagick pixel enumeration: 3,1,0,255,srgba\n0,0: (60,24,178,102)  #3C18B266  srgba(60,24,178,0.4)\n1,0: (45,126,80,102)  #2D7E5066  srgba(45,126,80,0.4)\n2,0: (35,146,51,102)  #23923366  srgba(35,146,51,0.4)\n"
+      ]
+    },
+    {
+      "name": "crop",
+      "args": [
+        "-crop",
+        "2x1+1+0"
+      ],
+      "expected": [
+        "# ImageMagick pixel enumeration: 2,1,0,65535,srgb\n0,0: (11574,32467,20511)  #2D367ED3501F  srgb(17.6608%,49.5415%,31.2978%)\n1,0: (8974,37474,13100)  #230E9262332C  srgb(13.6934%,57.1817%,19.9893%)\n",
+        "# ImageMagick pixel enumeration: 2,1,0,65535,srgba\n0,0: (11574,32467,20511,26214)  #2D367ED3501F6666  srgba(17.6608%,49.5415%,31.2978%,0.4)\n1,0: (8974,37474,13100,26214)  #230E9262332C6666  srgba(13.6934%,57.1817%,19.9893%,0.4)\n"
+      ]
+    },
+    {
+      "name": "flip",
+      "args": [
+        "-flip"
+      ],
+      "expected": [
+        "# ImageMagick pixel enumeration: 3,1,0,65535,srgb\n0,0: (15409,6231,45771)  #3C311857B2CB  srgb(23.5126%,9.5079%,69.8421%)\n1,0: (11574,32467,20511)  #2D367ED3501F  srgb(17.6608%,49.5415%,31.2978%)\n2,0: (8974,37474,13100)  #230E9262332C  srgb(13.6934%,57.1817%,19.9893%)\n",
+        "# ImageMagick pixel enumeration: 3,1,0,65535,srgba\n0,0: (15409,6231,45771,26214)  #3C311857B2CB6666  srgba(23.5126%,9.5079%,69.8421%,0.4)\n1,0: (11574,32467,20511,26214)  #2D367ED3501F6666  srgba(17.6608%,49.5415%,31.2978%,0.4)\n2,0: (8974,37474,13100,26214)  #230E9262332C6666  srgba(13.6934%,57.1817%,19.9893%,0.4)\n"
+      ]
+    },
+    {
+      "name": "negate",
+      "args": [
+        "-negate"
+      ],
+      "expected": [
+        "# ImageMagick pixel enumeration: 3,1,0,65535,srgb\n0,0: (50126,59304,19764)  #C3CEE7A84D34  srgb(76.4874%,90.4921%,30.1579%)\n1,0: (53961,33068,45024)  #D2C9812CAFE0  srgb(82.3392%,50.4585%,68.7022%)\n2,0: (56561,28061,52435)  #DCF16D9DCCD3  srgb(86.3066%,42.8183%,80.0107%)\n",
+        "# ImageMagick pixel enumeration: 3,1,0,65535,srgba\n0,0: (50126,59304,19764,39321)  #C3CEE7A84D349999  srgba(76.4874%,90.4921%,30.1579%,0.6)\n1,0: (53961,33068,45024,39321)  #D2C9812CAFE09999  srgba(82.3392%,50.4585%,68.7022%,0.6)\n2,0: (56561,28061,52435,39321)  #DCF16D9DCCD39999  srgba(86.3066%,42.8183%,80.0107%,0.6)\n"
+      ]
+    },
+    {
+      "name": "resize",
+      "args": [
+        "-resize",
+        "2x1!"
+      ],
+      "expected": [
+        "# ImageMagick pixel enumeration: 2,1,0,65535,srgb\n0,0: (14269,14951,37562)  #37BD3A6792BA  srgb(21.7734%,22.8142%,57.3162%)\n1,0: (9597,37635,13841)  #257D93033611  srgb(14.6442%,57.4277%,21.1206%)\n",
+        "# ImageMagick pixel enumeration: 2,1,0,65535,srgba\n0,0: (13939,16346,36044,26214)  #36733FDA8CCC6666  srgba(21.2698%,24.9431%,54.9997%,0.4)\n1,0: (9961,35662,15845,26214)  #26E98B4E3DE56666  srgba(15.1991%,54.4174%,24.1782%,0.4)\n"
+      ]
+    },
+    {
+      "name": "unique colours",
+      "args": [
+        "-unique-colors"
+      ],
+      "expected": [
+        "# ImageMagick pixel enumeration: 3,1,0,65535,srgb\n0,0: (11574,32467,20511)  #2D367ED3501F  srgb(17.6608%,49.5415%,31.2978%)\n1,0: (8974,37474,13100)  #230E9262332C  srgb(13.6934%,57.1817%,19.9893%)\n2,0: (15409,6231,45771)  #3C311857B2CB  srgb(23.5126%,9.5079%,69.8421%)\n",
+        "# ImageMagick pixel enumeration: 3,1,0,65535,srgba\n0,0: (11574,32467,20511,26214)  #2D367ED3501F6666  srgba(17.6608%,49.5415%,31.2978%,0.4)\n1,0: (8974,37474,13100,26214)  #230E9262332C6666  srgba(13.6934%,57.1817%,19.9893%,0.4)\n2,0: (15409,6231,45771,26214)  #3C311857B2CB6666  srgba(23.5126%,9.5079%,69.8421%,0.4)\n"
+      ]
+    },
+    {
+      "name": "extent",
+      "args": [
+        "-gravity",
+        "center",
+        "-extent",
+        "2x2"
+      ],
+      "expected": [
+        "# ImageMagick pixel enumeration: 2,2,0,65535,srgb\n0,0: (15409,6231,45771)  #3C311857B2CB  srgb(23.5126%,9.5079%,69.8421%)\n1,0: (11574,32467,20511)  #2D367ED3501F  srgb(17.6608%,49.5415%,31.2978%)\n0,1: (65535,65535,65535)  #FFFFFFFFFFFF  white\n1,1: (65535,65535,65535)  #FFFFFFFFFFFF  white\n",
+        "# ImageMagick pixel enumeration: 2,2,0,65535,srgba\n0,0: (45485,41813,57629,65535)  #B1ADA355E11DFFFF  srgba(69.4051%,63.8032%,87.9368%,1)\n1,0: (43951,52308,47525,65535)  #ABAFCC54B9A5FFFF  srgba(67.0643%,79.8166%,72.5191%,1)\n0,1: (65535,65535,65535,65535)  #FFFFFFFFFFFFFFFF  white\n1,1: (65535,65535,65535,65535)  #FFFFFFFFFFFFFFFF  white\n"
+      ]
+    }
+  ]
+}

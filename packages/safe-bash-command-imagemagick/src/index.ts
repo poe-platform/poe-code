@@ -2454,7 +2454,7 @@ function* formatTxtEnumerationSteps(img: RgbaImage, depth = Math.max(8, img.bits
     }
     const maximum = ["HCL", "HCLp", "HSI", "HSL", "HSB", "HSV", "HWB", "XYZ", "CIELab"].includes(img.magickColorspace ?? "") && (depth ?? img.bitsPerSample ?? (img.depth === "ushort" ? 16 : 8)) <= 8 ? 255 : 65535;
     const colorspace = `${img.space === "b-w" || img.space === "grey16" ? img.gamma === 1 && img.magickColorspace !== "Gray" ? "lineargray" : "gray" : img.magickColorspace === "scRGB" ? "scrgb" : img.magickColorspace === "RGB" ? "rgb" : "srgb"}${img.hasAlpha ? "a" : ""}`;
-    const srgbDepth = img.space === "srgb" && !img.magickColorspace;
+    const srgbDepth = (img.space === "srgb" || img.space === "rgb16") && (!img.magickColorspace || img.magickColorspace === "sRGB");
     const gray16 = (img.space === "b-w" || img.space === "grey16") && img.data16 !== undefined && (depth ?? img.bitsPerSample ?? (img.depth === "ushort" ? 16 : 8)) > 8;
     let work = 0;
     const lines: string[] = [
@@ -7069,6 +7069,7 @@ function* applyMagickExtentSteps(img: RgbaImage, geomStr: string, state: MagickS
     const source = (img as MagickImage)[magickInput];
     const background = state.backgroundExplicit ? state.background : img.backgroundColor ?? state.background;
     const canvas: RgbaImage = { ...yield* createSolidRgbaImageSteps(layout.width, layout.height, background, true),
+        depth: img.depth, ...(img.bitsPerSample === undefined ? {} : { bitsPerSample: img.bitsPerSample }),
         hasAlpha: img.hasAlpha || background.a < 255,
         inactiveAlpha: img.alphaBlend !== false && img.inactiveAlpha === true, alphaBlend: background.a < 255 ? true : img.alphaBlend,
         alphaSeparate: img.alphaBlend === false ? false : img.alphaSeparate,
@@ -7121,6 +7122,7 @@ async function applyStoredMagickExtent(image: StoredRgbaImage, geometry: string,
     const source = (image as StoredMagickImage)[magickInput];
     const background = captured.backgroundExplicit ? captured.background : image.backgroundColor ?? captured.background;
     const canvas: StoredRgbaImage = { ...await createStoredCanvas(layout.width, layout.height, background, backend, signal, true),
+        depth: image.depth, ...(image.bitsPerSample === undefined ? {} : { bitsPerSample: image.bitsPerSample }),
         hasAlpha: image.hasAlpha || background.a < 255,
         inactiveAlpha: image.alphaBlend !== false && image.inactiveAlpha === true, alphaBlend: background.a < 255 ? true : image.alphaBlend,
         alphaSeparate: image.alphaBlend === false ? false : image.alphaSeparate,

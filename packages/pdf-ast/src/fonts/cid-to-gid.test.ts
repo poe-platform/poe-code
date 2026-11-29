@@ -177,7 +177,7 @@ it("honors an explicit glyph zero mapping even when ToUnicode matches another gl
   const display = evaluate(1, cosStream(Uint8Array.of(0, 0, 0, 0)), { unicode: "A" });
   expect(display.glyphs[0]!.unicode).toBe("A");
   expect(display.paths).toHaveLength(0);
-  expect(display.glyphs[0]!.outline).toBeUndefined();
+  expect(display.glyphs[0]!.outline?.segments).toEqual([]);
 });
 
 // PDF.js fonts.js maps a Windows Symbol cmap by character code and clears
@@ -215,7 +215,7 @@ it("renders the first T in PDF.js issue2948 using its embedded symbol cmap", () 
 it("uses glyph zero when the CID is outside the mapping stream", () => {
   const display = evaluate(1, cosStream(Uint8Array.of(0, 0)), { unicode: "A" });
   expect(display.paths).toHaveLength(0);
-  expect(display.glyphs[0]!.outline).toBeUndefined();
+  expect(display.glyphs[0]!.outline?.segments).toEqual([]);
 });
 
 it.each([undefined, cosName("Identity")])("retains identity CID mapping when CIDToGIDMap is %s", mapping => {

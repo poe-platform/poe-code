@@ -2256,7 +2256,9 @@ export function* evaluateContentSteps(params: Omit<PdfContentEvaluationOptions, 
                 (advance1000 * effectiveFontSize) / 1000
               );
               yield* emit({ kind: "glyph", value: {
-                ...(glyphPaint ? { outline: glyphPaint } : {}),
+                // Empty or separately painted glyphs must not use fallback outlines,
+                // but their PDF rendering mode still determines text visibility.
+                ...(glyphPaint ? { outline: glyphPaint } : evaluatedType3 ? { outline: { segments: [], strokeWidth: 0 } } : {}),
                 charCode: item.charCode,
                 unicode: item.unicode,
                 fontName: font?.baseFont ?? st.fontName,
@@ -2267,7 +2269,7 @@ export function* evaluateContentSteps(params: Omit<PdfContentEvaluationOptions, 
                 advanceWidth: glyphWidth,
                 matrix: totalMatrix,
                 color: st.textRenderMode === 1 ? st.strokeColor : st.fillColor,
-                ...(evaluatedType3 ? { renderMode: 3 } : st.textRenderMode !== 0 ? { renderMode: st.textRenderMode } : {}),
+                ...(st.textRenderMode !== 0 ? { renderMode: st.textRenderMode } : {}),
                 ...(st.blendMode && st.blendMode !== "Normal" ? { blendMode: st.blendMode } : {}),
                 ...(st.clipRect ? { clipRect: [...st.clipRect] as [number, number, number, number] } : {}),
                 mcid,

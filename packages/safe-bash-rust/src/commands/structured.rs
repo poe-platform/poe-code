@@ -21101,13 +21101,14 @@ fn sql_identifier_tokens(query: &str) -> Vec<(usize, usize, String)> {
 }
 
 // Keep source positions so renaming bound columns preserves literals and declarations.
-fn rename_sql_column_references(
+fn rename_sql_references(
     sql: &str,
     table: &str,
-    old: &str,
+    column: Option<&str>,
     new: &str,
     tables: &SqlDatabase,
 ) -> String {
+    let old = column.unwrap_or(table);
     let query = parse_create_view(sql).map_or(sql, |(_, _, query)| query);
     let offset = query.as_ptr() as usize - sql.as_ptr() as usize;
     let tokens = sql_identifier_tokens(query);
@@ -21134,6 +21135,80 @@ fn rename_sql_column_references(
     }
     let mut sources = vec![Vec::new(); scope_count];
     let mut declarations = BTreeSet::new();
+    let mut table_references = BTreeSet::new();
+    let mut unaliased_tables = vec![BTreeSet::new(); scope_count];
+    let mut cte_scopes = Vec::new();
+    if column.is_none() {
+        for (index, (start, end, _)) in tokens.iter().enumerate() {
+            if !query[*start..*end].eq_ignore_ascii_case("WITH") {
+                continue;
+            }
+            let mut depth = 0;
+            let scope_end = tokens[index..]
+                .iter()
+                .position(|(_, _, token)| {
+                    if token == "(" {
+                        depth += 1;
+                    } else if token == ")" {
+                        if depth == 0 {
+                            return true;
+                        }
+                        depth -= 1;
+                    }
+                    false
+                })
+                .map_or(tokens.len(), |relative| index + relative);
+            let mut binding = index + 1;
+            if tokens
+                .get(binding)
+                .is_some_and(|t| t.2.eq_ignore_ascii_case("RECURSIVE"))
+            {
+                binding += 1;
+            }
+            while let Some((_, _, name)) = tokens.get(binding) {
+                cte_scopes.push((index, scope_end, name.as_str()));
+                let mut body = binding + 1;
+                // Skip an explicit column list and then the AS keyword.
+                if tokens.get(body).is_some_and(|t| t.2 == "(") {
+                    let Some(close) = find_matching_paren(&query[tokens[body].0..]) else {
+                        break;
+                    };
+                    let end = tokens[body].0 + close;
+                    while tokens.get(body).is_some_and(|t| t.0 <= end) {
+                        body += 1;
+                    }
+                }
+                if !tokens
+                    .get(body)
+                    .is_some_and(|t| t.2.eq_ignore_ascii_case("AS"))
+                {
+                    break;
+                }
+                body += 1;
+                while tokens.get(body).is_some_and(|t| {
+                    t.2.eq_ignore_ascii_case("NOT") || t.2.eq_ignore_ascii_case("MATERIALIZED")
+                }) {
+                    body += 1;
+                }
+                let Some((open, _, token)) = tokens.get(body) else {
+                    break;
+                };
+                if token != "(" {
+                    break;
+                }
+                let Some(close) = find_matching_paren(&query[*open..]) else {
+                    break;
+                };
+                while tokens.get(body).is_some_and(|t| t.0 <= open + close) {
+                    body += 1;
+                }
+                if !tokens.get(body).is_some_and(|t| t.2 == ",") {
+                    break;
+                }
+                binding = body + 1;
+            }
+        }
+    }
     let mut in_from = vec![false; scope_count];
     for index in 0..tokens.len() {
         let token = query[tokens[index].0..tokens[index].1].to_ascii_uppercase();
@@ -21158,13 +21233,25 @@ fn rename_sql_column_references(
         {
             source += 2;
         }
+        while tokens.get(source).is_some_and(|t| t.2 == "(") {
+            source += 1;
+        }
         let Some((_, _, name)) = tokens.get(source) else {
             continue;
         };
-        if name == "(" {
+        if ["SELECT", "WITH", "VALUES"]
+            .iter()
+            .any(|keyword| query[tokens[source].0..tokens[source].1].eq_ignore_ascii_case(keyword))
+        {
             continue;
         }
         declarations.insert(source);
+        let shadowed = cte_scopes.iter().any(|(start, end, cte)| {
+            (*start..*end).contains(&source) && cte.eq_ignore_ascii_case(name)
+        });
+        if name.eq_ignore_ascii_case(table) && !shadowed {
+            table_references.insert(source);
+        }
         let mut alias = source + 1;
         if tokens
             .get(alias)
@@ -21204,6 +21291,9 @@ fn rename_sql_column_references(
         if alias_name.is_some() {
             declarations.insert(alias);
         }
+        if alias_name.is_none() && !shadowed {
+            unaliased_tables[scope].insert(name.to_ascii_lowercase());
+        }
         sources[scope].push((
             name.as_str(),
             alias_name.map_or(name.as_str(), |t| t.2.as_str()),
@@ -21212,6 +21302,19 @@ fn rename_sql_column_references(
     let mut result = sql.to_string();
     for index in (0..tokens.len()).rev() {
         let (start, end, name) = &tokens[index];
+        if column.is_none() {
+            let qualifier = name.eq_ignore_ascii_case(table)
+                && tokens.get(index + 1).is_some_and(|token| token.2 == ".")
+                && unaliased_tables[scopes[index]].contains(&table.to_ascii_lowercase())
+                && !declarations.contains(&index);
+            if table_references.contains(&index) || qualifier {
+                result.replace_range(
+                    offset + start..offset + end,
+                    &format!("\"{}\"", new.replace('"', "\"\"")),
+                );
+            }
+            continue;
+        }
         if !name.eq_ignore_ascii_case(old)
             || declarations.contains(&index)
             || index > 0
@@ -24197,20 +24300,24 @@ fn cmd_sqlite3(args: &[String], stdin: &str, cwd: &str, fs: &dyn SafeBashFs) -> 
                         break 'statements;
                     }
                     for sql in views.values_mut() {
-                        *sql = rename_sql_column_references(sql, &tname, old_c, new_c, &tables);
+                        *sql = rename_sql_references(sql, &tname, Some(old_c), new_c, &tables);
                     }
                     for trigger in &mut triggers {
                         trigger.create_sql.clear();
-                        trigger.body = rename_sql_column_references(
+                        trigger.body = rename_sql_references(
                             &trigger.body,
                             &tname,
-                            old_c,
+                            Some(old_c),
                             new_c,
                             &tables,
                         );
                         if let Some(condition) = &mut trigger.when_expr {
-                            *condition = rename_sql_column_references(
-                                condition, &tname, old_c, new_c, &tables,
+                            *condition = rename_sql_references(
+                                condition,
+                                &tname,
+                                Some(old_c),
+                                new_c,
+                                &tables,
                             );
                         }
                     }
@@ -24302,6 +24409,9 @@ fn cmd_sqlite3(args: &[String], stdin: &str, cwd: &str, fs: &dyn SafeBashFs) -> 
                         "Error: in prepare, there is already another table or index with this name: {new_t}\n"
                     ));
                     break 'statements;
+                }
+                for sql in views.values_mut() {
+                    *sql = rename_sql_references(sql, &old_t, None, &new_t, &tables);
                 }
                 if let Some(mut tbl) = tables.tables.remove(&old_t) {
                     tbl.create_sql = synthesize_table_create_sql(&old_t, &tbl);
@@ -27267,10 +27377,39 @@ fn resolve_sql_from_table(
     let trimmed = from_clause.trim();
     let upper = trimmed.to_ascii_uppercase();
 
-    // 1. Subquery FROM (SELECT ...) [alias]
-    if trimmed.starts_with('(') {
+    // 1. Parenthesized table group or subquery, with an optional alias.
+    if trimmed.starts_with('(')
+        && split_top_level_sql_cmp(&upper, " JOIN ").is_none()
+        && split_top_level_sql_cmp(&upper, ",").is_none()
+    {
         if let Some(close) = find_matching_paren(trimmed) {
             let inner_sql = trimmed[1..close].trim();
+            let first_token = sql_identifier_tokens(inner_sql).into_iter().next();
+            let is_query = first_token.is_some_and(|(start, end, _)| {
+                ["SELECT", "WITH", "VALUES"]
+                    .iter()
+                    .any(|keyword| inner_sql[start..end].eq_ignore_ascii_case(keyword))
+            });
+            if !is_query {
+                let Some(mut table) = resolve_sql_from_table(inner_sql, tables, views)? else {
+                    return Ok(None);
+                };
+                let alias_tokens = sql_identifier_tokens(trimmed[close + 1..].trim());
+                let alias = alias_tokens.first().and_then(|token| {
+                    if token.2.eq_ignore_ascii_case("AS") {
+                        alias_tokens.get(1)
+                    } else {
+                        Some(token)
+                    }
+                });
+                if let Some((_, _, alias)) = alias {
+                    for column in &mut table.columns {
+                        let name = column.rsplit('.').next().unwrap_or(column);
+                        *column = format!("{alias}.{name}");
+                    }
+                }
+                return Ok(Some(table));
+            }
             if inner_sql.to_ascii_uppercase().starts_with("VALUES") {
                 let vals_body = inner_sql[6..].trim();
                 let mut rows: Vec<Vec<String>> = Vec::new();
@@ -27541,8 +27680,8 @@ fn resolve_sql_from_table(
         while scan_i < upper.len() {
             let mut best: Option<(usize, usize, bool, bool)> = None;
             for (kw, preserve_left, preserve_right) in kw_specs {
-                if let Some(rel) = upper[scan_i..].find(kw) {
-                    let pos = scan_i + rel;
+                if let Some((before, _)) = split_top_level_sql_cmp(&upper[scan_i..], kw) {
+                    let pos = scan_i + before.len();
                     if best.is_none_or(|(bp, _, _, _)| pos < bp) {
                         best = Some((pos, kw.len(), preserve_left, preserve_right));
                     }
@@ -27584,19 +27723,22 @@ fn resolve_sql_from_table(
                 let seg = trimmed[j_pos + j_klen..seg_end].trim();
                 let seg_up = seg.to_ascii_uppercase();
                 let mut using_cols = Vec::new();
-                let (tbl_part, mut on_cond_owned) = if let Some(on_p) = seg_up.find(" ON ") {
-                    (seg[..on_p].trim(), Some(seg[on_p + 4..].trim().to_string()))
-                } else if let Some(us_p) = seg_up.find(" USING") {
-                    using_cols = split_top_level_comma(
-                        seg[us_p + 6..]
-                            .trim()
-                            .trim_start_matches('(')
-                            .trim_end_matches(')'),
-                    );
-                    (seg[..us_p].trim(), None)
-                } else {
-                    (seg, None)
-                };
+                let (tbl_part, mut on_cond_owned) =
+                    if let Some((before, _)) = split_top_level_sql_cmp(&seg_up, " ON ") {
+                        let on_p = before.len();
+                        (seg[..on_p].trim(), Some(seg[on_p + 4..].trim().to_string()))
+                    } else if let Some((before, _)) = split_top_level_sql_cmp(&seg_up, " USING") {
+                        let us_p = before.len();
+                        using_cols = split_top_level_comma(
+                            seg[us_p + 6..]
+                                .trim()
+                                .trim_start_matches('(')
+                                .trim_end_matches(')'),
+                        );
+                        (seg[..us_p].trim(), None)
+                    } else {
+                        (seg, None)
+                    };
                 let mut right_tbl = resolve_sql_from_table(tbl_part, tables, views)?
                     .ok_or_else(|| "Error: no such table\n".to_string())?;
                 let right_tname = tbl_part

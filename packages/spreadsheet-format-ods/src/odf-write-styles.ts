@@ -87,7 +87,9 @@ export async function createOdfStyles(xml: ReturnType<typeof createOdfXml>, exte
         let n = 1; while (tokens[i+1]?.text.toLowerCase() === field && !tokens[i+1]?.literal) { i++; n++; }
         const minute = field === "m" && (kind === "time" || tokens.slice(0,i).some(t => !t.literal && t.text.toLowerCase() === "h") && tokens.slice(i+1).some(t => !t.literal && t.text.toLowerCase() === "s"));
         const tag = field === "y" ? "year" : field === "d" ? n > 2 ? "day-of-week" : "day" : field === "m" ? minute ? "minutes" : "month" : field === "h" ? "hours" : field === "s" ? "seconds" : undefined;
-        if (tag) body += e("number:" + tag, { "number:style": n > 1 ? "long" : "short", "number:textual": field === "m" && !minute && n > 2 ? "true" : undefined });
+        const textualMonth = tag === "month" && n > 2;
+        const long = tag === "year" || tag === "day-of-week" || textualMonth ? n > 3 : n > 1;
+        if (tag) body += e("number:" + tag, { "number:style": long ? "long" : "short", "number:textual": textualMonth ? "true" : undefined });
         else body += e("number:text", {}, xml.escape(token.text.repeat(n)));
       }
       return { kind, xml: e("number:" + kind + "-style", { "style:name": name, "number:truncate-on-overflow": elapsed ? "false" : undefined }, body) };

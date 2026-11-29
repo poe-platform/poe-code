@@ -14,6 +14,7 @@ mod sqlite_add_column;
 mod sqlite_dot;
 mod sqlite_implicit_indexes;
 mod sqlite_rename;
+mod sqlite_width;
 #[cfg(test)]
 mod sqlite_trigger_tests;
 #[cfg(test)]
@@ -27551,7 +27552,7 @@ fn format_sql_result_rows(
         let mut out = String::new();
         let width = headers
             .iter()
-            .map(|h| h.chars().count())
+            .map(|h| h.len())
             .max()
             .unwrap_or(5)
             .max(5);
@@ -27561,7 +27562,7 @@ fn format_sql_result_rows(
             }
             for (h, v) in headers.iter().zip(vals.iter()) {
                 let dv = display_cell(v, nullvalue);
-                let pad = width.saturating_sub(h.chars().count());
+                let pad = width.saturating_sub(h.len());
                 out.push_str(&" ".repeat(pad));
                 out.push_str(h);
                 out.push_str(" = ");
@@ -27582,13 +27583,13 @@ fn format_sql_result_rows(
             {
                 ew.unsigned_abs()
             } else {
-                let mut max_w = headers[col].chars().count().max(1);
+                let mut max_w = sqlite_width::display_width(&headers[col]).max(1);
                 for r in rows {
                     let cell = r
                         .get(col)
                         .map(|s| display_cell(s, nullvalue))
                         .unwrap_or_else(|| nullvalue.into());
-                    max_w = max_w.max(cell.chars().count());
+                    max_w = max_w.max(sqlite_width::display_width(&cell));
                 }
                 max_w
             };
@@ -27630,7 +27631,7 @@ fn format_sql_result_rows(
                 } else {
                     display_cell(raw_v, nullvalue)
                 };
-                let len = cell.chars().count();
+                let len = sqlite_width::display_width(&cell);
                 let w = col_widths.get(col).copied().unwrap_or(0);
                 let padding = w.saturating_sub(len);
                 let left = if is_header && framed {

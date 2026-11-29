@@ -1,6 +1,8 @@
 import {JsonText, toSqlString, type QueryResultSet, type SqlValue} from './engine.js';
 import {sqlQuoteParts} from './stream-output.js';
 import {formatReal} from './real-output.js';
+import {sqliteDisplayWidth} from './display-width.js';
+import {shellValueByteLength} from 'safe-bash-contracts/value';
 
 // SQLite's keyword list: https://www.sqlite.org/lang_keywords.html
 const sqlKeywords = new Set((
@@ -151,11 +153,11 @@ export function* formatQueryParts({columns, rows}: QueryResultSet, state: QueryO
   }
   if (mode === 'line') {
     let width = 5;
-    for (const column of columns) width = Math.max(width, column.length);
+    for (const column of columns) width = Math.max(width, shellValueByteLength(column));
     for (let row = 0; row < rows.length; row++) {
       if (row) yield '\n';
       for (let col = 0; col < columns.length; col++) {
-        yield* repeat(' ', width - columns[col]!.length); yield* textParts(columns[col]!); yield ' = ';
+        yield* repeat(' ', width - shellValueByteLength(columns[col]!)); yield* textParts(columns[col]!); yield ' = ';
         yield* cellParts(rows[row]![col] ?? null, state.nullValue); yield '\n';
       }
     }
@@ -171,7 +173,7 @@ export function* formatQueryParts({columns, rows}: QueryResultSet, state: QueryO
         let length = 0, lines = 0;
         for (const part of cellSegments(value, state.nullValue)) {
           if (part === null) { width = Math.max(width, length); length = 0; lines++; }
-          else { length += part.length; }
+          else { length += sqliteDisplayWidth(part); }
           if (lines > 1 || (lines > 0 && length > 0)) multiline = true;
           yield '';
         }
@@ -198,7 +200,7 @@ export function* formatQueryParts({columns, rows}: QueryResultSet, state: QueryO
           const cell = cells[col]!;
           let length = 0;
           for (let part = cell.lengths.next(); !part.done && part.value !== null; part = cell.lengths.next()) {
-            length += part.value.length;
+            length += sqliteDisplayWidth(part.value);
             yield '';
           }
           const padding = Math.max(0, (widths[col] ?? 0) - length);

@@ -62,7 +62,7 @@ it("lists inline images with Poppler's object field and embedded size", async ()
   const draw = "q 8 0 0 5 2 1 cm BI /W 2 /H 1 /BPC 8 /CS /RGB ID abcdef EI Q";
   dictSet(page.pageDict,"Contents",doc.cos.allocateObject(cosStream(new TextEncoder().encode(draw))));
   const {stdout} = await compareCommand(doc.save(),["-list"]);
-  expect(stdout.split("\n")[2]).toBe("   1     0 image       2     1  rgb     3   8  image  no   [inline]      18    14    0B 0.0%");
+  expect(stdout.split("\n")[2]).toBe("   1     0 image       2     1  rgb     3   8  image  no   [inline]      18    14    6B 100%");
 });
 
 it("lists effective PPI with Poppler precision and ties to even", async () => {

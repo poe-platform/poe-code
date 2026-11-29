@@ -218,9 +218,8 @@ type ImageListing = Omit<import("@poe-code/pdf-ast").PdfExtractedImage, "bitmap"
 function formatImageRow(img: ImageListing, idx: number): string {
         const objField = img.inline ? "[inline]  " : !img.objectId ? "[none]    "
             : ` ${String(img.objectId.objNum).padStart(6)} ${String(img.objectId.genNum).padStart(2)}`;
-        const embeddedSize = img.inline ? 0 : img.byteLength;
-        const sizeStr = formatPopplerSize(embeddedSize).padStart(5);
-        const ratioStr = formatPopplerRatio(embeddedSize, img.width, img.height, img.components, img.bitsPerComponent).padStart(4);
+        const sizeStr = formatPopplerSize(img.byteLength).padStart(5);
+        const ratioStr = formatPopplerRatio(img.byteLength, img.width, img.height, img.components, img.bitsPerComponent).padStart(4);
         const interpStr = (img.interpolate ? "yes" : "no").padEnd(3);
         const color = img.colorSpaceLabel ?? img.colorSpace;
         const colorCol = (color === "cal-rgb" ? "rgb" : color === "cal-gray" ? "gray" : color).padEnd(5);
@@ -428,11 +427,27 @@ export async function executePdfimages(context: CommandContext, options: Pdfimag
           const resolve = async (key: string, alias?: string) => (await doc.lookup(dictGet(occurrence.dict, key) ?? (alias ? dictGet(occurrence.dict, alias) : undefined)))?.value;
           const mask = await resolve("ImageMask", "IM"), interpolate = await resolve("Interpolate", "I");
           const [a,b,c,d] = occurrence.matrix;
+          const filter = await resolve("Filter", "F"), parms = await resolve("DecodeParms", "DP");
+          const onlyFilter = filter?.kind === "array" && filter.items.length === 1 ? (await doc.lookup(filter.items[0]))?.value : filter;
+          let byteLength = occurrence.byteLength;
+          if (selection.listOnly && occurrence.inline && onlyFilter?.kind === "name" && (onlyFilter.decoded === "AHx" || onlyFilter.decoded === "ASCIIHexDecode")) {
+            // Match the buffered path: stop when the pixel rows have enough hex digits.
+            let digits = 2 * decoded.height * Math.ceil(decoded.width * decoded.color.components * decoded.bitsPerComponent / 8);
+            byteLength = 0;
+            scan: for await (const chunk of occurrence.contents({ raw: true })) {
+              signal.throwIfAborted();
+              for (const byte of chunk) {
+                if (digits <= 0) break scan;
+                byteLength++;
+                if (byte === 62) break scan;
+                if ((byte >= 48 && byte <= 57) || (byte >= 65 && byte <= 70) || (byte >= 97 && byte <= 102)) digits--;
+              }
+            }
+          }
           const metadata: ImageListing = { pageNumber: occurrence.pageNumber, imageIndex: idx, type: occurrence.softMaskOf ? "smask" : mask?.kind === "boolean" && mask.value ? "stencil" : "image", objectId: ref ? { objNum: ref.objectNumber, genNum: ref.generationNumber } : undefined,
             inline: occurrence.inline, width: decoded.width, height: decoded.height, colorSpace: decoded.color.colorSpace, colorSpaceLabel: mask?.kind === "boolean" && mask.value ? "-" : decoded.color.colorSpaceLabel ?? decoded.color.colorSpace,
             components: decoded.color.components, bitsPerComponent: decoded.bitsPerComponent, encoding: decoded.encoding, interpolate: interpolate?.kind === "boolean" && interpolate.value,
-            xPpi: decoded.width * 72 / Math.sqrt(a*a + b*b), yPpi: decoded.height * 72 / Math.sqrt(c*c + d*d), byteLength: occurrence.byteLength };
-          const filter = await resolve("Filter", "F"), parms = await resolve("DecodeParms", "DP");
+            xPpi: decoded.width * 72 / Math.sqrt(a*a + b*b), yPpi: decoded.height * 72 / Math.sqrt(c*c + d*d), byteLength };
           let parameter = parms;
           if (parms?.kind === "array") {
             const filters = filter?.kind === "array" ? filter.items : filter ? [filter] : [];

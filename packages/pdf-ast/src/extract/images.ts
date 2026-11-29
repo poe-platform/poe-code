@@ -1333,6 +1333,18 @@ export function* extractDocumentImagesSteps(doc: ParsedCosDocument, options: {
                         const { xPpi, yPpi } = computePpiFromCtm(width, height, currentCtm());
                         const encodedBytes = encoding === "image" ? undefined
                             : (yield* extractRawJpegFromStreamSteps(doc, { kind: "stream", dict, rawBytes: node.data }, filters));
+                        let byteLength = node.data.byteLength;
+                        if (filters.length === 1 && (filters[0] === "AHx" || filters[0] === "ASCIIHexDecode")) {
+                            // Poppler reads only enough hex digits for the pixel rows, not the trailing >.
+                            let digits = 2 * height * Math.ceil(width * csInfo.components * bitsPerComponent / 8);
+                            byteLength = 0;
+                            while (byteLength < node.data.length && digits > 0) {
+                                if (++work % 4096 === 0) { options.signal?.throwIfAborted(); yield; }
+                                const byte = node.data[byteLength++]!;
+                                if (byte === 62) break;
+                                if ((byte >= 48 && byte <= 57) || (byte >= 65 && byte <= 70) || (byte >= 97 && byte <= 102)) digits--;
+                            }
+                        }
                         extracted.push({
                             pageNumber,
                             imageIndex: imageIndex++,
@@ -1349,7 +1361,7 @@ export function* extractDocumentImagesSteps(doc: ParsedCosDocument, options: {
                             interpolate,
                             xPpi,
                             yPpi,
-                            byteLength: node.data.byteLength,
+                            byteLength,
                             bitmap: { width, height, data: rgba },
                             ...(encoding === "ccitt" ? { ccittParams: faxParams(codecParams(dict, filters, encoding)) } : {}),
                             ...(encoding === "jpeg" ? { rawJpegBytes: encodedBytes } : {}),

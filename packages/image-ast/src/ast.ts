@@ -84,6 +84,7 @@ export interface RgbaImage {
   readonly icoPages?: readonly RgbaImage[];
   readonly psdLayers?: readonly RgbaImage[];
   readonly tiffPages?: readonly RgbaImage[];
+  readonly pdfPages?: readonly RgbaImage[];
   readonly pngPalette?: { readonly bytes: Uint8Array; readonly depth: number; readonly transparency?: Uint8Array };
   readonly pngIndices?: Uint8Array;
   readonly isPalette?: boolean;

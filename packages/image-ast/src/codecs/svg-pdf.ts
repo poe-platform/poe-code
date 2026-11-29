@@ -94,19 +94,21 @@ export function decodePdfImage(
 
 export function encodePdfImage(img: RgbaImage): Uint8Array {
   const doc = PdfDocument.create();
-  const pngBytes = encodePngImage(img);
-  const embedded = doc.embedPng(pngBytes);
-  const { resolution, density } = img;
-  const scale = resolution?.unit === "cm" ? 2.54 : resolution?.unit === "meter" ? 0.0254 : 1;
-  const x = (resolution?.x ?? density) * scale, y = (resolution?.y ?? density) * scale;
-  const width = img.width * 72 / (x > 0 ? x : 72), height = img.height * 72 / (y > 0 ? y : 72);
-  const page = doc.addPage([width, height]);
-  page.drawImage(embedded, {
-    x: 0,
-    y: 0,
-    width,
-    height
-  });
+  for (const image of img.pdfPages ?? [img]) {
+    const pngBytes = encodePngImage(image);
+    const embedded = doc.embedPng(pngBytes);
+    const { resolution, density } = image;
+    const scale = resolution?.unit === "cm" ? 2.54 : resolution?.unit === "meter" ? 0.0254 : 1;
+    const x = (resolution?.x ?? density) * scale, y = (resolution?.y ?? density) * scale;
+    const width = image.width * 72 / (x > 0 ? x : 72), height = image.height * 72 / (y > 0 ? y : 72);
+    const page = doc.addPage([width, height]);
+    page.drawImage(embedded, {
+      x: 0,
+      y: 0,
+      width,
+      height
+    });
+  }
   return doc.save();
 }
 

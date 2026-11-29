@@ -1042,27 +1042,30 @@ function attachFilesToDocument(
 ): void {
   const catalog = doc.cos.resolveDict(doc.cos.rootRef);
   if (!catalog) return;
-  let namesDict = doc.cos.resolveDict(dictGet(catalog, "Names"));
-  if (!namesDict) {
-    namesDict = cosDict({});
-    dictSet(catalog, "Names", doc.cos.allocateObject(namesDict));
-  }
-  let efTree = doc.cos.resolveDict(dictGet(namesDict, "EmbeddedFiles"));
-  if (!efTree) {
-    efTree = cosDict({ Names: cosArray([]) });
-    dictSet(namesDict, "EmbeddedFiles", doc.cos.allocateObject(efTree));
-  }
-  let namesArr = doc.cos.resolveArray(dictGet(efTree, "Names"));
-  if (!namesArr) {
-    namesArr = cosArray([]);
-    dictSet(efTree, "Names", namesArr);
-  }
   const targetPageIdx =
     toPageSpec !== undefined && doc.pageCount > 0
       ? toPageSpec.toLowerCase() === "end"
         ? doc.pageCount - 1
         : Math.max(0, Math.min(doc.pageCount - 1, (Number.parseInt(toPageSpec, 10) || 1) - 1))
       : undefined;
+  let namesArr: ReturnType<typeof cosArray> | undefined;
+  if (targetPageIdx === undefined) {
+    let namesDict = doc.cos.resolveDict(dictGet(catalog, "Names"));
+    if (!namesDict) {
+      namesDict = cosDict({});
+      dictSet(catalog, "Names", doc.cos.allocateObject(namesDict));
+    }
+    let efTree = doc.cos.resolveDict(dictGet(namesDict, "EmbeddedFiles"));
+    if (!efTree) {
+      efTree = cosDict({ Names: cosArray([]) });
+      dictSet(namesDict, "EmbeddedFiles", doc.cos.allocateObject(efTree));
+    }
+    namesArr = doc.cos.resolveArray(dictGet(efTree, "Names"));
+    if (!namesArr) {
+      namesArr = cosArray([]);
+      dictSet(efTree, "Names", namesArr);
+    }
+  }
 
   for (const fp of [...filePaths].sort(compareAttachmentPaths)) {
     const bytes = files.get(fp);
@@ -1082,7 +1085,7 @@ function attachFilesToDocument(
         EF: cosDict({ F: efStreamRef }),
       })
     );
-    namesArr.items.push(cosString(baseName), filespecRef);
+    namesArr?.items.push(cosString(baseName), filespecRef);
 
     if (targetPageIdx !== undefined) {
       const pageDict = doc.getPage(targetPageIdx).pageDict;

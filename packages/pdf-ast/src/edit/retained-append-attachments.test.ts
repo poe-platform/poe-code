@@ -36,6 +36,11 @@ it.each(["success", "producer", "write", "cancel"])("appends reused payload chun
       edited = await result; const chunks = []; for await (const bytes of saveRetainedDocumentChunks(edited.document, storage)) chunks.push(bytes);
       const loaded = PdfDocument.load(new Uint8Array(Buffer.concat(chunks)));
       const embeddedObjects = [...loaded.cos.objects.values()].filter(object => object.value.kind === "stream" && dictGet(object.value.dict, "Type")?.kind === "name" && (dictGet(object.value.dict, "Type") as { decoded: string }).decoded === "EmbeddedFile");
+      const root = loaded.cos.resolveDict(loaded.cos.rootRef)!;
+      const names = loaded.cos.resolveDict(dictGet(root, "Names"))!;
+      const tree = loaded.cos.resolveDict(dictGet(names, "EmbeddedFiles"))!;
+      expect(loaded.cos.resolveArray(dictGet(tree, "Names"))!.items).toHaveLength(2);
+      expect(loaded.cos.resolveArray(dictGet(loaded.getPage(0).pageDict, "Annots"))!.items).toHaveLength(1);
       expect(embeddedObjects.length).toBe(2); const embedded = embeddedObjects.at(-1)!;
       if (embedded.value.kind !== "stream") throw new Error("missing attachment");
       const bytes = loaded.cos.decodeStream(embedded.value); expect(bytes.length).toBe(256 * 1024);

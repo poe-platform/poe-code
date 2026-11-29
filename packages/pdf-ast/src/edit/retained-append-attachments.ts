@@ -11,7 +11,7 @@ export interface RetainedAppendAttachment {
 }
 
 /** Append compressed attachments, preserving existing name-tree structure and
- * duplicate names. Optionally add PushPin annotations to a zero-based page. */
+ * duplicate names. A page index attaches files only as PushPin page annotations. */
 export async function appendRetainedAttachments(document: PdfRetainedDocument, target: PdfMutableObjectStore, storage: PdfIndexStorage,
   attachments: AsyncIterable<RetainedAppendAttachment>, options: { pageIndex?: number; signal?: AbortSignal } = {}): Promise<void> {
   const signal = options.signal ?? new AbortController().signal, appended = new PdfMutableObjectStore(storage, { signal });
@@ -21,23 +21,27 @@ export async function appendRetainedAttachments(document: PdfRetainedDocument, t
   try {
     const root = await resolve(document.crossReference.rootRef); if (root?.value.kind !== "dict" || !root.reference) return;
     let owner = root;
-    let names = await resolve(dictGet(root.value, "Names"));
-    if (names?.value.kind !== "dict") {
-      const value = cosDict({}), reference = await target.allocate(value); names = { value, reference };
-      dictSet(root.value, "Names", reference); await save(root.reference, root.value);
+    let existing: Awaited<ReturnType<typeof resolve>>;
+    const namesMarker = cosArray([]);
+    if (options.pageIndex === undefined) {
+      let names = await resolve(dictGet(root.value, "Names"));
+      if (names?.value.kind !== "dict") {
+        const value = cosDict({}), reference = await target.allocate(value); names = { value, reference };
+        dictSet(root.value, "Names", reference); await save(root.reference, root.value);
+      }
+      if (names.value.kind !== "dict") throw new Error("Invalid attachment names");
+      if (names.reference) owner = names;
+      let tree = await resolve(dictGet(names.value, "EmbeddedFiles"));
+      if (tree?.value.kind !== "dict") {
+        const value = cosDict({ Names: cosArray([]) }), reference = await target.allocate(value); tree = { value, reference };
+        dictSet(names.value, "EmbeddedFiles", reference); await save(owner.reference!, owner.value);
+      }
+      if (tree.value.kind !== "dict") throw new Error("Invalid attachment tree");
+      if (tree.reference) owner = tree;
+      existing = await resolve(dictGet(tree.value, "Names"));
+      if (existing?.value.kind === "array" && existing.reference) owner = { value: namesMarker, reference: existing.reference };
+      else dictSet(tree.value, "Names", namesMarker);
     }
-    if (names.value.kind !== "dict") throw new Error("Invalid attachment names");
-    if (names.reference) owner = names;
-    let tree = await resolve(dictGet(names.value, "EmbeddedFiles"));
-    if (tree?.value.kind !== "dict") {
-      const value = cosDict({ Names: cosArray([]) }), reference = await target.allocate(value); tree = { value, reference };
-      dictSet(names.value, "EmbeddedFiles", reference); await save(owner.reference!, owner.value);
-    }
-    if (tree.value.kind !== "dict") throw new Error("Invalid attachment tree");
-    if (tree.reference) owner = tree;
-    const existing = await resolve(dictGet(tree.value, "Names")), namesMarker = cosArray([]);
-    if (existing?.value.kind === "array" && existing.reference) owner = { value: namesMarker, reference: existing.reference };
-    else dictSet(tree.value, "Names", namesMarker);
     let pageOwner: typeof owner | undefined, previousAnnots: PdfCosNode | undefined;
     const annotsMarker = cosArray([]);
     if (options.pageIndex !== undefined) for await (const page of document.pages()) {
@@ -84,7 +88,7 @@ export async function appendRetainedAttachments(document: PdfRetainedDocument, t
         yield encoder.encode("[ "); for (const item of node.items) { yield* serialized(item); yield encoder.encode(" "); } yield encoder.encode("]");
       } else yield* serializeCosNodeChunks(node, { signal });
     }
-    for (const edited of [owner, ...(pageOwner && count ? [pageOwner] : [])]) {
+    for (const edited of [...(options.pageIndex === undefined ? [owner] : []), ...(pageOwner && count ? [pageOwner] : [])]) {
       let length = 0; for await (const bytes of serialized(edited.value)) length += bytes.length;
       await target.setSerializedValue({ objectNumber: edited.reference!.objectNumber, generationNumber: edited.reference!.generationNumber, body: { length, chunks: serialized(edited.value) } });
     }

@@ -111,7 +111,8 @@ object returns `false`, and later allocation does not reuse deleted identities.
 `editRetainedDocument(input, storage, { appendAttachments })` accepts an async
 sequence of `{ filename, chunks }` attachments. Payloads are compressed through
 caller storage; existing name-tree structure and duplicate names are preserved.
-Set `attachmentPageIndex` to add PushPin annotations to a zero-based page.
+Set `attachmentPageIndex` to attach files only as PushPin annotations to a zero-based
+page, leaving document-level attachments unchanged.
 
 `editRetainedDocument(input, storage, { generateAppearances: true })` regenerates
 form appearances using caller-backed traversal and streamed text operators. It

@@ -56,3 +56,27 @@ it.each(["api", "command"])("sorts embedded file keys by PDF string bytes throug
   expect((await runPdftkCli(["out.pdf", "unpack_files"], unpacked)).exitCode).toBe(0);
   for (const path of paths) expect(unpacked.get(path.slice(path.lastIndexOf("/") + 1))).toEqual(files.get(path));
 });
+
+it.each([undefined, "2", "end"])("keeps attachment scope exclusive for to_page %s", async page => {
+  const doc = PdfDocument.create(); doc.addPage(); doc.addPage();
+  const files = new Map([["in.pdf", doc.save()], ["note.txt", new TextEncoder().encode("a note\n")]]);
+  const result = await runPdftkCli(["in.pdf", "attach_files", "note.txt", ...(page ? ["to_page", page] : []), "output", "out.pdf"], files);
+  expect(result.exitCode).toBe(0);
+  const output = PdfDocument.load(files.get("out.pdf")!);
+  const root = output.cos.resolveDict(output.cos.rootRef)!;
+  const names = output.cos.resolveDict(dictGet(root, "Names"));
+  const tree = names && output.cos.resolveDict(dictGet(names, "EmbeddedFiles"));
+  if (page) {
+    expect(tree).toBeUndefined();
+    expect(dictGet(output.getPage(0).pageDict, "Annots")).toBeUndefined();
+    const annots = output.cos.resolveArray(dictGet(output.getPage(1).pageDict, "Annots"))!;
+    expect(annots.items).toHaveLength(1);
+    const annot = output.cos.resolveDict(annots.items[0])!;
+    expect(dictGet(annot, "Subtype")).toMatchObject({ kind: "name", decoded: "FileAttachment" });
+  } else {
+    expect(output.cos.resolveArray(dictGet(tree!, "Names"))!.items).toHaveLength(2);
+    for (const index of [0, 1]) expect(dictGet(output.getPage(index).pageDict, "Annots")).toBeUndefined();
+  }
+  expect((await runPdftkCli(["out.pdf", "unpack_files", "output", "unpacked"], files)).exitCode).toBe(0);
+  expect(files.get("unpacked/note.txt")).toEqual(files.get("note.txt"));
+});

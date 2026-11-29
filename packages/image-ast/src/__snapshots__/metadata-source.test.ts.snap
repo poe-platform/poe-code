@@ -13,6 +13,7 @@ exports[`preserves PNG metadata 1/0/false 1`] = `
   "isPalette": true,
   "isProgressive": true,
   "orientation": 6,
+  "paletteSize": 2,
   "properties": {
     "png:IHDR.bit-depth-orig": "1",
     "png:IHDR.bit_depth": "1",
@@ -48,6 +49,7 @@ exports[`preserves PNG metadata 1/0/true 1`] = `
   "isPalette": true,
   "isProgressive": true,
   "orientation": 6,
+  "paletteSize": 2,
   "properties": {
     "png:IHDR.bit-depth-orig": "1",
     "png:IHDR.bit_depth": "1",
@@ -145,6 +147,7 @@ exports[`preserves PNG metadata 1/3/false 1`] = `
   "isPalette": true,
   "isProgressive": true,
   "orientation": 6,
+  "paletteSize": 1,
   "properties": {
     "png:IHDR.bit-depth-orig": "1",
     "png:IHDR.bit_depth": "1",
@@ -181,6 +184,7 @@ exports[`preserves PNG metadata 1/3/true 1`] = `
   "isPalette": true,
   "isProgressive": true,
   "orientation": 6,
+  "paletteSize": 1,
   "properties": {
     "png:IHDR.bit-depth-orig": "1",
     "png:IHDR.bit_depth": "1",
@@ -344,6 +348,7 @@ exports[`preserves PNG metadata 2/0/false 1`] = `
   "isPalette": true,
   "isProgressive": false,
   "orientation": 6,
+  "paletteSize": 4,
   "properties": {
     "png:IHDR.bit-depth-orig": "2",
     "png:IHDR.bit_depth": "2",
@@ -379,6 +384,7 @@ exports[`preserves PNG metadata 2/0/true 1`] = `
   "isPalette": true,
   "isProgressive": false,
   "orientation": 6,
+  "paletteSize": 4,
   "properties": {
     "png:IHDR.bit-depth-orig": "2",
     "png:IHDR.bit_depth": "2",
@@ -476,6 +482,7 @@ exports[`preserves PNG metadata 2/3/false 1`] = `
   "isPalette": true,
   "isProgressive": false,
   "orientation": 6,
+  "paletteSize": 1,
   "properties": {
     "png:IHDR.bit-depth-orig": "2",
     "png:IHDR.bit_depth": "2",
@@ -512,6 +519,7 @@ exports[`preserves PNG metadata 2/3/true 1`] = `
   "isPalette": true,
   "isProgressive": false,
   "orientation": 6,
+  "paletteSize": 1,
   "properties": {
     "png:IHDR.bit-depth-orig": "2",
     "png:IHDR.bit_depth": "2",
@@ -675,6 +683,7 @@ exports[`preserves PNG metadata 4/0/false 1`] = `
   "isPalette": true,
   "isProgressive": false,
   "orientation": 6,
+  "paletteSize": 16,
   "properties": {
     "png:IHDR.bit-depth-orig": "4",
     "png:IHDR.bit_depth": "4",
@@ -710,6 +719,7 @@ exports[`preserves PNG metadata 4/0/true 1`] = `
   "isPalette": true,
   "isProgressive": false,
   "orientation": 6,
+  "paletteSize": 16,
   "properties": {
     "png:IHDR.bit-depth-orig": "4",
     "png:IHDR.bit_depth": "4",
@@ -807,6 +817,7 @@ exports[`preserves PNG metadata 4/3/false 1`] = `
   "isPalette": true,
   "isProgressive": false,
   "orientation": 6,
+  "paletteSize": 1,
   "properties": {
     "png:IHDR.bit-depth-orig": "4",
     "png:IHDR.bit_depth": "4",
@@ -843,6 +854,7 @@ exports[`preserves PNG metadata 4/3/true 1`] = `
   "isPalette": true,
   "isProgressive": false,
   "orientation": 6,
+  "paletteSize": 1,
   "properties": {
     "png:IHDR.bit-depth-orig": "4",
     "png:IHDR.bit_depth": "4",
@@ -1006,6 +1018,7 @@ exports[`preserves PNG metadata 8/0/false 1`] = `
   "isPalette": true,
   "isProgressive": false,
   "orientation": 6,
+  "paletteSize": 256,
   "properties": {
     "png:IHDR.bit-depth-orig": "8",
     "png:IHDR.bit_depth": "8",
@@ -1041,6 +1054,7 @@ exports[`preserves PNG metadata 8/0/true 1`] = `
   "isPalette": true,
   "isProgressive": false,
   "orientation": 6,
+  "paletteSize": 256,
   "properties": {
     "png:IHDR.bit-depth-orig": "8",
     "png:IHDR.bit_depth": "8",
@@ -1138,6 +1152,7 @@ exports[`preserves PNG metadata 8/3/false 1`] = `
   "isPalette": true,
   "isProgressive": false,
   "orientation": 6,
+  "paletteSize": 1,
   "properties": {
     "png:IHDR.bit-depth-orig": "8",
     "png:IHDR.bit_depth": "8",
@@ -1174,6 +1189,7 @@ exports[`preserves PNG metadata 8/3/true 1`] = `
   "isPalette": true,
   "isProgressive": false,
   "orientation": 6,
+  "paletteSize": 1,
   "properties": {
     "png:IHDR.bit-depth-orig": "8",
     "png:IHDR.bit_depth": "8",
@@ -1467,6 +1483,7 @@ exports[`preserves PNG metadata 16/3/false 1`] = `
   "isPalette": true,
   "isProgressive": false,
   "orientation": 6,
+  "paletteSize": 1,
   "properties": {
     "png:IHDR.bit-depth-orig": "16",
     "png:IHDR.bit_depth": "16",
@@ -1503,6 +1520,7 @@ exports[`preserves PNG metadata 16/3/true 1`] = `
   "isPalette": true,
   "isProgressive": false,
   "orientation": 6,
+  "paletteSize": 1,
   "properties": {
     "png:IHDR.bit-depth-orig": "16",
     "png:IHDR.bit_depth": "16",

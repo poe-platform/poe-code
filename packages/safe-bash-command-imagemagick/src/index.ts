@@ -9761,7 +9761,7 @@ function* runIdentifyCliSteps(argv: readonly string[], files: Map<string, Uint8A
             const inputOptions = { coalesce: false, ...(pageIdx !== undefined && !rawInput ? { page: pageIdx } : {}) };
             if(inspected&&"error" in inspected)throw inspected.error;
             const size = inlineImage ? 0 : inspected?.size??byteLength!;
-            let meta = inlineImage??inspected?.metadata??readImageMetadata(bytes!, inputOptions);
+            let meta: ImageMetadata = inlineImage??inspected?.metadata??readImageMetadata(bytes!, inputOptions);
             if (!inspected && pageIdx && ["pbm", "pgm", "ppm", "pam"].includes(meta.format))
                 meta = { ...meta, format: readImageMetadata(bytes!, { page: 0 }).format };
             if (inlineGeom !== undefined && (!inspected || inspected.bytes)) {
@@ -9780,7 +9780,7 @@ function* runIdentifyCliSteps(argv: readonly string[], files: Map<string, Uint8A
             }
             const encoded=inspected?.bytes??bytes;
             const bitDepth = meta.depth === "ushort" ? "16" : meta.depth === "bit" ? "1" : "8";
-            const spaceLabel = meta.space === "b-w" ? "Gray" : meta.space === "cmyk" ? "CMYK" : "sRGB";
+            const spaceLabel = meta.space === "b-w" || meta.space === "grey16" ? "Gray" : meta.space === "cmyk" ? "CMYK" : "sRGB";
             if (customFormat !== undefined) {
                 formattedParts.push(inspected?.formatted??(yield* formatMagickPropertyStringSteps(customFormat, meta, () => {
                     const image = inlineImage ?? decodeImage(encoded!, inputOptions);
@@ -9856,7 +9856,10 @@ function* runIdentifyCliSteps(argv: readonly string[], files: Map<string, Uint8A
                 }
             }
             else {
-                outParts.push(`${inPath} ${meta.format.toUpperCase()} ${meta.width}x${meta.height} ${meta.width}x${meta.height}+0+0 ${bitDepth}-bit ${spaceLabel} ${size}B 0.000u 0:00.000\n`);
+                const summaryDepth = meta.format === "png" && meta.depth === "bit" ? "8" : bitDepth;
+                const type = spaceLabel === "Gray" ? `${summaryDepth === "1" ? "Bilevel" : "Grayscale"} ` : "";
+                const colors = meta.paletteSize ? ` ${meta.paletteSize}c` : "";
+                outParts.push(`${inPath} ${meta.format.toUpperCase()} ${meta.width}x${meta.height} ${meta.width}x${meta.height}+0+0 ${summaryDepth}-bit ${type}${spaceLabel}${colors} ${size}B 0.000u 0:00.000\n`);
             }
             if (!quiet && analysis.warnings.length > warningOffset) errParts.push(analysis.warnings.slice(warningOffset));
             if (regardWarnings && analysis.warnings) exitCode = 1;

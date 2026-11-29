@@ -146,6 +146,8 @@ export interface ImageMetadata {
   readonly jpegSamplingFactor?: string;
   readonly quality?: number;
   readonly isPalette?: boolean;
+  /** Number of entries in the input color table, including unused entries. */
+  readonly paletteSize?: number;
   readonly backgroundColor?: RgbaColor;
   readonly format: ImageFormat;
   readonly width: number;

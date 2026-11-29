@@ -5,7 +5,7 @@ export function isGifBytes(bytes:Uint8Array):boolean {
 }
 
 /** Read requests and frame events keep the shared animation scanner independent of storage. */
-export function* gifAnimationSteps(size:number,start:number,page=0):Generator<number|{frame:number;delay:number},{frames:number;loop:number|undefined;isProgressive:boolean;icc?:Uint8Array;gifApplications?:Record<string,Uint8Array>;properties?:Record<string,string>;gifCommentBytes?:Uint8Array;frame?:ImageMetadata["virtualCanvas"]},number|undefined> {
+export function* gifAnimationSteps(size:number,start:number,page=0):Generator<number|{frame:number;delay:number},{frames:number;paletteSize:number;loop:number|undefined;isProgressive:boolean;icc?:Uint8Array;gifApplications?:Record<string,Uint8Array>;properties?:Record<string,string>;gifCommentBytes?:Uint8Array;frame?:ImageMetadata["virtualCanvas"]},number|undefined> {
  const skip=function*(at:number):Generator<number,number,number|undefined>{while(at<size){const length=(yield at++)??0;if(!length)break;at+=length;}return at;};
  const word=function*(at:number):Generator<number,number,number|undefined>{return ((yield at)??0)|(((yield at+1)??0)<<8);};
  const gifApplications: Record<string,Uint8Array> = {};
@@ -13,6 +13,7 @@ export function* gifAnimationSteps(size:number,start:number,page=0):Generator<nu
  let icc:Uint8Array|undefined;
  let frame:ImageMetadata["virtualCanvas"];
  let comments: number[] = [];
+ let paletteSize=(start-13)/3;
  let at=start,pending=0,frames=0,loop:number|undefined,isProgressive=false;
  while(at<size){
   const intro=yield at++;if(intro===59)break;
@@ -57,6 +58,7 @@ export function* gifAnimationSteps(size:number,start:number,page=0):Generator<nu
    const flags=(yield at+8)??0;
    if(frames===page){
     isProgressive=Boolean(flags&64);
+    if(flags&128)paletteSize=1<<((flags&7)+1);
     frame={width,height,x:yield* word(at),y:yield* word(at+2)};
    }
    yield {frame:frames++,delay:pending};
@@ -66,7 +68,7 @@ export function* gifAnimationSteps(size:number,start:number,page=0):Generator<nu
  }
  const gifCommentBytes = new Uint8Array(comments);
  // Without a looping extension, an animation plays exactly once.
- return {frame,...(icc?{icc}:{}),...(Object.keys(gifApplications).length?{gifApplications}:{}),frames,isProgressive,loop:loop ?? (frames>1?1:undefined),...(comments.length?{properties:{comment:new TextDecoder().decode(gifCommentBytes)},gifCommentBytes}:{})};
+ return {frame,paletteSize,...(icc?{icc}:{}),...(Object.keys(gifApplications).length?{gifApplications}:{}),frames,isProgressive,loop:loop ?? (frames>1?1:undefined),...(comments.length?{properties:{comment:new TextDecoder().decode(gifCommentBytes)},gifCommentBytes}:{})};
 }
 
 export function gifMetadataFields(width:number,height:number,size:number,frames:number,loop:number|undefined,options?:Pick<SharpInputOptions,"animated"|"page"|"pages"|"coalesce">,frame?:ImageMetadata["virtualCanvas"]):ImageMetadata {

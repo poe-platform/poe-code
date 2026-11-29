@@ -329,7 +329,7 @@ export function* pngMetadataSteps(size:number):Generator<MetadataRead,ImageMetad
     ...(xmp === undefined ? {} : {xmp}),
     ...(decodeWarnings.length ? {decodeWarnings} : {}),
     format: "png",
-    ...(colorType === 3 || colorType === 0 && bitDepth <= 8 ? {isPalette: true} : {}),
+    ...(colorType === 3 || colorType === 0 && bitDepth <= 8 ? {isPalette: true, paletteSize: colorType === 3 ? palette!.length / 3 : 2 ** bitDepth} : {}),
     width,
     height,
     space,

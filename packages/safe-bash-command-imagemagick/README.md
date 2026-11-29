@@ -2,7 +2,7 @@
 
 Use `magick a.png b.png -metric RMSE -compare -format "%[distortion]" info:` for a numeric image difference. `-metric AE -fuzz 5%` selects a tolerance-aware comparison; replacing `-format "%[distortion]" info:` with `diff.png` writes the difference image. Successful pipeline comparisons return status 0, including when images differ.
 
-Built-in `logo:` (640×480), `wizard:` (480×640), `granite:` (128×128), `rose:` (70×46), and `netscape:` (216×144) use the original ImageMagick images, including their pixels and opacity. Resize, crop, and `tile:` operate on these native images; for example, `magick logo: -resize 50% half.png` produces 320×240 pixels. The bundled assets are copyright ImageMagick Studio LLC and include the ImageMagick License.
+Built-in `logo:` (640×480), `wizard:` (480×640), `granite:` (128×128), `rose:` (70×46), and `netscape:` (216×144) use the original ImageMagick images, including their pixels and opacity. Resize, crop, and `tile:` operate on these native images; for example, `magick logo: -resize 50% half.png` produces 320×240 pixels. In conversion pipelines, size-only `-geometry` values (such as `50%` or `200x200`) resize every current image with the selected filter; values with offsets remain placement settings for compositing. The bundled assets are copyright ImageMagick Studio LLC and include the ImageMagick License.
 
 Buffered canvas generation rejects unsafe dimensions or initial pixel storage above 2 GiB minus one byte before allocating. This includes row padding and any 16-bit or floating-point sample planes. Earlier explicit writes survive a rejected canvas; the final destination is preserved. Filesystem conversions use paged storage and support cancellation; this buffered ceiling is not a total command memory limit.
 

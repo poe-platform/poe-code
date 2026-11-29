@@ -6479,22 +6479,10 @@ function magickResizeOptions(img:Pick<RgbaImage,"width"|"height"|"hasAlpha"|"isP
     else if (g.forceExact) {
         targetW = Math.max(1, Math.round(g.width ?? srcW));
         targetH = Math.max(1, Math.round(g.height ?? srcH));
-        if (g.shrinkOnly) {
-            targetW = Math.min(srcW, targetW);
-            targetH = Math.min(srcH, targetH);
-        }
-        if (g.enlargeOnly) {
-            targetW = Math.max(srcW, targetW);
-            targetH = Math.max(srcH, targetH);
-        }
     }
     else if (g.fillArea) {
         const boxW = Math.round(g.width ?? g.height ?? srcW);
         const boxH = Math.round(g.height ?? g.width ?? srcH);
-        if (g.shrinkOnly && srcW <= boxW && srcH <= boxH)
-            return undefined;
-        if (g.enlargeOnly && srcW >= boxW && srcH >= boxH)
-            return undefined;
         const scale = Math.max(boxW / srcW, boxH / srcH);
         targetW = Math.max(1, Math.round(srcW * scale));
         targetH = Math.max(1, Math.round(srcH * scale));
@@ -6504,34 +6492,33 @@ function magickResizeOptions(img:Pick<RgbaImage,"width"|"height"|"hasAlpha"|"isP
         const boxW = g.width === undefined ? undefined : Math.round(g.width);
         const boxH = g.height === undefined ? undefined : Math.round(g.height);
         if (boxW !== undefined && boxH !== undefined) {
-            if (g.shrinkOnly && srcW <= boxW && srcH <= boxH)
-                return undefined;
-            if (g.enlargeOnly && srcW >= boxW && srcH >= boxH)
-                return undefined;
             const scale = Math.min(boxW / srcW, boxH / srcH);
             targetW = Math.max(1, Math.round(srcW * scale));
             targetH = Math.max(1, Math.round(srcH * scale));
         }
         else if (boxW !== undefined) {
-            if (g.shrinkOnly && srcW <= boxW)
-                return undefined;
-            if (g.enlargeOnly && srcW >= boxW)
-                return undefined;
             const scale = boxW / srcW;
             targetW = Math.max(1, Math.round(boxW));
             targetH = Math.max(1, Math.round(srcH * scale));
         }
         else if (boxH !== undefined) {
-            if (g.shrinkOnly && srcH <= boxH)
-                return undefined;
-            if (g.enlargeOnly && srcH >= boxH)
-                return undefined;
             const scale = boxH / srcH;
             targetW = Math.max(1, Math.round(srcW * scale));
             targetH = Math.max(1, Math.round(boxH));
         }
         else {
             return undefined;
+        }
+    }
+    // Pixel geometry restrictions apply to the fitted dimensions, not the box.
+    if (g.aspectRatio === undefined && areaLimit === undefined && !g.isPercent) {
+        if (g.shrinkOnly) {
+            targetW = Math.min(srcW, targetW);
+            targetH = Math.min(srcH, targetH);
+        }
+        if (g.enlargeOnly) {
+            targetW = Math.max(srcW, targetW);
+            targetH = Math.max(srcH, targetH);
         }
     }
     // Only automatic filtering may skip resampling at unchanged dimensions.
@@ -15324,7 +15311,7 @@ function* evaluatePipelineTokensSteps(tokens: readonly string[], files: Map<stri
                 }
             }
         }
-        else if (t === "-geometry") {
+        else if (t === "-geometry" && parseMagickGeometry(tokens[i + 1] ?? "+0+0").hasOffset) {
             state.geometry = tokens[++i] ?? "+0+0";
         }
         else if (t === "-tile") {
@@ -16210,7 +16197,7 @@ function* evaluatePipelineTokensSteps(tokens: readonly string[], files: Map<stri
                 stack[sceneIdx] = resized!;
             }
         }
-        else if (t === "-resize" || t === "-scale" || t === "-sample" || t === "-thumbnail") {
+        else if (t === "-resize" || t === "-geometry" || t === "-scale" || t === "-sample" || t === "-thumbnail") {
             if (!stack.length) throw new Error(`no images found for operation '${t}'`);
             const geom = tokens[++i] ?? "100%";
             const k = t === "-sample" ? "nearest" : state.kernel;
@@ -20003,7 +19990,7 @@ async function tryConvertFilesResult(argv: readonly string[], input: ConvertFile
             continue;
         }
         if (!operandsOnly && (token === "+adjoin" || token === "-adjoin")) { state.adjoin = token === "-adjoin"; continue; }
-        if (!operandsOnly && token === "-geometry") { state.geometry = tokens[++i] ?? "+0+0"; continue; }
+        if (!operandsOnly && token === "-geometry" && parseMagickGeometry(tokens[i + 1] ?? "+0+0").hasOffset) { state.geometry = tokens[++i] ?? "+0+0"; continue; }
         if (!operandsOnly && token === "+gravity") { state.gravity = undefined; continue; }
         if (!operandsOnly && (token === "-encipher" || token === "-decipher")) {
             const name = tokens[++i];
@@ -20796,7 +20783,7 @@ async function tryConvertFilesResult(argv: readonly string[], input: ConvertFile
                 const virtualCanvas = magickResizeCanvas(image, width, height);
                 return { ...result, isPalette: false, ...(virtualCanvas ? { virtualCanvas } : {}) };
             });
-        } else if (!operandsOnly && ["-resize", "-scale", "-sample", "-thumbnail"].includes(token)) {
+        } else if (!operandsOnly && ["-resize", "-geometry", "-scale", "-sample", "-thumbnail"].includes(token)) {
             let images: StoredImageStack, sceneIdx = 0;
             stackStep(async stack => {
                 if (!stack.length) throw new Error(`no images found for operation '${token}'`);

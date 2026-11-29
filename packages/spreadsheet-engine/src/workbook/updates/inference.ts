@@ -24,6 +24,7 @@ export function inferText(text: string, book: Workbook, format?: string): { valu
   let numeric = trimmed, percent = false;
   const currency = numeric.startsWith("$");
   if (currency) numeric = numeric.slice(1);
+  else if (numeric.startsWith("-$") || numeric.startsWith("+$")) numeric = numeric[0] + numeric.slice(2).trim();
   if (numeric.endsWith("%")) { percent = true; numeric = numeric.slice(0, -1).trim(); }
   if (numeric.includes(",")) {
     const sign = numeric.startsWith("+") || numeric.startsWith("-") ? numeric[0]! : "";

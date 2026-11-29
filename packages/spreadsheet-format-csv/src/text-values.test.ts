@@ -8,6 +8,16 @@ const context: CapabilityContext = { signal: new AbortController().signal, own()
   environment: { env: {}, locale: "C", timezone: "UTC" }, limits: defaultSsconvertLimits };
 const cell = (row: number, value: string, column = 0): Cell => ({ row, column, value: { kind: "string", value } });
 
+it.each([["-$3", -3], ["-$1,250.75", -1250.75], ["+$3", 3], ["($3)", -3]])("imports signed dollars %s", (text, value) => {
+  expect(inferTextColumns([cell(0, text)], book, context, 1)[0]?.value)
+    .toEqual({ kind: "number", value });
+});
+
+it.each(["-$-3", "-$+3", "(-$3)", "-$oops", "'-$3"])("preserves invalid or escaped signed dollars %s", text => {
+  expect(inferTextColumns([cell(0, text)], book, context, 1)[0]?.value)
+    .toEqual({ kind: "string", value: text.startsWith("'") ? text.slice(1) : text });
+});
+
 it.each([
   ["€5", 5, "[$€-2]0"], ["5 €", 5, "[$€-2]0"],
   ["£3", 3, "£0"], ["3 £", 3, "£0"],

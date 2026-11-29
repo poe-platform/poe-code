@@ -7145,15 +7145,16 @@ export class SqliteDatabase {
 
     if (lower === "json_each" || lower === "json_tree") {
       const cols = ["key", "value", "type", "atom", "id", "parent", "fullkey", "path"];
-      if (this.preparing || args[0] === null) return { columns: cols, rows: [] };
+      if (this.preparing || args.length === 0 || args[0] === null) return { columns: cols, rows: [] };
       const rawJson = toSqlString(args[0] ?? "");
       const rootPath = args[1] !== undefined ? toSqlString(args[1]) : "$";
       let parsed: unknown;
       try {
         parsed = parseSqlJson(rawJson);
       } catch {
-        throw new Error("malformed JSON");
+        throw new Error("stepping, malformed JSON");
       }
+      if (args[1] === null) return { columns: cols, rows: [] };
       const target = rootPath === "$" ? parsed : extractByJsonPath(parsed, rootPath);
       const rows: SqlValue[][] = [];
       let idCounter = 1;

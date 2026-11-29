@@ -1,0 +1,170 @@
+[
+  {
+    "args": [
+      "-header",
+      "-quote",
+      ":memory:",
+      "SELECT count(*) FROM json_each();"
+    ],
+    "input": "",
+    "stdout": "'count(*)'\n0\n",
+    "stderr": "",
+    "exitCode": 0
+  },
+  {
+    "args": [
+      "-header",
+      "-quote",
+      ":memory:",
+      "SELECT count(*) FROM json_each(NULL);"
+    ],
+    "input": "",
+    "stdout": "'count(*)'\n0\n",
+    "stderr": "",
+    "exitCode": 0
+  },
+  {
+    "args": [
+      "-header",
+      "-quote",
+      ":memory:",
+      "SELECT count(*) FROM json_each('[1]',NULL);"
+    ],
+    "input": "",
+    "stdout": "'count(*)'\n0\n",
+    "stderr": "",
+    "exitCode": 0
+  },
+  {
+    "args": [
+      "-header",
+      "-quote",
+      ":memory:",
+      "SELECT count(*) FROM json_each('bad',NULL);"
+    ],
+    "input": "",
+    "stdout": "",
+    "stderr": "Error: stepping, malformed JSON\n",
+    "exitCode": 1
+  },
+  {
+    "args": [
+      "-header",
+      "-quote",
+      ":memory:",
+      "SELECT count(*) FROM json_each(NULL,'bad');"
+    ],
+    "input": "",
+    "stdout": "'count(*)'\n0\n",
+    "stderr": "",
+    "exitCode": 0
+  },
+  {
+    "args": [
+      "-header",
+      "-quote",
+      ":memory:",
+      "SELECT count(*) FROM json_each('bad');"
+    ],
+    "input": "",
+    "stdout": "",
+    "stderr": "Error: stepping, malformed JSON\n",
+    "exitCode": 1
+  },
+  {
+    "args": [
+      "-header",
+      "-quote",
+      ":memory:",
+      "SELECT count(*) FROM json_each('[1,2]');"
+    ],
+    "input": "",
+    "stdout": "'count(*)'\n2\n",
+    "stderr": "",
+    "exitCode": 0
+  },
+  {
+    "args": [
+      "-header",
+      "-quote",
+      ":memory:",
+      "SELECT count(*) FROM json_tree();"
+    ],
+    "input": "",
+    "stdout": "'count(*)'\n0\n",
+    "stderr": "",
+    "exitCode": 0
+  },
+  {
+    "args": [
+      "-header",
+      "-quote",
+      ":memory:",
+      "SELECT count(*) FROM json_tree(NULL);"
+    ],
+    "input": "",
+    "stdout": "'count(*)'\n0\n",
+    "stderr": "",
+    "exitCode": 0
+  },
+  {
+    "args": [
+      "-header",
+      "-quote",
+      ":memory:",
+      "SELECT count(*) FROM json_tree('[1]',NULL);"
+    ],
+    "input": "",
+    "stdout": "'count(*)'\n0\n",
+    "stderr": "",
+    "exitCode": 0
+  },
+  {
+    "args": [
+      "-header",
+      "-quote",
+      ":memory:",
+      "SELECT count(*) FROM json_tree('bad',NULL);"
+    ],
+    "input": "",
+    "stdout": "",
+    "stderr": "Error: stepping, malformed JSON\n",
+    "exitCode": 1
+  },
+  {
+    "args": [
+      "-header",
+      "-quote",
+      ":memory:",
+      "SELECT count(*) FROM json_tree(NULL,'bad');"
+    ],
+    "input": "",
+    "stdout": "'count(*)'\n0\n",
+    "stderr": "",
+    "exitCode": 0
+  },
+  {
+    "args": [
+      "-header",
+      "-quote",
+      ":memory:",
+      "SELECT count(*) FROM json_tree('bad');"
+    ],
+    "input": "",
+    "stdout": "",
+    "stderr": "Error: stepping, malformed JSON\n",
+    "exitCode": 1
+  },
+  {
+    "args": [
+      "-header",
+      "-quote",
+      ":memory:",
+      "SELECT count(*) FROM json_tree('[1,2]');"
+    ],
+    "input": "",
+    "stdout": "'count(*)'\n3\n",
+    "stderr": "",
+    "exitCode": 0
+  }
+]

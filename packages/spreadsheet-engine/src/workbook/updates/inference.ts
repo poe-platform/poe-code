@@ -8,8 +8,10 @@ export function inferText(text: string, book: Workbook, format?: string): { valu
   const trimmed = text.trim();
   if (text.toUpperCase() === "TRUE" || text.toUpperCase() === "FALSE")
     return { value: { kind: "boolean", value: text.toUpperCase() === "TRUE" } };
-  const slashDate = trimmed.includes("/");
-  const dateParts = trimmed.split(slashDate ? "/" : "-");
+  const separator = trimmed.includes("T") ? trimmed.indexOf("T") : trimmed.indexOf(" ");
+  const dateText = separator < 0 ? trimmed : trimmed.slice(0, separator);
+  const slashDate = dateText.includes("/");
+  const dateParts = dateText.split(slashDate ? "/" : "-");
   if (slashDate && dateParts.length === 3) dateParts.unshift(dateParts.pop()!);
   if (dateParts.length === 3 && dateParts[0]!.length === 4 &&
     dateParts.every(part => part.length > 0 && [...part].every(c => c >= "0" && c <= "9"))) {
@@ -18,7 +20,26 @@ export function inferText(text: string, book: Workbook, format?: string): { valu
     if (year >= 1900 && date.getUTCFullYear() === year && date.getUTCMonth() === month - 1 && date.getUTCDate() === day) {
       let value = (date.getTime() - Date.UTC(book.dateSystem === "1904" ? 1904 : 1899, book.dateSystem === "1904" ? 0 : 11, book.dateSystem === "1904" ? 1 : 31)) / 86400000;
       if (book.dateSystem !== "1904" && month > 2 || book.dateSystem !== "1904" && year > 1900) value++;
-      return { value: { kind: "number", value }, format: slashDate ? "m/d/yyyy" : "yyyy-mm-dd" };
+      if (separator < 0) return { value: { kind: "number", value }, format: slashDate ? "m/d/yyyy" : "yyyy-mm-dd" };
+      const iso = trimmed[separator] === "T", utc = iso && trimmed.endsWith("Z");
+      let time = trimmed.slice(separator + 1, utc ? -1 : undefined).trim();
+      const meridiem = time.slice(-3).toUpperCase();
+      const ampm = !iso && (meridiem === " AM" || meridiem === " PM");
+      if (ampm) time = time.slice(0, -3);
+      const parts = time.split(":");
+      if ((parts.length === 2 || parts.length === 3) && parts.every((part, index) => {
+        const digits = index === 2 ? part.split(".") : [part];
+        return digits.length <= 2 && digits.every(group => group.length > 0 && [...group].every(c => c >= "0" && c <= "9"));
+      })) {
+        let hour = Number(parts[0]);
+        const minute = Number(parts[1]), second = Number(parts[2] ?? 0);
+        if (hour >= (ampm ? 1 : 0) && hour < (ampm ? 13 : 24) && minute < 60 && second < 60) {
+          if (ampm) hour = hour % 12 + (meridiem === " PM" ? 12 : 0);
+          value += (hour * 3600 + minute * 60 + second) / 86400;
+          return { value: { kind: "number", value }, format: iso ? 'yyyy-mm-dd"T"hh:mm:ss' + (utc ? '"Z"' : "") :
+            (slashDate ? "m/d/yyyy" : "yyyy-mmm-dd") + " h:mm:ss" + (ampm ? " AM/PM" : "") };
+        }
+      }
     }
   }
   let numeric = trimmed, percent = false;

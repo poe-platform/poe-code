@@ -76,7 +76,8 @@ function* csvParts(value: SqlValue, state: QueryOutputOptions): Generator<string
     if (part.length) empty = false;
     const text = tail + part;
     for (let i = 0; i < part.length; i++) {
-      if (part.charCodeAt(i) <= 32) { quoted = true; break; }
+      const code = part.charCodeAt(i);
+      if (code <= 32 || code === 39 || code >= 127) { quoted = true; break; }
     }
     if (quoted || text.includes('"') || text.includes(state.colSeparator)) { quoted = true; break; }
     tail = state.colSeparator.length > 1 ? text.slice(1 - state.colSeparator.length) : '';

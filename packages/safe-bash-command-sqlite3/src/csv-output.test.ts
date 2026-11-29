@@ -53,3 +53,21 @@ async function runSqlite3(
   };
 }
 
+
+for (const codepoint of [39, 127, 233, 0x1f600]) {
+  for (const returning of [false, true]) {
+    test(`CSV quotes native byte classes ${codepoint} through ${returning ? "RETURNING" : "SELECT"}`, async () => {
+      const value = `a${String.fromCodePoint(codepoint)}b`;
+      const expr = `char(97,${codepoint},98)`;
+      const query = returning
+        ? `CREATE TABLE t(v); INSERT INTO t VALUES (${expr}) RETURNING v AS "a'b";`
+        : `SELECT ${expr} AS "a'b";`;
+      const input = `.mode csv\n.separator | !\n.headers on\n${query}\n`;
+      const expected = `"a'b"!"${value}"!`;
+      assert.deepEqual(await runSqlite3(createMemoryFileSystem(), [":memory:"], input), {
+        code: 0, stdout: expected, stderr: ""
+      });
+      assert.equal(evalSyncSqlite3(new TextEncoder().encode(input), [":memory:"]), expected);
+    });
+  }
+}

@@ -22394,7 +22394,6 @@ fn cmd_sqlite3(args: &[String], stdin: &str, cwd: &str, fs: &dyn SafeBashFs) -> 
     let mut errors = String::new();
     let mut import_errors = String::new();
     let mut requested_exit_code = None;
-    let mut dot_mode_csv = false;
     let mut insert_table: Option<String> = None;
     let mut once_path: Option<String> = None;
     let mut output_path: Option<String> = None;
@@ -22446,25 +22445,10 @@ fn cmd_sqlite3(args: &[String], stdin: &str, cwd: &str, fs: &dyn SafeBashFs) -> 
             stmt_owned = stmt_owned.replace(pk, &format!("'{}'", pv.replace('\'', "''")));
         }
         let stmt = stmt_owned.as_str();
-        let emit_chunk = |mut chunk: String,
+        let emit_chunk = |chunk: String,
                           once_path: &mut Option<String>,
                           output_path: &Option<String>,
-                          out: &mut String,
-                          dot_mode_csv: bool| {
-            if dot_mode_csv && !stmt.starts_with('.') {
-                // CSV field newlines are data; only record separators become CRLF.
-                let mut quoted = false;
-                let mut csv = String::with_capacity(chunk.len());
-                for ch in chunk.chars() {
-                    if ch == '"' {
-                        quoted = !quoted;
-                    } else if ch == '\n' && !quoted {
-                        csv.push('\r');
-                    }
-                    csv.push(ch);
-                }
-                chunk = csv;
-            }
+                          out: &mut String| {
             let file_bytes = || {
                 if stmt.split_whitespace().next() == Some(".print") {
                     crate::vfs::stream_string_to_bytes(&chunk)
@@ -22561,15 +22545,13 @@ fn cmd_sqlite3(args: &[String], stdin: &str, cwd: &str, fs: &dyn SafeBashFs) -> 
             let m_arg = parts.get(1).copied();
             mode = m_name.clone();
             csv_mode = false;
-            dot_mode_csv = false;
             json_mode = false;
             insert_table = None;
             match m_name.as_str() {
                 "csv" => {
                     csv_mode = true;
-                    dot_mode_csv = true;
                     sep = ",".to_string();
-                    row_sep = "\n".to_string();
+                    row_sep = "\r\n".to_string();
                 }
                 "list" => {
                     if sep == "," || sep == "\t" || sep == "\x1f" {
@@ -22637,7 +22619,6 @@ fn cmd_sqlite3(args: &[String], stdin: &str, cwd: &str, fs: &dyn SafeBashFs) -> 
                 &mut once_path,
                 &output_path,
                 &mut out,
-                dot_mode_csv,
             );
             continue;
         }
@@ -22667,7 +22648,6 @@ fn cmd_sqlite3(args: &[String], stdin: &str, cwd: &str, fs: &dyn SafeBashFs) -> 
                 &mut once_path,
                 &output_path,
                 &mut out,
-                dot_mode_csv,
             );
             continue;
         }
@@ -22683,12 +22663,17 @@ fn cmd_sqlite3(args: &[String], stdin: &str, cwd: &str, fs: &dyn SafeBashFs) -> 
                 &mut once_path,
                 &output_path,
                 &mut out,
-                dot_mode_csv,
             );
             continue;
         }
-        if let Some(rest) = stmt.strip_prefix(".separator") {
-            sep = rest.trim().trim_matches('"').trim_matches('\'').to_string();
+        if dot_command == Some(".separator") {
+            let parts = dot_parts.as_ref().unwrap();
+            if let Some(value) = parts.get(1) {
+                sep = value.clone();
+            }
+            if let Some(value) = parts.get(2) {
+                row_sep = value.clone();
+            }
             continue;
         }
         if let Some(rest) = stmt.strip_prefix(".nullvalue") {
@@ -22827,7 +22812,6 @@ fn cmd_sqlite3(args: &[String], stdin: &str, cwd: &str, fs: &dyn SafeBashFs) -> 
                 &mut once_path,
                 &output_path,
                 &mut out,
-                dot_mode_csv,
             );
             continue;
         }
@@ -22928,7 +22912,6 @@ fn cmd_sqlite3(args: &[String], stdin: &str, cwd: &str, fs: &dyn SafeBashFs) -> 
                     &mut once_path,
                     &output_path,
                     &mut out,
-                    dot_mode_csv,
                 );
             }
             continue;
@@ -22944,7 +22927,6 @@ fn cmd_sqlite3(args: &[String], stdin: &str, cwd: &str, fs: &dyn SafeBashFs) -> 
                 &mut once_path,
                 &output_path,
                 &mut out,
-                dot_mode_csv,
             );
             continue;
         }
@@ -23006,6 +22988,8 @@ fn cmd_sqlite3(args: &[String], stdin: &str, cwd: &str, fs: &dyn SafeBashFs) -> 
                                 false,
                                 false,
                                 &sep,
+                                &row_sep,
+                                header_mode,
                             ) {
                                 import_errors.push_str(&format!(
                                     "{}:{}: {}",
@@ -23193,7 +23177,6 @@ fn cmd_sqlite3(args: &[String], stdin: &str, cwd: &str, fs: &dyn SafeBashFs) -> 
                     &mut once_path,
                     &output_path,
                     &mut out,
-                    dot_mode_csv,
                 );
             } else if pup == "RECURSIVE_TRIGGERS" {
                 emit_chunk(
@@ -23201,7 +23184,6 @@ fn cmd_sqlite3(args: &[String], stdin: &str, cwd: &str, fs: &dyn SafeBashFs) -> 
                     &mut once_path,
                     &output_path,
                     &mut out,
-                    dot_mode_csv,
                 );
             } else if pup == "USER_VERSION" {
                 emit_chunk(
@@ -23209,7 +23191,6 @@ fn cmd_sqlite3(args: &[String], stdin: &str, cwd: &str, fs: &dyn SafeBashFs) -> 
                     &mut once_path,
                     &output_path,
                     &mut out,
-                    dot_mode_csv,
                 );
             } else if pup == "APPLICATION_ID" {
                 emit_chunk(
@@ -23217,7 +23198,6 @@ fn cmd_sqlite3(args: &[String], stdin: &str, cwd: &str, fs: &dyn SafeBashFs) -> 
                     &mut once_path,
                     &output_path,
                     &mut out,
-                    dot_mode_csv,
                 );
             } else if pup == "FOREIGN_KEY_CHECK" {
                 let mut chunk = String::new();
@@ -23259,7 +23239,6 @@ fn cmd_sqlite3(args: &[String], stdin: &str, cwd: &str, fs: &dyn SafeBashFs) -> 
                     &mut once_path,
                     &output_path,
                     &mut out,
-                    dot_mode_csv,
                 );
             } else if pup.starts_with("INTEGRITY_CHECK") {
                 emit_chunk(
@@ -23267,7 +23246,6 @@ fn cmd_sqlite3(args: &[String], stdin: &str, cwd: &str, fs: &dyn SafeBashFs) -> 
                     &mut once_path,
                     &output_path,
                     &mut out,
-                    dot_mode_csv,
                 );
             } else if pup.starts_with("TABLE_INFO(") {
                 if let Some(open) = pbody.find('(')
@@ -23341,7 +23319,6 @@ fn cmd_sqlite3(args: &[String], stdin: &str, cwd: &str, fs: &dyn SafeBashFs) -> 
                             &mut once_path,
                             &output_path,
                             &mut out,
-                            dot_mode_csv,
                         );
                     }
                 }
@@ -23388,6 +23365,8 @@ fn cmd_sqlite3(args: &[String], stdin: &str, cwd: &str, fs: &dyn SafeBashFs) -> 
                     json_mode,
                     csv_mode,
                     &sep,
+                    &row_sep,
+                    header_mode,
                 )
             {
                 errors.push_str(&error);
@@ -23796,6 +23775,8 @@ fn cmd_sqlite3(args: &[String], stdin: &str, cwd: &str, fs: &dyn SafeBashFs) -> 
                 json_mode,
                 csv_mode,
                 &sep,
+                &row_sep,
+                header_mode,
             ) {
                 Ok(chunk) => chunk,
                 Err(error) => {
@@ -23809,7 +23790,6 @@ fn cmd_sqlite3(args: &[String], stdin: &str, cwd: &str, fs: &dyn SafeBashFs) -> 
                     &mut once_path,
                     &output_path,
                     &mut out,
-                    dot_mode_csv,
                 );
             }
             continue;
@@ -24095,6 +24075,8 @@ fn cmd_sqlite3(args: &[String], stdin: &str, cwd: &str, fs: &dyn SafeBashFs) -> 
                 json_mode,
                 csv_mode,
                 &sep,
+                &row_sep,
+                header_mode,
             ) {
                 Ok(ret_chunk) => {
                     if !ret_chunk.is_empty() {
@@ -24103,7 +24085,6 @@ fn cmd_sqlite3(args: &[String], stdin: &str, cwd: &str, fs: &dyn SafeBashFs) -> 
                             &mut once_path,
                             &output_path,
                             &mut out,
-                            dot_mode_csv,
                         );
                     }
                 }
@@ -24123,6 +24104,8 @@ fn cmd_sqlite3(args: &[String], stdin: &str, cwd: &str, fs: &dyn SafeBashFs) -> 
                 json_mode,
                 csv_mode,
                 &sep,
+                &row_sep,
+                header_mode,
             ) {
                 Ok(chunk) => chunk,
                 Err(e) => {
@@ -24136,7 +24119,6 @@ fn cmd_sqlite3(args: &[String], stdin: &str, cwd: &str, fs: &dyn SafeBashFs) -> 
                     &mut once_path,
                     &output_path,
                     &mut out,
-                    dot_mode_csv,
                 );
             }
         } else if upper.starts_with("WITH") {
@@ -24332,7 +24314,6 @@ fn cmd_sqlite3(args: &[String], stdin: &str, cwd: &str, fs: &dyn SafeBashFs) -> 
                     &mut once_path,
                     &output_path,
                     &mut out,
-                    dot_mode_csv,
                 );
             } else if resolved_any_cte
                 && (rest.to_ascii_uppercase().starts_with("INSERT ")
@@ -24351,6 +24332,8 @@ fn cmd_sqlite3(args: &[String], stdin: &str, cwd: &str, fs: &dyn SafeBashFs) -> 
                     json_mode,
                     csv_mode,
                     &sep,
+                    &row_sep,
+                    header_mode,
                 ) {
                     Ok(ret_chunk) => {
                         if !ret_chunk.is_empty() {
@@ -24359,7 +24342,6 @@ fn cmd_sqlite3(args: &[String], stdin: &str, cwd: &str, fs: &dyn SafeBashFs) -> 
                                 &mut once_path,
                                 &output_path,
                                 &mut out,
-                                dot_mode_csv,
                             );
                         }
                     }
@@ -24380,6 +24362,8 @@ fn cmd_sqlite3(args: &[String], stdin: &str, cwd: &str, fs: &dyn SafeBashFs) -> 
                     json_mode,
                     csv_mode,
                     &sep,
+                    &row_sep,
+                    header_mode,
                 ) {
                     Ok(chunk) => chunk,
                     Err(e) => {
@@ -24394,7 +24378,6 @@ fn cmd_sqlite3(args: &[String], stdin: &str, cwd: &str, fs: &dyn SafeBashFs) -> 
                         &mut once_path,
                         &output_path,
                         &mut out,
-                        dot_mode_csv,
                     );
                 }
             } else if resolved_any_cte && rest.to_ascii_uppercase().starts_with("DELETE ") {
@@ -24410,6 +24393,8 @@ fn cmd_sqlite3(args: &[String], stdin: &str, cwd: &str, fs: &dyn SafeBashFs) -> 
                     json_mode,
                     csv_mode,
                     &sep,
+                    &row_sep,
+                    header_mode,
                 ) {
                     Ok(chunk) => chunk,
                     Err(error) => {
@@ -24424,7 +24409,6 @@ fn cmd_sqlite3(args: &[String], stdin: &str, cwd: &str, fs: &dyn SafeBashFs) -> 
                         &mut once_path,
                         &output_path,
                         &mut out,
-                        dot_mode_csv,
                     );
                 }
             } else {
@@ -24466,7 +24450,6 @@ fn cmd_sqlite3(args: &[String], stdin: &str, cwd: &str, fs: &dyn SafeBashFs) -> 
                 &mut once_path,
                 &output_path,
                 &mut out,
-                dot_mode_csv,
             );
         }
     }
@@ -24845,6 +24828,8 @@ fn fire_sql_triggers(
                         false,
                         false,
                         "|",
+                        "\n",
+                        false,
                     )?;
                 } else if sub_up.starts_with("DELETE FROM ") {
                     exec_sql_delete(
@@ -24859,6 +24844,8 @@ fn fire_sql_triggers(
                         false,
                         false,
                         "|",
+                        "\n",
+                        false,
                     )?;
                 } else if sub_up.starts_with("UPDATE ") {
                     exec_sql_update(
@@ -24871,6 +24858,8 @@ fn fire_sql_triggers(
                         false,
                         false,
                         "|",
+                        "\n",
+                        false,
                     )?;
                 } else if sub_up.starts_with("SELECT ") {
                     let sel_out = exec_sql_select_ext(
@@ -24930,6 +24919,7 @@ fn find_matching_paren(s: &str) -> Option<usize> {
     None
 }
 
+#[allow(clippy::too_many_arguments)]
 fn format_sql_returning(
     rcols: &[String],
     t_cols: &[String],
@@ -24938,6 +24928,8 @@ fn format_sql_returning(
     json_mode: bool,
     csv_mode: bool,
     sep: &str,
+    row_sep: &str,
+    header_mode: bool,
 ) -> Result<String, String> {
     let expanded_specs: Vec<(String, String)> = if rcols.len() == 1 && rcols[0] == "*" {
         t_cols.iter().map(|c| (c.clone(), c.clone())).collect()
@@ -24963,44 +24955,31 @@ fn format_sql_returning(
             })
             .collect()
     };
-    if json_mode {
-        let mut arr = Vec::new();
-        for r in rows {
-            let mut entries = Vec::new();
-            for (expr_s, alias) in &expanded_specs {
-                let val_s = eval_sql_row_value(expr_s, t_cols, r, tables)?;
-                let jv = if val_s == SQL_NULL {
-                    JVal::Null
-                } else if let Some(text) = val_s.strip_prefix(SQL_TEXT_PREFIX) {
-                    JVal::Str(text.to_string())
-                } else if let Ok(n) = val_s.parse::<f64>() {
-                    JVal::Number(n, None)
-                } else {
-                    JVal::Str(sql_value_text(&val_s).to_string())
-                };
-                entries.push((alias.clone(), jv));
-            }
-            arr.push(JVal::Object(entries));
-        }
-        let items: Vec<String> = arr
-            .into_iter()
-            .map(|v| v.to_json_string(true, false, 0))
-            .collect();
-        return Ok(format!("[{}]\n", items.join(",\n")));
-    }
-    let mut ret_out = String::new();
-    for r in rows {
-        let picked: Vec<String> = expanded_specs
-            .iter()
-            .map(|(expr_s, _)| eval_sql_row_expr(expr_s, t_cols, r, tables))
-            .collect::<Result<_, String>>()?;
-        if csv_mode {
-            ret_out.push_str(&format_csv_row(&picked, ','));
-        } else {
-            ret_out.push_str(&format!("{}\n", picked.join(sep)));
-        }
-    }
-    Ok(ret_out)
+    let headers = expanded_specs
+        .iter()
+        .map(|(_, alias)| alias.clone())
+        .collect::<Vec<_>>();
+    let values = rows
+        .iter()
+        .map(|row| {
+            expanded_specs
+                .iter()
+                .map(|(expression, _)| eval_sql_row_value(expression, t_cols, row, tables))
+                .collect::<Result<Vec<_>, _>>()
+        })
+        .collect::<Result<Vec<_>, _>>()?;
+    Ok(format_sql_result_rows(
+        &headers,
+        &values,
+        None,
+        if json_mode { "json" } else if csv_mode { "csv" } else { "list" },
+        None,
+        header_mode,
+        sep,
+        row_sep,
+        "",
+        &[],
+    ))
 }
 
 fn sql_generated_columns(table: &SqlTable) -> Result<Vec<(usize, String)>, String> {
@@ -25094,6 +25073,8 @@ fn exec_sql_insert(
     json_mode: bool,
     csv_mode: bool,
     sep: &str,
+    row_sep: &str,
+    header_mode: bool,
 ) -> Result<String, String> {
     let norm = stmt.replace(['\r', '\n', '\t'], " ");
     let upper = norm.to_ascii_uppercase();
@@ -25818,6 +25799,8 @@ fn exec_sql_insert(
             json_mode,
             csv_mode,
             sep,
+            row_sep,
+            header_mode,
         )
         .inspect_err(|_| *tables = stmt_snap);
     }
@@ -25835,6 +25818,8 @@ fn exec_sql_update(
     json_mode: bool,
     csv_mode: bool,
     sep: &str,
+    row_sep: &str,
+    header_mode: bool,
 ) -> Result<String, String> {
     let stmt_norm = stmt.replace(['\r', '\n', '\t'], " ");
     let upper = stmt_norm.to_ascii_uppercase();
@@ -26276,6 +26261,8 @@ fn exec_sql_update(
             json_mode,
             csv_mode,
             sep,
+            row_sep,
+            header_mode,
         )
         .inspect_err(|_| *tables = tables_snap);
     }
@@ -26455,6 +26442,8 @@ fn exec_sql_delete(
     json_mode: bool,
     csv_mode: bool,
     sep: &str,
+    row_sep: &str,
+    header_mode: bool,
 ) -> Result<String, String> {
     let norm = stmt.replace(['\r', '\n', '\t'], " ");
     let norm_up = norm.to_ascii_uppercase();
@@ -26649,6 +26638,8 @@ fn exec_sql_delete(
             json_mode,
             csv_mode,
             sep,
+            row_sep,
+            header_mode,
         )
         .inspect_err(|_| *tables = tables_snap);
     }
@@ -27636,25 +27627,52 @@ fn format_sql_result_rows(
         return out;
     }
     let mut out = String::new();
-    if header_mode {
-        if mode == "csv" {
-            out.push_str(&format_csv_row(headers, ','));
-        } else {
-            out.push_str(&headers.join(sep));
+    if mode == "csv" {
+        let mut append_row = |values: &[String], header: bool| {
+            for (index, value) in values.iter().enumerate() {
+                if index > 0 {
+                    out.push_str(sep);
+                }
+                let cell = if header {
+                    value.as_str().into()
+                } else {
+                    display_cell(value, nullvalue)
+                };
+                let quoted = (header || value != SQL_NULL)
+                    && (cell.is_empty()
+                        || cell.contains(sep)
+                        || cell.bytes().any(|byte| {
+                            byte <= 32 || byte == b'"' || byte == b'\'' || byte >= 127
+                        }));
+                if quoted {
+                    out.push('"');
+                    out.push_str(&cell.replace('"', "\"\""));
+                    out.push('"');
+                } else {
+                    out.push_str(&cell);
+                }
+            }
             out.push_str(row_sep);
+        };
+        if header_mode {
+            append_row(headers, true);
         }
+        for values in rows {
+            append_row(values, false);
+        }
+        return out;
+    }
+    if header_mode {
+        out.push_str(&headers.join(sep));
+        out.push_str(row_sep);
     }
     for vals in rows {
         let disp_vals: Vec<String> = vals
             .iter()
             .map(|v| display_cell(v, nullvalue).to_string())
             .collect();
-        if mode == "csv" {
-            out.push_str(&format_csv_row(&disp_vals, ','));
-        } else {
-            out.push_str(&disp_vals.join(sep));
-            out.push_str(row_sep);
-        }
+        out.push_str(&disp_vals.join(sep));
+        out.push_str(row_sep);
     }
     out
 }
@@ -47999,6 +48017,8 @@ mod tests {
             false,
             false,
             "|",
+            "\n",
+            false,
         );
         assert_eq!(
             result.unwrap_err(),
@@ -48035,6 +48055,8 @@ mod tests {
             false,
             false,
             "|",
+            "\n",
+            false,
         );
         assert_eq!(
             result.unwrap_err(),
@@ -48068,6 +48090,8 @@ mod tests {
             false,
             false,
             "|",
+            "\n",
+            false,
         );
         assert_eq!(result.unwrap_err(), "Error: CHECK constraint failed: n>0\n");
         assert_eq!(tables.tables["t"].rows, before);

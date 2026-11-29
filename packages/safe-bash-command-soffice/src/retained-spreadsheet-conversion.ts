@@ -100,6 +100,7 @@ export async function retainSpreadsheetConversion(storage: PagedStorage, source:
                   candidate += text;
                   if (candidate.length > 10) break;
                 }
+                if (candidate === "") continue;
                 const serial = xlsxDateSerial(candidate);
                 if (serial !== undefined) {
                   yield `<c r="${letters}${row + 1}" s="1" t="n"><v>${serial}</v></c>`;

@@ -845,6 +845,7 @@ function buildXlsxFromRows(rows: readonly (readonly string[])[], inferDates = fa
     .map((row, rIdx) => {
       const cells = row
         .map((val, cIdx) => {
+          if (inferDates && val === "") return "";
           let colLetter = "";
           for (let column = cIdx + 1; column > 0; column = Math.floor((column - 1) / 26)) {
             colLetter = String.fromCharCode(65 + (column - 1) % 26) + colLetter;

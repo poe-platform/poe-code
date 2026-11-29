@@ -5,7 +5,7 @@ import { xlsxDateSerial } from "./xlsx-dates.js";
 export function csvFormulaCell(row: number, column: number, text: string, numeric: boolean): Cell {
   const number = xlsxDateSerial(text) ?? (numeric ? Number(text) : undefined);
   return { row, column, ...(text.startsWith("=") ? { formula: text, formulaDirty: true } : {}),
-    value: text.startsWith("=") ? { kind: "blank" } : number !== undefined ? { kind: "number", value: number }
+    value: text === "" || text.startsWith("=") ? { kind: "blank" } : number !== undefined ? { kind: "number", value: number }
       : { kind: "string", value: text } };
 }
 

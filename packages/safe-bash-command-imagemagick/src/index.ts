@@ -906,24 +906,29 @@ function validateMagickStatistic(name: string): void {
 }
 
 type MorphologyStep = { mode: "distance"; scale: number; reverse: boolean; source: number } | { mode: "thinning" | "thicken"; kernels: { foreground: number[][]; background: number[][] }[] } | { mode: "min" | "max" | "min-intensity" | "max-intensity" | "median" | "mean" | "mode" | "rms" | "standarddeviation" | "contrast" | "nonpeak" | "gradient"; source: number } | { mode: "diff"; a: number; b: number };
-function explicitMorphologyRows(spec: string, match?: 0 | 1): number[][] | undefined {
+function flatMorphologyRows(spec: string, match?: 0 | 1): number[][] | undefined {
   const colon = spec.indexOf(":");
-  if (colon < 0 || !"0123456789".includes(spec[0] ?? " ")) return undefined;
-  const geometry = parseMagickGeometry(spec.slice(0, colon));
-  const width = geometry.width ?? 0, height = geometry.height ?? width;
+  const rectangle = (colon < 0 ? spec : spec.slice(0, colon)).toLowerCase() === "rectangle";
+  if (!rectangle && (colon < 0 || !"0123456789".includes(spec[0] ?? " "))) return undefined;
+  const geometry = parseMagickGeometry(rectangle ? colon < 0 ? "" : spec.slice(colon + 1) : spec.slice(0, colon));
+  let width = geometry.width ?? (rectangle ? geometry.height ?? 3 : 0);
+  if (rectangle) width = width < 1 ? 3 : Math.trunc(width);
+  let height = geometry.height ?? width;
+  if (rectangle) height = height < 1 ? width : Math.trunc(height);
   const x = geometry.hasOffset ? geometry.x : Math.floor((width - 1) / 2);
-  const y = geometry.hasOffset ? geometry.y : Math.floor((height - 1) / 2);
-  const cells = spec.slice(colon + 1).trim().split(/[\s,]+/);
+  const y = (rectangle ? geometry.hasYOffset : geometry.hasOffset) ? geometry.y : Math.floor((height - 1) / 2);
+  const cells = rectangle ? undefined : spec.slice(colon + 1).trim().split(/[\s,]+/);
   if (!Number.isSafeInteger(width) || !Number.isSafeInteger(height) || width < 1 || height < 1
-      || x < 0 || x >= width || y < 0 || y >= height || cells.length !== width * height)
+      || x < 0 || x >= width || y < 0 || y >= height || cells && cells.length !== width * height)
     throw new Error(`invalid morphology kernel '${spec}'`);
   const radius = Math.max(y, height - 1 - y);
   const rows: number[][] = Array.from({ length: radius * 2 + 1 }, () => []);
   for (let row = 0; row < height; row++) {
     const offsets = rows[row - y + radius]!;
     for (let column = 0; column < width; column++) {
-      if (cells[row * width + column] === "-" || cells[row * width + column]!.toLowerCase() === "nan") continue;
-      const value = Number(cells[row * width + column]);
+      const cell = cells?.[row * width + column] ?? "1";
+      if (cell === "-" || cell.toLowerCase() === "nan") continue;
+      const value = Number(cell);
       if (value !== 1 && value !== 0) throw new Error(`unsupported non-flat morphology kernel '${spec}'`);
       if (value === (match ?? 1)) offsets.push(column - x);
     }
@@ -949,16 +954,16 @@ function magickMorphologyPlan(methodRaw: string, kernelSpec: string, statistic =
       "3x3:0,0,0,nan,nan,nan,1,1,1"
     ] : [kernelSpec];
     const kernels = specs.map(spec => {
-      const foreground = explicitMorphologyRows(spec, 1), background = explicitMorphologyRows(spec, 0);
+      const foreground = flatMorphologyRows(spec, 1), background = flatMorphologyRows(spec, 0);
       if (!foreground || !background) throw new Error(`invalid morphology kernel '${kernelSpec}'`);
       return { foreground, background };
     });
     return { rows: [], iterations, steps: [{ mode: method, kernels }] };
   }
   if (method === "hitandmiss") {
-    const rows = explicitMorphologyRows(kernelSpec, 1);
+    const rows = flatMorphologyRows(kernelSpec, 1);
     if (!rows) throw new Error(`invalid morphology kernel '${kernelSpec}'`);
-    return { rows, backgroundRows: explicitMorphologyRows(kernelSpec, 0)!, iterations, steps: [{ source: 0, mode: "min" }] };
+    return { rows, backgroundRows: flatMorphologyRows(kernelSpec, 0)!, iterations, steps: [{ source: 0, mode: "min" }] };
   }
   if (method === "nonpeak") return { iterations, rows: magickMedianRows(kernelSpec), steps: [{ source: 0, mode: "nonpeak" }] };
   if (statistic && method === "gradient") return { iterations, rows: magickMedianRows(kernelSpec), steps: [{ source: 0, mode: "gradient" }] };
@@ -993,7 +998,8 @@ function magickMorphologyPlan(methodRaw: string, kernelSpec: string, statistic =
     rx = Math.max(...radii.slice(0, 2));
     ry = Math.floor(rx);
   }
-  const rows: MorphologyRow[] = statistic ? magickMedianRows(kernelSpec) : Array.from({ length: ry * 2 + 1 }, (_, row) => {
+  const explicit = statistic ? undefined : flatMorphologyRows(kernelSpec);
+  const rows: MorphologyRow[] = statistic ? magickMedianRows(kernelSpec) : explicit ?? Array.from({ length: ry * 2 + 1 }, (_, row) => {
     const dy = Math.abs(row - ry);
     if (shape === "ring") {
       const outer = Math.floor(Math.sqrt(rx * rx - dy * dy));
@@ -1032,7 +1038,6 @@ function magickMorphologyPlan(methodRaw: string, kernelSpec: string, statistic =
     default: throw new Error(`unrecognized function '${methodRaw}'`);
   }
   if (statistic) return { rows, steps, iterations };
-  const explicit = explicitMorphologyRows(kernelSpec);
   if (explicit) return { rows: explicit, dilateRows: explicit.slice().reverse().map(row =>
     row.map(offset => -offset)), steps, iterations };
   if (!["square", "rectangle", "disk", "diamond", "plus", "cross", "octagon", "ring"].includes(shape)

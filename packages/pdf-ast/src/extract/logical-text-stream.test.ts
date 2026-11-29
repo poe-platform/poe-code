@@ -38,3 +38,23 @@ for (const hyphen of ["-", "\u00ad"]) for (const rejoinHyphens of [true, false, 
  try { let result = ''; for await (const bytes of streamLogicalTextChunks(index,{rejoinHyphens})) result += new TextDecoder().decode(bytes); expect(result).toBe(expected); }
  finally { await index.close(); }
 });
+
+it('orders each column region independently between spanning lines', async () => {
+ const spanning = (text: string, y: number): PdfPlacedGlyph => ({...glyph(text, 70, y), bbox: [70, y, 130, y + 10]});
+ const glyphs = [spanning('Title', 190), glyph('A', 0, 160), glyph('C', 150, 160), glyph('B', 0, 146), glyph('D', 150, 146), spanning('Middle', 110), glyph('E', 0, 80), glyph('F', 150, 80), glyph('G', 0, 60), glyph('H', 150, 60), spanning('Footer', 20)];
+ const expected = ['Title', 'A', 'B', 'C', 'D', 'Middle', 'E', 'F', 'G', 'H', 'Footer'];
+ const display: PdfDisplayList = {pageIndex:0,width:200,height:200,rotation:0,glyphs,paths:[],images:[],operations:[],annotations:[]};
+ expect(extractPageFromDisplayList(display,{mode:'logical'}).blocks.flatMap(block => block.lines.map(line => line.text))).toEqual(expected);
+ const fs = createMemoryFileSystem(); await fs.mkdir('/scratch');
+ const index = await PdfRawTextIndex.create(glyphs,{fs,directory:'/scratch'},{mode:'logical',pageWidth:200});
+ try {
+  const actual = [];
+  for await (const block of index.blocks()) for await (const line of block.lines()) {
+   let text = '';
+   for await (const word of line.words()) for await (const part of word.text()) text += part;
+   actual.push(text);
+  }
+  expect(actual).toEqual(expected);
+ } finally { await index.close(); }
+ expect(await fs.readdir('/scratch')).toEqual([]);
+});

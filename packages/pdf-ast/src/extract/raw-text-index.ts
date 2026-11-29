@@ -142,7 +142,9 @@ export class PdfRawTextIndex {
       const prefix = line.prefix, kind = line.fontSize >= 15 ? 1 : prefix.startsWith("•") || ((prefix.startsWith("-") || prefix.startsWith("*")) && (prefix[1] === " " || prefix[1] === "\t")) ? 2 : 0;
       const gap = previousLine ? previousLine.baseline - line.baseline : 0;
       const sameKind = block?.kind === kind && (kind === 0 || (ordered && kind === 1 && line.fontSize === previousLine?.fontSize));
-      const sameBlock = sameKind && previousLine && (line.type3Size!==undefined ? gap >= 0 : gap > 0) && gap <= previousLine.fontSize * 1.9 && Math.abs(line.bbox![0] - previousLine.bbox[0]) < previousLine.fontSize * 5;
+      const midpoint = (this.options.pageWidth ?? 0) / 2;
+      const belowSpanningTitle = this.options.mode === "logical" && previousLine && previousLine.bbox[0] < midpoint - 18 && previousLine.bbox[2] > midpoint + 18 && line.bbox![2] <= midpoint + 18 && gap > 0 && gap <= previousLine.fontSize * 3;
+      const sameBlock = belowSpanningTitle || sameKind && previousLine && (line.type3Size!==undefined ? gap >= 0 : gap > 0) && gap <= previousLine.fontSize * 1.9 && Math.abs(line.bbox![0] - previousLine.bbox[0]) < previousLine.fontSize * 5;
       if (!sameBlock) { await flushBlock(); block = { kind, firstLine: position, count: 1, bbox: line.bbox! }; }
       else { block!.count++; block!.bbox = mergeBBox(block!.bbox, line.bbox!); }
       previousLine = { bbox: line.bbox!, baseline: line.baseline, fontSize: line.type3Size ?? line.fontSize }; line = undefined;

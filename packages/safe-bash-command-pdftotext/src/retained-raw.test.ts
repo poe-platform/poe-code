@@ -437,3 +437,23 @@ for (const flags of [["-htmlmeta"], ["-raw", "-htmlmeta"], ["-tsv", "-htmlmeta"]
     await f.clean();
   });
 }
+
+for (const flags of [[], ["-f", "1", "-l", "1"]]) test(`reads tight columns below a centered title: ${flags.join(" ")}`, async () => {
+  const doc = PdfDocument.create(), page = doc.addPage([612, 792]);
+  page.drawText("Centered Title", { x: 250, y: 750, size: 12 });
+  const left = [], right = [];
+  for (let row = 0; row < 6; row++) {
+    left.push(`Left column line ${row + 1} lorem ipsum dolor`);
+    right.push(`Right column line ${row + 1} sit amet`);
+    page.drawText(left[row]!, { x: 72, y: 720 - row * 14, size: 10 });
+    page.drawText(right[row]!, { x: 330, y: 720 - row * 14, size: 10 });
+  }
+  const input = doc.save(), args = [...flags, "input.pdf", "-"];
+  const expected = "Centered Title\n" + left.join("\n") + "\n\n" + right.join("\n") + "\n\n\f";
+  assert.equal((await runPdftotextCli(args, new Map([["input.pdf", input]]))).output, expected);
+  const f = await fixture(input, args);
+  try {
+    assert.equal((await createPdftotextCommand().execute(f.context)).exitCode, 0);
+    assert.equal(new TextDecoder().decode(joined(f.stdout)), expected);
+  } finally { await f.clean(); }
+});

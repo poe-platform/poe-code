@@ -183,21 +183,30 @@ export function extractPageFromDisplayList(
 
   if (!type3 && options.mode === "logical" && lines.length > 2) {
     const midX = displayList.width * 0.5;
-    const leftCol = lines.filter(l => l.bbox[2] <= midX + 18);
-    const rightCol = lines.filter(l => l.bbox[0] >= midX - 18 && !leftCol.includes(l));
-    if (leftCol.length >= 1 && rightCol.length >= 1 && leftCol.length + rightCol.length === lines.length) {
-      // Isolated column blocks read across rows in Poppler. Only promote
-      // columns containing lines close enough to form a multi-line block.
-      const connected = [leftCol, rightCol].some(column => column.some((line, index) => {
-        const previous = column[index - 1];
-        const gap = previous ? previous.baselineY - line.baselineY : 0;
-        return previous && gap > 0 && gap <= (previous.words[0]?.fontSize ?? 12) * 1.5;
-      }));
-      if (connected) {
-        leftCol.sort((a, b) => b.baselineY - a.baselineY);
-        rightCol.sort((a, b) => b.baselineY - a.baselineY);
-        lines.splice(0, lines.length, ...leftCol, ...rightCol);
+    // Spanning lines divide the page into independent column regions.
+    let start = 0;
+    while (start < lines.length) {
+      if (lines[start]!.bbox[2] > midX + 18 && lines[start]!.bbox[0] < midX - 18) { start++; continue; }
+      let end = start;
+      while (end < lines.length && (lines[end]!.bbox[2] <= midX + 18 || lines[end]!.bbox[0] >= midX - 18)) end++;
+      const region = lines.slice(start, end);
+      const leftCol = region.filter(l => l.bbox[2] <= midX + 18);
+      const rightCol = region.filter(l => l.bbox[0] >= midX - 18 && !leftCol.includes(l));
+      if (leftCol.length >= 1 && rightCol.length >= 1 && leftCol.length + rightCol.length === region.length) {
+        // Isolated column blocks read across rows in Poppler. Only promote
+        // columns containing lines close enough to form a multi-line block.
+        const connected = [leftCol, rightCol].some(column => column.some((line, index) => {
+          const previous = column[index - 1];
+          const gap = previous ? previous.baselineY - line.baselineY : 0;
+          return previous && gap > 0 && gap <= (previous.words[0]?.fontSize ?? 12) * 1.5;
+        }));
+        if (connected) {
+          leftCol.sort((a, b) => b.baselineY - a.baselineY);
+          rightCol.sort((a, b) => b.baselineY - a.baselineY);
+          lines.splice(start, region.length, ...leftCol, ...rightCol);
+        }
       }
+      start = end;
     }
   }
 
@@ -232,7 +241,8 @@ function isBulletPrefixedLine(str: string): boolean {
     const sameColumn = Math.abs(line.bbox[0] - prevLine.bbox[0]) < avgSize * 5;
     const sameKind = prevBlock.kind === lineKind && (lineKind === "paragraph"
       || (options.mode !== "raw" && lineKind === "heading" && lineFontSize === prevLine.words[0]?.fontSize));
-    if (sameKind && (type3 ? vGap >= 0 : vGap > 0) && vGap <= avgSize * 1.9 && sameColumn) {
+    const belowSpanningTitle = options.mode === "logical" && prevLine.bbox[0] < displayList.width / 2 - 18 && prevLine.bbox[2] > displayList.width / 2 + 18 && line.bbox[2] <= displayList.width / 2 + 18 && vGap > 0 && vGap <= avgSize * 3;
+    if (belowSpanningTitle || (sameKind && (type3 ? vGap >= 0 : vGap > 0) && vGap <= avgSize * 1.9 && sameColumn)) {
       prevBlock.lines.push(line);
       blocks[blocks.length - 1] = {
         ...prevBlock,

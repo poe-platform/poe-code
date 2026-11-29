@@ -207,3 +207,23 @@ it.each([
 ] as const)("prices undiscounted coupons and preserves nonzero yields: %s", (formula, value) => {
   expect(calculate(formula)).toEqual({ kind: "number", value: expect.closeTo(value, 10) });
 });
+
+it.each([
+  [{ kind: "blank" }, Math.sqrt(1.21) - 1],
+  [{ kind: "number", value: 0 }, Math.cbrt(1.21) - 1],
+  [{ kind: "error", value: "#DIV/0!" }, "#DIV/0!"]
+] as const)("preserves numeric periods and errors in annotated IRR references (%j)", (middle, expected) => {
+  const result = calculate("=IRR(B1:B9)", [
+    { row: 0, column: 1, value: { kind: "number", value: -100 } },
+    { row: 1, column: 1, value: { kind: "string", value: "pending" } },
+    { row: 2, column: 1, value: { kind: "boolean", value: true } },
+    { row: 3, column: 1, value: { kind: "boolean", value: false } },
+    { row: 4, column: 1, value: { kind: "string", value: "999" } },
+    { row: 5, column: 1, value: middle },
+    { row: 6, column: 1, value: { kind: "number", value: 0 } },
+    { row: 8, column: 1, value: { kind: "number", value: 121 } }
+  ]);
+  expect(result).toEqual(typeof expected === "number"
+    ? { kind: "number", value: expect.closeTo(expected, 10) }
+    : { kind: "error", value: expected });
+});

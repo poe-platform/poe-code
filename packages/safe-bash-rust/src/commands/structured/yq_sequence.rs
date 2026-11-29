@@ -181,6 +181,11 @@ pub(super) fn arithmetic(
                 }
             }
         } else if matches!(op, "+" | "-" | "*" | "%") {
+            for text in [a_text, b_text].into_iter().flatten() {
+                if let Some(error) = hex_integer_error(text) {
+                    return Err(error.into());
+                }
+            }
             let a = a_text
                 .as_ref()
                 .map(|text| text.text().to_owned())
@@ -325,7 +330,7 @@ pub(super) fn visit(
             yq.remaining_output_bytes.set(remaining);
             if yq.json_output
                 && (!yq.unwrap_scalar || matches!(value, JVal::Array(_) | JVal::Object(_)))
-                && let Some(error) = json_float_error(&value, 0)
+                && let Some(error) = json_number_error(&value, 0)
             {
                 return Err(JqFault::Halt(1, format!("Error: {error}\n")));
             }
@@ -338,7 +343,23 @@ pub(super) fn visit(
     result
 }
 
-fn json_float_error(value: &JVal, depth: usize) -> Option<String> {
+fn hex_integer_error(text: &super::NumberText) -> Option<String> {
+    if let super::NumberText::YqHex { decimal, source } = text
+        && decimal.parse::<i64>().is_err()
+    {
+        let digits = source
+            .replacen("0x", "", 1)
+            .replacen("0X", "", 1)
+            .replace('_', "");
+        Some(format!(
+            "strconv.ParseInt: parsing \"{digits}\": value out of range"
+        ))
+    } else {
+        None
+    }
+}
+
+fn json_number_error(value: &JVal, depth: usize) -> Option<String> {
     match value {
         JVal::Number(number, Some(text))
             if !number.is_finite() && matches!(text.as_ref(), super::NumberText::YqFloat(_)) =>
@@ -349,12 +370,18 @@ fn json_float_error(value: &JVal, depth: usize) -> Option<String> {
                 text.text()
             ))
         }
+        JVal::Number(_, Some(text)) => hex_integer_error(text).map(|error| {
+            format!(
+                "{}{error}",
+                "json: error calling MarshalJSON for type *yqlib.CandidateNode: ".repeat(depth + 1)
+            )
+        }),
         JVal::Array(items) => items
             .iter()
-            .find_map(|item| json_float_error(item, depth + 1)),
+            .find_map(|item| json_number_error(item, depth + 1)),
         JVal::Object(items) => items
             .iter()
-            .find_map(|(_, item)| json_float_error(item, depth + 1)),
+            .find_map(|(_, item)| json_number_error(item, depth + 1)),
         _ => None,
     }
 }

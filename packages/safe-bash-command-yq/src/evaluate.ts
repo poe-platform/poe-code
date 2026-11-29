@@ -1,7 +1,7 @@
 import { utf8ByteLength, utf8Encoder, compareBytes } from "safe-bash-query-engine/bytes";
 import type { Node, Pair, YAMLMap, YAMLSeq } from "yaml";
 import type { Expression } from "./expression.js";
-import { cloneNode, decodeDocuments, dereference, nodeTag, replace, scalar, truth, type Candidate, type YamlModule } from "./nodes.js";
+import { cloneNode, decodeDocuments, dereference, hexIntegerError, nodeTag, replace, scalar, truth, type Candidate, type YamlModule } from "./nodes.js";
 import { encodeNative } from "./native-encoder.js";
 import { MikeError, type NativeWork } from "./native-work.js";
 import { EreLedger } from "safe-bash-regex-engine/ere/limits";
@@ -572,6 +572,8 @@ export class Evaluator {
     }
     if ((typeof first !== "number" && typeof first !== "bigint") || (typeof second !== "number" && typeof second !== "bigint")) throw new MikeError(`cannot ${operator} ${nodeTag(left, yaml)} with ${nodeTag(right, yaml)}`);
     if (typeof first === "bigint" && typeof second === "bigint" && operator !== "/") {
+      const error = hexIntegerError(left, yaml) ?? hexIntegerError(right, yaml);
+      if (error) throw new MikeError(error);
       if (first !== BigInt.asIntN(64, first) || second !== BigInt.asIntN(64, second)) throw new MikeError("integer arithmetic operand is outside int64 range");
       if (["+", "-", "*", "%"].includes(operator) && (operator !== "%" || second !== 0n)) {
         const sum = operator === "+" ? first + second : operator === "-" ? first - second : operator === "*" ? first * second : first % second;

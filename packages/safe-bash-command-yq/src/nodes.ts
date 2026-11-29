@@ -56,6 +56,16 @@ export function truth(node: Node, yaml: YamlModule): boolean {
   return !yaml.isScalar(node) || node.value !== null && node.value !== undefined && node.value !== false;
 }
 
+export function hexIntegerError(node: Node, yaml: YamlModule): string | undefined {
+  if (!yaml.isScalar(node) || typeof node.value !== "bigint" || node.value === BigInt.asIntN(64, node.value)) return;
+  const source = node.source ?? "";
+  const unsigned = source.startsWith("-") || source.startsWith("+") ? source.slice(1) : source;
+  if (unsigned.startsWith("0x") || unsigned.startsWith("0X")) {
+    const digits = source.replace("0x", "").replace("0X", "").replaceAll("_", "");
+    return `strconv.ParseInt: parsing ${JSON.stringify(digits)}: value out of range`;
+  }
+}
+
 export function dereference(candidate: Candidate, yaml: YamlModule, work: NativeWork): Candidate {
   let node = candidate.node;
   const seen = new Set<Node>();

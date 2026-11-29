@@ -11,11 +11,19 @@ for (const runtime of ["TypeScript", "Rust"]) test(`${runtime} yq matches native
     const {Shell, agentCommands, createMemoryFileSystem} = await import("@poe-platform/safe-bash");
     shell = new Shell({fs: createMemoryFileSystem()}).use(agentCommands());
   }
+  const quote = value => `'${value.replaceAll("'", "'\\''")}'`;
   try {
     for (const item of cases) {
+      for (const [path, content] of Object.entries(item.files ?? {})) {
+        assert.equal((await shell.exec(`printf %s ${quote(content)} > ${quote(path)}`)).exitCode, 0);
+      }
       const args = item.args.map(arg => `'${arg.replaceAll("'", "'\\''")}'`).join(" ");
       const result = await shell.exec(`yq ${args}`, {stdin: item.input});
       assert.deepEqual([result.exitCode, result.stdout, result.stderr], [item.exitCode ?? 0, item.stdout, item.stderr ?? ""], item.args.at(-1));
+      for (const [path, expected] of Object.entries(item.expectedFiles ?? {})) {
+        const file = await shell.exec(`cat ${quote(path)}`);
+        assert.deepEqual([file.exitCode, file.stdout, file.stderr], [0, expected, ""], path);
+      }
     }
     assert.equal((await shell.exec("printf 'a: 0x10\\n' > /hex.yml")).exitCode, 0);
     const edit = await shell.exec("yq -i '.a += 1' /hex.yml");

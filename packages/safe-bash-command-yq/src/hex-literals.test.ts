@@ -6,15 +6,19 @@ import {createYqCommand} from "./index.js";
 import cases from "./hex-literal-cases.json" with {type: "json"};
 
 // Expected output captured from Mike yq 4.54.3, including hexadecimal YAML, expressions and decimal controls.
+// Failed encoding preserves destinations under the safe-shell contract, including split JSON output.
 for (const item of cases) test(`yq hexadecimal values: ${item.args.at(-1)} input=${item.input}`, async () => {
   let stdout = "", stderr = "";
+  const fs = createMemoryFileSystem();
+  for (const [path, content] of Object.entries(item.files ?? {})) await fs.writeFile(`/${path}`, new TextEncoder().encode(content));
   const result = await createYqCommand().execute({
     command: "yq", ...createCommandArguments(item.args),
-    cwd: "/", env: {}, fs: createMemoryFileSystem(), stdin: toByteSource(item.input), signal: new AbortController().signal,
+    cwd: "/", env: {}, fs, stdin: toByteSource(item.input), signal: new AbortController().signal,
     stdout: {async write(bytes) {stdout += new TextDecoder().decode(bytes);}},
     stderr: {async write(bytes) {stderr += new TextDecoder().decode(bytes);}},
   });
   assert.deepEqual([result.exitCode, stdout, stderr], [item.exitCode, item.stdout, item.stderr]);
+  for (const [path, expected] of Object.entries(item.expectedFiles ?? {})) assert.equal(new TextDecoder().decode(await fs.readFile(`/${path}`)), expected);
 });
 
 for (const [expression, message] of [

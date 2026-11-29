@@ -28,7 +28,14 @@ fn yq_hex_literals_match_native() {
                 .collect::<Vec<_>>()
                 .join(" ")
         );
-        let (mut shell, _) = Shell::with_memory_fs();
+        let (mut shell, fs) = Shell::with_memory_fs();
+        if let Some(Value::Object(files)) = item.get("files") {
+            for (path, content) in files.iter() {
+                let path = String::from_utf16(path).unwrap();
+                fs.write_file(&format!("/{path}"), string(content).as_bytes())
+                    .unwrap();
+            }
+        }
         let result = shell
             .exec_with_options(
                 &command,
@@ -49,6 +56,16 @@ fn yq_hex_literals_match_native() {
             failures.push(format!("{}: {result:?}, expected {expected:?}", command));
         }
         assert!(!result.used_typescript_bridge);
+        if let Some(Value::Object(files)) = item.get("expectedFiles") {
+            for (path, content) in files.iter() {
+                let path = String::from_utf16(path).unwrap();
+                assert_eq!(
+                    fs.read_file(&format!("/{path}")).unwrap(),
+                    string(content).as_bytes(),
+                    "{command}"
+                );
+            }
+        }
     }
     assert!(failures.is_empty(), "{}", failures.join("\n"));
 }

@@ -1,6 +1,6 @@
 import { utf8ByteLength } from "safe-bash-query-engine/bytes";
 import type { Node } from "yaml";
-import { cloneNode, dereference, inspectNode, nodeTag, type Candidate, type YamlModule } from "./nodes.js";
+import { cloneNode, dereference, hexIntegerError, inspectNode, nodeTag, type Candidate, type YamlModule } from "./nodes.js";
 import { mikeLimits, MikeError, type NativeWork } from "./native-work.js";
 
 export interface EncodeOptions { format: "yaml" | "json"; indent: number; unwrap: boolean; compactSequence: boolean; preserveDocumentStart?: boolean }
@@ -72,6 +72,8 @@ export async function encodeNative(candidate: Candidate, options: EncodeOptions,
       const base = dereference(current, yaml, work);
       const node = base.node;
       if (yaml.isScalar(node)) {
+        const integerError = hexIntegerError(node, yaml);
+        if (integerError) throw new MikeError(`${"json: error calling MarshalJSON for type *yqlib.CandidateNode: ".repeat(depth + 1)}${integerError}`);
         if (typeof node.value === "number" && !Number.isFinite(node.value)) {
           const source = node.source ?? primitive(node);
           const detail = ["+Inf", "-Inf", "NaN"].includes(source)

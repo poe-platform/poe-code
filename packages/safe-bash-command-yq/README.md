@@ -84,7 +84,9 @@ are rejected. YAML input accepts those numeric spellings.
 Integer expression literals must fit signed 64-bit bounds; overflow is rejected
 before in-place edits or split output can write files.
 Hexadecimal values such as `0xFF` from YAML input or expressions retain their spelling
-in YAML and interpolation; JSON emits their decimal value. YAML input also accepts
+in YAML and interpolation; JSON emits their decimal value within signed 64-bit bounds.
+Larger hexadecimal integers fail arithmetic and JSON conversion without replacing output files.
+YAML input also accepts
 signed, uppercase-prefix, and underscored forms such as `-0x10`, `0XFF`, and `0x1_0`.
 Integer addition, subtraction, and multiplication
 reject overflow and preserve exact values beyond JavaScript's safe integer range.

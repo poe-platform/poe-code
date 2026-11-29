@@ -24,6 +24,8 @@ mod csv;
 mod dates;
 #[path = "spreadsheet/office_formula_arguments.rs"]
 mod formula_arguments;
+#[path = "spreadsheet/editor_arrays.rs"]
+mod editor_arrays;
 #[path = "spreadsheet/office_formulas.rs"]
 mod formulas;
 pub use formulas::{TableReferenceMap, map_table_references, table_to_range_references};

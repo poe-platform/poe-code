@@ -51,6 +51,24 @@ impl Spreadsheet {
         }
         let mut work = limit / 2;
         let sheets: Vec<_> = self.sheets.iter().map(|s| s.name.clone()).collect();
+        if definition.openformula.is_none() {
+            let arrays = super::editor_arrays::single_arrays(&definition.expression, &mut work)
+                .ok_or("Named expression exceeds its limit")?;
+            if arrays != definition.expression {
+                let excel = super::formula_arguments::rewrite(
+                    &arrays,
+                    super::formula_arguments::Syntax::Editor,
+                    &[],
+                    &mut work,
+                )
+                .ok_or("Named expression exceeds its limit")?;
+                work = work
+                    .checked_sub(excel.len() + 8)
+                    .ok_or("Named expression exceeds its limit")?;
+                definition.openformula =
+                    Some(format!("msoxl:={}", excel.strip_prefix('=').unwrap_or(&excel)));
+            }
+        }
         let source = definition
             .openformula
             .as_deref()

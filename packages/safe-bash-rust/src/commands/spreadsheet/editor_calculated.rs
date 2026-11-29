@@ -70,7 +70,9 @@ impl Spreadsheet {
                 .calculated_columns
                 .remove(&column);
         } else {
-            let source = super::formula_arguments::rewrite(source, Syntax::Editor, &[], &mut work)
+            let arrays = super::editor_arrays::single_arrays(source, &mut work)
+                .ok_or("Column formula exceeds its limit")?;
+            let source = super::formula_arguments::rewrite(&arrays, Syntax::Editor, &[], &mut work)
                 .ok_or("Column formula exceeds its limit")?;
             let names = self
                 .sheets

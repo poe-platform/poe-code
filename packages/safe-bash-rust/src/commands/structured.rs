@@ -6870,6 +6870,7 @@ fn jval_to_yaml(
                     && !references.contains_key(&child_path)
                     && child_style.is_none_or(|style| {
                         style.alias.is_none() && style.anchor.is_none() && !style.flow.get()
+                            && style.typed.is_none()
                     })
                 {
                     out.push_str(&format!("{pad}{k_fmt}:\n{child}"));
@@ -6882,16 +6883,25 @@ fn jval_to_yaml(
             out
         }
     };
-    if let Some(anchor) = reference {
+    let collection_tag = style.and_then(|style| style.typed.as_ref())
+        .filter(|(tag, _)| *tag == "!!map" && matches!(val, JVal::Array(_)))
+        .map(|(tag, _)| *tag);
+    let marker = match (reference, collection_tag) {
+        (Some(anchor), Some(tag)) => Some(format!("{anchor} {tag}")),
+        (Some(anchor), None) => Some(anchor.clone()),
+        (None, Some(tag)) => Some(tag.to_owned()),
+        (None, None) => None,
+    };
+    if let Some(marker) = marker {
         if !flow
             && (matches!(val, JVal::Object(entries) if !entries.is_empty())
                 || matches!(val, JVal::Array(items) if !items.is_empty()))
         {
-            format!("{anchor}\n{yaml}")
+            format!("{marker}\n{yaml}")
         } else if yaml == "\n" {
-            format!("{anchor}\n")
+            format!("{marker}\n")
         } else {
-            format!("{anchor} {yaml}")
+            format!("{marker} {yaml}")
         }
     } else {
         yaml

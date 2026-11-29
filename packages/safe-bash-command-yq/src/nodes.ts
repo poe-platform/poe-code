@@ -50,7 +50,7 @@ export function scalar(yaml: YamlModule, work: NativeWork, value: unknown, float
 export function root(document: NativeDocument): Candidate { return { node: document.doc.contents!, document, isDocumentRoot: true }; }
 
 export function nodeTag(node: Node, yaml: YamlModule): string {
-  if (node.tag) return node.tag.replace("tag:yaml.org,2002:", "!!");
+  if (node.tag !== undefined) return node.tag.replace("tag:yaml.org,2002:", "!!");
   if (yaml.isMap(node)) return "!!map";
   if (yaml.isSeq(node)) return "!!seq";
   if (yaml.isAlias(node)) return "";

@@ -727,7 +727,7 @@ export class Evaluator {
     if (expression.kind === "slice") {
       const output: Candidate[] = [];
       for (const input of await next(expression.base)) {
-        const base = dereference(input, yaml, this.work);
+        const base = input;
         const index = async (bound: Expression): Promise<bigint> => {
           const matches = await next(bound, [base], false);
           if (matches.length !== 1) throw new MikeError(`expected to find 1 number, got ${matches.length} instead`);
@@ -764,7 +764,8 @@ export class Evaluator {
           else if (yaml.isMap(base.node)) for (const pair of base.node.items) { { const t = this.work.tick(); if (t) await t; } members.push(pair.key as Node, pair.value as Node); }
           this.work.node();
           const node = new yaml.YAMLSeq();
-          if (base.node.tag || !yaml.isSeq(base.node)) node.tag = base.node.tag ?? `tag:yaml.org,2002:${nodeTag(base.node, yaml).slice(2)}`;
+          if (yaml.isAlias(base.node)) node.tag = "";
+          else if (base.node.tag !== undefined || !yaml.isSeq(base.node)) node.tag = base.node.tag ?? `tag:yaml.org,2002:${nodeTag(base.node, yaml).slice(2)}`;
           for (let position = clamp(start, members.length); position < clamp(end, members.length); position++) node.items.push(await cloneNode(members[position]!, yaml, this.work));
           output.push(this.child(node, base));
         }

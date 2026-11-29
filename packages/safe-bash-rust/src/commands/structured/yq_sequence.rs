@@ -294,6 +294,89 @@ impl Candidate {
     }
 
     fn sliced(&self, start: &JVal, end: &JVal) -> Result<Self, JqFault> {
+        let alias = self
+            .style
+            .as_ref()
+            .is_some_and(|style| style.alias.is_some());
+        let entries = match &*self.value {
+            _ if alias => Some(&[][..]),
+            JVal::Object(entries) => Some(entries.as_slice()),
+            _ => None,
+        };
+        if let Some(entries) = entries {
+            // Bounds address the key/value content; an omitted end uses pair count.
+            let len = entries.len() * 2;
+            let offset = |value: &JVal, default: usize, name: &str| {
+                let n = match value {
+                    JVal::Null => return Ok(default),
+                    JVal::Number(n, _) if n.is_nan() => return Ok(default),
+                    JVal::Number(n, _) if n.is_finite() => {
+                        if name == "start" {
+                            n.floor()
+                        } else {
+                            n.ceil()
+                        }
+                    }
+                    _ => return Err(format!("slice {name} must be a finite number or null")),
+                };
+                Ok((if n < 0.0 { len as f64 + n } else { n }).clamp(0.0, len as f64) as usize)
+            };
+            let start = offset(start, 0, "start")?;
+            let end = offset(end, entries.len(), "end")?.max(start);
+            let mut values = Vec::with_capacity(end - start);
+            let mut children = BTreeMap::new();
+            for position in start..end {
+                let (key, value) = &entries[position / 2];
+                let style = self
+                    .style
+                    .as_ref()
+                    .and_then(|style| style.children.get(key));
+                let child_style = if position % 2 == 0 {
+                    values.push(JVal::Str(key.clone()));
+                    super::yq_style::Style::new(
+                        style.and_then(|style| style.key_quote.get()),
+                        None,
+                        None,
+                        None,
+                        false,
+                        BTreeMap::new(),
+                        None,
+                        None,
+                        false,
+                        None,
+                        false,
+                        None,
+                    )
+                } else {
+                    values.push(value.clone());
+                    style.cloned()
+                };
+                if let Some(style) = child_style {
+                    children.insert((position - start).to_string(), style);
+                }
+            }
+            return Ok(Self {
+                value: Rc::new(JVal::Array(values)),
+                style: super::yq_style::Style::new(
+                    None,
+                    None,
+                    None,
+                    None,
+                    false,
+                    children,
+                    None,
+                    None,
+                    false,
+                    None,
+                    false,
+                    Some((if alias { "" } else { "!!map" }, String::new())),
+                ),
+                parsed_children: false,
+                scalar_text: None,
+                root: false,
+                ..self.clone()
+            });
+        }
         let value = super::jq_index::slice_value(&self.value, start, end)?;
         let style = if let (JVal::Array(before), JVal::Array(after), Some(style)) =
             (&*self.value, &value, &self.style)
@@ -326,7 +409,7 @@ impl Candidate {
                 false,
                 None,
                 false,
-                None,
+                style.typed.clone(),
             )
         } else {
             self.style.clone()
@@ -2328,28 +2411,72 @@ fn evaluate(
                     },
                 ),
                 Subscript::Slice(start, end) => evaluate(
-                    if start.is_empty() { "null" } else { start },
+                    base,
                     std::slice::from_ref(input),
                     vars,
                     bindings,
-                    &mut |start| {
-                        evaluate(
-                            if end.is_empty() { "null" } else { end },
-                            std::slice::from_ref(input),
-                            vars,
-                            bindings,
-                            &mut |end| {
-                                evaluate(
-                                    base,
-                                    std::slice::from_ref(input),
-                                    vars,
-                                    bindings,
-                                    &mut |candidate| {
-                                        emit(candidate.sliced(&start.value, &end.value)?)
-                                    },
+                    &mut |candidate| {
+                        let bound = |expression: &str| -> Result<JVal, JqFault> {
+                            if expression.is_empty() {
+                                return Ok(JVal::Null);
+                            }
+                            let matches = collect(
+                                expression,
+                                std::slice::from_ref(&candidate),
+                                vars,
+                                bindings,
+                            )?;
+                            if matches.len() != 1 {
+                                return Err(format!(
+                                    "expected to find 1 number, got {} instead",
+                                    matches.len()
                                 )
-                            },
-                        )
+                                .into());
+                            }
+                            let value = &matches[0];
+                            let text = value
+                                .scalar_text
+                                .as_deref()
+                                .map(str::to_owned)
+                                .or_else(|| {
+                                    value.style.as_ref().and_then(|style| {
+                                        style
+                                            .typed
+                                            .as_ref()
+                                            .map(|(_, text)| text.clone())
+                                            .or_else(|| {
+                                                style
+                                                    .float
+                                                    .as_ref()
+                                                    .map(|scalar| scalar.text.clone())
+                                            })
+                                            .or_else(|| {
+                                                style
+                                                    .null
+                                                    .as_ref()
+                                                    .map(|scalar| scalar.text.clone())
+                                            })
+                                    })
+                                })
+                                .unwrap_or_else(|| value.value.to_raw_string(true, false));
+                            let index = text.parse::<i64>().map_err(|error| {
+                                let reason = if matches!(
+                                    error.kind(),
+                                    std::num::IntErrorKind::PosOverflow
+                                        | std::num::IntErrorKind::NegOverflow
+                                ) {
+                                    "value out of range"
+                                } else {
+                                    "invalid syntax"
+                                };
+                                format!(
+                                    "strconv.ParseInt: parsing {}: {reason}",
+                                    JVal::Str(text).to_json_string(true, false, 0)
+                                )
+                            })?;
+                            Ok(JVal::Number(index as f64, None))
+                        };
+                        emit(candidate.sliced(&bound(start)?, &bound(end)?)?)
                     },
                 ),
             }?;

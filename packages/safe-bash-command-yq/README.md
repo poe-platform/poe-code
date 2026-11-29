@@ -58,6 +58,9 @@ The profile also supports maps with quoted or identifier keys (`{name: .name, co
 or select fields with shorthand (`{name}` means `{name: .name}`).
 Use optional traversal such as `.a?`, `.a.b.c?`, or `.["a"]?` to skip incompatible
 values. Missing map keys still produce `null`; optional iteration uses `.[]?`.
+Slice bounds use the selected value: `.items[0:length]` selects all its items.
+Mapping slices select alternating keys and values and retain the `!!map` tag;
+an omitted end uses the number of pairs. Slicing a YAML alias returns an empty sequence.
 Unquoted dot paths accept digit-leading and punctuated keys: `.123` and `.a+b`
 select those fields. Use spaces around arithmetic operators, as in `.a + .b`.
 Addition accepts `null` on the left. On the right, `null` preserves strings and

@@ -1207,7 +1207,7 @@ export function flattenDocumentFormFields(doc: ParsedCosDocument): void {
           );
         const apDict = doc.resolveDict(dictGet(annotDict, "AP"));
         let apN = apDict ? doc.resolve(dictGet(apDict, "N")) : undefined;
-        if (apN?.kind === "dict" && vNode?.kind === "name" && vNode.decoded !== "Off") {
+        if (apN?.kind === "dict" && vNode?.kind === "name") {
           apN = doc.resolve(dictGet(apN, vNode.decoded));
         }
         let apBaked = false;

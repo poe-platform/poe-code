@@ -110,7 +110,7 @@ export async function flattenRetainedForms(document:PdfRetainedDocument,store:Pd
     const x=await number(items[0],50),y=await number(items[1],700),ownState=await resolve(dictGet(annotation.value,"AS"));
     const value=ownState??await resolve(dictGet(annotation.value,"V")??(parent?.value.kind==="dict"?dictGet(parent.value,"V")??dictGet(parent.value,"AS"):undefined));
     const appearance=await locate(child(annotation.location,"AP"));let normal=appearance?.value.kind==="dict"?await document.lookup(dictGet(appearance.value,"N")):undefined;
-    if(normal?.value.kind==="dict"&&!normal.stream&&value?.kind==="name"&&value.decoded!=="Off")normal=await document.lookup(dictGet(normal.value,value.decoded));
+    if(normal?.value.kind==="dict"&&!normal.stream&&value?.kind==="name")normal=await document.lookup(dictGet(normal.value,value.decoded));
     if(normal?.stream&&normal.reference&&normal.value.kind==="dict"){
      const inherited=await inheritedResources(pageLocation),resources:PdfCosDict={kind:"dict",entries:[...(inherited?.entries??[])]};
      const old=await resolve(dictGet(resources,"XObject")),objects:PdfCosDict={kind:"dict",entries:[...(old?.kind==="dict"?old.entries:[])]};let suffix=1;while(dictGet(objects,`AcroAppearance${suffix}`)){await checkpoint();suffix++;}

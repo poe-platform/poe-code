@@ -240,6 +240,8 @@ describe("safe-bash-command-imagemagick", () => {
         "rectangle 5,5 40,30 circle 60,20 60,30",
         "-fill",
         "#00ff00",
+        "-stroke",
+        "none",
         "-pointsize",
         "12",
         "-gravity",

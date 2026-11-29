@@ -7815,7 +7815,7 @@ function* magickDrawSteps(img: Pick<RgbaImage, "width" | "height">, drawCmd: str
         const paintFill = rgbaToCss(fillColor), paintStroke = rgbaToCss(strokeColor);
         if (svgElements.length > 0 && ((tile && ["path", "polygon", "point"].includes(cmd)) || ["push", "pop", "clip-path", "mask", "compliance", "image", "line", "polyline", "circle", "rectangle", "roundrectangle"].includes(cmd) ||
             ((fillOpacity !== undefined || strokeOpacity !== undefined) && ["point", "rectangle"].includes(cmd)))) {
-            yield { kind: "svg", svg: `<svg xmlns="http://www.w3.org/2000/svg" width="${img.width}" height="${img.height}"${state.antialias === false ? ' shape-rendering="crispEdges"' : ""}>${svgElements.join("")}</svg>` };
+            yield { kind: "svg", svg: `<svg xmlns="http://www.w3.org/2000/svg" data-magick-stroke="1" width="${img.width}" height="${img.height}"${state.antialias === false ? ' shape-rendering="crispEdges"' : ""}>${svgElements.join("")}</svg>` };
             svgElements.length = 0;
         }
         let tileFill: string | undefined;
@@ -7983,7 +7983,7 @@ function* magickDrawSteps(img: Pick<RgbaImage, "width" | "height">, drawCmd: str
             const x = affine[0] * px + affine[2] * py + affine[4], y = affine[1] * px + affine[3] * py + affine[5];
             if ((method !== "floodfill" && method !== "filltoborder" && method !== "replace" && method !== "point" && method !== "reset") || !Number.isFinite(x) || !Number.isFinite(y)) throw new Error(`${cmd} drawing requires finite coordinates and the floodfill, filltoborder, replace, point or reset method`);
             if (svgElements.length > 0) {
-                yield { kind: "svg", svg: `<svg xmlns="http://www.w3.org/2000/svg" width="${img.width}" height="${img.height}"${state.antialias === false ? ' shape-rendering="crispEdges"' : ""}>${svgElements.join("")}</svg>` };
+                yield { kind: "svg", svg: `<svg xmlns="http://www.w3.org/2000/svg" data-magick-stroke="1" width="${img.width}" height="${img.height}"${state.antialias === false ? ' shape-rendering="crispEdges"' : ""}>${svgElements.join("")}</svg>` };
                 svgElements.length = 0;
             }
             // Native draw coordinates select the lower pixel at exact half ties.
@@ -8193,14 +8193,14 @@ function* magickDrawSteps(img: Pick<RgbaImage, "width" | "height">, drawCmd: str
         }
         if (tileFill) {
             if (transformed) tileFill = `<g transform="matrix(${affine.join(" ")})">${tileFill}</g>`;
-            yield { kind: "svg", tile: true, svg: `<svg xmlns="http://www.w3.org/2000/svg" width="${img.width}" height="${img.height}"${state.antialias === false ? ' shape-rendering="crispEdges"' : ""}>${tileFill}</svg>` };
+            yield { kind: "svg", tile: true, svg: `<svg xmlns="http://www.w3.org/2000/svg" data-magick-stroke="1" width="${img.width}" height="${img.height}"${state.antialias === false ? ' shape-rendering="crispEdges"' : ""}>${tileFill}</svg>` };
         }
         if (transformed && cmd !== "point" && svgElements.length > elementStart) {
             const elements = svgElements.splice(elementStart);
             svgElements.push(`<g transform="matrix(${affine.join(" ")})">${elements.join("")}</g>`);
         }
     }
-    if (svgElements.length > 0) yield { kind: "svg", svg: `<svg xmlns="http://www.w3.org/2000/svg" width="${img.width}" height="${img.height}"${state.antialias === false ? ' shape-rendering="crispEdges"' : ""}>${svgElements.join("")}</svg>` };
+    if (svgElements.length > 0) yield { kind: "svg", svg: `<svg xmlns="http://www.w3.org/2000/svg" data-magick-stroke="1" width="${img.width}" height="${img.height}"${state.antialias === false ? ' shape-rendering="crispEdges"' : ""}>${svgElements.join("")}</svg>` };
 }
 
 function hasAnnotationOffset(value: string): boolean {
@@ -8213,7 +8213,7 @@ function hasAnnotationOffset(value: string): boolean {
 
 function* annotatePixelSteps(img: Pick<RgbaImage, "width" | "height">, offsetStr: string, text: string, state: MagickState): Generator<ConvolveRequest | undefined, void, Uint8Array | undefined> {
     const fill = state.fill;
-    const geometry = offsetStr.trim().toLowerCase();
+    const geometry = offsetStr.trim().toLowerCase().replaceAll(",", "x");
     const offsetStart = [...geometry].findIndex((character, index) => (character === "+" || character === "-")
         && geometry[index - 1] !== "x" && geometry[index - 1] !== "e" && (index > 0 || !geometry.includes("x")));
     const angles = (offsetStart < 0 ? geometry : geometry.slice(0, offsetStart)).split("x");

@@ -1535,7 +1535,11 @@ function* runPdffontsCliSteps(argv: readonly string[], files: Map<string, Uint8A
   try {
     doc = PdfDocument.load(pdfBytes, password ? { password } : undefined);
   } catch (err) {
-    return { exitCode: 1, stdout: "", stderr: `PDF Error: ${(err as Error).message}\n` };
+    const message = (err as Error).message;
+    if (message.toLowerCase().includes("password") || message.toLowerCase().includes("encrypted")) {
+      return { exitCode: 1, stdout: "", stderr: "Command Line Error: Incorrect password\n" };
+    }
+    return { exitCode: 1, stdout: "", stderr: `PDF Error: ${message}\n` };
     }
     const cos = doc.cos;
     const endPage = lastPage > 0 ? Math.min(doc.pageCount, lastPage) : doc.pageCount;
@@ -1920,7 +1924,11 @@ function* runPdfdetachCliSteps(argv: readonly string[], files: Map<string, Uint8
   try {
     doc = PdfDocument.load(pdfBytes, password ? { password } : undefined);
   } catch (err) {
-    return { exitCode: 1, stdout: "", stderr: `PDF Error: ${(err as Error).message}\n` };
+    const message = (err as Error).message;
+    if (message.toLowerCase().includes("password") || message.toLowerCase().includes("encrypted")) {
+      return { exitCode: 1, stdout: "", stderr: "Command Line Error: Incorrect password\n" };
+    }
+    return { exitCode: 1, stdout: "", stderr: `PDF Error: ${message}\n` };
     }
     const attachments = collectEmbeddedAttachments(doc);
     if (listOnly || (!saveNumber && !saveFileName && !saveAll)) {
@@ -2057,7 +2065,7 @@ async function executeRetainedPdf<Plan extends { inputPath: string; password: st
     catch (failure) {
       signal.throwIfAborted();
       const message = (failure as Error).message;
-      if (style === "info" && (message.toLowerCase().includes("password") || message.toLowerCase().includes("encrypted"))) return await error("Command Line Error: Incorrect password\n", 1);
+      if (message.toLowerCase().includes("password") || message.toLowerCase().includes("encrypted")) return await error("Command Line Error: Incorrect password\n", 1);
       if (failure instanceof Error && "code" in failure && (failure.code === "E_LIMIT" || failure.code === "E_CAPABILITY")) throw failure;
       if (style === "info") return await error(`Syntax Error: ${message}\n`, 1);
       return await error(`PDF Error: ${message}\n`, 1);

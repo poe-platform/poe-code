@@ -7637,9 +7637,10 @@ function* applyMagickDrawingSteps(im: RgbaImage, drawSpec: string, state: Magick
             if (!source) throw new Error(`Unable to read drawing image '${step.source}'`);
             if ((step.width !== 0 && step.width !== source.width) || (step.height !== 0 && step.height !== source.height))
                 source = yield* applyMagickResizeSteps(source, `${step.width}x${step.height}!`, state.kernel, false, false, false, state.resizeFilter, undefined, true);
-            const [,,,, x, y] = step.affine;
+            const [a, b, c, d, tx, ty] = step.affine;
+            const { x, y } = gravityAdjustBox(im.width, im.height, source.width, source.height, tx, ty, state.gravity);
             im = yield* applyMagickRasterSteps(im, step.mode === "over" || step.mode === "srcover"
-                ? drawImageOverSteps(im, source, step.affine, state.interpolation)
+                ? drawImageOverSteps(im, source, [a, b, c, d, x, y], state.interpolation)
                 : composite16PixelSteps({ ...im, hasAlpha: im.hasAlpha || source.hasAlpha }, source, x, y, step.mode, undefined, false, 0, true), signal,
                 { ...im, hasAlpha: im.hasAlpha || source.hasAlpha }, [im, source]);
         }
@@ -7714,9 +7715,10 @@ async function applyStoredMagickDrawing(image: StoredRgbaImage, drawing: string,
             if (!source) throw new Error(`Unable to read drawing image '${step.source}'`);
             if ((step.width !== 0 && step.width !== source.width) || (step.height !== 0 && step.height !== source.height))
                 source = await resizeStoredMagickImage(source, backend, magickResizeOptions(source, `${step.width}x${step.height}!`, settings.kernel), signal, false, false, false, settings.resizeFilter, undefined, true);
-            const [,,,, x, y] = step.affine;
+            const [a, b, c, d, tx, ty] = step.affine;
+            const { x, y } = gravityAdjustBox(image.width, image.height, source.width, source.height, tx, ty, settings.gravity);
             image = await transformStoredMagickRaster(image, backend, step.mode === "over" || step.mode === "srcover"
-                ? drawImageOverSteps(image, source, step.affine, settings.interpolation)
+                ? drawImageOverSteps(image, source, [a, b, c, d, x, y], settings.interpolation)
                 : composite16PixelSteps({ ...image, hasAlpha: image.hasAlpha || source.hasAlpha }, source, x, y, step.mode, undefined, false, 0, true), signal,
                 { ...image, hasAlpha: image.hasAlpha || source.hasAlpha }, [image, source]);
         }

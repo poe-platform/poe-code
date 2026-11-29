@@ -494,7 +494,7 @@ export function createHtmlWriter(profile: HtmlExportProfile): NonNullable<import
             // Native closes strike before script, even though the opening order is reversed.
             if (script) closings.splice(strike ? 1 : 0, 0, script < 0 ? "</sub>" : "</sup>");
             const link = style?.children.find(n => n.name === "HyperLink");
-            if (link && ["GnmHLinkURL", "GnmHLinkExternal"].includes(link.attributes.type ?? "")) {
+            if (link && ["GnmHLinkURL", "GnmHLinkExternal", "GnmHLinkEMail"].includes(link.attributes.type ?? "")) {
               const target = htmlUrl(link.attributes.target ?? "", tick);
               tag(`<a href="${link.attributes.type === "GnmHLinkExternal" ? "file://" : ""}${target}">`, "</a>");
             }

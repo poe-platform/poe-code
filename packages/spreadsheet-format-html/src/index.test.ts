@@ -2,6 +2,23 @@ import { expect, it } from "vitest";
 import { createEngine } from "@poe-code/spreadsheet-engine";
 import { htmlFormat } from "./index.js";
 
+it.each(["html32", "html40", "html40frag", "xhtml", "xhtml_range"])("preserves email and web hyperlinks when exporting %s", async format => {
+  const engine = createEngine({ formats: [htmlFormat] });
+  const operation = { signal: new AbortController().signal };
+  try {
+    const workbook = await engine.readWorkbook({ kind: "stream", filename: "links.html", source: [
+      new TextEncoder().encode('<table><tr><td><a href="https://example.com/">web</a></td><td><a href="mailto:a@b.co">mail</a></td><td><a href="mailto:&quot;name&quot;@b.co">quoted</a></td></tr></table>')
+    ] }, {}, operation);
+    const chunks: Uint8Array[] = [];
+    await engine.writeWorkbook(workbook, { kind: "stream", sink: { async write(bytes) { chunks.push(bytes.slice()); } } },
+      { exportType: `Gnumeric_html:${format}` }, operation);
+    const output = chunks.map(bytes => new TextDecoder().decode(bytes)).join("");
+    expect(output).toContain('<a href="https://example.com/">');
+    expect(output).toContain('<a href="mailto:a@b.co">');
+    expect(output).toContain('<a href="mailto:%22name%22@b.co">');
+  } finally { await engine.dispose(); }
+});
+
 it("preserves whitespace in html and head at its original row position", async () => {
   const engine = createEngine({ formats: [htmlFormat] });
   const operation = { signal: new AbortController().signal };

@@ -41,7 +41,11 @@ for (const mode of ["new", "remove", "replace", "duplicate", "missing", "direct"
   const actual = await createQpdfCommand().execute({ command: "qpdf", args: carrier.args, argumentValues: carrier, cwd: "/", env: { TMPDIR: "/scratch" }, fs: guarded, signal: new AbortController().signal,
     stdin: (async function* () { for (let at = 0; at < input.length; at += 4096) yield input.subarray(at, at + 4096); })(), stdout: { async write() {} }, stderr: { async write(bytes: Uint8Array) { stderr.push(bytes.slice()); } } });
   assert.equal(actual.exitCode, expected.exitCode); assert.equal(Buffer.concat(stderr).toString(), expected.stderr);
-  for (const [name, bytes] of files) if (bytes !== input && bytes !== payload) assert.deepEqual(await fs.readFile(`/${name}`), bytes);
+  for (const [name, bytes] of files) if (bytes !== input && bytes !== payload) {
+    const actualBytes = await fs.readFile(`/${name}`);
+    if (mode === "encrypted") assert.deepEqual(PdfDocument.load(actualBytes, { password: "reader" }).save(), PdfDocument.load(bytes, { password: "reader" }).save());
+    else assert.deepEqual(actualBytes, bytes);
+  }
   assert.deepEqual(await fs.readdir("/scratch"), []);
   assert.equal(outstanding, 0); assert.ok(largestWrite <= 65536); assert.ok(peak <= 131072);
 });

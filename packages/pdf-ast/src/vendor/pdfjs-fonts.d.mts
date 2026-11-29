@@ -131,6 +131,7 @@ export class Dict {
   constructor();
   set(key: string, value: unknown): void;
   get(key: string): unknown;
+  getKeys(): string[];
 }
 export class Name {
   static get(name: string): Name;

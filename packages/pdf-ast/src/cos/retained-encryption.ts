@@ -1,4 +1,4 @@
-import { cosArray, cosHexString, cosNumber, dictGet, type PdfCosNode, type PdfEncryptionState } from "../ast.js";
+import { cosArray, cosHexString, cosNumber, dictGet, type PdfCosNode, type PdfCosDict, type PdfEncryptionState } from "../ast.js";
 import { PdfFileSource } from "../source.js";
 import { PdfRetainedDocument } from "../retained-document.js";
 import { drainWorkAsync } from "../work.js";
@@ -7,13 +7,14 @@ import type { PdfIndexStorage } from "./object-index.js";
 import { retainedCosObjects } from "./retained-objects.js";
 import { retainedObjectOrder } from "./retained-object-order.js";
 import { serializeLinearizedRetainedChunks } from "./retained-linearization.js";
-import { aesCbcEncrypt, md5Bytes } from "./crypto-primitives.js";
-import { createPdfEncryption, encryptPdfBuffer, rc4Transform, transformNodeStringsAndStreamsSteps, type EncryptPdfOptions } from "./security.js";
+import { aesCbcEncrypt } from "./crypto-primitives.js";
+import { createPdfEncryption, pdfEncryptionCipher, encryptPdfBuffer, rc4Transform, transformNodeStringsAndStreamsSteps, type EncryptPdfOptions } from "./security.js";
 
-async function* encryptedChunks(state: PdfEncryptionState, number: number, generation: number, input: AsyncIterable<Uint8Array> | Iterable<Uint8Array>, signal: AbortSignal) {
-  const aes = state.revision === 6;
+async function* encryptedChunks(state: PdfEncryptionState, number: number, generation: number, input: AsyncIterable<Uint8Array> | Iterable<Uint8Array>, signal: AbortSignal, dict: PdfCosDict) {
+  const cipher = pdfEncryptionCipher(state, number, generation, dict);
+  if (!cipher) { yield* input; return; }
+  const { aes, key } = cipher;
   let iv = aes ? crypto.getRandomValues(new Uint8Array(16)) : new Uint8Array(0);
-  const key = aes ? state.fileKey : md5Bytes([state.fileKey, Uint8Array.of(number & 255, (number >>> 8) & 255, (number >>> 16) & 255, generation & 255, (generation >>> 8) & 255)]).subarray(0, Math.min(16, state.fileKey.length + 5));
   const rc4 = {}, block = new Uint8Array(16384); let used = 0;
   if (aes) yield iv.slice();
   function* flush(final: boolean) {
@@ -47,10 +48,10 @@ export async function* encryptRetainedPdfChunks(source: PdfFileSource, storage: 
       if (object.stream && type?.kind === "name" && type.decoded === "XRef") continue;
       const transform = (node: PdfCosNode) => drainWorkAsync(transformNodeStringsAndStreamsSteps(node, bytes => encryptPdfBuffer(state, number, object.generationNumber, bytes)), signal);
       if (!object.stream) { await objects.set({ ...object, value: await transform(object.value) }); continue; }
-      const payload = await PdfFileSource.fromStream(storage.fs, storage.directory, encryptedChunks(state, number, object.generationNumber, object.stream.chunks, signal), { signal, ...(options.maxOutputBytes === undefined ? {} : { maxInputBytes: options.maxOutputBytes }) });
+      if (object.value.kind !== "dict") throw new Error("Expected stream dictionary");
+      const payload = await PdfFileSource.fromStream(storage.fs, storage.directory, encryptedChunks(state, number, object.generationNumber, object.stream.chunks, signal, object.value), { signal, ...(options.maxOutputBytes === undefined ? {} : { maxInputBytes: options.maxOutputBytes }) });
       let streamFailed = false;
       try {
-        if (object.value.kind !== "dict") throw new Error("Expected stream dictionary");
         const entries = [];
         for (const entry of object.value.entries) entries.push({ key: entry.key, value: entry.key.decoded === "Length" ? cosNumber(payload.size) : await transform(entry.value) });
         await objects.set({ objectNumber: number, generationNumber: object.generationNumber, value: { kind: "dict", entries }, stream: { length: payload.size, chunks: payload.stream(0, payload.size, signal) } });

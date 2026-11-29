@@ -70,7 +70,11 @@ for (const mode of ["appearance", "text", "empty-ap", "state", "state-first", "m
   const actual = await createQpdfCommand().execute({ command: "qpdf", args: carrier.args, argumentValues: carrier, cwd: "/", env: { TMPDIR: "/scratch" }, fs: guarded,
     signal: new AbortController().signal, stdin: (async function* () {})(), stdout: { async write() {} }, stderr: { async write(bytes) { errors.push(bytes.slice()); } } });
   assert.equal(actual.exitCode, expected.exitCode); assert.equal(Buffer.concat(errors).toString(), expected.stderr);
-  for (const [name, bytes] of files) if (name !== "in.pdf") assert.deepEqual(await fs.readFile(`/${name}`), bytes);
+  for (const [name, bytes] of files) if (name !== "in.pdf") {
+    const actualBytes = await fs.readFile(`/${name}`);
+    if (mode === "encrypted-keep") assert.deepEqual(PdfDocument.load(actualBytes, { password: "secret" }).save(), PdfDocument.load(bytes, { password: "secret" }).save());
+    else assert.deepEqual(actualBytes, bytes);
+  }
   assert.equal(pending, 0); assert.ok(peak <= 65536); assert.deepEqual(await fs.readdir("/scratch"), []);
 });
 

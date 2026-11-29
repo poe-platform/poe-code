@@ -29,7 +29,11 @@ for (const mode of ["single", "group", "padded", "escaped", "stdin", "encrypted"
   const result = await createQpdfCommand({ limits: { maxOutputBytes: mode === "discard-unused" ? [...files.values()].filter(bytes => bytes !== input).reduce((sum, bytes) => sum + bytes.length, 0) : Infinity } }).execute({ command: "qpdf", args: carrier.args, argumentValues: carrier, cwd: "/", env: { TMPDIR: "/scratch" }, fs: guarded, signal: new AbortController().signal,
     stdin: (async function* () { for (let offset = 0; offset < input.length; offset += 4096) yield input.subarray(offset, offset + 4096); })(), stdout: { async write() { assert.fail("Unexpected stdout"); } }, stderr: { async write(bytes: Uint8Array) { stderr.push(bytes.slice()); } } });
   assert.equal(result.exitCode, expected.exitCode); assert.equal(Buffer.concat(stderr).toString(), expected.stderr);
-  for (const [file, bytes] of files) if (bytes !== input) assert.deepEqual(await fs.readFile(`/${file}`), bytes);
+  for (const [file, bytes] of files) if (bytes !== input) {
+    const actualBytes = await fs.readFile(`/${file}`);
+    if (mode === "encrypted") assert.deepEqual(PdfDocument.load(actualBytes, { password: "reader" }).save(), PdfDocument.load(bytes, { password: "reader" }).save());
+    else assert.deepEqual(actualBytes, bytes);
+  }
   const expectedNames = [...files.keys()].filter(file => file !== "-");
   assert.deepEqual((await fs.readdir("/")).map(entry => entry.name).sort(), [...expectedNames, "scratch"].sort());
   assert.deepEqual(await fs.readdir("/scratch"), []);

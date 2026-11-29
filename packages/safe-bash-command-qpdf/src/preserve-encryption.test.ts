@@ -1,0 +1,77 @@
+import assert from "node:assert/strict";
+import { it } from "node:test";
+import { createMemoryFileSystem } from "@poe-code/safe-fs";
+import { PdfDocument, encryptCosDocument, getPdfEncryptionInfo, parseCosDocument } from "@poe-code/pdf-ast";
+import { createCommandArguments } from "safe-bash-contracts";
+import { createQpdfCommand, runQpdfCli, runQpdfCliSync } from "./index.js";
+
+const document = PdfDocument.create();
+document.setTitle("Confidential title");
+for (let i = 0; i < 3; i++) document.addPage().drawText(`Confidential page ${i + 1}`, { x: 20, y: 40 });
+
+async function run(path: string, args: string[], input: Uint8Array) {
+  const files = new Map([["in.pdf", input]]);
+  if (path !== "retained") {
+    const result = await (path === "sync" ? runQpdfCliSync : runQpdfCli)(args, files);
+    assert.equal(result.exitCode, 0, result.stderr);
+    return files;
+  }
+  const fs = createMemoryFileSystem();
+  await fs.mkdir("/scratch"); await fs.writeFile("/in.pdf", input);
+  const carrier = createCommandArguments(args), errors: Uint8Array[] = [];
+  const result = await createQpdfCommand().execute({
+    command: "qpdf", args: carrier.args, argumentValues: carrier, cwd: "/", env: { TMPDIR: "/scratch" }, fs,
+    signal: new AbortController().signal, stdin: (async function* () {})(),
+    stdout: { async write() { assert.fail("Unexpected stdout"); } },
+    stderr: { async write(bytes: Uint8Array) { errors.push(bytes); } }
+  });
+  assert.equal(result.exitCode, 0, Buffer.concat(errors).toString());
+  for (const entry of await fs.readdir("/")) if (entry.name !== "scratch") files.set(entry.name, await fs.readFile(`/${entry.name}`));
+  assert.deepEqual(await fs.readdir("/scratch"), []);
+  return files;
+}
+
+for (const path of ["buffered", "sync", "retained"]) {
+  for (const revision of [3, 6] as const) {
+    for (const mode of ["copy", "rotate", "linearize", "pages", "split", "owner-only"]) {
+      it(`${path}: preserves revision ${revision} encryption and permissions for ${mode}`, async () => {
+        const userPassword = mode === "owner-only" ? "" : "reader";
+        const input = encryptCosDocument(parseCosDocument(document.save()), {
+          userPassword, ownerPassword: "owner", revision, permissions: { print: false, modify: false, copy: false }
+        });
+        const before = parseCosDocument(input, { password: userPassword });
+        const args = ["in.pdf", "out.pdf", ...(userPassword ? [`--password=${userPassword}`] : []),
+          ...(mode === "rotate" ? ["--rotate=+90:1"] : mode === "linearize" ? ["--linearize"] :
+            mode === "pages" ? ["--pages", ".", "2-3", "--"] : mode === "split" ? ["--split-pages=2"] : [])];
+        const files = await run(path, args, input);
+        const names = mode === "split" ? ["out-1-2.pdf", "out-3-3.pdf"] : ["out.pdf"];
+        for (const [index, name] of names.entries()) {
+          const bytes = files.get(name);
+          assert.ok(bytes, name);
+          assert.throws(() => PdfDocument.load(bytes, { password: "wrong" }));
+          if (userPassword) assert.throws(() => PdfDocument.load(bytes));
+          for (const password of [userPassword, "owner"]) {
+            const output = PdfDocument.load(bytes, { password });
+            assert.equal(output.cos.encryption?.revision, revision);
+            assert.deepEqual(output.cos.encryption?.permissions, before.encryption!.permissions);
+            assert.equal(getPdfEncryptionInfo(output.cos.encryption!).permissionsMask, getPdfEncryptionInfo(before.encryption!).permissionsMask);
+            assert.equal(output.getMetadata().title, "Confidential title");
+            assert.equal(output.getPageCount(), mode === "pages" ? 2 : mode === "split" ? index === 0 ? 2 : 1 : 3);
+            assert.match(output.getPage(0).extractText(), /Confidential page/);
+            if (mode === "rotate") assert.equal(output.getPage(0).getRotation(), 90);
+          }
+        }
+        assert.deepEqual(files.get("in.pdf"), input);
+      });
+    }
+  }
+  for (const mode of ["decrypt", "reencrypt"]) it(`${path}: explicit ${mode} overrides input encryption`, async () => {
+    const input = encryptCosDocument(parseCosDocument(document.save()), { userPassword: "reader", ownerPassword: "owner" });
+    const files = await run(path, ["in.pdf", "out.pdf", "--password=reader", ...(mode === "decrypt" ? ["--decrypt"] : ["--encrypt", "new-reader", "new-owner", "256", "--"])], input);
+    const bytes = files.get("out.pdf")!;
+    const output = PdfDocument.load(bytes, mode === "decrypt" ? {} : { password: "new-reader" });
+    assert.equal(Boolean(output.cos.encryption), mode !== "decrypt");
+    assert.match(output.extractText(), /Confidential page/);
+    if (mode === "reencrypt") assert.throws(() => PdfDocument.load(bytes, { password: "reader" }));
+  });
+}

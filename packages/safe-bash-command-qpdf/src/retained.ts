@@ -303,6 +303,7 @@ export async function executeRetainedQpdf(context: CommandContext, options: Reta
       }
       return await success();
     }
+    const outputEncryption = options.decrypt ? undefined : options.encryptConfig ?? (document.encryption ? { encryption: document.encryption } : undefined);
     if (options.pageSpecs.length) {
       selectionGraph = await copyQpdfSelections(document, source, inputs, storage, options, signal);
       document = await selectionGraph.openDocument();
@@ -409,9 +410,9 @@ export async function executeRetainedQpdf(context: CommandContext, options: Reta
             let plaintext: PdfFileSource | undefined, failed = false;
             try {
               let chunks = part.chunks;
-              if (options.encryptConfig && !options.decrypt) {
+              if (outputEncryption) {
                 plaintext = await PdfFileSource.fromStream(context.fs, storage.directory, chunks, { signal, maxInputBytes: limits.maxOutputBytes - total });
-                chunks = encryptRetainedPdfChunks(plaintext, storage, { ...options.encryptConfig, signal, maxOutputBytes: limits.maxOutputBytes - total });
+                chunks = encryptRetainedPdfChunks(plaintext, storage, { ...outputEncryption, signal, maxOutputBytes: limits.maxOutputBytes - total });
               }
               for await (const bytes of chunks) {
                 if (bytes.length > limits.maxOutputBytes - total) throw new RangeError("Output byte limit exceeded");
@@ -437,8 +438,8 @@ export async function executeRetainedQpdf(context: CommandContext, options: Reta
     const producer = saveRetainedDocumentChunks(editedGraph?.document ?? document, storage, { ...(editedGraph ? {} : { removeInfo, removeMetadata, removeStructure, removeAcroform, removePageLabels, rotations: rotations() }), signal, normalizeContent, compressStreams: options.streamDataMode === "compress", qdf: options.qdf && !options.linearize, objectStreams: options.decrypt && document.encryption ? "preserve" : options.objectStreamsMode, maxOutputBytes: limits.maxOutputBytes, ...(options.decrypt && document.encryption ? { omitId: true } : {}), version: outputVersion });
     try { output = await PdfFileSource.fromStream(context.fs, storage.directory, producer, { signal, maxInputBytes: limits.maxOutputBytes }); }
     finally { await producer.return(undefined); }
-    if (options.encryptConfig && !options.decrypt) {
-      const plaintext = output, config = options.encryptConfig;
+    if (outputEncryption) {
+      const plaintext = output, config = outputEncryption;
       let encryptionFailed = false;
       try { output = await PdfFileSource.fromStream(context.fs, storage.directory, encryptRetainedPdfChunks(plaintext, storage, { ...config, signal, maxOutputBytes: limits.maxOutputBytes }), { signal, maxInputBytes: limits.maxOutputBytes }); }
       catch (error) { encryptionFailed = true; throw error; }

@@ -125,6 +125,7 @@ export function computeR5R6Hash(
 const securityHandlers = new WeakMap<PdfEncryptionState, {
   factory: CipherTransformFactory;
   plaintextObjects: Set<number>;
+  documentId: Uint8Array;
 }>();
 
 /** Authentication failed; only the public encryption dictionary is available. */
@@ -212,7 +213,7 @@ export function derivePdfEncryptionKey(
       encryptMetadata: factory.algorithm < 4 || factory.encryptMetadata,
       permissions: decodePermissionsMask(typeof permissions === "number" ? permissions : -4), fileKey,
     };
-    securityHandlers.set(state, { factory, plaintextObjects });
+    securityHandlers.set(state, { factory, plaintextObjects, documentId: documentId0 });
     return state;
   } catch (error) {
     if (error instanceof PdfError) throw error;
@@ -514,32 +515,38 @@ export async function* decodePdfEncryptedStreamChunks(
   yield* decodePdfStreamChunks(cosDict({}), current, options);
 }
 
+/** Select the object key and cipher for a string or stream payload. */
+export function pdfEncryptionCipher(state: PdfEncryptionState, objectNumber: number, generationNumber: number, streamDict?: PdfCosDict) {
+  const type = streamDict && dictGet(streamDict, "Type");
+  if (type?.kind === "name" && (type.decoded === "XRef" || (type.decoded === "Metadata" && !state.encryptMetadata))) return undefined;
+  const info = securityHandlers.has(state) ? getPdfEncryptionInfo(state) : undefined;
+  const method = info
+    ? streamDict ? type?.kind === "name" && type.decoded === "EmbeddedFile" ? info.fileMethod : info.streamMethod : info.stringMethod
+    : state.revision >= 5 ? "AESv3" : "RC4";
+  if (method === "none") return undefined;
+  const suffix = Uint8Array.of(objectNumber & 255, (objectNumber >>> 8) & 255, (objectNumber >>> 16) & 255, generationNumber & 255, (generationNumber >>> 8) & 255);
+  const key = method === "AESv3" ? state.fileKey : md5Bytes([
+    state.fileKey, suffix, ...(method === "AESv2" ? [Uint8Array.of(0x73, 0x41, 0x6c, 0x54)] : [])
+  ]).subarray(0, Math.min(16, state.fileKey.length + 5));
+  return { key, aes: method !== "RC4" };
+}
+
 export function encryptPdfBuffer(
   state: PdfEncryptionState,
   objectNumber: number,
   generationNumber: number,
-  plaintext: Uint8Array
+  plaintext: Uint8Array,
+  streamDict?: PdfCosDict
 ): Uint8Array {
-  const handler = securityHandlers.get(state);
-  if (handler) return stringToBytes(handler.factory.createCipherTransform(objectNumber, generationNumber).encryptString(bytesToString(plaintext)));
-  if (state.revision === 5 || state.revision === 6) {
-    const iv = globalThis.crypto.getRandomValues(new Uint8Array(16));
-    const enc = aesCbcEncrypt(state.fileKey, iv, plaintext, true);
-    const out = new Uint8Array(16 + enc.length);
-    out.set(iv, 0);
-    out.set(enc, 16);
-    return out;
-  }
-
-  const suffix = Uint8Array.from([
-    objectNumber & 0xff,
-    (objectNumber >>> 8) & 0xff,
-    (objectNumber >>> 16) & 0xff,
-    generationNumber & 0xff,
-    (generationNumber >>> 8) & 0xff,
-  ]);
-  const objKey = md5Bytes([state.fileKey, suffix]).subarray(0, Math.min(16, state.fileKey.length + 5));
-  return rc4Transform(objKey, plaintext);
+  const cipher = pdfEncryptionCipher(state, objectNumber, generationNumber, streamDict);
+  if (!cipher) return plaintext;
+  if (!cipher.aes) return rc4Transform(cipher.key, plaintext);
+  const iv = globalThis.crypto.getRandomValues(new Uint8Array(16));
+  const enc = aesCbcEncrypt(cipher.key, iv, plaintext, true);
+  const out = new Uint8Array(16 + enc.length);
+  out.set(iv, 0);
+  out.set(enc, 16);
+  return out;
 }
 
 function isSignatureDictionary(node: PdfCosDict): boolean {
@@ -579,6 +586,8 @@ export function* transformNodeStringsAndStreamsSteps(
 }
 
 export interface EncryptPdfOptions {
+  /** Reuse authenticated input passwords, permissions, crypt filters and file key. */
+  readonly encryption?: PdfEncryptionState | undefined;
   readonly userPassword?: string | undefined;
   readonly ownerPassword?: string | undefined;
   readonly revision?: 3 | 6 | undefined;
@@ -644,6 +653,26 @@ function createR6Encryption(userPassword: string, ownerPassword: string, pMask: 
 }
 
 export function createPdfEncryption(options: EncryptPdfOptions = {}) {
+  if (options.encryption) {
+    const state = options.encryption, handler = securityHandlers.get(state);
+    if (!handler) throw new PdfError("E_CAPABILITY", "Preserving encryption requires authenticated PDF security state");
+    const active = new Set<unknown>();
+    function convert(value: unknown): PdfCosNode {
+      if (active.has(value)) throw new PdfError("E_CAPABILITY", "Cyclic PDF encryption dictionary");
+      active.add(value);
+      try {
+        if (value instanceof Dict) return cosDict(Object.fromEntries(value.getKeys().map(key => [key, convert(value.get(key))])));
+        if (value instanceof Name) return cosName(value.name);
+        if (Array.isArray(value)) return cosArray(value.map(convert));
+        if (typeof value === "string") return cosHexString(stringToBytes(value));
+        if (typeof value === "number") return cosNumber(value);
+        if (typeof value === "boolean") return cosBool(value);
+        if (value === null || value === undefined) return { kind: "null" };
+        throw new PdfError("E_CAPABILITY", "Invalid PDF encryption dictionary value");
+      } finally { active.delete(value); }
+    }
+    return { state, encryptDict: convert(handler.factory.dict) as PdfCosDict, idBytes: handler.documentId, revision: state.revision };
+  }
   const userPassword = options.userPassword ?? "";
   const ownerPassword = options.ownerPassword ?? userPassword;
   const revision = options.revision ?? 6;
@@ -673,7 +702,8 @@ export function* prepareEncryptedCosDocumentSteps(doc: ParsedCosDocument, option
     yield;
 
     const transformed = (yield* transformNodeStringsAndStreamsSteps(obj.value, plain =>
-      encryptPdfBuffer(state, obj.objectNumber, obj.generationNumber, plain)
+      encryptPdfBuffer(state, obj.objectNumber, obj.generationNumber, plain),
+      stream => ({ ...stream, rawBytes: encryptPdfBuffer(state, obj.objectNumber, obj.generationNumber, stream.rawBytes, stream.dict) })
     ));
     encryptedObjects.push({ objectNumber: obj.objectNumber, generationNumber: obj.generationNumber, value: transformed });
   }

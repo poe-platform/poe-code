@@ -35,7 +35,9 @@ for (const mode of ["ordinary", "replace", "stdout", "stdin", "encrypted", "decr
     stdin: (async function* () { for (let i = 0; i < input.length; i += 71) yield input.subarray(i, i + 71); })(),
     stdout: { async write(bytes: Uint8Array) { assert.ok(bytes.length <= 65536); stdout.push(bytes.slice()); await Promise.resolve(); } }, stderr: { async write(bytes: Uint8Array) { stderr.push(bytes.slice()); } } });
   assert.equal(result.exitCode, expected.exitCode); assert.equal(Buffer.concat(stderr).toString(), expected.stderr);
-  assert.deepEqual(outputName === "-" ? new Uint8Array(Buffer.concat(stdout)) : await fs.readFile("/" + outputName), files.get(outputName));
+  const actualBytes = outputName === "-" ? new Uint8Array(Buffer.concat(stdout)) : await fs.readFile("/" + outputName);
+  if (mode === "encrypted") assert.deepEqual(PdfDocument.load(actualBytes, { password: "reader" }).save(), PdfDocument.load(files.get(outputName)!, { password: "reader" }).save());
+  else assert.deepEqual(actualBytes, files.get(outputName));
   assert.equal(published, outputName === "-" ? 0 : 1); assert.deepEqual(await fs.readdir("/scratch"), []);
 });
 

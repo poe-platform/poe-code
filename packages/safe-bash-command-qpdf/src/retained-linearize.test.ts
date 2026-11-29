@@ -49,7 +49,9 @@ for (const layout of [["--set-page-labels", "1:r/2/前", "3://Appendix", "--"], 
   assert.equal(result.exitCode, expected.exitCode); assert.equal(Buffer.concat(stderr).toString(), expected.stderr);
   for (const [name, bytes] of files) {
     if (name === "in.pdf" && mode !== "replace") continue;
-    assert.deepEqual(name === "-" ? new Uint8Array(Buffer.concat(stdout)) : await fs.readFile("/" + name), bytes, name);
+    const actualBytes = name === "-" ? new Uint8Array(Buffer.concat(stdout)) : await fs.readFile("/" + name);
+    if (mode === "encrypted") assert.deepEqual(PdfDocument.load(actualBytes, { password: "reader" }).save(), PdfDocument.load(bytes, { password: "reader" }).save());
+    else assert.deepEqual(actualBytes, bytes, name);
   }
   assert.deepEqual(await fs.readdir("/scratch"), []);
 });

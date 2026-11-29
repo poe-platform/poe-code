@@ -75,7 +75,9 @@ for (const mode of ["plain", "encrypted", "source-password", "stdin", "source-st
     stdin: (async function* () { for (let offset = 0; offset < stdin.length; offset += 4096) yield stdin.subarray(offset, offset + 4096); })(),
     stdout: { async write(bytes: Uint8Array) { assert.ok(bytes.buffer.byteLength <= 65536); stdout.push(bytes.slice()); await Promise.resolve(); } }, stderr: { async write(bytes: Uint8Array) { stderr.push(bytes); } } });
   assert.equal(result.exitCode, expected.exitCode); assert.equal(Buffer.concat(stderr).toString(), expected.stderr);
-  assert.deepEqual(target === "-" ? new Uint8Array(Buffer.concat(stdout)) : await fs.readFile(`/${target}`), files.get(target));
+  const actualBytes = target === "-" ? new Uint8Array(Buffer.concat(stdout)) : await fs.readFile(`/${target}`);
+  if (mode === "encrypted") assert.deepEqual(PdfDocument.load(actualBytes, { password: "reader" }).save(), PdfDocument.load(files.get(target)!, { password: "reader" }).save());
+  else assert.deepEqual(actualBytes, files.get(target));
   assert.deepEqual(await fs.readdir("/scratch"), []); assert.equal((await fs.readdir("/")).some(entry => entry.name.startsWith(".pdf-")), false);
 });
 

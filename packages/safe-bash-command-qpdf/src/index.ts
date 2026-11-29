@@ -2646,6 +2646,8 @@ function* executeQpdfCli(
     }
   }
 
+  const outputEncryption = decrypt ? undefined : encryptConfig ?? (baseDoc.cos.encryption ? { encryption: baseDoc.cos.encryption } : undefined);
+
   const finalTarget = replaceInput ? inputFile : outputFile;
   if (!finalTarget) {
     return { exitCode: 2, stdout: "", stderr: "qpdf: an output file is required\n" };
@@ -2702,8 +2704,8 @@ function* executeQpdfCli(
       yield* compressStreams(subDoc);
       const splitName = formatSplitName(finalTarget, total, splitPagesGroup, startIdx + 1, endIdx + 1);
       let bytes = (yield* subDoc.saveSteps({ qdf, normalizeContent: shouldNormalizeContent, linearize, objectStreams: objectStreamsMode }));
-      if (encryptConfig && !decrypt) {
-        bytes = (yield* encryptCosDocumentSteps((yield* parseCosDocumentSteps(bytes)), encryptConfig));
+      if (outputEncryption) {
+        bytes = (yield* encryptCosDocumentSteps((yield* parseCosDocumentSteps(bytes)), outputEncryption));
       }
       files.set(splitName, bytes);
     }
@@ -2717,9 +2719,9 @@ function* executeQpdfCli(
     objectStreams: objectStreamsMode
   }));
 
-  if (encryptConfig && !decrypt) {
+  if (outputEncryption) {
     const parsedOut = (yield* parseCosDocumentSteps(outBytes));
-    outBytes = (yield* encryptCosDocumentSteps(parsedOut, encryptConfig));
+    outBytes = (yield* encryptCosDocumentSteps(parsedOut, outputEncryption));
   } else if (decrypt && workingDoc.cos.encryption) {
     // Strip encryption state and reserialize clean objects
     workingDoc.cos.encryptRef = undefined;

@@ -2,7 +2,7 @@ export const SUPPORTED_ENCODINGS = new Set([
   "ASCII7",
   "Latin1",
   "UTF-8",
-  "UCS-2",
+  "UTF-16",
   "Symbol",
   "ZapfDingbats"
 ]);

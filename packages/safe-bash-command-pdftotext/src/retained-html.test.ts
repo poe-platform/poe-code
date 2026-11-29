@@ -69,7 +69,7 @@ for (const mode of [[], ["-xml"]]) test(`retained HTML preserves nested outlines
   assert.equal(new TextDecoder().decode(joined(f.stdout)), expected.stdout); await f.clean();
 });
 
-for (const encoding of ["UTF-8", "ASCII7", "Latin1", "UCS-2", "Symbol", "ZapfDingbats"]) test(`retained HTML publishes encoded files and image siblings (${encoding})`, async () => {
+for (const encoding of ["UTF-8", "ASCII7", "Latin1", "UTF-16", "Symbol", "ZapfDingbats"]) test(`retained HTML publishes encoded files and image siblings (${encoding})`, async () => {
   const doc = PdfDocument.create(), page = doc.addPage([200, 200]); doc.setMetadata({ title: "café & résumé" });
   page.drawText("café & ligature ﬁ", { x: 10, y: 100 });
   page.drawImage(doc.embedRgbImage(1, 1, new Uint8Array([255, 0, 0])), { x: 0, y: 0, width: 8, height: 8 });

@@ -16,9 +16,9 @@ function pdf(encrypted = false) {
 }
 function encoded(text: string, encoding: string) {
   if (encoding === "Latin1") return Uint8Array.from(text, character => character.charCodeAt(0));
-  if (encoding === "UCS-2") {
-    const bytes = new Uint8Array(2 + text.length * 2), view = new DataView(bytes.buffer); view.setUint16(0, 0xfeff);
-    for (let i = 0; i < text.length; i++) view.setUint16(2 + i * 2, text.charCodeAt(i)); return bytes;
+  if (encoding === "UTF-16") {
+    const bytes = new Uint8Array(text.length * 2), view = new DataView(bytes.buffer);
+    for (let i = 0; i < text.length; i++) view.setUint16(i * 2, text.charCodeAt(i)); return bytes;
   }
   return new TextEncoder().encode(text);
 }
@@ -54,7 +54,7 @@ for (const [eol, separator] of [["unix", "\n"], ["dos", "\r\n"], ["mac", "\r"]] 
     });
   }
 }
-for (const encoding of ["UTF-8", "Latin1", "ASCII7", "UCS-2", "Symbol", "ZapfDingbats"]) {
+for (const encoding of ["UTF-8", "Latin1", "ASCII7", "UTF-16", "Symbol", "ZapfDingbats"]) {
   test(`retained raw file input preserves ${encoding} bytes and atomic file output`, async () => {
     const input = pdf(); const args = ["-raw", "-enc", encoding, "-eol", "dos", "input.pdf", "output.txt"];
     const expected = await runPdftotextCli(args, new Map([["input.pdf", input]])); const f = await fixture(input, args);
@@ -123,7 +123,7 @@ test("retained raw supports publishing over its retained input after extraction"
   const f = await fixture(input, args); assert.equal((await createPdftotextCommand().execute(f.context)).exitCode, 0);
   assert.equal(new TextDecoder().decode(await f.fs.readFile("/input.pdf")), expected.output); await f.clean();
 });
-for (const encoding of ["UTF-8", "Latin1", "ASCII7", "UCS-2", "Symbol", "ZapfDingbats"]) {
+for (const encoding of ["UTF-8", "Latin1", "ASCII7", "UTF-16", "Symbol", "ZapfDingbats"]) {
   test(`retained raw HTML metadata preserves ${encoding}, escaping and body-only EOL conversion`, async () => {
     const doc = PdfDocument.create();
     doc.setMetadata({ title: "café <title> & 'quote'", author: 'A "writer"', subject: "topic", creator: "tool", producer: "engine" });
@@ -170,7 +170,7 @@ for (const stdin of [false, true]) for (const html of [false, true]) {
   });
 }
 
-for (const encoding of ["UTF-8", "UCS-2", "Latin1"]) for (const stdin of [false, true]) {
+for (const encoding of ["UTF-8", "UTF-16", "Latin1"]) for (const stdin of [false, true]) {
   test(`retained raw URLs preserve duplicates, existing text and page isolation (${encoding}, stdin=${stdin})`, async () => {
     const doc = PdfDocument.create();
     for (const text of ["https://example.test/already", "", "other page"]) {
@@ -201,7 +201,7 @@ for (const flags of [["-x", "40", "-W", "30"], ["-y", "690", "-H", "35"], ["-r",
   });
 }
 
-for (const encoding of ["UTF-8", "UCS-2", "Latin1"]) for (const flags of [[], ["-htmlmeta", "-eol", "dos"], ["-cropbox", "-r", "144", "-eol", "mac"]]) {
+for (const encoding of ["UTF-8", "UTF-16", "Latin1"]) for (const flags of [[], ["-htmlmeta", "-eol", "dos"], ["-cropbox", "-r", "144", "-eol", "mac"]]) {
   test(`retained raw TSV preserves page rows and encoding: ${encoding} ${flags.join(" ")}`, async () => {
     const doc = PdfDocument.load(pdf()); doc.setTitle("TSV <pages>");
     dictSet(doc.getPage(0).dict, "CropBox", cosArray([30, 60, 150, 115].map(value => cosNumber(value))));
@@ -212,13 +212,13 @@ for (const encoding of ["UTF-8", "UCS-2", "Latin1"]) for (const flags of [[], ["
   });
 }
 
-for (const mode of ["-bbox", "-bbox-layout"]) for (const flags of [[], ["-r", "144", "-cropbox", "-x", "5", "-W", "30"], ["-htmlmeta", "-eol", "dos", "-tsv"], ["-q", "-enc", "UCS-2"]]) {
+for (const mode of ["-bbox", "-bbox-layout"]) for (const flags of [[], ["-r", "144", "-cropbox", "-x", "5", "-W", "30"], ["-htmlmeta", "-eol", "dos", "-tsv"], ["-q", "-enc", "UTF-16"]]) {
   test(`retained raw bounding boxes preserve markup and diagnostics: ${mode} ${flags.join(" ")}`, async () => {
     const doc = PdfDocument.load(pdf()); doc.setTitle("Bounds <page>");
     dictSet(doc.getPage(0).dict, "CropBox", cosArray([30, 60, 150, 115].map(value => cosNumber(value))));
     const input = doc.save(), args = ["-raw", mode, ...flags, "input.pdf", "output.txt"], expected = await runPdftotextCli(args, new Map([["input.pdf", input]]));
     const f = await fixture(input, args); assert.equal((await createPdftotextCommand().execute(f.context)).exitCode, expected.exitCode);
-    assert.deepEqual(await f.fs.readFile("/output.txt"), encoded(expected.output, flags.includes("UCS-2") ? "UCS-2" : "UTF-8"));
+    assert.deepEqual(await f.fs.readFile("/output.txt"), encoded(expected.output, flags.includes("UTF-16") ? "UTF-16" : "UTF-8"));
     assert.equal(new TextDecoder().decode(joined(f.stderr)), expected.stderr);
     assert.deepEqual(f.counts(), { wholeReads: 0, payloadWrites: 0, published: 1 }); await f.clean();
   });
@@ -233,21 +233,21 @@ for(const flags of [['-bbox'],['-bbox-layout'],['-layout','-bbox-layout'],['-col
   assert.deepEqual(f.counts(),{wholeReads:0,payloadWrites:0,published:0});await f.clean();
 });
 
-for(const flags of [[],['-remove-hyphens','none'],['-htmlmeta'],['-urls'],['-x','15','-W','90'],['-enc','UCS-2','-eol','dos']])test(`retained logical text preserves bytes: ${flags.join(' ')}`,async()=>{
+for(const flags of [[],['-remove-hyphens','none'],['-htmlmeta'],['-urls'],['-x','15','-W','90'],['-enc','UTF-16','-eol','dos']])test(`retained logical text preserves bytes: ${flags.join(' ')}`,async()=>{
  const input=pdf(),args=[...flags,'input.pdf','-'],expected=await runPdftotextCli(args,new Map([['input.pdf',input]])),f=await fixture(input,args);
- assert.equal((await createPdftotextCommand().execute(f.context)).exitCode,expected.exitCode);assert.deepEqual(joined(f.stdout),encoded(expected.output,flags.includes('UCS-2')?'UCS-2':'UTF-8'));assert.equal(new TextDecoder().decode(joined(f.stderr)),expected.stderr);
+ assert.equal((await createPdftotextCommand().execute(f.context)).exitCode,expected.exitCode);assert.deepEqual(joined(f.stdout),encoded(expected.output,flags.includes('UTF-16')?'UTF-16':'UTF-8'));assert.equal(new TextDecoder().decode(joined(f.stderr)),expected.stderr);
  assert.deepEqual(f.counts(),{wholeReads:0,payloadWrites:0,published:0});await f.clean();
 });
 
-for(const flags of [['-layout'],['-layout','-fixed','5'],['-lineprinter'],['-layout','-linespacing','10'],['-layout','-x','15','-W','90'],['-layout','-enc','UCS-2','-eol','dos']])test(`retained layout text preserves bytes: ${flags.join(' ')}`,async()=>{
+for(const flags of [['-layout'],['-layout','-fixed','5'],['-lineprinter'],['-layout','-linespacing','10'],['-layout','-x','15','-W','90'],['-layout','-enc','UTF-16','-eol','dos']])test(`retained layout text preserves bytes: ${flags.join(' ')}`,async()=>{
  const input=pdf(),args=[...flags,'input.pdf','-'],expected=await runPdftotextCli(args,new Map([['input.pdf',input]])),f=await fixture(input,args);
- assert.equal((await createPdftotextCommand().execute(f.context)).exitCode,expected.exitCode);assert.deepEqual(joined(f.stdout),encoded(expected.output,flags.includes('UCS-2')?'UCS-2':'UTF-8'));assert.equal(new TextDecoder().decode(joined(f.stderr)),expected.stderr);
+ assert.equal((await createPdftotextCommand().execute(f.context)).exitCode,expected.exitCode);assert.deepEqual(joined(f.stdout),encoded(expected.output,flags.includes('UTF-16')?'UTF-16':'UTF-8'));assert.equal(new TextDecoder().decode(joined(f.stderr)),expected.stderr);
  assert.deepEqual(f.counts(),{wholeReads:0,payloadWrites:0,published:0});await f.clean();
 });
 
-for(const flags of [['-tsv'],['-layout','-tsv'],['-tsv','-htmlmeta','-eol','dos'],['-tsv','-cropbox','-r','144','-x','15','-W','90'],['-tsv','-enc','UCS-2']])test(`retained ordered TSV preserves bytes: ${flags.join(' ')}`,async()=>{
+for(const flags of [['-tsv'],['-layout','-tsv'],['-tsv','-htmlmeta','-eol','dos'],['-tsv','-cropbox','-r','144','-x','15','-W','90'],['-tsv','-enc','UTF-16']])test(`retained ordered TSV preserves bytes: ${flags.join(' ')}`,async()=>{
  const input=pdf(),args=[...flags,'input.pdf','-'],expected=await runPdftotextCli(args,new Map([['input.pdf',input]])),f=await fixture(input,args);
- assert.equal((await createPdftotextCommand().execute(f.context)).exitCode,expected.exitCode);assert.deepEqual(joined(f.stdout),encoded(expected.output,flags.includes('UCS-2')?'UCS-2':'UTF-8'));assert.equal(new TextDecoder().decode(joined(f.stderr)),expected.stderr);
+ assert.equal((await createPdftotextCommand().execute(f.context)).exitCode,expected.exitCode);assert.deepEqual(joined(f.stdout),encoded(expected.output,flags.includes('UTF-16')?'UTF-16':'UTF-8'));assert.equal(new TextDecoder().decode(joined(f.stderr)),expected.stderr);
  assert.deepEqual(f.counts(),{wholeReads:0,payloadWrites:0,published:0});await f.clean();
 });
 

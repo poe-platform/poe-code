@@ -66,7 +66,7 @@ it("stages dash-prefixed operands after --", async () => {
   assert.deepEqual(reads, ["/work/-in.pdf"]);
 });
 
-for (const encoding of ["Latin1", "UCS-2"]) {
+for (const encoding of ["Latin1", "UTF-16"]) {
   it(`writes ${encoding} bytes without UTF-8 re-encoding`, async () => {
     const { result, volume, stderr } = await execute(createPdftotextCommand(), ["-enc", encoding, "in.pdf", "out.txt"]);
     assert.equal(result.exitCode, 0, stderr);
@@ -75,7 +75,7 @@ for (const encoding of ["Latin1", "UCS-2"]) {
       assert.ok(bytes.includes(0xe9));
       assert.equal(bytes.includes(0xc3), false);
     } else {
-      assert.deepEqual([...bytes.slice(0, 2)], [0xfe, 0xff]);
+      assert.deepEqual([...bytes.slice(0, 2)], [0, 0x63]);
       assert.equal(bytes.length % 2, 0);
       assert.ok(Buffer.from(bytes).includes(Buffer.from([0, 0xe9])));
     }
@@ -88,7 +88,7 @@ it("pdftotext normalizes both input and output paths", async () => {
  assert.equal((await volume.stat("/work/out.txt")).type,"file");
 });
 
-for (const encoding of ["UTF-8", "ASCII7", "Latin1", "UCS-2"]) {
+for (const encoding of ["UTF-8", "ASCII7", "Latin1", "UTF-16"]) {
   it(`uses identical ${encoding} bytes for files and stdout`, async () => {
     const file = await execute(createPdftotextCommand(), ["-enc", encoding, "in.pdf", "out.txt"]);
     const pipe = await execute(createPdftotextCommand(), ["-enc", encoding, "in.pdf", "-"]);
@@ -101,4 +101,17 @@ it("pdftotext does not create missing output parents", async () => {
   const { result, volume } = await execute(createPdftotextCommand(), ["in.pdf", "/missing/out.txt"]);
   assert.equal(result.exitCode, 2);
   await assert.rejects(()=>volume.stat("/missing"),{code:"ENOENT"});
+});
+
+it("lists UTF-16 without advertising UCS-2", async () => {
+  const { result, stdout } = await execute(createPdftotextCommand(), ["-listenc"]);
+  assert.equal(result.exitCode, 0);
+  const encodings = stdout.toString().split("\n");
+  assert.ok(encodings.includes("UTF-16"));
+  assert.equal(encodings.includes("UCS-2"), false);
+});
+it("rejects the unsupported UCS-2 encoding", async () => {
+  const { result, stderr } = await execute(createPdftotextCommand(), ["-enc", "UCS-2", "in.pdf", "-"]);
+  assert.equal(result.exitCode, 99);
+  assert.ok(stderr.includes("Unknown encoding 'UCS-2'"));
 });

@@ -32,7 +32,7 @@ fn sqlite_cascade_audit_trigger_survives_reopening() {
         ("SELECT n FROM log ORDER BY n;", "2\n3\n"),
         (
             "SELECT sql FROM sqlite_master ORDER BY name;",
-            "CREATE TABLE c(x INT REFERENCES p ON DELETE CASCADE)\nCREATE TABLE log(n)\nCREATE TABLE p(id INTEGER PRIMARY KEY)\n",
+            "CREATE TRIGGER ac AFTER DELETE ON c BEGIN INSERT INTO log VALUES(OLD.x); END\nCREATE TABLE c(x INT REFERENCES p ON DELETE CASCADE)\nCREATE TABLE log(n)\nCREATE TABLE p(id INTEGER PRIMARY KEY)\n",
         ),
     ] {
         let result = shell

@@ -818,14 +818,42 @@ export async function readOdf(bytes: Uint8Array | RangeSource, context: Capabili
 
 interface OdfStyle { readonly format?: string; readonly style: Readonly<Record<string, ImportedValue>>; readonly display?: string; }
 function readStyles(roots: readonly XmlElement[], charge: (n?: number) => void) {
-  const nodes = new Map<string, XmlElement>(), formats = new Map<string, string>(); let defaultNode: XmlElement | undefined;
+  const nodes = new Map<string, XmlElement>(), formatNodes = new Map<string, XmlElement>(), formats = new Map<string, string>(); let defaultNode: XmlElement | undefined;
   for (const root of roots) for (const container of root.children) if (["styles", "automatic-styles"].includes(container.localName)) for (const n of container.children) {
     charge();
     const name = attr(n, "name", style);
     const family = attr(n, "family", style);
     if (style.includes(n.namespace) && n.localName === "style" && name && family) nodes.set(family + ":" + name, n);
     if (style.includes(n.namespace) && n.localName === "default-style" && attr(n, "family", style) === "table-cell") defaultNode = n;
-    if (numberNs.includes(n.namespace) && name) formats.set(name, numberFormat(n, charge));
+    if (numberNs.includes(n.namespace) && name) formatNodes.set(name, n);
+  }
+  // Collect all definitions before resolving maps: targets may follow their
+  // users or live in the other package part. Map targets supply one section.
+  const sections = new Map<string, string>();
+  for (const [name, node] of formatNodes) sections.set(name, numberFormat(node, charge));
+  for (const [name, node] of formatNodes) {
+    const mapped: string[] = [];
+    for (const map of children(node, "map", style)) {
+      charge();
+      const condition = attr(map, "condition", style)?.trim();
+      const target = sections.get(attr(map, "apply-style-name", style) ?? "");
+      if (!condition?.startsWith("value()") || target === undefined) continue;
+      const comparison = condition.slice(7).trim();
+      const operator = ["<=", ">=", "<>", "<", ">", "="].find(value => comparison.startsWith(value));
+      const operand = operator ? comparison.slice(operator.length).trim() : "";
+      if (!operator || !operand || !Number.isFinite(Number(operand))) continue;
+      mapped.push(`[${operator}${Number(operand)}]${target}`);
+    }
+    // XLSX permits two conditions; a third numeric section is the fallback.
+    if (mapped.length > 2) {
+      // ODF's usual positive/negative/zero maps have an implicit text fallback.
+      const maps = children(node, "map", style);
+      if (mapped.length !== 3 || maps.some((map, index) => attr(map, "condition", style) !== ["value()>0", "value()<0", "value()=0"][index]))
+        throw new SsconvertError("unsupported-feature", "Unsupported ssconvert feature: more than two ODF number-format conditions");
+      mapped.splice(0, 3, ...maps.map(map => sections.get(attr(map, "apply-style-name", style)!)!));
+    }
+    const format = [...mapped, sections.get(name)!].join(";");
+    charge(format.length); formats.set(name, format);
   }
   const cache = new Map<string, OdfStyle>();
   function resolve(name: string | undefined, family = "table-cell", ancestors = new Set<string>()): OdfStyle | undefined {
@@ -863,8 +891,12 @@ function numberFormat(node: XmlElement, charge: (n?: number) => void): string {
     charge(); if (!numberNs.includes(n.namespace)) continue;
     const long = attr(n, "style", numberNs) === "long";
     if (n.localName === "text" || n.localName === "currency-symbol") {
-      const parts = n.localName === "text" && node.localName === "percentage-style" ? n.text.split("%") : [n.text];
-      result += parts.map(part => '"' + part.split('"').join('""') + '"').join("%");
+      // An empty currency-symbol means the default currency in the supported
+      // C/en_US runtime. Explicit symbols remain literal, including percent.
+      const text = n.localName === "currency-symbol" ? n.text || "$" : n.text;
+      const literal = (value: string) => value ? '"' + value.split('"').join('""') + '"' : "";
+      result += node.localName === "percentage-style" && n.localName === "text"
+        ? text.split("%").map(literal).join("%") : literal(text);
     }
     else if (n.localName === "number" || n.localName === "scientific-number") {
       const digits = integer(attr(n, "decimal-places", numberNs), 0), minimum = integer(attr(n, "min-integer-digits", numberNs), 1);
@@ -874,6 +906,14 @@ function numberFormat(node: XmlElement, charge: (n?: number) => void): string {
         const exponentDigits = integer(attr(n, "min-exponent-digits", numberNs), 2);
         charge(exponentDigits); result += "E+" + "0".repeat(exponentDigits);
       }
+    } else if (n.localName === "fraction") {
+      const whole = attr(n, "min-integer-digits", numberNs);
+      const integers = integer(whole, 0), numerator = integer(attr(n, "min-numerator-digits", numberNs), 1);
+      const denominator = integer(attr(n, "min-denominator-digits", numberNs), 1);
+      const fixed = attr(n, "denominator-value", numberNs);
+      charge(integers + numerator + denominator);
+      result += (whole === undefined ? "" : (integers ? "0".repeat(integers) : "#") + " ")
+        + "?".repeat(Math.max(1, numerator)) + "/" + (fixed === undefined ? "?".repeat(Math.max(1, denominator)) : String(integer(fixed)));
     } else if (n.localName === "day") result += long ? "dd" : "d";
     else if (n.localName === "month") result += attr(n, "textual", numberNs) === "true" ? long ? "mmmm" : "mmm" : long ? "mm" : "m";
     else if (n.localName === "year") result += long ? "yyyy" : "yy";

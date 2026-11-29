@@ -12,6 +12,8 @@ duration components remain numeric cells.
 The time support includes valid forms that Gnumeric 1.12.61 imports as text
 and preserves fractions that its ODS writer rounds. Named formulas
 resolve base-sheet names without regard to case, including quoted names.
+Number formats preserve percentage scaling, currency symbols, conditional
+positive/negative sections and fractions when converting to XLSX.
 
 ```ts
 import { createEngine } from "poe-code/ssconvert/core";

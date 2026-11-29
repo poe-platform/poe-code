@@ -1,0 +1,50 @@
+import { expect, it } from "vitest";
+import { createZipCodec } from "@poe-code/office-package";
+import { defaultSsconvertLimits, type CapabilityContext } from "@poe-code/spreadsheet-engine";
+import { renderCellText } from "@poe-code/spreadsheet-engine/formatting";
+import { readOdf } from "./odf.js";
+
+const context: CapabilityContext = { signal: new AbortController().signal, own() {},
+  environment: { env: {}, locale: "C", timezone: "UTC" }, limits: defaultSsconvertLimits };
+const limits = { maxArchiveBytes: 100000, maxEntryBytes: 100000, maxTotalBytes: 100000,
+  maxMembers: 10, maxPathBytes: 1024, maxDepth: 32, maxPaxBytes: 10000, maxTextBytes: 100000, chunkSize: 4096 };
+const namespaces = 'xmlns:office="urn:oasis:names:tc:opendocument:xmlns:office:1.0" xmlns:table="urn:oasis:names:tc:opendocument:xmlns:table:1.0" xmlns:style="urn:oasis:names:tc:opendocument:xmlns:style:1.0" xmlns:number="urn:oasis:names:tc:opendocument:xmlns:datastyle:1.0"';
+const decimal = '<number:number number:decimal-places="2" number:min-integer-digits="1" number:grouping="true"/>';
+
+const cases = [
+  { name: "percentage", tag: "percentage-style", body: '<number:number number:decimal-places="0"/><number:text>%</number:text>', value: .256, format: '0%', text: '26%' },
+  { name: "decimal percentage", tag: "percentage-style", body: '<number:number number:decimal-places="2"/><number:text>%</number:text>', value: .256, format: '0.00%', text: '25.60%' },
+  { name: "literal percent", body: '<number:number/><number:text>%</number:text>', value: .256, format: '0"%"', text: '0%' },
+  { name: "default currency", tag: "currency-style", body: '<number:currency-symbol/>' + decimal, value: 1234.5, format: '"$"#,##0.00', text: '$1,234.50' },
+  { name: "explicit currency", tag: "currency-style", body: '<number:currency-symbol>€</number:currency-symbol>' + decimal, value: 1234.5, format: '"€"#,##0.00', text: '€1,234.50' },
+  ...[-1234.5, 1234.5, 0].map(value => ({ name: `conditional parentheses ${value}`, body: '<number:text>(</number:text>' + decimal + '<number:text>)</number:text><style:map style:condition="value()&gt;=0" style:apply-style-name="positive"/>',
+    extra: `<number:number-style style:name="positive">${decimal}</number:number-style>`, value,
+    format: '[>=0]#,##0.00;"("#,##0.00")"', text: value < 0 ? '(1,234.50)' : value ? '1,234.50' : '0.00' })),
+  ...[-2, 0, 2].map(value => ({ name: `positive negative zero maps ${value}`, tag: "text-style", body: '<number:text-content/><style:map style:condition="value()&gt;0" style:apply-style-name="positive"/><style:map style:condition="value()&lt;0" style:apply-style-name="negative"/><style:map style:condition="value()=0" style:apply-style-name="zero"/>',
+    extra: '<number:number-style style:name="positive"><number:number/></number:number-style><number:number-style style:name="negative"><number:text>(</number:text><number:number/><number:text>)</number:text></number:number-style><number:number-style style:name="zero"><number:text>zero</number:text></number:number-style>',
+    value, format: '0;"("0")";"zero";@', text: value < 0 ? '(2)' : value ? '2' : 'zero' })),
+  { name: "mixed fraction", body: '<number:fraction number:min-integer-digits="0" number:min-numerator-digits="1" number:min-denominator-digits="1" number:max-denominator-value="9"/>', value: .5, format: '# ?/?', text: '1/2' },
+  { name: "improper fraction", body: '<number:fraction number:min-numerator-digits="1" number:min-denominator-digits="1"/>', value: 1.5, format: '?/?', text: '3/2' },
+  { name: "fixed denominator", body: '<number:fraction number:min-integer-digits="0" number:min-numerator-digits="1" number:denominator-value="8"/>', value: 1.5, format: '# ?/8', text: '1 4/8' }
+];
+
+for (const part of ["content.xml", "styles.xml"]) it.each(cases)(`imports $name from ${part}`, async item => {
+  const tag = "tag" in item ? item.tag : "number-style";
+  const definitions = `<number:${tag} style:name="format">${item.body}</number:${tag}>${"extra" in item ? item.extra : ""}`;
+  const content = `<office:document-content ${namespaces}><office:automatic-styles>
+    ${part === "content.xml" ? definitions : ""}
+    <style:style style:name="cell" style:family="table-cell" style:data-style-name="format"/>
+    </office:automatic-styles><office:body><office:spreadsheet><table:table table:name="Formats"><table:table-row>
+    <table:table-cell table:style-name="cell" office:value-type="float" office:value="${item.value}"/>
+    </table:table-row></table:table></office:spreadsheet></office:body></office:document-content>`;
+  const codec = createZipCodec(), entries = [];
+  for (const [name, xml] of [["content.xml", content], ["styles.xml", `<office:document-styles ${namespaces}><office:styles>${part === "styles.xml" ? definitions : ""}</office:styles></office:document-styles>`]]) {
+    entries.push(await codec.makeZipEntry(name!, new TextEncoder().encode(xml),
+      { modified: new Date("2000-01-01Z"), mode: 0o644, directory: false, symlink: false, compression: "deflate" }, limits, context.signal));
+  }
+  const bytes = await codec.writeZipArchive({ entries, comment: new Uint8Array() }, limits, context.signal);
+  const book = await readOdf(bytes, context), cell = book.sheets[0]!.cells[0]!;
+  expect(cell.value).toEqual({ kind: "number", value: item.value });
+  expect(cell.format).toBe(item.format);
+  expect(await renderCellText(cell, book, context, "preserve")).toBe(item.text);
+});

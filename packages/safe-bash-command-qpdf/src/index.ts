@@ -2181,6 +2181,11 @@ function* executeQpdfCli(
         dictDelete(page.dict, "Annots");
       }
     }
+    const catalog = workingDoc.cos.resolveDict(workingDoc.cos.rootRef);
+    if (catalog && dictGet(catalog, "AcroForm")) {
+      dictDelete(catalog, "AcroForm");
+      workingDoc.cos.requiresFullRewrite = true;
+    }
   }
 
   // Apply --externalize-inline-images

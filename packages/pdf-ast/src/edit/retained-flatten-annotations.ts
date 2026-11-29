@@ -1,3 +1,4 @@
+import { discardUnreachableRetainedObjects } from "../cos/garbage-collection.js";
 import { IntegerTable, PagedStorage } from "@poe-code/safe-fs/storage";
 import { cosDict, decodePdfString, dictDelete, dictGet, dictSet, type PdfCosDict, type PdfCosNode, type PdfCosRef } from "../ast.js";
 import { createStandard14FontDict } from "../fonts/standard14.js";
@@ -157,6 +158,12 @@ export async function flattenRetainedAnnotations(document: PdfRetainedDocument, 
         if (page.reference) await editor.set(page.reference, page.dict);
       } catch (error) { pageFailed = true; throw error; }
       finally { await survivorStorage.close().catch(error => { if (!pageFailed) throw error; }); }
+    }
+    const catalog = await dictionary(document.crossReference.rootRef);
+    if (catalog?.reference && dictGet(catalog.value, "AcroForm")) {
+      dictDelete(catalog.value, "AcroForm");
+      await editor.set(catalog.reference, catalog.value);
+      await discardUnreachableRetainedObjects(store, storage, document.crossReference, signal);
     }
   } catch (error) { failed = true; throw error; }
   finally { await editor.close().catch(error => { if (!failed) throw error; }); }

@@ -1,3 +1,7 @@
+import { PagedStorage } from "@poe-code/safe-fs/storage";
+import type { PdfMutableObjectStore } from "./mutable-object-store.js";
+import type { PdfIndexStorage } from "./object-index.js";
+import { PdfReferenceSet } from "./reference-set.js";
 import type { PdfCosNode } from "../ast.js";
 import type { ParsedCosDocument } from "./parser.js";
 
@@ -29,5 +33,63 @@ export function discardUnreachableObjects(doc: ParsedCosDocument): void {
   }
   for (const number of doc.objects.keys()) {
     if (!reachable.has(number)) doc.objects.delete(number);
+  }
+}
+
+/** Sweep the edited retained graph without retaining document-wide membership or payloads. */
+export async function discardUnreachableRetainedObjects(
+  store: PdfMutableObjectStore, storage: PdfIndexStorage,
+  roots: Pick<ParsedCosDocument, "rootRef" | "infoRef" | "idArray">, signal: AbortSignal
+): Promise<void> {
+  const reachable = new PdfReferenceSet(storage, Infinity, signal);
+  const queue = new PagedStorage({ fs: storage.fs, cwd: storage.directory, env: {}, signal }, 4);
+  const base = queue.allocate(0);
+  let count = 0, failed = false;
+  async function enqueue(value: PdfCosNode) {
+    const pending = [value];
+    while (pending.length) {
+      signal.throwIfAborted();
+      const node = pending.pop()!;
+      if (node.kind === "ref") {
+        if (await reachable.has(node.objectNumber)) continue;
+        const bytes = new Uint8Array(16), view = new DataView(bytes.buffer);
+        view.setFloat64(0, node.objectNumber); view.setFloat64(8, node.generationNumber);
+        await queue.write(queue.allocate(16), bytes); count++;
+      } else if (node.kind === "array") {
+        for (const item of node.items) pending.push(item);
+      } else if (node.kind === "dict") {
+        for (const entry of node.entries) pending.push(entry.value);
+      } else if (node.kind === "stream") pending.push(node.dict);
+    }
+  }
+  try {
+    await enqueue(roots.rootRef);
+    if (roots.infoRef) await enqueue(roots.infoRef);
+    if (roots.idArray) await enqueue(roots.idArray);
+    for (let index = 0; index < count; index++) {
+      signal.throwIfAborted();
+      if (index % 64 === 0) await new Promise<void>(resolve => setTimeout(resolve, 0));
+      const bytes = await queue.read(base + index * 16, 16), view = new DataView(bytes.buffer, bytes.byteOffset, bytes.byteLength);
+      const number = view.getFloat64(0);
+      if (await reachable.has(number)) continue;
+      const object = await store.get(number);
+      if (!object || object.generationNumber !== view.getFloat64(8)) continue;
+      await reachable.add(number);
+      await enqueue(object.value);
+    }
+    const deleteBase = queue.allocate(0); let deletions = 0;
+    for await (const object of store.outputObjects()) {
+      if (await reachable.has(object.objectNumber)) continue;
+      const bytes = new Uint8Array(8); new DataView(bytes.buffer).setFloat64(0, object.objectNumber);
+      await queue.write(queue.allocate(8), bytes); deletions++;
+    }
+    for (let index = 0; index < deletions; index++) {
+      const bytes = await queue.read(deleteBase + index * 8, 8);
+      await store.delete(new DataView(bytes.buffer, bytes.byteOffset, bytes.byteLength).getFloat64(0));
+    }
+  } catch (error) { failed = true; throw error; }
+  finally {
+    const results = await Promise.allSettled([reachable.close(), queue.close()]);
+    if (!failed) for (const result of results) if (result.status === "rejected") await Promise.reject(result.reason);
   }
 }

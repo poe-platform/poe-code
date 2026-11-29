@@ -91,7 +91,8 @@ async function runCommand(context: CommandContext, limits: MikeLimits, work: Nat
     const format = inputOption === "auto" ? inferred : inputOption;
     const output = outputOption === "auto" ? inputOption === "auto" ? inferred : "yaml" : outputOption;
     const expressionOptions = { ...options, maxExpressionBytes: limits.maxExpressionBytes, maxExpressionDepth: limits.maxExpressionDepth };
-    if (options.prettyPrint) expression += ' | ... style = ""';
+    // Native pretty printing preserves strings that YAML 1.1 treats as booleans.
+    if (options.prettyPrint) expression += ' | (... | (select(tag != "!!str"), select(tag == "!!str") | select(test("^([yY]|[yY][eE][sS]|[nN]|[nN][oO]|[oO][nN]|[oO][fF][fF])$") | not))) style = ""';
     const program = compileExpression(expression, expressionOptions);
     if (options.verbose) await writeVerbose(`Compiled expression ${expression}; input=${format}; output=${output}`, work);
     const splitProgram = splitExpression !== undefined ? compileExpression(splitExpression, expressionOptions) : undefined;

@@ -1,0 +1,516 @@
+[
+  {
+    "args": [
+      "--",
+      ".a"
+    ],
+    "input": "a: !!str \"01\"\n",
+    "exitCode": 0,
+    "stdout": "01\n",
+    "stderr": ""
+  },
+  {
+    "args": [
+      "--unwrapScalar=false",
+      "--",
+      ".a"
+    ],
+    "input": "a: !!str \"01\"\n",
+    "exitCode": 0,
+    "stdout": "!!str \"01\"\n",
+    "stderr": ""
+  },
+  {
+    "args": [
+      "-ojson",
+      "--",
+      ".a"
+    ],
+    "input": "a: !!str \"01\"\n",
+    "exitCode": 0,
+    "stdout": "\"01\"\n",
+    "stderr": ""
+  },
+  {
+    "args": [
+      "-P",
+      "--unwrapScalar=false",
+      "--",
+      ".a"
+    ],
+    "input": "a: !!str \"01\"\n",
+    "exitCode": 0,
+    "stdout": "\"01\"\n",
+    "stderr": ""
+  },
+  {
+    "args": [
+      "--",
+      ".a"
+    ],
+    "input": "a: !!str true\n",
+    "exitCode": 0,
+    "stdout": "true\n",
+    "stderr": ""
+  },
+  {
+    "args": [
+      "--unwrapScalar=false",
+      "--",
+      ".a"
+    ],
+    "input": "a: !!str true\n",
+    "exitCode": 0,
+    "stdout": "!!str true\n",
+    "stderr": ""
+  },
+  {
+    "args": [
+      "-ojson",
+      "--",
+      ".a"
+    ],
+    "input": "a: !!str true\n",
+    "exitCode": 0,
+    "stdout": "\"true\"\n",
+    "stderr": ""
+  },
+  {
+    "args": [
+      "-P",
+      "--unwrapScalar=false",
+      "--",
+      ".a"
+    ],
+    "input": "a: !!str true\n",
+    "exitCode": 0,
+    "stdout": "\"true\"\n",
+    "stderr": ""
+  },
+  {
+    "args": [
+      "--",
+      ".a"
+    ],
+    "input": "a: !!str ''\n",
+    "exitCode": 0,
+    "stdout": "\n",
+    "stderr": ""
+  },
+  {
+    "args": [
+      "--unwrapScalar=false",
+      "--",
+      ".a"
+    ],
+    "input": "a: !!str ''\n",
+    "exitCode": 0,
+    "stdout": "!!str ''\n",
+    "stderr": ""
+  },
+  {
+    "args": [
+      "-ojson",
+      "--",
+      ".a"
+    ],
+    "input": "a: !!str ''\n",
+    "exitCode": 0,
+    "stdout": "\"\"\n",
+    "stderr": ""
+  },
+  {
+    "args": [
+      "-P",
+      "--unwrapScalar=false",
+      "--",
+      ".a"
+    ],
+    "input": "a: !!str ''\n",
+    "exitCode": 0,
+    "stdout": "\"\"\n",
+    "stderr": ""
+  },
+  {
+    "args": [
+      "--",
+      ".a"
+    ],
+    "input": "a: !<tag:yaml.org,2002:str> abc\n",
+    "exitCode": 0,
+    "stdout": "abc\n",
+    "stderr": ""
+  },
+  {
+    "args": [
+      "--unwrapScalar=false",
+      "--",
+      ".a"
+    ],
+    "input": "a: !<tag:yaml.org,2002:str> abc\n",
+    "exitCode": 0,
+    "stdout": "!!str abc\n",
+    "stderr": ""
+  },
+  {
+    "args": [
+      "-ojson",
+      "--",
+      ".a"
+    ],
+    "input": "a: !<tag:yaml.org,2002:str> abc\n",
+    "exitCode": 0,
+    "stdout": "\"abc\"\n",
+    "stderr": ""
+  },
+  {
+    "args": [
+      "-P",
+      "--unwrapScalar=false",
+      "--",
+      ".a"
+    ],
+    "input": "a: !<tag:yaml.org,2002:str> abc\n",
+    "exitCode": 0,
+    "stdout": "abc\n",
+    "stderr": ""
+  },
+  {
+    "args": [
+      "--",
+      "."
+    ],
+    "input": "!!str yes\n",
+    "exitCode": 0,
+    "stdout": "yes\n",
+    "stderr": ""
+  },
+  {
+    "args": [
+      "--unwrapScalar=false",
+      "--",
+      "."
+    ],
+    "input": "!!str yes\n",
+    "exitCode": 0,
+    "stdout": "!!str yes\n",
+    "stderr": ""
+  },
+  {
+    "args": [
+      "-ojson",
+      "--",
+      "."
+    ],
+    "input": "!!str yes\n",
+    "exitCode": 0,
+    "stdout": "\"yes\"\n",
+    "stderr": ""
+  },
+  {
+    "args": [
+      "-P",
+      "--unwrapScalar=false",
+      "--",
+      "."
+    ],
+    "input": "!!str yes\n",
+    "exitCode": 0,
+    "stdout": "!!str yes\n",
+    "stderr": ""
+  },
+  {
+    "args": [
+      "--",
+      ".a[0]"
+    ],
+    "input": "a: [!!str \"01\", 2]\n",
+    "exitCode": 0,
+    "stdout": "01\n",
+    "stderr": ""
+  },
+  {
+    "args": [
+      "--unwrapScalar=false",
+      "--",
+      ".a[0]"
+    ],
+    "input": "a: [!!str \"01\", 2]\n",
+    "exitCode": 0,
+    "stdout": "!!str \"01\"\n",
+    "stderr": ""
+  },
+  {
+    "args": [
+      "-ojson",
+      "--",
+      ".a[0]"
+    ],
+    "input": "a: [!!str \"01\", 2]\n",
+    "exitCode": 0,
+    "stdout": "\"01\"\n",
+    "stderr": ""
+  },
+  {
+    "args": [
+      "-P",
+      "--unwrapScalar=false",
+      "--",
+      ".a[0]"
+    ],
+    "input": "a: [!!str \"01\", 2]\n",
+    "exitCode": 0,
+    "stdout": "\"01\"\n",
+    "stderr": ""
+  },
+  {
+    "args": [
+      "--unwrapScalar=false",
+      "--",
+      ".a *= 2"
+    ],
+    "input": "a: !!str \"01\"\n",
+    "exitCode": 0,
+    "stdout": "a: !!str \"0101\"\n",
+    "stderr": ""
+  },
+  {
+    "args": [
+      "--unwrapScalar=false",
+      "--",
+      ".a = \"false\""
+    ],
+    "input": "a: !!str true\n",
+    "exitCode": 0,
+    "stdout": "a: !!str false\n",
+    "stderr": ""
+  },
+  {
+    "args": [
+      "--unwrapScalar=false",
+      "--",
+      "[.a]"
+    ],
+    "input": "a: &s !!str \"01\"\n",
+    "exitCode": 0,
+    "stdout": "- &s !!str \"01\"\n",
+    "stderr": ""
+  },
+  {
+    "args": [
+      "--unwrapScalar=false",
+      "--",
+      "(.a * 2), .a"
+    ],
+    "input": "a: !!str \"01\"\n",
+    "exitCode": 0,
+    "stdout": "!!str \"0101\"\n!!str \"01\"\n",
+    "stderr": ""
+  },
+  {
+    "args": [
+      "--unwrapScalar=false",
+      "--",
+      "... style = \"\""
+    ],
+    "input": "a: !!str \"01\"\n",
+    "exitCode": 0,
+    "stdout": "a: \"01\"\n",
+    "stderr": ""
+  },
+  {
+    "args": [
+      "--unwrapScalar=false",
+      "--",
+      "... style = \"\""
+    ],
+    "input": "!!str yes\n",
+    "exitCode": 0,
+    "stdout": "yes\n",
+    "stderr": ""
+  },
+  {
+    "args": [
+      "-P",
+      "--unwrapScalar=false",
+      "--",
+      "."
+    ],
+    "input": "!!str NO\n",
+    "exitCode": 0,
+    "stdout": "!!str NO\n",
+    "stderr": ""
+  },
+  {
+    "args": [
+      "--unwrapScalar=false",
+      "--",
+      "... style = \"\""
+    ],
+    "input": "!!str NO\n",
+    "exitCode": 0,
+    "stdout": "NO\n",
+    "stderr": ""
+  },
+  {
+    "args": [
+      "-P",
+      "--unwrapScalar=false",
+      "--",
+      "."
+    ],
+    "input": "!!str Off\n",
+    "exitCode": 0,
+    "stdout": "!!str Off\n",
+    "stderr": ""
+  },
+  {
+    "args": [
+      "--unwrapScalar=false",
+      "--",
+      "... style = \"\""
+    ],
+    "input": "!!str Off\n",
+    "exitCode": 0,
+    "stdout": "Off\n",
+    "stderr": ""
+  },
+  {
+    "args": [
+      "-P",
+      "--unwrapScalar=false",
+      "--",
+      "."
+    ],
+    "input": "\"y\"\n",
+    "exitCode": 0,
+    "stdout": "\"y\"\n",
+    "stderr": ""
+  },
+  {
+    "args": [
+      "--unwrapScalar=false",
+      "--",
+      "... style = \"\""
+    ],
+    "input": "\"y\"\n",
+    "exitCode": 0,
+    "stdout": "y\n",
+    "stderr": ""
+  },
+  {
+    "args": [
+      "-P",
+      "--unwrapScalar=false",
+      "--",
+      "."
+    ],
+    "input": "'N'\n",
+    "exitCode": 0,
+    "stdout": "'N'\n",
+    "stderr": ""
+  },
+  {
+    "args": [
+      "--unwrapScalar=false",
+      "--",
+      "... style = \"\""
+    ],
+    "input": "'N'\n",
+    "exitCode": 0,
+    "stdout": "N\n",
+    "stderr": ""
+  },
+  {
+    "args": [
+      "-P",
+      "--unwrapScalar=false",
+      "--",
+      "."
+    ],
+    "input": "!!str \"on\"\n",
+    "exitCode": 0,
+    "stdout": "!!str \"on\"\n",
+    "stderr": ""
+  },
+  {
+    "args": [
+      "--unwrapScalar=false",
+      "--",
+      "... style = \"\""
+    ],
+    "input": "!!str \"on\"\n",
+    "exitCode": 0,
+    "stdout": "on\n",
+    "stderr": ""
+  },
+  {
+    "args": [
+      "-P",
+      "--unwrapScalar=false",
+      "--",
+      "."
+    ],
+    "input": "{\"yes\": \"off\", \"true\": \"true\", \"abc\": \"abc\"}\n",
+    "exitCode": 0,
+    "stdout": "\"yes\": \"off\"\n\"true\": \"true\"\nabc: abc\n",
+    "stderr": ""
+  },
+  {
+    "args": [
+      "--unwrapScalar=false",
+      "--",
+      "... style = \"\""
+    ],
+    "input": "{\"yes\": \"off\", \"true\": \"true\", \"abc\": \"abc\"}\n",
+    "exitCode": 0,
+    "stdout": "yes: off\n\"true\": \"true\"\nabc: abc\n",
+    "stderr": ""
+  },
+  {
+    "args": [
+      "-P",
+      "--unwrapScalar=false",
+      "--",
+      "."
+    ],
+    "input": "a: [\"Yes\", \"nO\", \"On\", \"oFF\", \"Y\", \"n\", \" true\", \"nope\"]\n",
+    "exitCode": 0,
+    "stdout": "a:\n  - \"Yes\"\n  - \"nO\"\n  - \"On\"\n  - \"oFF\"\n  - \"Y\"\n  - \"n\"\n  - ' true'\n  - nope\n",
+    "stderr": ""
+  },
+  {
+    "args": [
+      "--unwrapScalar=false",
+      "--",
+      "... style = \"\""
+    ],
+    "input": "a: [\"Yes\", \"nO\", \"On\", \"oFF\", \"Y\", \"n\", \" true\", \"nope\"]\n",
+    "exitCode": 0,
+    "stdout": "a:\n  - Yes\n  - nO\n  - On\n  - oFF\n  - Y\n  - n\n  - ' true'\n  - nope\n",
+    "stderr": ""
+  },
+  {
+    "args": [
+      "-P",
+      "--unwrapScalar=false",
+      "--",
+      "."
+    ],
+    "input": "a: &v !!str \"yes\"\nb: *v\n",
+    "exitCode": 0,
+    "stdout": "a: &v !!str \"yes\"\nb: *v\n",
+    "stderr": ""
+  },
+  {
+    "args": [
+      "--unwrapScalar=false",
+      "--",
+      "... style = \"\""
+    ],
+    "input": "a: &v !!str \"yes\"\nb: *v\n",
+    "exitCode": 0,
+    "stdout": "a: &v yes\nb: *v\n",
+    "stderr": ""
+  }
+]

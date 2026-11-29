@@ -2,6 +2,8 @@
 use super::{JVal, JqFault, JqScope, is_matching_outer_delim, jq_parser, split_jq_top, visit_jq};
 use std::{borrow::Cow, collections::BTreeMap, ops::ControlFlow, rc::Rc};
 
+pub(super) const PRETTY_PRINT: &str = r#"(... | (select(tag != "!!str"), select(tag == "!!str") | select(test("^([yY]|[yY][eE][sS]|[nN]|[nN][oO]|[oO][nN]|[oO][fF][fF])$") | not))) style = """#;
+
 pub(super) fn index_key<'a>(base: &JVal, key: &'a JVal) -> Result<Cow<'a, JVal>, JqFault> {
     let (JVal::Array(items), JVal::Str(text)) = (base, key) else {
         return Ok(Cow::Borrowed(key));
@@ -165,6 +167,7 @@ impl Candidate {
                 children,
                 None,
                 None,
+                false,
             ),
             value: Rc::new(value),
             ..self.clone()
@@ -233,6 +236,7 @@ impl Candidate {
                 children,
                 None,
                 None,
+                false,
             )
         } else {
             self.style.clone()
@@ -335,6 +339,7 @@ fn arithmetic_style(
             source.map_or_else(BTreeMap::new, |style| style.children.clone()),
             None,
             None,
+            false,
         ));
     }
     let source = if matches!(op, "+" | "-") && matches!(&*left.value, JVal::Null)
@@ -794,11 +799,11 @@ fn evaluate(
             emit,
         );
     }
-    if expression == "... style = \"\"" {
+    if expression == "... style = \"\"" || expression == PRETTY_PRINT {
         for input in inputs {
             if let Some(style) = &input.style {
                 // Candidates share source nodes, so repeated selections see this change.
-                style.clear();
+                style.clear(&input.value, expression == PRETTY_PRINT);
             }
             if emit(input.clone())?.is_break() {
                 return Ok(ControlFlow::Break(()));
@@ -854,7 +859,7 @@ fn evaluate(
                 value: Rc::new(JVal::Array(items)),
                 scalar_text: None,
                 style: super::yq_style::Style::new(
-                    None, None, None, None, false, styles, None, None,
+                    None, None, None, None, false, styles, None, None, false,
                 ),
                 root: false,
                 origin: if together { 0 } else { group[0].origin },

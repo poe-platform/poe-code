@@ -23,6 +23,7 @@ pub(super) struct Style {
     pub flow: Cell<bool>,
     pub float: Option<ScalarStyle>,
     pub null: Option<ScalarStyle>,
+    pub string_tagged: Cell<bool>,
     pub children: BTreeMap<String, Rc<Style>>,
     pub bytes: usize,
 }
@@ -61,6 +62,9 @@ impl Style {
                     null
                 })
                 .filter(|_| matches!(value, JVal::Null)),
+            matches!(value, JVal::Str(_))
+                && (presentation.is_some_and(|style| style.string_tagged.get())
+                    || source.is_some_and(|style| style.string_tagged.get())),
         )
     }
 
@@ -73,6 +77,7 @@ impl Style {
         children: BTreeMap<String, Rc<Style>>,
         float: Option<ScalarStyle>,
         null: Option<ScalarStyle>,
+        string_tagged: bool,
     ) -> Option<Rc<Self>> {
         if quote.is_none()
             && key_quote.is_none()
@@ -82,6 +87,7 @@ impl Style {
             && children.is_empty()
             && float.is_none()
             && null.is_none()
+            && !string_tagged
         {
             return None;
         }
@@ -106,6 +112,7 @@ impl Style {
             flow: Cell::new(flow),
             float,
             null,
+            string_tagged: Cell::new(string_tagged),
             children,
             bytes,
         }))
@@ -124,6 +131,7 @@ impl Style {
                 .collect(),
             self.float.clone(),
             self.null.clone(),
+            self.string_tagged.get(),
         )
     }
 
@@ -150,12 +158,25 @@ impl Style {
                 .collect(),
             None,
             None,
+            false,
         )
     }
 
-    pub fn clear(&self) {
+    pub fn clear(&self, value: &JVal, pretty: bool) {
+        fn legacy_boolean(value: &str) -> bool {
+            ["y", "yes", "n", "no", "on", "off"]
+                .iter()
+                .any(|word| value.eq_ignore_ascii_case(word))
+        }
+        if pretty
+            && self.alias.is_none()
+            && matches!(value, JVal::Str(text) if legacy_boolean(text))
+        {
+            return;
+        }
         self.quote.set(None);
         self.flow.set(false);
+        self.string_tagged.set(false);
         if let Some(float) = &self.float {
             float.tagged.set(false);
         }
@@ -164,9 +185,25 @@ impl Style {
         }
         // Recursive style assignment visits aliases without following their targets.
         if self.alias.is_none() {
-            for child in self.children.values() {
-                child.key_quote.set(None);
-                child.clear();
+            match value {
+                JVal::Object(items) => {
+                    for (key, value) in items {
+                        if let Some(child) = self.children.get(key) {
+                            if !pretty || !legacy_boolean(key) {
+                                child.key_quote.set(None);
+                            }
+                            child.clear(value, pretty);
+                        }
+                    }
+                }
+                JVal::Array(items) => {
+                    for (index, value) in items.iter().enumerate() {
+                        if let Some(child) = self.children.get(&index.to_string()) {
+                            child.clear(value, pretty);
+                        }
+                    }
+                }
+                _ => {}
             }
         }
     }
@@ -243,6 +280,7 @@ impl Style {
             } else {
                 None
             },
+            self.string_tagged.get() && matches!(after, JVal::Str(_)),
         )
     }
 }
@@ -297,6 +335,7 @@ pub(super) fn parse(source: &str) -> Option<Rc<Style>> {
                                 .map_or_else(BTreeMap::new, |v| v.children.clone()),
                             value.as_ref().and_then(|v| v.float.clone()),
                             value.as_ref().and_then(|v| v.null.clone()),
+                            value.as_ref().is_some_and(|v| v.string_tagged.get()),
                         )
                     } else {
                         value
@@ -325,6 +364,7 @@ pub(super) fn parse(source: &str) -> Option<Rc<Style>> {
                     target.map_or_else(BTreeMap::new, |style| style.children.clone()),
                     target.and_then(|style| style.float.clone()),
                     target.and_then(|style| style.null.clone()),
+                    target.is_some_and(|style| style.string_tagged.get()),
                 );
             }
             Kind::Scalar => {}
@@ -365,6 +405,11 @@ pub(super) fn parse(source: &str) -> Option<Rc<Style>> {
             children,
             float,
             null,
+            node.tag.as_ref().is_some_and(|tag| {
+                tag.iter()
+                    .copied()
+                    .eq("tag:yaml.org,2002:str".encode_utf16())
+            }),
         );
         if let Some(name) = anchor
             && let Some((owner, stored)) = anchors.get_mut(&name)

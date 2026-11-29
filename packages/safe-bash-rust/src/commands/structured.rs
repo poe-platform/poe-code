@@ -5531,7 +5531,8 @@ fn cmd_yq(
         }
     }
     if pretty_print {
-        final_filter.push_str(" | ... style = \"\"");
+        final_filter.push_str(" | ");
+        final_filter.push_str(yq_sequence::PRETTY_PRINT);
     }
     jq_args.push(final_filter.clone());
 
@@ -6642,10 +6643,20 @@ fn jval_to_yaml(
                 format!("{}\n", val.to_raw_string(true, false))
             }
         }
-        JVal::Str(s) => format!(
-            "{}\n",
-            yq_yaml_string(s, style.and_then(|style| style.quote.get()), flow)
-        ),
+        JVal::Str(s) => {
+            let tagged = style.is_some_and(|style| style.string_tagged.get());
+            let quote = style.and_then(|style| style.quote.get());
+            let text = if tagged
+                && quote.is_none()
+                && (s.parse::<f64>().is_ok()
+                    || matches!(s.as_str(), "true" | "false" | "null" | "~"))
+            {
+                s.clone()
+            } else {
+                yq_yaml_string(s, quote, flow)
+            };
+            format!("{}{text}\n", if tagged { "!!str " } else { "" })
+        }
 
         JVal::Array(items) if flow => {
             let values = items

@@ -3584,6 +3584,13 @@ export class SqliteDatabase {
         if (this.findTable(newName) || this.findView(newName) || [...this.indexes.keys()].some(name => name.toLowerCase() === newName.toLowerCase())) {
           throw new Error(`in prepare, there is already another table or index with this name: ${newName}`);
         }
+        for (const [name, index] of this.indexes) {
+          if (index.tableName.toLowerCase() !== tbl.name.toLowerCase()) continue;
+          const indexTokens = tokenizeSql(index.sql);
+          const owner = indexTokens.findIndex(token => token.type === "word" && token.value.toUpperCase() === "ON") + 1;
+          indexTokens[owner] = {type: "ident", value: newName, raw: `"${newName.replaceAll('"', '""')}"`, leading: indexTokens[owner]?.leading ?? " "};
+          this.indexes.set(name, {...index, tableName: newName, sql: reconstructTokensSql(indexTokens)});
+        }
         this.schemaOrder = this.schemaOrder.map(key => key === `table:${tbl.name}` ? `table:${newName}` : key);
         this.tables.delete(tbl.name);
         tbl.name = newName;

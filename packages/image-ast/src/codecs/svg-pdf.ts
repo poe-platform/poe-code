@@ -1,3 +1,4 @@
+import { embedPdfImage } from "./pdf-pixels.js";
 import {multiplySvgMatrices,applySvgTransform} from "./svg-transform.js";
 import type {SvgMatrix} from "./svg-renderer.js";
 import {svgPathSteps,svgPathTokens,type SvgPathPoint} from "./svg-path.js";
@@ -7,7 +8,7 @@ export type {SvgPixel} from "./svg-renderer.js";
 export {FONT_5X7} from "./font-5x7.js";
 import { PdfDocument, renderPdfPageToPng } from "@poe-code/pdf-ast";
 import { type ImageMetadata, type RgbaImage } from "../ast.js";
-import { decodePngImage, encodePngImage } from "./png.js";
+import { decodePngImage } from "./png.js";
 
 
 
@@ -95,8 +96,7 @@ export function decodePdfImage(
 export function encodePdfImage(img: RgbaImage): Uint8Array {
   const doc = PdfDocument.create();
   for (const image of img.pdfPages ?? [img]) {
-    const pngBytes = encodePngImage(image);
-    const embedded = doc.embedPng(pngBytes);
+    const embedded = embedPdfImage(doc, image);
     const { resolution, density } = image;
     const scale = resolution?.unit === "cm" ? 2.54 : resolution?.unit === "meter" ? 0.0254 : 1;
     const x = (resolution?.x ?? density) * scale, y = (resolution?.y ?? density) * scale;

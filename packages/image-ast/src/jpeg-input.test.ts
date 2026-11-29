@@ -6,8 +6,12 @@ import { build } from "esbuild";
 import { Miniflare } from "miniflare";
 import { fileURLToPath } from "node:url";
 import { defaultRuntime } from "@poe-code/compression";
-import { encodeJpegImage, decodeJpegImage, readJpegMetadata } from "./codecs/jpeg.js";
+import { encodeJpegImage, decodeJpegImage as decodeJpegWithSource, readJpegMetadata } from "./codecs/jpeg.js";
 import type { ImageMetadata, RgbaImage, SharpInputOptions } from "./ast.js";
+function decodeJpegImage(bytes: Uint8Array, options?: SharpInputOptions): RgbaImage {
+  const { jpegSource: ignoredSource, ...image } = decodeJpegWithSource(bytes, options);
+  return image;
+}
 export interface JpegInputSpec {
   kind: "literal" | "encoded" | "synthetic";
   base64?: string;
@@ -3811,7 +3815,7 @@ it.each(jpegInputVectors)("decodes retained JPEG against frozen input $name", as
     await expect(decoded).rejects.toThrow(vector.error);
     return;
   }
-  const { position, exif, storedHueSamples, ...metadata } = await decoded;
+  const { position, exif, storedHueSamples, storedJpegSource: ignoredSource, ...metadata } = await decoded;
   expect(storedHueSamples !== undefined).toBe(metadata.space === "cmyk");
   // Encoded fixtures carry an APP1 Exif profile after the 18-byte APP0 segment.
   expect(exif).toEqual(vector.spec.kind === "encoded"
@@ -3953,7 +3957,7 @@ function harness(
     allocations,
     counts: () => ({ reads, writes }),
     async decode(options?: Parameters<typeof decodeJpegToStorage>[3]) {
-      const { position, storedHueSamples, ...meta } = await decodeJpegToStorage(
+      const { position, storedHueSamples, storedJpegSource: ignoredSource, ...meta } = await decodeJpegToStorage(
         source,
         storage,
         controller.signal,
@@ -4341,7 +4345,7 @@ it("decodes retained images and encodes WebP/raw in Workerd using bounded extern
   globalThis.Uint8Array=new Proxy(NativeArray,{construct(target,args){const argument=args[0],length=typeof argument==='number'?argument:argument?.byteLength??argument?.length??0;largestAllocation=Math.max(largestAllocation,length);return Reflect.construct(target,args);}});
   globalThis.Map=class extends NativeMap{set(k,v){const result=super.set(k,v);mapPeak=Math.max(mapPeak,this.size);return result;}};
   let image,stats,rawLength=0,rawHash=2166136261,encodedLength=0,encodedHash=2166136261;try{image=raw?await decodeRawResource(source,storage,{raw:{width:257,height:129,channels:4,depth:"ushort"}},signal):text?await renderTextToStorage({text:{text:'<span color="red" background="blue">Worker text</span>',width:257,height:129,rgba:true}},storage,signal):await (webp?decodeWebpToStorage:tiff?decodeTiffToStorage:decodeJpegToStorage)(source,storage,signal);stats=await computeStoredImageStats(image,storage,signal);for await(const bytes of encodeWebpFromStorage(image,storage,signal)){if(bytes.length>4096)throw new Error("unbounded output");encodedLength+=bytes.length;for(const byte of bytes)encodedHash=Math.imul(encodedHash^byte,16777619)>>>0;}for await(const bytes of encodeRawFromStorage(raw?{...image,space:"rgb16"}:image,storage,signal,{rawDepth:"ushort"})){if(bytes.length>4096)throw new Error("unbounded raw output");rawLength+=bytes.length;for(const byte of bytes)rawHash=Math.imul(rawHash^byte,16777619)>>>0;}}finally{globalThis.Uint8Array=NativeArray;globalThis.Map=NativeMap;}
-  const {position,storedData16,...metadata}=image,length=image.width*image.height*4;let hash=2166136261;
+  const {position,storedData16,storedJpegSource,...metadata}=image,length=image.width*image.height*4;let hash=2166136261;
   for(let offset=0;offset<length;offset+=4096){const bytes=await storage.read(position+offset,Math.min(4096,length-offset));for(const byte of bytes)hash=Math.imul(hash^byte,16777619)>>>0;}
   return Response.json({rawLength,rawHash,stats,metadata,length,hash,encodedLength,encodedHash,largestAllocation,largestTransfer,mapPeak,allocated:next,allocationCount,nodeGlobals:typeof process!=='undefined'||typeof Buffer!=='undefined'});
  }};`

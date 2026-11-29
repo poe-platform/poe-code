@@ -1,7 +1,8 @@
+import { PdfPixels } from "./pdf-pixels.js";
 import {createByteCodec,defaultRuntime} from "@poe-code/compression";
 import type {ImageByteStorage,StoredRgbaImage} from "./png-storage.js";
 
-/** Stream image pages with Flate RGB and soft-mask objects. Pixel bytes and
+/** Stream image pages with preserved image forms and necessary soft-mask objects. Pixel bytes and
  * multipage cross-reference offsets stay in caller-owned storage. */
 export async function* encodePdfFromStorage(image:StoredRgbaImage,storage:ImageByteStorage,signal:AbortSignal):AsyncGenerator<Uint8Array>{
  signal.throwIfAborted();
@@ -24,8 +25,19 @@ export async function* encodePdfFromStorage(image:StoredRgbaImage,storage:ImageB
  signal.throwIfAborted();
  const page=image.storedPdfPages?await image.storedPdfPages.at(index):image;
  signal.throwIfAborted();
- const {width,height,position}=page,count=width*height,gray=page.space==="b-w"||page.channels===1||page.channels===2;
+ const {width,height,position}=page,count=width*height;
  if(!Number.isSafeInteger(width)||width<=0||!Number.isSafeInteger(height)||height<=0||!Number.isSafeInteger(count*4)||!Number.isSafeInteger(position)||position<0||!Number.isSafeInteger(position+count*4))throw new RangeError("Invalid PDF backing dimensions");
+ const source=page.storedJpegSource,pixels=new PdfPixels(page,!!source);
+ for(let start=0;start<count*4;start+=4096){
+  signal.throwIfAborted();if(start%65536===0)await defaultRuntime.yieldTurn(signal);
+  const length=Math.min(4096,count*4-start),bytes=await storage.read(position+start,length,{signal});
+  signal.throwIfAborted();if(bytes.length!==length)throw new Error("Truncated PDF image backing");
+  pixels.scan(bytes);
+ }
+ const jpeg=source && source.width===width && source.height===height && source.space===page.space && !pixels.alpha && pixels.matchesJpeg(source.pixelHash) ? source : undefined;
+ const colors=pixels.palette?.bytes;
+ const colorSpace=colors?`[/Indexed /DeviceRGB ${colors.length/3-1} <${Array.from(colors,byte=>byte.toString(16).padStart(2,"0")).join("")}>]`:pixels.gray?"/DeviceGray":"/DeviceRGB";
+
  const {resolution,density}=page;
  const scale=resolution?.unit==="cm"?2.54:resolution?.unit==="meter"?0.0254:1;
  const x=(resolution?.x??density)*scale,y=(resolution?.y??density)*scale;
@@ -35,24 +47,34 @@ export async function* encodePdfFromStorage(image:StoredRgbaImage,storage:ImageB
  yield object(first,`<< /Type /Page /Parent 2 0 R /MediaBox [0 0 ${canvas?.width||pageWidth} ${canvas?.height||pageHeight}] /Resources << /XObject << /Im0 ${first+2} 0 R >> >> /Contents ${first+1} 0 R >>`);
  const content=`q\n${pageWidth} 0 0 ${pageHeight} ${canvas?.x??0} ${canvas?.y??0} cm\n/Im0 Do\nQ\n`;
  yield object(first+1,`<< /Length ${encoder.encode(content).length} >>\nstream\n${content}endstream`);
- for(const alpha of [false,true]){
+ for(const alpha of pixels.alpha?[false,true]:[false]){
   signal.throwIfAborted();
   const number=first+(alpha?4:2);offsets[alpha?7:5]=offset;
-  yield text(`${number} 0 obj\n<< /Type /XObject /Subtype /Image /Width ${width} /Height ${height} /ColorSpace /${alpha?"DeviceGray":"DeviceRGB"} /BitsPerComponent 8 /Filter /FlateDecode /Length ${number+1} 0 R${alpha?"":` /SMask ${first+4} 0 R`} >>\nstream\n`);
-  const start=offset,codec=createByteCodec({direction:"encode",format:"zlib",chunkSize:4096,level:6});
+  yield text(`${number} 0 obj\n<< /Type /XObject /Subtype /Image /Width ${width} /Height ${height} /ColorSpace ${alpha?"/DeviceGray":colorSpace} /BitsPerComponent 8 /Filter /${!alpha&&jpeg?"DCTDecode":"FlateDecode"} /Length ${number+1} 0 R${alpha||!pixels.alpha?"":` /SMask ${first+4} 0 R`} >>\nstream\n`);
+  const start=offset;
+  if(!alpha&&jpeg){
+   for(let start=0;start<jpeg.length;start+=4096){
+    signal.throwIfAborted();if(start%65536===0)await defaultRuntime.yieldTurn(signal);
+    const length=Math.min(4096,jpeg.length-start),bytes=await storage.read(jpeg.position+start,length,{signal});
+    signal.throwIfAborted();if(bytes.length!==length)throw new Error("Truncated PDF JPEG backing");
+    offset+=bytes.length;yield new Uint8Array(bytes);
+   }
+  }else{
+  const codec=createByteCodec({direction:"encode",format:"zlib",chunkSize:4096,level:6});
   try{
    for(let index=0;index<count;index+=1024){
     signal.throwIfAborted();if(index%65536===0)await defaultRuntime.yieldTurn(signal);
-    const pixels=Math.min(1024,count-index),input=await storage.read(position+index*4,pixels*4,{signal});signal.throwIfAborted();
-    if(input.length!==pixels*4)throw new Error("Truncated PDF image backing");
-    const raw=new Uint8Array(pixels*(alpha?1:3));
-    for(let pixel=0;pixel<pixels;pixel++)if(alpha)raw[pixel]=input[pixel*4+3]!;else for(let channel=0;channel<3;channel++)raw[pixel*3+channel]=input[pixel*4+(gray?0:channel)]!;
+    const pixelCount=Math.min(1024,count-index),input=await storage.read(position+index*4,pixelCount*4,{signal});signal.throwIfAborted();
+    if(input.length!==pixelCount*4)throw new Error("Truncated PDF image backing");
+    const raw=pixels.samples(input,alpha);
     for(const bytes of codec.push(raw)){signal.throwIfAborted();offset+=bytes.length;yield new Uint8Array(bytes);}
    }
    for(const bytes of codec.push(new Uint8Array(),true)){signal.throwIfAborted();offset+=bytes.length;yield new Uint8Array(bytes);}
   }finally{codec.close();}
+  }
   const length=offset-start;yield text("\nendstream\nendobj\n");yield object(number+1,String(length));
  }
+ if(!pixels.alpha){yield object(first+4,"null");yield object(first+5,"null");}
  if(pageOffsets!==undefined)await storage.write(pageOffsets+index*48,new Uint8Array(new Float64Array(offsets.slice(3,9)).buffer),{signal});
  }
  signal.throwIfAborted();const xref=offset;

@@ -1,3 +1,5 @@
+import { jpegSourceHash } from "./jpeg-source.js";
+import { bytesToHex } from "@noble/hashes/utils.js";
 import { createJpegArithmeticEncoder } from "./jpeg-arithmetic.js";
 import {readJpegFrame} from "./jpeg-frame.js";
 import {JpegTables} from "./jpeg-tables.js";
@@ -607,6 +609,7 @@ export function decodeJpegImage(bytes: Uint8Array, options?: SharpInputOptions):
       width: outWidth,
       height: outHeight,
       data: outRgba,
+      ...(outWidth === meta.width && outHeight === meta.height && meta.space !== "cmyk" && bytes.at(-2) === 255 && bytes.at(-1) === 217 ? { jpegSource: { bytes: bytes.slice(), pixelHash: bytesToHex(jpegSourceHash(meta).update(outRgba).digest()), width: outWidth, height: outHeight, space: meta.space } } : {}),
       ...(hueSamples ? { hueSamples } : {}),
       format: "jpeg",
       space: meta.space,
@@ -716,6 +719,7 @@ export function decodeJpegImage(bytes: Uint8Array, options?: SharpInputOptions):
     width,
     height,
     data: rgba,
+    ...(width === meta.width && height === meta.height && meta.space !== "cmyk" && bytes.at(-2) === 255 && bytes.at(-1) === 217 ? { jpegSource: { bytes: bytes.slice(), pixelHash: bytesToHex(jpegSourceHash(meta).update(rgba).digest()), width, height, space: meta.space } } : {}),
     ...(hueSamples ? { hueSamples } : {}),
     format: "jpeg",
     space: meta.space,

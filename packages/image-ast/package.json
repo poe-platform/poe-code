@@ -44,7 +44,8 @@
     "@poe-code/safe-fs": "*",
     "@poe-code/compression": "*",
     "@stacksjs/ts-webp": "0.1.7",
-    "safe-bash-compression-engine": "*"
+    "safe-bash-compression-engine": "*",
+    "@noble/hashes": "2.4.0"
   },
   "poeCode": {
     "safeLibraryExports": {

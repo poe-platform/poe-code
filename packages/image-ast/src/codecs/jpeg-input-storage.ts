@@ -1,3 +1,5 @@
+import { jpegSourceHash } from "./jpeg-source.js";
+import { bytesToHex } from "@noble/hashes/utils.js";
 import { readJpegFrame } from "./jpeg-frame.js";
 import { JpegTables } from "./jpeg-tables.js";
 import { jpegCmyk, jpegColor, JpegColorEncoding } from "./jpeg-color.js";
@@ -269,6 +271,28 @@ export async function decodeJpegToStorage(
     cache = new BackingCache(storage, signal);
   const meta = await readJpegMetadataFromSource(source, signal);
   checkLimitInputPixels(meta.width, meta.height, options);
+  async function retainJpeg(width: number, height: number, pixels: number): Promise<StoredRgbaImage["storedJpegSource"]> {
+    if (width !== meta.width || height !== meta.height || meta.space === "cmyk") return undefined;
+    const end = await source.read(source.size - 2, 2, { signal });
+    signal.throwIfAborted();
+    if (end.length !== 2 || end[0] !== 255 || end[1] !== 217) return undefined;
+    const hash = jpegSourceHash(meta), length = width * height * 4;
+    for (let offset = 0; offset < length; offset += 4096) {
+      signal.throwIfAborted(); if (offset % 65536 === 0) await defaultRuntime.yieldTurn(signal);
+      const count = Math.min(4096, length - offset), bytes = await storage.read(pixels + offset, count, { signal });
+      signal.throwIfAborted(); if (bytes.length !== count) throw new Error("Truncated JPEG pixel backing");
+      hash.update(bytes);
+    }
+    const position = storage.allocate(source.size);
+    for (let offset = 0; offset < source.size; offset += 4096) {
+      signal.throwIfAborted(); if (offset % 65536 === 0) await defaultRuntime.yieldTurn(signal);
+      const count = Math.min(4096, source.size - offset), bytes = await source.read(offset, count, { signal });
+      signal.throwIfAborted(); if (bytes.length !== count) throw new Error("Truncated JPEG source");
+      await storage.write(position + offset, bytes, { signal });
+    }
+    return { position, length: source.size, pixelHash: bytesToHex(hash.digest()), width, height, space: meta.space };
+  }
+
 
   const tables = new JpegTables();
   const { quantTables, dcTrees, acTrees } = tables;
@@ -548,6 +572,7 @@ export async function decodeJpegToStorage(
       width: outWidth,
       height: outHeight,
       position: outRgba.position,
+      storedJpegSource: await retainJpeg(outWidth, outHeight, outRgba.position),
       ...(storedHueSamples === undefined ? {} : { storedHueSamples }),
       format: "jpeg",
       space: meta.space,
@@ -669,6 +694,7 @@ export async function decodeJpegToStorage(
     width,
     height,
     position: rgba.position,
+    storedJpegSource: await retainJpeg(width, height, rgba.position),
     ...(storedHueSamples === undefined ? {} : { storedHueSamples }),
     format: "jpeg",
     space: meta.space,

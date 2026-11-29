@@ -67,6 +67,8 @@ export type ColorInput =
     };
 
 export interface RgbaImage {
+  /** Original JPEG bytes and pixel identity for lossless PDF embedding. */
+  readonly jpegSource?: { readonly bytes: Uint8Array; readonly pixelHash: string; readonly width: number; readonly height: number; readonly space: ColorSpace };
   readonly tiffCompression?: number | undefined;
   readonly tgaCompression?: "none" | "rle";
   readonly jpegSamplingFactor?: string;

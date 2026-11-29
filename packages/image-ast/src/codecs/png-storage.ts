@@ -20,7 +20,8 @@ export interface ImageByteStorage extends Pick<ImageByteSource, "read"> {
   allocate(length: number): number;
   write(position: number, bytes: Uint8Array, options?: {readonly signal?: AbortSignal}): Promise<void>;
 }
-export interface StoredRgbaImage extends Omit<RgbaImage, "metaChannels" | "evaluateSamples" | "hueSamples" | "data" | "data16" | "dataFloat" | "pngIndices" | "netpbmPages" | "palmPages" | "miffPages" | "tiffPages" | "pdfPages" | "icoPages" | "psdLayers"> {
+export interface StoredRgbaImage extends Omit<RgbaImage, "jpegSource" | "metaChannels" | "evaluateSamples" | "hueSamples" | "data" | "data16" | "dataFloat" | "pngIndices" | "netpbmPages" | "palmPages" | "miffPages" | "tiffPages" | "pdfPages" | "icoPages" | "psdLayers"> {
+  readonly storedJpegSource?: { readonly position: number; readonly length: number; readonly pixelHash: string; readonly width: number; readonly height: number; readonly space: RgbaImage["space"] } | undefined;
   storedMetaChannels?: StoredRgbaImage[] | undefined;
   readonly storedHueSamples?: number;
   storedEvaluateSamples?: number | undefined;

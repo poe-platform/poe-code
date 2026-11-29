@@ -39,7 +39,7 @@ export async function executeRetainedSeparate(context: CommandContext, plan: Pdf
       return await diagnostic(`${error.code === "E_PASSWORD" || error.message === "Invalid PDF password" ? "Command Line Error: Incorrect password\n" : ""}${damaged}`);
     }
     const end = plan.lastPage !== 0 ? Math.min(count, plan.lastPage) : count;
-    if (plan.firstPage > count || (plan.lastPage !== 0 && (plan.lastPage > count || plan.firstPage > plan.lastPage))) {
+    if (plan.firstPage > count || (plan.lastPage !== 0 && plan.firstPage > plan.lastPage)) {
       return await diagnostic(`Command Line Error: Wrong page range given: the first page (${plan.firstPage}) can not be after the last page (${end}).\n`);
     }
     if (plan.firstPage < 0) return await diagnostic(`Internal Error: Illegal pageNo: ${plan.firstPage}(${count})\n`);
@@ -61,6 +61,7 @@ export async function executeRetainedSeparate(context: CommandContext, plan: Pdf
       try { await publish(context, resolvePath(context.cwd, entry.name), entry.contents(), signal); }
       catch (error) { signal.throwIfAborted(); if (!(error instanceof Error) || !("code" in error)) throw error; return await diagnostic(`I/O Error: Couldn't open file '${entry.name}'\n`); }
     }
+    if (plan.lastPage > count) return await diagnostic(`Internal Error: Illegal pageNo: ${count + 1}(${count})\n`);
     return { exitCode: 0 };
   } catch (error) { failed = true; throw error; }
   finally { const results = await Promise.allSettled([outputs?.close(), document?.close(), source?.close()]);

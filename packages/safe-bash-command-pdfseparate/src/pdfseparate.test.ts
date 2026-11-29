@@ -48,3 +48,28 @@ for (const [flag, stderr] of [
     assert.deepEqual(files, original);
   });
 }
+
+for (const first of [1, 2, 3]) {
+  it(`extracts remaining pages before reporting an oversized last page from ${first}`, async () => {
+    const files = new Map([["in.pdf", fixture()]]);
+    const args = [...(first === 1 ? [] : ["-f", String(first)]), "-l", "10", "in.pdf", "page-%d.pdf"];
+    assert.deepEqual(await runPdfseparateCli(args, files), {
+      exitCode: 99, stdout: "", stderr: "Internal Error: Illegal pageNo: 4(3)\n",
+    });
+    assert.deepEqual([...files.keys()], ["in.pdf", ...Array.from({ length: 4 - first }, (_, i) => `page-${first + i}.pdf`)]);
+    for (let page = first; page <= 3; page++) {
+      const output = PdfDocument.load(files.get(`page-${page}.pdf`)!);
+      assert.equal(output.pageCount, 1);
+      assert.ok(output.extractText().includes(`Page ${page}`));
+    }
+  });
+}
+for (const args of [["-f", "5", "-l", "3"], ["-f", "20"], ["-f", "20", "-l", "30"]]) {
+  it(`rejects an invalid first page without outputs: ${args.join(" ")}`, async () => {
+    const files = new Map([["in.pdf", fixture()]]);
+    assert.deepEqual(await runPdfseparateCli([...args, "in.pdf", "page-%d.pdf"], files), {
+      exitCode: 99, stdout: "", stderr: `Command Line Error: Wrong page range given: the first page (${args[1]}) can not be after the last page (3).\n`,
+    });
+    assert.equal(files.size, 1);
+  });
+}

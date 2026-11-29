@@ -66,7 +66,7 @@ function* runPdfseparateCliSteps(argv: readonly string[], files: Map<string, Uin
     if (srcDoc.pageCount > limits.maxPages) throw new RangeError("Page limit exceeded");
     const endPage = lastPage !== 0 ? Math.min(srcDoc.pageCount, lastPage) : srcDoc.pageCount;
     if (firstPage > srcDoc.pageCount ||
-        (lastPage !== 0 && (lastPage > srcDoc.pageCount || firstPage > lastPage))) {
+        (lastPage !== 0 && firstPage > lastPage)) {
         return {
             exitCode: 99,
             stdout: "",
@@ -94,6 +94,7 @@ function* runPdfseparateCliSteps(argv: readonly string[], files: Map<string, Uin
     if (outputBytes > limits.maxOutputBytes) throw new RangeError("Output byte limit exceeded");
     files.set(outPath, bytes);
     }
+    if (lastPage > srcDoc.pageCount) return { exitCode: 99, stdout: "", stderr: `Internal Error: Illegal pageNo: ${srcDoc.pageCount + 1}(${srcDoc.pageCount})\n` };
     return { exitCode: 0, stdout: "", stderr: "" };
 }
 export async function runPdfseparateCli(argv: readonly string[], files: Map<string, Uint8Array>, signal?: AbortSignal, options: PdfseparateCommandsOptions = {}): Promise<{

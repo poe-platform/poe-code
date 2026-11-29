@@ -32,7 +32,7 @@ for (const args of [["in.pdf", "page-%d.pdf"], ["-f", "2", "-l", "3", "in.pdf", 
   });
 }
 
-for (const args of [["--help"], ["--version"], [], ["-f", "bad", "in.pdf", "out"], ["-l", "8", "in.pdf", "out-%d.pdf"], ["-f", "4", "in.pdf", "out-%d.pdf"], ["in.pdf", "out.pdf"], ["missing.pdf", "out-%d.pdf"]]) {
+for (const args of [["--help"], ["--version"], [], ["-f", "bad", "in.pdf", "out"], ["-f", "5", "-l", "3", "in.pdf", "out-%d.pdf"], ["-f", "20", "-l", "30", "in.pdf", "out-%d.pdf"], ["-f", "4", "in.pdf", "out-%d.pdf"], ["in.pdf", "out.pdf"], ["missing.pdf", "out-%d.pdf"]]) {
   it(`preserves diagnostics and publishes nothing: ${args.join(" ")}`, async () => {
     const input = pdf(), expected = await runPdfseparateCli(args, new Map([["in.pdf", input]])), f = await fixture(input, args);
     assert.equal((await createPdfseparateCommand().execute(f.context)).exitCode, expected.exitCode);
@@ -119,6 +119,23 @@ for (const [flag, stderr] of [
     assert.equal(new TextDecoder().decode(Buffer.concat(f.stderr)), stderr);
     assert.deepEqual(f.counts(), { reads: 0, writes: 0, published: 0 });
     assert.equal(new TextDecoder().decode(await f.fs.readFile("/page-1.pdf")), "original");
+    await f.clean();
+  });
+}
+
+for (const first of [1, 2, 3]) {
+  it(`publishes remaining pages before an oversized last-page error from ${first}`, async () => {
+    const args = [...(first === 1 ? [] : ["-f", String(first)]), "-l", "10", "in.pdf", "page-%d.pdf"];
+    const f = await fixture(pdf(), args);
+    assert.equal((await createPdfseparateCommand().execute(f.context)).exitCode, 99);
+    assert.equal(new TextDecoder().decode(Buffer.concat(f.stderr)), "Internal Error: Illegal pageNo: 4(3)\n");
+    assert.deepEqual(f.counts(), { reads: 0, writes: 0, published: 4 - first });
+    for (let page = 1; page <= 4; page++) {
+      if (page < first || page === 4) { await assert.rejects(f.fs.stat(`/page-${page}.pdf`), { code: "ENOENT" }); continue; }
+      const output = PdfDocument.load(await f.fs.readFile(`/page-${page}.pdf`));
+      assert.equal(output.pageCount, 1);
+      assert.ok(output.extractText().includes(`Page ${page - 1}`));
+    }
     await f.clean();
   });
 }

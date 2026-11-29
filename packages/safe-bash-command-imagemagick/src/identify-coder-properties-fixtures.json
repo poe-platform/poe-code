@@ -1,0 +1,56 @@
+[
+  {
+    "name": "truecolor",
+    "bytes": "iVBORw0KGgoAAAANSUhEUgAAAAMAAAACCAIAAAASFvFNAAAAIGNIUk0AAHomAACAhAAA+gAAAIDoAAB1MAAA6mAAADqYAAAXcJy6UTwAAAAGYktHRAD/AP8A/6C9p5MAAAARSURBVAjXY/zPAAWMDAxQNgAaGAIBcWd2hwAAAABJRU5ErkJggg==",
+    "format": "%[png:*]",
+    "expected": "png:bKGD=chunk was found (see Background color, above)\npng:cHRM=chunk was found (see Chromaticity, above)\npng:IHDR.bit-depth-orig=8\npng:IHDR.bit_depth=8\npng:IHDR.color-type-orig=2\npng:IHDR.color_type=2 (Truecolor)\npng:IHDR.interlace_method=0 (Not interlaced)\npng:IHDR.width,height=3, 2\n"
+  },
+  {
+    "name": "palette",
+    "bytes": "iVBORw0KGgoAAAANSUhEUgAAAAMAAAACBAMAAABvWnspAAAAIGNIUk0AAHomAACAhAAA+gAAAIDoAAB1MAAA6mAAADqYAAAXcJy6UTwAAAAGUExURf8AAAAA/2yh/Y4AAAAOSURBVAjXY2BgYBAUAAAAOAAi+kzY5wAAAABJRU5ErkJggg==",
+    "format": "%[png:*]",
+    "expected": "png:cHRM=chunk was found (see Chromaticity, above)\npng:IHDR.bit-depth-orig=4\npng:IHDR.bit_depth=4\npng:IHDR.color-type-orig=3\npng:IHDR.color_type=3 (Indexed)\npng:IHDR.interlace_method=0 (Not interlaced)\npng:IHDR.width,height=3, 2\npng:PLTE.number_colors=2\n"
+  },
+  {
+    "name": "gray",
+    "bytes": "iVBORw0KGgoAAAANSUhEUgAAAAMAAAACEAAAAADoj+WFAAAAAmJLR0T//xSrMc0AAAAWSURBVAjXYzQrYGBgYGC5w83AwMAAAA2VAZM6JZpTAAAAAElFTkSuQmCC",
+    "format": "%[png:*]",
+    "expected": "png:bKGD=chunk was found (see Background color, above)\npng:IHDR.bit-depth-orig=16\npng:IHDR.bit_depth=16\npng:IHDR.color-type-orig=0\npng:IHDR.color_type=0 (Grayscale)\npng:IHDR.interlace_method=0 (Not interlaced)\npng:IHDR.width,height=3, 2\n"
+  },
+  {
+    "name": "gray-alpha",
+    "bytes": "iVBORw0KGgoAAAANSUhEUgAAAAMAAAACEAQAAABn7XLSAAAAAmJLR0T//xSrMc0AAAAVSURBVAjXYzQr+P+fAQpY7nAzwAEAR8oDkS3ZMZcAAAAASUVORK5CYII=",
+    "format": "%[png:*]",
+    "expected": "png:bKGD=chunk was found (see Background color, above)\npng:IHDR.bit-depth-orig=16\npng:IHDR.bit_depth=16\npng:IHDR.color-type-orig=4\npng:IHDR.color_type=4 (GrayAlpha)\npng:IHDR.interlace_method=0 (Not interlaced)\npng:IHDR.width,height=3, 2\n"
+  },
+  {
+    "name": "rgba16",
+    "bytes": "iVBORw0KGgoAAAANSUhEUgAAAAMAAAACEAYAAAG644rPAAAAIGNIUk0AAHomAACAhAAA+gAAAIDoAAB1MAAA6mAAADqYAAAXcJy6UTwAAAAGYktHRP///////wlY99wAAAAaSURBVAjXY/j/n4GBgeH/fwYMBiOEgnCRAQAWUw/yHh4aFQAAAABJRU5ErkJggg==",
+    "format": "%[png:*]",
+    "expected": "png:bKGD=chunk was found (see Background color, above)\npng:cHRM=chunk was found (see Chromaticity, above)\npng:IHDR.bit-depth-orig=16\npng:IHDR.bit_depth=16\npng:IHDR.color-type-orig=6\npng:IHDR.color_type=6 (RGBA)\npng:IHDR.interlace_method=1 (Adam7 method)\npng:IHDR.width,height=3, 2\n"
+  },
+  {
+    "name": "rgb-jpeg",
+    "bytes": "/9j/4AAQSkZJRgABAQAAAQABAAD/2wBDAAMCAgICAgMCAgIDAwMDBAYEBAQEBAgGBgUGCQgKCgkICQkKDA8MCgsOCwkJDRENDg8QEBEQCgwSExIQEw8QEBD/2wBDAQMDAwQDBAgEBAgQCwkLEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBD/wAARCAACAAMDAREAAhEBAxEB/8QAFAABAAAAAAAAAAAAAAAAAAAACP/EABoQAAEFAQAAAAAAAAAAAAAAAAUAAhZVlNH/xAAVAQEBAAAAAAAAAAAAAAAAAAADCf/EABwRAAAHAQEAAAAAAAAAAAAAAAADBAYXVdKTlP/aAAwDAQACEQMRAD8AA8hP3hDS/qo1GDHpknnJwAkR4Wynubsf/9k=",
+    "format": "%[jpeg:*]",
+    "expected": "jpeg:colorspace=2\njpeg:sampling-factor=1x1,1x1,1x1\n"
+  },
+  {
+    "name": "gray-jpeg",
+    "bytes": "/9j/4AAQSkZJRgABAQAAAQABAAD/2wBDAAMCAgICAgMCAgIDAwMDBAYEBAQEBAgGBgUGCQgKCgkICQkKDA8MCgsOCwkJDRENDg8QEBEQCgwSExIQEw8QEBD/wAALCAACAAMBAREA/8QAFAABAAAAAAAAAAAAAAAAAAAACf/EABsQAAAHAQAAAAAAAAAAAAAAAAACBAUVVZPR/9oACAEBAAA/ADmmXi1Wbm6P/9k=",
+    "format": "%[jpeg:*]",
+    "expected": "jpeg:colorspace=1\njpeg:sampling-factor=1x1\n"
+  },
+  {
+    "name": "cmyk-jpeg",
+    "bytes": "/9j/7gAOQWRvYmUAZAAAAAAC/9sAQwADAgICAgIDAgICAwMDAwQGBAQEBAQIBgYFBgkICgoJCAkJCgwPDAoLDgsJCQ0RDQ4PEBAREAoMEhMSEBMPEBAQ/9sAQwEDAwMEAwQIBAQIEAsJCxAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQ/8AAFAgAAgADBAERAAIRAQMRAQQRAP/EABUAAQEAAAAAAAAAAAAAAAAAAAgJ/8QAGhAAAgIDAAAAAAAAAAAAAAAAAAUCFlWU0f/EABUBAQEAAAAAAAAAAAAAAAAAAAMJ/8QAHBEAAAcBAQAAAAAAAAAAAAAAAAMEBhdV0pOU/9oADgQBAAIRAxEEAAA/AHtXkGDX60OE45PfFyr9B2w0dM6pTcCsCqZ//9k=",
+    "format": "%[jpeg:*]",
+    "expected": "jpeg:colorspace=4\njpeg:sampling-factor=1x1,1x1,1x1,1x1\n"
+  },
+  {
+    "name": "reported-palette",
+    "bytes": "iVBORw0KGgoAAAANSUhEUgAAAEYAAAAuBAMAAABnp3KAAAAAIGNIUk0AAHomAACAhAAA+gAAAIDoAAB1MAAA6mAAADqYAAAXcJy6UTwAAAAYUExURTMzLVNMOGBQQ8JHQ902MIyFkm6TVtXT2SEWeJMAAAAHdElNRQfqCx0EJDB+kFXBAAAAJXRFWHRkYXRlOmNyZWF0ZQAyMDI2LTExLTI5VDA0OjM2OjQ4KzAwOjAwJk8lOAAAACV0RVh0ZGF0ZTptb2RpZnkAMjAyNi0xMS0yOVQwNDozNjo0OCswMDowMFcSnYQAAAAodEVYdGRhdGU6dGltZXN0YW1wADIwMjYtMTEtMjlUMDQ6MzY6NDgrMDA6MDAAB7xbAAAC20lEQVQ4y12UX27iMBDGHXqB2FXZ13iipK9tbPYAdfYABRleC1W8B0Csr7/fjBMojASKkp/mm/9K3Uzr1o1jcGLv/KbqIsWTumMIjBCte5NXbaTujlGVbj2YwTlyjbxZRVuZO0axGBgictuZ2U7be6Yy0CEaqN3sm8Lk+MCoqmWGqI37U2FiPD4yUCFL1E8xsaNVStMjowyEtKN+EyXndUrpKNkUFzVShZQb2kDfUqa3qk+TsPrKrDw+eJRxwB8XSseYcxJGlwqqJ1eYERUQ5neG7UWr2yK+ClLOC8IUF9NvmcnCvOZoVW2kXWIcjPStMIhUdznHZhXd4mRuGuwgjAYE5hLhJCxI8KX7m1dhrBYmX3zwo78yZUTiL2EIaXWHS9zhg3PymaGitvlbGGs1xbj1M8Pml0nbHHJkhq2DG6S7pCWO2NMftCKyH4aiD8H5ErPnJ3Z1dh9g0uwHDLwvHtzC+HdmIhirO9YK1+q4Elc4jwMziRkT4+HMtRch7tZc7NEsDCI+5MuuiIVblYILFSMaQ4XMwUylzC74W7E/bJ/SiZSGm4hWELr4yLzVPIeYMT0BituZufUMT81qL/Hwvs6MTM3VoK1e/hVGETNYF2nCFULR39X02RfGdOyGvIyEn9W4X8061cLgEBC80Lc0MoxzvcPQOtrXaqkPTNNu+Tz/2dZNmPKfjH6WLzJ/HDAWscWMz0zPjNVPojXiaPDQ8rK6ZH5oAdPz3shF4Ltg2oGON60+wVG7iFDxywzWoS9aMJouSj1LYkOhtHFUV+UoqBOETliMT1XtuO1DIawZ4KVW6yP7gRBh/C91l51EK0q6snIp1sf+VBhetSN20pVjiHXS86Vca3MEc6KeVzbhd5ZLZwGZNF9Rs/4Ck6jLi53ZD2+cXq5yZRqpYboy2ZWYNX0t12/VSA1/MHnQnFa9bpaTXXGx75mcLQds7PWM1pxXPz0y2lA5gLUyVfMfVdVEaKV/XfMAAAAASUVORK5CYII=",
+    "format": "%[png:*]",
+    "expected": "png:cHRM=chunk was found (see Chromaticity, above)\npng:IHDR.bit-depth-orig=4\npng:IHDR.bit_depth=4\npng:IHDR.color-type-orig=3\npng:IHDR.color_type=3 (Indexed)\npng:IHDR.interlace_method=0 (Not interlaced)\npng:IHDR.width,height=70, 46\npng:PLTE.number_colors=8\npng:text=3 tEXt/zTXt/iTXt chunks were found\npng:tIME=2026-11-29T04:36:48Z\n"
+  }
+]

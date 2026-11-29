@@ -51,6 +51,7 @@ export function canvasChunk(canvas: { width: number; height: number; x: number; 
 
 export function* textChunks(properties: Readonly<Record<string, string>> | undefined): Generator<Uint8Array> {
   for (const [key, value] of Object.entries(properties ?? {})) {
+    if (key.toLowerCase().startsWith("png:") || key.toLowerCase().startsWith("jpeg:")) continue;
     const keyword = Uint8Array.from(key, char => char.charCodeAt(0));
     if (!key.length || key.length > 79 || [...key].some(char => char.charCodeAt(0) > 255 || char === "\0")) continue;
     const text = new TextEncoder().encode(value), payload = new Uint8Array(keyword.length + 5 + text.length);

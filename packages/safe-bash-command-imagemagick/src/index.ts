@@ -2289,7 +2289,7 @@ function* formatMagickPropertyStringSteps<Step=never>(
         }
       } else if (["*", "?", "["].some(character => property.includes(character))) {
         // Wildcards enumerate stored properties, not computed fields or artifacts.
-        for (const name of Object.keys(meta.properties ?? {}).sort()) {
+        for (const name of Object.keys(meta.properties ?? {}).sort((a, b) => a.toLowerCase() < b.toLowerCase() ? -1 : a.toLowerCase() > b.toLowerCase() ? 1 : 0)) {
           yield;
           if (!name.toLowerCase().startsWith("artifact:") && (yield* matchesMagickGlob(key, name.toLowerCase()))) {
             parts.push(`${name}=${meta.properties![name]}\n`);

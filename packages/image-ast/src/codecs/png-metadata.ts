@@ -28,6 +28,7 @@ export function* pngMetadataSteps(size:number):Generator<MetadataRead,ImageMetad
   let orientation: number | undefined;
   let backgroundColor: ImageMetadata["backgroundColor"];
   let palette: Uint8Array | undefined;
+  let textCount = 0;
 
   const decodeWarnings: string[] = [];
   let hasIdat = false;
@@ -74,6 +75,7 @@ export function* pngMetadataSteps(size:number):Generator<MetadataRead,ImageMetad
     } else if (type === "cHRM" && len === 32 && !hasIdat && !palette && !chromaticity) {
       const chunk = yield {position:dataStart,length:32};
       const view = new DataView(chunk.buffer,chunk.byteOffset,32);
+      properties["png:cHRM"] = "chunk was found (see Chromaticity, above)";
       chromaticity = {};
       for (const [index, key] of (["white-point", "red-primary", "green-primary", "blue-primary"] as const).entries()) {
         chromaticity[key] = [view.getUint32(index * 8) / 100000, view.getUint32(index * 8 + 4) / 100000];
@@ -137,6 +139,7 @@ export function* pngMetadataSteps(size:number):Generator<MetadataRead,ImageMetad
         value = new Uint8Array(length); let offset = 0;
         for (const part of parts) { value.set(part, offset); offset += part.length; }
       }
+      textCount++;
       const latin1 = (bytes: Uint8Array) => Array.from(bytes, byte => String.fromCharCode(byte)).join("");
       const key = latin1(chunk.subarray(0, end));
       if (key === "XML:com.adobe.xmp") {
@@ -187,9 +190,11 @@ export function* pngMetadataSteps(size:number):Generator<MetadataRead,ImageMetad
       if (hasIdat) throw new Error("PNG PLTE must precede IDAT");
       if (len === 0 || len > 768 || len % 3 !== 0) throw new Error("Invalid PNG PLTE length");
       palette = yield {position:dataStart,length:len};
+      properties["png:PLTE.number_colors"] = String(len / 3);
     } else if (type === "bKGD") {
       const length = colorType === 3 ? 1 : colorType === 0 || colorType === 4 ? 2 : 6;
       if (len === length) {
+        properties["png:bKGD"] = "chunk was found (see Background color, above)";
         const chunk = yield {position:dataStart,length};
         const view = new DataView(chunk.buffer,chunk.byteOffset,chunk.byteLength);
         if (colorType === 3) {
@@ -248,6 +253,13 @@ export function* pngMetadataSteps(size:number):Generator<MetadataRead,ImageMetad
       else if (hasTrns) decodeWarnings.push("Duplicate PNG tRNS");
       else if (validPngTransparencyLength(colorType, len, palette?.length)) hasTrns = true;
       else decodeWarnings.push("PNG tRNS invalid length");
+    } else if (type === "tIME" && len === 7) {
+      const chunk = yield {position:dataStart,length:7};
+      const year = (chunk[0]! << 8) | chunk[1]!;
+      if (chunk[2]! >= 1 && chunk[2]! <= 12 && chunk[3]! >= 1 && chunk[3]! <= 31 && chunk[4]! < 24 && chunk[5]! < 60 && chunk[6]! <= 60) {
+        const parts = Array.from(chunk.subarray(2), value => String(value).padStart(2, "0"));
+        properties["png:tIME"] = `${String(year).padStart(4, "0")}-${parts[0]}-${parts[1]}T${parts[2]}:${parts[3]}:${parts[4]}Z`;
+      }
     } else if (type === "orNT" && len === 1) {
       const chunk = yield {position:dataStart,length:1};
       if (chunk[0]! <= 8) orientation = chunk[0]!;
@@ -272,6 +284,15 @@ export function* pngMetadataSteps(size:number):Generator<MetadataRead,ImageMetad
   if (pixelOffset) {
     virtualCanvas = {width:virtualCanvas?.width ?? width,height:virtualCanvas?.height ?? height,...pixelOffset};
   }
+
+  properties["png:IHDR.bit-depth-orig"] = String(bitDepth);
+  properties["png:IHDR.bit_depth"] = String(bitDepth);
+  properties["png:IHDR.color-type-orig"] = String(colorType);
+  const colorNames: Record<number, string> = {0: "Grayscale", 2: "Truecolor", 3: "Indexed", 4: "GrayAlpha", 6: "RGBA"};
+  properties["png:IHDR.color_type"] = `${colorType} (${colorNames[colorType]})`;
+  properties["png:IHDR.interlace_method"] = interlace === 1 ? "1 (Adam7 method)" : "0 (Not interlaced)";
+  properties["png:IHDR.width,height"] = `${width}, ${height}`;
+  if (textCount) properties["png:text"] = `${textCount} tEXt/zTXt/iTXt chunks were found`;
 
   const channels: 1 | 2 | 3 | 4 =
     colorType === 6

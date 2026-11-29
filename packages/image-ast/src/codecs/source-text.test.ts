@@ -16,10 +16,12 @@ it("reads Latin-1, compressed and international PNG text, including after IDAT",
     png.subarray(-12)
   ]);
   const properties = { label: "café", comment: "old-note", asset: "雪" };
-  expect(readImageMetadata(input).properties).toEqual(properties);
+  expect(readImageMetadata(input).properties).toMatchObject(properties);
   const decoded = decodeImage(input);
-  expect(decoded.properties).toEqual(properties);
-  expect(readImageMetadata(encodeImage(decoded, { format: "png" }).data).properties).toEqual(properties);
+  expect(decoded.properties).toMatchObject(properties);
+  const roundtrip = readImageMetadata(encodeImage(decoded, { format: "png" }).data).properties;
+  expect(roundtrip).toMatchObject(properties);
+  expect(roundtrip?.["png:text"]).toBe("3 tEXt/zTXt/iTXt chunks were found");
 });
 
 for (const format of ["png", "jpeg", "gif", "tiff"] as const) {

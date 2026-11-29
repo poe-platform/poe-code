@@ -683,6 +683,7 @@ pub(super) fn retain(
                     {
                         return Err("Pivot member-property conditions are not supported yet".into());
                     }
+                    let top = matches!(kind, "count" | "percent" | "sum");
                     let (operator, numeric) = if let Some(op) = kind.strip_prefix("caption") {
                         if attr(condition, "iMeasureFld").is_some_and(|v| v != "-1") {
                             return Err("Invalid pivot label measure".into());
@@ -690,6 +691,8 @@ pub(super) fn retain(
                         (op, false)
                     } else if let Some(op) = kind.strip_prefix("value") {
                         (op, true)
+                    } else if top {
+                        (kind, true)
                     } else {
                         return Err(format!("Pivot condition {kind} is not supported yet"));
                     };
@@ -707,37 +710,63 @@ pub(super) fn retain(
                         if measure >= values.len() {
                             return Err("Invalid pivot filter measure".into());
                         }
-                        let clauses = elements(&condition.children, "customFilter");
-                        let between = matches!(operator.as_str(), "between" | "notBetween");
-                        if clauses.len() != if between { 2 } else { 1 } {
-                            return Err("Invalid pivot value operands".into());
-                        }
-                        let read = |op: &str| -> Result<f64, String> {
-                            let clause = clauses
-                                .iter()
-                                .find(|c| attr(c, "operator").unwrap_or("equal") == op)
-                                .ok_or("Invalid pivot value comparison")?;
-                            attr(clause, "val")
+                        let (operator, first, second) = if top {
+                            let filters = elements(&condition.children, "top10");
+                            if filters.len() != 1
+                                || !elements(&condition.children, "customFilter").is_empty()
+                            {
+                                return Err("Invalid pivot top filter".into());
+                            }
+                            let filter = filters[0];
+                            if flag(filter, "percent", false)? != (kind == "percent") {
+                                return Err("Invalid pivot top filter percentage".into());
+                            }
+                            let top = flag(filter, "top", true)?;
+                            let value = attr(filter, "val")
                                 .and_then(|s| s.parse::<f64>().ok())
                                 .filter(|v| v.is_finite())
-                                .ok_or("Invalid pivot value operand".into())
-                        };
-                        let (first, second) = match operator.as_str() {
-                            "between" => {
-                                (read("greaterThanOrEqual")?, Some(read("lessThanOrEqual")?))
+                                .ok_or("Invalid pivot top filter amount")?;
+                            let mut kind = kind.to_owned();
+                            kind[..1].make_ascii_uppercase();
+                            (
+                                format!("{}{kind}", if top { "top" } else { "bottom" }),
+                                value,
+                                None,
+                            )
+                        } else {
+                            let clauses = elements(&condition.children, "customFilter");
+                            let between = matches!(operator.as_str(), "between" | "notBetween");
+                            if clauses.len() != if between { 2 } else { 1 } {
+                                return Err("Invalid pivot value operands".into());
                             }
-                            "notBetween" => (read("lessThan")?, Some(read("greaterThan")?)),
-                            op => (read(op)?, None),
-                        };
-                        if between {
-                            let customs = elements(&condition.children, "customFilters");
-                            if customs.len() != 1
-                                || matches!(attr(customs[0], "and"), Some("1" | "true"))
-                                    != (operator == "between")
-                            {
-                                return Err("Invalid pivot value interval".into());
+                            let read = |op: &str| -> Result<f64, String> {
+                                let clause = clauses
+                                    .iter()
+                                    .find(|c| attr(c, "operator").unwrap_or("equal") == op)
+                                    .ok_or("Invalid pivot value comparison")?;
+                                attr(clause, "val")
+                                    .and_then(|s| s.parse::<f64>().ok())
+                                    .filter(|v| v.is_finite())
+                                    .ok_or("Invalid pivot value operand".into())
+                            };
+                            let (first, second) = match operator.as_str() {
+                                "between" => {
+                                    (read("greaterThanOrEqual")?, Some(read("lessThanOrEqual")?))
+                                }
+                                "notBetween" => (read("lessThan")?, Some(read("greaterThan")?)),
+                                op => (read(op)?, None),
+                            };
+                            if between {
+                                let customs = elements(&condition.children, "customFilters");
+                                if customs.len() != 1
+                                    || matches!(attr(customs[0], "and"), Some("1" | "true"))
+                                        != (operator == "between")
+                                {
+                                    return Err("Invalid pivot value interval".into());
+                                }
                             }
-                        }
+                            (operator, first, second)
+                        };
                         let value = PivotValueFilter {
                             operator,
                             measure: Some(measure),

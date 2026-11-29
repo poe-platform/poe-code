@@ -276,3 +276,133 @@ fn multiple_value_conditions_preserve_evaluation_order_through_excel() {
         }
     }
 }
+
+#[test]
+fn top_and_bottom_conditions_use_whole_items_cumulative_amounts_and_cutoff_ties() {
+    // Cutoff ties follow LibreOffice abf91474804c, dptabres.cxx DoAutoShow
+    // and lcl_IsEqual (MPL-2.0). Percent is a share of aggregate amounts,
+    // not a count of records/items (Excel pivot Top 10 filter semantics).
+    for (operator, value, expected) in [
+        ("topCount", 1., vec!["Plum"]),
+        ("topCount", 2., vec!["Apple", "Pear", "Plum"]),
+        ("bottomCount", 1., vec!["Apple", "Pear"]),
+        ("topPercent", 35., vec!["Plum"]),
+        ("topPercent", 50., vec!["Apple", "Pear", "Plum"]),
+        ("bottomPercent", 20., vec!["Apple", "Pear"]),
+        ("topSum", 65., vec!["Apple", "Pear", "Plum"]),
+        ("bottomSum", 20., vec!["Apple", "Pear"]),
+        ("topCount", 100., vec!["Apple", "Pear", "Plum"]),
+        ("topPercent", 100., vec!["Apple", "Pear", "Plum"]),
+        ("bottomSum", 200., vec!["Apple", "Pear", "Plum"]),
+    ] {
+        let (mut book, mut pivot) = setup();
+        pivot.filters = vec![condition(operator, value, None)];
+        book.set_pivot("sales", Some(pivot), LIMIT).unwrap();
+        assert_eq!(labels(&book), expected, "{operator} {value}");
+        for saved in [
+            Spreadsheet::from_json(&book.to_json(), LIMIT).unwrap(),
+            Spreadsheet::import_xlsx(&book.export_xlsx(LIMIT).unwrap(), LIMIT).unwrap(),
+        ] {
+            assert_eq!(labels(&saved), expected, "saved {operator} {value}");
+        }
+    }
+}
+
+#[test]
+fn top_conditions_recalculate_after_manual_filters_source_edits_and_measure_changes() {
+    let (mut book, mut pivot) = setup();
+    pivot.filters = vec![condition("topCount", 1., None)];
+    pivot.filters[0].selected = Some(vec![
+        Value::Text("Apple".into()),
+        Value::Text("Pear".into()),
+    ]);
+    book.set_pivot("sales", Some(pivot.clone()), LIMIT).unwrap();
+    assert_eq!(labels(&book), ["Apple", "Pear"]);
+    pivot.values[0].aggregate = "average".into();
+    book.set_pivot("sales", Some(pivot), LIMIT).unwrap();
+    assert_eq!(labels(&book), ["Pear"]);
+    book.edit(&[(0, 1, 1, "50")], LIMIT).unwrap();
+    assert_eq!(labels(&book), ["Apple"]);
+}
+
+#[test]
+fn top_conditions_keep_near_equal_cutoffs_and_scale_large_cumulative_amounts() {
+    let (mut book, mut pivot) = setup();
+    book.edit(
+        &[
+            (0, 1, 1, "0.1"),
+            (0, 2, 1, "0.2"),
+            (0, 3, 1, "0.3"),
+            (0, 4, 1, "0.4"),
+        ],
+        LIMIT,
+    )
+    .unwrap();
+    pivot.filters = vec![condition("bottomCount", 1., None)];
+    book.set_pivot("sales", Some(pivot.clone()), LIMIT).unwrap();
+    assert_eq!(labels(&book), ["Apple", "Pear"]);
+    book.edit(
+        &[
+            (0, 1, 1, "0"),
+            (0, 2, 1, "8e307"),
+            (0, 3, 1, "9e307"),
+            (0, 4, 1, "1e308"),
+        ],
+        LIMIT,
+    )
+    .unwrap();
+    pivot.filters = vec![condition("topPercent", 35., None)];
+    book.set_pivot("sales", Some(pivot), LIMIT).unwrap();
+    assert_eq!(labels(&book), ["Plum"]);
+}
+
+#[test]
+fn invalid_top_conditions_leave_the_workbook_unchanged() {
+    let (mut book, mut pivot) = setup();
+    book.set_pivot("sales", Some(pivot.clone()), LIMIT).unwrap();
+    let before = book.to_json();
+    for (operator, value, second) in [
+        ("topCount", 0., None),
+        ("bottomCount", 1.5, None),
+        ("topCount", -1., None),
+        ("topPercent", 101., None),
+        ("bottomPercent", 0., None),
+        ("topSum", -1., None),
+        ("bottomSum", 5., Some(10.)),
+    ] {
+        pivot.filters = vec![condition(operator, value, second)];
+        assert!(
+            book.set_pivot("sales", Some(pivot.clone()), LIMIT).is_err(),
+            "{operator} {value}"
+        );
+        assert_eq!(book.to_json(), before);
+    }
+}
+
+#[test]
+fn top_conditions_keep_zero_and_negative_aggregates_without_selecting_errors() {
+    let (mut book, mut pivot) = setup();
+    book.edit(
+        &[
+            (0, 1, 1, "-10"),
+            (0, 2, 1, "-10"),
+            (0, 3, 1, "10"),
+            (0, 4, 1, "50"),
+        ],
+        LIMIT,
+    )
+    .unwrap();
+    pivot.filters = vec![condition("bottomSum", 15., None)];
+    book.set_pivot("sales", Some(pivot.clone()), LIMIT).unwrap();
+    assert_eq!(labels(&book), ["Apple", "Pear", "Plum"]);
+    pivot.filters = vec![condition("topPercent", 50., None)];
+    book.set_pivot("sales", Some(pivot.clone()), LIMIT).unwrap();
+    assert_eq!(labels(&book), ["Plum"]);
+    book.edit(&[(0, 3, 1, "=1/0"), (0, 4, 1, "")], LIMIT)
+        .unwrap();
+    pivot.filters = vec![condition("topCount", 1., None)];
+    book.set_pivot("sales", Some(pivot), LIMIT).unwrap();
+    assert_eq!(labels(&book), ["Plum"]);
+    assert_eq!(book.display(1, 1, 1, LIMIT).unwrap(), "0");
+    assert_eq!(book.display(0, 3, 1, LIMIT).unwrap(), "#DIV/0!");
+}

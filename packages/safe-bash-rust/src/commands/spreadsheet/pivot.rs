@@ -116,6 +116,18 @@ pub struct PivotValueFilter {
 }
 
 impl PivotValueFilter {
+    pub(super) fn top(&self) -> Option<(&'static str, bool)> {
+        Some(match self.operator.as_str() {
+            "topCount" => ("count", true),
+            "bottomCount" => ("count", false),
+            "topPercent" => ("percent", true),
+            "bottomPercent" => ("percent", false),
+            "topSum" => ("sum", true),
+            "bottomSum" => ("sum", false),
+            _ => return None,
+        })
+    }
+
     pub(super) fn validate(&self, work: &mut usize) -> Result<(), String> {
         *work = work
             .checked_sub(self.operator.len().saturating_add(128))
@@ -130,10 +142,21 @@ impl PivotValueFilter {
                 | "lessThanOrEqual"
                 | "between"
                 | "notBetween"
+                | "topCount"
+                | "bottomCount"
+                | "topPercent"
+                | "bottomPercent"
+                | "topSum"
+                | "bottomSum"
         ) || matches!(self.operator.as_str(), "between" | "notBetween") != self.second.is_some()
             || !self.value.is_finite()
             || self.second.is_some_and(|v| !v.is_finite())
             || self.measure.is_some_and(|m| m >= 16384)
+            || self.top().is_some_and(|(kind, _)| {
+                self.value <= 0.
+                    || kind == "percent" && self.value > 100.
+                    || kind == "count" && self.value.fract() != 0.
+            })
         {
             return Err("Invalid pivot value filter".into());
         }

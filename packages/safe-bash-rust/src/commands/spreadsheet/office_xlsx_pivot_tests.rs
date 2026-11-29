@@ -31,7 +31,7 @@ fn pivot_caption_conditions_import_and_unknown_conditions_do_not_disappear() {
             (0..8).any(|r| book.display(pivot.sheet, r, pivot.column, LIMIT).unwrap() == "Waffles");
         assert_eq!(result, present, "{kind}");
     }
-    for kind in ["dateBetween", "count", "unknown"] {
+    for kind in ["dateBetween", "unknown"] {
         let mut parts = read_office_archive(include_bytes!(
             "../../../tests/fixtures/closedxml-pivot-renamed-field.xlsx"
         ));
@@ -214,5 +214,69 @@ fn pivot_value_conditions_read_ooxml_operands_and_measure_indices() {
             present,
             "{operator} {value}"
         );
+    }
+}
+
+#[test]
+fn pivot_top_conditions_read_excel_types_direction_and_amounts() {
+    // Controlled CT_PivotFilter/CT_Top10 insertion into ClosedXML's unchanged
+    // MIT fixture, independent of our exporter. Excel's original count filter
+    // uses type="count", iMeasureFld, and nested top10 (top defaults to true).
+    for (kind, attributes, operator, amount) in [
+        ("count", r#"val="1""#, "topCount", 1.),
+        ("count", r#"top="0" val="1""#, "bottomCount", 1.),
+        ("percent", r#"percent="1" val="50""#, "topPercent", 50.),
+        (
+            "percent",
+            r#"top="false" percent="true" val="50""#,
+            "bottomPercent",
+            50.,
+        ),
+        ("sum", r#"val="5""#, "topSum", 5.),
+        ("sum", r#"top="0" val="5""#, "bottomSum", 5.),
+    ] {
+        let mut parts = read_office_archive(include_bytes!(
+            "../../../tests/fixtures/closedxml-pivot-renamed-field.xlsx"
+        ));
+        let bytes = parts.get_mut("xl/pivotTables/pivotTable.xml").unwrap();
+        *bytes=String::from_utf8(bytes.clone()).unwrap().replacen("<extLst>",&format!(r#"<filters count="1"><filter fld="0" type="{kind}" evalOrder="-1" id="1" iMeasureFld="0"><autoFilter ref="A1"><filterColumn colId="0"><top10 {attributes}/></filterColumn></autoFilter></filter></filters><extLst>"#),1).into_bytes();
+        let bytes = write_zip_stored(
+            &parts
+                .iter()
+                .map(|(k, v)| (k.as_str(), v.as_slice()))
+                .collect::<Vec<_>>(),
+        );
+        let book = Spreadsheet::import_xlsx(&bytes, LIMIT).unwrap();
+        let pivot = book.options.pivots.values().next().unwrap();
+        let filter = pivot.filters[0].value.as_ref().unwrap();
+        assert_eq!(filter.operator, operator);
+        assert_eq!(filter.value, amount);
+        assert_eq!(filter.measure, Some(0));
+        assert!(
+            (0..8).any(|r| book.display(pivot.sheet, r, pivot.column, LIMIT).unwrap() == "Waffles")
+        );
+    }
+}
+
+#[test]
+fn malformed_pivot_top_conditions_do_not_silently_disappear() {
+    for (kind, measure, children) in [
+        ("count", "0", ""),
+        ("count", "1", r#"<top10 val="1"/>"#),
+        ("count", "0", r#"<top10 val="0"/>"#),
+        ("count", "0", r#"<top10 val="1.5"/>"#),
+        ("count", "0", r#"<top10 val="1" top="maybe"/>"#),
+        ("count", "0", r#"<top10 val="1" percent="1"/>"#),
+        ("percent", "0", r#"<top10 val="101" percent="1"/>"#),
+        ("percent", "0", r#"<top10 val="25"/>"#),
+        ("sum", "0", r#"<top10 val="NaN"/>"#),
+        ("sum", "0", r#"<top10 val="5"/><top10 val="10"/>"#),
+        ("sum", "0", r#"<top10 val="5"/><customFilters><customFilter val="5"/></customFilters>"#),
+    ] {
+        let mut parts=read_office_archive(include_bytes!("../../../tests/fixtures/closedxml-pivot-renamed-field.xlsx"));
+        let bytes=parts.get_mut("xl/pivotTables/pivotTable.xml").unwrap();
+        *bytes=String::from_utf8(bytes.clone()).unwrap().replacen("<extLst>",&format!(r#"<filters count="1"><filter fld="0" type="{kind}" id="1" iMeasureFld="{measure}"><autoFilter ref="A1"><filterColumn colId="0">{children}</filterColumn></autoFilter></filter></filters><extLst>"#),1).into_bytes();
+        let bytes=write_zip_stored(&parts.iter().map(|(k,v)|(k.as_str(),v.as_slice())).collect::<Vec<_>>());
+        assert!(Spreadsheet::import_xlsx(&bytes,LIMIT).is_err(),"{kind} {measure} {children}");
     }
 }

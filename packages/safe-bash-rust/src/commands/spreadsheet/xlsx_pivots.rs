@@ -529,6 +529,11 @@ pub(super) fn write(
             let measure = value.measure?;
             let field = filter.field;
             let id = label_count + index;
+            if let Some((kind, top)) = value.top() {
+                write!(conditions,r#"<filter fld="{field}" type="{kind}" id="{id}" evalOrder="{id}" iMeasureFld="{measure}"><autoFilter ref="A1"><filterColumn colId="0"><top10 top="{}" percent="{}" val="{}"/></filterColumn></autoFilter></filter>"#,
+                    u8::from(top),u8::from(kind=="percent"),value.value).ok()?;
+                continue;
+            }
             let mut kind = value.operator.clone();
             kind[..1].make_ascii_uppercase();
             let first = match value.operator.as_str() {

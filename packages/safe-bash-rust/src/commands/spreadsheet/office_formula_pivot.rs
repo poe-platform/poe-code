@@ -486,6 +486,7 @@ impl Calculation<'_> {
                     .push(row);
             }
             source_rows.clear();
+            let mut ranked = Vec::new();
             for records in items.into_values() {
                 let value = self.pivot_aggregate(
                     &records,
@@ -495,7 +496,68 @@ impl Calculation<'_> {
                     depth,
                     &Value::Empty,
                 )?;
-                if matches!(value, Value::Number(n) if condition.matches(n)) {
+                if let Value::Number(n) = value {
+                    if condition.top().is_some() {
+                        self.work = self.work.checked_sub(32)?;
+                        ranked.push((n, records));
+                    } else if condition.matches(n) {
+                        self.work = self.work.checked_sub(records.len().checked_mul(8)?)?;
+                        source_rows.extend(records);
+                    }
+                }
+            }
+            if let Some((kind, top)) = condition.top() {
+                self.work = self.work.checked_sub(
+                    ranked
+                        .len()
+                        .checked_mul(ranked.len().checked_ilog2().unwrap_or(0) as usize + 1)?,
+                )?;
+                // LibreOffice abf91474804c, dptabres.cxx DoAutoShow/lcl_IsEqual
+                // (MPL-2.0): sort by the original aggregate, extend the cutoff
+                // for approximate ties, then retain the original display order.
+                ranked.sort_unstable_by(
+                    |(a, _), (b, _)| {
+                        if top { b.total_cmp(a) } else { a.total_cmp(b) }
+                    },
+                );
+                let mut included = if kind == "count" {
+                    (condition.value as usize).min(ranked.len())
+                } else {
+                    // Pivot percentages accumulate amounts, not item counts.
+                    // Scale before summing so finite large items cannot overflow
+                    // the total used solely to choose the cutoff.
+                    let scale = ranked.iter().map(|(n, _)| n.abs()).fold(0., f64::max);
+                    let scale = if scale == 0. { 1. } else { scale };
+                    let target = if kind == "percent" {
+                        let mut total = super::summation::Sum::default();
+                        for (n, _) in &ranked {
+                            total.add(*n / scale);
+                        }
+                        total.total() * (condition.value / 100.)
+                    } else {
+                        condition.value / scale
+                    };
+                    let mut total = super::summation::Sum::default();
+                    let mut count = 0;
+                    for (n, _) in &ranked {
+                        total.add(*n / scale);
+                        count += 1;
+                        let sum = total.total();
+                        if sum >= target || super::approximately_equal(sum, target) {
+                            break;
+                        }
+                    }
+                    count
+                };
+                if included > 0 {
+                    let cutoff = ranked[included - 1].0;
+                    while included < ranked.len()
+                        && super::approximately_equal(cutoff, ranked[included].0)
+                    {
+                        included += 1;
+                    }
+                }
+                for (_, records) in ranked.into_iter().take(included) {
                     self.work = self.work.checked_sub(records.len().checked_mul(8)?)?;
                     source_rows.extend(records);
                 }

@@ -53,6 +53,14 @@ test("cached reader retains dimensions, raw ISO dates, styles and cached formula
   expect(result.sheets[0]!.cells[3]!.value).toBeUndefined();
 });
 
+test("cached numeric tokens preserve float identity and exact integer digits", async () => {
+  const tokens = ["1e16", "10000000000000000", "12345678901234567890", "2.0", "-0.0"];
+  const input = await fixture(`<worksheet xmlns="${ns}"><sheetData><row r="1">${tokens.map(raw => `<c><v>${raw}</v></c>`).join("")}</row></sheetData></worksheet>`);
+  const result = await xlsx.readCachedXlsx(input);
+  expect(result.sheets[0]!.cells.map(cell => ({ value: cell.value, rawValue: cell.rawValue })))
+    .toEqual(tokens.map(rawValue => ({ value: Number(rawValue), rawValue })));
+});
+
 test("cached names-only reads skip malformed worksheet bodies", async () => {
   const result = await xlsx.readCachedXlsx({ ...await fixture("<malformed"), namesOnly: true });
   expect(result.sheets.map(sheet => sheet.name)).toEqual(["Data"]);

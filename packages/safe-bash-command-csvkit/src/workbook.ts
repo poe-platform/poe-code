@@ -2,6 +2,8 @@
 export interface CsvkitWorkbookCell {
   readonly t: string;
   readonly v?: unknown;
+  /** Stored XLSX numeric text, before conversion to a JavaScript number. */
+  readonly rawValue?: string;
   readonly z?: string | number;
   readonly w?: string;
 }

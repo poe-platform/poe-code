@@ -7,6 +7,8 @@ export interface CachedXlsxCell {
   readonly column: number;
   readonly type: string;
   readonly value?: string | number | boolean;
+  /** Stored numeric text preserves integer/float identity and integer precision. */
+  readonly rawValue?: string;
   readonly format?: string | number;
 }
 export interface CachedXlsxSheet {
@@ -171,7 +173,8 @@ export async function readCachedXlsx(options: CachedXlsxOptions): Promise<Cached
         }
         const style = integer(attr(node, "s") ?? "0"), format = cellFormats[style] ?? 0;
         cells.push({ ...position, type: type === "inlineStr" || type === "str" ? "s" : type,
-          ...(value === undefined ? {} : { value }), format });
+          ...(value === undefined ? {} : { value }),
+          ...(type === "n" && value !== undefined && raw !== undefined ? { rawValue: raw } : {}), format });
       }
     }
     options.retain(128 + name.length * 2);

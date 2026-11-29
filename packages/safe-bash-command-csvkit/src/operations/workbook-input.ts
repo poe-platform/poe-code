@@ -9,6 +9,7 @@ import { repr, integer } from '../cli/lexical.js';
 import { decimalZeroes } from '../unicode-profile.js';
 import { nondecimalDigits } from './workbook-digit-profile.js';
 import { inputTable, csvifiedRow } from './input-table.js';
+import { floatText } from './json-table.js';
 import { defaultHeaders, normalizeHeaders } from '../table/headers.js';
 import type { TypedTable } from '../table/index.js';
 import { castValue, type TableInputValue } from '../table/types.js';
@@ -63,7 +64,7 @@ export class WorkbookInput {
             r.step(); r.retain(128);
             const address = formatA1(cell.row, cell.column, workbookAddressBounds);
             maxRow = Math.max(maxRow, cell.row); maxColumn = Math.max(maxColumn, cell.column);
-            cells[address] = { t: cell.type, v: cell.value, z: cell.format, ...(cell.type === 'e' ? { w: String(cell.value) } : {}) };
+            cells[address] = { t: cell.type, v: cell.value, z: cell.format, ...(cell.rawValue === undefined ? {} : { rawValue: cell.rawValue }), ...(cell.type === 'e' ? { w: String(cell.value) } : {}) };
             if (cell.type === 'd' && typeof cell.value === 'string') dates.set(address, cell.value);
           }
           const reset = r.options.reset_dimensions || r.options.reset_dimensions === null && sheet.dimension === 'A1';
@@ -197,6 +198,11 @@ export class WorkbookInput {
     if (cell.t === 'e') return this.format === 'xls' ? String(value) : (cell.w ?? String(value));
     if (typeof value === 'boolean') return (header || mixed) && this.format === 'xls' ? String(Number(value)) : value ? 'True' : 'False';
     if (typeof value === 'number' && this.format === 'xls' && Number.isInteger(value)) return String(value) + '.0';
+    if (typeof value === 'number' && this.format === 'xlsx' && cell.rawValue !== undefined) {
+      // openpyxl chooses float versus int from the stored token, not its magnitude.
+      return ['.', 'e', 'E'].some(char => cell.rawValue!.includes(char))
+        ? floatText(value) : BigInt(cell.rawValue).toString();
+    }
     return String(value);
   }
   async writeSheets(): Promise<void> {

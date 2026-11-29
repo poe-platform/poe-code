@@ -23337,7 +23337,7 @@ function* runCompareCliSteps(argv: readonly string[], files: Map<string, Uint8Ar
     const highDepthDiff = diff && (state.inputDepth ?? (imgA.depth === "ushort" ? 16 : 8)) > 8 && (composeSrc || compose === "over" || compose === "srcover");
     const diffData16 = !backend && highDepthDiff ? new Uint16Array(width * height * 4) : undefined;
     const storedDiffData16 = backend && highDepthDiff ? { position: backend.storage.allocate(width * height * 8), length: width * height * 4 } : undefined;
-    const comparison=compareImageSteps(imgA,imgB,{metric,precision,ssimRadius,ssimSigma,phashColorspaces,phashNormalize,...(channels ? { channels } : {}),subimageSearch,similarityThreshold,fuzz:state.fuzz,highlightColor:highlightColor ?? {r:241,g:0,b:30,a:204},composeSrc,diff,highDepthDiff,...(lowlightColor?{lowlightColor}:{}),
+    const comparison=compareImageSteps(imgA,imgB,{reportChannels:verbose && metricExplicit,metric,precision,ssimRadius,ssimSigma,phashColorspaces,phashNormalize,...(channels ? { channels } : {}),subimageSearch,similarityThreshold,fuzz:state.fuzz,highlightColor:highlightColor ?? {r:241,g:0,b:30,a:204},composeSrc,diff,highDepthDiff,...(lowlightColor?{lowlightColor}:{}),
         ...(!composeSrc && compose !== "over" && compose !== "srcover" ? { compose: function* (reference: Uint8Array, overlay: Uint8Array) {
             const canvas: RgbaImage = { width: reference.length / 4, height: 1, format: "png", channels: 4, depth: "uchar", density: state.density, space: "srgb", hasAlpha: true, data: new Uint8Array(reference.length).fill(255) };
             // Compare first composites the reference onto white, then makes that
@@ -23414,7 +23414,7 @@ function* runCompareCliSteps(argv: readonly string[], files: Map<string, Uint8Ar
     // Native UndefinedErrorMetric prints RMSE but uses the opposite warning comparison.
     const diagnostics = verbose
         ? imageDetails + `Image: ${refSpec}\n  Channel distortion: ${metricExplicit ? metric.toUpperCase() : "Undefined"}\n`
-            + (metricExplicit ? `    all: ${metricStr}\n` : "")
+            + (metricExplicit ? (compared.value.channelMetrics ?? []).map(channel => `    ${channel.name}: ${channel.metric}\n`).join("") + `    all: ${metricStr}\n` : "")
             + `${refSpec}=>${outSpec} ${inferOutputFormat(outSpec, "png").format.toUpperCase()} ${width}x${height}\n`
         : metricStr;
     const dissimilarityWarning = subimageSearch && (metricExplicit && !["ssim", "dssim", "ncc", "psnr"].includes(metric) ? searchScore > dissimilarityThreshold : searchScore < dissimilarityThreshold)

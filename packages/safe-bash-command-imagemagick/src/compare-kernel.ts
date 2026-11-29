@@ -12,6 +12,7 @@ export interface CompareImage {
     readonly magickColorspace?: string | undefined;
 }
 export interface CompareOptions {
+    readonly reportChannels?: boolean;
     readonly phashColorspaces?: readonly string[];
     readonly phashNormalize?: boolean;
     readonly precision?: number;
@@ -43,6 +44,7 @@ export type CompareRequest = {
     readonly data16?: Uint16Array;
 };
 export interface CompareResult {
+    readonly channelMetrics?: readonly { name: string; metric: string }[];
     readonly width: number;
     readonly height: number;
     readonly metric: string;
@@ -358,7 +360,22 @@ export function* compareImageSteps(imgA: CompareImage, imgB: CompareImage, optio
             metricStr = `${formatSignificantMetric(rmseNorm * 65535, options.precision)} (${formatSignificantMetric(rmseNorm, options.precision)})`;
             break;
     }
-    return { width, height, metric: metricStr, exitCode, distortion, constantColor: Math.abs(maximum - minimum) < 1e-12 / 257 };
+    const channelMetrics: { name: string; metric: string }[] = [];
+    if (options.reportChannels) {
+        const names = cmyk ? ["cyan", "magenta", "yellow", "alpha", "black"]
+            : grayscale ? ["gray", "", "", "alpha"] : ["red", "green", "blue", "alpha"];
+        for (const channel of cmyk ? [0, 1, 2, 4, 3] : [0, 1, 2, 3]) {
+            const name = names[channel]!;
+            if (!name || (channel === 3 && !imgA.hasAlpha)) continue;
+            // Reuse metric-specific normalization, masks and precision. These
+            // bounded reads do not render another difference image.
+            const result = selected.includes(channel)
+                ? yield* compareImageSteps(imgA, imgB, { ...options, reportChannels: false, channels: [channel], diff: false })
+                : undefined;
+            channelMetrics.push({ name, metric: result?.metric ?? "0 (0)" });
+        }
+    }
+    return { width, height, metric: metricStr, exitCode, distortion, ...(options.reportChannels ? { channelMetrics } : {}), constantColor: Math.abs(maximum - minimum) < 1e-12 / 257 };
 }
 // Reuse the metric kernel on a virtual crop; translate bounded reads back to
 // the reference image so filesystem-backed searches never materialize a crop.

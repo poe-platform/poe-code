@@ -48,8 +48,44 @@ it("suppresses color warnings independently of warning exit status", async () =>
     }
 });
 
-it("includes the selected metric and aggregate distortion in verbose details", async () => {
+it("includes per-channel and aggregate distortion in verbose details", async () => {
     const result = await runCompareCli(["-verbose", "-metric", "RMSE", "xc:red", "xc:blue", "null:"], new Map());
     expect(result.exitCode).toBe(1);
-    expect(result.stderr).toContain("Channel distortion: RMSE\n    all: 53509.1 (0.816497)\n");
+    expect(result.stderr).toContain("Channel distortion: RMSE\n    red: 65535 (1)\n    green: 0 (0)\n    blue: 65535 (1)\n    all: 53509.1 (0.816497)\n");
+});
+
+for (const entry of ["sync", "async", "filesystem", "magick"] as const) {
+    for (const metric of ["RMSE", "MAE"]) {
+        it(`reports channel values for ${metric} through ${entry}`, async () => {
+            const args = ["-verbose", "-metric", metric, "xc:red", "xc:blue", "null:"];
+            const result = entry === "sync" ? runCompareCliSync(args, new Map())
+                : entry === "magick" ? await runMagickCli(["compare", ...args], new Map())
+                : await runCompareCli(args, entry === "filesystem" ? { filesystem: new MemoryFileSystem(), cwd: "/" } : new Map());
+            expect(result.stderr).toContain("    red: 65535 (1)\n    green: 0 (0)\n    blue: 65535 (1)\n");
+            expect(result.stderr).not.toContain("alpha:");
+        });
+    }
+}
+
+it("respects selected channels and precision in verbose metrics", async () => {
+    const result = await runCompareCli(["-verbose", "-metric", "MAE", "-precision", "3", "-channel", "R", "xc:red", "xc:blue", "null:"], new Map());
+    expect(result.stderr).toContain("    red: 6.55e+04 (1)\n    green: 0 (0)\n    blue: 0 (0)\n    all: 6.55e+04 (1)\n");
+});
+
+it("reports alpha distortion alongside associated color channels", async () => {
+    const result = await runCompareCli(["-verbose", "-metric", "RMSE", "-channel", "RGBA", "xc:rgba(255,0,0,0.5)", "xc:rgba(0,0,255,0.25)", "null:"], new Map());
+    expect(result.stderr).toContain("    alpha:");
+    for (const [channel, name] of [["R", "red"], ["G", "green"], ["B", "blue"], ["A", "alpha"]]) {
+        const selected = await runCompareCli(["-metric", "RMSE", "-channel", channel!, "xc:rgba(255,0,0,0.5)", "xc:rgba(0,0,255,0.25)", "null:"], new Map());
+        expect(result.stderr).toContain(`    ${name}: ${selected.stderr}\n`);
+    }
+});
+
+it("uses grayscale and CMYK channel names", async () => {
+    const gray = await runCompareCli(["-verbose", "-metric", "RMSE", "-colorspace", "gray", "xc:red", "xc:blue", "null:"], new Map());
+    expect(gray.stderr).toContain("    gray:");
+    expect(gray.stderr).not.toContain("    red:");
+    const cmyk = await runCompareCli(["-verbose", "-metric", "MAE", "-colorspace", "CMYK", "xc:red", "xc:blue", "null:"], new Map());
+    for (const channel of ["cyan", "magenta", "yellow", "black"]) expect(cmyk.stderr).toContain(`    ${channel}:`);
+    expect(cmyk.stderr).not.toContain("    red:");
 });

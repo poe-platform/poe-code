@@ -396,3 +396,170 @@ fn numeric_group_indexes_do_not_capture_raw_numbers_or_text_calculation_bases() 
         assert_eq!(saved.display(1, 3, 0, LIMIT).unwrap(), "0");
     }
 }
+
+#[test]
+fn regrouping_existing_groups_flattens_members_and_keeps_unselected_groups() {
+    // LibreOffice abf91474804c, ScDBFunc::GroupDataPilot: AddElementsFromGroup
+    // copies selected members; unselected groups retain their labels/members.
+    let mut book = grouped(
+        &["A", "a", "B", "C", "D", "1", "'1"],
+        vec![
+            (text("First"), vec![text("A"), text("B")]),
+            (text("Second"), vec![text("C")]),
+            (text("Other"), vec![text("D"), text("Absent")]),
+        ],
+    );
+    let mut pivot = book.options.pivots["groups"].clone();
+    let outer = pivot.groupings[0]
+        .regroup(
+            &[text("FIRST"), text("Second"), text("first")],
+            text("Combined"),
+            16385,
+            "Outer".into(),
+            LIMIT,
+        )
+        .unwrap();
+    assert_eq!(outer.base, 0);
+    let mut expected = outer.clone();
+    expected.items = vec![
+        (text("Other"), vec![text("D"), text("Absent")]),
+        (text("Combined"), vec![text("A"), text("B"), text("C")]),
+    ];
+    assert_eq!(outer.to_json(), expected.to_json());
+    pivot.groupings[0].parent = Some(outer.field);
+    pivot.groupings.push(outer);
+    pivot.rows = vec![16385, 16384];
+    book.set_pivot("groups", Some(pivot), LIMIT).unwrap();
+    for saved in [
+        &book,
+        &Spreadsheet::import_xlsx(&book.export_xlsx(LIMIT).unwrap(), LIMIT).unwrap(),
+    ] {
+        let pivot = saved.options.pivots.values().next().unwrap();
+        assert_eq!(pivot.groupings.len(), 2);
+        let parent = pivot
+            .groupings
+            .iter()
+            .find(|g| g.name.as_deref() == Some("Outer"))
+            .unwrap();
+        assert!(parent.items.iter().any(|(label, members)| {
+            matches!(label, Value::Text(s) if s == "Other")
+                && members
+                    .iter()
+                    .any(|v| matches!(v, Value::Text(s) if s == "Absent"))
+        }));
+        let labels = (0..30)
+            .map(|row| saved.display(1, row, 0, LIMIT).unwrap())
+            .collect::<Vec<_>>();
+        assert!(labels.contains(&"Combined".into()), "{labels:?}");
+        assert!(labels.contains(&"Other".into()), "{labels:?}");
+        assert!(labels.contains(&"Grand Total".into()), "{labels:?}");
+    }
+}
+
+#[test]
+fn regrouping_keeps_number_text_blank_boolean_and_error_selections_distinct() {
+    let book = grouped(
+        &["1", "'1", "TRUE", "", "=NA()"],
+        vec![
+            (Value::Number(7.), vec![Value::Number(1.)]),
+            (text("7"), vec![text("1")]),
+        ],
+    );
+    let source = &book.options.pivots["groups"].groupings[0];
+    let outer = source
+        .regroup(
+            &[
+                Value::Number(7.),
+                Value::Bool(true),
+                Value::Empty,
+                Value::Error("#N/A".into()),
+            ],
+            text("Selected"),
+            16385,
+            "Typed".into(),
+            LIMIT,
+        )
+        .unwrap();
+    assert!(matches!(&outer.items[0].0, Value::Text(s) if s == "7"));
+    assert!(matches!(outer.items[0].1.as_slice(), [Value::Text(s)] if s == "1"));
+    let members = &outer.items[1].1;
+    assert_eq!(members.len(), 4);
+    assert!(
+        members
+            .iter()
+            .any(|v| matches!(v, Value::Number(n) if *n == 1.))
+    );
+    assert!(members.iter().any(|v| matches!(v, Value::Bool(true))));
+    assert!(members.iter().any(|v| matches!(v, Value::Empty)));
+    assert!(
+        members
+            .iter()
+            .any(|v| matches!(v, Value::Error(s) if s == "#N/A"))
+    );
+    let before = source.to_json();
+    assert!(
+        source
+            .regroup(&[], text("Empty"), 16385, "Typed".into(), LIMIT)
+            .is_err()
+    );
+    assert!(
+        source
+            .regroup(
+                &[Value::Number(7.)],
+                text("7"),
+                16385,
+                "Typed".into(),
+                LIMIT
+            )
+            .is_err()
+    );
+    assert!(
+        source
+            .regroup(
+                &[Value::Number(7.)],
+                text("Tiny budget"),
+                16385,
+                "Typed".into(),
+                32
+            )
+            .is_err()
+    );
+    assert!(
+        source
+            .regroup(
+                &[Value::Number(7.)],
+                text("Bad field"),
+                16384,
+                "Typed".into(),
+                LIMIT
+            )
+            .is_err()
+    );
+    assert_eq!(source.to_json(), before);
+}
+
+#[test]
+fn original_closedxml_groups_can_be_combined_without_losing_absent_cache_items() {
+    let book = Spreadsheet::import_xlsx(
+        include_bytes!("fixtures/closedxml-pivot-discrete.xlsx"),
+        LIMIT,
+    )
+    .unwrap();
+    let pivot = book.options.pivots.values().next().unwrap();
+    let group = &pivot.groupings[0];
+    let outer = group
+        .regroup(
+            &[text("Csoport1"), text("Csoport2")],
+            text("Combined"),
+            16385,
+            "Combined field".into(),
+            LIMIT,
+        )
+        .unwrap();
+    assert_eq!(outer.items.len(), 5);
+    assert_eq!(outer.items.last().unwrap().1.len(), 10);
+    assert!(outer.items.iter().any(
+        |(label, members)| matches!(label, Value::Number(n) if *n == 16.)
+            && matches!(members.as_slice(), [Value::Number(n)] if *n == 16.)
+    ));
+}

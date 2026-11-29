@@ -7,7 +7,7 @@ use super::{
     number_format,
     pivot::{Key, selected_key},
 };
-use std::collections::BTreeMap;
+use std::collections::{BTreeMap, BTreeSet};
 
 /// A group can replace its source field or add a derived cache field.
 /// IDs 16384..32768 identify derived fields independently of worksheet columns;
@@ -55,6 +55,70 @@ fn quotient(value: f64) -> f64 {
 }
 
 impl PivotFieldGroup {
+    /// Combine displayed manual groups into a new derived field. Membership is
+    /// flattened to physical source values, as in LibreOffice GroupDataPilot.
+    /// The caller links this source field's parent to the returned field.
+    pub fn regroup(
+        &self,
+        selected: &[Value<String>],
+        label: Value<String>,
+        field: usize,
+        name: String,
+        limit: usize,
+    ) -> Result<Self, String> {
+        if self.group_by != "discrete"
+            || self.base >= 16_384
+            || !(16_384..32_768).contains(&self.field)
+            || !(16_384..32_768).contains(&field)
+            || field == self.field
+            || self.parent == Some(field)
+            || selected.is_empty()
+        {
+            return Err("Invalid source or target for manual grouping".into());
+        }
+        let mut work = limit;
+        self.validate(false, &mut work)?;
+        let mut labels = BTreeMap::new();
+        for (index, (label, _)) in self.items.iter().enumerate() {
+            let key = selected_key(label, &mut work).ok_or("Pivot grouping exceeds limit")?;
+            labels.insert(key, index);
+        }
+        let mut selected_keys = BTreeSet::new();
+        let mut member_keys = BTreeSet::new();
+        let mut members = Vec::new();
+        for value in selected {
+            let key = selected_key(value, &mut work)
+                .ok_or("Invalid pivot selection or limit exceeded")?;
+            if !selected_keys.insert(key.clone()) {
+                continue;
+            }
+            let values = labels
+                .get(&key)
+                .map_or(std::slice::from_ref(value), |&index| {
+                    self.items[index].1.as_slice()
+                });
+            for value in values {
+                let key = selected_key(value, &mut work).ok_or("Pivot grouping exceeds limit")?;
+                if member_keys.insert(key) {
+                    members.push(value.clone());
+                }
+            }
+        }
+        let mut group = self.clone();
+        group.field = field;
+        group.name = Some(name);
+        group.items.clear();
+        for (label, values) in &self.items {
+            let key = selected_key(label, &mut work).ok_or("Pivot grouping exceeds limit")?;
+            if !selected_keys.contains(&key) {
+                group.items.push((label.clone(), values.clone()));
+            }
+        }
+        group.items.push((label, members));
+        group.validate(false, &mut work)?;
+        Ok(group)
+    }
+
     pub(super) fn eligible(&self, n: f64, date1904: bool) -> bool {
         n.is_finite()
             && (self.group_by == "range"

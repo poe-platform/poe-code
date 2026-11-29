@@ -12,6 +12,7 @@ import "./sqlite-nullvalue.wasm.test.mjs";
 import "./sqlite-column-headers.wasm.test.mjs";
 import "./sqlite-header-state.wasm.test.mjs";
 import "./sqlite-show-state.wasm.test.mjs";
+import "./sqlite-negative-width.wasm.test.mjs";
 import "./sqlite-empty-alias.wasm.test.mjs";
 import "./sqlite-quoted-aliases.wasm.test.mjs";
 import "./qpdf-inline-images.wasm.test.mjs";

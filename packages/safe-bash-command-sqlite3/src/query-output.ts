@@ -177,7 +177,8 @@ export function* formatQueryParts({columns, rows}: QueryResultSet, state: QueryO
         }
         width = Math.max(width, length);
       }
-      widths.push(state.widths[col]! > 0 ? state.widths[col]! : width);
+      const explicitWidth = Math.abs(state.widths[col] ?? 0);
+      widths.push(explicitWidth > 0 ? explicitWidth : width);
     }
     function* border(left: string, middle: string, right: string, line: string, padding: number): Generator<string> {
       yield left;
@@ -201,7 +202,7 @@ export function* formatQueryParts({columns, rows}: QueryResultSet, state: QueryO
             yield '';
           }
           const padding = Math.max(0, (widths[col] ?? 0) - length);
-          const left = header && (mode === 'table' || mode === 'markdown') ? Math.floor(padding / 2) : 0;
+          const left = header && framed ? Math.floor(padding / 2) : state.widths[col]! < 0 ? padding : 0;
           yield* repeat(' ', left);
           while (!cell.next.done && cell.next.value !== null) {
             yield cell.next.value;

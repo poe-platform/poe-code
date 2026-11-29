@@ -27633,8 +27633,10 @@ fn format_sql_result_rows(
                 let len = cell.chars().count();
                 let w = col_widths.get(col).copied().unwrap_or(0);
                 let padding = w.saturating_sub(len);
-                let left = if is_header && matches!(mode, "table" | "markdown") {
+                let left = if is_header && framed {
                     padding / 2
+                } else if widths.get(col).is_some_and(|width| *width < 0) {
+                    padding
                 } else {
                     0
                 };

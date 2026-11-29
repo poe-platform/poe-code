@@ -1037,8 +1037,8 @@ function explicitMorphologyRows(spec: string, match?: 0 | 1): number[][] | undef
     for (let column = 0; column < width; column++) {
       if (cells[row * width + column]!.toLowerCase() === "nan") continue;
       const value = Number(cells[row * width + column]);
-      if (value !== 1 && !(match !== undefined && value === 0)) throw new Error(`unsupported non-flat morphology kernel '${spec}'`);
-      if (match === undefined || value === match) offsets.push(column - x);
+      if (value !== 1 && value !== 0) throw new Error(`unsupported non-flat morphology kernel '${spec}'`);
+      if (value === (match ?? 1)) offsets.push(column - x);
     }
   }
   return rows;

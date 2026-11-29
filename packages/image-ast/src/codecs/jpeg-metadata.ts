@@ -59,8 +59,14 @@ export function applyJpegMetadata(
       const units = payload[7]!;
       const yDensity = (payload[10]! << 8) | payload[11]!;
       const xDensity = (payload[8]! << 8) | payload[9]!;
-      // Unitless 1x1 is the JFIF default aspect ratio, not a stored resolution.
-      if (xDensity > 0 && !(units === 0 && xDensity === 1 && yDensity === 1)) {
+      // Match ImageMagick's JFIF aspect-ratio markers, which do not specify resolution.
+      const aspectRatio = units === 0 && (
+        xDensity === 1 && yDensity === 1 ||
+        xDensity === 3 && yDensity === 2 ||
+        xDensity === 4 && yDensity === 3 ||
+        xDensity === 16 && (yDensity === 9 || yDensity === 10)
+      );
+      if (xDensity > 0 && !aspectRatio) {
         state.resolution = {x:xDensity,y:yDensity,unit:units===1?"inch":units===2?"cm":"unknown"};
         if (units === 1) density = xDensity;
         else if (units === 2) density = Math.round(xDensity * 2.54);

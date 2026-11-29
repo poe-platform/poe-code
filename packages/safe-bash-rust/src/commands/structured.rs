@@ -1525,6 +1525,8 @@ fn cmd_jq_core(
                             indent: &indent,
                             strings: if ascii_output {
                                 JsonStrings::Ascii
+                            } else if yq.is_some() {
+                                JsonStrings::Yq
                             } else {
                                 JsonStrings::Jq
                             },
@@ -4755,10 +4757,20 @@ fn format_yq_single_val(
 ) -> String {
     match output_format {
         "json" | "j" => {
-            if raw_output {
-                format!("{}\n", v.to_raw_string(compact_output, false))
+            if raw_output && let JVal::Str(s) = v {
+                format!("{s}\n")
             } else {
-                format!("{}\n", v.to_json_string(compact_output, false, 0))
+                let mut out = String::new();
+                JsonFormat {
+                    indent: if compact_output { "" } else { "  " },
+                    strings: JsonStrings::Yq,
+                    color: false,
+                    sort_keys: false,
+                }
+                .write(v, 0, &mut out)
+                .unwrap();
+                out.push('\n');
+                out
             }
         }
         "xml" | "x" => jval_to_xml_doc(v),

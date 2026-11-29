@@ -5,6 +5,7 @@ use std::fmt::{self, Write};
 pub(super) enum JsonStrings {
     Plain,
     JavaScript,
+    Yq,
     Jq,
     Ascii,
 }
@@ -22,6 +23,8 @@ impl JsonStrings {
                 '\t' => r"\t",
                 '\x08' if !matches!(self, Self::Plain) => r"\b",
                 '\x0c' if !matches!(self, Self::Plain) => r"\f",
+                '\u{2028}' if matches!(self, Self::Yq) => r"\u2028",
+                '\u{2029}' if matches!(self, Self::Yq) => r"\u2029",
                 c if c < ' '
                     || (c == '\x7f' && matches!(self, Self::Jq | Self::Ascii))
                     || (!c.is_ascii() && matches!(self, Self::Ascii)) =>

@@ -5,6 +5,10 @@ import { mikeLimits, MikeError, type NativeWork } from "./native-work.js";
 
 export interface EncodeOptions { format: "yaml" | "json"; indent: number; unwrap: boolean; compactSequence: boolean; prettyPrint?: boolean; preserveDocumentStart?: boolean }
 
+function quoteJsonString(value: string): string {
+  return JSON.stringify(value).replaceAll("\u2028", "\\u2028").replaceAll("\u2029", "\\u2029");
+}
+
 function quoteYamlString(value: string): string {
   let result = '"';
   for (const char of value) {
@@ -80,7 +84,7 @@ export async function encodeNative(candidate: Candidate, options: EncodeOptions,
           else if (/^[+-]?[0-9]+\.[0-9]+$/u.test(text)) append(JSON.stringify(Number(text)));
           else if (["true", "false", "null"].includes(text)) append(text);
           else throw new MikeError(`cannot encode ${node.tag} value as JSON`);
-        } else append(typeof node.value === "string" ? JSON.stringify(node.value) : primitive(node));
+        } else append(typeof node.value === "string" ? quoteJsonString(node.value) : primitive(node));
         return;
       }
       if (yaml.isAlias(node)) throw new MikeError("cyclic YAML alias");
@@ -94,7 +98,7 @@ export async function encodeNative(candidate: Candidate, options: EncodeOptions,
         if (map) {
           const pair = node.items[index]!;
           if (!yaml.isScalar(pair.key)) throw new MikeError("cannot encode complex YAML key as JSON");
-          append(JSON.stringify(String(pair.key.value))); append(spacing ? ": " : ":"); child = pair.value as Node;
+          append(quoteJsonString(String(pair.key.value))); append(spacing ? ": " : ":"); child = pair.value as Node;
         } else child = items[index] as Node;
         await write({ node: child, document: current.document }, depth + 1);
       }

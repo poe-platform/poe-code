@@ -11,7 +11,7 @@ fn yq_decodes_double_quoted_yaml_escapes() {
         ),
         (
             r#"value: "\x41\u03BB\U0001F600\N\_\L\P""#,
-            "{\"value\":\"Aλ😀\u{85}\u{a0}\u{2028}\u{2029}\"}",
+            "{\"value\":\"Aλ😀\u{85}\u{a0}\\u2028\\u2029\"}",
         ),
         (
             r#"value: 'one\ntwo\u0021'"#,

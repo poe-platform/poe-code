@@ -239,8 +239,8 @@ export function evalSyncYqPrep(
   }
   if (!explicitJson) return undefined;
   const filter = operands[0] ?? ".";
-  // The jq shortcut cannot carry yq numeric literal spelling through expressions.
-  if (/[0-9]/u.test(filter)) return undefined;
+  // The jq shortcut cannot preserve yq numeric spelling or Go string escaping.
+  if (/[0-9\u007f\u2028\u2029]/u.test(filter)) return undefined;
   const files = operands.slice(1);
   if (files.length > 1) return undefined;
   if (nullInput && (files.length > 0 || /\binputs?\b/.test(filter))) return undefined;
@@ -274,6 +274,7 @@ export function evalSyncYqPrep(
     lastYqInputFormat = inputFormat;
     lastYqJsonStr = jsonStr;
   }
+  if (/[\u007f\u2028\u2029]/u.test(jsonStr)) return undefined;
   const jqArgs: string[] = [];
   if (format === "json") {
     if (raw && compact) jqArgs.push("-rc");

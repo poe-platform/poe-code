@@ -943,6 +943,8 @@ function parseQpdfArguments(argv: readonly string[]) {
     } else if (arg === "--copy-encryption" || arg.startsWith("--copy-encryption=") ||
       arg === "--encryption-file-password" || arg.startsWith("--encryption-file-password=")) {
       return { result: { exitCode: 2, stdout: "", stderr: `qpdf: ${arg.split("=")[0]} is not supported\n` } };
+    } else if (arg === "--allow-weak-crypto") {
+      // Accepted for compatibility; --encrypt still requires 256-bit encryption.
     } else if (arg === "--encrypt") {
       const userPassword = argv[++i] ?? "";
       const ownerPassword = argv[++i] ?? "";
@@ -985,6 +987,8 @@ function parseQpdfArguments(argv: readonly string[]) {
       encryptConfig = cfg;
     } else if (!arg.startsWith("-") || arg === "-") {
       positional.push(arg);
+    } else {
+      return { result: { exitCode: 2, stdout: "", stderr: `qpdf: unrecognized argument ${arg}\n` } };
     }
   }
 

@@ -30729,36 +30729,59 @@ fn eval_sql_printf(fmt: &str, args: &[String]) -> String {
 
 fn parse_sql_json_path(path_s: &str, document: &JVal) -> Option<Vec<JVal>> {
     let mut segs = Vec::new();
-    let rest = path_s.trim().strip_prefix('$').unwrap_or(path_s.trim());
-    for part in rest.split('.').filter(|p| !p.is_empty()) {
-        if let Some(open_b) = part.find('[') {
-            let key = &part[..open_b];
-            if !key.is_empty() {
-                segs.push(JVal::Str(key.to_string()));
+    let path = path_s.trim();
+    let bytes = path.as_bytes();
+    let mut offset = usize::from(path.starts_with('$'));
+    while offset < bytes.len() {
+        match bytes[offset] {
+            b'.' => offset += 1,
+            b'"' => {
+                let start = offset;
+                offset += 1;
+                while offset < bytes.len() && bytes[offset] != b'"' {
+                    offset += if bytes[offset] == b'\\' { 2 } else { 1 };
+                }
+                if offset >= bytes.len() {
+                    return None;
+                }
+                let label = &path[start..=offset];
+                let key = match parse_single_json_strict(label) {
+                    Ok(JVal::Str(key)) => key,
+                    _ => path[start + 1..offset].to_string(),
+                };
+                segs.push(JVal::Str(key));
+                offset += 1;
+                if offset < bytes.len() && !matches!(bytes[offset], b'.' | b'[') {
+                    return None;
+                }
             }
-            let mut rem = &part[open_b..];
-            while let Some(ob) = rem.find('[')
-                && let Some(cb) = rem.find(']')
-            {
-                if let Some(offset) = rem[ob + 1..cb].strip_prefix('#') {
+            b'[' => {
+                let close = offset + path[offset..].find(']')?;
+                let subscript = &path[offset + 1..close];
+                if let Some(from_end) = subscript.strip_prefix('#') {
                     let JVal::Array(items) = get_jq_jval_path(document, &segs) else {
                         return None;
                     };
-                    let index = if offset.is_empty() {
+                    let index = if from_end.is_empty() {
                         items.len()
                     } else {
                         items
                             .len()
-                            .checked_sub(offset.strip_prefix('-')?.parse().ok()?)?
+                            .checked_sub(from_end.strip_prefix('-')?.parse().ok()?)?
                     };
                     segs.push(JVal::Number(index as f64, None));
-                } else if let Ok(idx) = rem[ob + 1..cb].parse::<f64>() {
-                    segs.push(JVal::Number(idx, None));
+                } else {
+                    segs.push(JVal::Number(subscript.parse().ok()?, None));
                 }
-                rem = &rem[cb + 1..];
+                offset = close + 1;
             }
-        } else {
-            segs.push(JVal::Str(part.to_string()));
+            _ => {
+                let start = offset;
+                while offset < bytes.len() && !matches!(bytes[offset], b'.' | b'[') {
+                    offset += 1;
+                }
+                segs.push(JVal::Str(path[start..offset].to_string()));
+            }
         }
     }
     Some(segs)

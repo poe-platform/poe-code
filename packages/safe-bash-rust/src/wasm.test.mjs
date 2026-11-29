@@ -68,6 +68,7 @@ import "./sqlite-column-headers.wasm.test.mjs";
 import "./sqlite-dotted-columns.wasm.test.mjs";
 import "./sqlite-json-each.wasm.test.mjs";
 import "./sqlite-wildcard.wasm.test.mjs";
+import "./sqlite-json-quoted-path.wasm.test.mjs";
 import "./sqlite-header-state.wasm.test.mjs";
 import "./sqlite-show-state.wasm.test.mjs";
 import "./sqlite-open.wasm.test.mjs";

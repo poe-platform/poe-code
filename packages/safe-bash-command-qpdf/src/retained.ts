@@ -50,6 +50,8 @@ export interface RetainedQpdfOptions extends QpdfJsonOptions {
   qdf: boolean;
   normalizeContentFlag: boolean | undefined;
   streamDataMode: "compress" | "uncompress" | "preserve";
+  minVersion: string | undefined;
+  forceVersion: string | undefined;
   objectStreamsMode: "generate" | "disable" | "preserve";
   removeInfo: boolean;
   removeMetadata: boolean;
@@ -389,11 +391,13 @@ export async function executeRetainedQpdf(context: CommandContext, options: Reta
     if (!destination) return await diagnostic("qpdf: an output file is required\n");
     if (!options.replaceInput && inputName !== "-" && destination === inputName) return await diagnostic("qpdf: output file may not be the same as the input file (use --replace-input)\n");
     const normalizeContent = options.normalizeContentFlag ?? (options.qdf || options.streamDataMode === "uncompress");
+    const inputVersion = options.decrypt && document.encryption ? "1.7" : document.crossReference.version;
+    const outputVersion = options.forceVersion ?? (options.minVersion && Number(options.minVersion) > Number(inputVersion) ? options.minVersion : inputVersion);
     if (options.splitPagesGroup !== undefined) {
       if (!editedGraph) for await (const object of retainedCosObjects(document, storage, { signal })) {
         if (object.stream) for await (const ignored of object.stream.chunks) void ignored;
       }
-      const parts = splitPageOutputs(editedGraph?.document ?? document, storage, destination, options.splitPagesGroup, editedGraph ? [] : options.rotateSpecs, signal, normalizeContent, options.linearize, options.objectStreamsMode, options.qdf, options.streamDataMode === "compress");
+      const parts = splitPageOutputs(editedGraph?.document ?? document, storage, destination, options.splitPagesGroup, editedGraph ? [] : options.rotateSpecs, signal, normalizeContent, options.linearize, options.objectStreamsMode, options.qdf, options.streamDataMode === "compress", options.minVersion || options.forceVersion ? outputVersion : undefined);
       async function* entries() {
         // Preserve original Map insertion order when a split filename replaces
         // an input. Empty seed entries are discarded after staging.
@@ -429,7 +433,7 @@ export async function executeRetainedQpdf(context: CommandContext, options: Reta
       }
       return await success();
     }
-    const producer = saveRetainedDocumentChunks(editedGraph?.document ?? document, storage, { ...(editedGraph ? {} : { removeInfo, removeMetadata, removeStructure, removeAcroform, removePageLabels, rotations: rotations() }), signal, normalizeContent, compressStreams: options.streamDataMode === "compress", qdf: options.qdf && !options.linearize, objectStreams: options.decrypt && document.encryption ? "preserve" : options.objectStreamsMode, maxOutputBytes: limits.maxOutputBytes, ...(options.decrypt && document.encryption ? { version: "1.7", omitId: true } : {}) });
+    const producer = saveRetainedDocumentChunks(editedGraph?.document ?? document, storage, { ...(editedGraph ? {} : { removeInfo, removeMetadata, removeStructure, removeAcroform, removePageLabels, rotations: rotations() }), signal, normalizeContent, compressStreams: options.streamDataMode === "compress", qdf: options.qdf && !options.linearize, objectStreams: options.decrypt && document.encryption ? "preserve" : options.objectStreamsMode, maxOutputBytes: limits.maxOutputBytes, ...(options.decrypt && document.encryption ? { omitId: true } : {}), version: outputVersion });
     try { output = await PdfFileSource.fromStream(context.fs, storage.directory, producer, { signal, maxInputBytes: limits.maxOutputBytes }); }
     finally { await producer.return(undefined); }
     if (options.encryptConfig && !options.decrypt) {

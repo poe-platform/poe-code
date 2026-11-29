@@ -614,6 +614,8 @@ function parseQpdfArguments(argv: readonly string[]) {
   let qdf = false;
   let generateAppearances = false;
   let normalizeContentFlag: boolean | undefined;
+  let minVersion: string | undefined;
+  let forceVersion: string | undefined;
   let objectStreamsMode: "preserve" | "disable" | "generate" = "preserve";
   let streamDataMode: "uncompress" | "compress" | "preserve" = "compress";
   let decrypt = false;
@@ -885,6 +887,13 @@ function parseQpdfArguments(argv: readonly string[]) {
       if (v === "y") streamDataMode = "compress";
       else if (v === "n") streamDataMode = "uncompress";
       else return { result: { exitCode: 2, stdout: "", stderr: `qpdf: invalid compress-streams value ${v}\n` } };
+    } else if (arg.startsWith("--min-version=") || arg.startsWith("--force-version=") || arg === "--min-version" || arg === "--force-version") {
+      const separator = arg.indexOf("="), value = separator < 0 ? "" : arg.slice(separator + 1);
+      if (value.length !== 3 || value[1] !== "." || value[0]! < "1" || value[0]! > "9" || value[2]! < "0" || value[2]! > "9") {
+        return { result: { exitCode: 2, stdout: "", stderr: `qpdf: ${arg.split("=")[0]} requires a PDF version in major.minor form\n` } };
+      }
+      if (arg.startsWith("--min-version=")) minVersion = value;
+      else forceVersion = value;
     } else if (arg.startsWith("--object-streams=")) {
       const v = arg.slice("--object-streams=".length);
       if (v !== "preserve" && v !== "disable" && v !== "generate") {
@@ -1014,6 +1023,11 @@ function parseQpdfArguments(argv: readonly string[]) {
   }
   if (collateCounts?.every(count => count === 0)) collateCounts = undefined;
 
+  if (forceVersion && Number(forceVersion) < 1.5) objectStreamsMode = "disable";
+  // AES-256 requires PDF 1.7 extensions or PDF 2.0. Plain older versions
+  // disable incompatible encryption, as native qpdf does.
+  if (forceVersion && Number(forceVersion) < 2) encryptConfig = undefined;
+
   const inputFile = emptyInput ? undefined : positional[0];
   const outputFile = emptyInput ? positional[0] : positional[1];
 
@@ -1050,6 +1064,8 @@ function parseQpdfArguments(argv: readonly string[]) {
     generateAppearances,
     normalizeContentFlag,
     objectStreamsMode,
+    minVersion,
+    forceVersion,
     streamDataMode,
     decrypt,
     passwordFile,
@@ -1140,6 +1156,8 @@ function* executeQpdfCli(
     generateAppearances,
     normalizeContentFlag,
     objectStreamsMode,
+    minVersion,
+    forceVersion,
     streamDataMode,
     decrypt,
     splitPagesGroup,
@@ -2623,6 +2641,10 @@ function* executeQpdfCli(
     }
   }
 
+  const inputVersion = decrypt && workingDoc.cos.encryption ? "1.7" : workingDoc.version;
+  const outputVersion = forceVersion ?? (minVersion && Number(minVersion) > Number(inputVersion) ? minVersion : inputVersion);
+  workingDoc.setVersion(outputVersion);
+
   // Split pages if requested (--split-pages[=n])
   if (splitPagesGroup !== undefined) {
     const total = workingDoc.getPageCount();
@@ -2631,6 +2653,7 @@ function* executeQpdfCli(
       yield;
       const endIdx = Math.min(total - 1, startIdx + splitPagesGroup - 1);
       const subDoc = PdfDocument.create();
+      if (minVersion || forceVersion) subDoc.setVersion(outputVersion);
       if (wMeta.title) subDoc.setTitle(wMeta.title);
       if (wMeta.author) subDoc.setAuthor(wMeta.author);
       if (wMeta.subject) subDoc.setSubject(wMeta.subject);
@@ -2673,7 +2696,7 @@ function* executeQpdfCli(
       objects: [...workingDoc.cos.objects.values()],
       rootRef: workingDoc.cos.rootRef,
       infoRef: workingDoc.cos.infoRef,
-      qdf: qdf && !linearize, normalizeContent: shouldNormalizeContent
+      version: outputVersion, qdf: qdf && !linearize, normalizeContent: shouldNormalizeContent
     }));
   }
 
@@ -2762,7 +2785,7 @@ export async function qpdf(context: CommandContext, options: QpdfCommandOptions 
     if (parsed.options) {
       const defaults = parseQpdfArguments([]).options!;
       const retained = Object.entries(parsed.options).every(([key, value]) => {
-        if (["inputFile", "outputFile", "password", "passwordFile", "replaceInput", "warningExit0", "decrypt", "check", "showNpages", "showEncryption", "showObject", "rawStreamData", "filteredStreamData", "isEncrypted", "requiresPassword", "showPages", "withImages", "showXref", "removeInfo", "removeMetadata", "removeStructure", "removeAcroform", "removePageLabels", "emptyInput", "pageSpecs", "collateCounts", "listAttachments", "verbose", "showAttachmentKey", "showLinearization", "rotateSpecs", "splitPagesGroup", "linearize", "objectStreamsMode", "qdf", "normalizeContentFlag", "streamDataMode", "pageLabelSpecs", "jsonVersion", "jsonKeys", "jsonObjectSelectors", "jsonStreamDataMode", "decodeLevel", "jsonStreamPrefix", "removeAttachmentKeys", "addAttachmentSpecs", "copyAttachmentsSpecs", "flattenRotation", "encryptConfig", "removeUnreferencedResources", "externalizeInlineImages", "iiMinBytes", "stampSpecs", "flattenAnnotations", "generateAppearances", "jsonInput", "updateFromJsonFiles"].includes(key)) return true;
+        if (["inputFile", "outputFile", "password", "passwordFile", "replaceInput", "warningExit0", "decrypt", "check", "showNpages", "showEncryption", "showObject", "rawStreamData", "filteredStreamData", "isEncrypted", "requiresPassword", "showPages", "withImages", "showXref", "removeInfo", "removeMetadata", "removeStructure", "removeAcroform", "removePageLabels", "emptyInput", "pageSpecs", "collateCounts", "listAttachments", "verbose", "showAttachmentKey", "showLinearization", "rotateSpecs", "splitPagesGroup", "linearize", "objectStreamsMode", "minVersion", "forceVersion", "qdf", "normalizeContentFlag", "streamDataMode", "pageLabelSpecs", "jsonVersion", "jsonKeys", "jsonObjectSelectors", "jsonStreamDataMode", "decodeLevel", "jsonStreamPrefix", "removeAttachmentKeys", "addAttachmentSpecs", "copyAttachmentsSpecs", "flattenRotation", "encryptConfig", "removeUnreferencedResources", "externalizeInlineImages", "iiMinBytes", "stampSpecs", "flattenAnnotations", "generateAppearances", "jsonInput", "updateFromJsonFiles"].includes(key)) return true;
         const baseline = defaults[key as keyof typeof defaults];
         return Array.isArray(value) ? value.length === 0 : value === baseline;
       });

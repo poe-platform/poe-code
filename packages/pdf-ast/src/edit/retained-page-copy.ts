@@ -17,6 +17,8 @@ import { PdfError } from "../errors.js";
 import { PdfRetainedDocument } from "../retained-document.js";
 
 export interface CopyRetainedPageOptions {
+  /** PDF header version for the copied output. Defaults to 1.7. */
+  readonly version?: string;
   /** Linearize the copied output for progressive loading. */
   readonly linearize?: boolean;
   readonly qdf?: boolean;
@@ -434,7 +436,7 @@ export async function createRetainedPageCopy(input: PdfRetainedDocument | Iterab
         return opened ??= PdfRetainedDocument.openStore(store, storage, { rootRef: cosRef(1), ...(hasInfo ? { infoRef: cosRef(3) } : {}), pageReferences: () => references(pages), maxPages, maxRecursionDepth: maximumDepth, signal });
       },
       chunks() {
-        const configured = { ...options, rootRef: cosRef(1), ...(hasInfo ? { infoRef: cosRef(3) } : {}), signal };
+        const configured = { ...options, ...(options.version && options.objectStreams === "generate" && Number(options.version) < 1.5 ? { version: "1.5" } : {}), rootRef: cosRef(1), ...(hasInfo ? { infoRef: cosRef(3) } : {}), signal };
         if (!options.qdf && options.objectStreams === "generate" && !options.normalizeContent && !mayLinearize) {
           return serializeRetainedObjectStreams(store, storage, configured, () => store.outputObjects(),
             () => serializeRetainedCosDocumentChunks({ ...configured, objects: store.outputObjects() }, storage));

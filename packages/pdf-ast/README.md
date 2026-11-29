@@ -1247,6 +1247,8 @@ references survive composition until the final save.
 
 `copyRetainedPagesChunks(document, indices, storage, options)` emits a standalone
 PDF for a synchronous or asynchronous iterable of zero-based page indices.
+Set `version: "1.4"` to choose its PDF header version; generating object streams
+requires at least PDF 1.5.
 Metadata fields stream from the first source. Set `preserveInfo: true` to copy its complete Info dictionary, including dates, custom keys, and indirect values. Use `metadataSource(key)` with a
 repeatable async string iterable to choose another source without collecting its
 information map; it takes precedence over the convenience `metadata` object.

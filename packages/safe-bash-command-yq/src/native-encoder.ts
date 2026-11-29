@@ -120,16 +120,17 @@ export async function encodeNative(candidate: Candidate, options: EncodeOptions,
       if (yaml.isScalar(node)) {
         const integerError = hexIntegerError(node, yaml);
         if (integerError) throw new MikeError(`${"json: error calling MarshalJSON for type *yqlib.CandidateNode: ".repeat(depth + 1)}${integerError}`);
-        const custom = node.tag && !node.tag.startsWith("tag:yaml.org,2002:") && typeof node.value === "string";
+        const custom = node.tag && !node.tag.startsWith("tag:yaml.org,2002:");
+        const scalarSource = node.source ?? primitive(node);
         let tag = nodeTag(node, yaml);
-        if (custom && typeof node.value === "string" && node.value) {
-          { const t = work.tick(node.value.length); if (t) await t; }
+        if (custom && scalarSource) {
+          { const t = work.tick(scalarSource.length); if (t) await t; }
           let blank = true;
-          for (const char of node.value) if (char === "\ufeff" || char !== "\u0085" && char.trim()) { blank = false; break; }
+          for (const char of scalarSource) if (char === "\ufeff" || char !== "\u0085" && char.trim()) { blank = false; break; }
           if (blank) tag = "!!null";
           else {
             const first = Symbol();
-            const source = node.value;
+            const source = scalarSource;
             try {
               await decodeDocuments(source, "-", 0, "yaml", yaml, work, async document => {
                 const inferred = document.doc.contents!;
@@ -144,7 +145,6 @@ export async function encodeNative(candidate: Candidate, options: EncodeOptions,
         }
         const typed = node.tag === "tag:yaml.org,2002:int" || node.tag === "tag:yaml.org,2002:float" || node.tag === "tag:yaml.org,2002:bool" || node.tag === "tag:yaml.org,2002:null";
         if (custom || typed) {
-          const scalarSource = custom ? String(node.value) : node.source ?? primitive(node);
           if (tag === "!!null" || tag === "!!bool") { append(tag === "!!null" ? "null" : custom || ["y", "yes", "on", "true"].includes(scalarSource.toLowerCase()) ? "true" : "false"); return; }
           if (tag === "!!int") {
             const text = scalarSource.replaceAll("_", "");

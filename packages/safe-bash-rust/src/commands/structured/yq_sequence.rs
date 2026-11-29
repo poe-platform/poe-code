@@ -975,9 +975,23 @@ pub(super) fn json_value(
                         .map(|scalar| ("!!float", scalar.text.as_str()))
                 })
         });
-        if !matches!(value, JVal::Array(_) | JVal::Object(_)) && let Some((tag, text)) = typed {
-            *value = scalar_json(text, tag, depth, false)?;
-            return Ok(());
+        if !matches!(value, JVal::Array(_) | JVal::Object(_)) {
+            if style.is_some_and(|style| style.custom_tagged) {
+                // Assignment keeps the target custom tag and the source scalar text.
+                *value = JVal::Str(
+                    typed
+                        .map(|(_, text)| text.to_owned())
+                        .or_else(|| {
+                            style
+                                .and_then(|style| style.null.as_ref())
+                                .map(|scalar| scalar.text.clone())
+                        })
+                        .unwrap_or_else(|| value.to_raw_string(true, false)),
+                );
+            } else if let Some((tag, text)) = typed {
+                *value = scalar_json(text, tag, depth, false)?;
+                return Ok(());
+            }
         }
         match value {
             JVal::Str(text)

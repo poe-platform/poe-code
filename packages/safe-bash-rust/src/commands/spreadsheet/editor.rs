@@ -46,6 +46,64 @@ impl Default for Spreadsheet {
 }
 
 impl Spreadsheet {
+    /// Compare authored formulas and cached values in selected table columns.
+    /// Headers, totals and formatting are ignored; array results are included.
+    pub fn table_column_inputs_match(&self, table: usize, other: &Self, other_table: usize, columns: &[usize], limit: usize) -> Result<bool, String> {
+        let table = self.options.tables.get(table).ok_or("Table no longer exists")?;
+        let other_table = other.options.tables.get(other_table).ok_or("Table no longer exists")?;
+        if columns.iter().any(|&column| column >= table.columns.len() || column >= other_table.columns.len()) {
+            return Err("Table column no longer exists".into());
+        }
+        if table.area[2] - table.area[0] != other_table.area[2] - other_table.area[0]
+            || table.area[3] - table.area[1] != other_table.area[3] - other_table.area[1]
+            || table.header != other_table.header
+            || table.totals != other_table.totals {
+            return Ok(false);
+        }
+        type Input<'a> = (Option<&'a str>, Option<&'a model::Value<String>>);
+        fn inputs<'a>(book: &'a Spreadsheet, table: &model::Table, columns: &[usize], work: &mut usize) -> Result<BTreeMap<(usize, usize), Input<'a>>, String> {
+            let mut inputs = BTreeMap::new();
+            let first = table.area[0] + usize::from(table.header);
+            let end = table.area[2] + 1 - usize::from(table.totals);
+            if first >= end { return Ok(inputs); }
+            let sheet = table.sheet;
+            let values = book.sheets[sheet].cells.range((first, 0)..=(end - 1, usize::MAX))
+                .filter(|&(&(row, column), _)| !book.spills.values.contains_key(&(sheet, row, column)))
+                .map(|(&(row, column), cell)| ((row, column), cell.value.as_ref()))
+                .chain(book.spills.values.range((sheet, first, 0)..=(sheet, end - 1, usize::MAX))
+                    .map(|(&(_, row, column), value)| ((row, column), Some(value))));
+            for ((row, column), value) in values {
+                *work = work.checked_sub(32).ok_or("Sort metadata exceeds calculation limit")?;
+                if !columns.iter().any(|&key| column == table.area[1] + key) {
+                    continue;
+                }
+                let formula = book.sheets[sheet].cells.get(&(row, column)).and_then(|cell| cell.formula.as_deref());
+                let value = value.filter(|value| !matches!(value, model::Value::Empty));
+                if formula.is_none() && value.is_none() { continue; }
+                let bytes = formula.map_or(0, str::len) + match value {
+                    Some(model::Value::Text(text) | model::Value::Error(text)) => text.len(),
+                    _ => 0,
+                };
+                *work = work.checked_sub(128 + bytes).ok_or("Sort metadata exceeds calculation limit")?;
+                inputs.insert((row - first, column - table.area[1]), (formula, value));
+            }
+            Ok(inputs)
+        }
+        let mut work = limit;
+        let before = inputs(self, table, columns, &mut work)?;
+        let after = inputs(other, other_table, columns, &mut work)?;
+        Ok(before.len() == after.len() && before.iter().zip(&after).all(|((key, (formula, value)), (other_key, (other_formula, other_value)))| {
+            key == other_key && formula == other_formula && match (value, other_value) {
+                (None, None) => true,
+                (Some(model::Value::Number(a)), Some(model::Value::Number(b))) => a == b,
+                (Some(model::Value::Bool(a)), Some(model::Value::Bool(b))) => a == b,
+                (Some(model::Value::Text(a)), Some(model::Value::Text(b)))
+                    | (Some(model::Value::Error(a)), Some(model::Value::Error(b))) => a == b,
+                _ => false,
+            }
+        }))
+    }
+
     pub fn new() -> Self {
         let mut book = Self {
             spills: Default::default(),

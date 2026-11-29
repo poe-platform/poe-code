@@ -38,6 +38,6 @@ for (const route of ["sync", "async", "file"]) for (const option of [undefined, 
     }
     assert.equal(new TextDecoder().decode(output), option === "true"
       ? 'item,qty,price,total\nwidget,3,2.5,=B2*C2\ngadget,4,10,=B3*C3\nsum,,,=SUM(D2:D3)\n"=IF(B2<4,""a,b"",""c&d"")",=1<2,=1/0,=SUM(B2:B3)\n'
-      : 'item,qty,price,total\nwidget,3,2.5,7.5\ngadget,4,10,40\nsum,,,47.5\n"a,b",TRUE,#DIV/0!,\n');
+      : 'item,qty,price,total\nwidget,3,2.5,7.5\ngadget,4,10,40\nsum,,,47.5\n"a,b",TRUE,#DIV/0!,7\n');
   });
 }

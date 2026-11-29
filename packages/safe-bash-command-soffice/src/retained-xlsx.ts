@@ -1,4 +1,7 @@
 import { decodeXlsxString } from "@poe-code/spreadsheet-engine/codecs/xlsx-strings";
+import { calculateMissingXlsxFormulas } from "./xlsx-formulas.js";
+import type { CellValue } from "@poe-code/spreadsheet-engine";
+import { yieldTurn } from "safe-bash-contracts/yield";
 import { resolvePath } from "@poe-code/safe-fs/core";
 import { xlsxDisplayText } from "./xlsx-dates.js";
 import { RetainedSpans } from "./retained-spans.js";
@@ -52,14 +55,17 @@ export async function retainXlsxText(storage: PagedStorage, source: SofficeSnaps
   let shared: SofficeSnapshot | undefined, sheet: SofficeSnapshot | undefined, fallback: SofficeSnapshot | undefined, fallbackName: string | undefined;
   let stylesXml: SofficeSnapshot | undefined, workbookXml: SofficeSnapshot | undefined, relationshipsXml: SofficeSnapshot | undefined;
   const worksheets = new Map<string, SofficeSnapshot>();
+  const formulaEntries = new Map<string, SofficeSnapshot>();
   await codec.readZipArchive({ size: source.size, read: (offset, maximum) => storage.read(source.position + offset, Math.min(16384, maximum, source.size - offset)) }, limits, signal, {
     storage, async onEntry(entry) {
       if (fallbackName === undefined && entry.name.startsWith("xl/worksheets/sheet")) fallbackName = entry.name;
-      const selected = !!sheetNames && (entry.name.startsWith("xl/worksheets/") || ["xl/workbook.xml", "xl/_rels/workbook.xml.rels"].includes(entry.name)) || displayFormats && ["xl/styles.xml", "xl/workbook.xml"].includes(entry.name) || entry.name === "xl/sharedStrings.xml" || entry.name === "xl/worksheets/sheet1.xml" || entry.name === fallbackName;
+      const formulaEntry = ["xl/workbook.xml", "xl/_rels/workbook.xml.rels", "xl/sharedStrings.xml"].includes(entry.name) || entry.name.startsWith("xl/worksheets/") && entry.name.endsWith(".xml");
+      const selected = formulaEntry || displayFormats && entry.name === "xl/styles.xml";
       const position = storage.allocate(0); let size = 0;
       for await (const bytes of codec.decodeZipEntry(entry, limits, signal)) {
         signal.throwIfAborted(); if (selected) { await storage.append(bytes); size += bytes.length; }
       }
+      if (formulaEntry) formulaEntries.set(entry.name, { position, size });
       if (sheetNames && entry.name.startsWith("xl/worksheets/") && entry.name.endsWith(".xml")) worksheets.set(entry.name, { position, size });
       if (entry.name === "xl/_rels/workbook.xml.rels") relationshipsXml = { position, size };
       if (entry.name === "xl/styles.xml") stylesXml = { position, size };
@@ -166,7 +172,31 @@ export async function retainXlsxText(storage: PagedStorage, source: SofficeSnaps
   } else if (sheet ?? fallback) selectedSheets.push({ name: "Sheet1", source: (sheet ?? fallback)! });
   const empty = { position: 0, size: 0 };
   const output = new RetainedSpans(storage, signal, !document), tab = { position: await storage.append(Uint8Array.of(9)), size: 1 }, newline = { position: await storage.append(Uint8Array.of(10)), size: 1 };
+  let formulaXml: Map<string, string> | undefined;
   for (const [index, selected] of selectedSheets.entries()) {
+    let calculated = new Map<string, CellValue>();
+    let hasFormulas = false;
+    if (!exportFormulas) await parse(selected.source, async cursor => {
+      for await (const token of cursor.tokens) if (token.kind === "start-name" && await cursor.name(token.range) === "f") { hasFormulas = true; break; }
+    });
+    if (hasFormulas) {
+      if (!formulaXml) {
+        formulaXml = new Map();
+        for (const [name, snapshot] of formulaEntries) {
+          const decoder = new TextDecoder(); let text = "";
+          for (let offset = 0; offset < snapshot.size; offset += 16384) {
+            signal.throwIfAborted();
+            text += decoder.decode(await storage.read(snapshot.position + offset, Math.min(16384, snapshot.size - offset)), { stream: true });
+          }
+          formulaXml.set(name, text + decoder.decode());
+        }
+      }
+      const path = [...formulaEntries].find(([, source]) => source.position === selected.source.position)![0];
+      const calculation = calculateMissingXlsxFormulas(formulaXml, path, signal);
+      let step = calculation.next();
+      while (!step.done) { await yieldTurn(signal); step = calculation.next(); }
+      calculated = step.value;
+    }
     if (index) await document?.addPageBreak();
     sheetNames?.push(selected.name);
     document?.beginTable();
@@ -225,6 +255,12 @@ export async function retainXlsxText(storage: PagedStorage, source: SofficeSnaps
           } else if (type === "s" && value) {
             const index = await sharedIndex(storage, value, signal);
             value = Number.isSafeInteger(index) && index >= 0 && index < stringCount ? { position: Number(await strings.get(BigInt(index * 2))), size: Number(await strings.get(BigInt(index * 2 + 1))) } : undefined;
+          }
+          const result = calculated.get(`${rows - 1}:${columns - 1}`);
+          if (result) {
+            type = result.kind === "string" ? "str" : result.kind === "boolean" ? "b" : result.kind === "error" ? "e" : "n";
+            const bytes = new TextEncoder().encode(result.kind === "blank" ? "" : String(result.kind === "boolean" ? Number(result.value) : result.value));
+            value = { position: await storage.append(bytes), size: bytes.length };
           }
           if (displayFormats && value && (type === "" || type === "n") && value.size <= 64 && Number.isSafeInteger(style) && style >= 0) {
             const id = await styles.get(BigInt(style)) ?? 0n, size = Number(await formats.get(id * 2n + 1n) ?? 0n);

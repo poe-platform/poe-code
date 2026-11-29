@@ -1,0 +1,70 @@
+import { decodeXlsxString } from "@poe-code/spreadsheet-engine/codecs/xlsx-strings";
+import { defaultSsconvertLimits, parseA1, type Cell, type CellValue, type Sheet } from "@poe-code/spreadsheet-engine";
+import { recalculateWorkbookSteps } from "@poe-code/spreadsheet-engine/formulas/evaluator";
+import { parseXml, type XmlElement } from "@poe-code/safe-fs/xml";
+
+/** Fill missing caches only; existing cached formula results remain workbook inputs. */
+export function* calculateMissingXlsxFormulas(entries: ReadonlyMap<string, string>, selected: string,
+  signal: AbortSignal): Generator<void, Map<string, CellValue>> {
+  const attribute = (node: XmlElement, name: string) => node.attributes.find(item => item.localName === name)?.value;
+  const child = (node: XmlElement, name: string) => node.children.find(item => item.localName === name);
+  const text = (node: XmlElement): string => node.localName === "t" ? node.text : node.children.map(text).join("");
+  const uncached = (node: XmlElement): string | undefined => {
+    const expression = child(node, "f")?.text, value = child(node, "v");
+    // An empty string cache is a valid result. Empty numeric <v/> is not.
+    return expression && !value?.text && (attribute(node, "t") !== "str" || !value) ? "=" + expression : undefined;
+  };
+  const selectedSheet = parseXml(entries.get(selected)!);
+  if (!child(selectedSheet, "sheetData")?.children.some(row => row.children.some(cell => cell.localName === "c" && uncached(cell)))) return new Map();
+  const sheets: Sheet[] = [];
+  const sharedXml = entries.get("xl/sharedStrings.xml");
+  const strings = sharedXml ? parseXml(sharedXml).children.filter(node => node.localName === "si").map(node => decodeXlsxString(text(node))) : [];
+  const workbookXml = entries.get("xl/workbook.xml");
+  const workbook = workbookXml ? parseXml(workbookXml) : undefined;
+  const sheetNames = workbook ? child(workbook, "sheets")?.children ?? [] : [];
+  const relationshipsXml = entries.get("xl/_rels/workbook.xml.rels");
+  const relationships = relationshipsXml ? parseXml(relationshipsXml).children : [];
+  for (const [path, xml] of entries) {
+    if (!path.startsWith("xl/worksheets/") || !path.endsWith(".xml")) continue;
+    signal.throwIfAborted();
+    const cells: Cell[] = [];
+    const relation = relationships.find(node => {
+      const target = attribute(node, "Target") ?? "";
+      return (target.startsWith("/") ? target.slice(1) : "xl/" + target) === path;
+    });
+    const metadata = relation ? sheetNames.find(node => attribute(node, "id") === attribute(relation, "Id")) : sheetNames[sheets.length];
+    const name = metadata ? attribute(metadata, "name") ?? "Sheet1" : `Sheet${sheets.length + 1}`;
+    const rows = child(path === selected ? selectedSheet : parseXml(xml), "sheetData")?.children.filter(node => node.localName === "row") ?? [];
+    for (let r = 0; r < rows.length; r++) {
+      const row = rows[r]!;
+      let column = 0;
+      const nodes = row.children.filter(node => node.localName === "c");
+      for (const node of nodes) {
+        const reference = attribute(node, "r");
+        const position = reference ? parseA1(reference) : { row: Number(attribute(row, "r") ?? r + 1) - 1, column };
+        column = position.column + 1;
+        const type = attribute(node, "t"), raw = child(node, "v")?.text ?? "";
+        const formula = uncached(node);
+        const value: CellValue = type === "inlineStr" ? { kind: "string", value: decodeXlsxString(text(node)) }
+          : type === "s" ? { kind: "string", value: strings[Number(raw)] ?? "" }
+          : type === "str" ? { kind: "string", value: decodeXlsxString(raw) }
+          : raw === "" ? { kind: "blank" }
+          : type === "b" ? { kind: "boolean", value: raw === "1" || raw === "true" }
+          : type === "e" ? { kind: "error", value: raw }
+          : { kind: "number", value: Number(raw) };
+        cells.push({ row: position.row, column: position.column, value,
+          ...(formula ? { formula, formulaDirty: true } : {}) });
+      }
+      yield;
+    }
+    sheets.push({ id: path, name, cells });
+  }
+  const calculated = yield* recalculateWorkbookSteps({ sheets,
+    dateSystem: workbook && ["1", "true", "on"].includes(attribute(child(workbook, "workbookPr") ?? workbook, "date1904") ?? "") ? "1904" : "1900"
+  }, { signal, limits: defaultSsconvertLimits, environment: { env: {}, locale: "C", timezone: "UTC" }, own() {} });
+  const results = new Map<string, CellValue>();
+  for (const cell of calculated.sheets.find(sheet => sheet.id === selected)?.cells ?? []) {
+    if (cell.formula) results.set(`${cell.row}:${cell.column}`, cell.value);
+  }
+  return results;
+}

@@ -1,4 +1,6 @@
 import { decodeXlsxString } from "@poe-code/spreadsheet-engine/codecs/xlsx-strings";
+import type { CellValue } from "@poe-code/spreadsheet-engine";
+import { calculateMissingXlsxFormulas } from "./xlsx-formulas.js";
 import { docxImageDimension } from "./docx-image-size.js";
 import { docxPageDimension } from "./docx-page-size.js";
 import { decodeJpegImage } from "@poe-code/image-ast";
@@ -192,7 +194,7 @@ function parseDocxBlocks(zipBytes: Uint8Array, pdf: boolean): { blocks: DocBlock
   return { blocks, width, height };
 }
 
-function parseXlsxRows(zipBytes: Uint8Array, displayFormats: boolean | "standard" = false, exportFormulas = false, sheetPath?: string, entries = readZipArchiveEntries(zipBytes), textCells?: Set<string>): string[][] {
+function parseXlsxRows(zipBytes: Uint8Array, signal: AbortSignal, displayFormats: boolean | "standard" = false, exportFormulas = false, sheetPath?: string, entries = readZipArchiveEntries(zipBytes), textCells?: Set<string>): string[][] {
   const formats = new Map<number, string>();
   const styles: number[] = [];
   let date1904 = false;
@@ -226,6 +228,15 @@ function parseXlsxRows(zipBytes: Uint8Array, displayFormats: boolean | "standard
   if (sheetPath && !sheetBytes) throw new Error(`Missing worksheet: ${sheetPath}`);
   if (!sheetBytes) return [];
   const sheetXml = new TextDecoder().decode(sheetBytes);
+  const selected = sheetPath ?? (entries.has("xl/worksheets/sheet1.xml") ? "xl/worksheets/sheet1.xml" : [...entries.keys()].find(path => path.startsWith("xl/worksheets/sheet"))!);
+  let calculated = new Map<string, CellValue>();
+  if (!exportFormulas) {
+    const calculation = calculateMissingXlsxFormulas(new Map([...entries].filter(([path]) => path.startsWith("xl/") && path.endsWith(".xml") || path === "xl/_rels/workbook.xml.rels")
+      .map(([path, bytes]) => [path, new TextDecoder().decode(bytes)])), selected, signal);
+    let step = calculation.next();
+    while (!step.done) step = calculation.next();
+    calculated = step.value;
+  }
 
   const rows: string[][] = [];
   const sheet = parseXml(sheetXml);
@@ -248,12 +259,13 @@ function parseXlsxRows(zipBytes: Uint8Array, displayFormats: boolean | "standard
       if (!cell.children.length) { rowCells.push(""); continue; }
       const formula = exportFormulas ? cell.children.find(node => node.localName === "f")?.text : undefined;
       if (formula) { textCells?.add(`${rows.length}:${rowCells.length}`); rowCells.push("=" + formula); continue; }
-      const type = cell.attributes.find(attr => attr.localName === "t")?.value ?? "n";
+      const result = calculated.get(`${rows.length}:${rowCells.length}`);
+      const type = result ? result.kind === "string" ? "str" : result.kind === "boolean" ? "b" : result.kind === "error" ? "e" : "n" : cell.attributes.find(attr => attr.localName === "t")?.value ?? "n";
       if (["s", "inlineStr", "str"].includes(type)) textCells?.add(`${rows.length}:${rowCells.length}`);
-      const raw = cell.children.find(node => node.localName === "v" && !node.attributes.length)?.text ?? "";
+      const raw = result ? result.kind === "blank" ? "" : String(result.kind === "boolean" ? Number(result.value) : result.value) : cell.children.find(node => node.localName === "v" && !node.attributes.length)?.text ?? "";
       if (type === "inlineStr") rowCells.push(decodeXlsxString(cell.children.find(node => node.localName === "is")?.children.find(node => node.localName === "t")?.text ?? "").replaceAll("\r\n", "\n"));
       else if (type === "s") rowCells.push(sharedStrings[Number.parseInt(raw, 10)] ?? "");
-      else if (type === "str") rowCells.push(decodeXlsxString(raw).replaceAll("\r\n", "\n"));
+      else if (type === "str") rowCells.push((result ? raw : decodeXlsxString(raw)).replaceAll("\r\n", "\n"));
       else if (type === "b") rowCells.push(raw === "1" || raw === "true" ? "TRUE" : "FALSE");
       else {
         const style = displayFormats && type === "n" ? Number(cell.attributes.find(attr => attr.localName === "s")?.value ?? 0) : undefined;
@@ -994,7 +1006,7 @@ function* runSofficeSteps(
         } else if ([".odt", ".ods", ".odp"].some(ext => lower.endsWith(ext))) {
           chunks.push(parseOdtBlocks(bytes).map((b) => b.text ?? (b.rows?.map((r) => r.join("\t")).join("\n") ?? "")).join("\n"));
         } else if (lower.endsWith(".xlsx")) {
-          chunks.push(parseXlsxRows(bytes).map(row => row.join("\t")).join("\n"));
+          chunks.push(parseXlsxRows(bytes, signal).map(row => row.join("\t")).join("\n"));
         } else if (lower.endsWith(".pptx")) {
           chunks.push(parsePptxSlides(bytes).map(slide => [slide.title, ...slide.bullets].join("\n")).join("\n\n"));
         } else if (lower.endsWith(".html") || lower.endsWith(".htm")) {
@@ -1110,7 +1122,7 @@ function* runSofficeSteps(
         let html = `<!DOCTYPE html>\n<html><head><meta charset="utf-8"><title>${escapeHtmlText(stem)}</title></head><body>\n`;
         if (targetExt === "html") html += [...xlsxHtmlIndex(sheets.map(sheet => sheet.name))].join("");
         for (const [index, sheet] of sheets.entries()) {
-          const rows = parseXlsxRows(inputBytes, true, false, sheet.path, entries);
+          const rows = parseXlsxRows(inputBytes, signal, true, false, sheet.path, entries);
           if (targetExt === "pdf") {
             if (index) blocks.push({ kind: "pageBreak" });
             blocks.push({ kind: "table", rows });
@@ -1125,7 +1137,7 @@ function* runSofficeSteps(
         const numericCells = ["xlsx", "csv"].includes(targetExt) && lowerIn.endsWith(".csv") ? new Set<string>() : undefined;
         const textCells = targetExt === "csv" ? new Set<string>() : undefined;
         const rows = lowerIn.endsWith(".xlsx")
-          ? parseXlsxRows(inputBytes, targetExt === "csv" ? starCalcCsvOptions(filterOpts).saveAsShown || "standard" : targetExt === "html" || targetExt === "pdf", targetExt === "csv" && starCalcCsvOptions(filterOpts).exportFormulas, undefined, undefined, textCells)
+          ? parseXlsxRows(inputBytes, signal, targetExt === "csv" ? starCalcCsvOptions(filterOpts).saveAsShown || "standard" : targetExt === "html" || targetExt === "pdf", targetExt === "csv" && starCalcCsvOptions(filterOpts).exportFormulas, undefined, undefined, textCells)
           : parseDelimitedRows(new TextDecoder().decode(inputBytes), ",", numericCells);
         if (targetExt === "csv") {
           if (numericCells) rows.forEach((row, r) => row.forEach((_, c) => {

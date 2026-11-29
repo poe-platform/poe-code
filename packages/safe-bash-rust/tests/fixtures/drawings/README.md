@@ -31,3 +31,11 @@ overrides, and explicit colors. The original package and theme stay unchanged.
 Color math follows Apache POI `DrawPaint` at the same pinned commit above; native
 checks also port `TestXSLFColor.testSchemeColor` and test linear shade/tint,
 saturation, transparency, malformed indices and independent property overrides.
+
+`text-style.xlsx` is another derived textbox01 package with eight generated
+shapes. It covers major/minor theme font references, explicit run faces/colors,
+major font aliases, level-three paragraph defaults, transparent automatic versus
+authored ink, and placeholder color opacity. Theme font lookup follows Apache
+POI `XSLFTextRun` at the pinned commit above; native checks port the explicit
+Arial/red overrides from `TestXSLFTextRun.testRunProperties`. Long inherited
+font names with thousands of empty runs exercise bounded style allocation.

@@ -15,22 +15,52 @@ struct Style {
     opacity: f64,
 }
 
+fn fallback(family: &str) -> &'static str {
+    let name = family.to_ascii_lowercase();
+    if name.contains("serif") && !name.contains("sans")
+        || name.contains("times")
+        || matches!(
+            name.as_str(),
+            "cambria" | "georgia" | "garamond" | "palatino linotype" | "book antiqua"
+        )
+    {
+        "Times New Roman,serif"
+    } else if name.contains("mono") || name.contains("courier") {
+        "Courier New,monospace"
+    } else {
+        "Arial,sans-serif"
+    }
+}
 fn font(style: &Style) -> &'static Font<'static> {
     static FONTS: [OnceLock<Font<'static>>; 12] = [const { OnceLock::new() }; 12];
-    let name = style.family.to_ascii_lowercase();
-    let index = if name.contains("serif") && !name.contains("sans") || name.contains("times") {
-        10
-    } else {
-        usize::from(style.bold)
-            + 2 * usize::from(style.italic)
-            + if name.contains("mono") || name.contains("courier") {
-                4
-            } else {
-                0
-            }
+    let variant = usize::from(style.bold) + 2 * usize::from(style.italic);
+    let index = match fallback(&style.family) {
+        "Times New Roman,serif" => 10,
+        "Courier New,monospace" => 4 + variant,
+        _ => variant,
     };
     FONTS[index]
         .get_or_init(|| Font::new(pdf_ast_rust::FONT_DATA[index]).expect("bundled document font"))
+}
+
+// The same major/minor aliases are used by shape defaults and explicit text runs.
+// Apache POI XSLFTextRun resolves these against the selected theme collection.
+fn family<'a>(name: &'a str, fonts: Option<&'a Element>) -> Option<&'a str> {
+    let (collection, group) = match name {
+        "+mj-lt" => ("majorFont", "latin"),
+        "+mn-lt" => ("minorFont", "latin"),
+        "+mj-ea" => ("majorFont", "ea"),
+        "+mn-ea" => ("minorFont", "ea"),
+        "+mj-cs" => ("majorFont", "cs"),
+        "+mn-cs" => ("minorFont", "cs"),
+        _ if name.starts_with('+') => return None,
+        _ => return (!name.trim().is_empty()).then_some(name),
+    };
+    fonts
+        .and_then(|e| child(e, MAIN, collection))
+        .and_then(|e| child(e, MAIN, group))
+        .and_then(|e| attr(e, "typeface"))
+        .filter(|name| !name.trim().is_empty())
 }
 
 fn width(text: &str, style: &Style) -> f64 {
@@ -61,6 +91,8 @@ fn styled(
     base: &Style,
     node: Option<&Element>,
     theme: &[Node],
+    fonts: Option<&Element>,
+    reference: Option<&Element>,
     work: &mut usize,
 ) -> Result<Style, String> {
     pay(
@@ -87,14 +119,17 @@ fn styled(
     if let Some(value) = attr(node, "strike") {
         style.strike = value != "noStrike";
     }
-    if let Some(family) = child(node, MAIN, "latin").and_then(|n| attr(n, "typeface")) {
-        if !family.starts_with('+') {
-            pay(work, family.len())?;
-            style.family = family.to_owned();
-        }
+    if let Some(family) = child(node, MAIN, "latin")
+        .and_then(|n| attr(n, "typeface"))
+        .and_then(|name| family(name, fonts))
+    {
+        pay(work, family.len())?;
+        style.family = family.to_owned();
     }
-    if let Some(fill) = child(node, MAIN, "solidFill") {
-        (style.paint, style.opacity) = color(fill, theme, None)?;
+    if child(node, MAIN, "noFill").is_some() {
+        style.paint = "none".into();
+    } else if let Some(fill) = child(node, MAIN, "solidFill") {
+        (style.paint, style.opacity) = color(fill, theme, reference)?;
     }
     Ok(style)
 }
@@ -245,24 +280,34 @@ pub(super) fn render(
         "wordArtVert" | "wordArtVertRtl" => (w, h, format!("translate({left:.3} {top:.3})")),
         _ => return Err("Drawing text direction cannot be displayed yet".into()),
     };
-    let family = super::super::super::super::drawings::walk(theme)
-        .find(|e| e.namespace == MAIN && local(e) == "minorFont")
-        .and_then(|e| child(e, MAIN, "latin"))
-        .and_then(|e| attr(e, "typeface"))
-        .unwrap_or("Calibri");
+    let mut fonts = None;
+    for element in super::super::super::super::drawings::walk(theme) {
+        pay(work, 64)?;
+        if element.namespace == MAIN && local(element) == "fontScheme" {
+            fonts = Some(element);
+            break;
+        }
+    }
+    let reference = child(node, DRAWING, "style").and_then(|e| child(e, MAIN, "fontRef"));
+    let name = if reference.and_then(|e| attr(e, "idx")) == Some("major") {
+        "+mj-lt"
+    } else {
+        "+mn-lt"
+    };
+    let family = family(name, fonts).unwrap_or("Calibri");
     pay(work, family.len().saturating_add(128))?;
-    let default = Style {
+    let transparent =
+        child(node, DRAWING, "spPr").is_some_and(|shape| child(shape, MAIN, "noFill").is_some());
+    let mut default = Style {
         size: 44. / 3.,
         family: family.into(),
         bold: false,
         italic: false,
         underline: false,
         strike: false,
-        // Automatic text on a transparent shape follows the host color scheme.
-        // Explicit run fills and text over an authored fill retain their colors.
-        paint: if child(node, DRAWING, "spPr")
-            .is_some_and(|shape| child(shape, MAIN, "noFill").is_some())
-        {
+        // Default dark theme ink on transparent shapes follows the host palette.
+        // Authored accents, transforms, and explicit run colors remain unchanged.
+        paint: if transparent {
             "var(--drawing-ink)"
         } else {
             "#000000"
@@ -270,12 +315,22 @@ pub(super) fn render(
         .into(),
         opacity: 1.,
     };
+    if let Some(reference) = reference {
+        let automatic = child(reference, MAIN, "schemeClr").is_some_and(|e| {
+            matches!(attr(e, "val"), Some("dk1" | "tx1")) && children(e).next().is_none()
+        });
+        if !(transparent && automatic) && children(reference).any(|e| e.namespace == MAIN) {
+            (default.paint, default.opacity) = color(reference, theme, None)?;
+        }
+    }
+    let list = child(body, MAIN, "lstStyle");
+    let default_properties = list.and_then(|e| child(e, MAIN, "defPPr"));
     let default = styled(
         &default,
-        child(body, MAIN, "lstStyle")
-            .and_then(|e| child(e, MAIN, "lvl1pPr"))
-            .and_then(|e| child(e, MAIN, "defRPr")),
+        default_properties.and_then(|e| child(e, MAIN, "defRPr")),
         theme,
+        fonts,
+        reference,
         work,
     )?;
     let mut linked = if let Some(source) = attr(node, "textlink").filter(|s| !s.trim().is_empty()) {
@@ -303,16 +358,42 @@ pub(super) fn render(
         }
         pay(work, 256)?;
         let paragraph_properties = child(paragraph, MAIN, "pPr");
+        let level = paragraph_properties
+            .and_then(|e| attr(e, "lvl"))
+            .unwrap_or("0")
+            .parse::<u8>()
+            .map_err(|_| "Invalid drawing text level")?;
+        if level > 8 {
+            return Err("Invalid drawing text level".into());
+        }
+        let level_properties = list.and_then(|e| child(e, MAIN, &format!("lvl{}pPr", level + 1)));
         let align = paragraph_properties
             .and_then(|p| attr(p, "algn"))
             .unwrap_or("l");
         let base = styled(
             &styles[0],
-            paragraph_properties.and_then(|p| child(p, MAIN, "defRPr")),
+            level_properties.and_then(|e| child(e, MAIN, "defRPr")),
             theme,
+            fonts,
+            reference,
             work,
         )?;
-        let empty = styled(&base, child(paragraph, MAIN, "endParaRPr"), theme, work)?;
+        let base = styled(
+            &base,
+            paragraph_properties.and_then(|p| child(p, MAIN, "defRPr")),
+            theme,
+            fonts,
+            reference,
+            work,
+        )?;
+        let empty = styled(
+            &base,
+            child(paragraph, MAIN, "endParaRPr"),
+            theme,
+            fonts,
+            reference,
+            work,
+        )?;
         let default = styles.len();
         styles.push(empty);
         let mut glyphs = Vec::new();
@@ -321,7 +402,14 @@ pub(super) fn render(
         {
             pay(work, 256)?;
             let index = styles.len();
-            styles.push(styled(&base, child(run, MAIN, "rPr"), theme, work)?);
+            styles.push(styled(
+                &base,
+                child(run, MAIN, "rPr"),
+                theme,
+                fonts,
+                reference,
+                work,
+            )?);
             if let Some(value) = linked.take() {
                 add_text(&mut glyphs, &value, index, &styles, work)?;
                 break;
@@ -414,8 +502,8 @@ pub(super) fn render(
                 _ => "none",
             };
             // Inline fill also isolates the shape from a preview's grid text CSS.
-            write!(svg, r#"<text style="fill:{}" x="{x:.3}" y="{baseline:.3}" xml:space="preserve" font-family="{},Arial,sans-serif" font-size="{:.3}" font-weight="{}" font-style="{}" text-decoration="{decoration}" fill="{}" fill-opacity="{:.6}" textLength="{width:.3}" lengthAdjust="spacingAndGlyphs">{}</text>"#,
-                style.paint, xml_escape_text(&style.family), style.size, if style.bold {700} else {400}, if style.italic {"italic"} else {"normal"}, style.paint, style.opacity, xml_escape_text(&value)).unwrap();
+            write!(svg, r#"<text style="fill:{}" x="{x:.3}" y="{baseline:.3}" xml:space="preserve" font-family="{},{}" font-size="{:.3}" font-weight="{}" font-style="{}" text-decoration="{decoration}" fill="{}" fill-opacity="{:.6}" textLength="{width:.3}" lengthAdjust="spacingAndGlyphs">{}</text>"#,
+                style.paint, xml_escape_text(&style.family), fallback(&style.family), style.size, if style.bold {700} else {400}, if style.italic {"italic"} else {"normal"}, style.paint, style.opacity, xml_escape_text(&value)).unwrap();
             x += width;
             start = end;
         }

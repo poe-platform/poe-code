@@ -642,6 +642,117 @@ fn font_shape(number: usize, reference: &str, body: Option<&str>) -> Spreadsheet
 }
 
 #[test]
+fn shape_font_reference_inherits_major_family_and_authored_color_without_mutation() {
+    let book = font_shape(
+        1,
+        r#"<a:fontRef idx="major"><a:schemeClr val="accent2"/></a:fontRef>"#,
+        None,
+    );
+    let before = book.to_json();
+    let bytes = book.export_xlsx(LIMIT).unwrap();
+    let views = render(&book, 0);
+    let svg = views[0].svg.as_ref().unwrap();
+    assert!(
+        svg.contains("font-family=\"Cambria,Times New Roman,serif\""),
+        "{svg}"
+    );
+    assert!(svg.contains("style=\"fill:#C0504D\""), "{svg}");
+    assert_eq!(book.to_json(), before);
+    assert_eq!(book.export_xlsx(LIMIT).unwrap(), bytes);
+}
+
+#[test]
+fn theme_font_aliases_and_run_overrides_follow_the_inheritance_order() {
+    let reference = r#"<a:fontRef idx="major"><a:schemeClr val="accent2"/></a:fontRef>"#;
+    for (family, expected) in [
+        ("+mj-lt", "Cambria,Times New Roman,serif"),
+        ("+mn-lt", "Calibri,Arial,sans-serif"),
+        ("Arial", "Arial,Arial,sans-serif"),
+        ("Courier New", "Courier New,Courier New,monospace"),
+    ] {
+        let body = format!(
+            r#"<xdr:txBody><a:bodyPr/><a:lstStyle/><a:p><a:r><a:rPr><a:latin typeface="{family}"/><a:solidFill><a:srgbClr val="FF0000"/></a:solidFill></a:rPr><a:t>Override</a:t></a:r></a:p></xdr:txBody>"#
+        );
+        let book = font_shape(1, reference, Some(&body));
+        let views = render(&book, 0);
+        let svg = views[0].svg.as_ref().unwrap();
+        assert!(
+            svg.contains(&format!("font-family=\"{expected}\"")),
+            "{svg}"
+        );
+        // Apache POI TestXSLFTextRun.testRunProperties: explicit Arial and red override defaults.
+        assert!(svg.contains("style=\"fill:#FF0000\""), "{svg}");
+    }
+}
+
+#[test]
+fn font_placeholder_color_uses_the_reference_and_keeps_run_transparency() {
+    let book = font_shape(
+        1,
+        r#"<a:fontRef idx="minor"><a:schemeClr val="accent2"/></a:fontRef>"#,
+        Some(
+            r#"<xdr:txBody><a:bodyPr/><a:lstStyle/><a:p><a:r><a:rPr><a:solidFill><a:schemeClr val="phClr"><a:alpha val="50000"/></a:schemeClr></a:solidFill></a:rPr><a:t>Half</a:t></a:r><a:r><a:rPr><a:noFill/></a:rPr><a:t>Hidden</a:t></a:r></a:p></xdr:txBody>"#,
+        ),
+    );
+    let views = render(&book, 0);
+    let svg = views[0].svg.as_ref().unwrap();
+    assert!(
+        svg.contains("fill=\"#C0504D\" fill-opacity=\"0.500000\""),
+        "{svg}"
+    );
+    assert!(svg.contains("style=\"fill:none\""), "{svg}");
+}
+
+#[test]
+fn paragraph_level_defaults_override_shape_fonts_and_direct_runs_override_levels() {
+    let book = font_shape(
+        1,
+        r#"<a:fontRef idx="major"><a:schemeClr val="accent2"/></a:fontRef>"#,
+        Some(
+            r#"<xdr:txBody><a:bodyPr/><a:lstStyle><a:defPPr><a:defRPr sz="1500"/></a:defPPr><a:lvl1pPr><a:defRPr><a:latin typeface="Arial"/></a:defRPr></a:lvl1pPr><a:lvl3pPr><a:defRPr><a:latin typeface="+mn-lt"/><a:solidFill><a:srgbClr val="008000"/></a:solidFill></a:defRPr></a:lvl3pPr></a:lstStyle><a:p><a:pPr lvl="2"/><a:r><a:t>Level three</a:t></a:r></a:p><a:p><a:pPr lvl="2"><a:defRPr><a:latin typeface="Courier New"/></a:defRPr></a:pPr><a:r><a:rPr><a:latin typeface="Arial"/></a:rPr><a:t>Run</a:t></a:r></a:p></xdr:txBody>"#,
+        ),
+    );
+    let views = render(&book, 0);
+    let svg = views[0].svg.as_ref().unwrap();
+    assert!(
+        svg.contains("font-family=\"Calibri,Arial,sans-serif\""),
+        "{svg}"
+    );
+    assert!(
+        svg.contains("font-family=\"Arial,Arial,sans-serif\""),
+        "{svg}"
+    );
+    assert!(svg.contains("font-size=\"20.000\""), "{svg}");
+    assert!(svg.contains("style=\"fill:#008000\""), "{svg}");
+}
+
+#[test]
+fn transparent_shape_font_defaults_remain_automatic_but_accents_stay_authored() {
+    for name in ["dk1", "tx1"] {
+        let book = font_shape(
+            12,
+            &format!(r#"<a:fontRef idx="major"><a:schemeClr val="{name}"/></a:fontRef>"#),
+            None,
+        );
+        let views = render(&book, 0);
+        let svg = views[0].svg.as_ref().unwrap();
+        assert!(svg.contains("style=\"fill:var(--drawing-ink)\""), "{svg}");
+        assert!(
+            svg.contains("font-family=\"Cambria,Times New Roman,serif\""),
+            "{svg}"
+        );
+    }
+    let book = font_shape(
+        12,
+        r#"<a:fontRef idx="minor"><a:schemeClr val="accent2"/></a:fontRef>"#,
+        None,
+    );
+    let views = render(&book, 0);
+    let svg = views[0].svg.as_ref().unwrap();
+    assert!(svg.contains("style=\"fill:#C0504D\""), "{svg}");
+}
+
+#[test]
 fn repeated_empty_runs_charge_inherited_font_allocations_before_copying() {
     let body = format!(
         "<xdr:txBody><a:bodyPr/><a:lstStyle/><a:p>{}</a:p></xdr:txBody>",
@@ -684,4 +795,97 @@ fn repeated_empty_runs_charge_inherited_font_allocations_before_copying() {
         "Expected bounded style allocation; got {errors:?}"
     );
     assert_eq!(book.to_json(), before);
+}
+
+#[test]
+fn theme_script_aliases_resolve_available_faces_and_empty_faces_keep_inheritance() {
+    for (alias, expected) in [
+        ("+mj-ea", "Major East Asian"),
+        ("+mn-ea", "Minor East Asian"),
+        ("+mj-cs", "Major Complex"),
+        ("+mn-cs", "Minor Complex"),
+    ] {
+        let body = format!(
+            r#"<xdr:txBody><a:bodyPr/><a:lstStyle/><a:p><a:r><a:rPr><a:latin typeface="{alias}"/></a:rPr><a:t>Face</a:t></a:r></a:p></xdr:txBody>"#
+        );
+        let mut book = font_shape(
+            1,
+            r#"<a:fontRef idx="major"><a:srgbClr val="FF0000"/></a:fontRef>"#,
+            Some(&body),
+        );
+        book.options.theme = book.options.theme.map(|s| {
+            s.replacen(
+                r#"<a:ea typeface=""/>"#,
+                r#"<a:ea typeface="Major East Asian"/>"#,
+                1,
+            )
+            .replacen(
+                r#"<a:ea typeface=""/>"#,
+                r#"<a:ea typeface="Minor East Asian"/>"#,
+                1,
+            )
+            .replacen(
+                r#"<a:cs typeface=""/>"#,
+                r#"<a:cs typeface="Major Complex"/>"#,
+                1,
+            )
+            .replacen(
+                r#"<a:cs typeface=""/>"#,
+                r#"<a:cs typeface="Minor Complex"/>"#,
+                1,
+            )
+        });
+        let views = render(&book, 0);
+        let svg = views[0].svg.as_ref().unwrap();
+        assert!(svg.contains(&format!("font-family=\"{expected},")), "{svg}");
+    }
+    let body = r#"<xdr:txBody><a:bodyPr/><a:lstStyle/><a:p><a:r><a:rPr><a:latin typeface="+mn-ea"/></a:rPr><a:t>Fallback</a:t></a:r></a:p></xdr:txBody>"#;
+    let book = font_shape(
+        1,
+        r#"<a:fontRef idx="major"><a:srgbClr val="FF0000"/></a:fontRef>"#,
+        Some(body),
+    );
+    let views = render(&book, 0);
+    let svg = views[0].svg.as_ref().unwrap();
+    assert!(
+        svg.contains("font-family=\"Cambria,Times New Roman,serif\""),
+        "{svg}"
+    );
+}
+
+#[test]
+fn invalid_paragraph_font_levels_fail_without_mutating_excel() {
+    for level in ["-1", "9", "1.5", "999999999999999999999999"] {
+        let body = format!(
+            r#"<xdr:txBody><a:bodyPr/><a:lstStyle/><a:p><a:pPr lvl="{level}"/><a:r><a:t>Invalid</a:t></a:r></a:p></xdr:txBody>"#
+        );
+        let book = font_shape(
+            1,
+            r#"<a:fontRef idx="minor"><a:schemeClr val="dk1"/></a:fontRef>"#,
+            Some(&body),
+        );
+        let before = book.to_json();
+        let bytes = book.export_xlsx(LIMIT).unwrap();
+        assert!(render(&book, 0)[0]
+            .svg
+            .as_ref()
+            .unwrap_err()
+            .contains("level"));
+        assert_eq!(book.to_json(), before);
+        assert_eq!(book.export_xlsx(LIMIT).unwrap(), bytes);
+    }
+}
+
+#[test]
+fn inherited_text_fixture_renders_every_shape_and_retains_exact_excel() {
+    let bytes = include_bytes!("fixtures/drawings/text-style.xlsx");
+    let book = Spreadsheet::import_xlsx(bytes, LIMIT).unwrap();
+    let before = book.to_json();
+    let views = render(&book, 0);
+    assert_eq!(views.len(), 8);
+    for view in views {
+        assert!(view.svg.is_ok(), "{}: {:?}", view.label, view.svg);
+    }
+    assert_eq!(book.to_json(), before);
+    assert_eq!(book.export_xlsx(LIMIT).unwrap(), bytes);
 }

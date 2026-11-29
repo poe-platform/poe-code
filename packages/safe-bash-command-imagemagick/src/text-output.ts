@@ -7,6 +7,8 @@ import { IntegerTable, type PagedStorage } from "@poe-code/safe-fs/storage";
 import { yieldTurn } from "safe-bash-contracts/yield";
 
 const hex = (value: number) => value.toString(16).toUpperCase().padStart(2, "0");
+export const identifyHistogramColorLimit = 1024;
+
 export function appendEnumerationMetaSamples(line: string, planes: readonly (Uint8Array | Uint16Array)[], offset: number, maximum: number): string {
     if (!planes.length) return line;
     const samples = planes.map(plane => Math.round(plane[offset]! * maximum / (plane instanceof Uint16Array ? 65535 : 255)));
@@ -124,7 +126,7 @@ export function floatingHistogramLine(key: bigint, count: number, hasAlpha: bool
     if (hasAlpha) values.push(String(Number((samples.at(-1)! / 255).toPrecision(6))));
     return `${colorspace === "srgb" ? `  ${count}` : String(count).padStart(14)}: (${samples.map(value => formatSignificantMetric(value * scale, precision)).join(",")}) #${color} ${colorspace}${hasAlpha ? "a" : ""}(${values.join(",")})`;
 }
-async function* storedFloatingHistogram(image: StoredRgbaImage & HueMetadata, storage: PagedStorage, signal: AbortSignal, precision = 6): AsyncGenerator<string> {
+async function* storedFloatingHistogram(image: StoredRgbaImage & HueMetadata, storage: PagedStorage, signal: AbortSignal, precision = 6, maxColors = Infinity): AsyncGenerator<string> {
     const cmyk = image.space === "cmyk", gray = image.space === "b-w" || image.space === "grey16";
     const colorspace = cmyk ? "cmyk" : gray ? image.gamma === 1 && image.magickColorspace !== "Gray" ? "lineargray" : "gray" : image.magickColorspace === "scRGB" ? "scrgb" : image.magickColorspace === "RGB" ? "rgb" : "srgb";
     const highDepth = (image.bitsPerSample ?? (image.depth === "ushort" ? 16 : 8)) > 8;
@@ -132,7 +134,7 @@ async function* storedFloatingHistogram(image: StoredRgbaImage & HueMetadata, st
     // A radix tree over the full tuple uses the existing bounded,
     // spillable integer table. Leaf values are counts; internal values are node IDs.
     const tree = new IntegerTable(storage, 512);
-    let nextNode = 1n;
+    let nextNode = 1n, unique = 0;
     const size = image.width * image.height * 4;
     for (let start = 0; start < size; start += 2048) {
         const length = Math.min(2048, size - start);
@@ -150,7 +152,10 @@ async function* storedFloatingHistogram(image: StoredRgbaImage & HueMetadata, st
             for (let shift = BigInt((levels - 1) * 16); shift >= 0n; shift -= 16n) {
                 const edge = (node << 16n) | ((key >> shift) & 65535n);
                 const value = await tree.get(edge);
-                if (shift === 0n) await tree.set(edge, (value ?? 0n) + 1n);
+                if (shift === 0n) {
+                    if (value === undefined && ++unique > maxColors) return;
+                    await tree.set(edge, (value ?? 0n) + 1n);
+                }
                 else {
                     node = value ?? nextNode++;
                     if (value === undefined) await tree.set(edge, node);
@@ -300,25 +305,25 @@ export async function* storedPixelEnumeration(image: StoredRgbaImage & HueMetada
         }
     }
 }
-export async function* storedHistogram(image: StoredRgbaImage & HueMetadata, storage: PagedStorage, signal: AbortSignal, precision = 6): AsyncGenerator<string> {
+export async function* storedHistogram(image: StoredRgbaImage & HueMetadata, storage: PagedStorage, signal: AbortSignal, precision = 6, maxColors = Infinity): AsyncGenerator<string> {
     if (image.space === "cmyk" || image.space === "b-w" || image.space === "grey16" || image.space === "srgb" && image.storedEvaluateSamples !== undefined && (!image.magickColorspace || (image.magickColorspace === "RGB" || image.magickColorspace === "scRGB"))) {
-        yield* storedFloatingHistogram(image, storage, signal, precision);
+        yield* storedFloatingHistogram(image, storage, signal, precision, maxColors);
         return;
     }
     const hue = ["HCL", "HCLp", "HSI", "HSL", "HSB", "HSV", "HWB", "DisplayP3", "Adobe98", "Jzazbz", "Oklab", "XYZ", "CAT02LMS", "LMS", "xyY", "ProPhoto", "YPbPr", "YCbCr", "Rec601YCbCr", "YCC", "Rec709YCbCr", "Log", "OHTA", "CMY", "YUV", "YIQ", "YDbDr", "Luv", "Oklch", "LCH", "LCHab", "LCHuv", "CIELab"].includes(image.magickColorspace ?? "");
     const counts = new IntegerTable(storage, 512), size = image.width * image.height * 4;
     const sampleOffsets = hue && image.storedHueSamples !== undefined ? new IntegerTable(storage, 128) : undefined;
     let unique = 0;
-    for (let start = 0; start < size; start += 16384) {
+    for (let start = 0; start < size; start += 8192) {
         await yieldTurn(signal);
-        const bytes = await storage.read(image.position + start, Math.min(16384, size - start));
+        const bytes = await storage.read(image.position + start, Math.min(8192, size - start));
         const original = image.storedData16 ? await storage.read(image.storedData16.position + start * 2, bytes.length * 2) : undefined;
         const data16 = original ? new Uint16Array(original.buffer.slice(original.byteOffset, original.byteOffset + original.byteLength)) : undefined;
         for (let offset = 0; offset < bytes.length; offset += 4) {
             const key = (data16 || hue) ? Array.from(data16?.subarray(offset, offset + 4) ?? bytes.subarray(offset, offset + 4), value => BigInt(data16 ? value : value * 257)).reduce((key, value) => (key << 16n) | value, 0n) : BigInt(((bytes[offset]! << 24) | (bytes[offset + 1]! << 16) | (bytes[offset + 2]! << 8) | bytes[offset + 3]!) >>> 0), count = await counts.get(key);
             if (count === undefined) {
                 if (sampleOffsets) await sampleOffsets.set(key, BigInt(start + offset));
-                unique++;
+                if (++unique > maxColors) return;
             }
             await counts.set(key, (count ?? 0n) + 1n);
         }

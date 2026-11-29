@@ -109,7 +109,7 @@ import { parseMagickPoly, polyPixelSteps } from "./poly-kernel.js";
 import { type LookupInterpolation, type ChannelAssignment, clutPixelSteps, haldClutPixelSteps, channelFxPixelSteps, combinePixelSteps, sequenceCanvas, evaluateSequencePixelSteps } from "./sequence-kernel.js";
 import { IntegerTable } from "@poe-code/safe-fs/storage";
 import { withImageInputs, type ImageInputReader } from "./image-input.js";
-import { appendEnumerationMetaSamples, cmykEnumerationLine, srgbDepthEnumerationLine, gray16EnumerationLine, pixelEnumerationLine, histogramLine, hueHistogramPixel, sourceHistogramSamples, floatingHistogramKey, floatingHistogramLine, storedPixelEnumeration, storedHistogram, sparseColorPoints, storedSparseColor, encodeText } from "./text-output.js";
+import { appendEnumerationMetaSamples, cmykEnumerationLine, srgbDepthEnumerationLine, gray16EnumerationLine, pixelEnumerationLine, histogramLine, hueHistogramPixel, sourceHistogramSamples, floatingHistogramKey, floatingHistogramLine, storedPixelEnumeration, storedHistogram, identifyHistogramColorLimit, sparseColorPoints, storedSparseColor, encodeText } from "./text-output.js";
 import { StoredImageStack, magickInput, type MagickFormatContext, type StoredMagickImage } from "./stored-stack.js";
 import { remapColorOrder, remapStoredImage } from "./remap.js";
 import { paintWorkingChunk, paintWorkingPixel } from "./paint-working.js";
@@ -2498,7 +2498,7 @@ function* formatTxtEnumerationSteps(img: RgbaImage, depth = img.bitsPerSample ??
     return lines.join("\n") + "\n";
 }
 
-function* formatHistogramOutputSteps(img: RgbaImage, precision = 6): Generator<void, string, void> {
+function* formatHistogramOutputSteps(img: RgbaImage, precision = 6, maxColors = Infinity): Generator<void, string, void> {
     const source = img.space === "cmyk" || img.space === "b-w" || img.space === "grey16";
     const colorspace = img.space === "cmyk" ? "cmyk" : source ? img.gamma === 1 && img.magickColorspace !== "Gray" ? "lineargray" : "gray" : img.magickColorspace === "scRGB" ? "scrgb" : img.magickColorspace === "RGB" ? "rgb" : "srgb";
     const floating = source || img.space === "srgb" && img.evaluateSamples !== undefined && (!img.magickColorspace || (img.magickColorspace === "RGB" || img.magickColorspace === "scRGB"));
@@ -2513,6 +2513,7 @@ function* formatHistogramOutputSteps(img: RgbaImage, precision = 6): Generator<v
             : ((img.data[i]! << 24) | (img.data[i + 1]! << 16) | (img.data[i + 2]! << 8) | img.data[i + 3]!) >>> 0;
         if (hue && !colors.has(key)) colors.set(key, hueHistogramPixel(Array.from(img.data16?.subarray(i, i + 4) ?? img.data.subarray(i, i + 4), value => img.data16 ? value : value * 257), img.hasAlpha, hue, img.hueSamples ? Array.from(img.hueSamples.subarray(i, i + 4)) : undefined, img.bitsPerSample ?? (img.depth === "ushort" ? 16 : 8), precision));
         counts.set(key, (counts.get(key) ?? 0) + 1);
+        if (counts.size > maxColors) return "";
     }
     const lines: string[] = [];
     const alphaBits = floating ? 64n : 16n;
@@ -9806,7 +9807,7 @@ function* runIdentifyCliSteps(argv: readonly string[], files: Map<string, Uint8A
             }
             else if (verbose) {
                 const stats = inspected?.stats??(yield* computeImageStatsSteps(inlineImage ?? decodeImage(encoded!, inputOptions)));
-                const histogram = inspected?.histogram ?? (yield* formatHistogramOutputSteps(inlineImage ?? decodeImage(encoded!, inputOptions)));
+                const histogram = inspected?.histogram ?? (yield* formatHistogramOutputSteps(inlineImage ?? decodeImage(encoded!, inputOptions), precision, identifyHistogramColorLimit));
                 const colors = histogram.trim() ? histogram.trimEnd().split("\n").length : 0;
                 outParts.push(`Image: ${inPath}\n` +
                     `  Format: ${meta.format.toUpperCase()}\n` +
@@ -9819,7 +9820,7 @@ function* runIdentifyCliSteps(argv: readonly string[], files: Map<string, Uint8A
                     `  Alpha: ${meta.hasAlpha ? "True" : "False"}\n` +
                     `  Filesize: ${size}B\n` +
                     `  Entropy: ${stats.entropy.toFixed(4)}\n` +
-                    `  Colors: ${colors}\n  Histogram:\n${histogram}`);
+                    (histogram ? `  Colors: ${colors}\n  Histogram:\n${histogram}` : ""));
                 if (inspected?.statistics !== undefined) outParts.push(inspected.statistics);
                 else {
                     const image = inlineImage ?? decodeImage(encoded!, inputOptions), steps = identifyStatisticsSteps(image, precision);

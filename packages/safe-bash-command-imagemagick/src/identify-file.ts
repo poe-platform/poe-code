@@ -1,6 +1,6 @@
 import type { rawRasterInput } from "./raw-rgb.js";
 import { decodeMagickImage as decodeImage } from "./image-raster.js";
-import { storedHistogram } from "./text-output.js";
+import { storedHistogram, identifyHistogramColorLimit } from "./text-output.js";
 import { identifyStoredStatistics } from "./identify-statistics.js";
 import { identifyStoredHull } from "./identify-hull.js";
 import { identifyStoredMoments } from "./identify-moments.js";
@@ -90,7 +90,7 @@ export async function withIdentifyFiles<T>(input: IdentifyFileInput, stdinBytes:
                                 let histogram: string | undefined;
                                 if (image) {
                                     histogram = "";
-                                    for await (const line of storedHistogram(image, storage, signal)) histogram += line;
+                                    for await (const line of storedHistogram(image, storage, signal, statisticsPrecision ?? 6, identifyHistogramColorLimit)) histogram += line;
                                 }
                                 const hull = image && hullPrecision !== undefined ? await identifyStoredHull(image, storage, hullPrecision, signal) : undefined;
                                 const moments = image && momentsPrecision !== undefined ? await identifyStoredMoments(image, storage, momentsPrecision, signal) : undefined;

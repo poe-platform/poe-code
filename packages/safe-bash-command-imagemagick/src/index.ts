@@ -2171,7 +2171,19 @@ function* formatMagickPropertyStringSteps<Step=never>(
         else if (context.analysis) warnUnknownMagickProperty(token, context.analysis);
       } else if (key.startsWith("exif:")) {
         exifProperties ??= meta.exif ? readExifTextProperties(meta.exif) : (meta as MagickImage)[magickInput]?.exifTextProperties ?? {};
-        const value = exifProperties[key];
+        if (["*", "?", "["].some(character => key.includes(character))) {
+          const entries = new Map(Object.entries(exifProperties));
+          for (const [name, value] of Object.entries(meta.properties ?? {})) {
+            const existing = [...entries.keys()].find(tag => tag.toLowerCase() === name.toLowerCase());
+            entries.set(existing ?? name, value);
+          }
+          for (const name of [...entries.keys()].sort()) {
+            if (yield* matchesMagickGlob(key, name.toLowerCase())) parts.push(`${name}=${entries.get(name)}\n`);
+          }
+          continue;
+        }
+        const name = Object.keys(exifProperties).find(name => name.toLowerCase() === key);
+        const value = name === undefined ? undefined : exifProperties[name];
         if (value !== undefined) parts.push(value);
         else if (context.analysis) warnUnknownMagickProperty(token, context.analysis);
       } else if (key === "convex-hull" || key === "minimum-bounding-box" || key.startsWith("minimum-bounding-box:")) {

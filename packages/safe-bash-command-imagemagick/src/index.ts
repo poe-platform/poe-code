@@ -2131,7 +2131,7 @@ function* formatMagickPropertyStringSteps<Step=never>(
       // safe for display, but would lose the low bits needed by the GIF coder.
       parts.push(count < 0 ? Number(BigInt.asUintN(64, BigInt(Math.floor(count)))).toExponential(16) : String(Math.round(count)));
     } else if (token === "%D") {
-      const disposal = (meta as RgbaImage).disposal;
+      const disposal = resolvePixels ? Number(yield* resolvePixels("disposal")) : ((meta as RgbaImage).disposal ?? (img ??= getImage()).disposal);
       parts.push(["Undefined", "None", "Background", "Previous"][(typeof disposal === "number" ? disposal : disposal?.[context.sceneIdx ?? 0]) ?? 0] ?? "Undefined");
     } else if (token === "%k" || token === "%[k]" || token.toLowerCase() === "%[colors]") {
       if (resolvePixels) {
@@ -2412,6 +2412,10 @@ async function formatRetainedIdentify(format:string,metadata:ImageMetadata,conte
    let delay = 0;
    yield { async run() { const scene = (metadata as MagickImage)[magickInput]?.sceneIdx ?? context.sceneIdx ?? 0; delay = await raster!.image.storedDelay?.at(scene, signal ? { signal } : undefined) ?? raster!.image.delay?.[scene] ?? 0; } };
    return String(delay);
+  }
+  if(property === "disposal") {
+   const disposal = raster!.image.disposal;
+   return String((typeof disposal === "number" ? disposal : disposal?.[context.sceneIdx ?? 0]) ?? 0);
   }
   const load = loadIdentifyPixels.bind(undefined, raster!, signal);
   if(property === "trim-geometry" || property === "bounding-box") {

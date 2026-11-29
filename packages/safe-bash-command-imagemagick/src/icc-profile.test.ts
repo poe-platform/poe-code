@@ -14,12 +14,13 @@ const inputs = {
 for (const mode of ["buffered", "retained", "command"]) {
   for (const input of Object.values(inputs)) {
     for (const extension of ["png", "jpg"]) {
-      it.each([false, true])(`preserves ICC unless stripped (%s), ${mode}, ${input[0]}, ${extension}`, async strip => {
+      it.each(["keep", "strip", "thumbnail"])(`preserves ICC unless stripped (%s), ${mode}, ${input[0]}, ${extension}`, async operation => {
+        const strip = operation === "strip";
         const fs = new MemoryFileSystem();
         await fs.writeFile("/input", input);
         const files = new Map([["/input", new Uint8Array(input)]]);
         const outputPath = `/output.${extension}`;
-        const args = ["/input", ...(strip ? ["-strip"] : []), outputPath];
+        const args = ["/input", ...(strip ? ["-strip"] : operation === "thumbnail" ? ["-thumbnail", "50%"] : []), outputPath];
         if (mode === "command") {
           const result = await createMagickCommand().execute({
             command: "magick", args: createCommandArguments(args).args,

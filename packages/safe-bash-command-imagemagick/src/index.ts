@@ -6603,7 +6603,7 @@ function* resizeMaskedMagickImageSteps(img: RgbaImage, width: number, height: nu
 
 function* applyMagickResizeSteps(img: RgbaImage, geomStr: string, kernel: ResizeKernel | undefined, thumbnail = false, sample = false, scale = false, settings?: ResizeFilterSettings, sampleOffset?: { x: number; y: number }, preserveSamples = false, thumbnailPages?: number, channels?: readonly boolean[]): Generator<void, RgbaImage, void> {
     if (thumbnail) {
-        const { virtualCanvas: ignoredCanvas, xmp: ignoredXmp, ...reset } = img;
+        const { virtualCanvas: ignoredCanvas, xmp: ignoredXmp, ...reset } = applyMagickProfile(img, "exif");
         img = { ...reset, bitsPerSample: 8, virtualCanvas: { width: 0, height: 0, x: 0, y: 0 }, properties: updateMagickProperty(thumbnailProperties(reset, thumbnailPages), "comment") };
     }
     // Resize clones the native image and detaches its source blob, even at the same size.
@@ -6677,7 +6677,7 @@ async function resizeMaskedStoredMagickImage(image: StoredRgbaImage, backend: Pi
 
 async function resizeStoredMagickImage(image: StoredRgbaImage, backend: Pick<CompareFileSession, "storage">, options: ReturnType<typeof magickResizeOptions>, signal: AbortSignal, thumbnail = false, sample = false, scale = false, settings?: ResizeFilterSettings, sampleOffset?: { x: number; y: number }, preserveSamples = false, thumbnailPages?: number, channels?: readonly boolean[]): Promise<StoredRgbaImage> {
     if (thumbnail) {
-        const { virtualCanvas: ignoredCanvas, xmp: ignoredXmp, ...reset } = image;
+        const { virtualCanvas: ignoredCanvas, xmp: ignoredXmp, ...reset } = applyMagickProfile(image, "exif");
         image = { ...reset, bitsPerSample: 8, virtualCanvas: { width: 0, height: 0, x: 0, y: 0 }, properties: updateMagickProperty(thumbnailProperties(reset, thumbnailPages), "comment") };
     }
     image = { ...image, [magickInput]: { ...image[magickInput], blobSize: 0 } };

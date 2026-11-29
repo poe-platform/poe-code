@@ -38,8 +38,8 @@ it.each([
   const glyphs = document.getPage(0).evaluateDisplayList().glyphs;
   expect(glyphs.map(glyph => glyph.unicode).join("")).toBe(expected);
   if (mode === "name") expect(glyphs[4]!.unicode.codePointAt(0)).toBe(0x2019);
-  // An empty glyph still advances the cursor, so logical extraction retains its gap.
-  expect(document.extractText()).toBe(mode === "notdef" ? "team s “text”" : expected);
+  // An empty glyph still advances the cursor, so raw extraction retains its gap.
+  expect(document.extractText("raw")).toBe(mode === "notdef" ? "team s “text”" : expected);
 
   const fs = createMemoryFileSystem();
   await fs.mkdir("/scratch");

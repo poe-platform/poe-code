@@ -22,7 +22,8 @@ it.each(["Type1", "TrueType", "Type3"])("keeps %s codes single-byte with a two-b
   const glyphs = loaded.getPage(0).evaluateDisplayList().glyphs;
   expect(glyphs.map(g => g.unicode)).toEqual(["fi", " ", "😀"]);
   expect(glyphs.map(g => g.matrix[4])).toEqual([10, 16, 27]);
-  expect(loaded.extractText()).toBe("fi 😀");
+  // Test character decoding independently of logical column-gap detection.
+  expect(loaded.extractText("raw")).toBe("fi 😀");
 });
 
 it("retains PDF.js issue17069's original Test doc text and glyph positions", () => {

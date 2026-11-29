@@ -26,17 +26,6 @@ function resolveLimits(options: PdfseparateCommandsOptions): PdfseparateLimits {
   return limits;
 }
 
-function copyDocumentMetadata(srcDoc: PdfDocument, dstDoc: PdfDocument): void {
-  const meta = srcDoc.getMetadata();
-  if (meta.title) dstDoc.setTitle(meta.title);
-  if (meta.author) dstDoc.setAuthor(meta.author);
-  if (meta.subject) dstDoc.setSubject(meta.subject);
-  if (meta.keywords) dstDoc.setKeywords(meta.keywords);
-  if (meta.creator) dstDoc.setCreator(meta.creator);
-  if (meta.producer) dstDoc.setProducer(meta.producer);
-}
-
-
 function* runPdfseparateCliSteps(argv: readonly string[], files: Map<string, Uint8Array>, signal?: AbortSignal, options: PdfseparateCommandsOptions = {}): Generator<void, {
     exitCode: number;
     stdout: string;
@@ -86,8 +75,7 @@ function* runPdfseparateCliSteps(argv: readonly string[], files: Map<string, Uin
     for (let p = firstPage; p <= endPage; p++) {
         yield;
         const singleDoc = PdfDocument.create();
-        copyDocumentMetadata(srcDoc, singleDoc);
-        yield* singleDoc.copyPagesFromSteps(srcDoc, [p - 1]);
+        yield* singleDoc.copyPagesFromSteps(srcDoc, [p - 1], { preserveInfo: true });
         const outPath = spec.format(p);
         const bytes = yield* singleDoc.saveSteps({ encrypt: srcDoc.cos.encryption ? { encryption: srcDoc.cos.encryption } : undefined });
     outputBytes += bytes.byteLength;

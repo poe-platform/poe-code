@@ -244,6 +244,8 @@ export class PdfDocument {
     pageMap?: Map<number, PdfCosRef>;
     /** Copy the source navigation and attachment graph without selecting pages. */
     copyCatalog?: boolean;
+    /** Preserve the complete source Info dictionary, including indirect values. */
+    preserveInfo?: boolean;
   } = {}): Generator<void, PdfPage[], void> {
     function* cloneItems(items: readonly PdfCosNode[]): Generator<void, PdfCosNode[], void> {
       const result: PdfCosNode[] = [];
@@ -321,6 +323,14 @@ export class PdfDocument {
       }
       return node;
     }.bind(this);
+
+    if (options.preserveInfo) {
+      const info = sourceDoc.cos.resolveDict(sourceDoc.cos.infoRef);
+      if (info) {
+        this.ensureInfoDict();
+        this.cos.setObject(this.cos.infoRef!.objectNumber, yield* cloneNode(info), 0);
+      } else this.cos.infoRef = undefined;
+    }
 
     if (options.copyCatalog) {
       const source = sourceDoc.cos.resolveDict(sourceDoc.cos.rootRef)!;

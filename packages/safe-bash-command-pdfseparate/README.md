@@ -1,6 +1,6 @@
 # pdfseparate
 
-Split a PDF into one file per page, or extract a selected page range. For encrypted PDFs that open without a password, each output retains the original encryption, owner password, and permission restrictions.
+Split a PDF into one file per page, or extract a selected page range. Each output preserves the source document information, including creation and modification dates, custom fields, and the original Producer when present. For encrypted PDFs that open without a password, each output retains the original encryption, owner password, and permission restrictions.
 
 Available through `@poe-platform/safe-bash/commands/pdfseparate`:
 

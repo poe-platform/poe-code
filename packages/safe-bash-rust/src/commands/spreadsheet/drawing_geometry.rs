@@ -1,6 +1,6 @@
 //! Sparse worksheet coordinates shared by chart rendering and placement.
 use super::{DrawingAnchor, DrawingMarker, pay};
-use crate::commands::spreadsheet::{Axis, Sheet, Spreadsheet};
+use crate::commands::spreadsheet::{Axis, Spreadsheet};
 use std::collections::{BTreeMap, BTreeSet};
 
 fn emu(value: f64, scale: f64) -> Result<i128, String> {
@@ -92,31 +92,24 @@ impl Positions {
         ))
     }
 }
-pub(super) struct Coordinates {
+/// Sparse visible worksheet coordinates, reusable across chart panes and placement.
+pub struct DrawingCoordinates {
     columns: Positions,
     rows: Positions,
 }
-impl Coordinates {
-    pub(super) fn new(
-        sheet: &Sheet<String>,
+impl DrawingCoordinates {
+    /// Axis sizes and defaults are points; returned bounds and placements use CSS pixels.
+    /// Effective display sizes may differ from stored sizes without editing the workbook.
+    pub fn new(
+        columns: &BTreeMap<usize, Axis>,
+        rows: &BTreeMap<usize, Axis>,
+        defaults: [f64; 2],
         filtered: &BTreeSet<usize>,
         work: &mut usize,
     ) -> Result<Self, String> {
         Ok(Self {
-            columns: Positions::new(
-                &sheet.columns,
-                &BTreeSet::new(),
-                sheet.default_column_width.unwrap_or(48.),
-                16_384,
-                work,
-            )?,
-            rows: Positions::new(
-                &sheet.rows,
-                filtered,
-                sheet.default_row_height.unwrap_or(12.75),
-                1_048_576,
-                work,
-            )?,
+            columns: Positions::new(columns, &BTreeSet::new(), defaults[0], 16_384, work)?,
+            rows: Positions::new(rows, filtered, defaults[1], 1_048_576, work)?,
         })
     }
     fn point(&self, marker: DrawingMarker) -> Result<[i128; 2], String> {
@@ -125,7 +118,7 @@ impl Coordinates {
             self.rows.position(marker.row, marker.row_offset)?,
         ])
     }
-    pub(super) fn bounds(&self, anchor: &DrawingAnchor) -> Result<[f64; 4], String> {
+    pub fn bounds(&self, anchor: &DrawingAnchor) -> Result<[f64; 4], String> {
         let values = match *anchor {
             DrawingAnchor::TwoCell { from, to } => {
                 let [x, y] = self.point(from)?;
@@ -173,40 +166,13 @@ impl Coordinates {
         })
     }
 }
-impl Spreadsheet {
-    /// CSS-pixel rectangles for a batch of anchors, with filtered and manually
-    /// hidden axes collapsed exactly as in `render_charts`. Does not recalculate.
-    pub fn chart_bounds(
+impl DrawingCoordinates {
+    /// Place an anchor in this display layout while retaining its placement mode.
+    pub fn anchor_at(
         &self,
-        sheet: usize,
-        positions: &[DrawingAnchor],
-        limit: usize,
-    ) -> Result<Vec<[f64; 4]>, String> {
-        let source = self.sheets.get(sheet).ok_or("Unknown chart worksheet")?;
-        let mut work = limit;
-        let filter_budget = work / 8;
-        pay(&mut work, filter_budget)?;
-        let filtered = self.filtered_rows(sheet, filter_budget)?;
-        let coordinates = Coordinates::new(source, &filtered, &mut work)?;
-        positions
-            .iter()
-            .map(|anchor| {
-                pay(&mut work, 128)?;
-                coordinates.bounds(anchor)
-            })
-            .collect()
-    }
-    /// Place an existing anchor at a visible worksheet rectangle. Retains its
-    /// placement mode and unchanged hidden-axis markers; does not change the
-    /// workbook. Use `set_anchors` to apply the result to an independent drawing.
-    pub fn chart_anchor_at(
-        &self,
-        sheet: usize,
         original: &DrawingAnchor,
         bounds: [f64; 4],
-        limit: usize,
     ) -> Result<DrawingAnchor, String> {
-        let source = self.sheets.get(sheet).ok_or("Unknown chart worksheet")?;
         if bounds.iter().any(|v| !v.is_finite() || *v < 0.) || bounds[2] <= 0. || bounds[3] <= 0. {
             return Err("Chart position and size must be finite, with a positive size".into());
         }
@@ -215,21 +181,16 @@ impl Spreadsheet {
         if width == 0 || height == 0 {
             return Err("Chart size is too small".into());
         }
-        let mut work = limit;
-        let filter_budget = work / 8;
-        pay(&mut work, filter_budget)?;
-        let filtered = self.filtered_rows(sheet, filter_budget)?;
-        let coordinates = Coordinates::new(source, &filtered, &mut work)?;
-        if coordinates.bounds(original)? == bounds {
+        if self.bounds(original)? == bounds {
             return Ok(original.clone());
         }
         Ok(match *original {
             DrawingAnchor::TwoCell { from, to } => DrawingAnchor::TwoCell {
-                from: coordinates.marker_at(from, [x, y])?,
-                to: coordinates.marker_at(to, [x + width, y + height])?,
+                from: self.marker_at(from, [x, y])?,
+                to: self.marker_at(to, [x + width, y + height])?,
             },
             DrawingAnchor::OneCell { from, .. } => DrawingAnchor::OneCell {
-                from: coordinates.marker_at(from, [x, y])?,
+                from: self.marker_at(from, [x, y])?,
                 width: width as i64,
                 height: height as i64,
             },
@@ -240,5 +201,61 @@ impl Spreadsheet {
                 height: height as i64,
             },
         })
+    }
+}
+
+impl Spreadsheet {
+    pub(super) fn drawing_coordinates(
+        &self,
+        sheet: usize,
+        work: &mut usize,
+    ) -> Result<DrawingCoordinates, String> {
+        let source = self.sheets.get(sheet).ok_or("Unknown chart worksheet")?;
+        let filter_budget = *work / 8;
+        pay(work, filter_budget)?;
+        let filtered = self.filtered_rows(sheet, filter_budget)?;
+        DrawingCoordinates::new(
+            &source.columns,
+            &source.rows,
+            [
+                source.default_column_width.unwrap_or(48.),
+                source.default_row_height.unwrap_or(12.75),
+            ],
+            &filtered,
+            work,
+        )
+    }
+
+    /// CSS-pixel rectangles for a batch of anchors using stored worksheet sizes.
+    /// Filtered and manually hidden axes collapse as in `render_charts`.
+    pub fn chart_bounds(
+        &self,
+        sheet: usize,
+        positions: &[DrawingAnchor],
+        limit: usize,
+    ) -> Result<Vec<[f64; 4]>, String> {
+        let mut work = limit;
+        let coordinates = self.drawing_coordinates(sheet, &mut work)?;
+        positions
+            .iter()
+            .map(|anchor| {
+                pay(&mut work, 128)?;
+                coordinates.bounds(anchor)
+            })
+            .collect()
+    }
+
+    /// Place an existing anchor using stored worksheet sizes. Retains its mode
+    /// and unchanged hidden-axis markers without changing the workbook.
+    pub fn chart_anchor_at(
+        &self,
+        sheet: usize,
+        original: &DrawingAnchor,
+        bounds: [f64; 4],
+        limit: usize,
+    ) -> Result<DrawingAnchor, String> {
+        let mut work = limit;
+        let coordinates = self.drawing_coordinates(sheet, &mut work)?;
+        coordinates.anchor_at(original, bounds)
     }
 }

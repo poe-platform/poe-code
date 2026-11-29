@@ -1,6 +1,5 @@
 //! Bounded, self-contained SVG views of the preserved workbook chart parts.
 //! Authored XML is parsed as data; no authored SVG, script or URL is emitted.
-use super::geometry::Coordinates;
 use super::*;
 #[path = "drawing_render_svg.rs"]
 mod svg;
@@ -41,27 +40,45 @@ impl Spreadsheet {
         )
     }
 
-    /// Render intersecting charts using current calculated values. The source
-    /// workbook is unchanged. The area and returned bounds are CSS pixels.
+    /// Render intersecting charts using stored worksheet sizes and live values.
     pub fn render_charts(
         &self,
         sheet: usize,
         area: [f64; 4],
         limit: usize,
     ) -> Result<Vec<RenderedChart>, String> {
-        let source = self.sheets.get(sheet).ok_or("Unknown chart worksheet")?;
+        self.sheets.get(sheet).ok_or("Unknown chart worksheet")?;
         if area.iter().any(|n| !n.is_finite()) || area[2] <= 0. || area[3] <= 0. {
             return Err("Invalid chart viewport".into());
         }
-        let Some(drawing) = self.options.drawings.get(&sheet) else {
+        if !self.options.drawings.contains_key(&sheet) {
+            return Ok(Vec::new());
+        }
+        let mut work = limit;
+        let coordinates = self.drawing_coordinates(sheet, &mut work)?;
+        coordinates.render_charts(self, sheet, area, work)
+    }
+}
+
+impl DrawingCoordinates {
+    /// Render intersecting charts using current calculated values. The source
+    /// workbook is unchanged. The area and returned bounds are CSS pixels.
+    pub fn render_charts(
+        &self,
+        book: &Spreadsheet,
+        sheet: usize,
+        area: [f64; 4],
+        limit: usize,
+    ) -> Result<Vec<RenderedChart>, String> {
+        let source = book.sheets.get(sheet).ok_or("Unknown chart worksheet")?;
+        if area.iter().any(|n| !n.is_finite()) || area[2] <= 0. || area[3] <= 0. {
+            return Err("Invalid chart viewport".into());
+        }
+        let Some(drawing) = book.options.drawings.get(&sheet) else {
             return Ok(Vec::new());
         };
         let mut work = limit;
-        let filter_budget = work / 8;
-        pay(&mut work, filter_budget)?;
-        let filtered = self.filtered_rows(sheet, filter_budget)?;
         let positions = drawing.anchors(source, &mut work)?;
-        let coordinates = Coordinates::new(source, &filtered, &mut work)?;
         let nodes = parse(&drawing.xml, &mut work)?;
         let root = root(&nodes)?;
         let anchors = root.children.iter().filter_map(|n| match n {
@@ -71,7 +88,7 @@ impl Spreadsheet {
         let query_budget = work / 4 / positions.len().max(1);
         let mut views = Vec::new();
         for (index, (anchor, position)) in anchors.zip(positions).enumerate() {
-            let bounds = coordinates.bounds(&position)?;
+            let bounds = self.bounds(&position)?;
             let [x, y, width, height] = bounds;
             if width <= 0.
                 || height <= 0.
@@ -90,12 +107,12 @@ impl Spreadsheet {
                 relationship_attribute(chart, &[root, anchor, frame, graphic, data, chart])
                     .ok_or("Missing chart relationship")?;
             let xml = drawing.charts.get(id).ok_or("Missing chart definition")?;
-            let nodes = self.chart_nodes(sheet, xml, true, query_budget, &mut work)?;
+            let nodes = book.chart_nodes(sheet, xml, true, query_budget, &mut work)?;
             let identifier = format!("chart-{sheet}-{index}");
             let svg = svg::render(
                 &nodes,
-                self.options.theme.as_deref(),
-                self.options.date1904,
+                book.options.theme.as_deref(),
+                book.options.date1904,
                 [width, height],
                 &identifier,
                 &mut work,

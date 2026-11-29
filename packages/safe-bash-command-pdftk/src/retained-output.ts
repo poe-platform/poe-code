@@ -46,7 +46,7 @@ export async function* retainedOutput(source: PdfRetainedDocument, storage: Stor
     plaintext = await PdfFileSource.fromStream(storage.fs, storage.directory, chunks, { signal });
     const allow = options.allowPermissions, all = allow.has("allfeatures");
     yield* encryptRetainedPdfChunks(plaintext, storage, { userPassword: options.userPassword ?? "", ownerPassword: options.ownerPassword ?? options.userPassword ?? "owner", revision: 6, signal,
-      ...(allow.size ? { permissions: { print: all || allow.has("printing") || allow.has("degradedprinting"), modify: all || allow.has("modifycontents"), copy: all || allow.has("copycontents"), addNotes: all || allow.has("modifyannotations"), fillForms: all || allow.has("fillin") || allow.has("modifyannotations"), extractAccessibility: all || allow.has("screenreaders"), assemble: all || allow.has("assembly") || allow.has("modifycontents"), printHighRes: all || allow.has("printing") } } : {}) });
+      permissions: { print: all || allow.has("printing") || allow.has("degradedprinting"), modify: all || allow.has("modifycontents"), copy: all || allow.has("copycontents"), addNotes: all || allow.has("modifyannotations"), fillForms: all || allow.has("fillin") || allow.has("modifyannotations"), extractAccessibility: all || allow.has("screenreaders"), assemble: all || allow.has("assembly") || allow.has("modifycontents"), printHighRes: all || allow.has("printing") } });
   } catch (error) { failed = true; throw error; }
   finally {
     const results = await Promise.allSettled([document?.close(), plaintext?.close(), store.close(), edited?.close()]);

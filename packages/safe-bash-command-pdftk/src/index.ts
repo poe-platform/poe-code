@@ -1672,7 +1672,6 @@ function* runPdftkCliSteps(argv: readonly string[], files: Map<string, Uint8Arra
             });
         }
     }
-    const hasAllow = allowPermissions.size > 0;
     const allAllowed = allowPermissions.has("allfeatures");
     const savedBytes = resultDoc.save(userPassword || ownerPassword
         ? {
@@ -1680,20 +1679,16 @@ function* runPdftkCliSteps(argv: readonly string[], files: Map<string, Uint8Arra
                 userPassword: userPassword ?? "",
                 ownerPassword: ownerPassword ?? userPassword ?? "owner",
                 revision: 6,
-                ...(hasAllow
-                    ? {
-                        permissions: {
-                            print: allAllowed || allowPermissions.has("printing") || allowPermissions.has("degradedprinting"),
-                            modify: allAllowed || allowPermissions.has("modifycontents"),
-                            copy: allAllowed || allowPermissions.has("copycontents"),
-                            addNotes: allAllowed || allowPermissions.has("modifyannotations"),
-                            fillForms: allAllowed || allowPermissions.has("fillin") || allowPermissions.has("modifyannotations"),
-                            extractAccessibility: allAllowed || allowPermissions.has("screenreaders"),
-                            assemble: allAllowed || allowPermissions.has("assembly") || allowPermissions.has("modifycontents"),
-                            printHighRes: allAllowed || allowPermissions.has("printing")
-                        }
-                    }
-                    : {})
+                permissions: {
+                    print: allAllowed || allowPermissions.has("printing") || allowPermissions.has("degradedprinting"),
+                    modify: allAllowed || allowPermissions.has("modifycontents"),
+                    copy: allAllowed || allowPermissions.has("copycontents"),
+                    addNotes: allAllowed || allowPermissions.has("modifyannotations"),
+                    fillForms: allAllowed || allowPermissions.has("fillin") || allowPermissions.has("modifyannotations"),
+                    extractAccessibility: allAllowed || allowPermissions.has("screenreaders"),
+                    assemble: allAllowed || allowPermissions.has("assembly") || allowPermissions.has("modifycontents"),
+                    printHighRes: allAllowed || allowPermissions.has("printing")
+                }
             }
         }
         : {});

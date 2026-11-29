@@ -56,6 +56,8 @@ export type PdfRetainedPageIndices = number | Iterable<number> | AsyncIterable<n
 export interface PdfRetainedPageSelection {
   readonly document: PdfRetainedDocument;
   readonly indices: PdfRetainedPageIndices;
+  /** Resolve source pages to zero-based output positions across selection batches. */
+  readonly pageDestination?: (index: number) => number | undefined | Promise<number | undefined>;
   /** Caller-owned membership for resource materialization across batches of
    * the same logical source. Keep the backing alive while copying. */
   readonly resourceState?: {
@@ -91,7 +93,7 @@ export async function createRetainedPageCopy(input: PdfRetainedDocument | Iterab
   const attachments = options.includeAttachments ? new PdfMergeAttachments(storage, signal) : undefined;
   const labels = options.includePageLabels ? new PdfMergeLabels(storage, signal, maximumDepth) : undefined;
   const outlines = options.includeOutlines ? new PdfMergeOutlines(storage, signal, maximumDepth) : undefined;
-  const pageReferences = outlines ? new IntegerTable(lists, 64) : undefined;
+  const pageReferences = new IntegerTable(lists, 64);
   const catalog = cosDict({ Type: cosName("Catalog"), Pages: cosRef(2) });
   type ReferenceList = { first: number; last: number; count: number };
   const pages: ReferenceList = { first: 0, last: 0, count: 0 }, formFields: ReferenceList = { first: 0, last: 0, count: 0 };
@@ -162,9 +164,10 @@ export async function createRetainedPageCopy(input: PdfRetainedDocument | Iterab
       position = view.getFloat64(0); yield cosRef(view.getFloat64(8));
     }
   }
-  async function append(document: PdfRetainedDocument, pageIndices: PdfRetainedPageIndices, resourceState?: PdfRetainedPageSelection["resourceState"]) {
+  async function append(document: PdfRetainedDocument, pageIndices: PdfRetainedPageIndices, resourceState?: PdfRetainedPageSelection["resourceState"], pageDestination?: PdfRetainedPageSelection["pageDestination"]) {
     const backing = new PagedStorage({ fs: storage.fs, cwd: storage.directory, env: {}, signal }, 4);
     const sourcePages = new PdfMutableObjectStore(storage, { maxRecursionDepth: maximumDepth, signal });
+    const sourcePageIndices = new IntegerTable(backing, 64);
     const memo = new IntegerTable(backing, 64), wanted = new IntegerTable(backing, 64), sourceReferences = new IntegerTable(backing, 64);
     let firstSelection = 0, lastSelection = 0, sourceFailed = false;
     async function* selections() {
@@ -185,7 +188,19 @@ export async function createRetainedPageCopy(input: PdfRetainedDocument | Iterab
       await checkpoint(depth);
       if (node.kind === "ref") {
         const found = await memo.get(BigInt(node.objectNumber));
-        if (found !== undefined) return found === 0n ? { kind: "null" } : cosRef(Number(found));
+        if (found !== undefined) {
+          if (found !== 0n) return cosRef(Number(found));
+          const sourceIndex = await sourcePageIndices.get(BigInt(node.objectNumber));
+          const destination = sourceIndex === undefined ? undefined : await pageDestination?.(Number(sourceIndex));
+          if (destination === undefined) return { kind: "null" };
+          if (!Number.isSafeInteger(destination) || destination < 0 || destination >= maxPages) throw new RangeError("Invalid PDF page destination");
+          let reference = await pageReferences.get(BigInt(destination));
+          if (reference === undefined) {
+            reference = BigInt((await store.allocate()).objectNumber);
+            await pageReferences.set(BigInt(destination), reference);
+          }
+          return cosRef(Number(reference));
+        }
         const entry = await document.crossReference.index.get(node.objectNumber, signal);
         const original = entry && entry.type !== "free" ? await document.objects.get(node.objectNumber, entry.generationNumber ?? 0) : undefined;
         if (!original) return cosRef(0);
@@ -236,14 +251,21 @@ export async function createRetainedPageCopy(input: PdfRetainedDocument | Iterab
         await checkpoint();
         if (!Number.isSafeInteger(index) || index < 0 || index === Number.MAX_SAFE_INTEGER) throw new RangeError("Invalid PDF page index");
         if (pageCount >= maxPages) throw new PdfError("E_LIMIT", "PDF copied page limit exceeded");
-        const ref = await store.allocate(); await wanted.set(BigInt(index), 1n);
+        const reserved = await pageReferences.get(BigInt(pageCount));
+        const ref = reserved === undefined ? await store.allocate() : cosRef(Number(reserved));
+        await pageReferences.set(BigInt(pageCount), BigInt(ref.objectNumber));
+        await wanted.set(BigInt(index), 1n);
         const position = backing.allocate(24), bytes = new Uint8Array(24), view = new DataView(bytes.buffer);
         view.setFloat64(8, index); view.setFloat64(16, ref.objectNumber); await backing.write(position, bytes);
         if (lastSelection) { const link = new Uint8Array(8); new DataView(link.buffer).setFloat64(0, position); await backing.write(lastSelection, link); }
         firstSelection ||= position; lastSelection = position; pageCount++;
       }
       for await (const page of document.pages()) {
-        await checkpoint(); if (page.reference) await memo.set(BigInt(page.reference.objectNumber), 0n);
+        await checkpoint();
+        if (page.reference) {
+          await memo.set(BigInt(page.reference.objectNumber), 0n);
+          if (pageDestination) await sourcePageIndices.set(BigInt(page.reference.objectNumber), BigInt(page.index));
+        }
         if (await wanted.get(BigInt(page.index)) !== undefined) {
           await sourcePages.set({ objectNumber: page.index + 1, generationNumber: 0, value: page.dict });
           await sourceReferences.set(BigInt(page.index), BigInt(page.reference?.objectNumber ?? 0));
@@ -392,7 +414,7 @@ export async function createRetainedPageCopy(input: PdfRetainedDocument | Iterab
     await store.allocate(catalog); await store.allocate(cosDict({ Type: cosName("Pages"), Count: cosNumber(0), Kids: cosArray([]) }));
     await store.allocate(options.metadata === null ? cosDict({}) : information(options.metadata));
     if (options.metadata !== null && options.metadataSource) await saveInformation(options.metadataSource);
-    for await (const source of sources) { await checkpoint(); await attachments?.append(source.document); await labels?.append(source.document, pageCount); await outlines?.append(source.document, pageCount); await append(source.document, source.indices, source.resourceState); }
+    for await (const source of sources) { await checkpoint(); await attachments?.append(source.document); await labels?.append(source.document, pageCount); await outlines?.append(source.document, pageCount); await append(source.document, source.indices, source.resourceState, source.pageDestination); }
     await outlines?.finish(store, catalog, pageCount, async index => cosRef(Number(await pageReferences!.get(BigInt(index)))));
     const attachmentNames = await attachments?.finish(store, catalog);
     const pageLabels = await labels?.finish(store, catalog);

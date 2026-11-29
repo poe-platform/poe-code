@@ -14,6 +14,7 @@ export async function assembleRetainedPdftk(primary: PdfRetainedDocument, storag
   const titles = new PdfTextStore(storage, { signal });
   const names = new PdfNameIndex(storage, Infinity, signal);
   const states = new Map<Input, { bookmarks: IntegerTable; resources: IntegerTable }>();
+  const destinations = new Map<Input, IntegerTable>();
   const used = new Set<Input>(), rangeHandles = new Map([...handles].map(([handle, input]) => [handle, { pageCount: counts.get(input)! }]));
   let current: PdfRetainedDocument | undefined, currentInput: Input | undefined, copy: Awaited<ReturnType<typeof createRetainedPageCopy>> | undefined, edited: Awaited<ReturnType<typeof editRetainedDocument>> | undefined;
   let work = 0, attachmentCount = 0, failed = false;
@@ -52,7 +53,7 @@ export async function assembleRetainedPdftk(primary: PdfRetainedDocument, storag
       await checkpoint(); ordinal++;
       const input = handles.get(selection.handle) ?? options.inputs[0]!, source = await document(input), record = await state(input, source);
       used.add(input);
-      yield { document: source, indices: [selection.pageNumber - 1], resourceState: { has: async (index: number) => Boolean(await record.resources.get(BigInt(index))), add: async (index: number) => { await record.resources.set(BigInt(index), 1n); } } };
+      yield { document: source, indices: [selection.pageNumber - 1], pageDestination: async (index: number) => { const position = await destinations.get(input)?.get(BigInt(index)); return position === undefined ? undefined : Number(position); }, resourceState: { has: async (index: number) => Boolean(await record.resources.get(BigInt(index))), add: async (index: number) => { await record.resources.set(BigInt(index), 1n); } } };
       if (selection.rotation) await rotations.allocate(cosArray([cosNumber(pageIndex), cosNumber(selection.rotation.degrees), cosNumber(selection.rotation.kind === "relative" ? 1 : 0)]));
       pageIndex++;
       let item = Number(await record.bookmarks.get(BigInt(selection.pageNumber - 1) * 2n) ?? 0n);
@@ -86,6 +87,16 @@ export async function assembleRetainedPdftk(primary: PdfRetainedDocument, storag
     }
   }
   try {
+    let position = 0;
+    for (const selection of selections()) {
+      await checkpoint();
+      const input = handles.get(selection.handle) ?? options.inputs[0]!;
+      let pages = destinations.get(input);
+      if (!pages) { pages = new IntegerTable(backing, 64); destinations.set(input, pages); }
+      const index = BigInt(selection.pageNumber - 1);
+      if (await pages.get(index) === undefined) await pages.set(index, BigInt(position));
+      position++;
+    }
     copy = await createRetainedPageCopy(sources(), storage, { signal, metadataSource: key => primary.streamInfoValue(key) });
     for (const input of used) {
       await checkpoint(); const source = await document(input);

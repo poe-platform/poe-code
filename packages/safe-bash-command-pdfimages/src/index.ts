@@ -418,7 +418,7 @@ export async function executePdfimages(context: CommandContext, options: Pdfimag
     async function* images() {
       let idx = 0;
       for await (const occurrence of doc.images({ firstPage: selection.firstPage, lastPage: endPage, separateSoftMasks: true })) {
-        const decoded = await PdfRetainedDecodedImage.open(doc, occurrence, storage, { signal, applySoftMask: false, preserveCmyk: selection.useTiff });
+        const decoded = await PdfRetainedDecodedImage.open(doc, occurrence, storage, { signal, applySoftMask: false, preserveCmyk: selection.useTiff, stencilAsBitmap: true });
         let imageFailed = false;
         try {
           if (decoded.width < selection.minWidth || decoded.height < selection.minHeight) continue;

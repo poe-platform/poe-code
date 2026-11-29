@@ -18,6 +18,8 @@ import { decodeRetainedSampleRows } from "./retained-samples.js";
 
 type Input = Pick<PdfRetainedImage, "dict" | "resources" | "contents">;
 export interface PdfRetainedImageDecodeOptions {
+  /** Extract stencil bits as black/white pixels without applying /Decode. */
+  readonly stencilAsBitmap?: boolean;
   /** Extract CMYK ink rows without RGB conversion or alpha masks. */
   readonly preserveCmyk?: boolean;
   readonly applySoftMask?: boolean;
@@ -204,7 +206,7 @@ export class PdfRetainedDecodedImage {
       }
       if (native) nativeSource = samples;
       if (samples !== raw && raw !== nativeSource) await release(raw);
-      const decode = await pairs(dict);
+      const decode = stencil && options.stencilAsBitmap ? [[1, 0] as const] : await pairs(dict);
       const colorTransform = parameter?.kind === "dict" ? await resolve(dictGet(parameter, "ColorTransform")) : undefined;
       const codecOptions = { preserveCmyk: options.preserveCmyk ?? false, onDecoderAllocation: charge, maxWorkingBytes: workingLimit - budget.working, maxOutputBytes: outputLimit, ...(signal ? { signal } : {}) };
       if (encoding === "jpeg" || encoding === "jpx" || encoding === "jbig2") {

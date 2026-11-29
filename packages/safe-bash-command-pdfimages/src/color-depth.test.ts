@@ -43,7 +43,7 @@ for (const mode of ["buffered", "sync", "retained"] as const) {
         const run = mode === "sync" ? runPdfimagesCliSync : runPdfimagesCli;
         expect((await run(argv, files)).exitCode).toBe(0);
       }
-      for (const [i, expected] of [gray, mono, mono.map(v => 255 - v), mono, Array<number>(18).fill(120), gray].entries()) {
+      for (const [i, expected] of [gray, mono, mono.map(v => 255 - v), mono.map(v => 255 - v), Array<number>(18).fill(120), gray].entries()) {
         const output = files.get(`out-${String(i).padStart(3, "0")}.${ext}`)!;
         const bits = i >= 1 && i <= 3 ? 1 : 8, rgb = i === 4;
         if (ext === "png") {

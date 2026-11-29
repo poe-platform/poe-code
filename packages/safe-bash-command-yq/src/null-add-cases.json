@@ -1,0 +1,943 @@
+[
+  {
+    "args": [
+      "-n",
+      "--",
+      "null + null"
+    ],
+    "input": "",
+    "exitCode": 0,
+    "stdout": "null\n",
+    "stderr": ""
+  },
+  {
+    "args": [
+      "-n",
+      "-ojson",
+      "-I0",
+      "--",
+      "null + null"
+    ],
+    "input": "",
+    "exitCode": 0,
+    "stdout": "null\n",
+    "stderr": ""
+  },
+  {
+    "args": [
+      "-n",
+      "--",
+      "null + null"
+    ],
+    "input": "",
+    "exitCode": 0,
+    "stdout": "null\n",
+    "stderr": ""
+  },
+  {
+    "args": [
+      "-n",
+      "-ojson",
+      "-I0",
+      "--",
+      "null + null"
+    ],
+    "input": "",
+    "exitCode": 0,
+    "stdout": "null\n",
+    "stderr": ""
+  },
+  {
+    "args": [
+      "-n",
+      "--",
+      "false + null"
+    ],
+    "input": "",
+    "exitCode": 1,
+    "stdout": "",
+    "stderr": "Error: !!bool cannot be added to !!null\n"
+  },
+  {
+    "args": [
+      "-n",
+      "-ojson",
+      "-I0",
+      "--",
+      "false + null"
+    ],
+    "input": "",
+    "exitCode": 1,
+    "stdout": "",
+    "stderr": "Error: !!bool cannot be added to !!null\n"
+  },
+  {
+    "args": [
+      "-n",
+      "--",
+      "null + false"
+    ],
+    "input": "",
+    "exitCode": 0,
+    "stdout": "false\n",
+    "stderr": ""
+  },
+  {
+    "args": [
+      "-n",
+      "-ojson",
+      "-I0",
+      "--",
+      "null + false"
+    ],
+    "input": "",
+    "exitCode": 0,
+    "stdout": "false\n",
+    "stderr": ""
+  },
+  {
+    "args": [
+      "-n",
+      "--",
+      "2 + null"
+    ],
+    "input": "",
+    "exitCode": 1,
+    "stdout": "",
+    "stderr": "Error: !!int cannot be added to !!null\n"
+  },
+  {
+    "args": [
+      "-n",
+      "-ojson",
+      "-I0",
+      "--",
+      "2 + null"
+    ],
+    "input": "",
+    "exitCode": 1,
+    "stdout": "",
+    "stderr": "Error: !!int cannot be added to !!null\n"
+  },
+  {
+    "args": [
+      "-n",
+      "--",
+      "null + 2"
+    ],
+    "input": "",
+    "exitCode": 0,
+    "stdout": "2\n",
+    "stderr": ""
+  },
+  {
+    "args": [
+      "-n",
+      "-ojson",
+      "-I0",
+      "--",
+      "null + 2"
+    ],
+    "input": "",
+    "exitCode": 0,
+    "stdout": "2\n",
+    "stderr": ""
+  },
+  {
+    "args": [
+      "-n",
+      "--",
+      "1.20 + null"
+    ],
+    "input": "",
+    "exitCode": 1,
+    "stdout": "",
+    "stderr": "Error: !!float cannot be added to !!null\n"
+  },
+  {
+    "args": [
+      "-n",
+      "-ojson",
+      "-I0",
+      "--",
+      "1.20 + null"
+    ],
+    "input": "",
+    "exitCode": 1,
+    "stdout": "",
+    "stderr": "Error: !!float cannot be added to !!null\n"
+  },
+  {
+    "args": [
+      "-n",
+      "--",
+      "null + 1.20"
+    ],
+    "input": "",
+    "exitCode": 0,
+    "stdout": "1.20\n",
+    "stderr": ""
+  },
+  {
+    "args": [
+      "-n",
+      "-ojson",
+      "-I0",
+      "--",
+      "null + 1.20"
+    ],
+    "input": "",
+    "exitCode": 0,
+    "stdout": "1.20\n",
+    "stderr": ""
+  },
+  {
+    "args": [
+      "-n",
+      "--",
+      "\"abc\" + null"
+    ],
+    "input": "",
+    "exitCode": 0,
+    "stdout": "abc\n",
+    "stderr": ""
+  },
+  {
+    "args": [
+      "-n",
+      "-ojson",
+      "-I0",
+      "--",
+      "\"abc\" + null"
+    ],
+    "input": "",
+    "exitCode": 0,
+    "stdout": "\"abc\"\n",
+    "stderr": ""
+  },
+  {
+    "args": [
+      "-n",
+      "--",
+      "null + \"abc\""
+    ],
+    "input": "",
+    "exitCode": 0,
+    "stdout": "abc\n",
+    "stderr": ""
+  },
+  {
+    "args": [
+      "-n",
+      "-ojson",
+      "-I0",
+      "--",
+      "null + \"abc\""
+    ],
+    "input": "",
+    "exitCode": 0,
+    "stdout": "\"abc\"\n",
+    "stderr": ""
+  },
+  {
+    "args": [
+      "-n",
+      "--",
+      "[1] + null"
+    ],
+    "input": "",
+    "exitCode": 0,
+    "stdout": "- 1\n",
+    "stderr": ""
+  },
+  {
+    "args": [
+      "-n",
+      "-ojson",
+      "-I0",
+      "--",
+      "[1] + null"
+    ],
+    "input": "",
+    "exitCode": 0,
+    "stdout": "[1]\n",
+    "stderr": ""
+  },
+  {
+    "args": [
+      "-n",
+      "--",
+      "null + [1]"
+    ],
+    "input": "",
+    "exitCode": 0,
+    "stdout": "- 1\n",
+    "stderr": ""
+  },
+  {
+    "args": [
+      "-n",
+      "-ojson",
+      "-I0",
+      "--",
+      "null + [1]"
+    ],
+    "input": "",
+    "exitCode": 0,
+    "stdout": "[1]\n",
+    "stderr": ""
+  },
+  {
+    "args": [
+      "-n",
+      "--",
+      "{\"a\":2} + null"
+    ],
+    "input": "",
+    "exitCode": 1,
+    "stdout": "",
+    "stderr": "Error: !!null () cannot be added to a !!map ()\n"
+  },
+  {
+    "args": [
+      "-n",
+      "-ojson",
+      "-I0",
+      "--",
+      "{\"a\":2} + null"
+    ],
+    "input": "",
+    "exitCode": 1,
+    "stdout": "",
+    "stderr": "Error: !!null () cannot be added to a !!map ()\n"
+  },
+  {
+    "args": [
+      "-n",
+      "--",
+      "null + {\"a\":2}"
+    ],
+    "input": "",
+    "exitCode": 0,
+    "stdout": "a: 2\n",
+    "stderr": ""
+  },
+  {
+    "args": [
+      "-n",
+      "-ojson",
+      "-I0",
+      "--",
+      "null + {\"a\":2}"
+    ],
+    "input": "",
+    "exitCode": 0,
+    "stdout": "{\"a\":2}\n",
+    "stderr": ""
+  },
+  {
+    "args": [
+      "--unwrapScalar=false",
+      "--",
+      ".a + .b"
+    ],
+    "input": "a: null\nb: null\n",
+    "exitCode": 0,
+    "stdout": "null\n",
+    "stderr": ""
+  },
+  {
+    "args": [
+      "--unwrapScalar=false",
+      "--",
+      ".b + .a"
+    ],
+    "input": "a: null\nb: null\n",
+    "exitCode": 0,
+    "stdout": "null\n",
+    "stderr": ""
+  },
+  {
+    "args": [
+      "--unwrapScalar=false",
+      "--",
+      ".a += .b"
+    ],
+    "input": "a: null\nb: null\n",
+    "exitCode": 0,
+    "stdout": "a: null\nb: null\n",
+    "stderr": ""
+  },
+  {
+    "args": [
+      "--unwrapScalar=false",
+      "--",
+      ".b += .a"
+    ],
+    "input": "a: null\nb: null\n",
+    "exitCode": 0,
+    "stdout": "a: null\nb: null\n",
+    "stderr": ""
+  },
+  {
+    "args": [
+      "--unwrapScalar=false",
+      "--",
+      ".a = (.a + .b)"
+    ],
+    "input": "a: null\nb: null\n",
+    "exitCode": 0,
+    "stdout": "a: null\nb: null\n",
+    "stderr": ""
+  },
+  {
+    "args": [
+      "--unwrapScalar=false",
+      "--",
+      ".a + .b"
+    ],
+    "input": "a: true\nb: null\n",
+    "exitCode": 1,
+    "stdout": "",
+    "stderr": "Error: !!bool cannot be added to !!null\n"
+  },
+  {
+    "args": [
+      "--unwrapScalar=false",
+      "--",
+      ".b + .a"
+    ],
+    "input": "a: true\nb: null\n",
+    "exitCode": 0,
+    "stdout": "true\n",
+    "stderr": ""
+  },
+  {
+    "args": [
+      "--unwrapScalar=false",
+      "--",
+      ".a += .b"
+    ],
+    "input": "a: true\nb: null\n",
+    "exitCode": 1,
+    "stdout": "",
+    "stderr": "Error: !!bool cannot be added to !!null\n"
+  },
+  {
+    "args": [
+      "--unwrapScalar=false",
+      "--",
+      ".b += .a"
+    ],
+    "input": "a: true\nb: null\n",
+    "exitCode": 0,
+    "stdout": "a: true\nb: true\n",
+    "stderr": ""
+  },
+  {
+    "args": [
+      "--unwrapScalar=false",
+      "--",
+      ".a = (.a + .b)"
+    ],
+    "input": "a: true\nb: null\n",
+    "exitCode": 1,
+    "stdout": "",
+    "stderr": "Error: !!bool cannot be added to !!null\n"
+  },
+  {
+    "args": [
+      "--unwrapScalar=false",
+      "--",
+      ".a + .b"
+    ],
+    "input": "a: 0x01\nb: null\n",
+    "exitCode": 1,
+    "stdout": "",
+    "stderr": "Error: !!int cannot be added to !!null\n"
+  },
+  {
+    "args": [
+      "--unwrapScalar=false",
+      "--",
+      ".b + .a"
+    ],
+    "input": "a: 0x01\nb: null\n",
+    "exitCode": 0,
+    "stdout": "0x01\n",
+    "stderr": ""
+  },
+  {
+    "args": [
+      "--unwrapScalar=false",
+      "--",
+      ".a += .b"
+    ],
+    "input": "a: 0x01\nb: null\n",
+    "exitCode": 1,
+    "stdout": "",
+    "stderr": "Error: !!int cannot be added to !!null\n"
+  },
+  {
+    "args": [
+      "--unwrapScalar=false",
+      "--",
+      ".b += .a"
+    ],
+    "input": "a: 0x01\nb: null\n",
+    "exitCode": 0,
+    "stdout": "a: 0x01\nb: 0x01\n",
+    "stderr": ""
+  },
+  {
+    "args": [
+      "--unwrapScalar=false",
+      "--",
+      ".a = (.a + .b)"
+    ],
+    "input": "a: 0x01\nb: null\n",
+    "exitCode": 1,
+    "stdout": "",
+    "stderr": "Error: !!int cannot be added to !!null\n"
+  },
+  {
+    "args": [
+      "--unwrapScalar=false",
+      "--",
+      ".a + .b"
+    ],
+    "input": "a: 1.20\nb: null\n",
+    "exitCode": 1,
+    "stdout": "",
+    "stderr": "Error: !!float cannot be added to !!null\n"
+  },
+  {
+    "args": [
+      "--unwrapScalar=false",
+      "--",
+      ".b + .a"
+    ],
+    "input": "a: 1.20\nb: null\n",
+    "exitCode": 0,
+    "stdout": "1.20\n",
+    "stderr": ""
+  },
+  {
+    "args": [
+      "--unwrapScalar=false",
+      "--",
+      ".a += .b"
+    ],
+    "input": "a: 1.20\nb: null\n",
+    "exitCode": 1,
+    "stdout": "",
+    "stderr": "Error: !!float cannot be added to !!null\n"
+  },
+  {
+    "args": [
+      "--unwrapScalar=false",
+      "--",
+      ".b += .a"
+    ],
+    "input": "a: 1.20\nb: null\n",
+    "exitCode": 0,
+    "stdout": "a: 1.20\nb: 1.20\n",
+    "stderr": ""
+  },
+  {
+    "args": [
+      "--unwrapScalar=false",
+      "--",
+      ".a = (.a + .b)"
+    ],
+    "input": "a: 1.20\nb: null\n",
+    "exitCode": 1,
+    "stdout": "",
+    "stderr": "Error: !!float cannot be added to !!null\n"
+  },
+  {
+    "args": [
+      "--unwrapScalar=false",
+      "--",
+      ".a + .b"
+    ],
+    "input": "a: \"abc\"\nb: null\n",
+    "exitCode": 0,
+    "stdout": "\"abc\"\n",
+    "stderr": ""
+  },
+  {
+    "args": [
+      "--unwrapScalar=false",
+      "--",
+      ".b + .a"
+    ],
+    "input": "a: \"abc\"\nb: null\n",
+    "exitCode": 0,
+    "stdout": "\"abc\"\n",
+    "stderr": ""
+  },
+  {
+    "args": [
+      "--unwrapScalar=false",
+      "--",
+      ".a += .b"
+    ],
+    "input": "a: \"abc\"\nb: null\n",
+    "exitCode": 0,
+    "stdout": "a: \"abc\"\nb: null\n",
+    "stderr": ""
+  },
+  {
+    "args": [
+      "--unwrapScalar=false",
+      "--",
+      ".b += .a"
+    ],
+    "input": "a: \"abc\"\nb: null\n",
+    "exitCode": 0,
+    "stdout": "a: \"abc\"\nb: \"abc\"\n",
+    "stderr": ""
+  },
+  {
+    "args": [
+      "--unwrapScalar=false",
+      "--",
+      ".a = (.a + .b)"
+    ],
+    "input": "a: \"abc\"\nb: null\n",
+    "exitCode": 0,
+    "stdout": "a: \"abc\"\nb: null\n",
+    "stderr": ""
+  },
+  {
+    "args": [
+      "--unwrapScalar=false",
+      "--",
+      ".a + .b"
+    ],
+    "input": "a: [1]\nb: null\n",
+    "exitCode": 0,
+    "stdout": "[1]\n",
+    "stderr": ""
+  },
+  {
+    "args": [
+      "--unwrapScalar=false",
+      "--",
+      ".b + .a"
+    ],
+    "input": "a: [1]\nb: null\n",
+    "exitCode": 0,
+    "stdout": "[1]\n",
+    "stderr": ""
+  },
+  {
+    "args": [
+      "--unwrapScalar=false",
+      "--",
+      ".a += .b"
+    ],
+    "input": "a: [1]\nb: null\n",
+    "exitCode": 0,
+    "stdout": "a: [1]\nb: null\n",
+    "stderr": ""
+  },
+  {
+    "args": [
+      "--unwrapScalar=false",
+      "--",
+      ".b += .a"
+    ],
+    "input": "a: [1]\nb: null\n",
+    "exitCode": 0,
+    "stdout": "a: [1]\nb: [1]\n",
+    "stderr": ""
+  },
+  {
+    "args": [
+      "--unwrapScalar=false",
+      "--",
+      ".a = (.a + .b)"
+    ],
+    "input": "a: [1]\nb: null\n",
+    "exitCode": 0,
+    "stdout": "a: [1]\nb: null\n",
+    "stderr": ""
+  },
+  {
+    "args": [
+      "--unwrapScalar=false",
+      "--",
+      ".a + .b"
+    ],
+    "input": "a: {a: 2}\nb: null\n",
+    "exitCode": 1,
+    "stdout": "",
+    "stderr": "Error: !!null (b) cannot be added to a !!map (a)\n"
+  },
+  {
+    "args": [
+      "--unwrapScalar=false",
+      "--",
+      ".b + .a"
+    ],
+    "input": "a: {a: 2}\nb: null\n",
+    "exitCode": 0,
+    "stdout": "{a: 2}\n",
+    "stderr": ""
+  },
+  {
+    "args": [
+      "--unwrapScalar=false",
+      "--",
+      ".a += .b"
+    ],
+    "input": "a: {a: 2}\nb: null\n",
+    "exitCode": 1,
+    "stdout": "",
+    "stderr": "Error: !!null (b) cannot be added to a !!map (a)\n"
+  },
+  {
+    "args": [
+      "--unwrapScalar=false",
+      "--",
+      ".b += .a"
+    ],
+    "input": "a: {a: 2}\nb: null\n",
+    "exitCode": 0,
+    "stdout": "a: {a: 2}\nb: {a: 2}\n",
+    "stderr": ""
+  },
+  {
+    "args": [
+      "--unwrapScalar=false",
+      "--",
+      ".a = (.a + .b)"
+    ],
+    "input": "a: {a: 2}\nb: null\n",
+    "exitCode": 1,
+    "stdout": "",
+    "stderr": "Error: !!null (b) cannot be added to a !!map (a)\n"
+  },
+  {
+    "args": [
+      "--",
+      ".a + .missing"
+    ],
+    "input": "a: 2\n",
+    "exitCode": 0,
+    "stdout": "2\n",
+    "stderr": ""
+  },
+  {
+    "args": [
+      "--",
+      ".missing + .a"
+    ],
+    "input": "a: 2\n",
+    "exitCode": 0,
+    "stdout": "2\n",
+    "stderr": ""
+  },
+  {
+    "args": [
+      "--",
+      ".a.b + .x[0]"
+    ],
+    "input": "a:\n  b: {x: 1}\nx: [null]\n",
+    "exitCode": 1,
+    "stdout": "",
+    "stderr": "Error: !!null (x[0]) cannot be added to a !!map (a.b)\n"
+  },
+  {
+    "args": [
+      "--",
+      ".\"a.b\" + .\"x[y]\""
+    ],
+    "input": "a.b: {x: 1}\nx[y]: null\n",
+    "exitCode": 1,
+    "stdout": "",
+    "stderr": "Error: !!null (x[y]) cannot be added to a !!map (a.b)\n"
+  },
+  {
+    "args": [
+      "--",
+      ".a[] + .b"
+    ],
+    "input": "a: [{x: 1}]\nb: null\n",
+    "exitCode": 1,
+    "stdout": "",
+    "stderr": "Error: !!null (b) cannot be added to a !!map (a[0])\n"
+  },
+  {
+    "args": [
+      "--",
+      "(.a + {}) + .b"
+    ],
+    "input": "a: {x: 1}\nb: null\n",
+    "exitCode": 1,
+    "stdout": "",
+    "stderr": "Error: !!null (b) cannot be added to a !!map (a)\n"
+  },
+  {
+    "args": [
+      "--",
+      ".a as $x | $x + .b"
+    ],
+    "input": "a: {x: 1}\nb: null\n",
+    "exitCode": 1,
+    "stdout": "",
+    "stderr": "Error: !!null (b) cannot be added to a !!map (a)\n"
+  },
+  {
+    "args": [
+      "--",
+      "[.a][0] + .b"
+    ],
+    "input": "a: {x: 1}\nb: null\n",
+    "exitCode": 1,
+    "stdout": "",
+    "stderr": "Error: !!null (b) cannot be added to a !!map ([0])\n"
+  },
+  {
+    "args": [
+      "--",
+      ".a.b += .x[0]"
+    ],
+    "input": "a:\n  b: {x: 1}\nx: [null]\n",
+    "exitCode": 1,
+    "stdout": "",
+    "stderr": "Error: !!null (x[0]) cannot be added to a !!map (a.b)\n"
+  },
+  {
+    "args": [
+      "--",
+      ".a[0] += .b"
+    ],
+    "input": "a: [{x: 1}]\nb: null\n",
+    "exitCode": 1,
+    "stdout": "",
+    "stderr": "Error: !!null (b) cannot be added to a !!map (a[0])\n"
+  },
+  {
+    "args": [
+      "--",
+      ".a + .b"
+    ],
+    "input": "a: {x: 1}\nb: ~\n",
+    "exitCode": 1,
+    "stdout": "",
+    "stderr": "Error: !!null (b) cannot be added to a !!map (a)\n"
+  },
+  {
+    "args": [
+      "--",
+      ".a + .b"
+    ],
+    "input": "a: {x: 1}\nb: !!null \"null\"\n",
+    "exitCode": 1,
+    "stdout": "",
+    "stderr": "Error: !!null (b) cannot be added to a !!map (a)\n"
+  },
+  {
+    "args": [
+      "--",
+      ".a + .missing"
+    ],
+    "input": "a: {x: 1}\n",
+    "exitCode": 0,
+    "stdout": "{x: 1}\n",
+    "stderr": ""
+  },
+  {
+    "args": [
+      "--",
+      ".a += .missing"
+    ],
+    "input": "a: {x: 1}\n",
+    "exitCode": 0,
+    "stdout": "a: {x: 1}\n",
+    "stderr": ""
+  },
+  {
+    "args": [
+      "--",
+      ".a + .b"
+    ],
+    "input": "a: {x: 1}\nb:\n",
+    "exitCode": 1,
+    "stdout": "",
+    "stderr": "Error: !!null (b) cannot be added to a !!map (a)\n"
+  },
+  {
+    "args": [
+      "--",
+      ".missing as $x | 2 + $x"
+    ],
+    "input": "a: [2]\n",
+    "exitCode": 0,
+    "stdout": "2\n",
+    "stderr": ""
+  },
+  {
+    "args": [
+      "--",
+      ".missing as $x | {\"a\": 1} + $x"
+    ],
+    "input": "a: [2]\n",
+    "exitCode": 0,
+    "stdout": "a: 1\n",
+    "stderr": ""
+  },
+  {
+    "args": [
+      "--",
+      "[.missing][0] + 2"
+    ],
+    "input": "a: [2]\n",
+    "exitCode": 0,
+    "stdout": "2\n",
+    "stderr": ""
+  },
+  {
+    "args": [
+      "--",
+      "2 + [.missing][0]"
+    ],
+    "input": "a: [2]\n",
+    "exitCode": 1,
+    "stdout": "",
+    "stderr": "Error: !!int cannot be added to !!null\n"
+  },
+  {
+    "args": [
+      "--",
+      "(.missing | .) as $x | 2 + $x"
+    ],
+    "input": "a: [2]\n",
+    "exitCode": 0,
+    "stdout": "2\n",
+    "stderr": ""
+  },
+  {
+    "args": [
+      "--",
+      "(.missing | select(. == null)) as $x | 2 + $x"
+    ],
+    "input": "a: [2]\n",
+    "exitCode": 0,
+    "stdout": "2\n",
+    "stderr": ""
+  },
+  {
+    "args": [
+      "--",
+      ".a[2] as $x | 2 + $x"
+    ],
+    "input": "a: [2]\n",
+    "exitCode": 1,
+    "stdout": "",
+    "stderr": "Error: !!int cannot be added to !!null\n"
+  }
+]

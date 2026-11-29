@@ -37,6 +37,8 @@ pub(super) fn index_key<'a>(base: &JVal, key: &'a JVal) -> Result<Cow<'a, JVal>,
 #[derive(Clone)]
 struct Candidate {
     value: Rc<JVal>,
+    path: String,
+    missing: bool,
     document: Option<usize>,
     root: bool,
     origin: usize,
@@ -77,6 +79,7 @@ impl Candidate {
             return Ok(Self {
                 value: replacement.value.clone(),
                 scalar_text: replacement.scalar_text.clone(),
+                missing: replacement.missing,
                 style: super::yq_style::Style::assigned(
                     style.as_deref(),
                     replacement.style.as_deref(),
@@ -177,6 +180,14 @@ impl Candidate {
     fn selected(&self, value: JVal, key: &str) -> Self {
         Self {
             value: Rc::new(value),
+            missing: false,
+            path: if matches!(&*self.value, JVal::Array(_)) {
+                format!("{}[{key}]", self.path)
+            } else if self.path.is_empty() {
+                key.to_string()
+            } else {
+                format!("{}.{key}", self.path)
+            },
             style: self
                 .style
                 .as_ref()
@@ -203,7 +214,14 @@ impl Candidate {
             }
             _ => String::new(),
         };
-        Ok(self.selected(value, &key))
+        let mut selected = self.selected(value, &key);
+        selected.missing = matches!(&*selected.value, JVal::Null)
+            && match &*self.value {
+                JVal::Object(items) => !items.iter().any(|(name, _)| name == &key),
+                JVal::Null => true,
+                _ => false,
+            };
+        Ok(selected)
     }
 
     fn sliced(&self, start: &JVal, end: &JVal) -> Result<Self, JqFault> {
@@ -368,7 +386,23 @@ pub(super) fn arithmetic(
     right: &JVal,
     op: &str,
     limit: usize,
+    paths: (&str, &str),
 ) -> Result<JVal, JqFault> {
+    if op == "+" && matches!(right, JVal::Null) {
+        match left {
+            JVal::Object(_) => {
+                return Err(format!(
+                    "!!null ({}) cannot be added to a !!map ({})",
+                    paths.1, paths.0
+                )
+                .into());
+            }
+            JVal::Bool(_) | JVal::Number(_, _) => {
+                return Err(format!("{} cannot be added to !!null", super::yq_tag(left)).into());
+            }
+            _ => {}
+        }
+    }
     if op == "-" && matches!(left, JVal::Null) {
         return Ok(right.clone());
     }
@@ -552,6 +586,8 @@ pub(super) fn visit(
             .ok_or(JqFault::Limit("maxMemoryBytes"))?;
         candidates.push(Candidate {
             value,
+            path: String::new(),
+            missing: false,
             document: Some(document),
             root: true,
             origin: document,
@@ -718,6 +754,9 @@ fn collect(
     let _ = evaluate(expression, inputs, vars, bindings, &mut |candidate| {
         charge(&candidate.value, &mut remaining)?;
         remaining = remaining
+            .checked_sub(candidate.path.len())
+            .ok_or(JqFault::Limit("maxMemoryBytes"))?;
+        remaining = remaining
             .checked_sub(candidate.scalar_text.as_ref().map_or(0, |text| text.len()))
             .ok_or(JqFault::Limit("maxMemoryBytes"))?;
         remaining = remaining
@@ -815,6 +854,8 @@ fn evaluate(
         if inputs.is_empty() {
             return emit(Candidate {
                 value: Rc::new(JVal::Array(Vec::new())),
+                path: String::new(),
+                missing: false,
                 document: None,
                 root: false,
                 origin: 0,
@@ -857,6 +898,8 @@ fn evaluate(
             }
             let candidate = Candidate {
                 value: Rc::new(JVal::Array(items)),
+                path: String::new(),
+                missing: false,
                 scalar_text: None,
                 style: super::yq_style::Style::new(
                     None, None, None, None, false, styles, None, None, false,
@@ -903,8 +946,13 @@ fn evaluate(
                         if op == "=" {
                             rhs.clone()
                         } else {
-                            let value =
-                                arithmetic(&old.value, &rhs.value, &op[..1], vars.max_value_bytes)?;
+                            let value = arithmetic(
+                                &old.value,
+                                &rhs.value,
+                                &op[..1],
+                                vars.max_value_bytes,
+                                (&old.path, &rhs.path),
+                            )?;
                             let style = arithmetic_style(&old, rhs, &op[..1], &value)?;
                             Candidate {
                                 value: Rc::new(value),
@@ -942,6 +990,9 @@ fn evaluate(
                     vars,
                     bindings,
                     &mut |rhs| {
+                        if op == "+=" && rhs.missing {
+                            return Ok(ControlFlow::Continue(()));
+                        }
                         matched = true;
                         apply(Some(&rhs))
                     },
@@ -984,7 +1035,10 @@ fn evaluate(
             .chunks(width)
             .chain(inputs.is_empty().then_some(inputs))
         {
-            let left = collect(left, group, vars, bindings)?;
+            let mut left = collect(left, group, vars, bindings)?;
+            if op == "+" {
+                left.retain(|candidate| !candidate.missing);
+            }
             if group.is_empty() && left.is_empty() {
                 continue;
             }
@@ -1016,6 +1070,8 @@ fn evaluate(
                     );
                     emit(Candidate {
                         value: Rc::new(JVal::Bool(value)),
+                        path: String::new(),
+                        missing: false,
                         document: None,
                         origin: 0,
                         scalar_text: None,
@@ -1043,7 +1099,10 @@ fn evaluate(
                 }
                 continue;
             }
-            let right = collect(right, group, vars, bindings)?;
+            let mut right = collect(right, group, vars, bindings)?;
+            if op == "+" {
+                right.retain(|candidate| !candidate.missing);
+            }
             if !group.is_empty() && op == "+" && (left.is_empty() || right.is_empty()) {
                 for candidate in left.into_iter().chain(right) {
                     if emit(candidate)?.is_break() {
@@ -1077,6 +1136,8 @@ fn evaluate(
                     };
                     if emit(Candidate {
                         value: Rc::new(JVal::Bool(value)),
+                        path: candidate.path.clone(),
+                        missing: false,
                         root: false,
                         document: if both_empty { None } else { candidate.document },
                         origin: if both_empty { 0 } else { candidate.origin },
@@ -1137,7 +1198,9 @@ fn evaluate(
                                 _ => order.is_ge(),
                             })
                         }
-                        _ => arithmetic(l, r, op, vars.max_value_bytes)?,
+                        _ => {
+                            arithmetic(l, r, op, vars.max_value_bytes, (&first.path, &second.path))?
+                        }
                     };
                     let style = if matches!(op, "==" | "!=" | "<" | "<=" | ">" | ">=") {
                         None
@@ -1146,6 +1209,7 @@ fn evaluate(
                     };
                     if emit(Candidate {
                         value: Rc::new(value),
+                        missing: false,
                         style,
                         scalar_text: None,
                         root: false,
@@ -1168,6 +1232,8 @@ fn evaluate(
         for _ in 0..inputs.len().max(1) {
             if emit(Candidate {
                 value: Rc::new(value.clone()),
+                path: String::new(),
+                missing: false,
                 document: None,
                 root: false,
                 origin: 0,
@@ -1464,6 +1530,12 @@ fn evaluate(
             };
             emit(Candidate {
                 value: Rc::new(value),
+                missing: preserves_input && input.missing,
+                path: if default_origin {
+                    String::new()
+                } else {
+                    input.path.clone()
+                },
                 document: input.document,
                 root: input.root && preserves_input,
                 origin: if default_origin { 0 } else { input.origin },

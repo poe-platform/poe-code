@@ -53,6 +53,8 @@ Use optional traversal such as `.a?`, `.a.b.c?`, or `.["a"]?` to skip incompatib
 values. Missing map keys still produce `null`; optional iteration uses `.[]?`.
 Unquoted dot paths accept digit-leading and punctuated keys: `.123` and `.a+b`
 select those fields. Use spaces around arithmetic operators, as in `.a + .b`.
+Addition accepts `null` on the left. On the right, `null` preserves strings and
+arrays, but numbers, booleans and maps reject it; a missing map field is skipped.
 Multiplication by `null` preserves the left value. A `null` left operand accepts
 maps and sequences; merging a map into `null` produces block-style maps.
 String expressions decode escapes such as `\n` and preserve unknown escapes such

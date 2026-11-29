@@ -435,7 +435,7 @@ export class Evaluator {
         node.items.push(new this.yaml.Pair(new this.yaml.Scalar(key), new this.yaml.Scalar(null)));
         return [this.child(node.items.at(-1)!.value as Node, base, node, node.items.length - 1)];
       }
-      return omitMissing ? [] : [this.child(scalar(this.yaml, this.work, null), base)];
+      return omitMissing ? [] : [{...this.child(scalar(this.yaml, this.work, null), base), missing: true}];
     }
     if (this.yaml.isSeq(node)) {
       const text = typeof key === "number" && Number.isInteger(key) ? `${key}.0` : String(key);
@@ -465,7 +465,7 @@ export class Evaluator {
     if (this.yaml.isScalar(node) && node.value == null && (typeof key === "number" || typeof key === "bigint") && key < 0) {
       throw new MikeError(`index [${String(key)}] out of range, array size is 0`);
     }
-    return !omitMissing && this.yaml.isScalar(node) && node.value == null ? [this.child(scalar(this.yaml, this.work, null), base)] : [];
+    return !omitMissing && this.yaml.isScalar(node) && node.value == null ? [{...this.child(scalar(this.yaml, this.work, null), base), missing: true}] : [];
   }
 
   async merge(left: Node, right: Node, flags: string, depth = 0): Promise<Node> {
@@ -512,10 +512,27 @@ export class Evaluator {
     return output;
   }
 
-  async binary(operator: string, left: Node, right: Node): Promise<Node> {
+  async binary(operator: string, firstCandidate: Candidate, secondCandidate: Candidate): Promise<Node> {
     { const t = this.work.tick(); if (t) await t; }
     const yaml = this.yaml;
+    const left = firstCandidate.node, right = secondCandidate.node;
     if ((operator === "+" || operator === "-") && nodeTag(left, yaml) === "!!null") return cloneNode(right, yaml, this.work);
+    if (operator === "+" && nodeTag(right, yaml) === "!!null") {
+      if (yaml.isMap(left)) {
+        const path = async (candidate: Candidate) => {
+          const keys: (string | number)[] = [];
+          while (candidate.ancestry) {
+            { const t = this.work.tick(); if (t) await t; }
+            const { parent, key } = candidate.ancestry;
+            keys.push(typeof key === "number" ? key : scalarText(key, yaml));
+            candidate = parent;
+          }
+          return keys.reverse().map((key, index) => typeof key === "number" ? `[${key}]` : `${index ? "." : ""}${key}`).join("");
+        };
+        throw new MikeError(`!!null (${await path(secondCandidate)}) cannot be added to a ${nodeTag(left, yaml)} (${await path(firstCandidate)})`);
+      }
+      if (["!!bool", "!!int", "!!float"].includes(nodeTag(left, yaml))) throw new MikeError(`${nodeTag(left, yaml)} cannot be added to !!null`);
+    }
     if (operator.startsWith("*")) {
       if (nodeTag(right, yaml) === "!!null") return cloneNode(left, yaml, this.work);
       if (yaml.isAlias(left) && (yaml.isCollection(right) || yaml.isAlias(right))
@@ -641,7 +658,7 @@ export class Evaluator {
     const yaml = this.yaml;
     if (expression.kind === "variable") {
       const bound = variables.get(expression.name);
-      if (!bound) return [];
+      if (!bound || omitMissing && bound.missing) return [];
       this.work.node();
       return [bound];
     }
@@ -854,7 +871,7 @@ export class Evaluator {
                 else if (yaml.isCollection(target.node)) target.node.flow = text === "flow";
               }
             } else {
-              const updated = operator.length === 2 && operator !== "|=" && operator !== "=c" ? await this.binary(operator[0]!, target.node, candidate.node) : candidate.node;
+              const updated = operator.length === 2 && operator !== "|=" && operator !== "=c" ? await this.binary(operator[0]!, target, candidate) : candidate.node;
               await replace(target, updated, yaml, this.work, operator === "=c");
               if (["+=", "-=", "*="].includes(operator) && "anchor" in updated && "anchor" in target.node) target.node.anchor = updated.anchor;
               if (operator === "=c") target.node.tag = `tag:yaml.org,2002:${nodeTag(target.node, yaml).slice(2)}`;
@@ -910,7 +927,7 @@ export class Evaluator {
           continue;
         }
         for (const first of left) for (const second of right) {
-          const node = await this.binary(operator, first.node, second.node);
+          const node = await this.binary(operator, first, second);
           output.push(this.child(node, first));
         }
       }

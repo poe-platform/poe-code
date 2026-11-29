@@ -46,7 +46,8 @@ test("yq string repetition yields before allocating the result", async () => {
     stderr: {async write() {assert.fail("unexpected error output");}},
   }, limitsFor());
   try {
-    const result = new Evaluator(yaml, work).binary("*", new yaml.Scalar("é"), new yaml.Scalar(10000n));
+    const document = {doc: new yaml.Document(), filename: "", fileIndex: 0, documentIndex: 0, format: "yaml" as const};
+    const result = new Evaluator(yaml, work).binary("*", {node: new yaml.Scalar("é"), document}, {node: new yaml.Scalar(10000n), document});
     const cancelled = assert.rejects(result, error => error === reason);
     controller.abort(reason);
     await cancelled;

@@ -320,7 +320,7 @@ export function* pngMetadataSteps(size:number):Generator<MetadataRead,ImageMetad
       : bitDepth === 16
         ? "rgb16"
         : "srgb";
-  const depth = bitDepth === 16 ? "ushort" : bitDepth < 8 ? "bit" : "uchar";
+  const depth = bitDepth === 16 ? "ushort" : colorType !== 3 && bitDepth < 8 ? "bit" : "uchar";
 
   return {
     ...(Object.keys(properties).length ? {properties} : {}),

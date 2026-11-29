@@ -21790,6 +21790,7 @@ function* parseMogrifySteps(argv: readonly string[]): Generator<void, ({ target:
     const writeTokens: string[] = [];
     const readSettings: string[] = [];
     const flagsWithOneArg = new Set([
+        "-print",
         "-resample",
         "-interpolative-resize",
         "-resize",

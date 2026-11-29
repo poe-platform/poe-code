@@ -3,15 +3,39 @@ import { csvFormat } from "@poe-code/spreadsheet-format-csv";
 import { odsFormat } from "@poe-code/spreadsheet-format-ods";
 import { xlsxFormat } from "@poe-code/spreadsheet-format-xlsx";
 
-export function starCalcCsvOptions(filterOptions?: string): { separator: string; quote: string; quoteAll: boolean } {
+export function starCalcCsvOptions(filterOptions?: string): { separator: string; quote: string; quoteAll: boolean; charset: string } {
   const parts = filterOptions?.split(",") ?? [];
   const separator = Number.parseInt(parts[0] ?? "44", 10);
   const quote = Number.parseInt(parts[1] ?? "34", 10);
   return {
     separator: Number.isFinite(separator) && separator > 0 ? String.fromCharCode(separator) : ",",
     quote: Number.isFinite(quote) && quote > 0 ? String.fromCharCode(quote) : '"',
-    quoteAll: parts[6] === "true"
+    quoteAll: parts[6] === "true",
+    charset: parts[2] || "76"
   };
+}
+
+/** One encoder per CSV output, including its optional initial UTF-16 signature. */
+export function starCalcCsvEncoder(charset: string): { encode(text: string): Uint8Array } {
+  if (charset === "65535") {
+    let first = true;
+    return { encode(text) {
+      const offset = first ? 2 : 0;
+      first = false;
+      const bytes = new Uint8Array(offset + text.length * 2), view = new DataView(bytes.buffer);
+      if (offset) view.setUint16(0, 0xfeff, true);
+      for (let i = 0; i < text.length; i++) view.setUint16(offset + i * 2, text.charCodeAt(i), true);
+      return bytes;
+    } };
+  }
+  if (charset === "1" || charset === "12") {
+    const mapping = new Map<string, number>(), decoder = new TextDecoder("windows-1252");
+    for (let byte = 0; byte < 256; byte++) {
+      mapping.set(charset === "12" ? String.fromCharCode(byte) : decoder.decode(Uint8Array.of(byte)), byte);
+    }
+    return { encode: text => Uint8Array.from(text, character => mapping.get(character) ?? 63) };
+  }
+  return new TextEncoder();
 }
 
 export async function convertOds(
@@ -30,7 +54,7 @@ export async function convertOds(
 }
 
 /** Share import/export semantics while file callers supply ranges, sinks and backing storage. */
-export async function convertOdsStream(input: Input, destination: Destination, target: "csv" | "xlsx",
+export async function convertOdsStream(input: Input, destination: Extract<Destination, { kind: "stream" }>, target: "csv" | "xlsx",
   filterOptions: string | undefined, signal: AbortSignal, workingFiles?: WorkingFiles): Promise<void> {
   const engine = createEngine({ formats: [odsFormat, target === "csv" ? csvFormat : xlsxFormat],
     ...(workingFiles ? { workingFiles } : {}) });
@@ -39,13 +63,18 @@ export async function convertOdsStream(input: Input, destination: Destination, t
   try {
     const csv = starCalcCsvOptions(filterOptions);
     const quotedOption = (value: string) => "'" + value.split("\\").join("\\\\").split("'").join("\\'") + "'";
-    await engine.transcode({ input, destination,
+    const encoder = starCalcCsvEncoder(csv.charset), decoder = new TextDecoder("utf-8", { ignoreBOM: true });
+    const transcodeCsv = target === "csv" && ["1", "12", "65535"].includes(csv.charset);
+    await engine.transcode({ input, destination: transcodeCsv ? { kind: "stream", sink: {
+      async write(bytes) { await destination.sink.write(encoder.encode(decoder.decode(bytes, { stream: true }))); }
+    } } : destination,
       exportType: target === "csv" ? "Gnumeric_stf:stf_assistant" : "Gnumeric_Excel:xlsx2",
       ...(target === "csv" ? { exportOptions: [
         "separator=" + quotedOption(csv.separator), "quote=" + quotedOption(csv.quote),
         "quoting-mode=" + (csv.quoteAll ? "always" : "auto"), "eol=unix", "format=raw", "quoting-on-whitespace=false", "active-sheet="
       ] } : {})
     }, operation);
+    if (transcodeCsv) await destination.sink.write(encoder.encode(decoder.decode()));
     failed = false;
   } finally { await engine.dispose().catch(error => { if (!failed) throw error; }); }
 }

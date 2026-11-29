@@ -16,7 +16,7 @@ import { parseHtmlBlocks, escapeHtmlText, type DocBlock } from "./html.js";
 import { parseMarkdownTableRows } from "./text-table.js";
 import { yieldTurn } from "safe-bash-contracts/yield";
 import { MemoryFileSystem, resolvePath } from "@poe-code/safe-fs/core";
-import { convertOds, starCalcCsvOptions } from "./spreadsheet.js";
+import { convertOds, starCalcCsvOptions, starCalcCsvEncoder } from "./spreadsheet.js";
 import { writeFileOutput } from "safe-bash-contracts/filesystem-output-budget";
 import {
   commandRuntimeIdentity,
@@ -680,7 +680,7 @@ function renderSlidesToPdf(slides: readonly { title: string; bullets: string[]; 
 }
 
 function formatStarCalcCsv(rows: readonly string[][], filterOptions?: string): Uint8Array {
-  const { separator: sep, quote, quoteAll } = starCalcCsvOptions(filterOptions);
+  const { separator: sep, quote, quoteAll, charset } = starCalcCsvOptions(filterOptions);
 
   const columns = rows.reduce((width, row) => Math.max(width, row.length), 0);
   const lines = rows.map((row) =>
@@ -697,7 +697,7 @@ function formatStarCalcCsv(rows: readonly string[][], filterOptions?: string): U
       return `${quote}${escaped}${quote}`;
     }).join(sep)
   );
-  return new TextEncoder().encode(lines.join("\n") + "\n");
+  return starCalcCsvEncoder(charset).encode(lines.join("\n") + "\n");
 }
 
 function renderBlocksToText(blocks: readonly DocBlock[], separator = "\n\n"): Uint8Array {

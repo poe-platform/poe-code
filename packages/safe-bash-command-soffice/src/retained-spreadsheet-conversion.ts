@@ -1,3 +1,4 @@
+import { starCalcCsvOptions, starCalcCsvEncoder } from "./spreadsheet.js";
 import { csvFormulaCell, calculateCsvFormulas } from "./csv-formulas.js";
 import type { Cell } from "@poe-code/spreadsheet-engine";
 import { yieldTurn } from "safe-bash-contracts/yield";
@@ -17,20 +18,14 @@ import type { RetainedSofficeContext, SofficeSnapshot } from "./retained-input.j
 /** Keep spreadsheet structure and all encoded output in the caller's backing. */
 export async function retainSpreadsheetConversion(storage: PagedStorage, source: SofficeSnapshot, context: RetainedSofficeContext,
   format: string, title: string, filter?: string, input: "xlsx" | "csv" | "text" | "markdown" = "xlsx"): Promise<SofficeSnapshot> {
-  const { signal } = context, blocks = new RetainedOfficeBlocks(storage, signal), encoder = new TextEncoder();
+  const { signal } = context, blocks = new RetainedOfficeBlocks(storage, signal);
   let hasFormulas = false;
   if (input === "text" || input === "markdown") await retainTextTable(storage, source, blocks, signal, input === "markdown");
   else if (input === "csv") hasFormulas = await retainCsv(storage, source, blocks, signal);
   else await retainXlsxText(storage, source, context, blocks, format === "csv" || format === "html");
   const snapshot = blocks.snapshot(), table = (await blocks.table(snapshot, 0))!;
   const escapeXml = (value: string) => value.replaceAll("&", "&amp;").replaceAll("<", "&lt;").replaceAll(">", "&gt;");
-  let separator = ",", quote = '"', quoteAll = false;
-  if (filter && format === "csv") {
-    const parts = filter.split(","), sep = Number.parseInt(parts[0] ?? "44", 10), quoted = Number.parseInt(parts[1] ?? "34", 10);
-    if (Number.isFinite(sep) && sep > 0) separator = String.fromCharCode(sep);
-    if (Number.isFinite(quoted) && quoted > 0) quote = String.fromCharCode(quoted);
-    quoteAll = parts[6] === "true";
-  }
+  const { separator, quote, quoteAll, charset } = starCalcCsvOptions(filter);
   async function* cellText(row: number, cell: number): AsyncGenerator<string> {
     const decoder = new TextDecoder("utf-8", { ignoreBOM: true });
     for await (const bytes of table.streamCell(row, cell)) for (let offset = 0; offset < bytes.length; offset += 4096) {
@@ -121,6 +116,7 @@ export async function retainSpreadsheetConversion(storage: PagedStorage, source:
     else yield "\n";
   }
   async function* chunks(): AsyncGenerator<Uint8Array> {
+    const encoder = format === "csv" ? starCalcCsvEncoder(charset) : new TextEncoder();
     for await (const text of markup()) {
       const bytes = encoder.encode(text);
       for (let offset = 0; offset < bytes.length; offset += 16384) { signal.throwIfAborted(); yield bytes.subarray(offset, offset + 16384); }

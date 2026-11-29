@@ -710,9 +710,12 @@ where
                             | Value::Bool(_)),
                         ) => value,
                         Expr::Value(value @ Value::LiteralError(_)) if self.xlsx => value,
+                        Expr::Value(value @ Value::Error("#NUM!")) if self.editor => value,
                         Expr::Unary(op @ (b'+' | b'-'), child) => {
                             if let Expr::Value(Value::Number(n)) = *child {
                                 Value::Number(if op == b'-' { -n } else { n })
+                            } else if self.editor && matches!(*child, Expr::Value(Value::Error("#NUM!"))) {
+                                Value::Error("#NUM!")
                             } else {
                                 self.error.get_or_insert("Err:539");
                                 Value::Error("Err:539")
@@ -869,21 +872,25 @@ where
                 }
             } else {
                 let number = literal.parse::<f64>().ok()?;
-                if !number.is_finite()
+                let invalid = !number.is_finite()
                     || number.is_subnormal()
                     || number == 0.
                         && literal
                             .split(['e', 'E'])
                             .next()?
                             .bytes()
-                            .any(|b| (b'1'..=b'9').contains(&b))
-                {
-                    if self.error != Some("Err:533") {
+                            .any(|b| (b'1'..=b'9').contains(&b));
+                self.source = &self.source[end..];
+                if invalid && self.editor {
+                    // Keep out-of-range literals local to their expression or
+                    // array element so an error handler can recover them.
+                    Expr::Value(Value::Error("#NUM!"))
+                } else {
+                    if invalid && self.error != Some("Err:533") {
                         self.error = Some("Err:502");
                     }
+                    Expr::Value(Value::Number(number))
                 }
-                self.source = &self.source[end..];
-                Expr::Value(Value::Number(number))
             }
         } else {
             let token_start = self.source.len();

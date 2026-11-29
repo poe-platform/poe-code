@@ -203,7 +203,7 @@ fn stack(blocks: &[String], horizontal: bool, prefix: &str, work: &mut usize) ->
 
 fn literal(source: &str) -> bool {
     if source.is_empty()
-        || super::decimal(source).is_some()
+        || super::decimal_literal(source).is_some()
         || source.eq_ignore_ascii_case("true")
         || source.eq_ignore_ascii_case("false")
         || super::formulas::LITERAL_ERRORS
@@ -226,6 +226,16 @@ fn literal(source: &str) -> bool {
 
 #[cfg(test)]
 mod tests {
+    #[test]
+    fn numeric_array_literals_keep_their_authored_syntax() {
+        for source in ["{1e999;2;-1e999}", "{+1E999,-1e-999;.5,1.}"] {
+            assert_eq!(super::rewrite(source, &mut (64 * 1024)).unwrap(), source);
+        }
+        for source in ["NaN", "inf", "-inf", "Infinity", "1e+", ".", "1 2"] {
+            assert!(!super::literal(source), "{source}");
+        }
+    }
+
     #[test]
     fn local_renames_account_for_moving_large_formula_tails() {
         let source = format!(

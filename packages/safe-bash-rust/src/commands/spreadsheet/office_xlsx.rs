@@ -552,6 +552,12 @@ pub(super) fn formula_tokens<'a>(
                 let word = &rest[..end];
                 *work = work.checked_sub(word.len().checked_mul(3)?)?;
                 replacement = Some(Cow::Owned(match word.parse::<f64>() {
+                    // Keep overflow local to the original numeric expression;
+                    // formatting it as INF would turn it into an unknown name.
+                    Ok(value) if preserve_numbers && !value.is_finite() => {
+                        number = Some(value);
+                        word.into()
+                    }
                     Ok(value) => {
                         number = Some(value);
                         let before = output.trim_ascii_end();

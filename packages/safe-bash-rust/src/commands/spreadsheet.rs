@@ -81,6 +81,10 @@ pub(super) fn valid_sheet_name(name: &str) -> bool {
         && !name.contains(['\\', '/', ':', '?', '*', '[', ']'])
 }
 fn decimal(source: &str) -> Option<f64> {
+    decimal_literal(source).filter(|n| n.is_finite())
+}
+
+fn decimal_literal(source: &str) -> Option<f64> {
     let mut chars = source.bytes().peekable();
     if chars.peek().is_some_and(|b| matches!(b, b'+' | b'-')) {
         chars.next();
@@ -116,7 +120,7 @@ fn decimal(source: &str) -> Option<f64> {
     if chars.next().is_some() {
         return None;
     }
-    source.parse::<f64>().ok().filter(|n| n.is_finite())
+    source.parse::<f64>().ok()
 }
 
 fn date_serial(source: &str) -> Option<i64> {

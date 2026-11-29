@@ -13,6 +13,8 @@ pub(super) struct Style {
     pub quote: Option<Quote>,
     pub key_quote: Option<Quote>,
     pub alias: Option<String>,
+    pub anchor: Option<String>,
+    pub flow: bool,
     pub children: BTreeMap<String, Rc<Style>>,
     pub bytes: usize,
 }
@@ -22,13 +24,23 @@ impl Style {
         quote: Option<Quote>,
         key_quote: Option<Quote>,
         alias: Option<String>,
+        anchor: Option<String>,
+        flow: bool,
         children: BTreeMap<String, Rc<Style>>,
     ) -> Option<Rc<Self>> {
-        if quote.is_none() && key_quote.is_none() && alias.is_none() && children.is_empty() {
+        if quote.is_none()
+            && key_quote.is_none()
+            && alias.is_none()
+            && anchor.is_none()
+            && !flow
+            && children.is_empty()
+        {
             return None;
         }
         let bytes = children.iter().fold(
-            size_of::<Self>() + alias.as_ref().map_or(0, String::len),
+            size_of::<Self>()
+                + alias.as_ref().map_or(0, String::len)
+                + anchor.as_ref().map_or(0, String::len),
             |bytes, (key, child)| {
                 bytes
                     .saturating_add(key.len())
@@ -40,9 +52,25 @@ impl Style {
             quote,
             key_quote,
             alias,
+            anchor,
+            flow,
             children,
             bytes,
         }))
+    }
+
+    pub fn exploded(&self) -> Option<Rc<Self>> {
+        Self::new(
+            self.quote,
+            self.key_quote,
+            None,
+            None,
+            self.flow,
+            self.children
+                .iter()
+                .filter_map(|(key, child)| child.exploded().map(|child| (key.clone(), child)))
+                .collect(),
+        )
     }
 
     pub fn unquoted(&self) -> Option<Rc<Self>> {
@@ -50,6 +78,8 @@ impl Style {
             None,
             None,
             self.alias.clone(),
+            self.anchor.clone(),
+            false,
             self.children
                 .iter()
                 .filter_map(|(key, child)| child.unquoted().map(|child| (key.clone(), child)))
@@ -81,7 +111,14 @@ impl Style {
             .collect();
         // A replaced alias is now an ordinary value, even if its source node
         // survives elsewhere in the output tree.
-        Self::new(self.quote, self.key_quote, None, children)
+        Self::new(
+            self.quote,
+            self.key_quote,
+            None,
+            self.anchor.clone(),
+            self.flow,
+            children,
+        )
     }
 }
 
@@ -99,8 +136,20 @@ pub(super) fn parse(source: &str) -> Option<Rc<Style>> {
             _ => None,
         }
     };
-    let mut styles: Vec<Option<Rc<Style>>> = vec![None; doc.nodes.len()];
-    for (id, node) in doc.nodes.iter().enumerate().rev() {
+    fn build(
+        id: usize,
+        doc: &document::Document,
+        quoted: &impl Fn(usize) -> Option<Quote>,
+        anchors: &mut BTreeMap<String, (usize, Option<Rc<Style>>)>,
+    ) -> Option<Rc<Style>> {
+        let node = &doc.nodes[id];
+        let anchor = node
+            .anchor
+            .as_ref()
+            .map(|name| String::from_utf16_lossy(name));
+        if let Some(name) = &anchor {
+            anchors.insert(name.clone(), (id, None));
+        }
         let mut children = BTreeMap::new();
         match node.kind {
             Kind::Mapping => {
@@ -109,13 +158,15 @@ pub(super) fn parse(source: &str) -> Option<Rc<Style>> {
                     if key.kind != Kind::Scalar {
                         continue;
                     }
-                    let value: Option<Rc<Style>> = styles[pair[1]].take();
+                    let value = build(pair[1], doc, quoted, anchors);
                     let key_quote = quoted(pair[0]);
                     let value = if key_quote.is_some() {
                         Style::new(
                             value.as_ref().and_then(|v| v.quote),
                             key_quote,
                             value.as_ref().and_then(|v| v.alias.clone()),
+                            value.as_ref().and_then(|v| v.anchor.clone()),
+                            value.as_ref().is_some_and(|v| v.flow),
                             value
                                 .as_ref()
                                 .map_or_else(BTreeMap::new, |v| v.children.clone()),
@@ -130,15 +181,33 @@ pub(super) fn parse(source: &str) -> Option<Rc<Style>> {
             }
             Kind::Sequence => {
                 for (index, child) in node.children.iter().enumerate() {
-                    if let Some(style) = styles[*child].take() {
+                    if let Some(style) = build(*child, doc, quoted, anchors) {
                         children.insert(index.to_string(), style);
                     }
                 }
             }
-            _ => {}
+            Kind::Alias => {
+                let name = String::from_utf16_lossy(&node.text);
+                let target = anchors.get(&name).and_then(|(_, style)| style.as_ref());
+                return Style::new(
+                    target.and_then(|style| style.quote),
+                    None,
+                    Some(name.clone()),
+                    None,
+                    target.is_some_and(|style| style.flow),
+                    target.map_or_else(BTreeMap::new, |style| style.children.clone()),
+                );
+            }
+            Kind::Scalar => {}
         }
-        let alias = (node.kind == Kind::Alias).then(|| String::from_utf16_lossy(&node.text));
-        styles[id] = Style::new(quoted(id), None, alias, children);
+        let style = Style::new(quoted(id), None, None, anchor.clone(), node.flow, children);
+        if let Some(name) = anchor
+            && let Some((owner, stored)) = anchors.get_mut(&name)
+            && *owner == id
+        {
+            *stored = style.clone();
+        }
+        style
     }
-    styles[doc.root].take()
+    build(doc.root, &doc, &quoted, &mut BTreeMap::new())
 }

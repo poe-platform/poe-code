@@ -30,6 +30,8 @@ The default factories support `-i`, `-n`, `-e`, `ea`, `-P`, and `-I`. Both profi
 accept attached format flags such as `-p=yaml`, `-p=toml`, and `-o=json`.
 With `-e`, YAML aliases count as matches; JSON resolves aliases before checking
 whether any result is neither `false` nor `null`.
+Selected YAML collections retain anchors and flow style. Use `explode(.)` to expand
+aliases and remove anchors, or `-P` to print a selected collection in block style.
 The profile also supports maps with quoted or identifier keys (`{name: .name, count: 5}`),
 or select fields with shorthand (`{name}` means `{name: .name}`).
 Use optional traversal such as `.a?`, `.a.b.c?`, or `.["a"]?` to skip incompatible

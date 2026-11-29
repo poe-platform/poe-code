@@ -16,7 +16,7 @@ fn yq_inplace_array_append_preserves_each_invoice() {
     assert!(!result.used_typescript_bridge);
     assert_eq!(
         String::from_utf8(fs.read_file("/report.yaml").unwrap()).unwrap(),
-        "invoice: A\nitems:\n  - 1\n  - 3\n---\ninvoice: B\nitems:\n  - 2\n  - 3\n"
+        "invoice: A\nitems: [1, 3]\n---\ninvoice: B\nitems: [2, 3]\n"
     );
 }
 

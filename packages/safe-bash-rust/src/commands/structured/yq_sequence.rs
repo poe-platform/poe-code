@@ -65,7 +65,7 @@ impl Candidate {
                         .map(|style| (index.to_string(), style.clone()))
                 })
                 .collect();
-            super::yq_style::Style::new(None, None, None, children)
+            super::yq_style::Style::new(None, None, None, None, style.flow, children)
         } else {
             self.style.clone()
         };
@@ -352,7 +352,7 @@ fn evaluate(
             let candidate = Candidate {
                 value: Rc::new(JVal::Array(items)),
                 scalar_text: None,
-                style: super::yq_style::Style::new(None, None, None, styles),
+                style: super::yq_style::Style::new(None, None, None, None, false, styles),
                 root: false,
                 origin: if together { 0 } else { group[0].origin },
                 ..group[0].clone()
@@ -839,8 +839,15 @@ fn evaluate(
                     | "fi"
                     | "filename"
             );
+        let explodes_input = expression
+            .strip_prefix("explode")
+            .and_then(|rest| rest.trim().strip_prefix('('))
+            .and_then(|rest| rest.strip_suffix(')'))
+            .is_some_and(|argument| argument.trim() == ".");
         if visit_jq(expression, &input.value, vars, &mut |value| {
-            let style = if preserves_input {
+            let style = if explodes_input {
+                input.style.as_ref().and_then(|style| style.exploded())
+            } else if preserves_input {
                 input
                     .style
                     .as_ref()

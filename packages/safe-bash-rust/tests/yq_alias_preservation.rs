@@ -74,13 +74,13 @@ fn yaml_references_survive_repeated_saves_and_rate_changes() {
 fn yaml_alias_replacements_and_selections_keep_distinct_behavior() {
     for (filter, expected) in [
         (
-            ".invoice.amount = 11",
-            "revision: 4\nrates: &standard\n  amount: 7\ninvoice:\n  amount: 11\n",
+            ".invoice = 11",
+            "revision: 4\nrates: &standard {amount: 7}\ninvoice: 11\n",
         ),
         (".invoice", "*standard\n"),
         (
             "explode(.)",
-            "revision: 4\nrates:\n  amount: 7\ninvoice:\n  amount: 7\n",
+            "revision: 4\nrates: {amount: 7}\ninvoice: {amount: 7}\n",
         ),
         (". = {invoice: 11}", "invoice: 11\n"),
     ] {

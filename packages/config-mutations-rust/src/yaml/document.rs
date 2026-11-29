@@ -24,6 +24,7 @@ pub struct Node {
     /// None for string scalars or collection nodes; non-string scalars retain schema types.
     pub scalar: Option<crate::value::Value>,
     pub flow: bool,
+    pub anchor: Option<Vec<u16>>,
     pub children: Vec<usize>,
 }
 #[derive(Clone, Debug)]
@@ -93,6 +94,12 @@ pub fn scan(source: &[u16]) -> Result<Document, Error> {
                         column: mark.col() + 1,
                     });
                 }
+                let anchor = match &event {
+                    Event::Scalar(_, _, id, _)
+                    | Event::MappingStart(id, _)
+                    | Event::SequenceStart(id, _) => parser.anchor_names.get(id).cloned(),
+                    _ => None,
+                };
                 let (kind, text, quoted, flow, scalar) = match event {
                     Event::Scalar(text, style, _, tag) => {
                         let resolved = super::scalar::resolve(
@@ -150,6 +157,7 @@ pub fn scan(source: &[u16]) -> Result<Document, Error> {
                     quoted,
                     scalar,
                     flow,
+                    anchor,
                     children: vec![],
                 });
                 if let Some(parent) = stack.last() {
@@ -173,6 +181,7 @@ pub fn scan(source: &[u16]) -> Result<Document, Error> {
             quoted: false,
             scalar: None,
             flow: false,
+            anchor: None,
             children: vec![],
         });
         nodes.len() - 1

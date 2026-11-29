@@ -4797,11 +4797,18 @@ fn format_yq_single_val(
         _ => {
             if raw_output
                 && style.is_none_or(|style| style.alias.is_none())
-                && let JVal::Str(s) = v
+                && !matches!(v, JVal::Array(_) | JVal::Object(_))
             {
-                format!("{s}\n")
+                format!(
+                    "{}\n",
+                    if let JVal::Str(s) = v {
+                        s.clone()
+                    } else {
+                        v.to_json_string(true, false, 0)
+                    }
+                )
             } else {
-                jval_to_yaml(v, 0, None, &[], &BTreeMap::new(), "", style)
+                jval_to_yaml(v, 0, None, &[], &BTreeMap::new(), "", style, false)
             }
         }
     }
@@ -5634,9 +5641,16 @@ fn cmd_yq(
         for (index, v) in vals.iter().enumerate() {
             if raw_output
                 && style_at(index).is_none_or(|style| style.alias.is_none())
-                && let JVal::Str(s) = v
+                && !matches!(v, JVal::Array(_) | JVal::Object(_))
             {
-                yaml_docs.push(format!("{s}\n"));
+                yaml_docs.push(format!(
+                    "{}\n",
+                    if let JVal::Str(s) = v {
+                        s.clone()
+                    } else {
+                        v.to_json_string(true, false, 0)
+                    }
+                ));
             } else {
                 let references = if vals.len() == docs.len()
                     && yq_references::keeps_root(&final_filter)
@@ -5661,6 +5675,7 @@ fn cmd_yq(
                     &references,
                     "",
                     style_at(index),
+                    false,
                 ));
             }
         }
@@ -6343,6 +6358,27 @@ fn quote_yaml_string(value: &str) -> String {
     result
 }
 
+fn yq_yaml_key(key: &str, style: Option<&yq_style::Style>, flow: bool) -> String {
+    if style.is_some_and(|style| style.key_quote == Some(yq_style::Quote::Single))
+        && !key.chars().any(yaml_needs_escape)
+    {
+        format!("'{}'", key.replace('\'', "''"))
+    } else if style.is_some_and(|style| style.key_quote == Some(yq_style::Quote::Double))
+        || key.chars().any(yaml_needs_escape)
+        || key.starts_with('@')
+        || key.starts_with('#')
+        || key.contains(':')
+        || key.contains(" #")
+        || key.contains("\t#")
+        || flow && key.contains([',', '[', ']', '{', '}'])
+    {
+        quote_yaml_string(key)
+    } else {
+        key.to_string()
+    }
+}
+
+#[allow(clippy::too_many_arguments)]
 fn jval_to_yaml(
     val: &JVal,
     indent: usize,
@@ -6351,7 +6387,9 @@ fn jval_to_yaml(
     references: &BTreeMap<String, String>,
     path: &str,
     style: Option<&yq_style::Style>,
+    flow: bool,
 ) -> String {
+    let flow = flow || style.is_some_and(|style| style.flow);
     if let Some(alias) = style.and_then(|style| style.alias.as_ref()) {
         return format!("*{alias}\n");
     }
@@ -6360,10 +6398,13 @@ fn jval_to_yaml(
     {
         return format!(
             "{tag} {}",
-            jval_to_yaml(val, indent, None, tag_path, references, path, style)
+            jval_to_yaml(val, indent, None, tag_path, references, path, style, flow)
         );
     }
-    let reference = references.get(path);
+    let anchor = style
+        .and_then(|style| style.anchor.as_ref())
+        .map(|name| format!("&{name}"));
+    let reference = references.get(path).or(anchor.as_ref());
     if let Some(alias) = reference.filter(|name| name.starts_with('*')) {
         return format!("{alias}\n");
     }
@@ -6381,6 +6422,7 @@ fn jval_to_yaml(
                 || s.chars().any(yaml_needs_escape)
                 || s.parse::<f64>().is_ok()
                 || matches!(s.as_str(), "true" | "false" | "null" | "~" | "")
+                || flow && s.contains([',', '[', ']', '{', '}'])
                 || s.contains(": ")
                 || s.contains(" #")
                 || s.contains("\t#")
@@ -6392,6 +6434,61 @@ fn jval_to_yaml(
             } else {
                 format!("{s}\n")
             }
+        }
+        JVal::Array(items) if flow => {
+            let values = items
+                .iter()
+                .enumerate()
+                .map(|(index, item)| {
+                    let key = index.to_string();
+                    let child_style = style
+                        .and_then(|style| style.children.get(&key))
+                        .map(Rc::as_ref);
+                    let mut child_tags = tag_path.to_vec();
+                    child_tags.push(key);
+                    jval_to_yaml(
+                        item,
+                        0,
+                        tags,
+                        &child_tags,
+                        references,
+                        &format!("{path}[{index}]"),
+                        child_style,
+                        true,
+                    )
+                    .trim_end()
+                    .to_string()
+                })
+                .collect::<Vec<_>>();
+            format!("[{}]\n", values.join(", "))
+        }
+        JVal::Object(entries) if flow => {
+            let values = entries
+                .iter()
+                .map(|(key, value)| {
+                    let child_style = style
+                        .and_then(|style| style.children.get(key))
+                        .map(Rc::as_ref);
+                    let mut child_tags = tag_path.to_vec();
+                    child_tags.push(key.clone());
+                    let value = jval_to_yaml(
+                        value,
+                        0,
+                        tags,
+                        &child_tags,
+                        references,
+                        &format!("{path}.{key}"),
+                        child_style,
+                        true,
+                    );
+                    format!(
+                        "{}: {}",
+                        yq_yaml_key(key, child_style, true),
+                        value.trim_end()
+                    )
+                })
+                .collect::<Vec<_>>();
+            format!("{{{}}}\n", values.join(", "))
         }
         JVal::Array(items) if items.is_empty() => "[]\n".into(),
         JVal::Object(entries) if entries.is_empty() => "{}\n".into(),
@@ -6405,7 +6502,9 @@ fn jval_to_yaml(
                 child_tag_path.push(index.to_string());
                 let item_path = format!("{path}[{index}]");
                 if references.contains_key(&item_path)
-                    || item_style.is_some_and(|style| style.alias.is_some())
+                    || item_style.is_some_and(|style| {
+                        style.alias.is_some() || style.anchor.is_some() || style.flow
+                    })
                 {
                     out.push_str(&format!(
                         "{pad}- {}",
@@ -6416,7 +6515,8 @@ fn jval_to_yaml(
                             &child_tag_path,
                             references,
                             &item_path,
-                            item_style
+                            item_style,
+                            false,
                         )
                     ));
                     continue;
@@ -6431,6 +6531,7 @@ fn jval_to_yaml(
                             references,
                             &item_path,
                             item_style,
+                            false,
                         );
                         out.push_str(&format!("{pad}- {first_yaml}"));
                         if entries.len() > 1 {
@@ -6442,6 +6543,7 @@ fn jval_to_yaml(
                                 references,
                                 &item_path,
                                 item_style,
+                                false,
                             );
                             out.push_str(&rest_yaml);
                         }
@@ -6456,6 +6558,7 @@ fn jval_to_yaml(
                             references,
                             &item_path,
                             item_style,
+                            false,
                         ));
                     }
                     _ => {
@@ -6468,7 +6571,8 @@ fn jval_to_yaml(
                                 &child_tag_path,
                                 references,
                                 &item_path,
-                                item_style
+                                item_style,
+                                false,
                             )
                         ));
                     }
@@ -6482,23 +6586,7 @@ fn jval_to_yaml(
                 let mut child_tag_path = tag_path.to_vec();
                 child_tag_path.push(k.clone());
                 let child_style = style.and_then(|s| s.children.get(k)).map(Rc::as_ref);
-                let k_fmt = if child_style
-                    .is_some_and(|s| s.key_quote == Some(yq_style::Quote::Single))
-                    && !k.chars().any(yaml_needs_escape)
-                {
-                    format!("'{}'", k.replace('\'', "''"))
-                } else if child_style.is_some_and(|s| s.key_quote == Some(yq_style::Quote::Double))
-                    || k.chars().any(yaml_needs_escape)
-                    || k.starts_with('@')
-                    || k.starts_with('#')
-                    || k.contains(':')
-                    || k.contains(" #")
-                    || k.contains("\t#")
-                {
-                    quote_yaml_string(k)
-                } else {
-                    k.clone()
-                };
+                let k_fmt = yq_yaml_key(k, child_style, false);
                 let child_path = format!("{path}.{k}");
                 let child = jval_to_yaml(
                     v,
@@ -6508,11 +6596,14 @@ fn jval_to_yaml(
                     references,
                     &child_path,
                     child_style,
+                    false,
                 );
                 if (matches!(v, JVal::Object(entries) if !entries.is_empty())
                     || matches!(v, JVal::Array(items) if !items.is_empty()))
                     && !references.contains_key(&child_path)
-                    && child_style.is_none_or(|style| style.alias.is_none())
+                    && child_style.is_none_or(|style| {
+                        style.alias.is_none() && style.anchor.is_none() && !style.flow
+                    })
                 {
                     out.push_str(&format!("{pad}{k_fmt}:\n{child}"));
                 } else {
@@ -6523,8 +6614,9 @@ fn jval_to_yaml(
         }
     };
     if let Some(anchor) = reference {
-        if matches!(val, JVal::Object(entries) if !entries.is_empty())
-            || matches!(val, JVal::Array(items) if !items.is_empty())
+        if !flow
+            && (matches!(val, JVal::Object(entries) if !entries.is_empty())
+                || matches!(val, JVal::Array(items) if !items.is_empty()))
         {
             format!("{anchor}\n{yaml}")
         } else {
@@ -7055,7 +7147,11 @@ fn parse_nested_yaml(input: &str) -> JVal {
     let mut anchors = BTreeMap::new();
     if lines.len() == 1 {
         let only = strip_yaml_comment(lines[0].1);
-        if only.starts_with(['[', '{'])
+        let value = only
+            .strip_prefix('&')
+            .and_then(|rest| rest.split_once(char::is_whitespace))
+            .map_or(only, |(_, value)| value.trim_start());
+        if value.starts_with(['[', '{'])
             || (only != "-" && !only.starts_with("- ") && split_yaml_mapping_entry(only).is_none())
         {
             return parse_yaml_scalar(only, &mut anchors);

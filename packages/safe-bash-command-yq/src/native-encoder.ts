@@ -5,6 +5,37 @@ import { mikeLimits, MikeError, type NativeWork } from "./native-work.js";
 
 export interface EncodeOptions { format: "yaml" | "json"; indent: number; unwrap: boolean; compactSequence: boolean; prettyPrint?: boolean; preserveDocumentStart?: boolean }
 
+function quoteYamlString(value: string): string {
+  let result = '"';
+  for (const char of value) {
+    switch (char) {
+      case "\0": result += "\\0"; break;
+      case "\x07": result += "\\a"; break;
+      case "\b": result += "\\b"; break;
+      case "\t": result += "\\t"; break;
+      case "\n": result += "\\n"; break;
+      case "\v": result += "\\v"; break;
+      case "\f": result += "\\f"; break;
+      case "\r": result += "\\r"; break;
+      case "\x1b": result += "\\e"; break;
+      case '"': result += '\\"'; break;
+      case "\\": result += "\\\\"; break;
+      case "\x85": result += "\\N"; break;
+      case "\u2028": result += "\\L"; break;
+      case "\u2029": result += "\\P"; break;
+      default: {
+        const code = char.codePointAt(0)!;
+        const hex = code.toString(16).toUpperCase();
+        if (code < 0x20 || (code >= 0x7f && code <= 0x9f)) result += `\\x${hex.padStart(2, "0")}`;
+        else if (code === 0xfeff || code === 0xfffe || code === 0xffff) result += `\\u${hex}`;
+        else if (code > 0xffff) result += `\\U${hex.padStart(8, "0")}`;
+        else result += char;
+      }
+    }
+  }
+  return `${result}"`;
+}
+
 export async function encodeNative(candidate: Candidate, options: EncodeOptions, yaml: YamlModule, work: NativeWork): Promise<string> {
   await inspectNode(candidate.node, yaml, work);
   if (options.indent > work.limits.maxOutputBytes) throw new MikeError("yq limit exceeded: maxOutputBytes");
@@ -95,6 +126,22 @@ export async function encodeNative(candidate: Candidate, options: EncodeOptions,
     const stringify: NonNullable<import("yaml").ScalarTag["stringify"]> = (item, context, onComment, onChompKeep) => {
       const node: Node = item;
       if (yaml.isScalar(node) && typeof node.value !== "string" && node.source) return node.source;
+      if (yaml.isScalar(node) && typeof node.value === "string") {
+        // Go's YAML emitter requires quotes for these characters even when the
+        // source used a plain or block scalar. NEL must never be written literally.
+        let forceQuotes = false;
+        for (const char of node.value) {
+          const code = char.codePointAt(0)!;
+          if (code < 0x20 && code !== 0x0a && (code !== 0x09 || !node.type?.startsWith("BLOCK_"))
+            || code >= 0x7f && code <= 0x9f || code === 0xfeff || code >= 0xfffe) {
+            forceQuotes = true;
+            break;
+          }
+        }
+        if (node.type === "QUOTE_DOUBLE" || forceQuotes) return quoteYamlString(node.value);
+        const text = original(item, context, onComment, onChompKeep);
+        return text.startsWith('"') ? quoteYamlString(node.value) : text;
+      }
       return yaml.isCollection(node) ? node.toString(context, onComment, onChompKeep) : original(item, context, onComment, onChompKeep);
     };
     return { ...tag, stringify };

@@ -6235,6 +6235,51 @@ fn parse_yq_input_docs_with_meta(
     Ok(docs)
 }
 
+fn yaml_needs_escape(c: char) -> bool {
+    c < ' '
+        || matches!(
+            c,
+            '\u{7f}'..='\u{9f}' | '\u{2028}' | '\u{2029}' | '\u{feff}'
+        )
+        || c >= '\u{fffe}'
+}
+
+fn quote_yaml_string(value: &str) -> String {
+    use std::fmt::Write;
+    let mut result = String::from("\"");
+    for c in value.chars() {
+        match c {
+            '\0' => result.push_str("\\0"),
+            '\u{7}' => result.push_str("\\a"),
+            '\u{8}' => result.push_str("\\b"),
+            '\t' => result.push_str("\\t"),
+            '\n' => result.push_str("\\n"),
+            '\u{b}' => result.push_str("\\v"),
+            '\u{c}' => result.push_str("\\f"),
+            '\r' => result.push_str("\\r"),
+            '\u{1b}' => result.push_str("\\e"),
+            '"' => result.push_str("\\\""),
+            '\\' => result.push_str("\\\\"),
+            '\u{85}' => result.push_str("\\N"),
+            '\u{2028}' => result.push_str("\\L"),
+            '\u{2029}' => result.push_str("\\P"),
+            c if yaml_needs_escape(c) => {
+                let code = u32::from(c);
+                if code <= 0xff {
+                    let _ = write!(result, "\\x{code:02X}");
+                } else if code <= 0xffff {
+                    let _ = write!(result, "\\u{code:04X}");
+                } else {
+                    let _ = write!(result, "\\U{code:08X}");
+                }
+            }
+            c => result.push(c),
+        }
+    }
+    result.push('"');
+    result
+}
+
 fn jval_to_yaml(
     val: &JVal,
     indent: usize,
@@ -6263,7 +6308,7 @@ fn jval_to_yaml(
         JVal::Number(_, _) => format!("{}\n", val.to_json_string(true, false, 0)),
         JVal::Str(s) => {
             if quote_all
-                || s.chars().any(|c| c < ' ')
+                || s.chars().any(yaml_needs_escape)
                 || s.parse::<f64>().is_ok()
                 || matches!(s.as_str(), "true" | "false" | "null" | "~" | "")
                 || s.contains(": ")
@@ -6273,7 +6318,7 @@ fn jval_to_yaml(
                 || s.starts_with('@')
                 || s.starts_with('#')
             {
-                format!("{}\n", escape_json_str(s))
+                format!("{}\n", quote_yaml_string(s))
             } else {
                 format!("{s}\n")
             }
@@ -6362,14 +6407,14 @@ fn jval_to_yaml(
                 let mut child_tag_path = tag_path.to_vec();
                 child_tag_path.push(k.clone());
                 let k_fmt = if quote_all
-                    || k.chars().any(|c| c < ' ')
+                    || k.chars().any(yaml_needs_escape)
                     || k.starts_with('@')
                     || k.starts_with('#')
                     || k.contains(':')
                     || k.contains(" #")
                     || k.contains("\t#")
                 {
-                    escape_json_str(k)
+                    quote_yaml_string(k)
                 } else {
                     k.clone()
                 };

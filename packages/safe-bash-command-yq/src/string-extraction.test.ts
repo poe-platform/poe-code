@@ -34,7 +34,7 @@ for (const [expression, input, stdout] of [
   ['capture("(?P<x>a)?(?P<y>b)")', 'b\n', 'x: null\ny: b\n'],
   ['capture("(?i)(?P<x>abc)")', 'ABC\n', 'x: ABC\n'],
   ['capture("(a)(b)")', 'ab\n', "\"\": a\n\"\": b\n"],
-  ['match("(?P<x>😀)(a)?")', 'é😀\n', 'string: 😀\noffset: 2\nlength: 4\ncaptures:\n  - string: 😀\n    offset: 2\n    length: 4\n    name: x\n  - string: null\n    offset: -1\n    length: 0\n'],
+  ['match("(?P<x>😀)(a)?")', 'é😀\n', 'string: "\\U0001F600"\noffset: 2\nlength: 4\ncaptures:\n  - string: "\\U0001F600"\n    offset: 2\n    length: 4\n    name: x\n  - string: null\n    offset: -1\n    length: 0\n'],
   ['match("(a)(a)") | .captures[].offset', 'aaa\n', '0\n1\n'],
   ['[match("a", "g") | .offset]', 'éa😀a\n', '- 2\n- 7\n'],
   ['[match("a*", "g") | .offset]', 'aab\n', '- 0\n- 3\n'],

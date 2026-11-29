@@ -1,0 +1,186 @@
+[
+  {
+    "name": "mapping indent 0",
+    "args": [
+      "-I0"
+    ],
+    "input": "a:\n  b:\n    - 1\n    - 2\n",
+    "stdout": "a:\n  b:\n    - 1\n    - 2\n"
+  },
+  {
+    "name": "mapping indent 1",
+    "args": [
+      "-I1"
+    ],
+    "input": "a:\n  b:\n    - 1\n    - 2\n",
+    "stdout": "a:\n  b:\n    - 1\n    - 2\n"
+  },
+  {
+    "name": "mapping indent 3",
+    "args": [
+      "-I3"
+    ],
+    "input": "a:\n  b:\n    - 1\n    - 2\n",
+    "stdout": "a:\n   b:\n      - 1\n      - 2\n"
+  },
+  {
+    "name": "mapping indent 4",
+    "args": [
+      "-I4"
+    ],
+    "input": "a:\n  b:\n    - 1\n    - 2\n",
+    "stdout": "a:\n    b:\n        - 1\n        - 2\n"
+  },
+  {
+    "name": "mapping indent 8",
+    "args": [
+      "-I8"
+    ],
+    "input": "a:\n  b:\n    - 1\n    - 2\n",
+    "stdout": "a:\n        b:\n                - 1\n                - 2\n"
+  },
+  {
+    "name": "sequence-mapping indent 0",
+    "args": [
+      "-I0"
+    ],
+    "input": "a:\n  - b:\n      c: 1\n    d:\n      - 2\n      - 3\n    e: 4\nf:\n  - - 5\n    - 6\n",
+    "stdout": "a:\n  - b:\n      c: 1\n    d:\n      - 2\n      - 3\n    e: 4\nf:\n  - - 5\n    - 6\n"
+  },
+  {
+    "name": "sequence-mapping indent 1",
+    "args": [
+      "-I1"
+    ],
+    "input": "a:\n  - b:\n      c: 1\n    d:\n      - 2\n      - 3\n    e: 4\nf:\n  - - 5\n    - 6\n",
+    "stdout": "a:\n  - b:\n      c: 1\n    d:\n      - 2\n      - 3\n    e: 4\nf:\n  - - 5\n    - 6\n"
+  },
+  {
+    "name": "sequence-mapping indent 3",
+    "args": [
+      "-I3"
+    ],
+    "input": "a:\n  - b:\n      c: 1\n    d:\n      - 2\n      - 3\n    e: 4\nf:\n  - - 5\n    - 6\n",
+    "stdout": "a:\n   - b:\n      c: 1\n     d:\n      - 2\n      - 3\n     e: 4\nf:\n   - - 5\n     - 6\n"
+  },
+  {
+    "name": "sequence-mapping indent 4",
+    "args": [
+      "-I4"
+    ],
+    "input": "a:\n  - b:\n      c: 1\n    d:\n      - 2\n      - 3\n    e: 4\nf:\n  - - 5\n    - 6\n",
+    "stdout": "a:\n    - b:\n        c: 1\n      d:\n        - 2\n        - 3\n      e: 4\nf:\n    - - 5\n      - 6\n"
+  },
+  {
+    "name": "sequence-mapping indent 8",
+    "args": [
+      "-I8"
+    ],
+    "input": "a:\n  - b:\n      c: 1\n    d:\n      - 2\n      - 3\n    e: 4\nf:\n  - - 5\n    - 6\n",
+    "stdout": "a:\n        - b:\n                c: 1\n          d:\n                - 2\n                - 3\n          e: 4\nf:\n        - - 5\n          - 6\n"
+  },
+  {
+    "name": "flow-anchor indent 0",
+    "args": [
+      "-I0"
+    ],
+    "input": "a: &ref {b: [1, 2]}\ncopy: *ref\n",
+    "stdout": "a: &ref {b: [1, 2]}\ncopy: *ref\n"
+  },
+  {
+    "name": "flow-anchor indent 1",
+    "args": [
+      "-I1"
+    ],
+    "input": "a: &ref {b: [1, 2]}\ncopy: *ref\n",
+    "stdout": "a: &ref {b: [1, 2]}\ncopy: *ref\n"
+  },
+  {
+    "name": "flow-anchor indent 3",
+    "args": [
+      "-I3"
+    ],
+    "input": "a: &ref {b: [1, 2]}\ncopy: *ref\n",
+    "stdout": "a: &ref {b: [1, 2]}\ncopy: *ref\n"
+  },
+  {
+    "name": "flow-anchor indent 4",
+    "args": [
+      "-I4"
+    ],
+    "input": "a: &ref {b: [1, 2]}\ncopy: *ref\n",
+    "stdout": "a: &ref {b: [1, 2]}\ncopy: *ref\n"
+  },
+  {
+    "name": "flow-anchor indent 8",
+    "args": [
+      "-I8"
+    ],
+    "input": "a: &ref {b: [1, 2]}\ncopy: *ref\n",
+    "stdout": "a: &ref {b: [1, 2]}\ncopy: *ref\n"
+  },
+  {
+    "name": "quoted indent 0",
+    "args": [
+      "-I0"
+    ],
+    "input": "a:\n  b: \"keep  spaces\"\n  c: \"line\\nbreak\"\n",
+    "stdout": "a:\n  b: \"keep  spaces\"\n  c: \"line\\nbreak\"\n"
+  },
+  {
+    "name": "quoted indent 1",
+    "args": [
+      "-I1"
+    ],
+    "input": "a:\n  b: \"keep  spaces\"\n  c: \"line\\nbreak\"\n",
+    "stdout": "a:\n  b: \"keep  spaces\"\n  c: \"line\\nbreak\"\n"
+  },
+  {
+    "name": "quoted indent 3",
+    "args": [
+      "-I3"
+    ],
+    "input": "a:\n  b: \"keep  spaces\"\n  c: \"line\\nbreak\"\n",
+    "stdout": "a:\n   b: \"keep  spaces\"\n   c: \"line\\nbreak\"\n"
+  },
+  {
+    "name": "quoted indent 4",
+    "args": [
+      "-I4"
+    ],
+    "input": "a:\n  b: \"keep  spaces\"\n  c: \"line\\nbreak\"\n",
+    "stdout": "a:\n    b: \"keep  spaces\"\n    c: \"line\\nbreak\"\n"
+  },
+  {
+    "name": "quoted indent 8",
+    "args": [
+      "-I8"
+    ],
+    "input": "a:\n  b: \"keep  spaces\"\n  c: \"line\\nbreak\"\n",
+    "stdout": "a:\n        b: \"keep  spaces\"\n        c: \"line\\nbreak\"\n"
+  },
+  {
+    "name": "block-anchor indent 3",
+    "args": [
+      "-I3"
+    ],
+    "input": "a:\n  - &item\n    b:\n      c: 1\ncopy: *item\n",
+    "stdout": "a:\n   - &item\n     b:\n      c: 1\ncopy: *item\n"
+  },
+  {
+    "name": "block-anchor indent 4",
+    "args": [
+      "-I4"
+    ],
+    "input": "a:\n  - &item\n    b:\n      c: 1\ncopy: *item\n",
+    "stdout": "a:\n    - &item\n      b:\n        c: 1\ncopy: *item\n"
+  },
+  {
+    "name": "block-anchor indent 8",
+    "args": [
+      "-I8"
+    ],
+    "input": "a:\n  - &item\n    b:\n      c: 1\ncopy: *item\n",
+    "stdout": "a:\n        - &item\n          b:\n                c: 1\ncopy: *item\n"
+  }
+]

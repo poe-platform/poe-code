@@ -188,7 +188,17 @@ export async function encodeNative(candidate: Candidate, options: EncodeOptions,
     { const t = work.tick(); if (t) await t; }
     if (work.implicitTags.has(node) && node.tag?.startsWith("tag:yaml.org,2002:")) delete node.tag;
     if (yaml.isScalar(node) && (node.type === "QUOTE_DOUBLE" || node.type === "QUOTE_SINGLE")) node.value = node.source ?? String(node.value);
-    else if (yaml.isMap(node)) for (const pair of node.items) { if (yaml.isNode(pair.key)) formatting.push(pair.key); if (yaml.isNode(pair.value)) formatting.push(pair.value); }
+    else if (yaml.isMap(node)) {
+      const stringify = node.toString.bind(node);
+      node.toString = (context, onComment, onChompKeep) => {
+        if (context && !(context.inFlow ?? node.flow)) {
+          const width = Math.max(2, options.indent);
+          context = {...context, indentStep: " ".repeat(width - context.indent.length % width)};
+        }
+        return stringify(context, onComment, onChompKeep);
+      };
+      for (const pair of node.items) { if (yaml.isNode(pair.key)) formatting.push(pair.key); if (yaml.isNode(pair.value)) formatting.push(pair.value); }
+    }
     else if (yaml.isSeq(node)) for (const child of node.items) if (yaml.isNode(child)) formatting.push(child);
   }
   if (candidate.node === candidate.document.doc.contents) {

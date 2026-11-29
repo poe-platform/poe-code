@@ -38,6 +38,32 @@ fn yq_compact_nested_sequences_keep_types_and_scalar_text() {
 }
 
 #[test]
+fn yq_bounds_requested_yaml_padding() {
+    let (mut shell, _) = Shell::with_memory_fs();
+    shell.set_limits(safe_bash_rust::ShellLimits {
+        max_memory_bytes: 8192,
+        ..Default::default()
+    });
+    for width in [4096, 100_000, i64::MAX] {
+        let result = shell
+            .exec_with_options(
+                &format!("yq -I{width} ."),
+                ExecOptions {
+                    stdin: Some("a:\n  b:\n    c: 1\n".into()),
+                    ..Default::default()
+                },
+            )
+            .unwrap();
+        assert_ne!(result.exit_code, 0, "{result:?}");
+        assert!(result.stderr.contains("maxMemoryBytes"), "{result:?}");
+    }
+    assert_eq!(
+        shell.exec("yq -n -I8 '{\"a\":{\"b\":1}}'").unwrap().stdout,
+        "a:\n        b: 1\n"
+    );
+}
+
+#[test]
 fn yq_sequence_anchors_respect_document_scope() {
     let (mut shell, _) = Shell::with_memory_fs();
     let anchored = shell
@@ -94,30 +120,47 @@ fn yq_sequence_anchors_respect_document_scope() {
 }
 
 #[test]
-fn yq_zero_and_one_indent_keep_minimum_yaml_layout() {
-    let input = "a:\n  b:\n    - 1\n    - 2\n";
+fn yq_honors_yaml_indentation() {
+    use mcp_protocol_rust::json::{self, Value};
+    let Value::Array(cases) = json::parse(
+        include_bytes!("../../safe-bash-command-yq/src/yaml-indent-cases.json"),
+        Default::default(),
+    )
+    .unwrap() else {
+        panic!("cases")
+    };
+    let text = |value: &Value| {
+        let Value::String(value) = value else {
+            panic!("string")
+        };
+        String::from_utf16(value).unwrap()
+    };
+    let mut failures = Vec::new();
     let (mut shell, _) = Shell::with_memory_fs();
-    for flags in ["", "-I0", "-I1"] {
+    for item in cases {
+        let Value::Array(args) = item.get("args").unwrap() else {
+            panic!("args")
+        };
+        let flags = args.iter().map(&text).collect::<Vec<_>>().join(" ");
         let result = shell
             .exec_with_options(
                 &format!("yq {flags} ."),
                 ExecOptions {
-                    stdin: Some(input.into()),
+                    stdin: Some(text(item.get("input").unwrap())),
                     ..Default::default()
                 },
             )
             .unwrap();
-        assert_eq!(
-            (
-                result.exit_code,
-                result.stdout.as_str(),
-                result.stderr.as_str()
-            ),
-            (0, input, ""),
-            "{flags}"
-        );
+        let expected = text(item.get("stdout").unwrap());
+        if result.exit_code != 0 || !result.stderr.is_empty() || result.stdout != expected {
+            failures.push(format!(
+                "{}: {result:?}, expected {expected:?}",
+                text(item.get("name").unwrap())
+            ));
+        }
         assert!(!result.used_typescript_bridge);
     }
+    assert!(failures.is_empty(), "{}", failures.join("\n"));
 }
 
 #[test]

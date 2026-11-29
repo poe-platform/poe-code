@@ -124,6 +124,7 @@ struct YqDocuments<'a> {
     eval_all: bool,
     json_output: bool,
     unwrap_scalar: bool,
+    yaml_indent: usize,
     output_values: RefCell<Vec<JVal>>,
     remaining_output_bytes: Cell<usize>,
     output_origins: RefCell<Vec<usize>>,
@@ -4787,6 +4788,7 @@ fn format_yq_single_val(
     compact_output: bool,
     raw_output: bool,
     style: Option<&yq_style::Style>,
+    yaml_indent: usize,
 ) -> String {
     match output_format {
         "json" | "j" => {
@@ -4834,7 +4836,7 @@ fn format_yq_single_val(
                     }
                 )
             } else {
-                jval_to_yaml(v, 0, None, &[], &BTreeMap::new(), "", style, false)
+                jval_to_yaml(v, 0, yaml_indent, None, &[], &BTreeMap::new(), "", style, false)
             }
         }
     }
@@ -5095,6 +5097,7 @@ fn cmd_yq(
     let command_mode = mike_command_mode(args);
     let mut raw_output = None;
     let mut compact_output = false;
+    let mut output_indent = 2;
     let mut inplace = false;
     let mut pretty_print = false;
     let mut eval_all = false;
@@ -5261,6 +5264,7 @@ fn cmd_yq(
                         Ok(v) => v,
                         Err(out) => return out,
                     };
+                    output_indent = ind;
                     if ind == 0 {
                         compact_output = true;
                     } else if (1..=7).contains(&ind) {
@@ -5396,6 +5400,12 @@ fn cmd_yq(
         output_opt
     };
     let raw_output = raw_output.unwrap_or(output_format == "yaml");
+    let yaml_indent = if matches!(output_format.as_str(), "yaml" | "y") {
+        match usize::try_from(output_indent.max(2)) {
+            Ok(indent) if indent <= fs.shell_limits().max_memory_bytes => indent,
+            _ => return err_out("Error: yq limit exceeded: maxMemoryBytes\n", 1),
+        }
+    } else { 2 };
 
     let mut final_filter = filter.unwrap_or_else(|| ".".to_string());
     if disable_env_ops
@@ -5521,6 +5531,7 @@ fn cmd_yq(
         eval_all: eval_all && !legacy_reduce,
         json_output: is_json_out,
         unwrap_scalar: raw_output,
+        yaml_indent,
         output_values: RefCell::new(Vec::new()),
         remaining_output_bytes: Cell::new(fs.shell_limits().max_memory_bytes),
         output_origins: RefCell::new(Vec::new()),
@@ -5624,6 +5635,7 @@ fn cmd_yq(
                     compact_output,
                     raw_output,
                     style_at(idx),
+                    yaml_indent,
                 );
                 let _ = fs.write_file(&target_path, doc_str.as_bytes());
             }
@@ -5642,6 +5654,7 @@ fn cmd_yq(
                 compact_output,
                 raw_output,
                 style_at(index),
+                yaml_indent,
             );
             if s.contains('\0') {
                 return BuiltinOutcome {
@@ -5692,6 +5705,7 @@ fn cmd_yq(
                 yaml_docs.push(jval_to_yaml(
                     v,
                     0,
+                    yaml_indent,
                     tags,
                     &[],
                     &references,
@@ -5733,6 +5747,7 @@ fn cmd_yq(
                 compact_output,
                 raw_output,
                 None,
+                yaml_indent,
             ));
         }
         buf
@@ -6432,6 +6447,7 @@ fn yq_yaml_string(value: &str, quote: Option<yq_style::Quote>, flow: bool) -> St
 fn jval_to_yaml(
     val: &JVal,
     indent: usize,
+    step: usize,
     tags: Option<&BTreeMap<Vec<String>, String>>,
     tag_path: &[String],
     references: &BTreeMap<String, String>,
@@ -6448,7 +6464,7 @@ fn jval_to_yaml(
     {
         return format!(
             "{tag} {}",
-            jval_to_yaml(val, indent, None, tag_path, references, path, style, flow)
+            jval_to_yaml(val, indent, step, None, tag_path, references, path, style, flow)
         );
     }
     let anchor = style
@@ -6482,6 +6498,7 @@ fn jval_to_yaml(
                     jval_to_yaml(
                         item,
                         0,
+                        step,
                         tags,
                         &child_tags,
                         references,
@@ -6507,6 +6524,7 @@ fn jval_to_yaml(
                     let value = jval_to_yaml(
                         value,
                         0,
+                        step,
                         tags,
                         &child_tags,
                         references,
@@ -6534,82 +6552,12 @@ fn jval_to_yaml(
                 let mut child_tag_path = tag_path.to_vec();
                 child_tag_path.push(index.to_string());
                 let item_path = format!("{path}[{index}]");
-                if references.contains_key(&item_path)
-                    || item_style.is_some_and(|style| {
-                        style.alias.is_some() || style.anchor.is_some() || style.flow.get()
-                    })
-                {
-                    out.push_str(&format!(
-                        "{pad}- {}",
-                        jval_to_yaml(
-                            item,
-                            indent + 2,
-                            tags,
-                            &child_tag_path,
-                            references,
-                            &item_path,
-                            item_style,
-                            false,
-                        )
-                    ));
-                    continue;
-                }
-                match item {
-                    JVal::Object(entries) if !entries.is_empty() => {
-                        let first_yaml = jval_to_yaml(
-                            &JVal::Object(vec![entries[0].clone()]),
-                            0,
-                            tags,
-                            &child_tag_path,
-                            references,
-                            &item_path,
-                            item_style,
-                            false,
-                        );
-                        out.push_str(&format!("{pad}- {first_yaml}"));
-                        if entries.len() > 1 {
-                            let rest_yaml = jval_to_yaml(
-                                &JVal::Object(entries[1..].to_vec()),
-                                indent + 2,
-                                tags,
-                                &child_tag_path,
-                                references,
-                                &item_path,
-                                item_style,
-                                false,
-                            );
-                            out.push_str(&rest_yaml);
-                        }
-                    }
-                    JVal::Array(items) if !items.is_empty() => {
-                        out.push_str(&format!("{pad}-\n"));
-                        out.push_str(&jval_to_yaml(
-                            item,
-                            indent + 2,
-                            tags,
-                            &child_tag_path,
-                            references,
-                            &item_path,
-                            item_style,
-                            false,
-                        ));
-                    }
-                    _ => {
-                        out.push_str(&format!(
-                            "{pad}- {}",
-                            jval_to_yaml(
-                                item,
-                                0,
-                                tags,
-                                &child_tag_path,
-                                references,
-                                &item_path,
-                                item_style,
-                                false,
-                            )
-                        ));
-                    }
-                }
+                let child = jval_to_yaml(
+                    item, indent + 2, step, tags, &child_tag_path,
+                    references, &item_path, item_style, false,
+                );
+                // The dash occupies two columns; continuation keys keep that alignment.
+                out.push_str(&format!("{pad}- {}", child.trim_start_matches(' ')));
             }
             out
         }
@@ -6623,7 +6571,8 @@ fn jval_to_yaml(
                 let child_path = format!("{path}.{k}");
                 let child = jval_to_yaml(
                     v,
-                    indent + 2,
+                    (indent / step + 1) * step,
+                    step,
                     tags,
                     &child_tag_path,
                     references,

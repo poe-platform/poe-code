@@ -28,6 +28,8 @@ await shell.dispose();
 
 The default factories support `-i`, `-n`, `-e`, `ea`, `-P`, and `-I`. Both profiles
 accept attached format flags such as `-p=yaml`, `-p=toml`, and `-o=json`.
+YAML uses at least two spaces for `-I0` and `-I1`; larger values set the
+indentation width, including nested collections and in-place or split-file output.
 With `-e`, YAML aliases count as matches; JSON resolves aliases before checking
 whether any result is neither `false` nor `null`.
 Selected YAML collections retain anchors and flow style. Use `explode(.)` to expand

@@ -227,6 +227,9 @@ pub(super) fn visit(
             let value = Rc::unwrap_or_clone(candidate.value);
             let mut remaining = yq.remaining_output_bytes.get();
             charge(&value, &mut remaining)?;
+            if yq.yaml_indent > 2 {
+                charge_yaml_padding(&value, 0, yq.yaml_indent, &mut remaining)?;
+            }
             yq.remaining_output_bytes.set(remaining);
             if yq.json_output
                 && (!yq.unwrap_scalar || matches!(value, JVal::Array(_) | JVal::Object(_)))
@@ -262,6 +265,38 @@ fn json_float_error(value: &JVal, depth: usize) -> Option<String> {
             .find_map(|(_, item)| json_float_error(item, depth + 1)),
         _ => None,
     }
+}
+
+// Reserve indentation allocations before the YAML renderer expands user widths.
+fn charge_yaml_padding(
+    value: &JVal,
+    indent: usize,
+    step: usize,
+    remaining: &mut usize,
+) -> Result<(), JqFault> {
+    *remaining = remaining
+        .checked_sub(indent)
+        .ok_or(JqFault::Limit("maxMemoryBytes"))?;
+    match value {
+        JVal::Array(items) => {
+            let child = indent
+                .checked_add(2)
+                .ok_or(JqFault::Limit("maxMemoryBytes"))?;
+            for item in items {
+                charge_yaml_padding(item, child, step, remaining)?;
+            }
+        }
+        JVal::Object(items) => {
+            let child = (indent / step + 1)
+                .checked_mul(step)
+                .ok_or(JqFault::Limit("maxMemoryBytes"))?;
+            for (_, item) in items {
+                charge_yaml_padding(item, child, step, remaining)?;
+            }
+        }
+        _ => {}
+    }
+    Ok(())
 }
 
 fn charge(value: &JVal, remaining: &mut usize) -> Result<(), JqFault> {

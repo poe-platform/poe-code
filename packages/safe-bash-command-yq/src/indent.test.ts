@@ -4,14 +4,10 @@ import {createMemoryFileSystem} from "@poe-code/safe-fs/core";
 import {createCommandArguments, toByteSource} from "safe-bash-contracts";
 import {createYqCommand} from "./index.js";
 
+import cases from "./yaml-indent-cases.json" with {type: "json"};
+
 // Expected layout captured from Mike yq 4.54.3.
-for (const [flags, expected] of [
-  [[], "a:\n  b:\n    - 1\n    - 2\n"],
-  [["-I0"], "a:\n  b:\n    - 1\n    - 2\n"],
-  [["-I1"], "a:\n  b:\n    - 1\n    - 2\n"],
-  [["-I4"], "a:\n    b:\n        - 1\n        - 2\n"],
-] as const) test(`yq YAML indentation ${flags.join(" ") || "default"}`, async () => {
-  const source = "a:\n  b:\n    - 1\n    - 2\n";
+for (const {args: flags, stdout: expected, input: source, name} of cases) test(`yq YAML ${name}`, async () => {
   for (const mode of ["stdout", "inplace", "split", "nul"]) {
     const fs = createMemoryFileSystem();
     await fs.writeFile("/data.yaml", new TextEncoder().encode(source));

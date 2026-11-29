@@ -812,13 +812,13 @@ function buildDocxFromBlocks(blocks: readonly DocBlock[]): Uint8Array {
   });
 }
 
-function buildXlsxFromRows(rows: readonly (readonly string[])[], inferDates = false, numericCells?: ReadonlySet<string>): Uint8Array {
+function buildXlsxFromRows(rows: readonly (readonly string[])[], inferDates = false, numericCells?: ReadonlySet<string>, sheetName = "Sheet1"): Uint8Array {
   const esc = (s: string) =>
     s.replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;");
   let formulas: Map<string, string> | undefined;
   if (inferDates && rows.some(row => row.some(text => text.startsWith("=")))) {
     const calculation = calculateCsvFormulas(rows.flatMap((row, r) => row.map((text, c) =>
-      csvFormulaCell(r, c, text, numericCells?.has(`${r}:${c}`) ?? false))), new AbortController().signal);
+      csvFormulaCell(r, c, text, numericCells?.has(`${r}:${c}`) ?? false))), new AbortController().signal, sheetName);
     let step = calculation.next();
     while (!step.done) step = calculation.next();
     formulas = step.value;
@@ -844,7 +844,7 @@ function buildXlsxFromRows(rows: readonly (readonly string[])[], inferDates = fa
     .join("");
   const enc = new TextEncoder();
   return createStoredZipArchive({
-    ...Object.fromEntries(Object.entries(xlsxMetadata).map(([name, text]) => [name, enc.encode(text)])),
+    ...Object.fromEntries(Object.entries(xlsxMetadata(sheetName)).map(([name, text]) => [name, enc.encode(text)])),
     "xl/worksheets/sheet1.xml": enc.encode(xlsxDocumentPrefix + sheetRows + xlsxDocumentSuffix)
   });
 }
@@ -1094,7 +1094,7 @@ function* runSofficeSteps(
           }
           outBytes = formatStarCalcCsv(rows, filterOpts);
         } else if (targetExt === "xlsx") {
-          outBytes = buildXlsxFromRows(rows, lowerIn.endsWith(".csv"), numericCells);
+          outBytes = buildXlsxFromRows(rows, lowerIn.endsWith(".csv"), numericCells, lowerIn.endsWith(".csv") ? stem : undefined);
         } else if (targetExt === "docx") {
           outBytes = buildDocxFromBlocks([{ kind: "table", rows }]);
         } else if (targetExt === "html") {
@@ -1178,7 +1178,7 @@ function* runSofficeSteps(
           const rows = tableRows.length > 0 ? tableRows
             : isHtml ? blocks.map(block => [block.text ?? ""])
             : parseDelimitedRows(rawText, rawText.includes("\t") ? "\t" : ",");
-          outBytes = targetExt === "xlsx" ? buildXlsxFromRows(rows) : formatStarCalcCsv(rows, filterOpts);
+          outBytes = targetExt === "xlsx" ? buildXlsxFromRows(rows, false, undefined, isHtml || lowerIn.endsWith(".md") ? undefined : stem) : formatStarCalcCsv(rows, filterOpts);
         } else outBytes = isHtml || lowerIn.endsWith(".md") ? renderBlocksToText(blocks, isHtml && targetExt === "txt" ? "\n" : "\n\n") : inputBytes;
       }
 

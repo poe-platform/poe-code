@@ -20,6 +20,7 @@ export async function retainSpreadsheetConversion(storage: PagedStorage, source:
   format: string, title: string, filter?: string, input: "xlsx" | "csv" | "text" | "markdown" = "xlsx"): Promise<SofficeSnapshot> {
   const { signal } = context, blocks = new RetainedOfficeBlocks(storage, signal);
   const { separator, quote, quoteAll, charset, saveAsShown } = starCalcCsvOptions(filter);
+  const sheetName = input === "csv" || input === "text" ? title : "Sheet1";
   let hasFormulas = false;
   if (input === "text" || input === "markdown") await retainTextTable(storage, source, blocks, signal, input === "markdown");
   else if (input === "csv") hasFormulas = await retainCsv(storage, source, blocks, signal);
@@ -44,7 +45,7 @@ export async function retainSpreadsheetConversion(storage: PagedStorage, source:
         cells.push(csvFormulaCell(row, column, text, await table.isNumeric?.(row, column) ?? false));
       }
     }
-    const calculation = calculateCsvFormulas(cells, signal);
+    const calculation = calculateCsvFormulas(cells, signal, sheetName);
     let step = calculation.next();
     while (!step.done) { await yieldTurn(signal); step = calculation.next(); }
     formulas = step.value;
@@ -124,7 +125,7 @@ export async function retainSpreadsheetConversion(storage: PagedStorage, source:
   }
   const archive = format === "pdf" ? await retainTextPdf(storage, blocks, snapshot, title, context, filter)
     : format === "docx" ? await retainOfficeXml(storage, chunks(), signal)
-    : format === "xlsx" ? await retainOfficeXml(storage, chunks(), signal, { metadata: xlsxMetadata, documentPath: "xl/worksheets/sheet1.xml" }) : undefined;
+    : format === "xlsx" ? await retainOfficeXml(storage, chunks(), signal, { metadata: xlsxMetadata(sheetName), documentPath: "xl/worksheets/sheet1.xml" }) : undefined;
   const output = archive ? () => archive.read() : chunks;
   let size = archive?.size ?? 0;
   if (!archive) for await (const bytes of output()) {

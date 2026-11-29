@@ -10,10 +10,10 @@ export function csvFormulaCell(row: number, column: number, text: string, numeri
 }
 
 /** Use the engine's dependency ordering and typed results, without any external I/O. */
-export function* calculateCsvFormulas(cells: Cell[], signal: AbortSignal): Generator<void, Map<string, string>> {
+export function* calculateCsvFormulas(cells: Cell[], signal: AbortSignal, sheetName: string): Generator<void, Map<string, string>> {
   let calculated: readonly Cell[] = cells;
   try {
-    const book = yield* recalculateWorkbookSteps({ sheets: [{ id: "s1", name: "Sheet1", cells }] }, {
+    const book = yield* recalculateWorkbookSteps({ sheets: [{ id: "s1", name: sheetName, cells }] }, {
       signal, limits: defaultSsconvertLimits, environment: { env: {}, locale: "C", timezone: "UTC" }, own() {}
     });
     calculated = book.sheets[0]!.cells;

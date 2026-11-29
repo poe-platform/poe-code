@@ -62,7 +62,7 @@ export async function encodeNative(candidate: Candidate, options: EncodeOptions,
     if (typeof node.value === "number" && !Number.isFinite(node.value)) return node.value === Infinity ? ".inf" : node.value === -Infinity ? "-.inf" : ".nan";
     return Object.is(node.value, -0) ? "-0" : String(node.value);
   };
-  if (options.format === "yaml" && yaml.isScalar(candidate.node) && candidate.node.value === null && (candidate.node.source === "" || candidate.document.filename === "")) {
+  if (options.format === "yaml" && yaml.isScalar(candidate.node) && candidate.node.value === null && candidate.node.source === "") {
     return candidate.document.doc.directives?.docStart && candidate.node === candidate.document.doc.contents ? "---\n" : "\n";
   }
   if (options.unwrap && yaml.isScalar(candidate.node)) return `${candidate.node.source ?? primitive(candidate.node)}\n`;

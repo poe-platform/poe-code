@@ -21,6 +21,7 @@ import "./yq-variable-results.wasm.test.mjs";
 import "./yq-decimal-tokens.wasm.test.mjs";
 import "./yq-assignment-tokens.wasm.test.mjs";
 import "./yq-fallback-precedence.wasm.test.mjs";
+import "./yq-literal-null.wasm.test.mjs";
 import "./yq-scalar-traversal.wasm.test.mjs";
 import "./yq-error.wasm.test.mjs";
 import "./yq-empty-collections.wasm.test.mjs";

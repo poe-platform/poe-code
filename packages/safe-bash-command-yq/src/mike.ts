@@ -5,7 +5,7 @@ import { commandRuntimeIdentity, FsError, type CommandContext, type CommandDefin
 import { mikeCommandMode, mikeFormat, mikeHelp, mikeUsage, mikeEvalHelp, mikeAllHelp, parseMikeArguments } from "./arguments.js";
 import { compileExpression } from "./expression.js";
 import { Evaluator } from "./evaluate.js";
-import { decodeDocuments, dereference, loadYaml, nodeTag, root, scalar, truth, type Candidate, type NativeDocument, type YamlModule } from "./nodes.js";
+import { decodeDocuments, dereference, loadYaml, nodeTag, root, truth, type Candidate, type NativeDocument, type YamlModule } from "./nodes.js";
 import { readFileStream } from "safe-bash-contracts/filesystem";
 import { encodeNative } from "./native-encoder.js";
 import { limitsFor, MikeError, NativeWork, type MikeLimits } from "./native-work.js";
@@ -141,7 +141,10 @@ async function runCommand(context: CommandContext, limits: MikeLimits, work: Nat
     const all: Candidate[] = [];
     if (options.nullInput) {
       const doc = new yaml.Document<import("yaml").Node>();
-      doc.contents = scalar(yaml, work, null);
+      const node = new yaml.Scalar(null);
+      work.node();
+      node.source = "";
+      doc.contents = node;
       await print(await evaluator.run(program, [root({ doc, filename: "", fileIndex: 0, documentIndex: 0, format: "yaml" })]));
     } else {
       let hasDocument = false;

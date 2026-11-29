@@ -7,14 +7,18 @@ export async function* encodePdfFromStorage(image:StoredRgbaImage,storage:ImageB
  signal.throwIfAborted();
  const {width,height,position}=image,count=width*height,gray=image.space==="b-w"||image.channels===1||image.channels===2;
  if(!Number.isSafeInteger(width)||width<=0||!Number.isSafeInteger(height)||height<=0||!Number.isSafeInteger(count*4)||!Number.isSafeInteger(position)||position<0||!Number.isSafeInteger(position+count*4))throw new RangeError("Invalid PDF backing dimensions");
+ const {resolution,density}=image;
+ const scale=resolution?.unit==="cm"?2.54:resolution?.unit==="meter"?0.0254:1;
+ const x=(resolution?.x??density)*scale,y=(resolution?.y??density)*scale;
+ const pageWidth=width*72/(x>0?x:72),pageHeight=height*72/(y>0?y:72);
  const encoder=new TextEncoder(),offsets:number[]=[0];let offset=0;
  const text=(value:string)=>{const bytes=encoder.encode(value);offset+=bytes.length;return bytes;};
  const object=(number:number,value:string)=>{offsets[number]=offset;return text(`${number} 0 obj\n${value}\nendobj\n`);};
  yield text("%PDF-1.4\n");
  yield object(1,"<< /Type /Catalog /Pages 2 0 R >>");
  yield object(2,"<< /Type /Pages /Kids [3 0 R] /Count 1 >>");
- yield object(3,`<< /Type /Page /Parent 2 0 R /MediaBox [0 0 ${width} ${height}] /Resources << /XObject << /Im0 5 0 R >> >> /Contents 4 0 R >>`);
- const content=`q\n${width} 0 0 ${height} 0 0 cm\n/Im0 Do\nQ\n`;
+ yield object(3,`<< /Type /Page /Parent 2 0 R /MediaBox [0 0 ${pageWidth} ${pageHeight}] /Resources << /XObject << /Im0 5 0 R >> >> /Contents 4 0 R >>`);
+ const content=`q\n${pageWidth} 0 0 ${pageHeight} 0 0 cm\n/Im0 Do\nQ\n`;
  yield object(4,`<< /Length ${encoder.encode(content).length} >>\nstream\n${content}endstream`);
  for(const alpha of [false,true]){
   signal.throwIfAborted();

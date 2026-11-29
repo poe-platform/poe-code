@@ -80,41 +80,6 @@ pub(super) fn series_colors(chart: &Element) -> Vec<ChartColor> {
         })
         .collect()
 }
-fn ensure_child<'a>(
-    parent: &'a mut Element,
-    namespace: &str,
-    name: &str,
-    before: &[&str],
-) -> &'a mut Element {
-    let index = parent
-        .children
-        .iter()
-        .position(|n| matches!(n, Node::Element(e) if e.namespace == namespace && local(e) == name))
-        .unwrap_or_else(|| {
-            let index = parent
-                .children
-                .iter()
-                .position(|n| matches!(n, Node::Element(e) if before.contains(&local(e))))
-                .unwrap_or(parent.children.len());
-            let prefix = if namespace == MAIN { "a" } else { "c" };
-            parent.children.insert(
-                index,
-                Node::Element(Element {
-                    tag: format!("{prefix}:{name}"),
-                    namespace: namespace.into(),
-                    attrs: vec![(format!("xmlns:{prefix}"), namespace.into())],
-                    children: vec![],
-                    self_closing: true,
-                }),
-            );
-            parent.self_closing = false;
-            index
-        });
-    let Node::Element(e) = &mut parent.children[index] else {
-        unreachable!()
-    };
-    e
-}
 /// Change primary paints by series ordinal in a single supported plot. None
 /// restores automatic paint. Explicit markers and point overrides remain intact.
 /// Validate the whole batch before editing; unchanged edits return original XML.

@@ -24,6 +24,11 @@ pub use types::set_chart_kind;
 mod anchors;
 #[path = "drawing_geometry.rs"]
 mod geometry;
+#[path = "chart_labels.rs"]
+mod labels;
+pub use labels::{
+    ChartLabelEdit, ChartLabelOptions, ChartLabelProperty, ChartLabels, set_chart_labels,
+};
 #[path = "chart_colors.rs"]
 mod colors;
 pub use colors::{ChartColor, set_chart_series_colors};
@@ -74,6 +79,42 @@ fn main_child<'a>(element: &'a Element, name: &str) -> Option<&'a Element> {
         _ => None,
     })
 }
+fn ensure_child<'a>(
+    parent: &'a mut Element,
+    namespace: &str,
+    name: &str,
+    before: &[&str],
+) -> &'a mut Element {
+    let index = parent
+        .children
+        .iter()
+        .position(|n| matches!(n, Node::Element(e) if e.namespace == namespace && local(e) == name))
+        .unwrap_or_else(|| {
+            let index = parent
+                .children
+                .iter()
+                .position(|n| matches!(n, Node::Element(e) if before.contains(&local(e))))
+                .unwrap_or(parent.children.len());
+            let prefix = if namespace == MAIN { "a" } else { "c" };
+            parent.children.insert(
+                index,
+                Node::Element(Element {
+                    tag: format!("{prefix}:{name}"),
+                    namespace: namespace.into(),
+                    attrs: vec![(format!("xmlns:{prefix}"), namespace.into())],
+                    children: vec![],
+                    self_closing: true,
+                }),
+            );
+            parent.self_closing = false;
+            index
+        });
+    let Node::Element(e) = &mut parent.children[index] else {
+        unreachable!()
+    };
+    e
+}
+
 fn text(element: &Element) -> String {
     element
         .children

@@ -33,6 +33,8 @@ pub struct ChartInfo {
     pub sources: Vec<ChartSource>,
     /// Primary paints in series order; empty for combined or unsupported plots.
     pub series_colors: Vec<ChartColor>,
+    /// Series defaults and authored point overrides after label inheritance.
+    pub series_labels: Vec<ChartLabels>,
 }
 pub(super) fn chart_child<'a>(element: &'a Element, name: &str) -> Option<&'a Element> {
     element.children.iter().find_map(|n| match n {
@@ -175,6 +177,7 @@ pub fn inspect_chart(source: &str, work: &mut usize) -> Result<ChartInfo, String
         legend,
         sources,
         series_colors: colors::series_colors(chart),
+        series_labels: labels::series_labels(chart, work)?,
     })
 }
 

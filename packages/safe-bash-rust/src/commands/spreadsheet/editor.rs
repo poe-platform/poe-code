@@ -37,6 +37,7 @@ pub struct Spreadsheet {
     pub sheets: Vec<model::Sheet<String>>,
     pub options: model::Workbook,
     pub(super) spills: formulas::SpillCache,
+    pub source_package: Option<std::sync::Arc<super::XlsxPackage>>,
 }
 
 impl Default for Spreadsheet {
@@ -107,6 +108,7 @@ impl Spreadsheet {
     pub fn new() -> Self {
         let mut book = Self {
             spills: Default::default(),
+            source_package: None,
             sheets: Vec::new(),
             options: model::Workbook {
                 recalculate: true,
@@ -639,6 +641,7 @@ impl Spreadsheet {
             sheets,
             options,
             spills: Default::default(),
+            source_package: None,
         }
         .materialize_formulas(limit / 2)?;
         book.validate_conditional_formats(&book.options.conditional_formats, &mut { limit / 2 })?;
@@ -648,6 +651,9 @@ impl Spreadsheet {
             .ok_or("Imported workbook calculation exceeds its limit")?;
         book.prepare_filter_snapshots(limit / 2)?;
         book.intern_import_styles(limit / 2)?;
+        let mut package = super::XlsxPackage::parse(bytes, limit)?;
+        package.projection = Some(book.projection_hash());
+        book.source_package = Some(std::sync::Arc::new(package));
         Ok(book)
     }
 
@@ -825,6 +831,9 @@ impl Spreadsheet {
     }
 
     pub fn export_xlsx(&self, limit: usize) -> Result<Vec<u8>, String> {
+        if let Some(package) = &self.source_package {
+            if self.has_unchanged_xlsx() { return package.write(limit); }
+        }
         let mut limit = limit;
         self.validate_conditional_formats(&self.options.conditional_formats, &mut limit)?;
         let drawings = self.xlsx_drawings(&mut limit)?;

@@ -1416,6 +1416,18 @@ impl Spreadsheet {
         Ok(())
     }
     pub fn to_json(&self) -> Json {
+        let mut value = self.model_json();
+        // Edited documents must not retain deleted values in an old ZIP snapshot.
+        if let Some(package) = &self.source_package {
+            if self.has_unchanged_xlsx() {
+                if let Json::Object(fields) = &mut value {
+                    fields.push(("xlsx_package".encode_utf16().collect(), package.to_json()));
+                }
+            }
+        }
+        value
+    }
+    pub(super) fn model_json(&self) -> Json {
         let definitions = self
             .options
             .styles
@@ -1462,6 +1474,7 @@ impl Spreadsheet {
         let options = Workbook::read(field(value, "options")?)?;
         let mut book = Self {
             spills: Default::default(),
+            source_package: value.get("xlsx_package").map(|v| super::XlsxPackage::from_json(v, limit).map(Arc::new)).transpose()?,
             sheets: items(field(value, "sheets")?)?
                 .iter()
                 .map(|s| Sheet::read_styles(s, &options.styles))

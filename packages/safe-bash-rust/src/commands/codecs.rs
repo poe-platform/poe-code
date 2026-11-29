@@ -3947,10 +3947,10 @@ impl ZipAes {
 }
 
 pub(super) struct ZipMember {
-    offset64: Option<usize>,
-    end: usize,
-    central: std::ops::Range<usize>,
-    local_start: usize,
+    pub(super) offset64: Option<usize>,
+    pub(super) end: usize,
+    pub(super) central: std::ops::Range<usize>,
+    pub(super) local_start: usize,
     verifier: Option<u8>,
     lzma_eos: bool,
     aes: Option<ZipAes>,

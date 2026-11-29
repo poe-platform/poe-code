@@ -25,6 +25,7 @@ fn book() -> Spreadsheet {
 fn pivot_checklist_groups_typed_values_like_the_calculation_engine() {
     let book = book();
     let filter = PivotFilter {
+                label: None,
         field: 0,
         selected: Some(vec![
             Value::Number(1.),
@@ -77,6 +78,7 @@ fn pivot_checklist_groups_typed_values_like_the_calculation_engine() {
 fn pivot_checklist_batches_keep_absent_values_and_resolve_case_insensitively() {
     let book = book();
     let filter = PivotFilter {
+                label: None,
         field: 0,
         selected: Some(vec![
             Value::Text("missing".into()),
@@ -107,6 +109,7 @@ fn pivot_checklist_batches_keep_absent_values_and_resolve_case_insensitively() {
         matches!(edited.selected.as_deref(),Some([Value::Text(t),Value::Bool(true)]) if t=="missing")
     );
     let all = PivotFilter {
+                label: None,
         field: 0,
         selected: None,
     };
@@ -152,6 +155,7 @@ fn pivot_checklist_reports_formatted_labels_without_merging_distinct_numbers() {
             0,
             [0, 0, 2, 1],
             &PivotFilter {
+                label: None,
                 field: 0,
                 selected: None,
             },
@@ -170,6 +174,7 @@ fn pivot_checklist_rejects_invalid_ranges_and_exhausted_work_without_mutation() 
     let book = book();
     let before = book.to_json();
     let filter = PivotFilter {
+                label: None,
         field: 0,
         selected: None,
     };
@@ -189,6 +194,7 @@ fn pivot_checklist_rejects_invalid_ranges_and_exhausted_work_without_mutation() 
             0,
             [0, 0, 9, 1],
             &PivotFilter {
+                label: None,
                 field: 2,
                 selected: None
             },

@@ -582,7 +582,7 @@ mod editor_database_tests;
 #[path = "spreadsheet/pivot.rs"]
 mod pivot;
 pub use pivot::{
-    PivotCalculation, PivotCaptions, PivotDataAxis, PivotFieldLayout, PivotFilter, PivotItem, PivotLayout,
+    PivotCalculation, PivotCaptions, PivotDataAxis, PivotFieldLayout, PivotFilter, PivotItem, PivotLabelFilter, PivotLayout,
     PivotSource, PivotSubtotal, PivotTable, PivotValue,
 };
 

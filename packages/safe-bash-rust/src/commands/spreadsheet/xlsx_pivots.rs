@@ -459,8 +459,72 @@ pub(super) fn write(
             .len()
             .checked_mul(8)?,
     )?;
+    let mut conditions = String::new();
+    *work = work.checked_sub(pivot.filters.len().checked_mul(128)?)?;
+    let label_count = pivot.filters.iter().filter(|f| f.label.is_some()).count();
+    if label_count > 0 {
+        write!(conditions, r#"<filters count="{label_count}">"#).ok()?;
+        for (id, (field, label)) in pivot
+            .filters
+            .iter()
+            .filter_map(|f| f.label.as_ref().map(|label| (f.field, label)))
+            .enumerate()
+        {
+            label.validate(work).ok()?;
+            *work = work.checked_sub(
+                label
+                    .value
+                    .len()
+                    .checked_add(label.second.as_ref().map_or(0, String::len))?
+                    .checked_mul(24)?
+                    .checked_add(1024)?,
+            )?;
+            let escape = |s: &str| escaped(s).replace('\n', "&#10;").replace('\t', "&#9;");
+            let mut kind = label.operator.clone();
+            kind[..1].make_ascii_uppercase();
+            let second = label.second.as_ref().map_or(String::new(), |value| {
+                format!(r#" stringValue2="{}""#, escape(value))
+            });
+            write!(conditions,r#"<filter fld="{field}" type="caption{kind}" id="{id}" stringValue1="{}"{second}><autoFilter ref="A1"><filterColumn colId="0"><customFilters{}>"#,
+                escape(&label.value),if label.operator=="between" {r#" and="1""#} else {""}).ok()?;
+            let operator = match label.operator.as_str() {
+                "beginsWith" | "endsWith" | "contains" => "equal",
+                "notBeginsWith" | "notEndsWith" | "notContains" => "notEqual",
+                "between" => "greaterThanOrEqual",
+                "notBetween" => "lessThan",
+                op => op,
+            };
+            let value = label.pattern();
+            write!(
+                conditions,
+                r#"<customFilter operator="{operator}" val="{}"/>"#,
+                escape(&value)
+            )
+            .ok()?;
+            if let Some(second) = &label.second {
+                write!(
+                    conditions,
+                    r#"<customFilter operator="{}" val="{}"/>"#,
+                    if label.operator == "between" {
+                        "lessThanOrEqual"
+                    } else {
+                        "greaterThan"
+                    },
+                    escape(second)
+                )
+                .ok()?;
+            }
+            conditions.push_str("</customFilters></filterColumn></autoFilter></filter>");
+        }
+        conditions.push_str("</filters>");
+    }
+    let filter_attributes = if label_count > 0 {
+        r#" multipleFieldFilters="1""#
+    } else {
+        ""
+    };
     let definition = format!(
-        r#"{XML}<pivotTableDefinition xmlns="{SS}" name="{}" cacheId="{id}" dataCaption="{}"{caption_attributes}{data_attributes} {layout_attributes} rowGrandTotals="{}" colGrandTotals="{}" updatedVersion="3" minRefreshableVersion="3" createdVersion="3"><location ref="{location}" firstHeaderRow="{first_header_row}" firstDataRow="{header_rows}" firstDataCol="{}"/><pivotFields count="{field_count}">{pivot_fields}</pivotFields>{axes}<pivotTableStyleInfo name="PivotStyleLight16" showRowHeaders="1" showColHeaders="1" showRowStripes="0" showColStripes="0" showLastColumn="1"/></pivotTableDefinition>"#,
+        r#"{XML}<pivotTableDefinition xmlns="{SS}" name="{}" cacheId="{id}" dataCaption="{}"{caption_attributes}{data_attributes} {layout_attributes}{filter_attributes} rowGrandTotals="{}" colGrandTotals="{}" updatedVersion="3" minRefreshableVersion="3" createdVersion="3"><location ref="{location}" firstHeaderRow="{first_header_row}" firstDataRow="{header_rows}" firstDataCol="{}"/><pivotFields count="{field_count}">{pivot_fields}</pivotFields>{axes}<pivotTableStyleInfo name="PivotStyleLight16" showRowHeaders="1" showColHeaders="1" showRowStripes="0" showColStripes="0" showLastColumn="1"/>{conditions}</pivotTableDefinition>"#,
         escaped(&pivot.name),
         escaped(pivot.captions.data.as_deref().unwrap_or("Values"))
             .replace('\n', "&#10;")

@@ -101,6 +101,118 @@ pub struct PivotFilter {
     pub field: usize,
     /// None selects all values; an empty selection selects no records.
     pub selected: Option<Vec<Value<String>>>,
+    pub label: Option<PivotLabelFilter>,
+}
+
+/// OOXML caption conditions, evaluated independently of manual item selections.
+/// Names and operands follow LibreOffice abf91474804c PivotTableFilter::importFilter
+/// (MPL-2.0, LICENSE.LibreOffice); matching reuses the native wildcard/collation code.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct PivotLabelFilter {
+    pub operator: String,
+    pub value: String,
+    pub second: Option<String>,
+}
+
+impl PivotLabelFilter {
+    pub(super) fn pattern(&self) -> String {
+        let prefix = matches!(
+            self.operator.as_str(),
+            "endsWith" | "notEndsWith" | "contains" | "notContains"
+        );
+        let suffix = matches!(
+            self.operator.as_str(),
+            "beginsWith" | "notBeginsWith" | "contains" | "notContains"
+        );
+        let mut pattern = String::with_capacity(self.value.len() + 3);
+        if prefix {
+            pattern.push('*');
+        }
+        pattern.push_str(&self.value);
+        if suffix {
+            // A dangling escape is a literal tilde; the added wildcard must
+            // not turn it into an escape for that wildcard.
+            if self.value.bytes().rev().take_while(|b| *b == b'~').count() % 2 == 1 {
+                pattern.push('~');
+            }
+            pattern.push('*');
+        }
+        pattern
+    }
+
+    pub(super) fn validate(&self, work: &mut usize) -> Result<(), String> {
+        *work = work
+            .checked_sub(
+                self.operator
+                    .len()
+                    .saturating_add(self.value.len())
+                    .saturating_add(self.second.as_ref().map_or(0, String::len))
+                    .saturating_add(128),
+            )
+            .ok_or("Pivot label filter exceeds limit")?;
+        if !matches!(
+            self.operator.as_str(),
+            "equal"
+                | "notEqual"
+                | "beginsWith"
+                | "notBeginsWith"
+                | "endsWith"
+                | "notEndsWith"
+                | "contains"
+                | "notContains"
+                | "greaterThan"
+                | "greaterThanOrEqual"
+                | "lessThan"
+                | "lessThanOrEqual"
+                | "between"
+                | "notBetween"
+        ) || matches!(self.operator.as_str(), "between" | "notBetween") != self.second.is_some()
+            || std::iter::once(&self.value)
+                .chain(self.second.iter())
+                .any(|s| {
+                    s.encode_utf16().count() > 32767
+                        || s.chars().any(|c| {
+                            c < ' ' && !matches!(c, '\t' | '\n' | '\r')
+                                || matches!(c, '\u{fffe}' | '\u{ffff}')
+                        })
+                })
+        {
+            return Err("Invalid pivot label filter".into());
+        }
+        Ok(())
+    }
+
+    pub(super) fn matches(&self, text: &str, work: &mut usize) -> Option<bool> {
+        *work = work.checked_sub(self.value.len().checked_add(text.len())?.checked_add(64)?)?;
+        let op = self.operator.as_str();
+        if matches!(
+            op,
+            "equal"
+                | "notEqual"
+                | "beginsWith"
+                | "notBeginsWith"
+                | "endsWith"
+                | "notEndsWith"
+                | "contains"
+                | "notContains"
+        ) {
+            let pattern = self.pattern();
+            let matched = super::wildcard::matches(&pattern, text, true, false, work)?;
+            return Some(matched != op.starts_with("not"));
+        }
+        let order = super::collation::compare(text, &self.value, false, work)?;
+        Some(match op {
+            "greaterThan" => order.is_gt(),
+            "greaterThanOrEqual" => !order.is_lt(),
+            "lessThan" => order.is_lt(),
+            "lessThanOrEqual" => !order.is_gt(),
+            "between" | "notBetween" => {
+                let end = super::collation::compare(text, self.second.as_deref()?, false, work)?;
+                (!order.is_lt() && !end.is_gt()) != (op == "notBetween")
+            }
+            _ => return None,
+        })
+    }
 }
 
 /// Stable native identities. Deleting a source never captures a reused label.
@@ -411,6 +523,9 @@ impl Spreadsheet {
             fields.clear();
             for filter in &pivot.filters {
                 *work = work.checked_sub(64).ok_or("Pivot filters exceed limit")?;
+                if let Some(label) = &filter.label {
+                    label.validate(work)?;
+                }
                 if filter.field >= 16_384
                     || pivot.source_binding.is_none() && filter.field > right - left
                     || !fields.insert(filter.field)
@@ -728,6 +843,9 @@ impl Spreadsheet {
     ) -> Result<Vec<(Value<String>, String, usize, bool)>, String> {
         filter_source(self, sheet, source, filter.field)?;
         let mut work = limit;
+        if let Some(label) = &filter.label {
+            label.validate(&mut work)?;
+        }
         let mut selected = BTreeMap::new();
         for value in filter.selected.iter().flatten() {
             work = work.checked_sub(128).ok_or("Pivot filter exceeds limit")?;
@@ -799,6 +917,9 @@ impl Spreadsheet {
     ) -> Result<PivotFilter, String> {
         filter_source(self, sheet, source, filter.field)?;
         let mut work = limit / 2;
+        if let Some(label) = &filter.label {
+            label.validate(&mut work)?;
+        }
         let mut edits = BTreeMap::new();
         for (value, included) in changes {
             work = work.checked_sub(128).ok_or("Pivot filter exceeds limit")?;
@@ -840,6 +961,7 @@ impl Spreadsheet {
         Ok(PivotFilter {
             field: filter.field,
             selected: Some(selected.into_values().collect()),
+            label: filter.label.clone(),
         })
     }
 }

@@ -3,7 +3,7 @@
 use super::{
     ColorScaleThreshold, ConditionalFormat, ConditionalIcon, ConditionalRule, ConditionalValue,
     DataBar, IconSet, IconThreshold, PivotCalculation, PivotCaptions, PivotDataAxis,
-    PivotFieldLayout, PivotFilter, PivotItem, PivotLayout, PivotSource, PivotSubtotal, PivotTable,
+    PivotFieldLayout, PivotFilter, PivotItem, PivotLabelFilter, PivotLayout, PivotSource, PivotSubtotal, PivotTable,
     PivotValue, Spreadsheet, TextOperator, ValueOperator, model::*,
 };
 use mcp_protocol_rust::json::Value as Json;
@@ -735,7 +735,8 @@ structure!(PivotSubtotal {
     aggregates,
     at_top
 });
-structure!(PivotFilter { field, selected });
+structure!(PivotFilter { field, selected; label = None });
+structure!(PivotLabelFilter { operator, value, second });
 structure!(PivotFieldLayout {
     field,
     compact,
@@ -1316,6 +1317,10 @@ impl PivotCalculation {
     pub fn from_json(value: &Json) -> Result<Self> {
         Self::read(value)
     }
+}
+impl PivotLabelFilter {
+    pub fn to_json(&self) -> Json { self.json() }
+    pub fn from_json(value: &Json) -> Result<Self> { Self::read(value) }
 }
 impl PivotCaptions {
     pub fn to_json(&self) -> Json {

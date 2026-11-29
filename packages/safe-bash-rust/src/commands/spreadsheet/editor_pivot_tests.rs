@@ -400,6 +400,7 @@ fn pivot_filters_and_disabled_totals_round_trip_with_typed_selections() {
                 name: "Total".into(),
             }],
             filters: vec![PivotFilter {
+                label: None,
                 field: 0,
                 selected: Some(vec![Value::Text("a".into())]),
             }],
@@ -685,6 +686,7 @@ fn pivot_typed_filter_items_survive_excel_string_escaping() {
                     name: "Total".into(),
                 }],
                 filters: vec![PivotFilter {
+                label: None,
                     field: 0,
                     selected: Some(vec![selected]),
                 }],

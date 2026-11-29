@@ -4,6 +4,55 @@ use crate::commands::structured::{read_office_archive, write_zip_stored};
 
 const LIMIT: usize = 128 * 1024 * 1024;
 
+#[test]
+fn pivot_caption_conditions_import_and_unknown_conditions_do_not_disappear() {
+    // The original ClosedXML renamed-field workbook with a controlled OOXML
+    // condition insertion. Attribute contracts follow LibreOffice's importer.
+    for (kind, operand, present) in [
+        ("captionBeginsWith", "Waf", true),
+        ("captionNotBeginsWith", "Waf", false),
+        ("captionEqual", "W*", true),
+    ] {
+        let mut parts = read_office_archive(include_bytes!(
+            "../../../tests/fixtures/closedxml-pivot-renamed-field.xlsx"
+        ));
+        let bytes = parts.get_mut("xl/pivotTables/pivotTable.xml").unwrap();
+        let xml = String::from_utf8(bytes.clone()).unwrap();
+        *bytes=xml.replacen("<extLst>",&format!(r#"<filters count="1"><filter fld="0" type="{kind}" id="0" stringValue1="{operand}"><autoFilter ref="A1"><filterColumn colId="0"><customFilters><customFilter val="{operand}"/></customFilters></filterColumn></autoFilter></filter></filters><extLst>"#), 1).into_bytes();
+        let bytes = write_zip_stored(
+            &parts
+                .iter()
+                .map(|(k, v)| (k.as_str(), v.as_slice()))
+                .collect::<Vec<_>>(),
+        );
+        let book = Spreadsheet::import_xlsx(&bytes, LIMIT).unwrap();
+        let pivot = book.options.pivots.values().next().unwrap();
+        let result =
+            (0..8).any(|r| book.display(pivot.sheet, r, pivot.column, LIMIT).unwrap() == "Waffles");
+        assert_eq!(result, present, "{kind}");
+    }
+    for kind in ["valueGreaterThan", "dateBetween", "count", "unknown"] {
+        let mut parts = read_office_archive(include_bytes!(
+            "../../../tests/fixtures/closedxml-pivot-renamed-field.xlsx"
+        ));
+        let bytes = parts.get_mut("xl/pivotTables/pivotTable.xml").unwrap();
+        *bytes=String::from_utf8(bytes.clone()).unwrap().replacen("<extLst>",&format!(r#"<filters count="1"><filter fld="0" type="{kind}" id="0" stringValue1="10"/></filters><extLst>"#), 1).into_bytes();
+        let bytes = write_zip_stored(
+            &parts
+                .iter()
+                .map(|(k, v)| (k.as_str(), v.as_slice()))
+                .collect::<Vec<_>>(),
+        );
+        assert!(
+            Spreadsheet::import_xlsx(&bytes, LIMIT)
+                .err()
+                .unwrap()
+                .contains("not supported"),
+            "{kind}"
+        );
+    }
+}
+
 fn fixture(date: &str, serial: f64, date1904: bool, comparison: bool) -> Vec<u8> {
     let mut parts = read_office_archive(include_bytes!(
         "../../../tests/fixtures/pivot-cache-date-selection.xlsx"

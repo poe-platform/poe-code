@@ -3,7 +3,8 @@
 //! XlsxWriter 238e935a (LICENSE.XlsxWriter).
 use super::super::{
     PivotCalculation, PivotCaptions, PivotDataAxis, PivotFieldLayout, PivotFilter, PivotItem,
-    PivotLayout, PivotSource, PivotSubtotal, PivotTable, PivotValue, model::Value,
+    PivotLabelFilter, PivotLayout, PivotSource, PivotSubtotal, PivotTable, PivotValue,
+    model::Value,
 };
 use super::{Imported, attr, elements, xml};
 use std::collections::{BTreeMap, BTreeSet};
@@ -650,7 +651,76 @@ pub(super) fn retain(
                             .collect::<Result<Vec<_>, String>>()
                     })
                     .transpose()?;
-                filters.push(PivotFilter { field, selected });
+                filters.push(PivotFilter {
+                    field,
+                    selected,
+                    label: None,
+                });
+            }
+            for container in &root.children {
+                let xml::Node::Element(container) = container else {
+                    continue;
+                };
+                if container.tag.rsplit(':').next() != Some("filters") {
+                    continue;
+                }
+                for node in &container.children {
+                    let xml::Node::Element(condition) = node else {
+                        continue;
+                    };
+                    if condition.tag.rsplit(':').next() != Some("filter") {
+                        return Err("Unsupported XLSX pivot condition".into());
+                    }
+                    let field = index(condition, "fld")?;
+                    if field >= cache_fields.len() {
+                        return Err("Invalid pivot condition field".into());
+                    }
+                    let kind = attr(condition, "type").unwrap_or("unknown");
+                    let Some(operator) = kind.strip_prefix("caption") else {
+                        return Err(format!("Pivot condition {kind} is not supported yet"));
+                    };
+                    if attr(condition, "mpFld").is_some_and(|v| v != "-1")
+                        || attr(condition, "iMeasureFld").is_some_and(|v| v != "-1")
+                        || attr(condition, "iMeasureHier").is_some_and(|v| v != "-1")
+                    {
+                        return Err("Pivot member-property conditions are not supported yet".into());
+                    }
+                    let mut operator = operator.to_owned();
+                    if !operator.is_ascii() || operator.is_empty() {
+                        return Err("Invalid pivot label operator".into());
+                    }
+                    operator[..1].make_ascii_lowercase();
+                    let value =
+                        attr(condition, "stringValue1").ok_or("Missing pivot label operand")?;
+                    let second = attr(condition, "stringValue2");
+                    imported.remaining = imported
+                        .remaining
+                        .checked_sub(
+                            value
+                                .len()
+                                .saturating_add(second.map_or(0, str::len))
+                                .saturating_mul(2)
+                                .saturating_add(128),
+                        )
+                        .ok_or("Pivot label filters exceed limit")?;
+                    let label = PivotLabelFilter {
+                        operator,
+                        value: super::super::xlsx_string::decode(value),
+                        second: second.map(super::super::xlsx_string::decode),
+                    };
+                    label.validate(&mut imported.remaining)?;
+                    if let Some(filter) = filters.iter_mut().find(|f| f.field == field) {
+                        if filter.label.replace(label).is_some() {
+                            return Err("Duplicate pivot label condition".into());
+                        }
+                    } else {
+                        filters.push(PivotFilter {
+                            field,
+                            selected: None,
+                            label: Some(label),
+                        });
+                    }
+                }
             }
             imported.remaining = imported
                 .remaining

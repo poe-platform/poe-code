@@ -411,6 +411,17 @@ impl Calculation<'_> {
                     break;
                 }
             }
+            if included {
+                for filter in &pivot.filters {
+                    if let Some(label) = &filter.label {
+                        let value = self.cell((source_sheet, row, left + filter.field), depth + 1)?;
+                        if !label.matches(&super::strings::string(&value), &mut self.work)? {
+                            included = false;
+                            break;
+                        }
+                    }
+                }
+            }
             if !included {
                 continue;
             }

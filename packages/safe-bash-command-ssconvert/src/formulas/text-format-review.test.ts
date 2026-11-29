@@ -28,7 +28,7 @@ it.each<[string, CellValue]>([
   ['=TEXT(1,"[h]:[m]")', e("#VALUE!")], ['=TEXT(1,"[h] AM/PM")', e("#VALUE!")],
   ['=TEXT(2.5,"# ?/?")', s("2 1/2")], ['=TEXT(-2.5,"# ?/?")', s("-2 1/2")],
   ['=TEXT(0.125,"?/8")', s("1/8")], ['=TEXT(2.125,"?/8")', s("17/8")],
-  ['=TEXT(1.5,"# ??/??")', s("1  1/ 2")], ['=TEXT(2,"# ?/?")', s("2    ")],
+  ['=TEXT(1.5,"# ??/??")', s("1  1/2 ")], ['=TEXT(2,"# ?/?")', s("2    ")],
   ['=TEXT(0.5,"00/00")', s("01/02")], ['=TEXT(1/0,"yyyy-mm-dd")', e("#DIV/0!")],
   ['=TEXT(1,"yyyy-mm-dd",2)', e("#N/A")]
 ])("independently reviews %s", (formula, expected) => {

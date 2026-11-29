@@ -10,6 +10,7 @@ export interface FormatHost {
   readonly book: { readonly dateSystem?: "1900" | "1904" };
   readonly context: CapabilityContext;
   readonly unicodeMinus?: boolean;
+  readonly displayLayout?: boolean;
   readonly locale?: FormattingLocaleProfile;
   tick(): void;
 }
@@ -121,20 +122,26 @@ function fractionFormat(value: number, pattern: string, host: FormatHost): CellV
   if (mixed && numerator === denominator) { whole++; numerator = 0; }
   if (!mixed) numerator += denominator * whole;
   if (![whole, numerator, denominator].every(Number.isSafeInteger) || !denominator) unsupported("TEXT fraction binary64 boundary");
-  const digits = (number: number, template: string): string => {
+  const digits = (number: number, template: string, denominator = false): string => {
     let source = number.toString(), result = "";
     for (let index = template.length - 1; index >= 0; index--) {
       host.tick(); const c = template[index]!;
       if (source) { result = source.at(-1) + result; source = source.slice(0, -1); }
       else if (c === "0") result = "0" + result;
-      else if (c === "?") result = " " + result;
+      else if (c === "?") result = denominator ? result + " " : " " + result;
     }
     return source + result;
   };
-  let fraction = digits(numerator, numeratorPattern) + pattern.slice(left.length, slash) + "/" + separator + (explicit ? denominatorPattern : digits(denominator, denominatorPattern));
+  // GOffice moves denominator '?' blanks to the right (OP_NUM_DENUM_DIGIT_Q).
+  // Display layout also inserts a shaped space on each side of the fraction;
+  // TEXT has no layout, so it retains only the format's placeholder spaces.
+  const numeratorText = digits(numerator, numeratorPattern);
+  const alignment = host.displayLayout;
+  const leading = alignment && numeratorText.length <= denominatorPattern.length ? " " : "";
+  let fraction = numeratorText + pattern.slice(left.length, slash) + "/" + separator + (explicit ? denominatorPattern : digits(denominator, denominatorPattern, true)) + (alignment ? " " : "");
   const blank = mixed && numerator === 0 && !numeratorPattern.includes("0");
-  if (blank) fraction = " ".repeat(fraction.length);
-  const wholeText = mixed && (whole || blank || wholePattern.includes("0")) ? digits(whole, wholePattern) + " " : "";
+  if (blank) fraction = host.displayLayout ? " " : " ".repeat(fraction.length);
+  const wholeText = mixed && (whole || blank || wholePattern.includes("0")) ? digits(whole, wholePattern) + " " + leading : mixed ? "" : leading;
   return boundedText((value < 0 ? host.unicodeMinus ? "−" : "-" : "") + wholeText + fraction + right.slice(right.trimEnd().length), host);
 }
 

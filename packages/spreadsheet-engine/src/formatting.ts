@@ -3,6 +3,8 @@ import type { CapabilityContext } from "./contracts.js";
 export interface FormatOptions {
   readonly dateSystem?: "1900" | "1904";
   readonly unicodeMinus?: boolean;
+  /** Preserve the alignment spaces inserted by cell display rendering. */
+  readonly displayLayout?: boolean;
   /** Available display width and font measurement for General numeric layout. */
   readonly generalLayout?: { readonly width: number; readonly measure: (text: string) => number };
 }

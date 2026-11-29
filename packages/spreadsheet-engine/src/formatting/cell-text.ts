@@ -22,6 +22,7 @@ function admitPattern(pattern: string, context: CapabilityContext): void {
 function formatHost(context: CapabilityContext, options: FormatOptions): FormatHost {
   let work = 0;
   return { context, locale: formattingLocale(context.environment.locale), book: options.dateSystem === undefined ? {} : { dateSystem: options.dateSystem },
+    ...(options.displayLayout === undefined ? {} : { displayLayout: options.displayLayout }),
     ...(options.unicodeMinus === undefined ? {} : { unicodeMinus: options.unicodeMinus }),
     tick() {
       context.signal.throwIfAborted();
@@ -51,7 +52,7 @@ export async function renderCellText(cell: Cell, book: Workbook, context: Capabi
   const value = cell.cachedResult ?? cell.value;
   if (mode === "raw") return checkedText(localizedValueText(value, formattingLocale(context.environment.locale)), context);
   if (mode === "preserve" && cell.displayedText !== undefined) return checkedText(cell.displayedText, context);
-  const options: FormatOptions = { ...(book.dateSystem === undefined ? {} : { dateSystem: book.dateSystem }), unicodeMinus: mode === "preserve" };
+  const options: FormatOptions = { ...(book.dateSystem === undefined ? {} : { dateSystem: book.dateSystem }), unicodeMinus: mode === "preserve", displayLayout: mode === "preserve" };
   const capability = context.formatting ?? formatting;
   const cellPattern = cell.format !== undefined && cell.format !== "General" ? cell.format :
     cellValueFormat(cell) ?? "General";

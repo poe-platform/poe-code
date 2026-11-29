@@ -162,3 +162,19 @@ it.each([
     expect(Array.from(f.volume.readFileSync("/output") as Uint8Array)).toEqual(bytes);
   } finally { await f.engine.dispose(); }
 });
+
+// Captured with Gnumeric 1.12.62; spaces are part of the exported cell text.
+it.each(["Gnumeric_stf:stf_assistant", "Gnumeric_html:html40frag"])("preserves fraction alignment in %s", async exportType => {
+  const expected = [["1234  4/7 ", "45000  3/4 ", "1/2 "], ["1234  46/81 ", "45000   3/4  ", " 1/2  "]];
+  const f = fixture({ sheets: [{ id: "s", name: "Sheet1", cells:
+    ["# ?/?", "# ??/??"].flatMap((format, row) =>
+      [1234.5678, 45000.75, 0.5].map((value, column) => ({ row, column, value: { kind: "number" as const, value }, format })))
+  }] });
+  try {
+    expect((await f.cli(exportType, exportType === "Gnumeric_stf:stf_assistant" ? "format=preserve quoting-mode=always" : undefined)).exitCode).toBe(0);
+    const output = f.volume.readFileSync("/output", "utf8") as string;
+    if (exportType === "Gnumeric_stf:stf_assistant")
+      expect(output).toBe(expected.map(row => row.map(value => `"${value}"`).join(",") + "\n").join(""));
+    else for (const value of expected.flat()) expect(output).toContain(`>${value}</td>`);
+  } finally { await f.engine.dispose(); }
+});

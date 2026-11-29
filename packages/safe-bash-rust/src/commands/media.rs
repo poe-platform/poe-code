@@ -9981,7 +9981,14 @@ fn cmd_pdfinfo(args: &[String], stdin: &str, cwd: &str, fs: &dyn SafeBashFs) -> 
             ));
             out.push_str(&format!("{:<17}{rot}\n", "Page rot:"));
         }
-        if show_box {
+    }
+    if show_box {
+        for pno in fp..=lp {
+            let (pw, ph, crop_opt) = doc
+                .page_media
+                .get(&pno)
+                .copied()
+                .unwrap_or((doc.page_w, doc.page_h, None));
             let mb = format!("{:8.2} {:8.2} {:8.2} {:8.2}", 0.0, 0.0, pw, ph);
             let cb = if let Some([cx0, cy0, cx1, cy1]) = crop_opt {
                 format!("{cx0:8.2} {cy0:8.2} {cx1:8.2} {cy1:8.2}")
@@ -10001,7 +10008,7 @@ fn cmd_pdfinfo(args: &[String], stdin: &str, cwd: &str, fs: &dyn SafeBashFs) -> 
                 ("ArtBox", &cb),
             ] {
                 let label = format!("{pfx}{name}:");
-                let width = 17.max(label.len() + 1);
+                let width = if multi_page { 21 } else { 17 };
                 out.push_str(&format!("{label:<width$}{value}\n"));
             }
         }

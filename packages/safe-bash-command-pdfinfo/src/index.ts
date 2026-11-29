@@ -1150,9 +1150,6 @@ options: PdfinfoInspectionOptions = {}): Generator<void, PdfinfoCliResult> {
     const page = doc.getPage(p - 1);
     const mediaBox = resolvePageBox(cos, page, "MediaBox", [0, 0, 612, 792]);
     const cropBox = resolvePageBox(cos, page, "CropBox", mediaBox);
-    const bleedBox = resolvePageBox(cos, page, "BleedBox", cropBox);
-    const trimBox = resolvePageBox(cos, page, "TrimBox", cropBox);
-    const artBox = resolvePageBox(cos, page, "ArtBox", cropBox);
     const w = Math.abs(cropBox[2] - cropBox[0]);
     const h = Math.abs(cropBox[3] - cropBox[1]);
     const label = paperSizeLabel(w, h);
@@ -1164,14 +1161,18 @@ options: PdfinfoInspectionOptions = {}): Generator<void, PdfinfoCliResult> {
       `${formatNumTrimmed(w)} x ${formatNumTrimmed(h)} pts${label}`
     );
     out += formatField(`${pagePrefix}rot`, String(rot));
+  }
 
-    if (args.box) {
-      const boxPrefix = multiPage ? pagePrefix : "";
-      out += formatField(`${boxPrefix}MediaBox`, formatBox8(mediaBox));
-      out += formatField(`${boxPrefix}CropBox`, formatBox8(cropBox));
-      out += formatField(`${boxPrefix}BleedBox`, formatBox8(bleedBox));
-      out += formatField(`${boxPrefix}TrimBox`, formatBox8(trimBox));
-      out += formatField(`${boxPrefix}ArtBox`, formatBox8(artBox));
+  if (args.box) for (let p = firstPage; p <= lastPage; p++) {
+    yield;
+    const page = doc.getPage(p - 1);
+    const mediaBox = resolvePageBox(cos, page, "MediaBox", [0, 0, 612, 792]);
+    const cropBox = resolvePageBox(cos, page, "CropBox", mediaBox);
+    for (const label of ["MediaBox", "CropBox", "BleedBox", "TrimBox", "ArtBox"] as const) {
+      const box = label === "MediaBox" ? mediaBox : resolvePageBox(cos, page, label, cropBox);
+      out += multiPage
+        ? `Page ${String(p).padStart(4, " ")} ${`${label}:`.padEnd(11, " ")}${formatBox8(box)}\n`
+        : formatField(label, formatBox8(box));
     }
   }
 
@@ -1382,8 +1383,15 @@ export async function pdfinfo(context: CommandContext, options: PdfinfoCommandOp
       const prefix = multiPage ? `Page ${String(p).padStart(4, " ")} ` : "Page ";
       await field(`${prefix}size`, `${formatNumTrimmed(w)} x ${formatNumTrimmed(h)} pts${paperSizeLabel(w, h)}`);
       await field(`${prefix}rot`, String(attributes.rotation));
-      if (args.box) for (const [label, box] of [["MediaBox", attributes.mediaBox], ["CropBox", crop], ["BleedBox", attributes.bleedBox], ["TrimBox", attributes.trimBox], ["ArtBox", attributes.artBox]] as const)
-        await field(`${multiPage ? prefix : ""}${label}`, formatBox8([...box]));
+    }
+    if (args.box) for await (const page of doc.pages()) {
+      const p = page.index + 1; if (p < firstPage) continue; if (p > lastPage) break;
+      const attributes = await page.attributes();
+      const multiPage = args.lastPageExplicit && args.lastPage !== 0;
+      for (const [label, box] of [["MediaBox", attributes.mediaBox], ["CropBox", attributes.cropBox], ["BleedBox", attributes.bleedBox], ["TrimBox", attributes.trimBox], ["ArtBox", attributes.artBox]] as const) {
+        if (multiPage) await emit(`Page ${String(p).padStart(4, " ")} ${`${label}:`.padEnd(11, " ")}${formatBox8([...box])}\n`);
+        else await field(label, formatBox8([...box]));
+      }
     }
     await field("File size", `${plan.inputPath === "-" ? 0 : fileSize} bytes`);
     let linearized = false;

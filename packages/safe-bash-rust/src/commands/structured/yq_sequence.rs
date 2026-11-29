@@ -65,7 +65,7 @@ impl Candidate {
                         .map(|style| (index.to_string(), style.clone()))
                 })
                 .collect();
-            super::yq_style::Style::new(None, None, None, None, style.flow.get(), children)
+            super::yq_style::Style::new(None, None, None, None, style.flow.get(), children, None)
         } else {
             self.style.clone()
         };
@@ -479,7 +479,7 @@ fn evaluate(
             let candidate = Candidate {
                 value: Rc::new(JVal::Array(items)),
                 scalar_text: None,
-                style: super::yq_style::Style::new(None, None, None, None, false, styles),
+                style: super::yq_style::Style::new(None, None, None, None, false, styles, None),
                 root: false,
                 origin: if together { 0 } else { group[0].origin },
                 ..group[0].clone()

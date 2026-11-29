@@ -1552,8 +1552,20 @@ fn cmd_jq_core(
                         && let JVal::Str(ref s) = r
                     {
                         sink.write_str(s)
-                    } else if raw_output && yq.is_some() && matches!(r, JVal::Number(_, _)) {
-                        sink.write_str(&r.to_raw_string(true, false))
+                    } else if raw_output
+                        && let Some(yq) = yq
+                        && matches!(r, JVal::Number(_, _))
+                    {
+                        let styles = yq.output_styles.borrow();
+                        if let Some(float) = styles
+                            .last()
+                            .and_then(Option::as_ref)
+                            .and_then(|style| style.float.as_ref())
+                        {
+                            sink.write_str(&float.text)
+                        } else {
+                            sink.write_str(&r.to_raw_string(true, false))
+                        }
                     } else {
                         JsonFormat {
                             indent: &indent,
@@ -4792,7 +4804,9 @@ fn format_yq_single_val(
 ) -> String {
     match output_format {
         "json" | "j" => {
-            if raw_output && let JVal::Str(s) = v {
+            if raw_output && let Some(float) = style.and_then(|style| style.float.as_ref()) {
+                format!("{}\n", float.text)
+            } else if raw_output && let JVal::Str(s) = v {
                 format!("{s}\n")
             } else {
                 let mut out = String::new();
@@ -4831,6 +4845,8 @@ fn format_yq_single_val(
                     "{}\n",
                     if let JVal::Str(s) = v {
                         s.clone()
+                    } else if let Some(float) = style.and_then(|style| style.float.as_ref()) {
+                        float.text.clone()
                     } else {
                         v.to_raw_string(true, false)
                     }
@@ -5682,6 +5698,8 @@ fn cmd_yq(
                     "{}\n",
                     if let JVal::Str(s) = v {
                         s.clone()
+                    } else if let Some(float) = style_at(index).and_then(|style| style.float.as_ref()) {
+                        float.text.clone()
                     } else {
                         v.to_raw_string(true, false)
                     }
@@ -6478,7 +6496,22 @@ fn jval_to_yaml(
     let yaml = match val {
         JVal::Null => "null\n".to_string(),
         JVal::Bool(b) => format!("{b}\n"),
-        JVal::Number(_, _) => format!("{}\n", val.to_raw_string(true, false)),
+        JVal::Number(_, _) => {
+            if let Some((style, float)) =
+                style.and_then(|style| style.float.as_ref().map(|float| (style, float)))
+            {
+                let text = match style.quote.get() {
+                    Some(yq_style::Quote::Single) => {
+                        format!("'{}'", float.text.replace('\'', "''"))
+                    }
+                    Some(yq_style::Quote::Double) => quote_yaml_string(&float.text),
+                    None => float.text.clone(),
+                };
+                format!("{}{text}\n", if float.tagged.get() { "!!float " } else { "" })
+            } else {
+                format!("{}\n", val.to_raw_string(true, false))
+            }
+        }
         JVal::Str(s) => format!(
             "{}\n",
             yq_yaml_string(s, style.and_then(|style| style.quote.get()), flow)

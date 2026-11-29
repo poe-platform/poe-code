@@ -9,12 +9,19 @@ pub(super) enum Quote {
     Double,
 }
 
+#[derive(Clone)]
+pub(super) struct FloatStyle {
+    pub tagged: Cell<bool>,
+    pub text: String,
+}
+
 pub(super) struct Style {
     pub quote: Cell<Option<Quote>>,
     pub key_quote: Cell<Option<Quote>>,
     pub alias: Option<String>,
     pub anchor: Option<String>,
     pub flow: Cell<bool>,
+    pub float: Option<FloatStyle>,
     pub children: BTreeMap<String, Rc<Style>>,
     pub bytes: usize,
 }
@@ -27,6 +34,7 @@ impl Style {
         anchor: Option<String>,
         flow: bool,
         children: BTreeMap<String, Rc<Style>>,
+        float: Option<FloatStyle>,
     ) -> Option<Rc<Self>> {
         if quote.is_none()
             && key_quote.is_none()
@@ -34,6 +42,7 @@ impl Style {
             && anchor.is_none()
             && !flow
             && children.is_empty()
+            && float.is_none()
         {
             return None;
         }
@@ -48,12 +57,14 @@ impl Style {
                     .saturating_add(child.bytes)
             },
         );
+        let bytes = bytes.saturating_add(float.as_ref().map_or(0, |float| float.text.len()));
         Some(Rc::new(Self {
             quote: Cell::new(quote),
             key_quote: Cell::new(key_quote),
             alias,
             anchor,
             flow: Cell::new(flow),
+            float,
             children,
             bytes,
         }))
@@ -70,12 +81,16 @@ impl Style {
                 .iter()
                 .filter_map(|(key, child)| child.exploded().map(|child| (key.clone(), child)))
                 .collect(),
+            self.float.clone(),
         )
     }
 
     pub fn clear(&self) {
         self.quote.set(None);
         self.flow.set(false);
+        if let Some(float) = &self.float {
+            float.tagged.set(false);
+        }
         // Recursive style assignment visits aliases without following their targets.
         if self.alias.is_none() {
             for child in self.children.values() {
@@ -86,7 +101,15 @@ impl Style {
     }
 
     pub fn updated(self: &Rc<Self>, before: &JVal, after: &JVal) -> Option<Rc<Self>> {
-        if before == after {
+        let same_number = match (before, after) {
+            (JVal::Number(_, Some(before)), JVal::Number(_, Some(after))) => {
+                std::sync::Arc::ptr_eq(before, after)
+            }
+            (JVal::Number(_, _), JVal::Number(_, _)) => self.float.is_none(),
+            _ => true,
+        };
+        let unchanged = before == after && same_number;
+        if unchanged && self.children.is_empty() {
             return Some(self.clone());
         }
         fn child<'a>(value: &'a JVal, key: &str) -> Option<&'a JVal> {
@@ -99,7 +122,7 @@ impl Style {
                 _ => None,
             }
         }
-        let children = self
+        let children: BTreeMap<_, _> = self
             .children
             .iter()
             .filter_map(|(key, style)| {
@@ -107,15 +130,43 @@ impl Style {
                 Some((key.clone(), style))
             })
             .collect();
+        if unchanged
+            && children.len() == self.children.len()
+            && children.iter().all(|(key, child)| {
+                self.children
+                    .get(key)
+                    .is_some_and(|before| Rc::ptr_eq(child, before))
+            })
+        {
+            return Some(self.clone());
+        }
         // A replaced alias is now an ordinary value, even if its source node
         // survives elsewhere in the output tree.
+        let keeps_float = self.float.is_some() && super::yq_tag(after) == "!!float";
+        let float = if keeps_float {
+            self.float.as_ref().map(|float| FloatStyle {
+                tagged: float.tagged.clone(),
+                text: if unchanged {
+                    float.text.clone()
+                } else {
+                    after.to_raw_string(true, false)
+                },
+            })
+        } else {
+            None
+        };
         Self::new(
-            self.quote.get(),
+            if self.float.is_some() && !keeps_float {
+                None
+            } else {
+                self.quote.get()
+            },
             self.key_quote.get(),
-            None,
+            if unchanged { self.alias.clone() } else { None },
             self.anchor.clone(),
             self.flow.get(),
             children,
+            float,
         )
     }
 }
@@ -168,6 +219,7 @@ pub(super) fn parse(source: &str) -> Option<Rc<Style>> {
                             value
                                 .as_ref()
                                 .map_or_else(BTreeMap::new, |v| v.children.clone()),
+                            value.as_ref().and_then(|v| v.float.clone()),
                         )
                     } else {
                         value
@@ -194,11 +246,32 @@ pub(super) fn parse(source: &str) -> Option<Rc<Style>> {
                     None,
                     target.is_some_and(|style| style.flow.get()),
                     target.map_or_else(BTreeMap::new, |style| style.children.clone()),
+                    target.and_then(|style| style.float.clone()),
                 );
             }
             Kind::Scalar => {}
         }
-        let style = Style::new(quoted(id), None, None, anchor.clone(), node.flow, children);
+        let float = node
+            .tag
+            .as_ref()
+            .filter(|tag| {
+                tag.iter()
+                    .copied()
+                    .eq("tag:yaml.org,2002:float".encode_utf16())
+            })
+            .map(|_| FloatStyle {
+                tagged: Cell::new(true),
+                text: String::from_utf16_lossy(&node.text),
+            });
+        let style = Style::new(
+            quoted(id),
+            None,
+            None,
+            anchor.clone(),
+            node.flow,
+            children,
+            float,
+        );
         if let Some(name) = anchor
             && let Some((owner, stored)) = anchors.get_mut(&name)
             && *owner == id

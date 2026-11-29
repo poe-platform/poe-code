@@ -21,6 +21,8 @@ pub struct Node {
     pub end: usize,
     pub text: Vec<u16>,
     pub quoted: bool,
+    /// Resolved explicit tag; implicit schema tags are absent.
+    pub tag: Option<Vec<u16>>,
     /// None for string scalars or collection nodes; non-string scalars retain schema types.
     pub scalar: Option<crate::value::Value>,
     pub flow: bool,
@@ -44,6 +46,7 @@ pub fn scan(source: &[u16]) -> Result<Document, Error> {
     let mut stack: Vec<usize> = vec![];
     let mut root = None;
     let mut documents = 0;
+    let mut tag_units = 0usize;
     loop {
         let (event, mark) = parser.next_token().map_err(|e| Error {
             reason: e.info().into(),
@@ -86,7 +89,18 @@ pub fn scan(source: &[u16]) -> Result<Document, Error> {
             | Event::MappingStart(_, _)
             | Event::SequenceStart(_, _)
             | Event::Alias(_) => {
-                if stack.len() >= 512 || nodes.len() >= 1_048_576 {
+                let tag = match &event {
+                    Event::Scalar(_, _, _, tag)
+                    | Event::MappingStart(_, tag)
+                    | Event::SequenceStart(_, tag) => tag.as_ref(),
+                    _ => None,
+                };
+                if let Some(tag) = tag {
+                    tag_units = tag_units
+                        .saturating_add(tag.handle.len())
+                        .saturating_add(tag.suffix.len());
+                }
+                if stack.len() >= 512 || nodes.len().saturating_add(tag_units) >= 1_048_576 {
                     return Err(Error {
                         reason: "Maximum YAML document syntax budget exceeded".into(),
                         offset: start,
@@ -100,6 +114,7 @@ pub fn scan(source: &[u16]) -> Result<Document, Error> {
                     | Event::SequenceStart(id, _) => parser.anchor_names.get(id).cloned(),
                     _ => None,
                 };
+                let tag = tag.map(|tag| tag.handle.iter().chain(&tag.suffix).copied().collect());
                 let (kind, text, quoted, flow, scalar) = match event {
                     Event::Scalar(text, style, _, tag) => {
                         let resolved = super::scalar::resolve(
@@ -155,6 +170,7 @@ pub fn scan(source: &[u16]) -> Result<Document, Error> {
                     end: start,
                     text,
                     quoted,
+                    tag,
                     scalar,
                     flow,
                     anchor,
@@ -179,6 +195,7 @@ pub fn scan(source: &[u16]) -> Result<Document, Error> {
             end: source.len(),
             text: vec![],
             quoted: false,
+            tag: None,
             scalar: None,
             flow: false,
             anchor: None,

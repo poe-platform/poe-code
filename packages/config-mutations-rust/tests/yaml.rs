@@ -1,5 +1,45 @@
 use config_mutations_rust::{value::Value, yaml};
 #[test]
+fn syntax_nodes_retain_explicit_tags_and_scalar_positions() {
+    let source: Vec<_> = "a: &value !!float '01'\nb: 1\nc: !local text\n"
+        .encode_utf16()
+        .collect();
+    let doc = yaml::document::scan(&source).unwrap();
+    let values: Vec<_> = doc.nodes[doc.root]
+        .children
+        .chunks_exact(2)
+        .map(|pair| &doc.nodes[pair[1]])
+        .collect();
+    assert_eq!(
+        values[0].tag.as_deref(),
+        Some(
+            "tag:yaml.org,2002:float"
+                .encode_utf16()
+                .collect::<Vec<_>>()
+                .as_slice()
+        )
+    );
+    assert_eq!(source[values[0].start], b'\'' as u16);
+    assert!(values[0].quoted);
+    assert_eq!(values[1].tag, None);
+    assert_eq!(
+        values[2].tag.as_deref(),
+        Some("!local".encode_utf16().collect::<Vec<_>>().as_slice())
+    );
+}
+
+#[test]
+fn expanded_tag_metadata_respects_the_document_syntax_budget() {
+    let mut source = format!("%TAG !wide! tag:example.org,{}/\n---\n", "x".repeat(2000));
+    for index in 0..600 {
+        source.push_str(&format!("key{index}: !wide!value data\n"));
+    }
+    let result = yaml::document::scan(&source.encode_utf16().collect::<Vec<_>>());
+    assert!(
+        result.is_err_and(|error| error.reason == "Maximum YAML document syntax budget exceeded")
+    );
+}
+#[test]
 fn mapping_metadata_distinguishes_tagged_collections_without_changing_values() {
     for (source, expected) in [
         ("name: report", true),

@@ -140,6 +140,11 @@ export async function encodeNative(candidate: Candidate, options: EncodeOptions,
     const original = tag.stringify;
     const stringify: NonNullable<import("yaml").ScalarTag["stringify"]> = (item, context, onComment, onChompKeep) => {
       const node: Node = item;
+      if (yaml.isScalar(node) && node.tag === "tag:yaml.org,2002:float") {
+        const text = node.source ?? primitive(node);
+        return node.type === "QUOTE_SINGLE" ? `'${text.replaceAll("'", "''")}'`
+          : node.type === "QUOTE_DOUBLE" ? quoteYamlString(text) : text;
+      }
       if (yaml.isScalar(node) && typeof node.value !== "string" && node.source) return node.source;
       if (yaml.isScalar(node) && Object.is(node.value, -0)) return "-0";
       if (yaml.isScalar(node) && typeof node.value === "string") {
@@ -186,7 +191,13 @@ export async function encodeNative(candidate: Candidate, options: EncodeOptions,
   while (formatting.length) {
     const node = formatting.pop()!;
     { const t = work.tick(); if (t) await t; }
-    if (work.implicitTags.has(node) && node.tag?.startsWith("tag:yaml.org,2002:")) delete node.tag;
+    if (work.implicitTags.has(node) && node.tag?.startsWith("tag:yaml.org,2002:")) {
+      if (yaml.isScalar(node) && node.tag === "tag:yaml.org,2002:float" && typeof node.value === "string") {
+        node.value = Number(node.value);
+        node.minFractionDigits = 0;
+      }
+      delete node.tag;
+    }
     if (yaml.isScalar(node) && (node.type === "QUOTE_DOUBLE" || node.type === "QUOTE_SINGLE")) node.value = node.source ?? String(node.value);
     else if (yaml.isMap(node)) {
       const stringify = node.toString.bind(node);

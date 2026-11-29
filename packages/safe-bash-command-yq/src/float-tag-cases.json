@@ -1,0 +1,359 @@
+[
+  {
+    "name": "plain .",
+    "args": [
+      "."
+    ],
+    "input": "a: !!float 1\nb: !!float \"-0\"\nc: 2\n",
+    "stdout": "a: !!float 1\nb: !!float \"-0\"\nc: 2\n"
+  },
+  {
+    "name": "plain .a",
+    "args": [
+      ".a"
+    ],
+    "input": "a: !!float 1\nb: !!float \"-0\"\nc: 2\n",
+    "stdout": "1\n"
+  },
+  {
+    "name": "plain --unwrapScalar=false .a",
+    "args": [
+      "--unwrapScalar=false",
+      ".a"
+    ],
+    "input": "a: !!float 1\nb: !!float \"-0\"\nc: 2\n",
+    "stdout": "!!float 1\n"
+  },
+  {
+    "name": "plain .b",
+    "args": [
+      ".b"
+    ],
+    "input": "a: !!float 1\nb: !!float \"-0\"\nc: 2\n",
+    "stdout": "-0\n"
+  },
+  {
+    "name": "plain --unwrapScalar=false .b",
+    "args": [
+      "--unwrapScalar=false",
+      ".b"
+    ],
+    "input": "a: !!float 1\nb: !!float \"-0\"\nc: 2\n",
+    "stdout": "!!float \"-0\"\n"
+  },
+  {
+    "name": "plain [.a,.b]",
+    "args": [
+      "[.a,.b]"
+    ],
+    "input": "a: !!float 1\nb: !!float \"-0\"\nc: 2\n",
+    "stdout": "- !!float 1\n- !!float \"-0\"\n"
+  },
+  {
+    "name": "plain .c = 3",
+    "args": [
+      ".c = 3"
+    ],
+    "input": "a: !!float 1\nb: !!float \"-0\"\nc: 2\n",
+    "stdout": "a: !!float 1\nb: !!float \"-0\"\nc: 3\n"
+  },
+  {
+    "name": "plain .a += 1",
+    "args": [
+      ".a += 1"
+    ],
+    "input": "a: !!float 1\nb: !!float \"-0\"\nc: 2\n",
+    "stdout": "a: !!float 2\nb: !!float \"-0\"\nc: 2\n"
+  },
+  {
+    "name": "plain .a += 0",
+    "args": [
+      ".a += 0"
+    ],
+    "input": "a: !!float 1\nb: !!float \"-0\"\nc: 2\n",
+    "stdout": "a: !!float 1\nb: !!float \"-0\"\nc: 2\n"
+  },
+  {
+    "name": "plain .a = 2",
+    "args": [
+      ".a = 2"
+    ],
+    "input": "a: !!float 1\nb: !!float \"-0\"\nc: 2\n",
+    "stdout": "a: 2\nb: !!float \"-0\"\nc: 2\n"
+  },
+  {
+    "name": "plain ... style = \"\"",
+    "args": [
+      "... style = \"\""
+    ],
+    "input": "a: !!float 1\nb: !!float \"-0\"\nc: 2\n",
+    "stdout": "a: 1\nb: -0\nc: 2\n"
+  },
+  {
+    "name": "plain -P .",
+    "args": [
+      "-P",
+      "."
+    ],
+    "input": "a: !!float 1\nb: !!float \"-0\"\nc: 2\n",
+    "stdout": "a: 1\nb: -0\nc: 2\n"
+  },
+  {
+    "name": "plain -ojson -I0 .",
+    "args": [
+      "-ojson",
+      "-I0",
+      "."
+    ],
+    "input": "a: !!float 1\nb: !!float \"-0\"\nc: 2\n",
+    "stdout": "{\"a\":1.0,\"b\":-0.0,\"c\":2}\n"
+  },
+  {
+    "name": "plain -ojson -r .a",
+    "args": [
+      "-ojson",
+      "-r",
+      ".a"
+    ],
+    "input": "a: !!float 1\nb: !!float \"-0\"\nc: 2\n",
+    "stdout": "1\n"
+  },
+  {
+    "name": "spelling .",
+    "args": [
+      "."
+    ],
+    "input": "a: !!float 01\nb: !!float +1\nc: 2\n",
+    "stdout": "a: !!float 01\nb: !!float +1\nc: 2\n"
+  },
+  {
+    "name": "spelling .a",
+    "args": [
+      ".a"
+    ],
+    "input": "a: !!float 01\nb: !!float +1\nc: 2\n",
+    "stdout": "01\n"
+  },
+  {
+    "name": "spelling --unwrapScalar=false .a",
+    "args": [
+      "--unwrapScalar=false",
+      ".a"
+    ],
+    "input": "a: !!float 01\nb: !!float +1\nc: 2\n",
+    "stdout": "!!float 01\n"
+  },
+  {
+    "name": "spelling .b",
+    "args": [
+      ".b"
+    ],
+    "input": "a: !!float 01\nb: !!float +1\nc: 2\n",
+    "stdout": "+1\n"
+  },
+  {
+    "name": "spelling --unwrapScalar=false .b",
+    "args": [
+      "--unwrapScalar=false",
+      ".b"
+    ],
+    "input": "a: !!float 01\nb: !!float +1\nc: 2\n",
+    "stdout": "!!float +1\n"
+  },
+  {
+    "name": "spelling [.a,.b]",
+    "args": [
+      "[.a,.b]"
+    ],
+    "input": "a: !!float 01\nb: !!float +1\nc: 2\n",
+    "stdout": "- !!float 01\n- !!float +1\n"
+  },
+  {
+    "name": "spelling .c = 3",
+    "args": [
+      ".c = 3"
+    ],
+    "input": "a: !!float 01\nb: !!float +1\nc: 2\n",
+    "stdout": "a: !!float 01\nb: !!float +1\nc: 3\n"
+  },
+  {
+    "name": "spelling .a += 1",
+    "args": [
+      ".a += 1"
+    ],
+    "input": "a: !!float 01\nb: !!float +1\nc: 2\n",
+    "stdout": "a: !!float 2\nb: !!float +1\nc: 2\n"
+  },
+  {
+    "name": "spelling .a += 0",
+    "args": [
+      ".a += 0"
+    ],
+    "input": "a: !!float 01\nb: !!float +1\nc: 2\n",
+    "stdout": "a: !!float 1\nb: !!float +1\nc: 2\n"
+  },
+  {
+    "name": "spelling .a = 2",
+    "args": [
+      ".a = 2"
+    ],
+    "input": "a: !!float 01\nb: !!float +1\nc: 2\n",
+    "stdout": "a: 2\nb: !!float +1\nc: 2\n"
+  },
+  {
+    "name": "spelling ... style = \"\"",
+    "args": [
+      "... style = \"\""
+    ],
+    "input": "a: !!float 01\nb: !!float +1\nc: 2\n",
+    "stdout": "a: 01\nb: +1\nc: 2\n"
+  },
+  {
+    "name": "spelling -P .",
+    "args": [
+      "-P",
+      "."
+    ],
+    "input": "a: !!float 01\nb: !!float +1\nc: 2\n",
+    "stdout": "a: 01\nb: +1\nc: 2\n"
+  },
+  {
+    "name": "spelling -ojson -I0 .",
+    "args": [
+      "-ojson",
+      "-I0",
+      "."
+    ],
+    "input": "a: !!float 01\nb: !!float +1\nc: 2\n",
+    "stdout": "{\"a\":1.0,\"b\":1.0,\"c\":2}\n"
+  },
+  {
+    "name": "spelling -ojson -r .a",
+    "args": [
+      "-ojson",
+      "-r",
+      ".a"
+    ],
+    "input": "a: !!float 01\nb: !!float +1\nc: 2\n",
+    "stdout": "01\n"
+  },
+  {
+    "name": "quoted .",
+    "args": [
+      "."
+    ],
+    "input": "a: !!float '1'\nb: !!float 1.20\nc: 2\n",
+    "stdout": "a: !!float '1'\nb: !!float 1.20\nc: 2\n"
+  },
+  {
+    "name": "quoted .a",
+    "args": [
+      ".a"
+    ],
+    "input": "a: !!float '1'\nb: !!float 1.20\nc: 2\n",
+    "stdout": "1\n"
+  },
+  {
+    "name": "quoted --unwrapScalar=false .a",
+    "args": [
+      "--unwrapScalar=false",
+      ".a"
+    ],
+    "input": "a: !!float '1'\nb: !!float 1.20\nc: 2\n",
+    "stdout": "!!float '1'\n"
+  },
+  {
+    "name": "quoted .b",
+    "args": [
+      ".b"
+    ],
+    "input": "a: !!float '1'\nb: !!float 1.20\nc: 2\n",
+    "stdout": "1.20\n"
+  },
+  {
+    "name": "quoted --unwrapScalar=false .b",
+    "args": [
+      "--unwrapScalar=false",
+      ".b"
+    ],
+    "input": "a: !!float '1'\nb: !!float 1.20\nc: 2\n",
+    "stdout": "!!float 1.20\n"
+  },
+  {
+    "name": "quoted [.a,.b]",
+    "args": [
+      "[.a,.b]"
+    ],
+    "input": "a: !!float '1'\nb: !!float 1.20\nc: 2\n",
+    "stdout": "- !!float '1'\n- !!float 1.20\n"
+  },
+  {
+    "name": "quoted .c = 3",
+    "args": [
+      ".c = 3"
+    ],
+    "input": "a: !!float '1'\nb: !!float 1.20\nc: 2\n",
+    "stdout": "a: !!float '1'\nb: !!float 1.20\nc: 3\n"
+  },
+  {
+    "name": "quoted .a += 1",
+    "args": [
+      ".a += 1"
+    ],
+    "input": "a: !!float '1'\nb: !!float 1.20\nc: 2\n",
+    "stdout": "a: !!float '2'\nb: !!float 1.20\nc: 2\n"
+  },
+  {
+    "name": "quoted .a += 0",
+    "args": [
+      ".a += 0"
+    ],
+    "input": "a: !!float '1'\nb: !!float 1.20\nc: 2\n",
+    "stdout": "a: !!float '1'\nb: !!float 1.20\nc: 2\n"
+  },
+  {
+    "name": "quoted .a = 2",
+    "args": [
+      ".a = 2"
+    ],
+    "input": "a: !!float '1'\nb: !!float 1.20\nc: 2\n",
+    "stdout": "a: 2\nb: !!float 1.20\nc: 2\n"
+  },
+  {
+    "name": "quoted ... style = \"\"",
+    "args": [
+      "... style = \"\""
+    ],
+    "input": "a: !!float '1'\nb: !!float 1.20\nc: 2\n",
+    "stdout": "a: 1\nb: 1.20\nc: 2\n"
+  },
+  {
+    "name": "quoted -P .",
+    "args": [
+      "-P",
+      "."
+    ],
+    "input": "a: !!float '1'\nb: !!float 1.20\nc: 2\n",
+    "stdout": "a: 1\nb: 1.20\nc: 2\n"
+  },
+  {
+    "name": "quoted -ojson -I0 .",
+    "args": [
+      "-ojson",
+      "-I0",
+      "."
+    ],
+    "input": "a: !!float '1'\nb: !!float 1.20\nc: 2\n",
+    "stdout": "{\"a\":1.0,\"b\":1.20,\"c\":2}\n"
+  },
+  {
+    "name": "quoted -ojson -r .a",
+    "args": [
+      "-ojson",
+      "-r",
+      ".a"
+    ],
+    "input": "a: !!float '1'\nb: !!float 1.20\nc: 2\n",
+    "stdout": "1\n"
+  }
+]

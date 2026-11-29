@@ -225,47 +225,36 @@ function parseXlsxRows(zipBytes: Uint8Array, displayDates = false): string[][] {
   const sheetXml = new TextDecoder().decode(sheetBytes);
 
   const rows: string[][] = [];
-  for (const rowMatch of sheetXml.matchAll(/<row\b[\s\S]*?<\/row>/g)) {
+  const sheet = parseXml(sheetXml);
+  for (const row of (sheet.children.find(node => node.localName === "sheetData") ?? sheet).children) {
+    if (row.localName !== "row") continue;
+    const number = Number(row.attributes.find(attr => attr.localName === "r")?.value);
+    if (Number.isSafeInteger(number) && number > 0 && number <= 1048576)
+      while (rows.length < number - 1) rows.push([""]);
     const rowCells: string[] = [];
-    for (const cellMatch of rowMatch[0].matchAll(/<c\b([^>]*?)(?:\/>|>([\s\S]*?)<\/c>)/g)) {
-      const attrs = cellMatch[1] ?? "";
-      const body = cellMatch[2] ?? "";
-      const refMatch = /\br="([A-Z]+)\d+"/i.exec(attrs);
-      if (refMatch?.[1]) {
-        let targetCol = 0;
-        for (const ch of refMatch[1].toUpperCase()) {
-          targetCol = targetCol * 26 + (ch.charCodeAt(0) - 64);
-        }
-        targetCol -= 1;
-        while (rowCells.length < targetCol) {
-          rowCells.push("");
-        }
+    for (const cell of row.children) {
+      if (cell.localName !== "c") continue;
+      const ref = cell.attributes.find(attr => attr.localName === "r")?.value ?? "";
+      let column = 0;
+      for (const ch of ref.toUpperCase()) {
+        if (ch < "A" || ch > "Z") break;
+        column = column * 26 + ch.charCodeAt(0) - 64;
       }
-      if (cellMatch[2] === undefined) {
-        rowCells.push("");
-        continue;
-      }
-      const typeMatch = /\bt="([^"]+)"/.exec(attrs);
-      const cellType = typeMatch?.[1] ?? "n";
-      if (cellType === "inlineStr") {
-        const tVal = /<t(?:\s[^>]*)?>([\s\S]*?)<\/t>/.exec(body);
-        rowCells.push(unescapeXml(tVal?.[1] ?? ""));
-      } else {
-        const vVal = /<v>([\s\S]*?)<\/v>/.exec(body);
-        const raw = unescapeXml(vVal?.[1] ?? "");
-        if (cellType === "s") {
-          const idx = Number.parseInt(raw, 10);
-          rowCells.push(sharedStrings[idx] ?? "");
-        } else if (cellType === "b") {
-          rowCells.push(raw === "1" || raw === "true" ? "TRUE" : "FALSE");
-        } else {
-          const style = displayDates && cellType === "n" ? Number(parseXml(`<c ${attrs}/>`).attributes.find(attr => attr.localName === "s")?.value ?? 0) : undefined;
-          const format = style === undefined ? undefined : styles[style];
-          rowCells.push(xlsxDateText(raw, format === undefined ? undefined : formats.get(format) ?? format, date1904));
-        }
+      if (!Number.isSafeInteger(column)) throw new RangeError("Column index exceeds safe storage addressing");
+      while (rowCells.length < column - 1) rowCells.push("");
+      if (!cell.children.length) { rowCells.push(""); continue; }
+      const type = cell.attributes.find(attr => attr.localName === "t")?.value ?? "n";
+      const raw = cell.children.find(node => node.localName === "v" && !node.attributes.length)?.text ?? "";
+      if (type === "inlineStr") rowCells.push(cell.children.find(node => node.localName === "is")?.children.find(node => node.localName === "t")?.text ?? "");
+      else if (type === "s") rowCells.push(sharedStrings[Number.parseInt(raw, 10)] ?? "");
+      else if (type === "b") rowCells.push(raw === "1" || raw === "true" ? "TRUE" : "FALSE");
+      else {
+        const style = displayDates && type === "n" ? Number(cell.attributes.find(attr => attr.localName === "s")?.value ?? 0) : undefined;
+        const format = style === undefined ? undefined : styles[style];
+        rowCells.push(xlsxDateText(raw, format === undefined ? undefined : formats.get(format) ?? format, date1904));
       }
     }
-    if (rowCells.length > 0) rows.push(rowCells);
+    rows.push(rowCells.length ? rowCells : [""]);
   }
   return rows;
 }
@@ -1080,6 +1069,10 @@ function* runSofficeSteps(
           ? parseXlsxRows(inputBytes, targetExt === "csv" || targetExt === "html")
           : parseDelimitedRows(new TextDecoder().decode(inputBytes), ",", numericCells);
         if (targetExt === "csv") {
+          if (lowerIn.endsWith(".xlsx")) {
+            const columns = rows.reduce((maximum, row) => Math.max(maximum, row.length), 0);
+            for (const row of rows) while (row.length < columns) row.push("");
+          }
           outBytes = formatStarCalcCsv(rows, filterOpts);
         } else if (targetExt === "xlsx") {
           outBytes = buildXlsxFromRows(rows, lowerIn.endsWith(".csv"), numericCells);

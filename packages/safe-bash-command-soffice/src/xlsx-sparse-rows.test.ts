@@ -1,0 +1,37 @@
+import assert from "node:assert/strict";
+import { it } from "node:test";
+import { MemoryFileSystem } from "@poe-code/safe-fs/core";
+import { createStoredZipArchive, runSofficeCli, runSofficeFileCli } from "./index.js";
+
+for (const retained of [false, true]) for (const format of ["csv", "html"]) {
+  for (const leading of [false, true]) it(`preserves XLSX row positions (${retained ? "retained" : "buffered"}, ${format}, leading=${leading})`, async () => {
+    const row = (r: number, text: string, qty?: number) => `<row r="${r}"><c t="inlineStr"><is><t>${text}</t></is></c>${qty === undefined ? "" : `<c><v>${qty}</v></c>`}</row>`;
+    const bytes = createStoredZipArchive({ "xl/worksheets/sheet1.xml": new TextEncoder().encode(
+      `<worksheet><sheetData>${leading ? "" : row(1, "Quarterly report")}${row(3, "item")}${row(4, "apples", 3)}${row(5, "pears", 4)}<row r="6"/>${row(7, "total", 7)}<row r="8"></row></sheetData></worksheet>`
+    ) });
+    const args = ["--headless", "--convert-to", format, "/gaps.xlsx"];
+    let output: Uint8Array;
+    if (retained) {
+      const filesystem = new MemoryFileSystem();
+      await filesystem.writeFile("/gaps.xlsx", bytes);
+      const result = await runSofficeFileCli(args, { filesystem, stdout: { async write() {} }, stderr: { async write() {} } });
+      assert.equal(result.exitCode, 0);
+      output = await filesystem.readFile(`/gaps.${format}`);
+    } else {
+      const files = new Map([["/gaps.xlsx", bytes]]);
+      assert.equal((await runSofficeCli(args, files)).exitCode, 0);
+      output = files.get(`/gaps.${format}`)!;
+    }
+    const text = new TextDecoder().decode(output);
+    if (format === "csv") assert.equal(text, `${leading ? "" : "Quarterly report"},\n,\nitem,\napples,3\npears,4\n,\ntotal,7\n,\n`);
+    else {
+      const rows = text.split("<tr>").slice(1).map(row => row.split("</tr>")[0]);
+      assert.equal(rows.length, 8);
+      assert.equal(rows[1], "<td></td>");
+      assert.equal(rows[5], "<td></td>");
+      assert.equal(rows[6], "<td>total</td><td>7</td>");
+      assert.equal(rows[7], "<td></td>");
+      if (leading) assert.equal(rows[0], "<td></td>");
+    }
+  });
+}

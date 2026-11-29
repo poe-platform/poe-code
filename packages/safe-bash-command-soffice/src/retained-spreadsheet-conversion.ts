@@ -107,6 +107,7 @@ export async function retainSpreadsheetConversion(storage: PagedStorage, source:
         }
       }
       if (format === "csv") for (let cell = cells; cell < table.columns; cell++) {
+        signal.throwIfAborted();
         if (cell) yield separator;
         if (quoteAll) yield quote + quote;
       }

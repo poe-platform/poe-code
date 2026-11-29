@@ -17,28 +17,30 @@ class Cursor {
     for await (const bytes of this.xml.read(range)) text += new TextDecoder().decode(bytes);
     return text;
   }
-  async open(attribute?: (name: string, range: XmlRange, doubleQuoted: boolean) => Promise<void>): Promise<number | undefined> {
+  async open(attribute?: (name: string, range: XmlRange) => Promise<void>): Promise<number | undefined> {
     let name = "";
     for (;;) {
       this.signal.throwIfAborted();
       const next = await this.tokens.next(); if (next.done) return undefined;
       if (next.value.kind === "attribute-name") name = await this.name(next.value.range);
       else if (next.value.kind === "attribute-value" && attribute) {
-        let doubleQuoted = false;
-        for await (const bytes of this.xml.read({ start: next.value.range.start - 1, length: 1 })) doubleQuoted = bytes[0] === 34;
-        await attribute(name, next.value.range, doubleQuoted);
+        await attribute(name, next.value.range);
       }
       else if (next.value.kind === "start-end") return next.value.empty ? undefined : next.value.range.start;
     }
   }
   async field(tag: string, exact?: XmlRange): Promise<SofficeSnapshot | undefined> {
     const start = await this.open(); if (start === undefined) return undefined;
-    for (;;) {
-      this.signal.throwIfAborted();
-      const next = await this.tokens.next(); if (next.done) return undefined;
-      if (next.value.kind === "end-name" && await this.name(next.value.range) === tag)
-        return exact && start !== exact.start + exact.length + 1 ? undefined : retainXmlText(this.storage, this.xml.read({ start, length: next.value.range.start - 2 - start }), this.signal, false);
+    async function* text(cursor: Cursor): AsyncGenerator<Uint8Array> {
+      for (;;) {
+        cursor.signal.throwIfAborted();
+        const next = await cursor.tokens.next(); if (next.done) return;
+        if (next.value.kind === "end-name" && await cursor.name(next.value.range) === tag) return;
+        if (next.value.kind === "text") yield* cursor.xml.read(next.value.range);
+      }
     }
+    const value = await retainXmlText(this.storage, text(this), this.signal, false);
+    return exact && start !== exact.start + exact.length + 1 ? undefined : value;
   }
 }
 
@@ -127,18 +129,30 @@ export async function retainXlsxText(storage: PagedStorage, source: SofficeSnaps
   if (selected) await parse(selected, async cursor => {
     for (;;) {
       const next = await cursor.tokens.next(); if (next.done) break;
-      if (next.value.kind !== "start-name" || await cursor.name(next.value.range) !== "row" || await cursor.open() === undefined) continue;
+      if (next.value.kind !== "start-name" || await cursor.name(next.value.range) !== "row") continue;
+      let number = rows + 1;
+      const start = await cursor.open(async (name, range) => {
+        if (name === "r") {
+          const value = Number(await cursor.name(range));
+          if (Number.isSafeInteger(value) && value > 0 && value <= 1048576) number = value;
+        }
+      });
+      while (rows < number - 1) {
+        signal.throwIfAborted();
+        if (rows++) await output.add(newline);
+        await document?.cell(empty); await document?.endRow();
+      }
+      if (rows++) await output.add(newline);
       let columns = 0;
-      for (;;) {
+      if (start !== undefined) for (;;) {
         const next = await cursor.tokens.next(); if (next.done) break;
         const name = await cursor.name(next.value.range);
         if (next.value.kind === "end-name" && name === "row") break;
         if (next.value.kind !== "start-name" || name !== "c") continue;
         let style = 0;
         let type = "", typed = false, column: number | undefined;
-        const start = await cursor.open(async (name, range, doubleQuoted) => {
+        const start = await cursor.open(async (name, range) => {
           if (name === "s") style = Number(await cursor.name(range));
-          if (!doubleQuoted) return;
           const local = name.split(":").at(-1);
           if (local === "t" && !typed && range.length) { type = await cursor.name(range); typed = true; }
           else if (local?.toLowerCase() === "r" && column === undefined) column = await columnIndex(cursor.xml, range);
@@ -151,7 +165,6 @@ export async function retainXlsxText(storage: PagedStorage, source: SofficeSnaps
           if (next.value.kind === "start-name" && name === "v" && !value) value = await cursor.field("v", next.value.range);
           else if (next.value.kind === "start-name" && name === "t" && !inline) inline = await cursor.field("t");
         }
-        if (!columns) { if (rows) await output.add(newline); rows++; }
         while (column !== undefined && columns < column) { if (columns++) await output.add(tab); await document?.cell(empty); signal.throwIfAborted(); }
         if (columns++) await output.add(tab);
         if (type === "inlineStr") value = inline;
@@ -183,6 +196,7 @@ export async function retainXlsxText(storage: PagedStorage, source: SofficeSnaps
         if (value) await output.add(value);
         await document?.cell(value ?? empty);
       }
+      if (!columns) await document?.cell(empty);
       await document?.endRow();
     }
   });

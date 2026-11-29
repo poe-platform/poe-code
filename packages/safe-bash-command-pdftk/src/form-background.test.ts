@@ -1,6 +1,6 @@
 import { expect, it } from "vitest";
 import { createMemoryFileSystem } from "@poe-code/safe-fs";
-import { PdfDocument, cosArray, cosDict, cosName, cosNumber, cosString, dictSet } from "@poe-code/pdf-ast";
+import { PdfDocument, cosArray, cosDict, cosName, cosNumber, cosString, dictDelete, dictSet } from "@poe-code/pdf-ast";
 import { createCommandArguments } from "safe-bash-contracts";
 import { createPdftkCommand, runPdftkCli } from "./index.js";
 
@@ -17,7 +17,7 @@ for (const retained of [false, true]) {
         BS: doc.cos.allocateObject(cosDict({ W: cosNumber(mode === "zero-width" ? 0 : 2), S: cosName(mode === "dashed" ? "D" : mode === "underline" ? "U" : mode === "beveled" ? "B" : mode === "inset" ? "I" : "S"), D: cosArray([cosNumber(4), cosNumber(4)]) })),
       });
       if (mode === "legacy") {
-        widget.entries = widget.entries.filter(entry => entry.key.decoded !== "BS");
+        dictDelete(widget, "BS");
         dictSet(widget, "Border", cosArray([0, 0, 2].map(v => cosNumber(v))));
       }
       const widgetRef = doc.cos.allocateObject(widget);

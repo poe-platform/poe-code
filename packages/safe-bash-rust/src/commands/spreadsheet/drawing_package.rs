@@ -13,6 +13,8 @@ use std::{
 mod charts;
 #[path = "drawing_package_render.rs"]
 mod render;
+#[path = "drawing_package_edit.rs"]
+mod edit;
 
 #[derive(Clone)]
 pub struct Drawing {

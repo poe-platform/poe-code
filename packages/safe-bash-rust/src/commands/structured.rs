@@ -22390,7 +22390,7 @@ fn cmd_sqlite3(args: &[String], stdin: &str, cwd: &str, fs: &dyn SafeBashFs) -> 
     let mut sep = "|".to_string();
     let mut row_sep = "\n".to_string();
     let mut nullvalue = String::new();
-    let mut widths: Vec<usize> = Vec::new();
+    let mut widths: Vec<isize> = Vec::new();
     let mut init_file = None;
     let mut bail = false;
     let mut cmd_stmts: Vec<String> = Vec::new();
@@ -22751,7 +22751,7 @@ fn cmd_sqlite3(args: &[String], stdin: &str, cwd: &str, fs: &dyn SafeBashFs) -> 
         if let Some(rest) = stmt.strip_prefix(".width") {
             widths = rest
                 .split_whitespace()
-                .map(|w| w.parse::<isize>().unwrap_or(0).unsigned_abs())
+                .map(|w| w.parse::<isize>().unwrap_or(0))
                 .collect();
             continue;
         }
@@ -22777,7 +22777,7 @@ fn cmd_sqlite3(args: &[String], stdin: &str, cwd: &str, fs: &dyn SafeBashFs) -> 
                 row_sep.as_str()
             };
             let info = format!(
-                "        echo: {}\n     headers: {}\n        mode: {}\n   nullvalue: \"{}\"\n      output: {}\ncolseparator: \"{}\"\nrowseparator: \"{}\"\n",
+                "        echo: {}\n     headers: {}\n        mode: {}\n   nullvalue: \"{}\"\n      output: {}\ncolseparator: \"{}\"\nrowseparator: \"{}\"\n       width: {}\n    filename: {}\n",
                 if echo_mode { "on" } else { "off" },
                 if header_mode { "on" } else { "off" },
                 mode,
@@ -22785,6 +22785,8 @@ fn cmd_sqlite3(args: &[String], stdin: &str, cwd: &str, fs: &dyn SafeBashFs) -> 
                 output_path.as_deref().unwrap_or("stdout"),
                 sep,
                 rsep_disp,
+                widths.iter().map(|width| format!("{width} ")).collect::<String>(),
+                db_path,
             );
             emit_chunk(
                 info,
@@ -27493,7 +27495,7 @@ fn format_sql_result_rows(
     sep: &str,
     row_sep: &str,
     nullvalue: &str,
-    widths: &[usize],
+    widths: &[isize],
 ) -> String {
     if headers.is_empty() || rows.is_empty() {
         return String::new();
@@ -27576,9 +27578,9 @@ fn format_sql_result_rows(
         let mut col_widths = Vec::with_capacity(headers.len());
         for col in 0..headers.len() {
             let w = if let Some(&ew) = widths.get(col)
-                && ew > 0
+                && ew != 0
             {
-                ew
+                ew.unsigned_abs()
             } else {
                 let mut max_w = headers[col].chars().count().max(1);
                 for r in rows {
@@ -27970,7 +27972,7 @@ fn exec_sql_select_with_mode(
     sep: &str,
     row_sep: &str,
     nullvalue: &str,
-    widths: &[usize],
+    widths: &[isize],
 ) -> Result<String, String> {
     let result = eval_sql_select(stmt, tables, views)?;
     Ok(format_sql_result_rows(

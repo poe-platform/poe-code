@@ -613,6 +613,7 @@ export function createSqlite3Command(options: Sqlite3CommandsOptions = {}): Comm
       i += 1;
     }
 
+    let dbFilename = positional[0] ?? ":memory:";
     if (positional.length > 0 && positional[0] !== "") {
       state.dbPath = resolveVfsPath(context.cwd, positional[0]!);
     }
@@ -865,7 +866,9 @@ export function createSqlite3Command(options: Sqlite3CommandsOptions = {}): Comm
           `   nullvalue: "${state.nullValue}"`,
           `      output: ${state.outputFile ?? "stdout"}`,
           `colseparator: "${state.colSeparator}"`,
-          `rowseparator: "${state.rowSeparator === "\n" ? "\\n" : state.rowSeparator}"`
+          `rowseparator: "${state.rowSeparator === "\n" ? "\\n" : state.rowSeparator}"`,
+          `       width: ${state.widths.map(width => `${width} `).join("")}`,
+          `    filename: ${dbFilename}`
         ].join("\n");
         await emitOutput(`${info}\n`);
         return;
@@ -1277,6 +1280,7 @@ export function createSqlite3Command(options: Sqlite3CommandsOptions = {}): Comm
         }
         const newPath = parts[pIdx] ? resolveVfsPath(context.cwd, parts[pIdx]!) : ":memory:";
         state.dbPath = newPath;
+        dbFilename = parts[pIdx] ?? "";
         db.tables?.clear();
         db.indexes?.clear();
         db.views?.clear();
@@ -1728,7 +1732,9 @@ export function evalSyncSqlite3(
           `   nullvalue: "${state.nullValue}"`,
           `      output: ${state.outputFile ?? "stdout"}`,
           `colseparator: "${state.colSeparator}"`,
-          `rowseparator: "${state.rowSeparator === "\n" ? "\\n" : state.rowSeparator}"`
+          `rowseparator: "${state.rowSeparator === "\n" ? "\\n" : state.rowSeparator}"`,
+          `       width: ${state.widths.map(width => `${width} `).join("")}`,
+          `    filename: ${positional[0] ?? ":memory:"}`
         ].join("\n");
         emitOutput(`${info}\n`);
         return true;

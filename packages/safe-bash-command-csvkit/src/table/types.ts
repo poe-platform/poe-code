@@ -6,7 +6,7 @@ import { duration, temporalDate, TemporalCastError } from "../types/temporal.js"
 import { decimalZeroes } from "../unicode-profile.js";
 
 export type ColumnType = "Boolean" | "Number" | "TimeDelta" | "Date" | "DateTime" | "Text";
-export type TableInputValue = string | null | { readonly kind: "date" | "datetime"; readonly value: string };
+export type TableInputValue = string | null | { readonly kind: "decimal" | "date" | "datetime"; readonly value: string };
 export type TableValue = Exclude<CsvWriteCell, number | bigint>;
 export interface InferenceOptions {
   readonly noInference?: boolean;
@@ -90,6 +90,16 @@ export function castValue(type: ColumnType, value: TableInputValue, options: Inf
   step();
   if (value === null) return null;
   if (typeof value === "object") {
+    // Native workbook numbers bypass locale parsing, which applies only to text.
+    if (value.kind === "decimal") {
+      if (type === "Text") return value.value;
+      if (type === "Number") return { kind: "decimal", value: decimal(value.value, options, step) };
+      if (type === "Boolean") {
+        const number = Number(value.value);
+        if (number === 0 || number === 1) return Boolean(number);
+      }
+      throw new CastError();
+    }
     // Workbook dates are already parsed. Custom formats apply only to text.
     if (type === "Date" && value.kind === "date") return value;
     if (type === "DateTime") return value.kind === "datetime" ? value : { kind: "datetime", value: value.value + " 00:00:00" };

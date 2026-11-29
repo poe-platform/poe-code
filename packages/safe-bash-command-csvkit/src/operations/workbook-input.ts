@@ -171,6 +171,8 @@ export class WorkbookInput {
           (isoDates?.has(address) || (cell?.t === 'n' && format && xlsxDateFormat(format, r) && !xlsxElapsedFormat(format)))) {
           return { kind: value.length === 10 ? 'date' : 'datetime', value };
         }
+        if (this.format === 'xlsx' && cell?.t === 'n' && typeof cell.v === 'number' && value !== null &&
+          !xlsxDateFormat(format ?? 'General', r)) return { kind: 'decimal', value };
         return value;
       });
       r.admitRecord({ cells: cells.map(value => typeof value === 'object' && value !== null ? value.value : value ?? ''), line: row + 1 }); rows.push(cells);

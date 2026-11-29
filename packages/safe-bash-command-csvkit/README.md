@@ -4,7 +4,8 @@
 
 Select, filter, sort, join, format and inspect CSV data through the
 `poe-code/csvkit` SDK on Node.js 22 or newer. The SDK also provides JSON,
-spreadsheet and SQL conversion APIs with documented capability limits. XLSX conversion
+spreadsheet and SQL conversion APIs with documented capability limits. `in2csv --locale` parses text cells
+while keeping native XLSX numbers unchanged. XLSX conversion
 preserves integer digits and uses Python-compatible float notation in text columns
 and with `in2csv --no-inference`.
 

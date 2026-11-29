@@ -1096,7 +1096,9 @@ function* runPdftohtmlCliSteps(argv: readonly string[], files: Map<string, Uint8
             const extracted = page.extractPage({ preserveSpaces: true, discardInvisible: !parsed.hidden, wordBreakThreshold: parsed.wordBreakThreshold });
             const annots = extractPageAnnotations(doc.cos, page.pageDict);
             const pageImages = ignoreImages ? [] : (yield* extractDocumentImagesSteps(doc.cos, { firstPage: p, lastPage: p, signal: signal }));
-            lines.push(!parsed.singleDocument ? `<a id="page${p}"></a>` : `<div class="page" id="page${p}" style="position:relative;width:${Math.round(width * zoom)}pt;height:${Math.round(height * zoom)}pt;">`);
+            lines.push(!parsed.singleDocument ? `<a id="page${p}"></a>` : `<a id="page${p}"></a>\n<div class="page" id="page${p}-div" style="position:relative;width:${Math.trunc(width * zoom)}px;height:${Math.trunc(height * zoom)}px;">`);
+            const fontStyles = new Map<string, number>(), fontRules: string[] = [];
+            const stylePosition = lines.length;
             for (let imgIdx = 0; imgIdx < pageImages.length; imgIdx++) {
                 yield;
                 const img = pageImages[imgIdx]!;
@@ -1146,9 +1148,28 @@ function* runPdftohtmlCliSteps(argv: readonly string[], files: Map<string, Uint8
                     const innerText = matchingLink?.uri
                         ? `<a href="${escapeHtmlXml(matchingLink.uri)}">${styledHtmlText}</a>`
                         : styledHtmlText;
-                    lines.push(!parsed.singleDocument ? `${innerText}<br/>` : `  <p style="position:absolute;top:${top}pt;left:${left}pt;margin:0;">${innerText}</p>`);
+                    if (!parsed.singleDocument) lines.push(`${innerText}<br/>`);
+                    else {
+                        const size = Math.max(1, Math.round((firstWord?.fontSize ?? firstWord?.glyphs[0]?.fontSize ?? 12) * zoom));
+                        const rgb = firstWord?.glyphs[0]?.color;
+                        const color = "#" + [rgb?.r ?? 0, rgb?.g ?? 0, rgb?.b ?? 0].map(value => Math.max(0, Math.min(255, Math.round(value * 255))).toString(16).padStart(2, "0")).join("");
+                        const key = `${family}:${size}${color}`;
+                        let id = fontStyles.get(key);
+                        if (id === undefined) {
+                            id = fontStyles.size; fontStyles.set(key, id);
+                            let cssFamily = family;
+                            if (!parsed.fontFullName) for (const suffix of ["-Regular", "-Bold", "-BoldOblique", "-BoldItalic", "-Oblique", "-Italic", "-Roman"]) {
+                                const position = cssFamily.lastIndexOf(suffix);
+                                if (position >= 0) { cssFamily = cssFamily.slice(0, position); break; }
+                            }
+                            cssFamily = cssFamily.replaceAll("\\", "\\\\").replaceAll('"', '\\"').replaceAll("\n", "\\a ").replaceAll("\r", "\\d ").replaceAll("\f", "\\c ").replaceAll("<", "\\3c ");
+                            fontRules.push(`.ft${p - 1}${id}{font-size:${size}px;font-family:"${cssFamily}";color:${color};}`);
+                        }
+                        lines.push(`  <p style="position:absolute;top:${top}px;left:${left}px;white-space:nowrap;margin:0;" class="ft${p - 1}${id}">${innerText}</p>`);
+                    }
                 }
             }
+            if (parsed.singleDocument) lines.splice(stylePosition, 0, '<style type="text/css">', 'p {margin: 0; padding: 0;}', ...fontRules, '</style>');
             lines.push(parsed.singleDocument ? "</div>" : "<hr/>");
             if (parsed.complex && !parsed.noframes) {
                 const name = `${outPath.slice(0, -5)}-${p}.html`;

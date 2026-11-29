@@ -309,7 +309,7 @@ for (const stdout of [false, true]) test(`complex HTML publishes frames and page
   const navigation = new TextDecoder().decode(await f.fs.readFile("/input_ind.html"));
   assert.ok(navigation.includes('href="input-1.html" target="contents"'));
   const page = new TextDecoder().decode(await f.fs.readFile("/input-1.html"));
-  for (const text of ["Page", "FX1", "FX2", 'position:absolute', 'width:918pt']) assert.ok(page.includes(text), text);
+  for (const text of ["Page", "FX1", "FX2", 'position:absolute', 'width:918px']) assert.ok(page.includes(text), text);
   assert.deepEqual(await f.fs.readFile("/input.pdf"), input);
   await f.clean();
 });

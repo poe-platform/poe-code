@@ -11,7 +11,7 @@ export interface PdfHtmlPageTextOptions {
   readonly fontIndex?: PdfNameIndex;
   /** Emit flowing HTML lines instead of positioned paragraphs. */
   readonly flowing?: boolean;
-  /** Preserve style suffixes in XML font family names. */
+  /** Preserve style suffixes in font family names. */
   readonly fontFullName?: boolean;
   /** Emit XML text coordinates with six decimal places. */
   readonly noRoundCoord?: boolean;
@@ -29,7 +29,10 @@ export async function* streamHtmlPageText(document: PdfRetainedDocument, page: P
   storage: PdfIndexStorage, options: PdfHtmlPageTextOptions): AsyncGenerator<string, void, void> {
   const { signal, xml = false, height } = options, zoom = options.zoom ?? 1;
   signal?.throwIfAborted();
-  const names = xml ? options.fontIndex ?? new PdfNameIndex(storage, Infinity, signal) : undefined;
+  const names = xml || !options.flowing ? options.fontIndex ?? new PdfNameIndex(storage, Infinity, signal) : undefined;
+  const fontClass = (id: number) => `ft${page.index}${id}`;
+  const color = (word: PdfStoredTextWord | undefined) => "#" + [word?.color?.r ?? 0, word?.color?.g ?? 0, word?.color?.b ?? 0]
+    .map(value => Math.max(0, Math.min(255, Math.round(value * 255))).toString(16).padStart(2, "0")).join("");
   let failed = false;
   async function* chunks(text: string) {
     for (let at = 0; at < text.length; at += 2048) {
@@ -102,19 +105,27 @@ export async function* streamHtmlPageText(document: PdfRetainedDocument, page: P
   async function firstWord(line: PdfStoredTextLine) { for await (const word of line.words()) return word; }
   async function* fontKey(word: PdfStoredTextWord | undefined, size: number) {
     for await (const part of family(word)) for (let i = 0; i < part.length; i++) yield part.charCodeAt(i);
-    for (const char of `:${size}`) yield char.charCodeAt(0);
+    for (const char of `:${size}${xml ? "" : color(word)}`) yield char.charCodeAt(0);
   }
   try {
     if (names) {
+      if (!xml) yield '<style type="text/css">\np {margin: 0; padding: 0;}\n';
       for await (const block of index.blocks()) for await (const line of block.lines()) {
         signal?.throwIfAborted();
         const word = await firstWord(line), size = Math.max(1, Math.round((word?.fontSize ?? 12) * zoom));
         const identity = await names.intern(fontKey(word, size));
         if (!identity.added) continue;
-        yield `    <fontspec id="${identity.index}" size="${size}" family="`;
-        for await (const part of xmlFamily(word)) yield escape(part);
-        yield '" color="#000000"/>\n';
+        if (xml) {
+          yield `    <fontspec id="${identity.index}" size="${size}" family="`;
+          for await (const part of xmlFamily(word)) yield escape(part);
+          yield '" color="#000000"/>\n';
+        } else {
+          yield `.${fontClass(identity.index)}{font-size:${size}px;font-family:"`;
+          for await (const part of xmlFamily(word)) yield part.replaceAll("\\", "\\\\").replaceAll('"', '\\"').replaceAll("\n", "\\a ").replaceAll("\r", "\\d ").replaceAll("\f", "\\c ").replaceAll("<", "\\3c ");
+          yield `";color:${color(word)};}\n`;
+        }
       }
+      if (!xml) yield "</style>\n";
     }
     if (options.images) yield* options.images();
     for await (const block of index.blocks()) for await (const line of block.lines()) {
@@ -131,10 +142,13 @@ export async function* streamHtmlPageText(document: PdfRetainedDocument, page: P
         if (annotation.uri && Math.min(x1, Math.max(rect[0], rect[2])) > Math.max(x0, Math.min(rect[0], rect[2]))
           && Math.min(y1, Math.max(rect[1], rect[3])) > Math.max(y0, Math.min(rect[1], rect[3]))) { uri = annotation.uri; break; }
       }
-      if (names) {
+      if (xml && names) {
         const size = Math.max(1, Math.round((word?.fontSize ?? 12) * zoom)), identity = await names.intern(fontKey(word, size));
         yield `    <text top="${top}" left="${left}" width="${xml && options.noRoundCoord ? ((x1 - x0) * zoom).toFixed(6) : Math.max(1, Math.round((x1 - x0) * zoom))}" height="${xml && options.noRoundCoord ? ((y1 - y0) * zoom).toFixed(6) : Math.max(1, Math.round((y1 - y0) * zoom))}" font="${identity.index}">`;
-      } else if (!options.flowing) yield `  <p style="position:absolute;top:${top}pt;left:${left}pt;margin:0;">`;
+      } else if (names) {
+        const size = Math.max(1, Math.round((word?.fontSize ?? 12) * zoom)), identity = await names.intern(fontKey(word, size));
+        yield `  <p style="position:absolute;top:${top}px;left:${left}px;white-space:nowrap;margin:0;" class="${fontClass(identity.index)}">`;
+      }
       if (uri) { yield '<a href="'; for await (const part of chunks(uri)) yield escape(part); yield '">'; }
       if (bold) yield "<b>"; if (italic) yield "<i>";
       let first = true, previousSpace = false;
@@ -151,7 +165,7 @@ export async function* streamHtmlPageText(document: PdfRetainedDocument, page: P
         }
       }
       if (italic) yield "</i>"; if (bold) yield "</b>"; if (uri) yield "</a>";
-      yield names ? "</text>\n" : options.flowing ? "<br/>\n" : "</p>\n";
+      yield xml ? "</text>\n" : options.flowing ? "<br/>\n" : "</p>\n";
     }
   } catch (error) { failed = true; throw error; }
   finally { if (!options.fontIndex) await names?.close().catch(error => { if (!failed) throw error; }); }

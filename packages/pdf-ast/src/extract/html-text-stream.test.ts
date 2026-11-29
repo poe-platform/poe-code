@@ -24,7 +24,7 @@ it.each([false, true])("streams styled page markup in XML=%s without collecting 
         if (xml) {
           expect(result).toContain('<fontspec id="0" size="12" family="Helvetica" color="#000000"/>');
           expect(result).toContain('font="0">Hello &amp; bye</text>');
-        } else expect(result).toContain('margin:0;">Hello &amp; bye</p>');
+        } else expect(result).toContain('margin:0;" class="ft00">Hello &amp; bye</p>');
       } finally { await index.close(); }
     }
   } finally { await document.close(); await source.close(); }
@@ -51,7 +51,10 @@ it.each([false, true])("preserves font styles, zoom, first overlapping link and 
           expect(result.split("<fontspec")).toHaveLength(2);
           expect(result.indexOf("IMAGE")).toBeGreaterThan(result.indexOf("<fontspec"));
           expect(result.indexOf("IMAGE")).toBeLessThan(result.indexOf("<text"));
-        } else expect(result.startsWith("IMAGE\n")).toBe(true);
+        } else {
+          expect(result.indexOf("IMAGE")).toBeGreaterThan(result.indexOf("</style>"));
+          expect(result.indexOf("IMAGE")).toBeLessThan(result.indexOf("<p "));
+        }
       } finally { await index.close(); }
     }
   } finally { await document.close(); await source.close(); }
@@ -64,7 +67,7 @@ it.each([false, true])("bounds long font and line chunks and closes its font ind
   const storage = { fs, directory: "/scratch" }, source = await PdfFileSource.open(fs, "/input.pdf"), document = await PdfRetainedDocument.open(source, storage);
   try {
     for await (const page of document.pages()) {
-      const index = await PdfRawTextIndex.create([{ unicode: "&".repeat(65536), fontName: "BoldItalic".repeat(xml ? 8 : 8192), fontSize: 12, charCode: 65,
+      const index = await PdfRawTextIndex.create([{ unicode: "&".repeat(65536), fontName: "BoldItalic".repeat(xml ? 8 : 256), fontSize: 12, charCode: 65,
         bbox: [0, 0, 100, 12], baselineY: 0, advanceWidth: 100, matrix: [1, 0, 0, 1, 0, 0], color: { r: 0, g: 0, b: 0 } }], storage, { retainFontNames: true });
       try {
         const before = (await fs.readdir("/scratch")).sort();
@@ -103,6 +106,29 @@ it.each([false, true])("preserves spaces across stored text chunks (XML=%s)", as
         let result = "";
         for await (const part of streamHtmlPageText(document, page, index, storage, { xml, height: 200 })) result += part;
         expect(result).toContain("x".repeat(2047) + (xml ? "     &amp; end" : " &#160; &#160; &amp; end"));
+      } finally { await index.close(); }
+    }
+  } finally { await document.close(); await source.close(); }
+  expect(await fs.readdir("/scratch")).toEqual([]);
+});
+
+it("escapes font names in positioned CSS and scales retained coloured text", async () => {
+  const original = PdfDocument.create(); original.addPage([200, 200]);
+  const fs = createMemoryFileSystem(); await fs.mkdir("/scratch"); await fs.writeFile("/input.pdf", original.save());
+  const storage = { fs, directory: "/scratch" }, source = await PdfFileSource.open(fs, "/input.pdf"), document = await PdfRetainedDocument.open(source, storage);
+  try {
+    for await (const page of document.pages()) {
+      const index = await PdfRawTextIndex.create([{ unicode: "Coloured", fontName: 'Odd"\\\n</style><script>bad</script>', fontSize: 12, charCode: 65,
+        bbox: [10, 100, 100, 112], baselineY: 100, advanceWidth: 90, matrix: [1, 0, 0, 1, 10, 100], color: { r: 1, g: 0.5, b: 0 } }], storage, { retainFontNames: true });
+      try {
+        let result = "";
+        for await (const part of streamHtmlPageText(document, page, index, storage, { zoom: 2, height: 200, fontFullName: true })) result += part;
+        expect(result).toContain('font-size:24px;');
+        expect(result).toContain('color:#ff8000;');
+        expect(result).toContain('top:176px;left:20px;white-space:nowrap;');
+        expect(result).toContain('font-family:"Odd\\"\\\\\\a \\3c /style>\\3c script>bad\\3c /script>";');
+        expect(result.split("</style>")).toHaveLength(2);
+        expect(result).not.toContain("<script>");
       } finally { await index.close(); }
     }
   } finally { await document.close(); await source.close(); }

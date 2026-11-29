@@ -4,7 +4,7 @@ import {logicalTextGlyphs} from "./logical-text-glyphs.js";
 import {orderedTextGlyphs,type PdfOrderedTextGlyph} from "./ordered-text-glyphs.js";
 import { glyphText, glyphFontName, sameReplacement, type PdfTextGlyph } from "./stored-text-glyphs.js";
 import { PagedStorage } from "@poe-code/safe-fs/storage";
-import type { PdfRect } from "../ast.js";
+import type { PdfRect, PdfRgbColor } from "../ast.js";
 import type { PdfIndexStorage } from "../cos/object-index.js";
 import { PdfError } from "../errors.js";
 import { type PdfTextGeometry, textDirection, sameTextLine, textWordBreak, mergeBBox, textGlyphVisible } from "./text-glyphs.js";
@@ -19,7 +19,7 @@ export interface PdfRawTextIndexOptions extends Pick<ExtractTextOptions, "discar
   readonly maxStorageBytes?: number;
   /** Required page geometry for logical column classification. */
   readonly pageWidth?: number;
-  /** Retain first-glyph font names on each word for styled extraction. */
+  /** Retain first-glyph font names and colours on each word for styled extraction. */
   readonly retainFontNames?:boolean;
   /** Fixed scratch: 81920 bytes for string inputs, 131072 when decoding stored
    * replacements, 327680 for geometric order, 409600 for logical column order (three caches and normalization). Caller-owned glyph strings are not included. */
@@ -33,6 +33,7 @@ export interface PdfStoredTextWord {
   fontName?():AsyncGenerator<string,void,void>;
   readonly bbox: PdfRect;
   readonly fontSize: number;
+  readonly color?: PdfRgbColor;
   text(): AsyncGenerator<string, void, void>;
 }
 export interface PdfStoredTextLine {
@@ -117,13 +118,13 @@ export class PdfRawTextIndex {
     type Line = { type3Size: number | undefined; baseline: number; firstWord: number; lastWord: number; count: number; bbox?: Box; fontSize: number; prefix: string; prefixStarted: boolean };
     type Block = { kind: number; firstLine: number; count: number; bbox: Box };
     let line: Line | undefined, block: Block | undefined, previousLine: { bbox: Box; baseline: number; fontSize: number } | undefined;
-    let word: { position: number; start: number; units: number; bbox: Box; fontSize: number; fontPosition:number; fontUnits:number } | undefined;
+    let word: { position: number; start: number; units: number; bbox: Box; fontSize: number; fontPosition:number; fontUnits:number; color: PdfRgbColor } | undefined;
     let previousGlyph: PdfTextGeometry | undefined;
     let lineReference: PdfTextGeometry | undefined, lastGlyph: PdfTextGeometry | undefined;
     let wordCount = 0, lineCount = 0, lastLine = 0, lastBlock = 0, work = 0;
     const flushWord = async () => {
       if (!word || !line) return;
-      await this.writeRecord(word.position, [0, word.start, word.units, ...word.bbox, word.fontSize,...(this.options.retainFontNames?[word.fontPosition,word.fontUnits]:[])]);
+      await this.writeRecord(word.position, [0, word.start, word.units, ...word.bbox, word.fontSize,...(this.options.retainFontNames?[word.fontPosition,word.fontUnits,word.color.r,word.color.g,word.color.b]:[])]);
       await this.link(line.lastWord, word.position); line.firstWord ||= word.position; line.lastWord = word.position;
       if (!line.count++) line.fontSize = word.fontSize;
       line.bbox = line.bbox ? mergeBBox(line.bbox, word.bbox) : word.bbox; word = undefined; previousGlyph = undefined;
@@ -175,7 +176,7 @@ export class PdfRawTextIndex {
           if (wordCount >= maximum(this.options.maxWords)) throw new PdfError("E_LIMIT", "PDF text word limit exceeded");
           let fontPosition=0,fontUnits=0;
           if(this.options.retainFontNames){fontPosition=this.allocate(0);for await(const part of glyphFontName(glyph,this.signal)){await this.appendText(part);fontUnits+=part.length;}}
-          const recordBytes=this.options.retainFontNames?80:64,position = this.allocate(recordBytes); word = { position, start: position + recordBytes, units: 0, bbox: [...glyph.bbox], fontSize: glyph.fontSize,fontPosition,fontUnits }; wordCount++;
+          const recordBytes=this.options.retainFontNames?104:64,position = this.allocate(recordBytes); word = { position, start: position + recordBytes, units: 0, bbox: [...glyph.bbox], fontSize: glyph.fontSize,fontPosition,fontUnits,color:{...glyph.color} }; wordCount++;
           if (line.count) observe(" ");
         }
         let lookahead = next;
@@ -200,7 +201,7 @@ export class PdfRawTextIndex {
         // Paint captures/outlines are irrelevant to text grouping. Do not retain
         // them with ActualText's one pending normalized glyph.
         const projected: PdfRawTextGlyph = { charCode: glyph.charCode, unicode: glyph.unicode, renderMode: glyph.renderMode, bbox: [...glyph.bbox], baselineY: glyph.baselineY,
-          advanceWidth: glyph.advanceWidth, matrix: [...glyph.matrix], fontSize: glyph.fontSize, fontName: this.options.retainFontNames?glyph.fontName:"", color: { r: 0, g: 0, b: 0 },
+          advanceWidth: glyph.advanceWidth, matrix: [...glyph.matrix], fontSize: glyph.fontSize, fontName: this.options.retainFontNames?glyph.fontName:"", color: { ...glyph.color },
           ...(this.options.retainFontNames&&glyph.storedFontName?{storedFontName:{...glyph.storedFontName}}:{}),
           ...(glyph.actualText !== undefined ? { actualText: glyph.actualText } : {}), ...(glyph.storedActualText ? { storedActualText: { ...glyph.storedActualText } } : {}), ...(glyph.mcid !== undefined ? { mcid: glyph.mcid } : {}),
           ...(glyph.clipRect ? { clipRect: [...glyph.clipRect] } : {}) };
@@ -240,7 +241,7 @@ export class PdfRawTextIndex {
     if (high) yield high;
   }
   private async *words(position: number, count: number): AsyncGenerator<PdfStoredTextWord, void, void> {
-    for await (const word of this.records(position, count,this.options.retainFontNames?80:64)) yield {...(this.options.retainFontNames?{fontName:()=>this.text(word[8]!,word[9]!)}:{}), bbox: bounds(word), fontSize: word[7]!, text: () => this.text(word[1]!, word[2]!) };
+    for await (const word of this.records(position, count,this.options.retainFontNames?104:64)) yield {...(this.options.retainFontNames?{fontName:()=>this.text(word[8]!,word[9]!),color:{r:word[10]!,g:word[11]!,b:word[12]!}}:{}), bbox: bounds(word), fontSize: word[7]!, text: () => this.text(word[1]!, word[2]!) };
   }
   private async *lines(position: number, count: number): AsyncGenerator<PdfStoredTextLine, void, void> {
     for await (const line of this.records(position, count)) yield { bbox: bounds(line), baselineY: line[7]!, words: () => this.words(line[1]!, line[2]!) };

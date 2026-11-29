@@ -25,3 +25,12 @@ it.each([128, 256])("bounds replay reads for %i malformed entities", async count
   let result = ""; for await (const part of decodePdftkEntityChunks(chunks, new AbortController().signal)) result += part;
   expect(result).toBe(text); expect(readUnits).toBeLessThan(text.length * 8);
 });
+it.each([1, 2, 7, 64])("decodes named XML entities across %i-character chunks without recursive decoding", async size => {
+  const text = "&apos;&quot;&lt;&gt;&amp; &amp;apos; &unknown; &apo &#380;";
+  const expected = "'\"<>& &apos; &unknown; &apo ż";
+  expect(decodePdftkEntities(text)).toBe(expected);
+  async function* chunks(start = 0) { for (let at = start; at < text.length; at += size) yield text.slice(at, at + size); }
+  let result = "";
+  for await (const part of decodePdftkEntityChunks(chunks, new AbortController().signal)) result += part;
+  expect(result).toBe(expected);
+});

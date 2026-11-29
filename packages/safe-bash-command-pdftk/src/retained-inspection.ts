@@ -1,3 +1,4 @@
+import { encodePdftkCharacter } from "./info-text.js";
 import { IntegerTable, PagedStorage } from "@poe-code/safe-fs/storage";
 import { PdfMutableObjectStore, PdfNameIndex, cosArray, cosNumber, decodePdfString, dictGet, type PdfCosNode, type PdfCosDict, type PdfIndexStorage, type PdfRetainedDocument } from "@poe-code/pdf-ast";
 
@@ -11,8 +12,7 @@ export async function* retainedInspectionReport(document: PdfRetainedDocument, s
   async function* line(prefix: string, value: string | number | boolean, encode = false) {
     let part = prefix;
     for (const char of String(value)) {
-      const code = char.codePointAt(0)!;
-      part += encode && !utf8 && code > 127 ? `&#${code};` : char;
+      part += encode && !utf8 ? encodePdftkCharacter(char) : char;
       if (part.length >= 4096) { await checkpoint(); yield encoder.encode(part); part = ""; }
     }
     yield encoder.encode(part + "\n");

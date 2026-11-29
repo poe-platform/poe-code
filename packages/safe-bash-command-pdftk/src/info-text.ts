@@ -1,7 +1,35 @@
+export const pdftkNamedEntities: Readonly<Record<string, string>> = {
+  "&apos;": "'",
+  "&quot;": '"',
+  "&lt;": "<",
+  "&gt;": ">",
+  "&amp;": "&",
+};
+
+export function encodePdftkCharacter(character: string): string {
+  switch (character) {
+    case "'": return "&apos;";
+    case '"': return "&quot;";
+    case "<": return "&lt;";
+    case ">": return "&gt;";
+    case "&": return "&amp;";
+  }
+  const code = character.codePointAt(0)!;
+  return code > 127 ? `&#${code};` : character;
+}
+
 export function decodePdftkEntities(str: string): string {
   let out = "";
   let i = 0;
   while (i < str.length) {
+    if (str[i] === "&") {
+      const entity = Object.keys(pdftkNamedEntities).find(name => str.startsWith(name, i));
+      if (entity) {
+        out += pdftkNamedEntities[entity];
+        i += entity.length;
+        continue;
+      }
+    }
     if (str[i] === "&" && str[i + 1] === "#") {
       const semi = str.indexOf(";", i + 2);
       if (semi !== -1) {

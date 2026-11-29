@@ -1,4 +1,4 @@
-import { decodePdftkEntities, hexToBytes } from "./info-text.js";
+import { decodePdftkEntities, encodePdftkCharacter, hexToBytes } from "./info-text.js";
 import { formatBurstFilename } from "./burst-filename.js";
 import { executeRetainedPdftk } from "./retained.js";
 import { parsePdftkArgumentsSteps } from "./arguments.js";
@@ -199,12 +199,7 @@ function encodePdftkText(str: string, utf8: boolean): string {
   if (utf8) return str;
   let out = "";
   for (const ch of str) {
-    const cp = ch.codePointAt(0) ?? 0;
-    if (cp > 127) {
-      out += `&#${cp};`;
-    } else {
-      out += ch;
-    }
+    out += encodePdftkCharacter(ch);
   }
   return out;
 }
@@ -1473,7 +1468,7 @@ function* runPdftkCliSteps(argv: readonly string[], files: Map<string, Uint8Arra
         }
         const lastSlash = pattern.lastIndexOf("/");
         const docDataPath = lastSlash !== -1 ? `${pattern.slice(0, lastSlash + 1)}doc_data.txt` : "doc_data.txt";
-        files.set(docDataPath, new TextEncoder().encode(formatDumpData(primaryDoc)));
+        files.set(docDataPath, new TextEncoder().encode(formatDumpData(primaryDoc, false)));
         return { exitCode: 0, stdout: "", stderr: "" };
     }
     if (operation === "generate_fdf") {

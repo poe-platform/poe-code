@@ -1,4 +1,6 @@
-/** Decode pdftk's permissive numeric entities from repeatable bounded chunks.
+import { pdftkNamedEntities } from "./info-text.js";
+
+/** Decode pdftk's named and permissive numeric entities from repeatable bounded chunks.
  * Failed candidates replay their retained input instead of buffering the body. */
 export async function* decodePdftkEntityChunks(read: (start: number) => AsyncIterable<string>, signal: AbortSignal): AsyncGenerator<string, void, void> {
   let input = read(0)[Symbol.asyncIterator](), buffer = "", offset = 0, position = 0, ended = false, work = 0, failed = false;
@@ -23,7 +25,19 @@ export async function* decodePdftkEntityChunks(read: (start: number) => AsyncIte
       const literal = await until("&"); if (literal === undefined) break;
       if (literal) { yield literal; continue; }
       const start = position; await next();
-      if (await next() !== "#") { yield "&"; await seek(start + 1); continue; }
+      const firstCharacter = await next();
+      if (firstCharacter !== "#") {
+        let entity = "&" + (firstCharacter ?? "");
+        while (entity.length < 6 && !entity.endsWith(";")) {
+          const character = await next();
+          if (character === undefined) break;
+          entity += character;
+        }
+        const decoded = pdftkNamedEntities[entity];
+        if (decoded !== undefined) yield decoded;
+        else { yield "&"; await seek(start + 1); }
+        continue;
+      }
       let first = true, radix = 10, phase: "space" | "first" | "zero" | "digits" = "space", sign = "", digits = "", hasDigit = false, stopped = false, overflow = false, terminated = false;
       function consume(character: string) {
         if (first) { first = false; if (character === "x" || character === "X") { radix = 16; return; } }

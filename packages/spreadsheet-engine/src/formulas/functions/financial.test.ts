@@ -34,3 +34,25 @@ it.each([2, -1, -0.5, 0.5, 1.5])("rejects cumulative payment timing code %s", ti
     { kind: "error", value: "#NUM!" }, { kind: "error", value: "#NUM!" },
   ]);
 });
+
+it.each([0.3, 0.1, 0.01, 1.1])("finds the unique two-payment XIRR for recovery %s without a guess", recovery => {
+  const book = recalculateWorkbook({ sheets: [{ id: "s", name: "Recovery", cells: [{ row: 0, column: 0,
+    formula: `=XIRR({-100000;${100000 * recovery}},{45000;45090})`, value: { kind: "blank" },
+  }] }] }, {
+    signal: new AbortController().signal, own() {}, environment: { env: {}, locale: "C", timezone: "UTC" },
+    limits: { inputBytes: 10000, outputBytes: 10000, cells: 10, sheets: 1, operations: 1000, workbookWork: 10000 },
+  }, true);
+  expect(book.sheets[0]!.cells[0]!.value).toEqual({
+    kind: "number", value: expect.closeTo(Math.pow(recovery, 365 / 90) - 1, 12),
+  });
+});
+
+it("terminates the XIRR search when all payments have the same sign", () => {
+  const book = recalculateWorkbook({ sheets: [{ id: "s", name: "Recovery", cells: [{ row: 0, column: 0,
+    formula: "=XIRR({100000;30000},{45000;45090})", value: { kind: "blank" },
+  }] }] }, {
+    signal: new AbortController().signal, own() {}, environment: { env: {}, locale: "C", timezone: "UTC" },
+    limits: { inputBytes: 10000, outputBytes: 10000, cells: 10, sheets: 1, operations: 1000, workbookWork: 10000 },
+  }, true);
+  expect(book.sheets[0]!.cells[0]!.value).toEqual({ kind: "error", value: "#VALUE!" });
+});

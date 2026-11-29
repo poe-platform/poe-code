@@ -217,6 +217,12 @@ export const financialFunctions: Readonly<Record<string, FunctionImplementation>
       if (!solve.newton(numberArg(a, 2, h, .1))) {
         solve.point(-1);
         for (let i = 1; i <= 1024; i *= 2) { solve.point(-1 + 10 / (i + 9)); solve.point(i); if (solve.bisect()) break; }
+        // The coarse search stops near -0.9903. Approach -1 from above
+        // to bracket deep losses without evaluating the singular endpoint.
+        for (let distance = 1 / 128; Number.isNaN(solve.root) && distance >= Number.EPSILON / 2; distance /= 2) {
+          solve.point(-1 + distance);
+          if (solve.bisect()) break;
+        }
       }
       result = solve.root;
     }

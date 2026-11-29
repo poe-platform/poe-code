@@ -1119,5 +1119,899 @@
     "stdout": "",
     "exitCode": 1,
     "stderr": "Error: json: error calling MarshalJSON for type *yqlib.CandidateNode: json: error calling MarshalJSON for type *yqlib.CandidateNode: json: unsupported value: +Inf\n"
+  },
+  {
+    "args": [
+      "-n",
+      "--",
+      "-9223372036854775808 / -1"
+    ],
+    "input": "",
+    "exitCode": 0,
+    "stdout": "9.223372036854776e+18\n",
+    "stderr": "",
+    "name": "computed exponent: -n -- -9223372036854775808 / -1"
+  },
+  {
+    "args": [
+      "-n",
+      "-ojson",
+      "-I0",
+      "--",
+      "-9223372036854775808 / -1"
+    ],
+    "input": "",
+    "exitCode": 0,
+    "stdout": "9.223372036854776e+18\n",
+    "stderr": "",
+    "name": "computed exponent: -n -ojson -I0 -- -9223372036854775808 / -1"
+  },
+  {
+    "args": [
+      "-n",
+      "-ojson",
+      "-r",
+      "--",
+      "-9223372036854775808 / -1"
+    ],
+    "input": "",
+    "exitCode": 0,
+    "stdout": "9.223372036854776e+18\n",
+    "stderr": "",
+    "name": "computed exponent: -n -ojson -r -- -9223372036854775808 / -1"
+  },
+  {
+    "args": [
+      "-n",
+      "--",
+      "1.0 * 100000"
+    ],
+    "input": "",
+    "exitCode": 0,
+    "stdout": "100000\n",
+    "stderr": "",
+    "name": "computed exponent: -n -- 1.0 * 100000"
+  },
+  {
+    "args": [
+      "-n",
+      "-ojson",
+      "-I0",
+      "--",
+      "1.0 * 100000"
+    ],
+    "input": "",
+    "exitCode": 0,
+    "stdout": "100000.0\n",
+    "stderr": "",
+    "name": "computed exponent: -n -ojson -I0 -- 1.0 * 100000"
+  },
+  {
+    "args": [
+      "-n",
+      "-ojson",
+      "-r",
+      "--",
+      "1.0 * 100000"
+    ],
+    "input": "",
+    "exitCode": 0,
+    "stdout": "100000\n",
+    "stderr": "",
+    "name": "computed exponent: -n -ojson -r -- 1.0 * 100000"
+  },
+  {
+    "args": [
+      "-n",
+      "--",
+      "1.0 * 1000000"
+    ],
+    "input": "",
+    "exitCode": 0,
+    "stdout": "1e+06\n",
+    "stderr": "",
+    "name": "computed exponent: -n -- 1.0 * 1000000"
+  },
+  {
+    "args": [
+      "-n",
+      "-ojson",
+      "-I0",
+      "--",
+      "1.0 * 1000000"
+    ],
+    "input": "",
+    "exitCode": 0,
+    "stdout": "1e+06\n",
+    "stderr": "",
+    "name": "computed exponent: -n -ojson -I0 -- 1.0 * 1000000"
+  },
+  {
+    "args": [
+      "-n",
+      "-ojson",
+      "-r",
+      "--",
+      "1.0 * 1000000"
+    ],
+    "input": "",
+    "exitCode": 0,
+    "stdout": "1e+06\n",
+    "stderr": "",
+    "name": "computed exponent: -n -ojson -r -- 1.0 * 1000000"
+  },
+  {
+    "args": [
+      "-n",
+      "--",
+      "1.0 * 10000000"
+    ],
+    "input": "",
+    "exitCode": 0,
+    "stdout": "1e+07\n",
+    "stderr": "",
+    "name": "computed exponent: -n -- 1.0 * 10000000"
+  },
+  {
+    "args": [
+      "-n",
+      "-ojson",
+      "-I0",
+      "--",
+      "1.0 * 10000000"
+    ],
+    "input": "",
+    "exitCode": 0,
+    "stdout": "1e+07\n",
+    "stderr": "",
+    "name": "computed exponent: -n -ojson -I0 -- 1.0 * 10000000"
+  },
+  {
+    "args": [
+      "-n",
+      "-ojson",
+      "-r",
+      "--",
+      "1.0 * 10000000"
+    ],
+    "input": "",
+    "exitCode": 0,
+    "stdout": "1e+07\n",
+    "stderr": "",
+    "name": "computed exponent: -n -ojson -r -- 1.0 * 10000000"
+  },
+  {
+    "args": [
+      "-n",
+      "--",
+      "1 / 10000"
+    ],
+    "input": "",
+    "exitCode": 0,
+    "stdout": "0.0001\n",
+    "stderr": "",
+    "name": "computed exponent: -n -- 1 / 10000"
+  },
+  {
+    "args": [
+      "-n",
+      "-ojson",
+      "-I0",
+      "--",
+      "1 / 10000"
+    ],
+    "input": "",
+    "exitCode": 0,
+    "stdout": "0.0001\n",
+    "stderr": "",
+    "name": "computed exponent: -n -ojson -I0 -- 1 / 10000"
+  },
+  {
+    "args": [
+      "-n",
+      "-ojson",
+      "-r",
+      "--",
+      "1 / 10000"
+    ],
+    "input": "",
+    "exitCode": 0,
+    "stdout": "0.0001\n",
+    "stderr": "",
+    "name": "computed exponent: -n -ojson -r -- 1 / 10000"
+  },
+  {
+    "args": [
+      "-n",
+      "--",
+      "1 / 100000"
+    ],
+    "input": "",
+    "exitCode": 0,
+    "stdout": "1e-05\n",
+    "stderr": "",
+    "name": "computed exponent: -n -- 1 / 100000"
+  },
+  {
+    "args": [
+      "-n",
+      "-ojson",
+      "-I0",
+      "--",
+      "1 / 100000"
+    ],
+    "input": "",
+    "exitCode": 0,
+    "stdout": "1e-05\n",
+    "stderr": "",
+    "name": "computed exponent: -n -ojson -I0 -- 1 / 100000"
+  },
+  {
+    "args": [
+      "-n",
+      "-ojson",
+      "-r",
+      "--",
+      "1 / 100000"
+    ],
+    "input": "",
+    "exitCode": 0,
+    "stdout": "1e-05\n",
+    "stderr": "",
+    "name": "computed exponent: -n -ojson -r -- 1 / 100000"
+  },
+  {
+    "args": [
+      "-n",
+      "--",
+      "1 / 1000000"
+    ],
+    "input": "",
+    "exitCode": 0,
+    "stdout": "1e-06\n",
+    "stderr": "",
+    "name": "computed exponent: -n -- 1 / 1000000"
+  },
+  {
+    "args": [
+      "-n",
+      "-ojson",
+      "-I0",
+      "--",
+      "1 / 1000000"
+    ],
+    "input": "",
+    "exitCode": 0,
+    "stdout": "1e-06\n",
+    "stderr": "",
+    "name": "computed exponent: -n -ojson -I0 -- 1 / 1000000"
+  },
+  {
+    "args": [
+      "-n",
+      "-ojson",
+      "-r",
+      "--",
+      "1 / 1000000"
+    ],
+    "input": "",
+    "exitCode": 0,
+    "stdout": "1e-06\n",
+    "stderr": "",
+    "name": "computed exponent: -n -ojson -r -- 1 / 1000000"
+  },
+  {
+    "args": [
+      "-n",
+      "--",
+      "-1 / 100000"
+    ],
+    "input": "",
+    "exitCode": 0,
+    "stdout": "-1e-05\n",
+    "stderr": "",
+    "name": "computed exponent: -n -- -1 / 100000"
+  },
+  {
+    "args": [
+      "-n",
+      "-ojson",
+      "-I0",
+      "--",
+      "-1 / 100000"
+    ],
+    "input": "",
+    "exitCode": 0,
+    "stdout": "-1e-05\n",
+    "stderr": "",
+    "name": "computed exponent: -n -ojson -I0 -- -1 / 100000"
+  },
+  {
+    "args": [
+      "-n",
+      "-ojson",
+      "-r",
+      "--",
+      "-1 / 100000"
+    ],
+    "input": "",
+    "exitCode": 0,
+    "stdout": "-1e-05\n",
+    "stderr": "",
+    "name": "computed exponent: -n -ojson -r -- -1 / 100000"
+  },
+  {
+    "args": [
+      "-n",
+      "--",
+      "-1.0 * 1000000"
+    ],
+    "input": "",
+    "exitCode": 0,
+    "stdout": "-1e+06\n",
+    "stderr": "",
+    "name": "computed exponent: -n -- -1.0 * 1000000"
+  },
+  {
+    "args": [
+      "-n",
+      "-ojson",
+      "-I0",
+      "--",
+      "-1.0 * 1000000"
+    ],
+    "input": "",
+    "exitCode": 0,
+    "stdout": "-1e+06\n",
+    "stderr": "",
+    "name": "computed exponent: -n -ojson -I0 -- -1.0 * 1000000"
+  },
+  {
+    "args": [
+      "-n",
+      "-ojson",
+      "-r",
+      "--",
+      "-1.0 * 1000000"
+    ],
+    "input": "",
+    "exitCode": 0,
+    "stdout": "-1e+06\n",
+    "stderr": "",
+    "name": "computed exponent: -n -ojson -r -- -1.0 * 1000000"
+  },
+  {
+    "args": [
+      "-n",
+      "--",
+      "9.99999 * 100000"
+    ],
+    "input": "",
+    "exitCode": 0,
+    "stdout": "999999\n",
+    "stderr": "",
+    "name": "computed exponent: -n -- 9.99999 * 100000"
+  },
+  {
+    "args": [
+      "-n",
+      "-ojson",
+      "-I0",
+      "--",
+      "9.99999 * 100000"
+    ],
+    "input": "",
+    "exitCode": 0,
+    "stdout": "999999.0\n",
+    "stderr": "",
+    "name": "computed exponent: -n -ojson -I0 -- 9.99999 * 100000"
+  },
+  {
+    "args": [
+      "-n",
+      "-ojson",
+      "-r",
+      "--",
+      "9.99999 * 100000"
+    ],
+    "input": "",
+    "exitCode": 0,
+    "stdout": "999999\n",
+    "stderr": "",
+    "name": "computed exponent: -n -ojson -r -- 9.99999 * 100000"
+  },
+  {
+    "args": [
+      "-n",
+      "--",
+      "9.999999 * 100000"
+    ],
+    "input": "",
+    "exitCode": 0,
+    "stdout": "999999.9\n",
+    "stderr": "",
+    "name": "computed exponent: -n -- 9.999999 * 100000"
+  },
+  {
+    "args": [
+      "-n",
+      "-ojson",
+      "-I0",
+      "--",
+      "9.999999 * 100000"
+    ],
+    "input": "",
+    "exitCode": 0,
+    "stdout": "999999.9\n",
+    "stderr": "",
+    "name": "computed exponent: -n -ojson -I0 -- 9.999999 * 100000"
+  },
+  {
+    "args": [
+      "-n",
+      "-ojson",
+      "-r",
+      "--",
+      "9.999999 * 100000"
+    ],
+    "input": "",
+    "exitCode": 0,
+    "stdout": "999999.9\n",
+    "stderr": "",
+    "name": "computed exponent: -n -ojson -r -- 9.999999 * 100000"
+  },
+  {
+    "args": [
+      "-n",
+      "--",
+      "1.2345678901234567 * 1000000"
+    ],
+    "input": "",
+    "exitCode": 0,
+    "stdout": "1.2345678901234567e+06\n",
+    "stderr": "",
+    "name": "computed exponent: -n -- 1.2345678901234567 * 1000000"
+  },
+  {
+    "args": [
+      "-n",
+      "-ojson",
+      "-I0",
+      "--",
+      "1.2345678901234567 * 1000000"
+    ],
+    "input": "",
+    "exitCode": 0,
+    "stdout": "1.2345678901234567e+06\n",
+    "stderr": "",
+    "name": "computed exponent: -n -ojson -I0 -- 1.2345678901234567 * 1000000"
+  },
+  {
+    "args": [
+      "-n",
+      "-ojson",
+      "-r",
+      "--",
+      "1.2345678901234567 * 1000000"
+    ],
+    "input": "",
+    "exitCode": 0,
+    "stdout": "1.2345678901234567e+06\n",
+    "stderr": "",
+    "name": "computed exponent: -n -ojson -r -- 1.2345678901234567 * 1000000"
+  },
+  {
+    "args": [
+      "-n",
+      "--",
+      "1.2345678901234567 / 100000"
+    ],
+    "input": "",
+    "exitCode": 0,
+    "stdout": "1.2345678901234566e-05\n",
+    "stderr": "",
+    "name": "computed exponent: -n -- 1.2345678901234567 / 100000"
+  },
+  {
+    "args": [
+      "-n",
+      "-ojson",
+      "-I0",
+      "--",
+      "1.2345678901234567 / 100000"
+    ],
+    "input": "",
+    "exitCode": 0,
+    "stdout": "1.2345678901234566e-05\n",
+    "stderr": "",
+    "name": "computed exponent: -n -ojson -I0 -- 1.2345678901234567 / 100000"
+  },
+  {
+    "args": [
+      "-n",
+      "-ojson",
+      "-r",
+      "--",
+      "1.2345678901234567 / 100000"
+    ],
+    "input": "",
+    "exitCode": 0,
+    "stdout": "1.2345678901234566e-05\n",
+    "stderr": "",
+    "name": "computed exponent: -n -ojson -r -- 1.2345678901234567 / 100000"
+  },
+  {
+    "args": [
+      "-n",
+      "--",
+      "1.0 / 3"
+    ],
+    "input": "",
+    "exitCode": 0,
+    "stdout": "0.3333333333333333\n",
+    "stderr": "",
+    "name": "computed exponent: -n -- 1.0 / 3"
+  },
+  {
+    "args": [
+      "-n",
+      "-ojson",
+      "-I0",
+      "--",
+      "1.0 / 3"
+    ],
+    "input": "",
+    "exitCode": 0,
+    "stdout": "0.3333333333333333\n",
+    "stderr": "",
+    "name": "computed exponent: -n -ojson -I0 -- 1.0 / 3"
+  },
+  {
+    "args": [
+      "-n",
+      "-ojson",
+      "-r",
+      "--",
+      "1.0 / 3"
+    ],
+    "input": "",
+    "exitCode": 0,
+    "stdout": "0.3333333333333333\n",
+    "stderr": "",
+    "name": "computed exponent: -n -ojson -r -- 1.0 / 3"
+  },
+  {
+    "args": [
+      "-n",
+      "--",
+      "1.0 + 1"
+    ],
+    "input": "",
+    "exitCode": 0,
+    "stdout": "2\n",
+    "stderr": "",
+    "name": "computed exponent: -n -- 1.0 + 1"
+  },
+  {
+    "args": [
+      "-n",
+      "-ojson",
+      "-I0",
+      "--",
+      "1.0 + 1"
+    ],
+    "input": "",
+    "exitCode": 0,
+    "stdout": "2.0\n",
+    "stderr": "",
+    "name": "computed exponent: -n -ojson -I0 -- 1.0 + 1"
+  },
+  {
+    "args": [
+      "-n",
+      "-ojson",
+      "-r",
+      "--",
+      "1.0 + 1"
+    ],
+    "input": "",
+    "exitCode": 0,
+    "stdout": "2\n",
+    "stderr": "",
+    "name": "computed exponent: -n -ojson -r -- 1.0 + 1"
+  },
+  {
+    "args": [
+      "-n",
+      "--",
+      "-0.0 / 1"
+    ],
+    "input": "",
+    "exitCode": 0,
+    "stdout": "-0\n",
+    "stderr": "",
+    "name": "computed exponent: -n -- -0.0 / 1"
+  },
+  {
+    "args": [
+      "-n",
+      "-ojson",
+      "-I0",
+      "--",
+      "-0.0 / 1"
+    ],
+    "input": "",
+    "exitCode": 0,
+    "stdout": "-0.0\n",
+    "stderr": "",
+    "name": "computed exponent: -n -ojson -I0 -- -0.0 / 1"
+  },
+  {
+    "args": [
+      "-n",
+      "-ojson",
+      "-r",
+      "--",
+      "-0.0 / 1"
+    ],
+    "input": "",
+    "exitCode": 0,
+    "stdout": "-0\n",
+    "stderr": "",
+    "name": "computed exponent: -n -ojson -r -- -0.0 / 1"
+  },
+  {
+    "args": [
+      "-n",
+      "--",
+      "1e-300 / 10"
+    ],
+    "input": "",
+    "exitCode": 0,
+    "stdout": "1e-301\n",
+    "stderr": "",
+    "name": "computed exponent: -n -- 1e-300 / 10"
+  },
+  {
+    "args": [
+      "-n",
+      "-ojson",
+      "-I0",
+      "--",
+      "1e-300 / 10"
+    ],
+    "input": "",
+    "exitCode": 0,
+    "stdout": "1e-301\n",
+    "stderr": "",
+    "name": "computed exponent: -n -ojson -I0 -- 1e-300 / 10"
+  },
+  {
+    "args": [
+      "-n",
+      "-ojson",
+      "-r",
+      "--",
+      "1e-300 / 10"
+    ],
+    "input": "",
+    "exitCode": 0,
+    "stdout": "1e-301\n",
+    "stderr": "",
+    "name": "computed exponent: -n -ojson -r -- 1e-300 / 10"
+  },
+  {
+    "args": [
+      "-n",
+      "--",
+      "1e300 * 10"
+    ],
+    "input": "",
+    "exitCode": 0,
+    "stdout": "1e+301\n",
+    "stderr": "",
+    "name": "computed exponent: -n -- 1e300 * 10"
+  },
+  {
+    "args": [
+      "-n",
+      "-ojson",
+      "-I0",
+      "--",
+      "1e300 * 10"
+    ],
+    "input": "",
+    "exitCode": 0,
+    "stdout": "1e+301\n",
+    "stderr": "",
+    "name": "computed exponent: -n -ojson -I0 -- 1e300 * 10"
+  },
+  {
+    "args": [
+      "-n",
+      "-ojson",
+      "-r",
+      "--",
+      "1e300 * 10"
+    ],
+    "input": "",
+    "exitCode": 0,
+    "stdout": "1e+301\n",
+    "stderr": "",
+    "name": "computed exponent: -n -ojson -r -- 1e300 * 10"
+  },
+  {
+    "name": "computed exponent contexts: -- .a *= 1000000",
+    "args": [
+      "--",
+      ".a *= 1000000"
+    ],
+    "input": "a: 1.0\n",
+    "exitCode": 0,
+    "stdout": "a: 1e+06\n",
+    "stderr": ""
+  },
+  {
+    "name": "computed exponent contexts: -ojson -I0 -- .a *= 1000000",
+    "args": [
+      "-ojson",
+      "-I0",
+      "--",
+      ".a *= 1000000"
+    ],
+    "input": "a: 1.0\n",
+    "exitCode": 0,
+    "stdout": "{\"a\":1e+06}\n",
+    "stderr": ""
+  },
+  {
+    "name": "computed exponent contexts: -- .a |= . / 100000",
+    "args": [
+      "--",
+      ".a |= . / 100000"
+    ],
+    "input": "a: 1.0\n",
+    "exitCode": 0,
+    "stdout": "a: 1e-05\n",
+    "stderr": ""
+  },
+  {
+    "name": "computed exponent contexts: -ojson -I0 -- .a |= . / 100000",
+    "args": [
+      "-ojson",
+      "-I0",
+      "--",
+      ".a |= . / 100000"
+    ],
+    "input": "a: 1.0\n",
+    "exitCode": 0,
+    "stdout": "{\"a\":1e-05}\n",
+    "stderr": ""
+  },
+  {
+    "name": "computed exponent contexts: -- .a |= . / 1",
+    "args": [
+      "--",
+      ".a |= . / 1"
+    ],
+    "input": "a: -0.0\n",
+    "exitCode": 0,
+    "stdout": "a: -0\n",
+    "stderr": ""
+  },
+  {
+    "name": "computed exponent contexts: -ojson -I0 -- .a |= . / 1",
+    "args": [
+      "-ojson",
+      "-I0",
+      "--",
+      ".a |= . / 1"
+    ],
+    "input": "a: -0.0\n",
+    "exitCode": 0,
+    "stdout": "{\"a\":-0.0}\n",
+    "stderr": ""
+  },
+  {
+    "name": "computed exponent contexts: -n -- [1.0 * 1000000, 1 / 100000]",
+    "args": [
+      "-n",
+      "--",
+      "[1.0 * 1000000, 1 / 100000]"
+    ],
+    "input": "",
+    "exitCode": 0,
+    "stdout": "- 1e+06\n- 1e-05\n",
+    "stderr": ""
+  },
+  {
+    "name": "computed exponent contexts: -n -ojson -I0 -- [1.0 * 1000000, 1 / 100000]",
+    "args": [
+      "-n",
+      "-ojson",
+      "-I0",
+      "--",
+      "[1.0 * 1000000, 1 / 100000]"
+    ],
+    "input": "",
+    "exitCode": 0,
+    "stdout": "[1e+06,1e-05]\n",
+    "stderr": ""
+  },
+  {
+    "name": "computed exponent contexts: -n -- [1e6, 1.0e6, 1e-5, -0.0]",
+    "args": [
+      "-n",
+      "--",
+      "[1e6, 1.0e6, 1e-5, -0.0]"
+    ],
+    "input": "",
+    "exitCode": 0,
+    "stdout": "- 1e6\n- 1.0e6\n- 1e-5\n- -0.0\n",
+    "stderr": ""
+  },
+  {
+    "name": "computed exponent contexts: -n -ojson -I0 -- [1e6, 1.0e6, 1e-5, -0.0]",
+    "args": [
+      "-n",
+      "-ojson",
+      "-I0",
+      "--",
+      "[1e6, 1.0e6, 1e-5, -0.0]"
+    ],
+    "input": "",
+    "exitCode": 0,
+    "stdout": "[1e6,1.0e6,1e-5,-0.0]\n",
+    "stderr": ""
+  },
+  {
+    "name": "computed exponent contexts: -n -- (1.0 * 1000000) | tag",
+    "args": [
+      "-n",
+      "--",
+      "(1.0 * 1000000) | tag"
+    ],
+    "input": "",
+    "exitCode": 0,
+    "stdout": "!!float\n",
+    "stderr": ""
+  },
+  {
+    "name": "computed exponent contexts: -n -ojson -I0 -- (1.0 * 1000000) | tag",
+    "args": [
+      "-n",
+      "-ojson",
+      "-I0",
+      "--",
+      "(1.0 * 1000000) | tag"
+    ],
+    "input": "",
+    "exitCode": 0,
+    "stdout": "\"!!float\"\n",
+    "stderr": ""
+  },
+  {
+    "name": "computed float text: \"value=\\(1.0 * 1000000)\"",
+    "args": [
+      "-n",
+      "--",
+      "\"value=\\(1.0 * 1000000)\""
+    ],
+    "input": "",
+    "exitCode": 0,
+    "stdout": "value=1e+06\n",
+    "stderr": ""
+  },
+  {
+    "name": "computed float text: [1.0 * 1000000, 1 / 100000] | join(\",\")",
+    "args": [
+      "-n",
+      "--",
+      "[1.0 * 1000000, 1 / 100000] | join(\",\")"
+    ],
+    "input": "",
+    "exitCode": 0,
+    "stdout": "1e+06,1e-05\n",
+    "stderr": ""
   }
 ]

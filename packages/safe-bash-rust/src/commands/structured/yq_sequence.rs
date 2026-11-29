@@ -239,7 +239,14 @@ pub(super) fn arithmetic(
                 } else if *value == f64::NEG_INFINITY {
                     "-Inf".to_owned()
                 } else {
-                    value.to_string()
+                    let scientific = format!("{value:e}");
+                    let (coefficient, exponent) = scientific.split_once('e').unwrap();
+                    let exponent = exponent.parse::<i32>().unwrap();
+                    if (-4..6).contains(&exponent) {
+                        value.to_string()
+                    } else {
+                        format!("{coefficient}e{exponent:+03}")
+                    }
                 })
                 .into_boxed_str(),
             ))),

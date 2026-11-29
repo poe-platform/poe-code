@@ -27,11 +27,18 @@ export async function loadYaml(): Promise<YamlModule> {
   catch { throw new MikeError("the optional yaml@2.9.0 peer is required for this yq profile"); }
 }
 
+function floatSource(value: number): string {
+  if (value === 0) return Object.is(value, -0) ? "-0" : "0";
+  const magnitude = Math.abs(value);
+  return (magnitude < 0.0001 || magnitude >= 1_000_000 ? value.toExponential() : String(value)).replace(/e([+-])([0-9])$/u, "e$10$2");
+}
+
 export function scalar(yaml: YamlModule, work: NativeWork, value: unknown, float = false): Node {
   work.node();
   if (typeof value === "string" && utf8ByteLength(value) > work.limits.maxScalarBytes) throw new MikeError("yq limit exceeded: maxScalarBytes");
   const node = new yaml.Scalar(value);
   if (float) node.minFractionDigits = 0;
+  if (float && typeof value === "number" && Number.isFinite(value)) node.source = floatSource(value);
   if (typeof value === "number" && !Number.isFinite(value)) node.source = value === Infinity ? "+Inf" : value === -Infinity ? "-Inf" : "NaN";
   return node;
 }
@@ -283,8 +290,7 @@ async function decodeJsonDocument(source: string, filename: string, yaml: YamlMo
         if (Number(clamped) === value) return new yaml.Scalar(clamped);
       }
       const node = new yaml.Scalar(value);
-      const magnitude = Math.abs(value);
-      node.source = (magnitude < 0.0001 || magnitude >= 1_000_000 ? value.toExponential() : String(value)).replace(/e([+-])([0-9])$/u, "e$10$2");
+      node.source = floatSource(value);
       node.tag = "tag:yaml.org,2002:float";
       work.implicitTags.add(node);
       return node;

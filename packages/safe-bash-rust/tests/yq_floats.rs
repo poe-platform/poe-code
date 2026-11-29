@@ -104,3 +104,26 @@ fn yq_json_overflow_preserves_inplace_source() {
     assert_eq!(fs.read_file("/data.yaml").unwrap(), b"a: 1e308\n");
     assert!(!result.used_typescript_bridge);
 }
+
+#[test]
+fn yq_computed_float_spelling_reaches_saved_files_and_split_names() {
+    let (mut shell, fs) = Shell::with_memory_fs();
+    fs.write_file("/float.yaml", b"a: 1.0\n").unwrap();
+    for command in [
+        "yq -i '.a *= 1000000' /float.yaml",
+        "yq -s '1 / 100000' .a /float.yaml",
+    ] {
+        let result = shell.exec(command).unwrap();
+        assert_eq!(
+            (
+                result.exit_code,
+                result.stdout.as_str(),
+                result.stderr.as_str()
+            ),
+            (0, "", "")
+        );
+        assert!(!result.used_typescript_bridge);
+    }
+    assert_eq!(fs.read_file("/float.yaml").unwrap(), b"a: 1e+06\n");
+    assert_eq!(fs.read_file("/1e-05.yml").unwrap(), b"1e+06\n");
+}

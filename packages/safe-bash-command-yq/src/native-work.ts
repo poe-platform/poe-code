@@ -32,6 +32,7 @@ export class NativeWork {
   capturePositions = false;
   readonly positions = new WeakMap<object, { line: number; column: number }>();
   readonly implicitTags = new WeakSet<object>();
+  readonly emptyMapLiterals = new WeakSet<object>();
   readonly headComments = new WeakMap<object, string>();
   readonly controller = new AbortController();
   readonly signal: AbortSignal = this.controller.signal;

@@ -5698,10 +5698,16 @@ fn cmd_yq(
                 Err(JqFault::Limit(limit)) => return err_out(&format!("jq: {limit} limit exceeded\n"), 5),
                 Err(JqFault::Halt(code, message)) => return err_out(&message, code),
             };
-            let name = names.into_iter().next()
-                .map(|nv| nv.to_raw_string(true, false))
+            let name = names
+                .into_iter()
+                .next()
+                .map(|nv| match &nv {
+                    JVal::Array(_) if !xq_xml_mode => String::new(),
+                    JVal::Object(items) if !xq_xml_mode && !items.is_empty() => String::new(),
+                    _ => nv.to_raw_string(true, false),
+                })
                 .unwrap_or_default();
-            if !name.is_empty() {
+            if !name.is_empty() || !xq_xml_mode {
                 let target_path = resolve_posix_path(cwd, &format!("{name}.{ext}"));
                 let doc_str = format_yq_single_val(
                     v,

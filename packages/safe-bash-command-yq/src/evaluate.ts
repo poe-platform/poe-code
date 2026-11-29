@@ -778,7 +778,10 @@ export class Evaluator {
           }
           nodes = expanded;
         }
-        for (const node of nodes) if (node.items.length || !expression.fields.length) output.push({ ...this.child(node, input), ...(!expression.fields.length ? {scalarText: "{}"} : {}) });
+        for (const node of nodes) if (node.items.length || !expression.fields.length) {
+          if (!expression.fields.length) this.work.emptyMapLiterals.add(node);
+          output.push(this.child(node, input));
+        }
       }
       return output;
     }
@@ -881,7 +884,7 @@ export class Evaluator {
       const first = candidates[0];
       if (!first) throw new MikeError("aborted");
       const candidate = dereference(first, yaml, this.work);
-      throw new MikeError(candidate.scalarText ?? (yaml.isScalar(candidate.node) ? scalarText(candidate.node, yaml) : ""));
+      throw new MikeError(this.work.emptyMapLiterals.has(candidate.node) ? "{}" : yaml.isScalar(candidate.node) ? scalarText(candidate.node, yaml) : "");
     }
     const output: Candidate[] = [];
     for (const input of inputs) {

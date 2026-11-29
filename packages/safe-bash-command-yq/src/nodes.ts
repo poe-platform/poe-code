@@ -13,7 +13,6 @@ export interface NativeDocument {
 }
 export interface Candidate {
   node: Node;
-  scalarText?: string;
   document: NativeDocument;
   outputOrigin?: { fileIndex: number; documentIndex: number };
   isDerived?: boolean;
@@ -102,6 +101,7 @@ export async function cloneNode(node: Node, yaml: YamlModule, work: NativeWork):
     const current = pending.pop()!;
     { const t = work.tick(); if (t) await t; }
     if (work.implicitTags.has(current.original)) work.implicitTags.add(current.cloned);
+    if (work.emptyMapLiterals.has(current.original)) work.emptyMapLiterals.add(current.cloned);
     const position = work.positions.get(current.original);
     if (position) work.positions.set(current.cloned, position);
     const head = work.headComments.get(current.original);

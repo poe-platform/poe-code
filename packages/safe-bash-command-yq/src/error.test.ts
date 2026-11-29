@@ -21,6 +21,9 @@ const cases = [
   ["error(true)", null, "true"],
   ["error(1.20)", null, "1.20"],
   ["error({})", null, "{}"],
+  ["error([{}] | .[0])", null, "{}"],
+  ["error({} | .a = 1)", null, "{}"],
+  ['error({"a":1} | del(.a))', null, ""],
   ["error((\"first\",\"second\"))", null, "first"],
 ] as const;
 for (const mode of ["eval", "eval-all"]) for (const [expression, input, message] of cases) test(`yq ${mode} ${expression} input=${input}`, async () => {

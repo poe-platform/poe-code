@@ -1,0 +1,255 @@
+[
+  {
+    "args": [
+      "-n",
+      "-s",
+      "42",
+      "42"
+    ],
+    "input": "",
+    "exitCode": 0,
+    "stdout": "",
+    "stderr": "",
+    "files": {
+      "42.yml": "42\n"
+    }
+  },
+  {
+    "args": [
+      "-n",
+      "-s",
+      "false",
+      "42"
+    ],
+    "input": "",
+    "exitCode": 0,
+    "stdout": "",
+    "stderr": "",
+    "files": {
+      "false.yml": "42\n"
+    }
+  },
+  {
+    "args": [
+      "-n",
+      "-s",
+      "null",
+      "42"
+    ],
+    "input": "",
+    "exitCode": 0,
+    "stdout": "",
+    "stderr": "",
+    "files": {
+      "null.yml": "42\n"
+    }
+  },
+  {
+    "args": [
+      "-n",
+      "-s",
+      "0x10",
+      "42"
+    ],
+    "input": "",
+    "exitCode": 0,
+    "stdout": "",
+    "stderr": "",
+    "files": {
+      "0x10.yml": "42\n"
+    }
+  },
+  {
+    "args": [
+      "-n",
+      "-s",
+      "\"\"",
+      "42"
+    ],
+    "input": "",
+    "exitCode": 0,
+    "stdout": "",
+    "stderr": "",
+    "files": {
+      ".yml": "42\n"
+    }
+  },
+  {
+    "args": [
+      "-n",
+      "-s",
+      "select(false)",
+      "42"
+    ],
+    "input": "",
+    "exitCode": 0,
+    "stdout": "",
+    "stderr": "",
+    "files": {
+      ".yml": "42\n"
+    }
+  },
+  {
+    "args": [
+      "-n",
+      "-s",
+      "\"a\",\"b\"",
+      "42"
+    ],
+    "input": "",
+    "exitCode": 0,
+    "stdout": "",
+    "stderr": "",
+    "files": {
+      "a.yml": "42\n"
+    }
+  },
+  {
+    "args": [
+      "-n",
+      "-s",
+      "[1,2]",
+      "42"
+    ],
+    "input": "",
+    "exitCode": 0,
+    "stdout": "",
+    "stderr": "",
+    "files": {
+      ".yml": "42\n"
+    }
+  },
+  {
+    "args": [
+      "-n",
+      "-s",
+      "{}",
+      "42"
+    ],
+    "input": "",
+    "exitCode": 0,
+    "stdout": "",
+    "stderr": "",
+    "files": {
+      "{}.yml": "42\n"
+    }
+  },
+  {
+    "args": [
+      "-n",
+      "-s",
+      "\"nested/part\"",
+      "42"
+    ],
+    "input": "",
+    "exitCode": 0,
+    "stdout": "",
+    "stderr": "",
+    "files": {
+      "nested/part.yml": "42\n"
+    }
+  },
+  {
+    "args": [
+      "-n",
+      "-s",
+      "\"part-\\(0x10)\"",
+      "42"
+    ],
+    "input": "",
+    "exitCode": 0,
+    "stdout": "",
+    "stderr": "",
+    "files": {
+      "part-0x10.yml": "42\n"
+    }
+  },
+  {
+    "args": [
+      "-n",
+      "-s",
+      "\"a\",error(\"stop\")",
+      "42"
+    ],
+    "input": "",
+    "exitCode": 1,
+    "stdout": "",
+    "stderr": "Error: stop\n",
+    "files": {}
+  },
+  {
+    "args": [
+      "-n",
+      "-s",
+      "[]",
+      "42"
+    ],
+    "input": "",
+    "exitCode": 0,
+    "stdout": "",
+    "stderr": "",
+    "files": {
+      ".yml": "42\n"
+    }
+  },
+  {
+    "args": [
+      "-n",
+      "-s",
+      "{\"a\":1}",
+      "42"
+    ],
+    "input": "",
+    "exitCode": 0,
+    "stdout": "",
+    "stderr": "",
+    "files": {
+      ".yml": "42\n"
+    }
+  },
+  {
+    "args": [
+      "-n",
+      "-s",
+      "({})",
+      "42"
+    ],
+    "input": "",
+    "exitCode": 0,
+    "stdout": "",
+    "stderr": "",
+    "files": {
+      "{}.yml": "42\n"
+    }
+  },
+  {
+    "args": [
+      "-n",
+      "-s",
+      "{} | .",
+      "42"
+    ],
+    "input": "",
+    "exitCode": 0,
+    "stdout": "",
+    "stderr": "",
+    "files": {
+      "{}.yml": "42\n"
+    }
+  },
+  {
+    "args": [
+      "-n",
+      "-s",
+      "[{}] | .[0]",
+      "42"
+    ],
+    "input": "",
+    "exitCode": 0,
+    "stdout": "",
+    "stderr": "",
+    "files": {
+      "{}.yml": "42\n"
+    }
+  }
+]

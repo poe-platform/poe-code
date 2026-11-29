@@ -124,8 +124,9 @@ async function runCommand(context: CommandContext, limits: MikeLimits, work: Nat
         work.output(utf8ByteLength(text));
         if (splitProgram) {
           const names = await evaluator.run(splitProgram, [candidate]);
-          if (names.length !== 1 || !yaml.isScalar(names[0]!.node) || typeof names[0]!.node.value !== "string") throw new MikeError("split expression must return a string");
-          const path = pathOf(context, `${names[0]!.node.value}.${output === "yaml" ? "yml" : output}`);
+          const first = names[0] && dereference(names[0], yaml, work);
+          const name = first && work.emptyMapLiterals.has(first.node) ? "{}" : first && yaml.isScalar(first.node) ? first.node.source ?? String(first.node.value) : "";
+          const path = pathOf(context, `${name}.${output === "yaml" ? "yml" : output}`);
           const parent = path.slice(0, path.lastIndexOf("/")) || "/";
           await work.track(context.fs.mkdir(parent, { recursive: true, signal: work.signal }));
           work.assertOpen();

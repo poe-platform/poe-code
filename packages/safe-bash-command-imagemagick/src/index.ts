@@ -172,7 +172,7 @@ type ImageMetadata = BaseImageMetadata & HueMetadata & MetaChannels & Pick<RgbaI
 
 
 
-function parseColor(raw: string, precise = false): RgbaColor & { cmyk?: readonly number[]; lab?: readonly number[]; space?: "b-w"; magickColorspace?: "DisplayP3" | "XYZ"; hasAlpha?: boolean } {
+function parseColor(raw: string, precise = false): RgbaColor & { cmyk?: readonly number[]; lab?: readonly number[]; space?: "b-w"; magickColorspace?: HueMetadata["magickColorspace"]; hasAlpha?: boolean } {
   const s = raw.trim();
   const low = s.toLowerCase();
   if (X11_NAMED_COLORS[low]) {
@@ -188,6 +188,43 @@ function parseColor(raw: string, precise = false): RgbaColor & { cmyk?: readonly
     return { r: v, g: v, b: v, a: 255, space: "b-w" };
   }
   const round = (value: number) => precise ? value : Math.round(value);
+  const opening = low.indexOf("(");
+  const functionName = low.slice(0, opening);
+  const device = functionName.startsWith("device-");
+  const nativeName = device ? functionName.slice(7) : functionName;
+  const nativeSpace = (device ? ["Gray", "RGB", "CMYK"] as const : ["LCH", "Oklch", "Oklab", "Luv", "XYZ", "HSI", "CMY", "YCbCr", "YUV"] as const)
+    .find(space => space.toLowerCase() === nativeName);
+  if (opening > 0 && low.endsWith(")") && nativeSpace) {
+    const parts = low.slice(opening + 1, -1).replaceAll(",", " ").split(" ").filter(Boolean);
+    const components = parts.map(part => part.endsWith("%") ? Number(part.slice(0, -1)) / 100 * 255 : Number(part));
+    const count = nativeSpace === "Gray" ? 1 : nativeSpace === "CMYK" ? 4 : 3;
+    if (components.length !== count || components.some(value => !Number.isFinite(value))) return baseParseColor(s);
+    const scale = device && !low.includes("%") ? 255 : 1;
+    const channels = components.map(value => value * scale);
+    // Keep native HDRI components; canvas creation attaches the colorspace
+    // without converting them to sRGB. Lab-compatible chroma is offset at Q16.
+    if (nativeSpace === "Oklch") {
+      channels[0] = components[0]! * 255;
+      channels[1] = components[1]! * 255;
+      channels[2] = components[2]! * Math.PI / 180 * 255;
+    } else if (nativeSpace === "Oklab" || nativeSpace === "LCH") {
+      channels[0] = components[0]! / 100 * 255;
+      channels[1]! += 32768 / 257;
+      channels[2]! += 32768 / 257;
+    }
+    if (nativeSpace === "CMYK") {
+      const cmyk = channels.map(value => Math.max(0, Math.min(1, value / 255)));
+      return { r: round(255 * (1 - cmyk[0]!) * (1 - cmyk[3]!)), g: round(255 * (1 - cmyk[1]!) * (1 - cmyk[3]!)), b: round(255 * (1 - cmyk[2]!) * (1 - cmyk[3]!)), a: 255, cmyk };
+    }
+    return { r: round(channels[0]!), g: round(channels[nativeSpace === "Gray" ? 0 : 1]!), b: round(channels[nativeSpace === "Gray" ? 0 : 2]!), a: 255, magickColorspace: nativeSpace };
+  }
+  if (functionName === "hsla" && low.endsWith(")")) {
+    const parts = low.slice(opening + 1, -1).split(",").map(part => part.trim());
+    if (parts.length === 4 && parts[3]!.endsWith("%")) {
+      const alpha = Number(parts[3]!.slice(0, -1)) * 255 / 100;
+      if (Number.isFinite(alpha)) return { ...parseColor(`hsl(${parts.slice(0, 3).join(",")})`, precise), a: round(Math.max(0, Math.min(255, alpha * 255))), hasAlpha: true };
+    }
+  }
   if (low.startsWith("color(") && low.endsWith(")")) {
     const parts = [...low.slice(6, -1).replaceAll("/", " / ")]
       .map(character => character.trim() === "" || character === "," ? " " : character)

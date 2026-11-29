@@ -79,23 +79,29 @@ fn linked_textboxes_read_live_cells_and_follow_structural_edits() {
         Spreadsheet::import_xlsx(include_bytes!("fixtures/drawings/textbox32.xlsx"), LIMIT)
             .unwrap();
     book.edit(&[(1, 0, 0, "Updated forecast")], LIMIT).unwrap();
-    assert!(render(&book, 0)[0]
-        .svg
-        .as_ref()
-        .unwrap()
-        .contains("Updated forecast"));
+    assert!(
+        render(&book, 0)[0]
+            .svg
+            .as_ref()
+            .unwrap()
+            .contains("Updated forecast")
+    );
     book.rename_sheet(1, "New forecast", LIMIT).unwrap();
-    assert!(render(&book, 0)[0]
-        .svg
-        .as_ref()
-        .unwrap()
-        .contains("Updated forecast"));
+    assert!(
+        render(&book, 0)[0]
+            .svg
+            .as_ref()
+            .unwrap()
+            .contains("Updated forecast")
+    );
     let reopened = Spreadsheet::from_json(&book.to_json(), LIMIT).unwrap();
-    assert!(render(&reopened, 0)[0]
-        .svg
-        .as_ref()
-        .unwrap()
-        .contains("Updated forecast"));
+    assert!(
+        render(&reopened, 0)[0]
+            .svg
+            .as_ref()
+            .unwrap()
+            .contains("Updated forecast")
+    );
 }
 
 fn fixture(number: usize) -> Spreadsheet {
@@ -195,11 +201,13 @@ fn live_linked_text_is_escaped_formatted_and_never_mutates_authored_xml() {
     assert!(svg.contains("&lt;script&gt;"));
     assert_eq!(book.to_json(), before);
     book.edit_axis(1, false, 0, 1, LIMIT).unwrap();
-    assert!(render(&book, 0)[0]
-        .svg
-        .as_ref()
-        .unwrap()
-        .contains("&lt;script&gt;"));
+    assert!(
+        render(&book, 0)[0]
+            .svg
+            .as_ref()
+            .unwrap()
+            .contains("&lt;script&gt;")
+    );
     book.delete_sheet(1, LIMIT).unwrap();
     assert!(render(&book, 0)[0].svg.as_ref().unwrap().contains("#REF!"));
 }
@@ -230,11 +238,13 @@ fn colors_unicode_and_malformed_shapes_have_bounded_safe_output() {
     );
     assert!(!svg.contains("<unsafe>"));
     let book = altered("prst=\"rect\"", "prst=\"unknown\"");
-    assert!(render(&book, 0)[0]
-        .svg
-        .as_ref()
-        .unwrap_err()
-        .contains("geometry"));
+    assert!(
+        render(&book, 0)[0]
+            .svg
+            .as_ref()
+            .unwrap_err()
+            .contains("geometry")
+    );
     let book = altered("<a:r>", "<a:r><a:rPr sz=\"NaN\"/>");
     assert!(render(&book, 0)[0].svg.is_err());
     let book = fixture(1);
@@ -246,12 +256,14 @@ fn colors_unicode_and_malformed_shapes_have_bounded_safe_output() {
         &mut { LIMIT },
     )
     .unwrap();
-    assert!(book.sheets[0]
-        .drawing
-        .as_ref()
-        .unwrap()
-        .render(&book, 0, &coordinates, [0., 0., 1000., 1000.], &mut 0)
-        .is_err());
+    assert!(
+        book.sheets[0]
+            .drawing
+            .as_ref()
+            .unwrap()
+            .render(&book, 0, &coordinates, [0., 0., 1000., 1000.], &mut 0)
+            .is_err()
+    );
 }
 
 #[test]
@@ -303,7 +315,7 @@ fn imported_ellipse_renders_its_geometry_instead_of_a_placeholder() {
 
 #[test]
 fn every_poi_preset_displays_and_preserves_authored_excel() {
-    use office_package_rust::xml::{parse, Node};
+    use office_package_rust::xml::{Node, parse};
     use safe_bash_rust::commands::codecs::{parse_zip_archive, serialize_zip_archive};
     let presets = parse(
         include_str!("../../office-package-rust/src/presetShapeDefinitions.xml"),
@@ -866,11 +878,13 @@ fn invalid_paragraph_font_levels_fail_without_mutating_excel() {
         );
         let before = book.to_json();
         let bytes = book.export_xlsx(LIMIT).unwrap();
-        assert!(render(&book, 0)[0]
-            .svg
-            .as_ref()
-            .unwrap_err()
-            .contains("level"));
+        assert!(
+            render(&book, 0)[0]
+                .svg
+                .as_ref()
+                .unwrap_err()
+                .contains("level")
+        );
         assert_eq!(book.to_json(), before);
         assert_eq!(book.export_xlsx(LIMIT).unwrap(), bytes);
     }
@@ -1082,6 +1096,355 @@ fn connector_gallery_renders_all_routes_and_decorations_without_mutation() {
     for view in views {
         assert!(view.svg.is_ok(), "{}: {:?}", view.label, view.svg);
     }
+    assert_eq!(book.to_json(), before);
+    assert_eq!(book.export_xlsx(LIMIT).unwrap(), bytes);
+}
+
+#[test]
+fn imported_group_renders_children_without_changing_excel() {
+    let bytes = include_bytes!("fixtures/drawings/group.xlsx");
+    let book = Spreadsheet::import_xlsx(bytes, LIMIT).unwrap();
+    let before = book.to_json();
+    let views = render(&book, 0);
+    assert_eq!(views.len(), 1);
+    assert_eq!(views[0].label, "Grouped shapes");
+    let svg = views[0].svg.as_ref().unwrap();
+    assert_eq!(svg.matches("<path ").count(), 2);
+    assert!(svg.contains(r##"fill="#2455DD""##));
+    assert!(svg.contains(r##"fill="#C0504D""##));
+    assert_eq!(book.to_json(), before);
+    assert_eq!(book.export_xlsx(LIMIT).unwrap(), bytes);
+}
+
+fn group_book(children: &str, transform: &str) -> Spreadsheet {
+    use safe_bash_rust::commands::codecs::{parse_zip_archive, serialize_zip_archive};
+    let mut parts = parse_zip_archive(include_bytes!("fixtures/drawings/group.xlsx")).unwrap();
+    let drawing = parts
+        .iter_mut()
+        .find(|p| p.name == "xl/drawings/drawing1.xml")
+        .unwrap();
+    drawing.content=format!(r#"<xdr:wsDr xmlns:xdr="http://schemas.openxmlformats.org/drawingml/2006/spreadsheetDrawing" xmlns:a="http://schemas.openxmlformats.org/drawingml/2006/main" xmlns:mc="http://schemas.openxmlformats.org/markup-compatibility/2006"><xdr:absoluteAnchor><xdr:pos x="609600" y="381000"/><xdr:ext cx="3657600" cy="2286000"/><xdr:grpSp><xdr:nvGrpSpPr><xdr:cNvPr id="2" name="Group"/><xdr:cNvGrpSpPr/></xdr:nvGrpSpPr><xdr:grpSpPr><a:xfrm {transform}</a:xfrm></xdr:grpSpPr>{children}</xdr:grpSp><xdr:clientData/></xdr:absoluteAnchor></xdr:wsDr>"#).into_bytes();
+    Spreadsheet::import_xlsx(&serialize_zip_archive(&parts), LIMIT).unwrap()
+}
+fn group_shape(color: &str, bounds: [i64; 4]) -> String {
+    let [x, y, w, h] = bounds.map(|v| v * 9525);
+    let id = u32::from_str_radix(color, 16).unwrap() + 3;
+    format!(
+        r#"<xdr:sp><xdr:nvSpPr><xdr:cNvPr id="{id}" name="Child"/><xdr:cNvSpPr/></xdr:nvSpPr><xdr:spPr><a:xfrm><a:off x="{x}" y="{y}"/><a:ext cx="{w}" cy="{h}"/></a:xfrm><a:prstGeom prst="rect"><a:avLst/></a:prstGeom><a:solidFill><a:srgbClr val="{color}"/></a:solidFill><a:ln><a:noFill/></a:ln></xdr:spPr></xdr:sp>"#
+    )
+}
+fn group_render_area(
+    book: &Spreadsheet,
+    area: [f64; 4],
+) -> Vec<safe_bash_rust::commands::spreadsheet::RenderedDrawing> {
+    let sheet = &book.sheets[0];
+    let coordinates = DrawingCoordinates::new(
+        &sheet.columns,
+        &sheet.rows,
+        [48., 12.75],
+        &BTreeSet::new(),
+        &mut { LIMIT },
+    )
+    .unwrap();
+    sheet
+        .drawing
+        .as_ref()
+        .unwrap()
+        .render(book, 0, &coordinates, area, &mut { LIMIT })
+        .unwrap()
+}
+
+#[test]
+fn group_child_coordinates_scale_offset_rotate_and_flip_before_culling() {
+    let source =
+        group_shape("2455DD", [0, 0, 160, 100]) + &group_shape("C0504D", [192, 120, 160, 100]);
+    let book = group_book(
+        &source,
+        r#"rot="5400000" flipH="1"><a:chOff x="914400" y="571500"/><a:chExt cx="1828800" cy="1143000"/>"#,
+    );
+    let before = book.to_json();
+    let views = group_render_area(&book, [-1000., -1000., 4000., 4000.]);
+    assert_eq!(views.len(), 1);
+    for (actual, expected) in views[0].bounds.iter().zip([56., -160., 440., 704.]) {
+        assert!((actual - expected).abs() < 0.01, "{:?}", views[0].bounds);
+    }
+    let svg = views[0].svg.as_ref().unwrap();
+    assert!(svg.contains("rotate(90.000) scale(-1 1)"));
+    assert!(
+        svg.contains("scale(2.000000 2.000000) translate(-96.000000 -60.000000)"),
+        "{svg}"
+    );
+    let clipped = group_render_area(&book, [56., 0., 100., 100.]);
+    assert_eq!(clipped.len(), 1);
+    assert_eq!(clipped[0].bounds, [56., 0., 100., 100.]);
+    assert!(clipped[0].svg.is_ok());
+    assert!(group_render_area(&book, [1000., 1000., 100., 100.]).is_empty());
+    assert_eq!(book.to_json(), before);
+}
+
+#[test]
+fn poi_nested_group_shape_keeps_child_order_and_coordinate_spaces() {
+    // TestXSSFDrawing.testGroupShape: outer child at 10..90%, nested group at
+    // 20..80%, and its own child at 10..90% of its child coordinate space.
+    let nested = format!(
+        r#"<xdr:grpSp><xdr:nvGrpSpPr><xdr:cNvPr id="4" name="Nested"/><xdr:cNvGrpSpPr/></xdr:nvGrpSpPr><xdr:grpSpPr><a:xfrm><a:off x="731520" y="457200"/><a:ext cx="2194560" cy="1371600"/><a:chOff x="0" y="0"/><a:chExt cx="3657600" cy="2286000"/></a:xfrm></xdr:grpSpPr>{}</xdr:grpSp>"#,
+        group_shape("000064", [38, 24, 307, 192])
+    );
+    let book = group_book(
+        &(group_shape("006400", [38, 24, 307, 192]) + &nested),
+        r#"><a:chOff x="0" y="0"/><a:chExt cx="3657600" cy="2286000"/>"#,
+    );
+    let views = render(&book, 0);
+    let svg = views[0].svg.as_ref().unwrap();
+    assert_eq!(svg.matches("<path ").count(), 2);
+    assert!(svg.find("#006400") < svg.find("#000064"));
+    assert!(svg.contains("scale(0.600000 0.600000)"), "{svg}");
+    let saved = book.export_xlsx(LIMIT).unwrap();
+    let reopened = Spreadsheet::import_xlsx(&saved, LIMIT).unwrap();
+    assert_eq!(render(&reopened, 0)[0].svg, views[0].svg);
+}
+
+#[test]
+fn group_alternate_children_and_hidden_shapes_are_selected_without_decoding_unused_content() {
+    let blue = group_shape("2455DD", [0, 0, 160, 100]);
+    let red = group_shape("C0504D", [192, 120, 160, 100]);
+    let hidden = red
+        .replace("name=\"Child\"", "name=\"Child\" hidden=\"1\"")
+        .replace("prst=\"rect\"", "prst=\"unknown\"");
+    let choice = format!(
+        r#"<mc:AlternateContent xmlns:new="urn:unsupported"><mc:Choice Requires="new">{red}</mc:Choice><mc:Fallback>{blue}</mc:Fallback></mc:AlternateContent>{hidden}"#
+    );
+    let book = group_book(
+        &choice,
+        r#"><a:chOff x="0" y="0"/><a:chExt cx="3657600" cy="2286000"/>"#,
+    );
+    let views = render(&book, 0);
+    let svg = views[0].svg.as_ref().unwrap();
+    assert_eq!(svg.matches("<path ").count(), 1);
+    assert!(svg.contains("#2455DD"));
+    assert!(!svg.contains("#C0504D"));
+}
+
+#[test]
+fn grouped_gradient_ids_are_unique_and_children_keep_their_own_paint() {
+    let gradient = |first, last| {
+        format!(
+            r#"<a:gradFill><a:gsLst><a:gs pos="0"><a:srgbClr val="{first}"/></a:gs><a:gs pos="100000"><a:srgbClr val="{last}"/></a:gs></a:gsLst><a:lin ang="0"/></a:gradFill>"#
+        )
+    };
+    let blue = group_shape("2455DD", [0, 0, 160, 100]).replace(
+        r#"<a:solidFill><a:srgbClr val="2455DD"/></a:solidFill>"#,
+        &gradient("2455DD", "FFFFFF"),
+    );
+    let red = group_shape("C0504D", [192, 120, 160, 100]).replace(
+        r#"<a:solidFill><a:srgbClr val="C0504D"/></a:solidFill>"#,
+        &gradient("C0504D", "000000"),
+    );
+    let book = group_book(
+        &(blue + &red),
+        r#"><a:chOff x="0" y="0"/><a:chExt cx="3657600" cy="2286000"/>"#,
+    );
+    let views = render(&book, 0);
+    let svg = views[0].svg.as_ref().unwrap();
+    let ids: Vec<_> = svg
+        .split("<linearGradient id=\"")
+        .skip(1)
+        .map(|s| s.split('"').next().unwrap())
+        .collect();
+    assert_eq!(ids.len(), 2);
+    assert_ne!(ids[0], ids[1]);
+    for id in ids {
+        assert!(svg.contains(&format!("url(#{id})")));
+    }
+}
+
+fn grouped_fixture(source: &[u8], names: &[&str]) -> Vec<u8> {
+    use safe_bash_rust::commands::codecs::{parse_zip_archive, serialize_zip_archive};
+    let mut parts = parse_zip_archive(source).unwrap();
+    let drawing = parts
+        .iter_mut()
+        .find(|p| p.name == "xl/drawings/drawing1.xml")
+        .unwrap();
+    let xml = String::from_utf8(drawing.content.clone()).unwrap();
+    let mut children = String::new();
+    for (index, name) in names.iter().enumerate() {
+        let start = xml.find(&format!("<xdr:{name}")).unwrap();
+        let end = xml[start..].find(&format!("</xdr:{name}>")).unwrap() + start + name.len() + 7;
+        let child = xml[start..end].replace("id=\"3\"", &format!("id=\"{}\"", index + 10));
+        children.push_str(&child.replace(
+            r#"<xdr:xfrm><a:off x="0" y="0"/><a:ext cx="0" cy="0"/></xdr:xfrm>"#,
+            &format!(
+                r#"<xdr:xfrm><a:off x="0" y="{}"/><a:ext cx="3657600" cy="2286000"/></xdr:xfrm>"#,
+                index * 240 * 9525
+            ),
+        ));
+    }
+    drawing.content = format!(r#"<xdr:wsDr xmlns:xdr="http://schemas.openxmlformats.org/drawingml/2006/spreadsheetDrawing" xmlns:a="http://schemas.openxmlformats.org/drawingml/2006/main" xmlns:link="http://schemas.openxmlformats.org/officeDocument/2006/relationships"><xdr:absoluteAnchor><xdr:pos x="0" y="0"/><xdr:ext cx="3657600" cy="6858000"/><xdr:grpSp><xdr:nvGrpSpPr><xdr:cNvPr id="1" name="Mixed group"/><xdr:cNvGrpSpPr/></xdr:nvGrpSpPr><xdr:grpSpPr><a:xfrm><a:chOff x="0" y="0"/><a:chExt cx="3657600" cy="6858000"/></a:xfrm></xdr:grpSpPr>{children}</xdr:grpSp><xdr:clientData/></xdr:absoluteAnchor></xdr:wsDr>"#)
+        .replace(r#" xmlns:r="http://schemas.openxmlformats.org/officeDocument/2006/relationships""#, "")
+        .replace("r:embed=", "link:embed=").replace("r:id=", "link:id=").into_bytes();
+    serialize_zip_archive(&parts)
+}
+
+#[test]
+fn grouped_pictures_and_multiple_live_charts_keep_namespace_scope_and_stacking() {
+    let bytes = grouped_fixture(
+        include_bytes!("fixtures/drawings/image06.xlsx"),
+        &["pic", "graphicFrame", "graphicFrame"],
+    );
+    let mut book = Spreadsheet::import_xlsx(&bytes, LIMIT).unwrap();
+    let before = book.to_json();
+    let views = render(&book, 0);
+    let svg = views[0].svg.as_ref().unwrap();
+    assert_eq!(svg.matches("data-chart=\"bar\"").count(), 2);
+    assert!(svg.find("<image ").unwrap() < svg.find("data-chart").unwrap());
+    assert_eq!(book.to_json(), before);
+    assert_eq!(book.export_xlsx(LIMIT).unwrap(), bytes);
+    book.edit(&[(0, 0, 0, "42")], LIMIT).unwrap();
+    let views = render(&book, 0);
+    let svg = views[0].svg.as_ref().unwrap();
+    assert!(svg.matches("Series 1: 42</title>").count() == 2, "{svg}");
+}
+
+#[test]
+fn grouped_linked_text_follows_live_values_and_ast_sheet_renames() {
+    let bytes = grouped_fixture(include_bytes!("fixtures/drawings/textbox32.xlsx"), &["sp"]);
+    let mut book = Spreadsheet::import_xlsx(&bytes, LIMIT).unwrap();
+    book.edit(&[(1, 0, 0, "Forecast & actual")], LIMIT).unwrap();
+    book.rename_sheet(1, "This year's plan", LIMIT).unwrap();
+    let before = book.to_json();
+    assert!(
+        render(&book, 0)[0]
+            .svg
+            .as_ref()
+            .unwrap()
+            .contains("Forecast &amp; actual")
+    );
+    assert_eq!(book.to_json(), before);
+    let reopened = Spreadsheet::import_xlsx(&book.export_xlsx(LIMIT).unwrap(), LIMIT).unwrap();
+    assert!(
+        render(&reopened, 0)[0]
+            .svg
+            .as_ref()
+            .unwrap()
+            .contains("Forecast &amp; actual")
+    );
+}
+
+#[test]
+fn group_offscreen_image_does_not_resolve_missing_data() {
+    let picture = r#"<xdr:pic><xdr:nvPicPr><xdr:cNvPr id="10" name="Missing image"/><xdr:cNvPicPr/></xdr:nvPicPr><xdr:spPr><a:xfrm><a:off x="9525000" y="9525000"/><a:ext cx="952500" cy="952500"/></a:xfrm></xdr:spPr></xdr:pic>"#;
+    let book = group_book(&(group_shape("2455DD", [0, 0, 100, 100]) + picture), ">");
+    let before = book.to_json();
+    let views = group_render_area(&book, [0., 0., 500., 500.]);
+    assert_eq!(views.len(), 1);
+    assert!(views[0].svg.is_ok());
+    assert!(
+        group_render_area(&book, [1000., 1000., 500., 500.])[0]
+            .svg
+            .is_err()
+    );
+    assert_eq!(book.to_json(), before);
+}
+
+#[test]
+fn zero_interior_axes_keep_poi_identity_scale_and_invalid_coordinates_fail_safely() {
+    let shape = group_shape("2455DD", [0, 0, 100, 100]);
+    for transform in [
+        r#"><a:chOff x="0" y="0"/><a:chExt cx="0" cy="0"/>"#,
+        r#"><a:chOff x="0" y="0"/><a:chExt cx="0" cy="2286000"/>"#,
+    ] {
+        let book = group_book(&shape, transform);
+        assert!(
+            render(&book, 0)[0]
+                .svg
+                .as_ref()
+                .unwrap()
+                .contains("scale(1.000000 1.000000)")
+        );
+    }
+    for transform in [
+        r#"><a:chOff x="0" y="0"/>"#,
+        r#"><a:chOff x="0" y="0"/><a:chExt cx="-1" cy="100"/>"#,
+        r#"><a:chOff x="NaN" y="0"/><a:chExt cx="100" cy="100"/>"#,
+        r#"rot="inf">"#,
+    ] {
+        let book = group_book(&shape, transform);
+        let before = book.to_json();
+        let bytes = book.export_xlsx(LIMIT).unwrap();
+        assert!(render(&book, 0)[0].svg.is_err(), "{transform}");
+        assert_eq!(book.to_json(), before);
+        assert_eq!(book.export_xlsx(LIMIT).unwrap(), bytes);
+    }
+}
+
+#[test]
+fn group_nesting_and_work_limits_preserve_sources() {
+    let mut children = group_shape("2455DD", [0, 0, 100, 100]);
+    for id in 10..77 {
+        children = format!(
+            r#"<xdr:grpSp><xdr:nvGrpSpPr><xdr:cNvPr id="{id}" name="Nested"/><xdr:cNvGrpSpPr/></xdr:nvGrpSpPr><xdr:grpSpPr><a:xfrm><a:off x="0" y="0"/><a:ext cx="3657600" cy="2286000"/></a:xfrm></xdr:grpSpPr>{children}</xdr:grpSp>"#
+        );
+    }
+    let book = group_book(&children, ">");
+    let before = book.to_json();
+    assert!(
+        render(&book, 0)[0]
+            .svg
+            .as_ref()
+            .unwrap_err()
+            .contains("nesting limit")
+    );
+    let sheet = &book.sheets[0];
+    let coordinates = DrawingCoordinates::new(
+        &sheet.columns,
+        &sheet.rows,
+        [48., 12.75],
+        &BTreeSet::new(),
+        &mut { LIMIT },
+    )
+    .unwrap();
+    assert!(
+        sheet
+            .drawing
+            .as_ref()
+            .unwrap()
+            .render(&book, 0, &coordinates, [0., 0., 1000., 1000.], &mut 1024)
+            .is_err()
+    );
+    assert_eq!(book.to_json(), before);
+}
+
+#[test]
+fn group_gallery_renders_images_charts_and_linked_text_without_mutation() {
+    let bytes = include_bytes!("fixtures/drawings/groups.xlsx");
+    let book = Spreadsheet::import_xlsx(bytes, LIMIT).unwrap();
+    let before = book.to_json();
+    let views = render(&book, 0);
+    assert_eq!(views.len(), 6);
+    for view in &views {
+        assert!(view.svg.is_ok(), "{}: {:?}", view.label, view.svg);
+    }
+    assert!(
+        views[2]
+            .svg
+            .as_ref()
+            .unwrap()
+            .contains("data:image/png;base64,")
+    );
+    assert!(
+        views[3]
+            .svg
+            .as_ref()
+            .unwrap()
+            .contains("Series 1: 10</title>")
+    );
+    assert!(
+        views[4]
+            .svg
+            .as_ref()
+            .unwrap()
+            .contains("Forecast &amp; actual")
+    );
     assert_eq!(book.to_json(), before);
     assert_eq!(book.export_xlsx(LIMIT).unwrap(), bytes);
 }

@@ -51,3 +51,18 @@ engine’s expectations. Stealth markers use the DrawingML 60% notch; diamond an
 oval markers are centered on the endpoint, as in LibreOffice’s
 `oox/source/drawingml/lineproperties.cxx` at
 `8d2c7f9d472e7445b58f10df5fb1a365ebbb5573`.
+
+
+`group.xlsx` is derived from textbox01 with two generated rounded rectangles
+inside one absolute-anchored group. `groups.xlsx` uses image06's original
+package, image and chart with six generated groups: scaled shapes, a rotated
+and flipped nested group, a picture between shapes, a live chart, linked text
+from textbox32, and rotated child overflow. Chart data is moved to M1:M5;
+M6 supplies the linked text. Merged worksheet labels keep the gallery readable.
+These are generated regression fixtures, not original Excel comparison files.
+Group coordinate mapping and the nested 10–90% / 20–80% regression follow
+Apache POI `DrawGroupShape` and `TestXSSFDrawing.testGroupShape` at the pinned
+commit above, including identity scaling on zero interior axes. Native checks
+also cover mixed charts, namespace aliases, hidden/alternate children, live
+AST sheet renames, viewport clipping, missing offscreen assets, unique paint
+IDs, malformed transforms, nesting/work limits and unchanged JSON/Excel bytes.

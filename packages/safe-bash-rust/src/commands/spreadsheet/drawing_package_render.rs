@@ -2,6 +2,8 @@
 use super::super::{DrawingCoordinates, RenderedDrawing, Spreadsheet};
 use super::*;
 use std::fmt::Write;
+#[path = "drawing_group.rs"]
+mod group;
 #[path = "drawing_shape.rs"]
 mod shape;
 
@@ -51,23 +53,7 @@ fn anchors<'a>(
             }
             *ordinal += 1;
         } else if node.namespace == MC && node.tag.rsplit(':').next() == Some("AlternateContent") {
-            let chosen = children(node)
-                .find(|branch| {
-                    if branch.namespace != MC || branch.tag.rsplit(':').next() != Some("Choice") {
-                        return false;
-                    }
-                    let Some(requires) = attr(branch, "Requires").filter(|s| !s.trim().is_empty())
-                    else {
-                        return false;
-                    };
-                    scopes.push(branch);
-                    let supported = requires.split_whitespace().all(|prefix| {
-                        matches!(namespace(scopes, prefix), Some(DRAWING | MAIN | CHART))
-                    });
-                    scopes.pop();
-                    supported
-                })
-                .or_else(|| child(node, MC, "Fallback"));
+            let chosen = alternate(node, scopes);
             for branch in children(node) {
                 scopes.push(branch);
                 anchors(
@@ -86,6 +72,52 @@ fn anchors<'a>(
         scopes.pop();
     }
     Ok(())
+}
+fn alternate<'a>(node: &'a Element, scopes: &mut Vec<&'a Element>) -> Option<&'a Element> {
+    children(node)
+        .find(|branch| {
+            if branch.namespace != MC || branch.tag.rsplit(':').next() != Some("Choice") {
+                return false;
+            }
+            let Some(requires) = attr(branch, "Requires").filter(|s| !s.trim().is_empty()) else {
+                return false;
+            };
+            scopes.push(branch);
+            let supported = requires
+                .split_whitespace()
+                .all(|prefix| matches!(namespace(scopes, prefix), Some(DRAWING | MAIN | CHART)));
+            scopes.pop();
+            supported
+        })
+        .or_else(|| child(node, MC, "Fallback"))
+}
+fn object(node: &Element) -> bool {
+    node.namespace == DRAWING
+        && matches!(
+            node.tag.rsplit(':').next(),
+            Some("pic" | "sp" | "graphicFrame" | "grpSp" | "cxnSp")
+        )
+}
+fn hidden(node: &Element) -> bool {
+    flag(
+        children(node).find_map(|e| child(e, DRAWING, "cNvPr")),
+        "hidden",
+    )
+}
+fn xfrm(node: &Element) -> Option<&Element> {
+    match node.tag.rsplit(':').next() {
+        Some("graphicFrame") => child(node, DRAWING, "xfrm"),
+        Some("grpSp") => child(node, DRAWING, "grpSpPr").and_then(|n| child(n, MAIN, "xfrm")),
+        _ => child(node, DRAWING, "spPr").and_then(|n| child(n, MAIN, "xfrm")),
+    }
+}
+fn intersects([x, y, w, h]: [f64; 4], area: [f64; 4]) -> bool {
+    w > 0.
+        && h > 0.
+        && x + w > area[0]
+        && y + h > area[1]
+        && x < area[0] + area[2]
+        && y < area[1] + area[3]
 }
 fn number(node: &Element, key: &str, default: f64) -> Result<f64, String> {
     attr(node, key).map_or(Ok(default), |s| {
@@ -116,8 +148,9 @@ fn transform(
     node: &Element,
     bounds: &mut [f64; 4],
     content: Option<[f64; 4]>,
+    clip: Option<[f64; 4]>,
 ) -> Result<(String, String), String> {
-    let xfrm = child(node, DRAWING, "spPr").and_then(|n| child(n, MAIN, "xfrm"));
+    let xfrm = xfrm(node);
     let rotation = xfrm.map_or(Ok(0.), |n| number(n, "rot", 0.))? / 60000.;
     let [x, y, w, h] = *bounds;
     let (sin, cos) = rotation.to_radians().sin_cos();
@@ -135,8 +168,18 @@ fn transform(
             high[axis] = high[axis].max(point[axis]);
         }
     }
-    let width = high[0] - low[0];
-    let height = high[1] - low[1];
+    if low.iter().chain(&high).any(|n| !n.is_finite()) {
+        return Err("Invalid drawing transform".into());
+    }
+    if let Some(area) = clip {
+        for axis in 0..2 {
+            let center = [x + w / 2., y + h / 2.][axis];
+            low[axis] = low[axis].max(area[axis] - center);
+            high[axis] = high[axis].min(area[axis] + area[axis + 2] - center);
+        }
+    }
+    let width = (high[0] - low[0]).max(0.);
+    let height = (high[1] - low[1]).max(0.);
     *bounds = [x + w / 2. + low[0], y + h / 2. + low[1], width, height];
     Ok((
         format!(
@@ -176,33 +219,34 @@ impl Drawing {
             .map(|(_, bytes)| super::super::drawings::parse(&office_xml::decode(bytes)?, work))
             .transpose()?
             .unwrap_or_default();
-        let render_budget = *work / 2 / visible.len().max(1);
+        // Grouped charts share an anchor, but each refreshes its own cell ranges.
+        let charts = super::super::drawings::walk(&nodes)
+            .filter(|node| {
+                node.namespace == DRAWING && node.tag.rsplit(':').next() == Some("graphicFrame")
+            })
+            .count();
+        let render_budget = *work / 2 / visible.len().max(charts).max(1);
         let mut output = Vec::new();
         let mut theme = None;
+        let mut next = 0;
         for (ordinal, mut scopes) in visible {
             let anchor = *scopes.last().ok_or("Missing drawing anchor")?;
             let position = super::super::drawings::anchor_api::read(anchor, sheet_source, work)?;
             let mut bounds = coordinates.bounds(&position)?;
-            let object = children(anchor).find(|e| {
-                e.namespace == DRAWING
-                    && matches!(
-                        e.tag.rsplit(':').next(),
-                        Some("pic" | "sp" | "graphicFrame" | "grpSp" | "cxnSp")
-                    )
-            });
+            let object = children(anchor).find(|e| object(e));
             let properties =
                 object.and_then(|e| children(e).find_map(|e| child(e, DRAWING, "cNvPr")));
-            if flag(properties, "hidden") {
+            if object.is_some_and(hidden) || (object.is_none() && !intersects(bounds, area)) {
                 continue;
             }
             let label = properties
                 .and_then(|n| attr(n, "descr").or_else(|| attr(n, "name")))
                 .unwrap_or("Spreadsheet drawing")
                 .to_owned();
-            let [_, _, width, height] = bounds;
-            let shape =
-                object.filter(|node| matches!(node.tag.rsplit(':').next(), Some("sp" | "cxnSp")));
-            if shape.is_some() && theme.is_none() {
+            if object.is_some_and(|node| {
+                matches!(node.tag.rsplit(':').next(), Some("sp" | "cxnSp" | "grpSp"))
+            }) && theme.is_none()
+            {
                 theme = Some(
                     book.options
                         .theme
@@ -212,102 +256,32 @@ impl Drawing {
                         .map(|value| value.unwrap_or_default()),
                 );
             }
-            let geometry = shape.map(|node| {
-                let theme = theme.as_ref().unwrap().as_ref().map_err(Clone::clone)?;
-                shape::prepare(node, theme, [width, height], work)
-            });
-            if *work == 0 {
-                return Err(LIMIT.into());
-            }
-            let extent = geometry
-                .as_ref()
-                .and_then(|g| g.as_ref().ok())
-                .map(|g| g.geometry.bounds.map(|n| n * 4. / 3.))
-                .or_else(|| shape.map(|_| [0., 0., width.max(48.), height.max(48.)]));
-            let framing = object
-                .map(|e| transform(e, &mut bounds, extent))
-                .transpose();
-            let [x, y, w, h] = bounds;
-            if w <= 0.
-                || h <= 0.
-                || x + w <= area[0]
-                || y + h <= area[1]
-                || x >= area[0] + area[2]
-                || y >= area[1] + area[3]
-            {
-                continue;
-            }
-            let svg = (|| {
-                let object = object.ok_or("Unsupported drawing object")?;
-                scopes.push(object);
-                let (prefix, suffix) = framing?.ok_or("Missing drawing geometry")?;
-                let body = match object.tag.rsplit(':').next() {
-                    Some("sp" | "cxnSp") => shape::render(
+            let svg = object
+                .ok_or_else(|| "Unsupported drawing object".to_owned())
+                .and_then(|node| {
+                    self.render_object(
                         book,
                         sheet,
-                        object,
-                        [width, height],
-                        geometry
-                            .as_ref()
-                            .ok_or("Missing drawing shape geometry")?
-                            .as_ref()
-                            .map_err(Clone::clone)?,
-                        theme.as_ref().unwrap().as_ref().map_err(Clone::clone)?,
-                        ordinal,
-                        work,
-                    )?,
-                    Some("pic") => self.image(
-                        object,
-                        &scopes,
+                        node,
+                        &mut scopes,
                         &relationships,
-                        [width, height],
-                        ordinal,
+                        &theme,
+                        &mut bounds,
+                        area,
+                        render_budget,
+                        &mut next,
+                        0,
                         work,
-                    )?,
-                    Some("graphicFrame") => {
-                        let mut node = object;
-                        for (ns, name) in
-                            [(MAIN, "graphic"), (MAIN, "graphicData"), (CHART, "chart")]
-                        {
-                            node = child(node, ns, name).ok_or("Unsupported drawing graphic")?;
-                            scopes.push(node);
-                        }
-                        let id =
-                            relation(node, &scopes, "id").ok_or("Missing chart relationship")?;
-                        let (kind, bytes) = self.related(&relationships, id, "chart")?;
-                        if !kind.ends_with("drawingml.chart+xml") {
-                            return Err("Invalid chart content type".into());
-                        }
-                        let nodes = book.chart_nodes(
-                            sheet,
-                            &office_xml::decode(bytes)?,
-                            true,
-                            render_budget,
-                            work,
-                        )?;
-                        super::super::drawings::render::svg::render(
-                            &nodes,
-                            book.options.theme.as_deref(),
-                            book.options.date1904,
-                            [width, height],
-                            &format!("drawing-{sheet}-{ordinal}"),
-                            work,
-                        )?
-                    }
-                    _ => return Err("Drawing object cannot be displayed yet".into()),
-                };
-                pay(
-                    work,
-                    prefix
-                        .len()
-                        .saturating_add(body.len())
-                        .saturating_add(suffix.len()),
-                )?;
-                Ok(format!("{prefix}{body}{suffix}"))
-            })();
+                    )
+                });
             if *work == 0 {
                 return Err(LIMIT.into());
             }
+            let svg = match svg {
+                Ok(Some(svg)) => Ok(svg),
+                Ok(None) => continue,
+                Err(error) => Err(error),
+            };
             output.push(RenderedDrawing {
                 id: format!("drawing:{ordinal}"),
                 label,
@@ -316,6 +290,132 @@ impl Drawing {
             });
         }
         Ok(output)
+    }
+    #[allow(clippy::too_many_arguments)]
+    fn render_object<'a>(
+        &self,
+        book: &Spreadsheet,
+        sheet: usize,
+        node: &'a Element,
+        scopes: &mut Vec<&'a Element>,
+        relationships: &[Node],
+        theme: &Option<Result<Vec<Node>, String>>,
+        bounds: &mut [f64; 4],
+        area: [f64; 4],
+        render_budget: usize,
+        next: &mut usize,
+        depth: usize,
+        work: &mut usize,
+    ) -> Result<Option<String>, String> {
+        pay(work, 256)?;
+        if depth > 64 {
+            return Err("Drawing group nesting limit exceeded".into());
+        }
+        if hidden(node) {
+            return Ok(None);
+        }
+        let ordinal = *next;
+        *next += 1;
+        let previous = scopes.len();
+        scopes.push(node);
+        let result = (|| {
+            if node.tag.rsplit(':').next() == Some("grpSp") {
+                return self.group(
+                    book,
+                    sheet,
+                    node,
+                    scopes,
+                    relationships,
+                    theme,
+                    bounds,
+                    area,
+                    render_budget,
+                    next,
+                    depth,
+                    work,
+                );
+            }
+            let [_, _, width, height] = *bounds;
+            let geometry = matches!(node.tag.rsplit(':').next(), Some("sp" | "cxnSp")).then(|| {
+                let theme = theme
+                    .as_ref()
+                    .ok_or("Missing drawing theme")?
+                    .as_ref()
+                    .map_err(Clone::clone)?;
+                shape::prepare(node, theme, [width, height], work)
+            });
+            let extent = geometry
+                .as_ref()
+                .and_then(|g| g.as_ref().ok())
+                .map(|g| g.geometry.bounds.map(|n| n * 4. / 3.))
+                .or_else(|| {
+                    geometry
+                        .as_ref()
+                        .map(|_| [0., 0., width.max(48.), height.max(48.)])
+                });
+            let framing = transform(node, bounds, extent, None);
+            if !intersects(*bounds, area) {
+                return Ok(None);
+            }
+            let (prefix, suffix) = framing?;
+            let body = match node.tag.rsplit(':').next() {
+                Some("sp" | "cxnSp") => shape::render(
+                    book,
+                    sheet,
+                    node,
+                    [width, height],
+                    geometry
+                        .as_ref()
+                        .ok_or("Missing drawing shape geometry")?
+                        .as_ref()
+                        .map_err(Clone::clone)?,
+                    theme.as_ref().unwrap().as_ref().map_err(Clone::clone)?,
+                    ordinal,
+                    work,
+                )?,
+                Some("pic") => {
+                    self.image(node, scopes, relationships, [width, height], ordinal, work)?
+                }
+                Some("graphicFrame") => {
+                    let mut node = node;
+                    for (ns, name) in [(MAIN, "graphic"), (MAIN, "graphicData"), (CHART, "chart")] {
+                        node = child(node, ns, name).ok_or("Unsupported drawing graphic")?;
+                        scopes.push(node);
+                    }
+                    let id = relation(node, scopes, "id").ok_or("Missing chart relationship")?;
+                    let (kind, bytes) = self.related(relationships, id, "chart")?;
+                    if !kind.ends_with("drawingml.chart+xml") {
+                        return Err("Invalid chart content type".into());
+                    }
+                    let nodes = book.chart_nodes(
+                        sheet,
+                        &office_xml::decode(bytes)?,
+                        true,
+                        render_budget,
+                        work,
+                    )?;
+                    super::super::drawings::render::svg::render(
+                        &nodes,
+                        book.options.theme.as_deref(),
+                        book.options.date1904,
+                        [width, height],
+                        &format!("drawing-{sheet}-{ordinal}"),
+                        work,
+                    )?
+                }
+                _ => return Err("Drawing object cannot be displayed yet".into()),
+            };
+            pay(
+                work,
+                prefix
+                    .len()
+                    .saturating_add(body.len())
+                    .saturating_add(suffix.len()),
+            )?;
+            Ok(Some(format!("{prefix}{body}{suffix}")))
+        })();
+        scopes.truncate(previous);
+        result
     }
     fn related<'a>(
         &'a self,
@@ -353,6 +453,7 @@ impl Drawing {
         let fill = child(node, DRAWING, "blipFill").ok_or("Missing image fill")?;
         let blip = child(fill, MAIN, "blip").ok_or("Missing image data")?;
         // Keep every namespace scope; prefixes are not required to be named r.
+        pay(work, scopes.len().saturating_add(2).saturating_mul(16))?;
         let mut image_scopes = scopes.to_vec();
         image_scopes.extend([fill, blip]);
         let id = relation(blip, &image_scopes, "embed")

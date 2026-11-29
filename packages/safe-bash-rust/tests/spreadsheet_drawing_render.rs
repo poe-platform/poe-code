@@ -230,3 +230,24 @@ fn supported_raster_assets_keep_order_and_binary_content() {
         assert_eq!(book.export_xlsx(LIMIT).unwrap(), source);
     }
 }
+
+#[test]
+fn unknown_offscreen_objects_do_not_report_visible_failures() {
+    let book = altered(IMAGE, "xdr:pic", "xdr:unsupported");
+    assert!(render(&book)[0].svg.is_err());
+    assert!(
+        book.sheets[0]
+            .drawing
+            .as_ref()
+            .unwrap()
+            .render(
+                &book,
+                0,
+                &coordinates(&book),
+                [1000., 1000., 100., 100.],
+                &mut { LIMIT }
+            )
+            .unwrap()
+            .is_empty()
+    );
+}

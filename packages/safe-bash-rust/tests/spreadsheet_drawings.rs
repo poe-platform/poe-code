@@ -87,6 +87,9 @@ fn unresolved_or_external_drawing_relationships_cannot_bypass_rejection() {
         rels.content = xml.replace(before, after).into_bytes();
         let result = Spreadsheet::import_xlsx(&serialize_zip_archive(&parts), LIMIT);
         let error = result.err().expect("unsupported drawing must be rejected");
-        assert!(error.contains("drawings"), "{before}: {error}");
+        assert!(
+            error.to_ascii_lowercase().contains("drawing"),
+            "{before}: {error}"
+        );
     }
 }

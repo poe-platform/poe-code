@@ -15641,7 +15641,7 @@ function* evaluatePipelineTokensSteps(tokens: readonly string[], files: Map<stri
         else if (t === "-coalesce" || (t === "-layers" && ["coalesce", "dispose", "optimize"].includes(layerMethod))) {
             const dispose = t === "-layers" && layerMethod === "dispose";
             const optimize = t === "-layers" && layerMethod === "optimize";
-            if (optimize) state.optimizeLayers = true;
+            if (!dispose) state.optimizeLayers = optimize;
             if (t === "-layers") i++;
             if (stack.length) {
                 stack = yield* coalesceImagesSteps(stack, dispose, signal);
@@ -19982,7 +19982,7 @@ async function tryConvertFilesResult(argv: readonly string[], input: ConvertFile
             const dispose = token === "-layers" && layerMethod === "dispose";
             const optimize = token === "-layers" && layerMethod === "optimize";
             const settings = { ...state }, fuzz = state.alphaFuzz;
-            if (optimize) state.optimizeLayers = true;
+            if (!dispose) state.optimizeLayers = optimize;
             if (token === "-layers") i++;
             stackStep(async (stack, backend) => {
                 if (!stack.length) return stack;

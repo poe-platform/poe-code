@@ -35,6 +35,8 @@ export interface CopyRetainedPageOptions {
   readonly pageBoxes?: (size: { readonly width: number; readonly height: number }, index: number, geometry: { readonly mediaBox: PdfRect; readonly rotation: number }) => { readonly mediaBox?: PdfRect; readonly cropBox?: PdfRect; readonly contentWrapper?: readonly [string, string] } | undefined;
   /** Override copied metadata; null omits document information; an empty object keeps only the default producer. */
   readonly metadata?: Readonly<Record<string, string>> | null;
+  /** Preserve the first source's complete Info dictionary, including custom and indirect values. */
+  readonly preserveInfo?: boolean;
   /** Repeatable bounded chunks override metadata without collecting field values. */
   readonly metadataSource?: (key: string) => AsyncIterable<string>;
   /** Merge all source embedded files; the first occurrence of each name wins. */
@@ -95,6 +97,7 @@ export async function createRetainedPageCopy(input: PdfRetainedDocument | Iterab
   const pages: ReferenceList = { first: 0, last: 0, count: 0 }, formFields: ReferenceList = { first: 0, last: 0, count: 0 };
   let mayLinearize = options.linearize === true;
   let work = 0, pageCount = 0, copiedMetadata = options.metadata !== undefined || options.metadataSource !== undefined, formRef: ReturnType<typeof cosRef> | undefined;
+  let hasInfo = options.metadata !== null;
   let opened: Promise<PdfRetainedDocument> | undefined, closing: Promise<void> | undefined;
   function close(): Promise<void> {
     return closing ??= (async () => {
@@ -222,7 +225,12 @@ export async function createRetainedPageCopy(input: PdfRetainedDocument | Iterab
     }
     try {
       if (!copiedMetadata) {
-        await saveInformation(key => document.streamInfoValue(key)); copiedMetadata = true;
+        if (options.preserveInfo) {
+          const info = await sourceValue(document.crossReference.infoRef);
+          hasInfo = info?.kind === "dict";
+          if (hasInfo) await store.set({ objectNumber: 3, generationNumber: 0, value: await clone(info!) });
+        } else await saveInformation(key => document.streamInfoValue(key));
+        copiedMetadata = true;
       }
       for await (const index of typeof pageIndices === "number" ? [pageIndices] : pageIndices) {
         await checkpoint();
@@ -401,10 +409,10 @@ export async function createRetainedPageCopy(input: PdfRetainedDocument | Iterab
     return {
       openDocument() {
         if (closing) return Promise.reject(new PdfError("E_CAPABILITY", "Retained page copy is closed"));
-        return opened ??= PdfRetainedDocument.openStore(store, storage, { rootRef: cosRef(1), ...(options.metadata === null ? {} : { infoRef: cosRef(3) }), pageReferences: () => references(pages), maxPages, maxRecursionDepth: maximumDepth, signal });
+        return opened ??= PdfRetainedDocument.openStore(store, storage, { rootRef: cosRef(1), ...(hasInfo ? { infoRef: cosRef(3) } : {}), pageReferences: () => references(pages), maxPages, maxRecursionDepth: maximumDepth, signal });
       },
       chunks() {
-        const configured = { ...options, rootRef: cosRef(1), ...(options.metadata === null ? {} : { infoRef: cosRef(3) }), signal };
+        const configured = { ...options, rootRef: cosRef(1), ...(hasInfo ? { infoRef: cosRef(3) } : {}), signal };
         if (!options.qdf && options.objectStreams === "generate" && !options.normalizeContent && !mayLinearize) {
           return serializeRetainedObjectStreams(store, storage, configured, () => store.outputObjects(),
             () => serializeRetainedCosDocumentChunks({ ...configured, objects: store.outputObjects() }, storage));

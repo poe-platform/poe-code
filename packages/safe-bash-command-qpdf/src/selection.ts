@@ -1,5 +1,5 @@
 import { IntegerTable, PagedStorage } from "@poe-code/safe-fs/storage";
-import { PdfRetainedDocument, createRetainedPageCopy, type PdfRetainedPageCopy, retainedCosObjects, decodePdfString, dictGet, type PdfFileSource, type PdfIndexStorage, type PdfRetainedPageSelection } from "@poe-code/pdf-ast";
+import { PdfRetainedDocument, createRetainedPageCopy, type PdfRetainedPageCopy, retainedCosObjects, type PdfFileSource, type PdfIndexStorage, type PdfRetainedPageSelection } from "@poe-code/pdf-ast";
 import { iterateQpdfPageRange } from "./page-range.js";
 import type { RetainedQpdfOptions } from "./retained.js";
 
@@ -20,16 +20,6 @@ async function validate(document: PdfRetainedDocument, storage: PdfIndexStorage,
 export async function copyQpdfSelections(base: PdfRetainedDocument, source: PdfFileSource, inputs: ReadonlyMap<string, PdfFileSource | undefined>,
   storage: PdfIndexStorage, options: RetainedQpdfOptions, signal: AbortSignal): Promise<PdfRetainedPageCopy> {
   await validate(base, storage, signal);
-  const metadata: Record<string, string> = {};
-  if (!options.emptyInput) {
-    const info = (await base.lookup(base.crossReference.infoRef))?.value;
-    if (info?.kind === "dict") for (const key of ["Title", "Author"]) {
-      const value = (await base.lookup(dictGet(info, key)))?.value;
-      const text = value?.kind === "string" ? decodePdfString(value) : value?.kind === "name" ? value.decoded : undefined;
-      if (text) metadata[key] = text;
-    }
-  }
-  await base.close(); await source.releaseCache();
   async function* selections(): AsyncGenerator<PdfRetainedPageSelection> {
     for (const spec of options.pageSpecs) {
       signal.throwIfAborted();
@@ -52,7 +42,12 @@ export async function copyQpdfSelections(base: PdfRetainedDocument, source: PdfF
   }
   const selected = options.collateCounts !== undefined && options.pageSpecs.length > 1
     ? collatedSelections(inputs, storage, options, signal) : selections();
-  return createRetainedPageCopy(selected, storage, { metadata, signal });
+  async function* withPrimaryInformation(): AsyncGenerator<PdfRetainedPageSelection> {
+    if (!options.emptyInput) yield { document: base, indices: [] };
+    await base.close(); await source.releaseCache();
+    yield* selected;
+  }
+  return createRetainedPageCopy(withPrimaryInformation(), storage, { ...(options.emptyInput ? { metadata: {} } : { preserveInfo: true }), signal });
 }
 
 /** Keep only range cursors between batches. Reopening uses the acquired file

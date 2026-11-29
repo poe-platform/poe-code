@@ -1697,10 +1697,36 @@ function* executeQpdfCli(
   let workingDoc = baseDoc;
   if (pageSpecs.length > 0) {
     const mergedDoc = PdfDocument.create();
-    const meta = baseDoc.getMetadata();
     if (!emptyInput) {
-      if (meta.title) mergedDoc.setTitle(meta.title);
-      if (meta.author) mergedDoc.setAuthor(meta.author);
+      const memo = new Map<number, PdfCosRef>();
+      function* copyInfo(node: PdfCosNode): Generator<void, PdfCosNode, void> {
+        yield;
+        if (node.kind === "ref") {
+          const existing = memo.get(node.objectNumber);
+          if (existing) return existing;
+          const target = baseDoc.cos.resolve(node);
+          if (!target) return cosNull();
+          const ref = mergedDoc.cos.allocateObject(cosNull());
+          memo.set(node.objectNumber, ref);
+          mergedDoc.cos.setObject(ref.objectNumber, yield* copyInfo(target), 0);
+          return ref;
+        }
+        if (node.kind === "array") {
+          const items: PdfCosNode[] = [];
+          for (const item of node.items) items.push(yield* copyInfo(item));
+          return cosArray(items);
+        }
+        if (node.kind === "dict") {
+          const entries: PdfDictEntry[] = [];
+          for (const entry of node.entries) entries.push({ key: entry.key, value: yield* copyInfo(entry.value) });
+          return { kind: "dict", entries };
+        }
+        if (node.kind === "stream") return { ...node, dict: (yield* copyInfo(node.dict)) as PdfCosDict };
+        return node;
+      }
+      const info = baseDoc.cos.resolveDict(baseDoc.cos.infoRef);
+      if (info) mergedDoc.cos.setObject(mergedDoc.cos.infoRef!.objectNumber, yield* copyInfo(info), 0);
+      else mergedDoc.cos.infoRef = undefined;
     }
     const loadedSpecs: { doc: PdfDocument; indices: number[] }[] = [];
     for (const spec of pageSpecs) {

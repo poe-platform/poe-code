@@ -138,10 +138,170 @@ fn image_anchor_modes_and_coordinates_are_validated() {
         ("<xdr:col>4</xdr:col>", "<xdr:col>-1</xdr:col>"),
     ] {
         let mut parts = parse_zip_archive(IMAGE).unwrap();
-        let part = parts.iter_mut().find(|p| p.name == "xl/drawings/drawing1.xml").unwrap();
+        let part = parts
+            .iter_mut()
+            .find(|p| p.name == "xl/drawings/drawing1.xml")
+            .unwrap();
         let source = String::from_utf8(part.content.clone()).unwrap();
         assert!(source.contains(before));
         part.content = source.replace(before, after).into_bytes();
         assert!(Spreadsheet::import_xlsx(&serialize_zip_archive(&parts), LIMIT).is_err());
     }
+}
+
+#[test]
+fn shared_drawing_placements_project_atomically_and_keep_original_parts() {
+    use safe_bash_rust::commands::spreadsheet::DrawingAnchor;
+    let source: &[u8] = include_bytes!("fixtures/drawings/image06.xlsx");
+    let mut book = Spreadsheet::import_xlsx(source, LIMIT).unwrap();
+    let mut drawing = book.sheets[0].drawing.as_ref().unwrap().as_ref().clone();
+    let mut positions = drawing.anchors(&book.sheets[0], &mut { LIMIT }).unwrap();
+    assert_eq!(positions.len(), 2);
+    drawing
+        .set_anchors(&book.sheets[0], &positions, &mut { LIMIT })
+        .unwrap();
+    book.sheets[0].drawing = Some(std::sync::Arc::new(drawing.clone()));
+    assert_eq!(book.export_xlsx(LIMIT).unwrap(), source);
+    for anchor in &mut positions {
+        match anchor {
+            DrawingAnchor::OneCell { from, .. } => from.row += 2,
+            DrawingAnchor::TwoCell { from, to } => {
+                from.row += 2;
+                to.row += 2;
+            }
+            _ => panic!("expected cell-bound placements"),
+        }
+    }
+    drawing
+        .set_anchors(&book.sheets[0], &positions, &mut { LIMIT })
+        .unwrap();
+    assert_eq!(
+        drawing.anchors(&book.sheets[0], &mut { LIMIT }).unwrap(),
+        positions
+    );
+    book.sheets[0].drawing = Some(std::sync::Arc::new(drawing.clone()));
+    let expected = book.to_json();
+    assert!(
+        drawing
+            .set_anchors(&book.sheets[0], &[], &mut { LIMIT })
+            .is_err()
+    );
+    assert!(
+        drawing
+            .set_anchors(&book.sheets[0], &positions, &mut 0)
+            .is_err()
+    );
+    let mut invalid = positions.clone();
+    let DrawingAnchor::OneCell { from, .. } = &mut invalid[0] else {
+        unreachable!()
+    };
+    from.row = 1_048_576;
+    assert!(
+        drawing
+            .set_anchors(&book.sheets[0], &invalid, &mut { LIMIT })
+            .is_err()
+    );
+    book.sheets[0].drawing = Some(std::sync::Arc::new(drawing));
+    assert_eq!(book.to_json(), expected);
+    let reopened = Spreadsheet::import_xlsx(&book.export_xlsx(LIMIT).unwrap(), LIMIT).unwrap();
+    assert_eq!(
+        reopened.sheets[0]
+            .drawing
+            .as_ref()
+            .unwrap()
+            .anchors(&reopened.sheets[0], &mut { LIMIT })
+            .unwrap(),
+        positions
+    );
+}
+
+#[test]
+fn preserved_chart_formula_mapping_is_ordered_and_atomic() {
+    use safe_bash_rust::commands::codecs::serialize_zip_archive;
+    let mut parts = parse_zip_archive(include_bytes!("fixtures/drawings/image06.xlsx")).unwrap();
+    let mut chart = parse_zip_archive(include_bytes!("fixtures/drawings/image06.xlsx"))
+        .unwrap()
+        .into_iter()
+        .find(|p| p.name == "xl/charts/chart1.xml")
+        .unwrap();
+    chart.name = "xl/charts/chart2.xml".into();
+    parts.push(chart);
+    for part in &mut parts {
+        if part.name == "[Content_Types].xml" {
+            part.content = String::from_utf8(part.content.clone()).unwrap().replace("</Types>", r#"<Override PartName="/xl/charts/chart2.xml" ContentType="application/vnd.openxmlformats-officedocument.drawingml.chart+xml"/></Types>"#).into_bytes();
+        } else if part.name == "xl/drawings/_rels/drawing1.xml.rels" {
+            part.content = String::from_utf8(part.content.clone()).unwrap().replace("</Relationships>", r#"<Relationship Id="second" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/chart" Target="../charts/chart2.xml"/></Relationships>"#).into_bytes();
+        }
+    }
+    let mut book = Spreadsheet::import_xlsx(&serialize_zip_archive(&parts), LIMIT).unwrap();
+    let before = book.to_json();
+    let mut drawing = book.sheets[0].drawing.as_ref().unwrap().as_ref().clone();
+    let mut count = 0;
+    assert!(
+        drawing
+            .rewrite_formulas(&mut { LIMIT }, |source| {
+                count += 1;
+                if count == 2 {
+                    Err("stop".into())
+                } else {
+                    Ok(format!("{source}+0"))
+                }
+            })
+            .is_err()
+    );
+    assert_eq!(count, 2);
+    book.sheets[0].drawing = Some(std::sync::Arc::new(drawing.clone()));
+    assert_eq!(book.to_json(), before);
+    let mut formulas = Vec::new();
+    drawing
+        .rewrite_formulas(&mut { LIMIT }, |source| {
+            formulas.push(source.to_owned());
+            Ok(source.to_owned())
+        })
+        .unwrap();
+    assert_eq!(formulas, ["Sheet1!$A$1:$A$5", "Sheet1!$A$1:$A$5"]);
+    book.sheets[0].drawing = Some(std::sync::Arc::new(drawing));
+    assert_eq!(book.to_json(), before);
+}
+
+#[test]
+fn alternate_content_anchors_keep_document_order_and_project_every_branch() {
+    use safe_bash_rust::commands::{codecs::serialize_zip_archive, spreadsheet::DrawingAnchor};
+    let mut parts = parse_zip_archive(IMAGE).unwrap();
+    let part = parts
+        .iter_mut()
+        .find(|p| p.name == "xl/drawings/drawing1.xml")
+        .unwrap();
+    let source = String::from_utf8(part.content.clone()).unwrap();
+    let start = source.find("<xdr:twoCellAnchor").unwrap();
+    let end = source.find("</xdr:twoCellAnchor>").unwrap() + "</xdr:twoCellAnchor>".len();
+    let anchor = &source[start..end];
+    let fallback = anchor
+        .replace("<xdr:row>8</xdr:row>", "<xdr:row>9</xdr:row>")
+        .replace(
+            "<xdr:row>9</xdr:row></xdr:to>",
+            "<xdr:row>10</xdr:row></xdr:to>",
+        );
+    let wrapper = format!(
+        r#"<mc:AlternateContent xmlns:mc="http://schemas.openxmlformats.org/markup-compatibility/2006"><mc:Choice Requires="xdr">{anchor}</mc:Choice><mc:Fallback>{fallback}</mc:Fallback></mc:AlternateContent>"#
+    );
+    part.content = format!("{}{}{}", &source[..start], wrapper, &source[end..]).into_bytes();
+    let book = Spreadsheet::import_xlsx(&serialize_zip_archive(&parts), LIMIT).unwrap();
+    let mut drawing = book.sheets[0].drawing.as_ref().unwrap().as_ref().clone();
+    let mut anchors = drawing.anchors(&book.sheets[0], &mut { LIMIT }).unwrap();
+    assert_eq!(anchors.len(), 2);
+    for (index, anchor) in anchors.iter_mut().enumerate() {
+        let DrawingAnchor::OneCell { from, .. } = anchor else {
+            panic!("expected one-cell mode")
+        };
+        assert_eq!(from.row, 8 + index);
+        from.row += 3;
+    }
+    drawing
+        .set_anchors(&book.sheets[0], &anchors, &mut { LIMIT })
+        .unwrap();
+    assert_eq!(
+        drawing.anchors(&book.sheets[0], &mut { LIMIT }).unwrap(),
+        anchors
+    );
 }

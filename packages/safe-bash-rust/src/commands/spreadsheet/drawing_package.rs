@@ -16,6 +16,14 @@ pub struct Drawing {
     parts: BTreeMap<String, (String, Arc<Vec<u8>>)>,
 }
 
+fn is_anchor(element: &Element) -> bool {
+    element.namespace == super::drawings::DRAWING
+        && matches!(
+            element.tag.rsplit(':').next(),
+            Some("twoCellAnchor" | "oneCellAnchor" | "absoluteAnchor")
+        )
+}
+
 fn attr<'a>(el: &'a Element, key: &str) -> Option<&'a str> {
     el.attrs
         .iter()
@@ -149,20 +157,87 @@ impl Drawing {
         Ok(true)
     }
 
-    pub(super) fn rewrite_formulas(
+    /// Read cell/fixed placements in drawing order, including alternate-content
+    /// branches. Related image and chart parts remain untouched.
+    pub fn anchors(
+        &self,
+        sheet: &super::Sheet<String>,
+        work: &mut usize,
+    ) -> Result<Vec<super::DrawingAnchor>, String> {
+        let (_, bytes) = self
+            .parts
+            .get(&self.root)
+            .ok_or("Missing drawing root part")?;
+        let nodes = super::drawings::parse(&office_xml::decode(bytes)?, work)?;
+        super::drawings::walk(&nodes)
+            .filter(|e| is_anchor(e))
+            .map(|e| super::drawings::anchor_api::read(e, sheet, work))
+            .collect()
+    }
+
+    /// Project stable placements atomically. Count/mode changes, invalid
+    /// coordinates and exhausted work budgets leave every original part intact.
+    pub fn set_anchors(
+        &mut self,
+        sheet: &super::Sheet<String>,
+        positions: &[super::DrawingAnchor],
+        work: &mut usize,
+    ) -> Result<(), String> {
+        let (_, bytes) = self
+            .parts
+            .get(&self.root)
+            .ok_or("Missing drawing root part")?;
+        let mut nodes = super::drawings::parse(&office_xml::decode(bytes)?, work)?;
+        let current = super::drawings::walk(&nodes)
+            .filter(|e| is_anchor(e))
+            .map(|e| super::drawings::anchor_api::read(e, sheet, work))
+            .collect::<Result<Vec<_>, _>>()?;
+        if current.len() != positions.len() {
+            return Err("Drawing anchor count changed".into());
+        }
+        if current == positions {
+            return Ok(());
+        }
+        let mut positions = positions.iter();
+        super::drawings::visit(&mut nodes, |anchor| {
+            if is_anchor(anchor) {
+                super::drawings::anchor_api::set(
+                    anchor,
+                    positions.next().ok_or("Missing drawing anchor")?,
+                    sheet,
+                    work,
+                )?;
+            }
+            Ok(())
+        })?;
+        let source = super::drawings::serialize(&nodes, work)?;
+        self.parts
+            .get_mut(&self.root)
+            .ok_or("Missing drawing root part")?
+            .1 = Arc::new(source.into_bytes());
+        Ok(())
+    }
+
+    /// Map chart formulas in sorted part order and XML document order. Identical
+    /// formulas retain original bytes; a failed callback leaves all parts intact.
+    pub fn rewrite_formulas(
         &mut self,
         work: &mut usize,
         mut rewrite: impl FnMut(&str) -> Result<String, String>,
     ) -> Result<(), String> {
-        for (kind, bytes) in self.parts.values_mut() {
+        let mut updates = Vec::new();
+        for (name, (kind, bytes)) in &self.parts {
             if !kind.ends_with("drawingml.chart+xml") {
                 continue;
             }
             let source = office_xml::decode(bytes)?;
             let changed = super::map_chart_formulas(&source, work, &mut rewrite)?;
             if changed != source {
-                *bytes = Arc::new(changed.into_bytes());
+                updates.push((name.clone(), Arc::new(changed.into_bytes())));
             }
+        }
+        for (name, bytes) in updates {
+            self.parts.get_mut(&name).expect("existing chart part").1 = bytes;
         }
         Ok(())
     }

@@ -131,7 +131,7 @@ fn mode(anchor: &Element) -> &str {
         _ => attribute(anchor, "editAs").unwrap_or("twoCell"),
     }
 }
-fn read(
+pub(in crate::commands::spreadsheet) fn read(
     anchor: &Element,
     sheet: &Sheet<String>,
     work: &mut usize,
@@ -176,6 +176,66 @@ fn read(
             height,
         }
     })
+}
+
+pub(in crate::commands::spreadsheet) fn set(
+    anchor: &mut Element,
+    position: &DrawingAnchor,
+    sheet: &Sheet<String>,
+    work: &mut usize,
+) -> Result<(), String> {
+    match position {
+        DrawingAnchor::TwoCell { from, to } if mode(anchor) == "twoCell" => {
+            set_marker(anchor, "from", *from);
+            set_marker(anchor, "to", *to);
+        }
+        DrawingAnchor::OneCell {
+            from,
+            width,
+            height,
+        } if mode(anchor) == "oneCell" && *width >= 0 && *height >= 0 => {
+            set_marker(anchor, "from", *from);
+            if local(anchor) == "oneCellAnchor" {
+                set_attributes(anchor, "ext", [("cx", *width), ("cy", *height)]);
+            } else {
+                let [x, y] = point(sheet, *from, work)?;
+                set_marker(
+                    anchor,
+                    "to",
+                    locate(
+                        sheet,
+                        [x + i128::from(*width), y + i128::from(*height)],
+                        work,
+                    )?,
+                );
+            }
+        }
+        DrawingAnchor::Absolute {
+            x,
+            y,
+            width,
+            height,
+        } if mode(anchor) == "absolute" && *width >= 0 && *height >= 0 => {
+            if local(anchor) == "absoluteAnchor" {
+                set_attributes(anchor, "pos", [("x", *x), ("y", *y)]);
+                set_attributes(anchor, "ext", [("cx", *width), ("cy", *height)]);
+            } else {
+                let (x, y) = (i128::from(*x), i128::from(*y));
+                set_marker(anchor, "from", locate(sheet, [x, y], work)?);
+                set_marker(
+                    anchor,
+                    "to",
+                    locate(
+                        sheet,
+                        [x + i128::from(*width), y + i128::from(*height)],
+                        work,
+                    )?,
+                );
+            }
+        }
+        _ => return Err("Chart anchor mode or size is invalid".into()),
+    }
+    anchors::validate(anchor)
 }
 
 impl WorksheetDrawing {
@@ -246,57 +306,7 @@ impl WorksheetDrawing {
             })
             .zip(positions)
         {
-            match position {
-                DrawingAnchor::TwoCell { from, to } if mode(anchor) == "twoCell" => {
-                    set_marker(anchor, "from", *from);
-                    set_marker(anchor, "to", *to);
-                }
-                DrawingAnchor::OneCell {
-                    from,
-                    width,
-                    height,
-                } if mode(anchor) == "oneCell" && *width >= 0 && *height >= 0 => {
-                    set_marker(anchor, "from", *from);
-                    if local(anchor) == "oneCellAnchor" {
-                        set_attributes(anchor, "ext", [("cx", *width), ("cy", *height)]);
-                    } else {
-                        let [x, y] = point(sheet, *from, work)?;
-                        set_marker(
-                            anchor,
-                            "to",
-                            locate(
-                                sheet,
-                                [x + i128::from(*width), y + i128::from(*height)],
-                                work,
-                            )?,
-                        );
-                    }
-                }
-                DrawingAnchor::Absolute {
-                    x,
-                    y,
-                    width,
-                    height,
-                } if mode(anchor) == "absolute" && *width >= 0 && *height >= 0 => {
-                    if local(anchor) == "absoluteAnchor" {
-                        set_attributes(anchor, "pos", [("x", *x), ("y", *y)]);
-                        set_attributes(anchor, "ext", [("cx", *width), ("cy", *height)]);
-                    } else {
-                        let (x, y) = (i128::from(*x), i128::from(*y));
-                        set_marker(anchor, "from", locate(sheet, [x, y], work)?);
-                        set_marker(
-                            anchor,
-                            "to",
-                            locate(
-                                sheet,
-                                [x + i128::from(*width), y + i128::from(*height)],
-                                work,
-                            )?,
-                        );
-                    }
-                }
-                _ => return Err("Chart anchor mode or size is invalid".into()),
-            }
+            set(anchor, position, sheet, work)?;
         }
         let source = serialize(&nodes, work)?;
         let previous = std::mem::replace(&mut self.xml, source);

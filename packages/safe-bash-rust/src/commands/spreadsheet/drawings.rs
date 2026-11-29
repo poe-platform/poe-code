@@ -6,13 +6,13 @@ use crate::commands::structured::xml::{self, Element, Node};
 use std::collections::{BTreeMap, BTreeSet};
 use std::fmt::Write;
 
-const DRAWING: &str = "http://schemas.openxmlformats.org/drawingml/2006/spreadsheetDrawing";
+pub(super) const DRAWING: &str = "http://schemas.openxmlformats.org/drawingml/2006/spreadsheetDrawing";
 const CHART: &str = "http://schemas.openxmlformats.org/drawingml/2006/chart";
 const MAIN: &str = "http://schemas.openxmlformats.org/drawingml/2006/main";
 const REL: &str = "http://schemas.openxmlformats.org/officeDocument/2006/relationships";
 const LIMIT: &str = "Chart exceeds its work limit";
 #[path = "drawing_anchor_api.rs"]
-mod anchor_api;
+pub(super) mod anchor_api;
 #[path = "chart_authoring.rs"]
 mod authoring;
 #[path = "drawing_objects.rs"]
@@ -126,7 +126,7 @@ fn text(element: &Element) -> String {
         })
         .collect()
 }
-fn parse(source: &str, work: &mut usize) -> Result<Vec<Node>, String> {
+pub(super) fn parse(source: &str, work: &mut usize) -> Result<Vec<Node>, String> {
     pay(work, source.len().checked_mul(64).ok_or(LIMIT)?)?;
     Ok(xml::parse(source, None, None)?.nodes)
 }
@@ -139,7 +139,7 @@ fn root(nodes: &[Node]) -> Result<&Element, String> {
         })
         .ok_or_else(|| "Missing chart XML root".into())
 }
-fn walk(nodes: &[Node]) -> impl Iterator<Item = &Element> {
+pub(super) fn walk(nodes: &[Node]) -> impl Iterator<Item = &Element> {
     let mut pending: Vec<_> = nodes.iter().rev().collect();
     std::iter::from_fn(move || {
         loop {
@@ -151,7 +151,7 @@ fn walk(nodes: &[Node]) -> impl Iterator<Item = &Element> {
         }
     })
 }
-fn visit(
+pub(super) fn visit(
     nodes: &mut [Node],
     mut f: impl FnMut(&mut Element) -> Result<(), String>,
 ) -> Result<(), String> {

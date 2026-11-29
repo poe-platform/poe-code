@@ -1343,6 +1343,42 @@ mod tests {
     use std::collections::BTreeMap;
 
     #[test]
+    fn xlsx_roundtrip_preserves_data_bar_thresholds_and_color() {
+        let fs = MemoryVfs::new();
+        fs.mkdir_all("/work").unwrap();
+        fs.write_file(
+            "/work/bars.xlsx",
+            include_bytes!("../../tests/fixtures/ssconvert-data-bars.xlsx"),
+        )
+        .unwrap();
+        let result = cmd_ssconvert(
+            &["bars.xlsx".into(), "out.xlsx".into()],
+            "",
+            "/work",
+            &BTreeMap::new(),
+            &fs,
+        );
+        assert_eq!(result.exit_code, 0, "{}", result.stderr);
+        let output = fs.read_file("/work/out.xlsx").unwrap();
+        let parts = read_office_archive(&output);
+        let sheet = String::from_utf8(parts["xl/worksheets/sheet1.xml"].clone()).unwrap();
+        assert!(
+            sheet.contains(r#"<dataBar><cfvo type="min"/><cfvo type="max"/><color rgb="FF638EC6"/></dataBar>"#),
+            "{sheet}"
+        );
+        assert!(result.stderr.is_empty(), "{}", result.stderr);
+        let result = cmd_ssconvert(
+            &["out.xlsx".into(), "out.csv".into()],
+            "",
+            "/work",
+            &BTreeMap::new(),
+            &fs,
+        );
+        assert_eq!(result.exit_code, 0, "{}", result.stderr);
+        assert_eq!(fs.read_file("/work/out.csv").unwrap(), b"10\n20\n30\n");
+    }
+
+    #[test]
     fn merge_preserves_common_1904_dates_amounts_and_durations() {
         let fs = MemoryVfs::new();
         fs.mkdir_all("/work").unwrap();

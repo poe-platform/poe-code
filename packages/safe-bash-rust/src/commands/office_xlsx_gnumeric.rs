@@ -384,7 +384,7 @@ fn read_metadata(node: &mut Element, path: &mut Vec<String>, diagnostics: &mut S
     let accepted: &[&str] = match kind {
         "conditionalFormatting" => &["extLst", "cfRule"],
         "cfRule" => &["formula", "colorScale", "dataBar", "iconSet"],
-        "colorScale" => &["cfvo", "color"],
+        "colorScale" | "dataBar" => &["cfvo", "color"],
         "iconSet" => &["cfvo"],
         "extLst" => &["ext"],
         "rowBreaks" | "colBreaks" => &["brk"],

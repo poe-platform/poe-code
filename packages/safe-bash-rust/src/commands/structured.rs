@@ -18555,6 +18555,14 @@ fn sql_value_text(value: &str) -> &str {
     value.strip_prefix(SQL_TEXT_PREFIX).unwrap_or(value)
 }
 
+fn sql_output_text(value: &str) -> &str {
+    if value == "\x00LIT_NULL" {
+        "NULL"
+    } else {
+        sql_value_text(value).split('\0').next().unwrap_or("")
+    }
+}
+
 fn apply_sql_row_affinity(
     row: &mut [String],
     metadata: &[SqlColumnMetadata],
@@ -22786,12 +22794,7 @@ fn cmd_sqlite3(args: &[String], stdin: &str, cwd: &str, fs: &dyn SafeBashFs) -> 
                                     c.clone()
                                 }
                             } else {
-                                format!(
-                                    "'{}'",
-                                    c.strip_prefix(SQL_TEXT_PREFIX)
-                                        .unwrap_or(c)
-                                        .replace('\'', "''")
-                                )
+                                format!("'{}'", sql_output_text(c).replace('\'', "''"))
                             }
                         })
                         .collect();
@@ -27373,14 +27376,10 @@ fn format_sql_result_rows(
         if let Some(bytes) = sql_blob_bytes(v) {
             let end = bytes.iter().position(|b| *b == 0).unwrap_or(bytes.len());
             crate::vfs::bytes_to_stream_string(&bytes[..end]).into()
-        } else if let Some(text) = v.strip_prefix(SQL_TEXT_PREFIX) {
-            text.into()
-        } else if v == "\x00LIT_NULL" {
-            "NULL".into()
         } else if v == SQL_NULL {
             nullvalue.into()
         } else {
-            sql_value_text(v).into()
+            sql_output_text(v).into()
         }
     }
     if mode == "json" {
@@ -27563,12 +27562,7 @@ fn format_sql_result_rows(
                     } else if allow_num && is_sql_numeric_text(v) {
                         v.clone()
                     } else {
-                        format!(
-                            "'{}'",
-                            v.strip_prefix(SQL_TEXT_PREFIX)
-                                .unwrap_or(v)
-                                .replace('\'', "''")
-                        )
+                        format!("'{}'", sql_output_text(v).replace('\'', "''"))
                     }
                 })
                 .collect();
@@ -27599,12 +27593,7 @@ fn format_sql_result_rows(
                     } else if is_sql_numeric_text(v) {
                         v.clone()
                     } else {
-                        format!(
-                            "'{}'",
-                            v.strip_prefix(SQL_TEXT_PREFIX)
-                                .unwrap_or(v)
-                                .replace('\'', "''")
-                        )
+                        format!("'{}'", sql_output_text(v).replace('\'', "''"))
                     }
                 })
                 .collect();
@@ -30714,11 +30703,8 @@ fn eval_sql_row_value(
         if let Some(hex) = v.strip_prefix(SQL_BLOB_PREFIX) {
             return Ok(format!("X'{hex}'"));
         }
-        if let Some(text) = v.strip_prefix(SQL_TEXT_PREFIX) {
-            return Ok(format!("'{}'", text.replace('\'', "''")));
-        }
-        if is_str_lit {
-            return Ok(format!("'{}'", sql_value_text(&v).replace('\'', "''")));
+        if v.starts_with(SQL_TEXT_PREFIX) || is_str_lit {
+            return Ok(format!("'{}'", sql_output_text(&v).replace('\'', "''")));
         }
         if v == "\x00LIT_NULL" {
             return Ok("'NULL'".to_string());
@@ -30729,7 +30715,7 @@ fn eval_sql_row_value(
         if v.parse::<f64>().is_ok() {
             return Ok(v);
         }
-        return Ok(format!("'{}'", sql_value_text(&v).replace('\'', "''")));
+        return Ok(format!("'{}'", sql_output_text(&v).replace('\'', "''")));
     }
     if upper.starts_with("HEX(") && s.ends_with(')') {
         let inner = eval_sql_row_expr(&s[4..s.len() - 1], cols, row, tables)?;

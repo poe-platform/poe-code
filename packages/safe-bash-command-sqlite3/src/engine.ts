@@ -8726,6 +8726,10 @@ export class SqliteDatabase {
         return out;
       }
       case "QUOTE":
+        if (typeof a0 === "string") {
+          const nul = a0.indexOf("\0");
+          if (nul >= 0) return this.toSqlLiteral(a0.slice(0, nul));
+        }
         return this.toSqlLiteral(a0);
       case "ABS":
         if (typeof a0 === "bigint") {

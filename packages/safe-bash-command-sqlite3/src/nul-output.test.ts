@@ -46,6 +46,14 @@ test("JSON preserves every BLOB byte, including NUL, without changing TEXT rende
   assert.deepEqual(JSON.parse(syncOutput), expected);
 });
 
+test("quote() truncates TEXT at NUL before adding SQL delimiters", async () => {
+  const script = "SELECT hex(quote(char(65,0,66))),hex(quote(char(0))),quote(NULL),quote(42),quote(x'410042'),hex(quote('a''z'||char(0)||'b'));";
+  const expected = "274127|2727|NULL|42|X'410042'|276127277A27\n";
+  assert.deepEqual(await runSqlite3(createMemoryFileSystem(), [":memory:"], script),
+    {code: 0, stdout: expected, stderr: ""});
+  assert.equal(evalSyncSqlite3(new TextEncoder().encode(script), [":memory:"]), expected);
+});
+
 async function runSqlite3(
   fs: FileSystem,
   args: string[],

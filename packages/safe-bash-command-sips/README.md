@@ -6,7 +6,7 @@ Zero-dependency `sips` (macOS Scriptable Image Processing System) and `identify`
 
 ## Commands
 
-- `sips`: Query image properties (`-g`, including XML-escaped `allxml`), set/delete properties (`-s`/`-d`) in PNG/JPEG file metadata, preserved across VFS reads and copies, resize (`-Z`, `-z`, `--resampleWidth`, `--resampleHeight`), crop (`-c`, `--cropOffset`), pad (`-p`, `--padColor`), rotate (`-r`), flip (`-f`), and convert formats (`-s format`, `-s formatOptions`, `--out`).
+- `sips`: Query image properties (`-g`, including EXIF `make`, `model`, `artist` and XML-escaped `allxml`), set/delete properties (`-s`/`-d`) in PNG/JPEG file metadata, preserved across VFS reads and copies, resize (`-Z`, `-z`, `--resampleWidth`, `--resampleHeight`), crop (`-c`, `--cropOffset`), pad (`-p`, `--padColor`), rotate (`-r`), flip (`-f`), and convert formats (`-s format`, `-s formatOptions`, `--out`).
 - `identify`: Inspect image format, geometry, bit depth, color space, and channel statistics (`identify [-ping] [-format ...] [-verbose] <file>...`).
 
 `runIdentifyCli(argv, { filesystem, cwd }, signal)` inspects files through the caller's

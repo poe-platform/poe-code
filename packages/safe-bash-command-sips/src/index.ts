@@ -80,6 +80,29 @@ function formatToTypeIdentifier(fmt: ImageFormat): string {
   }
 }
 
+function exifString(profile: Uint8Array | undefined, tag: number): string | undefined {
+  if (!profile || profile.length < 8) return undefined;
+  const little = profile[0] === 73 && profile[1] === 73;
+  if (!little && !(profile[0] === 77 && profile[1] === 77)) return undefined;
+  const view = new DataView(profile.buffer, profile.byteOffset, profile.byteLength);
+  if (view.getUint16(2, little) !== 42) return undefined;
+  const ifd = view.getUint32(4, little);
+  if (ifd < 8 || ifd + 2 > profile.length) return undefined;
+  const count = view.getUint16(ifd, little);
+  for (let index = 0; index < count; index++) {
+    const entry = ifd + 2 + index * 12;
+    if (entry + 12 > profile.length) break;
+    if (view.getUint16(entry, little) !== tag || view.getUint16(entry + 2, little) !== 2) continue;
+    const length = view.getUint32(entry + 4, little);
+    const offset = length <= 4 ? entry + 8 : view.getUint32(entry + 8, little);
+    if (!length || offset + length > profile.length) return undefined;
+    const bytes = profile.subarray(offset, offset + length);
+    const end = bytes.indexOf(0);
+    return new TextDecoder().decode(end < 0 ? bytes : bytes.subarray(0, end));
+  }
+  return undefined;
+}
+
 function formatSipsPropertyValue(
   meta: ImageMetadata,
   key: string,
@@ -91,6 +114,12 @@ function formatSipsPropertyValue(
     return v === null ? undefined : v;
   }
   switch (key) {
+    case "make":
+      return exifString(meta.exif, 271);
+    case "model":
+      return exifString(meta.exif, 272);
+    case "artist":
+      return exifString(meta.exif, 315);
     case "path":
       return inPath;
     case "pixelWidth":
@@ -131,7 +160,10 @@ const ALL_SIPS_KEYS = [
   "samplesPerPixel",
   "bitsPerSample",
   "hasAlpha",
-  "space"
+  "space",
+  "make",
+  "model",
+  "artist"
 ];
 
 function resolveQualityOption(opt: string | undefined): number {
@@ -758,7 +790,7 @@ function* runSipsCliSteps<Bytes,Image>(argv: readonly string[], files: Map<strin
                         if (++cooperativeWork % 64 === 0)
                             yield;
                         if (k === "all")
-                            expandedKeys.push(...ALL_SIPS_KEYS);
+                            expandedKeys.push(...ALL_SIPS_KEYS.filter(key => formatSipsPropertyValue(meta, key, mergedProps) !== undefined));
                         else
                             expandedKeys.push(k);
                     }

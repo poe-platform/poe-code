@@ -1,6 +1,6 @@
 import createFontRuntime from "./runtime.js";
 
-export function measureFontLabel(bytes: Uint8Array, text: string, width: number, height: number, pointsize: number, density: number, strokeWidth: number, signal?: AbortSignal) {
+export function measureFontLabel(bytes: Uint8Array, text: string, width: number, height: number, pointsize: number | undefined, density: number, strokeWidth: number, signal?: AbortSignal) {
     if (bytes.length > 16 * 1024 * 1024) throw new Error("font exceeds memory limit");
     signal?.throwIfAborted();
     const runtime = createFontRuntime({ locateFile: path => path });
@@ -34,20 +34,26 @@ export function measureFontLabel(bytes: Uint8Array, text: string, width: number,
             }
             return { width: widest + (bearing < 0 ? 2 * Math.ceil(-bearing + 0.5) : 0), height: lines.length * lineHeight, underline };
         };
+        const autoFit = pointsize === undefined;
+        pointsize ??= 12;
         let metrics = measure(pointsize);
-        // Native labels auto-fit when exactly one axis is given, even with -pointsize.
-        if (text && (width === 0) !== (height === 0)) {
+        // One-axis labels fit even with -pointsize; boxed labels fit only without it.
+        if (text && ((width === 0) !== (height === 0) || autoFit && width && height)) {
             let low = 1, high = pointsize;
             for (let attempt = 0; attempt < 32; attempt++, high *= 2) {
                 metrics = measure(high);
-                if (width && Math.floor(metrics.width + strokeWidth + 0.5) > width
-                    || height && Math.floor(metrics.height - metrics.underline + strokeWidth + 0.5) > height) break;
+                const exceedsWidth = Math.floor(metrics.width + strokeWidth + 0.5) > width;
+                const exceedsHeight = Math.floor(metrics.height - metrics.underline + strokeWidth + 0.5) > height;
+                if (width && height) {
+                    if (exceedsWidth && exceedsHeight) break;
+                    if (!exceedsWidth && !exceedsHeight) low = high;
+                } else if (width && exceedsWidth || height && exceedsHeight) break;
             }
             while (high - low > 0.5) {
                 pointsize = (low + high) / 2;
                 metrics = measure(pointsize);
-                if (width && Math.floor(metrics.width + strokeWidth + 0.5) < width
-                    || height && Math.floor(metrics.height - metrics.underline + strokeWidth + 0.5) < height) low = pointsize + 0.5;
+                if ((!width || Math.floor(metrics.width + strokeWidth + 0.5) < width)
+                    && (!height || Math.floor(metrics.height - metrics.underline + strokeWidth + 0.5) < height)) low = pointsize + 0.5;
                 else high = pointsize - 0.5;
             }
             pointsize = Math.floor(low - 0.5);

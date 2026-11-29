@@ -856,6 +856,7 @@ interface MagickState {
   borderColor: RgbaColor;
   matteColor: RgbaColor;
   pointsize: number;
+  hasPointsize?: boolean;
   font?: string;
   gravity: GravityPosition | undefined;
   jpegProgressive?: boolean;
@@ -6366,7 +6367,7 @@ function* createSolidRgbaImageSteps(width: number, height: number, color: RgbaCo
 function createFontLabel(text: string, state: MagickState, font: Uint8Array, wrap: boolean, signal?: AbortSignal): RgbaImage {
     const geometry = state.sizeGeometry === undefined ? undefined : parseMagickGeometry(state.sizeGeometry);
     const label = wrap ? undefined : measureFontLabel(font, text, geometry?.width ? state.sizeWidth : 0, geometry?.height ? state.sizeHeight : 0,
-        state.pointsize, state.density, state.strokeWidth, signal);
+        state.hasPointsize ? state.pointsize : undefined, state.density, state.strokeWidth, signal);
     const caption = renderFontCaption(font, text, label?.width ?? (state.hasSize ? state.sizeWidth : 0), label?.pointsize ?? state.pointsize, state.density,
         state.fill, state.background, state.strokeWidth, signal,
         { wrap, stroke: state.stroke, gravity: state.gravity, ...(label ? { height: label.height } : state.hasSize ? { height: state.captionHeight ?? state.sizeHeight } : {}) });
@@ -14011,6 +14012,7 @@ if (t === "-intent" || t === "+intent") {
         }
         else if (t === "-pointsize") {
             state.pointsize = Math.max(1, Number(tokens[++i] ?? 12));
+            state.hasPointsize = true;
         }
         else if (t === "-weight" || t === "-style" || t === "-family") {
             // Host font discovery is unavailable; retain the explicit font or bundled fallback.
@@ -22462,7 +22464,7 @@ async function parseStoredCompareInput(token:string,state:MagickState,backend:Co
   {
    const geometry = state.sizeGeometry === undefined ? undefined : parseMagickGeometry(state.sizeGeometry);
    const label = kind === "caption" ? undefined : measureFontLabel(font, text, geometry?.width ? state.sizeWidth : 0, geometry?.height ? state.sizeHeight : 0,
-    state.pointsize, state.density, state.strokeWidth, signal);
+    state.hasPointsize ? state.pointsize : undefined, state.density, state.strokeWidth, signal);
    const spans = renderFontCaptionSpans(font, text, label?.width ?? (state.hasSize ? state.sizeWidth : 0), label?.pointsize ?? state.pointsize, state.density,
     state.strokeWidth, signal,
     { wrap: kind === "caption", stroke: state.stroke, gravity: state.gravity, ...(label ? { height: label.height } : state.hasSize ? { height: state.captionHeight ?? state.sizeHeight } : {}) });
@@ -24413,6 +24415,7 @@ function* parseMontageArguments<Step>(argv: readonly string[], frameCount: (path
         }
         else if (t === "-pointsize") {
             state.pointsize = Math.max(1, Number(argv[++i] ?? 12));
+            state.hasPointsize = true;
         }
         else if (t === "-fill") {
             state.fill = parseColor(argv[++i] ?? "#000000");

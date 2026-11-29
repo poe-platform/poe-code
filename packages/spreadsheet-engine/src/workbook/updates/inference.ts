@@ -79,6 +79,6 @@ export function inferText(text: string, book: Workbook, format?: string): { valu
   }
   if (digits && offset === numeric.length && Number.isFinite(Number(numeric)))
     return { value: { kind: "number", value: Number(numeric) / (percent ? 100 : 1) },
-      ...(currency ? { format: "$#,##0_);[Red]($#,##0)" } : percent ? { format: "0%" } : {}) };
+      ...(currency ? { format: Number.isInteger(Number(numeric)) ? "$#,##0_);[Red]($#,##0)" : "$#,##0.00_);[Red]($#,##0.00)" } : percent ? { format: "0%" } : {}) };
   return { value: { kind: "string", value: text } };
 }

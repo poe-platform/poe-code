@@ -6,7 +6,7 @@ pub(super) fn keeps_root(filter: &str) -> bool {
     if filter.trim() == "." {
         return true;
     }
-    let Some(jq_parser::Binary::Pair(left, op, right)) = jq_parser::binary(filter) else {
+    let Some(jq_parser::Binary::Pair(left, op, right)) = jq_parser::binary(filter, true) else {
         return false;
     };
     match op {

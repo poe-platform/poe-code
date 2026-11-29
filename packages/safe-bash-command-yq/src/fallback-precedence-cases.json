@@ -1,0 +1,682 @@
+[
+  {
+    "args": [
+      "--",
+      ".a |= . // 2"
+    ],
+    "input": "a: null\nb: null\n",
+    "exitCode": 0,
+    "stdout": "a: 2\nb: null\n",
+    "stderr": ""
+  },
+  {
+    "args": [
+      "--",
+      ".a |= (. // 2)"
+    ],
+    "input": "a: null\nb: null\n",
+    "exitCode": 0,
+    "stdout": "a: 2\nb: null\n",
+    "stderr": ""
+  },
+  {
+    "args": [
+      "--",
+      "(.a |= .) // 2"
+    ],
+    "input": "a: null\nb: null\n",
+    "exitCode": 0,
+    "stdout": "a: null\nb: null\n",
+    "stderr": ""
+  },
+  {
+    "args": [
+      "--",
+      ".a |= . // 2 | .a"
+    ],
+    "input": "a: null\nb: null\n",
+    "exitCode": 0,
+    "stdout": "2\n",
+    "stderr": ""
+  },
+  {
+    "args": [
+      "--",
+      ".a = .b // 2"
+    ],
+    "input": "a: null\nb: null\n",
+    "exitCode": 0,
+    "stdout": "a: 2\nb: null\n",
+    "stderr": ""
+  },
+  {
+    "args": [
+      "--",
+      ".a = (.b // 2)"
+    ],
+    "input": "a: null\nb: null\n",
+    "exitCode": 0,
+    "stdout": "a: 2\nb: null\n",
+    "stderr": ""
+  },
+  {
+    "args": [
+      "--",
+      "(.a = .b) // 2"
+    ],
+    "input": "a: null\nb: null\n",
+    "exitCode": 0,
+    "stdout": "a: null\nb: null\n",
+    "stderr": ""
+  },
+  {
+    "args": [
+      "--",
+      ".a += .b // 2"
+    ],
+    "input": "a: null\nb: null\n",
+    "exitCode": 0,
+    "stdout": "a: 2\nb: null\n",
+    "stderr": ""
+  },
+  {
+    "args": [
+      "--",
+      ".a += (.b // 2)"
+    ],
+    "input": "a: null\nb: null\n",
+    "exitCode": 0,
+    "stdout": "a: 2\nb: null\n",
+    "stderr": ""
+  },
+  {
+    "args": [
+      "--",
+      "(.a += .b) // 2"
+    ],
+    "input": "a: null\nb: null\n",
+    "exitCode": 0,
+    "stdout": "a: null\nb: null\n",
+    "stderr": ""
+  },
+  {
+    "args": [
+      "--",
+      ".a |= . // (2, 3)"
+    ],
+    "input": "a: null\nb: null\n",
+    "exitCode": 0,
+    "stdout": "a: 2\nb: null\n",
+    "stderr": ""
+  },
+  {
+    "args": [
+      "--",
+      ".a |= (. // 2) | .a"
+    ],
+    "input": "a: null\nb: null\n",
+    "exitCode": 0,
+    "stdout": "2\n",
+    "stderr": ""
+  },
+  {
+    "args": [
+      "--",
+      ".a = .b // 2 | .a"
+    ],
+    "input": "a: null\nb: null\n",
+    "exitCode": 0,
+    "stdout": "2\n",
+    "stderr": ""
+  },
+  {
+    "args": [
+      "--",
+      "[.a |= . // 2]"
+    ],
+    "input": "a: null\nb: null\n",
+    "exitCode": 0,
+    "stdout": "- a: 2\n  b: null\n",
+    "stderr": ""
+  },
+  {
+    "args": [
+      "--",
+      "{\"value\": (.a |= . // 2)}"
+    ],
+    "input": "a: null\nb: null\n",
+    "exitCode": 0,
+    "stdout": "value:\n  a: 2\n  b: null\n",
+    "stderr": ""
+  },
+  {
+    "args": [
+      "--",
+      ".a = .b // 2 | .b = 3"
+    ],
+    "input": "a: null\nb: null\n",
+    "exitCode": 0,
+    "stdout": "a: 2\nb: 3\n",
+    "stderr": ""
+  },
+  {
+    "args": [
+      "--",
+      ".a |= . // 2, .b"
+    ],
+    "input": "a: null\nb: null\n",
+    "exitCode": 0,
+    "stdout": "a: 2\nb: null\nnull\n",
+    "stderr": ""
+  },
+  {
+    "args": [
+      "--",
+      ".a |= . // 2"
+    ],
+    "input": "a: false\nb: 3\n",
+    "exitCode": 0,
+    "stdout": "a: 2\nb: 3\n",
+    "stderr": ""
+  },
+  {
+    "args": [
+      "--",
+      ".a |= (. // 2)"
+    ],
+    "input": "a: false\nb: 3\n",
+    "exitCode": 0,
+    "stdout": "a: 2\nb: 3\n",
+    "stderr": ""
+  },
+  {
+    "args": [
+      "--",
+      "(.a |= .) // 2"
+    ],
+    "input": "a: false\nb: 3\n",
+    "exitCode": 0,
+    "stdout": "a: false\nb: 3\n",
+    "stderr": ""
+  },
+  {
+    "args": [
+      "--",
+      ".a |= . // 2 | .a"
+    ],
+    "input": "a: false\nb: 3\n",
+    "exitCode": 0,
+    "stdout": "2\n",
+    "stderr": ""
+  },
+  {
+    "args": [
+      "--",
+      ".a = .b // 2"
+    ],
+    "input": "a: false\nb: 3\n",
+    "exitCode": 0,
+    "stdout": "a: 3\nb: 3\n",
+    "stderr": ""
+  },
+  {
+    "args": [
+      "--",
+      ".a = (.b // 2)"
+    ],
+    "input": "a: false\nb: 3\n",
+    "exitCode": 0,
+    "stdout": "a: 3\nb: 3\n",
+    "stderr": ""
+  },
+  {
+    "args": [
+      "--",
+      "(.a = .b) // 2"
+    ],
+    "input": "a: false\nb: 3\n",
+    "exitCode": 0,
+    "stdout": "a: 3\nb: 3\n",
+    "stderr": ""
+  },
+  {
+    "args": [
+      "--",
+      ".a |= . // (2, 3)"
+    ],
+    "input": "a: false\nb: 3\n",
+    "exitCode": 0,
+    "stdout": "a: 2\nb: 3\n",
+    "stderr": ""
+  },
+  {
+    "args": [
+      "--",
+      ".a |= (. // 2) | .a"
+    ],
+    "input": "a: false\nb: 3\n",
+    "exitCode": 0,
+    "stdout": "2\n",
+    "stderr": ""
+  },
+  {
+    "args": [
+      "--",
+      ".a = .b // 2 | .a"
+    ],
+    "input": "a: false\nb: 3\n",
+    "exitCode": 0,
+    "stdout": "3\n",
+    "stderr": ""
+  },
+  {
+    "args": [
+      "--",
+      "[.a |= . // 2]"
+    ],
+    "input": "a: false\nb: 3\n",
+    "exitCode": 0,
+    "stdout": "- a: 2\n  b: 3\n",
+    "stderr": ""
+  },
+  {
+    "args": [
+      "--",
+      "{\"value\": (.a |= . // 2)}"
+    ],
+    "input": "a: false\nb: 3\n",
+    "exitCode": 0,
+    "stdout": "value:\n  a: 2\n  b: 3\n",
+    "stderr": ""
+  },
+  {
+    "args": [
+      "--",
+      ".a = .b // 2 | .b = 3"
+    ],
+    "input": "a: false\nb: 3\n",
+    "exitCode": 0,
+    "stdout": "a: 3\nb: 3\n",
+    "stderr": ""
+  },
+  {
+    "args": [
+      "--",
+      ".a |= . // 2, .b"
+    ],
+    "input": "a: false\nb: 3\n",
+    "exitCode": 0,
+    "stdout": "a: 2\nb: 3\n3\n",
+    "stderr": ""
+  },
+  {
+    "args": [
+      "--",
+      ".a |= . // 2"
+    ],
+    "input": "a: 4\nb: null\n",
+    "exitCode": 0,
+    "stdout": "a: 4\nb: null\n",
+    "stderr": ""
+  },
+  {
+    "args": [
+      "--",
+      ".a |= (. // 2)"
+    ],
+    "input": "a: 4\nb: null\n",
+    "exitCode": 0,
+    "stdout": "a: 4\nb: null\n",
+    "stderr": ""
+  },
+  {
+    "args": [
+      "--",
+      "(.a |= .) // 2"
+    ],
+    "input": "a: 4\nb: null\n",
+    "exitCode": 0,
+    "stdout": "a: 4\nb: null\n",
+    "stderr": ""
+  },
+  {
+    "args": [
+      "--",
+      ".a |= . // 2 | .a"
+    ],
+    "input": "a: 4\nb: null\n",
+    "exitCode": 0,
+    "stdout": "4\n",
+    "stderr": ""
+  },
+  {
+    "args": [
+      "--",
+      ".a = .b // 2"
+    ],
+    "input": "a: 4\nb: null\n",
+    "exitCode": 0,
+    "stdout": "a: 2\nb: null\n",
+    "stderr": ""
+  },
+  {
+    "args": [
+      "--",
+      ".a = (.b // 2)"
+    ],
+    "input": "a: 4\nb: null\n",
+    "exitCode": 0,
+    "stdout": "a: 2\nb: null\n",
+    "stderr": ""
+  },
+  {
+    "args": [
+      "--",
+      "(.a = .b) // 2"
+    ],
+    "input": "a: 4\nb: null\n",
+    "exitCode": 0,
+    "stdout": "a: null\nb: null\n",
+    "stderr": ""
+  },
+  {
+    "args": [
+      "--",
+      ".a += .b // 2"
+    ],
+    "input": "a: 4\nb: null\n",
+    "exitCode": 0,
+    "stdout": "a: 6\nb: null\n",
+    "stderr": ""
+  },
+  {
+    "args": [
+      "--",
+      ".a += (.b // 2)"
+    ],
+    "input": "a: 4\nb: null\n",
+    "exitCode": 0,
+    "stdout": "a: 6\nb: null\n",
+    "stderr": ""
+  },
+  {
+    "args": [
+      "--",
+      ".a *= .b // 2"
+    ],
+    "input": "a: 4\nb: null\n",
+    "exitCode": 0,
+    "stdout": "a: 8\nb: null\n",
+    "stderr": ""
+  },
+  {
+    "args": [
+      "--",
+      ".a -= .b // 2"
+    ],
+    "input": "a: 4\nb: null\n",
+    "exitCode": 0,
+    "stdout": "a: 2\nb: null\n",
+    "stderr": ""
+  },
+  {
+    "args": [
+      "--",
+      ".a |= . // (2, 3)"
+    ],
+    "input": "a: 4\nb: null\n",
+    "exitCode": 0,
+    "stdout": "a: 4\nb: null\n",
+    "stderr": ""
+  },
+  {
+    "args": [
+      "--",
+      ".a |= (. // 2) | .a"
+    ],
+    "input": "a: 4\nb: null\n",
+    "exitCode": 0,
+    "stdout": "4\n",
+    "stderr": ""
+  },
+  {
+    "args": [
+      "--",
+      ".a = .b // 2 | .a"
+    ],
+    "input": "a: 4\nb: null\n",
+    "exitCode": 0,
+    "stdout": "2\n",
+    "stderr": ""
+  },
+  {
+    "args": [
+      "--",
+      "[.a |= . // 2]"
+    ],
+    "input": "a: 4\nb: null\n",
+    "exitCode": 0,
+    "stdout": "- a: 4\n  b: null\n",
+    "stderr": ""
+  },
+  {
+    "args": [
+      "--",
+      "{\"value\": (.a |= . // 2)}"
+    ],
+    "input": "a: 4\nb: null\n",
+    "exitCode": 0,
+    "stdout": "value:\n  a: 4\n  b: null\n",
+    "stderr": ""
+  },
+  {
+    "args": [
+      "--",
+      ".a = .b // 2 | .b = 3"
+    ],
+    "input": "a: 4\nb: null\n",
+    "exitCode": 0,
+    "stdout": "a: 2\nb: 3\n",
+    "stderr": ""
+  },
+  {
+    "args": [
+      "--",
+      ".a |= . // 2, .b"
+    ],
+    "input": "a: 4\nb: null\n",
+    "exitCode": 0,
+    "stdout": "a: 4\nb: null\nnull\n",
+    "stderr": ""
+  },
+  {
+    "args": [
+      "--",
+      ".a |= . // 2"
+    ],
+    "input": "a: 4\nb: 3\n",
+    "exitCode": 0,
+    "stdout": "a: 4\nb: 3\n",
+    "stderr": ""
+  },
+  {
+    "args": [
+      "--",
+      ".a |= (. // 2)"
+    ],
+    "input": "a: 4\nb: 3\n",
+    "exitCode": 0,
+    "stdout": "a: 4\nb: 3\n",
+    "stderr": ""
+  },
+  {
+    "args": [
+      "--",
+      "(.a |= .) // 2"
+    ],
+    "input": "a: 4\nb: 3\n",
+    "exitCode": 0,
+    "stdout": "a: 4\nb: 3\n",
+    "stderr": ""
+  },
+  {
+    "args": [
+      "--",
+      ".a |= . // 2 | .a"
+    ],
+    "input": "a: 4\nb: 3\n",
+    "exitCode": 0,
+    "stdout": "4\n",
+    "stderr": ""
+  },
+  {
+    "args": [
+      "--",
+      ".a = .b // 2"
+    ],
+    "input": "a: 4\nb: 3\n",
+    "exitCode": 0,
+    "stdout": "a: 3\nb: 3\n",
+    "stderr": ""
+  },
+  {
+    "args": [
+      "--",
+      ".a = (.b // 2)"
+    ],
+    "input": "a: 4\nb: 3\n",
+    "exitCode": 0,
+    "stdout": "a: 3\nb: 3\n",
+    "stderr": ""
+  },
+  {
+    "args": [
+      "--",
+      "(.a = .b) // 2"
+    ],
+    "input": "a: 4\nb: 3\n",
+    "exitCode": 0,
+    "stdout": "a: 3\nb: 3\n",
+    "stderr": ""
+  },
+  {
+    "args": [
+      "--",
+      ".a += .b // 2"
+    ],
+    "input": "a: 4\nb: 3\n",
+    "exitCode": 0,
+    "stdout": "a: 7\nb: 3\n",
+    "stderr": ""
+  },
+  {
+    "args": [
+      "--",
+      ".a += (.b // 2)"
+    ],
+    "input": "a: 4\nb: 3\n",
+    "exitCode": 0,
+    "stdout": "a: 7\nb: 3\n",
+    "stderr": ""
+  },
+  {
+    "args": [
+      "--",
+      "(.a += .b) // 2"
+    ],
+    "input": "a: 4\nb: 3\n",
+    "exitCode": 0,
+    "stdout": "a: 7\nb: 3\n",
+    "stderr": ""
+  },
+  {
+    "args": [
+      "--",
+      ".a *= .b // 2"
+    ],
+    "input": "a: 4\nb: 3\n",
+    "exitCode": 0,
+    "stdout": "a: 12\nb: 3\n",
+    "stderr": ""
+  },
+  {
+    "args": [
+      "--",
+      ".a -= .b // 2"
+    ],
+    "input": "a: 4\nb: 3\n",
+    "exitCode": 0,
+    "stdout": "a: 1\nb: 3\n",
+    "stderr": ""
+  },
+  {
+    "args": [
+      "--",
+      ".a |= . // (2, 3)"
+    ],
+    "input": "a: 4\nb: 3\n",
+    "exitCode": 0,
+    "stdout": "a: 4\nb: 3\n",
+    "stderr": ""
+  },
+  {
+    "args": [
+      "--",
+      ".a |= (. // 2) | .a"
+    ],
+    "input": "a: 4\nb: 3\n",
+    "exitCode": 0,
+    "stdout": "4\n",
+    "stderr": ""
+  },
+  {
+    "args": [
+      "--",
+      ".a = .b // 2 | .a"
+    ],
+    "input": "a: 4\nb: 3\n",
+    "exitCode": 0,
+    "stdout": "3\n",
+    "stderr": ""
+  },
+  {
+    "args": [
+      "--",
+      "[.a |= . // 2]"
+    ],
+    "input": "a: 4\nb: 3\n",
+    "exitCode": 0,
+    "stdout": "- a: 4\n  b: 3\n",
+    "stderr": ""
+  },
+  {
+    "args": [
+      "--",
+      "{\"value\": (.a |= . // 2)}"
+    ],
+    "input": "a: 4\nb: 3\n",
+    "exitCode": 0,
+    "stdout": "value:\n  a: 4\n  b: 3\n",
+    "stderr": ""
+  },
+  {
+    "args": [
+      "--",
+      ".a = .b // 2 | .b = 3"
+    ],
+    "input": "a: 4\nb: 3\n",
+    "exitCode": 0,
+    "stdout": "a: 3\nb: 3\n",
+    "stderr": ""
+  },
+  {
+    "args": [
+      "--",
+      ".a |= . // 2, .b"
+    ],
+    "input": "a: 4\nb: 3\n",
+    "exitCode": 0,
+    "stdout": "a: 4\nb: 3\n3\n",
+    "stderr": ""
+  }
+]

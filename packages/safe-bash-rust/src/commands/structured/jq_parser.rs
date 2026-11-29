@@ -200,12 +200,17 @@ impl<'a> Lexer<'a> {
     }
 }
 
-fn precedence(op: &str) -> Option<u8> {
+fn precedence(op: &str, yq: bool) -> Option<u8> {
     Some(match op {
         "|" => 1,
         "," => 2,
-        "//" => 3,
-        "=" | "|=" | "+=" | "-=" | "*=" | "/=" | "%=" | "//=" => 4,
+        // Mike yq binds fallback inside assignments; jq binds it outside.
+        "//" => {
+            if yq { 4 } else { 3 }
+        }
+        "=" | "|=" | "+=" | "-=" | "*=" | "/=" | "%=" | "//=" => {
+            if yq { 3 } else { 4 }
+        }
         "or" => 5,
         "and" => 6,
         "==" | "!=" => 7,
@@ -585,7 +590,7 @@ pub(super) enum Binary<'a> {
     LiteralChain { left: &'a str, suffix: &'a str },
 }
 
-pub(super) fn binary(source: &str) -> Option<Binary<'_>> {
+pub(super) fn binary(source: &str, yq: bool) -> Option<Binary<'_>> {
     let mut lexer = Lexer::new(source);
     let mut lowest = u8::MAX;
     let mut root: Option<Token<'_>> = None;
@@ -627,9 +632,9 @@ pub(super) fn binary(source: &str) -> Option<Binary<'_>> {
             && conditions == 0
             && !property
             && can_end
-            && let Some(prec) = precedence(t.text)
+            && let Some(prec) = precedence(t.text, yq)
         {
-            if prec < lowest || (prec == lowest && prec != 4) {
+            if prec < lowest || (prec == lowest && prec != if yq { 3 } else { 4 }) {
                 if let Some(prev) = root
                     && prec == lowest
                     && prec >= 9
@@ -1078,7 +1083,7 @@ impl<'a> Parser<'a, '_> {
                 self.variables.truncate(mark);
                 continue;
             }
-            let Some(prec) = precedence(self.current.text) else {
+            let Some(prec) = precedence(self.current.text, false) else {
                 break;
             };
             if stop_comma && self.current.text == "," {

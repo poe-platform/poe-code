@@ -623,7 +623,7 @@ fn evaluate(
         }
         return Ok(ControlFlow::Continue(()));
     }
-    if let Some(jq_parser::Binary::Pair(left, op, right)) = jq_parser::binary(expression)
+    if let Some(jq_parser::Binary::Pair(left, op, right)) = jq_parser::binary(expression, true)
         && matches!(
             op,
             "+" | "-"
@@ -925,7 +925,7 @@ fn evaluate(
             }
         }
     }
-    if jq_parser::binary(expression).is_none()
+    if jq_parser::binary(expression, true).is_none()
         && let Some(operand) = expression.strip_suffix('?')
     {
         let mut downstream = None;
@@ -955,7 +955,7 @@ fn evaluate(
         };
     }
     if expression.starts_with(['.', '$', '(', '[', '{'])
-        && jq_parser::binary(expression).is_none()
+        && jq_parser::binary(expression, true).is_none()
         && let Some((base, operator)) = jq_parser::subscript(expression)?
     {
         use jq_parser::Subscript;

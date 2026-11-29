@@ -58,7 +58,7 @@ pub(super) fn visit_jq(expr: &str, input: &JVal, vars: &JqScope<'_>, emit: &mut 
     // their consumer calls a user function recursively.
     if vars.yq.is_none()
         && s.starts_with('.')
-        && let Some(super::jq_parser::Binary::Pair(left, op, right)) = super::jq_parser::binary(s)
+        && let Some(super::jq_parser::Binary::Pair(left, op, right)) = super::jq_parser::binary(s, false)
         && left.trim() == "."
         && matches!(
             op,
@@ -232,7 +232,7 @@ fn visit_filter(s: &str, input: &JVal, vars: &JqScope<'_>, emit: &mut Emit<'_>) 
         let mut remaining = crate::ShellLimits::default().max_loop_iterations;
         return object(&fields, Vec::new(), input, vars, 0, &mut remaining, emit);
     }
-    if let Some(binary) = super::jq_parser::binary(s) {
+    if let Some(binary) = super::jq_parser::binary(s, vars.yq.is_some()) {
         use super::jq_parser::Binary;
         let (left, op, right) = match binary {
             Binary::Pair(left, op, right) => (left, op, right),

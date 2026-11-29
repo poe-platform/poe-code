@@ -4,7 +4,7 @@ import { csvFormat } from "@poe-code/spreadsheet-format-csv";
 import { odsFormat } from "@poe-code/spreadsheet-format-ods";
 import { xlsxFormat } from "@poe-code/spreadsheet-format-xlsx";
 
-export function starCalcCsvOptions(filterOptions?: string): { separator: string; quote: string; quoteAll: boolean; saveAsShown: boolean; charset: string; sheet: number } {
+export function starCalcCsvOptions(filterOptions?: string): { separator: string; quote: string; quoteAll: boolean; exportFormulas: boolean; saveAsShown: boolean; charset: string; sheet: number } {
   const parts = filterOptions?.split(",") ?? [];
   const separator = Number.parseInt(parts[0] ?? "44", 10);
   const quote = Number.parseInt(parts[1] ?? "34", 10);
@@ -14,7 +14,8 @@ export function starCalcCsvOptions(filterOptions?: string): { separator: string;
     quoteAll: parts[6] === "true",
     saveAsShown: !!filterOptions && parts[8] !== "false",
     sheet: Number.isSafeInteger(Number(parts[11])) && Number(parts[11]) >= -1 ? Number(parts[11]) : 0,
-    charset: parts[2] || "76"
+    charset: parts[2] || "76",
+    exportFormulas: parts[9] === "true"
   };
 }
 

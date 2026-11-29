@@ -20,13 +20,13 @@ import type { RetainedSofficeContext, SofficeSnapshot } from "./retained-input.j
 export async function retainSpreadsheetConversion(storage: PagedStorage, source: SofficeSnapshot, context: RetainedSofficeContext,
   format: string, title: string, filter?: string, input: "xlsx" | "csv" | "text" | "markdown" = "xlsx"): Promise<SofficeSnapshot> {
   const { signal } = context, blocks = new RetainedOfficeBlocks(storage, signal);
-  const { separator, quote, quoteAll, charset, saveAsShown } = starCalcCsvOptions(filter);
+  const { separator, quote, quoteAll, charset, saveAsShown, exportFormulas } = starCalcCsvOptions(filter);
   const sheetName = input === "csv" || input === "text" ? title : "Sheet1";
   let hasFormulas = false;
   const sheetNames = input === "xlsx" && (format === "html" || format === "pdf") ? [] as string[] : undefined;
   if (input === "text" || input === "markdown") await retainTextTable(storage, source, blocks, signal, input === "markdown");
   else if (input === "csv") hasFormulas = await retainCsv(storage, source, blocks, signal);
-  else await retainXlsxText(storage, source, context, blocks, format === "csv" ? saveAsShown || "standard" : format === "html" || format === "pdf", sheetNames);
+  else await retainXlsxText(storage, source, context, blocks, format === "csv" ? saveAsShown || "standard" : format === "html" || format === "pdf", format === "csv" && exportFormulas, sheetNames);
   const snapshot = blocks.snapshot();
   let table = (await blocks.table(snapshot, 0))!;
   const escapeXml = (value: string) => value.replaceAll("&", "&amp;").replaceAll("<", "&lt;").replaceAll(">", "&gt;");

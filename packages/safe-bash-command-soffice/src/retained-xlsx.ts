@@ -46,7 +46,7 @@ class Cursor {
 }
 
 /** XLSX cat keeps shared strings, cells and output spans in caller-owned storage. */
-export async function retainXlsxText(storage: PagedStorage, source: SofficeSnapshot, context: RetainedSofficeContext, document?: RetainedOfficeBlocks, displayFormats: boolean | "standard" = false, sheetNames?: string[]): Promise<SofficeSnapshot> {
+export async function retainXlsxText(storage: PagedStorage, source: SofficeSnapshot, context: RetainedSofficeContext, document?: RetainedOfficeBlocks, displayFormats: boolean | "standard" = false, exportFormulas = false, sheetNames?: string[]): Promise<SofficeSnapshot> {
   const { signal } = context, codec = createZipCodec(), limits = resolveOfficeResources({ archiveLimits: { chunkSize: 16384 } }).archiveLimits;
   let shared: SofficeSnapshot | undefined, sheet: SofficeSnapshot | undefined, fallback: SofficeSnapshot | undefined, fallbackName: string | undefined;
   let stylesXml: SofficeSnapshot | undefined, workbookXml: SofficeSnapshot | undefined, relationshipsXml: SofficeSnapshot | undefined;
@@ -169,6 +169,7 @@ export async function retainXlsxText(storage: PagedStorage, source: SofficeSnaps
     if (index) await document?.addPageBreak();
     sheetNames?.push(selected.name);
     document?.beginTable();
+    const equals = exportFormulas ? { position: await storage.append(Uint8Array.of(61)), size: 1 } : undefined;
     let rows = 0;
     await parse(selected.source, async cursor => {
       for (;;) {
@@ -201,17 +202,23 @@ export async function retainXlsxText(storage: PagedStorage, source: SofficeSnaps
             if (local === "t" && !typed && range.length) { type = await cursor.name(range); typed = true; }
             else if (local?.toLowerCase() === "r" && column === undefined) column = await columnIndex(cursor.xml, range);
           });
-          let value: SofficeSnapshot | undefined, inline: SofficeSnapshot | undefined;
+          let value: SofficeSnapshot | undefined, inline: SofficeSnapshot | undefined, formula: SofficeSnapshot | undefined;
           if (start !== undefined) for (;;) {
             const next = await cursor.tokens.next(); if (next.done) break;
             const name = await cursor.name(next.value.range);
             if (next.value.kind === "end-name" && name === "c") break;
             if (next.value.kind === "start-name" && name === "v" && !value) value = await cursor.field("v", next.value.range);
             else if (next.value.kind === "start-name" && name === "t" && !inline) inline = await cursor.field("t");
+            else if (exportFormulas && next.value.kind === "start-name" && name === "f") formula = await cursor.field("f");
           }
           while (column !== undefined && columns < column) { if (columns++) await output.add(tab); await document?.cell(empty); signal.throwIfAborted(); }
           if (columns++) await output.add(tab);
-          if (type === "inlineStr") value = inline;
+          if (formula?.size && equals) {
+            const spans = new RetainedSpans(storage, signal);
+            await spans.add(equals); await spans.add(formula);
+            value = await spans.finish();
+            type = "str";
+          } else if (type === "inlineStr") value = inline;
           else if (type === "s" && value) {
             const index = await sharedIndex(storage, value, signal);
             value = Number.isSafeInteger(index) && index >= 0 && index < stringCount ? { position: Number(await strings.get(BigInt(index * 2))), size: Number(await strings.get(BigInt(index * 2 + 1))) } : undefined;

@@ -191,7 +191,7 @@ function parseDocxBlocks(zipBytes: Uint8Array, pdf: boolean): { blocks: DocBlock
   return { blocks, width, height };
 }
 
-function parseXlsxRows(zipBytes: Uint8Array, displayFormats: boolean | "standard" = false, sheetPath?: string, entries = readZipArchiveEntries(zipBytes)): string[][] {
+function parseXlsxRows(zipBytes: Uint8Array, displayFormats: boolean | "standard" = false, exportFormulas = false, sheetPath?: string, entries = readZipArchiveEntries(zipBytes)): string[][] {
   const formats = new Map<number, string>();
   const styles: number[] = [];
   let date1904 = false;
@@ -245,6 +245,8 @@ function parseXlsxRows(zipBytes: Uint8Array, displayFormats: boolean | "standard
       if (!Number.isSafeInteger(column)) throw new RangeError("Column index exceeds safe storage addressing");
       while (rowCells.length < column - 1) rowCells.push("");
       if (!cell.children.length) { rowCells.push(""); continue; }
+      const formula = exportFormulas ? cell.children.find(node => node.localName === "f")?.text : undefined;
+      if (formula) { rowCells.push("=" + formula); continue; }
       const type = cell.attributes.find(attr => attr.localName === "t")?.value ?? "n";
       const raw = cell.children.find(node => node.localName === "v" && !node.attributes.length)?.text ?? "";
       if (type === "inlineStr") rowCells.push(cell.children.find(node => node.localName === "is")?.children.find(node => node.localName === "t")?.text ?? "");
@@ -1105,7 +1107,7 @@ function* runSofficeSteps(
         let html = `<!DOCTYPE html>\n<html><head><meta charset="utf-8"><title>${escapeHtmlText(stem)}</title></head><body>\n`;
         if (targetExt === "html") html += [...xlsxHtmlIndex(sheets.map(sheet => sheet.name))].join("");
         for (const [index, sheet] of sheets.entries()) {
-          const rows = parseXlsxRows(inputBytes, true, sheet.path, entries);
+          const rows = parseXlsxRows(inputBytes, true, false, sheet.path, entries);
           if (targetExt === "pdf") {
             if (index) blocks.push({ kind: "pageBreak" });
             blocks.push({ kind: "table", rows });
@@ -1119,7 +1121,7 @@ function* runSofficeSteps(
       } else if (lowerIn.endsWith(".xlsx") || lowerIn.endsWith(".csv")) {
         const numericCells = targetExt === "xlsx" && lowerIn.endsWith(".csv") ? new Set<string>() : undefined;
         const rows = lowerIn.endsWith(".xlsx")
-          ? parseXlsxRows(inputBytes, targetExt === "csv" ? starCalcCsvOptions(filterOpts).saveAsShown || "standard" : targetExt === "html" || targetExt === "pdf")
+          ? parseXlsxRows(inputBytes, targetExt === "csv" ? starCalcCsvOptions(filterOpts).saveAsShown || "standard" : targetExt === "html" || targetExt === "pdf", targetExt === "csv" && starCalcCsvOptions(filterOpts).exportFormulas)
           : parseDelimitedRows(new TextDecoder().decode(inputBytes), ",", numericCells);
         if (targetExt === "csv") {
           if (lowerIn.endsWith(".xlsx")) {

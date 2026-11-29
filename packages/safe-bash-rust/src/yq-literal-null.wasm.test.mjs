@@ -35,6 +35,17 @@ for (const runtime of ["TypeScript", "Rust"]) test(`${runtime} yq emits explicit
       assert.equal((await shell.exec("cat /spelling.yml")).stdout, "a: null\nb: null\nc:\n");
     }
     assert.equal((await shell.exec("cat /data.yaml")).stdout, "a: null\nb: null\nc:\n");
+    for (const input of ["-\n", "a:\n  -\n  - null\n", '- "- "\n-\n']) {
+      const result = await shell.exec("yq .", {stdin: input});
+      assert.deepEqual([result.exitCode, result.stdout, result.stderr], [0, input, ""]);
+    }
+    assert.equal((await shell.exec("printf 'a:\\n  -\\n  - null\\n' > /data.yaml")).exitCode, 0);
+    for (const command of ["yq -s '\"empty\"' . /data.yaml", "yq -i . /data.yaml"]) {
+      const result = await shell.exec(command);
+      assert.deepEqual([result.exitCode, result.stdout, result.stderr], [0, "", ""]);
+      assert.equal((await shell.exec("cat /empty.yml")).stdout, "a:\n  -\n  - null\n");
+    }
+    assert.equal((await shell.exec("cat /data.yaml")).stdout, "a:\n  -\n  - null\n");
     if (runtime === "Rust") assert.equal(shell._companion, null);
   } finally {await shell.dispose();}
 });

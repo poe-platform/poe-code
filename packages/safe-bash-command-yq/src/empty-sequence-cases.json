@@ -1,0 +1,303 @@
+[
+  {
+    "args": [
+      "--",
+      "."
+    ],
+    "input": "-\n",
+    "stdout": "-\n",
+    "stderr": "",
+    "exitCode": 0
+  },
+  {
+    "args": [
+      "--unwrapScalar=false",
+      "--",
+      "."
+    ],
+    "input": "-\n",
+    "stdout": "-\n",
+    "stderr": "",
+    "exitCode": 0
+  },
+  {
+    "args": [
+      "-I4",
+      "--",
+      "."
+    ],
+    "input": "-\n",
+    "stdout": "-\n",
+    "stderr": "",
+    "exitCode": 0
+  },
+  {
+    "args": [
+      "-c",
+      "--",
+      "."
+    ],
+    "input": "-\n",
+    "stdout": "-\n",
+    "stderr": "",
+    "exitCode": 0
+  },
+  {
+    "args": [
+      "--",
+      "."
+    ],
+    "input": "-\n- null\n- ~\n",
+    "stdout": "-\n- null\n- ~\n",
+    "stderr": "",
+    "exitCode": 0
+  },
+  {
+    "args": [
+      "--unwrapScalar=false",
+      "--",
+      "."
+    ],
+    "input": "-\n- null\n- ~\n",
+    "stdout": "-\n- null\n- ~\n",
+    "stderr": "",
+    "exitCode": 0
+  },
+  {
+    "args": [
+      "-I4",
+      "--",
+      "."
+    ],
+    "input": "-\n- null\n- ~\n",
+    "stdout": "-\n- null\n- ~\n",
+    "stderr": "",
+    "exitCode": 0
+  },
+  {
+    "args": [
+      "-c",
+      "--",
+      "."
+    ],
+    "input": "-\n- null\n- ~\n",
+    "stdout": "-\n- null\n- ~\n",
+    "stderr": "",
+    "exitCode": 0
+  },
+  {
+    "args": [
+      "--",
+      "."
+    ],
+    "input": "a:\n  -\n  - null\n",
+    "stdout": "a:\n  -\n  - null\n",
+    "stderr": "",
+    "exitCode": 0
+  },
+  {
+    "args": [
+      "--unwrapScalar=false",
+      "--",
+      "."
+    ],
+    "input": "a:\n  -\n  - null\n",
+    "stdout": "a:\n  -\n  - null\n",
+    "stderr": "",
+    "exitCode": 0
+  },
+  {
+    "args": [
+      "-I4",
+      "--",
+      "."
+    ],
+    "input": "a:\n  -\n  - null\n",
+    "stdout": "a:\n    -\n    - null\n",
+    "stderr": "",
+    "exitCode": 0
+  },
+  {
+    "args": [
+      "-c",
+      "--",
+      "."
+    ],
+    "input": "a:\n  -\n  - null\n",
+    "stdout": "a:\n-\n- null\n",
+    "stderr": "",
+    "exitCode": 0
+  },
+  {
+    "args": [
+      "--",
+      "."
+    ],
+    "input": "- |\n  keep  \n  - \n-\n",
+    "stdout": "- |\n  keep  \n  - \n-\n",
+    "stderr": "",
+    "exitCode": 0
+  },
+  {
+    "args": [
+      "--unwrapScalar=false",
+      "--",
+      "."
+    ],
+    "input": "- |\n  keep  \n  - \n-\n",
+    "stdout": "- |\n  keep  \n  - \n-\n",
+    "stderr": "",
+    "exitCode": 0
+  },
+  {
+    "args": [
+      "-I4",
+      "--",
+      "."
+    ],
+    "input": "- |\n  keep  \n  - \n-\n",
+    "stdout": "- |\n  keep  \n  - \n-\n",
+    "stderr": "",
+    "exitCode": 0
+  },
+  {
+    "args": [
+      "-c",
+      "--",
+      "."
+    ],
+    "input": "- |\n  keep  \n  - \n-\n",
+    "stdout": "- |\n  keep  \n  - \n-\n",
+    "stderr": "",
+    "exitCode": 0
+  },
+  {
+    "args": [
+      "--",
+      "."
+    ],
+    "input": "- \"- \"\n-\n",
+    "stdout": "- \"- \"\n-\n",
+    "stderr": "",
+    "exitCode": 0
+  },
+  {
+    "args": [
+      "--unwrapScalar=false",
+      "--",
+      "."
+    ],
+    "input": "- \"- \"\n-\n",
+    "stdout": "- \"- \"\n-\n",
+    "stderr": "",
+    "exitCode": 0
+  },
+  {
+    "args": [
+      "-I4",
+      "--",
+      "."
+    ],
+    "input": "- \"- \"\n-\n",
+    "stdout": "- \"- \"\n-\n",
+    "stderr": "",
+    "exitCode": 0
+  },
+  {
+    "args": [
+      "-c",
+      "--",
+      "."
+    ],
+    "input": "- \"- \"\n-\n",
+    "stdout": "- \"- \"\n-\n",
+    "stderr": "",
+    "exitCode": 0
+  },
+  {
+    "args": [
+      "--",
+      "."
+    ],
+    "input": "-\n-\n",
+    "stdout": "-\n-\n",
+    "stderr": "",
+    "exitCode": 0
+  },
+  {
+    "args": [
+      "--unwrapScalar=false",
+      "--",
+      "."
+    ],
+    "input": "-\n-\n",
+    "stdout": "-\n-\n",
+    "stderr": "",
+    "exitCode": 0
+  },
+  {
+    "args": [
+      "-I4",
+      "--",
+      "."
+    ],
+    "input": "-\n-\n",
+    "stdout": "-\n-\n",
+    "stderr": "",
+    "exitCode": 0
+  },
+  {
+    "args": [
+      "-c",
+      "--",
+      "."
+    ],
+    "input": "-\n-\n",
+    "stdout": "-\n-\n",
+    "stderr": "",
+    "exitCode": 0
+  },
+  {
+    "args": [
+      "--",
+      "."
+    ],
+    "input": "a:\n  -\nb:\n  -\n",
+    "stdout": "a:\n  -\nb:\n  -\n",
+    "stderr": "",
+    "exitCode": 0
+  },
+  {
+    "args": [
+      "--unwrapScalar=false",
+      "--",
+      "."
+    ],
+    "input": "a:\n  -\nb:\n  -\n",
+    "stdout": "a:\n  -\nb:\n  -\n",
+    "stderr": "",
+    "exitCode": 0
+  },
+  {
+    "args": [
+      "-I4",
+      "--",
+      "."
+    ],
+    "input": "a:\n  -\nb:\n  -\n",
+    "stdout": "a:\n    -\nb:\n    -\n",
+    "stderr": "",
+    "exitCode": 0
+  },
+  {
+    "args": [
+      "-c",
+      "--",
+      "."
+    ],
+    "input": "a:\n  -\nb:\n  -\n",
+    "stdout": "a:\n-\nb:\n-\n",
+    "stderr": "",
+    "exitCode": 0
+  }
+]

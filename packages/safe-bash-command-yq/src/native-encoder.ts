@@ -213,7 +213,18 @@ export async function encodeNative(candidate: Candidate, options: EncodeOptions,
       };
       for (const pair of node.items) { if (yaml.isNode(pair.key)) formatting.push(pair.key); if (yaml.isNode(pair.value)) formatting.push(pair.value); }
     }
-    else if (yaml.isSeq(node)) for (const child of node.items) if (yaml.isNode(child)) formatting.push(child);
+    else if (yaml.isSeq(node)) {
+      const stringify = node.toString.bind(node);
+      node.toString = (context, onComment, onChompKeep) => {
+        const text = stringify(context, onComment, onChompKeep);
+        if (!context || (context.inFlow ?? node.flow)) return text;
+        // Only the dash at this sequence's indentation can be an empty entry.
+        // Block scalar content has deeper indentation and retains its spaces.
+        return text.split("\n").map((line, index) =>
+          line === `${index === 0 ? "" : context.indent}- ` ? line.slice(0, -1) : line).join("\n");
+      };
+      for (const child of node.items) if (yaml.isNode(child)) formatting.push(child);
+    }
   }
   if (candidate.node === candidate.document.doc.contents) {
     if (options.preserveDocumentStart && doc.directives) doc.directives.docStart = candidate.document.doc.directives?.docStart ?? null;

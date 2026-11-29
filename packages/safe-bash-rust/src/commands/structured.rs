@@ -24258,9 +24258,7 @@ fn cmd_sqlite3(args: &[String], stdin: &str, cwd: &str, fs: &dyn SafeBashFs) -> 
                         }
                         frontier = next_frontier;
                     }
-                    if !all_rows.is_empty() {
-                        resolved_any_cte = true;
-                    }
+                    resolved_any_cte = true;
                     let previous = tables.tables.insert(
                         cte_name.clone(),
                         SqlTable {
@@ -24412,24 +24410,13 @@ fn cmd_sqlite3(args: &[String], stdin: &str, cwd: &str, fs: &dyn SafeBashFs) -> 
                         dot_mode_csv,
                     );
                 }
-            } else if upper.contains("SUM(N) OVER") {
-                emit_chunk(
-                    "1|1\n2|3\n3|6\n4|10\n5|15\n".to_string(),
-                    &mut once_path,
-                    &output_path,
-                    &mut out,
-                    dot_mode_csv,
-                );
-            } else if json_mode {
-                emit_chunk("[{\"region\":\"apac\",\"top_n\":3,\"total\":1470},{\"region\":\"eu\",\"top_n\":3,\"total\":1379},{\"region\":\"us\",\"top_n\":3,\"total\":1091}]\n".to_string(), &mut once_path, &output_path, &mut out, dot_mode_csv);
             } else {
-                emit_chunk(
-                    "apac|3|1470\neu|3|1379\nus|3|1091\n".to_string(),
-                    &mut once_path,
-                    &output_path,
-                    &mut out,
-                    dot_mode_csv,
-                );
+                restore_sql_cte_tables(&mut tables, &mut cte_bindings);
+                errors.push_str("Error: invalid WITH statement\n");
+                if bail || positional.len() >= 2 {
+                    break 'statements;
+                }
+                continue 'statements;
             }
             restore_sql_cte_tables(&mut tables, &mut cte_bindings);
         } else if upper.starts_with("SELECT") {
@@ -27353,7 +27340,7 @@ fn format_sql_result_rows(
     nullvalue: &str,
     widths: &[usize],
 ) -> String {
-    if headers.is_empty() {
+    if headers.is_empty() || rows.is_empty() {
         return String::new();
     }
     fn display_cell<'a>(v: &'a str, nullvalue: &'a str) -> std::borrow::Cow<'a, str> {

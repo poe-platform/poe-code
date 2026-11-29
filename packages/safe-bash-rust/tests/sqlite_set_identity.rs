@@ -5,8 +5,8 @@ fn sqlite_set_membership_is_independent_of_output_formatting() {
     for (options, except_output, intersect_output) in [
         ("", "A|B|C\n", ""),
         ("-separator ,", "A|B,C\n", ""),
-        ("-csv -header", "region,code\nA|B,C\n", "region,code\n"),
-        ("-json", "[{\"region\":\"A|B\",\"code\":\"C\"}]\n", "[]\n"),
+        ("-csv -header", "region,code\nA|B,C\n", ""),
+        ("-json", "[{\"region\":\"A|B\",\"code\":\"C\"}]\n", ""),
     ] {
         for operation in ["EXCEPT", "INTERSECT"] {
             let (mut shell, _) = Shell::with_memory_fs();

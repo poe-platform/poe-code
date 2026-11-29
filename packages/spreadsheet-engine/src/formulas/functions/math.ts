@@ -303,7 +303,7 @@ export const mathSpecialForms: Readonly<Record<string, SpecialForm>> = {
   }) satisfies SpecialForm])),
   ...Object.fromEntries(["SUMPRODUCT", "ODF.SUMPRODUCT"].map(name => [name, ((nodes, host) => {
     if (!nodes.length) return error("#VALUE!");
-    const matrices = nodes.map(node => host.matrix(host.evaluate(node, true)));
+    const matrices = nodes.map(node => host.matrix(host.evaluate(node, true, true)));
     const height = matrices[0]!.rows.length, width = matrices[0]!.rows[0]?.length ?? 0;
     if (matrices.some(m => m.rows.length !== height || m.rows.some(row => row.length !== width))) return error("#VALUE!");
     const terms: number[] = [];

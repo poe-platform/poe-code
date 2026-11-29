@@ -271,7 +271,12 @@ export const specialNumericFunctions: Readonly<Record<string, FunctionImplementa
     const upper = numberArg(args, 1, host);
     return numericResult(2 * normalInterval(lower * Math.SQRT2, upper * Math.SQRT2, host));
   },
-  ...Object.fromEntries(["BESSELJ", "BESSELI", "BESSELK", "BESSELY"].map(name => [name, ((args, host) => {
-    return numericResult(bessel(name, numberArg(args, 0, host), numberArg(args, 1, host), host));
+  ...Object.fromEntries(["BESSELJ", "BESSELI", "BESSELK", "BESSELY"].flatMap(name => [name, `EXCEL.${name}`]).map(name => [name, ((args, host) => {
+    const x = numberArg(args, 0, host), order = numberArg(args, 1, host);
+    if (name.startsWith("EXCEL.")) {
+      if (order < 0) return numericResult(NaN);
+      return numericResult(bessel(name.slice(6), x, Math.trunc(order), host));
+    }
+    return numericResult(bessel(name, x, order, host));
   }) satisfies FunctionImplementation]))
 };

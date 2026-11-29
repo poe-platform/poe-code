@@ -7641,7 +7641,7 @@ function* applyMagickDrawingSteps(im: RgbaImage, drawSpec: string, state: Magick
         else if (step.kind === "floodfill") im = yield* applyMagickFloodfillSteps(im, `+${step.x}+${step.y}`, step.fillToBorder ? { ...state.borderColor, a: undefined } : undefined, step.color, state.alphaFuzz, signal, step.alphaOnly, !step.alphaOnly && state.channelExplicit ? [state.channels.r, state.channels.g, state.channels.b, state.channels.a] : undefined, step.fillToBorder);
         else if (step.kind === "svg") {
             const fillTile = typeof step.tile === "string" ? patterns.get(step.tile) : step.tile ? tile : undefined;
-            const overlay = decodeImage(new TextEncoder().encode(step.svg), { density: state.density });
+            const overlay = decodeImage(new TextEncoder().encode(step.svg), { density: 72 });
             im = yield* applyMagickRasterSteps(im, drawOverlayPixelSteps(im, overlay, fillTile, state.tileOffset), signal, { ...im, hasAlpha: true }, fillTile ? [im, overlay, fillTile] : [im, overlay]);
             detachRgbaBuffer(overlay.data);
         }
@@ -7715,7 +7715,7 @@ async function applyStoredMagickDrawing(image: StoredRgbaImage, drawing: string,
         else if (step.kind === "floodfill") image = await floodfillStoredImage(image, backend.storage, step.x, step.y, step.fillToBorder ? { ...settings.borderColor, a: undefined } : undefined, step.color, settings.alphaFuzz, signal, step.alphaOnly, !step.alphaOnly && settings.channelExplicit ? [settings.channels.r, settings.channels.g, settings.channels.b, settings.channels.a] : undefined, step.fillToBorder);
         else if (step.kind === "svg") {
             const fillTile = typeof step.tile === "string" ? patterns.get(step.tile) : step.tile ? tile : undefined;
-            const overlay = await decodeStoredMagickSvg(step.svg, settings.density, backend, signal);
+            const overlay = await decodeStoredMagickSvg(step.svg, 72, backend, signal);
             image = await transformStoredMagickRaster(image, backend, drawOverlayPixelSteps(image, overlay, fillTile, settings.tileOffset), signal, { ...image, hasAlpha: true }, fillTile ? [image, overlay, fillTile] : [image, overlay]);
         }
         if (clip) image = await transformStoredMagickRaster(image, backend, writeMaskPixelSteps(image, clip, !!(image.storedData16 || original.storedData16)), signal, image, [image, original, clip]);
@@ -8128,7 +8128,7 @@ function* magickDrawSteps(img: Pick<RgbaImage, "width" | "height">, drawCmd: str
             const x = num();
             const y = num();
             const txt = tokens[i++] ?? "";
-            svgElements.push(`<text x="${x}" y="${y}" font-size="${state.pointsize}" fill="${paintFill}" stroke="${paintStroke}" stroke-width="${strokeWidth}">${escapeXml(txt)}</text>`);
+            svgElements.push(`<text x="${x}" y="${y}" font-size="${state.pointsize * (state.density || 72) / 72}" fill="${paintFill}" stroke="${paintStroke}" stroke-width="${strokeWidth}">${escapeXml(txt)}</text>`);
         }
         else if (cmd === "polygon" || cmd === "polyline") {
             const pts: Array<{ x: number; y: number }> = [];
@@ -8225,25 +8225,24 @@ function* annotatePixelSteps(img: Pick<RgbaImage, "width" | "height">, offsetStr
     const determinant = a * d - b * c;
     if (!Number.isFinite(determinant) || Math.abs(determinant) < 1e-12) return;
     const g = parseMagickGeometry(offsetStart < 0 ? "" : geometry.slice(offsetStart));
-    const fontSize = state.pointsize;
+    const scale = (state.density || 72) / 72;
+    const fontSize = state.pointsize * scale;
     const estW = Math.max(8, Math.ceil(text.length * fontSize * 0.6));
     const estH = Math.max(8, Math.ceil(fontSize));
     const offset = gravityAdjustBox(img.width, img.height, estW, estH + (state.undercolor?.a ? Math.ceil(fontSize / 4) + 1 : 0), g.x, g.y, state.gravity);
     const x = offset.x;
     const y = state.gravity === undefined ? offset.y : offset.y + estH;
-    const scale = (state.density || 72) / 72;
-    const effFontSize = fontSize * scale;
-    const glyphH = Math.max(1, Math.round(effFontSize * 0.76));
+    const glyphH = Math.max(1, Math.round(fontSize * 0.76));
     const glyphW = Math.max(1, Math.round(glyphH * (5 / 7)));
     const advanceX = Math.max(glyphW + 1, Math.round(glyphW * 1.2));
-    const baseTopY = Math.round(y * scale - glyphH);
-    const startX = x * scale;
+    const baseTopY = Math.round(y - glyphH);
+    const startX = x;
     const edges: [number, number, number, number][] = [];
     const radius = state.strokeWidth * scale / 2;
     const edge = (ax: number, ay: number, bx: number, by: number) => {
         const points: [number, number, number, number] = [
-            startX + a * (ax - startX) + c * (ay - y * scale), y * scale + b * (ax - startX) + d * (ay - y * scale),
-            startX + a * (bx - startX) + c * (by - y * scale), y * scale + b * (bx - startX) + d * (by - y * scale)];
+            startX + a * (ax - startX) + c * (ay - y), y + b * (ax - startX) + d * (ay - y),
+            startX + a * (bx - startX) + c * (by - y), y + b * (bx - startX) + d * (by - y)];
         if (Math.min(points[0], points[2]) - radius >= img.width || Math.max(points[0], points[2]) + radius < 0 ||
             Math.min(points[1], points[3]) - radius >= img.height || Math.max(points[1], points[3]) + radius < 0) return;
         edges.push(points);
@@ -8281,13 +8280,13 @@ function* annotatePixelSteps(img: Pick<RgbaImage, "width" | "height">, offsetStr
             dst[at + 3] = Math.round(combined * 255);
         };
         for (let i = 0; i < count; i++) {
-            const dx = (start + i) % img.width + 0.5 - startX, dy = Math.floor((start + i) / img.width) + 0.5 - y * scale;
+            const dx = (start + i) % img.width + 0.5 - startX, dy = Math.floor((start + i) / img.width) + 0.5 - y;
             const screenX = Math.floor((d * dx - c * dy) / determinant + startX + 1e-9);
-            const screenY = Math.floor((a * dy - b * dx) / determinant + y * scale + 1e-9);
+            const screenY = Math.floor((a * dy - b * dx) / determinant + y + 1e-9);
             if (state.undercolor?.a) {
-                const top = Math.round(y * scale - estH * scale);
+                const top = Math.round(y - estH);
                 if (screenX >= Math.round(startX) && screenX < Math.round(startX) + text.length * advanceX
-                    && screenY >= top && screenY <= Math.round(y * scale + Math.ceil(fontSize * scale / 4)))
+                    && screenY >= top && screenY <= Math.round(y + Math.ceil(fontSize / 4)))
                     paint(i * 4, state.undercolor);
             }
             if (fill.a === 0) continue;

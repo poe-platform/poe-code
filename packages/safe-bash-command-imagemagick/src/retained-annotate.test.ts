@@ -27,7 +27,7 @@ it("preserves annotation pixel vectors", async () => {
         "f14cb946031aae80a6a00e39d6e3717434f84fbe98b341f35672c677a8e5d48a",
         "308fb3ac519b4ccd172e95fa6e29dd23f41a3a5d8d9a272d2eeb2ba4cbae806f",
         "09a0ad1b855cd705811bc36d5d53b7a66d2dd0b7c496b11e282ab5a634c0f25a",
-        "5aac6120a757f2f67d61ba297db71329d99e38212cd0439a8e93e2bee3cd8ac0",
+        "db0bb14b44de9b1af9c7fbe7c7a81513bc4aa9da7e04af1d61a6098de421a444",
         "0e44e7d7d1ea5ef507dcebf396cfdcbe61ff5ba3c9895813768d4a86a338ea74",
         "0e44e7d7d1ea5ef507dcebf396cfdcbe61ff5ba3c9895813768d4a86a338ea74",
         "d92482746105d247d92fbb762c287a8af2f2c3ca2ddfb36b53047d5bbd9991f8",

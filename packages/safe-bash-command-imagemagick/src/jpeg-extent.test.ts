@@ -57,3 +57,31 @@ for (const retained of [false, true]) {
         expect(retained ? await fs.readFile("/out.jpg") : files.get("out.jpg")).toEqual(retained ? await fs.readFile("/original.jpg") : files.get("original.jpg"));
     });
 }
+
+for (const retained of [false, true]) {
+    it.each([
+        ["grid.png", "4KB", 4000, 128, 96],
+        ["grid.png", "8KB", 8000, 128, 96],
+        ["rose.png", "1500", 1500, 70, 46],
+        ["rose.png", "2kb", 2000, 70, 46],
+    ] as const)(`limits a single final JPEG from %s to %s, retained=${retained}`, async (input, extent, limit, width, height) => {
+        const fs = new MemoryFileSystem(), files = new Map([["grid.png", png]]);
+        if (input === "rose.png") {
+            const generated = await runConvertCli(["rose:", "rose.png"], files);
+            expect(generated.exitCode, generated.stderr).toBe(0);
+        }
+        await fs.writeFile(`/${input}`, files.get(input)!);
+        const source = retained ? { filesystem: fs, cwd: "/" } : files;
+        const plain = await runConvertCli([input, "plain.jpg"], source);
+        expect(plain.exitCode, plain.stderr).toBe(0);
+        const limited = await runConvertCli([input, "-define", `jpeg:extent=${extent}`, "limited.jpg"], source);
+        expect(limited.exitCode, limited.stderr).toBe(0);
+        const plainBytes = retained ? await fs.readFile("/plain.jpg") : files.get("plain.jpg")!;
+        const limitedBytes = retained ? await fs.readFile("/limited.jpg") : files.get("limited.jpg")!;
+        expect(limitedBytes.length).toBeLessThanOrEqual(limit);
+        const image = decodeImage(limitedBytes);
+        expect(image).toMatchObject({ width, height });
+        if (plainBytes.length > limit) expect(image.quality).toBeLessThan(decodeImage(plainBytes).quality!);
+        else expect(limitedBytes).toEqual(plainBytes);
+    });
+}

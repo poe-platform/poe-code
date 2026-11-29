@@ -253,7 +253,8 @@ export async function withCompareFiles<T>(input: CompareFileInput, stdinBytes: U
             },
             async publish(image, path, encoding) {
                 const targetWebp = encoding.format === "webp" && encoding.lossless === false && (encoding.webpTargetSize ?? 0) > 0;
-                if (!snapshots.size && !targetWebp && encoding.format !== "mpc" && (!isRawCoder(encoding.format) || path === "-")) return publishImage(image, path, encoding);
+                const targetJpeg = encoding.format === "jpeg" && encoding.jpegExtent !== undefined;
+                if (!snapshots.size && !targetWebp && !targetJpeg && encoding.format !== "mpc" && (!isRawCoder(encoding.format) || path === "-")) return publishImage(image, path, encoding);
                 let bytes: Uint8Array | undefined;
                 if (path === "-") bytes = await publishImage(image, path, encoding);
                 else await stage(image, path, encoding);

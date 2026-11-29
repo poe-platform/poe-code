@@ -5717,7 +5717,12 @@ fn cmd_yq(
                     style_at(idx),
                     yaml_indent,
                 );
-                let _ = fs.write_file(&target_path, doc_str.as_bytes());
+                if let Err(error) = fs
+                    .mkdir_all(&crate::vfs::dirname_posix_path(&target_path))
+                    .and_then(|_| fs.write_command_path(&target_path, doc_str.as_bytes(), false, 0o644))
+                {
+                    return err_out(&format!("Error: {target_path}: {error}\n"), 1);
+                }
             }
         }
         return ok_out("");

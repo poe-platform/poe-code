@@ -1,5 +1,5 @@
 import { IntegerTable, PagedStorage } from "@poe-code/safe-fs/storage";
-import { cosArray, cosDict, cosName, cosNumber, cosString, decodePdfString, dictDelete, dictGet, dictSet, type PdfCosDict, type PdfCosNode, type PdfCosRef } from "../ast.js";
+import { cosArray, cosDict, cosName, cosNull, cosNumber, cosString, decodePdfString, dictDelete, dictGet, dictSet, type PdfCosDict, type PdfCosNode, type PdfCosRef } from "../ast.js";
 import { PdfMutableObjectStore } from "../cos/mutable-object-store.js";
 import { PdfNameIndex } from "../cos/name-index.js";
 import { PdfReferenceSet } from "../cos/reference-set.js";
@@ -69,7 +69,11 @@ export async function editRetainedAttachments(document: PdfRetainedDocument, tar
       if (await removals.get(removalIndex) === undefined) {
         await pairs.set({ objectNumber: ++count, generationNumber: 0, value: cosArray([keyNode, node]) });
         if (keyValue?.kind === "string") { const name = await names.intern(key); if (name.added) await first.set(BigInt(name.index), BigInt(count)); }
-      } else await removals.set(removalIndex, 0n);
+      } else {
+        await removals.set(removalIndex, 0n);
+        // Match qpdf: invalidate the filespec wherever else it is referenced.
+        if (node.kind === "ref") await save(node, cosNull());
+      }
       keyNode = undefined;
     }
     for await (const request of requested.objects()) {

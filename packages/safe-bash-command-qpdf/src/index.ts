@@ -2572,6 +2572,10 @@ function* executeQpdfCli(
           missing.delete(keyStr);
           if (!remSet.has(keyStr)) {
             kept.push(namesArr.items[k]!, namesArr.items[k + 1]!);
+          } else {
+            // Other references (such as catalog AF) must no longer expose the file.
+            const spec = namesArr.items[k + 1]!;
+            if (spec.kind === "ref") workingDoc.cos.setObject(spec.objectNumber, cosNull(), spec.generationNumber);
           }
         }
         if (missing.size) return { exitCode: 2, stdout: "", stderr: `qpdf: attachment ${missing.values().next().value} not found\n` };

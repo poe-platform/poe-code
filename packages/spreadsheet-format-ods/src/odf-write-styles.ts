@@ -96,10 +96,40 @@ export async function createOdfStyles(xml: ReturnType<typeof createOdfXml>, exte
       return { kind, xml: e("number:" + kind + "-style", { "style:name": name, "number:truncate-on-overflow": elapsed ? "false" : undefined }, body) };
     }
     if (kind === "string") return { kind, xml: e("number:text-style", { "style:name": name }, e("number:text-content")) };
+    if (raw.includes("e") || raw.includes("/")) {
+      const pattern = sections[0]!.pattern;
+      const exponent = pattern.toLowerCase().indexOf("e"), slash = pattern.indexOf("/");
+      if (exponent > 0 && slash < 0) {
+        const mantissa = pattern.slice(0, exponent).split("."), sign = pattern[exponent + 1];
+        const digits = pattern.slice(exponent + 2);
+        if (mantissa.length <= 2 && mantissa[0] === "0" &&
+            [...(mantissa[1] ?? "")].every(c => c === "0") &&
+            (sign === "+" || sign === "-") && digits.length && [...digits].every(c => c === "0")) {
+          body = e("number:scientific-number", { "number:decimal-places": mantissa[1]?.length ?? 0,
+            "number:min-integer-digits": 1, "number:min-exponent-digits": digits.length,
+            "number:forced-exponent-sign": sign === "+" ? "true" : "false" });
+        }
+      } else if (slash > 0 && exponent < 0) {
+        const left = pattern.slice(0, slash), denominator = pattern.slice(slash + 1);
+        const boundary = left.lastIndexOf(" "), whole = boundary < 0 ? undefined : left.slice(0, boundary);
+        const numerator = left.slice(boundary + 1);
+        const fixed = denominator.length > 0 && [...denominator].every(c => "0123456789".includes(c)) && Number.isSafeInteger(Number(denominator)) && Number(denominator) > 0;
+        if ((whole === undefined || whole === "#" || whole.length > 0 && [...whole].every(c => c === "0")) &&
+            numerator.length && [...numerator].every(c => c === "?") &&
+            (fixed || denominator.length > 0 && [...denominator].every(c => c === "?"))) {
+          body = e("number:fraction", { "number:min-integer-digits": whole === undefined ? undefined : whole === "#" ? 0 : whole.length,
+            "number:min-numerator-digits": numerator.length,
+            "number:min-denominator-digits": fixed ? undefined : denominator.length,
+            "number:denominator-value": fixed ? Number(denominator) : undefined });
+        }
+      }
+      if (!body) throw new SsconvertError("unsupported-feature", "Unsupported ssconvert feature: ODF numeric format " + format);
+      return { kind, xml: e("number:number-style", { "style:name": name }, body) };
+    }
     const digit = (i: number) => tokens[i] && !tokens[i]!.literal && "0#".includes(tokens[i]!.text);
     const first = tokens.findIndex((t,i) => digit(i)), dot = tokens.findIndex(t => !t.literal && t.text === ".");
     let last = -1; for (let i = 0; i < tokens.length; i++) if (digit(i)) last = i;
-    if (first < 0 || raw.includes("?") || raw.includes("e") || raw.includes("/"))
+    if (first < 0 || raw.includes("?"))
       throw new SsconvertError("unsupported-feature", "Unsupported ssconvert feature: ODF numeric format " + format);
     const decimals = dot < 0 ? 0 : tokens.slice(dot+1,last+1).filter(t => !t.literal && "0#".includes(t.text)).length;
     const min = tokens.slice(first,dot < 0 ? last+1 : dot).filter(t => !t.literal && t.text === "0").length;

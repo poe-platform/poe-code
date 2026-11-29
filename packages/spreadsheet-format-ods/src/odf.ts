@@ -904,7 +904,7 @@ function numberFormat(node: XmlElement, charge: (n?: number) => void): string {
       result += (attr(n, "grouping", numberNs) === "true" ? "#,##" : "") + "0".repeat(minimum) + (digits ? "." + "0".repeat(digits) : "");
       if (n.localName === "scientific-number") {
         const exponentDigits = integer(attr(n, "min-exponent-digits", numberNs), 2);
-        charge(exponentDigits); result += "E+" + "0".repeat(exponentDigits);
+        charge(exponentDigits); result += (attr(n, "forced-exponent-sign", numberNs) === "false" ? "E-" : "E+") + "0".repeat(exponentDigits);
       }
     } else if (n.localName === "fraction") {
       const whole = attr(n, "min-integer-digits", numberNs);

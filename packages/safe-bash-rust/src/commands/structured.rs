@@ -22487,7 +22487,7 @@ fn cmd_sqlite3(args: &[String], stdin: &str, cwd: &str, fs: &dyn SafeBashFs) -> 
         i += 1;
     }
 
-    let db_path = positional
+    let mut db_path = positional
         .first()
         .cloned()
         .unwrap_or_else(|| ":memory:".to_string());
@@ -22497,6 +22497,7 @@ fn cmd_sqlite3(args: &[String], stdin: &str, cwd: &str, fs: &dyn SafeBashFs) -> 
         stdin.to_string()
     };
 
+    let mut db_filename = db_path.clone();
     let mut tables = SqlDatabase::default();
     let mut views: BTreeMap<String, String> = BTreeMap::new();
     let mut indexes: Vec<String> = Vec::new();
@@ -22549,6 +22550,7 @@ fn cmd_sqlite3(args: &[String], stdin: &str, cwd: &str, fs: &dyn SafeBashFs) -> 
     let mut once_path: Option<String> = None;
     let mut output_path: Option<String> = None;
     let mut params: BTreeMap<String, String> = BTreeMap::new();
+    let mut db_load_error = None;
     let mut tx_snapshot = None;
     let mut savepoints = Vec::new();
 
@@ -22646,6 +22648,166 @@ fn cmd_sqlite3(args: &[String], stdin: &str, cwd: &str, fs: &dyn SafeBashFs) -> 
                 requested_exit_code = parse_sqlite_exit_code(argument);
             }
             break;
+        }
+        if dot_command == Some(".open") {
+            let mut filename = None;
+            let mut reset_new = false;
+            let mut readonly = false;
+            let mut if_exists = false;
+            for argument in &dot_parts.as_ref().unwrap()[1..] {
+                let option = argument
+                    .strip_prefix("--")
+                    .or_else(|| argument.strip_prefix('-'));
+                match option {
+                    Some("new") => reset_new = true,
+                    Some("readonly") => readonly = true,
+                    Some("ifexists") => if_exists = true,
+                    Some("normal") => {}
+                    _ if argument.starts_with('-') => {
+                        errors.push_str(&format!("unknown option: {argument}\n"));
+                        if bail {
+                            break 'statements;
+                        }
+                        continue 'statements;
+                    }
+                    _ if filename.is_some() => {
+                        errors.push_str(&format!("extra argument: \"{argument}\"\n"));
+                        if bail {
+                            break 'statements;
+                        }
+                        continue 'statements;
+                    }
+                    _ => filename = Some(argument.clone()),
+                }
+            }
+            // Closing a connection rolls back its outer transaction before saving.
+            if let Some(snapshot) = tx_snapshot
+                .take()
+                .or_else(|| savepoints.first().cloned().map(|(_, snapshot)| snapshot))
+            {
+                (
+                    tables,
+                    views,
+                    indexes,
+                    triggers,
+                    user_version,
+                    application_id,
+                ) = snapshot;
+            }
+            savepoints.clear();
+            if dirty && !readonly_mode && db_path != ":memory:" {
+                if tables.tables.values().any(|table| table.is_fts5) {
+                    return err_out(
+                        "Error: unsupported FTS5 binary persistence; use a SQL dump\n",
+                        1,
+                    );
+                }
+                let bytes = serialize_sql_db(
+                    &tables,
+                    &views,
+                    &indexes,
+                    &triggers,
+                    user_version,
+                    application_id,
+                );
+                if let Err(error) = fs.write_file(&resolve_posix_path(cwd, &db_path), &bytes) {
+                    errors.push_str(&format!(
+                        "Error: unable to write database \"{db_path}\": {error}\n"
+                    ));
+                    break 'statements;
+                }
+            }
+            dirty = false;
+            db_load_error = None;
+            db_filename = filename.unwrap_or_default();
+            db_path = if db_filename.is_empty() {
+                ":memory:".into()
+            } else {
+                db_filename.clone()
+            };
+            readonly_mode = readonly;
+            tables = SqlDatabase::default();
+            views.clear();
+            indexes.clear();
+            triggers.clear();
+            params.clear();
+            user_version = 0;
+            application_id = 0;
+            foreign_keys_enabled = false;
+            defer_foreign_keys = false;
+            recursive_triggers_enabled = false;
+            if db_path != ":memory:" {
+                let full = resolve_posix_path(cwd, &db_path);
+                let bytes = (|| {
+                    if fs.is_dir(&full) {
+                        return Err("unable to open database file".to_string());
+                    }
+                    if reset_new && fs.exists(&full) {
+                        fs.remove(&full, false)?;
+                    }
+                    if !fs.exists(&full) {
+                        let parent = full.rsplit_once('/').map_or("/", |(parent, _)| {
+                            if parent.is_empty() { "/" } else { parent }
+                        });
+                        if readonly || if_exists || !fs.is_dir(parent) {
+                            return Err("unable to open database file".to_string());
+                        }
+                        fs.write_file(&full, &[])?;
+                    }
+                    fs.read_file(&full)
+                })();
+                match bytes {
+                    Ok(bytes) => {
+                        if let Err(error) =
+                            check_sqlite_rollback_journal(&full, fs).and_then(|()| {
+                                deserialize_sql_db(
+                                    &bytes,
+                                    &mut tables,
+                                    &mut views,
+                                    &mut indexes,
+                                    &mut triggers,
+                                    &mut user_version,
+                                    &mut application_id,
+                                )
+                            })
+                        {
+                            db_load_error = Some(error);
+                        }
+                    }
+                    Err(_) => {
+                        import_errors.push_str(&format!("Error: unable to open database \"{db_filename}\": unable to open database file\nNotice: using substitute in-memory database instead of \"{db_filename}\"\n"));
+                        db_path = ":memory:".into();
+                        readonly_mode = false;
+                    }
+                }
+            }
+            continue;
+        }
+        if let Some(error) = db_load_error
+            && (dot_command.is_none()
+                || matches!(
+                    dot_command,
+                    Some(
+                        ".tables"
+                            | ".schema"
+                            | ".fullschema"
+                            | ".indexes"
+                            | ".indices"
+                            | ".dump"
+                            | ".import"
+                            | ".save"
+                            | ".backup"
+                            | ".restore"
+                            | ".parameter"
+                            | ".param"
+                    )
+                ))
+        {
+            errors.push_str(error);
+            if bail || (dot_command.is_none() && positional.len() >= 2) {
+                break;
+            }
+            continue;
         }
         let mutates = if let Some(cmd) = dot_command {
             matches!(cmd, ".import" | ".restore")
@@ -22787,7 +22949,7 @@ fn cmd_sqlite3(args: &[String], stdin: &str, cwd: &str, fs: &dyn SafeBashFs) -> 
                 sep,
                 rsep_disp,
                 widths.iter().map(|width| format!("{width} ")).collect::<String>(),
-                db_path,
+                db_filename,
             );
             emit_chunk(
                 info,

@@ -628,9 +628,11 @@ export function createSqlite3Command(options: Sqlite3CommandsOptions = {}): Comm
       return new SqliteDatabase(limits.maxRows);
     };
 
-    const db: SqliteEngineInstance = await createDbInstance(state.dbPath, state.readonly);
+    let db: SqliteEngineInstance = await createDbInstance(state.dbPath, state.readonly);
+    let dbLoadError: unknown;
 
     const execSingleStmt = async (stmt: string): Promise<QueryResultSet | null> => {
+      if (dbLoadError) throw dbLoadError;
       await yieldTurn(context.signal);
       let sets: QueryResultSet[] = [];
       try {
@@ -891,6 +893,8 @@ export function createSqlite3Command(options: Sqlite3CommandsOptions = {}): Comm
         }
         return;
       }
+
+      if (dbLoadError && [".tables", ".schema", ".fullschema", ".indexes", ".indices", ".dump", ".import", ".save", ".backup", ".restore", ".parameter", ".param"].includes(cmd)) throw dbLoadError;
 
       if (cmd === ".tables") {
         const pattern = parts[1];
@@ -1265,28 +1269,65 @@ export function createSqlite3Command(options: Sqlite3CommandsOptions = {}): Comm
       }
 
       if (cmd === ".open") {
-        let pIdx = 1;
-        let resetNew = false;
-        while (pIdx < parts.length && parts[pIdx]!.startsWith("-")) {
-          if (parts[pIdx] === "--new") {
-            resetNew = true;
-          } else if (parts[pIdx] === "--readonly") {
-            state.readonly = true;
+        let filename: string | undefined;
+        let argumentError = "";
+        let resetNew = false, readonly = false, ifExists = false;
+        for (const argument of parts.slice(1)) {
+          const option = argument.startsWith("--") ? argument.slice(1) : argument;
+          if (option === "-new") resetNew = true;
+          else if (option === "-readonly") readonly = true;
+          else if (option === "-ifexists") ifExists = true;
+          else if (option === "-normal") { /* ordinary file-backed connection */ }
+          else if (argument.startsWith("-")) { argumentError = `unknown option: ${argument}`; break; }
+          else if (filename !== undefined) { argumentError = `extra argument: "${argument}"`; break; }
+          else filename = argument;
+        }
+        if (argumentError) {
+          await writeText(context.stderr, `${argumentError}\n`);
+          state.exitCode = 1;
+          state.exitRequested = state.bail;
+          return;
+        }
+        if (options.engine && typeof options.engine !== "function") {
+          throw new Error(".open requires an engine factory when using an injected SQLite engine");
+        }
+        const nextPath = filename ? resolveVfsPath(context.cwd, filename) : ":memory:";
+        if (!dbLoadError && db.inTransaction) await execSingleStmt("ROLLBACK");
+        if (state.dirty && state.dbPath !== ":memory:") await saveDbToDisk(state.dbPath);
+        const nextDb = await createDbInstance(nextPath, readonly);
+        state.dirty = false;
+        dbLoadError = undefined;
+        state.readonly = readonly;
+        dbFilename = filename ?? "";
+        state.dbPath = nextPath;
+        db = nextDb;
+        if (state.dbPath !== ":memory:") {
+          try {
+            if (resetNew && await vfsExists(context.fs, state.dbPath)) {
+              if ((await context.fs.stat(state.dbPath)).type !== "file") throw new Error("unable to open database file");
+              await context.fs.rm(state.dbPath, {signal: context.signal});
+            }
+            if (!await vfsExists(context.fs, state.dbPath)) {
+              if (readonly || ifExists) throw new Error("unable to open database file");
+              await writeFileOutput(context, new Uint8Array(), data => context.fs.writeFile(state.dbPath, data, {signal: context.signal}));
+            }
+            if ((await context.fs.stat(state.dbPath)).type !== "file") throw new Error("unable to open database file");
+          } catch (error) {
+            context.signal.throwIfAborted();
+            if (limitExceeded) throw error;
+            await writeText(context.stderr, `Error: unable to open database "${dbFilename}": unable to open database file\nNotice: using substitute in-memory database instead of "${dbFilename}"\n`);
+            state.dbPath = ":memory:";
+            state.readonly = false;
+            db = await createDbInstance(state.dbPath, false);
+            return;
           }
-          pIdx += 1;
-        }
-        if (state.dirty && state.dbPath !== ":memory:") {
-          await saveDbToDisk(state.dbPath);
-        }
-        const newPath = parts[pIdx] ? resolveVfsPath(context.cwd, parts[pIdx]!) : ":memory:";
-        state.dbPath = newPath;
-        dbFilename = parts[pIdx] ?? "";
-        db.tables?.clear();
-        db.indexes?.clear();
-        db.views?.clear();
-        db.triggers?.clear();
-        if (!resetNew && newPath !== ":memory:") {
-          await loadDbFromDisk(newPath);
+          try {
+            await loadDbFromDisk(state.dbPath);
+          } catch (error) {
+            context.signal.throwIfAborted();
+            if (limitExceeded) throw error;
+            dbLoadError = error;
+          }
         }
         return;
       }

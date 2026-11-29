@@ -1,4 +1,49 @@
-use safe_bash_rust::{SafeBashFs, Shell};
+use safe_bash_rust::{ExecOptions, SafeBashFs, Shell};
+
+#[test]
+fn yq_rejects_hexadecimal_json_input_before_publishing() {
+    let (mut shell, fs) = Shell::with_memory_fs();
+    for format in ["-p=json", "-p=j"] {
+        for input in ["0x10", "[0x10]", "{\"v\":0X10}"] {
+            let result = shell
+                .exec_with_options(
+                    &format!("yq {format} -ojson -I0 ."),
+                    ExecOptions {
+                        stdin: Some(input.into()),
+                        ..Default::default()
+                    },
+                )
+                .unwrap();
+            assert_eq!(
+                (
+                    result.exit_code,
+                    result.stdout.as_str(),
+                    result.stderr.as_str()
+                ),
+                (1, "", "Error: bad file '-': invalid JSON input\n"),
+                "{input}"
+            );
+            assert!(!result.used_typescript_bridge);
+        }
+    }
+    fs.write_file("/invalid.json", b"[0x10]").unwrap();
+    let result = shell.exec("yq -i . /invalid.json").unwrap();
+    assert_eq!(
+        (
+            result.exit_code,
+            result.stdout.as_str(),
+            result.stderr.as_str()
+        ),
+        (
+            1,
+            "",
+            "Error: bad file '/invalid.json': invalid JSON input\n"
+        )
+    );
+    assert_eq!(fs.read_file("/invalid.json").unwrap(), b"[0x10]");
+    let empty = shell.exec("yq -p=json -ojson -I0 .").unwrap();
+    assert_eq!((empty.exit_code, empty.stdout.as_str(), empty.stderr.as_str()), (0, "null\n", ""));
+}
 
 #[test]
 fn yq_json_preserves_numeric_spelling() {

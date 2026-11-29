@@ -104,6 +104,7 @@ impl Parser {
                     "Invalid literal"
                 });
             }
+            _ if self.yq && (text.starts_with("0x") || text.starts_with("0X")) => return Err(invalid),
             _ => if self.yq {
                 super::yq_sequence::number(text)
             } else {

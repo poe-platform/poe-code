@@ -6360,10 +6360,15 @@ fn parse_yq_input_docs_with_meta(
         )]);
     }
     let trimmed = input.trim_start();
-    if (trimmed.starts_with('{') || trimmed.starts_with('['))
-        && let Ok(vals) = yq_sequence::parse_json(trimmed)
-        && !vals.is_empty()
-    {
+    let json_input = fmt == Some("json");
+    let parsed_json = if json_input || trimmed.starts_with(['{', '[']) {
+        match yq_sequence::parse_json(trimmed) {
+            Ok(values) => Some(values),
+            Err(_) if json_input => return Err(format!("bad file '{}': invalid JSON input", filename.unwrap_or("-"))),
+            Err(_) => None,
+        }
+    } else { None };
+    if let Some(vals) = parsed_json && !vals.is_empty() {
         let node_styles = if matches!(fmt, None | Some("yaml")) {
             yq_style::parse(trimmed)
         } else {

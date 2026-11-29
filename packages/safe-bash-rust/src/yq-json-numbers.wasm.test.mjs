@@ -27,6 +27,18 @@ for (const runtime of ["TypeScript", "Rust"]) test(`${runtime} yq preserves JSON
       const result = await shell.exec(script);
       assert.deepEqual([result.exitCode, result.stdout, result.stderr], [0, expected, ""], script);
     }
+    for (const format of ["-p=json", "-p=j"]) {
+      for (const input of ["0x10", "[0x10]", '{"v":0X10}']) {
+        const result = await shell.exec(`yq ${format} -ojson -I0 .`, {stdin: input});
+        assert.deepEqual([result.exitCode, result.stdout, result.stderr], [1, "", "Error: bad file '-': invalid JSON input\n"], input);
+      }
+      const quoted = await shell.exec(`yq ${format} -ojson -I0 .`, {stdin: '["0x10"]'});
+      assert.deepEqual([quoted.exitCode, quoted.stdout, quoted.stderr], [0, '["0x10"]\n', ""]);
+    }
+    assert.equal((await shell.exec("printf '[0x10]' > /invalid.json")).exitCode, 0);
+    const edit = await shell.exec("yq -i . /invalid.json");
+    assert.deepEqual([edit.exitCode, edit.stdout, edit.stderr], [1, "", "Error: bad file '/invalid.json': invalid JSON input\n"]);
+    assert.equal((await shell.exec("cat /invalid.json")).stdout, "[0x10]");
     if (runtime === "Rust") assert.equal(shell._companion, null);
   } finally {await shell.dispose();}
 });

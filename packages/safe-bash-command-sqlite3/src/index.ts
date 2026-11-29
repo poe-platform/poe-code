@@ -1387,10 +1387,15 @@ export function createSqlite3Command(options: Sqlite3CommandsOptions = {}): Comm
         throw new Error("attempt to write a readonly database");
       }
 
-      const res = await execSingleStmt(stmt);
-      if (isMutating) {
-        state.dirty = true;
+      let res: QueryResultSet | null;
+      try {
+        res = await execSingleStmt(stmt);
+      } catch (error) {
+        // FAIL constraints can retain writes made before the rejected row.
+        if (isMutating && error instanceof SqliteConstraintError) state.dirty = true;
+        throw error;
       }
+      if (isMutating) state.dirty = true;
       if (res) {
         const formatted = formatQueryParts(res, state);
         await emitOutput(formatted);

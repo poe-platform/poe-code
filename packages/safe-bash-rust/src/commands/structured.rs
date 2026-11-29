@@ -25333,22 +25333,19 @@ fn fire_sql_triggers(
                         false,
                     )?;
                 } else if sub_up.starts_with("SELECT ") {
-                    let sel_out = exec_sql_select_ext(
-                        sub, tables, views, false, false, false, false, false, None, false, "|", "",
-                    )?;
-                    if let Some((_, after)) = sel_out.split_once(SQL_RAISE_FAIL_PREFIX) {
-                        let msg = after.lines().next().unwrap_or("FAIL").trim();
-                        return Err(format!(
-                            "{SQL_RAISE_FAIL_PREFIX}Error: stepping, {msg} (19)\n"
-                        ));
-                    }
-                    if let Some(err_pos) = sel_out.find("\x00RAISE_ERR:") {
-                        let after = &sel_out[err_pos + 11..];
-                        let msg = after.lines().next().unwrap_or("ABORT").trim();
-                        return Err(format!("Error: {msg}\n"));
-                    }
-                    if sel_out.contains("\x00RAISE_IGNORE") {
-                        return Ok(false);
+                    let result = eval_sql_select(sub, tables, views)?;
+                    for value in result.rows.iter().flatten() {
+                        if let Some(message) = value.strip_prefix(SQL_RAISE_FAIL_PREFIX) {
+                            return Err(format!(
+                                "{SQL_RAISE_FAIL_PREFIX}Error: stepping, {message} (19)\n"
+                            ));
+                        }
+                        if let Some(message) = value.strip_prefix("\x00RAISE_ERR:") {
+                            return Err(format!("Error: {message}\n"));
+                        }
+                        if value == "\x00RAISE_IGNORE" {
+                            return Ok(false);
+                        }
                     }
                 }
             }

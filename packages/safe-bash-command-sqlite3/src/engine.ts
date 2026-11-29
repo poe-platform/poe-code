@@ -162,6 +162,10 @@ export class SqliteConstraintError extends Error {
   readonly code = 19;
 }
 
+class SqliteRaiseError extends SqliteConstraintError {
+  constructor(message: string, readonly action: string) { super(message); }
+}
+
 function cloneSqlValue(v: SqlValue): SqlValue {
   if (v instanceof Uint8Array) {
     return new Uint8Array(v);
@@ -2646,7 +2650,8 @@ export class SqliteDatabase {
         return result;
       } catch (caughtError) {
         let error = caughtError;
-        if (this.foreignKeys && snapshot && failOnConflict && error instanceof SqliteConstraintError && error.message !== "FOREIGN KEY constraint failed") {
+        const keepChanges = error instanceof SqliteRaiseError ? error.action === "FAIL" : failOnConflict;
+        if (this.foreignKeys && snapshot && keepChanges && error instanceof SqliteConstraintError && error.message !== "FOREIGN KEY constraint failed") {
           // FAIL keeps earlier rows, but foreign-key violations still abort the statement.
           try {
             yield* this.validateForeignKeys(snapshot, existingRows);
@@ -2654,11 +2659,15 @@ export class SqliteDatabase {
             error = foreignKeyError;
           }
         }
-        if (rollbackSnapshot && error instanceof SqliteConstraintError && error.message !== "FOREIGN KEY constraint failed") {
+        if (snapshot && error instanceof SqliteRaiseError && error.action === "ROLLBACK") {
+          yield* this.restoreSnapshot(this.txSnapshot ?? this.savepoints.values().next().value ?? snapshot);
+          this.txSnapshot = null;
+          this.savepoints.clear();
+        } else if (rollbackSnapshot && !(error instanceof SqliteRaiseError) && error instanceof SqliteConstraintError && error.message !== "FOREIGN KEY constraint failed") {
           yield* this.restoreSnapshot(rollbackSnapshot);
           this.txSnapshot = null;
           this.savepoints.clear();
-        } else if (snapshot && !(failOnConflict && error instanceof SqliteConstraintError && error.message !== "FOREIGN KEY constraint failed")) {
+        } else if (snapshot && !(keepChanges && error instanceof SqliteConstraintError && error.message !== "FOREIGN KEY constraint failed")) {
           yield* this.restoreSnapshot(snapshot);
           [this.lastChanges, this.totalChanges, this.lastInsertRowid] = counters as [number, number, number];
         }
@@ -3767,7 +3776,7 @@ export class SqliteDatabase {
         try {
           yield* this.execSteps(body);
         } catch (err) {
-          if (timing === "BEFORE" && (err as { isRaiseIgnore?: boolean })?.isRaiseIgnore) {
+          if (err instanceof SqliteRaiseError && err.action === "IGNORE") {
             return false;
           }
           throw err;
@@ -4789,32 +4798,29 @@ export class SqliteDatabase {
         _cteScope
       );
 
-    const kept: TableRow[] = [];
     const deletedRows: TableRow[] = [];
 
-    for (const row of tbl.rows) {
+    for (const row of [...tbl.rows]) {
       yield;
+      if (!tbl.rows.includes(row)) continue;
       const ctx = this.tableBindings(tbl, row, alias);
       if (whereExpr) {
         const cond = yield* this.evalExprSteps(whereExpr, ctx, positionalParams, _cteScope);
         if (!isTruthy(cond)) {
-          kept.push(row);
           continue;
         }
       }
       if (!(yield* this.fireTriggers(tbl.name, "BEFORE", "DELETE", row.data, undefined))) {
-        kept.push(row);
         continue;
       }
+      const rowIndex = tbl.rows.indexOf(row);
+      if (rowIndex === -1) continue;
+      tbl.rows.splice(rowIndex, 1);
       deletedRows.push(row);
+      yield* this.applyForeignKeyActions(tbl, row.data);
       yield* this.fireTriggers(tbl.name, "AFTER", "DELETE", row.data, undefined);
     }
 
-    tbl.rows = kept;
-    for (const row of deletedRows) {
-      yield;
-      yield* this.applyForeignKeyActions(tbl, row.data);
-    }
     this.lastChanges = deletedRows.length;
     this.totalChanges += deletedRows.length;
 
@@ -8280,24 +8286,14 @@ export class SqliteDatabase {
                   yield* this.evalExprSteps(rawMode!, row, positionalParams, cteScope, evaluation)
                 ).toUpperCase();
           if (mode === "IGNORE") {
-            const ignoreErr = new Error("RAISE(IGNORE)") as Error & { isRaiseIgnore?: boolean };
-            ignoreErr.isRaiseIgnore = true;
-            throw ignoreErr;
+            throw new SqliteRaiseError("RAISE(IGNORE)", mode);
           }
           const msg = expr.args[1]
             ? toSqlString(
                 yield* this.evalExprSteps(expr.args[1], row, positionalParams, cteScope, evaluation)
               )
             : mode;
-          if (mode === "ROLLBACK" && this.inTransaction) {
-            const snapshot = this.txSnapshot ?? this.savepoints.values().next().value;
-            if (snapshot) {
-              yield* this.restoreSnapshot(snapshot);
-            }
-            this.txSnapshot = null;
-            this.savepoints.clear();
-          }
-          throw new Error(msg);
+          throw new SqliteRaiseError(msg, mode);
         }
         if (u === "COALESCE" || u === "IFNULL") {
           for (const a of expr.args) {

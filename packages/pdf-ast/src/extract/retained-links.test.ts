@@ -17,7 +17,7 @@ async function fixture(count = 3, maxTraversalStagingBytes = Infinity) {
 }
 it("streams legacy and name-tree destinations with backed page-reference lookup",async()=>{
   const f=await fixture();const rows=[];for await(const row of f.document.destinations())rows.push(row);
-  expect(rows).toEqual([{name:"legacy",target:{pageNumber:3,kind:"Fit"}},{name:"invalid"},{name:"page1",target:{pageNumber:1,kind:"XYZ"}},{name:"page2",target:{pageNumber:2,kind:"XYZ"}},{name:"page3",target:{pageNumber:3,kind:"XYZ"}},{name:"numeric",target:{pageNumber:2,kind:"FitH"}},{name:"missing",target:{pageNumber:1,kind:"XYZ"}}]);await f.close();
+  expect(rows).toEqual([{name:"legacy",target:{pageNumber:3,kind:"Fit",operands:[]}},{name:"invalid"},{name:"page1",target:{pageNumber:1,kind:"XYZ",operands:[]}},{name:"page2",target:{pageNumber:2,kind:"XYZ",operands:[]}},{name:"page3",target:{pageNumber:3,kind:"XYZ",operands:[]}},{name:"numeric",target:{pageNumber:2,kind:"FitH",operands:[]}},{name:"missing",target:{pageNumber:1,kind:"XYZ",operands:[]}}]);await f.close();
 });
 it("closes suspended destination walks with a caller-backed page index",async()=>{
   const f=await fixture(150);const rows=f.document.destinations();expect((await rows.next()).value?.target?.pageNumber).toBe(150);await f.close();expect((await rows.next()).done).toBe(true);

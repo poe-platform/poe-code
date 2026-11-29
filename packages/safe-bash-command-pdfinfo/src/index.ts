@@ -1,3 +1,4 @@
+import { formatDestination, sortedDestinations } from "./destinations.js";
 import { sortMetadataIndices } from "./metadata-order.js";
 import { FsError } from "safe-bash-contracts/errors";
 import { resolvePath } from "safe-bash-contracts/path";
@@ -13,7 +14,7 @@ import {
 import { createBytePipe, readBytes, writeBytes } from "safe-bash-contracts/io";
 import { createOutputOperation } from "safe-bash-contracts/output";
 import type { VirtualShellPlugin } from "safe-bash-contracts/plugin";
-import { PdfFileSource, PdfRetainedDocument, PdfStagedOutputs, type PdfOutputEntry, type PdfIndexStorage, type PdfRetainedFont, type PdfRetainedAttachment, PdfDocument, dictGet, decodePdfString, parseContentStream, type PdfPage, type PdfCosNode, type PdfCosDict, type ParsedCosDocument } from "@poe-code/pdf-ast";
+import { PdfFileSource, PdfRetainedDocument, PdfStagedOutputs, type PdfOutputEntry, type PdfIndexStorage, type PdfRetainedDestination, type PdfRetainedFont, type PdfRetainedAttachment, PdfDocument, dictGet, decodePdfString, parseContentStream, type PdfPage, type PdfCosNode, type PdfCosDict, type ParsedCosDocument } from "@poe-code/pdf-ast";
 
 export interface PdfinfoLimits {
   readonly maxInputBytes: number;
@@ -814,6 +815,7 @@ function dumpDests(doc: PdfDocument, cos: ParsedCosDocument, firstPage = 1, last
 
   const pages = doc.getPages();
   let out = "Page  Destination                 Name\n";
+  const destinations: PdfRetainedDestination[] = [];
   for (const { name, value } of collected) {
     const resolvedVal = cos.resolve(value);
     const arr =
@@ -839,9 +841,16 @@ function dumpDests(doc: PdfDocument, cos: ParsedCosDocument, firstPage = 1, last
       if (pageNum < firstPage || pageNum > lastPage) continue;
       const kindObj = cos.resolve(arr.items[1]);
       const kindName = kindObj?.kind === "name" ? kindObj.decoded : "XYZ";
-      out += `${String(pageNum).padStart(4, " ")}  [${kindName.padEnd(24, " ")}] "${name}"\n`;
+      const operands = arr.items.slice(2, 6).map(item => {
+        const operand = cos.resolve(item);
+        return operand?.kind === "number" ? operand.value : null;
+      });
+      destinations.push({ name, target: { pageNumber: pageNum, kind: kindName, operands } });
     }
   }
+  destinations.sort((a, b) => a.target!.pageNumber - b.target!.pageNumber ||
+    (a.name < b.name ? -1 : a.name > b.name ? 1 : 0));
+  for (const destination of destinations) out += formatDestination(destination.name, destination.target!);
   return out;
 }
 
@@ -1296,10 +1305,10 @@ export async function pdfinfo(context: CommandContext, options: PdfinfoCommandOp
     }
     if (args.dests) {
       await emit("Page  Destination                 Name\n");
-      for await (const dest of doc.destinations()) {
+      for await (const dest of sortedDestinations(doc.destinations(), storage, signal)) {
         const target = dest.target;
         if (target && target.pageNumber >= firstPage && target.pageNumber <= (args.lastPageExplicit ? lastPage : pageCount))
-          await emit(`${String(target.pageNumber).padStart(4, " ")}  [${target.kind.padEnd(24, " ")}] "${dest.name}"\n`);
+          await emit(formatDestination(dest.name, target));
       }
       return { exitCode: 0 };
     }

@@ -2,13 +2,13 @@ import { PdfFileSource, type PdfIndexStorage } from "@poe-code/pdf-ast";
 import { yieldTurn } from "safe-bash-contracts/yield";
 
 /** Stable ordering with 64 resident indices and logarithmically many backed runs.
- * The comparator's metadata values remain owned/admitted by the PDF parser. */
+ * The comparator may read caller-backed records without retaining all values. */
 export async function* sortMetadataIndices(
-  input: AsyncIterable<number>, compare: (a: number, b: number) => number,
+  input: AsyncIterable<number>, compare: (a: number, b: number) => number | Promise<number>,
   storage: PdfIndexStorage, signal?: AbortSignal,
 ): AsyncGenerator<number> {
   const levels: Array<PdfFileSource | undefined> = [], live = new Set<PdfFileSource>();
-  const order = (a: number, b: number) => compare(a, b) || a - b;
+  const order = async (a: number, b: number) => await compare(a, b) || a - b;
   let turns = 0, failed = false;
   async function checkpoint() { signal?.throwIfAborted(); if (++turns % 64 === 0) await yieldTurn(signal); }
   async function* encode(indices: AsyncIterable<number> | Iterable<number>) {
@@ -35,13 +35,18 @@ export async function* sortMetadataIndices(
     try {
       let l = await left.next(), r = await right.next();
       while (!l.done || !r.done) {
-        if (r.done || (!l.done && order(l.value, r.value) <= 0)) { yield l.value!; l = await left.next(); }
+        if (r.done || (!l.done && await order(l.value, r.value) <= 0)) { yield l.value!; l = await left.next(); }
         else { yield r.value; r = await right.next(); }
       }
     } finally { await left.return(); await right.return(); }
   }
   async function add(tail: number[]) {
-    tail.sort(order); let current = await stage(tail), level = 0;
+    for (let i = 1; i < tail.length; i++) {
+      const value = tail[i]!; let j = i;
+      while (j > 0 && await order(tail[j - 1]!, value) > 0) { tail[j] = tail[j - 1]!; j--; }
+      tail[j] = value;
+    }
+    let current = await stage(tail), level = 0;
     while (levels[level]) {
       const previous = levels[level]!;
       const combined = await stage(merge(previous, current));

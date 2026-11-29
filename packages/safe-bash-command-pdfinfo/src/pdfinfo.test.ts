@@ -389,8 +389,8 @@ describe("safe-bash-command-pdfinfo", () => {
 
     const destsRes = inspectPdfBytes(pdfBytes, ["-dests"]);
     assert.equal(destsRes.exitCode, 0);
-    assert.match(destsRes.stdout, /1\s+\[XYZ\s*\]\s+"sec\.intro"/);
-    assert.match(destsRes.stdout, /2\s+\[Fit\s*\]\s+"sec\.deepdive"/);
+    assert.match(destsRes.stdout, /1\s+\[ XYZ\s+0\s+792\s+null\s*\]\s+"sec\.intro"/);
+    assert.match(destsRes.stdout, /2\s+\[ Fit\s*\]\s+"sec\.deepdive"/);
 
     // pdfunite omits metadata; pdfseparate preserves it and handles %% in patterns.
     const files = new Map<string, Uint8Array>([["/handbook.pdf", pdfBytes]]);

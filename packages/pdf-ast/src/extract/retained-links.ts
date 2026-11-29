@@ -7,7 +7,7 @@ import type { PdfRetainedDocument } from "../retained-document.js";
 export interface PdfRetainedDestination {
   readonly name: string;
   /** Missing for a malformed destination; named-entry order is preserved. */
-  readonly target?: { readonly pageNumber: number; readonly kind: string };
+  readonly target?: { readonly pageNumber: number; readonly kind: string; readonly operands: readonly (number | null)[] };
 }
 export interface PdfRetainedUrl { readonly pageNumber: number; readonly url: string }
 export interface PdfUrlSelection { readonly firstPage?: number; readonly lastPage?: number }
@@ -39,7 +39,12 @@ export async function* walkRetainedDestinations(document: PdfRetainedDocument, s
       if (number?.kind === "number") pageNumber = Math.max(1, Math.floor(number.value) + 1);
     }
     const kind = await resolve(value.items[1]);
-    yield { name, target: { pageNumber, kind: kind?.kind === "name" ? kind.decoded : "XYZ" } };
+    const operands: (number | null)[] = [];
+    for (const item of value.items.slice(2, 6)) {
+      const operand = await resolve(item);
+      operands.push(operand?.kind === "number" ? operand.value : null);
+    }
+    yield { name, target: { pageNumber, kind: kind?.kind === "name" ? kind.decoded : "XYZ", operands } };
   }
   async function* tree(node: PdfCosNode | undefined, depth: number): AsyncGenerator<PdfRetainedDestination> {
     options.signal?.throwIfAborted();

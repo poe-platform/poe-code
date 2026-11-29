@@ -4641,7 +4641,7 @@ function compileSingleFxExpr(src: string, requireStatistics: () => void, variabl
       if (!color && !isStatistic && !isVariable && ![
         "i", "j", "w", "h", "n", "t", "quantumrange", "maxrgb", "quantumscale", "epsilon", "phi", "pi", "e",
         "u", "v", "s", "p", "page", "resolution", "printsize", "quality", "depth", "z", "extent",
-        "k", "r", "g", "b", "a", "intensity", "luma", "luminance", "hue", "saturation", "lightness"
+        "k", "r", "g", "b", "c", "m", "y", "a", "intensity", "luma", "luminance", "hue", "saturation", "lightness"
       ].includes(name)) throw new FxExpressionError(`Expected operand at '${tok.val}'`);
       return (ctx) => {
         if (isVariable && !propName && !coordX) {
@@ -4701,9 +4701,9 @@ function compileSingleFxExpr(src: string, requireStatistics: () => void, variabl
 
         // RGB rasters have no separate black channel.
         if (name === "k") return targetImg?.space === "cmyk" ? (ctx.sample ?? sampleFxImage)(targetImg, px, py, 8) : 0;
-        if (name === "r") return (ctx.sample ?? sampleFxImage)(targetImg, px, py, 0);
-        if (name === "g") return (ctx.sample ?? sampleFxImage)(targetImg, px, py, 1);
-        if (name === "b") return (ctx.sample ?? sampleFxImage)(targetImg, px, py, 2);
+        if (name === "r" || name === "c") return (ctx.sample ?? sampleFxImage)(targetImg, px, py, 0);
+        if (name === "g" || name === "m") return (ctx.sample ?? sampleFxImage)(targetImg, px, py, 1);
+        if (name === "b" || name === "y") return (ctx.sample ?? sampleFxImage)(targetImg, px, py, 2);
         if (name === "a") {
           return targetImg && !targetImg.hasAlpha && !targetImg.inactiveAlpha ? 1 : (ctx.sample ?? sampleFxImage)(targetImg, px, py, 3);
         }

@@ -173,6 +173,7 @@ impl Candidate {
                 false,
                 None,
                 false,
+                None,
             ),
             value: Rc::new(value),
             ..self.clone()
@@ -259,6 +260,7 @@ impl Candidate {
                 false,
                 None,
                 false,
+                None,
             )
         } else {
             self.style.clone()
@@ -364,6 +366,7 @@ fn arithmetic_style(
             false,
             None,
             false,
+            None,
         ));
     }
     let source = if matches!(op, "+" | "-") && matches!(&*left.value, JVal::Null)
@@ -612,8 +615,13 @@ pub(super) fn visit(
         vars,
         &BTreeMap::new(),
         &mut |candidate| {
-            yq.any_truthy
-                .set(yq.any_truthy.get() || candidate.value.is_truthy());
+            let qualified = candidate
+                .style
+                .as_ref()
+                .and_then(|style| style.typed.as_ref())
+                .filter(|(tag, _)| *tag == "!!bool")
+                .map_or_else(|| candidate.value.is_truthy(), |(_, text)| text != "false");
+            yq.any_truthy.set(yq.any_truthy.get() || qualified);
             yq.output_origins.borrow_mut().push(candidate.origin);
             yq.output_styles.borrow_mut().push(candidate.style.clone());
             let value = Rc::unwrap_or_clone(candidate.value);
@@ -632,6 +640,19 @@ pub(super) fn visit(
                     return Err(JqFault::Halt(1, format!("Error: {error}\n")));
                 }
                 output
+            } else if yq.json_output
+                && yq.unwrap_scalar
+                && !matches!(value, JVal::Array(_) | JVal::Object(_))
+                && let Some(text) = candidate.style.as_ref().and_then(|style| {
+                    style
+                        .typed
+                        .as_ref()
+                        .map(|(_, text)| text)
+                        .or_else(|| style.float.as_ref().map(|scalar| &scalar.text))
+                        .or_else(|| style.null.as_ref().map(|scalar| &scalar.text))
+                })
+            {
+                JVal::Str(text.clone())
             } else {
                 value.clone()
             };
@@ -708,6 +729,231 @@ fn custom_numeric_tag(source: &str) -> Option<&'static str> {
     })
 }
 
+fn hex_float(text: &str) -> Option<f64> {
+    let negative = text.starts_with('-');
+    let unsigned = text.strip_prefix(['+', '-']).unwrap_or(text);
+    let body = unsigned
+        .strip_prefix("0x")
+        .or_else(|| unsigned.strip_prefix("0X"))?;
+    let (mantissa, exponent) = body.split_once(['p', 'P'])?;
+    let exponent_digits = exponent.strip_prefix(['+', '-']).unwrap_or(exponent);
+    if exponent_digits.is_empty() || !exponent_digits.bytes().all(|byte| byte.is_ascii_digit()) {
+        return None;
+    }
+    let exponent = exponent
+        .parse::<i64>()
+        .unwrap_or(if exponent.starts_with('-') {
+            i64::MIN
+        } else {
+            i64::MAX
+        });
+    let (whole, fraction) = mantissa.split_once('.').unwrap_or((mantissa, ""));
+    if whole.is_empty() && fraction.is_empty()
+        || !whole
+            .bytes()
+            .chain(fraction.bytes())
+            .all(|byte| byte.is_ascii_hexdigit())
+    {
+        return None;
+    }
+    let digits = format!("{whole}{fraction}");
+    let digits = digits.trim_start_matches('0');
+    if digits.is_empty() {
+        return Some(if negative { -0.0 } else { 0.0 });
+    }
+    let first = digits.chars().next()?.to_digit(16)?;
+    let bits = (digits.len() as i64 - 1) * 4 + i64::from(32 - first.leading_zeros());
+    let exponent = exponent.saturating_sub(fraction.len() as i64 * 4);
+    let highest = exponent.saturating_add(bits - 1);
+    if highest > 1023 {
+        return Some(if negative {
+            f64::NEG_INFINITY
+        } else {
+            f64::INFINITY
+        });
+    }
+    if highest < -1075 {
+        return Some(if negative { -0.0 } else { 0.0 });
+    }
+    let keep = 53.min(highest + 1075);
+    let mut rounded = 0_u64;
+    let mut position = 0;
+    let mut started = false;
+    let mut round = false;
+    let mut sticky = false;
+    for digit in digits.chars() {
+        let digit = digit.to_digit(16)?;
+        for offset in (0..4).rev() {
+            let bit = digit >> offset & 1;
+            if !started && bit == 0 {
+                continue;
+            }
+            started = true;
+            if position < keep {
+                rounded = rounded * 2 + u64::from(bit);
+            } else if position == keep {
+                round = bit != 0;
+            } else {
+                sticky |= bit != 0;
+            }
+            position += 1;
+        }
+    }
+    if round && (sticky || rounded & 1 != 0) {
+        rounded += 1;
+    }
+    let scale = exponent + (bits - keep).max(0);
+    let power = if scale < -1022 {
+        f64::from_bits(1_u64 << (scale + 1074))
+    } else {
+        f64::from_bits(((scale + 1023) as u64) << 52)
+    };
+    let result = rounded as f64 * power;
+    Some(if negative { -result } else { result })
+}
+
+fn scalar_json(text: &str, tag: &str, depth: usize, custom: bool) -> Result<JVal, String> {
+    let mut value = JVal::Str(text.to_owned());
+    let error = |kind: &str, input: &str, reason: &str| {
+        format!(
+            "{}strconv.{kind}: parsing {}: {reason}",
+            "json: error calling MarshalJSON for type *yqlib.CandidateNode: ".repeat(depth + 1),
+            JVal::Str(input.to_owned()).to_json_string(true, false, 0),
+        )
+    };
+    match tag {
+        "!!null" => value = JVal::Null,
+        // Truthiness is evaluated against the original custom tag.
+        "!!bool" => {
+            value = JVal::Bool(
+                custom
+                    || ["y", "yes", "on", "true"]
+                        .iter()
+                        .any(|word| text.eq_ignore_ascii_case(word)),
+            )
+        }
+        "!!int" => {
+            let clean = text.replace('_', "");
+            let digits = clean.strip_prefix(['+', '-']).unwrap_or(&clean);
+            let (digits, radix) = digits
+                .strip_prefix("0x")
+                .or_else(|| digits.strip_prefix("0X"))
+                .map(|digits| (digits, 16))
+                .or_else(|| digits.strip_prefix("0o").map(|digits| (digits, 8)))
+                .unwrap_or((digits, 10));
+            let parsed = format!(
+                "{}{digits}",
+                if clean.starts_with('-') {
+                    "-"
+                } else if clean.starts_with('+') {
+                    "+"
+                } else {
+                    ""
+                }
+            );
+            let integer = i64::from_str_radix(&parsed, radix).map_err(|cause| {
+                let overflow = matches!(
+                    cause.kind(),
+                    std::num::IntErrorKind::PosOverflow | std::num::IntErrorKind::NegOverflow
+                );
+                error(
+                    "ParseInt",
+                    &parsed,
+                    if overflow {
+                        "value out of range"
+                    } else {
+                        "invalid syntax"
+                    },
+                )
+            })?;
+            value = JVal::Number(
+                integer as f64,
+                Some(std::sync::Arc::new(super::NumberText::Literal(
+                    integer.to_string().into_boxed_str(),
+                ))),
+            );
+        }
+        "!!float" => {
+            let special = text.to_ascii_lowercase();
+            if matches!(
+                special.as_str(),
+                "nan" | "inf" | "+inf" | "-inf" | "infinity" | "+infinity" | "-infinity"
+            ) {
+                return Err(format!(
+                    "{}json: unsupported value: {}",
+                    "json: error calling MarshalJSON for type *yqlib.CandidateNode: "
+                        .repeat(depth + 1),
+                    if special == "nan" {
+                        "NaN"
+                    } else if text.starts_with('-') {
+                        "-Inf"
+                    } else {
+                        "+Inf"
+                    }
+                ));
+            }
+            let clean = text.replace('_', "");
+            let hex = hex_float(&clean);
+            let exponent_at = text.find(['p', 'P']).unwrap_or(0);
+            let bytes = text.as_bytes();
+            for (index, byte) in bytes.iter().enumerate() {
+                if *byte != b'_' {
+                    continue;
+                }
+                let digit = |byte: &u8| {
+                    if hex.is_some() && index < exponent_at {
+                        byte.is_ascii_hexdigit()
+                    } else {
+                        byte.is_ascii_digit()
+                    }
+                };
+                let prefix = hex.is_some()
+                    && matches!(
+                        text[..index]
+                            .strip_prefix(['+', '-'])
+                            .unwrap_or(&text[..index]),
+                        "0x" | "0X"
+                    );
+                if (!prefix
+                    && !index
+                        .checked_sub(1)
+                        .and_then(|index| bytes.get(index))
+                        .is_some_and(digit))
+                    || !bytes.get(index + 1).is_some_and(digit)
+                {
+                    return Err(error("ParseFloat", text, "invalid syntax"));
+                }
+            }
+            let number = hex
+                .map(Ok)
+                .unwrap_or_else(|| clean.parse::<f64>())
+                .map_err(|_| error("ParseFloat", text, "invalid syntax"))?;
+            if !number.is_finite() {
+                return Err(error("ParseFloat", text, "value out of range"));
+            }
+            let spelling = if text.contains(['.', 'e', 'E'])
+                && super::parse_single_json_strict(text).is_ok()
+            {
+                text.to_owned()
+            } else {
+                let mut spelling = number.to_string();
+                if !spelling.contains('.') {
+                    spelling.push_str(".0");
+                }
+                spelling
+            };
+            value = JVal::Number(
+                number,
+                Some(std::sync::Arc::new(super::NumberText::Literal(
+                    spelling.into_boxed_str(),
+                ))),
+            );
+        }
+        _ => {}
+    }
+    Ok(value)
+}
+
 pub(super) fn json_value(
     mut value: JVal,
     style: Option<&super::yq_style::Style>,
@@ -717,6 +963,22 @@ pub(super) fn json_value(
         style: Option<&super::yq_style::Style>,
         depth: usize,
     ) -> Result<(), String> {
+        let typed = style.and_then(|style| {
+            style
+                .typed
+                .as_ref()
+                .map(|(tag, text)| (*tag, text.as_str()))
+                .or_else(|| {
+                    style
+                        .float
+                        .as_ref()
+                        .map(|scalar| ("!!float", scalar.text.as_str()))
+                })
+        });
+        if !matches!(value, JVal::Array(_) | JVal::Object(_)) && let Some((tag, text)) = typed {
+            *value = scalar_json(text, tag, depth, false)?;
+            return Ok(());
+        }
         match value {
             JVal::Str(text)
                 if style.is_some_and(|style| style.custom_tagged) && !text.is_empty() =>
@@ -769,100 +1031,7 @@ pub(super) fn json_value(
                         _ => "!!str".to_owned(),
                     }
                 };
-                let error = |kind: &str, input: &str, reason: &str| {
-                    format!(
-                        "{}strconv.{kind}: parsing {}: {reason}",
-                        "json: error calling MarshalJSON for type *yqlib.CandidateNode: "
-                            .repeat(depth + 1),
-                        JVal::Str(input.to_owned()).to_json_string(true, false, 0),
-                    )
-                };
-                match inferred.as_str() {
-                    "!!null" => *value = JVal::Null,
-                    // Truthiness is evaluated against the original custom tag.
-                    "!!bool" => *value = JVal::Bool(true),
-                    "!!int" => {
-                        let clean = text.replace('_', "");
-                        let digits = clean.strip_prefix(['+', '-']).unwrap_or(&clean);
-                        let (digits, radix) = digits
-                            .strip_prefix("0x")
-                            .or_else(|| digits.strip_prefix("0X"))
-                            .map(|digits| (digits, 16))
-                            .or_else(|| digits.strip_prefix("0o").map(|digits| (digits, 8)))
-                            .unwrap_or((digits, 10));
-                        let parsed = format!(
-                            "{}{digits}",
-                            if clean.starts_with('-') {
-                                "-"
-                            } else if clean.starts_with('+') {
-                                "+"
-                            } else {
-                                ""
-                            }
-                        );
-                        let integer = i64::from_str_radix(&parsed, radix).map_err(|cause| {
-                            let overflow = matches!(
-                                cause.kind(),
-                                std::num::IntErrorKind::PosOverflow
-                                    | std::num::IntErrorKind::NegOverflow
-                            );
-                            error(
-                                "ParseInt",
-                                &parsed,
-                                if overflow {
-                                    "value out of range"
-                                } else {
-                                    "invalid syntax"
-                                },
-                            )
-                        })?;
-                        *value = JVal::Number(
-                            integer as f64,
-                            Some(std::sync::Arc::new(super::NumberText::Literal(
-                                integer.to_string().into_boxed_str(),
-                            ))),
-                        );
-                    }
-                    "!!float" => {
-                        let bytes = text.as_bytes();
-                        for (index, byte) in bytes.iter().enumerate() {
-                            if *byte == b'_'
-                                && (!index
-                                    .checked_sub(1)
-                                    .and_then(|index| bytes.get(index))
-                                    .is_some_and(u8::is_ascii_digit)
-                                    || !bytes.get(index + 1).is_some_and(u8::is_ascii_digit))
-                            {
-                                return Err(error("ParseFloat", text, "invalid syntax"));
-                            }
-                        }
-                        let number = text
-                            .replace('_', "")
-                            .parse::<f64>()
-                            .map_err(|_| error("ParseFloat", text, "invalid syntax"))?;
-                        if !number.is_finite() {
-                            return Err(error("ParseFloat", text, "value out of range"));
-                        }
-                        let spelling = if text.contains(['.', 'e', 'E'])
-                            && super::parse_single_json_strict(text).is_ok()
-                        {
-                            text.clone()
-                        } else {
-                            let mut spelling = number.to_string();
-                            if !spelling.contains('.') {
-                                spelling.push_str(".0");
-                            }
-                            spelling
-                        };
-                        *value = JVal::Number(
-                            number,
-                            Some(std::sync::Arc::new(super::NumberText::Literal(
-                                spelling.into_boxed_str(),
-                            ))),
-                        );
-                    }
-                    _ => {}
-                }
+                *value = scalar_json(text, &inferred, depth, true)?;
             }
             JVal::Array(items) => {
                 for (index, item) in items.iter_mut().enumerate() {
@@ -1162,7 +1331,7 @@ fn evaluate(
                 missing: false,
                 scalar_text: None,
                 style: super::yq_style::Style::new(
-                    None, None, None, None, false, styles, None, None, false, None, false,
+                    None, None, None, None, false, styles, None, None, false, None, false, None,
                 ),
                 root: false,
                 origin: if together { 0 } else { group[0].origin },
@@ -1857,6 +2026,33 @@ fn evaluate(
     }
     for input in inputs {
         let yq = vars.yq.unwrap();
+        if matches!(expression, "tag" | "type")
+            && let Some(tag) = input
+                .style
+                .as_ref()
+                .filter(|style| style.alias.is_none())
+                .and_then(|style| {
+                    style
+                        .typed
+                        .as_ref()
+                        .map(|(tag, _)| *tag)
+                        .or_else(|| style.float.as_ref().map(|_| "!!float"))
+                })
+        {
+            if emit(Candidate {
+                value: Rc::new(JVal::Str(tag.into())),
+                scalar_text: None,
+                style: None,
+                missing: false,
+                root: false,
+                ..input.clone()
+            })?
+            .is_break()
+            {
+                return Ok(ControlFlow::Break(()));
+            }
+            continue;
+        }
         yq.next
             .set(input.document.map_or(yq.docs.len() + 1, |index| index + 1));
         let preserves_input = expression == "."

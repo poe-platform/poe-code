@@ -32,6 +32,28 @@ function customNumericTag(source: string): string | undefined {
   return Number.isFinite(Number(clean)) ? "!!float" : "!!str";
 }
 
+function hexFloat(source: string): number | undefined {
+  const parts = /^([+-]?)0[xX]([0-9a-fA-F]*)(?:\.([0-9a-fA-F]*))?[pP]([+-]?[0-9]+)$/u.exec(source);
+  if (!parts || !parts[2] && !parts[3]) return undefined;
+  const negative = parts[1] === "-";
+  const integer = BigInt(`0x${parts[2]}${parts[3] ?? ""}`);
+  if (!integer) return negative ? -0 : 0;
+  const exponent = Number(parts[4]) - 4 * (parts[3]?.length ?? 0);
+  const bits = integer.toString(2).length;
+  const highest = exponent + bits - 1;
+  if (highest > 1023) return negative ? -Infinity : Infinity;
+  if (highest < -1075) return negative ? -0 : 0;
+  const shift = Math.max(0, bits - 53, -1074 - exponent);
+  let rounded = integer >> BigInt(shift);
+  if (shift) {
+    const remainder = integer - (rounded << BigInt(shift));
+    const half = 1n << BigInt(shift - 1);
+    if (remainder > half || remainder === half && rounded % 2n !== 0n) rounded++;
+  }
+  const result = Number(rounded) * 2 ** (exponent + shift);
+  return negative ? -result : result;
+}
+
 function quoteYamlString(value: string): string {
   let result = '"';
   for (const char of value) {
@@ -98,13 +120,6 @@ export async function encodeNative(candidate: Candidate, options: EncodeOptions,
       if (yaml.isScalar(node)) {
         const integerError = hexIntegerError(node, yaml);
         if (integerError) throw new MikeError(`${"json: error calling MarshalJSON for type *yqlib.CandidateNode: ".repeat(depth + 1)}${integerError}`);
-        if (typeof node.value === "number" && !Number.isFinite(node.value)) {
-          const source = node.source ?? primitive(node);
-          const detail = ["+Inf", "-Inf", "NaN"].includes(source)
-            ? `json: unsupported value: ${source}`
-            : `strconv.ParseFloat: parsing ${JSON.stringify(source)}: invalid syntax`;
-          throw new MikeError(`${"json: error calling MarshalJSON for type *yqlib.CandidateNode: ".repeat(depth + 1)}${detail}`);
-        }
         const custom = node.tag && !node.tag.startsWith("tag:yaml.org,2002:") && typeof node.value === "string";
         let tag = nodeTag(node, yaml);
         if (custom && typeof node.value === "string" && node.value) {
@@ -126,9 +141,13 @@ export async function encodeNative(candidate: Candidate, options: EncodeOptions,
               if (error !== first && !(error instanceof MikeError && error.message.startsWith("bad file '"))) throw error;
             }
           }
-          if (tag === "!!null" || tag === "!!bool") { append(tag === "!!null" ? "null" : "true"); return; }
+        }
+        const typed = node.tag === "tag:yaml.org,2002:int" || node.tag === "tag:yaml.org,2002:float" || node.tag === "tag:yaml.org,2002:bool" || node.tag === "tag:yaml.org,2002:null";
+        if (custom || typed) {
+          const scalarSource = custom ? String(node.value) : node.source ?? primitive(node);
+          if (tag === "!!null" || tag === "!!bool") { append(tag === "!!null" ? "null" : custom || ["y", "yes", "on", "true"].includes(scalarSource.toLowerCase()) ? "true" : "false"); return; }
           if (tag === "!!int") {
-            const text = node.value.replaceAll("_", "");
+            const text = scalarSource.replaceAll("_", "");
             const negative = text.startsWith("-");
             let digits = text.startsWith("+") || negative ? text.slice(1) : text;
             const base = digits.startsWith("0x") || digits.startsWith("0X") ? 16 : digits.startsWith("0o") ? 8 : 10;
@@ -143,12 +162,21 @@ export async function encodeNative(candidate: Candidate, options: EncodeOptions,
             append(value.toString()); return;
           }
           if (tag === "!!float") {
-            const source = node.value;
+            const source = scalarSource;
+            const special = source.toLowerCase();
+            if (special === "nan" || ["inf", "+inf", "-inf", "infinity", "+infinity", "-infinity"].includes(special)) {
+              throw new MikeError(`${"json: error calling MarshalJSON for type *yqlib.CandidateNode: ".repeat(depth + 1)}json: unsupported value: ${special === "nan" ? "NaN" : source.startsWith("-") ? "-Inf" : "+Inf"}`);
+            }
             const clean = source.replaceAll("_", "");
-            let valid = /^[+-]?(?:[0-9]+(?:\.[0-9]*)?|\.[0-9]+)(?:[eE][+-]?[0-9]+)?$/u.test(clean);
-            for (let i = 0; valid && i < source.length; i++) if (source[i] === "_"
-              && (!"0123456789".includes(source[i - 1] ?? " ") || !"0123456789".includes(source[i + 1] ?? " "))) valid = false;
-            const value = Number(clean);
+            const hex = hexFloat(clean);
+            let valid = hex !== undefined || /^[+-]?(?:[0-9]+(?:\.[0-9]*)?|\.[0-9]+)(?:[eE][+-]?[0-9]+)?$/u.test(clean);
+            const exponentAt = Math.max(source.indexOf("p"), source.indexOf("P"));
+            for (let i = 0; valid && i < source.length; i++) if (source[i] === "_") {
+              const digits = hex !== undefined && i < exponentAt ? "0123456789abcdefABCDEF" : "0123456789";
+              const prefix = hex !== undefined && (source.slice(0, i) === "0x" || source.slice(0, i) === "0X" || source.slice(1, i) === "0x" || source.slice(1, i) === "0X");
+              if ((!prefix && !digits.includes(source[i - 1] ?? " ")) || !digits.includes(source[i + 1] ?? " ")) valid = false;
+            }
+            const value = hex ?? Number(clean);
             if (!valid || !Number.isFinite(value)) throw new MikeError(`${"json: error calling MarshalJSON for type *yqlib.CandidateNode: ".repeat(depth + 1)}strconv.ParseFloat: parsing ${JSON.stringify(source)}: ${valid ? "value out of range" : "invalid syntax"}`);
             if (/[.eE]/u.test(source) && /^-?(?:0|[1-9][0-9]*)(?:\.[0-9]+)?(?:[eE][+-]?[0-9]+)?$/u.test(source)) { append(source); return; }
             let text = Object.is(value, -0) ? "-0" : String(value);
@@ -163,7 +191,13 @@ export async function encodeNative(candidate: Candidate, options: EncodeOptions,
             append(text.includes(".") ? text : `${text}.0`); return;
           }
         }
-        const typed = node.tag === "tag:yaml.org,2002:int" || node.tag === "tag:yaml.org,2002:float" || node.tag === "tag:yaml.org,2002:bool" || node.tag === "tag:yaml.org,2002:null";
+        if (typeof node.value === "number" && !Number.isFinite(node.value)) {
+          const source = node.source ?? primitive(node);
+          const detail = ["+Inf", "-Inf", "NaN"].includes(source)
+            ? `json: unsupported value: ${source}`
+            : `strconv.ParseFloat: parsing ${JSON.stringify(source)}: invalid syntax`;
+          throw new MikeError(`${"json: error calling MarshalJSON for type *yqlib.CandidateNode: ".repeat(depth + 1)}${detail}`);
+        }
         if (tag === "!!float") {
           const source = node.source ?? primitive(node);
           const number = /^-?(?:0|[1-9][0-9]*)(?:\.[0-9]+)?(?:[eE][+-]?[0-9]+)?$/u;
@@ -174,13 +208,7 @@ export async function encodeNative(candidate: Candidate, options: EncodeOptions,
             : `cannot encode ${node.tag} value as JSON`);
           append(/[.eE]/u.test(text) ? text : `${text}.0`);
         }
-        else if (typeof node.value === "string" && typed) {
-          const text = node.value;
-          if (/^[+-]?[0-9]+$/u.test(text)) append(BigInt(text).toString());
-          else if (/^[+-]?[0-9]+\.[0-9]+$/u.test(text)) append(JSON.stringify(Number(text)));
-          else if (["true", "false", "null"].includes(text)) append(text);
-          else throw new MikeError(`cannot encode ${node.tag} value as JSON`);
-        } else append(typeof node.value === "string" ? quoteJsonString(node.value) : primitive(node));
+        else append(typeof node.value === "string" ? quoteJsonString(node.value) : primitive(node));
         return;
       }
       if (yaml.isAlias(node)) throw new MikeError("cyclic YAML alias");

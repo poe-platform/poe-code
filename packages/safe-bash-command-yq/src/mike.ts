@@ -5,7 +5,7 @@ import { commandRuntimeIdentity, FsError, type CommandContext, type CommandDefin
 import { mikeCommandMode, mikeFormat, mikeHelp, mikeUsage, mikeEvalHelp, mikeAllHelp, parseMikeArguments } from "./arguments.js";
 import { compileExpression } from "./expression.js";
 import { Evaluator } from "./evaluate.js";
-import { decodeDocuments, dereference, loadYaml, nodeTag, root, truth, type Candidate, type NativeDocument, type YamlModule } from "./nodes.js";
+import { decodeDocuments, dereference, loadYaml, nodeTag, root, type Candidate, type NativeDocument, type YamlModule } from "./nodes.js";
 import { readFileStream } from "safe-bash-contracts/filesystem";
 import { encodeNative } from "./native-encoder.js";
 import { limitsFor, MikeError, NativeWork, type MikeLimits } from "./native-work.js";
@@ -135,7 +135,9 @@ async function runCommand(context: CommandContext, limits: MikeLimits, work: Nat
           work.assertOpen();
         } else if (options.inplace) await (results ??= new InPlaceOutput(work)).append(text);
         else await work.write(text);
-        qualified ||= truth(outputCandidate.node, yaml);
+        const tag = nodeTag(outputCandidate.node, yaml);
+        qualified ||= tag !== "!!null" && !(tag === "!!bool" && yaml.isScalar(outputCandidate.node)
+          && String(outputCandidate.node.source ?? outputCandidate.node.value) === "false");
         previous = origin;
       }
     };

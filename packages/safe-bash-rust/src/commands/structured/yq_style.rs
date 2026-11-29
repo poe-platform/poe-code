@@ -26,6 +26,7 @@ pub(super) struct Style {
     pub null: Option<ScalarStyle>,
     pub string_tagged: Cell<bool>,
     pub custom_tagged: bool,
+    pub typed: Option<(&'static str, String)>,
     pub children: BTreeMap<String, Rc<Style>>,
     pub bytes: usize,
 }
@@ -44,7 +45,8 @@ impl Style {
             presentation
                 .and_then(|style| style.quote.get())
                 .or_else(|| {
-                    source.and_then(|style| style.quote.get())
+                    source
+                        .and_then(|style| style.quote.get())
                         .filter(|_| presentation.is_none_or(|style| style.block.get().is_none()))
                 }),
             target.and_then(|style| style.key_quote.get()),
@@ -53,10 +55,11 @@ impl Style {
             presentation.is_some_and(|style| style.flow.get())
                 || source.is_some_and(|style| style.flow.get()),
             source.map_or_else(BTreeMap::new, |style| style.children.clone()),
-            presentation
-                .and_then(|style| style.float.clone())
-                .or_else(|| source.and_then(|style| style.float.clone()))
-                .filter(|_| super::yq_tag(value) == "!!float"),
+            source.and_then(|style| style.float.clone()).or_else(|| {
+                presentation
+                    .and_then(|style| style.float.clone())
+                    .filter(|_| super::yq_tag(value) == "!!float")
+            }),
             presentation
                 .and_then(|style| style.null.clone())
                 .or_else(|| source.and_then(|style| style.null.clone()))
@@ -73,11 +76,18 @@ impl Style {
             presentation
                 .and_then(|style| style.block.get())
                 .or_else(|| {
-                    source.and_then(|style| style.block.get())
+                    source
+                        .and_then(|style| style.block.get())
                         .filter(|_| presentation.is_none_or(|style| style.quote.get().is_none()))
                 }),
             presentation.is_some_and(|style| style.custom_tagged)
                 || source.is_some_and(|style| style.custom_tagged),
+            source.and_then(|style| style.typed.clone()).or_else(|| {
+                presentation
+                    .and_then(|style| style.typed.as_ref())
+                    .filter(|(tag, _)| *tag == super::yq_tag(value))
+                    .map(|(tag, _)| (*tag, value.to_raw_string(true, false)))
+            }),
         )
     }
 
@@ -93,6 +103,7 @@ impl Style {
         string_tagged: bool,
         block: Option<char>,
         custom_tagged: bool,
+        typed: Option<(&'static str, String)>,
     ) -> Option<Rc<Self>> {
         if quote.is_none()
             && key_quote.is_none()
@@ -105,6 +116,7 @@ impl Style {
             && !string_tagged
             && block.is_none()
             && !custom_tagged
+            && typed.is_none()
         {
             return None;
         }
@@ -121,6 +133,7 @@ impl Style {
         );
         let bytes = bytes.saturating_add(float.as_ref().map_or(0, |float| float.text.len()));
         let bytes = bytes.saturating_add(null.as_ref().map_or(0, |null| null.text.len()));
+        let bytes = bytes.saturating_add(typed.as_ref().map_or(0, |(_, text)| text.len()));
         Some(Rc::new(Self {
             quote: Cell::new(quote),
             block: Cell::new(block),
@@ -132,6 +145,7 @@ impl Style {
             null,
             string_tagged: Cell::new(string_tagged),
             custom_tagged,
+            typed,
             children,
             bytes,
         }))
@@ -153,6 +167,7 @@ impl Style {
             self.string_tagged.get(),
             self.block.get(),
             self.custom_tagged,
+            self.typed.clone(),
         )
     }
 
@@ -182,6 +197,7 @@ impl Style {
             false,
             None,
             self.custom_tagged,
+            self.typed.clone(),
         )
     }
 
@@ -311,6 +327,19 @@ impl Style {
                 None
             },
             self.custom_tagged,
+            self.typed
+                .as_ref()
+                .filter(|(tag, _)| *tag == super::yq_tag(after))
+                .map(|(tag, text)| {
+                    (
+                        *tag,
+                        if unchanged {
+                            text.clone()
+                        } else {
+                            after.to_raw_string(true, false)
+                        },
+                    )
+                }),
         )
     }
 }
@@ -368,6 +397,7 @@ pub(super) fn parse(source: &str) -> Option<Rc<Style>> {
                             value.as_ref().is_some_and(|v| v.string_tagged.get()),
                             value.as_ref().and_then(|v| v.block.get()),
                             value.as_ref().is_some_and(|v| v.custom_tagged),
+                            value.as_ref().and_then(|v| v.typed.clone()),
                         )
                     } else {
                         value
@@ -399,6 +429,7 @@ pub(super) fn parse(source: &str) -> Option<Rc<Style>> {
                     target.is_some_and(|style| style.string_tagged.get()),
                     target.and_then(|style| style.block.get()),
                     target.is_some_and(|style| style.custom_tagged),
+                    target.and_then(|style| style.typed.clone()),
                 );
             }
             Kind::Scalar => {}
@@ -449,6 +480,21 @@ pub(super) fn parse(source: &str) -> Option<Rc<Style>> {
             node.tag.as_ref().is_some_and(|tag| {
                 !tag.starts_with(&"tag:yaml.org,2002:".encode_utf16().collect::<Vec<_>>())
             }),
+            node.tag
+                .as_ref()
+                .and_then(|tag| {
+                    ["int", "bool"].into_iter().find(|name| {
+                        tag.iter()
+                            .copied()
+                            .eq(format!("tag:yaml.org,2002:{name}").encode_utf16())
+                    })
+                })
+                .map(|tag| {
+                    (
+                        if tag == "int" { "!!int" } else { "!!bool" },
+                        String::from_utf16_lossy(&node.text),
+                    )
+                }),
         );
         if let Some(name) = anchor
             && let Some((owner, stored)) = anchors.get_mut(&name)

@@ -1,0 +1,7209 @@
+[
+  {
+    "input": "!!int \"12\"\n",
+    "args": [
+      "-ojson",
+      "-I0",
+      "."
+    ],
+    "exitCode": 0,
+    "stdout": "12\n",
+    "stderr": ""
+  },
+  {
+    "input": "a: !!int \"12\"\n",
+    "args": [
+      "-ojson",
+      "-I0",
+      "."
+    ],
+    "exitCode": 0,
+    "stdout": "{\"a\":12}\n",
+    "stderr": ""
+  },
+  {
+    "input": "- !!int \"12\"\n",
+    "args": [
+      "-ojson",
+      "-I0",
+      "."
+    ],
+    "exitCode": 0,
+    "stdout": "[12]\n",
+    "stderr": ""
+  },
+  {
+    "input": "!!int \"12\\n\"\n",
+    "args": [
+      "-ojson",
+      "-I0",
+      "."
+    ],
+    "exitCode": 1,
+    "stdout": "",
+    "stderr": "Error: json: error calling MarshalJSON for type *yqlib.CandidateNode: strconv.ParseInt: parsing \"12\\n\": invalid syntax\n"
+  },
+  {
+    "input": "a: !!int \"12\\n\"\n",
+    "args": [
+      "-ojson",
+      "-I0",
+      "."
+    ],
+    "exitCode": 1,
+    "stdout": "",
+    "stderr": "Error: json: error calling MarshalJSON for type *yqlib.CandidateNode: json: error calling MarshalJSON for type *yqlib.CandidateNode: strconv.ParseInt: parsing \"12\\n\": invalid syntax\n"
+  },
+  {
+    "input": "- !!int \"12\\n\"\n",
+    "args": [
+      "-ojson",
+      "-I0",
+      "."
+    ],
+    "exitCode": 1,
+    "stdout": "",
+    "stderr": "Error: json: error calling MarshalJSON for type *yqlib.CandidateNode: json: error calling MarshalJSON for type *yqlib.CandidateNode: strconv.ParseInt: parsing \"12\\n\": invalid syntax\n"
+  },
+  {
+    "input": "!!int \"1.20\"\n",
+    "args": [
+      "-ojson",
+      "-I0",
+      "."
+    ],
+    "exitCode": 1,
+    "stdout": "",
+    "stderr": "Error: json: error calling MarshalJSON for type *yqlib.CandidateNode: strconv.ParseInt: parsing \"1.20\": invalid syntax\n"
+  },
+  {
+    "input": "a: !!int \"1.20\"\n",
+    "args": [
+      "-ojson",
+      "-I0",
+      "."
+    ],
+    "exitCode": 1,
+    "stdout": "",
+    "stderr": "Error: json: error calling MarshalJSON for type *yqlib.CandidateNode: json: error calling MarshalJSON for type *yqlib.CandidateNode: strconv.ParseInt: parsing \"1.20\": invalid syntax\n"
+  },
+  {
+    "input": "- !!int \"1.20\"\n",
+    "args": [
+      "-ojson",
+      "-I0",
+      "."
+    ],
+    "exitCode": 1,
+    "stdout": "",
+    "stderr": "Error: json: error calling MarshalJSON for type *yqlib.CandidateNode: json: error calling MarshalJSON for type *yqlib.CandidateNode: strconv.ParseInt: parsing \"1.20\": invalid syntax\n"
+  },
+  {
+    "input": "!!int \"1.20\\n\"\n",
+    "args": [
+      "-ojson",
+      "-I0",
+      "."
+    ],
+    "exitCode": 1,
+    "stdout": "",
+    "stderr": "Error: json: error calling MarshalJSON for type *yqlib.CandidateNode: strconv.ParseInt: parsing \"1.20\\n\": invalid syntax\n"
+  },
+  {
+    "input": "a: !!int \"1.20\\n\"\n",
+    "args": [
+      "-ojson",
+      "-I0",
+      "."
+    ],
+    "exitCode": 1,
+    "stdout": "",
+    "stderr": "Error: json: error calling MarshalJSON for type *yqlib.CandidateNode: json: error calling MarshalJSON for type *yqlib.CandidateNode: strconv.ParseInt: parsing \"1.20\\n\": invalid syntax\n"
+  },
+  {
+    "input": "- !!int \"1.20\\n\"\n",
+    "args": [
+      "-ojson",
+      "-I0",
+      "."
+    ],
+    "exitCode": 1,
+    "stdout": "",
+    "stderr": "Error: json: error calling MarshalJSON for type *yqlib.CandidateNode: json: error calling MarshalJSON for type *yqlib.CandidateNode: strconv.ParseInt: parsing \"1.20\\n\": invalid syntax\n"
+  },
+  {
+    "input": "!!int \"false\"\n",
+    "args": [
+      "-ojson",
+      "-I0",
+      "."
+    ],
+    "exitCode": 1,
+    "stdout": "",
+    "stderr": "Error: json: error calling MarshalJSON for type *yqlib.CandidateNode: strconv.ParseInt: parsing \"false\": invalid syntax\n"
+  },
+  {
+    "input": "a: !!int \"false\"\n",
+    "args": [
+      "-ojson",
+      "-I0",
+      "."
+    ],
+    "exitCode": 1,
+    "stdout": "",
+    "stderr": "Error: json: error calling MarshalJSON for type *yqlib.CandidateNode: json: error calling MarshalJSON for type *yqlib.CandidateNode: strconv.ParseInt: parsing \"false\": invalid syntax\n"
+  },
+  {
+    "input": "- !!int \"false\"\n",
+    "args": [
+      "-ojson",
+      "-I0",
+      "."
+    ],
+    "exitCode": 1,
+    "stdout": "",
+    "stderr": "Error: json: error calling MarshalJSON for type *yqlib.CandidateNode: json: error calling MarshalJSON for type *yqlib.CandidateNode: strconv.ParseInt: parsing \"false\": invalid syntax\n"
+  },
+  {
+    "input": "!!int \"false\\n\"\n",
+    "args": [
+      "-ojson",
+      "-I0",
+      "."
+    ],
+    "exitCode": 1,
+    "stdout": "",
+    "stderr": "Error: json: error calling MarshalJSON for type *yqlib.CandidateNode: strconv.ParseInt: parsing \"false\\n\": invalid syntax\n"
+  },
+  {
+    "input": "a: !!int \"false\\n\"\n",
+    "args": [
+      "-ojson",
+      "-I0",
+      "."
+    ],
+    "exitCode": 1,
+    "stdout": "",
+    "stderr": "Error: json: error calling MarshalJSON for type *yqlib.CandidateNode: json: error calling MarshalJSON for type *yqlib.CandidateNode: strconv.ParseInt: parsing \"false\\n\": invalid syntax\n"
+  },
+  {
+    "input": "- !!int \"false\\n\"\n",
+    "args": [
+      "-ojson",
+      "-I0",
+      "."
+    ],
+    "exitCode": 1,
+    "stdout": "",
+    "stderr": "Error: json: error calling MarshalJSON for type *yqlib.CandidateNode: json: error calling MarshalJSON for type *yqlib.CandidateNode: strconv.ParseInt: parsing \"false\\n\": invalid syntax\n"
+  },
+  {
+    "input": "!!int \"true\"\n",
+    "args": [
+      "-ojson",
+      "-I0",
+      "."
+    ],
+    "exitCode": 1,
+    "stdout": "",
+    "stderr": "Error: json: error calling MarshalJSON for type *yqlib.CandidateNode: strconv.ParseInt: parsing \"true\": invalid syntax\n"
+  },
+  {
+    "input": "a: !!int \"true\"\n",
+    "args": [
+      "-ojson",
+      "-I0",
+      "."
+    ],
+    "exitCode": 1,
+    "stdout": "",
+    "stderr": "Error: json: error calling MarshalJSON for type *yqlib.CandidateNode: json: error calling MarshalJSON for type *yqlib.CandidateNode: strconv.ParseInt: parsing \"true\": invalid syntax\n"
+  },
+  {
+    "input": "- !!int \"true\"\n",
+    "args": [
+      "-ojson",
+      "-I0",
+      "."
+    ],
+    "exitCode": 1,
+    "stdout": "",
+    "stderr": "Error: json: error calling MarshalJSON for type *yqlib.CandidateNode: json: error calling MarshalJSON for type *yqlib.CandidateNode: strconv.ParseInt: parsing \"true\": invalid syntax\n"
+  },
+  {
+    "input": "!!int \"true\\n\"\n",
+    "args": [
+      "-ojson",
+      "-I0",
+      "."
+    ],
+    "exitCode": 1,
+    "stdout": "",
+    "stderr": "Error: json: error calling MarshalJSON for type *yqlib.CandidateNode: strconv.ParseInt: parsing \"true\\n\": invalid syntax\n"
+  },
+  {
+    "input": "a: !!int \"true\\n\"\n",
+    "args": [
+      "-ojson",
+      "-I0",
+      "."
+    ],
+    "exitCode": 1,
+    "stdout": "",
+    "stderr": "Error: json: error calling MarshalJSON for type *yqlib.CandidateNode: json: error calling MarshalJSON for type *yqlib.CandidateNode: strconv.ParseInt: parsing \"true\\n\": invalid syntax\n"
+  },
+  {
+    "input": "- !!int \"true\\n\"\n",
+    "args": [
+      "-ojson",
+      "-I0",
+      "."
+    ],
+    "exitCode": 1,
+    "stdout": "",
+    "stderr": "Error: json: error calling MarshalJSON for type *yqlib.CandidateNode: json: error calling MarshalJSON for type *yqlib.CandidateNode: strconv.ParseInt: parsing \"true\\n\": invalid syntax\n"
+  },
+  {
+    "input": "!!int \"null\"\n",
+    "args": [
+      "-ojson",
+      "-I0",
+      "."
+    ],
+    "exitCode": 1,
+    "stdout": "",
+    "stderr": "Error: json: error calling MarshalJSON for type *yqlib.CandidateNode: strconv.ParseInt: parsing \"null\": invalid syntax\n"
+  },
+  {
+    "input": "a: !!int \"null\"\n",
+    "args": [
+      "-ojson",
+      "-I0",
+      "."
+    ],
+    "exitCode": 1,
+    "stdout": "",
+    "stderr": "Error: json: error calling MarshalJSON for type *yqlib.CandidateNode: json: error calling MarshalJSON for type *yqlib.CandidateNode: strconv.ParseInt: parsing \"null\": invalid syntax\n"
+  },
+  {
+    "input": "- !!int \"null\"\n",
+    "args": [
+      "-ojson",
+      "-I0",
+      "."
+    ],
+    "exitCode": 1,
+    "stdout": "",
+    "stderr": "Error: json: error calling MarshalJSON for type *yqlib.CandidateNode: json: error calling MarshalJSON for type *yqlib.CandidateNode: strconv.ParseInt: parsing \"null\": invalid syntax\n"
+  },
+  {
+    "input": "!!int \"null\\n\"\n",
+    "args": [
+      "-ojson",
+      "-I0",
+      "."
+    ],
+    "exitCode": 1,
+    "stdout": "",
+    "stderr": "Error: json: error calling MarshalJSON for type *yqlib.CandidateNode: strconv.ParseInt: parsing \"null\\n\": invalid syntax\n"
+  },
+  {
+    "input": "a: !!int \"null\\n\"\n",
+    "args": [
+      "-ojson",
+      "-I0",
+      "."
+    ],
+    "exitCode": 1,
+    "stdout": "",
+    "stderr": "Error: json: error calling MarshalJSON for type *yqlib.CandidateNode: json: error calling MarshalJSON for type *yqlib.CandidateNode: strconv.ParseInt: parsing \"null\\n\": invalid syntax\n"
+  },
+  {
+    "input": "- !!int \"null\\n\"\n",
+    "args": [
+      "-ojson",
+      "-I0",
+      "."
+    ],
+    "exitCode": 1,
+    "stdout": "",
+    "stderr": "Error: json: error calling MarshalJSON for type *yqlib.CandidateNode: json: error calling MarshalJSON for type *yqlib.CandidateNode: strconv.ParseInt: parsing \"null\\n\": invalid syntax\n"
+  },
+  {
+    "input": "!!int \"\"\n",
+    "args": [
+      "-ojson",
+      "-I0",
+      "."
+    ],
+    "exitCode": 1,
+    "stdout": "",
+    "stderr": "Error: json: error calling MarshalJSON for type *yqlib.CandidateNode: strconv.ParseInt: parsing \"\": invalid syntax\n"
+  },
+  {
+    "input": "a: !!int \"\"\n",
+    "args": [
+      "-ojson",
+      "-I0",
+      "."
+    ],
+    "exitCode": 1,
+    "stdout": "",
+    "stderr": "Error: json: error calling MarshalJSON for type *yqlib.CandidateNode: json: error calling MarshalJSON for type *yqlib.CandidateNode: strconv.ParseInt: parsing \"\": invalid syntax\n"
+  },
+  {
+    "input": "- !!int \"\"\n",
+    "args": [
+      "-ojson",
+      "-I0",
+      "."
+    ],
+    "exitCode": 1,
+    "stdout": "",
+    "stderr": "Error: json: error calling MarshalJSON for type *yqlib.CandidateNode: json: error calling MarshalJSON for type *yqlib.CandidateNode: strconv.ParseInt: parsing \"\": invalid syntax\n"
+  },
+  {
+    "input": "!!int \" \"\n",
+    "args": [
+      "-ojson",
+      "-I0",
+      "."
+    ],
+    "exitCode": 1,
+    "stdout": "",
+    "stderr": "Error: json: error calling MarshalJSON for type *yqlib.CandidateNode: strconv.ParseInt: parsing \" \": invalid syntax\n"
+  },
+  {
+    "input": "a: !!int \" \"\n",
+    "args": [
+      "-ojson",
+      "-I0",
+      "."
+    ],
+    "exitCode": 1,
+    "stdout": "",
+    "stderr": "Error: json: error calling MarshalJSON for type *yqlib.CandidateNode: json: error calling MarshalJSON for type *yqlib.CandidateNode: strconv.ParseInt: parsing \" \": invalid syntax\n"
+  },
+  {
+    "input": "- !!int \" \"\n",
+    "args": [
+      "-ojson",
+      "-I0",
+      "."
+    ],
+    "exitCode": 1,
+    "stdout": "",
+    "stderr": "Error: json: error calling MarshalJSON for type *yqlib.CandidateNode: json: error calling MarshalJSON for type *yqlib.CandidateNode: strconv.ParseInt: parsing \" \": invalid syntax\n"
+  },
+  {
+    "input": "!!int \"~\"\n",
+    "args": [
+      "-ojson",
+      "-I0",
+      "."
+    ],
+    "exitCode": 1,
+    "stdout": "",
+    "stderr": "Error: json: error calling MarshalJSON for type *yqlib.CandidateNode: strconv.ParseInt: parsing \"~\": invalid syntax\n"
+  },
+  {
+    "input": "a: !!int \"~\"\n",
+    "args": [
+      "-ojson",
+      "-I0",
+      "."
+    ],
+    "exitCode": 1,
+    "stdout": "",
+    "stderr": "Error: json: error calling MarshalJSON for type *yqlib.CandidateNode: json: error calling MarshalJSON for type *yqlib.CandidateNode: strconv.ParseInt: parsing \"~\": invalid syntax\n"
+  },
+  {
+    "input": "- !!int \"~\"\n",
+    "args": [
+      "-ojson",
+      "-I0",
+      "."
+    ],
+    "exitCode": 1,
+    "stdout": "",
+    "stderr": "Error: json: error calling MarshalJSON for type *yqlib.CandidateNode: json: error calling MarshalJSON for type *yqlib.CandidateNode: strconv.ParseInt: parsing \"~\": invalid syntax\n"
+  },
+  {
+    "input": "!!int \"0x10\"\n",
+    "args": [
+      "-ojson",
+      "-I0",
+      "."
+    ],
+    "exitCode": 0,
+    "stdout": "16\n",
+    "stderr": ""
+  },
+  {
+    "input": "a: !!int \"0x10\"\n",
+    "args": [
+      "-ojson",
+      "-I0",
+      "."
+    ],
+    "exitCode": 0,
+    "stdout": "{\"a\":16}\n",
+    "stderr": ""
+  },
+  {
+    "input": "- !!int \"0x10\"\n",
+    "args": [
+      "-ojson",
+      "-I0",
+      "."
+    ],
+    "exitCode": 0,
+    "stdout": "[16]\n",
+    "stderr": ""
+  },
+  {
+    "input": "!!int \"0b10\"\n",
+    "args": [
+      "-ojson",
+      "-I0",
+      "."
+    ],
+    "exitCode": 1,
+    "stdout": "",
+    "stderr": "Error: json: error calling MarshalJSON for type *yqlib.CandidateNode: strconv.ParseInt: parsing \"0b10\": invalid syntax\n"
+  },
+  {
+    "input": "a: !!int \"0b10\"\n",
+    "args": [
+      "-ojson",
+      "-I0",
+      "."
+    ],
+    "exitCode": 1,
+    "stdout": "",
+    "stderr": "Error: json: error calling MarshalJSON for type *yqlib.CandidateNode: json: error calling MarshalJSON for type *yqlib.CandidateNode: strconv.ParseInt: parsing \"0b10\": invalid syntax\n"
+  },
+  {
+    "input": "- !!int \"0b10\"\n",
+    "args": [
+      "-ojson",
+      "-I0",
+      "."
+    ],
+    "exitCode": 1,
+    "stdout": "",
+    "stderr": "Error: json: error calling MarshalJSON for type *yqlib.CandidateNode: json: error calling MarshalJSON for type *yqlib.CandidateNode: strconv.ParseInt: parsing \"0b10\": invalid syntax\n"
+  },
+  {
+    "input": "!!int \"1_000\"\n",
+    "args": [
+      "-ojson",
+      "-I0",
+      "."
+    ],
+    "exitCode": 0,
+    "stdout": "1000\n",
+    "stderr": ""
+  },
+  {
+    "input": "a: !!int \"1_000\"\n",
+    "args": [
+      "-ojson",
+      "-I0",
+      "."
+    ],
+    "exitCode": 0,
+    "stdout": "{\"a\":1000}\n",
+    "stderr": ""
+  },
+  {
+    "input": "- !!int \"1_000\"\n",
+    "args": [
+      "-ojson",
+      "-I0",
+      "."
+    ],
+    "exitCode": 0,
+    "stdout": "[1000]\n",
+    "stderr": ""
+  },
+  {
+    "input": "!!int \"-0\"\n",
+    "args": [
+      "-ojson",
+      "-I0",
+      "."
+    ],
+    "exitCode": 0,
+    "stdout": "0\n",
+    "stderr": ""
+  },
+  {
+    "input": "a: !!int \"-0\"\n",
+    "args": [
+      "-ojson",
+      "-I0",
+      "."
+    ],
+    "exitCode": 0,
+    "stdout": "{\"a\":0}\n",
+    "stderr": ""
+  },
+  {
+    "input": "- !!int \"-0\"\n",
+    "args": [
+      "-ojson",
+      "-I0",
+      "."
+    ],
+    "exitCode": 0,
+    "stdout": "[0]\n",
+    "stderr": ""
+  },
+  {
+    "input": "!!int \"01\"\n",
+    "args": [
+      "-ojson",
+      "-I0",
+      "."
+    ],
+    "exitCode": 0,
+    "stdout": "1\n",
+    "stderr": ""
+  },
+  {
+    "input": "a: !!int \"01\"\n",
+    "args": [
+      "-ojson",
+      "-I0",
+      "."
+    ],
+    "exitCode": 0,
+    "stdout": "{\"a\":1}\n",
+    "stderr": ""
+  },
+  {
+    "input": "- !!int \"01\"\n",
+    "args": [
+      "-ojson",
+      "-I0",
+      "."
+    ],
+    "exitCode": 0,
+    "stdout": "[1]\n",
+    "stderr": ""
+  },
+  {
+    "input": "!!int \"1e2\"\n",
+    "args": [
+      "-ojson",
+      "-I0",
+      "."
+    ],
+    "exitCode": 1,
+    "stdout": "",
+    "stderr": "Error: json: error calling MarshalJSON for type *yqlib.CandidateNode: strconv.ParseInt: parsing \"1e2\": invalid syntax\n"
+  },
+  {
+    "input": "a: !!int \"1e2\"\n",
+    "args": [
+      "-ojson",
+      "-I0",
+      "."
+    ],
+    "exitCode": 1,
+    "stdout": "",
+    "stderr": "Error: json: error calling MarshalJSON for type *yqlib.CandidateNode: json: error calling MarshalJSON for type *yqlib.CandidateNode: strconv.ParseInt: parsing \"1e2\": invalid syntax\n"
+  },
+  {
+    "input": "- !!int \"1e2\"\n",
+    "args": [
+      "-ojson",
+      "-I0",
+      "."
+    ],
+    "exitCode": 1,
+    "stdout": "",
+    "stderr": "Error: json: error calling MarshalJSON for type *yqlib.CandidateNode: json: error calling MarshalJSON for type *yqlib.CandidateNode: strconv.ParseInt: parsing \"1e2\": invalid syntax\n"
+  },
+  {
+    "input": "!!int \"1e400\"\n",
+    "args": [
+      "-ojson",
+      "-I0",
+      "."
+    ],
+    "exitCode": 1,
+    "stdout": "",
+    "stderr": "Error: json: error calling MarshalJSON for type *yqlib.CandidateNode: strconv.ParseInt: parsing \"1e400\": invalid syntax\n"
+  },
+  {
+    "input": "a: !!int \"1e400\"\n",
+    "args": [
+      "-ojson",
+      "-I0",
+      "."
+    ],
+    "exitCode": 1,
+    "stdout": "",
+    "stderr": "Error: json: error calling MarshalJSON for type *yqlib.CandidateNode: json: error calling MarshalJSON for type *yqlib.CandidateNode: strconv.ParseInt: parsing \"1e400\": invalid syntax\n"
+  },
+  {
+    "input": "- !!int \"1e400\"\n",
+    "args": [
+      "-ojson",
+      "-I0",
+      "."
+    ],
+    "exitCode": 1,
+    "stdout": "",
+    "stderr": "Error: json: error calling MarshalJSON for type *yqlib.CandidateNode: json: error calling MarshalJSON for type *yqlib.CandidateNode: strconv.ParseInt: parsing \"1e400\": invalid syntax\n"
+  },
+  {
+    "input": "!!float \"12\"\n",
+    "args": [
+      "-ojson",
+      "-I0",
+      "."
+    ],
+    "exitCode": 0,
+    "stdout": "12.0\n",
+    "stderr": ""
+  },
+  {
+    "input": "a: !!float \"12\"\n",
+    "args": [
+      "-ojson",
+      "-I0",
+      "."
+    ],
+    "exitCode": 0,
+    "stdout": "{\"a\":12.0}\n",
+    "stderr": ""
+  },
+  {
+    "input": "- !!float \"12\"\n",
+    "args": [
+      "-ojson",
+      "-I0",
+      "."
+    ],
+    "exitCode": 0,
+    "stdout": "[12.0]\n",
+    "stderr": ""
+  },
+  {
+    "input": "!!float \"12\\n\"\n",
+    "args": [
+      "-ojson",
+      "-I0",
+      "."
+    ],
+    "exitCode": 1,
+    "stdout": "",
+    "stderr": "Error: json: error calling MarshalJSON for type *yqlib.CandidateNode: strconv.ParseFloat: parsing \"12\\n\": invalid syntax\n"
+  },
+  {
+    "input": "a: !!float \"12\\n\"\n",
+    "args": [
+      "-ojson",
+      "-I0",
+      "."
+    ],
+    "exitCode": 1,
+    "stdout": "",
+    "stderr": "Error: json: error calling MarshalJSON for type *yqlib.CandidateNode: json: error calling MarshalJSON for type *yqlib.CandidateNode: strconv.ParseFloat: parsing \"12\\n\": invalid syntax\n"
+  },
+  {
+    "input": "- !!float \"12\\n\"\n",
+    "args": [
+      "-ojson",
+      "-I0",
+      "."
+    ],
+    "exitCode": 1,
+    "stdout": "",
+    "stderr": "Error: json: error calling MarshalJSON for type *yqlib.CandidateNode: json: error calling MarshalJSON for type *yqlib.CandidateNode: strconv.ParseFloat: parsing \"12\\n\": invalid syntax\n"
+  },
+  {
+    "input": "!!float \"1.20\"\n",
+    "args": [
+      "-ojson",
+      "-I0",
+      "."
+    ],
+    "exitCode": 0,
+    "stdout": "1.20\n",
+    "stderr": ""
+  },
+  {
+    "input": "a: !!float \"1.20\"\n",
+    "args": [
+      "-ojson",
+      "-I0",
+      "."
+    ],
+    "exitCode": 0,
+    "stdout": "{\"a\":1.20}\n",
+    "stderr": ""
+  },
+  {
+    "input": "- !!float \"1.20\"\n",
+    "args": [
+      "-ojson",
+      "-I0",
+      "."
+    ],
+    "exitCode": 0,
+    "stdout": "[1.20]\n",
+    "stderr": ""
+  },
+  {
+    "input": "!!float \"1.20\\n\"\n",
+    "args": [
+      "-ojson",
+      "-I0",
+      "."
+    ],
+    "exitCode": 1,
+    "stdout": "",
+    "stderr": "Error: json: error calling MarshalJSON for type *yqlib.CandidateNode: strconv.ParseFloat: parsing \"1.20\\n\": invalid syntax\n"
+  },
+  {
+    "input": "a: !!float \"1.20\\n\"\n",
+    "args": [
+      "-ojson",
+      "-I0",
+      "."
+    ],
+    "exitCode": 1,
+    "stdout": "",
+    "stderr": "Error: json: error calling MarshalJSON for type *yqlib.CandidateNode: json: error calling MarshalJSON for type *yqlib.CandidateNode: strconv.ParseFloat: parsing \"1.20\\n\": invalid syntax\n"
+  },
+  {
+    "input": "- !!float \"1.20\\n\"\n",
+    "args": [
+      "-ojson",
+      "-I0",
+      "."
+    ],
+    "exitCode": 1,
+    "stdout": "",
+    "stderr": "Error: json: error calling MarshalJSON for type *yqlib.CandidateNode: json: error calling MarshalJSON for type *yqlib.CandidateNode: strconv.ParseFloat: parsing \"1.20\\n\": invalid syntax\n"
+  },
+  {
+    "input": "!!float \"false\"\n",
+    "args": [
+      "-ojson",
+      "-I0",
+      "."
+    ],
+    "exitCode": 1,
+    "stdout": "",
+    "stderr": "Error: json: error calling MarshalJSON for type *yqlib.CandidateNode: strconv.ParseFloat: parsing \"false\": invalid syntax\n"
+  },
+  {
+    "input": "a: !!float \"false\"\n",
+    "args": [
+      "-ojson",
+      "-I0",
+      "."
+    ],
+    "exitCode": 1,
+    "stdout": "",
+    "stderr": "Error: json: error calling MarshalJSON for type *yqlib.CandidateNode: json: error calling MarshalJSON for type *yqlib.CandidateNode: strconv.ParseFloat: parsing \"false\": invalid syntax\n"
+  },
+  {
+    "input": "- !!float \"false\"\n",
+    "args": [
+      "-ojson",
+      "-I0",
+      "."
+    ],
+    "exitCode": 1,
+    "stdout": "",
+    "stderr": "Error: json: error calling MarshalJSON for type *yqlib.CandidateNode: json: error calling MarshalJSON for type *yqlib.CandidateNode: strconv.ParseFloat: parsing \"false\": invalid syntax\n"
+  },
+  {
+    "input": "!!float \"false\\n\"\n",
+    "args": [
+      "-ojson",
+      "-I0",
+      "."
+    ],
+    "exitCode": 1,
+    "stdout": "",
+    "stderr": "Error: json: error calling MarshalJSON for type *yqlib.CandidateNode: strconv.ParseFloat: parsing \"false\\n\": invalid syntax\n"
+  },
+  {
+    "input": "a: !!float \"false\\n\"\n",
+    "args": [
+      "-ojson",
+      "-I0",
+      "."
+    ],
+    "exitCode": 1,
+    "stdout": "",
+    "stderr": "Error: json: error calling MarshalJSON for type *yqlib.CandidateNode: json: error calling MarshalJSON for type *yqlib.CandidateNode: strconv.ParseFloat: parsing \"false\\n\": invalid syntax\n"
+  },
+  {
+    "input": "- !!float \"false\\n\"\n",
+    "args": [
+      "-ojson",
+      "-I0",
+      "."
+    ],
+    "exitCode": 1,
+    "stdout": "",
+    "stderr": "Error: json: error calling MarshalJSON for type *yqlib.CandidateNode: json: error calling MarshalJSON for type *yqlib.CandidateNode: strconv.ParseFloat: parsing \"false\\n\": invalid syntax\n"
+  },
+  {
+    "input": "!!float \"true\"\n",
+    "args": [
+      "-ojson",
+      "-I0",
+      "."
+    ],
+    "exitCode": 1,
+    "stdout": "",
+    "stderr": "Error: json: error calling MarshalJSON for type *yqlib.CandidateNode: strconv.ParseFloat: parsing \"true\": invalid syntax\n"
+  },
+  {
+    "input": "a: !!float \"true\"\n",
+    "args": [
+      "-ojson",
+      "-I0",
+      "."
+    ],
+    "exitCode": 1,
+    "stdout": "",
+    "stderr": "Error: json: error calling MarshalJSON for type *yqlib.CandidateNode: json: error calling MarshalJSON for type *yqlib.CandidateNode: strconv.ParseFloat: parsing \"true\": invalid syntax\n"
+  },
+  {
+    "input": "- !!float \"true\"\n",
+    "args": [
+      "-ojson",
+      "-I0",
+      "."
+    ],
+    "exitCode": 1,
+    "stdout": "",
+    "stderr": "Error: json: error calling MarshalJSON for type *yqlib.CandidateNode: json: error calling MarshalJSON for type *yqlib.CandidateNode: strconv.ParseFloat: parsing \"true\": invalid syntax\n"
+  },
+  {
+    "input": "!!float \"true\\n\"\n",
+    "args": [
+      "-ojson",
+      "-I0",
+      "."
+    ],
+    "exitCode": 1,
+    "stdout": "",
+    "stderr": "Error: json: error calling MarshalJSON for type *yqlib.CandidateNode: strconv.ParseFloat: parsing \"true\\n\": invalid syntax\n"
+  },
+  {
+    "input": "a: !!float \"true\\n\"\n",
+    "args": [
+      "-ojson",
+      "-I0",
+      "."
+    ],
+    "exitCode": 1,
+    "stdout": "",
+    "stderr": "Error: json: error calling MarshalJSON for type *yqlib.CandidateNode: json: error calling MarshalJSON for type *yqlib.CandidateNode: strconv.ParseFloat: parsing \"true\\n\": invalid syntax\n"
+  },
+  {
+    "input": "- !!float \"true\\n\"\n",
+    "args": [
+      "-ojson",
+      "-I0",
+      "."
+    ],
+    "exitCode": 1,
+    "stdout": "",
+    "stderr": "Error: json: error calling MarshalJSON for type *yqlib.CandidateNode: json: error calling MarshalJSON for type *yqlib.CandidateNode: strconv.ParseFloat: parsing \"true\\n\": invalid syntax\n"
+  },
+  {
+    "input": "!!float \"null\"\n",
+    "args": [
+      "-ojson",
+      "-I0",
+      "."
+    ],
+    "exitCode": 1,
+    "stdout": "",
+    "stderr": "Error: json: error calling MarshalJSON for type *yqlib.CandidateNode: strconv.ParseFloat: parsing \"null\": invalid syntax\n"
+  },
+  {
+    "input": "a: !!float \"null\"\n",
+    "args": [
+      "-ojson",
+      "-I0",
+      "."
+    ],
+    "exitCode": 1,
+    "stdout": "",
+    "stderr": "Error: json: error calling MarshalJSON for type *yqlib.CandidateNode: json: error calling MarshalJSON for type *yqlib.CandidateNode: strconv.ParseFloat: parsing \"null\": invalid syntax\n"
+  },
+  {
+    "input": "- !!float \"null\"\n",
+    "args": [
+      "-ojson",
+      "-I0",
+      "."
+    ],
+    "exitCode": 1,
+    "stdout": "",
+    "stderr": "Error: json: error calling MarshalJSON for type *yqlib.CandidateNode: json: error calling MarshalJSON for type *yqlib.CandidateNode: strconv.ParseFloat: parsing \"null\": invalid syntax\n"
+  },
+  {
+    "input": "!!float \"null\\n\"\n",
+    "args": [
+      "-ojson",
+      "-I0",
+      "."
+    ],
+    "exitCode": 1,
+    "stdout": "",
+    "stderr": "Error: json: error calling MarshalJSON for type *yqlib.CandidateNode: strconv.ParseFloat: parsing \"null\\n\": invalid syntax\n"
+  },
+  {
+    "input": "a: !!float \"null\\n\"\n",
+    "args": [
+      "-ojson",
+      "-I0",
+      "."
+    ],
+    "exitCode": 1,
+    "stdout": "",
+    "stderr": "Error: json: error calling MarshalJSON for type *yqlib.CandidateNode: json: error calling MarshalJSON for type *yqlib.CandidateNode: strconv.ParseFloat: parsing \"null\\n\": invalid syntax\n"
+  },
+  {
+    "input": "- !!float \"null\\n\"\n",
+    "args": [
+      "-ojson",
+      "-I0",
+      "."
+    ],
+    "exitCode": 1,
+    "stdout": "",
+    "stderr": "Error: json: error calling MarshalJSON for type *yqlib.CandidateNode: json: error calling MarshalJSON for type *yqlib.CandidateNode: strconv.ParseFloat: parsing \"null\\n\": invalid syntax\n"
+  },
+  {
+    "input": "!!float \"\"\n",
+    "args": [
+      "-ojson",
+      "-I0",
+      "."
+    ],
+    "exitCode": 1,
+    "stdout": "",
+    "stderr": "Error: json: error calling MarshalJSON for type *yqlib.CandidateNode: strconv.ParseFloat: parsing \"\": invalid syntax\n"
+  },
+  {
+    "input": "a: !!float \"\"\n",
+    "args": [
+      "-ojson",
+      "-I0",
+      "."
+    ],
+    "exitCode": 1,
+    "stdout": "",
+    "stderr": "Error: json: error calling MarshalJSON for type *yqlib.CandidateNode: json: error calling MarshalJSON for type *yqlib.CandidateNode: strconv.ParseFloat: parsing \"\": invalid syntax\n"
+  },
+  {
+    "input": "- !!float \"\"\n",
+    "args": [
+      "-ojson",
+      "-I0",
+      "."
+    ],
+    "exitCode": 1,
+    "stdout": "",
+    "stderr": "Error: json: error calling MarshalJSON for type *yqlib.CandidateNode: json: error calling MarshalJSON for type *yqlib.CandidateNode: strconv.ParseFloat: parsing \"\": invalid syntax\n"
+  },
+  {
+    "input": "!!float \" \"\n",
+    "args": [
+      "-ojson",
+      "-I0",
+      "."
+    ],
+    "exitCode": 1,
+    "stdout": "",
+    "stderr": "Error: json: error calling MarshalJSON for type *yqlib.CandidateNode: strconv.ParseFloat: parsing \" \": invalid syntax\n"
+  },
+  {
+    "input": "a: !!float \" \"\n",
+    "args": [
+      "-ojson",
+      "-I0",
+      "."
+    ],
+    "exitCode": 1,
+    "stdout": "",
+    "stderr": "Error: json: error calling MarshalJSON for type *yqlib.CandidateNode: json: error calling MarshalJSON for type *yqlib.CandidateNode: strconv.ParseFloat: parsing \" \": invalid syntax\n"
+  },
+  {
+    "input": "- !!float \" \"\n",
+    "args": [
+      "-ojson",
+      "-I0",
+      "."
+    ],
+    "exitCode": 1,
+    "stdout": "",
+    "stderr": "Error: json: error calling MarshalJSON for type *yqlib.CandidateNode: json: error calling MarshalJSON for type *yqlib.CandidateNode: strconv.ParseFloat: parsing \" \": invalid syntax\n"
+  },
+  {
+    "input": "!!float \"~\"\n",
+    "args": [
+      "-ojson",
+      "-I0",
+      "."
+    ],
+    "exitCode": 1,
+    "stdout": "",
+    "stderr": "Error: json: error calling MarshalJSON for type *yqlib.CandidateNode: strconv.ParseFloat: parsing \"~\": invalid syntax\n"
+  },
+  {
+    "input": "a: !!float \"~\"\n",
+    "args": [
+      "-ojson",
+      "-I0",
+      "."
+    ],
+    "exitCode": 1,
+    "stdout": "",
+    "stderr": "Error: json: error calling MarshalJSON for type *yqlib.CandidateNode: json: error calling MarshalJSON for type *yqlib.CandidateNode: strconv.ParseFloat: parsing \"~\": invalid syntax\n"
+  },
+  {
+    "input": "- !!float \"~\"\n",
+    "args": [
+      "-ojson",
+      "-I0",
+      "."
+    ],
+    "exitCode": 1,
+    "stdout": "",
+    "stderr": "Error: json: error calling MarshalJSON for type *yqlib.CandidateNode: json: error calling MarshalJSON for type *yqlib.CandidateNode: strconv.ParseFloat: parsing \"~\": invalid syntax\n"
+  },
+  {
+    "input": "!!float \"0x10\"\n",
+    "args": [
+      "-ojson",
+      "-I0",
+      "."
+    ],
+    "exitCode": 1,
+    "stdout": "",
+    "stderr": "Error: json: error calling MarshalJSON for type *yqlib.CandidateNode: strconv.ParseFloat: parsing \"0x10\": invalid syntax\n"
+  },
+  {
+    "input": "a: !!float \"0x10\"\n",
+    "args": [
+      "-ojson",
+      "-I0",
+      "."
+    ],
+    "exitCode": 1,
+    "stdout": "",
+    "stderr": "Error: json: error calling MarshalJSON for type *yqlib.CandidateNode: json: error calling MarshalJSON for type *yqlib.CandidateNode: strconv.ParseFloat: parsing \"0x10\": invalid syntax\n"
+  },
+  {
+    "input": "- !!float \"0x10\"\n",
+    "args": [
+      "-ojson",
+      "-I0",
+      "."
+    ],
+    "exitCode": 1,
+    "stdout": "",
+    "stderr": "Error: json: error calling MarshalJSON for type *yqlib.CandidateNode: json: error calling MarshalJSON for type *yqlib.CandidateNode: strconv.ParseFloat: parsing \"0x10\": invalid syntax\n"
+  },
+  {
+    "input": "!!float \"0b10\"\n",
+    "args": [
+      "-ojson",
+      "-I0",
+      "."
+    ],
+    "exitCode": 1,
+    "stdout": "",
+    "stderr": "Error: json: error calling MarshalJSON for type *yqlib.CandidateNode: strconv.ParseFloat: parsing \"0b10\": invalid syntax\n"
+  },
+  {
+    "input": "a: !!float \"0b10\"\n",
+    "args": [
+      "-ojson",
+      "-I0",
+      "."
+    ],
+    "exitCode": 1,
+    "stdout": "",
+    "stderr": "Error: json: error calling MarshalJSON for type *yqlib.CandidateNode: json: error calling MarshalJSON for type *yqlib.CandidateNode: strconv.ParseFloat: parsing \"0b10\": invalid syntax\n"
+  },
+  {
+    "input": "- !!float \"0b10\"\n",
+    "args": [
+      "-ojson",
+      "-I0",
+      "."
+    ],
+    "exitCode": 1,
+    "stdout": "",
+    "stderr": "Error: json: error calling MarshalJSON for type *yqlib.CandidateNode: json: error calling MarshalJSON for type *yqlib.CandidateNode: strconv.ParseFloat: parsing \"0b10\": invalid syntax\n"
+  },
+  {
+    "input": "!!float \"1_000\"\n",
+    "args": [
+      "-ojson",
+      "-I0",
+      "."
+    ],
+    "exitCode": 0,
+    "stdout": "1000.0\n",
+    "stderr": ""
+  },
+  {
+    "input": "a: !!float \"1_000\"\n",
+    "args": [
+      "-ojson",
+      "-I0",
+      "."
+    ],
+    "exitCode": 0,
+    "stdout": "{\"a\":1000.0}\n",
+    "stderr": ""
+  },
+  {
+    "input": "- !!float \"1_000\"\n",
+    "args": [
+      "-ojson",
+      "-I0",
+      "."
+    ],
+    "exitCode": 0,
+    "stdout": "[1000.0]\n",
+    "stderr": ""
+  },
+  {
+    "input": "!!float \"-0\"\n",
+    "args": [
+      "-ojson",
+      "-I0",
+      "."
+    ],
+    "exitCode": 0,
+    "stdout": "-0.0\n",
+    "stderr": ""
+  },
+  {
+    "input": "a: !!float \"-0\"\n",
+    "args": [
+      "-ojson",
+      "-I0",
+      "."
+    ],
+    "exitCode": 0,
+    "stdout": "{\"a\":-0.0}\n",
+    "stderr": ""
+  },
+  {
+    "input": "- !!float \"-0\"\n",
+    "args": [
+      "-ojson",
+      "-I0",
+      "."
+    ],
+    "exitCode": 0,
+    "stdout": "[-0.0]\n",
+    "stderr": ""
+  },
+  {
+    "input": "!!float \"01\"\n",
+    "args": [
+      "-ojson",
+      "-I0",
+      "."
+    ],
+    "exitCode": 0,
+    "stdout": "1.0\n",
+    "stderr": ""
+  },
+  {
+    "input": "a: !!float \"01\"\n",
+    "args": [
+      "-ojson",
+      "-I0",
+      "."
+    ],
+    "exitCode": 0,
+    "stdout": "{\"a\":1.0}\n",
+    "stderr": ""
+  },
+  {
+    "input": "- !!float \"01\"\n",
+    "args": [
+      "-ojson",
+      "-I0",
+      "."
+    ],
+    "exitCode": 0,
+    "stdout": "[1.0]\n",
+    "stderr": ""
+  },
+  {
+    "input": "!!float \"1e2\"\n",
+    "args": [
+      "-ojson",
+      "-I0",
+      "."
+    ],
+    "exitCode": 0,
+    "stdout": "1e2\n",
+    "stderr": ""
+  },
+  {
+    "input": "a: !!float \"1e2\"\n",
+    "args": [
+      "-ojson",
+      "-I0",
+      "."
+    ],
+    "exitCode": 0,
+    "stdout": "{\"a\":1e2}\n",
+    "stderr": ""
+  },
+  {
+    "input": "- !!float \"1e2\"\n",
+    "args": [
+      "-ojson",
+      "-I0",
+      "."
+    ],
+    "exitCode": 0,
+    "stdout": "[1e2]\n",
+    "stderr": ""
+  },
+  {
+    "input": "!!float \"1e400\"\n",
+    "args": [
+      "-ojson",
+      "-I0",
+      "."
+    ],
+    "exitCode": 1,
+    "stdout": "",
+    "stderr": "Error: json: error calling MarshalJSON for type *yqlib.CandidateNode: strconv.ParseFloat: parsing \"1e400\": value out of range\n"
+  },
+  {
+    "input": "a: !!float \"1e400\"\n",
+    "args": [
+      "-ojson",
+      "-I0",
+      "."
+    ],
+    "exitCode": 1,
+    "stdout": "",
+    "stderr": "Error: json: error calling MarshalJSON for type *yqlib.CandidateNode: json: error calling MarshalJSON for type *yqlib.CandidateNode: strconv.ParseFloat: parsing \"1e400\": value out of range\n"
+  },
+  {
+    "input": "- !!float \"1e400\"\n",
+    "args": [
+      "-ojson",
+      "-I0",
+      "."
+    ],
+    "exitCode": 1,
+    "stdout": "",
+    "stderr": "Error: json: error calling MarshalJSON for type *yqlib.CandidateNode: json: error calling MarshalJSON for type *yqlib.CandidateNode: strconv.ParseFloat: parsing \"1e400\": value out of range\n"
+  },
+  {
+    "input": "!!bool \"12\"\n",
+    "args": [
+      "-ojson",
+      "-I0",
+      "."
+    ],
+    "exitCode": 0,
+    "stdout": "false\n",
+    "stderr": ""
+  },
+  {
+    "input": "a: !!bool \"12\"\n",
+    "args": [
+      "-ojson",
+      "-I0",
+      "."
+    ],
+    "exitCode": 0,
+    "stdout": "{\"a\":false}\n",
+    "stderr": ""
+  },
+  {
+    "input": "- !!bool \"12\"\n",
+    "args": [
+      "-ojson",
+      "-I0",
+      "."
+    ],
+    "exitCode": 0,
+    "stdout": "[false]\n",
+    "stderr": ""
+  },
+  {
+    "input": "!!bool \"12\\n\"\n",
+    "args": [
+      "-ojson",
+      "-I0",
+      "."
+    ],
+    "exitCode": 0,
+    "stdout": "false\n",
+    "stderr": ""
+  },
+  {
+    "input": "a: !!bool \"12\\n\"\n",
+    "args": [
+      "-ojson",
+      "-I0",
+      "."
+    ],
+    "exitCode": 0,
+    "stdout": "{\"a\":false}\n",
+    "stderr": ""
+  },
+  {
+    "input": "- !!bool \"12\\n\"\n",
+    "args": [
+      "-ojson",
+      "-I0",
+      "."
+    ],
+    "exitCode": 0,
+    "stdout": "[false]\n",
+    "stderr": ""
+  },
+  {
+    "input": "!!bool \"1.20\"\n",
+    "args": [
+      "-ojson",
+      "-I0",
+      "."
+    ],
+    "exitCode": 0,
+    "stdout": "false\n",
+    "stderr": ""
+  },
+  {
+    "input": "a: !!bool \"1.20\"\n",
+    "args": [
+      "-ojson",
+      "-I0",
+      "."
+    ],
+    "exitCode": 0,
+    "stdout": "{\"a\":false}\n",
+    "stderr": ""
+  },
+  {
+    "input": "- !!bool \"1.20\"\n",
+    "args": [
+      "-ojson",
+      "-I0",
+      "."
+    ],
+    "exitCode": 0,
+    "stdout": "[false]\n",
+    "stderr": ""
+  },
+  {
+    "input": "!!bool \"1.20\\n\"\n",
+    "args": [
+      "-ojson",
+      "-I0",
+      "."
+    ],
+    "exitCode": 0,
+    "stdout": "false\n",
+    "stderr": ""
+  },
+  {
+    "input": "a: !!bool \"1.20\\n\"\n",
+    "args": [
+      "-ojson",
+      "-I0",
+      "."
+    ],
+    "exitCode": 0,
+    "stdout": "{\"a\":false}\n",
+    "stderr": ""
+  },
+  {
+    "input": "- !!bool \"1.20\\n\"\n",
+    "args": [
+      "-ojson",
+      "-I0",
+      "."
+    ],
+    "exitCode": 0,
+    "stdout": "[false]\n",
+    "stderr": ""
+  },
+  {
+    "input": "!!bool \"false\"\n",
+    "args": [
+      "-ojson",
+      "-I0",
+      "."
+    ],
+    "exitCode": 0,
+    "stdout": "false\n",
+    "stderr": ""
+  },
+  {
+    "input": "a: !!bool \"false\"\n",
+    "args": [
+      "-ojson",
+      "-I0",
+      "."
+    ],
+    "exitCode": 0,
+    "stdout": "{\"a\":false}\n",
+    "stderr": ""
+  },
+  {
+    "input": "- !!bool \"false\"\n",
+    "args": [
+      "-ojson",
+      "-I0",
+      "."
+    ],
+    "exitCode": 0,
+    "stdout": "[false]\n",
+    "stderr": ""
+  },
+  {
+    "input": "!!bool \"false\\n\"\n",
+    "args": [
+      "-ojson",
+      "-I0",
+      "."
+    ],
+    "exitCode": 0,
+    "stdout": "false\n",
+    "stderr": ""
+  },
+  {
+    "input": "a: !!bool \"false\\n\"\n",
+    "args": [
+      "-ojson",
+      "-I0",
+      "."
+    ],
+    "exitCode": 0,
+    "stdout": "{\"a\":false}\n",
+    "stderr": ""
+  },
+  {
+    "input": "- !!bool \"false\\n\"\n",
+    "args": [
+      "-ojson",
+      "-I0",
+      "."
+    ],
+    "exitCode": 0,
+    "stdout": "[false]\n",
+    "stderr": ""
+  },
+  {
+    "input": "!!bool \"true\"\n",
+    "args": [
+      "-ojson",
+      "-I0",
+      "."
+    ],
+    "exitCode": 0,
+    "stdout": "true\n",
+    "stderr": ""
+  },
+  {
+    "input": "a: !!bool \"true\"\n",
+    "args": [
+      "-ojson",
+      "-I0",
+      "."
+    ],
+    "exitCode": 0,
+    "stdout": "{\"a\":true}\n",
+    "stderr": ""
+  },
+  {
+    "input": "- !!bool \"true\"\n",
+    "args": [
+      "-ojson",
+      "-I0",
+      "."
+    ],
+    "exitCode": 0,
+    "stdout": "[true]\n",
+    "stderr": ""
+  },
+  {
+    "input": "!!bool \"true\\n\"\n",
+    "args": [
+      "-ojson",
+      "-I0",
+      "."
+    ],
+    "exitCode": 0,
+    "stdout": "false\n",
+    "stderr": ""
+  },
+  {
+    "input": "a: !!bool \"true\\n\"\n",
+    "args": [
+      "-ojson",
+      "-I0",
+      "."
+    ],
+    "exitCode": 0,
+    "stdout": "{\"a\":false}\n",
+    "stderr": ""
+  },
+  {
+    "input": "- !!bool \"true\\n\"\n",
+    "args": [
+      "-ojson",
+      "-I0",
+      "."
+    ],
+    "exitCode": 0,
+    "stdout": "[false]\n",
+    "stderr": ""
+  },
+  {
+    "input": "!!bool \"null\"\n",
+    "args": [
+      "-ojson",
+      "-I0",
+      "."
+    ],
+    "exitCode": 0,
+    "stdout": "false\n",
+    "stderr": ""
+  },
+  {
+    "input": "a: !!bool \"null\"\n",
+    "args": [
+      "-ojson",
+      "-I0",
+      "."
+    ],
+    "exitCode": 0,
+    "stdout": "{\"a\":false}\n",
+    "stderr": ""
+  },
+  {
+    "input": "- !!bool \"null\"\n",
+    "args": [
+      "-ojson",
+      "-I0",
+      "."
+    ],
+    "exitCode": 0,
+    "stdout": "[false]\n",
+    "stderr": ""
+  },
+  {
+    "input": "!!bool \"null\\n\"\n",
+    "args": [
+      "-ojson",
+      "-I0",
+      "."
+    ],
+    "exitCode": 0,
+    "stdout": "false\n",
+    "stderr": ""
+  },
+  {
+    "input": "a: !!bool \"null\\n\"\n",
+    "args": [
+      "-ojson",
+      "-I0",
+      "."
+    ],
+    "exitCode": 0,
+    "stdout": "{\"a\":false}\n",
+    "stderr": ""
+  },
+  {
+    "input": "- !!bool \"null\\n\"\n",
+    "args": [
+      "-ojson",
+      "-I0",
+      "."
+    ],
+    "exitCode": 0,
+    "stdout": "[false]\n",
+    "stderr": ""
+  },
+  {
+    "input": "!!bool \"\"\n",
+    "args": [
+      "-ojson",
+      "-I0",
+      "."
+    ],
+    "exitCode": 0,
+    "stdout": "false\n",
+    "stderr": ""
+  },
+  {
+    "input": "a: !!bool \"\"\n",
+    "args": [
+      "-ojson",
+      "-I0",
+      "."
+    ],
+    "exitCode": 0,
+    "stdout": "{\"a\":false}\n",
+    "stderr": ""
+  },
+  {
+    "input": "- !!bool \"\"\n",
+    "args": [
+      "-ojson",
+      "-I0",
+      "."
+    ],
+    "exitCode": 0,
+    "stdout": "[false]\n",
+    "stderr": ""
+  },
+  {
+    "input": "!!bool \" \"\n",
+    "args": [
+      "-ojson",
+      "-I0",
+      "."
+    ],
+    "exitCode": 0,
+    "stdout": "false\n",
+    "stderr": ""
+  },
+  {
+    "input": "a: !!bool \" \"\n",
+    "args": [
+      "-ojson",
+      "-I0",
+      "."
+    ],
+    "exitCode": 0,
+    "stdout": "{\"a\":false}\n",
+    "stderr": ""
+  },
+  {
+    "input": "- !!bool \" \"\n",
+    "args": [
+      "-ojson",
+      "-I0",
+      "."
+    ],
+    "exitCode": 0,
+    "stdout": "[false]\n",
+    "stderr": ""
+  },
+  {
+    "input": "!!bool \"~\"\n",
+    "args": [
+      "-ojson",
+      "-I0",
+      "."
+    ],
+    "exitCode": 0,
+    "stdout": "false\n",
+    "stderr": ""
+  },
+  {
+    "input": "a: !!bool \"~\"\n",
+    "args": [
+      "-ojson",
+      "-I0",
+      "."
+    ],
+    "exitCode": 0,
+    "stdout": "{\"a\":false}\n",
+    "stderr": ""
+  },
+  {
+    "input": "- !!bool \"~\"\n",
+    "args": [
+      "-ojson",
+      "-I0",
+      "."
+    ],
+    "exitCode": 0,
+    "stdout": "[false]\n",
+    "stderr": ""
+  },
+  {
+    "input": "!!bool \"0x10\"\n",
+    "args": [
+      "-ojson",
+      "-I0",
+      "."
+    ],
+    "exitCode": 0,
+    "stdout": "false\n",
+    "stderr": ""
+  },
+  {
+    "input": "a: !!bool \"0x10\"\n",
+    "args": [
+      "-ojson",
+      "-I0",
+      "."
+    ],
+    "exitCode": 0,
+    "stdout": "{\"a\":false}\n",
+    "stderr": ""
+  },
+  {
+    "input": "- !!bool \"0x10\"\n",
+    "args": [
+      "-ojson",
+      "-I0",
+      "."
+    ],
+    "exitCode": 0,
+    "stdout": "[false]\n",
+    "stderr": ""
+  },
+  {
+    "input": "!!bool \"0b10\"\n",
+    "args": [
+      "-ojson",
+      "-I0",
+      "."
+    ],
+    "exitCode": 0,
+    "stdout": "false\n",
+    "stderr": ""
+  },
+  {
+    "input": "a: !!bool \"0b10\"\n",
+    "args": [
+      "-ojson",
+      "-I0",
+      "."
+    ],
+    "exitCode": 0,
+    "stdout": "{\"a\":false}\n",
+    "stderr": ""
+  },
+  {
+    "input": "- !!bool \"0b10\"\n",
+    "args": [
+      "-ojson",
+      "-I0",
+      "."
+    ],
+    "exitCode": 0,
+    "stdout": "[false]\n",
+    "stderr": ""
+  },
+  {
+    "input": "!!bool \"1_000\"\n",
+    "args": [
+      "-ojson",
+      "-I0",
+      "."
+    ],
+    "exitCode": 0,
+    "stdout": "false\n",
+    "stderr": ""
+  },
+  {
+    "input": "a: !!bool \"1_000\"\n",
+    "args": [
+      "-ojson",
+      "-I0",
+      "."
+    ],
+    "exitCode": 0,
+    "stdout": "{\"a\":false}\n",
+    "stderr": ""
+  },
+  {
+    "input": "- !!bool \"1_000\"\n",
+    "args": [
+      "-ojson",
+      "-I0",
+      "."
+    ],
+    "exitCode": 0,
+    "stdout": "[false]\n",
+    "stderr": ""
+  },
+  {
+    "input": "!!bool \"-0\"\n",
+    "args": [
+      "-ojson",
+      "-I0",
+      "."
+    ],
+    "exitCode": 0,
+    "stdout": "false\n",
+    "stderr": ""
+  },
+  {
+    "input": "a: !!bool \"-0\"\n",
+    "args": [
+      "-ojson",
+      "-I0",
+      "."
+    ],
+    "exitCode": 0,
+    "stdout": "{\"a\":false}\n",
+    "stderr": ""
+  },
+  {
+    "input": "- !!bool \"-0\"\n",
+    "args": [
+      "-ojson",
+      "-I0",
+      "."
+    ],
+    "exitCode": 0,
+    "stdout": "[false]\n",
+    "stderr": ""
+  },
+  {
+    "input": "!!bool \"01\"\n",
+    "args": [
+      "-ojson",
+      "-I0",
+      "."
+    ],
+    "exitCode": 0,
+    "stdout": "false\n",
+    "stderr": ""
+  },
+  {
+    "input": "a: !!bool \"01\"\n",
+    "args": [
+      "-ojson",
+      "-I0",
+      "."
+    ],
+    "exitCode": 0,
+    "stdout": "{\"a\":false}\n",
+    "stderr": ""
+  },
+  {
+    "input": "- !!bool \"01\"\n",
+    "args": [
+      "-ojson",
+      "-I0",
+      "."
+    ],
+    "exitCode": 0,
+    "stdout": "[false]\n",
+    "stderr": ""
+  },
+  {
+    "input": "!!bool \"1e2\"\n",
+    "args": [
+      "-ojson",
+      "-I0",
+      "."
+    ],
+    "exitCode": 0,
+    "stdout": "false\n",
+    "stderr": ""
+  },
+  {
+    "input": "a: !!bool \"1e2\"\n",
+    "args": [
+      "-ojson",
+      "-I0",
+      "."
+    ],
+    "exitCode": 0,
+    "stdout": "{\"a\":false}\n",
+    "stderr": ""
+  },
+  {
+    "input": "- !!bool \"1e2\"\n",
+    "args": [
+      "-ojson",
+      "-I0",
+      "."
+    ],
+    "exitCode": 0,
+    "stdout": "[false]\n",
+    "stderr": ""
+  },
+  {
+    "input": "!!bool \"1e400\"\n",
+    "args": [
+      "-ojson",
+      "-I0",
+      "."
+    ],
+    "exitCode": 0,
+    "stdout": "false\n",
+    "stderr": ""
+  },
+  {
+    "input": "a: !!bool \"1e400\"\n",
+    "args": [
+      "-ojson",
+      "-I0",
+      "."
+    ],
+    "exitCode": 0,
+    "stdout": "{\"a\":false}\n",
+    "stderr": ""
+  },
+  {
+    "input": "- !!bool \"1e400\"\n",
+    "args": [
+      "-ojson",
+      "-I0",
+      "."
+    ],
+    "exitCode": 0,
+    "stdout": "[false]\n",
+    "stderr": ""
+  },
+  {
+    "input": "!!null \"12\"\n",
+    "args": [
+      "-ojson",
+      "-I0",
+      "."
+    ],
+    "exitCode": 0,
+    "stdout": "null\n",
+    "stderr": ""
+  },
+  {
+    "input": "a: !!null \"12\"\n",
+    "args": [
+      "-ojson",
+      "-I0",
+      "."
+    ],
+    "exitCode": 0,
+    "stdout": "{\"a\":null}\n",
+    "stderr": ""
+  },
+  {
+    "input": "- !!null \"12\"\n",
+    "args": [
+      "-ojson",
+      "-I0",
+      "."
+    ],
+    "exitCode": 0,
+    "stdout": "[null]\n",
+    "stderr": ""
+  },
+  {
+    "input": "!!null \"12\\n\"\n",
+    "args": [
+      "-ojson",
+      "-I0",
+      "."
+    ],
+    "exitCode": 0,
+    "stdout": "null\n",
+    "stderr": ""
+  },
+  {
+    "input": "a: !!null \"12\\n\"\n",
+    "args": [
+      "-ojson",
+      "-I0",
+      "."
+    ],
+    "exitCode": 0,
+    "stdout": "{\"a\":null}\n",
+    "stderr": ""
+  },
+  {
+    "input": "- !!null \"12\\n\"\n",
+    "args": [
+      "-ojson",
+      "-I0",
+      "."
+    ],
+    "exitCode": 0,
+    "stdout": "[null]\n",
+    "stderr": ""
+  },
+  {
+    "input": "!!null \"1.20\"\n",
+    "args": [
+      "-ojson",
+      "-I0",
+      "."
+    ],
+    "exitCode": 0,
+    "stdout": "null\n",
+    "stderr": ""
+  },
+  {
+    "input": "a: !!null \"1.20\"\n",
+    "args": [
+      "-ojson",
+      "-I0",
+      "."
+    ],
+    "exitCode": 0,
+    "stdout": "{\"a\":null}\n",
+    "stderr": ""
+  },
+  {
+    "input": "- !!null \"1.20\"\n",
+    "args": [
+      "-ojson",
+      "-I0",
+      "."
+    ],
+    "exitCode": 0,
+    "stdout": "[null]\n",
+    "stderr": ""
+  },
+  {
+    "input": "!!null \"1.20\\n\"\n",
+    "args": [
+      "-ojson",
+      "-I0",
+      "."
+    ],
+    "exitCode": 0,
+    "stdout": "null\n",
+    "stderr": ""
+  },
+  {
+    "input": "a: !!null \"1.20\\n\"\n",
+    "args": [
+      "-ojson",
+      "-I0",
+      "."
+    ],
+    "exitCode": 0,
+    "stdout": "{\"a\":null}\n",
+    "stderr": ""
+  },
+  {
+    "input": "- !!null \"1.20\\n\"\n",
+    "args": [
+      "-ojson",
+      "-I0",
+      "."
+    ],
+    "exitCode": 0,
+    "stdout": "[null]\n",
+    "stderr": ""
+  },
+  {
+    "input": "!!null \"false\"\n",
+    "args": [
+      "-ojson",
+      "-I0",
+      "."
+    ],
+    "exitCode": 0,
+    "stdout": "null\n",
+    "stderr": ""
+  },
+  {
+    "input": "a: !!null \"false\"\n",
+    "args": [
+      "-ojson",
+      "-I0",
+      "."
+    ],
+    "exitCode": 0,
+    "stdout": "{\"a\":null}\n",
+    "stderr": ""
+  },
+  {
+    "input": "- !!null \"false\"\n",
+    "args": [
+      "-ojson",
+      "-I0",
+      "."
+    ],
+    "exitCode": 0,
+    "stdout": "[null]\n",
+    "stderr": ""
+  },
+  {
+    "input": "!!null \"false\\n\"\n",
+    "args": [
+      "-ojson",
+      "-I0",
+      "."
+    ],
+    "exitCode": 0,
+    "stdout": "null\n",
+    "stderr": ""
+  },
+  {
+    "input": "a: !!null \"false\\n\"\n",
+    "args": [
+      "-ojson",
+      "-I0",
+      "."
+    ],
+    "exitCode": 0,
+    "stdout": "{\"a\":null}\n",
+    "stderr": ""
+  },
+  {
+    "input": "- !!null \"false\\n\"\n",
+    "args": [
+      "-ojson",
+      "-I0",
+      "."
+    ],
+    "exitCode": 0,
+    "stdout": "[null]\n",
+    "stderr": ""
+  },
+  {
+    "input": "!!null \"true\"\n",
+    "args": [
+      "-ojson",
+      "-I0",
+      "."
+    ],
+    "exitCode": 0,
+    "stdout": "null\n",
+    "stderr": ""
+  },
+  {
+    "input": "a: !!null \"true\"\n",
+    "args": [
+      "-ojson",
+      "-I0",
+      "."
+    ],
+    "exitCode": 0,
+    "stdout": "{\"a\":null}\n",
+    "stderr": ""
+  },
+  {
+    "input": "- !!null \"true\"\n",
+    "args": [
+      "-ojson",
+      "-I0",
+      "."
+    ],
+    "exitCode": 0,
+    "stdout": "[null]\n",
+    "stderr": ""
+  },
+  {
+    "input": "!!null \"true\\n\"\n",
+    "args": [
+      "-ojson",
+      "-I0",
+      "."
+    ],
+    "exitCode": 0,
+    "stdout": "null\n",
+    "stderr": ""
+  },
+  {
+    "input": "a: !!null \"true\\n\"\n",
+    "args": [
+      "-ojson",
+      "-I0",
+      "."
+    ],
+    "exitCode": 0,
+    "stdout": "{\"a\":null}\n",
+    "stderr": ""
+  },
+  {
+    "input": "- !!null \"true\\n\"\n",
+    "args": [
+      "-ojson",
+      "-I0",
+      "."
+    ],
+    "exitCode": 0,
+    "stdout": "[null]\n",
+    "stderr": ""
+  },
+  {
+    "input": "!!null \"null\"\n",
+    "args": [
+      "-ojson",
+      "-I0",
+      "."
+    ],
+    "exitCode": 0,
+    "stdout": "null\n",
+    "stderr": ""
+  },
+  {
+    "input": "a: !!null \"null\"\n",
+    "args": [
+      "-ojson",
+      "-I0",
+      "."
+    ],
+    "exitCode": 0,
+    "stdout": "{\"a\":null}\n",
+    "stderr": ""
+  },
+  {
+    "input": "- !!null \"null\"\n",
+    "args": [
+      "-ojson",
+      "-I0",
+      "."
+    ],
+    "exitCode": 0,
+    "stdout": "[null]\n",
+    "stderr": ""
+  },
+  {
+    "input": "!!null \"null\\n\"\n",
+    "args": [
+      "-ojson",
+      "-I0",
+      "."
+    ],
+    "exitCode": 0,
+    "stdout": "null\n",
+    "stderr": ""
+  },
+  {
+    "input": "a: !!null \"null\\n\"\n",
+    "args": [
+      "-ojson",
+      "-I0",
+      "."
+    ],
+    "exitCode": 0,
+    "stdout": "{\"a\":null}\n",
+    "stderr": ""
+  },
+  {
+    "input": "- !!null \"null\\n\"\n",
+    "args": [
+      "-ojson",
+      "-I0",
+      "."
+    ],
+    "exitCode": 0,
+    "stdout": "[null]\n",
+    "stderr": ""
+  },
+  {
+    "input": "!!null \"\"\n",
+    "args": [
+      "-ojson",
+      "-I0",
+      "."
+    ],
+    "exitCode": 0,
+    "stdout": "null\n",
+    "stderr": ""
+  },
+  {
+    "input": "a: !!null \"\"\n",
+    "args": [
+      "-ojson",
+      "-I0",
+      "."
+    ],
+    "exitCode": 0,
+    "stdout": "{\"a\":null}\n",
+    "stderr": ""
+  },
+  {
+    "input": "- !!null \"\"\n",
+    "args": [
+      "-ojson",
+      "-I0",
+      "."
+    ],
+    "exitCode": 0,
+    "stdout": "[null]\n",
+    "stderr": ""
+  },
+  {
+    "input": "!!null \" \"\n",
+    "args": [
+      "-ojson",
+      "-I0",
+      "."
+    ],
+    "exitCode": 0,
+    "stdout": "null\n",
+    "stderr": ""
+  },
+  {
+    "input": "a: !!null \" \"\n",
+    "args": [
+      "-ojson",
+      "-I0",
+      "."
+    ],
+    "exitCode": 0,
+    "stdout": "{\"a\":null}\n",
+    "stderr": ""
+  },
+  {
+    "input": "- !!null \" \"\n",
+    "args": [
+      "-ojson",
+      "-I0",
+      "."
+    ],
+    "exitCode": 0,
+    "stdout": "[null]\n",
+    "stderr": ""
+  },
+  {
+    "input": "!!null \"~\"\n",
+    "args": [
+      "-ojson",
+      "-I0",
+      "."
+    ],
+    "exitCode": 0,
+    "stdout": "null\n",
+    "stderr": ""
+  },
+  {
+    "input": "a: !!null \"~\"\n",
+    "args": [
+      "-ojson",
+      "-I0",
+      "."
+    ],
+    "exitCode": 0,
+    "stdout": "{\"a\":null}\n",
+    "stderr": ""
+  },
+  {
+    "input": "- !!null \"~\"\n",
+    "args": [
+      "-ojson",
+      "-I0",
+      "."
+    ],
+    "exitCode": 0,
+    "stdout": "[null]\n",
+    "stderr": ""
+  },
+  {
+    "input": "!!null \"0x10\"\n",
+    "args": [
+      "-ojson",
+      "-I0",
+      "."
+    ],
+    "exitCode": 0,
+    "stdout": "null\n",
+    "stderr": ""
+  },
+  {
+    "input": "a: !!null \"0x10\"\n",
+    "args": [
+      "-ojson",
+      "-I0",
+      "."
+    ],
+    "exitCode": 0,
+    "stdout": "{\"a\":null}\n",
+    "stderr": ""
+  },
+  {
+    "input": "- !!null \"0x10\"\n",
+    "args": [
+      "-ojson",
+      "-I0",
+      "."
+    ],
+    "exitCode": 0,
+    "stdout": "[null]\n",
+    "stderr": ""
+  },
+  {
+    "input": "!!null \"0b10\"\n",
+    "args": [
+      "-ojson",
+      "-I0",
+      "."
+    ],
+    "exitCode": 0,
+    "stdout": "null\n",
+    "stderr": ""
+  },
+  {
+    "input": "a: !!null \"0b10\"\n",
+    "args": [
+      "-ojson",
+      "-I0",
+      "."
+    ],
+    "exitCode": 0,
+    "stdout": "{\"a\":null}\n",
+    "stderr": ""
+  },
+  {
+    "input": "- !!null \"0b10\"\n",
+    "args": [
+      "-ojson",
+      "-I0",
+      "."
+    ],
+    "exitCode": 0,
+    "stdout": "[null]\n",
+    "stderr": ""
+  },
+  {
+    "input": "!!null \"1_000\"\n",
+    "args": [
+      "-ojson",
+      "-I0",
+      "."
+    ],
+    "exitCode": 0,
+    "stdout": "null\n",
+    "stderr": ""
+  },
+  {
+    "input": "a: !!null \"1_000\"\n",
+    "args": [
+      "-ojson",
+      "-I0",
+      "."
+    ],
+    "exitCode": 0,
+    "stdout": "{\"a\":null}\n",
+    "stderr": ""
+  },
+  {
+    "input": "- !!null \"1_000\"\n",
+    "args": [
+      "-ojson",
+      "-I0",
+      "."
+    ],
+    "exitCode": 0,
+    "stdout": "[null]\n",
+    "stderr": ""
+  },
+  {
+    "input": "!!null \"-0\"\n",
+    "args": [
+      "-ojson",
+      "-I0",
+      "."
+    ],
+    "exitCode": 0,
+    "stdout": "null\n",
+    "stderr": ""
+  },
+  {
+    "input": "a: !!null \"-0\"\n",
+    "args": [
+      "-ojson",
+      "-I0",
+      "."
+    ],
+    "exitCode": 0,
+    "stdout": "{\"a\":null}\n",
+    "stderr": ""
+  },
+  {
+    "input": "- !!null \"-0\"\n",
+    "args": [
+      "-ojson",
+      "-I0",
+      "."
+    ],
+    "exitCode": 0,
+    "stdout": "[null]\n",
+    "stderr": ""
+  },
+  {
+    "input": "!!null \"01\"\n",
+    "args": [
+      "-ojson",
+      "-I0",
+      "."
+    ],
+    "exitCode": 0,
+    "stdout": "null\n",
+    "stderr": ""
+  },
+  {
+    "input": "a: !!null \"01\"\n",
+    "args": [
+      "-ojson",
+      "-I0",
+      "."
+    ],
+    "exitCode": 0,
+    "stdout": "{\"a\":null}\n",
+    "stderr": ""
+  },
+  {
+    "input": "- !!null \"01\"\n",
+    "args": [
+      "-ojson",
+      "-I0",
+      "."
+    ],
+    "exitCode": 0,
+    "stdout": "[null]\n",
+    "stderr": ""
+  },
+  {
+    "input": "!!null \"1e2\"\n",
+    "args": [
+      "-ojson",
+      "-I0",
+      "."
+    ],
+    "exitCode": 0,
+    "stdout": "null\n",
+    "stderr": ""
+  },
+  {
+    "input": "a: !!null \"1e2\"\n",
+    "args": [
+      "-ojson",
+      "-I0",
+      "."
+    ],
+    "exitCode": 0,
+    "stdout": "{\"a\":null}\n",
+    "stderr": ""
+  },
+  {
+    "input": "- !!null \"1e2\"\n",
+    "args": [
+      "-ojson",
+      "-I0",
+      "."
+    ],
+    "exitCode": 0,
+    "stdout": "[null]\n",
+    "stderr": ""
+  },
+  {
+    "input": "!!null \"1e400\"\n",
+    "args": [
+      "-ojson",
+      "-I0",
+      "."
+    ],
+    "exitCode": 0,
+    "stdout": "null\n",
+    "stderr": ""
+  },
+  {
+    "input": "a: !!null \"1e400\"\n",
+    "args": [
+      "-ojson",
+      "-I0",
+      "."
+    ],
+    "exitCode": 0,
+    "stdout": "{\"a\":null}\n",
+    "stderr": ""
+  },
+  {
+    "input": "- !!null \"1e400\"\n",
+    "args": [
+      "-ojson",
+      "-I0",
+      "."
+    ],
+    "exitCode": 0,
+    "stdout": "[null]\n",
+    "stderr": ""
+  },
+  {
+    "input": "!!str \"12\"\n",
+    "args": [
+      "-ojson",
+      "-I0",
+      "."
+    ],
+    "exitCode": 0,
+    "stdout": "\"12\"\n",
+    "stderr": ""
+  },
+  {
+    "input": "a: !!str \"12\"\n",
+    "args": [
+      "-ojson",
+      "-I0",
+      "."
+    ],
+    "exitCode": 0,
+    "stdout": "{\"a\":\"12\"}\n",
+    "stderr": ""
+  },
+  {
+    "input": "- !!str \"12\"\n",
+    "args": [
+      "-ojson",
+      "-I0",
+      "."
+    ],
+    "exitCode": 0,
+    "stdout": "[\"12\"]\n",
+    "stderr": ""
+  },
+  {
+    "input": "!!str \"12\\n\"\n",
+    "args": [
+      "-ojson",
+      "-I0",
+      "."
+    ],
+    "exitCode": 0,
+    "stdout": "\"12\\n\"\n",
+    "stderr": ""
+  },
+  {
+    "input": "a: !!str \"12\\n\"\n",
+    "args": [
+      "-ojson",
+      "-I0",
+      "."
+    ],
+    "exitCode": 0,
+    "stdout": "{\"a\":\"12\\n\"}\n",
+    "stderr": ""
+  },
+  {
+    "input": "- !!str \"12\\n\"\n",
+    "args": [
+      "-ojson",
+      "-I0",
+      "."
+    ],
+    "exitCode": 0,
+    "stdout": "[\"12\\n\"]\n",
+    "stderr": ""
+  },
+  {
+    "input": "!!str \"1.20\"\n",
+    "args": [
+      "-ojson",
+      "-I0",
+      "."
+    ],
+    "exitCode": 0,
+    "stdout": "\"1.20\"\n",
+    "stderr": ""
+  },
+  {
+    "input": "a: !!str \"1.20\"\n",
+    "args": [
+      "-ojson",
+      "-I0",
+      "."
+    ],
+    "exitCode": 0,
+    "stdout": "{\"a\":\"1.20\"}\n",
+    "stderr": ""
+  },
+  {
+    "input": "- !!str \"1.20\"\n",
+    "args": [
+      "-ojson",
+      "-I0",
+      "."
+    ],
+    "exitCode": 0,
+    "stdout": "[\"1.20\"]\n",
+    "stderr": ""
+  },
+  {
+    "input": "!!str \"1.20\\n\"\n",
+    "args": [
+      "-ojson",
+      "-I0",
+      "."
+    ],
+    "exitCode": 0,
+    "stdout": "\"1.20\\n\"\n",
+    "stderr": ""
+  },
+  {
+    "input": "a: !!str \"1.20\\n\"\n",
+    "args": [
+      "-ojson",
+      "-I0",
+      "."
+    ],
+    "exitCode": 0,
+    "stdout": "{\"a\":\"1.20\\n\"}\n",
+    "stderr": ""
+  },
+  {
+    "input": "- !!str \"1.20\\n\"\n",
+    "args": [
+      "-ojson",
+      "-I0",
+      "."
+    ],
+    "exitCode": 0,
+    "stdout": "[\"1.20\\n\"]\n",
+    "stderr": ""
+  },
+  {
+    "input": "!!str \"false\"\n",
+    "args": [
+      "-ojson",
+      "-I0",
+      "."
+    ],
+    "exitCode": 0,
+    "stdout": "\"false\"\n",
+    "stderr": ""
+  },
+  {
+    "input": "a: !!str \"false\"\n",
+    "args": [
+      "-ojson",
+      "-I0",
+      "."
+    ],
+    "exitCode": 0,
+    "stdout": "{\"a\":\"false\"}\n",
+    "stderr": ""
+  },
+  {
+    "input": "- !!str \"false\"\n",
+    "args": [
+      "-ojson",
+      "-I0",
+      "."
+    ],
+    "exitCode": 0,
+    "stdout": "[\"false\"]\n",
+    "stderr": ""
+  },
+  {
+    "input": "!!str \"false\\n\"\n",
+    "args": [
+      "-ojson",
+      "-I0",
+      "."
+    ],
+    "exitCode": 0,
+    "stdout": "\"false\\n\"\n",
+    "stderr": ""
+  },
+  {
+    "input": "a: !!str \"false\\n\"\n",
+    "args": [
+      "-ojson",
+      "-I0",
+      "."
+    ],
+    "exitCode": 0,
+    "stdout": "{\"a\":\"false\\n\"}\n",
+    "stderr": ""
+  },
+  {
+    "input": "- !!str \"false\\n\"\n",
+    "args": [
+      "-ojson",
+      "-I0",
+      "."
+    ],
+    "exitCode": 0,
+    "stdout": "[\"false\\n\"]\n",
+    "stderr": ""
+  },
+  {
+    "input": "!!str \"true\"\n",
+    "args": [
+      "-ojson",
+      "-I0",
+      "."
+    ],
+    "exitCode": 0,
+    "stdout": "\"true\"\n",
+    "stderr": ""
+  },
+  {
+    "input": "a: !!str \"true\"\n",
+    "args": [
+      "-ojson",
+      "-I0",
+      "."
+    ],
+    "exitCode": 0,
+    "stdout": "{\"a\":\"true\"}\n",
+    "stderr": ""
+  },
+  {
+    "input": "- !!str \"true\"\n",
+    "args": [
+      "-ojson",
+      "-I0",
+      "."
+    ],
+    "exitCode": 0,
+    "stdout": "[\"true\"]\n",
+    "stderr": ""
+  },
+  {
+    "input": "!!str \"true\\n\"\n",
+    "args": [
+      "-ojson",
+      "-I0",
+      "."
+    ],
+    "exitCode": 0,
+    "stdout": "\"true\\n\"\n",
+    "stderr": ""
+  },
+  {
+    "input": "a: !!str \"true\\n\"\n",
+    "args": [
+      "-ojson",
+      "-I0",
+      "."
+    ],
+    "exitCode": 0,
+    "stdout": "{\"a\":\"true\\n\"}\n",
+    "stderr": ""
+  },
+  {
+    "input": "- !!str \"true\\n\"\n",
+    "args": [
+      "-ojson",
+      "-I0",
+      "."
+    ],
+    "exitCode": 0,
+    "stdout": "[\"true\\n\"]\n",
+    "stderr": ""
+  },
+  {
+    "input": "!!str \"null\"\n",
+    "args": [
+      "-ojson",
+      "-I0",
+      "."
+    ],
+    "exitCode": 0,
+    "stdout": "\"null\"\n",
+    "stderr": ""
+  },
+  {
+    "input": "a: !!str \"null\"\n",
+    "args": [
+      "-ojson",
+      "-I0",
+      "."
+    ],
+    "exitCode": 0,
+    "stdout": "{\"a\":\"null\"}\n",
+    "stderr": ""
+  },
+  {
+    "input": "- !!str \"null\"\n",
+    "args": [
+      "-ojson",
+      "-I0",
+      "."
+    ],
+    "exitCode": 0,
+    "stdout": "[\"null\"]\n",
+    "stderr": ""
+  },
+  {
+    "input": "!!str \"null\\n\"\n",
+    "args": [
+      "-ojson",
+      "-I0",
+      "."
+    ],
+    "exitCode": 0,
+    "stdout": "\"null\\n\"\n",
+    "stderr": ""
+  },
+  {
+    "input": "a: !!str \"null\\n\"\n",
+    "args": [
+      "-ojson",
+      "-I0",
+      "."
+    ],
+    "exitCode": 0,
+    "stdout": "{\"a\":\"null\\n\"}\n",
+    "stderr": ""
+  },
+  {
+    "input": "- !!str \"null\\n\"\n",
+    "args": [
+      "-ojson",
+      "-I0",
+      "."
+    ],
+    "exitCode": 0,
+    "stdout": "[\"null\\n\"]\n",
+    "stderr": ""
+  },
+  {
+    "input": "!!str \"\"\n",
+    "args": [
+      "-ojson",
+      "-I0",
+      "."
+    ],
+    "exitCode": 0,
+    "stdout": "\"\"\n",
+    "stderr": ""
+  },
+  {
+    "input": "a: !!str \"\"\n",
+    "args": [
+      "-ojson",
+      "-I0",
+      "."
+    ],
+    "exitCode": 0,
+    "stdout": "{\"a\":\"\"}\n",
+    "stderr": ""
+  },
+  {
+    "input": "- !!str \"\"\n",
+    "args": [
+      "-ojson",
+      "-I0",
+      "."
+    ],
+    "exitCode": 0,
+    "stdout": "[\"\"]\n",
+    "stderr": ""
+  },
+  {
+    "input": "!!str \" \"\n",
+    "args": [
+      "-ojson",
+      "-I0",
+      "."
+    ],
+    "exitCode": 0,
+    "stdout": "\" \"\n",
+    "stderr": ""
+  },
+  {
+    "input": "a: !!str \" \"\n",
+    "args": [
+      "-ojson",
+      "-I0",
+      "."
+    ],
+    "exitCode": 0,
+    "stdout": "{\"a\":\" \"}\n",
+    "stderr": ""
+  },
+  {
+    "input": "- !!str \" \"\n",
+    "args": [
+      "-ojson",
+      "-I0",
+      "."
+    ],
+    "exitCode": 0,
+    "stdout": "[\" \"]\n",
+    "stderr": ""
+  },
+  {
+    "input": "!!str \"~\"\n",
+    "args": [
+      "-ojson",
+      "-I0",
+      "."
+    ],
+    "exitCode": 0,
+    "stdout": "\"~\"\n",
+    "stderr": ""
+  },
+  {
+    "input": "a: !!str \"~\"\n",
+    "args": [
+      "-ojson",
+      "-I0",
+      "."
+    ],
+    "exitCode": 0,
+    "stdout": "{\"a\":\"~\"}\n",
+    "stderr": ""
+  },
+  {
+    "input": "- !!str \"~\"\n",
+    "args": [
+      "-ojson",
+      "-I0",
+      "."
+    ],
+    "exitCode": 0,
+    "stdout": "[\"~\"]\n",
+    "stderr": ""
+  },
+  {
+    "input": "!!str \"0x10\"\n",
+    "args": [
+      "-ojson",
+      "-I0",
+      "."
+    ],
+    "exitCode": 0,
+    "stdout": "\"0x10\"\n",
+    "stderr": ""
+  },
+  {
+    "input": "a: !!str \"0x10\"\n",
+    "args": [
+      "-ojson",
+      "-I0",
+      "."
+    ],
+    "exitCode": 0,
+    "stdout": "{\"a\":\"0x10\"}\n",
+    "stderr": ""
+  },
+  {
+    "input": "- !!str \"0x10\"\n",
+    "args": [
+      "-ojson",
+      "-I0",
+      "."
+    ],
+    "exitCode": 0,
+    "stdout": "[\"0x10\"]\n",
+    "stderr": ""
+  },
+  {
+    "input": "!!str \"0b10\"\n",
+    "args": [
+      "-ojson",
+      "-I0",
+      "."
+    ],
+    "exitCode": 0,
+    "stdout": "\"0b10\"\n",
+    "stderr": ""
+  },
+  {
+    "input": "a: !!str \"0b10\"\n",
+    "args": [
+      "-ojson",
+      "-I0",
+      "."
+    ],
+    "exitCode": 0,
+    "stdout": "{\"a\":\"0b10\"}\n",
+    "stderr": ""
+  },
+  {
+    "input": "- !!str \"0b10\"\n",
+    "args": [
+      "-ojson",
+      "-I0",
+      "."
+    ],
+    "exitCode": 0,
+    "stdout": "[\"0b10\"]\n",
+    "stderr": ""
+  },
+  {
+    "input": "!!str \"1_000\"\n",
+    "args": [
+      "-ojson",
+      "-I0",
+      "."
+    ],
+    "exitCode": 0,
+    "stdout": "\"1_000\"\n",
+    "stderr": ""
+  },
+  {
+    "input": "a: !!str \"1_000\"\n",
+    "args": [
+      "-ojson",
+      "-I0",
+      "."
+    ],
+    "exitCode": 0,
+    "stdout": "{\"a\":\"1_000\"}\n",
+    "stderr": ""
+  },
+  {
+    "input": "- !!str \"1_000\"\n",
+    "args": [
+      "-ojson",
+      "-I0",
+      "."
+    ],
+    "exitCode": 0,
+    "stdout": "[\"1_000\"]\n",
+    "stderr": ""
+  },
+  {
+    "input": "!!str \"-0\"\n",
+    "args": [
+      "-ojson",
+      "-I0",
+      "."
+    ],
+    "exitCode": 0,
+    "stdout": "\"-0\"\n",
+    "stderr": ""
+  },
+  {
+    "input": "a: !!str \"-0\"\n",
+    "args": [
+      "-ojson",
+      "-I0",
+      "."
+    ],
+    "exitCode": 0,
+    "stdout": "{\"a\":\"-0\"}\n",
+    "stderr": ""
+  },
+  {
+    "input": "- !!str \"-0\"\n",
+    "args": [
+      "-ojson",
+      "-I0",
+      "."
+    ],
+    "exitCode": 0,
+    "stdout": "[\"-0\"]\n",
+    "stderr": ""
+  },
+  {
+    "input": "!!str \"01\"\n",
+    "args": [
+      "-ojson",
+      "-I0",
+      "."
+    ],
+    "exitCode": 0,
+    "stdout": "\"01\"\n",
+    "stderr": ""
+  },
+  {
+    "input": "a: !!str \"01\"\n",
+    "args": [
+      "-ojson",
+      "-I0",
+      "."
+    ],
+    "exitCode": 0,
+    "stdout": "{\"a\":\"01\"}\n",
+    "stderr": ""
+  },
+  {
+    "input": "- !!str \"01\"\n",
+    "args": [
+      "-ojson",
+      "-I0",
+      "."
+    ],
+    "exitCode": 0,
+    "stdout": "[\"01\"]\n",
+    "stderr": ""
+  },
+  {
+    "input": "!!str \"1e2\"\n",
+    "args": [
+      "-ojson",
+      "-I0",
+      "."
+    ],
+    "exitCode": 0,
+    "stdout": "\"1e2\"\n",
+    "stderr": ""
+  },
+  {
+    "input": "a: !!str \"1e2\"\n",
+    "args": [
+      "-ojson",
+      "-I0",
+      "."
+    ],
+    "exitCode": 0,
+    "stdout": "{\"a\":\"1e2\"}\n",
+    "stderr": ""
+  },
+  {
+    "input": "- !!str \"1e2\"\n",
+    "args": [
+      "-ojson",
+      "-I0",
+      "."
+    ],
+    "exitCode": 0,
+    "stdout": "[\"1e2\"]\n",
+    "stderr": ""
+  },
+  {
+    "input": "!!str \"1e400\"\n",
+    "args": [
+      "-ojson",
+      "-I0",
+      "."
+    ],
+    "exitCode": 0,
+    "stdout": "\"1e400\"\n",
+    "stderr": ""
+  },
+  {
+    "input": "a: !!str \"1e400\"\n",
+    "args": [
+      "-ojson",
+      "-I0",
+      "."
+    ],
+    "exitCode": 0,
+    "stdout": "{\"a\":\"1e400\"}\n",
+    "stderr": ""
+  },
+  {
+    "input": "- !!str \"1e400\"\n",
+    "args": [
+      "-ojson",
+      "-I0",
+      "."
+    ],
+    "exitCode": 0,
+    "stdout": "[\"1e400\"]\n",
+    "stderr": ""
+  },
+  {
+    "input": "a: !!int \"12\"\n",
+    "args": [
+      "-ojson",
+      "-I0",
+      ".a"
+    ],
+    "exitCode": 0,
+    "stdout": "12\n",
+    "stderr": ""
+  },
+  {
+    "input": "a: !!int \"12\"\n",
+    "args": [
+      "-ojson",
+      "-I0",
+      "-r",
+      ".a"
+    ],
+    "exitCode": 0,
+    "stdout": "12\n",
+    "stderr": ""
+  },
+  {
+    "input": "a: !!int \"12\"\n",
+    "args": [
+      "-ojson",
+      "-I0",
+      ".a | tag"
+    ],
+    "exitCode": 0,
+    "stdout": "\"!!int\"\n",
+    "stderr": ""
+  },
+  {
+    "input": "a: !!int \"12\"\n",
+    "args": [
+      "-ojson",
+      "-I0",
+      "-r",
+      ".a | tag"
+    ],
+    "exitCode": 0,
+    "stdout": "!!int\n",
+    "stderr": ""
+  },
+  {
+    "input": "a: !!int \"12\"\n",
+    "args": [
+      "-ojson",
+      "-I0",
+      ".a | type"
+    ],
+    "exitCode": 0,
+    "stdout": "\"!!int\"\n",
+    "stderr": ""
+  },
+  {
+    "input": "a: !!int \"12\"\n",
+    "args": [
+      "-ojson",
+      "-I0",
+      "-r",
+      ".a | type"
+    ],
+    "exitCode": 0,
+    "stdout": "!!int\n",
+    "stderr": ""
+  },
+  {
+    "input": "a: !!int \"12\"\n",
+    "args": [
+      "-ojson",
+      "-I0",
+      "[.a]"
+    ],
+    "exitCode": 0,
+    "stdout": "[12]\n",
+    "stderr": ""
+  },
+  {
+    "input": "a: !!int \"12\"\n",
+    "args": [
+      "-ojson",
+      "-I0",
+      "-r",
+      "[.a]"
+    ],
+    "exitCode": 0,
+    "stdout": "[12]\n",
+    "stderr": ""
+  },
+  {
+    "input": "a: !!int \"12\"\n",
+    "args": [
+      "-ojson",
+      "-I0",
+      "{\"copy\": .a}"
+    ],
+    "exitCode": 0,
+    "stdout": "{\"copy\":12}\n",
+    "stderr": ""
+  },
+  {
+    "input": "a: !!int \"12\"\n",
+    "args": [
+      "-ojson",
+      "-I0",
+      "-r",
+      "{\"copy\": .a}"
+    ],
+    "exitCode": 0,
+    "stdout": "{\"copy\":12}\n",
+    "stderr": ""
+  },
+  {
+    "input": "a: !!int \"12\\n\"\n",
+    "args": [
+      "-ojson",
+      "-I0",
+      ".a"
+    ],
+    "exitCode": 1,
+    "stdout": "",
+    "stderr": "Error: json: error calling MarshalJSON for type *yqlib.CandidateNode: strconv.ParseInt: parsing \"12\\n\": invalid syntax\n"
+  },
+  {
+    "input": "a: !!int \"12\\n\"\n",
+    "args": [
+      "-ojson",
+      "-I0",
+      "-r",
+      ".a"
+    ],
+    "exitCode": 0,
+    "stdout": "12\n\n",
+    "stderr": ""
+  },
+  {
+    "input": "a: !!int \"12\\n\"\n",
+    "args": [
+      "-ojson",
+      "-I0",
+      ".a | tag"
+    ],
+    "exitCode": 0,
+    "stdout": "\"!!int\"\n",
+    "stderr": ""
+  },
+  {
+    "input": "a: !!int \"12\\n\"\n",
+    "args": [
+      "-ojson",
+      "-I0",
+      "-r",
+      ".a | tag"
+    ],
+    "exitCode": 0,
+    "stdout": "!!int\n",
+    "stderr": ""
+  },
+  {
+    "input": "a: !!int \"12\\n\"\n",
+    "args": [
+      "-ojson",
+      "-I0",
+      ".a | type"
+    ],
+    "exitCode": 0,
+    "stdout": "\"!!int\"\n",
+    "stderr": ""
+  },
+  {
+    "input": "a: !!int \"12\\n\"\n",
+    "args": [
+      "-ojson",
+      "-I0",
+      "-r",
+      ".a | type"
+    ],
+    "exitCode": 0,
+    "stdout": "!!int\n",
+    "stderr": ""
+  },
+  {
+    "input": "a: !!int \"12\\n\"\n",
+    "args": [
+      "-ojson",
+      "-I0",
+      "[.a]"
+    ],
+    "exitCode": 1,
+    "stdout": "",
+    "stderr": "Error: json: error calling MarshalJSON for type *yqlib.CandidateNode: json: error calling MarshalJSON for type *yqlib.CandidateNode: strconv.ParseInt: parsing \"12\\n\": invalid syntax\n"
+  },
+  {
+    "input": "a: !!int \"12\\n\"\n",
+    "args": [
+      "-ojson",
+      "-I0",
+      "-r",
+      "[.a]"
+    ],
+    "exitCode": 1,
+    "stdout": "",
+    "stderr": "Error: json: error calling MarshalJSON for type *yqlib.CandidateNode: json: error calling MarshalJSON for type *yqlib.CandidateNode: strconv.ParseInt: parsing \"12\\n\": invalid syntax\n"
+  },
+  {
+    "input": "a: !!int \"12\\n\"\n",
+    "args": [
+      "-ojson",
+      "-I0",
+      "{\"copy\": .a}"
+    ],
+    "exitCode": 1,
+    "stdout": "",
+    "stderr": "Error: json: error calling MarshalJSON for type *yqlib.CandidateNode: json: error calling MarshalJSON for type *yqlib.CandidateNode: strconv.ParseInt: parsing \"12\\n\": invalid syntax\n"
+  },
+  {
+    "input": "a: !!int \"12\\n\"\n",
+    "args": [
+      "-ojson",
+      "-I0",
+      "-r",
+      "{\"copy\": .a}"
+    ],
+    "exitCode": 1,
+    "stdout": "",
+    "stderr": "Error: json: error calling MarshalJSON for type *yqlib.CandidateNode: json: error calling MarshalJSON for type *yqlib.CandidateNode: strconv.ParseInt: parsing \"12\\n\": invalid syntax\n"
+  },
+  {
+    "input": "a: !!int \"1_000\"\n",
+    "args": [
+      "-ojson",
+      "-I0",
+      ".a"
+    ],
+    "exitCode": 0,
+    "stdout": "1000\n",
+    "stderr": ""
+  },
+  {
+    "input": "a: !!int \"1_000\"\n",
+    "args": [
+      "-ojson",
+      "-I0",
+      "-r",
+      ".a"
+    ],
+    "exitCode": 0,
+    "stdout": "1_000\n",
+    "stderr": ""
+  },
+  {
+    "input": "a: !!int \"1_000\"\n",
+    "args": [
+      "-ojson",
+      "-I0",
+      ".a | tag"
+    ],
+    "exitCode": 0,
+    "stdout": "\"!!int\"\n",
+    "stderr": ""
+  },
+  {
+    "input": "a: !!int \"1_000\"\n",
+    "args": [
+      "-ojson",
+      "-I0",
+      "-r",
+      ".a | tag"
+    ],
+    "exitCode": 0,
+    "stdout": "!!int\n",
+    "stderr": ""
+  },
+  {
+    "input": "a: !!int \"1_000\"\n",
+    "args": [
+      "-ojson",
+      "-I0",
+      ".a | type"
+    ],
+    "exitCode": 0,
+    "stdout": "\"!!int\"\n",
+    "stderr": ""
+  },
+  {
+    "input": "a: !!int \"1_000\"\n",
+    "args": [
+      "-ojson",
+      "-I0",
+      "-r",
+      ".a | type"
+    ],
+    "exitCode": 0,
+    "stdout": "!!int\n",
+    "stderr": ""
+  },
+  {
+    "input": "a: !!int \"1_000\"\n",
+    "args": [
+      "-ojson",
+      "-I0",
+      "[.a]"
+    ],
+    "exitCode": 0,
+    "stdout": "[1000]\n",
+    "stderr": ""
+  },
+  {
+    "input": "a: !!int \"1_000\"\n",
+    "args": [
+      "-ojson",
+      "-I0",
+      "-r",
+      "[.a]"
+    ],
+    "exitCode": 0,
+    "stdout": "[1000]\n",
+    "stderr": ""
+  },
+  {
+    "input": "a: !!int \"1_000\"\n",
+    "args": [
+      "-ojson",
+      "-I0",
+      "{\"copy\": .a}"
+    ],
+    "exitCode": 0,
+    "stdout": "{\"copy\":1000}\n",
+    "stderr": ""
+  },
+  {
+    "input": "a: !!int \"1_000\"\n",
+    "args": [
+      "-ojson",
+      "-I0",
+      "-r",
+      "{\"copy\": .a}"
+    ],
+    "exitCode": 0,
+    "stdout": "{\"copy\":1000}\n",
+    "stderr": ""
+  },
+  {
+    "input": "a: !!int \"9007199254740993\"\n",
+    "args": [
+      "-ojson",
+      "-I0",
+      ".a"
+    ],
+    "exitCode": 0,
+    "stdout": "9007199254740993\n",
+    "stderr": ""
+  },
+  {
+    "input": "a: !!int \"9007199254740993\"\n",
+    "args": [
+      "-ojson",
+      "-I0",
+      "-r",
+      ".a"
+    ],
+    "exitCode": 0,
+    "stdout": "9007199254740993\n",
+    "stderr": ""
+  },
+  {
+    "input": "a: !!int \"9007199254740993\"\n",
+    "args": [
+      "-ojson",
+      "-I0",
+      ".a | tag"
+    ],
+    "exitCode": 0,
+    "stdout": "\"!!int\"\n",
+    "stderr": ""
+  },
+  {
+    "input": "a: !!int \"9007199254740993\"\n",
+    "args": [
+      "-ojson",
+      "-I0",
+      "-r",
+      ".a | tag"
+    ],
+    "exitCode": 0,
+    "stdout": "!!int\n",
+    "stderr": ""
+  },
+  {
+    "input": "a: !!int \"9007199254740993\"\n",
+    "args": [
+      "-ojson",
+      "-I0",
+      ".a | type"
+    ],
+    "exitCode": 0,
+    "stdout": "\"!!int\"\n",
+    "stderr": ""
+  },
+  {
+    "input": "a: !!int \"9007199254740993\"\n",
+    "args": [
+      "-ojson",
+      "-I0",
+      "-r",
+      ".a | type"
+    ],
+    "exitCode": 0,
+    "stdout": "!!int\n",
+    "stderr": ""
+  },
+  {
+    "input": "a: !!int \"9007199254740993\"\n",
+    "args": [
+      "-ojson",
+      "-I0",
+      "[.a]"
+    ],
+    "exitCode": 0,
+    "stdout": "[9007199254740993]\n",
+    "stderr": ""
+  },
+  {
+    "input": "a: !!int \"9007199254740993\"\n",
+    "args": [
+      "-ojson",
+      "-I0",
+      "-r",
+      "[.a]"
+    ],
+    "exitCode": 0,
+    "stdout": "[9007199254740993]\n",
+    "stderr": ""
+  },
+  {
+    "input": "a: !!int \"9007199254740993\"\n",
+    "args": [
+      "-ojson",
+      "-I0",
+      "{\"copy\": .a}"
+    ],
+    "exitCode": 0,
+    "stdout": "{\"copy\":9007199254740993}\n",
+    "stderr": ""
+  },
+  {
+    "input": "a: !!int \"9007199254740993\"\n",
+    "args": [
+      "-ojson",
+      "-I0",
+      "-r",
+      "{\"copy\": .a}"
+    ],
+    "exitCode": 0,
+    "stdout": "{\"copy\":9007199254740993}\n",
+    "stderr": ""
+  },
+  {
+    "input": "a: !!bool \"true\"\n",
+    "args": [
+      "-ojson",
+      "-I0",
+      ".a"
+    ],
+    "exitCode": 0,
+    "stdout": "true\n",
+    "stderr": ""
+  },
+  {
+    "input": "a: !!bool \"true\"\n",
+    "args": [
+      "-ojson",
+      "-I0",
+      "-r",
+      ".a"
+    ],
+    "exitCode": 0,
+    "stdout": "true\n",
+    "stderr": ""
+  },
+  {
+    "input": "a: !!bool \"true\"\n",
+    "args": [
+      "-ojson",
+      "-I0",
+      ".a | tag"
+    ],
+    "exitCode": 0,
+    "stdout": "\"!!bool\"\n",
+    "stderr": ""
+  },
+  {
+    "input": "a: !!bool \"true\"\n",
+    "args": [
+      "-ojson",
+      "-I0",
+      "-r",
+      ".a | tag"
+    ],
+    "exitCode": 0,
+    "stdout": "!!bool\n",
+    "stderr": ""
+  },
+  {
+    "input": "a: !!bool \"true\"\n",
+    "args": [
+      "-ojson",
+      "-I0",
+      ".a | type"
+    ],
+    "exitCode": 0,
+    "stdout": "\"!!bool\"\n",
+    "stderr": ""
+  },
+  {
+    "input": "a: !!bool \"true\"\n",
+    "args": [
+      "-ojson",
+      "-I0",
+      "-r",
+      ".a | type"
+    ],
+    "exitCode": 0,
+    "stdout": "!!bool\n",
+    "stderr": ""
+  },
+  {
+    "input": "a: !!bool \"true\"\n",
+    "args": [
+      "-ojson",
+      "-I0",
+      "[.a]"
+    ],
+    "exitCode": 0,
+    "stdout": "[true]\n",
+    "stderr": ""
+  },
+  {
+    "input": "a: !!bool \"true\"\n",
+    "args": [
+      "-ojson",
+      "-I0",
+      "-r",
+      "[.a]"
+    ],
+    "exitCode": 0,
+    "stdout": "[true]\n",
+    "stderr": ""
+  },
+  {
+    "input": "a: !!bool \"true\"\n",
+    "args": [
+      "-ojson",
+      "-I0",
+      "{\"copy\": .a}"
+    ],
+    "exitCode": 0,
+    "stdout": "{\"copy\":true}\n",
+    "stderr": ""
+  },
+  {
+    "input": "a: !!bool \"true\"\n",
+    "args": [
+      "-ojson",
+      "-I0",
+      "-r",
+      "{\"copy\": .a}"
+    ],
+    "exitCode": 0,
+    "stdout": "{\"copy\":true}\n",
+    "stderr": ""
+  },
+  {
+    "input": "a: !!bool \"false\"\n",
+    "args": [
+      "-ojson",
+      "-I0",
+      ".a"
+    ],
+    "exitCode": 0,
+    "stdout": "false\n",
+    "stderr": ""
+  },
+  {
+    "input": "a: !!bool \"false\"\n",
+    "args": [
+      "-ojson",
+      "-I0",
+      "-r",
+      ".a"
+    ],
+    "exitCode": 0,
+    "stdout": "false\n",
+    "stderr": ""
+  },
+  {
+    "input": "a: !!bool \"false\"\n",
+    "args": [
+      "-ojson",
+      "-I0",
+      ".a | tag"
+    ],
+    "exitCode": 0,
+    "stdout": "\"!!bool\"\n",
+    "stderr": ""
+  },
+  {
+    "input": "a: !!bool \"false\"\n",
+    "args": [
+      "-ojson",
+      "-I0",
+      "-r",
+      ".a | tag"
+    ],
+    "exitCode": 0,
+    "stdout": "!!bool\n",
+    "stderr": ""
+  },
+  {
+    "input": "a: !!bool \"false\"\n",
+    "args": [
+      "-ojson",
+      "-I0",
+      ".a | type"
+    ],
+    "exitCode": 0,
+    "stdout": "\"!!bool\"\n",
+    "stderr": ""
+  },
+  {
+    "input": "a: !!bool \"false\"\n",
+    "args": [
+      "-ojson",
+      "-I0",
+      "-r",
+      ".a | type"
+    ],
+    "exitCode": 0,
+    "stdout": "!!bool\n",
+    "stderr": ""
+  },
+  {
+    "input": "a: !!bool \"false\"\n",
+    "args": [
+      "-ojson",
+      "-I0",
+      "[.a]"
+    ],
+    "exitCode": 0,
+    "stdout": "[false]\n",
+    "stderr": ""
+  },
+  {
+    "input": "a: !!bool \"false\"\n",
+    "args": [
+      "-ojson",
+      "-I0",
+      "-r",
+      "[.a]"
+    ],
+    "exitCode": 0,
+    "stdout": "[false]\n",
+    "stderr": ""
+  },
+  {
+    "input": "a: !!bool \"false\"\n",
+    "args": [
+      "-ojson",
+      "-I0",
+      "{\"copy\": .a}"
+    ],
+    "exitCode": 0,
+    "stdout": "{\"copy\":false}\n",
+    "stderr": ""
+  },
+  {
+    "input": "a: !!bool \"false\"\n",
+    "args": [
+      "-ojson",
+      "-I0",
+      "-r",
+      "{\"copy\": .a}"
+    ],
+    "exitCode": 0,
+    "stdout": "{\"copy\":false}\n",
+    "stderr": ""
+  },
+  {
+    "input": "a: !!bool \"true\\n\"\n",
+    "args": [
+      "-ojson",
+      "-I0",
+      ".a"
+    ],
+    "exitCode": 0,
+    "stdout": "false\n",
+    "stderr": ""
+  },
+  {
+    "input": "a: !!bool \"true\\n\"\n",
+    "args": [
+      "-ojson",
+      "-I0",
+      "-r",
+      ".a"
+    ],
+    "exitCode": 0,
+    "stdout": "true\n\n",
+    "stderr": ""
+  },
+  {
+    "input": "a: !!bool \"true\\n\"\n",
+    "args": [
+      "-ojson",
+      "-I0",
+      ".a | tag"
+    ],
+    "exitCode": 0,
+    "stdout": "\"!!bool\"\n",
+    "stderr": ""
+  },
+  {
+    "input": "a: !!bool \"true\\n\"\n",
+    "args": [
+      "-ojson",
+      "-I0",
+      "-r",
+      ".a | tag"
+    ],
+    "exitCode": 0,
+    "stdout": "!!bool\n",
+    "stderr": ""
+  },
+  {
+    "input": "a: !!bool \"true\\n\"\n",
+    "args": [
+      "-ojson",
+      "-I0",
+      ".a | type"
+    ],
+    "exitCode": 0,
+    "stdout": "\"!!bool\"\n",
+    "stderr": ""
+  },
+  {
+    "input": "a: !!bool \"true\\n\"\n",
+    "args": [
+      "-ojson",
+      "-I0",
+      "-r",
+      ".a | type"
+    ],
+    "exitCode": 0,
+    "stdout": "!!bool\n",
+    "stderr": ""
+  },
+  {
+    "input": "a: !!bool \"true\\n\"\n",
+    "args": [
+      "-ojson",
+      "-I0",
+      "[.a]"
+    ],
+    "exitCode": 0,
+    "stdout": "[false]\n",
+    "stderr": ""
+  },
+  {
+    "input": "a: !!bool \"true\\n\"\n",
+    "args": [
+      "-ojson",
+      "-I0",
+      "-r",
+      "[.a]"
+    ],
+    "exitCode": 0,
+    "stdout": "[false]\n",
+    "stderr": ""
+  },
+  {
+    "input": "a: !!bool \"true\\n\"\n",
+    "args": [
+      "-ojson",
+      "-I0",
+      "{\"copy\": .a}"
+    ],
+    "exitCode": 0,
+    "stdout": "{\"copy\":false}\n",
+    "stderr": ""
+  },
+  {
+    "input": "a: !!bool \"true\\n\"\n",
+    "args": [
+      "-ojson",
+      "-I0",
+      "-r",
+      "{\"copy\": .a}"
+    ],
+    "exitCode": 0,
+    "stdout": "{\"copy\":false}\n",
+    "stderr": ""
+  },
+  {
+    "input": "a: !!bool \"YES\"\n",
+    "args": [
+      "-ojson",
+      "-I0",
+      ".a"
+    ],
+    "exitCode": 0,
+    "stdout": "true\n",
+    "stderr": ""
+  },
+  {
+    "input": "a: !!bool \"YES\"\n",
+    "args": [
+      "-ojson",
+      "-I0",
+      "-r",
+      ".a"
+    ],
+    "exitCode": 0,
+    "stdout": "YES\n",
+    "stderr": ""
+  },
+  {
+    "input": "a: !!bool \"YES\"\n",
+    "args": [
+      "-ojson",
+      "-I0",
+      ".a | tag"
+    ],
+    "exitCode": 0,
+    "stdout": "\"!!bool\"\n",
+    "stderr": ""
+  },
+  {
+    "input": "a: !!bool \"YES\"\n",
+    "args": [
+      "-ojson",
+      "-I0",
+      "-r",
+      ".a | tag"
+    ],
+    "exitCode": 0,
+    "stdout": "!!bool\n",
+    "stderr": ""
+  },
+  {
+    "input": "a: !!bool \"YES\"\n",
+    "args": [
+      "-ojson",
+      "-I0",
+      ".a | type"
+    ],
+    "exitCode": 0,
+    "stdout": "\"!!bool\"\n",
+    "stderr": ""
+  },
+  {
+    "input": "a: !!bool \"YES\"\n",
+    "args": [
+      "-ojson",
+      "-I0",
+      "-r",
+      ".a | type"
+    ],
+    "exitCode": 0,
+    "stdout": "!!bool\n",
+    "stderr": ""
+  },
+  {
+    "input": "a: !!bool \"YES\"\n",
+    "args": [
+      "-ojson",
+      "-I0",
+      "[.a]"
+    ],
+    "exitCode": 0,
+    "stdout": "[true]\n",
+    "stderr": ""
+  },
+  {
+    "input": "a: !!bool \"YES\"\n",
+    "args": [
+      "-ojson",
+      "-I0",
+      "-r",
+      "[.a]"
+    ],
+    "exitCode": 0,
+    "stdout": "[true]\n",
+    "stderr": ""
+  },
+  {
+    "input": "a: !!bool \"YES\"\n",
+    "args": [
+      "-ojson",
+      "-I0",
+      "{\"copy\": .a}"
+    ],
+    "exitCode": 0,
+    "stdout": "{\"copy\":true}\n",
+    "stderr": ""
+  },
+  {
+    "input": "a: !!bool \"YES\"\n",
+    "args": [
+      "-ojson",
+      "-I0",
+      "-r",
+      "{\"copy\": .a}"
+    ],
+    "exitCode": 0,
+    "stdout": "{\"copy\":true}\n",
+    "stderr": ""
+  },
+  {
+    "input": "a: !!float \"1.20\"\n",
+    "args": [
+      "-ojson",
+      "-I0",
+      ".a"
+    ],
+    "exitCode": 0,
+    "stdout": "1.20\n",
+    "stderr": ""
+  },
+  {
+    "input": "a: !!float \"1.20\"\n",
+    "args": [
+      "-ojson",
+      "-I0",
+      "-r",
+      ".a"
+    ],
+    "exitCode": 0,
+    "stdout": "1.20\n",
+    "stderr": ""
+  },
+  {
+    "input": "a: !!float \"1.20\"\n",
+    "args": [
+      "-ojson",
+      "-I0",
+      ".a | tag"
+    ],
+    "exitCode": 0,
+    "stdout": "\"!!float\"\n",
+    "stderr": ""
+  },
+  {
+    "input": "a: !!float \"1.20\"\n",
+    "args": [
+      "-ojson",
+      "-I0",
+      "-r",
+      ".a | tag"
+    ],
+    "exitCode": 0,
+    "stdout": "!!float\n",
+    "stderr": ""
+  },
+  {
+    "input": "a: !!float \"1.20\"\n",
+    "args": [
+      "-ojson",
+      "-I0",
+      ".a | type"
+    ],
+    "exitCode": 0,
+    "stdout": "\"!!float\"\n",
+    "stderr": ""
+  },
+  {
+    "input": "a: !!float \"1.20\"\n",
+    "args": [
+      "-ojson",
+      "-I0",
+      "-r",
+      ".a | type"
+    ],
+    "exitCode": 0,
+    "stdout": "!!float\n",
+    "stderr": ""
+  },
+  {
+    "input": "a: !!float \"1.20\"\n",
+    "args": [
+      "-ojson",
+      "-I0",
+      "[.a]"
+    ],
+    "exitCode": 0,
+    "stdout": "[1.20]\n",
+    "stderr": ""
+  },
+  {
+    "input": "a: !!float \"1.20\"\n",
+    "args": [
+      "-ojson",
+      "-I0",
+      "-r",
+      "[.a]"
+    ],
+    "exitCode": 0,
+    "stdout": "[1.20]\n",
+    "stderr": ""
+  },
+  {
+    "input": "a: !!float \"1.20\"\n",
+    "args": [
+      "-ojson",
+      "-I0",
+      "{\"copy\": .a}"
+    ],
+    "exitCode": 0,
+    "stdout": "{\"copy\":1.20}\n",
+    "stderr": ""
+  },
+  {
+    "input": "a: !!float \"1.20\"\n",
+    "args": [
+      "-ojson",
+      "-I0",
+      "-r",
+      "{\"copy\": .a}"
+    ],
+    "exitCode": 0,
+    "stdout": "{\"copy\":1.20}\n",
+    "stderr": ""
+  },
+  {
+    "input": "a: !!float \"1.20\\n\"\n",
+    "args": [
+      "-ojson",
+      "-I0",
+      ".a"
+    ],
+    "exitCode": 1,
+    "stdout": "",
+    "stderr": "Error: json: error calling MarshalJSON for type *yqlib.CandidateNode: strconv.ParseFloat: parsing \"1.20\\n\": invalid syntax\n"
+  },
+  {
+    "input": "a: !!float \"1.20\\n\"\n",
+    "args": [
+      "-ojson",
+      "-I0",
+      "-r",
+      ".a"
+    ],
+    "exitCode": 0,
+    "stdout": "1.20\n\n",
+    "stderr": ""
+  },
+  {
+    "input": "a: !!float \"1.20\\n\"\n",
+    "args": [
+      "-ojson",
+      "-I0",
+      ".a | tag"
+    ],
+    "exitCode": 0,
+    "stdout": "\"!!float\"\n",
+    "stderr": ""
+  },
+  {
+    "input": "a: !!float \"1.20\\n\"\n",
+    "args": [
+      "-ojson",
+      "-I0",
+      "-r",
+      ".a | tag"
+    ],
+    "exitCode": 0,
+    "stdout": "!!float\n",
+    "stderr": ""
+  },
+  {
+    "input": "a: !!float \"1.20\\n\"\n",
+    "args": [
+      "-ojson",
+      "-I0",
+      ".a | type"
+    ],
+    "exitCode": 0,
+    "stdout": "\"!!float\"\n",
+    "stderr": ""
+  },
+  {
+    "input": "a: !!float \"1.20\\n\"\n",
+    "args": [
+      "-ojson",
+      "-I0",
+      "-r",
+      ".a | type"
+    ],
+    "exitCode": 0,
+    "stdout": "!!float\n",
+    "stderr": ""
+  },
+  {
+    "input": "a: !!float \"1.20\\n\"\n",
+    "args": [
+      "-ojson",
+      "-I0",
+      "[.a]"
+    ],
+    "exitCode": 1,
+    "stdout": "",
+    "stderr": "Error: json: error calling MarshalJSON for type *yqlib.CandidateNode: json: error calling MarshalJSON for type *yqlib.CandidateNode: strconv.ParseFloat: parsing \"1.20\\n\": invalid syntax\n"
+  },
+  {
+    "input": "a: !!float \"1.20\\n\"\n",
+    "args": [
+      "-ojson",
+      "-I0",
+      "-r",
+      "[.a]"
+    ],
+    "exitCode": 1,
+    "stdout": "",
+    "stderr": "Error: json: error calling MarshalJSON for type *yqlib.CandidateNode: json: error calling MarshalJSON for type *yqlib.CandidateNode: strconv.ParseFloat: parsing \"1.20\\n\": invalid syntax\n"
+  },
+  {
+    "input": "a: !!float \"1.20\\n\"\n",
+    "args": [
+      "-ojson",
+      "-I0",
+      "{\"copy\": .a}"
+    ],
+    "exitCode": 1,
+    "stdout": "",
+    "stderr": "Error: json: error calling MarshalJSON for type *yqlib.CandidateNode: json: error calling MarshalJSON for type *yqlib.CandidateNode: strconv.ParseFloat: parsing \"1.20\\n\": invalid syntax\n"
+  },
+  {
+    "input": "a: !!float \"1.20\\n\"\n",
+    "args": [
+      "-ojson",
+      "-I0",
+      "-r",
+      "{\"copy\": .a}"
+    ],
+    "exitCode": 1,
+    "stdout": "",
+    "stderr": "Error: json: error calling MarshalJSON for type *yqlib.CandidateNode: json: error calling MarshalJSON for type *yqlib.CandidateNode: strconv.ParseFloat: parsing \"1.20\\n\": invalid syntax\n"
+  },
+  {
+    "input": "a: !!null \"null\\n\"\n",
+    "args": [
+      "-ojson",
+      "-I0",
+      ".a"
+    ],
+    "exitCode": 0,
+    "stdout": "null\n",
+    "stderr": ""
+  },
+  {
+    "input": "a: !!null \"null\\n\"\n",
+    "args": [
+      "-ojson",
+      "-I0",
+      "-r",
+      ".a"
+    ],
+    "exitCode": 0,
+    "stdout": "null\n\n",
+    "stderr": ""
+  },
+  {
+    "input": "a: !!null \"null\\n\"\n",
+    "args": [
+      "-ojson",
+      "-I0",
+      ".a | tag"
+    ],
+    "exitCode": 0,
+    "stdout": "\"!!null\"\n",
+    "stderr": ""
+  },
+  {
+    "input": "a: !!null \"null\\n\"\n",
+    "args": [
+      "-ojson",
+      "-I0",
+      "-r",
+      ".a | tag"
+    ],
+    "exitCode": 0,
+    "stdout": "!!null\n",
+    "stderr": ""
+  },
+  {
+    "input": "a: !!null \"null\\n\"\n",
+    "args": [
+      "-ojson",
+      "-I0",
+      ".a | type"
+    ],
+    "exitCode": 0,
+    "stdout": "\"!!null\"\n",
+    "stderr": ""
+  },
+  {
+    "input": "a: !!null \"null\\n\"\n",
+    "args": [
+      "-ojson",
+      "-I0",
+      "-r",
+      ".a | type"
+    ],
+    "exitCode": 0,
+    "stdout": "!!null\n",
+    "stderr": ""
+  },
+  {
+    "input": "a: !!null \"null\\n\"\n",
+    "args": [
+      "-ojson",
+      "-I0",
+      "[.a]"
+    ],
+    "exitCode": 0,
+    "stdout": "[null]\n",
+    "stderr": ""
+  },
+  {
+    "input": "a: !!null \"null\\n\"\n",
+    "args": [
+      "-ojson",
+      "-I0",
+      "-r",
+      "[.a]"
+    ],
+    "exitCode": 0,
+    "stdout": "[null]\n",
+    "stderr": ""
+  },
+  {
+    "input": "a: !!null \"null\\n\"\n",
+    "args": [
+      "-ojson",
+      "-I0",
+      "{\"copy\": .a}"
+    ],
+    "exitCode": 0,
+    "stdout": "{\"copy\":null}\n",
+    "stderr": ""
+  },
+  {
+    "input": "a: !!null \"null\\n\"\n",
+    "args": [
+      "-ojson",
+      "-I0",
+      "-r",
+      "{\"copy\": .a}"
+    ],
+    "exitCode": 0,
+    "stdout": "{\"copy\":null}\n",
+    "stderr": ""
+  },
+  {
+    "input": "a: !!int \"12\"\n",
+    "args": [
+      ".a"
+    ],
+    "exitCode": 0,
+    "stdout": "12\n",
+    "stderr": ""
+  },
+  {
+    "input": "a: !!int \"12\"\n",
+    "args": [
+      "-ojson",
+      "-I0",
+      "-0",
+      "-r",
+      ".a"
+    ],
+    "exitCode": 0,
+    "stdout": "12\u0000",
+    "stderr": ""
+  },
+  {
+    "input": "a: !!int \"12\"\n",
+    "args": [
+      "-ojson",
+      "-I0",
+      "-e",
+      ".a"
+    ],
+    "exitCode": 0,
+    "stdout": "12\n",
+    "stderr": ""
+  },
+  {
+    "input": "a: !!int \"12\"\n",
+    "args": [
+      "-ojson",
+      "-I0",
+      "-e",
+      "-r",
+      ".a"
+    ],
+    "exitCode": 0,
+    "stdout": "12\n",
+    "stderr": ""
+  },
+  {
+    "input": "a: !!int \"12\"\n",
+    "args": [
+      "-ojson",
+      "-I0",
+      "-0",
+      ".a"
+    ],
+    "exitCode": 0,
+    "stdout": "12\u0000",
+    "stderr": ""
+  },
+  {
+    "input": "a: !!int \"12\\n\"\n",
+    "args": [
+      ".a"
+    ],
+    "exitCode": 0,
+    "stdout": "12\n\n",
+    "stderr": ""
+  },
+  {
+    "input": "a: !!int \"12\\n\"\n",
+    "args": [
+      "-ojson",
+      "-I0",
+      "-0",
+      "-r",
+      ".a"
+    ],
+    "exitCode": 0,
+    "stdout": "12\n\u0000",
+    "stderr": ""
+  },
+  {
+    "input": "a: !!int \"12\\n\"\n",
+    "args": [
+      "-ojson",
+      "-I0",
+      "-e",
+      ".a"
+    ],
+    "exitCode": 1,
+    "stdout": "",
+    "stderr": "Error: json: error calling MarshalJSON for type *yqlib.CandidateNode: strconv.ParseInt: parsing \"12\\n\": invalid syntax\n"
+  },
+  {
+    "input": "a: !!int \"12\\n\"\n",
+    "args": [
+      "-ojson",
+      "-I0",
+      "-e",
+      "-r",
+      ".a"
+    ],
+    "exitCode": 0,
+    "stdout": "12\n\n",
+    "stderr": ""
+  },
+  {
+    "input": "a: !!int \"12\\n\"\n",
+    "args": [
+      "-ojson",
+      "-I0",
+      "-0",
+      ".a"
+    ],
+    "exitCode": 1,
+    "stdout": "",
+    "stderr": "Error: json: error calling MarshalJSON for type *yqlib.CandidateNode: strconv.ParseInt: parsing \"12\\n\": invalid syntax\n"
+  },
+  {
+    "input": "a: !!int \"1_000\"\n",
+    "args": [
+      ".a"
+    ],
+    "exitCode": 0,
+    "stdout": "1_000\n",
+    "stderr": ""
+  },
+  {
+    "input": "a: !!int \"1_000\"\n",
+    "args": [
+      "-ojson",
+      "-I0",
+      "-0",
+      "-r",
+      ".a"
+    ],
+    "exitCode": 0,
+    "stdout": "1_000\u0000",
+    "stderr": ""
+  },
+  {
+    "input": "a: !!int \"1_000\"\n",
+    "args": [
+      "-ojson",
+      "-I0",
+      "-e",
+      ".a"
+    ],
+    "exitCode": 0,
+    "stdout": "1000\n",
+    "stderr": ""
+  },
+  {
+    "input": "a: !!int \"1_000\"\n",
+    "args": [
+      "-ojson",
+      "-I0",
+      "-e",
+      "-r",
+      ".a"
+    ],
+    "exitCode": 0,
+    "stdout": "1_000\n",
+    "stderr": ""
+  },
+  {
+    "input": "a: !!int \"1_000\"\n",
+    "args": [
+      "-ojson",
+      "-I0",
+      "-0",
+      ".a"
+    ],
+    "exitCode": 0,
+    "stdout": "1000\u0000",
+    "stderr": ""
+  },
+  {
+    "input": "a: !!bool \"true\"\n",
+    "args": [
+      ".a"
+    ],
+    "exitCode": 0,
+    "stdout": "true\n",
+    "stderr": ""
+  },
+  {
+    "input": "a: !!bool \"true\"\n",
+    "args": [
+      "-ojson",
+      "-I0",
+      "-0",
+      "-r",
+      ".a"
+    ],
+    "exitCode": 0,
+    "stdout": "true\u0000",
+    "stderr": ""
+  },
+  {
+    "input": "a: !!bool \"true\"\n",
+    "args": [
+      "-ojson",
+      "-I0",
+      "-e",
+      ".a"
+    ],
+    "exitCode": 0,
+    "stdout": "true\n",
+    "stderr": ""
+  },
+  {
+    "input": "a: !!bool \"true\"\n",
+    "args": [
+      "-ojson",
+      "-I0",
+      "-e",
+      "-r",
+      ".a"
+    ],
+    "exitCode": 0,
+    "stdout": "true\n",
+    "stderr": ""
+  },
+  {
+    "input": "a: !!bool \"true\"\n",
+    "args": [
+      "-ojson",
+      "-I0",
+      "-0",
+      ".a"
+    ],
+    "exitCode": 0,
+    "stdout": "true\u0000",
+    "stderr": ""
+  },
+  {
+    "input": "a: !!bool \"false\"\n",
+    "args": [
+      ".a"
+    ],
+    "exitCode": 0,
+    "stdout": "false\n",
+    "stderr": ""
+  },
+  {
+    "input": "a: !!bool \"false\"\n",
+    "args": [
+      "-ojson",
+      "-I0",
+      "-0",
+      "-r",
+      ".a"
+    ],
+    "exitCode": 0,
+    "stdout": "false\u0000",
+    "stderr": ""
+  },
+  {
+    "input": "a: !!bool \"false\"\n",
+    "args": [
+      "-ojson",
+      "-I0",
+      "-e",
+      ".a"
+    ],
+    "exitCode": 1,
+    "stdout": "false\n",
+    "stderr": "Error: no matches found\n"
+  },
+  {
+    "input": "a: !!bool \"false\"\n",
+    "args": [
+      "-ojson",
+      "-I0",
+      "-e",
+      "-r",
+      ".a"
+    ],
+    "exitCode": 1,
+    "stdout": "false\n",
+    "stderr": "Error: no matches found\n"
+  },
+  {
+    "input": "a: !!bool \"false\"\n",
+    "args": [
+      "-ojson",
+      "-I0",
+      "-0",
+      ".a"
+    ],
+    "exitCode": 0,
+    "stdout": "false\u0000",
+    "stderr": ""
+  },
+  {
+    "input": "a: !!bool \"true\\n\"\n",
+    "args": [
+      ".a"
+    ],
+    "exitCode": 0,
+    "stdout": "true\n\n",
+    "stderr": ""
+  },
+  {
+    "input": "a: !!bool \"true\\n\"\n",
+    "args": [
+      "-ojson",
+      "-I0",
+      "-0",
+      "-r",
+      ".a"
+    ],
+    "exitCode": 0,
+    "stdout": "true\n\u0000",
+    "stderr": ""
+  },
+  {
+    "input": "a: !!bool \"true\\n\"\n",
+    "args": [
+      "-ojson",
+      "-I0",
+      "-e",
+      ".a"
+    ],
+    "exitCode": 0,
+    "stdout": "false\n",
+    "stderr": ""
+  },
+  {
+    "input": "a: !!bool \"true\\n\"\n",
+    "args": [
+      "-ojson",
+      "-I0",
+      "-e",
+      "-r",
+      ".a"
+    ],
+    "exitCode": 0,
+    "stdout": "true\n\n",
+    "stderr": ""
+  },
+  {
+    "input": "a: !!bool \"true\\n\"\n",
+    "args": [
+      "-ojson",
+      "-I0",
+      "-0",
+      ".a"
+    ],
+    "exitCode": 0,
+    "stdout": "false\u0000",
+    "stderr": ""
+  },
+  {
+    "input": "a: !!bool \"YES\"\n",
+    "args": [
+      ".a"
+    ],
+    "exitCode": 0,
+    "stdout": "YES\n",
+    "stderr": ""
+  },
+  {
+    "input": "a: !!bool \"YES\"\n",
+    "args": [
+      "-ojson",
+      "-I0",
+      "-0",
+      "-r",
+      ".a"
+    ],
+    "exitCode": 0,
+    "stdout": "YES\u0000",
+    "stderr": ""
+  },
+  {
+    "input": "a: !!bool \"YES\"\n",
+    "args": [
+      "-ojson",
+      "-I0",
+      "-e",
+      ".a"
+    ],
+    "exitCode": 0,
+    "stdout": "true\n",
+    "stderr": ""
+  },
+  {
+    "input": "a: !!bool \"YES\"\n",
+    "args": [
+      "-ojson",
+      "-I0",
+      "-e",
+      "-r",
+      ".a"
+    ],
+    "exitCode": 0,
+    "stdout": "YES\n",
+    "stderr": ""
+  },
+  {
+    "input": "a: !!bool \"YES\"\n",
+    "args": [
+      "-ojson",
+      "-I0",
+      "-0",
+      ".a"
+    ],
+    "exitCode": 0,
+    "stdout": "true\u0000",
+    "stderr": ""
+  },
+  {
+    "input": "a: !!bool \"12\"\n",
+    "args": [
+      ".a"
+    ],
+    "exitCode": 0,
+    "stdout": "12\n",
+    "stderr": ""
+  },
+  {
+    "input": "a: !!bool \"12\"\n",
+    "args": [
+      "-ojson",
+      "-I0",
+      "-0",
+      "-r",
+      ".a"
+    ],
+    "exitCode": 0,
+    "stdout": "12\u0000",
+    "stderr": ""
+  },
+  {
+    "input": "a: !!bool \"12\"\n",
+    "args": [
+      "-ojson",
+      "-I0",
+      "-e",
+      ".a"
+    ],
+    "exitCode": 0,
+    "stdout": "false\n",
+    "stderr": ""
+  },
+  {
+    "input": "a: !!bool \"12\"\n",
+    "args": [
+      "-ojson",
+      "-I0",
+      "-e",
+      "-r",
+      ".a"
+    ],
+    "exitCode": 0,
+    "stdout": "12\n",
+    "stderr": ""
+  },
+  {
+    "input": "a: !!bool \"12\"\n",
+    "args": [
+      "-ojson",
+      "-I0",
+      "-0",
+      ".a"
+    ],
+    "exitCode": 0,
+    "stdout": "false\u0000",
+    "stderr": ""
+  },
+  {
+    "input": "a: !!float \"1.20\"\n",
+    "args": [
+      ".a"
+    ],
+    "exitCode": 0,
+    "stdout": "1.20\n",
+    "stderr": ""
+  },
+  {
+    "input": "a: !!float \"1.20\"\n",
+    "args": [
+      "-ojson",
+      "-I0",
+      "-0",
+      "-r",
+      ".a"
+    ],
+    "exitCode": 0,
+    "stdout": "1.20\u0000",
+    "stderr": ""
+  },
+  {
+    "input": "a: !!float \"1.20\"\n",
+    "args": [
+      "-ojson",
+      "-I0",
+      "-e",
+      ".a"
+    ],
+    "exitCode": 0,
+    "stdout": "1.20\n",
+    "stderr": ""
+  },
+  {
+    "input": "a: !!float \"1.20\"\n",
+    "args": [
+      "-ojson",
+      "-I0",
+      "-e",
+      "-r",
+      ".a"
+    ],
+    "exitCode": 0,
+    "stdout": "1.20\n",
+    "stderr": ""
+  },
+  {
+    "input": "a: !!float \"1.20\"\n",
+    "args": [
+      "-ojson",
+      "-I0",
+      "-0",
+      ".a"
+    ],
+    "exitCode": 0,
+    "stdout": "1.20\u0000",
+    "stderr": ""
+  },
+  {
+    "input": "a: !!float \"1.20\\n\"\n",
+    "args": [
+      ".a"
+    ],
+    "exitCode": 0,
+    "stdout": "1.20\n\n",
+    "stderr": ""
+  },
+  {
+    "input": "a: !!float \"1.20\\n\"\n",
+    "args": [
+      "-ojson",
+      "-I0",
+      "-0",
+      "-r",
+      ".a"
+    ],
+    "exitCode": 0,
+    "stdout": "1.20\n\u0000",
+    "stderr": ""
+  },
+  {
+    "input": "a: !!float \"1.20\\n\"\n",
+    "args": [
+      "-ojson",
+      "-I0",
+      "-e",
+      ".a"
+    ],
+    "exitCode": 1,
+    "stdout": "",
+    "stderr": "Error: json: error calling MarshalJSON for type *yqlib.CandidateNode: strconv.ParseFloat: parsing \"1.20\\n\": invalid syntax\n"
+  },
+  {
+    "input": "a: !!float \"1.20\\n\"\n",
+    "args": [
+      "-ojson",
+      "-I0",
+      "-e",
+      "-r",
+      ".a"
+    ],
+    "exitCode": 0,
+    "stdout": "1.20\n\n",
+    "stderr": ""
+  },
+  {
+    "input": "a: !!float \"1.20\\n\"\n",
+    "args": [
+      "-ojson",
+      "-I0",
+      "-0",
+      ".a"
+    ],
+    "exitCode": 1,
+    "stdout": "",
+    "stderr": "Error: json: error calling MarshalJSON for type *yqlib.CandidateNode: strconv.ParseFloat: parsing \"1.20\\n\": invalid syntax\n"
+  },
+  {
+    "input": "a: !!null \"null\\n\"\n",
+    "args": [
+      ".a"
+    ],
+    "exitCode": 0,
+    "stdout": "null\n\n",
+    "stderr": ""
+  },
+  {
+    "input": "a: !!null \"null\\n\"\n",
+    "args": [
+      "-ojson",
+      "-I0",
+      "-0",
+      "-r",
+      ".a"
+    ],
+    "exitCode": 0,
+    "stdout": "null\n\u0000",
+    "stderr": ""
+  },
+  {
+    "input": "a: !!null \"null\\n\"\n",
+    "args": [
+      "-ojson",
+      "-I0",
+      "-e",
+      ".a"
+    ],
+    "exitCode": 1,
+    "stdout": "null\n",
+    "stderr": "Error: no matches found\n"
+  },
+  {
+    "input": "a: !!null \"null\\n\"\n",
+    "args": [
+      "-ojson",
+      "-I0",
+      "-e",
+      "-r",
+      ".a"
+    ],
+    "exitCode": 1,
+    "stdout": "null\n\n",
+    "stderr": "Error: no matches found\n"
+  },
+  {
+    "input": "a: !!null \"null\\n\"\n",
+    "args": [
+      "-ojson",
+      "-I0",
+      "-0",
+      ".a"
+    ],
+    "exitCode": 0,
+    "stdout": "null\u0000",
+    "stderr": ""
+  },
+  {
+    "input": "a: !!null \"12\"\n",
+    "args": [
+      ".a"
+    ],
+    "exitCode": 0,
+    "stdout": "12\n",
+    "stderr": ""
+  },
+  {
+    "input": "a: !!null \"12\"\n",
+    "args": [
+      "-ojson",
+      "-I0",
+      "-0",
+      "-r",
+      ".a"
+    ],
+    "exitCode": 0,
+    "stdout": "12\u0000",
+    "stderr": ""
+  },
+  {
+    "input": "a: !!null \"12\"\n",
+    "args": [
+      "-ojson",
+      "-I0",
+      "-e",
+      ".a"
+    ],
+    "exitCode": 1,
+    "stdout": "null\n",
+    "stderr": "Error: no matches found\n"
+  },
+  {
+    "input": "a: !!null \"12\"\n",
+    "args": [
+      "-ojson",
+      "-I0",
+      "-e",
+      "-r",
+      ".a"
+    ],
+    "exitCode": 1,
+    "stdout": "12\n",
+    "stderr": "Error: no matches found\n"
+  },
+  {
+    "input": "a: !!null \"12\"\n",
+    "args": [
+      "-ojson",
+      "-I0",
+      "-0",
+      ".a"
+    ],
+    "exitCode": 0,
+    "stdout": "null\u0000",
+    "stderr": ""
+  },
+  {
+    "input": "!!bool \"false\"\n",
+    "args": [
+      "-e",
+      "-ojson",
+      "-I0",
+      "."
+    ],
+    "exitCode": 1,
+    "stdout": "false\n",
+    "stderr": "Error: no matches found\n"
+  },
+  {
+    "input": "a: !!bool \"false\"\n",
+    "args": [
+      "-e",
+      "-ojson",
+      "-I0",
+      ".a"
+    ],
+    "exitCode": 1,
+    "stdout": "false\n",
+    "stderr": "Error: no matches found\n"
+  },
+  {
+    "input": "!!bool \"false\"\n",
+    "args": [
+      "-e",
+      "-ojson",
+      "-I0",
+      "select(.)"
+    ],
+    "exitCode": 1,
+    "stdout": "",
+    "stderr": "Error: no matches found\n"
+  },
+  {
+    "input": "a: !!bool \"false\"\n",
+    "args": [
+      "-e",
+      "-ojson",
+      "-I0",
+      ".a | select(.)"
+    ],
+    "exitCode": 1,
+    "stdout": "",
+    "stderr": "Error: no matches found\n"
+  },
+  {
+    "input": "!!bool \"False\"\n",
+    "args": [
+      "-e",
+      "-ojson",
+      "-I0",
+      "."
+    ],
+    "exitCode": 0,
+    "stdout": "false\n",
+    "stderr": ""
+  },
+  {
+    "input": "a: !!bool \"False\"\n",
+    "args": [
+      "-e",
+      "-ojson",
+      "-I0",
+      ".a"
+    ],
+    "exitCode": 0,
+    "stdout": "false\n",
+    "stderr": ""
+  },
+  {
+    "input": "!!bool \"False\"\n",
+    "args": [
+      "-e",
+      "-ojson",
+      "-I0",
+      "select(.)"
+    ],
+    "exitCode": 1,
+    "stdout": "",
+    "stderr": "Error: no matches found\n"
+  },
+  {
+    "input": "a: !!bool \"False\"\n",
+    "args": [
+      "-e",
+      "-ojson",
+      "-I0",
+      ".a | select(.)"
+    ],
+    "exitCode": 1,
+    "stdout": "",
+    "stderr": "Error: no matches found\n"
+  },
+  {
+    "input": "!!bool \"FALSE\"\n",
+    "args": [
+      "-e",
+      "-ojson",
+      "-I0",
+      "."
+    ],
+    "exitCode": 0,
+    "stdout": "false\n",
+    "stderr": ""
+  },
+  {
+    "input": "a: !!bool \"FALSE\"\n",
+    "args": [
+      "-e",
+      "-ojson",
+      "-I0",
+      ".a"
+    ],
+    "exitCode": 0,
+    "stdout": "false\n",
+    "stderr": ""
+  },
+  {
+    "input": "!!bool \"FALSE\"\n",
+    "args": [
+      "-e",
+      "-ojson",
+      "-I0",
+      "select(.)"
+    ],
+    "exitCode": 1,
+    "stdout": "",
+    "stderr": "Error: no matches found\n"
+  },
+  {
+    "input": "a: !!bool \"FALSE\"\n",
+    "args": [
+      "-e",
+      "-ojson",
+      "-I0",
+      ".a | select(.)"
+    ],
+    "exitCode": 1,
+    "stdout": "",
+    "stderr": "Error: no matches found\n"
+  },
+  {
+    "input": "!!bool \"true\"\n",
+    "args": [
+      "-e",
+      "-ojson",
+      "-I0",
+      "."
+    ],
+    "exitCode": 0,
+    "stdout": "true\n",
+    "stderr": ""
+  },
+  {
+    "input": "a: !!bool \"true\"\n",
+    "args": [
+      "-e",
+      "-ojson",
+      "-I0",
+      ".a"
+    ],
+    "exitCode": 0,
+    "stdout": "true\n",
+    "stderr": ""
+  },
+  {
+    "input": "!!bool \"true\"\n",
+    "args": [
+      "-e",
+      "-ojson",
+      "-I0",
+      "select(.)"
+    ],
+    "exitCode": 0,
+    "stdout": "true\n",
+    "stderr": ""
+  },
+  {
+    "input": "a: !!bool \"true\"\n",
+    "args": [
+      "-e",
+      "-ojson",
+      "-I0",
+      ".a | select(.)"
+    ],
+    "exitCode": 0,
+    "stdout": "true\n",
+    "stderr": ""
+  },
+  {
+    "input": "!!bool \"True\"\n",
+    "args": [
+      "-e",
+      "-ojson",
+      "-I0",
+      "."
+    ],
+    "exitCode": 0,
+    "stdout": "true\n",
+    "stderr": ""
+  },
+  {
+    "input": "a: !!bool \"True\"\n",
+    "args": [
+      "-e",
+      "-ojson",
+      "-I0",
+      ".a"
+    ],
+    "exitCode": 0,
+    "stdout": "true\n",
+    "stderr": ""
+  },
+  {
+    "input": "!!bool \"True\"\n",
+    "args": [
+      "-e",
+      "-ojson",
+      "-I0",
+      "select(.)"
+    ],
+    "exitCode": 0,
+    "stdout": "true\n",
+    "stderr": ""
+  },
+  {
+    "input": "a: !!bool \"True\"\n",
+    "args": [
+      "-e",
+      "-ojson",
+      "-I0",
+      ".a | select(.)"
+    ],
+    "exitCode": 0,
+    "stdout": "true\n",
+    "stderr": ""
+  },
+  {
+    "input": "!!bool \"TRUE\"\n",
+    "args": [
+      "-e",
+      "-ojson",
+      "-I0",
+      "."
+    ],
+    "exitCode": 0,
+    "stdout": "true\n",
+    "stderr": ""
+  },
+  {
+    "input": "a: !!bool \"TRUE\"\n",
+    "args": [
+      "-e",
+      "-ojson",
+      "-I0",
+      ".a"
+    ],
+    "exitCode": 0,
+    "stdout": "true\n",
+    "stderr": ""
+  },
+  {
+    "input": "!!bool \"TRUE\"\n",
+    "args": [
+      "-e",
+      "-ojson",
+      "-I0",
+      "select(.)"
+    ],
+    "exitCode": 0,
+    "stdout": "true\n",
+    "stderr": ""
+  },
+  {
+    "input": "a: !!bool \"TRUE\"\n",
+    "args": [
+      "-e",
+      "-ojson",
+      "-I0",
+      ".a | select(.)"
+    ],
+    "exitCode": 0,
+    "stdout": "true\n",
+    "stderr": ""
+  },
+  {
+    "input": "!!bool \"true\\n\"\n",
+    "args": [
+      "-e",
+      "-ojson",
+      "-I0",
+      "."
+    ],
+    "exitCode": 0,
+    "stdout": "false\n",
+    "stderr": ""
+  },
+  {
+    "input": "a: !!bool \"true\\n\"\n",
+    "args": [
+      "-e",
+      "-ojson",
+      "-I0",
+      ".a"
+    ],
+    "exitCode": 0,
+    "stdout": "false\n",
+    "stderr": ""
+  },
+  {
+    "input": "!!bool \"true\\n\"\n",
+    "args": [
+      "-e",
+      "-ojson",
+      "-I0",
+      "select(.)"
+    ],
+    "exitCode": 1,
+    "stdout": "",
+    "stderr": "Error: no matches found\n"
+  },
+  {
+    "input": "a: !!bool \"true\\n\"\n",
+    "args": [
+      "-e",
+      "-ojson",
+      "-I0",
+      ".a | select(.)"
+    ],
+    "exitCode": 1,
+    "stdout": "",
+    "stderr": "Error: no matches found\n"
+  },
+  {
+    "input": "!!bool \"yes\"\n",
+    "args": [
+      "-e",
+      "-ojson",
+      "-I0",
+      "."
+    ],
+    "exitCode": 0,
+    "stdout": "true\n",
+    "stderr": ""
+  },
+  {
+    "input": "a: !!bool \"yes\"\n",
+    "args": [
+      "-e",
+      "-ojson",
+      "-I0",
+      ".a"
+    ],
+    "exitCode": 0,
+    "stdout": "true\n",
+    "stderr": ""
+  },
+  {
+    "input": "!!bool \"yes\"\n",
+    "args": [
+      "-e",
+      "-ojson",
+      "-I0",
+      "select(.)"
+    ],
+    "exitCode": 0,
+    "stdout": "true\n",
+    "stderr": ""
+  },
+  {
+    "input": "a: !!bool \"yes\"\n",
+    "args": [
+      "-e",
+      "-ojson",
+      "-I0",
+      ".a | select(.)"
+    ],
+    "exitCode": 0,
+    "stdout": "true\n",
+    "stderr": ""
+  },
+  {
+    "input": "!!bool \"NO\"\n",
+    "args": [
+      "-e",
+      "-ojson",
+      "-I0",
+      "."
+    ],
+    "exitCode": 0,
+    "stdout": "false\n",
+    "stderr": ""
+  },
+  {
+    "input": "a: !!bool \"NO\"\n",
+    "args": [
+      "-e",
+      "-ojson",
+      "-I0",
+      ".a"
+    ],
+    "exitCode": 0,
+    "stdout": "false\n",
+    "stderr": ""
+  },
+  {
+    "input": "!!bool \"NO\"\n",
+    "args": [
+      "-e",
+      "-ojson",
+      "-I0",
+      "select(.)"
+    ],
+    "exitCode": 1,
+    "stdout": "",
+    "stderr": "Error: no matches found\n"
+  },
+  {
+    "input": "a: !!bool \"NO\"\n",
+    "args": [
+      "-e",
+      "-ojson",
+      "-I0",
+      ".a | select(.)"
+    ],
+    "exitCode": 1,
+    "stdout": "",
+    "stderr": "Error: no matches found\n"
+  },
+  {
+    "input": "!!bool \"12\"\n",
+    "args": [
+      "-e",
+      "-ojson",
+      "-I0",
+      "."
+    ],
+    "exitCode": 0,
+    "stdout": "false\n",
+    "stderr": ""
+  },
+  {
+    "input": "a: !!bool \"12\"\n",
+    "args": [
+      "-e",
+      "-ojson",
+      "-I0",
+      ".a"
+    ],
+    "exitCode": 0,
+    "stdout": "false\n",
+    "stderr": ""
+  },
+  {
+    "input": "!!bool \"12\"\n",
+    "args": [
+      "-e",
+      "-ojson",
+      "-I0",
+      "select(.)"
+    ],
+    "exitCode": 1,
+    "stdout": "",
+    "stderr": "Error: no matches found\n"
+  },
+  {
+    "input": "a: !!bool \"12\"\n",
+    "args": [
+      "-e",
+      "-ojson",
+      "-I0",
+      ".a | select(.)"
+    ],
+    "exitCode": 1,
+    "stdout": "",
+    "stderr": "Error: no matches found\n"
+  },
+  {
+    "input": "!!int \"12\"\n---\n!!int \"12\\n\"\n",
+    "args": [
+      "-ojson",
+      "-I0",
+      "."
+    ],
+    "exitCode": 1,
+    "stdout": "12\n",
+    "stderr": "Error: json: error calling MarshalJSON for type *yqlib.CandidateNode: strconv.ParseInt: parsing \"12\\n\": invalid syntax\n"
+  },
+  {
+    "input": "!!int \"12\"\n---\n!!int \"12\\n\"\n",
+    "args": [
+      "-ojson",
+      "-I0",
+      "-0",
+      "."
+    ],
+    "exitCode": 1,
+    "stdout": "12\u0000",
+    "stderr": "Error: json: error calling MarshalJSON for type *yqlib.CandidateNode: strconv.ParseInt: parsing \"12\\n\": invalid syntax\n"
+  },
+  {
+    "input": "!!int \"12\"\n---\n!!int \"12\\n\"\n",
+    "args": [
+      "-ojson",
+      "-I0",
+      "-r",
+      "."
+    ],
+    "exitCode": 0,
+    "stdout": "12\n12\n\n",
+    "stderr": ""
+  },
+  {
+    "input": "a: !!int \"12\"\n---\na: !!int \"12\\n\"\n",
+    "args": [
+      "-ojson",
+      "-I0",
+      ".a"
+    ],
+    "exitCode": 1,
+    "stdout": "12\n",
+    "stderr": "Error: json: error calling MarshalJSON for type *yqlib.CandidateNode: strconv.ParseInt: parsing \"12\\n\": invalid syntax\n"
+  },
+  {
+    "input": "a: !!int \"12\"\n---\na: !!int \"12\\n\"\n",
+    "args": [
+      "-ojson",
+      "-I0",
+      "-0",
+      ".a"
+    ],
+    "exitCode": 1,
+    "stdout": "12\u0000",
+    "stderr": "Error: json: error calling MarshalJSON for type *yqlib.CandidateNode: strconv.ParseInt: parsing \"12\\n\": invalid syntax\n"
+  },
+  {
+    "input": "a: !!int \"12\"\n---\na: !!int \"12\\n\"\n",
+    "args": [
+      "-ojson",
+      "-I0",
+      "-r",
+      ".a"
+    ],
+    "exitCode": 0,
+    "stdout": "12\n12\n\n",
+    "stderr": ""
+  },
+  {
+    "input": "!!float \"1.20\"\n---\n!!float \"1.20\\n\"\n",
+    "args": [
+      "-ojson",
+      "-I0",
+      "."
+    ],
+    "exitCode": 1,
+    "stdout": "1.20\n",
+    "stderr": "Error: json: error calling MarshalJSON for type *yqlib.CandidateNode: strconv.ParseFloat: parsing \"1.20\\n\": invalid syntax\n"
+  },
+  {
+    "input": "!!float \"1.20\"\n---\n!!float \"1.20\\n\"\n",
+    "args": [
+      "-ojson",
+      "-I0",
+      "-0",
+      "."
+    ],
+    "exitCode": 1,
+    "stdout": "1.20\u0000",
+    "stderr": "Error: json: error calling MarshalJSON for type *yqlib.CandidateNode: strconv.ParseFloat: parsing \"1.20\\n\": invalid syntax\n"
+  },
+  {
+    "input": "!!float \"1.20\"\n---\n!!float \"1.20\\n\"\n",
+    "args": [
+      "-ojson",
+      "-I0",
+      "-r",
+      "."
+    ],
+    "exitCode": 0,
+    "stdout": "1.20\n1.20\n\n",
+    "stderr": ""
+  },
+  {
+    "input": "a: !!float \"1.20\"\n---\na: !!float \"1.20\\n\"\n",
+    "args": [
+      "-ojson",
+      "-I0",
+      ".a"
+    ],
+    "exitCode": 1,
+    "stdout": "1.20\n",
+    "stderr": "Error: json: error calling MarshalJSON for type *yqlib.CandidateNode: strconv.ParseFloat: parsing \"1.20\\n\": invalid syntax\n"
+  },
+  {
+    "input": "a: !!float \"1.20\"\n---\na: !!float \"1.20\\n\"\n",
+    "args": [
+      "-ojson",
+      "-I0",
+      "-0",
+      ".a"
+    ],
+    "exitCode": 1,
+    "stdout": "1.20\u0000",
+    "stderr": "Error: json: error calling MarshalJSON for type *yqlib.CandidateNode: strconv.ParseFloat: parsing \"1.20\\n\": invalid syntax\n"
+  },
+  {
+    "input": "a: !!float \"1.20\"\n---\na: !!float \"1.20\\n\"\n",
+    "args": [
+      "-ojson",
+      "-I0",
+      "-r",
+      ".a"
+    ],
+    "exitCode": 0,
+    "stdout": "1.20\n1.20\n\n",
+    "stderr": ""
+  },
+  {
+    "input": "!!float \"NaN\"\n",
+    "args": [
+      "-ojson",
+      "-I0",
+      "."
+    ],
+    "exitCode": 1,
+    "stdout": "",
+    "stderr": "Error: json: error calling MarshalJSON for type *yqlib.CandidateNode: json: unsupported value: NaN\n"
+  },
+  {
+    "input": "!!float \"Inf\"\n",
+    "args": [
+      "-ojson",
+      "-I0",
+      "."
+    ],
+    "exitCode": 1,
+    "stdout": "",
+    "stderr": "Error: json: error calling MarshalJSON for type *yqlib.CandidateNode: json: unsupported value: +Inf\n"
+  },
+  {
+    "input": "!!float \"+Inf\"\n",
+    "args": [
+      "-ojson",
+      "-I0",
+      "."
+    ],
+    "exitCode": 1,
+    "stdout": "",
+    "stderr": "Error: json: error calling MarshalJSON for type *yqlib.CandidateNode: json: unsupported value: +Inf\n"
+  },
+  {
+    "input": "!!float \"-Inf\"\n",
+    "args": [
+      "-ojson",
+      "-I0",
+      "."
+    ],
+    "exitCode": 1,
+    "stdout": "",
+    "stderr": "Error: json: error calling MarshalJSON for type *yqlib.CandidateNode: json: unsupported value: -Inf\n"
+  },
+  {
+    "input": "!!float \"Infinity\"\n",
+    "args": [
+      "-ojson",
+      "-I0",
+      "."
+    ],
+    "exitCode": 1,
+    "stdout": "",
+    "stderr": "Error: json: error calling MarshalJSON for type *yqlib.CandidateNode: json: unsupported value: +Inf\n"
+  },
+  {
+    "input": "!!float \"-Infinity\"\n",
+    "args": [
+      "-ojson",
+      "-I0",
+      "."
+    ],
+    "exitCode": 1,
+    "stdout": "",
+    "stderr": "Error: json: error calling MarshalJSON for type *yqlib.CandidateNode: json: unsupported value: -Inf\n"
+  },
+  {
+    "input": "!!float \".inf\"\n",
+    "args": [
+      "-ojson",
+      "-I0",
+      "."
+    ],
+    "exitCode": 1,
+    "stdout": "",
+    "stderr": "Error: json: error calling MarshalJSON for type *yqlib.CandidateNode: strconv.ParseFloat: parsing \".inf\": invalid syntax\n"
+  },
+  {
+    "input": "!!float \".nan\"\n",
+    "args": [
+      "-ojson",
+      "-I0",
+      "."
+    ],
+    "exitCode": 1,
+    "stdout": "",
+    "stderr": "Error: json: error calling MarshalJSON for type *yqlib.CandidateNode: strconv.ParseFloat: parsing \".nan\": invalid syntax\n"
+  },
+  {
+    "input": "!!float \"0x1p2\"\n",
+    "args": [
+      "-ojson",
+      "-I0",
+      "."
+    ],
+    "exitCode": 0,
+    "stdout": "4.0\n",
+    "stderr": ""
+  },
+  {
+    "input": "!!float \"0x1.8p+2\"\n",
+    "args": [
+      "-ojson",
+      "-I0",
+      "."
+    ],
+    "exitCode": 0,
+    "stdout": "6.0\n",
+    "stderr": ""
+  },
+  {
+    "input": "!!float \"0x10\"\n",
+    "args": [
+      "-ojson",
+      "-I0",
+      "."
+    ],
+    "exitCode": 1,
+    "stdout": "",
+    "stderr": "Error: json: error calling MarshalJSON for type *yqlib.CandidateNode: strconv.ParseFloat: parsing \"0x10\": invalid syntax\n"
+  },
+  {
+    "input": "!!float \"1e309\"\n",
+    "args": [
+      "-ojson",
+      "-I0",
+      "."
+    ],
+    "exitCode": 1,
+    "stdout": "",
+    "stderr": "Error: json: error calling MarshalJSON for type *yqlib.CandidateNode: strconv.ParseFloat: parsing \"1e309\": value out of range\n"
+  },
+  {
+    "input": "!!float \"1e-400\"\n",
+    "args": [
+      "-ojson",
+      "-I0",
+      "."
+    ],
+    "exitCode": 0,
+    "stdout": "1e-400\n",
+    "stderr": ""
+  },
+  {
+    "input": "!!float \"0x1p-1074\"\n",
+    "args": [
+      "-ojson",
+      "-I0",
+      "."
+    ],
+    "exitCode": 0,
+    "stdout": "0.000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000005\n",
+    "stderr": ""
+  },
+  {
+    "input": "!!float \"-0x1p-1074\"\n",
+    "args": [
+      "-ojson",
+      "-I0",
+      "."
+    ],
+    "exitCode": 0,
+    "stdout": "-0.000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000005\n",
+    "stderr": ""
+  },
+  {
+    "input": "!!float \"0x1p-1075\"\n",
+    "args": [
+      "-ojson",
+      "-I0",
+      "."
+    ],
+    "exitCode": 0,
+    "stdout": "0.0\n",
+    "stderr": ""
+  },
+  {
+    "input": "!!float \"0x1.0000000000001p-1075\"\n",
+    "args": [
+      "-ojson",
+      "-I0",
+      "."
+    ],
+    "exitCode": 0,
+    "stdout": "0.000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000005\n",
+    "stderr": ""
+  },
+  {
+    "input": "!!float \"0x3p-1075\"\n",
+    "args": [
+      "-ojson",
+      "-I0",
+      "."
+    ],
+    "exitCode": 0,
+    "stdout": "0.00000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000001\n",
+    "stderr": ""
+  },
+  {
+    "input": "!!float \"0x5p-1075\"\n",
+    "args": [
+      "-ojson",
+      "-I0",
+      "."
+    ],
+    "exitCode": 0,
+    "stdout": "0.00000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000001\n",
+    "stderr": ""
+  },
+  {
+    "input": "!!float \"0x1.fffffffffffffp1023\"\n",
+    "args": [
+      "-ojson",
+      "-I0",
+      "."
+    ],
+    "exitCode": 0,
+    "stdout": "179769313486231570000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000.0\n",
+    "stderr": ""
+  },
+  {
+    "input": "!!float \"0x1.fffffffffffff8p1023\"\n",
+    "args": [
+      "-ojson",
+      "-I0",
+      "."
+    ],
+    "exitCode": 1,
+    "stdout": "",
+    "stderr": "Error: json: error calling MarshalJSON for type *yqlib.CandidateNode: strconv.ParseFloat: parsing \"0x1.fffffffffffff8p1023\": value out of range\n"
+  },
+  {
+    "input": "!!float \"0x1.fffffffffffff7p1023\"\n",
+    "args": [
+      "-ojson",
+      "-I0",
+      "."
+    ],
+    "exitCode": 0,
+    "stdout": "179769313486231570000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000.0\n",
+    "stderr": ""
+  },
+  {
+    "input": "!!float \"0x1p1024\"\n",
+    "args": [
+      "-ojson",
+      "-I0",
+      "."
+    ],
+    "exitCode": 1,
+    "stdout": "",
+    "stderr": "Error: json: error calling MarshalJSON for type *yqlib.CandidateNode: strconv.ParseFloat: parsing \"0x1p1024\": value out of range\n"
+  },
+  {
+    "input": "!!float \"-0x0p20000\"\n",
+    "args": [
+      "-ojson",
+      "-I0",
+      "."
+    ],
+    "exitCode": 0,
+    "stdout": "-0.0\n",
+    "stderr": ""
+  },
+  {
+    "input": "!!float \"0x1p-20000\"\n",
+    "args": [
+      "-ojson",
+      "-I0",
+      "."
+    ],
+    "exitCode": 0,
+    "stdout": "0.0\n",
+    "stderr": ""
+  },
+  {
+    "input": "!!float \"0x1p20000\"\n",
+    "args": [
+      "-ojson",
+      "-I0",
+      "."
+    ],
+    "exitCode": 1,
+    "stdout": "",
+    "stderr": "Error: json: error calling MarshalJSON for type *yqlib.CandidateNode: strconv.ParseFloat: parsing \"0x1p20000\": value out of range\n"
+  },
+  {
+    "input": "!!float \"0x1.00000000000008p0\"\n",
+    "args": [
+      "-ojson",
+      "-I0",
+      "."
+    ],
+    "exitCode": 0,
+    "stdout": "1.0\n",
+    "stderr": ""
+  },
+  {
+    "input": "!!float \"0x1.00000000000018p0\"\n",
+    "args": [
+      "-ojson",
+      "-I0",
+      "."
+    ],
+    "exitCode": 0,
+    "stdout": "1.0000000000000004\n",
+    "stderr": ""
+  },
+  {
+    "input": "!!float \"0x00001p0\"\n",
+    "args": [
+      "-ojson",
+      "-I0",
+      "."
+    ],
+    "exitCode": 0,
+    "stdout": "1.0\n",
+    "stderr": ""
+  },
+  {
+    "input": "!!float \"0XAp+4\"\n",
+    "args": [
+      "-ojson",
+      "-I0",
+      "."
+    ],
+    "exitCode": 0,
+    "stdout": "160.0\n",
+    "stderr": ""
+  },
+  {
+    "input": "!!float \"0xA_Bp0\"\n",
+    "args": [
+      "-ojson",
+      "-I0",
+      "."
+    ],
+    "exitCode": 0,
+    "stdout": "171.0\n",
+    "stderr": ""
+  },
+  {
+    "input": "!!float \"0x_1p0\"\n",
+    "args": [
+      "-ojson",
+      "-I0",
+      "."
+    ],
+    "exitCode": 0,
+    "stdout": "1.0\n",
+    "stderr": ""
+  },
+  {
+    "input": "!!float \"0x1_p0\"\n",
+    "args": [
+      "-ojson",
+      "-I0",
+      "."
+    ],
+    "exitCode": 1,
+    "stdout": "",
+    "stderr": "Error: json: error calling MarshalJSON for type *yqlib.CandidateNode: strconv.ParseFloat: parsing \"0x1_p0\": invalid syntax\n"
+  },
+  {
+    "input": "!!float \"0x1p_0\"\n",
+    "args": [
+      "-ojson",
+      "-I0",
+      "."
+    ],
+    "exitCode": 1,
+    "stdout": "",
+    "stderr": "Error: json: error calling MarshalJSON for type *yqlib.CandidateNode: strconv.ParseFloat: parsing \"0x1p_0\": invalid syntax\n"
+  },
+  {
+    "input": "!!float \"0x1.0_p0\"\n",
+    "args": [
+      "-ojson",
+      "-I0",
+      "."
+    ],
+    "exitCode": 1,
+    "stdout": "",
+    "stderr": "Error: json: error calling MarshalJSON for type *yqlib.CandidateNode: strconv.ParseFloat: parsing \"0x1.0_p0\": invalid syntax\n"
+  },
+  {
+    "input": "!!float \"0x1p1_0\"\n",
+    "args": [
+      "-ojson",
+      "-I0",
+      "."
+    ],
+    "exitCode": 0,
+    "stdout": "1024.0\n",
+    "stderr": ""
+  },
+  {
+    "input": "!!float \"0x1p1__0\"\n",
+    "args": [
+      "-ojson",
+      "-I0",
+      "."
+    ],
+    "exitCode": 1,
+    "stdout": "",
+    "stderr": "Error: json: error calling MarshalJSON for type *yqlib.CandidateNode: strconv.ParseFloat: parsing \"0x1p1__0\": invalid syntax\n"
+  },
+  {
+    "input": "!!float \"+0x1p2\"\n",
+    "args": [
+      "-ojson",
+      "-I0",
+      "."
+    ],
+    "exitCode": 0,
+    "stdout": "4.0\n",
+    "stderr": ""
+  },
+  {
+    "input": "!!float \"0x.p1\"\n",
+    "args": [
+      "-ojson",
+      "-I0",
+      "."
+    ],
+    "exitCode": 1,
+    "stdout": "",
+    "stderr": "Error: json: error calling MarshalJSON for type *yqlib.CandidateNode: strconv.ParseFloat: parsing \"0x.p1\": invalid syntax\n"
+  },
+  {
+    "input": "!!float \"0x1.2.3p0\"\n",
+    "args": [
+      "-ojson",
+      "-I0",
+      "."
+    ],
+    "exitCode": 1,
+    "stdout": "",
+    "stderr": "Error: json: error calling MarshalJSON for type *yqlib.CandidateNode: strconv.ParseFloat: parsing \"0x1.2.3p0\": invalid syntax\n"
+  },
+  {
+    "input": "!!float \"0x1p1p1\"\n",
+    "args": [
+      "-ojson",
+      "-I0",
+      "."
+    ],
+    "exitCode": 1,
+    "stdout": "",
+    "stderr": "Error: json: error calling MarshalJSON for type *yqlib.CandidateNode: strconv.ParseFloat: parsing \"0x1p1p1\": invalid syntax\n"
+  },
+  {
+    "input": "!!float \"0x0p999999999999999999999999999\"\n",
+    "args": [
+      "-ojson",
+      "-I0",
+      "."
+    ],
+    "exitCode": 0,
+    "stdout": "0.0\n",
+    "stderr": ""
+  },
+  {
+    "input": "!!float \"0x1p-99999999999999999999999\"\n",
+    "args": [
+      "-ojson",
+      "-I0",
+      "."
+    ],
+    "exitCode": 0,
+    "stdout": "0.0\n",
+    "stderr": ""
+  },
+  {
+    "input": "!!float \"nAn\"\n",
+    "args": [
+      "-ojson",
+      "-I0",
+      "."
+    ],
+    "exitCode": 1,
+    "stdout": "",
+    "stderr": "Error: json: error calling MarshalJSON for type *yqlib.CandidateNode: json: unsupported value: NaN\n"
+  },
+  {
+    "input": "!!float \"INFINITY\"\n",
+    "args": [
+      "-ojson",
+      "-I0",
+      "."
+    ],
+    "exitCode": 1,
+    "stdout": "",
+    "stderr": "Error: json: error calling MarshalJSON for type *yqlib.CandidateNode: json: unsupported value: +Inf\n"
+  },
+  {
+    "input": "!!int {}\n",
+    "args": [
+      "-ojson",
+      "-I0",
+      "."
+    ],
+    "exitCode": 0,
+    "stdout": "{}\n",
+    "stderr": ""
+  },
+  {
+    "input": "!!int []\n",
+    "args": [
+      "-ojson",
+      "-I0",
+      "."
+    ],
+    "exitCode": 0,
+    "stdout": "[]\n",
+    "stderr": ""
+  },
+  {
+    "input": "!!int {a: 1}\n",
+    "args": [
+      "-ojson",
+      "-I0",
+      "."
+    ],
+    "exitCode": 0,
+    "stdout": "{\"a\":1}\n",
+    "stderr": ""
+  },
+  {
+    "input": "!!int [1, 2]\n",
+    "args": [
+      "-ojson",
+      "-I0",
+      "."
+    ],
+    "exitCode": 0,
+    "stdout": "[1,2]\n",
+    "stderr": ""
+  },
+  {
+    "input": "!!float {}\n",
+    "args": [
+      "-ojson",
+      "-I0",
+      "."
+    ],
+    "exitCode": 0,
+    "stdout": "{}\n",
+    "stderr": ""
+  },
+  {
+    "input": "!!float []\n",
+    "args": [
+      "-ojson",
+      "-I0",
+      "."
+    ],
+    "exitCode": 0,
+    "stdout": "[]\n",
+    "stderr": ""
+  },
+  {
+    "input": "!!float {a: 1}\n",
+    "args": [
+      "-ojson",
+      "-I0",
+      "."
+    ],
+    "exitCode": 0,
+    "stdout": "{\"a\":1}\n",
+    "stderr": ""
+  },
+  {
+    "input": "!!float [1, 2]\n",
+    "args": [
+      "-ojson",
+      "-I0",
+      "."
+    ],
+    "exitCode": 0,
+    "stdout": "[1,2]\n",
+    "stderr": ""
+  },
+  {
+    "input": "!!bool {}\n",
+    "args": [
+      "-ojson",
+      "-I0",
+      "."
+    ],
+    "exitCode": 0,
+    "stdout": "{}\n",
+    "stderr": ""
+  },
+  {
+    "input": "!!bool []\n",
+    "args": [
+      "-ojson",
+      "-I0",
+      "."
+    ],
+    "exitCode": 0,
+    "stdout": "[]\n",
+    "stderr": ""
+  },
+  {
+    "input": "!!bool {a: 1}\n",
+    "args": [
+      "-ojson",
+      "-I0",
+      "."
+    ],
+    "exitCode": 0,
+    "stdout": "{\"a\":1}\n",
+    "stderr": ""
+  },
+  {
+    "input": "!!bool [1, 2]\n",
+    "args": [
+      "-ojson",
+      "-I0",
+      "."
+    ],
+    "exitCode": 0,
+    "stdout": "[1,2]\n",
+    "stderr": ""
+  },
+  {
+    "input": "!!null {}\n",
+    "args": [
+      "-ojson",
+      "-I0",
+      "."
+    ],
+    "exitCode": 0,
+    "stdout": "{}\n",
+    "stderr": ""
+  },
+  {
+    "input": "!!null []\n",
+    "args": [
+      "-ojson",
+      "-I0",
+      "."
+    ],
+    "exitCode": 0,
+    "stdout": "[]\n",
+    "stderr": ""
+  },
+  {
+    "input": "!!null {a: 1}\n",
+    "args": [
+      "-ojson",
+      "-I0",
+      "."
+    ],
+    "exitCode": 0,
+    "stdout": "{\"a\":1}\n",
+    "stderr": ""
+  },
+  {
+    "input": "!!null [1, 2]\n",
+    "args": [
+      "-ojson",
+      "-I0",
+      "."
+    ],
+    "exitCode": 0,
+    "stdout": "[1,2]\n",
+    "stderr": ""
+  },
+  {
+    "input": "!!str {}\n",
+    "args": [
+      "-ojson",
+      "-I0",
+      "."
+    ],
+    "exitCode": 0,
+    "stdout": "{}\n",
+    "stderr": ""
+  },
+  {
+    "input": "!!str []\n",
+    "args": [
+      "-ojson",
+      "-I0",
+      "."
+    ],
+    "exitCode": 0,
+    "stdout": "[]\n",
+    "stderr": ""
+  },
+  {
+    "input": "!!str {a: 1}\n",
+    "args": [
+      "-ojson",
+      "-I0",
+      "."
+    ],
+    "exitCode": 0,
+    "stdout": "{\"a\":1}\n",
+    "stderr": ""
+  },
+  {
+    "input": "!!str [1, 2]\n",
+    "args": [
+      "-ojson",
+      "-I0",
+      "."
+    ],
+    "exitCode": 0,
+    "stdout": "[1,2]\n",
+    "stderr": ""
+  },
+  {
+    "input": "!!int {}\n",
+    "args": [
+      "-ojson",
+      "-I0",
+      "-r",
+      "."
+    ],
+    "exitCode": 0,
+    "stdout": "{}\n",
+    "stderr": ""
+  },
+  {
+    "input": "!!int {}\n",
+    "args": [
+      "-ojson",
+      "-I0",
+      "-r",
+      "-0",
+      "."
+    ],
+    "exitCode": 0,
+    "stdout": "{}\u0000",
+    "stderr": ""
+  },
+  {
+    "input": "!!int []\n",
+    "args": [
+      "-ojson",
+      "-I0",
+      "-r",
+      "."
+    ],
+    "exitCode": 0,
+    "stdout": "[]\n",
+    "stderr": ""
+  },
+  {
+    "input": "!!int []\n",
+    "args": [
+      "-ojson",
+      "-I0",
+      "-r",
+      "-0",
+      "."
+    ],
+    "exitCode": 0,
+    "stdout": "[]\u0000",
+    "stderr": ""
+  },
+  {
+    "input": "!!int {a: 1}\n",
+    "args": [
+      "-ojson",
+      "-I0",
+      "-r",
+      "."
+    ],
+    "exitCode": 0,
+    "stdout": "{\"a\":1}\n",
+    "stderr": ""
+  },
+  {
+    "input": "!!int {a: 1}\n",
+    "args": [
+      "-ojson",
+      "-I0",
+      "-r",
+      "-0",
+      "."
+    ],
+    "exitCode": 0,
+    "stdout": "{\"a\":1}\u0000",
+    "stderr": ""
+  },
+  {
+    "input": "!!int [1, 2]\n",
+    "args": [
+      "-ojson",
+      "-I0",
+      "-r",
+      "."
+    ],
+    "exitCode": 0,
+    "stdout": "[1,2]\n",
+    "stderr": ""
+  },
+  {
+    "input": "!!int [1, 2]\n",
+    "args": [
+      "-ojson",
+      "-I0",
+      "-r",
+      "-0",
+      "."
+    ],
+    "exitCode": 0,
+    "stdout": "[1,2]\u0000",
+    "stderr": ""
+  },
+  {
+    "input": "!!float {}\n",
+    "args": [
+      "-ojson",
+      "-I0",
+      "-r",
+      "."
+    ],
+    "exitCode": 0,
+    "stdout": "{}\n",
+    "stderr": ""
+  },
+  {
+    "input": "!!float {}\n",
+    "args": [
+      "-ojson",
+      "-I0",
+      "-r",
+      "-0",
+      "."
+    ],
+    "exitCode": 0,
+    "stdout": "{}\u0000",
+    "stderr": ""
+  },
+  {
+    "input": "!!float []\n",
+    "args": [
+      "-ojson",
+      "-I0",
+      "-r",
+      "."
+    ],
+    "exitCode": 0,
+    "stdout": "[]\n",
+    "stderr": ""
+  },
+  {
+    "input": "!!float []\n",
+    "args": [
+      "-ojson",
+      "-I0",
+      "-r",
+      "-0",
+      "."
+    ],
+    "exitCode": 0,
+    "stdout": "[]\u0000",
+    "stderr": ""
+  },
+  {
+    "input": "!!float {a: 1}\n",
+    "args": [
+      "-ojson",
+      "-I0",
+      "-r",
+      "."
+    ],
+    "exitCode": 0,
+    "stdout": "{\"a\":1}\n",
+    "stderr": ""
+  },
+  {
+    "input": "!!float {a: 1}\n",
+    "args": [
+      "-ojson",
+      "-I0",
+      "-r",
+      "-0",
+      "."
+    ],
+    "exitCode": 0,
+    "stdout": "{\"a\":1}\u0000",
+    "stderr": ""
+  },
+  {
+    "input": "!!float [1, 2]\n",
+    "args": [
+      "-ojson",
+      "-I0",
+      "-r",
+      "."
+    ],
+    "exitCode": 0,
+    "stdout": "[1,2]\n",
+    "stderr": ""
+  },
+  {
+    "input": "!!float [1, 2]\n",
+    "args": [
+      "-ojson",
+      "-I0",
+      "-r",
+      "-0",
+      "."
+    ],
+    "exitCode": 0,
+    "stdout": "[1,2]\u0000",
+    "stderr": ""
+  },
+  {
+    "input": "!!bool {}\n",
+    "args": [
+      "-ojson",
+      "-I0",
+      "-r",
+      "."
+    ],
+    "exitCode": 0,
+    "stdout": "{}\n",
+    "stderr": ""
+  },
+  {
+    "input": "!!bool {}\n",
+    "args": [
+      "-ojson",
+      "-I0",
+      "-r",
+      "-0",
+      "."
+    ],
+    "exitCode": 0,
+    "stdout": "{}\u0000",
+    "stderr": ""
+  },
+  {
+    "input": "!!bool []\n",
+    "args": [
+      "-ojson",
+      "-I0",
+      "-r",
+      "."
+    ],
+    "exitCode": 0,
+    "stdout": "[]\n",
+    "stderr": ""
+  },
+  {
+    "input": "!!bool []\n",
+    "args": [
+      "-ojson",
+      "-I0",
+      "-r",
+      "-0",
+      "."
+    ],
+    "exitCode": 0,
+    "stdout": "[]\u0000",
+    "stderr": ""
+  },
+  {
+    "input": "!!bool {a: 1}\n",
+    "args": [
+      "-ojson",
+      "-I0",
+      "-r",
+      "."
+    ],
+    "exitCode": 0,
+    "stdout": "{\"a\":1}\n",
+    "stderr": ""
+  },
+  {
+    "input": "!!bool {a: 1}\n",
+    "args": [
+      "-ojson",
+      "-I0",
+      "-r",
+      "-0",
+      "."
+    ],
+    "exitCode": 0,
+    "stdout": "{\"a\":1}\u0000",
+    "stderr": ""
+  },
+  {
+    "input": "!!bool [1, 2]\n",
+    "args": [
+      "-ojson",
+      "-I0",
+      "-r",
+      "."
+    ],
+    "exitCode": 0,
+    "stdout": "[1,2]\n",
+    "stderr": ""
+  },
+  {
+    "input": "!!bool [1, 2]\n",
+    "args": [
+      "-ojson",
+      "-I0",
+      "-r",
+      "-0",
+      "."
+    ],
+    "exitCode": 0,
+    "stdout": "[1,2]\u0000",
+    "stderr": ""
+  },
+  {
+    "input": "!!null {}\n",
+    "args": [
+      "-ojson",
+      "-I0",
+      "-r",
+      "."
+    ],
+    "exitCode": 0,
+    "stdout": "{}\n",
+    "stderr": ""
+  },
+  {
+    "input": "!!null {}\n",
+    "args": [
+      "-ojson",
+      "-I0",
+      "-r",
+      "-0",
+      "."
+    ],
+    "exitCode": 0,
+    "stdout": "{}\u0000",
+    "stderr": ""
+  },
+  {
+    "input": "!!null []\n",
+    "args": [
+      "-ojson",
+      "-I0",
+      "-r",
+      "."
+    ],
+    "exitCode": 0,
+    "stdout": "[]\n",
+    "stderr": ""
+  },
+  {
+    "input": "!!null []\n",
+    "args": [
+      "-ojson",
+      "-I0",
+      "-r",
+      "-0",
+      "."
+    ],
+    "exitCode": 0,
+    "stdout": "[]\u0000",
+    "stderr": ""
+  },
+  {
+    "input": "!!null {a: 1}\n",
+    "args": [
+      "-ojson",
+      "-I0",
+      "-r",
+      "."
+    ],
+    "exitCode": 0,
+    "stdout": "{\"a\":1}\n",
+    "stderr": ""
+  },
+  {
+    "input": "!!null {a: 1}\n",
+    "args": [
+      "-ojson",
+      "-I0",
+      "-r",
+      "-0",
+      "."
+    ],
+    "exitCode": 0,
+    "stdout": "{\"a\":1}\u0000",
+    "stderr": ""
+  },
+  {
+    "input": "!!null [1, 2]\n",
+    "args": [
+      "-ojson",
+      "-I0",
+      "-r",
+      "."
+    ],
+    "exitCode": 0,
+    "stdout": "[1,2]\n",
+    "stderr": ""
+  },
+  {
+    "input": "!!null [1, 2]\n",
+    "args": [
+      "-ojson",
+      "-I0",
+      "-r",
+      "-0",
+      "."
+    ],
+    "exitCode": 0,
+    "stdout": "[1,2]\u0000",
+    "stderr": ""
+  },
+  {
+    "input": "!!str {}\n",
+    "args": [
+      "-ojson",
+      "-I0",
+      "-r",
+      "."
+    ],
+    "exitCode": 0,
+    "stdout": "{}\n",
+    "stderr": ""
+  },
+  {
+    "input": "!!str {}\n",
+    "args": [
+      "-ojson",
+      "-I0",
+      "-r",
+      "-0",
+      "."
+    ],
+    "exitCode": 0,
+    "stdout": "{}\u0000",
+    "stderr": ""
+  },
+  {
+    "input": "!!str []\n",
+    "args": [
+      "-ojson",
+      "-I0",
+      "-r",
+      "."
+    ],
+    "exitCode": 0,
+    "stdout": "[]\n",
+    "stderr": ""
+  },
+  {
+    "input": "!!str []\n",
+    "args": [
+      "-ojson",
+      "-I0",
+      "-r",
+      "-0",
+      "."
+    ],
+    "exitCode": 0,
+    "stdout": "[]\u0000",
+    "stderr": ""
+  },
+  {
+    "input": "!!str {a: 1}\n",
+    "args": [
+      "-ojson",
+      "-I0",
+      "-r",
+      "."
+    ],
+    "exitCode": 0,
+    "stdout": "{\"a\":1}\n",
+    "stderr": ""
+  },
+  {
+    "input": "!!str {a: 1}\n",
+    "args": [
+      "-ojson",
+      "-I0",
+      "-r",
+      "-0",
+      "."
+    ],
+    "exitCode": 0,
+    "stdout": "{\"a\":1}\u0000",
+    "stderr": ""
+  },
+  {
+    "input": "!!str [1, 2]\n",
+    "args": [
+      "-ojson",
+      "-I0",
+      "-r",
+      "."
+    ],
+    "exitCode": 0,
+    "stdout": "[1,2]\n",
+    "stderr": ""
+  },
+  {
+    "input": "!!str [1, 2]\n",
+    "args": [
+      "-ojson",
+      "-I0",
+      "-r",
+      "-0",
+      "."
+    ],
+    "exitCode": 0,
+    "stdout": "[1,2]\u0000",
+    "stderr": ""
+  },
+  {
+    "input": "a: !!int |\n  12\n",
+    "args": [
+      "-ojson",
+      "-I0",
+      "."
+    ],
+    "exitCode": 1,
+    "stdout": "",
+    "stderr": "Error: json: error calling MarshalJSON for type *yqlib.CandidateNode: json: error calling MarshalJSON for type *yqlib.CandidateNode: strconv.ParseInt: parsing \"12\\n\": invalid syntax\n"
+  },
+  {
+    "input": "a: !!int |-\n  12\n",
+    "args": [
+      "-ojson",
+      "-I0",
+      "."
+    ],
+    "exitCode": 0,
+    "stdout": "{\"a\":12}\n",
+    "stderr": ""
+  },
+  {
+    "input": "a: !!int >\n  12\n",
+    "args": [
+      "-ojson",
+      "-I0",
+      "."
+    ],
+    "exitCode": 1,
+    "stdout": "",
+    "stderr": "Error: json: error calling MarshalJSON for type *yqlib.CandidateNode: json: error calling MarshalJSON for type *yqlib.CandidateNode: strconv.ParseInt: parsing \"12\\n\": invalid syntax\n"
+  },
+  {
+    "input": "a: !!float |\n  1.20\n",
+    "args": [
+      "-ojson",
+      "-I0",
+      "."
+    ],
+    "exitCode": 1,
+    "stdout": "",
+    "stderr": "Error: json: error calling MarshalJSON for type *yqlib.CandidateNode: json: error calling MarshalJSON for type *yqlib.CandidateNode: strconv.ParseFloat: parsing \"1.20\\n\": invalid syntax\n"
+  },
+  {
+    "input": "a: !!float |-\n  1.20\n",
+    "args": [
+      "-ojson",
+      "-I0",
+      "."
+    ],
+    "exitCode": 0,
+    "stdout": "{\"a\":1.20}\n",
+    "stderr": ""
+  },
+  {
+    "input": "a: !!float >\n  1.20\n",
+    "args": [
+      "-ojson",
+      "-I0",
+      "."
+    ],
+    "exitCode": 1,
+    "stdout": "",
+    "stderr": "Error: json: error calling MarshalJSON for type *yqlib.CandidateNode: json: error calling MarshalJSON for type *yqlib.CandidateNode: strconv.ParseFloat: parsing \"1.20\\n\": invalid syntax\n"
+  },
+  {
+    "input": "a: !!bool |\n  true\n",
+    "args": [
+      "-ojson",
+      "-I0",
+      "."
+    ],
+    "exitCode": 0,
+    "stdout": "{\"a\":false}\n",
+    "stderr": ""
+  },
+  {
+    "input": "a: !!bool |-\n  true\n",
+    "args": [
+      "-ojson",
+      "-I0",
+      "."
+    ],
+    "exitCode": 0,
+    "stdout": "{\"a\":true}\n",
+    "stderr": ""
+  },
+  {
+    "input": "a: !!bool >\n  true\n",
+    "args": [
+      "-ojson",
+      "-I0",
+      "."
+    ],
+    "exitCode": 0,
+    "stdout": "{\"a\":false}\n",
+    "stderr": ""
+  }
+]

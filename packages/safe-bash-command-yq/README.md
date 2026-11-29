@@ -91,6 +91,8 @@ from YAML input and expression literals. Arithmetic retains float types: `1.0 + 
 and `1 / 1` produce JSON `2.0` and `1.0`, while YAML uses `2` and `1`.
 Custom-tagged scalars follow native yq's JSON type inference; raw scalar output
 keeps their text. Invalid numeric conversions leave in-place input files intact.
+Explicit scalar tags also control JSON conversion: `!!int "12"` becomes `12`,
+while `-r` preserves the original scalar text, including trailing newlines.
 Use `.a |= . / 2` for division updates and `.a |= . // 2` for fallback updates;
 Mike yq rejects `/=` and `//=`.
 Computed floats use native exponent formatting: `1.0 * 1000000` produces `1e+06`;

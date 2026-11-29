@@ -4848,8 +4848,12 @@ fn format_yq_single_val(
 ) -> Result<String, String> {
     Ok(match output_format {
         "json" | "j" => {
-            if raw_output && let Some(float) = style.and_then(|style| style.float.as_ref()) {
-                format!("{}\n", float.text)
+            if raw_output && !matches!(v, JVal::Array(_) | JVal::Object(_)) && let Some(text) = style.and_then(|style| {
+                style.typed.as_ref().map(|(_, text)| text)
+                    .or_else(|| style.float.as_ref().map(|scalar| &scalar.text))
+                    .or_else(|| style.null.as_ref().map(|scalar| &scalar.text))
+            }) {
+                format!("{text}\n")
             } else if raw_output && let JVal::Str(s) = v {
                 format!("{s}\n")
             } else {
@@ -4887,15 +4891,14 @@ fn format_yq_single_val(
             {
                 format!(
                     "{}\n",
-                    if let JVal::Str(s) = v {
+                    if let Some(text) = style.and_then(|style| {
+                        style.typed.as_ref().map(|(_, text)| text)
+                            .or_else(|| style.float.as_ref().map(|scalar| &scalar.text))
+                            .or_else(|| style.null.as_ref().map(|scalar| &scalar.text))
+                    }) {
+                        text.clone()
+                    } else if let JVal::Str(s) = v {
                         s.clone()
-                    } else if let Some(text) = style
-                        .and_then(|style| style.null.as_ref())
-                        .filter(|_| matches!(v, JVal::Null))
-                    {
-                        text.text.clone()
-                    } else if let Some(float) = style.and_then(|style| style.float.as_ref()) {
-                        float.text.clone()
                     } else {
                         v.to_raw_string(true, false)
                     }
@@ -5810,15 +5813,14 @@ fn cmd_yq(
             {
                 yaml_docs.push(format!(
                     "{}\n",
-                    if let JVal::Str(s) = v {
+                    if let Some(text) = style_at(index).and_then(|style| {
+                        style.typed.as_ref().map(|(_, text)| text)
+                            .or_else(|| style.float.as_ref().map(|scalar| &scalar.text))
+                            .or_else(|| style.null.as_ref().map(|scalar| &scalar.text))
+                    }) {
+                        text.clone()
+                    } else if let JVal::Str(s) = v {
                         s.clone()
-                    } else if let Some(text) = style_at(index)
-                        .and_then(|style| style.null.as_ref())
-                        .filter(|_| matches!(v, JVal::Null))
-                    {
-                        text.text.clone()
-                    } else if let Some(float) = style_at(index).and_then(|style| style.float.as_ref()) {
-                        float.text.clone()
                     } else {
                         v.to_raw_string(true, false)
                     }
@@ -5897,7 +5899,9 @@ fn cmd_yq(
     };
 
     if exit_status && !vals.iter().enumerate().any(|(index, value)| {
-        value.is_truthy()
+        style_at(index).and_then(|style| style.typed.as_ref())
+            .filter(|(tag, _)| *tag == "!!bool")
+            .map_or_else(|| value.is_truthy(), |(_, text)| text != "false")
             || matches!(output_format.as_str(), "yaml" | "y")
                 && style_at(index).is_some_and(|style| style.alias.is_some())
     }) {
@@ -7442,6 +7446,11 @@ fn parse_nested_yaml(input: &str) -> JVal {
                             }
                         }
                         if root.tag.as_ref().is_some_and(|tag| {
+                            tag.iter().copied().eq("tag:yaml.org,2002:bool".encode_utf16())
+                        }) {
+                            return JVal::Bool(["y", "yes", "on", "true"].iter().any(|word| text.eq_ignore_ascii_case(word)));
+                        }
+                        if root.tag.as_ref().is_some_and(|tag| {
                             tag.iter().copied().eq("tag:yaml.org,2002:null".encode_utf16())
                         }) {
                             return JVal::Null;
@@ -7548,7 +7557,26 @@ fn parse_yaml_scalar(raw: &str, anchors: &mut BTreeMap<String, JVal>) -> JVal {
     if let Some(value) = float_tag {
         s = value.trim().trim_matches(['\'', '"']);
     }
-    let val = if null_tag.is_some() {
+    let typed = s.split_whitespace().next().filter(|tag| matches!(*tag,
+        "!!int" | "!!bool" | "!<tag:yaml.org,2002:int>" | "!<tag:yaml.org,2002:bool>"
+    )).and_then(|tag| {
+        use config_mutations_rust::{value::Value, yaml::document::{self, Kind}};
+        let syntax = document::scan(&s.encode_utf16().collect::<Vec<_>>()).ok()?;
+        let node = &syntax.nodes[syntax.root];
+        if node.kind != Kind::Scalar { return None; }
+        let text = String::from_utf16_lossy(&node.text);
+        Some(if tag == "!!bool" || tag.ends_with(":bool>") {
+            JVal::Bool(["y", "yes", "on", "true"].iter().any(|word| text.eq_ignore_ascii_case(word)))
+        } else if let Some(Value::Number(number)) = &node.scalar {
+            let value = parse_yaml_scalar(&text, &mut BTreeMap::new());
+            if matches!(value, JVal::Number(_, _)) { value } else { JVal::Number(*number, None) }
+        } else {
+            JVal::Str(text)
+        })
+    });
+    let val = if let Some(value) = typed {
+        value
+    } else if null_tag.is_some() {
         JVal::Null
     } else if let Some(inner) = s.strip_prefix('{').and_then(|v| v.strip_suffix('}')) {
         let mut entries = Vec::new();
@@ -7614,7 +7642,9 @@ fn parse_yaml_scalar(raw: &str, anchors: &mut BTreeMap<String, JVal>) -> JVal {
             && !s.starts_with('\'')
             && let Ok(n) = clean.parse::<f64>()
         {
-            if float_tag.is_some() && !clean.contains(['.', 'e', 'E']) {
+            if float_tag.is_some() && !n.is_finite() {
+                JVal::Str(clean.to_string())
+            } else if float_tag.is_some() && !clean.contains(['.', 'e', 'E']) {
                 JVal::Number(n, Some(std::sync::Arc::new(NumberText::YqFloat(n.to_string().into_boxed_str()))))
             } else if !clean.contains(['.', 'e', 'E'])
                 && let Some(value) = jq_number::literal(clean)

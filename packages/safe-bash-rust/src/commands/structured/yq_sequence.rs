@@ -173,6 +173,8 @@ pub(super) fn visit(
         vars,
         &BTreeMap::new(),
         &mut |candidate| {
+            yq.any_truthy
+                .set(yq.any_truthy.get() || candidate.value.is_truthy());
             yq.output_origins.borrow_mut().push(candidate.origin);
             yq.output_styles.borrow_mut().push(candidate.style);
             emit(Rc::unwrap_or_clone(candidate.value))

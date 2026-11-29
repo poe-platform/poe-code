@@ -121,6 +121,7 @@ struct YqDocuments<'a> {
     eval_all: bool,
     output_origins: RefCell<Vec<usize>>,
     output_styles: RefCell<Vec<Option<Rc<yq_style::Style>>>>,
+    any_truthy: Cell<bool>,
 }
 
 impl<'a> JqScope<'a> {
@@ -5492,6 +5493,7 @@ fn cmd_yq(
         eval_all: eval_all && !legacy_reduce,
         output_origins: RefCell::new(Vec::new()),
         output_styles: RefCell::new(Vec::new()),
+        any_truthy: Cell::new(false),
     };
     let outcome = cmd_jq_core(
         &jq_args,
@@ -5513,13 +5515,17 @@ fn cmd_yq(
         && !nul_output
     {
         if exit_status {
-            let qualified = parse_json_stream(&outcome.stdout)
-                .map(|vs| vs.iter().any(|v| v.is_truthy()))
-                .unwrap_or(
-                    !outcome.stdout.trim().is_empty()
-                        && outcome.stdout.trim() != "false"
-                        && outcome.stdout.trim() != "null",
-                );
+            let qualified = if xq_xml_mode {
+                parse_json_stream(&outcome.stdout)
+                    .map(|vs| vs.iter().any(|v| v.is_truthy()))
+                    .unwrap_or(
+                        !outcome.stdout.trim().is_empty()
+                            && outcome.stdout.trim() != "false"
+                            && outcome.stdout.trim() != "null",
+                    )
+            } else {
+                yq.any_truthy.get()
+            };
             if !qualified {
                 return BuiltinOutcome {
                     stdout: if inplace {

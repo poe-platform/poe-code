@@ -6424,18 +6424,28 @@ fn parse_yq_input_docs_with_meta(
     let mut current_doc = String::new();
     let mut started = false;
     let finish = |doc: &mut String, docs: &mut Vec<_>| {
-        if config_mutations_rust::yaml::document::scan(&doc.encode_utf16().collect::<Vec<_>>())
-            .is_err_and(|error| error.reason == "while parsing node, found unknown anchor") {
-            return Err("unknown alias".to_owned());
-        }
+        let scalar_text = match config_mutations_rust::yaml::document::scan(
+            &doc.encode_utf16().collect::<Vec<_>>(),
+        ) {
+            Err(error) if error.reason == "while parsing node, found unknown anchor" => {
+                return Err("unknown alias".to_owned());
+            }
+            Ok(syntax) => {
+                let root = &syntax.nodes[syntax.root];
+                (root.kind == config_mutations_rust::yaml::document::Kind::Scalar)
+                    .then(|| String::from_utf16_lossy(&root.text))
+            }
+            _ => None,
+        };
         let mut meta = extract_yaml_doc_meta(doc, file_index, docs.len(), fname);
         let value = parse_nested_yaml(doc);
         if matches!(value, JVal::Number(_, _)) {
-            meta.scalar_text = doc
-                .lines()
-                .map(strip_yaml_comment)
-                .find(|line| !line.is_empty())
-                .map(str::to_owned);
+            meta.scalar_text = scalar_text.or_else(|| {
+                doc.lines()
+                    .map(strip_yaml_comment)
+                    .find(|line| !line.is_empty())
+                    .map(str::to_owned)
+            });
         }
         let encoded = json(value.clone());
         meta.value = Some(Rc::new(value));
@@ -6758,6 +6768,8 @@ fn jval_to_yaml(
                 || matches!(val, JVal::Array(items) if !items.is_empty()))
         {
             format!("{anchor}\n{yaml}")
+        } else if yaml == "\n" {
+            format!("{anchor}\n")
         } else {
             format!("{anchor} {yaml}")
         }
@@ -7261,6 +7273,66 @@ fn parse_nested_yaml(input: &str) -> JVal {
     }
     if lines.is_empty() {
         return JVal::Null;
+    }
+    // Properties belong to the root node, not to the first mapping entry.
+    if lines[0].1.starts_with(['&', '!']) {
+        use config_mutations_rust::{
+            value::Value,
+            yaml::document::{self, Kind},
+        };
+        let source: Vec<_> = input.encode_utf16().collect();
+        if let Ok(syntax) = document::scan(&source) {
+            let root = &syntax.nodes[syntax.root];
+            if root.anchor.is_some() || root.tag.is_some() {
+                match root.kind {
+                    Kind::Scalar => {
+                        let text = String::from_utf16_lossy(&root.text);
+                        if root.tag.as_ref().is_some_and(|tag| {
+                            tag.iter()
+                                .copied()
+                                .eq("tag:yaml.org,2002:float".encode_utf16())
+                        }) {
+                            return parse_yaml_scalar(
+                                &format!("!!float {text}"),
+                                &mut BTreeMap::new(),
+                            );
+                        }
+                        return match &root.scalar {
+                            Some(Value::Null) => JVal::Null,
+                            Some(Value::Bool(value)) => JVal::Bool(*value),
+                            Some(Value::Number(number)) => {
+                                let value = parse_yaml_scalar(&text, &mut BTreeMap::new());
+                                if matches!(value, JVal::Number(_, _)) || !number.is_finite() {
+                                    value
+                                } else {
+                                    JVal::Number(*number, None)
+                                }
+                            }
+                            _ => JVal::Str(text),
+                        };
+                    }
+                    Kind::Mapping | Kind::Sequence => {
+                        // A block mapping's scanner mark is its first colon.
+                        let first = root
+                            .children
+                            .first()
+                            .map_or(root.start, |id| root.start.min(syntax.nodes[*id].start));
+                        let start = if root.flow {
+                            root.start
+                        } else {
+                            source[..first]
+                                .iter()
+                                .rposition(|unit| *unit == 10)
+                                .map_or(0, |index| index + 1)
+                        };
+                        return parse_nested_yaml(&String::from_utf16_lossy(
+                            &source[start..root.end],
+                        ));
+                    }
+                    Kind::Alias => {}
+                }
+            }
+        }
     }
     let mut anchors = BTreeMap::new();
     if lines.len() == 1 {

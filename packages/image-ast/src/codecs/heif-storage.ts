@@ -337,7 +337,7 @@ export async function decodeHeifToStorage(
     }
     if (valid) return { ...raster, position };
   }
-  // Preserve the legacy preview and opaque-black fallback contract.
+  // Try embedded JPEG and PNG previews before rejecting unsupported pixels.
   for (let p = 16; p + 4 < source.size; p++) {
     const b = await bytes.at(p),
       jpeg = b === 255 && (await bytes.at(p + 1)) === 216 && (await bytes.at(p + 2)) === 255,
@@ -403,16 +403,7 @@ export async function decodeHeifToStorage(
       if (ioFailed) throw error;
     }
   }
-  const black = new Uint8Array(windowSize);
-  for (let i = 3; i < black.length; i += 4) black[i] = 255;
-  for (let p = 0; p < length; p += windowSize) {
-    signal.throwIfAborted();
-    await storage.write(position + p, black.subarray(0, Math.min(windowSize, length - p)), {
-      signal
-    });
-    await defaultRuntime.yieldTurn(signal);
-  }
-  return { ...raster, position };
+  throw new Error("Unsupported HEIF/HEIC/AVIF compression: no HEVC/AV1 decode delegate or decodable pixel payload");
 }
 
 /** The sizing pass avoids retaining compressed output or introducing private scratch storage. */

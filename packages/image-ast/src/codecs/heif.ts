@@ -661,21 +661,5 @@ export function decodeHeifImage(bytes: Uint8Array): RgbaImage {
     }
   }
 
-  // 3. Fallback for external hardware-encoded HEVC/AV1 streams: return valid RgbaImage of exact ISOBMFF dimensions
-  const data = new Uint8Array(meta.width * meta.height * 4);
-  for (let i = 0; i < meta.width * meta.height; i++) {
-    data[i * 4 + 3] = 255;
-  }
-  return {
-    width: meta.width,
-    height: meta.height,
-    data,
-    format: meta.format,
-    space: meta.space,
-    channels: meta.channels,
-    depth: meta.depth,
-    density: meta.density,
-    hasAlpha: meta.hasAlpha,
-    ...(meta.orientation !== undefined ? { orientation: meta.orientation } : {})
-  };
+  throw new Error("Unsupported HEIF/HEIC/AVIF compression: no HEVC/AV1 decode delegate or decodable pixel payload");
 }

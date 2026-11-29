@@ -422,7 +422,10 @@ impl Calculation<'_> {
                             .zip(format_position)
                             .is_some_and(|(new, old)| order(new) > order(old))
                 {
-                    argument_format = Some(position.and_then(|c| self.formats.get(&c).copied()));
+                    // XLSX stores derived QUERY display patterns as cell styles.
+                    // They must not become new authored formats for dependent formulas.
+                    argument_format = Some(position.filter(|c| !self.spill_formats.contains_key(c))
+                        .and_then(|c| self.formats.get(&c).copied()));
                     format_position = position;
                 }
                 count += repeat as u64;

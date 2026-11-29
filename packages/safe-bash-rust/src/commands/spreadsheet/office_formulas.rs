@@ -1849,7 +1849,7 @@ impl<'a> Calculation<'a> {
         }
         if let Value::Single(coord) = value {
             let value = self.cell(coord, depth + 1)?;
-            self.result_format = self.formats.get(&coord).copied();
+            self.result_format = self.formats.get(&coord).filter(|_| !self.spill_formats.contains_key(&coord)).copied();
             return Some(value);
         }
         if matches!(value, Value::Set(_)) {
@@ -1873,7 +1873,7 @@ impl<'a> Calculation<'a> {
         match self.intersect_range(a, b, position) {
             Value::Single(coord) => {
                 let value = self.cell(coord, depth + 1)?;
-                self.result_format = self.formats.get(&coord).copied();
+                self.result_format = self.formats.get(&coord).filter(|_| !self.spill_formats.contains_key(&coord)).copied();
                 Some(value)
             }
             value => Some(value),
@@ -3856,7 +3856,8 @@ impl<'a> Calculation<'a> {
             }
             if aggregate_format.is_none() && formats_argument {
                 aggregate_format =
-                    Some(format_position.and_then(|coord| self.formats.get(&coord).copied()));
+                    Some(format_position.filter(|coord| !self.spill_formats.contains_key(coord))
+                        .and_then(|coord| self.formats.get(&coord).copied()));
             }
         }
         self.result_format = aggregate_format.flatten().and_then(Format::aggregate);

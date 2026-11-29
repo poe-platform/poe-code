@@ -345,3 +345,33 @@ fn query_calculated_date_types_are_available_to_read_only_reference_resolution()
         .unwrap();
     assert_eq!(result, vec![(0, [0, 1, 0, 1])]);
 }
+
+#[test]
+fn query_derived_styles_do_not_become_authored_source_styles_after_xlsx_import() {
+    let mut book = source();
+    book.edit(
+        &[
+            (0, 0, 5, r#"=QUERY(A1:C4,"select B format B '$#,##0'",1)"#),
+            (0, 5, 5, "=SUM(F2:F4)"),
+            (0, 6, 5, "=F2+1"),
+            (0, 7, 5, "=AVERAGE(F2:F4)"),
+            (0, 8, 5, "=INDEX(F2:F4,2)+1"),
+        ],
+        LIMIT,
+    )
+    .unwrap();
+    let displays: Vec<_> = (5..=8)
+        .map(|r| book.display(0, r, 5, LIMIT).unwrap())
+        .collect();
+    assert_eq!(displays[0], "1900");
+    assert_eq!(displays[1], "1001");
+    let saved = Spreadsheet::import_xlsx(&book.export_xlsx(LIMIT).unwrap(), LIMIT).unwrap();
+    for (r, expected) in (5..=8).zip(displays) {
+        assert_eq!(
+            saved.display(0, r, 5, LIMIT).unwrap(),
+            expected,
+            "F{}",
+            r + 1
+        );
+    }
+}

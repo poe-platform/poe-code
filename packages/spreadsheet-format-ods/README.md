@@ -16,7 +16,7 @@ The time support includes valid forms that Gnumeric 1.12.61 imports as text
 and preserves fractions that its ODS writer rounds. Named formulas
 resolve base-sheet names without regard to case, including quoted names.
 Number formats preserve percentage scaling, currency symbols, conditional
-positive/negative sections and fractions when converting to XLSX.
+positive/negative sections, standard format colors and fractions when converting to XLSX.
 XLSX-to-ODS exports preserve multi-section number formats, including red
 negatives, accounting formats and separate zero/text sections.
 ODS exports retain scientific notation and mixed, improper and fixed-denominator

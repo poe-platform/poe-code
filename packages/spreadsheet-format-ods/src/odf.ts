@@ -886,6 +886,10 @@ function readStyles(roots: readonly XmlElement[], charge: (n?: number) => void) 
   return { resolve, axisSize, defaultCell: defaultNode ? { style: { odf: data(defaultNode), gnumeric: odfCellStyle(defaultNode, undefined, charge) }, format: formats.get(attr(defaultNode, "data-style-name", style) ?? "") } : undefined };
 }
 function numberFormat(node: XmlElement, charge: (n?: number) => void): string {
+  const color = attr(children(node, "text-properties", style)[0], "color",
+    [urn + "xsl-fo-compatible:1.0", "http://www.w3.org/1999/XSL/Format"])?.toLowerCase();
+  const colors: Readonly<Record<string, string>> = { "#000000": "Black", "#0000ff": "Blue", "#00ffff": "Cyan", "#00ff00": "Green",
+    "#ff00ff": "Magenta", "#ff0000": "Red", "#ffffff": "White", "#ffff00": "Yellow" };
   let result = "";
   for (const n of node.children) {
     charge(); if (!numberNs.includes(n.namespace)) continue;
@@ -924,7 +928,7 @@ function numberFormat(node: XmlElement, charge: (n?: number) => void): string {
     else if (n.localName === "am-pm") result += "AM/PM";
     else if (n.localName === "text-content") result += "@";
   }
-  return result || "General";
+  return (color && colors[color] ? `[${colors[color]}]` : "") + (result || "General");
 }
 
 /** Released savers share OpenFormula conventions, but only odf emits extensions. */

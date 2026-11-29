@@ -69,3 +69,40 @@ it("checks cancellation during both observation and replay", () => {
   expect(() => inference.observe(cell(2, "2.0"))).toThrow(reason);
   expect(() => inference.apply(cell(1, "1.0"))).toThrow(reason);
 });
+
+it.each(["C", "en_US.UTF-8"])("keeps numeric day-first dates as text in mixed %s columns", locale => {
+  const values = ["value", "29/2/2024", "29.02.2024", "29-02-2024", "3/4/2024", "INV-7",
+    "2024-02-29", "29-Feb-2024", "February 29, 2024"];
+  const result = inferTextColumns(values.map((value, row) => cell(row, value)), book,
+    { ...context, environment: { ...context.environment, locale } }, values.length);
+  expect(result.map(c => c.value)).toEqual([
+    { kind: "string", value: "value" },
+    { kind: "string", value: "29/2/2024" },
+    { kind: "string", value: "29.02.2024" },
+    { kind: "string", value: "29-02-2024" },
+    { kind: "number", value: 45355 },
+    { kind: "string", value: "INV-7" },
+    { kind: "number", value: 45351 },
+    { kind: "number", value: 45351 },
+    { kind: "number", value: 45351 }
+  ]);
+  for (const row of [1, 2, 3]) {
+    expect(result[row]!.format).toBeUndefined();
+    expect(result[row]!.inferredValueFormat).toBeUndefined();
+  }
+});
+
+it("still guesses a day-first format when the entire column supports it", () => {
+  const values = ["value", "29/2/2024", "29.02.2024", "3/4/2024"];
+  const result = inferTextColumns(values.map((value, row) => cell(row, value)), book, context, values.length);
+  expect(result.slice(1)).toMatchObject([45351, 45351, 45385].map(value => ({
+    value: { kind: "number", value }, format: "d-mmm-yyyy"
+  })));
+});
+
+it("still accepts day-first dates in mixed German-locale columns", () => {
+  const values = ["value", "29/2/2024", "29.02.2024", "INV-7"];
+  const result = inferTextColumns(values.map((value, row) => cell(row, value)), book,
+    { ...context, environment: { ...context.environment, locale: "de_DE.UTF-8" } }, values.length);
+  expect(result.slice(1, 3)).toMatchObject([1, 2].map(() => ({ value: { kind: "number", value: 45351 } })));
+});

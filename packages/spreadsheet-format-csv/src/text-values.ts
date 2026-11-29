@@ -96,6 +96,9 @@ function generalValue(text: string, book: Workbook, decimal: string, context: Ca
   if (number !== undefined) return { ...original, value: { kind: "number", value: number },
     ...(normalized.trim().endsWith("%") ? { format: "0.00%" } : {}) };
   for (const order of ["ymd", "mdy", "dmy"] as const) {
+    // Numeric day-first dates need column-wide evidence in a month-first locale.
+    if (order === "dmy" && decimal === "." &&
+      ![...text].some(c => c >= "A" && c <= "Z" || c >= "a" && c <= "z")) continue;
     const value = dateValue(text, order, book);
     if (value !== undefined) return { value: { kind: "number", value }, format: order === "ymd" ? "yyyy-mm-dd" : order === "mdy" ? "m/d/yyyy" : "d-mmm-yyyy" };
   }

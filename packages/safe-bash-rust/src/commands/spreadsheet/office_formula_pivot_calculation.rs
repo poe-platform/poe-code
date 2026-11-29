@@ -4,7 +4,10 @@
 //! observe a value already converted into a percentage or running total.
 use super::{Calculation, Coord, Groups, Key, Value};
 use crate::commands::spreadsheet::pivot::{PivotItem, PivotTable, selected_key};
-use std::{collections::BTreeMap, ops::Bound};
+use std::{
+    collections::{BTreeMap, BTreeSet},
+    ops::Bound,
+};
 
 type Cell = (Option<usize>, Option<usize>);
 type CacheKey = (Cell, usize, String);
@@ -18,6 +21,7 @@ pub(super) struct Values<'a> {
     pub depth: usize,
     pub empty: Value,
     pub pivot: &'a PivotTable,
+    pub collapsed: &'a BTreeMap<usize, BTreeSet<Key>>,
     pub original: BTreeMap<CacheKey, Value>,
     pub relative: BTreeMap<CacheKey, Value>,
 }
@@ -191,6 +195,32 @@ impl Values<'_> {
             return Some(divide(value, denominator));
         }
         let base = base?;
+        let relative = matches!(kind, "difference" | "percent" | "percentDiff")
+            && matches!(show.base_item, Some(PivotItem::Previous | PivotItem::Next));
+        let running = matches!(kind, "runTotal" | "percentOfRunningTotal");
+        let collapsed = |key: &[Key], index: usize| {
+            index + 1 < fields[axis].len()
+                && key.get(index).is_some_and(|item| {
+                    self.collapsed
+                        .get(&fields[axis][index])
+                        .is_some_and(|items| items.contains(item))
+                })
+        };
+        // LibreOffice dptabres.cxx retains a following Values dimension even
+        // when intervening grouping dimensions are hidden.
+        let no_details = |key: &[Key], index: usize| {
+            collapsed(key, index)
+                && !self
+                    .pivot
+                    .data_axis()
+                    .is_some_and(|a| a.rows == (axis == 0) && a.position > index)
+        };
+        calc.work = calc.work.checked_sub(current.len().checked_mul(32)?)?;
+        if relative && !current.is_empty() && no_details(current, current.len() - 1)
+            || running && no_details(current, base)
+        {
+            return Some(Value::Error("#VALUE!"));
+        }
         if current.len() <= base {
             return Some(self.empty.clone());
         }
@@ -204,6 +234,17 @@ impl Values<'_> {
                 break;
             }
             calc.work = calc.work.checked_sub(64 + key.len().checked_mul(32)?)?;
+            // Hidden child groups cannot be previous/next, named comparison,
+            // running-total or ranking items. Keep original aggregates for totals.
+            if key
+                .iter()
+                .enumerate()
+                .any(|(index, _)| index + 1 < key.len() && collapsed(key, index))
+                || relative && !key.is_empty() && no_details(key, key.len() - 1)
+                || running && no_details(key, base)
+            {
+                continue;
+            }
             if key.len() == current.len()
                 && key[..base] == current[..base]
                 && key[base + 1..] == current[base + 1..]

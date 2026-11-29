@@ -115,7 +115,17 @@ pub(super) fn write(
                 Some((index, value))
             })
             .collect();
-        if !base_items.is_empty() {
+        let collapsed = pivot.collapsed.iter().find(|item| item.field == field);
+        let collapsed_keys = match collapsed {
+            Some(c) => c
+                .items
+                .iter()
+                .map(|v| super::super::pivot::selected_key(v, work))
+                .collect::<Option<std::collections::BTreeSet<_>>>()?,
+            None => std::collections::BTreeSet::new(),
+        };
+        let mut collapsed_indexes = std::collections::BTreeSet::new();
+        if !base_items.is_empty() || collapsed.is_some_and(|c| !c.items.is_empty()) {
             let selected = filter.and_then(|f| f.selected.as_ref());
             let selected = match selected {
                 Some(values) => Some(
@@ -133,7 +143,23 @@ pub(super) fn write(
                 let visible = selected.as_ref().is_none_or(|s| s.contains(&key));
                 let index = shared.len();
                 let index = shared.entry(item(v, work)?).or_insert((index, visible)).0;
+                if collapsed_keys.contains(&key) {
+                    collapsed_indexes.insert(index);
+                }
                 keys.entry(key).or_insert(index);
+            }
+            if let Some(collapsed) = collapsed {
+                for value in &collapsed.items {
+                    let key = super::super::pivot::selected_key(value, work)?;
+                    let visible = selected.as_ref().is_none_or(|s| s.contains(&key));
+                    let index = shared.len();
+                    let index = shared
+                        .entry(item(value, work)?)
+                        .or_insert((index, visible))
+                        .0;
+                    keys.entry(key).or_insert(index);
+                    collapsed_indexes.insert(index);
+                }
             }
             for (measure, value) in base_items {
                 let key = super::super::pivot::selected_key(value, work)?;
@@ -163,8 +189,13 @@ pub(super) fn write(
             shared_xml.push_str(xml);
             write!(
                 items,
-                r#"<item x="{index}"{} />"#,
-                if *selected { "" } else { r#" h="1""# }
+                r#"<item x="{index}"{}{} />"#,
+                if *selected { "" } else { r#" h="1""# },
+                if collapsed_indexes.contains(index) {
+                    r#" sd="0""#
+                } else {
+                    ""
+                }
             )
             .ok()?;
         }
@@ -238,7 +269,7 @@ pub(super) fn write(
             ""
         };
         write!(pivot_fields, "<pivotField{attributes}>").ok()?;
-        if !axis.is_empty() {
+        if !axis.is_empty() || !collapsed_indexes.is_empty() {
             if ordered.is_empty() && subtotal_count == 0 {
                 pivot_fields.push_str("<items count=\"1\"><item t=\"default\"/></items>");
             } else {

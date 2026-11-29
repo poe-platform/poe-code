@@ -370,6 +370,21 @@ pub struct PivotCaptions {
     pub grand_total: Option<String>,
 }
 
+/// A visible grouping label. Its typed item identifies every occurrence in the field.
+#[derive(Clone)]
+pub struct PivotGroup {
+    pub field: usize,
+    pub value: Value<String>,
+    pub expanded: bool,
+}
+
+/// Field items whose child groups are hidden. Source records remain included.
+#[derive(Clone)]
+pub struct PivotCollapsed {
+    pub field: usize,
+    pub items: Vec<Value<String>>,
+}
+
 #[derive(Clone)]
 pub struct PivotTable {
     pub captions: PivotCaptions,
@@ -386,6 +401,7 @@ pub struct PivotTable {
     pub values: Vec<PivotValue>,
     pub data_axis: Option<PivotDataAxis>,
     pub subtotals: Vec<PivotSubtotal>,
+    pub collapsed: Vec<PivotCollapsed>,
     /// None preserves the coordinates and repeating labels of older JSON files.
     pub layout: Option<PivotLayout>,
     pub filters: Vec<PivotFilter>,
@@ -606,6 +622,22 @@ impl Spreadsheet {
                 }
             }
             fields.clear();
+            for collapsed in &pivot.collapsed {
+                *work = work
+                    .checked_sub(64)
+                    .ok_or("Pivot collapsed items exceed limit")?;
+                if collapsed.field >= 16_384
+                    || pivot.source_binding.is_none() && collapsed.field > right - left
+                    || !fields.insert(collapsed.field)
+                {
+                    return Err("Invalid or duplicate collapsed pivot field".into());
+                }
+                for value in &collapsed.items {
+                    selected_key(value, work)
+                        .ok_or("Invalid collapsed pivot item or limit exceeded")?;
+                }
+            }
+            fields.clear();
             for filter in &pivot.filters {
                 *work = work.checked_sub(64).ok_or("Pivot filters exceed limit")?;
                 if let Some(date) = &filter.date {
@@ -673,6 +705,50 @@ impl Spreadsheet {
             }
         }
         Ok(())
+    }
+
+    /// Show or hide a typed item's child groups without filtering source records.
+    pub fn set_pivot_expanded(
+        &mut self,
+        id: &str,
+        field: usize,
+        value: Value<String>,
+        expanded: bool,
+        limit: usize,
+    ) -> Result<(), String> {
+        let mut work = limit;
+        let key = selected_key(&value, &mut work).ok_or("Invalid pivot item or limit exceeded")?;
+        let mut pivot = self
+            .options
+            .pivots
+            .get(id)
+            .ok_or("Unknown pivot table")?
+            .clone();
+        if field >= 16_384
+            || pivot.source_binding.is_none() && field > pivot.source[3] - pivot.source[1]
+        {
+            return Err("Invalid pivot group field".into());
+        }
+        if let Some(collapsed) = pivot.collapsed.iter_mut().find(|c| c.field == field) {
+            let mut retained = Vec::new();
+            for item in &collapsed.items {
+                let candidate = selected_key(item, &mut work).ok_or("Pivot items exceed limit")?;
+                if candidate != key {
+                    retained.push(item.clone());
+                }
+            }
+            collapsed.items = retained;
+            if !expanded {
+                collapsed.items.push(value);
+            }
+        } else if !expanded {
+            pivot.collapsed.push(PivotCollapsed {
+                field,
+                items: vec![value],
+            });
+        }
+        pivot.collapsed.retain(|c| !c.items.is_empty());
+        self.set_pivot(id, Some(pivot), work)
     }
 
     /// Replace one definition atomically. Output is recalculated, never authored.
@@ -850,6 +926,14 @@ impl Spreadsheet {
                             }
                         });
                     }
+                    pivot.collapsed.retain_mut(|item| {
+                        if let Some(f) = field(item.field) {
+                            item.field = f;
+                            true
+                        } else {
+                            false
+                        }
+                    });
                     pivot.subtotals.retain_mut(|subtotal| {
                         if let Some(f) = field(subtotal.field) {
                             subtotal.field = f;
@@ -896,6 +980,17 @@ impl Spreadsheet {
             .pivot_sources
             .get(&(pivot.sheet, pivot.row, pivot.column))
             .copied()
+    }
+
+    /// Expand/collapse controls only exist on visible labels of placed pivot results.
+    pub fn pivot_group_at(
+        &self,
+        sheet: usize,
+        row: usize,
+        column: usize,
+    ) -> Option<(&str, &PivotGroup)> {
+        let group = self.spills.pivot_groups.get(&(sheet, row, column))?;
+        Some((self.pivot_at(sheet, row, column)?.0, group))
     }
 
     pub fn pivot_at(&self, sheet: usize, row: usize, column: usize) -> Option<(&str, [usize; 4])> {

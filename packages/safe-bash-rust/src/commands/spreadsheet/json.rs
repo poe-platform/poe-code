@@ -2,7 +2,7 @@
 //! JSON arrays so a shared JSON document cannot merge half of two cell edits.
 use super::{
     ColorScaleThreshold, ConditionalFormat, ConditionalIcon, ConditionalRule, ConditionalValue,
-    DataBar, IconSet, IconThreshold, PivotCalculation, PivotCaptions, PivotDataAxis,
+    DataBar, IconSet, IconThreshold, PivotCollapsed, PivotCalculation, PivotCaptions, PivotDataAxis,
     PivotFieldLayout, PivotFilter, PivotItem, PivotLabelFilter, PivotValueFilter, PivotDateFilter, PivotLayout, PivotSource, PivotSubtotal, PivotTable,
     PivotValue, Spreadsheet, TextOperator, ValueOperator, model::*,
 };
@@ -761,6 +761,7 @@ structure!(PivotCaptions {
     data,
     grand_total
 });
+structure!(PivotCollapsed { field, items });
 structure!(PivotTable {
     name,
     sheet,
@@ -776,6 +777,7 @@ structure!(PivotTable {
     filters,
     row_totals,
     column_totals;
+    collapsed = Vec::new(),
     subtotals = Vec::new(),
     layout = None,
     captions = PivotCaptions::default()

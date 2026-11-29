@@ -185,6 +185,7 @@ mod tests {
     fn pivot(date: PivotDateFilter) -> PivotTable {
         PivotTable {
             captions: PivotCaptions::default(),
+            collapsed: Vec::new(),
             name: "Dates".into(),
             sheet: 1,
             row: 0,

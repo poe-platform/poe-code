@@ -2,9 +2,9 @@
 //! Contracts and fixtures: ClosedXML 057f5976 (LICENSE.ClosedXML) and
 //! XlsxWriter 238e935a (LICENSE.XlsxWriter).
 use super::super::{
-    PivotCalculation, PivotCaptions, PivotDataAxis, PivotDateFilter, PivotFieldLayout, PivotFilter,
-    PivotItem, PivotLabelFilter, PivotLayout, PivotSource, PivotSubtotal, PivotTable, PivotValue,
-    PivotValueFilter, model::Value,
+    PivotCalculation, PivotCaptions, PivotCollapsed, PivotDataAxis, PivotDateFilter,
+    PivotFieldLayout, PivotFilter, PivotItem, PivotLabelFilter, PivotLayout, PivotSource,
+    PivotSubtotal, PivotTable, PivotValue, PivotValueFilter, model::Value,
 };
 use super::{Imported, attr, elements, xml};
 use std::collections::{BTreeMap, BTreeSet};
@@ -579,9 +579,61 @@ pub(super) fn retain(
                     });
                 }
             }
+            let mut collapsed = Vec::new();
             let mut selections = BTreeMap::<usize, Option<BTreeSet<usize>>>::new();
             for (field, definition) in pivot_fields.iter().enumerate() {
                 let items = elements(&definition.children, "item");
+                // Non-OLAP ShowDetails is sd (default true), not the OLAP d flag.
+                // ClosedXML's XLPivotFieldItem documents the corrected OI29500 mapping.
+                let hidden = items
+                    .iter()
+                    .filter(|item| {
+                        matches!(attr(item, "sd"), Some("0" | "false"))
+                            && attr(item, "t").is_none_or(|t| t == "data")
+                    })
+                    .collect::<Vec<_>>();
+                if !hidden.is_empty() {
+                    let shared = elements(&cache_fields[field].children, "sharedItems")
+                        .first()
+                        .copied()
+                        .ok_or("Missing collapsed pivot values")?;
+                    let cached = shared
+                        .children
+                        .iter()
+                        .filter_map(|node| {
+                            if let xml::Node::Element(element) = node {
+                                Some(element)
+                            } else {
+                                None
+                            }
+                        })
+                        .collect::<Vec<_>>();
+                    imported.remaining = imported
+                        .remaining
+                        .checked_sub(
+                            cached
+                                .len()
+                                .saturating_mul(32)
+                                .saturating_add(hidden.len().saturating_mul(96)),
+                        )
+                        .ok_or("Collapsed pivot items exceed limit")?;
+                    let values = hidden
+                        .into_iter()
+                        .map(|item| {
+                            shared_value(
+                                cached
+                                    .get(index(item, "x")?)
+                                    .copied()
+                                    .ok_or("Missing collapsed pivot item")?,
+                                imported.book.date1904,
+                            )
+                        })
+                        .collect::<Result<Vec<_>, String>>()?;
+                    collapsed.push(PivotCollapsed {
+                        field,
+                        items: values,
+                    });
+                }
                 if items
                     .iter()
                     .any(|item| matches!(attr(item, "h"), Some("1" | "true")))
@@ -923,6 +975,7 @@ pub(super) fn retain(
                 }
             }
             let pivot = PivotTable {
+                collapsed,
                 captions,
                 name: name.clone(),
                 sheet,

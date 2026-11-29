@@ -585,7 +585,7 @@ mod pivot;
 mod pivot_dates;
 pub use pivot_dates::PivotDateFilter;
 pub use pivot::{
-    PivotCalculation, PivotCaptions, PivotDataAxis, PivotFieldLayout, PivotFilter, PivotItem, PivotLabelFilter, PivotValueFilter, PivotLayout,
+    PivotCollapsed, PivotGroup, PivotCalculation, PivotCaptions, PivotDataAxis, PivotFieldLayout, PivotFilter, PivotItem, PivotLabelFilter, PivotValueFilter, PivotLayout,
     PivotSource, PivotSubtotal, PivotTable, PivotValue,
 };
 

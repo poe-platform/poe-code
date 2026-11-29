@@ -13,6 +13,7 @@ pub(in super::super) struct SpillCache {
     pub ranges: BTreeMap<Coord, [usize; 2]>,
     pub pivot_ranges: BTreeMap<Coord, [usize; 2]>,
     pub pivot_sources: BTreeMap<Coord, (usize, [usize; 4])>,
+    pub pivot_groups: BTreeMap<Coord, super::super::PivotGroup>,
 }
 
 impl Default for SpillCache {
@@ -24,6 +25,7 @@ impl Default for SpillCache {
             ranges: BTreeMap::new(),
             pivot_ranges: BTreeMap::new(),
             pivot_sources: BTreeMap::new(),
+            pivot_groups: BTreeMap::new(),
         }
     }
 }

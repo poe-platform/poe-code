@@ -563,6 +563,21 @@ pub(in crate::commands) fn cache(
             }
         }
     }
+    for (anchor, groups) in calc.pivot_groups {
+        let Some(&[width, height]) = spills.pivot_ranges.get(&anchor) else {
+            continue;
+        };
+        for (position, group) in groups {
+            if position.0 == anchor.0
+                && position.1 >= anchor.1
+                && position.1 - anchor.1 < height
+                && position.2 >= anchor.2
+                && position.2 - anchor.2 < width
+            {
+                spills.pivot_groups.insert(position, group);
+            }
+        }
+    }
     for (anchor, indents) in calc.pivot_indents {
         let Some(&[width, height]) = spills.pivot_ranges.get(&anchor) else {
             continue;

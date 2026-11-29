@@ -31,6 +31,7 @@ fn setup(date1904: bool) -> (Spreadsheet, PivotTable) {
     .unwrap();
     let pivot = PivotTable {
         captions: PivotCaptions::default(),
+        collapsed: Vec::new(),
         name: "Dates".into(),
         sheet: 1,
         row: 0,

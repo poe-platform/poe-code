@@ -46,6 +46,7 @@ fn axis_groups<'a>(
     pivot: &'a PivotTable,
     rows: bool,
     subtotals: &BTreeMap<usize, &'a PivotSubtotal>,
+    collapsed: &BTreeMap<usize, BTreeSet<Key>>,
     work: &mut usize,
 ) -> Option<Vec<AxisGroup<'a>>> {
     let fields = if rows { &pivot.rows } else { &pivot.columns };
@@ -75,6 +76,7 @@ fn axis_groups<'a>(
         Walk(usize, usize, usize, Option<usize>),
         Subtotal(usize, usize, Option<usize>, bool),
         Header(usize, usize, Option<usize>, bool),
+        Collapsed(usize, usize, Option<usize>),
         Blank,
     }
     let mut stack = vec![Frame::Walk(0, entries.len(), 0, None)];
@@ -108,6 +110,22 @@ fn axis_groups<'a>(
                     top: false,
                     blank: false,
                 });
+            }
+            Frame::Collapsed(first, depth, measure) => {
+                let (labels, id) = groups.get(&entries[first].0[..depth])?;
+                for measure in measure.map_or(0..count, |m| m..m + 1) {
+                    *work = work.checked_sub(96)?;
+                    result.push(AxisGroup {
+                        id: Some(*id),
+                        labels,
+                        measure,
+                        subtotal: None,
+                        header: false,
+                        data_header: false,
+                        top: false,
+                        blank: false,
+                    });
+                }
             }
             Frame::Subtotal(first, depth, measure, top) => {
                 let (labels, id) = groups.get(&entries[first].0[..depth])?;
@@ -186,6 +204,24 @@ fn axis_groups<'a>(
                         if depth + 1 < fields.len() && layout.as_ref().is_some_and(|l| l.blank_row)
                         {
                             stack.push(Frame::Blank);
+                        }
+                        if depth + 1 < fields.len()
+                            && collapsed
+                                .get(&fields[depth])
+                                .is_some_and(|items| items.contains(&entries[start].0[depth]))
+                        {
+                            stack.push(Frame::Collapsed(start, depth + 1, measure));
+                            // Keep Values after hidden grouping fields. Compact rows
+                            // need a separate group heading before their measure labels.
+                            if rows
+                                && measure.is_none()
+                                && position.is_some_and(|p| p > depth)
+                                && layout.as_ref().is_some_and(|l| l.outline)
+                            {
+                                stack.push(Frame::Header(start, depth + 1, measure, false));
+                            }
+                            last = start;
+                            continue;
                         }
                         if subtotal.is_some() && !top {
                             stack.push(Frame::Subtotal(start, depth + 1, measure, false));
@@ -359,6 +395,7 @@ impl Calculation<'_> {
         self.tick(depth)?;
         self.pivot_sources.remove(&pos);
         self.pivot_indents.remove(&pos);
+        self.pivot_groups.remove(&pos);
         let value = self.pivot_source(
             pivot.source_binding,
             (pivot.source_sheet, pivot.source),
@@ -453,8 +490,10 @@ impl Calculation<'_> {
                 for filter in &pivot.filters {
                     if let Some(date) = &filter.date {
                         self.work = self.work.checked_sub(128)?;
-                        let value = self.cell((source_sheet, row, left + filter.field), depth + 1)?;
-                        if !matches!(value, Value::Number(n) if date.matches(n, self.book.date1904, self.now_ms)) {
+                        let value =
+                            self.cell((source_sheet, row, left + filter.field), depth + 1)?;
+                        if !matches!(value, Value::Number(n) if date.matches(n, self.book.date1904, self.now_ms))
+                        {
                             included = false;
                             break;
                         }
@@ -577,6 +616,15 @@ impl Calculation<'_> {
             )?;
             source_rows.sort_unstable();
         }
+        let mut collapsed = BTreeMap::new();
+        for field in &pivot.collapsed {
+            let items = field
+                .items
+                .iter()
+                .map(|v| selected_key(v, &mut self.work))
+                .collect::<Option<BTreeSet<_>>>()?;
+            collapsed.insert(field.field, items);
+        }
         for row in source_rows {
             let mut axes = [Vec::new(), Vec::new()];
             for ((fields, groups), ids) in
@@ -593,6 +641,7 @@ impl Calculation<'_> {
                                     .is_some_and(|c| c.kind.starts_with("percentOfParent"))
                             })
                         || length > 0 && subtotals.contains_key(&fields[length - 1])
+                        || length > 0 && collapsed.contains_key(&fields[length - 1])
                     {
                         ids.push(Some(self.pivot_group(
                             (source_sheet, left),
@@ -627,8 +676,15 @@ impl Calculation<'_> {
         let column_header_offset = usize::from(
             pivot.layout.is_some() && (!pivot.columns.is_empty() || column_position.is_some()),
         );
-        let row_groups = axis_groups(&rows, pivot, true, &subtotals, &mut self.work)?;
-        let column_groups = axis_groups(&columns, pivot, false, &subtotals, &mut self.work)?;
+        let row_groups = axis_groups(&rows, pivot, true, &subtotals, &collapsed, &mut self.work)?;
+        let column_groups = axis_groups(
+            &columns,
+            pivot,
+            false,
+            &subtotals,
+            &collapsed,
+            &mut self.work,
+        )?;
         let grouped_headers = pivot
             .layout
             .as_ref()
@@ -646,6 +702,16 @@ impl Calculation<'_> {
         self.work = self
             .work
             .checked_sub(width.checked_mul(height)?.checked_mul(160)?)?;
+        let mut keys = [vec![&[][..]; rows.len()], vec![&[][..]; columns.len()]];
+        self.work = self
+            .work
+            .checked_sub((rows.len() + columns.len()).checked_mul(32)?)?;
+        for (groups, keys) in [&rows, &columns].into_iter().zip(&mut keys) {
+            for (key, (_, id)) in groups {
+                keys[*id] = key.as_slice();
+            }
+        }
+        let mut controls = BTreeMap::new();
         let slots = pivot.row_slots();
         let mut indents = BTreeMap::new();
         let empty = if pivot.layout.is_some() {
@@ -730,6 +796,31 @@ impl Calculation<'_> {
                 ) {
                     continue;
                 }
+                if r + 1 < pivot.columns.len() && group.subtotal.is_none() {
+                    let field = pivot.columns[r];
+                    let key = &keys[1][group.id?][r];
+                    let value = if matches!(key, Key::Blank) {
+                        super::super::model::Value::Empty
+                    } else {
+                        self.charge_value(label)?;
+                        super::spill::cell_value(label.clone())?
+                    };
+                    self.work = self.work.checked_sub(96)?;
+                    let row = pos.1
+                        + column_header_offset
+                        + r
+                        + usize::from(column_position.is_some_and(|p| p <= r));
+                    controls.insert(
+                        (pos.0, row, pos.2 + column),
+                        super::super::PivotGroup {
+                            field,
+                            value,
+                            expanded: !collapsed
+                                .get(&field)
+                                .is_some_and(|items| items.contains(key)),
+                        },
+                    );
+                }
                 self.charge_value(label)?;
                 let r = r + usize::from(column_position.is_some_and(|p| p <= r));
                 result[column_header_offset + r][column] = label.clone();
@@ -764,15 +855,6 @@ impl Calculation<'_> {
                 result[column_header_offset + position][column] = Value::Text(name.clone());
             }
         }
-        let mut keys = [vec![&[][..]; rows.len()], vec![&[][..]; columns.len()]];
-        self.work = self
-            .work
-            .checked_sub((rows.len() + columns.len()).checked_mul(32)?)?;
-        for (groups, keys) in [&rows, &columns].into_iter().zip(&mut keys) {
-            for (key, (_, id)) in groups {
-                keys[*id] = key.as_slice();
-            }
-        }
         let mut values = calculation::Values {
             groups: &groups,
             axes: [&rows, &columns],
@@ -782,6 +864,7 @@ impl Calculation<'_> {
             depth,
             empty: empty.clone(),
             pivot,
+            collapsed: &collapsed,
             original: BTreeMap::new(),
             relative: BTreeMap::new(),
         };
@@ -808,6 +891,29 @@ impl Calculation<'_> {
                     }
                     self.work = self.work.checked_sub(96)?;
                     indents.insert((pos.0, pos.1 + row, pos.2 + slot.0), slot.1);
+                }
+                let position = (pos.0, pos.1 + row, pos.2 + slot.0);
+                controls.remove(&position);
+                if c + 1 < pivot.rows.len() && row_group.subtotal.is_none() {
+                    let field = pivot.rows[c];
+                    let key = &values.keys[0][row_group.id?][c];
+                    let value = if matches!(key, Key::Blank) {
+                        super::super::model::Value::Empty
+                    } else {
+                        self.charge_value(label)?;
+                        super::spill::cell_value(label.clone())?
+                    };
+                    self.work = self.work.checked_sub(96)?;
+                    controls.insert(
+                        position,
+                        super::super::PivotGroup {
+                            field,
+                            value,
+                            expanded: !collapsed
+                                .get(&field)
+                                .is_some_and(|items| items.contains(key)),
+                        },
+                    );
                 }
                 self.charge_value(label)?;
                 result[row][slot.0] = label.clone();
@@ -861,6 +967,7 @@ impl Calculation<'_> {
                     self.work = self.work.checked_sub(name.len() + 96)?;
                     let slot = slots[position];
                     result[row][slot.0] = Value::Text(name.clone());
+                    controls.remove(&(pos.0, pos.1 + row, pos.2 + slot.0));
                     if pivot.layout.is_some() {
                         indents.insert((pos.0, pos.1 + row, pos.2 + slot.0), slot.1);
                     }
@@ -897,6 +1004,7 @@ impl Calculation<'_> {
             }
         }
         self.pivot_indents.insert(pos, indents);
+        self.pivot_groups.insert(pos, controls);
         Some(Value::Matrix(result))
     }
 }

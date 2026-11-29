@@ -1318,7 +1318,11 @@ export async function pdfinfo(context: CommandContext, options: PdfinfoCommandOp
         await emit(`${String(url.pageNumber).padStart(4, " ")}  Annotation    ${url.url}\n`);
       return { exitCode: 0 };
     }
-    const field = async (key: string, value: string) => emit(applyPopplerOutputEncoding(formatField(key, value), args.encoding));
+    const emitInfo = (text: string) => {
+      const value = applyPopplerOutputEncoding(text, args.encoding);
+      return emit(args.encoding === "Latin1" ? Uint8Array.from(value, character => character.charCodeAt(0)) : value);
+    };
+    const field = async (key: string, value: string) => emitInfo(formatField(key, value));
     const info = await resolve(doc.crossReference.infoRef);
     const infoEntries = info?.kind === "dict" ? info.entries : [];
     async function infoValue(key: string) {
@@ -1397,7 +1401,7 @@ export async function pdfinfo(context: CommandContext, options: PdfinfoCommandOp
     }
     await field("Optimized", linearized ? "yes" : "no");
     await field("PDF version", effectivePdfVersion(doc.crossReference.version, await resolve(rootEntry("Version"))));
-    await emit(applyPopplerOutputEncoding(formatPdfXSubtype(await infoValue("GTS_PDFXVersion")), args.encoding));
+    await emitInfo(formatPdfXSubtype(await infoValue("GTS_PDFXVersion")));
     return { exitCode: 0 };
   }, "info");
 }
@@ -2005,7 +2009,7 @@ interface RetainedCommandOutput {
   fileSize: number;
   storage: PdfIndexStorage;
   signal: AbortSignal;
-  emit(text: string): Promise<void>;
+  emit(text: string | Uint8Array): Promise<void>;
   error(text: string, exitCode: number): Promise<{ exitCode: number }>;
 }
 async function executeRetainedPdf<Plan extends { inputPath: string; password: string }>(
@@ -2016,7 +2020,7 @@ async function executeRetainedPdf<Plan extends { inputPath: string; password: st
   const invocation = createOutputOperation(context, { write: async () => {} });
   const signal = invocation.signal;
   const output = invocation.child(context.stdout).output;
-  const emit = (text: string) => writeBytes(output, new TextEncoder().encode(text), signal);
+  const emit = (text: string | Uint8Array) => writeBytes(output, typeof text === "string" ? new TextEncoder().encode(text) : text, signal);
   const error = async (text: string, exitCode: number) => {
     await writeBytes(context.stderr, new TextEncoder().encode(text), signal); return { exitCode };
   };
@@ -2070,7 +2074,7 @@ async function executeRetainedPdf<Plan extends { inputPath: string; password: st
     void staging.catch(() => {});
     try {
       const result = await inspect(document, plan, { storage, signal, error, fileSize: source.size,
-        emit: text => writeBytes(pipe.writable, new TextEncoder().encode(text), signal),
+        emit: text => writeBytes(pipe.writable, typeof text === "string" ? new TextEncoder().encode(text) : text, signal),
       });
       await pipe.close(); stagedOutput = await staging;
       if (result.exitCode === 0) for await (const bytes of stagedOutput.stream(0, stagedOutput.size, signal)) await writeBytes(output, bytes, signal);

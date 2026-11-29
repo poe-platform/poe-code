@@ -3817,7 +3817,11 @@ it.each(jpegInputVectors)("decodes retained JPEG against frozen input $name", as
   expect(exif).toEqual(vector.spec.kind === "encoded"
     ? bytes.slice(30, 22 + new DataView(bytes.buffer, bytes.byteOffset).getUint16(22))
     : undefined);
-  expect(metadata).toEqual({ ...vector.expected, jpegSamplingFactor: readJpegMetadata(bytes).jpegSamplingFactor });
+  const jpegSamplingFactor = readJpegMetadata(bytes).jpegSamplingFactor;
+  expect(metadata).toEqual({ ...vector.expected, jpegSamplingFactor, properties: {
+    "jpeg:colorspace": String(vector.expected!.channels === 3 ? 2 : vector.expected!.channels),
+    "jpeg:sampling-factor": jpegSamplingFactor
+  } });
   const hash = createHash("sha256");
   for (let at = 0; at < metadata.width * metadata.height * 4; at += 4096)
     hash.update(

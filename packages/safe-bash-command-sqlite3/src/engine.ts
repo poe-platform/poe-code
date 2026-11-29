@@ -38,6 +38,8 @@ export interface QueryResultSet {
   rows: SqlValue[][];
 }
 
+type SourceMetadata = { columns: Pick<ColumnDef, "name" | "type" | "collate">[]; fts5?: boolean | undefined };
+
 type CteScope = Map<string, QueryResultSet | (() => SqlSteps<QueryResultSet>)>;
 
 export interface ColumnDef {
@@ -2040,7 +2042,8 @@ export class SqliteDatabase {
   }
 
   private readonly resultCollations = new WeakMap<QueryResultSet, string[]>();
-  private readonly rowTables = new WeakMap<Record<string, SqlValue>, TableDef>();
+  private readonly rowTables = new WeakMap<Record<string, SqlValue>, SourceMetadata>();
+  private readonly resultMetadata = new WeakMap<QueryResultSet, SourceMetadata>();
 
   public tables = new Map<string, TableDef>();
   public indexes = new Map<string, IndexDef>();
@@ -4981,7 +4984,8 @@ export class SqliteDatabase {
             if (columns.length !== res.columns.length) {
               throw new Error(`in prepare, table ${cteName} has ${res.columns.length} values for ${columns.length} columns`);
             }
-            result = { columns, rows: res.rows };
+            res.columns = columns;
+            result = res;
           }
           return result;
         } finally {
@@ -5568,7 +5572,7 @@ export class SqliteDatabase {
 
     // 1. Evaluate FROM & JOINs into row contexts
     let workingRows: Record<string, SqlValue>[] = [{}];
-    let sourceSchema: { tableAlias: string; columns: string[]; table?: TableDef | undefined; ftsTable?: TableDef | undefined; hidden?: Set<string>; shared?: Set<string> }[] = [];
+    let sourceSchema: { tableAlias: string; columns: string[]; table?: SourceMetadata | undefined; ftsTable?: TableDef | undefined; hidden?: Set<string>; shared?: Set<string> }[] = [];
 
     if (fromTokens && fromTokens.length > 0) {
       const built = yield* this.evaluateFromClause(fromTokens, positionalParams, cteScope);
@@ -5625,7 +5629,7 @@ export class SqliteDatabase {
     for (const source of sourceSchema) {
       yield;
       if (source.table) {
-        const row: Record<string, SqlValue> = {};
+        const row: Record<string, SqlValue> = Object.fromEntries(source.columns.map(name => [name, null]));
         this.rowTables.set(row, source.table);
         collationTables[source.tableAlias] = row;
       }
@@ -5714,13 +5718,14 @@ export class SqliteDatabase {
       }
     }
 
-    if (this.preparing)
-      return {
-        columns: selectTargets.map((target) => {
-          return target.alias;
-        }),
-        rows: []
-      };
+    const result: QueryResultSet = { columns: selectTargets.map(target => target.alias), rows: [] };
+    this.resultCollations.set(result, resultCollations);
+    this.resultMetadata.set(result, { columns: selectTargets.map((target, index) => ({
+      name: target.alias,
+      type: this.expressionAffinity(target.expr, collationContext) ?? "",
+      collate: resultCollations[index]
+    })) });
+    if (this.preparing) return result;
 
     // Evaluate WHERE after resolving identifiers
     if (whereExpr) {
@@ -6066,11 +6071,7 @@ export class SqliteDatabase {
       }
     }
 
-    const result = {
-      columns: selectTargets.map((t) => t.alias),
-      rows: finalProjected.map((p) => p.values.map((value) => value instanceof String ? value.valueOf() : value))
-    };
-    this.resultCollations.set(result, resultCollations);
+    result.rows = finalProjected.map((p) => p.values.map((value) => value instanceof String ? value.valueOf() : value));
     return result;
   }
 
@@ -6146,7 +6147,7 @@ export class SqliteDatabase {
     cteScope: CteScope
   ): SqlSteps<{
     rows: Record<string, SqlValue>[];
-    schema: { tableAlias: string; columns: string[]; table?: TableDef | undefined; ftsTable?: TableDef | undefined; hidden?: Set<string>; shared?: Set<string> }[];
+    schema: { tableAlias: string; columns: string[]; table?: SourceMetadata | undefined; ftsTable?: TableDef | undefined; hidden?: Set<string>; shared?: Set<string> }[];
   }> {
     // Parse sequence of table sources and JOIN operators
     interface JoinItem {
@@ -6293,7 +6294,7 @@ export class SqliteDatabase {
     }
 
     let currentRows: Record<string, SqlValue>[] = [];
-    const schema: { tableAlias: string; columns: string[]; table?: TableDef | undefined; ftsTable?: TableDef | undefined; hidden?: Set<string>; shared?: Set<string> }[] = [];
+    const schema: { tableAlias: string; columns: string[]; table?: SourceMetadata | undefined; ftsTable?: TableDef | undefined; hidden?: Set<string>; shared?: Set<string> }[] = [];
 
     for (let itemIdx = 0; itemIdx < items.length; itemIdx += 1) {
       yield;
@@ -6687,6 +6688,23 @@ export class SqliteDatabase {
     return { rows: currentRows, schema };
   }
 
+  private *bindQuerySource(result: QueryResultSet, alias: string, columns: string[]): SqlSteps<{
+    alias: string; columns: string[]; rows: Record<string, SqlValue>[]; table: SourceMetadata;
+  }> {
+    const metadata = this.resultMetadata.get(result);
+    const table: SourceMetadata = { columns: columns.map((name, index) => ({
+      name, type: metadata?.columns[index]?.type ?? "", collate: metadata?.columns[index]?.collate
+    })) };
+    const rows = yield* stepMap(result.rows, function* (values) {
+      yield;
+      const data: Record<string, SqlValue> = {};
+      columns.forEach((name, index) => { data[name] = values[index] ?? null; });
+      this.rowTables.set(data, table);
+      return { __tables: { [alias]: data }, __sources: [data] } as unknown as Record<string, SqlValue>;
+    }, this);
+    return { alias, columns, rows, table };
+  }
+
   private *resolveSingleTableSource(
     srcTokens: Token[],
     outerRows: Record<string, SqlValue>[],
@@ -6700,7 +6718,7 @@ export class SqliteDatabase {
     schema?: StepResult<ReturnType<SqliteDatabase["evaluateFromClause"]>>["schema"];
     isCorrelated?: boolean;
     ftsTable?: TableDef | undefined;
-    table?: TableDef | undefined;
+    table?: SourceMetadata | undefined;
   }> {
     if (srcTokens.length === 0) {
       return { alias: "", columns: [], rows: [{}] };
@@ -6780,15 +6798,7 @@ export class SqliteDatabase {
         usedNames.add(name.toLowerCase());
         return name;
       }, this);
-      const rows = yield* stepMap(res.rows, function* (r) { yield;
-        const obj: Record<string, SqlValue> = {};
-        columns.forEach((c, idx) => {
-          obj[c] = r[idx] ?? null;
-          obj[`${alias}.${c}`] = r[idx] ?? null;
-        });
-        return obj;
-      }, this);
-      return { alias, columns, rows };
+      return yield* this.bindQuerySource(res, alias, columns);
     }
 
     let idx = 0;
@@ -6874,16 +6884,7 @@ export class SqliteDatabase {
     const entry = cteScope.get(name.toLowerCase());
     if (entry) {
       const cte = typeof entry === "function" ? yield* entry() : entry;
-      const rows = yield* stepMap(cte.rows, function* (r) { yield;
-        const obj: Record<string, SqlValue> = {};
-        cte.columns.forEach((c, cIdx) => {
-          obj[c] = r[cIdx] ?? null;
-          obj[`${alias}.${c}`] = r[cIdx] ?? null;
-          obj[`${name}.${c}`] = r[cIdx] ?? null;
-        });
-        return obj;
-      }, this);
-      return { alias, columns: cte.columns, rows };
+      return yield* this.bindQuerySource(cte, alias, cte.columns);
     }
 
     // Check sqlite_master / sqlite_schema / sqlite_temp_master
@@ -7022,20 +7023,7 @@ export class SqliteDatabase {
         if (this.preparing) this.preparingViews.delete(view.name);
       }
       const cols = view.columns && view.columns.length > 0 ? view.columns : res.columns;
-      const rows = yield* stepMap(res.rows, function* (r, rIdx) { yield;
-        res.rows[rIdx] = undefined as any;
-        const data: Record<string, SqlValue> = {};
-        for (let cIdx = 0; cIdx < cols.length; cIdx++) {
-          data[cols[cIdx]!] = r[cIdx] ?? null;
-        }
-        return {
-          __rowid: rIdx + 1,
-          __tables: { [alias]: data },
-          __rowids: { [alias]: rIdx + 1 },
-          __sources: [data]
-        } as unknown as Record<string, SqlValue>;
-      }, this);
-      return { alias, columns: cols, rows };
+      return yield* this.bindQuerySource(res, alias, cols);
     }
 
     // Check Tables

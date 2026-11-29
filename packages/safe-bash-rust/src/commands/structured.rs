@@ -22457,6 +22457,168 @@ fn sqlite_mutates(upper: &str) -> bool {
     false
 }
 
+fn bind_sql_ctes<'a>(
+    norm: &'a str,
+    tables: &mut SqlDatabase,
+    views: &BTreeMap<String, String>,
+    cte_bindings: &mut Vec<(String, Option<SqlTable>)>,
+) -> Result<&'a str, String> {
+    let norm_up = norm.to_ascii_uppercase();
+    let is_rec = norm_up.starts_with("WITH RECURSIVE");
+    let mut rest = if is_rec {
+        norm[14..].trim()
+    } else {
+        norm[4..].trim()
+    };
+    while !rest.to_ascii_uppercase().starts_with("SELECT ")
+        && !rest.to_ascii_uppercase().starts_with("INSERT ")
+        && !rest.to_ascii_uppercase().starts_with("REPLACE ")
+        && !rest.to_ascii_uppercase().starts_with("UPDATE ")
+        && !rest.to_ascii_uppercase().starts_with("DELETE ")
+    {
+        let rest_up = rest.to_ascii_uppercase();
+        let Some(as_pos) = rest_up.find(" AS") else {
+            break;
+        };
+        let cte_head = rest[..as_pos].trim();
+        let cte_name = cte_head
+            .split(|c: char| c.is_whitespace() || c == '(')
+            .next()
+            .unwrap_or("")
+            .trim_matches('"')
+            .to_string();
+        let explicit_cols: Option<Vec<String>> = cte_head
+            .find('(')
+            .and_then(|op| cte_head.rfind(')').map(|cp| &cte_head[op + 1..cp]))
+            .map(|s| {
+                s.split(',')
+                    .map(|c| c.trim().trim_matches('"').to_string())
+                    .filter(|c| !c.is_empty())
+                    .collect()
+            })
+            .filter(|v: &Vec<String>| !v.is_empty());
+        let after_as = rest[as_pos + 3..].trim();
+        let Some(open) = after_as.find('(') else {
+            break;
+        };
+        let paren_slice = &after_as[open..];
+        let Some(close_rel) = find_matching_paren(paren_slice) else {
+            break;
+        };
+        let inner_sql = paren_slice[1..close_rel].trim();
+        let inner_up = inner_sql.to_ascii_uppercase();
+        let mut rec_split: Option<(&str, &str, bool)> = None;
+        for kw in [" UNION ALL ", " UNION "] {
+            let mut depth = 0i32;
+            let bytes = inner_up.as_bytes();
+            let kw_b = kw.as_bytes();
+            let mut idx = 0usize;
+            while idx + kw_b.len() <= bytes.len() {
+                if bytes[idx] == b'(' {
+                    depth += 1;
+                } else if bytes[idx] == b')' {
+                    depth -= 1;
+                } else if depth == 0 && &bytes[idx..idx + kw_b.len()] == kw_b {
+                    let rhs = inner_sql[idx + kw.len()..].trim();
+                    if rhs
+                        .to_ascii_uppercase()
+                        .contains(&cte_name.to_ascii_uppercase())
+                    {
+                        rec_split = Some((inner_sql[..idx].trim(), rhs, kw == " UNION ALL "));
+                    }
+                    break;
+                }
+                idx += 1;
+            }
+            if rec_split.is_some() {
+                break;
+            }
+        }
+        if let Some((base_sql, rec_sql, is_union_all)) = rec_split {
+            let base_table = match resolve_sql_from_table(&format!("({base_sql})"), tables, views) {
+                Ok(Some(table)) => table,
+                Ok(None) => break,
+                Err(error) => {
+                    return Err(error);
+                }
+            };
+            let cols = explicit_cols.clone().unwrap_or(base_table.columns);
+            let mut all_rows = base_table.rows;
+            let mut frontier = all_rows.clone();
+            for _ in 0..256 {
+                if frontier.is_empty() {
+                    break;
+                }
+                let mut iter_tables = tables.clone();
+                iter_tables.tables.insert(
+                    cte_name.clone(),
+                    SqlTable {
+                        columns: cols.clone(),
+                        rows: frontier,
+                        ..SqlTable::default()
+                    },
+                );
+                let step_out = match exec_sql_select_ext(
+                    rec_sql,
+                    &iter_tables,
+                    views,
+                    false,
+                    false,
+                    false,
+                    false,
+                    false,
+                    None,
+                    false,
+                    "\x1f",
+                    SQL_NULL,
+                ) {
+                    Ok(value) => value,
+                    Err(error) => {
+                        return Err(error);
+                    }
+                };
+                let mut next_frontier = Vec::new();
+                for line in step_out.lines().filter(|l| !l.is_empty()) {
+                    let r: Vec<String> = line.split('\x1f').map(|s| s.to_string()).collect();
+                    if !is_union_all && all_rows.contains(&r) {
+                        continue;
+                    }
+                    all_rows.push(r.clone());
+                    next_frontier.push(r);
+                }
+                frontier = next_frontier;
+            }
+            let previous = tables.tables.insert(
+                cte_name.clone(),
+                SqlTable {
+                    columns: cols,
+                    rows: all_rows,
+                    ..SqlTable::default()
+                },
+            );
+            cte_bindings.push((cte_name, previous));
+        } else if let Some(mut cte_tbl) =
+            match resolve_sql_from_table(&format!("({inner_sql})"), tables, views) {
+                Ok(value) => value,
+                Err(error) => {
+                    return Err(error);
+                }
+            }
+        {
+            if let Some(cols) = explicit_cols {
+                cte_tbl.columns = cols;
+            }
+            let previous = tables.tables.insert(cte_name.clone(), cte_tbl);
+            cte_bindings.push((cte_name, previous));
+        }
+        rest = paren_slice[close_rel + 1..]
+            .trim()
+            .trim_start_matches(',')
+            .trim();
+    }
+    Ok(rest)
+}
+
 fn restore_sql_cte_tables(
     tables: &mut SqlDatabase,
     bindings: &mut Vec<(String, Option<SqlTable>)>,
@@ -24650,172 +24812,16 @@ fn cmd_sqlite3(args: &[String], stdin: &str, cwd: &str, fs: &dyn SafeBashFs) -> 
             }
         } else if upper.starts_with("WITH") {
             let norm = stmt.replace(['\r', '\n', '\t'], " ");
-            let norm_up = norm.to_ascii_uppercase();
-            let is_rec = norm_up.starts_with("WITH RECURSIVE");
-            let mut rest = if is_rec {
-                norm[14..].trim()
-            } else {
-                norm[4..].trim()
-            };
-            let mut resolved_any_cte = false;
             let mut cte_bindings = Vec::new();
-            while !rest.to_ascii_uppercase().starts_with("SELECT ")
-                && !rest.to_ascii_uppercase().starts_with("INSERT ")
-                && !rest.to_ascii_uppercase().starts_with("REPLACE ")
-                && !rest.to_ascii_uppercase().starts_with("UPDATE ")
-                && !rest.to_ascii_uppercase().starts_with("DELETE ")
-            {
-                let rest_up = rest.to_ascii_uppercase();
-                let Some(as_pos) = rest_up.find(" AS") else {
-                    break;
-                };
-                let cte_head = rest[..as_pos].trim();
-                let cte_name = cte_head
-                    .split(|c: char| c.is_whitespace() || c == '(')
-                    .next()
-                    .unwrap_or("")
-                    .trim_matches('"')
-                    .to_string();
-                let explicit_cols: Option<Vec<String>> = cte_head
-                    .find('(')
-                    .and_then(|op| cte_head.rfind(')').map(|cp| &cte_head[op + 1..cp]))
-                    .map(|s| {
-                        s.split(',')
-                            .map(|c| c.trim().trim_matches('"').to_string())
-                            .filter(|c| !c.is_empty())
-                            .collect()
-                    })
-                    .filter(|v: &Vec<String>| !v.is_empty());
-                let after_as = rest[as_pos + 3..].trim();
-                let Some(open) = after_as.find('(') else {
-                    break;
-                };
-                let paren_slice = &after_as[open..];
-                let Some(close_rel) = find_matching_paren(paren_slice) else {
-                    break;
-                };
-                let inner_sql = paren_slice[1..close_rel].trim();
-                let inner_up = inner_sql.to_ascii_uppercase();
-                let mut rec_split: Option<(&str, &str, bool)> = None;
-                for kw in [" UNION ALL ", " UNION "] {
-                    let mut depth = 0i32;
-                    let bytes = inner_up.as_bytes();
-                    let kw_b = kw.as_bytes();
-                    let mut idx = 0usize;
-                    while idx + kw_b.len() <= bytes.len() {
-                        if bytes[idx] == b'(' {
-                            depth += 1;
-                        } else if bytes[idx] == b')' {
-                            depth -= 1;
-                        } else if depth == 0 && &bytes[idx..idx + kw_b.len()] == kw_b {
-                            let rhs = inner_sql[idx + kw.len()..].trim();
-                            if rhs
-                                .to_ascii_uppercase()
-                                .contains(&cte_name.to_ascii_uppercase())
-                            {
-                                rec_split =
-                                    Some((inner_sql[..idx].trim(), rhs, kw == " UNION ALL "));
-                            }
-                            break;
-                        }
-                        idx += 1;
-                    }
-                    if rec_split.is_some() {
-                        break;
-                    }
+            let rest = match bind_sql_ctes(&norm, &mut tables, &views, &mut cte_bindings) {
+                Ok(rest) => rest,
+                Err(error) => {
+                    restore_sql_cte_tables(&mut tables, &mut cte_bindings);
+                    errors.push_str(&error);
+                    break 'statements;
                 }
-                if let Some((base_sql, rec_sql, is_union_all)) = rec_split {
-                    let base_table =
-                        match resolve_sql_from_table(&format!("({base_sql})"), &tables, &views) {
-                            Ok(Some(table)) => table,
-                            Ok(None) => break,
-                            Err(error) => {
-                                restore_sql_cte_tables(&mut tables, &mut cte_bindings);
-                                errors.push_str(&error);
-                                break 'statements;
-                            }
-                        };
-                    let cols = explicit_cols.clone().unwrap_or(base_table.columns);
-                    let mut all_rows = base_table.rows;
-                    let mut frontier = all_rows.clone();
-                    for _ in 0..256 {
-                        if frontier.is_empty() {
-                            break;
-                        }
-                        let mut iter_tables = tables.clone();
-                        iter_tables.tables.insert(
-                            cte_name.clone(),
-                            SqlTable {
-                                columns: cols.clone(),
-                                rows: frontier,
-                                ..SqlTable::default()
-                            },
-                        );
-                        let step_out = match exec_sql_select_ext(
-                            rec_sql,
-                            &iter_tables,
-                            &views,
-                            false,
-                            false,
-                            false,
-                            false,
-                            false,
-                            None,
-                            false,
-                            "\x1f",
-                            SQL_NULL,
-                        ) {
-                            Ok(value) => value,
-                            Err(error) => {
-                                restore_sql_cte_tables(&mut tables, &mut cte_bindings);
-                                errors.push_str(&error);
-                                break 'statements;
-                            }
-                        };
-                        let mut next_frontier = Vec::new();
-                        for line in step_out.lines().filter(|l| !l.is_empty()) {
-                            let r: Vec<String> =
-                                line.split('\x1f').map(|s| s.to_string()).collect();
-                            if !is_union_all && all_rows.contains(&r) {
-                                continue;
-                            }
-                            all_rows.push(r.clone());
-                            next_frontier.push(r);
-                        }
-                        frontier = next_frontier;
-                    }
-                    resolved_any_cte = true;
-                    let previous = tables.tables.insert(
-                        cte_name.clone(),
-                        SqlTable {
-                            columns: cols,
-                            rows: all_rows,
-                            ..SqlTable::default()
-                        },
-                    );
-                    cte_bindings.push((cte_name, previous));
-                } else if let Some(mut cte_tbl) =
-                    match resolve_sql_from_table(&format!("({inner_sql})"), &tables, &views) {
-                        Ok(value) => value,
-                        Err(error) => {
-                            restore_sql_cte_tables(&mut tables, &mut cte_bindings);
-                            errors.push_str(&error);
-                            break 'statements;
-                        }
-                    }
-                {
-                    if let Some(cols) = explicit_cols {
-                        cte_tbl.columns = cols;
-                    }
-                    resolved_any_cte = true;
-                    let previous = tables.tables.insert(cte_name.clone(), cte_tbl);
-                    cte_bindings.push((cte_name, previous));
-                }
-                rest = paren_slice[close_rel + 1..]
-                    .trim()
-                    .trim_start_matches(',')
-                    .trim();
-            }
+            };
+            let resolved_any_cte = !cte_bindings.is_empty();
             if resolved_any_cte && rest.to_ascii_uppercase().starts_with("SELECT ") {
                 let chunk = match exec_sql_select_with_mode(
                     rest,
@@ -27806,6 +27812,7 @@ fn resolve_sql_from_table(
                 columns
             },
             rows: result.rows,
+            metadata: result.metadata,
             imported_csv: false,
             ..SqlTable::default()
         }
@@ -28433,6 +28440,15 @@ fn eval_sql_select(
     let stmt_norm = strip_sql_comments(stmt).replace(['\r', '\n', '\t'], " ");
     let stmt = stmt_norm.as_str();
     let upper = stmt.to_ascii_uppercase();
+
+    if upper.starts_with("WITH ") {
+        let mut scope = tables.clone();
+        let query = bind_sql_ctes(stmt, &mut scope, views, &mut Vec::new())?;
+        if query == stmt || !query.to_ascii_uppercase().starts_with("SELECT ") {
+            return Err("Error: invalid WITH statement\n".to_string());
+        }
+        return eval_sql_select(query, &scope, views);
+    }
 
     // Top-level set operations (only outside parens)
     for kw in [" INTERSECT ", " EXCEPT ", " UNION ALL ", " UNION "] {
@@ -33057,6 +33073,16 @@ fn sql_expression_metadata(
         } else {
             break;
         }
+    }
+    if let Some(inner) = expression.strip_prefix('+') {
+        let (column, inner_collation) = sql_expression_metadata(inner, columns, metadata);
+        return (
+            column.map(|column| SqlColumnMetadata {
+                affinity: SqlAffinity::None,
+                ..column
+            }),
+            explicit_collation.or(inner_collation),
+        );
     }
     let column = find_sql_col(columns, expression)
         .map(|index| metadata.get(index).copied().unwrap_or_default());

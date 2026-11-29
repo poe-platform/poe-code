@@ -87,14 +87,21 @@ pub(super) fn statements(input: &str) -> Vec<String> {
     let mut statements = Vec::new();
     let mut sql = String::new();
     for line in input.split_inclusive('\n') {
-        if line.trim_start().starts_with('.') {
+        if line
+            .trim_start_matches(|ch: char| matches!(ch, '\t'..='\r' | ' '))
+            .starts_with('.')
+        {
             statements.extend(super::split_sql_stmts(&sql));
             sql.clear();
-            let line = line.split('\0').next().unwrap().trim();
+            let line = line
+                .split('\0')
+                .next()
+                .unwrap()
+                .trim_matches(|ch: char| matches!(ch, '\t'..='\r' | ' '));
             statements.push(
                 line.strip_suffix(';')
                     .unwrap_or(line)
-                    .trim_end()
+                    .trim_end_matches(|ch: char| matches!(ch, '\t'..='\r' | ' '))
                     .to_string(),
             );
         } else {

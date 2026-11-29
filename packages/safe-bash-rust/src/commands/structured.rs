@@ -22404,7 +22404,7 @@ fn cmd_sqlite3(args: &[String], stdin: &str, cwd: &str, fs: &dyn SafeBashFs) -> 
 
     fn expand_dot_reads(input: &str, cwd: &str, fs: &dyn SafeBashFs, out: &mut String) {
         for line in input.lines() {
-            let trimmed = line.trim();
+            let trimmed = line.trim_matches(|ch: char| matches!(ch, '\t'..='\r' | ' '));
             if let Some(rest) = trimmed.strip_prefix(".read") {
                 let rpath =
                     resolve_posix_path(cwd, rest.trim().trim_matches('\'').trim_matches('"'));
@@ -22436,7 +22436,9 @@ fn cmd_sqlite3(args: &[String], stdin: &str, cwd: &str, fs: &dyn SafeBashFs) -> 
     expand_dot_reads(&sql_input, cwd, fs, &mut cleaned_sql);
 
     'statements: for raw_stmt in sqlite_dot::statements(&cleaned_sql) {
-        let mut stmt_owned = raw_stmt.trim().to_string();
+        let mut stmt_owned = raw_stmt
+            .trim_matches(|ch: char| matches!(ch, '\t'..='\r' | ' '))
+            .to_string();
         if stmt_owned.is_empty() {
             continue;
         }

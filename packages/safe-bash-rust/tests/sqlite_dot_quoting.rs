@@ -3,6 +3,11 @@ use safe_bash_rust::{SafeBashFs, Shell};
 #[test]
 fn sqlite_dot_quoting_preserves_native_bytes_and_output_routing() {
     for (line, expected) in [
+        (".print hello;\u{b}", "hello\n".as_bytes()),
+        (".print a b ", "a b \n".as_bytes()),
+        (".print  ", " \n".as_bytes()),
+        (".print x ;", "x \n".as_bytes()),
+        (".print x　  ", "x　\n".as_bytes()),
         (".print hello;", &[104, 101, 108, 108, 111, 10][..]),
         (".print hello;;", &[104, 101, 108, 108, 111, 59, 10][..]),
         (".print x;y", &[120, 59, 121, 10][..]),

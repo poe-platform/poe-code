@@ -23,6 +23,7 @@ function rgb(source: string | undefined, fallback: string): string {
   return "FF" + source.split(":").map(c => Math.round(parseInt(c, 16) / 257).toString(16).padStart(2, "0")).join("").toUpperCase();
 }
 function alignment(value: string | undefined, fallback: string): string {
+  if (value === "GNM_HALIGN_CENTER_ACROSS_SELECTION") return "centerContinuous";
   return value === undefined ? fallback : value.toLowerCase().split("_").at(-1) ?? fallback;
 }
 export function createXlsxStyles(xml: ElementWriter, edition: "2006" | "2008", namespace: string, charge: (amount?: number) => void, retained: readonly MetadataNode[] = []) {

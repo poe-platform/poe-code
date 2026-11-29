@@ -116,8 +116,8 @@ export async function parseStoredTrueTypeFont(
   const numGlyphs = Math.max(1, await u16(maxp.offset + 4)),
     metrics = Math.max(1, await u16(hhea.offset + 34));
   const cmap = tables.get("cmap");
-  let f0 = 0,
-    f4 = 0,
+  let macOffset = 0, macFormat = 0;
+  let f4 = 0,
     f12 = 0,
     s4 = false,
     s12 = false;
@@ -130,16 +130,25 @@ export async function parseStoredTrueTypeFont(
       sub = cmap!.offset + (await u32(at + 4));
     if (sub + 4 > source.byteLength) continue;
     const kind = await u16(sub);
-    if (kind === 0 && platform === 1 && encoding === 0 &&
-        await u16(sub + 2) >= 262 && sub + 262 <= source.byteLength &&
-        sub + 262 <= cmap!.offset + cmap!.length) {
-      f0 = sub;
-    } else if (kind === 12 && (platform === 3 || platform === 0)) {
+    if (kind === 12 && (platform === 3 || platform === 0)) {
       f12 = sub;
       s12 = platform === 3 && encoding === 0;
     } else if (kind === 4 && (platform === 3 || platform === 0)) {
       f4 = sub;
       s4 = platform === 3 && encoding === 0;
+    } else if (platform === 1 && encoding === 0 && (kind === 0 || kind === 6)) {
+      macOffset = sub;
+      macFormat = kind;
+    }
+  }
+  const isMacRomanCmap = !f12 && !f4 && macOffset > 0;
+  let macFirst = 0, macCount = 0;
+  const macHeader = macFormat === 0 ? 6 : 10, macSize = macFormat === 0 ? 1 : 2;
+  if (isMacRomanCmap) {
+    const end = Math.min(source.byteLength, cmap!.offset + cmap!.length, macOffset + await u16(macOffset + 2));
+    if (macOffset + macHeader <= end && (macFormat !== 0 || macOffset + 262 <= end)) {
+      macFirst = macFormat === 0 ? 0 : await u16(macOffset + 6);
+      macCount = Math.min(macFormat === 0 ? 256 : await u16(macOffset + 8), Math.floor((end - macOffset - macHeader) / macSize));
     }
   }
   let ranges = 0,
@@ -195,9 +204,9 @@ export async function parseStoredTrueTypeFont(
   }
   async function getGlyphId(cp: number): Promise<number> {
     if (!Number.isInteger(cp) || cp < 0) return 0;
-    if (!f12 && !f4 && f0) {
-      if (cp > 255) return 0;
-      const gid = await input.byte(f0 + 6 + cp);
+    if (isMacRomanCmap) {
+      if (cp < macFirst || cp >= macFirst + macCount) return 0;
+      const gid = await input.unsigned(macOffset + macHeader + (cp - macFirst) * macSize, macSize);
       return gid < numGlyphs ? gid : 0;
     }
     if (ordered) {
@@ -484,8 +493,8 @@ export async function parseStoredTrueTypeFont(
   return {
     unitsPerEm,
     hasCmap: cmap !== undefined,
-    isMacRomanCmap: !f12 && !f4 && f0 > 0,
     isSymbolicCmap: f12 > 0 ? s12 : s4,
+    isMacRomanCmap,
     getGlyphId,
     findGlyphName,
     glyphSegments,

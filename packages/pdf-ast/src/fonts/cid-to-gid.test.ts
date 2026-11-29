@@ -354,3 +354,52 @@ it.each([false, true])("keeps empty mapped TrueType glyphs blank (retained=%s)",
     expect(display.glyphs.map(glyph => glyph.unicode).join("")).toBe(text);
   }
 });
+
+for (const format of [0, 6]) for (const encoding of ["subset", "MacRomanEncoding", "WinAnsiEncoding", "Differences"]) {
+  it(`renders Macintosh format ${format} simple fonts (${encoding}) in memory and from storage`, async () => {
+    const { createMemoryFileSystem } = await import("@poe-code/safe-fs");
+    const { PagedStorage } = await import("@poe-code/safe-fs/storage");
+    const { PdfFileSource } = await import("../source.js");
+    const { PdfRetainedDocument } = await import("../retained-document.js");
+    const { renderOperationStreamWindow } = await import("../render/raster.js");
+    const bytes = new Uint8Array(1024); bytes.set(triangleFont().bytes);
+    const view = new DataView(bytes.buffer);
+    view.setUint32(116, 600); view.setUint32(120, format === 0 ? 274 : 280);
+    view.setUint16(602, 1); view.setUint16(604, 1); view.setUint32(608, 12);
+    view.setUint16(612, format); view.setUint16(614, format === 0 ? 262 : 268);
+    if (format === 0) bytes[618 + 128] = 1;
+    else { view.setUint16(620, 129); view.setUint16(622 + 128 * 2, 1); }
+    // Macintosh byte 128 names Adieresis. A symbolic subset uses the raw byte;
+    // nonsymbolic WinAnsi and Differences must find that Macintosh glyph name.
+    const code = encoding === "WinAnsiEncoding" ? 196 : encoding === "Differences" ? 65 : 128;
+    const doc = PdfDocument.create(), page = doc.addPage([120, 80]);
+    const font = cosDict({ Type: cosName("Font"), Subtype: cosName("TrueType"), BaseFont: cosName("Triangle"),
+      ...(encoding === "subset" ? {} : { Encoding: encoding === "Differences"
+        ? cosDict({ BaseEncoding: cosName("WinAnsiEncoding"), Differences: cosArray([cosNumber(code), cosName("Adieresis")]) })
+        : cosName(encoding) }),
+      FirstChar: cosNumber(code), Widths: cosArray([cosNumber(700)]),
+      FontDescriptor: cosDict({ Flags: cosNumber(encoding === "subset" ? 4 : 32), FontFile2: doc.cos.allocateObject(cosStream(bytes)) }),
+      ToUnicode: doc.cos.allocateObject(cosStream(new TextEncoder().encode(`1 beginbfchar <${code.toString(16)}> <005a> endbfchar`))),
+    });
+    dictSet(page.pageDict, "Resources", cosDict({ Font: cosDict({ F: doc.cos.allocateObject(font) }) }));
+    page.setRawContentStream(`BT /F 40 Tf 10 10 Td <20${code.toString(16)}> Tj ET`);
+    const display = page.evaluateDisplayList();
+    expect(display.glyphs[0]!.outline?.segments ?? []).toEqual([]);
+    expect(display.glyphs[1]!.unicode).toBe("Z");
+    expect(display.glyphs[1]!.outline!.segments.filter(segment => segment.kind === "line")).toHaveLength(2);
+    expect(display.glyphs[1]!.advanceWidth).toBeCloseTo(28);
+    const bitmap = renderDisplayListToBitmap(display, { scale: 1 });
+    const fs = createMemoryFileSystem(); await fs.mkdir("/scratch"); await fs.writeFile("/input", doc.save());
+    const storage = { fs, directory: "/scratch" }, source = await PdfFileSource.open(fs, "/input");
+    const retained = await PdfRetainedDocument.open(source, storage);
+    const backing = new PagedStorage({ fs, cwd: "/scratch", env: {}, signal: new AbortController().signal }, 2);
+    try {
+      const retainedPage = (await retained.pages().next()).value!;
+      const operations = async function* () {
+        for await (const event of retainedPage.evaluateSteps(storage, { imageStorage: backing })) if (!event.captured) yield event.operation;
+      };
+      expect(await renderOperationStreamWindow(display, operations, { x: 0, y: 0, width: bitmap.width, height: bitmap.height }, { scale: 1 })).toEqual(bitmap);
+    } finally { await backing.close(); await retained.close(); await source.close(); }
+    expect(await fs.readdir("/scratch")).toEqual([]);
+  });
+}

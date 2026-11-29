@@ -460,3 +460,37 @@ it("reads Macintosh format-0 codes without guessing missing glyph IDs", async ()
     expect(await font.getGlyphId(7)).toBe(0);
   }
 });
+
+for (const format of [0, 6]) {
+  it(`reads Macintosh format ${format} cmap entries in resident and stored fonts`, async () => {
+    const bytes = new Uint8Array(1024);
+    bytes.set(triangleFont().bytes);
+    const view = new DataView(bytes.buffer);
+    view.setUint32(116, 600);
+    const length = format === 0 ? 262 : 10 + 97 * 2;
+    view.setUint32(120, 12 + length);
+    view.setUint16(602, 1);
+    view.setUint16(604, 1); // Macintosh Roman (1, 0).
+    view.setUint32(608, 12);
+    view.setUint16(612, format);
+    view.setUint16(614, length);
+    if (format === 0) bytes[618 + 128] = 1;
+    else {
+      view.setUint16(618, 32);
+      view.setUint16(620, 97);
+      view.setUint16(622 + 96 * 2, 1);
+    }
+    const store = backing(bytes);
+    const stored = await parseStoredTrueTypeFont({ storage: store.storage, position: 0, byteLength: bytes.length });
+    for (const font of [parseTrueTypeFont(bytes), stored!]) {
+      expect(await font.getGlyphId(128)).toBe(1);
+      for (const code of [-1, 0, 32, 127, 129, 256, 65535, 128.5]) expect(await font.getGlyphId(code)).toBe(0);
+    }
+    expect(store.stats().maxRead).toBeLessThanOrEqual(4096);
+    // A declared subtable end must prevent reading a glyph from adjacent bytes.
+    view.setUint16(614, format === 0 ? 6 + 128 : 10 + 96 * 2);
+    const truncated = await parseStoredTrueTypeFont({ storage: backing(bytes).storage, position: 0, byteLength: bytes.length });
+    expect(parseTrueTypeFont(bytes).getGlyphId(128)).toBe(0);
+    expect(await truncated!.getGlyphId(128)).toBe(0);
+  });
+}

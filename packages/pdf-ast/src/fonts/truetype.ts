@@ -191,7 +191,8 @@ export function parseTrueTypeFont(bytes: Uint8Array, options: Pick<PdfFontAlloca
 
   const cmapOffset = cmap?.offset ?? 0;
   const cmapNumTables = cmap ? readU16(view, cmapOffset + 2) : 0;
-  let format0Offset = 0;
+  let macOffset = 0;
+  let macFormat = 0;
   let format4Offset = 0;
   let format12Offset = 0;
   let format4IsSymbolic = false;
@@ -204,16 +205,15 @@ export function parseTrueTypeFont(bytes: Uint8Array, options: Pick<PdfFontAlloca
     const subOffset = cmapOffset + readU32(view, rec + 4);
     if (subOffset + 4 > bytes.byteLength) continue;
     const fmt = readU16(view, subOffset);
-    if (fmt === 0 && platformID === 1 && encodingID === 0 &&
-        readU16(view, subOffset + 2) >= 262 && subOffset + 262 <= bytes.byteLength &&
-        subOffset + 262 <= cmapOffset + cmap!.length) {
-      format0Offset = subOffset;
-    } else if (fmt === 12 && (platformID === 3 || platformID === 0)) {
+    if (fmt === 12 && (platformID === 3 || platformID === 0)) {
       format12Offset = subOffset;
       format12IsSymbolic = platformID === 3 && encodingID === 0;
     } else if (fmt === 4 && (platformID === 3 || platformID === 0)) {
       format4Offset = subOffset;
       format4IsSymbolic = platformID === 3 && encodingID === 0;
+    } else if (platformID === 1 && encodingID === 0 && (fmt === 0 || fmt === 6)) {
+      macOffset = subOffset;
+      macFormat = fmt;
     }
   }
 
@@ -263,12 +263,21 @@ export function parseTrueTypeFont(bytes: Uint8Array, options: Pick<PdfFontAlloca
     );
   }
 
-  if (!format12Offset && !format4Offset && format0Offset) {
-    getGlyphId = code => {
-      if (!Number.isInteger(code) || code < 0 || code > 255) return 0;
-      const gid = bytes[format0Offset + 6 + code]!;
-      return gid < numGlyphs ? gid : 0;
-    };
+  const isMacRomanCmap = !format12Offset && !format4Offset && macOffset > 0;
+  if (isMacRomanCmap) {
+    const end = Math.min(bytes.length, cmapOffset + cmap!.length, macOffset + readU16(view, macOffset + 2));
+    const header = macFormat === 0 ? 6 : 10;
+    if (macOffset + header <= end && (macFormat !== 0 || macOffset + 262 <= end)) {
+      const first = macFormat === 0 ? 0 : readU16(view, macOffset + 6);
+      const size = macFormat === 0 ? 1 : 2;
+      const count = Math.min(macFormat === 0 ? 256 : readU16(view, macOffset + 8), Math.floor((end - macOffset - header) / size));
+      getGlyphId = code => {
+        if (!Number.isInteger(code) || code < first || code >= first + count) return 0;
+        const at = macOffset + header + (code - first) * size;
+        const gid = size === 1 ? bytes[at]! : readU16(view, at);
+        return gid < numGlyphs ? gid : 0;
+      };
+    }
   }
 
   let postScriptName = "EmbeddedTrueType";
@@ -539,8 +548,8 @@ export function parseTrueTypeFont(bytes: Uint8Array, options: Pick<PdfFontAlloca
     numGlyphs,
     isCff: renderCffGlyph !== undefined,
     hasCmap: cmap !== undefined,
-    isMacRomanCmap: !format12Offset && !format4Offset && format0Offset > 0,
     isSymbolicCmap: format12Offset > 0 ? format12IsSymbolic : format4IsSymbolic,
+    isMacRomanCmap,
     glyphNames,
     getGlyphId,
     getAdvanceWidthUnits(glyphId: number): number {

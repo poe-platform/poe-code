@@ -418,3 +418,22 @@ for (const [flags, expected] of [
     await f.clean();
   });
 }
+
+for (const flags of [["-htmlmeta"], ["-raw", "-htmlmeta"], ["-tsv", "-htmlmeta"], ["-bbox"], ["-bbox-layout"]]) {
+  test(`HTML metadata matches Poppler ordering and PDF dates: ${flags.join(" ")}`, async () => {
+    const doc = PdfDocument.create(); doc.addPage().drawText("Hello", { x: 72, y: 700, size: 10 });
+    doc.setMetadata({ title: "Report", subject: "Sales", keywords: "alpha & beta", author: "Jane", creator: "App", producer: "Lib" });
+    const info = doc.cos.resolveDict(doc.cos.infoRef!)!;
+    dictSet(info, "CreationDate", cosString("D:20240229123456+05'30'"));
+    dictSet(info, "ModDate", cosString("D:20250101000000Z"));
+    const expected = '<title>Report</title>\n<meta name="Subject" content="Sales"/>\n<meta name="Keywords" content="alpha &amp; beta"/>\n<meta name="Author" content="Jane"/>\n<meta name="Creator" content="App"/>\n<meta name="Producer" content="Lib"/>\n<meta name="CreationDate" content="2024-02-29T12:34:56+05:30"/>\n<meta name="ModDate" content="2025-01-01T00:00:00Z"/>\n';
+    const input = doc.save(), args = [...flags, "input.pdf", "-"];
+    const direct = await runPdftotextCli(args, new Map([["input.pdf", input]]));
+    assert.equal(direct.exitCode, 0);
+    assert.ok(direct.output.includes(expected), direct.output);
+    const f = await fixture(input, args);
+    assert.equal((await createPdftotextCommand().execute(f.context)).exitCode, 0);
+    assert.ok(new TextDecoder().decode(joined(f.stdout)).includes(expected));
+    await f.clean();
+  });
+}

@@ -1,7 +1,7 @@
 import { complexNavigation } from "./complex-html.js";
 import { executeRetainedHtml } from "./retained-html.js";
 import { parseHtmlArguments, SUPPORTED_ENCODINGS } from "./html-arguments.js";
-import { escapeXml } from "./text-markup.js";
+import { escapeXml, textHtmlMetadata } from "./text-markup.js";
 import { applyPopplerOutputEncoding } from "./output-encoding.js";
 import { executeRetainedText } from "./retained-raw.js";
 import { drainCooperativeSteps as drainSteps } from "safe-bash-contracts/yield";
@@ -436,16 +436,11 @@ function renderBboxHtml(
   args: ParsedArgs
 ): { html: string; emptyPageWarning: boolean } {
   const scale = args.resolution / 72;
-  const meta = doc.getMetadata();
   let emptyPageWarning = false;
 
   let html =
     '<!DOCTYPE html PUBLIC "-//W3C//DTD XHTML 1.0 Transitional//EN" "http://www.w3.org/TR/xhtml1/DTD/xhtml1-transitional.dtd"><html xmlns="http://www.w3.org/1999/xhtml">\n<head>\n';
-  html += `<title>${escapeXml(meta.title ?? "")}</title>\n`;
-  if (meta.author) html += `<meta name="Author" content="${escapeXml(meta.author)}"/>\n`;
-  if (meta.subject) html += `<meta name="Subject" content="${escapeXml(meta.subject)}"/>\n`;
-  if (meta.creator) html += `<meta name="Creator" content="${escapeXml(meta.creator)}"/>\n`;
-  if (meta.producer) html += `<meta name="Producer" content="${escapeXml(meta.producer)}"/>\n`;
+  html += textHtmlMetadata(key => doc.cos.getInfoString(key));
   html += "</head>\n<body>\n<doc>\n";
 
   for (const { extracted } of pages) {
@@ -679,14 +674,9 @@ argv: readonly string[] = []): Generator<void, PdftotextCliResult> {
   if (args.tsv) {
     const tsvText = renderTsv(pages, args);
     if (args.htmlmeta) {
-      const meta = doc.getMetadata();
       let html =
         '<!DOCTYPE html PUBLIC "-//W3C//DTD XHTML 1.0 Transitional//EN" "http://www.w3.org/TR/xhtml1/DTD/xhtml1-transitional.dtd"><html xmlns="http://www.w3.org/1999/xhtml">\n<head>\n';
-      html += `<title>${escapeXml(meta.title ?? "")}</title>\n`;
-      if (meta.author) html += `<meta name="Author" content="${escapeXml(meta.author)}"/>\n`;
-      if (meta.subject) html += `<meta name="Subject" content="${escapeXml(meta.subject)}"/>\n`;
-      if (meta.creator) html += `<meta name="Creator" content="${escapeXml(meta.creator)}"/>\n`;
-      if (meta.producer) html += `<meta name="Producer" content="${escapeXml(meta.producer)}"/>\n`;
+      html += textHtmlMetadata(key => doc.cos.getInfoString(key));
       html += `</head>\n<body>\n<pre>\n${escapeXml(tsvText)}</pre>\n</body>\n</html>\n`;
       return {
         exitCode: 0,
@@ -746,14 +736,9 @@ argv: readonly string[] = []): Generator<void, PdftotextCliResult> {
   }
 
   if (args.htmlmeta) {
-    const meta = doc.getMetadata();
     let html =
       '<!DOCTYPE html PUBLIC "-//W3C//DTD XHTML 1.0 Transitional//EN" "http://www.w3.org/TR/xhtml1/DTD/xhtml1-transitional.dtd"><html xmlns="http://www.w3.org/1999/xhtml">\n<head>\n';
-    html += `<title>${escapeXml(meta.title ?? "")}</title>\n`;
-    if (meta.author) html += `<meta name="Author" content="${escapeXml(meta.author)}"/>\n`;
-    if (meta.subject) html += `<meta name="Subject" content="${escapeXml(meta.subject)}"/>\n`;
-    if (meta.creator) html += `<meta name="Creator" content="${escapeXml(meta.creator)}"/>\n`;
-    if (meta.producer) html += `<meta name="Producer" content="${escapeXml(meta.producer)}"/>\n`;
+    html += textHtmlMetadata(key => doc.cos.getInfoString(key));
     html += `</head>\n<body>\n<pre>\n${escapeXml(textOut)}</pre>\n</body>\n</html>\n`;
     textOut = html;
   }

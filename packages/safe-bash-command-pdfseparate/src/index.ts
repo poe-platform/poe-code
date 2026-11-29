@@ -89,7 +89,7 @@ function* runPdfseparateCliSteps(argv: readonly string[], files: Map<string, Uin
         copyDocumentMetadata(srcDoc, singleDoc);
         yield* singleDoc.copyPagesFromSteps(srcDoc, [p - 1]);
         const outPath = spec.format(p);
-        const bytes = yield* singleDoc.saveSteps();
+        const bytes = yield* singleDoc.saveSteps({ encrypt: srcDoc.cos.encryption ? { encryption: srcDoc.cos.encryption } : undefined });
     outputBytes += bytes.byteLength;
     if (outputBytes > limits.maxOutputBytes) throw new RangeError("Output byte limit exceeded");
     files.set(outPath, bytes);

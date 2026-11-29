@@ -1,4 +1,4 @@
-import { PdfError, PdfFileSource, PdfRetainedDocument, PdfStagedOutputs, copyRetainedPageChunks, type PdfOutputEntry } from "@poe-code/pdf-ast";
+import { PdfError, PdfFileSource, PdfRetainedDocument, PdfStagedOutputs, copyRetainedPageChunks, encryptRetainedPdfChunks, type PdfOutputEntry } from "@poe-code/pdf-ast";
 import type { CommandContext } from "safe-bash-contracts/command";
 import { FsError, isFsError } from "safe-bash-contracts/errors";
 import { writeBytes } from "safe-bash-contracts/io";
@@ -49,7 +49,18 @@ export async function executeRetainedSeparate(context: CommandContext, plan: Pdf
     async function* entries(): AsyncGenerator<PdfOutputEntry> {
       for (let page = plan.firstPage; page <= end; page++) {
         const producer = copyRetainedPageChunks(doc, page - 1, storage, { signal, maxOutputBytes: limits.maxOutputBytes - outputBytes, maxRecursionDepth: 128 });
-        async function* chunks() { for await (const bytes of producer) { if (bytes.length > limits.maxOutputBytes - outputBytes) throw new RangeError("Output byte limit exceeded"); outputBytes += bytes.length; yield bytes; } }
+        async function* chunks() {
+          let plaintext: PdfFileSource | undefined, failed = false;
+          try {
+            if (doc.encryption) plaintext = await PdfFileSource.fromStream(storage.fs, storage.directory, producer, { signal, maxInputBytes: limits.maxOutputBytes - outputBytes });
+            const output = plaintext ? encryptRetainedPdfChunks(plaintext, storage, { encryption: doc.encryption, signal, maxOutputBytes: limits.maxOutputBytes - outputBytes }) : producer;
+            for await (const bytes of output) {
+              if (bytes.length > limits.maxOutputBytes - outputBytes) throw new RangeError("Output byte limit exceeded");
+              outputBytes += bytes.length; yield bytes;
+            }
+          } catch (error) { failed = true; throw error; }
+          finally { await plaintext?.close().catch(error => { if (!failed) throw error; }); }
+        }
         try { yield { name: spec.format(page), chunks: chunks() }; }
         finally { await producer.return(undefined); }
       }

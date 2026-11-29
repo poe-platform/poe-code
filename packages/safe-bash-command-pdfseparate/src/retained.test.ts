@@ -139,3 +139,52 @@ for (const first of [1, 2, 3]) {
     await f.clean();
   });
 }
+
+for (const revision of [3, 6] as const) {
+  for (const retained of [false, true]) {
+    it(`preserves revision ${revision} encryption and restrictions through ${retained ? "retained" : "in-memory"} splitting`, async () => {
+      const doc = PdfDocument.create(); doc.setTitle("Protected document");
+      for (let page = 1; page <= 3; page++) doc.addPage([100 + page, 200]).drawText(`Protected page ${page}`, { x: 10, y: 20 });
+      const input = doc.save({ encrypt: { revision, userPassword: "", ownerPassword: "owner", permissions: { copy: false, modify: false, addNotes: false, fillForms: false, assemble: false } } });
+      const original = PdfDocument.load(input).cos.encryption!;
+      const args = ["-f", "2", "-l", "3", "in.pdf", "page-%d.pdf"], files = new Map([["in.pdf", input]]);
+      const f = retained ? await fixture(input, args) : undefined;
+      const result = f ? await createPdfseparateCommand().execute(f.context) : await runPdfseparateCli(args, files);
+      assert.equal(result.exitCode, 0);
+      for (const page of [2, 3]) {
+        const bytes = f ? await f.fs.readFile(`/page-${page}.pdf`) : files.get(`page-${page}.pdf`)!;
+        const output = PdfDocument.load(bytes), encryption = output.cos.encryption;
+        assert.ok(encryption, "split pages must remain encrypted");
+        assert.equal(encryption.revision, original.revision);
+        assert.deepEqual(encryption.permissions, original.permissions);
+        assert.equal(output.pageCount, 1);
+        assert.equal(output.getPage(0).getSize().width, 100 + page);
+        assert.ok(output.extractText().includes(`Protected page ${page}`));
+        assert.equal(output.getMetadata().title, "Protected document");
+        assert.deepEqual(PdfDocument.load(bytes, { password: "owner" }).cos.encryption?.fileKey, original.fileKey);
+        assert.throws(() => PdfDocument.load(bytes, { password: "wrong" }), /password/i);
+        assert.equal(Buffer.from(bytes).includes(Buffer.from(`Protected page ${page}`)), false);
+      }
+      if (f) {
+        assert.deepEqual(f.counts(), { reads: 0, writes: 0, published: 2 });
+        assert.deepEqual(await f.fs.readFile("/in.pdf"), input);
+        await f.clean();
+      } else assert.equal(files.get("in.pdf"), input);
+    });
+  }
+}
+
+it("cleans encrypted staging and preserves existing outputs when ciphertext exceeds the budget", async () => {
+  const doc = PdfDocument.create(); doc.addPage().drawText("Protected page", { x: 10, y: 20 });
+  const input = doc.save({ encrypt: { revision: 3, ownerPassword: "owner", permissions: { copy: false } } });
+  const args = ["in.pdf", "out.pdf"], baseline = await fixture(input, args);
+  assert.equal((await createPdfseparateCommand().execute(baseline.context)).exitCode, 0);
+  const maxOutputBytes = (await baseline.fs.readFile("/out.pdf")).length - 1;
+  await baseline.clean();
+  const f = await fixture(input, args), original = new TextEncoder().encode("original");
+  await f.fs.writeFile("/out.pdf", original);
+  await assert.rejects(async () => createPdfseparateCommand({ limits: { maxOutputBytes } }).execute(f.context), /limit/i);
+  assert.equal(f.counts().published, 0);
+  assert.deepEqual(await f.fs.readFile("/out.pdf"), original);
+  await f.clean();
+});

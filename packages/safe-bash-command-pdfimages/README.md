@@ -1,6 +1,6 @@
 # `@poe-platform/safe-bash/commands/pdfimages`
 
-Zero-dependency Poppler `pdfimages` image extractor and inspector for `@poe-platform/safe-bash` powered by `@poe-code/pdf-ast`. List and extract embedded XObject, nested Form XObject, and inline PDF images to `.png`, `.tif`, `.jpg`, `.ppm`, or `.pbm`. Stencil bitmaps preserve stored-bit polarity (1 = black), regardless of `/Decode`. Soft masks appear as separate numbered `smask` images; the primary image retains its original colors without applying the mask.
+Zero-dependency Poppler `pdfimages` image extractor and inspector for `@poe-platform/safe-bash` powered by `@poe-code/pdf-ast`. List and extract embedded XObject, nested Form XObject, and inline PDF images to `.png`, `.tif`, `.jpg`, `.ppm`, or `.pbm`. Stencil bitmaps preserve stored-bit polarity (1 = black), regardless of `/Decode`. Soft masks and explicit stencil masks appear as separate numbered `smask` and `mask` images. Explicit masks export as 1-bit grayscale PNG or PBM files. The primary image retains its original colors without applying soft, stencil, or color-key masks.
 
 ## Features
 

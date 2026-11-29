@@ -261,7 +261,7 @@ function* runPdfimagesCliSteps(argv: readonly string[], files: Map<string, Uint8
         };
     }
     const allExtracted = (yield* extractDocumentImagesSteps(doc.cos, {
-        separateSoftMasks: true,
+        separateMasks: true,
         preserveCmyk: useTiff,
         firstPage,
         ...(lastPage > 0 ? { lastPage } : {}),
@@ -417,13 +417,13 @@ export async function executePdfimages(context: CommandContext, options: Pdfimag
     const identities = seen = new PdfNameIndex(storage, Infinity, signal);
     async function* images() {
       let idx = 0;
-      for await (const occurrence of doc.images({ firstPage: selection.firstPage, lastPage: endPage, separateSoftMasks: true })) {
-        const decoded = await PdfRetainedDecodedImage.open(doc, occurrence, storage, { signal, applySoftMask: false, preserveCmyk: selection.useTiff, stencilAsBitmap: true });
+      for await (const occurrence of doc.images({ firstPage: selection.firstPage, lastPage: endPage, separateMasks: true })) {
+        const decoded = await PdfRetainedDecodedImage.open(doc, occurrence, storage, { signal, applyMasks: false, preserveCmyk: selection.useTiff, stencilAsBitmap: true });
         let imageFailed = false;
         try {
           if (decoded.width < selection.minWidth || decoded.height < selection.minHeight) continue;
-          const ref = occurrence.softMaskOf ?? occurrence.reference;
-          if (selection.uniqueOnly && ref && !(await identities.intern(`${occurrence.softMaskOf ? "smask" : "image"}:${ref.objectNumber}:${ref.generationNumber}`)).added) continue;
+          const ref = occurrence.softMaskOf ?? occurrence.maskOf ?? occurrence.reference;
+          if (selection.uniqueOnly && ref && !(await identities.intern(`${occurrence.softMaskOf ? "smask" : occurrence.maskOf ? "mask" : "image"}:${ref.objectNumber}:${ref.generationNumber}`)).added) continue;
           const resolve = async (key: string, alias?: string) => (await doc.lookup(dictGet(occurrence.dict, key) ?? (alias ? dictGet(occurrence.dict, alias) : undefined)))?.value;
           const mask = await resolve("ImageMask", "IM"), interpolate = await resolve("Interpolate", "I");
           const [a,b,c,d] = occurrence.matrix;
@@ -444,7 +444,7 @@ export async function executePdfimages(context: CommandContext, options: Pdfimag
               }
             }
           }
-          const metadata: ImageListing = { pageNumber: occurrence.pageNumber, imageIndex: idx, type: occurrence.softMaskOf ? "smask" : mask?.kind === "boolean" && mask.value ? "stencil" : "image", objectId: ref ? { objNum: ref.objectNumber, genNum: ref.generationNumber } : undefined,
+          const metadata: ImageListing = { pageNumber: occurrence.pageNumber, imageIndex: idx, type: occurrence.softMaskOf ? "smask" : occurrence.maskOf ? "mask" : mask?.kind === "boolean" && mask.value ? "stencil" : "image", objectId: ref ? { objNum: ref.objectNumber, genNum: ref.generationNumber } : undefined,
             inline: occurrence.inline, width: decoded.width, height: decoded.height, colorSpace: decoded.color.colorSpace, colorSpaceLabel: mask?.kind === "boolean" && mask.value ? "-" : decoded.color.colorSpaceLabel ?? decoded.color.colorSpace,
             components: decoded.color.components, bitsPerComponent: decoded.bitsPerComponent, encoding: decoded.encoding, interpolate: interpolate?.kind === "boolean" && interpolate.value,
             xPpi: decoded.width * 72 / Math.sqrt(a*a + b*b), yPpi: decoded.height * 72 / Math.sqrt(c*c + d*d), byteLength };

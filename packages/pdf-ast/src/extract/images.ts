@@ -26,7 +26,7 @@ const cmykColorSpace = new DeviceCmykCS();
 export interface PdfExtractedImage {
   readonly pageNumber: number;
   readonly imageIndex: number;
-  readonly type: "image" | "stencil" | "smask";
+  readonly type: "image" | "stencil" | "smask" | "mask";
   readonly objectId?: { readonly objNum: number; readonly genNum: number } | undefined;
   readonly inline: boolean;
   readonly width: number;
@@ -1132,6 +1132,7 @@ export function* extractDocumentImagesSteps(doc: ParsedCosDocument, options: {
     readonly firstPage?: number;
     readonly lastPage?: number;
     readonly signal?: AbortSignal | undefined;
+    readonly separateMasks?: boolean;
     readonly separateSoftMasks?: boolean;
     /** Keep CMYK bitmap data as four ink channels for TIFF extraction. */
     readonly preserveCmyk?: boolean;
@@ -1174,12 +1175,13 @@ export function* extractDocumentImagesSteps(doc: ParsedCosDocument, options: {
         const extractFromXObjectStreamSteps = function* (xobjStream: PdfCosStream, objectId: {
             readonly objNum: number;
             readonly genNum: number;
-        } | undefined, ctm: Matrix6, activeRes: PdfCosDict | undefined, softMask = false): Generator<void, void, void> {
+        } | undefined, ctm: Matrix6, activeRes: PdfCosDict | undefined, maskType?: "smask" | "mask"): Generator<void, void, void> {
             const dict = xobjStream.dict;
             const interpNode = doc.resolve(dictGet(dict, "Interpolate") ?? dictGet(dict, "I"));
             const imageMaskNode = doc.resolve(dictGet(dict, "ImageMask") ?? dictGet(dict, "IM"));
             const isMask = imageMaskNode?.kind === "boolean" && imageMaskNode.value;
-            const source = options.separateSoftMasks ? { ...xobjStream, dict: { ...dict, entries: dict.entries.filter(entry => entry.key.decoded !== "SMask") } } : xobjStream;
+            const source = options.separateMasks || options.separateSoftMasks ? { ...xobjStream, dict: { ...dict, entries: dict.entries.filter(entry =>
+                entry.key.decoded !== "SMask" && !(options.separateMasks && entry.key.decoded === "Mask")) } } : xobjStream;
             const { width, height, bitsPerComponent, rgba, colorSpace } = (yield* decodeXObjectImageToRgbaSteps(doc, source, activeRes, undefined, options.preserveCmyk, true));
             const interpolate = interpNode?.kind === "boolean" ? interpNode.value : false;
             const csNode = dictGet(dict, "ColorSpace") ?? dictGet(dict, "CS");
@@ -1218,7 +1220,7 @@ export function* extractDocumentImagesSteps(doc: ParsedCosDocument, options: {
             extracted.push({
                 pageNumber,
                 imageIndex: imageIndex++,
-                type: softMask ? "smask" : isMask ? "stencil" : "image",
+                type: maskType ?? (isMask ? "stencil" : "image"),
                 objectId,
                 inline: false,
                 width,
@@ -1238,9 +1240,10 @@ export function* extractDocumentImagesSteps(doc: ParsedCosDocument, options: {
                 ...(jbig2GlobalsBytes !== undefined ? { jbig2GlobalsBytes } : {}),
                 ...(ccittParams !== undefined ? { ccittParams } : {}),
             });
-            if (options.separateSoftMasks && !softMask) {
-                const mask = doc.resolve(dictGet(dict, "SMask"));
-                if (mask?.kind === "stream") yield* extractFromXObjectStreamSteps(mask, objectId, ctm, activeRes, true);
+            if ((options.separateMasks || options.separateSoftMasks) && !maskType) {
+                const softMask = doc.resolve(dictGet(dict, "SMask"));
+                const mask = softMask?.kind === "stream" ? softMask : options.separateMasks ? doc.resolve(dictGet(dict, "Mask")) : undefined;
+                if (mask?.kind === "stream") yield* extractFromXObjectStreamSteps(mask, objectId, ctm, activeRes, mask === softMask ? "smask" : "mask");
             }
         };
         const ctmStack: Matrix6[] = [[1, 0, 0, 1, 0, 0]];
@@ -1543,7 +1546,7 @@ export function decodeInlineImageNodeToRgba(
 
 export function extractDocumentImages(
   doc: ParsedCosDocument,
-  options: { readonly firstPage?: number; readonly lastPage?: number; readonly separateSoftMasks?: boolean; readonly preserveCmyk?: boolean } = {}
+  options: { readonly firstPage?: number; readonly lastPage?: number; readonly separateMasks?: boolean; readonly separateSoftMasks?: boolean; readonly preserveCmyk?: boolean } = {}
 ): PdfExtractedImage[] {
   const steps = extractDocumentImagesSteps(doc, options);
   let next = steps.next();

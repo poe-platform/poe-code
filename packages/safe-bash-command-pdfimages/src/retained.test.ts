@@ -205,3 +205,57 @@ it("extracts numbered soft masks on selected pages in both paths", async () => {
   expect([...unique.keys()]).toEqual(["in.pdf","out-000.png","out-001.png"]);
   for (const flags of [["-list"],["-png"],["-u","-png"],["-f","2","-l","2","-list"],["-f","2","-l","2","-p","-png","-print-filenames"]]) await compareCommand(input,flags);
 });
+
+it.each([false, true])("extracts explicit and color-key masked images without applying transparency (inverted Decode=%s)", async inverted => {
+  const { cosArray, cosDict, cosName, cosStream } = await import("@poe-code/pdf-ast");
+  const doc = PdfDocument.create();
+  const bits = new Uint8Array([0xf0, 0xf0, 0x0f, 0x0f]);
+  const mask = doc.cos.allocateObject(cosStream(bits, { compress: false, dict: cosDict({
+    Subtype: cosName("Image"), Width: cosNumber(8), Height: cosNumber(4),
+    ImageMask: { kind: "boolean", value: true }, BitsPerComponent: cosNumber(1),
+    ...(inverted ? { Decode: cosArray([cosNumber(1), cosNumber(0)]) } : {}),
+  }) }));
+  const rgb = Uint8Array.from({ length: 96 }, (_, i) => {
+    const pixel = Math.floor(i / 3);
+    return i % 3 === 0 ? pixel % 8 * 36 : i % 3 === 1 ? Math.floor(pixel / 8) * 85 : 128;
+  });
+  const images = [mask, cosArray([0, 40, 0, 255, 0, 255].map(value => cosNumber(value)))].map(value =>
+    doc.cos.allocateObject(cosStream(rgb, { compress: false, dict: cosDict({
+      Subtype: cosName("Image"), Width: cosNumber(8), Height: cosNumber(4),
+      ColorSpace: cosName("DeviceRGB"), BitsPerComponent: cosNumber(8), Mask: value,
+    }) })));
+  for (let i = 0; i < 2; i++) {
+    const page = doc.addPage([100, 100]);
+    dictSet(page.getResourcesDict(), "XObject", cosDict({ A: images[0]!, B: images[1]! }));
+    page.setRawContentStream("q 40 0 0 20 5 40 cm /A Do Q q 40 0 0 20 55 40 cm /B Do Q");
+  }
+  const input = doc.save();
+  const selection = ["-f", "2", "-l", "2"];
+  const listing = await compareCommand(input, [...selection, "-list"]);
+  const rows = listing.stdout.trimEnd().split("\n").slice(2).map(row => row.trim().split(/\s+/));
+  expect(rows.map(row => row.slice(0, 10))).toEqual([
+    ["2", "0", "image", "8", "4", "rgb", "3", "8", "image", "no"],
+    ["2", "1", "mask", "8", "4", "-", "1", "1", "image", "no"],
+    ["2", "2", "image", "8", "4", "rgb", "3", "8", "image", "no"],
+  ]);
+  expect(rows[1]!.slice(10)).toEqual([String(images[0]!.objectNumber), "0", "14", "14", "4B", "100%"]);
+  const pngs = await compareCommand(input, [...selection, "-png", "-p", "-print-filenames"]);
+  expect(pngs.stdout).toBe("out-002-000.png\nout-002-001.png\nout-002-002.png\n");
+  for (const index of [0, 2]) {
+    const png = pngs.files.get(`out-002-00${index}.png`)!;
+    expect([...png.subarray(24, 26)]).toEqual([8, 2]);
+    const pixels = decodePng(png).data;
+    expect(pixels.filter((_, i) => i % 4 !== 3)).toEqual(rgb);
+    expect(pixels.filter((_, i) => i % 4 === 3)).toEqual(new Uint8Array(32).fill(255));
+  }
+  const maskPng = pngs.files.get("out-002-001.png")!;
+  expect([...maskPng.subarray(24, 26)]).toEqual([1, 0]);
+  expect(decodePng(maskPng).data.filter((_, i) => i % 4 === 0)).toEqual(
+    Uint8Array.from({ length: 32 }, (_, i) => bits[Math.floor(i / 8)]! & (128 >> (i % 8)) ? 0 : 255));
+  const pnm = await compareCommand(input, [...selection, "-print-filenames"]);
+  expect(pnm.stdout).toBe("out-000.ppm\nout-001.pbm\nout-002.ppm\n");
+  expect(pnm.files.get("out-001.pbm")).toEqual(new Uint8Array([...new TextEncoder().encode("P4\n8 4\n"), ...bits]));
+  for (const index of [0, 2]) expect(pnm.files.get(`out-00${index}.ppm`)).toEqual(new Uint8Array([...new TextEncoder().encode("P6\n8 4\n255\n"), ...rgb]));
+  const unique = await compareCommand(input, ["-u", "-png", "-print-filenames"]);
+  expect(unique.stdout).toBe("out-000.png\nout-001.png\nout-002.png\n");
+});

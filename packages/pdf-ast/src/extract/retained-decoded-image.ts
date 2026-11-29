@@ -22,6 +22,7 @@ export interface PdfRetainedImageDecodeOptions {
   readonly stencilAsBitmap?: boolean;
   /** Extract CMYK ink rows without RGB conversion or alpha masks. */
   readonly preserveCmyk?: boolean;
+  readonly applyMasks?: boolean;
   readonly applySoftMask?: boolean;
   readonly maxWorkingBytes?: number;
   /** Compose decoder and color allocations with a containing resource owner. */
@@ -145,7 +146,7 @@ export class PdfRetainedDecodedImage {
       const parameter = parameters?.kind === "array" ? await resolve(parameters.items[index]) : parameters;
       const masks: { source: PdfFileSource; width: number; height: number; mode: "soft" | "explicit"; matte?: [number, number, number] }[] = [];
       for (const key of ["SMask", "Mask"] as const) {
-        if (key === "SMask" && options.applySoftMask === false) continue;
+        if (options.applyMasks === false || (key === "SMask" && options.applySoftMask === false)) continue;
         if (key === "Mask" && !native && stencil && options.fillColor) continue;
         const value = await document.lookup(await readPdfDictionaryValue(dict, key, signal, {preserveDeferred:true}), backedValues, undefined, true); if (!value?.stream || value.value.kind !== "dict" || !value.reference) continue;
         const ref = value.reference;
@@ -229,7 +230,7 @@ export class PdfRetainedDecodedImage {
       const maskScratch = masks.reduce((sum, mask) => sum + width * 8 + mask.width * 4 + Math.min(chunkBytes, mask.width * 4), 0);
       const pixelScratch = codec ? width * 12 + 32 : width * (color.components * 2 + 4) + chunkBytes + color.components * 8;
       charge(maskScratch + pixelScratch + (color.colorSpace === "index" ? width : 0));
-      let bounds: number[] | undefined; const key = await prefix(await readPdfDictionaryValue(dict, "Mask", signal, {preserveDeferred:true}), 6);
+      let bounds: number[] | undefined; const key = options.applyMasks === false ? undefined : await prefix(await readPdfDictionaryValue(dict, "Mask", signal, {preserveDeferred:true}), 6);
       if (!native && !(stencil && options.fillColor) && key && key.length >= 2) { bounds = []; charge(48); for (const node of key) bounds.push(await number(node, 0)); }
       const currentCodec = codec;
       async function* jpegRows(): AsyncGenerator<Uint8Array> {

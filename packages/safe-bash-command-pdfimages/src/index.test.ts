@@ -271,7 +271,7 @@ describe("safe-bash-command-pdfimages", () => {
     expect(Array.from(tif!.subarray(0, 4))).toEqual([0x49, 0x49, 0x2a, 0x00]);
   });
 
-  it("applies explicit /Mask 1-bit stencil stream XObjects to extracted PNG alpha and supports -print-filenames", async () => {
+  it("extracts explicit /Mask as a separate 1-bit PNG and supports -print-filenames", async () => {
     const doc = PdfDocument.create();
     const page = doc.addPage([100, 100]);
 
@@ -293,7 +293,7 @@ describe("safe-bash-command-pdfimages", () => {
     const imgStream = cosStream(
       Uint8Array.from([
         200, 50, 25, // left pixel
-        200, 50, 25, // right pixel (should be masked to alpha=0)
+        200, 50, 25, // right pixel
       ]),
       {
         dict: cosDict({
@@ -320,13 +320,15 @@ describe("safe-bash-command-pdfimages", () => {
     const files = new Map<string, Uint8Array>([["explicit-mask.pdf", doc.save()]]);
     const res = await runPdfimagesCli(["-png", "-print-filenames", "explicit-mask.pdf", "masked"], files);
     expect(res.exitCode).toBe(0);
-    expect(res.stdout.trim()).toBe("masked-000.png");
+    expect(res.stdout).toBe("masked-000.png\nmasked-001.png\n");
 
     const png = decodePng(files.get("masked-000.png")!);
     expect(png.width).toBe(2);
     expect(png.height).toBe(1);
-    // Left pixel: opaque (255), Right pixel: transparent (0)
-    expect(Array.from(png.data)).toEqual([200, 50, 25, 255, 200, 50, 25, 0]);
+    expect(Array.from(png.data)).toEqual([200, 50, 25, 255, 200, 50, 25, 255]);
+    const maskPng = files.get("masked-001.png")!;
+    expect(Array.from(maskPng.subarray(24, 26))).toEqual([1, 0]);
+    expect(Array.from(decodePng(maskPng).data)).toEqual([255, 255, 255, 255, 0, 0, 0, 255]);
   });
 
   it("supports -u to deduplicate shared XObject images referenced across multiple pages", async () => {

@@ -3629,6 +3629,9 @@ export class SqliteDatabase {
 
     if (action === "RENAME") {
       if (tokens[idx]?.value.toUpperCase() === "TO") {
+        if (tokens.length !== idx + 2) {
+          throw new Error("in prepare, syntax error in ALTER TABLE RENAME TO");
+        }
         const newName = tokens[idx + 1]?.value ?? "";
         if (this.findTable(newName) || this.findView(newName) || [...this.indexes.keys()].some(name => name.toLowerCase() === newName.toLowerCase())) {
           throw new Error(`in prepare, there is already another table or index with this name: ${newName}`);

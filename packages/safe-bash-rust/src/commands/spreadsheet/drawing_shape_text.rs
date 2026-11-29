@@ -57,7 +57,20 @@ fn width(text: &str, style: &Style) -> f64 {
         .sum()
 }
 
-fn styled(mut style: Style, node: Option<&Element>, theme: &[Node]) -> Result<Style, String> {
+fn styled(
+    base: &Style,
+    node: Option<&Element>,
+    theme: &[Node],
+    work: &mut usize,
+) -> Result<Style, String> {
+    pay(
+        work,
+        base.family
+            .len()
+            .saturating_add(base.paint.len())
+            .saturating_add(128),
+    )?;
+    let mut style = base.clone();
     let Some(node) = node else { return Ok(style) };
     style.size = number(node, "sz", style.size * 75.)? / 75.;
     if !(0.1..=2000.).contains(&style.size) {
@@ -76,6 +89,7 @@ fn styled(mut style: Style, node: Option<&Element>, theme: &[Node]) -> Result<St
     }
     if let Some(family) = child(node, MAIN, "latin").and_then(|n| attr(n, "typeface")) {
         if !family.starts_with('+') {
+            pay(work, family.len())?;
             style.family = family.to_owned();
         }
     }
@@ -236,6 +250,7 @@ pub(super) fn render(
         .and_then(|e| child(e, MAIN, "latin"))
         .and_then(|e| attr(e, "typeface"))
         .unwrap_or("Calibri");
+    pay(work, family.len().saturating_add(128))?;
     let default = Style {
         size: 44. / 3.,
         family: family.into(),
@@ -256,11 +271,12 @@ pub(super) fn render(
         opacity: 1.,
     };
     let default = styled(
-        default,
+        &default,
         child(body, MAIN, "lstStyle")
             .and_then(|e| child(e, MAIN, "lvl1pPr"))
             .and_then(|e| child(e, MAIN, "defRPr")),
         theme,
+        work,
     )?;
     let mut linked = if let Some(source) = attr(node, "textlink").filter(|s| !s.trim().is_empty()) {
         let budget = *work / 8;
@@ -291,11 +307,12 @@ pub(super) fn render(
             .and_then(|p| attr(p, "algn"))
             .unwrap_or("l");
         let base = styled(
-            styles[0].clone(),
+            &styles[0],
             paragraph_properties.and_then(|p| child(p, MAIN, "defRPr")),
             theme,
+            work,
         )?;
-        let empty = styled(base.clone(), child(paragraph, MAIN, "endParaRPr"), theme)?;
+        let empty = styled(&base, child(paragraph, MAIN, "endParaRPr"), theme, work)?;
         let default = styles.len();
         styles.push(empty);
         let mut glyphs = Vec::new();
@@ -304,7 +321,7 @@ pub(super) fn render(
         {
             pay(work, 256)?;
             let index = styles.len();
-            styles.push(styled(base.clone(), child(run, MAIN, "rPr"), theme)?);
+            styles.push(styled(&base, child(run, MAIN, "rPr"), theme, work)?);
             if let Some(value) = linked.take() {
                 add_text(&mut glyphs, &value, index, &styles, work)?;
                 break;

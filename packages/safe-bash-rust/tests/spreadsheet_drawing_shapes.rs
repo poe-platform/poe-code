@@ -616,3 +616,72 @@ fn inherited_theme_fixture_renders_all_shapes_and_retains_exact_excel() {
     assert_eq!(book.to_json(), before);
     assert_eq!(book.export_xlsx(LIMIT).unwrap(), bytes);
 }
+
+fn font_shape(number: usize, reference: &str, body: Option<&str>) -> Spreadsheet {
+    use safe_bash_rust::commands::codecs::{parse_zip_archive, serialize_zip_archive};
+    let path = format!(
+        "{}/tests/fixtures/drawings/textbox{number:02}.xlsx",
+        env!("CARGO_MANIFEST_DIR")
+    );
+    let mut parts = parse_zip_archive(&std::fs::read(path).unwrap()).unwrap();
+    let part = parts
+        .iter_mut()
+        .find(|p| p.name == "xl/drawings/drawing1.xml")
+        .unwrap();
+    let mut xml = String::from_utf8(part.content.clone()).unwrap();
+    let start = xml.find("<a:fontRef ").unwrap();
+    let end = start + xml[start..].find("</a:fontRef>").unwrap() + "</a:fontRef>".len();
+    xml.replace_range(start..end, reference);
+    if let Some(body) = body {
+        let start = xml.find("<xdr:txBody>").unwrap();
+        let end = start + xml[start..].find("</xdr:txBody>").unwrap() + "</xdr:txBody>".len();
+        xml.replace_range(start..end, body);
+    }
+    part.content = xml.into_bytes();
+    Spreadsheet::import_xlsx(&serialize_zip_archive(&parts), LIMIT).unwrap()
+}
+
+#[test]
+fn repeated_empty_runs_charge_inherited_font_allocations_before_copying() {
+    let body = format!(
+        "<xdr:txBody><a:bodyPr/><a:lstStyle/><a:p>{}</a:p></xdr:txBody>",
+        "<a:r/>".repeat(4096)
+    );
+    let mut book = font_shape(
+        1,
+        r#"<a:fontRef idx="minor"><a:schemeClr val="dk1"/></a:fontRef>"#,
+        Some(&body),
+    );
+    book.options.theme = book.options.theme.map(|s| {
+        s.replace(
+            "typeface=\"Calibri\"",
+            &format!("typeface=\"{}\"", "F".repeat(6000)),
+        )
+    });
+    let before = book.to_json();
+    let source = &book.sheets[0];
+    let coordinates = DrawingCoordinates::new(
+        &source.columns,
+        &source.rows,
+        [48., 12.75],
+        &BTreeSet::new(),
+        &mut { LIMIT },
+    )
+    .unwrap();
+    let result = source.drawing.as_ref().unwrap().render(
+        &book,
+        0,
+        &coordinates,
+        [0., 0., 1000., 1000.],
+        &mut { 8 * 1024 * 1024 },
+    );
+    let errors = match result {
+        Err(error) => vec![error],
+        Ok(views) => views.into_iter().filter_map(|v| v.svg.err()).collect(),
+    };
+    assert!(
+        errors.iter().any(|e| e.contains("limit")),
+        "Expected bounded style allocation; got {errors:?}"
+    );
+    assert_eq!(book.to_json(), before);
+}

@@ -4450,13 +4450,13 @@ function compileFxExpression(src: string) {
           // The fourth argument is CMYK black; alpha is the fifth.
           return ctx => args[ctx.ch === 3 ? 4 : ctx.ch]?.(ctx) ?? 0;
         }
-        if (!["sin", "sinc", "gauss", "cos", "tan", "asin", "acos", "atan", "atan2", "sinh", "cosh", "tanh", "squish", "j0", "j1",
+        if (!["sin", "sinc", "gauss", "cos", "tan", "asin", "acos", "atan", "atan2", "sinh", "cosh", "tanh", "acosh", "asinh", "atanh", "squish", "j0", "j1", "jinc", "airy", "alt", "drc", "erf", "logtwo",
           "sqrt", "pow", "exp", "log", "log10", "ln", "abs", "min", "max", "floor", "ceil",
           "round", "int", "trunc", "sign", "isnan", "not", "hypot", "mod", "gcd", "clamp", "if", "rand", "while", "for", "do"].includes(name)) {
           throw new FxExpressionError(`Unknown FX function: ${name}`);
         }
         const arity = name === "rand" ? 0 : (name === "if" || name === "for") ? 3
-          : ["atan2", "pow", "min", "max", "hypot", "mod", "gcd", "while", "do"].includes(name) ? 2 : 1;
+          : ["atan2", "pow", "min", "max", "hypot", "mod", "gcd", "drc", "while", "do"].includes(name) ? 2 : 1;
         if (args.length !== arity) {
           throw new FxExpressionError(`FX function '${name}' expects ${arity} arguments, got ${args.length}`);
         }
@@ -4497,6 +4497,12 @@ function compileFxExpression(src: string) {
               return Math.acos(a0);
             case "atan":
               return Math.atan(a0);
+            case "acosh":
+              return Math.acosh(a0);
+            case "asinh":
+              return Math.asinh(a0);
+            case "atanh":
+              return Math.atanh(a0);
             case "atan2":
               return Math.atan2(a0, a1);
             case "sinh":
@@ -4509,6 +4515,29 @@ function compileFxExpression(src: string) {
               return besselJ(0, a0);
             case "j1":
               return besselJ(1, a0);
+            case "jinc":
+            case "airy": {
+              const x = Math.PI * a0;
+              const jinc = x === 0 ? 1 : 2 * besselJ(1, x) / x;
+              return name === "airy" ? jinc * jinc : jinc;
+            }
+            case "alt":
+              return Math.trunc(a0) % 2 === 0 ? 1 : -1;
+            case "drc":
+              return a0 / (a1 * (a0 - 1) + 1);
+            case "erf": {
+              if (Math.abs(a0) >= 6) return Math.sign(a0);
+              // Positive-term erf series (DLMF 7.6.2) avoids cancellation.
+              // Beyond |x| = 6, the tail is below double precision.
+              let term = a0;
+              let sum = term;
+              for (let n = 1; n <= 128; n++) {
+                term *= 2 * a0 * a0 / (2 * n + 1);
+                sum += term;
+                if (Math.abs(term) <= Number.EPSILON * Math.abs(sum)) break;
+              }
+              return 2 / Math.sqrt(Math.PI) * Math.exp(-a0 * a0) * sum;
+            }
             case "squish":
               return 1 / (1 + Math.exp(-a0));
             case "sqrt":
@@ -4524,6 +4553,8 @@ function compileFxExpression(src: string) {
             case "log":
             case "log10":
               return Math.log10(Math.max(1e-12, a0));
+            case "logtwo":
+              return Math.log2(a0);
             case "ln":
               return Math.log(Math.max(1e-12, a0));
             case "abs":
@@ -4629,7 +4660,7 @@ function compileFxExpression(src: string) {
       if (isStatistic) requireStatistics();
       const isVariable = variables.has(name);
       if (!color && !isStatistic && !isVariable && ![
-        "i", "j", "w", "h", "n", "t", "quantumrange", "maxrgb", "quantumscale", "epsilon", "phi", "pi", "e",
+        "i", "j", "w", "h", "n", "t", "quantumrange", "maxrgb", "quantumscale", "epsilon", "phi", "pi", "e", "opaque",
         "u", "v", "s", "p", "page", "resolution", "printsize", "quality", "depth", "z", "extent",
         "k", "r", "g", "b", "c", "m", "y", "a", "intensity", "luma", "luminance", "hue", "saturation", "lightness"
       ].includes(name)) throw new FxExpressionError(`Expected operand at '${tok.val}'`);
@@ -4637,6 +4668,7 @@ function compileFxExpression(src: string) {
         if (isVariable && !propName && !coordX) {
           return ctx.vars.get(name) ?? 0;
         }
+        if (name === "opaque") return 1;
         if (color) return color[ctx.ch]! / 255;
         if (isStatistic && ctx.statistics) {
           return ctx.statistics[propName ? `${name}.${propToChannel(propName)}` : name] ?? 0;

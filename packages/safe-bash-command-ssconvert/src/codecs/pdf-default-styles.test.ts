@@ -6,11 +6,27 @@ import {cellPrintStyle} from "../rendering/print/cell-style.js";
 import type {ImportedValue} from "../workbook.js";
 import {writePdf} from "./pdf.js";
 import {pdfText} from "./pdf-text.test-support.js";
+import {createXlsxWriter, readXlsx} from "./xlsx.js";
 const context: CapabilityContext = {signal: new AbortController().signal, own() {},
   environment: {env: {}, locale: "C", timezone: "UTC"}, fonts: {async resolve() {return suppliedDefaultFont().bytes;}},
   limits: {inputBytes: 1000000, outputBytes: 4000000, workbookWork: 4000000, cells: 10000, sheets: 4, operations: 100}};
 const attributes = 'HAlign="GNM_HALIGN_GENERAL" VAlign="GNM_VALIGN_BOTTOM" WrapText="0" ShrinkToFit="0" Rotation="0" Shade="0" Indent="0" Locked="1" Hidden="0" Fore="0:0:0" Back="FFFF:FFFF:FFFF" PatternColor="0:0:0" Format="General"';
 const font = '<g:Font Unit="10" Bold="0" Italic="0" Underline="0" StrikeThrough="0" Script="0">Sans</g:Font>';
+it.each([
+  [45293, "yyyy-mm-dd", undefined, "#########"],
+  [45293, "yyyy-mm-dd", 90, "2024-01-02"],
+  [1234.5, "#,##0.00", 20, "###"],
+  [1234.5, "#,##0.00", undefined, "1,234.50"],
+  [42, "General", undefined, "42"]
+])("exports XLSX number %s with format %s at column width %s", async (value, format, width, expected) => {
+  const bytes = await createXlsxWriter("2006")({sheets: [{id: "S", name: "S", ...(width === undefined ? {} : {columns: [{index: 0, sizePoints: width}]}), cells: [
+    {row: 0, column: 0, value: {kind: "number", value}, format}
+  ]}]}, [], context);
+  const book = await readXlsx(bytes, context);
+  const {pdf, runs} = await pdfText(await writePdf(book, [], context));
+  expect(pdf.getPageCount()).toBe(1);
+  expect(runs.map(run => run.text)).toContain(expected);
+});
 async function fixture(axis: "h" | "v" = "h", style = attributes, child = font, value = "cell", type = "60") {
   const cells = Array.from({length: 4}, (_, index) => `<g:Cell Row="${axis === "h" ? index : 0}" Col="${axis === "v" ? index : 0}" ValueType="${type}">${value}${type === "60" ? index : ""}</g:Cell>`).join("");
   return readGnumeric(new TextEncoder().encode(`<g:Workbook xmlns:g="http://www.gnumeric.org/v10.dtd"><g:Sheets><g:Sheet><g:Name>S</g:Name><g:Rows DefaultSizePts="20"/><g:PrintInformation><g:paper>na_letter</g:paper><g:Header Left="" Middle="" Right=""/><g:Footer Left="" Middle="" Right=""/><g:${axis}PageBreaks><g:break pos="2" type="manual"/></g:${axis}PageBreaks></g:PrintInformation><g:Styles><g:StyleRegion startRow="0" endRow="3" startCol="0" endCol="3"><g:Style ${style}>${child}</g:Style></g:StyleRegion></g:Styles><g:Cells>${cells}</g:Cells></g:Sheet></g:Sheets></g:Workbook>`), context);

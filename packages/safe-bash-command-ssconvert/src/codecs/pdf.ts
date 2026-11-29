@@ -230,7 +230,7 @@ export async function writePdf(book: Workbook, options: readonly string[], conte
     }
     return selected;
   };
-  const text = async (page: PDFPage, value: string, x: number, y: number, size = 10, alignment: "left" | "center" | "right" = "left", cellBox?: { width: number; height: number; style: CellPrintStyle; generalNumber?: number; zoom?: number; wrap?: boolean; fillString?: boolean; overflow?: (displayWidth: number) => {left: number; right: number} }) => {
+  const text = async (page: PDFPage, value: string, x: number, y: number, size = 10, alignment: "left" | "center" | "right" = "left", cellBox?: { width: number; height: number; style: CellPrintStyle; formattedNumber?: boolean; generalNumber?: number; zoom?: number; wrap?: boolean; fillString?: boolean; overflow?: (displayWidth: number) => {left: number; right: number} }) => {
     tick(value.length);
     if (!value) return;
     const bold = cellBox?.style.bold ?? false, italic = cellBox?.style.italic ?? false, family = cellBox?.style.family ?? "Sans";
@@ -471,6 +471,15 @@ export async function writePdf(book: Workbook, options: readonly string[], conte
       }
       const wraps = cellBox.wrap === true && (!rotation || bordered);
       const wrapWidth = rotation ? Math.max(0, cellBox.width - 5 - indent) * Math.cos(rotation * Math.PI / 180) + (cellBox.height - 1) * Math.abs(Math.sin(rotation * Math.PI / 180)) : Math.max(0, cellBox.width - 5 - indent);
+      if (cellBox.formattedNumber && !rotation && !fill && !wraps && shapedLines.some(line => shapeLine(line).width > wrapWidth)) {
+        // Never print a clipped number: missing leading digits can change its meaning.
+        if (!supported.has(35)) unsupported("font coverage");
+        const hashWidth = shapeLine("#").width;
+        const count = hashWidth > 0 ? Math.max(1, Math.floor(wrapWidth / hashWidth)) : 1;
+        tick(count);
+        value = "#".repeat(count);
+        shapedLines.splice(0, shapedLines.length, value);
+      }
       const lines = (wraps ? paragraphs.flatMap(line => wrapPrintLine(line.text, wrapWidth,
         candidate => shapeLine(normalizeFontText(candidate, supported, tick)).width, tick).map((part, index, parts) => ({...part, justify: line.forced || index < parts.length - 1}))) : shapedLines.map(text => ({text, hyphen: false, justify: false})))
         .map(line => {
@@ -494,7 +503,7 @@ export async function writePdf(book: Workbook, options: readonly string[], conte
         displayWidth = Math.max(displayWidth, line.displayWidth);
       }
       const overflows = width + indent > cellBox.width - 5;
-      if (!rotation && overflows && !fill && !wraps && cellBox.overflow === undefined && cellBox.generalNumber === undefined || !Number.isFinite(height)) unsupported("default-style text layout");
+      if (!rotation && overflows && !fill && !wraps && cellBox.overflow === undefined && cellBox.generalNumber === undefined && !cellBox.formattedNumber || !Number.isFinite(height)) unsupported("default-style text layout");
       const overflow = rotation ? undefined : cellBox.overflow?.(displayWidth + displayIndent);
       const clipLeft = x + 4 - (overflow?.left ?? 0);
       const clipWidth = Math.max(0, cellBox.width + (overflow?.left ?? 0) + (overflow?.right ?? 0) - 4);
@@ -951,7 +960,7 @@ export async function writePdf(book: Workbook, options: readonly string[], conte
           } : undefined;
           if (merge) page.pushOperators(...mergedClip);
           await text(page, value, x, y, style.size * printDisplayScale, alignment,
-            {width, height, style, wrap, fillString: !formula && cell.value.kind === "string",
+            {width, height, style, wrap, formattedNumber: !formula && cell.value.kind === "number" && generalNumber === undefined, fillString: !formula && cell.value.kind === "string",
               ...(generalNumber === undefined ? {} : {generalNumber, zoom: Number(sheet.view?.zoom ?? 1)}),
               ...(merge ? {overflow: () => ({left: 0, right: 0})} : overflow === undefined ? {} : {overflow})});
           if (merge) page.pushOperators(popGraphicsState());

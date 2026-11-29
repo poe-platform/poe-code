@@ -155,7 +155,7 @@ export async function* retainedInspectionReport(document: PdfRetainedDocument, s
         const direct = await rectangle(dictGet(page.dict, "MediaBox"), false) ?? [0, 0, width, height];
         yield* line("", "PageMediaBegin"); yield* line("PageMediaNumber: ", page.index + 1);
         yield* line("PageMediaRotation: ", norm === 90 || norm === 180 || norm === 270 ? norm : 0);
-        yield* line("PageMediaRect: ", direct.join(" ")); yield* line("PageMediaDimensions: ", `${width} ${height}`);
+        yield* line("PageMediaRect: ", direct.map(value => Number(value.toFixed(3))).join(" ")); yield* line("PageMediaDimensions: ", [width, height].map(value => Number(value.toFixed(3))).join(" "));
         const crop = await rectangle(dictGet(page.dict, "CropBox"), false);
         if (crop) { yield* line("PageMediaCropBox: ", crop.join(" ")); yield* line("PageMediaCropRect: ", crop.join(" ")); }
       }

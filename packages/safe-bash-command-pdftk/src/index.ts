@@ -624,20 +624,21 @@ function formatDumpData(doc: PdfDocument, utf8 = true): string {
     const { width, height } = page.getSize();
     const rot = page.getRotation();
     const mbArr = doc.cos.resolveArray(dictGet(page.pageDict, "MediaBox"));
-    let mbRectStr = `0 0 ${width} ${height}`;
+    const dimensions = [width, height].map(value => Number(value.toFixed(3))).join(" ");
+    let mbRectStr = `0 0 ${dimensions}`;
     if (mbArr && mbArr.items.length >= 4) {
       const mbNums = mbArr.items.slice(0, 4).map(item => {
         const r = doc.cos.resolve(item);
         return r?.kind === "number" ? r.value : 0;
       });
-      mbRectStr = `${mbNums[0]} ${mbNums[1]} ${mbNums[2]} ${mbNums[3]}`;
+      mbRectStr = mbNums.map(value => Number(value.toFixed(3))).join(" ");
     }
     lines.push(
       "PageMediaBegin",
       `PageMediaNumber: ${i + 1}`,
       `PageMediaRotation: ${rot}`,
       `PageMediaRect: ${mbRectStr}`,
-      `PageMediaDimensions: ${width} ${height}`
+      `PageMediaDimensions: ${dimensions}`
     );
     const cbArr = doc.cos.resolveArray(dictGet(page.pageDict, "CropBox"));
     if (cbArr && cbArr.items.length >= 4) {

@@ -138,11 +138,13 @@ export async function encodeNative(candidate: Candidate, options: EncodeOptions,
   }
   work.assertOpen();
   const doc = new yaml.Document<Node>();
+  const emptyTaggedStrings = new WeakSet<Node>();
   doc.schema.tags = doc.schema.tags.map(tag => {
     if (!tag.stringify) return tag;
     const original = tag.stringify;
     const stringify: NonNullable<import("yaml").ScalarTag["stringify"]> = (item, context, onComment, onChompKeep) => {
       const node: Node = item;
+      if (emptyTaggedStrings.has(node)) return context.inFlow || context.implicitKey ? "!!str ''" : "!!str";
       if (yaml.isScalar(node) && (node.tag === "tag:yaml.org,2002:float" || node.tag === "tag:yaml.org,2002:null")) {
         const text = node.source ?? primitive(node);
         return node.type === "QUOTE_SINGLE" ? `'${text.replaceAll("'", "''")}'`
@@ -202,6 +204,13 @@ export async function encodeNative(candidate: Candidate, options: EncodeOptions,
         node.value = Number(node.value);
         node.minFractionDigits = 0;
       }
+      delete node.tag;
+    }
+    if (yaml.isScalar(node) && node.value === "" && node.tag === "tag:yaml.org,2002:str"
+      && (!node.type || node.type === "PLAIN")) {
+      // The library always puts a space after node properties, even without a
+      // scalar value. Emit this empty scalar's tag as its complete representation.
+      emptyTaggedStrings.add(node);
       delete node.tag;
     }
     if (yaml.isScalar(node) && (node.type === "QUOTE_DOUBLE" || node.type === "QUOTE_SINGLE")) node.value = node.source ?? String(node.value);

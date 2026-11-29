@@ -6648,14 +6648,19 @@ fn jval_to_yaml(
             let quote = style.and_then(|style| style.quote.get());
             let text = if tagged
                 && quote.is_none()
-                && (s.parse::<f64>().is_ok()
+                && (s.is_empty()
+                    || s.parse::<f64>().is_ok()
                     || matches!(s.as_str(), "true" | "false" | "null" | "~"))
             {
                 s.clone()
             } else {
                 yq_yaml_string(s, quote, flow)
             };
-            format!("{}{text}\n", if tagged { "!!str " } else { "" })
+            if tagged && text.is_empty() {
+                if flow { "!!str ''\n" } else { "!!str\n" }.into()
+            } else {
+                format!("{}{text}\n", if tagged { "!!str " } else { "" })
+            }
         }
 
         JVal::Array(items) if flow => {

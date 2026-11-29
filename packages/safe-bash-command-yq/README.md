@@ -44,6 +44,7 @@ Automatic scalar quoting matches native yq; explicit quotes are retained without
 Explicit string, float and null tags and their scalar spelling survive selection, arithmetic and saved-file
 edits. `... style = ""` clears their tags and quotes. `-P` also clears styles, except
 on strings matching `y`, `yes`, `n`, `no`, `on` or `off` in any letter case.
+Bare empty string values retain `!!str` in block output and use `!!str ''` in flow collections.
 `-P` appends a recursive style assignment to the expression, so
 `-P '.a, .b'` clears styles on `.b`; use `-P '(.a, .b)'` to clear both.
 Repeated selections of the same node share the style change.

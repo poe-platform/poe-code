@@ -1,0 +1,460 @@
+[
+  {
+    "args": [
+      "."
+    ],
+    "input": "!!str\n",
+    "exitCode": 0,
+    "stdout": "\n",
+    "stderr": ""
+  },
+  {
+    "args": [
+      "--unwrapScalar=false",
+      "."
+    ],
+    "input": "!!str\n",
+    "exitCode": 0,
+    "stdout": "!!str\n",
+    "stderr": ""
+  },
+  {
+    "args": [
+      "-ojson",
+      "-I0",
+      "."
+    ],
+    "input": "!!str\n",
+    "exitCode": 0,
+    "stdout": "\"\"\n",
+    "stderr": ""
+  },
+  {
+    "args": [
+      "-P",
+      "--unwrapScalar=false",
+      "."
+    ],
+    "input": "!!str\n",
+    "exitCode": 0,
+    "stdout": "\"\"\n",
+    "stderr": ""
+  },
+  {
+    "args": [
+      "--unwrapScalar=false",
+      "... style = \"\""
+    ],
+    "input": "!!str\n",
+    "exitCode": 0,
+    "stdout": "\"\"\n",
+    "stderr": ""
+  },
+  {
+    "args": [
+      "."
+    ],
+    "input": "!!str \"\"\n",
+    "exitCode": 0,
+    "stdout": "\n",
+    "stderr": ""
+  },
+  {
+    "args": [
+      "--unwrapScalar=false",
+      "."
+    ],
+    "input": "!!str \"\"\n",
+    "exitCode": 0,
+    "stdout": "!!str \"\"\n",
+    "stderr": ""
+  },
+  {
+    "args": [
+      "-ojson",
+      "-I0",
+      "."
+    ],
+    "input": "!!str \"\"\n",
+    "exitCode": 0,
+    "stdout": "\"\"\n",
+    "stderr": ""
+  },
+  {
+    "args": [
+      "-P",
+      "--unwrapScalar=false",
+      "."
+    ],
+    "input": "!!str \"\"\n",
+    "exitCode": 0,
+    "stdout": "\"\"\n",
+    "stderr": ""
+  },
+  {
+    "args": [
+      "--unwrapScalar=false",
+      "... style = \"\""
+    ],
+    "input": "!!str \"\"\n",
+    "exitCode": 0,
+    "stdout": "\"\"\n",
+    "stderr": ""
+  },
+  {
+    "args": [
+      "."
+    ],
+    "input": "!!str ''\n",
+    "exitCode": 0,
+    "stdout": "\n",
+    "stderr": ""
+  },
+  {
+    "args": [
+      "--unwrapScalar=false",
+      "."
+    ],
+    "input": "!!str ''\n",
+    "exitCode": 0,
+    "stdout": "!!str ''\n",
+    "stderr": ""
+  },
+  {
+    "args": [
+      "-ojson",
+      "-I0",
+      "."
+    ],
+    "input": "!!str ''\n",
+    "exitCode": 0,
+    "stdout": "\"\"\n",
+    "stderr": ""
+  },
+  {
+    "args": [
+      "-P",
+      "--unwrapScalar=false",
+      "."
+    ],
+    "input": "!!str ''\n",
+    "exitCode": 0,
+    "stdout": "\"\"\n",
+    "stderr": ""
+  },
+  {
+    "args": [
+      "--unwrapScalar=false",
+      "... style = \"\""
+    ],
+    "input": "!!str ''\n",
+    "exitCode": 0,
+    "stdout": "\"\"\n",
+    "stderr": ""
+  },
+  {
+    "args": [
+      "."
+    ],
+    "input": "a: !!str\n",
+    "exitCode": 0,
+    "stdout": "a: !!str\n",
+    "stderr": ""
+  },
+  {
+    "args": [
+      "--unwrapScalar=false",
+      "."
+    ],
+    "input": "a: !!str\n",
+    "exitCode": 0,
+    "stdout": "a: !!str\n",
+    "stderr": ""
+  },
+  {
+    "args": [
+      "-ojson",
+      "-I0",
+      "."
+    ],
+    "input": "a: !!str\n",
+    "exitCode": 0,
+    "stdout": "{\"a\":\"\"}\n",
+    "stderr": ""
+  },
+  {
+    "args": [
+      "-P",
+      "--unwrapScalar=false",
+      "."
+    ],
+    "input": "a: !!str\n",
+    "exitCode": 0,
+    "stdout": "a: \"\"\n",
+    "stderr": ""
+  },
+  {
+    "args": [
+      "--unwrapScalar=false",
+      "... style = \"\""
+    ],
+    "input": "a: !!str\n",
+    "exitCode": 0,
+    "stdout": "a: \"\"\n",
+    "stderr": ""
+  },
+  {
+    "args": [
+      "."
+    ],
+    "input": "a: &s !!str\nb: *s\n",
+    "exitCode": 0,
+    "stdout": "a: &s !!str\nb: *s\n",
+    "stderr": ""
+  },
+  {
+    "args": [
+      "--unwrapScalar=false",
+      "."
+    ],
+    "input": "a: &s !!str\nb: *s\n",
+    "exitCode": 0,
+    "stdout": "a: &s !!str\nb: *s\n",
+    "stderr": ""
+  },
+  {
+    "args": [
+      "-ojson",
+      "-I0",
+      "."
+    ],
+    "input": "a: &s !!str\nb: *s\n",
+    "exitCode": 0,
+    "stdout": "{\"a\":\"\",\"b\":\"\"}\n",
+    "stderr": ""
+  },
+  {
+    "args": [
+      "-P",
+      "--unwrapScalar=false",
+      "."
+    ],
+    "input": "a: &s !!str\nb: *s\n",
+    "exitCode": 0,
+    "stdout": "a: &s \"\"\nb: *s\n",
+    "stderr": ""
+  },
+  {
+    "args": [
+      "--unwrapScalar=false",
+      "... style = \"\""
+    ],
+    "input": "a: &s !!str\nb: *s\n",
+    "exitCode": 0,
+    "stdout": "a: &s \"\"\nb: *s\n",
+    "stderr": ""
+  },
+  {
+    "args": [
+      "."
+    ],
+    "input": "a: [!!str , !!str '']\n",
+    "exitCode": 0,
+    "stdout": "a: [!!str '', !!str '']\n",
+    "stderr": ""
+  },
+  {
+    "args": [
+      "--unwrapScalar=false",
+      "."
+    ],
+    "input": "a: [!!str , !!str '']\n",
+    "exitCode": 0,
+    "stdout": "a: [!!str '', !!str '']\n",
+    "stderr": ""
+  },
+  {
+    "args": [
+      "-ojson",
+      "-I0",
+      "."
+    ],
+    "input": "a: [!!str , !!str '']\n",
+    "exitCode": 0,
+    "stdout": "{\"a\":[\"\",\"\"]}\n",
+    "stderr": ""
+  },
+  {
+    "args": [
+      "-P",
+      "--unwrapScalar=false",
+      "."
+    ],
+    "input": "a: [!!str , !!str '']\n",
+    "exitCode": 0,
+    "stdout": "a:\n  - \"\"\n  - \"\"\n",
+    "stderr": ""
+  },
+  {
+    "args": [
+      "--unwrapScalar=false",
+      "... style = \"\""
+    ],
+    "input": "a: [!!str , !!str '']\n",
+    "exitCode": 0,
+    "stdout": "a:\n  - \"\"\n  - \"\"\n",
+    "stderr": ""
+  },
+  {
+    "args": [
+      "."
+    ],
+    "input": "{a: !!str , b: \"\"}\n",
+    "exitCode": 0,
+    "stdout": "{a: !!str '', b: \"\"}\n",
+    "stderr": ""
+  },
+  {
+    "args": [
+      "--unwrapScalar=false",
+      "."
+    ],
+    "input": "{a: !!str , b: \"\"}\n",
+    "exitCode": 0,
+    "stdout": "{a: !!str '', b: \"\"}\n",
+    "stderr": ""
+  },
+  {
+    "args": [
+      "-ojson",
+      "-I0",
+      "."
+    ],
+    "input": "{a: !!str , b: \"\"}\n",
+    "exitCode": 0,
+    "stdout": "{\"a\":\"\",\"b\":\"\"}\n",
+    "stderr": ""
+  },
+  {
+    "args": [
+      "-P",
+      "--unwrapScalar=false",
+      "."
+    ],
+    "input": "{a: !!str , b: \"\"}\n",
+    "exitCode": 0,
+    "stdout": "a: \"\"\nb: \"\"\n",
+    "stderr": ""
+  },
+  {
+    "args": [
+      "--unwrapScalar=false",
+      "... style = \"\""
+    ],
+    "input": "{a: !!str , b: \"\"}\n",
+    "exitCode": 0,
+    "stdout": "a: \"\"\nb: \"\"\n",
+    "stderr": ""
+  },
+  {
+    "args": [
+      "."
+    ],
+    "input": "!<tag:yaml.org,2002:str>\n",
+    "exitCode": 0,
+    "stdout": "\n",
+    "stderr": ""
+  },
+  {
+    "args": [
+      "--unwrapScalar=false",
+      "."
+    ],
+    "input": "!<tag:yaml.org,2002:str>\n",
+    "exitCode": 0,
+    "stdout": "!!str\n",
+    "stderr": ""
+  },
+  {
+    "args": [
+      "-ojson",
+      "-I0",
+      "."
+    ],
+    "input": "!<tag:yaml.org,2002:str>\n",
+    "exitCode": 0,
+    "stdout": "\"\"\n",
+    "stderr": ""
+  },
+  {
+    "args": [
+      "-P",
+      "--unwrapScalar=false",
+      "."
+    ],
+    "input": "!<tag:yaml.org,2002:str>\n",
+    "exitCode": 0,
+    "stdout": "\"\"\n",
+    "stderr": ""
+  },
+  {
+    "args": [
+      "--unwrapScalar=false",
+      "... style = \"\""
+    ],
+    "input": "!<tag:yaml.org,2002:str>\n",
+    "exitCode": 0,
+    "stdout": "\"\"\n",
+    "stderr": ""
+  },
+  {
+    "args": [
+      "--unwrapScalar=false",
+      ".a = \"\""
+    ],
+    "input": "a: !!str\n",
+    "exitCode": 0,
+    "stdout": "a: !!str\n",
+    "stderr": ""
+  },
+  {
+    "args": [
+      "--unwrapScalar=false",
+      ".a += \"\""
+    ],
+    "input": "a: !!str\n",
+    "exitCode": 0,
+    "stdout": "a: !!str\n",
+    "stderr": ""
+  },
+  {
+    "args": [
+      "--unwrapScalar=false",
+      ".a *= 2"
+    ],
+    "input": "a: !!str\n",
+    "exitCode": 0,
+    "stdout": "a: !!str\n",
+    "stderr": ""
+  },
+  {
+    "args": [
+      "--unwrapScalar=false",
+      ".a | tag"
+    ],
+    "input": "a: !!str\n",
+    "exitCode": 0,
+    "stdout": "'!!str'\n",
+    "stderr": ""
+  },
+  {
+    "args": [
+      "--unwrapScalar=false",
+      "[.a]"
+    ],
+    "input": "a: !!str\n",
+    "exitCode": 0,
+    "stdout": "- !!str\n",
+    "stderr": ""
+  }
+]

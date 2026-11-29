@@ -16,11 +16,17 @@ pub(super) fn keeps_root(filter: &str) -> bool {
     }
 }
 
-pub(super) fn collect(meta: &YqDocMeta, original: &JVal, value: &JVal) -> BTreeMap<String, String> {
+pub(super) fn collect(
+    meta: &YqDocMeta,
+    original: &JVal,
+    value: &JVal,
+    style: Option<&super::yq_style::Style>,
+) -> BTreeMap<String, String> {
     fn visit(
         meta: &YqDocMeta,
         original: &JVal,
         value: &JVal,
+        style: Option<&super::yq_style::Style>,
         path: &str,
         emitted: &mut BTreeSet<String>,
         references: &mut BTreeMap<String, String>,
@@ -32,7 +38,7 @@ pub(super) fn collect(meta: &YqDocMeta, original: &JVal, value: &JVal) -> BTreeM
             references.insert(path.into(), format!("*{name}"));
             return;
         }
-        if let Some(name) = meta.anchors.get(path) {
+        if let Some(name) = style.and_then(|style| style.anchor.as_ref()) {
             references.insert(path.into(), format!("&{name}"));
             emitted.insert(name.clone());
         }
@@ -44,6 +50,9 @@ pub(super) fn collect(meta: &YqDocMeta, original: &JVal, value: &JVal) -> BTreeM
                             meta,
                             original,
                             value,
+                            style
+                                .and_then(|style| style.children.get(key))
+                                .map(|style| &**style),
                             &format!("{path}.{key}"),
                             emitted,
                             references,
@@ -57,6 +66,9 @@ pub(super) fn collect(meta: &YqDocMeta, original: &JVal, value: &JVal) -> BTreeM
                         meta,
                         original,
                         value,
+                        style
+                            .and_then(|style| style.children.get(&index.to_string()))
+                            .map(|style| &**style),
                         &format!("{path}[{index}]"),
                         emitted,
                         references,
@@ -71,6 +83,7 @@ pub(super) fn collect(meta: &YqDocMeta, original: &JVal, value: &JVal) -> BTreeM
         meta,
         original,
         value,
+        style,
         "",
         &mut BTreeSet::new(),
         &mut references,

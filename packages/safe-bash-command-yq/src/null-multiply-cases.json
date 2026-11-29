@@ -1,0 +1,629 @@
+[
+  {
+    "input": "",
+    "args": [
+      "-n",
+      "--",
+      "null * null"
+    ],
+    "exitCode": 0,
+    "stdout": "null\n",
+    "stderr": ""
+  },
+  {
+    "input": "",
+    "args": [
+      "-n",
+      "--",
+      "null * null"
+    ],
+    "exitCode": 0,
+    "stdout": "null\n",
+    "stderr": ""
+  },
+  {
+    "input": "",
+    "args": [
+      "-n",
+      "--",
+      "false * null"
+    ],
+    "exitCode": 0,
+    "stdout": "false\n",
+    "stderr": ""
+  },
+  {
+    "input": "",
+    "args": [
+      "-n",
+      "--",
+      "null * false"
+    ],
+    "exitCode": 1,
+    "stdout": "",
+    "stderr": "Error: cannot multiply !!null with !!bool\n"
+  },
+  {
+    "input": "",
+    "args": [
+      "-n",
+      "--",
+      "2 * null"
+    ],
+    "exitCode": 0,
+    "stdout": "2\n",
+    "stderr": ""
+  },
+  {
+    "input": "",
+    "args": [
+      "-n",
+      "--",
+      "null * 2"
+    ],
+    "exitCode": 1,
+    "stdout": "",
+    "stderr": "Error: cannot multiply !!null with !!int\n"
+  },
+  {
+    "input": "",
+    "args": [
+      "-n",
+      "--",
+      "1.20 * null"
+    ],
+    "exitCode": 0,
+    "stdout": "1.20\n",
+    "stderr": ""
+  },
+  {
+    "input": "",
+    "args": [
+      "-n",
+      "--",
+      "null * 1.20"
+    ],
+    "exitCode": 1,
+    "stdout": "",
+    "stderr": "Error: cannot multiply !!null with !!float\n"
+  },
+  {
+    "input": "",
+    "args": [
+      "-n",
+      "--",
+      "0xFF * null"
+    ],
+    "exitCode": 0,
+    "stdout": "0xFF\n",
+    "stderr": ""
+  },
+  {
+    "input": "",
+    "args": [
+      "-n",
+      "--",
+      "null * 0xFF"
+    ],
+    "exitCode": 1,
+    "stdout": "",
+    "stderr": "Error: cannot multiply !!null with !!int\n"
+  },
+  {
+    "input": "",
+    "args": [
+      "-n",
+      "--",
+      "\"ab\" * null"
+    ],
+    "exitCode": 0,
+    "stdout": "ab\n",
+    "stderr": ""
+  },
+  {
+    "input": "",
+    "args": [
+      "-n",
+      "--",
+      "null * \"ab\""
+    ],
+    "exitCode": 1,
+    "stdout": "",
+    "stderr": "Error: cannot multiply !!null with !!str\n"
+  },
+  {
+    "input": "",
+    "args": [
+      "-n",
+      "--",
+      "[1,2] * null"
+    ],
+    "exitCode": 0,
+    "stdout": "- 1\n- 2\n",
+    "stderr": ""
+  },
+  {
+    "input": "",
+    "args": [
+      "-n",
+      "--",
+      "null * [1,2]"
+    ],
+    "exitCode": 0,
+    "stdout": "- 1\n- 2\n",
+    "stderr": ""
+  },
+  {
+    "input": "",
+    "args": [
+      "-n",
+      "--",
+      "{\"a\":2} * null"
+    ],
+    "exitCode": 0,
+    "stdout": "a: 2\n",
+    "stderr": ""
+  },
+  {
+    "input": "",
+    "args": [
+      "-n",
+      "--",
+      "null * {\"a\":2}"
+    ],
+    "exitCode": 0,
+    "stdout": "a: 2\n",
+    "stderr": ""
+  },
+  {
+    "input": "a: \"ab\"\nb: null\n",
+    "args": [
+      "--unwrapScalar=false",
+      "--",
+      ".a * .b"
+    ],
+    "exitCode": 0,
+    "stdout": "\"ab\"\n",
+    "stderr": ""
+  },
+  {
+    "input": "a: \"ab\"\nb: null\n",
+    "args": [
+      "--unwrapScalar=false",
+      "--",
+      ".b * .a"
+    ],
+    "exitCode": 1,
+    "stdout": "",
+    "stderr": "Error: cannot multiply !!null with !!str\n"
+  },
+  {
+    "input": "a: \"ab\"\nb: null\n",
+    "args": [
+      "--unwrapScalar=false",
+      "--",
+      ".a *= .b"
+    ],
+    "exitCode": 0,
+    "stdout": "a: \"ab\"\nb: null\n",
+    "stderr": ""
+  },
+  {
+    "input": "a: !!float 1.0\nb: null\n",
+    "args": [
+      "--unwrapScalar=false",
+      "--",
+      ".a * .b"
+    ],
+    "exitCode": 0,
+    "stdout": "!!float 1.0\n",
+    "stderr": ""
+  },
+  {
+    "input": "a: !!float 1.0\nb: null\n",
+    "args": [
+      "--unwrapScalar=false",
+      "--",
+      ".b * .a"
+    ],
+    "exitCode": 1,
+    "stdout": "",
+    "stderr": "Error: cannot multiply !!null with !!float\n"
+  },
+  {
+    "input": "a: !!float 1.0\nb: null\n",
+    "args": [
+      "--unwrapScalar=false",
+      "--",
+      ".a *= .b"
+    ],
+    "exitCode": 0,
+    "stdout": "a: !!float 1.0\nb: null\n",
+    "stderr": ""
+  },
+  {
+    "input": "a: [1, 2]\nb: null\n",
+    "args": [
+      "--unwrapScalar=false",
+      "--",
+      ".a * .b"
+    ],
+    "exitCode": 0,
+    "stdout": "[1, 2]\n",
+    "stderr": ""
+  },
+  {
+    "input": "a: [1, 2]\nb: null\n",
+    "args": [
+      "--unwrapScalar=false",
+      "--",
+      ".b * .a"
+    ],
+    "exitCode": 0,
+    "stdout": "[1, 2]\n",
+    "stderr": ""
+  },
+  {
+    "input": "a: [1, 2]\nb: null\n",
+    "args": [
+      "--unwrapScalar=false",
+      "--",
+      ".a *= .b"
+    ],
+    "exitCode": 0,
+    "stdout": "a: [1, 2]\nb: null\n",
+    "stderr": ""
+  },
+  {
+    "input": "a: null\nb: {x: 2}\n",
+    "args": [
+      "--unwrapScalar=false",
+      "--",
+      ".a * .b"
+    ],
+    "exitCode": 0,
+    "stdout": "x: 2\n",
+    "stderr": ""
+  },
+  {
+    "input": "a: null\nb: {x: 2}\n",
+    "args": [
+      "--unwrapScalar=false",
+      "--",
+      ".b * .a"
+    ],
+    "exitCode": 0,
+    "stdout": "{x: 2}\n",
+    "stderr": ""
+  },
+  {
+    "input": "a: null\nb: {x: 2}\n",
+    "args": [
+      "--unwrapScalar=false",
+      "--",
+      ".a *= .b"
+    ],
+    "exitCode": 0,
+    "stdout": "a:\n  x: 2\nb: {x: 2}\n",
+    "stderr": ""
+  },
+  {
+    "input": "a: ~\nb: null\n",
+    "args": [
+      "--unwrapScalar=false",
+      "--",
+      ".a * .b"
+    ],
+    "exitCode": 0,
+    "stdout": "~\n",
+    "stderr": ""
+  },
+  {
+    "input": "a: ~\nb: null\n",
+    "args": [
+      "--unwrapScalar=false",
+      "--",
+      ".b * .a"
+    ],
+    "exitCode": 0,
+    "stdout": "null\n",
+    "stderr": ""
+  },
+  {
+    "input": "a: ~\nb: null\n",
+    "args": [
+      "--unwrapScalar=false",
+      "--",
+      ".a *= .b"
+    ],
+    "exitCode": 0,
+    "stdout": "a: ~\nb: null\n",
+    "stderr": ""
+  },
+  {
+    "input": "a: null\nb: ~\n",
+    "args": [
+      "--unwrapScalar=false",
+      "--",
+      ".a * .b"
+    ],
+    "exitCode": 0,
+    "stdout": "null\n",
+    "stderr": ""
+  },
+  {
+    "input": "a: null\nb: ~\n",
+    "args": [
+      "--unwrapScalar=false",
+      "--",
+      ".b * .a"
+    ],
+    "exitCode": 0,
+    "stdout": "~\n",
+    "stderr": ""
+  },
+  {
+    "input": "a: null\nb: ~\n",
+    "args": [
+      "--unwrapScalar=false",
+      "--",
+      ".a *= .b"
+    ],
+    "exitCode": 0,
+    "stdout": "a: null\nb: ~\n",
+    "stderr": ""
+  },
+  {
+    "args": [
+      "--unwrapScalar=false",
+      "--",
+      ".a * .b"
+    ],
+    "input": "a: null\nb: {x: {y: \"hi\"}, s: [1, {z: 2}]}\n",
+    "exitCode": 0,
+    "stdout": "x:\n  y: \"hi\"\ns: [1, {z: 2}]\n",
+    "stderr": ""
+  },
+  {
+    "args": [
+      "--unwrapScalar=false",
+      "--",
+      ".a *= .b"
+    ],
+    "input": "a: null\nb: {x: {y: \"hi\"}, s: [1, {z: 2}]}\n",
+    "exitCode": 0,
+    "stdout": "a:\n  x:\n    y: \"hi\"\n  s: [1, {z: 2}]\nb: {x: {y: \"hi\"}, s: [1, {z: 2}]}\n",
+    "stderr": ""
+  },
+  {
+    "args": [
+      "--unwrapScalar=false",
+      "--",
+      "(.a * .b), .b"
+    ],
+    "input": "a: null\nb: {x: {y: \"hi\"}, s: [1, {z: 2}]}\n",
+    "exitCode": 0,
+    "stdout": "x:\n  y: \"hi\"\ns: [1, {z: 2}]\n{x: {y: \"hi\"}, s: [1, {z: 2}]}\n",
+    "stderr": ""
+  },
+  {
+    "args": [
+      "--unwrapScalar=false",
+      "--",
+      ".a * .b"
+    ],
+    "input": "a: null\nb: &m {x: 2}\n",
+    "exitCode": 0,
+    "stdout": "&m\nx: 2\n",
+    "stderr": ""
+  },
+  {
+    "args": [
+      "--unwrapScalar=false",
+      "--",
+      ".a *= .b"
+    ],
+    "input": "a: null\nb: &m {x: 2}\n",
+    "exitCode": 0,
+    "stdout": "a: &m\n  x: 2\nb: &m {x: 2}\n",
+    "stderr": ""
+  },
+  {
+    "args": [
+      "--unwrapScalar=false",
+      "--",
+      "(.a * .b), .b"
+    ],
+    "input": "a: null\nb: &m {x: 2}\n",
+    "exitCode": 0,
+    "stdout": "&m\nx: 2\n&m {x: 2}\n",
+    "stderr": ""
+  },
+  {
+    "args": [
+      "--unwrapScalar=false",
+      "--",
+      ".a * .b"
+    ],
+    "input": "a: null\nb: {x: null, y: ~}\n",
+    "exitCode": 0,
+    "stdout": "x: null\ny: ~\n",
+    "stderr": ""
+  },
+  {
+    "args": [
+      "--unwrapScalar=false",
+      "--",
+      ".a *= .b"
+    ],
+    "input": "a: null\nb: {x: null, y: ~}\n",
+    "exitCode": 0,
+    "stdout": "a:\n  x: null\n  y: ~\nb: {x: null, y: ~}\n",
+    "stderr": ""
+  },
+  {
+    "args": [
+      "--unwrapScalar=false",
+      "--",
+      "(.a * .b), .b"
+    ],
+    "input": "a: null\nb: {x: null, y: ~}\n",
+    "exitCode": 0,
+    "stdout": "x: null\ny: ~\n{x: null, y: ~}\n",
+    "stderr": ""
+  },
+  {
+    "args": [
+      "--unwrapScalar=false",
+      "--",
+      ".a * .b"
+    ],
+    "input": "a: null\nb: [\"hi\", {a: 1}]\n",
+    "exitCode": 0,
+    "stdout": "[\"hi\", {a: 1}]\n",
+    "stderr": ""
+  },
+  {
+    "args": [
+      "--unwrapScalar=false",
+      "--",
+      ".a *= .b"
+    ],
+    "input": "a: null\nb: [\"hi\", {a: 1}]\n",
+    "exitCode": 0,
+    "stdout": "a: [\"hi\", {a: 1}]\nb: [\"hi\", {a: 1}]\n",
+    "stderr": ""
+  },
+  {
+    "args": [
+      "--unwrapScalar=false",
+      "--",
+      "(.a * .b), .b"
+    ],
+    "input": "a: null\nb: [\"hi\", {a: 1}]\n",
+    "exitCode": 0,
+    "stdout": "[\"hi\", {a: 1}]\n[\"hi\", {a: 1}]\n",
+    "stderr": ""
+  },
+  {
+    "args": [
+      "--unwrapScalar=false",
+      "--",
+      ".a * .b"
+    ],
+    "input": "a: &t null\nb: &m {x: 2}\n",
+    "exitCode": 0,
+    "stdout": "&m\nx: 2\n",
+    "stderr": ""
+  },
+  {
+    "args": [
+      "--unwrapScalar=false",
+      "--",
+      ".a *= .b"
+    ],
+    "input": "a: &t null\nb: &m {x: 2}\n",
+    "exitCode": 0,
+    "stdout": "a: &m\n  x: 2\nb: &m {x: 2}\n",
+    "stderr": ""
+  },
+  {
+    "args": [
+      "--unwrapScalar=false",
+      "--",
+      ".a * .b"
+    ],
+    "input": "a: &t [1, 2]\nb: null\n",
+    "exitCode": 0,
+    "stdout": "&t [1, 2]\n",
+    "stderr": ""
+  },
+  {
+    "args": [
+      "--unwrapScalar=false",
+      "--",
+      ".a *= .b"
+    ],
+    "input": "a: &t [1, 2]\nb: null\n",
+    "exitCode": 0,
+    "stdout": "a: &t [1, 2]\nb: null\n",
+    "stderr": ""
+  },
+  {
+    "args": [
+      "--unwrapScalar=false",
+      "--",
+      ".a * .b"
+    ],
+    "input": "a: &t null\nb: {x: 2}\n",
+    "exitCode": 0,
+    "stdout": "x: 2\n",
+    "stderr": ""
+  },
+  {
+    "args": [
+      "--unwrapScalar=false",
+      "--",
+      ".a *= .b"
+    ],
+    "input": "a: &t null\nb: {x: 2}\n",
+    "exitCode": 0,
+    "stdout": "a:\n  x: 2\nb: {x: 2}\n",
+    "stderr": ""
+  },
+  {
+    "args": [
+      "--unwrapScalar=false",
+      "--",
+      ".a *= .b"
+    ],
+    "input": "\"a\": null\nb: &m {x: 2}\n",
+    "exitCode": 0,
+    "stdout": "\"a\": &m\n  x: 2\nb: &m {x: 2}\n",
+    "stderr": ""
+  },
+  {
+    "args": [
+      "--unwrapScalar=false",
+      "--",
+      ".a *= .b"
+    ],
+    "input": "a: null\n\"b\": &m {x: 2}\n",
+    "exitCode": 0,
+    "stdout": "a: &m\n  x: 2\n\"b\": &m {x: 2}\n",
+    "stderr": ""
+  },
+  {
+    "args": [
+      "--unwrapScalar=false",
+      "--",
+      ".a *= .b"
+    ],
+    "input": "'a': null\n\"b\": {x: 2}\n",
+    "exitCode": 0,
+    "stdout": "'a':\n  x: 2\n\"b\": {x: 2}\n",
+    "stderr": ""
+  },
+  {
+    "args": [
+      "--unwrapScalar=false",
+      "--",
+      ".a * .b"
+    ],
+    "input": "a: !!float \"1.20\"\nb: null\n",
+    "exitCode": 0,
+    "stdout": "!!float \"1.20\"\n",
+    "stderr": ""
+  },
+  {
+    "args": [
+      "--unwrapScalar=false",
+      "--",
+      ".a *= .b"
+    ],
+    "input": "a: !!float \"1.20\"\nb: null\n",
+    "exitCode": 0,
+    "stdout": "a: !!float \"1.20\"\nb: null\n",
+    "stderr": ""
+  }
+]

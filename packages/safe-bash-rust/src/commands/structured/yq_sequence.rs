@@ -58,7 +58,12 @@ impl Candidate {
         Ok(selected)
     }
 
-    fn assign(&self, path: &[JVal], replacement: &Self) -> Result<Self, JqFault> {
+    fn assign(
+        &self,
+        path: &[JVal],
+        replacement: &Self,
+        keep_target_style: bool,
+    ) -> Result<Self, JqFault> {
         if path.len() > 256 {
             return Err(JqFault::Limit("maxDepth"));
         }
@@ -74,12 +79,13 @@ impl Candidate {
                     style.as_deref(),
                     replacement.style.as_deref(),
                     &replacement.value,
+                    keep_target_style,
                 ),
                 ..self.clone()
             });
         };
         let selected = self.at_path(std::slice::from_ref(key))?;
-        let assigned = selected.assign(tail, replacement)?;
+        let assigned = selected.assign(tail, replacement, keep_target_style)?;
         let mut value = (*self.value).clone();
         super::set_jq_jval_path(
             &mut value,
@@ -303,6 +309,18 @@ pub(super) fn arithmetic(
 ) -> Result<JVal, JqFault> {
     if op == "-" && matches!(left, JVal::Null) {
         return Ok(right.clone());
+    }
+    if op == "*" {
+        if matches!(right, JVal::Null) {
+            return Ok(left.clone());
+        }
+        if matches!(left, JVal::Null) {
+            return if matches!(right, JVal::Array(_) | JVal::Object(_)) {
+                Ok(right.clone())
+            } else {
+                Err(format!("cannot multiply !!null with {}", super::yq_tag(right)).into())
+            };
+        }
     }
     if op == "*"
         && let (JVal::Str(_), count @ JVal::Number(n, text))
@@ -824,16 +842,25 @@ fn evaluate(
                                 arithmetic(&old.value, &rhs.value, &op[..1], vars.max_value_bytes)?;
                             let source = if matches!(op, "+=" | "-=")
                                 && matches!(&*old.value, JVal::Null)
-                                || op == "*=" && matches!(&*rhs.value, JVal::Str(_))
+                                || op == "*="
+                                    && (matches!(&*rhs.value, JVal::Str(_))
+                                        || matches!(&*old.value, JVal::Null)
+                                            && matches!(
+                                                &*rhs.value,
+                                                JVal::Array(_) | JVal::Object(_)
+                                            ))
                             {
                                 rhs
                             } else {
                                 &old
                             };
-                            let style = source
-                                .style
-                                .as_ref()
-                                .and_then(|style| style.updated(&source.value, &value));
+                            let style = source.style.as_ref().and_then(|style| {
+                                if op == "*=" && matches!(&*old.value, JVal::Null) {
+                                    style.merged_into_null(&value)
+                                } else {
+                                    style.updated(&source.value, &value)
+                                }
+                            });
                             Candidate {
                                 value: Rc::new(value),
                                 style,
@@ -844,7 +871,7 @@ fn evaluate(
                     } else {
                         old
                     };
-                    updated = updated.assign(path, &replacement)?;
+                    updated = updated.assign(path, &replacement, matches!(op, "=" | "|="))?;
                     let mut remaining = vars.max_value_bytes;
                     charge(&updated.value, &mut remaining)?;
                     if updated
@@ -1071,16 +1098,22 @@ fn evaluate(
                         None
                     } else {
                         let source = if matches!(op, "+" | "-") && matches!(l, JVal::Null)
-                            || op == "*" && matches!(r, JVal::Str(_))
+                            || op == "*"
+                                && (matches!(r, JVal::Str(_))
+                                    || matches!(l, JVal::Null)
+                                        && matches!(r, JVal::Array(_) | JVal::Object(_)))
                         {
                             second
                         } else {
                             first
                         };
-                        source
-                            .style
-                            .as_ref()
-                            .and_then(|style| style.updated(&source.value, &value))
+                        source.style.as_ref().and_then(|style| {
+                            if op == "*" && matches!(l, JVal::Null) {
+                                style.merged_into_null(&value)
+                            } else {
+                                style.updated(&source.value, &value)
+                            }
+                        })
                     };
                     if emit(Candidate {
                         value: Rc::new(value),

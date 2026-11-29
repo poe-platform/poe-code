@@ -478,7 +478,7 @@ export class Evaluator {
     }
     if (yaml.isMap(right)) {
       const output = await cloneNode(yaml.isMap(left) ? left : right, yaml, this.work) as YAMLMap;
-      if (!yaml.isMap(left)) output.items = [];
+      if (!yaml.isMap(left)) {output.items = []; output.flow = false;}
       for (const pair of right.items) {
         { const t = this.work.tick(); if (t) await t; }
         const key = yaml.isScalar(pair.key) ? String(pair.key.value) : "";
@@ -488,7 +488,10 @@ export class Evaluator {
           if (yaml.isScalar(item.key) && String(item.key.value) === key) { existing = item; break; }
         }
         if (existing) existing.value = await this.merge(existing.value as Node, pair.value as Node, flags, depth + 1);
-        else if (!flags.includes("?")) output.items.push(new yaml.Pair(await cloneNode(pair.key as Node, yaml, this.work), await cloneNode(pair.value as Node, yaml, this.work)));
+        else if (!flags.includes("?")) output.items.push(new yaml.Pair(await cloneNode(pair.key as Node, yaml, this.work),
+          !yaml.isMap(left) && yaml.isMap(pair.value)
+            ? await this.merge(left, pair.value, flags, depth + 1)
+            : await cloneNode(pair.value as Node, yaml, this.work)));
       }
       return output;
     }
@@ -512,6 +515,8 @@ export class Evaluator {
     const yaml = this.yaml;
     if ((operator === "+" || operator === "-") && nodeTag(left, yaml) === "!!null") return cloneNode(right, yaml, this.work);
     if (operator.startsWith("*")) {
+      if (nodeTag(right, yaml) === "!!null") return cloneNode(left, yaml, this.work);
+      if (nodeTag(left, yaml) === "!!null" && !yaml.isCollection(right)) throw new MikeError(`cannot multiply !!null with ${nodeTag(right, yaml)}`);
       if (yaml.isMap(left) && yaml.isMap(right) || yaml.isSeq(left) && yaml.isSeq(right) || nodeTag(left, yaml) === "!!null" && yaml.isCollection(right)) {
         return this.merge(left, right, operator.slice(1));
       }
@@ -845,6 +850,7 @@ export class Evaluator {
             } else {
               const updated = operator.length === 2 && operator !== "|=" && operator !== "=c" ? await this.binary(operator[0]!, target.node, candidate.node) : candidate.node;
               await replace(target, updated, yaml, this.work, operator === "=c");
+              if (["+=", "-=", "*="].includes(operator) && "anchor" in updated && "anchor" in target.node) target.node.anchor = updated.anchor;
               if (operator === "=c") target.node.tag = `tag:yaml.org,2002:${nodeTag(target.node, yaml).slice(2)}`;
             }
           }

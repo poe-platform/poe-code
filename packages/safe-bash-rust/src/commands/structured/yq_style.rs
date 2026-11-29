@@ -34,18 +34,20 @@ impl Style {
         target: Option<&Self>,
         source: Option<&Self>,
         value: &JVal,
+        keep_target_style: bool,
     ) -> Option<Rc<Self>> {
+        let presentation = if keep_target_style { target } else { source };
         Self::new(
-            target
+            presentation
                 .and_then(|style| style.quote.get())
                 .or_else(|| source.and_then(|style| style.quote.get())),
             target.and_then(|style| style.key_quote.get()),
-            target.and_then(|style| style.alias.clone()),
-            target.and_then(|style| style.anchor.clone()),
-            target.is_some_and(|style| style.flow.get())
+            presentation.and_then(|style| style.alias.clone()),
+            presentation.and_then(|style| style.anchor.clone()),
+            presentation.is_some_and(|style| style.flow.get())
                 || source.is_some_and(|style| style.flow.get()),
             source.map_or_else(BTreeMap::new, |style| style.children.clone()),
-            target
+            presentation
                 .and_then(|style| style.float.clone())
                 .or_else(|| source.and_then(|style| style.float.clone()))
                 .filter(|_| super::yq_tag(value) == "!!float"),
@@ -115,6 +117,32 @@ impl Style {
                 .collect(),
             self.float.clone(),
             self.null_text.clone(),
+        )
+    }
+
+    // Merging a map into null creates block maps recursively, while sequences
+    // and their contents keep their original presentation.
+    pub fn merged_into_null(self: &Rc<Self>, value: &JVal) -> Option<Rc<Self>> {
+        let JVal::Object(items) = value else {
+            return Some(self.clone());
+        };
+        Self::new(
+            None,
+            self.key_quote.get(),
+            self.alias.clone(),
+            self.anchor.clone(),
+            false,
+            items
+                .iter()
+                .filter_map(|(key, value)| {
+                    self.children
+                        .get(key)?
+                        .merged_into_null(value)
+                        .map(|style| (key.clone(), style))
+                })
+                .collect(),
+            None,
+            None,
         )
     }
 

@@ -5806,7 +5806,7 @@ fn cmd_yq(
                     && !meta.anchors.is_empty()
                     && let Ok(original) = parse_single_json_strict(&docs[index])
                 {
-                    yq_references::collect(meta, &original, v)
+                    yq_references::collect(meta, &original, v, style_at(index))
                 } else {
                     BTreeMap::new()
                 };

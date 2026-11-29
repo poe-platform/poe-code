@@ -5450,7 +5450,6 @@ fn cmd_yq(
 
     let mut docs = Vec::new();
     let mut doc_metas = Vec::new();
-    let mut raw_sources = Vec::new();
     let mut front_matter_body: Option<String> = None;
 
     if null_input {
@@ -5469,7 +5468,6 @@ fn cmd_yq(
         } else {
             input_format.as_deref()
         };
-        raw_sources.push(eff_in.clone());
         let parsed = match parse_yq_input_docs_with_meta(&eff_in, eff_fmt, None, 0, !xq_xml_mode) {
             Ok(docs) => docs,
             Err(e) => return err_out(&format!("Error: {e}\n"), 1),
@@ -5514,12 +5512,6 @@ fn cmd_yq(
                 docs.push(json);
                 doc_metas.push(meta);
             }
-            raw_sources.push(eff_in);
-        }
-    }
-    for src in &raw_sources {
-        if has_undefined_yaml_alias(src) {
-            return err_out("Error: unknown alias\n", 1);
         }
     }
 
@@ -6296,6 +6288,10 @@ fn parse_yq_input_docs_with_meta(
     let mut current_doc = String::new();
     let mut started = false;
     let finish = |doc: &mut String, docs: &mut Vec<_>| {
+        if config_mutations_rust::yaml::document::scan(&doc.encode_utf16().collect::<Vec<_>>())
+            .is_err_and(|error| error.reason == "while parsing node, found unknown anchor") {
+            return Err("unknown alias".to_owned());
+        }
         let mut meta = extract_yaml_doc_meta(doc, file_index, docs.len(), fname);
         let value = parse_nested_yaml(doc);
         if matches!(value, JVal::Number(_, _)) {
@@ -6309,6 +6305,7 @@ fn parse_yq_input_docs_with_meta(
         meta.value = Some(Rc::new(value));
         docs.push((encoded, meta));
         doc.clear();
+        Ok(())
     };
     for raw_line in input.split_inclusive('\n') {
         let line = raw_line.trim_end_matches(['\r', '\n']);
@@ -6318,7 +6315,7 @@ fn parse_yq_input_docs_with_meta(
         };
         let content = if let Some(rest) = marker_tail("---") {
             if started {
-                finish(&mut current_doc, &mut docs);
+                finish(&mut current_doc, &mut docs)?;
             }
             started = true;
             rest.trim_start()
@@ -6326,7 +6323,7 @@ fn parse_yq_input_docs_with_meta(
             let rest = rest.trim_start();
             rest.is_empty() || rest.starts_with('#')
         }) {
-            finish(&mut current_doc, &mut docs);
+            finish(&mut current_doc, &mut docs)?;
             started = false;
             continue;
         } else {
@@ -6340,7 +6337,7 @@ fn parse_yq_input_docs_with_meta(
         }
     }
     if started || docs.is_empty() {
-        finish(&mut current_doc, &mut docs);
+        finish(&mut current_doc, &mut docs)?;
     }
     Ok(docs)
 }
@@ -6903,31 +6900,6 @@ fn toml_table<'a>(
         table = entries;
     }
     Some(table)
-}
-
-fn has_undefined_yaml_alias(src: &str) -> bool {
-    let mut defined = Vec::new();
-    for line in src.lines() {
-        let trimmed = line.trim();
-        if trimmed.starts_with('#') {
-            continue;
-        }
-        if let Some((_, val_part)) = split_yaml_mapping_entry(trimmed) {
-            let vp = val_part.trim();
-            if let Some(rest) = vp.strip_prefix('&') {
-                let aname = rest.split_whitespace().next().unwrap_or("");
-                if !aname.is_empty() {
-                    defined.push(aname.to_string());
-                }
-            } else if let Some(alias) = vp.strip_prefix('*') {
-                let aname = alias.split_whitespace().next().unwrap_or("");
-                if !aname.is_empty() && !defined.iter().any(|d| d == aname) {
-                    return true;
-                }
-            }
-        }
-    }
-    false
 }
 
 fn insert_toml_dotted(target: &mut Vec<(String, JVal)>, path: &[&str], val: JVal) {

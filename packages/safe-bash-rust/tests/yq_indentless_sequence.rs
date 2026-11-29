@@ -38,6 +38,62 @@ fn yq_compact_nested_sequences_keep_types_and_scalar_text() {
 }
 
 #[test]
+fn yq_sequence_anchors_respect_document_scope() {
+    let (mut shell, _) = Shell::with_memory_fs();
+    let anchored = shell
+        .exec_with_options(
+            "yq -ojson -I0 .",
+            ExecOptions {
+                stdin: Some("a:\n  - &item\n    b:\n      c: 1\ncopy: *item\n".into()),
+                ..Default::default()
+            },
+        )
+        .unwrap();
+    assert_eq!(
+        (
+            anchored.exit_code,
+            anchored.stdout.as_str(),
+            anchored.stderr.as_str()
+        ),
+        (
+            0,
+            "{\"a\":[{\"b\":{\"c\":1}}],\"copy\":{\"b\":{\"c\":1}}}\n",
+            ""
+        )
+    );
+    for input in ["a:\n  - *missing\n", "a: &item 1\n---\na:\n  - *item\n"] {
+        let result = shell
+            .exec_with_options(
+                "yq .",
+                ExecOptions {
+                    stdin: Some(input.into()),
+                    ..Default::default()
+                },
+            )
+            .unwrap();
+        assert_eq!(result.exit_code, 1, "{result:?}");
+        assert!(result.stderr.contains("unknown alias"), "{result:?}");
+    }
+    let result = shell
+        .exec_with_options(
+            "yq -ojson -I0 .",
+            ExecOptions {
+                stdin: Some("a:\n  - &item 1\n  - *item\n---\na:\n  - &item 2\n  - *item\n".into()),
+                ..Default::default()
+            },
+        )
+        .unwrap();
+    assert_eq!(
+        (
+            result.exit_code,
+            result.stdout.as_str(),
+            result.stderr.as_str()
+        ),
+        (0, "{\"a\":[1,1]}\n{\"a\":[2,2]}\n", "")
+    );
+}
+
+#[test]
 fn yq_zero_and_one_indent_keep_minimum_yaml_layout() {
     let input = "a:\n  b:\n    - 1\n    - 2\n";
     let (mut shell, _) = Shell::with_memory_fs();

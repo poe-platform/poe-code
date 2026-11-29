@@ -81,6 +81,9 @@ export async function createOdfStyles(xml: ReturnType<typeof createOdfXml>, exte
       for (let i = 0; i < tokens.length; i++) {
         const t = tokens[i]!, c = t.text.toLowerCase();
         if (t.literal) { body += e("number:text", {}, xml.escape(t.text)); continue; }
+        const amPm = c === "a" ? ["am/pm", "a/p"].find(marker => [...marker].every((letter, offset) =>
+          tokens[i + offset]?.literal === false && tokens[i + offset]!.text.toLowerCase() === letter)) : undefined;
+        if (amPm) { body += e("number:am-pm"); i += amPm.length - 1; continue; }
         // parseFormatSections leaves only validated elapsed-time tags unquoted.
         if (c === "[") { elapsed = true; i++; }
         const token = tokens[i]!, field = token.text.toLowerCase();

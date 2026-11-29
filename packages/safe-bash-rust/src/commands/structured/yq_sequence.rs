@@ -171,6 +171,7 @@ impl Candidate {
                 None,
                 None,
                 false,
+                None,
             ),
             value: Rc::new(value),
             ..self.clone()
@@ -255,6 +256,7 @@ impl Candidate {
                 None,
                 None,
                 false,
+                None,
             )
         } else {
             self.style.clone()
@@ -358,6 +360,7 @@ fn arithmetic_style(
             None,
             None,
             false,
+            None,
         ));
     }
     let source = if matches!(op, "+" | "-") && matches!(&*left.value, JVal::Null)
@@ -902,7 +905,7 @@ fn evaluate(
                 missing: false,
                 scalar_text: None,
                 style: super::yq_style::Style::new(
-                    None, None, None, None, false, styles, None, None, false,
+                    None, None, None, None, false, styles, None, None, false, None,
                 ),
                 root: false,
                 origin: if together { 0 } else { group[0].origin },

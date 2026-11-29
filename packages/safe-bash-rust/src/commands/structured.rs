@@ -4903,7 +4903,7 @@ fn format_yq_single_val(
             } else {
                 jval_to_yaml(
                     v, 0, yaml_indent, None, &[], &BTreeMap::new(), "", style, false,
-                    compact_sequence,
+                    compact_sequence, 0,
                 )
             }
         }
@@ -5827,6 +5827,7 @@ fn cmd_yq(
                     style_at(index),
                     false,
                     compact_sequence,
+                    0,
                 ));
             }
         }
@@ -6575,6 +6576,66 @@ fn yq_yaml_string(value: &str, quote: Option<yq_style::Quote>, flow: bool) -> St
     }
 }
 
+fn yq_block_string(
+    value: &str,
+    block: char,
+    indent: usize,
+    step: usize,
+    parent_indent: usize,
+) -> Option<String> {
+    if value.is_empty()
+        || value
+            .chars()
+            .any(|c| c != '\n' && c != '\t' && yaml_needs_escape(c))
+    {
+        return None;
+    }
+    let body = value.trim_end_matches('\n');
+    let breaks = value.len() - body.len();
+    let chomp = if breaks == 0 {
+        "-"
+    } else if breaks > 1 || body.is_empty() {
+        "+"
+    } else {
+        ""
+    };
+    let indent = if indent == 0 { step } else { indent };
+    let explicit_indent = if value.trim_start_matches('\n').starts_with(' ') {
+        (indent - parent_indent).to_string()
+    } else {
+        String::new()
+    };
+    let mut out = format!("{block}{explicit_indent}{chomp}\n");
+    let pad = " ".repeat(indent);
+    if !body.is_empty() {
+        let mut lines = body.split('\n').peekable();
+        while let Some(line) = lines.next() {
+            if !line.is_empty() {
+                out.push_str(&pad);
+                out.push_str(line);
+            }
+            out.push('\n');
+            if block == '>'
+                && !line.is_empty()
+                && !line.starts_with([' ', '\t'])
+                && lines
+                    .clone()
+                    .find(|line| !line.is_empty())
+                    .is_some_and(|line| !line.starts_with([' ', '\t']))
+            {
+                out.push('\n');
+            }
+        }
+    }
+    out.push_str(&"\n".repeat(if body.is_empty() {
+        breaks
+    } else {
+        breaks.saturating_sub(1)
+    }));
+    out.pop();
+    Some(out)
+}
+
 #[allow(clippy::too_many_arguments)]
 fn jval_to_yaml(
     val: &JVal,
@@ -6587,6 +6648,7 @@ fn jval_to_yaml(
     style: Option<&yq_style::Style>,
     flow: bool,
     compact_sequence: bool,
+    parent_indent: usize,
 ) -> String {
     let flow = flow || style.is_some_and(|style| style.flow.get());
     if let Some(alias) = style.and_then(|style| style.alias.as_ref()) {
@@ -6599,7 +6661,7 @@ fn jval_to_yaml(
             "{tag} {}",
             jval_to_yaml(
                 val, indent, step, None, tag_path, references, path, style, flow,
-                compact_sequence,
+                compact_sequence, parent_indent,
             )
         );
     }
@@ -6646,8 +6708,12 @@ fn jval_to_yaml(
         JVal::Str(s) => {
             let tagged = style.is_some_and(|style| style.string_tagged.get());
             let quote = style.and_then(|style| style.quote.get());
-            let text = if tagged
+            let block = style.and_then(|style| style.block.get());
+            let text = if !flow && let Some(text) = block.and_then(|block| yq_block_string(s, block, indent, step, parent_indent)) {
+                text
+            } else if tagged
                 && quote.is_none()
+                && block.is_none()
                 && (s.is_empty()
                     || s.parse::<f64>().is_ok()
                     || matches!(s.as_str(), "true" | "false" | "null" | "~"))
@@ -6685,6 +6751,7 @@ fn jval_to_yaml(
                         child_style,
                         true,
                         compact_sequence,
+                        0,
                     )
                     .trim_end()
                     .to_string()
@@ -6712,6 +6779,7 @@ fn jval_to_yaml(
                         child_style,
                         true,
                         compact_sequence,
+                        0,
                     );
                     format!(
                         "{}: {}",
@@ -6736,6 +6804,7 @@ fn jval_to_yaml(
                 let child = jval_to_yaml(
                     item, indent + 2, step, tags, &child_tag_path,
                     references, &item_path, item_style, false, compact_sequence,
+                    indent,
                 );
                 // The dash occupies two columns; continuation keys keep that alignment.
                 if child == "\n" {
@@ -6770,6 +6839,7 @@ fn jval_to_yaml(
                     child_style,
                     false,
                     compact_sequence,
+                    indent,
                 );
                 if (matches!(v, JVal::Object(entries) if !entries.is_empty())
                     || matches!(v, JVal::Array(items) if !items.is_empty()))
@@ -7318,7 +7388,7 @@ fn parse_nested_yaml(input: &str) -> JVal {
                             .split_whitespace()
                             .last()
                             .and_then(yaml_block_scalar_header);
-                        if let Some((_, chomp)) = header
+                        if let Some((_, _, chomp)) = header
                             && !input.ends_with('\n')
                             && text.ends_with('\n')
                         {
@@ -7617,7 +7687,11 @@ fn parse_yaml_block(
     JVal::Object(map)
 }
 
-fn yaml_block_scalar_header(value: &str) -> Option<(Option<usize>, char)> {
+fn yaml_block_scalar_header(mut value: &str) -> Option<(char, Option<usize>, char)> {
+    while value.starts_with(['&', '!']) {
+        value = value.split_once(char::is_whitespace)?.1.trim_start();
+    }
+    let marker = value.chars().next()?;
     let rest = value.strip_prefix(['|', '>'])?;
     let (header, comment) = rest.split_once([' ', '\t']).unwrap_or((rest, ""));
     if !comment.trim().is_empty() && !comment.trim_start().starts_with('#') {
@@ -7632,7 +7706,7 @@ fn yaml_block_scalar_header(value: &str) -> Option<(Option<usize>, char)> {
             _ => return None,
         }
     }
-    Some((indent, chomp))
+    Some((marker, indent, chomp))
 }
 
 fn parse_yaml_key_value(
@@ -7644,7 +7718,7 @@ fn parse_yaml_key_value(
     anchors: &mut BTreeMap<String, JVal>,
 ) -> JVal {
     let val_s = strip_yaml_comment(val_s);
-    if let Some((indent, chomp)) = yaml_block_scalar_header(val_s) {
+    if let Some((marker, indent, chomp)) = yaml_block_scalar_header(val_s) {
         let mut base = indent.map(|indent| parent_indent + indent);
         let mut text = String::new();
         while let Some(&(indent, line)) = lines.get(*idx) {
@@ -7665,7 +7739,7 @@ fn parse_yaml_key_value(
             }
             *idx += 1;
         }
-        if val_s.starts_with('>') {
+        if marker == '>' {
             let body = text.trim_end_matches('\n');
             let mut lines = body.split('\n').peekable();
             let mut folded = String::with_capacity(text.len());
@@ -7699,7 +7773,20 @@ fn parse_yaml_key_value(
                 text.push('\n');
             }
         }
-        return JVal::Str(text);
+        let value = if val_s.starts_with(['&', '!'])
+            && let Some((properties, _)) = val_s.rsplit_once(char::is_whitespace)
+        {
+            parse_nested_yaml(&format!("{properties} {}", quote_yaml_string(&text)))
+        } else {
+            JVal::Str(text)
+        };
+        if let Some(anchor) = val_s.split_whitespace()
+            .take_while(|token| token.starts_with(['&', '!']))
+            .find_map(|token| token.strip_prefix('&'))
+        {
+            anchors.insert(anchor.to_string(), value.clone());
+        }
+        return value;
     }
     if val_s.is_empty()
         || matches!(

@@ -17,6 +17,7 @@ pub(super) struct ScalarStyle {
 
 pub(super) struct Style {
     pub quote: Cell<Option<Quote>>,
+    pub block: Cell<Option<char>>,
     pub key_quote: Cell<Option<Quote>>,
     pub alias: Option<String>,
     pub anchor: Option<String>,
@@ -41,7 +42,10 @@ impl Style {
         Self::new(
             presentation
                 .and_then(|style| style.quote.get())
-                .or_else(|| source.and_then(|style| style.quote.get())),
+                .or_else(|| {
+                    source.and_then(|style| style.quote.get())
+                        .filter(|_| presentation.is_none_or(|style| style.block.get().is_none()))
+                }),
             target.and_then(|style| style.key_quote.get()),
             presentation.and_then(|style| style.alias.clone()),
             presentation.and_then(|style| style.anchor.clone()),
@@ -65,6 +69,12 @@ impl Style {
             matches!(value, JVal::Str(_))
                 && (presentation.is_some_and(|style| style.string_tagged.get())
                     || source.is_some_and(|style| style.string_tagged.get())),
+            presentation
+                .and_then(|style| style.block.get())
+                .or_else(|| {
+                    source.and_then(|style| style.block.get())
+                        .filter(|_| presentation.is_none_or(|style| style.quote.get().is_none()))
+                }),
         )
     }
 
@@ -78,6 +88,7 @@ impl Style {
         float: Option<ScalarStyle>,
         null: Option<ScalarStyle>,
         string_tagged: bool,
+        block: Option<char>,
     ) -> Option<Rc<Self>> {
         if quote.is_none()
             && key_quote.is_none()
@@ -88,6 +99,7 @@ impl Style {
             && float.is_none()
             && null.is_none()
             && !string_tagged
+            && block.is_none()
         {
             return None;
         }
@@ -106,6 +118,7 @@ impl Style {
         let bytes = bytes.saturating_add(null.as_ref().map_or(0, |null| null.text.len()));
         Some(Rc::new(Self {
             quote: Cell::new(quote),
+            block: Cell::new(block),
             key_quote: Cell::new(key_quote),
             alias,
             anchor,
@@ -132,6 +145,7 @@ impl Style {
             self.float.clone(),
             self.null.clone(),
             self.string_tagged.get(),
+            self.block.get(),
         )
     }
 
@@ -159,6 +173,7 @@ impl Style {
             None,
             None,
             false,
+            None,
         )
     }
 
@@ -175,6 +190,7 @@ impl Style {
             return;
         }
         self.quote.set(None);
+        self.block.set(None);
         self.flow.set(false);
         self.string_tagged.set(false);
         if let Some(float) = &self.float {
@@ -281,6 +297,11 @@ impl Style {
                 None
             },
             self.string_tagged.get() && matches!(after, JVal::Str(_)),
+            if matches!(after, JVal::Str(_)) {
+                self.block.get()
+            } else {
+                None
+            },
         )
     }
 }
@@ -336,6 +357,7 @@ pub(super) fn parse(source: &str) -> Option<Rc<Style>> {
                             value.as_ref().and_then(|v| v.float.clone()),
                             value.as_ref().and_then(|v| v.null.clone()),
                             value.as_ref().is_some_and(|v| v.string_tagged.get()),
+                            value.as_ref().and_then(|v| v.block.get()),
                         )
                     } else {
                         value
@@ -365,6 +387,7 @@ pub(super) fn parse(source: &str) -> Option<Rc<Style>> {
                     target.and_then(|style| style.float.clone()),
                     target.and_then(|style| style.null.clone()),
                     target.is_some_and(|style| style.string_tagged.get()),
+                    target.and_then(|style| style.block.get()),
                 );
             }
             Kind::Scalar => {}
@@ -390,6 +413,7 @@ pub(super) fn parse(source: &str) -> Option<Rc<Style>> {
         let null = (node.kind == Kind::Scalar
             && (null_tag
                 || !node.quoted
+                    && node.block.is_none()
                     && node.tag.is_none()
                     && matches!(text.as_str(), "" | "~" | "null" | "Null" | "NULL")))
         .then_some(ScalarStyle {
@@ -410,6 +434,7 @@ pub(super) fn parse(source: &str) -> Option<Rc<Style>> {
                     .copied()
                     .eq("tag:yaml.org,2002:str".encode_utf16())
             }),
+            node.block,
         );
         if let Some(name) = anchor
             && let Some((owner, stored)) = anchors.get_mut(&name)

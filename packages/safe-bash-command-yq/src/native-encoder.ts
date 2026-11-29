@@ -153,6 +153,7 @@ export async function encodeNative(candidate: Candidate, options: EncodeOptions,
       if (yaml.isScalar(node) && typeof node.value !== "string" && node.source) return node.source;
       if (yaml.isScalar(node) && Object.is(node.value, -0)) return "-0";
       if (yaml.isScalar(node) && typeof node.value === "string") {
+        if (node.type?.startsWith("BLOCK_") && !node.value) return '""';
         // Go's YAML emitter requires quotes for these characters even when the
         // source used a plain or block scalar. NEL must never be written literally.
         let forceQuotes = false;
@@ -186,7 +187,12 @@ export async function encodeNative(candidate: Candidate, options: EncodeOptions,
           }
           if (punctuation && !value.includes("\n")) return `'${value.replaceAll("'", "''")}'`;
         }
-        const text = original(item, context, onComment, onChompKeep);
+        const rootBlock = !context.indent && !context.inFlow && node.type?.startsWith("BLOCK_");
+        const width = Math.max(2, options.indent);
+        let text = original(item, rootBlock ? {...context, indent: " ".repeat(width)} : context, onComment, onChompKeep);
+        const blockIndent = rootBlock ? width : context.indent.length % width || context.indentStep.length;
+        if (blockIndent !== 2 && (text.startsWith("|2") || text.startsWith(">2"))) text = `${text[0]}${blockIndent}${text.slice(2)}`;
+        if (!node.value.replaceAll("\n", "")) text = text.split("\n").map(line => line.trim() ? line : "").join("\n");
         return text.startsWith('"') ? quoteYamlString(node.value) : text;
       }
       return yaml.isCollection(node) ? node.toString(context, onComment, onChompKeep) : original(item, context, onComment, onChompKeep);

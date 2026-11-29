@@ -21,6 +21,8 @@ pub struct Node {
     pub end: usize,
     pub text: Vec<u16>,
     pub quoted: bool,
+    /// Literal (`|`) or folded (`>`) block scalar presentation.
+    pub block: Option<char>,
     /// Resolved explicit tag; implicit schema tags are absent.
     pub tag: Option<Vec<u16>>,
     /// None for string scalars or collection nodes; non-string scalars retain schema types.
@@ -115,6 +117,11 @@ pub fn scan(source: &[u16]) -> Result<Document, Error> {
                     _ => None,
                 };
                 let tag = tag.map(|tag| tag.handle.iter().chain(&tag.suffix).copied().collect());
+                let block = match &event {
+                    Event::Scalar(_, TScalarStyle::Literal, _, _) => Some('|'),
+                    Event::Scalar(_, TScalarStyle::Folded, _, _) => Some('>'),
+                    _ => None,
+                };
                 let (kind, text, quoted, flow, scalar) = match event {
                     Event::Scalar(text, style, _, tag) => {
                         let resolved = super::scalar::resolve(
@@ -170,6 +177,7 @@ pub fn scan(source: &[u16]) -> Result<Document, Error> {
                     end: start,
                     text,
                     quoted,
+                    block,
                     tag,
                     scalar,
                     flow,
@@ -195,6 +203,7 @@ pub fn scan(source: &[u16]) -> Result<Document, Error> {
             end: source.len(),
             text: vec![],
             quoted: false,
+            block: None,
             tag: None,
             scalar: None,
             flow: false,

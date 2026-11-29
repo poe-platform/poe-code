@@ -1114,9 +1114,7 @@ options: PdfinfoInspectionOptions = {}): Generator<void, PdfinfoCliResult> {
 
   const markInfo = root ? cos.resolveDict(dictGet(root, "MarkInfo")) : undefined;
   const markedNode = markInfo ? cos.resolve(dictGet(markInfo, "Marked")) : undefined;
-  const marked =
-    (markedNode?.kind === "boolean" && markedNode.value) ||
-    (root ? cos.resolveDict(dictGet(root, "StructTreeRoot")) !== undefined : false);
+  const marked = markedNode?.kind === "boolean" && markedNode.value;
   const userPropsNode = markInfo ? cos.resolve(dictGet(markInfo, "UserProperties")) : undefined;
   const userProps = userPropsNode?.kind === "boolean" && userPropsNode.value;
   const suspectsNode = markInfo ? cos.resolve(dictGet(markInfo, "Suspects")) : undefined;
@@ -1369,7 +1367,7 @@ export async function pdfinfo(context: CommandContext, options: PdfinfoCommandOp
     await field("Metadata Stream", (await doc.lookup(rootEntry("Metadata")))?.stream ? "yes" : "no");
     const mark = await resolve(rootEntry("MarkInfo"));
     const markValue = async (key: string) => { const value = await resolve(mark?.kind === "dict" ? dictGet(mark, key) : undefined); return value?.kind === "boolean" && value.value; };
-    await field("Tagged", await markValue("Marked") || (await resolve(rootEntry("StructTreeRoot")))?.kind === "dict" ? "yes" : "no");
+    await field("Tagged", await markValue("Marked") ? "yes" : "no");
     await field("UserProperties", await markValue("UserProperties") ? "yes" : "no");
     await field("Suspects", await markValue("Suspects") ? "yes" : "no");
     const form = await resolve(rootEntry("AcroForm"));

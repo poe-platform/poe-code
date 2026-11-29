@@ -217,28 +217,28 @@ export function* compareImageSteps(imgA: CompareImage, imgB: CompareImage, optio
                         }
                     }
                 }
+                // Metric sums and their denominators use only shared channels.
+                const alphaError = imgA.hasAlpha && imgB.hasAlpha ? da : 0;
                 if (metric === "mepp") {
-                    // MEPP ignores fuzz and includes alpha only when both inputs have it.
-                    const alphaError = imgA.hasAlpha && imgB.hasAlpha ? da : 0;
+                    // MEPP ignores fuzz.
                     meppSum += pdr + pdg + pdb + dk + alphaError;
                     meppPeak = Math.max(meppPeak, pdr, pdg, pdb, dk, alphaError);
                 }
                 // PDC counts a pixel once when any shared channel exceeds fuzz.
-                if (metric === "pdc" && Math.max(pdr * pdr, pdg * pdg, pdb * pdb, dk * dk, imgA.hasAlpha && imgB.hasAlpha ? da * da : 0) > channelFuzzSquared)
+                if (metric === "pdc" && Math.max(pdr * pdr, pdg * pdg, pdb * pdb, dk * dk, alphaError * alphaError) > channelFuzzSquared)
                     pdcCount++;
                 // AE sums channel magnitudes above fuzz, then averages over channels.
                 const aeR = hasAlpha ? pdr : dr, aeG = hasAlpha ? pdg : dg, aeB = hasAlpha ? pdb : db;
-                aeMagnitude += (dk * dk > channelFuzzSquared ? dk : 0) + (aeR * aeR > channelFuzzSquared ? aeR : 0) + (aeG * aeG > channelFuzzSquared ? aeG : 0) + (aeB * aeB > channelFuzzSquared ? aeB : 0) + (hasAlpha && da * da > channelFuzzSquared ? da : 0);
+                aeMagnitude += (dk * dk > channelFuzzSquared ? dk : 0) + (aeR * aeR > channelFuzzSquared ? aeR : 0) + (aeG * aeG > channelFuzzSquared ? aeG : 0) + (aeB * aeB > channelFuzzSquared ? aeB : 0) + (alphaError * alphaError > channelFuzzSquared ? alphaError : 0);
                 if (hasAlpha) {
-                    sumAbs += pdr + pdg + pdb + dk + da;
-                    sumSq += pdr * pdr + pdg * pdg + pdb * pdb + dk * dk + da * da;
+                    sumAbs += pdr + pdg + pdb + dk + alphaError;
+                    sumSq += pdr * pdr + pdg * pdg + pdb * pdb + dk * dk + alphaError * alphaError;
                 }
                 else {
                     sumAbs += dr + dg + db + dk;
                     sumSq += dr * dr + dg * dg + db * db + dk * dk;
                 }
-                if (maxDelta > maxAbs)
-                    maxAbs = maxDelta;
+                maxAbs = Math.max(maxAbs, pdr, pdg, pdb, dk, alphaError);
             }
             if (diffData) {
                 const rendering = compareDiffSteps(diffData, imgA.space, imgA.magickColorspace, options.highDepthDiff && !options.compose);

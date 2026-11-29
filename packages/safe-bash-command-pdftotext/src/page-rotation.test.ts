@@ -1,9 +1,9 @@
 import assert from "node:assert/strict";
 import { it } from "node:test";
-import { PdfDocument, cosArray, cosNumber, dictGet, dictSet } from "@poe-code/pdf-ast";
+import { PdfDocument, cosArray, cosNumber, cosDict, cosName, cosString, dictGet, dictSet } from "@poe-code/pdf-ast";
 import { createMemoryFileSystem } from "@poe-code/safe-fs";
 import { createCommandArguments } from "safe-bash-contracts";
-import { createPdftotextCommand, extractPdfToTextBytes } from "./index.js";
+import { createPdftohtmlCommand, runPdftohtmlCli, createPdftotextCommand, extractPdfToTextBytes } from "./index.js";
 
 function report(rotation: 0 | 90 | 180 | 270, inherited = false, crop = false, storedRotation: number = rotation) {
   const doc = PdfDocument.create(), sideways = rotation === 90 || rotation === 270;
@@ -81,5 +81,44 @@ for (const retained of [false, true]) {
   }
   it(`uses inherited page rotation (retained=${retained})`, async () => {
     assert.equal(await extract(report(90, true), ["-layout"], retained), await extract(report(0), ["-layout"], retained));
+  });
+}
+
+async function html(input: Uint8Array, flags: string[], retained: boolean) {
+  const args = [...flags, "-i", "-stdout", "/input.pdf"];
+  if (!retained) {
+    const result = await runPdftohtmlCli(args, new Map([["/input.pdf", input]]));
+    assert.equal(result.exitCode, 0, result.stderr);
+    return result.stdout;
+  }
+  const fs = createMemoryFileSystem(); await fs.writeFile("/input.pdf", input);
+  const carrier = createCommandArguments(args), chunks: Uint8Array[] = [];
+  const result = await createPdftohtmlCommand().execute({
+    command: "pdftohtml", args: carrier.args, argumentValues: carrier, cwd: "/", env: { TMPDIR: "/scratch" }, fs,
+    stdin: (async function* () {})(), signal: new AbortController().signal,
+    stdout: { async write(bytes) { chunks.push(bytes.slice()); } },
+    stderr: { async write(bytes) { assert.fail(new TextDecoder().decode(bytes)); } },
+  });
+  assert.equal(result.exitCode, 0);
+  assert.deepEqual(await fs.readdir("/scratch"), []);
+  return Buffer.concat(chunks).toString();
+}
+
+for (const retained of [false, true]) for (const flags of [["-xml"], ["-xml", "-zoom", "2", "-noroundcoord"], ["-s"], []]) {
+  for (const rotation of [90, 180, 270] as const) it(`HTML displayed geometry matches upright page (${rotation}, ${flags}, retained=${retained})`, async () => {
+    const output = await html(report(rotation), flags, retained);
+    assert.equal(output, await html(report(0), flags, retained));
+    assert.ok(output.indexOf("Second line of the landscape page.") < output.indexOf("Right side note"));
+  });
+  it(`HTML normalizes inherited rotation (${flags}, retained=${retained})`, async () => {
+    assert.equal(await html(report(90, true, false, 450), flags, retained), await html(report(0), flags, retained));
+  });
+  it(`HTML preserves links on rotated text (${flags}, retained=${retained})`, async () => {
+    const doc = PdfDocument.load(report(90)), page = doc.getPage(0);
+    dictSet(page.dict, "Annots", cosArray([cosDict({ Type: cosName("Annot"), Subtype: cosName("Link"),
+      Rect: cosArray([60, 70, 90, 300].map(value => cosNumber(value))),
+      A: cosDict({ S: cosName("URI"), URI: cosString("https://example.test/report") }) })]));
+    const output = await html(doc.save(), flags, retained);
+    assert.ok(output.includes('<a href="https://example.test/report">Landscape Report Title</a>'));
   });
 }

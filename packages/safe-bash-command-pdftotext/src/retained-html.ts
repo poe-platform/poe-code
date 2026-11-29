@@ -8,6 +8,7 @@ import { yieldTurn } from "safe-bash-contracts/yield";
 import { applyPopplerOutputEncoding } from "./output-encoding.js";
 import { publishPdfOutput } from "./retained-output.js";
 import { htmlNavigation } from "./complex-html.js";
+import { textPageGeometry } from "./text-geometry.js";
 import type { HtmlPlan } from "./html-arguments.js";
 
 const escape = (value: string) => value.replaceAll("&", "&amp;").replaceAll("<", "&lt;").replaceAll(">", "&gt;").replaceAll('"', "&quot;");
@@ -166,11 +167,12 @@ export async function executeRetainedHtml(context: CommandContext, plan: HtmlPla
         await yieldTurn(signal);
         const number = page.index + 1;
         if (number < plan.firstPage) continue; if (number > endPage) break;
-        const { mediaBox } = await page.attributes(), width = Math.abs(mediaBox[2] - mediaBox[0]), height = Math.abs(mediaBox[3] - mediaBox[1]);
+        const { mediaBox, rotation } = await page.attributes();
+        const { width, height, textTransform, pageBounds } = textPageGeometry(mediaBox, rotation);
         yield plan.xmlMode ? `  <page number="${number}" position="absolute" top="0" left="0" height="${Math.trunc(height * plan.zoom)}" width="${Math.trunc(width * plan.zoom)}">\n`
           : !plan.singleDocument ? `<a name=${number}></a><a id="page${number}"></a>\n` : `<a name=${number}></a><a id="page${number}"></a>\n<div class="page" id="page${number}-div" style="position:relative;width:${Math.trunc(width * plan.zoom)}px;height:${Math.trunc(height * plan.zoom)}px;">\n`;
-        const index = await page.indexText(storage, { mode: "layout", preserveSpaces: true, discardInvisible: !plan.hidden, wordBreakThreshold: plan.wordBreakThreshold, retainFontNames: true, signal }); let pageFailed = false;
-        try { yield* streamHtmlPageText(doc, page, index, storage, { xml: plan.xmlMode, ...(fontIndex ? { fontIndex } : {}), flowing: !plan.singleDocument, fontFullName: plan.fontFullName, noRoundCoord: plan.noRoundCoord, zoom: plan.zoom, height, signal, images: () => imageMarkup(number) }); }
+        const index = await page.indexText(storage, { textTransform, pageBounds, mode: "logical", preserveSpaces: true, discardInvisible: !plan.hidden, wordBreakThreshold: plan.wordBreakThreshold, retainFontNames: true, signal }); let pageFailed = false;
+        try { yield* streamHtmlPageText(doc, page, index, storage, { xml: plan.xmlMode, ...(fontIndex ? { fontIndex } : {}), flowing: !plan.singleDocument, fontFullName: plan.fontFullName, noRoundCoord: plan.noRoundCoord, zoom: plan.zoom, height, textTransform, signal, images: () => imageMarkup(number) }); }
         catch (failure) { pageFailed = true; throw failure; }
         finally { await index.close().catch(failure => { if (!pageFailed) throw failure; }); }
         yield plan.xmlMode ? "  </page>\n" : plan.singleDocument ? "</div>\n" : "<hr/>\n";
@@ -187,7 +189,7 @@ export async function executeRetainedHtml(context: CommandContext, plan: HtmlPla
       }
       if (high) yield encoder.encode(applyPopplerOutputEncoding(high, plan.encoding));
     }
-    let inputReplaced = plan.outPath === plan.inputPath;
+    let inputReplaced = plan.outPath === plan.inputPath && !(plan.singleDocument && !plan.complex && !plan.noframes && !plan.xmlMode && !plan.stdoutOutput);
     async function* entries(): AsyncGenerator<PdfOutputEntry> {
       // Reserve the input's original map position without retaining its bytes.
       // If an output replaces it, last-payload selection preserves publication order.

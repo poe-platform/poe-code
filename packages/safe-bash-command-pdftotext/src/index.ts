@@ -978,9 +978,12 @@ function* runPdftohtmlCliSteps(argv: readonly string[], files: Map<string, Uint8
         for (let p = firstPage; p <= endPage; p++) {
             yield;
             const page = doc.getPage(p - 1);
-            const { width, height } = page.getSize();
-            const extracted = page.extractPage({ preserveSpaces: true, discardInvisible: !parsed.hidden, wordBreakThreshold: parsed.wordBreakThreshold });
-            const annots = extractPageAnnotations(doc.cos, page.pageDict);
+            const { width, height, textTransform, pageBounds } = textPageGeometry(page.getMediaBox(), page.getRotation());
+            const extracted = page.extractPage({ textTransform, pageBounds, mode: "logical", preserveSpaces: true, discardInvisible: !parsed.hidden, wordBreakThreshold: parsed.wordBreakThreshold });
+            const annots = extractPageAnnotations(doc.cos, page.pageDict).map(annotation => {
+                const [a, b, c, d, e, f] = textTransform, [x0, y0, x1, y1] = annotation.rect;
+                return { ...annotation, rect: [a * x0 + c * y0 + e, b * x0 + d * y0 + f, a * x1 + c * y1 + e, b * x1 + d * y1 + f] as const };
+            });
             const pageImages = ignoreImages ? [] : (yield* extractDocumentImagesSteps(doc.cos, { firstPage: p, lastPage: p, signal: signal }));
             const fontKeyToBaseFont = new Map<string, string>();
             const resDict = page.getResourcesDict();
@@ -1099,9 +1102,12 @@ function* runPdftohtmlCliSteps(argv: readonly string[], files: Map<string, Uint8
         for (let p = firstPage; p <= endPage; p++) {
             yield;
             const page = doc.getPage(p - 1);
-            const { width, height } = page.getSize();
-            const extracted = page.extractPage({ preserveSpaces: true, discardInvisible: !parsed.hidden, wordBreakThreshold: parsed.wordBreakThreshold });
-            const annots = extractPageAnnotations(doc.cos, page.pageDict);
+            const { width, height, textTransform, pageBounds } = textPageGeometry(page.getMediaBox(), page.getRotation());
+            const extracted = page.extractPage({ textTransform, pageBounds, mode: "logical", preserveSpaces: true, discardInvisible: !parsed.hidden, wordBreakThreshold: parsed.wordBreakThreshold });
+            const annots = extractPageAnnotations(doc.cos, page.pageDict).map(annotation => {
+                const [a, b, c, d, e, f] = textTransform, [x0, y0, x1, y1] = annotation.rect;
+                return { ...annotation, rect: [a * x0 + c * y0 + e, b * x0 + d * y0 + f, a * x1 + c * y1 + e, b * x1 + d * y1 + f] as const };
+            });
             const pageImages = ignoreImages ? [] : (yield* extractDocumentImagesSteps(doc.cos, { firstPage: p, lastPage: p, signal: signal }));
             lines.push(!parsed.singleDocument ? `<a name=${p}></a><a id="page${p}"></a>` : `<a name=${p}></a><a id="page${p}"></a>\n<div class="page" id="page${p}-div" style="position:relative;width:${Math.trunc(width * zoom)}px;height:${Math.trunc(height * zoom)}px;">`);
             const fontStyles = new Map<string, number>(), fontRules: string[] = [];

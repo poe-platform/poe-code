@@ -1,3 +1,4 @@
+import type { ExtractTextOptions } from "./text.js";
 import { decodePdfString, decodeStoredPdfString, type PdfCosNode, type PdfCosDict } from "../ast.js";
 import { readRawPdfDictionaryEntries, readPdfDictionaryValue } from "../content/stored-dictionary.js";
 import { PdfNameIndex } from "../cos/name-index.js";
@@ -17,6 +18,8 @@ export interface PdfHtmlPageTextOptions {
   readonly noRoundCoord?: boolean;
   readonly zoom?: number;
   readonly height: number;
+  /** Match annotations in the same displayed coordinates as the text index. */
+  readonly textTransform?: ExtractTextOptions["textTransform"];
   readonly signal?: AbortSignal;
   /** Image markup belongs after XML font definitions and before page text. */
   readonly images?: () => AsyncIterable<string>;
@@ -138,7 +141,11 @@ export async function* streamHtmlPageText(document: PdfRetainedDocument, page: P
       }
       let uri: string | undefined;
       for await (const annotation of page.annotations()) {
-        const rect = annotation.rect;
+        let rect = annotation.rect;
+        if (options.textTransform) {
+          const [a, b, c, d, e, f] = options.textTransform, [x0, y0, x1, y1] = rect;
+          rect = [a * x0 + c * y0 + e, b * x0 + d * y0 + f, a * x1 + c * y1 + e, b * x1 + d * y1 + f];
+        }
         if (annotation.uri && Math.min(x1, Math.max(rect[0], rect[2])) > Math.max(x0, Math.min(rect[0], rect[2]))
           && Math.min(y1, Math.max(rect[1], rect[3])) > Math.max(y0, Math.min(rect[1], rect[3]))) { uri = annotation.uri; break; }
       }

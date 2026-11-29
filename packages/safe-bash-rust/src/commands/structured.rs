@@ -22699,8 +22699,16 @@ fn cmd_sqlite3(args: &[String], stdin: &str, cwd: &str, fs: &dyn SafeBashFs) -> 
             }
             continue;
         }
-        if let Some(rest) = stmt.strip_prefix(".nullvalue") {
-            nullvalue = rest.trim().trim_matches('"').trim_matches('\'').to_string();
+        if dot_command == Some(".nullvalue") {
+            let parts = dot_parts.as_ref().unwrap();
+            if parts.len() != 2 {
+                errors.push_str("Usage: .nullvalue STRING\n");
+                if bail {
+                    break;
+                }
+                continue;
+            }
+            nullvalue = parts[1].clone();
             continue;
         }
         if let Some(rest) = stmt.strip_prefix(".headers") {

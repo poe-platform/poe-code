@@ -827,7 +827,13 @@ export function createSqlite3Command(options: Sqlite3CommandsOptions = {}): Comm
       }
 
       if (cmd === ".nullvalue") {
-        state.nullValue = parts[1] ?? "";
+        if (parts.length !== 2) {
+          await writeText(context.stderr, "Usage: .nullvalue STRING\n");
+          state.exitCode = 1;
+          state.exitRequested = state.bail;
+          return;
+        }
+        state.nullValue = parts[1]!;
         return;
       }
 
@@ -1698,7 +1704,8 @@ export function evalSyncSqlite3(
         return true;
       }
       if (cmd === ".nullvalue") {
-        state.nullValue = parts[1] ?? "";
+        if (parts.length !== 2) return false;
+        state.nullValue = parts[1]!;
         return true;
       }
       if (cmd === ".width") {

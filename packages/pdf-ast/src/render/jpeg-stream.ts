@@ -186,8 +186,8 @@ export function *jpegEncodingProgram(width: number, height: number, quality = 90
     0, 63, 0,
   ]);
 
-  const adobe = Uint8Array.from([0xff, 0xd8, 0xff, 0xee, 0, 14, 65, 100, 111, 98, 101, 0, 100, 0, 0, 0, 0, 0]);
-  for (const header of [cmyk ? adobe : app0, dqt, dht, sof0, sosHeader]) yield header;
+  const adobe = Uint8Array.from([0xff, 0xee, 0, 14, 65, 100, 111, 98, 101, 0, 100, 0, 0, 0, 0, 0]);
+  for (const header of [app0, ...(cmyk ? [adobe] : []), dqt, dht, sof0, sosHeader]) yield header;
   const entropyBytes: number[] = [];
   let bitBuf = 0;
   let bitCnt = 0;

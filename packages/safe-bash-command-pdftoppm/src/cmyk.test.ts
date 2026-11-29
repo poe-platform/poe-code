@@ -7,6 +7,36 @@ import { createCommandArguments } from "safe-bash-contracts/command";
 import { createPdftoppmCommand, runPdftoppmCli } from "./index.js";
 
 const fixture = (name: string) => new Uint8Array(readFileSync(new URL(`../../pdf-ast/src/fixtures/${name}`, import.meta.url)));
+for (const retained of [false, true]) it.each([
+  { flags: ["-r", "100"], x: 100, y: 100 },
+  { flags: ["-rx", "100", "-ry", "200"], x: 100, y: 200 },
+])(`preserves CMYK JPEG resolution $x x $y (retained=${retained})`, async ({ flags, x, y }) => {
+  const doc = PdfDocument.create();
+  doc.addPage([16, 8]);
+  const input = doc.save();
+  const argv = ["-jpegcmyk", ...flags, "-singlefile", "in.pdf", "out"];
+  let output: Uint8Array;
+  if (retained) {
+    const fs = createMemoryFileSystem();
+    await fs.mkdir("/tmp");
+    await fs.writeFile("/in.pdf", input);
+    const args = createCommandArguments(argv);
+    const result = await createPdftoppmCommand().execute({ command: "pdftoppm", args: args.args, argumentValues: args, cwd: "/", env: {}, fs, stdin: (async function* () {})(), signal: new AbortController().signal, stdout: { write: async () => {} }, stderr: { write: async () => {} } });
+    expect(result.exitCode).toBe(0);
+    output = await fs.readFile("/out.jpg");
+  } else {
+    const files = new Map([["in.pdf", input]]);
+    expect((await runPdftoppmCli(argv, files)).exitCode).toBe(0);
+    output = files.get("out.jpg")!;
+  }
+  const jpeg = decodeJpeg(output);
+  const bytes = Buffer.from(output);
+  const jfif = bytes.indexOf("JFIF\0");
+  expect(jfif).toBeGreaterThan(0);
+  expect([bytes[jfif + 7], bytes.readUInt16BE(jfif + 8), bytes.readUInt16BE(jfif + 10)]).toEqual([1, x, y]);
+  expect([jpeg.width, jpeg.height]).toEqual([Math.ceil(16 * x / 72), Math.ceil(8 * y / 72)]);
+});
+
 it.each([false, true])("renders CMYK JPEG colors like Poppler (retained=%s)", async retained => {
   const input = fixture("pdfjs-cmykjpeg.pdf");
   const argv = ["-f", "1", "-l", "1", "-r", "24", "-png", "-singlefile", "in.pdf", "out"];

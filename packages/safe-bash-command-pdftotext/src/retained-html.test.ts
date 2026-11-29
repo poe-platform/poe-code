@@ -5,7 +5,7 @@ import { test } from "node:test";
 import { PdfDocument, PdfRetainedDocument, cosDict, cosString, cosName, cosNumber, cosArray, dictSet } from "@poe-code/pdf-ast";
 import { createMemoryFileSystem } from "@poe-code/safe-fs";
 import { createCommandArguments } from "safe-bash-contracts";
-import { createPdftohtmlCommand, createPdftotextCommand, runPdftohtmlCli } from "./index.js";
+import { createPdftohtmlCommand, createPdftotextCommand, runPdftohtmlCli, runPdftohtmlCliSync } from "./index.js";
 
 async function fixture(input: Uint8Array, args: readonly string[], stdin = false) {
   const fs = createMemoryFileSystem(); await fs.writeFile("/input.pdf", input); await fs.writeFile("/output.txt", new TextEncoder().encode("old output"));
@@ -488,3 +488,48 @@ for (const output of [undefined, "/out", "/out.html"]) test(`pdftohtml -s publis
   await assert.rejects(f.fs.stat(stem + ".html"));
   await f.clean();
 });
+
+for (const route of ["retained", "async", "sync"]) for (const firstPage of [1, 2, 3]) {
+  test(`XML fonts are declared once in first-use order (${route}, first page ${firstPage})`, async () => {
+    const doc = PdfDocument.create(), first = doc.addPage([200, 200]), second = doc.addPage([200, 200]);
+    first.drawText("Chapter One", { x: 10, y: 170, size: 18, font: "Times-Bold" });
+    first.drawText("Body text", { x: 10, y: 140, size: 12 });
+    second.drawText("Second page body", { x: 10, y: 170, size: 12 });
+    second.drawText("Italic note", { x: 10, y: 140, size: 12, font: "Helvetica-Oblique" });
+    doc.addPage([200, 200]).drawImage(doc.embedRgbImage(1, 1, new Uint8Array([255, 0, 0])), { x: 0, y: 0, width: 8, height: 8 });
+    doc.addPage([200, 200]);
+    const input = doc.save(), args = ["-xml", "-i", "-stdout", "-f", String(firstPage), "input.pdf"];
+    let xml: string;
+    if (route === "retained") {
+      const f = await fixture(input, args);
+      assert.equal((await createPdftohtmlCommand().execute(f.context)).exitCode, 0);
+      xml = new TextDecoder().decode(joined(f.stdout));
+      await f.clean();
+    } else {
+      const files = new Map([["input.pdf", input]]);
+      const result = route === "async" ? await runPdftohtmlCli(args, files) : runPdftohtmlCliSync(args, files);
+      assert.equal(result.exitCode, 0);
+      xml = result.stdout;
+    }
+    const pages = xml.split("<page ").slice(1);
+    const specs = (page: string) => page.split("\n").map(line => line.trim()).filter(line => line.startsWith("<fontspec "));
+    const spec = (id: number, size: number, family: string) => `<fontspec id="${id}" size="${size}" family="${family}" color="#000000"/>`;
+    assert.equal(pages.length, 5 - firstPage);
+    if (firstPage === 1) {
+      assert.deepEqual(specs(pages[0]!), [spec(0, 27, "Times"), spec(1, 18, "Helvetica")]);
+      assert.ok(pages[0]!.includes('font="0"><b>Chapter One</b></text>'));
+      assert.ok(pages[0]!.includes('font="1">Body text</text>'));
+      assert.deepEqual(specs(pages[1]!), [spec(2, 18, "Helvetica")]);
+      assert.ok(pages[1]!.includes('font="1">Second page body</text>'));
+      assert.ok(pages[1]!.includes('font="2"><i>Italic note</i></text>'));
+    } else if (firstPage === 2) {
+      assert.deepEqual(specs(pages[0]!), [spec(0, 18, "Helvetica"), spec(1, 18, "Helvetica")]);
+      assert.ok(pages[0]!.includes('font="0">Second page body</text>'));
+      assert.ok(pages[0]!.includes('font="1"><i>Italic note</i></text>'));
+    }
+    for (const page of pages.slice(-2)) {
+      assert.deepEqual(specs(page), []);
+      assert.ok(!page.includes("<text "));
+    }
+  });
+}

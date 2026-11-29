@@ -417,6 +417,7 @@ impl Spreadsheet {
         for (sheet, source_sheet) in next.sheets.iter_mut().enumerate() {
             if let Some(drawing) = &mut source_sheet.drawing {
                 std::sync::Arc::make_mut(drawing).rewrite_formulas(&mut drawing_work, |source| rewrite(source, None, (sheet, 0, 0), (0, 0), false))?;
+                std::sync::Arc::make_mut(drawing).rewrite_text_links(&mut drawing_work, |source| rewrite(source, None, (sheet, 0, 0), (0, 0), false))?;
             }
         }
         for (&sheet, drawing) in &mut next.options.drawings {

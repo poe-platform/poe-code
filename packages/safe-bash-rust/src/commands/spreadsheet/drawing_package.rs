@@ -247,6 +247,40 @@ impl Drawing {
         Ok(())
     }
 
+    /// Visit nonempty worksheet shape text links in XML document order.
+    /// Kept separate from chart formulas so existing positional chart bindings
+    /// remain valid. All branches of alternate content retain matching links.
+    /// An unchanged mapping preserves original bytes; failures are atomic.
+    pub fn rewrite_text_links(
+        &mut self,
+        work: &mut usize,
+        mut rewrite: impl FnMut(&str) -> Result<String, String>,
+    ) -> Result<(), String> {
+        let (_, bytes) = self.parts.get(&self.root).ok_or("Missing drawing root")?;
+        let mut nodes = super::drawings::parse(&office_xml::decode(bytes)?, work)?;
+        let mut changed = false;
+        super::drawings::visit(&mut nodes, |element| {
+            if element.namespace == super::drawings::DRAWING
+                && element.tag.rsplit(':').next() == Some("sp")
+                && let Some((_, value)) = element.attrs.iter_mut()
+                    .find(|(key, value)| key == "textlink" && !value.trim().is_empty())
+            {
+                let next = rewrite(value)?;
+                if next != *value {
+                    *value = next;
+                    changed = true;
+                }
+            }
+            Ok(())
+        })?;
+        if changed {
+            let source = super::drawings::serialize(&nodes, work)?;
+            self.parts.get_mut(&self.root).expect("existing drawing part").1 =
+                Arc::new(source.into_bytes());
+        }
+        Ok(())
+    }
+
     pub(super) fn chart_count(&self) -> usize {
         self.parts
             .values()

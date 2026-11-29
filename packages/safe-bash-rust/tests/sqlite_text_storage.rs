@@ -75,7 +75,7 @@ fn sqlite_text_storage_respects_column_affinity() {
 fn sqlite_text_storage_is_formatted_without_internal_tags() {
     for (mode, expected) in [
         ("list", "12\n12\n"),
-        ("csv", "12\n12\n"),
+        ("csv", "12\r\n12\r\n"),
         ("json", "[{\"v\":\"12\"},\n{\"v\":12}]\n"),
         ("quote", "'12'\n12\n"),
         (

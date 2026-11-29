@@ -1,11 +1,16 @@
 use safe_bash_rust::{MemoryVfs, SafeBashFs, commands::archive::try_run_archive_command};
 
-fn pdf(content: &str) -> Vec<u8> {
+fn pdf(content: &str, size: &str) -> Vec<u8> {
     let objects = [
         "<< /Type /Catalog /Pages 2 0 R >>".to_owned(),
         "<< /Type /Pages /Kids [3 0 R] /Count 1 >>".to_owned(),
-        "<< /Type /Page /Parent 2 0 R /MediaBox [0 0 612 792] /Contents 4 0 R /Resources << /Font << /F1 5 0 R >> >> >>".to_owned(),
-        format!("<< /Length {} >>\nstream\n{content}\nendstream", content.len()),
+        format!(
+            "<< /Type /Page /Parent 2 0 R /MediaBox [0 0 {size}] /Contents 4 0 R /Resources << /Font << /F1 5 0 R >> >> >>"
+        ),
+        format!(
+            "<< /Length {} >>\nstream\n{content}\nendstream",
+            content.len()
+        ),
         "<< /Type /Font /Subtype /Type1 /BaseFont /Helvetica >>".to_owned(),
     ];
     let mut bytes = String::from("%PDF-1.4\n");
@@ -31,7 +36,10 @@ fn html_default_zoom_and_text_bounds_match_font_metrics() {
     let fs = MemoryVfs::new();
     fs.write_file(
         "/in.pdf",
-        &pdf("BT /F1 12 Tf 10 36 Td (First) Tj 0 100 Td (Second) Tj ET"),
+        &pdf(
+            "BT /F1 12 Tf 10 36 Td (First) Tj 0 100 Td (Second) Tj ET",
+            "612 792",
+        ),
     )
     .unwrap();
     for (flags, page, first, second) in [
@@ -72,7 +80,10 @@ fn hyphen_modes_preserve_hard_hyphens_selectively() {
     let fs = MemoryVfs::new();
     fs.write_file(
         "/in.pdf",
-        &pdf("BT /F1 12 Tf 20 80 Td (hyphen-) Tj 0 -15 Td (ation) Tj ET"),
+        &pdf(
+            "BT /F1 12 Tf 20 80 Td (hyphen-) Tj 0 -15 Td (ation) Tj ET",
+            "612 792",
+        ),
     )
     .unwrap();
     for mode in ["none", "soft", "all"] {
@@ -190,8 +201,11 @@ fn html_pdf_embeds_explicit_base14_widths_for_body_headings_and_code() {
 #[test]
 fn html_flow_mode_and_single_document_layout_are_distinct() {
     let fs = MemoryVfs::new();
-    fs.write_file("/in.pdf", &pdf("BT /F1 12 Tf 10 36 Td (First) Tj ET"))
-        .unwrap();
+    fs.write_file(
+        "/in.pdf",
+        &pdf("BT /F1 12 Tf 10 36 Td (First) Tj ET", "612 792"),
+    )
+    .unwrap();
     for (flags, expected) in [
         (
             vec!["-stdout", "/in.pdf"],
@@ -233,5 +247,49 @@ fn xml_font_names_strip_style_unless_full_names_are_requested() {
             "{}",
             out.stdout
         );
+    }
+}
+
+#[test]
+fn html_truncates_fractional_page_dimensions() {
+    let fs = MemoryVfs::new();
+    fs.write_file(
+        "/in.pdf",
+        &pdf(
+            "BT /F1 12 Tf 20.5 700 Td (Page text) Tj ET",
+            "595.28 841.89",
+        ),
+    )
+    .unwrap();
+    for (zoom, width, height, left) in [(None, 892, 1262, 31), (Some("1"), 595, 841, 21)] {
+        for mode in ["-xml", "-s"] {
+            let mut args = vec![mode, "-stdout", "-i"];
+            if let Some(zoom) = zoom {
+                args.extend(["-zoom", zoom]);
+            }
+            args.push("/in.pdf");
+            let args = args.into_iter().map(str::to_owned).collect::<Vec<_>>();
+            let out =
+                try_run_archive_command("pdftohtml", &args, "", "/", &Default::default(), &fs)
+                    .unwrap();
+            assert_eq!(out.exit_code, 0, "{}", out.stderr);
+            let expected = if mode == "-xml" {
+                format!("height=\"{height}\" width=\"{width}\"")
+            } else {
+                format!("width:{width}pt;height:{height}pt;")
+            };
+            assert!(
+                out.stdout.contains(&expected),
+                "missing {expected}: {}",
+                out.stdout
+            );
+            if mode == "-xml" {
+                assert!(
+                    out.stdout.contains(&format!("left=\"{left}\"")),
+                    "{}",
+                    out.stdout
+                );
+            }
+        }
     }
 }

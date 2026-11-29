@@ -11104,7 +11104,7 @@ fn cmd_pdftohtml(args: &[String], stdin: &str, cwd: &str, fs: &dyn SafeBashFs) -
         ];
         for pno in first_p..=end_p {
             let (pw, ph) = dimensions(pno);
-            let (pw, ph) = ((pw * zoom).round() as i64, (ph * zoom).round() as i64);
+            let (pw, ph) = ((pw * zoom) as i64, (ph * zoom) as i64);
             let (fonts, markup) = match page_content(pno) {
                 Ok(page) => page,
                 Err(e) => return err_out(e, 1),
@@ -11152,7 +11152,7 @@ fn cmd_pdftohtml(args: &[String], stdin: &str, cwd: &str, fs: &dyn SafeBashFs) -
         ];
         for pno in first_p..=end_p {
             let (pw, ph) = dimensions(pno);
-            let (pw, ph) = ((pw * zoom).round() as i64, (ph * zoom).round() as i64);
+            let (pw, ph) = ((pw * zoom) as i64, (ph * zoom) as i64);
             let (_, markup) = match page_content(pno) {
                 Ok(page) => page,
                 Err(e) => return err_out(e, 1),

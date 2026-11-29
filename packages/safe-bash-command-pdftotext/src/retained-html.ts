@@ -167,7 +167,7 @@ export async function executeRetainedHtml(context: CommandContext, plan: HtmlPla
         const number = page.index + 1;
         if (number < plan.firstPage) continue; if (number > endPage) break;
         const { mediaBox } = await page.attributes(), width = Math.abs(mediaBox[2] - mediaBox[0]), height = Math.abs(mediaBox[3] - mediaBox[1]);
-        yield plan.xmlMode ? `  <page number="${number}" position="absolute" top="0" left="0" height="${Math.round(height * plan.zoom)}" width="${Math.round(width * plan.zoom)}">\n`
+        yield plan.xmlMode ? `  <page number="${number}" position="absolute" top="0" left="0" height="${Math.trunc(height * plan.zoom)}" width="${Math.trunc(width * plan.zoom)}">\n`
           : !plan.singleDocument ? `<a name=${number}></a><a id="page${number}"></a>\n` : `<a name=${number}></a><a id="page${number}"></a>\n<div class="page" id="page${number}-div" style="position:relative;width:${Math.trunc(width * plan.zoom)}px;height:${Math.trunc(height * plan.zoom)}px;">\n`;
         const index = await page.indexText(storage, { mode: "layout", preserveSpaces: true, discardInvisible: !plan.hidden, wordBreakThreshold: plan.wordBreakThreshold, retainFontNames: true, signal }); let pageFailed = false;
         try { yield* streamHtmlPageText(doc, page, index, storage, { xml: plan.xmlMode, ...(fontIndex ? { fontIndex } : {}), flowing: !plan.singleDocument, fontFullName: plan.fontFullName, noRoundCoord: plan.noRoundCoord, zoom: plan.zoom, height, signal, images: () => imageMarkup(number) }); }

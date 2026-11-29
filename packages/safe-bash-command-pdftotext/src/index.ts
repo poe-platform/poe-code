@@ -1000,7 +1000,7 @@ function* runPdftohtmlCliSteps(argv: readonly string[], files: Map<string, Uint8
                 }
             }
             const fontSpecLines: string[] = [];
-            lines.push(`  <page number="${p}" position="absolute" top="0" left="0" height="${Math.round(height * zoom)}" width="${Math.round(width * zoom)}">`);
+            lines.push(`  <page number="${p}" position="absolute" top="0" left="0" height="${Math.trunc(height * zoom)}" width="${Math.trunc(width * zoom)}">`);
             const imageLines: string[] = [];
             for (let imgIdx = 0; imgIdx < pageImages.length; imgIdx++) {
                 yield;

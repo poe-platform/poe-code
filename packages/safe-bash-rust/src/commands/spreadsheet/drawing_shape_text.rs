@@ -243,9 +243,14 @@ pub(super) fn render(
         strike: false,
         // Automatic text on a transparent shape follows the host color scheme.
         // Explicit run fills and text over an authored fill retain their colors.
-        paint: if child(node, DRAWING, "spPr").is_some_and(|shape| child(shape, MAIN, "noFill").is_some()) {
-            "CanvasText"
-        } else { "#000000" }.into(),
+        paint: if child(node, DRAWING, "spPr")
+            .is_some_and(|shape| child(shape, MAIN, "noFill").is_some())
+        {
+            "var(--drawing-ink)"
+        } else {
+            "#000000"
+        }
+        .into(),
         opacity: 1.,
     };
     let default = styled(
@@ -353,7 +358,7 @@ pub(super) fn render(
         0.
     };
     let mut svg = format!(
-        r#"<defs><clipPath id="shape-text-{ordinal}"><rect x="{left:.3}" y="{top:.3}" width="{w:.3}" height="{h:.3}"/></clipPath></defs><g clip-path="url(#shape-text-{ordinal})"><g transform="{transform}">"#
+        r#"<style>.drawing-auto-ink{{--drawing-ink:#000000}}@media(prefers-color-scheme:dark){{.drawing-auto-ink{{--drawing-ink:#EEEEEE}}}}</style><defs><clipPath id="shape-text-{ordinal}"><rect x="{left:.3}" y="{top:.3}" width="{w:.3}" height="{h:.3}"/></clipPath></defs><g class="drawing-auto-ink" clip-path="url(#shape-text-{ordinal})"><g transform="{transform}">"#
     );
     for line in lines {
         let mut x = x + match line.align.as_str() {
@@ -389,9 +394,8 @@ pub(super) fn render(
                 (false, true) => "line-through",
                 _ => "none",
             };
-            let scheme = if style.paint == "CanvasText" { "color-scheme:light dark;" } else { "" };
             // Inline fill also isolates the shape from a preview's grid text CSS.
-            write!(svg, r#"<text style="{scheme}fill:{}" x="{x:.3}" y="{baseline:.3}" xml:space="preserve" font-family="{},Arial,sans-serif" font-size="{:.3}" font-weight="{}" font-style="{}" text-decoration="{decoration}" fill="{}" fill-opacity="{:.6}" textLength="{width:.3}" lengthAdjust="spacingAndGlyphs">{}</text>"#,
+            write!(svg, r#"<text style="fill:{}" x="{x:.3}" y="{baseline:.3}" xml:space="preserve" font-family="{},Arial,sans-serif" font-size="{:.3}" font-weight="{}" font-style="{}" text-decoration="{decoration}" fill="{}" fill-opacity="{:.6}" textLength="{width:.3}" lengthAdjust="spacingAndGlyphs">{}</text>"#,
                 style.paint, xml_escape_text(&style.family), style.size, if style.bold {700} else {400}, if style.italic {"italic"} else {"normal"}, style.paint, style.opacity, xml_escape_text(&value)).unwrap();
             x += width;
             start = end;

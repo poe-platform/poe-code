@@ -269,7 +269,22 @@ fn colors_unicode_and_malformed_shapes_have_bounded_safe_output() {
 #[test]
 fn transparent_default_text_tracks_system_theme_and_authored_fills_override_preview_css() {
     let transparent = render(&fixture(12), 0)[0].svg.clone().unwrap();
-    assert!(transparent.contains("color-scheme:light dark;fill:CanvasText"), "{transparent}");
+    assert!(
+        transparent.contains("@media(prefers-color-scheme:dark)"),
+        "{transparent}"
+    );
+    assert!(
+        transparent.contains("--drawing-ink:#000000"),
+        "{transparent}"
+    );
+    assert!(
+        transparent.contains("--drawing-ink:#EEEEEE"),
+        "{transparent}"
+    );
+    assert!(
+        transparent.contains("style=\"fill:var(--drawing-ink)\""),
+        "{transparent}"
+    );
     let opaque = render(&fixture(1), 0)[0].svg.clone().unwrap();
     assert!(!opaque.contains("CanvasText"));
     assert!(opaque.contains("style=\"fill:#000000\""));

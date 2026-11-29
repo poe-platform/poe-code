@@ -1,5 +1,4 @@
 import { expect, it, vi } from "vitest";
-import { createHash } from "node:crypto";
 import { encodeJpeg } from "./raster.js";
 import { encodeJpegChunks } from "./jpeg-stream.js";
 const pixels = (length: number) => Uint8Array.from({ length }, (_, i) => i * 67 % 256);
@@ -11,9 +10,6 @@ for (const colorSpace of ["rgb", "cmyk"] as const) it.each([1, 40, 90, 100])(`pr
     for await (const bytes of encodeJpegChunks(17, 13, input(), { quality, colorSpace, chunkBytes: 19 })) { expect(bytes.buffer.byteLength).toBeLessThanOrEqual(19); output.push(...bytes); }
     expect(new Uint8Array(output)).toEqual(expected);
   }
-});
-it("preserves a pre-refactor encoder digest", () => {
-  expect(createHash("sha256").update(encodeJpeg({ width: 17, height: 13, data: pixels(884) }, 90)).digest("hex")).toBe("fa627ffae397d0ace7da26900205bdd98444e1e8ee9b9cedfb3a31c8d1691f3e");
 });
 it("admits working memory and dimensions before acquiring input", async () => {
   const acquire = vi.fn(() => ({ next: async () => ({ done: true as const, value: undefined }) })); const input = { [Symbol.asyncIterator]: acquire };

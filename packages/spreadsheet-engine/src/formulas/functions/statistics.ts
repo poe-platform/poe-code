@@ -63,6 +63,7 @@ function orderStatistic(name: string, args: readonly (Value | undefined)[], host
   statisticalSort(xs, host); const n = xs.length, x = numberArg(args, rank ? 0 : 1, host);
   if (rank) {
     const ascending = numberArg(args, 2, host) !== 0, below = xs.filter(y => ascending ? y < x : y > x).length, ties = xs.filter(y => y === x).length;
+    if (ties === 0) return error('#N/A');
     return numericResult(1 + below + (name === 'RANK.AVG' && ties > 1 ? (ties - 1) / 2 : 0));
   }
   if (name === 'LARGE' || name === 'SMALL') {

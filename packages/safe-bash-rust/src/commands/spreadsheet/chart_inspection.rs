@@ -6,6 +6,7 @@ pub enum ChartSourceRole {
     Title,
     AxisTitle,
     SeriesName,
+    DataLabel,
     Categories,
     Values,
     XValues,
@@ -132,7 +133,10 @@ pub fn inspect_chart(source: &str, work: &mut usize) -> Result<ChartInfo, String
                         ChartSourceRole::Title
                     }
                 }
-                "tx" if series.is_some() => role = ChartSourceRole::SeriesName,
+                "dLbls" | "dLbl" => role = ChartSourceRole::DataLabel,
+                "tx" if series.is_some() && role != ChartSourceRole::DataLabel => {
+                    role = ChartSourceRole::SeriesName;
+                }
                 "cat" => role = ChartSourceRole::Categories,
                 "val" => role = ChartSourceRole::Values,
                 "xVal" => role = ChartSourceRole::XValues,

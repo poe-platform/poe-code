@@ -270,3 +270,32 @@ fn isolated_chart_previews_use_live_values_without_changing_the_workbook() {
     assert!(book.render_chart(0, &draft, [480., 288.], 0).is_err());
     assert_eq!(book.to_json(), before);
 }
+
+#[test]
+fn linked_point_labels_are_not_series_names_and_keep_formula_order() {
+    let original = source(include_bytes!("fixtures/charts/chart_data_labels27.xlsx"));
+    let info = inspect_chart(&original, &mut { LIMIT }).unwrap();
+    let mut formulas = Vec::new();
+    map_chart_formulas(&original, &mut { LIMIT }, |f| {
+        formulas.push(f.to_owned());
+        Ok(f.to_owned())
+    })
+    .unwrap();
+    assert_eq!(
+        info.sources
+            .iter()
+            .map(|s| s.formula.clone())
+            .collect::<Vec<_>>(),
+        formulas
+    );
+    let linked: Vec<_> = info
+        .sources
+        .iter()
+        .filter(|s| s.formula == "Sheet1!$D$1")
+        .collect();
+    assert_eq!(linked.len(), 1);
+    for label in linked {
+        assert_eq!(label.series, Some(0));
+        assert_eq!(label.role, ChartSourceRole::DataLabel);
+    }
+}

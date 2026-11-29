@@ -151,8 +151,8 @@ export async function replace(candidate: Candidate, incoming: Node, yaml: YamlMo
     node.tag = previous.tag;
     if (work.implicitTags.has(previous)) work.implicitTags.add(node);
   }
-  if (yaml.isScalar(node) && yaml.isScalar(previous) && previous.type !== undefined
-    && (previous.tag !== "tag:yaml.org,2002:float" || nodeTag(node, yaml) === "!!float")) node.type = previous.type;
+  if (yaml.isScalar(node) && yaml.isScalar(previous) && previous.type !== undefined && previous.type !== "PLAIN"
+    && nodeTag(node, yaml) === nodeTag(previous, yaml)) node.type = previous.type;
   if (candidate.parent) {
     if (yaml.isMap(candidate.parent)) (candidate.parent.items[candidate.slot!] as Pair).value = node;
     else candidate.parent.items[candidate.slot!] = node;

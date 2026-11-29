@@ -1,0 +1,702 @@
+[
+  {
+    "input": "a: null\nb: null\n",
+    "args": [
+      "--",
+      ".a = .b"
+    ],
+    "exitCode": 0,
+    "stdout": "a: null\nb: null\n",
+    "stderr": ""
+  },
+  {
+    "input": "a: null\nb: ~\n",
+    "args": [
+      "--",
+      ".a = .b"
+    ],
+    "exitCode": 0,
+    "stdout": "a: ~\nb: ~\n",
+    "stderr": ""
+  },
+  {
+    "input": "a: null\nb: \"old\"\n",
+    "args": [
+      "--",
+      ".a = .b"
+    ],
+    "exitCode": 0,
+    "stdout": "a: \"old\"\nb: \"old\"\n",
+    "stderr": ""
+  },
+  {
+    "input": "a: null\nb: 'old'\n",
+    "args": [
+      "--",
+      ".a = .b"
+    ],
+    "exitCode": 0,
+    "stdout": "a: 'old'\nb: 'old'\n",
+    "stderr": ""
+  },
+  {
+    "input": "a: null\nb: old\n",
+    "args": [
+      "--",
+      ".a = .b"
+    ],
+    "exitCode": 0,
+    "stdout": "a: old\nb: old\n",
+    "stderr": ""
+  },
+  {
+    "input": "a: null\nb: 2\n",
+    "args": [
+      "--",
+      ".a = .b"
+    ],
+    "exitCode": 0,
+    "stdout": "a: 2\nb: 2\n",
+    "stderr": ""
+  },
+  {
+    "input": "a: null\nb: 1.20\n",
+    "args": [
+      "--",
+      ".a = .b"
+    ],
+    "exitCode": 0,
+    "stdout": "a: 1.20\nb: 1.20\n",
+    "stderr": ""
+  },
+  {
+    "input": "a: null\nb: true\n",
+    "args": [
+      "--",
+      ".a = .b"
+    ],
+    "exitCode": 0,
+    "stdout": "a: true\nb: true\n",
+    "stderr": ""
+  },
+  {
+    "input": "a: ~\nb: null\n",
+    "args": [
+      "--",
+      ".a = .b"
+    ],
+    "exitCode": 0,
+    "stdout": "a: null\nb: null\n",
+    "stderr": ""
+  },
+  {
+    "input": "a: ~\nb: ~\n",
+    "args": [
+      "--",
+      ".a = .b"
+    ],
+    "exitCode": 0,
+    "stdout": "a: ~\nb: ~\n",
+    "stderr": ""
+  },
+  {
+    "input": "a: ~\nb: \"old\"\n",
+    "args": [
+      "--",
+      ".a = .b"
+    ],
+    "exitCode": 0,
+    "stdout": "a: \"old\"\nb: \"old\"\n",
+    "stderr": ""
+  },
+  {
+    "input": "a: ~\nb: 'old'\n",
+    "args": [
+      "--",
+      ".a = .b"
+    ],
+    "exitCode": 0,
+    "stdout": "a: 'old'\nb: 'old'\n",
+    "stderr": ""
+  },
+  {
+    "input": "a: ~\nb: old\n",
+    "args": [
+      "--",
+      ".a = .b"
+    ],
+    "exitCode": 0,
+    "stdout": "a: old\nb: old\n",
+    "stderr": ""
+  },
+  {
+    "input": "a: ~\nb: 2\n",
+    "args": [
+      "--",
+      ".a = .b"
+    ],
+    "exitCode": 0,
+    "stdout": "a: 2\nb: 2\n",
+    "stderr": ""
+  },
+  {
+    "input": "a: ~\nb: 1.20\n",
+    "args": [
+      "--",
+      ".a = .b"
+    ],
+    "exitCode": 0,
+    "stdout": "a: 1.20\nb: 1.20\n",
+    "stderr": ""
+  },
+  {
+    "input": "a: ~\nb: true\n",
+    "args": [
+      "--",
+      ".a = .b"
+    ],
+    "exitCode": 0,
+    "stdout": "a: true\nb: true\n",
+    "stderr": ""
+  },
+  {
+    "input": "a: \"old\"\nb: null\n",
+    "args": [
+      "--",
+      ".a = .b"
+    ],
+    "exitCode": 0,
+    "stdout": "a: null\nb: null\n",
+    "stderr": ""
+  },
+  {
+    "input": "a: \"old\"\nb: ~\n",
+    "args": [
+      "--",
+      ".a = .b"
+    ],
+    "exitCode": 0,
+    "stdout": "a: ~\nb: ~\n",
+    "stderr": ""
+  },
+  {
+    "input": "a: \"old\"\nb: \"old\"\n",
+    "args": [
+      "--",
+      ".a = .b"
+    ],
+    "exitCode": 0,
+    "stdout": "a: \"old\"\nb: \"old\"\n",
+    "stderr": ""
+  },
+  {
+    "input": "a: \"old\"\nb: 'old'\n",
+    "args": [
+      "--",
+      ".a = .b"
+    ],
+    "exitCode": 0,
+    "stdout": "a: \"old\"\nb: 'old'\n",
+    "stderr": ""
+  },
+  {
+    "input": "a: \"old\"\nb: old\n",
+    "args": [
+      "--",
+      ".a = .b"
+    ],
+    "exitCode": 0,
+    "stdout": "a: \"old\"\nb: old\n",
+    "stderr": ""
+  },
+  {
+    "input": "a: \"old\"\nb: 2\n",
+    "args": [
+      "--",
+      ".a = .b"
+    ],
+    "exitCode": 0,
+    "stdout": "a: 2\nb: 2\n",
+    "stderr": ""
+  },
+  {
+    "input": "a: \"old\"\nb: 1.20\n",
+    "args": [
+      "--",
+      ".a = .b"
+    ],
+    "exitCode": 0,
+    "stdout": "a: 1.20\nb: 1.20\n",
+    "stderr": ""
+  },
+  {
+    "input": "a: \"old\"\nb: true\n",
+    "args": [
+      "--",
+      ".a = .b"
+    ],
+    "exitCode": 0,
+    "stdout": "a: true\nb: true\n",
+    "stderr": ""
+  },
+  {
+    "input": "a: 'old'\nb: null\n",
+    "args": [
+      "--",
+      ".a = .b"
+    ],
+    "exitCode": 0,
+    "stdout": "a: null\nb: null\n",
+    "stderr": ""
+  },
+  {
+    "input": "a: 'old'\nb: ~\n",
+    "args": [
+      "--",
+      ".a = .b"
+    ],
+    "exitCode": 0,
+    "stdout": "a: ~\nb: ~\n",
+    "stderr": ""
+  },
+  {
+    "input": "a: 'old'\nb: \"old\"\n",
+    "args": [
+      "--",
+      ".a = .b"
+    ],
+    "exitCode": 0,
+    "stdout": "a: 'old'\nb: \"old\"\n",
+    "stderr": ""
+  },
+  {
+    "input": "a: 'old'\nb: 'old'\n",
+    "args": [
+      "--",
+      ".a = .b"
+    ],
+    "exitCode": 0,
+    "stdout": "a: 'old'\nb: 'old'\n",
+    "stderr": ""
+  },
+  {
+    "input": "a: 'old'\nb: old\n",
+    "args": [
+      "--",
+      ".a = .b"
+    ],
+    "exitCode": 0,
+    "stdout": "a: 'old'\nb: old\n",
+    "stderr": ""
+  },
+  {
+    "input": "a: 'old'\nb: 2\n",
+    "args": [
+      "--",
+      ".a = .b"
+    ],
+    "exitCode": 0,
+    "stdout": "a: 2\nb: 2\n",
+    "stderr": ""
+  },
+  {
+    "input": "a: 'old'\nb: 1.20\n",
+    "args": [
+      "--",
+      ".a = .b"
+    ],
+    "exitCode": 0,
+    "stdout": "a: 1.20\nb: 1.20\n",
+    "stderr": ""
+  },
+  {
+    "input": "a: 'old'\nb: true\n",
+    "args": [
+      "--",
+      ".a = .b"
+    ],
+    "exitCode": 0,
+    "stdout": "a: true\nb: true\n",
+    "stderr": ""
+  },
+  {
+    "input": "a: old\nb: null\n",
+    "args": [
+      "--",
+      ".a = .b"
+    ],
+    "exitCode": 0,
+    "stdout": "a: null\nb: null\n",
+    "stderr": ""
+  },
+  {
+    "input": "a: old\nb: ~\n",
+    "args": [
+      "--",
+      ".a = .b"
+    ],
+    "exitCode": 0,
+    "stdout": "a: ~\nb: ~\n",
+    "stderr": ""
+  },
+  {
+    "input": "a: old\nb: \"old\"\n",
+    "args": [
+      "--",
+      ".a = .b"
+    ],
+    "exitCode": 0,
+    "stdout": "a: \"old\"\nb: \"old\"\n",
+    "stderr": ""
+  },
+  {
+    "input": "a: old\nb: 'old'\n",
+    "args": [
+      "--",
+      ".a = .b"
+    ],
+    "exitCode": 0,
+    "stdout": "a: 'old'\nb: 'old'\n",
+    "stderr": ""
+  },
+  {
+    "input": "a: old\nb: old\n",
+    "args": [
+      "--",
+      ".a = .b"
+    ],
+    "exitCode": 0,
+    "stdout": "a: old\nb: old\n",
+    "stderr": ""
+  },
+  {
+    "input": "a: old\nb: 2\n",
+    "args": [
+      "--",
+      ".a = .b"
+    ],
+    "exitCode": 0,
+    "stdout": "a: 2\nb: 2\n",
+    "stderr": ""
+  },
+  {
+    "input": "a: old\nb: 1.20\n",
+    "args": [
+      "--",
+      ".a = .b"
+    ],
+    "exitCode": 0,
+    "stdout": "a: 1.20\nb: 1.20\n",
+    "stderr": ""
+  },
+  {
+    "input": "a: old\nb: true\n",
+    "args": [
+      "--",
+      ".a = .b"
+    ],
+    "exitCode": 0,
+    "stdout": "a: true\nb: true\n",
+    "stderr": ""
+  },
+  {
+    "input": "a: 2\nb: null\n",
+    "args": [
+      "--",
+      ".a = .b"
+    ],
+    "exitCode": 0,
+    "stdout": "a: null\nb: null\n",
+    "stderr": ""
+  },
+  {
+    "input": "a: 2\nb: ~\n",
+    "args": [
+      "--",
+      ".a = .b"
+    ],
+    "exitCode": 0,
+    "stdout": "a: ~\nb: ~\n",
+    "stderr": ""
+  },
+  {
+    "input": "a: 2\nb: \"old\"\n",
+    "args": [
+      "--",
+      ".a = .b"
+    ],
+    "exitCode": 0,
+    "stdout": "a: \"old\"\nb: \"old\"\n",
+    "stderr": ""
+  },
+  {
+    "input": "a: 2\nb: 'old'\n",
+    "args": [
+      "--",
+      ".a = .b"
+    ],
+    "exitCode": 0,
+    "stdout": "a: 'old'\nb: 'old'\n",
+    "stderr": ""
+  },
+  {
+    "input": "a: 2\nb: old\n",
+    "args": [
+      "--",
+      ".a = .b"
+    ],
+    "exitCode": 0,
+    "stdout": "a: old\nb: old\n",
+    "stderr": ""
+  },
+  {
+    "input": "a: 2\nb: 2\n",
+    "args": [
+      "--",
+      ".a = .b"
+    ],
+    "exitCode": 0,
+    "stdout": "a: 2\nb: 2\n",
+    "stderr": ""
+  },
+  {
+    "input": "a: 2\nb: 1.20\n",
+    "args": [
+      "--",
+      ".a = .b"
+    ],
+    "exitCode": 0,
+    "stdout": "a: 1.20\nb: 1.20\n",
+    "stderr": ""
+  },
+  {
+    "input": "a: 2\nb: true\n",
+    "args": [
+      "--",
+      ".a = .b"
+    ],
+    "exitCode": 0,
+    "stdout": "a: true\nb: true\n",
+    "stderr": ""
+  },
+  {
+    "input": "a: 1.20\nb: null\n",
+    "args": [
+      "--",
+      ".a = .b"
+    ],
+    "exitCode": 0,
+    "stdout": "a: null\nb: null\n",
+    "stderr": ""
+  },
+  {
+    "input": "a: 1.20\nb: ~\n",
+    "args": [
+      "--",
+      ".a = .b"
+    ],
+    "exitCode": 0,
+    "stdout": "a: ~\nb: ~\n",
+    "stderr": ""
+  },
+  {
+    "input": "a: 1.20\nb: \"old\"\n",
+    "args": [
+      "--",
+      ".a = .b"
+    ],
+    "exitCode": 0,
+    "stdout": "a: \"old\"\nb: \"old\"\n",
+    "stderr": ""
+  },
+  {
+    "input": "a: 1.20\nb: 'old'\n",
+    "args": [
+      "--",
+      ".a = .b"
+    ],
+    "exitCode": 0,
+    "stdout": "a: 'old'\nb: 'old'\n",
+    "stderr": ""
+  },
+  {
+    "input": "a: 1.20\nb: old\n",
+    "args": [
+      "--",
+      ".a = .b"
+    ],
+    "exitCode": 0,
+    "stdout": "a: old\nb: old\n",
+    "stderr": ""
+  },
+  {
+    "input": "a: 1.20\nb: 2\n",
+    "args": [
+      "--",
+      ".a = .b"
+    ],
+    "exitCode": 0,
+    "stdout": "a: 2\nb: 2\n",
+    "stderr": ""
+  },
+  {
+    "input": "a: 1.20\nb: 1.20\n",
+    "args": [
+      "--",
+      ".a = .b"
+    ],
+    "exitCode": 0,
+    "stdout": "a: 1.20\nb: 1.20\n",
+    "stderr": ""
+  },
+  {
+    "input": "a: 1.20\nb: true\n",
+    "args": [
+      "--",
+      ".a = .b"
+    ],
+    "exitCode": 0,
+    "stdout": "a: true\nb: true\n",
+    "stderr": ""
+  },
+  {
+    "input": "a: true\nb: null\n",
+    "args": [
+      "--",
+      ".a = .b"
+    ],
+    "exitCode": 0,
+    "stdout": "a: null\nb: null\n",
+    "stderr": ""
+  },
+  {
+    "input": "a: true\nb: ~\n",
+    "args": [
+      "--",
+      ".a = .b"
+    ],
+    "exitCode": 0,
+    "stdout": "a: ~\nb: ~\n",
+    "stderr": ""
+  },
+  {
+    "input": "a: true\nb: \"old\"\n",
+    "args": [
+      "--",
+      ".a = .b"
+    ],
+    "exitCode": 0,
+    "stdout": "a: \"old\"\nb: \"old\"\n",
+    "stderr": ""
+  },
+  {
+    "input": "a: true\nb: 'old'\n",
+    "args": [
+      "--",
+      ".a = .b"
+    ],
+    "exitCode": 0,
+    "stdout": "a: 'old'\nb: 'old'\n",
+    "stderr": ""
+  },
+  {
+    "input": "a: true\nb: old\n",
+    "args": [
+      "--",
+      ".a = .b"
+    ],
+    "exitCode": 0,
+    "stdout": "a: old\nb: old\n",
+    "stderr": ""
+  },
+  {
+    "input": "a: true\nb: 2\n",
+    "args": [
+      "--",
+      ".a = .b"
+    ],
+    "exitCode": 0,
+    "stdout": "a: 2\nb: 2\n",
+    "stderr": ""
+  },
+  {
+    "input": "a: true\nb: 1.20\n",
+    "args": [
+      "--",
+      ".a = .b"
+    ],
+    "exitCode": 0,
+    "stdout": "a: 1.20\nb: 1.20\n",
+    "stderr": ""
+  },
+  {
+    "input": "a: true\nb: true\n",
+    "args": [
+      "--",
+      ".a = .b"
+    ],
+    "exitCode": 0,
+    "stdout": "a: true\nb: true\n",
+    "stderr": ""
+  },
+  {
+    "input": "a: null\nb: !!float 1.0\n",
+    "args": [
+      "--",
+      ".a = .b"
+    ],
+    "exitCode": 0,
+    "stdout": "a: !!float 1.0\nb: !!float 1.0\n",
+    "stderr": ""
+  },
+  {
+    "input": "a: ~\nb: !!float 1.0\n",
+    "args": [
+      "--",
+      ".a = .b"
+    ],
+    "exitCode": 0,
+    "stdout": "a: !!float 1.0\nb: !!float 1.0\n",
+    "stderr": ""
+  },
+  {
+    "input": "a: \"old\"\nb: !!float 1.0\n",
+    "args": [
+      "--",
+      ".a = .b"
+    ],
+    "exitCode": 0,
+    "stdout": "a: !!float 1.0\nb: !!float 1.0\n",
+    "stderr": ""
+  },
+  {
+    "input": "a: 2\nb: !!float 1.0\n",
+    "args": [
+      "--",
+      ".a = .b"
+    ],
+    "exitCode": 0,
+    "stdout": "a: !!float 1.0\nb: !!float 1.0\n",
+    "stderr": ""
+  },
+  {
+    "input": "a: 1.20\nb: !!float 1.0\n",
+    "args": [
+      "--",
+      ".a = .b"
+    ],
+    "exitCode": 0,
+    "stdout": "a: !!float 1.0\nb: !!float 1.0\n",
+    "stderr": ""
+  },
+  {
+    "input": "a: !!float 2.0\nb: !!float 1.0\n",
+    "args": [
+      "--",
+      ".a = .b"
+    ],
+    "exitCode": 0,
+    "stdout": "a: !!float 1.0\nb: !!float 1.0\n",
+    "stderr": ""
+  }
+]

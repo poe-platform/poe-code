@@ -28,16 +28,16 @@ pub(super) struct Style {
 }
 
 impl Style {
-    // Null spellings describe the replacement node, even when its value equals
-    // the old value. Keep the target's other presentation settings.
-    pub fn assigned_nulls(
+    // Scalar spelling follows the replacement. An existing quote style wins;
+    // otherwise use the source style, including explicit float tags.
+    pub fn assigned_scalars(
         target: Option<&Self>,
         source: Option<&Self>,
         value: &JVal,
     ) -> Option<Rc<Self>> {
         let mut children = target.map_or_else(BTreeMap::new, |style| style.children.clone());
         let mut assign = |key: String, value: &JVal| {
-            let child = Self::assigned_nulls(
+            let child = Self::assigned_scalars(
                 children.get(&key).map(Rc::as_ref),
                 source
                     .and_then(|style| style.children.get(&key))
@@ -64,13 +64,18 @@ impl Style {
             _ => {}
         }
         Self::new(
-            target.and_then(|style| style.quote.get()),
+            target
+                .and_then(|style| style.quote.get())
+                .or_else(|| source.and_then(|style| style.quote.get())),
             target.and_then(|style| style.key_quote.get()),
             target.and_then(|style| style.alias.clone()),
             target.and_then(|style| style.anchor.clone()),
             target.is_some_and(|style| style.flow.get()),
             children,
-            target.and_then(|style| style.float.clone()),
+            target
+                .and_then(|style| style.float.clone())
+                .or_else(|| source.and_then(|style| style.float.clone()))
+                .filter(|_| super::yq_tag(value) == "!!float"),
             source
                 .and_then(|style| style.null_text.clone())
                 .filter(|_| matches!(value, JVal::Null)),
@@ -211,7 +216,7 @@ impl Style {
             None
         };
         Self::new(
-            if self.float.is_some() && !keeps_float {
+            if super::yq_tag(before) != super::yq_tag(after) {
                 None
             } else {
                 self.quote.get()

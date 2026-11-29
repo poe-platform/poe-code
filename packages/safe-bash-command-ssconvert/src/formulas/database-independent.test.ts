@@ -31,7 +31,7 @@ it.each(aggregates)("independently checks normal and no-match %s", (name, expect
   expect(calculate(`=${name}(A1:B3,"Value",D1:D2)`)).toEqual(n(expected));
   expect(calculate(`=${name}(A1:B3,"Value",D1:D2)`, fixture(s(">99")))).toEqual(noMatch);
 });
-it.each([...aggregates, ["DGET"] as const])("checks argument and header-only contracts for %s", name => {
+it.each([...aggregates.map(([name]) => name), "DGET"])("checks argument and header-only contracts for %s", name => {
   expect(calculate(`=${name}(A1:B3,"Value")`)).toEqual(e("#N/A"));
   expect(calculate(`=${name}(A1:B3,"Value",D1:D2,0)`)).toEqual(e("#N/A"));
   expect(calculate(`=${name}(A1:B3,"Value",D1:D1)`)).toEqual(e("#NUM!"));

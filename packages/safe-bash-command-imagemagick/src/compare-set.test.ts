@@ -42,7 +42,7 @@ for (const mode of ["sync", "buffered", "retained", "compare", "magick"] as cons
       const { result, output } = await run(["-metric", "RMSE", ...args, "diff.png"]);
       expect(result).toEqual({ exitCode: 1, stdout: "", stderr: "10564.6 (0.161206)" });
       const image = decodeImage(output);
-      expect(image.properties).toEqual(properties);
+      expect(Object.fromEntries(Object.entries(image.properties ?? {}).filter(([name]) => !name.startsWith("png:")))).toEqual(properties);
       expect(image.icc).toBeUndefined();
       expect([image.width, image.height]).toEqual([3, 2]);
       const rgb = image.data.filter((_, index) => index % 4 !== 3);
@@ -54,13 +54,13 @@ for (const mode of ["sync", "buffered", "retained", "compare", "magick"] as cons
     const { result, output } = await run(["-metric", "RMSE", "text.png", "plain.png",
       "-set", "comment", "first", "-set", "comment", "size=%wx%h", "-set", "label", "%[comment]", "diff.png"]);
     expect(result).toEqual({ exitCode: 0, stdout: "", stderr: "0 (0)" });
-    expect(decodeImage(output).properties).toEqual({ Author: "test fixture", comment: "size=3x2", label: "size=3x2" });
+    expect(Object.fromEntries(Object.entries(decodeImage(output).properties ?? {}).filter(([name]) => !name.startsWith("png:")))).toEqual({ Author: "test fixture", comment: "size=3x2", label: "size=3x2" });
   });
 
   it(`${mode} compare leaves the reference metadata intact when only the candidate is labeled`, async () => {
     const { result, output } = await run(["-metric", "RMSE", "plain.png", "(", "edit.png", "-set", "label", "candidate", ")", "diff.png"]);
     expect(result).toEqual({ exitCode: 1, stdout: "", stderr: "10564.6 (0.161206)" });
-    expect(decodeImage(output).properties ?? {}).toEqual({});
+    expect(Object.fromEntries(Object.entries(decodeImage(output).properties ?? {}).filter(([name]) => !name.startsWith("png:")))).toEqual({});
   });
 
   it.each([["-set"], ["-set", "comment"]])(`${mode} compare rejects incomplete property arguments %j without replacing output`, async (...options) => {

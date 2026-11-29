@@ -1,4 +1,4 @@
-import { xlsxDateText } from "./xlsx-dates.js";
+import { xlsxDisplayText } from "./xlsx-dates.js";
 import { RetainedSpans } from "./retained-spans.js";
 import type { RetainedOfficeBlocks } from "./retained-office-blocks.js";
 import { createZipCodec } from "@poe-code/office-package/zip";
@@ -45,14 +45,14 @@ class Cursor {
 }
 
 /** XLSX cat keeps shared strings, cells and output spans in caller-owned storage. */
-export async function retainXlsxText(storage: PagedStorage, source: SofficeSnapshot, context: RetainedSofficeContext, document?: RetainedOfficeBlocks, displayDates = false): Promise<SofficeSnapshot> {
+export async function retainXlsxText(storage: PagedStorage, source: SofficeSnapshot, context: RetainedSofficeContext, document?: RetainedOfficeBlocks, displayFormats: boolean | "standard" = false): Promise<SofficeSnapshot> {
   const { signal } = context, codec = createZipCodec(), limits = resolveOfficeResources({ archiveLimits: { chunkSize: 16384 } }).archiveLimits;
   let shared: SofficeSnapshot | undefined, sheet: SofficeSnapshot | undefined, fallback: SofficeSnapshot | undefined, fallbackName: string | undefined;
   let stylesXml: SofficeSnapshot | undefined, workbookXml: SofficeSnapshot | undefined;
   await codec.readZipArchive({ size: source.size, read: (offset, maximum) => storage.read(source.position + offset, Math.min(16384, maximum, source.size - offset)) }, limits, signal, {
     storage, async onEntry(entry) {
       if (fallbackName === undefined && entry.name.startsWith("xl/worksheets/sheet")) fallbackName = entry.name;
-      const selected = displayDates && ["xl/styles.xml", "xl/workbook.xml"].includes(entry.name) || entry.name === "xl/sharedStrings.xml" || entry.name === "xl/worksheets/sheet1.xml" || entry.name === fallbackName;
+      const selected = displayFormats && ["xl/styles.xml", "xl/workbook.xml"].includes(entry.name) || entry.name === "xl/sharedStrings.xml" || entry.name === "xl/worksheets/sheet1.xml" || entry.name === fallbackName;
       const position = storage.allocate(0); let size = 0;
       for await (const bytes of codec.decodeZipEntry(entry, limits, signal)) {
         signal.throwIfAborted(); if (selected) { await storage.append(bytes); size += bytes.length; }
@@ -77,11 +77,11 @@ export async function retainXlsxText(storage: PagedStorage, source: SofficeSnaps
   };
   const formats = new IntegerTable(storage), styles = new IntegerTable(storage);
   let date1904 = false;
-  if (displayDates && workbookXml) await parse(workbookXml, async cursor => {
+  if (displayFormats && workbookXml) await parse(workbookXml, async cursor => {
     for await (const token of cursor.tokens) if (token.kind === "start-name" && await cursor.name(token.range) === "workbookPr")
       await cursor.open(async (name, range) => { if (name === "date1904") date1904 = ["1", "true", "on"].includes(await cursor.name(range)); });
   });
-  if (displayDates && stylesXml) await parse(stylesXml, async cursor => {
+  if (displayFormats && stylesXml) await parse(stylesXml, async cursor => {
     let inCells = false, count = 0;
     for await (const token of cursor.tokens) {
       const name = await cursor.name(token.range);
@@ -172,7 +172,7 @@ export async function retainXlsxText(storage: PagedStorage, source: SofficeSnaps
           const index = await sharedIndex(storage, value, signal);
           value = Number.isSafeInteger(index) && index >= 0 && index < stringCount ? { position: Number(await strings.get(BigInt(index * 2))), size: Number(await strings.get(BigInt(index * 2 + 1))) } : undefined;
         }
-        if (displayDates && value && (type === "" || type === "n") && value.size <= 64 && Number.isSafeInteger(style) && style >= 0) {
+        if (displayFormats && value && (type === "" || type === "n") && value.size <= 64 && Number.isSafeInteger(style) && style >= 0) {
           const id = await styles.get(BigInt(style)) ?? 0n, size = Number(await formats.get(id * 2n + 1n) ?? 0n);
           let format: string | number = Number(id);
           if (size) {
@@ -185,7 +185,7 @@ export async function retainXlsxText(storage: PagedStorage, source: SofficeSnaps
             format += decoder.decode();
           }
           const raw = new TextDecoder().decode(await storage.read(value.position, value.size));
-          const text = xlsxDateText(raw, format, date1904);
+          const text = xlsxDisplayText(raw, format, date1904, displayFormats !== "standard");
           if (text !== raw) { const bytes = new TextEncoder().encode(text); value = { position: await storage.append(bytes), size: bytes.length }; }
         }
         if (type === "b" && value && value.size <= 5) {

@@ -4,7 +4,7 @@ import { decodeJpegImage } from "@poe-code/image-ast";
 import { csvFormulaCell, calculateCsvFormulas } from "./csv-formulas.js";
 import { isCsvNumber } from "./csv-number.js";
 import { parseXml, type XmlElement } from "@poe-code/safe-fs/xml";
-import { xlsxDateText, xlsxDateSerial } from "./xlsx-dates.js";
+import { xlsxDisplayText, xlsxDateSerial } from "./xlsx-dates.js";
 import { xlsxMetadata, xlsxDocumentPrefix, xlsxDocumentSuffix } from "./xlsx-parts.js";
 import { docxMetadata, docxDocumentPrefix, docxDocumentSuffix } from "./docx-parts.js";
 import { tryRetainedTextConversion } from "./retained-conversion.js";
@@ -190,12 +190,12 @@ function parseDocxBlocks(zipBytes: Uint8Array, pdf: boolean): { blocks: DocBlock
   return { blocks, width, height };
 }
 
-function parseXlsxRows(zipBytes: Uint8Array, displayDates = false): string[][] {
+function parseXlsxRows(zipBytes: Uint8Array, displayFormats: boolean | "standard" = false): string[][] {
   const entries = readZipArchiveEntries(zipBytes);
   const formats = new Map<number, string>();
   const styles: number[] = [];
   let date1904 = false;
-  if (displayDates) {
+  if (displayFormats) {
     const styleBytes = entries.get("xl/styles.xml"), workbookBytes = entries.get("xl/workbook.xml");
     if (styleBytes) {
       const root = parseXml(new TextDecoder().decode(styleBytes));
@@ -250,9 +250,9 @@ function parseXlsxRows(zipBytes: Uint8Array, displayDates = false): string[][] {
       else if (type === "s") rowCells.push(sharedStrings[Number.parseInt(raw, 10)] ?? "");
       else if (type === "b") rowCells.push(raw === "1" || raw === "true" ? "TRUE" : "FALSE");
       else {
-        const style = displayDates && type === "n" ? Number(cell.attributes.find(attr => attr.localName === "s")?.value ?? 0) : undefined;
+        const style = displayFormats && type === "n" ? Number(cell.attributes.find(attr => attr.localName === "s")?.value ?? 0) : undefined;
         const format = style === undefined ? undefined : styles[style];
-        rowCells.push(xlsxDateText(raw, format === undefined ? undefined : formats.get(format) ?? format, date1904));
+        rowCells.push(xlsxDisplayText(raw, format === undefined ? undefined : formats.get(format) ?? format, date1904, displayFormats !== "standard"));
       }
     }
     rows.push(rowCells.length ? rowCells : [""]);
@@ -1085,7 +1085,7 @@ function* runSofficeSteps(
       } else if (lowerIn.endsWith(".xlsx") || lowerIn.endsWith(".csv")) {
         const numericCells = targetExt === "xlsx" && lowerIn.endsWith(".csv") ? new Set<string>() : undefined;
         const rows = lowerIn.endsWith(".xlsx")
-          ? parseXlsxRows(inputBytes, targetExt === "csv" || targetExt === "html")
+          ? parseXlsxRows(inputBytes, targetExt === "csv" ? starCalcCsvOptions(filterOpts).saveAsShown || "standard" : targetExt === "html")
           : parseDelimitedRows(new TextDecoder().decode(inputBytes), ",", numericCells);
         if (targetExt === "csv") {
           if (lowerIn.endsWith(".xlsx")) {

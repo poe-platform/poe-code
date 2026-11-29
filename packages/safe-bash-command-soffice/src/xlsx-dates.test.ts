@@ -30,7 +30,7 @@ for (const date1904 of [false, true]) for (const format of ["csv", "html"]) {
     }
     const text = new TextDecoder().decode(output);
     if (format === "csv") assert.equal(text, "Date,Number,Formula\n2024-01-01,12.345,42\n2024-01-02,0.5,7\n");
-    else for (const value of ["2024-01-01", "2024-01-02", "12.345", "0.5", "42"]) assert.ok(text.includes(`<td>${value}</td>`), text);
+    else for (const value of ["2024-01-01", "2024-01-02", "12.35", "0.5", "42"]) assert.ok(text.includes(`<td>${value}</td>`), text);
   });
 }
 
@@ -42,7 +42,7 @@ for (const run of [runSofficeCliSync, runSofficeCli]) it(`preserves built-in and
   const book = XLSX.utils.book_new();
   XLSX.utils.book_append_sheet(book, sheet, "Dates");
   const files = new Map([["/dates.xlsx", new Uint8Array(XLSX.write(book, { type: "array", bookType: "xlsx" }))]]);
-  const result = await run(["--convert-to", "csv", "/dates.xlsx"], files);
+  const result = await run(["--convert-to", "csv:Text - txt - csv (StarCalc):44,34,76", "/dates.xlsx"], files);
   assert.equal(result.exitCode, 0, result.stderr);
-  assert.equal(new TextDecoder().decode(files.get("/dates.csv")), "1/1/24,2024-01-01 at 12:00,12:00,12.345,45292\n");
+  assert.equal(new TextDecoder().decode(files.get("/dates.csv")), "1/1/24,2024-01-01 at 12:00,12:00,12.35 days,45292\n");
 });

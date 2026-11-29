@@ -1,17 +1,27 @@
 import { formatText, type FormatHost } from "@poe-code/spreadsheet-engine/formatting/number-format";
-import { parseFormatSections, selectFormatSection } from "@poe-code/spreadsheet-engine/formatting/sections";
+import { parseFormatSections } from "@poe-code/spreadsheet-engine/formatting/sections";
 import { scanFormat } from "@poe-code/spreadsheet-engine/formatting/numeric";
 
-const dateFormats: Readonly<Record<number, string>> = {
+const numberFormats: Readonly<Record<number, string>> = {
+  1: "0", 2: "0.00", 3: "#,##0", 4: "#,##0.00",
+  5: '"$"#,##0_);("$"#,##0)', 6: '"$"#,##0_);[Red]("$"#,##0)',
+  7: '"$"#,##0.00_);("$"#,##0.00)', 8: '"$"#,##0.00_);[Red]("$"#,##0.00)',
+  9: "0%", 10: "0.00%", 11: "0.00E+00", 12: "# ?/?", 13: "# ??/??",
   14: "m/d/yy", 15: "d-mmm-yy", 16: "d-mmm", 17: "mmm-yy", 18: "h:mm AM/PM",
   19: "h:mm:ss AM/PM", 20: "h:mm", 21: "h:mm:ss", 22: "m/d/yy h:mm",
-  45: "mm:ss", 46: "[h]:mm:ss", 47: "mmss.0"
+  37: "#,##0 ;(#,##0)", 38: "#,##0 ;[Red](#,##0)",
+  39: "#,##0.00;(#,##0.00)", 40: "#,##0.00;[Red](#,##0.00)",
+  41: '_(* #,##0_);_(* (#,##0);_(* "-"_);_(@_)',
+  42: '_("$"* #,##0_);_("$"* (#,##0);_("$"* "-"_);_(@_)',
+  43: '_(* #,##0.00_);_(* (#,##0.00);_(* "-"??_);_(@_)',
+  44: '_("$"* #,##0.00_);_("$"* (#,##0.00);_("$"* "-"??_);_(@_)',
+  45: "mm:ss", 46: "[h]:mm:ss", 47: "mmss.0", 48: "##0.0E+0", 49: "@"
 };
 
-/** Only date/time formats change exported text; other numeric cells stay raw. */
-export function xlsxDateText(raw: string, format: string | number | undefined, date1904: boolean): string {
-  const pattern = typeof format === "number" ? dateFormats[format] : format;
-  if (!pattern || !raw.trim() || !Number.isFinite(Number(raw))) return raw;
+/** Render numeric cells as displayed or in the standard format of their type. */
+export function xlsxDisplayText(raw: string, format: string | number | undefined, date1904: boolean, saveAsShown = true): string {
+  let pattern = typeof format === "number" ? numberFormats[format] : format;
+  if (!pattern || pattern.toLowerCase() === "general" || !raw.trim() || !Number.isFinite(Number(raw))) return raw;
   const host: FormatHost = {
     book: { dateSystem: date1904 ? "1904" : "1900" },
     context: {
@@ -20,9 +30,19 @@ export function xlsxDateText(raw: string, format: string | number | undefined, d
     }, tick() {}
   };
   const value = Number(raw);
-  const section = selectFormatSection(parseFormatSections(pattern, host), value).section;
-  const tokens = scanFormat(section.pattern, host).filter(token => !token.literal).map(token => token.text.toLowerCase());
-  if (!tokens.some(token => "ymdhs".includes(token))) return raw;
+  if (!saveAsShown) {
+    // LibreOffice uses the first section's type even when later sections hide values.
+    const section = parseFormatSections(pattern, host)[0]!;
+    const tokens = scanFormat(section.pattern, host).filter(token => !token.literal).map(token => token.text.toLowerCase());
+    if (tokens.includes("%")) return `${Number((value * 100).toPrecision(15))}%`;
+    const time = tokens.some(token => token === "h" || token === "s");
+    const date = tokens.some(token => token === "y" || token === "d") || !time && tokens.includes("m");
+    if (!date && !time) return raw;
+    const iso = section.pattern.toLowerCase().startsWith("yyyy-mm-dd");
+    pattern = date ? iso ? "yyyy-mm-dd" : "mm/dd/yyyy" : "hh:mm:ss AM/PM";
+    if (date && (time || !Number.isInteger(value))) pattern += " hh:mm:ss";
+    if (!date && (tokens.includes("[") || value < 0 || value >= 1)) pattern = "[hh]:mm:ss";
+  }
   const result = formatText({ kind: "number", value }, pattern, host);
   return result.kind === "string" ? result.value : raw;
 }

@@ -19,13 +19,13 @@ import type { RetainedSofficeContext, SofficeSnapshot } from "./retained-input.j
 export async function retainSpreadsheetConversion(storage: PagedStorage, source: SofficeSnapshot, context: RetainedSofficeContext,
   format: string, title: string, filter?: string, input: "xlsx" | "csv" | "text" | "markdown" = "xlsx"): Promise<SofficeSnapshot> {
   const { signal } = context, blocks = new RetainedOfficeBlocks(storage, signal);
+  const { separator, quote, quoteAll, charset, saveAsShown } = starCalcCsvOptions(filter);
   let hasFormulas = false;
   if (input === "text" || input === "markdown") await retainTextTable(storage, source, blocks, signal, input === "markdown");
   else if (input === "csv") hasFormulas = await retainCsv(storage, source, blocks, signal);
-  else await retainXlsxText(storage, source, context, blocks, format === "csv" || format === "html");
+  else await retainXlsxText(storage, source, context, blocks, format === "csv" ? saveAsShown || "standard" : format === "html");
   const snapshot = blocks.snapshot(), table = (await blocks.table(snapshot, 0))!;
   const escapeXml = (value: string) => value.replaceAll("&", "&amp;").replaceAll("<", "&lt;").replaceAll(">", "&gt;");
-  const { separator, quote, quoteAll, charset } = starCalcCsvOptions(filter);
   async function* cellText(row: number, cell: number): AsyncGenerator<string> {
     const decoder = new TextDecoder("utf-8", { ignoreBOM: true });
     for await (const bytes of table.streamCell(row, cell)) for (let offset = 0; offset < bytes.length; offset += 4096) {

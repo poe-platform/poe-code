@@ -1,4 +1,4 @@
-import { getMetrics, WinAnsiEncoding, SymbolSetEncoding, ZapfDingbatsEncoding } from "../vendor/pdfjs-fonts.mjs";
+import { getGlyphsUnicode, getMetrics, WinAnsiEncoding, SymbolSetEncoding, ZapfDingbatsEncoding } from "../vendor/pdfjs-fonts.mjs";
 import { cosArray, cosDict, cosName, cosNumber, dictGet, type PdfCosArray, type PdfCosDict, type PdfCosNode } from "../ast.js";
 
 export type Standard14FontName =
@@ -56,111 +56,6 @@ const WIN_ANSI_HIGH_BYTES: Readonly<Record<number, number>> = {
   0x9f: 0x0178,
 };
 
-const GLYPH_NAME_TO_UNICODE: Readonly<Record<string, string>> = {
-  space: " ",
-  exclam: "!",
-  quotedbl: "\"",
-  numbersign: "#",
-  dollar: "$",
-  percent: "%",
-  ampersand: "&",
-  quotesingle: "'",
-  parenleft: "(",
-  parenright: ")",
-  asterisk: "*",
-  plus: "+",
-  comma: ",",
-  hyphen: "-",
-  minus: "\u2212",
-  period: ".",
-  slash: "/",
-  zero: "0",
-  one: "1",
-  two: "2",
-  three: "3",
-  four: "4",
-  five: "5",
-  six: "6",
-  seven: "7",
-  eight: "8",
-  nine: "9",
-  colon: ":",
-  semicolon: ";",
-  less: "<",
-  equal: "=",
-  greater: ">",
-  question: "?",
-  at: "@",
-  bullet: "\u2022",
-  endash: "\u2013",
-  emdash: "\u2014",
-  quoteleft: "\u2018",
-  quoteright: "\u2019",
-  quotedblleft: "\u201c",
-  quotedblright: "\u201d",
-  fi: "fi",
-  fl: "fl",
-  ff: "ff",
-  ffi: "ffi",
-  ffl: "ffl",
-  Omega: "\u2126",
-  Delta: "\u2206",
-  mu: "\u00b5",
-  fraction: "\u2044",
-  dagger: "\u2020",
-  daggerdbl: "\u2021",
-  perthousand: "\u2030",
-  guilsinglleft: "\u2039",
-  guilsinglright: "\u203a",
-  guillemotleft: "\u00ab",
-  guillemotright: "\u00bb",
-  OE: "\u0152",
-  oe: "\u0153",
-  Scaron: "\u0160",
-  scaron: "\u0161",
-  Ydieresis: "\u0178",
-  Zcaron: "\u017d",
-  zcaron: "\u017e",
-  florin: "\u0192",
-  circumflex: "\u02c6",
-  tilde: "\u02dc",
-  aacute: "\u00e1",
-  agrave: "\u00e0",
-  acircumflex: "\u00e2",
-  adieresis: "\u00e4",
-  atilde: "\u00e3",
-  aring: "\u00e5",
-  ae: "\u00e6",
-  ccedilla: "\u00e7",
-  eacute: "\u00e9",
-  egrave: "\u00e8",
-  ecircumflex: "\u00ea",
-  edieresis: "\u00eb",
-  iacute: "\u00ed",
-  igrave: "\u00ec",
-  icircumflex: "\u00ee",
-  idieresis: "\u00ef",
-  ntilde: "\u00f1",
-  oacute: "\u00f3",
-  ograve: "\u00f2",
-  ocircumflex: "\u00f4",
-  odieresis: "\u00f6",
-  otilde: "\u00f5",
-  oslash: "\u00f8",
-  uacute: "\u00fa",
-  ugrave: "\u00f9",
-  ucircumflex: "\u00fb",
-  udieresis: "\u00fc",
-  yacute: "\u00fd",
-  ydieresis: "\u00ff",
-  germandbls: "\u00df",
-  Euro: "\u20ac",
-  copyright: "\u00a9",
-  registered: "\u00ae",
-  trademark: "\u2122",
-  ellipsis: "\u2026",
-};
-
 const RAW_LIGATURE_PRE_NFKC: Readonly<Record<string, string>> = {
   ff: "\ufb00",
   fi: "\ufb01",
@@ -188,11 +83,12 @@ function parseStrictHexChunk(str: string): number | undefined {
 
 function resolveSingleGlyphComponent(baseName: string, isVariantPass: boolean): string | undefined {
   if (baseName === ".notdef") return "";
-  if (isVariantPass && RAW_LIGATURE_PRE_NFKC[baseName] !== undefined) {
-    return RAW_LIGATURE_PRE_NFKC[baseName]!;
+  if (Object.hasOwn(RAW_LIGATURE_PRE_NFKC, baseName)) {
+    return isVariantPass ? RAW_LIGATURE_PRE_NFKC[baseName]! : baseName;
   }
-  if (GLYPH_NAME_TO_UNICODE[baseName] !== undefined) {
-    return GLYPH_NAME_TO_UNICODE[baseName]!;
+  const codePoint = getGlyphsUnicode()[baseName];
+  if (codePoint !== undefined) {
+    return String.fromCodePoint(codePoint);
   }
   if (baseName.length === 1) {
     return baseName;
@@ -230,15 +126,8 @@ export function resolveGlyphNameOptional(glyphName: string): string | undefined 
   if (glyphName === ".notdef" || glyphName === "u0000" || glyphName === "uni0000") {
     return "";
   }
-  // Pass 1: Direct lookup in Adobe Glyph List (with NFKC ligature expansion)
-  if (GLYPH_NAME_TO_UNICODE[glyphName] !== undefined) {
-    return GLYPH_NAME_TO_UNICODE[glyphName]!;
-  }
-  if (glyphName.length === 1) {
-    return glyphName;
-  }
-
-  // Pass 2: Strip variant suffix (.swash, .sc, etc.) and split ligature components (_)
+  if (glyphName.length === 1) return glyphName;
+  // Strip variant suffix (.swash, .sc, etc.) and split ligature components (_).
   const dotIdx = glyphName.indexOf(".");
   const hasDotVariant = dotIdx > 0;
   const basePart = hasDotVariant ? glyphName.slice(0, dotIdx) : glyphName;

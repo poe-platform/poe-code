@@ -9950,7 +9950,8 @@ function* runIdentifyCliSteps(argv: readonly string[], files: Map<string, Uint8A
                 const summaryDepth = meta.format === "png" && meta.depth === "bit" ? "8" : bitDepth;
                 const type = spaceLabel === "Gray" ? `${summaryDepth === "1" ? "Bilevel" : "Grayscale"} ` : "";
                 const colors = meta.paletteSize ? ` ${meta.paletteSize}c` : "";
-                outParts.push(`${inPath} ${meta.format.toUpperCase()} ${meta.width}x${meta.height} ${meta.width}x${meta.height}+0+0 ${summaryDepth}-bit ${type}${spaceLabel}${colors} ${size}B 0.000u 0:00.000\n`);
+                const page = meta.virtualCanvas ?? { width: meta.width, height: meta.height, x: 0, y: 0 };
+                outParts.push(`${inPath} ${meta.format.toUpperCase()} ${meta.width}x${meta.height} ${page.width}x${page.height}${page.x < 0 ? "" : "+"}${page.x}${page.y < 0 ? "" : "+"}${page.y} ${summaryDepth}-bit ${type}${spaceLabel}${colors} ${size}B 0.000u 0:00.000\n`);
             }
             if (!quiet && analysis.warnings.length > warningOffset) errParts.push(analysis.warnings.slice(warningOffset));
             if (regardWarnings && analysis.warnings) exitCode = 1;

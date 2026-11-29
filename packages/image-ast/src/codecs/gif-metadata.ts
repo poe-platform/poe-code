@@ -5,13 +5,14 @@ export function isGifBytes(bytes:Uint8Array):boolean {
 }
 
 /** Read requests and frame events keep the shared animation scanner independent of storage. */
-export function* gifAnimationSteps(size:number,start:number,page=0):Generator<number|{frame:number;delay:number},{frames:number;paletteSize:number;loop:number|undefined;isProgressive:boolean;icc?:Uint8Array;gifApplications?:Record<string,Uint8Array>;properties?:Record<string,string>;gifCommentBytes?:Uint8Array;frame?:ImageMetadata["virtualCanvas"]},number|undefined> {
+export function* gifAnimationSteps(size:number,start:number,page=0):Generator<number|{frame:number;delay:number},{frames:number;paletteSize:number;loop:number|undefined;isProgressive:boolean;icc?:Uint8Array;gifApplications?:Record<string,Uint8Array>;properties?:Record<string,string>;gifCommentBytes?:Uint8Array;frame?:ImageMetadata["virtualCanvas"] & {hasAlpha:boolean} | undefined},number|undefined> {
  const skip=function*(at:number):Generator<number,number,number|undefined>{while(at<size){const length=(yield at++)??0;if(!length)break;at+=length;}return at;};
  const word=function*(at:number):Generator<number,number,number|undefined>{return ((yield at)??0)|(((yield at+1)??0)<<8);};
  const gifApplications: Record<string,Uint8Array> = {};
  let applicationBytes=0;
  let icc:Uint8Array|undefined;
- let frame:ImageMetadata["virtualCanvas"];
+ let frame:ImageMetadata["virtualCanvas"] & {hasAlpha:boolean} | undefined;
+ let transparent=false;
  let comments: number[] = [];
  let paletteSize=(start-13)/3;
  let at=start,pending=0,frames=0,loop:number|undefined,isProgressive=false;
@@ -21,6 +22,7 @@ export function* gifAnimationSteps(size:number,start:number,page=0):Generator<nu
    const label=yield at++;
    if(label===249){
     const length=(yield at++)??0;
+    transparent=length>0&&Boolean(((yield at)??0)&1);
     const low=length>1&&at+1<size?((yield at+1)??0):0;
     const high=length>2&&at+2<size?((yield at+2)??0):0;
     pending=(low|(high<<8))*10;
@@ -59,9 +61,10 @@ export function* gifAnimationSteps(size:number,start:number,page=0):Generator<nu
    if(frames===page){
     isProgressive=Boolean(flags&64);
     if(flags&128)paletteSize=1<<((flags&7)+1);
-    frame={width,height,x:yield* word(at),y:yield* word(at+2)};
+    frame={width,height,x:yield* word(at),y:yield* word(at+2),hasAlpha:transparent};
    }
    yield {frame:frames++,delay:pending};
+   transparent=false;
    at+=9;if(flags&128)at+=3*(1<<((flags&7)+1));at=yield* skip(at+1);
   }
   // Ignore stray bytes only between blocks; payloads retain their declared lengths.
@@ -71,10 +74,10 @@ export function* gifAnimationSteps(size:number,start:number,page=0):Generator<nu
  return {frame,paletteSize,...(icc?{icc}:{}),...(Object.keys(gifApplications).length?{gifApplications}:{}),frames,isProgressive,loop:loop ?? (frames>1?1:undefined),...(comments.length?{properties:{comment:new TextDecoder().decode(gifCommentBytes)},gifCommentBytes}:{})};
 }
 
-export function gifMetadataFields(width:number,height:number,size:number,frames:number,loop:number|undefined,options?:Pick<SharpInputOptions,"animated"|"page"|"pages"|"coalesce">,frame?:ImageMetadata["virtualCanvas"]):ImageMetadata {
+export function gifMetadataFields(width:number,height:number,size:number,frames:number,loop:number|undefined,options?:Pick<SharpInputOptions,"animated"|"page"|"pages"|"coalesce">,frame?:ImageMetadata["virtualCanvas"] & {hasAlpha:boolean} | undefined):ImageMetadata {
  const total=Math.max(1,frames),multi=options?.coalesce!==false&&(options?.animated===true||options?.pages===-1||(options?.pages!==undefined&&options.pages>1)),page=Math.max(0,options?.page??0);
  const pages=multi?options?.pages!==undefined&&options.pages>0?Math.min(options.pages,Math.max(1,total-page)):Math.max(1,total-page):1;
  return {format:"gif",width,height:height*pages,space:"srgb",channels:4,depth:"uchar",density:72,hasAlpha:true,pages:total,
-  ...(options?.coalesce===false&&frame?{width:frame.width,height:frame.height,virtualCanvas:{width,height,x:frame.x,y:frame.y}}:{}),
+  ...(options?.coalesce===false&&frame?{width:frame.width,height:frame.height,hasAlpha:frame.hasAlpha,isPalette:true,virtualCanvas:{width,height,x:frame.x,y:frame.y}}:{}),
   ...(multi&&total>1?{pageHeight:height}:{}),...(loop!==undefined?{loop}:total>1?{loop:0}:{}),size};
 }

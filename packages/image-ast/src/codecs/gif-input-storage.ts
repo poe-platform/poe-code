@@ -346,7 +346,7 @@ export async function decodeGifToStorage(
     height: height * (virtualCanvas ? 1 : pages),
     ...(virtualCanvas ? { virtualCanvas, disposal } : {}),
     ...(backgroundColor ? { backgroundColor } : {}),
-    ...(indexedColors ? { indexedColors } : {}),
+    ...(indexedColors ? { indexedColors, isPalette: true } : {}),
     ...(icc?{icc}:{}),...(gifApplications?{gifApplications}:{}), ...(properties ? {properties,gifCommentBytes} : {}),
     position: output,
     format: "gif",

@@ -9817,6 +9817,9 @@ function* runIdentifyCliSteps(argv: readonly string[], files: Map<string, Uint8A
                 }
             }
             else if (verbose) {
+                const depth = meta.format === "png" && meta.isPalette
+                    ? `${meta.bitsPerSample !== 8 ? `${meta.bitsPerSample}/` : ""}8`
+                    : bitDepth;
                 const stats = inspected?.stats??(yield* computeImageStatsSteps(inlineImage ?? decodeImage(encoded!, inputOptions)));
                 const histogram = inspected?.histogram ?? (yield* formatHistogramOutputSteps(inlineImage ?? decodeImage(encoded!, inputOptions), precision, identifyHistogramColorLimit));
                 const colors = histogram.trim() ? histogram.trimEnd().split("\n").length : 0;
@@ -9826,7 +9829,7 @@ function* runIdentifyCliSteps(argv: readonly string[], files: Map<string, Uint8A
                     `  Resolution: ${yield* formatMagickPropertyStringSteps("%xx%y", meta, () => inlineImage ?? decodeImage(encoded!, inputOptions))}\n` +
                     `  Colorspace: ${spaceLabel}\n` +
                     `  Rendering intent: ${["Perceptual", "Relative", "Saturation", "Absolute", "Undefined"].find(intent => intent.toLowerCase() === meta.renderingIntent?.toLowerCase()) ?? "Perceptual"}\n` +
-                    `  Depth: ${bitDepth}-bit\n` +
+                    `  Depth: ${depth}-bit\n` +
                     `  Channels: ${meta.channels}\n` +
                     `  Alpha: ${meta.hasAlpha ? "True" : "False"}\n` +
                     `  Filesize: ${size}B\n` +
@@ -13968,6 +13971,13 @@ if (t === "-intent" || t === "+intent") {
         }
         else if (t === "-pointsize") {
             state.pointsize = Math.max(1, Number(tokens[++i] ?? 12));
+        }
+        else if (t === "-weight" || t === "-style" || t === "-family") {
+            // Host font discovery is unavailable; retain the explicit font or bundled fallback.
+            if (tokens[++i] === undefined) throw new Error(`missing argument for ${t}`);
+        }
+        else if (t === "+weight" || t === "+style" || t === "+family") {
+            // Resetting an unresolved font attribute leaves the selected font unchanged.
         }
         else if (t === "-font") {
             const font = tokens[++i];
@@ -21679,7 +21689,7 @@ function* parseMogrifySteps(argv: readonly string[]): Generator<void, ({ target:
         "-fill",
         "-stroke",
         "-strokewidth",
-        "-pointsize",
+        "-pointsize", "-weight", "-style", "-family",
         "-gravity",
         "-quality",
         "-density",
@@ -21783,7 +21793,7 @@ function* parseMogrifySteps(argv: readonly string[]): Generator<void, ({ target:
     const flagsWithTwoArgs = new Set(["-sparse-color", "-copy", "-annotate", "-evaluate", "-function", "-morphology", "-statistic", "-set", "-distort", "+distort", "-floodfill", "+floodfill"]);
     const readFlags = new Set(["-density", "-background", "-fuzz", "-filter", "-size", "-page", "-comment", "-label", "-caption"]);
     const flagsWithoutArgs = new Set([
-        "-despeckle", "+fill", "+caption", "+format",
+        "-despeckle", "+fill", "+caption", "+format", "+weight", "+style", "+family",
         "-enhance", "-antialias", "+antialias", "+stroke",
         "-identify", "+identify", "-verbose", "+verbose", "-regard-warnings", "+regard-warnings", "+path",
         "-negate", "+negate", "-contrast", "+contrast", "-trim", "-flip", "-flop", "-transpose", "-transverse", "-auto-orient",
@@ -24398,6 +24408,12 @@ function* parseMontageArguments<Step>(argv: readonly string[], frameCount: (path
         }
         else if (t === "+title") {
             title = undefined;
+        }
+        else if (t === "-weight" || t === "-style" || t === "-family") {
+            if (argv[++i] === undefined) return { exitCode: 1, stdout: "", stderr: `montage: missing argument for ${t}\n` };
+        }
+        else if (t === "+weight" || t === "+style" || t === "+family") {
+            // Montage uses bundled glyphs without font attribute resolution.
         }
         else if (t === "-font") {
             const font = argv[++i];

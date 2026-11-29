@@ -615,7 +615,11 @@ export class Evaluator {
     if (operator === "+" && (typeof first === "string" || typeof second === "string")) {
       const text = scalarText(left, yaml) + (typeof first === "string" && second === null ? "" : scalarText(right, yaml));
       const result = scalar(yaml, this.work, text);
-      if (yaml.isScalar(result) && yaml.isScalar(left) && left.type !== undefined) result.type = left.type;
+      if (yaml.isScalar(result) && yaml.isScalar(left)) {
+        if (left.type !== undefined) result.type = left.type;
+        if (left.anchor !== undefined) result.anchor = left.anchor;
+      }
+      if (left.tag && !this.work.implicitTags.has(left)) result.tag = "tag:yaml.org,2002:str";
       return result;
     }
     if ([">", "<", ">=", "<="].includes(operator)) {

@@ -71,6 +71,7 @@ impl Style {
                 })
                 .filter(|_| matches!(value, JVal::Null)),
             matches!(value, JVal::Str(_))
+                && !target.is_some_and(|style| style.custom_tagged)
                 && (presentation.is_some_and(|style| style.string_tagged.get())
                     || source.is_some_and(|style| style.string_tagged.get())),
             presentation
@@ -80,7 +81,7 @@ impl Style {
                         .and_then(|style| style.block.get())
                         .filter(|_| presentation.is_none_or(|style| style.quote.get().is_none()))
                 }),
-            presentation.is_some_and(|style| style.custom_tagged)
+            target.is_some_and(|style| style.custom_tagged)
                 || source.is_some_and(|style| style.custom_tagged),
             source.and_then(|style| style.typed.clone()).or_else(|| {
                 presentation

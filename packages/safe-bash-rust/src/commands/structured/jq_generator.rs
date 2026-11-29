@@ -156,7 +156,7 @@ fn binary_value(l: &JVal, r: &JVal, op: &str, vars: &JqScope<'_>) -> Result<JVal
                 _ => order.is_ge(),
             })
         }
-        _ if vars.yq.is_some() => super::yq_sequence::arithmetic(l, r, op, vars.max_value_bytes, ("", ""))?,
+        _ if vars.yq.is_some() => super::yq_sequence::arithmetic(l, r, op, vars.max_value_bytes, ("", ""), (None, None))?,
         _ => super::apply_jq_arith(l, r, op, vars.max_value_bytes)?,
     })
 }
@@ -316,7 +316,7 @@ fn visit_filter(s: &str, input: &JVal, vars: &JqScope<'_>, emit: &mut Emit<'_>) 
                             }
                             rhs.clone()
                         } else if vars.yq.is_some() {
-                            super::yq_sequence::arithmetic(&old, &rhs, &op[..1], vars.max_value_bytes, ("", ""))?
+                            super::yq_sequence::arithmetic(&old, &rhs, &op[..1], vars.max_value_bytes, ("", ""), (None, None))?
                         } else {
                             super::apply_jq_arith(&old, &rhs, &op[..1], vars.max_value_bytes)?
                         }

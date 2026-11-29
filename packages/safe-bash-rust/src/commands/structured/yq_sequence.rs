@@ -44,14 +44,27 @@ pub(super) struct Candidate {
     key_quote: Option<super::yq_style::Quote>,
     parsed_children: bool,
     missing: bool,
-    document: Option<usize>,
-    root: bool,
+    pub(super) document: Option<usize>,
+    pub(super) root: bool,
     pub(super) origin: usize,
     scalar_text: Option<Rc<str>>,
     pub(super) style: Option<Rc<super::yq_style::Style>>,
 }
 
 impl Candidate {
+    fn scalar_spelling(&self) -> Option<&str> {
+        self.scalar_text.as_deref().or_else(|| {
+            self.style.as_ref().and_then(|style| {
+                style
+                    .typed
+                    .as_ref()
+                    .map(|(_, text)| text.as_str())
+                    .or_else(|| style.float.as_ref().map(|scalar| scalar.text.as_str()))
+                    .or_else(|| style.null.as_ref().map(|scalar| scalar.text.as_str()))
+            })
+        })
+    }
+
     fn truthy(&self) -> bool {
         self.style
             .as_ref()
@@ -519,6 +532,32 @@ fn arithmetic_style(
             None,
         ));
     }
+    if op == "+"
+        && matches!(value, JVal::Str(_))
+        && !matches!(&*left.value, JVal::Null)
+        && !matches!(&*right.value, JVal::Null)
+    {
+        let source = left.style.as_deref();
+        return Ok(super::yq_style::Style::new(
+            source.and_then(|style| style.quote.get()),
+            source.and_then(|style| style.key_quote.get()),
+            None,
+            source.and_then(|style| style.anchor.clone()),
+            false,
+            BTreeMap::new(),
+            None,
+            None,
+            source.is_some_and(|style| {
+                style.string_tagged.get()
+                    || style.custom_tagged
+                    || style.typed.is_some()
+                    || style.float.as_ref().is_some_and(|scalar| scalar.tagged.get())
+            }),
+            source.and_then(|style| style.block.get()),
+            false,
+            None,
+        ));
+    }
     let source = if matches!(op, "+" | "-") && matches!(&*left.value, JVal::Null)
         || op == "*"
             && (matches!(&*right.value, JVal::Str(_))
@@ -546,7 +585,26 @@ pub(super) fn arithmetic(
     op: &str,
     limit: usize,
     paths: (&str, &str),
+    spelling: (Option<&str>, Option<&str>),
 ) -> Result<JVal, JqFault> {
+    if op == "+"
+        && matches!(
+            (left, right),
+            (JVal::Str(_), JVal::Number(_, _) | JVal::Bool(_))
+                | (JVal::Number(_, _) | JVal::Bool(_), JVal::Str(_))
+        )
+    {
+        let left = spelling.0.map_or_else(|| left.to_raw_string(true, false), str::to_owned);
+        let right = spelling.1.map_or_else(|| right.to_raw_string(true, false), str::to_owned);
+        if left
+            .len()
+            .checked_add(right.len())
+            .is_none_or(|bytes| bytes > limit)
+        {
+            return Err(JqFault::Limit("maxMemoryBytes"));
+        }
+        return Ok(JVal::Str(left + &right));
+    }
     if op == "+" && matches!(right, JVal::Null) {
         match left {
             JVal::Object(_) => {
@@ -1720,6 +1778,7 @@ fn evaluate(
                                 &op[..1],
                                 vars.max_value_bytes,
                                 (&old.nice_path(), &rhs.nice_path()),
+                                (old.scalar_spelling(), rhs.scalar_spelling()),
                             )?;
                             let style = arithmetic_style(&old, rhs, &op[..1], &value)?;
                             Candidate {
@@ -2000,6 +2059,7 @@ fn evaluate(
                             op,
                             vars.max_value_bytes,
                             (&first.nice_path(), &second.nice_path()),
+                            (first.scalar_spelling(), second.scalar_spelling()),
                         )?,
                     };
                     let comparison = matches!(op, "==" | "!=" | "<" | "<=" | ">" | ">=");
@@ -2055,7 +2115,7 @@ fn evaluate(
                 document: None,
                 root: false,
                 origin: 0,
-                scalar_text: None,
+                scalar_text: matches!(value, JVal::Number(_, _)).then(|| Rc::from(expression)),
                 style: None,
             })?
             .is_break()

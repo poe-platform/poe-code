@@ -686,7 +686,7 @@ pub(super) fn apply_literal_chain(
         let operand = lexer.next()?;
         let number = if yq { super::yq_sequence::number(operand.text) } else { super::jq_number::literal(operand.text) }.ok_or("invalid numeric literal")?;
         value = if yq {
-            super::yq_sequence::arithmetic(&value, &number, op.text, max_value_bytes, ("", ""))?
+            super::yq_sequence::arithmetic(&value, &number, op.text, max_value_bytes, ("", ""), (None, Some(operand.text)))?
         } else {
             super::apply_jq_arith(&value, &number, op.text, max_value_bytes)?
         };

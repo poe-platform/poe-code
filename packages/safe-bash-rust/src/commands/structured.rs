@@ -5828,7 +5828,9 @@ fn cmd_yq(
                 } else {
                     BTreeMap::new()
                 };
-                let tags = if inplace && candidates.len() == doc_metas.len() {
+                let tags = if candidate.root {
+                    candidate.document.and_then(|document| doc_metas.get(document)).map(|meta| &meta.tags)
+                } else if inplace && candidates.len() == doc_metas.len() {
                     doc_metas.get(index).map(|meta| &meta.tags)
                 } else {
                     None

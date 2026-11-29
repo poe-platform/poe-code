@@ -495,7 +495,7 @@ impl Spreadsheet {
                 || id.len() > 256
                 || pivot.name.is_empty()
                 || pivot.name.len() > 1024
-                || !names.insert(super::case_fold::sheet_key(&pivot.name))
+                || !names.insert((pivot.sheet, super::case_fold::sheet_key(&pivot.name)))
                 || pivot.sheet >= self.sheets.len()
                 || pivot.source_sheet >= self.sheets.len()
                 || match pivot.source_binding {

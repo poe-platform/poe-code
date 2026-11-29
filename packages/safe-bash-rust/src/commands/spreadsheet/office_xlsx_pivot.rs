@@ -949,9 +949,19 @@ pub(super) fn retain(
             {
                 return Err("Pivot results overlap their source data".into());
             }
-            if imported.book.pivots.insert(name, pivot).is_some() {
-                return Err("Duplicate pivot name".into());
+            // Display names are worksheet-scoped; internal IDs are workbook-wide.
+            // Keep existing IDs where possible without capturing another pivot.
+            let mut id = name;
+            let mut suffix = imported.book.pivots.len();
+            while id.len() > 256 || imported.book.pivots.contains_key(&id) {
+                imported.remaining = imported
+                    .remaining
+                    .checked_sub(64)
+                    .ok_or("Pivot identities exceed limit")?;
+                id = format!("pivot-{suffix}");
+                suffix += 1;
             }
+            imported.book.pivots.insert(id, pivot);
             // Existing Excel result cells are caches. Keep their appearance,
             // but recalculate their values from the persisted definition.
             // Merged pivot labels are cached layout too. Retaining them as

@@ -1,7 +1,8 @@
 import { SsconvertError, type CapabilityContext, type RuntimeLimits } from "../contracts.js";
-import { DEFAULT_SHEET_SIZE, snapshotWorkbook, type Workbook } from "@poe-code/spreadsheet-ast";
+import { DEFAULT_SHEET_SIZE, snapshotWorkbook, type Workbook, type ImportedValue } from "@poe-code/spreadsheet-ast";
 import { foldSheetName } from "@poe-code/spreadsheet-ast/case-fold";
 import { remapWorkbookSheets } from "../formulas/workbook.js";
+import { metadataNode } from "../codecs/xlsx-write-support.js";
 import { converterLocale } from "../locale/runtime.js";
 
 /** Append sheets to the fresh destination without importing source workbook settings. */
@@ -65,13 +66,45 @@ export function mergeWorkbookSheets(target: Workbook, incoming: Workbook, limits
   });
   const rehomed = remapWorkbookSheets(incoming, new Map(incoming.sheets.map((sheet, index) => [sheet.id, { id: appended[index]!.id, name: appended[index]!.name }])),
     context ?? { limits, signal: new AbortController().signal, environment: { env: {}, locale: "C", timezone: "UTC" }, own() {} });
-  const sheets = [...target.sheets, ...rehomed.sheets];
+  // Conditional rules use workbook-local indexes into the retained XLSX dxfs table.
+  const namespace = "http://schemas.openxmlformats.org/spreadsheetml/2006/main";
+  const tables = [target, rehomed].map(book => {
+    const record = book.unsupportedRecords?.find(record => record.kind === "dxfs" && metadataNode(record.data, charge)?.namespace === namespace);
+    const node = metadataNode(record?.data, charge);
+    if (node && (node.name !== "dxfs" || Object.keys(node.attributes).some(key => key !== "count") || node.children.some(child => child.name !== "dxf")))
+      throw new SsconvertError("unsupported-feature", "Unsupported XLSX differential style table");
+    const data = record?.data as Readonly<Record<string, ImportedValue>> | undefined;
+    return { record, data, children: (data?.children ?? []) as readonly ImportedValue[] };
+  });
+  const sheets = [target, rehomed].flatMap((book, bookIndex) => book.sheets.map(sheet => ({ ...sheet,
+    ...(sheet.unsupportedRecords ? { unsupportedRecords: sheet.unsupportedRecords.map(record => {
+      if (record.kind !== "conditionalFormatting") return record;
+      const node = metadataNode(record.data, charge);
+      if (node?.namespace !== namespace) return record;
+      const data = record.data as Readonly<Record<string, ImportedValue>>;
+      return { ...record, data: { ...data, children: (data.children as readonly ImportedValue[]).map((value, index) => {
+        charge();
+        const rule = node.children[index]!;
+        const id = rule.attributes.dxfId;
+        if (id === undefined) return value;
+        if (id.trim() === "" || !Number.isInteger(Number(id)) || Number(id) < 0 || Number(id) >= tables[bookIndex]!.children.length)
+          throw new SsconvertError("unsupported-feature", "Unsupported XLSX differential style reference");
+        return { ...value as Readonly<Record<string, ImportedValue>>, attributes: { ...rule.attributes,
+          dxfId: String(Number(id) + (bookIndex === 0 ? 0 : tables[0]!.children.length)) } };
+      }) } };
+    }) } : {})
+  })));
+  const differentialStyles = tables.flatMap(table => table.children);
+  const differentialTable = tables.find(table => table.record);
+  const unsupportedRecords = target.unsupportedRecords?.filter(record => record !== tables[0]!.record) ?? [];
+  if (differentialTable) unsupportedRecords.push({ ...differentialTable.record!, data: { ...differentialTable.data,
+    attributes: { count: String(differentialStyles.length) }, children: differentialStyles } });
   const size = { rows: DEFAULT_SHEET_SIZE.rows, columns: DEFAULT_SHEET_SIZE.columns };
   for (const sheet of sheets) {
     size.rows = Math.max(size.rows, sheet.size?.rows ?? DEFAULT_SHEET_SIZE.rows);
     size.columns = Math.max(size.columns, sheet.size?.columns ?? DEFAULT_SHEET_SIZE.columns);
   }
-  return snapshotWorkbook({ ...target, sheets: sheets.map((sheet) => ({ ...sheet, size })),
+  return snapshotWorkbook({ ...target, ...(unsupportedRecords.length ? { unsupportedRecords } : {}), sheets: sheets.map((sheet) => ({ ...sheet, size })),
     ...(target.names?.length || rehomed.names?.length ? { names: [...target.names ?? [], ...rehomed.names ?? []] } : {}),
     ...(target.dependencies?.length || rehomed.dependencies?.length ? { dependencies: [...target.dependencies ?? [], ...rehomed.dependencies ?? []] } : {}),
     ...(sheets[0] === undefined ? {} : { activeSheet: sheets[0].id }) }, limits);

@@ -91,6 +91,7 @@ async function runCommand(context: CommandContext, limits: MikeLimits, work: Nat
     const format = inputOption === "auto" ? inferred : inputOption;
     const output = outputOption === "auto" ? inputOption === "auto" ? inferred : "yaml" : outputOption;
     const expressionOptions = { ...options, maxExpressionBytes: limits.maxExpressionBytes, maxExpressionDepth: limits.maxExpressionDepth };
+    if (options.prettyPrint) expression += ' | ... style = ""';
     const program = compileExpression(expression, expressionOptions);
     if (options.verbose) await writeVerbose(`Compiled expression ${expression}; input=${format}; output=${output}`, work);
     const splitProgram = splitExpression !== undefined ? compileExpression(splitExpression, expressionOptions) : undefined;
@@ -109,7 +110,7 @@ async function runCommand(context: CommandContext, limits: MikeLimits, work: Nat
         const origin = candidate.outputOrigin ?? candidate.document;
         const separator = !splitProgram && previous && (previous.fileIndex !== origin.fileIndex || previous.documentIndex !== origin.documentIndex) && output === "yaml" && !options.noDoc ? "---\n" : "";
         const outputCandidate = output !== "yaml" && !options.debugNodeInfo ? dereference(candidate, yaml, work) : candidate;
-        let encoded = options.debugNodeInfo ? await encodeNodeInfo(candidate, yaml, work) : output !== "yaml" && output !== "json" ? await encodeFormat(outputCandidate, output, yaml, work) : await encodeNative(outputCandidate, { format: output, indent: options.indent, unwrap: options.unwrap ?? output === "yaml", compactSequence: options.compactSequence, prettyPrint: options.prettyPrint, preserveDocumentStart: options.headerPreprocess && !options.noDoc && !separator }, yaml, work);
+        let encoded = options.debugNodeInfo ? await encodeNodeInfo(candidate, yaml, work) : output !== "yaml" && output !== "json" ? await encodeFormat(outputCandidate, output, yaml, work) : await encodeNative(outputCandidate, { format: output, indent: options.indent, unwrap: options.unwrap ?? output === "yaml", compactSequence: options.compactSequence, preserveDocumentStart: options.headerPreprocess && !options.noDoc && !separator }, yaml, work);
         if (options.verbose) await writeVerbose(`Selected node from ${candidate.document.filename || "stdin"}, document ${candidate.document.documentIndex}: ${await encodeNodeInfo(candidate, yaml, work)}`, work);
         if (options.nulOutput) {
           if (encoded.endsWith("\r\n")) encoded = encoded.slice(0, -2);

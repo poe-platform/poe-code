@@ -32,6 +32,9 @@ With `-e`, YAML aliases count as matches; JSON resolves aliases before checking
 whether any result is neither `false` nor `null`.
 Selected YAML collections retain anchors and flow style. Use `explode(.)` to expand
 aliases and remove anchors, or `-P` to print a selected collection in block style.
+`-P` appends `| ... style = ""` to the expression, so
+`-P '.a, .b'` clears styles on `.b`; use `-P '(.a, .b)'` to clear both.
+Repeated selections of the same node share the style change.
 The profile also supports maps with quoted or identifier keys (`{name: .name, count: 5}`),
 or select fields with shorthand (`{name}` means `{name: .name}`).
 Use optional traversal such as `.a?`, `.a.b.c?`, or `.["a"]?` to skip incompatible

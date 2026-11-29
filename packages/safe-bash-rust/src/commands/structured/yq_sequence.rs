@@ -65,7 +65,7 @@ impl Candidate {
                         .map(|style| (index.to_string(), style.clone()))
                 })
                 .collect();
-            super::yq_style::Style::new(None, None, None, None, style.flow, children)
+            super::yq_style::Style::new(None, None, None, None, style.flow.get(), children)
         } else {
             self.style.clone()
         };
@@ -304,6 +304,18 @@ fn evaluate(
             bindings,
             emit,
         );
+    }
+    if expression == "... style = \"\"" {
+        for input in inputs {
+            if let Some(style) = &input.style {
+                // Candidates share source nodes, so repeated selections see this change.
+                style.clear();
+            }
+            if emit(input.clone())?.is_break() {
+                return Ok(ControlFlow::Break(()));
+            }
+        }
+        return Ok(ControlFlow::Continue(()));
     }
     if is_matching_outer_delim(expression, '[', ']') {
         if inputs.is_empty() {

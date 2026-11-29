@@ -1,7 +1,7 @@
 //! YAML presentation follows nodes, including equal values with different styles.
 use super::JVal;
 use config_mutations_rust::yaml::document::{self, Kind};
-use std::{collections::BTreeMap, rc::Rc};
+use std::{cell::Cell, collections::BTreeMap, rc::Rc};
 
 #[derive(Clone, Copy, PartialEq)]
 pub(super) enum Quote {
@@ -10,11 +10,11 @@ pub(super) enum Quote {
 }
 
 pub(super) struct Style {
-    pub quote: Option<Quote>,
-    pub key_quote: Option<Quote>,
+    pub quote: Cell<Option<Quote>>,
+    pub key_quote: Cell<Option<Quote>>,
     pub alias: Option<String>,
     pub anchor: Option<String>,
-    pub flow: bool,
+    pub flow: Cell<bool>,
     pub children: BTreeMap<String, Rc<Style>>,
     pub bytes: usize,
 }
@@ -49,11 +49,11 @@ impl Style {
             },
         );
         Some(Rc::new(Self {
-            quote,
-            key_quote,
+            quote: Cell::new(quote),
+            key_quote: Cell::new(key_quote),
             alias,
             anchor,
-            flow,
+            flow: Cell::new(flow),
             children,
             bytes,
         }))
@@ -61,11 +61,11 @@ impl Style {
 
     pub fn exploded(&self) -> Option<Rc<Self>> {
         Self::new(
-            self.quote,
-            self.key_quote,
+            self.quote.get(),
+            self.key_quote.get(),
             None,
             None,
-            self.flow,
+            self.flow.get(),
             self.children
                 .iter()
                 .filter_map(|(key, child)| child.exploded().map(|child| (key.clone(), child)))
@@ -73,18 +73,16 @@ impl Style {
         )
     }
 
-    pub fn unquoted(&self) -> Option<Rc<Self>> {
-        Self::new(
-            None,
-            None,
-            self.alias.clone(),
-            self.anchor.clone(),
-            false,
-            self.children
-                .iter()
-                .filter_map(|(key, child)| child.unquoted().map(|child| (key.clone(), child)))
-                .collect(),
-        )
+    pub fn clear(&self) {
+        self.quote.set(None);
+        self.flow.set(false);
+        // Recursive style assignment visits aliases without following their targets.
+        if self.alias.is_none() {
+            for child in self.children.values() {
+                child.key_quote.set(None);
+                child.clear();
+            }
+        }
     }
 
     pub fn updated(self: &Rc<Self>, before: &JVal, after: &JVal) -> Option<Rc<Self>> {
@@ -112,11 +110,11 @@ impl Style {
         // A replaced alias is now an ordinary value, even if its source node
         // survives elsewhere in the output tree.
         Self::new(
-            self.quote,
-            self.key_quote,
+            self.quote.get(),
+            self.key_quote.get(),
             None,
             self.anchor.clone(),
-            self.flow,
+            self.flow.get(),
             children,
         )
     }
@@ -162,11 +160,11 @@ pub(super) fn parse(source: &str) -> Option<Rc<Style>> {
                     let key_quote = quoted(pair[0]);
                     let value = if key_quote.is_some() {
                         Style::new(
-                            value.as_ref().and_then(|v| v.quote),
+                            value.as_ref().and_then(|v| v.quote.get()),
                             key_quote,
                             value.as_ref().and_then(|v| v.alias.clone()),
                             value.as_ref().and_then(|v| v.anchor.clone()),
-                            value.as_ref().is_some_and(|v| v.flow),
+                            value.as_ref().is_some_and(|v| v.flow.get()),
                             value
                                 .as_ref()
                                 .map_or_else(BTreeMap::new, |v| v.children.clone()),
@@ -190,11 +188,11 @@ pub(super) fn parse(source: &str) -> Option<Rc<Style>> {
                 let name = String::from_utf16_lossy(&node.text);
                 let target = anchors.get(&name).and_then(|(_, style)| style.as_ref());
                 return Style::new(
-                    target.and_then(|style| style.quote),
+                    target.and_then(|style| style.quote.get()),
                     None,
                     Some(name.clone()),
                     None,
-                    target.is_some_and(|style| style.flow),
+                    target.is_some_and(|style| style.flow.get()),
                     target.map_or_else(BTreeMap::new, |style| style.children.clone()),
                 );
             }

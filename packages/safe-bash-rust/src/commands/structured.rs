@@ -5415,6 +5415,9 @@ fn cmd_yq(
                 .replace(" ireduce ", " ");
         }
     }
+    if pretty_print {
+        final_filter.push_str(" | ... style = \"\"");
+    }
     jq_args.push(final_filter.clone());
 
     let is_stdin_only = files.is_empty() || (files.len() == 1 && files[0] == "-");
@@ -5557,12 +5560,7 @@ fn cmd_yq(
         return ok_out(&outcome.stdout);
     };
 
-    let mut output_styles = yq.output_styles.borrow_mut();
-    if pretty_print {
-        for style in output_styles.iter_mut() {
-            *style = style.as_ref().and_then(|style| style.unquoted());
-        }
-    }
+    let output_styles = yq.output_styles.borrow();
     let style_at = |index: usize| output_styles.get(index).and_then(Option::as_deref);
 
     if let Some(ref s_exp) = split_exp {
@@ -6359,11 +6357,11 @@ fn quote_yaml_string(value: &str) -> String {
 }
 
 fn yq_yaml_key(key: &str, style: Option<&yq_style::Style>, flow: bool) -> String {
-    if style.is_some_and(|style| style.key_quote == Some(yq_style::Quote::Single))
+    if style.is_some_and(|style| style.key_quote.get() == Some(yq_style::Quote::Single))
         && !key.chars().any(yaml_needs_escape)
     {
         format!("'{}'", key.replace('\'', "''"))
-    } else if style.is_some_and(|style| style.key_quote == Some(yq_style::Quote::Double))
+    } else if style.is_some_and(|style| style.key_quote.get() == Some(yq_style::Quote::Double))
         || key.chars().any(yaml_needs_escape)
         || key.starts_with('@')
         || key.starts_with('#')
@@ -6389,7 +6387,7 @@ fn jval_to_yaml(
     style: Option<&yq_style::Style>,
     flow: bool,
 ) -> String {
-    let flow = flow || style.is_some_and(|style| style.flow);
+    let flow = flow || style.is_some_and(|style| style.flow.get());
     if let Some(alias) = style.and_then(|style| style.alias.as_ref()) {
         return format!("*{alias}\n");
     }
@@ -6414,11 +6412,11 @@ fn jval_to_yaml(
         JVal::Bool(b) => format!("{b}\n"),
         JVal::Number(_, _) => format!("{}\n", val.to_json_string(true, false, 0)),
         JVal::Str(s) => {
-            if style.is_some_and(|style| style.quote == Some(yq_style::Quote::Single))
+            if style.is_some_and(|style| style.quote.get() == Some(yq_style::Quote::Single))
                 && !s.chars().any(yaml_needs_escape)
             {
                 format!("'{}'\n", s.replace('\'', "''"))
-            } else if style.is_some_and(|style| style.quote == Some(yq_style::Quote::Double))
+            } else if style.is_some_and(|style| style.quote.get() == Some(yq_style::Quote::Double))
                 || s.chars().any(yaml_needs_escape)
                 || s.parse::<f64>().is_ok()
                 || matches!(s.as_str(), "true" | "false" | "null" | "~" | "")
@@ -6503,7 +6501,7 @@ fn jval_to_yaml(
                 let item_path = format!("{path}[{index}]");
                 if references.contains_key(&item_path)
                     || item_style.is_some_and(|style| {
-                        style.alias.is_some() || style.anchor.is_some() || style.flow
+                        style.alias.is_some() || style.anchor.is_some() || style.flow.get()
                     })
                 {
                     out.push_str(&format!(
@@ -6602,7 +6600,7 @@ fn jval_to_yaml(
                     || matches!(v, JVal::Array(items) if !items.is_empty()))
                     && !references.contains_key(&child_path)
                     && child_style.is_none_or(|style| {
-                        style.alias.is_none() && style.anchor.is_none() && !style.flow
+                        style.alias.is_none() && style.anchor.is_none() && !style.flow.get()
                     })
                 {
                     out.push_str(&format!("{pad}{k_fmt}:\n{child}"));

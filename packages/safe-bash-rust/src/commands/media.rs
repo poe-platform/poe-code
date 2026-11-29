@@ -10783,6 +10783,7 @@ fn cmd_pdftohtml(args: &[String], stdin: &str, cwd: &str, fs: &dyn SafeBashFs) -
     let mut xml_mode = false;
     let mut single_document = false;
     let mut noframes = false;
+    let mut complex = false;
     let mut font_full_name = false;
     let mut to_stdout = false;
     let mut ignore_images = false;
@@ -10818,6 +10819,7 @@ fn cmd_pdftohtml(args: &[String], stdin: &str, cwd: &str, fs: &dyn SafeBashFs) -
             "-xml" => xml_mode = true,
             "-s" => single_document = true,
             "-noframes" => noframes = true,
+            "-c" => complex = true,
             "-fontfullname" => font_full_name = true,
             "-stdout" => to_stdout = true,
             "-i" => ignore_images = true,
@@ -10872,7 +10874,7 @@ fn cmd_pdftohtml(args: &[String], stdin: &str, cwd: &str, fs: &dyn SafeBashFs) -
             "-upw" | "-opw" => {
                 i += 1;
             }
-            "-c" | "-p" | "-q" | "-hidden" | "-nomerge" | "-nodrm" => {}
+            "-p" | "-q" | "-hidden" | "-nomerge" | "-nodrm" => {}
             _ if !a.starts_with('-') || a == "-" => {
                 pos.push(a.to_string());
             }
@@ -10893,7 +10895,7 @@ fn cmd_pdftohtml(args: &[String], stdin: &str, cwd: &str, fs: &dyn SafeBashFs) -
     } else {
         input_path
     };
-    let out_path = match explicit_out {
+    let mut out_path = match explicit_out {
         Some(eo) => {
             if eo.ends_with(".html") || eo.ends_with(".xml") {
                 eo.to_string()
@@ -10903,6 +10905,19 @@ fn cmd_pdftohtml(args: &[String], stdin: &str, cwd: &str, fs: &dyn SafeBashFs) -
         }
         None => format!("{input_stem}{default_ext}"),
     };
+    let mut companion_path = None;
+    if single_document && !xml_mode && !noframes && !stdout_output {
+        let stem = explicit_out.map_or(input_stem, |output| {
+            output
+                .strip_suffix(".html")
+                .or_else(|| output.strip_suffix(".HTML"))
+                .unwrap_or(output)
+        });
+        out_path = format!("{stem}-html.html");
+        if !complex {
+            companion_path = Some(format!("{stem}s.html"));
+        }
+    }
     let image_dir = match out_path.rfind('/') {
         Some(idx) => &out_path[..=idx],
         None => "",
@@ -11244,14 +11259,13 @@ fn cmd_pdftohtml(args: &[String], stdin: &str, cwd: &str, fs: &dyn SafeBashFs) -
     if stdout_output {
         ok_out(&rendered)
     } else {
-        let output = if single_document && !xml_mode && !noframes {
-            let stem = out_path.strip_suffix(".html").unwrap_or(&out_path);
-            image_files.push((format!("{stem}s.html"), format!("{}\n</body>\n</html>\n", lines[..4].join("\n")).into_bytes()));
-            format!("{stem}-html.html")
-        } else {
-            out_path
-        };
-        image_files.push((output, rendered.into_bytes()));
+        if let Some(path) = companion_path {
+            image_files.push((
+                path,
+                format!("{}\n</body>\n</html>\n", lines[..4].join("\n")).into_bytes(),
+            ));
+        }
+        image_files.push((out_path, rendered.into_bytes()));
         for (name, bytes) in image_files {
             let path = resolve_posix_path(cwd, &name);
             if fs

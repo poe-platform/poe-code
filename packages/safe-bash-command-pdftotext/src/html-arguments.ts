@@ -8,7 +8,7 @@ export const SUPPORTED_ENCODINGS = new Set([
 ]);
 
 export interface HtmlPlan {
-  readonly inputPath: string; readonly outPath: string; readonly imageDirectory: string; readonly imageBase: string;
+  readonly inputPath: string; readonly outPath: string; readonly companionPath: string | undefined; readonly imageDirectory: string; readonly imageBase: string;
   readonly singleDocument: boolean; readonly complex: boolean; readonly noframes: boolean; readonly quiet: boolean; readonly fontFullName: boolean; readonly hidden: boolean; readonly noRoundCoord: boolean; readonly xmlMode: boolean; readonly stdoutOutput: boolean; readonly ignoreImages: boolean; readonly dataUrls: boolean; readonly nodrm: boolean;
   readonly firstPage: number; readonly lastPage: number; readonly zoom: number; readonly wordBreakThreshold: number;
   readonly imageFmt: "png" | "jpg"; readonly encoding: string; readonly password: string;
@@ -116,16 +116,25 @@ export function parseHtmlArguments(argv: readonly string[], hasStdin = false): H
         return { exitCode: 99, stdout: "", stderr: "Usage: pdftohtml [options] <PDF-file> [<html-file>]\n" };
     }
     const explicitOut = positionals[1];
-    complex = complex && !xmlMode && !singleDocument;
-    const stdoutOutput = !complex && (toStdout || explicitOut === "-" || (inputPath === "-" && !explicitOut));
+    const complexPages = complex && !xmlMode && !singleDocument;
+    const stdoutOutput = !complexPages && (toStdout || explicitOut === "-" || (inputPath === "-" && !explicitOut));
     const defaultExt = xmlMode ? ".xml" : ".html";
     const inputStem = inputPath.toLowerCase().endsWith(".pdf") ? inputPath.slice(0, -4) : inputPath;
-    const outPath = explicitOut
+    let outPath = explicitOut
         ? explicitOut.endsWith(".html") || explicitOut.endsWith(".xml")
             ? explicitOut
             : `${explicitOut}${defaultExt}`
         : inputStem + defaultExt;
+    let companionPath: string | undefined;
+    if (singleDocument && !xmlMode && !noframes && !stdoutOutput) {
+        const stem = explicitOut
+            ? explicitOut.endsWith(".html") || explicitOut.endsWith(".HTML") ? explicitOut.slice(0, -5) : explicitOut
+            : inputStem;
+        outPath = `${stem}-html.html`;
+        if (!complex) companionPath = `${stem}s.html`;
+    }
+    complex = complexPages;
     const imageDirectory = outPath.slice(0, outPath.lastIndexOf("/") + 1);
-    const imageBase = outPath.slice(imageDirectory.length, outPath.endsWith(".html") ? -5 : -4);
-    return { imageBase, complex, noframes, quiet, inputPath, outPath, imageDirectory, singleDocument: singleDocument || complex, fontFullName, hidden, noRoundCoord, xmlMode, stdoutOutput, ignoreImages, dataUrls, nodrm, firstPage, lastPage, zoom, wordBreakThreshold, imageFmt, encoding, password };
+    const imageBase = outPath.slice(imageDirectory.length, singleDocument && !xmlMode && !noframes && !stdoutOutput ? -10 : outPath.endsWith(".html") ? -5 : -4);
+    return { imageBase, complex, noframes, quiet, inputPath, outPath, companionPath, imageDirectory, singleDocument: singleDocument || complex, fontFullName, hidden, noRoundCoord, xmlMode, stdoutOutput, ignoreImages, dataUrls, nodrm, firstPage, lastPage, zoom, wordBreakThreshold, imageFmt, encoding, password };
 }

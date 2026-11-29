@@ -189,7 +189,7 @@ export async function executeRetainedHtml(context: CommandContext, plan: HtmlPla
       }
       if (high) yield encoder.encode(applyPopplerOutputEncoding(high, plan.encoding));
     }
-    let inputReplaced = plan.outPath === plan.inputPath && !(plan.singleDocument && !plan.complex && !plan.noframes && !plan.xmlMode && !plan.stdoutOutput);
+    let inputReplaced = plan.outPath === plan.inputPath;
     async function* entries(): AsyncGenerator<PdfOutputEntry> {
       // Reserve the input's original map position without retaining its bytes.
       // If an output replaces it, last-payload selection preserves publication order.
@@ -200,6 +200,10 @@ export async function executeRetainedHtml(context: CommandContext, plan: HtmlPla
           if (name === plan.inputPath) inputReplaced = true;
           yield { name, chunks: image.chunks() };
         }
+      }
+      if (plan.companionPath) {
+        if (plan.companionPath === plan.inputPath) inputReplaced = true;
+        yield { name: plan.companionPath, chunks: encoded(markup([])) };
       }
       if (!plan.noframes && !plan.xmlMode && !plan.stdoutOutput && (plan.complex || !plan.singleDocument)) {
         const stem = plan.outPath.slice(0, -5);
@@ -216,12 +220,6 @@ export async function executeRetainedHtml(context: CommandContext, plan: HtmlPla
           const name = `${stem}-${page.index + 1}.html`;
           if (name === plan.inputPath) inputReplaced = true;
           yield { name, chunks: encoded(markup([page])) };
-        }
-      } else if (plan.singleDocument && !plan.complex && !plan.noframes && !plan.xmlMode && !plan.stdoutOutput) {
-        for (const [suffix, pages] of [["s.html", []], ["-html.html", doc.pages()]] as const) {
-          const name = plan.outPath.slice(0, -5) + suffix;
-          if (name === plan.inputPath) inputReplaced = true;
-          yield { name, chunks: encoded(markup(pages)) };
         }
       } else yield { name: plan.outPath, chunks: encoded(markup()) };
     }

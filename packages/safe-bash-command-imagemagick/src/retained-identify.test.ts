@@ -10,13 +10,14 @@ for (const format of ["png", "jpeg", "webp", "tiff", "gif", "bmp", "ppm", "heif"
             await fs.writeFile("/input", bytes);
             const filesystem = new Proxy(fs, { get(target, key) { if (key === "readFile" || key === "writeFile")
                     return () => { throw new Error("whole-file identify I/O forbidden"); }; const value = Reflect.get(target, key, target); return typeof value === "function" ? value.bind(target) : value; } });
-            const args = [...(verbose ? ["-verbose"] : []), "input"], expected = await runIdentifyCli(args, new Map([["input", bytes]]));
+            const args = [...(verbose ? ["-verbose"] : []), "input"];
+            let expected = await runIdentifyCli(args, new Map([["input", bytes]]));
             if (verbose) {
                 const stat = await fs.stat("/input");
                 const dates = ["  Properties:",
                     `    date:create: ${new Date(stat.ctimeMs).toISOString().slice(0, 19)}+00:00`,
                     `    date:modify: ${new Date(stat.mtimeMs).toISOString().slice(0, 19)}+00:00`, ""].join("\n");
-                expected.stdout = expected.stdout.replace("  Properties:\n", dates);
+                expected = { ...expected, stdout: expected.stdout.replace("  Properties:\n", dates) };
                 if (format === "pdf") expect(expected.stdout).not.toContain("png:IHDR");
             }
             expect(await runIdentifyCli(args, { filesystem, cwd: "/" })).toEqual(expected);

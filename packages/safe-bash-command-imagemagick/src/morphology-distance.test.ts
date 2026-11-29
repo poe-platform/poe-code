@@ -45,7 +45,7 @@ it.each(["Manhattan", "Manhattan:1,257", "Manhattan:1,64!"])("retains distances 
     } });
     expect((await runConvertCli(["/in.png", "-channel", "R", "-morphology", "Distance", kernel, "/out.png"], { filesystem, cwd: "/" })).exitCode).toBe(0);
     const decoded = decodeImage(await fs.readFile("/out.png"));
-    const data = Uint8Array.from(decoded.data16!, value => Math.round(value / 257));
+    const data = decoded.data16 ? Uint8Array.from(decoded.data16, value => Math.round(value / 257)) : decoded.data;
     const scale = kernel === "Manhattan" ? 100 / 257 : kernel.endsWith("!") ? 255 / 65 : 1;
     for (let x = 0; x < width; x++) {
         expect([...data.subarray(x * 4, x * 4 + 4)]).toEqual([

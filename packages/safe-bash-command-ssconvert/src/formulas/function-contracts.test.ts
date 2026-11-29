@@ -60,7 +60,7 @@ it("precomputes array arguments while preserving element errors and dimensions",
   ] }] };
   expect(recalculateWorkbook(book, context, true).sheets[0]!.cells.map(cell => cell.value)).toEqual([n(1), n(3)]);
 });
-it.each(['=SUM(INDIRECT("A1:C1"))', '=SUM(OFFSET(A1,0,0,1,3))', '=SUM(INDEX(A1:C1,1,1):C1)', '=SUM(CHOOSE(1,A1:A1,A2:A2):C1)'])("invalidates cached computed range interiors for %s", formula => {
+it.each(['=SUM(INDIRECT("A1:C1"))', '=SUM(OFFSET(A1,0,0,1,3))', '=SUM(INDEX(A1:C1,1,1):C1)', '=SUM(CHOOSE(1,A1:A1,A2:A2):C1)', '=SUM(CHOOSE(1,A1,1/0):C1)', '=SUM(A1:CHOOSE(2,1/0,C1))'])("invalidates cached computed range interiors for %s", formula => {
   const book: Workbook = { sheets: [{ id: "s", name: "Sheet", cells: [
     { row: 1, column: 3, formula, formulaDirty: false, value: n(4), cachedResult: n(4) },
     { row: 0, column: 0, value: n(1) }, { row: 0, column: 1, value: n(8) }, { row: 0, column: 2, value: n(3) }

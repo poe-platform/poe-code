@@ -29,7 +29,7 @@ it.each<[string, CellValue]>([
   ["=ADDRESS(-1,0,4,FALSE)", s("R[-1]C")], ["=ADDRESS(-6,0,4,FALSE)", e("#VALUE!")],
   ["=AREAS(A1:A2)", n(1)], ["=AREAS(3)", e("#VALUE!")],
   ["=CHOOSE(2,1/0,8)", n(8)],
-  ["=ROW(CHOOSE(1,A1))", e("#VALUE!")], ["=ROW(CHOOSE(1,A1:A1))", n(1)], ['=CHOOSE("2",7,8)', e("#VALUE!")],
+  ["=ROW(CHOOSE(1,A1))", n(1)], ["=ROW(CHOOSE(1,A1:A1))", n(1)], ['=CHOOSE("2",7,8)', e("#VALUE!")],
   ["=COLUMN(A1:A2)", n(1)], ["=COLUMN(2)", e("#VALUE!")],
   ['=COLUMNNUMBER("$IV")', n(256)], ['=COLUMNNUMBER("IW")', e("#VALUE!")],
   ["=COLUMNS({1,2;3,4})", n(2)], ["=COLUMNS()", e("#N/A")],
@@ -120,7 +120,7 @@ it("INDEX evaluates a named direct-cell source without requesting a reference", 
 
 it.each<[string, CellValue]>([
   ["=INDEX(source_union,2)", n(8)], ["=INDEX(source_union,1,1,2)", e("#REF!")],
-  ["=ROW(CHOOSE(1,source_cell))", e("#VALUE!")]
+  ["=ROW(CHOOSE(1,source_cell))", n(1)]
 ])("uses source flags and syntax for %s", (formula, expected) => {
   const book: Workbook = { names: [
     { name: "source_cell", expression: "=Sheet1!$A$1" },

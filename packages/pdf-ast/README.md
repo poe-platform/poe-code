@@ -396,7 +396,8 @@ is exact, including Unicode code units. Returning early or closing the document
 releases traversal staging. Keep the document open while reading contents.
 
 `doc.structure({ includeText: true })` streams logical structure items. Element
-items expose `depth`, `role` and optional `mappedRole`; text items expose `depth`
+items expose `depth`, `role`, the parsed element `dictionary`, and optional
+`mappedRole`; text items expose `depth`
 and UTF-8 `contents()` chunks that must be consumed before advancing the walk.
 Text includes ActualText/Alt values and page MCID/MCR content. Page operators,
 marked-content state and text segments use caller-backed staging, preserving

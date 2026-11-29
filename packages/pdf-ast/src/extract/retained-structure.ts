@@ -10,7 +10,7 @@ import { PdfFileSource } from "../source.js";
 import { PdfStagedOutputs, type PdfOutputEntry } from "../staged-outputs.js";
 
 export type PdfRetainedStructureItem =
-  | { readonly kind: "element"; readonly depth: number; readonly role: string; readonly mappedRole?: string }
+  | { readonly kind: "element"; readonly depth: number; readonly role: string; readonly dictionary: PdfCosDict; readonly mappedRole?: string }
   | { readonly kind: "text"; readonly depth: number; /** Consume before advancing the structure iterator. */ contents(): AsyncGenerator<Uint8Array, void, void> };
 export interface PdfStructureSelection { readonly includeText?: boolean }
 interface Options extends PdfStructureSelection { maxDepth: number; maxStagingBytes?: number; chunkBytes?: number; signal?: AbortSignal }
@@ -156,7 +156,7 @@ export async function* walkRetainedStructure(document: PdfRetainedDocument, stor
       }
       const name = await resolve(dictGet(value, "S")), role = name?.kind === "name" ? name.decoded : "StructTreeRoot";
       const mapped = await resolve(dictGet(mapping, role));
-      yield { kind: "element", depth, role, ...(mapped?.kind === "name" ? { mappedRole: mapped.decoded } : {}) };
+      yield { kind: "element", depth, role, dictionary: value, ...(mapped?.kind === "name" ? { mappedRole: mapped.decoded } : {}) };
       if (options.includeText) {
         const actual = await resolve(dictGet(value, "ActualText") ?? dictGet(value, "Alt"));
         if (actual?.kind === "string") {

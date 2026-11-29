@@ -646,10 +646,44 @@ function extractPageMcidText(cos: ParsedCosDocument, pageDict: PdfCosDict, targe
 const blockStructureRoles = new Set(["P", "H", "H1", "H2", "H3", "H4", "H5", "H6", "L", "LI", "Lbl", "LBody", "Table"]);
 const inlineStructureRoles = new Set(["Span", "Quote", "Note", "Reference", "BibEntry", "Code", "Link", "Annot", "Ruby", "Warichu"]);
 
-function formatStructureRole(role: string, mappedRole?: string): string {
+function formatStructureRole(role: string, mappedRole?: string, details = ""): string {
   const resolvedRole = mappedRole ?? role;
   const category = blockStructureRoles.has(resolvedRole) ? " (block)" : inlineStructureRoles.has(resolvedRole) ? " (inline)" : "";
-  return `${resolvedRole}${category}`;
+  return `${resolvedRole}${details}${category}`;
+}
+
+function formatStructureAttribute(value: PdfCosNode): string {
+  switch (value.kind) {
+    case "name": return `/${value.decoded}`;
+    case "string": return `(${decodePdfString(value)})`;
+    case "number": return String(Number(value.value.toPrecision(6)));
+    case "boolean": return String(value.value);
+    case "null": return "null";
+    case "array": return `[${value.items.map(formatStructureAttribute).join(" ")}]`;
+    case "dict": return `<<${value.entries.map(entry => ` /${entry.key.decoded} ${formatStructureAttribute(entry.value)}`).join("")} >>`;
+    case "ref": return `${value.objectNumber} ${value.generationNumber} R`;
+    case "stream": return "<stream>";
+  }
+}
+
+// Yield lookups so buffered and retained readers use the same output rules.
+function* formatStructureElement(dictionary: PdfCosDict, role: string, mappedRole: string | undefined, pad: string): Generator<PdfCosNode | undefined, string, PdfCosNode | undefined> {
+  const id = yield dictGet(dictionary, "ID");
+  const title = yield dictGet(dictionary, "T");
+  const details = (id?.kind === "string" ? ` <${decodePdfString(id)}>` : "") +
+    (title?.kind === "string" ? ` "${decodePdfString(title)}"` : "");
+  const attributes = yield dictGet(dictionary, "A");
+  let lines = "";
+  for (const node of attributes?.kind === "array" ? attributes.items : [attributes]) {
+    const dict = yield node;
+    if (dict?.kind !== "dict") continue;
+    for (const entry of dict.entries) {
+      if (entry.key.decoded === "O") continue;
+      const value = yield entry.value;
+      if (value) lines += `${pad}   /${entry.key.decoded} ${formatStructureAttribute(value)}\n`;
+    }
+  }
+  return `${pad}${formatStructureRole(role, mappedRole, details)}${lines ? ":" : ""}\n${lines}`;
 }
 
 function dumpStructTree(
@@ -702,7 +736,10 @@ function dumpStructTree(
     const sObj = cos.resolve(dictGet(deref, "S"));
     const role = sObj?.kind === "name" ? sObj.decoded : "StructTreeRoot";
     const mapped = activeRoleMap.get(role);
-    out += `${pad}${formatStructureRole(role, mapped)}\n`;
+    const element = formatStructureElement(deref, role, mapped, pad);
+    let step = element.next();
+    while (!step.done) step = element.next(cos.resolve(step.value));
+    out += step.value;
     const currentPg = cos.resolveDict(dictGet(deref, "Pg")) ?? inheritedPg;
     if (includeText) {
       const actual = cos.resolve(dictGet(deref, "ActualText") ?? dictGet(deref, "Alt"));
@@ -1248,7 +1285,12 @@ export async function pdfinfo(context: CommandContext, options: PdfinfoCommandOp
       for await (const item of doc.structure({ includeText: args.structText })) {
         if (item.depth === 0) continue;
         const pad = "  ".repeat(item.depth - 1);
-        if (item.kind === "element") await emit(`${pad}${formatStructureRole(item.role, item.mappedRole)}\n`);
+        if (item.kind === "element") {
+          const element = formatStructureElement(item.dictionary, item.role, item.mappedRole, pad);
+          let step = element.next();
+          while (!step.done) step = element.next(await resolve(step.value));
+          await emit(step.value);
+        }
         else await contents(item.contents(), `${pad}"`, '"\n', true);
       }
       return { exitCode: 0 };

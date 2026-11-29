@@ -540,6 +540,12 @@ function collectNumberTreeDicts(
   return out;
 }
 
+function decodePasswordLine(bytes: Uint8Array): string {
+  const newline = bytes.indexOf(10);
+  const line = new TextDecoder().decode(newline < 0 ? bytes : bytes.subarray(0, newline));
+  return line.endsWith("\r") ? line.slice(0, -1) : line;
+}
+
 export async function runQpdfCli(
   argv: readonly string[],
   files: Map<string, Uint8Array>,
@@ -550,7 +556,7 @@ export async function runQpdfCli(
   const parsed = parseQpdfArguments(argv);
   if (parsed.result) return parsed.result;
   const { inputFile, pageSpecs, stampSpecs, addAttachmentSpecs, copyAttachmentsSpecs, updateFromJsonFiles } = parsed.options;
-  const usesStdin = inputFile === "-" || updateFromJsonFiles.includes("-") ||
+  const usesStdin = parsed.options.passwordFile === "-" || inputFile === "-" || updateFromJsonFiles.includes("-") ||
     [...pageSpecs, ...stampSpecs, ...addAttachmentSpecs, ...copyAttachmentsSpecs].some(spec => spec.file === "-");
   if (readStdin && usesStdin) await readStdin();
   const warnings = new Set<string>();
@@ -612,6 +618,7 @@ function parseQpdfArguments(argv: readonly string[]) {
   let streamDataMode: "uncompress" | "compress" | "preserve" = "compress";
   let decrypt = false;
   let password: string | undefined;
+  let passwordFile: string | undefined;
   let splitPagesGroup: number | undefined;
   let collateCounts: number[] | undefined;
   let linearize = false;
@@ -893,7 +900,10 @@ function parseQpdfArguments(argv: readonly string[]) {
       decrypt = true;
     } else if (arg === "--warning-exit-0") {
       warningExit0 = true;
+    } else if (arg.startsWith("--password-file=")) {
+      passwordFile = arg.slice("--password-file=".length);
     } else if (arg.startsWith("--password=")) {
+      passwordFile = undefined;
       password = arg.slice("--password=".length);
     } else if (arg === "--split-pages") {
       splitPagesGroup = 1;
@@ -1039,6 +1049,7 @@ function parseQpdfArguments(argv: readonly string[]) {
     objectStreamsMode,
     streamDataMode,
     decrypt,
+    passwordFile,
     password,
     splitPagesGroup,
     collateCounts,
@@ -1128,7 +1139,6 @@ function* executeQpdfCli(
     objectStreamsMode,
     streamDataMode,
     decrypt,
-    password,
     splitPagesGroup,
     collateCounts,
     linearize,
@@ -1151,6 +1161,13 @@ function* executeQpdfCli(
     inputFile,
     outputFile
   } = options;
+
+  let password = options.password;
+  if (options.passwordFile !== undefined) {
+    const bytes = files.get(options.passwordFile);
+    if (!bytes) return { exitCode: 2, stdout: "", stderr: `qpdf: cannot open ${options.passwordFile}\n` };
+    password = decodePasswordLine(bytes);
+  }
 
   const loadBytes = (filePath: string): Uint8Array | undefined => {
     if (filePath === "." && inputFile) return files.get(inputFile);
@@ -2742,17 +2759,41 @@ export async function qpdf(context: CommandContext, options: QpdfCommandOptions 
     if (parsed.options) {
       const defaults = parseQpdfArguments([]).options!;
       const retained = Object.entries(parsed.options).every(([key, value]) => {
-        if (["inputFile", "outputFile", "password", "replaceInput", "warningExit0", "decrypt", "check", "showNpages", "showEncryption", "showObject", "rawStreamData", "filteredStreamData", "isEncrypted", "requiresPassword", "showPages", "withImages", "showXref", "removeInfo", "removeMetadata", "removeStructure", "removeAcroform", "removePageLabels", "emptyInput", "pageSpecs", "collateCounts", "listAttachments", "verbose", "showAttachmentKey", "showLinearization", "rotateSpecs", "splitPagesGroup", "linearize", "objectStreamsMode", "qdf", "normalizeContentFlag", "streamDataMode", "pageLabelSpecs", "jsonVersion", "jsonKeys", "jsonObjectSelectors", "jsonStreamDataMode", "decodeLevel", "jsonStreamPrefix", "removeAttachmentKeys", "addAttachmentSpecs", "copyAttachmentsSpecs", "flattenRotation", "encryptConfig", "removeUnreferencedResources", "externalizeInlineImages", "iiMinBytes", "stampSpecs", "flattenAnnotations", "generateAppearances", "jsonInput", "updateFromJsonFiles"].includes(key)) return true;
+        if (["inputFile", "outputFile", "password", "passwordFile", "replaceInput", "warningExit0", "decrypt", "check", "showNpages", "showEncryption", "showObject", "rawStreamData", "filteredStreamData", "isEncrypted", "requiresPassword", "showPages", "withImages", "showXref", "removeInfo", "removeMetadata", "removeStructure", "removeAcroform", "removePageLabels", "emptyInput", "pageSpecs", "collateCounts", "listAttachments", "verbose", "showAttachmentKey", "showLinearization", "rotateSpecs", "splitPagesGroup", "linearize", "objectStreamsMode", "qdf", "normalizeContentFlag", "streamDataMode", "pageLabelSpecs", "jsonVersion", "jsonKeys", "jsonObjectSelectors", "jsonStreamDataMode", "decodeLevel", "jsonStreamPrefix", "removeAttachmentKeys", "addAttachmentSpecs", "copyAttachmentsSpecs", "flattenRotation", "encryptConfig", "removeUnreferencedResources", "externalizeInlineImages", "iiMinBytes", "stampSpecs", "flattenAnnotations", "generateAppearances", "jsonInput", "updateFromJsonFiles"].includes(key)) return true;
         const baseline = defaults[key as keyof typeof defaults];
         return Array.isArray(value) ? value.length === 0 : value === baseline;
       });
       if (retained) {
+        if (parsed.options.passwordFile !== undefined) {
+          const path = parsed.options.passwordFile;
+          let source: PdfFileSource | undefined;
+          try { if (path !== "-") source = await PdfFileSource.open(context.fs, resolvePath(context.cwd, path), { signal: invocation.signal, chunkBytes: 16384 }); }
+          catch {
+            invocation.signal.throwIfAborted();
+            await writeBytes(context.stderr, encoder.encode(`qpdf: cannot open ${path}\n`), invocation.signal);
+            return { exitCode: 2 };
+          }
+          try {
+            if (source) chargeBytes(source.size);
+            const decoder = new TextDecoder(); let password = "";
+            const stream = source ? source.stream(0, source.size, invocation.signal) : readBytes(context.stdin, invocation.signal);
+            for await (const bytes of stream) {
+              if (!source) chargeBytes(bytes.byteLength);
+              const newline = bytes.indexOf(10);
+              password += decoder.decode(newline < 0 ? bytes : bytes.subarray(0, newline), { stream: true });
+              if (newline >= 0) break;
+            }
+            password += decoder.decode();
+            parsed.options.password = password.endsWith("\r") ? password.slice(0, -1) : password;
+          } finally { await source?.close(); }
+        }
         if (parsed.stderr) await writeBytes(context.stderr, encoder.encode(parsed.stderr), invocation.signal);
         return await executeRetainedQpdf({ ...context, stdout: invocation.child(context.stdout).output }, parsed.options, limits, invocation.signal, accountedBytes);
       }
     }
     const inputs = parsed.options ? [
       parsed.options.inputFile,
+      parsed.options.passwordFile,
       ...parsed.options.updateFromJsonFiles,
       ...[...parsed.options.pageSpecs, ...parsed.options.stampSpecs,
         ...parsed.options.addAttachmentSpecs, ...parsed.options.copyAttachmentsSpecs].map(spec => spec.file),

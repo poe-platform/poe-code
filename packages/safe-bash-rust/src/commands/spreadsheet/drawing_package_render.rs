@@ -2,6 +2,8 @@
 use super::super::{DrawingCoordinates, RenderedDrawing, Spreadsheet};
 use super::*;
 use std::fmt::Write;
+#[path = "drawing_shape.rs"]
+mod shape;
 
 const DRAWING: &str = super::super::drawings::DRAWING;
 const MAIN: &str = "http://schemas.openxmlformats.org/drawingml/2006/main";
@@ -133,7 +135,7 @@ fn transform(node: &Element, bounds: &mut [f64; 4]) -> Result<(String, String), 
 }
 
 impl Drawing {
-    /// Display visible images and mixed charts in authored stacking order.
+    /// Display visible images, text boxes and mixed charts in authored stacking order.
     /// The same sparse coordinates can be shared with frozen panes and previews.
     /// Unsupported objects return a per-object error; source parts stay intact.
     pub fn render(
@@ -197,6 +199,7 @@ impl Drawing {
                 scopes.push(object);
                 let (prefix, suffix) = framing?.ok_or("Missing drawing geometry")?;
                 let body = match object.tag.rsplit(':').next() {
+                    Some("sp") => shape::render(book, sheet, object, [width, height], ordinal, work)?,
                     Some("pic") => self.image(
                         object,
                         &scopes,

@@ -1,0 +1,397 @@
+//! DrawingML text layout shared by worksheet views and SVG previews.
+use super::*;
+use std::sync::OnceLock;
+use terminal_png_rust::font::Font;
+
+#[derive(Clone)]
+struct Style {
+    size: f64,
+    family: String,
+    bold: bool,
+    italic: bool,
+    underline: bool,
+    strike: bool,
+    paint: String,
+    opacity: f64,
+}
+
+fn font(style: &Style) -> &'static Font<'static> {
+    static FONTS: [OnceLock<Font<'static>>; 12] = [const { OnceLock::new() }; 12];
+    let name = style.family.to_ascii_lowercase();
+    let index = if name.contains("serif") && !name.contains("sans") || name.contains("times") {
+        10
+    } else {
+        usize::from(style.bold)
+            + 2 * usize::from(style.italic)
+            + if name.contains("mono") || name.contains("courier") {
+                4
+            } else {
+                0
+            }
+    };
+    FONTS[index]
+        .get_or_init(|| Font::new(pdf_ast_rust::FONT_DATA[index]).expect("bundled document font"))
+}
+
+fn width(text: &str, style: &Style) -> f64 {
+    static FALLBACK: OnceLock<Font<'static>> = OnceLock::new();
+    let selected = font(style);
+    text.chars()
+        .map(|c| {
+            let glyph = selected.glyph_index(c as u32);
+            let face = if glyph == 0 {
+                FALLBACK.get_or_init(|| {
+                    Font::new(pdf_ast_rust::FONT_DATA[11]).expect("bundled CJK font")
+                })
+            } else {
+                selected
+            };
+            let glyph = if glyph == 0 {
+                face.glyph_index(c as u32)
+            } else {
+                glyph
+            };
+            f64::from(face.advance(glyph).unwrap_or(0)) * style.size
+                / f64::from(face.units_per_em())
+        })
+        .sum()
+}
+
+fn styled(mut style: Style, node: Option<&Element>, theme: &[Node]) -> Result<Style, String> {
+    let Some(node) = node else { return Ok(style) };
+    style.size = number(node, "sz", style.size * 75.)? / 75.;
+    if !(0.1..=2000.).contains(&style.size) {
+        return Err("Invalid drawing text size".into());
+    }
+    for (key, target) in [("b", &mut style.bold), ("i", &mut style.italic)] {
+        if attr(node, key).is_some() {
+            *target = flag(Some(node), key);
+        }
+    }
+    if let Some(value) = attr(node, "u") {
+        style.underline = value != "none";
+    }
+    if let Some(value) = attr(node, "strike") {
+        style.strike = value != "noStrike";
+    }
+    if let Some(family) = child(node, MAIN, "latin").and_then(|n| attr(n, "typeface")) {
+        if !family.starts_with('+') {
+            style.family = family.to_owned();
+        }
+    }
+    if let Some(fill) = child(node, MAIN, "solidFill") {
+        (style.paint, style.opacity) = color(fill, theme)?;
+    }
+    Ok(style)
+}
+
+struct Glyph {
+    text: String,
+    style: usize,
+    width: f64,
+    break_after: bool,
+}
+struct Line {
+    glyphs: Vec<Glyph>,
+    width: f64,
+    height: f64,
+    ascent: f64,
+    align: String,
+}
+
+fn line(glyphs: Vec<Glyph>, styles: &[Style], default: usize, align: &str) -> Line {
+    let mut size = styles[default].size;
+    let mut ascent = 0_f64;
+    let width = glyphs.iter().map(|g| g.width).sum();
+    for index in std::iter::once(default).chain(glyphs.iter().map(|g| g.style)) {
+        let style = &styles[index];
+        size = size.max(style.size);
+        let face = font(style);
+        ascent = ascent.max(f64::from(face.ascent()) * style.size / f64::from(face.units_per_em()));
+    }
+    Line {
+        glyphs,
+        width,
+        height: size * 1.2,
+        ascent,
+        align: align.into(),
+    }
+}
+
+fn add_text(
+    glyphs: &mut Vec<Glyph>,
+    value: &str,
+    style: usize,
+    styles: &[Style],
+    work: &mut usize,
+) -> Result<(), String> {
+    pay(work, value.len().saturating_mul(128).saturating_add(128))?;
+    let utf16: Vec<_> = value.encode_utf16().collect();
+    for cluster in terminal_png_rust::grapheme::segments(&utf16) {
+        let text = String::from_utf16_lossy(cluster);
+        let break_after = text.chars().last().is_some_and(|c| c.is_whitespace() || c == '-'
+            || matches!(c as u32, 0x2e80..=0xa4cf | 0xac00..=0xd7ff | 0xf900..=0xfaff | 0x20000..=0x323af));
+        glyphs.push(Glyph {
+            width: width(&text, &styles[style]),
+            text,
+            style,
+            break_after,
+        });
+    }
+    Ok(())
+}
+
+fn wrap(
+    glyphs: Vec<Glyph>,
+    styles: &[Style],
+    default: usize,
+    align: &str,
+    available: f64,
+    wrapping: bool,
+    stacked: bool,
+) -> Vec<Line> {
+    let mut lines = Vec::new();
+    let mut pending: Vec<Glyph> = Vec::new();
+    let mut used = 0.;
+    let mut last_break = None;
+    for glyph in glyphs {
+        if glyph.text.contains(['\n', '\r']) {
+            lines.push(line(std::mem::take(&mut pending), styles, default, align));
+            used = 0.;
+            last_break = None;
+            continue;
+        }
+        if !pending.is_empty() && (stacked || wrapping && used + glyph.width > available) {
+            let remaining = if !stacked {
+                last_break
+                    .filter(|&at| at < pending.len())
+                    .map(|at| pending.split_off(at))
+                    .unwrap_or_default()
+            } else {
+                Vec::new()
+            };
+            lines.push(line(std::mem::take(&mut pending), styles, default, align));
+            pending = remaining;
+            used = pending.iter().map(|g| g.width).sum();
+            last_break = None;
+        }
+        used += glyph.width;
+        let can_break = glyph.break_after;
+        pending.push(glyph);
+        if can_break {
+            last_break = Some(pending.len());
+        }
+    }
+    lines.push(line(pending, styles, default, align));
+    lines
+}
+
+pub(super) fn render(
+    book: &Spreadsheet,
+    sheet: usize,
+    node: &Element,
+    theme: &[Node],
+    [width, height]: [f64; 2],
+    ordinal: usize,
+    work: &mut usize,
+) -> Result<String, String> {
+    let Some(body) = child(node, DRAWING, "txBody") else {
+        return Ok(String::new());
+    };
+    let properties = child(body, MAIN, "bodyPr").ok_or("Missing drawing text properties")?;
+    let insets = [
+        ("lIns", 91440.),
+        ("tIns", 45720.),
+        ("rIns", 91440.),
+        ("bIns", 45720.),
+    ]
+    .map(|(key, default)| number(properties, key, default).map(|n| n / 9525.));
+    let [left, top, right, bottom] = insets;
+    let [left, top, right, bottom] = [left?, top?, right?, bottom?];
+    let w = (width - left - right).max(0.);
+    let h = (height - top - bottom).max(0.);
+    if w == 0. || h == 0. {
+        return Ok(String::new());
+    }
+    let direction = attr(properties, "vert").unwrap_or("horz");
+    let (available, extent, transform) = match direction {
+        "horz" => (w, h, format!("translate({left:.3} {top:.3})")),
+        "vert" => (
+            h,
+            w,
+            format!("translate({:.3} {top:.3}) rotate(90)", left + w),
+        ),
+        "vert270" => (
+            h,
+            w,
+            format!("translate({left:.3} {:.3}) rotate(-90)", top + h),
+        ),
+        "wordArtVert" | "wordArtVertRtl" => (w, h, format!("translate({left:.3} {top:.3})")),
+        _ => return Err("Drawing text direction cannot be displayed yet".into()),
+    };
+    let family = super::super::super::super::drawings::walk(theme)
+        .find(|e| e.namespace == MAIN && local(e) == "minorFont")
+        .and_then(|e| child(e, MAIN, "latin"))
+        .and_then(|e| attr(e, "typeface"))
+        .unwrap_or("Calibri");
+    let default = Style {
+        size: 44. / 3.,
+        family: family.into(),
+        bold: false,
+        italic: false,
+        underline: false,
+        strike: false,
+        paint: "#000000".into(),
+        opacity: 1.,
+    };
+    let default = styled(
+        default,
+        child(body, MAIN, "lstStyle")
+            .and_then(|e| child(e, MAIN, "lvl1pPr"))
+            .and_then(|e| child(e, MAIN, "defRPr")),
+        theme,
+    )?;
+    let mut linked = if let Some(source) = attr(node, "textlink").filter(|s| !s.trim().is_empty()) {
+        let budget = *work / 8;
+        pay(work, budget.saturating_mul(2))?;
+        let text = match book.resolve_ranges(&[(source, (sheet, 0, 0))], budget) {
+            Ok(ranges) if ranges.len() == 1 => {
+                let (sheet, [row, column, _, _]) = ranges[0];
+                book.display(sheet, row, column, budget)?
+            }
+            Err(error) if error.contains("limit") => return Err(error),
+            Err(error) if error.starts_with('#') => error,
+            _ => "#REF!".into(),
+        };
+        Some(text)
+    } else {
+        None
+    };
+    let linked_body = linked.is_some();
+    let mut styles = vec![default];
+    let mut lines = Vec::new();
+    for paragraph in children(body).filter(|e| e.namespace == MAIN && local(e) == "p") {
+        if linked_body && linked.is_none() {
+            break;
+        }
+        pay(work, 256)?;
+        let paragraph_properties = child(paragraph, MAIN, "pPr");
+        let align = paragraph_properties
+            .and_then(|p| attr(p, "algn"))
+            .unwrap_or("l");
+        let base = styled(
+            styles[0].clone(),
+            paragraph_properties.and_then(|p| child(p, MAIN, "defRPr")),
+            theme,
+        )?;
+        let empty = styled(base.clone(), child(paragraph, MAIN, "endParaRPr"), theme)?;
+        let default = styles.len();
+        styles.push(empty);
+        let mut glyphs = Vec::new();
+        for run in children(paragraph)
+            .filter(|e| e.namespace == MAIN && matches!(local(e), "r" | "fld" | "br"))
+        {
+            pay(work, 256)?;
+            let index = styles.len();
+            styles.push(styled(base.clone(), child(run, MAIN, "rPr"), theme)?);
+            if let Some(value) = linked.take() {
+                add_text(&mut glyphs, &value, index, &styles, work)?;
+                break;
+            }
+            if local(run) == "br" {
+                add_text(&mut glyphs, "\n", index, &styles, work)?;
+                continue;
+            }
+            if let Some(value) = child(run, MAIN, "t") {
+                for node in &value.children {
+                    if let Node::Text(value, _) | Node::Cdata(value) = node {
+                        add_text(&mut glyphs, value, index, &styles, work)?;
+                    }
+                }
+            }
+        }
+        if let Some(value) = linked.take() {
+            add_text(&mut glyphs, &value, default, &styles, work)?;
+        }
+        lines.extend(wrap(
+            glyphs,
+            &styles,
+            default,
+            align,
+            available,
+            attr(properties, "wrap") != Some("none"),
+            matches!(direction, "wordArtVert" | "wordArtVertRtl"),
+        ));
+    }
+    let total: f64 = lines.iter().map(|line| line.height).sum();
+    let block_width = lines
+        .iter()
+        .map(|line| line.width)
+        .fold(0., f64::max)
+        .min(available);
+    let center = flag(Some(properties), "anchorCtr");
+    let layout_width = if center { block_width } else { available };
+    let x = if center {
+        (available - block_width) / 2.
+    } else {
+        0.
+    };
+    let anchor = attr(properties, "anchor").unwrap_or("t");
+    let mut y = match anchor {
+        "ctr" => (extent - total) / 2.,
+        "b" => extent - total,
+        _ => 0.,
+    }
+    .max(0.);
+    let extra = if matches!(anchor, "just" | "dist") && lines.len() > 1 {
+        (extent - total).max(0.) / (lines.len() - 1) as f64
+    } else {
+        0.
+    };
+    let mut svg = format!(
+        r#"<defs><clipPath id="shape-text-{ordinal}"><rect x="{left:.3}" y="{top:.3}" width="{w:.3}" height="{h:.3}"/></clipPath></defs><g clip-path="url(#shape-text-{ordinal})"><g transform="{transform}">"#
+    );
+    for line in lines {
+        let mut x = x + match line.align.as_str() {
+            "ctr" => (layout_width - line.width) / 2.,
+            "r" => layout_width - line.width,
+            _ => 0.,
+        }
+        .max(0.);
+        let baseline = y + line.ascent;
+        let mut start = 0;
+        while start < line.glyphs.len() {
+            let style = &styles[line.glyphs[start].style];
+            let mut end = start + 1;
+            while end < line.glyphs.len() && line.glyphs[end].style == line.glyphs[start].style {
+                end += 1;
+            }
+            let value: String = line.glyphs[start..end]
+                .iter()
+                .map(|g| g.text.as_str())
+                .collect();
+            let width: f64 = line.glyphs[start..end].iter().map(|g| g.width).sum();
+            pay(
+                work,
+                value
+                    .len()
+                    .saturating_mul(6)
+                    .saturating_add(style.family.len())
+                    .saturating_add(512),
+            )?;
+            let decoration = match (style.underline, style.strike) {
+                (true, true) => "underline line-through",
+                (true, false) => "underline",
+                (false, true) => "line-through",
+                _ => "none",
+            };
+            write!(svg, r#"<text x="{x:.3}" y="{baseline:.3}" xml:space="preserve" font-family="{},Arial,sans-serif" font-size="{:.3}" font-weight="{}" font-style="{}" text-decoration="{decoration}" fill="{}" fill-opacity="{:.6}" textLength="{width:.3}" lengthAdjust="spacingAndGlyphs">{}</text>"#,
+                xml_escape_text(&style.family), style.size, if style.bold {700} else {400}, if style.italic {"italic"} else {"normal"}, style.paint, style.opacity, xml_escape_text(&value)).unwrap();
+            x += width;
+            start = end;
+        }
+        y += line.height + extra;
+    }
+    svg.push_str("</g></g>");
+    Ok(svg)
+}

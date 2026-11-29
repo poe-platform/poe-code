@@ -348,5 +348,10 @@
     "name": "quoted view source with bare alias",
     "input": "CREATE TABLE \"a b\"(n); CREATE VIEW v AS SELECT n FROM \"a b\" \"x y\";\n.schema\n",
     "stdout": "CREATE TABLE IF NOT EXISTS \"a b\"(n);\nCREATE VIEW v AS SELECT n FROM \"a b\" \"x y\"\n/* v(n) */;\n"
+  },
+  {
+    "name": "quoted IF view name",
+    "input": "CREATE VIEW \"IF\" AS SELECT 1 AS n;\n.schema\n",
+    "stdout": "CREATE VIEW \"IF\" AS SELECT 1 AS n\n/* \"IF\"(n) */;\n"
   }
 ]

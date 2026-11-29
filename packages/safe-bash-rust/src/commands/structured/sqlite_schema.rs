@@ -14,7 +14,7 @@ pub(super) fn declaration(sql: &str, kind: &str) -> String {
     };
     if tokens
         .get(position)
-        .is_some_and(|(_, _, word)| word.eq_ignore_ascii_case("IF"))
+        .is_some_and(|(start, end, _)| sql[*start..*end].eq_ignore_ascii_case("IF"))
     {
         position += 3;
     }

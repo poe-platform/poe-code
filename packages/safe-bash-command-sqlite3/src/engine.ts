@@ -1169,7 +1169,7 @@ class ExprParser {
         if (this.matchValue(".")) {
           // schema.table.column
           const realColTok = this.tokens[this.pos++];
-          return { kind: "column", table: colTok?.value ?? "", name: realColTok?.value ?? "" };
+          return { kind: "column", table: `${name}.${colTok?.value ?? ""}`, name: realColTok?.value ?? "" };
         }
         return { kind: "column", table: name, name: colTok?.value ?? "" };
       }
@@ -6341,6 +6341,22 @@ export class SqliteDatabase {
       );
       const leftSchema = schema.slice();
       const rightSchema = resolved.schema ?? [{ tableAlias: resolved.alias, columns: resolved.columns, table: resolved.table, ftsTable: resolved.ftsTable }];
+      if (resolved.qualifiedAlias) {
+        // Retain both spellings without expanding the same source twice in SELECT *.
+        rightSchema.push({ tableAlias: resolved.qualifiedAlias, columns: resolved.columns,
+          table: resolved.table, hidden: new Set(resolved.columns.map(column => column.toLowerCase())) });
+        for (const row of resolved.rows) {
+          yield;
+          const tables = (row as any).__tables as Record<string, Record<string, SqlValue>> | undefined;
+          if (tables) tables[resolved.qualifiedAlias] = tables[resolved.alias]!;
+          else for (const column of resolved.columns) {
+            yield;
+            row[`${resolved.qualifiedAlias}.${column}`] = row[`${resolved.alias}.${column}`] ?? null;
+          }
+          const rowids = (row as any).__rowids as Record<string, SqlValue> | undefined;
+          if (rowids) rowids[resolved.qualifiedAlias] = rowids[resolved.alias]!;
+        }
+      }
       schema.push(...rightSchema);
 
       if (itemIdx === 0) {
@@ -6728,6 +6744,7 @@ export class SqliteDatabase {
     prepareTvf = false
   ): SqlSteps<{
     alias: string;
+    qualifiedAlias?: string;
     columns: string[];
     rows: Record<string, SqlValue>[];
     schema?: StepResult<ReturnType<SqliteDatabase["evaluateFromClause"]>>["schema"];
@@ -6817,7 +6834,8 @@ export class SqliteDatabase {
     }
 
     let idx = 0;
-    if (srcTokens[idx + 1]?.value === ".") {
+    const schemaName = srcTokens[1]?.value === "." ? srcTokens[0]!.value : undefined;
+    if (schemaName !== undefined) {
       idx += 2;
     }
     const name = srcTokens[idx]!.value;
@@ -6887,7 +6905,7 @@ export class SqliteDatabase {
         });
         return obj;
       }, this);
-      return { alias, columns: tvf.columns, rows, isCorrelated };
+      return { alias, qualifiedAlias: `${schemaName ?? "main"}.${alias}`, columns: tvf.columns, rows, isCorrelated };
     }
 
     if (srcTokens[idx]?.value.toUpperCase() === "AS") {
@@ -6895,8 +6913,8 @@ export class SqliteDatabase {
     }
     const alias = srcTokens[idx]?.value ?? name;
 
-    // Check CTE scope first
-    const entry = cteScope.get(name.toLowerCase());
+    // Schema-qualified names refer to stored objects, never CTE bindings.
+    const entry = schemaName === undefined ? cteScope.get(name.toLowerCase()) : undefined;
     if (entry) {
       const cte = typeof entry === "function" ? yield* entry() : entry;
       return yield* this.bindQuerySource(cte, alias, cte.columns);
@@ -6925,7 +6943,7 @@ export class SqliteDatabase {
           seqResultRows.push(entry);
         }
       }
-      return { alias, columns: cols, rows: seqResultRows };
+      return { alias, qualifiedAlias: `${schemaName ?? "main"}.${alias}`, columns: cols, rows: seqResultRows };
     }
     if (
       lowerName === "sqlite_master" ||
@@ -6951,7 +6969,7 @@ export class SqliteDatabase {
           }
           masterRows.push(entry);
         }
-        return { alias, columns: cols, rows: masterRows };
+        return { alias, qualifiedAlias: `${schemaName ?? "main"}.${alias}`, columns: cols, rows: masterRows };
       }
       let rp = 2;
       for (const tbl of this.tables.values()) {
@@ -7021,7 +7039,7 @@ export class SqliteDatabase {
       }
       const schemaOrder = new Map(this.schemaOrder.map((key, index) => [key, index]));
       masterRows.sort((a, b) => (schemaOrder.get(`${a.type}:${a.name}`) ?? Infinity) - (schemaOrder.get(`${b.type}:${b.name}`) ?? Infinity));
-      return { alias, columns: cols, rows: masterRows };
+      return { alias, qualifiedAlias: `${schemaName ?? "main"}.${alias}`, columns: cols, rows: masterRows };
     }
 
     // Check Views
@@ -7038,7 +7056,7 @@ export class SqliteDatabase {
         if (this.preparing) this.preparingViews.delete(view.name);
       }
       const cols = view.columns && view.columns.length > 0 ? view.columns : res.columns;
-      return yield* this.bindQuerySource(res, alias, cols);
+      return { ...(yield* this.bindQuerySource(res, alias, cols)), qualifiedAlias: `${schemaName ?? "main"}.${alias}` };
     }
 
     // Check Tables
@@ -7059,7 +7077,7 @@ export class SqliteDatabase {
         __sources: [r.data]
       } as unknown as Record<string, SqlValue>;
     }, this);
-    return { alias, columns: cols, rows, table: tbl, ftsTable: tbl.fts5 ? tbl : undefined };
+    return { alias, qualifiedAlias: `${schemaName ?? "main"}.${alias}`, columns: cols, rows, table: tbl, ftsTable: tbl.fts5 ? tbl : undefined };
   }
 
   private *evaluateTableValuedFunction(

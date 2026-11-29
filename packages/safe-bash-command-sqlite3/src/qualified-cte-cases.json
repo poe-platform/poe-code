@@ -1,0 +1,172 @@
+[
+  {
+    "name": "qualified source",
+    "sql": "WITH source AS (SELECT n FROM other) SELECT main.source.n FROM main.source, source",
+    "rows": [
+      [
+        "Ada"
+      ],
+      [
+        "Bob"
+      ]
+    ]
+  },
+  {
+    "name": "qualified source reversed",
+    "sql": "WITH source AS (SELECT n FROM other) SELECT main.source.n FROM source, main.source",
+    "rows": [
+      [
+        "Ada"
+      ],
+      [
+        "Bob"
+      ]
+    ]
+  },
+  {
+    "name": "aliases",
+    "sql": "WITH source AS (SELECT n FROM other) SELECT stored.n, local.n FROM main.source AS stored, source AS local",
+    "rows": [
+      [
+        "Ada",
+        7
+      ],
+      [
+        "Bob",
+        7
+      ]
+    ]
+  },
+  {
+    "name": "qualified alias",
+    "sql": "WITH source AS (SELECT n FROM other) SELECT main.stored.n, local.n FROM main.source AS stored, source AS local",
+    "rows": [
+      [
+        "Ada",
+        7
+      ],
+      [
+        "Bob",
+        7
+      ]
+    ]
+  },
+  {
+    "name": "join",
+    "sql": "WITH source AS (SELECT n FROM other) SELECT main.source.n, local.n FROM main.source JOIN source AS local ON local.n=7",
+    "rows": [
+      [
+        "Ada",
+        7
+      ],
+      [
+        "Bob",
+        7
+      ]
+    ]
+  },
+  {
+    "name": "left join",
+    "sql": "WITH source AS (SELECT n FROM other) SELECT local.n, main.source.n FROM source AS local LEFT JOIN main.source ON main.source.n=local.n",
+    "rows": [
+      [
+        7,
+        null
+      ]
+    ]
+  },
+  {
+    "name": "nested scope",
+    "sql": "WITH source AS (SELECT n FROM other) SELECT main.source.n, (WITH source AS (SELECT 9 AS n) SELECT n FROM source), local.n FROM main.source, source AS local",
+    "rows": [
+      [
+        "Ada",
+        9,
+        7
+      ],
+      [
+        "Bob",
+        9,
+        7
+      ]
+    ]
+  },
+  {
+    "name": "qualified CTE body",
+    "sql": "WITH source AS (SELECT n FROM main.source) SELECT n FROM source",
+    "rows": [
+      [
+        "Ada"
+      ],
+      [
+        "Bob"
+      ]
+    ]
+  },
+  {
+    "name": "nested qualified body",
+    "sql": "WITH source AS (SELECT n FROM other) SELECT n FROM (WITH source AS (SELECT n FROM main.source) SELECT n FROM source)",
+    "rows": [
+      [
+        "Ada"
+      ],
+      [
+        "Bob"
+      ]
+    ]
+  },
+  {
+    "name": "unqualified stored source",
+    "sql": "WITH local AS (SELECT 7 AS n) SELECT main.source.n, local.n FROM source, local",
+    "rows": [
+      [
+        "Ada",
+        7
+      ],
+      [
+        "Bob",
+        7
+      ]
+    ]
+  },
+  {
+    "name": "quoted identifiers",
+    "sql": "WITH \"source\" AS (SELECT n FROM other) SELECT \"MAIN\".\"source\".\"n\", local.n FROM \"main\".\"source\", \"source\" AS local",
+    "rows": [
+      [
+        "Ada",
+        7
+      ],
+      [
+        "Bob",
+        7
+      ]
+    ]
+  },
+  {
+    "name": "wildcard",
+    "sql": "WITH source AS (SELECT n FROM other) SELECT * FROM main.source AS stored, source AS local",
+    "rows": [
+      [
+        "Ada",
+        7
+      ],
+      [
+        "Bob",
+        7
+      ]
+    ]
+  },
+  {
+    "name": "table wildcard",
+    "sql": "WITH source AS (SELECT n FROM other) SELECT stored.* FROM main.source AS stored, source AS local",
+    "rows": [
+      [
+        "Ada"
+      ],
+      [
+        "Bob"
+      ]
+    ]
+  }
+]

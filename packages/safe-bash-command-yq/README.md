@@ -66,8 +66,10 @@ String expressions decode escapes such as `\n` and preserve unknown escapes such
 as `\u0030`. Quoted dot keys preserve backslashes literally.
 Pipe binds more tightly than union: `.a | upcase, length` applies `length` to the
 original document. Use `.a | (upcase, length)` to apply both operations to `.a`.
-Use `key` to get a selected node's map key or array index, and `parent` or
-`parent(n)` to select its containing node or an ancestor `n` levels up.
+Use `path` for a selected node's path components and `key` for its map key or
+array index. Alias traversal follows the anchor's path; `map(...)` creates a new
+root array. Use `parent` or `parent(n)` to select a containing node or an ancestor
+`n` levels up.
 Check array values with `any` and `all`, or apply a condition with `any_c(. > 3)`
 and `all_c(. > 3)`. Empty arrays return `false` for `any` and `true` for `all`.
 Filter with `select(.tags | contains(["x"]))`; `contains` matches string substrings,

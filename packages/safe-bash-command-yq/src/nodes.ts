@@ -20,7 +20,10 @@ export interface Candidate {
   isDocumentRoot?: true;
   parent?: YAMLMap | YAMLSeq;
   slot?: number;
-  ancestry?: { parent: Candidate; key: Node | number };
+  ancestry?: { parent: Candidate; key: Node | number; parsedKey?: boolean };
+  // Parsed mapping/index keys have their own string path; generated index keys have none.
+  keyNode?: boolean;
+  copiedChildren?: true;
 }
 
 export async function loadYaml(): Promise<YamlModule> {
@@ -90,7 +93,21 @@ export function dereference(candidate: Candidate, yaml: YamlModule, work: Native
     if (!resolved) throw new MikeError(`unknown anchor '${node.source}' referenced`);
     node = resolved;
   }
-  return node === candidate.node ? candidate : { node, document: candidate.document, isDerived: candidate.isDerived ?? false, ...(candidate.ancestry ? { ancestry: candidate.ancestry } : {}) };
+  if (node === candidate.node) return candidate;
+  const lineage: { node: Node; edge: NonNullable<ReturnType<typeof work.sourceParents.get>> }[] = [];
+  let current = node;
+  for (let edge = work.sourceParents.get(current); edge; edge = work.sourceParents.get(current)) {
+    work.depth(lineage.length + 1);
+    work.node();
+    lineage.push({ node: current, edge });
+    current = edge.parent;
+  }
+  let resolved: Candidate = { node: current, document: candidate.document };
+  for (const { node, edge } of lineage.reverse()) resolved = {
+    node, document: candidate.document, parent: edge.parent, slot: edge.slot,
+    ancestry: { parent: resolved, key: edge.key, parsedKey: true },
+  };
+  return resolved;
 }
 
 export async function inspectNode(node: Node, yaml: YamlModule, work: NativeWork, allocate = false): Promise<void> {
@@ -548,10 +565,16 @@ export async function decodeDocuments(input: string | AsyncIterable<string>, fil
       } else if (yaml.isMap(node)) {
         for (let index = node.items.length - 1; index >= 0; index--) {
           const pair = node.items[index]!;
-          if (yaml.isNode(pair.value)) pending.push(pair.value);
+          if (yaml.isNode(pair.value)) {
+            work.sourceParents.set(pair.value, {parent: node, key: pair.key as Node, slot: index});
+            pending.push(pair.value);
+          }
           if (yaml.isNode(pair.key)) pending.push(pair.key);
         }
-      } else if (yaml.isSeq(node)) for (let index = node.items.length - 1; index >= 0; index--) if (yaml.isNode(node.items[index])) pending.push(node.items[index] as Node);
+      } else if (yaml.isSeq(node)) for (let index = node.items.length - 1; index >= 0; index--) if (yaml.isNode(node.items[index])) {
+        work.sourceParents.set(node.items[index] as Node, {parent: node, key: index, slot: index});
+        pending.push(node.items[index] as Node);
+      }
     }
     const document = { doc, filename: implicit ? "" : filename, fileIndex, documentIndex: documentCount++, format };
     if (onDocument) await onDocument(document);

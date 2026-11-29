@@ -19,7 +19,7 @@ pub(super) struct Style {
     pub quote: Cell<Option<Quote>>,
     pub block: Cell<Option<char>>,
     pub key_quote: Cell<Option<Quote>>,
-    pub alias: Option<String>,
+    pub alias: Option<(String, Vec<JVal>)>,
     pub anchor: Option<String>,
     pub flow: Cell<bool>,
     pub float: Option<ScalarStyle>,
@@ -94,7 +94,7 @@ impl Style {
     pub fn new(
         quote: Option<Quote>,
         key_quote: Option<Quote>,
-        alias: Option<String>,
+        alias: Option<(String, Vec<JVal>)>,
         anchor: Option<String>,
         flow: bool,
         children: BTreeMap<String, Rc<Style>>,
@@ -122,7 +122,20 @@ impl Style {
         }
         let bytes = children.iter().fold(
             size_of::<Self>()
-                + alias.as_ref().map_or(0, String::len)
+                + alias.as_ref().map_or(0, |(name, path)| {
+                    name.len().saturating_add(
+                        path.iter()
+                            .map(|key| {
+                                size_of::<JVal>()
+                                    + if let JVal::Str(key) = key {
+                                        key.len()
+                                    } else {
+                                        0
+                                    }
+                            })
+                            .sum::<usize>(),
+                    )
+                })
                 + anchor.as_ref().map_or(0, String::len),
             |bytes, (key, child)| {
                 bytes
@@ -362,7 +375,8 @@ pub(super) fn parse(source: &str) -> Option<Rc<Style>> {
         id: usize,
         doc: &document::Document,
         quoted: &impl Fn(usize) -> Option<Quote>,
-        anchors: &mut BTreeMap<String, (usize, Option<Rc<Style>>)>,
+        anchors: &mut BTreeMap<String, (usize, Vec<JVal>, Option<Rc<Style>>)>,
+        path: &mut Vec<JVal>,
     ) -> Option<Rc<Style>> {
         let node = &doc.nodes[id];
         let anchor = node
@@ -370,7 +384,7 @@ pub(super) fn parse(source: &str) -> Option<Rc<Style>> {
             .as_ref()
             .map(|name| String::from_utf16_lossy(name));
         if let Some(name) = &anchor {
-            anchors.insert(name.clone(), (id, None));
+            anchors.insert(name.clone(), (id, path.clone(), None));
         }
         let mut children = BTreeMap::new();
         match node.kind {
@@ -380,7 +394,9 @@ pub(super) fn parse(source: &str) -> Option<Rc<Style>> {
                     if key.kind != Kind::Scalar {
                         continue;
                     }
-                    let value = build(pair[1], doc, quoted, anchors);
+                    path.push(JVal::Str(String::from_utf16_lossy(&key.text)));
+                    let value = build(pair[1], doc, quoted, anchors, path);
+                    path.pop();
                     let key_quote = quoted(pair[0]);
                     let value = if key_quote.is_some() {
                         Style::new(
@@ -409,18 +425,25 @@ pub(super) fn parse(source: &str) -> Option<Rc<Style>> {
             }
             Kind::Sequence => {
                 for (index, child) in node.children.iter().enumerate() {
-                    if let Some(style) = build(*child, doc, quoted, anchors) {
+                    path.push(JVal::Number(index as f64, None));
+                    if let Some(style) = build(*child, doc, quoted, anchors, path) {
                         children.insert(index.to_string(), style);
                     }
+                    path.pop();
                 }
             }
             Kind::Alias => {
                 let name = String::from_utf16_lossy(&node.text);
-                let target = anchors.get(&name).and_then(|(_, style)| style.as_ref());
+                let target = anchors.get(&name).and_then(|(_, _, style)| style.as_ref());
                 return Style::new(
                     target.and_then(|style| style.quote.get()),
                     None,
-                    Some(name.clone()),
+                    Some((
+                        name.clone(),
+                        anchors
+                            .get(&name)
+                            .map_or_else(Vec::new, |(_, path, _)| path.clone()),
+                    )),
                     None,
                     target.is_some_and(|style| style.flow.get()),
                     target.map_or_else(BTreeMap::new, |style| style.children.clone()),
@@ -497,12 +520,18 @@ pub(super) fn parse(source: &str) -> Option<Rc<Style>> {
                 }),
         );
         if let Some(name) = anchor
-            && let Some((owner, stored)) = anchors.get_mut(&name)
+            && let Some((owner, _, stored)) = anchors.get_mut(&name)
             && *owner == id
         {
             *stored = style.clone();
         }
         style
     }
-    build(doc.root, &doc, &quoted, &mut BTreeMap::new())
+    build(
+        doc.root,
+        &doc,
+        &quoted,
+        &mut BTreeMap::new(),
+        &mut Vec::new(),
+    )
 }

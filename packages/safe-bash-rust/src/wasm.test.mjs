@@ -25641,3 +25641,5 @@ test("concat byte streams and cropped video dimensions match native through publ
     }
   } finally { await sh.dispose(); }
 });
+
+import "./yq-path-key.wasm.test.mjs";

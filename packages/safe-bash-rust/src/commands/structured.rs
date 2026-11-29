@@ -6682,7 +6682,7 @@ fn jval_to_yaml(
     parent_indent: usize,
 ) -> String {
     let flow = flow || style.is_some_and(|style| style.flow.get());
-    if let Some(alias) = style.and_then(|style| style.alias.as_ref()) {
+    if let Some((alias, _)) = style.and_then(|style| style.alias.as_ref()) {
         return format!("*{alias}\n");
     }
     if let Some(tag) = tags.and_then(|tags| tags.get(tag_path))

@@ -125,9 +125,11 @@ export class Evaluator {
     this.work.node();
     return { node, document: parent.document, isDerived: collection === undefined || parent.isDerived === true,
       ...(parent.outputOrigin ? { outputOrigin: parent.outputOrigin } : {}),
+      ...(parent.copiedChildren ? { copiedChildren: true as const } : {}),
       ...(collection === undefined ? {} : { parent: collection, slot: slot! }),
-      ...(collection === undefined ? parent.ancestry ? { ancestry: parent.ancestry } : {} : {
-        ancestry: { parent, key: this.yaml.isMap(collection) ? collection.items[slot!]!.key as Node : slot! },
+      ...(collection === undefined ? parent.ancestry && parent.keyNode !== false ? { ancestry: parent.keyNode ? { ...parent.ancestry, key: parent.node } : parent.ancestry } : {} : {
+        ancestry: { parent, key: this.yaml.isMap(collection) ? collection.items[slot!]!.key as Node : slot!,
+          parsedKey: this.yaml.isMap(collection) || !parent.copiedChildren && this.work.sourceParents.get(node)?.parent === collection },
       }),
     };
   }
@@ -660,7 +662,7 @@ export class Evaluator {
       const bound = variables.get(expression.name);
       if (!bound || omitMissing && bound.missing) return [];
       this.work.node();
-      return [bound];
+      return [{ ...bound, copiedChildren: true }];
     }
     if (expression.kind === "bind" || expression.kind === "reduce") {
       const output: Candidate[] = [];
@@ -842,7 +844,9 @@ export class Evaluator {
         }
         for (const node of nodes) if (node.items.length || !expression.fields.length) {
           if (!expression.fields.length) this.work.emptyMapLiterals.add(node);
-          output.push(this.child(node, input));
+          const candidate = this.child(node, input);
+          delete candidate.ancestry;
+          output.push(candidate);
         }
       }
       return output;
@@ -945,7 +949,12 @@ export class Evaluator {
         }
         for (const first of left) for (const second of right) {
           const node = await this.binary(operator, first, second);
-          output.push(this.child(node, first));
+          const result = this.child(node, first);
+          if (["+", "-", "*", "/", "%"].includes(operator) && first.keyNode !== undefined) {
+            result.keyNode = first.keyNode;
+            if (first.ancestry) result.ancestry = first.ancestry;
+          }
+          output.push(result);
         }
       }
       return output;
@@ -986,9 +995,11 @@ export class Evaluator {
         continue;
       }
       if (name === "key") {
-        if (input.ancestry) {
+        if (input.ancestry && input.keyNode === undefined) {
           const { key } = input.ancestry;
-          output.push(this.child(typeof key === "number" ? scalar(yaml, this.work, BigInt(key)) : await cloneNode(key, yaml, this.work), input));
+          const node = typeof key === "number" ? scalar(yaml, this.work, BigInt(key)) : await cloneNode(key, yaml, this.work);
+          const parsed = typeof key !== "number" || input.ancestry.parsedKey === true;
+          output.push({ ...this.child(node, input), ancestry: input.ancestry, keyNode: parsed });
         }
         continue;
       }
@@ -999,7 +1010,10 @@ export class Evaluator {
         while (candidate.ancestry) {
           { const t = this.work.tick(); if (t) await t; }
           const { parent, key } = candidate.ancestry;
-          node.items.push(typeof key === "number" ? scalar(yaml, this.work, BigInt(key)) : await cloneNode(key, yaml, this.work));
+          if (candidate.keyNode === false) break;
+          node.items.push(candidate.keyNode ? scalar(yaml, this.work, scalarText(candidate.node, yaml))
+            : typeof key === "number" ? scalar(yaml, this.work, BigInt(key))
+              : yaml.isScalar(key) ? scalar(yaml, this.work, key.value) : await cloneNode(key, yaml, this.work));
           candidate = parent;
         }
         node.items.reverse();
@@ -1185,7 +1199,9 @@ export class Evaluator {
         const members = await next({ kind: "iterate" }, [input], false);
         const node = new yaml.YAMLSeq(); this.work.node();
         for (const member of members) for (const result of await next(expression.args[0]!, [member], false)) node.items.push(await cloneNode(result.node, yaml, this.work));
-        output.push(this.child(node, input)); continue;
+        const result = this.child(node, input);
+        delete result.ancestry;
+        output.push(result); continue;
       }
       if (name === "del") {
         const slots = new Map<YAMLMap | YAMLSeq, Set<number>>();

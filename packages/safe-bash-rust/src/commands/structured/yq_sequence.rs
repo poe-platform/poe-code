@@ -37,7 +37,12 @@ pub(super) fn index_key<'a>(base: &JVal, key: &'a JVal) -> Result<Cow<'a, JVal>,
 #[derive(Clone)]
 struct Candidate {
     value: Rc<JVal>,
-    path: String,
+    path: Vec<JVal>,
+    // Parsed keys have a string path; generated index keys have no path.
+    key_node: Option<bool>,
+    key_parsed: bool,
+    key_quote: Option<super::yq_style::Quote>,
+    parsed_children: bool,
     missing: bool,
     document: Option<usize>,
     root: bool,
@@ -187,17 +192,71 @@ impl Candidate {
         })
     }
 
+    fn native_path(&self) -> Vec<JVal> {
+        if self.key_node == Some(false) {
+            return Vec::new();
+        }
+        let mut path = self.path.clone();
+        if self.key_node == Some(true)
+            && let Some(key) = path.last_mut()
+        {
+            *key = JVal::Str(self.value.to_raw_string(true, false));
+        }
+        path
+    }
+
+    fn replacement_path(&self) -> Vec<JVal> {
+        if self.key_node == Some(false) {
+            return Vec::new();
+        }
+        let mut path = self.path.clone();
+        if self.key_node == Some(true)
+            && let Some(key) = path.last_mut()
+        {
+            *key = (*self.value).clone();
+        }
+        path
+    }
+
+    fn nice_path(&self) -> String {
+        let mut text = String::new();
+        for key in self.native_path() {
+            match key {
+                JVal::Number(n, _) => text.push_str(&format!("[{n}]")),
+                JVal::Str(key) => {
+                    if !text.is_empty() {
+                        text.push('.');
+                    }
+                    text.push_str(&key);
+                }
+                _ => {}
+            }
+        }
+        text
+    }
+
     fn selected(&self, value: JVal, key: &str) -> Self {
+        let mut path = self
+            .style
+            .as_ref()
+            .and_then(|style| style.alias.as_ref())
+            .map_or_else(|| self.native_path(), |(_, path)| path.clone());
+        path.push(if matches!(&*self.value, JVal::Array(_)) {
+            JVal::Number(key.parse::<usize>().unwrap_or_default() as f64, None)
+        } else {
+            JVal::Str(key.to_owned())
+        });
         Self {
             value: Rc::new(value),
             missing: false,
-            path: if matches!(&*self.value, JVal::Array(_)) {
-                format!("{}[{key}]", self.path)
-            } else if self.path.is_empty() {
-                key.to_string()
-            } else {
-                format!("{}.{key}", self.path)
-            },
+            path,
+            key_node: None,
+            key_parsed: self.parsed_children || matches!(&*self.value, JVal::Object(_)),
+            key_quote: self
+                .style
+                .as_ref()
+                .and_then(|style| style.children.get(key))
+                .and_then(|style| style.key_quote.get()),
             style: self
                 .style
                 .as_ref()
@@ -275,6 +334,7 @@ impl Candidate {
         Ok(Self {
             value: Rc::new(value),
             style,
+            parsed_children: false,
             scalar_text: None,
             root: false,
             ..self.clone()
@@ -602,10 +662,14 @@ pub(super) fn visit(
             .ok_or(JqFault::Limit("maxMemoryBytes"))?;
         candidates.push(Candidate {
             value,
-            path: String::new(),
+            path: Vec::new(),
+            key_node: None,
+            key_parsed: false,
+            key_quote: None,
             missing: false,
             document: Some(document),
             root: true,
+            parsed_children: true,
             origin: document,
             style,
             scalar_text: yq
@@ -1207,9 +1271,9 @@ fn collect(
     let mut remaining = vars.max_value_bytes;
     let _ = evaluate(expression, inputs, vars, bindings, &mut |candidate| {
         charge(&candidate.value, &mut remaining)?;
-        remaining = remaining
-            .checked_sub(candidate.path.len())
-            .ok_or(JqFault::Limit("maxMemoryBytes"))?;
+        for key in &candidate.path {
+            charge(key, &mut remaining)?;
+        }
         remaining = remaining
             .checked_sub(candidate.scalar_text.as_ref().map_or(0, |text| text.len()))
             .ok_or(JqFault::Limit("maxMemoryBytes"))?;
@@ -1265,7 +1329,8 @@ fn evaluate(
                     current.chunks(1).collect()
                 };
                 for group in groups {
-                    for candidate in collect(&source, group, vars, bindings)? {
+                    for mut candidate in collect(&source, group, vars, bindings)? {
+                        candidate.parsed_children = false;
                         let mut scoped = bindings.clone();
                         let mut bound_vars = vars.clone();
                         bound_vars
@@ -1308,7 +1373,11 @@ fn evaluate(
         if inputs.is_empty() {
             return emit(Candidate {
                 value: Rc::new(JVal::Array(Vec::new())),
-                path: String::new(),
+                path: Vec::new(),
+                key_node: None,
+                key_parsed: false,
+                key_quote: None,
+                parsed_children: false,
                 missing: false,
                 document: None,
                 root: false,
@@ -1352,7 +1421,11 @@ fn evaluate(
             }
             let candidate = Candidate {
                 value: Rc::new(JVal::Array(items)),
-                path: String::new(),
+                path: group[0].replacement_path(),
+                key_node: None,
+                key_parsed: group[0].key_parsed,
+                key_quote: group[0].key_quote,
+                parsed_children: false,
                 missing: false,
                 scalar_text: None,
                 style: super::yq_style::Style::new(
@@ -1377,7 +1450,11 @@ fn evaluate(
         };
         let empty = Candidate {
             value: Rc::new(JVal::Null),
-            path: String::new(),
+            path: Vec::new(),
+            key_node: None,
+            key_parsed: false,
+            key_quote: None,
+            parsed_children: false,
             missing: false,
             document: None,
             root: false,
@@ -1398,7 +1475,11 @@ fn evaluate(
                 value: Rc::new(JVal::Object(Vec::new())),
                 style: None,
                 scalar_text: None,
-                path: String::new(),
+                path: Vec::new(),
+                key_node: None,
+                key_parsed: false,
+                key_quote: None,
+                parsed_children: false,
                 missing: false,
                 root: false,
                 ..input.clone()
@@ -1506,7 +1587,7 @@ fn evaluate(
                                 &rhs.value,
                                 &op[..1],
                                 vars.max_value_bytes,
-                                (&old.path, &rhs.path),
+                                (&old.nice_path(), &rhs.nice_path()),
                             )?;
                             let style = arithmetic_style(&old, rhs, &op[..1], &value)?;
                             Candidate {
@@ -1619,8 +1700,10 @@ fn evaluate(
                     }
                     for value in values {
                         charge(&value.value, &mut remaining_alternatives)?;
+                        for key in &value.path {
+                            charge(key, &mut remaining_alternatives)?;
+                        }
                         for bytes in [
-                            value.path.len(),
                             value.scalar_text.as_ref().map_or(0, |text| text.len()),
                             value.style.as_ref().map_or(0, |style| style.bytes),
                         ] {
@@ -1643,7 +1726,11 @@ fn evaluate(
                     );
                     emit(Candidate {
                         value: Rc::new(JVal::Bool(value)),
-                        path: String::new(),
+                        path: Vec::new(),
+                        key_node: None,
+                        key_parsed: false,
+                        key_quote: None,
+                        parsed_children: false,
                         missing: false,
                         document: None,
                         origin: 0,
@@ -1709,7 +1796,11 @@ fn evaluate(
                     };
                     if emit(Candidate {
                         value: Rc::new(JVal::Bool(value)),
-                        path: candidate.path.clone(),
+                        path: candidate.replacement_path(),
+                        key_node: None,
+                        key_parsed: candidate.key_parsed,
+                        key_quote: candidate.key_quote,
+                        parsed_children: false,
                         missing: false,
                         root: false,
                         document: if both_empty { None } else { candidate.document },
@@ -1771,17 +1862,30 @@ fn evaluate(
                                 _ => order.is_ge(),
                             })
                         }
-                        _ => {
-                            arithmetic(l, r, op, vars.max_value_bytes, (&first.path, &second.path))?
-                        }
+                        _ => arithmetic(
+                            l,
+                            r,
+                            op,
+                            vars.max_value_bytes,
+                            (&first.nice_path(), &second.nice_path()),
+                        )?,
                     };
-                    let style = if matches!(op, "==" | "!=" | "<" | "<=" | ">" | ">=") {
+                    let comparison = matches!(op, "==" | "!=" | "<" | "<=" | ">" | ">=");
+                    let style = if comparison {
                         None
                     } else {
                         arithmetic_style(first, second, op, &value)?
                     };
                     if emit(Candidate {
+                        parsed_children: !matches!(value, JVal::Array(_) | JVal::Object(_))
+                            && first.parsed_children,
                         value: Rc::new(value),
+                        path: if comparison {
+                            first.replacement_path()
+                        } else {
+                            first.path.clone()
+                        },
+                        key_node: if comparison { None } else { first.key_node },
                         missing: false,
                         style,
                         scalar_text: None,
@@ -1810,7 +1914,11 @@ fn evaluate(
         for _ in 0..inputs.len().max(1) {
             if emit(Candidate {
                 value: Rc::new(value.clone()),
-                path: String::new(),
+                path: Vec::new(),
+                key_node: None,
+                key_parsed: false,
+                key_quote: None,
+                parsed_children: false,
                 missing: false,
                 document: None,
                 root: false,
@@ -1834,6 +1942,82 @@ fn evaluate(
                 Some(expression[pos + 1..expression.len() - 1].trim()),
             )
         });
+    if matches!(name, "path" | "key") && argument.is_none() {
+        for input in inputs {
+            let candidate = if name == "path" {
+                Candidate {
+                    value: Rc::new(JVal::Array(input.native_path())),
+                    path: input.replacement_path(),
+                    key_node: None,
+                    key_parsed: input.key_parsed,
+                    parsed_children: false,
+                    style: None,
+                    scalar_text: None,
+                    root: false,
+                    missing: false,
+                    ..input.clone()
+                }
+            } else {
+                if input.key_node.is_some() {
+                    continue;
+                }
+                let Some(key) = input.path.last() else {
+                    continue;
+                };
+                Candidate {
+                    value: Rc::new(key.clone()),
+                    key_node: Some(input.key_parsed),
+                    style: super::yq_style::Style::new(
+                        input.key_quote,
+                        None,
+                        None,
+                        None,
+                        false,
+                        BTreeMap::new(),
+                        None,
+                        None,
+                        false,
+                        None,
+                        false,
+                        None,
+                    ),
+                    scalar_text: None,
+                    root: false,
+                    missing: false,
+                    ..input.clone()
+                }
+            };
+            if emit(candidate)?.is_break() {
+                return Ok(ControlFlow::Break(()));
+            }
+        }
+        return Ok(ControlFlow::Continue(()));
+    }
+    if name == "map"
+        && let Some(argument) = argument
+    {
+        for input in inputs {
+            if evaluate(
+                &format!("[.[] | {argument}]"),
+                std::slice::from_ref(input),
+                vars,
+                bindings,
+                &mut |candidate| {
+                    emit(Candidate {
+                        path: Vec::new(),
+                        key_parsed: false,
+                        key_quote: None,
+                        ..candidate
+                    })
+                },
+            )?
+            .is_break()
+            {
+                return Ok(ControlFlow::Break(()));
+            }
+        }
+        return Ok(ControlFlow::Continue(()));
+    }
     if name == "select"
         && let Some(argument) = argument.filter(|argument| !argument.is_empty())
     {
@@ -1901,6 +2085,9 @@ fn evaluate(
             };
             if emit(Candidate {
                 value: Rc::new(JVal::Bool(result)),
+                path: input.replacement_path(),
+                key_node: None,
+                parsed_children: false,
                 style: None,
                 scalar_text: None,
                 missing: false,
@@ -2140,6 +2327,9 @@ fn evaluate(
         {
             if emit(Candidate {
                 value: Rc::new(JVal::Str(tag.into())),
+                path: input.replacement_path(),
+                key_node: None,
+                parsed_children: false,
                 scalar_text: None,
                 style: None,
                 missing: false,
@@ -2188,10 +2378,24 @@ fn evaluate(
                 value: Rc::new(value),
                 missing: preserves_input && input.missing,
                 path: if default_origin {
-                    String::new()
-                } else {
+                    Vec::new()
+                } else if preserves_input {
                     input.path.clone()
+                } else {
+                    input.replacement_path()
                 },
+                key_node: if preserves_input {
+                    input.key_node
+                } else {
+                    None
+                },
+                key_parsed: !default_origin && input.key_parsed,
+                key_quote: if default_origin {
+                    None
+                } else {
+                    input.key_quote
+                },
+                parsed_children: preserves_input && input.parsed_children,
                 document: input.document,
                 root: input.root && preserves_input,
                 origin: if default_origin { 0 } else { input.origin },

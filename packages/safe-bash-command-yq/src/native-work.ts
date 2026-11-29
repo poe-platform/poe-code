@@ -1,3 +1,4 @@
+import type { Node, YAMLMap, YAMLSeq } from "yaml";
 import { createOutputOperation, type ByteSource, type CommandContext, type InvocationCleanup } from "safe-bash-contracts";
 import { openFileOutput } from "safe-bash-contracts/filesystem-output";
 import { filesystemOutputBudgets } from "safe-bash-contracts/filesystem-output-budget";
@@ -30,6 +31,7 @@ export function limitsFor(options: Partial<MikeLimits> = {}): MikeLimits {
 
 export class NativeWork {
   capturePositions = false;
+  readonly sourceParents = new WeakMap<Node, { parent: YAMLMap | YAMLSeq; key: Node | number; slot: number }>();
   readonly positions = new WeakMap<object, { line: number; column: number }>();
   readonly implicitTags = new WeakSet<object>();
   readonly emptyMapLiterals = new WeakSet<object>();

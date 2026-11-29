@@ -68,12 +68,9 @@ export function callFunction(name: string, nodes: Parameters<SpecialForm>[0], ho
         height = rows; width = columns; iteration.add(index);
       } else {
         value = host.scalar(value);
-        if (index >= minimum && index < types.length && value.kind === "blank") value = undefined;
-        else {
-          const converted = coerce(value, type, host);
-          if (converted.kind === "error" && type !== "E") return converted;
-          value = converted;
-        }
+        const converted = coerce(value, type, host);
+        if (converted.kind === "error" && type !== "E") return converted;
+        value = converted;
       }
     }
     args.push(value);

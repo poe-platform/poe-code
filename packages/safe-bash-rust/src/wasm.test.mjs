@@ -1,6 +1,7 @@
 import "./yq-error.wasm.test.mjs";
 import "./yq-json-numbers.wasm.test.mjs";
 import "./sqlite-nul-output.wasm.test.mjs";
+import "./sqlite-html-output.wasm.test.mjs";
 import "./qpdf-inline-images.wasm.test.mjs";
 import "./stdbuf.wasm.test.mjs";
 import "./basenc.wasm.test.mjs";

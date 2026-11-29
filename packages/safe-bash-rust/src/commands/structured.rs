@@ -27607,6 +27607,7 @@ fn format_sql_result_rows(
                 .replace('<', "&lt;")
                 .replace('>', "&gt;")
                 .replace('"', "&quot;")
+                .replace('\'', "&#39;")
         };
         let mut out = String::new();
         if header_mode {

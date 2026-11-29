@@ -46,6 +46,15 @@ test('JSON keeps raw JSON subtype, boxed real numbers, bigint and lone surrogate
  assert.equal(output,'[{"x":'+JSON.stringify(value)+',"n":9007199254740993}]\n');
 });
 
+test('HTML escapes apostrophes in headers, text, BLOBs and NULL replacements', () => {
+ const value = "a'z&<>\"";
+ const output = [...formatQueryParts({columns:["h'&<>\""],rows:[[value],[new TextEncoder().encode(value)],[null],["a'z\0&"]]},
+  {...options,mode:'html',nullValue:"n'&<>\""})].join('');
+ assert.equal(output, '<TR><TH>h&#39;&amp;&lt;&gt;&quot;</TH>\n</TR>\n' +
+  '<TR><TD>a&#39;z&amp;&lt;&gt;&quot;</TD>\n</TR>\n'.repeat(2) +
+  '<TR><TD>n&#39;&amp;&lt;&gt;&quot;</TD>\n</TR>\n<TR><TD>a&#39;z</TD>\n</TR>\n');
+});
+
 test('JSON REAL values round trip at exponent and rounding boundaries',()=>{
  const values = [Number.MIN_VALUE, Number.MAX_VALUE, 1e-300, 1e300, 1e-100, 1e100, 0.0001, 0.00001, 999999999999999.5, 1.2345678901234567];
  for (const value of [...values, ...values.map(value => -value)]) {

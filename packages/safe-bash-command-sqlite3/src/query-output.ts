@@ -90,7 +90,7 @@ function* csvParts(value: SqlValue, state: QueryOutputOptions): Generator<string
 
 function* htmlParts(value: SqlValue, nullValue: string): Generator<string> {
   for (const part of cellParts(value, nullValue)) {
-    for (let offset = 0; offset < part.length; offset += 1024) yield part.slice(offset, offset + 1024).replaceAll('&', '&amp;').replaceAll('<', '&lt;').replaceAll('>', '&gt;').replaceAll('"', '&quot;');
+    for (let offset = 0; offset < part.length; offset += 1024) yield part.slice(offset, offset + 1024).replaceAll('&', '&amp;').replaceAll('<', '&lt;').replaceAll('>', '&gt;').replaceAll('"', '&quot;').replaceAll("'", '&#39;');
   }
 }
 

@@ -172,7 +172,7 @@ impl Calculation<'_> {
                                 pending.push((Value::Blank, end));
                             }
                         }
-                        Value::Matrix(rows) => {
+                        Value::Matrix(rows, ..) => {
                             for row in rows.into_iter().rev() {
                                 self.work = self.work.checked_sub(
                                     row.len().checked_mul(std::mem::size_of::<(Value, u64)>())?,
@@ -233,7 +233,7 @@ impl Calculation<'_> {
         Some(if flags.len() == 1 && flags[0].len() == 1 {
             flags.pop()?.pop()?
         } else {
-            Value::Matrix(flags)
+            Value::Matrix(flags, Default::default())
         })
     }
 }

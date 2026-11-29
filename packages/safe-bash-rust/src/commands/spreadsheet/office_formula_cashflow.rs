@@ -334,7 +334,7 @@ impl Calculation<'_> {
                     continue;
                 }
                 Value::Range(..) | Value::Set(_) => return Some(Err("#VALUE!")),
-                Value::Matrix(rows) => {
+                Value::Matrix(rows, ..) => {
                     let count = rows.iter().map(Vec::len).sum::<usize>();
                     self.work = self
                         .work
@@ -484,7 +484,7 @@ impl Calculation<'_> {
         Some(if height == 1 && width == 1 {
             output.pop()?.pop()?
         } else {
-            Value::Matrix(output)
+            Value::Matrix(output, Default::default())
         })
     }
 }

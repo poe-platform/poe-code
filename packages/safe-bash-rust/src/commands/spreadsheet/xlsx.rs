@@ -515,6 +515,12 @@ pub(in crate::commands) fn write_cells(
                 }
                 cells.insert((r, c), std::borrow::Cow::Owned(cell));
             }
+            for (&(_, r, c), (format, _)) in spills.formats.range((sheet, 0, 0)..=(sheet, usize::MAX, usize::MAX)) {
+                work = work.checked_sub(format.len().checked_add(256)?)?;
+                if let Some(cell) = cells.get_mut(&(r, c)) {
+                    cell.to_mut().value_format = Some(format.to_string());
+                }
+            }
         }
         exported.push(cells);
     }

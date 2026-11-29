@@ -270,7 +270,7 @@ impl Calculation<'_> {
                             .extend(cells.into_iter().rev().map(|c| (Value::Single(c), true, 1)));
                         continue;
                     }
-                    Value::Matrix(rows) => {
+                    Value::Matrix(rows, ..) => {
                         collection = true;
                         self.work = self.work.checked_sub(
                             rows.iter()

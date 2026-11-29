@@ -469,7 +469,7 @@ impl Calculation<'_> {
                 }
                 output.push(row);
             }
-            return Some(Value::Matrix(output));
+            return Some(Value::Matrix(output, Default::default()));
         }
         let mut coefficients = Vec::with_capacity(p + 1);
         for c in (0..p).rev() {
@@ -484,6 +484,6 @@ impl Calculation<'_> {
         }));
         let mut output = vec![coefficients];
         output.extend(result.statistics);
-        Some(Value::Matrix(output))
+        Some(Value::Matrix(output, Default::default()))
     }
 }

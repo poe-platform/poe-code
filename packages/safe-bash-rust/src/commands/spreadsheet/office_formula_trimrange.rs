@@ -85,7 +85,7 @@ impl Calculation<'_> {
                 for c in 0..width {
                     self.tick(depth)?;
                     let value = match &source {
-                        Value::Matrix(rows) => &rows[r][c],
+                        Value::Matrix(rows, ..) => &rows[r][c],
                         value => value,
                     };
                     if !matches!(value, Value::Blank | Value::Empty) {
@@ -132,7 +132,7 @@ impl Calculation<'_> {
                 .skip(first_row)
                 .take(rows)
                 .map(|row| row.into_iter().skip(first_col).take(cols).collect())
-                .collect(),
+                .collect(), Default::default()
         ))
     }
 }

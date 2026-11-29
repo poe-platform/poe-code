@@ -35,6 +35,8 @@ pub(super) mod date_text;
 mod dynamic_functions;
 #[path = "office_formula_expand.rs"]
 mod expand;
+#[path = "office_formula_query.rs"]
+mod query;
 #[path = "office_formula_filter.rs"]
 mod filter;
 #[path = "office_formula_finance.rs"]
@@ -176,7 +178,9 @@ pub(in crate::commands) enum Value {
     InvalidRange(Coord, Coord),
     Single(Coord),
     Range(Coord, Coord),
-    Matrix(Vec<Vec<Value>>),
+    // Formats are derived array metadata, separate from numeric values. Empty
+    // maps allocate nothing; this payload fits the existing Range-sized enum.
+    Matrix(Vec<Vec<Value>>, BTreeMap<(usize, usize), (Arc<str>, FormatKind)>),
     Set(Vec<Value>),
 }
 impl Value {
@@ -269,6 +273,7 @@ impl Expr {
                         "SEQUENCE"
                             | "RANDARRAY"
                             | "FILTER"
+                            | "QUERY"
                             | "SORT"
                             | "SORTBY"
                             | "UNIQUE"
@@ -749,7 +754,7 @@ where
                 self.error.get_or_insert("#N/A");
             }
             self.arrays -= 1;
-            break Expr::Value(Value::Matrix(rows));
+            break Expr::Value(Value::Matrix(rows, Default::default()));
         };
         Some(node)
     }
@@ -1517,6 +1522,7 @@ struct Calculation<'a> {
     filtered_rows: BTreeSet<(usize, usize)>,
     formats: BTreeMap<Coord, Format<'a>>,
     automatic_formats: BTreeSet<Coord>,
+    spill_formats: BTreeMap<Coord, (Arc<str>, FormatKind)>,
     result_format: Option<Format<'a>>,
     previous_format: Option<Format<'a>>,
     names: Vec<std::sync::Arc<Expr>>,
@@ -1569,6 +1575,7 @@ impl<'a> Calculation<'a> {
             filtered_rows: BTreeSet::new(),
             formats: BTreeMap::new(),
             automatic_formats: BTreeSet::new(),
+            spill_formats: BTreeMap::new(),
             result_format: None,
             previous_format: None,
             expressions: BTreeMap::new(),
@@ -1597,7 +1604,8 @@ impl<'a> Calculation<'a> {
             Value::Text(text) | Value::UninternedText(text) => {
                 self.work = self.work.checked_sub(text.len())?
             }
-            Value::Matrix(rows) => {
+            Value::Matrix(rows, formats) => {
+                self.work = self.work.checked_sub(formats.len().checked_mul(96)?)?;
                 for row in rows {
                     self.work = self
                         .work
@@ -1851,7 +1859,7 @@ impl<'a> Calculation<'a> {
                 "#VALUE!"
             }));
         }
-        if let Value::Matrix(rows) = value {
+        if let Value::Matrix(rows, ..) = value {
             return Some(
                 rows.into_iter()
                     .next()
@@ -1904,7 +1912,7 @@ impl<'a> Calculation<'a> {
             }
             Value::Single(coord) => Some(vec![vec![self.cell(coord, depth + 1)?]]),
             Value::Set(_) => Some(vec![vec![Value::Error("#VALUE!")]]),
-            Value::Matrix(rows) => Some(rows),
+            Value::Matrix(rows, ..) => Some(rows),
             Value::Range(a, b) => {
                 let area = (a.0.abs_diff(b.0) + 1)
                     .checked_mul(a.1.abs_diff(b.1) + 1)
@@ -2088,7 +2096,7 @@ impl<'a> Calculation<'a> {
                     let value = self.eval(expression, *anchor, depth + 1, false)?;
                     let value = match value {
                         Value::Single(coord) => self.cell(coord, depth + 1)?,
-                        Value::Range(..) => Value::Matrix(self.matrix(value, depth + 1)?),
+                        Value::Range(..) => Value::Matrix(self.matrix(value, depth + 1)?, Default::default()),
                         Value::Set(values)
                             if values.iter().all(|v| {
                                 matches!(v, Value::Single(_))
@@ -2106,7 +2114,7 @@ impl<'a> Calculation<'a> {
                             for value in values {
                                 rows.extend(self.matrix(value.into_range(), depth + 1)?);
                             }
-                            Value::Matrix(rows)
+                            Value::Matrix(rows, Default::default())
                         }
                         value => value,
                     };
@@ -2119,7 +2127,7 @@ impl<'a> Calculation<'a> {
                         value
                     }
                 };
-                let result = if let Value::Matrix(rows) = &value {
+                let result = if let Value::Matrix(rows, ..) = &value {
                     let row = if rows.len() == 1 { 0 } else { pos.1 - anchor.1 };
                     let col = if rows.first().is_some_and(|r| r.len() == 1) {
                         0
@@ -2230,7 +2238,7 @@ impl<'a> Calculation<'a> {
                             *value = unary(*op, operand);
                         }
                     }
-                    return Some(Value::Matrix(rows));
+                    return Some(Value::Matrix(rows, Default::default()));
                 }
                 let format = match op {
                     b'-' => self.previous_format.and_then(|f| f.kind.standard()),
@@ -2313,7 +2321,7 @@ impl<'a> Calculation<'a> {
                     }
                     let mut rows = Vec::new();
                     for value in [a, b] {
-                        if let Value::Matrix(matrix) = value {
+                        if let Value::Matrix(matrix, ..) = value {
                             rows.extend(matrix);
                         } else {
                             let value = self.scalar(value, pos, depth + 1)?;
@@ -2324,7 +2332,7 @@ impl<'a> Calculation<'a> {
                             }]);
                         }
                     }
-                    return Some(Value::Matrix(rows));
+                    return Some(Value::Matrix(rows, Default::default()));
                 }
                 if matches!(*op, ":" | "!") {
                     // Range operands retain references even inside an array formula.
@@ -2471,7 +2479,7 @@ impl<'a> Calculation<'a> {
                             } else {
                                 None
                             };
-                        Value::Matrix(rows)
+                        Value::Matrix(rows, Default::default())
                     } else {
                         let scalar_a = self.scalar(a, pos, depth + 1)?;
                         let b = self.scalar(b, pos, depth + 1)?;
@@ -2519,7 +2527,7 @@ impl<'a> Calculation<'a> {
                     // logical functions retain a Boolean anchor in their matrix.
                     match &mut value {
                         Value::Bool(b) => value = Value::Number(f64::from(*b)),
-                        Value::Matrix(rows) => {
+                        Value::Matrix(rows, ..) => {
                             for value in rows.iter_mut().flatten() {
                                 self.work = self.work.checked_sub(1)?;
                                 if let Value::Bool(b) = value {
@@ -2556,6 +2564,7 @@ impl<'a> Calculation<'a> {
         if matches!(name, "TABLE" | "MULTIPLE.OPERATIONS") && self.array_sizes.contains_key(&pos) {
             return self.data_table(args, pos, depth);
         }
+        if name == "QUERY" { return self.query(args, pos, depth); }
         if name == "GOOGLEFINANCE" {
             if !(1..=5).contains(&args.len()) {
                 return Some(Value::Error("#ERROR!"));
@@ -3218,7 +3227,7 @@ impl<'a> Calculation<'a> {
             && let Some(value @ (Value::Single(_) | Value::Range(..))) = &selector
         {
             let checked = if self.array && matches!(value, Value::Range(..)) {
-                Value::Matrix(self.matrix(value.clone(), depth + 1)?)
+                Value::Matrix(self.matrix(value.clone(), depth + 1)?, Default::default())
             } else {
                 self.scalar(value.clone(), pos, depth + 1)?
             };
@@ -3227,7 +3236,7 @@ impl<'a> Calculation<'a> {
                     if name == "IFERROR" || *error == "#N/A")
             };
             let replace = match &checked {
-                Value::Matrix(rows) => rows.iter().flatten().any(caught),
+                Value::Matrix(rows, ..) => rows.iter().flatten().any(caught),
                 value => caught(value),
             };
             if !replace {
@@ -3583,7 +3592,7 @@ impl<'a> Calculation<'a> {
             }
             self.array = array;
             return Some(if shape.is_some() {
-                Value::Matrix(rows)
+                Value::Matrix(rows, Default::default())
             } else {
                 rows.pop()?.pop()?
             });
@@ -3731,7 +3740,7 @@ impl<'a> Calculation<'a> {
                     pending.extend(set);
                     continue;
                 }
-                if aggregate && let Value::Matrix(rows) = value {
+                if aggregate && let Value::Matrix(rows, ..) = value {
                     if sums {
                         let mut sum = summation::Sum::default();
                         for column in 0..rows.first().map_or(0, Vec::len) {
@@ -4457,7 +4466,7 @@ pub(super) fn xlsx_group_expression(
         while let Some(expr) = pending.pop() {
             *work = work.checked_sub(128).ok_or(())?;
             match expr {
-                Expr::Value(Value::Matrix(_)) | Expr::MatrixCell(..) => {
+                Expr::Value(Value::Matrix(..)) | Expr::MatrixCell(..) => {
                     return Ok(None);
                 }
                 Expr::Value(Value::Error(error)) if error.starts_with("Err:") => return Ok(None),

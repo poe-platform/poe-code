@@ -243,7 +243,7 @@ impl Calculation<'_> {
         if height == 1 && width == 1 {
             Some(result.pop()?.pop()?)
         } else {
-            Some(Value::Matrix(result))
+            Some(Value::Matrix(result, Default::default()))
         }
     }
 

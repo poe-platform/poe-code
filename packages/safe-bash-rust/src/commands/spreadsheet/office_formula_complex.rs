@@ -546,7 +546,7 @@ impl Calculation<'_> {
                         pending.extend(cells.into_iter().rev().map(Value::Single));
                         continue;
                     }
-                    Value::Matrix(rows) => {
+                    Value::Matrix(rows, ..) => {
                         for row in rows.into_iter().rev() {
                             self.work = self.work.checked_sub(
                                 row.len().checked_mul(std::mem::size_of::<Value>())?,

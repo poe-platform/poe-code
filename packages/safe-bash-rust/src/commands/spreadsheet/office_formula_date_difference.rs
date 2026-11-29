@@ -156,7 +156,7 @@ impl Calculation<'_> {
         for (index, arg) in args.iter().enumerate() {
             let value = self.eval(arg, pos, depth + 1, true)?;
             // YEARFRAC accepts a single value, including a one-cell array.
-            if matches!(&value, Value::Matrix(rows) if rows.len() != 1 || rows[0].len() != 1)
+            if matches!(&value, Value::Matrix(rows, ..) if rows.len() != 1 || rows[0].len() != 1)
                 || matches!(&value, Value::Range(a, b) if a != b)
             {
                 return Some(Value::Error("#VALUE!"));

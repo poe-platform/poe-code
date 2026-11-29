@@ -91,7 +91,7 @@ impl Calculation<'_> {
                 return Some(Value::Error("#REF!"));
             }
         }
-        if !matches!(criteria, Value::Range(..) | Value::Matrix(_)) {
+        if !matches!(criteria, Value::Range(..) | Value::Matrix(..)) {
             return Some(Value::Error(invalid));
         }
         let counts = matches!(name, "DCOUNT" | "DCOUNTA");
@@ -133,11 +133,11 @@ impl Calculation<'_> {
         {
             return Some(Value::Error(invalid));
         }
-        if !matches!(database, Value::Range(..) | Value::Matrix(_)) {
+        if !matches!(database, Value::Range(..) | Value::Matrix(..)) {
             return Some(Value::Error(invalid));
         }
-        let matrix = matches!(database, Value::Matrix(_));
-        let criteria_matrix = matches!(criteria, Value::Matrix(_));
+        let matrix = matches!(database, Value::Matrix(..));
+        let criteria_matrix = matches!(criteria, Value::Matrix(..));
         let origin = if let Value::Range(a, b) = database {
             Some((a.0.min(b.0), a.1.min(b.1), a.2.min(b.2)))
         } else {

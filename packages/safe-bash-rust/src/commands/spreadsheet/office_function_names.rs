@@ -40,7 +40,7 @@ pub(in crate::commands) fn name(name: &str, excel: bool) -> Option<&str> {
         | "OFFSET" | "OPT_BARRIER" | "OPT_PROB_HIT" | "OPT_PROB_INMONEY" | "OPT_TOUCH" | "OR"
         | "PEARSON" | "PERCENTILE" | "PERCENTRANK" | "PERMUT" | "PI" | "PMT" | "POISSON"
         | "POWER" | "PPMT" | "PRICE" | "PRICEDISC" | "PRICEMAT" | "PROB" | "PRODUCT" | "PROPER"
-        | "PV" | "QUARTILE" | "QUOTIENT" | "RADIANS" | "RAND" | "RANDBETWEEN" | "RANK" | "RATE"
+        | "PV" | "QUERY" | "QUARTILE" | "QUOTIENT" | "RADIANS" | "RAND" | "RANDBETWEEN" | "RANK" | "RATE"
         | "RECEIVED" | "REPLACE" | "REPLACEB" | "REPT" | "RIGHT" | "RIGHTB" | "ROMAN" | "ROT13"
         | "ROUND" | "ROUNDDOWN" | "ROUNDUP" | "ROW" | "ROWS" | "RSQ" | "SEARCH" | "SEARCHB"
         | "SECOND" | "SERIESSUM" | "SIGN" | "SIN" | "SINH" | "SKEW" | "SLN" | "SLOPE" | "SMALL"

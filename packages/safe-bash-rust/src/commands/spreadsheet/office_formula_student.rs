@@ -337,7 +337,7 @@ impl Calculation<'_> {
         Some(if rows == 1 && cols == 1 {
             result.pop()?.pop()?
         } else {
-            Value::Matrix(result)
+            Value::Matrix(result, Default::default())
         })
     }
 }

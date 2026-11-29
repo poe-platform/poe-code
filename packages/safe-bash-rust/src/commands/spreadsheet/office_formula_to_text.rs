@@ -167,10 +167,10 @@ impl Calculation<'_> {
             Value::Number(0.)
         };
         if !self.array {
-            if !aggregate && !matches!(source, Value::Matrix(_)) {
+            if !aggregate && !matches!(source, Value::Matrix(..)) {
                 source = self.scalar(source, pos, depth + 1)?;
             }
-            if !matches!(formats, Value::Matrix(_)) {
+            if !matches!(formats, Value::Matrix(..)) {
                 formats = self.scalar(formats, pos, depth + 1)?;
             }
         }
@@ -255,7 +255,7 @@ impl Calculation<'_> {
         if height == 1 && width == 1 {
             results.pop()?.pop()
         } else {
-            Some(Value::Matrix(results))
+            Some(Value::Matrix(results, Default::default()))
         }
     }
 }

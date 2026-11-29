@@ -555,7 +555,7 @@ impl Calculation<'_> {
             }
             rows.push(values);
         }
-        Some(Value::Matrix(rows))
+        Some(Value::Matrix(rows, Default::default()))
     }
 
     pub(super) fn range(

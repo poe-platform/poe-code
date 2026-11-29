@@ -184,7 +184,7 @@ impl Calculation<'_> {
                         pending.extend(cells.into_iter().rev().map(Value::Single));
                         continue;
                     }
-                    Value::Matrix(rows) => {
+                    Value::Matrix(rows, ..) => {
                         let length = rows
                             .iter()
                             .try_fold(0usize, |n, row| n.checked_add(row.len()))?;
@@ -233,7 +233,7 @@ impl Calculation<'_> {
         if height == 1 && width == 1 {
             Some(result.pop()?.pop()?)
         } else {
-            Some(Value::Matrix(result))
+            Some(Value::Matrix(result, Default::default()))
         }
     }
 

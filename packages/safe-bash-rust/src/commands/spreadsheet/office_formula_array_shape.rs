@@ -69,7 +69,7 @@ impl Calculation<'_> {
                     output.push(row);
                 }
             }
-            return Some(Value::Matrix(output));
+            return Some(Value::Matrix(output, Default::default()));
         }
         let source = self.eval(&args[0], pos, depth + 1, true)?.into_range();
         match &source {
@@ -118,7 +118,7 @@ impl Calculation<'_> {
                         (a.0, r + rr.end - 1, c + cc.end - 1),
                     ),
                     depth + 1,
-                )?));
+                )?, Default::default()));
             }
             self.work = self.work.checked_sub(
                 rr.len()
@@ -132,7 +132,7 @@ impl Calculation<'_> {
                 .take(rr.len())
                 .map(|row| row.into_iter().skip(cc.start).take(cc.len()).collect())
                 .collect();
-            return Some(Value::Matrix(output));
+            return Some(Value::Matrix(output, Default::default()));
         }
         if flatten {
             let (mut ignore, mut by_column) = (0u8, false);
@@ -222,7 +222,7 @@ impl Calculation<'_> {
                     .work
                     .checked_sub(flat.len().checked_mul(std::mem::size_of::<Vec<Value>>())?)?;
                 flat.into_iter().map(|value| vec![value]).collect()
-            }));
+            }, Default::default()));
         }
         // CHOOSECOLS/CHOOSEROWS accept repeated and negative indexes. Borrow only
         // selected cells from reference arguments instead of reading the whole range.
@@ -282,6 +282,6 @@ impl Calculation<'_> {
             }
             output.push(row);
         }
-        Some(Value::Matrix(output))
+        Some(Value::Matrix(output, Default::default()))
     }
 }

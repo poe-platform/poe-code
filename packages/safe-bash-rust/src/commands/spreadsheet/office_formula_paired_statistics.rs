@@ -89,7 +89,7 @@ impl Calculation<'_> {
                     add(coord.1 - start.1, coord.2 - start.2, value, &mut self.work)?;
                 }
             }
-            Value::Matrix(rows) => {
+            Value::Matrix(rows, ..) => {
                 for (r, row) in rows.into_iter().enumerate() {
                     for (c, value) in row.into_iter().enumerate() {
                         self.tick(depth)?;
@@ -246,7 +246,7 @@ impl Calculation<'_> {
                 return Some(if output.len() == 1 && output[0].len() == 1 {
                     output.pop()?.pop()?
                 } else {
-                    Value::Matrix(output)
+                    Value::Matrix(output, Default::default())
                 });
             }
             Some(Value::number(match name {
@@ -274,7 +274,7 @@ impl Calculation<'_> {
             return Some(if output.len() == 1 && output[0].len() == 1 {
                 output.pop()?.pop()?
             } else {
-                Value::Matrix(output)
+                Value::Matrix(output, Default::default())
             });
         }
         Some(result)

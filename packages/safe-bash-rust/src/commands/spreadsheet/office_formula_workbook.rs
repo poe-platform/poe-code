@@ -146,6 +146,9 @@ pub(super) fn reference_calculation<'a>(
             .ranges
             .insert(position, range);
     }
+    calc.work = calc.work.checked_sub(book.spills.formats.len().saturating_mul(96))
+        .ok_or("Reference resolution exceeds its limit")?;
+    calc.spill_formats.clone_from(&book.spills.formats);
     calc.now_ms = book.spills.calculated_at_ms;
     Ok(calc)
 }
@@ -571,9 +574,11 @@ pub(in crate::commands) fn cache(
     }) {
         return None;
     }
+    calc.work = calc.work.checked_sub(calc.spill_formats.len().checked_mul(96)?)?;
     let mut spills = super::SpillCache {
         calculated_at_ms: calc.now_ms,
         pivot_sources: calc.pivot_sources,
+        formats: calc.spill_formats,
         ..Default::default()
     };
     if let Some(state) = calc.dynamic {

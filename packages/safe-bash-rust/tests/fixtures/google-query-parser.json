@@ -1,0 +1,397 @@
+[
+  {
+    "test": "testSelect",
+    "query": "SeLeCt  c1,c2  , c3 ",
+    "valid": true
+  },
+  {
+    "test": "testSelectAll",
+    "query": "Select *",
+    "valid": true
+  },
+  {
+    "test": "testUnicodeInput",
+    "query": "SELECT `א`,`ב`,`ג` ",
+    "valid": true
+  },
+  {
+    "test": "testUnicodeInput",
+    "query": "SELECT * WHERE c='ㄞ'",
+    "valid": true
+  },
+  {
+    "test": "testOrderBy",
+    "query": "OrDeR   bY  c1,c2 desc , c3 ASC",
+    "valid": true
+  },
+  {
+    "test": "testSelectAndOrderBy",
+    "query": "SELect c1   ,    c2 , c3   ORDER BY c4 DESC",
+    "valid": true
+  },
+  {
+    "test": "testOptions",
+    "query": "  OpTiOnS   nO_ValUes   ",
+    "valid": true
+  },
+  {
+    "test": "testGroupingAndPivoting",
+    "query": " SELECT a, min(c1), b, avg(c2) group by a,b pivot  c,d",
+    "valid": true
+  },
+  {
+    "test": "testStrangeAggregations",
+    "query": " SELECT `a, b`, avg, min(min), max(max) group by `a, b`, avg  pivot count",
+    "valid": true
+  },
+  {
+    "test": "testEmptyQuery",
+    "query": "  ",
+    "valid": true
+  },
+  {
+    "test": "testBadQuery1",
+    "query": "order by c1 asc desc",
+    "valid": false
+  },
+  {
+    "test": "testBadQuery2",
+    "query": "select c1,,c2",
+    "valid": false
+  },
+  {
+    "test": "testValidLimit",
+    "query": " limit 100 ",
+    "valid": true
+  },
+  {
+    "test": "testInvalidLimit",
+    "query": " limit 100.5 ",
+    "valid": false
+  },
+  {
+    "test": "testInvalidLimit2",
+    "query": " limit gaga ",
+    "valid": false
+  },
+  {
+    "test": "testUnspecifiedLimit",
+    "query": " limit ",
+    "valid": false
+  },
+  {
+    "test": "testValidOffset",
+    "query": " offset 100 ",
+    "valid": true
+  },
+  {
+    "test": "testInvalidOffset",
+    "query": " offset 100.5 ",
+    "valid": false
+  },
+  {
+    "test": "testInvalidOffset2",
+    "query": " offset gaga ",
+    "valid": false
+  },
+  {
+    "test": "testUnspecifiedOffset",
+    "query": " offset ",
+    "valid": false
+  },
+  {
+    "test": "testLimitAndOffset",
+    "query": " limit 100 offset 10 ",
+    "valid": true
+  },
+  {
+    "test": "testReverseLimitAndOffset",
+    "query": " offset 10 limit 10 ",
+    "valid": false
+  },
+  {
+    "test": "testNegativeLimit",
+    "query": " offset -10 ",
+    "valid": false
+  },
+  {
+    "test": "testNegativeOffset",
+    "query": " offset -1 ",
+    "valid": false
+  },
+  {
+    "test": "testSkipping",
+    "query": " skipping 10 ",
+    "valid": true
+  },
+  {
+    "test": "testNegativeSkipping",
+    "query": " skipping -1 ",
+    "valid": false
+  },
+  {
+    "test": "testZeroSkipping",
+    "query": " skipping 0 ",
+    "valid": true
+  },
+  {
+    "test": "testSkippingLimitAndOffset",
+    "query": " skipping 10 limit 100 offset 10  ",
+    "valid": true
+  },
+  {
+    "test": "testUnorderedLimitSkippingAndOffset",
+    "query": " limit 100 skipping 10 offset 10 ",
+    "valid": false
+  },
+  {
+    "test": "testOneValidLabelWithDoubleQuotes",
+    "query": "select c1 label c1 \"Label 1\" ",
+    "valid": true
+  },
+  {
+    "test": "testOneValidLabelWithSingleQuote",
+    "query": "select c1 label c1 'Label 1' ",
+    "valid": true
+  },
+  {
+    "test": "testTwoValidLabels",
+    "query": "select c1,c2 label c1 'Label 1', c2 'Label 2' ",
+    "valid": true
+  },
+  {
+    "test": "testInvalidLabel",
+    "query": "select c1 label c1 gaga ",
+    "valid": false
+  },
+  {
+    "test": "testInvalidEmptyLabel",
+    "query": "select c1 label c1 ",
+    "valid": false
+  },
+  {
+    "test": "testDuplicateLabelColumn",
+    "query": "select c1 label c1 'gaga', c1 'gugu' ",
+    "valid": false
+  },
+  {
+    "test": "testInvalidTwoLabelsNoComma",
+    "query": "select c1, c2 label c1,c2 'label 1' c2 'label 2' ",
+    "valid": false
+  },
+  {
+    "test": "testOneValidFormatWithDoubleQuotes",
+    "query": "select c1 Format c1 \"Format 1\" ",
+    "valid": true
+  },
+  {
+    "test": "testOneValidFormatWithSingleQuote",
+    "query": "select c1 Format c1 'Format 1' ",
+    "valid": true
+  },
+  {
+    "test": "testTwoValidFormats",
+    "query": "select c1,c2 Format c1 'Format 1', c2 'Format 2' ",
+    "valid": true
+  },
+  {
+    "test": "testInvalidFormat",
+    "query": "select c1 Format c1 gaga ",
+    "valid": false
+  },
+  {
+    "test": "testInvalidEmptyFormat",
+    "query": "select c1 Format c1 ",
+    "valid": false
+  },
+  {
+    "test": "testInvalidTwoFormatsNoComma",
+    "query": "select c1,c2 Format c1 'Format 1' c2 'Format 2' ",
+    "valid": false
+  },
+  {
+    "test": "testDuplicateFormatColumn",
+    "query": "select c1 format c1 'gaga', c1 'gugu' ",
+    "valid": false
+  },
+  {
+    "test": "testColumnColumnFilter",
+    "query": " WHERE C1 > `c 2`",
+    "valid": true
+  },
+  {
+    "test": "testColumnValueFilterWithNumber",
+    "query": " WHERE c1 <= 7.55",
+    "valid": true
+  },
+  {
+    "test": "testColumnValueFilterWithText1",
+    "query": " WHERE `selEct` = 'baba'",
+    "valid": true
+  },
+  {
+    "test": "testColumnValueFilterWithText2",
+    "query": " WHERE MiN <> \"baba\"",
+    "valid": true
+  },
+  {
+    "test": "testColumnValueFilterWithBoolean1",
+    "query": " WHERE c1 != trUe",
+    "valid": true
+  },
+  {
+    "test": "testColumnValueFilterWithBoolean2",
+    "query": " WHERE `min` >= FalSe",
+    "valid": true
+  },
+  {
+    "test": "testReverseColumnValueFilter1",
+    "query": " WHERE -.3 < `ba ba`",
+    "valid": true
+  },
+  {
+    "test": "testReverseColumnValueFilter2",
+    "query": " WHERE 'select' > count  ",
+    "valid": true
+  },
+  {
+    "test": "testReverseColumnValueFilter3",
+    "query": " WHERE false <> `false`  ",
+    "valid": true
+  },
+  {
+    "test": "testNegationFilter",
+    "query": " WHERE not (c1 < c2) ",
+    "valid": true
+  },
+  {
+    "test": "testAndFilter",
+    "query": " WHERE c1 < c2 AND 4 >= `WHERE` aNd (`c1` < `c 3`)",
+    "valid": true
+  },
+  {
+    "test": "testMultipleAndAssociativity",
+    "query": " WHERE `Date` > '2008-06-01' and `RoleId` != 47 and `RoleId` != 6 and `RoleId` != 8 and `RoleId` != 2",
+    "valid": true
+  },
+  {
+    "test": "testOrFilterWithExtraneousParantheses",
+    "query": " WHERE (((c1 < c2)) OR 4 >= `WHERE` OR (`c1` < `c 3`))",
+    "valid": true
+  },
+  {
+    "test": "testReallyComplexFilter",
+    "query": "SELECT c1,c2 WHERE (NOT ((c1 < c2) OR (NOT (c3 < c4))) AND (NOT ((NOT (NOT (c5 < c6))) OR (c7 < c8))) AND ((c9 < c10) AND ((c11 < c12) OR ((c13 < c14) AND (c15 < c16)))))",
+    "valid": true
+  },
+  {
+    "test": "testPrecedence",
+    "query": "SELECT c1,c2 WHERE NOT c1 < c2 OR NOT c3 < c4 AND NOT c5 < c6 OR c7 < c8 AND c9 < c10 AND c11 < c12 OR c13 < c14 AND c15 < c16",
+    "valid": true
+  },
+  {
+    "test": "testIsNull",
+    "query": "WHERE a iS nULl",
+    "valid": true
+  },
+  {
+    "test": "testIsNotNull",
+    "query": "WHERE a iS NOt nULl",
+    "valid": true
+  },
+  {
+    "test": "testSimpleGroupAndPivot",
+    "query": "select min(salary), avg(height) group by dept, subdept pivot year, month",
+    "valid": true
+  },
+  {
+    "test": "testDateLiterals",
+    "query": "WHERE c1 > DATE '2006-08-23'",
+    "valid": true
+  },
+  {
+    "test": "testDateLiterals",
+    "query": "WHERE c1 = DaTeTiMe '2007-01-30 15:33:22.432'",
+    "valid": true
+  },
+  {
+    "test": "testDateLiterals",
+    "query": "WHERE c1 = timesTaMP '2007-01-30 15:33:22.432'",
+    "valid": true
+  },
+  {
+    "test": "testDateLiterals",
+    "query": "WHERE c1 != TimeOfDay '15:33:22'",
+    "valid": true
+  },
+  {
+    "test": "testBadDateLiteral",
+    "query": "WHERE c1 > DATE '12:32:43'",
+    "valid": false
+  },
+  {
+    "test": "testBadDateLiteral",
+    "query": "WHERE c1 > DATE '2005-02-29'",
+    "valid": false
+  },
+  {
+    "test": "testAdvancedStringOperators",
+    "query": "WHERE c1 MATCHES '.*a[^b]*b' AND 'abc' MATCHES c2 AND 'foo' CONTAINS c3 AND c4 CONTAINS 'bar' AND c5 STARTS WITH 'baz' AND c6 ENDS WITH 'chiko' AND 'baba' STARTS WITH c7 AND 'gaga' ENDS WITH c8",
+    "valid": true
+  },
+  {
+    "test": "testSelectionOfArithmeticExpressions",
+    "query": "SELECT ((c1+c2)/c3*c4)-(c5/c6+year(c7))",
+    "valid": true
+  },
+  {
+    "test": "testFilterOfArithmeticExpression",
+    "query": "Where ((c1+c2)/c3*c4) > (c5/c6+year(c7)) and (c8+c9=0 or c10<>c11) ",
+    "valid": true
+  },
+  {
+    "test": "testBadFilterOfArithmeticExpression",
+    "query": "Where ((c1+c2/c3*c4) > (c5/c6+year(c7)) and (c8+c9=0 or c10<>c11) ",
+    "valid": false
+  },
+  {
+    "test": "testBadFilterOfArithmeticExpression",
+    "query": "Where ((c1+)/c3*c4) > (c5/c6+year(c7)) and (c8+c9=0 or c10<>c11) ",
+    "valid": false
+  },
+  {
+    "test": "testBadFilterOfArithmeticExpression",
+    "query": "Where ((c1+c2)/c3*c4) > (c5/c6+year(c7)) and (c8+c9=0 or c10*c11) ",
+    "valid": false
+  },
+  {
+    "test": "testOrderByOfArithmeticExpression",
+    "query": "order by ((c1+c2)/c3/c4)",
+    "valid": true
+  },
+  {
+    "test": "testPivotAndGroupByArithmeticExpression",
+    "query": "select sum(c7) group by ((c1+c2)*c3/c4) pivot `c5` -   `c6`",
+    "valid": true
+  },
+  {
+    "test": "testVeryLongFilterQuery",
+    "query": "WHERE ((((((((a+b)*c*d+e+f/(g+h*(d+b)))*3.3+d)/b+(d*3+year(c1)/month(c2)))-9+a)+b*c*d*e)-year(d))< (((((((a+b)*c*d+e+f/(g+h*(d+b)))*3.3+100*`r`)/b+(d*3+year(c1)/month(c2)))-9+a)+b*c*d*e)-year(d))) AND ((((((((a+`b d`)*c*d+e+f/(g+h*(d+b)))*3.3+d)/b+(d*3+year(c1)/month(c2)))-9+a)+b*c*d*e)-year(d))< (((((((a+bilo)*c*d+e+f/(g+h*(d+b)))*3.3+100*`r`)/b+(d*3+year(c1)/month(c2)))-9+a)+b*c*d*e)-year(d))) AND ((((((((a+`b d`)*c*gfdd+e+f/(g+h*(d+b)))*3.3+d)/b+(d*3+year(c1)/month(c2)))-9+a)+b*c*d*e)-year(d))< (((((((a+bsdilo)*c*d+e+f/(g+h*(d+b)))*3.3+100*`r`)/b+(d*3+year(c1)/month(c2)))-9+a)+b*c*d*e)-year(d))) OR ((((((((a+`b d`)*c*d+e+f/(g+hhh*(ffd+b)))*3.3+d)/b+(d*3+year(c1)/month(c2)))-9+a)+b*c*d*e)-year(d))< (((((((a+bilo)*c*d+e+f/(g+h*(d+bss)))*3.3+100*`r`)/b+(d*3+year(c1)/month(c2)))-9+a)+b*c*d*e)-year(d))) OR NOT (a + b < 3)",
+    "valid": true
+  },
+  {
+    "test": "testScalarFunctions",
+    "query": "Select lower(c1)",
+    "valid": true
+  },
+  {
+    "test": "testScalarFunctions",
+    "query": "Select upper(c1)",
+    "valid": true
+  },
+  {
+    "test": "testLikeOperator",
+    "query": "where A like 'foo%bar'",
+    "valid": true
+  }
+]

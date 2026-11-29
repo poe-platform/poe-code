@@ -28,11 +28,11 @@ impl Calculation<'_> {
         let mut matrix = false;
         for arg in args {
             let mut value = self.eval(arg, pos, depth + 1, true)?;
-            if !self.array && !matches!(value, Value::Matrix(_)) {
+            if !self.array && !matches!(value, Value::Matrix(..)) {
                 value = self.implicit_invalid_range(arg, value, pos)?;
                 value = self.scalar(value, pos, depth + 1)?;
             }
-            matrix |= matches!(value, Value::Range(..) | Value::Matrix(_));
+            matrix |= matches!(value, Value::Range(..) | Value::Matrix(..));
             let rows = self.matrix(value, depth + 1)?;
             height = height.max(rows.len());
             width = width.max(rows.first()?.len());
@@ -60,10 +60,10 @@ impl Calculation<'_> {
                     self.charge_value(items[i])?;
                 }
                 let result = calculate(name, &items, &mut compiled, &mut self.work)?;
-                if let Value::Matrix(mut rows) = result {
+                if let Value::Matrix(mut rows, ..) = result {
                     if height == 1 && width == 1 {
                         self.result_format = None;
-                        return Some(Value::Matrix(rows));
+                        return Some(Value::Matrix(rows, Default::default()));
                     }
                     // Nested arrays cannot be represented as worksheet cells.
                     row.push(if rows.len() == 1 && rows[0].len() == 1 {
@@ -79,7 +79,7 @@ impl Calculation<'_> {
         }
         self.result_format = None;
         Some(if matrix {
-            Value::Matrix(output)
+            Value::Matrix(output, Default::default())
         } else {
             output.pop()?.pop()?
         })
@@ -161,7 +161,7 @@ fn calculate(
         return Some(if selector == 0. {
             output.pop()?
         } else {
-            Value::Matrix(vec![output])
+            Value::Matrix(vec![output], Default::default())
         });
     }
     let replacement = string(args[2]);

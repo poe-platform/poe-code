@@ -148,7 +148,7 @@ impl Calculation<'_> {
             }
             rows.push(row);
         }
-        Some(Value::Matrix(rows))
+        Some(Value::Matrix(rows, Default::default()))
     }
 
     pub(super) fn scenario_cell(&mut self, coord: Coord, depth: usize) -> Option<Value> {

@@ -134,7 +134,7 @@ impl Calculation<'_> {
                 self.read_spill_range(a, b)?;
                 Mask::Input(Value::Range(a, b))
             }
-            Mask::Input(value) => Mask::Input(Value::Matrix(self.matrix(value, depth + 1)?)),
+            Mask::Input(value) => Mask::Input(Value::Matrix(self.matrix(value, depth + 1)?, Default::default())),
             input => input,
         })
     }
@@ -156,7 +156,7 @@ impl Calculation<'_> {
             if let Some(op) = operation {
                 let right = inputs.pop()?;
                 let left = inputs.pop()?;
-                if op == "EXACT" && [&left, &right].iter().all(|value| matches!(value, Mask::Input(value) if !matches!(value, Value::Range(..) | Value::Matrix(_)))) {
+                if op == "EXACT" && [&left, &right].iter().all(|value| matches!(value, Mask::Input(value) if !matches!(value, Value::Range(..) | Value::Matrix(..)))) {
                     let (Mask::Input(left), Mask::Input(right)) = (left, right) else {return None;};
                     let left = self.matrix(left, depth + 1)?.pop()?.pop()?;
                     let right = self.matrix(right, depth + 1)?.pop()?.pop()?;
@@ -179,7 +179,7 @@ impl Calculation<'_> {
                         inputs.push(Mask::Input(Value::Error(error)));
                         continue;
                     }
-                    if values.iter().all(|value| matches!(value, Mask::Input(value) if !matches!(value, Value::Range(..) | Value::Matrix(_)))) {
+                    if values.iter().all(|value| matches!(value, Mask::Input(value) if !matches!(value, Value::Range(..) | Value::Matrix(..)))) {
                         let (Mask::Input(left), Mask::Input(right)) = (left, right) else {return None;};
                         let left = self.scalar(left, pos, depth + 1)?;
                         let right = self.scalar(right, pos, depth + 1)?;
@@ -555,7 +555,8 @@ impl Calculation<'_> {
                 self.read_spill_range(a, b)?;
                 Value::Range(a, b)
             }
-            value => Value::Matrix(self.matrix(value, depth + 1)?),
+            value @ Value::Matrix(..) => value,
+            value => Value::Matrix(self.matrix(value, depth + 1)?, Default::default()),
         };
         let (height, width) = lookup::dimensions(&data);
         if height == 0 || width == 0 {
@@ -573,7 +574,7 @@ impl Calculation<'_> {
                 return Some(match value {
                     Value::Blank => Value::Error("#CALC!"),
                     value @ (Value::Range(..) | Value::Single(_)) => {
-                        Value::Matrix(self.matrix(value, depth + 1)?)
+                        Value::Matrix(self.matrix(value, depth + 1)?, Default::default())
                     }
                     value => value,
                 });
@@ -603,11 +604,26 @@ impl Calculation<'_> {
                 }
                 result.push(row);
             }
-            return Some(Value::Matrix(result));
+            return Some(Value::Matrix(result, Default::default()));
         }
-        let Value::Matrix(data) = data else {
+        let Value::Matrix(data, formats) = data else {
             return None;
         };
+        let mut output_formats = std::collections::BTreeMap::new();
+        for ((r, c), format) in formats {
+            let index = if rows { r } else { c };
+            let mut offset = 0;
+            for range in &mask {
+                self.work = self.work.checked_sub(1)?;
+                if range.contains(&index) {
+                    self.work = self.work.checked_sub(96)?;
+                    let target = offset + index - range.start;
+                    output_formats.insert((if rows { target } else { r }, if rows { c } else { target }), format);
+                    break;
+                }
+                offset += range.len();
+            }
+        }
         // Move retained dense values, including strings, without cloning them.
         let h = if rows { count } else { height };
         self.work = self
@@ -637,6 +653,6 @@ impl Calculation<'_> {
                 result.push(row);
             }
         }
-        Some(Value::Matrix(result))
+        Some(Value::Matrix(result, output_formats))
     }
 }

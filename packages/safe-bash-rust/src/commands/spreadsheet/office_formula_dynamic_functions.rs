@@ -136,7 +136,7 @@ impl Calculation<'_> {
             }
             result.push(row);
         }
-        Some(Value::Matrix(result))
+        Some(Value::Matrix(result, Default::default()))
     }
 
     pub(super) fn sort_dynamic(
@@ -154,10 +154,14 @@ impl Calculation<'_> {
         } {
             return Some(Value::Error("#ERROR!"));
         }
-        let value = self.eval(&args[0], pos, depth + 1, true)?;
+        let mut value = self.eval(&args[0], pos, depth + 1, true)?;
         if let Value::Error(e) | Value::LiteralError(e) = value {
             return Some(Value::Error(e));
         }
+        let formats = match &mut value {
+            Value::Matrix(_, formats) => std::mem::take(formats),
+            _ => Default::default(),
+        };
         let mut rows = self.matrix(value, depth + 1)?;
         let mut columns = false;
         let mut index = 0usize;
@@ -335,6 +339,17 @@ impl Calculation<'_> {
             std::cmp::Ordering::Equal
         });
         drop(sources);
+        let formats = if formats.is_empty() {
+            formats
+        } else {
+            self.work = self.work.checked_sub(count.checked_mul(std::mem::size_of::<usize>())?
+                .checked_add(formats.len().checked_mul(96)?)?)?;
+            let mut destination = vec![0; count];
+            for (target, &source) in order.iter().enumerate() { destination[source] = target; }
+            formats.into_iter().map(|((r,c), format)| {
+                ((if columns { r } else { destination[r] }, if columns { destination[c] } else { c }), format)
+            }).collect()
+        };
         // The permutation moves complete records; no cell strings are cloned.
         let rows = order
             .into_iter()
@@ -344,7 +359,7 @@ impl Calculation<'_> {
             self.transpose(rows, depth + 1)?
         } else {
             rows
-        }))
+        }, formats))
     }
 
     pub(super) fn dynamic_function(
@@ -414,7 +429,7 @@ impl Calculation<'_> {
                 }
                 result.push(row);
             }
-            return Some(Value::Matrix(result));
+            return Some(Value::Matrix(result, Default::default()));
         }
         self.filter(args, pos, depth)
     }
@@ -491,7 +506,7 @@ mod random_tests {
                 Value::Number(1.),
                 Value::Number(2.),
                 Value::Number(3.),
-            ]]),
+            ]], Default::default()),
             Value::Number(3.),
             Value::Error("#VALUE!"),
         );

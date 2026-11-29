@@ -467,7 +467,9 @@ impl Spreadsheet {
         column: usize,
     ) -> Option<std::borrow::Cow<'_, model::TypedCell<String>>> {
         let source = self.sheets.get(sheet)?.cells.get(&(row, column));
-        if let Some(value) = self.spills.values.get(&(sheet, row, column)) {
+        let value = self.spills.values.get(&(sheet, row, column));
+        let format = self.spills.formats.get(&(sheet, row, column));
+        if value.is_some() || format.is_some() {
             let mut cell = source.cloned().unwrap_or(model::TypedCell {
                 legacy_formula: false,
                 value: None,
@@ -480,7 +482,8 @@ impl Spreadsheet {
                 rich_text: None,
                 phonetics: None,
             });
-            cell.value = Some(value.clone());
+            if let Some(value) = value { cell.value = Some(value.clone()); }
+            if let Some((format, _)) = format { cell.value_format = Some(format.to_string()); }
             if let Some(style) = self.spills.styles.get(&(sheet, row, column)) {
                 cell.style = Some(style.clone());
             }

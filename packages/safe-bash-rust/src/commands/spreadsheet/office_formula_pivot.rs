@@ -366,7 +366,7 @@ impl Calculation<'_> {
             _ if values.is_empty() => empty.clone(),
             _ => self.aggregate_excel(
                 name,
-                &[Expr::Value(Value::Matrix(vec![values]))],
+                &[Expr::Value(Value::Matrix(vec![values], Default::default()))],
                 pos,
                 depth + 1,
             )?,
@@ -1072,6 +1072,6 @@ impl Calculation<'_> {
         }
         self.pivot_indents.insert(pos, indents);
         self.pivot_groups.insert(pos, controls);
-        Some(Value::Matrix(result))
+        Some(Value::Matrix(result, Default::default()))
     }
 }

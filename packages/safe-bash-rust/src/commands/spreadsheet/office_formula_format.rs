@@ -1,7 +1,7 @@
 use super::super::{dates, number_format};
 
-#[derive(Clone, Copy, PartialEq)]
-pub(super) enum Kind {
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub(in crate::commands) enum Kind {
     Number,
     Logical,
     Date,

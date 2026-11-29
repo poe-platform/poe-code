@@ -128,7 +128,7 @@ impl Calculation<'_> {
                 }
                 output.push(row);
             }
-            return Some(Value::Matrix(output));
+            return Some(Value::Matrix(output, Default::default()));
         }
         if let Some(e) = error {
             return Some(Value::Error(e));
@@ -167,6 +167,6 @@ impl Calculation<'_> {
             }
             output.push(row);
         }
-        Some(Value::Matrix(output))
+        Some(Value::Matrix(output, Default::default()))
     }
 }

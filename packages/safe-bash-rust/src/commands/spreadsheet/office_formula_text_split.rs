@@ -185,7 +185,7 @@ impl Calculation<'_> {
                 row.push(pad.clone());
             }
         }
-        Some(Value::Matrix(output))
+        Some(Value::Matrix(output, Default::default()))
     }
 
     pub(super) fn text_boundary(
@@ -215,7 +215,7 @@ impl Calculation<'_> {
                     _ => Value::Number(0.),
                 }
             };
-            let matrix = matches!(value, Value::Matrix(_) | Value::Range(..));
+            let matrix = matches!(value, Value::Matrix(..) | Value::Range(..));
             let rows = self.matrix(value, depth + 1)?;
             if matrix {
                 let dims = (rows.len(), rows.first()?.len());
@@ -254,7 +254,7 @@ impl Calculation<'_> {
             output.push(row);
         }
         Some(if shape.is_some() {
-            Value::Matrix(output)
+            Value::Matrix(output, Default::default())
         } else {
             output.pop()?.pop()?
         })

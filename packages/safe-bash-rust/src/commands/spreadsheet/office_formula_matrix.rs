@@ -16,7 +16,7 @@ pub(super) fn shape(value: &Value, transposed: bool) -> Result<(usize, usize), &
     let (r, c) = lookup::dimensions(value);
     if r == 0
         || c == 0
-        || matches!(value, Value::Matrix(rows) if rows.iter().any(|row| row.len()!=c))
+        || matches!(value, Value::Matrix(rows, ..) if rows.iter().any(|row| row.len()!=c))
     {
         return Err("#VALUE!");
     }
@@ -80,7 +80,7 @@ impl Calculation<'_> {
                         }
                         &read
                     }
-                    Value::Matrix(data) => &data[r][c],
+                    Value::Matrix(data, ..) => &data[r][c],
                     value => value,
                 };
                 match value {
@@ -141,7 +141,7 @@ impl Calculation<'_> {
                     }
                 }
             }
-            Value::Matrix(rows) => {
+            Value::Matrix(rows, ..) => {
                 for (index, value) in rows.into_iter().flatten().enumerate() {
                     self.tick(depth)?;
                     if let Err(e) = add((index / width, index % width), value, &mut self.work)? {
@@ -350,7 +350,7 @@ impl Calculation<'_> {
             return Some(Value::Matrix(
                 (0..n)
                     .map(|r| (0..n).map(|c| Value::Number(f64::from(r == c))).collect())
-                    .collect(),
+                    .collect(), Default::default()
             ));
         }
         let (a, ta) = self.matrix_source(&args[0], pos, depth + 1)?;
@@ -399,7 +399,7 @@ impl Calculation<'_> {
                 }
                 output.push(sums.iter().copied().map(Value::number).collect());
             }
-            return Some(Value::Matrix(output));
+            return Some(Value::Matrix(output, Default::default()));
         }
         if m != k {
             return Some(Value::Error("#VALUE!"));
@@ -503,7 +503,7 @@ impl Calculation<'_> {
                 inverse[r][c] = Value::number(column[r]);
             }
         }
-        Some(Value::Matrix(inverse))
+        Some(Value::Matrix(inverse, Default::default()))
     }
 }
 

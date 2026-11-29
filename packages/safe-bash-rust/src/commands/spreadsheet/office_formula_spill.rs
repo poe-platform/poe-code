@@ -8,6 +8,7 @@ use std::collections::{BTreeMap, BTreeSet};
 
 pub(in super::super) struct SpillCache {
     pub calculated_at_ms: f64,
+    pub formats: BTreeMap<Coord, (std::sync::Arc<str>, super::FormatKind)>,
     pub styles: BTreeMap<Coord, std::sync::Arc<super::super::model::Style>>,
     pub values: BTreeMap<Coord, CellValue<String>>,
     pub ranges: BTreeMap<Coord, [usize; 2]>,
@@ -20,6 +21,7 @@ impl Default for SpillCache {
     fn default() -> Self {
         Self {
             calculated_at_ms: super::clock::now_ms(),
+            formats: BTreeMap::new(),
             styles: BTreeMap::new(),
             values: BTreeMap::new(),
             ranges: BTreeMap::new(),
@@ -122,9 +124,9 @@ impl Calculation<'_> {
         value: Value,
         depth: usize,
     ) -> Option<Value> {
-        let rows = match value {
-            Value::Matrix(rows) => rows,
-            Value::Range(a, b) if a.0 == b.0 => self.matrix(Value::Range(a, b), depth + 1)?,
+        let (rows, formats) = match value {
+            Value::Matrix(rows, formats) => (rows, formats),
+            Value::Range(a, b) if a.0 == b.0 => (self.matrix(Value::Range(a, b), depth + 1)?, BTreeMap::new()),
             value => return Some(value),
         };
         let height = rows.len();
@@ -173,6 +175,12 @@ impl Calculation<'_> {
         }
         self.work = self.work.checked_sub(64)?;
         dynamic.ranges.insert(anchor, [width, height]);
+        for ((r, c), format) in formats {
+            self.work = self.work.checked_sub(96)?;
+            if r < height && c < width {
+                self.spill_formats.insert((anchor.0, anchor.1 + r, anchor.2 + c), format);
+            }
+        }
         let mut first = Value::Blank;
         let pivot = self.pivot_anchors.contains_key(&anchor);
         for (r, row) in rows.into_iter().enumerate() {
@@ -213,6 +221,7 @@ impl Calculation<'_> {
         }
         self.results.clear();
         self.matrices.clear();
+        self.spill_formats.clear();
         Some(true)
     }
 }

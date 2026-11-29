@@ -89,7 +89,7 @@ impl Calculation<'_> {
         value = value.into_range();
         let (height, width) = match &value {
             Value::Range(a, b) => (a.1.abs_diff(b.1) + 1, a.2.abs_diff(b.2) + 1),
-            Value::Matrix(rows) => (rows.len(), rows.first().map_or(0, Vec::len)),
+            Value::Matrix(rows, ..) => (rows.len(), rows.first().map_or(0, Vec::len)),
             _ => (1, 1),
         };
         let [mut row, mut column, _] = offsets;
@@ -118,7 +118,12 @@ impl Calculation<'_> {
                     Value::Range(first, last)
                 }
             }
-            Value::Matrix(rows) => {
+            Value::Matrix(rows, formats) => {
+                self.work = self.work.checked_sub(formats.len().checked_mul(96)?)?;
+                let formats: std::collections::BTreeMap<_, _> = formats.into_iter().filter_map(|((r, c), format)| {
+                    ((first_row..=last_row).contains(&r) && (first_column..=last_column).contains(&c))
+                        .then(|| ((r - first_row, c - first_column), format))
+                }).collect();
                 let rows: Vec<Vec<Value>> = rows
                     .into_iter()
                     .skip(first_row)
@@ -144,11 +149,11 @@ impl Calculation<'_> {
                             .collect()
                     })
                     .collect();
-                if offsets[0] == -1. && offsets[1] == -1.
+                if !formats.is_empty() || offsets[0] == -1. && offsets[1] == -1.
                     || (row == -1. || column == -1.)
                         && !(width == 1 && row >= 0. || height == 1 && column >= 0.)
                 {
-                    Value::Matrix(rows)
+                    Value::Matrix(rows, formats)
                 } else {
                     match rows.into_iter().next()?.into_iter().next()? {
                         Value::UninternedText(text) => Value::Text(text),

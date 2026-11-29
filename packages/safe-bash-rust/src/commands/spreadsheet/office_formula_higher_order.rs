@@ -122,7 +122,7 @@ impl Calculation<'_> {
             }
         }
         Some(if map || scan {
-            Value::Matrix(output)
+            Value::Matrix(output, Default::default())
         } else {
             accumulator
         })
@@ -248,7 +248,7 @@ impl Calculation<'_> {
                             }
                             slice.push(line);
                         }
-                        Value::Matrix(slice)
+                        Value::Matrix(slice, Default::default())
                     };
                     vec![(slice, None)]
                 };
@@ -257,15 +257,15 @@ impl Calculation<'_> {
             }
             output.push(row);
         }
-        Some(Value::Matrix(output))
+        Some(Value::Matrix(output, Default::default()))
     }
 
     fn lambda_element(&mut self, value: Value, pos: Coord, depth: usize) -> Option<Value> {
         let value = match value {
-            Value::Matrix(mut rows) if rows.len() == 1 && rows[0].len() == 1 => {
+            Value::Matrix(mut rows, ..) if rows.len() == 1 && rows[0].len() == 1 => {
                 rows.pop()?.pop()?
             }
-            Value::Matrix(_) | Value::Set(_) | Value::Lambda(_) => {
+            Value::Matrix(..) | Value::Set(_) | Value::Lambda(_) => {
                 return Some(Value::Error("#CALC!"));
             }
             Value::Range(a, b) if a != b => return Some(Value::Error("#CALC!")),

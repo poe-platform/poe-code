@@ -19,7 +19,7 @@ impl Calculation<'_> {
             Ok(n as usize - 1)
         };
         let selector = self.eval(&args[0], pos, depth + 1, true)?;
-        let array = matches!(selector, Value::Matrix(_))
+        let array = matches!(selector, Value::Matrix(..))
             || self.array && matches!(selector, Value::Range(a,b) if a != b);
         if !array {
             // Legacy references intersect at the consuming cell. A scalar
@@ -96,6 +96,6 @@ impl Calculation<'_> {
             result.push(row);
         }
         self.result_format = None;
-        Some(Value::Matrix(result))
+        Some(Value::Matrix(result, Default::default()))
     }
 }

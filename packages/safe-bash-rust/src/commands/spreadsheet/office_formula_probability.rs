@@ -34,7 +34,7 @@ impl Calculation<'_> {
                 if dimensions == (1, 1) {
                     let blank = match source {
                         Value::Blank | Value::Empty | Value::Omitted => true,
-                        Value::Matrix(rows) => {
+                        Value::Matrix(rows, ..) => {
                             matches!(rows[0][0], Value::Blank | Value::Empty | Value::Omitted)
                         }
                         Value::Range(..) => matches!(
@@ -105,7 +105,7 @@ impl Calculation<'_> {
         let mut limits = Vec::with_capacity(end - 2);
         for arg in &args[2..end] {
             let mut value = self.eval(arg, pos, depth + 1, true)?;
-            if !self.array && !matches!(value, Value::Matrix(_)) {
+            if !self.array && !matches!(value, Value::Matrix(..)) {
                 value = self.implicit_invalid_range(arg, value, pos)?;
                 value = self.scalar(value, pos, depth + 1)?;
             }
@@ -167,7 +167,7 @@ impl Calculation<'_> {
         if rows == 1 && cols == 1 {
             result.pop()?.pop()
         } else {
-            Some(Value::Matrix(result))
+            Some(Value::Matrix(result, Default::default()))
         }
     }
 }

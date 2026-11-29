@@ -36,7 +36,7 @@ impl Calculation<'_> {
         let mut parameters = [0.; 3];
         for (arg, parameter) in args.iter().zip(&mut parameters) {
             let mut value = self.eval(arg, pos, depth + 1, true)?;
-            if !self.array && !matches!(value, Value::Matrix(_)) {
+            if !self.array && !matches!(value, Value::Matrix(..)) {
                 value = self.implicit_invalid_range(arg, value, pos)?;
                 value = self.scalar(value, pos, depth + 1)?;
             }
@@ -92,7 +92,7 @@ impl Calculation<'_> {
                         };
                         &read
                     }
-                    Value::Matrix(rows) => &rows[r][c],
+                    Value::Matrix(rows, ..) => &rows[r][c],
                     value => value,
                 };
                 let coefficient = match number(value, self.book.date1904, &mut self.work)? {

@@ -587,7 +587,7 @@ impl super::Calculation<'_> {
                             .collect();
                         pending.extend(cells.into_iter().rev().map(Value::Single));
                     }
-                    Value::Matrix(rows) => {
+                    Value::Matrix(rows, ..) => {
                         pending.extend(rows.into_iter().rev().flat_map(|row| row.into_iter().rev()))
                     }
                     Value::Set(values) => pending.extend(values.into_iter().rev()),

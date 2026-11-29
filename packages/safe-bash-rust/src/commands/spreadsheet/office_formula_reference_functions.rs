@@ -129,7 +129,7 @@ impl Calculation<'_> {
                         };
                         sheets.checked_mul(size)?
                     }
-                    Value::Matrix(ref rows) if name != "SHEETS" => {
+                    Value::Matrix(ref rows, ..) if name != "SHEETS" => {
                         if name == "ROWS" {
                             rows.len()
                         } else {
@@ -229,7 +229,7 @@ impl Calculation<'_> {
         } else if values.len() == 1 {
             values.pop()?
         } else {
-            Value::Matrix(values.into_iter().map(|v| vec![v]).collect())
+            Value::Matrix(values.into_iter().map(|v| vec![v]).collect(), Default::default())
         })
     }
     fn collect_reference(
@@ -308,7 +308,7 @@ impl Calculation<'_> {
                 values.map(|v| vec![v]).collect()
             } else {
                 vec![values.collect()]
-            }));
+            }, Default::default()));
         }
         if name == "SHEET" {
             return Some(match get(0) {
@@ -370,7 +370,7 @@ impl Calculation<'_> {
                 } else {
                     url.text()
                 };
-                Value::Matrix(vec![vec![value], vec![Value::Text(url)]])
+                Value::Matrix(vec![vec![value], vec![Value::Text(url)]], Default::default())
             } else {
                 value
             });
@@ -622,10 +622,15 @@ impl Calculation<'_> {
                     compared.reverse()
                 }
             });
-            return Some(Value::Matrix(values.into_iter().map(|v| vec![v]).collect()));
+            return Some(Value::Matrix(values.into_iter().map(|v| vec![v]).collect(), Default::default()));
         }
         if name == "TRANSPOSE" && matches!(value, Value::Set(_)) {
             return Some(Value::Error("Err:502"));
+        }
+        let mut formats = std::collections::BTreeMap::new();
+        if name == "TRANSPOSE" && let Value::Matrix(_, input_formats) = value {
+            self.work = self.work.checked_sub(input_formats.len().checked_mul(96)?)?;
+            formats.extend(input_formats.iter().map(|(&(r,c), format)| ((c,r), format.clone())));
         }
         let mut rows = self.matrix(value.clone(), depth + 1)?;
         let vertical = get(1).is_none_or(|v| boolean(v) == Some(true));
@@ -705,7 +710,7 @@ impl Calculation<'_> {
                 rows = self.transpose(rows, depth + 1)?;
             }
         }
-        Some(Value::Matrix(rows))
+        Some(Value::Matrix(rows, formats))
     }
     pub(super) fn transpose(
         &mut self,

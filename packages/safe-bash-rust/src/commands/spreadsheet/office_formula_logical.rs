@@ -31,10 +31,10 @@ impl Calculation<'_> {
             // Retain original array shapes and read ranges on demand. Expanding
             // every arm would multiply memory use by up to 127 result choices.
             let mut value = self.eval(arg, pos, depth + 1, true)?;
-            if self.dynamic.is_none() && !self.array && !matches!(value, Value::Matrix(_)) {
+            if self.dynamic.is_none() && !self.array && !matches!(value, Value::Matrix(..)) {
                 value = self.scalar(value, pos, depth + 1)?;
             }
-            array |= matches!(value, Value::Matrix(_) | Value::Range(..));
+            array |= matches!(value, Value::Matrix(..) | Value::Range(..));
             value = value.into_range();
             if matches!(value, Value::Range(a,b) if a.0 != b.0) {
                 value = Value::Error("#VALUE!");
@@ -130,7 +130,7 @@ impl Calculation<'_> {
         }
         self.result_format = None;
         Some(if array {
-            Value::Matrix(result)
+            Value::Matrix(result, Default::default())
         } else {
             result.pop()?.pop()?
         })

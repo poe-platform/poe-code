@@ -79,7 +79,7 @@ impl Calculation<'_> {
         if selectors.len() == 1 && selectors[0].len() == 1 {
             selectors.pop()?.pop()
         } else {
-            Some(Value::Matrix(selectors))
+            Some(Value::Matrix(selectors, Default::default()))
         }
     }
 
@@ -119,7 +119,7 @@ impl Calculation<'_> {
             }
             rows.push(row);
         }
-        Some(Value::Matrix(rows))
+        Some(Value::Matrix(rows, Default::default()))
     }
 
     fn formula_text_cell(&mut self, coord: Coord, depth: usize) -> Option<Value> {
@@ -195,7 +195,7 @@ impl Calculation<'_> {
                         }
                     }
                 }
-                Value::Matrix(rows) => {
+                Value::Matrix(rows, ..) => {
                     for value in rows.iter().flatten() {
                         self.tick(depth)?;
                         count = count.checked_add(u64::from(blank(value)))?;
@@ -277,7 +277,7 @@ impl Calculation<'_> {
         // Editable workbooks classify the array itself; TYPE must not spill.
         if self.dynamic.is_some()
             && name == "TYPE"
-            && matches!(value, Value::Matrix(_) | Value::Range(..))
+            && matches!(value, Value::Matrix(..) | Value::Range(..))
         {
             return Some(Value::Number(64.));
         }
@@ -300,7 +300,7 @@ impl Calculation<'_> {
                         Value::Range(a, b) if a.0 == b.0 => {
                             Value::Single((a.0, a.1.min(b.1) + r, a.2.min(b.2) + c))
                         }
-                        Value::Matrix(rows) => {
+                        Value::Matrix(rows, ..) => {
                             let item = rows.get(r)?.get(c)?;
                             self.charge_value(item)?;
                             item.clone()
@@ -323,11 +323,11 @@ impl Calculation<'_> {
                 }
                 rows.push(row);
             }
-            return Some(Value::Matrix(rows));
+            return Some(Value::Matrix(rows, Default::default()));
         }
         let value = match value {
-            Value::Matrix(_) if name == "TYPE" => return Some(Value::Number(64.)),
-            Value::Matrix(rows) => rows.into_iter().next()?.into_iter().next()?,
+            Value::Matrix(..) if name == "TYPE" => return Some(Value::Number(64.)),
+            Value::Matrix(rows, ..) => rows.into_iter().next()?.into_iter().next()?,
             Value::Range(a, b) => {
                 let (first, last) = ((a.1.min(b.1), a.2.min(b.2)), (a.1.max(b.1), a.2.max(b.2)));
                 let value = if a.0 != b.0 {
@@ -478,7 +478,7 @@ impl Calculation<'_> {
                 Value::Number(_) | Value::Bool(_) if logical == Some(true) => 4.,
                 Value::Blank | Value::Empty | Value::Number(_) | Value::Bool(_) => 1.,
                 Value::Text(_) | Value::UninternedText(_) => 2.,
-                Value::Matrix(_) => 64.,
+                Value::Matrix(..) => 64.,
                 Value::Set(_) if !self.array => 1.,
                 _ => 16.,
             })
@@ -568,7 +568,7 @@ mod tests {
                 if limit == 16_384 {
                     assert!(result.is_none(), "{source}");
                 } else {
-                    let Value::Matrix(rows) = result.unwrap() else {
+                    let Value::Matrix(rows, ..) = result.unwrap() else {
                         panic!("{source}")
                     };
                     assert_eq!(rows.len(), 32);

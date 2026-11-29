@@ -117,7 +117,7 @@ pub(in crate::commands::spreadsheet) fn compile(
             | Expr::External(..)
             | Expr::Name(_)
             | Expr::MatrixCell(..)
-            | Expr::Value(Value::Matrix(_)) => {
+            | Expr::Value(Value::Matrix(..)) => {
                 return Err("Calculated fields cannot reference worksheet cells or arrays".into());
             }
             _ => {}

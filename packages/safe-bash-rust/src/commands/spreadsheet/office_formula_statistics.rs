@@ -329,7 +329,7 @@ mod erf_tests {
                 Value::Number(-3.),
                 Value::Error("#NAME?"),
             ],
-        ]);
+        ], Default::default());
         for name in ["ERF", "ERFC", "ERF.PRECISE", "ERFC.PRECISE"] {
             assert!(
                 matches!(

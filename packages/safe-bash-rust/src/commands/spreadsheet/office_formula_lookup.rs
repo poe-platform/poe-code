@@ -9,7 +9,7 @@ pub(super) mod number;
 pub(super) fn dimensions(value: &Value) -> (usize, usize) {
     match value {
         Value::Range(a, b) => (a.1.abs_diff(b.1) + 1, a.2.abs_diff(b.2) + 1),
-        Value::Matrix(rows) => (rows.len(), rows.first().map_or(0, Vec::len)),
+        Value::Matrix(rows, ..) => (rows.len(), rows.first().map_or(0, Vec::len)),
         _ => (1, 1),
     }
 }
@@ -342,7 +342,7 @@ impl Calculation<'_> {
             }
             c += 1;
         }
-        Some(Value::Matrix(rows))
+        Some(Value::Matrix(rows, Default::default()))
     }
     fn lookup_values(
         &mut self,
@@ -457,10 +457,10 @@ impl Calculation<'_> {
                 depth + 1,
             )?;
             return Some(
-                if matches!(area, Value::Matrix(_)) && matches!(value, Value::Blank | Value::Empty)
+                if matches!(area, Value::Matrix(..)) && matches!(value, Value::Blank | Value::Empty)
                 {
                     Value::Text(String::new())
-                } else if matches!(area, Value::Matrix(_))
+                } else if matches!(area, Value::Matrix(..))
                     && let Value::UninternedText(text) = value
                 {
                     Value::Text(text)
@@ -526,7 +526,7 @@ impl Calculation<'_> {
                 });
             }
             return Some(
-                if matches!(result, Value::Matrix(_))
+                if matches!(result, Value::Matrix(..))
                     && matches!(value, Value::Blank | Value::Empty)
                 {
                     Value::Text(String::new())
@@ -552,7 +552,7 @@ impl Calculation<'_> {
         if mode >= 2. && search.abs() == 2. {
             return Some(Value::Error("#VALUE!"));
         }
-        if !modern && mode == 3. && matches!(area, Value::Matrix(_)) {
+        if !modern && mode == 3. && matches!(area, Value::Matrix(..)) {
             return Some(Value::Error(if modern { "#VALUE!" } else { "Err:504" }));
         }
         if lookup {
@@ -648,7 +648,7 @@ impl Calculation<'_> {
                     depth + 1,
                 )?;
                 row.push(if matches!(value, Value::Blank) {
-                    if matches!(result, Value::Matrix(_)) {
+                    if matches!(result, Value::Matrix(..)) {
                         Value::Empty
                     } else {
                         Value::Number(0.)
@@ -659,7 +659,7 @@ impl Calculation<'_> {
             }
             rows.push(row);
         }
-        Some(Value::Matrix(rows))
+        Some(Value::Matrix(rows, Default::default()))
     }
     pub(super) fn lookup_entry(
         &mut self,
@@ -679,7 +679,7 @@ impl Calculation<'_> {
                 ),
                 depth + 1,
             ),
-            Value::Matrix(rows) => {
+            Value::Matrix(rows, ..) => {
                 let value = rows
                     .get(row)
                     .and_then(|r| r.get(column))
@@ -717,7 +717,7 @@ impl Calculation<'_> {
             return Some(-1);
         }
         let matrix_binary = !modern
-            && matches!(area, Value::Matrix(_))
+            && matches!(area, Value::Matrix(..))
             && (function == "MATCH" && legacy || search.abs() == 2.);
         // Read stored cells, including spill children, without materializing a
         // million empty entries for modern whole-axis lookups. Register the full
@@ -1052,7 +1052,7 @@ impl Calculation<'_> {
         if search == -1. {
             data.reverse();
         }
-        let matrix = matches!(area, Value::Matrix(_));
+        let matrix = matches!(area, Value::Matrix(..));
         let extended = matches!(function, "XMATCH" | "XLOOKUP");
         let whole = !(modern && mode == 3.) && (!self.book.lookup_substring || extended && !matrix);
         // VLOOKUP/HLOOKUP matrix searches compare shared-string identities;
@@ -1304,7 +1304,7 @@ mod tests {
                 if limit == 16_384 {
                     assert!(result.is_none(), "{source}");
                 } else {
-                    let Value::Matrix(rows) = result.unwrap() else {
+                    let Value::Matrix(rows, ..) = result.unwrap() else {
                         panic!("{source}");
                     };
                     assert_eq!(rows.len(), 32, "{source}");

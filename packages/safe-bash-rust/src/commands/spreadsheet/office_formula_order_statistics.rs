@@ -247,7 +247,7 @@ impl Calculation<'_> {
                     pending.extend(cells.into_iter().rev().map(|c| (Value::Single(c), true)));
                     continue;
                 }
-                Value::Matrix(rows) => {
+                Value::Matrix(rows, ..) => {
                     self.work = self.work.checked_sub(
                         rows.iter()
                             .map(Vec::len)
@@ -375,7 +375,7 @@ impl Calculation<'_> {
                     *n += 1.;
                 }
             }
-            return Some(Value::Matrix(output));
+            return Some(Value::Matrix(output, Default::default()));
         }
         if matches!(name, "MODE" | "MODE.SNGL" | "MODE.MULT") {
             self.work = self.work.checked_sub(data.len().checked_mul(64)?)?;
@@ -403,7 +403,7 @@ impl Calculation<'_> {
                     output.push(vec![Value::number(v)]);
                 }
             }
-            return Some(Value::Matrix(output));
+            return Some(Value::Matrix(output, Default::default()));
         }
         self.work = self.work.checked_sub(sort_work(data.len())?)?;
         data.sort_unstable_by(|a, b| a.partial_cmp(b).unwrap());
@@ -444,7 +444,7 @@ impl Calculation<'_> {
         Some(if height == 1 && width == 1 {
             output.pop()?.pop()?
         } else {
-            Value::Matrix(output)
+            Value::Matrix(output, Default::default())
         })
     }
 }

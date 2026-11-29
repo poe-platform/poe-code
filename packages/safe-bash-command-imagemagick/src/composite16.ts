@@ -42,7 +42,7 @@ export function* composite16PixelSteps(base: Raster, overlay: Raster, left: numb
     const scaleX = scales[0] ?? (overlay.width - 1) / 2;
     const scaleY = scales[1] ?? scales[0] ?? (overlay.height - 1) / 2;
     const displacementCache = name === "displace" ? new Map<number, Float64Array>() : undefined;
-    const clippedCopy = clipToOverlay && !tile && name === "copy"
+    const clippedCopy = !tile && name === "copy"
         && (left < 0 || top < 0 || left + overlay.width > base.width || top + overlay.height > base.height);
     const maskDestination = ["dstin", "destin", "srcin", "in", "srcout", "out", "dstatop", "destatop"].includes(name);
     const extendSource = !clipToOverlay && (maskDestination || ["clear", "src", "source"].includes(name));

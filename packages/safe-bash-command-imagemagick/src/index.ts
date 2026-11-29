@@ -17297,6 +17297,7 @@ function* evaluatePipelineTokensSteps(tokens: readonly string[], files: Map<stri
                 let overlay = origOverlay;
                 let gx = 0;
                 let gy = 0;
+                let boxWidth: number | undefined, boxHeight: number | undefined;
                 if (state.geometry && !state.composeTile) {
                     const g = parseMagickGeometry(state.geometry);
                     if (g.width !== undefined || g.height !== undefined) {
@@ -17305,9 +17306,11 @@ function* evaluatePipelineTokensSteps(tokens: readonly string[], files: Map<stri
                     }
                     gx = g.x;
                     gy = g.y;
+                    // The image operator aligns the requested box; standalone composite aligns the pixels.
+                    if (!analysis.composite) { boxWidth = g.width; boxHeight = g.height; }
                 }
                 const pos = state.composeTile ? { x: 0, y: 0 }
-                    : gravityAdjustBox(base.width, base.height, overlay.width, overlay.height, gx, gy, state.gravity);
+                    : gravityAdjustBox(base.width, base.height, Math.round(boxWidth ?? overlay.width), Math.round(boxHeight ?? overlay.height), gx, gy, state.gravity);
                 const channels = state.channelExplicit ? [state.channels.r, state.channels.g, state.channels.b, state.channels.a] : undefined;
                 let composed = (yield* applyMagickCompositeLayerSteps(base, overlay, state.composeRaw, pos.x, pos.y, state.composeArgs, signal, state.alphaFuzz, false, channels, state.composeTile));
                 if (maskedCopy) {
@@ -19453,8 +19456,15 @@ async function tryConvertFilesResult(argv: readonly string[], input: ConvertFile
                     const mask = analysis.composite && settings.composeTile ? undefined : await stack.get(2);
                     const maskedCopy = mask && ["copyred", "copygreen", "copyblue"].includes(magickCompositeMode(settings.composeRaw).name);
                     if (mask && !maskedCopy) overlay = await transformStoredMagickRaster(overlay, backend, compositeMaskPixelSteps(overlay, mask), signal, { ...overlay, hasAlpha: true }, [overlay, mask]);
-                    if (settings.geometry && !settings.composeTile) { const geometry = parseMagickGeometry(settings.geometry); gx = geometry.x; gy = geometry.y; const resize = magickResizeOptions(overlay, settings.geometry, settings.kernel); if (resize) overlay = await resizeStoredMagickImage(overlay, backend, resize, signal, false, false, false, settings.resizeFilter); }
-                    const offset = settings.composeTile ? { x: 0, y: 0 } : gravityAdjustBox(base.width, base.height, overlay.width, overlay.height, gx, gy, settings.gravity);
+                    let boxWidth: number | undefined, boxHeight: number | undefined;
+                    if (settings.geometry && !settings.composeTile) {
+                        const geometry = parseMagickGeometry(settings.geometry); gx = geometry.x; gy = geometry.y;
+                        const resize = magickResizeOptions(overlay, settings.geometry, settings.kernel);
+                        if (resize) overlay = await resizeStoredMagickImage(overlay, backend, resize, signal, false, false, false, settings.resizeFilter);
+                        // The image operator aligns the requested box; standalone composite aligns the pixels.
+                        if (!analysis.composite) { boxWidth = geometry.width; boxHeight = geometry.height; }
+                    }
+                    const offset = settings.composeTile ? { x: 0, y: 0 } : gravityAdjustBox(base.width, base.height, Math.round(boxWidth ?? overlay.width), Math.round(boxHeight ?? overlay.height), gx, gy, settings.gravity);
                     const channels = settings.channelExplicit ? [settings.channels.r, settings.channels.g, settings.channels.b, settings.channels.a] : undefined;
                     result = await compositeStoredMagick(base, overlay, backend, signal, offset.x, offset.y, settings.composeRaw, settings.composeArgs, false, false, false, settings.composeTile, settings.alphaFuzz, false, channels);
                     if (maskedCopy) {

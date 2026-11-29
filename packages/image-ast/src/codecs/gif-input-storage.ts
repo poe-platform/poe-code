@@ -262,7 +262,7 @@ export async function decodeGifToStorage(
       if (options?.coalesce === false) {
         if (current++ !== page) { transparent = -1; continue; }
         indexedColors = Array.from({ length: colors.length / 3 }, (_, i) => (i === transparent ? 0 : 255 * 16777216) + colors[i * 3]! * 65536 + colors[i * 3 + 1]! * 256 + colors[i * 3 + 2]!);
-        backgroundColor = flags & 128 ? undefined : { r: colors[header[11]! * 3] ?? 0, g: colors[header[11]! * 3 + 1] ?? 0, b: colors[header[11]! * 3 + 2] ?? 0, a: 255 };
+        backgroundColor = flags & 128 ? undefined : { r: colors[header[11]! * 3] ?? 0, g: colors[header[11]! * 3 + 1] ?? 0, b: colors[header[11]! * 3 + 2] ?? 0, a: header[11] === transparent ? 0 : 255 };
         virtualCanvas = { width: canvasWidth, height: canvasHeight, x: left, y: top };
         width = w; height = h; frameBytes = w * h * 4;
         checkLimitInputPixels(width, height, options);

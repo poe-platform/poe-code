@@ -23,3 +23,26 @@ for (const retained of [false, true]) {
     });
   }
 }
+
+// ImageMagick-generated GIF with its background index equal to its transparent index.
+const transparentGif = Buffer.from("R0lGODlhUAA8APEAAAAAAP8AAAAA/wAAACH5BAEAAAAALAAAAABQADwAAAK7hI+py+0Po5y02ouz3rz7D4biSJbmiabqKgbuC8cye8n2TVv3DucVD/RRgDzhhLgzSpA4JYRpcz6hMemDWrU2sD2G4AsOi8dkcI3rapTX7PAZrW7LyW9ufI7/1rH3/HxP1efXBgglOLhWyHSISKeDFsDYKKaIJDlp9gjnhZko1enpBFpmNeooakr5meq2yqrn+lr6CotKO3sby4orq5vKu+trCvwrPEo8bAyKfKzl/AwdLT1NXW19jZ1dAAA7", "base64");
+
+for (const retained of [false, true]) {
+  it.each([
+    ["-rotate", "30"], ["-shear", "20"], ["-gravity", "center", "-extent", "100x100"],
+    ["-splice", "10x10"], ["-wave", "5x30"], ["-flatten"], ["-layers", "merge"]
+  ])(`preserves transparent GIF background (retained=${retained}) %s %s`, async (...operation) => {
+    for (const background of [undefined, "none", "red"]) {
+      const files = new Map([["/in.gif", transparentGif]]), filesystem = new MemoryFileSystem();
+      await filesystem.writeFile("/in.gif", transparentGif);
+      const result = await runMagickCli([
+        "/in.gif", ...(background ? ["-background", background] : []), ...operation, "-write", "/out.gif", "-format", "%[pixel:p{0,0}]", "info:"
+      ], retained ? { filesystem, cwd: "/" } : files);
+      expect(result).toMatchObject({ exitCode: 0, stderr: "" });
+      const output = retained ? await filesystem.readFile("/out.gif") : files.get("/out.gif")!;
+      expect(result.stdout).toBe(background === "red" ? "srgba(255,0,0,1)" : "srgba(0,0,0,0)");
+      // GIF quantization may change the hidden RGB of fully transparent pixels.
+      expect(decodeImage(output).data[3]).toBe(background === "red" ? 255 : 0);
+    }
+  });
+}

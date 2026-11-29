@@ -440,6 +440,10 @@ mod editor_character_tests;
 mod editor_intersection_tests;
 
 #[cfg(test)]
+#[path = "spreadsheet/editor_formula_depth_tests.rs"]
+mod editor_formula_depth_tests;
+
+#[cfg(test)]
 #[path = "spreadsheet/editor_formulatext_tests.rs"]
 mod editor_formulatext_tests;
 

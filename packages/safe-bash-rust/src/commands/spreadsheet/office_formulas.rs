@@ -532,6 +532,8 @@ where
             self.source = &self.source[1..];
         }
     }
+    // Keep operand and precedence locals in separate frames: deeply nested
+    // input must reach the grammar limit before exhausting the native stack.
     fn expression(&mut self, minimum: u8, depth: usize, stop_separator: bool) -> Option<Expr> {
         if depth > 96 || self.nodes == 0 {
             self.limited = true;
@@ -550,7 +552,7 @@ where
         if self.export_names.is_some() && minimum > 7 && self.source.starts_with(['+', '-']) {
             return None;
         }
-        let mut left = if self.export_names.is_some() && self.source.starts_with([',', ')']) {
+        let left = if self.export_names.is_some() && self.source.starts_with([',', ')']) {
             Expr::Value(Value::Blank)
         } else if (self.editor || self.local_tokens.is_some()) && self.take("@") {
             // Excel's explicit intersection binds a reference before arithmetic.
@@ -572,173 +574,188 @@ where
                 Box::new(self.expression(6, depth + 1, stop_separator)?),
             )
         } else if self.take("(") {
-            let mut node = if self.export_names.is_some() {
-                self.expression(0, depth + 1, false)?
-            } else if (self.odf || self.xlsx)
-                && self
-                    .source
-                    .trim_start_matches(|c: char| c.is_whitespace() && (!self.xlsx || c.is_ascii()))
-                    .starts_with(if self.odf { ';' } else { ',' })
+            self.group_expression(depth)?
+        } else if self.take("{") {
+            self.array_expression(depth)?
+        } else {
+            self.atom_expression(depth)?
+        };
+        self.expression_tail(left, minimum, depth, stop_separator)
+    }
+
+    fn group_expression(&mut self, depth: usize) -> Option<Expr> {
+        let mut node = if self.export_names.is_some() {
+            self.expression(0, depth + 1, false)?
+        } else if (self.odf || self.xlsx)
+            && self
+                .source
+                .trim_start_matches(|c: char| c.is_whitespace() && (!self.xlsx || c.is_ascii()))
+                .starts_with(if self.odf { ';' } else { ',' })
+        {
+            Expr::Value(Value::Blank)
+        } else {
+            self.expression(0, depth + 1, self.xlsx || self.odf)?
+        };
+        while (self.xlsx || self.odf)
+            && self.export_names.is_none()
+            && self
+                .source
+                .trim_start_matches(|c: char| c.is_whitespace() && (!self.xlsx || c.is_ascii()))
+                .starts_with(if self.odf { ';' } else { ',' })
+        {
+            if self.nodes == 0 {
+                self.limited = true;
+                return None;
+            }
+            self.nodes -= 1;
+            self.space();
+            let offset = self.source.len();
+            self.source = &self.source[1..];
+            let right = if self
+                .source
+                .trim_start_matches(|c: char| c.is_whitespace() && (!self.xlsx || c.is_ascii()))
+                .starts_with([if self.odf { ';' } else { ',' }, ')'])
             {
                 Expr::Value(Value::Blank)
             } else {
-                self.expression(0, depth + 1, self.xlsx || self.odf)?
+                self.expression(0, depth + 1, true)?
             };
-            while (self.xlsx || self.odf)
-                && self.export_names.is_none()
-                && self
-                    .source
-                    .trim_start_matches(|c: char| c.is_whitespace() && (!self.xlsx || c.is_ascii()))
-                    .starts_with(if self.odf { ';' } else { ',' })
-            {
-                if self.nodes == 0 {
-                    self.limited = true;
-                    return None;
-                }
-                self.nodes -= 1;
-                self.space();
-                let offset = self.source.len();
-                self.source = &self.source[1..];
-                let right = if self
-                    .source
-                    .trim_start_matches(|c: char| c.is_whitespace() && (!self.xlsx || c.is_ascii()))
-                    .starts_with([if self.odf { ';' } else { ',' }, ')'])
-                {
-                    Expr::Value(Value::Blank)
-                } else {
-                    self.expression(0, depth + 1, true)?
-                };
-                let union = if (self.xlsx || self.odf) && self.error.is_none() {
-                    let mut tokens = Vec::new();
-                    let left_valid = self.separator_tokens(&node, &mut tokens, depth + 1)?;
-                    let right_valid = self.separator_tokens(&right, &mut tokens, depth + 1)?;
-                    left_valid
-                        && right_valid
-                        && tokens.len().checked_sub(2).is_some_and(|i| {
-                            tokens[i] != operators::SeparatorToken::Value
-                                && matches!(
-                                    tokens[i + 1],
-                                    operators::SeparatorToken::Reference
-                                        | operators::SeparatorToken::RangeResult
-                                )
-                        })
-                } else {
-                    false
-                };
-                if union {
-                    self.operators.push((offset, 1, '~'));
-                }
-                node = if union && let Expr::Binary(";", extra, previous) = node {
-                    Expr::Binary(
-                        ";",
-                        extra,
-                        Box::new(Expr::Binary("~;", previous, Box::new(right))),
-                    )
-                } else {
-                    Expr::Binary(
-                        if union { "~;" } else { ";" },
-                        Box::new(node),
-                        Box::new(right),
-                    )
-                };
+            let union = if (self.xlsx || self.odf) && self.error.is_none() {
+                let mut tokens = Vec::new();
+                let left_valid = self.separator_tokens(&node, &mut tokens, depth + 1)?;
+                let right_valid = self.separator_tokens(&right, &mut tokens, depth + 1)?;
+                left_valid
+                    && right_valid
+                    && tokens.len().checked_sub(2).is_some_and(|i| {
+                        tokens[i] != operators::SeparatorToken::Value
+                            && matches!(
+                                tokens[i + 1],
+                                operators::SeparatorToken::Reference
+                                    | operators::SeparatorToken::RangeResult
+                            )
+                    })
+            } else {
+                false
+            };
+            if union {
+                self.operators.push((offset, 1, '~'));
             }
-            if !self.take(")") {
-                if self.xlsx {
-                    self.error.get_or_insert("Err:508");
-                }
-                return None;
+            node = if union && let Expr::Binary(";", extra, previous) = node {
+                Expr::Binary(
+                    ";",
+                    extra,
+                    Box::new(Expr::Binary("~;", previous, Box::new(right))),
+                )
+            } else {
+                Expr::Binary(
+                    if union { "~;" } else { ";" },
+                    Box::new(node),
+                    Box::new(right),
+                )
+            };
+        }
+        if !self.take(")") {
+            if self.xlsx {
+                self.error.get_or_insert("Err:508");
             }
-            Expr::Group(Box::new(node))
-        } else if self.take("{") {
-            if self.arrays > 0 {
-                if self.error == Some("Err:539") {
-                    self.error = None;
-                }
-                self.error.get_or_insert("Err:533");
+            return None;
+        }
+        Some(Expr::Group(Box::new(node)))
+    }
+
+    fn array_expression(&mut self, depth: usize) -> Option<Expr> {
+        if self.arrays > 0 {
+            if self.error == Some("Err:539") {
+                self.error = None;
             }
-            self.arrays += 1;
-            let mut rows: Vec<Vec<Value>> = Vec::new();
-            let column = if self.odf { ";" } else { "," };
-            let row_separator = if self.odf { "|" } else { ";" };
+            self.error.get_or_insert("Err:533");
+        }
+        self.arrays += 1;
+        let mut rows: Vec<Vec<Value>> = Vec::new();
+        let column = if self.odf { ";" } else { "," };
+        let row_separator = if self.odf { "|" } else { ";" };
+        let node = loop {
+            let mut row = Vec::new();
             loop {
-                let mut row = Vec::new();
-                loop {
-                    self.space();
-                    let value = if [column, row_separator, "}"]
-                        .iter()
-                        .any(|s| self.source.starts_with(s))
+                self.space();
+                let value = if [column, row_separator, "}"]
+                    .iter()
+                    .any(|s| self.source.starts_with(s))
+                {
+                    self.nodes = self.nodes.checked_sub(1).or_else(|| {
+                        self.limited = true;
+                        None
+                    })?;
+                    Value::Empty
+                } else {
+                    let names_start = self.export_names.as_ref().map(Vec::len);
+                    let element = self.expression(0, depth + 1, true);
+                    if self.odf
+                        && let (Some(names), Some(start)) = (&mut self.export_names, names_start)
                     {
-                        self.nodes = self.nodes.checked_sub(1).or_else(|| {
-                            self.limited = true;
-                            None
-                        })?;
-                        Value::Empty
-                    } else {
-                        let names_start = self.export_names.as_ref().map(Vec::len);
-                        let element = self.expression(0, depth + 1, true);
-                        if self.odf
-                            && let (Some(names), Some(start)) =
-                                (&mut self.export_names, names_start)
-                        {
-                            // Matrix elements are compiled into a single token;
-                            // their invalid name operands never create exports.
-                            names.truncate(start);
-                        }
-                        match element? {
-                            Expr::Value(
-                                value @ (Value::Number(_)
-                                | Value::Text(_)
-                                | Value::UninternedText(_)
-                                | Value::Bool(_)),
-                            ) => value,
-                            Expr::Value(value @ Value::LiteralError(_)) if self.xlsx => value,
-                            Expr::Unary(op @ (b'+' | b'-'), child) => {
-                                if let Expr::Value(Value::Number(n)) = *child {
-                                    Value::Number(if op == b'-' { -n } else { n })
-                                } else {
-                                    self.error.get_or_insert("Err:539");
-                                    Value::Error("Err:539")
-                                }
-                            }
-                            _ => {
+                        // Matrix elements are compiled into a single token;
+                        // their invalid name operands never create exports.
+                        names.truncate(start);
+                    }
+                    match element? {
+                        Expr::Value(
+                            value @ (Value::Number(_)
+                            | Value::Text(_)
+                            | Value::UninternedText(_)
+                            | Value::Bool(_)),
+                        ) => value,
+                        Expr::Value(value @ Value::LiteralError(_)) if self.xlsx => value,
+                        Expr::Unary(op @ (b'+' | b'-'), child) => {
+                            if let Expr::Value(Value::Number(n)) = *child {
+                                Value::Number(if op == b'-' { -n } else { n })
+                            } else {
                                 self.error.get_or_insert("Err:539");
                                 Value::Error("Err:539")
                             }
                         }
-                    };
-                    let value = match value {
-                        Value::Text(text) if self.uninterned_arrays => Value::UninternedText(text),
-                        other => other,
-                    };
-                    row.push(value);
-                    if !self.take(column) {
-                        break;
+                        _ => {
+                            self.error.get_or_insert("Err:539");
+                            Value::Error("Err:539")
+                        }
                     }
+                };
+                let value = match value {
+                    Value::Text(text) if self.uninterned_arrays => Value::UninternedText(text),
+                    other => other,
+                };
+                row.push(value);
+                if !self.take(column) {
+                    break;
                 }
-                if rows.first().is_some_and(|first| first.len() != row.len()) {
-                    self.error.get_or_insert("Err:539");
-                    return None;
-                }
-                rows.push(row);
-                if self.take(row_separator) {
-                    continue;
-                }
-                if !self.take("}") {
-                    self.error.get_or_insert("Err:539");
-                    return None;
-                }
-                if !self.xlsx
-                    && rows
-                        .iter()
-                        .flatten()
-                        .any(|v| matches!(v, Value::Error(_) | Value::LiteralError(_)))
-                {
-                    self.error.get_or_insert("#N/A");
-                }
-                self.arrays -= 1;
-                break Expr::Value(Value::Matrix(rows));
             }
-        } else if let Some(local) = self.local_reference() {
+            if rows.first().is_some_and(|first| first.len() != row.len()) {
+                self.error.get_or_insert("Err:539");
+                return None;
+            }
+            rows.push(row);
+            if self.take(row_separator) {
+                continue;
+            }
+            if !self.take("}") {
+                self.error.get_or_insert("Err:539");
+                return None;
+            }
+            if !self.xlsx
+                && rows
+                    .iter()
+                    .flatten()
+                    .any(|v| matches!(v, Value::Error(_) | Value::LiteralError(_)))
+            {
+                self.error.get_or_insert("#N/A");
+            }
+            self.arrays -= 1;
+            break Expr::Value(Value::Matrix(rows));
+        };
+        Some(node)
+    }
+
+    fn atom_expression(&mut self, depth: usize) -> Option<Expr> {
+        let node = if let Some(local) = self.local_reference() {
             local
         } else if (self.xlsx || self.editor) && !self.r1c1 && !self.odf && self.take("[0]!") {
             self.space();
@@ -978,189 +995,199 @@ where
             {
                 node
             } else if self.take("(") {
-                if self.arrays > 0 {
-                    self.error.get_or_insert("Err:539");
-                }
-                // CSV normalization already distinguishes recognized uppercase
-                // functions from unknown names, including foreign prefixes.
-                let name = if self.csv {
-                    name
-                } else if self.xlsx {
-                    let upper = name.to_ascii_uppercase();
-                    super::function_names::imported(&upper)
-                        .map(|(ui, _)| ui.to_owned())
-                        .unwrap_or_else(|| super::function_names::unknown(&name))
-                } else if self.odf {
-                    // ODS import has already canonicalized known functions.
-                    // Re-folding lowercase unknown tokens could recognize them
-                    // under a different namespace (e.g. legacy bare ACCRINT).
-                    super::function_names::imported_ods(&name, false, false)
-                        .map(str::to_owned)
-                        .unwrap_or_else(|| super::function_names::unknown(&name))
-                } else {
-                    name.to_ascii_uppercase()
-                };
-                if self.odf
-                    && self.export_names.is_some()
-                    && super::function_names::name(&name, false).is_none()
-                {
-                    return None;
-                }
-                let iso_week = self.odf && name == "ISOWEEKNUM";
-                let name = match name.as_str() {
-                    "DAYS" if self.csv || self.xlsx => "_XLFN.DAYS",
-                    // Reference rewrites also visit the editor's unprefixed display text.
-                    "let" if self.local_tokens.is_some() || self.name_tokens.is_some() => "LET",
-                    "lambda" if self.local_tokens.is_some() || self.name_tokens.is_some() => {
-                        "LAMBDA"
-                    }
-                    "COM.MICROSOFT.LET" | "_XLFN.LET" => "LET",
-                    _ if self.csv => &name,
-                    "ISOWEEKNUM" if iso_week => "WEEKNUM",
-                    "COM.MICROSOFT.XLOOKUP" | "_XLFN.XLOOKUP" => "XLOOKUP",
-                    "COM.MICROSOFT.XMATCH" | "_XLFN.XMATCH" => "XMATCH",
-                    "COM.MICROSOFT.MINIFS" | "_XLFN.MINIFS" => "MINIFS",
-                    "COM.MICROSOFT.MAXIFS" | "_XLFN.MAXIFS" => "MAXIFS",
-                    "COM.MICROSOFT.NETWORKDAYS.INTL" | "_XLFN.NETWORKDAYS.INTL" => {
-                        "NETWORKDAYS.INTL"
-                    }
-                    "COM.MICROSOFT.WORKDAY.INTL" | "_XLFN.WORKDAY.INTL" => "WORKDAY.INTL",
-                    "COM.MICROSOFT.SUMIFS" | "_XLFN.SUMIFS" => "SUMIFS",
-                    "COM.MICROSOFT.COUNTIFS" | "_XLFN.COUNTIFS" => "COUNTIFS",
-                    "COM.MICROSOFT.AVERAGEIFS" | "_XLFN.AVERAGEIFS" => "AVERAGEIFS",
-                    "COM.MICROSOFT.UNIQUE" | "_XLFN.UNIQUE" => "UNIQUE",
-                    "COM.MICROSOFT.IFNA" | "_XLFN.IFNA" => "IFNA",
-                    "COM.MICROSOFT.ISFORMULA" | "_XLFN.ISFORMULA" => "ISFORMULA",
-                    "_XLFN.XOR" => "XOR",
-                    // Keep Excel's reference/logical semantics distinct from Calc.
-                    "COUNT" if self.xlsx => "COUNT.XLSX",
-                    "SUM" if self.xlsx => "SUM.XLSX",
-                    "AVERAGE" if self.xlsx => "AVERAGE.XLSX",
-                    "MIN" if self.xlsx => "MIN.XLSX",
-                    "MAX" if self.xlsx => "MAX.XLSX",
-                    "PRODUCT" if self.xlsx => "PRODUCT.XLSX",
-                    "SHEET" | "_XLFN.SHEET" if self.xlsx => "SHEET.XLSX",
-                    "_XLFN.SHEET" => "SHEET",
-                    "COM.MICROSOFT.CONCAT" | "_XLFN.CONCAT" => "CONCAT",
-                    "_XLFN.SHEETS" => "SHEETS",
-                    "_XLFN.ISOWEEKNUM" => "ISOWEEKNUM",
-                    "DAYS" if self.odf => "_XLFN.DAYS",
-                    "ORG.OPENOFFICE.ERRORTYPE" if self.odf => "ERRORTYPE",
-                    _ => &name,
-                };
-                if name == "LAMBDA" {
-                    self.lambda_expression(depth)?
-                } else {
-                    let fixed = match name {
-                        "NORMSDIST" | "NORMSINV" | "GAMMA" | "GAMMALN" | "GAMMALN.PRECISE"
-                        | "INT" | "LEN" | "TRIM" | "FORMULA" | "RAND" | "NOT" | "TODAY" | "NOW"
-                        | "FACT"
-                            if self.editor =>
-                        {
-                            None
-                        }
-                        "TRUE" | "FALSE" | "NA" | "PI" | "RAND" | "NOW" | "TODAY" | "CURRENT"
-                        | "RAND.NV" => Some(0),
-                        "N" | "T" | "ISODD" | "ISEVEN" | "ERROR.TYPE" | "ERRORTYPE" | "ISBLANK"
-                        | "ISNUMBER" | "ISTEXT" | "ISERROR" | "ISREF" | "TYPE" | "ISERR"
-                        | "ISNA" | "ISNONTEXT" | "ISFORMULA" | "ISLOGICAL" | "NOT" | "ABS"
-                        | "SQRT" | "INT" | "FACT" | "GAMMA" | "GAMMALN" | "GAMMALN.PRECISE"
-                        | "NORMSDIST" | "NORMSINV" | "PHI" | "GAUSS" | "LEN" | "UPPER"
-                        | "LOWER" | "TRIM" | "YEAR" | "MONTH" | "DAY" | "HOUR" | "MINUTE"
-                        | "SECOND" | "ISOWEEKNUM" | "INFO" | "FORMULA" => Some(1),
-                        _ => None,
-                    };
-                    let mut args = if name == "LET" {
-                        self.let_arguments(depth)?
-                    } else {
-                        let mut args = Vec::new();
-                        if !self.take(")") {
-                            loop {
-                                if fixed.is_some_and(|count| args.len() >= count) {
-                                    self.error.get_or_insert("Err:508");
-                                } else if args.len() >= 255
-                                    && !(self.editor
-                                        && matches!(
-                                            name,
-                                            "GCD"
-                                                | "LCM"
-                                                | "CONCATENATE"
-                                                | "TEXTJOIN"
-                                                | "IMSUM"
-                                                | "IMPRODUCT"
-                                                | "AND"
-                                                | "OR"
-                                                | "XOR"
-                                                | "IFS"
-                                                | "SWITCH"
-                                        ))
-                                    && !matches!(name, "IF" | "IFERROR" | "IFNA" | "CHOOSE")
-                                {
-                                    self.error.get_or_insert("Err:512");
-                                }
-                                self.space();
-                                args.push(
-                                    if self.source.starts_with(')')
-                                        || self.source.starts_with(if self.odf { ';' } else { ',' })
-                                    {
-                                        self.nodes = self.nodes.checked_sub(1).or_else(|| {
-                                            self.limited = true;
-                                            None
-                                        })?;
-                                        Expr::Value(Value::Blank)
-                                    } else {
-                                        self.expression(0, depth + 1, true)?
-                                    },
-                                );
-                                if self.take(")") {
-                                    break;
-                                }
-                                if !self.take(if self.odf { ";" } else { "," }) {
-                                    self.error.get_or_insert("Err:508");
-                                    return None;
-                                }
-                            }
-                        }
-                        args
-                    };
-                    if self.xlsx && name == "WEEKNUM" && args.len() == 1 {
-                        args.push(Expr::Value(Value::Number(1.)));
-                    }
-                    if iso_week && args.len() == 1 {
-                        args.push(Expr::Value(Value::Number(21.)));
-                    }
-                    let error = if self.editor && matches!(name, "IFERROR" | "IFNA" | "CHOOSE") {
-                        None
-                    } else if (fixed == Some(1) || name == "WEEKNUM" && self.xlsx)
-                        && args.is_empty()
-                        || matches!(name, "IF" | "IFERROR" | "IFNA" | "CHOOSE") && args.is_empty()
-                    {
-                        Some("Err:511")
-                    } else if matches!(name, "IF" | "IFERROR" | "IFNA" | "CHOOSE") {
-                        let maximum = match name {
-                            "IF" => 3,
-                            "CHOOSE" => 31,
-                            _ => 2,
-                        };
-                        if args.len() > 255 {
-                            Some("Err:508")
-                        } else if args.len() > maximum {
-                            Some("Err:504")
-                        } else {
-                            None
-                        }
-                    } else {
-                        None
-                    };
-                    if let Some(error) = error {
-                        self.error.get_or_insert(error);
-                    }
-                    Expr::Call(name.into(), args)
-                }
+                self.function_expression(name, depth)?
             } else {
                 self.reference_or_name(None, &name)
             }
         };
+        Some(node)
+    }
+
+    fn function_expression(&mut self, name: String, depth: usize) -> Option<Expr> {
+        if self.arrays > 0 {
+            self.error.get_or_insert("Err:539");
+        }
+        // CSV normalization already distinguishes recognized uppercase
+        // functions from unknown names, including foreign prefixes.
+        let name = if self.csv {
+            name
+        } else if self.xlsx {
+            let upper = name.to_ascii_uppercase();
+            super::function_names::imported(&upper)
+                .map(|(ui, _)| ui.to_owned())
+                .unwrap_or_else(|| super::function_names::unknown(&name))
+        } else if self.odf {
+            // ODS import has already canonicalized known functions.
+            // Re-folding lowercase unknown tokens could recognize them
+            // under a different namespace (e.g. legacy bare ACCRINT).
+            super::function_names::imported_ods(&name, false, false)
+                .map(str::to_owned)
+                .unwrap_or_else(|| super::function_names::unknown(&name))
+        } else {
+            name.to_ascii_uppercase()
+        };
+        if self.odf
+            && self.export_names.is_some()
+            && super::function_names::name(&name, false).is_none()
+        {
+            return None;
+        }
+        let iso_week = self.odf && name == "ISOWEEKNUM";
+        let name = match name.as_str() {
+            "DAYS" if self.csv || self.xlsx => "_XLFN.DAYS",
+            // Reference rewrites also visit the editor's unprefixed display text.
+            "let" if self.local_tokens.is_some() || self.name_tokens.is_some() => "LET",
+            "lambda" if self.local_tokens.is_some() || self.name_tokens.is_some() => "LAMBDA",
+            "COM.MICROSOFT.LET" | "_XLFN.LET" => "LET",
+            _ if self.csv => &name,
+            "ISOWEEKNUM" if iso_week => "WEEKNUM",
+            "COM.MICROSOFT.XLOOKUP" | "_XLFN.XLOOKUP" => "XLOOKUP",
+            "COM.MICROSOFT.XMATCH" | "_XLFN.XMATCH" => "XMATCH",
+            "COM.MICROSOFT.MINIFS" | "_XLFN.MINIFS" => "MINIFS",
+            "COM.MICROSOFT.MAXIFS" | "_XLFN.MAXIFS" => "MAXIFS",
+            "COM.MICROSOFT.NETWORKDAYS.INTL" | "_XLFN.NETWORKDAYS.INTL" => "NETWORKDAYS.INTL",
+            "COM.MICROSOFT.WORKDAY.INTL" | "_XLFN.WORKDAY.INTL" => "WORKDAY.INTL",
+            "COM.MICROSOFT.SUMIFS" | "_XLFN.SUMIFS" => "SUMIFS",
+            "COM.MICROSOFT.COUNTIFS" | "_XLFN.COUNTIFS" => "COUNTIFS",
+            "COM.MICROSOFT.AVERAGEIFS" | "_XLFN.AVERAGEIFS" => "AVERAGEIFS",
+            "COM.MICROSOFT.UNIQUE" | "_XLFN.UNIQUE" => "UNIQUE",
+            "COM.MICROSOFT.IFNA" | "_XLFN.IFNA" => "IFNA",
+            "COM.MICROSOFT.ISFORMULA" | "_XLFN.ISFORMULA" => "ISFORMULA",
+            "_XLFN.XOR" => "XOR",
+            // Keep Excel's reference/logical semantics distinct from Calc.
+            "COUNT" if self.xlsx => "COUNT.XLSX",
+            "SUM" if self.xlsx => "SUM.XLSX",
+            "AVERAGE" if self.xlsx => "AVERAGE.XLSX",
+            "MIN" if self.xlsx => "MIN.XLSX",
+            "MAX" if self.xlsx => "MAX.XLSX",
+            "PRODUCT" if self.xlsx => "PRODUCT.XLSX",
+            "SHEET" | "_XLFN.SHEET" if self.xlsx => "SHEET.XLSX",
+            "_XLFN.SHEET" => "SHEET",
+            "COM.MICROSOFT.CONCAT" | "_XLFN.CONCAT" => "CONCAT",
+            "_XLFN.SHEETS" => "SHEETS",
+            "_XLFN.ISOWEEKNUM" => "ISOWEEKNUM",
+            "DAYS" if self.odf => "_XLFN.DAYS",
+            "ORG.OPENOFFICE.ERRORTYPE" if self.odf => "ERRORTYPE",
+            _ => &name,
+        };
+        let node = if name == "LAMBDA" {
+            self.lambda_expression(depth)?
+        } else {
+            let fixed = match name {
+                "NORMSDIST" | "NORMSINV" | "GAMMA" | "GAMMALN" | "GAMMALN.PRECISE" | "INT"
+                | "LEN" | "TRIM" | "FORMULA" | "RAND" | "NOT" | "TODAY" | "NOW" | "FACT"
+                    if self.editor =>
+                {
+                    None
+                }
+                "TRUE" | "FALSE" | "NA" | "PI" | "RAND" | "NOW" | "TODAY" | "CURRENT"
+                | "RAND.NV" => Some(0),
+                "N" | "T" | "ISODD" | "ISEVEN" | "ERROR.TYPE" | "ERRORTYPE" | "ISBLANK"
+                | "ISNUMBER" | "ISTEXT" | "ISERROR" | "ISREF" | "TYPE" | "ISERR" | "ISNA"
+                | "ISNONTEXT" | "ISFORMULA" | "ISLOGICAL" | "NOT" | "ABS" | "SQRT" | "INT"
+                | "FACT" | "GAMMA" | "GAMMALN" | "GAMMALN.PRECISE" | "NORMSDIST" | "NORMSINV"
+                | "PHI" | "GAUSS" | "LEN" | "UPPER" | "LOWER" | "TRIM" | "YEAR" | "MONTH"
+                | "DAY" | "HOUR" | "MINUTE" | "SECOND" | "ISOWEEKNUM" | "INFO" | "FORMULA" => {
+                    Some(1)
+                }
+                _ => None,
+            };
+            let mut args = if name == "LET" {
+                self.let_arguments(depth)?
+            } else {
+                let mut args = Vec::new();
+                if !self.take(")") {
+                    loop {
+                        if fixed.is_some_and(|count| args.len() >= count) {
+                            self.error.get_or_insert("Err:508");
+                        } else if args.len() >= 255
+                            && !(self.editor
+                                && matches!(
+                                    name,
+                                    "GCD"
+                                        | "LCM"
+                                        | "CONCATENATE"
+                                        | "TEXTJOIN"
+                                        | "IMSUM"
+                                        | "IMPRODUCT"
+                                        | "AND"
+                                        | "OR"
+                                        | "XOR"
+                                        | "IFS"
+                                        | "SWITCH"
+                                ))
+                            && !matches!(name, "IF" | "IFERROR" | "IFNA" | "CHOOSE")
+                        {
+                            self.error.get_or_insert("Err:512");
+                        }
+                        self.space();
+                        args.push(
+                            if self.source.starts_with(')')
+                                || self.source.starts_with(if self.odf { ';' } else { ',' })
+                            {
+                                self.nodes = self.nodes.checked_sub(1).or_else(|| {
+                                    self.limited = true;
+                                    None
+                                })?;
+                                Expr::Value(Value::Blank)
+                            } else {
+                                self.expression(0, depth + 1, true)?
+                            },
+                        );
+                        if self.take(")") {
+                            break;
+                        }
+                        if !self.take(if self.odf { ";" } else { "," }) {
+                            self.error.get_or_insert("Err:508");
+                            return None;
+                        }
+                    }
+                }
+                args
+            };
+            if self.xlsx && name == "WEEKNUM" && args.len() == 1 {
+                args.push(Expr::Value(Value::Number(1.)));
+            }
+            if iso_week && args.len() == 1 {
+                args.push(Expr::Value(Value::Number(21.)));
+            }
+            let error = if self.editor && matches!(name, "IFERROR" | "IFNA" | "CHOOSE") {
+                None
+            } else if (fixed == Some(1) || name == "WEEKNUM" && self.xlsx) && args.is_empty()
+                || matches!(name, "IF" | "IFERROR" | "IFNA" | "CHOOSE") && args.is_empty()
+            {
+                Some("Err:511")
+            } else if matches!(name, "IF" | "IFERROR" | "IFNA" | "CHOOSE") {
+                let maximum = match name {
+                    "IF" => 3,
+                    "CHOOSE" => 31,
+                    _ => 2,
+                };
+                if args.len() > 255 {
+                    Some("Err:508")
+                } else if args.len() > maximum {
+                    Some("Err:504")
+                } else {
+                    None
+                }
+            } else {
+                None
+            };
+            if let Some(error) = error {
+                self.error.get_or_insert(error);
+            }
+            Expr::Call(name.into(), args)
+        };
+        Some(node)
+    }
+
+    fn expression_tail(
+        &mut self,
+        mut left: Expr,
+        minimum: u8,
+        depth: usize,
+        stop_separator: bool,
+    ) -> Option<Expr> {
         if self.xlsx
             && self.arrays == 0
             && self.export_names.is_none()

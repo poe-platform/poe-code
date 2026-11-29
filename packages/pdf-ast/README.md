@@ -418,11 +418,12 @@ URI actions and their chains, yielding `pageNumber` and `url`. Cycles are tracke
 in caller storage, with URL deduplication scoped to each annotation. Both walks
 release their indexes on completion, return, error or document closure.
 
-`doc.javaScripts()` visits document actions, JavaScript name trees, page and
-annotation actions, and form fields in inspection order. Each result exposes a
-`name` and lazy UTF-8 `contents()` chunks. It follows action chains with the
-existing eight-level recovery policy; duplicate and cycle tracking use one
-caller-backed index. Payloads stream/decrypt only when consumed. Returning early
+`doc.javaScripts()` visits JavaScript name trees, document actions, form fields,
+then page and annotation actions. Each result exposes a Poppler source label in
+`name` and lazy UTF-8 `contents()` chunks. Shared actions appear at each occurrence,
+including both field and widget contexts. Action chains use the existing
+eight-level recovery policy and bounded cycle tracking; name-tree and field
+cycles use a caller-backed index. Payloads stream/decrypt only when consumed. Returning early
 or closing the document releases traversal staging, and closing cancels active
 payload reads. Parser-owned dictionary/string values remain subject to parser
 admission; streamed scripts and the full result list are never collected.

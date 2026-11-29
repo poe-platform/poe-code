@@ -681,12 +681,12 @@ describe("safe-bash-command-pdfinfo", () => {
 
     const jsRes = inspectPdfBytes(pdfBytes, ["-js", "in.pdf"]);
     assert.equal(jsRes.exitCode, 0);
-    assert.match(jsRes.stdout, /Name: InitScript/);
+    assert.match(jsRes.stdout, /Name Dictionary "InitScript":/);
     assert.match(jsRes.stdout, /app\.alert\('init'\);/);
     assert.match(jsRes.stdout, /app\.alert\('chained'\);/);
-    assert.match(jsRes.stdout, /Name: Page 1 AA\/O/);
+    assert.match(jsRes.stdout, /Page Open:/);
     assert.match(jsRes.stdout, /console\.println\('page-open'\);/);
-    assert.match(jsRes.stdout, /Name: amount AA\/K/);
+    assert.match(jsRes.stdout, /Field Modified:/);
     assert.match(jsRes.stdout, /AFNumber_Keystroke/);
   });
 

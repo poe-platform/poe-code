@@ -11,7 +11,7 @@ async function fixture(count = 1, password = "", stream = true) {
   const names = [cosString("duplicate"),open];for(let i=0;i<count;i++)names.push(cosString(`named${i}`),action("🙂".repeat(100)+i,stream));
   const tree=original.cos.allocateObject(cosDict({Names:cosArray(names)}));dictSet(original.cos.resolveDict(tree)!,"Kids",cosArray([tree]));dictSet(root,"Names",cosDict({JavaScript:tree}));
   dictSet(page.pageDict,"AA",cosDict({O:action("page()")}));
-  const field=original.cos.allocateObject(cosDict({T:cosString("field"),A:action("field()"),AA:cosDict({K:action("key()")})}));dictSet(page.pageDict,"Annots",cosArray([field]));dictSet(root,"AcroForm",cosDict({Fields:cosArray([field])}));
+  const field=original.cos.allocateObject(cosDict({Subtype:cosName("Widget"),T:cosString("field"),A:action("field()"),AA:cosDict({K:action("key()")})}));dictSet(page.pageDict,"Annots",cosArray([field]));dictSet(root,"AcroForm",cosDict({Fields:cosArray([field])}));
   const fs=createMemoryFileSystem();await fs.mkdir("/scratch");await fs.writeFile("/input",original.save(password?{encrypt:{revision:3,userPassword:password}}:undefined));
   const source=await PdfFileSource.open(fs,"/input",{chunkBytes:64,cacheBytes:128});const document=await PdfRetainedDocument.open(source,{fs,directory:"/scratch"},{chunkBytes:64,cacheBytes:128,password});
   return {fs,source,document,async close(){await document.close();await source.close();expect(await fs.readdir("/scratch")).toEqual([]);}};
@@ -20,9 +20,9 @@ it.each(["","secret"])("streams ordered JavaScript actions, deduplicates cycles 
   const f=await fixture(1,password);const decode=vi.spyOn(f.document.objects,"decodeStream");const found=[];
   for await(const script of f.document.javaScripts()){
     const before=decode.mock.calls.length;let text="";const decoder=new TextDecoder();for await(const bytes of script.contents()){expect(bytes.length).toBeLessThanOrEqual(64);text+=decoder.decode(bytes,{stream:true});}text+=decoder.decode();
-    if(script.name==="named0")expect(decode.mock.calls.length).toBe(before+1);found.push([script.name,text]);
+    if(script.name==='Name Dictionary "named0"')expect(decode.mock.calls.length).toBe(before+1);found.push([script.name,text]);
   }
-  expect(found).toEqual([["Document OpenAction","open()"],["Document OpenAction","next()"],["named0","🙂".repeat(100)+"0"],["Page 1 AA/O","page()"],["field Action","field()"],["field AA/K","key()"]]);await f.close();
+  expect(found).toEqual([['Name Dictionary "duplicate"',"open()"],['Name Dictionary "duplicate"',"next()"],['Name Dictionary "named0"',"🙂".repeat(100)+"0"],["Open Document Action","open()"],["Open Document Action","next()"],["Field Activated","field()"],["Field Modified","key()"],["Page Open","page()"],["Widget Annotation Activated","field()"]]);await f.close();
 });
 it("keeps JavaScript payloads lazy and releases suspended traversal on close",async()=>{
   const f=await fixture(80);const decode=vi.spyOn(f.document.objects,"decodeStream");const scripts=f.document.javaScripts();let payload;

@@ -5,6 +5,7 @@ import { PdfError } from "../errors.js";
 import type { PdfRetainedDocument } from "../retained-document.js";
 
 export interface PdfRetainedJavaScript {
+  /** Source label, such as `Name Dictionary "init"` or `Page Open`. */
   readonly name: string;
   /** UTF-8 chunks; discovery never reads the script payload. Keep the document open. */
   contents(): AsyncGenerator<Uint8Array, void, void>;
@@ -14,7 +15,7 @@ export async function* walkRetainedJavaScripts(document: PdfRetainedDocument, st
   maxDepth: number; maxStagingBytes?: number; chunkBytes?: number; signal?: AbortSignal;
 }): AsyncGenerator<PdfRetainedJavaScript, void, void> {
   const seen = new PdfNameIndex(storage, options.maxStagingBytes, options.signal);
-  const direct = { action: new WeakSet<PdfCosDict>(), tree: new WeakSet<PdfCosDict>(), field: new WeakSet<PdfCosDict>() };
+  const direct = { tree: new WeakSet<PdfCosDict>(), field: new WeakSet<PdfCosDict>() };
   const chunkBytes = Math.max(8, options.chunkBytes ?? 4096);
   let failed = false, work = 0;
   async function checkpoint() {
@@ -37,16 +38,19 @@ export async function* walkRetainedJavaScripts(document: PdfRetainedDocument, st
     }
     return found.value;
   }
-  async function* action(node: PdfCosNode | undefined, label: string, depth = 0): AsyncGenerator<PdfRetainedJavaScript> {
+  async function* action(node: PdfCosNode | undefined, label: string, depth = 0, ancestors = new Set<string | PdfCosDict>()): AsyncGenerator<PdfRetainedJavaScript> {
     await checkpoint();
     // Match the existing action-chain recovery depth independently of tree depth.
     if (!node || depth > 8) return;
     const resolved = await resolve(node);
     if (resolved?.kind === "array") {
-      for (const item of resolved.items) yield* action(item, label, depth + 1);
+      for (const item of resolved.items) yield* action(item, label, depth + 1, ancestors);
       return;
     }
-    const dict = await dictionary(node, "action"); if (!dict) return;
+    const dict = await dictionary(node); if (!dict) return;
+    const key = node.kind === "ref" ? `${node.objectNumber}:${node.generationNumber}` : dict;
+    if (ancestors.has(key)) return;
+    ancestors.add(key);
     const subtype = await resolve(dictGet(dict, "S"));
     if (subtype?.kind === "name" && subtype.decoded === "JavaScript") {
       const script = await document.lookup(dictGet(dict, "JS"));
@@ -70,11 +74,12 @@ export async function* walkRetainedJavaScripts(document: PdfRetainedDocument, st
         } };
       }
     }
-    yield* action(dictGet(dict, "Next"), label, depth + 1);
+    yield* action(dictGet(dict, "Next"), label, depth + 1, ancestors);
+    ancestors.delete(key);
   }
-  async function* additional(node: PdfCosNode | undefined, prefix: string): AsyncGenerator<PdfRetainedJavaScript> {
+  async function* additional(node: PdfCosNode | undefined, labels: Record<string, string>, prefix = ""): AsyncGenerator<PdfRetainedJavaScript> {
     const dict = await dictionary(node); if (!dict) return;
-    for (const entry of dict.entries) yield* action(entry.value, `${prefix} AA/${entry.key.decoded}`);
+    for (const [key, label] of Object.entries(labels)) yield* action(dictGet(dict, key), `${prefix}${label}`);
   }
   async function* tree(node: PdfCosNode | undefined, depth: number): AsyncGenerator<PdfRetainedJavaScript> {
     if (depth > options.maxDepth) throw new PdfError("E_LIMIT", "PDF JavaScript name-tree depth limit exceeded");
@@ -82,35 +87,50 @@ export async function* walkRetainedJavaScripts(document: PdfRetainedDocument, st
     const names = await resolve(dictGet(dict, "Names"));
     if (names?.kind === "array") for (let i = 0; i + 1 < names.items.length; i += 2) {
       const key = await resolve(names.items[i]);
-      yield* action(names.items[i + 1], key?.kind === "string" ? decodePdfString(key) : key?.kind === "name" ? key.decoded : `Script${i / 2}`);
+      const name = key?.kind === "string" ? decodePdfString(key) : key?.kind === "name" ? key.decoded : `Script${i / 2}`;
+      yield* action(names.items[i + 1], `Name Dictionary "${name}"`);
     }
     const kids = await resolve(dictGet(dict, "Kids"));
     if (kids?.kind === "array") for (const kid of kids.items) yield* tree(kid, depth + 1);
   }
-  async function* field(node: PdfCosNode | undefined, fallback: string, depth = 0): AsyncGenerator<PdfRetainedJavaScript> {
+  async function* field(node: PdfCosNode | undefined, depth = 0): AsyncGenerator<PdfRetainedJavaScript> {
     if (depth > options.maxDepth) throw new PdfError("E_LIMIT", "PDF JavaScript field depth limit exceeded");
     const dict = await dictionary(node, "field"); if (!dict) return;
-    const title = await resolve(dictGet(dict, "T")); const label = title?.kind === "string" ? decodePdfString(title) : fallback;
-    yield* action(dictGet(dict, "A"), `${label} Action`);
-    yield* additional(dictGet(dict, "AA"), label);
+    yield* action(dictGet(dict, "A"), "Field Activated");
+    yield* additional(dictGet(dict, "AA"), {
+      K: "Field Modified", F: "Format Field", V: "Validate Field", C: "Calculate Field",
+    });
     const kids = await resolve(dictGet(dict, "Kids"));
-    if (kids?.kind === "array") for (const kid of kids.items) yield* field(kid, label, depth + 1);
+    if (kids?.kind === "array") for (const kid of kids.items) yield* field(kid, depth + 1);
   }
   try {
     const root = await dictionary(document.crossReference.rootRef); if (!root) return;
-    yield* action(dictGet(root, "OpenAction"), "Document OpenAction");
-    yield* additional(dictGet(root, "AA"), "Document");
     const names = await dictionary(dictGet(root, "Names"));
     if (names) yield* tree(dictGet(names, "JavaScript"), 0);
-    for await (const page of document.pages()) {
-      const label = `Page ${page.index + 1}`;
-      yield* additional(dictGet(page.dict, "AA"), label);
-      const annots = await resolve(dictGet(page.dict, "Annots"));
-      if (annots?.kind === "array") for (let i = 0; i < annots.items.length; i++) yield* field(annots.items[i], `${label} Annot ${i + 1}`);
-    }
+    yield* action(dictGet(root, "OpenAction"), "Open Document Action");
+    yield* additional(dictGet(root, "AA"), {
+      WC: "Before Close Document", WS: "Before Save Document", DS: "After Save Document",
+      WP: "Before Print Document", DP: "After Print Document",
+    });
     const form = await dictionary(dictGet(root, "AcroForm"));
     const fields = form ? await resolve(dictGet(form, "Fields")) : undefined;
-    if (fields?.kind === "array") for (let i = 0; i < fields.items.length; i++) yield* field(fields.items[i], `Field ${i + 1}`);
+    if (fields?.kind === "array") for (const item of fields.items) yield* field(item);
+    for await (const page of document.pages()) {
+      yield* additional(dictGet(page.dict, "AA"), { O: "Page Open", C: "Page Close" });
+      const annots = await resolve(dictGet(page.dict, "Annots"));
+      if (annots?.kind === "array") for (const node of annots.items) {
+        const annot = await dictionary(node); if (!annot) continue;
+        const subtype = await resolve(dictGet(annot, "Subtype"));
+        if (subtype?.kind !== "name" || !["Link", "Screen", "Widget"].includes(subtype.decoded)) continue;
+        const prefix = `${subtype.decoded} Annotation `;
+        yield* action(dictGet(annot, "A"), `${prefix}Activated`);
+        if (subtype.decoded !== "Link") yield* additional(dictGet(annot, "AA"), {
+          E: "Cursor Enter", X: "Cursor Leave", D: "Mouse Pressed", U: "Mouse Released",
+          Fo: "Focus In", Bl: "Focus Out", PO: "Page Open", PC: "Page Close",
+          PV: "Page Visible", PI: "Page Invisible",
+        }, prefix);
+      }
+    }
   } catch (error) { failed = true; throw error; }
   finally { await seen.close().catch(error => { if (!failed) throw error; }); }
 }

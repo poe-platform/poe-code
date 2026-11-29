@@ -480,18 +480,16 @@ function collectJavaScriptActions(cos: ParsedCosDocument): Array<{ name: string;
     if (nextNode) {
       extractJsFromAction(nextNode, label, depth + 1);
     }
+    visitedActions.delete(d);
   };
 
-  const extractAaDict = (aaNode: PdfCosNode | undefined, prefix: string) => {
+  const extractAaDict = (aaNode: PdfCosNode | undefined, labels: Record<string, string>, prefix = "") => {
     const aaDict = cos.resolveDict(aaNode);
     if (!aaDict) return;
-    for (const entry of aaDict.entries) {
-      extractJsFromAction(entry.value, `${prefix} AA/${entry.key.decoded}`);
+    for (const [key, label] of Object.entries(labels)) {
+      extractJsFromAction(dictGet(aaDict, key), `${prefix}${label}`);
     }
   };
-
-  extractJsFromAction(dictGet(root, "OpenAction"), "Document OpenAction");
-  extractAaDict(dictGet(root, "AA"), "Document");
 
   // 1. /Names -> /JavaScript Name Tree
   const namesDict = cos.resolveDict(dictGet(root, "Names"));
@@ -511,7 +509,7 @@ function collectJavaScriptActions(cos: ParsedCosDocument): Array<{ name: string;
             : kNode?.kind === "name"
               ? kNode.decoded
               : `Script${i / 2}`;
-        extractJsFromAction(namesArr.items[i + 1], kStr);
+        extractJsFromAction(namesArr.items[i + 1], `Name Dictionary "${kStr}"`);
       }
     }
     const kidsArr = cos.resolveArray(dictGet(dict, "Kids"));
@@ -521,24 +519,29 @@ function collectJavaScriptActions(cos: ParsedCosDocument): Array<{ name: string;
   };
   walkJsNameTree(jsTree);
 
-  // 2. Pages (/AA and /Annots)
-  const visitedFieldOrAnnot = new Set<PdfCosDict>();
-  const inspectFieldOrAnnot = (node: PdfCosNode | undefined, fallbackLabel: string) => {
+  extractJsFromAction(dictGet(root, "OpenAction"), "Open Document Action");
+  extractAaDict(dictGet(root, "AA"), {
+    WC: "Before Close Document", WS: "Before Save Document", DS: "After Save Document",
+    WP: "Before Print Document", DP: "After Print Document",
+  });
+
+  const visitedFields = new Set<PdfCosDict>();
+  const inspectField = (node: PdfCosNode | undefined) => {
     const dict = cos.resolveDict(node);
-    if (!dict || visitedFieldOrAnnot.has(dict)) return;
-    visitedFieldOrAnnot.add(dict);
-    const tNode = cos.resolve(dictGet(dict, "T"));
-    const label = tNode?.kind === "string" ? decodePdfString(tNode) : fallbackLabel;
-    extractJsFromAction(dictGet(dict, "A"), `${label} Action`);
-    extractAaDict(dictGet(dict, "AA"), label);
-    const kidsArr = cos.resolveArray(dictGet(dict, "Kids"));
-    if (kidsArr) {
-      for (const kid of kidsArr.items) inspectFieldOrAnnot(kid, label);
-    }
+    if (!dict || visitedFields.has(dict)) return;
+    visitedFields.add(dict);
+    extractJsFromAction(dictGet(dict, "A"), "Field Activated");
+    extractAaDict(dictGet(dict, "AA"), {
+      K: "Field Modified", F: "Format Field", V: "Validate Field", C: "Calculate Field",
+    });
+    const kids = cos.resolveArray(dictGet(dict, "Kids"));
+    if (kids) for (const kid of kids.items) inspectField(kid);
   };
+  const acroForm = cos.resolveDict(dictGet(root, "AcroForm"));
+  const fields = acroForm ? cos.resolveArray(dictGet(acroForm, "Fields")) : undefined;
+  if (fields) for (const field of fields.items) inspectField(field);
 
   const pagesNode = dictGet(root, "Pages");
-  let pageIdx = 1;
   const visitedPages = new Set<PdfCosDict>();
   const walkPages = (node: PdfCosNode | undefined) => {
     const d = cos.resolveDict(node);
@@ -549,26 +552,26 @@ function collectJavaScriptActions(cos: ParsedCosDocument): Array<{ name: string;
     if (kids && (typeNode?.kind !== "name" || typeNode.decoded !== "Page")) {
       for (const k of kids.items) walkPages(k);
     } else {
-      const pLabel = `Page ${pageIdx++}`;
-      extractAaDict(dictGet(d, "AA"), pLabel);
+      extractAaDict(dictGet(d, "AA"), { O: "Page Open", C: "Page Close" });
       const annotsArr = cos.resolveArray(dictGet(d, "Annots"));
       if (annotsArr) {
-        annotsArr.items.forEach((annot, aIdx) => {
-          inspectFieldOrAnnot(annot, `${pLabel} Annot ${aIdx + 1}`);
-        });
+        for (const node of annotsArr.items) {
+          const annot = cos.resolveDict(node);
+          if (!annot) continue;
+          const subtype = cos.resolve(dictGet(annot, "Subtype"));
+          if (subtype?.kind !== "name" || !["Link", "Screen", "Widget"].includes(subtype.decoded)) continue;
+          const prefix = `${subtype.decoded} Annotation `;
+          extractJsFromAction(dictGet(annot, "A"), `${prefix}Activated`);
+          if (subtype.decoded !== "Link") extractAaDict(dictGet(annot, "AA"), {
+            E: "Cursor Enter", X: "Cursor Leave", D: "Mouse Pressed", U: "Mouse Released",
+            Fo: "Focus In", Bl: "Focus Out", PO: "Page Open", PC: "Page Close",
+            PV: "Page Visible", PI: "Page Invisible",
+          }, prefix);
+        }
       }
     }
   };
   walkPages(pagesNode);
-
-  // 3. AcroForm /Fields
-  const acroForm = cos.resolveDict(dictGet(root, "AcroForm"));
-  const fieldsArr = acroForm ? cos.resolveArray(dictGet(acroForm, "Fields")) : undefined;
-  if (fieldsArr) {
-    fieldsArr.items.forEach((field, fIdx) => {
-      inspectFieldOrAnnot(field, `Field ${fIdx + 1}`);
-    });
-  }
 
   return actions;
 }
@@ -1041,7 +1044,7 @@ options: PdfinfoInspectionOptions = {}): Generator<void, PdfinfoCliResult> {
     let out = "";
     for (const act of actions) {
     yield;
-      out += `Name: ${act.name}\nJS:\n${act.js}\n`;
+      out += `${act.name}:\n${act.js}\n\n`;
     }
     return { exitCode: 0, stdout: out, stderr: "" };
   }
@@ -1288,7 +1291,7 @@ export async function pdfinfo(context: CommandContext, options: PdfinfoCommandOp
       if (started || !omitEmpty) await emit(suffix);
     }
     if (args.js) {
-      for await (const action of doc.javaScripts()) await contents(action.contents(), `Name: ${action.name}\nJS:\n`, "\n");
+      for await (const action of doc.javaScripts()) await contents(action.contents(), `${action.name}:\n`, "\n\n");
       return { exitCode: 0 };
     }
     if (args.struct) {

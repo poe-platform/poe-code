@@ -7300,8 +7300,9 @@ fn parse_nested_yaml(input: &str) -> JVal {
     if lines.is_empty() {
         return JVal::Null;
     }
-    // Properties belong to the root node, not to the first mapping entry.
-    if lines[0].1.starts_with(['&', '!']) {
+    // Root block scalars and node properties need the original source spans.
+    let root_block = yaml_block_scalar_header(lines[0].1).is_some();
+    if root_block || lines[0].1.starts_with(['&', '!']) {
         use config_mutations_rust::{
             value::Value,
             yaml::document::{self, Kind},
@@ -7309,10 +7310,27 @@ fn parse_nested_yaml(input: &str) -> JVal {
         let source: Vec<_> = input.encode_utf16().collect();
         if let Ok(syntax) = document::scan(&source) {
             let root = &syntax.nodes[syntax.root];
-            if root.anchor.is_some() || root.tag.is_some() {
+            if root_block || root.anchor.is_some() || root.tag.is_some() {
                 match root.kind {
                     Kind::Scalar => {
-                        let text = String::from_utf16_lossy(&root.text);
+                        let mut text = String::from_utf16_lossy(&root.text);
+                        let header = strip_yaml_comment(lines[0].1)
+                            .split_whitespace()
+                            .last()
+                            .and_then(yaml_block_scalar_header);
+                        if let Some((_, chomp)) = header
+                            && !input.ends_with('\n')
+                            && text.ends_with('\n')
+                        {
+                            if input.rsplit('\n').next().is_some_and(|line| !line.trim().is_empty()) {
+                                text.pop();
+                            } else if chomp == ' ' {
+                                text.truncate(text.trim_end_matches('\n').len());
+                                if !text.is_empty() {
+                                    text.push('\n');
+                                }
+                            }
+                        }
                         if root.tag.as_ref().is_some_and(|tag| {
                             tag.iter().copied().eq("tag:yaml.org,2002:null".encode_utf16())
                         }) {
@@ -7640,8 +7658,9 @@ fn parse_yaml_key_value(
                 text.push_str(line.trim_end_matches(['\r', '\n']));
             } else if let Some(base) = base {
                 text.push_str(&" ".repeat(indent.saturating_sub(base)));
+                text.push_str(line.trim_end_matches(['\r', '\n']));
             }
-            if line.ends_with('\n') {
+            if line.ends_with('\n') || (blank && indent > 0) {
                 text.push('\n');
             }
             *idx += 1;

@@ -33,6 +33,7 @@ import "./yq-null-tag.wasm.test.mjs";
 import "./yq-null-add.wasm.test.mjs";
 import "./yq-string-tag-output.wasm.test.mjs";
 import "./yq-empty-string-tag.wasm.test.mjs";
+import "./yq-root-block-value.wasm.test.mjs";
 import "./yq-array-multiply.wasm.test.mjs";
 import "./yq-string-repeat.wasm.test.mjs";
 import "./yq-scalar-traversal.wasm.test.mjs";

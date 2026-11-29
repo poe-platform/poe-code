@@ -447,6 +447,23 @@ export async function decodeDocuments(input: string | AsyncIterable<string>, fil
     while (pending.length) {
       { const t = work.tick(); if (t) await t; }
       const node = pending.pop()!;
+      if (format === "yaml" && yaml.isScalar(node) && typeof node.value === "string"
+        && node.srcToken?.type === "block-scalar" && node.srcToken.source.length
+        && !node.srcToken.source.endsWith("\n")) {
+        const source = node.srcToken.source;
+        const headerToken = node.srcToken.props.find(token => token.type === "block-scalar-header");
+        const header = headerToken && "source" in headerToken ? headerToken.source : "";
+        { const t = work.tick(source.length); if (t) await t; }
+        const lastLine = source.slice(source.lastIndexOf("\n") + 1);
+        let value = node.value;
+        // Go omits the composer's synthetic break after content at EOF, but
+        // retains a final indentation-only line under keep chomping.
+        if (!header.includes("-") && lastLine.trim()) value = value.endsWith("\n") ? value.slice(0, -1) : value;
+        else if (!lastLine.trim() && source.includes("\n") && header.includes("+")
+          && !value.slice(0, -1).endsWith(" ") && !value.slice(0, -1).endsWith("\t")) value += "\n";
+        node.value = value;
+        node.source = value;
+      }
       if (format === "yaml" && yaml.isScalar(node) && node.type === "PLAIN" && !node.tag && node.source) {
         const unsigned = node.source.startsWith("-") || node.source.startsWith("+") ? node.source.slice(1) : node.source;
         if (unsigned.startsWith("0x") || unsigned.startsWith("0X")) {

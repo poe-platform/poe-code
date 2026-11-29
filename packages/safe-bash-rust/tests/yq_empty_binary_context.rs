@@ -10,7 +10,7 @@ fn yq_binary_operators_evaluate_empty_contexts_without_inventing_operands() {
             ("\"x\" + \"y\"", "\"xy\"\n"),
             ("1 - 2", "-1\n"),
             ("2 * 3", "6\n"),
-            ("4 / 2", "2\n"),
+            ("4 / 2", "2.0\n"),
             ("5 % 2", "1\n"),
             ("1 == 1", "true\n"),
             ("1 != 1", "false\n"),

@@ -43,7 +43,9 @@ pub(super) fn visit_jq(expr: &str, input: &JVal, vars: &JqScope<'_>, emit: &mut 
         return emit(input.clone());
     }
     if (super::jq_parser::starts_number(s)
-        || vars.yq.is_some() && s.strip_prefix('-').is_some_and(super::jq_parser::starts_number))
+        || vars.yq.is_some()
+            && s.strip_prefix('-')
+                .is_some_and(super::jq_parser::starts_number))
         && let Some(value) = if vars.yq.is_some() {
             super::yq_sequence::number(s)
         } else {
@@ -52,7 +54,86 @@ pub(super) fn visit_jq(expr: &str, input: &JVal, vars: &JqScope<'_>, emit: &mut 
     {
         return emit(value);
     }
+    // Keep simple arithmetic and predicates out of the large filter frame when
+    // their consumer calls a user function recursively.
+    if vars.yq.is_none()
+        && s.starts_with('.')
+        && let Some(super::jq_parser::Binary::Pair(left, op, right)) = super::jq_parser::binary(s)
+        && left.trim() == "."
+        && matches!(
+            op,
+            "+" | "-" | "*" | "/" | "%" | "==" | "!=" | "<" | "<=" | ">" | ">="
+        )
+        && super::jq_parser::starts_number(right.trim())
+        && let Some(right) = super::jq_number::literal(right.trim())
+    {
+        vars.check_stack()?;
+        let value = binary_value(input, &right, op, vars)?;
+        drop(right);
+        return emit(value);
+    }
+    // These consumers can call a user function recursively; keep them outside
+    // the general filter frame, just like scalar arithmetic above.
+    if s.starts_with("if") && super::is_jq_if_expr(s) {
+        vars.check_stack()?;
+        let (clauses, fallback) = super::jq_if_clauses(s);
+        if clauses.len() > 128 {
+            return Err(JqFault::Limit("maxAstDepth"));
+        }
+        let mut remaining = crate::ShellLimits::default().max_loop_iterations;
+        return conditional(
+            &clauses,
+            fallback.as_deref().unwrap_or("."),
+            input,
+            vars,
+            &mut remaining,
+            emit,
+        );
+    }
+    if s.contains('|')
+        && let Some(pipes) = split_jq_top(s, '|')
+    {
+        vars.check_stack()?;
+        if pipes.len() == 2
+            && vars.yq.is_some()
+            && matches!(pipes[1].as_str(), "anchor" | "alias" | "style")
+            && pipes[0].starts_with('.')
+        {
+            return emit(JVal::Str(vars.yq_path_meta(&pipes[1], &pipes[0])));
+        }
+        if pipes.len() > 128 {
+            return Err(JqFault::Limit("maxAstDepth"));
+        }
+        return pipeline(&pipes, input, vars, emit);
+    }
     visit_filter(s, input, vars, emit)
+}
+
+// Finish scalar computation before invoking a consumer that may recurse.
+#[inline(never)]
+fn binary_value(l: &JVal, r: &JVal, op: &str, vars: &JqScope<'_>) -> Result<JVal, JqFault> {
+    Ok(match op {
+        "==" | "!=" => {
+            let equal = match (l, r) {
+                (JVal::Str(a), JVal::Str(b)) if vars.yq.is_some() && b.contains(['*', '?']) => {
+                    super::yq_glob_match(a, b)
+                }
+                _ => super::jval_eq(l, r),
+            };
+            JVal::Bool(equal == (op == "=="))
+        }
+        "<" | "<=" | ">" | ">=" => {
+            let order = super::compare_jval(l, r);
+            JVal::Bool(match op {
+                "<" => order.is_lt(),
+                "<=" => order.is_le(),
+                ">" => order.is_gt(),
+                _ => order.is_ge(),
+            })
+        }
+        _ if vars.yq.is_some() => super::yq_sequence::arithmetic(l, r, op, vars.max_value_bytes)?,
+        _ => super::apply_jq_arith(l, r, op, vars.max_value_bytes)?,
+    })
 }
 
 fn visit_filter(s: &str, input: &JVal, vars: &JqScope<'_>, emit: &mut Emit<'_>) -> Flow {
@@ -97,21 +178,6 @@ fn visit_filter(s: &str, input: &JVal, vars: &JqScope<'_>, emit: &mut Emit<'_>) 
                 Err(fault)
             }
         });
-    }
-    if s.contains('|')
-        && let Some(pipes) = split_jq_top(s, '|')
-    {
-        if pipes.len() == 2
-            && vars.yq.is_some()
-            && matches!(pipes[1].as_str(), "anchor" | "alias" | "style")
-            && pipes[0].starts_with('.')
-        {
-            return emit(JVal::Str(vars.yq_path_meta(&pipes[1], &pipes[0])));
-        }
-        if pipes.len() > 128 {
-            return Err(JqFault::Limit("maxAstDepth"));
-        }
-        return pipeline(&pipes, input, vars, emit);
     }
     if let Some(rest) = s.strip_prefix("try ") {
         let pair = split_jq_binary(rest, " catch ");
@@ -160,21 +226,6 @@ fn visit_filter(s: &str, input: &JVal, vars: &JqScope<'_>, emit: &mut Emit<'_>) 
         let mut remaining = crate::ShellLimits::default().max_loop_iterations;
         return object(&fields, Vec::new(), input, vars, 0, &mut remaining, emit);
     }
-    if s.starts_with("if") && super::is_jq_if_expr(s) {
-        let (clauses, fallback) = super::jq_if_clauses(s);
-        if clauses.len() > 128 {
-            return Err(JqFault::Limit("maxAstDepth"));
-        }
-        let mut remaining = crate::ShellLimits::default().max_loop_iterations;
-        return conditional(
-            &clauses,
-            fallback.as_deref().unwrap_or("."),
-            input,
-            vars,
-            &mut remaining,
-            emit,
-        );
-    }
     if let Some(binary) = super::jq_parser::binary(s) {
         use super::jq_parser::Binary;
         let (left, op, right) = match binary {
@@ -182,7 +233,7 @@ fn visit_filter(s: &str, input: &JVal, vars: &JqScope<'_>, emit: &mut Emit<'_>) 
             Binary::LiteralChain { left, suffix } => {
                 // Do not retain an identity callback while the consumer recurses.
                 if left.trim() == "." {
-                    return emit(super::jq_parser::apply_literal_chain(input.clone(), suffix, vars.max_value_bytes)?);
+                    return emit(super::jq_parser::apply_literal_chain(input.clone(), suffix, vars.max_value_bytes, vars.yq.is_some())?);
                 }
                 let mut remaining = crate::ShellLimits::default().max_loop_iterations;
                 return visit_jq(left, input, vars, &mut |v| {
@@ -191,6 +242,7 @@ fn visit_filter(s: &str, input: &JVal, vars: &JqScope<'_>, emit: &mut Emit<'_>) 
                         v,
                         suffix,
                         vars.max_value_bytes,
+                        vars.yq.is_some(),
                     )?)
                 });
             }
@@ -256,6 +308,8 @@ fn visit_filter(s: &str, input: &JVal, vars: &JqScope<'_>, emit: &mut Emit<'_>) 
                                 continue;
                             }
                             rhs.clone()
+                        } else if vars.yq.is_some() {
+                            super::yq_sequence::arithmetic(&old, &rhs, &op[..1], vars.max_value_bytes)?
                         } else {
                             super::apply_jq_arith(&old, &rhs, &op[..1], vars.max_value_bytes)?
                         }
@@ -278,36 +332,8 @@ fn visit_filter(s: &str, input: &JVal, vars: &JqScope<'_>, emit: &mut Emit<'_>) 
         let mut remaining = crate::ShellLimits::default().max_loop_iterations;
         let mut emit_pair = |l: &JVal, r: &JVal| {
             remaining = remaining.checked_sub(1).ok_or(JqFault::Limit("maxSteps"))?;
-            let value = match op {
-                "==" | "!=" => {
-                    let equal = match (l, r) {
-                        (JVal::Str(a), JVal::Str(b))
-                            if vars.yq.is_some() && b.contains(['*', '?']) =>
-                        {
-                            super::yq_glob_match(a, b)
-                        }
-                        _ => super::jval_eq(l, r),
-                    };
-                    JVal::Bool(equal == (op == "=="))
-                }
-                "<" | "<=" | ">" | ">=" => {
-                    let order = super::compare_jval(l, r);
-                    JVal::Bool(match op {
-                        "<" => order.is_lt(),
-                        "<=" => order.is_le(),
-                        ">" => order.is_gt(),
-                        _ => order.is_ge(),
-                    })
-                }
-                _ => super::apply_jq_arith(l, r, op, vars.max_value_bytes)?,
-            };
-            emit(value)
+            emit(binary_value(l, r, op, vars)?)
         };
-        // Scalar predicates must not retain operand callbacks while branches recurse.
-        if left.trim() == "." && super::jq_parser::starts_number(right.trim())
-            && let Some(right) = super::jq_number::literal(right.trim()) {
-            return emit_pair(input, &right);
-        }
         return visit_jq(right, input, vars, &mut |r| {
             visit_jq(left, input, vars, &mut |l| emit_pair(&l, &r))
         });

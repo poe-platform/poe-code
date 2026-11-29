@@ -110,7 +110,37 @@ pub(super) fn number(text: &str) -> Option<JVal> {
     } else {
         value.to_string()
     };
-    Some(JVal::Number(value, Some(spelling.into_boxed_str())))
+    Some(JVal::Number(
+        value,
+        Some(std::sync::Arc::new(super::NumberText::Literal(
+            spelling.into_boxed_str(),
+        ))),
+    ))
+}
+
+// Keep yq numeric temporaries out of recursive jq evaluator frames.
+#[inline(never)]
+pub(super) fn arithmetic(
+    left: &JVal,
+    right: &JVal,
+    op: &str,
+    limit: usize,
+) -> Result<JVal, JqFault> {
+    let result = super::apply_jq_arith(left, right, op, limit)?;
+    if let JVal::Number(value, _) = &result
+        && value.is_finite()
+        && matches!(left, JVal::Number(_, _))
+        && matches!(right, JVal::Number(_, _))
+        && (op == "/" || super::yq_tag(left) == "!!float" || super::yq_tag(right) == "!!float")
+    {
+        return Ok(JVal::Number(
+            *value,
+            Some(std::sync::Arc::new(super::NumberText::YqFloat(
+                value.to_string().into_boxed_str(),
+            ))),
+        ));
+    }
+    Ok(result)
 }
 
 pub(super) fn parse_json(input: &str) -> Result<Vec<JVal>, String> {
@@ -144,8 +174,13 @@ pub(super) fn visit(
     let mut remaining = vars.max_value_bytes;
     let mut candidates = Vec::new();
     for (index, value) in documents.iter().enumerate() {
-        charge(value, &mut remaining)?;
         let document = first_document + index;
+        // YAML tags can carry numeric type information absent from the JSON input.
+        // A slurped legacy reduction receives an aggregate rather than one source document.
+        let value = yq.docs.get(document).and_then(|meta| meta.value.as_ref())
+            .filter(|source| source.as_ref() == value)
+            .cloned().unwrap_or_else(|| Rc::new(value.clone()));
+        charge(&value, &mut remaining)?;
         let style = yq
             .docs
             .get(document)
@@ -154,7 +189,7 @@ pub(super) fn visit(
             .checked_sub(style.as_ref().map_or(0, |style| style.bytes))
             .ok_or(JqFault::Limit("maxMemoryBytes"))?;
         candidates.push(Candidate {
-            value: Rc::new(value.clone()),
+            value,
             document: Some(document),
             root: true,
             origin: document,
@@ -177,7 +212,13 @@ pub(super) fn visit(
                 .set(yq.any_truthy.get() || candidate.value.is_truthy());
             yq.output_origins.borrow_mut().push(candidate.origin);
             yq.output_styles.borrow_mut().push(candidate.style);
-            emit(Rc::unwrap_or_clone(candidate.value))
+            let value = Rc::unwrap_or_clone(candidate.value);
+            let mut remaining = yq.remaining_output_bytes.get();
+            charge(&value, &mut remaining)?;
+            yq.remaining_output_bytes.set(remaining);
+            let result = emit(value.clone())?;
+            yq.output_values.borrow_mut().push(value);
+            Ok(result)
         },
     );
     yq.next.set(next_document);
@@ -188,7 +229,7 @@ fn charge(value: &JVal, remaining: &mut usize) -> Result<(), JqFault> {
     let bytes = size_of::<Candidate>()
         + match value {
             JVal::Str(value) => value.len(),
-            JVal::Number(_, Some(value)) => value.len(),
+            JVal::Number(_, Some(value)) => size_of::<super::NumberText>() + value.text().len(),
             _ => 0,
         };
     *remaining = remaining
@@ -545,7 +586,7 @@ fn evaluate(
                                 _ => order.is_ge(),
                             })
                         }
-                        _ => super::apply_jq_arith(l, r, op, vars.max_value_bytes)?,
+                        _ => arithmetic(l, r, op, vars.max_value_bytes)?,
                     };
                     let style = if matches!(op, "==" | "!=" | "<" | "<=" | ">" | ">=") {
                         None

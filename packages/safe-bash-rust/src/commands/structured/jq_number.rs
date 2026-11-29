@@ -110,7 +110,12 @@ pub(super) fn literal(token: &str) -> Option<JVal> {
     } else {
         text.parse().ok()?
     };
-    Some(JVal::Number(value, Some(text.into_boxed_str())))
+    Some(JVal::Number(
+        value,
+        Some(std::sync::Arc::new(super::NumberText::Literal(
+            text.into_boxed_str(),
+        ))),
+    ))
 }
 
 pub(super) fn computed(value: f64) -> String {

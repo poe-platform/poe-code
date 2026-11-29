@@ -1896,11 +1896,11 @@ fn read_chapters(input: &[u8], moov: &[u8], tracks: &[Track<'_>], duration: f64,
 
 fn chapter_row(c: &super::ffmpeg_input::Chapter) -> Row {
     let mut row = vec![
-        ("id", Number(c.id as f64, Some(c.id.to_string().into_boxed_str()))),
+        ("id", Number(c.id as f64, Some(std::sync::Arc::new(crate::commands::structured::NumberText::Literal(c.id.to_string().into_boxed_str()))))),
         ("time_base", Str(format!("1/{}", c.scale))),
-        ("start", Number(c.start as f64, Some(c.start.to_string().into_boxed_str()))),
+        ("start", Number(c.start as f64, Some(std::sync::Arc::new(crate::commands::structured::NumberText::Literal(c.start.to_string().into_boxed_str()))))),
         ("start_time", Str(format!("{:.6}", c.start as f64 / f64::from(c.scale)))),
-        ("end", Number(c.end as f64, Some(c.end.to_string().into_boxed_str()))),
+        ("end", Number(c.end as f64, Some(std::sync::Arc::new(crate::commands::structured::NumberText::Literal(c.end.to_string().into_boxed_str()))))),
         ("end_time", Str(format!("{:.6}", c.end as f64 / f64::from(c.scale)))),
     ];
     if let Some(title) = &c.title { row.push(("tags", Object(vec![("title".into(), Str(title.clone()))]))); }

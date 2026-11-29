@@ -6,7 +6,7 @@ import {createYqCommand} from "./index.js";
 
 for (const mode of ["eval", "eval-all"]) for (const [body, expected] of [
   ["1 + 2", "3\n"], ['"x" + "y"', '"xy"\n'], ["1 - 2", "-1\n"],
-  ["2 * 3", "6\n"], ["4 / 2", "2\n"], ["5 % 2", "1\n"],
+  ["2 * 3", "6\n"], ["4 / 2", "2.0\n"], ["5 % 2", "1\n"],
   ["1 == 1", "true\n"], ["1 != 1", "false\n"], ["1 < 2", "true\n"],
   ["2 <= 2", "true\n"], ["2 > 1", "true\n"], ["2 >= 2", "true\n"],
   ["null // 3", "3\n"], ['false and ("x" - 1)', "false\n"], ['true or ("x" - 1)', "true\n"],

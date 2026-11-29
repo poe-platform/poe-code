@@ -10,10 +10,6 @@ function parseSimpleYamlScalar(raw: string): unknown {
     const n = Number(s);
     if (Number.isSafeInteger(n)) return n;
   }
-  if (/^[+-]?(?:[0-9]+\.[0-9]+|\.[0-9]+)$/.test(s)) {
-    const n = Number(s);
-    return Number.isFinite(n) && String(n) === s ? n : undefined;
-  }
   if (Number.isFinite(Number(s))) return undefined;
   if ((s.startsWith("\"") && s.endsWith("\"")) || (s.startsWith("\x27") && s.endsWith("\x27"))) {
     if (s.startsWith("\"")) {
@@ -35,7 +31,7 @@ function parseSimpleYamlOrToml(text: string, format: "yaml" | "toml"): unknown {
   if (format === "yaml" && (trimmed.startsWith("{") || trimmed.startsWith("["))) {
     try {
       return JSON.parse(trimmed, (_key: string, value: unknown, context?: {source?: string}) => {
-        if (typeof value === "number" && JSON.stringify(value) !== context?.source) throw new Error("numeric source spelling requires YAML nodes");
+        if (typeof value === "number" && (JSON.stringify(value) !== context?.source || !Number.isInteger(value))) throw new Error("numeric source spelling requires YAML nodes");
         return value;
       });
     } catch { return undefined; }
@@ -240,7 +236,7 @@ export function evalSyncYqPrep(
   if (!explicitJson) return undefined;
   const filter = operands[0] ?? ".";
   // The jq shortcut cannot preserve yq numeric spelling or Go string escaping.
-  if (/[0-9\u007f\u2028\u2029]/u.test(filter)) return undefined;
+  if (/[0-9/\u007f\u2028\u2029]/u.test(filter)) return undefined;
   const files = operands.slice(1);
   if (files.length > 1) return undefined;
   if (nullInput && (files.length > 0 || /\binputs?\b/.test(filter))) return undefined;

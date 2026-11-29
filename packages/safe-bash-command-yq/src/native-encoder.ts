@@ -60,7 +60,7 @@ export async function encodeNative(candidate: Candidate, options: EncodeOptions,
     if (!yaml.isScalar(node) || node.value == null) return "null";
     if (typeof node.value === "bigint") return node.value.toString();
     if (typeof node.value === "number" && !Number.isFinite(node.value)) return node.value === Infinity ? ".inf" : node.value === -Infinity ? "-.inf" : ".nan";
-    return String(node.value);
+    return Object.is(node.value, -0) ? "-0" : String(node.value);
   };
   if (options.format === "yaml" && yaml.isScalar(candidate.node) && candidate.node.value === null && (candidate.node.source === "" || candidate.document.filename === "")) {
     return candidate.document.doc.directives?.docStart && candidate.node === candidate.document.doc.contents ? "---\n" : "\n";
@@ -77,7 +77,14 @@ export async function encodeNative(candidate: Candidate, options: EncodeOptions,
         }
         const custom = node.tag && !node.tag.startsWith("tag:yaml.org,2002:") && typeof node.value === "string" && /^(?:true|false|null|[+-]?[0-9]+(?:\.[0-9]+)?)$/u.test(node.value);
         const typed = node.tag === "tag:yaml.org,2002:int" || node.tag === "tag:yaml.org,2002:float" || node.tag === "tag:yaml.org,2002:bool" || node.tag === "tag:yaml.org,2002:null";
-        if (nodeTag(node, yaml) === "!!float" && node.source && /^-?(?:0|[1-9][0-9]*)(?:\.[0-9]+)?(?:[eE][+-]?[0-9]+)?$/u.test(node.source)) append(node.source);
+        if (nodeTag(node, yaml) === "!!float") {
+          const source = node.source ?? primitive(node);
+          const number = /^-?(?:0|[1-9][0-9]*)(?:\.[0-9]+)?(?:[eE][+-]?[0-9]+)?$/u;
+          const normalized = typeof node.value === "string" && /^[+-]?(?:[0-9]+(?:\.[0-9]*)?|\.[0-9]+)(?:[eE][+-]?[0-9]+)?$/u.test(node.value) ? Number(node.value) : node.value;
+          const text = number.test(source) ? source : Object.is(normalized, -0) ? "-0" : String(normalized);
+          if (!number.test(text)) throw new MikeError(`cannot encode ${node.tag} value as JSON`);
+          append(/[.eE]/u.test(text) ? text : `${text}.0`);
+        }
         else if (typeof node.value === "string" && (custom || typed)) {
           const text = node.value;
           if (/^[+-]?[0-9]+$/u.test(text)) append(BigInt(text).toString());
@@ -130,6 +137,7 @@ export async function encodeNative(candidate: Candidate, options: EncodeOptions,
     const stringify: NonNullable<import("yaml").ScalarTag["stringify"]> = (item, context, onComment, onChompKeep) => {
       const node: Node = item;
       if (yaml.isScalar(node) && typeof node.value !== "string" && node.source) return node.source;
+      if (yaml.isScalar(node) && Object.is(node.value, -0)) return "-0";
       if (yaml.isScalar(node) && typeof node.value === "string") {
         // Go's YAML emitter requires quotes for these characters even when the
         // source used a plain or block scalar. NEL must never be written literally.

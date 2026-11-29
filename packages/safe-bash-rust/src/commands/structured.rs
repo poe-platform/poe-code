@@ -105,6 +105,7 @@ struct JqFilter<'a> {
 
 #[derive(Clone, Default)]
 struct YqDocMeta {
+    value: Option<Rc<JVal>>,
     node_styles: Option<Rc<yq_style::Style>>,
     scalar_text: Option<String>,
     file_index: usize,
@@ -121,6 +122,8 @@ struct YqDocuments<'a> {
     docs: &'a [YqDocMeta],
     next: Cell<usize>,
     eval_all: bool,
+    output_values: RefCell<Vec<JVal>>,
+    remaining_output_bytes: Cell<usize>,
     output_origins: RefCell<Vec<usize>>,
     output_styles: RefCell<Vec<Option<Rc<yq_style::Style>>>>,
     any_truthy: Cell<bool>,
@@ -210,8 +213,9 @@ fn yq_tag(v: &JVal) -> &'static str {
     match v {
         JVal::Null => "!!null",
         JVal::Bool(_) => "!!bool",
-        JVal::Number(n, _) => {
-            if n.fract() == 0.0 && n.is_finite() {
+        JVal::Number(n, text) => {
+            if n.fract() == 0.0 && n.is_finite()
+                && !text.as_ref().is_some_and(|text| matches!(text.as_ref(), NumberText::YqFloat(_)) || text.text().contains(['.', 'e', 'E'])) {
                 "!!int"
             } else {
                 "!!float"
@@ -364,6 +368,7 @@ fn extract_yaml_doc_meta(
     }
 
     YqDocMeta {
+        value: None,
         node_styles: yq_style::parse(raw_doc),
         file_index,
         doc_index,
@@ -480,10 +485,24 @@ fn err_out(stderr: &str, exit_code: i32) -> BuiltinOutcome {
 }
 
 #[derive(Clone, Debug)]
+pub enum NumberText {
+    Literal(Box<str>),
+    YqFloat(Box<str>),
+}
+
+impl NumberText {
+    fn text(&self) -> &str {
+        match self {
+            Self::Literal(text) | Self::YqFloat(text) => text,
+        }
+    }
+}
+
+#[derive(Clone, Debug)]
 pub enum JVal {
     Null,
     Bool(bool),
-    Number(f64, Option<Box<str>>),
+    Number(f64, Option<std::sync::Arc<NumberText>>),
     Str(String),
     Array(Vec<JVal>),
     Object(Vec<(String, JVal)>),
@@ -514,6 +533,7 @@ impl JVal {
     fn to_raw_string(&self, compact: bool, sort_keys: bool) -> String {
         match self {
             JVal::Str(s) => s.clone(),
+            JVal::Number(_, Some(text)) if matches!(text.as_ref(), NumberText::YqFloat(_)) => text.text().to_owned(),
             _ => self.to_json_string(compact, sort_keys, 0),
         }
     }
@@ -1529,6 +1549,8 @@ fn cmd_jq_core(
                         && let JVal::Str(ref s) = r
                     {
                         sink.write_str(s)
+                    } else if raw_output && yq.is_some() && matches!(r, JVal::Number(_, _)) {
+                        sink.write_str(&r.to_raw_string(true, false))
                     } else {
                         JsonFormat {
                             indent: &indent,
@@ -2218,7 +2240,7 @@ fn jval_eq(a: &JVal, b: &JVal) -> bool {
         (JVal::Number(x, a), JVal::Number(y, b)) => {
             !x.is_nan()
                 && !y.is_nan()
-                && jq_number::compare(*x, a.as_deref(), *y, b.as_deref()).is_eq()
+                && jq_number::compare(*x, a.as_ref().map(|text| text.text()), *y, b.as_ref().map(|text| text.text())).is_eq()
         }
         (JVal::Str(x), JVal::Str(y)) => x == y,
         (JVal::Array(x), JVal::Array(y)) => {
@@ -2263,7 +2285,7 @@ fn jq_order(a: &JVal, b: &JVal) -> Option<std::cmp::Ordering> {
             y.is_nan().cmp(&x.is_nan())
         }
         (JVal::Number(x, a), JVal::Number(y, b)) => {
-            jq_number::compare(*x, a.as_deref(), *y, b.as_deref())
+            jq_number::compare(*x, a.as_ref().map(|text| text.text()), *y, b.as_ref().map(|text| text.text()))
         }
         (JVal::Str(sa), JVal::Str(sb)) => sa.cmp(sb),
         (JVal::Array(aa), JVal::Array(ab)) => {
@@ -2649,7 +2671,7 @@ fn try_eval_jq_builtin(
         }
         "floor" | "ceil" | "round" | "abs" | "fabs" | "sqrt" => {
             if let JVal::Number(n, literal) = input {
-                if s == "abs" && jq_number::compare(*n, literal.as_deref(), 0.0, Some("0")).is_ge()
+                if s == "abs" && jq_number::compare(*n, literal.as_ref().map(|text| text.text()), 0.0, Some("0")).is_ge()
                 {
                     return Ok(Some(vec![input.clone()]));
                 }
@@ -4806,7 +4828,7 @@ fn format_yq_single_val(
                     if let JVal::Str(s) = v {
                         s.clone()
                     } else {
-                        v.to_json_string(true, false, 0)
+                        v.to_raw_string(true, false)
                     }
                 )
             } else {
@@ -5503,6 +5525,8 @@ fn cmd_yq(
         docs: &doc_metas,
         next: Cell::new(0),
         eval_all: eval_all && !legacy_reduce,
+        output_values: RefCell::new(Vec::new()),
+        remaining_output_bytes: Cell::new(fs.shell_limits().max_memory_bytes),
         output_origins: RefCell::new(Vec::new()),
         output_styles: RefCell::new(Vec::new()),
         any_truthy: Cell::new(false),
@@ -5558,9 +5582,8 @@ fn cmd_yq(
         return ok_out(&outcome.stdout);
     }
 
-    let Ok(vals) = yq_sequence::parse_json(&outcome.stdout) else {
-        return ok_out(&outcome.stdout);
-    };
+    // Keep numeric type and spelling through rendering, instead of reparsing JSON.
+    let vals = yq.output_values.take();
 
     let output_styles = yq.output_styles.borrow();
     let style_at = |index: usize| output_styles.get(index).and_then(Option::as_deref);
@@ -5648,7 +5671,7 @@ fn cmd_yq(
                     if let JVal::Str(s) = v {
                         s.clone()
                     } else {
-                        v.to_json_string(true, false, 0)
+                        v.to_raw_string(true, false)
                     }
                 ));
             } else {
@@ -6275,7 +6298,9 @@ fn parse_yq_input_docs_with_meta(
                 .find(|line| !line.is_empty())
                 .map(str::to_owned);
         }
-        docs.push((json(value), meta));
+        let encoded = json(value.clone());
+        meta.value = Some(Rc::new(value));
+        docs.push((encoded, meta));
         doc.clear();
     };
     for raw_line in input.split_inclusive('\n') {
@@ -6433,11 +6458,12 @@ fn jval_to_yaml(
     let yaml = match val {
         JVal::Null => "null\n".to_string(),
         JVal::Bool(b) => format!("{b}\n"),
-        JVal::Number(_, _) => format!("{}\n", val.to_json_string(true, false, 0)),
+        JVal::Number(_, _) => format!("{}\n", val.to_raw_string(true, false)),
         JVal::Str(s) => format!(
             "{}\n",
             yq_yaml_string(s, style.and_then(|style| style.quote.get()), flow)
         ),
+
         JVal::Array(items) if flow => {
             let values = items
                 .iter()
@@ -6997,7 +7023,7 @@ fn parse_toml_value(s: &str) -> Result<JVal, String> {
         .all(|part| !part.is_empty() && part.chars().all(|c| c.is_digit(radix)))
         && let Ok(n) = i64::from_str_radix(&digits.replace('_', ""), radix)
     {
-        return Ok(JVal::Number(n as f64, Some(n.to_string().into_boxed_str())));
+        return Ok(JVal::Number(n as f64, Some(std::sync::Arc::new(NumberText::Literal(n.to_string().into_boxed_str())))));
     }
     if !s.contains(['.', 'e', 'E'])
         && let Some(value) = jq_number::literal(s)
@@ -7250,12 +7276,14 @@ fn parse_yaml_scalar(raw: &str, anchors: &mut BTreeMap<String, JVal>) -> JVal {
             && digits.chars().all(|c| c == '_' || c.is_digit(radix))
             && let Ok(n) = u64::from_str_radix(&digits.replace('_', ""), radix)
         {
-            JVal::Number(n as f64, Some(n.to_string().into_boxed_str()))
+            JVal::Number(n as f64, Some(std::sync::Arc::new(NumberText::Literal(n.to_string().into_boxed_str()))))
         } else if !s.starts_with('"')
             && !s.starts_with('\'')
             && let Ok(n) = clean.parse::<f64>()
         {
-            if !clean.contains(['.', 'e', 'E'])
+            if float_tag.is_some() && !clean.contains(['.', 'e', 'E']) {
+                JVal::Number(n, Some(std::sync::Arc::new(NumberText::YqFloat(n.to_string().into_boxed_str()))))
+            } else if !clean.contains(['.', 'e', 'E'])
                 && let Some(value) = jq_number::literal(clean)
             {
                 value
@@ -12019,7 +12047,7 @@ fn cmd_csvjson(args: &[String], stdin: &str, cwd: &str, fs: &dyn SafeBashFs) -> 
             return JVal::Bool(value);
         }
         if numeric && let Some(n) = cell.number.as_deref().and_then(|n| n.parse::<f64>().ok()) {
-            let text = (n.fract() == 0.0).then(|| format!("{n:.1}").into_boxed_str());
+            let text = (n.fract() == 0.0).then(|| std::sync::Arc::new(NumberText::Literal(format!("{n:.1}").into_boxed_str())));
             return JVal::Number(n, text);
         }
         JVal::Str(cell.text)
@@ -31303,7 +31331,7 @@ fn eval_sql_row_value(
                 JVal::Null => "null",
                 JVal::Bool(_) => "integer",
                 JVal::Number(_, ref literal)
-                    if literal.as_deref().is_some_and(|n| n.parse::<i64>().is_ok()) =>
+                    if literal.as_ref().map(|text| text.text()).is_some_and(|n| n.parse::<i64>().is_ok()) =>
                 {
                     "integer"
                 }

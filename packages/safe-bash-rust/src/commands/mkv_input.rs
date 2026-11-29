@@ -657,11 +657,11 @@ pub(in super::super) fn report(
         "chapter" => Box::new(chapters.iter().map(|(id, start, end, title)| {
             use JVal::{Number, Object, Str};
             let mut row = vec![
-                ("id", Number(*id as f64, Some(id.to_string().into_boxed_str()))),
+                ("id", Number(*id as f64, Some(std::sync::Arc::new(crate::commands::structured::NumberText::Literal(id.to_string().into_boxed_str()))))),
                 ("time_base", Str("1/1000000000".into())),
-                ("start", Number(*start as f64, Some(start.to_string().into_boxed_str()))),
+                ("start", Number(*start as f64, Some(std::sync::Arc::new(crate::commands::structured::NumberText::Literal(start.to_string().into_boxed_str()))))),
                 ("start_time", Str(format!("{:.6}", *start as f64 / 1e9))),
-                ("end", Number(*end as f64, Some(end.to_string().into_boxed_str()))),
+                ("end", Number(*end as f64, Some(std::sync::Arc::new(crate::commands::structured::NumberText::Literal(end.to_string().into_boxed_str()))))),
                 ("end_time", Str(format!("{:.6}", *end as f64 / 1e9))),
             ];
             if let Some(title) = title { row.push(("tags", Object(vec![("title".into(), Str(title.clone()))]))); }

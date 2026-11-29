@@ -1,0 +1,703 @@
+[
+  {
+    "name": "1.0 + 1 json",
+    "args": [
+      "-n",
+      "-ojson",
+      "-I0",
+      "--",
+      "1.0 + 1"
+    ],
+    "input": "",
+    "stdout": "2.0\n"
+  },
+  {
+    "name": "1.0 + 1 yaml",
+    "args": [
+      "-n",
+      "-oyaml",
+      "-I0",
+      "--",
+      "1.0 + 1"
+    ],
+    "input": "",
+    "stdout": "2\n"
+  },
+  {
+    "name": "1.0 + 1 + 1 json",
+    "args": [
+      "-n",
+      "-ojson",
+      "-I0",
+      "--",
+      "1.0 + 1 + 1"
+    ],
+    "input": "",
+    "stdout": "3.0\n"
+  },
+  {
+    "name": "1.0 + 1 + 1 yaml",
+    "args": [
+      "-n",
+      "-oyaml",
+      "-I0",
+      "--",
+      "1.0 + 1 + 1"
+    ],
+    "input": "",
+    "stdout": "3\n"
+  },
+  {
+    "name": "1 + 1.0 json",
+    "args": [
+      "-n",
+      "-ojson",
+      "-I0",
+      "--",
+      "1 + 1.0"
+    ],
+    "input": "",
+    "stdout": "2.0\n"
+  },
+  {
+    "name": "1 + 1.0 yaml",
+    "args": [
+      "-n",
+      "-oyaml",
+      "-I0",
+      "--",
+      "1 + 1.0"
+    ],
+    "input": "",
+    "stdout": "2\n"
+  },
+  {
+    "name": "1e3 + 0 json",
+    "args": [
+      "-n",
+      "-ojson",
+      "-I0",
+      "--",
+      "1e3 + 0"
+    ],
+    "input": "",
+    "stdout": "1000.0\n"
+  },
+  {
+    "name": "1e3 + 0 yaml",
+    "args": [
+      "-n",
+      "-oyaml",
+      "-I0",
+      "--",
+      "1e3 + 0"
+    ],
+    "input": "",
+    "stdout": "1000\n"
+  },
+  {
+    "name": "1 / 1 json",
+    "args": [
+      "-n",
+      "-ojson",
+      "-I0",
+      "--",
+      "1 / 1"
+    ],
+    "input": "",
+    "stdout": "1.0\n"
+  },
+  {
+    "name": "1 / 1 yaml",
+    "args": [
+      "-n",
+      "-oyaml",
+      "-I0",
+      "--",
+      "1 / 1"
+    ],
+    "input": "",
+    "stdout": "1\n"
+  },
+  {
+    "name": "1.0 - 1 json",
+    "args": [
+      "-n",
+      "-ojson",
+      "-I0",
+      "--",
+      "1.0 - 1"
+    ],
+    "input": "",
+    "stdout": "0.0\n"
+  },
+  {
+    "name": "1.0 - 1 yaml",
+    "args": [
+      "-n",
+      "-oyaml",
+      "-I0",
+      "--",
+      "1.0 - 1"
+    ],
+    "input": "",
+    "stdout": "0\n"
+  },
+  {
+    "name": "1.0 * 2 json",
+    "args": [
+      "-n",
+      "-ojson",
+      "-I0",
+      "--",
+      "1.0 * 2"
+    ],
+    "input": "",
+    "stdout": "2.0\n"
+  },
+  {
+    "name": "1.0 * 2 yaml",
+    "args": [
+      "-n",
+      "-oyaml",
+      "-I0",
+      "--",
+      "1.0 * 2"
+    ],
+    "input": "",
+    "stdout": "2\n"
+  },
+  {
+    "name": "-0.0 + -0.0 json",
+    "args": [
+      "-n",
+      "-ojson",
+      "-I0",
+      "--",
+      "-0.0 + -0.0"
+    ],
+    "input": "",
+    "stdout": "-0.0\n"
+  },
+  {
+    "name": "-0.0 + -0.0 yaml",
+    "args": [
+      "-n",
+      "-oyaml",
+      "-I0",
+      "--",
+      "-0.0 + -0.0"
+    ],
+    "input": "",
+    "stdout": "-0\n"
+  },
+  {
+    "name": "-0.0 * 1 json",
+    "args": [
+      "-n",
+      "-ojson",
+      "-I0",
+      "--",
+      "-0.0 * 1"
+    ],
+    "input": "",
+    "stdout": "-0.0\n"
+  },
+  {
+    "name": "-0.0 * 1 yaml",
+    "args": [
+      "-n",
+      "-oyaml",
+      "-I0",
+      "--",
+      "-0.0 * 1"
+    ],
+    "input": "",
+    "stdout": "-0\n"
+  },
+  {
+    "name": "1.20 + 0 json",
+    "args": [
+      "-n",
+      "-ojson",
+      "-I0",
+      "--",
+      "1.20 + 0"
+    ],
+    "input": "",
+    "stdout": "1.2\n"
+  },
+  {
+    "name": "1.20 + 0 yaml",
+    "args": [
+      "-n",
+      "-oyaml",
+      "-I0",
+      "--",
+      "1.20 + 0"
+    ],
+    "input": "",
+    "stdout": "1.2\n"
+  },
+  {
+    "name": "[1.0+1, 1/1, 1.0 - 1, -0.0*1] json",
+    "args": [
+      "-n",
+      "-ojson",
+      "-I0",
+      "--",
+      "[1.0+1, 1/1, 1.0 - 1, -0.0*1]"
+    ],
+    "input": "",
+    "stdout": "[2.0,1.0,0.0,-0.0]\n"
+  },
+  {
+    "name": "[1.0+1, 1/1, 1.0 - 1, -0.0*1] yaml",
+    "args": [
+      "-n",
+      "-oyaml",
+      "-I0",
+      "--",
+      "[1.0+1, 1/1, 1.0 - 1, -0.0*1]"
+    ],
+    "input": "",
+    "stdout": "- 2\n- 1\n- 0\n- -0\n"
+  },
+  {
+    "name": "{\"float\": 1.0+1, \"integer\": 1+1} json",
+    "args": [
+      "-n",
+      "-ojson",
+      "-I0",
+      "--",
+      "{\"float\": 1.0+1, \"integer\": 1+1}"
+    ],
+    "input": "",
+    "stdout": "{\"float\":2.0,\"integer\":2}\n"
+  },
+  {
+    "name": "{\"float\": 1.0+1, \"integer\": 1+1} yaml",
+    "args": [
+      "-n",
+      "-oyaml",
+      "-I0",
+      "--",
+      "{\"float\": 1.0+1, \"integer\": 1+1}"
+    ],
+    "input": "",
+    "stdout": "float: 2\ninteger: 2\n"
+  },
+  {
+    "name": "(1.0 + 1) + 1 json",
+    "args": [
+      "-n",
+      "-ojson",
+      "-I0",
+      "--",
+      "(1.0 + 1) + 1"
+    ],
+    "input": "",
+    "stdout": "3.0\n"
+  },
+  {
+    "name": "(1.0 + 1) + 1 yaml",
+    "args": [
+      "-n",
+      "-oyaml",
+      "-I0",
+      "--",
+      "(1.0 + 1) + 1"
+    ],
+    "input": "",
+    "stdout": "3\n"
+  },
+  {
+    "name": "(1 / 1) * 2 json",
+    "args": [
+      "-n",
+      "-ojson",
+      "-I0",
+      "--",
+      "(1 / 1) * 2"
+    ],
+    "input": "",
+    "stdout": "2.0\n"
+  },
+  {
+    "name": "(1 / 1) * 2 yaml",
+    "args": [
+      "-n",
+      "-oyaml",
+      "-I0",
+      "--",
+      "(1 / 1) * 2"
+    ],
+    "input": "",
+    "stdout": "2\n"
+  },
+  {
+    "name": "[1.20, 1e+03, -0.0] json",
+    "args": [
+      "-n",
+      "-ojson",
+      "-I0",
+      "--",
+      "[1.20, 1e+03, -0.0]"
+    ],
+    "input": "",
+    "stdout": "[1.20,1e+03,-0.0]\n"
+  },
+  {
+    "name": "[1.20, 1e+03, -0.0] yaml",
+    "args": [
+      "-n",
+      "-oyaml",
+      "-I0",
+      "--",
+      "[1.20, 1e+03, -0.0]"
+    ],
+    "input": "",
+    "stdout": "- 1.20\n- 1e+03\n- -0.0\n"
+  },
+  {
+    "name": "1.0 type json",
+    "args": [
+      "-n",
+      "-ojson",
+      "-I0",
+      "--",
+      "(1.0) | type"
+    ],
+    "input": "",
+    "stdout": "\"!!float\"\n"
+  },
+  {
+    "name": "1e3 type json",
+    "args": [
+      "-n",
+      "-ojson",
+      "-I0",
+      "--",
+      "(1e3) | type"
+    ],
+    "input": "",
+    "stdout": "\"!!float\"\n"
+  },
+  {
+    "name": "1.0+1 type json",
+    "args": [
+      "-n",
+      "-ojson",
+      "-I0",
+      "--",
+      "(1.0+1) | type"
+    ],
+    "input": "",
+    "stdout": "\"!!float\"\n"
+  },
+  {
+    "name": "1/1 type json",
+    "args": [
+      "-n",
+      "-ojson",
+      "-I0",
+      "--",
+      "(1/1) | type"
+    ],
+    "input": "",
+    "stdout": "\"!!float\"\n"
+  },
+  {
+    "name": "1+1 type json",
+    "args": [
+      "-n",
+      "-ojson",
+      "-I0",
+      "--",
+      "(1+1) | type"
+    ],
+    "input": "",
+    "stdout": "\"!!int\"\n"
+  },
+  {
+    "name": "(1.0 - 1) * 2 type json",
+    "args": [
+      "-n",
+      "-ojson",
+      "-I0",
+      "--",
+      "((1.0 - 1) * 2) | type"
+    ],
+    "input": "",
+    "stdout": "\"!!float\"\n"
+  },
+  {
+    "name": "normalize a: 1. json",
+    "args": [
+      "-ojson",
+      "-I0",
+      "--",
+      "."
+    ],
+    "input": "a: 1.\n",
+    "stdout": "{\"a\":1.0}\n"
+  },
+  {
+    "name": "normalize !!float 1 json",
+    "args": [
+      "-ojson",
+      "-I0",
+      "--",
+      "."
+    ],
+    "input": "!!float 1\n",
+    "stdout": "1.0\n"
+  },
+  {
+    "name": "normalize !!float +1 json",
+    "args": [
+      "-ojson",
+      "-I0",
+      "--",
+      "."
+    ],
+    "input": "!!float +1\n",
+    "stdout": "1.0\n"
+  },
+  {
+    "name": "normalize !!float 01 json",
+    "args": [
+      "-ojson",
+      "-I0",
+      "--",
+      "."
+    ],
+    "input": "!!float 01\n",
+    "stdout": "1.0\n"
+  },
+  {
+    "name": "normalize !!float +1. json",
+    "args": [
+      "-ojson",
+      "-I0",
+      "--",
+      "."
+    ],
+    "input": "!!float +1.\n",
+    "stdout": "1.0\n"
+  },
+  {
+    "name": "normalize !!float -0 json",
+    "args": [
+      "-ojson",
+      "-I0",
+      "--",
+      "."
+    ],
+    "input": "!!float -0\n",
+    "stdout": "-0.0\n"
+  },
+  {
+    "name": "normalize !!float \"-0\" json",
+    "args": [
+      "-ojson",
+      "-I0",
+      "--",
+      "."
+    ],
+    "input": "!!float \"-0\"\n",
+    "stdout": "-0.0\n"
+  },
+  {
+    "name": "normalize a: [1.0, 2.0] json",
+    "args": [
+      "-ojson",
+      "-I0",
+      "--",
+      "."
+    ],
+    "input": "a: [1.0, 2.0]\n",
+    "stdout": "{\"a\":[1.0,2.0]}\n"
+  },
+  {
+    "name": "input float arithmetic json",
+    "args": [
+      "-ojson",
+      "-I0",
+      "--",
+      ".a += 1"
+    ],
+    "input": "a: 1.0\n",
+    "stdout": "{\"a\":2.0}\n"
+  },
+  {
+    "name": "input float arithmetic yaml",
+    "args": [
+      "-oyaml",
+      "-I0",
+      "--",
+      ".a += 1"
+    ],
+    "input": "a: 1.0\n",
+    "stdout": "a: 2\n"
+  },
+  {
+    "name": "input integer division json",
+    "args": [
+      "-ojson",
+      "-I0",
+      "--",
+      ".a |= . / 1"
+    ],
+    "input": "a: 1\n",
+    "stdout": "{\"a\":1.0}\n"
+  },
+  {
+    "name": "input integer division yaml",
+    "args": [
+      "-oyaml",
+      "-I0",
+      "--",
+      ".a |= . / 1"
+    ],
+    "input": "a: 1\n",
+    "stdout": "a: 1\n"
+  },
+  {
+    "name": "nested assignment json",
+    "args": [
+      "-ojson",
+      "-I0",
+      "--",
+      ".a = 1.0 + 1"
+    ],
+    "input": "a: 0\n",
+    "stdout": "{\"a\":2.0}\n"
+  },
+  {
+    "name": "nested assignment yaml",
+    "args": [
+      "-oyaml",
+      "-I0",
+      "--",
+      ".a = 1.0 + 1"
+    ],
+    "input": "a: 0\n",
+    "stdout": "a: 2\n"
+  },
+  {
+    "name": "float tag !!float 1 yaml",
+    "args": [
+      "-oyaml",
+      "-I0",
+      "--",
+      "."
+    ],
+    "input": "!!float 1\n",
+    "stdout": "1\n"
+  },
+  {
+    "name": "float tag !!float -0 yaml",
+    "args": [
+      "-oyaml",
+      "-I0",
+      "--",
+      "."
+    ],
+    "input": "!!float -0\n",
+    "stdout": "-0\n"
+  },
+  {
+    "name": "float tag !!float \"-0\" yaml",
+    "args": [
+      "-oyaml",
+      "-I0",
+      "--",
+      "."
+    ],
+    "input": "!!float \"-0\"\n",
+    "stdout": "-0\n"
+  },
+  {
+    "name": "raw 1.0+1",
+    "args": [
+      "-n",
+      "-r",
+      "-ojson",
+      "-I0",
+      "--",
+      "1.0+1"
+    ],
+    "input": "",
+    "stdout": "2\n"
+  },
+  {
+    "name": "raw -0.0 * 1",
+    "args": [
+      "-n",
+      "-r",
+      "-ojson",
+      "-I0",
+      "--",
+      "-0.0 * 1"
+    ],
+    "input": "",
+    "stdout": "-0\n"
+  },
+  {
+    "name": "raw 1.0",
+    "args": [
+      "-n",
+      "-r",
+      "-ojson",
+      "-I0",
+      "--",
+      "1.0"
+    ],
+    "input": "",
+    "stdout": "1.0\n"
+  },
+  {
+    "name": "raw 1 / 1",
+    "args": [
+      "-n",
+      "-r",
+      "-ojson",
+      "-I0",
+      "--",
+      "1 / 1"
+    ],
+    "input": "",
+    "stdout": "1\n"
+  },
+  {
+    "name": "scalar arithmetic .a / .b a: 1\nb: 1",
+    "args": [
+      "-ojson",
+      "--",
+      ".a / .b"
+    ],
+    "input": "a: 1\nb: 1\n",
+    "stdout": "1.0\n"
+  },
+  {
+    "name": "scalar arithmetic .a * .b a: 1.5\nb: 2",
+    "args": [
+      "-ojson",
+      "--",
+      ".a * .b"
+    ],
+    "input": "a: 1.5\nb: 2\n",
+    "stdout": "3.0\n"
+  },
+  {
+    "name": "scalar arithmetic .a * .b {\"a\":1.5,\"b\":2}",
+    "args": [
+      "-ojson",
+      "--",
+      ".a * .b"
+    ],
+    "input": "{\"a\":1.5,\"b\":2}",
+    "stdout": "3.0\n"
+  }
+]

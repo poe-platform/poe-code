@@ -308,6 +308,7 @@ pub(super) fn apply_literal_chain(
     mut value: super::JVal,
     suffix: &str,
     max_value_bytes: usize,
+    yq: bool,
 ) -> Result<super::JVal, super::JqFault> {
     let mut lexer = Lexer::new(suffix);
     loop {
@@ -316,8 +317,12 @@ pub(super) fn apply_literal_chain(
             return Ok(value);
         }
         let operand = lexer.next()?;
-        let number = super::jq_number::literal(operand.text).ok_or("invalid numeric literal")?;
-        value = super::apply_jq_arith(&value, &number, op.text, max_value_bytes)?;
+        let number = if yq { super::yq_sequence::number(operand.text) } else { super::jq_number::literal(operand.text) }.ok_or("invalid numeric literal")?;
+        value = if yq {
+            super::yq_sequence::arithmetic(&value, &number, op.text, max_value_bytes)?
+        } else {
+            super::apply_jq_arith(&value, &number, op.text, max_value_bytes)?
+        };
     }
 }
 

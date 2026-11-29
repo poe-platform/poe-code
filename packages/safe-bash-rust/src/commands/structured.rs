@@ -4888,6 +4888,11 @@ fn format_yq_single_val(
                     "{}\n",
                     if let JVal::Str(s) = v {
                         s.clone()
+                    } else if let Some(text) = style
+                        .and_then(|style| style.null_text.as_ref())
+                        .filter(|_| matches!(v, JVal::Null))
+                    {
+                        text.clone()
                     } else if let Some(float) = style.and_then(|style| style.float.as_ref()) {
                         float.text.clone()
                     } else {
@@ -5532,7 +5537,10 @@ fn cmd_yq(
 
     if null_input {
         docs.push("null".to_string());
-        doc_metas.push(YqDocMeta::default());
+        doc_metas.push(YqDocMeta {
+            node_styles: yq_style::parse(""),
+            ..Default::default()
+        });
     } else if is_stdin_only {
         let eff_in = if front_matter.is_some() {
             let (fm_yaml, fm_body) = split_yq_front_matter(stdin);
@@ -5772,6 +5780,11 @@ fn cmd_yq(
                     "{}\n",
                     if let JVal::Str(s) = v {
                         s.clone()
+                    } else if let Some(text) = style_at(index)
+                        .and_then(|style| style.null_text.as_ref())
+                        .filter(|_| matches!(v, JVal::Null))
+                    {
+                        text.clone()
                     } else if let Some(float) = style_at(index).and_then(|style| style.float.as_ref()) {
                         float.text.clone()
                     } else {
@@ -6574,7 +6587,10 @@ fn jval_to_yaml(
     }
     let pad = " ".repeat(indent);
     let yaml = match val {
-        JVal::Null => "null\n".to_string(),
+        JVal::Null => format!(
+            "{}\n",
+            style.and_then(|style| style.null_text.as_deref()).unwrap_or("null")
+        ),
         JVal::Bool(b) => format!("{b}\n"),
         JVal::Number(_, _) => {
             if let Some((style, float)) =
@@ -6670,7 +6686,11 @@ fn jval_to_yaml(
                     references, &item_path, item_style, false,
                 );
                 // The dash occupies two columns; continuation keys keep that alignment.
-                out.push_str(&format!("{pad}- {}", child.trim_start_matches(' ')));
+                if child == "\n" {
+                    out.push_str(&format!("{pad}-\n"));
+                } else {
+                    out.push_str(&format!("{pad}- {}", child.trim_start_matches(' ')));
+                }
             }
             out
         }
@@ -6701,6 +6721,8 @@ fn jval_to_yaml(
                     })
                 {
                     out.push_str(&format!("{pad}{k_fmt}:\n{child}"));
+                } else if child == "\n" {
+                    out.push_str(&format!("{pad}{k_fmt}:\n"));
                 } else {
                     out.push_str(&format!("{pad}{k_fmt}: {child}"));
                 }

@@ -22,11 +22,61 @@ pub(super) struct Style {
     pub anchor: Option<String>,
     pub flow: Cell<bool>,
     pub float: Option<FloatStyle>,
+    pub null_text: Option<String>,
     pub children: BTreeMap<String, Rc<Style>>,
     pub bytes: usize,
 }
 
 impl Style {
+    // Null spellings describe the replacement node, even when its value equals
+    // the old value. Keep the target's other presentation settings.
+    pub fn assigned_nulls(
+        target: Option<&Self>,
+        source: Option<&Self>,
+        value: &JVal,
+    ) -> Option<Rc<Self>> {
+        let mut children = target.map_or_else(BTreeMap::new, |style| style.children.clone());
+        let mut assign = |key: String, value: &JVal| {
+            let child = Self::assigned_nulls(
+                children.get(&key).map(Rc::as_ref),
+                source
+                    .and_then(|style| style.children.get(&key))
+                    .map(Rc::as_ref),
+                value,
+            );
+            if let Some(child) = child {
+                children.insert(key, child);
+            } else {
+                children.remove(&key);
+            }
+        };
+        match value {
+            JVal::Array(items) => {
+                for (index, value) in items.iter().enumerate() {
+                    assign(index.to_string(), value);
+                }
+            }
+            JVal::Object(items) => {
+                for (key, value) in items {
+                    assign(key.clone(), value);
+                }
+            }
+            _ => {}
+        }
+        Self::new(
+            target.and_then(|style| style.quote.get()),
+            target.and_then(|style| style.key_quote.get()),
+            target.and_then(|style| style.alias.clone()),
+            target.and_then(|style| style.anchor.clone()),
+            target.is_some_and(|style| style.flow.get()),
+            children,
+            target.and_then(|style| style.float.clone()),
+            source
+                .and_then(|style| style.null_text.clone())
+                .filter(|_| matches!(value, JVal::Null)),
+        )
+    }
+
     pub fn new(
         quote: Option<Quote>,
         key_quote: Option<Quote>,
@@ -35,6 +85,7 @@ impl Style {
         flow: bool,
         children: BTreeMap<String, Rc<Style>>,
         float: Option<FloatStyle>,
+        null_text: Option<String>,
     ) -> Option<Rc<Self>> {
         if quote.is_none()
             && key_quote.is_none()
@@ -43,6 +94,7 @@ impl Style {
             && !flow
             && children.is_empty()
             && float.is_none()
+            && null_text.is_none()
         {
             return None;
         }
@@ -58,6 +110,7 @@ impl Style {
             },
         );
         let bytes = bytes.saturating_add(float.as_ref().map_or(0, |float| float.text.len()));
+        let bytes = bytes.saturating_add(null_text.as_ref().map_or(0, String::len));
         Some(Rc::new(Self {
             quote: Cell::new(quote),
             key_quote: Cell::new(key_quote),
@@ -65,6 +118,7 @@ impl Style {
             anchor,
             flow: Cell::new(flow),
             float,
+            null_text,
             children,
             bytes,
         }))
@@ -82,6 +136,7 @@ impl Style {
                 .filter_map(|(key, child)| child.exploded().map(|child| (key.clone(), child)))
                 .collect(),
             self.float.clone(),
+            self.null_text.clone(),
         )
     }
 
@@ -167,6 +222,11 @@ impl Style {
             self.flow.get(),
             children,
             float,
+            if matches!(after, JVal::Null) {
+                self.null_text.clone()
+            } else {
+                None
+            },
         )
     }
 }
@@ -220,6 +280,7 @@ pub(super) fn parse(source: &str) -> Option<Rc<Style>> {
                                 .as_ref()
                                 .map_or_else(BTreeMap::new, |v| v.children.clone()),
                             value.as_ref().and_then(|v| v.float.clone()),
+                            value.as_ref().and_then(|v| v.null_text.clone()),
                         )
                     } else {
                         value
@@ -247,6 +308,7 @@ pub(super) fn parse(source: &str) -> Option<Rc<Style>> {
                     target.is_some_and(|style| style.flow.get()),
                     target.map_or_else(BTreeMap::new, |style| style.children.clone()),
                     target.and_then(|style| style.float.clone()),
+                    target.and_then(|style| style.null_text.clone()),
                 );
             }
             Kind::Scalar => {}
@@ -263,6 +325,16 @@ pub(super) fn parse(source: &str) -> Option<Rc<Style>> {
                 tagged: Cell::new(true),
                 text: String::from_utf16_lossy(&node.text),
             });
+        let text = String::from_utf16_lossy(&node.text);
+        let null_text = (node.kind == Kind::Scalar
+            && !node.quoted
+            && matches!(text.as_str(), "" | "~" | "null" | "Null" | "NULL")
+            && node.tag.as_ref().is_none_or(|tag| {
+                tag.iter()
+                    .copied()
+                    .eq("tag:yaml.org,2002:null".encode_utf16())
+            }))
+        .then_some(text);
         let style = Style::new(
             quoted(id),
             None,
@@ -271,6 +343,7 @@ pub(super) fn parse(source: &str) -> Option<Rc<Style>> {
             node.flow,
             children,
             float,
+            null_text,
         );
         if let Some(name) = anchor
             && let Some((owner, stored)) = anchors.get_mut(&name)

@@ -43,6 +43,128 @@ struct Candidate {
 }
 
 impl Candidate {
+    fn at_path(&self, path: &[JVal]) -> Result<Self, JqFault> {
+        let mut selected = self.clone();
+        for key in path {
+            selected = if let Some((start, end)) = super::extract_jq_slice_seg(key) {
+                selected.sliced(
+                    &JVal::Number(start as f64, None),
+                    &JVal::Number(end as f64, None),
+                )?
+            } else {
+                selected.indexed(key)?
+            };
+        }
+        Ok(selected)
+    }
+
+    fn assign(&self, path: &[JVal], replacement: &Self) -> Result<Self, JqFault> {
+        if path.len() > 256 {
+            return Err(JqFault::Limit("maxDepth"));
+        }
+        let Some((key, tail)) = path.split_first() else {
+            let style = self
+                .style
+                .as_ref()
+                .and_then(|style| style.updated(&self.value, &replacement.value));
+            return Ok(Self {
+                value: replacement.value.clone(),
+                scalar_text: replacement.scalar_text.clone(),
+                style: super::yq_style::Style::assigned_nulls(
+                    style.as_deref(),
+                    replacement.style.as_deref(),
+                    &replacement.value,
+                ),
+                ..self.clone()
+            });
+        };
+        let selected = self.at_path(std::slice::from_ref(key))?;
+        let assigned = selected.assign(tail, replacement)?;
+        let mut value = (*self.value).clone();
+        super::set_jq_jval_path(
+            &mut value,
+            std::slice::from_ref(key),
+            (*assigned.value).clone(),
+        )?;
+        let mut children = self
+            .style
+            .as_ref()
+            .map_or_else(BTreeMap::new, |style| style.children.clone());
+        if let Some((start, end)) = super::extract_jq_slice_seg(key) {
+            let old_len = if let JVal::Array(items) = &*self.value {
+                items.len()
+            } else {
+                0
+            };
+            let start = start.min(old_len);
+            let end = end.clamp(start, old_len);
+            let JVal::Array(items) = &*assigned.value else {
+                unreachable!()
+            };
+            children = children
+                .into_iter()
+                .filter_map(|(key, style)| {
+                    let index = key.parse::<usize>().ok()?;
+                    if index < start {
+                        Some((key, style))
+                    } else if index >= end {
+                        Some(((index - end + start + items.len()).to_string(), style))
+                    } else {
+                        None
+                    }
+                })
+                .collect();
+            if let Some(style) = &assigned.style {
+                for (key, child) in &style.children {
+                    if let Ok(index) = key.parse::<usize>() {
+                        children.insert((start + index).to_string(), child.clone());
+                    }
+                }
+            }
+        } else {
+            let key = match key {
+                JVal::Str(key) => key.clone(),
+                JVal::Number(n, _) => {
+                    let len = if let JVal::Array(items) = &*self.value {
+                        items.len()
+                    } else {
+                        0
+                    };
+                    (if *n < 0.0 {
+                        n.trunc() + len as f64
+                    } else {
+                        n.trunc()
+                    })
+                    .to_string()
+                }
+                _ => unreachable!(),
+            };
+            if let Some(style) = assigned.style {
+                children.insert(key, style);
+            } else {
+                children.remove(&key);
+            }
+        }
+        let style = self
+            .style
+            .as_ref()
+            .and_then(|style| style.updated(&self.value, &value));
+        Ok(Self {
+            style: super::yq_style::Style::new(
+                style.as_ref().and_then(|style| style.quote.get()),
+                style.as_ref().and_then(|style| style.key_quote.get()),
+                style.as_ref().and_then(|style| style.alias.clone()),
+                style.as_ref().and_then(|style| style.anchor.clone()),
+                style.as_ref().is_some_and(|style| style.flow.get()),
+                children,
+                None,
+                None,
+            ),
+            value: Rc::new(value),
+            ..self.clone()
+        })
+    }
+
     fn selected(&self, value: JVal, key: &str) -> Self {
         Self {
             value: Rc::new(value),
@@ -96,7 +218,16 @@ impl Candidate {
                         .map(|style| (index.to_string(), style.clone()))
                 })
                 .collect();
-            super::yq_style::Style::new(None, None, None, None, style.flow.get(), children, None)
+            super::yq_style::Style::new(
+                None,
+                None,
+                None,
+                None,
+                style.flow.get(),
+                children,
+                None,
+                None,
+            )
         } else {
             self.style.clone()
         };
@@ -612,13 +743,107 @@ fn evaluate(
             let candidate = Candidate {
                 value: Rc::new(JVal::Array(items)),
                 scalar_text: None,
-                style: super::yq_style::Style::new(None, None, None, None, false, styles, None),
+                style: super::yq_style::Style::new(
+                    None, None, None, None, false, styles, None, None,
+                ),
                 root: false,
                 origin: if together { 0 } else { group[0].origin },
                 ..group[0].clone()
             };
             if emit(candidate)?.is_break() {
                 return Ok(ControlFlow::Break(()));
+            }
+        }
+        return Ok(ControlFlow::Continue(()));
+    }
+    if let Some(jq_parser::Binary::Pair(left, op, right)) = jq_parser::binary(expression, true)
+        && matches!(op, "=" | "|=" | "+=" | "-=" | "*=" | "%=")
+    {
+        for input in inputs {
+            let paths = super::resolve_jq_lhs_paths(left, &input.value, vars)?;
+            let mut apply = |rhs: Option<&Candidate>| {
+                let mut updated = input.clone();
+                for path in &paths {
+                    vars.remaining_loop_iterations.set(
+                        vars.remaining_loop_iterations
+                            .get()
+                            .checked_sub(1)
+                            .ok_or(JqFault::Limit("maxSteps"))?,
+                    );
+                    let old = updated.at_path(path)?;
+                    let replacement = if op == "|=" {
+                        let mut first = None;
+                        let _ = evaluate(
+                            right,
+                            std::slice::from_ref(&old),
+                            vars,
+                            bindings,
+                            &mut |candidate| {
+                                first = Some(candidate);
+                                Ok(ControlFlow::Break(()))
+                            },
+                        )?;
+                        first.unwrap_or_else(|| old.clone())
+                    } else if let Some(rhs) = rhs {
+                        if op == "=" {
+                            rhs.clone()
+                        } else {
+                            let value =
+                                arithmetic(&old.value, &rhs.value, &op[..1], vars.max_value_bytes)?;
+                            let style = if op == "+=" && matches!(&*old.value, JVal::Null) {
+                                rhs.style.clone()
+                            } else {
+                                old.style
+                                    .as_ref()
+                                    .and_then(|style| style.updated(&old.value, &value))
+                            };
+                            Candidate {
+                                value: Rc::new(value),
+                                style,
+                                scalar_text: None,
+                                ..old.clone()
+                            }
+                        }
+                    } else {
+                        old
+                    };
+                    updated = updated.assign(path, &replacement)?;
+                    let mut remaining = vars.max_value_bytes;
+                    charge(&updated.value, &mut remaining)?;
+                    if updated
+                        .style
+                        .as_ref()
+                        .is_some_and(|style| style.bytes > remaining)
+                    {
+                        return Err(JqFault::Limit("maxMemoryBytes"));
+                    }
+                }
+                updated.root = input.root && super::yq_references::keeps_root(expression);
+                emit(updated)
+            };
+            if op == "|=" {
+                if apply(None)?.is_break() {
+                    return Ok(ControlFlow::Break(()));
+                }
+            } else {
+                let mut matched = false;
+                if evaluate(
+                    right,
+                    std::slice::from_ref(input),
+                    vars,
+                    bindings,
+                    &mut |rhs| {
+                        matched = true;
+                        apply(Some(&rhs))
+                    },
+                )?
+                .is_break()
+                {
+                    return Ok(ControlFlow::Break(()));
+                }
+                if !matched && apply(None)?.is_break() {
+                    return Ok(ControlFlow::Break(()));
+                }
             }
         }
         return Ok(ControlFlow::Continue(()));
@@ -807,6 +1032,8 @@ fn evaluate(
                     };
                     let style = if matches!(op, "==" | "!=" | "<" | "<=" | ">" | ">=") {
                         None
+                    } else if op == "+" && matches!(l, JVal::Null) {
+                        second.style.clone()
                     } else {
                         first
                             .style

@@ -14642,7 +14642,7 @@ async function quantizeStoredMagickImage(image: StoredRgbaImage, count: number, 
     const { magickColorspace: ignoredSpace, ...gray } = output;
     return { ...gray, space: "b-w", channels: output.hasAlpha ? 2 : 1 };
 }
-function* evaluatePipelineTokensSteps(tokens: readonly string[], files: Map<string, Uint8Array>, state: MagickState, parentStack?: RgbaImage[], stdinBytes?: Uint8Array, signal?: AbortSignal, analysis = createConvertAnalysis(), registers = new Map<string, RgbaImage[]>(), argumentOffset = 0): Generator<void, RgbaImage[], void> {
+function* evaluatePipelineTokensSteps(tokens: readonly string[], files: Map<string, Uint8Array>, state: MagickState, parentStack?: RgbaImage[], stdinBytes?: Uint8Array, signal?: AbortSignal, analysis = createConvertAnalysis(), registers = new Map<string, RgbaImage[]>(), argumentOffset = 0, syncedPages = new WeakSet<NonNullable<MagickState["page"]>>()): Generator<void, RgbaImage[], void> {
     function* mapMagickImagesSteps(images: readonly RgbaImage[], transform: (image: RgbaImage) => Generator<void, RgbaImage, void>, maskAlpha?: MagickPixelOperation["maskAlpha"], handlesRegion = false): Generator<void, RgbaImage[], void> {
         return yield* mapSteps(images, function* (original) {
             let result = yield* transform(original);
@@ -14692,10 +14692,14 @@ function* evaluatePipelineTokensSteps(tokens: readonly string[], files: Map<stri
                     const loaded = yield* parseInputOperandsSteps(name, files, state, stdinBytes, undefined, state.extract, registers, analysis);
                     if (!loaded) throw new Error(`unable to open image '${name}'`);
                     for (const warning of loaded[0]?.decodeWarnings ?? []) analysis.warnings += `magick: ${warning}\n`;
-                    for (const image of loaded) {
+                    for (let image of loaded) {
+                        if (state.page && syncedPages.has(state.page)) image = { ...image, virtualCanvas: {
+                            ...state.page, width: state.page.width || image.width, height: state.page.height || image.height
+                        } };
                         if (state.scene !== undefined) (image as MagickImage)[magickInput] = { ...(image as MagickImage)[magickInput], outputScene: state.scene };
                         stack.push(image);
                     }
+                    if (state.page) syncedPages.add(state.page);
                 }
             }
             i++;
@@ -14747,7 +14751,7 @@ function* evaluatePipelineTokensSteps(tokens: readonly string[], files: Map<stri
             const endIdx = depth === 0 ? j - 1 : j;
             const subTokens = tokens.slice(i + 1, endIdx);
             const subState: MagickState = state.respectParentheses ? { ...state } : state;
-            const subResult = (yield* evaluatePipelineTokensSteps(subTokens, files, subState, stack, stdinBytes, signal, analysis, registers, argumentOffset + i + 1));
+            const subResult = (yield* evaluatePipelineTokensSteps(subTokens, files, subState, stack, stdinBytes, signal, analysis, registers, argumentOffset + i + 1, syncedPages));
             // Numeric precision remains active outside image-setting scopes.
             if (subState.precision !== undefined) state.precision = subState.precision;
             if (subState.qualityExplicit) for (let index = 0; index < subResult.length; index++) {
@@ -14913,6 +14917,7 @@ function* evaluatePipelineTokensSteps(tokens: readonly string[], files: Map<stri
             const { hasOffset, ...page } = parseMagickPageGeometry(expanded);
             if (t === "-set") state.optionProperties = { ...state.optionProperties, page: expanded };
             state.page = page;
+            if (stack.length) syncedPages.add(page);
             stack = yield* mapMagickImagesSteps(stack, function* (image) {
                 yield;
                 return { ...image, virtualCanvas: !hasOffset && image.virtualCanvas
@@ -17260,8 +17265,8 @@ function* evaluatePipelineTokensSteps(tokens: readonly string[], files: Map<stri
                 if (state.units !== undefined) stack[0] = applyMagickUnits(stack[0]!, state.units);
                 if (state.densityGeometry !== undefined) stack[0] = applyMagickDensity(stack[0]!, state.densityGeometry);
                 if (merge) stack[0] = { ...stack[0]!, virtualCanvas: {
-                    width: first.virtualCanvas?.width || first.width,
-                    height: first.virtualCanvas?.height || first.height,
+                    width: (first.virtualCanvas?.width ?? first.width) || maxW + Math.max(0, originX),
+                    height: (first.virtualCanvas?.height ?? first.height) || maxH + Math.max(0, originY),
                     x: originX, y: originY,
                 } };
                 if (first.orientation !== undefined) stack[0] = { ...stack[0]!, orientation: first.orientation };
@@ -17388,10 +17393,14 @@ function* evaluatePipelineTokensSteps(tokens: readonly string[], files: Map<stri
                     const loaded = (yield* parseInputOperandsSteps(name, files, state, stdinBytes, maxDecodeDim, state.extract, registers, analysis));
                     if (!loaded) throw new Error(`unable to open image '${name}'`);
                     for (const warning of loaded[0]?.decodeWarnings ?? []) analysis.warnings += `magick: ${warning}\n`;
-                    for (const image of loaded) {
+                    for (let image of loaded) {
+                        if (state.page && syncedPages.has(state.page)) image = { ...image, virtualCanvas: {
+                            ...state.page, width: state.page.width || image.width, height: state.page.height || image.height
+                        } };
                         if (state.scene !== undefined) (image as MagickImage)[magickInput] = { ...(image as MagickImage)[magickInput], outputScene: state.scene };
                         stack.push(state.backgroundExplicit ? { ...image, backgroundColor: state.background } : image);
                     }
+                    if (state.page) syncedPages.add(state.page);
                 }
             }
         }
@@ -18124,6 +18133,8 @@ async function tryConvertFilesResult(argv: readonly string[], input: ConvertFile
     let state = createDefaultState();
     let maskChannels = state.channels;
     const tokens = outSpec === "-exit" && !argv.includes("--") ? argv : argv.slice(0, -1), scopes: { state: MagickState; end: number }[] = [];
+    // A page setting is applied once to the current list; later reads fill omitted dimensions.
+    const syncedPages = new WeakSet<NonNullable<MagickState["page"]>>();
     type StackStep = (stack: StoredImageStack, backend: CompareFileSession, parents: StoredImageStack[]) => Promise<StoredImageStack>;
     type Step = (((image: StoredRgbaImage | undefined, backend: CompareFileSession) => Promise<StoredRgbaImage | undefined>) & Pick<MagickPixelOperation, "maskAlpha"> & { handlesRegion?: boolean }) | { runStack: StackStep };
     const steps: Step[] = [];
@@ -18720,6 +18731,7 @@ async function tryConvertFilesResult(argv: readonly string[], input: ConvertFile
                 const expanded = await formatRetainedIdentify(raw, image, { ...(image as StoredMagickImage)[magickInput], ...(stack.length ? { sceneCount: stack.length, listIndex: 0 } : {}), optionProperties: settings.optionProperties }, async () => ({ image, storage: backend.storage }), signal, stack.length ? stack : undefined);
                 const { hasOffset, ...geometry } = parseMagickPageGeometry(expanded);
                 Object.assign(page, geometry);
+                if (stack.length) syncedPages.add(page);
                 for (let index = 0; index < stack.length; index++) {
                     const image = (await stack.get(index))!;
                     await stack.set(index, { ...image, virtualCanvas: !hasOffset && image.virtualCanvas
@@ -19714,8 +19726,8 @@ async function tryConvertFilesResult(argv: readonly string[], input: ConvertFile
                     if (settings.units !== undefined) result = applyMagickUnits(result, settings.units);
                     if (settings.densityGeometry !== undefined) result = applyMagickDensity(result, settings.densityGeometry);
                     if (merge) result = { ...result, virtualCanvas: {
-                        width: first.virtualCanvas?.width || first.width,
-                        height: first.virtualCanvas?.height || first.height,
+                        width: (first.virtualCanvas?.width ?? first.width) || width + Math.max(0, originX),
+                        height: (first.virtualCanvas?.height ?? first.height) || height + Math.max(0, originY),
                         x: originX, y: originY,
                     } };
                     if (first.orientation !== undefined) result = { ...result, orientation: first.orientation };
@@ -21581,11 +21593,15 @@ async function tryConvertFilesResult(argv: readonly string[], input: ConvertFile
                     for (const filename of await mogrifyFileTargets(baseToken, input.filesystem, input.cwd, signal)) {
                         const name = filename + inputName.slice(baseToken.length);
                         const loaded = await parseStoredCompareInput(name, captured, backend, signal, { analysis, registers, ...(captured.extract === undefined ? {} : { extract: captured.extract }), visit: async image => {
+                            if (captured.page && syncedPages.has(captured.page)) image = { ...image, virtualCanvas: {
+                                ...captured.page, width: captured.page.width || image.width, height: captured.page.height || image.height
+                            } };
                             if (captured.scene !== undefined) image = { ...image, [magickInput]: { ...image[magickInput], outputScene: captured.scene } };
                             for (const warning of image.decodeWarnings ?? []) analysis.warnings += `magick: ${warning}\n`;
                             await stack.push(captured.backgroundExplicit ? { ...image, backgroundColor: captured.background } : image);
                         }, ...(maxDecodeDimension === undefined ? {} : { maxDecodeDimension }) });
                         if (!loaded) throw new Error(`unable to open image '${name}'`);
+                        if (captured.page) syncedPages.add(captured.page);
                     }
                 }
                 return stack;
@@ -23716,7 +23732,8 @@ function* coalesceImagesSteps(stack: RgbaImage[], dispose: boolean, signal?: Abo
     if (!stack.length) return stack;
     let first = stack[0]!;
     if (dispose && !first.hasAlpha) first = { ...yield* prepareInactiveAlphaOutput(first), hasAlpha: true, inactiveAlpha: false, alphaBlend: true, alphaSeparate: false };
-    const width = first.virtualCanvas?.width || first.width, height = first.virtualCanvas?.height || first.height;
+    const width = first.virtualCanvas?.width || first.width + (dispose ? 0 : Math.max(0, first.virtualCanvas?.x ?? 0));
+    const height = first.virtualCanvas?.height || first.height + (dispose ? 0 : Math.max(0, first.virtualCanvas?.y ?? 0));
     const mask = (first as MagickImage)[magickInput]?.channelMask;
     const channels = mask ? [mask.r, mask.g, mask.b, mask.a, mask.k === true] : undefined;
     const background = { ...(first.backgroundColor ?? { r: 255, g: 255, b: 255 }), a: dispose || first.hasAlpha || first.inactiveAlpha ? 0 : 255 };
@@ -23768,7 +23785,8 @@ async function coalesceStoredImages(stack: StoredImageStack, dispose: boolean, b
     if (!stack.length) return stack;
     let first: StoredRgbaImage = (await stack.get(0))!;
     if (dispose && !first.hasAlpha) first = { ...await transformStoredMagickPixels(first, backend, { end: 0, highDepth: true, evaluate: true, apply: prepareInactiveAlphaOutput }, signal), hasAlpha: true, inactiveAlpha: false, alphaBlend: true, alphaSeparate: false };
-    const width = first.virtualCanvas?.width || first.width, height = first.virtualCanvas?.height || first.height;
+    const width = first.virtualCanvas?.width || first.width + (dispose ? 0 : Math.max(0, first.virtualCanvas?.x ?? 0));
+    const height = first.virtualCanvas?.height || first.height + (dispose ? 0 : Math.max(0, first.virtualCanvas?.y ?? 0));
     const mask = (first as StoredMagickImage)[magickInput]?.channelMask;
     const channels = mask ? [mask.r, mask.g, mask.b, mask.a, mask.k === true] : undefined;
     const background = { ...(first.backgroundColor ?? { r: 255, g: 255, b: 255 }), a: dispose || first.hasAlpha || first.inactiveAlpha ? 0 : 255 };
@@ -24997,7 +25015,8 @@ function* runMontageCliSteps(argv: readonly string[], files: Map<string, Uint8Ar
                     if (layer.data.buffer !== canvas.data.buffer) detachRgbaBuffer(layer.data);
                 }
                 if (transform.method === "merge") canvas = { ...canvas, virtualCanvas: {
-                    width: first.virtualCanvas?.width || first.width, height: first.virtualCanvas?.height || first.height, x: bounds.x, y: bounds.y
+                    width: (first.virtualCanvas?.width ?? first.width) || bounds.width + Math.max(0, bounds.x),
+                    height: (first.virtualCanvas?.height ?? first.height) || bounds.height + Math.max(0, bounds.y), x: bounds.x, y: bounds.y
                 } };
                 return yield* transformTiles(canvas, operations, offset + 1);
             }
@@ -25496,7 +25515,8 @@ async function runMontageFiles(argv: readonly string[], input: ConvertFileInput,
                     for (const layer of layers) canvas = await compositeStoredMagick(canvas, layer, backend, signal,
                         (layer.virtualCanvas?.x ?? 0) - bounds.x, (layer.virtualCanvas?.y ?? 0) - bounds.y, transform.state.composeRaw);
                     if (transform.method === "merge") canvas = { ...canvas, virtualCanvas: {
-                        width: first.virtualCanvas?.width || first.width, height: first.virtualCanvas?.height || first.height, x: bounds.x, y: bounds.y
+                        width: (first.virtualCanvas?.width ?? first.width) || bounds.width + Math.max(0, bounds.x),
+                        height: (first.virtualCanvas?.height ?? first.height) || bounds.height + Math.max(0, bounds.y), x: bounds.x, y: bounds.y
                     } };
                     yield* transformTiles(canvas, operations, offset + 1);
                     return;

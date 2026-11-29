@@ -43,7 +43,7 @@ for (const mode of ["command", "buffered", "retained", "sync"] as const)
 for (const prefix of ["xc", "canvas"])
 it.each([
     ["gray", "7e7e7eff"],
-    ["grey", "7e7e7eff"],
+    ["grey", "bebebeff"],
     ["gray40", "666666ff"],
     ["#7e7e7e", "7e7e7eff7e7e7eff7e7e7eff"],
 ])(`${mode}: ${prefix}:%s separates its native color planes`, async (color, expected) => {

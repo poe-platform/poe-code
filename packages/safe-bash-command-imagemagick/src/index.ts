@@ -225,7 +225,7 @@ const X11_NAMED_COLORS: Record<string, [number, number, number, number]> = {
   gold: [255, 215, 0, 255],
   goldenrod: [218, 165, 32, 255],
   gray: [126, 126, 126, 255],
-  grey: [126, 126, 126, 255],
+  grey: [190, 190, 190, 255],
   green: [0, 128, 0, 255],
   greenyellow: [173, 255, 47, 255],
   honeydew: [240, 255, 240, 255],

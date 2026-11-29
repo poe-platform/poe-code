@@ -2433,7 +2433,7 @@ async function formatRetainedIdentify(format:string,metadata:ImageMetadata,conte
  return drainIdentifySteps(formatMagickPropertyStringSteps(format,metadata,()=>{throw new UnsupportedStoredResource("Pixel formatting requires decoded input");},context,resolve),signal);
 }
 
-function* formatTxtEnumerationSteps(img: RgbaImage, depth = img.bitsPerSample ?? (img.depth === "ushort" ? 16 : 8)): Generator<void, string, void> {
+function* formatTxtEnumerationSteps(img: RgbaImage, depth = Math.max(8, img.bitsPerSample ?? (img.depth === "ushort" ? 16 : 8))): Generator<void, string, void> {
     const metaSamples = (img.metaChannels ?? []).map(plane => plane.data16 ?? plane.data);
     if (img.space === "cmyk") {
         const maximum = (depth ?? img.bitsPerSample ?? (img.depth === "ushort" ? 16 : 8)) <= 8 ? 255 : 65535;

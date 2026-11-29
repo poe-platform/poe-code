@@ -237,7 +237,7 @@ export async function* storedSparseColor(image: StoredRgbaImage & HueMetadata, s
         yield* sparseColorPoints(image, data, start / 4, precision, hues ? new Float64Array(hues.slice().buffer) : undefined, evaluated ? new Float64Array(evaluated.slice().buffer) : undefined);
     }
 }
-export async function* storedPixelEnumeration(image: StoredRgbaImage & HueMetadata, storage: PagedStorage, signal: AbortSignal, depth = image.bitsPerSample ?? (image.depth === "ushort" ? 16 : 8)): AsyncGenerator<string> {
+export async function* storedPixelEnumeration(image: StoredRgbaImage & HueMetadata, storage: PagedStorage, signal: AbortSignal, depth = Math.max(8, image.bitsPerSample ?? (image.depth === "ushort" ? 16 : 8))): AsyncGenerator<string> {
     if (image.space === "cmyk") {
         const maximum = (depth ?? image.bitsPerSample ?? (image.depth === "ushort" ? 16 : 8)) <= 8 ? 255 : 65535;
         yield `# ImageMagick pixel enumeration: ${image.width},${image.height},${image.storedMetaChannels?.length ?? 0},${maximum},cmyk${image.hasAlpha ? "a" : ""}\n`;

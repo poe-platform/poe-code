@@ -371,21 +371,21 @@ pub(in super::super) fn edit_axis(
             continue;
         }
         let data = client(shape).ok_or("Missing legacy button data")?;
-        let mut values = anchor(data)?;
+        let original = anchor(data)?;
+        let mut values = original;
         let (moving, sizing) = (flag(data, "MoveWithCells"), flag(data, "SizeWithCells"));
         let from = (values[i] as usize, values[i + 1] * 9525);
         let to = (values[i + 4] as usize, values[i + 5] * 9525);
         let start = physical(old_axes, default, from, work)?;
         let end = physical(old_axes, default, to, work)?;
         let move_point = |(index, offset): (usize, i64)| -> Result<_, String> {
-            let index = match edit.point(index) {
-                Some(index) => index,
+            match edit.point(index) {
+                Some(index) => Ok((index, offset)),
                 None if edit.delta > 0 => {
-                    return Err("Insertion would push a button outside the worksheet".into());
+                    Err("Insertion would push a button outside the worksheet".into())
                 }
-                None => edit.start.min(edit.maximum() - 1),
-            };
-            Ok((index, offset))
+                None => Ok((edit.start.min(edit.maximum() - 1), 0)),
+            }
         };
         let next_from = if moving {
             move_point(from)?
@@ -402,7 +402,9 @@ pub(in super::super) fn edit_axis(
         values[i + 1] = (next_from.1 + 4762) / 9525;
         values[i + 4] = next_to.0 as i64;
         values[i + 5] = (next_to.1 + 4762) / 9525;
-        set_anchor(shape, values);
+        if values != original {
+            set_anchor(shape, values);
+        }
         let next_start = physical(new_axes, default, next_from, work)?;
         let next_end = physical(new_axes, default, next_to, work)?;
         set_style(

@@ -266,3 +266,30 @@ fn generated_notes_keep_their_namespaces_with_alternate_button_prefixes() {
     let reopened = Spreadsheet::import_xlsx(&output, LIMIT).unwrap();
     assert_eq!(reopened.sheets[0].comments.len(), 1);
 }
+
+#[test]
+fn distant_axis_edits_keep_authored_button_xml_unchanged() {
+    let mut book = Spreadsheet::import_xlsx(BUTTON, LIMIT).unwrap();
+    let original = book.sheets[0].legacy_buttons.clone();
+    book.edit_axis(0, false, 100, 1, LIMIT).unwrap();
+    assert_eq!(book.sheets[0].legacy_buttons, original);
+    assert_eq!(book.export_xlsx(LIMIT).unwrap(), BUTTON);
+}
+
+#[test]
+fn deleting_an_offset_anchor_keeps_button_dimensions_valid() {
+    let bytes = mutate_vml(|s| {
+        s.replace(
+            "<x:Anchor>",
+            "<x:MoveWithCells/><x:SizeWithCells/><x:Anchor>",
+        )
+        .replace("2, 0, 1, 0, 3, 0, 2, 0", "2, 8, 1, 0, 3, 0, 2, 0")
+        .replace("margin-left:96pt", "margin-left:102pt")
+        .replace("width:48pt", "width:42pt")
+    });
+    let mut book = Spreadsheet::import_xlsx(&bytes, LIMIT).unwrap();
+    book.edit_axis(0, true, 2, -1, LIMIT).unwrap();
+    let output = book.export_xlsx(LIMIT).unwrap();
+    assert_eq!(anchors(&output), [[2, 0, 1, 0, 2, 0, 2, 0]]);
+    Spreadsheet::from_json(&book.to_json(), LIMIT).unwrap();
+}

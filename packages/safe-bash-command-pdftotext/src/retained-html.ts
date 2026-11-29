@@ -89,7 +89,7 @@ export async function executeRetainedHtml(context: CommandContext, plan: HtmlPla
     async function* imageMarkup(page: number) {
       if (plan.ignoreImages) return;
       for await (const image of images(page, page)) {
-        if (plan.xmlMode) yield `    <image top="0" left="0" width="${image.width}" height="${image.height}" src="`;
+        if (plan.xmlMode) yield `    <image top="0" left="0" width="${Math.round(image.width * plan.zoom)}" height="${Math.round(image.height * plan.zoom)}" src="`;
         else yield '  <img src="';
         if (plan.dataUrls) {
           yield `data:image/${plan.imageFmt === "jpg" ? "jpeg" : "png"};base64,`;
@@ -100,7 +100,7 @@ export async function executeRetainedHtml(context: CommandContext, plan: HtmlPla
           if (plan.stdoutOutput) for await (const ignored of image.chunks()) void ignored;
           yield escape(image.name);
         }
-        yield plan.xmlMode ? '"/>\n' : `" width="${image.width}" height="${image.height}"/>\n`;
+        yield plan.xmlMode ? '"/>\n' : `" width="${Math.round(image.width * plan.zoom)}" height="${Math.round(image.height * plan.zoom)}"/>\n`;
       }
     }
     async function* indent(level: number) {

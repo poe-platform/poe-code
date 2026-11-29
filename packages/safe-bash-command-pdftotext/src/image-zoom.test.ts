@@ -1,0 +1,43 @@
+import assert from "node:assert/strict";
+import { test } from "node:test";
+import { PdfDocument } from "@poe-code/pdf-ast";
+import { createMemoryFileSystem } from "@poe-code/safe-fs";
+import { createCommandArguments } from "safe-bash-contracts";
+import { createPdftohtmlCommand, runPdftohtmlCli, runPdftohtmlCliSync } from "./index.js";
+
+for (const mode of [[], ["-xml"], ["-s"], ["-c", "-noframes"]]) {
+  for (const zoom of [undefined, 1, 3, 1.25]) {
+    test(`image dimensions follow zoom ${zoom ?? "default"} in ${mode.join(" ") || "HTML"}`, async () => {
+      const doc = PdfDocument.create();
+      doc.addPage([200, 100]).drawImage(doc.embedRgbImage(200, 100, new Uint8Array(200 * 100 * 3)), {
+        x: 0, y: 0, width: 200, height: 100,
+      });
+      const input = doc.save();
+      const args = [...mode, ...(zoom === undefined ? [] : ["-zoom", String(zoom)]), "input.pdf", "report.html"];
+      const dimensions = `width="${Math.round(200 * (zoom ?? 1.5))}" height="${Math.round(100 * (zoom ?? 1.5))}"`;
+      for (const run of [runPdftohtmlCli, runPdftohtmlCliSync]) {
+        const files = new Map([["input.pdf", input]]);
+        const result = await run(args, files);
+        assert.equal(result.exitCode, 0, result.stderr);
+        const markup = new TextDecoder().decode(files.get("report.html"));
+        assert.ok(markup.includes(dimensions), markup);
+      }
+      const fs = createMemoryFileSystem();
+      await fs.writeFile("/input.pdf", input);
+      const argumentValues = createCommandArguments(args);
+      let stderr = "";
+      const decoder = new TextDecoder();
+      const result = await createPdftohtmlCommand().execute({
+        command: "pdftohtml", args: argumentValues.args, argumentValues, cwd: "/", env: { TMPDIR: "/scratch" }, fs,
+        signal: new AbortController().signal,
+        stdin: (async function* () {})(),
+        stdout: { async write() {} },
+        stderr: { async write(bytes) { stderr += decoder.decode(bytes); } },
+      });
+      assert.equal(result.exitCode, 0, stderr);
+      const markup = decoder.decode(await fs.readFile("/report.html"));
+      assert.ok(markup.includes(dimensions), markup);
+      assert.deepEqual(await fs.readdir("/scratch"), []);
+    });
+  }
+}

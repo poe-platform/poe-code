@@ -995,7 +995,7 @@ function* runPdftohtmlCliSteps(argv: readonly string[], files: Map<string, Uint8
                 }
                 const mime = imageFmt === "jpg" ? "image/jpeg" : "image/png";
                 const src = dataUrls ? `data:${mime};base64,${bytesToBase64(imgBytes)}` : escapeHtmlXml(imgFile);
-                imageLines.push(`    <image top="0" left="0" width="${img.width}" height="${img.height}" src="${src}"/>`);
+                imageLines.push(`    <image top="0" left="0" width="${Math.round(img.width * zoom)}" height="${Math.round(img.height * zoom)}" src="${src}"/>`);
             }
             const textLines: string[] = [];
             for (const block of extracted.blocks) {
@@ -1093,7 +1093,7 @@ function* runPdftohtmlCliSteps(argv: readonly string[], files: Map<string, Uint8
                 const src = dataUrls
                     ? `data:${mime};base64,${bytesToBase64(imgBytes)}`
                     : escapeHtmlXml(imgFile);
-                lines.push(`  <img src="${src}" width="${img.width}" height="${img.height}"/>`);
+                lines.push(`  <img src="${src}" width="${Math.round(img.width * zoom)}" height="${Math.round(img.height * zoom)}"/>`);
             }
             for (const block of extracted.blocks) {
                 if (++cooperativeWork % 64 === 0)

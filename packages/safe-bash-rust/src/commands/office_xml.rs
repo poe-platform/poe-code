@@ -2,12 +2,12 @@
 // selection used by the retained production readers.
 use std::collections::BTreeMap;
 const INVALID: &str = "Invalid XML lexical structure.";
-pub(super) struct Attribute<'a> {
+pub(in crate::commands) struct Attribute<'a> {
     pub name: &'a str,
     pub value: &'a str,
     pub double: bool,
 }
-pub(super) enum Token<'a> {
+pub(in crate::commands) enum Token<'a> {
     Start {
         name: &'a str,
         empty: bool,
@@ -52,7 +52,7 @@ pub(super) fn writer_name(name: &str) -> &str {
         .map_or(name, |(_, local)| local)
 }
 
-pub(super) fn tokens(source: &str) -> Result<Vec<Token<'_>>, String> {
+pub(in crate::commands) fn tokens(source: &str) -> Result<Vec<Token<'_>>, String> {
     fn spaces(source: &str, pos: &mut usize) {
         while source
             .as_bytes()

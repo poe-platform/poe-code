@@ -504,6 +504,7 @@ pub(in crate::commands) fn export_xlsx(bytes: &[u8], limit: usize) -> Result<Vec
             imported.remaining,
             None,
             &imported.book.drawings,
+            &BTreeMap::new(),
         )
         .ok_or_else(|| LIMIT.into());
     }

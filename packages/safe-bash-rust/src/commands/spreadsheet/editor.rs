@@ -156,6 +156,7 @@ impl Spreadsheet {
             comments: Vec::new(),
             threaded_comments: None,
             legacy_buttons: None,
+            drawing: None,
             named_sheet_views: None,
             single_xml_cells: None,
             validations: Vec::new(),
@@ -838,6 +839,14 @@ impl Spreadsheet {
         let mut limit = limit;
         self.validate_conditional_formats(&self.options.conditional_formats, &mut limit)?;
         let drawings = self.xlsx_drawings(&mut limit)?;
+        let mut preserved = std::collections::BTreeMap::new();
+        for (index, sheet) in self.sheets.iter().enumerate() {
+            if let Some(drawing) = &sheet.drawing {
+                if drawing.chart_count() > 0 {
+                    preserved.insert(index, drawing.with_chart_values(self, index, &mut limit)?);
+                }
+            }
+        }
         model::write_cells(
             model::Dialect::LibreOffice,
             &self.sheets,
@@ -845,6 +854,7 @@ impl Spreadsheet {
             limit,
             Some(&self.spills),
             &drawings,
+            &preserved,
         )
         .ok_or_else(|| "Workbook exceeds XLSX output limit".into())
     }

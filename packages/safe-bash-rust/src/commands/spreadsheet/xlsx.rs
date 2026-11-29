@@ -383,6 +383,7 @@ pub struct Sheet<S> {
     pub threaded_comments: Option<String>,
     /// Standalone VML buttons; notes remain in the editable comments collection.
     pub legacy_buttons: Option<String>,
+    pub drawing: Option<Arc<super::Drawing>>,
     /// Authored named-view definitions, including their independent filter selections.
     pub named_sheet_views: Option<String>,
     /// XML export bindings belonging to this worksheet.
@@ -439,6 +440,7 @@ pub(in crate::commands) fn write_cells(
     limit: usize,
     spills: Option<&super::formulas::SpillCache>,
     drawings: &BTreeMap<usize, super::WorksheetDrawing>,
+    preserved: &BTreeMap<usize, super::Drawing>,
 ) -> Option<Vec<u8>> {
     let active = sheets.iter().position(|s| s.state == "visible")?;
     if let Some(history) = &workbook.revisions {
@@ -1311,6 +1313,23 @@ pub(in crate::commands) fn write_cells(
             let number = idx + 1;
             write!(sheet_rels,r#"<Relationship Id="chartDrawing" Type="{REL}/drawing" Target="../drawings/drawing{number}.xml"/>"#).ok()?;
         }
+        let mut drawing_tag = String::new();
+        if drawings.contains_key(&idx) {
+            drawing_tag.push_str(r#"<drawing r:id="chartDrawing"/>"#);
+        }
+        if let Some(drawing) = preserved.get(&idx).or(sh.drawing.as_deref()) {
+            if drawings.contains_key(&idx) { return None; }
+            let (target, parts) = drawing.export(idx + 1, &mut work).ok()?;
+            for (name, kind, bytes) in parts {
+                sheet_types.push(format!(r#"<Override PartName="/{}" ContentType="{}"/>"#, xml_escape_text(&name), xml_escape_text(&kind)));
+                add(name, bytes)?;
+            }
+            write!(sheet_rels, r#"<Relationship Id="drawing" Type="{REL}/drawing" Target="/{}"/>"#, xml_escape_text(&target)).ok()?;
+            drawing_tag.push_str(r#"<drawing r:id="drawing"/>"#);
+        }
+        if !sh.comments.is_empty() || sh.legacy_buttons.is_some() {
+            drawing_tag.push_str(r#"<legacyDrawing r:id="rId2"/>"#);
+        }
         let file = format!(
             include_str!("xlsx/worksheet.xml"),
             hyperlinks = hyperlinks,
@@ -1361,19 +1380,7 @@ pub(in crate::commands) fn write_cells(
             page_breaks = page_breaks,
             header_margin = attribute_number(sh.print.header_margin.unwrap_or(1.)),
             footer_margin = attribute_number(sh.print.footer_margin.unwrap_or(1.)),
-            drawing = format!(
-                "{}{}",
-                if drawings.contains_key(&idx) {
-                    r#"<drawing r:id="chartDrawing"/>"#
-                } else {
-                    ""
-                },
-                if sh.comments.is_empty() && sh.legacy_buttons.is_none() {
-                    ""
-                } else {
-                    r#"<legacyDrawing r:id="rId2"/>"#
-                }
-            )
+            drawing = drawing_tag
         );
         let n = idx + 1;
         if let Some(source) = &sh.threaded_comments {

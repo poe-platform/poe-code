@@ -55,7 +55,7 @@ impl Spreadsheet {
         } else {
             &mut sheet.rows
         };
-        let previous = if drawing.is_some() {
+        let previous = if drawing.is_some() || sheet.drawing.is_some() {
             work = work
                 .checked_sub(
                     axes.len()
@@ -77,8 +77,8 @@ impl Spreadsheet {
                 }
             }
         }
-        if let (Some(drawing), Some(previous)) = (drawing, previous) {
-            if let Err(error) = drawing.edit_axis(
+        if let (Some(drawing), Some(previous)) = (drawing, previous.as_ref()) {
+            if let Err(error) = super::drawings::anchors::edit_axis(&mut drawing.xml,
                 super::editor_structure::AxisEdit {
                     sheet: sheet_index,
                     columns,
@@ -90,9 +90,17 @@ impl Spreadsheet {
                 default,
                 &mut work,
             ) {
-                *axes = previous;
+                *axes = previous.clone();
                 return Err(error);
             }
+        }
+        if let (Some(drawing), Some(previous)) = (sheet.drawing.as_ref(), previous) {
+            let mut updated = drawing.as_ref().clone();
+            if let Err(error) = updated.edit_axis(
+                super::editor_structure::AxisEdit { sheet: sheet_index, columns, start, delta: 0 },
+                &previous, axes, default, &mut work,
+            ) { *axes = previous; return Err(error); }
+            sheet.drawing = Some(std::sync::Arc::new(updated));
         }
         Ok(())
     }

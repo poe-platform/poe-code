@@ -414,6 +414,11 @@ impl Spreadsheet {
             }
         }
         let mut drawing_work = limit / 4;
+        for (sheet, source_sheet) in next.sheets.iter_mut().enumerate() {
+            if let Some(drawing) = &mut source_sheet.drawing {
+                std::sync::Arc::make_mut(drawing).rewrite_formulas(&mut drawing_work, |source| rewrite(source, None, (sheet, 0, 0), (0, 0), false))?;
+            }
+        }
         for (&sheet, drawing) in &mut next.options.drawings {
             drawing.rewrite(&mut drawing_work, |source| {
                 rewrite(source, None, (sheet, 0, 0), (0, 0), false)
@@ -833,8 +838,8 @@ impl Spreadsheet {
         if let Some(drawing) = next.options.drawings.get_mut(&sheet) {
             let before = &self.sheets[sheet];
             let after = &next.sheets[sheet];
-            drawing.edit_axis(
-                edit,
+            super::drawings::anchors::edit_axis(
+                &mut drawing.xml, edit,
                 if columns {
                     &before.columns
                 } else {
@@ -848,6 +853,16 @@ impl Spreadsheet {
                 },
                 &mut work,
             )?;
+        }
+        if let Some(source) = &next.sheets[sheet].drawing {
+            let mut drawing = source.as_ref().clone();
+            let before = &self.sheets[sheet];
+            let after = &next.sheets[sheet];
+            drawing.edit_axis(edit,
+                if columns { &before.columns } else { &before.rows },
+                if columns { &after.columns } else { &after.rows },
+                if columns { before.default_column_width.unwrap_or(48.) } else { before.default_row_height.unwrap_or(12.75) }, &mut work)?;
+            next.sheets[sheet].drawing = Some(std::sync::Arc::new(drawing));
         }
         if let Some(source) = &self.sheets[sheet].legacy_buttons {
             next.sheets[sheet].legacy_buttons = Some(model::legacy_buttons::edit_axis(

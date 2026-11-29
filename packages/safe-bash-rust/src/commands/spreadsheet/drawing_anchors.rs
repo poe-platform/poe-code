@@ -1,7 +1,4 @@
-use super::{
-    DRAWING, Element, Node, WorksheetDrawing, attribute, child, local, parse, pay, serialize, text,
-    visit,
-};
+use super::{DRAWING, Element, Node, attribute, child, local, parse, pay, serialize, text, visit};
 use crate::commands::spreadsheet::{Axis, editor_structure::AxisEdit};
 use std::collections::BTreeMap;
 
@@ -94,64 +91,128 @@ pub(in crate::commands::spreadsheet) fn locate(
     ))
 }
 
-impl WorksheetDrawing {
-    pub(in crate::commands::spreadsheet) fn edit_axis(
-        &mut self,
-        edit: AxisEdit,
-        before: &BTreeMap<usize, Axis>,
-        after: &BTreeMap<usize, Axis>,
-        default: f64,
-        work: &mut usize,
-    ) -> Result<(), String> {
-        let mut nodes = parse(&self.xml, work)?;
-        visit(&mut nodes, |anchor| {
-            if anchor.namespace != DRAWING
-                || !matches!(local(anchor), "oneCellAnchor" | "twoCellAnchor")
-            {
-                return Ok(());
-            }
-            let from = marker(anchor, "from", edit.columns)?;
-            let move_point = |(index, offset): (usize, i64)| -> Result<_, String> {
-                let index = match edit.point(index) {
-                    Some(index) => index,
-                    None if edit.delta > 0 => {
-                        return Err(
-                            "Insertion would push a chart anchor outside the worksheet".into()
-                        );
-                    }
-                    None => edit.start.min(edit.maximum() - 1),
-                };
-                Ok((index, offset))
-            };
-            if local(anchor) == "oneCellAnchor" {
-                set_marker(anchor, "from", edit.columns, move_point(from)?);
-                return Ok(());
-            }
-            let to = marker(anchor, "to", edit.columns)?;
-            let (from, to) = match attribute(anchor, "editAs").unwrap_or("twoCell") {
-                "twoCell" => (move_point(from)?, move_point(to)?),
-                "oneCell" => {
-                    let moved = move_point(from)?;
-                    let size = physical(before, default, to, work)?
-                        - physical(before, default, from, work)?;
-                    let end = physical(after, default, moved, work)? + size;
-                    (moved, locate(after, default, end, edit.maximum(), work)?)
+pub(in crate::commands::spreadsheet) fn edit_axis(
+    source: &mut String,
+    edit: AxisEdit,
+    before: &BTreeMap<usize, Axis>,
+    after: &BTreeMap<usize, Axis>,
+    default: f64,
+    work: &mut usize,
+) -> Result<(), String> {
+    let mut nodes = parse(source, work)?;
+    let mut changed = false;
+    visit(&mut nodes, |anchor| {
+        if anchor.namespace != DRAWING
+            || !matches!(local(anchor), "oneCellAnchor" | "twoCellAnchor")
+        {
+            return Ok(());
+        }
+        let from = marker(anchor, "from", edit.columns)?;
+        let move_point = |(index, offset): (usize, i64)| -> Result<_, String> {
+            let (index, offset) = match edit.point(index) {
+                Some(index) => (index, offset),
+                None if edit.delta > 0 => {
+                    return Err("Insertion would push a chart anchor outside the worksheet".into());
                 }
-                "absolute" => {
-                    let start = physical(before, default, from, work)?;
-                    let end = physical(before, default, to, work)?;
-                    (
-                        locate(after, default, start, edit.maximum(), work)?,
-                        locate(after, default, end, edit.maximum(), work)?,
-                    )
-                }
-                _ => return Err("Invalid chart anchor movement mode".into()),
+                None => (edit.start.min(edit.maximum() - 1), 0),
             };
+            Ok((index, offset))
+        };
+        if local(anchor) == "oneCellAnchor" {
+            let moved = move_point(from)?;
+            changed |= moved != from;
+            if moved != from {
+                set_marker(anchor, "from", edit.columns, moved);
+            }
+            return Ok(());
+        }
+        let to = marker(anchor, "to", edit.columns)?;
+        let previous = (from, to);
+        let (from, to) = match attribute(anchor, "editAs").unwrap_or("twoCell") {
+            "twoCell" => (move_point(from)?, move_point(to)?),
+            "oneCell" => {
+                let moved = move_point(from)?;
+                let size =
+                    physical(before, default, to, work)? - physical(before, default, from, work)?;
+                let end = physical(after, default, moved, work)? + size;
+                (moved, locate(after, default, end, edit.maximum(), work)?)
+            }
+            "absolute" => {
+                let start = physical(before, default, from, work)?;
+                let end = physical(before, default, to, work)?;
+                (
+                    locate(after, default, start, edit.maximum(), work)?,
+                    locate(after, default, end, edit.maximum(), work)?,
+                )
+            }
+            _ => return Err("Invalid chart anchor movement mode".into()),
+        };
+        if (from, to) != previous {
+            changed = true;
             set_marker(anchor, "from", edit.columns, from);
             set_marker(anchor, "to", edit.columns, to);
-            Ok(())
-        })?;
-        self.xml = serialize(&nodes, work)?;
+        }
         Ok(())
+    })?;
+    if changed {
+        *source = serialize(&nodes, work)?;
     }
+    Ok(())
+}
+
+pub(in crate::commands::spreadsheet) fn validate(anchor: &Element) -> Result<(), String> {
+    if attribute(anchor, "editAs")
+        .is_some_and(|mode| !matches!(mode, "twoCell" | "oneCell" | "absolute"))
+    {
+        return Err("Invalid chart anchor movement mode".into());
+    }
+    if local(anchor) != "twoCellAnchor" {
+        let extent = child(anchor, "ext").ok_or("Missing chart anchor extent")?;
+        for name in ["cx", "cy"] {
+            if attribute(extent, name)
+                .and_then(|s| s.parse::<i64>().ok())
+                .is_none_or(|n| n < 0)
+            {
+                return Err("Invalid chart anchor extent".into());
+            }
+        }
+    }
+    if local(anchor) == "absoluteAnchor" {
+        let position = child(anchor, "pos").ok_or("Missing chart anchor position")?;
+        for name in ["x", "y"] {
+            if attribute(position, name)
+                .and_then(|s| s.parse::<i64>().ok())
+                .is_none()
+            {
+                return Err("Invalid chart anchor position".into());
+            }
+        }
+    }
+    for point in ["from", "to"] {
+        if let Some(point) = child(anchor, point) {
+            for (name, maximum) in [("row", 1_048_576usize), ("col", 16_384usize)] {
+                let value = child(point, name).ok_or("Missing chart anchor coordinate")?;
+                if text(value)
+                    .parse::<usize>()
+                    .ok()
+                    .is_none_or(|n| n >= maximum)
+                {
+                    return Err("Invalid chart anchor coordinate".into());
+                }
+            }
+            for name in ["rowOff", "colOff"] {
+                if child(point, name)
+                    .and_then(|e| text(e).parse::<i64>().ok())
+                    .is_none()
+                {
+                    return Err("Invalid chart anchor offset".into());
+                }
+            }
+        } else if point == "from" && local(anchor) != "absoluteAnchor"
+            || point == "to" && local(anchor) == "twoCellAnchor"
+        {
+            return Err("Missing chart anchor".into());
+        }
+    }
+    Ok(())
 }

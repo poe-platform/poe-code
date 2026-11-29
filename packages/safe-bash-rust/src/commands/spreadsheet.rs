@@ -2,6 +2,8 @@
 // Preserve upstream numerical coefficients and regression literals verbatim.
 #![allow(clippy::excessive_precision)]
 mod package;
+mod drawing_package;
+pub use drawing_package::Drawing;
 pub use package::XlsxPackage;
 #[path = "spreadsheet/chart.rs"]
 pub mod chart;

@@ -952,13 +952,17 @@ pub(super) fn retain(
                 .and_then(|relation| attr(relation, "Target"))
                 .ok_or_else(unsupported)?;
             let target = crate::vfs::resolve_posix_path(&format!("/{directory}"), target);
-            let definition =
-                super::super::drawings::import(entries, &target, &mut imported.remaining)
-                    .map_err(|error| format!("Worksheet drawings: {error}"))?;
-            if !definition.charts.is_empty()
-                && imported.book.drawings.insert(index, definition).is_some()
-            {
-                return Err("Multiple worksheet drawings parts".into());
+            if sheet.drawing.is_some() || imported.book.drawings.contains_key(&index) {
+                return Err("Duplicate worksheet drawing".into());
+            }
+            let preserved = super::super::Drawing::read(entries, &target, &mut imported.remaining)?;
+            if preserved.editable_chart_only()? {
+                let definition = super::super::drawings::import(entries, &target, &mut imported.remaining)?;
+                if !definition.charts.is_empty() {
+                    imported.book.drawings.insert(index, definition);
+                }
+            } else {
+                sheet.drawing = Some(std::sync::Arc::new(preserved));
             }
         }
 
@@ -1220,7 +1224,7 @@ pub(super) fn retain(
             }
         }
     }
-    if !imported.book.drawings.is_empty()
+    if (!imported.book.drawings.is_empty() || imported.sheets.iter().any(|sheet| sheet.drawing.is_some()))
         && let Some(path) = &imported.theme_path
     {
         imported.book.theme = Some(super::super::drawings::import_theme(

@@ -164,7 +164,7 @@ fn visit(
     }
     Ok(())
 }
-fn serialize(nodes: &[Node], work: &mut usize) -> Result<String, String> {
+pub(super) fn serialize(nodes: &[Node], work: &mut usize) -> Result<String, String> {
     enum Part<'a> {
         Node(&'a Node),
         End(&'a str),
@@ -242,33 +242,7 @@ impl WorksheetDrawing {
                     "Unsupported worksheet drawings; only chart anchors can be preserved".into(),
                 );
             }
-            if attribute(anchor, "editAs")
-                .is_some_and(|mode| !matches!(mode, "twoCell" | "oneCell" | "absolute"))
-            {
-                return Err("Invalid chart anchor movement mode".into());
-            }
-            if local(anchor) != "twoCellAnchor" {
-                let extent = child(anchor, "ext").ok_or("Missing chart anchor extent")?;
-                for name in ["cx", "cy"] {
-                    if attribute(extent, name)
-                        .and_then(|s| s.parse::<i64>().ok())
-                        .is_none_or(|n| n < 0)
-                    {
-                        return Err("Invalid chart anchor extent".into());
-                    }
-                }
-            }
-            if local(anchor) == "absoluteAnchor" {
-                let position = child(anchor, "pos").ok_or("Missing chart anchor position")?;
-                for name in ["x", "y"] {
-                    if attribute(position, name)
-                        .and_then(|s| s.parse::<i64>().ok())
-                        .is_none()
-                    {
-                        return Err("Invalid chart anchor position".into());
-                    }
-                }
-            }
+            anchors::validate(anchor)?;
             for node in &anchor.children {
                 if let Node::Element(e) = node {
                     if e.namespace != DRAWING
@@ -281,32 +255,6 @@ impl WorksheetDrawing {
                             "Unsupported worksheet drawings; importing would lose an object".into(),
                         );
                     }
-                }
-            }
-            for point in ["from", "to"] {
-                if let Some(point) = child(anchor, point) {
-                    for (name, maximum) in [("row", 1_048_576usize), ("col", 16_384usize)] {
-                        let value = child(point, name).ok_or("Missing chart anchor coordinate")?;
-                        if text(value)
-                            .parse::<usize>()
-                            .ok()
-                            .is_none_or(|n| n >= maximum)
-                        {
-                            return Err("Invalid chart anchor coordinate".into());
-                        }
-                    }
-                    for name in ["rowOff", "colOff"] {
-                        if child(point, name)
-                            .and_then(|e| text(e).parse::<i64>().ok())
-                            .is_none()
-                        {
-                            return Err("Invalid chart anchor offset".into());
-                        }
-                    }
-                } else if point == "from" && local(anchor) != "absoluteAnchor"
-                    || point == "to" && local(anchor) == "twoCellAnchor"
-                {
-                    return Err("Missing chart anchor".into());
                 }
             }
             let frames: Vec<_> = anchor
@@ -561,6 +509,9 @@ impl Spreadsheet {
             if sheet >= self.sheets.len() {
                 return Err("Unknown drawing worksheet".into());
             }
+            if self.sheets[sheet].drawing.is_some() {
+                return Err("Duplicate worksheet drawing".into());
+            }
             drawing.validate(work)?;
         }
         Ok(())
@@ -595,7 +546,7 @@ impl Spreadsheet {
         }
         Ok(output)
     }
-    fn chart_nodes(
+    pub(super) fn chart_nodes(
         &self,
         sheet: usize,
         source: &str,

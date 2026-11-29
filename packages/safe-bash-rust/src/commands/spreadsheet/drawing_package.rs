@@ -1,0 +1,460 @@
+//! DrawingML and its relationship graph belong to the sheet, independently of
+//! the original workbook ZIP. Cell edits must not discard charts or images.
+use super::xml_escape_text;
+use crate::commands::archive::{base64_encode, office_xml};
+use mcp_protocol_rust::{formats, json::Value as Json};
+use office_package_rust::xml::{self, Element, Node};
+use std::{
+    collections::{BTreeMap, BTreeSet},
+    sync::Arc,
+};
+
+#[derive(Clone)]
+pub struct Drawing {
+    root: String,
+    // Original part name -> (content type, bytes). Relationships are parts too.
+    parts: BTreeMap<String, (String, Arc<Vec<u8>>)>,
+}
+
+fn attr<'a>(el: &'a Element, key: &str) -> Option<&'a str> {
+    el.attrs
+        .iter()
+        .find(|(k, _)| k == key)
+        .map(|(_, v)| v.as_str())
+}
+fn root(bytes: &[u8]) -> Result<Element, String> {
+    let text = office_xml::decode(bytes)?;
+    xml::parse(&text, None, None)?
+        .nodes
+        .into_iter()
+        .find_map(|n| {
+            if let Node::Element(el) = n {
+                Some(el)
+            } else {
+                None
+            }
+        })
+        .ok_or_else(|| "Missing drawing XML root".into())
+}
+fn children(el: &Element) -> impl Iterator<Item = &Element> {
+    el.children.iter().filter_map(|n| {
+        if let Node::Element(e) = n {
+            Some(e)
+        } else {
+            None
+        }
+    })
+}
+fn rel_path(part: &str) -> String {
+    let (dir, file) = part.rsplit_once('/').unwrap_or(("", part));
+    format!(
+        "{}{file}.rels",
+        if dir.is_empty() {
+            "_rels/".into()
+        } else {
+            format!("{dir}/_rels/")
+        }
+    )
+}
+fn resolve(part: &str, target: &str) -> String {
+    let dir = part.rsplit_once('/').map_or("", |(d, _)| d);
+    crate::vfs::resolve_posix_path(&format!("/{dir}"), target)
+        .trim_start_matches('/')
+        .to_owned()
+}
+fn valid_name(name: &str) -> bool {
+    !name.is_empty()
+        && !name.contains(['\\', '\0', '?', '#', '%'])
+        && name.split('/').all(|s| !matches!(s, "" | "." | ".."))
+}
+fn targets(bytes: &[u8]) -> Result<Vec<Option<String>>, String> {
+    let root = root(bytes)?;
+    if root.tag.rsplit(':').next() != Some("Relationships") {
+        return Err("Invalid drawing relationships".into());
+    }
+    let mut ids = BTreeSet::new();
+    children(&root)
+        .map(|el| {
+            if el.tag.rsplit(':').next() != Some("Relationship")
+                || !ids.insert(attr(el, "Id").ok_or("Missing drawing relationship ID")?)
+            {
+                return Err("Invalid drawing relationship".into());
+            }
+            let target = attr(el, "Target").ok_or("Missing drawing relationship target")?;
+            match attr(el, "TargetMode") {
+                Some("External") => Ok(None),
+                // A drawing can link to a workbook cell without referencing
+                // another ZIP part. Preserve that fragment through export.
+                None | Some("Internal")
+                    if target.starts_with('#')
+                        && attr(el, "Type").is_some_and(|kind| kind.ends_with("/hyperlink")) =>
+                {
+                    Ok(None)
+                }
+                None | Some("Internal") => Ok(Some(target.to_owned())),
+                _ => Err("Invalid drawing relationship mode".into()),
+            }
+        })
+        .collect()
+}
+
+impl Drawing {
+    // Editable charts have a narrower model than the preserved part graph.
+    // Classify the authored objects before parsing relationships so malformed
+    // chart references cannot silently fall back to an opaque drawing.
+    pub(super) fn editable_chart_only(&self) -> Result<bool, String> {
+        // Related chart styles, colors and images need the complete part graph.
+        // The editable chart representation currently retains only chart XML.
+        for (part, (kind, _)) in &self.parts {
+            if kind.ends_with("chart+xml")
+                && let Some((_, bytes)) = self.parts.get(&rel_path(part))
+                && !targets(bytes)?.is_empty()
+            {
+                return Ok(false);
+            }
+        }
+        let (_, bytes) = self
+            .parts
+            .get(&self.root)
+            .ok_or("Missing drawing root part")?;
+        let drawing = root(bytes)?;
+        for anchor in children(&drawing) {
+            if !matches!(
+                anchor.tag.rsplit(':').next(),
+                Some("twoCellAnchor" | "oneCellAnchor" | "absoluteAnchor")
+            ) {
+                return Ok(false);
+            }
+            for node in children(anchor) {
+                match node.tag.rsplit(':').next().unwrap() {
+                    "from" | "to" | "pos" | "ext" | "clientData" => {}
+                    "graphicFrame" => {
+                        let data = children(node)
+                            .find(|e| e.tag.rsplit(':').next() == Some("graphic"))
+                            .and_then(|e| {
+                                children(e)
+                                    .find(|e| e.tag.rsplit(':').next() == Some("graphicData"))
+                            });
+                        if data.is_some_and(|e| {
+                            attr(e, "uri")
+                                != Some("http://schemas.openxmlformats.org/drawingml/2006/chart")
+                        }) {
+                            return Ok(false);
+                        }
+                    }
+                    _ => return Ok(false),
+                }
+            }
+        }
+        Ok(true)
+    }
+
+    pub(super) fn rewrite_formulas(
+        &mut self,
+        work: &mut usize,
+        mut rewrite: impl FnMut(&str) -> Result<String, String>,
+    ) -> Result<(), String> {
+        for (kind, bytes) in self.parts.values_mut() {
+            if !kind.ends_with("drawingml.chart+xml") {
+                continue;
+            }
+            let source = office_xml::decode(bytes)?;
+            let changed = super::map_chart_formulas(&source, work, &mut rewrite)?;
+            if changed != source {
+                *bytes = Arc::new(changed.into_bytes());
+            }
+        }
+        Ok(())
+    }
+
+    pub(super) fn chart_count(&self) -> usize {
+        self.parts
+            .values()
+            .filter(|(kind, _)| kind.ends_with("drawingml.chart+xml"))
+            .count()
+    }
+
+    pub(super) fn with_chart_values(
+        &self,
+        book: &super::Spreadsheet,
+        sheet: usize,
+        work: &mut usize,
+    ) -> Result<Self, String> {
+        let budget = *work / 4 / self.chart_count().max(1);
+        let mut output = self.clone();
+        for (kind, bytes) in output.parts.values_mut() {
+            if !kind.ends_with("drawingml.chart+xml") {
+                continue;
+            }
+            let source = office_xml::decode(bytes)?;
+            let nodes = book.chart_nodes(sheet, &source, false, budget, work)?;
+            *bytes = Arc::new(super::drawings::serialize(&nodes, work)?.into_bytes());
+        }
+        Ok(output)
+    }
+
+    pub(super) fn edit_axis(
+        &mut self,
+        edit: super::editor_structure::AxisEdit,
+        before: &BTreeMap<usize, super::Axis>,
+        after: &BTreeMap<usize, super::Axis>,
+        default: f64,
+        work: &mut usize,
+    ) -> Result<(), String> {
+        let (_, bytes) = self
+            .parts
+            .get_mut(&self.root)
+            .ok_or("Missing drawing root part")?;
+        let source = office_xml::decode(bytes)?;
+        let mut changed = source.clone();
+        super::drawings::anchors::edit_axis(&mut changed, edit, before, after, default, work)?;
+        if changed != source {
+            *bytes = Arc::new(changed.into_bytes());
+        }
+        Ok(())
+    }
+
+    pub(super) fn read(
+        entries: &BTreeMap<String, Vec<u8>>,
+        path: &str,
+        work: &mut usize,
+    ) -> Result<Self, String> {
+        let path = path.trim_start_matches('/');
+        let types = root(
+            entries
+                .get("[Content_Types].xml")
+                .ok_or("Missing drawing content types")?,
+        )?;
+        let mut pending = vec![path.to_owned()];
+        let mut parts = BTreeMap::new();
+        while let Some(name) = pending.pop() {
+            if parts.contains_key(&name) {
+                continue;
+            }
+            if !valid_name(&name) {
+                return Err("Invalid drawing part name".into());
+            }
+            let bytes = entries.get(&name).ok_or("Missing drawing dependency")?;
+            *work = work
+                .checked_sub(
+                    bytes
+                        .len()
+                        .saturating_mul(16)
+                        .saturating_add(name.len() + 256),
+                )
+                .ok_or("Drawing exceeds its limit")?;
+            let kind = children(&types)
+                .find(|e| attr(e, "PartName") == Some(format!("/{name}").as_str()))
+                .or_else(|| {
+                    children(&types)
+                        .find(|e| attr(e, "Extension") == name.rsplit_once('.').map(|(_, e)| e))
+                })
+                .and_then(|e| attr(e, "ContentType"))
+                .ok_or("Missing drawing content type")?;
+            if kind.ends_with("+xml") || kind.ends_with("/xml") {
+                root(bytes)?;
+            }
+            parts.insert(name.clone(), (kind.to_owned(), Arc::new(bytes.clone())));
+            let rels = rel_path(&name);
+            if let Some(bytes) = entries.get(&rels) {
+                for target in targets(bytes)?.into_iter().flatten() {
+                    pending.push(resolve(&name, &target));
+                }
+                pending.push(rels);
+            }
+        }
+        let result = Self {
+            root: path.to_owned(),
+            parts,
+        };
+        result.validate()?;
+        Ok(result)
+    }
+
+    fn validate(&self) -> Result<(), String> {
+        let (_, bytes) = self
+            .parts
+            .get(&self.root)
+            .ok_or("Missing drawing root part")?;
+        let drawing = root(bytes)?;
+        const DRAWING: &str = "http://schemas.openxmlformats.org/drawingml/2006/spreadsheetDrawing";
+        if drawing.namespace != DRAWING || drawing.tag.rsplit(':').next() != Some("wsDr") {
+            return Err("Invalid DrawingML root".into());
+        }
+        let mut pending = vec![&drawing];
+        while let Some(element) = pending.pop() {
+            if element.namespace == DRAWING
+                && matches!(
+                    element.tag.rsplit(':').next(),
+                    Some("twoCellAnchor" | "oneCellAnchor" | "absoluteAnchor")
+                )
+            {
+                super::drawings::anchors::validate(element)?;
+            }
+            pending.extend(children(element));
+        }
+        for (name, (kind, bytes)) in &self.parts {
+            if !valid_name(name) || kind.is_empty() {
+                return Err("Invalid drawing part".into());
+            }
+            if kind.ends_with("+xml") || kind.ends_with("/xml") {
+                root(bytes)?;
+            }
+            if let Some((_, rels)) = self.parts.get(&rel_path(name)) {
+                for target in targets(rels)?.into_iter().flatten() {
+                    if !self.parts.contains_key(&resolve(name, &target)) {
+                        return Err("Missing drawing dependency".into());
+                    }
+                }
+            }
+        }
+        Ok(())
+    }
+
+    pub(super) fn json(&self) -> Json {
+        fn text(s: &str) -> Json {
+            Json::String(s.encode_utf16().collect())
+        }
+        Json::Object(vec![
+            ("root".encode_utf16().collect(), text(&self.root)),
+            (
+                "parts".encode_utf16().collect(),
+                Json::Array(
+                    self.parts
+                        .iter()
+                        .map(|(name, (kind, bytes))| {
+                            Json::Array(vec![text(name), text(kind), text(&base64_encode(bytes))])
+                        })
+                        .collect(),
+                ),
+            ),
+        ])
+    }
+
+    pub(super) fn from_json(value: &Json) -> Result<Self, String> {
+        fn text(value: Option<&Json>) -> Result<String, String> {
+            match value {
+                Some(Json::String(s)) => {
+                    String::from_utf16(s).map_err(|_| "Invalid drawing text".into())
+                }
+                _ => Err("Expected drawing text".into()),
+            }
+        }
+        let root = text(value.get("root"))?;
+        let Some(Json::Array(entries)) = value.get("parts") else {
+            return Err("Expected drawing parts".into());
+        };
+        let mut parts = BTreeMap::new();
+        for entry in entries {
+            let Json::Array(fields) = entry else {
+                return Err("Expected drawing part".into());
+            };
+            if fields.len() != 3 {
+                return Err("Invalid drawing part".into());
+            }
+            let name = text(fields.first())?;
+            let kind = text(fields.get(1))?;
+            let encoded = text(fields.get(2))?;
+            if !formats::is_base64(&encoded.encode_utf16().collect::<Vec<_>>()) {
+                return Err("Invalid drawing part base64".into());
+            }
+            if parts
+                .insert(name, (kind, Arc::new(formats::base64_decode(&encoded)?)))
+                .is_some()
+            {
+                return Err("Duplicate drawing part".into());
+            }
+        }
+        let result = Self { root, parts };
+        result.validate()?;
+        Ok(result)
+    }
+
+    // Each sheet owns a separate namespace, including copied sheets. Flattening
+    // names avoids growing paths on successive import/edit/export cycles.
+    pub(super) fn export(
+        &self,
+        sheet: usize,
+        work: &mut usize,
+    ) -> Result<(String, Vec<(String, String, Vec<u8>)>), String> {
+        let mut names = BTreeMap::new();
+        for (index, name) in self
+            .parts
+            .keys()
+            .filter(|n| !n.ends_with(".rels"))
+            .enumerate()
+        {
+            let ext = name.rsplit_once('.').map_or("bin", |(_, ext)| ext);
+            names.insert(
+                name.clone(),
+                format!("xl/drawings/sheet{sheet}/part{index}.{ext}"),
+            );
+        }
+        for name in self.parts.keys().filter(|n| !n.ends_with(".rels")) {
+            if self.parts.contains_key(&rel_path(name)) {
+                names.insert(rel_path(name), rel_path(&names[name]));
+            }
+        }
+        let mut output = Vec::new();
+        for (name, (kind, bytes)) in &self.parts {
+            let mut content = bytes.as_ref().clone();
+            if name.ends_with(".rels") {
+                let owner = names
+                    .keys()
+                    .find(|owner| rel_path(owner) == *name)
+                    .ok_or("Orphan drawing relationships")?;
+                let targets = targets(bytes)?;
+                let source = office_xml::decode(bytes)?;
+                let mut changes = Vec::new();
+                let mut index = 0;
+                for token in office_xml::tokens(&source)? {
+                    if let office_xml::Token::Start {
+                        name, attributes, ..
+                    } = token
+                    {
+                        if name.rsplit(':').next() != Some("Relationship") {
+                            continue;
+                        }
+                        if let Some(target) =
+                            targets.get(index).ok_or("Invalid drawing relationships")?
+                        {
+                            let target = names
+                                .get(&resolve(owner, target))
+                                .ok_or("Missing drawing dependency")?;
+                            let raw = attributes
+                                .iter()
+                                .find(|a| a.name == "Target")
+                                .ok_or("Missing drawing target")?;
+                            let start = raw.value.as_ptr() as usize - source.as_ptr() as usize;
+                            changes.push((
+                                start,
+                                start + raw.value.len(),
+                                xml_escape_text(&format!("/{target}")),
+                            ));
+                        }
+                        index += 1;
+                    }
+                }
+                let mut source = source;
+                for (start, end, value) in changes.into_iter().rev() {
+                    source.replace_range(start..end, &value);
+                }
+                // Relationships are now UTF-8, including those originally UTF-16.
+                if source.starts_with("<?xml") {
+                    let end = source.find("?>").ok_or("Invalid drawing XML declaration")?;
+                    source.replace_range(..end + 2, "<?xml version=\"1.0\" encoding=\"UTF-8\"?>");
+                }
+                content = source.into_bytes();
+            }
+            *work = work
+                .checked_sub(content.len().saturating_add(name.len() + 256))
+                .ok_or("Drawing exceeds its limit")?;
+            output.push((
+                names.get(name).ok_or("Orphan drawing part")?.clone(),
+                kind.clone(),
+                content,
+            ));
+        }
+        Ok((names[&self.root].clone(), output))
+    }
+}

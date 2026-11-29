@@ -1387,6 +1387,7 @@ mod tests {
                 comments: Vec::new(),
                 threaded_comments: None,
             legacy_buttons: None,
+            drawing: None,
                 named_sheet_views: None,
                 single_xml_cells: None,
                 validations: Vec::new(),

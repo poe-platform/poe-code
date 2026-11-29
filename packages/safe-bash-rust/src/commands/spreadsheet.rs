@@ -11,7 +11,7 @@ pub mod chart;
 pub(in crate::commands) mod drawings;
 pub use drawings::{
     ChartLabelOptions, ChartLabels, ChartLabelProperty, ChartLabelEdit, set_chart_labels,
-    ChartColor, ChartDefinition, ChartKind, ChartSeries, ChartInfo, ChartSource, ChartSourceRole, DrawingAnchor, DrawingCoordinates, DrawingMarker, RenderedChart,
+    ChartColor, ChartDefinition, ChartKind, ChartSeries, ChartInfo, ChartSource, ChartSourceRole, DrawingAnchor, DrawingCoordinates, DrawingMarker, RenderedChart, RenderedDrawing,
     WorksheetDrawing, map_chart_formulas, inspect_chart, set_chart_title, set_chart_kind, set_chart_legend, set_chart_series_colors,
 };
 #[path = "spreadsheet/delimited.rs"]

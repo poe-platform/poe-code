@@ -838,12 +838,16 @@ impl Spreadsheet {
         }
         let mut limit = limit;
         self.validate_conditional_formats(&self.options.conditional_formats, &mut limit)?;
-        let drawings = self.xlsx_drawings(&mut limit)?;
+        let mut drawings = self.xlsx_drawings(&mut limit)?;
         let mut preserved = std::collections::BTreeMap::new();
         for (index, sheet) in self.sheets.iter().enumerate() {
             if let Some(drawing) = &sheet.drawing {
-                if drawing.chart_count() > 0 {
-                    preserved.insert(index, drawing.with_chart_values(self, index, &mut limit)?);
+                if drawing.chart_count() > 0 || drawings.contains_key(&index) {
+                    let mut projected = drawing.with_chart_values(self, index, &mut limit)?;
+                    if let Some(charts) = drawings.remove(&index) {
+                        projected = projected.with_charts(&charts, &mut limit)?;
+                    }
+                    preserved.insert(index, projected);
                 }
             }
         }

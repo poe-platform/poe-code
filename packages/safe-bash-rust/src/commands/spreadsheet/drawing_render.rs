@@ -2,17 +2,20 @@
 //! Authored XML is parsed as data; no authored SVG, script or URL is emitted.
 use super::*;
 #[path = "drawing_render_svg.rs"]
-mod svg;
+pub(in crate::commands::spreadsheet) mod svg;
 
 #[derive(Debug)]
-pub struct RenderedChart {
+pub struct RenderedDrawing {
     pub id: String,
     pub label: String,
     /// CSS pixels in the worksheet, before scrolling: x, y, width, height.
     pub bounds: [f64; 4],
-    /// Unsupported chart types retain their place and a display error.
+    /// Unsupported objects retain their place and a display error.
     pub svg: Result<String, String>,
 }
+
+/// Backwards-compatible name for the chart-only rendering API.
+pub type RenderedChart = RenderedDrawing;
 
 impl Spreadsheet {
     /// Preview one authored or draft chart using this workbook's live values.

@@ -305,3 +305,98 @@ fn alternate_content_anchors_keep_document_order_and_project_every_branch() {
         anchors
     );
 }
+
+#[test]
+fn newly_authored_charts_share_one_excel_drawing_with_retained_images() {
+    use safe_bash_rust::commands::spreadsheet::{
+        ChartDefinition, ChartKind, ChartSeries, DrawingAnchor,
+    };
+    for source in [
+        IMAGE,
+        include_bytes!("fixtures/drawings/image06.xlsx").as_slice(),
+    ] {
+        let mut book = Spreadsheet::import_xlsx(source, LIMIT).unwrap();
+        book.edit(&[(0, 0, 0, "42")], LIMIT).unwrap();
+        let chart = book
+            .create_chart(
+                0,
+                &ChartDefinition {
+                    kind: ChartKind::Column,
+                    title: Some("New chart".into()),
+                    series: vec![ChartSeries {
+                        name: None,
+                        categories: None,
+                        values: "Sheet1!A1:A5".into(),
+                    }],
+                },
+                DrawingAnchor::Absolute {
+                    x: 0,
+                    y: 0,
+                    width: 4_572_000,
+                    height: 2_743_200,
+                },
+                LIMIT,
+            )
+            .unwrap();
+        book.options.drawings.insert(0, chart);
+        let before = book.to_json();
+        let bytes = book.export_xlsx(LIMIT).unwrap();
+        assert_eq!(book.to_json(), before);
+        let mut reopened = Spreadsheet::import_xlsx(&bytes, LIMIT).unwrap();
+        // Reimported packages already contain the previous generated IDs.
+        // Appending again must allocate fresh IDs and retain every original object.
+        reopened
+            .options
+            .drawings
+            .insert(0, book.options.drawings[&0].clone());
+        let twice = Spreadsheet::import_xlsx(&reopened.export_xlsx(LIMIT).unwrap(), LIMIT).unwrap();
+        let before_count = reopened.sheets[0]
+            .drawing
+            .as_ref()
+            .unwrap()
+            .anchors(&reopened.sheets[0], &mut { LIMIT })
+            .unwrap()
+            .len();
+        assert_eq!(
+            twice.sheets[0]
+                .drawing
+                .as_ref()
+                .unwrap()
+                .anchors(&twice.sheets[0], &mut { LIMIT })
+                .unwrap()
+                .len(),
+            before_count + 1
+        );
+        let drawing = reopened.sheets[0].drawing.as_ref().unwrap();
+        let original = Spreadsheet::import_xlsx(source, LIMIT).unwrap();
+        assert_eq!(
+            drawing
+                .anchors(&reopened.sheets[0], &mut { LIMIT })
+                .unwrap()
+                .len(),
+            original.sheets[0]
+                .drawing
+                .as_ref()
+                .unwrap()
+                .anchors(&original.sheets[0], &mut { LIMIT })
+                .unwrap()
+                .len()
+                + 1
+        );
+        let original = parse_zip_archive(source).unwrap();
+        let output = parse_zip_archive(&bytes).unwrap();
+        for image in original.iter().filter(|p| p.name.starts_with("xl/media/")) {
+            assert!(output.iter().any(|p| p.content == image.content));
+        }
+        let charts: Vec<_> = output
+            .iter()
+            .filter_map(|p| std::str::from_utf8(&p.content).ok())
+            .filter(|s| s.contains("<c:chartSpace"))
+            .collect();
+        assert!(
+            charts
+                .iter()
+                .any(|s| s.contains("New chart") && s.contains("<c:v>42</c:v>"))
+        );
+    }
+}

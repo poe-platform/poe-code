@@ -191,7 +191,7 @@ fn tick(n: f64, percent: bool) -> String {
     }
 }
 
-pub(super) fn render(
+pub(in crate::commands::spreadsheet) fn render(
     nodes: &[Node],
     theme: Option<&str>,
     date1904: bool,

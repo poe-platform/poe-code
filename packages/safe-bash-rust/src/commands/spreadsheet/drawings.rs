@@ -39,11 +39,11 @@ pub use legend::set_chart_legend;
 #[path = "chart_inspection.rs"]
 mod inspection;
 #[path = "drawing_render.rs"]
-mod render;
+pub(super) mod render;
 pub use anchor_api::{DrawingAnchor, DrawingMarker};
 pub use authoring::{ChartDefinition, ChartKind, ChartSeries};
 pub use inspection::{ChartInfo, ChartSource, ChartSourceRole, inspect_chart, set_chart_title};
-pub use render::RenderedChart;
+pub use render::{RenderedChart, RenderedDrawing};
 
 /// One worksheet drawing part and its chart relationships. Keeping the full
 /// XML preserves settings the chart editor does not yet expose. Relationship
@@ -508,9 +508,6 @@ impl Spreadsheet {
         for (&sheet, drawing) in &self.options.drawings {
             if sheet >= self.sheets.len() {
                 return Err("Unknown drawing worksheet".into());
-            }
-            if self.sheets[sheet].drawing.is_some() {
-                return Err("Duplicate worksheet drawing".into());
             }
             drawing.validate(work)?;
         }

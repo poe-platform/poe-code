@@ -9,6 +9,11 @@ use std::{
     sync::Arc,
 };
 
+#[path = "drawing_package_charts.rs"]
+mod charts;
+#[path = "drawing_package_render.rs"]
+mod render;
+
 #[derive(Clone)]
 pub struct Drawing {
     root: String,

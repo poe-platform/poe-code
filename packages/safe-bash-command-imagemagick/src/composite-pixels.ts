@@ -45,7 +45,7 @@ export function* compositePixelsSteps(dst: CompositeRaster, src: CompositeRaster
     const sw = src.width;
     const sh = src.height;
     const maskDestination = ["dstin", "destin", "srcin", "in", "srcout", "out", "dstatop", "destatop"].includes(norm);
-    const extendSource = !clipToOverlay && (maskDestination || ["clear", "src", "source", "copy"].includes(norm));
+    const extendSource = !clipToOverlay && (maskDestination || ["clear", "src", "source"].includes(norm));
     for (let sy = extendSource ? -top : 0; sy < (extendSource ? dh - top : sh); sy++) {
         if (++cooperativeWork % 65536 === 0)
             yield;

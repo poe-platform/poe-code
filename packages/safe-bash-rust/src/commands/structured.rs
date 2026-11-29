@@ -13357,7 +13357,6 @@ fn cmd_csvsql(
         let mut tables = SqlDatabase::default();
         let mut views: BTreeMap<String, String> = BTreeMap::new();
         let mut indexes: Vec<String> = Vec::new();
-        let mut triggers: Vec<SqlTrigger> = Vec::new();
         let mut user_version: i64 = 0;
         let mut application_id: i64 = 0;
         if let Ok(existing) = fs.read_file(&db_path)
@@ -13366,7 +13365,6 @@ fn cmd_csvsql(
                 &mut tables,
                 &mut views,
                 &mut indexes,
-                &mut triggers,
                 &mut user_version,
                 &mut application_id,
             )
@@ -13379,7 +13377,6 @@ fn cmd_csvsql(
                     &tables,
                     &views,
                     &indexes,
-                    &triggers,
                     user_version,
                     application_id,
                 );
@@ -13391,7 +13388,6 @@ fn cmd_csvsql(
                         &mut tables,
                         &mut views,
                         &mut indexes,
-                        &mut triggers,
                         &mut user_version,
                         &mut application_id,
                     )
@@ -13431,7 +13427,6 @@ fn cmd_csvsql(
                 &tables,
                 &views,
                 &indexes,
-                &triggers,
                 user_version,
                 application_id,
             );
@@ -13444,7 +13439,6 @@ fn cmd_csvsql(
                         &mut tables,
                         &mut views,
                         &mut indexes,
-                        &mut triggers,
                         &mut user_version,
                         &mut application_id,
                     )
@@ -19009,6 +19003,7 @@ fn sql_column_metadata(declaration: &str, strict: bool) -> SqlColumnMetadata {
 
 #[derive(Default, Clone)]
 struct SqlDatabase {
+    triggers: Vec<SqlTrigger>,
     cte_scopes: Vec<BTreeMap<String, sqlite_cte::Binding>>,
     preparing: bool,
     preparing_views: std::cell::RefCell<BTreeSet<String>>,
@@ -19181,6 +19176,7 @@ enum SqlTriggerTiming {
 
 #[derive(Clone)]
 struct SqlTrigger {
+    temporary: bool,
     create_sql: String,
     active: bool,
     name: String,
@@ -21306,7 +21302,6 @@ fn serialize_sql_db(
     tables: &SqlDatabase,
     views: &BTreeMap<String, String>,
     indexes: &[String],
-    triggers: &[SqlTrigger],
     user_version: i64,
     application_id: i64,
 ) -> Vec<u8> {
@@ -21605,8 +21600,8 @@ fn serialize_sql_db(
         });
     }
 
-    for tr in triggers {
-        if tr.table.starts_with(SQL_TEMP_PREFIX) {
+    for tr in &tables.triggers {
+        if tr.temporary {
             continue;
         }
         master_entries.push(MasterEntry {
@@ -21713,7 +21708,6 @@ fn deserialize_sql_db(
     tables: &mut SqlDatabase,
     views: &mut BTreeMap<String, String>,
     indexes: &mut Vec<String>,
-    triggers: &mut Vec<SqlTrigger>,
     user_version: &mut i64,
     application_id: &mut i64,
 ) -> Result<(), &'static str> {
@@ -21723,7 +21717,7 @@ fn deserialize_sql_db(
         tables.schema_order.clear();
         views.clear();
         indexes.clear();
-        triggers.clear();
+        tables.triggers.clear();
         *user_version = 0;
         *application_id = 0;
         return Ok(());
@@ -21745,7 +21739,7 @@ fn deserialize_sql_db(
         tables.schema_order.clear();
         views.clear();
         indexes.clear();
-        triggers.clear();
+        tables.triggers.clear();
 
         let master_rows = sqlite_parse_table_btree_rows(bytes, page_size, 1, &mut BTreeSet::new());
         let mut seq_rootpage: Option<usize> = None;
@@ -21919,7 +21913,8 @@ fn deserialize_sql_db(
                             .trim_end_matches(';')
                             .trim()
                             .to_string();
-                        triggers.push(SqlTrigger {
+                        tables.triggers.push(SqlTrigger {
+                            temporary: false,
                             create_sql: m_sql.clone(),
                             active: false,
                             name: m_name,
@@ -21997,7 +21992,7 @@ fn deserialize_sql_db(
     tables.encoding = 0;
     views.clear();
     indexes.clear();
-    triggers.clear();
+    tables.triggers.clear();
     for (tname, tval) in entries {
         if tname == "__user_version__" {
             if let JVal::Number(n, _) = tval {
@@ -22069,10 +22064,11 @@ fn deserialize_sql_db(
                                 _ => {}
                             }
                         }
-                        triggers.push(SqlTrigger {
+                        tables.triggers.push(SqlTrigger {
+                            temporary: false,
                             create_sql: String::new(),
                             active: false,
-                            name: format!("tr_{}_{}", table, triggers.len() + 1),
+                            name: format!("tr_{}_{}", table, tables.triggers.len() + 1),
                             table,
                             op,
                             update_of: Vec::new(),
@@ -22646,7 +22642,6 @@ fn cmd_sqlite3(args: &[String], stdin: &str, cwd: &str, fs: &dyn SafeBashFs) -> 
     let mut tables = SqlDatabase::default();
     let mut views: BTreeMap<String, String> = BTreeMap::new();
     let mut indexes: Vec<String> = Vec::new();
-    let mut triggers: Vec<SqlTrigger> = Vec::new();
     let mut user_version: i64 = 0;
     let mut application_id: i64 = 0;
     let mut foreign_keys_enabled = false;
@@ -22664,7 +22659,6 @@ fn cmd_sqlite3(args: &[String], stdin: &str, cwd: &str, fs: &dyn SafeBashFs) -> 
                     &mut tables,
                     &mut views,
                     &mut indexes,
-                    &mut triggers,
                     &mut user_version,
                     &mut application_id,
                 ) {
@@ -22838,7 +22832,6 @@ fn cmd_sqlite3(args: &[String], stdin: &str, cwd: &str, fs: &dyn SafeBashFs) -> 
                     tables,
                     views,
                     indexes,
-                    triggers,
                     user_version,
                     application_id,
                 ) = snapshot;
@@ -22855,7 +22848,6 @@ fn cmd_sqlite3(args: &[String], stdin: &str, cwd: &str, fs: &dyn SafeBashFs) -> 
                     &tables,
                     &views,
                     &indexes,
-                    &triggers,
                     user_version,
                     application_id,
                 );
@@ -22878,7 +22870,6 @@ fn cmd_sqlite3(args: &[String], stdin: &str, cwd: &str, fs: &dyn SafeBashFs) -> 
             tables = SqlDatabase::default();
             views.clear();
             indexes.clear();
-            triggers.clear();
             params.clear();
             user_version = 0;
             application_id = 0;
@@ -22914,7 +22905,6 @@ fn cmd_sqlite3(args: &[String], stdin: &str, cwd: &str, fs: &dyn SafeBashFs) -> 
                                     &mut tables,
                                     &mut views,
                                     &mut indexes,
-                                    &mut triggers,
                                     &mut user_version,
                                     &mut application_id,
                                 )
@@ -23199,7 +23189,7 @@ fn cmd_sqlite3(args: &[String], stdin: &str, cwd: &str, fs: &dyn SafeBashFs) -> 
             continue;
         }
         if dot_command == Some(".schema") {
-            match sqlite_schema::render(dot_parts.as_ref().unwrap(), &tables, &views, &triggers) {
+            match sqlite_schema::render(dot_parts.as_ref().unwrap(), &tables, &views, &tables.triggers) {
                 Ok(schema) => emit_chunk(schema, &mut once_path, &output_path, &mut out),
                 Err(error) => {
                     errors.push_str(&error);
@@ -23273,7 +23263,7 @@ fn cmd_sqlite3(args: &[String], stdin: &str, cwd: &str, fs: &dyn SafeBashFs) -> 
                 dump_s.push_str(sql.trim_end_matches(';'));
                 dump_s.push_str(";\n");
             }
-            for trigger in &triggers {
+            for trigger in &tables.triggers {
                 if !trigger.table.starts_with(SQL_TEMP_PREFIX) {
                     dump_s.push_str(&sql_trigger_create_statement(trigger));
                     dump_s.push_str(";\n");
@@ -23304,7 +23294,6 @@ fn cmd_sqlite3(args: &[String], stdin: &str, cwd: &str, fs: &dyn SafeBashFs) -> 
                     &tables,
                     &views,
                     &indexes,
-                    &triggers,
                     user_version,
                     application_id,
                 );
@@ -23329,7 +23318,6 @@ fn cmd_sqlite3(args: &[String], stdin: &str, cwd: &str, fs: &dyn SafeBashFs) -> 
                         &mut tables,
                         &mut views,
                         &mut indexes,
-                        &mut triggers,
                         &mut user_version,
                         &mut application_id,
                     ) {
@@ -23448,12 +23436,13 @@ fn cmd_sqlite3(args: &[String], stdin: &str, cwd: &str, fs: &dyn SafeBashFs) -> 
                             let mut values: Vec<String> =
                                 cells.iter().map(|cell| sql_text_value(cell)).collect();
                             values.resize(column_count, SQL_NULL.to_string());
+                            let statement_triggers = tables.triggers.clone();
                             if let Err(error) = exec_sql_insert(
                                 &insert,
                                 Some(values),
                                 &mut tables,
                                 &views,
-                                &triggers,
+                                &statement_triggers,
                                 recursive_triggers_enabled,
                                 foreign_keys_enabled,
                                 tx_snapshot.is_some() || !savepoints.is_empty(),
@@ -23512,7 +23501,6 @@ fn cmd_sqlite3(args: &[String], stdin: &str, cwd: &str, fs: &dyn SafeBashFs) -> 
                 tables.clone(),
                 views.clone(),
                 indexes.clone(),
-                triggers.clone(),
                 user_version,
                 application_id,
             ));
@@ -23546,7 +23534,6 @@ fn cmd_sqlite3(args: &[String], stdin: &str, cwd: &str, fs: &dyn SafeBashFs) -> 
                     tables.clone(),
                     views.clone(),
                     indexes.clone(),
-                    triggers.clone(),
                     user_version,
                     application_id,
                 ),
@@ -23593,7 +23580,6 @@ fn cmd_sqlite3(args: &[String], stdin: &str, cwd: &str, fs: &dyn SafeBashFs) -> 
                         tables,
                         views,
                         indexes,
-                        triggers,
                         user_version,
                         application_id,
                     ) = savepoints[pos].1.clone();
@@ -23613,7 +23599,6 @@ fn cmd_sqlite3(args: &[String], stdin: &str, cwd: &str, fs: &dyn SafeBashFs) -> 
                         tables,
                         views,
                         indexes,
-                        triggers,
                         user_version,
                         application_id,
                     ) = snap;
@@ -23816,7 +23801,7 @@ fn cmd_sqlite3(args: &[String], stdin: &str, cwd: &str, fs: &dyn SafeBashFs) -> 
                 continue;
             }
             // DROP performs an implicit DELETE without the table's SQL triggers.
-            let remaining_triggers: Vec<_> = triggers
+            let remaining_triggers: Vec<_> = tables.triggers
                 .iter()
                 .filter(|trigger| !trigger.table.eq_ignore_ascii_case(&name))
                 .cloned()
@@ -23859,7 +23844,7 @@ fn cmd_sqlite3(args: &[String], stdin: &str, cwd: &str, fs: &dyn SafeBashFs) -> 
                         _ => true,
                     });
             }
-            triggers = remaining_triggers;
+            tables.triggers = remaining_triggers;
             continue;
         }
         if upper.starts_with("DROP TRIGGER ") {
@@ -23870,12 +23855,12 @@ fn cmd_sqlite3(args: &[String], stdin: &str, cwd: &str, fs: &dyn SafeBashFs) -> 
             } else {
                 rest
             });
-            let count = triggers.len();
-            triggers.retain(|trigger| !trigger.name.eq_ignore_ascii_case(&name));
+            let count = tables.triggers.len();
+            tables.triggers.retain(|trigger| !trigger.name.eq_ignore_ascii_case(&name));
             tables
                 .schema_order
                 .retain(|(kind, object)| kind != "trigger" || !object.eq_ignore_ascii_case(&name));
-            if triggers.len() == count && !if_exists {
+            if tables.triggers.len() == count && !if_exists {
                 errors.push_str(&format!("Error: no such trigger: {name}\n"));
                 break;
             }
@@ -24033,8 +24018,8 @@ fn cmd_sqlite3(args: &[String], stdin: &str, cwd: &str, fs: &dyn SafeBashFs) -> 
                     for sql in views.values_mut() {
                         *sql = rename_sql_column_references(sql, &tname, old_c, new_c, &tables);
                     }
-                    for trigger in &mut triggers {
-                        trigger.create_sql.clear();
+                    for index in 0..tables.triggers.len() {
+                        let mut trigger = tables.triggers[index].clone();
                         trigger.body = rename_sql_column_references(
                             &trigger.body,
                             &tname,
@@ -24051,8 +24036,6 @@ fn cmd_sqlite3(args: &[String], stdin: &str, cwd: &str, fs: &dyn SafeBashFs) -> 
                                 &tables,
                             );
                         }
-                    }
-                    for trigger in &mut triggers {
                         trigger.body = sqlite_rename::rename_trigger_column(
                             &trigger.body,
                             &tname,
@@ -24065,24 +24048,28 @@ fn cmd_sqlite3(args: &[String], stdin: &str, cwd: &str, fs: &dyn SafeBashFs) -> 
                                 condition, &tname, old_c, new_c, &tables,
                             );
                         }
-                    }
-                    sqlite_rename::rename_column(&mut tables, &tname, old_c, new_c);
-                    if let Some(tbl) = tables.tables.get_mut(&tname) {
-                        for trigger in &mut triggers {
-                            if !trigger.table.eq_ignore_ascii_case(&tname) {
-                                continue;
-                            }
+                        if trigger.table.eq_ignore_ascii_case(&tname) {
                             for column in &mut trigger.update_of {
                                 if sql_trigger_name(column).eq_ignore_ascii_case(old_c) {
                                     *column = new_c.to_string();
                                 }
                             }
-                            trigger.body =
-                                rename_sql_trigger_row_column(&trigger.body, old_c, new_c);
+                            trigger.body = rename_sql_trigger_row_column(&trigger.body, old_c, new_c);
                             if let Some(condition) = &mut trigger.when_expr {
                                 *condition = rename_sql_trigger_row_column(condition, old_c, new_c);
                             }
                         }
+                        let original = &tables.triggers[index];
+                        if trigger.body != original.body
+                            || trigger.when_expr != original.when_expr
+                            || trigger.update_of != original.update_of
+                        {
+                            trigger.create_sql.clear();
+                        }
+                        tables.triggers[index] = trigger;
+                    }
+                    sqlite_rename::rename_column(&mut tables, &tname, old_c, new_c);
+                    if let Some(tbl) = tables.tables.get_mut(&tname) {
                         for check in &mut tbl.check_exprs {
                             *check = sqlite_rename::rename_expression_column(check, old_c, new_c);
                         }
@@ -24154,7 +24141,7 @@ fn cmd_sqlite3(args: &[String], stdin: &str, cwd: &str, fs: &dyn SafeBashFs) -> 
                     for sql in tbl.index_sql.values_mut() {
                         sqlite_rename::rename_schema_table(sql, "ON", &new_t);
                     }
-                    for trigger in &mut triggers {
+                    for trigger in &mut tables.triggers {
                         if trigger.table.eq_ignore_ascii_case(&old_t) {
                             trigger.table.clone_from(&new_t);
                             sqlite_rename::rename_schema_table(
@@ -24164,7 +24151,7 @@ fn cmd_sqlite3(args: &[String], stdin: &str, cwd: &str, fs: &dyn SafeBashFs) -> 
                             );
                         }
                     }
-                    for trigger in &mut triggers {
+                    for trigger in &mut tables.triggers {
                         trigger.create_sql =
                             sqlite_rename_table::references(&trigger.create_sql, &old_t, &new_t);
                         trigger.body =
@@ -24291,11 +24278,12 @@ fn cmd_sqlite3(args: &[String], stdin: &str, cwd: &str, fs: &dyn SafeBashFs) -> 
             continue;
         }
         if upper.starts_with("DELETE FROM ") {
+            let statement_triggers = tables.triggers.clone();
             let ret_chunk = match exec_sql_delete(
                 stmt,
                 &mut tables,
                 &views,
-                &triggers,
+                &statement_triggers,
                 recursive_triggers_enabled,
                 foreign_keys_enabled,
                 tx_snapshot.is_some() || !savepoints.is_empty(),
@@ -24489,8 +24477,13 @@ fn cmd_sqlite3(args: &[String], stdin: &str, cwd: &str, fs: &dyn SafeBashFs) -> 
                 }
                 tables.tables.insert(key, table);
             }
-        } else if upper.starts_with("CREATE TRIGGER") {
-            let norm = stmt.replace(['\r', '\n', '\t'], " ");
+        } else if upper.starts_with("CREATE TRIGGER")
+            || upper.starts_with("CREATE TEMP TRIGGER")
+            || upper.starts_with("CREATE TEMPORARY TRIGGER")
+        {
+            let temporary = upper.starts_with("CREATE TEMP");
+            let declaration = sqlite_schema::declaration(stmt, "TRIGGER");
+            let norm = declaration.replace(['\r', '\n', '\t'], " ");
             let norm_up = norm.to_ascii_uppercase();
             if let Some(bp) = norm_up.find(" BEGIN ") {
                 let hdr = &norm[..bp];
@@ -24530,7 +24523,9 @@ fn cmd_sqlite3(args: &[String], stdin: &str, cwd: &str, fs: &dyn SafeBashFs) -> 
                     };
                     let name = sql_trigger_name(name);
                     tables.schema_order.push(("trigger".into(), name.clone()));
-                    triggers.push(SqlTrigger {
+                    tables.triggers.push(SqlTrigger {
+                        temporary: temporary
+                            || resolve_sql_table_name(&tables, &tname).starts_with(SQL_TEMP_PREFIX),
                         create_sql: sqlite_schema::declaration(&raw_stmt, "TRIGGER"),
                         active: false,
                         name,
@@ -24605,12 +24600,13 @@ fn cmd_sqlite3(args: &[String], stdin: &str, cwd: &str, fs: &dyn SafeBashFs) -> 
                 views.insert(vname, sqlite_schema::declaration(&raw_stmt, "VIEW"));
             }
         } else if upper.starts_with("INSERT ") || upper.starts_with("REPLACE ") {
+            let statement_triggers = tables.triggers.clone();
             match exec_sql_insert(
                 stmt,
                 None,
                 &mut tables,
                 &views,
-                &triggers,
+                &statement_triggers,
                 recursive_triggers_enabled,
                 foreign_keys_enabled,
                 tx_snapshot.is_some() || !savepoints.is_empty(),
@@ -24637,11 +24633,12 @@ fn cmd_sqlite3(args: &[String], stdin: &str, cwd: &str, fs: &dyn SafeBashFs) -> 
                 }
             }
         } else if upper.starts_with("UPDATE ") {
+            let statement_triggers = tables.triggers.clone();
             let ret_chunk = match exec_sql_update(
                 stmt,
                 &mut tables,
                 &views,
-                &triggers,
+                &statement_triggers,
                 recursive_triggers_enabled,
                 foreign_keys_enabled,
                 json_mode,
@@ -24702,12 +24699,13 @@ fn cmd_sqlite3(args: &[String], stdin: &str, cwd: &str, fs: &dyn SafeBashFs) -> 
             } else if rest.to_ascii_uppercase().starts_with("INSERT ")
                     || rest.to_ascii_uppercase().starts_with("REPLACE ")
             {
+                let statement_triggers = tables.triggers.clone();
                 match exec_sql_insert(
                     rest,
                     None,
                     &mut tables,
                     &views,
-                    &triggers,
+                    &statement_triggers,
                     recursive_triggers_enabled,
                     foreign_keys_enabled,
                     tx_snapshot.is_some() || !savepoints.is_empty(),
@@ -24735,11 +24733,12 @@ fn cmd_sqlite3(args: &[String], stdin: &str, cwd: &str, fs: &dyn SafeBashFs) -> 
                     }
                 }
             } else if rest.to_ascii_uppercase().starts_with("UPDATE ") {
+                let statement_triggers = tables.triggers.clone();
                 let ret_chunk = match exec_sql_update(
                     rest,
                     &mut tables,
                     &views,
-                    &triggers,
+                    &statement_triggers,
                     recursive_triggers_enabled,
                     foreign_keys_enabled,
                     json_mode,
@@ -24764,11 +24763,12 @@ fn cmd_sqlite3(args: &[String], stdin: &str, cwd: &str, fs: &dyn SafeBashFs) -> 
                     );
                 }
             } else if rest.to_ascii_uppercase().starts_with("DELETE ") {
+                let statement_triggers = tables.triggers.clone();
                 let ret_chunk = match exec_sql_delete(
                     rest,
                     &mut tables,
                     &views,
-                    &triggers,
+                    &statement_triggers,
                     recursive_triggers_enabled,
                     foreign_keys_enabled,
                     tx_snapshot.is_some() || !savepoints.is_empty(),
@@ -24844,7 +24844,6 @@ fn cmd_sqlite3(args: &[String], stdin: &str, cwd: &str, fs: &dyn SafeBashFs) -> 
             tables,
             views,
             indexes,
-            triggers,
             user_version,
             application_id,
         ) = snap;
@@ -24861,7 +24860,6 @@ fn cmd_sqlite3(args: &[String], stdin: &str, cwd: &str, fs: &dyn SafeBashFs) -> 
             &tables,
             &views,
             &indexes,
-            &triggers,
             user_version,
             application_id,
         );
@@ -27638,18 +27636,28 @@ fn resolve_sql_from_table(
         table
     } else if let Some(t) = tables.tables.get(resolve_sql_table_name(tables, raw_tname)) {
         t.clone()
-    } else if raw_tname.eq_ignore_ascii_case("sqlite_master")
-        || raw_tname.eq_ignore_ascii_case("sqlite_schema")
+    } else if ["sqlite_master", "sqlite_schema", "sqlite_temp_master", "sqlite_temp_schema"]
+        .iter()
+        .any(|catalog| {
+            let name = if qualified { raw_tname.rsplit('.').next().unwrap() } else { raw_tname };
+            name.eq_ignore_ascii_case(catalog)
+        })
+        && (!qualified || raw_tname.split('.').next().is_some_and(|schema| {
+            schema.eq_ignore_ascii_case("main") || schema.eq_ignore_ascii_case("temp")
+        }))
     {
+        let temporary = raw_tname.to_ascii_lowercase().starts_with("temp.")
+            || raw_tname.to_ascii_lowercase().contains("sqlite_temp_");
         let mut rows = Vec::new();
         for (tname, tbl) in &tables.tables {
-            if tname.starts_with(SQL_TEMP_PREFIX) {
+            if tname.starts_with(SQL_TEMP_PREFIX) != temporary {
                 continue;
             }
+            let tname = tname.strip_prefix(SQL_TEMP_PREFIX).unwrap_or(tname);
             rows.push(vec![
                 "table".to_string(),
-                tname.clone(),
-                tname.clone(),
+                tname.to_string(),
+                tname.to_string(),
                 "2".to_string(),
                 tbl.create_sql.clone(),
             ]);
@@ -27657,19 +27665,33 @@ fn resolve_sql_from_table(
                 rows.push(vec![
                     "index".to_string(),
                     name.clone(),
-                    tname.clone(),
+                    tname.to_string(),
                     "0".to_string(),
                     sql.clone(),
                 ]);
             }
         }
-        for (vname, vsql) in views {
+        if !temporary {
+            for (vname, vsql) in views {
+                rows.push(vec![
+                    "view".to_string(),
+                    vname.clone(),
+                    vname.clone(),
+                    "0".to_string(),
+                    vsql.clone(),
+                ]);
+            }
+        }
+        for trigger in &tables.triggers {
+            if trigger.temporary != temporary {
+                continue;
+            }
             rows.push(vec![
-                "view".to_string(),
-                vname.clone(),
-                vname.clone(),
+                "trigger".to_string(),
+                trigger.name.clone(),
+                trigger.table.strip_prefix(SQL_TEMP_PREFIX).unwrap_or(&trigger.table).to_string(),
                 "0".to_string(),
-                vsql.clone(),
+                sql_trigger_create_statement(trigger),
             ]);
         }
         SqlTable {

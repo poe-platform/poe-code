@@ -74,6 +74,7 @@ export interface ViewDef {
 }
 
 export interface TriggerDef {
+  temporary?: boolean;
   name: string;
   timing: "BEFORE" | "AFTER" | "INSTEAD OF";
   event: "INSERT" | "UPDATE" | "DELETE";
@@ -97,6 +98,7 @@ interface ForeignKeyDef {
 }
 
 export interface TableDef {
+  temporary?: boolean;
   name: string;
   sql: string;
   columns: ColumnDef[];
@@ -2250,6 +2252,7 @@ export class SqliteDatabase {
     let rootPageCounter = 2;
     for (const tbl of this.tables.values()) {
       yield;
+      if (tbl.temporary) continue;
       master.push({
         type: "table",
         name: tbl.name,
@@ -2348,6 +2351,7 @@ export class SqliteDatabase {
 
     for (const idx of this.indexes.values()) {
       yield;
+      if (this.findTable(idx.tableName)?.temporary) continue;
       master.push({
         type: "index",
         name: idx.name,
@@ -2384,6 +2388,7 @@ export class SqliteDatabase {
     }
     for (const tr of this.triggers.values()) {
       yield;
+      if (tr.temporary) continue;
       master.push({
         type: "trigger",
         name: tr.name,
@@ -2865,10 +2870,12 @@ export class SqliteDatabase {
   ): SqlSteps<void> {
     let idx = 1;
     let unique = false;
+    let temporary = false;
     if (
       tokens[idx]?.value.toUpperCase() === "TEMP" ||
       tokens[idx]?.value.toUpperCase() === "TEMPORARY"
     ) {
+      temporary = true;
       idx += 1;
     }
     if (tokens[idx]?.value.toUpperCase() === "UNIQUE") {
@@ -2890,6 +2897,7 @@ export class SqliteDatabase {
       idx += 3;
     }
     if (tokens[idx + 1]?.value === ".") {
+      temporary ||= tokens[idx]?.value.toLowerCase() === "temp";
       idx += 2;
     }
     const objName = tokens[idx]?.value ?? "";
@@ -2936,6 +2944,7 @@ export class SqliteDatabase {
         }
         this.schemaOrder.push(`table:${objName}`);
         this.tables.set(objName, {
+        temporary,
           name: objName, sql, columns, rows: [], nextRowId: 1, maxAutoInc: 0,
           withoutRowId: false, strict: false, primaryKeyCols: [], uniqueColSets: [], fts5: true
         });
@@ -2972,6 +2981,7 @@ export class SqliteDatabase {
         }, this);
         this.schemaOrder.push(`table:${objName}`);
         this.tables.set(objName, {
+        temporary,
           name: objName,
           sql: `CREATE TABLE ${objName}(${columns
             .map((c) => {
@@ -3160,6 +3170,7 @@ export class SqliteDatabase {
       this.schemaOrder.push(`table:${objName}`);
       if (columns.some(column => column.autoIncrement) && !this.schemaOrder.includes("table:sqlite_sequence")) this.schemaOrder.push("table:sqlite_sequence");
       this.tables.set(objName, {
+        temporary,
         name: objName,
         sql,
         columns,
@@ -3335,6 +3346,7 @@ export class SqliteDatabase {
       const bodySql = beginMatch ? beginMatch[1]!.trim() : "";
       this.schemaOrder.push(`trigger:${objName}`);
       this.triggers.set(objName, {
+        temporary: temporary || !!this.findTable(tableName)?.temporary,
         name: objName,
         timing,
         event,
@@ -6970,9 +6982,10 @@ export class SqliteDatabase {
       lowerName === "sqlite_temp_master" ||
       lowerName === "sqlite_temp_schema"
     ) {
+      const temporary = schemaName?.toLowerCase() === "temp" || lowerName.startsWith("sqlite_temp_");
       const cols = ["type", "name", "tbl_name", "rootpage", "sql"];
       const masterRows: Record<string, SqlValue>[] = [];
-      if (this.loadedMaster) {
+      if (this.loadedMaster && !temporary) {
         for (const m of this.loadedMaster) {
           yield;
           const entry: Record<string, SqlValue> = {
@@ -6993,6 +7006,7 @@ export class SqliteDatabase {
       let rp = 2;
       for (const tbl of this.tables.values()) {
         yield;
+        if (!!tbl.temporary !== temporary) continue;
         const entry: Record<string, SqlValue> = {
           type: "table",
           name: tbl.name,
@@ -7008,6 +7022,7 @@ export class SqliteDatabase {
       }
       for (const idxDef of this.indexes.values()) {
         yield;
+        if (!!this.findTable(idxDef.tableName)?.temporary !== temporary) continue;
         const entry: Record<string, SqlValue> = {
           type: "index",
           name: idxDef.name,
@@ -7023,6 +7038,7 @@ export class SqliteDatabase {
       }
       for (const vDef of this.views.values()) {
         yield;
+        if (temporary) continue;
         const entry: Record<string, SqlValue> = {
           type: "view",
           name: vDef.name,
@@ -7038,6 +7054,7 @@ export class SqliteDatabase {
       }
       for (const trDef of this.triggers.values()) {
         yield;
+        if (!!trDef.temporary !== temporary) continue;
         const entry: Record<string, SqlValue> = {
           type: "trigger",
           name: trDef.name,

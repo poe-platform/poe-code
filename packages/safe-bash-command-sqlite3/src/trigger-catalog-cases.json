@@ -1,0 +1,62 @@
+[
+  {
+    "name": "both aliases and fields",
+    "input": "CREATE TABLE t(n); CREATE TRIGGER tr AFTER INSERT ON t BEGIN SELECT 1; END; SELECT type,name,tbl_name,rootpage,sql FROM sqlite_schema WHERE type='trigger'; SELECT name FROM sqlite_master WHERE type='trigger';\n",
+    "stdout": "trigger|tr|t|0|CREATE TRIGGER tr AFTER INSERT ON t BEGIN SELECT 1; END\ntr\n",
+    "reopened": "tr|t|0|CREATE TRIGGER tr AFTER INSERT ON t BEGIN SELECT 1; END\n0\n"
+  },
+  {
+    "name": "drop trigger",
+    "input": "CREATE TABLE t(n); CREATE TRIGGER tr AFTER INSERT ON t BEGIN SELECT 1; END; DROP TRIGGER tr; SELECT count(*) FROM sqlite_schema WHERE type='trigger';\n",
+    "stdout": "0\n",
+    "reopened": "0\n"
+  },
+  {
+    "name": "drop table",
+    "input": "CREATE TABLE t(n); CREATE TRIGGER tr AFTER INSERT ON t BEGIN SELECT 1; END; DROP TABLE t; SELECT count(*) FROM sqlite_master WHERE type='trigger';\n",
+    "stdout": "0\n",
+    "reopened": "0\n"
+  },
+  {
+    "name": "rename table and column",
+    "input": "CREATE TABLE t(n); CREATE TRIGGER tr AFTER INSERT ON t BEGIN SELECT 1; END; ALTER TABLE t RENAME TO renamed; ALTER TABLE renamed RENAME COLUMN n TO value; SELECT name,tbl_name,rootpage,sql FROM sqlite_schema WHERE type='trigger';\n",
+    "stdout": "tr|renamed|0|CREATE TRIGGER tr AFTER INSERT ON \"renamed\" BEGIN SELECT 1; END\n",
+    "reopened": "tr|renamed|0|CREATE TRIGGER tr AFTER INSERT ON \"renamed\" BEGIN SELECT 1; END\n0\n"
+  },
+  {
+    "name": "rollback and savepoint",
+    "input": "CREATE TABLE t(n); CREATE TRIGGER tr AFTER INSERT ON t BEGIN SELECT 1; END; BEGIN; DROP TRIGGER tr; ROLLBACK; SELECT name FROM sqlite_schema WHERE type='trigger'; SAVEPOINT s; CREATE TRIGGER second AFTER DELETE ON t BEGIN SELECT 2; END; SELECT name FROM sqlite_master WHERE type='trigger' ORDER BY name; ROLLBACK TO s; RELEASE s; SELECT name FROM sqlite_master WHERE type='trigger';\n",
+    "stdout": "tr\nsecond\ntr\ntr\n",
+    "reopened": "tr|t|0|CREATE TRIGGER tr AFTER INSERT ON t BEGIN SELECT 1; END\n0\n"
+  },
+  {
+    "name": "temp table trigger",
+    "input": "CREATE TEMP TABLE t(n); CREATE TRIGGER tr AFTER INSERT ON t BEGIN SELECT 1; END; SELECT count(*) FROM sqlite_schema WHERE type='trigger'; SELECT name,tbl_name,rootpage,sql FROM sqlite_temp_schema WHERE type='trigger'; SELECT name FROM temp.sqlite_master WHERE type='trigger';\n",
+    "stdout": "0\ntr|t|0|CREATE TRIGGER tr AFTER INSERT ON t BEGIN SELECT 1; END\ntr\n",
+    "reopened": "0\n"
+  },
+  {
+    "name": "temp trigger on main table",
+    "input": "CREATE TABLE t(n); CREATE TRIGGER tr AFTER INSERT ON t BEGIN SELECT 1; END; CREATE TEMP TRIGGER temporary AFTER INSERT ON t BEGIN SELECT 2; END; SELECT name FROM main.sqlite_schema WHERE type='trigger'; SELECT name,tbl_name,rootpage,sql FROM sqlite_temp_master WHERE type='trigger';\n",
+    "stdout": "tr\ntemporary|t|0|CREATE TRIGGER temporary AFTER INSERT ON t BEGIN SELECT 2; END\n",
+    "reopened": "tr|t|0|CREATE TRIGGER tr AFTER INSERT ON t BEGIN SELECT 1; END\n0\n"
+  },
+  {
+    "name": "nested catalog queries",
+    "input": "CREATE TABLE t(n); CREATE TRIGGER tr AFTER INSERT ON t BEGIN SELECT 1; END; SELECT name FROM (SELECT name FROM sqlite_schema WHERE type='trigger'); SELECT name FROM sqlite_master WHERE name IN (SELECT name FROM sqlite_schema WHERE type='trigger');\n",
+    "stdout": "tr\ntr\n",
+    "reopened": "tr|t|0|CREATE TRIGGER tr AFTER INSERT ON t BEGIN SELECT 1; END\n0\n"
+  },
+  {
+    "name": "catalog visible inside trigger",
+    "input": "CREATE TABLE t(n); CREATE TABLE audit(n); CREATE TRIGGER tr AFTER INSERT ON t BEGIN INSERT INTO audit SELECT count(*) FROM sqlite_schema WHERE type='trigger'; END; INSERT INTO t VALUES(1); SELECT n FROM audit;\n",
+    "stdout": "1\n",
+    "reopened": "tr|t|0|CREATE TRIGGER tr AFTER INSERT ON t BEGIN INSERT INTO audit SELECT count(*) FROM sqlite_schema WHERE type='trigger'; END\n0\n"
+  },
+  {
+    "name": "temporary rollback and savepoint",
+    "input": "CREATE TABLE t(n); BEGIN; CREATE TEMP TRIGGER tr AFTER INSERT ON t BEGIN SELECT 1; END; ROLLBACK; SELECT count(*) FROM sqlite_temp_schema; SAVEPOINT s; CREATE TEMP TRIGGER tr AFTER INSERT ON t BEGIN SELECT 2; END; ROLLBACK TO s; RELEASE s; SELECT count(*) FROM sqlite_temp_master;\n",
+    "stdout": "0\n0\n",
+    "reopened": "0\n"
+  }
+]

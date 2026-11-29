@@ -110,6 +110,7 @@ function aggregate(name: string, args: readonly (Value | undefined)[], host: Fun
   const missingField = ["DCOUNT", "DCOUNTA"].includes(name) && field.kind === "blank";
   const column = missingField ? -1 : fieldColumn(database, field, host), sheet = database.sheets[0]!;
   if (!missingField && column < 0) return error("#NUM!");
+  if (column > database.lastColumn) return error("#VALUE!");
   const size = sheet.size ?? DEFAULT_SHEET_SIZE;
   if (column >= size.columns) unsupported("database field outside sheet");
   if (criteria.firstRow === criteria.lastRow) return error("#NUM!");

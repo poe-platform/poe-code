@@ -54,13 +54,26 @@ it("distinguishes missing DGET records from a single matching record", () => {
   }
   expect(calculate('=DGET(A1:B3,"Value",D1:D2)', fixture(n(1), [{ kind: "blank" }, n(12500)]))).toEqual(n(0));
 });
-it("matches numeric columns beyond the database range", () => {
-  const data = [...fixture(), cell(1, 2, n(7)), cell(2, 2, n(11))];
-  expect(calculate("=DSUM(A1:B3,3,D1:D2)", data)).toEqual(n(18));
+it.each(["DSUM", "DGET"])("rejects %s fields beyond the database without posting adjacent forecasts", name => {
+  const data = [...fixture(n(1), [n(4250)]), cell(1, 2, n(12500))];
+  expect(calculate(`=${name}(A1:B2,3,D1:D2)`, data)).toEqual(e("#VALUE!"));
+  expect(calculate(`=IFERROR(${name}(A1:B2,3,D1:D2),0)`, data)).toEqual(n(0));
+  expect(calculate(`=${name}(A1:B2,2,D1:D2)`, data)).toEqual(n(4250));
+  expect(calculate(`=${name}(A1:B2,16385,D1:D2)`, data)).toEqual(e("#VALUE!"));
+  const shifted = data.map(value => ({ ...value, column: value.column + 1 }));
+  expect(calculate(`=${name}(B1:C2,3,E1:E2)`, shifted)).toEqual(e("#VALUE!"));
+  expect(calculate(`=${name}(B1:C2,2,E1:E2)`, shifted)).toEqual(n(4250));
   expect(calculate("=DSUM(A1:B3,0,D1:D2)", data)).toEqual(e("#NUM!"));
 });
 it("evaluates a criterion against an absent sparse database cell as blank", () => {
   const data = fixture(s(">99")).filter(value => !(value.row === 1 && value.column === 0));
+  expect(calculate('=DSUM(A1:B3,"Value",D1:D2)', data)).toEqual(n(0));
+  expect(calculate("=DCOUNT(A1:B3,,D1:D2)", data)).toEqual(n(0));
+  expect(calculate("=DCOUNTA(A1:B3,,D1:D2)", data)).toEqual(n(0));
+});
+it("uses AND conditions within rows and OR between criteria rows", () => {
+  const data = [...fixture(s(">=1")), cell(0, 4, s("Value")), cell(1, 4, s(">3")), cell(2, 3, n(1)), cell(2, 4, n(2))];
+  expect(calculate('=DSUM(A1:B3,"Value",D1:E3)', data)).toEqual(n(6));
 });
 it.each(["absent", "blank", "empty string"])("filters invoice approvals with an %s status", status => {
   const data = [cell(0, 0, s("Approval")), cell(0, 1, s("Amount")),
@@ -73,13 +86,6 @@ it.each(["absent", "blank", "empty string"])("filters invoice approvals with an 
   expect(calculate('=SUMIF(A2:A4,"Paid",B2:B4)', data)).toEqual(n(4250));
   const emptyCriteria = data.map(value => value.row === 1 && value.column === 3 ? cell(1, 3, s("")) : value);
   expect(calculate('=DSUM(A1:B4,"Amount",D1:D2)', emptyCriteria)).toEqual(n(12500));
-  expect(calculate('=DSUM(A1:B3,"Value",D1:D2)', data)).toEqual(n(0));
-  expect(calculate("=DCOUNT(A1:B3,,D1:D2)", data)).toEqual(n(0));
-  expect(calculate("=DCOUNTA(A1:B3,,D1:D2)", data)).toEqual(n(0));
-});
-it("uses AND conditions within rows and OR between criteria rows", () => {
-  const data = [...fixture(s(">=1")), cell(0, 4, s("Value")), cell(1, 4, s(">3")), cell(2, 3, n(1)), cell(2, 4, n(2))];
-  expect(calculate('=DSUM(A1:B3,"Value",D1:E3)', data)).toEqual(n(6));
 });
 it("keeps GETPIVOTDATA argument and field failures distinct", () => {
   expect(calculate('=GETPIVOTDATA(A1:B3,"Value")')).toEqual(n(4));

@@ -12,6 +12,10 @@ const namespaces = 'xmlns:office="urn:oasis:names:tc:opendocument:xmlns:office:1
 const decimal = '<number:number number:decimal-places="2" number:min-integer-digits="1" number:grouping="true"/>';
 
 const cases = [
+  { name: "elapsed minutes", tag: "time-style", attrs: 'number:truncate-on-overflow="false"', body: '<number:minutes number:style="long"/><number:text>:</number:text><number:seconds number:style="long"/>', value: 1.25, format: '[mm]":"ss', text: '1800:00' },
+  { name: "fractional seconds", tag: "time-style", body: '<number:minutes number:style="long"/><number:text>:</number:text><number:seconds number:style="long" number:decimal-places="1"/>', value: 0.5, format: 'mm":"ss.0', text: '00:00.0' },
+  { name: "elapsed hours", tag: "time-style", attrs: 'number:truncate-on-overflow="false"', body: '<number:hours number:style="long"/><number:text>:</number:text><number:minutes number:style="long"/>', value: 1.25, format: '[h]":"mm', text: '30:00' },
+  { name: "elapsed seconds", tag: "time-style", attrs: 'number:truncate-on-overflow="false"', body: '<number:seconds number:style="long" number:decimal-places="1"/>', value: 0.5, format: '[ss].0', text: '43200.0' },
   { name: "percentage", tag: "percentage-style", body: '<number:number number:decimal-places="0"/><number:text>%</number:text>', value: .256, format: '0%', text: '26%' },
   { name: "decimal percentage", tag: "percentage-style", body: '<number:number number:decimal-places="2"/><number:text>%</number:text>', value: .256, format: '0.00%', text: '25.60%' },
   { name: "literal percent", body: '<number:number/><number:text>%</number:text>', value: .256, format: '0"%"', text: '0%' },
@@ -23,14 +27,14 @@ const cases = [
   ...[-2, 0, 2].map(value => ({ name: `positive negative zero maps ${value}`, tag: "text-style", body: '<number:text-content/><style:map style:condition="value()&gt;0" style:apply-style-name="positive"/><style:map style:condition="value()&lt;0" style:apply-style-name="negative"/><style:map style:condition="value()=0" style:apply-style-name="zero"/>',
     extra: '<number:number-style style:name="positive"><number:number/></number:number-style><number:number-style style:name="negative"><number:text>(</number:text><number:number/><number:text>)</number:text></number:number-style><number:number-style style:name="zero"><number:text>zero</number:text></number:number-style>',
     value, format: '0;"("0")";"zero";@', text: value < 0 ? '(2)' : value ? '2' : 'zero' })),
-  { name: "mixed fraction", body: '<number:fraction number:min-integer-digits="0" number:min-numerator-digits="1" number:min-denominator-digits="1" number:max-denominator-value="9"/>', value: .5, format: '# ?/?', text: '1/2' },
-  { name: "improper fraction", body: '<number:fraction number:min-numerator-digits="1" number:min-denominator-digits="1"/>', value: 1.5, format: '?/?', text: '3/2' },
-  { name: "fixed denominator", body: '<number:fraction number:min-integer-digits="0" number:min-numerator-digits="1" number:denominator-value="8"/>', value: 1.5, format: '# ?/8', text: '1 4/8' }
+  { name: "mixed fraction", body: '<number:fraction number:min-integer-digits="0" number:min-numerator-digits="1" number:min-denominator-digits="1" number:max-denominator-value="9"/>', value: .5, format: '# ?/?', text: '1/2 ' },
+  { name: "improper fraction", body: '<number:fraction number:min-numerator-digits="1" number:min-denominator-digits="1"/>', value: 1.5, format: '?/?', text: ' 3/2 ' },
+  { name: "fixed denominator", body: '<number:fraction number:min-integer-digits="0" number:min-numerator-digits="1" number:denominator-value="8"/>', value: 1.5, format: '# ?/8', text: '1  4/8 ' }
 ];
 
 for (const part of ["content.xml", "styles.xml"]) it.each(cases)(`imports $name from ${part}`, async item => {
   const tag = "tag" in item ? item.tag : "number-style";
-  const definitions = `<number:${tag} style:name="format">${item.body}</number:${tag}>${"extra" in item ? item.extra : ""}`;
+  const definitions = `<number:${tag} style:name="format" ${"attrs" in item ? item.attrs : ""}>${item.body}</number:${tag}>${"extra" in item ? item.extra : ""}`;
   const content = `<office:document-content ${namespaces}><office:automatic-styles>
     ${part === "content.xml" ? definitions : ""}
     <style:style style:name="cell" style:family="table-cell" style:data-style-name="format"/>

@@ -230,6 +230,17 @@ impl<'a> Styles<'a> {
 }
 fn number_format(node: &Element, limit: usize) -> Result<String, String> {
     let mut out = String::new();
+    let elapsed_unit = (attr(node, "number:truncate-on-overflow") == Some("false"))
+        .then(|| {
+            ["number:hours", "number:minutes", "number:seconds"]
+                .into_iter()
+                .find(|unit| {
+                    node.children
+                        .iter()
+                        .any(|child| matches!(child, Node::Element(child) if child.tag == *unit))
+                })
+        })
+        .flatten();
     for n in &node.children {
         let Node::Element(el) = n else { continue };
         let long = attr(el, "number:style") == Some("long");
@@ -271,6 +282,34 @@ fn number_format(node: &Element, limit: usize) -> Result<String, String> {
                     out.extend(std::iter::repeat_n('0', digits));
                 }
             }
+            "number:fraction" => {
+                let whole = attr(el, "number:min-integer-digits");
+                let integers = count(whole.or(Some("0")))?;
+                let numerator = count(attr(el, "number:min-numerator-digits"))?.max(1);
+                let denominator = count(attr(el, "number:min-denominator-digits"))?.max(1);
+                if integers
+                    .saturating_add(numerator)
+                    .saturating_add(denominator)
+                    > limit.saturating_sub(out.len())
+                {
+                    return Err(LIMIT.into());
+                }
+                if whole.is_some() {
+                    if integers == 0 {
+                        out.push('#');
+                    } else {
+                        out.extend(std::iter::repeat_n('0', integers));
+                    }
+                    out.push(' ');
+                }
+                out.extend(std::iter::repeat_n('?', numerator));
+                out.push('/');
+                if let Some(fixed) = attr(el, "number:denominator-value") {
+                    out.push_str(&count(Some(fixed))?.to_string());
+                } else {
+                    out.extend(std::iter::repeat_n('?', denominator));
+                }
+            }
             "number:day" => out.push_str(if long { "dd" } else { "d" }),
             "number:month" => out.push_str(if attr(el, "number:textual") == Some("true") {
                 if long { "mmmm" } else { "mmm" }
@@ -281,17 +320,34 @@ fn number_format(node: &Element, limit: usize) -> Result<String, String> {
             }),
             "number:year" => out.push_str(if long { "yyyy" } else { "yy" }),
             "number:day-of-week" => out.push_str(if long { "dddd" } else { "ddd" }),
-            "number:hours" => out.push_str(
-                if attr(node, "number:truncate-on-overflow") == Some("false") {
-                    "[h]"
-                } else if long {
-                    "hh"
-                } else {
-                    "h"
-                },
-            ),
-            "number:minutes" => out.push_str(if long { "mm" } else { "m" }),
-            "number:seconds" => out.push_str(if long { "ss" } else { "s" }),
+            "number:hours" | "number:minutes" | "number:seconds" => {
+                let unit = match el.tag.as_str() {
+                    "number:hours" => 'h',
+                    "number:minutes" => 'm',
+                    _ => 's',
+                };
+                let elapsed = elapsed_unit == Some(el.tag.as_str());
+                if elapsed {
+                    out.push('[');
+                }
+                out.push(unit);
+                if long && !(elapsed && unit == 'h') {
+                    out.push(unit);
+                }
+                if elapsed {
+                    out.push(']');
+                }
+                if unit == 's' {
+                    let digits = count(attr(el, "number:decimal-places").or(Some("0")))?;
+                    if digits > limit.saturating_sub(out.len()) {
+                        return Err(LIMIT.into());
+                    }
+                    if digits > 0 {
+                        out.push('.');
+                        out.extend(std::iter::repeat_n('0', digits));
+                    }
+                }
+            }
             "number:am-pm" => out.push_str("AM/PM"),
             "number:text-content" => out.push('@'),
             _ => {}
@@ -457,13 +513,17 @@ mod tests {
 
     #[test]
     fn unused_number_styles_are_bounded_before_digit_expansion() {
-        for properties in [
-            "number:decimal-places",
-            "number:min-integer-digits",
-            "number:min-exponent-digits",
+        for (element, properties) in [
+            ("scientific-number", "number:decimal-places"),
+            ("scientific-number", "number:min-integer-digits"),
+            ("scientific-number", "number:min-exponent-digits"),
+            ("fraction", "number:min-integer-digits"),
+            ("fraction", "number:min-numerator-digits"),
+            ("fraction", "number:min-denominator-digits"),
+            ("seconds", "number:decimal-places"),
         ] {
             let root = root(&format!(
-                r#"<number:number-style style:name="N1"><number:scientific-number {properties}="9007199254740991"/></number:number-style>"#
+                r#"<number:number-style style:name="N1"><number:{element} {properties}="9007199254740991"/></number:number-style>"#
             ));
             assert_eq!(
                 Styles::read(&[&root], false, 4096).err().as_deref(),

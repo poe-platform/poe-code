@@ -891,6 +891,9 @@ function numberFormat(node: XmlElement, charge: (n?: number) => void): string {
   const colors: Readonly<Record<string, string>> = { "#000000": "Black", "#0000ff": "Blue", "#00ffff": "Cyan", "#00ff00": "Green",
     "#ff00ff": "Magenta", "#ff0000": "Red", "#ffffff": "White", "#ffff00": "Yellow" };
   let result = "";
+  const elapsedUnit = attr(node, "truncate-on-overflow", numberNs) === "false"
+    ? ["hours", "minutes", "seconds"].find(unit => node.children.some(child =>
+      numberNs.includes(child.namespace) && child.localName === unit)) : undefined;
   for (const n of node.children) {
     charge(); if (!numberNs.includes(n.namespace)) continue;
     const long = attr(n, "style", numberNs) === "long";
@@ -922,9 +925,15 @@ function numberFormat(node: XmlElement, charge: (n?: number) => void): string {
     else if (n.localName === "month") result += attr(n, "textual", numberNs) === "true" ? long ? "mmmm" : "mmm" : long ? "mm" : "m";
     else if (n.localName === "year") result += long ? "yyyy" : "yy";
     else if (n.localName === "day-of-week") result += long ? "dddd" : "ddd";
-    else if (n.localName === "hours") result += attr(node, "truncate-on-overflow", numberNs) === "false" ? "[h]" : long ? "hh" : "h";
-    else if (n.localName === "minutes") result += long ? "mm" : "m";
-    else if (n.localName === "seconds") result += long ? "ss" : "s";
+    else if (["hours", "minutes", "seconds"].includes(n.localName)) {
+      const unit = n.localName === "hours" ? "h" : n.localName === "minutes" ? "m" : "s";
+      const token = long ? unit + unit : unit;
+      result += n.localName === elapsedUnit ? "[" + (unit === "h" ? unit : token) + "]" : token;
+      if (n.localName === "seconds") {
+        const digits = integer(attr(n, "decimal-places", numberNs), 0);
+        charge(digits); if (digits) result += "." + "0".repeat(digits);
+      }
+    }
     else if (n.localName === "am-pm") result += "AM/PM";
     else if (n.localName === "text-content") result += "@";
   }

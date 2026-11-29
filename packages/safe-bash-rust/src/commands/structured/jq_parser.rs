@@ -216,9 +216,11 @@ fn precedence(op: &str) -> Option<u8> {
     })
 }
 
-pub(super) fn prepare_yq(source: &str) -> Result<Cow<'_, str>, String> {
+pub(super) fn prepare_yq(source: &str, depth: usize) -> Result<Cow<'_, str>, String> {
+    if depth >= 128 {
+        return Err("maxAstDepth limit exceeded".into());
+    }
     let mut lexer = Lexer::new(source);
-    let mut interpolations = Vec::new();
     let mut prepared = String::new();
     let mut copied = 0;
     let mut comments = 0;
@@ -265,9 +267,32 @@ pub(super) fn prepare_yq(source: &str) -> Result<Cow<'_, str>, String> {
         }
         match token.kind {
             Kind::End => break,
-            Kind::Interpolate => interpolations.push(token.at + token.text.len()),
-            Kind::EndInterpolation => {
-                interpolations.pop();
+            Kind::Quote => {
+                let start = lexer.pos;
+                let mut chars = source[start..].char_indices();
+                let mut end = None;
+                while let Some((at, character)) = chars.next() {
+                    if character == '\\' {
+                        chars.next();
+                    } else if character == '"' {
+                        end = Some(start + at);
+                        break;
+                    }
+                }
+                let Some(end) = end else { break };
+                let raw = &source[start..end];
+                let string = if source[..token.at].ends_with('.') {
+                    super::JVal::Str(raw.to_owned()).to_json_string(true, false, 0)
+                } else {
+                    yq_string(raw, depth)?
+                };
+                lexer.pos = end + 1;
+                lexer.string = false;
+                if string != source[token.at..lexer.pos] {
+                    prepared.push_str(&source[copied..token.at]);
+                    prepared.push_str(&string);
+                    copied = lexer.pos;
+                }
             }
             Kind::Number if !token.text.starts_with('.') => {
                 let Some(exponent) = token.text.find(['e', 'E']) else {
@@ -278,24 +303,10 @@ pub(super) fn prepare_yq(source: &str) -> Result<Cow<'_, str>, String> {
                     continue;
                 }
                 let at = token.at + exponent;
-                let start = interpolations.last().copied().unwrap_or(0);
-                let mut end = source.len();
-                if !interpolations.is_empty() {
-                    let depth = lexer.parentheses.len();
-                    while let Ok(next) = lexer.next() {
-                        if next.kind == Kind::End {
-                            break;
-                        }
-                        if next.kind == Kind::EndInterpolation && lexer.parentheses.len() < depth {
-                            end = next.at;
-                            break;
-                        }
-                    }
-                }
-                let prefix = &source[start..at];
+                let prefix = &source[..at];
                 let line = prefix.bytes().filter(|b| *b == b'\n').count() + 1;
                 let column = prefix.rsplit('\n').next().unwrap().chars().count() + 1;
-                let text = yq_lexer_sample(&source[at..end]);
+                let text = yq_lexer_sample(&source[at..]);
                 return Err(format!("{line}:{column}: lexer: invalid input text {text}"));
             }
             _ => {}
@@ -307,6 +318,78 @@ pub(super) fn prepare_yq(source: &str) -> Result<Cow<'_, str>, String> {
         prepared.push_str(&source[copied..]);
         Ok(Cow::Owned(prepared))
     }
+}
+
+// yq has a small escape alphabet; unknown escapes stay literal. Interpolation
+// then consumes escaped backslashes separately, as native yq does.
+fn yq_string(raw: &str, depth: usize) -> Result<String, String> {
+    let mut decoded = String::new();
+    let mut chars = raw.chars().peekable();
+    while let Some(character) = chars.next() {
+        if character == '\\' {
+            let escaped = match chars.peek() {
+                Some('\\') => Some('\\'),
+                Some('"') => Some('"'),
+                Some('n') => Some('\n'),
+                Some('t') => Some('\t'),
+                Some('r') => Some('\r'),
+                Some('f') => Some('\u{c}'),
+                Some('v') => Some('\u{b}'),
+                Some('b') => Some('\u{8}'),
+                Some('a') => Some('\u{7}'),
+                _ => None,
+            };
+            if let Some(escaped) = escaped {
+                chars.next();
+                decoded.push(escaped);
+                if escaped == '\\' && chars.peek() == Some(&'(') {
+                    decoded.push('\\');
+                }
+                continue;
+            }
+        }
+        decoded.push(character);
+    }
+    let mut result = String::from("\"");
+    let mut body = String::new();
+    let mut chars = decoded.chars().peekable();
+    while let Some(character) = chars.next() {
+        if character == '\\' && chars.peek() == Some(&'(') {
+            chars.next();
+            let encoded =
+                super::JVal::Str(std::mem::take(&mut body)).to_json_string(true, false, 0);
+            result.push_str(&encoded[1..encoded.len() - 1]);
+            let mut expression = String::new();
+            let mut brackets = 0;
+            loop {
+                let Some(next) = chars.next() else {
+                    return Err("bad expression, please check expression syntax".into());
+                };
+                match next {
+                    ')' if brackets == 0 => break,
+                    ')' => brackets -= 1,
+                    '(' => brackets += 1,
+                    '\\' if matches!(chars.peek(), Some(')' | '\\')) => {
+                        expression.push(chars.next().unwrap());
+                        continue;
+                    }
+                    _ => {}
+                }
+                expression.push(next);
+            }
+            result.push_str("\\(");
+            result.push_str(&prepare_yq(&expression, depth + 1)?);
+            result.push(')');
+        } else {
+            if character == '\\' && chars.peek() == Some(&'\\') {
+                chars.next();
+            }
+            body.push(character);
+        }
+    }
+    let encoded = super::JVal::Str(body).to_json_string(true, false, 0);
+    result.push_str(&encoded[1..]);
+    Ok(result)
 }
 
 fn yq_lexer_sample(source: &str) -> String {

@@ -19,6 +19,8 @@ export type Expression =
 
 interface Token { text: string; offset: number; kind: "symbol" | "string" | "number" | "name" | "end" }
 
+const stringEscapes: Readonly<Record<string, string>> = { "\\": "\\", '"': '"', n: "\n", t: "\t", r: "\r", f: "\f", v: "\v", b: "\b", a: "\x07" };
+
 function lexerError(source: string, offset: number): MikeError {
   let sample = '"';
   let count = 0;
@@ -112,32 +114,46 @@ export function compileExpression(source: string, security: { readonly disableEn
   const take = () => tokens[position++]!;
   const expect = (text: string) => { if (take().text !== text) throw new MikeError("bad expression, please check expression syntax"); };
   const literal = (value: string | boolean | bigint | number | null): Expression => ({ kind: "literal", value });
-  const string = (text: string): Expression => {
-    const decode = (raw: string): string => {
-      try { return JSON.parse(`"${raw}"`) as string; }
-      catch { throw new MikeError("bad expression, please check expression syntax"); }
-    };
-    const parts: (string | Expression)[] = [];
-    let start = 1;
-    for (let index = 1; index < text.length - 1; index++) {
-      if (text[index] !== "\\") continue;
-      if (text[++index] !== "(") continue;
-      parts.push(decode(text.slice(start, index - 1)));
-      start = index + 1;
-      let brackets = 1;
-      while (++index < text.length - 1) {
-        if (text[index] === "(") brackets++;
-        if (text[index] === ")" && --brackets === 0) break;
-      }
-      if (brackets !== 0) throw new MikeError("bad expression, please check expression syntax");
-      parts.push(compileExpression(decode(text.slice(start, index)), {
-        ...security, maxExpressionDepth: (security.maxExpressionDepth ?? Infinity) - nesting,
-      }));
-      start = index + 1;
-    }
+  const string = (text: string, dotKey = false): Expression => {
     if (!text.endsWith('"') || text.length < 2) throw new MikeError("bad expression, please check expression syntax");
-    parts.push(decode(text.slice(start, -1)));
-    return parts.length === 1 ? literal(parts[0] as string) : { kind: "interpolate", parts };
+    if (dotKey) return literal(text.slice(1, -1));
+    let decoded = "";
+    for (let index = 1; index < text.length - 1; index++) {
+      const character = text[index]!;
+      if (character === "\\" && index + 1 < text.length - 1) {
+        const next = text[index + 1]!;
+        if (next === "\\" && text[index + 2] === "(") { decoded += "\\\\"; index++; continue; }
+        const escape = stringEscapes[next];
+        if (escape !== undefined) { decoded += escape; index++; continue; }
+      }
+      decoded += character;
+    }
+    const parts: (string | Expression)[] = [];
+    let body = "";
+    for (let index = 0; index < decoded.length; index++) {
+      const character = decoded[index]!;
+      if (character === "\\" && decoded[index + 1] === "(") {
+        parts.push(body); body = "";
+        index += 2;
+        let expression = "", brackets = 0;
+        for (; index < decoded.length; index++) {
+          const next = decoded[index]!;
+          if (next === ")") { if (brackets === 0) break; brackets--; }
+          else if (next === "(") brackets++;
+          else if (next === "\\" && [")", "\\"].includes(decoded[index + 1]!)) { expression += decoded[++index]; continue; }
+          expression += next;
+        }
+        if (index === decoded.length) throw new MikeError("bad expression, please check expression syntax");
+        parts.push(compileExpression(expression, {
+          ...security, maxExpressionDepth: (security.maxExpressionDepth ?? Infinity) - nesting,
+        }));
+      } else {
+        if (character === "\\" && decoded[index + 1] === "\\") index++;
+        body += character;
+      }
+    }
+    parts.push(body);
+    return parts.length === 1 ? literal(body) : { kind: "interpolate", parts };
   };
   const parse = (minimum = 0): Expression => {
     if (++nesting > (security.maxExpressionDepth ?? Infinity)) throw new MikeError("yq limit exceeded: expression depth");
@@ -145,7 +161,7 @@ export function compileExpression(source: string, security: { readonly disableEn
     let result: Expression;
     if (token.text === ".") {
       result = { kind: "identity" };
-      if (peek().offset === token.offset + 1 && (peek().kind === "name" || peek().kind === "string")) { const key = take(); result = { kind: "field", base: result, key: key.kind === "string" ? string(key.text) : literal(key.text) }; }
+      if (peek().offset === token.offset + 1 && (peek().kind === "name" || peek().kind === "string")) { const key = take(); result = { kind: "field", base: result, key: key.kind === "string" ? string(key.text, true) : literal(key.text) }; }
     } else if (token.text === "$") {
       const name = take();
       if (name.kind !== "name" || name.offset !== token.offset + 1) throw new MikeError("bad expression, please check expression syntax");
@@ -218,7 +234,7 @@ export function compileExpression(source: string, security: { readonly disableEn
       if (peek().text === ".") {
         take(); const key = take();
         if (key.kind !== "name" && key.kind !== "string") throw new MikeError("bad expression, please check expression syntax");
-        result = { kind: "field", base: result, key: key.kind === "string" ? string(key.text) : literal(key.text) }; continue;
+        result = { kind: "field", base: result, key: key.kind === "string" ? string(key.text, true) : literal(key.text) }; continue;
       }
       if (peek().text === "[") {
         take();

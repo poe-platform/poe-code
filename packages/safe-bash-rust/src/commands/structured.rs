@@ -2096,25 +2096,13 @@ fn resolve_jq_lhs_paths(
                     }
                 }
                 paths = next_paths;
-            } else if inside_trim.starts_with('"') && inside_trim.ends_with('"') {
+            } else if vars.yq.is_none() && inside_trim.starts_with('"') && inside_trim.ends_with('"') {
                 let key = inside_trim[1..inside_trim.len() - 1].to_string();
-                let mut next_paths = Vec::new();
-                for mut p in paths {
-                    let key = JVal::Str(key.clone());
-                    let key = if vars.yq.is_some() {
-                        match yq_sequence::index_key(&get_jq_jval_path(input, &p), &key) {
-                            Ok(key) => key.into_owned(),
-                            Err(JqFault::Error(5, _)) if optional => continue,
-                            Err(error) => return Err(error),
-                        }
-                    } else {
-                        key
-                    };
-                    p.push(key);
-                    next_paths.push(p);
+                for p in &mut paths {
+                    p.push(JVal::Str(key.clone()));
                 }
-                paths = next_paths;
-            } else if let Some((s_part, e_part)) = inside_trim.split_once(':') {
+            } else if let Some(bounds) = split_jq_top(inside_trim, ':') {
+                let (s_part, e_part) = (&bounds[0], &bounds[1]);
                 let mut next_paths = Vec::new();
                 for p in &paths {
                     let cur = get_jq_jval_path(input, p);
@@ -5460,7 +5448,7 @@ fn cmd_yq(
     let mut final_filter = filter.unwrap_or_else(|| ".".to_string());
     if !xq_xml_mode {
         for expression in std::iter::once(&mut final_filter).chain(split_exp.iter_mut()) {
-            match jq_parser::prepare_yq(expression) {
+            match jq_parser::prepare_yq(expression, 0) {
                 Ok(std::borrow::Cow::Owned(compiled)) => *expression = compiled,
                 Ok(std::borrow::Cow::Borrowed(_)) => {}
                 Err(error) => return err_out(&format!("Error: {error}\n"), 1),

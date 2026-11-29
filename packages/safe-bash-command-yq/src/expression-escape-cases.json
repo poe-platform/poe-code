@@ -1,0 +1,552 @@
+[
+  {
+    "args": [
+      "-ojson",
+      "-I0",
+      "\"\\n\""
+    ],
+    "input": "\"\\\\u0030\": unicode\n\"\\\\n\": slash\n\"\\n\": newline\n",
+    "exitCode": 0,
+    "stdout": "\"\\n\"\n",
+    "stderr": ""
+  },
+  {
+    "args": [
+      "-ojson",
+      "-I0",
+      "\"\\t\""
+    ],
+    "input": "\"\\\\u0030\": unicode\n\"\\\\n\": slash\n\"\\n\": newline\n",
+    "exitCode": 0,
+    "stdout": "\"\\t\"\n",
+    "stderr": ""
+  },
+  {
+    "args": [
+      "-ojson",
+      "-I0",
+      "\"\\r\""
+    ],
+    "input": "\"\\\\u0030\": unicode\n\"\\\\n\": slash\n\"\\n\": newline\n",
+    "exitCode": 0,
+    "stdout": "\"\\r\"\n",
+    "stderr": ""
+  },
+  {
+    "args": [
+      "-ojson",
+      "-I0",
+      "\"\\b\""
+    ],
+    "input": "\"\\\\u0030\": unicode\n\"\\\\n\": slash\n\"\\n\": newline\n",
+    "exitCode": 0,
+    "stdout": "\"\\b\"\n",
+    "stderr": ""
+  },
+  {
+    "args": [
+      "-ojson",
+      "-I0",
+      "\"\\f\""
+    ],
+    "input": "\"\\\\u0030\": unicode\n\"\\\\n\": slash\n\"\\n\": newline\n",
+    "exitCode": 0,
+    "stdout": "\"\\f\"\n",
+    "stderr": ""
+  },
+  {
+    "args": [
+      "-ojson",
+      "-I0",
+      "\"\\a\""
+    ],
+    "input": "\"\\\\u0030\": unicode\n\"\\\\n\": slash\n\"\\n\": newline\n",
+    "exitCode": 0,
+    "stdout": "\"\\u0007\"\n",
+    "stderr": ""
+  },
+  {
+    "args": [
+      "-ojson",
+      "-I0",
+      "\"\\v\""
+    ],
+    "input": "\"\\\\u0030\": unicode\n\"\\\\n\": slash\n\"\\n\": newline\n",
+    "exitCode": 0,
+    "stdout": "\"\\u000b\"\n",
+    "stderr": ""
+  },
+  {
+    "args": [
+      "-ojson",
+      "-I0",
+      "\"\\u0030\""
+    ],
+    "input": "\"\\\\u0030\": unicode\n\"\\\\n\": slash\n\"\\n\": newline\n",
+    "exitCode": 0,
+    "stdout": "\"\\\\u0030\"\n",
+    "stderr": ""
+  },
+  {
+    "args": [
+      "-ojson",
+      "-I0",
+      "\"\\U00000030\""
+    ],
+    "input": "\"\\\\u0030\": unicode\n\"\\\\n\": slash\n\"\\n\": newline\n",
+    "exitCode": 0,
+    "stdout": "\"\\\\U00000030\"\n",
+    "stderr": ""
+  },
+  {
+    "args": [
+      "-ojson",
+      "-I0",
+      "\"\\x30\""
+    ],
+    "input": "\"\\\\u0030\": unicode\n\"\\\\n\": slash\n\"\\n\": newline\n",
+    "exitCode": 0,
+    "stdout": "\"\\\\x30\"\n",
+    "stderr": ""
+  },
+  {
+    "args": [
+      "-ojson",
+      "-I0",
+      "\"\\0\""
+    ],
+    "input": "\"\\\\u0030\": unicode\n\"\\\\n\": slash\n\"\\n\": newline\n",
+    "exitCode": 0,
+    "stdout": "\"\\\\0\"\n",
+    "stderr": ""
+  },
+  {
+    "args": [
+      "-ojson",
+      "-I0",
+      "\"\\/\""
+    ],
+    "input": "\"\\\\u0030\": unicode\n\"\\\\n\": slash\n\"\\n\": newline\n",
+    "exitCode": 0,
+    "stdout": "\"\\\\/\"\n",
+    "stderr": ""
+  },
+  {
+    "args": [
+      "-ojson",
+      "-I0",
+      "\"\\\\\""
+    ],
+    "input": "\"\\\\u0030\": unicode\n\"\\\\n\": slash\n\"\\n\": newline\n",
+    "exitCode": 0,
+    "stdout": "\"\\\\\"\n",
+    "stderr": ""
+  },
+  {
+    "args": [
+      "-ojson",
+      "-I0",
+      "\"\\\"\""
+    ],
+    "input": "\"\\\\u0030\": unicode\n\"\\\\n\": slash\n\"\\n\": newline\n",
+    "exitCode": 0,
+    "stdout": "\"\\\"\"\n",
+    "stderr": ""
+  },
+  {
+    "args": [
+      "-ojson",
+      "-I0",
+      "\"a\nb\""
+    ],
+    "input": "\"\\\\u0030\": unicode\n\"\\\\n\": slash\n\"\\n\": newline\n",
+    "exitCode": 0,
+    "stdout": "\"a\\nb\"\n",
+    "stderr": ""
+  },
+  {
+    "args": [
+      "-ojson",
+      "-I0",
+      "\"a\tb\""
+    ],
+    "input": "\"\\\\u0030\": unicode\n\"\\\\n\": slash\n\"\\n\": newline\n",
+    "exitCode": 0,
+    "stdout": "\"a\\tb\"\n",
+    "stderr": ""
+  },
+  {
+    "args": [
+      "-ojson",
+      "-I0",
+      "\"\\(1 + 2)\""
+    ],
+    "input": "\"\\\\u0030\": unicode\n\"\\\\n\": slash\n\"\\n\": newline\n",
+    "exitCode": 0,
+    "stdout": "\"3\"\n",
+    "stderr": ""
+  },
+  {
+    "args": [
+      "-ojson",
+      "-I0",
+      "\"\\\\(1 + 2)\""
+    ],
+    "input": "\"\\\\u0030\": unicode\n\"\\\\n\": slash\n\"\\n\": newline\n",
+    "exitCode": 0,
+    "stdout": "\"\\\\(1 + 2)\"\n",
+    "stderr": ""
+  },
+  {
+    "args": [
+      "-ojson",
+      "-I0",
+      "\"x\\n\\(1 + 2)y\""
+    ],
+    "input": "\"\\\\u0030\": unicode\n\"\\\\n\": slash\n\"\\n\": newline\n",
+    "exitCode": 0,
+    "stdout": "\"x\\n3y\"\n",
+    "stderr": ""
+  },
+  {
+    "args": [
+      "-ojson",
+      "-I0",
+      "\"\\q\""
+    ],
+    "input": "\"\\\\u0030\": unicode\n\"\\\\n\": slash\n\"\\n\": newline\n",
+    "exitCode": 0,
+    "stdout": "\"\\\\q\"\n",
+    "stderr": ""
+  },
+  {
+    "args": [
+      "-ojson",
+      "-I0",
+      ".[\"\\u0030\"]"
+    ],
+    "input": "\"\\\\u0030\": unicode\n\"\\\\n\": slash\n\"\\n\": newline\n",
+    "exitCode": 0,
+    "stdout": "\"unicode\"\n",
+    "stderr": ""
+  },
+  {
+    "args": [
+      "-ojson",
+      "-I0",
+      ".[\"\\n\"]"
+    ],
+    "input": "\"\\\\u0030\": unicode\n\"\\\\n\": slash\n\"\\n\": newline\n",
+    "exitCode": 0,
+    "stdout": "\"newline\"\n",
+    "stderr": ""
+  },
+  {
+    "args": [
+      "-ojson",
+      "-I0",
+      ".\"\\n\""
+    ],
+    "input": "\"\\\\u0030\": unicode\n\"\\\\n\": slash\n\"\\n\": newline\n",
+    "exitCode": 0,
+    "stdout": "\"slash\"\n",
+    "stderr": ""
+  },
+  {
+    "args": [
+      "-ojson",
+      "-I0",
+      ".\"\\u0030\""
+    ],
+    "input": "{\"\\\\u0030\": \"unicode\", \"\\\\n\": \"slash\", \"\\n\": \"newline\", \"\\\\q\": \"unknown\", \"\\\\\\\\\": \"two slashes\", \"\\\\(.a)\": \"literal interpolation\", \"a\": \"value\"}\n",
+    "exitCode": 0,
+    "stdout": "\"unicode\"\n",
+    "stderr": ""
+  },
+  {
+    "args": [
+      "-ojson",
+      "-I0",
+      ".\"\\q\""
+    ],
+    "input": "{\"\\\\u0030\": \"unicode\", \"\\\\n\": \"slash\", \"\\n\": \"newline\", \"\\\\q\": \"unknown\", \"\\\\\\\\\": \"two slashes\", \"\\\\(.a)\": \"literal interpolation\", \"a\": \"value\"}\n",
+    "exitCode": 0,
+    "stdout": "\"unknown\"\n",
+    "stderr": ""
+  },
+  {
+    "args": [
+      "-ojson",
+      "-I0",
+      ".\"\\\\\""
+    ],
+    "input": "{\"\\\\u0030\": \"unicode\", \"\\\\n\": \"slash\", \"\\n\": \"newline\", \"\\\\q\": \"unknown\", \"\\\\\\\\\": \"two slashes\", \"\\\\(.a)\": \"literal interpolation\", \"a\": \"value\"}\n",
+    "exitCode": 0,
+    "stdout": "\"two slashes\"\n",
+    "stderr": ""
+  },
+  {
+    "args": [
+      "-ojson",
+      "-I0",
+      ".\"\\(.a)\""
+    ],
+    "input": "{\"\\\\u0030\": \"unicode\", \"\\\\n\": \"slash\", \"\\n\": \"newline\", \"\\\\q\": \"unknown\", \"\\\\\\\\\": \"two slashes\", \"\\\\(.a)\": \"literal interpolation\", \"a\": \"value\"}\n",
+    "exitCode": 0,
+    "stdout": "\"literal interpolation\"\n",
+    "stderr": ""
+  },
+  {
+    "args": [
+      "-ojson",
+      "-I0",
+      ".\"\\u0030\" = \"new\""
+    ],
+    "input": "{\"\\\\u0030\": \"unicode\", \"\\\\n\": \"slash\", \"\\n\": \"newline\", \"\\\\q\": \"unknown\", \"\\\\\\\\\": \"two slashes\", \"\\\\(.a)\": \"literal interpolation\", \"a\": \"value\"}\n",
+    "exitCode": 0,
+    "stdout": "{\"\\\\u0030\":\"new\",\"\\\\n\":\"slash\",\"\\n\":\"newline\",\"\\\\q\":\"unknown\",\"\\\\\\\\\":\"two slashes\",\"\\\\(.a)\":\"literal interpolation\",\"a\":\"value\"}\n",
+    "stderr": ""
+  },
+  {
+    "args": [
+      "-ojson",
+      "-I0",
+      ".[\"\\u0030\"] = \"new\""
+    ],
+    "input": "{\"\\\\u0030\": \"unicode\", \"\\\\n\": \"slash\", \"\\n\": \"newline\", \"\\\\q\": \"unknown\", \"\\\\\\\\\": \"two slashes\", \"\\\\(.a)\": \"literal interpolation\", \"a\": \"value\"}\n",
+    "exitCode": 0,
+    "stdout": "{\"\\\\u0030\":\"new\",\"\\\\n\":\"slash\",\"\\n\":\"newline\",\"\\\\q\":\"unknown\",\"\\\\\\\\\":\"two slashes\",\"\\\\(.a)\":\"literal interpolation\",\"a\":\"value\"}\n",
+    "stderr": ""
+  },
+  {
+    "args": [
+      "-ojson",
+      "-I0",
+      ".[\"\\n\"] = \"new\""
+    ],
+    "input": "{\"\\\\u0030\": \"unicode\", \"\\\\n\": \"slash\", \"\\n\": \"newline\", \"\\\\q\": \"unknown\", \"\\\\\\\\\": \"two slashes\", \"\\\\(.a)\": \"literal interpolation\", \"a\": \"value\"}\n",
+    "exitCode": 0,
+    "stdout": "{\"\\\\u0030\":\"unicode\",\"\\\\n\":\"slash\",\"\\n\":\"new\",\"\\\\q\":\"unknown\",\"\\\\\\\\\":\"two slashes\",\"\\\\(.a)\":\"literal interpolation\",\"a\":\"value\"}\n",
+    "stderr": ""
+  },
+  {
+    "args": [
+      "-ojson",
+      "-I0",
+      ".\"\\n\" = \"new\""
+    ],
+    "input": "{\"\\\\u0030\": \"unicode\", \"\\\\n\": \"slash\", \"\\n\": \"newline\", \"\\\\q\": \"unknown\", \"\\\\\\\\\": \"two slashes\", \"\\\\(.a)\": \"literal interpolation\", \"a\": \"value\"}\n",
+    "exitCode": 0,
+    "stdout": "{\"\\\\u0030\":\"unicode\",\"\\\\n\":\"new\",\"\\n\":\"newline\",\"\\\\q\":\"unknown\",\"\\\\\\\\\":\"two slashes\",\"\\\\(.a)\":\"literal interpolation\",\"a\":\"value\"}\n",
+    "stderr": ""
+  },
+  {
+    "args": [
+      "-ojson",
+      "-I0",
+      ". as $v | $v.\"\\n\""
+    ],
+    "input": "{\"\\\\u0030\": \"unicode\", \"\\\\n\": \"slash\", \"\\n\": \"newline\", \"\\\\q\": \"unknown\", \"\\\\\\\\\": \"two slashes\", \"\\\\(.a)\": \"literal interpolation\", \"a\": \"value\"}\n",
+    "exitCode": 0,
+    "stdout": "\"slash\"\n",
+    "stderr": ""
+  },
+  {
+    "args": [
+      "-ojson",
+      "-I0",
+      ".\"\\n\" | . + \"!\""
+    ],
+    "input": "{\"\\\\u0030\": \"unicode\", \"\\\\n\": \"slash\", \"\\n\": \"newline\", \"\\\\q\": \"unknown\", \"\\\\\\\\\": \"two slashes\", \"\\\\(.a)\": \"literal interpolation\", \"a\": \"value\"}\n",
+    "exitCode": 0,
+    "stdout": "\"slash!\"\n",
+    "stderr": ""
+  },
+  {
+    "args": [
+      "-ojson",
+      "-I0",
+      "\"v=\\(.a)\\a\""
+    ],
+    "input": "{\"\\\\u0030\": \"unicode\", \"\\\\n\": \"slash\", \"\\n\": \"newline\", \"\\\\q\": \"unknown\", \"\\\\\\\\\": \"two slashes\", \"\\\\(.a)\": \"literal interpolation\", \"a\": \"value\"}\n",
+    "exitCode": 0,
+    "stdout": "\"v=value\\u0007\"\n",
+    "stderr": ""
+  },
+  {
+    "args": [
+      "-ojson",
+      "-I0",
+      "\"v=\\(.a)\\u0030\""
+    ],
+    "input": "{\"\\\\u0030\": \"unicode\", \"\\\\n\": \"slash\", \"\\n\": \"newline\", \"\\\\q\": \"unknown\", \"\\\\\\\\\": \"two slashes\", \"\\\\(.a)\": \"literal interpolation\", \"a\": \"value\"}\n",
+    "exitCode": 0,
+    "stdout": "\"v=value\\\\u0030\"\n",
+    "stderr": ""
+  },
+  {
+    "args": [
+      "-ojson",
+      "-I0",
+      "\"v=\\(\\\"\\\\u0030\\\")\""
+    ],
+    "input": "{\"\\\\u0030\": \"unicode\", \"\\\\n\": \"slash\", \"\\n\": \"newline\", \"\\\\q\": \"unknown\", \"\\\\\\\\\": \"two slashes\", \"\\\\(.a)\": \"literal interpolation\", \"a\": \"value\"}\n",
+    "exitCode": 0,
+    "stdout": "\"v=\\\\u0030\"\n",
+    "stderr": ""
+  },
+  {
+    "args": [
+      "-ojson",
+      "-I0",
+      "\"v=\\(\\\"\\\\a\\\")\""
+    ],
+    "input": "{\"\\\\u0030\": \"unicode\", \"\\\\n\": \"slash\", \"\\n\": \"newline\", \"\\\\q\": \"unknown\", \"\\\\\\\\\": \"two slashes\", \"\\\\(.a)\": \"literal interpolation\", \"a\": \"value\"}\n",
+    "exitCode": 0,
+    "stdout": "\"v=\\u0007\"\n",
+    "stderr": ""
+  },
+  {
+    "args": [
+      "-ojson",
+      "-I0",
+      "\"v=\\(.\\\"\\\\n\\\")\""
+    ],
+    "input": "{\"\\\\u0030\": \"unicode\", \"\\\\n\": \"slash\", \"\\n\": \"newline\", \"\\\\q\": \"unknown\", \"\\\\\\\\\": \"two slashes\", \"\\\\(.a)\": \"literal interpolation\", \"a\": \"value\"}\n",
+    "exitCode": 0,
+    "stdout": "\"v=slash\"\n",
+    "stderr": ""
+  },
+  {
+    "args": [
+      "-ojson",
+      "-I0",
+      "\"\\\\\\(.a)\""
+    ],
+    "input": "{\"\\\\u0030\": \"unicode\", \"\\\\n\": \"slash\", \"\\n\": \"newline\", \"\\\\q\": \"unknown\", \"\\\\\\\\\": \"two slashes\", \"\\\\(.a)\": \"literal interpolation\", \"a\": \"value\"}\n",
+    "exitCode": 0,
+    "stdout": "\"\\\\(.a)\"\n",
+    "stderr": ""
+  },
+  {
+    "args": [
+      "-ojson",
+      "-I0",
+      "\"\\\\\\\\(.a)\""
+    ],
+    "input": "{\"\\\\u0030\": \"unicode\", \"\\\\n\": \"slash\", \"\\n\": \"newline\", \"\\\\q\": \"unknown\", \"\\\\\\\\\": \"two slashes\", \"\\\\(.a)\": \"literal interpolation\", \"a\": \"value\"}\n",
+    "exitCode": 0,
+    "stdout": "\"\\\\value\"\n",
+    "stderr": ""
+  },
+  {
+    "args": [
+      "-ojson",
+      "-I0",
+      "\"\\\\\\\\\\(.a)\""
+    ],
+    "input": "{\"\\\\u0030\": \"unicode\", \"\\\\n\": \"slash\", \"\\n\": \"newline\", \"\\\\q\": \"unknown\", \"\\\\\\\\\": \"two slashes\", \"\\\\(.a)\": \"literal interpolation\", \"a\": \"value\"}\n",
+    "exitCode": 0,
+    "stdout": "\"\\\\value\"\n",
+    "stderr": ""
+  },
+  {
+    "args": [
+      "-ojson",
+      "-I0",
+      "\"\\\\\\\\\""
+    ],
+    "input": "{\"\\\\u0030\": \"unicode\", \"\\\\n\": \"slash\", \"\\n\": \"newline\", \"\\\\q\": \"unknown\", \"\\\\\\\\\": \"two slashes\", \"\\\\(.a)\": \"literal interpolation\", \"a\": \"value\"}\n",
+    "exitCode": 0,
+    "stdout": "\"\\\\\"\n",
+    "stderr": ""
+  },
+  {
+    "args": [
+      "-ojson",
+      "-I0",
+      "\"a\\q\\(1 + 2)\\v\""
+    ],
+    "input": "{\"\\\\u0030\": \"unicode\", \"\\\\n\": \"slash\", \"\\n\": \"newline\", \"\\\\q\": \"unknown\", \"\\\\\\\\\": \"two slashes\", \"\\\\(.a)\": \"literal interpolation\", \"a\": \"value\"}\n",
+    "exitCode": 0,
+    "stdout": "\"a\\\\q3\\u000b\"\n",
+    "stderr": ""
+  },
+  {
+    "args": [
+      "-ojson",
+      "-I0",
+      "{\"\\u0030\": \"\\a\"}"
+    ],
+    "input": "{\"\\\\u0030\": \"unicode\", \"\\\\n\": \"slash\", \"\\n\": \"newline\", \"\\\\q\": \"unknown\", \"\\\\\\\\\": \"two slashes\", \"\\\\(.a)\": \"literal interpolation\", \"a\": \"value\"}\n",
+    "exitCode": 0,
+    "stdout": "{\"\\\\u0030\":\"\\u0007\"}\n",
+    "stderr": ""
+  },
+  {
+    "args": [
+      "-ojson",
+      "-I0",
+      "\"\\uD800\""
+    ],
+    "input": "{\"\\\\u0030\": \"unicode\", \"\\\\n\": \"slash\", \"\\n\": \"newline\", \"\\\\q\": \"unknown\", \"\\\\\\\\\": \"two slashes\", \"\\\\(.a)\": \"literal interpolation\", \"a\": \"value\"}\n",
+    "exitCode": 0,
+    "stdout": "\"\\\\uD800\"\n",
+    "stderr": ""
+  },
+  {
+    "args": [
+      "-ojson",
+      "-I0",
+      "\"\\uD83D\\uDE00\""
+    ],
+    "input": "{\"\\\\u0030\": \"unicode\", \"\\\\n\": \"slash\", \"\\n\": \"newline\", \"\\\\q\": \"unknown\", \"\\\\\\\\\": \"two slashes\", \"\\\\(.a)\": \"literal interpolation\", \"a\": \"value\"}\n",
+    "exitCode": 0,
+    "stdout": "\"\\\\uD83D\\\\uDE00\"\n",
+    "stderr": ""
+  },
+  {
+    "args": [
+      "-ojson",
+      "-I0",
+      ".[\"\\u0030:x\"] = \"new\""
+    ],
+    "input": "{\"\\\\u0030:x\": \"old\", \"\\n:x\": \"old\"}\n",
+    "exitCode": 0,
+    "stdout": "{\"\\\\u0030:x\":\"new\",\"\\n:x\":\"old\"}\n",
+    "stderr": ""
+  },
+  {
+    "args": [
+      "-ojson",
+      "-I0",
+      ".[\"\\n:x\"] = \"new\""
+    ],
+    "input": "{\"\\\\u0030:x\": \"old\", \"\\n:x\": \"old\"}\n",
+    "exitCode": 0,
+    "stdout": "{\"\\\\u0030:x\":\"old\",\"\\n:x\":\"new\"}\n",
+    "stderr": ""
+  },
+  {
+    "args": [
+      "-ojson",
+      "-I0",
+      ".[(\"\\u0030:x\")] = \"new\""
+    ],
+    "input": "{\"\\\\u0030:x\": \"old\", \"\\n:x\": \"old\"}\n",
+    "exitCode": 0,
+    "stdout": "{\"\\\\u0030:x\":\"new\",\"\\n:x\":\"old\"}\n",
+    "stderr": ""
+  },
+  {
+    "args": [
+      "-ojson",
+      "-I0",
+      ".[\"\\u0030\"] = \"new\""
+    ],
+    "input": "[a, b]\n",
+    "exitCode": 1,
+    "stdout": "",
+    "stderr": "Error: cannot index array with '\\u0030' (strconv.ParseInt: parsing \"\\\\u0030\": invalid syntax)\n"
+  }
+]

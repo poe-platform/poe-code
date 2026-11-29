@@ -46,6 +46,8 @@ Use optional traversal such as `.a?`, `.a.b.c?`, or `.["a"]?` to skip incompatib
 values. Missing map keys still produce `null`; optional iteration uses `.[]?`.
 Unquoted dot paths accept digit-leading and punctuated keys: `.123` and `.a+b`
 select those fields. Use spaces around arithmetic operators, as in `.a + .b`.
+String expressions decode escapes such as `\n` and preserve unknown escapes such
+as `\u0030`. Quoted dot keys preserve backslashes literally.
 Pipe binds more tightly than union: `.a | upcase, length` applies `length` to the
 original document. Use `.a | (upcase, length)` to apply both operations to `.a`.
 Use `key` to get a selected node's map key or array index, and `parent` or

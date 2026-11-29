@@ -28,7 +28,7 @@ test('test/build never promote an unverified existing addon into a new source ca
   const volume=Volume.fromJSON({
     '/repo/packages/demo-rust/package.json':'{}','/repo/packages/demo-rust/Cargo.toml':'manifest',
     '/repo/packages/demo-rust/bindings/Cargo.toml':'binding','/repo/packages/demo-rust/src/lib.rs':'new source',
-    '/repo/packages/demo-rust/src/index.d.ts':'types','/repo/packages/demo-rust/tests/check.rs':'test one',
+    '/repo/packages/demo-rust/src/presets.xml':'<presets/>','/repo/packages/demo-rust/src/index.d.ts':'types','/repo/packages/demo-rust/tests/check.rs':'test one',
     '/repo/packages/demo-rust/dist/demo.node':'old binary','/repo/packages/demo-rust/dist/native.d.ts':'old types'
   });
   const calls=[];
@@ -36,6 +36,9 @@ test('test/build never promote an unverified existing addon into a new source ca
   assert.equal(calls.filter(([command])=>command==='/node').length,1);
   assert.equal(volume.readFileSync('/repo/packages/demo-rust/dist/demo.node','utf8'),'compiled:new source');
   calls.length=0;run(volume,'test',calls);assert.equal(calls.length,0,'unchanged verified inputs reuse the cache');
+  volume.writeFileSync('/repo/packages/demo-rust/src/presets.xml','<presets><ellipse/></presets>');
+  calls.length=0;run(volume,'build',calls);
+  assert.equal(calls.filter(([command])=>command==='/node').length,1,'changed embedded XML rebuilds the addon');
   volume.writeFileSync('/repo/packages/demo-rust/tests/check.rs','test two');
   calls.length=0;run(volume,'test',calls);assert.ok(calls.some(([command])=>command==='cargo'),'changed Rust tests run again');
   volume.writeFileSync('/repo/packages/demo-rust/src/lib.rs','newer source');

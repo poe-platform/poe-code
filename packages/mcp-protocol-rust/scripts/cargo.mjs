@@ -59,7 +59,7 @@ function computeRustInputsState() {
   const hash = createHash("sha256").update(
     JSON.stringify({ platform: process.platform, arch: process.arch, abi: process.versions.modules, pkg: path.basename(packageDirectory) })
   );
-  const extensions = [".rs", ".toml", ".lock", ".json", ".md", ".ttf", ".base64", ".txt"];
+  const extensions = [".rs", ".toml", ".lock", ".json", ".xml", ".md", ".ttf", ".base64", ".txt"];
   const walk = (dir) => {
     if (!existsSync(dir)) return;
     for (const entry of readdirSync(dir, { withFileTypes: true }).sort((a, b) => a.name.localeCompare(b.name))) {

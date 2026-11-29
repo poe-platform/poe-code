@@ -1,5 +1,5 @@
 import { readPdfDictionaryValue } from "../content/stored-dictionary.js";
-import { cosDict, decodePdfString, dictGet, type PdfCosDict, type PdfCosNode } from "../ast.js";
+import { cosDict, decodePdfString, dictGet, type PdfCosDict, type PdfCosNode, type PdfCosRef } from "../ast.js";
 import { PdfOperandStack } from "../content/operand-stack.js";
 import type { PdfContentOperator } from "../content/operator-parser.js";
 import { parseContentRangeOperators } from "../content/range-operator-parser.js";
@@ -10,6 +10,7 @@ import { PdfFileSource } from "../source.js";
 import { PdfStagedOutputs, type PdfOutputEntry } from "../staged-outputs.js";
 
 export type PdfRetainedStructureItem =
+  | { readonly kind: "object"; readonly depth: number; readonly reference: PdfCosRef }
   | { readonly kind: "element"; readonly depth: number; readonly role: string; readonly dictionary: PdfCosDict; readonly mappedRole?: string }
   | { readonly kind: "text"; readonly depth: number; /** Consume before advancing the structure iterator. */ contents(): AsyncGenerator<Uint8Array, void, void> };
 export interface PdfStructureSelection { readonly includeText?: boolean }
@@ -156,6 +157,11 @@ export async function* walkRetainedStructure(document: PdfRetainedDocument, stor
       if (type?.kind === "name" && type.decoded === "MCR") {
         const mcid = await resolve(dictGet(value, "MCID"));
         if (options.includeText && page && mcid?.kind === "number") yield* text(page, mcid.value, depth);
+        return;
+      }
+      if (type?.kind === "name" && type.decoded === "OBJR") {
+        const reference = dictGet(value, "Obj");
+        if (reference?.kind === "ref") yield { kind: "object", depth, reference };
         return;
       }
       const name = await resolve(dictGet(value, "S")), role = name?.kind === "name" ? name.decoded : "StructTreeRoot";

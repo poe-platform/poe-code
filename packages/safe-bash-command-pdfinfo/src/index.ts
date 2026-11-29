@@ -741,6 +741,10 @@ function dumpStructTree(
       }
       return out;
     }
+    if (typeNode?.kind === "name" && typeNode.decoded === "OBJR") {
+      const reference = dictGet(deref, "Obj");
+      return reference?.kind === "ref" ? `${pad}Object ${reference.objectNumber} ${reference.generationNumber}\n` : "";
+    }
     const sObj = cos.resolve(dictGet(deref, "S"));
     const role = sObj?.kind === "name" ? sObj.decoded : "StructTreeRoot";
     const mapped = activeRoleMap.get(role);
@@ -1299,6 +1303,7 @@ export async function pdfinfo(context: CommandContext, options: PdfinfoCommandOp
           while (!step.done) step = element.next(await resolve(step.value));
           await emit(step.value);
         }
+        else if (item.kind === "object") await emit(`${pad}Object ${item.reference.objectNumber} ${item.reference.generationNumber}\n`);
         else await contents(item.contents(), `${pad}"`, '"\n', true);
       }
       return { exitCode: 0 };

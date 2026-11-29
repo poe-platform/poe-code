@@ -399,6 +399,8 @@ releases traversal staging. Keep the document open while reading contents.
 items expose `depth`, `role`, the parsed element `dictionary`, and optional
 `mappedRole`; text items expose `depth`
 and UTF-8 `contents()` chunks that must be consumed before advancing the walk.
+Object-reference items expose `kind: "object"`, `depth`, and the original COS
+`reference` with its object and generation numbers.
 Text includes ActualText/Alt values and page MCID/MCR content. Page operators,
 marked-content state and text segments use caller-backed staging, preserving
 text-object grouping and nested-BT recovery without collecting a page AST or

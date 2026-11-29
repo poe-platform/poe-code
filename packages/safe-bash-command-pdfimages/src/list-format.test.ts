@@ -1,7 +1,7 @@
 import { readFileSync } from "node:fs";
 import { expect, it } from "vitest";
 import { createMemoryFileSystem } from "@poe-code/safe-fs";
-import { PdfDocument, cosDict, cosName, cosNumber, cosStream, dictSet } from "@poe-code/pdf-ast";
+import { PdfDocument, cosArray, cosDict, cosName, cosNumber, cosStream, dictSet } from "@poe-code/pdf-ast";
 import { createCommandArguments } from "safe-bash-contracts/command";
 import { createPdfimagesCommand, runPdfimagesCli } from "./index.js";
 
@@ -63,4 +63,29 @@ it.each([
   dictSet(page.getResourcesDict(), "XObject", cosDict({ Im: image }));
   dictSet(page.pageDict, "Contents", doc.cos.allocateObject(cosStream(new TextEncoder().encode("q 100 0 0 100 0 0 cm /Im Do Q"), { compress: false })));
   for (const stdout of await listings(doc.save())) expect(stdout.split("\n")[2]!.slice(81)).toBe(expected);
+});
+
+it.each([
+  ["CalRGB", "DeviceRGB", "rgb", 3],
+  ["CalGray", "DeviceGray", "gray", 1],
+] as const)("lists %s with the same color label and column positions as %s", async (calibrated, device, label, components) => {
+  const doc = PdfDocument.create();
+  const page = doc.addPage([100, 100]);
+  const parameters = cosDict({ WhitePoint: cosArray([0.9505, 1, 1.089].map(value => cosNumber(value))) });
+  const images = [cosArray([cosName(calibrated), parameters]), cosName(device)].map(colorSpace =>
+    doc.cos.allocateObject(cosStream(new Uint8Array(8 * 4 * components), {
+      dict: cosDict({ Type: cosName("XObject"), Subtype: cosName("Image"), Width: cosNumber(8),
+        Height: cosNumber(4), ColorSpace: colorSpace, BitsPerComponent: cosNumber(8) }),
+      compress: false,
+    })));
+  dictSet(page.getResourcesDict(), "XObject", cosDict({ Cal: images[0]!, Device: images[1]! }));
+  dictSet(page.pageDict, "Contents", doc.cos.allocateObject(cosStream(
+    new TextEncoder().encode("q 40 0 0 20 0 0 cm /Cal Do /Device Do Q"), { compress: false })));
+  for (const stdout of await listings(doc.save())) {
+    const rows = stdout.trimEnd().split("\n").slice(2);
+    expect(rows).toHaveLength(2);
+    for (const [index, row] of rows.entries()) {
+      expect(row).toBe(`   1     ${index} image       8     4  ${label.padEnd(5)}   ${components}   8  image  no    ${String(images[index]!.objectNumber).padStart(6)}  0    14    14   ${8 * 4 * components}B 100%`);
+    }
+  }
 });

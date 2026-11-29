@@ -161,7 +161,7 @@ pub(super) fn rewrite<'a>(source: &'a str, work: &mut usize) -> Option<Cow<'a, s
         if let Some(index) = FUNCTIONS.iter().position(|(name, external)| {
             super::case_fold::same_name(token, name) || super::case_fold::same_name(token, external)
         }) {
-            *work = work.checked_sub(prefix.len() + 32)?;
+            *work = work.checked_sub(output.len().checked_add(prefix.len() + 32)?)?;
             let offset = start + raw.len() - token.len() - usize::from(raw.ends_with(']'));
             output.replace_range(
                 offset..offset + token.len(),
@@ -222,4 +222,20 @@ fn literal(source: &str) -> bool {
         }
     }
     true
+}
+
+#[cfg(test)]
+mod tests {
+    #[test]
+    fn local_renames_account_for_moving_large_formula_tails() {
+        let source = format!(
+            "LET(CHOOSE,LAMBDA(x,x),SUM({{{}}})+LEN(\"{}\"))",
+            vec!["CHOOSE(1)"; 100].join(","),
+            "x".repeat(50_000),
+        );
+        // Repeated scoped identifiers move the long literal when replaced.
+        // The same budget must cover those copies, not just the final output.
+        assert!(super::rewrite(&source, &mut (source.len() * 60)).is_none());
+        assert!(super::rewrite(&source, &mut (64 * 1024 * 1024)).is_some());
+    }
 }

@@ -1853,7 +1853,7 @@ function setByJsonPath(
 function removeByJsonPath(root: any, path: string): any {
   const segs = parseJsonPathSegments(path);
   if (segs.length === 0) {
-    return null;
+    return undefined;
   }
   const clone = parseSqlJson(serializeSqlJson(root));
   let cur: any = clone;
@@ -9224,6 +9224,7 @@ export class SqliteDatabase {
             yield;
             if (args[i] === null) return null;
             cur = removeByJsonPath(cur, toSqlString(args[i]!));
+            if (cur === undefined) return null;
           }
           return serializeSqlJson(cur);
         } catch (error) {

@@ -1,0 +1,354 @@
+[
+  {
+    "args": [
+      "-quote",
+      ":memory:",
+      "SELECT json_remove('1.0','$') AS value,typeof(json_remove('1.0','$')) AS storage;"
+    ],
+    "input": "",
+    "stdout": "NULL,'null'\n",
+    "stderr": "",
+    "exitCode": 0
+  },
+  {
+    "args": [
+      "-quote",
+      ":memory:",
+      "SELECT json_remove('1.0','$.missing','$') AS value,typeof(json_remove('1.0','$.missing','$')) AS storage;"
+    ],
+    "input": "",
+    "stdout": "NULL,'null'\n",
+    "stderr": "",
+    "exitCode": 0
+  },
+  {
+    "args": [
+      "-quote",
+      ":memory:",
+      "SELECT json_remove('1.0','$','$.missing') AS value,typeof(json_remove('1.0','$','$.missing')) AS storage;"
+    ],
+    "input": "",
+    "stdout": "NULL,'null'\n",
+    "stderr": "",
+    "exitCode": 0
+  },
+  {
+    "args": [
+      "-quote",
+      ":memory:",
+      "SELECT json_remove('1.0','$.missing') AS value,typeof(json_remove('1.0','$.missing')) AS storage;"
+    ],
+    "input": "",
+    "stdout": "'1.0','text'\n",
+    "stderr": "",
+    "exitCode": 0
+  },
+  {
+    "args": [
+      "-quote",
+      ":memory:",
+      "SELECT json_remove('9007199254740993','$') AS value,typeof(json_remove('9007199254740993','$')) AS storage;"
+    ],
+    "input": "",
+    "stdout": "NULL,'null'\n",
+    "stderr": "",
+    "exitCode": 0
+  },
+  {
+    "args": [
+      "-quote",
+      ":memory:",
+      "SELECT json_remove('9007199254740993','$.missing','$') AS value,typeof(json_remove('9007199254740993','$.missing','$')) AS storage;"
+    ],
+    "input": "",
+    "stdout": "NULL,'null'\n",
+    "stderr": "",
+    "exitCode": 0
+  },
+  {
+    "args": [
+      "-quote",
+      ":memory:",
+      "SELECT json_remove('9007199254740993','$','$.missing') AS value,typeof(json_remove('9007199254740993','$','$.missing')) AS storage;"
+    ],
+    "input": "",
+    "stdout": "NULL,'null'\n",
+    "stderr": "",
+    "exitCode": 0
+  },
+  {
+    "args": [
+      "-quote",
+      ":memory:",
+      "SELECT json_remove('9007199254740993','$.missing') AS value,typeof(json_remove('9007199254740993','$.missing')) AS storage;"
+    ],
+    "input": "",
+    "stdout": "'9007199254740993','text'\n",
+    "stderr": "",
+    "exitCode": 0
+  },
+  {
+    "args": [
+      "-quote",
+      ":memory:",
+      "SELECT json_remove('null','$') AS value,typeof(json_remove('null','$')) AS storage;"
+    ],
+    "input": "",
+    "stdout": "NULL,'null'\n",
+    "stderr": "",
+    "exitCode": 0
+  },
+  {
+    "args": [
+      "-quote",
+      ":memory:",
+      "SELECT json_remove('null','$.missing','$') AS value,typeof(json_remove('null','$.missing','$')) AS storage;"
+    ],
+    "input": "",
+    "stdout": "NULL,'null'\n",
+    "stderr": "",
+    "exitCode": 0
+  },
+  {
+    "args": [
+      "-quote",
+      ":memory:",
+      "SELECT json_remove('null','$','$.missing') AS value,typeof(json_remove('null','$','$.missing')) AS storage;"
+    ],
+    "input": "",
+    "stdout": "NULL,'null'\n",
+    "stderr": "",
+    "exitCode": 0
+  },
+  {
+    "args": [
+      "-quote",
+      ":memory:",
+      "SELECT json_remove('null','$.missing') AS value,typeof(json_remove('null','$.missing')) AS storage;"
+    ],
+    "input": "",
+    "stdout": "'null','text'\n",
+    "stderr": "",
+    "exitCode": 0
+  },
+  {
+    "args": [
+      "-quote",
+      ":memory:",
+      "SELECT json_remove('true','$') AS value,typeof(json_remove('true','$')) AS storage;"
+    ],
+    "input": "",
+    "stdout": "NULL,'null'\n",
+    "stderr": "",
+    "exitCode": 0
+  },
+  {
+    "args": [
+      "-quote",
+      ":memory:",
+      "SELECT json_remove('true','$.missing','$') AS value,typeof(json_remove('true','$.missing','$')) AS storage;"
+    ],
+    "input": "",
+    "stdout": "NULL,'null'\n",
+    "stderr": "",
+    "exitCode": 0
+  },
+  {
+    "args": [
+      "-quote",
+      ":memory:",
+      "SELECT json_remove('true','$','$.missing') AS value,typeof(json_remove('true','$','$.missing')) AS storage;"
+    ],
+    "input": "",
+    "stdout": "NULL,'null'\n",
+    "stderr": "",
+    "exitCode": 0
+  },
+  {
+    "args": [
+      "-quote",
+      ":memory:",
+      "SELECT json_remove('true','$.missing') AS value,typeof(json_remove('true','$.missing')) AS storage;"
+    ],
+    "input": "",
+    "stdout": "'true','text'\n",
+    "stderr": "",
+    "exitCode": 0
+  },
+  {
+    "args": [
+      "-quote",
+      ":memory:",
+      "SELECT json_remove('\"text\"','$') AS value,typeof(json_remove('\"text\"','$')) AS storage;"
+    ],
+    "input": "",
+    "stdout": "NULL,'null'\n",
+    "stderr": "",
+    "exitCode": 0
+  },
+  {
+    "args": [
+      "-quote",
+      ":memory:",
+      "SELECT json_remove('\"text\"','$.missing','$') AS value,typeof(json_remove('\"text\"','$.missing','$')) AS storage;"
+    ],
+    "input": "",
+    "stdout": "NULL,'null'\n",
+    "stderr": "",
+    "exitCode": 0
+  },
+  {
+    "args": [
+      "-quote",
+      ":memory:",
+      "SELECT json_remove('\"text\"','$','$.missing') AS value,typeof(json_remove('\"text\"','$','$.missing')) AS storage;"
+    ],
+    "input": "",
+    "stdout": "NULL,'null'\n",
+    "stderr": "",
+    "exitCode": 0
+  },
+  {
+    "args": [
+      "-quote",
+      ":memory:",
+      "SELECT json_remove('\"text\"','$.missing') AS value,typeof(json_remove('\"text\"','$.missing')) AS storage;"
+    ],
+    "input": "",
+    "stdout": "'\"text\"','text'\n",
+    "stderr": "",
+    "exitCode": 0
+  },
+  {
+    "args": [
+      "-quote",
+      ":memory:",
+      "SELECT json_remove('[1,2]','$') AS value,typeof(json_remove('[1,2]','$')) AS storage;"
+    ],
+    "input": "",
+    "stdout": "NULL,'null'\n",
+    "stderr": "",
+    "exitCode": 0
+  },
+  {
+    "args": [
+      "-quote",
+      ":memory:",
+      "SELECT json_remove('[1,2]','$.missing','$') AS value,typeof(json_remove('[1,2]','$.missing','$')) AS storage;"
+    ],
+    "input": "",
+    "stdout": "NULL,'null'\n",
+    "stderr": "",
+    "exitCode": 0
+  },
+  {
+    "args": [
+      "-quote",
+      ":memory:",
+      "SELECT json_remove('[1,2]','$','$.missing') AS value,typeof(json_remove('[1,2]','$','$.missing')) AS storage;"
+    ],
+    "input": "",
+    "stdout": "NULL,'null'\n",
+    "stderr": "",
+    "exitCode": 0
+  },
+  {
+    "args": [
+      "-quote",
+      ":memory:",
+      "SELECT json_remove('[1,2]','$.missing') AS value,typeof(json_remove('[1,2]','$.missing')) AS storage;"
+    ],
+    "input": "",
+    "stdout": "'[1,2]','text'\n",
+    "stderr": "",
+    "exitCode": 0
+  },
+  {
+    "args": [
+      "-quote",
+      ":memory:",
+      "SELECT json_remove('{\"a\":1}','$') AS value,typeof(json_remove('{\"a\":1}','$')) AS storage;"
+    ],
+    "input": "",
+    "stdout": "NULL,'null'\n",
+    "stderr": "",
+    "exitCode": 0
+  },
+  {
+    "args": [
+      "-quote",
+      ":memory:",
+      "SELECT json_remove('{\"a\":1}','$.missing','$') AS value,typeof(json_remove('{\"a\":1}','$.missing','$')) AS storage;"
+    ],
+    "input": "",
+    "stdout": "NULL,'null'\n",
+    "stderr": "",
+    "exitCode": 0
+  },
+  {
+    "args": [
+      "-quote",
+      ":memory:",
+      "SELECT json_remove('{\"a\":1}','$','$.missing') AS value,typeof(json_remove('{\"a\":1}','$','$.missing')) AS storage;"
+    ],
+    "input": "",
+    "stdout": "NULL,'null'\n",
+    "stderr": "",
+    "exitCode": 0
+  },
+  {
+    "args": [
+      "-quote",
+      ":memory:",
+      "SELECT json_remove('{\"a\":1}','$.missing') AS value,typeof(json_remove('{\"a\":1}','$.missing')) AS storage;"
+    ],
+    "input": "",
+    "stdout": "'{\"a\":1}','text'\n",
+    "stderr": "",
+    "exitCode": 0
+  },
+  {
+    "args": [
+      "-quote",
+      ":memory:",
+      "SELECT json_remove(NULL,'$');"
+    ],
+    "input": "",
+    "stdout": "NULL\n",
+    "stderr": "",
+    "exitCode": 0
+  },
+  {
+    "args": [
+      "-quote",
+      ":memory:",
+      "SELECT json_remove('[1,2]','$',NULL);"
+    ],
+    "input": "",
+    "stdout": "NULL\n",
+    "stderr": "",
+    "exitCode": 0
+  },
+  {
+    "args": [
+      "-quote",
+      ":memory:",
+      "SELECT json_remove('[1,2]',NULL,'$');"
+    ],
+    "input": "",
+    "stdout": "NULL\n",
+    "stderr": "",
+    "exitCode": 0
+  },
+  {
+    "args": [
+      "-quote",
+      ":memory:",
+      "SELECT json_remove('[1,2]','$','bad');"
+    ],
+    "input": "",
+    "stdout": "NULL\n",
+    "stderr": "",
+    "exitCode": 0
+  }
+]

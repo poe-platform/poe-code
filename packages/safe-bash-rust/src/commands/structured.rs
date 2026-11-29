@@ -32151,8 +32151,13 @@ fn eval_sql_row_value(
             if let Ok(mut parsed) = sqlite_json::parse(&doc_s)
                 && let Some(mut jval) = parsed.pop()
             {
-                for p_arg in &args[1..] {
-                    let path_s = eval_sql_row_expr(p_arg, cols, metadata, row, tables)?;
+                let paths = args[1..].iter()
+                    .map(|arg| eval_sql_row_expr(arg, cols, metadata, row, tables))
+                    .collect::<Result<Vec<_>, _>>()?;
+                for path_s in paths {
+                    if path_s == SQL_NULL || path_s == "$" {
+                        return Ok(SQL_NULL.to_string());
+                    }
                     let Some(segs) = parse_sql_json_path(&path_s, &jval) else {
                         continue;
                     };

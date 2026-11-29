@@ -18,6 +18,7 @@ import { discardDisassociatedAlpha } from "./alpha-state.js";
 import { cropReadMaskSteps, cropStoredReadMask } from "./crop-read-mask.js";
 import { decodeMagickImage as decodeImage } from "./image-raster.js";
 import { renderFontCaption, renderFontCaptionSpans, blendFontCaptionSpan, wrapFontCaption } from "./font/caption.js";
+import { fontAnnotationPixelSteps, type FontAnnotation } from "./font/annotation.js";
 import { measureFontLabel } from "./font/label.js";
 import { defaultCaptionFont } from "./font/default.js";
 import { polaroidPixels } from "./polaroid-caption.js";
@@ -7331,7 +7332,7 @@ function magickDrawGradientColor(gradient: MagickDrawGradient, x: number, y: num
 }
 
 type MagickDrawShape = { gradient?: MagickDrawGradient | undefined; kind: "shape"; tile: boolean | string; color: RgbaColor; x: number; y: number; antialias?: boolean } & ({ shape: "rectangle"; width: number; height: number } | { shape: "boundary"; points: readonly BoundaryPoint[]; width: number; height: number; strokeWidth: number; fill: RgbaColor } | { shape: "circle"; radius: number; angularStep: number } | { shape: "polygon"; points: readonly DrawPoint[]; width: number; height: number } | { shape: "line"; x1: number; y1: number; width: number; fill: RgbaColor; linecap: "butt" | "round" | "square" });
-type MagickDrawStep = { kind: "clip-start" | "mask-start"; name: string; width: number; height: number } | { kind: "clip-end" } | { kind: "clip"; name: string | undefined } | { kind: "pattern-start"; name: string; width: number; height: number } | { kind: "pattern-end" } | { kind: "image"; source: string; mode: string; width: number; height: number; affine: [number, number, number, number, number, number] } | MagickDrawShape | { kind: "svg"; svg: string; tile?: boolean | string } | ({ kind: "floodfill" } | { kind: "paint-point" } | { kind: "reset" } | { kind: "replace" }) & { x: number; y: number; color: RgbaColor; alphaOnly: boolean; fillToBorder: boolean };
+type MagickDrawStep = { kind: "text"; text: string; font: string; options: FontAnnotation } | { kind: "clip-start" | "mask-start"; name: string; width: number; height: number } | { kind: "clip-end" } | { kind: "clip"; name: string | undefined } | { kind: "pattern-start"; name: string; width: number; height: number } | { kind: "pattern-end" } | { kind: "image"; source: string; mode: string; width: number; height: number; affine: [number, number, number, number, number, number] } | MagickDrawShape | { kind: "svg"; svg: string; tile?: boolean | string } | ({ kind: "floodfill" } | { kind: "paint-point" } | { kind: "reset" } | { kind: "replace" }) & { x: number; y: number; color: RgbaColor; alphaOnly: boolean; fillToBorder: boolean };
 
 function parseMagickCopyGeometry(image: Pick<RgbaImage, "width" | "height">, geometry: string, offset: string) {
     validateMagickTransformGeometry(geometry, "-copy");
@@ -7645,6 +7646,9 @@ function* applyMagickDrawingSteps(im: RgbaImage, drawSpec: string, state: Magick
                 : composite16PixelSteps({ ...im, hasAlpha: im.hasAlpha || source.hasAlpha }, source, x, y, step.mode, undefined, false, 0, true), signal,
                 { ...im, hasAlpha: im.hasAlpha || source.hasAlpha }, [im, source]);
         }
+        else if (step.kind === "text") {
+            im = yield* applyMagickRasterSteps(im, fontAnnotationPixelSteps(im, step.text, files.get(step.font), step.options, signal), signal);
+        }
         else if (step.kind === "shape") {
             const fillTile = typeof step.tile === "string" ? patterns.get(step.tile) : tile;
             im = yield* applyMagickRasterSteps(im, drawShapePixelSteps(im, step, !!im.data16, fillTile, state.tileOffset), signal, { ...im, hasAlpha: true }, fillTile ? [im, fillTile] : [im]);
@@ -7718,6 +7722,10 @@ async function applyStoredMagickDrawing(image: StoredRgbaImage, drawing: string,
                 ? drawImageOverSteps(image, source, step.affine, settings.interpolation)
                 : composite16PixelSteps({ ...image, hasAlpha: image.hasAlpha || source.hasAlpha }, source, x, y, step.mode, undefined, false, 0, true), signal,
                 { ...image, hasAlpha: image.hasAlpha || source.hasAlpha }, [image, source]);
+        }
+        else if (step.kind === "text") {
+            const font = await readStoredAnnotationFont(step.font, backend, signal);
+            image = await transformStoredMagickRaster(image, backend, fontAnnotationPixelSteps(image, step.text, font, step.options, signal), signal);
         }
         else if (step.kind === "shape") {
             const fillTile = typeof step.tile === "string" ? patterns.get(step.tile) : tile;
@@ -7831,7 +7839,7 @@ function* magickDrawSteps(img: Pick<RgbaImage, "width" | "height">, drawCmd: str
         if (fillOpacity !== undefined && fill.a !== 0) fillColor.a = fillOpacity * 255;
         if (strokeOpacity !== undefined && stroke.a !== 0) strokeColor.a = strokeOpacity * 255;
         const paintFill = rgbaToCss(fillColor), paintStroke = rgbaToCss(strokeColor);
-        if (svgElements.length > 0 && ((tile && ["path", "polygon", "point"].includes(cmd)) || ["push", "pop", "clip-path", "mask", "compliance", "image", "line", "polyline", "circle", "rectangle", "roundrectangle"].includes(cmd) ||
+        if (svgElements.length > 0 && ((tile && ["path", "polygon", "point"].includes(cmd)) || ["push", "pop", "clip-path", "mask", "compliance", "image", "text", "line", "polyline", "circle", "rectangle", "roundrectangle"].includes(cmd) ||
             ((fillOpacity !== undefined || strokeOpacity !== undefined) && ["point", "rectangle"].includes(cmd)))) {
             yield { kind: "svg", svg: `<svg xmlns="http://www.w3.org/2000/svg" data-magick-stroke="1" width="${img.width}" height="${img.height}"${state.antialias === false ? ' shape-rendering="crispEdges"' : ""}>${svgElements.join("")}</svg>` };
             svgElements.length = 0;
@@ -8144,7 +8152,9 @@ function* magickDrawSteps(img: Pick<RgbaImage, "width" | "height">, drawCmd: str
             const x = num();
             const y = num();
             const txt = tokens[i++] ?? "";
-            svgElements.push(`<text x="${x}" y="${y}" font-size="${state.pointsize * (state.density || 72) / 72}" fill="${paintFill}" stroke="${paintStroke}" stroke-width="${strokeWidth}">${escapeXml(txt)}</text>`);
+            if (state.font !== undefined) yield { kind: "text", text: txt, font: state.font,
+                options: { ...state, x, y, fill: fillColor, stroke: strokeColor, strokeWidth, affine: [...affine] } };
+            else svgElements.push(`<text x="${x}" y="${y}" font-size="${state.pointsize * (state.density || 72) / 72}" fill="${paintFill}" stroke="${paintStroke}" stroke-width="${strokeWidth}">${escapeXml(txt)}</text>`);
         }
         else if (cmd === "polygon" || cmd === "polyline") {
             const pts: Array<{ x: number; y: number }> = [];
@@ -8229,18 +8239,30 @@ function hasAnnotationOffset(value: string): boolean {
     return i > 0 && (i === value.length || value[i] === "+" || value[i] === "-" || (value[i] === "x" || value[i] === ",") && (digit(value[i + 1]) || value[i + 1] === "-" || value[i + 1] === "+"));
 }
 
-function* annotatePixelSteps(img: Pick<RgbaImage, "width" | "height">, offsetStr: string, text: string, state: MagickState): Generator<ConvolveRequest | undefined, void, Uint8Array | undefined> {
+async function readStoredAnnotationFont(path: string | undefined, backend: CompareFileSession, signal: AbortSignal): Promise<Uint8Array | undefined> {
+    if (path === undefined) return;
+    const font = await backend.read(path, async source => {
+        if (source.size > 16 * 1024 * 1024) throw new Error("font exceeds memory limit");
+        return source.read(0, source.size, { signal });
+    });
+    if (!font) throw new Error(`unable to read font '${path}'`);
+    return font;
+}
+
+function* annotatePixelSteps(img: Pick<RgbaImage, "width" | "height" | "hasAlpha">, offsetStr: string, text: string, state: MagickState, font?: Uint8Array, signal?: AbortSignal): Generator<ConvolveRequest | undefined, void, Uint8Array | undefined> {
     const fill = state.fill;
     const geometry = offsetStr.trim().toLowerCase().replaceAll(",", "x");
     const offsetStart = [...geometry].findIndex((character, index) => (character === "+" || character === "-")
         && geometry[index - 1] !== "x" && geometry[index - 1] !== "e" && (index > 0 || !geometry.includes("x")));
-    const angles = (offsetStart < 0 ? geometry : geometry.slice(0, offsetStart)).split("x");
+    const angles = (offsetStart < 0 ? geometry : geometry.slice(0, offsetStart)).replaceAll(",", "x").split("x");
     const angleX = Number(angles[0] || 0) * Math.PI / 180;
     const angleY = Number(angles[1] ?? angles[0] ?? 0) * Math.PI / 180;
     const a = Math.cos(angleX), b = Math.sin(angleX), c = -Math.sin(angleY), d = Math.cos(angleY);
     const determinant = a * d - b * c;
     if (!Number.isFinite(determinant) || Math.abs(determinant) < 1e-12) return;
     const g = parseMagickGeometry(offsetStart < 0 ? "" : geometry.slice(offsetStart));
+    if (state.font !== undefined) return yield* fontAnnotationPixelSteps(img, decodeMagickText(text), font,
+        { ...state, x: g.x, y: g.y, affine: [a, b, c, d, g.x - a * g.x - c * g.y, g.y - b * g.x - d * g.y] }, signal);
     const scale = (state.density || 72) / 72;
     const fontSize = state.pointsize * scale;
     const lines = decodeMagickText(text).split("\n");
@@ -16942,7 +16964,7 @@ function* evaluatePipelineTokensSteps(tokens: readonly string[], files: Map<stri
             const offset = hasExplicitOffset ? offsetOrText : "+0+0";
             const text = hasExplicitOffset ? (tokens[++i] ?? "") : offsetOrText;
             stack = yield* mapMagickImagesSteps(stack, function* (im) {
-                return (yield* applyMagickRasterSteps({ ...im, isPalette: false, space: "srgb", channels: 4 }, annotatePixelSteps(im, offset, text, state), signal));
+                return (yield* applyMagickRasterSteps({ ...im, isPalette: false, space: "srgb", channels: 4 }, annotatePixelSteps(im, offset, text, state, state.font === undefined ? undefined : files.get(state.font), signal), signal));
             });
         }
         else if (t === "+clone" || t === "-clone") {
@@ -20227,7 +20249,7 @@ async function tryConvertFilesResult(argv: readonly string[], input: ConvertFile
         } else if (!operandsOnly && token === "-annotate") {
             const offsetOrText = tokens[++i] ?? "+0+0", explicit = hasAnnotationOffset(offsetOrText);
             const offset = explicit ? offsetOrText : "+0+0", text = explicit ? (tokens[++i] ?? "") : offsetOrText, settings = { ...state };
-            steps.push(async (image, backend) => image ? transformStoredMagickRaster({ ...image, isPalette: false, space: "srgb", channels: 4 }, backend, annotatePixelSteps(image, offset, text, settings), signal) : undefined);
+            steps.push(async (image, backend) => image ? transformStoredMagickRaster({ ...image, isPalette: false, space: "srgb", channels: 4 }, backend, annotatePixelSteps(image, offset, text, settings, await readStoredAnnotationFont(settings.font, backend, signal), signal), signal) : undefined);
         } else if (!operandsOnly && token === "-fx") {
             const expression = tokens[++i] ?? "u", channels = state.channelExplicit ? state.channels : { r: true, g: true, b: true, a: true, k: true }, virtualPixel = state.virtualPixel, background = state.background, interpolation = state.interpolation;
             stackStep(async (stack, backend) => {
@@ -24950,7 +24972,7 @@ function* runMontageCliSteps(argv: readonly string[], files: Map<string, Uint8Ar
                     : transform.kind === "adaptive-sharpen" ? applyMagickAdaptiveSteps(image, transform.geometry, true, transform.state, signal)
                     : transform.kind === "trim" ? trimMagickSteps(image, transform.fuzz, undefined, undefined, undefined, analysis)
                     : transform.kind === "blur" ? applyMagickRasterSteps({ ...image, isPalette: false }, blurPixelSteps(image, transform.geometry, false), signal, image)
-                    : transform.kind === "annotate" ? applyMagickRasterSteps({ ...image, isPalette: false, space: "srgb", channels: 4 }, annotatePixelSteps(image, transform.geometry, transform.text, transform.state), signal)
+                    : transform.kind === "annotate" ? applyMagickRasterSteps({ ...image, isPalette: false, space: "srgb", channels: 4 }, annotatePixelSteps(image, transform.geometry, transform.text, transform.state, transform.state.font === undefined ? undefined : files.get(transform.state.font), signal), signal)
                     : transform.kind === "extent" ? applyMagickExtentSteps(image, transform.geometry, transform.state, signal)
                     : rotation ? applyMagickRasterSteps(image, rotation.steps, signal, rotation)
                     : transform.kind === "rotate" ? rotateImageSteps(image, transform.angle, state.background)
@@ -25465,7 +25487,7 @@ async function runMontageFiles(argv: readonly string[], input: ConvertFileInput,
                         : transform.kind === "adaptive-sharpen" ? await applyStoredMagickAdaptive(tile, transform.geometry, true, transform.state.channelDefault ? undefined : transform.state.channels, transform.state.virtualPixel, transform.state.background, backend, signal)
             : transform.kind === "trim" ? await trimStoredMagick(tile, backend.storage, transform.fuzz, signal, undefined, undefined, undefined, analysis)
                         : transform.kind === "blur" ? await transformStoredMagickRaster({ ...tile, isPalette: false }, backend, blurPixelSteps(tile, transform.geometry, false), signal, tile)
-                        : transform.kind === "annotate" ? await transformStoredMagickRaster({ ...tile, isPalette: false, space: "srgb", channels: 4 }, backend, annotatePixelSteps(tile, transform.geometry, transform.text, transform.state), signal)
+                        : transform.kind === "annotate" ? await transformStoredMagickRaster({ ...tile, isPalette: false, space: "srgb", channels: 4 }, backend, annotatePixelSteps(tile, transform.geometry, transform.text, transform.state, await readStoredAnnotationFont(transform.state.font, backend, signal), signal), signal)
                         : transform.kind === "extent" ? await applyStoredMagickExtent(tile, transform.geometry, transform.state, backend, signal)
                         : rotation ? await transformStoredMagickRaster(tile, backend, rotation.steps, signal, rotation)
                         : await transformStoredImage(tile, backend.storage, transform.kind === "rotate"

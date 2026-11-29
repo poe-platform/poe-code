@@ -5,8 +5,8 @@ import {createCommandArguments, toByteSource} from "safe-bash-contracts";
 import {createYqCommand} from "./index.js";
 import cases from "./hex-literal-cases.json" with {type: "json"};
 
-// Expected output captured from Mike yq 4.54.3, including hexadecimal literals and decimal controls.
-for (const item of cases) test(`yq hexadecimal literals: ${item.args.at(-1)}`, async () => {
+// Expected output captured from Mike yq 4.54.3, including hexadecimal YAML, expressions and decimal controls.
+for (const item of cases) test(`yq hexadecimal values: ${item.args.at(-1)} input=${item.input}`, async () => {
   let stdout = "", stderr = "";
   const result = await createYqCommand().execute({
     command: "yq", ...createCommandArguments(item.args),

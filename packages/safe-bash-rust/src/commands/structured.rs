@@ -6374,8 +6374,9 @@ fn parse_yq_input_docs_with_meta(
             .enumerate()
             .map(|(d_idx, v)| {
                 (
-                    json(v),
+                    v.to_json_string(true, false, 0),
                     YqDocMeta {
+                        value: Some(Rc::new(v)),
                         node_styles: node_styles.clone(),
                         file_index,
                         doc_index: d_idx,
@@ -7310,7 +7311,13 @@ fn parse_yaml_scalar(raw: &str, anchors: &mut BTreeMap<String, JVal>) -> JVal {
             && digits.chars().all(|c| c == '_' || c.is_digit(radix))
             && let Ok(n) = u64::from_str_radix(&digits.replace('_', ""), radix)
         {
-            JVal::Number(n as f64, Some(std::sync::Arc::new(NumberText::Literal(n.to_string().into_boxed_str()))))
+            let decimal = n.to_string().into_boxed_str();
+            let text = if radix == 16 {
+                NumberText::YqHex { decimal, source: s.into() }
+            } else {
+                NumberText::Literal(decimal)
+            };
+            JVal::Number(n as f64, Some(std::sync::Arc::new(text)))
         } else if !s.starts_with('"')
             && !s.starts_with('\'')
             && let Ok(n) = clean.parse::<f64>()

@@ -4,7 +4,7 @@ import test from "node:test";
 import {RustWasmBash} from "./index.js";
 const cases = JSON.parse(await readFile(new URL("../../safe-bash-command-yq/src/hex-literal-cases.json", import.meta.url), "utf8"));
 
-for (const runtime of ["TypeScript", "Rust"]) test(`${runtime} yq matches native hexadecimal expression literals`, async () => {
+for (const runtime of ["TypeScript", "Rust"]) test(`${runtime} yq matches native hexadecimal YAML and expressions`, async () => {
   let shell;
   if (runtime === "Rust") shell = new RustWasmBash({cwd: "/", forceNative: true});
   else {
@@ -17,6 +17,13 @@ for (const runtime of ["TypeScript", "Rust"]) test(`${runtime} yq matches native
       const result = await shell.exec(`yq ${args}`, {stdin: item.input});
       assert.deepEqual([result.exitCode, result.stdout, result.stderr], [item.exitCode ?? 0, item.stdout, item.stderr ?? ""], item.args.at(-1));
     }
+    assert.equal((await shell.exec("printf 'a: 0x10\\n' > /hex.yml")).exitCode, 0);
+    const edit = await shell.exec("yq -i '.a += 1' /hex.yml");
+    assert.deepEqual([edit.exitCode, edit.stdout, edit.stderr], [0, "", ""]);
+    assert.equal((await shell.exec("cat /hex.yml")).stdout, "a: 0x11\n");
+    const split = await shell.exec(`yq -s '"part"' '.a + 1' /hex.yml`);
+    assert.deepEqual([split.exitCode, split.stdout, split.stderr], [0, "", ""]);
+    assert.equal((await shell.exec("cat /part.yml")).stdout, "0x12\n");
     if (runtime === "Rust") assert.equal(shell._companion, null);
   } finally {await shell.dispose();}
 });

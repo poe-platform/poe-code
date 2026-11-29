@@ -92,7 +92,8 @@ function generalValue(text: string, book: Workbook, decimal: string, context: Ca
       format: (symbol === "€" ? "[$€-2]" : symbol) + "0" + (precision ? "." + "0".repeat(precision) : "") };
   }
   const number = decimalNumber(normalized, decimal);
-  if (number !== undefined) return { ...original, value: { kind: "number", value: number } };
+  if (number !== undefined) return { ...original, value: { kind: "number", value: number },
+    ...(normalized.trim().endsWith("%") ? { format: "0.00%" } : {}) };
   for (const order of ["ymd", "mdy", "dmy"] as const) {
     const value = dateValue(text, order, book);
     if (value !== undefined) return { value: { kind: "number", value }, format: order === "ymd" ? "yyyy-mm-dd" : order === "mdy" ? "m/d/yyyy" : "d-mmm-yyyy" };

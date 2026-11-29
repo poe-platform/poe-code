@@ -128,7 +128,6 @@ pub(super) fn arithmetic(
 ) -> Result<JVal, JqFault> {
     let result = super::apply_jq_arith(left, right, op, limit)?;
     if let JVal::Number(value, _) = &result
-        && value.is_finite()
         && matches!(left, JVal::Number(_, _))
         && matches!(right, JVal::Number(_, _))
         && (op == "/" || super::yq_tag(left) == "!!float" || super::yq_tag(right) == "!!float")
@@ -136,7 +135,16 @@ pub(super) fn arithmetic(
         return Ok(JVal::Number(
             *value,
             Some(std::sync::Arc::new(super::NumberText::YqFloat(
-                value.to_string().into_boxed_str(),
+                (if value.is_nan() {
+                    "NaN".to_owned()
+                } else if *value == f64::INFINITY {
+                    "+Inf".to_owned()
+                } else if *value == f64::NEG_INFINITY {
+                    "-Inf".to_owned()
+                } else {
+                    value.to_string()
+                })
+                .into_boxed_str(),
             ))),
         ));
     }
@@ -177,9 +185,13 @@ pub(super) fn visit(
         let document = first_document + index;
         // YAML tags can carry numeric type information absent from the JSON input.
         // A slurped legacy reduction receives an aggregate rather than one source document.
-        let value = yq.docs.get(document).and_then(|meta| meta.value.as_ref())
+        let value = yq
+            .docs
+            .get(document)
+            .and_then(|meta| meta.value.as_ref())
             .filter(|source| source.as_ref() == value)
-            .cloned().unwrap_or_else(|| Rc::new(value.clone()));
+            .cloned()
+            .unwrap_or_else(|| Rc::new(value.clone()));
         charge(&value, &mut remaining)?;
         let style = yq
             .docs
@@ -216,6 +228,12 @@ pub(super) fn visit(
             let mut remaining = yq.remaining_output_bytes.get();
             charge(&value, &mut remaining)?;
             yq.remaining_output_bytes.set(remaining);
+            if yq.json_output
+                && (!yq.unwrap_scalar || matches!(value, JVal::Array(_) | JVal::Object(_)))
+                && let Some(error) = json_float_error(&value, 0)
+            {
+                return Err(JqFault::Halt(1, format!("Error: {error}\n")));
+            }
             let result = emit(value.clone())?;
             yq.output_values.borrow_mut().push(value);
             Ok(result)
@@ -223,6 +241,27 @@ pub(super) fn visit(
     );
     yq.next.set(next_document);
     result
+}
+
+fn json_float_error(value: &JVal, depth: usize) -> Option<String> {
+    match value {
+        JVal::Number(number, Some(text))
+            if !number.is_finite() && matches!(text.as_ref(), super::NumberText::YqFloat(_)) =>
+        {
+            Some(format!(
+                "{}json: unsupported value: {}",
+                "json: error calling MarshalJSON for type *yqlib.CandidateNode: ".repeat(depth + 1),
+                text.text()
+            ))
+        }
+        JVal::Array(items) => items
+            .iter()
+            .find_map(|item| json_float_error(item, depth + 1)),
+        JVal::Object(items) => items
+            .iter()
+            .find_map(|(_, item)| json_float_error(item, depth + 1)),
+        _ => None,
+    }
 }
 
 fn charge(value: &JVal, remaining: &mut usize) -> Result<(), JqFault> {

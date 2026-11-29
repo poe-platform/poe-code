@@ -33,6 +33,7 @@ export function scalar(yaml: YamlModule, work: NativeWork, value: unknown, float
   if (typeof value === "string" && utf8ByteLength(value) > work.limits.maxScalarBytes) throw new MikeError("yq limit exceeded: maxScalarBytes");
   const node = new yaml.Scalar(value);
   if (float) node.minFractionDigits = 0;
+  if (typeof value === "number" && !Number.isFinite(value)) node.source = value === Infinity ? "+Inf" : value === -Infinity ? "-Inf" : "NaN";
   return node;
 }
 

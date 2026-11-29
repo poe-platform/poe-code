@@ -1,5 +1,5 @@
 use mcp_protocol_rust::json::{self, Value};
-use safe_bash_rust::{ExecOptions, Shell};
+use safe_bash_rust::{ExecOptions, SafeBashFs, Shell};
 
 #[test]
 fn yq_preserves_float_types_and_spelling() {
@@ -39,7 +39,13 @@ fn yq_preserves_float_types_and_spelling() {
             )
             .unwrap();
         let expected = string(item.get("stdout").unwrap());
-        if result.exit_code != 0 || !result.stderr.is_empty() || result.stdout != expected {
+        let code = if let Some(Value::Number(code)) = item.get("exitCode") {
+            code.to_string().parse::<i32>().unwrap()
+        } else {
+            0
+        };
+        let stderr = item.get("stderr").map(&string).unwrap_or_default();
+        if result.exit_code != code || result.stderr != stderr || result.stdout != expected {
             failures.push(format!(
                 "{}: {result:?}, expected {expected:?}",
                 string(item.get("name").unwrap())
@@ -62,4 +68,39 @@ fn jq_keeps_its_numeric_output() {
         ),
         (0, "[2,1,0]\n", "")
     );
+    let overflow = shell
+        .exec("jq -nc '[1e308 * 1e308, -1e308 * 1e308, (1e308 * 1e308) - (1e308 * 1e308)]'")
+        .unwrap();
+    assert_eq!(
+        (
+            overflow.exit_code,
+            overflow.stdout.as_str(),
+            overflow.stderr.as_str()
+        ),
+        (
+            0,
+            "[1.7976931348623157e+308,-1.7976931348623157e+308,null]\n",
+            ""
+        )
+    );
+}
+
+#[test]
+fn yq_json_overflow_preserves_inplace_source() {
+    let (mut shell, fs) = Shell::with_memory_fs();
+    fs.write_file("/data.yaml", b"a: 1e308\n").unwrap();
+    let result = shell
+        .exec("yq -i -ojson '1, (.a *= .a)' /data.yaml")
+        .unwrap();
+    assert_eq!(result.exit_code, 1, "{result:?}");
+    assert!(result.stdout.is_empty(), "{result:?}");
+    assert_eq!(
+        result.stderr,
+        format!(
+            "Error: {}json: unsupported value: +Inf\n",
+            "json: error calling MarshalJSON for type *yqlib.CandidateNode: ".repeat(2)
+        )
+    );
+    assert_eq!(fs.read_file("/data.yaml").unwrap(), b"a: 1e308\n");
+    assert!(!result.used_typescript_bridge);
 }

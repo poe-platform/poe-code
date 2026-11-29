@@ -122,6 +122,8 @@ struct YqDocuments<'a> {
     docs: &'a [YqDocMeta],
     next: Cell<usize>,
     eval_all: bool,
+    json_output: bool,
+    unwrap_scalar: bool,
     output_values: RefCell<Vec<JVal>>,
     remaining_output_bytes: Cell<usize>,
     output_origins: RefCell<Vec<usize>>,
@@ -5525,13 +5527,15 @@ fn cmd_yq(
         docs: &doc_metas,
         next: Cell::new(0),
         eval_all: eval_all && !legacy_reduce,
+        json_output: is_json_out,
+        unwrap_scalar: raw_output,
         output_values: RefCell::new(Vec::new()),
         remaining_output_bytes: Cell::new(fs.shell_limits().max_memory_bytes),
         output_origins: RefCell::new(Vec::new()),
         output_styles: RefCell::new(Vec::new()),
         any_truthy: Cell::new(false),
     };
-    let outcome = cmd_jq_core(
+    let mut outcome = cmd_jq_core(
         &jq_args,
         jq_input::Source::Json(Some(&docs.join("\n"))),
         cwd,
@@ -5542,6 +5546,9 @@ fn cmd_yq(
     );
 
     if outcome.exit_code != 0 {
+        if inplace {
+            outcome.stdout.clear();
+        }
         return outcome;
     }
 

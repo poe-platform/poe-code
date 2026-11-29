@@ -699,5 +699,425 @@
     ],
     "input": "{\"a\":1.5,\"b\":2}",
     "stdout": "3.0\n"
+  },
+  {
+    "name": "1e308 * 1e308 yaml",
+    "args": [
+      "-n",
+      "-oyaml",
+      "-I2",
+      "--",
+      "1e308 * 1e308"
+    ],
+    "input": "",
+    "stdout": "+Inf\n",
+    "exitCode": 0,
+    "stderr": ""
+  },
+  {
+    "name": "1e308 * 1e308 json",
+    "args": [
+      "-n",
+      "-ojson",
+      "-I0",
+      "--",
+      "1e308 * 1e308"
+    ],
+    "input": "",
+    "stdout": "",
+    "exitCode": 1,
+    "stderr": "Error: json: error calling MarshalJSON for type *yqlib.CandidateNode: json: unsupported value: +Inf\n"
+  },
+  {
+    "name": "-1e308 * 1e308 yaml",
+    "args": [
+      "-n",
+      "-oyaml",
+      "-I2",
+      "--",
+      "-1e308 * 1e308"
+    ],
+    "input": "",
+    "stdout": "-Inf\n",
+    "exitCode": 0,
+    "stderr": ""
+  },
+  {
+    "name": "-1e308 * 1e308 json",
+    "args": [
+      "-n",
+      "-ojson",
+      "-I0",
+      "--",
+      "-1e308 * 1e308"
+    ],
+    "input": "",
+    "stdout": "",
+    "exitCode": 1,
+    "stderr": "Error: json: error calling MarshalJSON for type *yqlib.CandidateNode: json: unsupported value: -Inf\n"
+  },
+  {
+    "name": "1e308 + 1e308 yaml",
+    "args": [
+      "-n",
+      "-oyaml",
+      "-I2",
+      "--",
+      "1e308 + 1e308"
+    ],
+    "input": "",
+    "stdout": "+Inf\n",
+    "exitCode": 0,
+    "stderr": ""
+  },
+  {
+    "name": "1e308 + 1e308 json",
+    "args": [
+      "-n",
+      "-ojson",
+      "-I0",
+      "--",
+      "1e308 + 1e308"
+    ],
+    "input": "",
+    "stdout": "",
+    "exitCode": 1,
+    "stderr": "Error: json: error calling MarshalJSON for type *yqlib.CandidateNode: json: unsupported value: +Inf\n"
+  },
+  {
+    "name": "-1e308 - 1e308 yaml",
+    "args": [
+      "-n",
+      "-oyaml",
+      "-I2",
+      "--",
+      "-1e308 - 1e308"
+    ],
+    "input": "",
+    "stdout": "-Inf\n",
+    "exitCode": 0,
+    "stderr": ""
+  },
+  {
+    "name": "-1e308 - 1e308 json",
+    "args": [
+      "-n",
+      "-ojson",
+      "-I0",
+      "--",
+      "-1e308 - 1e308"
+    ],
+    "input": "",
+    "stdout": "",
+    "exitCode": 1,
+    "stderr": "Error: json: error calling MarshalJSON for type *yqlib.CandidateNode: json: unsupported value: -Inf\n"
+  },
+  {
+    "name": "1e308 / 1e-308 yaml",
+    "args": [
+      "-n",
+      "-oyaml",
+      "-I2",
+      "--",
+      "1e308 / 1e-308"
+    ],
+    "input": "",
+    "stdout": "+Inf\n",
+    "exitCode": 0,
+    "stderr": ""
+  },
+  {
+    "name": "1e308 / 1e-308 json",
+    "args": [
+      "-n",
+      "-ojson",
+      "-I0",
+      "--",
+      "1e308 / 1e-308"
+    ],
+    "input": "",
+    "stdout": "",
+    "exitCode": 1,
+    "stderr": "Error: json: error calling MarshalJSON for type *yqlib.CandidateNode: json: unsupported value: +Inf\n"
+  },
+  {
+    "name": "(1e308 * 1e308) - (1e308 * 1e308) yaml",
+    "args": [
+      "-n",
+      "-oyaml",
+      "-I2",
+      "--",
+      "(1e308 * 1e308) - (1e308 * 1e308)"
+    ],
+    "input": "",
+    "stdout": "NaN\n",
+    "exitCode": 0,
+    "stderr": ""
+  },
+  {
+    "name": "(1e308 * 1e308) - (1e308 * 1e308) json",
+    "args": [
+      "-n",
+      "-ojson",
+      "-I0",
+      "--",
+      "(1e308 * 1e308) - (1e308 * 1e308)"
+    ],
+    "input": "",
+    "stdout": "",
+    "exitCode": 1,
+    "stderr": "Error: json: error calling MarshalJSON for type *yqlib.CandidateNode: json: unsupported value: NaN\n"
+  },
+  {
+    "name": "[1, 1e308 * 1e308] yaml",
+    "args": [
+      "-n",
+      "-oyaml",
+      "-I2",
+      "--",
+      "[1, 1e308 * 1e308]"
+    ],
+    "input": "",
+    "stdout": "- 1\n- +Inf\n",
+    "exitCode": 0,
+    "stderr": ""
+  },
+  {
+    "name": "[1, 1e308 * 1e308] json",
+    "args": [
+      "-n",
+      "-ojson",
+      "-I0",
+      "--",
+      "[1, 1e308 * 1e308]"
+    ],
+    "input": "",
+    "stdout": "",
+    "exitCode": 1,
+    "stderr": "Error: json: error calling MarshalJSON for type *yqlib.CandidateNode: json: error calling MarshalJSON for type *yqlib.CandidateNode: json: unsupported value: +Inf\n"
+  },
+  {
+    "name": "{\"a\": {\"b\": 1e308 * 1e308}} yaml",
+    "args": [
+      "-n",
+      "-oyaml",
+      "-I2",
+      "--",
+      "{\"a\": {\"b\": 1e308 * 1e308}}"
+    ],
+    "input": "",
+    "stdout": "a:\n  b: +Inf\n",
+    "exitCode": 0,
+    "stderr": ""
+  },
+  {
+    "name": "{\"a\": {\"b\": 1e308 * 1e308}} json",
+    "args": [
+      "-n",
+      "-ojson",
+      "-I0",
+      "--",
+      "{\"a\": {\"b\": 1e308 * 1e308}}"
+    ],
+    "input": "",
+    "stdout": "",
+    "exitCode": 1,
+    "stderr": "Error: json: error calling MarshalJSON for type *yqlib.CandidateNode: json: error calling MarshalJSON for type *yqlib.CandidateNode: json: error calling MarshalJSON for type *yqlib.CandidateNode: json: unsupported value: +Inf\n"
+  },
+  {
+    "name": "1, (1e308 * 1e308) yaml",
+    "args": [
+      "-n",
+      "-oyaml",
+      "-I2",
+      "--",
+      "1, (1e308 * 1e308)"
+    ],
+    "input": "",
+    "stdout": "1\n+Inf\n",
+    "exitCode": 0,
+    "stderr": ""
+  },
+  {
+    "name": "1, (1e308 * 1e308) json",
+    "args": [
+      "-n",
+      "-ojson",
+      "-I0",
+      "--",
+      "1, (1e308 * 1e308)"
+    ],
+    "input": "",
+    "stdout": "1\n",
+    "exitCode": 1,
+    "stderr": "Error: json: error calling MarshalJSON for type *yqlib.CandidateNode: json: unsupported value: +Inf\n"
+  },
+  {
+    "name": "(1e308 * 1e308) | type yaml",
+    "args": [
+      "-n",
+      "-oyaml",
+      "-I2",
+      "--",
+      "(1e308 * 1e308) | type"
+    ],
+    "input": "",
+    "stdout": "!!float\n",
+    "exitCode": 0,
+    "stderr": ""
+  },
+  {
+    "name": "(1e308 * 1e308) | type json",
+    "args": [
+      "-n",
+      "-ojson",
+      "-I0",
+      "--",
+      "(1e308 * 1e308) | type"
+    ],
+    "input": "",
+    "stdout": "\"!!float\"\n",
+    "exitCode": 0,
+    "stderr": ""
+  },
+  {
+    "name": "(1e308 * 1e308) / 1 yaml",
+    "args": [
+      "-n",
+      "-oyaml",
+      "-I2",
+      "--",
+      "(1e308 * 1e308) / 1"
+    ],
+    "input": "",
+    "stdout": "+Inf\n",
+    "exitCode": 0,
+    "stderr": ""
+  },
+  {
+    "name": "(1e308 * 1e308) / 1 json",
+    "args": [
+      "-n",
+      "-ojson",
+      "-I0",
+      "--",
+      "(1e308 * 1e308) / 1"
+    ],
+    "input": "",
+    "stdout": "",
+    "exitCode": 1,
+    "stderr": "Error: json: error calling MarshalJSON for type *yqlib.CandidateNode: json: unsupported value: +Inf\n"
+  },
+  {
+    "name": "(1e308 * 1e308) * 0 yaml",
+    "args": [
+      "-n",
+      "-oyaml",
+      "-I2",
+      "--",
+      "(1e308 * 1e308) * 0"
+    ],
+    "input": "",
+    "stdout": "NaN\n",
+    "exitCode": 0,
+    "stderr": ""
+  },
+  {
+    "name": "(1e308 * 1e308) * 0 json",
+    "args": [
+      "-n",
+      "-ojson",
+      "-I0",
+      "--",
+      "(1e308 * 1e308) * 0"
+    ],
+    "input": "",
+    "stdout": "",
+    "exitCode": 1,
+    "stderr": "Error: json: error calling MarshalJSON for type *yqlib.CandidateNode: json: unsupported value: NaN\n"
+  },
+  {
+    "name": "1e308 * 1e308 -ojson -r",
+    "args": [
+      "-n",
+      "-ojson",
+      "-r",
+      "--",
+      "1e308 * 1e308"
+    ],
+    "input": "",
+    "stdout": "+Inf\n",
+    "exitCode": 0,
+    "stderr": ""
+  },
+  {
+    "name": "[1e308 * 1e308] -ojson -r",
+    "args": [
+      "-n",
+      "-ojson",
+      "-r",
+      "--",
+      "[1e308 * 1e308]"
+    ],
+    "input": "",
+    "stdout": "",
+    "exitCode": 1,
+    "stderr": "Error: json: error calling MarshalJSON for type *yqlib.CandidateNode: json: error calling MarshalJSON for type *yqlib.CandidateNode: json: unsupported value: +Inf\n"
+  },
+  {
+    "name": "1e308 * 1e308 -oyaml --unwrapScalar=false",
+    "args": [
+      "-n",
+      "-oyaml",
+      "--unwrapScalar=false",
+      "--",
+      "1e308 * 1e308"
+    ],
+    "input": "",
+    "stdout": "+Inf\n",
+    "exitCode": 0,
+    "stderr": ""
+  },
+  {
+    "name": "[1e308 * 1e308] -oyaml --unwrapScalar=false",
+    "args": [
+      "-n",
+      "-oyaml",
+      "--unwrapScalar=false",
+      "--",
+      "[1e308 * 1e308]"
+    ],
+    "input": "",
+    "stdout": "- +Inf\n",
+    "exitCode": 0,
+    "stderr": ""
+  },
+  {
+    "name": "1e308 * 1e308 -ojson -0",
+    "args": [
+      "-n",
+      "-ojson",
+      "-0",
+      "--",
+      "1e308 * 1e308"
+    ],
+    "input": "",
+    "stdout": "",
+    "exitCode": 1,
+    "stderr": "Error: json: error calling MarshalJSON for type *yqlib.CandidateNode: json: unsupported value: +Inf\n"
+  },
+  {
+    "name": "[1e308 * 1e308] -ojson -0",
+    "args": [
+      "-n",
+      "-ojson",
+      "-0",
+      "--",
+      "[1e308 * 1e308]"
+    ],
+    "input": "",
+    "stdout": "",
+    "exitCode": 1,
+    "stderr": "Error: json: error calling MarshalJSON for type *yqlib.CandidateNode: json: error calling MarshalJSON for type *yqlib.CandidateNode: json: unsupported value: +Inf\n"
   }
 ]

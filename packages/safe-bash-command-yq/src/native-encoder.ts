@@ -73,7 +73,11 @@ export async function encodeNative(candidate: Candidate, options: EncodeOptions,
       const node = base.node;
       if (yaml.isScalar(node)) {
         if (typeof node.value === "number" && !Number.isFinite(node.value)) {
-          throw new MikeError(`${"json: error calling MarshalJSON for type *yqlib.CandidateNode: ".repeat(depth + 1)}strconv.ParseFloat: parsing ${JSON.stringify(node.source ?? primitive(node))}: invalid syntax`);
+          const source = node.source ?? primitive(node);
+          const detail = ["+Inf", "-Inf", "NaN"].includes(source)
+            ? `json: unsupported value: ${source}`
+            : `strconv.ParseFloat: parsing ${JSON.stringify(source)}: invalid syntax`;
+          throw new MikeError(`${"json: error calling MarshalJSON for type *yqlib.CandidateNode: ".repeat(depth + 1)}${detail}`);
         }
         const custom = node.tag && !node.tag.startsWith("tag:yaml.org,2002:") && typeof node.value === "string" && /^(?:true|false|null|[+-]?[0-9]+(?:\.[0-9]+)?)$/u.test(node.value);
         const typed = node.tag === "tag:yaml.org,2002:int" || node.tag === "tag:yaml.org,2002:float" || node.tag === "tag:yaml.org,2002:bool" || node.tag === "tag:yaml.org,2002:null";

@@ -109,7 +109,7 @@ impl JsonFormat<'_> {
                 }
                 if let Some(text) = decimal {
                     out.write_str(text.text())?;
-                    if matches!(text.as_ref(), super::NumberText::YqFloat(_)) && !text.text().contains(['.', 'e', 'E']) {
+                    if n.is_finite() && matches!(text.as_ref(), super::NumberText::YqFloat(_)) && !text.text().contains(['.', 'e', 'E']) {
                         out.write_str(".0")?;
                     }
                 } else {

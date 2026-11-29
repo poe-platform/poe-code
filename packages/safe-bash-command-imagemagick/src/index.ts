@@ -4914,7 +4914,7 @@ function magickWarpPlan(img: Pick<RgbaImage, "width" | "height" | "hasAlpha" | "
     let method = spec.toLowerCase().replace(/[-_]/g, "");
     const nums = args.trim().split(/[\s,]+/).filter(s => s.length > 0).map(Number);
     if (nums.some(value => !Number.isFinite(value))) throw new Error("invalid list of numbers");
-    if (method === "bilinearforward") {
+    if (method === "bilinearforward" || method === "bilinear") {
         if (nums.length === 0 || nums.length % 4 !== 0) throw new Error("BilinearForward requires complete source/destination point pairs");
         // Native falls back to affine with fewer than four control pairs.
         if (nums.length < 16) method = "affine";

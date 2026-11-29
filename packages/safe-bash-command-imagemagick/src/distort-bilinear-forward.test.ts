@@ -30,6 +30,15 @@ for (const mode of ["buffered", "retained", "sync", "command"] as const) {
         return { ...result, output };
     }
 
+    it.each(["-distort", "+distort"])(`accepts Bilinear as the forward alias with %s via ${mode}`, async operator => {
+        for (const points of [trapezoid, "0,0 1,0", trapezoid + " 5"]) {
+            const forward = await run("BilinearForward", points, operator);
+            for (const method of ["Bilinear", "bIlInEaR"]) {
+                expect(await run(method, points, operator)).toEqual(forward);
+            }
+        }
+    });
+
     // ImageMagick 7.1.2-35 Q16-HDRI reference bytes, using six labeled source pixels.
     it.each([
         ["BilinearForward", trapezoid, "e600004db300008080c8c800a4ff5b12ffed"],

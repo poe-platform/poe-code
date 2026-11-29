@@ -72,7 +72,7 @@ export async function prepareRetainedPageContent(document: PdfRetainedReader, pa
             yield* request.nodes;
             if (first && !first.done) yield first.value;
             if (content) { yield* content; content = undefined; }
-            yield { kind: "end-group" };
+            yield { kind: "end-group", groupKind: "graphics-group" };
           } else yield* request.nodes;
         }
         step = work.next(result);
@@ -89,7 +89,7 @@ export async function prepareRetainedPageContent(document: PdfRetainedReader, pa
     options.onAllocation?.(chunkBytes * 5);
     yield { kind: "begin-group", group: { kind: "graphics-group", ops: [] } };
     yield* parseContentStreamEvents(page.streamContents(), storage, { ...options, ...(options.imageStorage ? {pathStorage:options.imageStorage} : {}) });
-    yield { kind: "end-group" };
+    yield { kind: "end-group", groupKind: "graphics-group" };
     // Keep the prepass resources intact: an earlier appearance may use a resource
     // introduced by a later one, matching the buffered merged-resource behavior.
     options.onAllocation?.(64);

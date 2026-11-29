@@ -25,18 +25,21 @@ export async function drawRetainedAnnotationText(page: PdfRetainedPage, editor: 
     if (used) { await backing.write(position + length, bytes.subarray(0, used)); length += used; }
     const token = { ...cosString(new Uint8Array()), storedBytes: { storage: backing, position, byteLength: length } };
     async function* events(): AsyncGenerator<PdfContentEvent> {
-      let depth = 0, started = false;
+      const depths = { "graphics-group": 0, "marked-content": 0 };
+      let started = false;
       for await (const event of parseContentRangeEvents(source, storage, { pathStorage: backing, signal })) {
         // The buffered AST drops unmatched closing groups and closes open groups
         // before the new text node. Preserve that behavior inside the isolation.
-        if (event.kind === "end-group" && depth === 0) continue;
+        if (event.kind === "end-group" && depths[event.groupKind] === 0) continue;
         if (!started) { started = true; if (!isolated) yield { kind: "begin-group", group: { kind: "graphics-group", ops: [] } }; }
-        if (event.kind === "begin-group") depth++;
-        else if (event.kind === "end-group") depth--;
+        if (event.kind === "begin-group") depths[event.group.kind]++;
+        else if (event.kind === "end-group") depths[event.groupKind]--;
         yield event;
       }
-      while (depth-- > 0) yield { kind: "end-group" };
-      if (started && !isolated) yield { kind: "end-group" };
+      for (const groupKind of ["marked-content", "graphics-group"] as const) {
+        while (depths[groupKind]-- > 0) yield { kind: "end-group", groupKind };
+      }
+      if (started && !isolated) yield { kind: "end-group", groupKind: "graphics-group" };
       yield { kind: "graphics-group", ops: [
         { kind: "state-op", operator: "rg", operands: [cosNumber(0), cosNumber(0), cosNumber(0)] },
         { kind: "text-object", commands: [

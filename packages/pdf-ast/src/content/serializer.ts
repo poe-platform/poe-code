@@ -164,7 +164,12 @@ export async function* serializeContentEventChunks(events: AsyncIterable<PdfCont
   const signal = options.signal ?? new AbortController().signal;
   signal.throwIfAborted();
   const backing = new PagedStorage({ fs: storage.fs, cwd: storage.directory, env: {}, signal }, 4);
-  const groups = new StoredMetadataStack<"graphics-group" | "marked-content">(backing, signal);
+  const groups = {
+    "graphics-group": new StoredMetadataStack<number>(backing, signal),
+    "marked-content": new StoredMetadataStack<number>(backing, signal),
+  };
+  const opened = { "graphics-group": 0, "marked-content": 0 };
+  let sequence = 0;
   let openText = false, firstLine = true, failed = false;
   function* line() { if (!firstLine) yield "\n"; firstLine = false; }
   function* closeText() { if (openText) { yield* line(); yield "ET"; openText = false; } }
@@ -197,8 +202,9 @@ export async function* serializeContentEventChunks(events: AsyncIterable<PdfCont
       for (const operand of command.operands) { yield* cos(operand); yield " "; } yield command.operator;
     } else yield serializeTextCommand(command);
   }
-  async function* endGroup(): AsyncGenerator<string | Uint8Array> {
-    const group = await groups.pop(); if (!group) return;
+  async function* endGroup(group: "graphics-group" | "marked-content"): AsyncGenerator<string | Uint8Array> {
+    const previous = await groups[group].pop(); if (previous === undefined) return;
+    opened[group] = previous;
     if (group === "graphics-group") yield* closeText();
     yield* line(); yield group === "graphics-group" ? "Q" : "EMC";
   }
@@ -212,13 +218,13 @@ export async function* serializeContentEventChunks(events: AsyncIterable<PdfCont
           if (group.properties !== undefined) { yield " "; if (typeof group.properties === "string") yield `/${group.properties}`; else yield* cos(group.properties); yield " BDC"; }
           else yield " BMC";
         }
-        await groups.push(group.kind); break;
+        await groups[group.kind].push(opened[group.kind]); opened[group.kind] = ++sequence; break;
       }
-      case "end-group": yield* endGroup(); break;
+      case "end-group": yield* endGroup(event.groupKind); break;
       case "graphics-group": case "marked-content": {
         yield* eventParts({ kind: "begin-group", group: event });
         for (const child of event.kind === "graphics-group" ? event.ops : event.children) yield* eventParts(child);
-        yield* endGroup(); break;
+        yield* endGroup(event.kind); break;
       }
       case "text-object":
         if (!event.continuation) { yield* closeText(); yield* line(); yield "BT"; openText = true; }
@@ -247,7 +253,9 @@ export async function* serializeContentEventChunks(events: AsyncIterable<PdfCont
   }
   async function* parts(): AsyncGenerator<string | Uint8Array> {
     for await (const event of events) { signal.throwIfAborted(); yield* eventParts(event); }
-    while (groups.length) yield* endGroup();
+    while (opened["graphics-group"] || opened["marked-content"]) {
+      yield* endGroup(opened["graphics-group"] > opened["marked-content"] ? "graphics-group" : "marked-content");
+    }
     yield* closeText();
   }
   try {

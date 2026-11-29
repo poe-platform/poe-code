@@ -34,7 +34,7 @@ export interface PdfContentRange {
 }
 export type PdfBufferedContentEvent = PdfContentNode
   | { readonly kind: "begin-group"; readonly group: Extract<PdfContentNode, { kind: "graphics-group" | "marked-content" }> }
-  | { readonly kind: "end-group" };
+  | { readonly kind: "end-group"; readonly groupKind: "graphics-group" | "marked-content" };
 export type PdfContentEvent = PdfBufferedContentEvent
   | { readonly kind: "inline-image"; readonly dict: PdfCosDict; readonly data: PdfContentRange };
 export type PdfContentParseRequest = { readonly kind: "operator" }
@@ -102,7 +102,7 @@ export function* parseContentSteps(options: { readonly splitText?: boolean; read
     }
     if (op === "Q") {
       yield* flushInTextCommands();
-      yield* emit({ kind: "end-group" });
+      yield* emit({ kind: "end-group", groupKind: "graphics-group" });
       continue;
     }
 
@@ -138,7 +138,7 @@ export function* parseContentSteps(options: { readonly splitText?: boolean; read
     }
     if (op === "EMC") {
       yield* flushInTextCommands();
-      yield* emit({ kind: "end-group" });
+      yield* emit({ kind: "end-group", groupKind: "marked-content" });
       continue;
     }
 
@@ -407,13 +407,35 @@ export function* parseContentEvents(bytes: Uint8Array, options: { splitText?: bo
 
 export function parseContentStream(bytes: Uint8Array): PdfContentNode[] {
   const rootNodes: PdfContentNode[] = [];
-  const stack: PdfContentNode[][] = [rootNodes];
+  const graphics: PdfContentNode[][] = [rootNodes];
+  const marked: Extract<PdfContentNode, { kind: "marked-content" }>[] = [];
+  let containers: PdfContentNode[][] = [rootNodes];
+  // Graphics and tagging scopes can overlap. Split tags at graphics boundaries
+  // so the buffered tree preserves both scopes without introducing extra q/Q.
+  const reopenTags = () => {
+    containers = [graphics[graphics.length - 1]!];
+    for (const tag of marked) {
+      const group = { ...tag, children: [] as PdfContentNode[] };
+      containers[containers.length - 1]!.push(group);
+      containers.push(group.children);
+    }
+  };
   for (const event of parseContentEvents(bytes, { splitText: false })) {
-    if (event.kind === "end-group") { if (stack.length > 1) stack.pop(); }
-    else if (event.kind === "begin-group") {
-      stack[stack.length - 1]!.push(event.group);
-      stack.push(event.group.kind === "graphics-group" ? event.group.ops : event.group.children);
-    } else stack[stack.length - 1]!.push(event);
+    if (event.kind === "end-group") {
+      if (event.groupKind === "graphics-group") {
+        if (graphics.length > 1) { graphics.pop(); reopenTags(); }
+      } else if (marked.length) { marked.pop(); containers.pop(); }
+    } else if (event.kind === "begin-group") {
+      if (event.group.kind === "graphics-group") {
+        graphics[graphics.length - 1]!.push(event.group);
+        graphics.push(event.group.ops);
+        reopenTags();
+      } else {
+        containers[containers.length - 1]!.push(event.group);
+        marked.push(event.group);
+        containers.push(event.group.children);
+      }
+    } else containers[containers.length - 1]!.push(event);
   }
   return rootNodes;
 }

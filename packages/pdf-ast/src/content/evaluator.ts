@@ -1838,9 +1838,10 @@ export function* evaluateContentSteps(params: Omit<PdfContentEvaluationOptions, 
     depth = 0,
     initialNode?: PdfContentEvent
   ): EvaluationWork {
-    const groups: EvaluationFrame[] = [];
-    const storedGroups = params.geometryStorage ? new StoredMetadataStack<EvaluationFrame>(params.geometryStorage,params.geometrySignal) : undefined;
-    function* popGroup():EvaluationWork<EvaluationFrame|undefined>{
+    const graphics: EvaluationFrame[] = [], marked: EvaluationFrame[] = [];
+    const storedGraphics = params.geometryStorage ? new StoredMetadataStack<EvaluationFrame>(params.geometryStorage,params.geometrySignal) : undefined;
+    const storedMarked = params.geometryStorage ? new StoredMetadataStack<EvaluationFrame>(params.geometryStorage,params.geometrySignal) : undefined;
+    function* popGroup(groups: EvaluationFrame[], storedGroups: StoredMetadataStack<EvaluationFrame> | undefined):EvaluationWork<EvaluationFrame|undefined>{
       if(!storedGroups)return groups.pop();
       const reply=yield {kind:"frame-pop",stack:storedGroups};
       if(!reply||!("kind" in reply)||reply.kind!=="frame")throw new TypeError("Expected stored evaluation frame");
@@ -1863,15 +1864,19 @@ export function* evaluateContentSteps(params: Omit<PdfContentEvaluationOptions, 
       if (!node) break;
       if (!("kind" in node) || (node.kind === "dash-array" || node.kind === "frame" || node.kind === "stored-path" || node.kind === "stored-clips")) throw new TypeError("Expected a PDF content event");
       if (node.kind === "end-group") {
-        const parent = yield* popGroup();
-        if (parent) {
-          restoreGroup(parent);
-          ({ hidden, mcid, actualText } = parent);
+        if (node.groupKind === "graphics-group") {
+          const parent = yield* popGroup(graphics, storedGraphics);
+          if (parent) restoreGroup(parent);
+        } else {
+          const parent = yield* popGroup(marked, storedMarked);
+          if (parent) ({ hidden, mcid, actualText } = parent);
         }
         continue;
       }
       if (node.kind === "begin-group") {
-        const pushed = !hidden && node.group.kind === "graphics-group";
+        const pushed = node.group.kind === "graphics-group";
+        const groups = pushed ? graphics : marked;
+        const storedGroups = pushed ? storedGraphics : storedMarked;
         const frame:EvaluationFrame={pushed,hidden,mcid,actualText,...(storedGroups&&pushed?{savedState:curState()}: {})};
         if(storedGroups)yield {kind:"frame-push",stack:storedGroups,frame};else groups.push(frame);
         if (pushed) {
@@ -2360,7 +2365,7 @@ export function* evaluateContentSteps(params: Omit<PdfContentEvaluationOptions, 
     }
     } catch (error) { failed = true; throw error; }
     finally {
-      while (storedGroups ? storedGroups.length : groups.length) { const parent=yield* popGroup(); if(parent)restoreGroup(parent); }
+      while (storedGraphics ? storedGraphics.length : graphics.length) { const parent=yield* popGroup(graphics, storedGraphics); if(parent)restoreGroup(parent); }
       if (!exhausted) closeEvaluationIterators([iterator], failed);
     }
   };

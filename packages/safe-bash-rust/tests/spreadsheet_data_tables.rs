@@ -116,3 +116,40 @@ fn invalid_descriptors_and_unbounded_ranges_are_rejected() {
     let book = Spreadsheet::import_xlsx(SOURCE, LIMIT).unwrap();
     assert!(book.export_xlsx(100).is_err());
 }
+
+fn table_with_input(input: &str) -> Spreadsheet {
+    let mut book = Spreadsheet::import_xlsx(SOURCE, LIMIT).unwrap();
+    book.add_sheet("Other").unwrap();
+    book.edit(&[(1, 0, 0, "99")], LIMIT).unwrap();
+    let formula = format!("TABLE(,{input})");
+    let array = &mut book.sheets[0].arrays[0];
+    array.expression = formula.clone();
+    array.openformula = None;
+    array.formula_display = None;
+    let cell = book.sheets[0].cells.get_mut(&(3, 2)).unwrap();
+    cell.formula = Some(formula);
+    cell.openformula = None;
+    cell.formula_display = None;
+    Spreadsheet::from_json(&book.to_json(), LIMIT).unwrap()
+}
+
+#[test]
+fn data_table_does_not_substitute_a_foreign_sheet_input_into_the_local_sheet() {
+    let local = table_with_input("Forecast!A1");
+    assert_eq!(local.display(0, 3, 2, LIMIT).unwrap(), "10");
+    let foreign = table_with_input("Other!A1");
+    assert_eq!(foreign.display(0, 3, 2, LIMIT).unwrap(), "#REF!");
+    assert_eq!(foreign.display(0, 0, 0, LIMIT).unwrap(), "0.5");
+    assert_eq!(foreign.display(1, 0, 0, LIMIT).unwrap(), "99");
+}
+
+#[test]
+fn data_table_export_does_not_silently_drop_the_input_worksheet() {
+    let local = table_with_input("Forecast!A1");
+    let reopened = Spreadsheet::import_xlsx(&local.export_xlsx(LIMIT).unwrap(), LIMIT).unwrap();
+    assert_eq!(reopened.display(0, 3, 2, LIMIT).unwrap(), "10");
+    let foreign = table_with_input("Other!A1");
+    assert!(foreign.export_xlsx(LIMIT).is_err());
+    let reopened = Spreadsheet::from_json(&foreign.to_json(), LIMIT).unwrap();
+    assert_eq!(reopened.input(0, 3, 2), "=TABLE(,Other!A1)");
+}

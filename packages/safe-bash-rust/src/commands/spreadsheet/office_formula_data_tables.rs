@@ -65,7 +65,9 @@ pub(in crate::commands::spreadsheet) fn export(
         let value = calc.eval(arg, position, 0, true)?;
         inputs.push(match value {
             Value::Omitted | Value::Blank | Value::Empty => None,
-            Value::Single((_, r, c)) => {
+            // XLSX data-table input attributes contain local cell addresses.
+            // Dropping a foreign worksheet would change the scenario input.
+            Value::Single((sheet, r, c)) if sheet == position.0 => {
                 Some((format!("{}{}", xlsx_idx_to_col_ref(c), r + 1), false))
             }
             Value::InvalidReference | Value::Error("#REF!") | Value::LiteralError("#REF!") => {
@@ -105,7 +107,7 @@ impl Calculation<'_> {
         let mut inputs = [None; 2];
         for (slot, arg) in inputs.iter_mut().zip(args) {
             match self.eval(arg, pos, depth + 1, true)? {
-                Value::Single((_, r, c)) => *slot = Some((pos.0, r, c)),
+                Value::Single(input) if input.0 == pos.0 => *slot = Some(input),
                 Value::Omitted | Value::Blank | Value::Empty => {}
                 _ => return Some(Value::Error("#REF!")),
             }

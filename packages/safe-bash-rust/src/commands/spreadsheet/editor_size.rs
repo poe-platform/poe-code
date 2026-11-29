@@ -45,6 +45,7 @@ impl Spreadsheet {
         let sheet_index = sheet;
         let drawing = self.options.drawings.get_mut(&sheet);
         let sheet = self.sheets.get_mut(sheet).ok_or("Sheet no longer exists")?;
+        if sheet.chart_sheet.is_some() { return Err("Cannot resize cells on a chart sheet".into()); }
         let default = if columns {
             sheet.default_column_width.unwrap_or(48.)
         } else {

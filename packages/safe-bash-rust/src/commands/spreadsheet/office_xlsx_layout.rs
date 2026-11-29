@@ -579,6 +579,9 @@ pub(super) fn retain(
             sheet.sparkline_extensions =
                 Some(String::from_utf8(sparklines.bytes).map_err(|_| LIMIT)?);
         }
+        let mut manual_rows = BTreeSet::new();
+        // Chart tabs keep page and view properties in their authored XML.
+        if sheet.chart_sheet.is_none() {
         // Imported sheets without labels must also stay blank when printed.
         sheet.empty_headers = true;
         if let Some(header) = elements(&nodes, "headerFooter").first() {
@@ -658,7 +661,6 @@ pub(super) fn retain(
                 .map(|n| n * ((130. / 18.5703125) * (72. / 96.)))
                 .filter(|n| n.is_finite());
         }
-        let mut manual_rows = BTreeSet::new();
         let mut row_index = -1;
         for row in elements(&nodes, "row") {
             row_index = super::row_position(row, row_index);
@@ -834,6 +836,7 @@ pub(super) fn retain(
             }
         }
         sheet.validations = super::super::validation::read(&nodes, &mut imported.remaining)?;
+        }
         let (directory, name) = path.rsplit_once('/').unwrap_or(("", path));
         let rel_path = if directory.is_empty() {
             format!("_rels/{name}.rels")
@@ -845,6 +848,12 @@ pub(super) fn retain(
         } else {
             Vec::new()
         };
+        if sheet.chart_sheet.is_some() && elements(&rels, "Relationship").iter().any(|rel| {
+            attr(rel, "Type").and_then(|s| s.rsplit('/').next()) != Some("drawing")
+                || attr(rel, "TargetMode") == Some("External")
+        }) {
+            return Err("Unsupported chart sheet relationship; importing would lose content".into());
+        }
         let relationships: BTreeMap<_, _> = elements(&rels, "Relationship")
             .into_iter()
             .filter_map(|rel| attr(rel, "Id").map(|id| (id, rel)))
@@ -956,7 +965,7 @@ pub(super) fn retain(
                 return Err("Duplicate worksheet drawing".into());
             }
             let preserved = super::super::Drawing::read(entries, &target, &mut imported.remaining)?;
-            if preserved.editable_chart_only()? {
+            if sheet.chart_sheet.is_none() && preserved.editable_chart_only()? {
                 let definition = super::super::drawings::import(entries, &target, &mut imported.remaining)?;
                 if !definition.charts.is_empty() {
                     imported.book.drawings.insert(index, definition);

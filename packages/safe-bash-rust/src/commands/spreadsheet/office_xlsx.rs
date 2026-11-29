@@ -1314,6 +1314,7 @@ fn read(
     let known = generator.starts_with("microsoft") || generator.starts_with("libreoffice");
     let mut sources = Vec::new();
     let mut states = Vec::new();
+    let mut chart_sheets = Vec::new();
     for sheet in elements(&workbook, "sheet") {
         let name = attr(sheet, "name").unwrap_or(if editable { "" } else { "Sheet1" });
         if !super::valid_sheet_name(name) {
@@ -1337,11 +1338,6 @@ fn read(
             }
             continue;
         };
-        if editable && attr(rel, "Type").is_some_and(|kind| kind.ends_with("/chartsheet")) {
-            return Err(format!(
-                "Workbook contains unsupported chart sheet {name:?}; importing it would change the tab type when saved"
-            ));
-        }
         let Some(target) = attr(rel, "Target").filter(|target| !editable || !target.is_empty())
         else {
             if editable {
@@ -1356,6 +1352,7 @@ fn read(
             Some("veryHidden") => "veryHidden",
             _ => return Err(format!("Invalid worksheet visibility for {name:?}")),
         };
+        chart_sheets.push(attr(rel, "Type").is_some_and(|kind| kind.ends_with("/chartsheet")));
         states.push(state);
         sources.push((name.to_owned(), target.trim_start_matches('/').to_owned()));
     }
@@ -1488,6 +1485,15 @@ fn read(
         if editable && doc.is_empty() {
             return Err("Workbook references missing worksheet data".into());
         }
+        let is_chart = doc.iter().any(|node| matches!(node, xml::Node::Element(e) if e.tag.rsplit(':').next() == Some("chartsheet")));
+        if editable && is_chart != chart_sheets.get(s).copied().unwrap_or(false) {
+            return Err("Worksheet type does not match its relationship".into());
+        }
+        let chart_sheet = if editable && is_chart {
+            let source = super::office_xml::decode(entries.get(path).ok_or("Missing chart sheet")?)?;
+            super::model::chartsheet::parse(&source, &mut remaining)?;
+            Some(source)
+        } else { None };
         let mut raw_cells = BTreeMap::new();
         let mut sheet = Sheet {
             name: name.clone(),
@@ -1504,6 +1510,7 @@ fn read(
             threaded_comments: None,
             legacy_buttons: None,
             drawing: None,
+            chart_sheet,
             named_sheet_views: None,
             single_xml_cells: None,
             validations: Vec::new(),
@@ -1789,6 +1796,7 @@ fn read(
             threaded_comments: None,
             legacy_buttons: None,
             drawing: None,
+            chart_sheet: None,
             named_sheet_views: None,
             single_xml_cells: None,
             validations: Vec::new(),

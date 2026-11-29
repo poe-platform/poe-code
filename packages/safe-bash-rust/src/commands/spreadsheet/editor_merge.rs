@@ -44,6 +44,7 @@ impl Spreadsheet {
         limit: usize,
     ) -> Result<(), String> {
         let source = self.sheets.get(sheet).ok_or("Unknown sheet")?;
+        if source.chart_sheet.is_some() { return Err("Cannot edit cells on a chart sheet".into()); }
         if ranges.is_empty() {
             return Ok(());
         }

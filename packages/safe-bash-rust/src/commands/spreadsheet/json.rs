@@ -559,6 +559,7 @@ structure!(ArrayFormula<String>{range,expression,openformula,formula_display});
 impl Sheet<String> {
     fn json_styles(&self, definitions: &BTreeMap<&Style, &str>) -> Json {
         object([
+            ("chart_sheet", self.chart_sheet.json()),
             ("name", self.name.json()),
             (
                 "state",
@@ -625,6 +626,7 @@ impl Sheet<String> {
         }
         Ok(Self {
             name: Codec::read(v.get("name").unwrap_or(&Json::Null))?,
+            chart_sheet: Codec::read(v.get("chart_sheet").unwrap_or(&Json::Null))?,
             state: match v.get("state").map(String::read).transpose()?.as_deref() {
                 None | Some("visible") => "visible",
                 Some("hidden") => "hidden",
@@ -1497,6 +1499,7 @@ impl Spreadsheet {
             }
         }
         threaded_comments::validate(&book.sheets, &book.options, &mut work)?;
+        chartsheet::validate(&book.sheets, &book.options, &mut work)?;
         for sheet in &book.sheets {
             if let Some(source) = &sheet.legacy_buttons {
                 legacy_buttons::validate_json(source, &mut work)?;

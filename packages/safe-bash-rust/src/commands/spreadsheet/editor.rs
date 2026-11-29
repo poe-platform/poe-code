@@ -157,6 +157,7 @@ impl Spreadsheet {
             threaded_comments: None,
             legacy_buttons: None,
             drawing: None,
+            chart_sheet: None,
             named_sheet_views: None,
             single_xml_cells: None,
             validations: Vec::new(),
@@ -175,6 +176,7 @@ impl Spreadsheet {
     /// Bounds follow IronCalc's worksheet setters (MIT, LICENSE.IronCalc).
     pub fn set_frozen(&mut self, sheet: usize, rows: usize, columns: usize) -> Result<(), String> {
         let sheet = self.sheets.get_mut(sheet).ok_or("Unknown sheet")?;
+        if sheet.chart_sheet.is_some() { return Err("Cannot freeze cells on a chart sheet".into()); }
         if rows >= 1_048_576 || columns >= 16_384 {
             return Err("Frozen rows or columns exceed the worksheet".into());
         }
@@ -196,6 +198,9 @@ impl Spreadsheet {
         for &(s, r, c, text) in edits {
             if s >= self.sheets.len() || r >= 1_048_576 || c >= 16_384 {
                 return Err("Cell is outside the workbook".into());
+            }
+            if self.sheets[s].chart_sheet.is_some() {
+                return Err("Cannot edit cells on a chart sheet".into());
             }
             if self
                 .merged_cell(s, r, c)
@@ -398,6 +403,9 @@ impl Spreadsheet {
         limit: usize,
     ) -> Result<(), String> {
         for (s, r, c, cell) in &edits {
+            if self.sheets.get(*s).is_some_and(|sheet| sheet.chart_sheet.is_some()) {
+                return Err("Cannot edit cells on a chart sheet".into());
+            }
             if self.pivot_at(*s, *r, *c).is_some()
                 && !cell
                     .as_ref()
@@ -646,6 +654,7 @@ impl Spreadsheet {
             source_package: None,
         }
         .materialize_formulas(limit / 2)?;
+        model::chartsheet::validate(&book.sheets, &book.options, &mut { limit / 2 })?;
         book.validate_conditional_formats(&book.options.conditional_formats, &mut { limit / 2 })?;
         book.validate_pivots(&mut { limit / 2 })?;
         book.options.recalculate = true;
@@ -837,6 +846,7 @@ impl Spreadsheet {
             if self.has_unchanged_xlsx() { return package.write(limit); }
         }
         let mut limit = limit;
+        model::chartsheet::validate(&self.sheets, &self.options, &mut limit)?;
         self.validate_conditional_formats(&self.options.conditional_formats, &mut limit)?;
         let mut drawings = self.xlsx_drawings(&mut limit)?;
         let mut preserved = std::collections::BTreeMap::new();

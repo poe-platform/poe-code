@@ -30,6 +30,8 @@ pub(super) mod external_links;
 pub use external_links::ExternalLink;
 #[path = "xlsx_tables.rs"]
 mod tables;
+#[path = "xlsx_chartsheet.rs"]
+pub(super) mod chartsheet;
 
 pub(in crate::commands) fn error(value: &str) -> &str {
     match value {
@@ -180,11 +182,12 @@ pub struct Axis {
     pub level: usize,
     pub style: Option<Arc<Style>>,
 }
+#[derive(PartialEq)]
 pub enum Scale {
     Percentage(f64),
     Fit(f64, f64),
 }
-#[derive(Default)]
+#[derive(Default, PartialEq)]
 pub struct Print {
     pub row_breaks: Vec<PageBreak>,
     pub column_breaks: Vec<PageBreak>,
@@ -196,6 +199,7 @@ pub struct Print {
     pub first_page_number: Option<u32>,
     pub use_first_page_number: bool,
 }
+#[derive(PartialEq)]
 pub struct PageBreak {
     pub id: usize,
     pub min: usize,
@@ -362,6 +366,8 @@ pub struct HeaderFooter {
     pub align_with_margins: Option<bool>,
 }
 pub struct Sheet<S> {
+    /// Authored chart-sheet document; None denotes a cell worksheet.
+    pub chart_sheet: Option<String>,
     pub header_footer: Option<HeaderFooter>,
     pub scenarios: Option<super::Scenarios>,
     pub sparkline_extensions: Option<String>,
@@ -1382,6 +1388,9 @@ pub(in crate::commands) fn write_cells(
             footer_margin = attribute_number(sh.print.footer_margin.unwrap_or(1.)),
             drawing = drawing_tag
         );
+        let file = if let Some(source) = &sh.chart_sheet {
+            chartsheet::write(source, &drawing_tag, &mut work).ok()?
+        } else { file };
         let n = idx + 1;
         if let Some(source) = &sh.threaded_comments {
             add(
@@ -1444,9 +1453,10 @@ pub(in crate::commands) fn write_cells(
             .replace('\t', "&#9;")
             .replace('\n', "&#10;");
         add(format!("xl/worksheets/sheet{n}.xml"), file.into_bytes())?;
-        sheet_types.push(format!(r#"<Override PartName="/xl/worksheets/sheet{n}.xml" ContentType="application/vnd.openxmlformats-officedocument.spreadsheetml.worksheet+xml"/>"#));
+        let kind = if sh.chart_sheet.is_some() { "chartsheet" } else { "worksheet" };
+        sheet_types.push(format!(r#"<Override PartName="/xl/worksheets/sheet{n}.xml" ContentType="application/vnd.openxmlformats-officedocument.spreadsheetml.{kind}+xml"/>"#));
         rels.push(format!(
-            r#"<Relationship Id="rId{n}" Type="{REL}/worksheet" Target="worksheets/sheet{n}.xml"/>"#
+            r#"<Relationship Id="rId{n}" Type="{REL}/{kind}" Target="worksheets/sheet{n}.xml"/>"#
         ));
         write!(
             nodes,

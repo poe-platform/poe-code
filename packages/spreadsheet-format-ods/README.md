@@ -8,7 +8,9 @@ durations longer than 24 hours and abbreviated forms such as `PT30M` or `P1DT2H`
 Days, hours, minutes and seconds have fixed meanings; calendar years and months
 remain unsupported. Invalid duration text retains the cell's fallback text.
 Date exports preserve abbreviated month and weekday names and two-digit years.
-Styled time exports preserve fractional seconds. Values too large for finite
+Styled time exports preserve fractional seconds. Elapsed formats such as
+`[hh]:mm:ss`, `[mm]:ss` and `[ss]` keep total hours, minutes and seconds
+without wrapping. Values too large for finite
 duration components remain numeric cells.
 The time support includes valid forms that Gnumeric 1.12.61 imports as text
 and preserves fractions that its ODS writer rounds. Named formulas

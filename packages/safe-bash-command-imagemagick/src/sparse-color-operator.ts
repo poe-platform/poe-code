@@ -1,11 +1,12 @@
 import type { RgbaColor, RgbaImage } from "@poe-code/image-ast/portable";
+import { normalizeMagickKeyword } from "./option-keywords.js";
 import { solveLinearSystem } from "./linear-system.js";
 
 type Point = { x: number; y: number; color: number[] };
 type SparseColor = { method: string; points: Point[]; coefficients?: number[][] };
 
 export function parseSparseColor(method: string, spec: string, parseColor: (value: string) => RgbaColor): SparseColor {
-    const normalized = method.toLowerCase();
+    const normalized = normalizeMagickKeyword(method);
     if (!["voronoi", "manhattan", "shepards", "inverse", "barycentric", "bilinear"].includes(normalized))
         throw new Error(`unrecognized sparse color method '${method}'`);
     const tokens: string[] = [];

@@ -10,6 +10,7 @@ import { readMpc } from "./mpc-input.js";
 import { htmlImageMap } from "./html-output.js";
 import { storeMpc } from "./mpc.js";
 import { solveLinearSystem } from "./linear-system.js";
+import { normalizeMagickKeyword } from "./option-keywords.js";
 import { parseSparseColor, sparseColorPixels } from "./sparse-color-operator.js";
 import { imageDescriptionOutput, imageDescription, type ImageDescriptionOutput } from "./json-output.js";
 import { jsonStatisticsSteps } from "./json-statistics.js";
@@ -892,7 +893,8 @@ function magickMedianRows(spec: string): number[] {
 }
 
 function parseMagickMorphologyMethod(raw: string): { method: string; iterations: number } {
-  const [method = "", count] = raw.toLowerCase().split(":");
+  const [name = "", count] = raw.split(":");
+  const method = normalizeMagickKeyword(name);
   const iterations = count === undefined ? 1 : Number(count);
   if (!Number.isSafeInteger(iterations) || iterations < 0 || count === "")
     throw new Error(`unsupported morphology iteration count '${raw}'`);
@@ -900,7 +902,7 @@ function parseMagickMorphologyMethod(raw: string): { method: string; iterations:
 }
 
 function validateMagickStatistic(name: string): void {
-  if (!["undefined", "minimum", "maximum", "mean", "median", "mode", "nonpeak", "standarddeviation", "rootmeansquare", "rms", "gradient", "contrast"].includes(name.toLowerCase())) {
+  if (!["undefined", "minimum", "maximum", "mean", "median", "mode", "nonpeak", "standarddeviation", "rootmeansquare", "rms", "gradient", "contrast"].includes(normalizeMagickKeyword(name))) {
     throw new Error(`unrecognized statistic type '-statistic' '${name}'`);
   }
 }
@@ -938,7 +940,7 @@ function flatMorphologyRows(spec: string, match?: 0 | 1): number[][] | undefined
 
 function magickMorphologyPlan(methodRaw: string, kernelSpec: string, statistic = false): { rows: MorphologyRow[]; backgroundRows?: MorphologyRow[]; dilateRows?: MorphologyRow[]; steps: MorphologyStep[]; iterations: number } {
   if (statistic) kernelSpec = kernelSpec.replace(",", "x").replace(":", "x").replace("/", "x");
-  const { method, iterations } = parseMagickMorphologyMethod(statistic && methodRaw.toLowerCase() === "undefined" ? "mean" : methodRaw);
+  const { method, iterations } = parseMagickMorphologyMethod(statistic && normalizeMagickKeyword(methodRaw) === "undefined" ? "mean" : methodRaw);
   if (method === "distance") {
     const scale = manhattanDistanceScale(kernelSpec);
     return { iterations: iterations === 0 ? 0 : 1, rows: [], steps: [
@@ -6155,7 +6157,7 @@ function magickPlacementGravity(image: Pick<RgbaImage, "gravity" | "placementGra
 }
 
 function parseKernel(raw: string): ResizeKernel {
-  const norm = raw.toLowerCase().split("-").join("").split("_").join("");
+  const norm = normalizeMagickKeyword(raw);
   if (norm === "hanning") return "hann";
   if (norm === "bartlett" || norm === "blackman" || norm === "bohman" || norm === "cosine" || norm === "hamming" || norm === "hann" || norm === "kaiser" || norm === "parzen" || norm === "welch") return norm;
   if (norm === "gaussian" || norm === "jinc" || norm === "lagrange" || norm === "sinc" || norm === "sincfast" || norm === "magickernelsharp2013" || norm === "magickernelsharp2021") return norm;
@@ -10665,14 +10667,14 @@ function parseMagickPixelOperation(tokens: readonly string[], settings: MagickSt
         apply = (image, offset, width) => sparseColorPixels(image, plan, channels, offset, width);
     } else if (token === "-colorspace" || token === "-grayscale" || token === "-type" || token === "-monochrome") {
         const value = token === "-monochrome" ? "Bilevel" : tokens[++i];
-        const imageType = token === "-type" || token === "-monochrome" ? (value ?? "").toLowerCase().replace("matte", "alpha") : undefined;
+        const imageType = token === "-type" || token === "-monochrome" ? normalizeMagickKeyword(value ?? "").replace("matte", "alpha") : undefined;
         if (imageType !== undefined && !["bilevel", "grayscale", "grayscalealpha", "truecolor", "truecoloralpha", "palette", "palettealpha", "palettebilevelalpha", "colorseparation", "colorseparationalpha", "optimize"].includes(imageType)) {
             throw new Error(`unsupported image type '${value ?? ""}'`);
         }
         const separationType = imageType === "colorseparation" || imageType === "colorseparationalpha";
         const bilevelAlpha = imageType === "palettebilevelalpha";
         const paletteType = imageType !== undefined && ["palette", "palettealpha", "palettebilevelalpha"].includes(imageType);
-        let space = imageType === undefined ? (value ?? "gray").toLowerCase()
+        let space = imageType === undefined ? normalizeMagickKeyword(value ?? "gray")
             : separationType ? "cmyk" : imageType === "truecolor" || imageType === "truecoloralpha" || paletteType ? "srgb" : "gray";
         if (token === "-colorspace" && !magickColorspaces.includes(space)) {
             throw new Error(`unrecognized colorspace '${value}'`);
@@ -10907,7 +10909,7 @@ function parseMagickPixelOperation(tokens: readonly string[], settings: MagickSt
         };
     }
     else if (token === "-alpha" || token === "-matte" || token === "+matte") {
-        const mode = token === "-matte" ? "set" : token === "+matte" ? "off" : (tokens[++i] ?? "on").toLowerCase();
+        const mode = token === "-matte" ? "set" : token === "+matte" ? "off" : normalizeMagickKeyword(tokens[++i] ?? "on");
         if (token !== "-alpha") warning = `magick: option has been replaced '${token}', use "-alpha ${token === "-matte" ? "Set" : "Off"}" at CLI arg ${start + 1}\n`;
         if (mode === "transparent" || mode === "opaque" || mode === "extract") maskAlpha = mode;
         // Alpha state changes are global and must not blend stored colors through masks.
@@ -11255,9 +11257,10 @@ function parseMagickPixelOperation(tokens: readonly string[], settings: MagickSt
         };
     } else if (token === "-function") {
         highDepth = true;
-        const operation = tokens[++i] ?? "Polynomial", value = tokens[++i] ?? "1,0";
-        if (!["polynomial", "sinusoid", "arcsin", "arctan"].includes(operation.toLowerCase())) {
-            throw new Error(`unrecognized function '-function' '${operation}'`);
+        const operationRaw = tokens[++i] ?? "Polynomial", value = tokens[++i] ?? "1,0";
+        const operation = normalizeMagickKeyword(operationRaw);
+        if (!["polynomial", "sinusoid", "arcsin", "arctan"].includes(operation)) {
+            throw new Error(`unrecognized function '-function' '${operationRaw}'`);
         }
         const channels = state.channelExplicit ? state.channels : { r: true, g: true, b: true, a: true };
         const parameters = value.split(",").flatMap(part => part.trim().split(/\s+/)).flatMap(part => {
@@ -13736,7 +13739,7 @@ function parseMagickOrientation(value: string): number {
 }
 
 function parseMagickUnits(value: string): MagickState["units"] {
-    switch (value.toLowerCase()) {
+    switch (normalizeMagickKeyword(value)) {
         case "pixelsperinch": return "inch";
         case "pixelspercentimeter": return "cm";
         case "undefined": return "unknown";
@@ -13776,8 +13779,8 @@ function magickResampleGeometry(image: ImageMetadata, value: string): string {
 }
 
 function parseMagickInterpolation(value: string): LookupInterpolation | undefined {
-    const method = value.toLowerCase();
-    if (method === "nearest" || method === "nearest-neighbor") return "nearest";
+    const method = normalizeMagickKeyword(value);
+    if (method === "nearest" || method === "nearestneighbor") return "nearest";
     if (method === "average4") return "average";
     if (method === "undefined") return "bilinear";
     if (method === "background" || method === "blend" || method === "integer" || method === "average" || method === "average9" || method === "average16" || method === "bilinear" || method === "mesh" || method === "catrom" || method === "spline") return method;
@@ -13803,7 +13806,7 @@ function updateMagickProperty(properties: ImageMetadata["properties"], key: stri
 }
 
 function setMagickType<T extends { [magickInput]?: MagickFormatContext }>(image: T, value: string): T {
-    const type = value.toLowerCase();
+    const type = normalizeMagickKeyword(value);
     const imageType = type === "bilevel" ? "Bilevel" : type === "grayscale" ? "Grayscale"
         : type === "grayscalealpha" || type === "grayscalematte" ? "GrayscaleAlpha" : undefined;
     if (imageType === undefined && !["undefined", "optimize", "palette", "palettealpha", "palettematte",
@@ -13896,7 +13899,7 @@ function magickTrimSettings<T extends MagickTrimSettings>(state: T, properties: 
 }
 
 function parseMagickVirtualPixel(value: string): MagickState["virtualPixel"] {
-    let method = value.toLowerCase();
+    let method = normalizeMagickKeyword(value);
     if (method === "horizontaltile") method = "horizontal-tile";
     else if (method === "verticaltile") method = "vertical-tile";
     else if (method === "checkertile") method = "checker-tile";
@@ -13972,7 +13975,7 @@ if (t === "-intent" || t === "+intent") {
         }
         else if (t === "+treedepth") { delete state.treeDepth; }
         else if (t === "-quantize") {
-            const value = tokens[++i] ?? "", space = value.toLowerCase();
+            const value = tokens[++i] ?? "", space = normalizeMagickKeyword(value);
             if (!magickColorspaces.includes(space)) throw new Error(`unrecognized colorspace '-quantize' '${value}'`);
             state.quantizeColorspace = space;
         }
@@ -13980,7 +13983,7 @@ if (t === "-intent" || t === "+intent") {
             delete state.quantizeColorspace;
         }
         else if (t === "-intensity") {
-            const method = (tokens[++i] ?? "").toLowerCase();
+            const method = normalizeMagickKeyword(tokens[++i] ?? "");
             if (!["undefined", "average", "mean", "brightness", "lightness", "ms", "rms", "rec601luma", "rec601luminance", "rec709luma", "rec709luminance"].includes(method)) {
                 throw new Error(`unrecognized intensity method '${tokens[i] ?? ""}'`);
             }
@@ -14226,7 +14229,7 @@ if (t === "-intent" || t === "+intent") {
         else if (t === "-filter") {
             const filter = tokens[++i] ?? "lanczos";
             state.kernel = parseKernel(filter);
-            state.pointFilter = filter.toLowerCase() === "point";
+            state.pointFilter = normalizeMagickKeyword(filter) === "point";
         }
         else if (t === "+filter") {
             state.kernel = undefined;
@@ -15171,8 +15174,8 @@ function* evaluatePipelineTokensSteps(tokens: readonly string[], files: Map<stri
                 analysis.warnings += `magick: option has been replaced '${t}', use "${t[0]}level" at CLI arg ${i + 1}\n`;
             }
             i = pixelOperation.end;
-            if (t === "-type") state.inputType = tokens[i]!;
-            const palette = t === "-type" && ["palette", "palettealpha", "palettematte", "palettebilevelalpha", "palettebilevelmatte"].includes(tokens[i]?.toLowerCase() ?? "");
+            if (t === "-type") state.inputType = normalizeMagickKeyword(tokens[i]!);
+            const palette = t === "-type" && ["palette", "palettealpha", "palettematte", "palettebilevelalpha", "palettebilevelmatte"].includes(normalizeMagickKeyword(tokens[i] ?? ""));
             stack = yield* mapMagickImagesSteps(stack, function* (image) {
                 const mask = image[magickInput]?.channelMask;
                 const settings = { ...state, channels: mask ?? createDefaultState().channels,
@@ -15189,7 +15192,7 @@ function* evaluatePipelineTokensSteps(tokens: readonly string[], files: Map<stri
                         converted.metaChannels.push(selected ? yield* metaOperation.apply(plane) : plane);
                     }
                 }
-                if (t === "-monochrome" || t === "-type" && tokens[i]?.toLowerCase() === "bilevel") {
+                if (t === "-monochrome" || t === "-type" && normalizeMagickKeyword(tokens[i] ?? "") === "bilevel") {
                     if (!settings.channels.r) return yield* applyMagickRasterSteps(converted,
                         quantizePixelSteps(converted.width * converted.height * 4, 2, "bilevel", 0, false, false, undefined,
                             settings.dither ? { width: converted.width, height: converted.height, method: settings.dither, diffusionAmount: settings.diffusionAmount ?? 1 } : undefined, true), signal);
@@ -19180,9 +19183,9 @@ async function tryConvertFilesResult(argv: readonly string[], input: ConvertFile
             }
             i = pixelOperation.end;
             const settings = { ...state };
-            if (token === "-type") state.inputType = tokens[i]!;
-            const palette = token === "-type" && ["palette", "palettealpha", "palettematte", "palettebilevelalpha", "palettebilevelmatte"].includes(tokens[i]?.toLowerCase() ?? "");
-            const bilevel = token === "-monochrome" || token === "-type" && tokens[i]?.toLowerCase() === "bilevel";
+            if (token === "-type") state.inputType = normalizeMagickKeyword(tokens[i]!);
+            const palette = token === "-type" && ["palette", "palettealpha", "palettematte", "palettebilevelalpha", "palettebilevelmatte"].includes(normalizeMagickKeyword(tokens[i] ?? ""));
+            const bilevel = token === "-monochrome" || token === "-type" && normalizeMagickKeyword(tokens[i] ?? "") === "bilevel";
             steps.push(Object.assign(async (image: StoredRgbaImage | undefined, backend: CompareFileSession): Promise<StoredRgbaImage | undefined> => {
                 if (!image) return;
                 const mask = image[magickInput]?.channelMask;
@@ -24244,7 +24247,7 @@ function* parseMontageArguments<Step>(argv: readonly string[], frameCount: (path
         else if (t === "-type" || t === "-monochrome") {
             const value = t === "-monochrome" ? "Bilevel" : argv[i + 1];
             if (value === undefined) return { exitCode: 1, stdout: "", stderr: "montage: missing argument for -type\n" };
-            const type = value.toLowerCase();
+            const type = normalizeMagickKeyword(value);
             if (type !== "grayscale" && type !== "bilevel" && type !== "truecolor" && type !== "truecoloralpha" && type !== "palette" && type !== "palettealpha")
                 return { exitCode: 1, stdout: "", stderr: `montage: unsupported image type '${value}'\n` };
             const operation = parseMagickPixelOperation(argv, state, i)!;

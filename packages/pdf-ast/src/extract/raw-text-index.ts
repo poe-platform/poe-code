@@ -1,3 +1,4 @@
+import { continuesTextFlow } from "./text-flow.js";
 import {PdfTextRecordOrder} from "./text-record-order.js";
 import {logicalTextGlyphs} from "./logical-text-glyphs.js";
 import {orderedTextGlyphs,type PdfOrderedTextGlyph} from "./ordered-text-glyphs.js";
@@ -40,6 +41,7 @@ export interface PdfStoredTextLine {
   words(): AsyncGenerator<PdfStoredTextWord, void, void>;
 }
 export interface PdfStoredTextBlock {
+  readonly flowIndex?: number;
   readonly bbox: PdfRect;
   readonly kind: "paragraph" | "heading" | "list-item";
   lines(): AsyncGenerator<PdfStoredTextLine, void, void>;
@@ -243,10 +245,20 @@ export class PdfRawTextIndex {
   }
   async *blocks(): AsyncGenerator<PdfStoredTextBlock, void, void> {
     this.assertOpen();
-    for await (const block of this.records(this.firstBlock, this.blockCount)) yield {
-      kind: block[7] === 1 ? "heading" : block[7] === 2 ? "list-item" : "paragraph", bbox: bounds(block),
-      lines: () => this.lines(block[1]!, block[2]!),
-    };
+    let previous: PdfRect | undefined, previousFontSize = 0, flowIndex = 0;
+    for await (const block of this.records(this.firstBlock, this.blockCount)) {
+      let fontSize = 12;
+      for await (const line of this.lines(block[1]!, 1)) {
+        for await (const word of line.words()) { fontSize = word.fontSize; break; }
+      }
+      const bbox = bounds(block);
+      if (previous && !continuesTextFlow(previous, previousFontSize, bbox, fontSize)) flowIndex++;
+      previous = bbox; previousFontSize = fontSize;
+      yield {
+        kind: block[7] === 1 ? "heading" : block[7] === 2 ? "list-item" : "paragraph", bbox, flowIndex,
+        lines: () => this.lines(block[1]!, block[2]!),
+      };
+    }
   }
   /** Stream physical rows; sorting and merge arrays stay in caller backing.
    * Replaying a row twice trims an arbitrarily long whitespace suffix without

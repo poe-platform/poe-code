@@ -448,12 +448,20 @@ function renderBboxHtml(
     if (countWords(extracted) === 0 && !args.bboxLayout) {
       emptyPageWarning = true;
     }
-    for (const block of extracted.blocks) {
+    let previousFlow: number | undefined;
+    let flowOpen = false;
+    for (const [index, block] of extracted.blocks.entries()) {
+      const flow = args.raw ? index : block.flowIndex ?? index;
+      if (args.bboxLayout && (!flowOpen || flow !== previousFlow)) {
+        if (flowOpen) html += "    </flow>\n";
+        html += "    <flow>\n";
+        flowOpen = true;
+      }
+      previousFlow = flow;
       const bxMin = (block.bbox[0] * scale).toFixed(6);
       const byMin = ((extracted.height - block.bbox[3]) * scale).toFixed(6);
       const bxMax = (block.bbox[2] * scale).toFixed(6);
       const byMax = ((extracted.height - block.bbox[1]) * scale).toFixed(6);
-      if (args.bboxLayout) html += "    <flow>\n";
       if (args.bboxLayout) html += `      <block xMin="${bxMin}" yMin="${byMin}" xMax="${bxMax}" yMax="${byMax}">\n`;
       for (const line of block.lines) {
         const lxMin = (line.bbox[0] * scale).toFixed(6);
@@ -471,8 +479,8 @@ function renderBboxHtml(
         if (args.bboxLayout) html += "        </line>\n";
       }
       if (args.bboxLayout) html += "      </block>\n";
-      if (args.bboxLayout) html += "    </flow>\n";
     }
+    if (flowOpen) html += "    </flow>\n";
     html += "  </page>\n";
   }
 
@@ -494,13 +502,17 @@ function renderTsv(
       `1\t${pageNumber}\t0\t0\t0\t0\t0.000000\t0.000000\t${extracted.width.toFixed(6)}\t${extracted.height.toFixed(6)}\t-1\t###PAGE###`
     );
     if (args.raw) continue;
-    extracted.blocks.forEach((block, blockIdx) => {
+    let previousFlow: number | undefined, flowIndex = -1, blockIdx = 0;
+    extracted.blocks.forEach((block, index) => {
+      const flow = block.flowIndex ?? index;
+      if (flow !== previousFlow) { flowIndex++; blockIdx = 0; }
+      previousFlow = flow;
       const bLeft = (block.bbox[0] * scale).toFixed(6);
       const bTop = ((extracted.height - block.bbox[3]) * scale).toFixed(6);
       const bWidth = ((block.bbox[2] - block.bbox[0]) * scale).toFixed(6);
       const bHeight = ((block.bbox[3] - block.bbox[1]) * scale).toFixed(6);
       rows.push(
-        `3\t${pageNumber}\t${blockIdx}\t${blockIdx}\t0\t0\t${bLeft}\t${bTop}\t${bWidth}\t${bHeight}\t-1\t###FLOW###`
+        `3\t${pageNumber}\t${flowIndex}\t${blockIdx}\t0\t0\t${bLeft}\t${bTop}\t${bWidth}\t${bHeight}\t-1\t###FLOW###`
       );
       block.lines.forEach((line, lineIdx) => {
         const lLeft = (line.bbox[0] * scale).toFixed(6);
@@ -508,7 +520,7 @@ function renderTsv(
         const lWidth = ((line.bbox[2] - line.bbox[0]) * scale).toFixed(6);
         const lHeight = ((line.bbox[3] - line.bbox[1]) * scale).toFixed(6);
         rows.push(
-          `4\t${pageNumber}\t${blockIdx}\t${blockIdx}\t${lineIdx}\t0\t${lLeft}\t${lTop}\t${lWidth}\t${lHeight}\t-1\t###LINE###`
+          `4\t${pageNumber}\t${flowIndex}\t${blockIdx}\t${lineIdx}\t0\t${lLeft}\t${lTop}\t${lWidth}\t${lHeight}\t-1\t###LINE###`
         );
         line.words.forEach((word, wordIdx) => {
           const wLeft = (word.bbox[0] * scale).toFixed(2);
@@ -516,10 +528,11 @@ function renderTsv(
           const wWidth = ((word.bbox[2] - word.bbox[0]) * scale).toFixed(2);
           const wHeight = ((word.bbox[3] - word.bbox[1]) * scale).toFixed(2);
           rows.push(
-            `5\t${pageNumber}\t${blockIdx}\t${blockIdx}\t${lineIdx}\t${wordIdx}\t${wLeft}\t${wTop}\t${wWidth}\t${wHeight}\t100\t${word.text}`
+            `5\t${pageNumber}\t${flowIndex}\t${blockIdx}\t${lineIdx}\t${wordIdx}\t${wLeft}\t${wTop}\t${wWidth}\t${wHeight}\t100\t${word.text}`
           );
         });
       });
+      blockIdx++;
     });
   }
 

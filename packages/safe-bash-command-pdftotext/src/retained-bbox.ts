@@ -27,33 +27,45 @@ export async function* streamTextGeometryPage(page: PdfRetainedPage, storage: Pd
     return `xMin="${(box[0] * scale).toFixed(6)}" yMin="${((geometry.height - box[3]) * scale).toFixed(6)}" xMax="${(box[2] * scale).toFixed(6)}" yMax="${((geometry.height - box[1]) * scale).toFixed(6)}"`;
   }
   function tsvCoordinates(box:PdfRect,precision:number){return [(box[0]*scale),((geometry.height-box[3])*scale),((box[2]-box[0])*scale),((box[3]-box[1])*scale)].map(value=>value.toFixed(precision)).join("\t");}
-  const tsv=options.tsv===true;let blockIndex=0;
+  const tsv=options.tsv===true;let blockIndex=0,flowIndex=-1,sourceBlock=0;
+  let previousFlow:number|undefined,flowOpen=false;
   try {
     if(tsv)yield encoder.encode(`1\t${page.index+1}\t0\t0\t0\t0\t0.000000\t0.000000\t${geometry.width.toFixed(6)}\t${geometry.height.toFixed(6)}\t-1\t###PAGE###\n`);
     else yield encoder.encode(`  <page width="${geometry.width.toFixed(6)}" height="${geometry.height.toFixed(6)}">\n`);
     for await (const block of index.blocks()) {
+      const flow = options.raw ? sourceBlock : block.flowIndex ?? sourceBlock;
+      sourceBlock++;
       let blockBox: PdfRect | undefined;
       for await (const line of block.lines()) { const box = await lineBounds(line); if (box) blockBox = union(blockBox, box); }
       if (!blockBox) continue;
-      if(tsv)yield encoder.encode(`3\t${page.index+1}\t${blockIndex}\t${blockIndex}\t0\t0\t${tsvCoordinates(blockBox,6)}\t-1\t###FLOW###\n`);
-      else if (options.bboxLayout) yield encoder.encode(`    <flow>\n      <block ${coordinates(blockBox)}>\n`);
+      if (flow !== previousFlow) {
+        flowIndex++; blockIndex=0;
+        if (!tsv && options.bboxLayout) {
+          if (flowOpen) yield encoder.encode("    </flow>\n");
+          yield encoder.encode("    <flow>\n");flowOpen=true;
+        }
+      }
+      previousFlow=flow;
+      if(tsv)yield encoder.encode(`3\t${page.index+1}\t${flowIndex}\t${blockIndex}\t0\t0\t${tsvCoordinates(blockBox,6)}\t-1\t###FLOW###\n`);
+      else if (options.bboxLayout) yield encoder.encode(`      <block ${coordinates(blockBox)}>\n`);
       let lineIndex=0;
       for await (const line of block.lines()) {
         const box = await lineBounds(line); if (!box) continue;
-        if(tsv)yield encoder.encode(`4\t${page.index+1}\t${blockIndex}\t${blockIndex}\t${lineIndex}\t0\t${tsvCoordinates(box,6)}\t-1\t###LINE###\n`);
+        if(tsv)yield encoder.encode(`4\t${page.index+1}\t${flowIndex}\t${blockIndex}\t${lineIndex}\t0\t${tsvCoordinates(box,6)}\t-1\t###LINE###\n`);
         else if (options.bboxLayout) yield encoder.encode(`        <line ${coordinates(box)}>\n`);
         let wordIndex=0;
         for await (const word of line.words()) {
           const wordBox = selected(word.bbox); if (!wordBox) continue; hasWords = true;
-          if(tsv)yield encoder.encode(`5\t${page.index+1}\t${blockIndex}\t${blockIndex}\t${lineIndex}\t${wordIndex}\t${tsvCoordinates(wordBox,2)}\t100\t`);
+          if(tsv)yield encoder.encode(`5\t${page.index+1}\t${flowIndex}\t${blockIndex}\t${lineIndex}\t${wordIndex}\t${tsvCoordinates(wordBox,2)}\t100\t`);
           else yield encoder.encode(`          <word ${coordinates(wordBox)}>`);
           for await (const text of word.text()) yield encoder.encode(tsv?text:escapeXml(text));
           yield encoder.encode(tsv?"\n":"</word>\n");wordIndex++;
         }
         if (!tsv&&options.bboxLayout) yield encoder.encode("        </line>\n");lineIndex++;
       }
-      if (!tsv&&options.bboxLayout) yield encoder.encode("      </block>\n    </flow>\n");blockIndex++;
+      if (!tsv&&options.bboxLayout) yield encoder.encode("      </block>\n");blockIndex++;
     }
+    if(flowOpen)yield encoder.encode("    </flow>\n");
     if(!tsv)yield encoder.encode("  </page>\n"); return hasWords;
   } catch (error) { failed = true; throw error; }
   finally { await index.close().catch(error => { if (!failed) throw error; }); }

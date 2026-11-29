@@ -17,7 +17,7 @@ for (const [size, gap] of [[20, 24], [24, 24], [20, 60]]) {
   const page = doc.addPage();
   page.drawText("First", { x: 20, y: 200, size: 20 });
   page.drawText("Second", { x: 20, y: 200 - gap!, size: size! });
-  cases.push({ name: `heading size ${size}, gap ${gap}`, bytes: doc.save(), flags: [], expected: `First${size === 20 && gap === 24 ? "\n" : "\n\n"}Second\n\n\f` });
+  cases.push({ name: `heading size ${size}, gap ${gap}`, bytes: doc.save(), flags: [], expected: `First${size === 20 ? "\n" : "\n\n"}Second\n\n\f` });
 }
 for (const { name, bytes, flags, expected } of cases) it(name, async () => {
   const fs = createMemoryFileSystem();

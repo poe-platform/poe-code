@@ -8,11 +8,11 @@ Extract structured, layout-preserving, raw, XHTML bounding-box, HTML metadata, o
 
 | Mode / Option | CLI Flag | Description |
 | --- | --- | --- |
-| Logical Reading Order | *(default)* | Sorts multi-column flows, rejoins hyphenated line wraps (`-remove-hyphens all`, the default; `soft` removes only soft hyphens, `none` preserves both), and emits page breaks (`\f`). |
+| Logical Reading Order | *(default)* | Sorts multi-column flows, separates flows rather than individual paragraphs with blank lines, rejoins hyphenated line wraps (`-remove-hyphens all`, the default; `soft` removes only soft hyphens, `none` preserves both), and emits page breaks (`\f`). |
 | Physical Layout | `-layout` / `-fixed <pitch>` | Preserves narrow table columns, wide word gaps, multi-column horizontal alignment, and baseline vertical spacing. `-fixed` selects layout with indentation and column gaps measured in the supplied character pitch (points). |
 | Raw Content Order | `-raw` | Emits text in PDF content-stream operator order. |
 | XHTML Bounding Boxes | `-bbox` / `-bbox-layout` | Outputs `<doc>`, `<page>`, `<flow>`, `<block>`, `<line>`, and `<word>` coordinates scaled by `-r <dpi>`. |
-| Poppler TSV | `-tsv` | Emits hierarchical `level`/`page_num`/`par_num`/`block_num`/`line_num`/`word_num` bounding boxes and confidences. |
+| Poppler TSV | `-tsv` | Emits hierarchical `level`/`page_num`/`par_num`/`block_num`/`line_num`/`word_num` bounding boxes and confidences. `par_num` identifies the flow; `block_num` restarts within each flow. |
 | HTML Metadata | `-htmlmeta` | Wraps extracted text in an HTML document with `<meta>` tags from `/Info`. |
 | Crop Area & Ranges | `-f`/`-l`, `-x`/`-y`/`-W`/`-H` | Restricts extraction to specific page ranges and rectangular crop regions. |
 | Line Endings & Page Breaks | `-eol unix\|dos\|mac`, `-nopgbrk` | Controls line terminator bytes and form-feed (`\f`) output. |

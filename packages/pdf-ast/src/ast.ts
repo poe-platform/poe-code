@@ -404,6 +404,8 @@ export interface PdfTextLine {
 }
 
 export interface PdfTextBlock {
+  /** Reading-order flow; blocks in the same flow have no blank separator. */
+  readonly flowIndex?: number;
   readonly kind: "heading" | "paragraph" | "list-item" | "code";
   readonly level?: number | undefined;
   readonly text?: string | undefined;

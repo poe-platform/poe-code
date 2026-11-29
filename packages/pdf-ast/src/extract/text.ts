@@ -1,3 +1,4 @@
+import { continuesTextFlow } from "./text-flow.js";
 import { type3WordOrder, type Type3Word, type Type3OrderReply } from "./type3-word-order.js";
 import { textDirection, sameTextLine, textWordBreak, PdfTextGlyphOrder, mergeBBox, PdfTextGlyphNormalizer } from "./text-glyphs.js";
 import type {
@@ -242,6 +243,14 @@ function isBulletPrefixedLine(str: string): boolean {
     }
   }
 
+  let flowIndex = 0;
+  for (let i = 0; i < blocks.length; i++) {
+    const block = blocks[i]!, previous = blocks[i - 1];
+    if (previous && !continuesTextFlow(previous.bbox, previous.lines[0]?.words[0]?.fontSize ?? 12,
+      block.bbox, block.lines[0]?.words[0]?.fontSize ?? 12)) flowIndex++;
+    blocks[i] = { ...block, flowIndex };
+  }
+
   return {
     pageIndex: displayList.pageIndex,
     width: displayList.width,
@@ -348,7 +357,7 @@ export function formatExtractedPageText(
   }
 
   return page.blocks
-    .map(b => {
+    .map((b, index) => {
       let out = "";
       for (let i = 0; i < b.lines.length; i++) {
         const lineText = b.lines[i]!.text;
@@ -360,7 +369,9 @@ export function formatExtractedPageText(
           out += "\n" + lineText;
         }
       }
-      return out;
+      if (index === 0) return out;
+      const sameFlow = b.flowIndex !== undefined && b.flowIndex === page.blocks[index - 1]!.flowIndex;
+      return (mode === "raw" || sameFlow ? "\n" : "\n\n") + out;
     })
-    .join(options.mode === "raw" ? "\n" : "\n\n");
+    .join("");
 }

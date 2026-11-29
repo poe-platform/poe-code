@@ -1,0 +1,506 @@
+[
+  {
+    "args": [
+      "-header",
+      "-quote",
+      ":memory:",
+      "SELECT j.key,j.value,j.type,j.atom,typeof(j.id) AS id_type,j.parent,j.fullkey,j.path FROM json_each('[10,20]') AS j;"
+    ],
+    "stdout": "'key','value','type','atom','id_type','parent','fullkey','path'\n0,10,'integer',10,'integer',NULL,'$[0]','$'\n1,20,'integer',20,'integer',NULL,'$[1]','$'\n",
+    "stderr": "",
+    "exitCode": 0,
+    "input": ""
+  },
+  {
+    "args": [
+      "-header",
+      "-quote",
+      ":memory:",
+      "CREATE TABLE t(n,payload); INSERT INTO t VALUES(7,'[10,20]'); SELECT j.key,j.value,j.type,j.atom,typeof(j.id) AS id_type,j.parent,j.fullkey,j.path FROM t, json_each(t.payload) AS j;"
+    ],
+    "stdout": "'key','value','type','atom','id_type','parent','fullkey','path'\n0,10,'integer',10,'integer',NULL,'$[0]','$'\n1,20,'integer',20,'integer',NULL,'$[1]','$'\n",
+    "stderr": "",
+    "exitCode": 0,
+    "input": ""
+  },
+  {
+    "args": [
+      "-header",
+      "-quote",
+      ":memory:",
+      "SELECT j.key,j.value,j.type,j.atom,typeof(j.id) AS id_type,j.parent,j.fullkey,j.path FROM json_each('{\"a\":1,\"b\":\"two\"}') AS j;"
+    ],
+    "stdout": "'key','value','type','atom','id_type','parent','fullkey','path'\n'a',1,'integer',1,'integer',NULL,'$.a','$'\n'b','two','text','two','integer',NULL,'$.b','$'\n",
+    "stderr": "",
+    "exitCode": 0,
+    "input": ""
+  },
+  {
+    "args": [
+      "-header",
+      "-quote",
+      ":memory:",
+      "CREATE TABLE t(n,payload); INSERT INTO t VALUES(7,'{\"a\":1,\"b\":\"two\"}'); SELECT j.key,j.value,j.type,j.atom,typeof(j.id) AS id_type,j.parent,j.fullkey,j.path FROM t, json_each(t.payload) AS j;"
+    ],
+    "stdout": "'key','value','type','atom','id_type','parent','fullkey','path'\n'a',1,'integer',1,'integer',NULL,'$.a','$'\n'b','two','text','two','integer',NULL,'$.b','$'\n",
+    "stderr": "",
+    "exitCode": 0,
+    "input": ""
+  },
+  {
+    "args": [
+      "-header",
+      "-quote",
+      ":memory:",
+      "SELECT j.key,j.value,j.type,j.atom,typeof(j.id) AS id_type,j.parent,j.fullkey,j.path FROM json_each('[true,false,null,\"01\",{\"x\":2},[3]]') AS j;"
+    ],
+    "stdout": "'key','value','type','atom','id_type','parent','fullkey','path'\n0,1,'true',1,'integer',NULL,'$[0]','$'\n1,0,'false',0,'integer',NULL,'$[1]','$'\n2,NULL,'null',NULL,'integer',NULL,'$[2]','$'\n3,'01','text','01','integer',NULL,'$[3]','$'\n4,'{\"x\":2}','object',NULL,'integer',NULL,'$[4]','$'\n5,'[3]','array',NULL,'integer',NULL,'$[5]','$'\n",
+    "stderr": "",
+    "exitCode": 0,
+    "input": ""
+  },
+  {
+    "args": [
+      "-header",
+      "-quote",
+      ":memory:",
+      "CREATE TABLE t(n,payload); INSERT INTO t VALUES(7,'[true,false,null,\"01\",{\"x\":2},[3]]'); SELECT j.key,j.value,j.type,j.atom,typeof(j.id) AS id_type,j.parent,j.fullkey,j.path FROM t, json_each(t.payload) AS j;"
+    ],
+    "stdout": "'key','value','type','atom','id_type','parent','fullkey','path'\n0,1,'true',1,'integer',NULL,'$[0]','$'\n1,0,'false',0,'integer',NULL,'$[1]','$'\n2,NULL,'null',NULL,'integer',NULL,'$[2]','$'\n3,'01','text','01','integer',NULL,'$[3]','$'\n4,'{\"x\":2}','object',NULL,'integer',NULL,'$[4]','$'\n5,'[3]','array',NULL,'integer',NULL,'$[5]','$'\n",
+    "stderr": "",
+    "exitCode": 0,
+    "input": ""
+  },
+  {
+    "args": [
+      "-header",
+      "-quote",
+      ":memory:",
+      "SELECT j.key,j.value,j.type,j.atom,typeof(j.id) AS id_type,j.parent,j.fullkey,j.path FROM json_each('[]') AS j;"
+    ],
+    "stdout": "",
+    "stderr": "",
+    "exitCode": 0,
+    "input": ""
+  },
+  {
+    "args": [
+      "-header",
+      "-quote",
+      ":memory:",
+      "CREATE TABLE t(n,payload); INSERT INTO t VALUES(7,'[]'); SELECT j.key,j.value,j.type,j.atom,typeof(j.id) AS id_type,j.parent,j.fullkey,j.path FROM t, json_each(t.payload) AS j;"
+    ],
+    "stdout": "",
+    "stderr": "",
+    "exitCode": 0,
+    "input": ""
+  },
+  {
+    "args": [
+      "-header",
+      "-quote",
+      ":memory:",
+      "SELECT j.key,j.value,j.type,j.atom,typeof(j.id) AS id_type,j.parent,j.fullkey,j.path FROM json_each('{}') AS j;"
+    ],
+    "stdout": "",
+    "stderr": "",
+    "exitCode": 0,
+    "input": ""
+  },
+  {
+    "args": [
+      "-header",
+      "-quote",
+      ":memory:",
+      "CREATE TABLE t(n,payload); INSERT INTO t VALUES(7,'{}'); SELECT j.key,j.value,j.type,j.atom,typeof(j.id) AS id_type,j.parent,j.fullkey,j.path FROM t, json_each(t.payload) AS j;"
+    ],
+    "stdout": "",
+    "stderr": "",
+    "exitCode": 0,
+    "input": ""
+  },
+  {
+    "args": [
+      "-header",
+      "-quote",
+      ":memory:",
+      "SELECT j.key,j.value,j.type,j.atom,typeof(j.id) AS id_type,j.parent,j.fullkey,j.path FROM json_each('null') AS j;"
+    ],
+    "stdout": "'key','value','type','atom','id_type','parent','fullkey','path'\nNULL,NULL,'null',NULL,'integer',NULL,'$','$'\n",
+    "stderr": "",
+    "exitCode": 0,
+    "input": ""
+  },
+  {
+    "args": [
+      "-header",
+      "-quote",
+      ":memory:",
+      "CREATE TABLE t(n,payload); INSERT INTO t VALUES(7,'null'); SELECT j.key,j.value,j.type,j.atom,typeof(j.id) AS id_type,j.parent,j.fullkey,j.path FROM t, json_each(t.payload) AS j;"
+    ],
+    "stdout": "'key','value','type','atom','id_type','parent','fullkey','path'\nNULL,NULL,'null',NULL,'integer',NULL,'$','$'\n",
+    "stderr": "",
+    "exitCode": 0,
+    "input": ""
+  },
+  {
+    "args": [
+      "-header",
+      "-quote",
+      ":memory:",
+      "SELECT j.key,j.value,j.type,j.atom,typeof(j.id) AS id_type,j.parent,j.fullkey,j.path FROM json_each('true') AS j;"
+    ],
+    "stdout": "'key','value','type','atom','id_type','parent','fullkey','path'\nNULL,1,'true',1,'integer',NULL,'$','$'\n",
+    "stderr": "",
+    "exitCode": 0,
+    "input": ""
+  },
+  {
+    "args": [
+      "-header",
+      "-quote",
+      ":memory:",
+      "CREATE TABLE t(n,payload); INSERT INTO t VALUES(7,'true'); SELECT j.key,j.value,j.type,j.atom,typeof(j.id) AS id_type,j.parent,j.fullkey,j.path FROM t, json_each(t.payload) AS j;"
+    ],
+    "stdout": "'key','value','type','atom','id_type','parent','fullkey','path'\nNULL,1,'true',1,'integer',NULL,'$','$'\n",
+    "stderr": "",
+    "exitCode": 0,
+    "input": ""
+  },
+  {
+    "args": [
+      "-header",
+      "-quote",
+      ":memory:",
+      "SELECT j.key,j.value,j.type,j.atom,typeof(j.id) AS id_type,j.parent,j.fullkey,j.path FROM json_each('\"text\"') AS j;"
+    ],
+    "stdout": "'key','value','type','atom','id_type','parent','fullkey','path'\nNULL,'text','text','text','integer',NULL,'$','$'\n",
+    "stderr": "",
+    "exitCode": 0,
+    "input": ""
+  },
+  {
+    "args": [
+      "-header",
+      "-quote",
+      ":memory:",
+      "CREATE TABLE t(n,payload); INSERT INTO t VALUES(7,'\"text\"'); SELECT j.key,j.value,j.type,j.atom,typeof(j.id) AS id_type,j.parent,j.fullkey,j.path FROM t, json_each(t.payload) AS j;"
+    ],
+    "stdout": "'key','value','type','atom','id_type','parent','fullkey','path'\nNULL,'text','text','text','integer',NULL,'$','$'\n",
+    "stderr": "",
+    "exitCode": 0,
+    "input": ""
+  },
+  {
+    "args": [
+      "-header",
+      "-quote",
+      ":memory:",
+      "SELECT j.key,j.value,j.type,j.atom,typeof(j.id) AS id_type,j.parent,j.fullkey,j.path FROM json_each('7') AS j;"
+    ],
+    "stdout": "'key','value','type','atom','id_type','parent','fullkey','path'\nNULL,7,'integer',7,'integer',NULL,'$','$'\n",
+    "stderr": "",
+    "exitCode": 0,
+    "input": ""
+  },
+  {
+    "args": [
+      "-header",
+      "-quote",
+      ":memory:",
+      "CREATE TABLE t(n,payload); INSERT INTO t VALUES(7,'7'); SELECT j.key,j.value,j.type,j.atom,typeof(j.id) AS id_type,j.parent,j.fullkey,j.path FROM t, json_each(t.payload) AS j;"
+    ],
+    "stdout": "'key','value','type','atom','id_type','parent','fullkey','path'\nNULL,7,'integer',7,'integer',NULL,'$','$'\n",
+    "stderr": "",
+    "exitCode": 0,
+    "input": ""
+  },
+  {
+    "args": [
+      "-header",
+      "-quote",
+      ":memory:",
+      "SELECT j.key,j.value,j.type,j.atom,typeof(j.id) AS id_type,j.parent,j.fullkey,j.path FROM json_each('1.5') AS j;"
+    ],
+    "stdout": "'key','value','type','atom','id_type','parent','fullkey','path'\nNULL,1.5,'real',1.5,'integer',NULL,'$','$'\n",
+    "stderr": "",
+    "exitCode": 0,
+    "input": ""
+  },
+  {
+    "args": [
+      "-header",
+      "-quote",
+      ":memory:",
+      "CREATE TABLE t(n,payload); INSERT INTO t VALUES(7,'1.5'); SELECT j.key,j.value,j.type,j.atom,typeof(j.id) AS id_type,j.parent,j.fullkey,j.path FROM t, json_each(t.payload) AS j;"
+    ],
+    "stdout": "'key','value','type','atom','id_type','parent','fullkey','path'\nNULL,1.5,'real',1.5,'integer',NULL,'$','$'\n",
+    "stderr": "",
+    "exitCode": 0,
+    "input": ""
+  },
+  {
+    "args": [
+      "-header",
+      "-quote",
+      ":memory:",
+      "SELECT j.key,j.value,j.type,j.atom,typeof(j.id) AS id_type,j.parent,j.fullkey,j.path FROM json_each('{\"a.b\":2,\"q\\\"uote\":3}') AS j;"
+    ],
+    "stdout": "'key','value','type','atom','id_type','parent','fullkey','path'\n'a.b',2,'integer',2,'integer',NULL,'$.\"a.b\"','$'\n'q\"uote',3,'integer',3,'integer',NULL,'$.\"q\\\"uote\"','$'\n",
+    "stderr": "",
+    "exitCode": 0,
+    "input": ""
+  },
+  {
+    "args": [
+      "-header",
+      "-quote",
+      ":memory:",
+      "CREATE TABLE t(n,payload); INSERT INTO t VALUES(7,'{\"a.b\":2,\"q\\\"uote\":3}'); SELECT j.key,j.value,j.type,j.atom,typeof(j.id) AS id_type,j.parent,j.fullkey,j.path FROM t, json_each(t.payload) AS j;"
+    ],
+    "stdout": "'key','value','type','atom','id_type','parent','fullkey','path'\n'a.b',2,'integer',2,'integer',NULL,'$.\"a.b\"','$'\n'q\"uote',3,'integer',3,'integer',NULL,'$.\"q\\\"uote\"','$'\n",
+    "stderr": "",
+    "exitCode": 0,
+    "input": ""
+  },
+  {
+    "args": [
+      "-header",
+      "-quote",
+      ":memory:",
+      "SELECT j.key,j.value,j.type,j.atom,typeof(j.id) AS id_type,j.parent,j.fullkey,j.path FROM json_each('{\"01\":\"1\",\"a_b\":true,\"\u00e9\":false,\"\":null}') AS j;"
+    ],
+    "stdout": "'key','value','type','atom','id_type','parent','fullkey','path'\n'01','1','text','1','integer',NULL,'$.\"01\"','$'\n'a_b',1,'true',1,'integer',NULL,'$.\"a_b\"','$'\n'\u00e9',0,'false',0,'integer',NULL,'$.\"\u00e9\"','$'\n'',NULL,'null',NULL,'integer',NULL,'$.\"\"','$'\n",
+    "stderr": "",
+    "exitCode": 0,
+    "input": ""
+  },
+  {
+    "args": [
+      "-header",
+      "-quote",
+      ":memory:",
+      "CREATE TABLE t(n,payload); INSERT INTO t VALUES(7,'{\"01\":\"1\",\"a_b\":true,\"\u00e9\":false,\"\":null}'); SELECT j.key,j.value,j.type,j.atom,typeof(j.id) AS id_type,j.parent,j.fullkey,j.path FROM t, json_each(t.payload) AS j;"
+    ],
+    "stdout": "'key','value','type','atom','id_type','parent','fullkey','path'\n'01','1','text','1','integer',NULL,'$.\"01\"','$'\n'a_b',1,'true',1,'integer',NULL,'$.\"a_b\"','$'\n'\u00e9',0,'false',0,'integer',NULL,'$.\"\u00e9\"','$'\n'',NULL,'null',NULL,'integer',NULL,'$.\"\"','$'\n",
+    "stderr": "",
+    "exitCode": 0,
+    "input": ""
+  },
+  {
+    "args": [
+      "-header",
+      "-quote",
+      ":memory:",
+      "SELECT j.key,j.value,j.type,j.atom,typeof(j.id) AS id_type,j.parent,j.fullkey,j.path FROM json_each('{\"items\":[1,{\"x\":2},null]}','$.items') AS j;"
+    ],
+    "stdout": "'key','value','type','atom','id_type','parent','fullkey','path'\n0,1,'integer',1,'integer',NULL,'$.items[0]','$.items'\n1,'{\"x\":2}','object',NULL,'integer',NULL,'$.items[1]','$.items'\n2,NULL,'null',NULL,'integer',NULL,'$.items[2]','$.items'\n",
+    "stderr": "",
+    "exitCode": 0,
+    "input": ""
+  },
+  {
+    "args": [
+      "-header",
+      "-quote",
+      ":memory:",
+      "CREATE TABLE t(n,payload); INSERT INTO t VALUES(7,'{\"items\":[1,{\"x\":2},null]}'); SELECT j.key,j.value,j.type,j.atom,typeof(j.id) AS id_type,j.parent,j.fullkey,j.path FROM t, json_each(t.payload,'$.items') AS j;"
+    ],
+    "stdout": "'key','value','type','atom','id_type','parent','fullkey','path'\n0,1,'integer',1,'integer',NULL,'$.items[0]','$.items'\n1,'{\"x\":2}','object',NULL,'integer',NULL,'$.items[1]','$.items'\n2,NULL,'null',NULL,'integer',NULL,'$.items[2]','$.items'\n",
+    "stderr": "",
+    "exitCode": 0,
+    "input": ""
+  },
+  {
+    "args": [
+      "-header",
+      "-quote",
+      ":memory:",
+      "SELECT j.key,j.value,j.type,j.atom,typeof(j.id) AS id_type,j.parent,j.fullkey,j.path FROM json_each('{\"items\":[1,{\"x\":2},null]}','$.items[0]') AS j;"
+    ],
+    "stdout": "'key','value','type','atom','id_type','parent','fullkey','path'\nNULL,1,'integer',1,'integer',NULL,'$.items[0]','$.items[0]'\n",
+    "stderr": "",
+    "exitCode": 0,
+    "input": ""
+  },
+  {
+    "args": [
+      "-header",
+      "-quote",
+      ":memory:",
+      "CREATE TABLE t(n,payload); INSERT INTO t VALUES(7,'{\"items\":[1,{\"x\":2},null]}'); SELECT j.key,j.value,j.type,j.atom,typeof(j.id) AS id_type,j.parent,j.fullkey,j.path FROM t, json_each(t.payload,'$.items[0]') AS j;"
+    ],
+    "stdout": "'key','value','type','atom','id_type','parent','fullkey','path'\nNULL,1,'integer',1,'integer',NULL,'$.items[0]','$.items[0]'\n",
+    "stderr": "",
+    "exitCode": 0,
+    "input": ""
+  },
+  {
+    "args": [
+      "-header",
+      "-quote",
+      ":memory:",
+      "SELECT j.key,j.value,j.type,j.atom,typeof(j.id) AS id_type,j.parent,j.fullkey,j.path FROM json_each('{\"items\":[1,{\"x\":2},null]}','$.items[1]') AS j;"
+    ],
+    "stdout": "'key','value','type','atom','id_type','parent','fullkey','path'\n'x',2,'integer',2,'integer',NULL,'$.items[1].x','$.items[1]'\n",
+    "stderr": "",
+    "exitCode": 0,
+    "input": ""
+  },
+  {
+    "args": [
+      "-header",
+      "-quote",
+      ":memory:",
+      "CREATE TABLE t(n,payload); INSERT INTO t VALUES(7,'{\"items\":[1,{\"x\":2},null]}'); SELECT j.key,j.value,j.type,j.atom,typeof(j.id) AS id_type,j.parent,j.fullkey,j.path FROM t, json_each(t.payload,'$.items[1]') AS j;"
+    ],
+    "stdout": "'key','value','type','atom','id_type','parent','fullkey','path'\n'x',2,'integer',2,'integer',NULL,'$.items[1].x','$.items[1]'\n",
+    "stderr": "",
+    "exitCode": 0,
+    "input": ""
+  },
+  {
+    "args": [
+      "-header",
+      "-quote",
+      ":memory:",
+      "SELECT j.key,j.value,j.type,j.atom,typeof(j.id) AS id_type,j.parent,j.fullkey,j.path FROM json_each('{\"items\":[1,{\"x\":2},null]}','$.items[2]') AS j;"
+    ],
+    "stdout": "'key','value','type','atom','id_type','parent','fullkey','path'\nNULL,NULL,'null',NULL,'integer',NULL,'$.items[2]','$.items[2]'\n",
+    "stderr": "",
+    "exitCode": 0,
+    "input": ""
+  },
+  {
+    "args": [
+      "-header",
+      "-quote",
+      ":memory:",
+      "CREATE TABLE t(n,payload); INSERT INTO t VALUES(7,'{\"items\":[1,{\"x\":2},null]}'); SELECT j.key,j.value,j.type,j.atom,typeof(j.id) AS id_type,j.parent,j.fullkey,j.path FROM t, json_each(t.payload,'$.items[2]') AS j;"
+    ],
+    "stdout": "'key','value','type','atom','id_type','parent','fullkey','path'\nNULL,NULL,'null',NULL,'integer',NULL,'$.items[2]','$.items[2]'\n",
+    "stderr": "",
+    "exitCode": 0,
+    "input": ""
+  },
+  {
+    "args": [
+      "-header",
+      "-quote",
+      ":memory:",
+      "SELECT j.key,j.value,j.type,j.atom,typeof(j.id) AS id_type,j.parent,j.fullkey,j.path FROM json_each('{\"items\":[1,{\"x\":2},null]}','$.missing') AS j;"
+    ],
+    "stdout": "",
+    "stderr": "",
+    "exitCode": 0,
+    "input": ""
+  },
+  {
+    "args": [
+      "-header",
+      "-quote",
+      ":memory:",
+      "CREATE TABLE t(n,payload); INSERT INTO t VALUES(7,'{\"items\":[1,{\"x\":2},null]}'); SELECT j.key,j.value,j.type,j.atom,typeof(j.id) AS id_type,j.parent,j.fullkey,j.path FROM t, json_each(t.payload,'$.missing') AS j;"
+    ],
+    "stdout": "",
+    "stderr": "",
+    "exitCode": 0,
+    "input": ""
+  },
+  {
+    "args": [
+      "-header",
+      "-quote",
+      ":memory:",
+      "SELECT key,value,type,atom,typeof(id) AS id_type,parent,fullkey,path FROM json_each(NULL);"
+    ],
+    "stdout": "",
+    "stderr": "",
+    "exitCode": 0,
+    "input": ""
+  },
+  {
+    "args": [
+      "-header",
+      "-quote",
+      ":memory:",
+      "SELECT key,value,type,atom,typeof(id) AS id_type,parent,fullkey,path FROM json_each();"
+    ],
+    "stdout": "",
+    "stderr": "",
+    "exitCode": 0,
+    "input": ""
+  },
+  {
+    "args": [
+      "-header",
+      "-quote",
+      ":memory:",
+      "SELECT key,value,type,atom,typeof(id) AS id_type,parent,fullkey,path FROM json_each(7);"
+    ],
+    "stdout": "'key','value','type','atom','id_type','parent','fullkey','path'\nNULL,7,'integer',7,'integer',NULL,'$','$'\n",
+    "stderr": "",
+    "exitCode": 0,
+    "input": ""
+  },
+  {
+    "args": [
+      "-header",
+      "-quote",
+      ":memory:",
+      "SELECT key,value,type,atom,typeof(id) AS id_type,parent,fullkey,path FROM json_each('[1]',NULL);"
+    ],
+    "stdout": "",
+    "stderr": "",
+    "exitCode": 0,
+    "input": ""
+  },
+  {
+    "args": [
+      "-header",
+      "-quote",
+      ":memory:",
+      "SELECT value FROM json_each('bad');"
+    ],
+    "stdout": "",
+    "stderr": "Error: stepping, malformed JSON\n",
+    "exitCode": 1,
+    "input": ""
+  },
+  {
+    "args": [
+      "-header",
+      "-quote",
+      ":memory:",
+      "CREATE TABLE t(p); SELECT j.type,j.atom,j.fullkey FROM t,json_each(t.p) j;"
+    ],
+    "stdout": "",
+    "stderr": "",
+    "exitCode": 0,
+    "input": ""
+  },
+  {
+    "args": [
+      "-header",
+      "-quote",
+      ":memory:",
+      "CREATE TABLE t(p); INSERT INTO t VALUES('[1]'),('[2]'); SELECT j.key,j.value,j.type,j.atom,typeof(j.id) AS id_type,j.parent,j.fullkey,j.path FROM t,json_each(t.p) j;"
+    ],
+    "stdout": "'key','value','type','atom','id_type','parent','fullkey','path'\n0,1,'integer',1,'integer',NULL,'$[0]','$'\n0,2,'integer',2,'integer',NULL,'$[0]','$'\n",
+    "stderr": "",
+    "exitCode": 0,
+    "input": ""
+  },
+  {
+    "args": [
+      "-header",
+      "-quote",
+      ":memory:",
+      "CREATE TABLE t(p); INSERT INTO t VALUES('[[1],[2,3]]'); SELECT j.key AS outer_key,k.key,k.value,k.type,k.atom,typeof(k.id) AS id_type,k.parent,k.fullkey,k.path FROM t,json_each(t.p) j,json_each(j.value) k;"
+    ],
+    "stdout": "'outer_key','key','value','type','atom','id_type','parent','fullkey','path'\n0,0,1,'integer',1,'integer',NULL,'$[0]','$'\n1,0,2,'integer',2,'integer',NULL,'$[0]','$'\n1,1,3,'integer',3,'integer',NULL,'$[1]','$'\n",
+    "stderr": "",
+    "exitCode": 0,
+    "input": ""
+  }
+]

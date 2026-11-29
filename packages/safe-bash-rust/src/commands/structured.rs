@@ -14,6 +14,7 @@ mod sqlite_add_column;
 mod sqlite_cte;
 mod sqlite_dot;
 mod sqlite_implicit_indexes;
+mod sqlite_json_each;
 mod sqlite_rename;
 mod sqlite_rename_table;
 mod sqlite_schema;
@@ -27645,13 +27646,28 @@ fn resolve_sql_from_table(
         }
     }
 
+    let sources = split_top_level_comma(trimmed);
+    if sources.len() > 1
+        && let Some(right) = sources
+            .last()
+            .filter(|source| source.trim().to_ascii_uppercase().starts_with("JSON_EACH("))
+    {
+        let left = resolve_sql_from_table(&sources[..sources.len() - 1].join(", "), tables, views)?
+            .ok_or_else(|| "Error: no such table\n".to_string())?;
+        return sqlite_json_each::table(right.trim(), Some(left), tables).map(Some);
+    }
+    if upper.starts_with("JSON_EACH(")
+        && sources.len() == 1
+        && split_top_level_sql_cmp(&upper, " JOIN ").is_none()
+    {
+        return sqlite_json_each::table(trimmed, None, tables).map(Some);
+    }
+
     if tables.preparing {
         let columns = if upper.starts_with("GENERATE_SERIES(") {
             vec!["value"]
         } else if upper.starts_with("JSON_TREE(") {
             vec!["fullkey", "type", "atom"]
-        } else if upper.starts_with("JSON_EACH(") {
-            vec!["key", "value"]
         } else {
             Vec::new()
         };
@@ -27721,123 +27737,6 @@ fn resolve_sql_from_table(
             }));
         }
     }
-    if upper.starts_with("JSON_EACH(") {
-        if let Some(open) = trimmed.find('(')
-            && let Some(close_rel) = find_matching_paren(&trimmed[open..])
-        {
-            let doc_arg = trimmed[open + 1..open + close_rel]
-                .trim()
-                .trim_matches('\'')
-                .trim_matches('"')
-                .replace("''", "'");
-            let mut rows = Vec::new();
-            if let Ok(mut parsed) = parse_json_stream(&doc_arg)
-                && let Some(jval) = parsed.pop()
-            {
-                match jval {
-                    JVal::Array(items) => {
-                        for (idx, it) in items.into_iter().enumerate() {
-                            rows.push(vec![idx.to_string(), it.to_raw_string(true, false)]);
-                        }
-                    }
-                    JVal::Object(entries) => {
-                        for (k, v) in entries {
-                            rows.push(vec![k, v.to_raw_string(true, false)]);
-                        }
-                    }
-                    _ => {}
-                }
-            }
-            return Ok(Some(SqlTable {
-                columns: vec!["key".to_string(), "value".to_string()],
-                rows,
-                imported_csv: false,
-                ..SqlTable::default()
-            }));
-        }
-    }
-
-    // 2. Comma-join with json_each(...)
-    if let Some(je_pos) = upper.find(", JSON_EACH(") {
-        let left_part = trimmed[..je_pos].trim();
-        let right_part = trimmed[je_pos + 2..].trim();
-        let left_tbl = resolve_sql_from_table(left_part, tables, views)?
-            .ok_or_else(|| "Error: no such table\n".to_string())?;
-        if let Some(open) = right_part.find('(')
-            && let Some(close_rel) = find_matching_paren(&right_part[open..])
-        {
-            let close = open + close_rel;
-            let je_args = split_top_level_comma(&right_part[open + 1..close]);
-            let after_je = right_part[close + 1..].trim();
-            let j_alias = after_je
-                .strip_prefix("AS ")
-                .or_else(|| after_je.strip_prefix("as "))
-                .unwrap_or(after_je)
-                .split_whitespace()
-                .next()
-                .unwrap_or("json_each")
-                .trim_matches('"');
-            let mut column_labels = left_tbl.column_labels().to_vec();
-            column_labels.extend(["key".to_string(), "value".to_string()]);
-            let mut out_cols = left_tbl.columns.clone();
-            out_cols.push(format!("{j_alias}.key"));
-            out_cols.push(format!("{j_alias}.value"));
-            let mut out_rows = Vec::new();
-            for lr in &left_tbl.rows {
-                let json_s = if je_args.len() >= 2 {
-                    eval_sql_row_expr(
-                        &format!("json_extract({}, {})", je_args[0], je_args[1]),
-                        &left_tbl.columns,
-                        &[],
-                        lr,
-                        tables,
-                    )?
-                } else {
-                    eval_sql_row_expr(
-                        je_args.first().copied().unwrap_or(""),
-                        &left_tbl.columns,
-                        &[],
-                        lr,
-                        tables,
-                    )?
-                };
-                if let Ok(mut parsed) = parse_json_stream(&json_s)
-                    && let Some(jval) = parsed.pop()
-                {
-                    match jval {
-                        JVal::Array(items) => {
-                            for (idx, it) in items.into_iter().enumerate() {
-                                let mut nr = lr.clone();
-                                nr.push(idx.to_string());
-                                nr.push(it.to_raw_string(true, false));
-                                out_rows.push(nr);
-                            }
-                        }
-                        JVal::Object(entries) => {
-                            for (k, v) in entries {
-                                let mut nr = lr.clone();
-                                nr.push(k);
-                                nr.push(v.to_raw_string(true, false));
-                                out_rows.push(nr);
-                            }
-                        }
-                        _ => {}
-                    }
-                }
-            }
-            return Ok(Some(SqlTable {
-                columns: out_cols,
-                column_labels,
-                hidden_star_columns: left_tbl.hidden_star_columns,
-                metadata: left_tbl.metadata,
-                rows: out_rows,
-                imported_csv: left_tbl.imported_csv,
-                ..SqlTable::default()
-            }));
-        }
-    }
-
-    let sources = split_top_level_comma(trimmed);
     if sources.len() > 1 {
         return resolve_sql_from_table(&sources.join(" CROSS JOIN "), tables, views);
     }

@@ -129,7 +129,7 @@ const released = [
   ],
   [
     "COUNTIF",
-    "rS",
+    "rE",
     "GNM_FUNC_SIMPLE + GNM_FUNC_AUTO_UNITLESS",
     "fn-math"
   ],

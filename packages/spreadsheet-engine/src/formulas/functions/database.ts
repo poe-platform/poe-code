@@ -77,6 +77,7 @@ function fieldColumn(database: Reference, field: CellValue, host: FunctionHost):
   return -1;
 }
 export function criterion(value: CellValue, condition: CellValue, host: Pick<FunctionHost, "context" | "book" | "tick">, whole = false): boolean {
+  if (condition.kind === "error") return value.kind === "error" && value.value === condition.value;
   if (condition.kind === "blank") return !whole;
   if (condition.kind === "number" || condition.kind === "boolean") {
     if (value.kind === "number" || value.kind === "boolean") return value.kind === condition.kind && numeric(value) === numeric(condition);

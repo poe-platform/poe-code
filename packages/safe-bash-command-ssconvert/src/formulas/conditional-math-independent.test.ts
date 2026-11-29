@@ -24,7 +24,7 @@ it.each<[string, number | string]>([
   ['=MINIFS(B1:B9,A1:A9,"nomatch")', '#DIV/0!'],
   ['=SUMIFS({1,2},A1:A2,"alpha")', '#VALUE!'],
   ['=COUNTIFS({"alpha","alphabet"},"alpha")', 1],
-  ['=SUMIF(A1:A9,"=alpha*",B1:B9)', 0], ['=COUNTIF(A1:A9,A7)', '#DIV/0!'],
+  ['=SUMIF(A1:A9,"=alpha*",B1:B9)', 0], ['=COUNTIF(A1:A9,A7)', 1],
   ['=SUMIFS(B1:B9)', 45], ['=MINIFS(B1:B9)', 1], ['=MAXIFS(B1:B9)', 9],
   ['=AVERAGEIFS(B1:B9)', 5], ['=COUNTIFS()', '#VALUE!'],
   ['=MAXIFS(B1:B9,A1:A9,"nomatch")', '#DIV/0!'],

@@ -106,7 +106,7 @@ export const numericFunctionDescriptors = {
     "group": "fn-math"
   },
   "COUNTIF": {
-    "signature": "rS",
+    "signature": "rE",
     "flags": "GNM_FUNC_SIMPLE + GNM_FUNC_AUTO_UNITLESS",
     "group": "fn-math"
   },

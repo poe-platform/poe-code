@@ -204,7 +204,7 @@ export function compileExpression(source: string, security: { readonly disableEn
     else if (token.text === "sub") {
       expect("(");
       const pattern = parse(3);
-      expect(",");
+      if (peek().text === ";") take(); else expect(",");
       const replacement = parse(3);
       expect(")");
       result = { kind: "call", name: token.text, args: [pattern, replacement] };

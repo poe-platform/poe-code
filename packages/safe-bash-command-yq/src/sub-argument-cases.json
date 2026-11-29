@@ -1,0 +1,134 @@
+[
+  {
+    "args": [
+      "-ojson",
+      "-I0",
+      "\"v=\\(.a | sub(\\\"value\\\", \\\"new\\\"))\""
+    ],
+    "input": "{\"\\\\u0030\": \"unicode\", \"\\\\n\": \"slash\", \"\\n\": \"newline\", \"\\\\q\": \"unknown\", \"\\\\\\\\\": \"two slashes\", \"\\\\(.a)\": \"literal interpolation\", \"a\": \"value\"}\n",
+    "exitCode": 0,
+    "stdout": "\"v=new\"\n",
+    "stderr": ""
+  },
+  {
+    "args": [
+      "-ojson",
+      "-I0",
+      "sub(\"[0-9]+\", \"#\")"
+    ],
+    "input": "a1 b22\n",
+    "exitCode": 0,
+    "stdout": "\"a# b#\"\n",
+    "stderr": ""
+  },
+  {
+    "args": [
+      "-ojson",
+      "-I0",
+      "sub(\"[0-9]+\"; \"#\")"
+    ],
+    "input": "a1 b22\n",
+    "exitCode": 0,
+    "stdout": "\"a# b#\"\n",
+    "stderr": ""
+  },
+  {
+    "args": [
+      "-ojson",
+      "-I0",
+      "sub(\",\", \"-\")"
+    ],
+    "input": "a,b,c\n",
+    "exitCode": 0,
+    "stdout": "\"a-b-c\"\n",
+    "stderr": ""
+  },
+  {
+    "args": [
+      "-ojson",
+      "-I0",
+      "sub((\"a\" + \"1\"), \"X\")"
+    ],
+    "input": "a1 b22\n",
+    "exitCode": 0,
+    "stdout": "\"X b22\"\n",
+    "stderr": ""
+  },
+  {
+    "args": [
+      "-ojson",
+      "-I0",
+      ".v |= sub(\"[0-9]+\", \"#\")"
+    ],
+    "input": "v: a1 b22\n",
+    "exitCode": 0,
+    "stdout": "{\"v\":\"a# b#\"}\n",
+    "stderr": ""
+  },
+  {
+    "args": [
+      "-ojson",
+      "-I0",
+      "sub(\"([a-z])([0-9]+)\", \"${2}-$1\")"
+    ],
+    "input": "a1 b22\n",
+    "exitCode": 0,
+    "stdout": "\"1-a 22-b\"\n",
+    "stderr": ""
+  },
+  {
+    "args": [
+      "-ojson",
+      "-I0",
+      "sub(\"\\d+\", \"#\")"
+    ],
+    "input": "a1 b22\n",
+    "exitCode": 0,
+    "stdout": "\"a# b#\"\n",
+    "stderr": ""
+  },
+  {
+    "args": [
+      "-ojson",
+      "-I0",
+      "sub(\"[,]\"; \"-\")"
+    ],
+    "input": "a,b,c\n",
+    "exitCode": 0,
+    "stdout": "\"a-b-c\"\n",
+    "stderr": ""
+  },
+  {
+    "args": [
+      "-ojson",
+      "-I0",
+      "sub(\"[;,]\", \"|\")"
+    ],
+    "input": "a;b,c\n",
+    "exitCode": 0,
+    "stdout": "\"a|b|c\"\n",
+    "stderr": ""
+  },
+  {
+    "args": [
+      "-ojson",
+      "-I0",
+      "sub(\"a\"; (\";\" + \",\"))"
+    ],
+    "input": "a b\n",
+    "exitCode": 0,
+    "stdout": "\";, b\"\n",
+    "stderr": ""
+  },
+  {
+    "args": [
+      "-ojson",
+      "-I0",
+      "sub(\"a\", (\";\" + \",\"))"
+    ],
+    "input": "a b\n",
+    "exitCode": 0,
+    "stdout": "\";, b\"\n",
+    "stderr": ""
+  }
+]

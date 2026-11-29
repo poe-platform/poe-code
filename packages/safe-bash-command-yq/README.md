@@ -84,7 +84,8 @@ Merge flags append arrays (`*+`), merge arrays by index (`*d`), update only exis
 keys (`*?`), or add only new keys (`*n`). Combine flags, for example
 `yq ea 'select(fi == 0) *?+ select(fi == 1)' a.yml b.yml`.
 Use `.a |= sub("o", "0")` to replace every regex match in a string while preserving
-its YAML style and comments. Replacements support `$1`, `${name}`, and `$$` for a
+its YAML style and comments. Separate the arguments with a comma or a semicolon.
+Replacements support `$1`, `${name}`, and `$$` for a
 literal dollar sign, using the shared bounded regex engine and configured work
 and scalar-byte limits.
 Clean surrounding whitespace with `.a |= trim`. Extract regex matches with

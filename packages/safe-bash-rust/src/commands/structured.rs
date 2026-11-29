@@ -3250,6 +3250,13 @@ fn try_eval_jq_builtin(
                 "sub" | "gsub" => {
                     if let JVal::Str(st) = input {
                         let parts = split_jq_top(arg_expr, ';')
+                            .or_else(|| {
+                                if vars.yq.is_some() && fname == "sub" {
+                                    split_jq_top(arg_expr, ',')
+                                } else {
+                                    None
+                                }
+                            })
                             .unwrap_or_else(|| vec![arg_expr.to_string()]);
                         if parts.len() >= 2 {
                             let pat = eval_jq(parts[0].trim(), input, vars)?

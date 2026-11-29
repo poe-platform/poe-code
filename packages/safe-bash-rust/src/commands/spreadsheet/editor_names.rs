@@ -52,7 +52,7 @@ impl Spreadsheet {
         let mut work = limit / 2;
         let sheets: Vec<_> = self.sheets.iter().map(|s| s.name.clone()).collect();
         if definition.openformula.is_none() {
-            let arrays = super::editor_arrays::single_arrays(&definition.expression, &mut work)
+            let arrays = super::editor_arrays::rewrite(&definition.expression, &mut work)
                 .ok_or("Named expression exceeds its limit")?;
             if arrays != definition.expression {
                 let excel = super::formula_arguments::rewrite(

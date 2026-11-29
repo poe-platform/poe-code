@@ -221,7 +221,7 @@ impl Spreadsheet {
             }) {
                 cell.value = Some(model::Value::Text(text.into()));
             } else if let Some(source) = formula_source(text) {
-                let arrays = super::editor_arrays::single_arrays(source, &mut remaining)
+                let arrays = super::editor_arrays::rewrite(source, &mut remaining)
                     .ok_or("Edit exceeds calculation limit")?;
                 let excel = super::formula_arguments::rewrite(
                     &arrays,

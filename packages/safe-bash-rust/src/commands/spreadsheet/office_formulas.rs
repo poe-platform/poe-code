@@ -735,7 +735,12 @@ where
             }
             if rows.first().is_some_and(|first| first.len() != row.len()) {
                 self.error.get_or_insert("Err:539");
-                return None;
+                // Token visitors also inspect authored Google block arrays.
+                // Their syntactic row lengths need not match; keep walking
+                // so references after the array retain their lexical scope.
+                if self.name_tokens.is_none() && self.local_tokens.is_none() {
+                    return None;
+                }
             }
             rows.push(row);
             if self.take(row_separator) {

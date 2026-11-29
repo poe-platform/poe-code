@@ -70,7 +70,7 @@ impl Spreadsheet {
                 .calculated_columns
                 .remove(&column);
         } else {
-            let arrays = super::editor_arrays::single_arrays(source, &mut work)
+            let arrays = super::editor_arrays::rewrite(source, &mut work)
                 .ok_or("Column formula exceeds its limit")?;
             let source = super::formula_arguments::rewrite(&arrays, Syntax::Editor, &[], &mut work)
                 .ok_or("Column formula exceeds its limit")?;

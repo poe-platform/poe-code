@@ -1,0 +1,401 @@
+[
+  {
+    "args": [
+      "-n",
+      "-ojson",
+      "-I0",
+      "--",
+      "9223372036854775807"
+    ],
+    "input": "",
+    "exitCode": 0,
+    "stdout": "9223372036854775807\n",
+    "stderr": ""
+  },
+  {
+    "args": [
+      "-n",
+      "-ojson",
+      "-I0",
+      "--",
+      "9223372036854775808"
+    ],
+    "input": "",
+    "exitCode": 1,
+    "stdout": "",
+    "stderr": "Error: strconv.ParseInt: parsing \"9223372036854775808\": value out of range\n"
+  },
+  {
+    "args": [
+      "-n",
+      "-ojson",
+      "-I0",
+      "--",
+      "-9223372036854775808"
+    ],
+    "input": "",
+    "exitCode": 0,
+    "stdout": "-9223372036854775808\n",
+    "stderr": ""
+  },
+  {
+    "args": [
+      "-n",
+      "-ojson",
+      "-I0",
+      "--",
+      "-9223372036854775809"
+    ],
+    "input": "",
+    "exitCode": 1,
+    "stdout": "",
+    "stderr": "Error: strconv.ParseInt: parsing \"-9223372036854775809\": value out of range\n"
+  },
+  {
+    "args": [
+      "-n",
+      "-ojson",
+      "-I0",
+      "--",
+      "[9223372036854775808]"
+    ],
+    "input": "",
+    "exitCode": 1,
+    "stdout": "",
+    "stderr": "Error: strconv.ParseInt: parsing \"9223372036854775808\": value out of range\n"
+  },
+  {
+    "args": [
+      "-n",
+      "-ojson",
+      "-I0",
+      "--",
+      "select(false) | 9223372036854775808"
+    ],
+    "input": "",
+    "exitCode": 1,
+    "stdout": "",
+    "stderr": "Error: strconv.ParseInt: parsing \"9223372036854775808\": value out of range\n"
+  },
+  {
+    "args": [
+      "-n",
+      "-ojson",
+      "-I0",
+      "--",
+      "- 9223372036854775808"
+    ],
+    "input": "",
+    "exitCode": 1,
+    "stdout": "",
+    "stderr": "Error: strconv.ParseInt: parsing \"9223372036854775808\": value out of range\n"
+  },
+  {
+    "args": [
+      "-n",
+      "-ojson",
+      "-I0",
+      "--",
+      "9223372036854775808.0"
+    ],
+    "input": "",
+    "exitCode": 0,
+    "stdout": "9223372036854775808.0\n",
+    "stderr": ""
+  },
+  {
+    "args": [
+      "-n",
+      "-ojson",
+      "-I0",
+      "--",
+      "9.223372036854776e18"
+    ],
+    "input": "",
+    "exitCode": 0,
+    "stdout": "9.223372036854776e18\n",
+    "stderr": ""
+  },
+  {
+    "args": [
+      "-n",
+      "-ojson",
+      "-I0",
+      "--",
+      "[1, 2] | .[9223372036854775808]"
+    ],
+    "input": "",
+    "exitCode": 1,
+    "stdout": "",
+    "stderr": "Error: strconv.ParseInt: parsing \"9223372036854775808\": value out of range\n"
+  },
+  {
+    "args": [
+      "-n",
+      "-ojson",
+      "-I0",
+      "--",
+      "0009223372036854775807"
+    ],
+    "input": "",
+    "exitCode": 0,
+    "stdout": "9223372036854775807\n",
+    "stderr": ""
+  },
+  {
+    "args": [
+      "-n",
+      "-ojson",
+      "-I0",
+      "--",
+      "0009223372036854775808"
+    ],
+    "input": "",
+    "exitCode": 1,
+    "stdout": "",
+    "stderr": "Error: strconv.ParseInt: parsing \"0009223372036854775808\": value out of range\n"
+  },
+  {
+    "args": [
+      "-n",
+      "-ojson",
+      "-I0",
+      "--",
+      "-0009223372036854775808"
+    ],
+    "input": "",
+    "exitCode": 0,
+    "stdout": "-9223372036854775808\n",
+    "stderr": ""
+  },
+  {
+    "args": [
+      "-n",
+      "-ojson",
+      "-I0",
+      "--",
+      "-0009223372036854775809"
+    ],
+    "input": "",
+    "exitCode": 1,
+    "stdout": "",
+    "stderr": "Error: strconv.ParseInt: parsing \"-0009223372036854775809\": value out of range\n"
+  },
+  {
+    "args": [
+      "-n",
+      "-ojson",
+      "-I0",
+      "--",
+      "92233720368547758070"
+    ],
+    "input": "",
+    "exitCode": 1,
+    "stdout": "",
+    "stderr": "Error: strconv.ParseInt: parsing \"92233720368547758070\": value out of range\n"
+  },
+  {
+    "args": [
+      "-n",
+      "-ojson",
+      "-I0",
+      "--",
+      "-92233720368547758090"
+    ],
+    "input": "",
+    "exitCode": 1,
+    "stdout": "",
+    "stderr": "Error: strconv.ParseInt: parsing \"-92233720368547758090\": value out of range\n"
+  },
+  {
+    "args": [
+      "-n",
+      "-ojson",
+      "-I0",
+      "--",
+      "[9223372036854775807, -9223372036854775808]"
+    ],
+    "input": "",
+    "exitCode": 0,
+    "stdout": "[9223372036854775807,-9223372036854775808]\n",
+    "stderr": ""
+  },
+  {
+    "args": [
+      "-n",
+      "-ojson",
+      "-I0",
+      "--",
+      "{\"n\":9223372036854775808}"
+    ],
+    "input": "",
+    "exitCode": 1,
+    "stdout": "",
+    "stderr": "Error: strconv.ParseInt: parsing \"9223372036854775808\": value out of range\n"
+  },
+  {
+    "args": [
+      "-n",
+      "-ojson",
+      "-I0",
+      "--",
+      "select(false) | [9223372036854775808]"
+    ],
+    "input": "",
+    "exitCode": 1,
+    "stdout": "",
+    "stderr": "Error: strconv.ParseInt: parsing \"9223372036854775808\": value out of range\n"
+  },
+  {
+    "args": [
+      "-n",
+      "-ojson",
+      "-I0",
+      "--",
+      "\"n=\\(9223372036854775808)\""
+    ],
+    "input": "",
+    "exitCode": 1,
+    "stdout": "",
+    "stderr": "Error: strconv.ParseInt: parsing \"9223372036854775808\": value out of range\n"
+  },
+  {
+    "args": [
+      "-n",
+      "-ojson",
+      "-I0",
+      "--",
+      "\"9223372036854775808\""
+    ],
+    "input": "",
+    "exitCode": 0,
+    "stdout": "\"9223372036854775808\"\n",
+    "stderr": ""
+  },
+  {
+    "args": [
+      "-n",
+      "-ojson",
+      "-I0",
+      "--",
+      "0 # 9223372036854775808"
+    ],
+    "input": "",
+    "exitCode": 0,
+    "stdout": "0\n",
+    "stderr": ""
+  },
+  {
+    "args": [
+      "-n",
+      "-ojson",
+      "-I0",
+      "--",
+      "1.9223372036854775808"
+    ],
+    "input": "",
+    "exitCode": 0,
+    "stdout": "1.9223372036854775808\n",
+    "stderr": ""
+  },
+  {
+    "args": [
+      "-ojson",
+      "-I0",
+      ".9223372036854775808"
+    ],
+    "input": "\"9223372036854775808\": field\n",
+    "exitCode": 0,
+    "stdout": "\"field\"\n",
+    "stderr": ""
+  },
+  {
+    "args": [
+      "-ojson",
+      "-I0",
+      ".\"9223372036854775808\""
+    ],
+    "input": "\"9223372036854775808\": field\n",
+    "exitCode": 0,
+    "stdout": "\"field\"\n",
+    "stderr": ""
+  },
+  {
+    "args": [
+      "-n",
+      "-ojson",
+      "-I0",
+      "--",
+      "9223372036854775808e3"
+    ],
+    "input": "",
+    "exitCode": 1,
+    "stdout": "",
+    "stderr": "Error: strconv.ParseInt: parsing \"9223372036854775808\": value out of range\n"
+  },
+  {
+    "args": [
+      "-n",
+      "-ojson",
+      "-I0",
+      "--",
+      "-9223372036854775809e3"
+    ],
+    "input": "",
+    "exitCode": 1,
+    "stdout": "",
+    "stderr": "Error: strconv.ParseInt: parsing \"-9223372036854775809\": value out of range\n"
+  },
+  {
+    "args": [
+      "-n",
+      "-ojson",
+      "-I0",
+      "--",
+      "9223372036854775808.e3"
+    ],
+    "input": "",
+    "exitCode": 1,
+    "stdout": "",
+    "stderr": "Error: strconv.ParseInt: parsing \"9223372036854775808\": value out of range\n"
+  },
+  {
+    "args": [
+      "-n",
+      "-ojson",
+      "-I0",
+      "--",
+      "9223372036854775808."
+    ],
+    "input": "",
+    "exitCode": 1,
+    "stdout": "",
+    "stderr": "Error: strconv.ParseInt: parsing \"9223372036854775808\": value out of range\n"
+  },
+  {
+    "args": [
+      "-n",
+      "-ojson",
+      "-I0",
+      "--",
+      "-9223372036854775809."
+    ],
+    "input": "",
+    "exitCode": 1,
+    "stdout": "",
+    "stderr": "Error: strconv.ParseInt: parsing \"-9223372036854775809\": value out of range\n"
+  },
+  {
+    "args": [
+      "-n",
+      "-ojson",
+      "-I0",
+      "--",
+      "9223372036854775808.0e3"
+    ],
+    "input": "",
+    "exitCode": 1,
+    "stdout": "",
+    "stderr": "Error: 1:22: lexer: invalid input text \"e3\"\n"
+  }
+]

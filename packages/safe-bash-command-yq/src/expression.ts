@@ -90,6 +90,12 @@ export function compileExpression(source: string, security: { readonly disableEn
     if (number) {
       const exponent = number[0].search(/[eE]/u);
       const whole = number[0].split(/[.eE]/u)[0]!;
+      const coefficient = exponent < 0 ? number[0] : number[0].slice(0, exponent);
+      if (!coefficient.includes(".")) {
+        const text = (source[offset - 1] === "-" ? "-" : "") + coefficient;
+        const integer = BigInt(text);
+        if (integer !== BigInt.asIntN(64, integer)) throw new MikeError(`strconv.ParseInt: parsing ${JSON.stringify(text)}: value out of range`);
+      }
       if (exponent >= 0 && (whole.length !== 1 || whole === "0")) {
         throw lexerError(source, offset + exponent);
       }

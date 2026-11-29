@@ -295,6 +295,22 @@ pub(super) fn prepare_yq(source: &str, depth: usize) -> Result<Cow<'_, str>, Str
                 }
             }
             Kind::Number if !token.text.starts_with('.') => {
+                let coefficient = token.text.split(['e', 'E']).next().unwrap();
+                // Native yq leaves a dot without following digits outside the number.
+                let integer = coefficient.strip_suffix('.').unwrap_or(coefficient);
+                if !integer.contains('.') {
+                    let start = if source[..token.at].ends_with('-') {
+                        token.at - 1
+                    } else {
+                        token.at
+                    };
+                    let integer = &source[start..token.at + integer.len()];
+                    if integer.parse::<i64>().is_err() {
+                        return Err(format!(
+                            "strconv.ParseInt: parsing \"{integer}\": value out of range"
+                        ));
+                    }
+                }
                 let Some(exponent) = token.text.find(['e', 'E']) else {
                     continue;
                 };

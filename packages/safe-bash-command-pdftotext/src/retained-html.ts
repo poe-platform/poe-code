@@ -177,7 +177,7 @@ export async function executeRetainedHtml(context: CommandContext, plan: HtmlPla
         finally { await index.close().catch(failure => { if (!pageFailed) throw failure; }); }
         yield plan.xmlMode ? "  </page>\n" : plan.singleDocument ? "</div>\n" : "<hr/>\n";
       }
-      if (!plan.complex || plan.noframes) yield* outlines(); yield plan.xmlMode ? "</pdf2xml>\n" : "</body>\n</html>\n";
+      if ((!Array.isArray(pages) || pages.length > 0) && (!plan.complex || plan.noframes)) yield* outlines(); yield plan.xmlMode ? "</pdf2xml>\n" : "</body>\n</html>\n";
     }
     async function* encoded(parts: AsyncIterable<string> | Iterable<string>) {
       let high = "";
@@ -216,6 +216,12 @@ export async function executeRetainedHtml(context: CommandContext, plan: HtmlPla
           const name = `${stem}-${page.index + 1}.html`;
           if (name === plan.inputPath) inputReplaced = true;
           yield { name, chunks: encoded(markup([page])) };
+        }
+      } else if (plan.singleDocument && !plan.complex && !plan.noframes && !plan.xmlMode && !plan.stdoutOutput) {
+        for (const [suffix, pages] of [["s.html", []], ["-html.html", doc.pages()]] as const) {
+          const name = plan.outPath.slice(0, -5) + suffix;
+          if (name === plan.inputPath) inputReplaced = true;
+          yield { name, chunks: encoded(markup(pages)) };
         }
       } else yield { name: plan.outPath, chunks: encoded(markup()) };
     }

@@ -10780,6 +10780,7 @@ fn cmd_pdftotext(args: &[String], stdin: &str, cwd: &str, fs: &dyn SafeBashFs) -
 fn cmd_pdftohtml(args: &[String], stdin: &str, cwd: &str, fs: &dyn SafeBashFs) -> BuiltinOutcome {
     let mut xml_mode = false;
     let mut single_document = false;
+    let mut noframes = false;
     let mut font_full_name = false;
     let mut to_stdout = false;
     let mut ignore_images = false;
@@ -10814,6 +10815,7 @@ fn cmd_pdftohtml(args: &[String], stdin: &str, cwd: &str, fs: &dyn SafeBashFs) -
         match a {
             "-xml" => xml_mode = true,
             "-s" => single_document = true,
+            "-noframes" => noframes = true,
             "-fontfullname" => font_full_name = true,
             "-stdout" => to_stdout = true,
             "-i" => ignore_images = true,
@@ -10868,7 +10870,7 @@ fn cmd_pdftohtml(args: &[String], stdin: &str, cwd: &str, fs: &dyn SafeBashFs) -
             "-upw" | "-opw" => {
                 i += 1;
             }
-            "-noframes" | "-c" | "-p" | "-q" | "-hidden" | "-nomerge" | "-nodrm" => {}
+            "-c" | "-p" | "-q" | "-hidden" | "-nomerge" | "-nodrm" => {}
             _ if !a.starts_with('-') || a == "-" => {
                 pos.push(a.to_string());
             }
@@ -11240,7 +11242,14 @@ fn cmd_pdftohtml(args: &[String], stdin: &str, cwd: &str, fs: &dyn SafeBashFs) -
     if stdout_output {
         ok_out(&rendered)
     } else {
-        image_files.push((out_path, rendered.into_bytes()));
+        let output = if single_document && !xml_mode && !noframes {
+            let stem = out_path.strip_suffix(".html").unwrap_or(&out_path);
+            image_files.push((format!("{stem}s.html"), format!("{}\n</body>\n</html>\n", lines[..4].join("\n")).into_bytes()));
+            format!("{stem}-html.html")
+        } else {
+            out_path
+        };
+        image_files.push((output, rendered.into_bytes()));
         for (name, bytes) in image_files {
             let path = resolve_posix_path(cwd, &name);
             if fs
@@ -27151,6 +27160,27 @@ mod media_unit_tests {
                 sha256_bytes(&file)
             };
             assert_eq!(hex_enc(&digest), hash, "{cmd} {flags}");
+        }
+    }
+
+    #[test]
+    fn pdftohtml_single_document_filenames() {
+        let pdf = classic_pdf(&[
+            "<< /Type /Catalog /Pages 2 0 R >>",
+            "<< /Type /Pages /Kids [3 0 R] /Count 1 >>",
+            "<< /Type /Page /Parent 2 0 R /MediaBox [0 0 100 100] >>",
+        ], "");
+        for output in [None, Some("out"), Some("out.html")] {
+            let fs = MemoryVfs::new();
+            fs.write_file("/input.pdf", pdf.as_bytes()).unwrap();
+            let mut args = media_args(&["-s", "-i", "input.pdf"]);
+            if let Some(output) = output { args.push(output.into()); }
+            let result = cmd_media_doc("pdftohtml", &args, "", "/", &fs);
+            assert_eq!(result.exit_code, 0);
+            let stem = if output.is_some() { "out" } else { "input" };
+            assert!(fs.read_file(&format!("/{stem}-html.html")).is_ok());
+            assert!(fs.read_file(&format!("/{stem}s.html")).is_ok());
+            assert!(fs.read_file(&format!("/{stem}.html")).is_err());
         }
     }
 

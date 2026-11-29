@@ -1909,7 +1909,7 @@ test("Wave 233: pdftotext file output, pdftohtml file output, and pdftocairo -sv
     for i in 1 2; do
       rm -f /tmp/w233_out.txt /tmp/w233_out.html /tmp/w233_out.svg
       pt_out=$(pdftotext /tmp/w233_src.pdf /tmp/w233_out.txt && tr -d "\\n\\f" < /tmp/w233_out.txt)
-      ph_out=$(pdftohtml -s /tmp/w233_src.pdf /tmp/w233_out.html >/dev/null && grep -o "PDF Wave 233 Content" /tmp/w233_out.html | head -n 1)
+      ph_out=$(pdftohtml -s /tmp/w233_src.pdf /tmp/w233_out.html >/dev/null && grep -o "PDF Wave 233 Content" /tmp/w233_out-html.html | head -n 1)
       pc_out=$(pdftocairo -svg /tmp/w233_src.pdf /tmp/w233_out.svg && grep -o "<svg" /tmp/w233_out.svg | head -n 1)
       out="\${pt_out}|\${ph_out}|\${pc_out}"
     done

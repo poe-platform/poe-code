@@ -286,14 +286,14 @@ for (const single of [false, true]) for (const stdout of [false, true]) test(`pd
   const f = await fixture(input, args);
   assert.equal((await createPdftohtmlCommand().execute(f.context)).exitCode, 0);
   assert.equal(f.stderr.length, 0);
-  const html = new TextDecoder().decode(stdout ? joined(f.stdout) : await f.fs.readFile(single ? "/output.html" : "/outputs.html"));
+  const html = new TextDecoder().decode(stdout ? joined(f.stdout) : await f.fs.readFile(single ? "/output-html.html" : "/outputs.html"));
   assert.equal(html.includes("position:absolute"), single);
   assert.equal(html.includes('<div class="page"'), single);
   for (const text of ["Page", "FX1", "FX2"]) assert.ok(html.includes(single ? `>${text}</p>` : `${text}<br/>`));
   const files = new Map([["/input.pdf", input]]);
   const buffered = await runPdftohtmlCli(args, files);
   assert.equal(buffered.exitCode, 0);
-  assert.equal(stdout ? buffered.stdout : new TextDecoder().decode(files.get(single ? "/output.html" : "/outputs.html")), html);
+  assert.equal(stdout ? buffered.stdout : new TextDecoder().decode(files.get(single ? "/output-html.html" : "/outputs.html")), html);
   await f.clean();
 });
 
@@ -380,7 +380,7 @@ for (const mode of [[], ["-xml"], ["-s"], ["-c"], ["-c", "-noframes"]]) {
       assert.equal(result.exitCode, 0, result.stderr);
       const escaped = base === "a" ? "a" : "b &amp; &quot;title&quot;";
       for (const page of [1, 2]) {
-        const suffix = mode.includes("-xml") ? ".xml" : mode.includes("-c") && !mode.includes("-noframes") ? `-${page}.html` : mode.length === 0 ? "s.html" : ".html";
+        const suffix = mode.includes("-xml") ? ".xml" : mode.includes("-c") && !mode.includes("-noframes") ? `-${page}.html` : mode.length === 0 ? "s.html" : mode.includes("-s") ? "-html.html" : ".html";
         for (const output of [await f.fs.readFile(`/sub/${base}${suffix}`), files.get(`/sub/${base}${suffix}`)!]) {
           assert.ok(new TextDecoder().decode(output).includes(`src="${escaped}-${page}_1.png"`));
         }
@@ -466,5 +466,25 @@ test("default HTML with noframes keeps one flowing document", async () => {
   assert.deepEqual(content, files.get("/input.html"));
   assert.ok(new TextDecoder().decode(content).includes("Body<br/>"));
   assert.equal((await f.fs.readdir("/")).filter(entry => entry.name.endsWith(".html")).length, 1);
+  await f.clean();
+});
+
+for (const output of [undefined, "/out", "/out.html"]) test(`pdftohtml -s publishes Poppler filenames: ${output}`, async () => {
+  const doc = PdfDocument.create();
+  doc.addPage().drawText("First page", { x: 10, y: 100 }); doc.addPage().drawText("Second page", { x: 10, y: 100 });
+  const input = doc.save(), args = ["-q", "-s", "-i", "/input.pdf", ...(output ? [output] : [])];
+  const stem = output ? "/out" : "/input";
+  const files = new Map([["/input.pdf", input]]);
+  assert.equal((await runPdftohtmlCli(args, files)).exitCode, 0);
+  assert.deepEqual([...files.keys()].sort(), ["/input.pdf", stem + "-html.html", stem + "s.html"].sort());
+  const f = await fixture(input, args);
+  assert.equal((await createPdftohtmlCommand().execute(f.context)).exitCode, 0);
+  for (const name of [stem + "-html.html", stem + "s.html"]) {
+    const html = new TextDecoder().decode(await f.fs.readFile(name));
+    assert.equal(html, new TextDecoder().decode(files.get(name)));
+    assert.equal(html.includes("First page"), name.endsWith("-html.html"));
+    assert.equal(html.includes("Second page"), name.endsWith("-html.html"));
+  }
+  await assert.rejects(f.fs.stat(stem + ".html"));
   await f.clean();
 });

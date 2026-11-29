@@ -1099,6 +1099,9 @@ function* runPdftohtmlCliSteps(argv: readonly string[], files: Map<string, Uint8
             `<head>${metadata}</head>`,
             `<body>`
         ];
+        if (parsed.singleDocument && !parsed.complex && !parsed.noframes && !stdoutOutput) {
+            files.set(outPath.slice(0, -5) + "s.html", new TextEncoder().encode(applyPopplerOutputEncoding([...lines, "</body>", "</html>"].join("\n") + "\n", encoding)));
+        }
         for (let p = firstPage; p <= endPage; p++) {
             yield;
             const page = doc.getPage(p - 1);
@@ -1217,7 +1220,7 @@ function* runPdftohtmlCliSteps(argv: readonly string[], files: Map<string, Uint8
     }
     outputText = applyPopplerOutputEncoding(outputText, encoding);
     if (stdoutOutput) return { exitCode: 0, stdout: outputText, stderr: "" };
-    if (!parsed.complex || parsed.noframes) files.set(!xmlMode && !parsed.noframes && !parsed.singleDocument ? outPath.slice(0, -5) + "s.html" : outPath, new TextEncoder().encode(outputText));
+    if (!parsed.complex || parsed.noframes) files.set(!xmlMode && !parsed.noframes && !parsed.singleDocument ? outPath.slice(0, -5) + "s.html" : !xmlMode && parsed.singleDocument && !parsed.complex && !parsed.noframes ? outPath.slice(0, -5) + "-html.html" : outPath, new TextEncoder().encode(outputText));
     let progress = "";
     if (parsed.complex && !parsed.quiet) for (let page = firstPage; page <= endPage; page++) progress += `Page-${page}\n`;
     return { exitCode: 0, stdout: progress, stderr: "" };

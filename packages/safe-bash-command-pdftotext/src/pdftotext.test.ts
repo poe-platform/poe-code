@@ -195,7 +195,7 @@ describe("safe-bash-command-pdftotext", () => {
 
     const htmlRes = await runPdftohtmlCli(["-s", "/report.pdf", "/report.html"], files);
     assert.equal(htmlRes.exitCode, 0);
-    const htmlBytes = files.get("/report.html");
+    const htmlBytes = files.get("/report-html.html");
     assert.ok(htmlBytes);
     const htmlText = new TextDecoder().decode(htmlBytes);
     assert.match(htmlText, /<!DOCTYPE html>/i);
@@ -516,8 +516,8 @@ describe("safe-bash-command-pdftotext", () => {
     assert.equal(htmlRes.exitCode, 0);
     assert.match(htmlRes.stdout, /<a href="#page2">Jump to Chapter 2<\/a>/);
     assert.match(htmlRes.stdout, /<h1>Document Outline<\/h1>/);
-    assert.match(htmlRes.stdout, /<li><a href="#page1">Section 1\.1<\/a>/);
-    assert.match(htmlRes.stdout, /<li><a href="#page2">Chapter 2<\/a>/);
+    assert.match(htmlRes.stdout, /<li><a href="#1">Section 1\.1<\/a>/);
+    assert.match(htmlRes.stdout, /<li><a href="#2">Chapter 2<\/a>/);
 
     const xmlRes = await runPdftohtmlCli(["-xml", "-stdout", "nav.pdf"], files);
     assert.equal(xmlRes.exitCode, 0);

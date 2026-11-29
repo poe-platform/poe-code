@@ -567,9 +567,8 @@ function* runSipsCliSteps<Bytes,Image>(argv: readonly string[], files: Map<strin
                         resizeInput = undefined;
                     }
                     else if (act.kind === "resampleMax") {
-                        const scale = act.maxDim / Math.max(origW, origH, 1);
-                        const nw = Math.max(1, Math.round(curW * scale));
-                        const nh = Math.max(1, Math.round(curH * scale));
+                        const nw = Math.max(1, Math.trunc(curW * act.maxDim / Math.max(origW, origH, 1)));
+                        const nh = Math.max(1, Math.trunc(curH * act.maxDim / Math.max(origW, origH, 1)));
                         curW = nw;
                         curH = nh;
                     }
@@ -582,16 +581,14 @@ function* runSipsCliSteps<Bytes,Image>(argv: readonly string[], files: Map<strin
                         curH = nh;
                     }
                     else if (act.kind === "resampleW") {
-                        const scale = act.width / Math.max(1, origW);
-                        const nw = Math.max(1, Math.round(curW * scale));
-                        const nh = Math.max(1, Math.round(curH * scale));
+                        const nw = Math.max(1, Math.trunc(curW * act.width / Math.max(1, origW)));
+                        const nh = Math.max(1, Math.trunc(curH * act.width / Math.max(1, origW)));
                         curW = nw;
                         curH = nh;
                     }
                     else if (act.kind === "resampleH") {
-                        const scale = act.height / Math.max(1, origH);
-                        const nw = Math.max(1, Math.round(curW * scale));
-                        const nh = Math.max(1, Math.round(curH * scale));
+                        const nw = Math.max(1, Math.trunc(curW * act.height / Math.max(1, origH)));
+                        const nh = Math.max(1, Math.trunc(curH * act.height / Math.max(1, origH)));
                         curW = nw;
                         curH = nh;
                     }

@@ -32,7 +32,8 @@ describe("safe-bash-command-sips (sips & identify)", () => {
     const input = await makeSamplePng(4, 2);
     const files = new Map<string, Uint8Array>([["/input.png", input]]);
     expect((await runSipsCli(["--resampleWidth", "2", "--resampleWidth", "6", "/input.png"], files)).exitCode).toBe(0);
-    expect(await sharp(files.get("/input.png")!).metadata()).toMatchObject({ width: 3, height: 2, density: 144 });
+    // The second scale produces a 1.5-pixel height, truncated to one pixel.
+    expect(await sharp(files.get("/input.png")!).metadata()).toMatchObject({ width: 3, height: 1, density: 144 });
   });
 
   it("queries image properties with sips -g pixelWidth -g pixelHeight -g format", async () => {

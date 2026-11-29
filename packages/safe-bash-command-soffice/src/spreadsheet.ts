@@ -1,3 +1,4 @@
+import { singleByteTables } from "@poe-code/spreadsheet-engine/encoding/tables";
 import { createEngine, type Input, type Destination, type WorkingFiles } from "@poe-code/spreadsheet-engine";
 import { csvFormat } from "@poe-code/spreadsheet-format-csv";
 import { odsFormat } from "@poe-code/spreadsheet-format-ods";
@@ -31,9 +32,9 @@ export function starCalcCsvEncoder(charset: string): { encode(text: string): Uin
     } };
   }
   if (charset === "1" || charset === "12") {
-    const mapping = new Map<string, number>(), decoder = new TextDecoder("windows-1252");
+    const mapping = new Map<string, number>(), table = singleByteTables[charset === "12" ? "iso-8859-1" : "windows-1252"]!;
     for (let byte = 0; byte < 256; byte++) {
-      mapping.set(charset === "12" ? String.fromCharCode(byte) : decoder.decode(Uint8Array.of(byte)), byte);
+      if (table[byte] !== "\uffff") mapping.set(table[byte]!, byte);
     }
     return { encode: text => Uint8Array.from(text, character => mapping.get(character) ?? 63) };
   }

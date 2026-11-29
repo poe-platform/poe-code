@@ -48,7 +48,7 @@ export function wrapFontCaption(bytes: Uint8Array, text: string, width: number, 
     } finally { runtime._font_close(); runtime._free(pointer); }
 }
 
-export function* renderFontCaptionSpans(bytes: Uint8Array, text: string, width: number, pointsize: number, density: number, strokeWidth: number, signal?: AbortSignal, layout?: { height?: number; wrap: boolean; gravity?: GravityPosition | undefined }): Generator<{ width: number; height: number } | { position: number; coverage: Uint8Array }, void, void> {
+export function* renderFontCaptionSpans(bytes: Uint8Array, text: string, width: number, pointsize: number, density: number, strokeWidth: number, signal?: AbortSignal, layout?: { height?: number; wrap: boolean; gravity?: GravityPosition | undefined; stroke?: RgbaColor }): Generator<{ width: number; height: number } | { position: number; coverage: Uint8Array; stroke: boolean }, void, void> {
     if (bytes.length > 16 * 1024 * 1024) throw new Error("font exceeds memory limit");
     signal?.throwIfAborted();
     const runtime = createFontRuntime({ locateFile: path => path });
@@ -60,9 +60,9 @@ export function* renderFontCaptionSpans(bytes: Uint8Array, text: string, width: 
         const metric = runtime._font_metrics() / 4;
         const ascent = runtime.HEAP32[metric]! / 64, descent = runtime.HEAP32[metric + 1]! / 64;
         const lineHeight = ascent - descent;
-        const glyph = (char: string) => {
+        const glyph = (char: string, stroke = false) => {
             signal?.throwIfAborted();
-            const address = runtime._font_glyph(char.codePointAt(0)!);
+            const address = stroke ? runtime._font_stroke(char.codePointAt(0)!, strokeWidth) : runtime._font_glyph(char.codePointAt(0)!);
             if (!address) throw new Error("unable to render font glyph");
             const at = address / 4, values = runtime.HEAP32;
             return { width: values[at]!, height: values[at + 1]!, pitch: values[at + 2]!, bitmap: values[at + 3]!,
@@ -102,17 +102,20 @@ export function* renderFontCaptionSpans(bytes: Uint8Array, text: string, width: 
             }
             let previous = 0;
             for (const char of content) {
-                const { width: columns, height: rows, pitch, bitmap, left, top, advance, id } = glyph(char);
+                const { advance, id } = glyph(char);
                 x += runtime._font_kerning(previous, id) / 64;
-                for (let y = 0; y < rows; y++) {
-                    const dy = Math.floor(row * lineHeight + baseline) - top + y;
-                    if (dy < 0 || dy >= height) continue;
-                    const origin = Math.floor(x) + left;
-                    for (let column = Math.max(0, -origin); column < Math.min(columns, width - origin); column += 512) {
-                        signal?.throwIfAborted();
-                        const count = Math.min(512, columns - column, width - origin - column);
-                        const coverage = runtime.HEAPU8.slice(bitmap + y * pitch + column, bitmap + y * pitch + column + count);
-                        yield { position: (dy * width + origin + column) * 4, coverage };
+                for (const stroke of layout?.stroke?.a && strokeWidth > 0 ? [false, true] : [false]) {
+                    const { width: columns, height: rows, pitch, bitmap, left, top } = glyph(char, stroke);
+                    for (let y = 0; y < rows; y++) {
+                        const dy = Math.floor(row * lineHeight + baseline) - top + y;
+                        if (dy < 0 || dy >= height) continue;
+                        const origin = Math.floor(x) + left;
+                        for (let column = Math.max(0, -origin); column < Math.min(columns, width - origin); column += 512) {
+                            signal?.throwIfAborted();
+                            const count = Math.min(512, columns - column, width - origin - column);
+                            const coverage = runtime.HEAPU8.slice(bitmap + y * pitch + column, bitmap + y * pitch + column + count);
+                            yield { position: (dy * width + origin + column) * 4, coverage, stroke };
+                        }
                     }
                 }
                 x += advance; previous = id;
@@ -132,14 +135,14 @@ export function blendFontCaptionSpan(pixels: Float64Array, coverage: Uint8Array,
     }
 }
 
-export function renderFontCaption(bytes: Uint8Array, text: string, width: number, pointsize: number, density: number, fill: RgbaColor, background: RgbaColor, strokeWidth: number, signal?: AbortSignal, layout?: { height?: number; wrap: boolean; gravity?: GravityPosition | undefined }) {
+export function renderFontCaption(bytes: Uint8Array, text: string, width: number, pointsize: number, density: number, fill: RgbaColor, background: RgbaColor, strokeWidth: number, signal?: AbortSignal, layout?: { height?: number; wrap: boolean; gravity?: GravityPosition | undefined; stroke?: RgbaColor }) {
     let height = 0, pixels = new Float64Array();
     for (const span of renderFontCaptionSpans(bytes, text, width, pointsize, density, strokeWidth, signal, layout)) {
         if ("width" in span) {
             width = span.width; height = span.height;
             pixels = new Float64Array(width * height * 4);
             for (let i = 0; i < pixels.length; i += 4) pixels.set([background.r, background.g, background.b, background.a], i);
-        } else blendFontCaptionSpan(pixels.subarray(span.position, span.position + span.coverage.length * 4), span.coverage, fill);
+        } else blendFontCaptionSpan(pixels.subarray(span.position, span.position + span.coverage.length * 4), span.coverage, span.stroke ? layout!.stroke! : fill);
     }
     return { width, height, pixels };
 }

@@ -6399,7 +6399,7 @@ function createFontLabel(text: string, state: MagickState, font: Uint8Array, wra
         state.pointsize, state.density, state.strokeWidth, signal);
     const caption = renderFontCaption(font, text, label?.width ?? (state.hasSize ? state.sizeWidth : 0), label?.pointsize ?? state.pointsize, state.density,
         state.fill, state.background, state.strokeWidth, signal,
-        { wrap, gravity: state.gravity, ...(label ? { height: label.height } : state.hasSize ? { height: state.captionHeight ?? state.sizeHeight } : {}) });
+        { wrap, stroke: state.stroke, gravity: state.gravity, ...(label ? { height: label.height } : state.hasSize ? { height: state.captionHeight ?? state.sizeHeight } : {}) });
     return { width: caption.width, height: caption.height, data: Uint8Array.from(caption.pixels, Math.round),
         data16: Uint16Array.from(caption.pixels, value => Math.round(value * 257)), evaluateSamples: caption.pixels,
         format: "png", channels: 4, depth: "ushort", space: "srgb", density: state.density,
@@ -8159,7 +8159,7 @@ function* magickDrawSteps(img: Pick<RgbaImage, "width" | "height">, drawCmd: str
             const x = num();
             const y = num();
             const txt = tokens[i++] ?? "";
-            svgElements.push(`<text x="${x}" y="${y}" font-size="${state.pointsize}" fill="${paintFill}">${escapeXml(txt)}</text>`);
+            svgElements.push(`<text x="${x}" y="${y}" font-size="${state.pointsize}" fill="${paintFill}" stroke="${paintStroke}" stroke-width="${strokeWidth}">${escapeXml(txt)}</text>`);
         }
         else if (cmd === "polygon" || cmd === "polyline") {
             const pts: Array<{ x: number; y: number }> = [];
@@ -8270,6 +8270,34 @@ function* annotatePixelSteps(img: Pick<RgbaImage, "width" | "height">, offsetStr
     const baseTopY = Math.round(y * scale - glyphH);
     const startX = x * scale;
     const srcA = fill.a / 255;
+    const edges: [number, number, number, number][] = [];
+    const radius = state.strokeWidth * scale / 2;
+    const edge = (ax: number, ay: number, bx: number, by: number) => {
+        const points: [number, number, number, number] = [
+            startX + a * (ax - startX) + c * (ay - y * scale), y * scale + b * (ax - startX) + d * (ay - y * scale),
+            startX + a * (bx - startX) + c * (by - y * scale), y * scale + b * (bx - startX) + d * (by - y * scale)];
+        if (Math.min(points[0], points[2]) - radius >= img.width || Math.max(points[0], points[2]) + radius < 0 ||
+            Math.min(points[1], points[3]) - radius >= img.height || Math.max(points[1], points[3]) + radius < 0) return;
+        edges.push(points);
+    };
+    if (state.stroke.a > 0 && radius > 0) for (let ci = 0; ci < text.length; ci++) {
+        yield;
+        const ch = text.charCodeAt(ci);
+        if (ch <= 32) continue;
+        const glyph = Math.max(0, Math.min(94, ch - 32));
+        const ink = (gx: number, gy: number) => gx >= 0 && gx < 5 && gy >= 0 && gy < 7 && (FONT_5X7[glyph * 5 + gx]! & (1 << gy)) !== 0;
+        const left = Math.round(startX + ci * advanceX);
+        const top = baseTopY + ([103, 106, 112, 113, 121, 44, 59].includes(ch) ? Math.max(1, Math.round(glyphH / 7)) : 0);
+        for (let gy = 0; gy < 7; gy++) for (let gx = 0; gx < 5; gx++) {
+            if (!ink(gx, gy)) continue;
+            const x0 = left + Math.ceil(gx * glyphW / 5), x1 = left + Math.ceil((gx + 1) * glyphW / 5);
+            const y0 = top + Math.ceil(gy * glyphH / 7), y1 = top + Math.ceil((gy + 1) * glyphH / 7);
+            if (!ink(gx - 1, gy)) edge(x0, y0, x0, y1);
+            if (!ink(gx + 1, gy)) edge(x1, y0, x1, y1);
+            if (!ink(gx, gy - 1)) edge(x0, y0, x1, y0);
+            if (!ink(gx, gy + 1)) edge(x0, y1, x1, y1);
+        }
+    }
     for (let start = 0; start < img.width * img.height; start += 1024) {
         yield;
         const count = Math.min(1024, img.width * img.height - start);
@@ -8303,6 +8331,26 @@ function* annotatePixelSteps(img: Pick<RgbaImage, "width" | "height">, offsetStr
                     dst[dIdx + 3] = Math.round(outA * 255);
                 }
             }
+        }
+        const nearby = edges.filter(([, ay, , by]) => Math.max(ay, by) + radius >= Math.floor(start / img.width) && Math.min(ay, by) - radius <= Math.floor((start + count - 1) / img.width) + 1);
+        if (nearby.length) for (let i = 0; i < count; i++) {
+            if (i % 64 === 0) yield;
+            const x = (start + i) % img.width, y = Math.floor((start + i) / img.width);
+            let coverage = 0;
+            for (const sy of [0.25, 0.75]) for (const sx of [0.25, 0.75]) {
+                for (const [ax, ay, bx, by] of nearby) {
+                    if (x + sx < Math.min(ax, bx) - radius || x + sx > Math.max(ax, bx) + radius || y + sy < Math.min(ay, by) - radius || y + sy > Math.max(ay, by) + radius) continue;
+                    const dx = bx - ax, dy = by - ay;
+                    const t = dx || dy ? Math.max(0, Math.min(1, ((x + sx - ax) * dx + (y + sy - ay) * dy) / (dx * dx + dy * dy))) : 0;
+                    if ((x + sx - ax - t * dx) ** 2 + (y + sy - ay - t * dy) ** 2 <= radius ** 2) { coverage++; break; }
+                }
+            }
+            const alpha = coverage / 4 * state.stroke.a / 255, at = i * 4;
+            if (!alpha) continue;
+            const behind = dst[at + 3]! / 255 * (1 - alpha), combined = alpha + behind;
+            for (const [channel, value] of [state.stroke.r, state.stroke.g, state.stroke.b].entries())
+                dst[at + channel] = Math.round((value * alpha + dst[at + channel]! * behind) / combined);
+            dst[at + 3] = Math.round(combined * 255);
         }
         yield { kind: "write", position: start * 4, data: dst };
     }
@@ -22417,7 +22465,7 @@ async function parseStoredCompareInput(token:string,state:MagickState,backend:Co
     state.pointsize, state.density, state.strokeWidth, signal);
    const spans = renderFontCaptionSpans(font, text, label?.width ?? (state.hasSize ? state.sizeWidth : 0), label?.pointsize ?? state.pointsize, state.density,
     state.strokeWidth, signal,
-    { wrap: kind === "caption", gravity: state.gravity, ...(label ? { height: label.height } : state.hasSize ? { height: state.captionHeight ?? state.sizeHeight } : {}) });
+    { wrap: kind === "caption", stroke: state.stroke, gravity: state.gravity, ...(label ? { height: label.height } : state.hasSize ? { height: state.captionHeight ?? state.sizeHeight } : {}) });
    for (const span of spans) {
     await yieldTurn(signal);
     if ("width" in span) {
@@ -22432,7 +22480,7 @@ async function parseStoredCompareInput(token:string,state:MagickState,backend:Co
     } else {
      const bytes = await backend.storage.read(image!.storedEvaluateSamples! + span.position * 8, span.coverage.length * 32);
      const pixels = new Float64Array(bytes.slice().buffer);
-     blendFontCaptionSpan(pixels, span.coverage, state.fill);
+     blendFontCaptionSpan(pixels, span.coverage, span.stroke ? state.stroke : state.fill);
      await backend.storage.write(image!.storedEvaluateSamples! + span.position * 8, new Uint8Array(pixels.buffer));
      await backend.storage.write(image!.storedData16!.position + span.position * 2, new Uint8Array(Uint16Array.from(pixels, value => Math.round(value * 257)).buffer));
      await backend.storage.write(image!.position + span.position, Uint8Array.from(pixels, Math.round));

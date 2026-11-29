@@ -26,6 +26,22 @@ it("merges ordered pages without losing geometry, rotation, content, fonts, imag
   assert.ok(JSON.stringify(merged.getPage(0).pageDict).includes("Annots"));
 });
 
+it("copies every page from a single source without changing the input", async () => {
+  const doc = PdfDocument.create();
+  for (const text of ["Page one", "Page two", "Page three"]) {
+    doc.addPage([200, 100]).drawText(text, { x: 20, y: 40 });
+  }
+  const input = doc.save(), files = new Map([["in.pdf", input]]);
+  assert.deepEqual(await runPdfuniteCli(["in.pdf", "out.pdf"], files), { exitCode: 0, stdout: "", stderr: "" });
+  const output = PdfDocument.load(files.get("out.pdf")!);
+  assert.equal(output.pageCount, 3);
+  for (let i = 0; i < 3; i++) {
+    assert.deepEqual(output.getPage(i).getSize(), { width: 200, height: 100 });
+    assert.equal(output.getPage(i).extractText(), doc.getPage(i).extractText());
+  }
+  assert.deepEqual(files.get("in.pdf"), input);
+});
+
 it("preserves real embedded font program bytes", async () => {
   const input = new Uint8Array(readFileSync(new URL("../../pdf-ast/src/fixtures/pdfjs-pattern_text_embedded_font.pdf", import.meta.url)));
   const source = PdfDocument.load(input);
@@ -74,7 +90,7 @@ it("preserves nonzero inherited media-box coordinates", async () => {
 });
 
 it("checks arity, help aliases, version and resource limits", async () => {
-  for (const args of [[], ["a"], ["a", "b"]]) {
+  for (const args of [[], ["a"]]) {
     const result = await runPdfuniteCli(args, new Map());
     assert.equal(result.exitCode, 99); assert.ok(result.stderr.includes("Usage: pdfunite"));
   }

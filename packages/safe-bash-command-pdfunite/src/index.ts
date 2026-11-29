@@ -133,7 +133,7 @@ function* runPdfuniteCliSteps(argv: readonly string[], files: Map<string, Uint8A
         if (arg.startsWith("-")) return { exitCode: 99, stdout: "", stderr: usage };
         positionals.push(arg);
     }
-    if (positionals.length < 3) {
+    if (positionals.length < 2) {
         return {
             exitCode: 99,
             stdout: "",

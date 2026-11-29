@@ -19,7 +19,7 @@ export async function executeRetainedUnite(context: CommandContext, argv: readon
     if (arg.startsWith("-")) return diagnostic(pdfuniteUsage, 99);
     paths.push(arg);
   }
-  if (paths.length < 3) return diagnostic(pdfuniteUsage, 99);
+  if (paths.length < 2) return diagnostic(pdfuniteUsage, 99);
   const destination = paths.pop()!, storage = { fs: context.fs, directory: resolvePath(context.cwd, context.env.TMPDIR || "/tmp") };
   const charged = new Set<string>(); let inputBytes = 0, totalPages = 0;
   async function* sources() {

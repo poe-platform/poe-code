@@ -22,7 +22,7 @@ async function fixture(input: Uint8Array, args: string[]) {
     stderr: { async write(bytes: Uint8Array) { stderr.push(bytes.slice()); } } };
   return { fs, context, controller, stderr, counts: () => ({ reads, writes, published }), async clean() { assert.deepEqual(await fs.readdir("/scratch"), []); } };
 }
-for (const args of [["in.pdf", "in.pdf", "out.pdf"], ["in.pdf", "in.pdf", "in.pdf"]]) {
+for (const args of [["in.pdf", "out.pdf"], ["--", "in.pdf", "out.pdf"], ["in.pdf", "in.pdf", "out.pdf"], ["in.pdf", "in.pdf", "in.pdf"]]) {
   it(`merges sequential retained inputs with exact output: ${args.join(" ")}`, async () => {
     const input = pdf(), files = new Map([["in.pdf", input]]), expected = await runPdfuniteCli(args, files), f = await fixture(input, args);
     assert.equal((await createPdfuniteCommand().execute(f.context)).exitCode, expected.exitCode);
@@ -31,7 +31,21 @@ for (const args of [["in.pdf", "in.pdf", "out.pdf"], ["in.pdf", "in.pdf", "in.pd
     assert.deepEqual(f.counts(), { reads: 0, writes: 0, published: 1 }); await f.clean();
   });
 }
-for (const args of [["--help"], ["--version"], [], ["in.pdf"], ["in.pdf", "out"], ["-unknown", "--help"], ["missing.pdf", "in.pdf", "out.pdf"]]) {
+it("copies a single retained source with all pages and no diagnostics", async () => {
+  const input = pdf(), f = await fixture(input, ["in.pdf", "out.pdf"]);
+  assert.equal((await createPdfuniteCommand().execute(f.context)).exitCode, 0);
+  const source = PdfDocument.load(input), output = PdfDocument.load(await f.fs.readFile("/out.pdf"));
+  assert.equal(output.pageCount, 3);
+  for (let i = 0; i < 3; i++) {
+    assert.deepEqual(output.getPage(i).getSize(), source.getPage(i).getSize());
+    assert.equal(output.getPage(i).extractText(), source.getPage(i).extractText());
+  }
+  assert.deepEqual(await f.fs.readFile("/in.pdf"), input);
+  assert.deepEqual(f.stderr, []);
+  assert.deepEqual(f.counts(), { reads: 0, writes: 0, published: 1 });
+  await f.clean();
+});
+for (const args of [["--help"], ["--version"], [], ["in.pdf"], ["-unknown", "--help"], ["missing.pdf", "in.pdf", "out.pdf"]]) {
   it(`preserves diagnostics without whole-file I/O: ${args.join(" ")}`, async () => {
     const input = pdf(), expected = await runPdfuniteCli(args, new Map([["in.pdf", input]])), f = await fixture(input, args);
     assert.equal((await createPdfuniteCommand().execute(f.context)).exitCode, expected.exitCode);

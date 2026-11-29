@@ -44,18 +44,22 @@ describe("safe-bash sips & identify integration", () => {
   });
 });
 
-it("converts HEIF through the caller filesystem", async () => {
+it("rejects HEIF-family exports through the caller filesystem", async () => {
   const fs = createMemoryFileSystem();
-  const input = sharp({create: {width: 37, height: 29, channels: 4, background: "red"}}).heif().toBufferSync();
-  await fs.writeFile("/input.heif", input);
-  const shell = new Shell({fs}).use(sipsCommands());
+  const input = sharp({create: {width: 37, height: 29, channels: 4, background: "red"}}).png().toBufferSync();
+  await fs.writeFile("/input.png", input);
+  const shell = new Shell({fs}).use(sipsCommands()).use(imagemagickCommands());
   try {
-    const result = await shell.exec("sips -Z 20 -s format avif /input.heif --out /output.avif");
-    assert.equal(result.exitCode, 0, result.stderr);
-    const metadata = sharp(await fs.readFile("/output.avif")).metadataSync();
-    assert.equal(metadata.format, "avif");
-    assert.equal(metadata.width, 20);
-    assert.equal(metadata.height, 16);
+    for (const format of ["heic", "heif", "avif"]) {
+      const path = `/output.${format}`;
+      await fs.writeFile(path, Uint8Array.of(42));
+      for (const command of [`sips -s format ${format} /input.png --out ${path}`, `magick /input.png ${path}`]) {
+        const result = await shell.exec(command);
+        assert.equal(result.exitCode, 1);
+        assert.ok(result.stderr.includes("no HEVC/AV1 encode delegate"));
+        assert.deepEqual(await fs.readFile(path), Uint8Array.of(42));
+      }
+    }
   } finally {await shell.dispose();}
 });
 

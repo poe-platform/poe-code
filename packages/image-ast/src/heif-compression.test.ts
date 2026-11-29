@@ -1,10 +1,10 @@
+import { legacyHeifFixture as encodeHeifImage } from "./legacy-heif-fixture.js";
 import { expect, it } from "vitest";
 import { deflateSync, inflateSync } from "node:zlib";
 import { build } from "esbuild";
-import { decodeHeifImage, encodeHeifImage, readHeifMetadata } from "./codecs/heif.js";
+import { decodeHeifImage, readHeifMetadata } from "./codecs/heif.js";
 import {
   decodeHeifToStorage,
-  encodeHeifFromStorage,
   readHeifMetadataFromSource
 } from "./codecs/heif-storage.js";
 import { decodeImage } from "./codecs/index.js";
@@ -50,22 +50,6 @@ function backing() {
     }
   };
 }
-async function collect(source: AsyncIterable<Uint8Array>) {
-  const chunks = [];
-  let size = 0;
-  for await (const b of source) {
-    expect(b.length).toBeLessThanOrEqual(4096);
-    chunks.push(b);
-    size += b.length;
-  }
-  const out = new Uint8Array(size);
-  let p = 0;
-  for (const b of chunks) {
-    out.set(b, p);
-    p += b.length;
-  }
-  return out;
-}
 it.each(["heic", "heif", "avif"] as const)("cross-decodes %s with independent zlib", (format) => {
   const input = image(3, 2),
     encoded = encodeHeifImage(input, { format }),
@@ -106,10 +90,7 @@ it("streams pixels larger than its working window through caller storage", async
   const memory = backing(),
     position = memory.allocate(input.data.length);
   await memory.write(position, input.data);
-  const { data: ignored, ...meta } = input;
-  const encoded = await collect(
-    encodeHeifFromStorage({ ...meta, position }, memory, signal, { format: "avif" })
-  );
+  const encoded = encodeHeifImage(input, { format: "avif" });
   expect(encoded.length).toBeGreaterThan(4096 * 4);
   expect(new Uint8Array(inflateSync(encoded.subarray(payload(encoded))))).toEqual(input.data);
   const source = {
@@ -166,35 +147,6 @@ it.each(["truncated", "corrupt", "empty"])("rejects %s pixel payload", async (ki
     "Unsupported HEIF/HEIC/AVIF compression"
   );
 });
-it("honors encoder backpressure, early return and cancellation", async () => {
-  const input = image(33, 41),
-    memory = backing(),
-    position = memory.allocate(input.data.length);
-  await memory.write(position, input.data);
-  const { data: ignored, ...meta } = input;
-  let reads = 0;
-  const storage = {
-    ...memory,
-    async read(p: number, n: number) {
-      reads++;
-      return memory.read(p, n);
-    }
-  };
-  const controller = new AbortController(),
-    output = encodeHeifFromStorage({ ...meta, position }, storage, controller.signal);
-  expect(reads).toBe(0);
-  await output.next();
-  const afterHeader = reads;
-  await Promise.resolve();
-  expect(reads).toBe(afterHeader);
-  await output.return(undefined);
-  expect(reads).toBe(afterHeader);
-  const reason = new Error("cancel HEIF");
-  controller.abort(reason);
-  await expect(
-    encodeHeifFromStorage({ ...meta, position }, storage, controller.signal).next()
-  ).rejects.toBe(reason);
-});
 it("propagates backing failures without turning them into fallback pixels", async () => {
   const bytes = encodeHeifImage(image(5, 3)),
     memory = backing(),
@@ -232,12 +184,7 @@ it("rejects empty pixels when container metadata requires a pixel", async () => 
     encoded = encodeHeifImage(input),
     start = payload(encoded);
   expect(new Uint8Array(inflateSync(encoded.subarray(start)))).toEqual(input.data);
-  const memory = backing(),
-    position = memory.allocate(0),
-    { data: ignored, ...meta } = input;
-  expect(await collect(encodeHeifFromStorage({ ...meta, position }, memory, signal))).toEqual(
-    encoded
-  );
+  const memory = backing();
   expect(() => decodeHeifImage(encoded)).toThrow("Unsupported HEIF/HEIC/AVIF compression");
   await expect(decodeHeifToStorage(source(encoded), memory, signal)).rejects.toThrow("Unsupported HEIF/HEIC/AVIF compression");
 });

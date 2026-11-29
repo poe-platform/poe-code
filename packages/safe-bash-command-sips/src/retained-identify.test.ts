@@ -1,3 +1,5 @@
+import { legacyHeifFixture } from "../../image-ast/src/legacy-heif-fixture.js";
+import { decodeImage } from "@poe-code/image-ast";
 import {expect,it} from "vitest";
 import sharp from "@poe-code/image-ast";
 import {MemoryFileSystem} from "@poe-code/safe-fs/core";
@@ -7,7 +9,7 @@ import {createIdentifyCommand,runIdentifyCli,runSipsCli} from "./index.js";
 for(const format of ["png","jpeg","webp","tiff","gif","bmp","ppm","pgm","pbm","heic","heif","avif"] as const)
 for(const args of [[],["-format","%f %wx%h %[size] %[channels]"],["-verbose"]])
 it(`identifies retained ${format} ${args.join(" ")} without whole-file reads`,async()=>{
- const bytes=await sharp({create:{width:17,height:13,channels:4,background:"green"}}).toFormat(format).toBuffer(),fs=new MemoryFileSystem();await fs.writeFile("/in",bytes);
+ const options={create:{width:17,height:13,channels:4 as const,background:"green"}},bytes=format==="heic"||format==="heif"||format==="avif"?legacyHeifFixture(decodeImage(undefined,options),{format}):await sharp(options).toFormat(format).toBuffer(),fs=new MemoryFileSystem();await fs.writeFile("/in",bytes);
  const guarded=new Proxy(fs,{get(target,key){if(key==="readFile")return ()=>{throw new Error("whole input forbidden");};const value=Reflect.get(target,key,target);return typeof value==="function"?value.bind(target):value;}});
  const arguments_=createCommandArguments([...args,"in"]),stdout:string[]=[],stderr:string[]=[];
  const context={command:"identify",args:arguments_.args,argumentValues:arguments_,cwd:"/",env:{},fs:guarded,signal:new AbortController().signal,stdin:(async function*(){})(),stdout:{async write(bytes:Uint8Array){stdout.push(new TextDecoder().decode(bytes));}},stderr:{async write(bytes:Uint8Array){stderr.push(new TextDecoder().decode(bytes));}}} as CommandContext;
@@ -61,7 +63,8 @@ import {build} from "esbuild";
 import {Miniflare} from "miniflare";
 import {fileURLToPath} from "node:url";
 it.each(["bmp","heif"] as const)("runs %s queries with external source and backing in Workerd above the cache window",async format=>{
- let bytes=await sharp({create:{width:1024,height:513,channels:3,background:"blue"}}).toFormat(format).toBuffer();
+ const options={create:{width:1024,height:513,channels:3 as const,background:"blue"}};
+ let bytes=format==="heif"?legacyHeifFixture(decodeImage(undefined,options),{format}):await sharp(options).toFormat(format).toBuffer();
  if(format==="heif"){const oldSize=new DataView(bytes.buffer,bytes.byteOffset,bytes.byteLength).getUint32(0),size=1024*1024+20,expanded=new Uint8Array(size+bytes.length-oldSize);expanded.set(bytes.subarray(oldSize),size);new DataView(expanded.buffer).setUint32(0,size);expanded.set(new TextEncoder().encode("ftypzzzz"),4);expanded.set(new TextEncoder().encode("heif"),size-4);bytes=expanded;}
  const cases=[{command:"identify",args:["-format","%wx%h %[size]","/in"],scratch:0},{command:"identify",args:["-verbose","/in"],scratch:1},{command:"sips",args:["-g","allxml","/in"],scratch:0}];
  const expected=await Promise.all(cases.map(({command,args})=>(command==="sips"?runSipsCli:runIdentifyCli)(args,new Map([["/in",bytes]]))));

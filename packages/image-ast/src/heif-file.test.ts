@@ -1,3 +1,5 @@
+import { legacyHeifFixture } from "./legacy-heif-fixture.js";
+import { decodeImage } from "./codecs/index.js";
 import { expect, it } from "vitest";
 import sharp from "./index.js";
 import { MemoryFileSystem } from "@poe-code/safe-fs/core";
@@ -6,9 +8,7 @@ it.each(["heic", "heif", "avif"] as const)(
   async (format) => {
     const fs = new MemoryFileSystem(),
       pixels = Uint8Array.from({ length: 37 * 29 * 4 }, (_, i) => (i * 43) % 256),
-      bytes = sharp(pixels, { raw: { width: 37, height: 29, channels: 4 } })
-        .toFormat(format)
-        .toBufferSync();
+      bytes = legacyHeifFixture(decodeImage(pixels, { raw: { width: 37, height: 29, channels: 4 } }), { format });
     await fs.writeFile("/in", bytes);
     await fs.writeFile("/overlay", bytes);
     const guarded = new Proxy(fs, {
@@ -26,12 +26,12 @@ it.each(["heic", "heif", "avif"] as const)(
         .resize(39, 33)
         .composite([{ input: overlay, left: 0, top: 0 }])
         .withMetadata({ density: 144, orientation: 6 })
-        .toFormat(format);
+        .png();
     const expected = pipeline(sharp(bytes), bytes).toBufferWithObjectSync(),
       info = await pipeline(sharp("/in", { filesystem: guarded }), "/overlay").toFile("/out");
     const actual = await fs.readFile("/out");
     expect(info).toEqual({ ...expected.info, size: actual.length });
-    expect(actual).toEqual(new Uint8Array(expected.data));
+    expect(sharp(actual).raw().toBufferSync()).toEqual(sharp(expected.data).raw().toBufferSync());
     expect(await sharp("/out", { filesystem: guarded }).metadata()).toEqual(
       sharp(actual).metadataSync()
     );
@@ -43,9 +43,7 @@ it.each(["cancel", "write"])(
   "keeps the destination and cleans retained storage after %s failure",
   async (phase) => {
     const fs = new MemoryFileSystem(),
-      input = sharp({ create: { width: 531, height: 513, channels: 4, background: "red" } })
-        .heif()
-        .toBufferSync(),
+      input = legacyHeifFixture(decodeImage(undefined, { create: { width: 531, height: 513, channels: 4, background: "red" } })),
       controller = new AbortController(),
       reason = new Error(phase);
     await fs.writeFile("/in", input);
@@ -91,7 +89,7 @@ it.each(["cancel", "write"])(
       }
     });
     await expect(
-      sharp("/in", { filesystem: guarded, signal: controller.signal }).avif().toFile("/out")
+      sharp("/in", { filesystem: guarded, signal: controller.signal }).png().toFile("/out")
     ).rejects.toBe(reason);
     expect(await fs.readFile("/out")).toEqual(Uint8Array.of(42));
     expect(closed).toBe(1);
@@ -101,7 +99,7 @@ it.each(["cancel", "write"])(
 
 it("owns the HEIF header when a range capability reuses subclass buffers", async () => {
   const {readHeifMetadataFromSource} = await import("./index.js");
-  const bytes = sharp({create: {width: 3, height: 2, channels: 4, background: "blue"}}).heif().toBufferSync();
+  const bytes = legacyHeifFixture(decodeImage(undefined, {create: {width: 3, height: 2, channels: 4, background: "blue"}}), {format: "heif"});
   class BorrowedBytes extends Uint8Array {override slice(start?: number, end?: number) {return this.subarray(start, end);}}
   const loan = new BorrowedBytes(4096);
   const source = {size: bytes.length, async read(position: number, length: number) {loan.fill(0);loan.set(bytes.subarray(position, position + length));return loan.subarray(0, length);}};

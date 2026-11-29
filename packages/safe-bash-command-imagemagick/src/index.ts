@@ -21520,7 +21520,12 @@ async function tryConvertFilesResult(argv: readonly string[], input: ConvertFile
         }
         if (!image) { await backend.publishPending(); return { exitCode: 1, stdout: "", stderr: `magick: no images defined '${outSpec}'\n` }; }
         await yieldTurn(signal);
-        return writeStoredConvertOutput(stack, state, outSpec, input, backend, signal, analysis);
+        try {
+            return await writeStoredConvertOutput(stack, state, outSpec, input, backend, signal, analysis);
+        } catch (error) {
+            signal.throwIfAborted();
+            return { exitCode: 1, stdout: "", stderr: `magick: ${(error as Error).message}\n` };
+        }
     });
 }
 

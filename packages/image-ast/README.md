@@ -84,14 +84,12 @@ state, preserving resolution axes, units, and orientation. Untagged images omit 
 `lzw`, `deflate`, `packbits`, and `jpeg`: use `.tiff({compression: "lzw"})`
 or `tiffCompression` on encode options. LZW and Deflate use horizontal prediction for 8- and 16-bit integer samples. Set `tiffPredictor: 1` (or `.tiff({predictor: "none"})`) to disable it, or `tiffPredictor: 2` (`predictor: "horizontal"`) to request it explicitly. Compressed file output uses caller-backed
 scratch storage. Set `tiffAlpha` to `associated`, `unassociated` (default), or `unspecified` to select extra-sample metadata; associated output multiplies all samples by alpha to match ImageMagick. CMYK TIFF preserves stored ink samples as four separated channels, plus optional alpha, and can share a file with RGB pages. JPEG TIFF uses three color channels and discards alpha; CMYK with JPEG compression is unsupported.
-`decodeHeifToStorage`, `encodeHeifFromStorage`, and `readHeifMetadataFromSource`
-use 4 KiB pages and the shared zlib codec for the existing HEIC/HEIF/AVIF
-container contract. File inputs, composite sources, metadata and outputs use the
-caller's injected safe-fs. Format admission scans compatible brands in bounded
-ranges, including brands beyond the initial header. Encoding makes a sizing pass over caller-backed pixels
-before emitting the container, so neither compressed output nor box tables need
-whole-file buffering. The synchronous byte APIs remain available for in-memory
-callers; this does not add native HEVC or AV1 decoding.
+`decodeHeifToStorage` and `readHeifMetadataFromSource` use 4 KiB pages
+and the caller's injected safe-fs. Format admission scans compatible brands in
+bounded ranges, including brands beyond the initial header. Legacy private
+pixel payloads and embedded previews remain readable; native HEVC/AV1 pixel
+encoding and decoding are unavailable. HEIC/HEIF/AVIF output fails with a
+"no HEVC/AV1 encode delegate" error without replacing the destination.
 
 `encodePngFromStorage(image, storage, signal)` produces bounded PNG chunks
 under downstream backpressure. Pass `{ pngInterlace: true }` as the fourth argument

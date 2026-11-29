@@ -1,3 +1,4 @@
+import { legacyHeifFixture } from "../../image-ast/src/legacy-heif-fixture.js";
 import { createCommandArguments, type CommandContext } from "safe-bash-contracts/command";
 import { bindFileOutputBudget } from "safe-bash-contracts/filesystem-output-budget";
 import { expect, it } from "vitest";
@@ -6,7 +7,7 @@ import { MemoryFileSystem } from "@poe-code/safe-fs/core";
 import { createCompareCommand, createMagickCommand, runCompareCli } from "./index.js";
 for (const format of ["png", "jpeg", "webp", "tiff", "gif", "bmp", "ppm", "heif", "pdf"] as const)
     it(`compares retained ${format} files and publishes an identical diff`, async () => {
-        const a = await sharp({ create: { width: 17, height: 11, channels: 4, background: "red" } }).toFormat(format).toBuffer(), b = await sharp({ create: { width: 13, height: 15, channels: 4, background: "blue" } }).toFormat(format).toBuffer();
+        const a = format === "heif" ? legacyHeifFixture(decodeImage(undefined, { create: { width: 17, height: 11, channels: 4, background: "red" } }), { format }) : await sharp({ create: { width: 17, height: 11, channels: 4, background: "red" } }).toFormat(format).toBuffer(), b = format === "heif" ? legacyHeifFixture(decodeImage(undefined, { create: { width: 13, height: 15, channels: 4, background: "blue" } }), { format }) : await sharp({ create: { width: 13, height: 15, channels: 4, background: "blue" } }).toFormat(format).toBuffer();
         const fs = new MemoryFileSystem();
         await fs.writeFile("/a", a);
         await fs.writeFile("/b", b);

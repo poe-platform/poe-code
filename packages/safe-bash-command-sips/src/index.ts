@@ -264,9 +264,9 @@ function* runSipsCliSteps<Bytes,Image>(argv: readonly string[], files: Map<strin
                     "com.compuserve.gif           gif   Writable\n" +
                     "com.microsoft.bmp            bmp   Writable\n" +
                     "org.webmproject.webp         webp  Writable\n" +
-                    "public.avif                  avif  Writable\n" +
-                    "public.heic                  heic  Writable\n" +
-                    "public.heif                  heif  Writable\n" +
+                    "public.avif                  avif\n" +
+                    "public.heic                  heic\n" +
+                    "public.heif                  heif\n" +
                     "public.jpeg                  jpeg  Writable\n" +
                     "public.png                   png   Writable\n" +
                     "public.tiff                  tiff  Writable\n",

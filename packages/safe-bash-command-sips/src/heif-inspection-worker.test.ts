@@ -1,10 +1,13 @@
+import { legacyHeifFixture } from "../../image-ast/src/legacy-heif-fixture.js";
+import { decodeImage } from "@poe-code/image-ast";
 import { expect, it } from "vitest";
 import { build } from "esbuild";
 import { Miniflare } from "miniflare";
 import { fileURLToPath } from "node:url";
 import sharp from "@poe-code/image-ast";
 it.each([["png", "png"], ["heif", "png"], ["png", "pdf"]] as const)("mutates and inspects %s to %s above the cache size using external Worker storage and bounded allocations", async (format, outputFormat) => {
-    const input = await sharp({ create: { width: 531, height: 513, channels: 4, background: "red" } }).toFormat(format).toBuffer();
+    const options = { create: { width: 531, height: 513, channels: 4 as const, background: "red" } };
+    const input = format === "heif" ? legacyHeifFixture(decodeImage(undefined, options), { format }) : await sharp(options).toFormat(format).toBuffer();
     const bundle = await build({ stdin: { resolveDir: fileURLToPath(new URL("../../../", import.meta.url)), sourcefile: "sips-worker.ts", contents: `
  import {runSipsCli,runIdentifyCli} from 'safe-bash-command-sips';
  import {FsError} from '@poe-code/safe-fs/contracts';
@@ -52,6 +55,13 @@ it.each([["png", "png"], ["heif", "png"], ["png", "pdf"]] as const)("mutates and
             maxAllocation: number;
             nodeGlobals: boolean;
         };
+        if (format === "heif") {
+            expect(result.result.exitCode).toBe(1);
+            expect(result.result.stderr).toContain("no HEVC/AV1 encode delegate");
+            expect(result.closed).toBe(result.handles);
+            expect(output).toEqual([]);
+            return;
+        }
         expect(result.result).toMatchObject({ exitCode: 0, stderr: "" });
         expect(result.handles).toBeGreaterThan(0);
         expect(result.closed).toBe(result.handles);

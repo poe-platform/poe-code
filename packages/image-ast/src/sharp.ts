@@ -2670,7 +2670,7 @@ Object.assign(sharp, {
         {
           id,
           input: { file: true, buffer: true, stream: true },
-          output: { file: true, buffer: true, stream: true }
+          output: { file: !["heic", "heif", "avif"].includes(id), buffer: !["heic", "heif", "avif"].includes(id), stream: !["heic", "heif", "avif"].includes(id) }
         }
       ]
     )

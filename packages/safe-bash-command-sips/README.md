@@ -19,7 +19,7 @@ command. Property queries and verification retain raster sources; PNG/JPEG custo
 properties are scanned in bounded ranges without reading unrelated pixel payloads.
 SVG metadata queries read bounded header ranges without consuming the document body.
 SVG rendering uses bounded source reads with caller-backed path, text, transform and pixel state.
-PNG, JPEG, WebP, TIFF, GIF, BMP, Netpbm, SVG and HEIC/HEIF/AVIF mutations keep pixel and encoded
+PNG, JPEG, WebP, TIFF, GIF, BMP, Netpbm and SVG mutations keep pixel and encoded
 intermediates in bounded caller-backed storage, including fractional crop/pad
 sampling and intermediate lossy encodings. Capable filesystems publish output
 conditionally after processing and scratch cleanup. Guarded staging preserves final
@@ -37,3 +37,6 @@ The workspace entrypoint exports `sipsCommands()` for plugin registration,
 Configure `limits: { maxInputBytes: 16 * 1024 * 1024 }` to bound command input. The shell input budget also applies cumulatively across image files. `SipsLimits` is exported for typed configuration; omitted limits default to `Infinity`. Long-running command loops and image resampling, cropping, rotation and flips yield to timers and cancellation, including Workers with frozen clocks.
 
 Custom properties use namespaced PNG iTXt or JPEG comment metadata, limited to 65,500 UTF-8 payload bytes per image. `writePropertiesStream(encodedChunks, format, properties, signal)` adds these properties to a freshly encoded image stream with bounded, owned output chunks and backpressure. Other output formats reject custom property persistence explicitly. Output parent directories must already exist; `--out` does not create them. File output, including metadata, uses the shell output budget.
+
+HEIC/HEIF/AVIF metadata inspection is supported. Exporting these formats fails with a
+"no HEVC/AV1 encode delegate" error and preserves existing destination files.

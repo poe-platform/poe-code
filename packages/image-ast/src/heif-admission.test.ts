@@ -1,3 +1,5 @@
+import { legacyHeifFixture } from "./legacy-heif-fixture.js";
+import { decodeImage } from "./codecs/index.js";
 import {expect,it} from "vitest";
 import sharp from "./index.js";
 import {readImageMetadata} from "./codecs/index.js";
@@ -5,7 +7,7 @@ import {MemoryFileSystem} from "@poe-code/safe-fs/core";
 import {readImageMetadataFromSource} from "./codecs/metadata-source.js";
 
 for(const offset of [64,1028,16384,65536])for(const brand of ["heic","heif","avif"])it(`retains ${brand} with a compatible brand at ${offset}`,async()=>{
- const original=sharp({create:{width:7,height:5,channels:4,background:"red"}}).heif().toBufferSync();
+ const original=legacyHeifFixture(decodeImage(undefined,{create:{width:7,height:5,channels:4,background:"red"}}),{format:"heif"});
  const oldSize=new DataView(original.buffer,original.byteOffset,original.byteLength).getUint32(0),size=offset+4;
  const bytes=new Uint8Array(size+original.length-oldSize);bytes.set(original.subarray(oldSize),size);new DataView(bytes.buffer).setUint32(0,size);bytes.set(new TextEncoder().encode("ftypzzzz"),4);bytes.set(new TextEncoder().encode(brand),offset);
  const expected=sharp(bytes).metadataSync();expect(expected.format).toBe(brand);

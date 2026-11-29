@@ -1,7 +1,6 @@
 import { createByteCodec, defaultRuntime, ByteCodecError } from "@poe-code/compression";
 import type { ImageMetadata, OutputEncodeOptions, SharpInputOptions } from "../ast.js";
 import { checkLimitInputPixels } from "../limits.js";
-import { createHeifContainer } from "./heif.js";
 import { SourceBytes } from "./storage-source.js";
 import { exifMetadataSteps } from "./exif-metadata.js";
 import { decodeJpegToStorage } from "./jpeg-input-storage.js";
@@ -406,51 +405,14 @@ export async function decodeHeifToStorage(
   throw new Error("Unsupported HEIF/HEIC/AVIF compression: no HEVC/AV1 decode delegate or decodable pixel payload");
 }
 
-/** The sizing pass avoids retaining compressed output or introducing private scratch storage. */
+// Preserve the streaming API while rejecting unsupported output before yielding bytes.
+// eslint-disable-next-line require-yield
 export async function* encodeHeifFromStorage(
-  image: StoredRgbaImage,
-  storage: ImageByteStorage,
+  _image: StoredRgbaImage,
+  _storage: ImageByteStorage,
   signal: AbortSignal,
-  options: OutputEncodeOptions = {}
+  _options: OutputEncodeOptions = {}
 ): AsyncGenerator<Uint8Array> {
-  const length = image.width * image.height * 4;
-  if (
-    !Number.isSafeInteger(length) ||
-    length < 0 ||
-    !Number.isSafeInteger(image.position) ||
-    image.position < 0
-  )
-    throw new RangeError("Invalid HEIF backing dimensions");
-  async function* compressed() {
-    const codec = createByteCodec({
-      direction: "encode",
-      format: "zlib",
-      level: 6,
-      chunkSize: windowSize
-    });
-    try {
-      for (let p = 0; p < length; p += windowSize) {
-        signal.throwIfAborted();
-        const n = Math.min(windowSize, length - p),
-          bytes = await storage.read(image.position + p, n, { signal });
-        signal.throwIfAborted();
-        if (!(bytes instanceof Uint8Array) || bytes.length !== n)
-          throw new Error("Truncated HEIF backing storage");
-        yield* codec.push(bytes);
-        await defaultRuntime.yieldTurn(signal);
-      }
-      signal.throwIfAborted();
-      yield* codec.push(new Uint8Array(), true);
-    } finally {
-      codec.close();
-    }
-  }
-  let size = 0;
-  for await (const bytes of compressed()) size += bytes.length;
-  const format = options.format === "avif" ? "avif" : options.format === "heif" ? "heif" : "heic";
-  const { header, suffix } = createHeifContainer(image, size, { ...options, format });
-  yield header;
-  yield* compressed();
   signal.throwIfAborted();
-  yield suffix;
+  throw new Error("Unsupported HEIF/HEIC/AVIF output: no HEVC/AV1 encode delegate");
 }

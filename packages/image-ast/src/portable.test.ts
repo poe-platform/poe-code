@@ -4,10 +4,9 @@ import { createFsFromVolume, Volume } from "memfs";
 import { compositeImage, decodeImage, encodeImage } from "./portable.js";
 
 describe("portable image engine", () => {
-  it("roundtrips HEIF pixels with the portable compression codec", () => {
+  it("rejects HEIF output without an encode delegate", () => {
     const image = decodeImage(undefined, { create: { width: 1, height: 1, channels: 4, background: { r: 12, g: 34, b: 56, alpha: 1 } } });
-    const decoded = decodeImage(encodeImage(image, { format: "heif" }).data);
-    expect(decoded.data).toEqual(image.data);
+    expect(() => encodeImage(image, { format: "heif" })).toThrow("no HEVC/AV1 encode delegate");
   });
 
   it("requires an injected filesystem for composite paths", () => {

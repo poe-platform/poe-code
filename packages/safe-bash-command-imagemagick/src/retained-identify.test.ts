@@ -1,12 +1,13 @@
+import { legacyHeifFixture } from "../../image-ast/src/legacy-heif-fixture.js";
 import { expect, it } from "vitest";
-import sharp from "@poe-code/image-ast";
+import sharp, { decodeImage } from "@poe-code/image-ast";
 import { MemoryFileSystem } from "@poe-code/safe-fs/core";
 import { createCommandArguments } from "safe-bash-contracts/command";
 import { runIdentifyCli, createIdentifyCommand, createMagickCommand } from "./index.js";
 for (const format of ["png", "jpeg", "webp", "tiff", "gif", "bmp", "ppm", "heif", "pdf"] as const)
     for (const verbose of [false, true])
         it(`inspects ${format}, verbose=${verbose} through retained caller input`, async () => {
-            const bytes = await sharp({ create: { width: 17, height: 11, channels: 4, background: "red" } }).toFormat(format).toBuffer(), fs = new MemoryFileSystem();
+            const bytes = format === "heif" ? legacyHeifFixture(decodeImage(undefined, { create: { width: 17, height: 11, channels: 4, background: "red" } }), { format }) : await sharp({ create: { width: 17, height: 11, channels: 4, background: "red" } }).toFormat(format).toBuffer(), fs = new MemoryFileSystem();
             await fs.writeFile("/input", bytes);
             const filesystem = new Proxy(fs, { get(target, key) { if (key === "readFile" || key === "writeFile")
                     return () => { throw new Error("whole-file identify I/O forbidden"); }; const value = Reflect.get(target, key, target); return typeof value === "function" ? value.bind(target) : value; } });
@@ -125,14 +126,14 @@ it("decodes verbose statistics from retained multi-page stdin reads",async()=>{
 });
 
 for(const format of ["png","jpeg","webp","tiff","gif","bmp","ppm","heif","pdf"] as const)it(`formats retained ${format} metadata without decoding pixels`,async()=>{
- const bytes=await sharp({create:{width:17,height:11,channels:4,background:"red"}}).toFormat(format).toBuffer(),fs=new MemoryFileSystem();await fs.writeFile("/input",bytes);
+ const bytes=format === "heif" ? legacyHeifFixture(decodeImage(undefined, {create:{width:17,height:11,channels:4,background:"red"}}), { format }) : await sharp({create:{width:17,height:11,channels:4,background:"red"}}).toFormat(format).toBuffer(),fs=new MemoryFileSystem();await fs.writeFile("/input",bytes);
  const args=["-format","%m %wx%h %b %n %[channels] %[compression] %[unknown] %%", "input"];
  expect(await runIdentifyCli(args,{filesystem:fs,cwd:"/"})).toEqual(await runIdentifyCli(args,new Map([["input",bytes]])));
  expect((await fs.readdir("/")).map(entry=>entry.name)).toEqual(["input"]);
 });
 
 for(const format of ["png","jpeg","webp","tiff","gif","bmp","ppm","heif","pdf"] as const)it(`formats ${format} pixel properties with legacy parity`,async()=>{
- const bytes=await sharp({create:{width:17,height:11,channels:4,background:{r:71,g:33,b:91,alpha:0.5}}}).toFormat(format).toBuffer(),fs=new MemoryFileSystem();await fs.writeFile("/input",bytes);
+ const bytes=format === "heif" ? legacyHeifFixture(decodeImage(undefined, {create:{width:17,height:11,channels:4,background:{r:71,g:33,b:91,alpha:0.5}}}), { format }) : await sharp({create:{width:17,height:11,channels:4,background:{r:71,g:33,b:91,alpha:0.5}}}).toFormat(format).toBuffer(),fs=new MemoryFileSystem();await fs.writeFile("/input",bytes);
  const args=["-format","%[mean] %[min] %[max] %[standard-deviation] %[opaque] %[type] %[bit-depth]", "input"];
  expect(await runIdentifyCli(args,{filesystem:fs,cwd:"/"})).toEqual(await runIdentifyCli(args,new Map([["input",bytes]])));
  expect((await fs.readdir("/")).map(entry=>entry.name)).toEqual(["input"]);

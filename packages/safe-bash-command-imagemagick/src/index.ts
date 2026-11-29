@@ -6126,7 +6126,8 @@ function magickPlacementGravity(image: Pick<RgbaImage, "gravity" | "placementGra
 }
 
 function parseKernel(raw: string): ResizeKernel {
-  const norm = raw.toLowerCase();
+  const norm = raw.toLowerCase().split("-").join("").split("_").join("");
+  if (norm === "hanning") return "hann";
   if (norm === "bartlett" || norm === "blackman" || norm === "bohman" || norm === "cosine" || norm === "hamming" || norm === "hann" || norm === "kaiser" || norm === "parzen" || norm === "welch") return norm;
   if (norm === "gaussian" || norm === "jinc" || norm === "lagrange" || norm === "sinc" || norm === "sincfast" || norm === "magickernelsharp2013" || norm === "magickernelsharp2021") return norm;
   if (norm === "box") return "box";
@@ -6135,7 +6136,7 @@ function parseKernel(raw: string): ResizeKernel {
   if (norm === "cubic" || norm === "spline") return "cubic";
   if (norm === "catrom" || norm === "cubicspline" || norm === "hermite" || norm === "quadratic" || norm === "robidoux" || norm === "robidouxsharp") return norm;
   if (norm === "mitchell") return "mitchell";
-  if (norm === "lanczos2" || norm === "lanczos2sharp" || norm === "lanczossharp") return norm;
+  if (norm === "lanczos2" || norm === "lanczos2sharp" || norm === "lanczossharp" || norm === "lanczosradius") return norm;
   if (norm === "lanczos" || norm === "lanczos3") return "lanczos3";
   throw new Error(`unrecognized image filter '${raw}'`);
 }

@@ -5,7 +5,7 @@ import type { ResizeKernel, RgbaColor } from "@poe-code/image-ast/portable";
 import { interpolatePixelSteps } from "./sequence-kernel.js";
 import type { ConvolveRequest } from "./convolve-kernel.js";
 
-export type MagickResizeKernel = ResizeKernel | "gaussian" | "jinc" | "lagrange" | "sinc" | "sincfast" | "magickernelsharp2013" | "magickernelsharp2021" | "lanczos2sharp" | "lanczossharp" | "box" | "catrom" | "cubicspline" | "hermite" | "quadratic" | "robidoux" | "robidouxsharp" | "bartlett" | "blackman" | "bohman" | "cosine" | "hamming" | "hann" | "kaiser" | "parzen" | "welch";
+export type MagickResizeKernel = ResizeKernel | "gaussian" | "jinc" | "lagrange" | "sinc" | "sincfast" | "magickernelsharp2013" | "magickernelsharp2021" | "lanczos2sharp" | "lanczossharp" | "lanczosradius" | "box" | "catrom" | "cubicspline" | "hermite" | "quadratic" | "robidoux" | "robidouxsharp" | "bartlett" | "blackman" | "bohman" | "cosine" | "hamming" | "hann" | "kaiser" | "parzen" | "welch";
 
 export type ResizeFilterSettings = { blur?: number; support?: number; lobes?: number; b?: number; c?: number; sigma?: number; window?: MagickResizeKernel };
 
@@ -142,19 +142,21 @@ function windowWeight(kernel: MagickResizeKernel, x: number): number {
 
 export function resizeFilter(kernel: MagickResizeKernel, settings: ResizeFilterSettings = {}, radial = false) {
     // ImageMagick promotes windowed Sinc to Jinc for radial (EWA) sampling.
-    const windowedJinc = radial && (settings.window !== undefined || ["lanczos2", "lanczos2sharp", "lanczos3", "lanczossharp", "bartlett", "blackman", "bohman", "cosine", "hamming", "hann", "kaiser", "parzen", "welch"].includes(kernel));
+    const windowedJinc = radial && (settings.window !== undefined || ["lanczos2", "lanczos2sharp", "lanczos3", "lanczossharp", "lanczosradius", "bartlett", "blackman", "bohman", "cosine", "hamming", "hann", "kaiser", "parzen", "welch"].includes(kernel));
     const lobes = settings.lobes ?? (kernel === "lanczos2" || kernel === "lanczos2sharp" ? 2 : 3);
     const jincSupport = (kernel === "jinc" || windowedJinc) ? [1.2196698912665045,2.2331305943815285,3.238315484166236,4.24106286379607,5.242764376870182,6.243921689864488,7.244759868719957,8.245394913952042,9.245892684949467,10.246293348754916,11.246622794877883,12.246898461138105,13.247132522181062,14.24733373580685,15.2475085630373,16.247661874700963][Math.min(16, lobes) - 1] : undefined;
     const radius = settings.support ?? jincSupport ?? settings.lobes ?? (kernel === "box" ? radial ? Math.SQRT1_2 : 0.5 : kernel === "jinc" ? 3.238315484166236 : kernel === "magickernelsharp2013" ? 2.5 : kernel === "magickernelsharp2021" ? 4.5
         : kernel === "gaussian" ? 4 * (radial ? Math.max(0.5, settings.sigma ?? 0.5) : settings.sigma ?? 0.5) : kernel === "lagrange" ? 2 : kernel === "linear" || kernel === "bilinear" || kernel === "hermite" ? 1 : kernel === "quadratic" ? 1.5 : kernel === "cubic" || kernel === "catrom" || kernel === "cubicspline" || kernel === "robidoux" || kernel === "robidouxsharp" || kernel === "mitchell" || kernel === "lanczos2" || kernel === "lanczos2sharp" ? 2
-        : kernel === "lanczos3" || kernel === "lanczossharp" || kernel === "cosine" || kernel === "welch" ? 3 : 4);
+        : kernel === "lanczos3" || kernel === "lanczossharp" || kernel === "lanczosradius" || kernel === "cosine" || kernel === "welch" ? 3 : 4);
     // ImageMagick BC cubic parameters; Cubic/Spline use the B-spline, Catrom interpolates.
     const b = settings.b ?? (settings.c !== undefined ? 1 - 2 * settings.c : kernel === "mitchell" ? 1 / 3 : kernel === "cubic" ? 1 : kernel === "robidoux" ? 0.3782157550939987 : kernel === "robidouxsharp" ? 0.2620145123990142 : 0);
     const c = settings.c ?? (settings.b !== undefined ? (1 - settings.b) / 2 : kernel === "mitchell" ? 1 / 3 : kernel === "catrom" ? 0.5 : kernel === "robidoux" ? 0.3108921224530007 : kernel === "robidouxsharp" ? 0.3689927438004929 : 0);
-    return { radius, weight(x: number) {
+    // LanczosRadius narrows radial Jinc support to an integer before support overrides.
+    const blur = kernel === "lanczosradius" && jincSupport ? Math.floor(jincSupport) / jincSupport : 1;
+    return { radius, blur, weight(x: number) {
         let weight = kernel === "box" ? 1
             : windowedJinc ? jinc(x) * (settings.window ? windowWeight(settings.window, x / radius)
-                : kernel === "lanczos2" || kernel === "lanczos2sharp" || kernel === "lanczos3" || kernel === "lanczossharp" ? jinc(x * 1.2196698912665045 / radius) : windowWeight(kernel, x / radius))
+                : kernel === "lanczos2" || kernel === "lanczos2sharp" || kernel === "lanczos3" || kernel === "lanczossharp" || kernel === "lanczosradius" ? jinc(x * 1.2196698912665045 / radius) : windowWeight(kernel, x / radius))
             : ((kernel === "mitchell" || kernel === "cubic" || kernel === "catrom" || kernel === "robidoux" || kernel === "robidouxsharp" || kernel === "cubicspline") && x >= 2) || (kernel === "hermite" && x >= 1) || (kernel === "quadratic" && x >= 1.5) ? 0
             : kernel === "gaussian" ? Math.exp(-x * x / (2 * (settings.sigma ?? 0.5) ** 2))
             : kernel === "jinc" ? jinc(x)

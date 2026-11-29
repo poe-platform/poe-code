@@ -279,3 +279,37 @@ fn negative_bars_place_outside_labels_beyond_the_value_end() {
         assert!(w > 0. && h > 0.);
     }
 }
+
+#[test]
+fn outside_pie_labels_fit_inside_the_chart_canvas() {
+    let svg = render(&book(fixture!("12")));
+    for label in labels(&svg) {
+        let [x, y] = center(label);
+        let rect = label.split("<rect ").nth(1).unwrap();
+        let width: f64 = rect
+            .split("width=\"")
+            .nth(1)
+            .unwrap()
+            .split('"')
+            .next()
+            .unwrap()
+            .parse()
+            .unwrap();
+        let height: f64 = rect
+            .split("height=\"")
+            .nth(1)
+            .unwrap()
+            .split('"')
+            .next()
+            .unwrap()
+            .parse()
+            .unwrap();
+        assert!(
+            x - width / 2. >= 0.
+                && x + width / 2. <= 480.
+                && y - height / 2. >= 0.
+                && y + height / 2. <= 288.,
+            "label clipped at [{x}, {y}]: {label}"
+        );
+    }
+}

@@ -147,6 +147,7 @@ impl<'a> Labels<'a> {
         colors: &[String],
         paint: &str,
         date1904: bool,
+        canvas: [f64; 2],
         work: &mut usize,
     ) -> Result<(), String> {
         pay(work, 1)?;
@@ -384,6 +385,19 @@ impl<'a> Labels<'a> {
         if !x.is_finite() || !y.is_finite() || x.abs() == f64::MAX || y.abs() == f64::MAX {
             return Ok(());
         }
+        // Labels may extend beyond the plot, but must remain inside the chart.
+        // Use rotated bounds so angled text also fits; oversized labels retain
+        // their authored position until wrapping/collision layout is available.
+        let x = if w + 4. <= canvas[0] {
+            x.clamp(w / 2. + 2., canvas[0] - w / 2. - 2.)
+        } else {
+            x
+        };
+        let y = if h + 4. <= canvas[1] {
+            y.clamp(h / 2. + 2., canvas[1] - h / 2. - 2.)
+        } else {
+            y
+        };
         write!(out, r#"<g data-label="{index}">"#).unwrap();
         if let Some([sx, sy]) = leader {
             write!(out,r#"<path d="M{sx:.3} {sy:.3}L{:.3} {y:.3}" fill="none" stroke="var(--chart-ink)"/>"#,x+(sx-x).signum()*w/2.).unwrap();

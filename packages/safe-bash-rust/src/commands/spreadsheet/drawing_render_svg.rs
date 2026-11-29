@@ -375,6 +375,7 @@ pub(super) fn render(
                     &colors,
                     &color(paint, &colors, &colors[wedge.index % colors.len()]),
                     date1904,
+                    [width, height],
                     work,
                 )?;
             }
@@ -393,6 +394,7 @@ pub(super) fn render(
             &colors,
             date1904,
             &mut data_labels,
+            [width, height],
             work,
         )?;
     }
@@ -477,6 +479,7 @@ fn cartesian(
     colors: &[String],
     date1904: bool,
     data_labels: &mut String,
+    canvas: [f64; 2],
     work: &mut usize,
 ) -> Result<(), String> {
     let horizontal = kind == "bar";
@@ -757,6 +760,7 @@ fn cartesian(
                     colors,
                     &s.color,
                     date1904,
+                    canvas,
                     work,
                 )?;
             }
@@ -900,6 +904,7 @@ fn cartesian(
                         colors,
                         &s.color,
                         date1904,
+                        canvas,
                         work,
                     )?;
                 }

@@ -2041,7 +2041,6 @@ export class SqliteDatabase {
     return runCooperatively(this.executeStatementSteps(sql), signal);
   }
 
-  private readonly resultCollations = new WeakMap<QueryResultSet, string[]>();
   private readonly rowTables = new WeakMap<Record<string, SqlValue>, SourceMetadata>();
   private readonly resultMetadata = new WeakMap<QueryResultSet, SourceMetadata>();
 
@@ -5117,7 +5116,10 @@ export class SqliteDatabase {
 
     if (unionIdx === -1) {
       const res = yield* this.executeSelectCompound(bodyTokens, positionalParams, cteMap);
-      return { columns: explicitCols ?? res.columns, rows: res.rows };
+      const result = { columns: explicitCols ?? res.columns, rows: res.rows };
+      const metadata = this.resultMetadata.get(res);
+      if (metadata) this.resultMetadata.set(result, metadata);
+      return result;
     }
 
     const anchorTokens = bodyTokens.slice(0, unionIdx);
@@ -5146,8 +5148,11 @@ export class SqliteDatabase {
     if (cols.length !== anchorRes.columns.length) {
       throw new Error(`in prepare, table ${cteName} has ${anchorRes.columns.length} values for ${cols.length} columns`);
     }
+    const result: QueryResultSet = { columns: cols, rows: [] };
+    const metadata = this.resultMetadata.get(anchorRes);
+    if (metadata) this.resultMetadata.set(result, metadata);
     const scope = new Map(cteMap);
-    scope.set(cteName.toLowerCase(), { columns: cols, rows: [] });
+    scope.set(cteName.toLowerCase(), result);
     const preparing = this.preparing;
     this.preparing = true;
     try {
@@ -5157,7 +5162,7 @@ export class SqliteDatabase {
       }
       // Prepare tail expressions even when no rows will be visited.
       if (orderTokens) {
-        scope.set("__recursive_queue__", { columns: cols, rows: [] });
+        scope.set("__recursive_queue__", result);
         yield* this.executeSingleSelect(orderTokens, positionalParams, scope);
       }
       if (limitTokens) {
@@ -5169,7 +5174,7 @@ export class SqliteDatabase {
     } finally {
       this.preparing = preparing;
     }
-    if (this.preparing) return { columns: cols, rows: [] };
+    if (this.preparing) return result;
     const { limitVal, offsetVal } = limitTokens
       ? yield* this.evaluateLimit(limitTokens, positionalParams)
       : { limitVal: -1, offsetVal: 0 };
@@ -5193,18 +5198,21 @@ export class SqliteDatabase {
       }
       if (queue.length === 0) break;
       if (orderTokens) {
-        stepMap.set("__recursive_queue__", { columns: cols, rows: queue });
+        result.rows = queue;
+        stepMap.set("__recursive_queue__", result);
         queue = (yield* this.executeSingleSelect(orderTokens, positionalParams, stepMap)).rows;
       }
       const row = queue.shift()!;
       visited += 1;
       if (visited > offsetVal) allRows.push(row);
       if (allRows.length >= maxResultRows || (limitVal >= 0 && allRows.length >= limitVal)) break;
-      stepMap.set(cteKey, { columns: cols, rows: [row] });
+      result.rows = [row];
+      stepMap.set(cteKey, result);
       pendingRows = (yield* this.executeSelectCompound(recTokens, positionalParams, stepMap)).rows;
     }
 
-    return { columns: cols, rows: allRows };
+    result.rows = allRows;
+    return result;
   }
 
   private readonly singleSelectCache = new WeakMap<
@@ -5312,7 +5320,7 @@ export class SqliteDatabase {
       results.push(res);
       for (let i = 0; i < res.columns.length; i += 1) {
         yield;
-        collations[i] ||= this.resultCollations.get(res)?.[i] ?? "";
+        collations[i] ||= this.resultMetadata.get(res)?.columns[i]?.collate ?? "";
       }
     }
     for (let segmentIndex = 0; segmentIndex < segments.length; segmentIndex += 1) {
@@ -5719,7 +5727,6 @@ export class SqliteDatabase {
     }
 
     const result: QueryResultSet = { columns: selectTargets.map(target => target.alias), rows: [] };
-    this.resultCollations.set(result, resultCollations);
     this.resultMetadata.set(result, { columns: selectTargets.map((target, index) => ({
       name: target.alias,
       type: this.expressionAffinity(target.expr, collationContext) ?? "",
@@ -7051,7 +7058,7 @@ export class SqliteDatabase {
       if (this.preparing) this.preparingViews.add(view.name);
       let res: QueryResultSet;
       try {
-        res = (yield* this.executeStatementSteps(view.selectSql, positionalParams, cteScope)) ?? {columns: [], rows: []};
+        res = (yield* this.executeStatementSteps(view.selectSql, positionalParams, new Map())) ?? {columns: [], rows: []};
       } finally {
         if (this.preparing) this.preparingViews.delete(view.name);
       }

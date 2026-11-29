@@ -11,6 +11,7 @@ mod in2csv_json;
 mod jq_generator;
 mod sheet_name_fold;
 mod sqlite_add_column;
+mod sqlite_cte;
 mod sqlite_dot;
 mod sqlite_implicit_indexes;
 mod sqlite_rename;
@@ -19007,6 +19008,7 @@ fn sql_column_metadata(declaration: &str, strict: bool) -> SqlColumnMetadata {
 
 #[derive(Default, Clone)]
 struct SqlDatabase {
+    cte_scopes: Vec<BTreeMap<String, sqlite_cte::Binding>>,
     preparing: bool,
     preparing_views: std::cell::RefCell<BTreeSet<String>>,
     schema_order: Vec<(String, String)>,
@@ -22560,181 +22562,6 @@ fn sqlite_mutates(upper: &str) -> bool {
     false
 }
 
-fn bind_sql_ctes<'a>(
-    norm: &'a str,
-    tables: &mut SqlDatabase,
-    views: &BTreeMap<String, String>,
-    cte_bindings: &mut Vec<(String, Option<SqlTable>)>,
-) -> Result<&'a str, String> {
-    let norm_up = norm.to_ascii_uppercase();
-    let is_rec = norm_up.starts_with("WITH RECURSIVE");
-    let mut rest = if is_rec {
-        norm[14..].trim()
-    } else {
-        norm[4..].trim()
-    };
-    while !rest.to_ascii_uppercase().starts_with("SELECT ")
-        && !rest.to_ascii_uppercase().starts_with("INSERT ")
-        && !rest.to_ascii_uppercase().starts_with("REPLACE ")
-        && !rest.to_ascii_uppercase().starts_with("UPDATE ")
-        && !rest.to_ascii_uppercase().starts_with("DELETE ")
-    {
-        let rest_up = rest.to_ascii_uppercase();
-        let Some(as_pos) = rest_up.find(" AS") else {
-            break;
-        };
-        let cte_head = rest[..as_pos].trim();
-        let cte_name = cte_head
-            .split(|c: char| c.is_whitespace() || c == '(')
-            .next()
-            .unwrap_or("")
-            .trim_matches('"')
-            .to_string();
-        let explicit_cols: Option<Vec<String>> = cte_head
-            .find('(')
-            .and_then(|op| cte_head.rfind(')').map(|cp| &cte_head[op + 1..cp]))
-            .map(|s| {
-                s.split(',')
-                    .map(|c| c.trim().trim_matches('"').to_string())
-                    .filter(|c| !c.is_empty())
-                    .collect()
-            })
-            .filter(|v: &Vec<String>| !v.is_empty());
-        let after_as = rest[as_pos + 3..].trim();
-        let Some(open) = after_as.find('(') else {
-            break;
-        };
-        let paren_slice = &after_as[open..];
-        let Some(close_rel) = find_matching_paren(paren_slice) else {
-            break;
-        };
-        let inner_sql = paren_slice[1..close_rel].trim();
-        let inner_up = inner_sql.to_ascii_uppercase();
-        let mut rec_split: Option<(&str, &str, bool)> = None;
-        for kw in [" UNION ALL ", " UNION "] {
-            let mut depth = 0i32;
-            let bytes = inner_up.as_bytes();
-            let kw_b = kw.as_bytes();
-            let mut idx = 0usize;
-            while idx + kw_b.len() <= bytes.len() {
-                if bytes[idx] == b'(' {
-                    depth += 1;
-                } else if bytes[idx] == b')' {
-                    depth -= 1;
-                } else if depth == 0 && &bytes[idx..idx + kw_b.len()] == kw_b {
-                    let rhs = inner_sql[idx + kw.len()..].trim();
-                    if rhs
-                        .to_ascii_uppercase()
-                        .contains(&cte_name.to_ascii_uppercase())
-                    {
-                        rec_split = Some((inner_sql[..idx].trim(), rhs, kw == " UNION ALL "));
-                    }
-                    break;
-                }
-                idx += 1;
-            }
-            if rec_split.is_some() {
-                break;
-            }
-        }
-        if let Some((base_sql, rec_sql, is_union_all)) = rec_split {
-            let base_table = match resolve_sql_from_table(&format!("({base_sql})"), tables, views) {
-                Ok(Some(table)) => table,
-                Ok(None) => break,
-                Err(error) => {
-                    return Err(error);
-                }
-            };
-            let cols = explicit_cols.clone().unwrap_or(base_table.columns);
-            let mut all_rows = base_table.rows;
-            let mut frontier = all_rows.clone();
-            for _ in 0..256 {
-                if frontier.is_empty() {
-                    break;
-                }
-                let mut iter_tables = tables.clone();
-                iter_tables.tables.insert(
-                    cte_name.clone(),
-                    SqlTable {
-                        columns: cols.clone(),
-                        rows: frontier,
-                        ..SqlTable::default()
-                    },
-                );
-                let step_out = match exec_sql_select_ext(
-                    rec_sql,
-                    &iter_tables,
-                    views,
-                    false,
-                    false,
-                    false,
-                    false,
-                    false,
-                    None,
-                    false,
-                    "\x1f",
-                    SQL_NULL,
-                ) {
-                    Ok(value) => value,
-                    Err(error) => {
-                        return Err(error);
-                    }
-                };
-                let mut next_frontier = Vec::new();
-                for line in step_out.lines().filter(|l| !l.is_empty()) {
-                    let r: Vec<String> = line.split('\x1f').map(|s| s.to_string()).collect();
-                    if !is_union_all && all_rows.contains(&r) {
-                        continue;
-                    }
-                    all_rows.push(r.clone());
-                    next_frontier.push(r);
-                }
-                frontier = next_frontier;
-            }
-            let previous = tables.tables.insert(
-                cte_name.clone(),
-                SqlTable {
-                    columns: cols,
-                    rows: all_rows,
-                    ..SqlTable::default()
-                },
-            );
-            cte_bindings.push((cte_name, previous));
-        } else if let Some(mut cte_tbl) =
-            match resolve_sql_from_table(&format!("({inner_sql})"), tables, views) {
-                Ok(value) => value,
-                Err(error) => {
-                    return Err(error);
-                }
-            }
-        {
-            if let Some(cols) = explicit_cols {
-                cte_tbl.columns = cols;
-            }
-            let previous = tables.tables.insert(cte_name.clone(), cte_tbl);
-            cte_bindings.push((cte_name, previous));
-        }
-        rest = paren_slice[close_rel + 1..]
-            .trim()
-            .trim_start_matches(',')
-            .trim();
-    }
-    Ok(rest)
-}
-
-fn restore_sql_cte_tables(
-    tables: &mut SqlDatabase,
-    bindings: &mut Vec<(String, Option<SqlTable>)>,
-) {
-    for (name, previous) in bindings.drain(..).rev() {
-        if let Some(table) = previous {
-            tables.tables.insert(name, table);
-        } else {
-            tables.tables.remove(&name);
-        }
-    }
-}
-
 fn parse_sqlite_exit_code(argument: &str) -> Option<i32> {
     let negative = argument.starts_with('-');
     let mut offset = usize::from(negative || argument.starts_with('+'));
@@ -24921,18 +24748,15 @@ fn cmd_sqlite3(args: &[String], stdin: &str, cwd: &str, fs: &dyn SafeBashFs) -> 
                 );
             }
         } else if upper.starts_with("WITH") {
-            let norm = stmt.replace(['\r', '\n', '\t'], " ");
-            let mut cte_bindings = Vec::new();
-            let rest = match bind_sql_ctes(&norm, &mut tables, &views, &mut cte_bindings) {
-                Ok(rest) => rest,
+            let (bindings, rest) = match sqlite_cte::parse(stmt) {
+                Ok(parsed) => parsed,
                 Err(error) => {
-                    restore_sql_cte_tables(&mut tables, &mut cte_bindings);
                     errors.push_str(&error);
                     break 'statements;
                 }
             };
-            let resolved_any_cte = !cte_bindings.is_empty();
-            if resolved_any_cte && rest.to_ascii_uppercase().starts_with("SELECT ") {
+            tables.cte_scopes.push(bindings);
+            if rest.to_ascii_uppercase().starts_with("SELECT ") || rest.to_ascii_uppercase().starts_with("VALUES") {
                 let chunk = match exec_sql_select_with_mode(
                     rest,
                     &tables,
@@ -24947,7 +24771,7 @@ fn cmd_sqlite3(args: &[String], stdin: &str, cwd: &str, fs: &dyn SafeBashFs) -> 
                 ) {
                     Ok(value) => value,
                     Err(error) => {
-                        restore_sql_cte_tables(&mut tables, &mut cte_bindings);
+                        tables.cte_scopes.pop();
                         errors.push_str(&error);
                         break 'statements;
                     }
@@ -24958,9 +24782,8 @@ fn cmd_sqlite3(args: &[String], stdin: &str, cwd: &str, fs: &dyn SafeBashFs) -> 
                     &output_path,
                     &mut out,
                 );
-            } else if resolved_any_cte
-                && (rest.to_ascii_uppercase().starts_with("INSERT ")
-                    || rest.to_ascii_uppercase().starts_with("REPLACE "))
+            } else if rest.to_ascii_uppercase().starts_with("INSERT ")
+                    || rest.to_ascii_uppercase().starts_with("REPLACE ")
             {
                 match exec_sql_insert(
                     rest,
@@ -24989,12 +24812,12 @@ fn cmd_sqlite3(args: &[String], stdin: &str, cwd: &str, fs: &dyn SafeBashFs) -> 
                         }
                     }
                     Err(e) => {
-                        restore_sql_cte_tables(&mut tables, &mut cte_bindings);
+                        tables.cte_scopes.pop();
                         errors.push_str(&e);
                         break;
                     }
                 }
-            } else if resolved_any_cte && rest.to_ascii_uppercase().starts_with("UPDATE ") {
+            } else if rest.to_ascii_uppercase().starts_with("UPDATE ") {
                 let ret_chunk = match exec_sql_update(
                     rest,
                     &mut tables,
@@ -25010,7 +24833,7 @@ fn cmd_sqlite3(args: &[String], stdin: &str, cwd: &str, fs: &dyn SafeBashFs) -> 
                 ) {
                     Ok(chunk) => chunk,
                     Err(e) => {
-                        restore_sql_cte_tables(&mut tables, &mut cte_bindings);
+                        tables.cte_scopes.pop();
                         errors.push_str(&e);
                         break 'statements;
                     }
@@ -25023,7 +24846,7 @@ fn cmd_sqlite3(args: &[String], stdin: &str, cwd: &str, fs: &dyn SafeBashFs) -> 
                         &mut out,
                     );
                 }
-            } else if resolved_any_cte && rest.to_ascii_uppercase().starts_with("DELETE ") {
+            } else if rest.to_ascii_uppercase().starts_with("DELETE ") {
                 let ret_chunk = match exec_sql_delete(
                     rest,
                     &mut tables,
@@ -25041,7 +24864,7 @@ fn cmd_sqlite3(args: &[String], stdin: &str, cwd: &str, fs: &dyn SafeBashFs) -> 
                 ) {
                     Ok(chunk) => chunk,
                     Err(error) => {
-                        restore_sql_cte_tables(&mut tables, &mut cte_bindings);
+                        tables.cte_scopes.pop();
                         errors.push_str(&error);
                         break;
                     }
@@ -25055,14 +24878,14 @@ fn cmd_sqlite3(args: &[String], stdin: &str, cwd: &str, fs: &dyn SafeBashFs) -> 
                     );
                 }
             } else {
-                restore_sql_cte_tables(&mut tables, &mut cte_bindings);
+                tables.cte_scopes.pop();
                 errors.push_str("Error: invalid WITH statement\n");
                 if bail || positional.len() >= 2 {
                     break 'statements;
                 }
                 continue 'statements;
             }
-            restore_sql_cte_tables(&mut tables, &mut cte_bindings);
+            tables.cte_scopes.pop();
         } else if upper.starts_with("SELECT") {
             if upper.contains(" MATCH ") && !tables.tables.values().any(|t| t.is_fts5) {
                 return err_out("Error: MATCH requires an FTS5 table or column\n", 1);
@@ -27870,7 +27693,8 @@ fn resolve_sql_from_table(
     // 4. Single table or view: `<tname> [[AS] <alias>]`
     let (mut name, mut rest) = sql_identifier(trimmed)
         .ok_or_else(|| format!("Error: no such table: {trimmed}\n"))?;
-    if let Some(tail) = rest.strip_prefix('.') {
+    let qualified = rest.trim_start().starts_with('.');
+    if let Some(tail) = rest.trim_start().strip_prefix('.') {
         let (table, tail) = sql_identifier(tail)
             .ok_or_else(|| format!("Error: no such table: {trimmed}\n"))?;
         name = format!("{name}.{table}");
@@ -27885,7 +27709,10 @@ fn resolve_sql_from_table(
         }
     });
 
-    let base_tbl = if let Some(t) = tables.tables.get(resolve_sql_table_name(tables, raw_tname)) {
+    let cte = if qualified { None } else { sqlite_cte::resolve(raw_tname, tables, views)? };
+    let base_tbl = if let Some(table) = cte {
+        table
+    } else if let Some(t) = tables.tables.get(resolve_sql_table_name(tables, raw_tname)) {
         t.clone()
     } else if raw_tname.eq_ignore_ascii_case("sqlite_master")
         || raw_tname.eq_ignore_ascii_case("sqlite_schema")
@@ -27942,7 +27769,15 @@ fn resolve_sql_from_table(
         if tables.preparing && !tables.preparing_views.borrow_mut().insert(raw_tname.to_string()) {
             return Err(format!("Error: view {raw_tname} is circularly defined\n"));
         }
-        let result = eval_sql_select(query, tables, views);
+        let mut scoped;
+        let view_tables = if tables.cte_scopes.is_empty() {
+            tables
+        } else {
+            scoped = tables.clone();
+            scoped.cte_scopes.clear();
+            &scoped
+        };
+        let result = eval_sql_select(query, view_tables, views);
         if tables.preparing {
             tables.preparing_views.borrow_mut().remove(raw_tname);
         }
@@ -28584,14 +28419,11 @@ fn eval_sql_select(
     let upper = stmt.to_ascii_uppercase();
 
     if upper.starts_with("WITH ") {
-        let mut scope = tables.clone();
-        let query = bind_sql_ctes(stmt, &mut scope, views, &mut Vec::new())?;
-        if query == stmt || !query.to_ascii_uppercase().starts_with("SELECT ") {
-            return Err("Error: invalid WITH statement\n".to_string());
-        }
-        return eval_sql_select(query, &scope, views);
+        let (bindings, query) = sqlite_cte::parse(stmt)?;
+        let mut scoped = tables.clone();
+        scoped.cte_scopes.push(bindings);
+        return eval_sql_select(query, &scoped, views);
     }
-
     // Top-level set operations (only outside parens)
     for kw in [" INTERSECT ", " EXCEPT ", " UNION ALL ", " UNION "] {
         let mut depth = 0i32;
@@ -28694,6 +28526,15 @@ fn eval_sql_select(
                 ..left
             });
         }
+    }
+
+    if upper.starts_with("VALUES") {
+        let table = resolve_sql_from_table(&format!("({stmt})"), tables, views)?
+            .ok_or_else(|| "Error: invalid VALUES statement\n".to_string())?;
+        return Ok(SqlSelectResult {
+            columns: table.columns, metadata: table.metadata, rows: table.rows,
+            ..SqlSelectResult::default()
+        });
     }
 
     let Some((from_pos, from_end)) = sql_from_clause(stmt) else {
@@ -30742,6 +30583,13 @@ fn substitute_correlated_subquery(
     tables: &SqlDatabase,
 ) -> Result<String, String> {
     let upper = sub_sql.to_ascii_uppercase();
+    let mut scoped;
+    let tables = if upper.starts_with("WITH ") {
+        let (bindings, _) = sqlite_cte::parse(sub_sql)?;
+        scoped = tables.clone();
+        scoped.cte_scopes.push(bindings);
+        &scoped
+    } else { tables };
     let from = sql_from_clause(sub_sql).map(|(_, start)| {
         let end = [" WHERE ", " GROUP BY ", " HAVING ", " ORDER BY ", " LIMIT "]
             .into_iter()
@@ -30784,7 +30632,7 @@ fn substitute_correlated_subquery(
             && let Some(close) = find_matching_paren(&sub_sql[start..])
         {
             let inner = sub_sql[start + 1..start + close].trim();
-            if inner.to_ascii_uppercase().starts_with("SELECT ") {
+            if inner.to_ascii_uppercase().starts_with("SELECT ") || inner.to_ascii_uppercase().starts_with("WITH ") {
                 let (outer_cols, outer_row): (Vec<_>, Vec<_>) = cols
                     .iter()
                     .zip(row)
@@ -31143,7 +30991,7 @@ fn eval_sql_row_value(
     }
     if s.starts_with('(') && find_matching_paren(s) == Some(s.len() - 1) {
         let inner = s[1..s.len() - 1].trim();
-        if inner.to_ascii_uppercase().starts_with("SELECT ") {
+        if inner.to_ascii_uppercase().starts_with("SELECT ") || inner.to_ascii_uppercase().starts_with("WITH ") {
             let sub_sql = substitute_correlated_subquery(inner, cols, row, tables)?;
             let res = exec_sql_select_ext(
                 &sub_sql,
@@ -32469,7 +32317,7 @@ fn eval_sql_group_expr(
     }
     if s.starts_with('(') && find_matching_paren(s) == Some(s.len() - 1) {
         let inner = s[1..s.len() - 1].trim();
-        if !inner.to_ascii_uppercase().starts_with("SELECT ") {
+        if !inner.to_ascii_uppercase().starts_with("SELECT ") && !inner.to_ascii_uppercase().starts_with("WITH ") {
             return eval_sql_group_expr(inner, cols, metadata, grp, tables, source_row);
         }
     }
@@ -33471,7 +33319,7 @@ fn eval_sql_predicate(
         let paren_s = trimmed[in_p + length..].trim();
         if let Some(close) = find_matching_paren(paren_s) {
             let inner = paren_s[1..close].trim();
-            if inner.to_ascii_uppercase().starts_with("SELECT ") {
+            if inner.to_ascii_uppercase().starts_with("SELECT ") || inner.to_ascii_uppercase().starts_with("WITH ") {
                 let sub_sql = substitute_correlated_subquery(inner, columns, row, tables)?;
                 let result = eval_sql_select(&sub_sql, tables, &BTreeMap::new())?;
                 let expressions = sql_row_components(lhs);

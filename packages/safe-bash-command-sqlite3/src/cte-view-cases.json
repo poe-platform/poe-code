@@ -1,0 +1,146 @@
+[
+  {
+    "name": "ordinary",
+    "input": "CREATE TABLE source(n TEXT COLLATE NOCASE); INSERT INTO source VALUES('Ada'),('Bob'); CREATE TABLE other(n); INSERT INTO other VALUES(7);\nCREATE VIEW v AS WITH c AS (SELECT n FROM source) SELECT n FROM c;\n.schema v\nSELECT * FROM v ORDER BY 1;\n",
+    "stdout": "CREATE VIEW v AS WITH c AS (SELECT n FROM source) SELECT n FROM c\n/* v(n) */;\nAda\nBob\n",
+    "rows": "Ada\nBob\n"
+  },
+  {
+    "name": "forward",
+    "input": "CREATE TABLE source(n TEXT COLLATE NOCASE); INSERT INTO source VALUES('Ada'),('Bob'); CREATE TABLE other(n); INSERT INTO other VALUES(7);\nCREATE VIEW v AS WITH first AS (SELECT n FROM second), second AS (SELECT n FROM source) SELECT n FROM first;\n.schema v\nSELECT * FROM v ORDER BY 1;\n",
+    "stdout": "CREATE VIEW v AS WITH first AS (SELECT n FROM second), second AS (SELECT n FROM source) SELECT n FROM first\n/* v(n) */;\nAda\nBob\n",
+    "rows": "Ada\nBob\n"
+  },
+  {
+    "name": "shadow",
+    "input": "CREATE TABLE source(n TEXT COLLATE NOCASE); INSERT INTO source VALUES('Ada'),('Bob'); CREATE TABLE other(n); INSERT INTO other VALUES(7);\nCREATE VIEW v AS WITH source AS (SELECT n FROM other) SELECT n FROM source;\n.schema v\nSELECT * FROM v ORDER BY 1;\n",
+    "stdout": "CREATE VIEW v AS WITH source AS (SELECT n FROM other) SELECT n FROM source\n/* v(n) */;\n7\n",
+    "rows": "7\n"
+  },
+  {
+    "name": "qualified source",
+    "input": "CREATE TABLE source(n TEXT COLLATE NOCASE); INSERT INTO source VALUES('Ada'),('Bob'); CREATE TABLE other(n); INSERT INTO other VALUES(7);\nCREATE VIEW v AS WITH source AS (SELECT n FROM other) SELECT main.source.n FROM main.source, source;\n.schema v\nSELECT * FROM v ORDER BY 1;\n",
+    "stdout": "CREATE VIEW v AS WITH source AS (SELECT n FROM other) SELECT main.source.n FROM main.source, source\n/* v(n) */;\nAda\nBob\n",
+    "rows": "Ada\nBob\n"
+  },
+  {
+    "name": "qualified shadow",
+    "input": "CREATE TABLE source(n TEXT COLLATE NOCASE); INSERT INTO source VALUES('Ada'),('Bob'); CREATE TABLE other(n); INSERT INTO other VALUES(7);\nCREATE VIEW v AS WITH source AS (SELECT n FROM other) SELECT source.n FROM source;\n.schema v\nSELECT * FROM v ORDER BY 1;\n",
+    "stdout": "CREATE VIEW v AS WITH source AS (SELECT n FROM other) SELECT source.n FROM source\n/* v(n) */;\n7\n",
+    "rows": "7\n"
+  },
+  {
+    "name": "quoted names",
+    "input": "CREATE TABLE source(n TEXT COLLATE NOCASE); INSERT INTO source VALUES('Ada'),('Bob'); CREATE TABLE other(n); INSERT INTO other VALUES(7);\nCREATE VIEW v AS WITH \"a b\"(\"value.x\") AS (SELECT n FROM source) SELECT \"value.x\" FROM \"a b\";\n.schema v\nSELECT * FROM v ORDER BY 1;\n",
+    "stdout": "CREATE VIEW v AS WITH \"a b\"(\"value.x\") AS (SELECT n FROM source) SELECT \"value.x\" FROM \"a b\"\n/* v(\"value.x\") */;\nAda\nBob\n",
+    "rows": "Ada\nBob\n"
+  },
+  {
+    "name": "case insensitive names",
+    "input": "CREATE TABLE source(n TEXT COLLATE NOCASE); INSERT INTO source VALUES('Ada'),('Bob'); CREATE TABLE other(n); INSERT INTO other VALUES(7);\nCREATE VIEW v AS WITH Mixed(v) AS (SELECT n FROM source) SELECT v FROM mixed;\n.schema v\nSELECT * FROM v ORDER BY 1;\n",
+    "stdout": "CREATE VIEW v AS WITH Mixed(v) AS (SELECT n FROM source) SELECT v FROM mixed\n/* v(v) */;\nAda\nBob\n",
+    "rows": "Ada\nBob\n"
+  },
+  {
+    "name": "materialized",
+    "input": "CREATE TABLE source(n TEXT COLLATE NOCASE); INSERT INTO source VALUES('Ada'),('Bob'); CREATE TABLE other(n); INSERT INTO other VALUES(7);\nCREATE VIEW v AS WITH c AS MATERIALIZED (SELECT n FROM source) SELECT n FROM c;\n.schema v\nSELECT * FROM v ORDER BY 1;\n",
+    "stdout": "CREATE VIEW v AS WITH c AS MATERIALIZED (SELECT n FROM source) SELECT n FROM c\n/* v(n) */;\nAda\nBob\n",
+    "rows": "Ada\nBob\n"
+  },
+  {
+    "name": "not materialized",
+    "input": "CREATE TABLE source(n TEXT COLLATE NOCASE); INSERT INTO source VALUES('Ada'),('Bob'); CREATE TABLE other(n); INSERT INTO other VALUES(7);\nCREATE VIEW v AS WITH c AS NOT MATERIALIZED (SELECT n FROM source) SELECT n FROM c;\n.schema v\nSELECT * FROM v ORDER BY 1;\n",
+    "stdout": "CREATE VIEW v AS WITH c AS NOT MATERIALIZED (SELECT n FROM source) SELECT n FROM c\n/* v(n) */;\nAda\nBob\n",
+    "rows": "Ada\nBob\n"
+  },
+  {
+    "name": "unused invalid source",
+    "input": "CREATE TABLE source(n TEXT COLLATE NOCASE); INSERT INTO source VALUES('Ada'),('Bob'); CREATE TABLE other(n); INSERT INTO other VALUES(7);\nCREATE VIEW v AS WITH ignored AS (SELECT n FROM absent), c AS (SELECT n FROM source) SELECT n FROM c;\n.schema v\nSELECT * FROM v ORDER BY 1;\n",
+    "stdout": "CREATE VIEW v AS WITH ignored AS (SELECT n FROM absent), c AS (SELECT n FROM source) SELECT n FROM c\n/* v(n) */;\nAda\nBob\n",
+    "rows": "Ada\nBob\n"
+  },
+  {
+    "name": "nested",
+    "input": "CREATE TABLE source(n TEXT COLLATE NOCASE); INSERT INTO source VALUES('Ada'),('Bob'); CREATE TABLE other(n); INSERT INTO other VALUES(7);\nCREATE VIEW v AS WITH c AS (WITH x AS (SELECT n FROM source) SELECT n FROM x) SELECT n FROM c;\n.schema v\nSELECT * FROM v ORDER BY 1;\n",
+    "stdout": "CREATE VIEW v AS WITH c AS (WITH x AS (SELECT n FROM source) SELECT n FROM x) SELECT n FROM c\n/* v(n) */;\nAda\nBob\n",
+    "rows": "Ada\nBob\n"
+  },
+  {
+    "name": "nested shadow",
+    "input": "CREATE TABLE source(n TEXT COLLATE NOCASE); INSERT INTO source VALUES('Ada'),('Bob'); CREATE TABLE other(n); INSERT INTO other VALUES(7);\nCREATE VIEW v AS WITH c(n) AS (SELECT 9), x AS (WITH c(n) AS (SELECT 5) SELECT n FROM c) SELECT n FROM x;\n.schema v\nSELECT * FROM v ORDER BY 1;\n",
+    "stdout": "CREATE VIEW v AS WITH c(n) AS (SELECT 9), x AS (WITH c(n) AS (SELECT 5) SELECT n FROM c) SELECT n FROM x\n/* v(n) */;\n5\n",
+    "rows": "5\n"
+  },
+  {
+    "name": "recursive values",
+    "input": "CREATE TABLE source(n TEXT COLLATE NOCASE); INSERT INTO source VALUES('Ada'),('Bob'); CREATE TABLE other(n); INSERT INTO other VALUES(7);\nCREATE VIEW v AS WITH RECURSIVE c(n) AS (VALUES(1) UNION ALL SELECT n+1 FROM c WHERE n<3) SELECT n FROM c;\n.schema v\nSELECT * FROM v ORDER BY 1;\n",
+    "stdout": "CREATE VIEW v AS WITH RECURSIVE c(n) AS (VALUES(1) UNION ALL SELECT n+1 FROM c WHERE n<3) SELECT n FROM c\n/* v(n) */;\n1\n2\n3\n",
+    "rows": "1\n2\n3\n"
+  },
+  {
+    "name": "recursive without keyword",
+    "input": "CREATE TABLE source(n TEXT COLLATE NOCASE); INSERT INTO source VALUES('Ada'),('Bob'); CREATE TABLE other(n); INSERT INTO other VALUES(7);\nCREATE VIEW v AS WITH c(n) AS (SELECT 1 UNION ALL SELECT n+1 FROM c WHERE n<3) SELECT n FROM c;\n.schema v\nSELECT * FROM v ORDER BY 1;\n",
+    "stdout": "CREATE VIEW v AS WITH c(n) AS (SELECT 1 UNION ALL SELECT n+1 FROM c WHERE n<3) SELECT n FROM c\n/* v(n) */;\n1\n2\n3\n",
+    "rows": "1\n2\n3\n"
+  },
+  {
+    "name": "recursive distinct",
+    "input": "CREATE TABLE source(n TEXT COLLATE NOCASE); INSERT INTO source VALUES('Ada'),('Bob'); CREATE TABLE other(n); INSERT INTO other VALUES(7);\nCREATE VIEW v AS WITH RECURSIVE c(n) AS (VALUES(1) UNION SELECT n FROM c) SELECT n FROM c;\n.schema v\nSELECT * FROM v ORDER BY 1;\n",
+    "stdout": "CREATE VIEW v AS WITH RECURSIVE c(n) AS (VALUES(1) UNION SELECT n FROM c) SELECT n FROM c\n/* v(n) */;\n1\n",
+    "rows": "1\n"
+  },
+  {
+    "name": "recursive empty",
+    "input": "CREATE TABLE source(n TEXT COLLATE NOCASE); INSERT INTO source VALUES('Ada'),('Bob'); CREATE TABLE other(n); INSERT INTO other VALUES(7);\nCREATE VIEW v AS WITH RECURSIVE c(n) AS (SELECT n FROM other WHERE 0 UNION ALL SELECT n+1 FROM c WHERE n<3) SELECT n FROM c;\n.schema v\nSELECT * FROM v ORDER BY 1;\n",
+    "stdout": "CREATE VIEW v AS WITH RECURSIVE c(n) AS (SELECT n FROM other WHERE 0 UNION ALL SELECT n+1 FROM c WHERE n<3) SELECT n FROM c\n/* v(n) */;\n",
+    "rows": ""
+  },
+  {
+    "name": "collation",
+    "input": "CREATE TABLE source(n TEXT COLLATE NOCASE); INSERT INTO source VALUES('Ada'),('Bob'); CREATE TABLE other(n); INSERT INTO other VALUES(7);\nCREATE VIEW v AS WITH c AS (SELECT n FROM source) SELECT n IS NOT DISTINCT FROM 'ADA' AS matched FROM c;\n.schema v\nSELECT * FROM v ORDER BY 1;\n",
+    "stdout": "CREATE VIEW v AS WITH c AS (SELECT n FROM source) SELECT n IS NOT DISTINCT FROM 'ADA' AS matched FROM c\n/* v(matched) */;\n0\n1\n",
+    "rows": "0\n1\n"
+  },
+  {
+    "name": "explicit collation columns",
+    "input": "CREATE TABLE source(n TEXT COLLATE NOCASE); INSERT INTO source VALUES('Ada'),('Bob');\nCREATE VIEW v AS WITH c(value) AS (SELECT n FROM source), d AS (SELECT value FROM c) SELECT value IS NOT DISTINCT FROM 'ADA' AS matched FROM d;\n.schema v\nSELECT * FROM v ORDER BY 1;\n",
+    "stdout": "CREATE VIEW v AS WITH c(value) AS (SELECT n FROM source), d AS (SELECT value FROM c) SELECT value IS NOT DISTINCT FROM 'ADA' AS matched FROM d\n/* v(matched) */;\n0\n1\n",
+    "rows": "0\n1\n"
+  },
+  {
+    "name": "text affinity",
+    "input": "CREATE TABLE source(n TEXT); INSERT INTO source VALUES('1'),('01');\nCREATE VIEW v AS WITH c(value) AS (SELECT n FROM source) SELECT value IS NOT DISTINCT FROM 1 AS matched FROM c;\n.schema v\nSELECT * FROM v ORDER BY 1;\n",
+    "stdout": "CREATE VIEW v AS WITH c(value) AS (SELECT n FROM source) SELECT value IS NOT DISTINCT FROM 1 AS matched FROM c\n/* v(matched) */;\n0\n1\n",
+    "rows": "0\n1\n"
+  },
+  {
+    "name": "numeric affinity",
+    "input": "CREATE TABLE source(n INTEGER); INSERT INTO source VALUES(1),(2);\nCREATE VIEW v AS WITH c(value) AS (SELECT n FROM source) SELECT value IS NOT DISTINCT FROM '01' AS matched FROM c;\n.schema v\nSELECT * FROM v ORDER BY 1;\n",
+    "stdout": "CREATE VIEW v AS WITH c(value) AS (SELECT n FROM source) SELECT value IS NOT DISTINCT FROM '01' AS matched FROM c\n/* v(matched) */;\n0\n1\n",
+    "rows": "0\n1\n"
+  },
+  {
+    "name": "unary expression affinity",
+    "input": "CREATE TABLE source(n TEXT); INSERT INTO source VALUES('1');\nCREATE VIEW v AS WITH c(value) AS (SELECT +n FROM source) SELECT value IS NOT DISTINCT FROM 1 AS matched FROM c;\n.schema v\nSELECT * FROM v ORDER BY 1;\n",
+    "stdout": "CREATE VIEW v AS WITH c(value) AS (SELECT +n FROM source) SELECT value IS NOT DISTINCT FROM 1 AS matched FROM c\n/* v(matched) */;\n0\n",
+    "rows": "0\n"
+  },
+  {
+    "name": "subquery metadata",
+    "input": "CREATE TABLE source(n TEXT COLLATE NOCASE); INSERT INTO source VALUES('Ada');\nCREATE VIEW v AS WITH c AS (SELECT n FROM (SELECT n FROM source)) SELECT n IS NOT DISTINCT FROM 'ADA' AS matched FROM c;\n.schema v\nSELECT * FROM v ORDER BY 1;\n",
+    "stdout": "CREATE VIEW v AS WITH c AS (SELECT n FROM (SELECT n FROM source)) SELECT n IS NOT DISTINCT FROM 'ADA' AS matched FROM c\n/* v(matched) */;\n1\n",
+    "rows": "1\n"
+  },
+  {
+    "name": "recursive metadata",
+    "input": "CREATE TABLE source(n TEXT COLLATE NOCASE); INSERT INTO source VALUES('Ada');\nCREATE VIEW v AS WITH RECURSIVE c(n,step) AS (SELECT n,1 FROM source UNION ALL SELECT n,step+1 FROM c WHERE step<2) SELECT n IS NOT DISTINCT FROM 'ADA' AS matched,step FROM c;\n.schema v\nSELECT * FROM v ORDER BY 1;\n",
+    "stdout": "CREATE VIEW v AS WITH RECURSIVE c(n,step) AS (SELECT n,1 FROM source UNION ALL SELECT n,step+1 FROM c WHERE step<2) SELECT n IS NOT DISTINCT FROM 'ADA' AS matched,step FROM c\n/* v(matched,step) */;\n1|1\n1|2\n",
+    "rows": "1|1\n1|2\n"
+  },
+  {
+    "name": "caller CTE does not shadow view source",
+    "input": "CREATE TABLE source(n); INSERT INTO source VALUES(7); CREATE VIEW v AS SELECT n FROM source;\n.schema v\nWITH source(n) AS (SELECT 99) SELECT * FROM v ORDER BY 1;\n",
+    "stdout": "CREATE VIEW v AS SELECT n FROM source\n/* v(n) */;\n7\n",
+    "rows": "7\n"
+  }
+]

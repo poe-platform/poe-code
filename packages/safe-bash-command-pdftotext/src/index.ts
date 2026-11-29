@@ -1,3 +1,4 @@
+import { textPageGeometry } from "./text-geometry.js";
 import { complexNavigation } from "./complex-html.js";
 import { executeRetainedHtml } from "./retained-html.js";
 import { parseHtmlArguments, SUPPORTED_ENCODINGS } from "./html-arguments.js";
@@ -432,7 +433,7 @@ function countWords(page: PdfExtractedPage): number {
 
 function renderBboxHtml(
   doc: PdfDocument,
-  pages: readonly { pageNumber: number; extracted: PdfExtractedPage }[],
+  pages: readonly { pageNumber: number; extracted: PdfExtractedPage; reportedWidth: number; reportedHeight: number }[],
   args: ParsedArgs
 ): { html: string; emptyPageWarning: boolean } {
   const scale = args.resolution / 72;
@@ -443,8 +444,8 @@ function renderBboxHtml(
   html += textHtmlMetadata(key => doc.cos.getInfoString(key));
   html += "</head>\n<body>\n<doc>\n";
 
-  for (const { extracted } of pages) {
-    html += `  <page width="${extracted.width.toFixed(6)}" height="${extracted.height.toFixed(6)}">\n`;
+  for (const { extracted, reportedWidth, reportedHeight } of pages) {
+    html += `  <page width="${reportedWidth.toFixed(6)}" height="${reportedHeight.toFixed(6)}">\n`;
     if (countWords(extracted) === 0 && !args.bboxLayout) {
       emptyPageWarning = true;
     }
@@ -489,7 +490,7 @@ function renderBboxHtml(
 }
 
 function renderTsv(
-  pages: readonly { pageNumber: number; extracted: PdfExtractedPage }[],
+  pages: readonly { pageNumber: number; extracted: PdfExtractedPage; reportedWidth: number; reportedHeight: number }[],
   args: ParsedArgs
 ): string {
   const scale = args.resolution / 72;
@@ -497,9 +498,9 @@ function renderTsv(
     "level\tpage_num\tpar_num\tblock_num\tline_num\tword_num\tleft\ttop\twidth\theight\tconf\ttext"
   ];
 
-  for (const { pageNumber, extracted } of pages) {
+  for (const { pageNumber, extracted, reportedWidth, reportedHeight } of pages) {
     rows.push(
-      `1\t${pageNumber}\t0\t0\t0\t0\t0.000000\t0.000000\t${extracted.width.toFixed(6)}\t${extracted.height.toFixed(6)}\t-1\t###PAGE###`
+      `1\t${pageNumber}\t0\t0\t0\t0\t0.000000\t0.000000\t${reportedWidth.toFixed(6)}\t${reportedHeight.toFixed(6)}\t-1\t###PAGE###`
     );
     if (args.raw) continue;
     let previousFlow: number | undefined, flowIndex = -1, blockIdx = 0;
@@ -632,7 +633,7 @@ argv: readonly string[] = []): Generator<void, PdftotextCliResult> {
   }
 
   const mode = args.raw ? "raw" : args.layout ? "layout" : "logical";
-  const pages: Array<{ pageNumber: number; extracted: PdfExtractedPage }> = [];
+  const pages: Array<{ pageNumber: number; extracted: PdfExtractedPage; reportedWidth: number; reportedHeight: number }> = [];
   for (let p = firstPage; p <= lastPage; p++) {
     yield;
     const page = doc.getPage(p - 1);
@@ -655,8 +656,10 @@ argv: readonly string[] = []): Generator<void, PdftotextCliResult> {
         cur = doc.cos.resolveDict(dictGet(cur, "Parent"));
       }
     }
+    const geometry = textPageGeometry(page.getMediaBox(), page.getRotation(), pageCropBoxPt);
     const rawExtracted = page.extractPage({
-      pageBounds: page.getMediaBox(),
+      pageBounds: geometry.pageBounds,
+      textTransform: geometry.textTransform,
       mode,
       rejoinHyphens: mode === "logical" && args.removeHyphens,
       discardDiagonal: args.nodiag,
@@ -667,7 +670,10 @@ argv: readonly string[] = []): Generator<void, PdftotextCliResult> {
     });
     pages.push({
       pageNumber: p,
-      extracted: filterExtractedPageByCrop(rawExtracted, args, pageCropBoxPt)
+      reportedWidth: geometry.reportedWidth,
+      reportedHeight: geometry.reportedHeight,
+      extracted: filterExtractedPageByCrop({ ...rawExtracted, width: geometry.width, height: geometry.height }, args,
+        pageCropBoxPt ? [0, 0, geometry.width, geometry.height] : undefined)
     });
   }
 

@@ -1,3 +1,4 @@
+import { transformTextGlyph } from "./extract/text-glyphs.js";
 import { readPdfDictionaryValue } from "./content/stored-dictionary.js";
 import type { ExtractTextOptions } from "./extract/text.js";
 import { IntegerTable, PagedStorage } from "@poe-code/safe-fs/storage";
@@ -473,7 +474,7 @@ export class PdfRetainedPage {
     const operations = this.evaluateSteps(shared, { ...options, ...(owned ? { pathStorage: owned } : {}), retainActualText: true, skipImages: true });
     async function* glyphs() {
       for await (const event of operations) {
-        if (!event.insideSoftMask && event.operation.kind === "glyph") yield event.operation.value;
+        if (!event.insideSoftMask && event.operation.kind === "glyph") yield transformTextGlyph(event.operation.value, options.textTransform);
       }
     }
     let failed = false;
@@ -512,12 +513,12 @@ export class PdfRetainedPage {
     const owned = options.imageStorage || options.pathStorage ? undefined : new PagedStorage({ fs: shared.fs, cwd: shared.directory, env: {}, signal: options.signal ?? new AbortController().signal }, 4);
     const operations = this.evaluateSteps(shared, { ...options, ...(owned ? { pathStorage: owned } : {}), retainActualText: true, skipImages: true });
     async function* glyphs() {
-      for await (const event of operations) if (!event.insideSoftMask && event.operation.kind === "glyph") yield event.operation.value;
+      for await (const event of operations) if (!event.insideSoftMask && event.operation.kind === "glyph") yield transformTextGlyph(event.operation.value, options.textTransform);
     }
     let index: PdfRawTextIndex | undefined;
     try {
       const {mediaBox}=await this.attributes();
-      index = await PdfRawTextIndex.create(glyphs(), shared, {...options,mode:options.mode??"logical",pageWidth:Math.abs(mediaBox[2]-mediaBox[0])});
+      index = await PdfRawTextIndex.create(glyphs(), shared, {...options,mode:options.mode??"logical",pageWidth:options.textTransform && options.pageBounds ? options.pageBounds[2]-options.pageBounds[0] : Math.abs(mediaBox[2]-mediaBox[0])});
       await owned?.close();
       return index;
     } catch (error) {

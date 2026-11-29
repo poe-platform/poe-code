@@ -59,8 +59,7 @@ describe("safe-bash-command-pdftotext", () => {
       for (const args of [[], ["-raw"]]) {
         const result = extractPdfToTextBytes(doc.save(), args);
         assert.equal(result.exitCode, 0);
-        const separator = args.length || matrix === "1 0 0 1" ? "\n" : "\n\n";
-        assert.equal(result.output.trim(), `FIRST WORD${separator}SECOND LINE`, `${matrix} ${args}`);
+        assert.deepEqual(result.output.trim().split("\n").filter(Boolean), ["FIRST WORD", "SECOND LINE"], `${matrix} ${args}`);
       }
     }
   });

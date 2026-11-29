@@ -140,3 +140,22 @@ export class PdfTextGlyphNormalizer {
     if (value && textGlyphVisible(value, this.options)) yield value;
   }
 }
+
+/** Evaluated text boxes store horizontal font metrics relative to the glyph
+ * origin, even when its text matrix is rotated. Reanchor those metrics after
+ * applying the page transform; clipping rectangles use all four corners. */
+export function transformTextGlyph(glyph: PdfPlacedGlyph, transform: ExtractTextOptions["textTransform"]): PdfPlacedGlyph {
+  if (!transform) return glyph;
+  const [a, b, c, d, e, f] = transform, [ga, gb, gc, gd, gx, gy] = glyph.matrix;
+  const x = a * gx + c * gy + e, y = b * gx + d * gy + f;
+  const dx = x - gx, dy = y - gy;
+  const bbox: [number, number, number, number] = [glyph.bbox[0] + dx, glyph.bbox[1] + dy, glyph.bbox[2] + dx, glyph.bbox[3] + dy];
+  let clipRect = glyph.clipRect;
+  if (clipRect) {
+    const [x0, y0, x1, y1] = clipRect;
+    const xs = [a * x0 + c * y0 + e, a * x0 + c * y1 + e, a * x1 + c * y0 + e, a * x1 + c * y1 + e];
+    const ys = [b * x0 + d * y0 + f, b * x0 + d * y1 + f, b * x1 + d * y0 + f, b * x1 + d * y1 + f];
+    clipRect = [Math.min(...xs), Math.min(...ys), Math.max(...xs), Math.max(...ys)];
+  }
+  return { ...glyph, bbox, baselineY: y, matrix: [a * ga + c * gb, b * ga + d * gb, a * gc + c * gd, b * gc + d * gd, x, y], ...(clipRect ? { clipRect } : {}) };
+}

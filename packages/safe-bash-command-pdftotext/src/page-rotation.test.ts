@@ -1,0 +1,85 @@
+import assert from "node:assert/strict";
+import { it } from "node:test";
+import { PdfDocument, cosArray, cosNumber, dictGet, dictSet } from "@poe-code/pdf-ast";
+import { createMemoryFileSystem } from "@poe-code/safe-fs";
+import { createCommandArguments } from "safe-bash-contracts";
+import { createPdftotextCommand, extractPdfToTextBytes } from "./index.js";
+
+function report(rotation: 0 | 90 | 180 | 270, inherited = false, crop = false, storedRotation: number = rotation) {
+  const doc = PdfDocument.create(), sideways = rotation === 90 || rotation === 270;
+  const page = doc.addPage(sideways ? [612, 792] : [792, 612]);
+  page.drawText("", { x: 0, y: 0, size: 14 });
+  const matrix = rotation === 90 ? "0 1 -1 0 612 0" : rotation === 180 ? "-1 0 0 -1 792 612" : rotation === 270 ? "0 -1 1 0 0 792" : "1 0 0 1 0 0";
+  page.setRawContentStream(`q ${matrix} cm BT /F1 14 Tf 72 540 Td (Landscape Report Title) Tj ET BT /F1 11 Tf 72 500 Td (First line of the landscape page.) Tj 0 -16 Td (Second line of the landscape page.) Tj 0 -16 Td (Third line.) Tj ET BT /F1 11 Tf 500 500 Td (Right side note) Tj ET Q`);
+  if (inherited) dictSet(doc.cos.resolveDict(dictGet(page.pageDict, "Parent"))!, "Rotate", cosNumber(storedRotation));
+  else dictSet(page.pageDict, "Rotate", cosNumber(storedRotation));
+  if (crop) {
+    const box = rotation === 90 ? [32, 40, 192, 650] : rotation === 180 ? [142, 32, 752, 192] : rotation === 270 ? [420, 142, 580, 752] : [40, 420, 650, 580];
+    dictSet(page.pageDict, "CropBox", cosArray(box.map(value => cosNumber(value))));
+  }
+  return doc.save();
+}
+
+async function extract(input: Uint8Array, flags: string[], retained: boolean) {
+  if (!retained) {
+    const result = extractPdfToTextBytes(input, flags);
+    assert.equal(result.exitCode, 0, result.stderr);
+    assert.equal(result.stderr, "");
+    return result.output;
+  }
+  const fs = createMemoryFileSystem();
+  await fs.writeFile("/input.pdf", input);
+  const args = createCommandArguments([...flags, "/input.pdf", "-"]), chunks: Uint8Array[] = [];
+  const result = await createPdftotextCommand().execute({
+    command: "pdftotext", args: args.args, argumentValues: args, cwd: "/", env: { TMPDIR: "/scratch" }, fs,
+    stdin: (async function* () {})(), signal: new AbortController().signal,
+    stdout: { async write(bytes) { chunks.push(bytes.slice()); } },
+    stderr: { async write(bytes) { assert.fail(new TextDecoder().decode(bytes)); } },
+  });
+  assert.equal(result.exitCode, 0);
+  assert.deepEqual(await fs.readdir("/scratch"), []);
+  return Buffer.concat(chunks).toString();
+}
+
+for (const retained of [false, true]) {
+  for (const rotation of [90, 180, 270] as const) {
+    for (const flags of [[], ["-layout"], ["-raw"], ["-bbox"], ["-bbox-layout"], ["-tsv"], ["-x", "0", "-y", "0", "-W", "400", "-H", "200"], ["-r", "144", "-x", "0", "-y", "0", "-W", "800", "-H", "400"]]) {
+      it(`uses displayed text coordinates at ${rotation} degrees (${flags.join(" ") || "logical"}, retained=${retained})`, async () => {
+        const actual = await extract(report(rotation), flags, retained);
+        let expected = await extract(report(0), flags, retained);
+        // Poppler reports unrotated page dimensions, but displayed word boxes.
+        if (rotation !== 180) expected = expected.replace('width="792.000000" height="612.000000"', 'width="612.000000" height="792.000000"').replace("792.000000\t612.000000\t-1\t###PAGE###", "612.000000\t792.000000\t-1\t###PAGE###");
+        if (flags.includes("-tsv")) {
+          const actualRows = actual.trimEnd().split("\n").map(row => row.split("\t"));
+          const expectedRows = expected.trimEnd().split("\n").map(row => row.split("\t"));
+          assert.equal(actualRows.length, expectedRows.length);
+          actualRows.forEach((row, i) => row.forEach((cell, j) => {
+            // Font metric subtraction can cross a two-decimal rounding tie.
+            if (i > 0 && j >= 6 && j <= 9) assert.ok(Math.abs(Number(cell) - Number(expectedRows[i]![j])) < 0.011, `${cell} != ${expectedRows[i]![j]}`);
+            else assert.equal(cell, expectedRows[i]![j]);
+          }));
+        } else assert.equal(actual, expected);
+        if (flags.includes("-bbox")) assert.ok(actual.includes('<word xMin="190.286000" yMin="61.948000" xMax="216.732000" yMax="74.898000">Title</word>'), actual);
+      });
+    }
+  }
+  for (const rotation of [90, 180, 270] as const) {
+    it(`crops displayed coordinates relative to CropBox (${rotation}, retained=${retained})`, async () => {
+      const flags = ["-bbox-layout", "-cropbox", "-x", "100", "-y", "0", "-W", "200", "-H", "150"];
+      const actual = await extract(report(rotation, false, true), flags, retained);
+      let expected = await extract(report(0, false, true), flags, retained);
+      if (rotation !== 180) expected = expected.replace('width="610.000000" height="160.000000"', 'width="160.000000" height="610.000000"');
+      assert.equal(actual, expected);
+      assert.ok(actual.includes(">Title</word>"));
+      assert.ok(!actual.includes(">Right</word>"));
+    });
+  }
+  for (const rotation of [-270, 450]) {
+    it(`normalizes inherited rotation ${rotation} (retained=${retained})`, async () => {
+      assert.equal(await extract(report(90, true, false, rotation), ["-layout"], retained), await extract(report(0), ["-layout"], retained));
+    });
+  }
+  it(`uses inherited page rotation (retained=${retained})`, async () => {
+    assert.equal(await extract(report(90, true), ["-layout"], retained), await extract(report(0), ["-layout"], retained));
+  });
+}

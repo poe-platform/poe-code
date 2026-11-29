@@ -10,7 +10,10 @@ for (const rotation of [0, 90, 180, 270] as const)
     dictSet(page.pageDict, "MediaBox", cosArray([30, 40, 230, 240].map((n) => cosNumber(n))));
     dictSet(page.pageDict, "CropBox", cosArray([30, 40, 230, 200].map((n) => cosNumber(n))));
     page.setRotation(rotation);
-    page.drawText("Alpha Beta", { x: 50, y: 170, size: 12 });
+    page.drawText("", { x: 0, y: 0, size: 12 });
+    const matrix = rotation === 90 ? "0 1 -1 0 230 40" : rotation === 180 ? "-1 0 0 -1 230 200" : rotation === 270 ? "0 -1 1 0 30 200" : "1 0 0 1 30 40";
+    const height = rotation === 90 || rotation === 270 ? 200 : 160;
+    page.setRawContentStream(`q ${matrix} cm BT /F1 12 Tf 20 ${height - 30} Td (Alpha Beta) Tj ET Q`);
     const input = doc.save();
     for (const [dpi, width] of [
       [72, 55],

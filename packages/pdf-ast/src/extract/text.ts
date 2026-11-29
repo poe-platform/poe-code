@@ -1,6 +1,6 @@
 import { continuesTextFlow } from "./text-flow.js";
 import { type3WordOrder, type Type3Word, type Type3OrderReply } from "./type3-word-order.js";
-import { textDirection, sameTextLine, textWordBreak, PdfTextGlyphOrder, mergeBBox, PdfTextGlyphNormalizer } from "./text-glyphs.js";
+import { textDirection, sameTextLine, textWordBreak, PdfTextGlyphOrder, mergeBBox, PdfTextGlyphNormalizer, transformTextGlyph } from "./text-glyphs.js";
 import type {
   PdfDisplayList,
   PdfExtractedPage,
@@ -11,6 +11,8 @@ import type {
 } from "../ast.js";
 
 export interface ExtractTextOptions {
+  /** Apply a page quarter-turn and origin translation before grouping text. */
+  readonly textTransform?: readonly [number, number, number, number, number, number];
   /** Keep literal space glyphs for HTML/XML conversion. */
   readonly preserveSpaces?: boolean;
   /** Omit invisible and clipping-only text (PDF rendering modes 3 and 7). */
@@ -34,7 +36,7 @@ export function extractPageFromDisplayList(
 ): PdfExtractedPage {
   const glyphs: PdfPlacedGlyph[] = [];
   const normalizer = new PdfTextGlyphNormalizer(options);
-  for (const glyph of displayList.glyphs) for (const normalized of normalizer.push(glyph)) glyphs.push(normalized);
+  for (const glyph of displayList.glyphs) for (const normalized of normalizer.push(transformTextGlyph(glyph, options.textTransform))) glyphs.push(normalized);
   for (const normalized of normalizer.finish()) glyphs.push(normalized);
   if (glyphs.length === 0) {
     return {
@@ -182,7 +184,7 @@ export function extractPageFromDisplayList(
   }
 
   if (!type3 && options.mode === "logical" && lines.length > 2) {
-    const midX = displayList.width * 0.5;
+    const midX = (options.textTransform && options.pageBounds ? options.pageBounds[2] - options.pageBounds[0] : displayList.width) * 0.5;
     // Spanning lines divide the page into independent column regions.
     let start = 0;
     while (start < lines.length) {

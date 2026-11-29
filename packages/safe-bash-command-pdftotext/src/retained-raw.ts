@@ -1,7 +1,8 @@
+import { textPageGeometry } from "./text-geometry.js";
 import { publishPdfOutput } from "./retained-output.js";
 import { streamTextGeometryPage, type RawTextGeometry } from "./retained-bbox.js";
 import { streamTextHtml, streamTextHtmlStart } from "./text-markup.js";
-import { PdfError, PdfNameIndex, PdfFileSource, PdfRetainedDocument, PdfStagingStorage, dictGet, type PdfRetainedPage, type PdfCosDict } from "@poe-code/pdf-ast";
+import { PdfError, PdfNameIndex, PdfFileSource, PdfRetainedDocument, PdfStagingStorage, type PdfRetainedPage } from "@poe-code/pdf-ast";
 import type { CommandContext } from "safe-bash-contracts/command";
 import { readBytes, writeBytes, type ByteSink } from "safe-bash-contracts/io";
 import { resolvePath } from "safe-bash-contracts/path";
@@ -105,7 +106,7 @@ export async function executeRetainedText(context: CommandContext, plan: RawText
         await yieldTurn(signal);
         if (page.index + 1 < first) continue;
         if (page.index + 1 > last) break;
-        const geometry = await rawGeometry(retained, page, plan);
+        const geometry = await rawGeometry(page, plan);
         if (plan.bbox || (plan.tsv&&!plan.raw)) {
           const hasWords = yield* streamTextGeometryPage(page, storage, geometry!, { ...plan, tsv:plan.tsv&&!plan.bbox, signal });
           if (plan.bbox&&!hasWords && !plan.bboxLayout && !plan.quiet) emptyPageWarning = true;
@@ -115,11 +116,11 @@ export async function executeRetainedText(context: CommandContext, plan: RawText
           // Raw TSV has page rows only, but still evaluate content so retained
           // reads, decoding, validation and cancellation follow extraction.
           for await (const ignored of page.evaluateSteps(storage, { signal, skipImages: true })) { void ignored; }
-          yield encoder.encode(`1\t${page.index + 1}\t0\t0\t0\t0\t0.000000\t0.000000\t${geometry!.width.toFixed(6)}\t${geometry!.height.toFixed(6)}\t-1\t###PAGE###\n`);
+          yield encoder.encode(`1\t${page.index + 1}\t0\t0\t0\t0\t0.000000\t0.000000\t${geometry.reportedWidth.toFixed(6)}\t${geometry.reportedHeight.toFixed(6)}\t-1\t###PAGE###\n`);
           continue;
         }
         const crop = geometry?.crop;
-        const textOptions={pageBounds:(await page.attributes()).mediaBox,...(crop?{crop}:{}),rejoinHyphens:!plan.raw&&plan.removeHyphens,discardDiagonal:plan.nodiag,clipText:plan.clip,colSpacing:plan.colspacing,fixedPitch:plan.fixed,lineSpacing:plan.linespacing,signal};
+        const textOptions={pageBounds:geometry.pageBounds,textTransform:geometry.textTransform,...(crop?{crop}:{}),rejoinHyphens:!plan.raw&&plan.removeHyphens,discardDiagonal:plan.nodiag,clipText:plan.clip,colSpacing:plan.colspacing,fixedPitch:plan.fixed,lineSpacing:plan.linespacing,signal};
         const raw = plan.raw?page.streamRawText(storage,textOptions):plan.layout?page.streamLayoutText(storage,textOptions):page.streamLogicalText(storage,textOptions);
         let lastByte: number | undefined;
         if (!plan.urls) { for await(const bytes of raw){lastByte=bytes.at(-1)??lastByte;yield bytes;} }
@@ -181,30 +182,13 @@ async function containsText(source: PdfFileSource, needle: string, signal: Abort
   return (overlap + decoder.decode()).includes(needle);
 }
 
-async function rawGeometry(document: PdfRetainedDocument, page: PdfRetainedPage, plan: RawTextPlan): Promise<RawTextGeometry | undefined> {
-  let box: number[] | undefined;
-  if (plan.cropbox && (plan.bbox || plan.tsv)) {
-    let current: PdfCosDict | undefined = page.dict, depth = 0; const visited = new Set<number>();
-    while (current) {
-      if (++depth > document.depthLimit) throw new PdfError("E_LIMIT", "PDF inherited crop depth limit exceeded");
-      const candidate = (await document.lookup(dictGet(current, "CropBox")))?.value;
-      if (candidate?.kind === "array" && candidate.items.length >= 4) {
-        box = []; for (const item of candidate.items.slice(0, 4)) { const value = (await document.lookup(item))?.value; box.push(value?.kind === "number" ? value.value : 0); } break;
-      }
-      const parent = dictGet(current, "Parent");
-      if (parent?.kind === "ref") { if (visited.has(parent.objectNumber)) break; visited.add(parent.objectNumber); }
-      const value = (await document.lookup(parent))?.value; current = value?.kind === "dict" ? value : undefined;
-    }
-  }
-  const cropping = box !== undefined || plan.cropX !== undefined || plan.cropY !== undefined || plan.cropW !== undefined || plan.cropH !== undefined;
-  if (!cropping && !plan.tsv && !plan.bbox) return undefined;
-  const { mediaBox } = await page.attributes(), width = Math.abs(mediaBox[2] - mediaBox[0]), height = Math.abs(mediaBox[3] - mediaBox[1]), scale = plan.resolution / 72;
-  const x0 = box ? Math.min(box[0]!, box[2]!) : 0, y0 = box ? Math.min(box[1]!, box[3]!) : 0;
-  const x1 = box ? Math.max(box[0]!, box[2]!) : width, y1 = box ? Math.max(box[1]!, box[3]!) : height;
-  const minX = x0 + (plan.cropX ?? 0) / scale, minTop = height - y1 + (plan.cropY ?? 0) / scale;
-  const maxX = plan.cropW !== undefined && plan.cropW > 0 ? minX + plan.cropW / scale : x1;
-  const maxTop = plan.cropH !== undefined && plan.cropH > 0 ? minTop + plan.cropH / scale : height - y0;
-  return { ...(cropping ? { crop: [minX, height - maxTop, maxX, height - minTop] as const } : {}),
-    offsetX: box ? x0 : 0, offsetY: box ? y0 : 0,
-    width: box ? Math.max(1, x1 - x0) : width, height: box ? Math.max(1, y1 - y0) : height };
+async function rawGeometry(page: PdfRetainedPage, plan: RawTextPlan): Promise<RawTextGeometry> {
+  const { mediaBox, cropBox, rotation } = await page.attributes();
+  const cropbox = plan.cropbox && (plan.bbox || plan.tsv);
+  const geometry = textPageGeometry(mediaBox, rotation, cropbox ? cropBox : undefined);
+  const cropping = cropbox || plan.cropX !== undefined || plan.cropY !== undefined || plan.cropW !== undefined || plan.cropH !== undefined;
+  const scale = plan.resolution / 72, minX = (plan.cropX ?? 0) / scale, minTop = (plan.cropY ?? 0) / scale;
+  const maxX = plan.cropW !== undefined && plan.cropW > 0 ? minX + plan.cropW / scale : geometry.width;
+  const maxTop = plan.cropH !== undefined && plan.cropH > 0 ? minTop + plan.cropH / scale : geometry.height;
+  return { ...geometry, ...(cropping ? { crop: [minX, geometry.height - maxTop, maxX, geometry.height - minTop] as const } : {}) };
 }

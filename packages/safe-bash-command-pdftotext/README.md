@@ -2,7 +2,7 @@
 
 `createPdftotextCommand(options?)` creates one command, `createPdftotextCommands(options?)` returns the command family, and `pdftotextCommands(options?)` registers it as a shell plugin. `PdftotextCommandsOptions` describes configuration; all three factories accept no arguments.
 
-Extract structured, layout-preserving, raw, XHTML bounding-box, HTML metadata, or TSV text from PDF documents inside `safe-bash` virtual shells or directly from TypeScript.
+Extract structured, layout-preserving, raw, XHTML bounding-box, HTML metadata, or TSV text from PDF documents inside `safe-bash` virtual shells or directly from TypeScript. Page rotation applies to reading order, layout, word coordinates, and crop regions; bounding-box and TSV page headers retain the unrotated page size, matching Poppler.
 
 ## Features
 

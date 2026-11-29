@@ -16856,8 +16856,17 @@ function* evaluatePipelineTokensSteps(tokens: readonly string[], files: Map<stri
                 });
             }
             else {
+                const plans = kernelSpec.split(";").map(part => magickMorphologyPlan(method, part.trim()));
+                const channels = state.channelExplicit ? [state.channels.r, state.channels.g, state.channels.b, state.channels.a] : undefined;
                 stack = yield* mapMagickImagesSteps(stack, function* (im) {
-                    return (yield* applyMagickMorphology4ChSteps(im, magickMorphologyPlan(method, kernelSpec), signal, state.channelExplicit ? [state.channels.r, state.channels.g, state.channels.b, state.channels.a] : undefined, state.virtualPixel, state.background));
+                    const compose = (im.properties?.["artifact:morphology:compose"] ?? state.optionProperties?.["morphology:compose"] ?? "none").toLowerCase();
+                    let result = im;
+                    for (const [index, plan] of plans.entries()) {
+                        const filtered = yield* applyMagickMorphology4ChSteps(compose === "none" ? result : im, plan, signal, channels, state.virtualPixel, state.background);
+                        result = index > 0 && compose !== "none"
+                            ? yield* applyMagickCompositeLayerSteps(result, filtered, compose, 0, 0, undefined, signal, 0, false, channels) : filtered;
+                    }
+                    return result;
                 });
             }
         }
@@ -20498,10 +20507,20 @@ async function tryConvertFilesResult(argv: readonly string[], input: ConvertFile
                     return image;
                 });
             } else {
-                const plan = magickMorphologyPlan(method, spec);
+                const plans = spec.split(";").map(part => magickMorphologyPlan(method, part.trim()));
                 const channels = state.channelExplicit ? [state.channels.r, state.channels.g, state.channels.b, state.channels.a] : undefined;
-                const background = state.background, virtualPixel = state.virtualPixel;
-                steps.push(async (image, backend) => image ? morphStoredMagickImage(image, backend, plan, signal, channels, virtualPixel, background) : undefined);
+                const background = state.background, virtualPixel = state.virtualPixel, optionProperties = state.optionProperties;
+                steps.push(async (image, backend) => {
+                    if (!image) return;
+                    const compose = (image.properties?.["artifact:morphology:compose"] ?? optionProperties?.["morphology:compose"] ?? "none").toLowerCase();
+                    let result = image;
+                    for (const [index, plan] of plans.entries()) {
+                        const filtered = await morphStoredMagickImage(compose === "none" ? result : image, backend, plan, signal, channels, virtualPixel, background);
+                        result = index > 0 && compose !== "none"
+                            ? await compositeStoredMagick(result, filtered, backend, signal, 0, 0, compose, undefined, false, false, false, false, 0, false, channels) : filtered;
+                    }
+                    return result;
+                });
             }
         } else if (!operandsOnly && token === "-shade") {
             let images: StoredImageStack, sceneIdx = 0;

@@ -10575,14 +10575,15 @@ function parseMagickPixelOperation(tokens: readonly string[], settings: MagickSt
         apply = (image, offset, width) => sparseColorPixels(image, plan, channels, offset, width);
     } else if (token === "-colorspace" || token === "-grayscale" || token === "-type" || token === "-monochrome") {
         const value = token === "-monochrome" ? "Bilevel" : tokens[++i];
-        const imageType = token === "-type" || token === "-monochrome" ? (value ?? "").toLowerCase() : undefined;
-        if (imageType !== undefined && !["bilevel", "grayscale", "grayscalealpha", "truecolor", "truecoloralpha", "palette", "palettealpha", "palettematte", "palettebilevelalpha", "palettebilevelmatte"].includes(imageType)) {
+        const imageType = token === "-type" || token === "-monochrome" ? (value ?? "").toLowerCase().replace("matte", "alpha") : undefined;
+        if (imageType !== undefined && !["bilevel", "grayscale", "grayscalealpha", "truecolor", "truecoloralpha", "palette", "palettealpha", "palettebilevelalpha", "colorseparation", "colorseparationalpha", "optimize"].includes(imageType)) {
             throw new Error(`unsupported image type '${value ?? ""}'`);
         }
-        const bilevelAlpha = imageType === "palettebilevelalpha" || imageType === "palettebilevelmatte";
-        const paletteType = imageType !== undefined && ["palette", "palettealpha", "palettematte", "palettebilevelalpha", "palettebilevelmatte"].includes(imageType);
+        const separationType = imageType === "colorseparation" || imageType === "colorseparationalpha";
+        const bilevelAlpha = imageType === "palettebilevelalpha";
+        const paletteType = imageType !== undefined && ["palette", "palettealpha", "palettebilevelalpha"].includes(imageType);
         let space = imageType === undefined ? (value ?? "gray").toLowerCase()
-            : imageType === "truecolor" || imageType === "truecoloralpha" || paletteType ? "srgb" : "gray";
+            : separationType ? "cmyk" : imageType === "truecolor" || imageType === "truecoloralpha" || paletteType ? "srgb" : "gray";
         if (token === "-colorspace" && !magickColorspaces.includes(space)) {
             throw new Error(`unrecognized colorspace '${value}'`);
         }
@@ -10592,13 +10593,14 @@ function parseMagickPixelOperation(tokens: readonly string[], settings: MagickSt
         if (space === "transparent") space = "srgb";
         const linearSpace = space === "scrgb" ? "scRGB" : "RGB";
         if (space === "scrgb") space = "rgb";
-        evaluate = imageType === "bilevel" || (paletteType && !bilevelAlpha) || imageType === undefined && (token === "-grayscale" || ["cmyk", "prophoto", "adobe98", "displayp3", "log", "rgb", "srgb", "gray", "grey", "lineargray", "rec709luma", "rec601luma", "hsl", "lab", "cielab", "luv", "oklch", "lch", "lchab", "lchuv", "oklab", "ohta", "yuv", "yiq", "ydbdr", "ycbcr", "rec601ycbcr"].includes(space));
+        evaluate = separationType || imageType === "optimize" || imageType === "bilevel" || (paletteType && !bilevelAlpha) || imageType === undefined && (token === "-grayscale" || ["cmyk", "prophoto", "adobe98", "displayp3", "log", "rgb", "srgb", "gray", "grey", "lineargray", "rec709luma", "rec601luma", "hsl", "lab", "cielab", "luv", "oklch", "lch", "lchab", "lchuv", "oklab", "ohta", "yuv", "yiq", "ydbdr", "ycbcr", "rec601ycbcr"].includes(space));
         const luminance = space === "lineargray" || space === "rec601luminance" || space === "rec709luminance";
         apply = function* (image) {
             image = { ...image, [magickInput]: { ...image[magickInput],
                 ...(imageType === undefined ? {} : { inputType: imageType }),
                 imageType: imageType === "bilevel" ? "Bilevel" : imageType === "grayscale" ? "Grayscale" : imageType === "grayscalealpha" ? "GrayscaleAlpha" : undefined
             } };
+            if (imageType === "optimize") return image;
             if (space === "srgb" && (image.space === "b-w" || image.space === "grey16" || (image.magickColorspace === "RGB" || image.magickColorspace === "scRGB"))) image = { ...image, isPalette: false };
             const linearGray = (image.space === "b-w" || image.space === "grey16") && image.gamma === 1 && image.magickColorspace !== "Gray";
             if (token === "-colorspace" && image.magickColorspace === "Gray" && (space === "gray" || space === "grey")) return image;
@@ -10662,7 +10664,14 @@ function parseMagickPixelOperation(tokens: readonly string[], settings: MagickSt
                 const gray = !paletteType && (image.space === "b-w" || image.space === "grey16");
                 return { ...image, isPalette: paletteType, hasAlpha, channels: gray ? (hasAlpha ? 2 : 1) : (hasAlpha ? 4 : 3), space: gray ? image.space : "srgb" };
             }
-            if (space === "cmyk") return yield* convertCmykPixels(image);
+            if (space === "cmyk") {
+                image = yield* convertCmykPixels(image);
+                if (!separationType) return image;
+                const hasAlpha = imageType === "colorseparationalpha";
+                if (hasAlpha && !image.hasAlpha) image = yield* prepareInactiveAlphaOutput(image);
+                return { ...image, hasAlpha, channels: hasAlpha ? 5 : 4,
+                    ...(!hasAlpha && (image.hasAlpha || image.inactiveAlpha) ? { inactiveAlpha: true, alphaBlend: false, alphaSeparate: false } : {}) };
+            }
             if (space === "cmy") return yield* convertHuePixels(image, "CMY");
             if (space === "jzazbz") return yield* convertHuePixels(image, "Jzazbz");
             if (space === "adobe98") return yield* convertHuePixels(image, "Adobe98");

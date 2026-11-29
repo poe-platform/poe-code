@@ -36,7 +36,6 @@ for (const mode of ["sync", "buffered", "retained", "command"] as const) {
                 });
             if ("stdoutBytes" in result && result.stdoutBytes instanceof Uint8Array) chunks.push(result.stdoutBytes);
             else if ("stdout" in result && typeof result.stdout === "string") chunks.push(new TextEncoder().encode(result.stdout));
-            else if ("stdout" in result && result.stdout instanceof Uint8Array) chunks.push(result.stdout);
             if ("stderr" in result && typeof result.stderr === "string") stderr = result.stderr;
             expect(result.exitCode, stderr).toBe(0);
             expect(stderr).toBe("");

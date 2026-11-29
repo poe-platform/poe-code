@@ -27,7 +27,7 @@ for (const mode of ["sync", "buffered", "retained", "command"]) {
                     stderr: { write: async chunk => { stderr += typeof chunk === "string" ? chunk : new TextDecoder().decode(chunk); } },
                 });
             if ("stdoutBytes" in result && result.stdoutBytes instanceof Uint8Array) chunks.push(result.stdoutBytes);
-            else if ("stdout" in result && (typeof result.stdout === "string" || result.stdout instanceof Uint8Array)) chunks.push(typeof result.stdout === "string" ? new TextEncoder().encode(result.stdout) : result.stdout);
+            else if ("stdout" in result && typeof result.stdout === "string") chunks.push(new TextEncoder().encode(result.stdout));
             if ("stderr" in result && typeof result.stderr === "string") stderr = result.stderr;
             expect(result.exitCode, stderr).toBe(0);
             expect(stderr).toBe("");

@@ -1325,6 +1325,17 @@ export function createXlsxStreamWriter(edition: "2006" | "2008"): NonNullable<Co
         tabSelected: index === active ? 1 : undefined };
       for (const [gnm, xlsx, invert] of [["DisplayFormulas", "showFormulas", false], ["HideZero", "showZeros", true], ["HideGrid", "showGridLines", true], ["HideColHeader", "showRowColHeaders", true], ["DisplayOutlines", "showOutlineSymbols", false], ["RTL_Layout", "rightToLeft", false]] as const)
         if (view[gnm] !== undefined) viewAttrs[xlsx] = (invert ? !Number(view[gnm]) : !!Number(view[gnm])) ? 1 : 0;
+      const layout = metadataNode(sheet.unsupportedRecords?.find(record => { charge(); return record.kind === "SheetLayout"; })?.data, charge);
+      const freeze = layout?.children.find(node => node.name === "FreezePanes");
+      const scroll = parseA1(layout?.attributes.TopLeft ?? "A1");
+      const origin = freeze ? parseA1(freeze.attributes.FrozenTopLeft ?? "A1") : scroll;
+      const end = freeze ? parseA1(freeze.attributes.UnfrozenTopLeft ?? "A1") : origin;
+      const xSplit = end.column - origin.column, ySplit = end.row - origin.row;
+      if (xSplit < 0 || ySplit < 0) throw new SsconvertError("unsupported-feature", "Unsupported XLSX reversed frozen layout");
+      if (origin.row || origin.column) viewAttrs.topLeftCell = formatA1(origin.row, origin.column);
+      const activePane = xSplit ? ySplit ? "bottomRight" : "topRight" : ySplit ? "bottomLeft" : undefined;
+      const pane = activePane ? xml("pane", { xSplit, ySplit, topLeftCell: formatA1(scroll.row, scroll.column), activePane, state: "frozen" }) : "";
+      const selection = xml("selection", { pane: activePane, activeCell: "A1", sqref: "A1" });
       const metadata = await writeXlsxSheetMetadata(sheet, index + 1, xml, context, namespace, exportXlsxFormula.bind(null, book), styles, charge, source?.cells(sheet.id), { rows: rowInfo.outline, columns: columnInfo.outline });
       let cols = "", nextColumn = 0;
       let columnRun: { first: number; last: number; attributes: Attributes } | undefined;
@@ -1377,7 +1388,7 @@ export function createXlsxStreamWriter(edition: "2006" | "2008"): NonNullable<Co
       async function* worksheet() {
         yield metadata.properties;
         yield xml("dimension", { ref: dimension });
-        yield xml("sheetViews", {}, xml("sheetView", viewAttrs, xml("selection", { activeCell: "A1", sqref: "A1" })));
+        yield xml("sheetViews", {}, xml("sheetView", viewAttrs, pane + selection));
         yield metadata.format; yield xml("cols", {}, cols);
         yield* sheetData();
         yield metadata.protection; yield metadata.filters;

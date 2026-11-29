@@ -1583,13 +1583,17 @@ export function *renderDisplayListToBitmapSteps(
   const baseScale = options.scale ?? (options.dpi ? options.dpi / 72 : 1.5);
   const scaleX = options.dpiX !== undefined ? options.dpiX / 72 : baseScale;
   const scaleY = options.dpiY !== undefined ? options.dpiY / 72 : baseScale;
-  const extent = options.dpiX !== undefined || options.dpiY !== undefined || options.dpi !== undefined ? Math.ceil : Math.round;
-  const window = { x: 0, y: 0, width: Math.max(1, extent(displayList.width * scaleX)), height: Math.max(1, extent(displayList.height * scaleX)) };
+  const dpiX = options.dpiX ?? (options.scale === undefined ? options.dpi : undefined);
+  const dpiY = options.dpiY ?? (options.scale === undefined ? options.dpi : undefined);
+  const rounding = options.dpiX !== undefined || options.dpiY !== undefined || options.dpi !== undefined ? Math.ceil : Math.round;
+  // Multiply by DPI before dividing: 792 * (150 / 72) exceeds 1650 by one ULP.
+  const extent = (points: number, scale: number, dpi?: number) => rounding(dpi === undefined ? points * scale : points * dpi / 72);
+  const window = { x: 0, y: 0, width: Math.max(1, extent(displayList.width, scaleX, dpiX)), height: Math.max(1, extent(displayList.height, scaleX, dpiX)) };
   let result = yield* renderDisplayListLayerSteps(displayList, options, scaleX, undefined, window);
   const { width, height, data: rgba } = result;
   if (Math.abs(scaleX - scaleY) > 1e-6) {
     const targetW = width;
-    const targetH = Math.max(1, extent(displayList.height * scaleY));
+    const targetH = Math.max(1, extent(displayList.height, scaleY, dpiY));
     const resampled = new Uint8Array(targetW * targetH * 4);
     for (let y = 0; y < targetH; y++) {
     if (++work % 16384 === 0) yield;
@@ -1612,7 +1616,7 @@ export function *renderDisplayListToBitmapSteps(
     const box = getDisplayListCropBox(displayList);
     result = (yield* cropRgbaBitmapSteps(result, {
       x: box[0] * scaleX, y: (displayList.height - box[3]) * scaleY,
-      width: extent((box[2] - box[0]) * scaleX), height: extent((box[3] - box[1]) * scaleY),
+      width: extent(box[2] - box[0], scaleX, dpiX), height: extent(box[3] - box[1], scaleY, dpiY),
     }));
   }
   result = (yield* rotateRgbaBitmapQuarterTurnsSteps(result, displayList.rotation ?? 0));

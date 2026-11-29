@@ -5,6 +5,8 @@ import { runPdftocairoCli, runPdftoppmCli } from "./index.js";
 for (const run of [runPdftoppmCli, runPdftocairoCli]) {
   describe(run.name, () => {
     it.each([
+      { size: 120, args: [], width: 250, height: 250 },
+      { size: 120, args: ["-rx", "75", "-ry", "150"], width: 125, height: 250 },
       { size: 100, args: ["-r", "150"], width: 209, height: 209 },
       { size: 100, args: ["-r", "96"], width: 134, height: 134 },
       { size: 1, args: ["-r", "96"], width: 2, height: 2 },

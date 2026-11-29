@@ -9,6 +9,74 @@ struct Candidate {
     root: bool,
     origin: usize,
     scalar_text: Option<Rc<str>>,
+    style: Option<Rc<super::yq_style::Style>>,
+}
+
+impl Candidate {
+    fn selected(&self, value: JVal, key: &str) -> Self {
+        Self {
+            value: Rc::new(value),
+            style: self
+                .style
+                .as_ref()
+                .and_then(|style| style.children.get(key).cloned()),
+            scalar_text: None,
+            root: false,
+            ..self.clone()
+        }
+    }
+
+    fn indexed(&self, index: &JVal) -> Result<Self, JqFault> {
+        let value = super::jq_index::index_value(&self.value, index)?.clone();
+        let key = match (index, &*self.value) {
+            (JVal::Str(key), _) => key.clone(),
+            (JVal::Number(n, _), JVal::Array(items)) => {
+                let offset = n.trunc();
+                (if offset < 0.0 {
+                    offset + items.len() as f64
+                } else {
+                    offset
+                })
+                .to_string()
+            }
+            _ => String::new(),
+        };
+        Ok(self.selected(value, &key))
+    }
+
+    fn sliced(&self, start: &JVal, end: &JVal) -> Result<Self, JqFault> {
+        let value = super::jq_index::slice_value(&self.value, start, end)?;
+        let style = if let (JVal::Array(before), JVal::Array(after), Some(style)) =
+            (&*self.value, &value, &self.style)
+        {
+            let offset = match start {
+                JVal::Number(n, _) if n.is_finite() => {
+                    let n = n.floor();
+                    (if n < 0.0 { before.len() as f64 + n } else { n })
+                        .clamp(0.0, before.len() as f64) as usize
+                }
+                _ => 0,
+            };
+            let children = (0..after.len())
+                .filter_map(|index| {
+                    style
+                        .children
+                        .get(&(offset + index).to_string())
+                        .map(|style| (index.to_string(), style.clone()))
+                })
+                .collect();
+            super::yq_style::Style::new(None, None, children)
+        } else {
+            self.style.clone()
+        };
+        Ok(Self {
+            value: Rc::new(value),
+            style,
+            scalar_text: None,
+            root: false,
+            ..self.clone()
+        })
+    }
 }
 
 type Flow = Result<ControlFlow<()>, JqFault>;
@@ -78,11 +146,16 @@ pub(super) fn visit(
     for (index, value) in documents.iter().enumerate() {
         charge(value, &mut remaining)?;
         let document = first_document + index;
+        let style = yq.docs.get(document).and_then(|meta| meta.quotes.clone());
+        remaining = remaining
+            .checked_sub(style.as_ref().map_or(0, |style| style.bytes))
+            .ok_or(JqFault::Limit("maxMemoryBytes"))?;
         candidates.push(Candidate {
             value: Rc::new(value.clone()),
             document: Some(document),
             root: true,
             origin: document,
+            style,
             scalar_text: yq
                 .docs
                 .get(document)
@@ -98,6 +171,7 @@ pub(super) fn visit(
         &BTreeMap::new(),
         &mut |candidate| {
             yq.output_origins.borrow_mut().push(candidate.origin);
+            yq.output_styles.borrow_mut().push(candidate.style);
             emit(Rc::unwrap_or_clone(candidate.value))
         },
     );
@@ -146,6 +220,9 @@ fn collect(
         charge(&candidate.value, &mut remaining)?;
         remaining = remaining
             .checked_sub(candidate.scalar_text.as_ref().map_or(0, |text| text.len()))
+            .ok_or(JqFault::Limit("maxMemoryBytes"))?;
+        remaining = remaining
+            .checked_sub(candidate.style.as_ref().map_or(0, |style| style.bytes))
             .ok_or(JqFault::Limit("maxMemoryBytes"))?;
         output.push(candidate);
         Ok(ControlFlow::Continue(()))
@@ -231,6 +308,7 @@ fn evaluate(
                 root: false,
                 origin: 0,
                 scalar_text: None,
+                style: None,
             });
         }
         let body = expression[1..expression.len() - 1].trim();
@@ -238,6 +316,7 @@ fn evaluate(
         let width = if together { inputs.len().max(1) } else { 1 };
         for group in inputs.chunks(width) {
             let mut items = Vec::new();
+            let mut styles = BTreeMap::new();
             let mut remaining = vars.max_value_bytes;
             if !body.is_empty() {
                 for input in group {
@@ -253,6 +332,12 @@ fn evaluate(
                                     candidate.scalar_text.as_ref().map_or(0, |text| text.len()),
                                 )
                                 .ok_or(JqFault::Limit("maxMemoryBytes"))?;
+                            if let Some(style) = candidate.style {
+                                remaining = remaining
+                                    .checked_sub(style.bytes)
+                                    .ok_or(JqFault::Limit("maxMemoryBytes"))?;
+                                styles.insert(items.len().to_string(), style);
+                            }
                             items.push(Rc::unwrap_or_clone(candidate.value));
                             Ok(ControlFlow::Continue(()))
                         },
@@ -262,6 +347,7 @@ fn evaluate(
             let candidate = Candidate {
                 value: Rc::new(JVal::Array(items)),
                 scalar_text: None,
+                style: super::yq_style::Style::new(None, None, styles),
                 root: false,
                 origin: if together { 0 } else { group[0].origin },
                 ..group[0].clone()
@@ -334,6 +420,7 @@ fn evaluate(
                         document: None,
                         origin: 0,
                         scalar_text: None,
+                        style: None,
                         root: false,
                     })
                 };
@@ -390,6 +477,7 @@ fn evaluate(
                         document: if both_empty { None } else { candidate.document },
                         origin: if both_empty { 0 } else { candidate.origin },
                         scalar_text: None,
+                        style: None,
                     })?
                     .is_break()
                     {
@@ -455,6 +543,7 @@ fn evaluate(
                 root: false,
                 origin: 0,
                 scalar_text: None,
+                style: None,
             })?
             .is_break()
             {
@@ -509,6 +598,170 @@ fn evaluate(
             }
         }
     }
+    if jq_parser::binary(expression).is_none()
+        && let Some(operand) = expression.strip_suffix('?')
+    {
+        let mut downstream = None;
+        let result = evaluate(
+            operand,
+            inputs,
+            vars,
+            bindings,
+            &mut |candidate| match emit(candidate) {
+                Err(error) => {
+                    downstream = Some(error);
+                    Ok(ControlFlow::Break(()))
+                }
+                result => result,
+            },
+        );
+        if let Some(error) = downstream {
+            return Err(error);
+        }
+        return match result {
+            Err(JqFault::Error(_, _) | JqFault::Input(_, _))
+                if vars.inputs.borrow().file_error.is_none() =>
+            {
+                Ok(ControlFlow::Continue(()))
+            }
+            result => result,
+        };
+    }
+    if expression.starts_with(['.', '$', '(', '[', '{'])
+        && jq_parser::binary(expression).is_none()
+        && let Some((base, operator)) = jq_parser::subscript(expression)?
+    {
+        use jq_parser::Subscript;
+        for input in inputs {
+            let flow = match operator {
+                Subscript::Field(key) => evaluate(
+                    base,
+                    std::slice::from_ref(input),
+                    vars,
+                    bindings,
+                    &mut |candidate| emit(candidate.indexed(&JVal::Str(key.into()))?),
+                ),
+                Subscript::Iterate => evaluate(
+                    base,
+                    std::slice::from_ref(input),
+                    vars,
+                    bindings,
+                    &mut |candidate| {
+                        match &*candidate.value {
+                            JVal::Array(items) => {
+                                for (index, value) in items.iter().enumerate() {
+                                    if emit(candidate.selected(value.clone(), &index.to_string()))?
+                                        .is_break()
+                                    {
+                                        return Ok(ControlFlow::Break(()));
+                                    }
+                                }
+                            }
+                            JVal::Object(items) => {
+                                for (key, value) in items {
+                                    if emit(candidate.selected(value.clone(), key))?.is_break() {
+                                        return Ok(ControlFlow::Break(()));
+                                    }
+                                }
+                            }
+                            _ => {
+                                return Err(format!(
+                                    "Cannot iterate over {}",
+                                    super::jq_generator::describe(&candidate.value)
+                                )
+                                .into());
+                            }
+                        }
+                        Ok(ControlFlow::Continue(()))
+                    },
+                ),
+                Subscript::Index(filter) => evaluate(
+                    filter,
+                    std::slice::from_ref(input),
+                    vars,
+                    bindings,
+                    &mut |key| {
+                        evaluate(
+                            base,
+                            std::slice::from_ref(input),
+                            vars,
+                            bindings,
+                            &mut |candidate| {
+                                let selected = match &*key.value {
+                                    JVal::Object(bounds)
+                                        if matches!(
+                                            &*candidate.value,
+                                            JVal::Null | JVal::Str(_) | JVal::Array(_)
+                                        ) =>
+                                    {
+                                        let bound = |name| match bounds
+                                            .iter()
+                                            .find(|(key, _)| key == name)
+                                            .map(|(_, value)| value)
+                                        {
+                                            Some(value @ JVal::Null) => Ok(value),
+                                            Some(value @ JVal::Number(n, _))
+                                                if n.is_finite() || n.is_nan() =>
+                                            {
+                                                Ok(value)
+                                            }
+                                            _ => Err("Array/string slice indices must be integers"),
+                                        };
+                                        candidate.sliced(bound("start")?, bound("end")?)?
+                                    }
+                                    JVal::Array(_)
+                                        if matches!(&*candidate.value, JVal::Array(_)) =>
+                                    {
+                                        Candidate {
+                                            value: Rc::new(super::jq_index::indices(
+                                                &candidate.value,
+                                                &key.value,
+                                            )?),
+                                            style: None,
+                                            scalar_text: None,
+                                            root: false,
+                                            ..candidate
+                                        }
+                                    }
+                                    _ => candidate.indexed(&key.value)?,
+                                };
+                                emit(selected)
+                            },
+                        )
+                    },
+                ),
+                Subscript::Slice(start, end) => evaluate(
+                    if start.is_empty() { "null" } else { start },
+                    std::slice::from_ref(input),
+                    vars,
+                    bindings,
+                    &mut |start| {
+                        evaluate(
+                            if end.is_empty() { "null" } else { end },
+                            std::slice::from_ref(input),
+                            vars,
+                            bindings,
+                            &mut |end| {
+                                evaluate(
+                                    base,
+                                    std::slice::from_ref(input),
+                                    vars,
+                                    bindings,
+                                    &mut |candidate| {
+                                        emit(candidate.sliced(&start.value, &end.value)?)
+                                    },
+                                )
+                            },
+                        )
+                    },
+                ),
+            }?;
+            if flow.is_break() {
+                return Ok(flow);
+            }
+        }
+        return Ok(ControlFlow::Continue(()));
+    }
     for input in inputs {
         let yq = vars.yq.unwrap();
         yq.next
@@ -533,6 +786,11 @@ fn evaluate(
                 document: input.document,
                 root: input.root && preserves_input,
                 origin: if default_origin { 0 } else { input.origin },
+                style: if preserves_input {
+                    input.style.clone()
+                } else {
+                    None
+                },
                 scalar_text: if expression == "{}" {
                     Some(Rc::from("{}"))
                 } else if preserves_input {

@@ -40,7 +40,7 @@ fn revision_update_preserves_nested_tags_and_taglike_strings() {
     let result = shell.exec("yq -i '.revision += 1' /report.yaml").unwrap();
     assert_eq!(result.exit_code, 0, "{result:?}");
     let saved = String::from_utf8(fs.read_file("/report.yaml").unwrap()).unwrap();
-    assert!(saved.contains("  reference: !invoice AB-0011\n"), "{saved}");
+    assert!(saved.contains("  reference: !invoice \"AB-0011\"\n"), "{saved}");
     let parsed = yaml::parse(&saved.encode_utf16().collect::<Vec<_>>(), None).unwrap();
     assert_eq!(
         parsed.value.get("reference"),

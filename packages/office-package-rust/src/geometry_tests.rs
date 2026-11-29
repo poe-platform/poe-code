@@ -289,3 +289,117 @@ fn zero_axis_connectors_keep_emu_coordinates_and_explicit_path_scaling() {
         PathSegment::LineTo([100., 0.])
     );
 }
+
+#[test]
+fn line_end_paths_follow_endpoint_tangents_and_keep_independent_paint() {
+    let line = read(&preset("bentConnector3", ""), 100., 50., &mut { LIMIT }).unwrap();
+    let open = element(&format!(
+        r#"<a:headEnd xmlns:a="{MAIN}" type="arrow" len="sm" w="lg"/>"#
+    ));
+    let triangle = element(&format!(r#"<a:tailEnd xmlns:a="{MAIN}" type="triangle"/>"#));
+    let ends = line_ends(
+        &line.paths[0].path,
+        2.,
+        [Some(&open), Some(&triangle)],
+        &mut { LIMIT },
+    )
+    .unwrap();
+    assert_eq!(ends.len(), 2);
+    assert_eq!(ends[0].fill, Fill::None);
+    assert!(ends[0].stroke);
+    assert_eq!(
+        ends[0].path.segments,
+        vec![
+            PathSegment::MoveTo([4., -5.]),
+            PathSegment::LineTo([0., 0.]),
+            PathSegment::LineTo([4., 5.])
+        ]
+    );
+    assert_eq!(ends[1].fill, Fill::Normal);
+    assert!(!ends[1].stroke);
+    assert_eq!(
+        ends[1].path.segments,
+        vec![
+            PathSegment::MoveTo([94., 53.]),
+            PathSegment::LineTo([100., 50.]),
+            PathSegment::LineTo([94., 47.]),
+            PathSegment::Close
+        ]
+    );
+    // The existing presentation engine keeps thin Office markers visible at 2pt.
+    let hairline = line_ends(&line.paths[0].path, 0.75, [Some(&open), None], &mut {
+        LIMIT
+    })
+    .unwrap();
+    assert_eq!(hairline[0].path, ends[0].path);
+}
+
+#[test]
+fn curved_and_repeated_endpoint_controls_have_correct_marker_tangents() {
+    let arrow = element(&format!(r#"<a:headEnd xmlns:a="{MAIN}" type="triangle"/>"#));
+    let mut path = Path {
+        segments: vec![
+            PathSegment::MoveTo([0., 0.]),
+            PathSegment::LineTo([0., 0.]),
+            PathSegment::CurveTo([0., 0., 0., 100., 100., 100.]),
+            PathSegment::LineTo([100., 100.]),
+        ],
+        ..Path::default()
+    };
+    let ends = line_ends(&path, 2., [Some(&arrow), Some(&arrow)], &mut { LIMIT }).unwrap();
+    assert_eq!(ends[0].path.segments[0], PathSegment::MoveTo([3., 6.]));
+    assert_eq!(ends[1].path.segments[0], PathSegment::MoveTo([94., 103.]));
+    path.segments = vec![PathSegment::MoveTo([0., 0.]), PathSegment::CurveTo([0.; 6])];
+    assert!(line_ends(&path, 2., [Some(&arrow); 2], &mut { LIMIT })
+        .unwrap()
+        .is_empty());
+}
+
+#[test]
+fn line_end_types_sizes_and_work_are_bounded() {
+    let line = read(&preset("line", ""), 100., 0., &mut { LIMIT }).unwrap();
+    for kind in ["none", "arrow", "triangle", "stealth", "diamond", "oval"] {
+        let end = element(&format!(r#"<a:tailEnd xmlns:a="{MAIN}" type="{kind}"/>"#));
+        let markers =
+            line_ends(&line.paths[0].path, 2., [None, Some(&end)], &mut { LIMIT }).unwrap();
+        assert_eq!(markers.len(), usize::from(kind != "none"));
+        if kind == "oval" {
+            assert_eq!(
+                markers[0]
+                    .path
+                    .segments
+                    .iter()
+                    .filter(|s| matches!(s, PathSegment::CurveTo(_)))
+                    .count(),
+                4
+            );
+        }
+        if kind == "diamond" {
+            assert_eq!(markers[0].path.segments[0], PathSegment::MoveTo([103., 0.]));
+        }
+        if kind == "stealth" {
+            assert_eq!(markers[0].path.segments[3], PathSegment::LineTo([96.4, 0.]));
+        }
+    }
+    for attrs in [
+        r#"type="unknown""#,
+        r#"type="arrow" len="huge""#,
+        r#"type="triangle" w="negative""#,
+    ] {
+        let end = element(&format!(r#"<a:tailEnd xmlns:a="{MAIN}" {attrs}/>"#));
+        assert!(line_ends(&line.paths[0].path, 2., [None, Some(&end)], &mut { LIMIT }).is_err());
+        assert!(
+            line_ends(&line.paths[0].path, 0., [None, Some(&end)], &mut { LIMIT })
+                .unwrap()
+                .is_empty()
+        );
+    }
+    let end = element(&format!(r#"<a:tailEnd xmlns:a="{MAIN}" type="triangle"/>"#));
+    assert!(line_ends(&line.paths[0].path, 2., [Some(&end); 2], &mut 1).is_err());
+    assert!(
+        line_ends(&line.paths[0].path, f64::INFINITY, [Some(&end); 2], &mut {
+            LIMIT
+        })
+        .is_err()
+    );
+}

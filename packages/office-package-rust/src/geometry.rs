@@ -5,6 +5,10 @@ use document_ast_rust::vector::{FillRule, Path, PathSegment};
 use std::collections::BTreeMap;
 use std::sync::OnceLock;
 
+#[path = "geometry_ends.rs"]
+mod ends;
+pub use ends::line_ends;
+
 const MAIN: &str = "http://schemas.openxmlformats.org/drawingml/2006/main";
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]

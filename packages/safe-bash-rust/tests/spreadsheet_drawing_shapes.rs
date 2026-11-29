@@ -889,3 +889,199 @@ fn inherited_text_fixture_renders_every_shape_and_retains_exact_excel() {
     assert_eq!(book.to_json(), before);
     assert_eq!(book.export_xlsx(LIMIT).unwrap(), bytes);
 }
+
+#[test]
+fn imported_connector_renders_its_path_without_changing_excel() {
+    let bytes = include_bytes!("fixtures/drawings/connector.xlsx");
+    let book = Spreadsheet::import_xlsx(bytes, LIMIT).unwrap();
+    let before = book.to_json();
+    let views = render(&book, 0);
+    assert_eq!(views.len(), 1);
+    assert_eq!(views[0].label, "Connector");
+    let svg = views[0].svg.as_ref().unwrap();
+    assert!(
+        svg.contains("M0.000000 0.000000L192.000000 120.000000"),
+        "{svg}"
+    );
+    assert!(svg.contains(r##"stroke="#C0504D""##), "{svg}");
+    assert!(svg.contains(r#"stroke-width="4.000""#), "{svg}");
+    assert_eq!(book.to_json(), before);
+    assert_eq!(book.export_xlsx(LIMIT).unwrap(), bytes);
+}
+
+fn connector(
+    kind: &str,
+    size: [usize; 2],
+    properties: &str,
+    style: &str,
+    transform: &str,
+) -> Spreadsheet {
+    use safe_bash_rust::commands::codecs::{parse_zip_archive, serialize_zip_archive};
+    let mut parts = parse_zip_archive(include_bytes!("fixtures/drawings/connector.xlsx")).unwrap();
+    let drawing = parts
+        .iter_mut()
+        .find(|p| p.name == "xl/drawings/drawing1.xml")
+        .unwrap();
+    let [w, h] = size.map(|n| n * 9525);
+    drawing.content = format!(r#"<xdr:wsDr xmlns:xdr="http://schemas.openxmlformats.org/drawingml/2006/spreadsheetDrawing" xmlns:a="http://schemas.openxmlformats.org/drawingml/2006/main"><xdr:absoluteAnchor><xdr:pos x="1219200" y="609600"/><xdr:ext cx="{w}" cy="{h}"/><xdr:cxnSp><xdr:nvCxnSpPr><xdr:cNvPr id="1" name="Connector"/><xdr:cNvCxnSpPr/></xdr:nvCxnSpPr><xdr:spPr><a:xfrm {transform}/><a:prstGeom prst="{kind}"><a:avLst/></a:prstGeom>{properties}</xdr:spPr><xdr:style>{style}</xdr:style></xdr:cxnSp><xdr:clientData/></xdr:absoluteAnchor></xdr:wsDr>"#).into_bytes();
+    Spreadsheet::import_xlsx(&serialize_zip_archive(&parts), LIMIT).unwrap()
+}
+
+#[test]
+fn all_connector_routes_render_zero_axes_and_preserve_json_excel() {
+    for kind in [
+        "line",
+        "straightConnector1",
+        "bentConnector2",
+        "bentConnector3",
+        "bentConnector4",
+        "bentConnector5",
+        "curvedConnector2",
+        "curvedConnector3",
+        "curvedConnector4",
+        "curvedConnector5",
+    ] {
+        for size in [[192, 120], [192, 0], [0, 120]] {
+            let book = connector(
+                kind,
+                size,
+                r#"<a:ln w="38100"><a:solidFill><a:srgbClr val="C0504D"/></a:solidFill><a:prstDash val="solid"/></a:ln>"#,
+                "",
+                "",
+            );
+            let before = book.to_json();
+            let bytes = book.export_xlsx(LIMIT).unwrap();
+            let views = render(&book, 0);
+            assert_eq!(views.len(), 1, "{kind} {size:?}");
+            let svg = views[0].svg.as_ref().unwrap();
+            assert!(svg.contains(r##"stroke="#C0504D""##), "{kind}: {svg}");
+            assert!(
+                views[0].bounds[2] >= size[0] as f64 + 4.
+                    && views[0].bounds[3] >= size[1] as f64 + 4.,
+                "{kind}: {:?}",
+                views[0].bounds
+            );
+            assert_eq!(book.to_json(), before);
+            assert_eq!(book.export_xlsx(LIMIT).unwrap(), bytes);
+        }
+    }
+}
+
+#[test]
+fn connector_decorations_inherit_line_colors_and_do_not_clip_when_transformed() {
+    for kind in ["arrow", "triangle", "stealth", "diamond", "oval"] {
+        let book = connector(
+            "curvedConnector3",
+            [192, 120],
+            &format!(
+                r#"<a:ln><a:headEnd type="{kind}" w="lg"/><a:tailEnd type="{kind}" len="lg"/></a:ln>"#
+            ),
+            r#"<a:lnRef idx="2"><a:schemeClr val="accent2"/></a:lnRef>"#,
+            r#"rot="5400000" flipV="1""#,
+        );
+        let views = render(&book, 0);
+        let svg = views[0].svg.as_ref().unwrap();
+        assert_eq!(svg.matches("<path ").count(), 3, "{kind}: {svg}");
+        assert!(svg.contains("rotate(90.000) scale(1 -1)"), "{svg}");
+        assert!(svg.contains(r##"stroke="#C0504D""##));
+        if kind != "arrow" {
+            assert!(svg.contains(r##"fill="#C0504D""##), "{kind}: {svg}");
+        }
+        assert!(
+            views[0].bounds[2] > 120. && views[0].bounds[3] > 192.,
+            "{:?}",
+            views[0].bounds
+        );
+    }
+}
+
+#[test]
+fn connector_no_fill_ignores_unused_markers_and_invalid_visible_markers_fail() {
+    for paint in [
+        "<a:noFill/>",
+        r#"<a:solidFill><a:srgbClr val="123456"/></a:solidFill>"#,
+    ] {
+        let book = connector(
+            "line",
+            [192, 120],
+            &format!(
+                r#"<a:ln w="38100">{paint}<a:prstDash val="solid"/><a:tailEnd type="invalid"/></a:ln>"#
+            ),
+            "",
+            "",
+        );
+        let before = book.to_json();
+        let views = render(&book, 0);
+        assert_eq!(views.len(), 1);
+        if paint.contains("noFill") {
+            assert!(views[0].svg.is_ok());
+        } else {
+            assert!(views[0].svg.as_ref().unwrap_err().contains("line end"));
+        }
+        assert_eq!(book.to_json(), before);
+    }
+}
+
+#[test]
+fn invalid_zero_axis_connector_has_a_visible_error() {
+    let book = connector(
+        "line",
+        [192, 0],
+        r#"<a:ln w="38100"><a:solidFill><a:srgbClr val="123456"/></a:solidFill><a:tailEnd type="invalid"/></a:ln>"#,
+        "",
+        "",
+    );
+    let views = render(&book, 0);
+    assert_eq!(
+        views.len(),
+        1,
+        "Invalid horizontal connector must not disappear"
+    );
+    assert!(views[0].svg.is_err());
+}
+
+#[test]
+fn malformed_connector_theme_is_a_per_object_error() {
+    let mut book = fixture(1);
+    book.options.theme = Some("<malformed>".into());
+    let views = render(&book, 0);
+    assert_eq!(views.len(), 1);
+    assert!(views[0].svg.is_err());
+}
+
+#[test]
+fn explicit_connector_outline_keeps_theme_decorations_until_overridden() {
+    for (end, count) in [("", 2), (r#"<a:tailEnd type="none"/>"#, 1)] {
+        let mut book = connector(
+            "line",
+            [192, 0],
+            &format!(
+                r#"<a:ln w="38100"><a:solidFill><a:srgbClr val="123456"/></a:solidFill><a:prstDash val="solid"/>{end}</a:ln>"#
+            ),
+            r#"<a:lnRef idx="2"><a:schemeClr val="accent2"/></a:lnRef>"#,
+            "",
+        );
+        book.options.theme = book
+            .options
+            .theme
+            .map(|s| s.replace("</a:ln>", r#"<a:tailEnd type="triangle"/></a:ln>"#));
+        let views = render(&book, 0);
+        let svg = views[0].svg.as_ref().unwrap();
+        assert_eq!(svg.matches("<path ").count(), count, "{svg}");
+        assert!(svg.contains(r##"stroke="#123456""##));
+    }
+}
+
+#[test]
+fn connector_gallery_renders_all_routes_and_decorations_without_mutation() {
+    let bytes = include_bytes!("fixtures/drawings/connectors.xlsx");
+    let book = Spreadsheet::import_xlsx(bytes, LIMIT).unwrap();
+    let before = book.to_json();
+    let views = render(&book, 0);
+    assert_eq!(views.len(), 16);
+    for view in views {
+        assert!(view.svg.is_ok(), "{}: {:?}", view.label, view.svg);
+    }
+    assert_eq!(book.to_json(), before);
+    assert_eq!(book.export_xlsx(LIMIT).unwrap(), bytes);
+}

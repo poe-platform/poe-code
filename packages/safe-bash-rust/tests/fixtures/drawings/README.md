@@ -39,3 +39,15 @@ authored ink, and placeholder color opacity. Theme font lookup follows Apache
 POI `XSLFTextRun` at the pinned commit above; native checks port the explicit
 Arial/red overrides from `TestXSLFTextRun.testRunProperties`. Long inherited
 font names with thousands of empty runs exercise bounded style allocation.
+
+`connector.xlsx` replaces textbox01’s drawing with a straight worksheet
+connector. `connectors.xlsx` uses the same original package/theme with sixteen
+generated connector cases and worksheet labels: straight, elbow and Bézier
+routes, horizontal/vertical axes, five marker types, flips, rotation, theme
+paint, thin outlines and dashes. Native tests cover all ten POI line/connector
+presets, every end type, explicit/theme override precedence and unchanged Excel
+bytes. Endpoint tangent and hairline cases reuse the existing Rust presentation
+engine’s expectations. Stealth markers use the DrawingML 60% notch; diamond and
+oval markers are centered on the endpoint, as in LibreOffice’s
+`oox/source/drawingml/lineproperties.cxx` at
+`8d2c7f9d472e7445b58f10df5fb1a365ebbb5573`.

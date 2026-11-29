@@ -200,23 +200,30 @@ impl Drawing {
                 .unwrap_or("Spreadsheet drawing")
                 .to_owned();
             let [_, _, width, height] = bounds;
-            let geometry = object
-                .filter(|node| node.tag.rsplit(':').next() == Some("sp"))
-                .map(|node| {
-                    let properties =
-                        child(node, DRAWING, "spPr").ok_or("Missing drawing shape properties")?;
-                    let source = child(properties, MAIN, "custGeom")
-                        .or_else(|| child(properties, MAIN, "prstGeom"))
-                        .ok_or("Missing drawing shape geometry")?;
-                    office_package_rust::geometry::read(source, width * 0.75, height * 0.75, work)
-                });
+            let shape =
+                object.filter(|node| matches!(node.tag.rsplit(':').next(), Some("sp" | "cxnSp")));
+            if shape.is_some() && theme.is_none() {
+                theme = Some(
+                    book.options
+                        .theme
+                        .as_ref()
+                        .map(|source| super::super::drawings::parse(source, work))
+                        .transpose()
+                        .map(|value| value.unwrap_or_default()),
+                );
+            }
+            let geometry = shape.map(|node| {
+                let theme = theme.as_ref().unwrap().as_ref().map_err(Clone::clone)?;
+                shape::prepare(node, theme, [width, height], work)
+            });
             if *work == 0 {
                 return Err(LIMIT.into());
             }
             let extent = geometry
                 .as_ref()
                 .and_then(|g| g.as_ref().ok())
-                .map(|g| g.bounds.map(|n| n * 4. / 3.));
+                .map(|g| g.geometry.bounds.map(|n| n * 4. / 3.))
+                .or_else(|| shape.map(|_| [0., 0., width.max(48.), height.max(48.)]));
             let framing = object
                 .map(|e| transform(e, &mut bounds, extent))
                 .transpose();
@@ -235,32 +242,20 @@ impl Drawing {
                 scopes.push(object);
                 let (prefix, suffix) = framing?.ok_or("Missing drawing geometry")?;
                 let body = match object.tag.rsplit(':').next() {
-                    Some("sp") => {
-                        if theme.is_none() {
-                            theme = Some(
-                                book.options
-                                    .theme
-                                    .as_ref()
-                                    .map(|source| super::super::drawings::parse(source, work))
-                                    .transpose()?
-                                    .unwrap_or_default(),
-                            );
-                        }
-                        shape::render(
-                            book,
-                            sheet,
-                            object,
-                            [width, height],
-                            geometry
-                                .as_ref()
-                                .ok_or("Missing drawing shape geometry")?
-                                .as_ref()
-                                .map_err(Clone::clone)?,
-                            theme.as_deref().unwrap(),
-                            ordinal,
-                            work,
-                        )?
-                    }
+                    Some("sp" | "cxnSp") => shape::render(
+                        book,
+                        sheet,
+                        object,
+                        [width, height],
+                        geometry
+                            .as_ref()
+                            .ok_or("Missing drawing shape geometry")?
+                            .as_ref()
+                            .map_err(Clone::clone)?,
+                        theme.as_ref().unwrap().as_ref().map_err(Clone::clone)?,
+                        ordinal,
+                        work,
+                    )?,
                     Some("pic") => self.image(
                         object,
                         &scopes,

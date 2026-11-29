@@ -23,6 +23,9 @@ Bézier curves, elliptical arcs, independent path paint and text regions. Horizo
 and vertical connectors retain zero-size axes and unscaled EMU paths. It takes
 point dimensions and a work budget; XML stays unchanged. Final coordinates and
 allocation are bounded, and malformed or unknown geometry returns an error.
+`geometry::line_ends` produces independent vector paths for open, triangular,
+stealth, diamond and oval markers using straight or Bézier endpoint tangents.
+It reuses the presentation engine’s marker sizing and keeps thin arrows visible.
 
 The 187 preset definitions and guide/arc semantics are ported from Apache POI
 at `52401ba0d834014c098a60873f24022ee401df3f` (`poi/src/main/resources/org/apache/poi/sl/draw/geom/presetShapeDefinitions.xml`

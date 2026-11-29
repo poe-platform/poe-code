@@ -263,13 +263,114 @@ fn theme_entry<'a>(
     Err("Missing drawing theme style".into())
 }
 
+pub(super) struct Shape<'a> {
+    pub geometry: office_package_rust::geometry::Geometry,
+    markers: Vec<office_package_rust::geometry::PaintedPath>,
+    line: Option<&'a Element>,
+    inherited_line: Option<&'a Element>,
+    stroke_width: f64,
+}
+
+pub(super) fn prepare<'a>(
+    node: &'a Element,
+    theme: &'a [Node],
+    [width, height]: [f64; 2],
+    work: &mut usize,
+) -> Result<Shape<'a>, String> {
+    let properties = child(node, DRAWING, "spPr").ok_or("Missing drawing shape properties")?;
+    let source = child(properties, MAIN, "custGeom")
+        .or_else(|| child(properties, MAIN, "prstGeom"))
+        .ok_or("Missing drawing shape geometry")?;
+    let mut geometry =
+        office_package_rust::geometry::read(source, width * 0.75, height * 0.75, work)?;
+    let line = child(properties, MAIN, "ln");
+    let line_ref = child(node, DRAWING, "style").and_then(|e| child(e, MAIN, "lnRef"));
+    let complete_line = line.is_some_and(|line| {
+        child(line, MAIN, "noFill").is_some()
+            || (paint_source(line).is_some()
+                && attr(line, "w").is_some()
+                && child(line, MAIN, "prstDash").is_some())
+    });
+    let inherited_line = if line.is_some_and(|line| child(line, MAIN, "noFill").is_some()) {
+        None
+    } else if complete_line {
+        // Fully authored paint does not require a valid theme. If a style is
+        // available, its unspecified decorations still participate in inheritance.
+        theme_entry(line_ref, theme, "lnStyleLst", work).unwrap_or(None)
+    } else {
+        theme_entry(line_ref, theme, "lnStyleLst", work)?
+    };
+    let stroke_width = line
+        .filter(|e| attr(e, "w").is_some())
+        .or(inherited_line)
+        .or(line)
+        .map(|e| number(e, "w", 9525.))
+        .transpose()?
+        .unwrap_or(0.)
+        / 9525.;
+    if !(0. ..=1e6).contains(&stroke_width) {
+        return Err("Invalid drawing outline width".into());
+    }
+    let ends = ["headEnd", "tailEnd"].map(|name| {
+        line.and_then(|e| child(e, MAIN, name))
+            .or_else(|| inherited_line.and_then(|e| child(e, MAIN, name)))
+    });
+    let visible = line
+        .and_then(paint_source)
+        .or_else(|| inherited_line.and_then(paint_source))
+        .is_some_and(|paint| local(paint) != "noFill");
+    let mut markers = Vec::new();
+    if visible {
+        for path in geometry.paths.iter().filter(|p| p.stroke) {
+            markers.extend(office_package_rust::geometry::line_ends(
+                &path.path,
+                stroke_width * 0.75,
+                ends,
+                work,
+            )?);
+        }
+    }
+    for marker in &markers {
+        for segment in &marker.path.segments {
+            use document_ast_rust::vector::PathSegment;
+            pay(work, 64)?;
+            let points: &[f64] = match segment {
+                PathSegment::MoveTo(p) | PathSegment::LineTo(p) => p,
+                PathSegment::CurveTo(p) => p,
+                PathSegment::Close => continue,
+            };
+            for point in points.chunks_exact(2) {
+                for axis in 0..2 {
+                    geometry.bounds[axis] = geometry.bounds[axis].min(point[axis]);
+                    geometry.bounds[axis + 2] = geometry.bounds[axis + 2].max(point[axis]);
+                }
+            }
+        }
+    }
+    if local(node) == "cxnSp" || !markers.is_empty() || width == 0. || height == 0. {
+        // Include the stroke and SVG's default miter limit before viewport culling.
+        let padding = stroke_width * 1.5;
+        for axis in 0..2 {
+            geometry.bounds[axis] -= padding;
+            geometry.bounds[axis + 2] += padding;
+        }
+    }
+    Ok(Shape {
+        geometry,
+        markers,
+        line,
+        inherited_line,
+        stroke_width,
+    })
+}
+
 #[allow(clippy::too_many_arguments)]
 pub(super) fn render(
     book: &Spreadsheet,
     sheet: usize,
     node: &Element,
     [width, height]: [f64; 2],
-    geometry: &office_package_rust::geometry::Geometry,
+    prepared: &Shape<'_>,
     theme: &[Node],
     ordinal: usize,
     work: &mut usize,
@@ -284,18 +385,10 @@ pub(super) fn render(
     } else {
         None
     };
-    let line = child(shape, MAIN, "ln");
-    let complete_line = line.is_some_and(|line| {
-        child(line, MAIN, "noFill").is_some()
-            || (paint_source(line).is_some()
-                && attr(line, "w").is_some()
-                && child(line, MAIN, "prstDash").is_some())
-    });
-    let inherited_line = if complete_line {
-        None
-    } else {
-        theme_entry(line_ref, theme, "lnStyleLst", work)?
-    };
+    let geometry = &prepared.geometry;
+    let line = prepared.line;
+    let inherited_line = prepared.inherited_line;
+    let stroke_width = prepared.stroke_width;
     let mut defs = String::new();
     let (paint, alpha) = fill(
         explicit_fill.or(inherited_fill),
@@ -316,17 +409,6 @@ pub(super) fn render(
         &mut defs,
         work,
     )?;
-    let stroke_width = line
-        .filter(|e| attr(e, "w").is_some())
-        .or(inherited_line)
-        .or(line)
-        .map(|e| number(e, "w", 9525.))
-        .transpose()?
-        .unwrap_or(0.)
-        / 9525.;
-    if stroke_width < 0. {
-        return Err("Invalid drawing outline width".into());
-    }
     let dash = line
         .and_then(|e| child(e, MAIN, "prstDash"))
         .or_else(|| inherited_line.and_then(|e| child(e, MAIN, "prstDash")))
@@ -351,7 +433,13 @@ pub(super) fn render(
         .collect::<Vec<_>>()
         .join(" ");
     let mut paths = String::new();
-    for (index, part) in geometry.paths.iter().enumerate() {
+    for (index, (part, marker)) in geometry
+        .paths
+        .iter()
+        .map(|p| (p, false))
+        .chain(prepared.markers.iter().map(|p| (p, true)))
+        .enumerate()
+    {
         use document_ast_rust::vector::PathSegment;
         use office_package_rust::geometry::Fill;
         let mut data = String::new();
@@ -380,9 +468,13 @@ pub(super) fn render(
         }
         let fill = if part.fill == Fill::None {
             "none"
+        } else if marker {
+            &stroke
         } else {
             &paint
         };
+        let alpha = if marker { stroke_alpha } else { alpha };
+        let dash = if marker { "" } else { &dash };
         let stroke = if part.stroke { &stroke } else { "none" };
         let shade = match part.fill {
             Fill::Darken => Some((0.6, 0.)),

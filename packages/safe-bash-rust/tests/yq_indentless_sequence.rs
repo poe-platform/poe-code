@@ -2,6 +2,33 @@ use safe_bash_rust::{ExecOptions, Shell};
 use std::collections::BTreeMap;
 
 #[test]
+fn yq_zero_and_one_indent_keep_minimum_yaml_layout() {
+    let input = "a:\n  b:\n    - 1\n    - 2\n";
+    let (mut shell, _) = Shell::with_memory_fs();
+    for flags in ["", "-I0", "-I1"] {
+        let result = shell
+            .exec_with_options(
+                &format!("yq {flags} ."),
+                ExecOptions {
+                    stdin: Some(input.into()),
+                    ..Default::default()
+                },
+            )
+            .unwrap();
+        assert_eq!(
+            (
+                result.exit_code,
+                result.stdout.as_str(),
+                result.stderr.as_str()
+            ),
+            (0, input, ""),
+            "{flags}"
+        );
+        assert!(!result.used_typescript_bridge);
+    }
+}
+
+#[test]
 fn yq_keeps_indentless_sequences_inside_mapping_values() {
     for (input, expected) in [
         (

@@ -198,7 +198,7 @@ export async function encodeNative(candidate: Candidate, options: EncodeOptions,
     } else doc.commentBefore = candidate.document.doc.commentBefore;
     doc.comment = candidate.document.doc.comment;
   }
-  const text = doc.toString({ indent: options.indent === 0 ? 4 : Math.max(2, options.indent), indentSeq: !options.compactSequence, flowCollectionPadding: false, lineWidth: 0, verifyAliasOrder: false });
+  const text = doc.toString({ indent: Math.max(2, options.indent), indentSeq: !options.compactSequence, flowCollectionPadding: false, lineWidth: 0, verifyAliasOrder: false });
   append(text);
   return chunks.join("");
 }

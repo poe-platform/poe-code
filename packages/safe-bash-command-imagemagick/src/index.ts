@@ -2258,9 +2258,8 @@ function* formatStoredFxSteps(property:string,{image,storage}:IdentifyRaster,get
   const data=samples.get(`${index}:${position}`);if(!data)throw new FxPixelDemand(position,index);
   return sampleFxImage({...target,width:1,height:1,...data},0,0,ch);
  }};
- // The expression language has no loops or external effects. Replay after a
- // missing sample, resetting local assignments. Samples are bounded by the
- // expression's references, independent of image dimensions, and retired here.
+ // Replay after a missing sample, resetting local assignments. The compiled
+ // expression's shared loop budget also bounds repeated work and sample growth.
  const channels:number[]=[];
  const hexMaximum=(image.bitsPerSample ?? (image.depth === "ushort" ? 16 : 8)) > 8 ? 65535 : 255;
  const hasAlpha = image.hasAlpha || (image as StoredRgbaImage).inactiveAlpha === true && (image as StoredRgbaImage).alphaBlend !== false;
@@ -4112,27 +4111,12 @@ function propToChannel(prop: string): number {
 
 class FxExpressionError extends Error {}
 
-function compileFxExpression(exprStr: string) {
+function compileFxExpression(src: string) {
   const variables = new Set<string>();
   let needsStatistics = false;
   const requireStatistics = () => { needsStatistics = true; };
-  const statements = exprStr
-    .split(";")
-    .map((s) => s.trim())
-    .filter((s) => s.length > 0);
-
-  const compiledStmts = statements.map(stmt => compileSingleFxExpr(stmt, requireStatistics, variables));
-
-  return Object.assign((ctx: FxEvalContext) => {
-    let last = 0;
-    for (const fn of compiledStmts) {
-      last = fn(ctx);
-    }
-    return last;
-  }, { needsStatistics });
-}
-
-function compileSingleFxExpr(src: string, requireStatistics: () => void, variables: Set<string>): (ctx: FxEvalContext) => number {
+  // Shared by nested loops, pixels, channels, and replays for missing samples.
+  let remainingLoopIterations = 1_000_000;
   type Tok = { type: "num" | "id" | "op" | "punc" | "color"; val: string };
   const tokens: Tok[] = [];
   let k = 0;
@@ -4185,7 +4169,7 @@ function compileSingleFxExpr(src: string, requireStatistics: () => void, variabl
       k++;
       continue;
     }
-    if ("(),.{}:[]".includes(ch)) {
+    if ("(),.{}:[];".includes(ch)) {
       tokens.push({ type: "punc", val: ch });
       k++;
       continue;
@@ -4199,6 +4183,23 @@ function compileSingleFxExpr(src: string, requireStatistics: () => void, variabl
 
   function expectToken(value: string): void {
     if (next()?.val !== value) throw new FxExpressionError(`Expected '${value}' in FX expression`);
+  }
+
+  function parseSequence(): (ctx: FxEvalContext) => number {
+    const statements: Array<(ctx: FxEvalContext) => number> = [];
+    while (peek()?.val === ";") next();
+    if (peek()) statements.push(parseAssignment());
+    while (peek()?.val === ";") {
+      while (peek()?.val === ";") next();
+      if (!peek() || [")", "]", "}", ","].includes(peek()!.val)) break;
+      statements.push(parseAssignment());
+    }
+    if (statements.length === 1) return statements[0]!;
+    return ctx => {
+      let value = 0;
+      for (const statement of statements) value = statement(ctx);
+      return value;
+    };
   }
 
   function parseAssignment(): (ctx: FxEvalContext) => number {
@@ -4423,7 +4424,7 @@ function compileSingleFxExpr(src: string, requireStatistics: () => void, variabl
     }
     if (tok.val === "(") {
       next();
-      const inner = parseAssignment();
+      const inner = parseSequence();
       expectToken(")");
       return inner;
     }
@@ -4435,10 +4436,10 @@ function compileSingleFxExpr(src: string, requireStatistics: () => void, variabl
         next();
         const args: Array<(ctx: FxEvalContext) => number> = [];
         if (peek()?.val !== ")") {
-          args.push(parseAssignment());
+          args.push(parseSequence());
           while (peek()?.val === ",") {
             next();
-            args.push(parseAssignment());
+            args.push(parseSequence());
           }
         }
         expectToken(")");
@@ -4451,19 +4452,34 @@ function compileSingleFxExpr(src: string, requireStatistics: () => void, variabl
         }
         if (!["sin", "sinc", "gauss", "cos", "tan", "asin", "acos", "atan", "atan2", "sinh", "cosh", "tanh", "squish", "j0", "j1",
           "sqrt", "pow", "exp", "log", "log10", "ln", "abs", "min", "max", "floor", "ceil",
-          "round", "int", "trunc", "sign", "isnan", "not", "hypot", "mod", "gcd", "clamp", "if", "rand"].includes(name)) {
+          "round", "int", "trunc", "sign", "isnan", "not", "hypot", "mod", "gcd", "clamp", "if", "rand", "while", "for", "do"].includes(name)) {
           throw new FxExpressionError(`Unknown FX function: ${name}`);
         }
-        const arity = name === "rand" ? 0 : name === "if" ? 3
-          : ["atan2", "pow", "min", "max", "hypot", "mod", "gcd"].includes(name) ? 2 : 1;
+        const arity = name === "rand" ? 0 : (name === "if" || name === "for") ? 3
+          : ["atan2", "pow", "min", "max", "hypot", "mod", "gcd", "while", "do"].includes(name) ? 2 : 1;
         if (args.length !== arity) {
           throw new FxExpressionError(`FX function '${name}' expects ${arity} arguments, got ${args.length}`);
+        }
+        if (name === "if") return ctx => args[0]!(ctx) !== 0 ? args[1]!(ctx) : args[2]!(ctx);
+        if (name === "while" || name === "for" || name === "do") {
+          const condition = args[name === "for" ? 1 : 0]!;
+          const body = args[name === "for" ? 2 : 1]!;
+          return ctx => {
+            if (name === "for") args[0]!(ctx);
+            // Native do(condition, body) executes the body before its first test.
+            let value = name === "do" ? 1 : condition(ctx);
+            while (!(Math.abs(value) < 1e-12)) {
+              if (remainingLoopIterations-- <= 0) throw new FxExpressionError("FX loop iteration limit exceeded");
+              body(ctx);
+              value = condition(ctx);
+            }
+            return value;
+          };
         }
         return (ctx) => {
           const vals = args.map((a) => a(ctx));
           const a0 = vals[0] ?? 0;
           const a1 = vals[1] ?? 0;
-          const a2 = vals[2] ?? 1;
           switch (name) {
             case "sin":
               return Math.sin(a0);
@@ -4546,8 +4562,6 @@ function compileSingleFxExpr(src: string, requireStatistics: () => void, variabl
               return a1 === 0 ? 0 : a0 - Math.floor(a0 / a1) * a1;
             case "clamp":
               return Math.max(0, Math.min(1, a0));
-            case "if":
-              return a0 !== 0 ? a1 : a2;
             case "rand":
               return 0.5;
             default:
@@ -4565,7 +4579,7 @@ function compileSingleFxExpr(src: string, requireStatistics: () => void, variabl
       let imgIndex: ((ctx: FxEvalContext) => number) | undefined;
       if (name === "u" && peek()?.val === "[") {
         next();
-        imgIndex = parseAssignment();
+        imgIndex = parseSequence();
         expectToken("]");
       }
 
@@ -4579,9 +4593,9 @@ function compileSingleFxExpr(src: string, requireStatistics: () => void, variabl
 
       if (name === "p" && (peek()?.val === "{" || peek()?.val === "[")) {
         relative = next()!.val === "[";
-        coordX = parseAssignment();
+        coordX = parseSequence();
         expectToken(",");
-        coordY = parseAssignment();
+        coordY = parseSequence();
         expectToken(relative ? "]" : "}");
       }
       while (peek()?.val === ".") {
@@ -4597,9 +4611,9 @@ function compileSingleFxExpr(src: string, requireStatistics: () => void, variabl
         }
         if (sub === "p" && (peek()?.val === "{" || peek()?.val === "[")) {
           relative = next()!.val === "[";
-          coordX = parseAssignment();
+          coordX = parseSequence();
           expectToken(",");
-          coordY = parseAssignment();
+          coordY = parseSequence();
           expectToken(relative ? "]" : "}");
         } else if (sub === "page" && (name === "u" || name === "v" || name === "s")) {
           pageProperty = true;
@@ -4700,9 +4714,9 @@ function compileSingleFxExpr(src: string, requireStatistics: () => void, variabl
     throw new FxExpressionError(`Expected operand in FX expression, got: ${tok.val}`);
   }
 
-  const expression = parseAssignment();
+  const expression = parseSequence();
   if (peek()) throw new FxExpressionError(`Unexpected token in FX expression: ${peek()!.val}`);
-  return expression;
+  return Object.assign(expression, { needsStatistics });
 }
 
 function* magickFxPixelSteps(input: readonly FxImage[] | FxStack, expression: string, channels: MagickState["channels"], method: VirtualPixelMethod | undefined, background: RgbaColor, interpolation: LookupInterpolation | undefined): Generator<ConvolveRequest | undefined, void, Uint8Array | undefined> {

@@ -1,5 +1,5 @@
 import { textPageGeometry } from "./text-geometry.js";
-import { complexNavigation } from "./complex-html.js";
+import { htmlNavigation } from "./complex-html.js";
 import { executeRetainedHtml } from "./retained-html.js";
 import { parseHtmlArguments, SUPPORTED_ENCODINGS } from "./html-arguments.js";
 import { escapeXml, textHtmlMetadata } from "./text-markup.js";
@@ -1156,11 +1156,11 @@ function* runPdftohtmlCliSteps(argv: readonly string[], files: Map<string, Uint8
                 lines.length = 4;
             }
         }
-        if (parsed.complex && !parsed.noframes) {
+        if (!parsed.noframes && !stdoutOutput && (parsed.complex || !parsed.singleDocument)) {
             const stem = outPath.slice(0, -5);
             for (const index of [false, true]) {
                 const name = index ? stem + "_ind.html" : outPath;
-                files.set(name, new TextEncoder().encode(applyPopplerOutputEncoding([...complexNavigation(stem, firstPage, endPage, index)].join(""), encoding)));
+                files.set(name, new TextEncoder().encode(applyPopplerOutputEncoding([...htmlNavigation(stem, firstPage, endPage, index, parsed.complex)].join(""), encoding)));
             }
         }
         if (outlineTree.length > 0) {
@@ -1183,7 +1183,7 @@ function* runPdftohtmlCliSteps(argv: readonly string[], files: Map<string, Uint8
     }
     outputText = applyPopplerOutputEncoding(outputText, encoding);
     if (stdoutOutput) return { exitCode: 0, stdout: outputText, stderr: "" };
-    if (!parsed.complex || parsed.noframes) files.set(outPath, new TextEncoder().encode(outputText));
+    if (!parsed.complex || parsed.noframes) files.set(!xmlMode && !parsed.noframes && !parsed.singleDocument ? outPath.slice(0, -5) + "s.html" : outPath, new TextEncoder().encode(outputText));
     let progress = "";
     if (parsed.complex && !parsed.quiet) for (let page = firstPage; page <= endPage; page++) progress += `Page-${page}\n`;
     return { exitCode: 0, stdout: progress, stderr: "" };

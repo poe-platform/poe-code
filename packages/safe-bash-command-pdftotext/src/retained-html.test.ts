@@ -77,7 +77,7 @@ for (const encoding of ["UTF-8", "ASCII7", "Latin1", "UTF-16", "Symbol", "ZapfDi
   const expected = await runPdftohtmlCli(args, files), f = await fixture(input, args); await f.fs.mkdir("/sub");
   assert.equal((await createPdftohtmlCommand().execute(f.context)).exitCode, expected.exitCode);
   for (const [name, bytes] of files) if (name !== "input.pdf") assert.deepEqual(await f.fs.readFile("/" + name), bytes);
-  assert.deepEqual(f.counts(), { wholeReads: 0, payloadWrites: 0, published: 2 }); await f.clean();
+  assert.deepEqual(f.counts(), { wholeReads: 0, payloadWrites: 0, published: 4 }); await f.clean();
 });
 test("retained HTML keeps input identity when an extracted image replaces the input name", async () => {
   const doc = PdfDocument.create(), page = doc.addPage([200, 200]);
@@ -137,7 +137,7 @@ test("retained HTML publishes a replaced input before later image map entries", 
     return Reflect.get(target, key);
   } });
   assert.equal((await createPdftohtmlCommand().execute(f.context)).exitCode, 0);
-  assert.deepEqual(published, ["/report.html", "/report-1_1.png"]); await f.clean();
+  assert.deepEqual(published, ["/report.html", "/report-1_1.png", "/report_ind.html", "/reports.html"]); await f.clean();
 });
 
 for (const title of ["", "café & <title>".repeat(1024)]) test(`retained HTML streams the selected metadata title (${title.length})`, async t => {
@@ -286,14 +286,14 @@ for (const single of [false, true]) for (const stdout of [false, true]) test(`pd
   const f = await fixture(input, args);
   assert.equal((await createPdftohtmlCommand().execute(f.context)).exitCode, 0);
   assert.equal(f.stderr.length, 0);
-  const html = new TextDecoder().decode(stdout ? joined(f.stdout) : await f.fs.readFile("/output.html"));
+  const html = new TextDecoder().decode(stdout ? joined(f.stdout) : await f.fs.readFile(single ? "/output.html" : "/outputs.html"));
   assert.equal(html.includes("position:absolute"), single);
   assert.equal(html.includes('<div class="page"'), single);
   for (const text of ["Page", "FX1", "FX2"]) assert.ok(html.includes(single ? `>${text}</p>` : `${text}<br/>`));
   const files = new Map([["/input.pdf", input]]);
   const buffered = await runPdftohtmlCli(args, files);
   assert.equal(buffered.exitCode, 0);
-  assert.equal(stdout ? buffered.stdout : new TextDecoder().decode(files.get("/output.html")), html);
+  assert.equal(stdout ? buffered.stdout : new TextDecoder().decode(files.get(single ? "/output.html" : "/outputs.html")), html);
   await f.clean();
 });
 
@@ -380,7 +380,7 @@ for (const mode of [[], ["-xml"], ["-s"], ["-c"], ["-c", "-noframes"]]) {
       assert.equal(result.exitCode, 0, result.stderr);
       const escaped = base === "a" ? "a" : "b &amp; &quot;title&quot;";
       for (const page of [1, 2]) {
-        const suffix = mode.includes("-xml") ? ".xml" : mode.includes("-c") && !mode.includes("-noframes") ? `-${page}.html` : ".html";
+        const suffix = mode.includes("-xml") ? ".xml" : mode.includes("-c") && !mode.includes("-noframes") ? `-${page}.html` : mode.length === 0 ? "s.html" : ".html";
         for (const output of [await f.fs.readFile(`/sub/${base}${suffix}`), files.get(`/sub/${base}${suffix}`)!]) {
           assert.ok(new TextDecoder().decode(output).includes(`src="${escaped}-${page}_1.png"`));
         }
@@ -425,5 +425,46 @@ for (const firstPage of [1, 2]) test(`XML fonts are document-wide and only decla
     assert.ok(secondPage.includes(`font="${3 - firstPage}"><i>Note</i></text>`));
     for (const page of pages.slice(3 - firstPage)) assert.deepEqual(specs(page), []);
   }
+  await f.clean();
+});
+
+for (const firstPage of [1, 2]) test(`default HTML publishes flowing frames for page range starting at ${firstPage}`, async () => {
+  const doc = PdfDocument.create();
+  doc.addPage().drawText("First body", { x: 20, y: 100 });
+  doc.addPage().drawText("Second body", { x: 20, y: 100 });
+  const input = doc.save();
+  const args = ["-q", "-f", String(firstPage), "/input.pdf", "/sub/report & title.html"];
+  const f = await fixture(input, args); await f.fs.mkdir("/sub");
+  assert.equal((await createPdftohtmlCommand().execute(f.context)).exitCode, 0);
+  assert.deepEqual((await f.fs.readdir("/sub")).map(entry => entry.name).sort(), ["report & title.html", "report & title_ind.html", "report & titles.html"]);
+  const frames = new TextDecoder().decode(await f.fs.readFile("/sub/report & title.html"));
+  assert.ok(frames.includes('<frameset cols="100,*">'));
+  assert.ok(frames.includes('src="report &amp; title_ind.html"'));
+  assert.ok(frames.includes('src="report &amp; titles.html"'));
+  const index = new TextDecoder().decode(await f.fs.readFile("/sub/report & title_ind.html"));
+  for (let page = firstPage; page <= 2; page++) assert.ok(index.includes(`href="report &amp; titles.html#page${page}" target="contents"`));
+  assert.equal(index.includes("#page1"), firstPage === 1);
+  const content = new TextDecoder().decode(await f.fs.readFile("/sub/report & titles.html"));
+  assert.ok(content.includes('id="page2"'));
+  assert.ok(content.includes("Second body"));
+  assert.equal(content.includes("First body"), firstPage === 1);
+  const files = new Map([["/input.pdf", input]]);
+  assert.equal((await runPdftohtmlCli(args, files)).exitCode, 0);
+  for (const [name, bytes] of files) assert.deepEqual(await f.fs.readFile(name), bytes);
+  await f.clean();
+});
+
+test("default HTML with noframes keeps one flowing document", async () => {
+  const doc = PdfDocument.create(); doc.addPage().drawText("Body", { x: 20, y: 100 });
+  const input = doc.save(), args = ["-noframes", "/input.pdf"];
+  const f = await fixture(input, args);
+  assert.equal((await createPdftohtmlCommand().execute(f.context)).exitCode, 0);
+  const files = new Map([["/input.pdf", input]]);
+  assert.equal((await runPdftohtmlCli(args, files)).exitCode, 0);
+  assert.deepEqual([...files.keys()], ["/input.pdf", "/input.html"]);
+  const content = await f.fs.readFile("/input.html");
+  assert.deepEqual(content, files.get("/input.html"));
+  assert.ok(new TextDecoder().decode(content).includes("Body<br/>"));
+  assert.equal((await f.fs.readdir("/")).filter(entry => entry.name.endsWith(".html")).length, 1);
   await f.clean();
 });

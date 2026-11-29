@@ -14,7 +14,7 @@ for (const mode of [[], ["-xml"]]) {
       assert.equal(result.exitCode, 0, result.stderr);
       if (output[0] === "sub/report.html") {
         assert.ok(files.has("sub/report-1_1.png"));
-        assert.ok(new TextDecoder().decode(files.get("sub/report.html")).includes('src="report-1_1.png"'));
+        assert.ok(new TextDecoder().decode(files.get(mode.length === 0 ? "sub/reports.html" : "sub/report.html")).includes('src="report-1_1.png"'));
       } else {
         assert.deepEqual([...files.keys()], ["in.pdf"]);
         assert.ok(result.stdout.includes("<image") || result.stdout.includes("<img"));

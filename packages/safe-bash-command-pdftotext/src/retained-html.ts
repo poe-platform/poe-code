@@ -6,7 +6,7 @@ import { resolvePath } from "safe-bash-contracts/path";
 import { yieldTurn } from "safe-bash-contracts/yield";
 import { applyPopplerOutputEncoding } from "./output-encoding.js";
 import { publishPdfOutput } from "./retained-output.js";
-import { complexNavigation } from "./complex-html.js";
+import { htmlNavigation } from "./complex-html.js";
 import type { HtmlPlan } from "./html-arguments.js";
 
 const escape = (value: string) => value.replaceAll("&", "&amp;").replaceAll("<", "&lt;").replaceAll(">", "&gt;").replaceAll('"', "&quot;");
@@ -178,12 +178,16 @@ export async function executeRetainedHtml(context: CommandContext, plan: HtmlPla
           yield { name, chunks: image.chunks() };
         }
       }
-      if (plan.complex && !plan.noframes) {
+      if (!plan.noframes && !plan.xmlMode && !plan.stdoutOutput && (plan.complex || !plan.singleDocument)) {
         const stem = plan.outPath.slice(0, -5);
         if (stem + "_ind.html" === plan.inputPath) inputReplaced = true;
-        yield { name: plan.outPath, chunks: encoded(complexNavigation(stem, plan.firstPage, endPage, false)) };
-        yield { name: stem + "_ind.html", chunks: encoded(complexNavigation(stem, plan.firstPage, endPage, true)) };
-        for await (const page of doc.pages()) {
+        yield { name: plan.outPath, chunks: encoded(htmlNavigation(stem, plan.firstPage, endPage, false, plan.complex)) };
+        yield { name: stem + "_ind.html", chunks: encoded(htmlNavigation(stem, plan.firstPage, endPage, true, plan.complex)) };
+        if (!plan.complex) {
+          const name = stem + "s.html";
+          if (name === plan.inputPath) inputReplaced = true;
+          yield { name, chunks: encoded(markup()) };
+        } else for await (const page of doc.pages()) {
           if (page.index + 1 < plan.firstPage) continue;
           if (page.index + 1 > endPage) break;
           const name = `${stem}-${page.index + 1}.html`;

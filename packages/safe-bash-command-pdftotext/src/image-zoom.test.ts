@@ -19,7 +19,7 @@ for (const mode of [[], ["-xml"], ["-s"], ["-c", "-noframes"]]) {
         const files = new Map([["input.pdf", input]]);
         const result = await run(args, files);
         assert.equal(result.exitCode, 0, result.stderr);
-        const markup = new TextDecoder().decode(files.get("report.html"));
+        const markup = new TextDecoder().decode(files.get(mode.length === 0 ? "reports.html" : "report.html"));
         assert.ok(markup.includes(dimensions), markup);
       }
       const fs = createMemoryFileSystem();
@@ -35,7 +35,7 @@ for (const mode of [[], ["-xml"], ["-s"], ["-c", "-noframes"]]) {
         stderr: { async write(bytes) { stderr += decoder.decode(bytes); } },
       });
       assert.equal(result.exitCode, 0, stderr);
-      const markup = decoder.decode(await fs.readFile("/report.html"));
+      const markup = decoder.decode(await fs.readFile(mode.length === 0 ? "/reports.html" : "/report.html"));
       assert.ok(markup.includes(dimensions), markup);
       assert.deepEqual(await fs.readdir("/scratch"), []);
     });

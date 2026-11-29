@@ -3,7 +3,7 @@ import { paintWorkingChunk } from "./paint-working.js";
 import type { ConvolveRequest } from "./convolve-kernel.js";
 import { matchesAlphaFloodfill } from "./floodfill.js";
 
-export function* drawReplacePixelSteps(image: Pick<RgbaImage, "width" | "height" | "space" | "hasAlpha">, x: number, y: number, color: RgbaColor, alphaOnly: boolean, fuzz: number, highDepth: boolean): Generator<ConvolveRequest | undefined, void, Uint8Array | undefined> {
+export function* drawReplacePixelSteps(image: Pick<RgbaImage, "width" | "height" | "space" | "hasAlpha">, x: number, y: number, color: RgbaColor, alphaOnly: boolean, fuzz: number, highDepth: boolean, tile?: Pick<RgbaImage, "width" | "height">): Generator<ConvolveRequest | undefined, void, Uint8Array | undefined> {
     const scale = highDepth ? 257 : 1;
     const seedBytes = yield { kind: "read", position: (y * image.width + x) * 4, length: 4, highDepth };
     if (!seedBytes || seedBytes.length !== 4 * (highDepth ? 2 : 1)) throw new Error("Truncated drawing seed");
@@ -25,7 +25,7 @@ export function* drawReplacePixelSteps(image: Pick<RgbaImage, "width" | "height"
             if (!matchesAlphaFloodfill(samples[i]! / sampleScale, samples[i + 1]! / sampleScale, samples[i + 2]! / sampleScale, image.hasAlpha ? samples[i + 3]! / sampleScale : 255, seed[0]! / seedScale, seed[1]! / seedScale, seed[2]! / seedScale, image.hasAlpha ? seed[3]! / seedScale : 255, fuzz)) continue;
             selected[i / 4] = 1;
         }
-        yield* paintWorkingChunk(position, data, selected, color, image.space === "cmyk", alphaOnly);
+        yield* paintWorkingChunk(position, data, selected, color, image.space === "cmyk", alphaOnly, image.width, tile);
         yield { kind: "write", position, data: new Uint8Array(data.buffer, data.byteOffset, data.byteLength), highDepth };
     }
 }

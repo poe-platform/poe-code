@@ -1,4 +1,4 @@
-import type { RgbaColor } from "@poe-code/image-ast";
+import type { RgbaColor, RgbaImage } from "@poe-code/image-ast";
 import type { ConvolveRequest } from "./convolve-kernel.js";
 
 // Color drawing copies fill components into working channels, including C/M/Y.
@@ -21,13 +21,33 @@ export function paintWorkingPixel(data: Uint8Array | Uint16Array, offset: number
     }
 }
 
-export function* paintWorkingChunk(position: number, data: Uint8Array | Uint16Array, selected: Uint8Array, color: RgbaColor, cmyk: boolean, alphaOnly: boolean): Generator<ConvolveRequest | undefined, void, Uint8Array | undefined> {
+export function* paintWorkingChunk(position: number, data: Uint8Array | Uint16Array, selected: Uint8Array, color: RgbaColor, cmyk: boolean, alphaOnly: boolean, imageWidth: number, tile?: Pick<RgbaImage, "width" | "height">): Generator<ConvolveRequest | undefined, void, Uint8Array | undefined> {
     const hueBytes = yield { kind: "read", position, length: data.length, hue: true };
     const evaluateBytes = yield { kind: "read", position, length: data.length, evaluate: true };
     const hue = hueBytes?.length ? new Float64Array(hueBytes.slice().buffer) : undefined;
     const evaluate = evaluateBytes?.length ? new Float64Array(evaluateBytes.slice().buffer) : undefined;
-    for (let i = 0; i < selected.length; i++) if (selected[i])
-        paintWorkingPixel(data, i * 4, data instanceof Uint16Array ? 257 : 1, color, cmyk, hue, evaluate, alphaOnly);
+    let tileStart = -1, tileData = new Uint16Array();
+    for (let i = 0; i < selected.length; i++) if (selected[i]) {
+        let fill = color;
+        if (tile && !alphaOnly) {
+            const pixel = position / 4 + i;
+            const offset = tilePixelIndex(pixel % imageWidth, Math.floor(pixel / imageWidth), tile) * 4;
+            if (offset < tileStart || offset >= tileStart + tileData.length) {
+                tileStart = Math.floor(offset / 4096) * 4096;
+                const length = Math.min(4096, tile.width * tile.height * 4 - tileStart);
+                const bytes = yield { kind: "read", image: 1, position: tileStart, length, highDepth: true };
+                if (!bytes || bytes.length !== length * 2) throw new Error("Truncated drawing tile");
+                tileData = new Uint16Array(bytes.slice().buffer);
+            }
+            const at = offset - tileStart;
+            fill = { r: tileData[at]! / 257, g: tileData[at + 1]! / 257, b: tileData[at + 2]! / 257, a: tileData[at + 3]! / 257 };
+        }
+        paintWorkingPixel(data, i * 4, data instanceof Uint16Array ? 257 : 1, fill, cmyk, hue, evaluate, alphaOnly);
+    }
     if (hue) yield { kind: "write", position, data: new Uint8Array(hue.buffer), hue: true };
     if (evaluate) yield { kind: "write", position, data: new Uint8Array(evaluate.buffer), evaluate: true };
+}
+
+export function tilePixelIndex(x: number, y: number, tile: Pick<RgbaImage, "width" | "height">): number {
+    return (y % tile.height) * tile.width + x % tile.width;
 }

@@ -115,7 +115,7 @@ import { withImageInputs, type ImageInputReader } from "./image-input.js";
 import { appendEnumerationMetaSamples, cmykEnumerationLine, srgbDepthEnumerationLine, gray16EnumerationLine, pixelEnumerationLine, histogramLine, hueHistogramPixel, sourceHistogramSamples, floatingHistogramKey, floatingHistogramLine, storedPixelEnumeration, storedHistogram, identifyHistogramColorLimit, sparseColorPoints, storedSparseColor, encodeText } from "./text-output.js";
 import { StoredImageStack, magickInput, type MagickFormatContext, type StoredMagickImage } from "./stored-stack.js";
 import { remapColorOrder, remapStoredImage } from "./remap.js";
-import { paintWorkingChunk, paintWorkingPixel } from "./paint-working.js";
+import { paintWorkingChunk, paintWorkingPixel, tilePixelIndex } from "./paint-working.js";
 import { drawReplacePixelSteps } from "./draw-replace.js";
 import { floodfillStoredImage, matchesAlphaFloodfill } from "./floodfill.js";
 import { createHoughTransform } from "./hough-kernel.js";
@@ -1179,7 +1179,7 @@ function* applyMagickFloodfillSteps(
   geomStr: string,
   targetColor: (Omit<RgbaColor, "a"> & { a?: number | undefined; cmyk?: readonly number[] }) | undefined,
   replacement: RgbaColor,
-  fuzz: number, signal?: AbortSignal, alphaOnly = false, channels?: readonly boolean[], fillToBorder = false): Generator<void, RgbaImage, void> {
+  fuzz: number, signal?: AbortSignal, alphaOnly = false, channels?: readonly boolean[], fillToBorder = false, tile?: RgbaImage): Generator<void, RgbaImage, void> {
     let cooperativeWork = 0;
     const g = parseMagickGeometry(geomStr);
   const w = img.width;
@@ -1232,7 +1232,10 @@ function* applyMagickFloodfillSteps(
             yield;
         const cur = queue[head++]!;
     const off = cur * 4;
-    paintWorkingPixel(data16 ?? out, off, data16 ? 257 : 1, replacement, img.space === "cmyk", hueSamples, evaluateSamples, alphaOnly, channels);
+    const tileAt = tile ? tilePixelIndex(cur % w, Math.floor(cur / w), tile) * 4 : 0;
+    const tileSamples = tile?.data16 ?? tile?.data, tileScale = tile?.data16 ? 257 : 1;
+    const fill = tileSamples ? { r: tileSamples[tileAt]! / tileScale, g: tileSamples[tileAt + 1]! / tileScale, b: tileSamples[tileAt + 2]! / tileScale, a: tileSamples[tileAt + 3]! / tileScale } : replacement;
+    paintWorkingPixel(data16 ?? out, off, data16 ? 257 : 1, fill, img.space === "cmyk", hueSamples, evaluateSamples, alphaOnly, channels);
     if (data16) for (let channel = 0; channel < 4; channel++) out[off + channel] = Math.round(data16[off + channel]! / 257);
 
     const cx = cur % w;
@@ -2590,7 +2593,7 @@ function* createGradientImageSteps(width: number, height: number, c1: ReturnType
     };
 }
 
-function* createPatternImageSteps(width: number, height: number, pattern: ReturnType<typeof builtinPattern>, space: "srgb" | "b-w", tileOffset?: { x: number; y: number }): Generator<void, RgbaImage, void> {
+function* createPatternImageSteps(width: number, height: number, pattern: ReturnType<typeof builtinPattern>, space: "srgb" | "b-w", tileOffset?: MagickState["tileOffset"]): Generator<void, RgbaImage, void> {
     let work = 0;
     const w = Math.max(1, Math.round(width));
     const h = Math.max(1, Math.round(height));
@@ -7398,7 +7401,7 @@ function* copyMagickPixelSteps(image: Pick<RgbaImage, "width" | "height">, area:
     }
 }
 
-function* drawPointPixelSteps(image: Pick<RgbaImage, "width" | "height" | "space" | "hasAlpha">, point: { kind: "paint-point" | "reset"; x: number; y: number; color: RgbaColor; alphaOnly: boolean }, highDepth: boolean): Generator<ConvolveRequest | undefined, void, Uint8Array | undefined> {
+function* drawPointPixelSteps(image: Pick<RgbaImage, "width" | "height" | "space" | "hasAlpha">, point: { kind: "paint-point" | "reset"; x: number; y: number; color: RgbaColor; alphaOnly: boolean }, highDepth: boolean, tile?: Pick<RgbaImage, "width" | "height">): Generator<ConvolveRequest | undefined, void, Uint8Array | undefined> {
     const seed = point.y * image.width + point.x;
     for (let start = 0; start < image.width * image.height; start += 1024) {
         yield;
@@ -7411,7 +7414,7 @@ function* drawPointPixelSteps(image: Pick<RgbaImage, "width" | "height" | "space
         const selected = new Uint8Array(count);
         if (point.kind === "reset") selected.fill(1);
         else if (seed >= start && seed < start + count) selected[seed - start] = 1;
-        yield* paintWorkingChunk(start * 4, data, selected, point.color, image.space === "cmyk", point.alphaOnly);
+        yield* paintWorkingChunk(start * 4, data, selected, point.color, image.space === "cmyk", point.alphaOnly, image.width, tile);
         yield { kind: "write", position: start * 4, data: new Uint8Array(data.buffer), highDepth };
     }
 }
@@ -7648,11 +7651,11 @@ function* applyMagickDrawingSteps(im: RgbaImage, drawSpec: string, state: Magick
             im = yield* applyMagickRasterSteps(im, drawShapePixelSteps(im, step, !!im.data16, fillTile, state.tileOffset), signal, { ...im, hasAlpha: true }, fillTile ? [im, fillTile] : [im]);
         }
         else if (step.kind === "paint-point" || step.kind === "reset") {
-            im = yield* applyMagickRasterSteps(im, drawPointPixelSteps(im, step, !!im.data16), signal, { ...im, hasAlpha: im.hasAlpha || step.color.a < 255 });
+            im = yield* applyMagickRasterSteps(im, drawPointPixelSteps(im, step, !!im.data16, tile), signal, { ...im, hasAlpha: im.hasAlpha || step.color.a < 255 || !!tile }, tile ? [im, tile] : [im]);
             if (step.kind === "paint-point") im = { ...im, hasAlpha: true, alphaBlend: true, inactiveAlpha: false, alphaSeparate: false };
         }
-        else if (step.kind === "replace") im = yield* applyMagickRasterSteps(im, drawReplacePixelSteps(im, step.x, step.y, step.color, step.alphaOnly, state.alphaFuzz, !!im.data16), signal, { ...im, hasAlpha: true });
-        else if (step.kind === "floodfill") im = yield* applyMagickFloodfillSteps(im, `+${step.x}+${step.y}`, step.fillToBorder ? { ...state.borderColor, a: undefined } : undefined, step.color, state.alphaFuzz, signal, step.alphaOnly, !step.alphaOnly && state.channelExplicit ? [state.channels.r, state.channels.g, state.channels.b, state.channels.a] : undefined, step.fillToBorder);
+        else if (step.kind === "replace") im = yield* applyMagickRasterSteps(im, drawReplacePixelSteps(im, step.x, step.y, step.color, step.alphaOnly, state.alphaFuzz, !!im.data16, tile), signal, { ...im, hasAlpha: true }, tile ? [im, tile] : [im]);
+        else if (step.kind === "floodfill") im = yield* applyMagickFloodfillSteps(im, `+${step.x}+${step.y}`, step.fillToBorder ? { ...state.borderColor, a: undefined } : undefined, step.color, state.alphaFuzz, signal, step.alphaOnly, !step.alphaOnly && state.channelExplicit ? [state.channels.r, state.channels.g, state.channels.b, state.channels.a] : undefined, step.fillToBorder, step.alphaOnly ? undefined : tile);
         else if (step.kind === "svg") {
             const fillTile = typeof step.tile === "string" ? patterns.get(step.tile) : step.tile ? tile : undefined;
             const overlay = decodeImage(new TextEncoder().encode(step.svg), { density: 72 });
@@ -7726,11 +7729,11 @@ async function applyStoredMagickDrawing(image: StoredRgbaImage, drawing: string,
             image = await transformStoredMagickRaster(image, backend, drawShapePixelSteps(image, step, !!image.storedData16, fillTile, settings.tileOffset), signal, { ...image, hasAlpha: true }, fillTile ? [image, fillTile] : [image]);
         }
         else if (step.kind === "paint-point" || step.kind === "reset") {
-            image = await transformStoredMagickRaster(image, backend, drawPointPixelSteps(image, step, !!image.storedData16), signal, { ...image, hasAlpha: image.hasAlpha || step.color.a < 255 });
+            image = await transformStoredMagickRaster(image, backend, drawPointPixelSteps(image, step, !!image.storedData16, tile), signal, { ...image, hasAlpha: image.hasAlpha || step.color.a < 255 || !!tile }, tile ? [image, tile] : [image]);
             if (step.kind === "paint-point") image = { ...image, hasAlpha: true, alphaBlend: true, inactiveAlpha: false, alphaSeparate: false };
         }
-        else if (step.kind === "replace") image = await transformStoredMagickRaster(image, backend, drawReplacePixelSteps(image, step.x, step.y, step.color, step.alphaOnly, settings.alphaFuzz, !!image.storedData16), signal, { ...image, hasAlpha: true });
-        else if (step.kind === "floodfill") image = await floodfillStoredImage(image, backend.storage, step.x, step.y, step.fillToBorder ? { ...settings.borderColor, a: undefined } : undefined, step.color, settings.alphaFuzz, signal, step.alphaOnly, !step.alphaOnly && settings.channelExplicit ? [settings.channels.r, settings.channels.g, settings.channels.b, settings.channels.a] : undefined, step.fillToBorder);
+        else if (step.kind === "replace") image = await transformStoredMagickRaster(image, backend, drawReplacePixelSteps(image, step.x, step.y, step.color, step.alphaOnly, settings.alphaFuzz, !!image.storedData16, tile), signal, { ...image, hasAlpha: true }, tile ? [image, tile] : [image]);
+        else if (step.kind === "floodfill") image = await floodfillStoredImage(image, backend.storage, step.x, step.y, step.fillToBorder ? { ...settings.borderColor, a: undefined } : undefined, step.color, settings.alphaFuzz, signal, step.alphaOnly, !step.alphaOnly && settings.channelExplicit ? [settings.channels.r, settings.channels.g, settings.channels.b, settings.channels.a] : undefined, step.fillToBorder, step.alphaOnly ? undefined : tile);
         else if (step.kind === "svg") {
             const fillTile = typeof step.tile === "string" ? patterns.get(step.tile) : step.tile ? tile : undefined;
             const overlay = await decodeStoredMagickSvg(step.svg, 72, backend, signal);

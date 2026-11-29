@@ -1,5 +1,5 @@
 import { rgbToCmyk } from "./colorspace-cmyk.js";
-import { paintWorkingPixel } from "./paint-working.js";
+import { paintWorkingPixel, tilePixelIndex } from "./paint-working.js";
 import type { HueMetadata } from "./colorspace-hue.js";
 import { RasterBackingCache } from "./raster-backing.js";
 import type { ImageByteStorage, RgbaColor, StoredRgbaImage } from "@poe-code/image-ast";
@@ -11,10 +11,11 @@ export function matchesAlphaFloodfill(r: number, g: number, b: number, a: number
     return (a - refA) ** 2 + ((r - refR) ** 2 + (g - refG) ** 2 + (b - refB) ** 2) * (a / 255) * (refA / 255) / 3 <= fuzz ** 2 + referenceFuzz ** 2;
 }
 
-export async function floodfillStoredImage(image: StoredRgbaImage & HueMetadata, storage: ImageByteStorage, seedX: number, seedY: number, target: (Omit<RgbaColor, "a"> & { a?: number | undefined; cmyk?: readonly number[] }) | undefined, replacement: RgbaColor, fuzz: number, signal: AbortSignal, alphaOnly = false, channels?: readonly boolean[], fillToBorder = false): Promise<StoredRgbaImage & HueMetadata> {
+export async function floodfillStoredImage(image: StoredRgbaImage & HueMetadata, storage: ImageByteStorage, seedX: number, seedY: number, target: (Omit<RgbaColor, "a"> & { a?: number | undefined; cmyk?: readonly number[] }) | undefined, replacement: RgbaColor, fuzz: number, signal: AbortSignal, alphaOnly = false, channels?: readonly boolean[], fillToBorder = false, tile?: StoredRgbaImage): Promise<StoredRgbaImage & HueMetadata> {
     if (!alphaOnly && (image.space === "b-w" || image.space === "grey16"))
         image = { ...image, space: "srgb", channels: image.hasAlpha ? 4 : 3 };
     const count = image.width * image.height, source = { position: image.storedData16?.position ?? image.position, length: count * (image.storedData16 ? 8 : 4) }, cache = new RasterBackingCache(storage, signal);
+    const tileSource = tile ? { position: tile.storedData16?.position ?? tile.position, length: tile.width * tile.height * (tile.storedData16 ? 8 : 4) } : undefined;
     const inks = image.space === "cmyk" && image.storedHueSamples !== undefined ? { position: image.storedHueSamples, length: count * 32 } : undefined;
     const evaluated = image.storedEvaluateSamples === undefined ? undefined : { position: image.storedEvaluateSamples, length: count * 32 };
     const readPixel = async (index: number): Promise<readonly number[]> => {
@@ -73,7 +74,18 @@ export async function floodfillStoredImage(image: StoredRgbaImage & HueMetadata,
         const hue = image.storedHueSamples === undefined ? undefined : new Float64Array((await storage.read(image.storedHueSamples + start * 32, length * 32, { signal })).slice().buffer);
         const evaluate = image.storedEvaluateSamples === undefined ? undefined : new Float64Array((await storage.read(image.storedEvaluateSamples + start * 32, length * 32, { signal })).slice().buffer);
         for (let i = 0; i < length; i++) if (flags[i]) {
-            paintWorkingPixel(data16 ?? pixels, i * 4, data16 ? 257 : 1, replacement, image.space === "cmyk", hue, evaluate, alphaOnly, channels);
+            let fill = replacement;
+            if (tile && tileSource) {
+                const index = tilePixelIndex((start + i) % image.width, Math.floor((start + i) / image.width), tile);
+                if (tile.storedData16) {
+                    const rg = await cache.uint32(tileSource, index * 8), ba = await cache.uint32(tileSource, index * 8 + 4);
+                    fill = { r: (rg & 65535) / 257, g: (rg >>> 16) / 257, b: (ba & 65535) / 257, a: (ba >>> 16) / 257 };
+                } else {
+                    const rgba = await cache.uint32(tileSource, index * 4);
+                    fill = { r: rgba & 255, g: rgba >>> 8 & 255, b: rgba >>> 16 & 255, a: rgba >>> 24 };
+                }
+            }
+            paintWorkingPixel(data16 ?? pixels, i * 4, data16 ? 257 : 1, fill, image.space === "cmyk", hue, evaluate, alphaOnly, channels);
             if (data16) for (let channel = 0; channel < 4; channel++) pixels[i * 4 + channel] = Math.round(data16[i * 4 + channel]! / 257);
         }
         if (hue) await storage.write(storedHueSamples! + start * 32, new Uint8Array(hue.buffer), { signal });

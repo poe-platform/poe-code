@@ -969,9 +969,23 @@ function parseQpdfArguments(argv: readonly string[]) {
     } else if (arg === "--allow-weak-crypto") {
       // Accepted for compatibility; --encrypt still requires 256-bit encryption.
     } else if (arg === "--encrypt") {
-      const userPassword = argv[++i] ?? "";
-      const ownerPassword = argv[++i] ?? "";
-      if (argv[++i] !== "256") {
+      let userPassword = "", ownerPassword = "", bits: string | undefined;
+      const next = argv[i + 1] ?? "";
+      if (next.startsWith("--user-password=") || next.startsWith("--owner-password=") || next.startsWith("--bits=")) {
+        while (i + 1 < argv.length) {
+          const sub = argv[i + 1]!;
+          if (sub.startsWith("--user-password=")) userPassword = sub.slice("--user-password=".length);
+          else if (sub.startsWith("--owner-password=")) ownerPassword = sub.slice("--owner-password=".length);
+          else break;
+          i++;
+        }
+        if (argv[i + 1]?.startsWith("--bits=")) bits = argv[++i]!.slice("--bits=".length);
+      } else {
+        userPassword = argv[++i] ?? "";
+        ownerPassword = argv[++i] ?? "";
+        bits = argv[++i];
+      }
+      if (bits !== "256") {
         return { result: { exitCode: 2, stdout: "", stderr: "qpdf: only 256-bit encryption is supported; use --encrypt user-password owner-password 256 --\n" } };
       }
       const cfg = {

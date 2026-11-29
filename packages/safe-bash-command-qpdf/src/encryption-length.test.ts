@@ -5,11 +5,11 @@ import { PdfDocument } from "@poe-code/pdf-ast";
 import { createCommandArguments } from "safe-bash-contracts";
 import { createQpdfCommand, runQpdfCli, runQpdfCliSync } from "./index.js";
 
-for (const length of ["40", "128", "0", "invalid", "256junk", undefined]) {
-  for (const weak of [false, true]) it(`rejects encryption length ${length} without changing output (allow-weak-crypto=${weak})`, async () => {
+for (const named of [false, true]) for (const length of ["40", "128", "0", "invalid", "256junk", undefined]) {
+  for (const weak of [false, true]) it(`rejects ${named ? "named" : "positional"} encryption length ${length} without changing output (allow-weak-crypto=${weak})`, async () => {
     const doc = PdfDocument.create(); doc.addPage();
     const input = doc.save(), original = new TextEncoder().encode("existing output");
-    const args = ["in.pdf", "out.pdf", ...(weak ? ["--allow-weak-crypto"] : []), "--encrypt", "reader", "owner", ...(length === undefined ? [] : [length]), "--"];
+    const args = ["in.pdf", "out.pdf", ...(weak ? ["--allow-weak-crypto"] : []), "--encrypt", ...(named ? ["--user-password=reader", "--owner-password=owner", ...(length === undefined ? [] : [`--bits=${length}`])] : ["reader", "owner", ...(length === undefined ? [] : [length])]), "--"];
     for (const run of [runQpdfCli, runQpdfCliSync]) {
       const files = new Map([["in.pdf", input], ["out.pdf", original]]);
       const result = await run(args, files);

@@ -2,6 +2,42 @@ use safe_bash_rust::{ExecOptions, Shell};
 use std::collections::BTreeMap;
 
 #[test]
+fn yq_compact_nested_sequences_keep_types_and_scalar_text() {
+    let (mut shell, _) = Shell::with_memory_fs();
+    for (input, expected) in [
+        ("- - - 1\n    - 2\n  - 3\n- - 4\n", "[[[1,2],3],[4]]\n"),
+        (
+            "a:\n  - -\n  - - 3\nb: ok\n",
+            "{\"a\":[[null],[3]],\"b\":\"ok\"}\n",
+        ),
+        (
+            "a: |\n  - - text\nb:\n  - \"- - quoted\"\n  - - 5\n    - 6\n",
+            "{\"a\":\"- - text\\n\",\"b\":[\"- - quoted\",[5,6]]}\n",
+        ),
+    ] {
+        let result = shell
+            .exec_with_options(
+                "yq -ojson -I0 .",
+                ExecOptions {
+                    stdin: Some(input.into()),
+                    ..Default::default()
+                },
+            )
+            .unwrap();
+        assert_eq!(
+            (
+                result.exit_code,
+                result.stdout.as_str(),
+                result.stderr.as_str()
+            ),
+            (0, expected, ""),
+            "{input}"
+        );
+        assert!(!result.used_typescript_bridge);
+    }
+}
+
+#[test]
 fn yq_zero_and_one_indent_keep_minimum_yaml_layout() {
     let input = "a:\n  b:\n    - 1\n    - 2\n";
     let (mut shell, _) = Shell::with_memory_fs();

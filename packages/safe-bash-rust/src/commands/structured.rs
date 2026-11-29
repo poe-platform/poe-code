@@ -7151,32 +7151,36 @@ fn parse_nested_yaml(input: &str) -> JVal {
         return first;
     }
     let mut scalar_parent_indent = None;
-    let lines: Vec<(usize, &str)> = input
-        .split_inclusive('\n')
-        .filter_map(|l| {
-            let stripped = l.trim_start_matches(' ');
-            let indent = l.len() - stripped.len();
-            if let Some(parent_indent) = scalar_parent_indent {
-                if stripped.trim().is_empty() || indent > parent_indent {
-                    return Some((indent, stripped));
-                }
-                scalar_parent_indent = None;
+    let mut lines = Vec::new();
+    for line in input.split_inclusive('\n') {
+        let stripped = line.trim_start_matches(' ');
+        let mut indent = line.len() - stripped.len();
+        if let Some(parent_indent) = scalar_parent_indent {
+            if stripped.trim().is_empty() || indent > parent_indent {
+                lines.push((indent, stripped));
+                continue;
             }
-            let stripped = stripped.trim();
-            if stripped.is_empty() || stripped.starts_with('#') || stripped == "---" {
-                None
-            } else {
-                let value = stripped.strip_prefix("- ").unwrap_or(stripped);
-                let value =
-                    split_yaml_mapping_entry(value).map_or(value, |(_, value)| value.trim());
-                let value = strip_yaml_comment(value);
-                if yaml_block_scalar_header(value).is_some() {
-                    scalar_parent_indent = Some(indent);
-                }
-                Some((indent, stripped))
-            }
-        })
-        .collect();
+            scalar_parent_indent = None;
+        }
+        let mut text = stripped.trim();
+        if text.is_empty() || text.starts_with('#') || text == "---" {
+            continue;
+        }
+        // Expand compact block sequences into the same tokens as separate dash lines.
+        while let Some(rest) = text.strip_prefix("- ").map(str::trim_start)
+            && (rest == "-" || rest.starts_with("- "))
+        {
+            lines.push((indent, "-"));
+            indent += text.len() - rest.len();
+            text = rest;
+        }
+        let value = text.strip_prefix("- ").unwrap_or(text);
+        let value = split_yaml_mapping_entry(value).map_or(value, |(_, value)| value.trim());
+        if yaml_block_scalar_header(strip_yaml_comment(value)).is_some() {
+            scalar_parent_indent = Some(indent);
+        }
+        lines.push((indent, text));
+    }
     if lines.is_empty() {
         return JVal::Null;
     }

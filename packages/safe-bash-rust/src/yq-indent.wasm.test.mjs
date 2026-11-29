@@ -24,6 +24,14 @@ for (const runtime of ["TypeScript", "Rust"]) test(`${runtime} yq uses minimum Y
     }
     const json = await shell.exec("yq -ojson -I0 .", {stdin: source});
     assert.deepEqual([json.exitCode, json.stdout, json.stderr], [0, '{"a":{"b":[1,2]}}\n', ""]);
+    for (const [input, expected] of [
+      ["- - - 1\n    - 2\n  - 3\n- - 4\n", "[[[1,2],3],[4]]\n"],
+      ["a:\n  - -\n  - - 3\nb: ok\n", '{"a":[[null],[3]],"b":"ok"}\n'],
+      ['a: |\n  - - text\nb:\n  - "- - quoted"\n  - - 5\n    - 6\n', '{"a":"- - text\\n","b":["- - quoted",[5,6]]}\n'],
+    ]) {
+      const result = await shell.exec("yq -ojson -I0 .", {stdin: input});
+      assert.deepEqual([result.exitCode, result.stdout, result.stderr], [0, expected, ""], input);
+    }
     if (runtime === "Rust") assert.equal(shell._companion, null);
   } finally {await shell.dispose();}
 });

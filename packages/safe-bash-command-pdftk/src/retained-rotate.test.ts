@@ -14,7 +14,11 @@ it.each([[], ["1-endeast"], ["end-1left"], ["1-endevenright"], ["1-endeastodd"],
   const guarded = new Proxy(fs, { get(owner, key) { if (key === "readFile" || key === "writeFile") return () => { throw new Error("whole-file I/O forbidden"); }; const value = Reflect.get(owner, key); return typeof value === "function" ? value.bind(owner) : value; } });
   const carrier = createCommandArguments(args); let stderr = "";
   const result = await createPdftkCommand().execute({ command: "pdftk", args: carrier.args, argumentValues: carrier, cwd: "/", env: { TMPDIR: "/scratch" }, fs: guarded, signal: new AbortController().signal, stdin: (async function* () {})(), stdout: { async write() {} }, stderr: { async write(bytes) { stderr += new TextDecoder().decode(bytes); } } });
-  expect(result.exitCode).toBe(expected.exitCode); expect(stderr).toBe(expected.stderr); expect(await fs.readFile("/out.pdf")).toEqual(files.get("out.pdf")); expect(await fs.readdir("/scratch")).toEqual([]);
+  expect(result.exitCode).toBe(expected.exitCode);
+  expect(stderr).toBe(expected.stderr);
+  if (expected.exitCode === 0) expect(await fs.readFile("/out.pdf")).toEqual(files.get("out.pdf"));
+  else expect(await fs.readdir("/")).not.toContain("out.pdf");
+  expect(await fs.readdir("/scratch")).toEqual([]);
 });
 
 it.each([8192, 16384])("stages %i rotations with bounded caller writes and last-selection wins", async pageCount => {

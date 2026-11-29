@@ -99,16 +99,21 @@ function parseRotationSuffix(raw: string): { rest: string; rotation?: RotationSp
 
 class PdftkPageRangeError extends Error {}
 
-function resolvePageEndpoint(token: string, totalPages: number, endpoint: "start" | "end"): number {
-  const lower = token.toLowerCase();
+function resolvePageEndpoint(endpoint: string, totalPages: number, token: string, bound: "start" | "end"): number {
+  const lower = endpoint.toLowerCase();
   if (lower === "end") return totalPages;
   if (lower === "rend") return 1;
   const reverse = lower.startsWith("r");
-  const num = Number.parseInt(reverse ? lower.slice(1) : lower, 10);
-  if (num > totalPages) {
-    throw new PdftkPageRangeError(`Error: Range ${endpoint} page number exceeds size of PDF\n   here: ${token}\n   input PDF has: ${totalPages} pages.\n   Exiting.\nErrors encountered.  No output created.\nDone.  Input errors, so no output created.\n`);
+  const digits = reverse ? lower.slice(1) : lower;
+  for (const char of digits) {
+    if (char < "0" || char > "9") throw new PdftkPageRangeError(`Error: Invalid page range: ${token}\n`);
   }
-  return Number.isFinite(num) && num >= 1 ? (reverse ? totalPages - num + 1 : num) : 1;
+  const page = Number(digits);
+  if (!Number.isSafeInteger(page) || page < 1) throw new PdftkPageRangeError(`Error: Invalid page range: ${token}\n`);
+  if (page > totalPages) {
+    throw new PdftkPageRangeError(`Error: Range ${bound} page number exceeds size of PDF\n   here: ${endpoint}\n   input PDF has: ${totalPages} pages.\n   Exiting.\nErrors encountered.  No output created.\nDone.  Input errors, so no output created.\n`);
+  }
+  return reverse ? totalPages - page + 1 : page;
 }
 
 export interface ExpandedPageSelection {
@@ -170,9 +175,11 @@ export function* iteratePdftkRangeToken(
   work = afterRot;
 
   if (work.toLowerCase().endsWith("even")) {
+    if (qualifier) throw new PdftkPageRangeError(`Error: Invalid page range: ${token}\n`);
     qualifier = "even";
     work = work.slice(0, -4);
   } else if (work.toLowerCase().endsWith("odd")) {
+    if (qualifier) throw new PdftkPageRangeError(`Error: Invalid page range: ${token}\n`);
     qualifier = "odd";
     work = work.slice(0, -3);
   }
@@ -184,8 +191,8 @@ export function* iteratePdftkRangeToken(
     const excluded = work.slice(exclusionIndex + 1);
     work = work.slice(0, exclusionIndex);
     const dashIndex = excluded.indexOf("-");
-    const first = resolvePageEndpoint(dashIndex === -1 ? excluded : excluded.slice(0, dashIndex), totalPages, "start");
-    const last = dashIndex === -1 ? first : resolvePageEndpoint(excluded.slice(dashIndex + 1), totalPages, "end");
+    const first = resolvePageEndpoint(dashIndex === -1 ? excluded : excluded.slice(0, dashIndex), totalPages, token, "start");
+    const last = dashIndex === -1 ? first : resolvePageEndpoint(excluded.slice(dashIndex + 1), totalPages, token, "end");
     excludedStart = Math.min(first, last);
     excludedEnd = Math.max(first, last);
   }
@@ -195,11 +202,11 @@ export function* iteratePdftkRangeToken(
   if (work.length > 0) {
     const dashIdx = work.indexOf("-");
     if (dashIdx === -1) {
-      startPage = resolvePageEndpoint(work, totalPages, "start");
+      startPage = resolvePageEndpoint(work, totalPages, token, "start");
       endPage = startPage;
     } else {
-      startPage = resolvePageEndpoint(work.slice(0, dashIdx), totalPages, "start");
-      endPage = resolvePageEndpoint(work.slice(dashIdx + 1), totalPages, "end");
+      startPage = resolvePageEndpoint(work.slice(0, dashIdx), totalPages, token, "start");
+      endPage = resolvePageEndpoint(work.slice(dashIdx + 1), totalPages, token, "end");
     }
   }
 

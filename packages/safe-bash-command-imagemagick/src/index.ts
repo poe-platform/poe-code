@@ -8083,11 +8083,18 @@ function* magickDrawSteps(img: Pick<RgbaImage, "width" | "height">, drawCmd: str
                 svgElements.push(`<circle cx="${cx}" cy="${cy}" r="${r}" fill="${paintFill}" stroke="${paintStroke}" stroke-width="${strokeWidth}"/>`);
             }
         }
-        else if (cmd === "ellipse") {
-            const cx = num();
-            const cy = num();
-            const rx = num();
-            const ry = num();
+        else if (cmd === "ellipse" || cmd === "arc") {
+            let cx = num();
+            let cy = num();
+            let rx = num();
+            let ry = num();
+            if (cmd === "arc") {
+                const x1 = rx, y1 = ry;
+                rx = Math.abs(x1 - cx) / 2;
+                ry = Math.abs(y1 - cy) / 2;
+                cx = cx / 2 + x1 / 2;
+                cy = cy / 2 + y1 / 2;
+            }
             const start = num();
             let end = num();
             if (rx < 0 || ry < 0) throw new Error("Ellipse radii must be nonnegative");

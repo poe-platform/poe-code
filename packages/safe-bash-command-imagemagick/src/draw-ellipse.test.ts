@@ -6,6 +6,10 @@ import { createMagickCommand, runConvertCli } from "./index.js";
 
 // Native ImageMagick 7.1.2-35 Q16-HDRI, complete 12x10 8-bit gray rasters.
 const fixtures = [
+    ["arc 2,2 8,6 0,360", "abba3c4eb7cbfd7ac76840b2f35cfe6ec14f9411c310e948c5ff6fb13702c2ec"],
+    ["arc 8,6 2,2 90,270", "d7adeb8c47bfbb69fb08f8488de9377905291d864321d311006a1aedfa830d03"],
+    ["arc 2,6 8,2 270,90", "a1981837a5ca64becfd5e5a310b2c49e708d44cbb09abe54810ba4facde17411"],
+    ["translate 1,1 arc 1,1 7,5 90,270", "d7adeb8c47bfbb69fb08f8488de9377905291d864321d311006a1aedfa830d03"],
     ["ellipse 5,4 3,2 0,360", "abba3c4eb7cbfd7ac76840b2f35cfe6ec14f9411c310e948c5ff6fb13702c2ec"],
     ["ellipse 5,4 3,2 0,180", "8df2441d531f0779a8d3735f71d4d7386311f84b2485f5966a506a94523e1bdb"],
     ["ellipse 5,4 3,2 180,360", "56399e3afd791e2197f1eab9647214c7db3edc9f32ed995832cd17d53ea0f387"],

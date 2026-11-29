@@ -17,6 +17,7 @@ async function draw(primitive: string) {
 }
 
 it.each([
+    "arc", "arc 1,1 3,3 0", "arc NaN,1 3,3 0,90",
     "point", "point 4", "rectangle 1,1", "rectangle 1,1 2",
     "circle 1,1 2", "line 1,1 2", "roundrectangle 1,1 3,3 1",
     "ellipse 3,2 2,1 0", "polygon", "polygon 1,1 3,1", "polygon 1,1 3,1 2",

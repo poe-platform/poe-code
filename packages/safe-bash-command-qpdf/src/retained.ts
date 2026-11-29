@@ -60,6 +60,7 @@ export interface RetainedQpdfOptions extends QpdfJsonOptions {
   removePageLabels: boolean;
   pageLabelSpecs: readonly string[];
   warningExit0: boolean;
+  noWarn: boolean;
   check: boolean;
   showNpages: boolean;
   showPages: boolean;
@@ -78,7 +79,7 @@ export async function executeRetainedQpdf(context: CommandContext, options: Reta
   const warnings = new Set<string>();
   const onWarning = (message: string) => { warnings.add(message); };
   async function success(): Promise<{ exitCode: number }> {
-    if (warnings.size) await writeBytes(context.stderr, new TextEncoder().encode([...warnings].map(message => `WARNING: ${inputName ?? "empty"}: ${message}\n`).join("") + "qpdf: operation succeeded with warnings\n"), signal);
+    if (warnings.size && !options.noWarn) await writeBytes(context.stderr, new TextEncoder().encode([...warnings].map(message => `WARNING: ${inputName ?? "empty"}: ${message}\n`).join("") + "qpdf: operation succeeded with warnings\n"), signal);
     return { exitCode: warnings.size && !options.warningExit0 ? 3 : 0 };
   }
   const useEmpty = options.emptyInput && !options.isEncrypted && !options.requiresPassword;

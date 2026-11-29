@@ -570,8 +570,10 @@ export async function runQpdfCli(
     }
     const result = { ...step.value };
     if (warnings.size) {
-      result.stderr = [...warnings].join("") + result.stderr;
-      if (!result.stderr.endsWith("qpdf: operation succeeded with warnings\n") && result.exitCode !== 2) result.stderr += "qpdf: operation succeeded with warnings\n";
+      if (!parsed.options.noWarn) {
+        result.stderr = [...warnings].join("") + result.stderr;
+        if (!result.stderr.endsWith("qpdf: operation succeeded with warnings\n") && result.exitCode !== 2) result.stderr += "qpdf: operation succeeded with warnings\n";
+      }
       if (result.exitCode === 0 && !parsed.options.warningExit0) result.exitCode = 3;
     }
     return { ...result, stderr: parsed.stderr + result.stderr };
@@ -640,6 +642,7 @@ function parseQpdfArguments(argv: readonly string[]) {
   const stampSpecs: StampSpec[] = [];
   let encryptConfig: EncryptPdfOptions | undefined;
   let warningExit0 = false;
+  let noWarn = false;
   const positional: string[] = [];
 
   for (let i = 0; i < argv.length; i++) {
@@ -907,6 +910,8 @@ function parseQpdfArguments(argv: readonly string[]) {
       }
     } else if (arg === "--decrypt") {
       decrypt = true;
+    } else if (arg === "--no-warn") {
+      noWarn = true;
     } else if (arg === "--warning-exit-0") {
       warningExit0 = true;
     } else if (arg.startsWith("--password-file=")) {
@@ -1103,6 +1108,7 @@ function parseQpdfArguments(argv: readonly string[]) {
     stampSpecs,
     encryptConfig,
     warningExit0,
+    noWarn,
     inputFile,
     outputFile
   } };
@@ -1121,8 +1127,10 @@ export function runQpdfCliSync(
     while (!step.done) step = steps.next();
     const result = { ...step.value };
     if (warnings.size) {
-      result.stderr = [...warnings].join("") + result.stderr;
-      if (!result.stderr.endsWith("qpdf: operation succeeded with warnings\n") && result.exitCode !== 2) result.stderr += "qpdf: operation succeeded with warnings\n";
+      if (!parsed.options.noWarn) {
+        result.stderr = [...warnings].join("") + result.stderr;
+        if (!result.stderr.endsWith("qpdf: operation succeeded with warnings\n") && result.exitCode !== 2) result.stderr += "qpdf: operation succeeded with warnings\n";
+      }
       if (result.exitCode === 0 && !parsed.options.warningExit0) result.exitCode = 3;
     }
     return { ...result, stderr: parsed.stderr + result.stderr };
@@ -1193,6 +1201,7 @@ function* executeQpdfCli(
     stampSpecs,
     encryptConfig,
     warningExit0,
+    noWarn,
     inputFile,
     outputFile
   } = options;
@@ -1381,7 +1390,7 @@ function* executeQpdfCli(
         step = validation.next(bytes);
       }
       linearizationWarning = step.value.length ? step.value.map(message => `WARNING: ${inputFile ?? "empty"}: ${message}\n`).join("") : undefined;
-      const stderr = linearizationWarning ? `${linearizationWarning}qpdf: operation succeeded with warnings\n` : "";
+      const stderr = linearizationWarning && !noWarn ? `${linearizationWarning}qpdf: operation succeeded with warnings\n` : "";
       const exitCode = linearizationWarning && !warningExit0 ? 3 : 0;
       if (showLinearization === "check") return { exitCode, stdout: linearizationWarning ? "" : `${inputFile ?? "empty"}: no linearization errors\n`, stderr };
       if (showLinearization) {
@@ -1446,7 +1455,7 @@ function* executeQpdfCli(
     const version = `${cos.version}${extensionLevel ? ` extension level ${extensionLevel}` : ""}`;
     const out = `checking ${inputFile ?? "empty"}\nPDF Version: ${version}\n${encryptionReport(cos.encryption)}File is ${linStatus}\n${linearizationWarning || warnings.size ? "" : "No syntax or stream encoding errors found; the file may still contain\nerrors that qpdf cannot detect\n"}`;
     const code = (warnings.size || linearizationWarning) && !warningExit0 ? 3 : 0;
-    return { exitCode: code, stdout: out, stderr: linearizationWarning ? `${linearizationWarning}qpdf: operation succeeded with warnings\n` : "" };
+    return { exitCode: code, stdout: out, stderr: linearizationWarning && !noWarn ? `${linearizationWarning}qpdf: operation succeeded with warnings\n` : "" };
   }
 
   if (showPages) {
@@ -2803,7 +2812,7 @@ export async function qpdf(context: CommandContext, options: QpdfCommandOptions 
     if (parsed.options) {
       const defaults = parseQpdfArguments([]).options!;
       const retained = Object.entries(parsed.options).every(([key, value]) => {
-        if (["inputFile", "outputFile", "password", "passwordFile", "replaceInput", "warningExit0", "decrypt", "check", "showNpages", "showEncryption", "showObject", "rawStreamData", "filteredStreamData", "isEncrypted", "requiresPassword", "showPages", "withImages", "showXref", "removeInfo", "removeMetadata", "removeStructure", "removeAcroform", "removePageLabels", "emptyInput", "pageSpecs", "collateCounts", "listAttachments", "verbose", "showAttachmentKey", "showLinearization", "rotateSpecs", "splitPagesGroup", "linearize", "objectStreamsMode", "minVersion", "forceVersion", "qdf", "normalizeContentFlag", "streamDataMode", "pageLabelSpecs", "jsonVersion", "jsonKeys", "jsonObjectSelectors", "jsonStreamDataMode", "decodeLevel", "jsonStreamPrefix", "removeAttachmentKeys", "addAttachmentSpecs", "copyAttachmentsSpecs", "flattenRotation", "encryptConfig", "removeUnreferencedResources", "externalizeInlineImages", "iiMinBytes", "stampSpecs", "flattenAnnotations", "generateAppearances", "jsonInput", "updateFromJsonFiles"].includes(key)) return true;
+        if (["inputFile", "outputFile", "password", "passwordFile", "replaceInput", "warningExit0", "noWarn", "decrypt", "check", "showNpages", "showEncryption", "showObject", "rawStreamData", "filteredStreamData", "isEncrypted", "requiresPassword", "showPages", "withImages", "showXref", "removeInfo", "removeMetadata", "removeStructure", "removeAcroform", "removePageLabels", "emptyInput", "pageSpecs", "collateCounts", "listAttachments", "verbose", "showAttachmentKey", "showLinearization", "rotateSpecs", "splitPagesGroup", "linearize", "objectStreamsMode", "minVersion", "forceVersion", "qdf", "normalizeContentFlag", "streamDataMode", "pageLabelSpecs", "jsonVersion", "jsonKeys", "jsonObjectSelectors", "jsonStreamDataMode", "decodeLevel", "jsonStreamPrefix", "removeAttachmentKeys", "addAttachmentSpecs", "copyAttachmentsSpecs", "flattenRotation", "encryptConfig", "removeUnreferencedResources", "externalizeInlineImages", "iiMinBytes", "stampSpecs", "flattenAnnotations", "generateAppearances", "jsonInput", "updateFromJsonFiles"].includes(key)) return true;
         const baseline = defaults[key as keyof typeof defaults];
         return Array.isArray(value) ? value.length === 0 : value === baseline;
       });

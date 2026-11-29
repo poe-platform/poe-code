@@ -41,8 +41,8 @@ const cases = [
 for (const retained of [false, true]) for (const flag of ["--check", "--check-linearization", "--show-linearization"]) for (const [name, input, warning] of cases) {
   if (flag === "--show-linearization" && name !== "valid native output" && name !== "malformed hints") continue;
   it(`${flag} validates ${name} (retained=${retained})`, async () => {
-    for (const warningExit0 of [false, true]) {
-      const args = [flag, "in.pdf", ...(warningExit0 ? ["--warning-exit-0"] : [])];
+    for (const warningExit0 of [false, true]) for (const noWarn of [false, true]) {
+      const args = [...(noWarn ? ["--no-warn"] : []), flag, "in.pdf", ...(warningExit0 ? ["--warning-exit-0"] : [])];
       const results = [];
       if (retained) {
         const fs = createMemoryFileSystem(); await fs.mkdir("/scratch"); await fs.writeFile("/in.pdf", input);
@@ -58,9 +58,9 @@ for (const retained of [false, true]) for (const flag of ["--check", "--check-li
       } else results.push(await runQpdfCli(args, new Map([["in.pdf", input]])), runQpdfCliSync(args, new Map([["in.pdf", input]])));
       for (const result of results) {
         assert.equal(result.exitCode, warning && !warningExit0 ? 3 : 0, result.stderr);
-        if (warning) { assert.ok(result.stderr.startsWith("WARNING:")); assert.doesNotMatch(result.stdout, /no linearization errors|No syntax or stream encoding errors/); }
+        if (warning) { if (noWarn) assert.equal(result.stderr, ""); else assert.ok(result.stderr.startsWith("WARNING:")); assert.doesNotMatch(result.stdout, /no linearization errors|No syntax or stream encoding errors/); }
         else assert.equal(result.stderr, "");
-        if (name === "malformed hints") assert.equal(result.stderr, [
+        if (name === "malformed hints" && !noWarn) assert.equal(result.stderr, [
           "space before first xref item (/T) mismatch (computed = 1505; file = 1495",
           "end of first page section (/E) mismatch: /E = 420; computed = 772..774",
           "first page object offset mismatch",

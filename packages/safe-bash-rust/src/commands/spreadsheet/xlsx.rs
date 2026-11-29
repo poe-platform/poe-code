@@ -16,6 +16,8 @@ pub use revisions::RevisionHistory;
 #[path = "xlsx_comments.rs"]
 mod comments;
 pub use comments::Comment;
+#[path = "xlsx_legacy_buttons.rs"]
+pub(super) mod legacy_buttons;
 #[path = "xlsx_rich_text.rs"]
 mod rich_text;
 #[path = "xlsx_threaded_comments.rs"]
@@ -379,6 +381,8 @@ pub struct Sheet<S> {
     pub arrays: Vec<ArrayFormula<S>>,
     pub comments: Vec<Comment>,
     pub threaded_comments: Option<String>,
+    /// Standalone VML buttons; notes remain in the editable comments collection.
+    pub legacy_buttons: Option<String>,
     /// Authored named-view definitions, including their independent filter selections.
     pub named_sheet_views: Option<String>,
     /// XML export bindings belonging to this worksheet.
@@ -1364,7 +1368,7 @@ pub(in crate::commands) fn write_cells(
                 } else {
                     ""
                 },
-                if sh.comments.is_empty() {
+                if sh.comments.is_empty() && sh.legacy_buttons.is_none() {
                     ""
                 } else {
                     r#"<legacyDrawing r:id="rId2"/>"#
@@ -1380,15 +1384,22 @@ pub(in crate::commands) fn write_cells(
             write!(sheet_rels, r#"<Relationship Id="threadedComments" Type="http://schemas.microsoft.com/office/2017/10/relationships/threadedComment" Target="../threadedComments/threadedComment{n}.xml"/>"#).ok()?;
             comment_types.push(format!(r#"<Override PartName="/xl/threadedComments/threadedComment{n}.xml" ContentType="application/vnd.ms-excel.threadedcomments+xml"/>"#));
         }
+        let mut note_drawing = None;
         if !sh.comments.is_empty() {
             let (comments, drawing) = comments::write(&sh.comments, limit)?;
             add(format!("xl/comments{n}.xml"), comments.into_bytes())?;
-            add(
-                format!("xl/drawings/vmlDrawing{n}.vml"),
-                drawing.into_bytes(),
-            )?;
-            write!(sheet_rels, r#"<Relationship Id="rId2" Type="{REL}/vmlDrawing" Target="../drawings/vmlDrawing{n}.vml"/><Relationship Id="rId1" Type="{REL}/comments" Target="../comments{n}.xml"/>"#).ok()?;
+            note_drawing = Some(drawing);
+            write!(sheet_rels, r#"<Relationship Id="rId1" Type="{REL}/comments" Target="../comments{n}.xml"/>"#).ok()?;
             comment_types.push(format!(r#"<Override PartName="/xl/comments{n}.xml" ContentType="application/vnd.openxmlformats-officedocument.spreadsheetml.comments+xml"/>"#));
+        }
+        let legacy_drawing = if let Some(buttons) = &sh.legacy_buttons {
+            Some(legacy_buttons::write(buttons, sh, note_drawing.as_deref(), &mut work).ok()?)
+        } else {
+            note_drawing
+        };
+        if let Some(drawing) = legacy_drawing {
+            add(format!("xl/drawings/vmlDrawing{n}.vml"), drawing.into_bytes())?;
+            write!(sheet_rels, r#"<Relationship Id="rId2" Type="{REL}/vmlDrawing" Target="../drawings/vmlDrawing{n}.vml"/>"#).ok()?;
         }
         if let Some(cells) = &sh.single_xml_cells {
             work = work.checked_sub(cells.len())?;

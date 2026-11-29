@@ -589,6 +589,7 @@ impl Sheet<String> {
             ("arrays", self.arrays.json()),
             ("comments", self.comments.json()),
             ("threaded_comments", self.threaded_comments.json()),
+            ("legacy_buttons", self.legacy_buttons.json()),
             ("named_sheet_views", self.named_sheet_views.json()),
             ("single_xml_cells", self.single_xml_cells.json()),
             (
@@ -645,6 +646,7 @@ impl Sheet<String> {
             arrays: Codec::read(v.get("arrays").unwrap_or(&Json::Null))?,
             comments: Codec::read(v.get("comments").unwrap_or(&Json::Null))?,
             threaded_comments: Codec::read(v.get("threaded_comments").unwrap_or(&Json::Null))?,
+            legacy_buttons: Codec::read(v.get("legacy_buttons").unwrap_or(&Json::Null))?,
             named_sheet_views: Codec::read(v.get("named_sheet_views").unwrap_or(&Json::Null))?,
             single_xml_cells: Codec::read(v.get("single_xml_cells").unwrap_or(&Json::Null))?,
             hyperlinks: v
@@ -1493,6 +1495,11 @@ impl Spreadsheet {
             }
         }
         threaded_comments::validate(&book.sheets, &book.options, &mut work)?;
+        for sheet in &book.sheets {
+            if let Some(source) = &sheet.legacy_buttons {
+                legacy_buttons::validate_json(source, &mut work)?;
+            }
+        }
         if book.sheets.is_empty() {
             return Err("Workbook must have at least one sheet".into());
         }

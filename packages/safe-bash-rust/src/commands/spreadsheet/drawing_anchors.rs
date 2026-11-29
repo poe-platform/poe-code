@@ -53,7 +53,7 @@ fn emu(points: f64) -> Result<i128, String> {
     }
     Ok(value as i128)
 }
-pub(super) fn physical(
+pub(in crate::commands::spreadsheet) fn physical(
     axes: &BTreeMap<usize, Axis>,
     default: f64,
     (index, offset): (usize, i64),
@@ -71,7 +71,7 @@ pub(super) fn physical(
     }
     Ok(position)
 }
-pub(super) fn locate(
+pub(in crate::commands::spreadsheet) fn locate(
     axes: &BTreeMap<usize, Axis>,
     default: f64,
     position: i128,

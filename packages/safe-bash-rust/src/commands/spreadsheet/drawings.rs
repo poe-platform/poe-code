@@ -21,7 +21,7 @@ mod objects;
 mod types;
 pub use types::set_chart_kind;
 #[path = "drawing_anchors.rs"]
-mod anchors;
+pub(super) mod anchors;
 #[path = "drawing_geometry.rs"]
 mod geometry;
 pub use geometry::DrawingCoordinates;

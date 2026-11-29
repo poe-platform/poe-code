@@ -874,21 +874,23 @@ pub(super) fn retain(
             let bytes = entries
                 .get(target.trim_start_matches('/'))
                 .ok_or_else(unsupported_form)?;
-            imported.remaining = imported
-                .remaining
-                .checked_sub(bytes.len().checked_mul(16).ok_or(LIMIT)?)
-                .ok_or(LIMIT)?;
-            let drawing_nodes = load(entries, &target)?;
-            // Comment boxes are reconstructed from the comments part on export.
-            // Other VML shapes have no editable representation and would be lost.
-            for shape in elements(&drawing_nodes, "shape") {
-                if child(shape, "ClientData").and_then(|data| attr(data, "ObjectType"))
-                    != Some("Note")
+            let source = super::super::office_xml::decode(bytes)?;
+            let buttons = super::super::model::legacy_buttons::read(&source, &mut imported.remaining)
+                .map_err(|error| format!("{}: {error}", unsupported_form()))?;
+            if let Some(buttons) = buttons {
+                let (directory, name) = target.trim_start_matches('/').rsplit_once('/').unwrap_or(("", &target));
+                let rels_path = format!("{directory}/_rels/{name}.rels");
+                if entries.contains_key(&rels_path)
+                    && !elements(&load(entries, &rels_path)?, "Relationship").is_empty()
                 {
                     return Err(unsupported_form());
                 }
+                if sheet.legacy_buttons.replace(buttons).is_some() {
+                    return Err("Multiple legacy drawing parts".into());
+                }
             }
         }
+
         for link in elements(&nodes, "hyperlink") {
             let reference = attr(link, "ref").ok_or("Missing XLSX hyperlink reference")?;
             area(reference).ok_or("Invalid XLSX hyperlink range")?;

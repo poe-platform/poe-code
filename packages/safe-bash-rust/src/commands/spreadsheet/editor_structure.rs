@@ -849,6 +849,11 @@ impl Spreadsheet {
                 &mut work,
             )?;
         }
+        if let Some(source) = &self.sheets[sheet].legacy_buttons {
+            next.sheets[sheet].legacy_buttons = Some(model::legacy_buttons::edit_axis(
+                source, edit, &self.sheets[sheet], &next.sheets[sheet], &mut work,
+            )?);
+        }
         next.edit_pivots(edit)?;
         next.validate_pivots(&mut work)?;
         next.spills = formulas::cache(&mut next.sheets, &next.options, None, work, true)

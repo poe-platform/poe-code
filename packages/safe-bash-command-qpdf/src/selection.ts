@@ -1,10 +1,14 @@
 import { IntegerTable, PagedStorage } from "@poe-code/safe-fs/storage";
-import { PdfRetainedDocument, createRetainedPageCopy, type PdfRetainedPageCopy, retainedCosObjects, type PdfFileSource, type PdfIndexStorage, type PdfRetainedPageSelection } from "@poe-code/pdf-ast";
+import { PdfPasswordError, PdfRetainedDocument, createRetainedPageCopy, type PdfRetainedPageCopy, retainedCosObjects, type PdfFileSource, type PdfIndexStorage, type PdfRetainedPageSelection } from "@poe-code/pdf-ast";
 import { iterateQpdfPageRange } from "./page-range.js";
 import type { RetainedQpdfOptions } from "./retained.js";
 
 export class QpdfMissingInput extends Error {
   constructor(file: string) { super(`qpdf: cannot open ${file}\n`); }
+}
+
+export class QpdfPasswordError extends Error {
+  constructor(file: string) { super(`qpdf: ${file}: invalid password\n`); }
 }
 
 async function validate(document: PdfRetainedDocument, storage: PdfIndexStorage, signal: AbortSignal): Promise<number> {
@@ -32,7 +36,11 @@ export async function copyQpdfSelections(base: PdfRetainedDocument, source: PdfF
         const count = await validate(document, storage, signal);
         function* indices() { for (const page of iterateQpdfPageRange(spec.range, count, key)) yield page - 1; }
         yield { document, indices: indices() };
-      } catch (error) { failed = true; throw error; }
+      } catch (error) {
+        failed = true;
+        if (error instanceof PdfPasswordError) throw new QpdfPasswordError(key ?? spec.file);
+        throw error;
+      }
       finally {
         const closed = await Promise.allSettled([document?.close()]);
         const cleared = await Promise.allSettled([input.releaseCache()]);
@@ -71,7 +79,11 @@ async function* collatedSelections(inputs: ReadonlyMap<string, PdfFileSource | u
         const indices = iterateQpdfPageRange(spec.range, await validate(document, storage, signal), key);
         const next = options.collateCounts![states.length % options.collateCounts!.length] === 0 ? indices.return() : indices.next();
         states.push({ resources: new IntegerTable(backing), input, password, indices, next });
-      } catch (error) { failed = true; throw error; }
+      } catch (error) {
+        failed = true;
+        if (error instanceof PdfPasswordError) throw new QpdfPasswordError(key ?? spec.file);
+        throw error;
+      }
       finally {
         const closed = await Promise.allSettled([document?.close()]);
         const cleared = await Promise.allSettled([input.releaseCache()]);

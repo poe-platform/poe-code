@@ -1797,7 +1797,12 @@ function* executeQpdfCli(
         return { exitCode: 2, stdout: "", stderr: `qpdf: cannot open ${spec.file}\n` };
       }
       const srcPw = spec.password ?? password;
-      const srcDoc = (yield* PdfDocument.loadSteps(srcBytes, srcPw !== undefined ? { password: srcPw } : {}));
+      let srcDoc: PdfDocument;
+      try { srcDoc = (yield* PdfDocument.loadSteps(srcBytes, srcPw !== undefined ? { password: srcPw } : {})); }
+      catch (error) {
+        if (!(error instanceof PdfPasswordError)) throw error;
+        return { exitCode: 2, stdout: "", stderr: `qpdf: ${spec.file === "." ? inputFile : spec.file}: invalid password\n` };
+      }
       const pageNumbers = parseQpdfPageRange(spec.range, srcDoc.getPageCount(), spec.file === "." ? inputFile : spec.file);
       loadedSpecs.push({ doc: srcDoc, indices: pageNumbers.map((p) => p - 1) });
     }
@@ -1851,7 +1856,12 @@ function* executeQpdfCli(
       return { exitCode: 2, stdout: "", stderr: `qpdf: cannot open ${stamp.file}\n` };
     }
     const stampPw = stamp.password ?? password;
-    const stampDoc = (yield* PdfDocument.loadSteps(stampBytes, stampPw !== undefined ? { password: stampPw } : {}));
+    let stampDoc: PdfDocument;
+    try { stampDoc = (yield* PdfDocument.loadSteps(stampBytes, stampPw !== undefined ? { password: stampPw } : {})); }
+    catch (error) {
+      if (!(error instanceof PdfPasswordError)) throw error;
+      return { exitCode: 2, stdout: "", stderr: `qpdf: ${stamp.file}: invalid password\n` };
+    }
     const sourceLabel = `${stamp.mode} file ${stamp.file}`;
     const fromPages = parseQpdfPageRange(stamp.fromRange, stampDoc.getPageCount(), sourceLabel);
     const toPages = parseQpdfPageRange(stamp.toRange, workingDoc.getPageCount(), `${stamp.mode} "to" pages`);
@@ -2448,7 +2458,12 @@ function* executeQpdfCli(
     if (!srcBytes) {
       return { exitCode: 2, stdout: "", stderr: `qpdf: cannot open ${copySpec.file}\n` };
     }
-    const srcDoc = (yield* PdfDocument.loadSteps(srcBytes, copySpec.password ? { password: copySpec.password } : {}));
+    let srcDoc: PdfDocument;
+    try { srcDoc = (yield* PdfDocument.loadSteps(srcBytes, copySpec.password ? { password: copySpec.password } : {})); }
+    catch (error) {
+      if (!(error instanceof PdfPasswordError)) throw error;
+      return { exitCode: 2, stdout: "", stderr: `qpdf: ${copySpec.file}: invalid password\n` };
+    }
     const copyMetadata = (node: PdfCosNode, depth = 0): PdfCosNode => {
       if (depth > 100) throw new Error("Attachment metadata depth limit exceeded");
       if (node.kind === "ref") return copyMetadata(srcDoc.cos.resolve(node) ?? { kind: "null" }, depth + 1);

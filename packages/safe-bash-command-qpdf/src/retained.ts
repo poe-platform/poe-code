@@ -6,7 +6,7 @@ import { splitPageOutputs } from "./split.js";
 import { iterateQpdfPageRange } from "./page-range.js";
 import { linearizationParts } from "./linearization.js";
 import { attachmentChunks, QpdfMissingAttachment } from "./attachments.js";
-import { copyQpdfSelections, QpdfMissingInput } from "./selection.js";
+import { copyQpdfSelections, QpdfMissingInput, QpdfPasswordError } from "./selection.js";
 import { xrefDisplayParts } from "./xref-display.js";
 import { pageDisplayParts } from "./page-display.js";
 import { displayNodeParts, encodeDisplayParts } from "./display.js";
@@ -326,7 +326,12 @@ export async function executeRetainedQpdf(context: CommandContext, options: Reta
     async function* attachmentCopies() {
       for (const spec of options.copyAttachmentsSpecs) {
         const input = inputs.get(spec.file); if (!input) throw new QpdfMissingInput(spec.file);
-        const copied = await PdfRetainedDocument.open(input, storage, { ...(spec.password ? { password: spec.password } : {}), signal });
+        let copied: PdfRetainedDocument;
+        try { copied = await PdfRetainedDocument.open(input, storage, { ...(spec.password ? { password: spec.password } : {}), signal }); }
+        catch (error) {
+          if (error instanceof PdfPasswordError) throw new QpdfPasswordError(spec.file);
+          throw error;
+        }
         let failed = false;
         try { yield* copyRetainedAttachments(copied, storage, { prefix: spec.prefix, signal }); }
         catch (error) {
@@ -344,7 +349,12 @@ export async function executeRetainedQpdf(context: CommandContext, options: Reta
       for (const spec of options.stampSpecs) {
         const input = inputs.get(spec.file); if (!input) throw new QpdfMissingInput(spec.file);
         const password = spec.password ?? options.password;
-        const source = await PdfRetainedDocument.open(input, storage, { signal, recovery: "repair", ...(password === undefined ? {} : { password }) });
+        let source: PdfRetainedDocument;
+        try { source = await PdfRetainedDocument.open(input, storage, { signal, recovery: "repair", ...(password === undefined ? {} : { password }) }); }
+        catch (error) {
+          if (error instanceof PdfPasswordError) throw new QpdfPasswordError(spec.file);
+          throw error;
+        }
         let failed = false;
         try {
           let sourceCount = 0; for await (const ignored of source.pages()) { void ignored; sourceCount++; }
@@ -460,7 +470,7 @@ export async function executeRetainedQpdf(context: CommandContext, options: Reta
       throw new PdfError(error.code, `Unsupported PDF filter: ${error.message.slice("Unsupported streaming PDF filter: ".length)}`);
     }
     if (error instanceof PdfMissingAttachment) return await diagnostic(`qpdf: attachment ${error.key} not found\n`);
-    if (error instanceof PdfDuplicateAttachment) return await diagnostic(`qpdf: duplicate attachment key ${error.key}\n`); if (error instanceof QpdfMissingInput || error instanceof QpdfMissingAttachment) return await diagnostic(error.message); throw error; }
+    if (error instanceof PdfDuplicateAttachment) return await diagnostic(`qpdf: duplicate attachment key ${error.key}\n`); if (error instanceof QpdfMissingInput || error instanceof QpdfMissingAttachment || error instanceof QpdfPasswordError) return await diagnostic(error.message); throw error; }
   finally {
     const results = await Promise.allSettled([jsonDocument?.close(), jsonOutput?.close(), splitOutputs?.close(), editedGraph?.close(), document?.close(), selectionGraph?.close(), ...[...new Set([...inputs.values(), ...rebuilt, source, output])].map(input => input?.close())]);
     if (!failed) for (const result of results) if (result.status === "rejected") await Promise.reject(result.reason);

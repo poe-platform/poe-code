@@ -37,7 +37,7 @@ fn pivot_checklist_groups_typed_values_like_the_calculation_engine() {
         ]),
     };
     let items = book
-        .pivot_filter_values(0, [0, 0, 9, 1], &filter, LIMIT)
+        .pivot_filter_values(0, [0, 0, 9, 1], &filter, None, LIMIT)
         .unwrap();
     assert_eq!(items.len(), 7);
     assert!(
@@ -90,7 +90,7 @@ fn pivot_checklist_batches_keep_absent_values_and_resolve_case_insensitively() {
         ]),
     };
     let items = book
-        .pivot_filter_values(0, [0, 0, 9, 1], &filter, LIMIT)
+        .pivot_filter_values(0, [0, 0, 9, 1], &filter, None, LIMIT)
         .unwrap();
     assert!(
         items
@@ -105,7 +105,7 @@ fn pivot_checklist_batches_keep_absent_values_and_resolve_case_insensitively() {
             &[
                 (Value::Text("EAST".into()), false),
                 (Value::Bool(true), true),
-            ],
+            ], None,
             LIMIT,
         )
         .unwrap();
@@ -120,7 +120,7 @@ fn pivot_checklist_batches_keep_absent_values_and_resolve_case_insensitively() {
         selected: None,
     };
     assert!(
-        book.pivot_filter_selection(0, [0, 0, 9, 1], &all, &[], LIMIT)
+        book.pivot_filter_selection(0, [0, 0, 9, 1], &all, &[], None, LIMIT)
             .unwrap()
             .selected
             .is_none()
@@ -134,7 +134,7 @@ fn pivot_checklist_batches_keep_absent_values_and_resolve_case_insensitively() {
                 (Value::Text("eAsT".into()), false),
                 (Value::Bool(true), false),
                 (Value::Bool(true), true),
-            ],
+            ], None,
             LIMIT,
         )
         .unwrap();
@@ -166,7 +166,7 @@ fn pivot_checklist_reports_formatted_labels_without_merging_distinct_numbers() {
                 label: None,
                 field: 0,
                 selected: None,
-            },
+            }, None,
             LIMIT,
         )
         .unwrap();
@@ -195,7 +195,7 @@ fn pivot_checklist_rejects_invalid_ranges_and_exhausted_work_without_mutation() 
         (0, [0, 0, 1_048_576, 1]),
     ] {
         assert!(
-            book.pivot_filter_values(sheet, area, &filter, LIMIT)
+            book.pivot_filter_values(sheet, area, &filter, None, LIMIT)
                 .is_err()
         );
     }
@@ -209,13 +209,13 @@ fn pivot_checklist_rejects_invalid_ranges_and_exhausted_work_without_mutation() 
                 label: None,
                 field: 2,
                 selected: None
-            },
+            }, None,
             LIMIT
         )
         .is_err()
     );
     assert!(
-        book.pivot_filter_values(0, [0, 0, 9, 1], &filter, 1)
+        book.pivot_filter_values(0, [0, 0, 9, 1], &filter, None, 1)
             .is_err()
     );
     assert!(
@@ -223,7 +223,7 @@ fn pivot_checklist_rejects_invalid_ranges_and_exhausted_work_without_mutation() 
             0,
             [0, 0, 9, 1],
             &filter,
-            &[(Value::Number(f64::NAN), true)],
+            &[(Value::Number(f64::NAN), true)], None,
             LIMIT
         )
         .is_err()
@@ -246,7 +246,7 @@ fn xlsxwriter_pivot_filter_authoring_recalculates_and_round_trips() {
         .map(|(id, p)| (id.clone(), p.clone()))
         .unwrap();
     let items = book
-        .pivot_filter_values(pivot.source_sheet, pivot.source, &pivot.filters[0], LIMIT)
+        .pivot_filter_values(pivot.source_sheet, pivot.source, &pivot.filters[0], None, LIMIT)
         .unwrap();
     assert!(
         items
@@ -258,7 +258,7 @@ fn xlsxwriter_pivot_filter_authoring_recalculates_and_round_trips() {
             pivot.source_sheet,
             pivot.source,
             &pivot.filters[0],
-            &[(Value::Text("August".into()), false)],
+            &[(Value::Text("August".into()), false)], None,
             LIMIT,
         )
         .unwrap();
@@ -275,7 +275,7 @@ fn xlsxwriter_pivot_filter_authoring_recalculates_and_round_trips() {
     );
     let pivot = restored.options.pivots.values().next().unwrap();
     let items = restored
-        .pivot_filter_values(pivot.source_sheet, pivot.source, &pivot.filters[0], LIMIT)
+        .pivot_filter_values(pivot.source_sheet, pivot.source, &pivot.filters[0], None, LIMIT)
         .unwrap();
     assert!(
         items

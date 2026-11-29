@@ -8,6 +8,7 @@ use crate::commands::spreadsheet::pivot::{
     Key, PivotSource, PivotSubtotal, PivotTable, SUBTOTALS, aggregate, number_key, selected_key,
 };
 use std::collections::{BTreeMap, BTreeSet};
+use crate::commands::spreadsheet::pivot_grouping::ResolvedGroup;
 
 fn key(value: &Value, work: &mut usize) -> Option<Key> {
     *work = work.checked_sub(64)?;
@@ -372,8 +373,21 @@ impl Calculation<'_> {
         })
     }
 
+    fn pivot_field(&mut self, groups:&BTreeMap<usize,ResolvedGroup>, source:(usize,usize), row:usize, field:usize, depth:usize) -> Option<(Key,Value)> {
+        let group=groups.get(&field);
+        let value=self.cell((source.0,row,source.1+group.map_or(field,|g|g.group.base)),depth+1)?;
+        if let Some(group)=group {
+            self.charge_value(&value)?;
+            let typed=super::spill::cell_value(value.clone())?;
+            let (key,label)=group.value(&typed,&mut self.work)?;
+            return Some((key,if let super::super::model::Value::Text(text)=label {Value::Text(text)}else{value}));
+        }
+        Some((key(&value,&mut self.work)?,value))
+    }
+
     fn pivot_group(
         &mut self,
+        groupings: &BTreeMap<usize,ResolvedGroup>,
         source: (usize, usize),
         row: usize,
         fields: &[usize],
@@ -384,8 +398,8 @@ impl Calculation<'_> {
         let mut labels = Vec::with_capacity(fields.len());
         let mut keys = Vec::with_capacity(fields.len());
         for &field in fields {
-            let value = self.cell((source.0, row, source.1 + field), depth + 1)?;
-            keys.push(key(&value, &mut self.work)?);
+            let (key,value)=self.pivot_field(groupings,source,row,field,depth)?;
+            keys.push(key);
             labels.push(match value {
                 Value::Blank | Value::Empty => Value::Text("(blank)".into()),
                 value => value,
@@ -435,7 +449,8 @@ impl Calculation<'_> {
             .copied()
             .chain(pivot.values.iter().map(|v| v.field))
             .chain(pivot.filters.iter().map(|v| v.field))
-            .any(|field| field > right - left)
+            .any(|field| !pivot.groupings.iter().any(|g|g.field==field) && field > right-left)
+            || pivot.groupings.iter().any(|g|g.base>right-left)
         {
             return Some(Value::Error("#REF!"));
         }
@@ -446,7 +461,7 @@ impl Calculation<'_> {
         self.work = self
             .work
             .checked_sub((right - left + 1).checked_mul(128)?)?;
-        let mut headers = Vec::new();
+        let mut headers = BTreeMap::new();
         let mut names = BTreeSet::new();
         for column in left..=right {
             let value = self.cell((source_sheet, top, column), depth + 1)?;
@@ -457,10 +472,28 @@ impl Calculation<'_> {
             if name.is_empty() || !names.insert(super::super::case_fold::sheet_key(&name)) {
                 return Some(Value::Error("#VALUE!"));
             }
-            headers.push(name);
+            headers.insert(column-left,name);
+        }
+        let mut groupings=BTreeMap::new();
+        for group in &pivot.groupings {
+            let mut bounds:Option<(f64,f64,bool)>=None;
+            if group.auto_start || group.auto_end {
+                for row in top+1..=bottom {
+                    self.work=self.work.checked_sub(64)?;
+                    if let Value::Number(n)=self.cell((source_sheet,row,left+group.base),depth+1)? {
+                        if group.eligible(n,self.book.date1904) { bounds=Some(bounds.map_or((n,n,n.fract()==0.),|(min,max,integer)|(min.min(n),max.max(n),integer&&n.fract()==0.))); }
+                    }
+                }
+            }
+            if let Some(name)=&group.name {
+                self.work=self.work.checked_sub(name.len()+128)?;
+                if !names.insert(super::super::case_fold::sheet_key(name)) {return Some(Value::Error("#VALUE!"));}
+                headers.insert(group.field,name.clone());
+            }
+            groupings.insert(group.field,group.resolve(bounds,self.book.date1904,&mut self.work)?);
         }
         for (field, name) in &pivot.captions.fields {
-            if let Some(header) = headers.get_mut(*field) {
+            if let Some(header) = headers.get_mut(field) {
                 self.work = self.work.checked_sub(name.len().saturating_add(64))?;
                 *header = name.clone();
             }
@@ -471,7 +504,7 @@ impl Calculation<'_> {
                 self.work = self.work.checked_sub(selected.len().checked_mul(128)?)?;
                 let keys = selected
                     .iter()
-                    .map(|value| selected_key(value, &mut self.work))
+                    .map(|value| match groupings.get(&filter.field) {Some(g)=>g.selected_key(value,&mut self.work),None=>selected_key(value,&mut self.work)})
                     .collect::<Option<BTreeSet<_>>>()?;
                 filters.push((filter.field, keys));
             }
@@ -492,8 +525,8 @@ impl Calculation<'_> {
             self.tick(depth)?;
             let mut included = true;
             for (field, selected) in &filters {
-                let value = self.cell((source_sheet, row, left + field), depth + 1)?;
-                if !selected.contains(&key(&value, &mut self.work)?) {
+                let (key,_)=self.pivot_field(&groupings,(source_sheet,left),row,*field,depth)?;
+                if !selected.contains(&key) {
                     included = false;
                     break;
                 }
@@ -503,7 +536,7 @@ impl Calculation<'_> {
                     if let Some(date) = &filter.date {
                         self.work = self.work.checked_sub(128)?;
                         let value =
-                            self.cell((source_sheet, row, left + filter.field), depth + 1)?;
+                            self.cell((source_sheet,row,left+groupings.get(&filter.field).map_or(filter.field,|g|g.group.base)),depth+1)?;
                         if !matches!(value, Value::Number(n) if date.matches(n, self.book.date1904, self.now_ms))
                         {
                             included = false;
@@ -512,7 +545,7 @@ impl Calculation<'_> {
                     }
                     if let Some(label) = &filter.label {
                         let value =
-                            self.cell((source_sheet, row, left + filter.field), depth + 1)?;
+                            self.pivot_field(&groupings,(source_sheet,left),row,filter.field,depth)?.1;
                         if !label.matches(&super::strings::string(&value), &mut self.work)? {
                             included = false;
                             break;
@@ -538,9 +571,9 @@ impl Calculation<'_> {
             let mut items = BTreeMap::<Key, Vec<usize>>::new();
             for &row in &source_rows {
                 self.work = self.work.checked_sub(128)?;
-                let value = self.cell((source_sheet, row, left + filter.field), depth + 1)?;
+                let (key,_) = self.pivot_field(&groupings,(source_sheet,left),row,filter.field,depth)?;
                 items
-                    .entry(key(&value, &mut self.work)?)
+                    .entry(key)
                     .or_default()
                     .push(row);
             }
@@ -549,7 +582,7 @@ impl Calculation<'_> {
             for records in items.into_values() {
                 let value = self.pivot_aggregate(
                     &records,
-                    (source_sheet, left + measure.field),
+                    (source_sheet, left + groupings.get(&measure.field).map_or(measure.field,|g|g.group.base)),
                     aggregate(&measure.aggregate)?,
                     pos,
                     depth,
@@ -633,7 +666,7 @@ impl Calculation<'_> {
             let items = field
                 .items
                 .iter()
-                .map(|v| selected_key(v, &mut self.work))
+                .map(|v|match groupings.get(&field.field) {Some(g)=>g.selected_key(v,&mut self.work),None=>selected_key(v,&mut self.work)})
                 .collect::<Option<BTreeSet<_>>>()?;
             collapsed.insert(field.field, items);
         }
@@ -656,6 +689,7 @@ impl Calculation<'_> {
                         || length > 0 && collapsed.contains_key(&fields[length - 1])
                     {
                         ids.push(Some(self.pivot_group(
+                            &groupings,
                             (source_sheet, left),
                             row,
                             &fields[..length],
@@ -700,7 +734,7 @@ impl Calculation<'_> {
         let grouped_headers = pivot
             .layout
             .as_ref()
-            .is_some_and(|layout| (0..headers.len()).any(|field| layout.field(field).compact));
+            .is_some_and(|layout| headers.keys().any(|&field| layout.field(field).compact));
         let caption_columns = if pivot.layout.is_some() && !grouped_headers {
             pivot.columns.len() + usize::from(column_position.is_some())
         } else {
@@ -745,9 +779,9 @@ impl Calculation<'_> {
             .unwrap_or("Grand Total");
         let mut result = vec![vec![empty.clone(); width]; height];
         for (column, &field) in pivot.rows.iter().enumerate() {
-            self.work = self.work.checked_sub(headers[field].len())?;
+            self.work = self.work.checked_sub(headers[&field].len())?;
             let column = column + usize::from(row_position.is_some_and(|p| p <= column));
-            result[header_rows - 1][slots[column].0] = Value::Text(headers[field].clone());
+            result[header_rows - 1][slots[column].0] = Value::Text(headers[&field].clone());
         }
         if let Some(position) = row_position {
             self.work = self.work.checked_sub(data_caption.len())?;
@@ -781,7 +815,7 @@ impl Calculation<'_> {
                 } else if column_position == Some(index) {
                     data_caption
                 } else {
-                    &headers[pivot.columns
+                    &headers[&pivot.columns
                         [index - usize::from(column_position.is_some_and(|p| p < index))]]
                 };
                 self.work = self.work.checked_sub(name.len())?;
@@ -878,6 +912,7 @@ impl Calculation<'_> {
             empty: empty.clone(),
             pivot,
             collapsed: &collapsed,
+            groupings: &groupings,
             original: BTreeMap::new(),
             relative: BTreeMap::new(),
         };

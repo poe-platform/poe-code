@@ -58,23 +58,29 @@ pub(super) fn write(
             })
             .unwrap_or(&Value::Empty)
     };
-    let field_count = right.checked_sub(left)?.checked_add(1)?;
+    let source_count = right.checked_sub(left)?.checked_add(1)?;
+    let mut field_ids:Vec<_>=(0..source_count).collect();
+    field_ids.extend(pivot.groupings.iter().filter(|g|g.name.is_some()).map(|g|g.field));
+    field_ids[source_count..].sort_unstable();
+    let field_count=field_ids.len();
+    let field_indexes:BTreeMap<_,_>=field_ids.iter().enumerate().map(|(index,&field)|(field,index)).collect();
     *work = work.checked_sub(field_count.checked_mul(512)?)?;
     let mut cache_fields = String::new();
     let mut pivot_fields = String::new();
     let mut pages = String::new();
     let mut page_count = 0;
     let mut base_indexes = BTreeMap::new();
-    for field in 0..field_count {
-        let Value::Text(name) = value(top, left + field) else {
-            return None;
+    for field in field_ids {
+        let grouping=pivot.groupings.iter().find(|g|g.field==field);
+        let name=if let Some(name)=grouping.and_then(|g|g.name.as_ref()) {name} else {
+            let Value::Text(name)=value(top,left+field) else {return None};name
         };
         *work = work.checked_sub(name.len().checked_mul(8)?)?;
         let filter = pivot.filters.iter().find(|filter| filter.field == field);
         // Shared items are needed for filter selections, including selected
         // values absent from today's source data. Unfiltered caches need none.
         let mut shared = BTreeMap::<String, (usize, bool)>::new();
-        if let Some(selected) = filter.and_then(|f| f.selected.as_ref()) {
+        if let Some(selected) = filter.and_then(|f| f.selected.as_ref()).filter(|_|grouping.is_none()) {
             let mut selected_items = std::collections::BTreeSet::new();
             let mut selected_text = std::collections::BTreeSet::new();
             for v in selected {
@@ -125,7 +131,7 @@ pub(super) fn write(
             None => std::collections::BTreeSet::new(),
         };
         let mut collapsed_indexes = std::collections::BTreeSet::new();
-        if !base_items.is_empty() || collapsed.is_some_and(|c| !c.items.is_empty()) {
+        if grouping.is_none() && (!base_items.is_empty() || collapsed.is_some_and(|c| !c.items.is_empty())) {
             let selected = filter.and_then(|f| f.selected.as_ref());
             let selected = match selected {
                 Some(values) => Some(
@@ -161,7 +167,7 @@ pub(super) fn write(
                     collapsed_indexes.insert(index);
                 }
             }
-            for (measure, value) in base_items {
+            for &(measure, value) in &base_items {
                 let key = super::super::pivot::selected_key(value, work)?;
                 let visible = selected.as_ref().is_none_or(|s| s.contains(&key));
                 let index = if let Some(index) = keys.get(&key) {
@@ -182,6 +188,46 @@ pub(super) fn write(
             .into_iter()
             .map(|(xml, (index, selected))| (index, xml, selected))
             .collect();
+        let mut grouping_xml=String::new();
+        if let Some(group)=grouping {
+            let mut bounds:Option<(f64,f64,bool)>=None;
+            let mut raw=std::collections::BTreeSet::new();
+            for row in top+1..=bottom {
+                *work=work.checked_sub(64)?;
+                let v=value(row,left+group.base);
+                if let Value::Number(n)=v {if group.eligible(*n,book.date1904) { bounds=Some(bounds.map_or((*n,*n,n.fract()==0.),|(min,max,integer)|(min.min(*n),max.max(*n),integer&&n.fract()==0.))); }}
+                if group.name.is_none() {raw.insert(item(v,work)?);}
+            }
+            let resolved=group.resolve(bounds,book.date1904,work)?;
+            let selected=match filter.and_then(|f|f.selected.as_ref()) {Some(values)=>Some(values.iter().map(|v|super::super::pivot::selected_key(v,work)).collect::<Option<std::collections::BTreeSet<_>>>()?),None=>None};
+            ordered.clear();collapsed_indexes.clear();
+            for (index,label) in resolved.labels.iter().enumerate() {
+                let value=Value::Text(label.clone());
+                let key=super::super::pivot::selected_key(&value,work)?;
+                if collapsed_keys.contains(&key) {collapsed_indexes.insert(index);}
+                for &(measure,base) in &base_items {
+                    if super::super::pivot::selected_key(base,work)?==key {base_indexes.insert(measure,index);}
+                }
+                ordered.push((index,item(&value,work)?,selected.as_ref().is_none_or(|s|s.contains(&key))));
+            }
+            let group=&resolved.group;
+            if group.name.is_none() {
+                write!(grouping_xml,r#"<sharedItems count="{}" containsMixedTypes="1" containsNonDate="1" containsNumber="1">{}</sharedItems>"#,raw.len(),raw.into_iter().collect::<String>()).ok()?;
+            }
+            write!(grouping_xml,r#"<fieldGroup base="{}""#,field_indexes.get(&group.base)?).ok()?;
+            if let Some(parent)=group.parent {write!(grouping_xml,r#" par="{}""#,field_indexes.get(&parent)?).ok()?;}
+            write!(grouping_xml,r#"><rangePr groupBy="{}" autoStart="{}" autoEnd="{}" groupInterval="{}""#,group.group_by,u8::from(group.auto_start),u8::from(group.auto_end),super::attribute_number(group.interval)).ok()?;
+            for (name,n) in [("start",group.start),("end",group.end)] {
+                if group.group_by=="range" {write!(grouping_xml,r#" {name}Num="{}""#,super::attribute_number(n)).ok()?;}
+                else {
+                    let date=super::super::pivot_grouping::iso_date(n,book.date1904);
+                    write!(grouping_xml,r#" {name}Date="{date}""#).ok()?;
+                }
+            }
+            write!(grouping_xml,r#"/><groupItems count="{}">"#,ordered.len()).ok()?;
+            for (_,xml,_) in &ordered {grouping_xml.push_str(xml);}
+            grouping_xml.push_str("</groupItems></fieldGroup>");
+        }
         ordered.sort_by_key(|(index, _, _)| *index);
         let mut shared_xml = String::new();
         let mut items = String::new();
@@ -199,7 +245,11 @@ pub(super) fn write(
             )
             .ok()?;
         }
+        if grouping.is_some() {
+            write!(cache_fields,r#"<cacheField name="{}" numFmtId="0" databaseField="{}">{grouping_xml}</cacheField>"#,escaped(name),u8::from(grouping.is_none_or(|g|g.name.is_none()))).ok()?;
+        } else {
         write!(cache_fields, r#"<cacheField name="{}" numFmtId="0"><sharedItems count="{}" containsMixedTypes="1" containsNonDate="1" containsString="1" containsBlank="1" containsNumber="1">{shared_xml}</sharedItems></cacheField>"#, escaped(name), ordered.len()).ok()?;
+        }
         let axis = if pivot.rows.contains(&field) {
             "axisRow"
         } else if pivot.columns.contains(&field) {
@@ -277,7 +327,7 @@ pub(super) fn write(
     }
     for filter in &pivot.filters {
         if !pivot.rows.contains(&filter.field) && !pivot.columns.contains(&filter.field) {
-            write!(pages, r#"<pageField fld="{}" hier="-1"/>"#, filter.field).ok()?;
+            write!(pages, r#"<pageField fld="{}" hier="-1"/>"#, field_indexes.get(&filter.field)?).ok()?;
             page_count += 1;
         }
     }
@@ -329,7 +379,7 @@ pub(super) fn write(
                     axes.push_str(r#"<field x="-2"/>"#);
                 }
                 if let Some(field) = fields.get(i) {
-                    write!(axes, r#"<field x="{field}"/>"#).ok()?;
+                    write!(axes, r#"<field x="{}"/>"#,field_indexes.get(field)?).ok()?;
                 }
             }
             write!(axes, "</{tag}>").ok()?;
@@ -364,7 +414,7 @@ pub(super) fn write(
             values,
             r#"<dataField name="{}" fld="{}" subtotal="{}""#,
             escaped(&value.name),
-            value.field,
+            field_indexes.get(&value.field)?,
             escaped(&value.aggregate)
         )
         .ok()?;
@@ -388,7 +438,7 @@ pub(super) fn write(
             }
             if show.needs_field() {
                 match show.base_field {
-                    Some(field) => write!(values, r#" baseField="{field}""#).ok()?,
+                    Some(field) => write!(values, r#" baseField="{}""#,field_indexes.get(&field)?).ok()?,
                     None => write!(values, r#" baseField="-1""#).ok()?,
                 }
             }
@@ -496,6 +546,7 @@ pub(super) fn write(
             .filter_map(|f| f.label.as_ref().map(|label| (f.field, label)))
             .enumerate()
         {
+            let field=field_indexes.get(&field)?;
             label.validate(work).ok()?;
             *work = work.checked_sub(
                 label
@@ -548,6 +599,7 @@ pub(super) fn write(
             .filter_map(|f| f.date.as_ref().map(|date| (f.field, date)))
             .enumerate()
         {
+            let field=field_indexes.get(&field)?;
             date.validate(work).ok()?;
             *work = work.checked_sub(2048)?;
             let id = label_count + index;
@@ -601,7 +653,7 @@ pub(super) fn write(
             value.validate(work).ok()?;
             *work = work.checked_sub(2048)?;
             let measure = value.measure?;
-            let field = filter.field;
+            let field = field_indexes.get(&filter.field)?;
             let id = label_count + date_count + index;
             if let Some((kind, top)) = value.top() {
                 write!(conditions,r#"<filter fld="{field}" type="{kind}" id="{id}" evalOrder="{id}" iMeasureFld="{measure}"><autoFilter ref="A1"><filterColumn colId="0"><top10 top="{}" percent="{}" val="{}"/></filterColumn></autoFilter></filter>"#,

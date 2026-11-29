@@ -30,6 +30,7 @@ fn setup(date1904: bool) -> (Spreadsheet, PivotTable) {
     )
     .unwrap();
     let pivot = PivotTable {
+        groupings: Vec::new(),
         captions: PivotCaptions::default(),
         collapsed: Vec::new(),
         name: "Dates".into(),
@@ -217,7 +218,7 @@ fn exact_date_operands_survive_reopen_and_manual_selection_updates() {
                 0,
                 [0, 0, 8, 1],
                 filter,
-                &[(Value::Number(45352.), false)],
+                &[(Value::Number(45352.), false)], None,
                 LIMIT,
             )
             .unwrap();

@@ -388,6 +388,7 @@ pub struct PivotCollapsed {
 
 #[derive(Clone)]
 pub struct PivotTable {
+    pub groupings: Vec<super::PivotRangeGroup>,
     pub captions: PivotCaptions,
     pub name: String,
     pub sheet: usize,
@@ -411,6 +412,20 @@ pub struct PivotTable {
 }
 
 impl PivotTable {
+    pub(super) fn remap_fields(&mut self, mut map: impl FnMut(usize)->usize) {
+        for field in self.rows.iter_mut().chain(&mut self.columns) { *field=map(*field); }
+        for value in &mut self.values {
+            value.field=map(value.field);
+            if let Some(c)=&mut value.calculation { c.base_field=c.base_field.map(&mut map); }
+        }
+        for filter in &mut self.filters {filter.field=map(filter.field);}
+        for subtotal in &mut self.subtotals {subtotal.field=map(subtotal.field);}
+        for collapsed in &mut self.collapsed {collapsed.field=map(collapsed.field);}
+        for (field,_) in self.captions.fields.iter_mut().chain(&mut self.captions.subtotals) {*field=map(*field);}
+        if let Some(layout)=&mut self.layout {for f in &mut layout.fields {f.field=map(f.field);}}
+        for group in &mut self.groupings {group.field=map(group.field);group.base=map(group.base);group.parent=group.parent.map(&mut map);}
+    }
+
     /// Legacy definitions place multiple values after the column fields.
     pub fn data_axis(&self) -> Option<PivotDataAxis> {
         if self.values.is_empty() {
@@ -540,12 +555,33 @@ impl Spreadsheet {
             }) {
                 return Err("Invalid pivot values position".into());
             }
+            let mut grouped = BTreeSet::new();
+            for group in &pivot.groupings {
+                group.validate(self.options.date1904, work)?;
+                if group.base >= 16_384 || pivot.source_binding.is_none() && group.base > right-left
+                    || group.field >= 32_768 || !grouped.insert(group.field)
+                    || if group.field < 16_384 { group.field != group.base || group.name.is_some() }
+                       else { group.name.is_none() }
+                { return Err("Invalid or duplicate pivot grouping field".into()); }
+            }
+            for group in &pivot.groupings {
+                let mut seen=BTreeSet::new();
+                let mut parent=group.parent;
+                seen.insert(group.field);
+                while let Some(field)=parent {
+                    *work=work.checked_sub(64).ok_or("Pivot grouping exceeds limit")?;
+                    let ancestor=pivot.groupings.iter().find(|g|g.field==field).ok_or("Missing parent pivot group")?;
+                    if !seen.insert(field) || ancestor.base != group.base { return Err("Invalid pivot grouping parent".into()); }
+                    parent=ancestor.parent;
+                }
+            }
+            let invalid_field=|field:usize| if field>=16_384 { !grouped.contains(&field) }
+                else { pivot.source_binding.is_none() && field>right-left };
             for captions in [&pivot.captions.fields, &pivot.captions.subtotals] {
                 let mut caption_fields = BTreeSet::new();
                 for (field, _) in captions {
                     *work = work.checked_sub(64).ok_or("Pivot captions exceed limit")?;
-                    if *field >= 16_384
-                        || pivot.source_binding.is_none() && *field > right - left
+                    if invalid_field(*field)
                         || !caption_fields.insert(*field)
                     {
                         return Err("Invalid or duplicate pivot caption field".into());
@@ -579,8 +615,7 @@ impl Spreadsheet {
                 let mut seen = BTreeSet::new();
                 for field in &layout.fields {
                     *work = work.checked_sub(128).ok_or("Pivot layout exceeds limit")?;
-                    if field.field >= 16_384
-                        || pivot.source_binding.is_none() && field.field > right - left
+                    if invalid_field(field.field)
                         || !seen.insert(field.field)
                     {
                         return Err("Invalid or duplicate pivot layout field".into());
@@ -590,8 +625,7 @@ impl Spreadsheet {
             let mut fields = BTreeSet::new();
             for &field in pivot.rows.iter().chain(&pivot.columns) {
                 *work = work.checked_sub(64).ok_or("Pivot fields exceed limit")?;
-                if field >= 16_384
-                    || pivot.source_binding.is_none() && field > right - left
+                if invalid_field(field)
                     || !fields.insert(field)
                 {
                     return Err("Invalid or duplicate pivot field".into());
@@ -630,8 +664,7 @@ impl Spreadsheet {
                 *work = work
                     .checked_sub(64)
                     .ok_or("Pivot collapsed items exceed limit")?;
-                if collapsed.field >= 16_384
-                    || pivot.source_binding.is_none() && collapsed.field > right - left
+                if invalid_field(collapsed.field)
                     || !fields.insert(collapsed.field)
                 {
                     return Err("Invalid or duplicate collapsed pivot field".into());
@@ -656,8 +689,7 @@ impl Spreadsheet {
                         return Err("Invalid pivot filter measure".into());
                     }
                 }
-                if filter.field >= 16_384
-                    || pivot.source_binding.is_none() && filter.field > right - left
+                if invalid_field(filter.field)
                     || !fields.insert(filter.field)
                 {
                     return Err("Invalid or duplicate pivot filter".into());
@@ -670,7 +702,7 @@ impl Spreadsheet {
                         .ok_or("Pivot calculation exceeds limit")?;
                     if !calculation.valid()
                         || calculation.base_field.is_some_and(|f| {
-                            f >= 16_384 || pivot.source_binding.is_none() && f > right - left
+                            invalid_field(f)
                         })
                         || calculation.needs_item()
                             && calculation.base_field.is_some()
@@ -686,8 +718,7 @@ impl Spreadsheet {
                 *work = work
                     .checked_sub(value.name.len() + value.aggregate.len() + 64)
                     .ok_or("Pivot values exceed limit")?;
-                if value.field >= 16_384
-                    || pivot.source_binding.is_none() && value.field > right - left
+                if invalid_field(value.field)
                     || value.name.is_empty()
                     || aggregate(&value.aggregate).is_none()
                 {
@@ -728,8 +759,8 @@ impl Spreadsheet {
             .get(id)
             .ok_or("Unknown pivot table")?
             .clone();
-        if field >= 16_384
-            || pivot.source_binding.is_none() && field > pivot.source[3] - pivot.source[1]
+        if !pivot.groupings.iter().any(|g|g.field==field)
+            && (field >= 16_384 || pivot.source_binding.is_none() && field > pivot.source[3] - pivot.source[1])
         {
             return Err("Invalid pivot group field".into());
         }
@@ -863,7 +894,14 @@ impl Spreadsheet {
                 pivot.source[axis] = first;
                 pivot.source[axis + 2] = last;
                 if edit.columns {
-                    let field = |f| edit.point(before[1] + f).and_then(|c| c.checked_sub(first));
+                    let deleted: BTreeSet<_> = pivot.groupings.iter().filter(|g|edit.point(before[1]+g.base).is_none()).map(|g|g.field).collect();
+                    let field = |f| if f>=16_384 { (!deleted.contains(&f)).then_some(f) }
+                        else { edit.point(before[1] + f).and_then(|c| c.checked_sub(first)) };
+                    pivot.groupings.retain_mut(|g| {
+                        let Some(base)=field(g.base) else {return false};
+                        let Some(target)=field(g.field) else {return false};
+                        g.base=base;g.field=target;g.parent=g.parent.and_then(field);true
+                    });
                     if let Some(axis) = &mut pivot.data_axis {
                         let fields = if axis.rows {
                             &pivot.rows
@@ -1047,9 +1085,10 @@ impl Spreadsheet {
         sheet: usize,
         source: [usize; 4],
         filter: &PivotFilter,
+        grouping: Option<&super::PivotRangeGroup>,
         limit: usize,
     ) -> Result<Vec<(Value<String>, String, usize, bool)>, String> {
-        filter_source(self, sheet, source, filter.field)?;
+        filter_source(self, sheet, source, grouping.map_or(filter.field,|g|g.base))?;
         let mut work = limit;
         if let Some(date) = &filter.date {
             date.validate(&mut work)?;
@@ -1060,6 +1099,19 @@ impl Spreadsheet {
         if let Some(value) = &filter.value {
             value.validate(&mut work)?;
         }
+        let grouping=if let Some(group)=grouping {
+            if group.field!=filter.field {return Err("Pivot grouping field does not match filter".into());}
+            group.validate(self.options.date1904,&mut work)?;
+            let mut bounds:Option<(f64,f64,bool)>=None;
+            for row in source[0]+1..=source[2] {
+                work=work.checked_sub(64).ok_or("Pivot filter exceeds limit")?;
+                if let Some(Value::Number(n))=self.cell(sheet,row,source[1]+group.base).and_then(|c|c.value.clone())
+                    && group.eligible(n,self.options.date1904) {
+                    bounds=Some(bounds.map_or((n,n,n.fract()==0.),|(min,max,integer)|(min.min(n),max.max(n),integer&&n.fract()==0.)));
+                }
+            }
+            Some(group.resolve(bounds,self.options.date1904,&mut work).ok_or("Pivot grouping exceeds limit")?)
+        } else {None};
         let mut selected = BTreeMap::new();
         for value in filter.selected.iter().flatten() {
             work = work.checked_sub(128).ok_or("Pivot filter exceeds limit")?;
@@ -1068,7 +1120,7 @@ impl Spreadsheet {
             selected.insert(key, value);
         }
         let mut values = BTreeMap::new();
-        let column = source[1] + filter.field;
+        let column = source[1] + grouping.as_ref().map_or(filter.field,|g|g.group.base);
         for row in source[0] + 1..=source[2] {
             work = work.checked_sub(128).ok_or("Pivot filter exceeds limit")?;
             let cell = self.cell(sheet, row, column);
@@ -1076,15 +1128,18 @@ impl Spreadsheet {
                 .as_ref()
                 .and_then(|c| c.value.as_ref())
                 .unwrap_or(&Value::Empty);
-            let key =
-                selected_key(value, &mut work).ok_or("Invalid pivot value or limit exceeded")?;
-            let included = filter.selected.is_none() || selected.contains_key(&key);
+            let grouped=match &grouping {Some(g)=>Some(g.value(value,&mut work).ok_or("Pivot grouping exceeds limit")?),None=>None};
+            let value=grouped.as_ref().map_or(value,|(_,v)|v);
+            let selected_key=selected_key(value,&mut work).ok_or("Invalid pivot value or limit exceeded")?;
+            let key=grouped.as_ref().map_or_else(||selected_key.clone(),|(k,_)|k.clone());
+            let included = filter.selected.is_none() || selected.contains_key(&selected_key);
             if let Some((_, _, count, _)) = values.get_mut(&key) {
                 *count += 1;
             } else {
                 let label = if matches!(value, Value::Empty) {
                     "(blank)".into()
-                } else {
+                } else if grouping.is_some() && let Value::Text(s)=value {s.clone()}
+                else {
                     super::csv::cell_text(
                         cell.as_deref().ok_or("Missing pivot value")?,
                         None,
@@ -1102,6 +1157,7 @@ impl Spreadsheet {
             }
         }
         for (key, value) in selected {
+            let key=match &grouping {Some(g)=>g.selected_key(value,&mut work).ok_or("Pivot grouping exceeds limit")?,None=>key};
             if let std::collections::btree_map::Entry::Vacant(entry) = values.entry(key) {
                 let label = match value {
                     Value::Empty => "(blank)".into(),
@@ -1127,10 +1183,15 @@ impl Spreadsheet {
         source: [usize; 4],
         filter: &PivotFilter,
         changes: &[(Value<String>, bool)],
+        grouping: Option<&super::PivotRangeGroup>,
         limit: usize,
     ) -> Result<PivotFilter, String> {
-        filter_source(self, sheet, source, filter.field)?;
+        filter_source(self, sheet, source, grouping.map_or(filter.field,|g|g.base))?;
         let mut work = limit / 2;
+        if let Some(group)=grouping {
+            group.validate(self.options.date1904,&mut work)?;
+            if group.field!=filter.field {return Err("Pivot grouping field does not match filter".into());}
+        }
         if let Some(date) = &filter.date {
             date.validate(&mut work)?;
         }
@@ -1163,7 +1224,7 @@ impl Spreadsheet {
                 );
             }
         } else {
-            for (value, _, _, _) in self.pivot_filter_values(sheet, source, filter, limit / 2)? {
+            for (value, _, _, _) in self.pivot_filter_values(sheet, source, filter, grouping, limit / 2)? {
                 work = work.checked_sub(128).ok_or("Pivot filter exceeds limit")?;
                 selected.insert(
                     selected_key(&value, &mut work).ok_or("Pivot filter exceeds limit")?,

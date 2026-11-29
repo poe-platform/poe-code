@@ -64,6 +64,7 @@ fn setup() -> (Spreadsheet, PivotTable) {
         .collect();
     book.edit(&edits, LIMIT).unwrap();
     let pivot = PivotTable {
+        groupings: Vec::new(),
         name: "Sales".into(),
         sheet: 1,
         row: 0,

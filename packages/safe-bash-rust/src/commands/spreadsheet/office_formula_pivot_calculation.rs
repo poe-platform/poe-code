@@ -22,6 +22,7 @@ pub(super) struct Values<'a> {
     pub empty: Value,
     pub pivot: &'a PivotTable,
     pub collapsed: &'a BTreeMap<usize, BTreeSet<Key>>,
+    pub groupings: &'a BTreeMap<usize,super::ResolvedGroup>,
     pub original: BTreeMap<CacheKey, Value>,
     pub relative: BTreeMap<CacheKey, Value>,
 }
@@ -70,7 +71,7 @@ impl Values<'_> {
             rows,
             (
                 self.source.0,
-                self.source.1 + self.pivot.values[measure].field,
+                self.source.1 + self.groupings.get(&self.pivot.values[measure].field).map_or(self.pivot.values[measure].field,|g|g.group.base),
             ),
             name,
             self.pos,
@@ -258,7 +259,7 @@ impl Values<'_> {
         }
         if matches!(kind, "difference" | "percent" | "percentDiff") {
             let named = if let Some(PivotItem::Value(value)) = &show.base_item {
-                let key = selected_key(value, &mut calc.work)?;
+                let key = match self.groupings.get(&fields[axis][base]) {Some(g)=>g.selected_key(value,&mut calc.work),None=>selected_key(value,&mut calc.work)}?;
                 siblings.iter().position(|(k, _)| k[base] == key)
             } else {
                 None

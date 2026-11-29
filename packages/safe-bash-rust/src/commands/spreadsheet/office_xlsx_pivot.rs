@@ -4,7 +4,7 @@
 use super::super::{
     PivotCalculation, PivotCaptions, PivotCollapsed, PivotDataAxis, PivotDateFilter,
     PivotFieldLayout, PivotFilter, PivotItem, PivotLabelFilter, PivotLayout, PivotSource,
-    PivotSubtotal, PivotTable, PivotValue, PivotValueFilter, model::Value,
+    PivotRangeGroup, PivotSubtotal, PivotTable, PivotValue, PivotValueFilter, model::Value,
 };
 use super::{Imported, attr, elements, xml};
 use std::collections::{BTreeMap, BTreeSet};
@@ -385,12 +385,63 @@ pub(super) fn retain(
             let location = area(attr(location, "ref").ok_or("Missing pivot location range")?)?;
             let name = attr(root, "name").ok_or("Missing pivot name")?.to_owned();
             let cache_fields = elements(&cache, "cacheField");
-            if cache_fields.len() != source[3] - source[1] + 1
-                || cache_fields.iter().any(|f| {
-                    attr(f, "formula").is_some() || !elements(&f.children, "fieldGroup").is_empty()
-                })
-            {
-                return Err("Calculated or grouped pivot fields are not supported yet".into());
+            let source_fields=source[3]-source[1]+1;
+            if cache_fields.len()<source_fields || cache_fields.len()>32768 {
+                return Err("Invalid pivot cache fields".into());
+            }
+            let mut physical=0;
+            let mut derived=0;
+            let mut field_map=Vec::with_capacity(cache_fields.len());
+            for field in &cache_fields {
+                let id=if flag(field,"databaseField",true)? {
+                    let id=physical;physical+=1;id
+                } else {let id=16_384+derived;derived+=1;id};
+                field_map.push(id);
+            }
+            if physical!=source_fields || derived>16_384 {return Err("Invalid pivot cache field mapping".into());}
+            let mut groupings=Vec::new();
+            for (field,cache_field) in cache_fields.iter().enumerate() {
+                if attr(cache_field,"formula").is_some() {return Err("Calculated pivot fields are not supported yet".into());}
+                let groups=elements(&cache_field.children,"fieldGroup");
+                let Some(group)=groups.first() else {
+                    if field_map[field]>=16_384 {return Err("Missing derived pivot field definition".into());}
+                    continue;
+                };
+                if groups.len()!=1 || !elements(&group.children,"discretePr").is_empty() {
+                    return Err("Discrete pivot grouping is not supported yet".into());
+                }
+                let ranges=elements(&group.children,"rangePr");
+                let [range]=ranges.as_slice() else {return Err("Invalid pivot range grouping".into());};
+                let group_by=attr(range,"groupBy").unwrap_or("range");
+                let number=|name:&str,default:Option<f64>| -> Result<f64,String> {
+                    attr(range,name).map(|s|s.parse::<f64>().map_err(|_|"Invalid pivot grouping number".to_owned()))
+                        .transpose()?.or(default).filter(|n|n.is_finite()).ok_or_else(||"Missing pivot grouping number".into())
+                };
+                let bound=|date,number_name| -> Result<f64,String> {
+                    if group_by=="range" {number(number_name,None)} else {
+                        PivotDateFilter::parse_input(attr(range,date).ok_or("Missing pivot grouping date")?,imported.book.date1904,imported.remaining)
+                    }
+                };
+                let start=bound("startDate","startNum")?;
+                let end=bound("endDate","endNum")?;
+                let lists=elements(&group.children,"groupItems");
+                let [items]=lists.as_slice() else {return Err("Missing pivot grouping labels".into());};
+                let mut labels=Vec::new();
+                for node in &items.children {
+                    if let xml::Node::Element(item)=node {
+                        let Value::Text(label)=shared_value(item,imported.book.date1904)? else {return Err("Invalid pivot grouping label".into());};
+                        imported.remaining=imported.remaining.checked_sub(label.len()+64).ok_or("Pivot grouping exceeds limit")?;
+                        labels.push(label);
+                    }
+                }
+                groupings.push(PivotRangeGroup {
+                    field,base:index(group,"base")?,
+                    parent:attr(group,"par").map(|_|index(group,"par")).transpose()?,
+                    name:if field_map[field]>=16_384 {Some(super::super::xlsx_string::decode(attr(cache_field,"name").ok_or("Missing pivot group name")?))} else {None},
+                    group_by:group_by.into(), start, end,
+                    interval:number("groupInterval",Some(1.))?, auto_start:flag(range,"autoStart",true)?,auto_end:flag(range,"autoEnd",true)?,labels,
+                });
+                if groupings.last().is_some_and(|g|field_map.get(g.base).is_none_or(|&base|base>=16_384)) {return Err("Invalid pivot grouping base".into());}
             }
             let mut values = Vec::new();
             let data_fields = elements(&root.children, "dataFields");
@@ -446,7 +497,7 @@ pub(super) fn retain(
                             1048829 => PivotItem::Next,
                             item => {
                                 let base = show.base_field.ok_or("Missing pivot base field")?;
-                                let shared = elements(&cache_fields[base].children, "sharedItems");
+                                let shared = elements(&cache_fields[base].children, if groupings.iter().any(|g|g.field==base) {"groupItems"} else {"sharedItems"});
                                 let shared = shared.first().ok_or("Missing pivot base items")?;
                                 let item = shared
                                     .children
@@ -593,7 +644,7 @@ pub(super) fn retain(
                     })
                     .collect::<Vec<_>>();
                 if !hidden.is_empty() {
-                    let shared = elements(&cache_fields[field].children, "sharedItems")
+                    let shared = elements(&cache_fields[field].children, if groupings.iter().any(|g|g.field==field) {"groupItems"} else {"sharedItems"})
                         .first()
                         .copied()
                         .ok_or("Missing collapsed pivot values")?;
@@ -706,7 +757,7 @@ pub(super) fn retain(
             for (field, selected) in pages.into_iter().chain(selections) {
                 let selected = selected
                     .map(|selected| {
-                        let shared = elements(&cache_fields[field].children, "sharedItems")
+                        let shared = elements(&cache_fields[field].children, if groupings.iter().any(|g|g.field==field) {"groupItems"} else {"sharedItems"})
                             .first()
                             .copied()
                             .ok_or("Missing pivot filter values")?;
@@ -973,7 +1024,8 @@ pub(super) fn retain(
                     }
                 }
             }
-            let pivot = PivotTable {
+            let mut pivot = PivotTable {
+                groupings,
                 collapsed,
                 captions,
                 name: name.clone(),
@@ -993,6 +1045,7 @@ pub(super) fn retain(
                 row_totals: !matches!(attr(root, "colGrandTotals"), Some("0" | "false")),
                 column_totals: !matches!(attr(root, "rowGrandTotals"), Some("0" | "false")),
             };
+            pivot.remap_fields(|field|field_map.get(field).copied().unwrap_or(usize::MAX));
             if sheet == source_sheet
                 && source[0] <= location[2]
                 && location[0] <= source[2]

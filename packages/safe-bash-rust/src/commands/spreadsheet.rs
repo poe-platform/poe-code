@@ -583,6 +583,9 @@ mod editor_database_tests;
 mod pivot;
 #[path = "spreadsheet/pivot_dates.rs"]
 mod pivot_dates;
+#[path = "spreadsheet/pivot_grouping.rs"]
+mod pivot_grouping;
+pub use pivot_grouping::PivotRangeGroup;
 pub use pivot_dates::PivotDateFilter;
 pub use pivot::{
     PivotCollapsed, PivotGroup, PivotCalculation, PivotCaptions, PivotDataAxis, PivotFieldLayout, PivotFilter, PivotItem, PivotLabelFilter, PivotValueFilter, PivotLayout,

@@ -60,6 +60,7 @@ fn setup() -> (Spreadsheet, PivotTable) {
     )
     .unwrap();
     let pivot = PivotTable {
+        groupings: Vec::new(),
         name: "Report".into(),
         sheet: 1,
         row: 0,

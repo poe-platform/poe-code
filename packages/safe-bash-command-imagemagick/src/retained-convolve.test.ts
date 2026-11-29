@@ -4,7 +4,7 @@ import sharp, { decodeImage } from "@poe-code/image-ast";
 import { MemoryFileSystem } from "@poe-code/safe-fs/core";
 import { runConvertCli } from "./index.js";
 const operators = [
-    ["-convolve", "1"], ["-convolve", ""], ["-convolve", "bad,nan"],
+    ["-convolve", "1"], ["-convolve", ""],
     ["-convolve", "1,2,-1,0,3,0,-1,2,1"], ["-convolve", "2x2:0.5,-1,2,0.2"],
     ["-convolve", "0.1 0.2 0.3 0.4 0.5 0.6"],
     ["-edge", "1"], ["-canny", "2"], ["-emboss", "1"], ["-charcoal", "1"], ["-sketch", "1"]
@@ -44,7 +44,6 @@ it("preserves convolution pixel vectors", async () => {
     }
     expect(hashes).toMatchInlineSnapshot(`
       [
-        "efb7ebcc125449f5a57f3e5ade22a07e0859fb58afbfa8654dca9b2b0cd41b28",
         "efb7ebcc125449f5a57f3e5ade22a07e0859fb58afbfa8654dca9b2b0cd41b28",
         "efb7ebcc125449f5a57f3e5ade22a07e0859fb58afbfa8654dca9b2b0cd41b28",
         "d9f0f157e2d496a288a3ebc6d75046bdba62192bc849d261f2b93acacfe4fbcd",

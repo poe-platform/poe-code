@@ -8240,7 +8240,7 @@ function hasAnnotationOffset(value: string): boolean {
     if ((value[0] === "+" || value[0] === "-") && digit(value[1])) return true;
     let i = 0;
     while (digit(value[i])) i++;
-    return i > 0 && value[i] === "x" && digit(value[i + 1]);
+    return i > 0 && (i === value.length || (value[i] === "x" || value[i] === ",") && digit(value[i + 1]));
 }
 
 function* annotatePixelSteps(img: Pick<RgbaImage, "width" | "height">, offsetStr: string, text: string, state: MagickState): Generator<ConvolveRequest | undefined, void, Uint8Array | undefined> {

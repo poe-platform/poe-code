@@ -46,6 +46,7 @@ export function createCommandBindings(
       throw new TypeError("ssconvert replace must be boolean");
     const binding = {
       ...configured,
+      clock: configured.clock ?? { now: Date.now },
       ...(configured.workingFiles === undefined ? {} : { workingFiles: Object.freeze({ ...configured.workingFiles }) }),
       ...(configured.io === undefined ? {} : { io: Object.freeze({
         ...(configured.io.descriptors === undefined ? {} : { descriptors: Object.freeze(Object.fromEntries(

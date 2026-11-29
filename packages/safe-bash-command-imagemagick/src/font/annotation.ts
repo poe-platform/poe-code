@@ -40,7 +40,7 @@ export function* fontAnnotationPixelSteps(image: Pick<RgbaImage, "width" | "heig
             if (!address) throw new Error("unable to render font glyph");
             const at = address / 4, values = runtime.HEAP32;
             return { width: values[at]!, height: values[at + 1]!, pitch: values[at + 2]!, bitmap: values[at + 3]!,
-                left: values[at + 4]!, top: values[at + 5]!, advance: Math.round(values[at + 10]! / 1024) / 64, id: values[at + 7]! };
+                left: values[at + 4]!, top: values[at + 5]!, advance: options.kerning || options.interwordSpacing ? values[at + 6]! / 64 : Math.round(values[at + 10]! / 1024) / 64, id: values[at + 7]! };
         };
         const [a, b, c, d, tx, ty] = options.affine ?? [1, 0, 0, 1, 0, 0];
         const determinant = a * d - b * c;
@@ -54,7 +54,7 @@ export function* fontAnnotationPixelSteps(image: Pick<RgbaImage, "width" | "heig
             let width = 0, previous = 0, previousSpace = false;
             for (const char of content) {
                 const values = glyph(char);
-                width += runtime._font_kerning(previous, values.id, 1) / 64 + (previous ? options.kerning ?? 0 : 0)
+                width += runtime._font_kerning(previous, values.id, options.kerning || options.interwordSpacing ? 0 : 1) / 64 + (previous ? options.kerning ?? 0 : 0)
                     + (options.interwordSpacing && !char.trim() && !previousSpace ? options.interwordSpacing : values.advance);
                 previousSpace = !char.trim();
                 previous = values.id;
@@ -75,7 +75,7 @@ export function* fontAnnotationPixelSteps(image: Pick<RgbaImage, "width" | "heig
             for (const char of content) {
                 runtime._font_transform(1, 0, 0, 1, 0, 0, 0);
                 const measured = glyph(char);
-                x += runtime._font_kerning(previous, measured.id, 1) / 64 + (previous ? options.kerning ?? 0 : 0);
+                x += runtime._font_kerning(previous, measured.id, options.kerning || options.interwordSpacing ? 0 : 1) / 64 + (previous ? options.kerning ?? 0 : 0);
                 runtime._font_transform(a, b, c, d, x, 0, Number(options.antialias === false));
                 for (const stroke of options.stroke?.a && (options.strokeWidth ?? 0) > 0 ? [false, true] : [false]) {
                     const values = glyph(char, stroke);

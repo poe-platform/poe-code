@@ -856,6 +856,9 @@ interface MagickState {
   antialias?: boolean;
   borderColor: RgbaColor;
   matteColor: RgbaColor;
+  kerning: number;
+  interwordSpacing: number;
+  interlineSpacing: number;
   pointsize: number;
   hasPointsize?: boolean;
   font?: string;
@@ -965,6 +968,9 @@ function createDefaultState(): MagickState {
     strokeWidth: 1,
     borderColor: { r: 223, g: 223, b: 223, a: 255 },
     matteColor: { r: 189, g: 189, b: 189, a: 255 },
+    kerning: 0,
+    interwordSpacing: 0,
+    interlineSpacing: 0,
     pointsize: 12,
     gravity: undefined,
     quality: 92,
@@ -6382,10 +6388,10 @@ function decodeMagickText(text: string): string {
 function createFontLabel(text: string, state: MagickState, font: Uint8Array, wrap: boolean, signal?: AbortSignal): RgbaImage {
     const geometry = state.sizeGeometry === undefined ? undefined : parseMagickGeometry(state.sizeGeometry);
     const label = wrap ? undefined : measureFontLabel(font, text, geometry?.width ? state.sizeWidth : 0, geometry?.height ? state.sizeHeight : 0,
-        state.hasPointsize ? state.pointsize : undefined, state.density, state.strokeWidth, signal);
+        state.hasPointsize ? state.pointsize : undefined, state.density, state.strokeWidth, signal, state);
     const caption = renderFontCaption(font, text, label?.width ?? (state.hasSize ? state.sizeWidth : 0), label?.pointsize ?? state.pointsize, state.density,
         state.fill, state.background, state.strokeWidth, signal,
-        { wrap, stroke: state.stroke, gravity: state.gravity, ...(label ? { height: label.height } : state.hasSize ? { height: state.captionHeight ?? state.sizeHeight } : {}) });
+        { ...state, wrap, stroke: state.stroke, gravity: state.gravity, ...(label ? { height: label.height } : state.hasSize ? { height: state.captionHeight ?? state.sizeHeight } : {}) });
     return { width: caption.width, height: caption.height, data: Uint8Array.from(caption.pixels, Math.round),
         data16: Uint16Array.from(caption.pixels, value => Math.round(value * 257)), evaluateSamples: caption.pixels,
         format: "png", channels: 4, depth: "ushort", space: "srgb", density: state.density,
@@ -8267,14 +8273,22 @@ function* annotatePixelSteps(img: Pick<RgbaImage, "width" | "height" | "hasAlpha
     const fontSize = state.pointsize * scale;
     const lines = decodeMagickText(text).split("\n");
     const estH = Math.max(8, Math.ceil(fontSize));
-    const lineHeight = Math.max(1, Math.ceil(fontSize * 1.2));
+    const lineHeight = Math.max(1, Math.ceil(fontSize * 1.2) + state.interlineSpacing);
     const offsets = lines.map(line => gravityAdjustBox(img.width, img.height,
-        Math.max(8, Math.ceil(line.length * fontSize * 0.6)),
+        Math.max(8, Math.ceil(line.length * fontSize * 0.6 + Math.max(0, line.length - 1) * state.kerning + [...line].filter(char => char === " ").length * (state.interwordSpacing ? state.interwordSpacing - fontSize * 0.6 : 0))),
         estH + (lines.length - 1) * lineHeight + (state.undercolor?.a ? Math.ceil(fontSize / 4) + 1 : 0), g.x, g.y, state.gravity));
     const y = offsets[0]!.y + (state.gravity === undefined ? 0 : estH);
     const glyphH = Math.max(1, Math.round(fontSize * 0.76));
     const glyphW = Math.max(1, Math.round(glyphH * (5 / 7)));
     const advanceX = Math.max(glyphW + 1, Math.round(glyphW * 1.2));
+    const positions = lines.map(line => {
+        let x = 0;
+        return [...line].map(char => {
+            const position = x;
+            x += (char === " " && state.interwordSpacing ? state.interwordSpacing : advanceX) + state.kerning;
+            return position;
+        });
+    });
     const baseTopY = Math.round(y - glyphH);
     const originX = offsets[0]!.x;
     const edges: [number, number, number, number][] = [];
@@ -8293,7 +8307,7 @@ function* annotatePixelSteps(img: Pick<RgbaImage, "width" | "height" | "hasAlpha
         if (ch <= 32) continue;
         const glyph = Math.max(0, Math.min(94, ch - 32));
         const ink = (gx: number, gy: number) => gx >= 0 && gx < 5 && gy >= 0 && gy < 7 && (FONT_5X7[glyph * 5 + gx]! & (1 << gy)) !== 0;
-        const left = Math.round(offsets[row]!.x + ci * advanceX);
+        const left = Math.round(offsets[row]!.x + positions[row]![ci]!);
         const top = baseTopY + row * lineHeight + ([103, 106, 112, 113, 121, 44, 59].includes(ch) ? Math.max(1, Math.round(glyphH / 7)) : 0);
         for (let gy = 0; gy < 7; gy++) for (let gx = 0; gx < 5; gx++) {
             if (!ink(gx, gy)) continue;
@@ -8326,7 +8340,7 @@ function* annotatePixelSteps(img: Pick<RgbaImage, "width" | "height" | "hasAlpha
             if (state.undercolor?.a) {
                 const row = Math.max(0, Math.min(lines.length - 1, Math.floor((screenY - (y - estH)) / lineHeight)));
                 const left = Math.round(offsets[row]!.x), top = Math.round(y - estH + row * lineHeight);
-                if (screenX >= left && screenX < left + lines[row]!.length * advanceX
+                if (screenX >= left && screenX < left + (positions[row]!.at(-1) ?? -advanceX) + advanceX
                     && screenY >= top && screenY <= Math.round(y + row * lineHeight + Math.ceil(fontSize / 4)))
                     paint(i * 4, state.undercolor);
             }
@@ -8335,14 +8349,20 @@ function* annotatePixelSteps(img: Pick<RgbaImage, "width" | "height" | "hasAlpha
             const line = lines[row];
             if (line === undefined) continue;
             const startX = offsets[row]!.x;
-            const ci = Math.floor((screenX - Math.round(startX)) / advanceX);
+            let ci = Math.floor((screenX - Math.round(startX)) / advanceX);
+            if (state.kerning || state.interwordSpacing) {
+                for (ci = line.length - 1; ci >= 0; ci--) {
+                    const left = Math.round(startX + positions[row]![ci]!);
+                    if (screenX >= left && screenX < left + glyphW) break;
+                }
+            }
             if (ci < 0 || ci >= line.length) continue;
             const ch = line.charCodeAt(ci);
             if (ch <= 32) continue;
             const glyphIdx = Math.max(0, Math.min(94, ch - 32));
             const isDescender = ch === 103 || ch === 106 || ch === 112 || ch === 113 || ch === 121 || ch === 44 || ch === 59;
             const charTopY = baseTopY + row * lineHeight + (isDescender ? Math.max(1, Math.round(glyphH / 7)) : 0);
-            const px = screenX - Math.round(startX + ci * advanceX), py = screenY - charTopY;
+            const px = screenX - Math.round(startX + positions[row]![ci]!), py = screenY - charTopY;
             if (px < 0 || px >= glyphW || py < 0 || py >= glyphH) continue;
             const gx = Math.min(4, Math.floor((px + (glyphW < 5 ? 0.5 : 0)) * 5 / glyphW)), gy = Math.min(6, Math.floor((py + (glyphH < 7 ? 0.5 : 0)) * 7 / glyphH));
             if ((FONT_5X7[glyphIdx * 5 + gx]! & (1 << gy)) === 0) continue;
@@ -9212,7 +9232,7 @@ function* parseInputOperandsSteps(token: string, files: Map<string, Uint8Array>,
         const kind = lower.startsWith("caption:") ? "caption" : "label";
         const properties = { ...image!.properties, [kind]: text };
         if (kind === "caption") {
-            properties["caption:lines"] = String(wrapFontCaption(font, text, image!.width, state.pointsize, state.density, state.strokeWidth, undefined, !state.hasSize || state.captionHeight === 0).length);
+            properties["caption:lines"] = String(wrapFontCaption(font, text, image!.width, state.pointsize, state.density, state.strokeWidth, undefined, !state.hasSize || state.captionHeight === 0, state).length);
         }
         return yield* applyMod([Object.assign(image, { properties, [magickInput]: { filePath: source, inputFormat: kind.toUpperCase() } })]);
     }
@@ -14052,6 +14072,13 @@ if (t === "-intent" || t === "+intent") {
         }
         else if (t === "-bordercolor" || t === "+bordercolor") {
             state.borderColor = parseColor(t === "+bordercolor" ? "#dfdfdf" : tokens[++i] ?? "#dfdfdf", true);
+        }
+        else if (t === "-kerning" || t === "+kerning" || t === "-interword-spacing" || t === "+interword-spacing" || t === "-interline-spacing" || t === "+interline-spacing") {
+            const key = t.slice(1) === "kerning" ? "kerning" : t.slice(1) === "interword-spacing" ? "interwordSpacing" : "interlineSpacing";
+            const value = t[0] === "+" ? "0" : tokens[++i];
+            if (value === undefined) throw new Error(`missing argument for ${t}`);
+            if (value.trim() === "" || !Number.isFinite(Number(value))) throw new Error(`invalid argument for ${t}: ${value}`);
+            state[key] = Number(value);
         }
         else if (t === "-pointsize") {
             state.pointsize = Math.max(1, Number(tokens[++i] ?? 12));
@@ -21782,6 +21809,7 @@ function* parseMogrifySteps(argv: readonly string[]): Generator<void, ({ target:
         "-undercolor", "-box",
         "-stroke",
         "-strokewidth",
+        "-kerning", "-interword-spacing", "-interline-spacing",
         "-pointsize", "-weight", "-style", "-family",
         "-gravity",
         "-quality",
@@ -22507,10 +22535,10 @@ async function parseStoredCompareInput(token:string,state:MagickState,backend:Co
   {
    const geometry = state.sizeGeometry === undefined ? undefined : parseMagickGeometry(state.sizeGeometry);
    const label = kind === "caption" ? undefined : measureFontLabel(font, text, geometry?.width ? state.sizeWidth : 0, geometry?.height ? state.sizeHeight : 0,
-    state.hasPointsize ? state.pointsize : undefined, state.density, state.strokeWidth, signal);
+    state.hasPointsize ? state.pointsize : undefined, state.density, state.strokeWidth, signal, state);
    const spans = renderFontCaptionSpans(font, text, label?.width ?? (state.hasSize ? state.sizeWidth : 0), label?.pointsize ?? state.pointsize, state.density,
     state.strokeWidth, signal,
-    { wrap: kind === "caption", stroke: state.stroke, gravity: state.gravity, ...(label ? { height: label.height } : state.hasSize ? { height: state.captionHeight ?? state.sizeHeight } : {}) });
+    { ...state, wrap: kind === "caption", stroke: state.stroke, gravity: state.gravity, ...(label ? { height: label.height } : state.hasSize ? { height: state.captionHeight ?? state.sizeHeight } : {}) });
    for (const span of spans) {
     await yieldTurn(signal);
     if ("width" in span) {
@@ -22533,7 +22561,7 @@ async function parseStoredCompareInput(token:string,state:MagickState,backend:Co
    }
   }
   const properties = { ...image!.properties, [kind]: text };
-  if (kind === "caption") properties["caption:lines"] = String(wrapFontCaption(font, text, image!.width, state.pointsize, state.density, state.strokeWidth, signal, !state.hasSize || state.captionHeight === 0).length);
+  if (kind === "caption") properties["caption:lines"] = String(wrapFontCaption(font, text, image!.width, state.pointsize, state.density, state.strokeWidth, signal, !state.hasSize || state.captionHeight === 0, state).length);
   image = Object.assign(image!, { properties, [magickInput]: { filePath: source, inputFormat: kind.toUpperCase() } });
  }else{
   const generated=await drainSteps(parseInputOperandSteps(baseToken,new Map(),state),signal);
@@ -24455,6 +24483,13 @@ function* parseMontageArguments<Step>(argv: readonly string[], frameCount: (path
                 for (let index = groupStart; index < operands.length; index++)
                     transforms[index] = [...transforms[index]!, { kind: "disposal", value: parseMagickDisposalSetting(value) }];
             }
+        }
+        else if (t === "-kerning" || t === "+kerning" || t === "-interword-spacing" || t === "+interword-spacing" || t === "-interline-spacing" || t === "+interline-spacing") {
+            const key = t.slice(1) === "kerning" ? "kerning" : t.slice(1) === "interword-spacing" ? "interwordSpacing" : "interlineSpacing";
+            const value = t[0] === "+" ? "0" : argv[++i];
+            if (value === undefined) throw new Error(`missing argument for ${t}`);
+            if (value.trim() === "" || !Number.isFinite(Number(value))) throw new Error(`invalid argument for ${t}: ${value}`);
+            state[key] = Number(value);
         }
         else if (t === "-pointsize") {
             state.pointsize = Math.max(1, Number(argv[++i] ?? 12));

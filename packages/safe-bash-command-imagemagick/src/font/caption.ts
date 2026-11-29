@@ -1,7 +1,8 @@
 import type { GravityPosition, RgbaColor } from "@poe-code/image-ast/portable";
+import type { TextSpacing } from "./label.js";
 import createFontRuntime from "./runtime.js";
 
-export function wrapFontCaption(bytes: Uint8Array, text: string, width: number, pointsize: number, density: number, strokeWidth: number, signal?: AbortSignal, split = false): string[] {
+export function wrapFontCaption(bytes: Uint8Array, text: string, width: number, pointsize: number, density: number, strokeWidth: number, signal?: AbortSignal, split = false, spacing?: TextSpacing): string[] {
     if (bytes.length > 16 * 1024 * 1024) throw new Error("font exceeds memory limit");
     signal?.throwIfAborted();
     const runtime = createFontRuntime({ locateFile: path => path });
@@ -24,7 +25,7 @@ export function wrapFontCaption(bytes: Uint8Array, text: string, width: number, 
             if (!address) throw new Error("unable to render font glyph");
             const at = address / 4;
             const values = { id: runtime.HEAP32[at + 7]!, advance: Math.round(runtime.HEAP32[at + 10]! / 1024) / 64, bound: runtime.HEAP32[at + 9]! / 64 };
-            advance += runtime._font_kerning(previous, values.id, 1) / 64 + values.advance;
+            advance += runtime._font_kerning(previous, values.id, 1) / 64 + (char === " " && spacing?.interwordSpacing ? spacing.interwordSpacing : values.advance) + (previous ? spacing?.kerning ?? 0 : 0);
             previous = values.id;
             if (char === " " || char === "\t") lastSpace = i;
             const extent = Math.ceil(advance + Math.max(0, values.bound - values.advance));
@@ -48,7 +49,7 @@ export function wrapFontCaption(bytes: Uint8Array, text: string, width: number, 
     } finally { runtime._font_close(); runtime._free(pointer); }
 }
 
-export function* renderFontCaptionSpans(bytes: Uint8Array, text: string, width: number, pointsize: number, density: number, strokeWidth: number, signal?: AbortSignal, layout?: { height?: number; wrap: boolean; gravity?: GravityPosition | undefined; stroke?: RgbaColor }): Generator<{ width: number; height: number } | { position: number; coverage: Uint8Array; stroke: boolean }, void, void> {
+export function* renderFontCaptionSpans(bytes: Uint8Array, text: string, width: number, pointsize: number, density: number, strokeWidth: number, signal?: AbortSignal, layout?: { height?: number; wrap: boolean; gravity?: GravityPosition | undefined; stroke?: RgbaColor } & Partial<TextSpacing>): Generator<{ width: number; height: number } | { position: number; coverage: Uint8Array; stroke: boolean }, void, void> {
     if (bytes.length > 16 * 1024 * 1024) throw new Error("font exceeds memory limit");
     signal?.throwIfAborted();
     const runtime = createFontRuntime({ locateFile: path => path });
@@ -59,7 +60,7 @@ export function* renderFontCaptionSpans(bytes: Uint8Array, text: string, width: 
         if (runtime._font_open(pointer, bytes.length, pointsize, density, density)) throw new Error("unable to read font");
         const metric = runtime._font_metrics() / 4;
         const ascent = runtime.HEAP32[metric]! / 64, descent = runtime.HEAP32[metric + 1]! / 64;
-        const lineHeight = ascent - descent;
+        const lineHeight = ascent - descent + (layout?.interlineSpacing ?? 0);
         const glyph = (char: string, stroke = false) => {
             signal?.throwIfAborted();
             const address = stroke ? runtime._font_stroke(char.codePointAt(0)!, strokeWidth) : runtime._font_glyph(char.codePointAt(0)!);
@@ -72,7 +73,7 @@ export function* renderFontCaptionSpans(bytes: Uint8Array, text: string, width: 
             let advance = 0, previous = 0;
             for (const char of content) {
                 const values = glyph(char);
-                advance += runtime._font_kerning(previous, values.id) / 64 + values.advance;
+                advance += runtime._font_kerning(previous, values.id) / 64 + (char === " " && layout?.interwordSpacing ? layout.interwordSpacing : values.advance) + (previous ? layout?.kerning ?? 0 : 0);
                 previous = values.id;
             }
             return advance;
@@ -82,7 +83,7 @@ export function* renderFontCaptionSpans(bytes: Uint8Array, text: string, width: 
             width = Math.max(1, width);
         }
         const lines = layout?.wrap === false ? text.split("\n")
-            : wrapFontCaption(bytes, text, width, pointsize, density, strokeWidth, signal, layout === undefined || layout.wrap && !layout.height);
+            : wrapFontCaption(bytes, text, width, pointsize, density, strokeWidth, signal, layout === undefined || layout.wrap && !layout.height, { kerning: layout?.kerning ?? 0, interwordSpacing: layout?.interwordSpacing ?? 0, interlineSpacing: layout?.interlineSpacing ?? 0 });
         // Caption canvases include stroke width per line; baseline spacing does not.
         const height = layout?.height || Math.max(1, Math.floor(lines.length * (lineHeight + (layout?.wrap ? strokeWidth : 0)) + 0.5));
         if (!Number.isSafeInteger(width * height) || width * height > 2 ** 20) throw new Error("font caption exceeds pixel limit");
@@ -103,7 +104,7 @@ export function* renderFontCaptionSpans(bytes: Uint8Array, text: string, width: 
             let previous = 0;
             for (const char of content) {
                 const { advance, id } = glyph(char);
-                x += runtime._font_kerning(previous, id) / 64;
+                x += runtime._font_kerning(previous, id) / 64 + (previous ? layout?.kerning ?? 0 : 0);
                 for (const stroke of layout?.stroke?.a && strokeWidth > 0 ? [false, true] : [false]) {
                     const { width: columns, height: rows, pitch, bitmap, left, top } = glyph(char, stroke);
                     for (let y = 0; y < rows; y++) {
@@ -118,7 +119,7 @@ export function* renderFontCaptionSpans(bytes: Uint8Array, text: string, width: 
                         }
                     }
                 }
-                x += advance; previous = id;
+                x += char === " " && layout?.interwordSpacing ? layout.interwordSpacing : advance; previous = id;
             }
         }
 
@@ -135,7 +136,7 @@ export function blendFontCaptionSpan(pixels: Float64Array, coverage: Uint8Array,
     }
 }
 
-export function renderFontCaption(bytes: Uint8Array, text: string, width: number, pointsize: number, density: number, fill: RgbaColor, background: RgbaColor, strokeWidth: number, signal?: AbortSignal, layout?: { height?: number; wrap: boolean; gravity?: GravityPosition | undefined; stroke?: RgbaColor }) {
+export function renderFontCaption(bytes: Uint8Array, text: string, width: number, pointsize: number, density: number, fill: RgbaColor, background: RgbaColor, strokeWidth: number, signal?: AbortSignal, layout?: { height?: number; wrap: boolean; gravity?: GravityPosition | undefined; stroke?: RgbaColor } & Partial<TextSpacing>) {
     let height = 0, pixels = new Float64Array();
     for (const span of renderFontCaptionSpans(bytes, text, width, pointsize, density, strokeWidth, signal, layout)) {
         if ("width" in span) {

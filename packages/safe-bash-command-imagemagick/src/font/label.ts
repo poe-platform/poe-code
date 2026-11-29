@@ -1,6 +1,8 @@
 import createFontRuntime from "./runtime.js";
 
-export function measureFontLabel(bytes: Uint8Array, text: string, width: number, height: number, pointsize: number | undefined, density: number, strokeWidth: number, signal?: AbortSignal) {
+export interface TextSpacing { kerning: number; interwordSpacing: number; interlineSpacing: number }
+
+export function measureFontLabel(bytes: Uint8Array, text: string, width: number, height: number, pointsize: number | undefined, density: number, strokeWidth: number, signal?: AbortSignal, spacing?: TextSpacing) {
     if (bytes.length > 16 * 1024 * 1024) throw new Error("font exceeds memory limit");
     signal?.throwIfAborted();
     const runtime = createFontRuntime({ locateFile: path => path });
@@ -23,16 +25,16 @@ export function measureFontLabel(bytes: Uint8Array, text: string, width: number,
                     const address = runtime._font_glyph(char.codePointAt(0)!);
                     if (!address) throw new Error("unable to render font glyph");
                     const at = address / 4, values = runtime.HEAP32, id = values[at + 7]!;
-                    lastAdvance = Math.round(values[at + 10]! / 1024) / 64;
+                    lastAdvance = spacing?.kerning || lines.length > 1 ? values[at + 6]! / 64 : Math.round(values[at + 10]! / 1024) / 64;
                     lastBound = values[at + 9]! / 64;
                     left = Math.min(left, values[at + 8]! / 64);
-                    advance += runtime._font_kerning(previous, id, 1) / 64 + lastAdvance;
+                    advance += runtime._font_kerning(previous, id, spacing?.kerning || lines.length > 1 ? 0 : 1) / 64 + (char === " " && spacing?.interwordSpacing ? spacing.interwordSpacing : lastAdvance) + (previous ? spacing?.kerning ?? 0 : 0);
                     previous = id;
                 }
                 const extent = Math.ceil(advance + Math.max(0, lastBound - lastAdvance));
                 if (extent > widest) { widest = extent; bearing = left; }
             }
-            return { width: widest + (bearing < 0 ? 2 * Math.ceil(-bearing + 0.5) : 0), height: lines.length * lineHeight, underline };
+            return { width: widest + (bearing < 0 ? 2 * Math.ceil(-bearing + 0.5) : 0), height: lines.length * lineHeight + (lines.length - 1) * (spacing?.interlineSpacing ?? 0), underline };
         };
         const autoFit = pointsize === undefined;
         pointsize ??= 12;

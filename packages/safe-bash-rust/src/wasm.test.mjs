@@ -18,6 +18,7 @@ import "./sqlite-open.wasm.test.mjs";
 import "./sqlite-schema.wasm.test.mjs";
 import "./sqlite-rename-collision.wasm.test.mjs";
 import "./sqlite-rename-index.wasm.test.mjs";
+import "./sqlite-rename-trigger.wasm.test.mjs";
 import "./sqlite-negative-width.wasm.test.mjs";
 import "./sqlite-unicode-width.wasm.test.mjs";
 import "./sqlite-empty-alias.wasm.test.mjs";

@@ -3591,6 +3591,13 @@ export class SqliteDatabase {
           indexTokens[owner] = {type: "ident", value: newName, raw: `"${newName.replaceAll('"', '""')}"`, leading: indexTokens[owner]?.leading ?? " "};
           this.indexes.set(name, {...index, tableName: newName, sql: reconstructTokensSql(indexTokens)});
         }
+        for (const [name, trigger] of this.triggers) {
+          if (trigger.tableName.toLowerCase() !== tbl.name.toLowerCase()) continue;
+          const triggerTokens = tokenizeSql(trigger.sql);
+          const owner = triggerTokens.findIndex(token => token.type === "word" && token.value.toUpperCase() === "ON") + 1;
+          triggerTokens[owner] = {type: "ident", value: newName, raw: `"${newName.replaceAll('"', '""')}"`, leading: triggerTokens[owner]?.leading ?? " "};
+          this.triggers.set(name, {...trigger, tableName: newName, sql: reconstructTokensSql(triggerTokens)});
+        }
         this.schemaOrder = this.schemaOrder.map(key => key === `table:${tbl.name}` ? `table:${newName}` : key);
         this.tables.delete(tbl.name);
         tbl.name = newName;

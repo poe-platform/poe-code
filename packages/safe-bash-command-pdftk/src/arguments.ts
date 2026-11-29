@@ -185,6 +185,14 @@ export function* parsePdftkArgumentsSteps(argv: readonly string[]) {
     if (!outputTarget && !["dump_data", "dump_data_utf8", "dump_data_annots", "dump_data_annots_utf8", "dump_data_fields", "dump_data_fields_utf8", "generate_fdf", "burst", "unpack_files"].includes(operation)) {
         return { result: { exitCode: 1, stdout: "", stderr: "Error: Missing output filename.\n" } };
     }
+    if (outputTarget && outputTarget !== "-") {
+        for (const input of inputs) {
+            if (++cooperativeWork % 64 === 0) yield;
+            if (input.file === outputTarget) {
+                return { result: { exitCode: 1, stdout: "", stderr: `Error: The given output filename: ${outputTarget}\n   matches an input filename.  Exiting.\nErrors encountered.  No output created.\nDone.  Input errors, so no output created.\n` } };
+            }
+        }
+    }
     return { options: { inputs, operation, opArgs, outputTarget, shouldFlatten, needAppearances, dropXfa, dropXmp, replacementFont, keepFirstId, keepFinalId, uncompressStreams, compressStreams, userPassword, ownerPassword, allowPermissions } };
 }
 

@@ -178,6 +178,32 @@ pub(in crate::commands) fn resolve_pivot_source(
     Ok((first.0, [first.1, first.2, last.1, last.2]))
 }
 
+pub(in crate::commands) fn pivot_source_headers(
+    sheets: &[Sheet<String>],
+    book: &Workbook,
+    sheet: usize,
+    source: [usize; 4],
+    work: &mut usize,
+) -> Result<Vec<String>, String> {
+    let names: Vec<_> = sheets.iter().map(|sheet| sheet.name.clone()).collect();
+    let (mut calc, _, _) = calculation(sheets, book, &names, true, *work, true)
+        .ok_or("Pivot source exceeds its calculation limit")?;
+    let [top, left, _, right] = source;
+    calc.read_spill_range((sheet, top, left), (sheet, top, right))
+        .ok_or("Pivot source exceeds its calculation limit")?;
+    let mut headers = Vec::new();
+    for column in left..=right {
+        let value = calc.cell((sheet, top, column), 0)
+            .ok_or("Pivot source exceeds its calculation limit")?;
+        let Value::Text(name) = value else { return Err("Invalid pivot source header".into()); };
+        calc.work = calc.work.checked_sub(name.len().saturating_add(128))
+            .ok_or("Pivot source exceeds its calculation limit")?;
+        headers.push(name);
+    }
+    *work = calc.work;
+    Ok(headers)
+}
+
 pub(super) fn cached_value(value: Option<&CellValue<String>>, work: &mut usize) -> Option<Value> {
     Some(match value {
         Some(CellValue::Empty) => Value::Empty,
@@ -913,7 +939,7 @@ fn depends_on_volatile(
     }
     match expr {
         // LET binding expressions are visited through their containing call.
-        Expr::Value(_) | Expr::Local(_) | Expr::External(..) => Some(false),
+        Expr::Value(_) | Expr::Local(_) | Expr::PivotField(_) | Expr::External(..) => Some(false),
         Expr::Ref(a) | Expr::Range(a, _) => {
             let b = if let Expr::Range(_, b) = expr { b } else { a };
             let Value::Range(a, b) = calc.range(a, b, position, named) else {

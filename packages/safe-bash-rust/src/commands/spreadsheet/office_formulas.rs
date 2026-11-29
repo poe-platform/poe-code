@@ -63,6 +63,9 @@ use std::sync::Arc;
 
 type Coord = (usize, usize, usize);
 use crate::commands::spreadsheet::model::Workbook;
+#[path = "office_formula_pivot_fields.rs"]
+mod pivot_fields;
+pub(super) use pivot_fields::compile as compile_pivot_formula;
 #[path = "office_formula_operators.rs"]
 mod operators;
 #[path = "office_formula_references.rs"]
@@ -135,7 +138,7 @@ pub(super) mod validation;
 #[path = "office_formula_workbook.rs"]
 mod workbook;
 pub(super) use spill::SpillCache;
-pub(in crate::commands) use workbook::{cache, resolve_pivot_source, xlsx_recalculate};
+pub(in crate::commands) use workbook::{cache, pivot_source_headers, resolve_pivot_source, xlsx_recalculate};
 
 pub(super) const LITERAL_ERRORS: [&str; 12] = [
     "#DIV/0!",
@@ -239,6 +242,7 @@ pub(super) enum Expr {
     Range(Reference, Reference),
     External(usize, String, Reference, Reference),
     Name(usize),
+    PivotField(Option<usize>),
     Local(usize),
     Lambda(Vec<bool>, Arc<Expr>),
     Invoke(Box<Expr>, Vec<Expr>),
@@ -448,6 +452,7 @@ struct Parser<'a, S> {
     name_stack: Vec<usize>,
     locals: Vec<String>,
     lambda_depth: usize,
+    pivot_fields: Option<&'a BTreeMap<String, Option<usize>>>,
     local_tokens: Option<Vec<(usize, usize)>>,
     name_tokens: Option<Vec<(usize, usize, Option<usize>)>>,
     export_names: Option<Vec<usize>>,
@@ -752,6 +757,7 @@ where
         {
             reference
         } else if self.xlsx
+            && self.pivot_fields.is_none()
             && !(self.arrays > 0 && self.source.starts_with('#'))
             && let Some(reference) = self.xlsx_reference()
         {
@@ -853,6 +859,7 @@ where
                 Expr::Value(Value::Number(number))
             }
         } else {
+            let token_start = self.source.len();
             let quoted = self.source.starts_with('\'');
             let symbol = self.xlsx && self.source.starts_with(['@', '`', '\\', '|']);
             let name = if self.xlsx
@@ -930,6 +937,8 @@ where
             } else if quoted && self.odf && self.bindings.is_some() && self.take(".") {
                 let tail = self.word();
                 self.reference_or_name(None, &format!("{name}.{tail}"))
+            } else if quoted && self.pivot_fields.is_some() {
+                self.pivot_reference(&name, token_start - self.source.len())
             } else if quoted {
                 if self.source.chars().next().is_some_and(char::is_whitespace)
                     && self
@@ -964,6 +973,7 @@ where
                 } else {
                     super::function_names::name(&name.to_ascii_uppercase(), false).is_none()
                 })
+                && self.pivot_fields.is_none()
                 && let node @ Expr::Name(_) = self.reference_or_name(None, &name)
             {
                 node
@@ -1484,6 +1494,7 @@ struct Calculation<'a> {
     previous_format: Option<Format<'a>>,
     names: Vec<std::sync::Arc<Expr>>,
     visiting_names: BTreeSet<usize>,
+    pivot_values: BTreeMap<usize, Value>,
     locals: Vec<Arc<(Value, Option<Format<'a>>)>>,
     lambdas: Vec<Arc<lambda::Closure<'a>>>,
     name_origin: Option<Coord>,
@@ -1538,6 +1549,7 @@ impl<'a> Calculation<'a> {
             names: Vec::new(),
             visiting: BTreeSet::new(),
             visiting_names: BTreeSet::new(),
+            pivot_values: BTreeMap::new(),
             locals: Vec::new(),
             lambdas: Vec::new(),
             name_origin: None,
@@ -2148,6 +2160,11 @@ impl<'a> Calculation<'a> {
             Expr::Lambda(parameters, body) => self.lambda_value(parameters, body),
             Expr::Invoke(callee, args) => self.invoke(callee, args, pos, depth),
             Expr::Local(index) => self.local_value(*index, pos, depth, reference),
+            Expr::PivotField(field) => {
+                let value = field.and_then(|field| self.pivot_values.get(&field)).cloned().unwrap_or(Value::Error("#REF!"));
+                self.charge_value(&value)?;
+                Some(value)
+            }
             Expr::Name(index) => {
                 if !self.visiting_names.insert(*index) {
                     return Some(Value::Error("#NAME?"));
@@ -4348,6 +4365,7 @@ fn parse(
         name_stack: definition.into_iter().collect(),
         locals: Vec::new(),
         lambda_depth: 0,
+        pivot_fields: None,
         local_tokens: None,
         name_tokens: None,
         export_names: None,

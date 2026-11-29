@@ -551,6 +551,7 @@ impl Calculation<'_> {
                     name_stack: Vec::new(),
                     locals: Vec::new(),
                     lambda_depth: 0,
+                    pivot_fields: None,
                     local_tokens: None,
                     name_tokens: None,
                     export_names: None,

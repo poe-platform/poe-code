@@ -389,6 +389,7 @@ pub struct PivotCollapsed {
 
 #[derive(Clone)]
 pub struct PivotTable {
+    pub calculated_fields: Vec<super::PivotCalculatedField>,
     pub groupings: Vec<super::PivotFieldGroup>,
     pub captions: PivotCaptions,
     pub name: String,
@@ -414,6 +415,7 @@ pub struct PivotTable {
 
 impl PivotTable {
     pub(super) fn remap_fields(&mut self, mut map: impl FnMut(usize)->usize) {
+        for formula in &mut self.calculated_fields { formula.field=map(formula.field);for field in formula.bindings.values_mut().flatten() {*field=map(*field);} }
         for field in self.rows.iter_mut().chain(&mut self.columns) { *field=map(*field); }
         for value in &mut self.values {
             value.field=map(value.field);
@@ -576,8 +578,18 @@ impl Spreadsheet {
                     parent=ancestor.parent;
                 }
             }
+            for formula in &pivot.calculated_fields {
+                formula.validate(work)?;
+                if !grouped.insert(formula.field) { return Err("Duplicate derived pivot field".into()); }
+            }
             let invalid_field=|field:usize| if field>=16_384 { !grouped.contains(&field) }
                 else { pivot.source_binding.is_none() && field>right-left };
+            for formula in &pivot.calculated_fields {
+                if formula.bindings.values().flatten().any(|&f| invalid_field(f)) { return Err("Invalid calculated field dependency".into()); }
+            }
+            if pivot.rows.iter().chain(&pivot.columns).chain(pivot.filters.iter().map(|f| &f.field)).any(|field|pivot.calculated_fields.iter().any(|f|f.field==*field)) {
+                return Err("Calculated fields belong in Values".into());
+            }
             for captions in [&pivot.captions.fields, &pivot.captions.subtotals] {
                 let mut caption_fields = BTreeSet::new();
                 for (field, _) in captions {
@@ -898,6 +910,7 @@ impl Spreadsheet {
                     let deleted: BTreeSet<_> = pivot.groupings.iter().filter(|g|edit.point(before[1]+g.base).is_none()).map(|g|g.field).collect();
                     let field = |f| if f>=16_384 { (!deleted.contains(&f)).then_some(f) }
                         else { edit.point(before[1] + f).and_then(|c| c.checked_sub(first)) };
+                    for formula in &mut pivot.calculated_fields { for binding in formula.bindings.values_mut() { *binding=binding.and_then(field); } }
                     pivot.groupings.retain_mut(|g| {
                         let Some(base)=field(g.base) else {return false};
                         let Some(target)=field(g.field) else {return false};

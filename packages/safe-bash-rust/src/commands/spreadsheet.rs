@@ -585,6 +585,9 @@ mod pivot;
 mod pivot_dates;
 #[path = "spreadsheet/pivot_grouping.rs"]
 mod pivot_grouping;
+#[path = "spreadsheet/pivot_formulas.rs"]
+mod pivot_formulas;
+pub use pivot_formulas::PivotCalculatedField;
 pub use pivot_grouping::PivotFieldGroup;
 pub use pivot_dates::PivotDateFilter;
 pub use pivot::{

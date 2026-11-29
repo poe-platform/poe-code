@@ -16,13 +16,15 @@ pub(super) struct Values<'a> {
     pub groups: &'a BTreeMap<Cell, Vec<usize>>,
     pub axes: [&'a Groups; 2],
     pub keys: [Vec<&'a [Key]>; 2],
-    pub source: (usize, usize),
+    pub source: (usize, usize, usize),
     pub pos: Coord,
     pub depth: usize,
     pub empty: Value,
     pub pivot: &'a PivotTable,
     pub collapsed: &'a BTreeMap<usize, BTreeSet<Key>>,
     pub groupings: &'a BTreeMap<usize,super::ResolvedGroup>,
+    pub expressions: &'a BTreeMap<usize, super::super::pivot_fields::Compiled>,
+    pub formula_values: BTreeMap<Cell, BTreeMap<usize,Value>>,
     pub original: BTreeMap<CacheKey, Value>,
     pub relative: BTreeMap<CacheKey, Value>,
 }
@@ -67,7 +69,10 @@ impl Values<'_> {
             return Some(value.clone());
         }
         let rows = self.groups.get(&cell).map_or(&[][..], Vec::as_slice);
-        let result = calc.pivot_aggregate(
+        let field = self.pivot.values[measure].field;
+        let result = if self.expressions.contains_key(&field) {
+            calc.pivot_calculated_value(self.expressions,self.groupings,self.formula_values.entry(cell).or_default(),rows,self.source,field,self.pos,self.depth)?
+        } else { calc.pivot_aggregate(
             rows,
             (
                 self.source.0,
@@ -77,7 +82,7 @@ impl Values<'_> {
             self.pos,
             self.depth,
             &self.empty,
-        )?;
+        )? };
         calc.charge_value(&result)?;
         self.original.insert(key, result.clone());
         Some(result)

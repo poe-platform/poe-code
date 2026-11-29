@@ -42,6 +42,7 @@ pub(in crate::commands::spreadsheet) fn name_references(
         name_stack: Vec::new(),
         locals: Vec::new(),
         lambda_depth: 0,
+        pivot_fields: None,
         local_tokens: None,
         name_tokens: Some(Vec::new()),
         export_names: None,

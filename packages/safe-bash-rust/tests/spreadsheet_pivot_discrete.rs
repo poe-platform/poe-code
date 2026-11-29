@@ -69,6 +69,7 @@ fn grouped(values: &[&str], items: Vec<(Value<String>, Vec<Value<String>>)>) -> 
     book.set_pivot(
         "groups",
         Some(PivotTable {
+            calculated_fields: Vec::new(),
             name: "Grouped".into(),
             sheet: 1,
             row: 0,

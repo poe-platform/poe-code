@@ -291,6 +291,7 @@ pub(in crate::commands::spreadsheet) fn lexical_tokens(
         name_stack: Vec::new(),
         locals: Vec::new(),
         lambda_depth: 0,
+        pivot_fields: None,
         local_tokens: Some(Vec::new()),
         name_tokens: None,
         export_names: None,

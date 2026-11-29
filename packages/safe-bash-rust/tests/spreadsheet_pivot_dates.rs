@@ -30,6 +30,7 @@ fn setup(date1904: bool) -> (Spreadsheet, PivotTable) {
     )
     .unwrap();
     let pivot = PivotTable {
+        calculated_fields: Vec::new(),
         groupings: Vec::new(),
         captions: PivotCaptions::default(),
         collapsed: Vec::new(),

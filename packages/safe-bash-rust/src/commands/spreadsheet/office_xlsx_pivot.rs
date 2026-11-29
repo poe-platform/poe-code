@@ -455,7 +455,10 @@ pub(super) fn retain(
             if physical!=source_fields || derived>16_384 {return Err("Invalid pivot cache field mapping".into());}
             let mut groupings=Vec::new();
             for (field,cache_field) in cache_fields.iter().enumerate() {
-                if attr(cache_field,"formula").is_some() {return Err("Calculated pivot fields are not supported yet".into());}
+                if attr(cache_field,"formula").is_some() {
+                    if field_map[field] < 16_384 || !elements(&cache_field.children,"fieldGroup").is_empty() { return Err("Invalid calculated pivot field".into()); }
+                    continue;
+                }
                 let groups=elements(&cache_field.children,"fieldGroup");
                 let Some(group)=groups.first() else {
                     if field_map[field]>=16_384 {return Err("Missing derived pivot field definition".into());}
@@ -1114,6 +1117,7 @@ pub(super) fn retain(
                 }
             }
             let mut pivot = PivotTable {
+                calculated_fields: Vec::new(),
                 groupings,
                 collapsed,
                 captions,
@@ -1135,6 +1139,24 @@ pub(super) fn retain(
                 column_totals: !matches!(attr(root, "rowGrandTotals"), Some("0" | "false")),
             };
             pivot.remap_fields(|field|field_map.get(field).copied().unwrap_or(usize::MAX));
+            if cache_fields.iter().any(|field| attr(field,"formula").is_some()) {
+                let headers=super::super::formulas::pivot_source_headers(&imported.sheets,&imported.book,source_sheet,source,&mut imported.remaining)?;
+                let mut formula_fields = Vec::new();
+                for (index, cache_field) in cache_fields.iter().enumerate() {
+                    let field=field_map[index];
+                    let name=if field<16_384 { headers[field].as_str() }
+                        else { attr(cache_field,"name").ok_or("Missing pivot field name")? };
+                    imported.remaining=imported.remaining.checked_sub(name.len().saturating_mul(4).saturating_add(128)).ok_or("Pivot formula exceeds limit")?;
+                    let name=if field<16_384 { name.to_owned() } else {super::super::xlsx_string::decode(name)};
+                    formula_fields.push((field,name));
+                }
+                for (index, cache_field) in cache_fields.iter().enumerate() {
+                    if let Some(formula)=attr(cache_field,"formula") {
+                        let definition=super::super::PivotCalculatedField::new(field_map[index],formula_fields[index].1.clone(),formula.into(),&formula_fields,&mut imported.remaining)?;
+                        pivot.calculated_fields.push(definition);
+                    }
+                }
+            }
             if sheet == source_sheet
                 && source[0] <= location[2]
                 && location[0] <= source[2]

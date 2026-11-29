@@ -228,6 +228,16 @@ where
         })
     }
     pub(super) fn reference_or_name(&mut self, sheet: Option<&str>, name: &str) -> Expr {
+        if self.pivot_fields.is_some() {
+            if sheet.is_none() && matches!(name.to_ascii_uppercase().as_str(), "TRUE" | "FALSE") {
+                return Expr::Value(Value::Bool(name.eq_ignore_ascii_case("TRUE")));
+            }
+            return if sheet.is_none() { self.pivot_reference(name, name.len()) }
+                else {
+                    self.error.get_or_insert("#REF!");
+                    Expr::Value(Value::Error("#REF!"))
+                };
+        }
         if sheet.is_none()
             && let Some(index) = self.bindings.and_then(|bindings| bindings.get(name))
         {

@@ -336,7 +336,7 @@ impl Calculation<'_> {
         ))
     }
 
-    fn pivot_aggregate(
+    pub(super) fn pivot_aggregate(
         &mut self,
         rows: &[usize],
         source: (usize, usize),
@@ -456,7 +456,7 @@ impl Calculation<'_> {
             .copied()
             .chain(pivot.values.iter().map(|v| v.field))
             .chain(pivot.filters.iter().map(|v| v.field))
-            .any(|field| !pivot.groupings.iter().any(|g|g.field==field) && field > right-left)
+            .any(|field| !pivot.groupings.iter().any(|g|g.field==field) && !pivot.calculated_fields.iter().any(|f|f.field==field) && field > right-left)
             || pivot.groupings.iter().any(|g|g.base>right-left)
         {
             return Some(Value::Error("#REF!"));
@@ -498,6 +498,13 @@ impl Calculation<'_> {
                 headers.insert(group.field,name.clone());
             }
             groupings.insert(group.field,group.resolve(bounds,self.book.date1904,&mut self.work)?);
+        }
+        let mut expressions = BTreeMap::new();
+        for formula in &pivot.calculated_fields {
+            self.work=self.work.checked_sub(formula.name.len()+128)?;
+            if !names.insert(super::super::case_fold::sheet_key(&formula.name)) {return Some(Value::Error("#VALUE!"));}
+            headers.insert(formula.field,formula.name.clone());
+            expressions.insert(formula.field,super::compile_pivot_formula(&formula.formula,&formula.bindings,&mut self.work).ok()?);
         }
         for (field, name) in &pivot.captions.fields {
             if let Some(header) = headers.get_mut(field) {
@@ -587,14 +594,16 @@ impl Calculation<'_> {
             source_rows.clear();
             let mut ranked = Vec::new();
             for records in items.into_values() {
-                let value = self.pivot_aggregate(
+                let value = if expressions.contains_key(&measure.field) {
+                    self.pivot_calculated_value(&expressions,&groupings,&mut BTreeMap::new(),&records,(source_sheet,left,right),measure.field,pos,depth)?
+                } else { self.pivot_aggregate(
                     &records,
                     (source_sheet, left + groupings.get(&measure.field).map_or(measure.field,|g|g.group.base)),
                     aggregate(&measure.aggregate)?,
                     pos,
                     depth,
                     &Value::Empty,
-                )?;
+                )? };
                 if let Value::Number(n) = value {
                     if condition.top().is_some() {
                         self.work = self.work.checked_sub(32)?;
@@ -913,13 +922,15 @@ impl Calculation<'_> {
             groups: &groups,
             axes: [&rows, &columns],
             keys,
-            source: (source_sheet, left),
+            source: (source_sheet, left, right),
             pos,
             depth,
             empty: empty.clone(),
             pivot,
             collapsed: &collapsed,
             groupings: &groupings,
+            expressions: &expressions,
+            formula_values: BTreeMap::new(),
             original: BTreeMap::new(),
             relative: BTreeMap::new(),
         };

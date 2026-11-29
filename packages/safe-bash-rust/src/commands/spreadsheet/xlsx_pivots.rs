@@ -61,6 +61,7 @@ pub(super) fn write(
     let source_count = right.checked_sub(left)?.checked_add(1)?;
     let mut field_ids:Vec<_>=(0..source_count).collect();
     field_ids.extend(pivot.groupings.iter().filter(|g|g.name.is_some()).map(|g|g.field));
+    field_ids.extend(pivot.calculated_fields.iter().map(|f|f.field));
     field_ids[source_count..].sort_unstable();
     let field_count=field_ids.len();
     let field_indexes:BTreeMap<_,_>=field_ids.iter().enumerate().map(|(index,&field)|(field,index)).collect();
@@ -90,6 +91,14 @@ pub(super) fn write(
         { values.insert(item(v, work)?, v.clone()); }
         discrete_sources.insert(group.base, values.into_values().collect::<Vec<_>>());
     }
+    let mut formula_names = BTreeMap::new();
+    for &field in &field_ids {
+        let name = if let Some(formula)=pivot.calculated_fields.iter().find(|f|f.field==field) {&formula.name}
+            else if let Some(name)=pivot.groupings.iter().find(|g|g.field==field).and_then(|g|g.name.as_ref()) {name}
+            else {let Value::Text(name)=value(top,left+field) else {return None};name};
+        *work=work.checked_sub(name.len().checked_add(128)?)?;
+        formula_names.insert(field,name.clone());
+    }
     let mut cache_fields = String::new();
     let mut pivot_fields = String::new();
     let mut pages = String::new();
@@ -97,9 +106,8 @@ pub(super) fn write(
     let mut base_indexes = BTreeMap::new();
     for field in field_ids {
         let grouping=pivot.groupings.iter().find(|g|g.field==field);
-        let name=if let Some(name)=grouping.and_then(|g|g.name.as_ref()) {name} else {
-            let Value::Text(name)=value(top,left+field) else {return None};name
-        };
+        let calculated=pivot.calculated_fields.iter().find(|f|f.field==field);
+        let name=formula_names.get(&field)?;
         *work = work.checked_sub(name.len().checked_mul(8)?)?;
         let filter = pivot.filters.iter().find(|filter| filter.field == field);
         // Shared items are needed for filter selections, including selected
@@ -309,7 +317,10 @@ pub(super) fn write(
             )
             .ok()?;
         }
-        if grouping.is_some() {
+        if let Some(calculated)=calculated {
+            let formula=calculated.exported_formula(&formula_names,work)?;
+            write!(cache_fields,r#"<cacheField name="{}" formula="{}" databaseField="0" numFmtId="0"><sharedItems count="0"/></cacheField>"#,escaped(name),escaped(&formula)).ok()?;
+        } else if grouping.is_some() {
             write!(cache_fields,r#"<cacheField name="{}" numFmtId="0" databaseField="{}">{grouping_xml}</cacheField>"#,escaped(name),u8::from(grouping.is_none_or(|g|g.name.is_none()))).ok()?;
         } else {
         write!(cache_fields, r#"<cacheField name="{}" numFmtId="0"><sharedItems count="{}" containsMixedTypes="1" containsNonDate="1" containsString="1" containsBlank="1" containsNumber="1">{shared_xml}</sharedItems>"#, escaped(name), ordered.len()).ok()?;

@@ -4,7 +4,7 @@ use super::{
     ColorScaleThreshold, ConditionalFormat, ConditionalIcon, ConditionalRule, ConditionalValue,
     DataBar, IconSet, IconThreshold, PivotCollapsed, PivotCalculation, PivotCaptions, PivotDataAxis,
     PivotFieldLayout, PivotFilter, PivotItem, PivotLabelFilter, PivotValueFilter, PivotDateFilter, PivotLayout, PivotSource, PivotSubtotal, PivotTable,
-    PivotFieldGroup, PivotValue, Spreadsheet, TextOperator, ValueOperator, model::*,
+    PivotCalculatedField, PivotFieldGroup, PivotValue, Spreadsheet, TextOperator, ValueOperator, model::*,
 };
 use mcp_protocol_rust::json::Value as Json;
 use std::{
@@ -763,6 +763,7 @@ structure!(PivotCaptions {
     subtotals = Vec::new()
 });
 structure!(PivotFieldGroup { field, base, name, parent, group_by, start, end, interval, auto_start, auto_end, labels; items = Vec::new() });
+structure!(PivotCalculatedField { field, name, formula, bindings });
 structure!(PivotCollapsed { field, items });
 structure!(PivotTable {
     name,
@@ -779,6 +780,7 @@ structure!(PivotTable {
     filters,
     row_totals,
     column_totals;
+    calculated_fields = Vec::new(),
     groupings = Vec::new(),
     collapsed = Vec::new(),
     subtotals = Vec::new(),
@@ -1330,6 +1332,10 @@ impl PivotLabelFilter {
     pub fn from_json(value: &Json) -> Result<Self> { Self::read(value) }
 }
 impl PivotFieldGroup {
+    pub fn to_json(&self) -> Json { self.json() }
+    pub fn from_json(value: &Json) -> Result<Self> { Self::read(value) }
+}
+impl PivotCalculatedField {
     pub fn to_json(&self) -> Json { self.json() }
     pub fn from_json(value: &Json) -> Result<Self> { Self::read(value) }
 }

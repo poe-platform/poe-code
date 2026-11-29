@@ -210,11 +210,22 @@ export interface Token {
 }
 
 export function splitSqlStatements(sql: string): string[] {
-  const statements: string[] = [];
+  return Array.from(scanSqlStatements(sql), statement => statement.sql);
+}
+
+export function isSqlComplete(sql: string): boolean {
+  for (const statement of scanSqlStatements(sql)) {
+    if (!statement.complete) return false;
+  }
+  return true;
+}
+
+function* scanSqlStatements(sql: string): Generator<{sql: string; complete: boolean}> {
   let start = 0;
   let i = 0;
   let inTriggerBegin = 0;
   let afterCreateTrigger = false;
+  let hasSql = false;
 
   while (i < sql.length) {
     const ch = sql[i]!;
@@ -230,9 +241,11 @@ export function splitSqlStatements(sql: string): string[] {
       while (i < sql.length && !(sql[i] === "*" && sql[i + 1] === "/")) {
         i += 1;
       }
+      if (i === sql.length) hasSql = true;
       i += 2;
       continue;
     }
+    if (!/\s/.test(ch)) hasSql = true;
     if (ch === "'" || ch === '"' || ch === "`") {
       const quote = ch;
       i += 1;
@@ -281,18 +294,18 @@ export function splitSqlStatements(sql: string): string[] {
     if (ch === ";" && inTriggerBegin === 0) {
       const stmt = sql.slice(start, i).trim();
       if (stmt.length > 0) {
-        statements.push(stmt);
+        yield {sql: stmt, complete: true};
       }
       start = i + 1;
       afterCreateTrigger = false;
+      hasSql = false;
     }
     i += 1;
   }
   const tail = sql.slice(start).trim();
   if (tail.length > 0) {
-    statements.push(tail);
+    yield {sql: tail, complete: !hasSql};
   }
-  return statements;
 }
 
 export function tokenizeSql(sql: string): Token[] {

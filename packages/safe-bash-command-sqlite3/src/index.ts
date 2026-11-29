@@ -21,7 +21,7 @@ import {
 import {
   SqliteDatabase, SqliteConstraintError,
   matchGlob, matchLike,
-  splitSqlStatements, tokenizeSql,
+  splitSqlStatements, isSqlComplete, tokenizeSql,
   type QueryResultSet,
   type SqlValue
 } from "./engine.js";
@@ -1468,7 +1468,7 @@ export function createSqlite3Command(options: Sqlite3CommandsOptions = {}): Comm
           }
         } else {
           sqlBuffer.push(line);
-          if (trimmed.endsWith(";") && !(/\bCREATE\s+(?:TEMP\s+|TEMPORARY\s+)?TRIGGER\b[\s\S]*\bBEGIN\b/i.test(sqlBuffer.join("\n")) && !/\bEND\s*;\s*$/i.test(sqlBuffer.join("\n")))) {
+          if (isSqlComplete(sqlBuffer.join("\n"))) {
             const ok = await flushSqlBuffer();
             if (!ok) {
               return false;
@@ -2015,7 +2015,7 @@ export function evalSyncSqlite3(
           if (state.exitRequested) return true;
         } else {
           sqlBuffer.push(line);
-          if (trimmed.endsWith(";") && !(/\bCREATE\s+(?:TEMP\s+|TEMPORARY\s+)?TRIGGER\b[\s\S]*\bBEGIN\b/i.test(sqlBuffer.join("\n")) && !/\bEND\s*;\s*$/i.test(sqlBuffer.join("\n")))) {
+          if (isSqlComplete(sqlBuffer.join("\n"))) {
             if (!flushSqlBuffer()) return false;
             if (state.exitRequested) return true;
           }

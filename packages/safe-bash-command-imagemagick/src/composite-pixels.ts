@@ -23,9 +23,9 @@ export function magickCompositeMode(mode: string): { name: string; preservesAlph
     else if (name === "copyyellow") name = "copyblue";
     else if (name === "add") name = "modulusadd";
     else if (name === "subtract") name = "modulussubtract";
-    // Source-over creates fractional samples even when both inputs are 8-bit.
+    // Compose preserves the destination's channel set unless the mode explicitly creates alpha.
     return { name,
-        preservesAlpha: ["bumpmap", "clear", "over", "srcover", "lightenintensity", "darkenintensity", "intensity", "difference", "src", "source", "copy", "xor", "blend", "dissolve", "in", "srcin", "out", "srcout", "dstin", "destin", "dstout", "destout"].includes(name) };
+        preservesAlpha: !["copyalpha", "copyopacity", "changemask"].includes(name) };
 }
 
 export function* compositePixelsSteps(dst: CompositeRaster, src: CompositeRaster, out: Uint8Array | Float64Array, modeRaw: string, left: number, top: number, composeArgs?: string, fuzz = 0, clipToOverlay = false): Generator<undefined, void, unknown> {

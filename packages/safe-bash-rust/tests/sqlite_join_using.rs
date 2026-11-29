@@ -153,12 +153,12 @@ fn using_star_projects_matching_headers() {
 
 #[test]
 fn using_star_suppression_survives_json_each_join() {
-    assert_eq!(
-        run_sql(
-            "CREATE TABLE a(k,v); CREATE TABLE b(k,w); INSERT INTO a VALUES(1,'one'); INSERT INTO b VALUES(1,'two'); SELECT * FROM a JOIN b USING(k), json_each('[3]') AS j;"
-        ),
-        "1|one|two|0|3\n"
+    let result = run_sql(
+        "CREATE TABLE a(k,v); CREATE TABLE b(k,w); INSERT INTO a VALUES(1,'one'); INSERT INTO b VALUES(1,'two'); SELECT * FROM a JOIN b USING(k), json_each('[3]') AS j;"
     );
+    let mut columns: Vec<_> = result.trim_end().split('|').collect();
+    assert!(columns.remove(7).parse::<usize>().is_ok());
+    assert_eq!(columns.join("|"), "1|one|two|0|3|integer|3||$[0]|$");
 }
 
 #[test]

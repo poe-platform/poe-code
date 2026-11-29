@@ -293,3 +293,51 @@ fn deleting_an_offset_anchor_keeps_button_dimensions_valid() {
     assert_eq!(anchors(&output), [[2, 0, 1, 0, 2, 0, 2, 0]]);
     Spreadsheet::from_json(&book.to_json(), LIMIT).unwrap();
 }
+
+#[test]
+fn bound_placements_project_without_changing_button_content_or_movement_mode() {
+    use safe_bash_rust::commands::spreadsheet::{
+        DrawingAnchor, legacy_button_anchors, set_legacy_button_anchors,
+    };
+    for flags in [
+        "",
+        "<x:MoveWithCells/>",
+        "<x:MoveWithCells/><x:SizeWithCells/>",
+    ] {
+        let bytes = mutate_vml(|s| s.replace("<x:Anchor>", &format!("{flags}<x:Anchor>")));
+        let mut book = Spreadsheet::import_xlsx(&bytes, LIMIT).unwrap();
+        let source = book.sheets[0].legacy_buttons.as_ref().unwrap();
+        let mut anchors = legacy_button_anchors(source, &mut { LIMIT }).unwrap();
+        assert_eq!(
+            set_legacy_button_anchors(source, &book.sheets[0], &anchors, &mut { LIMIT }).unwrap(),
+            *source
+        );
+        match &mut anchors[0] {
+            DrawingAnchor::Absolute { y, .. } => *y += 2 * 15 * 12700,
+            DrawingAnchor::OneCell { from, .. } => from.row += 2,
+            DrawingAnchor::TwoCell { from, to } => {
+                from.row += 2;
+                to.row += 2;
+            }
+        }
+        let moved =
+            set_legacy_button_anchors(source, &book.sheets[0], &anchors, &mut { LIMIT }).unwrap();
+        assert!(moved.contains("Button1_Click") && moved.contains("Button 1"));
+        assert_eq!(
+            legacy_button_anchors(&moved, &mut { LIMIT }).unwrap(),
+            anchors
+        );
+        assert!(set_legacy_button_anchors(source, &book.sheets[0], &[], &mut { LIMIT }).is_err());
+        assert!(set_legacy_button_anchors(source, &book.sheets[0], &anchors, &mut { 1 }).is_err());
+        book.sheets[0].legacy_buttons = Some(moved);
+        let exported = book.export_xlsx(LIMIT).unwrap();
+        let restored = Spreadsheet::import_xlsx(&exported, LIMIT).unwrap();
+        assert_eq!(
+            legacy_button_anchors(restored.sheets[0].legacy_buttons.as_ref().unwrap(), &mut {
+                LIMIT
+            })
+            .unwrap(),
+            anchors
+        );
+    }
+}

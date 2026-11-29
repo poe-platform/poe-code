@@ -11,6 +11,7 @@ use crate::commands::{
 const VML: &str = "urn:schemas-microsoft-com:vml";
 const EXCEL: &str = "urn:schemas-microsoft-com:office:excel";
 const LIMIT: &str = "Legacy buttons exceed workbook limit";
+use super::super::{DrawingAnchor, DrawingMarker};
 
 fn local(e: &Element) -> &str {
     e.tag.rsplit(':').next().unwrap_or(&e.tag)
@@ -159,6 +160,177 @@ fn set_anchor(shape: &mut Element, values: [i64; 8]) {
             }
         }
     }
+}
+
+fn placement(shape: &Element) -> Result<DrawingAnchor, String> {
+    let data = client(shape).ok_or("Missing legacy button data")?;
+    let values = anchor(data)?;
+    let marker = |i| DrawingMarker {
+        column: values[i] as usize,
+        column_offset: values[i + 1] * 9525,
+        row: values[i + 2] as usize,
+        row_offset: values[i + 3] * 9525,
+    };
+    let points = |property| style_points(shape, property).map(|n| (n * 12700.).round() as i64);
+    if flag(data, "SizeWithCells") {
+        if !flag(data, "MoveWithCells") {
+            return Err("Unsupported legacy button movement mode".into());
+        }
+        Ok(DrawingAnchor::TwoCell {
+            from: marker(0),
+            to: marker(4),
+        })
+    } else if flag(data, "MoveWithCells") {
+        Ok(DrawingAnchor::OneCell {
+            from: marker(0),
+            width: points("width")?,
+            height: points("height")?,
+        })
+    } else {
+        Ok(DrawingAnchor::Absolute {
+            x: points("margin-left")?,
+            y: points("margin-top")?,
+            width: points("width")?,
+            height: points("height")?,
+        })
+    }
+}
+
+/// Read VML buttons using the same placement types as worksheet charts. Callers
+/// can bind their cell markers to stable row/column identities.
+pub fn legacy_button_anchors(source: &str, work: &mut usize) -> Result<Vec<DrawingAnchor>, String> {
+    let root = parse(source, work)?;
+    validate(&root, false)?;
+    elements(&root.children, "shape")
+        .into_iter()
+        .map(placement)
+        .collect()
+}
+
+/// Project previously bound button placements into the current worksheet.
+/// Unchanged placements retain the authored XML, including its whitespace.
+pub fn set_legacy_button_anchors(
+    source: &str,
+    sheet: &super::Sheet<String>,
+    anchors: &[DrawingAnchor],
+    work: &mut usize,
+) -> Result<String, String> {
+    use super::super::drawings::anchors::{locate, physical};
+    let mut root = parse(source, work)?;
+    if validate(&root, false)? != anchors.len() {
+        return Err("Legacy button anchor count differs".into());
+    }
+    let mut next = anchors.iter();
+    for node in &mut root.children {
+        let Node::Element(shape) = node else { continue };
+        if shape.namespace != VML || local(shape) != "shape" {
+            continue;
+        }
+        let target = next.next().ok_or("Missing legacy button placement")?;
+        let original = placement(shape)?;
+        if std::mem::discriminant(&original) != std::mem::discriminant(target) {
+            return Err("Legacy button movement mode differs".into());
+        }
+        if original == *target {
+            continue;
+        }
+        let position = |marker: &DrawingMarker, work: &mut usize| -> Result<[i128; 2], String> {
+            if marker.column >= 16384
+                || marker.row >= 1048576
+                || marker.column_offset < 0
+                || marker.row_offset < 0
+            {
+                return Err("Invalid legacy button marker".into());
+            }
+            Ok([
+                physical(
+                    &sheet.columns,
+                    sheet.default_column_width.unwrap_or(48.),
+                    (marker.column, marker.column_offset),
+                    work,
+                )?,
+                physical(
+                    &sheet.rows,
+                    sheet.default_row_height.unwrap_or(12.75),
+                    (marker.row, marker.row_offset),
+                    work,
+                )?,
+            ])
+        };
+        let (from, to) = match target {
+            DrawingAnchor::TwoCell { from, to } => (position(from, work)?, position(to, work)?),
+            DrawingAnchor::OneCell {
+                from,
+                width,
+                height,
+            } => {
+                if *width < 0 || *height < 0 {
+                    return Err("Invalid legacy button size".into());
+                }
+                let start = position(from, work)?;
+                (
+                    start,
+                    [
+                        start[0] + i128::from(*width),
+                        start[1] + i128::from(*height),
+                    ],
+                )
+            }
+            DrawingAnchor::Absolute {
+                x,
+                y,
+                width,
+                height,
+            } => {
+                if [x, y, width, height].iter().any(|&&v| v < 0) {
+                    return Err("Invalid legacy button position".into());
+                }
+                (
+                    [i128::from(*x), i128::from(*y)],
+                    [
+                        i128::from(*x) + i128::from(*width),
+                        i128::from(*y) + i128::from(*height),
+                    ],
+                )
+            }
+        };
+        if to[0] < from[0] || to[1] < from[1] {
+            return Err("Inverted legacy button anchor".into());
+        }
+        let mut values = [0; 8];
+        for (i, axes, default, maximum, start, end, margin, size) in [
+            (
+                0,
+                &sheet.columns,
+                sheet.default_column_width.unwrap_or(48.),
+                16384,
+                from[0],
+                to[0],
+                "margin-left",
+                "width",
+            ),
+            (
+                2,
+                &sheet.rows,
+                sheet.default_row_height.unwrap_or(12.75),
+                1048576,
+                from[1],
+                to[1],
+                "margin-top",
+                "height",
+            ),
+        ] {
+            for (offset, point) in [(i, start), (i + 4, end)] {
+                let (index, emu) = locate(axes, default, point, maximum, work)?;
+                values[offset] = index as i64;
+                values[offset + 1] = (emu + 4762) / 9525;
+            }
+            set_style(shape, margin, start)?;
+            set_style(shape, size, end - start)?;
+        }
+        set_anchor(shape, values);
+    }
+    serialize(&root, work)
 }
 
 fn validate(root: &Element, allow_notes: bool) -> Result<usize, String> {

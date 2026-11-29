@@ -62,7 +62,8 @@ export async function encodeNative(candidate: Candidate, options: EncodeOptions,
     if (typeof node.value === "number" && !Number.isFinite(node.value)) return node.value === Infinity ? ".inf" : node.value === -Infinity ? "-.inf" : ".nan";
     return Object.is(node.value, -0) ? "-0" : String(node.value);
   };
-  if (options.format === "yaml" && yaml.isScalar(candidate.node) && candidate.node.value === null && candidate.node.source === "") {
+  if (options.format === "yaml" && yaml.isScalar(candidate.node) && candidate.node.value === null && candidate.node.source === ""
+    && (options.unwrap || !candidate.node.anchor && !candidate.node.tag)) {
     return candidate.document.doc.directives?.docStart && candidate.node === candidate.document.doc.contents ? "---\n" : "\n";
   }
   if (options.unwrap && yaml.isScalar(candidate.node)) return `${candidate.node.source ?? primitive(candidate.node)}\n`;
@@ -244,7 +245,10 @@ export async function encodeNative(candidate: Candidate, options: EncodeOptions,
     } else doc.commentBefore = candidate.document.doc.commentBefore;
     doc.comment = candidate.document.doc.comment;
   }
-  const text = doc.toString({ indent: Math.max(2, options.indent), indentSeq: !options.compactSequence, flowCollectionPadding: false, lineWidth: 0, verifyAliasOrder: false });
+  let text = doc.toString({ indent: Math.max(2, options.indent), indentSeq: !options.compactSequence, flowCollectionPadding: false, lineWidth: 0, verifyAliasOrder: false });
+  if (yaml.isScalar(doc.contents) && doc.contents.value === null && doc.contents.source === "" && text.endsWith(" \n")) {
+    text = `${text.slice(0, -2)}\n`;
+  }
   append(text);
   return chunks.join("");
 }

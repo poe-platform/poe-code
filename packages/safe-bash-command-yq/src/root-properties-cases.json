@@ -1,0 +1,764 @@
+[
+  {
+    "args": [
+      "-ojson",
+      "-I0",
+      "--",
+      "."
+    ],
+    "input": "&xs\n- 1\n- 2\n",
+    "exitCode": 0,
+    "stdout": "[1,2]\n",
+    "stderr": ""
+  },
+  {
+    "args": [
+      "-ojson",
+      "-I0",
+      "--",
+      "."
+    ],
+    "input": "&xs # comment\n- 1\n- 2\n",
+    "exitCode": 0,
+    "stdout": "[1,2]\n",
+    "stderr": ""
+  },
+  {
+    "args": [
+      "-ojson",
+      "-I0",
+      "--",
+      "."
+    ],
+    "input": "!!seq\n- 1\n- 2\n",
+    "exitCode": 0,
+    "stdout": "[1,2]\n",
+    "stderr": ""
+  },
+  {
+    "args": [
+      "-ojson",
+      "-I0",
+      "--",
+      "."
+    ],
+    "input": "!example\n- 1\n- 2\n",
+    "exitCode": 0,
+    "stdout": "[1,2]\n",
+    "stderr": ""
+  },
+  {
+    "args": [
+      "-ojson",
+      "-I0",
+      "--",
+      "."
+    ],
+    "input": "&xs !!seq\n- 1\n- 2\n",
+    "exitCode": 0,
+    "stdout": "[1,2]\n",
+    "stderr": ""
+  },
+  {
+    "args": [
+      "-ojson",
+      "-I0",
+      "--",
+      "."
+    ],
+    "input": "&obj\na: 1\n",
+    "exitCode": 0,
+    "stdout": "{\"a\":1}\n",
+    "stderr": ""
+  },
+  {
+    "args": [
+      "-ojson",
+      "-I0",
+      "--",
+      "."
+    ],
+    "input": "&n\n1\n",
+    "exitCode": 0,
+    "stdout": "1\n",
+    "stderr": ""
+  },
+  {
+    "args": [
+      "-ojson",
+      "-I0",
+      "--",
+      "."
+    ],
+    "input": "!!str\n1\n",
+    "exitCode": 0,
+    "stdout": "\"1\"\n",
+    "stderr": ""
+  },
+  {
+    "args": [
+      "-ojson",
+      "-I0",
+      "--",
+      "."
+    ],
+    "input": "&empty\n",
+    "exitCode": 0,
+    "stdout": "null\n",
+    "stderr": ""
+  },
+  {
+    "args": [
+      "-ojson",
+      "-I0",
+      "--",
+      "."
+    ],
+    "input": "---\n&xs\n- 1\n---\n&ys\n- 2\n",
+    "exitCode": 0,
+    "stdout": "[1]\n[2]\n",
+    "stderr": ""
+  },
+  {
+    "args": [
+      "-ojson",
+      "-I0",
+      "--",
+      "."
+    ],
+    "input": "# before\n&xs # after\n  - 1\n  - 2\n",
+    "exitCode": 0,
+    "stdout": "[1,2]\n",
+    "stderr": ""
+  },
+  {
+    "args": [
+      "-ojson",
+      "-I0",
+      "--",
+      "type"
+    ],
+    "input": "# before\n&xs # after\n  - 1\n  - 2\n",
+    "exitCode": 0,
+    "stdout": "\"!!seq\"\n",
+    "stderr": ""
+  },
+  {
+    "args": [
+      "-ojson",
+      "-I0",
+      "--",
+      "."
+    ],
+    "input": "&xs [1, 2]\n",
+    "exitCode": 0,
+    "stdout": "[1,2]\n",
+    "stderr": ""
+  },
+  {
+    "args": [
+      "-ojson",
+      "-I0",
+      "--",
+      "type"
+    ],
+    "input": "&xs [1, 2]\n",
+    "exitCode": 0,
+    "stdout": "\"!!seq\"\n",
+    "stderr": ""
+  },
+  {
+    "args": [
+      "-ojson",
+      "-I0",
+      "--",
+      "."
+    ],
+    "input": "!!seq &xs\n- 1\n- 2\n",
+    "exitCode": 0,
+    "stdout": "[1,2]\n",
+    "stderr": ""
+  },
+  {
+    "args": [
+      "-ojson",
+      "-I0",
+      "--",
+      "type"
+    ],
+    "input": "!!seq &xs\n- 1\n- 2\n",
+    "exitCode": 0,
+    "stdout": "\"!!seq\"\n",
+    "stderr": ""
+  },
+  {
+    "args": [
+      "-ojson",
+      "-I0",
+      "--",
+      "."
+    ],
+    "input": "&xs\n- &n 1\n- *n\n",
+    "exitCode": 0,
+    "stdout": "[1,1]\n",
+    "stderr": ""
+  },
+  {
+    "args": [
+      "-ojson",
+      "-I0",
+      "--",
+      "type"
+    ],
+    "input": "&xs\n- &n 1\n- *n\n",
+    "exitCode": 0,
+    "stdout": "\"!!seq\"\n",
+    "stderr": ""
+  },
+  {
+    "args": [
+      "-ojson",
+      "-I0",
+      "--",
+      "."
+    ],
+    "input": "&flag\ntrue\n",
+    "exitCode": 0,
+    "stdout": "true\n",
+    "stderr": ""
+  },
+  {
+    "args": [
+      "-ojson",
+      "-I0",
+      "--",
+      "type"
+    ],
+    "input": "&flag\ntrue\n",
+    "exitCode": 0,
+    "stdout": "\"!!bool\"\n",
+    "stderr": ""
+  },
+  {
+    "args": [
+      "-ojson",
+      "-I0",
+      "--",
+      "."
+    ],
+    "input": "&flag\nFALSE\n",
+    "exitCode": 0,
+    "stdout": "false\n",
+    "stderr": ""
+  },
+  {
+    "args": [
+      "-ojson",
+      "-I0",
+      "--",
+      "type"
+    ],
+    "input": "&flag\nFALSE\n",
+    "exitCode": 0,
+    "stdout": "\"!!bool\"\n",
+    "stderr": ""
+  },
+  {
+    "args": [
+      "-ojson",
+      "-I0",
+      "--",
+      "."
+    ],
+    "input": "&n\n9007199254740993\n",
+    "exitCode": 0,
+    "stdout": "9007199254740993\n",
+    "stderr": ""
+  },
+  {
+    "args": [
+      "-ojson",
+      "-I0",
+      "--",
+      "type"
+    ],
+    "input": "&n\n9007199254740993\n",
+    "exitCode": 0,
+    "stdout": "\"!!int\"\n",
+    "stderr": ""
+  },
+  {
+    "args": [
+      "-ojson",
+      "-I0",
+      "--",
+      "."
+    ],
+    "input": "&n\n1.20\n",
+    "exitCode": 0,
+    "stdout": "1.20\n",
+    "stderr": ""
+  },
+  {
+    "args": [
+      "-ojson",
+      "-I0",
+      "--",
+      "type"
+    ],
+    "input": "&n\n1.20\n",
+    "exitCode": 0,
+    "stdout": "\"!!float\"\n",
+    "stderr": ""
+  },
+  {
+    "args": [
+      "-ojson",
+      "-I0",
+      "--",
+      "."
+    ],
+    "input": "!!float &n\n2\n",
+    "exitCode": 0,
+    "stdout": "2.0\n",
+    "stderr": ""
+  },
+  {
+    "args": [
+      "-ojson",
+      "-I0",
+      "--",
+      "type"
+    ],
+    "input": "!!float &n\n2\n",
+    "exitCode": 0,
+    "stdout": "\"!!float\"\n",
+    "stderr": ""
+  },
+  {
+    "args": [
+      "-ojson",
+      "-I0",
+      "--",
+      "."
+    ],
+    "input": "&n\n0x10\n",
+    "exitCode": 0,
+    "stdout": "16\n",
+    "stderr": ""
+  },
+  {
+    "args": [
+      "-ojson",
+      "-I0",
+      "--",
+      "type"
+    ],
+    "input": "&n\n0x10\n",
+    "exitCode": 0,
+    "stdout": "\"!!int\"\n",
+    "stderr": ""
+  },
+  {
+    "args": [
+      "-ojson",
+      "-I0",
+      "--",
+      "."
+    ],
+    "input": "&s\n\"hello\\nworld\"\n",
+    "exitCode": 0,
+    "stdout": "\"hello\\nworld\"\n",
+    "stderr": ""
+  },
+  {
+    "args": [
+      "-ojson",
+      "-I0",
+      "--",
+      "type"
+    ],
+    "input": "&s\n\"hello\\nworld\"\n",
+    "exitCode": 0,
+    "stdout": "\"!!str\"\n",
+    "stderr": ""
+  },
+  {
+    "args": [
+      "-ojson",
+      "-I0",
+      "--",
+      "."
+    ],
+    "input": "&s\n|\n  hello\n  world\n",
+    "exitCode": 0,
+    "stdout": "\"hello\\nworld\\n\"\n",
+    "stderr": ""
+  },
+  {
+    "args": [
+      "-ojson",
+      "-I0",
+      "--",
+      "type"
+    ],
+    "input": "&s\n|\n  hello\n  world\n",
+    "exitCode": 0,
+    "stdout": "\"!!str\"\n",
+    "stderr": ""
+  },
+  {
+    "args": [
+      "-ojson",
+      "-I0",
+      "--",
+      "."
+    ],
+    "input": "&s\n>\n  hello\n  world\n",
+    "exitCode": 0,
+    "stdout": "\"hello world\\n\"\n",
+    "stderr": ""
+  },
+  {
+    "args": [
+      "-ojson",
+      "-I0",
+      "--",
+      "type"
+    ],
+    "input": "&s\n>\n  hello\n  world\n",
+    "exitCode": 0,
+    "stdout": "\"!!str\"\n",
+    "stderr": ""
+  },
+  {
+    "args": [
+      "-ojson",
+      "-I0",
+      "--",
+      "."
+    ],
+    "input": "&s !!str\nfalse\n",
+    "exitCode": 0,
+    "stdout": "\"false\"\n",
+    "stderr": ""
+  },
+  {
+    "args": [
+      "-ojson",
+      "-I0",
+      "--",
+      "type"
+    ],
+    "input": "&s !!str\nfalse\n",
+    "exitCode": 0,
+    "stdout": "\"!!str\"\n",
+    "stderr": ""
+  },
+  {
+    "args": [
+      "-ojson",
+      "-I0",
+      "--",
+      "."
+    ],
+    "input": "&s !!str\n",
+    "exitCode": 0,
+    "stdout": "\"\"\n",
+    "stderr": ""
+  },
+  {
+    "args": [
+      "-ojson",
+      "-I0",
+      "--",
+      "type"
+    ],
+    "input": "&s !!str\n",
+    "exitCode": 0,
+    "stdout": "\"!!str\"\n",
+    "stderr": ""
+  },
+  {
+    "args": [
+      "-ojson",
+      "-I0",
+      "--",
+      "."
+    ],
+    "input": "&n\nnull\n",
+    "exitCode": 0,
+    "stdout": "null\n",
+    "stderr": ""
+  },
+  {
+    "args": [
+      "-ojson",
+      "-I0",
+      "--",
+      "type"
+    ],
+    "input": "&n\nnull\n",
+    "exitCode": 0,
+    "stdout": "\"!!null\"\n",
+    "stderr": ""
+  },
+  {
+    "args": [
+      "-ojson",
+      "-I0",
+      "--",
+      "."
+    ],
+    "input": "&n\n~\n",
+    "exitCode": 0,
+    "stdout": "null\n",
+    "stderr": ""
+  },
+  {
+    "args": [
+      "-ojson",
+      "-I0",
+      "--",
+      "type"
+    ],
+    "input": "&n\n~\n",
+    "exitCode": 0,
+    "stdout": "\"!!null\"\n",
+    "stderr": ""
+  },
+  {
+    "args": [
+      "-ojson",
+      "-I0",
+      "--",
+      "."
+    ],
+    "input": "!custom\nhello\n",
+    "exitCode": 0,
+    "stdout": "\"hello\"\n",
+    "stderr": ""
+  },
+  {
+    "args": [
+      "-ojson",
+      "-I0",
+      "--",
+      "."
+    ],
+    "input": "&obj\n  a:\n  b: 1\n",
+    "exitCode": 0,
+    "stdout": "{\"a\":null,\"b\":1}\n",
+    "stderr": ""
+  },
+  {
+    "args": [
+      "-ojson",
+      "-I0",
+      "--",
+      "type"
+    ],
+    "input": "&obj\n  a:\n  b: 1\n",
+    "exitCode": 0,
+    "stdout": "\"!!map\"\n",
+    "stderr": ""
+  },
+  {
+    "args": [
+      "-ojson",
+      "-I0",
+      "--",
+      "."
+    ],
+    "input": "&xs\n- a: 1\n- b: 2\n",
+    "exitCode": 0,
+    "stdout": "[{\"a\":1},{\"b\":2}]\n",
+    "stderr": ""
+  },
+  {
+    "args": [
+      "-ojson",
+      "-I0",
+      "--",
+      "type"
+    ],
+    "input": "&xs\n- a: 1\n- b: 2\n",
+    "exitCode": 0,
+    "stdout": "\"!!seq\"\n",
+    "stderr": ""
+  },
+  {
+    "args": [
+      "--",
+      "."
+    ],
+    "input": "&xs\n- 1\n- 2\n",
+    "exitCode": 0,
+    "stdout": "&xs\n- 1\n- 2\n",
+    "stderr": ""
+  },
+  {
+    "args": [
+      "--unwrapScalar=false",
+      "--",
+      "."
+    ],
+    "input": "&xs\n- 1\n- 2\n",
+    "exitCode": 0,
+    "stdout": "&xs\n- 1\n- 2\n",
+    "stderr": ""
+  },
+  {
+    "args": [
+      "--",
+      "."
+    ],
+    "input": "&obj\na: 1\n",
+    "exitCode": 0,
+    "stdout": "&obj\na: 1\n",
+    "stderr": ""
+  },
+  {
+    "args": [
+      "--unwrapScalar=false",
+      "--",
+      "."
+    ],
+    "input": "&obj\na: 1\n",
+    "exitCode": 0,
+    "stdout": "&obj\na: 1\n",
+    "stderr": ""
+  },
+  {
+    "args": [
+      "--",
+      "."
+    ],
+    "input": "&n\n1.20\n",
+    "exitCode": 0,
+    "stdout": "1.20\n",
+    "stderr": ""
+  },
+  {
+    "args": [
+      "--unwrapScalar=false",
+      "--",
+      "."
+    ],
+    "input": "&n\n1.20\n",
+    "exitCode": 0,
+    "stdout": "&n 1.20\n",
+    "stderr": ""
+  },
+  {
+    "args": [
+      "--",
+      "."
+    ],
+    "input": "&empty\n",
+    "exitCode": 0,
+    "stdout": "\n",
+    "stderr": ""
+  },
+  {
+    "args": [
+      "--unwrapScalar=false",
+      "--",
+      "."
+    ],
+    "input": "&empty\n",
+    "exitCode": 0,
+    "stdout": "&empty\n",
+    "stderr": ""
+  },
+  {
+    "args": [
+      "--",
+      "error(.)"
+    ],
+    "input": "&n\n1.20\n",
+    "exitCode": 1,
+    "stdout": "",
+    "stderr": "Error: 1.20\n"
+  },
+  {
+    "args": [
+      "--",
+      "error(.)"
+    ],
+    "input": "!!float &n\n2\n",
+    "exitCode": 1,
+    "stdout": "",
+    "stderr": "Error: 2\n"
+  },
+  {
+    "input": "&n\n.inf\n",
+    "args": [
+      "--",
+      "."
+    ],
+    "exitCode": 0,
+    "stdout": ".inf\n",
+    "stderr": ""
+  },
+  {
+    "input": "&n\n-.inf\n",
+    "args": [
+      "--",
+      "."
+    ],
+    "exitCode": 0,
+    "stdout": "-.inf\n",
+    "stderr": ""
+  },
+  {
+    "input": "&n\n.nan\n",
+    "args": [
+      "--",
+      "."
+    ],
+    "exitCode": 0,
+    "stdout": ".nan\n",
+    "stderr": ""
+  },
+  {
+    "input": "&n\n!!float .inf\n",
+    "args": [
+      "--",
+      "."
+    ],
+    "exitCode": 0,
+    "stdout": ".inf\n",
+    "stderr": ""
+  },
+  {
+    "input": "&n\n!!float .nan\n",
+    "args": [
+      "--",
+      "."
+    ],
+    "exitCode": 0,
+    "stdout": ".nan\n",
+    "stderr": ""
+  },
+  {
+    "input": "&n\n!!str .inf\n",
+    "args": [
+      "--",
+      "."
+    ],
+    "exitCode": 0,
+    "stdout": ".inf\n",
+    "stderr": ""
+  },
+  {
+    "input": "&n\n!!str .inf\n",
+    "args": [
+      "--",
+      "type"
+    ],
+    "exitCode": 0,
+    "stdout": "!!str\n",
+    "stderr": ""
+  }
+]

@@ -1,3 +1,4 @@
+import { identifyVerboseDetails, identifyVerboseFormat } from "./identify-verbose.js";
 import { dashStrokePolygons, polygonFillCoverage, type DrawPoint } from "./draw-dash.js";
 import { boundaryCoverage, boundaryEdges, roundRectanglePoints, type BoundaryPoint } from "./draw-boundary.js";
 import { gaussianKernelWeights, laplacianKernel } from "./named-kernel.js";
@@ -9766,7 +9767,13 @@ function* runIdentifyCliSteps(argv: readonly string[], files: Map<string, Uint8A
                 rawCoder === "rgb" ? 3 : rawCoder === "gray" ? 1 : rawCoder === "graya" ? 2 : rawCoder === "cmyk" ? 4 : rawCoder === "cmyka" ? 5 : rawCoder, readState.inputOffset);
         } : undefined;
         let inspected:IdentifyInspection|undefined;
-        if(reader && !inlineImage)yield {async run(){inspected=await reader(baseInPath,pageIdx,verbose,customFormat===undefined?(locateMaximum ? async (_metadata,_size,pixels)=>identifyStoredMaximum(await pixels(),locateLimit,precision,signal) : undefined):(metadata,size,pixels)=>formatRetainedIdentify(customFormat!,density === undefined ? metadata : applyMagickDensity(metadata, density),{filePath:baseInPath,originalInput:target.originalInput,byteLen:size,sceneIdx:pageIdx??0,outputScene:target.outputScene??pageIdx??0,listIndex:target.listIndex,sceneCount:sceneCount??metadata.pages??1,precision,analysis,channelSelection,ping,optionProperties:{format:customFormat!}},density === undefined ? pixels : async () => { const raster = await pixels(); return { ...raster, image: applyMagickDensity(raster.image, density) }; },signal),convexHull && verbose && customFormat === undefined ? precision : undefined,moments && verbose && customFormat === undefined ? precision : undefined,precision,rawInput,inlineGeom === undefined ? undefined : (image, storage) => applyStoredInlineReadModifier(image, inlineGeom, baseInPath, readState, { storage }, signal ?? new AbortController().signal, false, analysis));}};
+        if(reader && !inlineImage)yield {async run(){inspected=await reader(baseInPath,pageIdx,verbose,customFormat===undefined?(locateMaximum ? async (_metadata,_size,pixels)=>identifyStoredMaximum(await pixels(),locateLimit,precision,signal) : undefined):(metadata,size,pixels)=>formatRetainedIdentify(customFormat!,density === undefined ? metadata : applyMagickDensity(metadata, density),{filePath:baseInPath,originalInput:target.originalInput,byteLen:size,sceneIdx:pageIdx??0,outputScene:target.outputScene??pageIdx??0,listIndex:target.listIndex,sceneCount:sceneCount??metadata.pages??1,precision,analysis,channelSelection,ping,optionProperties:{format:customFormat!}},density === undefined ? pixels : async () => { const raster = await pixels(); return { ...raster, image: applyMagickDensity(raster.image, density) }; },signal),convexHull && verbose && customFormat === undefined ? precision : undefined,moments && verbose && customFormat === undefined ? precision : undefined,precision,rawInput,inlineGeom === undefined ? undefined : (image, storage) => applyStoredInlineReadModifier(image, inlineGeom, baseInPath, readState, { storage }, signal ?? new AbortController().signal, false, analysis), async (metadata, pixels) => {
+            const description = density === undefined ? metadata : applyMagickDensity(metadata, density);
+            const context = { sceneIdx: pageIdx ?? 0, outputScene: target.outputScene ?? pageIdx ?? 0, sceneCount: sceneCount ?? metadata.pages ?? 1, precision };
+            const attributes = await formatRetainedIdentify(identifyVerboseFormat(metadata), description, context, pixels, signal);
+            const signature = await formatRetainedIdentify("%#", description, context, pixels, signal);
+            return identifyVerboseDetails(description, baseInPath, attributes, signature);
+        });}};
         let bytes = baseInPath === "-" ? stdinBytes : files.get(inPath) ?? files.get(baseInPath);
         const byteLength = bytes?.byteLength;
         if (!bytes&&!inspected&&!inlineImage) {
@@ -9833,21 +9840,18 @@ function* runIdentifyCliSteps(argv: readonly string[], files: Map<string, Uint8A
                 }
             }
             else if (verbose) {
-                const depth = meta.format === "png" && meta.isPalette
-                    ? `${meta.bitsPerSample !== 8 ? `${meta.bitsPerSample}/` : ""}8`
-                    : bitDepth;
                 const stats = inspected?.stats??(yield* computeImageStatsSteps(inlineImage ?? decodeImage(encoded!, inputOptions)));
                 const histogram = inspected?.histogram ?? (yield* formatHistogramOutputSteps(inlineImage ?? decodeImage(encoded!, inputOptions), precision, identifyHistogramColorLimit));
                 const colors = histogram.trim() ? histogram.trimEnd().split("\n").length : 0;
-                outParts.push(`Image: ${inPath}\n` +
-                    `  Format: ${meta.format.toUpperCase()}\n` +
-                    `  Geometry: ${meta.width}x${meta.height}+0+0\n` +
-                    `  Resolution: ${yield* formatMagickPropertyStringSteps("%xx%y", meta, () => inlineImage ?? decodeImage(encoded!, inputOptions))}\n` +
-                    `  Colorspace: ${spaceLabel}\n` +
-                    `  Rendering intent: ${["Perceptual", "Relative", "Saturation", "Absolute", "Undefined"].find(intent => intent.toLowerCase() === meta.renderingIntent?.toLowerCase()) ?? "Perceptual"}\n` +
-                    `  Depth: ${depth}-bit\n` +
-                    `  Channels: ${meta.channels}\n` +
-                    `  Alpha: ${meta.hasAlpha ? "True" : "False"}\n` +
+                if (inspected?.details !== undefined) outParts.push(inspected.details);
+                else {
+                    const image = inlineImage ?? decodeImage(encoded!, inputOptions), description = { ...image, ...meta };
+                    const context = { sceneIdx: pageIdx ?? 0, outputScene: target.outputScene ?? pageIdx ?? 0, sceneCount: sceneCount ?? meta.pages ?? 1, precision };
+                    const attributes = yield* formatMagickPropertyStringSteps(identifyVerboseFormat(meta), description, () => image, context);
+                    const signature = yield* formatMagickPropertyStringSteps("%#", description, () => image, context);
+                    outParts.push(identifyVerboseDetails(description, baseInPath, attributes, signature));
+                }
+                outParts.push(
                     `  Filesize: ${size}B\n` +
                     `  Entropy: ${stats.entropy.toFixed(4)}\n` +
                     (histogram ? `  Colors: ${colors}\n  Histogram:\n${histogram}` : ""));

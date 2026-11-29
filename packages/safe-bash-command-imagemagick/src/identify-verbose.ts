@@ -1,0 +1,59 @@
+import type { ImageMetadata, RgbaImage } from "@poe-code/image-ast/portable";
+import { readExifTextProperties } from "./exif-text.js";
+import { histogramColorNames } from "./histogram-color-names.js";
+import { histogramLine } from "./text-output.js";
+
+// Use the same property expansion as -format, including bounded stored pixel reads.
+export function identifyVerboseFormat(meta: ImageMetadata): string {
+    const depth = meta.depth === "ushort" ? 16 : meta.depth === "bit" ? 1 : 8;
+    return "  Geometry: %wx%h+0+0\n  Resolution: %xx%y\n  Units: %U\n  Colorspace: %[colorspace]\n  Type: %[type]\n" +
+        `  Depth: ${meta.bitsPerSample !== undefined && meta.bitsPerSample < depth ? `${meta.bitsPerSample}/` : ""}${depth}-bit\n  Channels: ${meta.channels}\n  Alpha: ${meta.hasAlpha ? "True" : "False"}\n` +
+        `  Rendering intent: ${["Perceptual", "Relative", "Saturation", "Absolute", "Undefined"].find(intent => intent.toLowerCase() === meta.renderingIntent?.toLowerCase()) ?? "Perceptual"}\n` +
+        "  Gamma: %[gamma]\n  Interlace: %[interlace]\n  Page geometry: %g\n  Compression: %C\n  Orientation: %[orientation]\n  Dispose: %D\n" +
+        ((meta.pages ?? 1) > 1 || meta.format === "gif" ? `  Delay: %Tx${meta.ticksPerSecond ?? 100}\n  Iterations: ${meta.loop ?? 1}\n  Scene: %s of %n\n` : "");
+}
+
+const formats: Partial<Record<ImageMetadata["format"], readonly [string, string]>> = {
+    jpeg: ["Joint Photographic Experts Group JFIF format", "image/jpeg"],
+    png: ["Portable Network Graphics", "image/png"],
+    gif: ["CompuServe graphics interchange format", "image/gif"],
+    tiff: ["Tagged Image File Format", "image/tiff"],
+    webp: ["WebP Image Format", "image/webp"],
+    bmp: ["Microsoft Windows bitmap image", "image/bmp"],
+    ppm: ["Portable pixmap format (color)", "image/x-portable-pixmap"],
+    pgm: ["Portable graymap format (gray scale)", "image/x-portable-graymap"],
+    pbm: ["Portable bitmap format (black and white)", "image/x-portable-bitmap"],
+    svg: ["Scalable Vector Graphics", "image/svg+xml"],
+    pdf: ["Portable Document Format", "application/pdf"]
+};
+
+export function identifyVerboseDetails(meta: ImageMetadata & Pick<RgbaImage, "indexedColors" | "pngPalette">, filename: string, attributes: string, signature: string): string {
+    const format = formats[meta.format];
+    const isPalette = meta.isPalette ?? !!(meta.indexedColors || meta.pngPalette);
+    const background = meta.backgroundColor ?? { r: 255, g: 255, b: 255, a: 255 };
+    const color = background.a === 255 ? histogramColorNames[(background.r << 16) | (background.g << 8) | background.b] : undefined;
+    let text = `Image:\n  Filename: ${filename}\n  Format: ${meta.format.toUpperCase()}${format ? ` (${format[0]})` : ""}\n` +
+        `  Mime type: ${format?.[1] ?? `image/${meta.format}`}\n  Class: ${isPalette ? "PseudoClass" : "DirectClass"}\n` + attributes +
+        `  Background color: ${color ?? `srgba(${background.r},${background.g},${background.b},${background.a / 255})`}\n` +
+        `  Number pixels: ${meta.width * meta.height}\n`;
+    if (meta.quality) text += `  Quality: ${meta.quality}\n`;
+    const palette = meta.indexedColors ?? (meta.pngPalette ? Array.from({ length: meta.pngPalette.bytes.length / 3 }, (_, index) =>
+        ((meta.pngPalette!.transparency?.[index] ?? 255) * 16777216) + meta.pngPalette!.bytes[index * 3]! * 65536 + meta.pngPalette!.bytes[index * 3 + 1]! * 256 + meta.pngPalette!.bytes[index * 3 + 2]!) : undefined);
+    if (isPalette && palette) {
+        text += `  Colormap entries: ${palette.length}\n  Colormap:\n`;
+        for (let index = 0; index < palette.length; index++) {
+            const color = palette[index]!, rgba = ((color & 0xffffff) * 256) + (color >>> 24);
+            text += `    ${histogramLine(rgba, index, meta.hasAlpha).trimStart()}\n`;
+        }
+    }
+    const profiles: [string, Uint8Array | undefined][] = [["exif", meta.exif], ["icc", meta.icc], ["xmp", meta.xmp], ...Object.entries(meta.gifApplications ?? {}).map(([name, bytes]): [string, Uint8Array] => [`gif:${name.toLowerCase()}`, bytes])];
+    const present = profiles.filter((entry): entry is [string, Uint8Array] => entry[1] !== undefined);
+    if (present.length) {
+        text += "  Profiles:\n";
+        for (const [name, bytes] of present) text += `    Profile-${name}: ${bytes.length + (name === "exif" ? 6 : 0)} bytes\n`;
+    }
+    const properties: Record<string, string> = { ...(meta.exif ? readExifTextProperties(meta.exif) : {}), ...meta.properties, signature };
+    text += "  Properties:\n";
+    for (const [key, value] of Object.entries(properties).sort(([left], [right]) => left.localeCompare(right))) text += `    ${key}: ${value}\n`;
+    return text;
+}

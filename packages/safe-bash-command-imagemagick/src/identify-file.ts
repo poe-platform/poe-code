@@ -10,6 +10,7 @@ import { readImageMetadataFromSource, tryPdfMetadata, computeStoredImageStats, r
 import { PagedStorage } from "@poe-code/safe-fs/storage";
 import { FsError } from "@poe-code/safe-fs/contracts";
 import { drainCooperativeSteps } from "safe-bash-contracts/yield";
+import { resolvePath } from "safe-bash-contracts/path";
 import type { ByteSink } from "safe-bash-contracts/io";
 export interface IdentifyFileInput extends ImageFileInput {
     readonly stdout?: ByteSink;
@@ -20,6 +21,7 @@ export type IdentifyInspection = {
     readonly size: number;
     readonly stats?: ImageStats;
     readonly histogram?: string;
+    readonly details?: string;
     readonly statistics?: string;
     readonly bytes?: Uint8Array;
     readonly formatted?: string;
@@ -32,19 +34,21 @@ export interface IdentifyRaster {
     readonly image: StoredRgbaImage;
     readonly storage: ImageByteStorage;
 }
-export type IdentifyFileReader = (path: string, page: number | undefined, verbose: boolean, custom?: (metadata: ImageMetadata, size: number, pixels: () => Promise<IdentifyRaster>) => Promise<string>, hullPrecision?: number, momentsPrecision?: number, statisticsPrecision?: number, rawInput?: (size: number) => ReturnType<typeof rawRasterInput>, transform?: (image: StoredRgbaImage, storage: PagedStorage) => Promise<StoredRgbaImage>) => Promise<IdentifyInspection | undefined>;
+export type IdentifyFileReader = (path: string, page: number | undefined, verbose: boolean, custom?: (metadata: ImageMetadata, size: number, pixels: () => Promise<IdentifyRaster>) => Promise<string>, hullPrecision?: number, momentsPrecision?: number, statisticsPrecision?: number, rawInput?: (size: number) => ReturnType<typeof rawRasterInput>, transform?: (image: StoredRgbaImage, storage: PagedStorage) => Promise<StoredRgbaImage>, describe?: (metadata: ImageMetadata, pixels: () => Promise<IdentifyRaster>) => Promise<string>) => Promise<IdentifyInspection | undefined>;
 class ReadFailure extends Error {
     constructor(readonly reason: unknown) { super("Image read failed"); }
 }
 export async function withIdentifyFiles<T>(input: IdentifyFileInput, stdinBytes: Uint8Array | undefined, signal: AbortSignal, run: (reader: IdentifyFileReader, load: ImageInputReader) => Promise<T>): Promise<T> {
     const { filesystem: fs, cwd } = input, io = { signal };
     return withImageInputs(input, stdinBytes, signal, async (load) => {
-        const read: IdentifyFileReader = async (path, page, verbose, custom, hullPrecision, momentsPrecision, statisticsPrecision, rawInput, transform) => {
+        const read: IdentifyFileReader = async (path, page, verbose, custom, hullPrecision, momentsPrecision, statisticsPrecision, rawInput, transform, describe) => {
             const storage = new PagedStorage({ fs, cwd: cwd, env: {}, signal });
             let failed = true;
             try {
                 const inspect = async (source: ImageByteSource): Promise<IdentifyInspection> => {
                     const size = source.size;
+                    const stat = verbose && path !== "-" ? await fs.stat(resolvePath(cwd, path), io) : undefined;
+                    const dates = stat ? { "date:create": new Date(stat.ctimeMs).toISOString().slice(0, 19) + "+00:00", "date:modify": new Date(stat.mtimeMs).toISOString().slice(0, 19) + "+00:00" } : undefined;
                     const options = { coalesce: false, ...(page === undefined || rawInput ? {} : { page }) }, checked: ImageByteSource = { get size() { return source.size; }, async read(position, length, options) {
                             try {
                                 return await source.read(position, length, options);
@@ -94,7 +98,8 @@ export async function withIdentifyFiles<T>(input: IdentifyFileInput, stdinBytes:
                                 }
                                 const hull = image && hullPrecision !== undefined ? await identifyStoredHull(image, storage, hullPrecision, signal) : undefined;
                                 const moments = image && momentsPrecision !== undefined ? await identifyStoredMoments(image, storage, momentsPrecision, signal) : undefined;
-                                return { metadata, size, ...(statistics === undefined ? {} : { statistics }), ...(histogram === undefined ? {} : { histogram }), ...(stats ? { stats } : {}), ...(moments === undefined ? {} : { moments }), ...(hull === undefined ? {} : { hull }) };
+                                const details = image && describe ? await describe({ ...image, ...metadata, properties: { ...dates, ...metadata.properties } }, async () => ({ image, storage })) : undefined;
+                                return { metadata, size, ...(details === undefined ? {} : { details }), ...(statistics === undefined ? {} : { statistics }), ...(histogram === undefined ? {} : { histogram }), ...(stats ? { stats } : {}), ...(moments === undefined ? {} : { moments }), ...(hull === undefined ? {} : { hull }) };
                             }
                             catch (error) {
                                 if (!(error instanceof UnsupportedStoredResource) || error instanceof UnsupportedImageFormat)
@@ -107,7 +112,7 @@ export async function withIdentifyFiles<T>(input: IdentifyFileInput, stdinBytes:
                             bytes.set(await checked.read(position, Math.min(16384, source.size - position), io), position);
                         }
                         const metadata = readImageMetadata(bytes, options), stats = verbose && !transform ? await drainCooperativeSteps(computeImageStatsSteps(decodeImage(bytes, options)), signal) : undefined;
-                        return { metadata, size, bytes, ...(stats ? { stats } : {}) };
+                        return { metadata: dates ? { ...metadata, properties: { ...dates, ...metadata.properties } } : metadata, size, bytes, ...(stats ? { stats } : {}) };
                     }
                     catch (error) {
                         signal.throwIfAborted();

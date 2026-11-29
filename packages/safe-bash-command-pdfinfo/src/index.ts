@@ -380,30 +380,17 @@ function formatPdfDate(raw: string, mode: "normal" | "iso" | "raw", timeZone = "
 }
 
 function paperSizeLabel(width: number, height: number): string {
-  const candidates: Array<{ name: string; w: number; h: number; tolPt?: number; tolPct?: number }> =
-    [
-      { name: "letter", w: 612, h: 792, tolPt: 1.0 },
-      { name: "A0", w: 2383.94, h: 3370.39, tolPct: 0.003 },
-      { name: "A1", w: 1683.78, h: 2383.94, tolPct: 0.003 },
-      { name: "A2", w: 1190.55, h: 1683.78, tolPct: 0.003 },
-      { name: "A3", w: 841.89, h: 1190.55, tolPct: 0.003 },
-      { name: "A4", w: 595.28, h: 841.89, tolPct: 0.003 },
-      { name: "A5", w: 419.53, h: 595.28, tolPct: 0.003 },
-      { name: "A6", w: 297.64, h: 419.53, tolPct: 0.003 }
-    ];
+  const w = Math.min(width, height);
+  const h = Math.max(width, height);
+  if (Math.abs(w - 612) < 1 && Math.abs(h - 792) < 1) return " (letter)";
 
-  for (const c of candidates) {
-    const matchDirect =
-      c.tolPt !== undefined
-        ? Math.abs(width - c.w) <= c.tolPt && Math.abs(height - c.h) <= c.tolPt
-        : Math.abs(width - c.w) <= c.w * (c.tolPct ?? 0.003) &&
-          Math.abs(height - c.h) <= c.h * (c.tolPct ?? 0.003);
-    const matchSwapped =
-      c.tolPt !== undefined
-        ? Math.abs(width - c.h) <= c.tolPt && Math.abs(height - c.w) <= c.tolPt
-        : Math.abs(width - c.h) <= c.h * (c.tolPct ?? 0.003) &&
-          Math.abs(height - c.w) <= c.w * (c.tolPct ?? 0.003);
-    if (matchDirect || matchSwapped) return ` (${c.name})`;
+  let isoHeight = Math.sqrt(Math.SQRT2) * 7200 / 2.54;
+  let isoWidth = isoHeight / Math.SQRT2;
+  for (let i = 0; i <= 6; i++) {
+    const tolerance = isoHeight * 0.003;
+    if (Math.abs(w - isoWidth) < tolerance && Math.abs(h - isoHeight) < tolerance) return ` (A${i})`;
+    isoHeight = isoWidth;
+    isoWidth /= Math.SQRT2;
   }
   return "";
 }

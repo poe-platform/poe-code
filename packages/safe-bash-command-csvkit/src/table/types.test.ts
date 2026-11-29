@@ -74,3 +74,14 @@ test("direct typed tables retain unqualified header warning cases as blockers", 
     expect(() => inferTable(headers, rows, { noInference: true })).toThrow("Agate duplicate/unnamed column warning provenance");
   }
 });
+
+test("native and text dates share inference without applying text formats to native values", () => {
+  const day = { kind: "date", value: "2024-01-15" } as const;
+  const stamp = { kind: "datetime", value: "2024-01-15 13:45:30" } as const;
+  const options = { dateFormat: "%d/%m/%Y", datetimeFormat: "%d/%m/%Y %H:%M" };
+  expect(inferTable(["day", "stamp"], [[day, stamp], ["01/06/2024", "01/06/2024 00:00"], [null, null]], options).rows).toEqual([
+    [day, stamp], [{ kind: "date", value: "2024-06-01" }, { kind: "datetime", value: "2024-06-01 00:00:00" }], [null, null]
+  ]);
+  expect(inferTable(["value"], [[day], ["unparsed"]], options).rows).toEqual([[day.value], ["unparsed"]]);
+  expect(inferTable(["day", "stamp"], [[day, stamp]], { ...options, noInference: true }).rows).toEqual([[day.value, stamp.value]]);
+});

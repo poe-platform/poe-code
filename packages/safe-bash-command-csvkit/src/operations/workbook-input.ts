@@ -11,7 +11,7 @@ import { nondecimalDigits } from './workbook-digit-profile.js';
 import { inputTable, csvifiedRow } from './input-table.js';
 import { defaultHeaders, normalizeHeaders } from '../table/headers.js';
 import type { TypedTable } from '../table/index.js';
-import { castValue } from '../table/types.js';
+import { castValue, type TableInputValue } from '../table/types.js';
 import { writeCsvRow } from '../csv.js';
 import { pathExtension } from '../io/index.js';
 import { legacyWorkbookDateFormat, workbookNumberFormats } from './workbook-formats.js';
@@ -152,11 +152,11 @@ export class WorkbookInput {
         if (types.size > 1) mixedColumns.add(column);
       }
     }
-    const rows: (string | null)[][] = [];
+    const rows: TableInputValue[][] = [];
     const timeColumns = new Set<number>();
     for (let row = start + (r.options.no_header_row ? 0 : 1); row < end; row++) {
       r.step(); r.retain(64 + width * 64);
-      const cells = Array.from({ length: width }, (_, column) => {
+      const cells = Array.from({ length: width }, (_, column): TableInputValue => {
         const address = formatA1(row, column, workbookAddressBounds);
         r.step();
         const cell = sheet[address] as CsvkitWorkbookCell | undefined;
@@ -166,9 +166,13 @@ export class WorkbookInput {
         // string representations would instead be inferred as TimeDelta.
         if (this.format === 'xlsx' && value?.[2] === ':' &&
           (isoDates?.has(address) || (cell?.t === 'n' && !xlsxElapsedFormat(format ?? 'General')))) timeColumns.add(column);
+        if (this.format === 'xlsx' && value && value[4] === '-' && value[7] === '-' &&
+          (isoDates?.has(address) || (cell?.t === 'n' && format && xlsxDateFormat(format, r) && !xlsxElapsedFormat(format)))) {
+          return { kind: value.length === 10 ? 'date' : 'datetime', value };
+        }
         return value;
       });
-      r.admitRecord({ cells: cells.map(value => value ?? ''), line: row + 1 }); rows.push(cells);
+      r.admitRecord({ cells: cells.map(value => typeof value === 'object' && value !== null ? value.value : value ?? ''), line: row + 1 }); rows.push(cells);
     }
     const table = inputTable(r, headers, rows);
     if (!timeColumns.size || r.options.no_inference) return [name, table];

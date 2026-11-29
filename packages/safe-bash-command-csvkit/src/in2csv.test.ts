@@ -2,6 +2,7 @@ import { test } from "vitest";
 import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
 import { Volume } from "memfs";
+import { utils, write } from "@e965/xlsx";
 import { execute, run, defaultLimits } from "./engine.js";
 import { OwnedArguments } from "./argv.js";
 import { utf8Codec } from "./codecs/utf8.js";
@@ -141,3 +142,26 @@ test('in2csv exact inherited and redeclared flags', () => {
   assert.equal(new Set(flags).size, flags.length);
   for (const [flag, dest] of [['-f','filetype'],['-n','names_only'],['-k','key'],['-s','schema']]) assert.equal(in2csv.actions.find(action => action.optionStrings.some(value => value === flag))?.dest, dest);
 });
+
+for (const argv of [[], ['--date-format', '%d/%m/%Y'], ['--datetime-format', '%d/%m/%Y %H:%M'], ['--date-format', '%d/%m/%Y', '--datetime-format', '%d/%m/%Y %H:%M']]) {
+  test(`XLSX native dates ignore parsing hints: ${argv.join(' ')}`, async () => {
+    const sheet = utils.aoa_to_sheet([
+      ['id', 'day', 'stamp', 'text_day', 'text_stamp'],
+      [1, 45306, 45306 + (13 * 3600 + 45 * 60 + 30) / 86400, '15/01/2024', '15/01/2024 13:45'],
+      [2, 45444, 45444, '01/06/2024', '01/06/2024 00:00']
+    ]);
+    for (const address of ['B2', 'B3']) sheet[address]!.z = 'yyyy-mm-dd';
+    for (const address of ['C2', 'C3']) sheet[address]!.z = 'yyyy-mm-dd hh:mm:ss';
+    const book = utils.book_new(); utils.book_append_sheet(book, sheet, 'Log');
+    const bytes = write(book, { type: 'buffer', bookType: 'xlsx' }) as Buffer;
+    const result = await invoke({ argv: [...argv, '/work/log.xlsx'], files: {}, binaries: {}, stdin: '', stdout: '', stderr: '', status: 0, effects: {} }, false, {
+      fs: { readFile: async () => bytes, writeFile: async () => { throw new Error('unexpected write'); } }
+    });
+    const days = argv.includes('--date-format') ? ['2024-01-15', '2024-06-01'] : ['15/01/2024', '01/06/2024'];
+    const stamps = argv.includes('--datetime-format') ? ['2024-01-15T13:45:00', '2024-06-01T00:00:00'] : ['15/01/2024 13:45', '01/06/2024 00:00'];
+    assert.deepEqual(result, {
+      stdout: `id,day,stamp,text_day,text_stamp\n1,2024-01-15,2024-01-15T13:45:30,${days[0]},${stamps[0]}\n2,2024-06-01,2024-06-01T00:00:00,${days[1]},${stamps[1]}\n`,
+      stderr: '', status: 0, effects: {}
+    });
+  });
+}

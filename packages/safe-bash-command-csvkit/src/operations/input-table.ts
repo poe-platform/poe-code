@@ -1,3 +1,4 @@
+import type { TableInputValue } from "../table/types.js";
 import type { Runtime } from "../runtime.js";
 import { inferTable, type TypedTable, type TableValue } from "../table/index.js";
 
@@ -6,7 +7,7 @@ export function csvifiedRow(row: readonly TableValue[]): readonly TableValue[] {
 }
 
 /** Non-CSV importers construct rows before Agate's shared column inference. */
-export function inputTable(runtime: Runtime, headers: readonly string[], rows: readonly (readonly (string | null)[])[]): TypedTable {
+export function inputTable(runtime: Runtime, headers: readonly string[], rows: readonly (readonly TableInputValue[])[]): TypedTable {
   const o = runtime.options;
   runtime.retain(64 + rows.length * (64 + headers.length * 64));
   return inferTable(headers, rows, {

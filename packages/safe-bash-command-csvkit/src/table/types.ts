@@ -6,6 +6,7 @@ import { duration, temporalDate, TemporalCastError } from "../types/temporal.js"
 import { decimalZeroes } from "../unicode-profile.js";
 
 export type ColumnType = "Boolean" | "Number" | "TimeDelta" | "Date" | "DateTime" | "Text";
+export type TableInputValue = string | null | { readonly kind: "date" | "datetime"; readonly value: string };
 export type TableValue = Exclude<CsvWriteCell, number | bigint>;
 export interface InferenceOptions {
   readonly noInference?: boolean;
@@ -85,9 +86,16 @@ function decimal(text: string, options: InferenceOptions, step: () => void): str
   return Decimal.parse(ascii).multiply(Decimal.parse("1")).toString();
 }
 
-export function castValue(type: ColumnType, value: string | null, options: InferenceOptions, step: () => void = () => {}): TableValue {
+export function castValue(type: ColumnType, value: TableInputValue, options: InferenceOptions, step: () => void = () => {}): TableValue {
   step();
   if (value === null) return null;
+  if (typeof value === "object") {
+    // Workbook dates are already parsed. Custom formats apply only to text.
+    if (type === "Date" && value.kind === "date") return value;
+    if (type === "DateTime") return value.kind === "datetime" ? value : { kind: "datetime", value: value.value + " 00:00:00" };
+    if (type === "Text") return value.value;
+    throw new CastError();
+  }
   if (type === "Text" && (!options.nullValues || options.nullValues.length === 0)) {
     if (options.blanks) return value;
     const len = value.length;
@@ -151,7 +159,7 @@ export interface TypedTable {
   readonly headers: readonly string[];
   readonly columns: readonly TypedColumn[];
   readonly rows: readonly (readonly TableValue[])[];
-  readonly rawRows: readonly (readonly (string | null)[])[];
+  readonly rawRows: readonly (readonly TableInputValue[])[];
 }
 
 /** Inference retains only six hypotheses per column, never input records. */
@@ -164,7 +172,7 @@ export class TableInference {
     this.#order = options.limit === 0 ? ["Text"] : columnTypeOrder(options);
     this.#hypotheses = headers.map(() => new Set(this.#order));
   }
-  observe(row: readonly (string | null)[]): void {
+  observe(row: readonly TableInputValue[]): void {
     if (!this.headers.length) throw new CsvkitBlocked("Agate duplicate/unnamed column warning provenance");
     if (this.options.limit !== undefined && this.options.limit >= 0 && this.#observed++ >= this.options.limit) return;
     for (const [index, candidates] of this.#hypotheses.entries()) {
@@ -180,7 +188,7 @@ export class TableInference {
   columns(): readonly TypedColumn[] {
     return this.headers.map((name, index) => ({ name, type: this.#order.find(type => this.#hypotheses[index]!.has(type))! }));
   }
-  cast(row: readonly (string | null)[], rowIndex: number): readonly TableValue[] {
+  cast(row: readonly TableInputValue[], rowIndex: number): readonly TableValue[] {
     if (row.length > this.headers.length) throw new CsvkitDiagnostic(`ValueError: Row ${rowIndex} has ${row.length} values, but Table only has ${this.headers.length} columns.`);
     return this.columns().map((column, index) => {
       try { return castValue(column.type, row[index] ?? null, this.options.limit === 0 ? {} : this.options, this.step); }
@@ -193,7 +201,7 @@ export class TableInference {
 }
 
 /** Buffering convenience API; streaming callers use TableInference and replay. */
-export function inferTable(headers: readonly string[], rows: readonly (readonly (string | null)[])[], options: InferenceOptions = {}, step: () => void = () => {}): TypedTable {
+export function inferTable(headers: readonly string[], rows: readonly (readonly TableInputValue[])[], options: InferenceOptions = {}, step: () => void = () => {}): TypedTable {
   const inference = new TableInference(headers, options, step);
   for (const row of options.limit && options.limit < 0 ? rows.slice(0, options.limit) : rows) inference.observe(row);
   return { headers, columns: inference.columns(), rows: rows.map((row, index) => inference.cast(row, index)), rawRows: rows };

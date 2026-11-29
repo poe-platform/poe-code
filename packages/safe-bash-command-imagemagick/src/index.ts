@@ -6247,26 +6247,11 @@ function* compositeMaskPixelSteps(image: Pick<RgbaImage, "width" | "height">, ma
 }
 
 function* applyMagickCompositeLayerSteps(dst: RgbaImage, src: RgbaImage, modeRaw: string, left: number, top: number, composeArgs?: string, signal?: AbortSignal, fuzz = 0, clipToOverlay = false, channels?: readonly boolean[], tile = false): Generator<void, RgbaImage, void> {
-    const { name, delegated, preservesAlpha } = magickCompositeMode(modeRaw);
+    const { name, preservesAlpha } = magickCompositeMode(modeRaw);
     if (name === "dst" || name === "dest") return dst;
-    if (tile || clipToOverlay || channels || !delegated || dst.data16 || src.data16 || dst.evaluateSamples || src.evaluateSamples) {
-        const hasAlpha = dst.hasAlpha || (!delegated && !preservesAlpha);
-        return yield* applyMagickRasterSteps(dst, composite16PixelSteps(dst, src, left, top, modeRaw, composeArgs, tile, fuzz, clipToOverlay, undefined, false, channels), signal,
-            { ...dst, hasAlpha }, [dst, src]);
-    }
-    const ox = Math.round(left);
-    const oy = Math.round(top);
-    if (ox >= 0 && oy >= 0 && ox + src.width <= dst.width && oy + src.height <= dst.height) {
-        return (yield* compositeImageSteps(dst, [rgbaToCompositeLayer(src, ox, oy, parseCompose(modeRaw))]));
-    }
-    const sx0 = Math.max(0, -ox);
-    const sy0 = Math.max(0, -oy);
-    const sx1 = Math.min(src.width, dst.width - ox);
-    const sy1 = Math.min(src.height, dst.height - oy);
-    if (sx1 <= sx0 || sy1 <= sy0)
-        return dst;
-    const clipped = (yield* extractImageSteps(src, { left: sx0, top: sy0, width: sx1 - sx0, height: sy1 - sy0 }));
-    return (yield* compositeImageSteps(dst, [rgbaToCompositeLayer(clipped, Math.max(0, ox), Math.max(0, oy), parseCompose(modeRaw))]));
+    const hasAlpha = dst.hasAlpha || !preservesAlpha;
+    return yield* applyMagickRasterSteps(dst, composite16PixelSteps(dst, src, left, top, modeRaw, composeArgs, tile, fuzz, clipToOverlay, undefined, false, channels), signal,
+        { ...dst, hasAlpha }, [dst, src]);
 }
 
 function rgbaToCss(c: RgbaColor): string {
@@ -17828,8 +17813,8 @@ async function transformStoredMagickCoordinates(image: StoredRgbaImage, backend:
 async function compositeStoredMagick(base: StoredRgbaImage, overlay: StoredRgbaImage, backend: CompareFileSession, signal: AbortSignal, left: number, top: number, mode: string, args?: string, generic = false, inPlace = false, montageRounding = false, tile = false, fuzz = 0, clipToOverlay = false, channels?: readonly boolean[]): Promise<StoredRgbaImage> {
     const compositeMode = magickCompositeMode(mode);
     if (!generic && (compositeMode.name === "dst" || compositeMode.name === "dest")) return base;
-    let hasAlpha = base.hasAlpha || (!generic && !compositeMode.delegated && !compositeMode.preservesAlpha);
-    if (!generic && (channels || (!montageRounding && !compositeMode.delegated) || base.storedData16 || overlay.storedData16 || base.storedEvaluateSamples !== undefined || overlay.storedEvaluateSamples !== undefined)) {
+    let hasAlpha = base.hasAlpha || (!generic && !compositeMode.preservesAlpha);
+    if (!generic && (channels || !montageRounding || base.storedData16 || overlay.storedData16 || base.storedEvaluateSamples !== undefined || overlay.storedEvaluateSamples !== undefined)) {
         return transformStoredMagickRaster({ ...base, storedEvaluateSamples: undefined }, backend,
             composite16PixelSteps(base, overlay, left, top, mode, args, tile, fuzz, clipToOverlay, undefined, false, channels), signal,
             { ...base, hasAlpha }, [base, overlay]);

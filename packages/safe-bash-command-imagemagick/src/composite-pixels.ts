@@ -15,14 +15,16 @@ export const magickComposeNames = [
 
 type CompositeRaster = Pick<RgbaImage, "width" | "height" | "hasAlpha"> & { data: Uint8Array | Float64Array };
 
-export function magickCompositeMode(mode: string): { name: string; delegated: boolean; preservesAlpha: boolean } {
+export function magickCompositeMode(mode: string): { name: string; preservesAlpha: boolean } {
     let name = "";
     for (const character of mode.toLowerCase()) if (character !== "-" && character !== "_" && character.trim()) name += character;
     if (name === "copycyan") name = "copyred";
     else if (name === "copymagenta") name = "copygreen";
     else if (name === "copyyellow") name = "copyblue";
+    else if (name === "add") name = "modulusadd";
+    else if (name === "subtract") name = "modulussubtract";
     // Source-over creates fractional samples even when both inputs are 8-bit.
-    return { name, delegated: name === "add",
+    return { name,
         preservesAlpha: ["bumpmap", "clear", "over", "srcover", "lightenintensity", "darkenintensity", "intensity", "difference", "src", "source", "copy", "xor", "blend", "dissolve", "in", "srcin", "out", "srcout", "dstin", "destin", "dstout", "destout"].includes(name) };
 }
 
@@ -404,7 +406,7 @@ export function* compositePixelsSteps(dst: CompositeRaster, src: CompositeRaster
                 if (dst.hasAlpha) out[dIdx + 3] = alpha < 0 ? alpha + 255 : alpha;
                 continue;
             }
-            if (norm === "modulusadd" || norm === "add") {
+            if (norm === "modulusadd") {
                 // ImageMagick wraps premultiplied RGB, without alpha normalization.
                 for (let c = 0; c < 3; c++) {
                     const channel = src.data[sIdx + c]! * sa + dst.data[dIdx + c]! * da;

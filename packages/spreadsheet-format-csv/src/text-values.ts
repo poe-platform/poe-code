@@ -95,6 +95,7 @@ function generalValue(text: string, book: Workbook, decimal: string, context: Ca
   const number = decimalNumber(normalized, decimal);
   if (number !== undefined) return { ...original, value: { kind: "number", value: number },
     ...(normalized.trim().endsWith("%") ? { format: "0.00%" } : {}) };
+  if (original.value.kind === "number") return original;
   for (const order of ["ymd", "mdy", "dmy"] as const) {
     // Numeric day-first dates need column-wide evidence in a month-first locale.
     if (order === "dmy" && decimal === "." &&
@@ -206,7 +207,10 @@ export function createTextColumnInference(suppliedBook: Workbook, context: Capab
       inferred = { value: number === undefined ? cell.value : { kind: "number", value: number } };
     } else if (format.date && !text.startsWith("'")) {
       const number = dateValue(text, format.date, book);
-      inferred = number === undefined ? generalValue(text, book, locale.decimal, context) : { value: { kind: "number", value: number } };
+      const original = inferText(text, book);
+      inferred = number === undefined ? generalValue(text, book, locale.decimal, context) :
+        original.value.kind === "number" && original.value.value === number &&
+          [...text].some(c => c >= "A" && c <= "Z" || c >= "a" && c <= "z") ? original : { value: { kind: "number", value: number } };
     } else {
       inferred = generalValue(text, book, locale.decimal, context);
       if (text.toUpperCase() === locale.trueText || text.toUpperCase() === locale.falseText)
@@ -214,7 +218,7 @@ export function createTextColumnInference(suppliedBook: Workbook, context: Capab
     }
     return { ...cell, ...inferred,
       ...(format.format === undefined && inferred.format !== undefined ? { inferredValueFormat: inferred.format } : {}),
-      ...(format.format === undefined ? {} : { format: format.format }) };
+      ...(format.format === undefined ? {} : { format: inferred.format ?? format.format }) };
   }
   return { observe, apply };
 }

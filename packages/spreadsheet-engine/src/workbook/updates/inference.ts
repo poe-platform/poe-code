@@ -8,11 +8,31 @@ export function inferText(text: string, book: Workbook, format?: string): { valu
   const trimmed = text.trim();
   if (text.toUpperCase() === "TRUE" || text.toUpperCase() === "FALSE")
     return { value: { kind: "boolean", value: text.toUpperCase() === "TRUE" } };
-  const separator = trimmed.includes("T") ? trimmed.indexOf("T") : trimmed.indexOf(" ");
+  let separator = trimmed.includes("T") ? trimmed.indexOf("T") : trimmed.indexOf(" ");
   const dateText = separator < 0 ? trimmed : trimmed.slice(0, separator);
   const slashDate = dateText.includes("/");
-  const dateParts = dateText.split(slashDate ? "/" : "-");
+  let dateParts = dateText.split(slashDate ? "/" : "-");
+  let dateFormat = slashDate ? "m/d/yyyy" : "yyyy-mm-dd";
   if (slashDate && dateParts.length === 3) dateParts.unshift(dateParts.pop()!);
+  if (separator < 0 && dateParts.length === 2) {
+    if (dateParts[0]!.length === 4) {
+      dateParts.push("1"); dateFormat = "yyyy/m";
+    } else if (dateParts[1]!.length === 4) {
+      dateParts = [dateParts[1]!, dateParts[0]!, "1"]; dateFormat = "m/yyyy";
+    }
+  }
+  const words = trimmed.split(",").join("").split(trimmed.includes(" ") ? " " : "-").filter(Boolean);
+  if (words.length === 3) {
+    const months = ["january", "february", "march", "april", "may", "june", "july", "august", "september", "october", "november", "december"];
+    for (const index of [0, 1]) {
+      const month = months.findIndex(name => name === words[index]!.toLowerCase() || name.slice(0, 3) === words[index]!.toLowerCase());
+      if (month < 0) continue;
+      dateParts = [words[2]!, String(month + 1), words[1 - index]!];
+      dateFormat = index === 0 ? "mmm/dd/yyyy" : "d-mmm-yyyy";
+      separator = -1;
+      break;
+    }
+  }
   if (dateParts.length === 3 && dateParts[0]!.length === 4 &&
     dateParts.every(part => part.length > 0 && [...part].every(c => c >= "0" && c <= "9"))) {
     const [year, month, day] = dateParts.map(Number) as [number, number, number];
@@ -20,7 +40,7 @@ export function inferText(text: string, book: Workbook, format?: string): { valu
     if (year >= 1900 && date.getUTCFullYear() === year && date.getUTCMonth() === month - 1 && date.getUTCDate() === day) {
       let value = (date.getTime() - Date.UTC(book.dateSystem === "1904" ? 1904 : 1899, book.dateSystem === "1904" ? 0 : 11, book.dateSystem === "1904" ? 1 : 31)) / 86400000;
       if (book.dateSystem !== "1904" && month > 2 || book.dateSystem !== "1904" && year > 1900) value++;
-      if (separator < 0) return { value: { kind: "number", value }, format: slashDate ? "m/d/yyyy" : "yyyy-mm-dd" };
+      if (separator < 0) return { value: { kind: "number", value }, format: dateFormat };
       const iso = trimmed[separator] === "T", utc = iso && trimmed.endsWith("Z");
       let time = trimmed.slice(separator + 1, utc ? -1 : undefined).trim();
       const meridiem = time.slice(-3).toUpperCase();

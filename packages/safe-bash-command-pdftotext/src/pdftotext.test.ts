@@ -377,7 +377,7 @@ describe("safe-bash-command-pdftotext", () => {
   it("adjusts column segmentation with -colspacing / -table and character pitch spacing with -fixed / -lineprinter", () => {
     const doc = PdfDocument.create();
     const page = doc.addPage({ width: 400, height: 200 });
-    // Two words separated by a 25pt horizontal gap (at size 10, 25pt is 2.5x fontSize)
+    // Two words separated by a 28.33pt gap (2.833 font sizes).
     page.drawText("ColA", { x: 20, y: 150, size: 10 });
     page.drawText("ColB", { x: 70, y: 150, size: 10 });
     const bytes = doc.save();
@@ -389,9 +389,9 @@ describe("safe-bash-command-pdftotext", () => {
     assert.equal(wideFixed.exitCode, 0);
     assert.ok(narrowFixed.output.indexOf("ColB") > wideFixed.output.indexOf("ColB"));
 
-    // Tight -colspacing 0.3 splits ColA and ColB into separate <line> elements in -bbox-layout
+    // Column spacing is measured directly in font sizes.
     const tightColBbox = extractPdfToTextBytes(bytes, ["-bbox-layout", "-colspacing", "0.3", "in.pdf", "-"]);
-    const wideColBbox = extractPdfToTextBytes(bytes, ["-bbox-layout", "-colspacing", "2.0", "in.pdf", "-"]);
+    const wideColBbox = extractPdfToTextBytes(bytes, ["-bbox-layout", "-colspacing", "3.0", "in.pdf", "-"]);
     const countLineTags = (s: string) => s.split("<line ").length - 1;
     assert.equal(countLineTags(tightColBbox.output), 2);
     assert.equal(countLineTags(wideColBbox.output), 1);

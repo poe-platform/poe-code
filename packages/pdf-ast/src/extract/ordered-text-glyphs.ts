@@ -77,8 +77,9 @@ export async function* orderedTextGlyphs(input:Iterable<PdfTextGlyph>|AsyncItera
       async function* group(){while(pending){if(!sameTextLine(reference,pending.glyph))break;yield pending.position;next=await cursor.next();pending=next.done?undefined:{position:next.value,glyph:await read(next.value)};}}
       const line=await PdfTextRecordOrder.create(group(),async(left,right)=>textDirection(await read(left)).along-textDirection(await read(right)).along,storage,options);let lineFailed=false;
       try{let previous:PdfTextGlyph|undefined;for await(const position of line.values()){const glyph=await read(position),gap=previous?textDirection(glyph).along-textDirection(previous).along-textDirection(previous).advance:0;
-        const split=previous&&options.mode!=='bbox'&&gap>Math.max(previous.fontSize,glyph.fontSize)*4*(options.colSpacing!==undefined&&options.colSpacing>0?options.colSpacing/0.7:1);
-        yield {...glyph,lineStart:!previous||!!split};previous=glyph;
+        const space=glyph.unicode===' '||glyph.unicode==='\t';
+        const split=previous&&!space&&options.mode!=='bbox'&&gap>Math.max(previous.fontSize,glyph.fontSize)*(options.colSpacing??0.7);
+        yield {...glyph,lineStart:!previous||!!split};if(!space)previous=glyph;
       }}catch(error){lineFailed=true;throw error;}finally{await line.close().catch(error=>{if(!lineFailed)throw error;});}
     }
   }catch(error){failed=true;throw error;}finally{const results=await Promise.allSettled([cursor.return(),global.close()]);if(!failed)for(const result of results)if(result.status==='rejected')await Promise.reject(result.reason);}

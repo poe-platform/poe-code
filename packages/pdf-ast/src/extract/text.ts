@@ -104,16 +104,19 @@ export function extractPageFromDisplayList(
       group.sort((a, b) => textDirection(a).along - textDirection(b).along);
     }
     const subLines: PdfPlacedGlyph[][] = [];
+    let previous: PdfPlacedGlyph | undefined;
     for (const g of group) {
+      const prev = previous;
+      const space = g.unicode === " " || g.unicode === "\t";
+      if (!space) previous = g;
       const cur = subLines[subLines.length - 1];
-      if (!cur) {
-        subLines.push([g]);
+      if (!cur || !prev || space) {
+        if (cur) cur.push(g);
+        else subLines.push([g]);
         continue;
       }
-      const prev = cur[cur.length - 1]!;
       const gap = textDirection(g).along - (textDirection(prev).along + textDirection(prev).advance);
-      const colScale = options.colSpacing !== undefined && options.colSpacing > 0 ? options.colSpacing / 0.7 : 1.0;
-      const colSplitThreshold = Math.max(prev.fontSize, g.fontSize) * 4.0 * colScale;
+      const colSplitThreshold = Math.max(prev.fontSize, g.fontSize) * (options.colSpacing ?? 0.7);
       if ((options.mode === "logical" || options.mode === "layout" || options.mode === undefined) && gap > colSplitThreshold) {
         subLines.push([g]);
       } else {

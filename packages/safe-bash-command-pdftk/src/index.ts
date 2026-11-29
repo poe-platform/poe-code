@@ -1,3 +1,4 @@
+import { compareAttachmentPaths } from "./attachment-order.js";
 import { decodePdftkEntities, encodePdftkCharacter, hexToBytes } from "./info-text.js";
 import { formatBurstFilename } from "./burst-filename.js";
 import { executeRetainedPdftk } from "./retained.js";
@@ -1063,7 +1064,7 @@ function attachFilesToDocument(
         : Math.max(0, Math.min(doc.pageCount - 1, (Number.parseInt(toPageSpec, 10) || 1) - 1))
       : undefined;
 
-  for (const fp of filePaths) {
+  for (const fp of [...filePaths].sort(compareAttachmentPaths)) {
     const bytes = files.get(fp);
     if (!bytes) continue;
     const baseName = fp.slice(fp.lastIndexOf("/") + 1);

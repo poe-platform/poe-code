@@ -1,3 +1,4 @@
+import { compareAttachmentPaths } from "./attachment-order.js";
 import { assembleRetainedPdftk } from "./retained-assembly.js";
 import { retainedInfoUpdates } from "./retained-info-updates.js";
 import { retainedBurst } from "./retained-burst.js";
@@ -32,6 +33,7 @@ export async function executeRetainedPdftk(context: CommandContext, options: Pdf
     if (options.opArgs[i]!.toLowerCase() === "to_page") attachmentPage = options.opArgs[++i];
     else attachmentPaths.push(options.opArgs[i]!);
   }
+  attachmentPaths.sort(compareAttachmentPaths);
   async function* attachments() {
     for (const path of attachmentPaths) { const source = inputs.get(path); if (source) yield { filename: path.slice(path.lastIndexOf("/") + 1), chunks: source.stream(0, source.size, signal) }; }
   }

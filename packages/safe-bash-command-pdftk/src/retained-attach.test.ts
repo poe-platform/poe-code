@@ -27,3 +27,32 @@ it.each(["plain", "page", "end", "duplicates", "missing", "stdin", "empty", "com
   const result = await createPdftkCommand({ limits: { maxInputBytes: input.length + payload.length } }).execute({ command: "pdftk", args: carrier.args, argumentValues: carrier, cwd: "/", env: { TMPDIR: "/scratch" }, fs: guarded, signal: new AbortController().signal, stdin: (async function* () { yield payload; })(), stdout: { async write() {} }, stderr: { async write(bytes) { stderr += new TextDecoder().decode(bytes); } } });
   expect(result.exitCode).toBe(expected.exitCode); expect(stderr).toBe(expected.stderr); expect(await fs.readFile("/out.pdf")).toEqual(files.get("out.pdf")); expect(await fs.readdir("/scratch")).toEqual([]);
 });
+
+it.each(["api", "command"])("sorts embedded file keys by PDF string bytes through the %s", async mode => {
+  const doc = PdfDocument.create(); doc.addPage();
+  const paths = ["note.txt", "img.png", "a/z.txt", "z/a.txt", "é.txt", "€.txt", "中.txt"];
+  const files = new Map([["in.pdf", doc.save()], ...paths.map(path => [path, new TextEncoder().encode(path)] as const)]);
+  const args = ["in.pdf", "attach_files", ...paths, "output", "out.pdf"];
+  let output: Uint8Array;
+  if (mode === "api") {
+    expect((await runPdftkCli(args, files)).exitCode).toBe(0);
+    output = files.get("out.pdf")!;
+  } else {
+    const fs = createMemoryFileSystem();
+    await fs.mkdir("/scratch"); await fs.mkdir("/a"); await fs.mkdir("/z");
+    for (const [path, bytes] of files) await fs.writeFile(`/${path}`, bytes);
+    const carrier = createCommandArguments(args);
+    const result = await createPdftkCommand().execute({ command: "pdftk", args: carrier.args, argumentValues: carrier, cwd: "/", env: { TMPDIR: "/scratch" }, fs, signal: new AbortController().signal, stdin: (async function* () {})(), stdout: { async write() {} }, stderr: { async write() {} } });
+    expect(result.exitCode).toBe(0);
+    output = await fs.readFile("/out.pdf");
+    expect(await fs.readdir("/scratch")).toEqual([]);
+  }
+  const result = PdfDocument.load(output);
+  const names = result.cos.resolveDict(dictGet(result.cos.resolveDict(result.cos.rootRef)!, "Names"))!;
+  const tree = result.cos.resolveDict(dictGet(names, "EmbeddedFiles"))!;
+  const pairs = result.cos.resolveArray(dictGet(tree, "Names"))!;
+  expect(pairs.items.filter((_, index) => index % 2 === 0).map(node => node.kind === "string" ? node.bytes : undefined)).toEqual(["a.txt", "img.png", "note.txt", "z.txt", "€.txt", "é.txt", "中.txt"].map(name => cosString(name).bytes));
+  const unpacked = new Map([["out.pdf", output]]);
+  expect((await runPdftkCli(["out.pdf", "unpack_files"], unpacked)).exitCode).toBe(0);
+  for (const path of paths) expect(unpacked.get(path.slice(path.lastIndexOf("/") + 1))).toEqual(files.get(path));
+});

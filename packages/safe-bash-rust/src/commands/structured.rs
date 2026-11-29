@@ -31930,13 +31930,8 @@ fn eval_sql_row_value(
             }
             return Ok(neg.to_string());
         }
-    } else if let Some(rest) = s.strip_prefix('+')
-        && let Ok(n) = eval_sql_row_expr(rest.trim(), cols, metadata, row, tables)?.parse::<f64>()
-    {
-        if (n - n.round()).abs() < 1e-9 {
-            return Ok((n.round() as i64).to_string());
-        }
-        return Ok(n.to_string());
+    } else if let Some(rest) = s.strip_prefix('+') {
+        return eval_sql_row_value(rest.trim(), cols, metadata, row, tables);
     }
     if let Some(c_idx) = find_sql_col(cols, s) {
         return Ok(row

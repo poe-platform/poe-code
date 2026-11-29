@@ -1327,11 +1327,15 @@ function parseMagickConvolveKernel(spec: string, normalize = true, reverse = fal
         width = height = Math.sqrt(kernel.length);
         x = y = Math.floor(width / 2);
     } else {
-        kernel = afterColon.trim().split(/[\s,]+/).filter(s => s.length > 0).flatMap(token => {
+        if (separator >= 0 && [...name].some(c => c >= "a" && c <= "z" && c !== "x"))
+            throw new Error(`Invalid convolution kernel: unsupported name '${name}'`);
+        kernel = afterColon.trim().split(/[\s,]+/).filter(s => s.length > 0).map(token => {
             const weight = Number(token);
-            return Number.isFinite(weight) || token === "-" || token.toLowerCase() === "nan" ? [weight] : [];
+            if (!Number.isFinite(weight) && token !== "-" && token.toLowerCase() !== "nan")
+                throw new Error(`Invalid convolution kernel: unsupported coefficient '${token}'`);
+            return weight;
         });
-        // Keep the existing no-op for kernels without numeric coefficients.
+        // Kernels consisting entirely of omitted taps have no effect.
         if (!kernel.some(Number.isFinite)) kernel.length = 0;
         // Morphology skips omitted taps; standalone normalization propagates NaN.
         if (!normalize) for (let i = 0; i < kernel.length; i++) if (Number.isNaN(kernel[i])) kernel[i] = 0;
@@ -21810,7 +21814,47 @@ async function writeStoredConvertOutput(stack: StoredImageStack, state: MagickSt
         return result;
 }
 
+// Legacy convert queues leading operators until its first batch of inputs is read.
+// Keep read settings before those inputs, then replay the prefix in its original order.
+function legacyConvertArguments(argv: readonly string[]): readonly string[] {
+    if (argv[0] === "-bench") return [...argv.slice(0, 2), ...legacyConvertArguments(argv.slice(2))];
+    const state = createDefaultState();
+    const readSettings: string[] = [];
+    let index = 0;
+    let hasOperator = false;
+    while (index < argv.length - 1) {
+        const token = argv[index]!;
+        if (token === "--" || token === "(" || token === ")") return argv;
+        if (token === "-" || !token.startsWith("-") && !token.startsWith("+")) break;
+        let setting: number | undefined;
+        try { setting = applyMagickReadSetting(argv, state, index); }
+        catch { return argv; } // Let the executor report invalid settings through its normal error path.
+        const end = setting ?? (flagsWithTwoArgs.has(token) ? index + 2
+            : flagsWithOneArg.has(token) || token === "-format" ? index + 1 : flagsWithoutArgs.has(token) ? index : undefined);
+        if (end === undefined || end >= argv.length - 1) return argv;
+        if (setting === undefined) hasOperator = true;
+        // Only settings needed to decode/generate the input move ahead of the prefix.
+        // Promoting drawing/filter/channel settings would change earlier operators.
+        if (setting !== undefined && ["-size", "+size", "-depth", "+depth", "-density", "-page", "+page", "-extract", "-define", "+define", "-endian", "+endian", "-sampling-factor", "+sampling-factor"].includes(token)) {
+            readSettings.push(...argv.slice(index, end + 1));
+        }
+        index = end + 1;
+    }
+    if (!hasOperator || !index || index >= argv.length - 1) return argv;
+    let end = index;
+    while (end < argv.length - 1) {
+        const token = argv[end]!;
+        if (token === "(" || token === ")" || token !== "-" && (token.startsWith("-") || token.startsWith("+"))) break;
+        end++;
+    }
+    return [...readSettings, ...argv.slice(index, end), ...argv.slice(0, index), ...argv.slice(end)];
+}
+
 export async function runConvertCli(argv: readonly string[], files: Map<string, Uint8Array> | ConvertFileInput, stdinBytes?: Uint8Array, signal?: AbortSignal): Promise<ImageMagickCliResult> {
+    return runConversionCli(legacyConvertArguments(argv), files, stdinBytes, signal);
+}
+
+async function runConversionCli(argv: readonly string[], files: Map<string, Uint8Array> | ConvertFileInput, stdinBytes?: Uint8Array, signal?: AbortSignal): Promise<ImageMagickCliResult> {
     if (files instanceof Map) return drainSteps(runConvertCliSteps(argv, files, stdinBytes, signal), signal);
     const active = signal ?? new AbortController().signal;
     if (argv[0] === "-bench") {
@@ -21818,7 +21862,7 @@ export async function runConvertCli(argv: readonly string[], files: Map<string, 
         let next = benchmark.next();
         while (!next.done) {
             await yieldTurn(active);
-            next = benchmark.next(await runConvertCli(next.value, files, stdinBytes, active));
+            next = benchmark.next(await runConversionCli(next.value, files, stdinBytes, active));
         }
         if (files.stderr && next.value.stderr) {
             await writeIdentifyText(files.stderr, next.value.stderr, active);
@@ -21827,18 +21871,157 @@ export async function runConvertCli(argv: readonly string[], files: Map<string, 
         return next.value;
     }
     const retained = await tryConvertFiles(argv, files, stdinBytes, active);
-    if (!retained) return runBufferedImageFiles(argv, files, runConvertCli, stdinBytes, active);
+    if (!retained) return runBufferedImageFiles(argv, files, runConversionCli, stdinBytes, active);
     if (files.stderr && retained.stderr) { await writeIdentifyText(files.stderr, retained.stderr, active); return { ...retained, stderr: "" }; }
     return retained;
 }
 export function runConvertCliSync(argv: readonly string[], files: Map<string, Uint8Array>, stdinBytes?: Uint8Array, signal?: AbortSignal): ImageMagickCliResult {
-    const steps = runConvertCliSteps(argv, files, stdinBytes, signal);
+    const steps = runConvertCliSteps(legacyConvertArguments(argv), files, stdinBytes, signal);
     let next = steps.next();
     while (!next.done) {
         next = steps.next();
     }
     return next.value;
 }
+
+const flagsWithOneArg = new Set([
+    "-print",
+    "-resample",
+    "-interpolative-resize",
+    "-resize",
+    "-scale",
+    "-sample",
+    "-thumbnail",
+    "-crop",
+    "-extent",
+    "-border",
+    "-bordercolor",
+    "-mattecolor",
+    "-frame",
+    "-shave",
+    "-rotate",
+    "-deskew",
+    "-background",
+    "-fill",
+    "-undercolor", "-box",
+    "-stroke",
+    "-strokewidth",
+    "-kerning", "-interword-spacing", "-interline-spacing",
+    "-pointsize", "-weight", "-style", "-family",
+    "-gravity",
+    "-quality",
+    "-density",
+    "-fuzz",
+    "-filter",
+    "-interpolate",
+    "-colorspace", "+combine",
+    "-grayscale",
+    "-type",
+    "-modulate",
+    "-brightness-contrast",
+    "-gamma", "+gamma",
+    "-level",
+    "+level",
+    "-threshold",
+    "-range-threshold",
+    "-random-threshold",
+    "+noise", "-noise",
+    "-color-threshold",
+    "-black-threshold",
+    "-white-threshold",
+    "-sigmoidal-contrast",
+    "+sigmoidal-contrast",
+    "-convolve", "-bias",
+    "-color-matrix", "-cdl",
+    "-channel-fx",
+    "-evaluate-sequence", "-poly", "-complex",
+    "-remap", "-map",
+    "-read-mask",
+    "-encipher", "-decipher",
+    "-splice",
+    "-chop",
+    "-roll",
+    "-liquid-rescale",
+    "-adaptive-resize",
+    "-define",
+    "+set",
+    "-write",
+    "+write",
+    "-compose",
+    "-geometry",
+    "-size",
+    "-depth",
+    "-compress",
+    "-endian",
+    "-units",
+    "-interlace",
+    "-sampling-factor",
+    "-blue-shift", "+blue-shift",
+    "-tint",
+    "-colorize",
+    "-blur",
+    "-gaussian-blur",
+    "-selective-blur",
+    "-bilateral-blur",
+    "-motion-blur",
+    "-rotational-blur",
+    "-clahe",
+    "-lat",
+    "-segment",
+    "-mean-shift",
+    "-kmeans",
+    "-local-contrast",
+    "-wavelet-denoise",
+    "-adaptive-sharpen", "-adaptive-blur",
+    "-sharpen",
+    "-unsharp",
+    "-median", "-mode",
+    "-alpha",
+    "-draw",
+    "-channel",
+    "-opaque",
+    "+opaque",
+    "-transparent",
+    "+transparent",
+    "-fx",
+    "-shear",
+    "-swirl",
+    "-spread",
+    "-implode",
+    "-wave",
+    "-shadow",
+    "-vignette",
+    "-sepia-tone",
+    "-solarize",
+    "-posterize",
+    "-ordered-dither",
+    "-colors",
+    "-dither",
+    "-edge",
+    "-canny",
+    "-hough-lines",
+    "-emboss",
+    "-shade",
+    "-charcoal", "-paint",
+    "-region", "-write-mask", "-clip-mask", "-sketch", "-attenuate", "-seed", "-quantize", "-treedepth", "-virtual-pixel", "-orient", "-profile", "+profile",
+    "-scene", "-delay", "-loop", "-transparent-color", "-dispose", "-morph", "-repage", "-raise", "+raise",
+    "-clone", "-insert", "-swap", "-delete", "-smush", "+smush", "-layers", "-recolor",
+    "-contrast-stretch", "-linear-stretch", "-intensity", "-connected-components", "+connected-components"
+]);
+const flagsWithTwoArgs = new Set(["-sparse-color", "-copy", "-annotate", "-evaluate", "-function", "-morphology", "-statistic", "-set", "-distort", "+distort", "-floodfill", "+floodfill"]);
+const flagsWithoutArgs = new Set([
+    "-matte", "+matte",
+    "-despeckle", "+fill", "+undercolor", "+box", "+caption", "+format", "+weight", "+style", "+family",
+    "-enhance", "-antialias", "+antialias", "+stroke",
+    "-identify", "+identify", "-verbose", "+verbose", "-regard-warnings", "+regard-warnings", "+path",
+    "-negate", "+negate", "-contrast", "+contrast", "-trim", "-flip", "-flop", "-transpose", "-transverse", "-auto-orient",
+    "-auto-level", "-auto-gamma", "-white-balance", "-normalize", "-equalize", "-monochrome", "+monochrome", "-strip", "-unique-colors", "-sort-pixels",
+    "-separate", "-combine", "-reverse", "-append", "+append", "-flatten", "-mosaic", "-composite",
+    "-coalesce", "-deconstruct", "-average", "-clut", "-hald-clut", "-adjoin", "+adjoin", "+remap",
+    "+attenuate", "+seed", "+region", "+write-mask", "+clip-mask", "+repage", "+channel", "+quantize", "+treedepth", "+compress", "+depth", "+endian", "+size",
+    "+read-mask", "+bias", "+interpolate", "+intensity", "+filter", "+page", "+orient",
+    "+virtual-pixel", "+gravity", "+sampling-factor", "+dither", "+clone", "+insert", "+swap", "+delete", "+dispose"
+]);
 
 function* parseMogrifySteps(argv: readonly string[]): Generator<void, ({ target: string; identify: boolean; verbose: boolean; regardWarnings: boolean; args: (target: string) => string[] } | ImageMagickCliResult)[], void> {
     const listResult = tryHandleMagickListOption(argv);
@@ -21862,145 +22045,7 @@ function* parseMogrifySteps(argv: readonly string[]): Generator<void, ({ target:
     const opTokens: string[] = [];
     const writeTokens: string[] = [];
     const readSettings: string[] = [];
-    const flagsWithOneArg = new Set([
-        "-print",
-        "-resample",
-        "-interpolative-resize",
-        "-resize",
-        "-scale",
-        "-sample",
-        "-thumbnail",
-        "-crop",
-        "-extent",
-        "-border",
-        "-bordercolor",
-        "-mattecolor",
-        "-frame",
-        "-shave",
-        "-rotate",
-        "-deskew",
-        "-background",
-        "-fill",
-        "-undercolor", "-box",
-        "-stroke",
-        "-strokewidth",
-        "-kerning", "-interword-spacing", "-interline-spacing",
-        "-pointsize", "-weight", "-style", "-family",
-        "-gravity",
-        "-quality",
-        "-density",
-        "-fuzz",
-        "-filter",
-        "-interpolate",
-        "-colorspace", "+combine",
-        "-grayscale",
-        "-type",
-        "-modulate",
-        "-brightness-contrast",
-        "-gamma", "+gamma",
-        "-level",
-        "+level",
-        "-threshold",
-        "-range-threshold",
-        "-random-threshold",
-        "+noise", "-noise",
-        "-color-threshold",
-        "-black-threshold",
-        "-white-threshold",
-        "-sigmoidal-contrast",
-        "+sigmoidal-contrast",
-        "-convolve", "-bias",
-        "-color-matrix", "-cdl",
-        "-channel-fx",
-        "-evaluate-sequence", "-poly", "-complex",
-        "-remap", "-map",
-        "-read-mask",
-        "-encipher", "-decipher",
-        "-splice",
-        "-chop",
-        "-roll",
-        "-liquid-rescale",
-        "-adaptive-resize",
-        "-define",
-        "+set",
-        "-write",
-        "+write",
-        "-compose",
-        "-geometry",
-        "-size",
-        "-depth",
-        "-compress",
-        "-endian",
-        "-units",
-        "-interlace",
-        "-sampling-factor",
-        "-blue-shift", "+blue-shift",
-        "-tint",
-        "-colorize",
-        "-blur",
-        "-gaussian-blur",
-        "-selective-blur",
-        "-bilateral-blur",
-        "-motion-blur",
-        "-rotational-blur",
-        "-clahe",
-        "-lat",
-        "-segment",
-        "-mean-shift",
-        "-kmeans",
-        "-local-contrast",
-        "-wavelet-denoise",
-        "-adaptive-sharpen", "-adaptive-blur",
-        "-sharpen",
-        "-unsharp",
-        "-median", "-mode",
-        "-alpha",
-        "-draw",
-        "-channel",
-        "-opaque",
-        "+opaque",
-        "-transparent",
-        "+transparent",
-        "-fx",
-        "-shear",
-        "-swirl",
-        "-spread",
-        "-implode",
-        "-wave",
-        "-shadow",
-        "-vignette",
-        "-sepia-tone",
-        "-solarize",
-        "-posterize",
-        "-ordered-dither",
-        "-colors",
-        "-dither",
-        "-edge",
-        "-canny",
-        "-hough-lines",
-        "-emboss",
-        "-shade",
-        "-charcoal", "-paint",
-        "-region", "-write-mask", "-clip-mask", "-sketch", "-attenuate", "-seed", "-quantize", "-treedepth", "-virtual-pixel", "-orient", "-profile", "+profile",
-        "-scene", "-delay", "-loop", "-transparent-color", "-dispose", "-morph", "-repage", "-raise", "+raise",
-        "-clone", "-insert", "-swap", "-delete", "-smush", "+smush", "-layers", "-recolor",
-        "-contrast-stretch", "-linear-stretch", "-intensity", "-connected-components", "+connected-components"
-    ]);
-    const flagsWithTwoArgs = new Set(["-sparse-color", "-copy", "-annotate", "-evaluate", "-function", "-morphology", "-statistic", "-set", "-distort", "+distort", "-floodfill", "+floodfill"]);
     const readFlags = new Set(["-density", "-background", "-fuzz", "-filter", "-size", "-page", "-comment", "-label", "-caption"]);
-    const flagsWithoutArgs = new Set([
-        "-matte", "+matte",
-        "-despeckle", "+fill", "+undercolor", "+box", "+caption", "+format", "+weight", "+style", "+family",
-        "-enhance", "-antialias", "+antialias", "+stroke",
-        "-identify", "+identify", "-verbose", "+verbose", "-regard-warnings", "+regard-warnings", "+path",
-        "-negate", "+negate", "-contrast", "+contrast", "-trim", "-flip", "-flop", "-transpose", "-transverse", "-auto-orient",
-        "-auto-level", "-auto-gamma", "-white-balance", "-normalize", "-equalize", "-monochrome", "+monochrome", "-strip", "-unique-colors", "-sort-pixels",
-        "-separate", "-combine", "-reverse", "-append", "+append", "-flatten", "-mosaic", "-composite",
-        "-coalesce", "-deconstruct", "-average", "-clut", "-hald-clut", "-adjoin", "+adjoin", "+remap",
-        "+attenuate", "+seed", "+region", "+write-mask", "+clip-mask", "+repage", "+channel", "+quantize", "+treedepth", "+compress", "+depth", "+endian", "+size",
-        "+read-mask", "+bias", "+interpolate", "+intensity", "+filter", "+page", "+orient",
-        "+virtual-pixel", "+gravity", "+sampling-factor", "+dither", "+clone", "+insert", "+swap", "+delete", "+dispose"
-    ]);
     for (let i = 0; i < argv.length; i++) {
         if (++cooperativeWork % 64 === 0)
             yield;
@@ -25901,7 +25946,7 @@ function* runMagickCliSteps(argv: readonly string[], files: Map<string, Uint8Arr
         return (yield* runCompareCliSteps(argv.slice(1), files, stdinBytes, signal));
     }
     if (sub === "convert") {
-        return (yield* runConvertCliSteps(argv.slice(1), files, stdinBytes, signal));
+        return (yield* runConvertCliSteps(legacyConvertArguments(argv.slice(1)), files, stdinBytes, signal));
     }
     return (yield* runConvertCliSteps(argv, files, stdinBytes, signal));
 }
@@ -25912,7 +25957,7 @@ export async function runMagickCli(argv: readonly string[], files: Map<string, U
     if (argv[0] === "mogrify") return runMogrifyCli(argv.slice(1), files, stdinBytes, signal);
     if (argv[0] === "composite") return runCompositeCli(argv.slice(1), files, stdinBytes, signal);
     if (argv[0] === "montage") return runMontageCli(argv.slice(1), files, stdinBytes, signal);
-    return runConvertCli(argv[0] === "convert" ? argv.slice(1) : argv, files, stdinBytes, signal);
+    return argv[0] === "convert" ? runConvertCli(argv.slice(1), files, stdinBytes, signal) : runConversionCli(argv, files, stdinBytes, signal);
 }
 export function runMagickCliSync(argv: readonly string[], files: Map<string, Uint8Array>, stdinBytes?: Uint8Array, signal?: AbortSignal): ImageMagickCliResult {
     const steps = runMagickCliSteps(argv, files, stdinBytes, signal);
@@ -26049,7 +26094,7 @@ async function executeVfsMagickTool(
     const isComposite = runner === runCompositeCli || (runner === runMagickCli && argv[0] === "composite");
     const isMontage = runner === runMontageCli || (runner === runMagickCli && argv[0] === "montage");
     const isMogrify = runner === runMogrifyCli || (runner === runMagickCli && argv[0] === "mogrify");
-    const res = isConvert ? await runConvertCli(runner === runMagickCli && argv[0] === "convert" ? argv.slice(1) : argv, fileInput, undefined, invocation.signal)
+    const res = isConvert ? await (runner === runConvertCli ? runConvertCli : runMagickCli)(argv, fileInput, undefined, invocation.signal)
         : isComposite ? await runCompositeCli(runner === runMagickCli ? argv.slice(1) : argv, fileInput, undefined, invocation.signal)
         : isMontage ? await runMontageCli(runner === runMagickCli ? argv.slice(1) : argv, fileInput, undefined, invocation.signal)
         : isMogrify ? await runMogrifyCli(runner === runMagickCli ? argv.slice(1) : argv, fileInput, undefined, invocation.signal)

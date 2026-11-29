@@ -2,7 +2,7 @@ import {FONT_5X7} from "./font-5x7.js";
 import {parseColor} from "../ast.js";
 import {parseSvgCoord,parseSvgNumber} from "./svg-number.js";
 
-export const svgInheritedFields=["fill","fill-rule","fill-opacity","font-size","stroke","stroke-opacity","stroke-width","text-anchor","shape-rendering"] as const;
+export const svgInheritedFields=["data-magick-stroke","fill","fill-rule","fill-opacity","font-size","stroke","stroke-opacity","stroke-width","text-anchor","shape-rendering"] as const;
 
 export type SvgPixel = readonly [x:number,y:number,r:number,g:number,b:number,a:number];
 export type SvgMatrix = readonly [number,number,number,number,number,number];
@@ -56,6 +56,42 @@ export function* rasterSvgElement(element:SvgRenderElement,viewport:{readonly wi
             yield* blendPixel(Math.round(px + dx), Math.round(py + dy), r, g, b, a);
           }
         }
+      }
+    }
+  };
+
+  // MVG coverage is the nearest boundary distance, composited once per pixel.
+  const drawMagickStroke = function* (count: number, getPoint: (index: number) => Generator<SvgRenderEvent, SvgPoint, SvgRenderReply>, closed: boolean): Generator<SvgRenderEvent, void, SvgRenderReply> {
+    if (count < 2 || stroke.a <= 0 || strokeW <= 0) return;
+    const mid = strokeW / 2, margin = mid + 0.75;
+    let left = width, right = 0, top = height, bottom = 0;
+    for (let i = 0; i < count; i++) {
+      const [x, y] = yield* getPoint(i);
+      left = Math.min(left, x); right = Math.max(right, x);
+      top = Math.min(top, y); bottom = Math.max(bottom, y);
+    }
+    const alpha = stroke.a * (Number.isFinite(opAttr) ? opAttr : 1) * parseSvgCoord(attrs["stroke-opacity"], 1, 1);
+    for (let y = Math.max(0, Math.floor(top - margin)); y <= Math.min(height - 1, Math.ceil(bottom + margin)); y++) {
+      const segments: [number, number, number, number][] = [];
+      let a = yield* getPoint(0);
+      for (let i = 1; i < count + (closed ? 1 : 0); i++) {
+        if (++rasterWork % 1024 === 0) yield undefined;
+        const b = yield* getPoint(i % count);
+        if (!b[2] && y > Math.min(a[1], b[1]) - mid - 0.5 && y <= Math.max(a[1], b[1]) + mid + 0.5) segments.push([a[0], a[1], b[0] - a[0], b[1] - a[1]]);
+        a = b;
+      }
+      for (let x = Math.max(0, Math.floor(left - margin)); x <= Math.min(width - 1, Math.ceil(right + margin)); x++) {
+        if (x <= left - mid - 0.5 || x > right + mid + 0.5 || y <= top - mid - 0.5 || y > bottom + mid + 0.5) continue;
+        let distance = Infinity;
+        for (const [ax, ay, dx, dy] of segments) {
+          if (++rasterWork % 1024 === 0) yield undefined;
+          const length = dx * dx + dy * dy;
+          const t = length === 0 ? 0 : Math.max(0, Math.min(1, ((x - ax) * dx + (y - ay) * dy) / length));
+          distance = Math.min(distance, Math.hypot(x - ax - t * dx, y - ay - t * dy));
+        }
+        let coverage = distance <= Math.abs(mid - 0.25) ? 1 : Math.max(0, mid + 0.75 - distance) ** 2;
+        if (attrs["shape-rendering"] === "crispEdges") coverage = coverage >= 1 / 3 ? 1 : 0;
+        yield* blendPixel(x, y, stroke.r, stroke.g, stroke.b, Math.round(alpha * coverage));
       }
     }
   };
@@ -296,6 +332,10 @@ export function* rasterSvgElement(element:SvgRenderElement,viewport:{readonly wi
         }
       }
       if (pointCount >= 2 && (stroke.a > 0 || tag === "polyline")) {
+        if (attrs["data-magick-stroke"] === "1") {
+          yield* drawMagickStroke(pointCount, point, tag === "polygon");
+          return;
+        }
         const sCol = stroke.a > 0 ? stroke : parseColor(attrs["stroke"] ?? "#000000");
         for (let i = 0; i + 1 < pointCount; i++) {
           const a = yield* point(i), b = yield* point(i + 1);
@@ -346,10 +386,17 @@ export function* rasterSvgElement(element:SvgRenderElement,viewport:{readonly wi
         const rx = tag === "circle" ? r : parseSvgCoord(attrs["rx"], 0, vbW);
         const ry = tag === "circle" ? r : parseSvgCoord(attrs["ry"], 0, vbH);
         if (rx <= 0 || ry <= 0) return;
-        for (let step = 0; step < 128; step++) {
-          const angle = step * Math.PI / 64;
+        const steps = attrs["data-magick-stroke"] === "1" ? Math.ceil(16 * Math.PI * Math.max(rx, ry)) : 128;
+        if (steps > 1048576) throw new Error("Ellipse boundary exceeds resource limits");
+        for (let step = 0; step < steps; step++) {
+          if (++rasterWork % 1024 === 0) yield undefined;
+          const angle = attrs["data-magick-stroke"] === "1" ? step / (8 * Math.max(rx, ry)) : step * Math.PI / 64;
           points.push(mapPt(cx + rx * Math.cos(angle), cy + ry * Math.sin(angle)));
         }
+      }
+      if (attrs["data-magick-stroke"] === "1") {
+        yield* drawMagickStroke(points.length, function* (index) { if (index % 1024 === 0) yield undefined; return points[index]!; }, true);
+        return;
       }
       const strokeOpacity = Number(attrs["stroke-opacity"] ?? 1);
       const alpha = Math.round(stroke.a * (Number.isFinite(opAttr) ? opAttr : 1) * (Number.isFinite(strokeOpacity) ? strokeOpacity : 1));

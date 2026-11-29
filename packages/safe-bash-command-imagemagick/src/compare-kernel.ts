@@ -166,17 +166,22 @@ export function* compareImageSteps(imgA: CompareImage, imgB: CompareImage, optio
                 const maxDelta = hasAlpha ? Math.max(pdr, pdg, pdb, da, dk) : Math.max(dr, dg, db, dk);
                 if (diffData) {
                     const color = included ? (maxDelta > fuzz ? highlightColor : lowlightColor) : { r: 136, g: 136, b: 136, a: 204 };
-                    // ImageMagick makes the reference opaque before compositing
-                    // the highlight/lowlight overlay (80% opaque by default).
+                    // Metrics and highlight selection extend edge samples, but
+                    // the difference canvas pads the reference with white.
+                    const inside = x < imgA.width && y < imgA.height;
+                    const white = strideA === 5 ? 0 : 255;
+                    const baseR = inside ? rA : white;
+                    const baseG = inside ? gA : white;
+                    const baseB = inside ? bA : white;
                     if (reference) {
-                        reference.set([rA, gA, bA, 255], (x - left) * 4);
+                        reference.set([baseR, baseG, baseB, 255], (x - left) * 4);
                     }
                     const alpha = composeSrc || options.compose ? 1 : color.a / 255;
-                    diffData[outOff] = red ? color.r * alpha + rA * (1 - alpha) : strideA === 5 ? 0 : color.r;
-                    diffData[outOff + 1] = green ? color.g * alpha + gA * (1 - alpha) : strideA === 5 ? 0 : color.g;
-                    diffData[outOff + 2] = blue ? color.b * alpha + bA * (1 - alpha) : strideA === 5 ? 0 : color.b;
+                    diffData[outOff] = red ? color.r * alpha + baseR * (1 - alpha) : strideA === 5 ? 0 : color.r;
+                    diffData[outOff + 1] = green ? color.g * alpha + baseG * (1 - alpha) : strideA === 5 ? 0 : color.g;
+                    diffData[outOff + 2] = blue ? color.b * alpha + baseB * (1 - alpha) : strideA === 5 ? 0 : color.b;
                     diffData[outOff + 3] = composeSrc || options.compose ? color.a : 255;
-                    if (strideA === 5) diffData[outOff + 4] = selected.includes(4) ? dataA[offA + 4]! * (1 - alpha) : 0;
+                    if (strideA === 5) diffData[outOff + 4] = selected.includes(4) && inside ? dataA[offA + 4]! * (1 - alpha) : 0;
                 }
                 for (const channel of rangeChannels) {
                     const sample = dataB[offB + channel]!;

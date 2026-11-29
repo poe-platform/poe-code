@@ -71,3 +71,31 @@ it("rejects incomplete pixel ranges before emitting a diff", () => {
         next = steps.next();
     expect(() => steps.next(new Uint8Array(4))).toThrow("Truncated comparison pixels");
 });
+
+it("pads the reference canvas without changing edge-based metrics or highlight selection", () => {
+    const first = { width: 1, height: 1, hasAlpha: false };
+    const second = { width: 3, height: 2, hasAlpha: false };
+    const steps = compareImageSteps(first, second, {
+        metric: "rmse", fuzz: 0, highlightColor: { r: 241, g: 0, b: 30, a: 204 }, composeSrc: false, diff: true
+    });
+    const sources = [Uint8Array.from([255, 0, 0, 255]), Uint8Array.from([
+        255, 0, 0, 255, 255, 0, 0, 255, 0, 0, 255, 255,
+        255, 0, 0, 255, 255, 0, 0, 255, 0, 0, 255, 255
+    ])];
+    const output = new Uint8Array(24);
+    let next = steps.next();
+    while (!next.done) {
+        const request = next.value;
+        if (request?.kind === "read") next = steps.next(sources[request.image]!.subarray(request.position, request.position + request.length));
+        else {
+            if (request) output.set(request.data, request.position);
+            next = steps.next();
+        }
+    }
+    expect(next.value.metric).toBe("30893.5 (0.471405)");
+    expect(next.value.exitCode).toBe(1);
+    expect(Array.from(output)).toEqual([
+        255, 204, 204, 255, 255, 255, 255, 255, 244, 51, 75, 255,
+        255, 255, 255, 255, 255, 255, 255, 255, 244, 51, 75, 255
+    ]);
+});

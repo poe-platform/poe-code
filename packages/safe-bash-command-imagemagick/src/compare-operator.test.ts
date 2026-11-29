@@ -11,6 +11,8 @@ const cases = [
     { name: "parenthesized list", args: ["xc:red", "(", "xc:lime", "xc:blue", "-compare", ")"], hex: "ff0000c13318" },
     { name: "fuzz tolerance", args: ["-fuzz", "100%", "xc:red", "xc:lime", "-compare"], hex: "ffcccc" },
     { name: "unequal sizes", args: ["-size", "2x1", "xc:red", "-size", "1x1", "xc:lime", "-compare"], hex: "f40018f40018" },
+    { name: "pads a smaller reference", args: ["-size", "1x1", "xc:red", "-size", "2x1", "xc:lime", "-compare"], hex: "f40018f4334b" },
+    { name: "pads a smaller high-depth reference", args: ["-size", "1x1", "xc:red", "-size", "2x1", "xc:lime", "-compare"], depth: 16, hex: "f4c100001818f4c133334b4b" },
     { name: "preserves 16-bit reference samples", args: ["xc:#123456789abcffff", "xc:#123456789abcffff", "-compare"], depth: 16, hex: "d070de17ebbe" },
     { name: "detects one-quantum differences", args: ["xc:#123456789abcffff", "xc:#123556789abcffff", "-compare"], depth: 16, hex: "c532114b370a" },
     { name: "downstream pixel operator", args: ["xc:red", "xc:lime", "-compare", "-negate"], depth: 16, hex: "0b3effffe7e7" },

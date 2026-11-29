@@ -1,17 +1,32 @@
-const ASCII7_COMPAT_MAP: Readonly<Record<string, string>> = {
+const LATIN1_COMPAT_MAP: Readonly<Record<string, string>> = {
   "\uFB00": "ff",
   "\uFB01": "fi",
   "\uFB02": "fl",
   "\uFB03": "ffi",
   "\uFB04": "ffl",
-  "\u2018": "'",
+  "\u2018": "`",
   "\u2019": "'",
   "\u201C": "\"",
   "\u201D": "\"",
   "\u2013": "-",
   "\u2014": "--",
+  "\u2022": "\u00B7",
   "\u2026": "...",
+  "\u2122": "TM",
   "\u00A0": " "
+};
+
+const ASCII7_COMPAT_MAP: Readonly<Record<string, string>> = {
+  ...LATIN1_COMPAT_MAP,
+  "\u00A9": "(c)",
+  "\u00AE": "(R)",
+  "\u00B7": "*",
+  "\u00BC": "1/4",
+  "\u00BD": "1/2",
+  "\u00BE": "3/4",
+  "\u00C6": "AE",
+  "\u00E6": "ae",
+  "\u2022": "*"
 };
 
 export function encodeUtf16(text: string): Uint8Array {
@@ -22,38 +37,24 @@ export function encodeUtf16(text: string): Uint8Array {
 }
 
 export function applyPopplerOutputEncoding(text: string, encoding: string): string {
-  if (!encoding || encoding === "UTF-8" || encoding === "UTF-16") return text;
-  if (encoding === "ASCII7") {
-    let out = "";
-    const normalized = text.normalize("NFKD");
-    for (let i = 0; i < normalized.length; i++) {
-      const ch = normalized[i]!;
-      const mapped = ASCII7_COMPAT_MAP[ch];
-      if (mapped !== undefined) {
-        out += mapped;
-        continue;
+  if (encoding !== "ASCII7" && encoding !== "Latin1") return text;
+  const ascii = encoding === "ASCII7";
+  const mapping = ascii ? ASCII7_COMPAT_MAP : LATIN1_COMPAT_MAP;
+  let out = "";
+  for (const ch of text) {
+    // Preserve explicit fraction and symbol mappings before NFKD decomposition.
+    const mapped = mapping[ch];
+    if (mapped !== undefined) {
+      out += mapped;
+    } else if (ch.charCodeAt(0) <= (ascii ? 0x7f : 0xff)) {
+      out += ch;
+    } else if (ascii) {
+      for (const normalized of ch.normalize("NFKD")) {
+        if (normalized.charCodeAt(0) <= 0x7f) out += normalized;
       }
-      const code = ch.charCodeAt(0);
-      if (code >= 0x0300 && code <= 0x036f) continue;
-      if (code <= 0x7f) out += ch;
     }
-    return out;
   }
-  if (encoding === "Latin1") {
-    let out = "";
-    for (let i = 0; i < text.length; i++) {
-      const ch = text[i]!;
-      const mapped = ASCII7_COMPAT_MAP[ch];
-      if (mapped !== undefined) {
-        out += mapped;
-        continue;
-      }
-      const code = ch.charCodeAt(0);
-      if (code <= 0xff) out += ch;
-    }
-    return out;
-  }
-  return text;
+  return out;
 }
 
 export async function* encodePopplerChunks(input: AsyncIterable<Uint8Array>, encoding: string, eol: "unix" | "dos" | "mac"): AsyncGenerator<Uint8Array, void, void> {

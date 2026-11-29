@@ -52,7 +52,7 @@ records and stream XHTML, including crop selection. Non-raw text modes still
 use the buffered path; page evaluation also retains admitted
 rendering resources.
 
-The `pdftotext -enc Latin1` option writes ISO-8859-1 bytes; `-enc UTF-16` writes UTF-16 big-endian bytes without a BOM. File output and stdout use the same encoding.
+The `pdftotext -enc ASCII7` option transliterates symbols such as `©`, `•`, `½` and `æ` to `(c)`, `*`, `1/2` and `ae`. `-enc Latin1` writes ISO-8859-1 bytes, substitutes `•` with `·` and `™` with `TM`; `-enc UTF-16` writes UTF-16 big-endian bytes without a BOM. File output and stdout use the same encoding.
 
 `pdftohtml` respects PDF copy permissions unless `-nodrm` or the owner password is supplied. Invisible and clipping-only text is omitted unless `-hidden` is supplied. Use `-wbt <percent>` to set the gap that inserts a word space, as a percentage of text height (default 10). It scales page and text coordinates by 1.5 by default, matching Poppler; use `-zoom 1` for original PDF dimensions. XML font families omit style suffixes by default; use `-fontfullname` to preserve full font names. XML text coordinates are integers by default; `-noroundcoord` emits six decimal places. It writes image files beside the output HTML or XML file, with relative image references. Complex mode (`-c`) writes a frameset, a page index and a positioned HTML file per selected page; `-noframes` combines them into one HTML file. In complex mode, `-stdout` still writes files and stdout reports `Page-N` progress (suppressed by `-q`). Other stdout output (`-stdout` or `-`) creates no image files; use `-dataurls` to embed the images.
 

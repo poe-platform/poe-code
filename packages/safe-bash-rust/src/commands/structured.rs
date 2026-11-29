@@ -125,10 +125,8 @@ struct YqDocuments<'a> {
     json_output: bool,
     unwrap_scalar: bool,
     yaml_indent: usize,
-    output_values: RefCell<Vec<JVal>>,
+    output_candidates: RefCell<Vec<yq_sequence::Candidate>>,
     remaining_output_bytes: Cell<usize>,
-    output_origins: RefCell<Vec<usize>>,
-    output_styles: RefCell<Vec<Option<Rc<yq_style::Style>>>>,
     any_truthy: Cell<bool>,
 }
 
@@ -1562,10 +1560,10 @@ fn cmd_jq_core(
                         && let Some(yq) = yq
                         && matches!(r, JVal::Number(_, _))
                     {
-                        let styles = yq.output_styles.borrow();
-                        if let Some(float) = styles
+                        let candidates = yq.output_candidates.borrow();
+                        if let Some(float) = candidates
                             .last()
-                            .and_then(Option::as_ref)
+                            .and_then(|candidate| candidate.style.as_ref())
                             .and_then(|style| style.float.as_ref())
                         {
                             sink.write_str(&float.text)
@@ -5623,10 +5621,8 @@ fn cmd_yq(
         json_output: is_json_out,
         unwrap_scalar: raw_output,
         yaml_indent,
-        output_values: RefCell::new(Vec::new()),
+        output_candidates: RefCell::new(Vec::new()),
         remaining_output_bytes: Cell::new(fs.shell_limits().max_memory_bytes),
-        output_origins: RefCell::new(Vec::new()),
-        output_styles: RefCell::new(Vec::new()),
         any_truthy: Cell::new(false),
     };
     let mut outcome = cmd_jq_core(
@@ -5644,10 +5640,9 @@ fn cmd_yq(
             outcome.stdout.clear();
         } else if nul_output {
             outcome.stdout.clear();
-            let styles = yq.output_styles.borrow();
-            for (index, value) in yq.output_values.borrow().iter().enumerate() {
-                let text = match format_yq_single_val(value, &output_format, compact_output, raw_output,
-                    styles.get(index).and_then(Option::as_deref), yaml_indent, compact_sequence)
+            for candidate in yq.output_candidates.borrow().iter() {
+                let text = match format_yq_single_val(&candidate.value, &output_format, compact_output, raw_output,
+                    candidate.style.as_deref(), yaml_indent, compact_sequence)
                 {
                     Ok(text) => text,
                     Err(error) => { outcome.stderr = format!("Error: {error}\n"); break; }
@@ -5701,10 +5696,8 @@ fn cmd_yq(
     }
 
     // Keep numeric type and spelling through rendering, instead of reparsing JSON.
-    let vals = yq.output_values.take();
-
-    let output_styles = yq.output_styles.borrow();
-    let style_at = |index: usize| output_styles.get(index).and_then(Option::as_deref);
+    let candidates = yq.output_candidates.take();
+    let style_at = |index: usize| candidates.get(index).and_then(|candidate| candidate.style.as_deref());
 
     if let Some(ref s_exp) = split_exp {
         let ext = match output_format.as_str() {
@@ -5726,27 +5719,24 @@ fn cmd_yq(
             inputs: inputs.clone(),
             yq: (!xq_xml_mode).then_some(&yq),
         };
-        for (idx, v) in vals.iter().enumerate() {
+        for (idx, candidate) in candidates.iter().enumerate() {
+            let v = &*candidate.value;
             base_vars
                 .bindings
                 .insert("index".to_string(), JVal::Number(idx as f64, None));
-            let names = match eval_jq(s_exp, v, &base_vars) {
-                Ok(names) => names,
+            let name = if xq_xml_mode {
+                eval_jq(s_exp, v, &base_vars).map(|names| names.into_iter().next().map(|value| value.to_raw_string(true, false)).unwrap_or_default())
+            } else {
+                yq_sequence::split_name(s_exp, candidate, &base_vars, idx)
+            };
+            let name = match name {
+                Ok(name) => name,
                 Err(JqFault::Error(_, value) | JqFault::Input(_, value)) => {
                     return err_out(&format!("Error: {}\n", value.to_raw_string(true, false)), 1);
                 }
                 Err(JqFault::Limit(limit)) => return err_out(&format!("jq: {limit} limit exceeded\n"), 5),
                 Err(JqFault::Halt(code, message)) => return err_out(&message, code),
             };
-            let name = names
-                .into_iter()
-                .next()
-                .map(|nv| match &nv {
-                    JVal::Array(_) if !xq_xml_mode => String::new(),
-                    JVal::Object(items) if !xq_xml_mode && !items.is_empty() => String::new(),
-                    _ => nv.to_raw_string(true, false),
-                })
-                .unwrap_or_default();
             if !name.is_empty() || !xq_xml_mode {
                 let target_path = resolve_posix_path(cwd, &format!("{name}.{ext}"));
                 let doc_str = match format_yq_single_val(
@@ -5776,7 +5766,8 @@ fn cmd_yq(
         outcome.stdout
     } else if nul_output {
         let mut nul_out = String::new();
-        for (index, v) in vals.iter().enumerate() {
+        for (index, candidate) in candidates.iter().enumerate() {
+            let v = &*candidate.value;
             let s = match format_yq_single_val(
                 v,
                 &output_format,
@@ -5806,7 +5797,8 @@ fn cmd_yq(
         nul_out
     } else if output_format == "yaml" || output_format == "y" {
         let mut yaml_docs = Vec::new();
-        for (index, v) in vals.iter().enumerate() {
+        for (index, candidate) in candidates.iter().enumerate() {
+            let v = &*candidate.value;
             if raw_output
                 && style_at(index).is_none_or(|style| style.alias.is_none())
                 && !matches!(v, JVal::Array(_) | JVal::Object(_))
@@ -5826,7 +5818,7 @@ fn cmd_yq(
                     }
                 ));
             } else {
-                let references = if vals.len() == docs.len()
+                let references = if candidates.len() == docs.len()
                     && yq_references::keeps_root(&final_filter)
                     && let Some(meta) = doc_metas.get(index)
                     && !meta.anchors.is_empty()
@@ -5836,7 +5828,7 @@ fn cmd_yq(
                 } else {
                     BTreeMap::new()
                 };
-                let tags = if inplace && vals.len() == doc_metas.len() {
+                let tags = if inplace && candidates.len() == doc_metas.len() {
                     doc_metas.get(index).map(|meta| &meta.tags)
                 } else {
                     None
@@ -5857,11 +5849,10 @@ fn cmd_yq(
             }
         }
         let joined = if yaml_docs.len() > 1 && !no_doc {
-            let origins = yq.output_origins.borrow();
             let mut previous = None;
             let mut joined = String::new();
             for (index, doc) in yaml_docs.iter().enumerate() {
-                let origin = origins.get(index).copied().unwrap_or(0);
+                let origin = candidates.get(index).map_or(0, |candidate| candidate.origin);
                 if previous.is_some_and(|previous| previous != origin) {
                     joined.push_str("---\n");
                 }
@@ -5881,7 +5872,8 @@ fn cmd_yq(
         }
     } else {
         let mut buf = String::new();
-        for v in &vals {
+        for candidate in &candidates {
+            let v = &*candidate.value;
             buf.push_str(&match format_yq_single_val(
                 v,
                 &output_format,
@@ -5898,7 +5890,8 @@ fn cmd_yq(
         buf
     };
 
-    if exit_status && !vals.iter().enumerate().any(|(index, value)| {
+    if exit_status && !candidates.iter().enumerate().any(|(index, candidate)| {
+        let value = &*candidate.value;
         style_at(index).is_some_and(|style| style.custom_tagged)
             || style_at(index).and_then(|style| style.typed.as_ref())
             .filter(|(tag, _)| *tag == "!!bool")

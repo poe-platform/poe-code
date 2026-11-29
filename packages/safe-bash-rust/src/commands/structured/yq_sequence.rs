@@ -35,8 +35,8 @@ pub(super) fn index_key<'a>(base: &JVal, key: &'a JVal) -> Result<Cow<'a, JVal>,
 }
 
 #[derive(Clone)]
-struct Candidate {
-    value: Rc<JVal>,
+pub(super) struct Candidate {
+    pub(super) value: Rc<JVal>,
     path: Vec<JVal>,
     // Parsed keys have a string path; generated index keys have no path.
     key_node: Option<bool>,
@@ -46,9 +46,9 @@ struct Candidate {
     missing: bool,
     document: Option<usize>,
     root: bool,
-    origin: usize,
+    pub(super) origin: usize,
     scalar_text: Option<Rc<str>>,
-    style: Option<Rc<super::yq_style::Style>>,
+    pub(super) style: Option<Rc<super::yq_style::Style>>,
 }
 
 impl Candidate {
@@ -697,11 +697,22 @@ pub(super) fn visit(
                     .filter(|(tag, _)| *tag == "!!bool")
                     .map_or_else(|| candidate.value.is_truthy(), |(_, text)| text != "false");
             yq.any_truthy.set(yq.any_truthy.get() || qualified);
-            yq.output_origins.borrow_mut().push(candidate.origin);
-            yq.output_styles.borrow_mut().push(candidate.style.clone());
-            let value = Rc::unwrap_or_clone(candidate.value);
+            let value = &*candidate.value;
             let mut remaining = yq.remaining_output_bytes.get();
-            charge(&value, &mut remaining)?;
+            charge(value, &mut remaining)?;
+            for key in &candidate.path {
+                charge(key, &mut remaining)?;
+            }
+            remaining = remaining
+                .checked_sub(size_of::<Candidate>())
+                .and_then(|remaining| {
+                    remaining
+                        .checked_sub(candidate.scalar_text.as_ref().map_or(0, |text| text.len()))
+                })
+                .and_then(|remaining| {
+                    remaining.checked_sub(candidate.style.as_ref().map_or(0, |style| style.bytes))
+                })
+                .ok_or(JqFault::Limit("maxMemoryBytes"))?;
             if yq.yaml_indent > 2 {
                 charge_yaml_padding(&value, 0, yq.yaml_indent, &mut remaining)?;
             }
@@ -731,13 +742,51 @@ pub(super) fn visit(
             } else {
                 value.clone()
             };
-            let result = emit(output)?;
-            yq.output_values.borrow_mut().push(value);
-            Ok(result)
+            yq.output_candidates.borrow_mut().push(candidate);
+            let result = emit(output);
+            if result.is_err() {
+                yq.output_candidates.borrow_mut().pop();
+            }
+            result
         },
     );
     yq.next.set(next_document);
     result
+}
+
+pub(super) fn split_name(
+    expression: &str,
+    input: &Candidate,
+    vars: &JqScope<'_>,
+    index: usize,
+) -> Result<String, JqFault> {
+    let index = Candidate {
+        value: Rc::new(JVal::Number(index as f64, None)),
+        path: Vec::new(),
+        key_node: None,
+        key_parsed: false,
+        key_quote: None,
+        parsed_children: false,
+        missing: false,
+        document: None,
+        root: false,
+        origin: 0,
+        scalar_text: None,
+        style: None,
+    };
+    let candidates = collect(
+        expression,
+        std::slice::from_ref(input),
+        vars,
+        &BTreeMap::from([("index".into(), index)]),
+    )?;
+    Ok(candidates
+        .first()
+        .map_or_else(String::new, |candidate| match &*candidate.value {
+            JVal::Array(_) => String::new(),
+            JVal::Object(items) if !items.is_empty() => String::new(),
+            value => value.to_raw_string(true, false),
+        }))
 }
 
 fn custom_numeric_tag(source: &str) -> Option<&'static str> {

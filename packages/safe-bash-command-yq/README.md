@@ -5,7 +5,9 @@ use the Mike-yq profile with document, comment, alias and in-place editing suppo
 against the shell's virtual filesystem, using Web APIs in Workers without a global `Buffer`.
 In-place and split-file writes share the shell's configured output budget.
 Split-file names use the first expression result's scalar spelling; an empty result
-uses only the output extension, such as `.yml`.
+uses only the output extension, such as `.yml`. Filename expressions can use the
+selected value's `path` or `key`; `$index` numbers emitted values from zero across
+documents.
 JSON input is decoded incrementally from stdin or the injected filesystem: ordinary
 evaluation finishes each document's output before consuming the next document.
 Completed output can precede a later input error. Each individual document still

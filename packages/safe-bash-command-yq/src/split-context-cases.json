@@ -1,0 +1,526 @@
+[
+  {
+    "input": "a: [7, 8]\n",
+    "args": [
+      "-ojson",
+      "-I0",
+      "-s",
+      "path | join(\"-\")",
+      ".a[]"
+    ],
+    "exitCode": 0,
+    "stdout": "",
+    "stderr": "",
+    "files": {
+      "a-0.json": "7\n",
+      "a-1.json": "8\n"
+    }
+  },
+  {
+    "input": "a: [7, 8]\n",
+    "args": [
+      "-ojson",
+      "-I0",
+      "-s",
+      "key",
+      ".a[]"
+    ],
+    "exitCode": 0,
+    "stdout": "",
+    "stderr": "",
+    "files": {
+      "0.json": "7\n",
+      "1.json": "8\n"
+    }
+  },
+  {
+    "input": "a: [7, 8]\n",
+    "args": [
+      "-ojson",
+      "-I0",
+      "-s",
+      "$index",
+      ".a[]"
+    ],
+    "exitCode": 0,
+    "stdout": "",
+    "stderr": "",
+    "files": {
+      "0.json": "7\n",
+      "1.json": "8\n"
+    }
+  },
+  {
+    "input": "a: [7, 8]\n",
+    "args": [
+      "-ojson",
+      "-I0",
+      "-s",
+      "($index | path) | join(\"-\")",
+      ".a[]"
+    ],
+    "exitCode": 0,
+    "stdout": "",
+    "stderr": "",
+    "files": {
+      ".json": "8\n"
+    }
+  },
+  {
+    "input": "a: [7, 8]\n",
+    "args": [
+      "-ojson",
+      "-I0",
+      "-s",
+      "documentIndex",
+      ".a[]"
+    ],
+    "exitCode": 0,
+    "stdout": "",
+    "stderr": "",
+    "files": {
+      "0.json": "8\n"
+    }
+  },
+  {
+    "input": "a: [7, 8]\n",
+    "args": [
+      "-ojson",
+      "-I0",
+      "-s",
+      "\"first\", \"second\"",
+      ".a[]"
+    ],
+    "exitCode": 0,
+    "stdout": "",
+    "stderr": "",
+    "files": {
+      "first.json": "8\n"
+    }
+  },
+  {
+    "input": "a: &v [7, 8]\nb: *v\n",
+    "args": [
+      "-ojson",
+      "-I0",
+      "-s",
+      "path | join(\"-\")",
+      ".b[]"
+    ],
+    "exitCode": 0,
+    "stdout": "",
+    "stderr": "",
+    "files": {
+      "a-0.json": "7\n",
+      "a-1.json": "8\n"
+    }
+  },
+  {
+    "input": "a: &v [7, 8]\nb: *v\n",
+    "args": [
+      "-ojson",
+      "-I0",
+      "-s",
+      "key",
+      ".b[]"
+    ],
+    "exitCode": 0,
+    "stdout": "",
+    "stderr": "",
+    "files": {
+      "0.json": "7\n",
+      "1.json": "8\n"
+    }
+  },
+  {
+    "input": "a: &v [7, 8]\nb: *v\n",
+    "args": [
+      "-ojson",
+      "-I0",
+      "-s",
+      "$index",
+      ".b[]"
+    ],
+    "exitCode": 0,
+    "stdout": "",
+    "stderr": "",
+    "files": {
+      "0.json": "7\n",
+      "1.json": "8\n"
+    }
+  },
+  {
+    "input": "a: &v [7, 8]\nb: *v\n",
+    "args": [
+      "-ojson",
+      "-I0",
+      "-s",
+      "($index | path) | join(\"-\")",
+      ".b[]"
+    ],
+    "exitCode": 0,
+    "stdout": "",
+    "stderr": "",
+    "files": {
+      ".json": "8\n"
+    }
+  },
+  {
+    "input": "a: &v [7, 8]\nb: *v\n",
+    "args": [
+      "-ojson",
+      "-I0",
+      "-s",
+      "documentIndex",
+      ".b[]"
+    ],
+    "exitCode": 0,
+    "stdout": "",
+    "stderr": "",
+    "files": {
+      "0.json": "8\n"
+    }
+  },
+  {
+    "input": "a: &v [7, 8]\nb: *v\n",
+    "args": [
+      "-ojson",
+      "-I0",
+      "-s",
+      "\"first\", \"second\"",
+      ".b[]"
+    ],
+    "exitCode": 0,
+    "stdout": "",
+    "stderr": "",
+    "files": {
+      "first.json": "8\n"
+    }
+  },
+  {
+    "input": "a: [7, 8]\n",
+    "args": [
+      "-ojson",
+      "-I0",
+      "-s",
+      "path | join(\"-\")",
+      ".a | map(.) | .[]"
+    ],
+    "exitCode": 0,
+    "stdout": "",
+    "stderr": "",
+    "files": {
+      "0.json": "7\n",
+      "1.json": "8\n"
+    }
+  },
+  {
+    "input": "a: [7, 8]\n",
+    "args": [
+      "-ojson",
+      "-I0",
+      "-s",
+      "key",
+      ".a | map(.) | .[]"
+    ],
+    "exitCode": 0,
+    "stdout": "",
+    "stderr": "",
+    "files": {
+      "0.json": "7\n",
+      "1.json": "8\n"
+    }
+  },
+  {
+    "input": "a: [7, 8]\n",
+    "args": [
+      "-ojson",
+      "-I0",
+      "-s",
+      "$index",
+      ".a | map(.) | .[]"
+    ],
+    "exitCode": 0,
+    "stdout": "",
+    "stderr": "",
+    "files": {
+      "0.json": "7\n",
+      "1.json": "8\n"
+    }
+  },
+  {
+    "input": "a: [7, 8]\n",
+    "args": [
+      "-ojson",
+      "-I0",
+      "-s",
+      "($index | path) | join(\"-\")",
+      ".a | map(.) | .[]"
+    ],
+    "exitCode": 0,
+    "stdout": "",
+    "stderr": "",
+    "files": {
+      ".json": "8\n"
+    }
+  },
+  {
+    "input": "a: [7, 8]\n",
+    "args": [
+      "-ojson",
+      "-I0",
+      "-s",
+      "documentIndex",
+      ".a | map(.) | .[]"
+    ],
+    "exitCode": 0,
+    "stdout": "",
+    "stderr": "",
+    "files": {
+      "0.json": "8\n"
+    }
+  },
+  {
+    "input": "a: [7, 8]\n",
+    "args": [
+      "-ojson",
+      "-I0",
+      "-s",
+      "\"first\", \"second\"",
+      ".a | map(.) | .[]"
+    ],
+    "exitCode": 0,
+    "stdout": "",
+    "stderr": "",
+    "files": {
+      "first.json": "8\n"
+    }
+  },
+  {
+    "input": "a: [7, 8]\n",
+    "args": [
+      "-ojson",
+      "-I0",
+      "-s",
+      "path | join(\"-\")",
+      ".a as $x | $x[]"
+    ],
+    "exitCode": 0,
+    "stdout": "",
+    "stderr": "",
+    "files": {
+      "a-0.json": "7\n",
+      "a-1.json": "8\n"
+    }
+  },
+  {
+    "input": "a: [7, 8]\n",
+    "args": [
+      "-ojson",
+      "-I0",
+      "-s",
+      "key",
+      ".a as $x | $x[]"
+    ],
+    "exitCode": 0,
+    "stdout": "",
+    "stderr": "",
+    "files": {
+      "0.json": "7\n",
+      "1.json": "8\n"
+    }
+  },
+  {
+    "input": "a: [7, 8]\n",
+    "args": [
+      "-ojson",
+      "-I0",
+      "-s",
+      "$index",
+      ".a as $x | $x[]"
+    ],
+    "exitCode": 0,
+    "stdout": "",
+    "stderr": "",
+    "files": {
+      "0.json": "7\n",
+      "1.json": "8\n"
+    }
+  },
+  {
+    "input": "a: [7, 8]\n",
+    "args": [
+      "-ojson",
+      "-I0",
+      "-s",
+      "($index | path) | join(\"-\")",
+      ".a as $x | $x[]"
+    ],
+    "exitCode": 0,
+    "stdout": "",
+    "stderr": "",
+    "files": {
+      ".json": "8\n"
+    }
+  },
+  {
+    "input": "a: [7, 8]\n",
+    "args": [
+      "-ojson",
+      "-I0",
+      "-s",
+      "documentIndex",
+      ".a as $x | $x[]"
+    ],
+    "exitCode": 0,
+    "stdout": "",
+    "stderr": "",
+    "files": {
+      "0.json": "8\n"
+    }
+  },
+  {
+    "input": "a: [7, 8]\n",
+    "args": [
+      "-ojson",
+      "-I0",
+      "-s",
+      "\"first\", \"second\"",
+      ".a as $x | $x[]"
+    ],
+    "exitCode": 0,
+    "stdout": "",
+    "stderr": "",
+    "files": {
+      "first.json": "8\n"
+    }
+  },
+  {
+    "input": "a: 7\n---\na: 8\n",
+    "args": [
+      "-ojson",
+      "-I0",
+      "-s",
+      "path | join(\"-\")",
+      ".a"
+    ],
+    "exitCode": 0,
+    "stdout": "",
+    "stderr": "",
+    "files": {
+      "a.json": "8\n"
+    }
+  },
+  {
+    "input": "a: 7\n---\na: 8\n",
+    "args": [
+      "-ojson",
+      "-I0",
+      "-s",
+      "key",
+      ".a"
+    ],
+    "exitCode": 0,
+    "stdout": "",
+    "stderr": "",
+    "files": {
+      "a.json": "8\n"
+    }
+  },
+  {
+    "input": "a: 7\n---\na: 8\n",
+    "args": [
+      "-ojson",
+      "-I0",
+      "-s",
+      "$index",
+      ".a"
+    ],
+    "exitCode": 0,
+    "stdout": "",
+    "stderr": "",
+    "files": {
+      "0.json": "7\n",
+      "1.json": "8\n"
+    }
+  },
+  {
+    "input": "a: 7\n---\na: 8\n",
+    "args": [
+      "-ojson",
+      "-I0",
+      "-s",
+      "($index | path) | join(\"-\")",
+      ".a"
+    ],
+    "exitCode": 0,
+    "stdout": "",
+    "stderr": "",
+    "files": {
+      ".json": "8\n"
+    }
+  },
+  {
+    "input": "a: 7\n---\na: 8\n",
+    "args": [
+      "-ojson",
+      "-I0",
+      "-s",
+      "documentIndex",
+      ".a"
+    ],
+    "exitCode": 0,
+    "stdout": "",
+    "stderr": "",
+    "files": {
+      "0.json": "7\n",
+      "1.json": "8\n"
+    }
+  },
+  {
+    "input": "a: 7\n---\na: 8\n",
+    "args": [
+      "-ojson",
+      "-I0",
+      "-s",
+      "\"first\", \"second\"",
+      ".a"
+    ],
+    "exitCode": 0,
+    "stdout": "",
+    "stderr": "",
+    "files": {
+      "first.json": "8\n"
+    }
+  },
+  {
+    "input": "a: [7, 8]\n",
+    "args": [
+      "-ojson",
+      "-I0",
+      "-s",
+      "$index",
+      ".a[] | select(. > 7)"
+    ],
+    "exitCode": 0,
+    "stdout": "",
+    "stderr": "",
+    "files": {
+      "0.json": "8\n"
+    }
+  },
+  {
+    "input": "a: []\n",
+    "args": [
+      "-ojson",
+      "-I0",
+      "-s",
+      "$index",
+      ".a[]"
+    ],
+    "exitCode": 0,
+    "stdout": "",
+    "stderr": "",
+    "files": {}
+  }
+]

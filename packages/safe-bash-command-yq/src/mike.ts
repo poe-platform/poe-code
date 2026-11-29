@@ -101,6 +101,7 @@ async function runCommand(context: CommandContext, limits: MikeLimits, work: Nat
     const evaluator = new Evaluator(yaml, work, options.mergeSpec);
     let results: InPlaceOutput | undefined;
     let qualified = false;
+    let splitIndex = 0;
     const frontMatterBodies = new Map<number, string>();
     let previous: { fileIndex: number; documentIndex: number } | undefined;
     let original: InPlaceTarget | undefined;
@@ -124,7 +125,8 @@ async function runCommand(context: CommandContext, limits: MikeLimits, work: Nat
         if (frontMatterBody !== undefined && options.frontMatter === "process") text = `${text}---\n${frontMatterBody}`;
         work.output(utf8ByteLength(text));
         if (splitProgram) {
-          const names = await evaluator.run(splitProgram, [candidate]);
+          const [index] = await evaluator.run({kind: "literal", value: BigInt(splitIndex++)}, []);
+          const names = await evaluator.run(splitProgram, [candidate], false, 0, false, new Map([["index", index!]]));
           const first = names[0] && dereference(names[0], yaml, work);
           const name = first && work.emptyMapLiterals.has(first.node) ? "{}" : first && yaml.isScalar(first.node) ? first.node.source ?? String(first.node.value) : "";
           const path = pathOf(context, `${name}.${output === "yaml" ? "yml" : output}`);

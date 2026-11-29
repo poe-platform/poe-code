@@ -817,17 +817,25 @@ export class Evaluator {
     }
     if (expression.kind === "object") {
       const output: Candidate[] = [];
-      for (const input of inputs) {
+      const groups = expression.fields.length && inputs.length ? inputs.map(input => [input]) : [[]];
+      for (const group of groups) {
+        const input = group[0] ?? (await next({kind: "literal", value: null}, [], false))[0]!;
         this.work.node();
         let nodes = [new yaml.YAMLMap()];
         for (const field of expression.fields) {
-          const key = (await next(field.key, [input], false))[0];
-          const candidates = await next(field.value, [input], false);
-          if (!key || !candidates.length) continue;
+          const keys = await next(field.key, group, false);
+          const candidates = await next(field.value, group, false);
           const expanded: YAMLMap[] = [];
-          for (const node of nodes) for (const candidate of candidates) {
+          if (!nodes.length) { this.work.node(); nodes.push(new yaml.YAMLMap()); }
+          for (const node of nodes) for (const key of keys) for (const candidate of candidates) {
             const result = await cloneNode(node, yaml, this.work) as YAMLMap;
-            result.items.push(new yaml.Pair(await cloneNode(key.node, yaml, this.work), await cloneNode(candidate.node, yaml, this.work)));
+            let existing: (typeof result.items)[number] | undefined;
+            for (const pair of result.items) {
+              if (await this.sameKey(pair.key as Node, key.node, depth + 1)) { existing = pair; break; }
+            }
+            const value = await cloneNode(candidate.node, yaml, this.work);
+            if (existing) existing.value = value;
+            else result.items.push(new yaml.Pair(await cloneNode(key.node, yaml, this.work), value));
             expanded.push(result);
           }
           nodes = expanded;

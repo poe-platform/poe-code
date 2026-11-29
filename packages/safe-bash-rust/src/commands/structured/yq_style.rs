@@ -25,6 +25,7 @@ pub(super) struct Style {
     pub float: Option<ScalarStyle>,
     pub null: Option<ScalarStyle>,
     pub string_tagged: Cell<bool>,
+    pub custom_tagged: bool,
     pub children: BTreeMap<String, Rc<Style>>,
     pub bytes: usize,
 }
@@ -75,6 +76,8 @@ impl Style {
                     source.and_then(|style| style.block.get())
                         .filter(|_| presentation.is_none_or(|style| style.quote.get().is_none()))
                 }),
+            presentation.is_some_and(|style| style.custom_tagged)
+                || source.is_some_and(|style| style.custom_tagged),
         )
     }
 
@@ -89,6 +92,7 @@ impl Style {
         null: Option<ScalarStyle>,
         string_tagged: bool,
         block: Option<char>,
+        custom_tagged: bool,
     ) -> Option<Rc<Self>> {
         if quote.is_none()
             && key_quote.is_none()
@@ -100,6 +104,7 @@ impl Style {
             && null.is_none()
             && !string_tagged
             && block.is_none()
+            && !custom_tagged
         {
             return None;
         }
@@ -126,6 +131,7 @@ impl Style {
             float,
             null,
             string_tagged: Cell::new(string_tagged),
+            custom_tagged,
             children,
             bytes,
         }))
@@ -146,6 +152,7 @@ impl Style {
             self.null.clone(),
             self.string_tagged.get(),
             self.block.get(),
+            self.custom_tagged,
         )
     }
 
@@ -174,6 +181,7 @@ impl Style {
             None,
             false,
             None,
+            self.custom_tagged,
         )
     }
 
@@ -302,6 +310,7 @@ impl Style {
             } else {
                 None
             },
+            self.custom_tagged,
         )
     }
 }
@@ -358,6 +367,7 @@ pub(super) fn parse(source: &str) -> Option<Rc<Style>> {
                             value.as_ref().and_then(|v| v.null.clone()),
                             value.as_ref().is_some_and(|v| v.string_tagged.get()),
                             value.as_ref().and_then(|v| v.block.get()),
+                            value.as_ref().is_some_and(|v| v.custom_tagged),
                         )
                     } else {
                         value
@@ -388,6 +398,7 @@ pub(super) fn parse(source: &str) -> Option<Rc<Style>> {
                     target.and_then(|style| style.null.clone()),
                     target.is_some_and(|style| style.string_tagged.get()),
                     target.and_then(|style| style.block.get()),
+                    target.is_some_and(|style| style.custom_tagged),
                 );
             }
             Kind::Scalar => {}
@@ -435,6 +446,9 @@ pub(super) fn parse(source: &str) -> Option<Rc<Style>> {
                     .eq("tag:yaml.org,2002:str".encode_utf16())
             }),
             node.block,
+            node.tag.as_ref().is_some_and(|tag| {
+                !tag.starts_with(&"tag:yaml.org,2002:".encode_utf16().collect::<Vec<_>>())
+            }),
         );
         if let Some(name) = anchor
             && let Some((owner, stored)) = anchors.get_mut(&name)

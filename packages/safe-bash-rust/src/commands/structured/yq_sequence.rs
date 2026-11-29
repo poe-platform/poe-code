@@ -172,6 +172,7 @@ impl Candidate {
                 None,
                 false,
                 None,
+                false,
             ),
             value: Rc::new(value),
             ..self.clone()
@@ -257,6 +258,7 @@ impl Candidate {
                 None,
                 false,
                 None,
+                false,
             )
         } else {
             self.style.clone()
@@ -361,6 +363,7 @@ fn arithmetic_style(
             None,
             false,
             None,
+            false,
         ));
     }
     let source = if matches!(op, "+" | "-") && matches!(&*left.value, JVal::Null)
@@ -612,7 +615,7 @@ pub(super) fn visit(
             yq.any_truthy
                 .set(yq.any_truthy.get() || candidate.value.is_truthy());
             yq.output_origins.borrow_mut().push(candidate.origin);
-            yq.output_styles.borrow_mut().push(candidate.style);
+            yq.output_styles.borrow_mut().push(candidate.style.clone());
             let value = Rc::unwrap_or_clone(candidate.value);
             let mut remaining = yq.remaining_output_bytes.get();
             charge(&value, &mut remaining)?;
@@ -620,19 +623,273 @@ pub(super) fn visit(
                 charge_yaml_padding(&value, 0, yq.yaml_indent, &mut remaining)?;
             }
             yq.remaining_output_bytes.set(remaining);
-            if yq.json_output
+            let output = if yq.json_output
                 && (!yq.unwrap_scalar || matches!(value, JVal::Array(_) | JVal::Object(_)))
-                && let Some(error) = json_number_error(&value, 0)
             {
-                return Err(JqFault::Halt(1, format!("Error: {error}\n")));
-            }
-            let result = emit(value.clone())?;
+                let output = json_value(value.clone(), candidate.style.as_deref())
+                    .map_err(|error| JqFault::Halt(1, format!("Error: {error}\n")))?;
+                if let Some(error) = json_number_error(&output, 0) {
+                    return Err(JqFault::Halt(1, format!("Error: {error}\n")));
+                }
+                output
+            } else {
+                value.clone()
+            };
+            let result = emit(output)?;
             yq.output_values.borrow_mut().push(value);
             Ok(result)
         },
     );
     yq.next.set(next_document);
     result
+}
+
+fn custom_numeric_tag(source: &str) -> Option<&'static str> {
+    if matches!(
+        source,
+        "-0" | ".inf"
+            | ".Inf"
+            | ".INF"
+            | "+.inf"
+            | "+.Inf"
+            | "+.INF"
+            | "-.inf"
+            | "-.Inf"
+            | "-.INF"
+            | ".nan"
+            | ".NaN"
+            | ".NAN"
+    ) {
+        return Some("!!float");
+    }
+    if !source.starts_with(|c: char| c.is_ascii_digit() || matches!(c, '+' | '-' | '.')) {
+        return None;
+    }
+    let clean = source.replace('_', "");
+    let digits = clean.strip_prefix(['+', '-']).unwrap_or(&clean);
+    let (digits, radix) = [(["0x", "0X"], 16), (["0b", "0B"], 2), (["0o", "0O"], 8)]
+        .into_iter()
+        .find_map(|(prefixes, radix)| {
+            prefixes
+                .into_iter()
+                .find_map(|prefix| digits.strip_prefix(prefix).map(|digits| (digits, radix)))
+        })
+        .unwrap_or((
+            digits,
+            if digits.len() > 1 && digits.starts_with('0') {
+                8
+            } else {
+                10
+            },
+        ));
+    if let Ok(integer) = u64::from_str_radix(digits, radix)
+        && (!clean.starts_with('-') || integer <= 1_u64 << 63)
+    {
+        return Some("!!int");
+    }
+    if source.starts_with('.') {
+        let bytes = source.as_bytes();
+        for (index, byte) in bytes.iter().enumerate() {
+            if *byte == b'_'
+                && (!index
+                    .checked_sub(1)
+                    .and_then(|index| bytes.get(index))
+                    .is_some_and(u8::is_ascii_digit)
+                    || !bytes.get(index + 1).is_some_and(u8::is_ascii_digit))
+            {
+                return Some("!!str");
+            }
+        }
+    }
+    Some(if clean.parse::<f64>().is_ok_and(f64::is_finite) {
+        "!!float"
+    } else {
+        "!!str"
+    })
+}
+
+pub(super) fn json_value(
+    mut value: JVal,
+    style: Option<&super::yq_style::Style>,
+) -> Result<JVal, String> {
+    fn convert(
+        value: &mut JVal,
+        style: Option<&super::yq_style::Style>,
+        depth: usize,
+    ) -> Result<(), String> {
+        match value {
+            JVal::Str(text)
+                if style.is_some_and(|style| style.custom_tagged) && !text.is_empty() =>
+            {
+                use config_mutations_rust::{
+                    value::Value,
+                    yaml::document::{self, Kind},
+                };
+                if text.trim().is_empty() {
+                    *value = JVal::Null;
+                    return Ok(());
+                }
+                let source: Vec<_> = text.encode_utf16().collect();
+                let syntax = document::scan(&source).or_else(|error| {
+                    if error.reason == "Multiple YAML documents are not supported" {
+                        document::scan(&source[..error.offset])
+                    } else {
+                        Err(error)
+                    }
+                });
+                let Ok(syntax) = syntax else { return Ok(()) };
+                let root = &syntax.nodes[syntax.root];
+                if root.kind != Kind::Scalar {
+                    return Ok(());
+                }
+                let inferred = if let Some(tag) = &root.tag {
+                    String::from_utf16_lossy(tag).replace("tag:yaml.org,2002:", "!!")
+                } else if !root.quoted
+                    && root.block.is_none()
+                    && let Some(tag) = custom_numeric_tag(&String::from_utf16_lossy(&root.text))
+                {
+                    tag.to_owned()
+                } else {
+                    match &root.scalar {
+                        Some(Value::Null) => "!!null".to_owned(),
+                        Some(Value::Bool(_)) => "!!bool".to_owned(),
+                        Some(Value::Number(n)) if !n.is_finite() => "!!float".to_owned(),
+                        Some(Value::Number(_)) => super::yq_tag(&super::parse_yaml_scalar(
+                            &String::from_utf16_lossy(&root.text),
+                            &mut BTreeMap::new(),
+                        ))
+                        .to_owned(),
+                        _ if root.text.is_empty()
+                            && !root.quoted
+                            && root.block.is_none()
+                            && !text.starts_with('\u{feff}') =>
+                        {
+                            "!!null".to_owned()
+                        }
+                        _ => "!!str".to_owned(),
+                    }
+                };
+                let error = |kind: &str, input: &str, reason: &str| {
+                    format!(
+                        "{}strconv.{kind}: parsing {}: {reason}",
+                        "json: error calling MarshalJSON for type *yqlib.CandidateNode: "
+                            .repeat(depth + 1),
+                        JVal::Str(input.to_owned()).to_json_string(true, false, 0),
+                    )
+                };
+                match inferred.as_str() {
+                    "!!null" => *value = JVal::Null,
+                    // Truthiness is evaluated against the original custom tag.
+                    "!!bool" => *value = JVal::Bool(true),
+                    "!!int" => {
+                        let clean = text.replace('_', "");
+                        let digits = clean.strip_prefix(['+', '-']).unwrap_or(&clean);
+                        let (digits, radix) = digits
+                            .strip_prefix("0x")
+                            .or_else(|| digits.strip_prefix("0X"))
+                            .map(|digits| (digits, 16))
+                            .or_else(|| digits.strip_prefix("0o").map(|digits| (digits, 8)))
+                            .unwrap_or((digits, 10));
+                        let parsed = format!(
+                            "{}{digits}",
+                            if clean.starts_with('-') {
+                                "-"
+                            } else if clean.starts_with('+') {
+                                "+"
+                            } else {
+                                ""
+                            }
+                        );
+                        let integer = i64::from_str_radix(&parsed, radix).map_err(|cause| {
+                            let overflow = matches!(
+                                cause.kind(),
+                                std::num::IntErrorKind::PosOverflow
+                                    | std::num::IntErrorKind::NegOverflow
+                            );
+                            error(
+                                "ParseInt",
+                                &parsed,
+                                if overflow {
+                                    "value out of range"
+                                } else {
+                                    "invalid syntax"
+                                },
+                            )
+                        })?;
+                        *value = JVal::Number(
+                            integer as f64,
+                            Some(std::sync::Arc::new(super::NumberText::Literal(
+                                integer.to_string().into_boxed_str(),
+                            ))),
+                        );
+                    }
+                    "!!float" => {
+                        let bytes = text.as_bytes();
+                        for (index, byte) in bytes.iter().enumerate() {
+                            if *byte == b'_'
+                                && (!index
+                                    .checked_sub(1)
+                                    .and_then(|index| bytes.get(index))
+                                    .is_some_and(u8::is_ascii_digit)
+                                    || !bytes.get(index + 1).is_some_and(u8::is_ascii_digit))
+                            {
+                                return Err(error("ParseFloat", text, "invalid syntax"));
+                            }
+                        }
+                        let number = text
+                            .replace('_', "")
+                            .parse::<f64>()
+                            .map_err(|_| error("ParseFloat", text, "invalid syntax"))?;
+                        if !number.is_finite() {
+                            return Err(error("ParseFloat", text, "value out of range"));
+                        }
+                        let spelling = if text.contains(['.', 'e', 'E'])
+                            && super::parse_single_json_strict(text).is_ok()
+                        {
+                            text.clone()
+                        } else {
+                            let mut spelling = number.to_string();
+                            if !spelling.contains('.') {
+                                spelling.push_str(".0");
+                            }
+                            spelling
+                        };
+                        *value = JVal::Number(
+                            number,
+                            Some(std::sync::Arc::new(super::NumberText::Literal(
+                                spelling.into_boxed_str(),
+                            ))),
+                        );
+                    }
+                    _ => {}
+                }
+            }
+            JVal::Array(items) => {
+                for (index, item) in items.iter_mut().enumerate() {
+                    convert(
+                        item,
+                        style.and_then(|style| {
+                            style.children.get(&index.to_string()).map(Rc::as_ref)
+                        }),
+                        depth + 1,
+                    )?;
+                }
+            }
+            JVal::Object(items) => {
+                for (key, item) in items {
+                    convert(
+                        item,
+                        style.and_then(|style| style.children.get(key).map(Rc::as_ref)),
+                        depth + 1,
+                    )?;
+                }
+            }
+            _ => {}
+        }
+        Ok(())
+    }
+    convert(&mut value, style, 0)?;
+    Ok(value)
 }
 
 fn hex_integer_error(text: &super::NumberText) -> Option<String> {
@@ -905,7 +1162,7 @@ fn evaluate(
                 missing: false,
                 scalar_text: None,
                 style: super::yq_style::Style::new(
-                    None, None, None, None, false, styles, None, None, false, None,
+                    None, None, None, None, false, styles, None, None, false, None, false,
                 ),
                 root: false,
                 origin: if together { 0 } else { group[0].origin },
@@ -913,6 +1170,107 @@ fn evaluate(
             };
             if emit(candidate)?.is_break() {
                 return Ok(ControlFlow::Break(()));
+            }
+        }
+        return Ok(ControlFlow::Continue(()));
+    }
+    if is_matching_outer_delim(expression, '{', '}') {
+        let body = expression[1..expression.len() - 1].trim();
+        let fields = if body.is_empty() {
+            Vec::new()
+        } else {
+            split_jq_top(body, ',').unwrap_or_else(|| vec![body.to_owned()])
+        };
+        let empty = Candidate {
+            value: Rc::new(JVal::Null),
+            path: String::new(),
+            missing: false,
+            document: None,
+            root: false,
+            origin: 0,
+            scalar_text: None,
+            style: None,
+        };
+        if fields.is_empty() {
+            return emit(Candidate {
+                value: Rc::new(JVal::Object(Vec::new())),
+                scalar_text: Some(Rc::from("{}")),
+                ..empty
+            });
+        }
+        for group in inputs.chunks(1).chain(inputs.is_empty().then_some(inputs)) {
+            let input = group.first().unwrap_or(&empty);
+            let initial = Candidate {
+                value: Rc::new(JVal::Object(Vec::new())),
+                style: None,
+                scalar_text: None,
+                path: String::new(),
+                missing: false,
+                root: false,
+                ..input.clone()
+            };
+            let mut states = vec![initial.clone()];
+            for field in &fields {
+                let (key, filter) = super::split_jq_binary(field, ":").map_or_else(
+                    || (field.to_owned(), None),
+                    |(key, value)| (key, Some(value)),
+                );
+                let key = key.trim();
+                let shorthand = filter.is_none() && key.starts_with('$');
+                let literal = if shorthand {
+                    key.strip_prefix('$').map(str::to_owned)
+                } else if let Ok(JVal::Str(key)) = super::parse_single_json_strict(key) {
+                    Some(key)
+                } else if key.starts_with(['(', '$']) {
+                    None
+                } else {
+                    Some(key.trim_start_matches('.').to_owned())
+                };
+                let keys = if let Some(key) = literal {
+                    vec![JVal::Str(key)]
+                } else {
+                    collect(key, group, vars, bindings)?
+                        .into_iter()
+                        .map(|candidate| Rc::unwrap_or_clone(candidate.value))
+                        .collect()
+                };
+                let mut next = Vec::new();
+                let mut remaining = vars.max_value_bytes;
+                if states.is_empty() {
+                    states.push(initial.clone());
+                }
+                for state in states {
+                    for key in &keys {
+                        let JVal::Str(name) = key else {
+                            return Err("object keys must be strings".into());
+                        };
+                        let filter = filter.as_deref().or(shorthand.then_some(name.as_str()));
+                        let values = if let Some(filter) = filter {
+                            let expression = if shorthand {
+                                format!("${filter}")
+                            } else {
+                                filter.to_owned()
+                            };
+                            collect(&expression, group, vars, bindings)?
+                        } else {
+                            vec![input.indexed(key)?]
+                        };
+                        for value in values {
+                            let updated = state.assign(std::slice::from_ref(key), &value, false)?;
+                            charge(&updated.value, &mut remaining)?;
+                            remaining = remaining
+                                .checked_sub(updated.style.as_ref().map_or(0, |style| style.bytes))
+                                .ok_or(JqFault::Limit("maxMemoryBytes"))?;
+                            next.push(updated);
+                        }
+                    }
+                }
+                states = next;
+            }
+            for state in states {
+                if emit(state)?.is_break() {
+                    return Ok(ControlFlow::Break(()));
+                }
             }
         }
         return Ok(ControlFlow::Continue(()));
@@ -1543,9 +1901,7 @@ fn evaluate(
                 root: input.root && preserves_input,
                 origin: if default_origin { 0 } else { input.origin },
                 style,
-                scalar_text: if expression == "{}" {
-                    Some(Rc::from("{}"))
-                } else if preserves_input {
+                scalar_text: if preserves_input {
                     input.scalar_text.clone()
                 } else {
                     None

@@ -1,12 +1,35 @@
 import { utf8ByteLength } from "safe-bash-query-engine/bytes";
 import type { Node } from "yaml";
-import { cloneNode, dereference, hexIntegerError, inspectNode, nodeTag, type Candidate, type YamlModule } from "./nodes.js";
+import { cloneNode, decodeDocuments, dereference, hexIntegerError, inspectNode, nodeTag, type Candidate, type YamlModule } from "./nodes.js";
 import { mikeLimits, MikeError, type NativeWork } from "./native-work.js";
 
 export interface EncodeOptions { format: "yaml" | "json"; indent: number; unwrap: boolean; compactSequence: boolean; preserveDocumentStart?: boolean }
 
 function quoteJsonString(value: string): string {
   return JSON.stringify(value).replaceAll("\u2028", "\\u2028").replaceAll("\u2029", "\\u2029");
+}
+
+function customNumericTag(source: string): string | undefined {
+  if (source === "-0" || [".inf", ".Inf", ".INF", "+.inf", "+.Inf", "+.INF", "-.inf", "-.Inf", "-.INF", ".nan", ".NaN", ".NAN"].includes(source)) return "!!float";
+  if (!source || !"0123456789+-.".includes(source[0]!)) return undefined;
+  const clean = source.replaceAll("_", "");
+  const negative = clean.startsWith("-");
+  let digits = clean.startsWith("+") || negative ? clean.slice(1) : clean;
+  const radix = digits.startsWith("0x") || digits.startsWith("0X") ? 16
+    : digits.startsWith("0b") || digits.startsWith("0B") ? 2
+    : digits.startsWith("0o") || digits.startsWith("0O") || digits.length > 1 && digits.startsWith("0") ? 8 : 10;
+  if (["0x", "0X", "0b", "0B", "0o", "0O"].includes(digits.slice(0, 2))) digits = digits.slice(2);
+  let integer = digits.length > 0;
+  for (const char of digits.toLowerCase()) if (!"0123456789abcdef".slice(0, radix).includes(char)) { integer = false; break; }
+  if (integer) {
+    const value = BigInt(`${radix === 16 ? "0x" : radix === 8 ? "0o" : radix === 2 ? "0b" : ""}${digits}`) * (negative ? -1n : 1n);
+    if (value >= -(1n << 63n) && value < (1n << 64n)) return "!!int";
+  }
+  for (const char of clean) if (!"0123456789+-.eE".includes(char)) return "!!str";
+  if (source.startsWith(".")) for (let i = 0; i < source.length; i++) {
+    if (source[i] === "_" && (!"0123456789".includes(source[i - 1] ?? " ") || !"0123456789".includes(source[i + 1] ?? " "))) return "!!str";
+  }
+  return Number.isFinite(Number(clean)) ? "!!float" : "!!str";
 }
 
 function quoteYamlString(value: string): string {
@@ -82,17 +105,76 @@ export async function encodeNative(candidate: Candidate, options: EncodeOptions,
             : `strconv.ParseFloat: parsing ${JSON.stringify(source)}: invalid syntax`;
           throw new MikeError(`${"json: error calling MarshalJSON for type *yqlib.CandidateNode: ".repeat(depth + 1)}${detail}`);
         }
-        const custom = node.tag && !node.tag.startsWith("tag:yaml.org,2002:") && typeof node.value === "string" && /^(?:true|false|null|[+-]?[0-9]+(?:\.[0-9]+)?)$/u.test(node.value);
+        const custom = node.tag && !node.tag.startsWith("tag:yaml.org,2002:") && typeof node.value === "string";
+        let tag = nodeTag(node, yaml);
+        if (custom && typeof node.value === "string" && node.value) {
+          { const t = work.tick(node.value.length); if (t) await t; }
+          let blank = true;
+          for (const char of node.value) if (char === "\ufeff" || char !== "\u0085" && char.trim()) { blank = false; break; }
+          if (blank) tag = "!!null";
+          else {
+            const first = Symbol();
+            const source = node.value;
+            try {
+              await decodeDocuments(source, "-", 0, "yaml", yaml, work, async document => {
+                const inferred = document.doc.contents!;
+                if (document.filename || !source.startsWith("\ufeff")) tag = nodeTag(inferred, yaml);
+                if (yaml.isScalar(inferred) && inferred.type === "PLAIN" && !inferred.tag) tag = customNumericTag(inferred.source ?? "") ?? tag;
+                throw first;
+              });
+            } catch (error) {
+              if (error !== first && !(error instanceof MikeError && error.message.startsWith("bad file '"))) throw error;
+            }
+          }
+          if (tag === "!!null" || tag === "!!bool") { append(tag === "!!null" ? "null" : "true"); return; }
+          if (tag === "!!int") {
+            const text = node.value.replaceAll("_", "");
+            const negative = text.startsWith("-");
+            let digits = text.startsWith("+") || negative ? text.slice(1) : text;
+            const base = digits.startsWith("0x") || digits.startsWith("0X") ? 16 : digits.startsWith("0o") ? 8 : 10;
+            if (base !== 10) digits = digits.slice(2);
+            let valid = digits.length > 0;
+            for (const char of digits.toLowerCase()) if (!"0123456789abcdef".slice(0, base).includes(char)) { valid = false; break; }
+            const value = valid ? BigInt(`${base === 16 ? "0x" : base === 8 ? "0o" : ""}${digits}`) * (negative ? -1n : 1n) : 0n;
+            if (!valid || value < -(1n << 63n) || value >= (1n << 63n)) {
+              const source = base === 10 ? text : `${negative ? "-" : text.startsWith("+") ? "+" : ""}${digits}`;
+              throw new MikeError(`${"json: error calling MarshalJSON for type *yqlib.CandidateNode: ".repeat(depth + 1)}strconv.ParseInt: parsing ${JSON.stringify(source)}: ${valid ? "value out of range" : "invalid syntax"}`);
+            }
+            append(value.toString()); return;
+          }
+          if (tag === "!!float") {
+            const source = node.value;
+            const clean = source.replaceAll("_", "");
+            let valid = /^[+-]?(?:[0-9]+(?:\.[0-9]*)?|\.[0-9]+)(?:[eE][+-]?[0-9]+)?$/u.test(clean);
+            for (let i = 0; valid && i < source.length; i++) if (source[i] === "_"
+              && (!"0123456789".includes(source[i - 1] ?? " ") || !"0123456789".includes(source[i + 1] ?? " "))) valid = false;
+            const value = Number(clean);
+            if (!valid || !Number.isFinite(value)) throw new MikeError(`${"json: error calling MarshalJSON for type *yqlib.CandidateNode: ".repeat(depth + 1)}strconv.ParseFloat: parsing ${JSON.stringify(source)}: ${valid ? "value out of range" : "invalid syntax"}`);
+            if (/[.eE]/u.test(source) && /^-?(?:0|[1-9][0-9]*)(?:\.[0-9]+)?(?:[eE][+-]?[0-9]+)?$/u.test(source)) { append(source); return; }
+            let text = Object.is(value, -0) ? "-0" : String(value);
+            if (text.includes("e")) {
+              const [coefficient, exponent] = text.split("e");
+              const negative = coefficient!.startsWith("-");
+              const unsigned = negative ? coefficient!.slice(1) : coefficient!;
+              const digits = unsigned.replace(".", "");
+              const point = (unsigned.includes(".") ? unsigned.indexOf(".") : unsigned.length) + Number(exponent);
+              text = (negative ? "-" : "") + (point <= 0 ? `0.${"0".repeat(-point)}${digits}` : point >= digits.length ? digits + "0".repeat(point - digits.length) : `${digits.slice(0, point)}.${digits.slice(point)}`);
+            }
+            append(text.includes(".") ? text : `${text}.0`); return;
+          }
+        }
         const typed = node.tag === "tag:yaml.org,2002:int" || node.tag === "tag:yaml.org,2002:float" || node.tag === "tag:yaml.org,2002:bool" || node.tag === "tag:yaml.org,2002:null";
-        if (nodeTag(node, yaml) === "!!float") {
+        if (tag === "!!float") {
           const source = node.source ?? primitive(node);
           const number = /^-?(?:0|[1-9][0-9]*)(?:\.[0-9]+)?(?:[eE][+-]?[0-9]+)?$/u;
           const normalized = typeof node.value === "string" && /^[+-]?(?:[0-9]+(?:\.[0-9]*)?|\.[0-9]+)(?:[eE][+-]?[0-9]+)?$/u.test(node.value) ? Number(node.value) : node.value;
           const text = number.test(source) ? source : Object.is(normalized, -0) ? "-0" : String(normalized);
-          if (!number.test(text)) throw new MikeError(`cannot encode ${node.tag} value as JSON`);
+          if (!number.test(text)) throw new MikeError(custom
+            ? `${"json: error calling MarshalJSON for type *yqlib.CandidateNode: ".repeat(depth + 1)}strconv.ParseFloat: parsing ${JSON.stringify(source)}: invalid syntax`
+            : `cannot encode ${node.tag} value as JSON`);
           append(/[.eE]/u.test(text) ? text : `${text}.0`);
         }
-        else if (typeof node.value === "string" && (custom || typed)) {
+        else if (typeof node.value === "string" && typed) {
           const text = node.value;
           if (/^[+-]?[0-9]+$/u.test(text)) append(BigInt(text).toString());
           else if (/^[+-]?[0-9]+\.[0-9]+$/u.test(text)) append(JSON.stringify(Number(text)));

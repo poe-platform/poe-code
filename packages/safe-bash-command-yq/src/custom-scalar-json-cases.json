@@ -1,0 +1,3191 @@
+[
+  {
+    "input": "!custom \"\"\n",
+    "args": [
+      "-ojson",
+      "-I0",
+      "."
+    ],
+    "stdout": "\"\"\n",
+    "stderr": "",
+    "exitCode": 0
+  },
+  {
+    "input": "!custom \" \"\n",
+    "args": [
+      "-ojson",
+      "-I0",
+      "."
+    ],
+    "stdout": "null\n",
+    "stderr": "",
+    "exitCode": 0
+  },
+  {
+    "input": "!custom \"\\n\"\n",
+    "args": [
+      "-ojson",
+      "-I0",
+      "."
+    ],
+    "stdout": "null\n",
+    "stderr": "",
+    "exitCode": 0
+  },
+  {
+    "input": "!custom \" \\n \"\n",
+    "args": [
+      "-ojson",
+      "-I0",
+      "."
+    ],
+    "stdout": "null\n",
+    "stderr": "",
+    "exitCode": 0
+  },
+  {
+    "input": "!custom \"null\"\n",
+    "args": [
+      "-ojson",
+      "-I0",
+      "."
+    ],
+    "stdout": "null\n",
+    "stderr": "",
+    "exitCode": 0
+  },
+  {
+    "input": "!custom \"~\"\n",
+    "args": [
+      "-ojson",
+      "-I0",
+      "."
+    ],
+    "stdout": "null\n",
+    "stderr": "",
+    "exitCode": 0
+  },
+  {
+    "input": "!custom \"true\"\n",
+    "args": [
+      "-ojson",
+      "-I0",
+      "."
+    ],
+    "stdout": "true\n",
+    "stderr": "",
+    "exitCode": 0
+  },
+  {
+    "input": "!custom \"false\"\n",
+    "args": [
+      "-ojson",
+      "-I0",
+      "."
+    ],
+    "stdout": "true\n",
+    "stderr": "",
+    "exitCode": 0
+  },
+  {
+    "input": "!custom \"12\"\n",
+    "args": [
+      "-ojson",
+      "-I0",
+      "."
+    ],
+    "stdout": "12\n",
+    "stderr": "",
+    "exitCode": 0
+  },
+  {
+    "input": "!custom \"1.2\"\n",
+    "args": [
+      "-ojson",
+      "-I0",
+      "."
+    ],
+    "stdout": "1.2\n",
+    "stderr": "",
+    "exitCode": 0
+  },
+  {
+    "input": "!custom \"1e3\"\n",
+    "args": [
+      "-ojson",
+      "-I0",
+      "."
+    ],
+    "stdout": "1e3\n",
+    "stderr": "",
+    "exitCode": 0
+  },
+  {
+    "input": "!custom \"0x10\"\n",
+    "args": [
+      "-ojson",
+      "-I0",
+      "."
+    ],
+    "stdout": "16\n",
+    "stderr": "",
+    "exitCode": 0
+  },
+  {
+    "input": "!custom \"hello\"\n",
+    "args": [
+      "-ojson",
+      "-I0",
+      "."
+    ],
+    "stdout": "\"hello\"\n",
+    "stderr": "",
+    "exitCode": 0
+  },
+  {
+    "input": "!custom \" true \"\n",
+    "args": [
+      "-ojson",
+      "-I0",
+      "."
+    ],
+    "stdout": "true\n",
+    "stderr": "",
+    "exitCode": 0
+  },
+  {
+    "input": "!custom \" \"\n",
+    "args": [
+      "-ojson",
+      "-I0",
+      "."
+    ],
+    "stdout": "null\n",
+    "stderr": "",
+    "exitCode": 0
+  },
+  {
+    "input": "!!str \"\"\n",
+    "args": [
+      "-ojson",
+      "-I0",
+      "."
+    ],
+    "stdout": "\"\"\n",
+    "stderr": "",
+    "exitCode": 0
+  },
+  {
+    "input": "!!str \" \"\n",
+    "args": [
+      "-ojson",
+      "-I0",
+      "."
+    ],
+    "stdout": "\" \"\n",
+    "stderr": "",
+    "exitCode": 0
+  },
+  {
+    "input": "!!str \"\\n\"\n",
+    "args": [
+      "-ojson",
+      "-I0",
+      "."
+    ],
+    "stdout": "\"\\n\"\n",
+    "stderr": "",
+    "exitCode": 0
+  },
+  {
+    "input": "!!str \" \\n \"\n",
+    "args": [
+      "-ojson",
+      "-I0",
+      "."
+    ],
+    "stdout": "\" \\n \"\n",
+    "stderr": "",
+    "exitCode": 0
+  },
+  {
+    "input": "!!str \"null\"\n",
+    "args": [
+      "-ojson",
+      "-I0",
+      "."
+    ],
+    "stdout": "\"null\"\n",
+    "stderr": "",
+    "exitCode": 0
+  },
+  {
+    "input": "!!str \"~\"\n",
+    "args": [
+      "-ojson",
+      "-I0",
+      "."
+    ],
+    "stdout": "\"~\"\n",
+    "stderr": "",
+    "exitCode": 0
+  },
+  {
+    "input": "!!str \"true\"\n",
+    "args": [
+      "-ojson",
+      "-I0",
+      "."
+    ],
+    "stdout": "\"true\"\n",
+    "stderr": "",
+    "exitCode": 0
+  },
+  {
+    "input": "!!str \"false\"\n",
+    "args": [
+      "-ojson",
+      "-I0",
+      "."
+    ],
+    "stdout": "\"false\"\n",
+    "stderr": "",
+    "exitCode": 0
+  },
+  {
+    "input": "!!str \"12\"\n",
+    "args": [
+      "-ojson",
+      "-I0",
+      "."
+    ],
+    "stdout": "\"12\"\n",
+    "stderr": "",
+    "exitCode": 0
+  },
+  {
+    "input": "!!str \"1.2\"\n",
+    "args": [
+      "-ojson",
+      "-I0",
+      "."
+    ],
+    "stdout": "\"1.2\"\n",
+    "stderr": "",
+    "exitCode": 0
+  },
+  {
+    "input": "!!str \"1e3\"\n",
+    "args": [
+      "-ojson",
+      "-I0",
+      "."
+    ],
+    "stdout": "\"1e3\"\n",
+    "stderr": "",
+    "exitCode": 0
+  },
+  {
+    "input": "!!str \"0x10\"\n",
+    "args": [
+      "-ojson",
+      "-I0",
+      "."
+    ],
+    "stdout": "\"0x10\"\n",
+    "stderr": "",
+    "exitCode": 0
+  },
+  {
+    "input": "!!str \"hello\"\n",
+    "args": [
+      "-ojson",
+      "-I0",
+      "."
+    ],
+    "stdout": "\"hello\"\n",
+    "stderr": "",
+    "exitCode": 0
+  },
+  {
+    "input": "!!str \" true \"\n",
+    "args": [
+      "-ojson",
+      "-I0",
+      "."
+    ],
+    "stdout": "\" true \"\n",
+    "stderr": "",
+    "exitCode": 0
+  },
+  {
+    "input": "!!str \" \"\n",
+    "args": [
+      "-ojson",
+      "-I0",
+      "."
+    ],
+    "stdout": "\" \"\n",
+    "stderr": "",
+    "exitCode": 0
+  },
+  {
+    "input": "a: !custom \"\"\n",
+    "args": [
+      "-ojson",
+      "-I0",
+      "."
+    ],
+    "stdout": "{\"a\":\"\"}\n",
+    "stderr": "",
+    "exitCode": 0
+  },
+  {
+    "input": "a: !custom \" \"\n",
+    "args": [
+      "-ojson",
+      "-I0",
+      "."
+    ],
+    "stdout": "{\"a\":null}\n",
+    "stderr": "",
+    "exitCode": 0
+  },
+  {
+    "input": "a: !custom \"\\n\"\n",
+    "args": [
+      "-ojson",
+      "-I0",
+      "."
+    ],
+    "stdout": "{\"a\":null}\n",
+    "stderr": "",
+    "exitCode": 0
+  },
+  {
+    "input": "a: !custom \" \\n \"\n",
+    "args": [
+      "-ojson",
+      "-I0",
+      "."
+    ],
+    "stdout": "{\"a\":null}\n",
+    "stderr": "",
+    "exitCode": 0
+  },
+  {
+    "input": "a: !custom \"null\"\n",
+    "args": [
+      "-ojson",
+      "-I0",
+      "."
+    ],
+    "stdout": "{\"a\":null}\n",
+    "stderr": "",
+    "exitCode": 0
+  },
+  {
+    "input": "a: !custom \"~\"\n",
+    "args": [
+      "-ojson",
+      "-I0",
+      "."
+    ],
+    "stdout": "{\"a\":null}\n",
+    "stderr": "",
+    "exitCode": 0
+  },
+  {
+    "input": "a: !custom \"true\"\n",
+    "args": [
+      "-ojson",
+      "-I0",
+      "."
+    ],
+    "stdout": "{\"a\":true}\n",
+    "stderr": "",
+    "exitCode": 0
+  },
+  {
+    "input": "a: !custom \"false\"\n",
+    "args": [
+      "-ojson",
+      "-I0",
+      "."
+    ],
+    "stdout": "{\"a\":true}\n",
+    "stderr": "",
+    "exitCode": 0
+  },
+  {
+    "input": "a: !custom \"12\"\n",
+    "args": [
+      "-ojson",
+      "-I0",
+      "."
+    ],
+    "stdout": "{\"a\":12}\n",
+    "stderr": "",
+    "exitCode": 0
+  },
+  {
+    "input": "a: !custom \"1.2\"\n",
+    "args": [
+      "-ojson",
+      "-I0",
+      "."
+    ],
+    "stdout": "{\"a\":1.2}\n",
+    "stderr": "",
+    "exitCode": 0
+  },
+  {
+    "input": "a: !custom \"1e3\"\n",
+    "args": [
+      "-ojson",
+      "-I0",
+      "."
+    ],
+    "stdout": "{\"a\":1e3}\n",
+    "stderr": "",
+    "exitCode": 0
+  },
+  {
+    "input": "a: !custom \"0x10\"\n",
+    "args": [
+      "-ojson",
+      "-I0",
+      "."
+    ],
+    "stdout": "{\"a\":16}\n",
+    "stderr": "",
+    "exitCode": 0
+  },
+  {
+    "input": "a: !custom \"hello\"\n",
+    "args": [
+      "-ojson",
+      "-I0",
+      "."
+    ],
+    "stdout": "{\"a\":\"hello\"}\n",
+    "stderr": "",
+    "exitCode": 0
+  },
+  {
+    "input": "a: !custom \" true \"\n",
+    "args": [
+      "-ojson",
+      "-I0",
+      "."
+    ],
+    "stdout": "{\"a\":true}\n",
+    "stderr": "",
+    "exitCode": 0
+  },
+  {
+    "input": "a: !custom \" \"\n",
+    "args": [
+      "-ojson",
+      "-I0",
+      "."
+    ],
+    "stdout": "{\"a\":null}\n",
+    "stderr": "",
+    "exitCode": 0
+  },
+  {
+    "input": "a: !!str \"\"\n",
+    "args": [
+      "-ojson",
+      "-I0",
+      "."
+    ],
+    "stdout": "{\"a\":\"\"}\n",
+    "stderr": "",
+    "exitCode": 0
+  },
+  {
+    "input": "a: !!str \" \"\n",
+    "args": [
+      "-ojson",
+      "-I0",
+      "."
+    ],
+    "stdout": "{\"a\":\" \"}\n",
+    "stderr": "",
+    "exitCode": 0
+  },
+  {
+    "input": "a: !!str \"\\n\"\n",
+    "args": [
+      "-ojson",
+      "-I0",
+      "."
+    ],
+    "stdout": "{\"a\":\"\\n\"}\n",
+    "stderr": "",
+    "exitCode": 0
+  },
+  {
+    "input": "a: !!str \" \\n \"\n",
+    "args": [
+      "-ojson",
+      "-I0",
+      "."
+    ],
+    "stdout": "{\"a\":\" \\n \"}\n",
+    "stderr": "",
+    "exitCode": 0
+  },
+  {
+    "input": "a: !!str \"null\"\n",
+    "args": [
+      "-ojson",
+      "-I0",
+      "."
+    ],
+    "stdout": "{\"a\":\"null\"}\n",
+    "stderr": "",
+    "exitCode": 0
+  },
+  {
+    "input": "a: !!str \"~\"\n",
+    "args": [
+      "-ojson",
+      "-I0",
+      "."
+    ],
+    "stdout": "{\"a\":\"~\"}\n",
+    "stderr": "",
+    "exitCode": 0
+  },
+  {
+    "input": "a: !!str \"true\"\n",
+    "args": [
+      "-ojson",
+      "-I0",
+      "."
+    ],
+    "stdout": "{\"a\":\"true\"}\n",
+    "stderr": "",
+    "exitCode": 0
+  },
+  {
+    "input": "a: !!str \"false\"\n",
+    "args": [
+      "-ojson",
+      "-I0",
+      "."
+    ],
+    "stdout": "{\"a\":\"false\"}\n",
+    "stderr": "",
+    "exitCode": 0
+  },
+  {
+    "input": "a: !!str \"12\"\n",
+    "args": [
+      "-ojson",
+      "-I0",
+      "."
+    ],
+    "stdout": "{\"a\":\"12\"}\n",
+    "stderr": "",
+    "exitCode": 0
+  },
+  {
+    "input": "a: !!str \"1.2\"\n",
+    "args": [
+      "-ojson",
+      "-I0",
+      "."
+    ],
+    "stdout": "{\"a\":\"1.2\"}\n",
+    "stderr": "",
+    "exitCode": 0
+  },
+  {
+    "input": "a: !!str \"1e3\"\n",
+    "args": [
+      "-ojson",
+      "-I0",
+      "."
+    ],
+    "stdout": "{\"a\":\"1e3\"}\n",
+    "stderr": "",
+    "exitCode": 0
+  },
+  {
+    "input": "a: !!str \"0x10\"\n",
+    "args": [
+      "-ojson",
+      "-I0",
+      "."
+    ],
+    "stdout": "{\"a\":\"0x10\"}\n",
+    "stderr": "",
+    "exitCode": 0
+  },
+  {
+    "input": "a: !!str \"hello\"\n",
+    "args": [
+      "-ojson",
+      "-I0",
+      "."
+    ],
+    "stdout": "{\"a\":\"hello\"}\n",
+    "stderr": "",
+    "exitCode": 0
+  },
+  {
+    "input": "a: !!str \" true \"\n",
+    "args": [
+      "-ojson",
+      "-I0",
+      "."
+    ],
+    "stdout": "{\"a\":\" true \"}\n",
+    "stderr": "",
+    "exitCode": 0
+  },
+  {
+    "input": "a: !!str \" \"\n",
+    "args": [
+      "-ojson",
+      "-I0",
+      "."
+    ],
+    "stdout": "{\"a\":\" \"}\n",
+    "stderr": "",
+    "exitCode": 0
+  },
+  {
+    "input": "- !custom \"\"\n",
+    "args": [
+      "-ojson",
+      "-I0",
+      "."
+    ],
+    "stdout": "[\"\"]\n",
+    "stderr": "",
+    "exitCode": 0
+  },
+  {
+    "input": "- !custom \" \"\n",
+    "args": [
+      "-ojson",
+      "-I0",
+      "."
+    ],
+    "stdout": "[null]\n",
+    "stderr": "",
+    "exitCode": 0
+  },
+  {
+    "input": "- !custom \"\\n\"\n",
+    "args": [
+      "-ojson",
+      "-I0",
+      "."
+    ],
+    "stdout": "[null]\n",
+    "stderr": "",
+    "exitCode": 0
+  },
+  {
+    "input": "- !custom \" \\n \"\n",
+    "args": [
+      "-ojson",
+      "-I0",
+      "."
+    ],
+    "stdout": "[null]\n",
+    "stderr": "",
+    "exitCode": 0
+  },
+  {
+    "input": "- !custom \"null\"\n",
+    "args": [
+      "-ojson",
+      "-I0",
+      "."
+    ],
+    "stdout": "[null]\n",
+    "stderr": "",
+    "exitCode": 0
+  },
+  {
+    "input": "- !custom \"~\"\n",
+    "args": [
+      "-ojson",
+      "-I0",
+      "."
+    ],
+    "stdout": "[null]\n",
+    "stderr": "",
+    "exitCode": 0
+  },
+  {
+    "input": "- !custom \"true\"\n",
+    "args": [
+      "-ojson",
+      "-I0",
+      "."
+    ],
+    "stdout": "[true]\n",
+    "stderr": "",
+    "exitCode": 0
+  },
+  {
+    "input": "- !custom \"false\"\n",
+    "args": [
+      "-ojson",
+      "-I0",
+      "."
+    ],
+    "stdout": "[true]\n",
+    "stderr": "",
+    "exitCode": 0
+  },
+  {
+    "input": "- !custom \"12\"\n",
+    "args": [
+      "-ojson",
+      "-I0",
+      "."
+    ],
+    "stdout": "[12]\n",
+    "stderr": "",
+    "exitCode": 0
+  },
+  {
+    "input": "- !custom \"1.2\"\n",
+    "args": [
+      "-ojson",
+      "-I0",
+      "."
+    ],
+    "stdout": "[1.2]\n",
+    "stderr": "",
+    "exitCode": 0
+  },
+  {
+    "input": "- !custom \"1e3\"\n",
+    "args": [
+      "-ojson",
+      "-I0",
+      "."
+    ],
+    "stdout": "[1e3]\n",
+    "stderr": "",
+    "exitCode": 0
+  },
+  {
+    "input": "- !custom \"0x10\"\n",
+    "args": [
+      "-ojson",
+      "-I0",
+      "."
+    ],
+    "stdout": "[16]\n",
+    "stderr": "",
+    "exitCode": 0
+  },
+  {
+    "input": "- !custom \"hello\"\n",
+    "args": [
+      "-ojson",
+      "-I0",
+      "."
+    ],
+    "stdout": "[\"hello\"]\n",
+    "stderr": "",
+    "exitCode": 0
+  },
+  {
+    "input": "- !custom \" true \"\n",
+    "args": [
+      "-ojson",
+      "-I0",
+      "."
+    ],
+    "stdout": "[true]\n",
+    "stderr": "",
+    "exitCode": 0
+  },
+  {
+    "input": "- !custom \" \"\n",
+    "args": [
+      "-ojson",
+      "-I0",
+      "."
+    ],
+    "stdout": "[null]\n",
+    "stderr": "",
+    "exitCode": 0
+  },
+  {
+    "input": "- !!str \"\"\n",
+    "args": [
+      "-ojson",
+      "-I0",
+      "."
+    ],
+    "stdout": "[\"\"]\n",
+    "stderr": "",
+    "exitCode": 0
+  },
+  {
+    "input": "- !!str \" \"\n",
+    "args": [
+      "-ojson",
+      "-I0",
+      "."
+    ],
+    "stdout": "[\" \"]\n",
+    "stderr": "",
+    "exitCode": 0
+  },
+  {
+    "input": "- !!str \"\\n\"\n",
+    "args": [
+      "-ojson",
+      "-I0",
+      "."
+    ],
+    "stdout": "[\"\\n\"]\n",
+    "stderr": "",
+    "exitCode": 0
+  },
+  {
+    "input": "- !!str \" \\n \"\n",
+    "args": [
+      "-ojson",
+      "-I0",
+      "."
+    ],
+    "stdout": "[\" \\n \"]\n",
+    "stderr": "",
+    "exitCode": 0
+  },
+  {
+    "input": "- !!str \"null\"\n",
+    "args": [
+      "-ojson",
+      "-I0",
+      "."
+    ],
+    "stdout": "[\"null\"]\n",
+    "stderr": "",
+    "exitCode": 0
+  },
+  {
+    "input": "- !!str \"~\"\n",
+    "args": [
+      "-ojson",
+      "-I0",
+      "."
+    ],
+    "stdout": "[\"~\"]\n",
+    "stderr": "",
+    "exitCode": 0
+  },
+  {
+    "input": "- !!str \"true\"\n",
+    "args": [
+      "-ojson",
+      "-I0",
+      "."
+    ],
+    "stdout": "[\"true\"]\n",
+    "stderr": "",
+    "exitCode": 0
+  },
+  {
+    "input": "- !!str \"false\"\n",
+    "args": [
+      "-ojson",
+      "-I0",
+      "."
+    ],
+    "stdout": "[\"false\"]\n",
+    "stderr": "",
+    "exitCode": 0
+  },
+  {
+    "input": "- !!str \"12\"\n",
+    "args": [
+      "-ojson",
+      "-I0",
+      "."
+    ],
+    "stdout": "[\"12\"]\n",
+    "stderr": "",
+    "exitCode": 0
+  },
+  {
+    "input": "- !!str \"1.2\"\n",
+    "args": [
+      "-ojson",
+      "-I0",
+      "."
+    ],
+    "stdout": "[\"1.2\"]\n",
+    "stderr": "",
+    "exitCode": 0
+  },
+  {
+    "input": "- !!str \"1e3\"\n",
+    "args": [
+      "-ojson",
+      "-I0",
+      "."
+    ],
+    "stdout": "[\"1e3\"]\n",
+    "stderr": "",
+    "exitCode": 0
+  },
+  {
+    "input": "- !!str \"0x10\"\n",
+    "args": [
+      "-ojson",
+      "-I0",
+      "."
+    ],
+    "stdout": "[\"0x10\"]\n",
+    "stderr": "",
+    "exitCode": 0
+  },
+  {
+    "input": "- !!str \"hello\"\n",
+    "args": [
+      "-ojson",
+      "-I0",
+      "."
+    ],
+    "stdout": "[\"hello\"]\n",
+    "stderr": "",
+    "exitCode": 0
+  },
+  {
+    "input": "- !!str \" true \"\n",
+    "args": [
+      "-ojson",
+      "-I0",
+      "."
+    ],
+    "stdout": "[\" true \"]\n",
+    "stderr": "",
+    "exitCode": 0
+  },
+  {
+    "input": "- !!str \" \"\n",
+    "args": [
+      "-ojson",
+      "-I0",
+      "."
+    ],
+    "stdout": "[\" \"]\n",
+    "stderr": "",
+    "exitCode": 0
+  },
+  {
+    "input": "!custom \"NULL\"\n",
+    "args": [
+      "-ojson",
+      "-I0",
+      "."
+    ],
+    "stdout": "null\n",
+    "stderr": "",
+    "exitCode": 0
+  },
+  {
+    "input": "a: !custom \"NULL\"\n",
+    "args": [
+      "-ojson",
+      "-I0",
+      "."
+    ],
+    "stdout": "{\"a\":null}\n",
+    "stderr": "",
+    "exitCode": 0
+  },
+  {
+    "input": "- !custom \"NULL\"\n",
+    "args": [
+      "-ojson",
+      "-I0",
+      "."
+    ],
+    "stdout": "[null]\n",
+    "stderr": "",
+    "exitCode": 0
+  },
+  {
+    "input": "!custom \"False\"\n",
+    "args": [
+      "-ojson",
+      "-I0",
+      "."
+    ],
+    "stdout": "true\n",
+    "stderr": "",
+    "exitCode": 0
+  },
+  {
+    "input": "a: !custom \"False\"\n",
+    "args": [
+      "-ojson",
+      "-I0",
+      "."
+    ],
+    "stdout": "{\"a\":true}\n",
+    "stderr": "",
+    "exitCode": 0
+  },
+  {
+    "input": "- !custom \"False\"\n",
+    "args": [
+      "-ojson",
+      "-I0",
+      "."
+    ],
+    "stdout": "[true]\n",
+    "stderr": "",
+    "exitCode": 0
+  },
+  {
+    "input": "!custom \"TRUE\"\n",
+    "args": [
+      "-ojson",
+      "-I0",
+      "."
+    ],
+    "stdout": "true\n",
+    "stderr": "",
+    "exitCode": 0
+  },
+  {
+    "input": "a: !custom \"TRUE\"\n",
+    "args": [
+      "-ojson",
+      "-I0",
+      "."
+    ],
+    "stdout": "{\"a\":true}\n",
+    "stderr": "",
+    "exitCode": 0
+  },
+  {
+    "input": "- !custom \"TRUE\"\n",
+    "args": [
+      "-ojson",
+      "-I0",
+      "."
+    ],
+    "stdout": "[true]\n",
+    "stderr": "",
+    "exitCode": 0
+  },
+  {
+    "input": "!custom \"yes\"\n",
+    "args": [
+      "-ojson",
+      "-I0",
+      "."
+    ],
+    "stdout": "\"yes\"\n",
+    "stderr": "",
+    "exitCode": 0
+  },
+  {
+    "input": "a: !custom \"yes\"\n",
+    "args": [
+      "-ojson",
+      "-I0",
+      "."
+    ],
+    "stdout": "{\"a\":\"yes\"}\n",
+    "stderr": "",
+    "exitCode": 0
+  },
+  {
+    "input": "- !custom \"yes\"\n",
+    "args": [
+      "-ojson",
+      "-I0",
+      "."
+    ],
+    "stdout": "[\"yes\"]\n",
+    "stderr": "",
+    "exitCode": 0
+  },
+  {
+    "input": "!custom \"off\"\n",
+    "args": [
+      "-ojson",
+      "-I0",
+      "."
+    ],
+    "stdout": "\"off\"\n",
+    "stderr": "",
+    "exitCode": 0
+  },
+  {
+    "input": "a: !custom \"off\"\n",
+    "args": [
+      "-ojson",
+      "-I0",
+      "."
+    ],
+    "stdout": "{\"a\":\"off\"}\n",
+    "stderr": "",
+    "exitCode": 0
+  },
+  {
+    "input": "- !custom \"off\"\n",
+    "args": [
+      "-ojson",
+      "-I0",
+      "."
+    ],
+    "stdout": "[\"off\"]\n",
+    "stderr": "",
+    "exitCode": 0
+  },
+  {
+    "input": "!custom \"012\"\n",
+    "args": [
+      "-ojson",
+      "-I0",
+      "."
+    ],
+    "stdout": "12\n",
+    "stderr": "",
+    "exitCode": 0
+  },
+  {
+    "input": "a: !custom \"012\"\n",
+    "args": [
+      "-ojson",
+      "-I0",
+      "."
+    ],
+    "stdout": "{\"a\":12}\n",
+    "stderr": "",
+    "exitCode": 0
+  },
+  {
+    "input": "- !custom \"012\"\n",
+    "args": [
+      "-ojson",
+      "-I0",
+      "."
+    ],
+    "stdout": "[12]\n",
+    "stderr": "",
+    "exitCode": 0
+  },
+  {
+    "input": "!custom \"0o12\"\n",
+    "args": [
+      "-ojson",
+      "-I0",
+      "."
+    ],
+    "stdout": "10\n",
+    "stderr": "",
+    "exitCode": 0
+  },
+  {
+    "input": "a: !custom \"0o12\"\n",
+    "args": [
+      "-ojson",
+      "-I0",
+      "."
+    ],
+    "stdout": "{\"a\":10}\n",
+    "stderr": "",
+    "exitCode": 0
+  },
+  {
+    "input": "- !custom \"0o12\"\n",
+    "args": [
+      "-ojson",
+      "-I0",
+      "."
+    ],
+    "stdout": "[10]\n",
+    "stderr": "",
+    "exitCode": 0
+  },
+  {
+    "input": "!custom \"0b10\"\n",
+    "args": [
+      "-ojson",
+      "-I0",
+      "."
+    ],
+    "stdout": "",
+    "stderr": "Error: json: error calling MarshalJSON for type *yqlib.CandidateNode: strconv.ParseInt: parsing \"0b10\": invalid syntax\n",
+    "exitCode": 1
+  },
+  {
+    "input": "a: !custom \"0b10\"\n",
+    "args": [
+      "-ojson",
+      "-I0",
+      "."
+    ],
+    "stdout": "",
+    "stderr": "Error: json: error calling MarshalJSON for type *yqlib.CandidateNode: json: error calling MarshalJSON for type *yqlib.CandidateNode: strconv.ParseInt: parsing \"0b10\": invalid syntax\n",
+    "exitCode": 1
+  },
+  {
+    "input": "- !custom \"0b10\"\n",
+    "args": [
+      "-ojson",
+      "-I0",
+      "."
+    ],
+    "stdout": "",
+    "stderr": "Error: json: error calling MarshalJSON for type *yqlib.CandidateNode: json: error calling MarshalJSON for type *yqlib.CandidateNode: strconv.ParseInt: parsing \"0b10\": invalid syntax\n",
+    "exitCode": 1
+  },
+  {
+    "input": "!custom \"+12\"\n",
+    "args": [
+      "-ojson",
+      "-I0",
+      "."
+    ],
+    "stdout": "12\n",
+    "stderr": "",
+    "exitCode": 0
+  },
+  {
+    "input": "a: !custom \"+12\"\n",
+    "args": [
+      "-ojson",
+      "-I0",
+      "."
+    ],
+    "stdout": "{\"a\":12}\n",
+    "stderr": "",
+    "exitCode": 0
+  },
+  {
+    "input": "- !custom \"+12\"\n",
+    "args": [
+      "-ojson",
+      "-I0",
+      "."
+    ],
+    "stdout": "[12]\n",
+    "stderr": "",
+    "exitCode": 0
+  },
+  {
+    "input": "!custom \"-0\"\n",
+    "args": [
+      "-ojson",
+      "-I0",
+      "."
+    ],
+    "stdout": "-0.0\n",
+    "stderr": "",
+    "exitCode": 0
+  },
+  {
+    "input": "a: !custom \"-0\"\n",
+    "args": [
+      "-ojson",
+      "-I0",
+      "."
+    ],
+    "stdout": "{\"a\":-0.0}\n",
+    "stderr": "",
+    "exitCode": 0
+  },
+  {
+    "input": "- !custom \"-0\"\n",
+    "args": [
+      "-ojson",
+      "-I0",
+      "."
+    ],
+    "stdout": "[-0.0]\n",
+    "stderr": "",
+    "exitCode": 0
+  },
+  {
+    "input": "!custom \"1_000\"\n",
+    "args": [
+      "-ojson",
+      "-I0",
+      "."
+    ],
+    "stdout": "1000\n",
+    "stderr": "",
+    "exitCode": 0
+  },
+  {
+    "input": "a: !custom \"1_000\"\n",
+    "args": [
+      "-ojson",
+      "-I0",
+      "."
+    ],
+    "stdout": "{\"a\":1000}\n",
+    "stderr": "",
+    "exitCode": 0
+  },
+  {
+    "input": "- !custom \"1_000\"\n",
+    "args": [
+      "-ojson",
+      "-I0",
+      "."
+    ],
+    "stdout": "[1000]\n",
+    "stderr": "",
+    "exitCode": 0
+  },
+  {
+    "input": "!custom \"1__0\"\n",
+    "args": [
+      "-ojson",
+      "-I0",
+      "."
+    ],
+    "stdout": "10\n",
+    "stderr": "",
+    "exitCode": 0
+  },
+  {
+    "input": "a: !custom \"1__0\"\n",
+    "args": [
+      "-ojson",
+      "-I0",
+      "."
+    ],
+    "stdout": "{\"a\":10}\n",
+    "stderr": "",
+    "exitCode": 0
+  },
+  {
+    "input": "- !custom \"1__0\"\n",
+    "args": [
+      "-ojson",
+      "-I0",
+      "."
+    ],
+    "stdout": "[10]\n",
+    "stderr": "",
+    "exitCode": 0
+  },
+  {
+    "input": "!custom \"1.20\"\n",
+    "args": [
+      "-ojson",
+      "-I0",
+      "."
+    ],
+    "stdout": "1.20\n",
+    "stderr": "",
+    "exitCode": 0
+  },
+  {
+    "input": "a: !custom \"1.20\"\n",
+    "args": [
+      "-ojson",
+      "-I0",
+      "."
+    ],
+    "stdout": "{\"a\":1.20}\n",
+    "stderr": "",
+    "exitCode": 0
+  },
+  {
+    "input": "- !custom \"1.20\"\n",
+    "args": [
+      "-ojson",
+      "-I0",
+      "."
+    ],
+    "stdout": "[1.20]\n",
+    "stderr": "",
+    "exitCode": 0
+  },
+  {
+    "input": "!custom \"+1.2\"\n",
+    "args": [
+      "-ojson",
+      "-I0",
+      "."
+    ],
+    "stdout": "1.2\n",
+    "stderr": "",
+    "exitCode": 0
+  },
+  {
+    "input": "a: !custom \"+1.2\"\n",
+    "args": [
+      "-ojson",
+      "-I0",
+      "."
+    ],
+    "stdout": "{\"a\":1.2}\n",
+    "stderr": "",
+    "exitCode": 0
+  },
+  {
+    "input": "- !custom \"+1.2\"\n",
+    "args": [
+      "-ojson",
+      "-I0",
+      "."
+    ],
+    "stdout": "[1.2]\n",
+    "stderr": "",
+    "exitCode": 0
+  },
+  {
+    "input": "!custom \"1_0.5\"\n",
+    "args": [
+      "-ojson",
+      "-I0",
+      "."
+    ],
+    "stdout": "10.5\n",
+    "stderr": "",
+    "exitCode": 0
+  },
+  {
+    "input": "a: !custom \"1_0.5\"\n",
+    "args": [
+      "-ojson",
+      "-I0",
+      "."
+    ],
+    "stdout": "{\"a\":10.5}\n",
+    "stderr": "",
+    "exitCode": 0
+  },
+  {
+    "input": "- !custom \"1_0.5\"\n",
+    "args": [
+      "-ojson",
+      "-I0",
+      "."
+    ],
+    "stdout": "[10.5]\n",
+    "stderr": "",
+    "exitCode": 0
+  },
+  {
+    "input": "!custom \"1__0.5\"\n",
+    "args": [
+      "-ojson",
+      "-I0",
+      "."
+    ],
+    "stdout": "",
+    "stderr": "Error: json: error calling MarshalJSON for type *yqlib.CandidateNode: strconv.ParseFloat: parsing \"1__0.5\": invalid syntax\n",
+    "exitCode": 1
+  },
+  {
+    "input": "a: !custom \"1__0.5\"\n",
+    "args": [
+      "-ojson",
+      "-I0",
+      "."
+    ],
+    "stdout": "",
+    "stderr": "Error: json: error calling MarshalJSON for type *yqlib.CandidateNode: json: error calling MarshalJSON for type *yqlib.CandidateNode: strconv.ParseFloat: parsing \"1__0.5\": invalid syntax\n",
+    "exitCode": 1
+  },
+  {
+    "input": "- !custom \"1__0.5\"\n",
+    "args": [
+      "-ojson",
+      "-I0",
+      "."
+    ],
+    "stdout": "",
+    "stderr": "Error: json: error calling MarshalJSON for type *yqlib.CandidateNode: json: error calling MarshalJSON for type *yqlib.CandidateNode: strconv.ParseFloat: parsing \"1__0.5\": invalid syntax\n",
+    "exitCode": 1
+  },
+  {
+    "input": "!custom \"1e+03\"\n",
+    "args": [
+      "-ojson",
+      "-I0",
+      "."
+    ],
+    "stdout": "1e+03\n",
+    "stderr": "",
+    "exitCode": 0
+  },
+  {
+    "input": "a: !custom \"1e+03\"\n",
+    "args": [
+      "-ojson",
+      "-I0",
+      "."
+    ],
+    "stdout": "{\"a\":1e+03}\n",
+    "stderr": "",
+    "exitCode": 0
+  },
+  {
+    "input": "- !custom \"1e+03\"\n",
+    "args": [
+      "-ojson",
+      "-I0",
+      "."
+    ],
+    "stdout": "[1e+03]\n",
+    "stderr": "",
+    "exitCode": 0
+  },
+  {
+    "input": "!custom \"1e400\"\n",
+    "args": [
+      "-ojson",
+      "-I0",
+      "."
+    ],
+    "stdout": "\"1e400\"\n",
+    "stderr": "",
+    "exitCode": 0
+  },
+  {
+    "input": "a: !custom \"1e400\"\n",
+    "args": [
+      "-ojson",
+      "-I0",
+      "."
+    ],
+    "stdout": "{\"a\":\"1e400\"}\n",
+    "stderr": "",
+    "exitCode": 0
+  },
+  {
+    "input": "- !custom \"1e400\"\n",
+    "args": [
+      "-ojson",
+      "-I0",
+      "."
+    ],
+    "stdout": "[\"1e400\"]\n",
+    "stderr": "",
+    "exitCode": 0
+  },
+  {
+    "input": "!custom \".inf\"\n",
+    "args": [
+      "-ojson",
+      "-I0",
+      "."
+    ],
+    "stdout": "",
+    "stderr": "Error: json: error calling MarshalJSON for type *yqlib.CandidateNode: strconv.ParseFloat: parsing \".inf\": invalid syntax\n",
+    "exitCode": 1
+  },
+  {
+    "input": "a: !custom \".inf\"\n",
+    "args": [
+      "-ojson",
+      "-I0",
+      "."
+    ],
+    "stdout": "",
+    "stderr": "Error: json: error calling MarshalJSON for type *yqlib.CandidateNode: json: error calling MarshalJSON for type *yqlib.CandidateNode: strconv.ParseFloat: parsing \".inf\": invalid syntax\n",
+    "exitCode": 1
+  },
+  {
+    "input": "- !custom \".inf\"\n",
+    "args": [
+      "-ojson",
+      "-I0",
+      "."
+    ],
+    "stdout": "",
+    "stderr": "Error: json: error calling MarshalJSON for type *yqlib.CandidateNode: json: error calling MarshalJSON for type *yqlib.CandidateNode: strconv.ParseFloat: parsing \".inf\": invalid syntax\n",
+    "exitCode": 1
+  },
+  {
+    "input": "!custom \".nan\"\n",
+    "args": [
+      "-ojson",
+      "-I0",
+      "."
+    ],
+    "stdout": "",
+    "stderr": "Error: json: error calling MarshalJSON for type *yqlib.CandidateNode: strconv.ParseFloat: parsing \".nan\": invalid syntax\n",
+    "exitCode": 1
+  },
+  {
+    "input": "a: !custom \".nan\"\n",
+    "args": [
+      "-ojson",
+      "-I0",
+      "."
+    ],
+    "stdout": "",
+    "stderr": "Error: json: error calling MarshalJSON for type *yqlib.CandidateNode: json: error calling MarshalJSON for type *yqlib.CandidateNode: strconv.ParseFloat: parsing \".nan\": invalid syntax\n",
+    "exitCode": 1
+  },
+  {
+    "input": "- !custom \".nan\"\n",
+    "args": [
+      "-ojson",
+      "-I0",
+      "."
+    ],
+    "stdout": "",
+    "stderr": "Error: json: error calling MarshalJSON for type *yqlib.CandidateNode: json: error calling MarshalJSON for type *yqlib.CandidateNode: strconv.ParseFloat: parsing \".nan\": invalid syntax\n",
+    "exitCode": 1
+  },
+  {
+    "input": "!custom \"12\\n\"\n",
+    "args": [
+      "-ojson",
+      "-I0",
+      "."
+    ],
+    "stdout": "",
+    "stderr": "Error: json: error calling MarshalJSON for type *yqlib.CandidateNode: strconv.ParseInt: parsing \"12\\n\": invalid syntax\n",
+    "exitCode": 1
+  },
+  {
+    "input": "a: !custom \"12\\n\"\n",
+    "args": [
+      "-ojson",
+      "-I0",
+      "."
+    ],
+    "stdout": "",
+    "stderr": "Error: json: error calling MarshalJSON for type *yqlib.CandidateNode: json: error calling MarshalJSON for type *yqlib.CandidateNode: strconv.ParseInt: parsing \"12\\n\": invalid syntax\n",
+    "exitCode": 1
+  },
+  {
+    "input": "- !custom \"12\\n\"\n",
+    "args": [
+      "-ojson",
+      "-I0",
+      "."
+    ],
+    "stdout": "",
+    "stderr": "Error: json: error calling MarshalJSON for type *yqlib.CandidateNode: json: error calling MarshalJSON for type *yqlib.CandidateNode: strconv.ParseInt: parsing \"12\\n\": invalid syntax\n",
+    "exitCode": 1
+  },
+  {
+    "input": "!custom \" 12 \"\n",
+    "args": [
+      "-ojson",
+      "-I0",
+      "."
+    ],
+    "stdout": "",
+    "stderr": "Error: json: error calling MarshalJSON for type *yqlib.CandidateNode: strconv.ParseInt: parsing \" 12 \": invalid syntax\n",
+    "exitCode": 1
+  },
+  {
+    "input": "a: !custom \" 12 \"\n",
+    "args": [
+      "-ojson",
+      "-I0",
+      "."
+    ],
+    "stdout": "",
+    "stderr": "Error: json: error calling MarshalJSON for type *yqlib.CandidateNode: json: error calling MarshalJSON for type *yqlib.CandidateNode: strconv.ParseInt: parsing \" 12 \": invalid syntax\n",
+    "exitCode": 1
+  },
+  {
+    "input": "- !custom \" 12 \"\n",
+    "args": [
+      "-ojson",
+      "-I0",
+      "."
+    ],
+    "stdout": "",
+    "stderr": "Error: json: error calling MarshalJSON for type *yqlib.CandidateNode: json: error calling MarshalJSON for type *yqlib.CandidateNode: strconv.ParseInt: parsing \" 12 \": invalid syntax\n",
+    "exitCode": 1
+  },
+  {
+    "input": "!custom \"12 #comment\"\n",
+    "args": [
+      "-ojson",
+      "-I0",
+      "."
+    ],
+    "stdout": "",
+    "stderr": "Error: json: error calling MarshalJSON for type *yqlib.CandidateNode: strconv.ParseInt: parsing \"12 #comment\": invalid syntax\n",
+    "exitCode": 1
+  },
+  {
+    "input": "a: !custom \"12 #comment\"\n",
+    "args": [
+      "-ojson",
+      "-I0",
+      "."
+    ],
+    "stdout": "",
+    "stderr": "Error: json: error calling MarshalJSON for type *yqlib.CandidateNode: json: error calling MarshalJSON for type *yqlib.CandidateNode: strconv.ParseInt: parsing \"12 #comment\": invalid syntax\n",
+    "exitCode": 1
+  },
+  {
+    "input": "- !custom \"12 #comment\"\n",
+    "args": [
+      "-ojson",
+      "-I0",
+      "."
+    ],
+    "stdout": "",
+    "stderr": "Error: json: error calling MarshalJSON for type *yqlib.CandidateNode: json: error calling MarshalJSON for type *yqlib.CandidateNode: strconv.ParseInt: parsing \"12 #comment\": invalid syntax\n",
+    "exitCode": 1
+  },
+  {
+    "input": "!custom \"1.2\\n\"\n",
+    "args": [
+      "-ojson",
+      "-I0",
+      "."
+    ],
+    "stdout": "",
+    "stderr": "Error: json: error calling MarshalJSON for type *yqlib.CandidateNode: strconv.ParseFloat: parsing \"1.2\\n\": invalid syntax\n",
+    "exitCode": 1
+  },
+  {
+    "input": "a: !custom \"1.2\\n\"\n",
+    "args": [
+      "-ojson",
+      "-I0",
+      "."
+    ],
+    "stdout": "",
+    "stderr": "Error: json: error calling MarshalJSON for type *yqlib.CandidateNode: json: error calling MarshalJSON for type *yqlib.CandidateNode: strconv.ParseFloat: parsing \"1.2\\n\": invalid syntax\n",
+    "exitCode": 1
+  },
+  {
+    "input": "- !custom \"1.2\\n\"\n",
+    "args": [
+      "-ojson",
+      "-I0",
+      "."
+    ],
+    "stdout": "",
+    "stderr": "Error: json: error calling MarshalJSON for type *yqlib.CandidateNode: json: error calling MarshalJSON for type *yqlib.CandidateNode: strconv.ParseFloat: parsing \"1.2\\n\": invalid syntax\n",
+    "exitCode": 1
+  },
+  {
+    "input": "!custom \" 1.2 \"\n",
+    "args": [
+      "-ojson",
+      "-I0",
+      "."
+    ],
+    "stdout": "",
+    "stderr": "Error: json: error calling MarshalJSON for type *yqlib.CandidateNode: strconv.ParseFloat: parsing \" 1.2 \": invalid syntax\n",
+    "exitCode": 1
+  },
+  {
+    "input": "a: !custom \" 1.2 \"\n",
+    "args": [
+      "-ojson",
+      "-I0",
+      "."
+    ],
+    "stdout": "",
+    "stderr": "Error: json: error calling MarshalJSON for type *yqlib.CandidateNode: json: error calling MarshalJSON for type *yqlib.CandidateNode: strconv.ParseFloat: parsing \" 1.2 \": invalid syntax\n",
+    "exitCode": 1
+  },
+  {
+    "input": "- !custom \" 1.2 \"\n",
+    "args": [
+      "-ojson",
+      "-I0",
+      "."
+    ],
+    "stdout": "",
+    "stderr": "Error: json: error calling MarshalJSON for type *yqlib.CandidateNode: json: error calling MarshalJSON for type *yqlib.CandidateNode: strconv.ParseFloat: parsing \" 1.2 \": invalid syntax\n",
+    "exitCode": 1
+  },
+  {
+    "input": "!custom \"#comment\"\n",
+    "args": [
+      "-ojson",
+      "-I0",
+      "."
+    ],
+    "stdout": "null\n",
+    "stderr": "",
+    "exitCode": 0
+  },
+  {
+    "input": "a: !custom \"#comment\"\n",
+    "args": [
+      "-ojson",
+      "-I0",
+      "."
+    ],
+    "stdout": "{\"a\":null}\n",
+    "stderr": "",
+    "exitCode": 0
+  },
+  {
+    "input": "- !custom \"#comment\"\n",
+    "args": [
+      "-ojson",
+      "-I0",
+      "."
+    ],
+    "stdout": "[null]\n",
+    "stderr": "",
+    "exitCode": 0
+  },
+  {
+    "input": "!custom \"---\\nnull\\n---\\n[\"\n",
+    "args": [
+      "-ojson",
+      "-I0",
+      "."
+    ],
+    "stdout": "null\n",
+    "stderr": "",
+    "exitCode": 0
+  },
+  {
+    "input": "a: !custom \"---\\nnull\\n---\\n[\"\n",
+    "args": [
+      "-ojson",
+      "-I0",
+      "."
+    ],
+    "stdout": "{\"a\":null}\n",
+    "stderr": "",
+    "exitCode": 0
+  },
+  {
+    "input": "- !custom \"---\\nnull\\n---\\n[\"\n",
+    "args": [
+      "-ojson",
+      "-I0",
+      "."
+    ],
+    "stdout": "[null]\n",
+    "stderr": "",
+    "exitCode": 0
+  },
+  {
+    "input": "!custom \"[1,2]\"\n",
+    "args": [
+      "-ojson",
+      "-I0",
+      "."
+    ],
+    "stdout": "\"[1,2]\"\n",
+    "stderr": "",
+    "exitCode": 0
+  },
+  {
+    "input": "a: !custom \"[1,2]\"\n",
+    "args": [
+      "-ojson",
+      "-I0",
+      "."
+    ],
+    "stdout": "{\"a\":\"[1,2]\"}\n",
+    "stderr": "",
+    "exitCode": 0
+  },
+  {
+    "input": "- !custom \"[1,2]\"\n",
+    "args": [
+      "-ojson",
+      "-I0",
+      "."
+    ],
+    "stdout": "[\"[1,2]\"]\n",
+    "stderr": "",
+    "exitCode": 0
+  },
+  {
+    "input": "!custom \"{a: true}\"\n",
+    "args": [
+      "-ojson",
+      "-I0",
+      "."
+    ],
+    "stdout": "\"{a: true}\"\n",
+    "stderr": "",
+    "exitCode": 0
+  },
+  {
+    "input": "a: !custom \"{a: true}\"\n",
+    "args": [
+      "-ojson",
+      "-I0",
+      "."
+    ],
+    "stdout": "{\"a\":\"{a: true}\"}\n",
+    "stderr": "",
+    "exitCode": 0
+  },
+  {
+    "input": "- !custom \"{a: true}\"\n",
+    "args": [
+      "-ojson",
+      "-I0",
+      "."
+    ],
+    "stdout": "[\"{a: true}\"]\n",
+    "stderr": "",
+    "exitCode": 0
+  },
+  {
+    "input": "!custom \"!!bool false\"\n",
+    "args": [
+      "-ojson",
+      "-I0",
+      "."
+    ],
+    "stdout": "true\n",
+    "stderr": "",
+    "exitCode": 0
+  },
+  {
+    "input": "a: !custom \"!!bool false\"\n",
+    "args": [
+      "-ojson",
+      "-I0",
+      "."
+    ],
+    "stdout": "{\"a\":true}\n",
+    "stderr": "",
+    "exitCode": 0
+  },
+  {
+    "input": "- !custom \"!!bool false\"\n",
+    "args": [
+      "-ojson",
+      "-I0",
+      "."
+    ],
+    "stdout": "[true]\n",
+    "stderr": "",
+    "exitCode": 0
+  },
+  {
+    "input": "!custom \"!!int bad\"\n",
+    "args": [
+      "-ojson",
+      "-I0",
+      "."
+    ],
+    "stdout": "",
+    "stderr": "Error: json: error calling MarshalJSON for type *yqlib.CandidateNode: strconv.ParseInt: parsing \"!!int bad\": invalid syntax\n",
+    "exitCode": 1
+  },
+  {
+    "input": "a: !custom \"!!int bad\"\n",
+    "args": [
+      "-ojson",
+      "-I0",
+      "."
+    ],
+    "stdout": "",
+    "stderr": "Error: json: error calling MarshalJSON for type *yqlib.CandidateNode: json: error calling MarshalJSON for type *yqlib.CandidateNode: strconv.ParseInt: parsing \"!!int bad\": invalid syntax\n",
+    "exitCode": 1
+  },
+  {
+    "input": "- !custom \"!!int bad\"\n",
+    "args": [
+      "-ojson",
+      "-I0",
+      "."
+    ],
+    "stdout": "",
+    "stderr": "Error: json: error calling MarshalJSON for type *yqlib.CandidateNode: json: error calling MarshalJSON for type *yqlib.CandidateNode: strconv.ParseInt: parsing \"!!int bad\": invalid syntax\n",
+    "exitCode": 1
+  },
+  {
+    "input": "!custom \"!other 12\"\n",
+    "args": [
+      "-ojson",
+      "-I0",
+      "."
+    ],
+    "stdout": "\"!other 12\"\n",
+    "stderr": "",
+    "exitCode": 0
+  },
+  {
+    "input": "a: !custom \"!other 12\"\n",
+    "args": [
+      "-ojson",
+      "-I0",
+      "."
+    ],
+    "stdout": "{\"a\":\"!other 12\"}\n",
+    "stderr": "",
+    "exitCode": 0
+  },
+  {
+    "input": "- !custom \"!other 12\"\n",
+    "args": [
+      "-ojson",
+      "-I0",
+      "."
+    ],
+    "stdout": "[\"!other 12\"]\n",
+    "stderr": "",
+    "exitCode": 0
+  },
+  {
+    "input": "!custom \"﻿\"\n",
+    "args": [
+      "-ojson",
+      "-I0",
+      "."
+    ],
+    "stdout": "\"﻿\"\n",
+    "stderr": "",
+    "exitCode": 0
+  },
+  {
+    "input": "a: !custom \"﻿\"\n",
+    "args": [
+      "-ojson",
+      "-I0",
+      "."
+    ],
+    "stdout": "{\"a\":\"﻿\"}\n",
+    "stderr": "",
+    "exitCode": 0
+  },
+  {
+    "input": "- !custom \"﻿\"\n",
+    "args": [
+      "-ojson",
+      "-I0",
+      "."
+    ],
+    "stdout": "[\"﻿\"]\n",
+    "stderr": "",
+    "exitCode": 0
+  },
+  {
+    "input": "!custom \"\"\n",
+    "args": [
+      "-ojson",
+      "-I0",
+      "."
+    ],
+    "stdout": "null\n",
+    "stderr": "",
+    "exitCode": 0
+  },
+  {
+    "input": "a: !custom \"\"\n",
+    "args": [
+      "-ojson",
+      "-I0",
+      "."
+    ],
+    "stdout": "{\"a\":null}\n",
+    "stderr": "",
+    "exitCode": 0
+  },
+  {
+    "input": "- !custom \"\"\n",
+    "args": [
+      "-ojson",
+      "-I0",
+      "."
+    ],
+    "stdout": "[null]\n",
+    "stderr": "",
+    "exitCode": 0
+  },
+  {
+    "input": "!custom \"9223372036854775808\"\n",
+    "args": [
+      "-ojson",
+      "-I0",
+      "."
+    ],
+    "stdout": "",
+    "stderr": "Error: json: error calling MarshalJSON for type *yqlib.CandidateNode: strconv.ParseInt: parsing \"9223372036854775808\": value out of range\n",
+    "exitCode": 1
+  },
+  {
+    "input": "a: !custom \"9223372036854775808\"\n",
+    "args": [
+      "-ojson",
+      "-I0",
+      "."
+    ],
+    "stdout": "",
+    "stderr": "Error: json: error calling MarshalJSON for type *yqlib.CandidateNode: json: error calling MarshalJSON for type *yqlib.CandidateNode: strconv.ParseInt: parsing \"9223372036854775808\": value out of range\n",
+    "exitCode": 1
+  },
+  {
+    "input": "- !custom \"9223372036854775808\"\n",
+    "args": [
+      "-ojson",
+      "-I0",
+      "."
+    ],
+    "stdout": "",
+    "stderr": "Error: json: error calling MarshalJSON for type *yqlib.CandidateNode: json: error calling MarshalJSON for type *yqlib.CandidateNode: strconv.ParseInt: parsing \"9223372036854775808\": value out of range\n",
+    "exitCode": 1
+  },
+  {
+    "input": "!custom \"18446744073709551616\"\n",
+    "args": [
+      "-ojson",
+      "-I0",
+      "."
+    ],
+    "stdout": "18446744073709552000.0\n",
+    "stderr": "",
+    "exitCode": 0
+  },
+  {
+    "input": "a: !custom \"18446744073709551616\"\n",
+    "args": [
+      "-ojson",
+      "-I0",
+      "."
+    ],
+    "stdout": "{\"a\":18446744073709552000.0}\n",
+    "stderr": "",
+    "exitCode": 0
+  },
+  {
+    "input": "- !custom \"18446744073709551616\"\n",
+    "args": [
+      "-ojson",
+      "-I0",
+      "."
+    ],
+    "stdout": "[18446744073709552000.0]\n",
+    "stderr": "",
+    "exitCode": 0
+  },
+  {
+    "input": "a: &v !custom \"  \"\nb: *v\nc: \"  \"\n",
+    "args": [
+      "-ojson",
+      "-I0",
+      "."
+    ],
+    "stdout": "{\"a\":null,\"b\":null,\"c\":\"  \"}\n",
+    "stderr": "",
+    "exitCode": 0
+  },
+  {
+    "input": "a: &v !custom \"  \"\nb: *v\nc: \"  \"\n",
+    "args": [
+      "-ojson",
+      "-I0",
+      "-r",
+      "."
+    ],
+    "stdout": "{\"a\":null,\"b\":null,\"c\":\"  \"}\n",
+    "stderr": "",
+    "exitCode": 0
+  },
+  {
+    "input": "a: &v !custom \"  \"\nb: *v\nc: \"  \"\n",
+    "args": [
+      "-ojson",
+      "-I0",
+      "-0",
+      "."
+    ],
+    "stdout": "{\"a\":null,\"b\":null,\"c\":\"  \"}\u0000",
+    "stderr": "",
+    "exitCode": 0
+  },
+  {
+    "input": "a: &v !custom \"  \"\nb: *v\nc: \"  \"\n",
+    "args": [
+      "-ojson",
+      "-I0",
+      ".a"
+    ],
+    "stdout": "null\n",
+    "stderr": "",
+    "exitCode": 0
+  },
+  {
+    "input": "a: &v !custom \"  \"\nb: *v\nc: \"  \"\n",
+    "args": [
+      "-ojson",
+      "-I0",
+      "-r",
+      ".a"
+    ],
+    "stdout": "  \n",
+    "stderr": "",
+    "exitCode": 0
+  },
+  {
+    "input": "a: &v !custom \"  \"\nb: *v\nc: \"  \"\n",
+    "args": [
+      "-ojson",
+      "-I0",
+      "-0",
+      ".a"
+    ],
+    "stdout": "null\u0000",
+    "stderr": "",
+    "exitCode": 0
+  },
+  {
+    "input": "a: &v !custom \"  \"\nb: *v\nc: \"  \"\n",
+    "args": [
+      "-ojson",
+      "-I0",
+      ".b"
+    ],
+    "stdout": "null\n",
+    "stderr": "",
+    "exitCode": 0
+  },
+  {
+    "input": "a: &v !custom \"  \"\nb: *v\nc: \"  \"\n",
+    "args": [
+      "-ojson",
+      "-I0",
+      "-r",
+      ".b"
+    ],
+    "stdout": "  \n",
+    "stderr": "",
+    "exitCode": 0
+  },
+  {
+    "input": "a: &v !custom \"  \"\nb: *v\nc: \"  \"\n",
+    "args": [
+      "-ojson",
+      "-I0",
+      "-0",
+      ".b"
+    ],
+    "stdout": "null\u0000",
+    "stderr": "",
+    "exitCode": 0
+  },
+  {
+    "input": "a: &v !custom \"  \"\nb: *v\nc: \"  \"\n",
+    "args": [
+      "-ojson",
+      "-I0",
+      "[.a, .b, .c]"
+    ],
+    "stdout": "[null,null,\"  \"]\n",
+    "stderr": "",
+    "exitCode": 0
+  },
+  {
+    "input": "a: &v !custom \"  \"\nb: *v\nc: \"  \"\n",
+    "args": [
+      "-ojson",
+      "-I0",
+      "-r",
+      "[.a, .b, .c]"
+    ],
+    "stdout": "[null,null,\"  \"]\n",
+    "stderr": "",
+    "exitCode": 0
+  },
+  {
+    "input": "a: &v !custom \"  \"\nb: *v\nc: \"  \"\n",
+    "args": [
+      "-ojson",
+      "-I0",
+      "-0",
+      "[.a, .b, .c]"
+    ],
+    "stdout": "[null,null,\"  \"]\u0000",
+    "stderr": "",
+    "exitCode": 0
+  },
+  {
+    "input": "a: &v !custom \"  \"\nb: *v\nc: \"  \"\n",
+    "args": [
+      "-ojson",
+      "-I0",
+      "{\"copy\": .a}"
+    ],
+    "stdout": "{\"copy\":null}\n",
+    "stderr": "",
+    "exitCode": 0
+  },
+  {
+    "input": "a: &v !custom \"  \"\nb: *v\nc: \"  \"\n",
+    "args": [
+      "-ojson",
+      "-I0",
+      "-r",
+      "{\"copy\": .a}"
+    ],
+    "stdout": "{\"copy\":null}\n",
+    "stderr": "",
+    "exitCode": 0
+  },
+  {
+    "input": "a: &v !custom \"  \"\nb: *v\nc: \"  \"\n",
+    "args": [
+      "-ojson",
+      "-I0",
+      "-0",
+      "{\"copy\": .a}"
+    ],
+    "stdout": "{\"copy\":null}\u0000",
+    "stderr": "",
+    "exitCode": 0
+  },
+  {
+    "input": "a: !custom \"  \"\nc: \"  \"\n",
+    "args": [
+      "-ojson",
+      "-I0",
+      ".a = \"false\""
+    ],
+    "stdout": "{\"a\":true,\"c\":\"  \"}\n",
+    "stderr": "",
+    "exitCode": 0
+  },
+  {
+    "input": "a: !custom \"  \"\nc: \"  \"\n",
+    "args": [
+      "-ojson",
+      "-I0",
+      "-r",
+      ".a = \"false\""
+    ],
+    "stdout": "{\"a\":true,\"c\":\"  \"}\n",
+    "stderr": "",
+    "exitCode": 0
+  },
+  {
+    "input": "a: !custom \"  \"\nc: \"  \"\n",
+    "args": [
+      "-ojson",
+      "-I0",
+      "-0",
+      ".a = \"false\""
+    ],
+    "stdout": "{\"a\":true,\"c\":\"  \"}\u0000",
+    "stderr": "",
+    "exitCode": 0
+  },
+  {
+    "input": "a: &v !custom \"12\\n\"\nb: *v\n",
+    "args": [
+      "-ojson",
+      "-I0",
+      "."
+    ],
+    "stdout": "",
+    "stderr": "Error: json: error calling MarshalJSON for type *yqlib.CandidateNode: json: error calling MarshalJSON for type *yqlib.CandidateNode: strconv.ParseInt: parsing \"12\\n\": invalid syntax\n",
+    "exitCode": 1
+  },
+  {
+    "input": "a: &v !custom \"12\\n\"\nb: *v\n",
+    "args": [
+      "-ojson",
+      "-I0",
+      "-r",
+      "."
+    ],
+    "stdout": "",
+    "stderr": "Error: json: error calling MarshalJSON for type *yqlib.CandidateNode: json: error calling MarshalJSON for type *yqlib.CandidateNode: strconv.ParseInt: parsing \"12\\n\": invalid syntax\n",
+    "exitCode": 1
+  },
+  {
+    "input": "a: &v !custom \"12\\n\"\nb: *v\n",
+    "args": [
+      "-ojson",
+      "-I0",
+      "-0",
+      "."
+    ],
+    "stdout": "",
+    "stderr": "Error: json: error calling MarshalJSON for type *yqlib.CandidateNode: json: error calling MarshalJSON for type *yqlib.CandidateNode: strconv.ParseInt: parsing \"12\\n\": invalid syntax\n",
+    "exitCode": 1
+  },
+  {
+    "input": "a: &v !custom \"12\\n\"\nb: *v\n",
+    "args": [
+      "-ojson",
+      "-I0",
+      ".a"
+    ],
+    "stdout": "",
+    "stderr": "Error: json: error calling MarshalJSON for type *yqlib.CandidateNode: strconv.ParseInt: parsing \"12\\n\": invalid syntax\n",
+    "exitCode": 1
+  },
+  {
+    "input": "a: &v !custom \"12\\n\"\nb: *v\n",
+    "args": [
+      "-ojson",
+      "-I0",
+      "-r",
+      ".a"
+    ],
+    "stdout": "12\n\n",
+    "stderr": "",
+    "exitCode": 0
+  },
+  {
+    "input": "a: &v !custom \"12\\n\"\nb: *v\n",
+    "args": [
+      "-ojson",
+      "-I0",
+      "-0",
+      ".a"
+    ],
+    "stdout": "",
+    "stderr": "Error: json: error calling MarshalJSON for type *yqlib.CandidateNode: strconv.ParseInt: parsing \"12\\n\": invalid syntax\n",
+    "exitCode": 1
+  },
+  {
+    "input": "a: &v !custom \"12\\n\"\nb: *v\n",
+    "args": [
+      "-ojson",
+      "-I0",
+      ".b"
+    ],
+    "stdout": "",
+    "stderr": "Error: json: error calling MarshalJSON for type *yqlib.CandidateNode: strconv.ParseInt: parsing \"12\\n\": invalid syntax\n",
+    "exitCode": 1
+  },
+  {
+    "input": "a: &v !custom \"12\\n\"\nb: *v\n",
+    "args": [
+      "-ojson",
+      "-I0",
+      "-r",
+      ".b"
+    ],
+    "stdout": "12\n\n",
+    "stderr": "",
+    "exitCode": 0
+  },
+  {
+    "input": "a: &v !custom \"12\\n\"\nb: *v\n",
+    "args": [
+      "-ojson",
+      "-I0",
+      "-0",
+      ".b"
+    ],
+    "stdout": "",
+    "stderr": "Error: json: error calling MarshalJSON for type *yqlib.CandidateNode: strconv.ParseInt: parsing \"12\\n\": invalid syntax\n",
+    "exitCode": 1
+  },
+  {
+    "input": "a: &v !custom \"12\\n\"\nb: *v\n",
+    "args": [
+      "-ojson",
+      "-I0",
+      "[.b]"
+    ],
+    "stdout": "",
+    "stderr": "Error: json: error calling MarshalJSON for type *yqlib.CandidateNode: json: error calling MarshalJSON for type *yqlib.CandidateNode: strconv.ParseInt: parsing \"12\\n\": invalid syntax\n",
+    "exitCode": 1
+  },
+  {
+    "input": "a: &v !custom \"12\\n\"\nb: *v\n",
+    "args": [
+      "-ojson",
+      "-I0",
+      "-r",
+      "[.b]"
+    ],
+    "stdout": "",
+    "stderr": "Error: json: error calling MarshalJSON for type *yqlib.CandidateNode: json: error calling MarshalJSON for type *yqlib.CandidateNode: strconv.ParseInt: parsing \"12\\n\": invalid syntax\n",
+    "exitCode": 1
+  },
+  {
+    "input": "a: &v !custom \"12\\n\"\nb: *v\n",
+    "args": [
+      "-ojson",
+      "-I0",
+      "-0",
+      "[.b]"
+    ],
+    "stdout": "",
+    "stderr": "Error: json: error calling MarshalJSON for type *yqlib.CandidateNode: json: error calling MarshalJSON for type *yqlib.CandidateNode: strconv.ParseInt: parsing \"12\\n\": invalid syntax\n",
+    "exitCode": 1
+  },
+  {
+    "input": "!custom \"12\"\n---\n!custom \"12\\n\"\n",
+    "args": [
+      "-ojson",
+      "-I0",
+      "."
+    ],
+    "stdout": "12\n",
+    "stderr": "Error: json: error calling MarshalJSON for type *yqlib.CandidateNode: strconv.ParseInt: parsing \"12\\n\": invalid syntax\n",
+    "exitCode": 1
+  },
+  {
+    "input": "!custom \"12\"\n---\n!custom \"12\\n\"\n",
+    "args": [
+      "-ojson",
+      "-I0",
+      "-r",
+      "."
+    ],
+    "stdout": "12\n12\n\n",
+    "stderr": "",
+    "exitCode": 0
+  },
+  {
+    "input": "!custom \"12\"\n---\n!custom \"12\\n\"\n",
+    "args": [
+      "-ojson",
+      "-I0",
+      "-0",
+      "."
+    ],
+    "stdout": "12\u0000",
+    "stderr": "Error: json: error calling MarshalJSON for type *yqlib.CandidateNode: strconv.ParseInt: parsing \"12\\n\": invalid syntax\n",
+    "exitCode": 1
+  },
+  {
+    "input": "!custom \"12\"\n",
+    "args": [
+      "-ojson",
+      "-I0",
+      "."
+    ],
+    "stdout": "12\n",
+    "stderr": "",
+    "exitCode": 0
+  },
+  {
+    "input": "!custom \"12\"\n",
+    "args": [
+      "-ojson",
+      "-I0",
+      "-r",
+      "."
+    ],
+    "stdout": "12\n",
+    "stderr": "",
+    "exitCode": 0
+  },
+  {
+    "input": "!custom \"12\"\n",
+    "args": [
+      "-ojson",
+      "-I0",
+      "-0",
+      "."
+    ],
+    "stdout": "12\u0000",
+    "stderr": "",
+    "exitCode": 0
+  },
+  {
+    "input": "!custom |2+\n    ",
+    "args": [
+      "-ojson",
+      "-I0",
+      "."
+    ],
+    "stdout": "null\n",
+    "stderr": "",
+    "exitCode": 0
+  },
+  {
+    "input": "!custom |2+\n    ",
+    "args": [
+      "-ojson",
+      "-I0",
+      "-r",
+      "."
+    ],
+    "stdout": "  \n\n",
+    "stderr": "",
+    "exitCode": 0
+  },
+  {
+    "input": "!custom |2+\n    ",
+    "args": [
+      "-ojson",
+      "-I0",
+      "-0",
+      "."
+    ],
+    "stdout": "null\u0000",
+    "stderr": "",
+    "exitCode": 0
+  },
+  {
+    "input": "a: !custom |2+\n    ",
+    "args": [
+      "-ojson",
+      "-I0",
+      "."
+    ],
+    "stdout": "{\"a\":null}\n",
+    "stderr": "",
+    "exitCode": 0
+  },
+  {
+    "input": "a: !custom |2+\n    ",
+    "args": [
+      "-ojson",
+      "-I0",
+      "-r",
+      "."
+    ],
+    "stdout": "{\"a\":null}\n",
+    "stderr": "",
+    "exitCode": 0
+  },
+  {
+    "input": "a: !custom |2+\n    ",
+    "args": [
+      "-ojson",
+      "-I0",
+      "-0",
+      "."
+    ],
+    "stdout": "{\"a\":null}\u0000",
+    "stderr": "",
+    "exitCode": 0
+  },
+  {
+    "input": "a: !custom \"12\"\nb: !custom \"false\"\nc: \"  \"\n",
+    "args": [
+      "-ojson",
+      "-I0",
+      "{\"left\": .a, \"right\": .b}"
+    ],
+    "stdout": "{\"left\":12,\"right\":true}\n",
+    "stderr": "",
+    "exitCode": 0
+  },
+  {
+    "input": "a: !custom \"12\"\nb: !custom \"false\"\nc: \"  \"\n",
+    "args": [
+      "-ojson",
+      "-I0",
+      "{\"k\": (.a, .b)}"
+    ],
+    "stdout": "{\"k\":12}\n{\"k\":true}\n",
+    "stderr": "",
+    "exitCode": 0
+  },
+  {
+    "input": "a: !custom \"12\"\nb: !custom \"false\"\nc: \"  \"\n",
+    "args": [
+      "-ojson",
+      "-I0",
+      "{(\"x\", \"y\"): .a}"
+    ],
+    "stdout": "{\"x\":12}\n{\"y\":12}\n",
+    "stderr": "",
+    "exitCode": 0
+  },
+  {
+    "input": "a: !custom \"12\"\nb: !custom \"false\"\nc: \"  \"\n",
+    "args": [
+      "-ojson",
+      "-I0",
+      "{\"copy\": {\"nested\": .a}}"
+    ],
+    "stdout": "{\"copy\":{\"nested\":12}}\n",
+    "stderr": "",
+    "exitCode": 0
+  },
+  {
+    "input": "a: !custom \"12\"\nb: !custom \"false\"\nc: \"  \"\n",
+    "args": [
+      "-ojson",
+      "-I0",
+      "{\"list\": [.a, .b]}"
+    ],
+    "stdout": "{\"list\":[12,true]}\n",
+    "stderr": "",
+    "exitCode": 0
+  },
+  {
+    "input": "a: !custom \"12\"\nb: !custom \"false\"\nc: \"  \"\n",
+    "args": [
+      "-ojson",
+      "-I0",
+      ".a as $a | {\"copy\": $a}"
+    ],
+    "stdout": "{\"copy\":12}\n",
+    "stderr": "",
+    "exitCode": 0
+  },
+  {
+    "input": "a: !custom \"12\"\nb: !custom \"false\"\nc: \"  \"\n",
+    "args": [
+      "-ojson",
+      "-I0",
+      "{\"k\": .a, \"k\": .b}"
+    ],
+    "stdout": "{\"k\":true}\n",
+    "stderr": "",
+    "exitCode": 0
+  },
+  {
+    "input": "a: !custom \"12\"\nb: !custom \"false\"\nc: \"  \"\n",
+    "args": [
+      "-ojson",
+      "-I0",
+      "select(false) | {\"k\": 1}"
+    ],
+    "stdout": "{\"k\":1}\n",
+    "stderr": "",
+    "exitCode": 0
+  },
+  {
+    "input": "a: !custom \"12\"\nb: !custom \"false\"\nc: \"  \"\n",
+    "args": [
+      "-ojson",
+      "-I0",
+      "[select(false) | {\"k\": .a}]"
+    ],
+    "stdout": "[]\n",
+    "stderr": "",
+    "exitCode": 0
+  },
+  {
+    "input": "a: !custom \"12\"\nb: !custom \"false\"\nc: \"  \"\n",
+    "args": [
+      "-ojson",
+      "-I0",
+      "{}"
+    ],
+    "stdout": "{}\n",
+    "stderr": "",
+    "exitCode": 0
+  },
+  {
+    "input": "a: !custom \"12\"\nb: !custom \"false\"\nc: \"  \"\n",
+    "args": [
+      "-ojson",
+      "-I0",
+      "{\"k\": select(false)}"
+    ],
+    "stdout": "",
+    "stderr": "",
+    "exitCode": 0
+  },
+  {
+    "input": "a: !custom \"12\"\nb: !custom \"false\"\nc: \"  \"\n",
+    "args": [
+      "-ojson",
+      "-I0",
+      "{\"first\": (.a,.b), \"second\": (.a,.b)}"
+    ],
+    "stdout": "{\"first\":12,\"second\":12}\n{\"first\":12,\"second\":true}\n{\"first\":true,\"second\":12}\n{\"first\":true,\"second\":true}\n",
+    "stderr": "",
+    "exitCode": 0
+  },
+  {
+    "args": [
+      "-ojson",
+      "-I0",
+      "{\"a\":select(false), \"b\":.a}"
+    ],
+    "input": "a: !custom \"12\"\nb: !custom \"false\"\nc: \"  \"\n",
+    "exitCode": 0,
+    "stdout": "{\"b\":12}\n",
+    "stderr": ""
+  },
+  {
+    "args": [
+      "-ojson",
+      "-I0",
+      "{\"a\":.a, \"b\":select(false)}"
+    ],
+    "input": "a: !custom \"12\"\nb: !custom \"false\"\nc: \"  \"\n",
+    "exitCode": 0,
+    "stdout": "",
+    "stderr": ""
+  },
+  {
+    "args": [
+      "-ojson",
+      "-I0",
+      "select(false) | {\"k\": .a}"
+    ],
+    "input": "a: !custom \"12\"\nb: !custom \"false\"\nc: \"  \"\n",
+    "exitCode": 0,
+    "stdout": "",
+    "stderr": ""
+  },
+  {
+    "args": [
+      "-ojson",
+      "-I0",
+      "select(false) | {}"
+    ],
+    "input": "a: !custom \"12\"\nb: !custom \"false\"\nc: \"  \"\n",
+    "exitCode": 0,
+    "stdout": "{}\n",
+    "stderr": ""
+  },
+  {
+    "args": [
+      "-ojson",
+      "-I0",
+      "{(\"x\", \"y\"): (.a,.b)}"
+    ],
+    "input": "a: !custom \"12\"\nb: !custom \"false\"\nc: \"  \"\n",
+    "exitCode": 0,
+    "stdout": "{\"x\":12}\n{\"x\":true}\n{\"y\":12}\n{\"y\":true}\n",
+    "stderr": ""
+  },
+  {
+    "args": [
+      "-ojson",
+      "-I0",
+      "{\"k\": .a, \"k\": select(false), \"m\": .b}"
+    ],
+    "input": "a: !custom \"12\"\nb: !custom \"false\"\nc: \"  \"\n",
+    "exitCode": 0,
+    "stdout": "{\"m\":true}\n",
+    "stderr": ""
+  },
+  {
+    "args": [
+      "-ojson",
+      "-I0",
+      "{(select(false)): .a, \"m\": .b}"
+    ],
+    "input": "a: !custom \"12\"\nb: !custom \"false\"\nc: \"  \"\n",
+    "exitCode": 0,
+    "stdout": "{\"m\":true}\n",
+    "stderr": ""
+  },
+  {
+    "args": [
+      "-ojson",
+      "-I0",
+      "{\"k\": .a, \"k\": .b, \"k\": .a}"
+    ],
+    "input": "a: !custom \"12\"\nb: !custom \"false\"\nc: \"  \"\n",
+    "exitCode": 0,
+    "stdout": "{\"k\":12}\n",
+    "stderr": ""
+  },
+  {
+    "args": [
+      "-ojson",
+      "-I0",
+      "{(\"k\", \"m\"): .a, (\"x\", \"y\"): .b}"
+    ],
+    "input": "a: !custom \"12\"\nb: !custom \"false\"\nc: \"  \"\n",
+    "exitCode": 0,
+    "stdout": "{\"k\":12,\"x\":true}\n{\"k\":12,\"y\":true}\n{\"m\":12,\"x\":true}\n{\"m\":12,\"y\":true}\n",
+    "stderr": ""
+  },
+  {
+    "input": "!custom \"\"\n",
+    "args": [
+      "-ojson",
+      "-I0",
+      "-e",
+      "."
+    ],
+    "exitCode": 0,
+    "stdout": "\"\"\n",
+    "stderr": ""
+  },
+  {
+    "input": "!custom \"\"\n",
+    "args": [
+      "-ojson",
+      "-I0",
+      "-e",
+      "-r",
+      "."
+    ],
+    "exitCode": 0,
+    "stdout": "\n",
+    "stderr": ""
+  },
+  {
+    "input": "!custom \"null\"\n",
+    "args": [
+      "-ojson",
+      "-I0",
+      "-e",
+      "."
+    ],
+    "exitCode": 0,
+    "stdout": "null\n",
+    "stderr": ""
+  },
+  {
+    "input": "!custom \"null\"\n",
+    "args": [
+      "-ojson",
+      "-I0",
+      "-e",
+      "-r",
+      "."
+    ],
+    "exitCode": 0,
+    "stdout": "null\n",
+    "stderr": ""
+  },
+  {
+    "input": "!custom \"false\"\n",
+    "args": [
+      "-ojson",
+      "-I0",
+      "-e",
+      "."
+    ],
+    "exitCode": 0,
+    "stdout": "true\n",
+    "stderr": ""
+  },
+  {
+    "input": "!custom \"false\"\n",
+    "args": [
+      "-ojson",
+      "-I0",
+      "-e",
+      "-r",
+      "."
+    ],
+    "exitCode": 0,
+    "stdout": "false\n",
+    "stderr": ""
+  },
+  {
+    "input": "!custom \" \"\n",
+    "args": [
+      "-ojson",
+      "-I0",
+      "-e",
+      "."
+    ],
+    "exitCode": 0,
+    "stdout": "null\n",
+    "stderr": ""
+  },
+  {
+    "input": "!custom \" \"\n",
+    "args": [
+      "-ojson",
+      "-I0",
+      "-e",
+      "-r",
+      "."
+    ],
+    "exitCode": 0,
+    "stdout": " \n",
+    "stderr": ""
+  },
+  {
+    "input": "!custom \"0\"\n",
+    "args": [
+      "-ojson",
+      "-I0",
+      "-e",
+      "."
+    ],
+    "exitCode": 0,
+    "stdout": "0\n",
+    "stderr": ""
+  },
+  {
+    "input": "!custom \"0\"\n",
+    "args": [
+      "-ojson",
+      "-I0",
+      "-e",
+      "-r",
+      "."
+    ],
+    "exitCode": 0,
+    "stdout": "0\n",
+    "stderr": ""
+  },
+  {
+    "input": "!custom \"true\"\n",
+    "args": [
+      "-ojson",
+      "-I0",
+      "-e",
+      "."
+    ],
+    "exitCode": 0,
+    "stdout": "true\n",
+    "stderr": ""
+  },
+  {
+    "input": "!custom \"true\"\n",
+    "args": [
+      "-ojson",
+      "-I0",
+      "-e",
+      "-r",
+      "."
+    ],
+    "exitCode": 0,
+    "stdout": "true\n",
+    "stderr": ""
+  },
+  {
+    "input": "a: \"12\"\n---\na: \"false\"\n",
+    "args": [
+      "eval",
+      "{}"
+    ],
+    "exitCode": 0,
+    "stdout": "{}\n{}\n",
+    "stderr": ""
+  },
+  {
+    "input": "a: \"12\"\n---\na: \"false\"\n",
+    "args": [
+      "eval-all",
+      "{}"
+    ],
+    "exitCode": 0,
+    "stdout": "{}\n",
+    "stderr": ""
+  },
+  {
+    "input": "a: \"12\"\n---\na: \"false\"\n",
+    "args": [
+      "eval",
+      "{\"x\":1}"
+    ],
+    "exitCode": 0,
+    "stdout": "x: 1\n---\nx: 1\n",
+    "stderr": ""
+  },
+  {
+    "input": "a: \"12\"\n---\na: \"false\"\n",
+    "args": [
+      "eval-all",
+      "{\"x\":1}"
+    ],
+    "exitCode": 0,
+    "stdout": "x: 1\n---\nx: 1\n",
+    "stderr": ""
+  },
+  {
+    "input": "a: \"12\"\n---\na: \"false\"\n",
+    "args": [
+      "eval",
+      "{\"x\":.a}"
+    ],
+    "exitCode": 0,
+    "stdout": "x: \"12\"\n---\nx: \"false\"\n",
+    "stderr": ""
+  },
+  {
+    "input": "a: \"12\"\n---\na: \"false\"\n",
+    "args": [
+      "eval-all",
+      "{\"x\":.a}"
+    ],
+    "exitCode": 0,
+    "stdout": "x: \"12\"\n---\nx: \"false\"\n",
+    "stderr": ""
+  },
+  {
+    "input": "a: \"12\"\n---\na: \"false\"\n",
+    "args": [
+      "eval",
+      ".a | {}"
+    ],
+    "exitCode": 0,
+    "stdout": "{}\n{}\n",
+    "stderr": ""
+  },
+  {
+    "input": "a: \"12\"\n---\na: \"false\"\n",
+    "args": [
+      "eval-all",
+      ".a | {}"
+    ],
+    "exitCode": 0,
+    "stdout": "{}\n",
+    "stderr": ""
+  },
+  {
+    "input": "a: \"12\"\n---\na: \"false\"\n",
+    "args": [
+      "eval",
+      "{} | documentIndex"
+    ],
+    "exitCode": 0,
+    "stdout": "0\n0\n",
+    "stderr": ""
+  },
+  {
+    "input": "a: \"12\"\n---\na: \"false\"\n",
+    "args": [
+      "eval-all",
+      "{} | documentIndex"
+    ],
+    "exitCode": 0,
+    "stdout": "0\n",
+    "stderr": ""
+  },
+  {
+    "input": "a: \"12\"\n---\na: \"false\"\n",
+    "args": [
+      "eval",
+      "{\"x\":1} | documentIndex"
+    ],
+    "exitCode": 0,
+    "stdout": "0\n1\n",
+    "stderr": ""
+  },
+  {
+    "input": "a: \"12\"\n---\na: \"false\"\n",
+    "args": [
+      "eval-all",
+      "{\"x\":1} | documentIndex"
+    ],
+    "exitCode": 0,
+    "stdout": "0\n1\n",
+    "stderr": ""
+  },
+  {
+    "input": "a: \"12\"\n---\na: \"false\"\n",
+    "args": [
+      "eval",
+      "{\"x\":.a} | documentIndex"
+    ],
+    "exitCode": 0,
+    "stdout": "0\n1\n",
+    "stderr": ""
+  },
+  {
+    "input": "a: \"12\"\n---\na: \"false\"\n",
+    "args": [
+      "eval-all",
+      "{\"x\":.a} | documentIndex"
+    ],
+    "exitCode": 0,
+    "stdout": "0\n1\n",
+    "stderr": ""
+  }
+]

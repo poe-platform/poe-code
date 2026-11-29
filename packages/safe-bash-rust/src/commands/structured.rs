@@ -4845,8 +4845,8 @@ fn format_yq_single_val(
     style: Option<&yq_style::Style>,
     yaml_indent: usize,
     compact_sequence: bool,
-) -> String {
-    match output_format {
+) -> Result<String, String> {
+    Ok(match output_format {
         "json" | "j" => {
             if raw_output && let Some(float) = style.and_then(|style| style.float.as_ref()) {
                 format!("{}\n", float.text)
@@ -4860,7 +4860,7 @@ fn format_yq_single_val(
                     color: false,
                     sort_keys: false,
                 }
-                .write(v, 0, &mut out)
+                .write(&yq_sequence::json_value(v.clone(), style)?, 0, &mut out)
                 .unwrap();
                 out.push('\n');
                 out
@@ -4907,7 +4907,7 @@ fn format_yq_single_val(
                 )
             }
         }
-    }
+    })
 }
 
 const MIKE_EVAL_HELP: &str = "yq is a portable command-line data file processor (https://github.com/mikefarah/yq/) \nSee https://mikefarah.gitbook.io/yq/ for detailed documentation and examples.\n\n## Evaluate Sequence ##\nThis command iterates over each yaml document from each given file, applies the \nexpression and prints the result in sequence.\n\nUsage:\n  yq eval [expression] [yaml_file1]... [flags]\n\nAliases:\n  eval, e\n\nExamples:\n\n# Reads field under the given path for each file\nyq e '.a.b' f1.yml f2.yml \n\n# Prints out the file\nyq e sample.yaml \n\n# Pipe from STDIN\n## use '-' as a filename to pipe from STDIN\ncat file2.yml | yq e '.a.b' file1.yml - file3.yml\n\n# Creates a new yaml document\n## Note that editing an empty file does not work.\nyq e -n '.a.b.c = \"cat\"' \n\n# Update a file in place\nyq e '.a.b = \"cool\"' -i file.yaml \n\n\nFlags:\n  -h, --help   help for eval\n\nGlobal Flags:\n  -C, --colors                            force print with colors\n      --csv-auto-parse                    parse CSV YAML/JSON values (default true)\n      --csv-separator char                CSV Separator character (default ,)\n      --debug-node-info                   debug node info\n  -e, --exit-status                       set exit status if there are no matches or null or false is returned\n      --expression string                 forcibly set the expression argument. Useful when yq argument detection thinks your expression is a file.\n      --from-file string                  Load expression from specified file.\n  -f, --front-matter string               (extract|process) first input as yaml front-matter. Extract will pull out the yaml content, process will run the expression against the yaml content, leaving the remaining data intact\n      --header-preprocess                 Slurp any header comments and separators before processing expression. (default true)\n  -I, --indent int                        sets indent level for output (default 2)\n      --ini-preserve-quotes               preserve surrounding quotes on INI values during round-trip\n  -i, --inplace                           update the file in place of first file given.\n  -p, --input-format string               [auto|a|yaml|y|kyaml|ky|json|j|props|p|csv|c|tsv|t|xml|x|base64|uri|toml|hcl|h|lua|l|ini|i] parse format for input. (default \"auto\")\n      --lua-globals                       output keys as top-level global variables\n      --lua-prefix string                 prefix (default \"return \")\n      --lua-suffix string                 suffix (default \";\\n\")\n      --lua-unquoted                      output unquoted string keys (e.g. {foo=\"bar\"})\n  -M, --no-colors                         force print with no colors\n  -N, --no-doc                            Don't print document separators (---)\n  -0, --nul-output                        Use NUL char to separate values. If unwrap scalar is also set, fail if unwrapped scalar contains NUL char.\n  -n, --null-input                        Don't read input, simply evaluate the expression given. Useful for creating docs from scratch.\n  -o, --output-format string              [auto|a|yaml|y|kyaml|ky|json|j|props|p|csv|c|tsv|t|xml|x|base64|uri|toml|hcl|h|shell|s|lua|l|ini|i] output format type. (default \"auto\")\n  -P, --prettyPrint                       pretty print, shorthand for '... style = \"\"'\n      --properties-array-brackets         use [x] in array paths (e.g. for SpringBoot)\n      --properties-separator string       separator to use between keys and values (default \" = \")\n      --security-disable-env-ops          Disable env related operations.\n      --security-disable-file-ops         Disable file related operations (e.g. load)\n      --security-enable-system-operator   Enable system operator to allow execution of external commands.\n      --shell-key-separator string        separator for shell variable key paths (default \"_\")\n  -s, --split-exp string                  print each result (or doc) into a file named (exp). [exp] argument must return a string. You can use $index in the expression as the result counter. The necessary directories will be created.\n      --split-exp-file string             Use a file to specify the split-exp expression.\n      --string-interpolation              Toggles strings interpolation of \\(exp) (default true)\n      --tsv-auto-parse                    parse TSV YAML/JSON values (default true)\n  -r, --unwrapScalar                      unwrap scalar, print the value with no quotes, colours or comments. Defaults to true for yaml (default true)\n  -v, --verbose                           verbose mode\n      --xml-attribute-prefix string       prefix for xml attributes (default \"+@\")\n      --xml-content-name string           name for xml content (if no attribute name is present). (default \"+content\")\n      --xml-directive-name string         name for xml directives (e.g. <!DOCTYPE thing cat>) (default \"+directive\")\n      --xml-keep-namespace                enables keeping namespace after parsing attributes (default true)\n      --xml-proc-inst-prefix string       prefix for xml processing instructions (e.g. <?xml version=\"1\"?>) (default \"+p_\")\n      --xml-raw-token                     enables using RawToken method instead Token. Commonly disables namespace translations. See https://pkg.go.dev/encoding/xml#Decoder.RawToken for details. (default true)\n      --xml-skip-directives               skip over directives (e.g. <!DOCTYPE thing cat>)\n      --xml-skip-proc-inst                skip over process instructions (e.g. <?xml version=\"1\"?>)\n      --xml-strict-mode                   enables strict parsing of XML. See https://pkg.go.dev/encoding/xml for more details.\n  -c, --yaml-compact-seq-indent           Use compact sequence indentation where '- ' is considered part of the indentation.\n      --yaml-fix-merge-anchor-to-spec     Fix merge anchor to match YAML spec. Will default to true in late 2025\n";
@@ -5639,6 +5639,23 @@ fn cmd_yq(
     if outcome.exit_code != 0 {
         if inplace {
             outcome.stdout.clear();
+        } else if nul_output {
+            outcome.stdout.clear();
+            let styles = yq.output_styles.borrow();
+            for (index, value) in yq.output_values.borrow().iter().enumerate() {
+                let text = match format_yq_single_val(value, &output_format, compact_output, raw_output,
+                    styles.get(index).and_then(Option::as_deref), yaml_indent, compact_sequence)
+                {
+                    Ok(text) => text,
+                    Err(error) => { outcome.stderr = format!("Error: {error}\n"); break; }
+                };
+                if text.contains('\0') {
+                    outcome.stderr = "Error: can't serialise value because it contains NUL char and you are using NUL separated output\n".to_string();
+                    break;
+                }
+                outcome.stdout.push_str(text.strip_suffix('\n').unwrap_or(&text));
+                outcome.stdout.push('\0');
+            }
         }
         return outcome;
     }
@@ -5729,7 +5746,7 @@ fn cmd_yq(
                 .unwrap_or_default();
             if !name.is_empty() || !xq_xml_mode {
                 let target_path = resolve_posix_path(cwd, &format!("{name}.{ext}"));
-                let doc_str = format_yq_single_val(
+                let doc_str = match format_yq_single_val(
                     v,
                     &output_format,
                     compact_output,
@@ -5737,7 +5754,10 @@ fn cmd_yq(
                     style_at(idx),
                     yaml_indent,
                     compact_sequence,
-                );
+                ) {
+                    Ok(value) => value,
+                    Err(error) => return err_out(&format!("Error: {error}\n"), 1),
+                };
                 if let Err(error) = fs
                     .mkdir_all(&crate::vfs::dirname_posix_path(&target_path))
                     .and_then(|_| fs.write_command_path(&target_path, doc_str.as_bytes(), false, 0o644))
@@ -5754,7 +5774,7 @@ fn cmd_yq(
     } else if nul_output {
         let mut nul_out = String::new();
         for (index, v) in vals.iter().enumerate() {
-            let s = format_yq_single_val(
+            let s = match format_yq_single_val(
                 v,
                 &output_format,
                 compact_output,
@@ -5762,7 +5782,10 @@ fn cmd_yq(
                 style_at(index),
                 yaml_indent,
                 compact_sequence,
-            );
+            ) {
+                Ok(value) => value,
+                Err(error) => return err_out(&format!("Error: {error}\n"), 1),
+            };
             if s.contains('\0') {
                 return BuiltinOutcome {
                     stdout: if inplace { String::new() } else { nul_out },
@@ -5857,7 +5880,7 @@ fn cmd_yq(
     } else {
         let mut buf = String::new();
         for v in &vals {
-            buf.push_str(&format_yq_single_val(
+            buf.push_str(&match format_yq_single_val(
                 v,
                 &output_format,
                 compact_output,
@@ -5865,7 +5888,10 @@ fn cmd_yq(
                 None,
                 yaml_indent,
                 compact_sequence,
-            ));
+            ) {
+                Ok(value) => value,
+                Err(error) => return err_out(&format!("Error: {error}\n"), 1),
+            });
         }
         buf
     };

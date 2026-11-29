@@ -81,12 +81,16 @@ Deduplicate lists with `unique` or `unique_by(.name)`, and group them with
 and `min` or `max` for numeric or string extrema.
 Bind values with `.a as $v | {"k": $v}`, or merge files with
 `yq ea '. as $item ireduce ({}; . * $item)' a.yml b.yml`.
+Computed object keys such as `{("x", "y"): .a}` produce one result per key;
+repeated keys replace the earlier value.
 Scalar literals do not inherit filenames, document indexes, or paths from selected
 nodes. `select(false) | 1` still produces `1` after the selection becomes empty.
 Explicit `null` expressions print `null`; empty input documents retain their blank spelling.
 JSON output preserves numeric spellings such as `1.20`, `1e+03`, and `-0.0`
 from YAML input and expression literals. Arithmetic retains float types: `1.0 + 1`
 and `1 / 1` produce JSON `2.0` and `1.0`, while YAML uses `2` and `1`.
+Custom-tagged scalars follow native yq's JSON type inference; raw scalar output
+keeps their text. Invalid numeric conversions leave in-place input files intact.
 Use `.a |= . / 2` for division updates and `.a |= . // 2` for fallback updates;
 Mike yq rejects `/=` and `//=`.
 Computed floats use native exponent formatting: `1.0 * 1000000` produces `1e+06`;

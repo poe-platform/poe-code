@@ -13377,6 +13377,8 @@ function* prepareMagickOutput(image: RgbaImage, format: ImageFormat, dither: Mag
         image = yield* convertCmykPixels(image);
         image = yield* applyMagickRasterSteps(image, writeMaskPixelSteps(image, mask, true, false, undefined, original.hasAlpha && original.alphaBlend !== false), undefined, image, original.writeMask ? [image, original, original.writeMask] : [image, original]);
     }
+    // ImageMagick discards JPEG alpha without compositing against a background.
+    if (format === "jpeg") image = { ...image, hasAlpha: false };
     image = yield* prepareInactiveAlphaOutput(image);
     if (format === "png" && (!pngCoder || pngCoder === "png00")) {
         const samples = image.data16 ?? image.data, range = image.data16 ? 65535 : 255;
@@ -13475,6 +13477,8 @@ async function prepareStoredMagickOutput(image: StoredRgbaImage, format: ImageFo
         image = await transformStoredMagickRaster(image, backend, writeMaskPixelSteps(image, mask, true, false, undefined, original.hasAlpha && original.alphaBlend !== false), signal, image, original.storedWriteMask ? [image, original, original.storedWriteMask] : [image, original]);
     }
     // Preserve fractional RGB samples while normalizing inactive alpha for export.
+    // ImageMagick discards JPEG alpha without compositing against a background.
+    if (format === "jpeg") image = { ...image, hasAlpha: false };
     if (!image.hasAlpha) image = await transformStoredMagickPixels(image, backend, { end: 0, highDepth: true, evaluate: true, apply: prepareInactiveAlphaOutput }, signal);
     if (format === "png" && (!pngCoder || pngCoder === "png00")) {
         const size = image.storedData16 ? 2 : 1, start = image.storedData16?.position ?? image.position;

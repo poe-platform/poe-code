@@ -141,7 +141,26 @@ fn statistic(name: &str, sorted: &[f64], p: [f64; 2], work: &mut usize) -> Optio
                 rank
             } else {
                 let factor = 10_f64.powi(significance as i32);
-                (rank * factor).floor() / factor
+                let scaled = rank * factor;
+                let boundary = scaled.round();
+                let truncated = if (scaled - boundary).abs() <= 4. * f64::EPSILON * scaled {
+                    // Compare in score space at decimal boundaries: rounding
+                    // 0.6 / 3 below 0.2 must not lose an entire decile. Do not
+                    // add an epsilon, which would also promote scores below it.
+                    let denominator = if exclusive { n + 1 } else { n - 1 } as f64;
+                    let offset = f64::from(exclusive);
+                    let reached = if sorted[k] == p[0] {
+                        (k as f64 + offset) * factor >= boundary * denominator
+                    } else {
+                        let fraction =
+                            (boundary * denominator - (k as f64 - 1. + offset) * factor) / factor;
+                        p[0] >= interpolate(sorted[k - 1], sorted[k], fraction)
+                    };
+                    if reached { boundary } else { boundary - 1. }
+                } else {
+                    scaled.floor()
+                };
+                truncated / factor
             })
         }
         "TRIMMEAN" => {

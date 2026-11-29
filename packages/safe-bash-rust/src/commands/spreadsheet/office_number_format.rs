@@ -98,6 +98,7 @@ pub(super) fn format_kind(tokens: &[super::dates::Token<'_>], currency: bool) ->
                 .text
                 .chars()
                 .any(|c| "hs".contains(c.to_ascii_lowercase()))
+                || t.text.starts_with("[m")
                 || t.text.eq_ignore_ascii_case("AM/PM")
                 || t.text.eq_ignore_ascii_case("A/P"))
     });

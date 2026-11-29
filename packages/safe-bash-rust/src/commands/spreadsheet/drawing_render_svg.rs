@@ -113,13 +113,13 @@ fn color(node: Option<&Element>, colors: &[String], fallback: &str) -> String {
     let Some(node) = node else {
         return fallback.into();
     };
-    if child(node, "noFill").is_some() {
+    if main_child(node, "noFill").is_some() {
         return "none".into();
     }
-    let Some(fill) = child(node, "solidFill") else {
+    let Some(fill) = main_child(node, "solidFill") else {
         return fallback.into();
     };
-    for element in walk(&fill.children) {
+    for element in walk(&fill.children).filter(|e| e.namespace == MAIN) {
         match local(element) {
             "srgbClr" => {
                 if let Some(s) = attribute(element, "val")
@@ -149,6 +149,17 @@ struct Series<'a> {
     x: Vec<f64>,
     categories: Vec<Option<String>>,
     color: String,
+    points: BTreeMap<usize, &'a Element>,
+}
+impl Series<'_> {
+    fn point_color(&self, index: usize, colors: &[String], fallback: &str) -> String {
+        let base = color(child(self.node, "spPr"), colors, fallback);
+        color(
+            self.points.get(&index).and_then(|p| child(p, "spPr")),
+            colors,
+            &base,
+        )
+    }
 }
 fn axis(scale: AxisScale, min: f64, max: f64, offset: f64, length: f64, inverted: bool) -> AxisMap {
     AxisMap::new(AxisRequest {
@@ -238,7 +249,26 @@ pub(super) fn render(
             numeric(points(child(node, "xVal"), work)?)
         };
         let categories = points(child(node, "cat"), work)?;
-        let paint = color(child(node, "spPr"), &colors, &colors[i % colors.len()]);
+        let shape = child(node, "spPr");
+        let fallback = &colors[i % colors.len()];
+        let paint = if matches!(kind, "line" | "scatter") {
+            let line = color(shape.and_then(|p| main_child(p, "ln")), &colors, fallback);
+            // A hidden line does not hide automatic markers or their legend key.
+            if line == "none" {
+                fallback.clone()
+            } else {
+                line
+            }
+        } else {
+            color(shape, &colors, fallback)
+        };
+        let mut point_styles = BTreeMap::new();
+        for point in children(node, "dPt") {
+            pay(work, 64)?;
+            if let Some(index) = val(point, "idx").and_then(|s| s.parse::<usize>().ok()) {
+                point_styles.entry(index).or_insert(point);
+            }
+        }
         series.push(Series {
             node,
             name,
@@ -246,6 +276,7 @@ pub(super) fn render(
             x,
             categories,
             color: paint,
+            points: point_styles,
         });
     }
     if series.is_empty() {
@@ -359,15 +390,14 @@ pub(super) fn render(
                 } else {
                     write!(path, "L{cx:.3} {cy:.3}Z").unwrap();
                 }
-                let paint = children(series.node, "dPt")
-                    .find(|p| number(p, "idx") == Some(wedge.index as f64))
-                    .and_then(|p| child(p, "spPr"));
+                let paint =
+                    series.point_color(wedge.index, &colors, &colors[wedge.index % colors.len()]);
                 let name = series
                     .categories
                     .get(wedge.index)
                     .and_then(|v| v.as_deref())
                     .unwrap_or(&series.name);
-                write!(out,r#"<path d="{path}" fill="{}" stroke="var(--chart-paper)"><title>{}: {}</title></path>"#,color(paint,&colors,&colors[wedge.index%colors.len()]),escape(name),series.values[wedge.index]).unwrap();
+                write!(out,r#"<path d="{path}" fill="{}" stroke="var(--chart-paper)"><title>{}: {}</title></path>"#,paint,escape(name),series.values[wedge.index]).unwrap();
                 labels.render(
                     &mut data_labels,
                     series,
@@ -379,7 +409,7 @@ pub(super) fn render(
                         angle: mid,
                     },
                     &colors,
-                    &color(paint, &colors, &colors[wedge.index % colors.len()]),
+                    &paint,
                     date1904,
                     [width, height],
                     work,
@@ -420,7 +450,7 @@ pub(super) fn render(
                             .and_then(|v| v.as_deref())
                             .map(str::to_owned)
                             .unwrap_or_else(|| (i + 1).to_string()),
-                        colors[i % colors.len()].clone(),
+                        series[0].point_color(i, &colors, &colors[i % colors.len()]),
                     )
                 })
                 .collect()
@@ -762,7 +792,8 @@ fn cartesian(
                 } else {
                     (cat, p.min(zero), bar, (p - zero).abs())
                 };
-                write!(out,r#"<rect x="{x:.3}" y="{y:.3}" width="{w:.3}" height="{h:.3}" fill="{}"><title>{}: {}</title></rect>"#,s.color,escape(&s.name),s.values[i]).unwrap();
+                let paint = s.point_color(i, colors, &s.color);
+                write!(out,r#"<rect x="{x:.3}" y="{y:.3}" width="{w:.3}" height="{h:.3}" fill="{}"><title>{}: {}</title></rect>"#,paint,escape(&s.name),s.values[i]).unwrap();
                 labels.render(
                     data_labels,
                     s,
@@ -775,7 +806,7 @@ fn cartesian(
                         stacked,
                     },
                     colors,
-                    &s.color,
+                    &paint,
                     date1904,
                     canvas,
                     work,
@@ -825,8 +856,8 @@ fn cartesian(
                 }
             }
             close(&mut path, &mut lower);
-            let line = child(s.node, "spPr").and_then(|p| child(p, "ln"));
-            let stroke = color(line, &[], &s.color);
+            let line = child(s.node, "spPr").and_then(|p| main_child(p, "ln"));
+            let stroke = color(line, colors, &s.color);
             let stroke_width = line
                 .and_then(|p| attribute(p, "w"))
                 .and_then(|v| v.parse::<f64>().ok())
@@ -839,10 +870,12 @@ fn cartesian(
             let marker = child(s.node, "marker");
             let symbol = marker.and_then(|m| val(m, "symbol")).unwrap_or(if scatter {
                 "circle"
+            } else if matches!(val(group, "marker"), Some("1" | "true")) {
+                "auto"
             } else {
                 "none"
             });
-            if symbol != "none" {
+            if symbol != "none" || !s.points.is_empty() {
                 for (i, n) in ys.iter().enumerate() {
                     let x = categories.map(if scatter {
                         s.x.get(i).copied().unwrap_or(f64::NAN)
@@ -858,6 +891,13 @@ fn cartesian(
                         continue;
                     }
                     pay(work, 256)?;
+                    let point_marker = s.points.get(&i).and_then(|p| child(p, "marker"));
+                    let symbol = point_marker
+                        .and_then(|m| val(m, "symbol"))
+                        .unwrap_or(symbol);
+                    if symbol == "none" {
+                        continue;
+                    }
                     let symbol = match symbol {
                         "triangle" => "triangle-up",
                         "plus" => "cross",
@@ -865,8 +905,9 @@ fn cartesian(
                         "auto" => ["square", "diamond", "triangle-up", "x", "circle"][si % 5],
                         other => other,
                     };
-                    let size = marker
+                    let size = point_marker
                         .and_then(|m| number(m, "size"))
+                        .or_else(|| marker.and_then(|m| number(m, "size")))
                         .unwrap_or(5.)
                         .clamp(2., 72.) as u32;
                     let geometry = chart::marker_geometry(symbol, size, [x, y], 4. / 3.);
@@ -890,8 +931,13 @@ fn cartesian(
                         path
                     };
                     let shape = marker.and_then(|m| child(m, "spPr"));
-                    let fill = color(shape, &[], &s.color);
-                    let outline = color(shape.and_then(|p| child(p, "ln")), &[], &s.color);
+                    let point_shape = point_marker.and_then(|m| child(m, "spPr"));
+                    let fill = color(point_shape, colors, &color(shape, colors, &s.color));
+                    let outline = color(
+                        point_shape.and_then(|p| main_child(p, "ln")),
+                        colors,
+                        &color(shape.and_then(|p| main_child(p, "ln")), colors, &s.color),
+                    );
                     write!(out,r#"<g data-marker="{}"><path d="{}" fill="{fill}"/><path d="{}" fill="none" stroke="{outline}" stroke-width="{:.3}" stroke-linecap="square" stroke-linejoin="miter"/><title>{}: {}</title></g>"#,geometry.shape,path(&geometry.fill),path(&geometry.outline),geometry.stroke_width,escape(&s.name),s.values[i]).unwrap();
                 }
             }

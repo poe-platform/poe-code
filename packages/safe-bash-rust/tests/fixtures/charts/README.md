@@ -34,3 +34,8 @@ series contains orders of 20, 30, and 950 units, with the last row hidden and
 
 Legend editing uses the unchanged `chart_legend01.xlsx` and `03`–`07` comparison
 cases, including hidden legends, top-right placement, overlays, fills and borders.
+
+Series-color regressions use the unchanged `chart_format02`, `03`, `07`, `09`,
+`17`, `21`, `chart_points01`, `03`–`06`, and `chart_gradient01` XLSX cases from
+the same revision. Tests retain authored point/marker styling and verify colors
+in native charts and legends. Gradient rendering remains incomplete.

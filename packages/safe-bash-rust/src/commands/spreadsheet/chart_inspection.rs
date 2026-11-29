@@ -31,6 +31,8 @@ pub struct ChartInfo {
     pub legend: Option<String>,
     /// Same document order as `map_chart_formulas`, including extension formulas.
     pub sources: Vec<ChartSource>,
+    /// Primary paints in series order; empty for combined or unsupported plots.
+    pub series_colors: Vec<ChartColor>,
 }
 pub(super) fn chart_child<'a>(element: &'a Element, name: &str) -> Option<&'a Element> {
     element.children.iter().find_map(|n| match n {
@@ -172,6 +174,7 @@ pub fn inspect_chart(source: &str, work: &mut usize) -> Result<ChartInfo, String
         kind,
         legend,
         sources,
+        series_colors: colors::series_colors(chart),
     })
 }
 

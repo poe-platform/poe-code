@@ -24,6 +24,9 @@ pub use types::set_chart_kind;
 mod anchors;
 #[path = "drawing_geometry.rs"]
 mod geometry;
+#[path = "chart_colors.rs"]
+mod colors;
+pub use colors::{ChartColor, set_chart_series_colors};
 #[path = "chart_legend.rs"]
 mod legend;
 pub use legend::set_chart_legend;
@@ -62,6 +65,12 @@ fn attribute<'a>(element: &'a Element, name: &str) -> Option<&'a str> {
 fn child<'a>(element: &'a Element, name: &str) -> Option<&'a Element> {
     element.children.iter().find_map(|n| match n {
         Node::Element(e) if local(e) == name => Some(e),
+        _ => None,
+    })
+}
+fn main_child<'a>(element: &'a Element, name: &str) -> Option<&'a Element> {
+    element.children.iter().find_map(|n| match n {
+        Node::Element(e) if e.namespace == MAIN && local(e) == name => Some(e),
         _ => None,
     })
 }

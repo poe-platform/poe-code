@@ -1,7 +1,7 @@
 import { expect, it } from "vitest";
 import { MemoryFileSystem } from "@poe-code/safe-fs/core";
 import { createCommandArguments } from "safe-bash-contracts";
-import { createMagickCommand, runConvertCli } from "./index.js";
+import { createMagickCommand, runMagickCli } from "./index.js";
 
 for (const mode of ["buffered", "retained", "command"]) {
   const cases = [
@@ -32,7 +32,7 @@ for (const mode of ["buffered", "retained", "command"]) {
         expect(stderr).toBe(test.stderr);
         expect(bytes).toEqual(test.bytes);
       } else {
-        const result = await runConvertCli(test.args, mode === "retained" ? { filesystem: fs, cwd: "/" } : new Map());
+        const result = await runMagickCli(test.args, mode === "retained" ? { filesystem: fs, cwd: "/" } : new Map());
         expect(result.exitCode).toBe(0);
         expect(result.stderr).toBe(test.stderr);
         expect([...(result.stdoutBytes ?? new TextEncoder().encode(result.stdout))]).toEqual(test.bytes);

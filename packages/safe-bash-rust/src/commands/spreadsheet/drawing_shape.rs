@@ -1,4 +1,6 @@
 //! Worksheet text boxes. XML is data; only generated SVG leaves this module.
+#[path = "drawing_line.rs"]
+mod line_geometry;
 use super::*;
 #[path = "drawing_shape_text.rs"]
 mod text;
@@ -268,7 +270,7 @@ pub(super) struct Shape<'a> {
     markers: Vec<office_package_rust::geometry::PaintedPath>,
     line: Option<&'a Element>,
     inherited_line: Option<&'a Element>,
-    stroke_width: f64,
+    stroke: document_ast_rust::vector::Stroke,
 }
 
 pub(super) fn prepare<'a>(
@@ -289,7 +291,8 @@ pub(super) fn prepare<'a>(
         child(line, MAIN, "noFill").is_some()
             || (paint_source(line).is_some()
                 && attr(line, "w").is_some()
-                && child(line, MAIN, "prstDash").is_some())
+                && (child(line, MAIN, "prstDash").is_some()
+                    || child(line, MAIN, "custDash").is_some()))
     });
     let inherited_line = if line.is_some_and(|line| child(line, MAIN, "noFill").is_some()) {
         None
@@ -319,12 +322,20 @@ pub(super) fn prepare<'a>(
         .and_then(paint_source)
         .or_else(|| inherited_line.and_then(paint_source))
         .is_some_and(|paint| local(paint) != "noFill");
+    let stroke = if visible {
+        line_geometry::read(line, inherited_line, stroke_width * 0.75, work)?
+    } else {
+        document_ast_rust::vector::Stroke {
+            width: stroke_width * 0.75,
+            ..Default::default()
+        }
+    };
     let mut markers = Vec::new();
     if visible {
         for path in geometry.paths.iter().filter(|p| p.stroke) {
             markers.extend(office_package_rust::geometry::line_ends(
                 &path.path,
-                stroke_width * 0.75,
+                stroke.width,
                 ends,
                 work,
             )?);
@@ -347,9 +358,19 @@ pub(super) fn prepare<'a>(
             }
         }
     }
-    if local(node) == "cxnSp" || !markers.is_empty() || width == 0. || height == 0. {
-        // Include the stroke and SVG's default miter limit before viewport culling.
-        let padding = stroke_width * 1.5;
+    if visible {
+        // The raster bounds include caps and the chosen join's maximum reach.
+        let mut reach = if stroke.line_join == document_ast_rust::vector::LineJoin::Miter {
+            stroke.miter_limit
+        } else {
+            1.
+        };
+        if stroke.line_cap == document_ast_rust::vector::LineCap::Square {
+            reach = reach.max(std::f64::consts::SQRT_2);
+        }
+        // Keep an antialiasing pixel around the stroke. SVG intrinsic dimensions
+        // round down, so this also keeps zero-axis hairline images nonempty.
+        let padding = stroke.width * reach / 2. + 0.75;
         for axis in 0..2 {
             geometry.bounds[axis] -= padding;
             geometry.bounds[axis + 2] += padding;
@@ -360,7 +381,7 @@ pub(super) fn prepare<'a>(
         markers,
         line,
         inherited_line,
-        stroke_width,
+        stroke,
     })
 }
 
@@ -388,7 +409,7 @@ pub(super) fn render(
     let geometry = &prepared.geometry;
     let line = prepared.line;
     let inherited_line = prepared.inherited_line;
-    let stroke_width = prepared.stroke_width;
+    let stroke_width = prepared.stroke.width * 4. / 3.;
     let mut defs = String::new();
     let (paint, alpha) = fill(
         explicit_fill.or(inherited_fill),
@@ -409,27 +430,24 @@ pub(super) fn render(
         &mut defs,
         work,
     )?;
-    let dash = line
-        .and_then(|e| child(e, MAIN, "prstDash"))
-        .or_else(|| inherited_line.and_then(|e| child(e, MAIN, "prstDash")))
-        .and_then(|e| attr(e, "val"))
-        .unwrap_or("solid");
-    let pattern: &[f64] = match dash {
-        "solid" => &[],
-        "dot" | "sysDot" => &[1., 1.],
-        "dash" => &[4., 3.],
-        "sysDash" => &[3., 1.],
-        "lgDash" => &[8., 3.],
-        "dashDot" => &[4., 3., 1., 3.],
-        "lgDashDot" => &[8., 3., 1., 3.],
-        "lgDashDotDot" => &[8., 3., 1., 3., 1., 3.],
-        "sysDashDot" => &[3., 1., 1., 1.],
-        "sysDashDotDot" => &[3., 1., 1., 1., 1., 1.],
-        _ => return Err("Unsupported drawing outline dash".into()),
+    use document_ast_rust::vector::{LineCap, LineJoin};
+    let cap = match prepared.stroke.line_cap {
+        LineCap::Butt => "butt",
+        LineCap::Round => "round",
+        LineCap::Square => "square",
     };
-    let dash = pattern
+    let join = match prepared.stroke.line_join {
+        LineJoin::Miter => "miter",
+        LineJoin::Round => "round",
+        LineJoin::Bevel => "bevel",
+    };
+    let miter = prepared.stroke.miter_limit;
+    pay(work, prepared.stroke.dash.len().saturating_mul(64))?;
+    let dash = prepared
+        .stroke
+        .dash
         .iter()
-        .map(|value| format!("{:.3}", value * stroke_width))
+        .map(|v| format!("{:.3}", v * 4. / 3.))
         .collect::<Vec<_>>()
         .join(" ");
     let mut paths = String::new();
@@ -484,7 +502,7 @@ pub(super) fn render(
             _ => None,
         };
         let outline = format!(
-            r#"stroke="{stroke}" stroke-opacity="{stroke_alpha:.6}" stroke-width="{stroke_width:.3}" stroke-dasharray="{dash}""#
+            r#"stroke="{stroke}" stroke-opacity="{stroke_alpha:.6}" stroke-width="{stroke_width:.3}" stroke-dasharray="{dash}" stroke-linecap="{cap}" stroke-linejoin="{join}" stroke-miterlimit="{miter:.3}""#
         );
         if let Some((slope, intercept)) = shade.filter(|_| fill != "none") {
             pay(work, 1024 + data.len().saturating_mul(2))?;

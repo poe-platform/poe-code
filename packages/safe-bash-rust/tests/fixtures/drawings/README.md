@@ -66,3 +66,17 @@ commit above, including identity scaling on zero interior axes. Native checks
 also cover mixed charts, namespace aliases, hidden/alternate children, live
 AST sheet renames, viewport clipping, missing offscreen assets, unique paint
 IDs, malformed transforms, nesting/work limits and unchanged JSON/Excel bytes.
+
+
+`outlines.xlsx` derives from the connector gallery's textbox01 package with
+twelve generated, uniquely identified connectors and merged worksheet labels.
+It covers flat/round/square caps, an unadorned zero-width hairline, distinct dot
+and system-dot patterns, custom dashes using integer and percentage lengths,
+round/bevel/miter joins and inherited theme caps/joins. The theme line entries
+have round caps and bevel joins; other theme properties stay unchanged.
+Cap expectations port `TestXSLFSimpleShape.testLine` from the pinned Apache POI
+commit above. Hairlines and default round joins follow `DrawShape.getStroke`.
+Custom dash expectations reuse the Rust presentation reader's
+`source_lines_retain_preset_and_custom_dash_lengths` cases. Native tests also
+cover direct overrides of malformed inherited properties, invalid/empty/oversize
+patterns, unused invisible outlines, antialiasing bounds and exact Excel saves.

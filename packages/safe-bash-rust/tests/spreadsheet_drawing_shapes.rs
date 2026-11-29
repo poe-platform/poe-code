@@ -36,7 +36,8 @@ fn original_textbox_renders_its_text_and_shape_without_changing_the_workbook() {
     let original = book.to_json();
     let views = render(&book, 0);
     assert_eq!(views.len(), 1);
-    assert_eq!(views[0].bounds, [256., 160., 192., 120.]);
+    // Half the one-pixel outline plus one antialiasing pixel surrounds the anchor.
+    assert_eq!(views[0].bounds, [254.5, 158.5, 195., 123.]);
     assert_eq!(views[0].label, "TextBox 1");
     let svg = views[0].svg.as_ref().unwrap();
     assert!(svg.contains("This is some text"), "{svg}");
@@ -393,9 +394,9 @@ fn geometry_outside_the_anchor_is_visible_and_follows_flips_and_rotation() {
     use safe_bash_rust::commands::codecs::{parse_zip_archive, serialize_zip_archive};
     let custom = r#"<a:custGeom><a:pathLst><a:path w="192" h="120"><a:moveTo><a:pt x="-96" y="0"/></a:moveTo><a:lnTo><a:pt x="192" y="0"/></a:lnTo><a:lnTo><a:pt x="192" y="120"/></a:lnTo><a:close/></a:path></a:pathLst></a:custGeom>"#;
     for (transform, expected) in [
-        ("", [160., 160., 288., 120.]),
-        (" flipH=\"1\"", [256., 160., 288., 120.]),
-        (" rot=\"5400000\"", [292., 28., 120., 288.]),
+        ("", [158.5, 158.5, 291., 123.]),
+        (" flipH=\"1\"", [254.5, 158.5, 291., 123.]),
+        (" rot=\"5400000\"", [290.5, 26.5, 123., 291.]),
     ] {
         let mut parts =
             parse_zip_archive(include_bytes!("fixtures/drawings/textbox01.xlsx")).unwrap();
@@ -1445,6 +1446,218 @@ fn group_gallery_renders_images_charts_and_linked_text_without_mutation() {
             .unwrap()
             .contains("Forecast &amp; actual")
     );
+    assert_eq!(book.to_json(), before);
+    assert_eq!(book.export_xlsx(LIMIT).unwrap(), bytes);
+}
+
+#[test]
+fn poi_outline_caps_and_joins_follow_authored_excel() {
+    // TestXSLFSimpleShape.testLine: explicit flat, square and round caps.
+    for (cap, expected) in [("flat", "butt"), ("sq", "square"), ("rnd", "round")] {
+        for (join, expected_join) in [
+            ("<a:round/>", "round"),
+            ("<a:bevel/>", "bevel"),
+            ("<a:miter lim=\"800000\"/>", "miter"),
+        ] {
+            let book = connector(
+                "bentConnector3",
+                [192, 100],
+                &format!(
+                    r#"<a:ln w="76200" cap="{cap}"><a:solidFill><a:srgbClr val="2455DD"/></a:solidFill>{join}</a:ln>"#
+                ),
+                "",
+                "",
+            );
+            let before = book.to_json();
+            let bytes = book.export_xlsx(LIMIT).unwrap();
+            let views = render(&book, 0);
+            let svg = views[0].svg.as_ref().unwrap();
+            assert!(
+                svg.contains(&format!(r#"stroke-linecap="{expected}""#)),
+                "{cap}: {svg}"
+            );
+            assert!(
+                svg.contains(&format!(r#"stroke-linejoin="{expected_join}""#)),
+                "{join}: {svg}"
+            );
+            if expected_join == "miter" {
+                assert!(
+                    svg.contains(r#"stroke-miterlimit="8""#)
+                        || svg.contains(r#"stroke-miterlimit="8.000""#)
+                );
+            }
+            assert_eq!(book.to_json(), before);
+            assert_eq!(book.export_xlsx(LIMIT).unwrap(), bytes);
+        }
+    }
+}
+
+#[test]
+fn outline_custom_dash_and_dot_spacing_match_office_geometry() {
+    // The presentation Rust reader's source_lines_retain_preset_and_custom_dash_lengths.
+    for (dash, expected) in [
+        (r#"<a:prstDash val="dot"/>"#, "2.000 6.000"),
+        (r#"<a:prstDash val="sysDot"/>"#, "2.000 2.000"),
+        (r#"<a:prstDash val="dashDot"/>"#, "8.000 6.000 2.000 6.000"),
+        (
+            r#"<a:custDash><a:ds d="150000" sp="50000"/><a:ds d="50000" sp="50000"/></a:custDash>"#,
+            "3.000 1.000 1.000 1.000",
+        ),
+    ] {
+        let book = connector(
+            "line",
+            [192, 0],
+            &format!(
+                r#"<a:ln w="19050"><a:solidFill><a:srgbClr val="2455DD"/></a:solidFill>{dash}</a:ln>"#
+            ),
+            "",
+            "",
+        );
+        let views = render(&book, 0);
+        let svg = views[0].svg.as_ref().unwrap();
+        assert!(
+            svg.contains(&format!(r#"stroke-dasharray="{expected}""#)),
+            "{dash}: {svg}"
+        );
+    }
+}
+
+#[test]
+fn outline_zero_width_hairline_without_markers_remains_visible() {
+    // DrawShape.getStroke uses 0.25pt for an authored zero line width.
+    let book = connector(
+        "line",
+        [192, 0],
+        r#"<a:ln w="0"><a:solidFill><a:srgbClr val="2455DD"/></a:solidFill></a:ln>"#,
+        "",
+        "",
+    );
+    let views = render(&book, 0);
+    assert_eq!(
+        views.len(),
+        1,
+        "A horizontal hairline must not disappear during culling"
+    );
+    assert!(
+        views[0].bounds[3] >= 1.,
+        "SVG intrinsic height rounds down in browsers"
+    );
+    let svg = views[0].svg.as_ref().unwrap();
+    assert!(svg.contains(r#"stroke-width="0.333""#), "{svg}");
+}
+
+#[test]
+fn outline_properties_inherit_independently_and_custom_dashes_override_theme() {
+    let mut book = connector(
+        "line",
+        [192, 0],
+        r#"<a:ln w="19050"><a:solidFill><a:srgbClr val="2455DD"/></a:solidFill><a:custDash><a:ds d="150%" sp="50%"/></a:custDash></a:ln>"#,
+        r#"<a:lnRef idx="2"><a:schemeClr val="accent2"/></a:lnRef>"#,
+        "",
+    );
+    book.options.theme = book.options.theme.map(|s| {
+        s.replace("cap=\"flat\"", "cap=\"rnd\"")
+            .replace("</a:ln>", "<a:bevel/></a:ln>")
+    });
+    let views = render(&book, 0);
+    let svg = views[0].svg.as_ref().unwrap();
+    assert!(svg.contains(r#"stroke-linecap="round""#), "{svg}");
+    assert!(svg.contains(r#"stroke-linejoin="bevel""#), "{svg}");
+    assert!(svg.contains(r#"stroke-dasharray="3.000 1.000""#), "{svg}");
+
+    let mut book = connector(
+        "line",
+        [192, 0],
+        r#"<a:ln w="19050" cap="sq"><a:solidFill><a:srgbClr val="2455DD"/></a:solidFill><a:round/><a:prstDash val="dot"/></a:ln>"#,
+        r#"<a:lnRef idx="2"><a:schemeClr val="accent2"/></a:lnRef>"#,
+        "",
+    );
+    book.options.theme = book.options.theme.map(|s| {
+        s.replace("cap=\"flat\"", "cap=\"invalid\"")
+            .replace("</a:ln>", "<a:miter lim=\"NaN\"/></a:ln>")
+            .replace(
+                "<a:prstDash val=\"solid\"/>",
+                "<a:prstDash val=\"invalid\"/>",
+            )
+    });
+    let views = render(&book, 0);
+    let svg = views[0].svg.as_ref().unwrap();
+    assert!(svg.contains(r#"stroke-linecap="square""#), "{svg}");
+    assert!(svg.contains(r#"stroke-linejoin="round""#), "{svg}");
+    assert!(svg.contains(r#"stroke-dasharray="2.000 6.000""#), "{svg}");
+}
+
+#[test]
+fn malformed_outline_styles_fail_per_object_without_changing_excel() {
+    for (attributes, body) in [
+        (r#"cap="invalid""#, ""),
+        ("", "<a:prstDash/>"),
+        ("", r#"<a:miter lim="NaN"/>"#),
+        ("", r#"<a:custDash/>"#),
+        ("", r#"<a:custDash><a:ds d="0" sp="0"/></a:custDash>"#),
+        ("", r#"<a:custDash><a:ds d="-1" sp="100000"/></a:custDash>"#),
+        ("", r#"<a:custDash><a:ds d="100000"/></a:custDash>"#),
+        (
+            "",
+            r#"<a:custDash><a:ds d="1e100" sp="100000"/></a:custDash>"#,
+        ),
+    ] {
+        for visible in [false, true] {
+            let paint = if visible {
+                r#"<a:solidFill><a:srgbClr val="2455DD"/></a:solidFill>"#
+            } else {
+                "<a:noFill/>"
+            };
+            let book = connector(
+                "line",
+                [192, 0],
+                &format!(r#"<a:ln w="19050" {attributes}>{paint}{body}</a:ln>"#),
+                "",
+                "",
+            );
+            let before = book.to_json();
+            let bytes = book.export_xlsx(LIMIT).unwrap();
+            let views = render(&book, 0);
+            if visible {
+                assert_eq!(views.len(), 1);
+                assert!(views[0].svg.is_err(), "{attributes} {body}");
+            } else {
+                assert!(views.iter().all(|v| v.svg.is_ok()));
+            }
+            assert_eq!(book.to_json(), before);
+            assert_eq!(book.export_xlsx(LIMIT).unwrap(), bytes);
+        }
+    }
+    let stops = r#"<a:ds d="100000" sp="100000"/>"#.repeat(1025);
+    let book = connector(
+        "line",
+        [192, 0],
+        &format!(
+            r#"<a:ln w="19050"><a:solidFill><a:srgbClr val="2455DD"/></a:solidFill><a:custDash>{stops}</a:custDash></a:ln>"#
+        ),
+        "",
+        "",
+    );
+    assert!(
+        render(&book, 0)[0]
+            .svg
+            .as_ref()
+            .unwrap_err()
+            .contains("limit")
+    );
+}
+
+#[test]
+fn outline_gallery_renders_every_style_and_preserves_original_excel() {
+    let bytes = include_bytes!("fixtures/drawings/outlines.xlsx");
+    let book = Spreadsheet::import_xlsx(bytes, LIMIT).unwrap();
+    let before = book.to_json();
+    let views = render(&book, 0);
+    assert_eq!(views.len(), 12);
+    for view in &views {
+        assert!(view.svg.is_ok(), "{}: {:?}", view.label, view.svg);
+        assert!(view.bounds[2] >= 1. && view.bounds[3] >= 1.);
+    }
     assert_eq!(book.to_json(), before);
     assert_eq!(book.export_xlsx(LIMIT).unwrap(), bytes);
 }

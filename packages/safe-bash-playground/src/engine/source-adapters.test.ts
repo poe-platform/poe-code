@@ -142,6 +142,10 @@ describe("pinned browser source adapters", () => {
       'let currentState = new RootShellState(other, variables, exported, extensions);',
       'let currentState = new RootShellState(cwd, exported, variables, extensions);',
       'let currentState = new RootShellState(cwd, variables, exported);',
+      'let currentState = new RootShellState(cwd, variables, exported, extensions, "1");',
+      'let currentState = new RootShellState(cwd, variables, exported, extensions, 0);',
+      'let currentState = new RootShellState(cwd, variables, exported, extensions, rootId);',
+      'let currentState = new RootShellState(cwd, variables, exported, extensions, "0", other);',
       'let currentState = RootShellState(cwd, variables, exported, extensions);',
       'let currentState = new RootShellState(cwd, variables, exported, extensions); const state = { cwd };',
       'const nested = () => { let currentState = new RootShellState(cwd, variables, exported, extensions); };',
@@ -229,7 +233,7 @@ describe("pinned browser source adapters", () => {
     expect(roots).toEqual([]);
   });
 
-  it.each([false, true])("observes the reused root with current callbacks after all cleanup: fail=%s", async (fail) => {
+  it.each([[false, false], [true, false], [false, true], [true, true]])("observes the reused root with current callbacks after all cleanup: fail=%s, rootId=%s", async (fail, rootId) => {
     const code = instrumentRootState(`
       const Date = { now: () => 1234 };
       class RootShellState {
@@ -252,7 +256,7 @@ describe("pinned browser source adapters", () => {
               runtime = warm.runtime;
             } else {
               const cwd = "/", variables = {}, exported = new Set();
-              currentState = new RootShellState(cwd, variables, exported, {});
+              currentState = new RootShellState(cwd, variables, exported, {} ${rootId ? ', "0"' : ''});
               currentState.processSubstitutionIds = this.#processSubstitutionIds;
               state = currentState;
               runtime = {};

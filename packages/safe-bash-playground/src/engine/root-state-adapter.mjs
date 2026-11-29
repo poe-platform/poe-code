@@ -106,7 +106,9 @@ export function instrumentRootState(source) {
         && initializer.properties.some(property => ts.isShorthandPropertyAssignment(property) && property.name.text === "cwd");
       const isConstructedRoot = (initializer) => initializer && ts.isNewExpression(initializer)
         && ts.isIdentifier(initializer.expression) && initializer.expression.text === "RootShellState"
-        && initializer.arguments?.length === 4
+        && (initializer.arguments?.length === 4
+          || initializer.arguments?.length === 5 && ts.isStringLiteral(initializer.arguments[4])
+            && initializer.arguments[4].text === "0")
         && ["cwd", "variables", "exported"].every((name, index) =>
           ts.isIdentifier(initializer.arguments[index]) && initializer.arguments[index].text === name);
       const assignedValue = (statement, name) => {

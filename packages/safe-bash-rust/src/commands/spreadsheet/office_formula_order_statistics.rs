@@ -167,7 +167,14 @@ fn statistic(name: &str, sorted: &[f64], p: [f64; 2], work: &mut usize) -> Optio
             if n == 0 || !(0. ..1.).contains(&p[0]) {
                 return Some(Value::Error("#NUM!"));
             }
-            let trim = (n as f64 * p[0] / 2.).floor() as usize;
+            // Compare in percentage space: 100 * 0.58 / 2 rounds below 29.
+            // Keep percentages just below a boundary below it as well.
+            let nearest = (n as f64 * p[0] / 2.).round() as usize;
+            let trim = if p[0] < 2. * nearest as f64 / n as f64 {
+                nearest - 1
+            } else {
+                nearest
+            };
             let values = &sorted[trim..n - trim];
             // First sum without scaling to retain subnormals. Only retry with
             // pre-divided terms when the intermediate sum overflows. Neumaier

@@ -78,7 +78,11 @@ function orderStatistic(name: string, args: readonly (Value | undefined)[], host
   }
   if (name === 'TRIMMEAN') {
     if (!n || x < 0 || x >= 1) return error('#NUM!');
-    const trim = Math.floor(n * x / 2); return numericResult(statisticalMean(xs.slice(trim, n - trim), host));
+    // Compare in percentage space: 100 * 0.58 / 2 rounds below 29.
+    // The comparison also keeps percentages just below a boundary below it.
+    const nearest = Math.round(n * x / 2);
+    const trim = x < 2 * nearest / n ? nearest - 1 : nearest;
+    return numericResult(statisticalMean(xs.slice(trim, n - trim), host));
   }
   if (!n) return error('#NUM!'); if (x < xs[0]! || x > xs[n - 1]!) return error('#N/A');
   if (n === 1) return numericResult(1);

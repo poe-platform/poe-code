@@ -1119,28 +1119,9 @@ fn string_content(nodes: &[xml::Node]) -> (String, bool) {
         .iter()
         .map(|el| super::xlsx_string::decode(&text(el)))
         .collect();
-    // Native rich strings pass through the paragraph engine. Plain single
-    // portions without LF retain CR, as do cached string values outside this path.
-    if value.contains('\r') && (value.contains('\n') || rich) {
-        let mut normalized = String::with_capacity(value.len());
-        let mut chars = value.chars().peekable();
-        while let Some(c) = chars.next() {
-            if matches!(c, '\r' | '\n') {
-                if chars
-                    .peek()
-                    .is_some_and(|next| *next != c && matches!(next, '\r' | '\n'))
-                {
-                    chars.next();
-                }
-                normalized.push('\n');
-            } else {
-                normalized.push(c);
-            }
-        }
-        (normalized, rich)
-    } else {
-        (value, rich)
-    }
+    // XML parsing already normalizes literal line endings. Preserve decoded
+    // character references and Excel escapes exactly in the editable workbook.
+    (value, rich)
 }
 
 fn xml_mapping_part(

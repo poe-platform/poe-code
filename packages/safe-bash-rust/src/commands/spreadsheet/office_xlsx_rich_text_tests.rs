@@ -23,6 +23,30 @@ fn workbook(content: &str, shared: bool) -> Vec<u8> {
 }
 
 #[test]
+fn editable_xlsx_preserves_cr_lf_in_plain_and_rich_text() {
+    for shared in [false, true] {
+        for (content, expected) in [
+            ("<t>a&#13;&#10;b</t>", "a\r\nb"),
+            ("<t>a&#10;&#13;b</t>", "a\n\rb"),
+            ("<t>a&#13;b&#10;c</t>", "a\rb\nc"),
+            ("<t>a_x000D__x000A_b</t>", "a\r\nb"),
+            ("<r><t>a&#13;</t></r><r><rPr><b/></rPr><t>&#10;b</t></r>", "a\r\nb"),
+            ("<r><t>a&#13;b</t></r><r><t>c</t></r>", "a\rbc"),
+        ] {
+            let book=Spreadsheet::import_xlsx(&workbook(content,shared),LIMIT).unwrap();
+            let json=Spreadsheet::from_json(&book.to_json(),LIMIT).unwrap();
+            let excel=Spreadsheet::import_xlsx(&book.export_xlsx(LIMIT).unwrap(),LIMIT).unwrap();
+            for book in [&book,&json,&excel] {
+                assert_eq!(book.input(0,1,3),expected,"shared={shared}: {content}");
+                if let Some(runs)=&book.sheets[0].cells[&(1,3)].rich_text {
+                    assert_eq!(runs.iter().map(|r|r.text.as_str()).collect::<String>(),expected);
+                }
+            }
+        }
+    }
+}
+
+#[test]
 fn xlsx_rich_text_round_trip_preserves_inline_and_shared_runs() {
     let content = r#"<r><t xml:space="preserve">Keep </t></r><r><rPr><b/></rPr><t>critical</t></r><r><t xml:space="preserve"> parts</t></r>"#;
     for shared in [false, true] {

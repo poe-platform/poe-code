@@ -60,42 +60,6 @@ export function* rasterSvgElement(element:SvgRenderElement,viewport:{readonly wi
     }
   };
 
-  // MVG coverage is the nearest boundary distance, composited once per pixel.
-  const drawMagickStroke = function* (count: number, getPoint: (index: number) => Generator<SvgRenderEvent, SvgPoint, SvgRenderReply>, closed: boolean): Generator<SvgRenderEvent, void, SvgRenderReply> {
-    if (count < 2 || stroke.a <= 0 || strokeW <= 0) return;
-    const mid = strokeW / 2, margin = mid + 0.75;
-    let left = width, right = 0, top = height, bottom = 0;
-    for (let i = 0; i < count; i++) {
-      const [x, y] = yield* getPoint(i);
-      left = Math.min(left, x); right = Math.max(right, x);
-      top = Math.min(top, y); bottom = Math.max(bottom, y);
-    }
-    const alpha = stroke.a * (Number.isFinite(opAttr) ? opAttr : 1) * parseSvgCoord(attrs["stroke-opacity"], 1, 1);
-    for (let y = Math.max(0, Math.floor(top - margin)); y <= Math.min(height - 1, Math.ceil(bottom + margin)); y++) {
-      const segments: [number, number, number, number][] = [];
-      let a = yield* getPoint(0);
-      for (let i = 1; i < count + (closed ? 1 : 0); i++) {
-        if (++rasterWork % 1024 === 0) yield undefined;
-        const b = yield* getPoint(i % count);
-        if (!b[2] && y > Math.min(a[1], b[1]) - mid - 0.5 && y <= Math.max(a[1], b[1]) + mid + 0.5) segments.push([a[0], a[1], b[0] - a[0], b[1] - a[1]]);
-        a = b;
-      }
-      for (let x = Math.max(0, Math.floor(left - margin)); x <= Math.min(width - 1, Math.ceil(right + margin)); x++) {
-        if (x <= left - mid - 0.5 || x > right + mid + 0.5 || y <= top - mid - 0.5 || y > bottom + mid + 0.5) continue;
-        let distance = Infinity;
-        for (const [ax, ay, dx, dy] of segments) {
-          if (++rasterWork % 1024 === 0) yield undefined;
-          const length = dx * dx + dy * dy;
-          const t = length === 0 ? 0 : Math.max(0, Math.min(1, ((x - ax) * dx + (y - ay) * dy) / length));
-          distance = Math.min(distance, Math.hypot(x - ax - t * dx, y - ay - t * dy));
-        }
-        let coverage = distance <= Math.abs(mid - 0.25) ? 1 : Math.max(0, mid + 0.75 - distance) ** 2;
-        if (attrs["shape-rendering"] === "crispEdges") coverage = coverage >= 1 / 3 ? 1 : 0;
-        yield* blendPixel(x, y, stroke.r, stroke.g, stroke.b, Math.round(alpha * coverage));
-      }
-    }
-  };
-
     const effScaleX = Math.hypot(activeCtm[0], activeCtm[1]);
     const effScaleY = Math.hypot(activeCtm[2], activeCtm[3]);
 
@@ -108,6 +72,51 @@ export function* rasterSvgElement(element:SvgRenderElement,viewport:{readonly wi
     const strokeAttr = attrs["stroke"];
     const stroke = strokeAttr && strokeAttr !== "none" ? parseColor(strokeAttr) : { r: 0, g: 0, b: 0, a: 0 };
     const strokeW = parseSvgCoord(attrs["stroke-width"], 1, vbW) * ((effScaleX + effScaleY) / 2);
+
+    // MVG strokes cover the union of their segments. Blend once per pixel so
+    // curve tessellation and shared vertices cannot darken translucent strokes.
+    const drawMagickStroke = function* (count: number, getPoint: (index: number) => Generator<SvgRenderEvent, SvgPoint, SvgRenderReply>, closed: boolean): Generator<SvgRenderEvent, void, SvgRenderReply> {
+      if (count < 2 || stroke.a <= 0 || strokeW <= 0) return;
+      const mid = strokeW / 2;
+      let left = Infinity, top = Infinity, right = -Infinity, bottom = -Infinity;
+      for (let i = 0; i < count; i++) {
+        if (++rasterWork % 1024 === 0) yield undefined;
+        const p = yield* getPoint(i);
+        left = Math.min(left, p[0]); right = Math.max(right, p[0]);
+        top = Math.min(top, p[1]); bottom = Math.max(bottom, p[1]);
+      }
+      const x0 = Math.max(0, Math.floor(left - mid - 0.5) + 1), x1 = Math.min(width - 1, Math.floor(right + mid + 0.5));
+      const y0 = Math.max(0, Math.floor(top - mid - 0.5) + 1), y1 = Math.min(height - 1, Math.floor(bottom + mid + 0.5));
+      if (x1 < x0 || y1 < y0) return;
+      const distances = new Float64Array(x1 - x0 + 1);
+      const alpha = stroke.a * (Number.isFinite(opAttr) ? opAttr : 1) * parseSvgCoord(attrs["stroke-opacity"], 1, 1);
+      for (let y = y0; y <= y1; y++) {
+        distances.fill(Infinity);
+        let a = yield* getPoint(0);
+        for (let i = 1; i < count + (closed ? 1 : 0); i++) {
+          if (++rasterWork % 1024 === 0) yield undefined;
+          const b = yield* getPoint(i % count);
+          if (!b[2] && y > Math.min(a[1], b[1]) - mid - 0.5 && y <= Math.max(a[1], b[1]) + mid + 0.5) {
+            const dx = b[0] - a[0], dy = b[1] - a[1], squared = dx * dx + dy * dy;
+            const start = Math.max(x0, Math.ceil(Math.min(a[0], b[0]) - mid - 0.75));
+            const end = Math.min(x1, Math.floor(Math.max(a[0], b[0]) + mid + 0.75));
+            for (let x = start; x <= end; x++) {
+              if (++rasterWork % 16384 === 0) yield undefined;
+              const t = squared === 0 ? 0 : Math.max(0, Math.min(1, ((x - a[0]) * dx + (y - a[1]) * dy) / squared));
+              distances[x - x0] = Math.min(distances[x - x0]!, Math.hypot(x - a[0] - t * dx, y - a[1] - t * dy));
+            }
+          }
+          a = b;
+        }
+        for (let x = x0; x <= x1; x++) {
+          if (++rasterWork % 16384 === 0) yield undefined;
+          const distance = distances[x - x0]!;
+          let coverage = distance <= Math.abs(mid - 0.25) ? 1 : Math.max(0, mid + 0.75 - distance) ** 2;
+          if (attrs["shape-rendering"] === "crispEdges") coverage = coverage >= 1 / 3 ? 1 : 0;
+          yield* blendPixel(x, y, stroke.r, stroke.g, stroke.b, Math.round(alpha * coverage));
+        }
+      }
+    };
 
     if (tag === "text" && (effAlpha > 0 || stroke.a > 0) && textLength > 0) {
       const [a,b,c,d] = activeCtm;

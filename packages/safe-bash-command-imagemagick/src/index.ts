@@ -8092,7 +8092,7 @@ function* magickDrawSteps(img: Pick<RgbaImage, "width" | "height">, drawCmd: str
                     x: cx * affine[0] + affine[4], y: cy * affine[3] + affine[5],
                     radius: r * affine[0], angularStep: 1 / (8 * r), antialias: state.antialias !== false };
             } else {
-                svgElements.push(`<circle cx="${cx}" cy="${cy}" r="${r}" fill="${paintFill}" stroke="${paintStroke}" stroke-width="${strokeWidth}"/>`);
+                svgElements.push(`<circle data-magick-fill="1" cx="${cx}" cy="${cy}" r="${r}" fill="${paintFill}" stroke="${paintStroke}" stroke-width="${strokeWidth}"/>`);
             }
         }
         else if (cmd === "ellipse" || cmd === "arc") {
@@ -8203,7 +8203,7 @@ function* magickDrawSteps(img: Pick<RgbaImage, "width" | "height">, drawCmd: str
                     if (tile) tileFill = `<polygon fill-rule="${fillRule}" data-magick-fill="1" points="${points}" fill="${paintFill}" stroke="none"/>`;
                     svgElements.push(`<polygon fill-rule="${fillRule}" data-magick-fill="1" points="${points}" fill="${tile ? "none" : paintFill}" stroke="${joinedStroke ? "none" : paintStroke}" stroke-width="${strokeWidth}"/>`);
                 }
-                else if (!joinedStroke) svgElements.push(`<polyline points="${points}" fill="none" stroke="${strokeColor.a === 0 ? paintFill : paintStroke}" stroke-width="${Math.max(1, strokeWidth)}"/>`);
+                else if (!joinedStroke) svgElements.push(`<polyline data-magick-fill="1" points="${points}" fill="none" stroke="${strokeColor.a === 0 ? paintFill : paintStroke}" stroke-width="${Math.max(1, strokeWidth)}"/>`);
                 if (joinedStroke) {
                     const outline = yield* strokeOutline(pts, strokeWidth, strokeLinejoin, strokeMiterlimit, cmd === "polygon");
                     if (outline) svgElements.push(`<path data-magick-fill="2" d="${outline}" fill="${paintStroke}" stroke="none"/>`);

@@ -1,5 +1,6 @@
 //! Owned Office package parts and deterministic ZIP serialization.
 pub mod xml;
+pub mod geometry;
 use mcp_protocol_rust::cooperate::{block_on, yield_now};
 #[derive(Clone, Debug)]
 pub struct Part {

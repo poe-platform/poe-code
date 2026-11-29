@@ -121,6 +121,7 @@ fn fill(
     theme: &[Node],
     fallback: &str,
     id: &str,
+    [width, height]: [f64; 2],
     defs: &mut String,
     work: &mut usize,
 ) -> Result<(String, f64), String> {
@@ -139,11 +140,11 @@ fn fill(
         let [x, y] = [dx * extent / 2., dy * extent / 2.];
         write!(
             defs,
-            r#"<linearGradient id="{id}" x1="{:.6}" y1="{:.6}" x2="{:.6}" y2="{:.6}">"#,
-            0.5 - x,
-            0.5 - y,
-            0.5 + x,
-            0.5 + y
+            r#"<linearGradient id="{id}" gradientUnits="userSpaceOnUse" x1="{:.6}" y1="{:.6}" x2="{:.6}" y2="{:.6}">"#,
+            (0.5 - x) * width,
+            (0.5 - y) * height,
+            (0.5 + x) * width,
+            (0.5 + y) * height
         )
         .unwrap();
         let stops = child(gradient, MAIN, "gsLst").ok_or("Missing gradient stops")?;
@@ -167,31 +168,25 @@ fn fill(
     Ok((fallback.into(), 1.))
 }
 
+#[allow(clippy::too_many_arguments)]
 pub(super) fn render(
     book: &Spreadsheet,
     sheet: usize,
     node: &Element,
     [width, height]: [f64; 2],
+    geometry: &office_package_rust::geometry::Geometry,
+    theme: &[Node],
     ordinal: usize,
     work: &mut usize,
 ) -> Result<String, String> {
     let shape = child(node, DRAWING, "spPr").ok_or("Missing drawing shape properties")?;
-    if child(shape, MAIN, "prstGeom").and_then(|e| attr(e, "prst")) != Some("rect") {
-        return Err("Drawing shape geometry cannot be displayed yet".into());
-    }
-    let theme = book
-        .options
-        .theme
-        .as_ref()
-        .map(|source| super::super::super::drawings::parse(source, work))
-        .transpose()?
-        .unwrap_or_default();
     let mut defs = String::new();
     let (paint, alpha) = fill(
         shape,
-        &theme,
+        theme,
         "none",
         &format!("shape-fill-{ordinal}"),
+        [width, height],
         &mut defs,
         work,
     )?;
@@ -200,9 +195,10 @@ pub(super) fn render(
         .map(|line| {
             fill(
                 line,
-                &theme,
+                theme,
                 "none",
                 &format!("shape-line-{ordinal}"),
+                [width, height],
                 &mut defs,
                 work,
             )
@@ -239,12 +235,90 @@ pub(super) fn render(
         .map(|value| format!("{:.3}", value * stroke_width))
         .collect::<Vec<_>>()
         .join(" ");
-    let body = text::render(book, sheet, node, &theme, [width, height], ordinal, work)?;
+    let mut paths = String::new();
+    for (index, part) in geometry.paths.iter().enumerate() {
+        use document_ast_rust::vector::PathSegment;
+        use office_package_rust::geometry::Fill;
+        let mut data = String::new();
+        for segment in &part.path.segments {
+            pay(work, 256)?;
+            match segment {
+                PathSegment::MoveTo([x, y]) => {
+                    write!(data, "M{:.6} {:.6}", x * 4. / 3., y * 4. / 3.).unwrap()
+                }
+                PathSegment::LineTo([x, y]) => {
+                    write!(data, "L{:.6} {:.6}", x * 4. / 3., y * 4. / 3.).unwrap()
+                }
+                PathSegment::CurveTo([a, b, c, d, x, y]) => write!(
+                    data,
+                    "C{:.6} {:.6} {:.6} {:.6} {:.6} {:.6}",
+                    a * 4. / 3.,
+                    b * 4. / 3.,
+                    c * 4. / 3.,
+                    d * 4. / 3.,
+                    x * 4. / 3.,
+                    y * 4. / 3.
+                )
+                .unwrap(),
+                PathSegment::Close => data.push('Z'),
+            }
+        }
+        let fill = if part.fill == Fill::None {
+            "none"
+        } else {
+            &paint
+        };
+        let stroke = if part.stroke { &stroke } else { "none" };
+        let shade = match part.fill {
+            Fill::Darken => Some((0.6, 0.)),
+            Fill::DarkenLess => Some((0.8, 0.)),
+            Fill::Lighten => Some((0.6, 0.4)),
+            Fill::LightenLess => Some((0.8, 0.2)),
+            _ => None,
+        };
+        let outline = format!(
+            r#"stroke="{stroke}" stroke-opacity="{stroke_alpha:.6}" stroke-width="{stroke_width:.3}" stroke-dasharray="{dash}""#
+        );
+        if let Some((slope, intercept)) = shade.filter(|_| fill != "none") {
+            pay(work, 1024 + data.len().saturating_mul(2))?;
+            let id = format!("shape-shade-{ordinal}-{index}");
+            write!(
+                defs,
+                r#"<filter id="{id}" color-interpolation-filters="linearRGB"><feComponentTransfer>"#
+            )
+            .unwrap();
+            for channel in ["R", "G", "B"] {
+                write!(
+                    defs,
+                    r#"<feFunc{channel} type="linear" slope="{slope}" intercept="{intercept}"/>"#
+                )
+                .unwrap();
+            }
+            defs.push_str("</feComponentTransfer></filter>");
+            write!(paths,r#"<path d="{data}" fill="{fill}" fill-rule="evenodd" fill-opacity="{alpha:.6}" stroke="none" filter="url(#{id})"/>"#).unwrap();
+            if stroke != "none" {
+                write!(paths, r#"<path d="{data}" fill="none" {outline}/>"#).unwrap();
+            }
+        } else {
+            pay(work, 512 + data.len())?;
+            write!(paths,r#"<path d="{data}" fill="{fill}" fill-rule="evenodd" fill-opacity="{alpha:.6}" {outline}/>"#).unwrap();
+        }
+    }
+    let body = text::render(
+        book,
+        sheet,
+        node,
+        theme,
+        geometry.text_bounds.map(|n| n * 4. / 3.),
+        ordinal,
+        work,
+    )?;
     pay(
         work,
-        defs.len().saturating_add(body.len()).saturating_add(1024),
+        defs.len()
+            .saturating_add(paths.len())
+            .saturating_add(body.len())
+            .saturating_add(1024),
     )?;
-    Ok(format!(
-        r#"<defs>{defs}</defs><rect width="{width:.3}" height="{height:.3}" fill="{paint}" fill-opacity="{alpha:.6}" stroke="{stroke}" stroke-opacity="{stroke_alpha:.6}" stroke-width="{stroke_width:.3}" stroke-dasharray="{dash}"/>{body}"#
-    ))
+    Ok(format!(r#"<defs>{defs}</defs>{paths}{body}"#))
 }

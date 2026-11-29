@@ -79,29 +79,23 @@ fn linked_textboxes_read_live_cells_and_follow_structural_edits() {
         Spreadsheet::import_xlsx(include_bytes!("fixtures/drawings/textbox32.xlsx"), LIMIT)
             .unwrap();
     book.edit(&[(1, 0, 0, "Updated forecast")], LIMIT).unwrap();
-    assert!(
-        render(&book, 0)[0]
-            .svg
-            .as_ref()
-            .unwrap()
-            .contains("Updated forecast")
-    );
+    assert!(render(&book, 0)[0]
+        .svg
+        .as_ref()
+        .unwrap()
+        .contains("Updated forecast"));
     book.rename_sheet(1, "New forecast", LIMIT).unwrap();
-    assert!(
-        render(&book, 0)[0]
-            .svg
-            .as_ref()
-            .unwrap()
-            .contains("Updated forecast")
-    );
+    assert!(render(&book, 0)[0]
+        .svg
+        .as_ref()
+        .unwrap()
+        .contains("Updated forecast"));
     let reopened = Spreadsheet::from_json(&book.to_json(), LIMIT).unwrap();
-    assert!(
-        render(&reopened, 0)[0]
-            .svg
-            .as_ref()
-            .unwrap()
-            .contains("Updated forecast")
-    );
+    assert!(render(&reopened, 0)[0]
+        .svg
+        .as_ref()
+        .unwrap()
+        .contains("Updated forecast"));
 }
 
 fn fixture(number: usize) -> Spreadsheet {
@@ -201,13 +195,11 @@ fn live_linked_text_is_escaped_formatted_and_never_mutates_authored_xml() {
     assert!(svg.contains("&lt;script&gt;"));
     assert_eq!(book.to_json(), before);
     book.edit_axis(1, false, 0, 1, LIMIT).unwrap();
-    assert!(
-        render(&book, 0)[0]
-            .svg
-            .as_ref()
-            .unwrap()
-            .contains("&lt;script&gt;")
-    );
+    assert!(render(&book, 0)[0]
+        .svg
+        .as_ref()
+        .unwrap()
+        .contains("&lt;script&gt;"));
     book.delete_sheet(1, LIMIT).unwrap();
     assert!(render(&book, 0)[0].svg.as_ref().unwrap().contains("#REF!"));
 }
@@ -238,13 +230,11 @@ fn colors_unicode_and_malformed_shapes_have_bounded_safe_output() {
     );
     assert!(!svg.contains("<unsafe>"));
     let book = altered("prst=\"rect\"", "prst=\"unknown\"");
-    assert!(
-        render(&book, 0)[0]
-            .svg
-            .as_ref()
-            .unwrap_err()
-            .contains("geometry")
-    );
+    assert!(render(&book, 0)[0]
+        .svg
+        .as_ref()
+        .unwrap_err()
+        .contains("geometry"));
     let book = altered("<a:r>", "<a:r><a:rPr sz=\"NaN\"/>");
     assert!(render(&book, 0)[0].svg.is_err());
     let book = fixture(1);
@@ -256,14 +246,12 @@ fn colors_unicode_and_malformed_shapes_have_bounded_safe_output() {
         &mut { LIMIT },
     )
     .unwrap();
-    assert!(
-        book.sheets[0]
-            .drawing
-            .as_ref()
-            .unwrap()
-            .render(&book, 0, &coordinates, [0., 0., 1000., 1000.], &mut 0)
-            .is_err()
-    );
+    assert!(book.sheets[0]
+        .drawing
+        .as_ref()
+        .unwrap()
+        .render(&book, 0, &coordinates, [0., 0., 1000., 1000.], &mut 0)
+        .is_err());
 }
 
 #[test]
@@ -290,4 +278,183 @@ fn transparent_default_text_tracks_system_theme_and_authored_fills_override_prev
     assert!(opaque.contains("style=\"fill:#000000\""));
     let red = render(&fixture(23), 0)[0].svg.clone().unwrap();
     assert!(red.contains("style=\"fill:#FF0000\""));
+}
+
+#[test]
+fn imported_ellipse_renders_its_geometry_instead_of_a_placeholder() {
+    use safe_bash_rust::commands::codecs::{parse_zip_archive, serialize_zip_archive};
+    let mut parts = parse_zip_archive(include_bytes!("fixtures/drawings/textbox01.xlsx")).unwrap();
+    let part = parts
+        .iter_mut()
+        .find(|p| p.name == "xl/drawings/drawing1.xml")
+        .unwrap();
+    part.content = String::from_utf8(part.content.clone())
+        .unwrap()
+        .replace("prst=\"rect\"", "prst=\"ellipse\"")
+        .into_bytes();
+    let book = Spreadsheet::import_xlsx(&serialize_zip_archive(&parts), LIMIT).unwrap();
+    let before = book.to_json();
+    let views = render(&book, 0);
+    let svg = views[0].svg.as_ref().expect("Ellipse must render");
+    assert!(svg.contains("<path"), "{svg}");
+    assert!(svg.contains("This is some text"), "{svg}");
+    assert_eq!(book.to_json(), before);
+}
+
+#[test]
+fn every_poi_preset_displays_and_preserves_authored_excel() {
+    use office_package_rust::xml::{parse, Node};
+    use safe_bash_rust::commands::codecs::{parse_zip_archive, serialize_zip_archive};
+    let presets = parse(
+        include_str!("../../office-package-rust/src/presetShapeDefinitions.xml"),
+        None,
+        None,
+    )
+    .unwrap();
+    let root = presets
+        .nodes
+        .iter()
+        .find_map(|node| {
+            if let Node::Element(node) = node {
+                Some(node)
+            } else {
+                None
+            }
+        })
+        .unwrap();
+    let original = include_bytes!("fixtures/drawings/textbox01.xlsx");
+    let mut count = 0;
+    for node in &root.children {
+        let Node::Element(preset) = node else {
+            continue;
+        };
+        let mut parts = parse_zip_archive(original).unwrap();
+        let part = parts
+            .iter_mut()
+            .find(|p| p.name == "xl/drawings/drawing1.xml")
+            .unwrap();
+        part.content = String::from_utf8(part.content.clone())
+            .unwrap()
+            .replace("prst=\"rect\"", &format!("prst=\"{}\"", preset.tag))
+            .into_bytes();
+        let bytes = serialize_zip_archive(&parts);
+        let book = Spreadsheet::import_xlsx(&bytes, LIMIT).unwrap();
+        let before = book.to_json();
+        let views = render(&book, 0);
+        assert_eq!(views.len(), 1, "{}", preset.tag);
+        assert!(views[0].svg.is_ok(), "{}: {:?}", preset.tag, views[0].svg);
+        assert_eq!(book.to_json(), before);
+        assert_eq!(book.export_xlsx(LIMIT).unwrap(), bytes);
+        count += 1;
+    }
+    assert_eq!(count, 187);
+}
+
+#[test]
+fn custom_geometry_renders_separate_paint_and_its_text_region() {
+    use safe_bash_rust::commands::codecs::{parse_zip_archive, serialize_zip_archive};
+    let mut parts = parse_zip_archive(include_bytes!("fixtures/drawings/textbox01.xlsx")).unwrap();
+    let part = parts
+        .iter_mut()
+        .find(|p| p.name == "xl/drawings/drawing1.xml")
+        .unwrap();
+    let custom = r#"<a:custGeom><a:rect l="457200" t="95250" r="1828800" b="1143000"/><a:pathLst>
+        <a:path w="192" h="120" fill="lightenLess" stroke="0"><a:moveTo><a:pt x="0" y="0"/></a:moveTo><a:lnTo><a:pt x="192" y="0"/></a:lnTo><a:lnTo><a:pt x="0" y="120"/></a:lnTo><a:close/></a:path>
+        <a:path w="192" h="120" fill="none"><a:moveTo><a:pt x="192" y="120"/></a:moveTo><a:cubicBezTo><a:pt x="0" y="0"/><a:pt x="0" y="120"/><a:pt x="192" y="0"/></a:cubicBezTo></a:path></a:pathLst></a:custGeom>"#;
+    part.content = String::from_utf8(part.content.clone())
+        .unwrap()
+        .replace(r#"<a:prstGeom prst="rect"><a:avLst/></a:prstGeom>"#, custom)
+        .into_bytes();
+    let book = Spreadsheet::import_xlsx(&serialize_zip_archive(&parts), LIMIT).unwrap();
+    let svg = render(&book, 0)[0].svg.clone().unwrap();
+    assert!(svg.contains("feComponentTransfer"), "{svg}");
+    assert!(
+        svg.contains("C0.000000 0.000000 0.000000 120.000000 192.000000 0.000000"),
+        "{svg}"
+    );
+    assert!(svg.contains("translate(57.600 14.800)"), "{svg}");
+    assert!(svg.contains(r#"fill="none" fill-rule="evenodd""#), "{svg}");
+}
+
+#[test]
+fn geometry_outside_the_anchor_is_visible_and_follows_flips_and_rotation() {
+    use safe_bash_rust::commands::codecs::{parse_zip_archive, serialize_zip_archive};
+    let custom = r#"<a:custGeom><a:pathLst><a:path w="192" h="120"><a:moveTo><a:pt x="-96" y="0"/></a:moveTo><a:lnTo><a:pt x="192" y="0"/></a:lnTo><a:lnTo><a:pt x="192" y="120"/></a:lnTo><a:close/></a:path></a:pathLst></a:custGeom>"#;
+    for (transform, expected) in [
+        ("", [160., 160., 288., 120.]),
+        (" flipH=\"1\"", [256., 160., 288., 120.]),
+        (" rot=\"5400000\"", [292., 28., 120., 288.]),
+    ] {
+        let mut parts =
+            parse_zip_archive(include_bytes!("fixtures/drawings/textbox01.xlsx")).unwrap();
+        let part = parts
+            .iter_mut()
+            .find(|p| p.name == "xl/drawings/drawing1.xml")
+            .unwrap();
+        part.content = String::from_utf8(part.content.clone())
+            .unwrap()
+            .replace(r#"<a:prstGeom prst="rect"><a:avLst/></a:prstGeom>"#, custom)
+            .replace("<a:xfrm>", &format!("<a:xfrm{transform}>"))
+            .into_bytes();
+        let book = Spreadsheet::import_xlsx(&serialize_zip_archive(&parts), LIMIT).unwrap();
+        let views = render(&book, 0);
+        for (actual, expected) in views[0].bounds.into_iter().zip(expected) {
+            assert!(
+                (actual - expected).abs() < 1e-8,
+                "{transform}: {:?}",
+                views[0].bounds
+            );
+        }
+        let coordinates = DrawingCoordinates::new(
+            &book.sheets[0].columns,
+            &book.sheets[0].rows,
+            [48., 15.],
+            &BTreeSet::new(),
+            &mut { LIMIT },
+        )
+        .unwrap();
+        let views = book.sheets[0]
+            .drawing
+            .as_ref()
+            .unwrap()
+            .render(
+                &book,
+                0,
+                &coordinates,
+                [expected[0] + 1., expected[1] + 1., 1., 1.],
+                &mut { LIMIT },
+            )
+            .unwrap();
+        assert_eq!(views.len(), 1);
+        assert!(views[0].svg.is_ok());
+    }
+}
+
+#[test]
+fn gallery_renders_all_presets_in_one_bounded_batch() {
+    let bytes = include_bytes!("fixtures/drawings/preset-geometry.xlsx");
+    let book = Spreadsheet::import_xlsx(bytes, LIMIT).unwrap();
+    let before = book.to_json();
+    let coordinates = DrawingCoordinates::new(
+        &book.sheets[0].columns,
+        &book.sheets[0].rows,
+        [48., 15.],
+        &BTreeSet::new(),
+        &mut { LIMIT },
+    )
+    .unwrap();
+    let views = book.sheets[0]
+        .drawing
+        .as_ref()
+        .unwrap()
+        .render(&book, 0, &coordinates, [0., 0., 2000., 10000.], &mut {
+            LIMIT
+        })
+        .unwrap();
+    assert_eq!(views.len(), 187);
+    for view in views {
+        assert!(view.svg.is_ok(), "{}: {:?}", view.label, view.svg);
+    }
+    assert_eq!(book.to_json(), before);
+    assert_eq!(book.export_xlsx(LIMIT).unwrap(), bytes);
 }

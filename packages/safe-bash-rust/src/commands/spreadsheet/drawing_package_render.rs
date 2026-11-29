@@ -112,21 +112,37 @@ fn percent(node: Option<&Element>, key: &str) -> Result<f64, String> {
 fn flag(node: Option<&Element>, key: &str) -> bool {
     matches!(node.and_then(|n| attr(n, key)), Some("1" | "true"))
 }
-fn transform(node: &Element, bounds: &mut [f64; 4]) -> Result<(String, String), String> {
+fn transform(
+    node: &Element,
+    bounds: &mut [f64; 4],
+    content: Option<[f64; 4]>,
+) -> Result<(String, String), String> {
     let xfrm = child(node, DRAWING, "spPr").and_then(|n| child(n, MAIN, "xfrm"));
     let rotation = xfrm.map_or(Ok(0.), |n| number(n, "rot", 0.))? / 60000.;
     let [x, y, w, h] = *bounds;
     let (sin, cos) = rotation.to_radians().sin_cos();
-    let width = w * cos.abs() + h * sin.abs();
-    let height = w * sin.abs() + h * cos.abs();
-    *bounds = [x + (w - width) / 2., y + (h - height) / 2., width, height];
     let horizontal = if flag(xfrm, "flipH") { -1 } else { 1 };
     let vertical = if flag(xfrm, "flipV") { -1 } else { 1 };
+    let [left, top, right, bottom] = content.unwrap_or([0., 0., w, h]);
+    let mut low = [f64::INFINITY; 2];
+    let mut high = [f64::NEG_INFINITY; 2];
+    for [px, py] in [[left, top], [right, top], [right, bottom], [left, bottom]] {
+        let dx = (px - w / 2.) * horizontal as f64;
+        let dy = (py - h / 2.) * vertical as f64;
+        let point = [dx * cos - dy * sin, dx * sin + dy * cos];
+        for axis in 0..2 {
+            low[axis] = low[axis].min(point[axis]);
+            high[axis] = high[axis].max(point[axis]);
+        }
+    }
+    let width = high[0] - low[0];
+    let height = high[1] - low[1];
+    *bounds = [x + w / 2. + low[0], y + h / 2. + low[1], width, height];
     Ok((
         format!(
             r#"<svg xmlns="http://www.w3.org/2000/svg" xmlns:xlink="http://www.w3.org/1999/xlink" width="{width:.3}" height="{height:.3}" viewBox="0 0 {width:.3} {height:.3}"><g transform="translate({:.3} {:.3}) rotate({rotation:.3}) scale({horizontal} {vertical}) translate({:.3} {:.3})">"#,
-            width / 2.,
-            height / 2.,
+            -low[0],
+            -low[1],
             -w / 2.,
             -h / 2.
         ),
@@ -162,6 +178,7 @@ impl Drawing {
             .unwrap_or_default();
         let render_budget = *work / 2 / visible.len().max(1);
         let mut output = Vec::new();
+        let mut theme = None;
         for (ordinal, mut scopes) in visible {
             let anchor = *scopes.last().ok_or("Missing drawing anchor")?;
             let position = super::super::drawings::anchor_api::read(anchor, sheet_source, work)?;
@@ -183,7 +200,26 @@ impl Drawing {
                 .unwrap_or("Spreadsheet drawing")
                 .to_owned();
             let [_, _, width, height] = bounds;
-            let framing = object.map(|e| transform(e, &mut bounds)).transpose();
+            let geometry = object
+                .filter(|node| node.tag.rsplit(':').next() == Some("sp"))
+                .map(|node| {
+                    let properties =
+                        child(node, DRAWING, "spPr").ok_or("Missing drawing shape properties")?;
+                    let source = child(properties, MAIN, "custGeom")
+                        .or_else(|| child(properties, MAIN, "prstGeom"))
+                        .ok_or("Missing drawing shape geometry")?;
+                    office_package_rust::geometry::read(source, width * 0.75, height * 0.75, work)
+                });
+            if *work == 0 {
+                return Err(LIMIT.into());
+            }
+            let extent = geometry
+                .as_ref()
+                .and_then(|g| g.as_ref().ok())
+                .map(|g| g.bounds.map(|n| n * 4. / 3.));
+            let framing = object
+                .map(|e| transform(e, &mut bounds, extent))
+                .transpose();
             let [x, y, w, h] = bounds;
             if w <= 0.
                 || h <= 0.
@@ -199,7 +235,32 @@ impl Drawing {
                 scopes.push(object);
                 let (prefix, suffix) = framing?.ok_or("Missing drawing geometry")?;
                 let body = match object.tag.rsplit(':').next() {
-                    Some("sp") => shape::render(book, sheet, object, [width, height], ordinal, work)?,
+                    Some("sp") => {
+                        if theme.is_none() {
+                            theme = Some(
+                                book.options
+                                    .theme
+                                    .as_ref()
+                                    .map(|source| super::super::drawings::parse(source, work))
+                                    .transpose()?
+                                    .unwrap_or_default(),
+                            );
+                        }
+                        shape::render(
+                            book,
+                            sheet,
+                            object,
+                            [width, height],
+                            geometry
+                                .as_ref()
+                                .ok_or("Missing drawing shape geometry")?
+                                .as_ref()
+                                .map_err(Clone::clone)?,
+                            theme.as_deref().unwrap(),
+                            ordinal,
+                            work,
+                        )?
+                    }
                     Some("pic") => self.image(
                         object,
                         &scopes,

@@ -15,3 +15,11 @@ All original textbox01–43 workbooks are retained for the Rust text-box rendere
 Style and layout assertions use the matching upstream Python inputs: fill,
 outline, font, wrapping, paragraph alignment and vertical text. Textbox27 also
 covers a genuine chart-sheet tab; it must survive JSON and edited XLSX export.
+
+`preset-geometry.xlsx` is a derived gallery: the unchanged worksheet/package
+from textbox01 contains 187 individually anchored shapes using the preset names
+from Apache POI's definitions at `52401ba0d834014c098a60873f24022ee401df3f`.
+The drawing XML has explicit pastel fills, outlines and centered labels. The
+first 16 shapes cover common geometry; the remainder cover every other preset.
+This is a generated regression fixture, not an original Excel comparison file.
+Apache POI source provenance and licensing are in `office-package-rust/README.md`.

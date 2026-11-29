@@ -76,6 +76,9 @@ copyFileSync(path.join(pkgDir, "LICENSE.GLIB"), path.join(distDir, "LICENSE.GLIB
 for (const license of ["LICENSE.IronCalc", "LICENSE.Univer", "LICENSE.XlsxWriter", "LICENSE.OpenOffice", "NOTICE.OpenOffice", "LICENSE.Boost", "LICENSE.Sun", "LICENSE.LibreOffice", "LICENSE.ClosedXML", "LICENSE.PhpSpreadsheet"]) {
   copyFileSync(path.join(pkgDir, "src/commands/spreadsheet", license), path.join(distDir, license));
 }
+for (const notice of ["LICENSE.ApachePOI", "NOTICE.ApachePOI"]) {
+  copyFileSync(path.join(pkgDir, "../office-package-rust", notice), path.join(distDir, notice));
+}
 // LGPL recipients can rebuild and replace the linked Rust library, including
 // its internal path dependencies, without access to this checkout.
 const metadata = spawnSync("cargo", ["metadata", "--format-version", "1", "--locked", "--manifest-path", manifest], {cwd: pkgDir, encoding: "utf8"});
@@ -87,7 +90,7 @@ for (const pkg of JSON.parse(metadata.stdout).packages) {
   const from = path.dirname(pkg.manifest_path);
   const to = path.join(sourceDir, path.relative(repoRoot, from));
   mkdirSync(to, {recursive: true});
-  for (const file of ["Cargo.toml", "Cargo.lock", "build.rs", "src", ...readdirSync(from).filter(name => name === "LICENSE" || name.startsWith("LICENSE."))]) {
+  for (const file of ["Cargo.toml", "Cargo.lock", "build.rs", "src", ...readdirSync(from).filter(name => name === "LICENSE" || name.startsWith("LICENSE.") || name === "NOTICE" || name.startsWith("NOTICE."))]) {
     if (existsSync(path.join(from, file))) cpSync(path.join(from, file), path.join(to, file), {recursive: true});
   }
 }

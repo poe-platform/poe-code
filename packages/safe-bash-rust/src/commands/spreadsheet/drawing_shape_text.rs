@@ -191,7 +191,7 @@ pub(super) fn render(
     sheet: usize,
     node: &Element,
     theme: &[Node],
-    [width, height]: [f64; 2],
+    region: [f64; 4],
     ordinal: usize,
     work: &mut usize,
 ) -> Result<String, String> {
@@ -208,8 +208,10 @@ pub(super) fn render(
     .map(|(key, default)| number(properties, key, default).map(|n| n / 9525.));
     let [left, top, right, bottom] = insets;
     let [left, top, right, bottom] = [left?, top?, right?, bottom?];
-    let w = (width - left - right).max(0.);
-    let h = (height - top - bottom).max(0.);
+    let w = (region[2] - region[0] - left - right).max(0.);
+    let h = (region[3] - region[1] - top - bottom).max(0.);
+    let left = region[0] + left;
+    let top = region[1] + top;
     if w == 0. || h == 0. {
         return Ok(String::new());
     }

@@ -63,6 +63,7 @@ version = "0.1.0"
 name = "office-package-rust"
 version = "0.1.0"
 dependencies = [
+ "document-ast-rust",
  "mcp-protocol-rust",
 ]
 

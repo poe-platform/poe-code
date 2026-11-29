@@ -1,7 +1,7 @@
 # office-package-rust
 
 Inspect and assemble owned Office package parts, parse their XML, and serialize
-them as a deterministic ZIP archive using Rust's standard library.
+them as a deterministic ZIP archive, and evaluate DrawingML geometry in Rust.
 
 ```rust
 use office_package_rust::{Package, Part};
@@ -17,4 +17,17 @@ between polls; synchronous `write()` drives it to completion.
 `Package.parts` remains editable until serialization. `write` rejects duplicate,
 absolute or escaping names and oversized archives. The `xml` module exposes the
 existing namespace-aware streaming parser used by the Rust shell. Shared shell
-and document consumers use the same implementations.
+and document consumers use the same implementations. `geometry::read` evaluates
+preset/custom geometry into the shared vector AST, including adjusted paths,
+Bézier curves, elliptical arcs, independent path paint and text regions. It takes
+point dimensions and a work budget; XML stays unchanged. Final coordinates and
+allocation are bounded, and malformed or unknown geometry returns an error.
+
+The 187 preset definitions and guide/arc semantics are ported from Apache POI
+at `52401ba0d834014c098a60873f24022ee401df3f` (`poi/src/main/resources/org/apache/poi/sl/draw/geom/presetShapeDefinitions.xml`
+and `poi/src/main/java/org/apache/poi/sl/draw/geom`). Eight redundant final zero
+operands in circular-arrow formulas were removed without changing POI's results.
+`geometry_tests.rs` ports `TestPresetGeometries`, `TestFormulaParser`, and
+`TestXSLFArcTo` cases and adds aspect-ratio, adjustment, paint and budget checks.
+Java-only hexadecimal/suffixed numeric literals are rejected as invalid
+DrawingML coordinates. Apache license and notice text accompany the source.

@@ -137,8 +137,8 @@ describe("safe-bash-command-soffice", () => {
     assert.equal(csvRes.exitCode, 0);
     const csvText = new TextDecoder().decode(files.get("/out/finance.csv")!);
     // "Notes;Special" contains ';' so it must be quoted; "Fast, reliable; "quoted"" has doubled quotes
-    assert.match(csvText, /Product;"Notes;Special";2026/);
-    assert.ok(csvText.includes('Enterprise Suite;"Fast, reliable; ""quoted""";1499.5\n'));
+    assert.match(csvText, /"Product";"Notes;Special";2026/);
+    assert.ok(csvText.includes('"Enterprise Suite";"Fast, reliable; ""quoted""";1499.5\n'));
   });
 
   it("converts PPTX slide decks to multi-page landscape 16:9 PDF via impress_pdf_Export", async () => {

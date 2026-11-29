@@ -26,7 +26,7 @@ for (const extension of ["xlsx", "ods"] as const) for (const route of ["bytes", 
     assert.deepEqual(route === "bytes" ? [...files.keys()].filter(path => path.startsWith("/out/")).map(path => path.slice(5)).sort() : (await fs.readdir("/out")).map(entry => entry.name).sort(), expected);
     for (const name of expected) {
       const output = route === "bytes" ? files.get(`/out/${name}`)! : await fs.readFile(`/out/${name}`);
-      assert.equal(new TextDecoder().decode(output), name.includes("Notes") ? '"remember the milk"\n' : name.includes("Feb") ? '"month";"sales"\n"feb";"20"\n' : '"month";"sales"\n"jan";"10"\n');
+      assert.equal(new TextDecoder().decode(output), name.includes("Notes") ? '"remember the milk"\n' : name.includes("Feb") ? '"month";"sales"\n"feb";20\n' : '"month";"sales"\n"jan";10\n');
       if (selector === "-1" || selector === "2") assert.ok(stdout.includes(`Writing sheet ${name.slice(5, -4)} -> /out/${name}`), stdout);
     }
   });

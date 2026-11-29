@@ -10,7 +10,7 @@ const fixtures = [
       '<row><c><v>1</v></c><c t="inlineStr"><is><t>Alice</t></is></c><c t="inlineStr"><is><t>555-0100</t></is></c><c t="inlineStr"><is><t>vip</t></is></c></row>' +
       '<row><c><v>2</v></c><c t="inlineStr"><is><t>Bob</t></is></c></row><row><c><v>3</v></c></row>',
     csv: "id,name,phone,note\n1,Alice,555-0100,vip\n2,Bob,,\n3,,,\n",
-    quoted: "'id';'name';'phone';'note'\n'1';'Alice';'555-0100';'vip'\n'2';'Bob';'';''\n'3';'';'';''\n"
+    quoted: "'id';'name';'phone';'note'\n1;'Alice';'555-0100';'vip'\n2;'Bob';;\n3;;;\n"
   },
   {
     name: "a later sparse row establishes the width",
@@ -18,7 +18,7 @@ const fixtures = [
       '<row><c r="D2" t="inlineStr"><is><t>O&apos;Brien</t></is></c></row>' +
       '<row><c r="A3"/></row><row><c><v>0</v></c></row>',
     csv: "name,,,\n,,,O'Brien\n,,,\n0,,,\n",
-    quoted: "'name';'';'';''\n'';'';'';'O''Brien'\n'';'';'';''\n'0';'';'';''\n"
+    quoted: "'name';;;\n;;;'O''Brien'\n;;;\n0;;;\n"
   }
 ];
 

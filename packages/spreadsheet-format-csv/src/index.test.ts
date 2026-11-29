@@ -51,6 +51,7 @@ it.each([
 
 it.each([
   ["separator=;", 'Name;Value\n"A,B";12\n"Q""R";34\n'],
+  ["quoting-mode=text", '"Name","Value"\n"A,B",12\n"Q""R",34\n'],
   ["quoting-mode=always", '"Name","Value"\n"A,B","12"\n"Q""R","34"\n'],
   ["eol=windows", 'Name,Value\r\n"A,B",12\r\n"Q""R",34\r\n'],
   ["charset=UTF-16", 'Name,Value\n"A,B",12\n"Q""R",34\n']

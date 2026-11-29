@@ -11,7 +11,7 @@ export function starCalcCsvOptions(filterOptions?: string): { separator: string;
   return {
     separator: Number.isFinite(separator) && separator > 0 ? String.fromCharCode(separator) : ",",
     quote: Number.isFinite(quote) && quote > 0 ? String.fromCharCode(quote) : '"',
-    quoteAll: parts[6] === "true",
+    quoteAll: parts.length === 4 || parts[6] === "true",
     saveAsShown: !!filterOptions && parts[8] !== "false",
     sheet: Number.isSafeInteger(Number(parts[11])) && Number(parts[11]) >= -1 ? Number(parts[11]) : 0,
     charset: parts[2] || "76",
@@ -76,7 +76,7 @@ export async function convertSpreadsheetStream(input: Input, destination: Extrac
       exportType: target === "csv" ? "Gnumeric_stf:stf_assistant" : "Gnumeric_Excel:xlsx2",
       ...(target === "csv" ? { exportOptions: [
         "separator=" + quotedOption(csv.separator), "quote=" + quotedOption(csv.quote),
-        "quoting-mode=" + (csv.quoteAll ? "always" : "auto"), "eol=unix", "format=preserve", "quoting-on-whitespace=false", "active-sheet="
+        "quoting-mode=" + (csv.quoteAll ? "text" : "auto"), "eol=unix", "format=preserve", "quoting-on-whitespace=false", "active-sheet="
       ] } : {})
     }, operation);
     if (transcodeCsv) await destination.sink.write(encoder.encode(decoder.decode()));

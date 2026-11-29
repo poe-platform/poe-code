@@ -60,7 +60,7 @@ interface TextOptions {
   separator: string;
   quote: string;
   eol: string;
-  mode: "never" | "auto" | "always";
+  mode: "never" | "auto" | "always" | "text";
   whitespace: boolean;
   format: TextFormatMode;
   charset: string;
@@ -163,12 +163,15 @@ async function* textChunks(args: Parameters<NonNullable<Codec["write"]>>, option
           if (column !== (range?.startColumn ?? 0)) yield* append(options.separator);
           const cell = ordered ? await orderedCell(row, column) : index ? await index.get(row, column) : cells!.get(`${row}:${column}`);
           const value = cell?.cachedResult ?? cell?.value;
+          const fieldOptions = options.mode === "text"
+            ? { ...options, mode: value?.kind === "string" || value?.kind === "byte-string" ? "always" as const : "auto" as const }
+            : options;
           if (value?.kind === "byte-string") {
-            const bytes = byteField(decodeByteString(value.value, tick, context.limits.outputBytes), options,
+            const bytes = byteField(decodeByteString(value.value, tick, context.limits.outputBytes), fieldOptions,
               renderingContext.limits.outputBytes - length, tick);
             length += bytes.length; yield bytes;
           } else {
-            for (const chunk of textField(cell ? await renderCellText(cell, book, renderingContext, options.format) : "", options))
+            for (const chunk of textField(cell ? await renderCellText(cell, book, renderingContext, options.format) : "", fieldOptions))
               yield* append(chunk);
           }
         }

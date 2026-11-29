@@ -192,7 +192,7 @@ function parseDocxBlocks(zipBytes: Uint8Array, pdf: boolean): { blocks: DocBlock
   return { blocks, width, height };
 }
 
-function parseXlsxRows(zipBytes: Uint8Array, displayFormats: boolean | "standard" = false, exportFormulas = false, sheetPath?: string, entries = readZipArchiveEntries(zipBytes)): string[][] {
+function parseXlsxRows(zipBytes: Uint8Array, displayFormats: boolean | "standard" = false, exportFormulas = false, sheetPath?: string, entries = readZipArchiveEntries(zipBytes), textCells?: Set<string>): string[][] {
   const formats = new Map<number, string>();
   const styles: number[] = [];
   let date1904 = false;
@@ -247,8 +247,9 @@ function parseXlsxRows(zipBytes: Uint8Array, displayFormats: boolean | "standard
       while (rowCells.length < column - 1) rowCells.push("");
       if (!cell.children.length) { rowCells.push(""); continue; }
       const formula = exportFormulas ? cell.children.find(node => node.localName === "f")?.text : undefined;
-      if (formula) { rowCells.push("=" + formula); continue; }
+      if (formula) { textCells?.add(`${rows.length}:${rowCells.length}`); rowCells.push("=" + formula); continue; }
       const type = cell.attributes.find(attr => attr.localName === "t")?.value ?? "n";
+      if (["s", "inlineStr", "str"].includes(type)) textCells?.add(`${rows.length}:${rowCells.length}`);
       const raw = cell.children.find(node => node.localName === "v" && !node.attributes.length)?.text ?? "";
       if (type === "inlineStr") rowCells.push(decodeXlsxString(cell.children.find(node => node.localName === "is")?.children.find(node => node.localName === "t")?.text ?? "").replaceAll("\r\n", "\n"));
       else if (type === "s") rowCells.push(sharedStrings[Number.parseInt(raw, 10)] ?? "");
@@ -685,15 +686,15 @@ function renderSlidesToPdf(slides: readonly { title: string; bullets: string[]; 
   return doc.save();
 }
 
-function formatStarCalcCsv(rows: readonly string[][], filterOptions?: string): Uint8Array {
+function formatStarCalcCsv(rows: readonly string[][], filterOptions?: string, textCells?: ReadonlySet<string>): Uint8Array {
   const { separator: sep, quote, quoteAll, charset } = starCalcCsvOptions(filterOptions);
 
   const columns = rows.reduce((width, row) => Math.max(width, row.length), 0);
-  const lines = rows.map((row) =>
+  const lines = rows.map((row, rowIndex) =>
     Array.from({ length: columns }, (_, column) => {
       const cell = row[column] ?? "";
       const mustQuote =
-        quoteAll ||
+        quoteAll && (textCells?.has(`${rowIndex}:${column}`) ?? true) ||
         cell.includes(sep) ||
         cell.includes(quote) ||
         cell.includes("\n") ||
@@ -1121,16 +1122,20 @@ function* runSofficeSteps(
         }
         outBytes = targetExt === "pdf" ? yield* renderBlocksToPdf(blocks, stem) : new TextEncoder().encode(html + "</body></html>\n");
       } else if (lowerIn.endsWith(".xlsx") || lowerIn.endsWith(".csv")) {
-        const numericCells = targetExt === "xlsx" && lowerIn.endsWith(".csv") ? new Set<string>() : undefined;
+        const numericCells = ["xlsx", "csv"].includes(targetExt) && lowerIn.endsWith(".csv") ? new Set<string>() : undefined;
+        const textCells = targetExt === "csv" ? new Set<string>() : undefined;
         const rows = lowerIn.endsWith(".xlsx")
-          ? parseXlsxRows(inputBytes, targetExt === "csv" ? starCalcCsvOptions(filterOpts).saveAsShown || "standard" : targetExt === "html" || targetExt === "pdf", targetExt === "csv" && starCalcCsvOptions(filterOpts).exportFormulas)
+          ? parseXlsxRows(inputBytes, targetExt === "csv" ? starCalcCsvOptions(filterOpts).saveAsShown || "standard" : targetExt === "html" || targetExt === "pdf", targetExt === "csv" && starCalcCsvOptions(filterOpts).exportFormulas, undefined, undefined, textCells)
           : parseDelimitedRows(new TextDecoder().decode(inputBytes), ",", numericCells);
         if (targetExt === "csv") {
+          if (numericCells) rows.forEach((row, r) => row.forEach((_, c) => {
+            if (!numericCells.has(`${r}:${c}`)) textCells!.add(`${r}:${c}`);
+          }));
           if (lowerIn.endsWith(".xlsx")) {
             const columns = rows.reduce((maximum, row) => Math.max(maximum, row.length), 0);
             for (const row of rows) while (row.length < columns) row.push("");
           }
-          outBytes = formatStarCalcCsv(rows, filterOpts);
+          outBytes = formatStarCalcCsv(rows, filterOpts, textCells);
         } else if (targetExt === "xlsx") {
           outBytes = buildXlsxFromRows(rows, lowerIn.endsWith(".csv"), numericCells, lowerIn.endsWith(".csv") ? stem : undefined);
         } else if (targetExt === "docx") {

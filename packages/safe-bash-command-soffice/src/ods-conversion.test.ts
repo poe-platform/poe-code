@@ -37,12 +37,18 @@ it("exports ODS as actual CSV with embedded line breaks, quoting and typed value
   assert.equal(files.get("/source.ods"), source);
 });
 
-it("applies StarCalc CSV separator and quote-all options to ODS", async () => {
-  const files = new Map([["/source.ods", odsFixture()]]);
-  const result = await runSofficeCli(["--convert-to", "csv:Text - txt - csv (StarCalc):59,34,0,1,,0,true", "/source.ods"], files);
-  assert.equal(result.exitCode, 0, result.stderr);
-  assert.equal(decode(files.get("/source.csv")!), '"Name";"Amount";"Enabled"\n"Łódź, ""office""\nsecond";"42.5";"TRUE"\n');
-});
+for (const options of ["59,34,76,1,,0,true", "59,34,76,1"]) for (const route of ["async", "file"]) {
+  it(`applies StarCalc CSV text quoting to ODS (${route}, ${options})`, async () => {
+    const source = odsFixture(), files = new Map([["/source.ods", source]]), filesystem = new MemoryFileSystem();
+    await filesystem.writeFile("/source.ods", source);
+    const args = ["--convert-to", `csv:Text - txt - csv (StarCalc):${options}`, "/source.ods"];
+    const result = await (route === "file" ? runSofficeFileCli(args, { filesystem,
+      stdout: { async write() {} }, stderr: { async write() {} } }) : runSofficeCli(args, files));
+    assert.equal(result.exitCode, 0);
+    const output = route === "file" ? await filesystem.readFile("/source.csv") : files.get("/source.csv")!;
+    assert.equal(decode(output), '"Name";"Amount";"Enabled"\n"Łódź, ""office""\nsecond";42.5;TRUE\n');
+  });
+}
 
 it("exports ODS as a readable XLSX workbook preserving types, sheets and column positions", async () => {
   const files = new Map([["/source.ods", odsFixture()]]);

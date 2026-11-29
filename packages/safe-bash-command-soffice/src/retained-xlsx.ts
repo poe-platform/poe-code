@@ -186,7 +186,7 @@ export async function retainXlsxText(storage: PagedStorage, source: SofficeSnaps
         while (rows < number - 1) {
           signal.throwIfAborted();
           if (rows++) await output.add(newline);
-          await document?.cell(empty); await document?.endRow();
+          await document?.cell(empty, false, false); await document?.endRow();
         }
         if (rows++) await output.add(newline);
         let columns = 0;
@@ -212,7 +212,7 @@ export async function retainXlsxText(storage: PagedStorage, source: SofficeSnaps
             else if (next.value.kind === "start-name" && name === "t" && !inline) inline = await cursor.field("t");
             else if (exportFormulas && next.value.kind === "start-name" && name === "f") formula = await cursor.field("f");
           }
-          while (column !== undefined && columns < column) { if (columns++) await output.add(tab); await document?.cell(empty); signal.throwIfAborted(); }
+          while (column !== undefined && columns < column) { if (columns++) await output.add(tab); await document?.cell(empty, false, false); signal.throwIfAborted(); }
           if (columns++) await output.add(tab);
           if (formula?.size && equals) {
             const spans = new RetainedSpans(storage, signal);
@@ -248,9 +248,9 @@ export async function retainXlsxText(storage: PagedStorage, source: SofficeSnaps
             value = { position: await storage.append(bytes), size: bytes.length };
           }
           if (value) await output.add(value);
-          await document?.cell(value ?? empty);
+          await document?.cell(value ?? empty, false, ["s", "inlineStr", "str"].includes(type));
         }
-        if (!columns) await document?.cell(empty);
+        if (!columns) await document?.cell(empty, false, false);
         await document?.endRow();
       }
     });

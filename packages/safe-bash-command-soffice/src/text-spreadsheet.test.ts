@@ -31,7 +31,7 @@ for (const run of [runSofficeCliSync, runSofficeCli]) {
     const files = new Map([["/data.txt", new TextEncoder().encode("Name\tValue\nAlice\t42\n")]]);
     const result = await run(["--convert-to", "csv:Text - txt - csv (StarCalc):59,34,76,1", "/data.txt"], files);
     assert.equal(result.exitCode, 0, result.stderr);
-    assert.equal(new TextDecoder().decode(files.get("/data.csv")), "Name;Value\nAlice;42\n");
+    assert.equal(new TextDecoder().decode(files.get("/data.csv")), '"Name";"Value"\n"Alice";"42"\n');
   });
 }
 

@@ -15,6 +15,7 @@ export interface RetainedTable {
   readonly rows: number;
   readonly columns: number;
   cells(row: number): Promise<number>;
+  isText?(row: number, column: number): Promise<boolean>;
   isNumeric?(row: number, column: number): Promise<boolean>;
   streamCell(row: number, column: number): AsyncIterable<Uint8Array>;
 }

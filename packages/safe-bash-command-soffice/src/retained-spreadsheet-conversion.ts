@@ -106,6 +106,10 @@ export async function retainSpreadsheetConversion(storage: PagedStorage, source:
           yield format === "html" ? "</td>" : format === "docx" ? "</w:t></w:r></w:p></w:tc>" : numeric ? "</v></c>" : "</t></is></c>";
         }
       }
+      if (format === "csv") for (let cell = cells; cell < table.columns; cell++) {
+        if (cell) yield separator;
+        if (quoteAll) yield quote + quote;
+      }
       if (format === "html") yield "</tr>\n";
       else if (format === "docx") yield "</w:tr>";
       else if (format === "xlsx") yield "</row>";

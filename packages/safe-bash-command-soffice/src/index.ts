@@ -693,20 +693,20 @@ function renderSlidesToPdf(slides: readonly { title: string; bullets: string[]; 
 function formatStarCalcCsv(rows: readonly string[][], filterOptions?: string): Uint8Array {
   const { separator: sep, quote, quoteAll } = starCalcCsvOptions(filterOptions);
 
+  const columns = rows.reduce((width, row) => Math.max(width, row.length), 0);
   const lines = rows.map((row) =>
-    row
-      .map((cell) => {
-        const mustQuote =
-          quoteAll ||
-          cell.includes(sep) ||
-          cell.includes(quote) ||
-          cell.includes("\n") ||
-          cell.includes("\r");
-        if (!mustQuote) return cell;
-        const escaped = cell.split(quote).join(quote + quote);
-        return `${quote}${escaped}${quote}`;
-      })
-      .join(sep)
+    Array.from({ length: columns }, (_, column) => {
+      const cell = row[column] ?? "";
+      const mustQuote =
+        quoteAll ||
+        cell.includes(sep) ||
+        cell.includes(quote) ||
+        cell.includes("\n") ||
+        cell.includes("\r");
+      if (!mustQuote) return cell;
+      const escaped = cell.split(quote).join(quote + quote);
+      return `${quote}${escaped}${quote}`;
+    }).join(sep)
   );
   return new TextEncoder().encode(lines.join("\n") + "\n");
 }

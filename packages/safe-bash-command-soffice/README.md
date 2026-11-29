@@ -11,7 +11,7 @@ Headless LibreOffice (`soffice` / `libreoffice`) conversion command for `safe-ba
 | Writer -> PDF | `soffice --headless --convert-to pdf:writer_pdf_Export report.docx` | Renders DOCX/HTML/Markdown/TXT headings, paragraphs, lists, and tables into paginated PDFs. |
 | Calc -> PDF | `soffice --headless --convert-to pdf:calc_pdf_Export finance.xlsx` | Renders XLSX/CSV worksheets into grid-bordered tabular PDFs with shaded headers. |
 | Impress -> PDF | `soffice --headless --convert-to pdf:impress_pdf_Export deck.pptx` | Preserves PPTX slide order, declared page dimensions, and PNG/JPEG picture placement without adding headers. |
-| Calc -> CSV (StarCalc) | `soffice --headless --convert-to "csv:Text - txt - csv (StarCalc):59,34,76,1" book.xlsx` | Exports XLSX/ODS worksheets to CSV with configurable field separator, quote character, and quoting. |
+| Calc -> CSV (StarCalc) | `soffice --headless --convert-to "csv:Text - txt - csv (StarCalc):59,34,76,1" book.xlsx` | Exports XLSX/ODS worksheets to CSV with configurable field separator, quote character, and quoting. XLSX CSV exports pad trailing empty cells to the worksheet width. |
 | PDF -> DOCX / XLSX / CSV / HTML / PNG / TXT | `soffice --headless --convert-to docx document.pdf` | Converts PDFs into DOCX, XLSX, CSV, HTML, PNG, or TXT and supports `soffice --cat` / `libreoffice` alias. |
 
 HTML/HTM inputs parse headings, paragraphs, lists, and tables and decode HTML entities

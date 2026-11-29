@@ -363,6 +363,8 @@ function *extractRawJpegFromStreamSteps(doc: ParsedCosDocument, stream: PdfCosSt
 }
 
 export interface JpegDecodeOptions {
+  /** Return CMYK samples instead of RGBA for four-component images. */
+  readonly preserveCmyk?: boolean;
   readonly colorTransform?: number | undefined;
   readonly decode?: ReadonlyArray<readonly [number, number]> | undefined;
   readonly isSourcePdf?: boolean | undefined;
@@ -399,6 +401,7 @@ export function *decodeJpegToRgbaSteps(
   const rgb = decoder.getData({ width, height, forceRGB: components !== 4, isSourcePDF: options.isSourcePdf ?? false });
   const channels = components === 4 ? 4 : 3;
   if (rgb.length !== width * height * channels) throw new PdfError("E_PARSE", "Invalid decoded JPEG sample count");
+  if (components === 4 && options.preserveCmyk) return { width, height, components, data: new Uint8Array(rgb.buffer, rgb.byteOffset, rgb.byteLength) };
   const rgba = new Uint8Array(width * height * 4);
   for (let p = 0; p < width * height; p++) {
     if (++work % 16384 === 0) yield;
@@ -574,7 +577,8 @@ function *decodeSamplesToRgbaProgram(
   bpc: number,
   csInfo: ResolvedColorSpace,
   alphaSamples?: Uint8Array,
-  decodePairs?: ReadonlyArray<readonly [number, number]>
+  decodePairs?: ReadonlyArray<readonly [number, number]>,
+  preserveCmyk = false
 ): Generator<number[]|undefined, Uint8Array, number[]|undefined> {
   let work = 0;
   const rgba = new Uint8Array(width * height * 4);
@@ -719,8 +723,15 @@ function *decodeSamplesToRgbaProgram(
       const m = remapUnitSampleWithDecode((rawSamples[p * stride + chStep] ?? 0) / 255, 1, decodePairs);
       const y = remapUnitSampleWithDecode((rawSamples[p * stride + chStep * 2] ?? 0) / 255, 2, decodePairs);
       const k = remapUnitSampleWithDecode((rawSamples[p * stride + chStep * 3] ?? 0) / 255, 3, decodePairs);
-      rgba.set(cmykColorSpace.getRgb([c, m, y, k], 0), p * 4);
-      rgba[p * 4 + 3] = 255;
+      if (preserveCmyk) {
+        rgba[p * 4] = Math.round(c * 255);
+        rgba[p * 4 + 1] = Math.round(m * 255);
+        rgba[p * 4 + 2] = Math.round(y * 255);
+        rgba[p * 4 + 3] = Math.round(k * 255);
+      } else {
+        rgba.set(cmykColorSpace.getRgb([c, m, y, k], 0), p * 4);
+        rgba[p * 4 + 3] = 255;
+      }
     }
   } else if (csInfo.colorSpace === "index") {
     const pal = csInfo.palette;
@@ -780,7 +791,7 @@ function *decodeSamplesToRgbaProgram(
     }
   }
 
-  if (alphaSamples && alphaSamples.length >= pixelCount) {
+  if (!(preserveCmyk && csInfo.colorSpace === "cmyk") && alphaSamples && alphaSamples.length >= pixelCount) {
     for (let p = 0; p < pixelCount; p++) {
     if (++work % 16384 === 0) yield;
       rgba[p * 4 + 3] = alphaSamples[p]!;
@@ -906,7 +917,8 @@ export function *decodeXObjectImageToRgbaSteps(
   doc: ParsedCosDocument,
   xobjStream: PdfCosStream,
   activeRes: PdfCosDict | undefined,
-  fillColor?: { readonly r: number; readonly g: number; readonly b: number; readonly alpha: number }
+  fillColor?: { readonly r: number; readonly g: number; readonly b: number; readonly alpha: number },
+  preserveCmyk = false
 ): Generator<void, DecodedDisplayImage, void> {
   let work = 0;
   const dict = xobjStream.dict;
@@ -982,7 +994,7 @@ export function *decodeXObjectImageToRgbaSteps(
         };
       }
       if (csInfo.components !== decoded.components) throw new PdfError("E_PARSE", "JPEG 2000 component count does not match ColorSpace");
-      rgba = (yield* decodeSamplesToRgbaSteps(decoded.samples, width, height, 8, csInfo));
+      rgba = (yield* decodeSamplesToRgbaSteps(decoded.samples, width, height, 8, csInfo, undefined, undefined, preserveCmyk));
     } else {
       const params = doc.resolve(dictGet(dict, "DecodeParms") ?? dictGet(dict, "DP"));
       const decodeParms = params?.kind === "array"
@@ -991,6 +1003,7 @@ export function *decodeXObjectImageToRgbaSteps(
       const colorTransform = decodeParms ? doc.resolve(dictGet(decodeParms, "ColorTransform")) : undefined;
       const decoded = (yield* decodeJpegToRgbaSteps(rawEncBytes, width, height, doc.maxDecompressedBytes, {
         isSourcePdf: true,
+        preserveCmyk,
         decode: (yield* parseDecodePairsSteps(doc, dict)),
         colorTransform: colorTransform?.kind === "number" ? colorTransform.value : undefined,
       }));
@@ -1008,11 +1021,11 @@ export function *decodeXObjectImageToRgbaSteps(
         }
       }
     }
-    if (smaskNode?.kind === "stream") {
+    if (!(preserveCmyk && csInfo.colorSpace === "cmyk") && smaskNode?.kind === "stream") {
       (yield* applySmaskStreamToRgbaSteps(doc, smaskNode, rgba, width, height, activeRes));
     }
     const maskResolvedJpg = doc.resolve(dictGet(dict, "Mask"));
-    if (maskResolvedJpg?.kind === "stream") {
+    if (!(preserveCmyk && csInfo.colorSpace === "cmyk") && maskResolvedJpg?.kind === "stream") {
       (yield* applyExplicitMaskStreamToRgbaSteps(doc, maskResolvedJpg, rgba, width, height, activeRes));
     }
     if (isMask && fillColor) {
@@ -1032,14 +1045,14 @@ export function *decodeXObjectImageToRgbaSteps(
       decodedSamples = xobjStream.rawBytes;
     }
     const decodePairs = (yield* parseDecodePairsSteps(doc, dict));
-    rgba = (yield* decodeSamplesToRgbaSteps(decodedSamples, width, height, bitsPerComponent, csInfo, alphaSamples, decodePairs));
-    if (smaskNode?.kind === "stream") {
+    rgba = (yield* decodeSamplesToRgbaSteps(decodedSamples, width, height, bitsPerComponent, csInfo, alphaSamples, decodePairs, preserveCmyk));
+    if (!(preserveCmyk && csInfo.colorSpace === "cmyk") && smaskNode?.kind === "stream") {
       (yield* applySmaskStreamToRgbaSteps(doc, smaskNode, rgba, width, height, activeRes));
     }
 
     if (isMask && fillColor) {
       (yield* applyStencilFillColorSteps(rgba, width, height, fillColor));
-    } else {
+    } else if (!(preserveCmyk && csInfo.colorSpace === "cmyk")) {
       const maskResolved = doc.resolve(dictGet(dict, "Mask"));
       if (maskResolved?.kind === "stream") {
         (yield* applyExplicitMaskStreamToRgbaSteps(doc, maskResolved, rgba, width, height, activeRes));
@@ -1101,13 +1114,14 @@ export function *decodeInlineImageNodeToRgbaSteps(
   dict: PdfCosDict,
   rawData: Uint8Array,
   activeRes: PdfCosDict | undefined,
-  fillColor?: { readonly r: number; readonly g: number; readonly b: number; readonly alpha: number }
+  fillColor?: { readonly r: number; readonly g: number; readonly b: number; readonly alpha: number },
+  preserveCmyk = false
 ): Generator<void, DecodedDisplayImage, void> {
   const context = doc ?? new ParsedCosDocument({
     version: "1.7", bytes: new Uint8Array(), objects: new Map(), revisions: [],
     rootRef: { kind: "ref", objectNumber: 0, generationNumber: 0 },
   });
-  return (yield* decodeXObjectImageToRgbaSteps(context, { kind: "stream", dict, rawBytes: rawData }, activeRes, fillColor));
+  return (yield* decodeXObjectImageToRgbaSteps(context, { kind: "stream", dict, rawBytes: rawData }, activeRes, fillColor, preserveCmyk));
 }
 
 export function* extractDocumentImagesSteps(doc: ParsedCosDocument, options: {
@@ -1115,6 +1129,8 @@ export function* extractDocumentImagesSteps(doc: ParsedCosDocument, options: {
     readonly lastPage?: number;
     readonly signal?: AbortSignal | undefined;
     readonly separateSoftMasks?: boolean;
+    /** Keep CMYK bitmap data as four ink channels for TIFF extraction. */
+    readonly preserveCmyk?: boolean;
 } = {}): Generator<void, PdfExtractedImage[], void> {
     let work = 0;
     const catalog = doc.resolveDict(doc.rootRef);
@@ -1160,7 +1176,7 @@ export function* extractDocumentImagesSteps(doc: ParsedCosDocument, options: {
             const imageMaskNode = doc.resolve(dictGet(dict, "ImageMask") ?? dictGet(dict, "IM"));
             const isMask = imageMaskNode?.kind === "boolean" && imageMaskNode.value;
             const source = options.separateSoftMasks ? { ...xobjStream, dict: { ...dict, entries: dict.entries.filter(entry => entry.key.decoded !== "SMask") } } : xobjStream;
-            const { width, height, bitsPerComponent, rgba, colorSpace } = (yield* decodeXObjectImageToRgbaSteps(doc, source, activeRes));
+            const { width, height, bitsPerComponent, rgba, colorSpace } = (yield* decodeXObjectImageToRgbaSteps(doc, source, activeRes, undefined, options.preserveCmyk));
             const interpolate = interpNode?.kind === "boolean" ? interpNode.value : false;
             const csNode = dictGet(dict, "ColorSpace") ?? dictGet(dict, "CS");
             const csInfo: ResolvedColorSpace = isMask
@@ -1307,7 +1323,7 @@ export function* extractDocumentImagesSteps(doc: ParsedCosDocument, options: {
                         const isInlineMask = inlineIm?.kind === "boolean" && inlineIm.value;
                         const interpNode = dictGet(dict, "I") ?? dictGet(dict, "Interpolate");
                         const csNode = dictGet(dict, "CS") ?? dictGet(dict, "ColorSpace");
-                        const { width, height, bitsPerComponent, rgba, colorSpace } = (yield* decodeInlineImageNodeToRgbaSteps(doc, dict, node.data, activeRes));
+                        const { width, height, bitsPerComponent, rgba, colorSpace } = (yield* decodeInlineImageNodeToRgbaSteps(doc, dict, node.data, activeRes, undefined, options.preserveCmyk));
                         const interpolate = interpNode?.kind === "boolean" ? interpNode.value : false;
                         const csInfo: ResolvedColorSpace = isInlineMask
                             ? { colorSpace: "gray", colorSpaceLabel: "-", components: 1 }
@@ -1511,7 +1527,7 @@ export function decodeInlineImageNodeToRgba(
 
 export function extractDocumentImages(
   doc: ParsedCosDocument,
-  options: { readonly firstPage?: number; readonly lastPage?: number; readonly separateSoftMasks?: boolean } = {}
+  options: { readonly firstPage?: number; readonly lastPage?: number; readonly separateSoftMasks?: boolean; readonly preserveCmyk?: boolean } = {}
 ): PdfExtractedImage[] {
   const steps = extractDocumentImagesSteps(doc, options);
   let next = steps.next();

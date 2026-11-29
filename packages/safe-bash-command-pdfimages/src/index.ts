@@ -158,6 +158,7 @@ function* parsePdfimagesArgs(argv: readonly string[]): Generator<void, Pdfimages
         else if (arg === "-ccitt")
             useCcitt = true;
         else if (arg === "-all") {
+            useTiff = true;
             usePng = true;
             useJpeg = true;
             useJp2 = true;
@@ -262,6 +263,7 @@ function* runPdfimagesCliSteps(argv: readonly string[], files: Map<string, Uint8
     }
     const allExtracted = (yield* extractDocumentImagesSteps(doc.cos, {
         separateSoftMasks: true,
+        preserveCmyk: useTiff,
         firstPage,
         ...(lastPage > 0 ? { lastPage } : {}),
         signal: options.signal
@@ -310,9 +312,9 @@ function* runPdfimagesCliSteps(argv: readonly string[], files: Map<string, Uint8
                 ext = "ccitt";
                 outBytes = img.rawEncodedBytes;
             }
-            else if (useTiff) {
+            else if (useTiff && (!usePng || img.colorSpace === "cmyk")) {
                 ext = "tif";
-                outBytes = (yield* encodeTiffSteps(img.bitmap, 72, "none", 72, img.colorSpace === "gray", img.colorSpace === "gray" && img.bitsPerComponent === 1));
+                outBytes = (yield* encodeTiffSteps(img.bitmap, 72, "none", 72, img.colorSpace === "gray", img.colorSpace === "gray" && img.bitsPerComponent === 1, img.colorSpace === "cmyk"));
             }
             else if (usePng) {
                 ext = "png";
@@ -417,7 +419,7 @@ export async function executePdfimages(context: CommandContext, options: Pdfimag
     async function* images() {
       let idx = 0;
       for await (const occurrence of doc.images({ firstPage: selection.firstPage, lastPage: endPage, separateSoftMasks: true })) {
-        const decoded = await PdfRetainedDecodedImage.open(doc, occurrence, storage, { signal, applySoftMask: false });
+        const decoded = await PdfRetainedDecodedImage.open(doc, occurrence, storage, { signal, applySoftMask: false, preserveCmyk: selection.useTiff });
         let imageFailed = false;
         try {
           if (decoded.width < selection.minWidth || decoded.height < selection.minHeight) continue;
@@ -454,9 +456,9 @@ export async function executePdfimages(context: CommandContext, options: Pdfimag
       }
       for await (const { decoded, metadata, idx, ccitt } of images()) {
         const native = decoded.nativeByteLength !== undefined;
-        const ext = native && selection.useJpeg && decoded.encoding === "jpeg" ? "jpg" : native && selection.useJp2 && decoded.encoding === "jpx" ? "jp2" : native && selection.useJbig2 && decoded.encoding === "jbig2" ? "jb2e" : native && selection.useCcitt && decoded.encoding === "ccitt" ? "ccitt" : selection.useTiff ? "tif" : selection.usePng ? "png" : decoded.color.colorSpace === "gray" && decoded.bitsPerComponent === 1 ? "pbm" : "ppm";
+        const ext = native && selection.useJpeg && decoded.encoding === "jpeg" ? "jpg" : native && selection.useJp2 && decoded.encoding === "jpx" ? "jp2" : native && selection.useJbig2 && decoded.encoding === "jbig2" ? "jb2e" : native && selection.useCcitt && decoded.encoding === "ccitt" ? "ccitt" : selection.useTiff && (!selection.usePng || decoded.color.colorSpace === "cmyk") ? "tif" : selection.usePng ? "png" : decoded.color.colorSpace === "gray" && decoded.bitsPerComponent === 1 ? "pbm" : "ppm";
         const base = `${selection.positionals[1]}-${selection.includePage ? String(metadata.pageNumber).padStart(3,"0") + "-" : ""}${String(idx).padStart(3,"0")}`;
-        const chunks = ext === "png" ? encodeRetainedPng(decoded.width,decoded.height,decoded.rows(),storage,{signal,dpi:72,colorMode:decoded.color.colorSpace === "gray" ? decoded.bitsPerComponent === 1 ? "mono" : "gray" : "rgb"}) : ext === "tif" ? encodeRetainedTiff(decoded.width,decoded.height,decoded.rows(),storage,{signal,grayscale:decoded.color.colorSpace === "gray",monochrome:decoded.color.colorSpace === "gray" && decoded.bitsPerComponent === 1}) : ext === "ppm" || ext === "pbm" ? encodePortableBitmapChunks(ext,decoded.width,decoded.height,decoded.rows(),{signal}) : decoded.nativeContents();
+        const chunks = ext === "png" ? encodeRetainedPng(decoded.width,decoded.height,decoded.rows(),storage,{signal,dpi:72,colorMode:decoded.color.colorSpace === "gray" ? decoded.bitsPerComponent === 1 ? "mono" : "gray" : "rgb"}) : ext === "tif" ? encodeRetainedTiff(decoded.width,decoded.height,decoded.rows(),storage,{signal,cmyk:decoded.color.colorSpace === "cmyk",grayscale:decoded.color.colorSpace === "gray",monochrome:decoded.color.colorSpace === "gray" && decoded.bitsPerComponent === 1}) : ext === "ppm" || ext === "pbm" ? encodePortableBitmapChunks(ext,decoded.width,decoded.height,decoded.rows(),{signal}) : decoded.nativeContents();
         yield { name: `${base}.${ext}`, chunks };
         if (ext === "jb2e" && decoded.globalsByteLength !== undefined && !metadata.inline) yield { name: `${base}.jb2g`, chunks: decoded.nativeContents("globals") };
         if (ext === "ccitt") yield { name: `${base}.params`, chunks: text(faxParams(ccitt.k, ccitt.columns, ccitt.eol, ccitt.black)) };

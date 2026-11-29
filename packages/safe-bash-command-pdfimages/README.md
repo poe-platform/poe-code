@@ -8,8 +8,8 @@ Zero-dependency Poppler `pdfimages` image extractor and inspector for `@poe-plat
 | --- | --- |
 | `-list` | Print Poppler metadata table with page, dimensions, color space, PPI, object ID, and size |
 | `-min-width <pixels>` / `-min-height <pixels>` | Skip smaller images when listing or extracting |
-| `-png` / `-tiff` | Extract PNG/TIFF at original dimensions, preserving grayscale and 1-bit image formats |
-| `-j` / `-all` | Extract DCTDecode streams directly as `.jpg` |
+| `-png` / `-tiff` | Extract PNG/TIFF at original dimensions, preserving grayscale and 1-bit image formats; TIFF also preserves CMYK ink channels |
+| `-j` / `-all` | Extract DCTDecode streams directly as `.jpg`; `-all` selects TIFF for CMYK and PNG for other decoded images |
 | `-p` | Include 3-digit zero-padded page numbers in output filenames (`root-001-000.png`) |
 | `-f <page>` / `-l <page>` | Filter extraction or listing to a specific page range |
 | `-upw <pw>` / `-opw <pw>` | Decrypt password-protected PDFs before listing or extracting images |

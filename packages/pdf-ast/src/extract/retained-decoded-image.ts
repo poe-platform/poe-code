@@ -18,6 +18,8 @@ import { decodeRetainedSampleRows } from "./retained-samples.js";
 
 type Input = Pick<PdfRetainedImage, "dict" | "resources" | "contents">;
 export interface PdfRetainedImageDecodeOptions {
+  /** Extract CMYK ink rows without RGB conversion or alpha masks. */
+  readonly preserveCmyk?: boolean;
   readonly applySoftMask?: boolean;
   readonly maxWorkingBytes?: number;
   /** Compose decoder and color allocations with a containing resource owner. */
@@ -204,7 +206,7 @@ export class PdfRetainedDecodedImage {
       if (samples !== raw && raw !== nativeSource) await release(raw);
       const decode = await pairs(dict);
       const colorTransform = parameter?.kind === "dict" ? await resolve(dictGet(parameter, "ColorTransform")) : undefined;
-      const codecOptions = { onDecoderAllocation: charge, maxWorkingBytes: workingLimit - budget.working, maxOutputBytes: outputLimit, ...(signal ? { signal } : {}) };
+      const codecOptions = { preserveCmyk: options.preserveCmyk ?? false, onDecoderAllocation: charge, maxWorkingBytes: workingLimit - budget.working, maxOutputBytes: outputLimit, ...(signal ? { signal } : {}) };
       if (encoding === "jpeg" || encoding === "jpx" || encoding === "jbig2") {
         charge(65536);
         codecBacking=new PagedStorage({fs:storage.fs,cwd:storage.directory,env:{},signal:signal??new AbortController().signal},2);
@@ -264,7 +266,8 @@ export class PdfRetainedDecodedImage {
         }
       }
       async function* produce(): AsyncGenerator<Uint8Array> {
-        let rows: AsyncIterable<Uint8Array> = currentCodec ? encoding === "jbig2" && decode ? jbig2Rows() : encoding === "jpeg" && (width !== currentCodec.width || height !== currentCodec.height) ? jpegRows() : currentCodec.rows() : decodeRetainedSampleRows(samples, width, height, bitsPerComponent, color, { maxWorkingBytes: pixelScratch, maxOutputBytes: outputLimit, ...(decode ? { decode } : {}), ...(signal ? { signal } : {}) });
+        let rows: AsyncIterable<Uint8Array> = currentCodec ? encoding === "jbig2" && decode ? jbig2Rows() : encoding === "jpeg" && (width !== currentCodec.width || height !== currentCodec.height) ? jpegRows() : currentCodec instanceof PdfRetainedJpx ? currentCodec.rows(options.preserveCmyk) : currentCodec.rows() : decodeRetainedSampleRows(samples, width, height, bitsPerComponent, color, { preserveCmyk: options.preserveCmyk ?? false, maxWorkingBytes: pixelScratch, maxOutputBytes: outputLimit, ...(decode ? { decode } : {}), ...(signal ? { signal } : {}) });
+        if (options.preserveCmyk && color.colorSpace === "cmyk") { yield* rows; return; }
         for (const mask of masks) rows = applyRetainedImageMask(rows, width, height, mask, { mode: mask.mode, ...(mask.matte ? { matte: mask.matte } : {}), maxWorkingBytes: maskScratch, maxOutputBytes: outputLimit, ...(signal ? { signal } : {}) });
         let y = 0;
         for await (const row of rows) {

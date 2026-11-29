@@ -312,7 +312,7 @@ export class PdfRetainedJpx {
     );
   }
 
-  async *rows(): AsyncGenerator<Uint8Array, void, void> {
+  async *rows(preserveCmyk = false): AsyncGenerator<Uint8Array, void, void> {
     const scratch =
       this.width * (this.components + 4) +
       (this.color.isDeviceN || this.color.isSeparation ? this.components * 8 : 0);
@@ -348,7 +348,7 @@ export class PdfRetainedJpx {
         }
       }
       const row = await decodeSamplesToRgbaAsync(
-        [samples, this.width, 1, 8, this.color],
+        [samples, this.width, 1, 8, this.color, undefined, undefined, preserveCmyk],
         this.signal
       );
       this.signal?.throwIfAborted();

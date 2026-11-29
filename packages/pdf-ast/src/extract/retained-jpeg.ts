@@ -125,6 +125,7 @@ export class PdfRetainedJpeg {
       allocated = base;
       const rgb = await drive(decoder.getDataSteps({ width, height, forceRGB: components !== 4, isSourcePDF: options.isSourcePdf ?? false, rowStart: y, rowCount: 1 }));
       if (rgb.length !== width * (components === 4 ? 4 : 3)) throw new PdfError("E_PARSE", "Invalid JPEG row sample count");
+      if (components === 4 && options.preserveCmyk) return new Uint8Array(rgb.buffer, rgb.byteOffset, rgb.byteLength);
       charge(width * 4);
       const row = new Uint8Array(width * 4);
       for (let x = 0; x < width; x++) {

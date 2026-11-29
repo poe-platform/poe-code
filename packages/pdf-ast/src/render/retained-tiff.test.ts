@@ -99,3 +99,19 @@ it("rejects JPEG compression of bilevel TIFF before consuming input", async () =
   expect(read).not.toHaveBeenCalled();
   expect(await fs.readdir("/scratch")).toEqual([]);
 });
+
+it.each(["none", "packbits", "deflate", "lzw"] as const)("preserves all four CMYK channels in %s TIFF across split input", async compression => {
+  const fs = createMemoryFileSystem(); await fs.mkdir("/scratch");
+  async function* input() { for (let at = 0; at < data.length; at += 7) yield data.subarray(at, at + 7); }
+  const actual: number[] = [];
+  for await (const bytes of encodeRetainedTiff(17, 13, input(), { fs, directory: "/scratch" }, { cmyk: true, compression, chunkBytes: 3 })) {
+    expect(bytes.length).toBeLessThanOrEqual(3); actual.push(...bytes);
+  }
+  const expected = encodeTiff({ width: 17, height: 13, data }, 72, compression, 72, false, false, true);
+  expect(Uint8Array.from(actual)).toEqual(expected);
+  const packed = strip(expected);
+  const decoded = compression === "deflate" ? decodeFlate(packed) : compression === "lzw" ? decodeLzw(packed)
+    : compression === "packbits" ? decodeRunLength(packed) : packed;
+  expect(decoded).toEqual(data);
+  expect(await fs.readdir("/scratch")).toEqual([]);
+});

@@ -5,6 +5,8 @@ import type { TiffCompressionMode } from "./raster.js";
 import { createTiffHeader, encodeTiffStripChunks } from "./tiff-stream.js";
 
 export interface PdfRetainedTiffOptions {
+  /** Input rows contain CMYK ink samples, not RGBA. */
+  readonly cmyk?: boolean;
   readonly compression?: TiffCompressionMode;
   readonly grayscale?: boolean;
   readonly monochrome?: boolean;
@@ -27,6 +29,8 @@ function maximum(value: number | undefined) {
  * its length before publishing the TIFF header. No full bitmap is collected. */
 export async function* encodeRetainedTiff(width: number, height: number, input: AsyncIterable<Uint8Array>, storage: PdfIndexStorage,
   options: PdfRetainedTiffOptions = {}): AsyncGenerator<Uint8Array, void, void> {
+  const cmyk = options.cmyk ?? false;
+  if (cmyk && (options.grayscale || options.monochrome || options.compression === "jpeg")) throw new RangeError("CMYK TIFF requires color samples and lossless compression");
   const compression = options.compression ?? "none";
   if (options.monochrome && compression === "jpeg") throw new RangeError("JPEG compression does not support monochrome TIFF");
   const tags = { none: 1, packbits: 32773, deflate: 8, lzw: 5, jpeg: 7 };
@@ -38,18 +42,18 @@ export async function* encodeRetainedTiff(width: number, height: number, input: 
   const stagingLimit = maximum(options.maxStagingBytes), outputLimit = maximum(options.maxOutputBytes), workingLimit = maximum(options.maxWorkingBytes);
   const monochrome = options.monochrome ?? false;
   const grayscale = monochrome || (options.grayscale ?? false);
-  const headerLength = grayscale ? 174 : compression === "jpeg" ? 192 : 180;
+  const headerLength = cmyk ? 182 : grayscale ? 174 : compression === "jpeg" ? 192 : 180;
   if (outputLimit < headerLength) throw new PdfError("E_LIMIT", "TIFF output byte limit exceeded");
   const scratch = compression === "jpeg" ? width * Math.min(8, height) * 4 + chunkBytes + 65536
     : compression === "packbits" ? width * 64 + chunkBytes * 2 + 1024
-    : width * 6 + chunkBytes * 2 + (compression === "deflate" ? 1048576 : compression === "lzw" ? 524288 : 1024);
+    : width * (cmyk ? 8 : 6) + chunkBytes * 2 + (compression === "deflate" ? 1048576 : compression === "lzw" ? 524288 : 1024);
   if (!Number.isSafeInteger(scratch) || scratch + 256 > workingLimit) throw new PdfError("E_LIMIT", "TIFF working byte limit exceeded");
   const { signal } = options; signal?.throwIfAborted(); let strip: PdfFileSource | undefined; let failed = false;
   try {
     strip = await PdfFileSource.fromStream(storage.fs, storage.directory,
-      encodeTiffStripChunks(width, height, input, compression, chunkBytes, signal, grayscale, monochrome),
+      encodeTiffStripChunks(width, height, input, compression, chunkBytes, signal, grayscale, monochrome, cmyk),
       { chunkBytes, cacheBytes: chunkBytes, maxInputBytes: Math.min(stagingLimit, outputLimit - headerLength, 0xffffffff - headerLength), ...(signal ? { signal } : {}) });
-    const header = createTiffHeader(width, height, dpi, tags[compression], strip.size, dpiY, grayscale, monochrome);
+    const header = createTiffHeader(width, height, dpi, tags[compression], strip.size, dpiY, grayscale, monochrome, cmyk);
     for (let at = 0; at < header.length; at += chunkBytes) { signal?.throwIfAborted(); yield header.slice(at, at + chunkBytes); }
     yield* strip.stream(0, strip.size, signal);
   } catch (error) { failed = true; throw error; }

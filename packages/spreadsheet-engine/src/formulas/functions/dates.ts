@@ -123,7 +123,7 @@ export const dateFunctions: Readonly<Record<string, FunctionImplementation>> = {
   DATEVALUE: (a, h) => { const n = numberArg(a, 0, h); return numericResult(n >= 2147483647 || n < -2147483648 ? 2147483647 : Math.floor(n + 0.5 / 86400)); },
   TIMEVALUE: (a, h) => { const n = numberArg(a, 0, h); return numericResult(n - Math.trunc(n)); },
   TIME: (a, h) => {
-    const seconds = numberArg(a, 0, h) * 3600 + numberArg(a, 1, h) * 60 + numberArg(a, 2, h);
+    const seconds = Math.trunc(numberArg(a, 0, h)) * 3600 + Math.trunc(numberArg(a, 1, h)) * 60 + Math.trunc(numberArg(a, 2, h));
     return seconds < 0 ? error("#NUM!") : numericResult((seconds % 86400) / 86400);
   },
   "ODF.TIME": (a, h) => numericResult((numberArg(a, 0, h) * 3600 + numberArg(a, 1, h) * 60 + numberArg(a, 2, h)) / 86400),

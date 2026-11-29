@@ -30,6 +30,9 @@ jobs:
       LC_ALL: C.UTF-8
       TURBO_TELEMETRY_DISABLED: "1"
       VITEST_MAX_WORKERS: "2"
+      # Native test binaries otherwise exhaust the hosted runner disk while linking.
+      CARGO_PROFILE_DEV_DEBUG: "0"
+      CARGO_PROFILE_TEST_DEBUG: "0"
     steps:
       - uses: actions/checkout@v7.0.1
         with:

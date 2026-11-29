@@ -1,4 +1,4 @@
-import { error, numericResult } from "../values.js";
+import { comparison, error, numericResult } from "../values.js";
 import { asBoolean, bool, collect, scalarArg } from "./common.js";
 import type { FunctionImplementation, SpecialForm } from "./types.js";
 
@@ -41,7 +41,8 @@ export const logicalSpecialForms: Readonly<Record<string, SpecialForm>> = {
       const evaluatedChoice = host.scalar(host.evaluate(args[index]!));
       const choice = evaluatedChoice.kind === "blank" ? numericResult(0) : evaluatedChoice;
       if (choice.kind === "error") return choice;
-      if (choice.kind === first.kind && (choice.kind === "blank" || first.kind !== "blank" && choice.value === first.value)) {
+      if (choice.kind === first.kind && (choice.kind === "string" && first.kind === "string"
+        ? comparison(choice, first) === 0 : choice.kind === "blank" || first.kind !== "blank" && choice.value === first.value)) {
         const value = host.scalar(host.evaluate(args[index + 1]!)); return value.kind === "blank" ? numericResult(0) : value;
       }
     }

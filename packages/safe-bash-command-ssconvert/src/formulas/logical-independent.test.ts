@@ -49,6 +49,21 @@ it.each<[string, CellValue]>([
   expect(calculate(formula)).toEqual(expected);
 });
 
+it.each<[string, CellValue]>([
+  ['=SWITCH("Paid","PAID",0,4250)', n(0)],
+  ['=SWITCH("PAID","Paid",0,4250)', n(0)],
+  ['=SWITCH("Wednesday","Monday",1,"Tuesday",2,"WEDNESDAY",3)', n(3)],
+  ['=SWITCH("Paid","PAID",7,"paid",1/0,1/0)', n(7)],
+  ['=SWITCH("Unpaid","PAID",0,4250)', n(4250)],
+  ['=SWITCH("Unpaid","PAID",0)', e("#N/A")],
+  ['=SWITCH(2,1,10,2,20,30)', n(20)],
+  ['=SWITCH("2",2,20,30)', n(30)],
+  ['=SWITCH(TRUE,1,10,TRUE,20,30)', n(20)],
+  ['=SWITCH("Paid ","PAID",0,4250)', n(4250)]
+])("matches Excel SWITCH text semantics for %s", (formula, expected) => {
+  expect(calculate(formula)).toEqual(expected);
+});
+
 it.each(["IFERROR", "IFNA"])("evaluates both %s operands eagerly even when the first succeeds", name => {
   const nodes: FormulaNode[] = [
     { kind: "literal", value: n(7), start: 0, end: 1 },

@@ -216,7 +216,7 @@ export function* formatQueryParts({columns, rows}: QueryResultSet, state: QueryO
 
     if (mode === 'table') yield* border('+', '+', '+', '-', 2);
     if (mode === 'box') yield* border('┌', '┬', '┐', '─', 2);
-    if (state.showHeaders || mode === 'markdown') {
+    if (state.showHeaders || mode !== 'column') {
       yield* rowParts(columns, true);
       if (mode === 'column') yield* border('', '  ', '', '-', 0);
       if (mode === 'markdown') yield* border('|-', '-|-', '-|', '-', 0);

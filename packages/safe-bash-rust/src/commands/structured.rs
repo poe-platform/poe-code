@@ -22424,15 +22424,12 @@ fn cmd_sqlite3(args: &[String], stdin: &str, cwd: &str, fs: &dyn SafeBashFs) -> 
             }
             "-markdown" => {
                 mode = "markdown".to_string();
-                header_mode = true;
             }
             "-box" => {
                 mode = "box".to_string();
-                header_mode = true;
             }
             "-table" => {
                 mode = "table".to_string();
-                header_mode = true;
             }
             "-column" => {
                 mode = "column".to_string();
@@ -22722,16 +22719,6 @@ fn cmd_sqlite3(args: &[String], stdin: &str, cwd: &str, fs: &dyn SafeBashFs) -> 
                 }
                 "json" => {
                     json_mode = true;
-                }
-                "markdown" => {
-                    if m_arg.is_none() {
-                        header_mode = true;
-                    }
-                }
-                "box" | "table" => {
-                    if m_arg.is_none() {
-                        header_mode = true;
-                    }
                 }
                 "column" => {
                     if !headers_explicit {
@@ -27666,7 +27653,7 @@ fn format_sql_result_rows(
         } else if mode == "box" {
             out.push_str(&render_border("┌", "┬", "┐", "─", 2));
         }
-        if header_mode || mode == "markdown" {
+        if header_mode || mode != "column" {
             out.push_str(&render_row(headers, true));
             match mode {
                 "column" => out.push_str(&render_border("", "  ", "", "-", 0)),

@@ -190,11 +190,6 @@ function setOutputMode(state: CliSessionState, mode: string, argument?: string):
     case "insert":
       if (argument) state.insertTable = argument;
       break;
-    case "table":
-    case "box":
-    case "markdown":
-      if (argument === undefined) state.showHeaders = true;
-      break;
   }
 }
 
@@ -566,13 +561,10 @@ export function createSqlite3Command(options: Sqlite3CommandsOptions = {}): Comm
         state.mode = "column";
       } else if (arg === "-table" || arg === "--table") {
         state.mode = "table";
-        state.showHeaders = true;
       } else if (arg === "-box" || arg === "--box") {
         state.mode = "box";
-        state.showHeaders = true;
       } else if (arg === "-markdown" || arg === "--markdown") {
         state.mode = "markdown";
-        state.showHeaders = true;
       } else if (arg === "-quote" || arg === "--quote") {
         state.mode = "quote";
       } else if (arg === "-tabs" || arg === "--tabs") {
@@ -1596,13 +1588,10 @@ export function evalSyncSqlite3(
         state.mode = "column";
       } else if (arg === "-table" || arg === "--table") {
         state.mode = "table";
-        state.showHeaders = true;
       } else if (arg === "-box" || arg === "--box") {
         state.mode = "box";
-        state.showHeaders = true;
       } else if (arg === "-markdown" || arg === "--markdown") {
         state.mode = "markdown";
-        state.showHeaders = true;
       } else if (arg === "-quote" || arg === "--quote") {
         state.mode = "quote";
       } else if (arg === "-tabs" || arg === "--tabs") {

@@ -36,6 +36,20 @@ for (const [index, item] of reference.cases.entries()) test(`in2csv frozen origi
   assert.deepEqual(await invoke(item), { stdout: item.stdout, stderr: item.stderr, status: item.status, effects: item.effects });
 });
 
+for (const options of [[], ['--no-header-row'], ['--reset-dimensions']]) test(`XLSX empty sheet has no invented columns: ${options.join(' ')}`, async () => {
+  const bytes = readFileSync(new URL('../../safe-bash-rust/tests/fixtures/empty-sheet.xlsx', import.meta.url));
+  const writes = new Map<string, string>();
+  const result = await invoke({ argv: ['--sheet', 'Empty', '--write-sheets', '-', '--use-sheet-names', ...options, '/work/input.xlsx'], files: {}, binaries: {}, stdin: '', stdout: '', stderr: '', status: 0, effects: {} }, false, {
+    fs: {
+      readFile: async () => bytes,
+      writeFile: async (path, content) => { writes.set(path, new TextDecoder().decode(content)); }
+    }
+  });
+  assert.deepEqual(result, { stdout: '\n', stderr: '', status: 0, effects: {} });
+  assert.equal(writes.get('/work/input_Empty.csv'), '\n');
+  assert.equal(writes.get('/work/input_Data.csv'), options.includes('--no-header-row') ? 'a,b\nk,v\nx,1\n' : 'k,v\nx,True\n');
+});
+
 for (const skip of [3, 999]) test(`XLSX skip-lines ${skip} retains the empty table header`, async () => {
   const bytes = readFileSync(new URL('../../safe-bash-rust/tests/fixtures/skip-rows.xlsx', import.meta.url));
   const result = await invoke({ argv: ['--skip-lines', String(skip), '--no-header-row', '/work/input.xlsx'], files: {}, binaries: {}, stdin: '', stdout: '', stderr: '', status: 0, effects: {} }, false, {

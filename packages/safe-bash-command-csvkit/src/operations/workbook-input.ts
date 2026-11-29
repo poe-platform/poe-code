@@ -67,7 +67,8 @@ export class WorkbookInput {
             cells[address] = { t: cell.type, v: cell.value, z: cell.format, ...(cell.rawValue === undefined ? {} : { rawValue: cell.rawValue }), ...(cell.type === 'e' ? { w: String(cell.value) } : {}) };
             if (cell.type === 'd' && typeof cell.value === 'string') dates.set(address, cell.value);
           }
-          const reset = r.options.reset_dimensions || r.options.reset_dimensions === null && sheet.dimension === 'A1';
+          const reset = r.options.reset_dimensions || r.options.reset_dimensions === null &&
+            (sheet.dimension === 'A1' || sheet.dimension === 'A1:A1');
           const range = !reset && sheet.dimension ? sheet.dimension : maxRow < 0 ? undefined : `A1:${formatA1(maxRow, maxColumn, workbookAddressBounds)}`;
           if (range !== undefined) cells['!ref'] = range;
           sheets[sheet.name] = cells; isoDates.set(sheet.name, dates);

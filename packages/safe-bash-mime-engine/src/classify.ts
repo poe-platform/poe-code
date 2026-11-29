@@ -18,6 +18,25 @@ function ascii(bytes: Uint8Array, start: number, length: number): string {
   return String.fromCharCode(...bytes.subarray(start, start + length));
 }
 
+function officeZip(bytes: Uint8Array): Classification | undefined {
+  const view = new DataView(bytes.buffer, bytes.byteOffset, bytes.byteLength);
+  let offset = 0;
+  while (offset <= bytes.length - 30 && matches(bytes, [80, 75, 3, 4], offset)) {
+    const nameLength = view.getUint16(offset + 26, true);
+    const dataStart = offset + 30 + nameLength + view.getUint16(offset + 28, true);
+    if (dataStart > bytes.length) return undefined;
+    const name = ascii(bytes, offset + 30, Math.min(nameLength, 5));
+    if (name.startsWith("xl/")) return result("Microsoft Excel 2007+", "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet");
+    if (name.startsWith("word/")) return result("Microsoft Word 2007+", "application/vnd.openxmlformats-officedocument.wordprocessingml.document");
+    if (name.startsWith("ppt/")) return result("Microsoft PowerPoint 2007+", "application/vnd.openxmlformats-officedocument.presentationml.presentation");
+    // Data descriptors and ZIP64 do not give a usable local compressed size.
+    const size = view.getUint32(offset + 18, true);
+    if ((view.getUint16(offset + 6, true) & 8) !== 0 || size === 0xffffffff) return undefined;
+    offset = dataStart + size;
+  }
+  return undefined;
+}
+
 function magic(bytes: Uint8Array): Classification | undefined {
   const view = new DataView(bytes.buffer, bytes.byteOffset, bytes.byteLength);
   if (bytes.length >= 33 && matches(bytes, [137, 80, 78, 71, 13, 10, 26, 10]) && view.getUint32(8) === 13 && ascii(bytes, 12, 4) === "IHDR"
@@ -39,7 +58,7 @@ function magic(bytes: Uint8Array): Classification | undefined {
   if (bytes.length >= 10 && ascii(bytes, 0, 3) === "BZh" && bytes[3]! >= 49 && bytes[3]! <= 57 && (ascii(bytes, 4, 6) === "1AY&SY" || matches(bytes, [23, 114, 69, 56, 80, 144], 4))) return result("bzip2 compressed data", "application/x-bzip2");
   if (bytes.length >= 12 && matches(bytes, [253, 55, 122, 88, 90, 0]) && bytes[6] === 0 && bytes[7]! <= 15) return result("XZ compressed data", "application/x-xz");
   if (bytes.length >= 6 && matches(bytes, [40, 181, 47, 253]) && (bytes[4]! & 24) === 0) return result("Zstandard compressed data", "application/zstd");
-  if ((bytes.length >= 30 && matches(bytes, [80, 75, 3, 4])) || (bytes.length >= 22 && matches(bytes, [80, 75, 5, 6]))) return result("Zip archive data", "application/zip");
+  if ((bytes.length >= 30 && matches(bytes, [80, 75, 3, 4])) || (bytes.length >= 22 && matches(bytes, [80, 75, 5, 6]))) return officeZip(bytes) ?? result("Zip archive data", "application/zip");
   if (bytes.length >= 8 && matches(bytes, [55, 122, 188, 175, 39, 28])) return result("7-zip archive data", "application/x-7z-compressed");
   if (matches(bytes, [82, 97, 114, 33, 26, 7, 0]) || matches(bytes, [82, 97, 114, 33, 26, 7, 1, 0])) return result("RAR archive data", "application/vnd.rar");
   if (bytes.length >= 512 && ascii(bytes, 257, 5) === "ustar") {

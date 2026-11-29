@@ -80,7 +80,9 @@ export function sniffMimeType(path: string, bytes: Uint8Array): string {
     if (mimeType) return mimeType;
   }
   if (ascii(0, "%PDF-")) return "application/pdf";
-  if (matches([0x50, 0x4b, 3, 4]) || matches([0x50, 0x4b, 5, 6])) return "application/zip";
+  if (matches([0x50, 0x4b, 3, 4]) || matches([0x50, 0x4b, 5, 6])) {
+    return bytes.length >= 30 ? classify(bytes, true).mime : "application/zip";
+  }
   if (matches([0x1f, 0x8b])) return "application/gzip";
   if (matches([0x49, 0x49, 42, 0]) || matches([0x4d, 0x4d, 0, 42])) return "image/tiff";
   if (ascii(0, "BM")) return "image/bmp";

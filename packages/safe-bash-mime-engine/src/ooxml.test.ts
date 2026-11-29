@@ -1,0 +1,60 @@
+import assert from "node:assert/strict";
+import { test } from "node:test";
+import { classify } from "./classify.js";
+import { sniffMimeType } from "./index.js";
+
+function entry(name: string, payload: Uint8Array = Buffer.alloc(0), extra: Uint8Array = Buffer.alloc(0)): Buffer {
+  const filename = Buffer.from(name);
+  const header = Buffer.alloc(30);
+  header.writeUInt32LE(0x04034b50);
+  header.writeUInt32LE(payload.length, 18);
+  header.writeUInt32LE(payload.length, 22);
+  header.writeUInt16LE(filename.length, 26);
+  header.writeUInt16LE(extra.length, 28);
+  return Buffer.concat([header, filename, extra, payload]);
+}
+
+for (const [part, application, subtype] of [
+  ["xl/workbook.xml", "Excel", "spreadsheetml.sheet"],
+  ["word/document.xml", "Word", "wordprocessingml.document"],
+  ["ppt/presentation.xml", "PowerPoint", "presentationml.presentation"],
+] as const) {
+  test(`Office ZIP entry names identify ${application} without inflating contents`, () => {
+    const first = entry("[Content_Types].xml", Buffer.alloc(600), Buffer.alloc(20));
+    const bytes = Buffer.concat([first, entry(part, Buffer.from("<document/>"))]);
+    const mime = `application/vnd.openxmlformats-officedocument.${subtype}`;
+    for (const sample of [bytes, bytes.subarray(0, first.length + 30 + part.length)]) {
+      assert.deepEqual(classify(sample, false), {
+        description: `Microsoft ${application} 2007+`, mime, encoding: "binary",
+      });
+      assert.equal(sniffMimeType("upload.zip", sample), mime);
+    }
+    // Openpyxl places document properties before the Office parts.
+    assert.equal(classify(Buffer.concat([entry("docProps/app.xml"), entry(part)]), true).mime, mime);
+  });
+}
+
+test("ZIP payloads and misleading extensions do not identify Office documents", () => {
+  for (const bytes of [
+    entry("readme.txt", Buffer.from("xl/workbook.xml word/document.xml ppt/presentation.xml")),
+    entry("readme.txt", entry("xl/workbook.xml")),
+    entry("backup/xl/workbook.xml"),
+    entry("xl-not-a-workbook.xml"),
+  ]) {
+    assert.equal(classify(bytes, true).mime, "application/zip");
+    assert.equal(sniffMimeType("book.xlsx", bytes), "application/zip");
+  }
+});
+
+test("incomplete and unsupported ZIP headers safely retain the generic ZIP type", () => {
+  const bytes = entry("xl/workbook.xml");
+  for (let length = 30; length < bytes.length; length++) {
+    assert.equal(classify(bytes.subarray(0, length), false).mime, "application/zip");
+  }
+  for (const [offset, value] of [[6, 8], [18, 0xffffffff], [26, 0xffff], [28, 0xffff]] as const) {
+    const first = entry("[Content_Types].xml");
+    if (offset === 18) first.writeUInt32LE(value, offset);
+    else first.writeUInt16LE(value, offset);
+    assert.equal(classify(Buffer.concat([first, bytes]), true).mime, "application/zip");
+  }
+});

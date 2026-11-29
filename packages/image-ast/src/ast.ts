@@ -67,6 +67,7 @@ export type ColorInput =
     };
 
 export interface RgbaImage {
+  readonly tiffCompression?: number | undefined;
   readonly tgaCompression?: "none" | "rle";
   readonly jpegSamplingFactor?: string;
   readonly montage?: { readonly geometry: string; readonly directory: readonly string[] } | undefined;
@@ -139,6 +140,7 @@ export interface RgbaImage {
 }
 
 export interface ImageMetadata {
+  readonly tiffCompression?: number | undefined;
   readonly tgaCompression?: "none" | "rle";
   readonly montage?: RgbaImage["montage"];
   readonly endian?: "lsb" | "msb";

@@ -271,6 +271,7 @@ export function readImageMetadata(
       meta = {
         ...(decoded.properties ? {properties:decoded.properties} : {}),
         format: "tiff",
+        tiffCompression: decoded.tiffCompression,
         ...(decoded.pages === undefined ? {} : {pages: decoded.pages}),
         width: decoded.width,
         height: decoded.height,

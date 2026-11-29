@@ -940,6 +940,7 @@ export function decodeTiffImage(bytes: Uint8Array, page = 0): RgbaImage {
     ...(metaChannels.length ? { metaChannels } : {}),
     ...(data16 ? {data16} : {}),
     format: "tiff",
+    tiffCompression: compression,
     ...(xPosition || yPosition ? {virtualCanvas: {width, height, x: Math.round(xPosition * xRes), y: Math.round(yPosition * yRes)}} : {}),
     ...(pages > 1 ? {pages} : {}),
     space: cmyk ? "cmyk" :

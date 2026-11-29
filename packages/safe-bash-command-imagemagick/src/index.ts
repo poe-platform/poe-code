@@ -135,6 +135,7 @@ import { distancePixelSteps, manhattanDistanceScale } from "./distance-kernel.js
 import { morphologyIntensityPixelSteps } from "./morphology-intensity.js";
 import { morphologyDifferencePixelSteps } from "./morphology-difference.js";
 import { hitAndMissPixelSteps, morphologyPixelSteps, type MorphologyRow } from "./morphology-kernel.js";
+import { morphologyPatterns, type MorphologyPattern } from "./morphology-patterns.js";
 import { edgePixelSteps } from "./edge-kernel.js";
 import { charcoalEdgePixelSteps, charcoalPixelSteps } from "./charcoal-kernel.js";
 import { shadePixelSteps, shadeMetaMaskPixelSteps } from "./shade-kernel.js";
@@ -898,7 +899,7 @@ function parseMagickMorphologyMethod(raw: string): { method: string; iterations:
   const iterations = count === undefined ? 1 : Number(count);
   if (!Number.isSafeInteger(iterations) || iterations < 0 || count === "")
     throw new Error(`unsupported morphology iteration count '${raw}'`);
-  return { method, iterations };
+  return { method: ["hmt", "hit-and-miss", "hit_and_miss"].includes(method) ? "hitandmiss" : method, iterations };
 }
 
 function validateMagickStatistic(name: string): void {
@@ -907,7 +908,7 @@ function validateMagickStatistic(name: string): void {
   }
 }
 
-type MorphologyStep = { mode: "distance"; scale: number; reverse: boolean; source: number } | { mode: "thinning" | "thicken"; kernels: { foreground: number[][]; background: number[][] }[] } | { mode: "min" | "max" | "min-intensity" | "max-intensity" | "median" | "mean" | "mode" | "rms" | "standarddeviation" | "contrast" | "nonpeak" | "gradient"; source: number } | { mode: "diff"; a: number; b: number };
+type MorphologyStep = { mode: "distance"; scale: number; reverse: boolean; source: number } | { mode: "hitandmiss" | "thinning" | "thicken"; kernels: MorphologyPattern[] } | { mode: "min" | "max" | "min-intensity" | "max-intensity" | "median" | "mean" | "mode" | "rms" | "standarddeviation" | "contrast" | "nonpeak" | "gradient"; source: number } | { mode: "diff"; a: number; b: number };
 function flatMorphologyRows(spec: string, match?: 0 | 1): number[][] | undefined {
   const colon = spec.indexOf(":");
   const rectangle = (colon < 0 ? spec : spec.slice(0, colon)).toLowerCase() === "rectangle";
@@ -932,13 +933,13 @@ function flatMorphologyRows(spec: string, match?: 0 | 1): number[][] | undefined
       if (cell === "-" || cell.toLowerCase() === "nan") continue;
       const value = Number(cell);
       if (value !== 1 && value !== 0) throw new Error(`unsupported non-flat morphology kernel '${spec}'`);
-      if (value === (match ?? 1)) offsets.push(column - x);
+      if (value === 1) offsets.push(column - x);
     }
   }
   return rows;
 }
 
-function magickMorphologyPlan(methodRaw: string, kernelSpec: string, statistic = false): { rows: MorphologyRow[]; backgroundRows?: MorphologyRow[]; dilateRows?: MorphologyRow[]; steps: MorphologyStep[]; iterations: number } {
+function magickMorphologyPlan(methodRaw: string, kernelSpec: string, statistic = false): { rows: MorphologyRow[]; dilateRows?: MorphologyRow[]; steps: MorphologyStep[]; iterations: number } {
   if (statistic) kernelSpec = kernelSpec.replace(",", "x").replace(":", "x").replace("/", "x");
   const { method, iterations } = parseMagickMorphologyMethod(statistic && normalizeMagickKeyword(methodRaw) === "undefined" ? "mean" : methodRaw);
   if (method === "distance") {
@@ -948,24 +949,12 @@ function magickMorphologyPlan(methodRaw: string, kernelSpec: string, statistic =
       { mode: "distance", scale, reverse: true, source: 1 }
     ] };
   }
-  if (method === "thinning" || method === "thicken") {
-    const specs = kernelSpec.toLowerCase() === "edges" ? [
-      "3x3:0,nan,1,0,nan,1,0,nan,1",
-      "3x3:1,nan,0,1,nan,0,1,nan,0",
-      "3x3:1,1,1,nan,nan,nan,0,0,0",
-      "3x3:0,0,0,nan,nan,nan,1,1,1"
-    ] : [kernelSpec];
-    const kernels = specs.map(spec => {
-      const foreground = flatMorphologyRows(spec, 1), background = flatMorphologyRows(spec, 0);
-      if (!foreground || !background) throw new Error(`invalid morphology kernel '${kernelSpec}'`);
-      return { foreground, background };
-    });
-    return { rows: [], iterations, steps: [{ mode: method, kernels }] };
-  }
-  if (method === "hitandmiss") {
-    const rows = flatMorphologyRows(kernelSpec, 1);
-    if (!rows) throw new Error(`invalid morphology kernel '${kernelSpec}'`);
-    return { rows, backgroundRows: flatMorphologyRows(kernelSpec, 0)!, iterations, steps: [{ source: 0, mode: "min" }] };
+  if (method === "hitandmiss" || method === "thinning" || method === "thicken") {
+    const kernels = morphologyPatterns(kernelSpec);
+    // Native multi-kernel HitAndMiss unions matches against the original input,
+    // including when a method count is supplied.
+    return { rows: [], iterations: method === "hitandmiss" && kernels.length > 1 ? Math.min(1, iterations) : iterations,
+      steps: [{ mode: method, kernels }] };
   }
   if (method === "nonpeak") return { iterations, rows: magickMedianRows(kernelSpec), steps: [{ source: 0, mode: "nonpeak" }] };
   if (statistic && method === "gradient") return { iterations, rows: magickMedianRows(kernelSpec), steps: [{ source: 0, mode: "gradient" }] };
@@ -1054,8 +1043,8 @@ function* applyMagickMorphology4ChSteps(img: RgbaImage, plan: ReturnType<typeof 
         if ("kernels" in step) {
             let source = images.at(-1)!;
             for (let pass = 0; pass < plan.iterations; pass++)
-                for (const kernel of step.kernels)
-                    source = yield* applyMagickRasterSteps(source, hitAndMissPixelSteps(source, kernel.foreground, kernel.background, channels, step.mode), signal);
+                for (const kernels of step.mode === "hitandmiss" ? [step.kernels] : step.kernels.map(kernel => [kernel]))
+                    source = yield* applyMagickRasterSteps(source, hitAndMissPixelSteps(source, kernels, channels, step.mode), signal);
             images.push(source);
         } else if (step.mode === "diff") {
             const a = images[step.a]!, b = images[step.b]!;
@@ -1063,7 +1052,7 @@ function* applyMagickMorphology4ChSteps(img: RgbaImage, plan: ReturnType<typeof 
         } else {
             let source = images[step.source]!;
             for (let pass = 0; pass < plan.iterations; pass++)
-                source = yield* applyMagickRasterSteps(source, !plan.backgroundRows && source.space !== "cmyk" && (step.mode === "max" || step.mode === "min" || step.mode === "mean" || step.mode === "gradient") && source.evaluateSamples ? morphologyWorkingPixelSteps(source, step.mode === "max" ? plan.dilateRows ?? plan.rows : plan.rows, step.mode, channels, virtualPixel, background) : step.mode === "min-intensity" || step.mode === "max-intensity" ? morphologyIntensityPixelSteps(source, step.mode === "max-intensity" ? plan.dilateRows ?? plan.rows : plan.rows, step.mode === "max-intensity" ? "max" : "min", channels) : step.mode === "distance" ? distancePixelSteps(source, step.scale, step.reverse, channels) : plan.backgroundRows ? hitAndMissPixelSteps(source, plan.rows, plan.backgroundRows, channels) : morphologyPixelSteps(source, step.mode === "max" ? plan.dilateRows ?? plan.rows : plan.rows, step.mode, channels, virtualPixel, background, seed), signal);
+                source = yield* applyMagickRasterSteps(source, source.space !== "cmyk" && (step.mode === "max" || step.mode === "min" || step.mode === "mean" || step.mode === "gradient") && source.evaluateSamples ? morphologyWorkingPixelSteps(source, step.mode === "max" ? plan.dilateRows ?? plan.rows : plan.rows, step.mode, channels, virtualPixel, background) : step.mode === "min-intensity" || step.mode === "max-intensity" ? morphologyIntensityPixelSteps(source, step.mode === "max-intensity" ? plan.dilateRows ?? plan.rows : plan.rows, step.mode === "max-intensity" ? "max" : "min", channels) : step.mode === "distance" ? distancePixelSteps(source, step.scale, step.reverse, channels) : morphologyPixelSteps(source, step.mode === "max" ? plan.dilateRows ?? plan.rows : plan.rows, step.mode, channels, virtualPixel, background, seed), signal);
             images.push(source);
         }
     }
@@ -16912,7 +16901,8 @@ function* evaluatePipelineTokensSteps(tokens: readonly string[], files: Map<stri
                 });
             }
             else {
-                const plans = kernelSpec.split(";").map(part => magickMorphologyPlan(method, part.trim()));
+                const pattern = ["hitandmiss", "thinning", "thicken"].includes(parseMagickMorphologyMethod(method).method);
+                const plans = (pattern ? [kernelSpec] : kernelSpec.split(";")).map(part => magickMorphologyPlan(method, part.trim()));
                 const channels = state.channelExplicit ? [state.channels.r, state.channels.g, state.channels.b, state.channels.a] : undefined;
                 stack = yield* mapMagickImagesSteps(stack, function* (im) {
                     const compose = (im.properties?.["artifact:morphology:compose"] ?? state.optionProperties?.["morphology:compose"] ?? "none").toLowerCase();
@@ -17829,8 +17819,8 @@ async function morphStoredMagickImage(image: StoredRgbaImage, backend: CompareFi
         if ("kernels" in step) {
             let source = images.at(-1)!;
             for (let pass = 0; pass < plan.iterations; pass++)
-                for (const kernel of step.kernels)
-                    source = await transformStoredMagickRaster(source, backend, hitAndMissPixelSteps(source, kernel.foreground, kernel.background, channels, step.mode), signal);
+                for (const kernels of step.mode === "hitandmiss" ? [step.kernels] : step.kernels.map(kernel => [kernel]))
+                    source = await transformStoredMagickRaster(source, backend, hitAndMissPixelSteps(source, kernels, channels, step.mode), signal);
             images.push(source);
         } else if (step.mode === "diff") {
             const a = images[step.a]!, b = images[step.b]!;
@@ -17838,7 +17828,7 @@ async function morphStoredMagickImage(image: StoredRgbaImage, backend: CompareFi
         } else {
             let source = images[step.source]!;
             for (let pass = 0; pass < plan.iterations; pass++)
-                source = await transformStoredMagickRaster(source, backend, !plan.backgroundRows && source.space !== "cmyk" && (step.mode === "max" || step.mode === "min" || step.mode === "mean" || step.mode === "gradient") && source.storedEvaluateSamples !== undefined ? morphologyWorkingPixelSteps(source, step.mode === "max" ? plan.dilateRows ?? plan.rows : plan.rows, step.mode, channels, virtualPixel, background) : step.mode === "min-intensity" || step.mode === "max-intensity" ? morphologyIntensityPixelSteps(source, step.mode === "max-intensity" ? plan.dilateRows ?? plan.rows : plan.rows, step.mode === "max-intensity" ? "max" : "min", channels) : step.mode === "distance" ? distancePixelSteps(source, step.scale, step.reverse, channels) : plan.backgroundRows ? hitAndMissPixelSteps(source, plan.rows, plan.backgroundRows, channels) : morphologyPixelSteps(source, step.mode === "max" ? plan.dilateRows ?? plan.rows : plan.rows, step.mode, channels, virtualPixel, background, seed), signal);
+                source = await transformStoredMagickRaster(source, backend, source.space !== "cmyk" && (step.mode === "max" || step.mode === "min" || step.mode === "mean" || step.mode === "gradient") && source.storedEvaluateSamples !== undefined ? morphologyWorkingPixelSteps(source, step.mode === "max" ? plan.dilateRows ?? plan.rows : plan.rows, step.mode, channels, virtualPixel, background) : step.mode === "min-intensity" || step.mode === "max-intensity" ? morphologyIntensityPixelSteps(source, step.mode === "max-intensity" ? plan.dilateRows ?? plan.rows : plan.rows, step.mode === "max-intensity" ? "max" : "min", channels) : step.mode === "distance" ? distancePixelSteps(source, step.scale, step.reverse, channels) : morphologyPixelSteps(source, step.mode === "max" ? plan.dilateRows ?? plan.rows : plan.rows, step.mode, channels, virtualPixel, background, seed), signal);
             images.push(source);
         }
     }
@@ -20563,7 +20553,8 @@ async function tryConvertFilesResult(argv: readonly string[], input: ConvertFile
                     return image;
                 });
             } else {
-                const plans = spec.split(";").map(part => magickMorphologyPlan(method, part.trim()));
+                const pattern = ["hitandmiss", "thinning", "thicken"].includes(parseMagickMorphologyMethod(method).method);
+                const plans = (pattern ? [spec] : spec.split(";")).map(part => magickMorphologyPlan(method, part.trim()));
                 const channels = state.channelExplicit ? [state.channels.r, state.channels.g, state.channels.b, state.channels.a] : undefined;
                 const background = state.background, virtualPixel = state.virtualPixel, optionProperties = state.optionProperties;
                 steps.push(async (image, backend) => {

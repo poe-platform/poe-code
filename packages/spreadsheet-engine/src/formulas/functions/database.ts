@@ -134,8 +134,7 @@ function aggregate(name: string, args: readonly (Value | undefined)[], host: Fun
     if (!missingField && name !== "DGET" && value.kind === "blank") continue;
     const matches = conditions.some(list => list.every(condition => {
       host.tick();
-      // Released database matching skips conditions for an absent sparse cell.
-      return !host.cell(sheet, row, condition.column) || criterion(host.read(sheet, row, condition.column), condition.value, host);
+      return criterion(host.read(sheet, row, condition.column), condition.value, host);
     }));
     if (!matches) continue;
     if (missingField) { values.push(value); continue; }

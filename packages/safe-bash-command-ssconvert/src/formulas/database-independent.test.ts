@@ -59,11 +59,21 @@ it("matches numeric columns beyond the database range", () => {
   expect(calculate("=DSUM(A1:B3,3,D1:D2)", data)).toEqual(n(18));
   expect(calculate("=DSUM(A1:B3,0,D1:D2)", data)).toEqual(e("#NUM!"));
 });
-it("skips a criterion against an absent sparse database cell", () => {
+it("evaluates a criterion against an absent sparse database cell as blank", () => {
   const data = fixture(s(">99")).filter(value => !(value.row === 1 && value.column === 0));
-  expect(calculate('=DSUM(A1:B3,"Value",D1:D2)', data)).toEqual(n(2));
-  // Released fn-database/functions.c fetches the first-column cell before
-  // checking criteria with a missing field; the new blank fails >99.
+});
+it.each(["absent", "blank", "empty string"])("filters invoice approvals with an %s status", status => {
+  const data = [cell(0, 0, s("Approval")), cell(0, 1, s("Amount")),
+    cell(1, 0, s("Paid")), cell(1, 1, n(4250)), cell(2, 1, n(12500)),
+    cell(3, 0, s("Hold")), cell(3, 1, n(9000)), cell(0, 3, s("Approval")), cell(1, 3, s("Paid"))];
+  if (status !== "absent") data.push(cell(2, 0, status === "blank" ? { kind: "blank" } : s("")));
+  for (const [name, expected] of [["DSUM", 4250], ["DCOUNT", 1], ["DMAX", 4250]] as const) {
+    expect(calculate(`=${name}(A1:B4,"Amount",D1:D2)`, data)).toEqual(n(expected));
+  }
+  expect(calculate('=SUMIF(A2:A4,"Paid",B2:B4)', data)).toEqual(n(4250));
+  const emptyCriteria = data.map(value => value.row === 1 && value.column === 3 ? cell(1, 3, s("")) : value);
+  expect(calculate('=DSUM(A1:B4,"Amount",D1:D2)', emptyCriteria)).toEqual(n(12500));
+  expect(calculate('=DSUM(A1:B3,"Value",D1:D2)', data)).toEqual(n(0));
   expect(calculate("=DCOUNT(A1:B3,,D1:D2)", data)).toEqual(n(0));
   expect(calculate("=DCOUNTA(A1:B3,,D1:D2)", data)).toEqual(n(0));
 });
@@ -124,13 +134,13 @@ it.each(["DCOUNT", "DCOUNTA"])("persists %s fetched blank cells without modifyin
   expect(recalculateWorkbook(calculated, context, true).sheets[0]!.cells).toHaveLength(9);
 });
 
-it.each<[boolean, number]>([[true, 0], [false, 2]])("preserves materialization order when count runs first: %s", (countFirst, expectedSum) => {
+it.each([true, false])("keeps totals independent of whether count runs first: %s", countFirst => {
   const data = fixture(s(">99")).filter(value => !(value.row === 1 && value.column === 0));
   const count = { ...cell(20, 20, n(999)), formula: '=DCOUNT(A1:B3,,D1:D2)', formulaDirty: true };
   const total = { ...cell(21, 20, n(999)), formula: '=DSUM(A1:B3,"Value",D1:D2)', formulaDirty: true };
   const book: Workbook = { sheets: [{ id: "s", name: "Sheet1", cells: [...(countFirst ? [count, total] : [total, count]), ...data] }] };
   const calculated = recalculateWorkbook(book, context);
-  expect(calculated.sheets[0]!.cells.find(value => value.row === 21)?.value).toEqual(n(expectedSum));
+  expect(calculated.sheets[0]!.cells.find(value => value.row === 21)?.value).toEqual(n(0));
   expect(calculated.sheets[0]!.cells.find(value => value.row === 20)?.value).toEqual(n(0));
   expect(book.sheets[0]!.cells.some(value => value.row === 1 && value.column === 0)).toBe(false);
 });

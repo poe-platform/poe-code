@@ -40,6 +40,7 @@ import "./yq-unicode-block.wasm.test.mjs";
 import "./yq-explicit-blank-block.wasm.test.mjs";
 import "./yq-custom-scalar-json.wasm.test.mjs";
 import "./yq-core-tag-json.wasm.test.mjs";
+import "./yq-tag-truth.wasm.test.mjs";
 import "./yq-array-multiply.wasm.test.mjs";
 import "./yq-string-repeat.wasm.test.mjs";
 import "./yq-scalar-traversal.wasm.test.mjs";

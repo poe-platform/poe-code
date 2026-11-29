@@ -1350,7 +1350,7 @@ export class Evaluator {
       else if (name === "documentIndex" || name === "document_index" || name === "di") result = BigInt(input.document.documentIndex);
       else if (name === "fileIndex" || name === "file_index" || name === "fi") result = BigInt(input.document.fileIndex);
       else if (name === "filename") result = input.document.filename;
-      else if (name === "not") result = !truth(base.node, yaml);
+      else if (name === "not") result = !truth(input.node, yaml);
       else if (name === "length") {
         let length = yaml.isCollection(base.node) ? base.node.items.length : 0;
         if (yaml.isScalar(base.node) && nodeTag(base.node, yaml) !== "!!null") {

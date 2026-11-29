@@ -47,6 +47,13 @@ struct Candidate {
 }
 
 impl Candidate {
+    fn truthy(&self) -> bool {
+        self.style
+            .as_ref()
+            .is_some_and(|style| style.custom_tagged || style.alias.is_some())
+            || self.value.is_truthy()
+    }
+
     fn at_path(&self, path: &[JVal]) -> Result<Self, JqFault> {
         let mut selected = self.clone();
         for key in path {
@@ -618,9 +625,13 @@ pub(super) fn visit(
             let qualified = candidate
                 .style
                 .as_ref()
-                .and_then(|style| style.typed.as_ref())
-                .filter(|(tag, _)| *tag == "!!bool")
-                .map_or_else(|| candidate.value.is_truthy(), |(_, text)| text != "false");
+                .is_some_and(|style| style.custom_tagged)
+                || candidate
+                    .style
+                    .as_ref()
+                    .and_then(|style| style.typed.as_ref())
+                    .filter(|(tag, _)| *tag == "!!bool")
+                    .map_or_else(|| candidate.value.is_truthy(), |(_, text)| text != "false");
             yq.any_truthy.set(yq.any_truthy.get() || qualified);
             yq.output_origins.borrow_mut().push(candidate.origin);
             yq.output_styles.borrow_mut().push(candidate.style.clone());
@@ -1587,10 +1598,7 @@ fn evaluate(
                 continue;
             }
             if op == "//" {
-                let matches: Vec<_> = left
-                    .into_iter()
-                    .filter(|candidate| candidate.value.is_truthy())
-                    .collect();
+                let matches: Vec<_> = left.into_iter().filter(Candidate::truthy).collect();
                 if matches.is_empty() {
                     if evaluate(right, group, vars, bindings, emit)?.is_break() {
                         return Ok(ControlFlow::Break(()));
@@ -1624,7 +1632,7 @@ fn evaluate(
                     })
                 };
                 for first in left.iter().map(Some).chain(left.is_empty().then_some(None)) {
-                    let truthy = first.is_some_and(|candidate| candidate.value.is_truthy());
+                    let truthy = first.is_some_and(Candidate::truthy);
                     if if op == "and" { !truthy } else { truthy } {
                         if emit_bool(truthy)?.is_break() {
                             return Ok(ControlFlow::Break(()));
@@ -1636,7 +1644,7 @@ fn evaluate(
                         return Ok(ControlFlow::Break(()));
                     }
                     for second in right {
-                        if emit_bool(second.value.is_truthy())?.is_break() {
+                        if emit_bool(second.truthy())?.is_break() {
                             return Ok(ControlFlow::Break(()));
                         }
                     }
@@ -1810,18 +1818,69 @@ fn evaluate(
                 vars,
                 bindings,
                 &mut |condition| {
-                    if condition.value.is_truthy()
-                        || condition
-                            .style
-                            .as_ref()
-                            .is_some_and(|style| style.alias.is_some())
-                    {
+                    if condition.truthy() {
                         emit(input.clone())
                     } else {
                         Ok(ControlFlow::Continue(()))
                     }
                 },
             )?
+            .is_break()
+            {
+                return Ok(ControlFlow::Break(()));
+            }
+        }
+        return Ok(ControlFlow::Continue(()));
+    }
+    if name == "not" && argument.is_none()
+        || matches!(name, "any" | "all") && argument.is_none()
+        || matches!(name, "any_c" | "all_c") && argument.is_some_and(|text| !text.is_empty())
+    {
+        for input in inputs {
+            let result = if name == "not" {
+                !input.truthy()
+            } else {
+                let all = matches!(name, "all" | "all_c");
+                let JVal::Array(items) = &*input.value else {
+                    return Err(format!(
+                        "{} only supports arrays, was {}",
+                        if all { "all" } else { "any" },
+                        super::yq_tag(&input.value)
+                    )
+                    .into());
+                };
+                let mut result = all;
+                for (index, value) in items.iter().enumerate() {
+                    vars.remaining_loop_iterations.set(
+                        vars.remaining_loop_iterations
+                            .get()
+                            .checked_sub(1)
+                            .ok_or(JqFault::Limit("maxSteps"))?,
+                    );
+                    let member = input.selected(value.clone(), &index.to_string());
+                    let values = if let Some(argument) = argument {
+                        collect(argument, std::slice::from_ref(&member), vars, bindings)?
+                    } else {
+                        vec![member]
+                    };
+                    if values
+                        .first()
+                        .is_some_and(|candidate| candidate.truthy() != all)
+                    {
+                        result = !all;
+                        break;
+                    }
+                }
+                result
+            };
+            if emit(Candidate {
+                value: Rc::new(JVal::Bool(result)),
+                style: None,
+                scalar_text: None,
+                missing: false,
+                root: false,
+                ..input.clone()
+            })?
             .is_break()
             {
                 return Ok(ControlFlow::Break(()));

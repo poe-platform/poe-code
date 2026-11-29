@@ -5899,7 +5899,8 @@ fn cmd_yq(
     };
 
     if exit_status && !vals.iter().enumerate().any(|(index, value)| {
-        style_at(index).and_then(|style| style.typed.as_ref())
+        style_at(index).is_some_and(|style| style.custom_tagged)
+            || style_at(index).and_then(|style| style.typed.as_ref())
             .filter(|(tag, _)| *tag == "!!bool")
             .map_or_else(|| value.is_truthy(), |(_, text)| text != "false")
             || matches!(output_format.as_str(), "yaml" | "y")

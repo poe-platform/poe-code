@@ -36,6 +36,8 @@ YAML uses at least two spaces for `-I0` and `-I1`; larger values set the
 indentation width, including nested collections and in-place or split-file output.
 Use `-c` to count sequence markers in YAML indentation, including anchored lists;
 use `-ojson -I0` for compact JSON.
+Boolean filters treat YAML aliases and custom-tagged values as truthy, including
+aliases to `false` or `null` and custom-tagged values assigned either scalar.
 With `-e`, YAML aliases count as matches; JSON resolves aliases before checking
 whether any result is neither `false` nor `null`.
 Selected YAML collections retain anchors and flow style. Use `explode(.)` to expand

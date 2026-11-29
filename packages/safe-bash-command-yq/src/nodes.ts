@@ -61,6 +61,7 @@ export function nodeTag(node: Node, yaml: YamlModule): string {
 }
 
 export function truth(node: Node, yaml: YamlModule): boolean {
+  if (node.tag && !node.tag.startsWith("tag:yaml.org,2002:")) return true;
   if (node.tag === "tag:yaml.org,2002:null") return false;
   if (node.tag === "tag:yaml.org,2002:bool" && yaml.isScalar(node)) {
     return ["y", "yes", "on", "true"].includes(String(node.source ?? node.value).toLowerCase());

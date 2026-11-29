@@ -6364,6 +6364,20 @@ function* createSolidRgbaImageSteps(width: number, height: number, color: RgbaCo
     };
 }
 
+function decodeMagickText(text: string): string {
+    const parts: string[] = [];
+    let start = 0;
+    for (let index = 0; index < text.length; index++) {
+        if (text[index] !== "\\") continue;
+        parts.push(text.slice(start, index));
+        const next = text[++index];
+        parts.push(next === "n" ? "\n" : next === "r" ? "\r" : next === "\n" ? "" : next ?? "");
+        start = index + 1;
+    }
+    parts.push(text.slice(start));
+    return parts.join("");
+}
+
 function createFontLabel(text: string, state: MagickState, font: Uint8Array, wrap: boolean, signal?: AbortSignal): RgbaImage {
     const geometry = state.sizeGeometry === undefined ? undefined : parseMagickGeometry(state.sizeGeometry);
     const label = wrap ? undefined : measureFontLabel(font, text, geometry?.width ? state.sizeWidth : 0, geometry?.height ? state.sizeHeight : 0,
@@ -8229,34 +8243,36 @@ function* annotatePixelSteps(img: Pick<RgbaImage, "width" | "height">, offsetStr
     const g = parseMagickGeometry(offsetStart < 0 ? "" : geometry.slice(offsetStart));
     const scale = (state.density || 72) / 72;
     const fontSize = state.pointsize * scale;
-    const estW = Math.max(8, Math.ceil(text.length * fontSize * 0.6));
+    const lines = decodeMagickText(text).split("\n");
     const estH = Math.max(8, Math.ceil(fontSize));
-    const offset = gravityAdjustBox(img.width, img.height, estW, estH + (state.undercolor?.a ? Math.ceil(fontSize / 4) + 1 : 0), g.x, g.y, state.gravity);
-    const x = offset.x;
-    const y = state.gravity === undefined ? offset.y : offset.y + estH;
+    const lineHeight = Math.max(1, Math.ceil(fontSize * 1.2));
+    const offsets = lines.map(line => gravityAdjustBox(img.width, img.height,
+        Math.max(8, Math.ceil(line.length * fontSize * 0.6)),
+        estH + (lines.length - 1) * lineHeight + (state.undercolor?.a ? Math.ceil(fontSize / 4) + 1 : 0), g.x, g.y, state.gravity));
+    const y = offsets[0]!.y + (state.gravity === undefined ? 0 : estH);
     const glyphH = Math.max(1, Math.round(fontSize * 0.76));
     const glyphW = Math.max(1, Math.round(glyphH * (5 / 7)));
     const advanceX = Math.max(glyphW + 1, Math.round(glyphW * 1.2));
     const baseTopY = Math.round(y - glyphH);
-    const startX = x;
+    const originX = offsets[0]!.x;
     const edges: [number, number, number, number][] = [];
     const radius = state.strokeWidth * scale / 2;
     const edge = (ax: number, ay: number, bx: number, by: number) => {
         const points: [number, number, number, number] = [
-            startX + a * (ax - startX) + c * (ay - y), y + b * (ax - startX) + d * (ay - y),
-            startX + a * (bx - startX) + c * (by - y), y + b * (bx - startX) + d * (by - y)];
+            originX + a * (ax - originX) + c * (ay - y), y + b * (ax - originX) + d * (ay - y),
+            originX + a * (bx - originX) + c * (by - y), y + b * (bx - originX) + d * (by - y)];
         if (Math.min(points[0], points[2]) - radius >= img.width || Math.max(points[0], points[2]) + radius < 0 ||
             Math.min(points[1], points[3]) - radius >= img.height || Math.max(points[1], points[3]) + radius < 0) return;
         edges.push(points);
     };
-    if (state.stroke.a > 0 && radius > 0) for (let ci = 0; ci < text.length; ci++) {
+    if (state.stroke.a > 0 && radius > 0) for (const [row, line] of lines.entries()) for (let ci = 0; ci < line.length; ci++) {
         yield;
-        const ch = text.charCodeAt(ci);
+        const ch = line.charCodeAt(ci);
         if (ch <= 32) continue;
         const glyph = Math.max(0, Math.min(94, ch - 32));
         const ink = (gx: number, gy: number) => gx >= 0 && gx < 5 && gy >= 0 && gy < 7 && (FONT_5X7[glyph * 5 + gx]! & (1 << gy)) !== 0;
-        const left = Math.round(startX + ci * advanceX);
-        const top = baseTopY + ([103, 106, 112, 113, 121, 44, 59].includes(ch) ? Math.max(1, Math.round(glyphH / 7)) : 0);
+        const left = Math.round(offsets[row]!.x + ci * advanceX);
+        const top = baseTopY + row * lineHeight + ([103, 106, 112, 113, 121, 44, 59].includes(ch) ? Math.max(1, Math.round(glyphH / 7)) : 0);
         for (let gy = 0; gy < 7; gy++) for (let gx = 0; gx < 5; gx++) {
             if (!ink(gx, gy)) continue;
             const x0 = left + Math.ceil(gx * glyphW / 5), x1 = left + Math.ceil((gx + 1) * glyphW / 5);
@@ -8282,23 +8298,28 @@ function* annotatePixelSteps(img: Pick<RgbaImage, "width" | "height">, offsetStr
             dst[at + 3] = Math.round(combined * 255);
         };
         for (let i = 0; i < count; i++) {
-            const dx = (start + i) % img.width + 0.5 - startX, dy = Math.floor((start + i) / img.width) + 0.5 - y;
-            const screenX = Math.floor((d * dx - c * dy) / determinant + startX + 1e-9);
+            const dx = (start + i) % img.width + 0.5 - originX, dy = Math.floor((start + i) / img.width) + 0.5 - y;
+            const screenX = Math.floor((d * dx - c * dy) / determinant + originX + 1e-9);
             const screenY = Math.floor((a * dy - b * dx) / determinant + y + 1e-9);
             if (state.undercolor?.a) {
-                const top = Math.round(y - estH);
-                if (screenX >= Math.round(startX) && screenX < Math.round(startX) + text.length * advanceX
-                    && screenY >= top && screenY <= Math.round(y + Math.ceil(fontSize / 4)))
+                const row = Math.max(0, Math.min(lines.length - 1, Math.floor((screenY - (y - estH)) / lineHeight)));
+                const left = Math.round(offsets[row]!.x), top = Math.round(y - estH + row * lineHeight);
+                if (screenX >= left && screenX < left + lines[row]!.length * advanceX
+                    && screenY >= top && screenY <= Math.round(y + row * lineHeight + Math.ceil(fontSize / 4)))
                     paint(i * 4, state.undercolor);
             }
             if (fill.a === 0) continue;
+            const row = lines.length === 1 ? 0 : Math.floor((screenY - baseTopY) / lineHeight);
+            const line = lines[row];
+            if (line === undefined) continue;
+            const startX = offsets[row]!.x;
             const ci = Math.floor((screenX - Math.round(startX)) / advanceX);
-            if (ci < 0 || ci >= text.length) continue;
-            const ch = text.charCodeAt(ci);
+            if (ci < 0 || ci >= line.length) continue;
+            const ch = line.charCodeAt(ci);
             if (ch <= 32) continue;
             const glyphIdx = Math.max(0, Math.min(94, ch - 32));
             const isDescender = ch === 103 || ch === 106 || ch === 112 || ch === 113 || ch === 121 || ch === 44 || ch === 59;
-            const charTopY = baseTopY + (isDescender ? Math.max(1, Math.round(glyphH / 7)) : 0);
+            const charTopY = baseTopY + row * lineHeight + (isDescender ? Math.max(1, Math.round(glyphH / 7)) : 0);
             const px = screenX - Math.round(startX + ci * advanceX), py = screenY - charTopY;
             if (px < 0 || px >= glyphW || py < 0 || py >= glyphH) continue;
             const gx = Math.min(4, Math.floor((px + (glyphW < 5 ? 0.5 : 0)) * 5 / glyphW)), gy = Math.min(6, Math.floor((py + (glyphH < 7 ? 0.5 : 0)) * 7 / glyphH));
@@ -9162,7 +9183,7 @@ function* parseInputOperandsSteps(token: string, files: Map<string, Uint8Array>,
         return yield* applyMod([decodeImage(Uint8Array.from(atob(builtin), char => char.charCodeAt(0)))]);
     }
     if (lower.startsWith("label:") || lower.startsWith("caption:")) {
-        const text = baseToken.slice(baseToken.indexOf(":") + 1);
+        const source = baseToken.slice(baseToken.indexOf(":") + 1), text = decodeMagickText(source);
         const font = state.font === undefined ? defaultCaptionFont : files.get(state.font);
         if (!font) throw new Error(`unable to read font '${state.font}'`);
         const image = createFontLabel(text, state, font, lower.startsWith("caption:"));
@@ -9171,7 +9192,7 @@ function* parseInputOperandsSteps(token: string, files: Map<string, Uint8Array>,
         if (kind === "caption") {
             properties["caption:lines"] = String(wrapFontCaption(font, text, image!.width, state.pointsize, state.density, state.strokeWidth, undefined, !state.hasSize || state.captionHeight === 0).length);
         }
-        return yield* applyMod([Object.assign(image, { properties, [magickInput]: { filePath: text, inputFormat: kind.toUpperCase() } })]);
+        return yield* applyMod([Object.assign(image, { properties, [magickInput]: { filePath: source, inputFormat: kind.toUpperCase() } })]);
     }
     if (lower === "null:") {
         return yield* applyMod([Object.assign(yield* createSolidRgbaImageSteps(1, 1, state.background), { [magickInput]: { filePath: "null:", compression: "Undefined" } })]);
@@ -22455,7 +22476,7 @@ async function parseStoredCompareInput(token:string,state:MagickState,backend:Co
   if (pattern) image = { ...image, space: state.hasSize ? "srgb" : pattern.space, channels: state.hasSize || pattern.space === "srgb" ? 3 : 1, hasAlpha: false };
   image = Object.assign(image, { ...(pattern ? { bitsPerSample: state.hasSize ? state.inputDepth ?? 16 : pattern.bitsPerSample } : {}), [magickInput]: { filePath: pattern ? spec : first || "white", inputFormat: pattern && !state.hasSize ? pattern.format.toUpperCase() : baseToken.slice(0, baseToken.indexOf(":")).toUpperCase() } });
  }else if(lower.startsWith("label:")||lower.startsWith("caption:")){
-  const text = baseToken.slice(baseToken.indexOf(":") + 1), kind = lower.startsWith("caption:") ? "caption" : "label";
+  const source = baseToken.slice(baseToken.indexOf(":") + 1), text = decodeMagickText(source), kind = lower.startsWith("caption:") ? "caption" : "label";
   const font = state.font === undefined ? defaultCaptionFont : await backend.read(state.font, async source => {
    if (source.size > 16 * 1024 * 1024) throw new Error("font exceeds memory limit");
    return source.read(0, source.size, { signal });
@@ -22491,7 +22512,7 @@ async function parseStoredCompareInput(token:string,state:MagickState,backend:Co
   }
   const properties = { ...image!.properties, [kind]: text };
   if (kind === "caption") properties["caption:lines"] = String(wrapFontCaption(font, text, image!.width, state.pointsize, state.density, state.strokeWidth, signal, !state.hasSize || state.captionHeight === 0).length);
-  image = Object.assign(image!, { properties, [magickInput]: { filePath: text, inputFormat: kind.toUpperCase() } });
+  image = Object.assign(image!, { properties, [magickInput]: { filePath: source, inputFormat: kind.toUpperCase() } });
  }else{
   const generated=await drainSteps(parseInputOperandSteps(baseToken,new Map(),state),signal);
   if(generated)image=await backend.retain(generated);

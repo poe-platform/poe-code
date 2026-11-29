@@ -1008,8 +1008,7 @@ impl Reference {
             if self.range && first_sheet != last_sheet {
                 let last = sheets.clone().nth(last_sheet?)?;
                 let last = quote_sheet(last.as_ref());
-                // Preserve Calc's FormExcelSheetRange spelling, including its
-                // asymmetric quote handling when only the first name needs quotes.
+                // Quote the whole span when either endpoint needs quoting.
                 if prefix.starts_with('\'') {
                     prefix.pop();
                 } else if last.starts_with('\'') {
@@ -1017,6 +1016,9 @@ impl Reference {
                 }
                 prefix.push(':');
                 prefix.push_str(last.strip_prefix('\'').unwrap_or(&last));
+                if prefix.starts_with('\'') && !last.starts_with('\'') {
+                    prefix.push('\'');
+                }
             }
             prefix.push('!');
         }

@@ -10,12 +10,12 @@ export function* signatureSteps<Step = never>(
     const gray = image.space === "b-w" || image.space === "grey16";
     const channels = gray ? [0] : [0, 1, 2];
     if (image.hasAlpha) channels.push(3);
-    const packed = new Uint8Array(4096 * channels.length * 4);
+    const packed = new Uint8Array(512 * channels.length * 4);
     const view = new DataView(packed.buffer);
     try {
-        for (let position = 0; position < image.width * image.height * 4; position += 16384) {
+        for (let position = 0; position < image.width * image.height * 4; position += 2048) {
             yield;
-            const length = Math.min(16384, image.width * image.height * 4 - position);
+            const length = Math.min(2048, image.width * image.height * 4 - position);
             const chunk = load ? yield* load(position, length) : {
                 data: image.data!.subarray(position, position + length),
                 data16: image.data16?.subarray(position, position + length)

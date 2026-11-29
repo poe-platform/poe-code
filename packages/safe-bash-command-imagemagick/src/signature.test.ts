@@ -1,4 +1,5 @@
 import { createCommandArguments, type CommandContext } from "safe-bash-contracts/command";
+import { encodeImage } from "@poe-code/image-ast/portable";
 import { expect, it } from "vitest";
 import { MemoryFileSystem } from "@poe-code/safe-fs/core";
 import { createMagickCommand, runMagickCli, runMagickCliSync } from "./index.js";
@@ -30,4 +31,19 @@ it.each(fixtures)(`${mode} ${output}: expands native pixel signatures for $name`
     const result = mode === "sync" ? runMagickCliSync(args, files)
         : await runMagickCli(args, mode === "retained" ? { filesystem, cwd: "/" } : files);
     expect(result).toEqual({ exitCode: 0, stderr: "", stdout: `${signature}|${signature}|${signature}|%#|%[signature]` });
+});
+
+it("hashes retained 16-bit images across storage pages", async () => {
+    const data16 = Uint16Array.from({ length: 4097 * 4 }, (_, index) => (index * 17) % 65536);
+    const bytes = encodeImage({ width: 4097, height: 1, depth: "ushort", density: 72,
+        hasAlpha: true, channels: 4, space: "srgb", format: "png", data16,
+        data: Uint8Array.from(data16, value => Math.round(value / 257))
+    }, { format: "png" }).data;
+    const filesystem = new MemoryFileSystem();
+    await filesystem.writeFile("/input.png", bytes);
+    const args = ["identify", "-format", "%#", "/input.png"];
+    const expected = runMagickCliSync(args, new Map([["/input.png", bytes]]));
+    expect(expected).toMatchObject({ exitCode: 0, stderr: "" });
+    expect(expected.stdout).toHaveLength(64);
+    expect(await runMagickCli(args, { filesystem, cwd: "/" })).toEqual(expected);
 });

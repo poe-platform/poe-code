@@ -1,3 +1,4 @@
+import { formAppearanceFrameSteps } from "./form-appearance-frame.js";
 import { parseDefaultAppearanceString } from "./default-appearance.js";
 
 import { drainWork } from "../work.js";
@@ -370,7 +371,10 @@ function synthesizeTextAppearanceStream(
       .join(" ");
   }
   const colorPrefix = da.colorOp ? `${da.colorOp} ` : "";
-  const contentStr = `/Tx BMC q BT ${colorPrefix}/F1 ${da.fontSize} Tf ${tjOps} ET Q EMC\n`;
+  const frame = formAppearanceFrameSteps(targetDict, width, height);
+  let step = frame.next();
+  while (!step.done) step = frame.next(doc.resolve(step.value));
+  const contentStr = `${step.value}/Tx BMC q BT ${colorPrefix}/F1 ${da.fontSize} Tf ${tjOps} ET Q EMC\n`;
   const formStream = cosStream(new TextEncoder().encode(contentStr), {
     dict: cosDict({
       Type: cosName("XObject"),

@@ -1,3 +1,4 @@
+import { formAppearanceFrameSteps } from "./form-appearance-frame.js";
 import { IntegerTable, PagedStorage } from "@poe-code/safe-fs/storage";
 import { cosArray, cosBool, cosDict, cosName, cosNumber, cosString, decodePdfString, dictGet, dictSet, type PdfCosNode, type PdfCosRef } from "../ast.js";
 import { appendStoredRecord, readStoredRecord } from "../content/stored-record.js";
@@ -74,8 +75,11 @@ export async function generateRetainedFormAppearances(document: PdfRetainedDocum
     const daNode = await resolve(daValue);
     const da = daNode?.kind === "string" ? parseDefaultAppearanceString(decodePdfString(daNode), height) : { baseFont: "Helvetica", fontSize: 11, colorOp: undefined };
     const font = await store.allocate(cosDict({ Type: cosName("Font"), Subtype: cosName("Type1"), BaseFont: cosName(da.baseFont) }));
+    const decoration = formAppearanceFrameSteps(target.value, width, height);
+    let step = decoration.next();
+    while (!step.done) step = decoration.next(await resolve(step.value));
     const ap = await stream(cosDict({ Type: cosName("XObject"), Subtype: cosName("Form"), FormType: cosNumber(1), BBox: cosArray([0, 0, width, height].map(v => cosNumber(v))), Resources: cosDict({ Font: cosDict({ F1: font }) }) }),
-      serializeFormAppearanceChunks(text, { width, height, fontSize: da.fontSize, ...(da.colorOp ? { colorOp: da.colorOp } : {}), alignment: frame.q, ...(frame.maxLen === undefined ? {} : { maxLength: frame.maxLen }), comb: !!(frame.ff & (1 << 24)), password: !!(frame.ff & (1 << 13)), signal }));
+      serializeFormAppearanceChunks(text, { width, height, frame: step.value, fontSize: da.fontSize, ...(da.colorOp ? { colorOp: da.colorOp } : {}), alignment: frame.q, ...(frame.maxLen === undefined ? {} : { maxLength: frame.maxLen }), comb: !!(frame.ff & (1 << 24)), password: !!(frame.ff & (1 << 13)), signal }));
     dictSet(target.value, "AP", cosDict({ N: ap })); await store.set(target.owner);
   }
   async function onValue(location: Location): Promise<string> {

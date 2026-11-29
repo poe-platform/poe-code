@@ -1,0 +1,56 @@
+import { dictGet, type PdfCosDict, type PdfCosNode } from "../ast.js";
+import { PdfError } from "../errors.js";
+
+type FrameWork<T> = Generator<PdfCosNode | undefined, T, PdfCosNode | undefined>;
+
+function* numbers(node: PdfCosNode | undefined, limit: number): FrameWork<number[]> {
+  const array = yield node;
+  if (array?.kind !== "array") return [];
+  if (array.items.length > limit) throw new PdfError("E_LIMIT", "PDF form decoration array limit exceeded");
+  const values: number[] = [];
+  for (const item of array.items) {
+    const value = yield item;
+    if (value?.kind !== "number" || !Number.isFinite(value.value)) throw new PdfError("E_PARSE", "Invalid PDF form decoration number");
+    values.push(value.value);
+  }
+  return values;
+}
+
+function color(values: number[], stroke = false): string {
+  const operator = values.length === 1 ? "g" : values.length === 3 ? "rg" : values.length === 4 ? "k" : undefined;
+  if (!operator) throw new PdfError("E_PARSE", "Invalid PDF form decoration color");
+  return `${values.join(" ")} ${stroke ? operator.toUpperCase() : operator}`;
+}
+
+/** Resolve widget decoration for both buffered and retained appearance writers. */
+export function* formAppearanceFrameSteps(widget: PdfCosDict, width: number, height: number): FrameWork<string> {
+  const mk = yield dictGet(widget, "MK"), bs = yield dictGet(widget, "BS");
+  const background = yield* numbers(mk?.kind === "dict" ? dictGet(mk, "BG") : undefined, 4);
+  const borderColor = yield* numbers(mk?.kind === "dict" ? dictGet(mk, "BC") : undefined, 4);
+  let output = background.length ? `${color(background)} 0 0 ${width} ${height} re f ` : "";
+  const oldBorder = yield dictGet(widget, "Border");
+  const widthNode = yield bs?.kind === "dict" ? dictGet(bs, "W") : oldBorder?.kind === "array" ? oldBorder.items[2] : undefined;
+  if (widthNode && (widthNode.kind !== "number" || !Number.isFinite(widthNode.value))) throw new PdfError("E_PARSE", "Invalid PDF form border width");
+  const border = Math.max(0, widthNode?.kind === "number" ? widthNode.value : 1);
+  if (border && borderColor.length) {
+    const styleNode = yield bs?.kind === "dict" ? dictGet(bs, "S") : undefined;
+    const oldDash = oldBorder?.kind === "array" ? oldBorder.items[3] : undefined;
+    const style = styleNode?.kind === "name" ? styleNode.decoded : bs?.kind !== "dict" && oldDash ? "D" : "S";
+    output += `${color(borderColor, true)} ${border} w `;
+    if (style === "D") {
+      const dash = yield* numbers(bs?.kind === "dict" ? dictGet(bs, "D") : oldDash, 256);
+      if (dash.some(value => value < 0) || (dash.length && dash.every(value => value === 0))) throw new PdfError("E_PARSE", "Invalid PDF form border dash");
+      output += `[${(dash.length ? dash : [3]).join(" ")}] 0 d `;
+    }
+    output += style === "U" ? `0 ${border / 2} m ${width} ${border / 2} l S `
+      : `${border / 2} ${border / 2} ${Math.max(0, width - border)} ${Math.max(0, height - border)} re S `;
+    if (style === "B" || style === "I") {
+      const b = Math.min(border, width / 4, height / 4);
+      const upper = style === "I" ? [0.5] : [1], lower = style === "I" ? [0.75] : (background.length ? background : [1]).map(value => value / 2);
+      output += `${color(upper)} ${b} ${b} m ${b} ${height - b} l ${width - b} ${height - b} l ${width - 2 * b} ${height - 2 * b} l ${2 * b} ${height - 2 * b} l ${2 * b} ${2 * b} l h f `;
+      output += `${color(lower)} ${b} ${b} m ${width - b} ${b} l ${width - b} ${height - b} l ${width - 2 * b} ${height - 2 * b} l ${width - 2 * b} ${2 * b} l ${2 * b} ${2 * b} l h f `;
+    }
+  }
+  // Keep decoration colors, stroke width and dash isolated from text graphics state.
+  return output ? `q ${output}Q\n` : "";
+}

@@ -3,6 +3,7 @@ export interface FormAppearanceOptions {
   readonly height: number;
   readonly fontSize?: number;
   readonly colorOp?: string;
+  readonly frame?: string;
   readonly alignment?: number;
   readonly maxLength?: number;
   readonly comb?: boolean;
@@ -51,6 +52,7 @@ function* operators(text: string, options: FormAppearanceOptions): Generator<str
   const password = options.password ?? false;
   const firstNewline = password ? -1 : text.indexOf("\n");
   const startY = firstNewline >= 0 ? Math.max(4, options.height - 13) : 4;
+  if (options.frame) yield options.frame;
   yield "/Tx BMC q BT ";
   if (options.colorOp) { yield options.colorOp; yield " "; }
   yield `/F1 ${options.fontSize ?? 11} Tf `;

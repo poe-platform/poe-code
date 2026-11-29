@@ -1,5 +1,5 @@
 {
-  "source": "qpdf 12.4.2 --password=owner --show-encryption after --encrypt reader owner 256 FLAGS --",
+  "source": "qpdf 11.9.0 (original cases also verified with 12.4.2) --password=owner --show-encryption after --encrypt reader owner 256 FLAGS --",
   "cases": [
     {
       "flags": [],
@@ -61,6 +61,88 @@
         "--assemble=n"
       ],
       "report": "R = 6\nP = -1028\nUser password = \nSupplied password is owner password\nextract for accessibility: allowed\nextract for any purpose: allowed\nprint low resolution: allowed\nprint high resolution: allowed\nmodify document assembly: not allowed\nmodify forms: allowed\nmodify annotations: allowed\nmodify other: allowed\nmodify anything: not allowed\nstream encryption method: AESv3\nstring encryption method: AESv3\nfile encryption method: AESv3\n"
+    },
+    {
+      "flags": [
+        "--modify=form"
+      ],
+      "report": "R = 6\nP = -44\nUser password = \nSupplied password is owner password\nextract for accessibility: allowed\nextract for any purpose: allowed\nprint low resolution: allowed\nprint high resolution: allowed\nmodify document assembly: allowed\nmodify forms: allowed\nmodify annotations: not allowed\nmodify other: not allowed\nmodify anything: not allowed\nstream encryption method: AESv3\nstring encryption method: AESv3\nfile encryption method: AESv3\n"
+    },
+    {
+      "flags": [
+        "--modify=annotate"
+      ],
+      "report": "R = 6\nP = -12\nUser password = \nSupplied password is owner password\nextract for accessibility: allowed\nextract for any purpose: allowed\nprint low resolution: allowed\nprint high resolution: allowed\nmodify document assembly: allowed\nmodify forms: allowed\nmodify annotations: allowed\nmodify other: not allowed\nmodify anything: not allowed\nstream encryption method: AESv3\nstring encryption method: AESv3\nfile encryption method: AESv3\n"
+    },
+    {
+      "flags": [
+        "--modify-other=n"
+      ],
+      "report": "R = 6\nP = -12\nUser password = \nSupplied password is owner password\nextract for accessibility: allowed\nextract for any purpose: allowed\nprint low resolution: allowed\nprint high resolution: allowed\nmodify document assembly: allowed\nmodify forms: allowed\nmodify annotations: allowed\nmodify other: not allowed\nmodify anything: not allowed\nstream encryption method: AESv3\nstring encryption method: AESv3\nfile encryption method: AESv3\n"
+    },
+    {
+      "flags": [
+        "--modify=annotate",
+        "--extract=n",
+        "--print=low"
+      ],
+      "report": "R = 6\nP = -2076\nUser password = \nSupplied password is owner password\nextract for accessibility: allowed\nextract for any purpose: not allowed\nprint low resolution: allowed\nprint high resolution: not allowed\nmodify document assembly: allowed\nmodify forms: allowed\nmodify annotations: allowed\nmodify other: not allowed\nmodify anything: not allowed\nstream encryption method: AESv3\nstring encryption method: AESv3\nfile encryption method: AESv3\n"
+    },
+    {
+      "flags": [
+        "--modify=none",
+        "--modify=form"
+      ],
+      "report": "R = 6\nP = -44\nUser password = \nSupplied password is owner password\nextract for accessibility: allowed\nextract for any purpose: allowed\nprint low resolution: allowed\nprint high resolution: allowed\nmodify document assembly: allowed\nmodify forms: allowed\nmodify annotations: not allowed\nmodify other: not allowed\nmodify anything: not allowed\nstream encryption method: AESv3\nstring encryption method: AESv3\nfile encryption method: AESv3\n"
+    },
+    {
+      "flags": [
+        "--modify=none",
+        "--modify=annotate"
+      ],
+      "report": "R = 6\nP = -12\nUser password = \nSupplied password is owner password\nextract for accessibility: allowed\nextract for any purpose: allowed\nprint low resolution: allowed\nprint high resolution: allowed\nmodify document assembly: allowed\nmodify forms: allowed\nmodify annotations: allowed\nmodify other: not allowed\nmodify anything: not allowed\nstream encryption method: AESv3\nstring encryption method: AESv3\nfile encryption method: AESv3\n"
+    },
+    {
+      "flags": [
+        "--modify=none",
+        "--modify=all"
+      ],
+      "report": "R = 6\nP = -4\nUser password = \nSupplied password is owner password\nextract for accessibility: allowed\nextract for any purpose: allowed\nprint low resolution: allowed\nprint high resolution: allowed\nmodify document assembly: allowed\nmodify forms: allowed\nmodify annotations: allowed\nmodify other: allowed\nmodify anything: allowed\nstream encryption method: AESv3\nstring encryption method: AESv3\nfile encryption method: AESv3\n"
+    },
+    {
+      "flags": [
+        "--modify=form",
+        "--modify-other=y"
+      ],
+      "report": "R = 6\nP = -36\nUser password = \nSupplied password is owner password\nextract for accessibility: allowed\nextract for any purpose: allowed\nprint low resolution: allowed\nprint high resolution: allowed\nmodify document assembly: allowed\nmodify forms: allowed\nmodify annotations: not allowed\nmodify other: allowed\nmodify anything: not allowed\nstream encryption method: AESv3\nstring encryption method: AESv3\nfile encryption method: AESv3\n"
+    },
+    {
+      "flags": [
+        "--modify-other=n",
+        "--modify-other=y"
+      ],
+      "report": "R = 6\nP = -4\nUser password = \nSupplied password is owner password\nextract for accessibility: allowed\nextract for any purpose: allowed\nprint low resolution: allowed\nprint high resolution: allowed\nmodify document assembly: allowed\nmodify forms: allowed\nmodify annotations: allowed\nmodify other: allowed\nmodify anything: allowed\nstream encryption method: AESv3\nstring encryption method: AESv3\nfile encryption method: AESv3\n"
+    },
+    {
+      "flags": [
+        "--modify-other=y",
+        "--modify=form"
+      ],
+      "report": "R = 6\nP = -44\nUser password = \nSupplied password is owner password\nextract for accessibility: allowed\nextract for any purpose: allowed\nprint low resolution: allowed\nprint high resolution: allowed\nmodify document assembly: allowed\nmodify forms: allowed\nmodify annotations: not allowed\nmodify other: not allowed\nmodify anything: not allowed\nstream encryption method: AESv3\nstring encryption method: AESv3\nfile encryption method: AESv3\n"
+    },
+    {
+      "flags": [
+        "--modify=form",
+        "--modify=assembly"
+      ],
+      "report": "R = 6\nP = -300\nUser password = \nSupplied password is owner password\nextract for accessibility: allowed\nextract for any purpose: allowed\nprint low resolution: allowed\nprint high resolution: allowed\nmodify document assembly: allowed\nmodify forms: not allowed\nmodify annotations: not allowed\nmodify other: not allowed\nmodify anything: not allowed\nstream encryption method: AESv3\nstring encryption method: AESv3\nfile encryption method: AESv3\n"
+    },
+    {
+      "flags": [
+        "--modify=annotate",
+        "--modify=none"
+      ],
+      "report": "R = 6\nP = -1324\nUser password = \nSupplied password is owner password\nextract for accessibility: allowed\nextract for any purpose: allowed\nprint low resolution: allowed\nprint high resolution: allowed\nmodify document assembly: not allowed\nmodify forms: not allowed\nmodify annotations: not allowed\nmodify other: not allowed\nmodify anything: not allowed\nstream encryption method: AESv3\nstring encryption method: AESv3\nfile encryption method: AESv3\n"
     }
   ]
 }

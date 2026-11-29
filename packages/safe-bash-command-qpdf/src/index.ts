@@ -987,10 +987,13 @@ function parseQpdfArguments(argv: readonly string[]) {
           cfg.permissions.print = true;
           cfg.permissions.printHighRes = false;
         }
-        if (sub === "--modify=none" || sub === "--modify=assembly") {
-          cfg.permissions.modify = cfg.permissions.addNotes = cfg.permissions.fillForms = false;
-          cfg.permissions.assemble = sub === "--modify=assembly";
+        if (["--modify=none", "--modify=assembly", "--modify=form", "--modify=annotate", "--modify=all"].includes(sub)) {
+          cfg.permissions.modify = sub === "--modify=all";
+          cfg.permissions.addNotes = sub === "--modify=annotate" || sub === "--modify=all";
+          cfg.permissions.fillForms = sub !== "--modify=none" && sub !== "--modify=assembly";
+          cfg.permissions.assemble = sub !== "--modify=none";
         }
+        if (sub === "--modify-other=n" || sub === "--modify-other=y") cfg.permissions.modify = sub === "--modify-other=y";
         if (sub === "--accessibility=n") stderr += "qpdf: -accessibility=n is ignored for modern encryption formats\n";
         if (sub === "--extract=n") cfg.permissions.copy = false;
         if (sub === "--annotate=n") cfg.permissions.addNotes = false;

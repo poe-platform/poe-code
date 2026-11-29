@@ -71,10 +71,10 @@ for(const mode of ["write","finish","publish","cancel","budget"] as const)it(`pr
 it("replays earlier conversion results when they are later input operands",async()=>{
   const fs=new MemoryFileSystem(),bytes=new TextEncoder().encode("{\\rtf1   first \\par second }");
   await fs.mkdir("/out");await fs.writeFile("/input.rtf",bytes);
-  const args=["--convert-to","rtf","--outdir","/out","/input.rtf","/out/input.rtf"];
+  const args=["--convert-to","txt","--outdir","/out","/input.rtf","/out/input.txt"];
   const files=new Map([["/input.rtf",bytes]]),expected=await runSofficeCli(args,files);let stdout="",stderr="";
   const actual=await runSofficeFileCli(args,{filesystem:fs,stdout:{async write(bytes){stdout+=new TextDecoder().decode(bytes);}},stderr:{async write(bytes){stderr+=new TextDecoder().decode(bytes);}}});
-  assert.deepEqual({...actual,stdout,stderr},expected);assert.deepEqual(await fs.readFile("/out/input.rtf"),files.get("/out/input.rtf"));
+  assert.deepEqual({...actual,stdout,stderr},expected);assert.deepEqual(await fs.readFile("/out/input.txt"),files.get("/out/input.txt"));
 });
 
 for(const race of ["ancestor","destination"] as const)it(`refuses a changed ${race} before publication`,async()=>{

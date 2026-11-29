@@ -944,6 +944,20 @@ function parseSofficeArguments(argv: readonly string[], cwd: string): SofficeArg
     }
   }
 
+  if (convertSpec) {
+    const format = convertSpec.split(":")[0]!.toLowerCase();
+    for (const input of inputs) {
+      const lower = input.toLowerCase();
+      if (["pdf", "docx", "html", "txt", "md"].includes(format) ||
+          (["csv", "xlsx"].includes(format) && ![".docx", ".odt", ".odp", ".rtf", ".pptx"].some(extension => lower.endsWith(extension))) ||
+          (format === "png" && lower.endsWith(".pdf"))) continue;
+      const basename = input.split("/").at(-1) ?? "document", dot = basename.lastIndexOf(".");
+      const stem = dot >= 0 && dot < basename.length - 1 ? basename.slice(0, dot) : basename;
+      const output = resolvePath(cwd, outdir, `${stem}.${format}`);
+      return { exitCode: 1, stdout: "", stderr: `Error: no export filter for ${output} found, aborting.\n` };
+    }
+  }
+
   return { convertSpec, catMode, outdir, inputs };
 }
 

@@ -27,8 +27,11 @@ for (const format of ["cat", "txt", "md", "csv"]) for (const xml of [
   let stdout = '', stderr = '';
   const result = await runSofficeFileCli(args, { filesystem, stdout: { async write(bytes) { stdout += new TextDecoder("utf-8", { ignoreBOM: true }).decode(bytes); } }, stderr: { async write(bytes) { stderr += new TextDecoder().decode(bytes); } } });
   assert.deepEqual({ ...result, stdout, stderr }, expected);
+  if (format === "csv") assert.deepEqual({ ...result, stdout, stderr }, {
+    exitCode: 1, stdout: "", stderr: "Error: no export filter for /input.csv found, aborting.\n"
+  });
   if (format !== 'cat' && !result.exitCode) assert.deepEqual(await fs.readFile('/input.' + format), files.get('/input.' + format));
-  assert.deepEqual((await fs.readdir('/')).map(entry => entry.name).sort(), format === 'cat' ? ['input.docx'] : ['input.docx', 'input.' + format].sort());
+  assert.deepEqual((await fs.readdir('/')).map(entry => entry.name).sort(), format === 'cat' || format === 'csv' ? ['input.docx'] : ['input.docx', 'input.' + format].sort());
 });
 
 for (const target of ["media/pic.png", "word/media/pic.png", "/word/media/pic.png", "../word/media/pic.png"]) it(`retains DOCX relationship keys and normalization (${target})`, async () => {

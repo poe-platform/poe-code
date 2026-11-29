@@ -491,12 +491,14 @@ fn err_out(stderr: &str, exit_code: i32) -> BuiltinOutcome {
 pub enum NumberText {
     Literal(Box<str>),
     YqFloat(Box<str>),
+    YqHex { decimal: Box<str>, source: Box<str> },
 }
 
 impl NumberText {
     fn text(&self) -> &str {
         match self {
             Self::Literal(text) | Self::YqFloat(text) => text,
+            Self::YqHex { decimal, .. } => decimal,
         }
     }
 }
@@ -536,7 +538,11 @@ impl JVal {
     fn to_raw_string(&self, compact: bool, sort_keys: bool) -> String {
         match self {
             JVal::Str(s) => s.clone(),
-            JVal::Number(_, Some(text)) if matches!(text.as_ref(), NumberText::YqFloat(_)) => text.text().to_owned(),
+            JVal::Number(_, Some(text)) => match text.as_ref() {
+                NumberText::YqHex { source, .. } => source.to_string(),
+                NumberText::YqFloat(text) => text.to_string(),
+                _ => self.to_json_string(compact, sort_keys, 0),
+            },
             _ => self.to_json_string(compact, sort_keys, 0),
         }
     }

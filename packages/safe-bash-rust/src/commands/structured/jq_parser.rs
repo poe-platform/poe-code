@@ -225,6 +225,8 @@ pub(super) fn prepare_yq(source: &str, depth: usize) -> Result<Cow<'_, str>, Str
     let mut copied = 0;
     let mut comments = 0;
     let mut previous_number = false;
+    let mut can_end = false;
+    let mut unary_minus = false;
     loop {
         let next = lexer.next();
         for comment in &lexer.comments[comments..] {
@@ -233,6 +235,11 @@ pub(super) fn prepare_yq(source: &str, depth: usize) -> Result<Cow<'_, str>, Str
         }
         comments = lexer.comments.len();
         let Ok(token) = next else { break };
+        let negative = unary_minus;
+        unary_minus = token.text == "-" && !can_end;
+        can_end = matches!(token.kind, Kind::Number | Kind::Quote | Kind::Name)
+            && !matches!(token.text, "and" | "or" | "as" | "ireduce")
+            || matches!(token.text, "." | ".." | ")" | "]" | "}");
         if previous_number && token.text.starts_with('.') {
             return Err("bad expression, please check expression syntax".into());
         }
@@ -300,6 +307,39 @@ pub(super) fn prepare_yq(source: &str, depth: usize) -> Result<Cow<'_, str>, Str
                 }
             }
             Kind::Number if !token.text.starts_with('.') => {
+                if token.text == "0" && source[token.at + 1..].starts_with(['x', 'X']) {
+                    let start = token.at + 2;
+                    let end = source[start..]
+                        .find(|c: char| !c.is_ascii_hexdigit())
+                        .map_or(source.len(), |length| start + length);
+                    if start == end || source[..token.at].ends_with('-') {
+                        return Err(yq_lexer_error(source, token.at + 1));
+                    }
+                    let digits = &source[start..end];
+                    if i64::from_str_radix(digits, 16).is_err() {
+                        return Err(format!(
+                            "strconv.ParseInt: parsing \"{digits}\": value out of range"
+                        ));
+                    }
+                    if negative {
+                        return Err("'-' expects 2 args but there is 1".into());
+                    }
+                    let tail = source[end..]
+                        .split(|c: char| !c.is_ascii_alphanumeric() && c != '_' && c != '-')
+                        .next()
+                        .unwrap();
+                    if tail.starts_with(|c: char| c.is_ascii_alphabetic() || c == '_')
+                        && !matches!(
+                            tail,
+                            "true" | "false" | "null" | "and" | "or" | "as" | "ireduce"
+                        )
+                        && !(0..=2).any(|arity| builtin(tail, arity))
+                    {
+                        return Err(yq_lexer_error(source, end));
+                    }
+                    lexer.pos = end;
+                    continue;
+                }
                 let coefficient = token.text.split(['e', 'E']).next().unwrap();
                 // Native yq leaves a dot without following digits outside the number.
                 let integer = coefficient.strip_suffix('.').unwrap_or(coefficient);
@@ -327,11 +367,7 @@ pub(super) fn prepare_yq(source: &str, depth: usize) -> Result<Cow<'_, str>, Str
                     continue;
                 }
                 let at = token.at + exponent;
-                let prefix = &source[..at];
-                let line = prefix.bytes().filter(|b| *b == b'\n').count() + 1;
-                let column = prefix.rsplit('\n').next().unwrap().chars().count() + 1;
-                let text = yq_lexer_sample(&source[at..]);
-                return Err(format!("{line}:{column}: lexer: invalid input text {text}"));
+                return Err(yq_lexer_error(source, at));
             }
             _ => {}
         }
@@ -414,6 +450,14 @@ fn yq_string(raw: &str, depth: usize) -> Result<String, String> {
     let encoded = super::JVal::Str(body).to_json_string(true, false, 0);
     result.push_str(&encoded[1..]);
     Ok(result)
+}
+
+fn yq_lexer_error(source: &str, at: usize) -> String {
+    let prefix = &source[..at];
+    let line = prefix.bytes().filter(|b| *b == b'\n').count() + 1;
+    let column = prefix.rsplit('\n').next().unwrap().chars().count() + 1;
+    let text = yq_lexer_sample(&source[at..]);
+    format!("{line}:{column}: lexer: invalid input text {text}")
 }
 
 fn yq_lexer_sample(source: &str) -> String {

@@ -573,8 +573,9 @@ export class Evaluator {
     if ((typeof first !== "number" && typeof first !== "bigint") || (typeof second !== "number" && typeof second !== "bigint")) throw new MikeError(`cannot ${operator} ${nodeTag(left, yaml)} with ${nodeTag(right, yaml)}`);
     if (typeof first === "bigint" && typeof second === "bigint" && operator !== "/") {
       if (first !== BigInt.asIntN(64, first) || second !== BigInt.asIntN(64, second)) throw new MikeError("integer arithmetic operand is outside int64 range");
-      if (operator === "+") {
-        const sum = BigInt.asIntN(64, first + second);
+      if (["+", "-", "*", "%"].includes(operator) && (operator !== "%" || second !== 0n)) {
+        const sum = operator === "+" ? first + second : operator === "-" ? first - second : operator === "*" ? first * second : first % second;
+        if (sum !== BigInt.asIntN(64, sum)) throw new MikeError(`${first} ${operator} ${second} overflows int64`);
         const result = await cloneNode(left, yaml, this.work);
         if (yaml.isScalar(result)) {
           result.value = sum;
@@ -584,9 +585,12 @@ export class Evaluator {
         }
         return result;
       }
-      if (operator === "-") return scalar(yaml, this.work, BigInt.asIntN(64, first - second));
-      if (operator === "*") return scalar(yaml, this.work, BigInt.asIntN(64, first * second));
-      if (operator === "%" && second !== 0n) return scalar(yaml, this.work, first % second);
+    }
+    if (operator === "/" || nodeTag(left, yaml) === "!!float" || nodeTag(right, yaml) === "!!float") {
+      for (const node of [left, right]) {
+        const text = scalarText(node, yaml);
+        if (text.startsWith("0x") || text.startsWith("0X")) throw new MikeError(`strconv.ParseFloat: parsing ${JSON.stringify(text)}: invalid syntax`);
+      }
     }
     const firstNumber = Number(first);
     const secondNumber = Number(second);

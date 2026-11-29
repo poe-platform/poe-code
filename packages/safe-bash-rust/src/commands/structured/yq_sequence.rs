@@ -114,6 +114,19 @@ type Flow = Result<ControlFlow<()>, JqFault>;
 type Emit<'a> = dyn FnMut(Candidate) -> Flow + 'a;
 
 pub(super) fn number(text: &str) -> Option<JVal> {
+    if let Some(digits) = text.strip_prefix("0x").or_else(|| text.strip_prefix("0X")) {
+        if digits.is_empty() || !digits.bytes().all(|byte| byte.is_ascii_hexdigit()) {
+            return None;
+        }
+        let integer = i64::from_str_radix(digits, 16).ok()?;
+        return Some(JVal::Number(
+            integer as f64,
+            Some(std::sync::Arc::new(super::NumberText::YqHex {
+                decimal: integer.to_string().into_boxed_str(),
+                source: text.into(),
+            })),
+        ));
+    }
     if !text.contains(['.', 'e', 'E']) {
         return if text == "-0" {
             Some(JVal::Number(0.0, None))
@@ -157,6 +170,54 @@ pub(super) fn arithmetic(
     op: &str,
     limit: usize,
 ) -> Result<JVal, JqFault> {
+    if let (JVal::Number(a, a_text), JVal::Number(b, b_text)) = (left, right) {
+        if op == "/" || super::yq_tag(left) == "!!float" || super::yq_tag(right) == "!!float" {
+            for text in [a_text, b_text].into_iter().flatten() {
+                if let super::NumberText::YqHex { source, .. } = text.as_ref() {
+                    return Err(format!(
+                        "strconv.ParseFloat: parsing \"{source}\": invalid syntax"
+                    )
+                    .into());
+                }
+            }
+        } else if matches!(op, "+" | "-" | "*" | "%") {
+            let a = a_text
+                .as_ref()
+                .map(|text| text.text().to_owned())
+                .unwrap_or_else(|| a.to_string());
+            let b = b_text
+                .as_ref()
+                .map(|text| text.text().to_owned())
+                .unwrap_or_else(|| b.to_string());
+            if let (Ok(a), Ok(b)) = (a.parse::<i64>(), b.parse::<i64>()) {
+                let integer = match op {
+                    "+" => a.checked_add(b),
+                    "-" => a.checked_sub(b),
+                    "*" => a.checked_mul(b),
+                    "%" if b != 0 => Some(a.wrapping_rem(b)),
+                    _ => return super::apply_jq_arith(left, right, op, limit),
+                }
+                .ok_or_else(|| format!("{a} {op} {b} overflows int64"))?;
+                let decimal = integer.to_string().into_boxed_str();
+                let text = if a_text
+                    .as_ref()
+                    .is_some_and(|text| matches!(text.as_ref(), super::NumberText::YqHex { .. }))
+                {
+                    let sign = if integer < 0 { "-" } else { "" };
+                    super::NumberText::YqHex {
+                        decimal,
+                        source: format!("0x{sign}{:X}", integer.unsigned_abs()).into_boxed_str(),
+                    }
+                } else {
+                    super::NumberText::Literal(decimal)
+                };
+                return Ok(JVal::Number(
+                    integer as f64,
+                    Some(std::sync::Arc::new(text)),
+                ));
+            }
+        }
+    }
     let result = super::apply_jq_arith(left, right, op, limit)?;
     if let JVal::Number(value, _) = &result
         && matches!(left, JVal::Number(_, _))
@@ -334,7 +395,14 @@ fn charge(value: &JVal, remaining: &mut usize) -> Result<(), JqFault> {
     let bytes = size_of::<Candidate>()
         + match value {
             JVal::Str(value) => value.len(),
-            JVal::Number(_, Some(value)) => size_of::<super::NumberText>() + value.text().len(),
+            JVal::Number(_, Some(value)) => {
+                size_of::<super::NumberText>()
+                    + value.text().len()
+                    + match value.as_ref() {
+                        super::NumberText::YqHex { source, .. } => source.len(),
+                        _ => 0,
+                    }
+            }
             _ => 0,
         };
     *remaining = remaining
@@ -678,6 +746,16 @@ fn evaluate(
                                     (JVal::Array(_) | JVal::Object(_), _)
                                     | (_, JVal::Array(_) | JVal::Object(_)) => false,
                                     (JVal::Str(a), JVal::Str(b)) => super::yq_glob_match(a, b),
+                                    _ if matches!(l, JVal::Number(_, Some(text)) if matches!(text.as_ref(), super::NumberText::YqHex { .. }))
+                                        || matches!(r, JVal::Number(_, Some(text)) if matches!(text.as_ref(), super::NumberText::YqHex { .. })) =>
+                                    {
+                                        !matches!(l, JVal::Null)
+                                            && !matches!(r, JVal::Null)
+                                            && super::yq_glob_match(
+                                                &l.to_raw_string(true, false),
+                                                &r.to_raw_string(true, false),
+                                            )
+                                    }
                                     _ => super::jval_eq(l, r),
                                 };
                             JVal::Bool(equal == (op == "=="))
@@ -718,12 +796,10 @@ fn evaluate(
         }
         return Ok(ControlFlow::Continue(()));
     }
-    if let Ok(mut value) = super::parse_single_json_strict(expression)
+    if let Some(value) =
+        number(expression).or_else(|| super::parse_single_json_strict(expression).ok())
         && !matches!(value, JVal::Array(_) | JVal::Object(_))
     {
-        if matches!(value, JVal::Number(_, _)) {
-            value = number(expression).ok_or("invalid numeric literal")?;
-        }
         for _ in 0..inputs.len().max(1) {
             if emit(Candidate {
                 value: Rc::new(value.clone()),

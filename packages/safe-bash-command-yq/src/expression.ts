@@ -86,6 +86,16 @@ export function compileExpression(source: string, security: { readonly disableEn
         offset = end; continue;
       }
     }
+    if (character === "0" && (source[offset + 1] === "x" || source[offset + 1] === "X")) {
+      let end = offset + 2;
+      while (end < source.length && "0123456789abcdefABCDEF".includes(source[end]!)) end++;
+      if (end === offset + 2 || source[offset - 1] === "-") throw lexerError(source, offset + 1);
+      const text = source.slice(offset, end);
+      if (BigInt(text) > 9223372036854775807n) throw new MikeError(`strconv.ParseInt: parsing ${JSON.stringify(text.slice(2))}: value out of range`);
+      const tail = /^[A-Za-z_][A-Za-z_0-9-]*/u.exec(source.slice(end))?.[0];
+      if (tail && !functions.has(tail) && !["true", "false", "null", "or", "and", "as", "ireduce"].includes(tail)) throw lexerError(source, end);
+      tokens.push({text, offset, kind: "number"}); offset = end; continue;
+    }
     const number = /^(?:[0-9]+(?:\.[0-9]+)?)(?:[eE][+-]?[0-9]+)?/u.exec(source.slice(offset));
     if (number) {
       const exponent = number[0].search(/[eE]/u);
@@ -192,10 +202,11 @@ export function compileExpression(source: string, security: { readonly disableEn
       expect("}"); result = { kind: "object", fields };
     } else if (token.text === "-") {
       const right = parse(10);
+      if (right.kind === "literal" && right.source?.slice(0, 2).toLowerCase() === "0x") throw new MikeError("'-' expects 2 args but there is 1");
       result = right.kind === "literal" && right.source !== undefined && (typeof right.value === "number" || typeof right.value === "bigint")
         ? { kind: "literal", value: -right.value, source: `-${right.source}` }
         : { kind: "binary", operator: "*", left: literal(-1n), right };
-    } else if (token.kind === "number") result = { kind: "literal", value: /[.eE]/u.test(token.text) ? Number(token.text) : BigInt(token.text), source: token.text };
+    } else if (token.kind === "number") result = { kind: "literal", value: token.text.slice(0, 2).toLowerCase() !== "0x" && /[.eE]/u.test(token.text) ? Number(token.text) : BigInt(token.text), source: token.text };
     else if (token.kind === "string") result = string(token.text);
     else if (["true", "false", "null"].includes(token.text)) result = literal(JSON.parse(token.text) as boolean | null);
     else if (security.disableEnvOps && ["env", "strenv", "envsubst"].includes(token.text)) throw new MikeError("env operations have been disabled");

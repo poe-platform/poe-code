@@ -1,3 +1,4 @@
+import "./yq-hex-literals.wasm.test.mjs";
 import "./yq-split-errors.wasm.test.mjs";
 import "./yq-boolean-arrays.wasm.test.mjs";
 import "./yq-document-separators.wasm.test.mjs";

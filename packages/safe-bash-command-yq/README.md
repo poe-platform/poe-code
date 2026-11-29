@@ -79,6 +79,9 @@ but `0e3`, `10e3`, and decimals missing fractional digits (`1.`, `1.e3`)
 are rejected. YAML input accepts those numeric spellings.
 Integer expression literals must fit signed 64-bit bounds; overflow is rejected
 before in-place edits or split output can write files.
+Hexadecimal literals such as `0xFF` retain their spelling in YAML and interpolation;
+JSON emits their decimal value. Integer addition, subtraction, and multiplication
+reject overflow and preserve exact values beyond JavaScript's safe integer range.
 Float overflow produces `+Inf`, `-Inf`, or `NaN` in YAML and raw output.
 JSON rejects these values, and a failed in-place JSON edit leaves the file intact.
 Literal calculations such as `select(false) | (1 + 2)` also produce a result;

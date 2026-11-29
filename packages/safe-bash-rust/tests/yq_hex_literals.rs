@@ -1,0 +1,95 @@
+use mcp_protocol_rust::json::{self, Value};
+use safe_bash_rust::{ExecOptions, SafeBashFs, Shell};
+
+#[test]
+fn yq_hex_literals_match_native() {
+    let Value::Array(cases) = json::parse(
+        include_bytes!("../../safe-bash-command-yq/src/hex-literal-cases.json"),
+        Default::default(),
+    )
+    .unwrap() else {
+        panic!("array")
+    };
+    let string = |value: &Value| {
+        let Value::String(value) = value else {
+            panic!("string")
+        };
+        String::from_utf16(value).unwrap()
+    };
+    let mut failures = Vec::new();
+    for item in cases {
+        let Value::Array(args) = item.get("args").unwrap() else {
+            panic!("args")
+        };
+        let command = format!(
+            "yq {}",
+            args.iter()
+                .map(|arg| format!("'{}'", string(arg).replace('\'', "'\\''")))
+                .collect::<Vec<_>>()
+                .join(" ")
+        );
+        let (mut shell, _) = Shell::with_memory_fs();
+        let result = shell
+            .exec_with_options(
+                &command,
+                ExecOptions {
+                    stdin: Some(string(item.get("input").unwrap())),
+                    ..Default::default()
+                },
+            )
+            .unwrap();
+        let expected = string(item.get("stdout").unwrap());
+        let code = if let Some(Value::Number(code)) = item.get("exitCode") {
+            code.to_string().parse::<i32>().unwrap()
+        } else {
+            0
+        };
+        let stderr = item.get("stderr").map(&string).unwrap_or_default();
+        if result.exit_code != code || result.stderr != stderr || result.stdout != expected {
+            failures.push(format!("{}: {result:?}, expected {expected:?}", command));
+        }
+        assert!(!result.used_typescript_bridge);
+    }
+    assert!(failures.is_empty(), "{}", failures.join("\n"));
+}
+
+#[test]
+fn yq_hex_and_arithmetic_overflow_do_not_publish_files() {
+    let (mut shell, fs) = Shell::with_memory_fs();
+    fs.write_file("/data.yaml", b"a: old\n").unwrap();
+    for (expression, message) in [
+        (
+            "0x8000000000000000",
+            "strconv.ParseInt: parsing \"8000000000000000\": value out of range",
+        ),
+        (
+            "9223372036854775807 + 1",
+            "9223372036854775807 + 1 overflows int64",
+        ),
+    ] {
+        for command in [
+            format!("yq -i '.a = ({expression})' /data.yaml"),
+            format!("yq -s '{expression}' . /data.yaml"),
+        ] {
+            let result = shell.exec(&command).unwrap();
+            assert_eq!(
+                (
+                    result.exit_code,
+                    result.stdout.as_str(),
+                    result.stderr.as_str()
+                ),
+                (1, "", format!("Error: {message}\n").as_str())
+            );
+            assert_eq!(fs.read_file("/data.yaml").unwrap(), b"a: old\n");
+        }
+    }
+}
+
+#[test]
+fn jq_does_not_accept_yq_hex_literals() {
+    let (mut shell, _) = Shell::with_memory_fs();
+    let result = shell.exec("jq -nc 0xff").unwrap();
+    assert_eq!(result.exit_code, 3);
+    assert!(result.stdout.is_empty());
+    assert!(result.stderr.contains("compile error"));
+}

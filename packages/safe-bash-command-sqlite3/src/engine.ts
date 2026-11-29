@@ -2616,6 +2616,7 @@ export class SqliteDatabase {
 
     if (first === "ALTER") {
       yield* this.executeAlter(tokens);
+      this.loadedMaster = null;
       this.schemaCookie += 1;
       return null;
     }
@@ -3563,7 +3564,6 @@ export class SqliteDatabase {
   }
 
   private *executeAlter(tokens: Token[]): SqlSteps<void> {
-    this.loadedMaster = null;
     // ALTER TABLE name RENAME TO new_name | RENAME [COLUMN] old TO new | ADD [COLUMN] col_def | DROP [COLUMN] col
     let idx = 2;
     if (tokens[idx + 1]?.value === ".") {
@@ -3581,6 +3581,9 @@ export class SqliteDatabase {
     if (action === "RENAME") {
       if (tokens[idx]?.value.toUpperCase() === "TO") {
         const newName = tokens[idx + 1]?.value ?? "";
+        if (this.findTable(newName) || this.findView(newName) || [...this.indexes.keys()].some(name => name.toLowerCase() === newName.toLowerCase())) {
+          throw new Error(`in prepare, there is already another table or index with this name: ${newName}`);
+        }
         this.schemaOrder = this.schemaOrder.map(key => key === `table:${tbl.name}` ? `table:${newName}` : key);
         this.tables.delete(tbl.name);
         tbl.name = newName;

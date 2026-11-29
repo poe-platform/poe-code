@@ -79,6 +79,18 @@ function generalValue(text: string, book: Workbook, decimal: string, context: Ca
       normalized += String((code - start) % 10);
     } else normalized += c;
   }
+  const trimmed = normalized.trim();
+  for (const symbol of ["€", "£", "¥"]) {
+    const amount = trimmed.startsWith(symbol) ? trimmed.slice(1).trim() :
+      trimmed.endsWith(symbol) ? trimmed.slice(0, -1).trim() : undefined;
+    if (amount === undefined || amount.includes("$") || amount.includes("%")) continue;
+    const value = decimalNumber(amount, decimal);
+    if (value === undefined) continue;
+    let precision = 0, offset = amount.indexOf(decimal);
+    if (offset >= 0) { offset++; while (amount[offset]! >= "0" && amount[offset]! <= "9") { offset++; precision++; } }
+    return { value: { kind: "number", value },
+      format: (symbol === "€" ? "[$€-2]" : symbol) + "0" + (precision ? "." + "0".repeat(precision) : "") };
+  }
   const number = decimalNumber(normalized, decimal);
   if (number !== undefined) return { ...original, value: { kind: "number", value: number } };
   for (const order of ["ymd", "mdy", "dmy"] as const) {

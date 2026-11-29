@@ -8,6 +8,21 @@ const context: CapabilityContext = { signal: new AbortController().signal, own()
   environment: { env: {}, locale: "C", timezone: "UTC" }, limits: defaultSsconvertLimits };
 const cell = (row: number, value: string, column = 0): Cell => ({ row, column, value: { kind: "string", value } });
 
+it.each([
+  ["€5", 5, "[$€-2]0"], ["5 €", 5, "[$€-2]0"],
+  ["£3", 3, "£0"], ["3 £", 3, "£0"],
+  ["¥500", 500, "¥0"], ["500 ¥", 500, "¥0"],
+  ["$5", 5, "$#,##0_);[Red]($#,##0)"]
+])("imports %s as a number with its currency format", (text, value, format) => {
+  const result = inferTextColumns([cell(0, text), cell(1, "mixed")], book, context, 2);
+  expect(result[0]).toMatchObject({ value: { kind: "number", value }, format });
+});
+
+it.each(["€oops", "£", "¥500x", "€£5", "'€5", "=€5"])("preserves nonnumeric currency text %s", text => {
+  expect(inferTextColumns([cell(0, text)], book, context, 1)[0]?.value)
+    .toEqual({ kind: "string", value: text.startsWith("'") ? text.slice(1) : text });
+});
+
 it("infers generated observations without requiring retained cells or values", () => {
   const inference = createTextColumnInference(book, context, 10001);
   inference.observe(cell(0, "Header"));

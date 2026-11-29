@@ -30777,16 +30777,16 @@ fn eval_sql_json_extract(
 }
 
 fn parse_sql_arg_to_jval(val_s: &str, raw_expr: &str) -> JVal {
-    if let Some(text) = val_s.strip_prefix(SQL_TEXT_PREFIX) {
-        return JVal::Str(text.to_string());
-    }
     let rt = raw_expr.trim();
     if rt.to_ascii_uppercase().starts_with("JSON(")
         && rt.ends_with(')')
-        && let Ok(mut p) = sqlite_json::parse(val_s)
+        && let Ok(mut p) = sqlite_json::parse(sql_value_text(val_s))
         && let Some(jv) = p.pop()
     {
         return jv;
+    }
+    if let Some(text) = val_s.strip_prefix(SQL_TEXT_PREFIX) {
+        return JVal::Str(text.to_string());
     }
     if rt.eq_ignore_ascii_case("NULL") {
         return JVal::Null;
@@ -32497,7 +32497,7 @@ fn eval_sql_group_expr(
                 .map(|a| eval_sql_group_expr(a, cols, metadata, grp, tables, source_row))
                 .transpose()?
                 .unwrap_or_else(|| "$".to_string());
-            if let Ok(mut parsed) = sqlite_json::parse(&doc_s)
+            if let Ok(mut parsed) = sqlite_json::parse(sql_value_text(&doc_s))
                 && let Some(jval) = parsed.pop()
             {
                 let Some(segs) = parse_sql_json_path(&path_s, &jval) else {
@@ -32726,7 +32726,7 @@ fn eval_sql_group_expr(
             let k = eval_sql_group_expr(args[ai], cols, metadata, grp, tables, source_row)?;
             let v_s = eval_sql_group_expr(args[ai + 1], cols, metadata, grp, tables, source_row)?;
             let jv = parse_sql_arg_to_jval(&v_s, args[ai + 1]);
-            entries.push((k, jv));
+            entries.push((sql_value_text(&k).to_string(), jv));
             ai += 2;
         }
         return Ok(JVal::Object(entries).to_json_string(true, false, 0));

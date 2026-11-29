@@ -16,6 +16,9 @@ async function run(args: string[], input: string | ByteSource, options: ColComma
 }
 
 for (const [args, input, expected] of [
+  [["-bx"], "a\nb\x1b\x07c\n", "ac\nb\n"],
+  [["-bfx"], "a\x1b\x08b\n", " b\x1b9\ra\n"],
+  [["-bfx"], "a\x1b\x09b\n", "a\x1b9\r b\n\x1b9"],
   [["-b"], "ab\bc\n", "ac\n"],
   [["-bx"], "ab\bc\tZ\n", "ac      Z\n"],
   [[], "ab\bc\n", "ab\bc\n"],
@@ -112,4 +115,11 @@ test("col accepts unambiguous long options and help before operand validation", 
     assert.equal(result.exitCode, 0, result.stderr);
     assert.match(result.stdout, /col/u);
   }
+});
+
+test("col carries native escape-control motions across chunk boundaries", async () => {
+  const input: ByteSource = {async *[Symbol.asyncIterator]() {
+    for (const part of ["a\nb\x1b", "\x07c\n"]) yield new TextEncoder().encode(part);
+  }};
+  assert.deepEqual(await run(["-bx"],input),{exitCode:0,stdout:"ac\nb\n",stderr:""});
 });

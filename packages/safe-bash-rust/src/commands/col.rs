@@ -116,9 +116,9 @@ pub(super) fn run(
             if escape {
                 escape = false;
                 match character {
-                    '7' => row -= 2,
-                    '8' => row -= 1,
-                    '9' => {
+                    '7' | '\u{7}' => row -= 2,
+                    '8' | '\u{8}' => row -= 1,
+                    '9' | '\t' => {
                         row += 1;
                         max_motion = max_motion.max(row);
                         last_line = last_line.max((row + 1).div_euclid(2));

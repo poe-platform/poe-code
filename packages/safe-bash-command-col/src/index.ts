@@ -36,9 +36,9 @@ export function createColCommand(options: ColCommandsOptions = {}): CommandDefin
         const step = session.step(); if (step) await step;
         if (escape) {
           escape = false;
-          if (character === "7") row -= 2;
-          else if (character === "8") row--;
-          else if (character === "9") { row++; maxMotion = Math.max(maxMotion, row); lastLine = Math.max(lastLine, Math.ceil(row / 2)); }
+          if (character === "7" || character === "\x07") row -= 2;
+          else if (character === "8" || character === "\x08") row--;
+          else if (character === "9" || character === "\x09") { row++; maxMotion = Math.max(maxMotion, row); lastLine = Math.max(lastLine, Math.ceil(row / 2)); }
           continue;
         }
         if (character === "\x1b") { escape = true; continue; }

@@ -1421,5 +1421,1219 @@
     "exitCode": 1,
     "stdout": "",
     "stderr": "Error: strconv.ParseFloat: parsing \"0x10\": invalid syntax\n"
+  },
+  {
+    "args": [
+      "."
+    ],
+    "input": "0XfF\n",
+    "exitCode": 0,
+    "stdout": "0XfF\n",
+    "stderr": ""
+  },
+  {
+    "args": [
+      "tag"
+    ],
+    "input": "0XfF\n",
+    "exitCode": 0,
+    "stdout": "!!int\n",
+    "stderr": ""
+  },
+  {
+    "args": [
+      "-ojson",
+      "-I0",
+      "."
+    ],
+    "input": "0XfF\n",
+    "exitCode": 0,
+    "stdout": "255\n",
+    "stderr": ""
+  },
+  {
+    "args": [
+      ". + 1"
+    ],
+    "input": "0XfF\n",
+    "exitCode": 0,
+    "stdout": "0x100\n",
+    "stderr": ""
+  },
+  {
+    "args": [
+      ". * 2"
+    ],
+    "input": "0XfF\n",
+    "exitCode": 0,
+    "stdout": "0x1FE\n",
+    "stderr": ""
+  },
+  {
+    "args": [
+      ". / 2"
+    ],
+    "input": "0XfF\n",
+    "exitCode": 1,
+    "stdout": "",
+    "stderr": "Error: strconv.ParseFloat: parsing \"0XfF\": invalid syntax\n"
+  },
+  {
+    "args": [
+      ". + 1.0"
+    ],
+    "input": "0XfF\n",
+    "exitCode": 1,
+    "stdout": "",
+    "stderr": "Error: strconv.ParseFloat: parsing \"0XfF\": invalid syntax\n"
+  },
+  {
+    "args": [
+      "\"value=\\(.)\""
+    ],
+    "input": "0XfF\n",
+    "exitCode": 0,
+    "stdout": "value=0XfF\n",
+    "stderr": ""
+  },
+  {
+    "args": [
+      "."
+    ],
+    "input": "0x1_0\n",
+    "exitCode": 0,
+    "stdout": "0x1_0\n",
+    "stderr": ""
+  },
+  {
+    "args": [
+      "tag"
+    ],
+    "input": "0x1_0\n",
+    "exitCode": 0,
+    "stdout": "!!int\n",
+    "stderr": ""
+  },
+  {
+    "args": [
+      "-ojson",
+      "-I0",
+      "."
+    ],
+    "input": "0x1_0\n",
+    "exitCode": 0,
+    "stdout": "16\n",
+    "stderr": ""
+  },
+  {
+    "args": [
+      ". + 1"
+    ],
+    "input": "0x1_0\n",
+    "exitCode": 0,
+    "stdout": "0x11\n",
+    "stderr": ""
+  },
+  {
+    "args": [
+      ". * 2"
+    ],
+    "input": "0x1_0\n",
+    "exitCode": 0,
+    "stdout": "0x20\n",
+    "stderr": ""
+  },
+  {
+    "args": [
+      ". / 2"
+    ],
+    "input": "0x1_0\n",
+    "exitCode": 1,
+    "stdout": "",
+    "stderr": "Error: strconv.ParseFloat: parsing \"0x1_0\": invalid syntax\n"
+  },
+  {
+    "args": [
+      ". + 1.0"
+    ],
+    "input": "0x1_0\n",
+    "exitCode": 1,
+    "stdout": "",
+    "stderr": "Error: strconv.ParseFloat: parsing \"0x1_0\": invalid syntax\n"
+  },
+  {
+    "args": [
+      "\"value=\\(.)\""
+    ],
+    "input": "0x1_0\n",
+    "exitCode": 0,
+    "stdout": "value=0x1_0\n",
+    "stderr": ""
+  },
+  {
+    "args": [
+      "."
+    ],
+    "input": "0x_10\n",
+    "exitCode": 0,
+    "stdout": "0x_10\n",
+    "stderr": ""
+  },
+  {
+    "args": [
+      "tag"
+    ],
+    "input": "0x_10\n",
+    "exitCode": 0,
+    "stdout": "!!int\n",
+    "stderr": ""
+  },
+  {
+    "args": [
+      "-ojson",
+      "-I0",
+      "."
+    ],
+    "input": "0x_10\n",
+    "exitCode": 0,
+    "stdout": "16\n",
+    "stderr": ""
+  },
+  {
+    "args": [
+      ". + 1"
+    ],
+    "input": "0x_10\n",
+    "exitCode": 0,
+    "stdout": "0x11\n",
+    "stderr": ""
+  },
+  {
+    "args": [
+      ". * 2"
+    ],
+    "input": "0x_10\n",
+    "exitCode": 0,
+    "stdout": "0x20\n",
+    "stderr": ""
+  },
+  {
+    "args": [
+      ". / 2"
+    ],
+    "input": "0x_10\n",
+    "exitCode": 1,
+    "stdout": "",
+    "stderr": "Error: strconv.ParseFloat: parsing \"0x_10\": invalid syntax\n"
+  },
+  {
+    "args": [
+      ". + 1.0"
+    ],
+    "input": "0x_10\n",
+    "exitCode": 1,
+    "stdout": "",
+    "stderr": "Error: strconv.ParseFloat: parsing \"0x_10\": invalid syntax\n"
+  },
+  {
+    "args": [
+      "\"value=\\(.)\""
+    ],
+    "input": "0x_10\n",
+    "exitCode": 0,
+    "stdout": "value=0x_10\n",
+    "stderr": ""
+  },
+  {
+    "args": [
+      "."
+    ],
+    "input": "0x10_\n",
+    "exitCode": 0,
+    "stdout": "0x10_\n",
+    "stderr": ""
+  },
+  {
+    "args": [
+      "tag"
+    ],
+    "input": "0x10_\n",
+    "exitCode": 0,
+    "stdout": "!!int\n",
+    "stderr": ""
+  },
+  {
+    "args": [
+      "-ojson",
+      "-I0",
+      "."
+    ],
+    "input": "0x10_\n",
+    "exitCode": 0,
+    "stdout": "16\n",
+    "stderr": ""
+  },
+  {
+    "args": [
+      ". + 1"
+    ],
+    "input": "0x10_\n",
+    "exitCode": 0,
+    "stdout": "0x11\n",
+    "stderr": ""
+  },
+  {
+    "args": [
+      ". * 2"
+    ],
+    "input": "0x10_\n",
+    "exitCode": 0,
+    "stdout": "0x20\n",
+    "stderr": ""
+  },
+  {
+    "args": [
+      ". / 2"
+    ],
+    "input": "0x10_\n",
+    "exitCode": 1,
+    "stdout": "",
+    "stderr": "Error: strconv.ParseFloat: parsing \"0x10_\": invalid syntax\n"
+  },
+  {
+    "args": [
+      ". + 1.0"
+    ],
+    "input": "0x10_\n",
+    "exitCode": 1,
+    "stdout": "",
+    "stderr": "Error: strconv.ParseFloat: parsing \"0x10_\": invalid syntax\n"
+  },
+  {
+    "args": [
+      "\"value=\\(.)\""
+    ],
+    "input": "0x10_\n",
+    "exitCode": 0,
+    "stdout": "value=0x10_\n",
+    "stderr": ""
+  },
+  {
+    "args": [
+      "."
+    ],
+    "input": "-0x10\n",
+    "exitCode": 0,
+    "stdout": "-0x10\n",
+    "stderr": ""
+  },
+  {
+    "args": [
+      "tag"
+    ],
+    "input": "-0x10\n",
+    "exitCode": 0,
+    "stdout": "!!int\n",
+    "stderr": ""
+  },
+  {
+    "args": [
+      "-ojson",
+      "-I0",
+      "."
+    ],
+    "input": "-0x10\n",
+    "exitCode": 0,
+    "stdout": "-16\n",
+    "stderr": ""
+  },
+  {
+    "args": [
+      ". + 1"
+    ],
+    "input": "-0x10\n",
+    "exitCode": 0,
+    "stdout": "0x-F\n",
+    "stderr": ""
+  },
+  {
+    "args": [
+      ". * 2"
+    ],
+    "input": "-0x10\n",
+    "exitCode": 0,
+    "stdout": "0x-20\n",
+    "stderr": ""
+  },
+  {
+    "args": [
+      ". / 2"
+    ],
+    "input": "-0x10\n",
+    "exitCode": 1,
+    "stdout": "",
+    "stderr": "Error: strconv.ParseFloat: parsing \"-0x10\": invalid syntax\n"
+  },
+  {
+    "args": [
+      ". + 1.0"
+    ],
+    "input": "-0x10\n",
+    "exitCode": 1,
+    "stdout": "",
+    "stderr": "Error: strconv.ParseFloat: parsing \"-0x10\": invalid syntax\n"
+  },
+  {
+    "args": [
+      "\"value=\\(.)\""
+    ],
+    "input": "-0x10\n",
+    "exitCode": 0,
+    "stdout": "value=-0x10\n",
+    "stderr": ""
+  },
+  {
+    "args": [
+      "."
+    ],
+    "input": "+0x10\n",
+    "exitCode": 0,
+    "stdout": "+0x10\n",
+    "stderr": ""
+  },
+  {
+    "args": [
+      "tag"
+    ],
+    "input": "+0x10\n",
+    "exitCode": 0,
+    "stdout": "!!int\n",
+    "stderr": ""
+  },
+  {
+    "args": [
+      "-ojson",
+      "-I0",
+      "."
+    ],
+    "input": "+0x10\n",
+    "exitCode": 0,
+    "stdout": "16\n",
+    "stderr": ""
+  },
+  {
+    "args": [
+      ". + 1"
+    ],
+    "input": "+0x10\n",
+    "exitCode": 0,
+    "stdout": "0x11\n",
+    "stderr": ""
+  },
+  {
+    "args": [
+      ". * 2"
+    ],
+    "input": "+0x10\n",
+    "exitCode": 0,
+    "stdout": "0x20\n",
+    "stderr": ""
+  },
+  {
+    "args": [
+      ". / 2"
+    ],
+    "input": "+0x10\n",
+    "exitCode": 1,
+    "stdout": "",
+    "stderr": "Error: strconv.ParseFloat: parsing \"+0x10\": invalid syntax\n"
+  },
+  {
+    "args": [
+      ". + 1.0"
+    ],
+    "input": "+0x10\n",
+    "exitCode": 1,
+    "stdout": "",
+    "stderr": "Error: strconv.ParseFloat: parsing \"+0x10\": invalid syntax\n"
+  },
+  {
+    "args": [
+      "\"value=\\(.)\""
+    ],
+    "input": "+0x10\n",
+    "exitCode": 0,
+    "stdout": "value=+0x10\n",
+    "stderr": ""
+  },
+  {
+    "args": [
+      "."
+    ],
+    "input": "-0XfF\n",
+    "exitCode": 0,
+    "stdout": "-0XfF\n",
+    "stderr": ""
+  },
+  {
+    "args": [
+      "tag"
+    ],
+    "input": "-0XfF\n",
+    "exitCode": 0,
+    "stdout": "!!int\n",
+    "stderr": ""
+  },
+  {
+    "args": [
+      "-ojson",
+      "-I0",
+      "."
+    ],
+    "input": "-0XfF\n",
+    "exitCode": 0,
+    "stdout": "-255\n",
+    "stderr": ""
+  },
+  {
+    "args": [
+      ". + 1"
+    ],
+    "input": "-0XfF\n",
+    "exitCode": 0,
+    "stdout": "0x-FE\n",
+    "stderr": ""
+  },
+  {
+    "args": [
+      ". * 2"
+    ],
+    "input": "-0XfF\n",
+    "exitCode": 0,
+    "stdout": "0x-1FE\n",
+    "stderr": ""
+  },
+  {
+    "args": [
+      ". / 2"
+    ],
+    "input": "-0XfF\n",
+    "exitCode": 1,
+    "stdout": "",
+    "stderr": "Error: strconv.ParseFloat: parsing \"-0XfF\": invalid syntax\n"
+  },
+  {
+    "args": [
+      ". + 1.0"
+    ],
+    "input": "-0XfF\n",
+    "exitCode": 1,
+    "stdout": "",
+    "stderr": "Error: strconv.ParseFloat: parsing \"-0XfF\": invalid syntax\n"
+  },
+  {
+    "args": [
+      "\"value=\\(.)\""
+    ],
+    "input": "-0XfF\n",
+    "exitCode": 0,
+    "stdout": "value=-0XfF\n",
+    "stderr": ""
+  },
+  {
+    "args": [
+      "."
+    ],
+    "input": "+0XfF\n",
+    "exitCode": 0,
+    "stdout": "+0XfF\n",
+    "stderr": ""
+  },
+  {
+    "args": [
+      "tag"
+    ],
+    "input": "+0XfF\n",
+    "exitCode": 0,
+    "stdout": "!!int\n",
+    "stderr": ""
+  },
+  {
+    "args": [
+      "-ojson",
+      "-I0",
+      "."
+    ],
+    "input": "+0XfF\n",
+    "exitCode": 0,
+    "stdout": "255\n",
+    "stderr": ""
+  },
+  {
+    "args": [
+      ". + 1"
+    ],
+    "input": "+0XfF\n",
+    "exitCode": 0,
+    "stdout": "0x100\n",
+    "stderr": ""
+  },
+  {
+    "args": [
+      ". * 2"
+    ],
+    "input": "+0XfF\n",
+    "exitCode": 0,
+    "stdout": "0x1FE\n",
+    "stderr": ""
+  },
+  {
+    "args": [
+      ". / 2"
+    ],
+    "input": "+0XfF\n",
+    "exitCode": 1,
+    "stdout": "",
+    "stderr": "Error: strconv.ParseFloat: parsing \"+0XfF\": invalid syntax\n"
+  },
+  {
+    "args": [
+      ". + 1.0"
+    ],
+    "input": "+0XfF\n",
+    "exitCode": 1,
+    "stdout": "",
+    "stderr": "Error: strconv.ParseFloat: parsing \"+0XfF\": invalid syntax\n"
+  },
+  {
+    "args": [
+      "\"value=\\(.)\""
+    ],
+    "input": "+0XfF\n",
+    "exitCode": 0,
+    "stdout": "value=+0XfF\n",
+    "stderr": ""
+  },
+  {
+    "args": [
+      "."
+    ],
+    "input": "-0x1_0\n",
+    "exitCode": 0,
+    "stdout": "-0x1_0\n",
+    "stderr": ""
+  },
+  {
+    "args": [
+      "tag"
+    ],
+    "input": "-0x1_0\n",
+    "exitCode": 0,
+    "stdout": "!!int\n",
+    "stderr": ""
+  },
+  {
+    "args": [
+      "-ojson",
+      "-I0",
+      "."
+    ],
+    "input": "-0x1_0\n",
+    "exitCode": 0,
+    "stdout": "-16\n",
+    "stderr": ""
+  },
+  {
+    "args": [
+      ". + 1"
+    ],
+    "input": "-0x1_0\n",
+    "exitCode": 0,
+    "stdout": "0x-F\n",
+    "stderr": ""
+  },
+  {
+    "args": [
+      ". * 2"
+    ],
+    "input": "-0x1_0\n",
+    "exitCode": 0,
+    "stdout": "0x-20\n",
+    "stderr": ""
+  },
+  {
+    "args": [
+      ". / 2"
+    ],
+    "input": "-0x1_0\n",
+    "exitCode": 1,
+    "stdout": "",
+    "stderr": "Error: strconv.ParseFloat: parsing \"-0x1_0\": invalid syntax\n"
+  },
+  {
+    "args": [
+      ". + 1.0"
+    ],
+    "input": "-0x1_0\n",
+    "exitCode": 1,
+    "stdout": "",
+    "stderr": "Error: strconv.ParseFloat: parsing \"-0x1_0\": invalid syntax\n"
+  },
+  {
+    "args": [
+      "\"value=\\(.)\""
+    ],
+    "input": "-0x1_0\n",
+    "exitCode": 0,
+    "stdout": "value=-0x1_0\n",
+    "stderr": ""
+  },
+  {
+    "args": [
+      "."
+    ],
+    "input": "+0x_10\n",
+    "exitCode": 0,
+    "stdout": "+0x_10\n",
+    "stderr": ""
+  },
+  {
+    "args": [
+      "tag"
+    ],
+    "input": "+0x_10\n",
+    "exitCode": 0,
+    "stdout": "!!int\n",
+    "stderr": ""
+  },
+  {
+    "args": [
+      "-ojson",
+      "-I0",
+      "."
+    ],
+    "input": "+0x_10\n",
+    "exitCode": 0,
+    "stdout": "16\n",
+    "stderr": ""
+  },
+  {
+    "args": [
+      ". + 1"
+    ],
+    "input": "+0x_10\n",
+    "exitCode": 0,
+    "stdout": "0x11\n",
+    "stderr": ""
+  },
+  {
+    "args": [
+      ". * 2"
+    ],
+    "input": "+0x_10\n",
+    "exitCode": 0,
+    "stdout": "0x20\n",
+    "stderr": ""
+  },
+  {
+    "args": [
+      ". / 2"
+    ],
+    "input": "+0x_10\n",
+    "exitCode": 1,
+    "stdout": "",
+    "stderr": "Error: strconv.ParseFloat: parsing \"+0x_10\": invalid syntax\n"
+  },
+  {
+    "args": [
+      ". + 1.0"
+    ],
+    "input": "+0x_10\n",
+    "exitCode": 1,
+    "stdout": "",
+    "stderr": "Error: strconv.ParseFloat: parsing \"+0x_10\": invalid syntax\n"
+  },
+  {
+    "args": [
+      "\"value=\\(.)\""
+    ],
+    "input": "+0x_10\n",
+    "exitCode": 0,
+    "stdout": "value=+0x_10\n",
+    "stderr": ""
+  },
+  {
+    "args": [
+      "."
+    ],
+    "input": "0x10000000000000000\n",
+    "exitCode": 0,
+    "stdout": "0x10000000000000000\n",
+    "stderr": ""
+  },
+  {
+    "args": [
+      "tag"
+    ],
+    "input": "0x10000000000000000\n",
+    "exitCode": 0,
+    "stdout": "!!str\n",
+    "stderr": ""
+  },
+  {
+    "args": [
+      "."
+    ],
+    "input": "-0x8000000000000001\n",
+    "exitCode": 0,
+    "stdout": "-0x8000000000000001\n",
+    "stderr": ""
+  },
+  {
+    "args": [
+      "tag"
+    ],
+    "input": "-0x8000000000000001\n",
+    "exitCode": 0,
+    "stdout": "!!str\n",
+    "stderr": ""
+  },
+  {
+    "args": [
+      "."
+    ],
+    "input": "-0x8000000000000000\n",
+    "exitCode": 0,
+    "stdout": "-0x8000000000000000\n",
+    "stderr": ""
+  },
+  {
+    "args": [
+      "tag"
+    ],
+    "input": "-0x8000000000000000\n",
+    "exitCode": 0,
+    "stdout": "!!int\n",
+    "stderr": ""
+  },
+  {
+    "args": [
+      "."
+    ],
+    "input": "+0xffffffffffffffff\n",
+    "exitCode": 0,
+    "stdout": "+0xffffffffffffffff\n",
+    "stderr": ""
+  },
+  {
+    "args": [
+      "tag"
+    ],
+    "input": "+0xffffffffffffffff\n",
+    "exitCode": 0,
+    "stdout": "!!int\n",
+    "stderr": ""
+  },
+  {
+    "args": [
+      "."
+    ],
+    "input": "0x_\n",
+    "exitCode": 0,
+    "stdout": "0x_\n",
+    "stderr": ""
+  },
+  {
+    "args": [
+      "tag"
+    ],
+    "input": "0x_\n",
+    "exitCode": 0,
+    "stdout": "!!str\n",
+    "stderr": ""
+  },
+  {
+    "args": [
+      "."
+    ],
+    "input": "-0x\n",
+    "exitCode": 0,
+    "stdout": "-0x\n",
+    "stderr": ""
+  },
+  {
+    "args": [
+      "tag"
+    ],
+    "input": "-0x\n",
+    "exitCode": 0,
+    "stdout": "!!str\n",
+    "stderr": ""
+  },
+  {
+    "args": [
+      "."
+    ],
+    "input": "0Xxyz\n",
+    "exitCode": 0,
+    "stdout": "0Xxyz\n",
+    "stderr": ""
+  },
+  {
+    "args": [
+      "tag"
+    ],
+    "input": "0Xxyz\n",
+    "exitCode": 0,
+    "stdout": "!!str\n",
+    "stderr": ""
+  },
+  {
+    "args": [
+      "."
+    ],
+    "input": "\"-0x10\"\n",
+    "exitCode": 0,
+    "stdout": "-0x10\n",
+    "stderr": ""
+  },
+  {
+    "args": [
+      "tag"
+    ],
+    "input": "\"-0x10\"\n",
+    "exitCode": 0,
+    "stdout": "!!str\n",
+    "stderr": ""
+  },
+  {
+    "args": [
+      "."
+    ],
+    "input": "!!str -0x10\n",
+    "exitCode": 0,
+    "stdout": "-0x10\n",
+    "stderr": ""
+  },
+  {
+    "args": [
+      "tag"
+    ],
+    "input": "!!str -0x10\n",
+    "exitCode": 0,
+    "stdout": "!!str\n",
+    "stderr": ""
+  },
+  {
+    "args": [
+      "."
+    ],
+    "input": "'-0x10'\n",
+    "exitCode": 0,
+    "stdout": "-0x10\n",
+    "stderr": ""
+  },
+  {
+    "args": [
+      "tag"
+    ],
+    "input": "'-0x10'\n",
+    "exitCode": 0,
+    "stdout": "!!str\n",
+    "stderr": ""
+  },
+  {
+    "args": [
+      ".a | tag"
+    ],
+    "input": "a: -0x10\n",
+    "exitCode": 0,
+    "stdout": "!!int\n",
+    "stderr": ""
+  },
+  {
+    "args": [
+      "-ojson",
+      "-I0",
+      "."
+    ],
+    "input": "a: -0x10\n",
+    "exitCode": 0,
+    "stdout": "{\"a\":-16}\n",
+    "stderr": ""
+  },
+  {
+    "args": [
+      ".a += 1"
+    ],
+    "input": "a: -0x10\n",
+    "exitCode": 0,
+    "stdout": "a: 0x-F\n",
+    "stderr": ""
+  },
+  {
+    "args": [
+      "explode(.) | .b * 2"
+    ],
+    "input": "a: &x -0x10\nb: *x\n",
+    "exitCode": 0,
+    "stdout": "0x-20\n",
+    "stderr": ""
+  },
+  {
+    "args": [
+      "-ojson",
+      "-I0",
+      "."
+    ],
+    "input": "a: &x -0x10\nb: *x\n",
+    "exitCode": 0,
+    "stdout": "{\"a\":-16,\"b\":-16}\n",
+    "stderr": ""
+  },
+  {
+    "args": [
+      ".[] | tag"
+    ],
+    "input": "[-0x10, \"-0x10\"]\n",
+    "exitCode": 0,
+    "stdout": "!!int\n!!str\n",
+    "stderr": ""
+  },
+  {
+    "args": [
+      ".a | tag"
+    ],
+    "input": "a: 0XfF\n",
+    "exitCode": 0,
+    "stdout": "!!int\n",
+    "stderr": ""
+  },
+  {
+    "args": [
+      "-ojson",
+      "-I0",
+      "."
+    ],
+    "input": "a: 0XfF\n",
+    "exitCode": 0,
+    "stdout": "{\"a\":255}\n",
+    "stderr": ""
+  },
+  {
+    "args": [
+      ".a += 1"
+    ],
+    "input": "a: 0XfF\n",
+    "exitCode": 0,
+    "stdout": "a: 0x100\n",
+    "stderr": ""
+  },
+  {
+    "args": [
+      "explode(.) | .b * 2"
+    ],
+    "input": "a: &x 0XfF\nb: *x\n",
+    "exitCode": 0,
+    "stdout": "0x1FE\n",
+    "stderr": ""
+  },
+  {
+    "args": [
+      "-ojson",
+      "-I0",
+      "."
+    ],
+    "input": "a: &x 0XfF\nb: *x\n",
+    "exitCode": 0,
+    "stdout": "{\"a\":255,\"b\":255}\n",
+    "stderr": ""
+  },
+  {
+    "args": [
+      ".[] | tag"
+    ],
+    "input": "[0XfF, \"0XfF\"]\n",
+    "exitCode": 0,
+    "stdout": "!!int\n!!str\n",
+    "stderr": ""
+  },
+  {
+    "args": [
+      ".a | tag"
+    ],
+    "input": "a: 0x1_0\n",
+    "exitCode": 0,
+    "stdout": "!!int\n",
+    "stderr": ""
+  },
+  {
+    "args": [
+      "-ojson",
+      "-I0",
+      "."
+    ],
+    "input": "a: 0x1_0\n",
+    "exitCode": 0,
+    "stdout": "{\"a\":16}\n",
+    "stderr": ""
+  },
+  {
+    "args": [
+      ".a += 1"
+    ],
+    "input": "a: 0x1_0\n",
+    "exitCode": 0,
+    "stdout": "a: 0x11\n",
+    "stderr": ""
+  },
+  {
+    "args": [
+      "explode(.) | .b * 2"
+    ],
+    "input": "a: &x 0x1_0\nb: *x\n",
+    "exitCode": 0,
+    "stdout": "0x20\n",
+    "stderr": ""
+  },
+  {
+    "args": [
+      "-ojson",
+      "-I0",
+      "."
+    ],
+    "input": "a: &x 0x1_0\nb: *x\n",
+    "exitCode": 0,
+    "stdout": "{\"a\":16,\"b\":16}\n",
+    "stderr": ""
+  },
+  {
+    "args": [
+      ".[] | tag"
+    ],
+    "input": "[0x1_0, \"0x1_0\"]\n",
+    "exitCode": 0,
+    "stdout": "!!int\n!!str\n",
+    "stderr": ""
+  },
+  {
+    "args": [
+      "-ojson",
+      "-I0",
+      "."
+    ],
+    "input": "-0x8000000000000000\n",
+    "exitCode": 0,
+    "stdout": "-9223372036854775808\n",
+    "stderr": ""
+  },
+  {
+    "args": [
+      ". + 1"
+    ],
+    "input": "-0x8000000000000000\n",
+    "exitCode": 0,
+    "stdout": "0x-7FFFFFFFFFFFFFFF\n",
+    "stderr": ""
+  },
+  {
+    "args": [
+      "-ojson",
+      "-I0",
+      "."
+    ],
+    "input": "0x7fffffffffffffff\n",
+    "exitCode": 0,
+    "stdout": "9223372036854775807\n",
+    "stderr": ""
+  },
+  {
+    "args": [
+      ". - 1"
+    ],
+    "input": "0x7fffffffffffffff\n",
+    "exitCode": 0,
+    "stdout": "0x7FFFFFFFFFFFFFFE\n",
+    "stderr": ""
+  },
+  {
+    "args": [
+      "-ojson",
+      "-I0",
+      "."
+    ],
+    "input": "-0x0\n",
+    "exitCode": 0,
+    "stdout": "0\n",
+    "stderr": ""
+  },
+  {
+    "args": [
+      ". + 1"
+    ],
+    "input": "-0x0\n",
+    "exitCode": 0,
+    "stdout": "0x1\n",
+    "stderr": ""
+  },
+  {
+    "args": [
+      "."
+    ],
+    "input": "a: 0x10000000000000000\n",
+    "exitCode": 0,
+    "stdout": "a: 0x10000000000000000\n",
+    "stderr": ""
+  },
+  {
+    "args": [
+      "-ojson",
+      "-I0",
+      "."
+    ],
+    "input": "a: 0x10000000000000000\n",
+    "exitCode": 0,
+    "stdout": "{\"a\":\"0x10000000000000000\"}\n",
+    "stderr": ""
+  },
+  {
+    "args": [
+      "."
+    ],
+    "input": "a: -0x8000000000000001\n",
+    "exitCode": 0,
+    "stdout": "a: -0x8000000000000001\n",
+    "stderr": ""
+  },
+  {
+    "args": [
+      "-ojson",
+      "-I0",
+      "."
+    ],
+    "input": "a: -0x8000000000000001\n",
+    "exitCode": 0,
+    "stdout": "{\"a\":\"-0x8000000000000001\"}\n",
+    "stderr": ""
+  },
+  {
+    "args": [
+      "."
+    ],
+    "input": "a: 0X10000000000000000\n",
+    "exitCode": 0,
+    "stdout": "a: 0X10000000000000000\n",
+    "stderr": ""
+  },
+  {
+    "args": [
+      "-ojson",
+      "-I0",
+      "."
+    ],
+    "input": "a: 0X10000000000000000\n",
+    "exitCode": 0,
+    "stdout": "{\"a\":\"0X10000000000000000\"}\n",
+    "stderr": ""
   }
 ]

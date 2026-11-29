@@ -24,6 +24,12 @@ for (const runtime of ["TypeScript", "Rust"]) test(`${runtime} yq matches native
     const split = await shell.exec(`yq -s '"part"' '.a + 1' /hex.yml`);
     assert.deepEqual([split.exitCode, split.stdout, split.stderr], [0, "", ""]);
     assert.equal((await shell.exec("cat /part.yml")).stdout, "0x12\n");
+    for (const [source, expected] of [["-0x10", "0x-F"], ["+0x10", "0x11"], ["0XfF", "0x100"], ["0x1_0", "0x11"]]) {
+      assert.equal((await shell.exec(`printf 'a: ${source}\\n' > /signed.yml`)).exitCode, 0);
+      const update = await shell.exec("yq -i '.a += 1' /signed.yml");
+      assert.deepEqual([update.exitCode, update.stdout, update.stderr], [0, "", ""]);
+      assert.equal((await shell.exec("cat /signed.yml")).stdout, `a: ${expected}\n`);
+    }
     if (runtime === "Rust") assert.equal(shell._companion, null);
   } finally {await shell.dispose();}
 });

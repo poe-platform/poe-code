@@ -428,6 +428,23 @@ export async function decodeDocuments(input: string | AsyncIterable<string>, fil
     while (pending.length) {
       { const t = work.tick(); if (t) await t; }
       const node = pending.pop()!;
+      if (format === "yaml" && yaml.isScalar(node) && node.type === "PLAIN" && !node.tag && node.source) {
+        const unsigned = node.source.startsWith("-") || node.source.startsWith("+") ? node.source.slice(1) : node.source;
+        if (unsigned.startsWith("0x") || unsigned.startsWith("0X")) {
+          { const t = work.tick(unsigned.length); if (t) await t; }
+          const digits = unsigned.slice(2).replaceAll("_", "");
+          if (digits.length && [...digits].every(character => "0123456789abcdefABCDEF".includes(character))) {
+            const value = BigInt(`0x${digits}`) * (node.source.startsWith("-") ? -1n : 1n);
+            if (value >= -(1n << 63n) && value < (1n << 64n)) {
+              node.value = value;
+              node.format = "HEX";
+            } else {
+              node.value = node.source;
+              delete node.format;
+            }
+          }
+        }
+      }
       if (work.capturePositions && node.range && format === "yaml") {
         { const t = work.tick(node.range[0] + 1); if (t) await t; }
         let offset = node.range[0];

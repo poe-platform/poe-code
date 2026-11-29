@@ -7313,14 +7313,16 @@ fn parse_yaml_scalar(raw: &str, anchors: &mut BTreeMap<String, JVal>) -> JVal {
             JVal::Bool(false)
         } else if clean == "null" || clean == "~" {
             JVal::Null
-        } else if let Some((digits, radix)) = s
+        } else if let Some((digits, radix)) = s.strip_prefix(['+', '-']).unwrap_or(s)
             .strip_prefix("0x")
-            .or_else(|| s.strip_prefix("0X"))
+            .or_else(|| s.strip_prefix(['+', '-']).unwrap_or(s).strip_prefix("0X"))
             .map(|digits| (digits, 16))
             .or_else(|| s.strip_prefix("0o").map(|digits| (digits, 8)))
             && digits.chars().all(|c| c == '_' || c.is_digit(radix))
             && let Ok(n) = u64::from_str_radix(&digits.replace('_', ""), radix)
+            && (!s.starts_with('-') || n <= 1_u64 << 63)
         {
+            let n = i128::from(n) * if s.starts_with('-') { -1 } else { 1 };
             let decimal = n.to_string().into_boxed_str();
             let text = if radix == 16 {
                 NumberText::YqHex { decimal, source: s.into() }

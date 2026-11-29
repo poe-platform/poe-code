@@ -580,7 +580,8 @@ export class Evaluator {
         if (yaml.isScalar(result)) {
           result.value = sum;
           result.source = sum.toString();
-          const spelling = scalarText(left, yaml);
+          const text = scalarText(left, yaml);
+          const spelling = text.startsWith("-") || text.startsWith("+") ? text.slice(1) : text;
           if (spelling.startsWith("0x") || spelling.startsWith("0X")) { result.format = "HEX"; result.source = `0x${sum.toString(16).toUpperCase()}`; }
         }
         return result;
@@ -589,7 +590,8 @@ export class Evaluator {
     if (operator === "/" || nodeTag(left, yaml) === "!!float" || nodeTag(right, yaml) === "!!float") {
       for (const node of [left, right]) {
         const text = scalarText(node, yaml);
-        if (text.startsWith("0x") || text.startsWith("0X")) throw new MikeError(`strconv.ParseFloat: parsing ${JSON.stringify(text)}: invalid syntax`);
+        const unsigned = text.startsWith("-") || text.startsWith("+") ? text.slice(1) : text;
+        if (unsigned.startsWith("0x") || unsigned.startsWith("0X")) throw new MikeError(`strconv.ParseFloat: parsing ${JSON.stringify(text)}: invalid syntax`);
       }
     }
     const firstNumber = Number(first);

@@ -164,9 +164,10 @@ export async function encodeNative(candidate: Candidate, options: EncodeOptions,
         // quotes when YAML punctuation alone prevents plain style.
         if (!node.type || node.type === "PLAIN") {
           const value = node.value;
-          const resolvesAsValue = value === "" || context.doc.schema.tags.some(tag =>
+          const resolvingTag = context.doc.schema.tags.find(tag =>
             tag.default && tag.tag !== "tag:yaml.org,2002:str" && "test" in tag && tag.test?.test(value));
-          if (resolvesAsValue) return quoteYamlString(value);
+          if (resolvingTag?.format === "HEX" && BigInt(value) >= (1n << 64n)) return value;
+          if (value === "" || resolvingTag) return quoteYamlString(value);
           const whitespace = (char: string | undefined) => char === undefined || char === " " || char === "\t" || char === "\n" || char === "\r";
           let punctuation = ",[]{}#&*!|>'\"%@`".includes(value[0]!)
             || "-?:".includes(value[0]!) && whitespace(value[1])

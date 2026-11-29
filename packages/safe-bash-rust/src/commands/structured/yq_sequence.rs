@@ -301,6 +301,9 @@ pub(super) fn arithmetic(
     op: &str,
     limit: usize,
 ) -> Result<JVal, JqFault> {
+    if op == "-" && matches!(left, JVal::Null) {
+        return Ok(right.clone());
+    }
     if let (JVal::Number(a, a_text), JVal::Number(b, b_text)) = (left, right) {
         if op == "/" || super::yq_tag(left) == "!!float" || super::yq_tag(right) == "!!float" {
             for text in [a_text, b_text].into_iter().flatten() {
@@ -790,7 +793,9 @@ fn evaluate(
                         } else {
                             let value =
                                 arithmetic(&old.value, &rhs.value, &op[..1], vars.max_value_bytes)?;
-                            let style = if op == "+=" && matches!(&*old.value, JVal::Null) {
+                            let style = if matches!(op, "+=" | "-=")
+                                && matches!(&*old.value, JVal::Null)
+                            {
                                 rhs.style.clone()
                             } else {
                                 old.style
@@ -1032,7 +1037,7 @@ fn evaluate(
                     };
                     let style = if matches!(op, "==" | "!=" | "<" | "<=" | ">" | ">=") {
                         None
-                    } else if op == "+" && matches!(l, JVal::Null) {
+                    } else if matches!(op, "+" | "-") && matches!(l, JVal::Null) {
                         second.style.clone()
                     } else {
                         first

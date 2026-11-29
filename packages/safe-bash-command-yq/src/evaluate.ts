@@ -510,7 +510,7 @@ export class Evaluator {
   async binary(operator: string, left: Node, right: Node): Promise<Node> {
     { const t = this.work.tick(); if (t) await t; }
     const yaml = this.yaml;
-    if (operator === "+" && nodeTag(left, yaml) === "!!null") return cloneNode(right, yaml, this.work);
+    if ((operator === "+" || operator === "-") && nodeTag(left, yaml) === "!!null") return cloneNode(right, yaml, this.work);
     if (operator.startsWith("*")) {
       if (yaml.isMap(left) && yaml.isMap(right) || yaml.isSeq(left) && yaml.isSeq(right) || nodeTag(left, yaml) === "!!null" && yaml.isCollection(right)) {
         return this.merge(left, right, operator.slice(1));

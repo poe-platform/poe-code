@@ -23,3 +23,11 @@ The drawing XML has explicit pastel fills, outlines and centered labels. The
 first 16 shapes cover common geometry; the remainder cover every other preset.
 This is a generated regression fixture, not an original Excel comparison file.
 Apache POI source provenance and licensing are in `office-package-rust/README.md`.
+
+`theme-style.xlsx` is derived from textbox01 with six generated, individually
+anchored shapes. They exercise fill/line style references, the original Office
+theme's two linear gradients, background fill indices, direct no-fill/outline
+overrides, and explicit colors. The original package and theme stay unchanged.
+Color math follows Apache POI `DrawPaint` at the same pinned commit above; native
+checks also port `TestXSLFColor.testSchemeColor` and test linear shade/tint,
+saturation, transparency, malformed indices and independent property overrides.

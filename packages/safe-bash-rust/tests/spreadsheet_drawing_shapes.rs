@@ -458,3 +458,161 @@ fn gallery_renders_all_presets_in_one_bounded_batch() {
     assert_eq!(book.to_json(), before);
     assert_eq!(book.export_xlsx(LIMIT).unwrap(), bytes);
 }
+
+fn theme_shape(properties: &str, references: &str) -> Spreadsheet {
+    use safe_bash_rust::commands::codecs::{parse_zip_archive, serialize_zip_archive};
+    let mut parts = parse_zip_archive(include_bytes!("fixtures/drawings/textbox01.xlsx")).unwrap();
+    let drawing = parts
+        .iter_mut()
+        .find(|p| p.name == "xl/drawings/drawing1.xml")
+        .unwrap();
+    drawing.content = format!(r#"<xdr:wsDr xmlns:xdr="http://schemas.openxmlformats.org/drawingml/2006/spreadsheetDrawing" xmlns:a="http://schemas.openxmlformats.org/drawingml/2006/main"><xdr:absoluteAnchor><xdr:pos x="0" y="0"/><xdr:ext cx="1828800" cy="1143000"/><xdr:sp><xdr:nvSpPr><xdr:cNvPr id="1" name="Theme shape"/><xdr:cNvSpPr/></xdr:nvSpPr><xdr:spPr><a:prstGeom prst="rect"><a:avLst/></a:prstGeom>{properties}</xdr:spPr><xdr:style>{references}</xdr:style></xdr:sp><xdr:clientData/></xdr:absoluteAnchor></xdr:wsDr>"#).into_bytes();
+    Spreadsheet::import_xlsx(&serialize_zip_archive(&parts), LIMIT).unwrap()
+}
+
+#[test]
+fn theme_references_supply_shape_fill_and_outline_without_changing_the_document() {
+    let book = theme_shape(
+        "",
+        r#"<a:fillRef idx="1"><a:schemeClr val="accent2"/></a:fillRef><a:lnRef idx="2"><a:schemeClr val="accent1"/></a:lnRef>"#,
+    );
+    let before = book.to_json();
+    let excel = book.export_xlsx(LIMIT).unwrap();
+    let views = render(&book, 0);
+    let svg = views[0].svg.as_ref().unwrap();
+    assert!(svg.contains("fill=\"#C0504D\""), "{svg}");
+    assert!(svg.contains("stroke=\"#4F81BD\""), "{svg}");
+    assert!(svg.contains("stroke-width=\"2.667\""), "{svg}");
+    assert_eq!(book.to_json(), before);
+    assert_eq!(book.export_xlsx(LIMIT).unwrap(), excel);
+}
+
+#[test]
+fn direct_shape_paint_and_line_fields_override_their_theme_independently() {
+    let references = r#"<a:fillRef idx="1"><a:schemeClr val="accent2"/></a:fillRef><a:lnRef idx="2"><a:schemeClr val="accent1"/></a:lnRef>"#;
+    let book = theme_shape(
+        r#"<a:noFill/><a:ln w="38100"><a:prstDash val="dash"/></a:ln>"#,
+        references,
+    );
+    let views = render(&book, 0);
+    let svg = views[0].svg.as_ref().unwrap();
+    assert!(svg.contains("fill=\"none\""), "{svg}");
+    assert!(svg.contains("stroke=\"#4F81BD\""), "{svg}");
+    assert!(svg.contains("stroke-width=\"4.000\""), "{svg}");
+    assert!(svg.contains("stroke-dasharray=\"16.000 12.000\""), "{svg}");
+    let book = theme_shape(
+        r#"<a:solidFill><a:srgbClr val="123456"/></a:solidFill><a:ln><a:noFill/></a:ln>"#,
+        references,
+    );
+    let views = render(&book, 0);
+    let svg = views[0].svg.as_ref().unwrap();
+    assert!(svg.contains("fill=\"#123456\""), "{svg}");
+    assert!(svg.contains("stroke=\"none\""), "{svg}");
+}
+
+#[test]
+fn theme_gradients_background_indices_and_placeholder_transforms_are_resolved() {
+    for index in [2, 3] {
+        let book = theme_shape(
+            "",
+            &format!(r#"<a:fillRef idx="{index}"><a:schemeClr val="accent2"/></a:fillRef>"#),
+        );
+        let views = render(&book, 0);
+        let svg = views[0].svg.as_ref().unwrap();
+        assert!(svg.contains("<linearGradient"), "{svg}");
+        assert_eq!(svg.matches("<stop ").count(), 3, "{svg}");
+    }
+    let book = theme_shape(
+        "",
+        r#"<a:fillRef idx="1001"><a:schemeClr val="accent2"><a:alpha val="50000"/></a:schemeClr></a:fillRef>"#,
+    );
+    let views = render(&book, 0);
+    let svg = views[0].svg.as_ref().unwrap();
+    assert!(svg.contains("fill=\"#C0504D\""), "{svg}");
+    assert!(svg.contains("fill-opacity=\"0.500000\""), "{svg}");
+    for index in [0, 1000] {
+        let book = theme_shape(
+            "",
+            &format!(r#"<a:fillRef idx="{index}"><a:schemeClr val="accent2"/></a:fillRef>"#),
+        );
+        let views = render(&book, 0);
+        let svg = views[0].svg.as_ref().unwrap();
+        assert!(svg.contains("fill=\"none\""), "{svg}");
+    }
+}
+
+#[test]
+fn drawing_theme_colors_keep_linear_shade_tint_and_hsl_saturation() {
+    // Apache POI DrawPaint applies shade/tint in scRGB and saturation in HSL.
+    for (color, transform, expected) in [
+        ("808080", r#"<a:shade val="50000"/>"#, "#5C5C5C"),
+        ("808080", r#"<a:tint val="50000"/>"#, "#CDCDCD"),
+        ("FF0000", r#"<a:satMod val="50000"/>"#, "#BF4040"),
+        ("FF0000", r#"<a:satMod val="0"/>"#, "#808080"),
+    ] {
+        let book = theme_shape(
+            &format!(
+                r#"<a:solidFill><a:srgbClr val="{color}">{transform}</a:srgbClr></a:solidFill>"#
+            ),
+            "",
+        );
+        let views = render(&book, 0);
+        let svg = views[0].svg.as_ref().unwrap();
+        assert!(svg.contains(&format!("fill=\"{expected}\"")), "{svg}");
+    }
+    // TestXSLFColor.testSchemeColor, same original Office theme reference values.
+    for (name, expected) in [
+        ("accent2", "#C0504D"),
+        ("lt1", "#FFFFFF"),
+        ("dk1", "#000000"),
+    ] {
+        let book = theme_shape(
+            "",
+            &format!(r#"<a:fillRef idx="1"><a:schemeClr val="{name}"/></a:fillRef>"#),
+        );
+        let views = render(&book, 0);
+        let svg = views[0].svg.as_ref().unwrap();
+        assert!(svg.contains(&format!("fill=\"{expected}\"")), "{svg}");
+    }
+}
+
+#[test]
+fn invalid_theme_references_are_visible_errors_and_leave_the_package_intact() {
+    for index in ["-1", "bad", "4", "1004", "4294967296"] {
+        let book = theme_shape(
+            "",
+            &format!(r#"<a:fillRef idx="{index}"><a:schemeClr val="accent2"/></a:fillRef>"#),
+        );
+        let before = book.to_json();
+        let excel = book.export_xlsx(LIMIT).unwrap();
+        assert!(render(&book, 0)[0].svg.is_err(), "{index}");
+        assert_eq!(book.to_json(), before);
+        assert_eq!(book.export_xlsx(LIMIT).unwrap(), excel);
+    }
+}
+
+#[test]
+fn explicit_complete_shape_paint_does_not_depend_on_an_unused_theme_style() {
+    let book = theme_shape(
+        r#"<a:solidFill><a:srgbClr val="123456"/></a:solidFill><a:ln><a:noFill/></a:ln>"#,
+        r#"<a:fillRef idx="99"><a:schemeClr val="accent2"/></a:fillRef><a:lnRef idx="99"><a:schemeClr val="accent1"/></a:lnRef>"#,
+    );
+    let views = render(&book, 0);
+    let svg = views[0].svg.as_ref().unwrap();
+    assert!(svg.contains("fill=\"#123456\""), "{svg}");
+    assert!(svg.contains("stroke=\"none\""), "{svg}");
+}
+
+#[test]
+fn inherited_theme_fixture_renders_all_shapes_and_retains_exact_excel() {
+    let bytes = include_bytes!("fixtures/drawings/theme-style.xlsx");
+    let book = Spreadsheet::import_xlsx(bytes, LIMIT).unwrap();
+    let before = book.to_json();
+    let views = render(&book, 0);
+    assert_eq!(views.len(), 6);
+    for view in views {
+        assert!(view.svg.is_ok(), "{}: {:?}", view.label, view.svg);
+    }
+    assert_eq!(book.to_json(), before);
+    assert_eq!(book.export_xlsx(LIMIT).unwrap(), bytes);
+}

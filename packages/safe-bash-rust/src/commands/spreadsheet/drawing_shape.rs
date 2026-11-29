@@ -7,91 +7,126 @@ fn local(node: &Element) -> &str {
     node.tag.rsplit(':').next().unwrap_or("")
 }
 
-fn color(node: &Element, theme: &[Node]) -> Result<(String, f64), String> {
+// Apache POI DrawPaint: shade/tint operate in linear scRGB; HSL modulation
+// operates in sRGB. Keep intermediate channels unrounded for placeholder colors.
+fn srgb(value: f64) -> f64 {
+    if value <= 0.0031308 {
+        value * 12.92
+    } else {
+        1.055 * value.powf(1. / 2.4) - 0.055
+    }
+}
+fn linear(value: f64) -> f64 {
+    if value <= 0.04045 {
+        value / 12.92
+    } else {
+        ((value + 0.055) / 1.055).powf(2.4)
+    }
+}
+fn color_components(
+    node: &Element,
+    theme: &[Node],
+    placeholder: Option<&Element>,
+) -> Result<([f64; 3], f64), String> {
     let source = children(node)
         .find(|e| {
             e.namespace == MAIN
                 && matches!(local(e), "srgbClr" | "sysClr" | "schemeClr" | "scrgbClr")
         })
         .ok_or("Missing drawing color")?;
-    let mut channels = match local(source) {
-        "scrgbClr" => {
-            let channel = |key| -> Result<f64, String> {
-                let n = number(source, key, 0.)? / 100000.;
-                // scRGB components are linear, whereas SVG sRGB is gamma encoded.
-                Ok(if n <= 0.0031308 {
-                    n * 12.92
-                } else {
-                    1.055 * n.powf(1. / 2.4) - 0.055
-                })
-            };
-            [channel("r")?, channel("g")?, channel("b")?]
-        }
-        _ => {
-            let value = if local(source) == "schemeClr" {
-                let name = match attr(source, "val").ok_or("Missing theme color")? {
-                    "bg1" => "lt1",
-                    "tx1" => "dk1",
-                    "bg2" => "lt2",
-                    "tx2" => "dk2",
-                    name => name,
+    let inherited = if local(source) == "schemeClr" && attr(source, "val") == Some("phClr") {
+        Some(color_components(
+            placeholder.ok_or("Missing drawing placeholder color")?,
+            theme,
+            None,
+        )?)
+    } else {
+        None
+    };
+    let mut alpha = inherited.as_ref().map_or(1., |(_, alpha)| *alpha);
+    let mut channels = if let Some((channels, _)) = inherited {
+        channels
+    } else {
+        match local(source) {
+            "scrgbClr" => {
+                let channel = |key| -> Result<f64, String> {
+                    let n = number(source, key, 0.)? / 100000.;
+                    // scRGB components are linear, whereas SVG sRGB is gamma encoded.
+                    Ok(srgb(n.clamp(0., 1.)))
                 };
-                let scheme = super::super::super::drawings::walk(theme)
-                    .find(|e| e.namespace == MAIN && local(e) == "clrScheme");
-                scheme
-                    .and_then(|scheme| child(scheme, MAIN, name))
-                    .and_then(|entry| children(entry).find(|e| e.namespace == MAIN))
-                    .and_then(|entry| {
-                        attr(
-                            entry,
-                            if local(entry) == "sysClr" {
-                                "lastClr"
-                            } else {
-                                "val"
-                            },
-                        )
-                    })
-                    .or(match name {
-                        "lt1" => Some("FFFFFF"),
-                        "dk1" => Some("000000"),
-                        _ => None,
-                    })
-                    .ok_or("Unsupported drawing theme color")?
-            } else {
-                attr(
-                    source,
-                    if local(source) == "sysClr" {
-                        "lastClr"
-                    } else {
-                        "val"
-                    },
-                )
-                .ok_or("Missing RGB color")?
-            };
-            if value.len() != 6 || !value.bytes().all(|b| b.is_ascii_hexdigit()) {
-                return Err("Invalid drawing color".into());
+                [channel("r")?, channel("g")?, channel("b")?]
             }
-            [0, 2, 4].map(|i| u8::from_str_radix(&value[i..i + 2], 16).unwrap() as f64 / 255.)
+            _ => {
+                let value = if local(source) == "schemeClr" {
+                    let name = match attr(source, "val").ok_or("Missing theme color")? {
+                        "bg1" => "lt1",
+                        "tx1" => "dk1",
+                        "bg2" => "lt2",
+                        "tx2" => "dk2",
+                        name => name,
+                    };
+                    let scheme = super::super::super::drawings::walk(theme)
+                        .find(|e| e.namespace == MAIN && local(e) == "clrScheme");
+                    scheme
+                        .and_then(|scheme| child(scheme, MAIN, name))
+                        .and_then(|entry| children(entry).find(|e| e.namespace == MAIN))
+                        .and_then(|entry| {
+                            attr(
+                                entry,
+                                if local(entry) == "sysClr" {
+                                    "lastClr"
+                                } else {
+                                    "val"
+                                },
+                            )
+                        })
+                        .or(match name {
+                            "lt1" => Some("FFFFFF"),
+                            "dk1" => Some("000000"),
+                            _ => None,
+                        })
+                        .ok_or("Unsupported drawing theme color")?
+                } else {
+                    attr(
+                        source,
+                        if local(source) == "sysClr" {
+                            "lastClr"
+                        } else {
+                            "val"
+                        },
+                    )
+                    .ok_or("Missing RGB color")?
+                };
+                if value.len() != 6 || !value.bytes().all(|b| b.is_ascii_hexdigit()) {
+                    return Err("Invalid drawing color".into());
+                }
+                [0, 2, 4].map(|i| u8::from_str_radix(&value[i..i + 2], 16).unwrap() as f64 / 255.)
+            }
         }
     };
-    let mut alpha = 1.;
     for change in children(source).filter(|e| e.namespace == MAIN) {
         let n = number(change, "val", 100000.)? / 100000.;
         match local(change) {
             "alpha" => alpha = n,
             "alphaMod" => alpha *= n,
             "alphaOff" => alpha += n,
-            "shade" => channels.iter_mut().for_each(|c| *c *= n),
-            "tint" => channels.iter_mut().for_each(|c| *c = *c * n + 1. - n),
+            "shade" => channels
+                .iter_mut()
+                .for_each(|c| *c = srgb((linear(*c) * n).clamp(0., 1.))),
+            "tint" => channels
+                .iter_mut()
+                .for_each(|c| *c = srgb((linear(*c) * n + 1. - n).clamp(0., 1.))),
             // DrawingML luminance is HSL, not independent RGB components.
-            "lumMod" | "lumOff" => {
+            "lumMod" | "lumOff" | "satMod" => {
                 let low = channels.iter().copied().fold(1., f64::min);
                 let high = channels.iter().copied().fold(0., f64::max);
                 let luminance = (high + low) / 2.;
                 let next = if local(change) == "lumMod" {
                     luminance * n
-                } else {
+                } else if local(change) == "lumOff" {
                     luminance + n
+                } else {
+                    luminance
                 }
                 .clamp(0., 1.);
                 let old_chroma = high - low;
@@ -99,6 +134,11 @@ fn color(node: &Element, theme: &[Node]) -> Result<(String, f64), String> {
                     0.
                 } else {
                     old_chroma / (1. - (2. * luminance - 1.).abs())
+                };
+                let saturation = if local(change) == "satMod" {
+                    (saturation * n).clamp(0., 1.)
+                } else {
+                    saturation
                 };
                 let chroma = (1. - (2. * next - 1.).abs()) * saturation;
                 for c in &mut channels {
@@ -112,26 +152,38 @@ fn color(node: &Element, theme: &[Node]) -> Result<(String, f64), String> {
             _ => return Err("Drawing color transform cannot be displayed yet".into()),
         }
     }
+    Ok((channels, alpha.clamp(0., 1.)))
+}
+fn color(
+    node: &Element,
+    theme: &[Node],
+    placeholder: Option<&Element>,
+) -> Result<(String, f64), String> {
+    let (channels, alpha) = color_components(node, theme, placeholder)?;
     let [r, g, b] = channels.map(|c| (c.clamp(0., 1.) * 255.).round() as u8);
-    Ok((format!("#{r:02X}{g:02X}{b:02X}"), alpha.clamp(0., 1.)))
+    Ok((format!("#{r:02X}{g:02X}{b:02X}"), alpha))
 }
 
 fn fill(
-    node: &Element,
+    node: Option<&Element>,
     theme: &[Node],
-    fallback: &str,
+    placeholder: Option<&Element>,
     id: &str,
     [width, height]: [f64; 2],
     defs: &mut String,
     work: &mut usize,
 ) -> Result<(String, f64), String> {
-    if child(node, MAIN, "noFill").is_some() {
+    let Some(node) = node else {
+        return Ok(("none".into(), 1.));
+    };
+    if local(node) == "noFill" {
         return Ok(("none".into(), 1.));
     }
-    if let Some(solid) = child(node, MAIN, "solidFill") {
-        return color(solid, theme);
+    if local(node) == "solidFill" {
+        return color(node, theme, placeholder);
     }
-    if let Some(gradient) = child(node, MAIN, "gradFill") {
+    if local(node) == "gradFill" {
+        let gradient = node;
         let linear = child(gradient, MAIN, "lin")
             .ok_or("Nonlinear drawing gradient cannot be displayed yet")?;
         let angle = number(linear, "ang", 0.)? / 60000.;
@@ -151,7 +203,7 @@ fn fill(
         for stop in children(stops).filter(|e| e.namespace == MAIN && local(e) == "gs") {
             pay(work, 256)?;
             let offset = number(stop, "pos", 0.)? / 100000.;
-            let (paint, alpha) = color(stop, theme)?;
+            let (paint, alpha) = color(stop, theme, placeholder)?;
             write!(
                 defs,
                 r#"<stop offset="{:.6}" stop-color="{paint}" stop-opacity="{alpha:.6}"/>"#,
@@ -162,10 +214,53 @@ fn fill(
         defs.push_str("</linearGradient>");
         return Ok((format!("url(#{id})"), 1.));
     }
-    if child(node, MAIN, "pattFill").is_some() || child(node, MAIN, "blipFill").is_some() {
-        return Err("Drawing fill cannot be displayed yet".into());
+    Err("Drawing fill cannot be displayed yet".into())
+}
+
+fn paint_source(node: &Element) -> Option<&Element> {
+    children(node).find(|e| {
+        e.namespace == MAIN
+            && matches!(
+                local(e),
+                "noFill" | "solidFill" | "gradFill" | "pattFill" | "blipFill" | "grpFill"
+            )
+    })
+}
+
+fn theme_entry<'a>(
+    reference: Option<&Element>,
+    theme: &'a [Node],
+    mut list: &str,
+    work: &mut usize,
+) -> Result<Option<&'a Element>, String> {
+    let Some(reference) = reference else {
+        return Ok(None);
+    };
+    let mut index = attr(reference, "idx")
+        .ok_or("Missing drawing style index")?
+        .parse::<u32>()
+        .map_err(|_| "Invalid drawing style index")?;
+    if index == 0 || (list == "fillStyleLst" && index == 1000) {
+        return Ok(None);
     }
-    Ok((fallback.into(), 1.))
+    if list == "fillStyleLst" && index > 1000 {
+        list = "bgFillStyleLst";
+        index -= 1000;
+    }
+    for node in super::super::super::drawings::walk(theme) {
+        pay(work, 64)?;
+        if node.namespace == MAIN && local(node) == "fmtScheme" {
+            return child(node, MAIN, list)
+                .and_then(|items| {
+                    children(items)
+                        .filter(|e| e.namespace == MAIN)
+                        .nth(index as usize - 1)
+                })
+                .map(Some)
+                .ok_or_else(|| "Missing drawing theme style".into());
+        }
+    }
+    Err("Missing drawing theme style".into())
 }
 
 #[allow(clippy::too_many_arguments)]
@@ -180,33 +275,52 @@ pub(super) fn render(
     work: &mut usize,
 ) -> Result<String, String> {
     let shape = child(node, DRAWING, "spPr").ok_or("Missing drawing shape properties")?;
+    let style = child(node, DRAWING, "style");
+    let fill_ref = style.and_then(|e| child(e, MAIN, "fillRef"));
+    let line_ref = style.and_then(|e| child(e, MAIN, "lnRef"));
+    let explicit_fill = paint_source(shape);
+    let inherited_fill = if explicit_fill.is_none() {
+        theme_entry(fill_ref, theme, "fillStyleLst", work)?
+    } else {
+        None
+    };
+    let line = child(shape, MAIN, "ln");
+    let complete_line = line.is_some_and(|line| {
+        child(line, MAIN, "noFill").is_some()
+            || (paint_source(line).is_some()
+                && attr(line, "w").is_some()
+                && child(line, MAIN, "prstDash").is_some())
+    });
+    let inherited_line = if complete_line {
+        None
+    } else {
+        theme_entry(line_ref, theme, "lnStyleLst", work)?
+    };
     let mut defs = String::new();
     let (paint, alpha) = fill(
-        shape,
+        explicit_fill.or(inherited_fill),
         theme,
-        "none",
+        fill_ref,
         &format!("shape-fill-{ordinal}"),
         [width, height],
         &mut defs,
         work,
     )?;
-    let line = child(shape, MAIN, "ln");
-    let (stroke, stroke_alpha) = line
-        .map(|line| {
-            fill(
-                line,
-                theme,
-                "none",
-                &format!("shape-line-{ordinal}"),
-                [width, height],
-                &mut defs,
-                work,
-            )
-        })
-        .transpose()?
-        .unwrap_or(("none".into(), 1.));
+    let (stroke, stroke_alpha) = fill(
+        line.and_then(paint_source)
+            .or_else(|| inherited_line.and_then(paint_source)),
+        theme,
+        line_ref,
+        &format!("shape-line-{ordinal}"),
+        [width, height],
+        &mut defs,
+        work,
+    )?;
     let stroke_width = line
-        .map(|line| number(line, "w", 9525.))
+        .filter(|e| attr(e, "w").is_some())
+        .or(inherited_line)
+        .or(line)
+        .map(|e| number(e, "w", 9525.))
         .transpose()?
         .unwrap_or(0.)
         / 9525.;
@@ -215,6 +329,7 @@ pub(super) fn render(
     }
     let dash = line
         .and_then(|e| child(e, MAIN, "prstDash"))
+        .or_else(|| inherited_line.and_then(|e| child(e, MAIN, "prstDash")))
         .and_then(|e| attr(e, "val"))
         .unwrap_or("solid");
     let pattern: &[f64] = match dash {

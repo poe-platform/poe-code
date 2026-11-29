@@ -80,7 +80,7 @@ fn styled(mut style: Style, node: Option<&Element>, theme: &[Node]) -> Result<St
         }
     }
     if let Some(fill) = child(node, MAIN, "solidFill") {
-        (style.paint, style.opacity) = color(fill, theme)?;
+        (style.paint, style.opacity) = color(fill, theme, None)?;
     }
     Ok(style)
 }

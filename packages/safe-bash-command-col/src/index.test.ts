@@ -16,6 +16,11 @@ async function run(args: string[], input: string | ByteSource, options: ColComma
 }
 
 for (const [args, input, expected] of [
+  [["-bx"], "a\u000eb\u000fc\n", "a\u000eb\u000fc\n"],
+  [["-bx"], "\u000ea\n", "\u000ea\u000f\n"],
+  [["-bx"], "a\u000e\u000fb\n", "ab\n"],
+  [["-bx"], "a\u000eb\u000f\bc\n", "ac\n"],
+  [["-bx"], "a\nb\u000ec\u000f\u000bd\n", "a d\nb\u000ec\u000f\n"],
   [["-bx"], "a\nb\x1b\x07c\n", "ac\nb\n"],
   [["-bfx"], "a\x1b\x08b\n", " b\x1b9\ra\n"],
   [["-bfx"], "a\x1b\x09b\n", "a\x1b9\r b\n\x1b9"],
@@ -122,4 +127,19 @@ test("col carries native escape-control motions across chunk boundaries", async 
     for (const part of ["a\nb\x1b", "\x07c\n"]) yield new TextEncoder().encode(part);
   }};
   assert.deepEqual(await run(["-bx"],input),{exitCode:0,stdout:"ac\nb\n",stderr:""});
+});
+
+test("col carries character-set state across input chunks", async () => {
+  const input: ByteSource = {async *[Symbol.asyncIterator]() {
+    for (const part of ["a\x0e", "b\x0f", "c\n"]) yield new TextEncoder().encode(part);
+  }};
+  assert.deepEqual(await run(["-bx"], input), {exitCode: 0, stdout: "a\x0eb\x0fc\n", stderr: ""});
+});
+
+test("col counts emitted character-set shifts against the output limit", async () => {
+  const result = await run(["-bx"], "\x0ea\n", {limits: {maxOutputBytes: 3}});
+  assert.equal(result.exitCode, 1);
+  assert.match(result.stderr, /limit exceeded/u);
+  assert.deepEqual(await run(["-bx"], "\x0ea\n", {limits: {maxOutputBytes: 4}}),
+    {exitCode: 0, stdout: "\x0ea\x0f\n", stderr: ""});
 });

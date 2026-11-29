@@ -106,11 +106,12 @@ pub(super) fn run(
     let limits = fs.shell_limits();
     let record_limit = 1024 * 1024;
     let input_limit = limits.max_input_bytes.min(16 * 1024 * 1024);
-    let mut rows: BTreeMap<i64, BTreeMap<usize, Vec<(char, usize)>>> = BTreeMap::new();
+    let mut rows: BTreeMap<i64, BTreeMap<usize, Vec<(char, usize, bool)>>> = BTreeMap::new();
     let (mut row, mut column, mut last_line, mut first_line) = (0i64, 0usize, i64::MIN, 0i64);
     let mut max_motion = 0;
     let mut retained = 0usize;
     let mut escape = false;
+    let mut alternate = false;
     let mut consume = |text: &str| -> Result<(), String> {
         for character in text.chars() {
             if escape {
@@ -159,6 +160,10 @@ pub(super) fn run(
                     column += 1;
                     continue;
                 }
+                '\u{e}' | '\u{f}' => {
+                    alternate = character == '\u{e}';
+                    continue;
+                }
                 _ => {}
             }
             let control = character.is_control();
@@ -182,7 +187,7 @@ pub(super) fn run(
             if no_backspaces {
                 cells.clear();
             }
-            cells.push((character, width));
+            cells.push((character, width, alternate));
             column += width;
             first_line = first_line.min(position);
             last_line = last_line.max(position + 1);
@@ -219,6 +224,7 @@ pub(super) fn run(
     }
     last_line = last_line.max(first_line + i64::from(input_bytes > 0));
     let mut output_line = first_line;
+    let mut output_alternate = false;
     for (&line_number, line) in &rows {
         if !advance_lines(line_number - output_line, fine, write, &mut outcome) {
             return outcome;
@@ -235,9 +241,15 @@ pub(super) fn run(
                 output_column = if use_tab { next_tab } else { output_column + 1 };
             }
             let mut previous_width = 0;
-            for &(character, width) in cells {
+            for &(character, width, alternate) in cells {
                 if !write(1, &"\u{8}".repeat(previous_width), &mut outcome) {
                     return outcome;
+                }
+                if alternate != output_alternate {
+                    if !write(1, if alternate { "\u{e}" } else { "\u{f}" }, &mut outcome) {
+                        return outcome;
+                    }
+                    output_alternate = alternate;
                 }
                 let mut bytes = [0; 4];
                 if !write(
@@ -251,6 +263,9 @@ pub(super) fn run(
             }
             output_column = position + previous_width;
         }
+    }
+    if output_alternate && !write(1, "\u{f}", &mut outcome) {
+        return outcome;
     }
     let trailing = if fine {
         let distance = max_motion - output_line.max(0);

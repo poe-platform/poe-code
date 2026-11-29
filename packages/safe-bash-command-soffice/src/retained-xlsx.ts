@@ -1,3 +1,4 @@
+import { decodeXlsxString } from "@poe-code/spreadsheet-engine/codecs/xlsx-strings";
 import { resolvePath } from "@poe-code/safe-fs/core";
 import { xlsxDisplayText } from "./xlsx-dates.js";
 import { RetainedSpans } from "./retained-spans.js";
@@ -121,7 +122,7 @@ export async function retainXlsxText(storage: PagedStorage, source: SofficeSnaps
         if (token.value.kind === "end-name" && name === "si") break;
         if (token.value.kind === "start-name" && name === "t") { const value = await cursor.field("t"); if (value) await spans.add(value); }
       }
-      const value = await spans.finish(first);
+      const value = await decodeString(storage, await spans.finish(first), signal);
       await strings.set(BigInt(stringCount * 2), BigInt(value.position)); await strings.set(BigInt(stringCount * 2 + 1), BigInt(value.size)); stringCount++;
     }
   });
@@ -218,8 +219,10 @@ export async function retainXlsxText(storage: PagedStorage, source: SofficeSnaps
             await spans.add(equals); await spans.add(formula);
             value = await spans.finish();
             type = "str";
-          } else if (type === "inlineStr") value = inline;
-          else if (type === "s" && value) {
+          } else if (type === "inlineStr" || type === "str") {
+            const text = type === "inlineStr" ? inline : value;
+            value = text ? await decodeString(storage, text, signal) : undefined;
+          } else if (type === "s" && value) {
             const index = await sharedIndex(storage, value, signal);
             value = Number.isSafeInteger(index) && index >= 0 && index < stringCount ? { position: Number(await strings.get(BigInt(index * 2))), size: Number(await strings.get(BigInt(index * 2 + 1))) } : undefined;
           }
@@ -284,4 +287,29 @@ async function sharedIndex(storage: PagedStorage, source: SofficeSnapshot, signa
     }
   }
   return digits ? sign * value : NaN;
+}
+
+/** Decode after XML entities, keeping escapes and surrogate pairs intact across pages. */
+async function decodeString(storage: PagedStorage, source: SofficeSnapshot, signal: AbortSignal): Promise<SofficeSnapshot> {
+  const position = storage.allocate(0), decoder = new TextDecoder("utf-8", { ignoreBOM: true }), encoder = new TextEncoder();
+  let pending = "", decoded = "", size = 0;
+  for (let offset = 0; offset < source.size; offset += 16384) {
+    signal.throwIfAborted();
+    pending += decoder.decode(await storage.read(source.position + offset, Math.min(16384, source.size - offset)), { stream: true });
+    let end = 0;
+    while (end < pending.length - 7) {
+      end += pending[end] === "_" && decodeXlsxString(pending.slice(end, end + 7)).length === 1 ? 7 : 1;
+    }
+    decoded += decodeXlsxString(pending.slice(0, end));
+    pending = pending.slice(end);
+    decoded = decoded.replaceAll("\r\n", "\n");
+    // Keep the final character for a possible surrogate pair or CRLF.
+    const tail = decoded.length > 1 && decoded.charCodeAt(decoded.length - 1) >= 0xdc00 && decoded.charCodeAt(decoded.length - 1) <= 0xdfff ? 2 : 1;
+    const bytes = encoder.encode(decoded.slice(0, -tail));
+    await storage.append(bytes); size += bytes.length;
+    decoded = decoded.slice(-tail);
+  }
+  const bytes = encoder.encode((decoded + decodeXlsxString(pending + decoder.decode())).replaceAll("\r\n", "\n"));
+  await storage.append(bytes); size += bytes.length;
+  return { position, size };
 }

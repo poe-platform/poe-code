@@ -1,3 +1,4 @@
+import { decodeXlsxString } from "@poe-code/spreadsheet-engine/codecs/xlsx-strings";
 import { docxImageDimension } from "./docx-image-size.js";
 import { docxPageDimension } from "./docx-page-size.js";
 import { decodeJpegImage } from "@poe-code/image-ast";
@@ -215,7 +216,7 @@ function parseXlsxRows(zipBytes: Uint8Array, displayFormats: boolean | "standard
       const parts = [...si[0].matchAll(/<t(?:\s[^>]*)?>([\s\S]*?)<\/t>/g)].map((t) =>
         unescapeXml(t[1] ?? "")
       );
-      sharedStrings.push(parts.join(""));
+      sharedStrings.push(decodeXlsxString(parts.join("")).replaceAll("\r\n", "\n"));
     }
   }
 
@@ -249,8 +250,9 @@ function parseXlsxRows(zipBytes: Uint8Array, displayFormats: boolean | "standard
       if (formula) { rowCells.push("=" + formula); continue; }
       const type = cell.attributes.find(attr => attr.localName === "t")?.value ?? "n";
       const raw = cell.children.find(node => node.localName === "v" && !node.attributes.length)?.text ?? "";
-      if (type === "inlineStr") rowCells.push(cell.children.find(node => node.localName === "is")?.children.find(node => node.localName === "t")?.text ?? "");
+      if (type === "inlineStr") rowCells.push(decodeXlsxString(cell.children.find(node => node.localName === "is")?.children.find(node => node.localName === "t")?.text ?? "").replaceAll("\r\n", "\n"));
       else if (type === "s") rowCells.push(sharedStrings[Number.parseInt(raw, 10)] ?? "");
+      else if (type === "str") rowCells.push(decodeXlsxString(raw).replaceAll("\r\n", "\n"));
       else if (type === "b") rowCells.push(raw === "1" || raw === "true" ? "TRUE" : "FALSE");
       else {
         const style = displayFormats && type === "n" ? Number(cell.attributes.find(attr => attr.localName === "s")?.value ?? 0) : undefined;

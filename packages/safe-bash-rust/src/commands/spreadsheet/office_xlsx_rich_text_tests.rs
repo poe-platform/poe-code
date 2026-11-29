@@ -50,7 +50,9 @@ fn editable_xlsx_preserves_cr_lf_in_plain_and_rich_text() {
 fn xlsx_rich_text_round_trip_preserves_inline_and_shared_runs() {
     let content = r#"<r><t xml:space="preserve">Keep </t></r><r><rPr><b/></rPr><t>critical</t></r><r><t xml:space="preserve"> parts</t></r>"#;
     for shared in [false, true] {
-        let book = Spreadsheet::import_xlsx(&workbook(content, shared), LIMIT).unwrap();
+        let mut book = Spreadsheet::import_xlsx(&workbook(content, shared), LIMIT).unwrap();
+        // Exercise the model writer rather than the unchanged-package fast path.
+        book.source_package = None;
         let parts = read_office_archive(&book.export_xlsx(LIMIT).unwrap());
         // Inspect the exported package, independently of our importer.
         let path = if shared {
@@ -85,7 +87,9 @@ fn xlsx_rich_text_retains_supported_font_properties_and_escaped_text() {
     let content = r#"<r><rPr><b val="false"/><i/><strike/><outline/><shadow val="0"/><sz val="12.5"/><rFont val="A&amp;B"/><family val="2"/><charset val="1"/><color rgb="FF123456"/><u val="double"/><vertAlign val="superscript"/></rPr><t xml:space="preserve"> a&amp;b_x0009_ </t></r><r><rPr><color theme="4"/><vertAlign val="subscript"/></rPr><t>end</t></r>"#;
     for shared in [false, true] {
         let book = Spreadsheet::import_xlsx(&workbook(content, shared), LIMIT).unwrap();
-        let book = Spreadsheet::from_json(&book.to_json(), LIMIT).unwrap();
+        let mut book = Spreadsheet::from_json(&book.to_json(), LIMIT).unwrap();
+        // Exercise the model writer rather than the unchanged-package fast path.
+        book.source_package = None;
         let parts = read_office_archive(&book.export_xlsx(LIMIT).unwrap());
         let path = if shared {
             "xl/sharedStrings.xml"
@@ -121,13 +125,15 @@ fn xlsx_rich_text_retains_supported_font_properties_and_escaped_text() {
 fn xlsx_rich_text_excludes_phonetics_and_preserves_authored_controls() {
     let content = r#"<r><rPr><b/></rPr><t>one_x000D_</t></r><r><t>two</t></r><rPh sb="0" eb="3"><t>guide</t></rPh>"#;
     for shared in [false, true] {
-        let book = Spreadsheet::import_xlsx(&workbook(content, shared), LIMIT).unwrap();
+        let mut book = Spreadsheet::import_xlsx(&workbook(content, shared), LIMIT).unwrap();
         let cell = &book.sheets[0].cells[&(1, 3)];
         assert!(matches!(&cell.value, Some(super::Value::Text(text)) if text == "one\rtwo"));
         let runs = cell.rich_text.as_ref().unwrap();
         assert_eq!(runs.len(), 2);
         assert_eq!(runs[0].text, "one\r");
         assert_eq!(runs[1].text, "two");
+        // Exercise the model writer rather than the unchanged-package fast path.
+        book.source_package = None;
         let parts = read_office_archive(&book.export_xlsx(LIMIT).unwrap());
         let path = if shared {
             "xl/sharedStrings.xml"
@@ -170,6 +176,8 @@ fn xlsx_phonetics_preserve_supplier_names_readings_and_sumif() {
             Some(super::Value::Number(1950.))
         ));
         book = Spreadsheet::from_json(&book.to_json(), LIMIT).unwrap();
+        // Exercise the model writer rather than the unchanged-package fast path.
+        book.source_package = None;
         let bytes = book.export_xlsx(LIMIT).unwrap();
         let parts = read_office_archive(&bytes);
         let sheet = std::str::from_utf8(&parts["xl/worksheets/sheet1.xml"]).unwrap();

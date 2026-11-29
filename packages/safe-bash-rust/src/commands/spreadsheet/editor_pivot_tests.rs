@@ -466,11 +466,13 @@ fn dormant_pivot_item_selections_do_not_filter_orders_or_create_page_fields() {
     use crate::commands::structured::read_office_archive;
     // Unmodified LibreOffice ea13a92b, MPL-2.0:
     // sc/qa/unit/data/xlsx/pivottable_rowcolpage_field_filter.xlsx.
-    let book = Spreadsheet::import_xlsx(
+    let mut book = Spreadsheet::import_xlsx(
         include_bytes!("fixtures/libreoffice-pivot-field-filter.xlsx"),
         LIMIT,
     )
     .unwrap();
+    // Exercise the model writer rather than the unchanged-package fast path.
+    book.source_package = None;
     let bytes = book.export_xlsx(LIMIT).unwrap();
     let excel = Spreadsheet::import_xlsx(&bytes, LIMIT).unwrap();
     let json = Spreadsheet::from_json(&book.to_json(), LIMIT).unwrap();

@@ -17,8 +17,10 @@ fn close(a: f64, b: f64) {
 #[test]
 fn sumproduct_paid_ledger_preserves_imported_and_saved_totals() {
     let bytes = include_bytes!("fixtures/sumproduct-paid-ledger.xlsx");
-    let book = Spreadsheet::import_xlsx(bytes, LIMIT).unwrap();
+    let mut book = Spreadsheet::import_xlsx(bytes, LIMIT).unwrap();
     assert_eq!(book.display(1, 1, 1, LIMIT).unwrap(), "40");
+    // Exercise the model writer rather than the unchanged-package fast path.
+    book.source_package = None;
     let saved = book.export_xlsx(LIMIT).unwrap();
     let parts = crate::commands::structured::read_office_archive(&saved);
     let report = std::str::from_utf8(&parts["xl/worksheets/sheet2.xml"]).unwrap();

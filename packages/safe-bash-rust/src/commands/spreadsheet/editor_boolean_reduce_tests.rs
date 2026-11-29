@@ -165,11 +165,13 @@ fn logical_reducers_reject_invalid_approval_text_through_xlsx_save() {
     // Minimized from Apache POI FormulaEvalTestData_Copy.xlsx, retaining
     // Excel's AND("1",1) formula and #VALUE! cache at J136. Source (Apache-2.0):
     // https://github.com/apache/poi/blob/52401ba0d834014c098a60873f24022ee401df3f/test-data/spreadsheet/FormulaEvalTestData_Copy.xlsx
-    let book = Spreadsheet::import_xlsx(
+    let mut book = Spreadsheet::import_xlsx(
         include_bytes!("fixtures/excel-and-numeric-text.xlsx"),
         LIMIT,
     )
     .unwrap();
+    // Exercise the model writer rather than the unchanged-package fast path.
+    book.source_package = None;
     let saved = book.export_xlsx(LIMIT).unwrap();
     let parts = crate::commands::structured::read_office_archive(&saved);
     let sheet = std::str::from_utf8(parts.get("xl/worksheets/sheet1.xml").unwrap()).unwrap();

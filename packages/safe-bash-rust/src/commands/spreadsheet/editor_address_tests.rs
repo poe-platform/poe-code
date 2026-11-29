@@ -159,11 +159,13 @@ fn indirect_r1c1_whole_axes_inherit_the_source_sheet() {
 
 #[test]
 fn indirect_r1c1_whole_rows_save_correct_formula_caches() {
-    let book = Spreadsheet::import_xlsx(
+    let mut book = Spreadsheet::import_xlsx(
         include_bytes!("fixtures/indirect-cross-sheet-whole-rows.xlsx"),
         LIMIT,
     )
     .unwrap();
+    // Exercise the model writer rather than the unchanged-package fast path.
+    book.source_package = None;
     let saved = book.export_xlsx(LIMIT).unwrap();
     let parts = crate::commands::structured::read_office_archive(&saved);
     let report = std::str::from_utf8(&parts["xl/worksheets/sheet2.xml"]).unwrap();

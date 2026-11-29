@@ -13505,11 +13505,17 @@ function* prepareMagickOutput(image: RgbaImage, format: ImageFormat, dither: Mag
     image = yield* prepareInactiveAlphaOutput(image);
     if (format === "png" && (!pngCoder || pngCoder === "png00")) {
         const samples = image.data16 ?? image.data, range = image.data16 ? 65535 : 255;
+        // Native PNG drops opaque alpha only when the image fits a 256-color palette.
+        const colors = image.hasAlpha ? new Set<number>() : undefined;
         let gray = true, hasAlpha = false, highDepth = false;
         for (let offset = 0; offset < samples.length && (gray || !hasAlpha); offset += 4) {
             if (offset % 16384 === 0) yield;
             gray &&= samples[offset] === samples[offset + 1] && samples[offset + 1] === samples[offset + 2];
             hasAlpha ||= samples[offset + 3] !== range;
+            if (colors && !hasAlpha) {
+                colors.add(samples[offset]! * 0x100000000 + samples[offset + 1]! * 0x10000 + samples[offset + 2]!);
+                hasAlpha = colors.size > 256;
+            }
             highDepth ||= range === 65535 && samples[offset]! % 257 !== 0;
         }
         // Working grayscale precision must not promote an 8-bit source to 16-bit PNG.
@@ -13606,6 +13612,8 @@ async function prepareStoredMagickOutput(image: StoredRgbaImage, format: ImageFo
     if (format === "png" && (!pngCoder || pngCoder === "png00")) {
         const size = image.storedData16 ? 2 : 1, start = image.storedData16?.position ?? image.position;
         const length = image.width * image.height * 4, range = image.storedData16 ? 65535 : 255;
+        // Native PNG drops opaque alpha only when the image fits a 256-color palette.
+        const colors = image.hasAlpha ? new Set<number>() : undefined;
         let gray = true, hasAlpha = false, highDepth = false;
         for (let offset = 0; offset < length && (gray || !hasAlpha); offset += 4096) {
             if (offset % 262144 === 0) await yieldTurn(signal);
@@ -13615,6 +13623,10 @@ async function prepareStoredMagickOutput(image: StoredRgbaImage, format: ImageFo
             for (let index = 0; index < samples.length; index += 4) {
                 gray &&= samples[index] === samples[index + 1] && samples[index + 1] === samples[index + 2];
                 hasAlpha ||= samples[index + 3] !== range;
+                if (colors && !hasAlpha) {
+                    colors.add(samples[index]! * 0x100000000 + samples[index + 1]! * 0x10000 + samples[index + 2]!);
+                    hasAlpha = colors.size > 256;
+                }
                 highDepth ||= range === 65535 && samples[index]! % 257 !== 0;
             }
         }

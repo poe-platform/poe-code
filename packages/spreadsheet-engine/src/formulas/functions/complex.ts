@@ -327,7 +327,7 @@ const transforms: Readonly<Record<string, (z: Complex, host?: FunctionHost) => C
 };
 export const complexFunctions: Readonly<Record<string, FunctionImplementation>> = {
   COMPLEX: (args, host) => {
-    const unit = args[2] === undefined ? "i" : textArg(args, 2, host);
+    const unit = args[2] === undefined ? "i" : textArg(args, 2, host) || "i";
     return unit !== "i" && unit !== "j" ? error("#VALUE!") : result(c(numberArg(args, 0, host), numberArg(args, 1, host), unit), host);
   },
   ...Object.fromEntries(Object.entries(transforms).map(([name, fn]) => [name, ((args, host) => {

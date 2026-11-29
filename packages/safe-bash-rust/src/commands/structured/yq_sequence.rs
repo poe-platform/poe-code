@@ -299,6 +299,63 @@ pub(super) fn number(text: &str) -> Option<JVal> {
     ))
 }
 
+fn arithmetic_style(
+    left: &Candidate,
+    right: &Candidate,
+    op: &str,
+    value: &JVal,
+) -> Result<Option<Rc<super::yq_style::Style>>, JqFault> {
+    if op == "*"
+        && matches!(
+            (&*left.value, &*right.value),
+            (JVal::Array(_), JVal::Array(_))
+        )
+    {
+        let source = right.style.as_deref();
+        let left_alias = left
+            .style
+            .as_ref()
+            .is_some_and(|style| style.alias.is_some());
+        let right_alias = source.is_some_and(|style| style.alias.is_some());
+        if left_alias || right_alias {
+            return Err(format!(
+                "cannot multiply {} with {}",
+                if left_alias { "" } else { "!!seq" },
+                if right_alias { "" } else { "!!seq" },
+            )
+            .into());
+        }
+        return Ok(super::yq_style::Style::new(
+            None,
+            None,
+            source.and_then(|style| style.alias.clone()),
+            source.and_then(|style| style.anchor.clone()),
+            left.style.as_ref().is_some_and(|style| style.flow.get())
+                || source.is_some_and(|style| style.flow.get()),
+            source.map_or_else(BTreeMap::new, |style| style.children.clone()),
+            None,
+            None,
+        ));
+    }
+    let source = if matches!(op, "+" | "-") && matches!(&*left.value, JVal::Null)
+        || op == "*"
+            && (matches!(&*right.value, JVal::Str(_))
+                || matches!(&*left.value, JVal::Null)
+                    && matches!(&*right.value, JVal::Array(_) | JVal::Object(_)))
+    {
+        right
+    } else {
+        left
+    };
+    Ok(source.style.as_ref().and_then(|style| {
+        if op == "*" && matches!(&*left.value, JVal::Null) {
+            style.merged_into_null(value)
+        } else {
+            style.updated(&source.value, value)
+        }
+    }))
+}
+
 // Keep yq numeric temporaries out of recursive jq evaluator frames.
 #[inline(never)]
 pub(super) fn arithmetic(
@@ -313,6 +370,9 @@ pub(super) fn arithmetic(
     if op == "*" {
         if matches!(right, JVal::Null) {
             return Ok(left.clone());
+        }
+        if matches!((left, right), (JVal::Array(_), JVal::Array(_))) {
+            return Ok(right.clone());
         }
         if matches!(left, JVal::Null) {
             return if matches!(right, JVal::Array(_) | JVal::Object(_)) {
@@ -840,27 +900,7 @@ fn evaluate(
                         } else {
                             let value =
                                 arithmetic(&old.value, &rhs.value, &op[..1], vars.max_value_bytes)?;
-                            let source = if matches!(op, "+=" | "-=")
-                                && matches!(&*old.value, JVal::Null)
-                                || op == "*="
-                                    && (matches!(&*rhs.value, JVal::Str(_))
-                                        || matches!(&*old.value, JVal::Null)
-                                            && matches!(
-                                                &*rhs.value,
-                                                JVal::Array(_) | JVal::Object(_)
-                                            ))
-                            {
-                                rhs
-                            } else {
-                                &old
-                            };
-                            let style = source.style.as_ref().and_then(|style| {
-                                if op == "*=" && matches!(&*old.value, JVal::Null) {
-                                    style.merged_into_null(&value)
-                                } else {
-                                    style.updated(&source.value, &value)
-                                }
-                            });
+                            let style = arithmetic_style(&old, rhs, &op[..1], &value)?;
                             Candidate {
                                 value: Rc::new(value),
                                 style,
@@ -1097,23 +1137,7 @@ fn evaluate(
                     let style = if matches!(op, "==" | "!=" | "<" | "<=" | ">" | ">=") {
                         None
                     } else {
-                        let source = if matches!(op, "+" | "-") && matches!(l, JVal::Null)
-                            || op == "*"
-                                && (matches!(r, JVal::Str(_))
-                                    || matches!(l, JVal::Null)
-                                        && matches!(r, JVal::Array(_) | JVal::Object(_)))
-                        {
-                            second
-                        } else {
-                            first
-                        };
-                        source.style.as_ref().and_then(|style| {
-                            if op == "*" && matches!(l, JVal::Null) {
-                                style.merged_into_null(&value)
-                            } else {
-                                style.updated(&source.value, &value)
-                            }
-                        })
+                        arithmetic_style(first, second, op, &value)?
                     };
                     if emit(Candidate {
                         value: Rc::new(value),

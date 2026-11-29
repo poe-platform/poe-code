@@ -1,0 +1,354 @@
+[
+  {
+    "args": [
+      "-n",
+      "--",
+      "[1,2] * [3,4]"
+    ],
+    "input": "",
+    "exitCode": 0,
+    "stdout": "- 3\n- 4\n",
+    "stderr": ""
+  },
+  {
+    "args": [
+      "-n",
+      "--",
+      "[1] * []"
+    ],
+    "input": "",
+    "exitCode": 0,
+    "stdout": "[]\n",
+    "stderr": ""
+  },
+  {
+    "args": [
+      "-n",
+      "--",
+      "[] * [2]"
+    ],
+    "input": "",
+    "exitCode": 0,
+    "stdout": "- 2\n",
+    "stderr": ""
+  },
+  {
+    "args": [
+      "-n",
+      "--",
+      "[] * []"
+    ],
+    "input": "",
+    "exitCode": 0,
+    "stdout": "[]\n",
+    "stderr": ""
+  },
+  {
+    "args": [
+      "-n",
+      "--",
+      "[{\"x\":1}] * [{\"y\":2}]"
+    ],
+    "input": "",
+    "exitCode": 0,
+    "stdout": "- y: 2\n",
+    "stderr": ""
+  },
+  {
+    "args": [
+      "-n",
+      "--",
+      "[1,2,3] * [null,false,\"x\"]"
+    ],
+    "input": "",
+    "exitCode": 0,
+    "stdout": "- null\n- false\n- x\n",
+    "stderr": ""
+  },
+  {
+    "args": [
+      "--unwrapScalar=false",
+      "--",
+      ".a * .b"
+    ],
+    "input": "a: [1, 2]\nb:\n - 3\n - 4\n",
+    "exitCode": 0,
+    "stdout": "[3, 4]\n",
+    "stderr": ""
+  },
+  {
+    "args": [
+      "--unwrapScalar=false",
+      "--",
+      ".a *= .b"
+    ],
+    "input": "a: [1, 2]\nb:\n - 3\n - 4\n",
+    "exitCode": 0,
+    "stdout": "a: [3, 4]\nb:\n  - 3\n  - 4\n",
+    "stderr": ""
+  },
+  {
+    "args": [
+      "--unwrapScalar=false",
+      "--",
+      "(.a * .b), .a, .b"
+    ],
+    "input": "a: [1, 2]\nb:\n - 3\n - 4\n",
+    "exitCode": 0,
+    "stdout": "[3, 4]\n[1, 2]\n- 3\n- 4\n",
+    "stderr": ""
+  },
+  {
+    "args": [
+      "--unwrapScalar=false",
+      "--",
+      ".a * .b"
+    ],
+    "input": "a:\n - 1\nb: [2, 3]\n",
+    "exitCode": 0,
+    "stdout": "[2, 3]\n",
+    "stderr": ""
+  },
+  {
+    "args": [
+      "--unwrapScalar=false",
+      "--",
+      ".a *= .b"
+    ],
+    "input": "a:\n - 1\nb: [2, 3]\n",
+    "exitCode": 0,
+    "stdout": "a: [2, 3]\nb: [2, 3]\n",
+    "stderr": ""
+  },
+  {
+    "args": [
+      "--unwrapScalar=false",
+      "--",
+      "(.a * .b), .a, .b"
+    ],
+    "input": "a:\n - 1\nb: [2, 3]\n",
+    "exitCode": 0,
+    "stdout": "[2, 3]\n- 1\n[2, 3]\n",
+    "stderr": ""
+  },
+  {
+    "args": [
+      "--unwrapScalar=false",
+      "--",
+      ".a * .b"
+    ],
+    "input": "a: &a [1]\nb: &b [\"two\"]\n",
+    "exitCode": 0,
+    "stdout": "&b [\"two\"]\n",
+    "stderr": ""
+  },
+  {
+    "args": [
+      "--unwrapScalar=false",
+      "--",
+      ".a *= .b"
+    ],
+    "input": "a: &a [1]\nb: &b [\"two\"]\n",
+    "exitCode": 0,
+    "stdout": "a: &b [\"two\"]\nb: &b [\"two\"]\n",
+    "stderr": ""
+  },
+  {
+    "args": [
+      "--unwrapScalar=false",
+      "--",
+      "(.a * .b), .a, .b"
+    ],
+    "input": "a: &a [1]\nb: &b [\"two\"]\n",
+    "exitCode": 0,
+    "stdout": "&b [\"two\"]\n&a [1]\n&b [\"two\"]\n",
+    "stderr": ""
+  },
+  {
+    "args": [
+      "--unwrapScalar=false",
+      "--",
+      ".a * .b"
+    ],
+    "input": "a: &a [1]\nb: [2]\n",
+    "exitCode": 0,
+    "stdout": "[2]\n",
+    "stderr": ""
+  },
+  {
+    "args": [
+      "--unwrapScalar=false",
+      "--",
+      ".a *= .b"
+    ],
+    "input": "a: &a [1]\nb: [2]\n",
+    "exitCode": 0,
+    "stdout": "a: [2]\nb: [2]\n",
+    "stderr": ""
+  },
+  {
+    "args": [
+      "--unwrapScalar=false",
+      "--",
+      "(.a * .b), .a, .b"
+    ],
+    "input": "a: &a [1]\nb: [2]\n",
+    "exitCode": 0,
+    "stdout": "[2]\n&a [1]\n[2]\n",
+    "stderr": ""
+  },
+  {
+    "args": [
+      "--unwrapScalar=false",
+      "--",
+      ".a * .b"
+    ],
+    "input": "a: [{x: 1}]\nb: [{y: \"two\"}]\n",
+    "exitCode": 0,
+    "stdout": "[{y: \"two\"}]\n",
+    "stderr": ""
+  },
+  {
+    "args": [
+      "--unwrapScalar=false",
+      "--",
+      ".a *= .b"
+    ],
+    "input": "a: [{x: 1}]\nb: [{y: \"two\"}]\n",
+    "exitCode": 0,
+    "stdout": "a: [{y: \"two\"}]\nb: [{y: \"two\"}]\n",
+    "stderr": ""
+  },
+  {
+    "args": [
+      "--unwrapScalar=false",
+      "--",
+      "(.a * .b), .a, .b"
+    ],
+    "input": "a: [{x: 1}]\nb: [{y: \"two\"}]\n",
+    "exitCode": 0,
+    "stdout": "[{y: \"two\"}]\n[{x: 1}]\n[{y: \"two\"}]\n",
+    "stderr": ""
+  },
+  {
+    "args": [
+      "--unwrapScalar=false",
+      "--",
+      ".a * .b"
+    ],
+    "input": "\"a\": [1]\nb: []\n",
+    "exitCode": 0,
+    "stdout": "[]\n",
+    "stderr": ""
+  },
+  {
+    "args": [
+      "--unwrapScalar=false",
+      "--",
+      ".a *= .b"
+    ],
+    "input": "\"a\": [1]\nb: []\n",
+    "exitCode": 0,
+    "stdout": "\"a\": []\nb: []\n",
+    "stderr": ""
+  },
+  {
+    "args": [
+      "--unwrapScalar=false",
+      "--",
+      "(.a * .b), .a, .b"
+    ],
+    "input": "\"a\": [1]\nb: []\n",
+    "exitCode": 0,
+    "stdout": "[]\n[1]\n[]\n",
+    "stderr": ""
+  },
+  {
+    "args": [
+      "--unwrapScalar=false",
+      "--",
+      ".a * .b"
+    ],
+    "input": "a: []\nb: [2]\n",
+    "exitCode": 0,
+    "stdout": "[2]\n",
+    "stderr": ""
+  },
+  {
+    "args": [
+      "--unwrapScalar=false",
+      "--",
+      ".a *= .b"
+    ],
+    "input": "a: []\nb: [2]\n",
+    "exitCode": 0,
+    "stdout": "a: [2]\nb: [2]\n",
+    "stderr": ""
+  },
+  {
+    "args": [
+      "--unwrapScalar=false",
+      "--",
+      "(.a * .b), .a, .b"
+    ],
+    "input": "a: []\nb: [2]\n",
+    "exitCode": 0,
+    "stdout": "[2]\n[]\n[2]\n",
+    "stderr": ""
+  },
+  {
+    "args": [
+      "--unwrapScalar=false",
+      "--",
+      ".a * .b"
+    ],
+    "input": "a: &a [1, 2]\nb: *a\nc: [3, 4]\n",
+    "exitCode": 1,
+    "stdout": "",
+    "stderr": "Error: cannot multiply !!seq with \n"
+  },
+  {
+    "args": [
+      "--unwrapScalar=false",
+      "--",
+      ".b * .c"
+    ],
+    "input": "a: &a [1, 2]\nb: *a\nc: [3, 4]\n",
+    "exitCode": 1,
+    "stdout": "",
+    "stderr": "Error: cannot multiply  with !!seq\n"
+  },
+  {
+    "args": [
+      "--unwrapScalar=false",
+      "--",
+      ".c * .b"
+    ],
+    "input": "a: &a [1, 2]\nb: *a\nc: [3, 4]\n",
+    "exitCode": 1,
+    "stdout": "",
+    "stderr": "Error: cannot multiply !!seq with \n"
+  },
+  {
+    "args": [
+      "--unwrapScalar=false",
+      "--",
+      ".b * .b"
+    ],
+    "input": "a: &a [1, 2]\nb: *a\nc: [3, 4]\n",
+    "exitCode": 1,
+    "stdout": "",
+    "stderr": "Error: cannot multiply  with \n"
+  },
+  {
+    "args": [
+      "--unwrapScalar=false",
+      "--",
+      ".b *= .c"
+    ],
+    "input": "a: &a [1, 2]\nb: *a\nc: [3, 4]\n",
+    "exitCode": 1,
+    "stdout": "",
+    "stderr": "Error: cannot multiply  with !!seq\n"
+  }
+]

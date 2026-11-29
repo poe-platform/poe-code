@@ -105,7 +105,8 @@ Float overflow produces `+Inf`, `-Inf`, or `NaN` in YAML and raw output.
 JSON rejects these values, and a failed in-place JSON edit leaves the file intact.
 Literal calculations such as `select(false) | (1 + 2)` also produce a result;
 expressions that need a selected value, such as `. + 1`, remain empty.
-Merge flags append arrays (`*+`), merge arrays by index (`*d`), update only existing
+Plain `*` replaces an array with the right array, retaining flow style when either
+array uses it. Merge flags append arrays (`*+`), merge arrays by index (`*d`), update only existing
 keys (`*?`), or add only new keys (`*n`). Combine flags, for example
 `yq ea 'select(fi == 0) *?+ select(fi == 1)' a.yml b.yml`.
 Use `.a |= sub("o", "0")` to replace every regex match in a string while preserving

@@ -507,7 +507,9 @@ export class Evaluator {
       }
       return output;
     }
-    return cloneNode(right, yaml, this.work);
+    const output = await cloneNode(right, yaml, this.work);
+    if (yaml.isSeq(left) && yaml.isSeq(output) && left.flow) output.flow = true;
+    return output;
   }
 
   async binary(operator: string, left: Node, right: Node): Promise<Node> {
@@ -516,6 +518,10 @@ export class Evaluator {
     if ((operator === "+" || operator === "-") && nodeTag(left, yaml) === "!!null") return cloneNode(right, yaml, this.work);
     if (operator.startsWith("*")) {
       if (nodeTag(right, yaml) === "!!null") return cloneNode(left, yaml, this.work);
+      if (yaml.isAlias(left) && (yaml.isCollection(right) || yaml.isAlias(right))
+        || yaml.isCollection(left) && yaml.isAlias(right)) {
+        throw new MikeError(`cannot multiply ${yaml.isAlias(left) ? "" : nodeTag(left, yaml)} with ${yaml.isAlias(right) ? "" : nodeTag(right, yaml)}`);
+      }
       if (nodeTag(left, yaml) === "!!null" && !yaml.isCollection(right)) throw new MikeError(`cannot multiply !!null with ${nodeTag(right, yaml)}`);
       if (yaml.isMap(left) && yaml.isMap(right) || yaml.isSeq(left) && yaml.isSeq(right) || nodeTag(left, yaml) === "!!null" && yaml.isCollection(right)) {
         return this.merge(left, right, operator.slice(1));

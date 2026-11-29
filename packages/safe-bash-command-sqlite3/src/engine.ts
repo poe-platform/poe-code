@@ -7152,7 +7152,7 @@ export class SqliteDatabase {
         alias = rem.value;
       }
     }
-    if (!alias) {
+    if (alias === undefined) {
       if (expr.kind === "column") {
         alias = expr.name;
       } else {

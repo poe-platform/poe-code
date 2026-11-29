@@ -11,6 +11,7 @@ function decimalNumber(text: string, decimal: string): number | undefined {
   let source = text.trim(), negative = false, percent = false;
   if (source.startsWith("(") && source.endsWith(")")) { negative = true; source = source.slice(1, -1).trim(); }
   if (source.startsWith("$")) source = source.slice(1).trim();
+  else if (source.startsWith("-$") || source.startsWith("+$")) source = source[0] + source.slice(2).trim();
   if (source.endsWith("$")) source = source.slice(0, -1).trim();
   if (source.endsWith("%")) { percent = true; source = source.slice(0, -1).trim(); }
   // Accounting parentheses already establish a sign. Native's decimal matcher

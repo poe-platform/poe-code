@@ -54,13 +54,14 @@ export function* qpdfJsonField(annotation: PdfCosNode, page: number, form: PdfCo
       choices.push(text(option?.kind === "array" ? yield option.items[1] : option));
     }
   }
+  const alternativename = text(yield dictGet(field, "TU")) || fullname;
   return jsonRecord({
-    alternativename: text(yield dictGet(field, "TU")) || fullname,
+    alternativename,
     annotation: jsonRecord({ annotationflags: number(yield dictGet(field, "F")), appearancestate: name(yield dictGet(field, "AS")), object: json(annotation) }),
     choices: { kind: "array", values: choices }, defaultvalue: json(yield* inherited("DV")), fieldflags, fieldtype, fullname,
     ischeckbox: fieldtype === "/Btn" && (fieldflags & (32768 | 65536)) === 0,
     ischoice: fieldtype === "/Ch", isradiobutton: fieldtype === "/Btn" && (fieldflags & 32768) !== 0, istext: fieldtype === "/Tx",
-    mappingname: text(yield dictGet(field, "TM")) || fullname, object: json(annotation), pageposfrom1: page,
+    mappingname: text(yield dictGet(field, "TM")) || alternativename, object: json(annotation), pageposfrom1: page,
     parent: json(dictGet(field, "Parent")), partialname: text(yield dictGet(field, "T")), quadding: number(yield* inherited("Q")), value: json(yield* inherited("V"))
   });
 }

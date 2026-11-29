@@ -22,6 +22,23 @@ async function verify(input: Uint8Array, version: number, acroform: unknown) {
 }
 
 for (const version of [1, 2]) {
+  for (const naming of ["mapping", "tooltip", "fullname"]) it(`uses ${naming} for JSON ${version} AcroForm mapping names`, async () => {
+    const doc = PdfDocument.create(), page = doc.addPage();
+    const widget = doc.cos.allocateObject(cosDict({ Subtype: cosName("Widget"), FT: cosName("Tx"), T: cosString("name"),
+      ...(naming !== "fullname" ? { TU: cosString("Your name") } : {}),
+      ...(naming === "mapping" ? { TM: cosString("name-id") } : {}) }));
+    dictSet(doc.cos.resolveDict(doc.cos.rootRef)!, "AcroForm", cosDict({ Fields: cosArray([widget]) }));
+    dictSet(page.dict, "Annots", cosArray([widget]));
+    const object = `${widget.objectNumber} 0 R`;
+    await verify(doc.save(), version, { hasacroform: true, needappearances: false, fields: [{
+      alternativename: naming === "fullname" ? "name" : "Your name",
+      annotation: { annotationflags: 0, appearancestate: "", object }, choices: [], defaultvalue: null,
+      fieldflags: 0, fieldtype: "/Tx", fullname: "name", ischeckbox: false, ischoice: false, isradiobutton: false, istext: true,
+      mappingname: naming === "mapping" ? "name-id" : naming === "tooltip" ? "Your name" : "name",
+      object, pageposfrom1: 1, parent: null, partialname: "name", quadding: 0, value: null
+    }] });
+  });
+
   it(`matches native JSON ${version} for a visible pdf-lib text field`, async () => {
     const doc = await PDFDocument.create(), page = doc.addPage();
     const field = doc.getForm().createTextField("approval.reviewer"); field.setText("Alice Vance");

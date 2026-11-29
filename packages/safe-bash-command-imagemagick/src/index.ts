@@ -4857,7 +4857,7 @@ function magickWarpPlan(img: Pick<RgbaImage, "width" | "height" | "hasAlpha" | "
         }
     }
     const w = img.width, h = img.height, cx = (w - 1) / 2, cy = (h - 1) / 2;
-    const result = (map: WarpPlan["map"], width = w, height = h, hasAlpha = true): WarpPlan => ({ width, height, hasAlpha, map });
+    const result = (map: WarpPlan["map"], width = w, height = h, hasAlpha = img.hasAlpha): WarpPlan => ({ width, height, hasAlpha, map });
     const bestFit = (plan: WarpPlan, forward: WarpPlan["map"]): WarpPlan => {
         if (token !== "+distort") return plan;
         // Transform pixel edges, then round outwards to include the best-fit border.
@@ -5474,6 +5474,8 @@ function parseMagickWarpOperation(tokens: readonly string[], state: MagickState,
             return { ...plan, steps: warpPixelSteps(image, plan, background, "transparent", kernel, filter) };
         }
         let plan = magickWarpPlan(image, token, distort ? spec : geometry, distort ? geometry : args);
+        if (plan && distort && (virtualPixel === "transparent" || samplingBackground.a < 255))
+            plan = { ...plan, hasAlpha: true };
         if (plan && (token === "-swirl" || token === "-implode")) {
             plan = { ...plan, interpolation, channels,
                 hasAlpha: plan.hasAlpha || virtualPixel === "transparent" || samplingBackground.a < 255 };

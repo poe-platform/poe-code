@@ -405,6 +405,7 @@ pub(super) fn render(
                 .values
                 .iter()
                 .enumerate()
+                .filter(|(_, value)| value.is_finite())
                 .map(|(i, _)| {
                     (
                         series[0]

@@ -27,3 +27,7 @@ Data-label regressions use the unchanged `chart_data_labels01.xlsx`–`15`,
 families, positions, text and number formats, custom or cell-linked labels,
 deletions, point overrides, live edits and Excel round trips. Radar/stock labels
 and advanced fill/text layout are not counted as supported rendering cases.
+
+`hidden-order-share.xlsx` is reduced from `chart_data_labels11.xlsx`: its pie
+series contains orders of 20, 30, and 950 units, with the last row hidden and
+`plotVisOnly` enabled. LibreOffice renders the visible shares as 40% and 60%.

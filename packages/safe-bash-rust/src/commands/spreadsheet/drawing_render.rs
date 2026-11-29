@@ -30,7 +30,7 @@ impl Spreadsheet {
             return Err("Invalid chart size".into());
         }
         let mut work = limit;
-        let nodes = self.chart_nodes(sheet, source, limit / 4, &mut work)?;
+        let nodes = self.chart_nodes(sheet, source, true, limit / 4, &mut work)?;
         svg::render(
             &nodes,
             self.options.theme.as_deref(),
@@ -90,7 +90,7 @@ impl Spreadsheet {
                 relationship_attribute(chart, &[root, anchor, frame, graphic, data, chart])
                     .ok_or("Missing chart relationship")?;
             let xml = drawing.charts.get(id).ok_or("Missing chart definition")?;
-            let nodes = self.chart_nodes(sheet, xml, query_budget, &mut work)?;
+            let nodes = self.chart_nodes(sheet, xml, true, query_budget, &mut work)?;
             let identifier = format!("chart-{sheet}-{index}");
             let svg = svg::render(
                 &nodes,

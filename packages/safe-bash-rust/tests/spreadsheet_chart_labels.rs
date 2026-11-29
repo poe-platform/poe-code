@@ -313,3 +313,32 @@ fn outside_pie_labels_fit_inside_the_chart_canvas() {
         );
     }
 }
+
+#[test]
+fn visible_only_pie_excludes_hidden_orders_from_slices_and_percentages() {
+    let mut b = book(include_bytes!("fixtures/charts/hidden-order-share.xlsx"));
+    let before = b.to_json();
+    assert_eq!(texts(&render(&b)), ["40%", "60%"]);
+    let charts = b.render_charts(0, [0., 0., 2000., 2000.], LIMIT).unwrap();
+    assert_eq!(texts(charts[0].svg.as_ref().unwrap()), ["40%", "60%"]);
+    assert_eq!(b.to_json(), before);
+
+    // Export retains the hidden order and its cache for consumers plotting all rows.
+    let exported = book(&b.export_xlsx(LIMIT).unwrap());
+    assert_eq!(texts(&render(&exported)), ["40%", "60%"]);
+    assert!(source(&exported).contains(">950<"));
+    let all = source(&b).replace("plotVisOnly val=\"1\"", "plotVisOnly val=\"0\"");
+    assert_eq!(
+        texts(&b.render_chart(0, &all, [480., 288.], LIMIT).unwrap()),
+        ["2%", "3%", "95%"]
+    );
+    b.sheets[0].rows.entry(2).or_default().hidden = false;
+    assert_eq!(texts(&render(&b)), ["2%", "3%", "95%"]);
+
+    // A hidden middle point must not change the surviving point identities.
+    b.sheets[0].rows.entry(1).or_default().hidden = true;
+    let svg = render(&b);
+    assert_eq!(texts(&svg), ["2%", "98%"]);
+    assert!(svg.contains("data-label=\"2\""));
+    assert!(!svg.contains("data-label=\"1\""));
+}

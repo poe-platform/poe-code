@@ -13,19 +13,19 @@ const REL: &str = "http://schemas.openxmlformats.org/officeDocument/2006/relatio
 const LIMIT: &str = "Chart exceeds its work limit";
 #[path = "drawing_anchor_api.rs"]
 mod anchor_api;
-#[path = "drawing_objects.rs"]
-mod objects;
 #[path = "chart_authoring.rs"]
 mod authoring;
+#[path = "drawing_objects.rs"]
+mod objects;
 #[path = "chart_types.rs"]
 mod types;
 pub use types::set_chart_kind;
-#[path = "chart_inspection.rs"]
-mod inspection;
 #[path = "drawing_anchors.rs"]
 mod anchors;
 #[path = "drawing_geometry.rs"]
 mod geometry;
+#[path = "chart_inspection.rs"]
+mod inspection;
 #[path = "drawing_render.rs"]
 mod render;
 pub use anchor_api::{DrawingAnchor, DrawingMarker};
@@ -148,7 +148,10 @@ fn serialize(nodes: &[Node], work: &mut usize) -> Result<String, String> {
     Ok(output)
 }
 
-fn relationship_attribute<'a>(element: &'a Element, scopes: &[&Element]) -> Option<(&'a str, &'a str)> {
+fn relationship_attribute<'a>(
+    element: &'a Element,
+    scopes: &[&Element],
+) -> Option<(&'a str, &'a str)> {
     element.attrs.iter().find_map(|(key, value)| {
         let (prefix, name) = key.split_once(':')?;
         if name != "id" {
@@ -525,7 +528,7 @@ impl Spreadsheet {
         for (&sheet, drawing) in &self.options.drawings {
             let mut charts = BTreeMap::new();
             for (id, source) in &drawing.charts {
-                let nodes = self.chart_nodes(sheet, source, query_budget, work)?;
+                let nodes = self.chart_nodes(sheet, source, false, query_budget, work)?;
                 charts.insert(id.clone(), serialize(&nodes, work)?);
             }
             output.insert(
@@ -542,10 +545,16 @@ impl Spreadsheet {
         &self,
         sheet: usize,
         source: &str,
+        rendering: bool,
         query_budget: usize,
         work: &mut usize,
     ) -> Result<Vec<Node>, String> {
         let mut nodes = parse(source, work)?;
+        let visible_only = rendering
+            && child(root(&nodes)?, "chart")
+                .and_then(|chart| child(chart, "plotVisOnly"))
+                .and_then(|setting| attribute(setting, "val"))
+                .is_none_or(|value| !matches!(value, "0" | "false"));
         let requests: Vec<_> = walk(&nodes)
             .filter(|e| e.namespace == CHART && matches!(local(e), "numRef" | "strRef"))
             .filter_map(|e| child(e, "f").map(text))
@@ -651,6 +660,11 @@ impl Spreadsheet {
                 vec![],
             ));
             for row in top..=bottom {
+                // Keep original point indices for per-point styles and labels.
+                // Export caches retain all values; visibility is a render concern.
+                if visible_only && self.sheets[s].rows.get(&row).is_some_and(|r| r.hidden) {
+                    continue;
+                }
                 for column in left..=right {
                     let cell = self.cell(s, row, column);
                     let value = cell.as_ref().and_then(|c| c.value.as_ref());

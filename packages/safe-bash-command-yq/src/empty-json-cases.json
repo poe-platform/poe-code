@@ -1,0 +1,1211 @@
+[
+  {
+    "args": [
+      "eval",
+      "-p=json",
+      "-ojson",
+      "-I0",
+      "."
+    ],
+    "input": "",
+    "exitCode": 0,
+    "stdout": "null\n",
+    "stderr": ""
+  },
+  {
+    "args": [
+      "eval",
+      "-p=json",
+      "-ojson",
+      "-I0",
+      "42"
+    ],
+    "input": "",
+    "exitCode": 0,
+    "stdout": "42\n",
+    "stderr": ""
+  },
+  {
+    "args": [
+      "eval",
+      "-p=json",
+      "-ojson",
+      "-I0",
+      "select(false)"
+    ],
+    "input": "",
+    "exitCode": 0,
+    "stdout": "",
+    "stderr": ""
+  },
+  {
+    "args": [
+      "eval",
+      "-p=json",
+      "-ojson",
+      "-I0",
+      "."
+    ],
+    "input": " \n ",
+    "exitCode": 0,
+    "stdout": "null\n",
+    "stderr": ""
+  },
+  {
+    "args": [
+      "eval",
+      "-p=json",
+      "-ojson",
+      "-I0",
+      "42"
+    ],
+    "input": " \n ",
+    "exitCode": 0,
+    "stdout": "42\n",
+    "stderr": ""
+  },
+  {
+    "args": [
+      "eval",
+      "-p=json",
+      "-ojson",
+      "-I0",
+      "select(false)"
+    ],
+    "input": " \n ",
+    "exitCode": 0,
+    "stdout": "",
+    "stderr": ""
+  },
+  {
+    "args": [
+      "eval",
+      "-p=json",
+      "-ojson",
+      "-I0",
+      "."
+    ],
+    "input": "null",
+    "exitCode": 0,
+    "stdout": "null\n",
+    "stderr": ""
+  },
+  {
+    "args": [
+      "eval",
+      "-p=json",
+      "-ojson",
+      "-I0",
+      "42"
+    ],
+    "input": "null",
+    "exitCode": 0,
+    "stdout": "42\n",
+    "stderr": ""
+  },
+  {
+    "args": [
+      "eval",
+      "-p=json",
+      "-ojson",
+      "-I0",
+      "select(false)"
+    ],
+    "input": "null",
+    "exitCode": 0,
+    "stdout": "",
+    "stderr": ""
+  },
+  {
+    "args": [
+      "eval",
+      "-p=json",
+      "-ojson",
+      "-I0",
+      "-e",
+      "."
+    ],
+    "input": "",
+    "exitCode": 1,
+    "stdout": "null\n",
+    "stderr": "Error: no matches found\n"
+  },
+  {
+    "args": [
+      "eval",
+      "-p=json",
+      "-ojson",
+      "-I0",
+      "-e",
+      "42"
+    ],
+    "input": "",
+    "exitCode": 0,
+    "stdout": "42\n",
+    "stderr": ""
+  },
+  {
+    "args": [
+      "eval",
+      "-p=json",
+      "-ojson",
+      "-I0",
+      "-e",
+      "select(false)"
+    ],
+    "input": "",
+    "exitCode": 1,
+    "stdout": "",
+    "stderr": "Error: no matches found\n"
+  },
+  {
+    "args": [
+      "eval",
+      "-p=json",
+      "-ojson",
+      "-I0",
+      "-e",
+      "."
+    ],
+    "input": " \n ",
+    "exitCode": 1,
+    "stdout": "null\n",
+    "stderr": "Error: no matches found\n"
+  },
+  {
+    "args": [
+      "eval",
+      "-p=json",
+      "-ojson",
+      "-I0",
+      "-e",
+      "42"
+    ],
+    "input": " \n ",
+    "exitCode": 0,
+    "stdout": "42\n",
+    "stderr": ""
+  },
+  {
+    "args": [
+      "eval",
+      "-p=json",
+      "-ojson",
+      "-I0",
+      "-e",
+      "select(false)"
+    ],
+    "input": " \n ",
+    "exitCode": 1,
+    "stdout": "",
+    "stderr": "Error: no matches found\n"
+  },
+  {
+    "args": [
+      "eval",
+      "-p=json",
+      "-ojson",
+      "-I0",
+      "-e",
+      "."
+    ],
+    "input": "null",
+    "exitCode": 1,
+    "stdout": "null\n",
+    "stderr": "Error: no matches found\n"
+  },
+  {
+    "args": [
+      "eval",
+      "-p=json",
+      "-ojson",
+      "-I0",
+      "-e",
+      "42"
+    ],
+    "input": "null",
+    "exitCode": 0,
+    "stdout": "42\n",
+    "stderr": ""
+  },
+  {
+    "args": [
+      "eval",
+      "-p=json",
+      "-ojson",
+      "-I0",
+      "-e",
+      "select(false)"
+    ],
+    "input": "null",
+    "exitCode": 1,
+    "stdout": "",
+    "stderr": "Error: no matches found\n"
+  },
+  {
+    "args": [
+      "eval-all",
+      "-p=json",
+      "-ojson",
+      "-I0",
+      "."
+    ],
+    "input": "",
+    "exitCode": 0,
+    "stdout": "null\n",
+    "stderr": ""
+  },
+  {
+    "args": [
+      "eval-all",
+      "-p=json",
+      "-ojson",
+      "-I0",
+      "42"
+    ],
+    "input": "",
+    "exitCode": 0,
+    "stdout": "42\n",
+    "stderr": ""
+  },
+  {
+    "args": [
+      "eval-all",
+      "-p=json",
+      "-ojson",
+      "-I0",
+      "select(false)"
+    ],
+    "input": "",
+    "exitCode": 0,
+    "stdout": "",
+    "stderr": ""
+  },
+  {
+    "args": [
+      "eval-all",
+      "-p=json",
+      "-ojson",
+      "-I0",
+      "."
+    ],
+    "input": " \n ",
+    "exitCode": 0,
+    "stdout": "null\n",
+    "stderr": ""
+  },
+  {
+    "args": [
+      "eval-all",
+      "-p=json",
+      "-ojson",
+      "-I0",
+      "42"
+    ],
+    "input": " \n ",
+    "exitCode": 0,
+    "stdout": "42\n",
+    "stderr": ""
+  },
+  {
+    "args": [
+      "eval-all",
+      "-p=json",
+      "-ojson",
+      "-I0",
+      "select(false)"
+    ],
+    "input": " \n ",
+    "exitCode": 0,
+    "stdout": "",
+    "stderr": ""
+  },
+  {
+    "args": [
+      "eval-all",
+      "-p=json",
+      "-ojson",
+      "-I0",
+      "."
+    ],
+    "input": "null",
+    "exitCode": 0,
+    "stdout": "null\n",
+    "stderr": ""
+  },
+  {
+    "args": [
+      "eval-all",
+      "-p=json",
+      "-ojson",
+      "-I0",
+      "42"
+    ],
+    "input": "null",
+    "exitCode": 0,
+    "stdout": "42\n",
+    "stderr": ""
+  },
+  {
+    "args": [
+      "eval-all",
+      "-p=json",
+      "-ojson",
+      "-I0",
+      "select(false)"
+    ],
+    "input": "null",
+    "exitCode": 0,
+    "stdout": "",
+    "stderr": ""
+  },
+  {
+    "args": [
+      "eval-all",
+      "-p=json",
+      "-ojson",
+      "-I0",
+      "-e",
+      "."
+    ],
+    "input": "",
+    "exitCode": 1,
+    "stdout": "null\n",
+    "stderr": "Error: no matches found\n"
+  },
+  {
+    "args": [
+      "eval-all",
+      "-p=json",
+      "-ojson",
+      "-I0",
+      "-e",
+      "42"
+    ],
+    "input": "",
+    "exitCode": 0,
+    "stdout": "42\n",
+    "stderr": ""
+  },
+  {
+    "args": [
+      "eval-all",
+      "-p=json",
+      "-ojson",
+      "-I0",
+      "-e",
+      "select(false)"
+    ],
+    "input": "",
+    "exitCode": 1,
+    "stdout": "",
+    "stderr": "Error: no matches found\n"
+  },
+  {
+    "args": [
+      "eval-all",
+      "-p=json",
+      "-ojson",
+      "-I0",
+      "-e",
+      "."
+    ],
+    "input": " \n ",
+    "exitCode": 1,
+    "stdout": "null\n",
+    "stderr": "Error: no matches found\n"
+  },
+  {
+    "args": [
+      "eval-all",
+      "-p=json",
+      "-ojson",
+      "-I0",
+      "-e",
+      "42"
+    ],
+    "input": " \n ",
+    "exitCode": 0,
+    "stdout": "42\n",
+    "stderr": ""
+  },
+  {
+    "args": [
+      "eval-all",
+      "-p=json",
+      "-ojson",
+      "-I0",
+      "-e",
+      "select(false)"
+    ],
+    "input": " \n ",
+    "exitCode": 1,
+    "stdout": "",
+    "stderr": "Error: no matches found\n"
+  },
+  {
+    "args": [
+      "eval-all",
+      "-p=json",
+      "-ojson",
+      "-I0",
+      "-e",
+      "."
+    ],
+    "input": "null",
+    "exitCode": 1,
+    "stdout": "null\n",
+    "stderr": "Error: no matches found\n"
+  },
+  {
+    "args": [
+      "eval-all",
+      "-p=json",
+      "-ojson",
+      "-I0",
+      "-e",
+      "42"
+    ],
+    "input": "null",
+    "exitCode": 0,
+    "stdout": "42\n",
+    "stderr": ""
+  },
+  {
+    "args": [
+      "eval-all",
+      "-p=json",
+      "-ojson",
+      "-I0",
+      "-e",
+      "select(false)"
+    ],
+    "input": "null",
+    "exitCode": 1,
+    "stdout": "",
+    "stderr": "Error: no matches found\n"
+  },
+  {
+    "args": [
+      "eval",
+      "-p=json",
+      "-ojson",
+      "-I0",
+      "filename"
+    ],
+    "input": "",
+    "exitCode": 0,
+    "stdout": "\"\"\n",
+    "stderr": ""
+  },
+  {
+    "args": [
+      "eval",
+      "-p=json",
+      "-ojson",
+      "-I0",
+      "filename",
+      "empty.json"
+    ],
+    "input": "",
+    "exitCode": 0,
+    "stdout": "\"\"\n",
+    "stderr": "",
+    "files": {
+      "empty.json": ""
+    }
+  },
+  {
+    "args": [
+      "eval",
+      "-p=json",
+      "-ojson",
+      "-I0",
+      "fileIndex"
+    ],
+    "input": "",
+    "exitCode": 0,
+    "stdout": "0\n",
+    "stderr": ""
+  },
+  {
+    "args": [
+      "eval",
+      "-p=json",
+      "-ojson",
+      "-I0",
+      "fileIndex",
+      "empty.json"
+    ],
+    "input": "",
+    "exitCode": 0,
+    "stdout": "0\n",
+    "stderr": "",
+    "files": {
+      "empty.json": ""
+    }
+  },
+  {
+    "args": [
+      "eval",
+      "-p=json",
+      "-ojson",
+      "-I0",
+      "documentIndex"
+    ],
+    "input": "",
+    "exitCode": 0,
+    "stdout": "0\n",
+    "stderr": ""
+  },
+  {
+    "args": [
+      "eval",
+      "-p=json",
+      "-ojson",
+      "-I0",
+      "documentIndex",
+      "empty.json"
+    ],
+    "input": "",
+    "exitCode": 0,
+    "stdout": "0\n",
+    "stderr": "",
+    "files": {
+      "empty.json": ""
+    }
+  },
+  {
+    "args": [
+      "eval",
+      "-p=json",
+      "-ojson",
+      "-I0",
+      "tag"
+    ],
+    "input": "",
+    "exitCode": 0,
+    "stdout": "\"!!null\"\n",
+    "stderr": ""
+  },
+  {
+    "args": [
+      "eval",
+      "-p=json",
+      "-ojson",
+      "-I0",
+      "tag",
+      "empty.json"
+    ],
+    "input": "",
+    "exitCode": 0,
+    "stdout": "\"!!null\"\n",
+    "stderr": "",
+    "files": {
+      "empty.json": ""
+    }
+  },
+  {
+    "args": [
+      "eval",
+      "-p=json",
+      "-ojson",
+      "-I0",
+      "error(.)"
+    ],
+    "input": "",
+    "exitCode": 1,
+    "stdout": "",
+    "stderr": "Error: \n"
+  },
+  {
+    "args": [
+      "eval",
+      "-p=json",
+      "-ojson",
+      "-I0",
+      "error(.)",
+      "empty.json"
+    ],
+    "input": "",
+    "exitCode": 1,
+    "stdout": "",
+    "stderr": "Error: \n",
+    "files": {
+      "empty.json": ""
+    }
+  },
+  {
+    "args": [
+      "eval-all",
+      "-p=json",
+      "-ojson",
+      "-I0",
+      "filename"
+    ],
+    "input": "",
+    "exitCode": 0,
+    "stdout": "\"\"\n",
+    "stderr": ""
+  },
+  {
+    "args": [
+      "eval-all",
+      "-p=json",
+      "-ojson",
+      "-I0",
+      "filename",
+      "empty.json"
+    ],
+    "input": "",
+    "exitCode": 0,
+    "stdout": "\"\"\n",
+    "stderr": "",
+    "files": {
+      "empty.json": ""
+    }
+  },
+  {
+    "args": [
+      "eval-all",
+      "-p=json",
+      "-ojson",
+      "-I0",
+      "fileIndex"
+    ],
+    "input": "",
+    "exitCode": 0,
+    "stdout": "0\n",
+    "stderr": ""
+  },
+  {
+    "args": [
+      "eval-all",
+      "-p=json",
+      "-ojson",
+      "-I0",
+      "fileIndex",
+      "empty.json"
+    ],
+    "input": "",
+    "exitCode": 0,
+    "stdout": "0\n",
+    "stderr": "",
+    "files": {
+      "empty.json": ""
+    }
+  },
+  {
+    "args": [
+      "eval-all",
+      "-p=json",
+      "-ojson",
+      "-I0",
+      "documentIndex"
+    ],
+    "input": "",
+    "exitCode": 0,
+    "stdout": "0\n",
+    "stderr": ""
+  },
+  {
+    "args": [
+      "eval-all",
+      "-p=json",
+      "-ojson",
+      "-I0",
+      "documentIndex",
+      "empty.json"
+    ],
+    "input": "",
+    "exitCode": 0,
+    "stdout": "0\n",
+    "stderr": "",
+    "files": {
+      "empty.json": ""
+    }
+  },
+  {
+    "args": [
+      "eval-all",
+      "-p=json",
+      "-ojson",
+      "-I0",
+      "tag"
+    ],
+    "input": "",
+    "exitCode": 0,
+    "stdout": "\"!!null\"\n",
+    "stderr": ""
+  },
+  {
+    "args": [
+      "eval-all",
+      "-p=json",
+      "-ojson",
+      "-I0",
+      "tag",
+      "empty.json"
+    ],
+    "input": "",
+    "exitCode": 0,
+    "stdout": "\"!!null\"\n",
+    "stderr": "",
+    "files": {
+      "empty.json": ""
+    }
+  },
+  {
+    "args": [
+      "eval-all",
+      "-p=json",
+      "-ojson",
+      "-I0",
+      "error(.)"
+    ],
+    "input": "",
+    "exitCode": 1,
+    "stdout": "",
+    "stderr": "Error: \n"
+  },
+  {
+    "args": [
+      "eval-all",
+      "-p=json",
+      "-ojson",
+      "-I0",
+      "error(.)",
+      "empty.json"
+    ],
+    "input": "",
+    "exitCode": 1,
+    "stdout": "",
+    "stderr": "Error: \n",
+    "files": {
+      "empty.json": ""
+    }
+  },
+  {
+    "args": [
+      "eval",
+      "-p=json",
+      "-ojson",
+      "-I0",
+      ".",
+      "first.json",
+      "second.json"
+    ],
+    "input": "",
+    "files": {
+      "first.json": "",
+      "second.json": ""
+    },
+    "exitCode": 0,
+    "stdout": "null\n",
+    "stderr": ""
+  },
+  {
+    "args": [
+      "eval",
+      "-p=json",
+      "-ojson",
+      "-I0",
+      "[.,fileIndex,documentIndex,filename]",
+      "first.json",
+      "second.json"
+    ],
+    "input": "",
+    "files": {
+      "first.json": "",
+      "second.json": ""
+    },
+    "exitCode": 0,
+    "stdout": "[null,0,0,\"\"]\n",
+    "stderr": ""
+  },
+  {
+    "args": [
+      "eval",
+      "-p=json",
+      "-ojson",
+      "-I0",
+      "error(.)",
+      "first.json",
+      "second.json"
+    ],
+    "input": "",
+    "files": {
+      "first.json": "",
+      "second.json": ""
+    },
+    "exitCode": 1,
+    "stdout": "",
+    "stderr": "Error: \n"
+  },
+  {
+    "args": [
+      "eval-all",
+      "-p=json",
+      "-ojson",
+      "-I0",
+      ".",
+      "first.json",
+      "second.json"
+    ],
+    "input": "",
+    "files": {
+      "first.json": "",
+      "second.json": ""
+    },
+    "exitCode": 0,
+    "stdout": "null\n",
+    "stderr": ""
+  },
+  {
+    "args": [
+      "eval-all",
+      "-p=json",
+      "-ojson",
+      "-I0",
+      "[.,fileIndex,documentIndex,filename]",
+      "first.json",
+      "second.json"
+    ],
+    "input": "",
+    "files": {
+      "first.json": "",
+      "second.json": ""
+    },
+    "exitCode": 0,
+    "stdout": "[null,0,0,\"\"]\n",
+    "stderr": ""
+  },
+  {
+    "args": [
+      "eval-all",
+      "-p=json",
+      "-ojson",
+      "-I0",
+      "error(.)",
+      "first.json",
+      "second.json"
+    ],
+    "input": "",
+    "files": {
+      "first.json": "",
+      "second.json": ""
+    },
+    "exitCode": 1,
+    "stdout": "",
+    "stderr": "Error: \n"
+  },
+  {
+    "args": [
+      "eval",
+      "-p=json",
+      "-ojson",
+      "-I0",
+      ".",
+      "first.json",
+      "second.json"
+    ],
+    "input": "",
+    "files": {
+      "first.json": "1\n",
+      "second.json": ""
+    },
+    "exitCode": 0,
+    "stdout": "1\n",
+    "stderr": ""
+  },
+  {
+    "args": [
+      "eval",
+      "-p=json",
+      "-ojson",
+      "-I0",
+      "[.,fileIndex,documentIndex,filename]",
+      "first.json",
+      "second.json"
+    ],
+    "input": "",
+    "files": {
+      "first.json": "1\n",
+      "second.json": ""
+    },
+    "exitCode": 0,
+    "stdout": "[1,0,0,\"first.json\"]\n",
+    "stderr": ""
+  },
+  {
+    "args": [
+      "eval",
+      "-p=json",
+      "-ojson",
+      "-I0",
+      "error(.)",
+      "first.json",
+      "second.json"
+    ],
+    "input": "",
+    "files": {
+      "first.json": "1\n",
+      "second.json": ""
+    },
+    "exitCode": 1,
+    "stdout": "",
+    "stderr": "Error: 1\n"
+  },
+  {
+    "args": [
+      "eval-all",
+      "-p=json",
+      "-ojson",
+      "-I0",
+      ".",
+      "first.json",
+      "second.json"
+    ],
+    "input": "",
+    "files": {
+      "first.json": "1\n",
+      "second.json": ""
+    },
+    "exitCode": 0,
+    "stdout": "1\n",
+    "stderr": ""
+  },
+  {
+    "args": [
+      "eval-all",
+      "-p=json",
+      "-ojson",
+      "-I0",
+      "[.,fileIndex,documentIndex,filename]",
+      "first.json",
+      "second.json"
+    ],
+    "input": "",
+    "files": {
+      "first.json": "1\n",
+      "second.json": ""
+    },
+    "exitCode": 0,
+    "stdout": "[1,0,0,\"first.json\"]\n",
+    "stderr": ""
+  },
+  {
+    "args": [
+      "eval-all",
+      "-p=json",
+      "-ojson",
+      "-I0",
+      "error(.)",
+      "first.json",
+      "second.json"
+    ],
+    "input": "",
+    "files": {
+      "first.json": "1\n",
+      "second.json": ""
+    },
+    "exitCode": 1,
+    "stdout": "",
+    "stderr": "Error: 1\n"
+  },
+  {
+    "args": [
+      "eval",
+      "-p=json",
+      "-ojson",
+      "-I0",
+      ".",
+      "first.json",
+      "second.json"
+    ],
+    "input": "",
+    "files": {
+      "first.json": "",
+      "second.json": "2\n"
+    },
+    "exitCode": 0,
+    "stdout": "2\n",
+    "stderr": ""
+  },
+  {
+    "args": [
+      "eval",
+      "-p=json",
+      "-ojson",
+      "-I0",
+      "[.,fileIndex,documentIndex,filename]",
+      "first.json",
+      "second.json"
+    ],
+    "input": "",
+    "files": {
+      "first.json": "",
+      "second.json": "2\n"
+    },
+    "exitCode": 0,
+    "stdout": "[2,1,0,\"second.json\"]\n",
+    "stderr": ""
+  },
+  {
+    "args": [
+      "eval",
+      "-p=json",
+      "-ojson",
+      "-I0",
+      "error(.)",
+      "first.json",
+      "second.json"
+    ],
+    "input": "",
+    "files": {
+      "first.json": "",
+      "second.json": "2\n"
+    },
+    "exitCode": 1,
+    "stdout": "",
+    "stderr": "Error: 2\n"
+  },
+  {
+    "args": [
+      "eval-all",
+      "-p=json",
+      "-ojson",
+      "-I0",
+      ".",
+      "first.json",
+      "second.json"
+    ],
+    "input": "",
+    "files": {
+      "first.json": "",
+      "second.json": "2\n"
+    },
+    "exitCode": 0,
+    "stdout": "2\n",
+    "stderr": ""
+  },
+  {
+    "args": [
+      "eval-all",
+      "-p=json",
+      "-ojson",
+      "-I0",
+      "[.,fileIndex,documentIndex,filename]",
+      "first.json",
+      "second.json"
+    ],
+    "input": "",
+    "files": {
+      "first.json": "",
+      "second.json": "2\n"
+    },
+    "exitCode": 0,
+    "stdout": "[2,1,0,\"second.json\"]\n",
+    "stderr": ""
+  },
+  {
+    "args": [
+      "eval-all",
+      "-p=json",
+      "-ojson",
+      "-I0",
+      "error(.)",
+      "first.json",
+      "second.json"
+    ],
+    "input": "",
+    "files": {
+      "first.json": "",
+      "second.json": "2\n"
+    },
+    "exitCode": 1,
+    "stdout": "",
+    "stderr": "Error: 2\n"
+  },
+  {
+    "args": [
+      "-p=j",
+      "-ojson",
+      "-I0",
+      "."
+    ],
+    "input": "",
+    "files": {},
+    "exitCode": 0,
+    "stdout": "null\n",
+    "stderr": ""
+  },
+  {
+    "args": [
+      "-ojson",
+      "-I0",
+      ".",
+      "empty.json"
+    ],
+    "input": "",
+    "files": {
+      "empty.json": ""
+    },
+    "exitCode": 0,
+    "stdout": "null\n",
+    "stderr": ""
+  },
+  {
+    "args": [
+      "-i",
+      ".",
+      "empty.json"
+    ],
+    "input": "",
+    "files": {
+      "empty.json": ""
+    },
+    "exitCode": 0,
+    "stdout": "",
+    "stderr": "",
+    "expectedFiles": {
+      "empty.json": "null\n"
+    }
+  },
+  {
+    "args": [
+      "-i",
+      "42",
+      "empty.json"
+    ],
+    "input": "",
+    "files": {
+      "empty.json": ""
+    },
+    "exitCode": 0,
+    "stdout": "",
+    "stderr": "",
+    "expectedFiles": {
+      "empty.json": "42\n"
+    }
+  },
+  {
+    "args": [
+      "-s",
+      "\"part\"",
+      ".",
+      "empty.json"
+    ],
+    "input": "",
+    "files": {
+      "empty.json": ""
+    },
+    "exitCode": 0,
+    "stdout": "",
+    "stderr": "",
+    "expectedFiles": {
+      "empty.json": "",
+      "part.json": "null\n"
+    }
+  }
+]

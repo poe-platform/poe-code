@@ -5593,6 +5593,11 @@ fn cmd_yq(
         }
     }
 
+    if docs.is_empty() && input_format.as_deref() == Some("json") {
+        docs.push("null".to_string());
+        doc_metas.push(YqDocMeta { scalar_text: Some(String::new()), ..Default::default() });
+    }
+
     let yq = YqDocuments {
         docs: &doc_metas,
         next: Cell::new(0),
@@ -6368,7 +6373,7 @@ fn parse_yq_input_docs_with_meta(
             Err(_) => None,
         }
     } else { None };
-    if let Some(vals) = parsed_json && !vals.is_empty() {
+    if let Some(vals) = parsed_json && (json_input || !vals.is_empty()) {
         let node_styles = if matches!(fmt, None | Some("yaml")) {
             yq_style::parse(trimmed)
         } else {

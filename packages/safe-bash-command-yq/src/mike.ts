@@ -144,8 +144,10 @@ async function runCommand(context: CommandContext, limits: MikeLimits, work: Nat
       doc.contents = scalar(yaml, work, null);
       await print(await evaluator.run(program, [root({ doc, filename: "", fileIndex: 0, documentIndex: 0, format: "yaml" })]));
     } else {
+      let hasDocument = false;
       for (const [fileIndex, filename] of (operands.length ? operands : ["-"]).entries()) {
         const accept = async (document: NativeDocument) => {
+          hasDocument = true;
           if (options.verbose) await writeVerbose(`Parsed ${filename}, document ${document.documentIndex}`, work);
           if (options.all) { if (all.length >= limits.maxDocuments) throw new MikeError("yq limit exceeded: maxDocuments"); all.push(root(document)); }
           else await print(await evaluator.run(program, [root(document)]));
@@ -191,6 +193,17 @@ async function runCommand(context: CommandContext, limits: MikeLimits, work: Nat
           }
         }
         await decodeFormat(text, filename, fileIndex, options.frontMatter !== undefined && fileIndex === 0 ? "yaml" : format, yaml, work, accept);
+      }
+      if (format === "json" && !hasDocument) {
+        work.document();
+        work.node();
+        const node = new yaml.Scalar(null);
+        node.source = "";
+        const doc = new yaml.Document<import("yaml").Node>();
+        doc.contents = node;
+        const candidate = root({doc, filename: "", fileIndex: 0, documentIndex: 0, format: "json"});
+        if (options.all) all.push(candidate);
+        else await print(await evaluator.run(program, [candidate]));
       }
       if (options.all) await print(await evaluator.run(program, all));
     }

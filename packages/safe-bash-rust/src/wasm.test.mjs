@@ -24,6 +24,7 @@ import "./yq-error.wasm.test.mjs";
 import "./yq-empty-collections.wasm.test.mjs";
 import "./yq-floats.wasm.test.mjs";
 import "./yq-json-numbers.wasm.test.mjs";
+import "./yq-empty-json.wasm.test.mjs";
 import "./yq-unwrap-scalar.wasm.test.mjs";
 import "./yq-yaml-escapes.wasm.test.mjs";
 import "./yq-json-escapes.wasm.test.mjs";

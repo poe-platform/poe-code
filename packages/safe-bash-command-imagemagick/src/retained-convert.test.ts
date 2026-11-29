@@ -83,9 +83,11 @@ for (const symlink of [false, true])
             await fs.symlink("/target", "/out.png");
         else
             await fs.writeFile("/out.png", original);
-        const args = createCommandArguments(["a", "-flip", "out.png"]), context: CommandContext = { command: "convert", args: args.args, argumentValues: args, cwd: "/", env: {}, fs, signal: new AbortController().signal, stdin: (async function* () { })(), registerCleanup() { }, stdout: { async write() { } }, stderr: { async write() { } } };
+        let stderr = "";
+        const args = createCommandArguments(["a", "-flip", "out.png"]), context: CommandContext = { command: "convert", args: args.args, argumentValues: args, cwd: "/", env: {}, fs, signal: new AbortController().signal, stdin: (async function* () { })(), registerCleanup() { }, stdout: { async write() { } }, stderr: { async write(bytes) { stderr += new TextDecoder().decode(bytes); } } };
         bindFileOutputBudget(context, () => ({ async write() { throw reason; } }));
-        await expect(createConvertCommand().execute(context)).rejects.toBe(reason);
+        expect(await createConvertCommand().execute(context)).toEqual({ exitCode: 1 });
+        expect(stderr).toBe("magick: output budget exceeded\n");
         expect(await fs.readFile("/out.png")).toEqual(original);
         if (symlink)
             expect((await fs.lstat("/out.png")).type).toBe("symlink");

@@ -1,0 +1,354 @@
+[
+  {
+    "args": [
+      "-header",
+      ":memory:",
+      "CREATE TABLE t(a,b); INSERT INTO t VALUES(1,2),(3,4); SELECT t.* FROM t;"
+    ],
+    "input": "",
+    "stdout": "a|b\n1|2\n3|4\n",
+    "stderr": "",
+    "exitCode": 0
+  },
+  {
+    "args": [
+      "-header",
+      ":memory:",
+      "CREATE TABLE t(a,b); INSERT INTO t VALUES(1,2),(3,4); SELECT T.* FROM t;"
+    ],
+    "input": "",
+    "stdout": "a|b\n1|2\n3|4\n",
+    "stderr": "",
+    "exitCode": 0
+  },
+  {
+    "args": [
+      "-header",
+      ":memory:",
+      "CREATE TABLE t(a,b); INSERT INTO t VALUES(1,2),(3,4); SELECT 7,t.* FROM t;"
+    ],
+    "input": "",
+    "stdout": "7|a|b\n7|1|2\n7|3|4\n",
+    "stderr": "",
+    "exitCode": 0
+  },
+  {
+    "args": [
+      "-header",
+      ":memory:",
+      "CREATE TABLE t(a,b); INSERT INTO t VALUES(1,2),(3,4); SELECT *,7 FROM t;"
+    ],
+    "input": "",
+    "stdout": "a|b|7\n1|2|7\n3|4|7\n",
+    "stderr": "",
+    "exitCode": 0
+  },
+  {
+    "args": [
+      "-header",
+      ":memory:",
+      "CREATE TABLE t(a,b); INSERT INTO t VALUES(1,2),(3,4); SELECT 7,*,9 FROM t;"
+    ],
+    "input": "",
+    "stdout": "7|a|b|9\n7|1|2|9\n7|3|4|9\n",
+    "stderr": "",
+    "exitCode": 0
+  },
+  {
+    "args": [
+      "-header",
+      ":memory:",
+      "CREATE TABLE t(a,b); INSERT INTO t VALUES(1,2),(3,4); SELECT t.*,t.a FROM t;"
+    ],
+    "input": "",
+    "stdout": "a|b|a\n1|2|1\n3|4|3\n",
+    "stderr": "",
+    "exitCode": 0
+  },
+  {
+    "args": [
+      "-header",
+      ":memory:",
+      "CREATE TABLE t(a,b); INSERT INTO t VALUES(1,2),(3,4); SELECT q.* FROM t AS q;"
+    ],
+    "input": "",
+    "stdout": "a|b\n1|2\n3|4\n",
+    "stderr": "",
+    "exitCode": 0
+  },
+  {
+    "args": [
+      "-header",
+      ":memory:",
+      "CREATE TABLE t(a,b); INSERT INTO t VALUES(1,2),(3,4); SELECT \"q\".* FROM t q;"
+    ],
+    "input": "",
+    "stdout": "a|b\n1|2\n3|4\n",
+    "stderr": "",
+    "exitCode": 0
+  },
+  {
+    "args": [
+      "-header",
+      ":memory:",
+      "CREATE TABLE t(a,b); INSERT INTO t VALUES(1,2),(3,4); SELECT `q`.* FROM t q;"
+    ],
+    "input": "",
+    "stdout": "a|b\n1|2\n3|4\n",
+    "stderr": "",
+    "exitCode": 0
+  },
+  {
+    "args": [
+      "-header",
+      ":memory:",
+      "CREATE TABLE t(a,b); INSERT INTO t VALUES(1,2),(3,4); SELECT [q].* FROM t q;"
+    ],
+    "input": "",
+    "stdout": "a|b\n1|2\n3|4\n",
+    "stderr": "",
+    "exitCode": 0
+  },
+  {
+    "args": [
+      "-header",
+      ":memory:",
+      "CREATE TABLE t(a,b); INSERT INTO t VALUES(1,2),(3,4); SELECT q . * FROM t q;"
+    ],
+    "input": "",
+    "stdout": "a|b\n1|2\n3|4\n",
+    "stderr": "",
+    "exitCode": 0
+  },
+  {
+    "args": [
+      "-header",
+      ":memory:",
+      "CREATE TABLE t(a,b); INSERT INTO t VALUES(1,2),(3,4); SELECT \"a.b\".* FROM t \"a.b\";"
+    ],
+    "input": "",
+    "stdout": "a|b\n1|2\n3|4\n",
+    "stderr": "",
+    "exitCode": 0
+  },
+  {
+    "args": [
+      "-header",
+      ":memory:",
+      "CREATE TABLE t(a,b); INSERT INTO t VALUES(1,2),(3,4); SELECT t.* FROM t WHERE a>2 ORDER BY b DESC;"
+    ],
+    "input": "",
+    "stdout": "a|b\n3|4\n",
+    "stderr": "",
+    "exitCode": 0
+  },
+  {
+    "args": [
+      "-header",
+      ":memory:",
+      "CREATE TABLE t(a,b); INSERT INTO t VALUES(1,2),(3,4); SELECT DISTINCT t.* FROM t;"
+    ],
+    "input": "",
+    "stdout": "a|b\n1|2\n3|4\n",
+    "stderr": "",
+    "exitCode": 0
+  },
+  {
+    "args": [
+      "-header",
+      ":memory:",
+      "CREATE TABLE t(a,b); INSERT INTO t VALUES(1,2),(3,4); SELECT t.* FROM t LIMIT 1;"
+    ],
+    "input": "",
+    "stdout": "a|b\n1|2\n",
+    "stderr": "",
+    "exitCode": 0
+  },
+  {
+    "args": [
+      "-header",
+      ":memory:",
+      "CREATE TABLE t(a,b); INSERT INTO t VALUES(1,2),(3,4); SELECT t.* FROM t WHERE 0;"
+    ],
+    "input": "",
+    "stdout": "",
+    "stderr": "",
+    "exitCode": 0
+  },
+  {
+    "args": [
+      "-header",
+      ":memory:",
+      "CREATE TABLE t(a,b); INSERT INTO t VALUES(1,2),(3,4); SELECT q.* FROM t;"
+    ],
+    "input": "",
+    "stdout": "",
+    "stderr": "Error: in prepare, no such table: q\n",
+    "exitCode": 1
+  },
+  {
+    "args": [
+      "-header",
+      ":memory:",
+      "CREATE TABLE t(a,b); INSERT INTO t VALUES(1,2),(3,4); SELECT q.* FROM t WHERE 0;"
+    ],
+    "input": "",
+    "stdout": "",
+    "stderr": "Error: in prepare, no such table: q\n",
+    "exitCode": 1
+  },
+  {
+    "args": [
+      "-header",
+      ":memory:",
+      "CREATE TABLE t(a,b); INSERT INTO t VALUES(1,2),(3,4); SELECT t.* FROM t q;"
+    ],
+    "input": "",
+    "stdout": "",
+    "stderr": "Error: in prepare, no such table: t\n",
+    "exitCode": 1
+  },
+  {
+    "args": [
+      "-header",
+      ":memory:",
+      "CREATE TABLE t(a,b); INSERT INTO t VALUES(1,2),(3,4); SELECT q.* FROM (SELECT a,b FROM t) q;"
+    ],
+    "input": "",
+    "stdout": "a|b\n1|2\n3|4\n",
+    "stderr": "",
+    "exitCode": 0
+  },
+  {
+    "args": [
+      "-header",
+      ":memory:",
+      "CREATE TABLE t(a,b); INSERT INTO t VALUES(1,2),(3,4); WITH q AS (SELECT a,b FROM t) SELECT q.* FROM q;"
+    ],
+    "input": "",
+    "stdout": "a|b\n1|2\n3|4\n",
+    "stderr": "",
+    "exitCode": 0
+  },
+  {
+    "args": [
+      "-header",
+      ":memory:",
+      "CREATE TABLE t(a,b); INSERT INTO t VALUES(1,2),(3,4); CREATE VIEW v AS SELECT t.* FROM t; SELECT * FROM v;"
+    ],
+    "input": "",
+    "stdout": "a|b\n1|2\n3|4\n",
+    "stderr": "",
+    "exitCode": 0
+  },
+  {
+    "args": [
+      "-header",
+      ":memory:",
+      "CREATE TABLE t(a,b); CREATE TABLE u(a,c); INSERT INTO t VALUES(1,2); INSERT INTO u VALUES(1,3); SELECT t.*,u.* FROM t JOIN u ON t.a=u.a;"
+    ],
+    "input": "",
+    "stdout": "a|b|a|c\n1|2|1|3\n",
+    "stderr": "",
+    "exitCode": 0
+  },
+  {
+    "args": [
+      "-header",
+      ":memory:",
+      "CREATE TABLE t(a,b); CREATE TABLE u(a,c); INSERT INTO t VALUES(1,2); INSERT INTO u VALUES(1,3); SELECT *,7 FROM t JOIN u USING(a);"
+    ],
+    "input": "",
+    "stdout": "a|b|c|7\n1|2|3|7\n",
+    "stderr": "",
+    "exitCode": 0
+  },
+  {
+    "args": [
+      "-header",
+      ":memory:",
+      "CREATE TABLE t(a,b); CREATE TABLE u(a,c); INSERT INTO t VALUES(1,2); INSERT INTO u VALUES(1,3); SELECT t.*,u.* FROM t JOIN u USING(a);"
+    ],
+    "input": "",
+    "stdout": "a|b|a|c\n1|2|1|3\n",
+    "stderr": "",
+    "exitCode": 0
+  },
+  {
+    "args": [
+      "-header",
+      ":memory:",
+      "CREATE TABLE t(a,b); CREATE TABLE u(a,c); INSERT INTO t VALUES(1,2); INSERT INTO u VALUES(1,3); SELECT u.* FROM t LEFT JOIN u ON 0;"
+    ],
+    "input": "",
+    "stdout": "a|c\n|\n",
+    "stderr": "",
+    "exitCode": 0
+  },
+  {
+    "args": [
+      "-header",
+      ":memory:",
+      "CREATE TABLE t(a,b); CREATE TABLE u(a,c); INSERT INTO t VALUES(1,2); INSERT INTO u VALUES(1,3); SELECT q.*,r.* FROM t q,u r;"
+    ],
+    "input": "",
+    "stdout": "a|b|a|c\n1|2|1|3\n",
+    "stderr": "",
+    "exitCode": 0
+  },
+  {
+    "args": [
+      "-header",
+      ":memory:",
+      "CREATE TABLE t(a,b); CREATE TABLE u(a,c); INSERT INTO t VALUES(1,2); INSERT INTO u VALUES(1,3); SELECT *,t.*,u.* FROM t NATURAL JOIN u;"
+    ],
+    "input": "",
+    "stdout": "a|b|c|a|b|a|c\n1|2|3|1|2|1|3\n",
+    "stderr": "",
+    "exitCode": 0
+  },
+  {
+    "args": [
+      "-header",
+      ":memory:",
+      "CREATE TABLE t(\"a.b\",\"x\"\"y\"); INSERT INTO t VALUES(1,2); SELECT t.* FROM t;"
+    ],
+    "input": "",
+    "stdout": "a.b|x\"y\n1|2\n",
+    "stderr": "",
+    "exitCode": 0
+  },
+  {
+    "args": [
+      "-header",
+      ":memory:",
+      "CREATE TABLE \"t.x\"(a,b); INSERT INTO \"t.x\" VALUES(1,2); SELECT \"t.x\".* FROM \"t.x\";"
+    ],
+    "input": "",
+    "stdout": "a|b\n1|2\n",
+    "stderr": "",
+    "exitCode": 0
+  },
+  {
+    "args": [
+      "-header",
+      ":memory:",
+      "CREATE TABLE t(a,b); SELECT t.* FROM t;"
+    ],
+    "input": "",
+    "stdout": "",
+    "stderr": "",
+    "exitCode": 0
+  },
+  {
+    "args": [
+      "-header",
+      ":memory:",
+      "CREATE VIRTUAL TABLE t USING fts5(a,b); INSERT INTO t VALUES(\"a\",\"b\"); SELECT t.* FROM t;"
+    ],
+    "input": "",
+    "stdout": "a|b\na|b\n",
+    "stderr": "",
+    "exitCode": 0
+  }
+]

@@ -5641,14 +5641,13 @@ export class SqliteDatabase {
           const src = sourceSchema.find((s) => {
             return s.tableAlias.toLowerCase() === tblAlias.toLowerCase();
           });
-          if (src) {
-            for (const col of src.columns) {
-              yield;
-              selectTargets.push({
-                expr: { kind: "column", table: src.tableAlias, name: col },
-                alias: col
-              });
-            }
+          if (!src) throw new Error(`in prepare, no such table: ${tblAlias}`);
+          for (const col of src.columns) {
+            yield;
+            selectTargets.push({
+              expr: { kind: "column", table: src.tableAlias, name: col },
+              alias: col
+            });
           }
         } else {
           selectTargets.push(this.parseSelectTarget(itemToks, windows));

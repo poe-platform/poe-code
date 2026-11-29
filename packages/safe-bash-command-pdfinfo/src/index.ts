@@ -638,9 +638,9 @@ const blockStructureRoles = new Set(["P", "H", "H1", "H2", "H3", "H4", "H5", "H6
 const inlineStructureRoles = new Set(["Span", "Quote", "Note", "Reference", "BibEntry", "Code", "Link", "Annot", "Ruby", "Warichu"]);
 
 function formatStructureRole(role: string, mappedRole?: string): string {
-  const categoryRole = mappedRole ?? role;
-  const category = blockStructureRoles.has(categoryRole) ? " (block)" : inlineStructureRoles.has(categoryRole) ? " (inline)" : "";
-  return `${role}${mappedRole && mappedRole !== role ? ` / ${mappedRole}` : ""}${category}`;
+  const resolvedRole = mappedRole ?? role;
+  const category = blockStructureRoles.has(resolvedRole) ? " (block)" : inlineStructureRoles.has(resolvedRole) ? " (inline)" : "";
+  return `${resolvedRole}${category}`;
 }
 
 function dumpStructTree(

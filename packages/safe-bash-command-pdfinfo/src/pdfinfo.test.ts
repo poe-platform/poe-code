@@ -732,7 +732,8 @@ describe("safe-bash-command-pdfinfo", () => {
 
     const res = inspectPdfBytes(doc.save(), ["-struct-text", "in.pdf"]);
     assert.equal(res.exitCode, 0);
-    assert.match(res.stdout, /CustomTitle \/ H1/);
+    assert.ok(res.stdout.startsWith("H1 (block)\n"));
+    assert.ok(!res.stdout.includes("CustomTitle"));
     assert.match(res.stdout, /"Mapped Heading Text"/);
     assert.match(res.stdout, /"Paragraph MCR Content"/);
   });

@@ -19,18 +19,21 @@ for (const flag of ["-struct", "-struct-text"]) {
           const root = doc.cos.resolveDict(doc.cos.rootRef)!;
           dictSet(root, "StructTreeRoot", cosDict({
             Type: cosName("StructTreeRoot"),
-            RoleMap: cosDict({ Heading: cosName("H1"), Emphasis: cosName("Span") }),
+            RoleMap: cosDict({ Heading: cosName("H1"), Emphasis: cosName("Span"), "Text body": cosName("P"), Standard: cosName("P"), Illustration: cosName("Figure") }),
             K: cosArray(fixture === "empty" ? [] : [cosDict({ S: cosName("Sect"), K: cosArray([
               cosDict({ S: cosName("Heading"), ActualText: cosString("Heading text") }),
               cosDict({ S: cosName("Emphasis") }),
+              cosDict({ S: cosName("Text body") }),
+              cosDict({ S: cosName("Standard") }),
+              cosDict({ S: cosName("Illustration") }),
               cosDict({ S: cosName("Table"), K: cosDict({ S: cosName("TR") }) }),
               cosDict({ S: cosName("Figure") }),
             ]) }), cosDict({ S: cosName("P") })]),
           }));
           bytes = doc.save();
-          if (fixture === "roles") stdout = "Sect\n  Heading / H1 (block)\n" +
+          if (fixture === "roles") stdout = "Sect\n  H1 (block)\n" +
             (flag === "-struct-text" ? '    "Heading text"\n' : "") +
-            "  Emphasis / Span (inline)\n  Table (block)\n    TR\n  Figure\nP (block)\n";
+            "  Span (inline)\n  P (block)\n  P (block)\n  Figure\n  Table (block)\n    TR\n  Figure\nP (block)\n";
         }
         const expected = { exitCode: 0, stdout, stderr: "" };
         if (!retained) {

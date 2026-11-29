@@ -1,6 +1,6 @@
 import { expect, it } from "vitest";
 import { encodeTiff } from "./raster.js";
-import { decodeLzw } from "../cos/filters.js";
+import { decodeFlate, decodeRunLength, decodeLzw } from "../cos/filters.js";
 import { decodeJpegToRgba } from "../extract/images.js";
 const data = Uint8Array.from({ length: 17 * 13 * 4 }, (_, i) => i * 67 % 256);
 function strip(bytes: Uint8Array) { const view = new DataView(bytes.buffer, bytes.byteOffset, bytes.byteLength); const count = view.getUint16(8, true); let offset = 0, size = 0; for (let i = 0; i < count; i++) { const at = 10 + i * 12; const tag = view.getUint16(at, true); if (tag === 273) offset = view.getUint32(at + 8, true); if (tag === 279) size = view.getUint32(at + 8, true); } return bytes.subarray(offset, offset + size); }
@@ -71,4 +71,31 @@ it("matches LZW resets and code-width transitions on varied samples", async () =
   async function* input() { for (let at = 0; at < data.length; at += 113) yield data.subarray(at, at + 113); }
   const bytes: number[] = []; for await (const chunk of encodeRetainedTiff(128, 128, input(), { fs, directory: "/scratch" }, { compression: "lzw", chunkBytes: 47 })) bytes.push(...chunk);
   const result = new Uint8Array(bytes); expect(result).toEqual(encodeTiff({ width: 128, height: 128, data }, 72, "lzw")); expect(decodeLzw(strip(result))).toEqual(data.filter((_, i) => i % 4 !== 3));
+});
+it.each(["none", "packbits", "deflate", "lzw"] as const)("packs monochrome %s rows across split RGBA input", async compression => {
+  const fs = createMemoryFileSystem(); await fs.mkdir("/scratch");
+  const pixels = Uint8Array.from({ length: 13 * 3 * 4 }, (_, i) => i % 4 === 3 || Math.floor(i / 4) % 13 >= 6 ? 255 : 0);
+  async function* input() { for (let at = 0; at < pixels.length; at += 7) yield pixels.subarray(at, at + 7); }
+  const actual: number[] = [];
+  for await (const bytes of encodeRetainedTiff(13, 3, input(), { fs, directory: "/scratch" }, { monochrome: true, compression, chunkBytes: 3 })) {
+    expect(bytes.length).toBeLessThanOrEqual(3); actual.push(...bytes);
+  }
+  const expected = encodeTiff({ width: 13, height: 3, data: pixels }, 72, compression, 72, false, true);
+  expect(Uint8Array.from(actual)).toEqual(expected);
+  const packed = strip(expected);
+  const decoded = compression === "deflate" ? decodeFlate(packed) : compression === "lzw" ? decodeLzw(packed)
+    : compression === "packbits" ? decodeRunLength(packed) : packed;
+  expect(Array.from(decoded)).toEqual([3, 248, 3, 248, 3, 248]);
+  expect(await fs.readdir("/scratch")).toEqual([]);
+});
+it("rejects JPEG compression of bilevel TIFF before consuming input", async () => {
+  expect(() => encodeTiff({ width: 17, height: 13, data }, 72, "jpeg", 72, false, true)).toThrow("JPEG compression does not support monochrome TIFF");
+  const fs = createMemoryFileSystem(); await fs.mkdir("/scratch");
+  const read = vi.fn();
+  async function* input() { read(); yield data; }
+  await expect(async () => {
+    for await (const ignored of encodeRetainedTiff(17, 13, input(), { fs, directory: "/scratch" }, { compression: "jpeg", monochrome: true })) { /* Drain. */ }
+  }).rejects.toThrow("JPEG compression does not support monochrome TIFF");
+  expect(read).not.toHaveBeenCalled();
+  expect(await fs.readdir("/scratch")).toEqual([]);
 });

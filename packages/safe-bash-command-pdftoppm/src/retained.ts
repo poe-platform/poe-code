@@ -101,7 +101,7 @@ export async function executeRetainedRaster(context: CommandContext, plan: Pdfto
           }
         }
         const chunks = plan.format === "png" ? encodeRetainedPng(bitmap.width, bitmap.height, pixels(), storage, { dpi: dpiX, dpiY, colorMode: cairo ? plan.colorMode : "rgb", signal })
-          : plan.format === "tif" ? encodeRetainedTiff(bitmap.width, bitmap.height, pixels(), storage, { dpi: dpiX, dpiY, compression: plan.tiffCompression, grayscale: plan.colorMode === "gray" && !plan.transparent, signal })
+          : plan.format === "tif" ? encodeRetainedTiff(bitmap.width, bitmap.height, pixels(), storage, { dpi: dpiX, dpiY, compression: plan.tiffCompression, grayscale: plan.colorMode === "gray" && !plan.transparent, monochrome: plan.colorMode === "mono", signal })
           : plan.format === "jpg" ? encodeJpegChunks(bitmap.width, bitmap.height, pixels(), { quality: plan.jpegQuality, colorSpace: grayscaleJpeg ? "gray" : plan.jpegColorSpace, dpi: dpiX, dpiY, signal })
           : encodePortableBitmapChunks(plan.format === "pgm" || plan.format === "pbm" ? plan.format : "ppm", bitmap.width, bitmap.height, pixels(), { signal });
         yield { name: name(number), chunks }; if (plan.singleFile) break;

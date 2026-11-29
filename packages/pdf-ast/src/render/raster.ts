@@ -253,14 +253,23 @@ export function *encodeTiffSteps(
   dpi: number | readonly [number, number] = 72,
   compression: TiffCompressionMode = "none",
   dpiY = typeof dpi === "number" ? dpi : dpi[1],
-  grayscale = false
+  grayscale = false,
+  monochrome = false
 ): Generator<void, Uint8Array, void> {
   let work = 0;
   const { width, height, data } = bitmap;
+  if (monochrome && compression === "jpeg") throw new RangeError("JPEG compression does not support monochrome TIFF");
+  grayscale ||= monochrome;
   const samples = grayscale ? 1 : 3;
-  const rawRgb = new Uint8Array(width * height * samples);
+  const rowStride = monochrome ? Math.ceil(width / 8) : width * samples;
+  const rawRgb = new Uint8Array(rowStride * height);
   for (let i = 0, j = 0; i < data.length; i += 4, j += samples) {
     if (++work % 16384 === 0) yield;
+    if (monochrome) {
+      const pixel = i / 4, x = pixel % width;
+      if (data[i]! >= 128) rawRgb[Math.floor(pixel / width) * rowStride + (x >>> 3)]! |= 0x80 >>> (x % 8);
+      continue;
+    }
     if (grayscale) {
       rawRgb[j] = Math.round((30 * data[i]! + 59 * data[i + 1]! + 11 * data[i + 2]!) / 100);
       continue;
@@ -278,7 +287,6 @@ export function *encodeTiffSteps(
   } else if (compression === "packbits") {
     compressionTag = 32773;
     const packed: number[] = [];
-    const rowStride = width * samples;
     for (let y = 0; y < height; y++) {
     if (++work % 16384 === 0) yield;
       const row = rawRgb.subarray(y * rowStride, (y + 1) * rowStride);
@@ -293,7 +301,7 @@ export function *encodeTiffSteps(
     stripBytes = yield* encodeJpegSteps(bitmap, 90, grayscale ? "gray" : "rgb");
   }
 
-  const header = createTiffHeader(width, height, dpi, compressionTag, stripBytes.length, dpiY, grayscale);
+  const header = createTiffHeader(width, height, dpi, compressionTag, stripBytes.length, dpiY, grayscale, monochrome);
   const output = new Uint8Array(header.length + stripBytes.length); output.set(header); output.set(stripBytes, header.length);
   return output;
 }
@@ -1963,9 +1971,10 @@ export function encodeTiff(
   dpi: number | readonly [number, number] = 72,
   compression: TiffCompressionMode = "none",
   dpiY = typeof dpi === "number" ? dpi : dpi[1],
-  grayscale = false
+  grayscale = false,
+  monochrome = false
 ): Uint8Array {
-  const steps = encodeTiffSteps(bitmap, dpi, compression, dpiY, grayscale);
+  const steps = encodeTiffSteps(bitmap, dpi, compression, dpiY, grayscale, monochrome);
   let next = steps.next();
   while (!next.done) next = steps.next();
   return next.value;

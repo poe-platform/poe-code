@@ -3,7 +3,8 @@ import { readBytes } from "@poe-code/safe-fs/contracts";
 import { encodeJpegChunks } from "./jpeg-stream.js";
 import type { TiffCompressionMode } from "./raster.js";
 
-export function createTiffHeader(width: number, height: number, dpi: number | readonly [number, number], compressionTag: number, stripLength: number, dpiY = typeof dpi === "number" ? dpi : dpi[1], grayscale = false): Uint8Array {
+export function createTiffHeader(width: number, height: number, dpi: number | readonly [number, number], compressionTag: number, stripLength: number, dpiY = typeof dpi === "number" ? dpi : dpi[1], grayscale = false, monochrome = false): Uint8Array {
+  grayscale ||= monochrome;
   const colorJpeg = compressionTag === 7 && !grayscale;
   const numEntries = colorJpeg ? 13 : 12;
   const ifdOffset = 8;
@@ -39,11 +40,11 @@ export function createTiffHeader(width: number, height: number, dpi: number | re
 
   writeEntry(256, 4, 1, width); // ImageWidth
   writeEntry(257, 4, 1, height); // ImageLength
-  writeEntry(258, 3, grayscale ? 1 : 3, grayscale ? 8 : bitsPerSampleOffset); // BitsPerSample -> [8, 8, 8]
+  writeEntry(258, 3, grayscale ? 1 : 3, monochrome ? 1 : grayscale ? 8 : bitsPerSampleOffset); // BitsPerSample
   writeEntry(259, 3, 1, compressionTag); // Compression
-  writeEntry(262, 3, 1, grayscale ? 1 : colorJpeg ? 6 : 2); // PhotometricInterpretation = 2 (RGB)
+  writeEntry(262, 3, 1, grayscale ? 1 : colorJpeg ? 6 : 2); // PhotometricInterpretation
   writeEntry(273, 4, 1, stripOffset); // StripOffsets
-  writeEntry(277, 3, 1, grayscale ? 1 : 3); // SamplesPerPixel = 3
+  writeEntry(277, 3, 1, grayscale ? 1 : 3); // SamplesPerPixel
   writeEntry(278, 4, 1, height); // RowsPerStrip
   writeEntry(279, 4, 1, stripLength); // StripByteCounts
   writeEntry(282, 5, 1, xResOffset); // XResolution
@@ -103,14 +104,16 @@ export function *encodePackBitsRowSteps(row: Uint8Array): Generator<void, number
 }
 
 
-async function* sampleRows(width: number, height: number, input: AsyncIterable<Uint8Array>, grayscale: boolean, signal?: AbortSignal): AsyncGenerator<Uint8Array> {
-  const stride = width * (grayscale ? 1 : 3);
+async function* sampleRows(width: number, height: number, input: AsyncIterable<Uint8Array>, grayscale: boolean, monochrome: boolean, signal?: AbortSignal): AsyncGenerator<Uint8Array> {
+  const stride = monochrome ? Math.ceil(width / 8) : width * (grayscale ? 1 : 3);
   let luma = 0, position = 0; let row = new Uint8Array(stride); const expected = width * height * 4;
   for await (const bytes of readBytes(input, signal)) {
     for (let at = 0; at < bytes.length && position < expected; at++, position++) {
       const channel = position % 4;
       const pixel = Math.floor(position % (width * 4) / 4);
-      if (grayscale && channel < 3) {
+      if (monochrome) {
+        if (channel === 0 && bytes[at]! >= 128) row[pixel >>> 3]! |= 0x80 >>> (pixel % 8);
+      } else if (grayscale && channel < 3) {
         if (channel === 0) luma = 0;
         luma += bytes[at]! * (channel === 0 ? 30 : channel === 1 ? 59 : 11);
         row[pixel] = Math.round(luma / 100);
@@ -158,9 +161,9 @@ async function* lzwChunks(input: AsyncIterable<Uint8Array>, chunkBytes: number, 
 
 /** Pure strip encoding; callers admit row/codec state and own output staging. */
 export async function* encodeTiffStripChunks(width: number, height: number, input: AsyncIterable<Uint8Array>, compression: TiffCompressionMode,
-  chunkBytes: number, signal?: AbortSignal, grayscale = false): AsyncGenerator<Uint8Array> {
+  chunkBytes: number, signal?: AbortSignal, grayscale = false, monochrome = false): AsyncGenerator<Uint8Array> {
   if (compression === "jpeg") { yield* encodeJpegChunks(width, height, input, { chunkBytes, grayscale, ...(signal ? { signal } : {}) }); return; }
-  const rows = sampleRows(width, height, input, grayscale, signal);
+  const rows = sampleRows(width, height, input, grayscale, monochrome, signal);
   if (compression === "lzw") { yield* lzwChunks(rows, chunkBytes, signal); return; }
   const codec = compression === "deflate" ? createByteCodec({ direction: "encode", format: "zlib", chunkSize: chunkBytes }) : undefined;
   try {

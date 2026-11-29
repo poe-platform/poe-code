@@ -182,7 +182,7 @@ function* runPdftoppmCliSteps(argv: readonly string[], files: Map<string, Uint8A
             if (format === "png")
                 renderedBytes = (yield* encodePngSteps(bitmap, effDpiX, effDpiY, cairo ? colorMode : "rgb"));
             else if (format === "tif")
-                renderedBytes = (yield* encodeTiffSteps(bitmap, effDpiX, tiffCompression, effDpiY, colorMode === "gray" && !transparent));
+                renderedBytes = (yield* encodeTiffSteps(bitmap, effDpiX, tiffCompression, effDpiY, colorMode === "gray" && !transparent, colorMode === "mono"));
             else if (format === "jpg")
                 renderedBytes = (yield* encodeJpegSteps(bitmap, jpegQuality, grayscaleJpeg ? "gray" : parsed.jpegColorSpace, effDpiX, effDpiY));
             else if (format === "pgm")

@@ -22384,6 +22384,7 @@ fn parse_sqlite_exit_code(argument: &str) -> Option<i32> {
 fn cmd_sqlite3(args: &[String], stdin: &str, cwd: &str, fs: &dyn SafeBashFs) -> BuiltinOutcome {
     let mut mode = "list".to_string();
     let mut header_mode = false;
+    let mut headers_explicit = false;
     let mut echo_mode = false;
     let mut readonly_mode = false;
     let mut sep = "|".to_string();
@@ -22458,8 +22459,14 @@ fn cmd_sqlite3(args: &[String], stdin: &str, cwd: &str, fs: &dyn SafeBashFs) -> 
             "-quote" => {
                 mode = "quote".to_string();
             }
-            "-header" => header_mode = true,
-            "-noheader" => header_mode = false,
+            "-header" => {
+                header_mode = true;
+                headers_explicit = true;
+            }
+            "-noheader" => {
+                header_mode = false;
+                headers_explicit = true;
+            }
             "-echo" => echo_mode = true,
             "-readonly" => readonly_mode = true,
             "-batch" | "-interactive" => {}
@@ -22727,6 +22734,9 @@ fn cmd_sqlite3(args: &[String], stdin: &str, cwd: &str, fs: &dyn SafeBashFs) -> 
                     }
                 }
                 "column" => {
+                    if !headers_explicit {
+                        header_mode = true;
+                    }
                     row_sep = "\n".to_string();
                 }
                 "line" => {
@@ -22836,6 +22846,7 @@ fn cmd_sqlite3(args: &[String], stdin: &str, cwd: &str, fs: &dyn SafeBashFs) -> 
         }
         if let Some(rest) = stmt.strip_prefix(".headers") {
             header_mode = rest.trim().eq_ignore_ascii_case("on");
+            headers_explicit = true;
             continue;
         }
         if let Some(cmd @ (".once" | ".output")) = dot_command {

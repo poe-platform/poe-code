@@ -1724,12 +1724,20 @@ function parseJsonPathSegments(path: string): JsonPathSegment[] {
     if (path[i] === ".") {
       i += 1;
       if (path[i] === '"') {
-        const end = path.indexOf('"', i + 1);
-        if (end === -1) {
+        let end = i + 1;
+        while (end < path.length && path[end] !== '"') {
+          end += path[end] === "\\" ? 2 : 1;
+        }
+        if (end >= path.length) {
           segs.push({ invalid: "path" });
           break;
         }
-        segs.push(path.slice(i + 1, end));
+        const label = path.slice(i, end + 1);
+        try {
+          segs.push(JSON.parse(label) as string);
+        } catch {
+          segs.push(path.slice(i + 1, end));
+        }
         i = end + 1;
         continue;
       }

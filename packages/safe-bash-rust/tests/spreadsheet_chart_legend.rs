@@ -163,3 +163,22 @@ fn top_right_and_overlay_legends_render_in_their_authored_positions() {
     assert!(overlay.contains("h406.000\" stroke=\"var(--chart-line)"));
     assert!(normal.contains("h286.000\" stroke=\"var(--chart-line)"));
 }
+
+#[test]
+fn explicit_placement_clears_manual_coordinates_but_keeps_other_legend_settings() {
+    let book = Spreadsheet::import_xlsx(FIXTURES[4], LIMIT).unwrap();
+    let original = chart(&book).replace(r#"<c:legendPos val="r"/><c:layout/>"#, r#"<c:legendPos val="r"/><c:layout><c:manualLayout><c:x val="0.8"/><c:y val="0.2"/></c:manualLayout><x:manualLayout xmlns:x="urn:extension"/></c:layout>"#);
+    assert!(original.contains("<c:manualLayout>"));
+    assert_eq!(
+        set_chart_legend(&original, Some("r"), &mut { LIMIT }).unwrap(),
+        original
+    );
+    let changed = set_chart_legend(&original, Some("l"), &mut { LIMIT }).unwrap();
+    assert!(!changed.contains("<c:manualLayout>"));
+    assert!(changed.contains("<x:manualLayout"));
+    let expected = original.replace(
+        r#"<c:manualLayout><c:x val="0.8"/><c:y val="0.2"/></c:manualLayout>"#,
+        "",
+    );
+    assert_eq!(without_position(&changed), without_position(&expected));
+}

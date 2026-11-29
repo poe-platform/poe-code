@@ -4,7 +4,8 @@ use super::inspection::chart_child;
 use super::*;
 
 /// Set r/l/t/b/tr placement, or remove the legend with None. Moving a legend
-/// preserves its layout, overlay, entries, fonts, paint and extensions. A no-op
+/// clears manual placement while preserving overlay, entries, fonts, paint and
+/// extensions. A no-op
 /// returns the original XML verbatim. Removing a legend also removes its style.
 pub fn set_chart_legend(
     source: &str,
@@ -52,6 +53,14 @@ pub fn set_chart_legend(
             let Node::Element(legend) = &mut chart.children[index] else {
                 unreachable!()
             };
+            for child in &mut legend.children {
+                if let Node::Element(layout) = child
+                    && layout.namespace == CHART
+                    && local(layout) == "layout"
+                {
+                    layout.children.retain(|n| !matches!(n, Node::Element(e) if e.namespace == CHART && local(e) == "manualLayout"));
+                }
+            }
             if let Some(pos) = legend.children.iter_mut().find_map(|n| match n {
                 Node::Element(e) if e.namespace == CHART && local(e) == "legendPos" => Some(e),
                 _ => None,

@@ -8061,6 +8061,21 @@ export class SqliteDatabase {
     throw new Error(`in prepare, no such column: ${table ? `${table}.` : ""}${name}`);
   }
 
+  private resolveBooleanLiteral(expr: ExprNode, row: Record<string, SqlValue>): ExprNode {
+    if (expr.kind !== "literal" || !expr.booleanLiteral) return expr;
+    const name = expr.value === 1 ? "true" : "false";
+    for (const scope of [row, ...this.outerRows]) {
+      const sources = (scope as any).__sources as Record<string, SqlValue>[] | undefined;
+      for (const source of [scope, ...sources ?? []]) {
+        const table = this.rowTables.get(source);
+        if (table && "name" in table && table.columns.some(column => column.name.toLowerCase() === name)) {
+          return {kind: "column", name};
+        }
+      }
+    }
+    return expr;
+  }
+
   private *evalScalarSql(
     sql: string,
     row: Record<string, SqlValue>,
@@ -8088,6 +8103,7 @@ export class SqliteDatabase {
     if (evaluation?.window?.results.has(expr)) {
       return evaluation.window.results.get(expr)![evaluation.window.rowIdx] ?? null;
     }
+    expr = this.resolveBooleanLiteral(expr, row);
     switch (expr.kind) {
       case "literal":
         return expr.value;
@@ -8194,6 +8210,7 @@ export class SqliteDatabase {
         if (expr.op === "IS" || expr.op === "IS NOT") {
           let right: ExprNode = expr.right;
           while (right.kind === "collate") right = right.expr;
+          right = this.resolveBooleanLiteral(right, row);
           if (right.kind === "literal" && right.booleanLiteral) {
             const truth = isTruthy(l instanceof Uint8Array ? toSqlString(l) : l);
             const matches = l !== null && truth === (right.value === 1);
@@ -8432,6 +8449,7 @@ export class SqliteDatabase {
     const collation = explicit(expr);
     if (collation !== undefined) return collation;
     while (expr.kind === "cast" || (expr.kind === "unary" && expr.op === "+")) expr = expr.expr;
+    expr = this.resolveBooleanLiteral(expr, row);
     if (expr.kind !== "column") return fallback;
     const columnName = expr.name.toLowerCase();
     const tables = (row as any).__tables as Record<string, Record<string, SqlValue>> | undefined;
@@ -8447,6 +8465,7 @@ export class SqliteDatabase {
 
   private expressionAffinity(expr: ExprNode, row: Record<string, SqlValue>): "NUMERIC" | "TEXT" | undefined {
     if (expr.kind === "collate") return this.expressionAffinity(expr.expr, row);
+    expr = this.resolveBooleanLiteral(expr, row);
     let type: string | undefined;
     if (expr.kind === "cast") {
       type = expr.targetType;

@@ -30791,12 +30791,6 @@ fn parse_sql_arg_to_jval(val_s: &str, raw_expr: &str) -> JVal {
     if rt.eq_ignore_ascii_case("NULL") {
         return JVal::Null;
     }
-    if rt.eq_ignore_ascii_case("true") {
-        return JVal::Bool(true);
-    }
-    if rt.eq_ignore_ascii_case("false") {
-        return JVal::Bool(false);
-    }
     if (rt.starts_with('\'') && rt.ends_with('\'')) || (rt.starts_with('"') && rt.ends_with('"')) {
         return JVal::Str(val_s.to_string());
     }
@@ -32242,6 +32236,9 @@ fn eval_sql_row_value(
             .get(c_idx)
             .cloned()
             .unwrap_or_else(|| SQL_NULL.to_string()));
+    }
+    if upper == "TRUE" || upper == "FALSE" {
+        return Ok(if upper == "TRUE" { "1" } else { "0" }.to_string());
     }
     Ok(eval_sql_scalar_expr(s))
 }

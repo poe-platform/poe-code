@@ -1606,6 +1606,16 @@ impl Spreadsheet {
     }
 }
 
+impl PivotValueFilter {
+    pub fn to_json(&self) -> Json { self.json() }
+    pub fn from_json(value: &Json) -> Result<Self> { Self::read(value) }
+}
+
+impl PivotDateFilter {
+    pub fn to_json(&self) -> Json { self.json() }
+    pub fn from_json(value: &Json) -> Result<Self> { Self::read(value) }
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -1975,14 +1985,4 @@ mod tests {
             assert!(Spreadsheet::from_json(&invalid_document, 1_000_000).is_err());
         }
     }
-}
-
-impl PivotValueFilter {
-    pub fn to_json(&self) -> Json { self.json() }
-    pub fn from_json(value: &Json) -> Result<Self> { Self::read(value) }
-}
-
-impl PivotDateFilter {
-    pub fn to_json(&self) -> Json { self.json() }
-    pub fn from_json(value: &Json) -> Result<Self> { Self::read(value) }
 }

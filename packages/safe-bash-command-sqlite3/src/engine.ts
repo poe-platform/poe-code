@@ -4839,9 +4839,10 @@ export class SqliteDatabase {
         }
         idx += 1;
       }
-      if (tokens[idx]?.value.toUpperCase() === "AS") {
-        idx += 1;
+      if (tokens[idx]?.value.toUpperCase() !== "AS") {
+        throw new Error(tokens[idx] ? `near "${tokens[idx]!.raw}": syntax error` : "incomplete input");
       }
+      idx += 1;
       const materialized = tokens[idx]?.value.toUpperCase() === "MATERIALIZED";
       if (
         tokens[idx]?.value.toUpperCase() === "NOT" &&
@@ -4853,7 +4854,7 @@ export class SqliteDatabase {
       }
 
       if (tokens[idx]?.value !== "(") {
-        break;
+        throw new Error(tokens[idx] ? `near "${tokens[idx]!.raw}": syntax error` : "incomplete input");
       }
       idx += 1;
       let depth = 1;
@@ -4871,6 +4872,9 @@ export class SqliteDatabase {
         }
         bodyTokens.push(t);
       }
+
+      if (depth !== 0) throw new Error("incomplete input");
+      if (bodyTokens.length === 0) throw new Error('near ")": syntax error');
 
       let result: QueryResultSet | undefined;
       let evaluating = false;
@@ -4910,6 +4914,7 @@ export class SqliteDatabase {
     }
 
     const mainTokens = tokens.slice(idx);
+    if (mainTokens.length === 0) throw new Error("incomplete input");
     // Only a single direct consumer may bound the cached CTE result.
     if (localNames.size === 1) {
       outerDemand = yield* this.recursiveOuterDemand(mainTokens, positionalParams);

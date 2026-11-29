@@ -5,7 +5,7 @@ import { createCommandArguments } from "safe-bash-contracts";
 import { SqliteDatabase } from "./engine.js";
 import { createSqlite3Command, evalSyncSqlite3 } from "./index.js";
 
-for (const sql of ["select 1 +;", "select 2 from; select 3;", "select (2"]) {
+for (const sql of ["select 1 +;", "select 2 from; select 3;", "select (2", "WITH", "WITH RECURSIVE", "WITH broken AS SELECT 1", "WITH c AS (SELECT 1)", "WITH c AS (SELECT 1),", "WITH c (SELECT 1) SELECT 2", "WITH c AS (SELECT 1 SELECT 2", "WITH c AS () SELECT 2"]) {
   test(`rejects malformed SQL: ${sql}`, () => {
     assert.throws(() => new SqliteDatabase().exec(sql), /syntax error|incomplete input/);
     assert.equal(evalSyncSqlite3(undefined, [":memory:", sql]), undefined);

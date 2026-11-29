@@ -1,0 +1,391 @@
+[
+  {
+    "args": [
+      "--",
+      ".a"
+    ],
+    "input": "a: !!null \"null\"\n",
+    "exitCode": 0,
+    "stdout": "null\n",
+    "stderr": ""
+  },
+  {
+    "args": [
+      "--unwrapScalar=false",
+      "--",
+      ".a"
+    ],
+    "input": "a: !!null \"null\"\n",
+    "exitCode": 0,
+    "stdout": "!!null \"null\"\n",
+    "stderr": ""
+  },
+  {
+    "args": [
+      "-ojson",
+      "--",
+      ".a"
+    ],
+    "input": "a: !!null \"null\"\n",
+    "exitCode": 0,
+    "stdout": "null\n",
+    "stderr": ""
+  },
+  {
+    "args": [
+      "--",
+      ".a | tag"
+    ],
+    "input": "a: !!null \"null\"\n",
+    "exitCode": 0,
+    "stdout": "!!null\n",
+    "stderr": ""
+  },
+  {
+    "args": [
+      "--",
+      ".a * 2"
+    ],
+    "input": "a: !!null \"null\"\n",
+    "exitCode": 1,
+    "stdout": "",
+    "stderr": "Error: cannot multiply !!null with !!int\n"
+  },
+  {
+    "args": [
+      "--",
+      ".a"
+    ],
+    "input": "a: !!null '~'\n",
+    "exitCode": 0,
+    "stdout": "~\n",
+    "stderr": ""
+  },
+  {
+    "args": [
+      "--unwrapScalar=false",
+      "--",
+      ".a"
+    ],
+    "input": "a: !!null '~'\n",
+    "exitCode": 0,
+    "stdout": "!!null '~'\n",
+    "stderr": ""
+  },
+  {
+    "args": [
+      "-ojson",
+      "--",
+      ".a"
+    ],
+    "input": "a: !!null '~'\n",
+    "exitCode": 0,
+    "stdout": "null\n",
+    "stderr": ""
+  },
+  {
+    "args": [
+      "--",
+      ".a | tag"
+    ],
+    "input": "a: !!null '~'\n",
+    "exitCode": 0,
+    "stdout": "!!null\n",
+    "stderr": ""
+  },
+  {
+    "args": [
+      "--",
+      ".a * 2"
+    ],
+    "input": "a: !!null '~'\n",
+    "exitCode": 1,
+    "stdout": "",
+    "stderr": "Error: cannot multiply !!null with !!int\n"
+  },
+  {
+    "args": [
+      "--",
+      ".a"
+    ],
+    "input": "a: !!null NULL\n",
+    "exitCode": 0,
+    "stdout": "NULL\n",
+    "stderr": ""
+  },
+  {
+    "args": [
+      "--unwrapScalar=false",
+      "--",
+      ".a"
+    ],
+    "input": "a: !!null NULL\n",
+    "exitCode": 0,
+    "stdout": "!!null NULL\n",
+    "stderr": ""
+  },
+  {
+    "args": [
+      "-ojson",
+      "--",
+      ".a"
+    ],
+    "input": "a: !!null NULL\n",
+    "exitCode": 0,
+    "stdout": "null\n",
+    "stderr": ""
+  },
+  {
+    "args": [
+      "--",
+      ".a | tag"
+    ],
+    "input": "a: !!null NULL\n",
+    "exitCode": 0,
+    "stdout": "!!null\n",
+    "stderr": ""
+  },
+  {
+    "args": [
+      "--",
+      ".a * 2"
+    ],
+    "input": "a: !!null NULL\n",
+    "exitCode": 1,
+    "stdout": "",
+    "stderr": "Error: cannot multiply !!null with !!int\n"
+  },
+  {
+    "args": [
+      "--",
+      "."
+    ],
+    "input": "!!null \"Null\"\n",
+    "exitCode": 0,
+    "stdout": "Null\n",
+    "stderr": ""
+  },
+  {
+    "args": [
+      "--unwrapScalar=false",
+      "--",
+      "."
+    ],
+    "input": "!!null \"Null\"\n",
+    "exitCode": 0,
+    "stdout": "!!null \"Null\"\n",
+    "stderr": ""
+  },
+  {
+    "args": [
+      "-ojson",
+      "--",
+      "."
+    ],
+    "input": "!!null \"Null\"\n",
+    "exitCode": 0,
+    "stdout": "null\n",
+    "stderr": ""
+  },
+  {
+    "args": [
+      "--",
+      ". | tag"
+    ],
+    "input": "!!null \"Null\"\n",
+    "exitCode": 0,
+    "stdout": "!!null\n",
+    "stderr": ""
+  },
+  {
+    "args": [
+      "--",
+      ". * 2"
+    ],
+    "input": "!!null \"Null\"\n",
+    "exitCode": 1,
+    "stdout": "",
+    "stderr": "Error: cannot multiply !!null with !!int\n"
+  },
+  {
+    "args": [
+      "--",
+      ".a"
+    ],
+    "input": "a: !<tag:yaml.org,2002:null> \"\"\n",
+    "exitCode": 0,
+    "stdout": "\n",
+    "stderr": ""
+  },
+  {
+    "args": [
+      "--unwrapScalar=false",
+      "--",
+      ".a"
+    ],
+    "input": "a: !<tag:yaml.org,2002:null> \"\"\n",
+    "exitCode": 0,
+    "stdout": "!!null \"\"\n",
+    "stderr": ""
+  },
+  {
+    "args": [
+      "-ojson",
+      "--",
+      ".a"
+    ],
+    "input": "a: !<tag:yaml.org,2002:null> \"\"\n",
+    "exitCode": 0,
+    "stdout": "null\n",
+    "stderr": ""
+  },
+  {
+    "args": [
+      "--",
+      ".a | tag"
+    ],
+    "input": "a: !<tag:yaml.org,2002:null> \"\"\n",
+    "exitCode": 0,
+    "stdout": "!!null\n",
+    "stderr": ""
+  },
+  {
+    "args": [
+      "--",
+      ".a * 2"
+    ],
+    "input": "a: !<tag:yaml.org,2002:null> \"\"\n",
+    "exitCode": 1,
+    "stdout": "",
+    "stderr": "Error: cannot multiply !!null with !!int\n"
+  },
+  {
+    "args": [
+      "--",
+      ".a[0]"
+    ],
+    "input": "a: [!!null \"null\", 1]\n",
+    "exitCode": 0,
+    "stdout": "null\n",
+    "stderr": ""
+  },
+  {
+    "args": [
+      "--unwrapScalar=false",
+      "--",
+      ".a[0]"
+    ],
+    "input": "a: [!!null \"null\", 1]\n",
+    "exitCode": 0,
+    "stdout": "!!null \"null\"\n",
+    "stderr": ""
+  },
+  {
+    "args": [
+      "-ojson",
+      "--",
+      ".a[0]"
+    ],
+    "input": "a: [!!null \"null\", 1]\n",
+    "exitCode": 0,
+    "stdout": "null\n",
+    "stderr": ""
+  },
+  {
+    "args": [
+      "--",
+      ".a[0] | tag"
+    ],
+    "input": "a: [!!null \"null\", 1]\n",
+    "exitCode": 0,
+    "stdout": "!!null\n",
+    "stderr": ""
+  },
+  {
+    "args": [
+      "--",
+      ".a[0] * 2"
+    ],
+    "input": "a: [!!null \"null\", 1]\n",
+    "exitCode": 1,
+    "stdout": "",
+    "stderr": "Error: cannot multiply !!null with !!int\n"
+  },
+  {
+    "args": [
+      "--unwrapScalar=false",
+      "--",
+      ".a *= .b"
+    ],
+    "input": "a: !!null \"null\"\nb: {x: 2}\n",
+    "exitCode": 0,
+    "stdout": "a:\n  x: 2\nb: {x: 2}\n",
+    "stderr": ""
+  },
+  {
+    "args": [
+      "--unwrapScalar=false",
+      "--",
+      ".a *= .b"
+    ],
+    "input": "a: \"01\"\nb: !!null \"null\"\n",
+    "exitCode": 0,
+    "stdout": "a: \"01\"\nb: !!null \"null\"\n",
+    "stderr": ""
+  },
+  {
+    "args": [
+      "--unwrapScalar=false",
+      "--",
+      ".a"
+    ],
+    "input": "a: &n !!null \"null\"\nb: *n\n",
+    "exitCode": 0,
+    "stdout": "&n !!null \"null\"\n",
+    "stderr": ""
+  },
+  {
+    "args": [
+      "--unwrapScalar=false",
+      "--",
+      ".a = null"
+    ],
+    "input": "a: !!null \"null\"\n",
+    "exitCode": 0,
+    "stdout": "a: !!null \"null\"\n",
+    "stderr": ""
+  },
+  {
+    "args": [
+      "--unwrapScalar=false",
+      "--",
+      "(.a * null), .a"
+    ],
+    "input": "a: !!null \"null\"\n",
+    "exitCode": 0,
+    "stdout": "!!null \"null\"\n!!null \"null\"\n",
+    "stderr": ""
+  },
+  {
+    "args": [
+      "--unwrapScalar=false",
+      "--",
+      "... style = \"\""
+    ],
+    "input": "a: !!null \"null\"\n",
+    "exitCode": 0,
+    "stdout": "a: null\n",
+    "stderr": ""
+  },
+  {
+    "args": [
+      "--unwrapScalar=false",
+      "--",
+      "."
+    ],
+    "input": "a: !!null \"\"\n",
+    "exitCode": 0,
+    "stdout": "a: !!null \"\"\n",
+    "stderr": ""
+  }
+]

@@ -10,7 +10,7 @@ pub(super) enum Quote {
 }
 
 #[derive(Clone)]
-pub(super) struct FloatStyle {
+pub(super) struct ScalarStyle {
     pub tagged: Cell<bool>,
     pub text: String,
 }
@@ -21,8 +21,8 @@ pub(super) struct Style {
     pub alias: Option<String>,
     pub anchor: Option<String>,
     pub flow: Cell<bool>,
-    pub float: Option<FloatStyle>,
-    pub null_text: Option<String>,
+    pub float: Option<ScalarStyle>,
+    pub null: Option<ScalarStyle>,
     pub children: BTreeMap<String, Rc<Style>>,
     pub bytes: usize,
 }
@@ -51,8 +51,15 @@ impl Style {
                 .and_then(|style| style.float.clone())
                 .or_else(|| source.and_then(|style| style.float.clone()))
                 .filter(|_| super::yq_tag(value) == "!!float"),
-            source
-                .and_then(|style| style.null_text.clone())
+            presentation
+                .and_then(|style| style.null.clone())
+                .or_else(|| source.and_then(|style| style.null.clone()))
+                .map(|mut null| {
+                    null.text = source
+                        .and_then(|style| style.null.as_ref())
+                        .map_or_else(|| "null".to_string(), |null| null.text.clone());
+                    null
+                })
                 .filter(|_| matches!(value, JVal::Null)),
         )
     }
@@ -64,8 +71,8 @@ impl Style {
         anchor: Option<String>,
         flow: bool,
         children: BTreeMap<String, Rc<Style>>,
-        float: Option<FloatStyle>,
-        null_text: Option<String>,
+        float: Option<ScalarStyle>,
+        null: Option<ScalarStyle>,
     ) -> Option<Rc<Self>> {
         if quote.is_none()
             && key_quote.is_none()
@@ -74,7 +81,7 @@ impl Style {
             && !flow
             && children.is_empty()
             && float.is_none()
-            && null_text.is_none()
+            && null.is_none()
         {
             return None;
         }
@@ -90,7 +97,7 @@ impl Style {
             },
         );
         let bytes = bytes.saturating_add(float.as_ref().map_or(0, |float| float.text.len()));
-        let bytes = bytes.saturating_add(null_text.as_ref().map_or(0, String::len));
+        let bytes = bytes.saturating_add(null.as_ref().map_or(0, |null| null.text.len()));
         Some(Rc::new(Self {
             quote: Cell::new(quote),
             key_quote: Cell::new(key_quote),
@@ -98,7 +105,7 @@ impl Style {
             anchor,
             flow: Cell::new(flow),
             float,
-            null_text,
+            null,
             children,
             bytes,
         }))
@@ -116,7 +123,7 @@ impl Style {
                 .filter_map(|(key, child)| child.exploded().map(|child| (key.clone(), child)))
                 .collect(),
             self.float.clone(),
-            self.null_text.clone(),
+            self.null.clone(),
         )
     }
 
@@ -151,6 +158,9 @@ impl Style {
         self.flow.set(false);
         if let Some(float) = &self.float {
             float.tagged.set(false);
+        }
+        if let Some(null) = &self.null {
+            null.tagged.set(false);
         }
         // Recursive style assignment visits aliases without following their targets.
         if self.alias.is_none() {
@@ -205,7 +215,7 @@ impl Style {
         // survives elsewhere in the output tree.
         let keeps_float = self.float.is_some() && super::yq_tag(after) == "!!float";
         let float = if keeps_float {
-            self.float.as_ref().map(|float| FloatStyle {
+            self.float.as_ref().map(|float| ScalarStyle {
                 tagged: float.tagged.clone(),
                 text: if unchanged {
                     float.text.clone()
@@ -229,7 +239,7 @@ impl Style {
             children,
             float,
             if matches!(after, JVal::Null) {
-                self.null_text.clone()
+                self.null.clone()
             } else {
                 None
             },
@@ -286,7 +296,7 @@ pub(super) fn parse(source: &str) -> Option<Rc<Style>> {
                                 .as_ref()
                                 .map_or_else(BTreeMap::new, |v| v.children.clone()),
                             value.as_ref().and_then(|v| v.float.clone()),
-                            value.as_ref().and_then(|v| v.null_text.clone()),
+                            value.as_ref().and_then(|v| v.null.clone()),
                         )
                     } else {
                         value
@@ -314,7 +324,7 @@ pub(super) fn parse(source: &str) -> Option<Rc<Style>> {
                     target.is_some_and(|style| style.flow.get()),
                     target.map_or_else(BTreeMap::new, |style| style.children.clone()),
                     target.and_then(|style| style.float.clone()),
-                    target.and_then(|style| style.null_text.clone()),
+                    target.and_then(|style| style.null.clone()),
                 );
             }
             Kind::Scalar => {}
@@ -327,20 +337,25 @@ pub(super) fn parse(source: &str) -> Option<Rc<Style>> {
                     .copied()
                     .eq("tag:yaml.org,2002:float".encode_utf16())
             })
-            .map(|_| FloatStyle {
+            .map(|_| ScalarStyle {
                 tagged: Cell::new(true),
                 text: String::from_utf16_lossy(&node.text),
             });
         let text = String::from_utf16_lossy(&node.text);
-        let null_text = (node.kind == Kind::Scalar
-            && !node.quoted
-            && matches!(text.as_str(), "" | "~" | "null" | "Null" | "NULL")
-            && node.tag.as_ref().is_none_or(|tag| {
-                tag.iter()
-                    .copied()
-                    .eq("tag:yaml.org,2002:null".encode_utf16())
-            }))
-        .then_some(text);
+        let null_tag = node.tag.as_ref().is_some_and(|tag| {
+            tag.iter()
+                .copied()
+                .eq("tag:yaml.org,2002:null".encode_utf16())
+        });
+        let null = (node.kind == Kind::Scalar
+            && (null_tag
+                || !node.quoted
+                    && node.tag.is_none()
+                    && matches!(text.as_str(), "" | "~" | "null" | "Null" | "NULL")))
+        .then_some(ScalarStyle {
+            tagged: Cell::new(null_tag),
+            text,
+        });
         let style = Style::new(
             quoted(id),
             None,
@@ -349,7 +364,7 @@ pub(super) fn parse(source: &str) -> Option<Rc<Style>> {
             node.flow,
             children,
             float,
-            null_text,
+            null,
         );
         if let Some(name) = anchor
             && let Some((owner, stored)) = anchors.get_mut(&name)

@@ -143,7 +143,7 @@ export async function encodeNative(candidate: Candidate, options: EncodeOptions,
     const original = tag.stringify;
     const stringify: NonNullable<import("yaml").ScalarTag["stringify"]> = (item, context, onComment, onChompKeep) => {
       const node: Node = item;
-      if (yaml.isScalar(node) && node.tag === "tag:yaml.org,2002:float") {
+      if (yaml.isScalar(node) && (node.tag === "tag:yaml.org,2002:float" || node.tag === "tag:yaml.org,2002:null")) {
         const text = node.source ?? primitive(node);
         return node.type === "QUOTE_SINGLE" ? `'${text.replaceAll("'", "''")}'`
           : node.type === "QUOTE_DOUBLE" ? quoteYamlString(text) : text;

@@ -41,7 +41,7 @@ whether any result is neither `false` nor `null`.
 Selected YAML collections retain anchors and flow style. Use `explode(.)` to expand
 aliases and remove anchors, or `-P` to print a selected collection in block style.
 Automatic scalar quoting matches native yq; explicit quotes are retained without `-P`.
-Explicit float tags and their scalar spelling survive selection, arithmetic and saved-file
+Explicit float and null tags and their scalar spelling survive selection, arithmetic and saved-file
 edits. `-P` or `... style = ""` clears their tags and quotes.
 `-P` appends `| ... style = ""` to the expression, so
 `-P '.a, .b'` clears styles on `.b`; use `-P '(.a, .b)'` to clear both.

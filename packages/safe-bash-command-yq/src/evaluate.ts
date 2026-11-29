@@ -840,7 +840,7 @@ export class Evaluator {
                 if (yaml.isScalar(target.node) && text === "!!str") target.node.value = scalarText(target.node, yaml);
               } else {
                 if (!["", "single", "double", "literal", "folded", "flow", "tagged"].includes(text)) throw new MikeError(`unknown style ${text}`);
-                if (target.node.tag === "tag:yaml.org,2002:float") {
+                if (target.node.tag === "tag:yaml.org,2002:float" || target.node.tag === "tag:yaml.org,2002:null") {
                   if (text === "tagged") this.work.implicitTags.delete(target.node);
                   else this.work.implicitTags.add(target.node);
                 }

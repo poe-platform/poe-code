@@ -4890,10 +4890,10 @@ fn format_yq_single_val(
                     if let JVal::Str(s) = v {
                         s.clone()
                     } else if let Some(text) = style
-                        .and_then(|style| style.null_text.as_ref())
+                        .and_then(|style| style.null.as_ref())
                         .filter(|_| matches!(v, JVal::Null))
                     {
-                        text.clone()
+                        text.text.clone()
                     } else if let Some(float) = style.and_then(|style| style.float.as_ref()) {
                         float.text.clone()
                     } else {
@@ -5789,10 +5789,10 @@ fn cmd_yq(
                     if let JVal::Str(s) = v {
                         s.clone()
                     } else if let Some(text) = style_at(index)
-                        .and_then(|style| style.null_text.as_ref())
+                        .and_then(|style| style.null.as_ref())
                         .filter(|_| matches!(v, JVal::Null))
                     {
-                        text.clone()
+                        text.text.clone()
                     } else if let Some(float) = style_at(index).and_then(|style| style.float.as_ref()) {
                         float.text.clone()
                     } else {
@@ -6611,10 +6611,20 @@ fn jval_to_yaml(
     }
     let pad = " ".repeat(indent);
     let yaml = match val {
-        JVal::Null => format!(
-            "{}\n",
-            style.and_then(|style| style.null_text.as_deref()).unwrap_or("null")
-        ),
+        JVal::Null => {
+            if let Some((style, null)) =
+                style.and_then(|style| style.null.as_ref().map(|null| (style, null)))
+            {
+                let text = match style.quote.get() {
+                    Some(yq_style::Quote::Single) => format!("'{}'", null.text.replace('\'', "''")),
+                    Some(yq_style::Quote::Double) => quote_yaml_string(&null.text),
+                    None => null.text.clone(),
+                };
+                format!("{}{text}\n", if null.tagged.get() { "!!null " } else { "" })
+            } else {
+                "null\n".into()
+            }
+        }
         JVal::Bool(b) => format!("{b}\n"),
         JVal::Number(_, _) => {
             if let Some((style, float)) =
@@ -7288,6 +7298,11 @@ fn parse_nested_yaml(input: &str) -> JVal {
                     Kind::Scalar => {
                         let text = String::from_utf16_lossy(&root.text);
                         if root.tag.as_ref().is_some_and(|tag| {
+                            tag.iter().copied().eq("tag:yaml.org,2002:null".encode_utf16())
+                        }) {
+                            return JVal::Null;
+                        }
+                        if root.tag.as_ref().is_some_and(|tag| {
                             tag.iter()
                                 .copied()
                                 .eq("tag:yaml.org,2002:float".encode_utf16())
@@ -7370,6 +7385,9 @@ fn parse_yaml_scalar(raw: &str, anchors: &mut BTreeMap<String, JVal>) -> JVal {
     if let Some(alias) = s.strip_prefix('*') {
         return anchors.get(alias.trim()).cloned().unwrap_or(JVal::Null);
     }
+    let null_tag = s.strip_prefix("!!null")
+        .or_else(|| s.strip_prefix("!<tag:yaml.org,2002:null>"))
+        .filter(|rest| rest.is_empty() || rest.starts_with(char::is_whitespace));
     let string_tag = split_yaml_local_tag(s).map(|(_, value)| value).or_else(|| {
         s.strip_prefix("!!str")
             .filter(|rest| rest.is_empty() || rest.starts_with(char::is_whitespace))
@@ -7386,7 +7404,9 @@ fn parse_yaml_scalar(raw: &str, anchors: &mut BTreeMap<String, JVal>) -> JVal {
     if let Some(value) = float_tag {
         s = value.trim().trim_matches(['\'', '"']);
     }
-    let val = if let Some(inner) = s.strip_prefix('{').and_then(|v| v.strip_suffix('}')) {
+    let val = if null_tag.is_some() {
+        JVal::Null
+    } else if let Some(inner) = s.strip_prefix('{').and_then(|v| v.strip_suffix('}')) {
         let mut entries = Vec::new();
         for part in split_top_level_comma(inner) {
             if let Some((k, v)) = split_yaml_mapping_entry(part) {

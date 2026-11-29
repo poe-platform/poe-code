@@ -188,11 +188,34 @@ export interface RecordSnapshot {
   fork(): RecordSnapshot;
 }
 
+type OwnedRecord = { value: object; nodes: number; textBytes: number; depth: number };
+// Only records created and deeply frozen here can be reused across admissions.
+const ownedRecords = new WeakMap<object, OwnedRecord>();
+
 export function createRecordSnapshot(limits: WorkbookLimits): RecordSnapshot {
-  const { nodeLimit, textLimit, depthLimit } = ownershipBudgets(limits);
+  const budgets = ownershipBudgets(limits);
+  // Shared graphs must not round away charges when their logical size grows.
+  const nodeLimit = Math.min(budgets.nodeLimit, Number.MAX_SAFE_INTEGER);
+  const textLimit = Math.min(budgets.textLimit, Number.MAX_SAFE_INTEGER), depthLimit = budgets.depthLimit;
   function create(nodes: number, textBytes: number): RecordSnapshot {
     const ancestors = new Set<object>();
-    function copy(value: unknown, depth = 0): unknown {
+    let deepest = 0, omissions = 0;
+    function copy(value: unknown, depth: number, copies: WeakMap<object, OwnedRecord>): unknown {
+      deepest = Math.max(deepest, depth);
+      const cached = value !== null && typeof value === "object" ? ownedRecords.get(value) ?? copies.get(value) : undefined;
+      if (cached) {
+        deepest = Math.max(deepest, depth + cached.depth);
+        if (depth + cached.depth > depthLimit)
+          throw new SsconvertError("resource-limit", "ssconvert workbook depth limit exceeded");
+        nodes += cached.nodes;
+        if (nodes > nodeLimit)
+          throw new SsconvertError("resource-limit", "ssconvert workbook nodes limit exceeded");
+        textBytes += cached.textBytes;
+        if (textBytes > textLimit)
+          throw new SsconvertError("resource-limit", "ssconvert workbook text limit exceeded");
+        return cached.value;
+      }
+      const startNodes = nodes, startText = textBytes, startOmissions = omissions;
       if (depth > depthLimit)
         throw new SsconvertError("resource-limit", "ssconvert workbook depth limit exceeded");
       if (++nodes > nodeLimit)
@@ -221,6 +244,8 @@ export function createRecordSnapshot(limits: WorkbookLimits): RecordSnapshot {
         invalid("Unsupported workbook prototype");
       if (Object.getOwnPropertySymbols(value).length) invalid("Unsupported workbook symbol");
       ancestors.add(value);
+      const parentDepth = deepest;
+      deepest = depth;
       const result: Record<string, unknown> | unknown[] = Array.isArray(value)
         ? []
         : (Object.create(null) as Record<string, unknown>);
@@ -237,19 +262,32 @@ export function createRecordSnapshot(limits: WorkbookLimits): RecordSnapshot {
         if (Array.isArray(value) && key !== String(arrayOffset++)) invalid("Invalid workbook array");
         if (!Object.hasOwn(descriptor, "value")) invalid("Unsupported workbook accessor");
         if (Array.isArray(value) && descriptor.value === undefined) invalid("Invalid workbook array");
-        copy(key, depth + 1);
+        copy(key, depth + 1, copies);
         if (descriptor.value !== undefined)
           Object.defineProperty(result, key, {
-            value: copy(descriptor.value, depth + 1),
+            value: copy(descriptor.value, depth + 1, copies),
             enumerable: true
           });
+        else omissions++;
       }
       if (Array.isArray(value) && arrayOffset !== value.length) invalid("Invalid workbook array");
       ancestors.delete(value);
-      return Object.freeze(result);
+      Object.freeze(result);
+      const record = { value: result, nodes: nodes - startNodes, textBytes: textBytes - startText, depth: deepest - depth };
+      deepest = Math.max(parentDepth, deepest);
+      // Omitted undefined fields have a different admission cost in the output.
+      if (omissions === startOmissions) {
+        copies.set(value, record);
+        ownedRecords.set(result, record);
+      }
+      return result;
     }
     return Object.freeze(Object.assign(
-      <T>(records: T, depth = 0): T => copy(records, depth) as T,
+      <T>(records: T, depth = 0): T => {
+        // Mutable inputs may change between streamed records or forked admissions.
+        try { return copy(records, depth, new WeakMap()) as T; }
+        finally { ancestors.clear(); deepest = 0; omissions = 0; }
+      },
       { fork(): RecordSnapshot {
         if (ancestors.size) invalid("Cannot fork an active workbook snapshot");
         return create(nodes, textBytes);

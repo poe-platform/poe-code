@@ -1091,7 +1091,7 @@ function* runSofficeSteps(
         let html = `<!DOCTYPE html>\n<html><head><meta charset="utf-8"><title>${escapeHtmlText(stem)}</title></head><body>\n`;
         if (targetExt === "html") html += [...xlsxHtmlIndex(sheets.map(sheet => sheet.name))].join("");
         for (const [index, sheet] of sheets.entries()) {
-          const rows = parseXlsxRows(inputBytes, targetExt === "html", sheet.path, entries);
+          const rows = parseXlsxRows(inputBytes, true, sheet.path, entries);
           if (targetExt === "pdf") {
             if (index) blocks.push({ kind: "pageBreak" });
             blocks.push({ kind: "table", rows });

@@ -29,6 +29,8 @@ pub(super) fn builtin(id: usize) -> Option<&'static str> {
         9 => "0%",
         10 => "0.00%",
         11 => "0.00E+00",
+        12 => "# ?/?",
+        13 => "# ??/??",
         14 => "m/d/yy",
         15 => "d-mmm-yy",
         16 => "d-mmm",

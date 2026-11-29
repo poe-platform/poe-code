@@ -313,6 +313,115 @@ pub(in crate::commands) fn text(
     let Some(first) = first else {
         return Some(parts.iter().map(|(c, _)| *c).collect());
     };
+    // A slash between numeric fields denotes a fraction, not an integer
+    // mask containing a separator. Quoted and escaped slashes stay literal.
+    if let Some(slash) = parts.iter().position(|part| *part == ('/', false)) {
+        let numerator_end = parts[..slash]
+            .iter()
+            .rposition(|(c, _)| *c != ' ')
+            .map_or(0, |i| i + 1);
+        let numerator_start = parts[..numerator_end]
+            .iter()
+            .rposition(|part| !placeholder(part))
+            .map_or(0, |i| i + 1);
+        let denominator_start = slash
+            + 1
+            + parts[slash + 1..]
+                .iter()
+                .take_while(|(c, _)| *c == ' ')
+                .count();
+        let denominator_end = denominator_start
+            + parts[denominator_start..]
+                .iter()
+                .take_while(|(c, escaped)| {
+                    !escaped && (c.is_ascii_digit() || matches!(c, '#' | '?'))
+                })
+                .count();
+        if numerator_start < numerator_end && denominator_start < denominator_end {
+            *work = work.checked_sub(parts.len().checked_mul(4)?.checked_add(512)?)?;
+            let numerator_mask = &parts[numerator_start..numerator_end];
+            let denominator_mask = &parts[denominator_start..denominator_end];
+            let whole_end = parts[..numerator_start]
+                .iter()
+                .rposition(placeholder)
+                .map(|i| i + 1);
+            let value = if magnitude { scaled.abs() } else { scaled };
+            let mut whole = value.abs().floor();
+            let remainder = value.abs() - whole;
+            let explicit = denominator_mask.iter().any(|(c, _)| matches!(c, '1'..='9'));
+            let (mut numerator, denominator) = if explicit {
+                let denominator: String = denominator_mask.iter().map(|(c, _)| *c).collect();
+                let denominator: f64 = denominator.parse().ok()?;
+                if !denominator.is_finite() || denominator == 0. {
+                    return Some(number(value, true));
+                }
+                ((remainder * denominator).round(), denominator)
+            } else {
+                // Continued fractions bound the work by the number of digits,
+                // rather than scanning every possible denominator.
+                let maximum = (10f64.powi(denominator_mask.len().min(15) as i32) - 1.).max(1.);
+                let (mut p0, mut q0, mut p1, mut q1) = (0., 1., 1., 0.);
+                let mut x = remainder;
+                loop {
+                    *work = work.checked_sub(1)?;
+                    let quotient = x.floor();
+                    let (p2, q2) = (quotient * p1 + p0, quotient * q1 + q0);
+                    if q2 > maximum || !q2.is_finite() {
+                        break;
+                    }
+                    (p0, q0, p1, q1) = (p1, q1, p2, q2);
+                    let rest = x - quotient;
+                    if rest <= f64::EPSILON {
+                        break;
+                    }
+                    x = 1. / rest;
+                }
+                (p1, q1)
+            };
+            if whole_end.is_some() && numerator == denominator {
+                whole += 1.;
+                numerator = 0.;
+            } else if whole_end.is_none() {
+                numerator += whole * denominator;
+            }
+            if !numerator.is_finite() {
+                return Some(number(value, true));
+            }
+            let blank =
+                whole_end.is_some() && numerator == 0. && !numerator_mask.contains(&('0', false));
+            let mut result = String::new();
+            if value < 0. && (whole != 0. || numerator != 0.) {
+                result.push('-');
+            }
+            result.extend(parts[..first].iter().map(|(c, _)| *c));
+            if let Some(end) = whole_end {
+                result.push_str(&fraction_digits(
+                    whole,
+                    &parts[first..end],
+                    whole == 0. && !blank,
+                ));
+                result.extend(parts[end..numerator_start].iter().map(|(c, _)| *c));
+            }
+            let mut fraction = fraction_digits(numerator, numerator_mask, false);
+            fraction.extend(
+                parts[numerator_end..denominator_start]
+                    .iter()
+                    .map(|(c, _)| *c),
+            );
+            if explicit {
+                fraction.extend(denominator_mask.iter().map(|(c, _)| *c));
+            } else {
+                fraction.push_str(&fraction_digits(denominator, denominator_mask, false));
+            }
+            if blank {
+                result.extend(std::iter::repeat_n(' ', fraction.chars().count()));
+            } else {
+                result.push_str(&fraction);
+            }
+            result.extend(parts[denominator_end..].iter().map(|(c, _)| *c));
+            return Some(result);
+        }
+    }
     let last = parts
         .iter()
         .rposition(|(c, literal)| !literal && matches!(c, '0' | '#' | '?'))?;
@@ -519,6 +628,35 @@ pub(super) fn precision_as_displayed(n: f64, format: &str, work: &mut usize) -> 
     } else {
         n
     })
+}
+
+fn placeholder((c, escaped): &(char, bool)) -> bool {
+    !escaped && matches!(c, '0' | '#' | '?')
+}
+
+fn fraction_digits(value: f64, mask: &[(char, bool)], blank_zero: bool) -> String {
+    let digits = if blank_zero {
+        String::new()
+    } else {
+        format!("{value:.0}")
+    };
+    let mut digits = digits.chars().rev();
+    let mut result = String::new();
+    for part in mask.iter().rev() {
+        if placeholder(part) {
+            if let Some(digit) = digits.next() {
+                result.push(digit);
+            } else if part.0 == '0' {
+                result.push('0');
+            } else if part.0 == '?' {
+                result.push(' ');
+            }
+        } else {
+            result.push(part.0);
+        }
+    }
+    result.extend(digits);
+    result.chars().rev().collect()
 }
 
 fn fixed(value: f64, precision: usize) -> String {

@@ -33,9 +33,11 @@ CREATE VIEW items AS SELECT n,j.key,j.value,j.type,j.atom,j.parent,j.fullkey,j.p
     assert.deepEqual(rows.map(row => row.split("|").filter((_, index) => index !== 6).join("|")), [
       "7|[10,20]|0|10|integer|10||$[0]|$", "7|[10,20]|1|20|integer|20||$[1]|$",
     ]);
-    const direct = await shell.exec("sqlite3 -header :memory:", {stdin: "SELECT * FROM json_each('[10,20]') j;"});
-    assert.equal(direct.exitCode, 0, direct.stderr);
-    assert.equal(direct.stdout.split("\n")[0], "key|value|type|atom|id|parent|fullkey|path");
+    for (const projection of ["*", "j.*"]) {
+      const direct = await shell.exec("sqlite3 -header :memory:", {stdin: `SELECT ${projection} FROM json_each('[10,20]') j;`});
+      assert.equal(direct.exitCode, 0, direct.stderr);
+      assert.equal(direct.stdout.split("\n")[0], "key|value|type|atom|id|parent|fullkey|path");
+    }
     await assert.rejects(shell.exec("sqlite3 -header data.db 'SELECT * FROM items'", {limits: {maxOutputBytes: 16}}), {name: "ShellLimitError", limit: "maxOutputBytes"});
     if (runtime === "Rust") assert.equal(shell._companion, null);
   } finally {await shell.dispose();}

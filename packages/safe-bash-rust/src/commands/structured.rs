@@ -28982,30 +28982,46 @@ fn eval_sql_select(
         Expr(String),
     }
 
-    let proj_specs: Vec<(String, SqlProj)> = if select_part == "*" {
-        tbl.column_labels()
-            .iter()
-            .take(visible_columns)
-            .enumerate()
-            .filter(|(i, c)| {
-                !tbl.hidden_star_columns.contains(i)
-                    && !(tbl.is_fts5 && c.eq_ignore_ascii_case("rowid"))
-            })
-            .map(|(i, c)| {
-                (
-                    c.clone(),
-                    SqlProj::Col {
-                        idx: i,
-                        force_num: false,
-                    },
-                )
-            })
-            .collect()
-    } else {
+    let proj_specs: Vec<(String, SqlProj)> = {
         let specs = split_top_level_comma(select_part)
             .into_iter()
             .map(|raw| {
                 let trimmed = raw.trim();
+                let qualifier = trimmed
+                    .strip_suffix('*')
+                    .and_then(|prefix| prefix.trim_end().strip_suffix('.'))
+                    .and_then(sql_column_reference)
+                    .map(|parts| parts.join("."));
+                if trimmed == "*" || qualifier.is_some() {
+                    let columns: Vec<_> = tbl
+                        .column_labels()
+                        .iter()
+                        .take(visible_columns)
+                        .enumerate()
+                        .filter(|(index, label)| {
+                            if tbl.is_fts5 && label.eq_ignore_ascii_case("rowid") {
+                                return false;
+                            }
+                            if let Some(qualifier) = &qualifier {
+                                tbl.columns[*index]
+                                    .strip_suffix(label.as_str())
+                                    .and_then(|prefix| prefix.strip_suffix('.'))
+                                    .is_some_and(|prefix| prefix.eq_ignore_ascii_case(qualifier))
+                            } else {
+                                !tbl.hidden_star_columns.contains(index)
+                            }
+                        })
+                        .map(|(idx, label)| {
+                            (label.clone(), SqlProj::Col { idx, force_num: false })
+                        })
+                        .collect();
+                    if columns.is_empty()
+                        && let Some(qualifier) = qualifier
+                    {
+                        return Err(format!("Error: in prepare, no such table: {qualifier}\n"));
+                    }
+                    return Ok(columns);
+                }
                 let (expr_s, alias) = if let Some(target) = split_sql_explicit_alias(trimmed) {
                     target
                 } else {
@@ -29190,7 +29206,7 @@ fn eval_sql_select(
                         let col_idx = find_sql_col(&tbl.columns, inner).unwrap_or(0);
                         SqlWinFn::Sum { col_idx }
                     };
-                    return Ok((
+                    return Ok(vec![(
                         alias,
                         SqlProj::Win {
                             func,
@@ -29198,7 +29214,7 @@ fn eval_sql_select(
                             order_keys,
                             frame_bounds,
                         },
-                    ));
+                    )]);
                 }
                 let mut col_lookup = expr_s;
                 let mut force_num = false;
@@ -29222,7 +29238,7 @@ fn eval_sql_select(
                     && !col_lookup.starts_with('\'')
                     && let Some(idx) = find_sql_col(&tbl.columns, col_lookup)
                 {
-                    Ok((alias, SqlProj::Col { idx, force_num }))
+                    Ok(vec![(alias, SqlProj::Col { idx, force_num })])
                 } else {
                     // Bind column references before evaluating rows, including empty results.
                     let is_column = expr_s.split('.').all(|part| {
@@ -29251,11 +29267,11 @@ fn eval_sql_select(
                     {
                         return Err(format!("no such column: {expr_s}"));
                     }
-                    Ok((alias, SqlProj::Expr(expr_s.to_string())))
+                    Ok(vec![(alias, SqlProj::Expr(expr_s.to_string()))])
                 }
             })
-            .collect::<Result<_, String>>();
-        specs?
+            .collect::<Result<Vec<_>, String>>()?;
+        specs.into_iter().flatten().collect()
     };
 
     let proj_headers: Vec<String> = proj_specs.iter().map(|(a, _)| a.clone()).collect();

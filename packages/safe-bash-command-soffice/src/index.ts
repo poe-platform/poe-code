@@ -255,7 +255,7 @@ function parseXlsxRows(zipBytes: Uint8Array, displayFormats: boolean | "standard
       else {
         const style = displayFormats && type === "n" ? Number(cell.attributes.find(attr => attr.localName === "s")?.value ?? 0) : undefined;
         const format = style === undefined ? undefined : styles[style];
-        rowCells.push(xlsxDisplayText(raw, format === undefined ? undefined : formats.get(format) ?? format, date1904, displayFormats !== "standard"));
+        rowCells.push(displayFormats && type === "n" ? xlsxDisplayText(raw, format === undefined ? undefined : formats.get(format) ?? format, date1904, displayFormats !== "standard") : raw);
       }
     }
     rows.push(rowCells.length ? rowCells : [""]);

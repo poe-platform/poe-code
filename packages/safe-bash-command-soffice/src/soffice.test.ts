@@ -120,7 +120,7 @@ describe("safe-bash-command-soffice", () => {
     const pdfDoc = PdfDocument.load(files.get("/out/finance.pdf")!);
     const text = pdfDoc.extractText();
     assert.match(text, /Enterprise Suite/);
-    assert.match(text, /1499\.50/);
+    assert.match(text, /1499\.5\b/);
 
     // Convert to CSV with StarCalc filter options: 59 (';'), 34 ('"'), 76 (UTF-8), 1
     const csvRes = await runSofficeCli(
@@ -138,7 +138,7 @@ describe("safe-bash-command-soffice", () => {
     const csvText = new TextDecoder().decode(files.get("/out/finance.csv")!);
     // "Notes;Special" contains ';' so it must be quoted; "Fast, reliable; "quoted"" has doubled quotes
     assert.match(csvText, /Product;"Notes;Special";2026/);
-    assert.match(csvText, /Enterprise Suite;"Fast, reliable; ""quoted""";1499\.50/);
+    assert.ok(csvText.includes('Enterprise Suite;"Fast, reliable; ""quoted""";1499.5\n'));
   });
 
   it("converts PPTX slide decks to multi-page landscape 16:9 PDF via impress_pdf_Export", async () => {

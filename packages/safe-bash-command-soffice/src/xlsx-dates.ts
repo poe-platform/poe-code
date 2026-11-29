@@ -21,7 +21,8 @@ const numberFormats: Readonly<Record<number, string>> = {
 /** Render numeric cells as displayed or in the standard format of their type. */
 export function xlsxDisplayText(raw: string, format: string | number | undefined, date1904: boolean, saveAsShown = true): string {
   let pattern = typeof format === "number" ? numberFormats[format] : format;
-  if (!pattern || pattern.toLowerCase() === "general" || !raw.trim() || !Number.isFinite(Number(raw))) return raw;
+  if (!raw.trim() || !Number.isFinite(Number(raw))) return raw;
+  if (!pattern || pattern.toLowerCase() === "general") return xlsxGeneralNumber(Number(raw));
   const host: FormatHost = {
     book: { dateSystem: date1904 ? "1904" : "1900" },
     context: {
@@ -37,7 +38,7 @@ export function xlsxDisplayText(raw: string, format: string | number | undefined
     if (tokens.includes("%")) return `${Number((value * 100).toPrecision(15))}%`;
     const time = tokens.some(token => token === "h" || token === "s");
     const date = tokens.some(token => token === "y" || token === "d") || !time && tokens.includes("m");
-    if (!date && !time) return raw;
+    if (!date && !time) return xlsxGeneralNumber(value);
     const iso = section.pattern.toLowerCase().startsWith("yyyy-mm-dd");
     pattern = date ? iso ? "yyyy-mm-dd" : "mm/dd/yyyy" : "hh:mm:ss AM/PM";
     if (date && (time || !Number.isInteger(value))) pattern += " hh:mm:ss";
@@ -45,6 +46,22 @@ export function xlsxDisplayText(raw: string, format: string | number | undefined
   }
   const result = formatText({ kind: "number", value }, pattern, host);
   return result.kind === "string" ? result.value : raw;
+}
+
+/** LibreOffice's automatic format keeps exact integers and otherwise uses 15 significant digits. */
+function xlsxGeneralNumber(value: number): string {
+  if (Number.isSafeInteger(value)) return String(value);
+  const [coefficient, power] = Math.abs(value).toExponential(14).split("e");
+  const exponent = Number(power), sign = value < 0 ? "-" : "";
+  let mantissa = coefficient!;
+  while (mantissa.endsWith("0")) mantissa = mantissa.slice(0, -1);
+  if (mantissa.endsWith(".")) mantissa = mantissa.slice(0, -1);
+  if (exponent <= -15 || exponent >= 15)
+    return `${sign}${mantissa}E${exponent < 0 ? "-" : "+"}${String(Math.abs(exponent)).padStart(3, "0")}`;
+  const digits = mantissa.split(".").join(""), point = exponent + 1;
+  if (point <= 0) return sign + "0." + "0".repeat(-point) + digits;
+  if (point >= digits.length) return sign + digits + "0".repeat(point - digits.length);
+  return sign + digits.slice(0, point) + "." + digits.slice(point);
 }
 
 /** Strict ISO dates only: do not guess locale-dependent dates or normalize invalid days. */

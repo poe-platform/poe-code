@@ -49,7 +49,7 @@ function lexerError(source: string, offset: number): MikeError {
   return new MikeError(`${lines.length}:${Array.from(lines.at(-1)!).length + 1}: lexer: invalid input text ${sample}"`);
 }
 
-const priorities: Readonly<Record<string, number>> = { ",": 1, "|": 2, "=": 3, "=c": 3, "|=": 3, "+=": 3, "-=": 3, "*=": 3, "//": 4, or: 5, and: 6, "==": 7, "!=": 7, ">": 7, "<": 7, ">=": 7, "<=": 7, "+": 8, "-": 8, "*": 9, "/": 9, "%": 9 };
+const priorities: Readonly<Record<string, number>> = { ",": 1, "|": 2, "=": 3, "=c": 3, "|=": 3, "+=": 3, "-=": 3, "*=": 3, "//": 4, or: 5, and: 6, "==": 7, "!=": 7, ">": 7, "<": 7, ">=": 7, "<=": 7, "+": 8, "-": 8, "*": 8, "/": 8, "%": 8 };
 const functions = new Set(["error", "any", "all", "path", "parent", "key", "select", "map", "any_c", "all_c", "contains", "has", "length", "keys", "tag", "type", "kind", "style", "head_comment", "anchor", "alias", "documentIndex", "document_index", "di", "fileIndex", "file_index", "fi", "filename", "env", "strenv", "del", "explode", "not", "sort", "sort_by", "unique", "unique_by", "group_by", "flatten", "min", "max", "reverse", "to_entries", "from_entries", "from_json", "from_yaml", "with_entries", "pick", "upcase", "downcase", "trim", "test", "split", "join"]);
 
 export function compileExpression(source: string, security: { readonly disableEnvOps?: boolean; readonly disableFileOps?: boolean; readonly maxExpressionBytes?: number; readonly maxExpressionDepth?: number } = {}): Expression {
@@ -304,7 +304,7 @@ export function compileExpression(source: string, security: { readonly disableEn
       if (priority === undefined || priority < minimum) break;
       take();
       if ((operator === "/" || operator === "//") && peek().text === "=") throw new MikeError(`'${operator}' expects 2 args but there is 1`);
-      result = { kind: operator === "|" ? "pipe" : "binary", operator, left: result, right: parse(priority + (priority === 3 ? 0 : 1)) };
+      result = { kind: operator === "|" ? "pipe" : "binary", operator, left: result, right: parse(priority + (priority === 3 || priority >= 8 ? 0 : 1)) };
     }
     nesting--;
     return result;

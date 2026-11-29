@@ -45,6 +45,7 @@ import "./yq-fallback-list.wasm.test.mjs";
 import "./yq-array-multiply.wasm.test.mjs";
 import "./yq-string-repeat.wasm.test.mjs";
 import "./yq-scalar-concat.wasm.test.mjs";
+import "./yq-arithmetic-associativity.wasm.test.mjs";
 import "./yq-scalar-traversal.wasm.test.mjs";
 import "./yq-error.wasm.test.mjs";
 import "./yq-empty-collections.wasm.test.mjs";

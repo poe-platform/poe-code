@@ -216,7 +216,7 @@ fn precedence(op: &str, yq: bool) -> Option<u8> {
         "==" | "!=" => 7,
         "<" | ">" | "<=" | ">=" => 8,
         "+" | "-" => 9,
-        "*" | "/" | "%" => 10,
+        "*" | "/" | "%" => if yq { 9 } else { 10 },
         _ => return None,
     })
 }
@@ -594,6 +594,7 @@ pub(super) fn binary(source: &str, yq: bool) -> Option<Binary<'_>> {
     let mut lexer = Lexer::new(source);
     let mut lowest = u8::MAX;
     let mut root: Option<Token<'_>> = None;
+    let mut first_root: Option<Token<'_>> = None;
     let mut chain: Option<usize> = None;
     let single_number = |operand: &str, last: &str| starts_number(last) && operand.trim() == last;
     let (mut depth, mut strings, mut conditions) = (0usize, 0usize, 0usize);
@@ -635,6 +636,9 @@ pub(super) fn binary(source: &str, yq: bool) -> Option<Binary<'_>> {
             && let Some(prec) = precedence(t.text, yq)
         {
             if prec < lowest || (prec == lowest && prec != if yq { 3 } else { 4 }) {
+                if prec < lowest {
+                    first_root = Some(t);
+                }
                 if let Some(prev) = root
                     && prec == lowest
                     && prec >= 9
@@ -659,18 +663,24 @@ pub(super) fn binary(source: &str, yq: bool) -> Option<Binary<'_>> {
     let right = &source[root.at + root.text.len()..];
     if let Some(start) = chain
         && single_number(right, previous)
+        && (!yq || first_root.is_some_and(|first| first.at == start))
     {
         Some(Binary::LiteralChain {
             left: &source[..start],
             suffix: &source[start..],
         })
     } else {
-        Some(Binary::Pair(&source[..root.at], root.text, right))
+        let root = if yq && lowest >= 9 { first_root? } else { root };
+        Some(Binary::Pair(
+            &source[..root.at],
+            root.text,
+            &source[root.at + root.text.len()..],
+        ))
     }
 }
 
 // Literal right operands cannot consume input or yield extra values. Apply the
-// suffix in source order, keeping only the accumulator and the current token.
+// suffix in source order for jq and from right to left for Mike yq.
 pub(super) fn apply_literal_chain(
     mut value: super::JVal,
     suffix: &str,
@@ -678,18 +688,45 @@ pub(super) fn apply_literal_chain(
     yq: bool,
 ) -> Result<super::JVal, super::JqFault> {
     let mut lexer = Lexer::new(suffix);
+    if yq {
+        let max_operands = max_value_bytes / std::mem::size_of::<(&str, &str)>();
+        let mut operands = Vec::with_capacity((suffix.len() / 2).min(max_operands));
+        loop {
+            let op = lexer.next()?;
+            if op.kind == Kind::End {
+                break;
+            }
+            let operand = lexer.next()?;
+            if operands.len() == max_operands {
+                return Err(super::JqFault::Limit("maxMemoryBytes"));
+            }
+            operands.push((op.text, operand.text));
+        }
+        let Some((mut op, operand)) = operands.pop() else {
+            return Ok(value);
+        };
+        let mut right = super::yq_sequence::number(operand).ok_or("invalid numeric literal")?;
+        let mut spelling = Some(operand);
+        while let Some((next_op, operand)) = operands.pop() {
+            let left = super::yq_sequence::number(operand).ok_or("invalid numeric literal")?;
+            right = super::yq_sequence::arithmetic(
+                &left, &right, op, max_value_bytes, ("", ""), (Some(operand), spelling),
+            )?;
+            spelling = None;
+            op = next_op;
+        }
+        return super::yq_sequence::arithmetic(
+            &value, &right, op, max_value_bytes, ("", ""), (None, spelling),
+        );
+    }
     loop {
         let op = lexer.next()?;
         if op.kind == Kind::End {
             return Ok(value);
         }
         let operand = lexer.next()?;
-        let number = if yq { super::yq_sequence::number(operand.text) } else { super::jq_number::literal(operand.text) }.ok_or("invalid numeric literal")?;
-        value = if yq {
-            super::yq_sequence::arithmetic(&value, &number, op.text, max_value_bytes, ("", ""), (None, Some(operand.text)))?
-        } else {
-            super::apply_jq_arith(&value, &number, op.text, max_value_bytes)?
-        };
+        let number = super::jq_number::literal(operand.text).ok_or("invalid numeric literal")?;
+        value = super::apply_jq_arith(&value, &number, op.text, max_value_bytes)?;
     }
 }
 

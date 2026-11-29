@@ -246,6 +246,8 @@ export class PdfDocument {
     copyCatalog?: boolean;
     /** Preserve the complete source Info dictionary, including indirect values. */
     preserveInfo?: boolean;
+    /** Preserve source catalog entries when extracting pages, retaining the selected form fields. */
+    preserveCatalog?: boolean;
   } = {}): Generator<void, PdfPage[], void> {
     function* cloneItems(items: readonly PdfCosNode[]): Generator<void, PdfCosNode[], void> {
       const result: PdfCosNode[] = [];
@@ -257,6 +259,12 @@ export class PdfDocument {
     let work = 0;
 
     const memo = new Map<number, PdfCosRef>(options.copyCatalog ? options.pageMap : undefined);
+    if (options.preserveCatalog) {
+      memo.set(sourceDoc.cos.rootRef!.objectNumber, this.cos.rootRef!);
+      const sourcePages = dictGet(sourceDoc.cos.resolveDict(sourceDoc.cos.rootRef)!, "Pages");
+      const targetPages = dictGet(this.cos.resolveDict(this.cos.rootRef)!, "Pages");
+      if (sourcePages?.kind === "ref" && targetPages?.kind === "ref") memo.set(sourcePages.objectNumber, targetPages);
+    }
     const sourcePageObjNums = new Set<number>();
     for (let i = 0; i < sourceDoc.getPageCount(); i++) {
       if (++work % 16 === 0) yield;
@@ -483,6 +491,14 @@ export class PdfDocument {
       const dstCatalog = this.cos.resolveDict(this.cos.rootRef);
       if (dstCatalog && !dictGet(dstCatalog, "OCProperties")) {
         dictSet(dstCatalog, "OCProperties", (yield* cloneNode(srcOcProps)));
+      }
+    }
+
+    if (options.preserveCatalog && srcCatalog) {
+      const target = this.cos.resolveDict(this.cos.rootRef)!;
+      for (const { key, value } of srcCatalog.entries) {
+        if (["Type", "Catalog", "Pages", "AcroForm"].includes(key.decoded) || dictGet(target, key.decoded)) continue;
+        dictSet(target, key.decoded, yield* cloneNode(value));
       }
     }
 

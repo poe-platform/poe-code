@@ -39,6 +39,8 @@ export interface CopyRetainedPageOptions {
   readonly metadata?: Readonly<Record<string, string>> | null;
   /** Preserve the first source's complete Info dictionary, including custom and indirect values. */
   readonly preserveInfo?: boolean;
+  /** Preserve source catalog entries when extracting pages, retaining the selected form fields. */
+  readonly preserveCatalog?: boolean;
   /** Repeatable bounded chunks override metadata without collecting field values. */
   readonly metadataSource?: (key: string) => AsyncIterable<string>;
   /** Merge all source embedded files; the first occurrence of each name wins. */
@@ -247,6 +249,12 @@ export async function createRetainedPageCopy(input: PdfRetainedDocument | Iterab
       return node;
     }
     try {
+      const sourceCatalog = await sourceValue(document.crossReference.rootRef);
+      if (options.preserveCatalog) {
+        await memo.set(BigInt(document.crossReference.rootRef.objectNumber), 1n);
+        const sourceTree = sourceCatalog?.kind === "dict" ? dictGet(sourceCatalog, "Pages") : undefined;
+        if (sourceTree?.kind === "ref") await memo.set(BigInt(sourceTree.objectNumber), 2n);
+      }
       if (!copiedMetadata) {
         if (options.preserveInfo) {
           const info = await sourceValue(document.crossReference.infoRef);
@@ -372,7 +380,7 @@ export async function createRetainedPageCopy(input: PdfRetainedDocument | Iterab
         }
         await store.set({ objectNumber: pageRef.objectNumber, generationNumber: 0, value: page });
       }
-      const sourceCatalog = await sourceValue(document.crossReference.rootRef), acro = sourceCatalog?.kind === "dict" ? await sourceValue(dictGet(sourceCatalog, "AcroForm")) : undefined;
+      const acro = sourceCatalog?.kind === "dict" ? await sourceValue(dictGet(sourceCatalog, "AcroForm")) : undefined;
       const fields = acro?.kind === "dict" ? await sourceValue(dictGet(acro, "Fields")) : undefined;
       async function hasCloned(node: PdfCosNode | undefined): Promise<boolean> {
         const seen = new PdfReferenceSet(storage, Infinity, signal); let failed = false;
@@ -408,6 +416,12 @@ export async function createRetainedPageCopy(input: PdfRetainedDocument | Iterab
       }
       const optional = sourceCatalog?.kind === "dict" ? dictGet(sourceCatalog, "OCProperties") : undefined;
       if (optional && !dictGet(catalog, "OCProperties")) dictSet(catalog, "OCProperties", await clone(optional));
+      if (options.preserveCatalog && sourceCatalog?.kind === "dict") {
+        for (const { key, value } of sourceCatalog.entries) {
+          if (["Type", "Catalog", "Pages", "AcroForm"].includes(key.decoded) || dictGet(catalog, key.decoded)) continue;
+          dictSet(catalog, key.decoded, await clone(value));
+        }
+      }
       for await (const selection of selections()) {
         const page = (await store.get(selection.objectNumber))!.value as PdfCosDict;
         if (!await targetDict(dictGet(page, "Resources")!)) dictSet(page, "Resources", cosDict({}));

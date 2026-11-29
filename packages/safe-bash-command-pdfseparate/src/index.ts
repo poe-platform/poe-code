@@ -75,7 +75,7 @@ function* runPdfseparateCliSteps(argv: readonly string[], files: Map<string, Uin
     for (let p = firstPage; p <= endPage; p++) {
         yield;
         const singleDoc = PdfDocument.create();
-        yield* singleDoc.copyPagesFromSteps(srcDoc, [p - 1], { preserveInfo: true });
+        yield* singleDoc.copyPagesFromSteps(srcDoc, [p - 1], { preserveInfo: true, preserveCatalog: true });
         const outPath = spec.format(p);
         const bytes = yield* singleDoc.saveSteps({ encrypt: srcDoc.cos.encryption ? { encryption: srcDoc.cos.encryption } : undefined });
     outputBytes += bytes.byteLength;

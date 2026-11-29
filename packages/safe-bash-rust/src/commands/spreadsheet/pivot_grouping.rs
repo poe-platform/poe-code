@@ -1,18 +1,19 @@
-//! Excel range/date groups. Calendar parts and numeric endpoint handling follow
-//! LibreOffice abf91474804c dputil.cxx (MPL-2.0, LICENSE.LibreOffice).
+//! Excel range/date and discrete groups. Calendar parts and numeric endpoint handling follow
+//! LibreOffice abf91474804c dputil.cxx; manual membership follows dpgroup.cxx
+//! and xepivot.cxx (MPL-2.0, LICENSE.LibreOffice).
 use super::{
     formulas,
     model::Value,
     number_format,
-    pivot::{Key, number_key, selected_key},
+    pivot::{Key, selected_key},
 };
 use std::collections::BTreeMap;
 
-/// A range group can replace its source field or add a derived cache field.
+/// A group can replace its source field or add a derived cache field.
 /// IDs 16384..32768 identify derived fields independently of worksheet columns;
 /// XLSX maps them to its cache indexes. Derived fields have a name.
 #[derive(Clone)]
-pub struct PivotRangeGroup {
+pub struct PivotFieldGroup {
     pub field: usize,
     pub base: usize,
     pub name: Option<String>,
@@ -26,11 +27,15 @@ pub struct PivotRangeGroup {
     /// Original Excel groupItems, including lower/upper out-of-range captions.
     /// Empty uses generated captions. Localized captions survive range refreshes.
     pub labels: Vec<String>,
+    /// Typed group values and their source members, in display order.
+    /// Only used when group_by is "discrete". Unlisted values remain ungrouped.
+    pub items: Vec<(Value<String>, Vec<Value<String>>)>,
 }
 
 pub(super) struct ResolvedGroup {
-    pub group: PivotRangeGroup,
-    pub labels: Vec<String>,
+    pub group: PivotFieldGroup,
+    pub items: Vec<Value<String>>,
+    members: BTreeMap<Key, usize>,
     keys: BTreeMap<Key, usize>,
     date1904: bool,
 }
@@ -49,7 +54,7 @@ fn quotient(value: f64) -> f64 {
     }
 }
 
-impl PivotRangeGroup {
+impl PivotFieldGroup {
     pub(super) fn eligible(&self, n: f64, date1904: bool) -> bool {
         n.is_finite()
             && (self.group_by == "range"
@@ -81,7 +86,42 @@ impl PivotRangeGroup {
         *work = work
             .checked_sub(256 + self.group_by.len())
             .ok_or("Pivot grouping exceeds limit")?;
-        let date = self.group_by != "range";
+        if self.group_by == "discrete" {
+            if self.name.is_none()
+                || self.items.is_empty()
+                || self.items.len() > 1_048_576
+                || !self.labels.is_empty()
+                || self.start != 0.
+                || self.end != 0.
+                || self.interval != 1.
+                || self.auto_start
+                || self.auto_end
+            {
+                return Err("Invalid discrete pivot grouping".into());
+            }
+            let mut labels = BTreeMap::new();
+            let mut members = BTreeMap::new();
+            for (index, (label, values)) in self.items.iter().enumerate() {
+                let key = selected_key(label, work)
+                    .ok_or("Invalid pivot group label or limit exceeded")?;
+                if labels.insert(key, index).is_some() {
+                    return Err("Duplicate pivot group label".into());
+                }
+                for value in values {
+                    let key = selected_key(value, work)
+                        .ok_or("Invalid pivot group member or limit exceeded")?;
+                    if members
+                        .insert(key, index)
+                        .is_some_and(|prior| prior != index)
+                    {
+                        return Err("Pivot item belongs to multiple groups".into());
+                    }
+                }
+            }
+        } else if !self.items.is_empty() {
+            return Err("Unexpected discrete pivot members".into());
+        }
+        let date = self.group_by != "range" && self.group_by != "discrete";
         let min = if date1904 { -1460. } else { 1. };
         let max = if date1904 { 2_957_004. } else { 2_958_466. };
         if !self.start.is_finite()
@@ -98,11 +138,23 @@ impl PivotRangeGroup {
         {
             return Err("Invalid pivot grouping interval".into());
         }
-        let count = self.count(date1904).ok_or("Pivot grouping exceeds limit")?;
+        let count = if self.group_by == "discrete" {
+            0
+        } else {
+            self.count(date1904).ok_or("Pivot grouping exceeds limit")?
+        };
         if !self.labels.is_empty() && self.labels.len() != count + 2 {
             return Err("Invalid pivot grouping labels".into());
         }
-        for label in self.labels.iter().chain(self.name.iter()) {
+        for label in self.labels.iter().chain(self.name.iter()).chain(
+            self.items
+                .iter()
+                .flat_map(|(label, members)| std::iter::once(label).chain(members))
+                .filter_map(|v| match v {
+                    Value::Text(s) | Value::Error(s) => Some(s),
+                    _ => None,
+                }),
+        ) {
             *work = work
                 .checked_sub(label.len().saturating_add(64))
                 .ok_or("Pivot grouping exceeds limit")?;
@@ -127,6 +179,27 @@ impl PivotRangeGroup {
         date1904: bool,
         work: &mut usize,
     ) -> Option<ResolvedGroup> {
+        if self.group_by == "discrete" {
+            let mut keys = BTreeMap::new();
+            let mut members = BTreeMap::new();
+            let mut items = Vec::new();
+            for (index, (label, values)) in self.items.iter().enumerate() {
+                keys.insert(selected_key(label, work)?, index);
+                items.push(label.clone());
+                for value in values {
+                    members.insert(selected_key(value, work)?, index);
+                }
+            }
+            let mut group = self.clone();
+            group.items.clear();
+            return Some(ResolvedGroup {
+                group,
+                items,
+                members,
+                keys,
+                date1904,
+            });
+        }
         *work = work.checked_sub(
             self.labels.iter().map(|s| s.len() + 32).sum::<usize>()
                 + self.name.as_ref().map_or(0, String::len)
@@ -190,7 +263,8 @@ impl PivotRangeGroup {
         }
         Some(ResolvedGroup {
             group,
-            labels,
+            items: labels.into_iter().map(Value::Text).collect(),
+            members: BTreeMap::new(),
             keys,
             date1904,
         })
@@ -272,7 +346,7 @@ impl ResolvedGroup {
         Some(
             self.keys
                 .get(&key)
-                .map_or(key.clone(), |&index| Key::Number(number_key(index as f64))),
+                .map_or(key.clone(), |&index| Key::Group(index)),
         )
     }
     pub(super) fn value(
@@ -280,10 +354,16 @@ impl ResolvedGroup {
         value: &Value<String>,
         work: &mut usize,
     ) -> Option<(Key, Value<String>)> {
+        if self.group.group_by == "discrete" {
+            if let Some(&index) = self.members.get(&selected_key(value, work)?) {
+                return Some((Key::Group(index), self.items.get(index)?.clone()));
+            }
+            return Some((self.selected_key(value, work)?, value.clone()));
+        }
         let Value::Number(n) = value else {
             return Some((self.selected_key(value, work)?, value.clone()));
         };
-        let count = self.labels.len() - 2;
+        let count = self.items.len() - 2;
         let group = &self.group;
         let index = if *n < group.start {
             0
@@ -325,12 +405,11 @@ impl ResolvedGroup {
                 _ => return None,
             }
         };
-        let label = self.labels.get(index)?;
+        let Value::Text(label) = self.items.get(index)? else {
+            return None;
+        };
         *work = work.checked_sub(64 + label.len())?;
-        Some((
-            Key::Number(number_key(index as f64)),
-            Value::Text(label.clone()),
-        ))
+        Some((Key::Group(index), Value::Text(label.clone())))
     }
 }
 

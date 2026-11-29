@@ -65,6 +65,31 @@ pub(super) fn write(
     let field_count=field_ids.len();
     let field_indexes:BTreeMap<_,_>=field_ids.iter().enumerate().map(|(index,&field)|(field,index)).collect();
     *work = work.checked_sub(field_count.checked_mul(512)?)?;
+    // Manual groups reference a shared-item index for every physical member.
+    // Include absent members so refreshing after a deletion does not erase a group.
+    let mut discrete_sources = BTreeMap::new();
+    for group in pivot.groupings.iter().filter(|g| g.group_by == "discrete") {
+        if discrete_sources.contains_key(&group.base) { continue; }
+        let mut values = BTreeMap::new();
+        for row in top + 1..=bottom {
+            let v = value(row, left + group.base);
+            values.insert(item(v, work)?, v.clone());
+        }
+        for g in pivot.groupings.iter().filter(|g| g.base == group.base && g.group_by == "discrete") {
+            for v in g.items.iter().flat_map(|(_, members)| members) {
+                values.insert(item(v, work)?, v.clone());
+            }
+        }
+        for v in pivot.filters.iter().filter(|f| f.field == group.base).flat_map(|f| f.selected.iter().flatten())
+            .chain(pivot.collapsed.iter().filter(|c| c.field == group.base).flat_map(|c| &c.items))
+            .chain(pivot.values.iter().filter_map(|v| {
+                let c=v.calculation.as_ref()?;
+                if c.base_field!=Some(group.base) {return None;}
+                if let Some(PivotItem::Value(v))=&c.base_item {Some(v)} else {None}
+            }))
+        { values.insert(item(v, work)?, v.clone()); }
+        discrete_sources.insert(group.base, values.into_values().collect::<Vec<_>>());
+    }
     let mut cache_fields = String::new();
     let mut pivot_fields = String::new();
     let mut pages = String::new();
@@ -80,6 +105,17 @@ pub(super) fn write(
         // Shared items are needed for filter selections, including selected
         // values absent from today's source data. Unfiltered caches need none.
         let mut shared = BTreeMap::<String, (usize, bool)>::new();
+        if let Some(values) = discrete_sources.get(&field) {
+            let selected = match filter.and_then(|f| f.selected.as_ref()) {
+                Some(values) => Some(values.iter().map(|v| super::super::pivot::selected_key(v, work)).collect::<Option<std::collections::BTreeSet<_>>>()?),
+                None => None,
+            };
+            for value in values {
+                let key=super::super::pivot::selected_key(value, work)?;
+                let index=shared.len();
+                shared.insert(item(value,work)?,(index,selected.as_ref().is_none_or(|s|s.contains(&key))));
+            }
+        }
         if let Some(selected) = filter.and_then(|f| f.selected.as_ref()).filter(|_|grouping.is_none()) {
             let mut selected_items = std::collections::BTreeSet::new();
             let mut selected_text = std::collections::BTreeSet::new();
@@ -198,17 +234,33 @@ pub(super) fn write(
                 if let Value::Number(n)=v {if group.eligible(*n,book.date1904) { bounds=Some(bounds.map_or((*n,*n,n.fract()==0.),|(min,max,integer)|(min.min(*n),max.max(*n),integer&&n.fract()==0.))); }}
                 if group.name.is_none() {raw.insert(item(v,work)?);}
             }
-            let resolved=group.resolve(bounds,book.date1904,work)?;
+            let mut resolved=group.resolve(bounds,book.date1904,work)?;
+            let mut group_indexes=BTreeMap::new();
+            for (index,value) in resolved.items.iter().enumerate() {
+                group_indexes.insert(super::super::pivot::selected_key(value,work)?,index);
+            }
+            if group.group_by=="discrete" {
+                let mut extra=Vec::new();
+                for v in discrete_sources.get(&group.base)? {extra.push(resolved.value(v,work)?.1);}
+                extra.extend(filter.into_iter().flat_map(|f|f.selected.iter().flatten()).cloned());
+                extra.extend(collapsed.into_iter().flat_map(|c|&c.items).cloned());
+                extra.extend(base_items.iter().map(|(_,v)|(*v).clone()));
+                for v in extra {
+                    let key=super::super::pivot::selected_key(&v,work)?;
+                    if let std::collections::btree_map::Entry::Vacant(entry)=group_indexes.entry(key) {
+                        entry.insert(resolved.items.len());resolved.items.push(v);
+                    }
+                }
+            }
             let selected=match filter.and_then(|f|f.selected.as_ref()) {Some(values)=>Some(values.iter().map(|v|super::super::pivot::selected_key(v,work)).collect::<Option<std::collections::BTreeSet<_>>>()?),None=>None};
             ordered.clear();collapsed_indexes.clear();
-            for (index,label) in resolved.labels.iter().enumerate() {
-                let value=Value::Text(label.clone());
-                let key=super::super::pivot::selected_key(&value,work)?;
+            for (index,value) in resolved.items.iter().enumerate() {
+                let key=super::super::pivot::selected_key(value,work)?;
                 if collapsed_keys.contains(&key) {collapsed_indexes.insert(index);}
                 for &(measure,base) in &base_items {
                     if super::super::pivot::selected_key(base,work)?==key {base_indexes.insert(measure,index);}
                 }
-                ordered.push((index,item(&value,work)?,selected.as_ref().is_none_or(|s|s.contains(&key))));
+                ordered.push((index,item(value,work)?,selected.as_ref().is_none_or(|s|s.contains(&key))));
             }
             let group=&resolved.group;
             if group.name.is_none() {
@@ -216,6 +268,16 @@ pub(super) fn write(
             }
             write!(grouping_xml,r#"<fieldGroup base="{}""#,field_indexes.get(&group.base)?).ok()?;
             if let Some(parent)=group.parent {write!(grouping_xml,r#" par="{}""#,field_indexes.get(&parent)?).ok()?;}
+            if group.group_by=="discrete" {
+                let values=discrete_sources.get(&group.base)?;
+                write!(grouping_xml,r#"><discretePr count="{}">"#,values.len()).ok()?;
+                for value in values {
+                    let value=resolved.value(value,work)?.1;
+                    let key=super::super::pivot::selected_key(&value,work)?;
+                    write!(grouping_xml,r#"<x v="{}"/>"#,group_indexes.get(&key)?).ok()?;
+                }
+                grouping_xml.push_str("</discretePr>");
+            } else {
             write!(grouping_xml,r#"><rangePr groupBy="{}" autoStart="{}" autoEnd="{}" groupInterval="{}""#,group.group_by,u8::from(group.auto_start),u8::from(group.auto_end),super::attribute_number(group.interval)).ok()?;
             for (name,n) in [("start",group.start),("end",group.end)] {
                 if group.group_by=="range" {write!(grouping_xml,r#" {name}Num="{}""#,super::attribute_number(n)).ok()?;}
@@ -224,7 +286,9 @@ pub(super) fn write(
                     write!(grouping_xml,r#" {name}Date="{date}""#).ok()?;
                 }
             }
-            write!(grouping_xml,r#"/><groupItems count="{}">"#,ordered.len()).ok()?;
+            grouping_xml.push_str("/>");
+            }
+            write!(grouping_xml,r#"<groupItems count="{}">"#,ordered.len()).ok()?;
             for (_,xml,_) in &ordered {grouping_xml.push_str(xml);}
             grouping_xml.push_str("</groupItems></fieldGroup>");
         }
@@ -248,7 +312,11 @@ pub(super) fn write(
         if grouping.is_some() {
             write!(cache_fields,r#"<cacheField name="{}" numFmtId="0" databaseField="{}">{grouping_xml}</cacheField>"#,escaped(name),u8::from(grouping.is_none_or(|g|g.name.is_none()))).ok()?;
         } else {
-        write!(cache_fields, r#"<cacheField name="{}" numFmtId="0"><sharedItems count="{}" containsMixedTypes="1" containsNonDate="1" containsString="1" containsBlank="1" containsNumber="1">{shared_xml}</sharedItems></cacheField>"#, escaped(name), ordered.len()).ok()?;
+        write!(cache_fields, r#"<cacheField name="{}" numFmtId="0"><sharedItems count="{}" containsMixedTypes="1" containsNonDate="1" containsString="1" containsBlank="1" containsNumber="1">{shared_xml}</sharedItems>"#, escaped(name), ordered.len()).ok()?;
+        if let Some(child)=pivot.groupings.iter().find(|g| g.base==field && g.group_by=="discrete" && !pivot.groupings.iter().any(|other|other.parent==Some(g.field))) {
+            write!(cache_fields,r#"<fieldGroup par="{}"/>"#,field_indexes.get(&child.field)?).ok()?;
+        }
+        cache_fields.push_str("</cacheField>");
         }
         let axis = if pivot.rows.contains(&field) {
             "axisRow"

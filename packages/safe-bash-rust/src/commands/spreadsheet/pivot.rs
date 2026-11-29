@@ -6,6 +6,7 @@ use std::collections::{BTreeMap, BTreeSet};
 
 #[derive(Clone, PartialEq, Eq, PartialOrd, Ord)]
 pub(super) enum Key {
+    Group(usize),
     Number(u64),
     Text((Vec<u8>, Vec<u8>, Vec<u8>)),
     Bool(bool),
@@ -388,7 +389,7 @@ pub struct PivotCollapsed {
 
 #[derive(Clone)]
 pub struct PivotTable {
-    pub groupings: Vec<super::PivotRangeGroup>,
+    pub groupings: Vec<super::PivotFieldGroup>,
     pub captions: PivotCaptions,
     pub name: String,
     pub sheet: usize,
@@ -1085,7 +1086,7 @@ impl Spreadsheet {
         sheet: usize,
         source: [usize; 4],
         filter: &PivotFilter,
-        grouping: Option<&super::PivotRangeGroup>,
+        grouping: Option<&super::PivotFieldGroup>,
         limit: usize,
     ) -> Result<Vec<(Value<String>, String, usize, bool)>, String> {
         filter_source(self, sheet, source, grouping.map_or(filter.field,|g|g.base))?;
@@ -1138,7 +1139,11 @@ impl Spreadsheet {
             } else {
                 let label = if matches!(value, Value::Empty) {
                     "(blank)".into()
-                } else if grouping.is_some() && let Value::Text(s)=value {s.clone()}
+                } else if grouping.is_some() && let Value::Text(s) | Value::Error(s)=value {s.clone()}
+                else if grouping.is_some() && let Value::Bool(b)=value { if *b { "TRUE" } else { "FALSE" }.into() }
+                else if grouping.is_some() && let Value::Number(n)=value
+                    && !matches!(cell.as_ref().and_then(|c| c.value.as_ref()),Some(Value::Number(raw)) if raw==n)
+                { super::number_format::number(*n,false) }
                 else {
                     super::csv::cell_text(
                         cell.as_deref().ok_or("Missing pivot value")?,
@@ -1183,7 +1188,7 @@ impl Spreadsheet {
         source: [usize; 4],
         filter: &PivotFilter,
         changes: &[(Value<String>, bool)],
-        grouping: Option<&super::PivotRangeGroup>,
+        grouping: Option<&super::PivotFieldGroup>,
         limit: usize,
     ) -> Result<PivotFilter, String> {
         filter_source(self, sheet, source, grouping.map_or(filter.field,|g|g.base))?;

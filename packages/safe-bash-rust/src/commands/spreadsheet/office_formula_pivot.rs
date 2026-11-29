@@ -380,7 +380,14 @@ impl Calculation<'_> {
             self.charge_value(&value)?;
             let typed=super::spill::cell_value(value.clone())?;
             let (key,label)=group.value(&typed,&mut self.work)?;
-            return Some((key,if let super::super::model::Value::Text(text)=label {Value::Text(text)}else{value}));
+            return Some((key,match label {
+                super::super::model::Value::Text(s) => Value::Text(s),
+                super::super::model::Value::Number(n) => Value::Number(n),
+                super::super::model::Value::Bool(b) => Value::Bool(b),
+                super::super::model::Value::Empty => Value::Empty,
+                super::super::model::Value::Error(s) => Value::Error(super::LITERAL_ERRORS.into_iter()
+                    .find(|e| s.eq_ignore_ascii_case(e)).unwrap_or("#VALUE!")),
+            }));
         }
         Some((key(&value,&mut self.work)?,value))
     }

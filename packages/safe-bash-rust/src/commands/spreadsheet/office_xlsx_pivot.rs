@@ -4,7 +4,7 @@
 use super::super::{
     PivotCalculation, PivotCaptions, PivotCollapsed, PivotDataAxis, PivotDateFilter,
     PivotFieldLayout, PivotFilter, PivotItem, PivotLabelFilter, PivotLayout, PivotSource,
-    PivotRangeGroup, PivotSubtotal, PivotTable, PivotValue, PivotValueFilter, model::Value,
+    PivotFieldGroup, PivotSubtotal, PivotTable, PivotValue, PivotValueFilter, model::Value,
 };
 use super::{Imported, attr, elements, xml};
 use std::collections::{BTreeMap, BTreeSet};
@@ -284,6 +284,60 @@ fn shared_value(node: &xml::Element, date1904: bool) -> Result<Value<String>, St
     })
 }
 
+// discretePr indexes the base field's cache items, not worksheet rows.
+// Flatten nested manual groups to physical source members so column identities
+// and source edits remain independent of cache ordering.
+fn discrete_members(
+    fields: &[&xml::Element], field: usize, date1904: bool,
+    seen: &mut BTreeSet<usize>, work: &mut usize,
+) -> Result<(usize, Vec<(Value<String>, Vec<Value<String>>)>), String> {
+    *work = work.checked_sub(256).ok_or("Pivot grouping exceeds limit")?;
+    if seen.len() >= 128 || !seen.insert(field) { return Err("Cyclic or excessive pivot grouping".into()); }
+    let cache = fields.get(field).ok_or("Invalid pivot grouping base")?;
+    let group = elements(&cache.children, "fieldGroup");
+    let [group] = group.as_slice() else { return Err("Missing pivot grouping definition".into()); };
+    let mapping = elements(&group.children, "discretePr");
+    let [mapping] = mapping.as_slice() else { return Err("Invalid discrete pivot grouping".into()); };
+    let base = index(group, "base")?;
+    let base_field = fields.get(base).ok_or("Invalid pivot grouping base")?;
+    let (physical, base_items) = if flag(base_field, "databaseField", true)? {
+        let lists = elements(&base_field.children, "sharedItems");
+        let [items] = lists.as_slice() else { return Err("Missing pivot group base items".into()); };
+        let mut values = Vec::new();
+        for item in &items.children {
+            if let xml::Node::Element(item) = item {
+                *work = work.checked_sub(128).ok_or("Pivot grouping exceeds limit")?;
+                let value = shared_value(item, date1904)?;
+                values.push((value.clone(), vec![value]));
+            }
+        }
+        (base, values)
+    } else { discrete_members(fields, base, date1904, seen, work)? };
+    let lists = elements(&group.children, "groupItems");
+    let [items] = lists.as_slice() else { return Err("Missing pivot grouping items".into()); };
+    let mut values = Vec::new();
+    for item in &items.children {
+        if let xml::Node::Element(item) = item {
+            *work = work.checked_sub(128).ok_or("Pivot grouping exceeds limit")?;
+            values.push((shared_value(item, date1904)?, Vec::new()));
+        }
+    }
+    if attr(items,"count").is_some() && index(items,"count")? != values.len() {
+        return Err("Invalid pivot grouping item count".into());
+    }
+    let indexes = elements(&mapping.children, "x");
+    if indexes.len() != base_items.len() || attr(mapping,"count").is_some() && index(mapping,"count")? != indexes.len() {
+        return Err("Invalid discrete pivot mapping length".into());
+    }
+    for (entry, (_, members)) in indexes.iter().zip(base_items) {
+        let target = values.get_mut(index(entry, "v")?).ok_or("Invalid discrete pivot item index")?;
+        *work = work.checked_sub(members.len().checked_mul(128).ok_or("Pivot grouping exceeds limit")?).ok_or("Pivot grouping exceeds limit")?;
+        target.1.extend(members);
+    }
+    seen.remove(&field);
+    Ok((physical, values))
+}
+
 pub(super) fn retain(
     imported: &mut Imported,
     entries: &BTreeMap<String, Vec<u8>>,
@@ -407,10 +461,44 @@ pub(super) fn retain(
                     if field_map[field]>=16_384 {return Err("Missing derived pivot field definition".into());}
                     continue;
                 };
-                if groups.len()!=1 || !elements(&group.children,"discretePr").is_empty() {
-                    return Err("Discrete pivot grouping is not supported yet".into());
-                }
+                if groups.len()!=1 { return Err("Duplicate pivot grouping definition".into()); }
                 let ranges=elements(&group.children,"rangePr");
+                let discrete=elements(&group.children,"discretePr");
+                if ranges.is_empty() && discrete.is_empty() && field_map[field]<16_384
+                    && attr(group,"par").is_some() && index(group,"par")?<cache_fields.len()
+                { continue; }
+                if !discrete.is_empty() {
+                    if !ranges.is_empty() || discrete.len()!=1 || field_map[field]<16_384 {
+                        return Err("Invalid discrete pivot grouping".into());
+                    }
+                    let (base, mut items)=discrete_members(&cache_fields,field,imported.book.date1904,&mut BTreeSet::new(),&mut imported.remaining)?;
+                    // Pivot item order may differ from the shared cache's order.
+                    let pivot_fields=elements(&root.children,"pivotFields");
+                    if let Some(fields)=pivot_fields.first() {
+                        let fields=elements(&fields.children,"pivotField");
+                        if let Some(field)=fields.get(field) {
+                            if let Some(order)=elements(&field.children,"items").first() {
+                                let mut ranks=BTreeMap::new();
+                                for item in elements(&order.children,"item") {
+                                    if attr(item,"t").unwrap_or("data")=="data" {
+                                        let item=index(item,"x")?;
+                                        if item>=items.len() || ranks.insert(item,ranks.len()).is_some() {return Err("Invalid discrete pivot item order".into());}
+                                    }
+                                }
+                                let mut ordered:Vec<_>=items.into_iter().enumerate().collect();
+                                ordered.sort_by_key(|(index,_)|(ranks.get(index).copied().unwrap_or(usize::MAX),*index));
+                                items=ordered.into_iter().map(|(_,v)|v).collect();
+                            }
+                        }
+                    }
+                    groupings.push(PivotFieldGroup {
+                        field,base,name:Some(super::super::xlsx_string::decode(attr(cache_field,"name").ok_or("Missing pivot group name")?)),
+                        parent:attr(group,"par").map(|_|index(group,"par")).transpose()?,
+                        group_by:"discrete".into(),start:0.,end:0.,interval:1.,auto_start:false,auto_end:false,labels:Vec::new(),items,
+                    });
+                    continue;
+                }
+
                 let [range]=ranges.as_slice() else {return Err("Invalid pivot range grouping".into());};
                 let group_by=attr(range,"groupBy").unwrap_or("range");
                 let number=|name:&str,default:Option<f64>| -> Result<f64,String> {
@@ -434,7 +522,8 @@ pub(super) fn retain(
                         labels.push(label);
                     }
                 }
-                groupings.push(PivotRangeGroup {
+                groupings.push(PivotFieldGroup {
+                    items:Vec::new(),
                     field,base:index(group,"base")?,
                     parent:attr(group,"par").map(|_|index(group,"par")).transpose()?,
                     name:if field_map[field]>=16_384 {Some(super::super::xlsx_string::decode(attr(cache_field,"name").ok_or("Missing pivot group name")?))} else {None},

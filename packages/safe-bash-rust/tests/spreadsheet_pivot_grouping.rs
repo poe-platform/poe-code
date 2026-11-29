@@ -76,7 +76,7 @@ fn closedxml_original_nested_date_groups_keep_localized_labels_and_calendar_orde
 }
 
 use safe_bash_rust::commands::spreadsheet::{
-    PivotDateFilter, PivotRangeGroup, PivotTable, PivotValue,
+    PivotDateFilter, PivotFieldGroup, PivotTable, PivotValue,
 };
 fn setup(values: &[&str], group_by: &str, start: f64, end: f64, interval: f64) -> Spreadsheet {
     let mut book = Spreadsheet::new();
@@ -90,7 +90,8 @@ fn setup(values: &[&str], group_by: &str, start: f64, end: f64, interval: f64) -
     book.set_pivot(
         "groups",
         Some(PivotTable {
-            groupings: vec![PivotRangeGroup {
+            groupings: vec![PivotFieldGroup {
+                items: vec![],
                 field: 0,
                 base: 0,
                 name: None,

@@ -33,6 +33,7 @@ import { sortPixelSteps } from "./sort-pixels.js";
 import { virtualPixelIndex } from "./virtual-pixel.js";
 import { morphologyWorkingPixelSteps } from "./morphology-working.js";
 import { builtinPattern } from "./builtin-patterns.js";
+import { builtinImages } from "./builtin-images.js";
 import { gradientRadii } from "./gradient-radii.js";
 import { gradientVector } from "./gradient-vector.js";
 import { gradientCenter, gradientProjection, gradientRadialProjection, validateGradientBoundingBox } from "./gradient.js";
@@ -1160,40 +1161,6 @@ function* applyMagickMorphology4ChSteps(img: RgbaImage, plan: ReturnType<typeof 
         }
     }
     return images.at(-1)!;
-}
-
-function* createRoseImageSteps(): Generator<void, RgbaImage, void> {
-    let work = 0;
-    const w = 70;
-    const h = 46;
-    const data = new Uint8Array(new ArrayBuffer(w * h * 4 + h), 0, w * h * 4);
-    for (let y = 0; y < h; y++) {
-        if (++work % 16384 === 0)
-            yield;
-        for (let x = 0; x < w; x++) {
-            if (++work % 16384 === 0)
-                yield;
-            const idx = (y * w + x) * 4;
-            const dx = (x - 35) / 35;
-            const dy = (y - 23) / 23;
-            const rDist = Math.hypot(dx, dy);
-            data[idx] = clampByteVal(rDist < 0.65 ? 220 - rDist * 80 : 40 + x * 1.5);
-            data[idx + 1] = clampByteVal(rDist < 0.65 ? 30 + rDist * 60 : 120 + y * 2);
-            data[idx + 2] = clampByteVal(rDist < 0.65 ? 50 + rDist * 40 : 45);
-            data[idx + 3] = 255;
-        }
-    }
-    return {
-        width: w,
-        height: h,
-        format: "png",
-        channels: 4,
-        depth: "uchar",
-        density: 72,
-        space: "srgb",
-        hasAlpha: true,
-        data
-    };
 }
 
 function* applyMagickFloodfillSteps(
@@ -9184,8 +9151,9 @@ function* parseInputOperandsSteps(token: string, files: Map<string, Uint8Array>,
         const pattern = builtinPattern(baseToken.slice(8));
         return yield* applyMod([Object.assign(yield* createPatternImageSteps(state.hasSize ? state.sizeWidth : pattern.width, state.hasSize ? state.sizeHeight : pattern.height, pattern, state.hasSize ? "srgb" : pattern.space, state.tileOffset), { bitsPerSample: state.hasSize ? state.inputDepth ?? 16 : pattern.bitsPerSample, [magickInput]: { filePath: baseToken.slice(8), inputFormat: state.hasSize ? "PATTERN" : pattern.format.toUpperCase() } })]);
     }
-    if (lower === "rose:" || lower === "logo:" || lower === "wizard:" || lower === "granite:") {
-        return yield* applyMod([(yield* createRoseImageSteps())]);
+    const builtin = builtinImages.get(lower);
+    if (builtin) {
+        return yield* applyMod([decodeImage(Uint8Array.from(atob(builtin), char => char.charCodeAt(0)))]);
     }
     if (lower.startsWith("label:") || lower.startsWith("caption:")) {
         const text = baseToken.slice(baseToken.indexOf(":") + 1);

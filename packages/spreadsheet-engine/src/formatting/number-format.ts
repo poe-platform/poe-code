@@ -121,9 +121,10 @@ function fractionFormat(value: number, pattern: string, host: FormatHost): CellV
   if (adjusted - absolute >= 1 / denominator) unsupported("TEXT fraction epsilon boundary");
   if (mixed && numerator === denominator) { whole++; numerator = 0; }
   if (!mixed) numerator += denominator * whole;
-  if (![whole, numerator, denominator].every(Number.isSafeInteger) || !denominator) unsupported("TEXT fraction binary64 boundary");
+  // The mixed whole part is only printed; it need not support safe-integer arithmetic.
+  if (!Number.isInteger(whole) || ![numerator, denominator].every(Number.isSafeInteger) || !denominator) unsupported("TEXT fraction binary64 boundary");
   const digits = (number: number, template: string, denominator = false): string => {
-    let source = number.toString(), result = "";
+    let source = fixedNumber(number, 0, false), result = "";
     for (let index = template.length - 1; index >= 0; index--) {
       host.tick(); const c = template[index]!;
       if (source) { result = source.at(-1) + result; source = source.slice(0, -1); }

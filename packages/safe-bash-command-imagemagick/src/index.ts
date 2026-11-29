@@ -13638,9 +13638,9 @@ async function prepareStoredMagickOutput(image: StoredRgbaImage, format: ImageFo
         const size = image.storedData16 ? 2 : 1, start = image.storedData16?.position ?? image.position;
         const length = image.width * image.height * 4;
         let gray = true;
-        for (let offset = 0; offset < length && gray; offset += 16384) {
+        for (let offset = 0; offset < length && gray; offset += 8192) {
             await yieldTurn(signal);
-            const bytes = await backend.storage.read(start + offset * size, Math.min(16384, length - offset) * size);
+            const bytes = await backend.storage.read(start + offset * size, Math.min(8192, length - offset) * size);
             const samples = size === 2 ? new Uint16Array(bytes.buffer, bytes.byteOffset, bytes.byteLength / 2) : bytes;
             for (let i = 0; i < samples.length; i += 4) {
                 if (samples[i] !== samples[i + 1] || samples[i] !== samples[i + 2]) { gray = false; break; }

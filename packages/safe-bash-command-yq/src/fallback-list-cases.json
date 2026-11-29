@@ -1,0 +1,1236 @@
+[
+  {
+    "input": "a: &v false\nb: *v\n",
+    "args": [
+      "-ojson",
+      "-I0",
+      "(.b, false) // error(\"rhs\")"
+    ],
+    "exitCode": 1,
+    "stdout": "",
+    "stderr": "Error: rhs\n"
+  },
+  {
+    "input": "a: &v null\nb: *v\n",
+    "args": [
+      "-ojson",
+      "-I0",
+      "(.b, false) // error(\"rhs\")"
+    ],
+    "exitCode": 1,
+    "stdout": "",
+    "stderr": "Error: rhs\n"
+  },
+  {
+    "input": "null\n",
+    "args": [
+      "-ojson",
+      "-I0",
+      "(true, false) // \"fallback\""
+    ],
+    "exitCode": 0,
+    "stdout": "true\n\"fallback\"\n",
+    "stderr": ""
+  },
+  {
+    "input": "null\n",
+    "args": [
+      "-ojson",
+      "-I0",
+      "(true, false) // error(\"rhs\")"
+    ],
+    "exitCode": 1,
+    "stdout": "",
+    "stderr": "Error: rhs\n"
+  },
+  {
+    "input": "null\n",
+    "args": [
+      "-ojson",
+      "-I0",
+      "(false, true) // \"fallback\""
+    ],
+    "exitCode": 0,
+    "stdout": "\"fallback\"\ntrue\n",
+    "stderr": ""
+  },
+  {
+    "input": "null\n",
+    "args": [
+      "-ojson",
+      "-I0",
+      "(false, false) // \"fallback\""
+    ],
+    "exitCode": 0,
+    "stdout": "\"fallback\"\n\"fallback\"\n",
+    "stderr": ""
+  },
+  {
+    "input": "null\n",
+    "args": [
+      "-ojson",
+      "-I0",
+      "true // \"fallback\""
+    ],
+    "exitCode": 0,
+    "stdout": "true\n",
+    "stderr": ""
+  },
+  {
+    "input": "null\n",
+    "args": [
+      "-ojson",
+      "-I0",
+      "true // (1, 2)"
+    ],
+    "exitCode": 0,
+    "stdout": "true\n",
+    "stderr": ""
+  },
+  {
+    "input": "null\n",
+    "args": [
+      "-ojson",
+      "-I0",
+      "true // (false, null)"
+    ],
+    "exitCode": 0,
+    "stdout": "true\n",
+    "stderr": ""
+  },
+  {
+    "input": "null\n",
+    "args": [
+      "-ojson",
+      "-I0",
+      "true // select(false)"
+    ],
+    "exitCode": 0,
+    "stdout": "true\n",
+    "stderr": ""
+  },
+  {
+    "input": "null\n",
+    "args": [
+      "-ojson",
+      "-I0",
+      "true // error(\"rhs\")"
+    ],
+    "exitCode": 0,
+    "stdout": "true\n",
+    "stderr": ""
+  },
+  {
+    "input": "null\n",
+    "args": [
+      "-ojson",
+      "-I0",
+      "true // (1, error(\"rhs\"))"
+    ],
+    "exitCode": 0,
+    "stdout": "true\n",
+    "stderr": ""
+  },
+  {
+    "input": "null\n",
+    "args": [
+      "-ojson",
+      "-I0",
+      "false // \"fallback\""
+    ],
+    "exitCode": 0,
+    "stdout": "\"fallback\"\n",
+    "stderr": ""
+  },
+  {
+    "input": "null\n",
+    "args": [
+      "-ojson",
+      "-I0",
+      "false // (1, 2)"
+    ],
+    "exitCode": 0,
+    "stdout": "1\n2\n",
+    "stderr": ""
+  },
+  {
+    "input": "null\n",
+    "args": [
+      "-ojson",
+      "-I0",
+      "false // (false, null)"
+    ],
+    "exitCode": 0,
+    "stdout": "false\nnull\n",
+    "stderr": ""
+  },
+  {
+    "input": "null\n",
+    "args": [
+      "-ojson",
+      "-I0",
+      "false // select(false)"
+    ],
+    "exitCode": 0,
+    "stdout": "false\n",
+    "stderr": ""
+  },
+  {
+    "input": "null\n",
+    "args": [
+      "-ojson",
+      "-I0",
+      "false // error(\"rhs\")"
+    ],
+    "exitCode": 1,
+    "stdout": "",
+    "stderr": "Error: rhs\n"
+  },
+  {
+    "input": "null\n",
+    "args": [
+      "-ojson",
+      "-I0",
+      "false // (1, error(\"rhs\"))"
+    ],
+    "exitCode": 1,
+    "stdout": "",
+    "stderr": "Error: rhs\n"
+  },
+  {
+    "input": "null\n",
+    "args": [
+      "-ojson",
+      "-I0",
+      "null // \"fallback\""
+    ],
+    "exitCode": 0,
+    "stdout": "\"fallback\"\n",
+    "stderr": ""
+  },
+  {
+    "input": "null\n",
+    "args": [
+      "-ojson",
+      "-I0",
+      "null // (1, 2)"
+    ],
+    "exitCode": 0,
+    "stdout": "1\n2\n",
+    "stderr": ""
+  },
+  {
+    "input": "null\n",
+    "args": [
+      "-ojson",
+      "-I0",
+      "null // (false, null)"
+    ],
+    "exitCode": 0,
+    "stdout": "false\nnull\n",
+    "stderr": ""
+  },
+  {
+    "input": "null\n",
+    "args": [
+      "-ojson",
+      "-I0",
+      "null // select(false)"
+    ],
+    "exitCode": 0,
+    "stdout": "null\n",
+    "stderr": ""
+  },
+  {
+    "input": "null\n",
+    "args": [
+      "-ojson",
+      "-I0",
+      "null // error(\"rhs\")"
+    ],
+    "exitCode": 1,
+    "stdout": "",
+    "stderr": "Error: rhs\n"
+  },
+  {
+    "input": "null\n",
+    "args": [
+      "-ojson",
+      "-I0",
+      "null // (1, error(\"rhs\"))"
+    ],
+    "exitCode": 1,
+    "stdout": "",
+    "stderr": "Error: rhs\n"
+  },
+  {
+    "input": "null\n",
+    "args": [
+      "-ojson",
+      "-I0",
+      "(true, false) // (1, 2)"
+    ],
+    "exitCode": 0,
+    "stdout": "true\n1\n2\n",
+    "stderr": ""
+  },
+  {
+    "input": "null\n",
+    "args": [
+      "-ojson",
+      "-I0",
+      "(true, false) // (false, null)"
+    ],
+    "exitCode": 0,
+    "stdout": "true\nfalse\nnull\n",
+    "stderr": ""
+  },
+  {
+    "input": "null\n",
+    "args": [
+      "-ojson",
+      "-I0",
+      "(true, false) // select(false)"
+    ],
+    "exitCode": 0,
+    "stdout": "true\nfalse\n",
+    "stderr": ""
+  },
+  {
+    "input": "null\n",
+    "args": [
+      "-ojson",
+      "-I0",
+      "(true, false) // (1, error(\"rhs\"))"
+    ],
+    "exitCode": 1,
+    "stdout": "",
+    "stderr": "Error: rhs\n"
+  },
+  {
+    "input": "null\n",
+    "args": [
+      "-ojson",
+      "-I0",
+      "(false, true) // (1, 2)"
+    ],
+    "exitCode": 0,
+    "stdout": "1\n2\ntrue\n",
+    "stderr": ""
+  },
+  {
+    "input": "null\n",
+    "args": [
+      "-ojson",
+      "-I0",
+      "(false, true) // (false, null)"
+    ],
+    "exitCode": 0,
+    "stdout": "false\nnull\ntrue\n",
+    "stderr": ""
+  },
+  {
+    "input": "null\n",
+    "args": [
+      "-ojson",
+      "-I0",
+      "(false, true) // select(false)"
+    ],
+    "exitCode": 0,
+    "stdout": "false\ntrue\n",
+    "stderr": ""
+  },
+  {
+    "input": "null\n",
+    "args": [
+      "-ojson",
+      "-I0",
+      "(false, true) // error(\"rhs\")"
+    ],
+    "exitCode": 1,
+    "stdout": "",
+    "stderr": "Error: rhs\n"
+  },
+  {
+    "input": "null\n",
+    "args": [
+      "-ojson",
+      "-I0",
+      "(false, true) // (1, error(\"rhs\"))"
+    ],
+    "exitCode": 1,
+    "stdout": "",
+    "stderr": "Error: rhs\n"
+  },
+  {
+    "input": "null\n",
+    "args": [
+      "-ojson",
+      "-I0",
+      "(false, false) // (1, 2)"
+    ],
+    "exitCode": 0,
+    "stdout": "1\n2\n1\n2\n",
+    "stderr": ""
+  },
+  {
+    "input": "null\n",
+    "args": [
+      "-ojson",
+      "-I0",
+      "(false, false) // (false, null)"
+    ],
+    "exitCode": 0,
+    "stdout": "false\nnull\nfalse\nnull\n",
+    "stderr": ""
+  },
+  {
+    "input": "null\n",
+    "args": [
+      "-ojson",
+      "-I0",
+      "(false, false) // select(false)"
+    ],
+    "exitCode": 0,
+    "stdout": "false\nfalse\n",
+    "stderr": ""
+  },
+  {
+    "input": "null\n",
+    "args": [
+      "-ojson",
+      "-I0",
+      "(false, false) // error(\"rhs\")"
+    ],
+    "exitCode": 1,
+    "stdout": "",
+    "stderr": "Error: rhs\n"
+  },
+  {
+    "input": "null\n",
+    "args": [
+      "-ojson",
+      "-I0",
+      "(false, false) // (1, error(\"rhs\"))"
+    ],
+    "exitCode": 1,
+    "stdout": "",
+    "stderr": "Error: rhs\n"
+  },
+  {
+    "input": "null\n",
+    "args": [
+      "-ojson",
+      "-I0",
+      "(null, false, 0, \"\") // \"fallback\""
+    ],
+    "exitCode": 0,
+    "stdout": "\"fallback\"\n\"fallback\"\n0\n\"\"\n",
+    "stderr": ""
+  },
+  {
+    "input": "null\n",
+    "args": [
+      "-ojson",
+      "-I0",
+      "(null, false, 0, \"\") // (1, 2)"
+    ],
+    "exitCode": 0,
+    "stdout": "1\n2\n1\n2\n0\n\"\"\n",
+    "stderr": ""
+  },
+  {
+    "input": "null\n",
+    "args": [
+      "-ojson",
+      "-I0",
+      "(null, false, 0, \"\") // (false, null)"
+    ],
+    "exitCode": 0,
+    "stdout": "false\nnull\nfalse\nnull\n0\n\"\"\n",
+    "stderr": ""
+  },
+  {
+    "input": "null\n",
+    "args": [
+      "-ojson",
+      "-I0",
+      "(null, false, 0, \"\") // select(false)"
+    ],
+    "exitCode": 0,
+    "stdout": "null\nfalse\n0\n\"\"\n",
+    "stderr": ""
+  },
+  {
+    "input": "null\n",
+    "args": [
+      "-ojson",
+      "-I0",
+      "(null, false, 0, \"\") // error(\"rhs\")"
+    ],
+    "exitCode": 1,
+    "stdout": "",
+    "stderr": "Error: rhs\n"
+  },
+  {
+    "input": "null\n",
+    "args": [
+      "-ojson",
+      "-I0",
+      "(null, false, 0, \"\") // (1, error(\"rhs\"))"
+    ],
+    "exitCode": 1,
+    "stdout": "",
+    "stderr": "Error: rhs\n"
+  },
+  {
+    "input": "null\n",
+    "args": [
+      "-ojson",
+      "-I0",
+      "select(false) // \"fallback\""
+    ],
+    "exitCode": 0,
+    "stdout": "\"fallback\"\n",
+    "stderr": ""
+  },
+  {
+    "input": "null\n",
+    "args": [
+      "-ojson",
+      "-I0",
+      "select(false) // (1, 2)"
+    ],
+    "exitCode": 0,
+    "stdout": "1\n2\n",
+    "stderr": ""
+  },
+  {
+    "input": "null\n",
+    "args": [
+      "-ojson",
+      "-I0",
+      "select(false) // (false, null)"
+    ],
+    "exitCode": 0,
+    "stdout": "false\nnull\n",
+    "stderr": ""
+  },
+  {
+    "input": "null\n",
+    "args": [
+      "-ojson",
+      "-I0",
+      "select(false) // select(false)"
+    ],
+    "exitCode": 0,
+    "stdout": "",
+    "stderr": ""
+  },
+  {
+    "input": "null\n",
+    "args": [
+      "-ojson",
+      "-I0",
+      "select(false) // error(\"rhs\")"
+    ],
+    "exitCode": 1,
+    "stdout": "",
+    "stderr": "Error: rhs\n"
+  },
+  {
+    "input": "null\n",
+    "args": [
+      "-ojson",
+      "-I0",
+      "select(false) // (1, error(\"rhs\"))"
+    ],
+    "exitCode": 1,
+    "stdout": "",
+    "stderr": "Error: rhs\n"
+  },
+  {
+    "input": "a: [false, true, null]\nb: 7\n",
+    "args": [
+      "-ojson",
+      "-I0",
+      ".a[] // .b"
+    ],
+    "exitCode": 0,
+    "stdout": "7\ntrue\n7\n",
+    "stderr": ""
+  },
+  {
+    "input": "a: [false, true, null]\nb: 7\n",
+    "args": [
+      "-ojson",
+      "-I0",
+      ".a[] // ."
+    ],
+    "exitCode": 0,
+    "stdout": "{\"a\":[false,true,null],\"b\":7}\ntrue\n{\"a\":[false,true,null],\"b\":7}\n",
+    "stderr": ""
+  },
+  {
+    "input": "a: [false, true, null]\nb: 7\n",
+    "args": [
+      "-ojson",
+      "-I0",
+      ".a[] // (.b, .b)"
+    ],
+    "exitCode": 0,
+    "stdout": "7\n7\ntrue\n7\n7\n",
+    "stderr": ""
+  },
+  {
+    "input": "a: [false, true, null]\nb: 7\n",
+    "args": [
+      "-ojson",
+      "-I0",
+      ".a[] // select(false)"
+    ],
+    "exitCode": 0,
+    "stdout": "false\ntrue\nnull\n",
+    "stderr": ""
+  },
+  {
+    "input": "a: [false, true, null]\nb: 7\n",
+    "args": [
+      "-ojson",
+      "-I0",
+      ".a[] // error(\"rhs\")"
+    ],
+    "exitCode": 1,
+    "stdout": "",
+    "stderr": "Error: rhs\n"
+  },
+  {
+    "input": "a: [false, true, null]\nb: 7\n",
+    "args": [
+      "-ojson",
+      "-I0",
+      "[.a[] // .b]"
+    ],
+    "exitCode": 0,
+    "stdout": "[7,true,7]\n",
+    "stderr": ""
+  },
+  {
+    "input": "a: [false, true, null]\nb: 7\n",
+    "args": [
+      "-ojson",
+      "-I0",
+      "(.a[] // .b) | documentIndex"
+    ],
+    "exitCode": 0,
+    "stdout": "0\n0\n0\n",
+    "stderr": ""
+  },
+  {
+    "input": "a: []\nb: [1, 2]\n",
+    "args": [
+      "-ojson",
+      "-I0",
+      ".a[] // .b"
+    ],
+    "exitCode": 0,
+    "stdout": "[1,2]\n",
+    "stderr": ""
+  },
+  {
+    "input": "a: []\nb: [1, 2]\n",
+    "args": [
+      "-ojson",
+      "-I0",
+      ".a[] // ."
+    ],
+    "exitCode": 0,
+    "stdout": "{\"a\":[],\"b\":[1,2]}\n",
+    "stderr": ""
+  },
+  {
+    "input": "a: []\nb: [1, 2]\n",
+    "args": [
+      "-ojson",
+      "-I0",
+      ".a[] // (.b, .b)"
+    ],
+    "exitCode": 0,
+    "stdout": "[1,2]\n[1,2]\n",
+    "stderr": ""
+  },
+  {
+    "input": "a: []\nb: [1, 2]\n",
+    "args": [
+      "-ojson",
+      "-I0",
+      ".a[] // select(false)"
+    ],
+    "exitCode": 0,
+    "stdout": "",
+    "stderr": ""
+  },
+  {
+    "input": "a: []\nb: [1, 2]\n",
+    "args": [
+      "-ojson",
+      "-I0",
+      ".a[] // error(\"rhs\")"
+    ],
+    "exitCode": 1,
+    "stdout": "",
+    "stderr": "Error: rhs\n"
+  },
+  {
+    "input": "a: []\nb: [1, 2]\n",
+    "args": [
+      "-ojson",
+      "-I0",
+      "[.a[] // .b]"
+    ],
+    "exitCode": 0,
+    "stdout": "[[1,2]]\n",
+    "stderr": ""
+  },
+  {
+    "input": "a: []\nb: [1, 2]\n",
+    "args": [
+      "-ojson",
+      "-I0",
+      "(.a[] // .b) | documentIndex"
+    ],
+    "exitCode": 0,
+    "stdout": "0\n",
+    "stderr": ""
+  },
+  {
+    "input": "a: [false, false]\nb: null\n",
+    "args": [
+      "-ojson",
+      "-I0",
+      ".a[] // .b"
+    ],
+    "exitCode": 0,
+    "stdout": "null\nnull\n",
+    "stderr": ""
+  },
+  {
+    "input": "a: [false, false]\nb: null\n",
+    "args": [
+      "-ojson",
+      "-I0",
+      ".a[] // ."
+    ],
+    "exitCode": 0,
+    "stdout": "{\"a\":[false,false],\"b\":null}\n{\"a\":[false,false],\"b\":null}\n",
+    "stderr": ""
+  },
+  {
+    "input": "a: [false, false]\nb: null\n",
+    "args": [
+      "-ojson",
+      "-I0",
+      ".a[] // (.b, .b)"
+    ],
+    "exitCode": 0,
+    "stdout": "null\nnull\nnull\nnull\n",
+    "stderr": ""
+  },
+  {
+    "input": "a: [false, false]\nb: null\n",
+    "args": [
+      "-ojson",
+      "-I0",
+      ".a[] // select(false)"
+    ],
+    "exitCode": 0,
+    "stdout": "false\nfalse\n",
+    "stderr": ""
+  },
+  {
+    "input": "a: [false, false]\nb: null\n",
+    "args": [
+      "-ojson",
+      "-I0",
+      ".a[] // error(\"rhs\")"
+    ],
+    "exitCode": 1,
+    "stdout": "",
+    "stderr": "Error: rhs\n"
+  },
+  {
+    "input": "a: [false, false]\nb: null\n",
+    "args": [
+      "-ojson",
+      "-I0",
+      "[.a[] // .b]"
+    ],
+    "exitCode": 0,
+    "stdout": "[null,null]\n",
+    "stderr": ""
+  },
+  {
+    "input": "a: [false, false]\nb: null\n",
+    "args": [
+      "-ojson",
+      "-I0",
+      "(.a[] // .b) | documentIndex"
+    ],
+    "exitCode": 0,
+    "stdout": "0\n0\n",
+    "stderr": ""
+  },
+  {
+    "input": "a: &v false\nb: *v\n",
+    "args": [
+      "-ojson",
+      "-I0",
+      "(.a, .b, false) // \"fallback\""
+    ],
+    "exitCode": 0,
+    "stdout": "\"fallback\"\nfalse\n\"fallback\"\n",
+    "stderr": ""
+  },
+  {
+    "input": "a: &v false\nb: *v\n",
+    "args": [
+      "-ojson",
+      "-I0",
+      "[(.a, .b, false) // \"fallback\"]"
+    ],
+    "exitCode": 0,
+    "stdout": "[\"fallback\",false,\"fallback\"]\n",
+    "stderr": ""
+  },
+  {
+    "input": "a: &v null\nb: *v\n",
+    "args": [
+      "-ojson",
+      "-I0",
+      "(.a, .b, false) // \"fallback\""
+    ],
+    "exitCode": 0,
+    "stdout": "\"fallback\"\nnull\n\"fallback\"\n",
+    "stderr": ""
+  },
+  {
+    "input": "a: &v null\nb: *v\n",
+    "args": [
+      "-ojson",
+      "-I0",
+      "[(.a, .b, false) // \"fallback\"]"
+    ],
+    "exitCode": 0,
+    "stdout": "[\"fallback\",null,\"fallback\"]\n",
+    "stderr": ""
+  },
+  {
+    "input": "a: !custom false\nb: !custom null\n",
+    "args": [
+      "-ojson",
+      "-I0",
+      "(.a, .b, false) // \"fallback\""
+    ],
+    "exitCode": 0,
+    "stdout": "true\nnull\n\"fallback\"\n",
+    "stderr": ""
+  },
+  {
+    "input": "a: !custom false\nb: !custom null\n",
+    "args": [
+      "-ojson",
+      "-I0",
+      "(.b, false) // error(\"rhs\")"
+    ],
+    "exitCode": 1,
+    "stdout": "",
+    "stderr": "Error: rhs\n"
+  },
+  {
+    "input": "a: !custom false\nb: !custom null\n",
+    "args": [
+      "-ojson",
+      "-I0",
+      "[(.a, .b, false) // \"fallback\"]"
+    ],
+    "exitCode": 0,
+    "stdout": "[true,null,\"fallback\"]\n",
+    "stderr": ""
+  },
+  {
+    "input": "a: false\nb: null\n",
+    "args": [
+      "-e",
+      "-ojson",
+      "-I0",
+      "(false, null) // false"
+    ],
+    "exitCode": 1,
+    "stdout": "false\nfalse\n",
+    "stderr": "Error: no matches found\n"
+  },
+  {
+    "input": "a: false\nb: null\n",
+    "args": [
+      "-r",
+      "-ojson",
+      "-I0",
+      "(false, null) // false"
+    ],
+    "exitCode": 0,
+    "stdout": "false\nfalse\n",
+    "stderr": ""
+  },
+  {
+    "input": "a: false\nb: null\n",
+    "args": [
+      "-0",
+      "-r",
+      "-ojson",
+      "-I0",
+      "(false, null) // false"
+    ],
+    "exitCode": 0,
+    "stdout": "false\u0000false\u0000",
+    "stderr": ""
+  },
+  {
+    "input": "a: false\nb: null\n",
+    "args": [
+      "-e",
+      "-ojson",
+      "-I0",
+      "(false, true) // null"
+    ],
+    "exitCode": 0,
+    "stdout": "null\ntrue\n",
+    "stderr": ""
+  },
+  {
+    "input": "a: false\nb: null\n",
+    "args": [
+      "-r",
+      "-ojson",
+      "-I0",
+      "(false, true) // null"
+    ],
+    "exitCode": 0,
+    "stdout": "null\ntrue\n",
+    "stderr": ""
+  },
+  {
+    "input": "a: false\nb: null\n",
+    "args": [
+      "-0",
+      "-r",
+      "-ojson",
+      "-I0",
+      "(false, true) // null"
+    ],
+    "exitCode": 0,
+    "stdout": "null\u0000true\u0000",
+    "stderr": ""
+  },
+  {
+    "input": "a: false\nb: null\n",
+    "args": [
+      "-e",
+      "-ojson",
+      "-I0",
+      "(true, false) // error(\"rhs\")"
+    ],
+    "exitCode": 1,
+    "stdout": "",
+    "stderr": "Error: rhs\n"
+  },
+  {
+    "input": "a: false\nb: null\n",
+    "args": [
+      "-r",
+      "-ojson",
+      "-I0",
+      "(true, false) // error(\"rhs\")"
+    ],
+    "exitCode": 1,
+    "stdout": "",
+    "stderr": "Error: rhs\n"
+  },
+  {
+    "input": "a: false\nb: null\n",
+    "args": [
+      "-0",
+      "-r",
+      "-ojson",
+      "-I0",
+      "(true, false) // error(\"rhs\")"
+    ],
+    "exitCode": 1,
+    "stdout": "",
+    "stderr": "Error: rhs\n"
+  },
+  {
+    "input": "a: false\nb: null\n",
+    "args": [
+      "-e",
+      "-ojson",
+      "-I0",
+      "(.a, .b) // 7"
+    ],
+    "exitCode": 0,
+    "stdout": "7\n7\n",
+    "stderr": ""
+  },
+  {
+    "input": "a: false\nb: null\n",
+    "args": [
+      "-r",
+      "-ojson",
+      "-I0",
+      "(.a, .b) // 7"
+    ],
+    "exitCode": 0,
+    "stdout": "7\n7\n",
+    "stderr": ""
+  },
+  {
+    "input": "a: false\nb: null\n",
+    "args": [
+      "-0",
+      "-r",
+      "-ojson",
+      "-I0",
+      "(.a, .b) // 7"
+    ],
+    "exitCode": 0,
+    "stdout": "7\u00007\u0000",
+    "stderr": ""
+  },
+  {
+    "input": "a: true\nb: 1\n---\na: null\nb: 2\n",
+    "args": [
+      "eval",
+      "-ojson",
+      "-I0",
+      "(.a, false) // .b"
+    ],
+    "exitCode": 0,
+    "stdout": "true\n1\n2\n2\n",
+    "stderr": ""
+  },
+  {
+    "input": "a: true\nb: 1\n---\na: null\nb: 2\n",
+    "args": [
+      "eval",
+      "-ojson",
+      "-I0",
+      "(.a, false) // documentIndex"
+    ],
+    "exitCode": 0,
+    "stdout": "true\n0\n1\n1\n",
+    "stderr": ""
+  },
+  {
+    "input": "a: true\nb: 1\n---\na: null\nb: 2\n",
+    "args": [
+      "eval",
+      "-ojson",
+      "-I0",
+      "(.a, false) // error(\"rhs\")"
+    ],
+    "exitCode": 1,
+    "stdout": "",
+    "stderr": "Error: rhs\n"
+  },
+  {
+    "input": "a: true\nb: 1\n---\na: null\nb: 2\n",
+    "args": [
+      "eval",
+      "-ojson",
+      "-I0",
+      "(.a, false) // (.b, .b)"
+    ],
+    "exitCode": 0,
+    "stdout": "true\n1\n1\n2\n2\n2\n2\n",
+    "stderr": ""
+  },
+  {
+    "input": "a: true\nb: 1\n---\na: null\nb: 2\n",
+    "args": [
+      "eval-all",
+      "-ojson",
+      "-I0",
+      "(.a, false) // .b"
+    ],
+    "exitCode": 0,
+    "stdout": "true\n1\n2\n1\n2\n1\n2\n",
+    "stderr": ""
+  },
+  {
+    "input": "a: true\nb: 1\n---\na: null\nb: 2\n",
+    "args": [
+      "eval-all",
+      "-ojson",
+      "-I0",
+      "(.a, false) // documentIndex"
+    ],
+    "exitCode": 0,
+    "stdout": "true\n0\n1\n0\n1\n0\n1\n",
+    "stderr": ""
+  },
+  {
+    "input": "a: true\nb: 1\n---\na: null\nb: 2\n",
+    "args": [
+      "eval-all",
+      "-ojson",
+      "-I0",
+      "(.a, false) // error(\"rhs\")"
+    ],
+    "exitCode": 1,
+    "stdout": "",
+    "stderr": "Error: rhs\n"
+  },
+  {
+    "input": "a: true\nb: 1\n---\na: null\nb: 2\n",
+    "args": [
+      "eval-all",
+      "-ojson",
+      "-I0",
+      "(.a, false) // (.b, .b)"
+    ],
+    "exitCode": 0,
+    "stdout": "true\n1\n2\n1\n2\n1\n2\n1\n2\n1\n2\n1\n2\n",
+    "stderr": ""
+  },
+  {
+    "input": "a: [true, false]\nb: 7\n",
+    "args": [
+      "-ojson",
+      "-I0",
+      ".a[] | (. // error(\"rhs\"))"
+    ],
+    "exitCode": 1,
+    "stdout": "",
+    "stderr": "Error: rhs\n"
+  },
+  {
+    "input": "a: [true, false]\nb: 7\n",
+    "args": [
+      "-ojson",
+      "-I0",
+      ".a[] | (. // (1, error(\"rhs\")))"
+    ],
+    "exitCode": 1,
+    "stdout": "",
+    "stderr": "Error: rhs\n"
+  },
+  {
+    "input": "a: [true, false]\nb: 7\n",
+    "args": [
+      "-ojson",
+      "-I0",
+      ".a[] | (. // select(false))"
+    ],
+    "exitCode": 0,
+    "stdout": "true\nfalse\n",
+    "stderr": ""
+  },
+  {
+    "input": "a: [true, false]\nb: 7\n",
+    "args": [
+      "-ojson",
+      "-I0",
+      ".a[] | (. // (2, 3))"
+    ],
+    "exitCode": 0,
+    "stdout": "true\n2\n3\n",
+    "stderr": ""
+  },
+  {
+    "input": "a: [false, true]\nb: 7\n",
+    "args": [
+      "-ojson",
+      "-I0",
+      ".a[] | (. // error(\"rhs\"))"
+    ],
+    "exitCode": 1,
+    "stdout": "",
+    "stderr": "Error: rhs\n"
+  },
+  {
+    "input": "a: [false, true]\nb: 7\n",
+    "args": [
+      "-ojson",
+      "-I0",
+      ".a[] | (. // (1, error(\"rhs\")))"
+    ],
+    "exitCode": 1,
+    "stdout": "",
+    "stderr": "Error: rhs\n"
+  },
+  {
+    "input": "a: [false, true]\nb: 7\n",
+    "args": [
+      "-ojson",
+      "-I0",
+      ".a[] | (. // select(false))"
+    ],
+    "exitCode": 0,
+    "stdout": "false\ntrue\n",
+    "stderr": ""
+  },
+  {
+    "input": "a: [false, true]\nb: 7\n",
+    "args": [
+      "-ojson",
+      "-I0",
+      ".a[] | (. // (2, 3))"
+    ],
+    "exitCode": 0,
+    "stdout": "2\n3\ntrue\n",
+    "stderr": ""
+  },
+  {
+    "input": "a: [false, null]\nb: 7\n",
+    "args": [
+      "-ojson",
+      "-I0",
+      ".a[] | (. // error(\"rhs\"))"
+    ],
+    "exitCode": 1,
+    "stdout": "",
+    "stderr": "Error: rhs\n"
+  },
+  {
+    "input": "a: [false, null]\nb: 7\n",
+    "args": [
+      "-ojson",
+      "-I0",
+      ".a[] | (. // (1, error(\"rhs\")))"
+    ],
+    "exitCode": 1,
+    "stdout": "",
+    "stderr": "Error: rhs\n"
+  },
+  {
+    "input": "a: [false, null]\nb: 7\n",
+    "args": [
+      "-ojson",
+      "-I0",
+      ".a[] | (. // select(false))"
+    ],
+    "exitCode": 0,
+    "stdout": "false\nnull\n",
+    "stderr": ""
+  },
+  {
+    "input": "a: [false, null]\nb: 7\n",
+    "args": [
+      "-ojson",
+      "-I0",
+      ".a[] | (. // (2, 3))"
+    ],
+    "exitCode": 0,
+    "stdout": "2\n3\n2\n3\n",
+    "stderr": ""
+  }
+]

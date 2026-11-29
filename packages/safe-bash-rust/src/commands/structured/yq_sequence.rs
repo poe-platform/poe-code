@@ -1586,6 +1586,8 @@ fn evaluate(
         } else {
             1
         };
+        let mut alternatives = Vec::new();
+        let mut remaining_alternatives = vars.max_value_bytes;
         for group in inputs
             .chunks(width)
             .chain(inputs.is_empty().then_some(inputs))
@@ -1598,16 +1600,35 @@ fn evaluate(
                 continue;
             }
             if op == "//" {
-                let matches: Vec<_> = left.into_iter().filter(Candidate::truthy).collect();
-                if matches.is_empty() {
-                    if evaluate(right, group, vars, bindings, emit)?.is_break() {
-                        return Ok(ControlFlow::Break(()));
+                for candidate in left.iter().map(Some).chain(left.is_empty().then_some(None)) {
+                    vars.remaining_loop_iterations.set(
+                        vars.remaining_loop_iterations
+                            .get()
+                            .checked_sub(1)
+                            .ok_or(JqFault::Limit("maxSteps"))?,
+                    );
+                    let mut values = if candidate.is_some_and(Candidate::truthy) {
+                        vec![candidate.unwrap().clone()]
+                    } else {
+                        collect(right, group, vars, bindings)?
+                    };
+                    if values.is_empty()
+                        && let Some(candidate) = candidate
+                    {
+                        values.push(candidate.clone());
                     }
-                } else {
-                    for candidate in matches {
-                        if emit(candidate)?.is_break() {
-                            return Ok(ControlFlow::Break(()));
+                    for value in values {
+                        charge(&value.value, &mut remaining_alternatives)?;
+                        for bytes in [
+                            value.path.len(),
+                            value.scalar_text.as_ref().map_or(0, |text| text.len()),
+                            value.style.as_ref().map_or(0, |style| style.bytes),
+                        ] {
+                            remaining_alternatives = remaining_alternatives
+                                .checked_sub(bytes)
+                                .ok_or(JqFault::Limit("maxMemoryBytes"))?;
                         }
+                        alternatives.push(value);
                     }
                 }
                 continue;
@@ -1773,6 +1794,11 @@ fn evaluate(
                         return Ok(ControlFlow::Break(()));
                     }
                 }
+            }
+        }
+        for candidate in alternatives {
+            if emit(candidate)?.is_break() {
+                return Ok(ControlFlow::Break(()));
             }
         }
         return Ok(ControlFlow::Continue(()));

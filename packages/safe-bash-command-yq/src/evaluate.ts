@@ -894,7 +894,16 @@ export class Evaluator {
         const readOnly = omitMissing || ["+", "==", "!="].includes(operator);
         const left = await next(expression.left, group, false, readOnly);
         if (!group.length && !left.length) continue;
-        if (operator === "//") { const matches = left.filter(candidate => truth(candidate.node, yaml)); output.push(...(matches.length ? matches : await next(expression.right, group, false))); continue; }
+        if (operator === "//") {
+          for (const candidate of left.length ? left : [undefined]) {
+            { const t = this.work.tick(); if (t) await t; }
+            let values = candidate && truth(candidate.node, yaml) ? [candidate] : await next(expression.right, group, false);
+            if (!values.length && candidate) values = [candidate];
+            this.work.node(values.length);
+            output.push(...values);
+          }
+          continue;
+        }
         if (operator === "and" || operator === "or") {
           const emit = (result: boolean) => {
             this.work.node();

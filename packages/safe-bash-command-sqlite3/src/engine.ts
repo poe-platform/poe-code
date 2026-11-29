@@ -5490,6 +5490,8 @@ export class SqliteDatabase {
               cur.push(t);
             }
           }
+          maxCols = Math.max(maxCols, exprs.length);
+          if (this.preparing) continue;
           const r = yield* stepMap(exprs, function* (et) {
             return yield* this.evalExprSteps(
               new ExprParser(et).parseExpression(),
@@ -5497,7 +5499,6 @@ export class SqliteDatabase {
               positionalParams
             );
           }, this);
-          maxCols = Math.max(maxCols, r.length);
           rows.push(r);
         } else {
           idx += 1;

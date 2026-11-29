@@ -25238,7 +25238,7 @@ fn cmd_sqlite3(args: &[String], stdin: &str, cwd: &str, fs: &dyn SafeBashFs) -> 
                 continue 'statements;
             }
             tables.cte_scopes.pop();
-        } else if upper.starts_with("SELECT") {
+        } else if upper.starts_with("SELECT") || upper.starts_with("VALUES") {
             if upper.contains(" MATCH ") && !tables.tables.values().any(|t| t.is_fts5) {
                 return err_out("Error: MATCH requires an FTS5 table or column\n", 1);
             }
@@ -27541,6 +27541,7 @@ fn resolve_sql_from_table(
             if inner_sql.to_ascii_uppercase().starts_with("VALUES") {
                 let vals_body = inner_sql[6..].trim();
                 let mut rows: Vec<Vec<String>> = Vec::new();
+                let mut ncols = 1;
                 let mut cur_pos = 0usize;
                 while let Some(rel_open) = vals_body[cur_pos..].find('(') {
                     let open_idx = cur_pos + rel_open;
@@ -27549,18 +27550,24 @@ fn resolve_sql_from_table(
                         break;
                     };
                     let tuple_s = &slice[1..rel_close];
-                    let row: Vec<String> = split_top_level_comma(tuple_s)
-                        .into_iter()
-                        .map(|cell| cell.trim().trim_matches('\'').trim_matches('"').to_string())
-                        .collect();
-                    rows.push(row);
+                    let cells = split_top_level_comma(tuple_s);
+                    if cur_pos == 0 {
+                        ncols = cells.len();
+                    }
+                    if !tables.preparing {
+                        rows.push(
+                            cells
+                                .into_iter()
+                                .map(|cell| eval_sql_row_value(cell.trim(), &[], &[], &[], tables))
+                                .collect::<Result<Vec<_>, _>>()?,
+                        );
+                    }
                     cur_pos = open_idx + rel_close + 1;
                 }
-                let ncols = rows.first().map(|r| r.len()).unwrap_or(1);
                 let cols: Vec<String> = (1..=ncols).map(|i| format!("column{i}")).collect();
                 return Ok(Some(SqlTable {
                     columns: cols,
-                    rows: if tables.preparing { Vec::new() } else { rows },
+                    rows,
                     imported_csv: false,
                     ..SqlTable::default()
                 }));

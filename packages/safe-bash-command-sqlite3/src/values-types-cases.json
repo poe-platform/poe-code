@@ -1,0 +1,155 @@
+[
+  {
+    "args": [
+      "-quote",
+      ":memory:",
+      "VALUES ('0012'),('1e2'),('9007199254740993'),(12),(NULL),('NULL'),('');"
+    ],
+    "input": "",
+    "stdout": "'0012'\n'1e2'\n'9007199254740993'\n12\nNULL\n'NULL'\n''\n",
+    "stderr": "",
+    "exitCode": 0
+  },
+  {
+    "args": [
+      "-quote",
+      ":memory:",
+      "WITH t(v) AS (VALUES ('0012'),('1e2'),('9007199254740993'),(12),(NULL),('NULL'),('')) SELECT typeof(v),v FROM t;"
+    ],
+    "input": "",
+    "stdout": "'text','0012'\n'text','1e2'\n'text','9007199254740993'\n'integer',12\n'null',NULL\n'text','NULL'\n'text',''\n",
+    "stderr": "",
+    "exitCode": 0
+  },
+  {
+    "args": [
+      "-quote",
+      ":memory:",
+      "SELECT typeof(column1),column1 FROM (VALUES ('1e2'),(12),('12'));"
+    ],
+    "input": "",
+    "stdout": "'text','1e2'\n'integer',12\n'text','12'\n",
+    "stderr": "",
+    "exitCode": 0
+  },
+  {
+    "args": [
+      "-quote",
+      ":memory:",
+      "VALUES (1+2,upper('hello'),NULL,1.0);"
+    ],
+    "input": "",
+    "stdout": "3,'HELLO',NULL,1.0\n",
+    "stderr": "",
+    "exitCode": 0
+  },
+  {
+    "args": [
+      "-quote",
+      ":memory:",
+      "VALUES ('it''s'),('\"double\"');"
+    ],
+    "input": "",
+    "stdout": "'it''s'\n'\"double\"'\n",
+    "stderr": "",
+    "exitCode": 0
+  },
+  {
+    "args": [
+      "-quote",
+      ":memory:",
+      "VALUES (CAST('12' AS TEXT)),(CAST('12' AS INTEGER));"
+    ],
+    "input": "",
+    "stdout": "'12'\n12\n",
+    "stderr": "",
+    "exitCode": 0
+  },
+  {
+    "args": [
+      "-quote",
+      ":memory:",
+      "WITH t(v) AS (VALUES (CAST('12' AS TEXT)),(CAST('12' AS INTEGER))) SELECT typeof(v),v FROM t;"
+    ],
+    "input": "",
+    "stdout": "'text','12'\n'integer',12\n",
+    "stderr": "",
+    "exitCode": 0
+  },
+  {
+    "args": [
+      "-quote",
+      ":memory:",
+      "WITH t(k,v) AS (VALUES ('a','1e2'),('b','9007199254740993')) SELECT json_group_array(v),json_group_object(k,v) FROM t;"
+    ],
+    "input": "",
+    "stdout": "'[\"1e2\",\"9007199254740993\"]','{\"a\":\"1e2\",\"b\":\"9007199254740993\"}'\n",
+    "stderr": "",
+    "exitCode": 0
+  },
+  {
+    "args": [
+      "-quote",
+      ":memory:",
+      "WITH t(v) AS (VALUES ('1e2')) SELECT typeof(v),v FROM t;"
+    ],
+    "input": "",
+    "stdout": "'text','1e2'\n",
+    "stderr": "",
+    "exitCode": 0
+  },
+  {
+    "args": [
+      "-quote",
+      ":memory:",
+      "WITH t(v) AS (SELECT '1e2') SELECT typeof(v),v FROM t;"
+    ],
+    "input": "",
+    "stdout": "'text','1e2'\n",
+    "stderr": "",
+    "exitCode": 0
+  },
+  {
+    "args": [
+      "-quote",
+      ":memory:",
+      "VALUES (abs(-2)),(length('hello')),(1+2*3);"
+    ],
+    "input": "",
+    "stdout": "2\n5\n7\n",
+    "stderr": "",
+    "exitCode": 0
+  },
+  {
+    "args": [
+      "-quote",
+      ":memory:",
+      "VALUES (NULL),(1),(0);"
+    ],
+    "input": "",
+    "stdout": "NULL\n1\n0\n",
+    "stderr": "",
+    "exitCode": 0
+  },
+  {
+    "args": [
+      "-quote",
+      ":memory:",
+      "WITH t(v) AS (VALUES ('1'),(1)) SELECT typeof(v),count(*) FROM t GROUP BY v ORDER BY typeof(v);"
+    ],
+    "input": "",
+    "stdout": "'integer',1\n'text',1\n",
+    "stderr": "",
+    "exitCode": 0
+  },
+  {
+    "args": [
+      "-quote",
+      ":memory:"
+    ],
+    "input": "CREATE VIEW v AS VALUES(abs(-9223372036854775808));\n.schema v\n",
+    "stdout": "CREATE VIEW v AS VALUES(abs(-9223372036854775808))\n/* v(column1) */;\n",
+    "stderr": "",
+    "exitCode": 0
+  }
+]

@@ -191,6 +191,7 @@ export async function encodeNative(candidate: Candidate, options: EncodeOptions,
   });
   doc.contents = await cloneNode(candidate.node, yaml, work);
   const formatting: Node[] = [doc.contents];
+  const compactProperties = new WeakSet<Node>();
   while (formatting.length) {
     const node = formatting.pop()!;
     { const t = work.tick(); if (t) await t; }
@@ -211,11 +212,21 @@ export async function encodeNative(candidate: Candidate, options: EncodeOptions,
         }
         return stringify(context, onComment, onChompKeep);
       };
-      for (const pair of node.items) { if (yaml.isNode(pair.key)) formatting.push(pair.key); if (yaml.isNode(pair.value)) formatting.push(pair.value); }
+      for (const pair of node.items) {
+        if (yaml.isNode(pair.key)) formatting.push(pair.key);
+        if (yaml.isNode(pair.value)) {
+          formatting.push(pair.value);
+          if (options.compactSequence && yaml.isSeq(pair.value)
+            && (pair.value.anchor || pair.value.tag && !work.implicitTags.has(pair.value))) compactProperties.add(pair.value);
+        }
+      }
     }
     else if (yaml.isSeq(node)) {
       const stringify = node.toString.bind(node);
       node.toString = (context, onComment, onChompKeep) => {
+        // The YAML library excludes anchored and tagged sequences from indentSeq.
+        // Adjust its shared context so the properties line uses the same indent.
+        if (context && compactProperties.has(node) && !(context.inFlow ?? node.flow)) context.indent = context.indent.slice(2);
         const text = stringify(context, onComment, onChompKeep);
         if (!context || (context.inFlow ?? node.flow)) return text;
         // Only the dash at this sequence's indentation can be an empty entry.

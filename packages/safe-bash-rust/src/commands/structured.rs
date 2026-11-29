@@ -4844,6 +4844,7 @@ fn format_yq_single_val(
     raw_output: bool,
     style: Option<&yq_style::Style>,
     yaml_indent: usize,
+    compact_sequence: bool,
 ) -> String {
     match output_format {
         "json" | "j" => {
@@ -4900,7 +4901,10 @@ fn format_yq_single_val(
                     }
                 )
             } else {
-                jval_to_yaml(v, 0, yaml_indent, None, &[], &BTreeMap::new(), "", style, false)
+                jval_to_yaml(
+                    v, 0, yaml_indent, None, &[], &BTreeMap::new(), "", style, false,
+                    compact_sequence,
+                )
             }
         }
     }
@@ -5161,6 +5165,7 @@ fn cmd_yq(
     let command_mode = mike_command_mode(args);
     let mut raw_output = None;
     let mut compact_output = false;
+    let mut compact_sequence = false;
     let mut output_indent = 2;
     let mut inplace = false;
     let mut pretty_print = false;
@@ -5276,7 +5281,8 @@ fn cmd_yq(
                     "V" | "version" => version_flag = enabled,
                     "P" | "prettyPrint" => pretty_print = enabled,
                     "r" | "unwrapScalar" | "raw-output" => raw_output = Some(enabled),
-                    "c" | "compact-output" | "yaml-compact-seq-indent" => compact_output = enabled,
+                    "compact-output" => compact_output = enabled,
+                    "c" | "yaml-compact-seq-indent" => compact_sequence = enabled,
                     "i" | "inplace" => inplace = enabled,
                     "N" | "no-doc" => no_doc = enabled,
                     "0" | "nul-output" => nul_output = enabled,
@@ -5729,6 +5735,7 @@ fn cmd_yq(
                     raw_output,
                     style_at(idx),
                     yaml_indent,
+                    compact_sequence,
                 );
                 if let Err(error) = fs
                     .mkdir_all(&crate::vfs::dirname_posix_path(&target_path))
@@ -5753,6 +5760,7 @@ fn cmd_yq(
                 raw_output,
                 style_at(index),
                 yaml_indent,
+                compact_sequence,
             );
             if s.contains('\0') {
                 return BuiltinOutcome {
@@ -5817,6 +5825,7 @@ fn cmd_yq(
                     "",
                     style_at(index),
                     false,
+                    compact_sequence,
                 ));
             }
         }
@@ -5853,6 +5862,7 @@ fn cmd_yq(
                 raw_output,
                 None,
                 yaml_indent,
+                compact_sequence,
             ));
         }
         buf
@@ -6565,6 +6575,7 @@ fn jval_to_yaml(
     path: &str,
     style: Option<&yq_style::Style>,
     flow: bool,
+    compact_sequence: bool,
 ) -> String {
     let flow = flow || style.is_some_and(|style| style.flow.get());
     if let Some(alias) = style.and_then(|style| style.alias.as_ref()) {
@@ -6575,7 +6586,10 @@ fn jval_to_yaml(
     {
         return format!(
             "{tag} {}",
-            jval_to_yaml(val, indent, step, None, tag_path, references, path, style, flow)
+            jval_to_yaml(
+                val, indent, step, None, tag_path, references, path, style, flow,
+                compact_sequence,
+            )
         );
     }
     let anchor = style
@@ -6634,6 +6648,7 @@ fn jval_to_yaml(
                         &format!("{path}[{index}]"),
                         child_style,
                         true,
+                        compact_sequence,
                     )
                     .trim_end()
                     .to_string()
@@ -6660,6 +6675,7 @@ fn jval_to_yaml(
                         &format!("{path}.{key}"),
                         child_style,
                         true,
+                        compact_sequence,
                     );
                     format!(
                         "{}: {}",
@@ -6683,7 +6699,7 @@ fn jval_to_yaml(
                 let item_path = format!("{path}[{index}]");
                 let child = jval_to_yaml(
                     item, indent + 2, step, tags, &child_tag_path,
-                    references, &item_path, item_style, false,
+                    references, &item_path, item_style, false, compact_sequence,
                 );
                 // The dash occupies two columns; continuation keys keep that alignment.
                 if child == "\n" {
@@ -6704,7 +6720,12 @@ fn jval_to_yaml(
                 let child_path = format!("{path}.{k}");
                 let child = jval_to_yaml(
                     v,
-                    (indent / step + 1) * step,
+                    (indent / step + 1) * step
+                        - if compact_sequence && matches!(v, JVal::Array(_)) {
+                            2
+                        } else {
+                            0
+                        },
                     step,
                     tags,
                     &child_tag_path,
@@ -6712,6 +6733,7 @@ fn jval_to_yaml(
                     &child_path,
                     child_style,
                     false,
+                    compact_sequence,
                 );
                 if (matches!(v, JVal::Object(entries) if !entries.is_empty())
                     || matches!(v, JVal::Array(items) if !items.is_empty()))

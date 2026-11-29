@@ -1,0 +1,644 @@
+[
+  {
+    "args": [
+      "--",
+      "."
+    ],
+    "input": "a:\n  -\n  - null\n",
+    "exitCode": 0,
+    "stdout": "a:\n  -\n  - null\n",
+    "stderr": ""
+  },
+  {
+    "args": [
+      "-c",
+      "--",
+      "."
+    ],
+    "input": "a:\n  -\n  - null\n",
+    "exitCode": 0,
+    "stdout": "a:\n-\n- null\n",
+    "stderr": ""
+  },
+  {
+    "args": [
+      "-c=false",
+      "--",
+      "."
+    ],
+    "input": "a:\n  -\n  - null\n",
+    "exitCode": 0,
+    "stdout": "a:\n  -\n  - null\n",
+    "stderr": ""
+  },
+  {
+    "args": [
+      "--yaml-compact-seq-indent",
+      "--",
+      "."
+    ],
+    "input": "a:\n  -\n  - null\n",
+    "exitCode": 0,
+    "stdout": "a:\n-\n- null\n",
+    "stderr": ""
+  },
+  {
+    "args": [
+      "-c",
+      "-I4",
+      "--",
+      "."
+    ],
+    "input": "a:\n  -\n  - null\n",
+    "exitCode": 0,
+    "stdout": "a:\n  -\n  - null\n",
+    "stderr": ""
+  },
+  {
+    "args": [
+      "-c",
+      "-I1",
+      "--",
+      "."
+    ],
+    "input": "a:\n  -\n  - null\n",
+    "exitCode": 0,
+    "stdout": "a:\n-\n- null\n",
+    "stderr": ""
+  },
+  {
+    "args": [
+      "-ojson",
+      "-c",
+      "--",
+      "."
+    ],
+    "input": "a:\n  -\n  - null\n",
+    "exitCode": 0,
+    "stdout": "{\n  \"a\": [\n    null,\n    null\n  ]\n}\n",
+    "stderr": ""
+  },
+  {
+    "args": [
+      "-ojson",
+      "--yaml-compact-seq-indent",
+      "--",
+      "."
+    ],
+    "input": "a:\n  -\n  - null\n",
+    "exitCode": 0,
+    "stdout": "{\n  \"a\": [\n    null,\n    null\n  ]\n}\n",
+    "stderr": ""
+  },
+  {
+    "args": [
+      "--",
+      "."
+    ],
+    "input": "a:\n  - b:\n      - 1\n      - 2\n",
+    "exitCode": 0,
+    "stdout": "a:\n  - b:\n      - 1\n      - 2\n",
+    "stderr": ""
+  },
+  {
+    "args": [
+      "-c",
+      "--",
+      "."
+    ],
+    "input": "a:\n  - b:\n      - 1\n      - 2\n",
+    "exitCode": 0,
+    "stdout": "a:\n- b:\n  - 1\n  - 2\n",
+    "stderr": ""
+  },
+  {
+    "args": [
+      "-c=false",
+      "--",
+      "."
+    ],
+    "input": "a:\n  - b:\n      - 1\n      - 2\n",
+    "exitCode": 0,
+    "stdout": "a:\n  - b:\n      - 1\n      - 2\n",
+    "stderr": ""
+  },
+  {
+    "args": [
+      "--yaml-compact-seq-indent",
+      "--",
+      "."
+    ],
+    "input": "a:\n  - b:\n      - 1\n      - 2\n",
+    "exitCode": 0,
+    "stdout": "a:\n- b:\n  - 1\n  - 2\n",
+    "stderr": ""
+  },
+  {
+    "args": [
+      "-c",
+      "-I4",
+      "--",
+      "."
+    ],
+    "input": "a:\n  - b:\n      - 1\n      - 2\n",
+    "exitCode": 0,
+    "stdout": "a:\n  - b:\n      - 1\n      - 2\n",
+    "stderr": ""
+  },
+  {
+    "args": [
+      "-c",
+      "-I1",
+      "--",
+      "."
+    ],
+    "input": "a:\n  - b:\n      - 1\n      - 2\n",
+    "exitCode": 0,
+    "stdout": "a:\n- b:\n  - 1\n  - 2\n",
+    "stderr": ""
+  },
+  {
+    "args": [
+      "-ojson",
+      "-c",
+      "--",
+      "."
+    ],
+    "input": "a:\n  - b:\n      - 1\n      - 2\n",
+    "exitCode": 0,
+    "stdout": "{\n  \"a\": [\n    {\n      \"b\": [\n        1,\n        2\n      ]\n    }\n  ]\n}\n",
+    "stderr": ""
+  },
+  {
+    "args": [
+      "-ojson",
+      "--yaml-compact-seq-indent",
+      "--",
+      "."
+    ],
+    "input": "a:\n  - b:\n      - 1\n      - 2\n",
+    "exitCode": 0,
+    "stdout": "{\n  \"a\": [\n    {\n      \"b\": [\n        1,\n        2\n      ]\n    }\n  ]\n}\n",
+    "stderr": ""
+  },
+  {
+    "args": [
+      "--",
+      "."
+    ],
+    "input": "- a:\n    - 1\n    - 2\n",
+    "exitCode": 0,
+    "stdout": "- a:\n    - 1\n    - 2\n",
+    "stderr": ""
+  },
+  {
+    "args": [
+      "-c",
+      "--",
+      "."
+    ],
+    "input": "- a:\n    - 1\n    - 2\n",
+    "exitCode": 0,
+    "stdout": "- a:\n  - 1\n  - 2\n",
+    "stderr": ""
+  },
+  {
+    "args": [
+      "-c=false",
+      "--",
+      "."
+    ],
+    "input": "- a:\n    - 1\n    - 2\n",
+    "exitCode": 0,
+    "stdout": "- a:\n    - 1\n    - 2\n",
+    "stderr": ""
+  },
+  {
+    "args": [
+      "--yaml-compact-seq-indent",
+      "--",
+      "."
+    ],
+    "input": "- a:\n    - 1\n    - 2\n",
+    "exitCode": 0,
+    "stdout": "- a:\n  - 1\n  - 2\n",
+    "stderr": ""
+  },
+  {
+    "args": [
+      "-c",
+      "-I4",
+      "--",
+      "."
+    ],
+    "input": "- a:\n    - 1\n    - 2\n",
+    "exitCode": 0,
+    "stdout": "- a:\n  - 1\n  - 2\n",
+    "stderr": ""
+  },
+  {
+    "args": [
+      "-c",
+      "-I1",
+      "--",
+      "."
+    ],
+    "input": "- a:\n    - 1\n    - 2\n",
+    "exitCode": 0,
+    "stdout": "- a:\n  - 1\n  - 2\n",
+    "stderr": ""
+  },
+  {
+    "args": [
+      "-ojson",
+      "-c",
+      "--",
+      "."
+    ],
+    "input": "- a:\n    - 1\n    - 2\n",
+    "exitCode": 0,
+    "stdout": "[\n  {\n    \"a\": [\n      1,\n      2\n    ]\n  }\n]\n",
+    "stderr": ""
+  },
+  {
+    "args": [
+      "-ojson",
+      "--yaml-compact-seq-indent",
+      "--",
+      "."
+    ],
+    "input": "- a:\n    - 1\n    - 2\n",
+    "exitCode": 0,
+    "stdout": "[\n  {\n    \"a\": [\n      1,\n      2\n    ]\n  }\n]\n",
+    "stderr": ""
+  },
+  {
+    "args": [
+      "--",
+      "."
+    ],
+    "input": "a:\n  - - 1\n    - 2\n",
+    "exitCode": 0,
+    "stdout": "a:\n  - - 1\n    - 2\n",
+    "stderr": ""
+  },
+  {
+    "args": [
+      "-c",
+      "--",
+      "."
+    ],
+    "input": "a:\n  - - 1\n    - 2\n",
+    "exitCode": 0,
+    "stdout": "a:\n- - 1\n  - 2\n",
+    "stderr": ""
+  },
+  {
+    "args": [
+      "-c=false",
+      "--",
+      "."
+    ],
+    "input": "a:\n  - - 1\n    - 2\n",
+    "exitCode": 0,
+    "stdout": "a:\n  - - 1\n    - 2\n",
+    "stderr": ""
+  },
+  {
+    "args": [
+      "--yaml-compact-seq-indent",
+      "--",
+      "."
+    ],
+    "input": "a:\n  - - 1\n    - 2\n",
+    "exitCode": 0,
+    "stdout": "a:\n- - 1\n  - 2\n",
+    "stderr": ""
+  },
+  {
+    "args": [
+      "-c",
+      "-I4",
+      "--",
+      "."
+    ],
+    "input": "a:\n  - - 1\n    - 2\n",
+    "exitCode": 0,
+    "stdout": "a:\n  - - 1\n    - 2\n",
+    "stderr": ""
+  },
+  {
+    "args": [
+      "-c",
+      "-I1",
+      "--",
+      "."
+    ],
+    "input": "a:\n  - - 1\n    - 2\n",
+    "exitCode": 0,
+    "stdout": "a:\n- - 1\n  - 2\n",
+    "stderr": ""
+  },
+  {
+    "args": [
+      "-ojson",
+      "-c",
+      "--",
+      "."
+    ],
+    "input": "a:\n  - - 1\n    - 2\n",
+    "exitCode": 0,
+    "stdout": "{\n  \"a\": [\n    [\n      1,\n      2\n    ]\n  ]\n}\n",
+    "stderr": ""
+  },
+  {
+    "args": [
+      "-ojson",
+      "--yaml-compact-seq-indent",
+      "--",
+      "."
+    ],
+    "input": "a:\n  - - 1\n    - 2\n",
+    "exitCode": 0,
+    "stdout": "{\n  \"a\": [\n    [\n      1,\n      2\n    ]\n  ]\n}\n",
+    "stderr": ""
+  },
+  {
+    "args": [
+      "--",
+      "."
+    ],
+    "input": "- 1\n- 2\n",
+    "exitCode": 0,
+    "stdout": "- 1\n- 2\n",
+    "stderr": ""
+  },
+  {
+    "args": [
+      "-c",
+      "--",
+      "."
+    ],
+    "input": "- 1\n- 2\n",
+    "exitCode": 0,
+    "stdout": "- 1\n- 2\n",
+    "stderr": ""
+  },
+  {
+    "args": [
+      "-c=false",
+      "--",
+      "."
+    ],
+    "input": "- 1\n- 2\n",
+    "exitCode": 0,
+    "stdout": "- 1\n- 2\n",
+    "stderr": ""
+  },
+  {
+    "args": [
+      "--yaml-compact-seq-indent",
+      "--",
+      "."
+    ],
+    "input": "- 1\n- 2\n",
+    "exitCode": 0,
+    "stdout": "- 1\n- 2\n",
+    "stderr": ""
+  },
+  {
+    "args": [
+      "-c",
+      "-I4",
+      "--",
+      "."
+    ],
+    "input": "- 1\n- 2\n",
+    "exitCode": 0,
+    "stdout": "- 1\n- 2\n",
+    "stderr": ""
+  },
+  {
+    "args": [
+      "-c",
+      "-I1",
+      "--",
+      "."
+    ],
+    "input": "- 1\n- 2\n",
+    "exitCode": 0,
+    "stdout": "- 1\n- 2\n",
+    "stderr": ""
+  },
+  {
+    "args": [
+      "-ojson",
+      "-c",
+      "--",
+      "."
+    ],
+    "input": "- 1\n- 2\n",
+    "exitCode": 0,
+    "stdout": "[\n  1,\n  2\n]\n",
+    "stderr": ""
+  },
+  {
+    "args": [
+      "-ojson",
+      "--yaml-compact-seq-indent",
+      "--",
+      "."
+    ],
+    "input": "- 1\n- 2\n",
+    "exitCode": 0,
+    "stdout": "[\n  1,\n  2\n]\n",
+    "stderr": ""
+  },
+  {
+    "args": [
+      "-c",
+      "-c=false",
+      "--",
+      "."
+    ],
+    "input": "a:\n  - 1\n  - 2\n",
+    "exitCode": 0,
+    "stdout": "a:\n  - 1\n  - 2\n",
+    "stderr": ""
+  },
+  {
+    "args": [
+      "--yaml-compact-seq-indent=false",
+      "--",
+      "."
+    ],
+    "input": "a:\n  - 1\n  - 2\n",
+    "exitCode": 0,
+    "stdout": "a:\n  - 1\n  - 2\n",
+    "stderr": ""
+  },
+  {
+    "args": [
+      "-c=false",
+      "-c",
+      "--",
+      "."
+    ],
+    "input": "a:\n  - 1\n  - 2\n",
+    "exitCode": 0,
+    "stdout": "a:\n- 1\n- 2\n",
+    "stderr": ""
+  },
+  {
+    "args": [
+      "-c",
+      "-I0",
+      "--",
+      "."
+    ],
+    "input": "a:\n  - 1\n  - 2\n",
+    "exitCode": 0,
+    "stdout": "a:\n- 1\n- 2\n",
+    "stderr": ""
+  },
+  {
+    "args": [
+      "-ojson",
+      "-I0",
+      "-c=false",
+      "--",
+      "."
+    ],
+    "input": "a:\n  - 1\n  - 2\n",
+    "exitCode": 0,
+    "stdout": "{\"a\":[1,2]}\n",
+    "stderr": ""
+  },
+  {
+    "args": [
+      "-ojson",
+      "-c",
+      "-I0",
+      "--",
+      "."
+    ],
+    "input": "a:\n  - 1\n  - 2\n",
+    "exitCode": 0,
+    "stdout": "{\"a\":[1,2]}\n",
+    "stderr": ""
+  },
+  {
+    "args": [
+      "-c",
+      "--",
+      "."
+    ],
+    "input": "a: [1, 2]\n",
+    "exitCode": 0,
+    "stdout": "a: [1, 2]\n",
+    "stderr": ""
+  },
+  {
+    "args": [
+      "-c",
+      "--",
+      "."
+    ],
+    "input": "a: &xs\n  - 1\n  - 2\nb: *xs\n",
+    "exitCode": 0,
+    "stdout": "a: &xs\n- 1\n- 2\nb: *xs\n",
+    "stderr": ""
+  },
+  {
+    "args": [
+      "-c",
+      "-I4",
+      "--",
+      "."
+    ],
+    "input": "a: &xs\n  - 1\n  - 2\nb: *xs\n",
+    "exitCode": 0,
+    "stdout": "a: &xs\n  - 1\n  - 2\nb: *xs\n",
+    "stderr": ""
+  },
+  {
+    "args": [
+      "-c",
+      "--",
+      "."
+    ],
+    "input": "a: []\nb: {}\n",
+    "exitCode": 0,
+    "stdout": "a: []\nb: {}\n",
+    "stderr": ""
+  },
+  {
+    "args": [
+      "-c",
+      "--",
+      "."
+    ],
+    "input": "- &xs\n  - 1\n  - 2\n- *xs\n",
+    "exitCode": 0,
+    "stdout": "- &xs\n  - 1\n  - 2\n- *xs\n",
+    "stderr": ""
+  },
+  {
+    "args": [
+      "-c",
+      "-I4",
+      "--",
+      "."
+    ],
+    "input": "- &xs\n  - 1\n  - 2\n- *xs\n",
+    "exitCode": 0,
+    "stdout": "- &xs\n  - 1\n  - 2\n- *xs\n",
+    "stderr": ""
+  },
+  {
+    "args": [
+      "-c",
+      "--",
+      "."
+    ],
+    "input": "a:\n  b: &xs\n    - 1\n    - 2\nc: *xs\n",
+    "exitCode": 0,
+    "stdout": "a:\n  b: &xs\n  - 1\n  - 2\nc: *xs\n",
+    "stderr": ""
+  },
+  {
+    "args": [
+      "-c",
+      "-I4",
+      "--",
+      "."
+    ],
+    "input": "a:\n  b: &xs\n    - 1\n    - 2\nc: *xs\n",
+    "exitCode": 0,
+    "stdout": "a:\n    b: &xs\n      - 1\n      - 2\nc: *xs\n",
+    "stderr": ""
+  },
+  {
+    "args": [
+      "-c",
+      "--",
+      ".a"
+    ],
+    "input": "a: &xs\n  - 1\n  - 2\nb: *xs\n",
+    "exitCode": 0,
+    "stdout": "&xs\n- 1\n- 2\n",
+    "stderr": ""
+  },
+  {
+    "args": [
+      "-c",
+      "-I4",
+      "--",
+      ".a"
+    ],
+    "input": "a: &xs\n  - 1\n  - 2\nb: *xs\n",
+    "exitCode": 0,
+    "stdout": "&xs\n- 1\n- 2\n",
+    "stderr": ""
+  }
+]

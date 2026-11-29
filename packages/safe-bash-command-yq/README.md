@@ -30,10 +30,12 @@ await shell.exec("printf 'name: example\\n' | yq '.name'");
 await shell.dispose();
 ```
 
-The default factories support `-i`, `-n`, `-e`, `ea`, `-P`, and `-I`. Both profiles
+The default factories support `-i`, `-n`, `-e`, `ea`, `-P`, `-c`, and `-I`. Both profiles
 accept attached format flags such as `-p=yaml`, `-p=toml`, and `-o=json`.
 YAML uses at least two spaces for `-I0` and `-I1`; larger values set the
 indentation width, including nested collections and in-place or split-file output.
+Use `-c` to count sequence markers in YAML indentation, including anchored lists;
+use `-ojson -I0` for compact JSON.
 With `-e`, YAML aliases count as matches; JSON resolves aliases before checking
 whether any result is neither `false` nor `null`.
 Selected YAML collections retain anchors and flow style. Use `explode(.)` to expand

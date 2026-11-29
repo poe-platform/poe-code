@@ -70,7 +70,7 @@ export async function renderCellText(cell: Cell, book: Workbook, context: Capabi
   if (validity.kind === "error") return checkedText(localizedValueText(value, formattingLocale(context.environment.locale)), context);
   const roundedSerial = Math.round(value.value), seconds = 86400 * Math.abs(value.value - roundedSerial);
   const needsDate = !elapsed && (isDate || Math.abs(value.value) >= 1);
-  const needsTime = isTime || Math.abs(value.value - roundedSerial) > 1e-9;
+  const needsTime = !needsDate || Math.abs(value.value - roundedSerial) > 1e-9;
   const needsFraction = needsTime && Math.abs(seconds - Math.round(seconds)) >= .0005;
   let pattern = needsDate ? "yyyy/mm/dd" : "";
   if (needsTime) pattern += (needsDate ? " " : "") + (elapsed ? "[h]:mm:ss" : "hh:mm:ss") + (needsFraction ? ".000" : "");

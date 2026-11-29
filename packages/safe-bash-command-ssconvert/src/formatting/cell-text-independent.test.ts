@@ -10,11 +10,19 @@ const context: CapabilityContext = {
 const book: Workbook = { sheets: [] };
 const numericCell = (value: number, format: string): Cell => ({ row: 0, column: 0, value: { kind: "number", value }, format });
 
+it("preserves the requested midnight date-time format", async () => {
+  expect(await renderCellText(numericCell(45352, "yyyy-mm-dd hh:mm:ss"), book, context, "preserve"))
+    .toBe("2024-03-01 00:00:00");
+});
+
 it.each([
   [1.125, "[hh]:mm:ss", "27:00:00"], [1.125, "[mm]:ss", "27:00:00"],
   [1.125, "[ss]", "27:00:00"], [.5, "[mm]", "12:00:00"],
   [12, '0"days"', "12"], [12, "0\\m", "12"],
   [45292.5, "yyyy-mm-dd", "2024/01/01 12:00:00"],
+  [45352, "yyyy-mm-dd h:mm:ss", "2024/03/01"],
+  [45352, "m/d/yy h:mm", "2024/03/01"],
+  [0, "hh:mm:ss", "00:00:00"], [1, "[h]:mm:ss", "24:00:00"],
   [.99999999999999, "yyyy-mm-dd", "1900/01/01"], [60.5, "yyyy-mm-dd", "60.5"],
   [10000000000.5, "yyyy-mm-dd", "10000000000.5"],
   [.5, "AM/PM", "12:00:00"], [.5, "A/P", "12:00:00"],

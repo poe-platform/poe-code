@@ -353,7 +353,9 @@ impl Drawing {
                         .as_ref()
                         .map(|_| [0., 0., width.max(48.), height.max(48.)])
                 });
-            let framing = transform(node, bounds, extent, None);
+            // Bound raster dimensions to the visible area, preserving the
+            // authored geometry and its rotation/flip inside that window.
+            let framing = transform(node, bounds, extent, Some(area));
             if !intersects(*bounds, area) {
                 return Ok(None);
             }

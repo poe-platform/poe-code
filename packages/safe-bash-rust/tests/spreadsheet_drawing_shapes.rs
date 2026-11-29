@@ -1156,6 +1156,45 @@ fn group_render_area(
 }
 
 #[test]
+fn large_leaf_drawings_clip_to_the_viewport_without_scaling_their_content() {
+    use safe_bash_rust::commands::codecs::{parse_zip_archive, serialize_zip_archive};
+    for transform in [
+        "",
+        "rot=\"5400000\" flipH=\"1\"",
+        "rot=\"2700000\" flipV=\"1\"",
+    ] {
+        let mut parts =
+            parse_zip_archive(include_bytes!("fixtures/drawings/large-drawing.xlsx")).unwrap();
+        let drawing = parts
+            .iter_mut()
+            .find(|p| p.name == "xl/drawings/drawing1.xml")
+            .unwrap();
+        drawing.content = String::from_utf8(drawing.content.clone())
+            .unwrap()
+            .replace("<a:xfrm>", &format!("<a:xfrm {transform}>"))
+            .into_bytes();
+        let bytes = serialize_zip_archive(&parts);
+        let book = Spreadsheet::import_xlsx(&bytes, LIMIT).unwrap();
+        let before = book.to_json();
+        let area = [50000., 50000., 320., 200.];
+        let views = group_render_area(&book, area);
+        assert_eq!(views.len(), 1);
+        assert_eq!(views[0].bounds, area, "{transform}");
+        let svg = views[0].svg.as_ref().unwrap();
+        assert!(
+            svg.contains(r#"width="320.000" height="200.000" viewBox="0 0 320.000 200.000""#),
+            "{svg}"
+        );
+        assert!(
+            svg.contains("100000.000000"),
+            "Authored geometry was resized: {svg}"
+        );
+        assert_eq!(book.to_json(), before);
+        assert_eq!(book.export_xlsx(LIMIT).unwrap(), bytes);
+    }
+}
+
+#[test]
 fn group_child_coordinates_scale_offset_rotate_and_flip_before_culling() {
     let source =
         group_shape("2455DD", [0, 0, 160, 100]) + &group_shape("C0504D", [192, 120, 160, 100]);

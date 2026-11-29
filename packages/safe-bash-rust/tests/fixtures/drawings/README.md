@@ -1,5 +1,10 @@
 # Drawing regression fixtures
 
+`large-drawing.xlsx` derives from the textbox01/group package with one generated
+100,000 × 100,000 pixel rectangle. It exercises viewport-sized SVG rendering
+without allocating a full-object raster; rotation/flip tests retain its original
+geometry and Excel bytes. This is a generated regression fixture.
+
 Original XlsxWriter image and text-box comparison workbooks from commit `032be2e935ccc5cd1be4ba8711233c8ba5dcfbbb`:
 https://github.com/jmcnamara/XlsxWriter/tree/032be2e935ccc5cd1be4ba8711233c8ba5dcfbbb/xlsxwriter/test/comparison/xlsx_files
 

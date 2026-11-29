@@ -115,16 +115,47 @@ fn image_crop_flip_and_rotation_use_local_geometry() {
     );
     let view = render(&book).remove(0);
     assert!(
-        (view.bounds[0] - 188.).abs() < 0.001 && (view.bounds[1] + 40.).abs() < 0.001,
+        (view.bounds[0] - 188.).abs() < 0.001 && view.bounds[1].abs() < 0.001,
         "{:?}",
         view.bounds
     );
-    assert!((view.bounds[2] - 80.).abs() < 0.001 && (view.bounds[3] - 200.).abs() < 0.001);
+    // The upper forty pixels rotate outside the requested viewport.
+    assert!((view.bounds[2] - 80.).abs() < 0.001 && (view.bounds[3] - 160.).abs() < 0.001);
     let svg = view.svg.unwrap();
     assert!(
         svg.contains("rotate(90.000)") && svg.contains("scale(-1 1)"),
         "{svg}"
     );
+}
+
+#[test]
+fn clipped_rotated_images_keep_their_local_pixels_and_transform() {
+    let book = altered(
+        include_bytes!("fixtures/drawings/image10.xlsx"),
+        "<a:xfrm>",
+        "<a:xfrm rot=\"5400000\" flipH=\"1\">",
+    );
+    let before = book.to_json();
+    let area = [200., 50., 40., 60.];
+    let views = book.sheets[0]
+        .drawing
+        .as_ref()
+        .unwrap()
+        .render(&book, 0, &coordinates(&book), area, &mut { LIMIT })
+        .unwrap();
+    assert_eq!(views.len(), 1);
+    assert_eq!(views[0].bounds, area);
+    let svg = views[0].svg.as_ref().unwrap();
+    assert!(svg.contains(r#"width="40.000" height="60.000" viewBox="0 0 40.000 60.000""#));
+    assert!(
+        svg.contains(
+            "translate(28.000 10.000) rotate(90.000) scale(-1 1) translate(-100.000 -40.000)"
+        ),
+        "{svg}"
+    );
+    assert!(svg.contains(r#"width="200.000" height="80.000""#));
+    assert!(svg.contains("data:image/png;base64,"));
+    assert_eq!(book.to_json(), before);
 }
 #[test]
 fn drawing_culling_hidden_objects_and_budget_failures_do_not_mutate_sources() {

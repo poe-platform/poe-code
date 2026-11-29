@@ -42,6 +42,17 @@ export function inferText(text: string, book: Workbook, format?: string): { valu
       }
     }
   }
+  const meridiem = trimmed.slice(-2).toUpperCase();
+  if (meridiem === "AM" || meridiem === "PM") {
+    const parts = trimmed.slice(0, -2).trimEnd().split(":");
+    const valid = parts.length <= 3 && parts.every((part, index) => part.length > 0 &&
+      [...part].every(c => c >= "0" && c <= "9" || index === 2 && c === "."));
+    const [hour = 0, minute = 0, second = 0] = parts.map(Number);
+    if (valid && hour >= 1 && hour <= 12 && minute < 60 && second >= 0 && second < 60) {
+      const hours = hour % 12 + (meridiem === "PM" ? 12 : 0);
+      return { value: { kind: "number", value: (hours * 3600 + minute * 60 + second) / 86400 }, format: "h:mm:ss AM/PM" };
+    }
+  }
   let numeric = trimmed, percent = false;
   const currency = numeric.startsWith("$");
   if (currency) numeric = numeric.slice(1);

@@ -143,6 +143,25 @@ export async function encodeNative(candidate: Candidate, options: EncodeOptions,
           }
         }
         if (node.type === "QUOTE_DOUBLE" || forceQuotes) return quoteYamlString(node.value);
+        // Native yq uses double quotes for typed-looking strings and single
+        // quotes when YAML punctuation alone prevents plain style.
+        if (!node.type || node.type === "PLAIN") {
+          const value = node.value;
+          const resolvesAsValue = value === "" || context.doc.schema.tags.some(tag =>
+            tag.default && tag.tag !== "tag:yaml.org,2002:str" && "test" in tag && tag.test?.test(value));
+          if (resolvesAsValue) return quoteYamlString(value);
+          const whitespace = (char: string | undefined) => char === undefined || char === " " || char === "\t" || char === "\n" || char === "\r";
+          let punctuation = ",[]{}#&*!|>'\"%@`".includes(value[0]!)
+            || "-?:".includes(value[0]!) && whitespace(value[1])
+            || whitespace(value[0]) || whitespace(value.at(-1));
+          for (let index = 0; !punctuation && index < value.length; index++) {
+            const char = value[index]!;
+            punctuation = char === ":" && ((context.inFlow === true) || whitespace(value[index + 1]))
+              || char === "#" && index > 0 && whitespace(value[index - 1])
+              || (context.inFlow === true) && ",[]{}".includes(char);
+          }
+          if (punctuation && !value.includes("\n")) return `'${value.replaceAll("'", "''")}'`;
+        }
         const text = original(item, context, onComment, onChompKeep);
         return text.startsWith('"') ? quoteYamlString(node.value) : text;
       }

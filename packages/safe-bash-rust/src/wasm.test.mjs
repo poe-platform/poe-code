@@ -9,6 +9,7 @@ import "./yq-alias-selection.wasm.test.mjs";
 import "./yq-alias-equality.wasm.test.mjs";
 import "./yq-alias-exit.wasm.test.mjs";
 import "./yq-anchors.wasm.test.mjs";
+import "./yq-automatic-quotes.wasm.test.mjs";
 import "./sqlite-nul-output.wasm.test.mjs";
 import "./sqlite-html-output.wasm.test.mjs";
 import "./sqlite-nullvalue.wasm.test.mjs";

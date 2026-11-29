@@ -6358,23 +6358,44 @@ fn quote_yaml_string(value: &str) -> String {
     result
 }
 
-fn yq_yaml_key(key: &str, style: Option<&yq_style::Style>, flow: bool) -> String {
-    if style.is_some_and(|style| style.key_quote.get() == Some(yq_style::Quote::Single))
-        && !key.chars().any(yaml_needs_escape)
+fn yq_automatic_single_quote(value: &str, flow: bool) -> bool {
+    let whitespace = |c: Option<char>| c.is_none_or(|c| matches!(c, ' ' | '\t' | '\n' | '\r'));
+    let mut chars = value.chars().peekable();
+    let first = chars.next();
+    if first.is_some_and(|c| ",[]{}#&*!|>'\"%@`".contains(c))
+        || first.is_some_and(|c| "-?:".contains(c)) && whitespace(chars.peek().copied())
+        || whitespace(first)
+        || whitespace(value.chars().next_back())
     {
-        format!("'{}'", key.replace('\'', "''"))
-    } else if style.is_some_and(|style| style.key_quote.get() == Some(yq_style::Quote::Double))
-        || key.chars().any(yaml_needs_escape)
-        || key.starts_with('@')
-        || key.starts_with('#')
-        || key.contains(':')
-        || key.contains(" #")
-        || key.contains("\t#")
-        || flow && key.contains([',', '[', ']', '{', '}'])
+        return true;
+    }
+    let mut previous = first;
+    let mut chars = value.chars().peekable();
+    while let Some(c) = chars.next() {
+        if c == ':' && (flow || whitespace(chars.peek().copied()))
+            || c == '#' && whitespace(previous)
+            || flow && ",[]{}".contains(c)
+        {
+            return true;
+        }
+        previous = Some(c);
+    }
+    false
+}
+
+fn yq_yaml_string(value: &str, quote: Option<yq_style::Quote>, flow: bool) -> String {
+    if quote == Some(yq_style::Quote::Single) && !value.chars().any(yaml_needs_escape) {
+        format!("'{}'", value.replace('\'', "''"))
+    } else if quote == Some(yq_style::Quote::Double)
+        || value.chars().any(yaml_needs_escape)
+        || value.parse::<f64>().is_ok()
+        || matches!(value, "true" | "false" | "null" | "~" | "")
     {
-        quote_yaml_string(key)
+        quote_yaml_string(value)
+    } else if yq_automatic_single_quote(value, flow) {
+        format!("'{}'", value.replace('\'', "''"))
     } else {
-        key.to_string()
+        value.to_string()
     }
 }
 
@@ -6413,28 +6434,10 @@ fn jval_to_yaml(
         JVal::Null => "null\n".to_string(),
         JVal::Bool(b) => format!("{b}\n"),
         JVal::Number(_, _) => format!("{}\n", val.to_json_string(true, false, 0)),
-        JVal::Str(s) => {
-            if style.is_some_and(|style| style.quote.get() == Some(yq_style::Quote::Single))
-                && !s.chars().any(yaml_needs_escape)
-            {
-                format!("'{}'\n", s.replace('\'', "''"))
-            } else if style.is_some_and(|style| style.quote.get() == Some(yq_style::Quote::Double))
-                || s.chars().any(yaml_needs_escape)
-                || s.parse::<f64>().is_ok()
-                || matches!(s.as_str(), "true" | "false" | "null" | "~" | "")
-                || flow && s.contains([',', '[', ']', '{', '}'])
-                || s.contains(": ")
-                || s.contains(" #")
-                || s.contains("\t#")
-                || s.starts_with('!')
-                || s.starts_with('@')
-                || s.starts_with('#')
-            {
-                format!("{}\n", quote_yaml_string(s))
-            } else {
-                format!("{s}\n")
-            }
-        }
+        JVal::Str(s) => format!(
+            "{}\n",
+            yq_yaml_string(s, style.and_then(|style| style.quote.get()), flow)
+        ),
         JVal::Array(items) if flow => {
             let values = items
                 .iter()
@@ -6483,7 +6486,7 @@ fn jval_to_yaml(
                     );
                     format!(
                         "{}: {}",
-                        yq_yaml_key(key, child_style, true),
+                        yq_yaml_string(key, child_style.and_then(|style| style.key_quote.get()), true),
                         value.trim_end()
                     )
                 })
@@ -6586,7 +6589,7 @@ fn jval_to_yaml(
                 let mut child_tag_path = tag_path.to_vec();
                 child_tag_path.push(k.clone());
                 let child_style = style.and_then(|s| s.children.get(k)).map(Rc::as_ref);
-                let k_fmt = yq_yaml_key(k, child_style, false);
+                let k_fmt = yq_yaml_string(k, child_style.and_then(|style| style.key_quote.get()), false);
                 let child_path = format!("{path}.{k}");
                 let child = jval_to_yaml(
                     v,

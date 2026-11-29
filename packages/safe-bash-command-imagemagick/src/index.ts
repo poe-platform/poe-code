@@ -21751,7 +21751,7 @@ function legacyConvertArguments(argv: readonly string[]): readonly string[] {
         const end = setting ?? (flagsWithTwoArgs.has(token) ? index + 2
             : flagsWithOneArg.has(token) || token === "-format" ? index + 1 : flagsWithoutArgs.has(token) ? index : undefined);
         if (end === undefined || end >= argv.length - 1) return argv;
-        if (setting === undefined) hasOperator = true;
+        if (setting === undefined && token !== "-delay" && token !== "-dispose") hasOperator = true;
         // Only settings needed to decode/generate the input move ahead of the prefix.
         // Promoting drawing/filter/channel settings would change earlier operators.
         if (setting !== undefined && ["-size", "+size", "-depth", "+depth", "-density", "-page", "+page", "-extract", "-define", "+define", "-endian", "+endian", "-sampling-factor", "+sampling-factor"].includes(token)) {

@@ -100,8 +100,19 @@ export async function createOdfStyles(xml: ReturnType<typeof createOdfXml>, exte
       throw new SsconvertError("unsupported-feature", "Unsupported ssconvert feature: ODF numeric format " + format);
     const decimals = dot < 0 ? 0 : tokens.slice(dot+1,last+1).filter(t => !t.literal && "0#".includes(t.text)).length;
     const min = tokens.slice(first,dot < 0 ? last+1 : dot).filter(t => !t.literal && t.text === "0").length;
+    const integerEnd = dot < 0 ? last + 1 : dot;
+    let position = tokens.slice(first, integerEnd).filter(t => !t.literal && "0#".includes(t.text)).length;
+    let embedded = "", literal = "";
+    for (let i = first; i < integerEnd; i++) {
+      xml.charge();
+      if (digit(i)) {
+        if (literal) embedded += e("number:embedded-text", { "number:position": position }, xml.escape(literal));
+        literal = ""; position--;
+      } else if (tokens[i]!.literal || tokens[i]!.text !== ",") literal += tokens[i]!.text;
+    }
+    if (literal) embedded += e("number:embedded-text", { "number:position": position }, xml.escape(literal));
     body = tokens.slice(0,first).map(t => e("number:text", {}, xml.escape(t.text))).join("") +
-      e("number:number", { "number:decimal-places": decimals, "number:min-integer-digits": min, "number:grouping": raw.includes(",") ? "true" : "false" }) +
+      e("number:number", { "number:decimal-places": decimals, "number:min-integer-digits": min, "number:grouping": raw.includes(",") ? "true" : "false" }, embedded) +
       tokens.slice(last+1).map(t => e("number:text", {}, xml.escape(t.text))).join("");
     return { kind, xml: e(raw.includes("%") ? "number:percentage-style" : "number:number-style", { "style:name": name }, body) };
   }

@@ -4,6 +4,7 @@ import "./sqlite-nul-output.wasm.test.mjs";
 import "./sqlite-html-output.wasm.test.mjs";
 import "./sqlite-nullvalue.wasm.test.mjs";
 import "./sqlite-empty-alias.wasm.test.mjs";
+import "./sqlite-quoted-aliases.wasm.test.mjs";
 import "./qpdf-inline-images.wasm.test.mjs";
 import "./stdbuf.wasm.test.mjs";
 import "./basenc.wasm.test.mjs";

@@ -27987,12 +27987,7 @@ fn eval_sql_select(
         let mut vals = Vec::new();
         for raw_e in raw_exprs {
             let trimmed = raw_e.trim();
-            let up = trimmed.to_ascii_uppercase();
-            if let Some(as_pos) = up.rfind(" AS ")
-                && !trimmed[as_pos + 4..].contains(')')
-            {
-                let expr_part = trimmed[..as_pos].trim();
-                let alias = trimmed[as_pos + 4..].trim().trim_matches('"').to_string();
+            if let Some((expr_part, alias)) = split_sql_explicit_alias(trimmed) {
                 aliases.push(alias);
                 vals.push(eval_sql_row_value(expr_part, &[], &[], tables)?);
             } else {
@@ -28161,14 +28156,8 @@ fn eval_sql_select(
             .into_iter()
             .map(|raw| {
                 let trimmed = raw.trim();
-                let up = trimmed.to_ascii_uppercase();
-                let (expr_s, alias) = if let Some(as_pos) = up.rfind(" AS ")
-                    && !trimmed[as_pos + 4..].contains(')')
-                {
-                    (
-                        trimmed[..as_pos].trim(),
-                        trimmed[as_pos + 4..].trim().trim_matches('"').to_string(),
-                    )
+                let (expr_s, alias) = if let Some(target) = split_sql_explicit_alias(trimmed) {
+                    target
                 } else {
                     let def_alias = trimmed
                         .split('.')
@@ -29572,6 +29561,28 @@ fn exec_sql_aggregate_select(
         rows: only_rows,
         numeric_columns: None,
     })
+}
+
+fn split_sql_explicit_alias(expression: &str) -> Option<(&str, String)> {
+    let tokens = sql_identifier_tokens(expression);
+    let ((alias_start, _, _), prefix) = tokens.split_last()?;
+    let (as_start, as_end, _) = prefix.last()?;
+    if !expression[*as_start..*as_end].eq_ignore_ascii_case("AS") {
+        return None;
+    }
+    let depth = prefix.iter().fold(0i32, |depth, (start, end, _)| {
+        match &expression[*start..*end] {
+            "(" => depth + 1,
+            ")" => depth - 1,
+            _ => depth,
+        }
+    });
+    if depth != 0 {
+        return None;
+    }
+    let (alias, rest) = sql_identifier(&expression[*alias_start..])?;
+    rest.is_empty()
+        .then(|| (expression[..*as_start].trim_end(), alias))
 }
 
 fn split_top_level_sql_cmp<'a>(s: &'a str, op: &str) -> Option<(&'a str, &'a str)> {

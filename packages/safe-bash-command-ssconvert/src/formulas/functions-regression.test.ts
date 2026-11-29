@@ -127,7 +127,7 @@ it("selects database rows by OR criteria and AND fields", () => {
 });
 
 it.each<[string, number]>([
-  ["DAVERAGE", 3], ["DCOUNT", 2], ["DCOUNTA", 2], ["DGET", 2],
+  ["DAVERAGE", 3], ["DCOUNT", 2], ["DCOUNTA", 2],
   ["DMAX", 4], ["DMIN", 2], ["DPRODUCT", 8], ["DSTDEV", Math.sqrt(2)],
   ["DSTDEVP", 1], ["DSUM", 6], ["DVAR", 2], ["DVARP", 1]
 ])("calculates %s with header criteria and invalid field errors", (name, expected) => {

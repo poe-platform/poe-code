@@ -131,7 +131,7 @@ function aggregate(name: string, args: readonly (Value | undefined)[], host: Fun
   for (let row = database.firstRow + 1; row <= database.lastRow; row++) {
     if (missingField) host.fetchCell(sheet, row, database.firstColumn);
     host.tick(); const value = missingField ? host.read(sheet, row, database.firstColumn) : host.read(sheet, row, column);
-    if (!missingField && value.kind === "blank") continue;
+    if (!missingField && name !== "DGET" && value.kind === "blank") continue;
     const matches = conditions.some(list => list.every(condition => {
       host.tick();
       // Released database matching skips conditions for an absent sparse cell.
@@ -144,8 +144,11 @@ function aggregate(name: string, args: readonly (Value | undefined)[], host: Fun
     if (["DCOUNTA", "DGET"].includes(name) || value.kind === "number") values.push(value);
   }
   if (["DCOUNT", "DCOUNTA"].includes(name)) return numericResult(values.length);
-  // The release's range_first returns the first match, including multiple matches.
-  if (name === "DGET") return values[0] ?? error("#VALUE!");
+  if (name === "DGET") {
+    if (values.length > 1) return error("#NUM!");
+    const value = values[0];
+    return value?.kind === "blank" ? numericResult(0) : value ?? error("#VALUE!");
+  }
   const numbers = values.map(value => numeric(value)!);
   if (name === "DSUM") return numericResult(sum(numbers, host.tick));
   if (name === "DPRODUCT") return numericResult(numbers.length ? product(numbers) : 1);

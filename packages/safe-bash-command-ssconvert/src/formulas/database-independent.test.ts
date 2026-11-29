@@ -23,7 +23,7 @@ function calculate(formula: string, cells = fixture(), supplied = context): Cell
 }
 const aggregates: [string, number, CellValue][] = [
   ["DAVERAGE", 3, e("#NUM!")], ["DCOUNT", 2, n(0)], ["DCOUNTA", 2, n(0)],
-  ["DGET", 2, e("#VALUE!")], ["DMAX", 4, e("#NUM!")], ["DMIN", 2, e("#NUM!")],
+  ["DMAX", 4, e("#NUM!")], ["DMIN", 2, e("#NUM!")],
   ["DPRODUCT", 8, n(1)], ["DSTDEV", Math.sqrt(2), e("#NUM!")], ["DSTDEVP", 1, e("#NUM!")],
   ["DSUM", 6, n(0)], ["DVAR", 2, e("#NUM!")], ["DVARP", 1, e("#NUM!")]
 ];
@@ -31,21 +31,28 @@ it.each(aggregates)("independently checks normal and no-match %s", (name, expect
   expect(calculate(`=${name}(A1:B3,"Value",D1:D2)`)).toEqual(n(expected));
   expect(calculate(`=${name}(A1:B3,"Value",D1:D2)`, fixture(s(">99")))).toEqual(noMatch);
 });
-it.each(aggregates)("checks argument and header-only contracts for %s", name => {
+it.each([...aggregates, ["DGET"] as const])("checks argument and header-only contracts for %s", name => {
   expect(calculate(`=${name}(A1:B3,"Value")`)).toEqual(e("#N/A"));
   expect(calculate(`=${name}(A1:B3,"Value",D1:D2,0)`)).toEqual(e("#N/A"));
   expect(calculate(`=${name}(A1:B3,"Value",D1:D1)`)).toEqual(e("#NUM!"));
   expect(calculate(`=${name}({1,2;3,4},2,D1:D2)`)).toEqual(e("#NUM!"));
   expect(calculate(`=${name}(A1:B3,"Value",{1;2})`)).toEqual(e("#NUM!"));
 });
-it("counts errors in DCOUNTA but ignores them in DCOUNT and does not poison an earlier DGET", () => {
+it("counts errors in DCOUNTA but ignores them in DCOUNT", () => {
   const data = fixture(s(">=1"), [n(2), e("#DIV/0!")]);
   expect(calculate('=DCOUNTA(A1:B3,"Value",D1:D2)', data)).toEqual(n(2));
   expect(calculate('=DCOUNT(A1:B3,"Value",D1:D2)', data)).toEqual(n(1));
   expect(calculate('=DSUM(A1:B3,"Value",D1:D2)', data)).toEqual(e("#DIV/0!"));
 });
-it("does not let a later matching error replace the first DGET value", () => {
-  expect(calculate('=DGET(A1:B3,"Value",D1:D2)', fixture(s(">=1"), [n(2), e("#DIV/0!")]))).toEqual(n(2));
+it.each<CellValue>([n(12500), n(4250), s("pending"), { kind: "blank" }, e("#DIV/0!")])("rejects multiple DGET records regardless of their field values: %s", value => {
+  expect(calculate('=DGET(A1:B3,"Value",D1:D2)', fixture(s(">=1"), [n(4250), value]))).toEqual(e("#NUM!"));
+});
+it("distinguishes missing DGET records from a single matching record", () => {
+  expect(calculate('=DGET(A1:B3,"Value",D1:D2)', fixture(s(">99")))).toEqual(e("#VALUE!"));
+  for (const value of [n(4250), s("pending"), e("#DIV/0!")]) {
+    expect(calculate('=DGET(A1:B3,"Value",D1:D2)', fixture(n(1), [value, n(12500)]))).toEqual(value);
+  }
+  expect(calculate('=DGET(A1:B3,"Value",D1:D2)', fixture(n(1), [{ kind: "blank" }, n(12500)]))).toEqual(n(0));
 });
 it("matches numeric columns beyond the database range", () => {
   const data = [...fixture(), cell(1, 2, n(7)), cell(2, 2, n(11))];

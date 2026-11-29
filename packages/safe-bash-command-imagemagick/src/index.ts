@@ -8630,7 +8630,8 @@ function* appendStackImagesSteps(stack: RgbaImage[], vertical: boolean, state: M
         cursor += vertical ? im.height : im.width;
     }
     const first = stack[0]! as MagickImage;
-    canvas = { ...canvas, ...(first.quality === undefined ? {} : { quality: first.quality }), depth: first.depth, ...(first.bitsPerSample === undefined ? {} : { bitsPerSample: first.bitsPerSample }) };
+    const bitsPerSample = Math.max(...stack.map(image => image.bitsPerSample ?? (image.depth === "ushort" ? 16 : 8)));
+    canvas = { ...canvas, ...(first.quality === undefined ? {} : { quality: first.quality }), depth: bitsPerSample > 8 ? "ushort" : first.depth, bitsPerSample };
     canvas.readMask = first.readMask ? yield* createSolidRgbaImageSteps(totalW, totalH, { r: 0, g: 0, b: 0, a: 255 }) : undefined;
     canvas.writeMask = first.writeMask || first.region ? yield* createSolidRgbaImageSteps(totalW, totalH, { r: 0, g: 0, b: 0, a: 255 }) : undefined;
     canvas[magickInput] = { ...first[magickInput], imageType: undefined, sceneIdx: 0, sceneCount: 1 };
@@ -19496,10 +19497,11 @@ async function tryConvertFilesResult(argv: readonly string[], input: ConvertFile
                     width = first.virtualCanvas?.width || first.width;
                     height = first.virtualCanvas?.height || first.height;
                 }
-                let originX = 0, originY = 0;
+                let originX = 0, originY = 0, bitsPerSample = 0;
                 for (let n = 0; n < stack.length; n++) {
                     await yieldTurn(signal);
                     const frame = (await stack.get(n))!;
+                    bitsPerSample = Math.max(bitsPerSample, frame.bitsPerSample ?? (frame.depth === "ushort" ? 16 : 8));
                     gray &&= (frame.space === "b-w" || frame.space === "grey16") && (frame.gamma === 1) === (firstFrame.gamma === 1);
                     sameColorspace &&= (frame as StoredRgbaImage).magickColorspace === firstColorspace;
                     cmyk ||= frame.space === "cmyk"; nonCmyk ||= frame.space !== "cmyk"; highDepth ||= !!frame.storedData16;
@@ -19544,7 +19546,7 @@ async function tryConvertFilesResult(argv: readonly string[], input: ConvertFile
                 }
                 if (append) {
                     const first = (await stack.get(0))! as StoredRgbaImage, scene = first[magickInput]?.sceneIdx ?? 0;
-                    result = { ...result, ...(first.quality === undefined ? {} : { quality: first.quality }), readMask: first.readMask
+                    result = { ...result, bitsPerSample, depth: bitsPerSample > 8 ? "ushort" : first.depth, ...(first.quality === undefined ? {} : { quality: first.quality }), readMask: first.readMask
                         ? await createStoredCanvas(width, height, { r: 0, g: 0, b: 0, a: 255 }, backend, signal) : undefined, storedWriteMask: first.storedWriteMask || first.region
                         ? await createStoredCanvas(width, height, { r: 0, g: 0, b: 0, a: 255 }, backend, signal) : undefined } as StoredRgbaImage;
                     result[magickInput] = { ...first[magickInput], imageType: undefined, sceneIdx: 0, sceneCount: 1 };

@@ -262,7 +262,7 @@ export async function* encodePngFromStorage(image: StoredRgbaImage, storage: Ima
   const channels = gray ? alpha ? [0,3] : [0] : alpha ? [0,1,2,3] : [0,1,2];
   const monochrome = !coder && options.pngBitDepth === 1 && gray && !alpha && !palette;
   if (!coder && options.pngBitDepth === 1 && !monochrome) throw new Error("1-bit PNG requires grayscale without alpha");
-  const sampleBytes = monochrome ? 1 : palette ? 1 : !coder && options.pngBitDepth ? options.pngBitDepth / 8 : coder === "png48" || coder === "png64" || (!coder && image.storedData16 && !(gray && !alpha && (image.depth === "uchar" || image.depth === "bit"))) ? 2 : 1;
+  const sampleBytes = monochrome ? 1 : palette ? 1 : !coder && options.pngBitDepth ? options.pngBitDepth / 8 : coder === "png48" || coder === "png64" || (!coder && image.storedData16 && (image.bitsPerSample ?? 16) > 8 && !(gray && !alpha && (image.depth === "uchar" || image.depth === "bit"))) ? 2 : 1;
   let exactPalette = options.palette && !options.forceOpaque && !options.pngCoder && options.pngBitDepth === undefined && requestedColor === undefined && !options.pngBitDepth && !gray && sampleBytes === 1 ? new PngPalette() : undefined;
   if (options.pngPreserveColormap && !options.forceOpaque && image.pngPalette && !coder && requestedColor === undefined && !options.pngBitDepth && sampleBytes === 1) exactPalette = new PngPalette(image.pngPalette);
   for (let offset = 0; exactPalette && offset < width * height * 4; offset += 4096) {

@@ -1085,7 +1085,7 @@ function* runSofficeSteps(
       } else if (lowerIn.endsWith(".xlsx") || lowerIn.endsWith(".csv")) {
         const numericCells = targetExt === "xlsx" && lowerIn.endsWith(".csv") ? new Set<string>() : undefined;
         const rows = lowerIn.endsWith(".xlsx")
-          ? parseXlsxRows(inputBytes, targetExt === "csv" ? starCalcCsvOptions(filterOpts).saveAsShown || "standard" : targetExt === "html")
+          ? parseXlsxRows(inputBytes, targetExt === "csv" ? starCalcCsvOptions(filterOpts).saveAsShown || "standard" : targetExt === "html" || targetExt === "pdf")
           : parseDelimitedRows(new TextDecoder().decode(inputBytes), ",", numericCells);
         if (targetExt === "csv") {
           if (lowerIn.endsWith(".xlsx")) {

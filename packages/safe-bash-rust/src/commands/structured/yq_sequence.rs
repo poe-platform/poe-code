@@ -468,7 +468,12 @@ fn evaluate(
                     &group[..1]
                 };
                 for candidate in candidates {
-                    let equal = both_empty || matches!(&*candidate.value, JVal::Null);
+                    let equal = both_empty
+                        || (candidate
+                            .style
+                            .as_ref()
+                            .is_none_or(|style| style.alias.is_none())
+                            && matches!(&*candidate.value, JVal::Null));
                     let value = match op {
                         "==" => equal,
                         "!=" => !equal,
@@ -500,10 +505,21 @@ fn evaluate(
                     let (l, r) = (&*first.value, &*second.value);
                     let value = match op {
                         "==" | "!=" => {
-                            let equal = match (l, r) {
-                                (JVal::Str(a), JVal::Str(b)) => super::yq_glob_match(a, b),
-                                _ => super::jval_eq(l, r),
-                            };
+                            let aliases = first
+                                .style
+                                .as_ref()
+                                .is_some_and(|style| style.alias.is_some())
+                                || second
+                                    .style
+                                    .as_ref()
+                                    .is_some_and(|style| style.alias.is_some());
+                            let equal = !aliases
+                                && match (l, r) {
+                                    (JVal::Array(_) | JVal::Object(_), _)
+                                    | (_, JVal::Array(_) | JVal::Object(_)) => false,
+                                    (JVal::Str(a), JVal::Str(b)) => super::yq_glob_match(a, b),
+                                    _ => super::jval_eq(l, r),
+                                };
                             JVal::Bool(equal == (op == "=="))
                         }
                         "<" | "<=" | ">" | ">=" => {
@@ -573,6 +589,35 @@ fn evaluate(
                 Some(expression[pos + 1..expression.len() - 1].trim()),
             )
         });
+    if name == "select"
+        && let Some(argument) = argument.filter(|argument| !argument.is_empty())
+    {
+        for input in inputs {
+            if evaluate(
+                argument,
+                std::slice::from_ref(input),
+                vars,
+                bindings,
+                &mut |condition| {
+                    if condition.value.is_truthy()
+                        || condition
+                            .style
+                            .as_ref()
+                            .is_some_and(|style| style.alias.is_some())
+                    {
+                        emit(input.clone())
+                    } else {
+                        Ok(ControlFlow::Continue(()))
+                    }
+                },
+            )?
+            .is_break()
+            {
+                return Ok(ControlFlow::Break(()));
+            }
+        }
+        return Ok(ControlFlow::Continue(()));
+    }
     if name == "error" {
         let Some(argument) = argument.filter(|argument| !argument.is_empty()) else {
             return Err("'error' expects 1 arg but received none".into());

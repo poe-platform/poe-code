@@ -163,8 +163,19 @@ impl PivotLayout {
     }
 }
 
+/// Authored captions are separate from source field names and value labels.
+#[derive(Clone, Debug, Default, PartialEq, Eq)]
+pub struct PivotCaptions {
+    pub fields: Vec<(usize, String)>,
+    pub row_header: Option<String>,
+    pub column_header: Option<String>,
+    pub data: Option<String>,
+    pub grand_total: Option<String>,
+}
+
 #[derive(Clone)]
 pub struct PivotTable {
+    pub captions: PivotCaptions,
     pub name: String,
     pub sheet: usize,
     pub row: usize,
@@ -314,6 +325,38 @@ impl Spreadsheet {
                     }
             }) {
                 return Err("Invalid pivot values position".into());
+            }
+            let mut caption_fields = BTreeSet::new();
+            for (field, _) in &pivot.captions.fields {
+                *work = work.checked_sub(64).ok_or("Pivot captions exceed limit")?;
+                if *field >= 16_384
+                    || pivot.source_binding.is_none() && *field > right - left
+                    || !caption_fields.insert(*field)
+                {
+                    return Err("Invalid or duplicate pivot caption field".into());
+                }
+            }
+            for caption in pivot
+                .captions
+                .fields
+                .iter()
+                .map(|(_, name)| name)
+                .chain(pivot.captions.row_header.iter())
+                .chain(pivot.captions.column_header.iter())
+                .chain(pivot.captions.data.iter())
+                .chain(pivot.captions.grand_total.iter())
+            {
+                *work = work
+                    .checked_sub(caption.len().saturating_add(64))
+                    .ok_or("Pivot captions exceed limit")?;
+                if caption.encode_utf16().count() > 32767
+                    || caption.chars().any(|c| {
+                        c < ' ' && !matches!(c, '\t' | '\n' | '\r')
+                            || matches!(c, '\u{fffe}' | '\u{ffff}')
+                    })
+                {
+                    return Err("Invalid pivot caption".into());
+                }
             }
             if let Some(layout) = &pivot.layout {
                 let mut seen = BTreeSet::new();
@@ -562,6 +605,14 @@ impl Spreadsheet {
                     pivot.filters.retain_mut(|filter| {
                         if let Some(f) = field(filter.field) {
                             filter.field = f;
+                            true
+                        } else {
+                            false
+                        }
+                    });
+                    pivot.captions.fields.retain_mut(|(index, _)| {
+                        if let Some(mapped) = field(*index) {
+                            *index = mapped;
                             true
                         } else {
                             false

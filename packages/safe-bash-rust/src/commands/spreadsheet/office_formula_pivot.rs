@@ -375,6 +375,12 @@ impl Calculation<'_> {
             }
             headers.push(name);
         }
+        for (field, name) in &pivot.captions.fields {
+            if let Some(header) = headers.get_mut(*field) {
+                self.work = self.work.checked_sub(name.len().saturating_add(64))?;
+                *header = name.clone();
+            }
+        }
         let mut filters = Vec::new();
         for filter in &pivot.filters {
             if let Some(selected) = &filter.selected {
@@ -483,6 +489,18 @@ impl Calculation<'_> {
         } else {
             Value::Text(String::new())
         };
+        let data_caption = pivot.captions.data.as_deref().unwrap_or("Values");
+        let row_caption = pivot.captions.row_header.as_deref().unwrap_or("Row Labels");
+        let column_caption = pivot
+            .captions
+            .column_header
+            .as_deref()
+            .unwrap_or("Column Labels");
+        let total_caption = pivot
+            .captions
+            .grand_total
+            .as_deref()
+            .unwrap_or("Grand Total");
         let mut result = vec![vec![empty.clone(); width]; height];
         for (column, &field) in pivot.rows.iter().enumerate() {
             self.work = self.work.checked_sub(headers[field].len())?;
@@ -490,7 +508,8 @@ impl Calculation<'_> {
             result[header_rows - 1][slots[column].0] = Value::Text(headers[field].clone());
         }
         if let Some(position) = row_position {
-            result[header_rows - 1][slots[position].0] = Value::Text("Values".into());
+            self.work = self.work.checked_sub(data_caption.len())?;
+            result[header_rows - 1][slots[position].0] = Value::Text(data_caption.into());
         } else if pivot.rows.is_empty() {
             result[header_rows - 1][0] = Value::Text(
                 pivot
@@ -501,8 +520,9 @@ impl Calculation<'_> {
             );
         }
         if grouped_headers && !pivot.rows.is_empty() {
+            self.work = self.work.checked_sub(row_caption.len())?;
             result[header_rows - 1][..label_columns].fill(empty.clone());
-            result[header_rows - 1][0] = Value::Text("Row Labels".into());
+            result[header_rows - 1][0] = Value::Text(row_caption.into());
         }
         if column_header_offset != 0 {
             if !on_rows && pivot.values.len() == 1 {
@@ -515,9 +535,9 @@ impl Calculation<'_> {
                     break;
                 }
                 let name = if grouped {
-                    "Column Labels"
+                    column_caption
                 } else if column_position == Some(index) {
-                    "Values"
+                    data_caption
                 } else {
                     &headers[pivot.columns
                         [index - usize::from(column_position.is_some_and(|p| p < index))]]
@@ -568,8 +588,9 @@ impl Calculation<'_> {
                     )?;
             }
             if group.id.is_none() {
+                self.work = self.work.checked_sub(total_caption.len())?;
                 result[column_header_offset + usize::from(column_position == Some(0))][column] =
-                    Value::Text("Grand Total".into());
+                    Value::Text(total_caption.into());
             }
             if let Some(position) =
                 column_position.or_else(|| (!on_rows && pivot.columns.is_empty()).then_some(0))
@@ -646,7 +667,10 @@ impl Calculation<'_> {
                 let slot = slots
                     .get(usize::from(row_position == Some(0)))
                     .map_or(0, |s| s.0);
-                let label = if pivot.layout.is_some() && on_rows && pivot.values.len() > 1 {
+                let label = if let Some(caption) = &pivot.captions.grand_total {
+                    self.work = self.work.checked_sub(caption.len())?;
+                    caption.clone()
+                } else if pivot.layout.is_some() && on_rows && pivot.values.len() > 1 {
                     format!("Total {}", pivot.values[row_group.measure].name)
                 } else {
                     "Grand Total".into()

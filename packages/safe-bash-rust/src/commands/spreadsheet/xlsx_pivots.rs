@@ -193,6 +193,20 @@ pub(super) fn write(
             u8::from(subtotal.is_some_and(|s| s.aggregates.iter().any(|a| a == "automatic"))),
             u8::from(data)
         );
+        if let Some((_, name)) = pivot
+            .captions
+            .fields
+            .iter()
+            .find(|(index, _)| *index == field)
+        {
+            *work = work.checked_sub(name.len().checked_mul(8)?)?;
+            write!(
+                attributes,
+                r#" name="{}""#,
+                escaped(name).replace('\n', "&#10;").replace('\t', "&#9;")
+            )
+            .ok()?;
+        }
         let mut subtotal_count = 0;
         if let Some(subtotal) = subtotal {
             write!(
@@ -418,9 +432,39 @@ pub(super) fn write(
         // ignore this attribute and use the explicit per-field flags above.
         r#"compact="0" compactData="0" outline="0" outlineData="0" xmlns:ssc="urn:poe-code:spreadsheet:pivots:1" xmlns:mc="http://schemas.openxmlformats.org/markup-compatibility/2006" mc:Ignorable="ssc" ssc:legacyLayout="1""#.into()
     };
+    let mut caption_attributes = String::new();
+    for (attribute, caption) in [
+        ("rowHeaderCaption", &pivot.captions.row_header),
+        ("colHeaderCaption", &pivot.captions.column_header),
+        ("grandTotalCaption", &pivot.captions.grand_total),
+    ] {
+        if let Some(caption) = caption {
+            *work = work.checked_sub(caption.len().checked_mul(8)?)?;
+            write!(
+                caption_attributes,
+                r#" {attribute}="{}""#,
+                escaped(caption)
+                    .replace('\n', "&#10;")
+                    .replace('\t', "&#9;")
+            )
+            .ok()?;
+        }
+    }
+    *work = work.checked_sub(
+        pivot
+            .captions
+            .data
+            .as_deref()
+            .unwrap_or("Values")
+            .len()
+            .checked_mul(8)?,
+    )?;
     let definition = format!(
-        r#"{XML}<pivotTableDefinition xmlns="{SS}" name="{}" cacheId="{id}" dataCaption="Values"{data_attributes} {layout_attributes} rowGrandTotals="{}" colGrandTotals="{}" updatedVersion="3" minRefreshableVersion="3" createdVersion="3"><location ref="{location}" firstHeaderRow="{first_header_row}" firstDataRow="{header_rows}" firstDataCol="{}"/><pivotFields count="{field_count}">{pivot_fields}</pivotFields>{axes}<pivotTableStyleInfo name="PivotStyleLight16" showRowHeaders="1" showColHeaders="1" showRowStripes="0" showColStripes="0" showLastColumn="1"/></pivotTableDefinition>"#,
+        r#"{XML}<pivotTableDefinition xmlns="{SS}" name="{}" cacheId="{id}" dataCaption="{}"{caption_attributes}{data_attributes} {layout_attributes} rowGrandTotals="{}" colGrandTotals="{}" updatedVersion="3" minRefreshableVersion="3" createdVersion="3"><location ref="{location}" firstHeaderRow="{first_header_row}" firstDataRow="{header_rows}" firstDataCol="{}"/><pivotFields count="{field_count}">{pivot_fields}</pivotFields>{axes}<pivotTableStyleInfo name="PivotStyleLight16" showRowHeaders="1" showColHeaders="1" showRowStripes="0" showColStripes="0" showLastColumn="1"/></pivotTableDefinition>"#,
         escaped(&pivot.name),
+        escaped(pivot.captions.data.as_deref().unwrap_or("Values"))
+            .replace('\n', "&#10;")
+            .replace('\t', "&#9;"),
         u8::from(pivot.column_totals),
         u8::from(pivot.row_totals),
         label_columns

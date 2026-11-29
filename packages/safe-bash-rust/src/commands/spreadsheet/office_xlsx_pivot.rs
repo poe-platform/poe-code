@@ -2,8 +2,8 @@
 //! Contracts and fixtures: ClosedXML 057f5976 (LICENSE.ClosedXML) and
 //! XlsxWriter 238e935a (LICENSE.XlsxWriter).
 use super::super::{
-    PivotCalculation, PivotDataAxis, PivotFieldLayout, PivotFilter, PivotItem, PivotLayout,
-    PivotSource, PivotSubtotal, PivotTable, PivotValue, model::Value,
+    PivotCalculation, PivotCaptions, PivotDataAxis, PivotFieldLayout, PivotFilter, PivotItem,
+    PivotLayout, PivotSource, PivotSubtotal, PivotTable, PivotValue, model::Value,
 };
 use super::{Imported, attr, elements, xml};
 use std::collections::{BTreeMap, BTreeSet};
@@ -656,7 +656,27 @@ pub(super) fn retain(
                 .remaining
                 .checked_sub(name.len().saturating_mul(2) + 512)
                 .ok_or("Pivot definitions exceed limit")?;
+            let mut captions = PivotCaptions {
+                fields: Vec::new(),
+                row_header: attr(root, "rowHeaderCaption").map(super::super::xlsx_string::decode),
+                column_header: attr(root, "colHeaderCaption")
+                    .map(super::super::xlsx_string::decode),
+                data: attr(root, "dataCaption").map(super::super::xlsx_string::decode),
+                grand_total: attr(root, "grandTotalCaption").map(super::super::xlsx_string::decode),
+            };
+            for (field, definition) in pivot_fields.iter().enumerate() {
+                if let Some(name) = attr(definition, "name") {
+                    imported.remaining = imported
+                        .remaining
+                        .checked_sub(name.len().saturating_add(64))
+                        .ok_or("Pivot captions exceed limit")?;
+                    captions
+                        .fields
+                        .push((field, super::super::xlsx_string::decode(name)));
+                }
+            }
             let pivot = PivotTable {
+                captions,
                 name: name.clone(),
                 sheet,
                 row: location[0],

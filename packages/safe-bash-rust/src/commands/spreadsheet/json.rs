@@ -2,9 +2,9 @@
 //! JSON arrays so a shared JSON document cannot merge half of two cell edits.
 use super::{
     ColorScaleThreshold, ConditionalFormat, ConditionalIcon, ConditionalRule, ConditionalValue,
-    DataBar, IconSet, IconThreshold, PivotCalculation, PivotDataAxis, PivotFieldLayout,
-    PivotFilter, PivotItem, PivotLayout, PivotSource, PivotSubtotal, PivotTable, PivotValue,
-    Spreadsheet, TextOperator, ValueOperator, model::*,
+    DataBar, IconSet, IconThreshold, PivotCalculation, PivotCaptions, PivotDataAxis,
+    PivotFieldLayout, PivotFilter, PivotItem, PivotLayout, PivotSource, PivotSubtotal, PivotTable,
+    PivotValue, Spreadsheet, TextOperator, ValueOperator, model::*,
 };
 use mcp_protocol_rust::json::Value as Json;
 use std::{
@@ -751,6 +751,13 @@ structure!(PivotLayout {
     indent,
     fields
 });
+structure!(PivotCaptions {
+    fields,
+    row_header,
+    column_header,
+    data,
+    grand_total
+});
 structure!(PivotTable {
     name,
     sheet,
@@ -767,7 +774,8 @@ structure!(PivotTable {
     row_totals,
     column_totals;
     subtotals = Vec::new(),
-    layout = None
+    layout = None,
+    captions = PivotCaptions::default()
 });
 
 structure!(RevisionHistory {
@@ -867,7 +875,9 @@ impl Codec for Workbook {
             revisions: Codec::read(v.get("revisions").unwrap_or(&Json::Null))?,
             case_insensitive: Codec::read(v.get("case_insensitive").unwrap_or(&Json::Null))?,
             date1904: Codec::read(v.get("date1904").unwrap_or(&Json::Null))?,
-            precision_as_displayed: Codec::read(v.get("precisionAsDisplayed").unwrap_or(&Json::Null))?,
+            precision_as_displayed: Codec::read(
+                v.get("precisionAsDisplayed").unwrap_or(&Json::Null),
+            )?,
             recalculate: Codec::read(v.get("recalculate").unwrap_or(&Json::Null))?,
             lookup_search: Codec::read(v.get("lookup_search").unwrap_or(&Json::Null))?,
             lookup_substring: Codec::read(v.get("lookup_substring").unwrap_or(&Json::Null))?,
@@ -1300,6 +1310,14 @@ impl Style {
     }
 }
 impl PivotCalculation {
+    pub fn to_json(&self) -> Json {
+        self.json()
+    }
+    pub fn from_json(value: &Json) -> Result<Self> {
+        Self::read(value)
+    }
+}
+impl PivotCaptions {
     pub fn to_json(&self) -> Json {
         self.json()
     }

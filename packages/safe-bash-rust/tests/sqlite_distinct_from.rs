@@ -132,3 +132,43 @@ fn sqlite_distinct_from_preserves_comparison_affinity_and_collation() {
         assert_eq!(result.stdout, expected, "{predicate}");
     }
 }
+
+#[test]
+fn sqlite_distinct_from_is_an_operator_in_select_expressions() {
+    use mcp_protocol_rust::json::{self, Value};
+    let Value::Array(cases) = json::parse(
+        include_bytes!("../../safe-bash-command-sqlite3/src/distinct-from-cases.json"),
+        Default::default(),
+    )
+    .unwrap() else {
+        panic!("array")
+    };
+    let mut failures = Vec::new();
+    for case in cases {
+        let get = |key| {
+            let Value::String(value) = case.get(key).unwrap() else {
+                panic!("string")
+            };
+            String::from_utf16(value).unwrap()
+        };
+        let (mut shell, _) = Shell::with_memory_fs();
+        let result = shell
+            .exec_with_options(
+                "sqlite3 :memory:",
+                ExecOptions {
+                    stdin: Some(get("input")),
+                    ..Default::default()
+                },
+            )
+            .unwrap();
+        if result.exit_code != 0 || !result.stderr.is_empty() || result.stdout != get("stdout") {
+            failures.push(format!(
+                "{}: {result:?}; expected {:?}",
+                get("name"),
+                get("stdout")
+            ));
+        }
+        assert!(!result.used_typescript_bridge);
+    }
+    assert!(failures.is_empty(), "{}", failures.join("\n"));
+}

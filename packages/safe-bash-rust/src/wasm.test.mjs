@@ -16,6 +16,8 @@ import "./sqlite-header-state.wasm.test.mjs";
 import "./sqlite-show-state.wasm.test.mjs";
 import "./sqlite-open.wasm.test.mjs";
 import "./sqlite-schema.wasm.test.mjs";
+import "./sqlite-distinct-from.wasm.test.mjs";
+import "./sqlite-generated-metadata.wasm.test.mjs";
 import "./sqlite-trigger-raise.wasm.test.mjs";
 import "./sqlite-rename-collision.wasm.test.mjs";
 import "./sqlite-rename-index.wasm.test.mjs";

@@ -19065,7 +19065,7 @@ impl SqlTable {
                 |action| action == "REPLACE",
             );
             if replace && let Some(default) = self.defaults.get(&key) {
-                row[index] = eval_sql_row_value(default, &[], &[], &SqlDatabase::default())?;
+                row[index] = eval_sql_row_value(default, &[], &[], &[], &SqlDatabase::default())?;
                 apply_sql_row_affinity(
                     &mut row[index..=index],
                     self.metadata.get(index..=index).unwrap_or_default(),
@@ -21498,8 +21498,9 @@ fn serialize_sql_db(
                             values[*column].clone()
                         }
                     } else {
-                        let value = eval_sql_row_value(expr, &tbl.columns, row, tables)
-                            .unwrap_or_else(|_| SQL_NULL.to_string());
+                        let value =
+                            eval_sql_row_value(expr, &tbl.columns, &tbl.metadata, row, tables)
+                                .unwrap_or_else(|_| SQL_NULL.to_string());
                         if value == SQL_NULL {
                             SqlBtreeVal::Null
                         } else if let Some(bytes) = sql_blob_bytes(&value) {
@@ -21802,6 +21803,7 @@ fn deserialize_sql_db(
                                     .and_then(|default| {
                                         eval_sql_row_value(
                                             default,
+                                            &[],
                                             &[],
                                             &[],
                                             &SqlDatabase::default(),
@@ -22245,16 +22247,73 @@ fn resolve_sql_table_name<'a>(tables: &'a SqlDatabase, name: &'a str) -> &'a str
         .map_or(unqualified, |(key, _)| key.as_str())
 }
 
+fn sql_column_reference(query: &str) -> Option<Vec<String>> {
+    let tokens = sql_identifier_tokens(query);
+    if tokens.len().is_multiple_of(2) {
+        return None;
+    }
+    let mut parts = Vec::new();
+    for (index, (start, end, name)) in tokens.iter().enumerate() {
+        let raw = &query[*start..*end];
+        if index % 2 == 1 {
+            if raw != "." {
+                return None;
+            }
+        } else {
+            if !raw
+                .starts_with(|ch: char| ch.is_alphabetic() || matches!(ch, '_' | '"' | '`' | '['))
+            {
+                return None;
+            }
+            parts.push(name.clone());
+        }
+    }
+    Some(parts)
+}
+
 fn find_sql_col(cols: &[String], target: &str) -> Option<usize> {
     let t = target.trim().trim_matches('"').trim_matches('`');
     if let Some(pos) = cols.iter().position(|c| c.eq_ignore_ascii_case(t)) {
         return Some(pos);
     }
-    let short = t.split('.').next_back().unwrap_or(t);
+    let parts = sql_column_reference(target)?;
+    let qualified = parts.join(".");
+    if let Some(pos) = cols.iter().position(|c| c.eq_ignore_ascii_case(&qualified)) {
+        return Some(pos);
+    }
+    let short = parts.last()?;
     cols.iter().position(|c| {
-        let cs = c.split('.').next_back().unwrap_or(c);
-        cs.eq_ignore_ascii_case(short)
+        c.eq_ignore_ascii_case(short)
+            || c.match_indices('.')
+                .any(|(index, _)| c[index + 1..].eq_ignore_ascii_case(short))
     })
+}
+
+fn sql_from_clause(query: &str) -> Option<(usize, usize)> {
+    let tokens = sql_identifier_tokens(query);
+    let word = |index: usize, word: &str| {
+        tokens
+            .get(index)
+            .is_some_and(|(start, end, _)| query[*start..*end].eq_ignore_ascii_case(word))
+    };
+    let mut depth = 0;
+    for (index, (start, end, _)) in tokens.iter().enumerate() {
+        match &query[*start..*end] {
+            "(" => depth += 1,
+            ")" => depth -= 1,
+            _ => {}
+        }
+        if depth == 0 && word(index, "FROM") {
+            let comparison = index >= 2
+                && word(index - 1, "DISTINCT")
+                && (word(index - 2, "IS")
+                    || index >= 3 && word(index - 2, "NOT") && word(index - 3, "IS"));
+            if !comparison {
+                return Some((*start, *end));
+            }
+        }
+    }
+    None
 }
 
 fn sql_index_predicate(sql: &str) -> Option<&str> {
@@ -22309,7 +22368,7 @@ fn sql_unique_conflicts(
                 .cloned()
                 .unwrap_or_else(|| SQL_NULL.to_string()))
         } else {
-            eval_sql_row_value(expression, &table.columns, row, tables)
+            eval_sql_row_value(expression, &table.columns, &table.metadata, row, tables)
         }
     };
     let key: Vec<String> = expressions
@@ -25391,6 +25450,7 @@ fn find_matching_paren(s: &str) -> Option<usize> {
 fn format_sql_returning(
     rcols: &[String],
     t_cols: &[String],
+    metadata: &[SqlColumnMetadata],
     rows: &[Vec<String>],
     tables: &SqlDatabase,
     json_mode: bool,
@@ -25432,7 +25492,9 @@ fn format_sql_returning(
         .map(|row| {
             expanded_specs
                 .iter()
-                .map(|(expression, _)| eval_sql_row_value(expression, t_cols, row, tables))
+                .map(|(expression, _)| {
+                    eval_sql_row_value(expression, t_cols, metadata, row, tables)
+                })
                 .collect::<Result<Vec<_>, _>>()
         })
         .collect::<Result<Vec<_>, _>>()?;
@@ -25616,6 +25678,11 @@ fn exec_sql_insert(
     }) else {
         return Ok(String::new());
     };
+    let t_metadata = tables
+        .tables
+        .get(&tname)
+        .map(|table| table.metadata.clone())
+        .unwrap_or_default();
     if is_view
         && !triggers.iter().any(|tr| {
             tr.table.eq_ignore_ascii_case(&tname)
@@ -25754,7 +25821,7 @@ fn exec_sql_insert(
     'insert_row: for vals in value_tuples {
         let vals = if !bound && val_pos_opt.is_some() && default_values_pos.is_none() {
             vals.iter()
-                .map(|value| eval_sql_row_value(value, &[], &[], tables))
+                .map(|value| eval_sql_row_value(value, &[], &[], &[], tables))
                 .collect::<Result<Vec<_>, String>>()
                 .inspect_err(|_| *tables = stmt_snap.clone())?
         } else {
@@ -25785,7 +25852,7 @@ fn exec_sql_insert(
                 }
                 defaults_clone.get(&tc.to_ascii_lowercase()).map_or_else(
                     || Ok(SQL_NULL.to_string()),
-                    |default| eval_sql_row_value(default, &[], &[], tables),
+                    |default| eval_sql_row_value(default, &[], &[], &[], tables),
                 )
             })
             .collect::<Result<_, String>>()
@@ -25849,7 +25916,7 @@ fn exec_sql_insert(
             }
         }
         for (position, expression) in &generated {
-            row[*position] = eval_sql_row_value(expression, &t_cols, &row, tables)
+            row[*position] = eval_sql_row_value(expression, &t_cols, &t_metadata, &row, tables)
                 .inspect_err(|_| *tables = stmt_snap.clone())?;
         }
         if let Some(table) = tables.tables.get(&tname) {
@@ -26013,16 +26080,26 @@ fn exec_sql_insert(
                         if let Some((lhs, rhs)) = assign.split_once('=') {
                             if let Some(c_idx) = find_sql_col(&t_cols, lhs.trim()) {
                                 updated_cols.push(c_idx);
-                                updated_row[c_idx] =
-                                    eval_sql_row_value(rhs.trim(), &u_cols, &u_row, tables)
-                                        .inspect_err(|_| *tables = stmt_snap.clone())?;
+                                updated_row[c_idx] = eval_sql_row_value(
+                                    rhs.trim(),
+                                    &u_cols,
+                                    &u_metadata,
+                                    &u_row,
+                                    tables,
+                                )
+                                .inspect_err(|_| *tables = stmt_snap.clone())?;
                             }
                         }
                     }
                     for (position, expression) in &generated {
-                        updated_row[*position] =
-                            eval_sql_row_value(expression, &t_cols, &updated_row, tables)
-                                .inspect_err(|_| *tables = stmt_snap.clone())?;
+                        updated_row[*position] = eval_sql_row_value(
+                            expression,
+                            &t_cols,
+                            &t_metadata,
+                            &updated_row,
+                            tables,
+                        )
+                        .inspect_err(|_| *tables = stmt_snap.clone())?;
                     }
                     apply_sql_row_affinity(
                         &mut updated_row,
@@ -26260,6 +26337,7 @@ fn exec_sql_insert(
         return format_sql_returning(
             &rcols,
             &t_cols,
+            &t_metadata,
             &affected_rows,
             tables,
             json_mode,
@@ -26328,9 +26406,9 @@ fn exec_sql_update(
     });
     let where_pos = find_top_sql_bool_kw(&upper[set_pos + 5..], " WHERE ").map(|p| set_pos + 5 + p);
     let set_end = where_pos.or(ret_pos).unwrap_or(stmt_norm.len());
-    let from_pos =
-        find_top_sql_bool_kw(&upper[set_pos + 5..set_end], " FROM ").map(|p| set_pos + 5 + p);
-    let set_clause = stmt_norm[set_pos + 5..from_pos.unwrap_or(set_end)].trim();
+    let from_pos = sql_from_clause(&stmt_norm[set_pos + 5..set_end])
+        .map(|(start, end)| (set_pos + 5 + start, set_pos + 5 + end));
+    let set_clause = stmt_norm[set_pos + 5..from_pos.map_or(set_end, |(start, _)| start)].trim();
     let where_clause = where_pos.map(|wp| {
         let w_end = ret_pos.unwrap_or(stmt_norm.len());
         stmt_norm[wp + 7..w_end].trim()
@@ -26364,8 +26442,8 @@ fn exec_sql_update(
     for c in &target.columns {
         eval_cols.push(format!("{qualifier}.{c}"));
     }
-    let from_table = if let Some(fp) = from_pos {
-        let from_clause = stmt_norm[fp + 6..set_end].trim();
+    let from_table = if let Some((_, end)) = from_pos {
+        let from_clause = stmt_norm[end..set_end].trim();
         let mut source = resolve_sql_from_table(from_clause, tables, &BTreeMap::new())?
             .ok_or_else(|| format!("Error: no such table: {from_clause}\n"))?;
         let source_name = from_clause
@@ -26450,10 +26528,22 @@ fn exec_sql_update(
             let old_r = r[..t_cols.len()].to_vec();
             let mut new_r = old_r.clone();
             for (c_idx, rhs_expr) in &assigns {
-                new_r[*c_idx] = eval_sql_row_value(rhs_expr, &eval_cols, &eval_r, &tables_snap)?;
+                new_r[*c_idx] = eval_sql_row_value(
+                    rhs_expr,
+                    &eval_cols,
+                    &eval_metadata,
+                    &eval_r,
+                    &tables_snap,
+                )?;
             }
             for (position, expression) in &generated {
-                new_r[*position] = eval_sql_row_value(expression, &t_cols, &new_r, &tables_snap)?;
+                new_r[*position] = eval_sql_row_value(
+                    expression,
+                    &t_cols,
+                    &target.metadata,
+                    &new_r,
+                    &tables_snap,
+                )?;
             }
             apply_sql_row_affinity(&mut new_r, &target.metadata, &t_cols, &tname)?;
             updated_pairs.push((r_idx, old_r, new_r));
@@ -26632,6 +26722,7 @@ fn exec_sql_update(
                                                         default,
                                                         &[],
                                                         &[],
+                                                        &[],
                                                         &SqlDatabase::default(),
                                                     )
                                                 },
@@ -26722,6 +26813,7 @@ fn exec_sql_update(
         return format_sql_returning(
             &rcols,
             &t_cols,
+            &target.metadata,
             &affected_rows,
             tables,
             json_mode,
@@ -26837,6 +26929,7 @@ fn sql_foreign_key_delete_actions(
                                         |default| {
                                             eval_sql_row_value(
                                                 default,
+                                                &[],
                                                 &[],
                                                 &[],
                                                 &SqlDatabase::default(),
@@ -27099,6 +27192,7 @@ fn exec_sql_delete(
         return format_sql_returning(
             &rcols,
             &t_cols,
+            &target.metadata,
             &deleted_rows,
             tables,
             json_mode,
@@ -27374,6 +27468,7 @@ fn resolve_sql_from_table(
                     eval_sql_row_expr(
                         &format!("json_extract({}, {})", je_args[0], je_args[1]),
                         &left_tbl.columns,
+                        &[],
                         lr,
                         tables,
                     )?
@@ -27381,6 +27476,7 @@ fn resolve_sql_from_table(
                     eval_sql_row_expr(
                         je_args.first().copied().unwrap_or(""),
                         &left_tbl.columns,
+                        &[],
                         lr,
                         tables,
                     )?
@@ -28286,10 +28382,10 @@ fn parse_sql_limit(clause: &str, tables: &SqlDatabase) -> Result<(usize, usize),
         (clause, "0")
     };
     Ok((
-        eval_sql_row_expr(count.trim(), &[], &[], tables)?
+        eval_sql_row_expr(count.trim(), &[], &[], &[], tables)?
             .parse()
             .unwrap_or(usize::MAX),
-        eval_sql_row_expr(offset.trim(), &[], &[], tables)?
+        eval_sql_row_expr(offset.trim(), &[], &[], &[], tables)?
             .parse()
             .unwrap_or(0),
     ))
@@ -28444,9 +28540,7 @@ fn eval_sql_select(
         }
     }
 
-    let from_pos = split_top_level_sql_cmp(&upper, " FROM ").map(|(select, _)| select.len());
-
-    let Some(from_pos) = from_pos else {
+    let Some((from_pos, from_end)) = sql_from_clause(stmt) else {
         let raw_exprs = split_top_level_comma(&stmt[6..]);
         let mut aliases = Vec::new();
         let mut vals = Vec::new();
@@ -28455,12 +28549,12 @@ fn eval_sql_select(
             if let Some((expr_part, alias)) = split_sql_explicit_alias(trimmed) {
                 aliases.push(alias);
                 if !tables.preparing {
-                    vals.push(eval_sql_row_value(expr_part, &[], &[], tables)?);
+                    vals.push(eval_sql_row_value(expr_part, &[], &[], &[], tables)?);
                 }
             } else {
                 aliases.push(trimmed.to_string());
                 if !tables.preparing {
-                    vals.push(eval_sql_row_value(trimmed, &[], &[], tables)?);
+                    vals.push(eval_sql_row_value(trimmed, &[], &[], &[], tables)?);
                 }
             }
         }
@@ -28479,7 +28573,7 @@ fn eval_sql_select(
     } else {
         raw_sel
     };
-    let after_from = &stmt[from_pos + 6..];
+    let after_from = &stmt[from_end..];
     let after_upper = after_from.to_ascii_uppercase();
 
     let find_top_kw = |hay_up: &str, kw: &str| -> Option<usize> {
@@ -28629,12 +28723,9 @@ fn eval_sql_select(
                 let (expr_s, alias) = if let Some(target) = split_sql_explicit_alias(trimmed) {
                     target
                 } else {
-                    let def_alias = trimmed
-                        .split('.')
-                        .next_back()
-                        .unwrap_or(trimmed)
-                        .trim_matches('"')
-                        .to_string();
+                    let def_alias = sql_column_reference(trimmed)
+                        .and_then(|parts| parts.last().cloned())
+                        .unwrap_or_else(|| trimmed.to_string());
                     (trimmed, def_alias)
                 };
                 let expr_up = expr_s.to_ascii_uppercase();
@@ -28663,7 +28754,15 @@ fn eval_sql_select(
                         .map(|row| {
                             part_exprs
                                 .iter()
-                                .map(|expr| eval_sql_row_value(expr, &tbl.columns, row, tables))
+                                .map(|expr| {
+                                    eval_sql_row_value(
+                                        expr,
+                                        &tbl.columns,
+                                        &tbl.metadata,
+                                        row,
+                                        tables,
+                                    )
+                                })
                                 .collect::<Result<Vec<_>, String>>()
                         })
                         .collect::<Result<Vec<_>, String>>()?;
@@ -28815,17 +28914,14 @@ fn eval_sql_select(
                         },
                     ));
                 }
-                let mut col_lookup = expr_s
-                    .trim_matches('"')
-                    .trim_start_matches('[')
-                    .trim_end_matches(']');
+                let mut col_lookup = expr_s;
                 let mut force_num = false;
                 if expr_up.starts_with("CAST(") && expr_s.ends_with(')') {
                     let inner = &expr_s[5..expr_s.len() - 1];
                     if let Some(ap) = inner.to_ascii_uppercase().rfind(" AS ") {
                         let target_t = inner[ap + 4..].trim().to_ascii_uppercase();
                         if target_t.starts_with("NUM") || target_t.starts_with("DEC") {
-                            col_lookup = inner[..ap].trim().trim_matches('"');
+                            col_lookup = inner[..ap].trim();
                             force_num = true;
                         }
                     }
@@ -29004,7 +29100,15 @@ fn eval_sql_select(
                             let partition_key = |row: &[String]| {
                                 part_exprs
                                     .iter()
-                                    .map(|expr| eval_sql_row_value(expr, &tbl.columns, row, tables))
+                                    .map(|expr| {
+                                        eval_sql_row_value(
+                                            expr,
+                                            &tbl.columns,
+                                            &tbl.metadata,
+                                            row,
+                                            tables,
+                                        )
+                                    })
                                     .collect::<Result<Vec<_>, String>>()
                             };
                             let my_part = partition_key(r)?;
@@ -29054,7 +29158,14 @@ fn eval_sql_select(
                                     .iter()
                                     .map(|&index| filtered[index])
                                     .collect();
-                                eval_sql_group_expr(fn_part, &tbl.columns, &frame, tables, 0)?
+                                eval_sql_group_expr(
+                                    fn_part,
+                                    &tbl.columns,
+                                    &tbl.metadata,
+                                    &frame,
+                                    tables,
+                                    0,
+                                )?
                             } else if fn_up.starts_with("ROW_NUMBER(") {
                                 (my_pos + 1).to_string()
                             } else if fn_up.starts_with("CUME_DIST(")
@@ -29178,6 +29289,7 @@ fn eval_sql_select(
                                 let default_val = eval_sql_row_value(
                                     args.get(2).copied().unwrap_or("NULL"),
                                     &tbl.columns,
+                                    &tbl.metadata,
                                     r,
                                     tables,
                                 )?;
@@ -29210,7 +29322,13 @@ fn eval_sql_select(
                             };
                             expanded_e.replace_range(fn_start..=over_close, &replacement);
                         }
-                        vals.push(eval_sql_row_value(&expanded_e, &tbl.columns, r, tables)?);
+                        vals.push(eval_sql_row_value(
+                            &expanded_e,
+                            &tbl.columns,
+                            &tbl.metadata,
+                            r,
+                            tables,
+                        )?);
                     }
                     SqlProj::Win {
                         func,
@@ -29274,7 +29392,14 @@ fn eval_sql_select(
                                     .iter()
                                     .map(|&index| filtered[index])
                                     .collect();
-                                eval_sql_group_expr(expression, &tbl.columns, &frame, tables, 0)?
+                                eval_sql_group_expr(
+                                    expression,
+                                    &tbl.columns,
+                                    &tbl.metadata,
+                                    &frame,
+                                    tables,
+                                    0,
+                                )?
                             }
                             SqlWinFn::RowNumber => (my_pos + 1).to_string(),
                             SqlWinFn::CumeDist | SqlWinFn::PercentRank => sql_window_distribution(
@@ -29322,8 +29447,13 @@ fn eval_sql_select(
                                 offset,
                                 default_expr,
                             } => {
-                                let default_val =
-                                    eval_sql_row_value(default_expr, &tbl.columns, r, tables)?;
+                                let default_val = eval_sql_row_value(
+                                    default_expr,
+                                    &tbl.columns,
+                                    &tbl.metadata,
+                                    r,
+                                    tables,
+                                )?;
                                 if my_pos >= *offset {
                                     let prev_i = p_indices[my_pos - *offset];
                                     filtered[prev_i]
@@ -29339,8 +29469,13 @@ fn eval_sql_select(
                                 offset,
                                 default_expr,
                             } => {
-                                let default_val =
-                                    eval_sql_row_value(default_expr, &tbl.columns, r, tables)?;
+                                let default_val = eval_sql_row_value(
+                                    default_expr,
+                                    &tbl.columns,
+                                    &tbl.metadata,
+                                    r,
+                                    tables,
+                                )?;
                                 if my_pos + *offset < p_indices.len() {
                                     let next_i = p_indices[my_pos + *offset];
                                     filtered[next_i]
@@ -29485,7 +29620,7 @@ fn eval_sql_select(
             for (expr, projected, _, _) in &order_keys {
                 keys.push(match projected {
                     Some(index) => values[*index].clone(),
-                    None => eval_sql_row_value(expr, &tbl.columns, row, tables)?,
+                    None => eval_sql_row_value(expr, &tbl.columns, &tbl.metadata, row, tables)?,
                 });
             }
             keyed_rows.push((row, values, keys));
@@ -29647,14 +29782,14 @@ fn exec_sql_aggregate_select(
                         .iter()
                         .find(|(_, alias)| alias.eq_ignore_ascii_case(gspec))
                     {
-                        eval_sql_row_expr(e, cols, r, &empty_tables)?
+                        eval_sql_row_expr(e, cols, metadata, r, &empty_tables)?
                     } else if let Ok(pos) = gspec.parse::<usize>()
                         && pos >= 1
                         && pos <= exprs.len()
                     {
-                        eval_sql_row_expr(&exprs[pos - 1].0, cols, r, &empty_tables)?
+                        eval_sql_row_expr(&exprs[pos - 1].0, cols, metadata, r, &empty_tables)?
                     } else {
-                        eval_sql_row_expr(gspec, cols, r, &empty_tables)?
+                        eval_sql_row_expr(gspec, cols, metadata, r, &empty_tables)?
                     })
                 })
                 .collect::<Result<_, String>>()?;
@@ -29682,9 +29817,9 @@ fn exec_sql_aggregate_select(
             if split_top_level_comma(argument).len() != 1 {
                 continue;
             }
-            let extremum = eval_sql_group_expr(expr, cols, grp, tables, 0)?;
+            let extremum = eval_sql_group_expr(expr, cols, metadata, grp, tables, 0)?;
             for (index, row) in grp.iter().enumerate() {
-                let value = eval_sql_row_expr(argument, cols, row, tables)?;
+                let value = eval_sql_row_expr(argument, cols, metadata, row, tables)?;
                 if value != SQL_NULL
                     && (value == extremum
                         || matches!((value.parse::<f64>(), extremum.parse::<f64>()),
@@ -29701,7 +29836,9 @@ fn exec_sql_aggregate_select(
             if eu.contains("OVER (") || eu.contains("OVER(") {
                 row_vals.push(String::new());
             } else {
-                row_vals.push(eval_sql_group_expr(e, cols, grp, tables, source_row)?);
+                row_vals.push(eval_sql_group_expr(
+                    e, cols, metadata, grp, tables, source_row,
+                )?);
             }
         }
         if let Some(hc) = having_clause {
@@ -29718,7 +29855,7 @@ fn exec_sql_aggregate_select(
                 })
                 .collect();
             let ext_grp_refs: Vec<&Vec<String>> = ext_grp.iter().collect();
-            if !eval_sql_having(hc, &ext_cols, &ext_grp_refs, tables, source_row)? {
+            if !eval_sql_having(hc, &ext_cols, metadata, &ext_grp_refs, tables, source_row)? {
                 continue;
             }
         }
@@ -29780,6 +29917,7 @@ fn exec_sql_aggregate_select(
             eval_sql_group_expr(
                 key_expr,
                 cols,
+                metadata,
                 &out_grps[row_i].0,
                 tables,
                 out_grps[row_i].1,
@@ -29922,7 +30060,7 @@ fn exec_sql_aggregate_select(
                         .iter()
                         .map(|&index| &values[index])
                         .collect();
-                    eval_sql_group_expr(expression, &aggregate_columns, &frame, tables, 0)?
+                    eval_sql_group_expr(expression, &aggregate_columns, &[], &frame, tables, 0)?
                 } else if fn_up.starts_with("ROW_NUMBER(") {
                     (pos + 1).to_string()
                 } else if fn_up.starts_with("DENSE_RANK(") {
@@ -29997,6 +30135,7 @@ fn exec_sql_aggregate_select(
                         AggOrdTarget::Expr(expr) => eval_sql_group_expr(
                             expr,
                             cols,
+                            metadata,
                             &out_grps[row_i].0,
                             tables,
                             out_grps[row_i].1,
@@ -30091,6 +30230,7 @@ fn split_top_level_sql_cmp<'a>(s: &'a str, op: &str) -> Option<(&'a str, &'a str
 fn eval_sql_having(
     hc: &str,
     cols: &[String],
+    metadata: &[SqlColumnMetadata],
     grp: &[&Vec<String>],
     tables: &SqlDatabase,
     source_row: usize,
@@ -30100,6 +30240,7 @@ fn eval_sql_having(
         return eval_sql_having(
             &trimmed[1..trimmed.len() - 1],
             cols,
+            metadata,
             grp,
             tables,
             source_row,
@@ -30108,14 +30249,14 @@ fn eval_sql_having(
     let upper = trimmed.to_ascii_uppercase();
     if let Some(or_p) = find_top_sql_bool_kw(&upper, " OR ") {
         return Ok(
-            eval_sql_having(&trimmed[..or_p], cols, grp, tables, source_row)?
-                || eval_sql_having(&trimmed[or_p + 4..], cols, grp, tables, source_row)?,
+            eval_sql_having(&trimmed[..or_p], cols, metadata, grp, tables, source_row)?
+                || eval_sql_having(&trimmed[or_p + 4..], cols, metadata, grp, tables, source_row)?,
         );
     }
     if let Some(and_p) = find_top_sql_bool_kw(&upper, " AND ") {
         return Ok(
-            eval_sql_having(&trimmed[..and_p], cols, grp, tables, source_row)?
-                && eval_sql_having(&trimmed[and_p + 5..], cols, grp, tables, source_row)?,
+            eval_sql_having(&trimmed[..and_p], cols, metadata, grp, tables, source_row)?
+                && eval_sql_having(&trimmed[and_p + 5..], cols, metadata, grp, tables, source_row)?,
         );
     }
     if upper.starts_with("NOT ") && !upper.starts_with("NOT EXISTS") && !upper.contains(" NOT IN (")
@@ -30123,6 +30264,7 @@ fn eval_sql_having(
         return Ok(!eval_sql_having(
             &trimmed[4..],
             cols,
+            metadata,
             grp,
             tables,
             source_row,
@@ -30130,8 +30272,8 @@ fn eval_sql_having(
     }
     for op in [">=", "<=", "!=", "<>", "=", ">", "<"] {
         if let Some((lhs, rhs)) = split_top_level_sql_cmp(trimmed, op) {
-            let lv = eval_sql_group_expr(lhs.trim(), cols, grp, tables, source_row)?;
-            let rv = eval_sql_group_expr(rhs.trim(), cols, grp, tables, source_row)?;
+            let lv = eval_sql_group_expr(lhs.trim(), cols, metadata, grp, tables, source_row)?;
+            let rv = eval_sql_group_expr(rhs.trim(), cols, metadata, grp, tables, source_row)?;
             let ord = match (lv.parse::<f64>(), rv.parse::<f64>()) {
                 (Ok(na), Ok(nb)) => na.partial_cmp(&nb).unwrap_or(std::cmp::Ordering::Equal),
                 _ => lv.cmp(&rv),
@@ -30148,7 +30290,7 @@ fn eval_sql_having(
         }
     }
     if let Some(first_row) = grp.get(source_row) {
-        return eval_sql_where(trimmed, cols, &[], first_row, tables);
+        return eval_sql_where(trimmed, cols, metadata, first_row, tables);
     }
     Ok(true)
 }
@@ -30315,13 +30457,14 @@ fn get_sql_json_path<'a>(value: &'a JVal, segments: &[JVal]) -> Option<&'a JVal>
 fn eval_sql_json_extract(
     args: &[&str],
     cols: &[String],
+    metadata: &[SqlColumnMetadata],
     row: &[String],
     tables: &SqlDatabase,
 ) -> Result<JVal, String> {
     let Some(doc_arg) = args.first() else {
         return Ok(JVal::Null);
     };
-    let doc = eval_sql_row_expr(doc_arg, cols, row, tables)?;
+    let doc = eval_sql_row_expr(doc_arg, cols, metadata, row, tables)?;
     let Some(value) = parse_json_stream(&doc)
         .ok()
         .and_then(|mut values| values.pop())
@@ -30330,7 +30473,7 @@ fn eval_sql_json_extract(
     };
     let mut values = Vec::with_capacity(args.len().saturating_sub(1));
     for path in &args[1..] {
-        let path = eval_sql_row_expr(path, cols, row, tables)?;
+        let path = eval_sql_row_expr(path, cols, metadata, row, tables)?;
         values.push(
             parse_sql_json_path(&path, &value)
                 .map(|segs| get_jq_jval_path(&value, &segs))
@@ -30414,8 +30557,7 @@ fn substitute_correlated_subquery(
     tables: &SqlDatabase,
 ) -> Result<String, String> {
     let upper = sub_sql.to_ascii_uppercase();
-    let from = find_top_sql_bool_kw(&upper, " FROM ").map(|start| {
-        let start = start + 6;
+    let from = sql_from_clause(sub_sql).map(|(_, start)| {
         let end = [" WHERE ", " GROUP BY ", " HAVING ", " ORDER BY ", " LIMIT "]
             .into_iter()
             .filter_map(|kw| find_top_sql_bool_kw(&upper[start..], kw))
@@ -30639,10 +30781,11 @@ fn sql_bitwise_and(left: &str, right: &str) -> String {
 fn eval_sql_row_expr(
     expr: &str,
     cols: &[String],
+    metadata: &[SqlColumnMetadata],
     row: &[String],
     tables: &SqlDatabase,
 ) -> Result<String, String> {
-    let mut value = eval_sql_row_value(expr, cols, row, tables)?;
+    let mut value = eval_sql_row_value(expr, cols, metadata, row, tables)?;
     if value.starts_with(SQL_TEXT_PREFIX) {
         value.drain(..SQL_TEXT_PREFIX.len());
     }
@@ -30652,6 +30795,7 @@ fn eval_sql_row_expr(
 fn eval_sql_row_value(
     expr: &str,
     cols: &[String],
+    metadata: &[SqlColumnMetadata],
     row: &[String],
     tables: &SqlDatabase,
 ) -> Result<String, String> {
@@ -30681,8 +30825,9 @@ fn eval_sql_row_value(
                 if keyword == " AND " && upper[..position].contains(" BETWEEN ") {
                     continue;
                 }
-                let lhs = eval_sql_row_expr(&s[..position], cols, row, tables)?;
-                let rhs = eval_sql_row_expr(&s[position + keyword.len()..], cols, row, tables)?;
+                let lhs = eval_sql_row_expr(&s[..position], cols, metadata, row, tables)?;
+                let rhs =
+                    eval_sql_row_expr(&s[position + keyword.len()..], cols, metadata, row, tables)?;
                 let truth = |value: &str| {
                     (value != SQL_NULL).then(|| value.trim().parse::<f64>().unwrap_or(0.0) != 0.0)
                 };
@@ -30701,7 +30846,7 @@ fn eval_sql_row_value(
             }
         }
         if upper.starts_with("NOT ") {
-            let value = eval_sql_row_expr(&s[4..], cols, row, tables)?;
+            let value = eval_sql_row_expr(&s[4..], cols, metadata, row, tables)?;
             return Ok(if value == SQL_NULL {
                 SQL_NULL
             } else if value.trim().parse::<f64>().unwrap_or(0.0) == 0.0 {
@@ -30712,10 +30857,25 @@ fn eval_sql_row_value(
             .to_string());
         }
     }
+    for operator in [
+        " IS NOT DISTINCT FROM ",
+        " IS DISTINCT FROM ",
+        " IS NOT ",
+        " IS ",
+    ] {
+        if !upper.starts_with("CASE ") && split_top_level_sql_cmp(&upper, operator).is_some() {
+            return Ok(match eval_sql_predicate(s, cols, metadata, row, tables)? {
+                Some(true) => "1",
+                Some(false) => "0",
+                None => SQL_NULL,
+            }
+            .to_string());
+        }
+    }
     // Split the lowest-precedence operator; concatenation binds above arithmetic.
     if let Some((sp, op)) = find_sql_binary_operator(s) {
-        let lv_s = eval_sql_row_expr(&s[..sp], cols, row, tables)?;
-        let rv_s = eval_sql_row_expr(&s[sp + op.len()..], cols, row, tables)?;
+        let lv_s = eval_sql_row_expr(&s[..sp], cols, metadata, row, tables)?;
+        let rv_s = eval_sql_row_expr(&s[sp + op.len()..], cols, metadata, row, tables)?;
         if lv_s == SQL_NULL || rv_s == SQL_NULL {
             return Ok(SQL_NULL.to_string());
         }
@@ -30773,7 +30933,7 @@ fn eval_sql_row_value(
         return Ok(res.to_string());
     }
     if let Some((inner, _)) = split_sql_collation(s) {
-        return eval_sql_row_value(inner, cols, row, tables);
+        return eval_sql_row_value(inner, cols, metadata, row, tables);
     }
     if s.starts_with('"')
         && s.ends_with('"')
@@ -30816,7 +30976,7 @@ fn eval_sql_row_value(
             )?;
             return Ok(res.lines().next().unwrap_or(SQL_NULL).to_string());
         }
-        return eval_sql_row_value(inner, cols, row, tables);
+        return eval_sql_row_value(inner, cols, metadata, row, tables);
     }
     if upper.starts_with("EXISTS") {
         let after_ex = s[6..].trim();
@@ -30848,10 +31008,10 @@ fn eval_sql_row_value(
         let inner = s[5..s.len() - 4].trim();
         let (base_opt, branches, else_opt) = split_sql_case_branches(inner);
         if let Some(base_expr) = base_opt {
-            let base_val = eval_sql_row_expr(base_expr, cols, row, tables)?;
+            let base_val = eval_sql_row_expr(base_expr, cols, metadata, row, tables)?;
             if base_val != SQL_NULL {
                 for (cond_s, then_val) in branches {
-                    let when_val = eval_sql_row_expr(cond_s, cols, row, tables)?;
+                    let when_val = eval_sql_row_expr(cond_s, cols, metadata, row, tables)?;
                     let matches = if let (Ok(bn), Ok(wn)) =
                         (base_val.parse::<f64>(), when_val.parse::<f64>())
                     {
@@ -30860,19 +31020,19 @@ fn eval_sql_row_value(
                         base_val == when_val
                     };
                     if matches {
-                        return eval_sql_row_value(then_val, cols, row, tables);
+                        return eval_sql_row_value(then_val, cols, metadata, row, tables);
                     }
                 }
             }
         } else {
             for (cond_s, then_val) in branches {
-                if eval_sql_where(cond_s, cols, &[], row, tables)? {
-                    return eval_sql_row_value(then_val, cols, row, tables);
+                if eval_sql_where(cond_s, cols, metadata, row, tables)? {
+                    return eval_sql_row_value(then_val, cols, metadata, row, tables);
                 }
             }
         }
         return Ok(else_opt
-            .map(|ev| eval_sql_row_value(ev, cols, row, tables))
+            .map(|ev| eval_sql_row_value(ev, cols, metadata, row, tables))
             .transpose()?
             .unwrap_or_else(|| SQL_NULL.to_string()));
     }
@@ -30887,7 +31047,7 @@ fn eval_sql_row_value(
         }
         let msg = args
             .get(1)
-            .map(|a| eval_sql_row_expr(a, cols, row, tables))
+            .map(|a| eval_sql_row_expr(a, cols, metadata, row, tables))
             .transpose()?
             .unwrap_or_else(|| mode.clone());
         if mode == "FAIL" {
@@ -30898,7 +31058,7 @@ fn eval_sql_row_value(
     if (upper.starts_with("COALESCE(") || upper.starts_with("IFNULL(")) && s.ends_with(')') {
         let pfx = if upper.starts_with("IFNULL(") { 7 } else { 9 };
         for arg in split_top_level_comma(&s[pfx..s.len() - 1]) {
-            let v = eval_sql_row_value(arg, cols, row, tables)?;
+            let v = eval_sql_row_value(arg, cols, metadata, row, tables)?;
             if v != SQL_NULL {
                 return Ok(v);
             }
@@ -30908,18 +31068,18 @@ fn eval_sql_row_value(
     if upper.starts_with("IIF(") && s.ends_with(')') {
         let args = split_top_level_comma(&s[4..s.len() - 1]);
         if args.len() >= 2 {
-            let cond_ok = eval_sql_where(args[0], cols, &[], row, tables)?;
+            let cond_ok = eval_sql_where(args[0], cols, metadata, row, tables)?;
             if cond_ok {
-                return eval_sql_row_value(args[1], cols, row, tables);
+                return eval_sql_row_value(args[1], cols, metadata, row, tables);
             }
             if let Some(f_arg) = args.get(2) {
-                return eval_sql_row_value(f_arg, cols, row, tables);
+                return eval_sql_row_value(f_arg, cols, metadata, row, tables);
             }
             return Ok(SQL_NULL.to_string());
         }
     }
     if upper.starts_with("LENGTH(") && s.ends_with(')') {
-        let inner = eval_sql_row_expr(&s[7..s.len() - 1], cols, row, tables)?;
+        let inner = eval_sql_row_expr(&s[7..s.len() - 1], cols, metadata, row, tables)?;
         if inner == SQL_NULL {
             return Ok(SQL_NULL.to_string());
         }
@@ -30929,7 +31089,7 @@ fn eval_sql_row_value(
         return Ok(inner.chars().count().to_string());
     }
     if upper.starts_with("OCTET_LENGTH(") && s.ends_with(')') {
-        let inner = eval_sql_row_expr(&s[13..s.len() - 1], cols, row, tables)?;
+        let inner = eval_sql_row_expr(&s[13..s.len() - 1], cols, metadata, row, tables)?;
         if inner == SQL_NULL {
             return Ok(SQL_NULL.to_string());
         }
@@ -30946,17 +31106,17 @@ fn eval_sql_row_value(
         };
         let parts = split_top_level_comma(&s[pfx..s.len() - 1]);
         if parts.len() >= 2 {
-            let text = eval_sql_row_expr(parts[0], cols, row, tables)?;
+            let text = eval_sql_row_expr(parts[0], cols, metadata, row, tables)?;
             if text == SQL_NULL {
                 return Ok(SQL_NULL.to_string());
             }
             let chs: Vec<char> = text.chars().collect();
-            let pos = eval_sql_row_expr(parts[1], cols, row, tables)?
+            let pos = eval_sql_row_expr(parts[1], cols, metadata, row, tables)?
                 .trim()
                 .parse::<f64>()
                 .unwrap_or(1.0) as isize;
             let mut len = if parts.len() >= 3 {
-                eval_sql_row_expr(parts[2], cols, row, tables)?
+                eval_sql_row_expr(parts[2], cols, metadata, row, tables)?
                     .trim()
                     .parse::<f64>()
                     .unwrap_or(0.0) as isize
@@ -30992,8 +31152,8 @@ fn eval_sql_row_value(
     if upper.starts_with("INSTR(") && s.ends_with(')') {
         let args = split_top_level_comma(&s[6..s.len() - 1]);
         if args.len() >= 2 {
-            let hay = eval_sql_row_expr(args[0], cols, row, tables)?;
-            let needle = eval_sql_row_expr(args[1], cols, row, tables)?;
+            let hay = eval_sql_row_expr(args[0], cols, metadata, row, tables)?;
+            let needle = eval_sql_row_expr(args[1], cols, metadata, row, tables)?;
             if needle.is_empty() {
                 return Ok("1".to_string());
             }
@@ -31011,7 +31171,7 @@ fn eval_sql_row_value(
             let is_max = upper.starts_with("MAX(");
             let mut best_raw: Option<String> = None;
             for a in args {
-                let v = eval_sql_row_expr(a, cols, row, tables)?;
+                let v = eval_sql_row_expr(a, cols, metadata, row, tables)?;
                 if v == SQL_NULL {
                     return Ok(SQL_NULL.to_string());
                 }
@@ -31040,10 +31200,10 @@ fn eval_sql_row_value(
     if upper.starts_with("JSON_ARRAY_LENGTH(") && s.ends_with(')') {
         let args = split_top_level_comma(&s[18..s.len() - 1]);
         if let Some(doc_arg) = args.first() {
-            let doc_s = eval_sql_row_expr(doc_arg, cols, row, tables)?;
+            let doc_s = eval_sql_row_expr(doc_arg, cols, metadata, row, tables)?;
             let path_s = args
                 .get(1)
-                .map(|a| eval_sql_row_expr(a, cols, row, tables))
+                .map(|a| eval_sql_row_expr(a, cols, metadata, row, tables))
                 .transpose()?
                 .unwrap_or_else(|| "$".to_string());
             if let Ok(mut parsed) = parse_json_stream(&doc_s)
@@ -31062,7 +31222,7 @@ fn eval_sql_row_value(
         return Ok("0".to_string());
     }
     if upper.starts_with("ABS(") && s.ends_with(')') {
-        let v = eval_sql_row_value(&s[4..s.len() - 1], cols, row, tables)?;
+        let v = eval_sql_row_value(&s[4..s.len() - 1], cols, metadata, row, tables)?;
         if let Ok(n) = v.parse::<i64>() {
             return n
                 .checked_abs()
@@ -31080,7 +31240,7 @@ fn eval_sql_row_value(
         let start = if unixepoch { 10 } else { 9 };
         let args = split_top_level_comma(&s[start..s.len() - 1])
             .into_iter()
-            .map(|arg| eval_sql_row_expr(arg, cols, row, tables))
+            .map(|arg| eval_sql_row_expr(arg, cols, metadata, row, tables))
             .collect::<Result<Vec<_>, _>>()?;
         let Some(base) = args.first() else {
             return Ok(SQL_NULL.to_string());
@@ -31104,7 +31264,7 @@ fn eval_sql_row_value(
         let Some(base) = args.first() else {
             return Ok(SQL_NULL.to_string());
         };
-        let base = eval_sql_row_expr(base, cols, row, tables)?;
+        let base = eval_sql_row_expr(base, cols, metadata, row, tables)?;
         let Some((y, m, d, hh, mm, ss)) = apply_sql_datetime_modifiers(&base, &args[1..]) else {
             return Ok(SQL_NULL.to_string());
         };
@@ -31119,14 +31279,14 @@ fn eval_sql_row_value(
     if upper.starts_with("ROUND(") && s.ends_with(')') {
         let args = split_top_level_comma(&s[6..s.len() - 1]);
         if let Some(first) = args.first() {
-            let raw_v = eval_sql_row_expr(first, cols, row, tables)?;
+            let raw_v = eval_sql_row_expr(first, cols, metadata, row, tables)?;
             if raw_v == SQL_NULL {
                 return Ok(SQL_NULL.to_string());
             }
             let n = raw_v.parse::<f64>().unwrap_or(0.0);
             let digits = args
                 .get(1)
-                .map(|d| eval_sql_row_expr(d, cols, row, tables))
+                .map(|d| eval_sql_row_expr(d, cols, metadata, row, tables))
                 .transpose()?
                 .and_then(|value| value.parse::<i32>().ok())
                 .unwrap_or(0);
@@ -31156,7 +31316,7 @@ fn eval_sql_row_value(
             && find_matching_paren(&inner[12..]) == Some(inner.len() - 13)
         {
             let args = split_top_level_comma(&inner[13..inner.len() - 1]);
-            let value = eval_sql_json_extract(&args, cols, row, tables)?;
+            let value = eval_sql_json_extract(&args, cols, metadata, row, tables)?;
             return Ok(match value {
                 JVal::Null => "null",
                 JVal::Bool(_) => "integer",
@@ -31170,7 +31330,7 @@ fn eval_sql_row_value(
             }
             .to_string());
         }
-        let v = eval_sql_row_value(inner_raw, cols, row, tables)?;
+        let v = eval_sql_row_value(inner_raw, cols, metadata, row, tables)?;
         if v.starts_with(SQL_TEXT_PREFIX) {
             return Ok("text".to_string());
         }
@@ -31195,7 +31355,7 @@ fn eval_sql_row_value(
         let inner_raw = s[6..s.len() - 1].trim();
         let is_str_lit = (inner_raw.starts_with('\'') && inner_raw.ends_with('\''))
             || (inner_raw.starts_with('"') && inner_raw.ends_with('"'));
-        let v = eval_sql_row_value(inner_raw, cols, row, tables)?;
+        let v = eval_sql_row_value(inner_raw, cols, metadata, row, tables)?;
         if let Some(hex) = v.strip_prefix(SQL_BLOB_PREFIX) {
             return Ok(format!("X'{hex}'"));
         }
@@ -31214,7 +31374,7 @@ fn eval_sql_row_value(
         return Ok(format!("'{}'", sql_output_text(&v).replace('\'', "''")));
     }
     if upper.starts_with("HEX(") && s.ends_with(')') {
-        let inner = eval_sql_row_expr(&s[4..s.len() - 1], cols, row, tables)?;
+        let inner = eval_sql_row_expr(&s[4..s.len() - 1], cols, metadata, row, tables)?;
         if inner == SQL_NULL {
             return Ok(String::new());
         }
@@ -31232,8 +31392,8 @@ fn eval_sql_row_value(
         let mut entries = Vec::new();
         let mut ai = 0usize;
         while ai + 1 < args.len() {
-            let k = eval_sql_row_expr(args[ai], cols, row, tables)?;
-            let v_s = eval_sql_row_value(args[ai + 1], cols, row, tables)?;
+            let k = eval_sql_row_expr(args[ai], cols, metadata, row, tables)?;
+            let v_s = eval_sql_row_value(args[ai + 1], cols, metadata, row, tables)?;
             let jv = parse_sql_arg_to_jval(&v_s, args[ai + 1]);
             entries.push((k, jv));
             ai += 2;
@@ -31245,7 +31405,7 @@ fn eval_sql_row_value(
         let items: Vec<JVal> = args
             .into_iter()
             .map(|a| {
-                let v_s = eval_sql_row_value(a, cols, row, tables)?;
+                let v_s = eval_sql_row_value(a, cols, metadata, row, tables)?;
                 Ok(parse_sql_arg_to_jval(&v_s, a))
             })
             .collect::<Result<_, String>>()?;
@@ -31254,13 +31414,13 @@ fn eval_sql_row_value(
     if upper.starts_with("NULLIF(") && s.ends_with(')') {
         let args = split_top_level_comma(&s[7..s.len() - 1]);
         if args.len() >= 2 {
-            let a = eval_sql_row_expr(args[0], cols, row, tables)?;
-            let b = eval_sql_row_expr(args[1], cols, row, tables)?;
+            let a = eval_sql_row_expr(args[0], cols, metadata, row, tables)?;
+            let b = eval_sql_row_expr(args[1], cols, metadata, row, tables)?;
             return Ok(if a == b { SQL_NULL.to_string() } else { a });
         }
     }
     if upper.starts_with("UPPER(") && s.ends_with(')') {
-        let value = eval_sql_row_expr(&s[6..s.len() - 1], cols, row, tables)?;
+        let value = eval_sql_row_expr(&s[6..s.len() - 1], cols, metadata, row, tables)?;
         return Ok(if value == SQL_NULL {
             value
         } else {
@@ -31268,7 +31428,7 @@ fn eval_sql_row_value(
         });
     }
     if upper.starts_with("LOWER(") && s.ends_with(')') {
-        let value = eval_sql_row_expr(&s[6..s.len() - 1], cols, row, tables)?;
+        let value = eval_sql_row_expr(&s[6..s.len() - 1], cols, metadata, row, tables)?;
         return Ok(if value == SQL_NULL {
             value
         } else {
@@ -31281,14 +31441,15 @@ fn eval_sql_row_value(
         let pfx = if upper.starts_with("TRIM(") { 5 } else { 6 };
         let args = split_top_level_comma(&s[pfx..s.len() - 1]);
         if let Some(first) = args.first() {
-            let base = eval_sql_row_expr(first, cols, row, tables)?;
+            let base = eval_sql_row_expr(first, cols, metadata, row, tables)?;
             if base == SQL_NULL {
                 return Ok(SQL_NULL.to_string());
             }
             if let Some(chars_arg) = args.get(1) {
-                let cut_chars: Vec<char> = eval_sql_row_expr(chars_arg, cols, row, tables)?
-                    .chars()
-                    .collect();
+                let cut_chars: Vec<char> =
+                    eval_sql_row_expr(chars_arg, cols, metadata, row, tables)?
+                        .chars()
+                        .collect();
                 let pred = |c: char| cut_chars.contains(&c);
                 return Ok(if upper.starts_with("LTRIM(") {
                     base.trim_start_matches(pred).to_string()
@@ -31310,22 +31471,22 @@ fn eval_sql_row_value(
     if upper.starts_with("REPLACE(") && s.ends_with(')') {
         let args = split_top_level_comma(&s[8..s.len() - 1]);
         if args.len() >= 3 {
-            let base = eval_sql_row_expr(args[0], cols, row, tables)?;
+            let base = eval_sql_row_expr(args[0], cols, metadata, row, tables)?;
             if base == SQL_NULL {
                 return Ok(SQL_NULL.to_string());
             }
-            let from_s = eval_sql_row_expr(args[1], cols, row, tables)?;
-            let to_s = eval_sql_row_expr(args[2], cols, row, tables)?;
+            let from_s = eval_sql_row_expr(args[1], cols, metadata, row, tables)?;
+            let to_s = eval_sql_row_expr(args[2], cols, metadata, row, tables)?;
             return Ok(base.replace(&from_s, &to_s));
         }
     }
     if (upper.starts_with("PRINTF(") || upper.starts_with("FORMAT(")) && s.ends_with(')') {
         let args = split_top_level_comma(&s[7..s.len() - 1]);
         if let Some(fmt_raw) = args.first() {
-            let fmt_s = eval_sql_row_expr(fmt_raw, cols, row, tables)?;
+            let fmt_s = eval_sql_row_expr(fmt_raw, cols, metadata, row, tables)?;
             let eval_args: Vec<String> = args[1..]
                 .iter()
-                .map(|a| eval_sql_row_expr(a, cols, row, tables))
+                .map(|a| eval_sql_row_expr(a, cols, metadata, row, tables))
                 .collect::<Result<_, String>>()?;
             return Ok(eval_sql_printf(&fmt_s, &eval_args));
         }
@@ -31334,7 +31495,7 @@ fn eval_sql_row_value(
         let args = split_top_level_comma(&s[7..s.len() - 1]);
         let mut out_s = String::new();
         for a in args {
-            let v = eval_sql_row_expr(a, cols, row, tables)?;
+            let v = eval_sql_row_expr(a, cols, metadata, row, tables)?;
             if v != SQL_NULL {
                 out_s.push_str(&v);
             }
@@ -31344,10 +31505,10 @@ fn eval_sql_row_value(
     if upper.starts_with("CONCAT_WS(") && s.ends_with(')') {
         let args = split_top_level_comma(&s[10..s.len() - 1]);
         if let Some(sep_arg) = args.first() {
-            let sep_s = eval_sql_row_expr(sep_arg, cols, row, tables)?;
+            let sep_s = eval_sql_row_expr(sep_arg, cols, metadata, row, tables)?;
             let mut parts_v = Vec::new();
             for a in &args[1..] {
-                let v = eval_sql_row_expr(a, cols, row, tables)?;
+                let v = eval_sql_row_expr(a, cols, metadata, row, tables)?;
                 if v != SQL_NULL {
                     parts_v.push(v);
                 }
@@ -31360,18 +31521,18 @@ fn eval_sql_row_value(
         let is_left = upper.starts_with("LPAD(");
         let args = split_top_level_comma(&s[5..s.len() - 1]);
         if args.len() >= 2 {
-            let base = eval_sql_row_expr(args[0], cols, row, tables)?;
+            let base = eval_sql_row_expr(args[0], cols, metadata, row, tables)?;
             if base == SQL_NULL {
                 return Ok(SQL_NULL.to_string());
             }
-            let target_len = eval_sql_row_expr(args[1], cols, row, tables)?
+            let target_len = eval_sql_row_expr(args[1], cols, metadata, row, tables)?
                 .trim()
                 .parse::<f64>()
                 .unwrap_or(0.0)
                 .max(0.0) as usize;
             let pad_s = args
                 .get(2)
-                .map(|a| eval_sql_row_expr(a, cols, row, tables))
+                .map(|a| eval_sql_row_expr(a, cols, metadata, row, tables))
                 .transpose()?
                 .filter(|p| !p.is_empty())
                 .unwrap_or_else(|| " ".to_string());
@@ -31395,11 +31556,11 @@ fn eval_sql_row_value(
     if upper.starts_with("REPEAT(") && s.ends_with(')') {
         let args = split_top_level_comma(&s[7..s.len() - 1]);
         if args.len() >= 2 {
-            let base = eval_sql_row_expr(args[0], cols, row, tables)?;
+            let base = eval_sql_row_expr(args[0], cols, metadata, row, tables)?;
             if base == SQL_NULL {
                 return Ok(SQL_NULL.to_string());
             }
-            let count = eval_sql_row_expr(args[1], cols, row, tables)?
+            let count = eval_sql_row_expr(args[1], cols, metadata, row, tables)?
                 .trim()
                 .parse::<f64>()
                 .unwrap_or(0.0)
@@ -31408,7 +31569,7 @@ fn eval_sql_row_value(
         }
     }
     if upper.starts_with("REVERSE(") && s.ends_with(')') {
-        let base = eval_sql_row_expr(&s[8..s.len() - 1], cols, row, tables)?;
+        let base = eval_sql_row_expr(&s[8..s.len() - 1], cols, metadata, row, tables)?;
         if base == SQL_NULL {
             return Ok(SQL_NULL.to_string());
         }
@@ -31418,7 +31579,7 @@ fn eval_sql_row_value(
         let args = split_top_level_comma(&s[5..s.len() - 1]);
         let mut out_s = String::new();
         for a in args {
-            let cp = eval_sql_row_expr(a, cols, row, tables)?
+            let cp = eval_sql_row_expr(a, cols, metadata, row, tables)?
                 .trim()
                 .parse::<f64>()
                 .unwrap_or(0.0)
@@ -31430,7 +31591,7 @@ fn eval_sql_row_value(
         return Ok(out_s);
     }
     if upper.starts_with("UNICODE(") && s.ends_with(')') {
-        let base = eval_sql_row_expr(&s[8..s.len() - 1], cols, row, tables)?;
+        let base = eval_sql_row_expr(&s[8..s.len() - 1], cols, metadata, row, tables)?;
         if base == SQL_NULL {
             return Ok(SQL_NULL.to_string());
         }
@@ -31441,7 +31602,7 @@ fn eval_sql_row_value(
             .unwrap_or_default());
     }
     if upper.starts_with("UNHEX(") && s.ends_with(')') {
-        let h: String = eval_sql_row_expr(&s[6..s.len() - 1], cols, row, tables)?
+        let h: String = eval_sql_row_expr(&s[6..s.len() - 1], cols, metadata, row, tables)?
             .chars()
             .filter(|c| !c.is_whitespace())
             .collect();
@@ -31459,7 +31620,7 @@ fn eval_sql_row_value(
         return Ok(String::from_utf8_lossy(&bytes).to_string());
     }
     if upper.starts_with("SIGN(") && s.ends_with(')') {
-        let v = eval_sql_row_expr(&s[5..s.len() - 1], cols, row, tables)?;
+        let v = eval_sql_row_expr(&s[5..s.len() - 1], cols, metadata, row, tables)?;
         if v == SQL_NULL {
             return Ok(SQL_NULL.to_string());
         }
@@ -31481,7 +31642,7 @@ fn eval_sql_row_value(
     {
         let open_p = s.find('(').unwrap_or(4);
         let fn_name = &upper[..open_p];
-        let v = eval_sql_row_expr(&s[open_p + 1..s.len() - 1], cols, row, tables)?;
+        let v = eval_sql_row_expr(&s[open_p + 1..s.len() - 1], cols, metadata, row, tables)?;
         if v == SQL_NULL {
             return Ok(SQL_NULL.to_string());
         }
@@ -31505,8 +31666,8 @@ fn eval_sql_row_value(
         let fn_name = &upper[..open_p];
         let args = split_top_level_comma(&s[open_p + 1..s.len() - 1]);
         if args.len() >= 2 {
-            let va = eval_sql_row_expr(args[0], cols, row, tables)?;
-            let vb = eval_sql_row_expr(args[1], cols, row, tables)?;
+            let va = eval_sql_row_expr(args[0], cols, metadata, row, tables)?;
+            let vb = eval_sql_row_expr(args[1], cols, metadata, row, tables)?;
             if va == SQL_NULL || vb == SQL_NULL {
                 return Ok(SQL_NULL.to_string());
             }
@@ -31532,13 +31693,13 @@ fn eval_sql_row_value(
     }
     if upper.starts_with("JSON_QUOTE(") && s.ends_with(')') {
         let raw_arg = s[11..s.len() - 1].trim();
-        let val_s = eval_sql_row_value(raw_arg, cols, row, tables)?;
+        let val_s = eval_sql_row_value(raw_arg, cols, metadata, row, tables)?;
         return Ok(parse_sql_arg_to_jval(&val_s, raw_arg).to_json_string(true, false, 0));
     }
     if upper.starts_with("CAST(") && find_matching_paren(&s[4..]) == Some(s.len() - 5) {
         let inner = &s[5..s.len() - 1];
         if let Some(ap) = inner.to_ascii_uppercase().rfind(" AS ") {
-            let val = eval_sql_row_expr(&inner[..ap], cols, row, tables)?;
+            let val = eval_sql_row_expr(&inner[..ap], cols, metadata, row, tables)?;
             if val == SQL_NULL {
                 return Ok(SQL_NULL.to_string());
             }
@@ -31591,7 +31752,7 @@ fn eval_sql_row_value(
     }
     if upper.starts_with("JSON_EXTRACT(") && s.ends_with(')') {
         let args = split_top_level_comma(&s[13..s.len() - 1]);
-        let value = eval_sql_json_extract(&args, cols, row, tables)?;
+        let value = eval_sql_json_extract(&args, cols, metadata, row, tables)?;
         return Ok(match value {
             JVal::Null => SQL_NULL.to_string(),
             JVal::Bool(true) => "1".to_string(),
@@ -31603,13 +31764,13 @@ fn eval_sql_row_value(
     if upper.starts_with("JSON_TYPE(") && s.ends_with(')') {
         let args = split_top_level_comma(&s[10..s.len() - 1]);
         if let Some(doc_arg) = args.first() {
-            let doc_s = eval_sql_row_expr(doc_arg, cols, row, tables)?;
+            let doc_s = eval_sql_row_expr(doc_arg, cols, metadata, row, tables)?;
             if let Ok(mut parsed) = parse_json_stream(&doc_s)
                 && let Some(jval) = parsed.pop()
             {
                 let path_s = args
                     .get(1)
-                    .map(|a| eval_sql_row_expr(a, cols, row, tables))
+                    .map(|a| eval_sql_row_expr(a, cols, metadata, row, tables))
                     .transpose()?
                     .unwrap_or_else(|| "$".to_string());
                 let Some(segs) = parse_sql_json_path(&path_s, &jval) else {
@@ -31638,7 +31799,7 @@ fn eval_sql_row_value(
         return Ok(SQL_NULL.to_string());
     }
     if upper.starts_with("JSON(") && s.ends_with(')') {
-        let doc_s = eval_sql_row_expr(&s[5..s.len() - 1], cols, row, tables)?;
+        let doc_s = eval_sql_row_expr(&s[5..s.len() - 1], cols, metadata, row, tables)?;
         if let Ok(mut parsed) = parse_json_stream(&doc_s)
             && let Some(jv) = parsed.pop()
         {
@@ -31647,7 +31808,7 @@ fn eval_sql_row_value(
         return Ok(doc_s);
     }
     if upper.starts_with("JSON_VALID(") && s.ends_with(')') {
-        let doc_s = eval_sql_row_expr(&s[11..s.len() - 1], cols, row, tables)?;
+        let doc_s = eval_sql_row_expr(&s[11..s.len() - 1], cols, metadata, row, tables)?;
         return Ok(if parse_json_stream(&doc_s).is_ok_and(|v| !v.is_empty()) {
             "1".to_string()
         } else {
@@ -31662,14 +31823,14 @@ fn eval_sql_row_value(
         let open_p = s.find('(').unwrap_or(8);
         let args = split_top_level_comma(&s[open_p + 1..s.len() - 1]);
         if let Some(doc_arg) = args.first() {
-            let doc_s = eval_sql_row_expr(doc_arg, cols, row, tables)?;
+            let doc_s = eval_sql_row_expr(doc_arg, cols, metadata, row, tables)?;
             if let Ok(mut parsed) = parse_json_stream(&doc_s)
                 && let Some(mut jval) = parsed.pop()
             {
                 let mut ai = 1usize;
                 while ai + 1 < args.len() {
-                    let path_s = eval_sql_row_expr(args[ai], cols, row, tables)?;
-                    let val_s = eval_sql_row_expr(args[ai + 1], cols, row, tables)?;
+                    let path_s = eval_sql_row_expr(args[ai], cols, metadata, row, tables)?;
+                    let val_s = eval_sql_row_expr(args[ai + 1], cols, metadata, row, tables)?;
                     let Some(segs) = parse_sql_json_path(&path_s, &jval) else {
                         ai += 2;
                         continue;
@@ -31695,12 +31856,12 @@ fn eval_sql_row_value(
     if upper.starts_with("JSON_REMOVE(") && s.ends_with(')') {
         let args = split_top_level_comma(&s[12..s.len() - 1]);
         if let Some(doc_arg) = args.first() {
-            let doc_s = eval_sql_row_expr(doc_arg, cols, row, tables)?;
+            let doc_s = eval_sql_row_expr(doc_arg, cols, metadata, row, tables)?;
             if let Ok(mut parsed) = parse_json_stream(&doc_s)
                 && let Some(mut jval) = parsed.pop()
             {
                 for p_arg in &args[1..] {
-                    let path_s = eval_sql_row_expr(p_arg, cols, row, tables)?;
+                    let path_s = eval_sql_row_expr(p_arg, cols, metadata, row, tables)?;
                     let Some(segs) = parse_sql_json_path(&path_s, &jval) else {
                         continue;
                     };
@@ -31714,8 +31875,8 @@ fn eval_sql_row_value(
     if upper.starts_with("JSON_PATCH(") && s.ends_with(')') {
         let args = split_top_level_comma(&s[11..s.len() - 1]);
         if args.len() >= 2 {
-            let doc_s = eval_sql_row_expr(args[0], cols, row, tables)?;
-            let patch_s = eval_sql_row_expr(args[1], cols, row, tables)?;
+            let doc_s = eval_sql_row_expr(args[0], cols, metadata, row, tables)?;
+            let patch_s = eval_sql_row_expr(args[1], cols, metadata, row, tables)?;
             if let (Ok(mut pd), Ok(mut pp)) =
                 (parse_json_stream(&doc_s), parse_json_stream(&patch_s))
                 && let (Some(mut jdoc), Some(jpatch)) = (pd.pop(), pp.pop())
@@ -31727,8 +31888,8 @@ fn eval_sql_row_value(
         return Ok(SQL_NULL.to_string());
     }
     if let Some((lhs, rhs)) = s.split_once("->>") {
-        let doc_s = eval_sql_row_expr(lhs, cols, row, tables)?;
-        let path_s = eval_sql_row_expr(rhs, cols, row, tables)?;
+        let doc_s = eval_sql_row_expr(lhs, cols, metadata, row, tables)?;
+        let path_s = eval_sql_row_expr(rhs, cols, metadata, row, tables)?;
         if let Ok(mut parsed) = parse_json_stream(&doc_s)
             && let Some(jval) = parsed.pop()
         {
@@ -31745,8 +31906,8 @@ fn eval_sql_row_value(
         return Ok(SQL_NULL.to_string());
     }
     if let Some((lhs, rhs)) = s.split_once("->") {
-        let doc_s = eval_sql_row_expr(lhs, cols, row, tables)?;
-        let path_s = eval_sql_row_expr(rhs, cols, row, tables)?;
+        let doc_s = eval_sql_row_expr(lhs, cols, metadata, row, tables)?;
+        let path_s = eval_sql_row_expr(rhs, cols, metadata, row, tables)?;
         if let Ok(mut parsed) = parse_json_stream(&doc_s)
             && let Some(jval) = parsed.pop()
         {
@@ -31762,7 +31923,7 @@ fn eval_sql_row_value(
         return Ok(SQL_NULL.to_string());
     }
     if let Some(rest) = s.strip_prefix('-') {
-        if let Ok(n) = eval_sql_row_expr(rest.trim(), cols, row, tables)?.parse::<f64>() {
+        if let Ok(n) = eval_sql_row_expr(rest.trim(), cols, metadata, row, tables)?.parse::<f64>() {
             let neg = -n;
             if (neg - neg.round()).abs() < 1e-9 {
                 return Ok((neg.round() as i64).to_string());
@@ -31770,7 +31931,7 @@ fn eval_sql_row_value(
             return Ok(neg.to_string());
         }
     } else if let Some(rest) = s.strip_prefix('+')
-        && let Ok(n) = eval_sql_row_expr(rest.trim(), cols, row, tables)?.parse::<f64>()
+        && let Ok(n) = eval_sql_row_expr(rest.trim(), cols, metadata, row, tables)?.parse::<f64>()
     {
         if (n - n.round()).abs() < 1e-9 {
             return Ok((n.round() as i64).to_string());
@@ -31949,6 +32110,7 @@ fn split_sql_aggregate_filter(expression: &str) -> Option<(&str, &str)> {
 fn eval_sql_group_expr(
     expr: &str,
     cols: &[String],
+    metadata: &[SqlColumnMetadata],
     grp: &[&Vec<String>],
     tables: &SqlDatabase,
     source_row: usize,
@@ -31956,8 +32118,9 @@ fn eval_sql_group_expr(
     let s = expr.trim();
     // Split the lowest-precedence operator; concatenation binds above arithmetic.
     if let Some((sp, op)) = find_sql_binary_operator(s) {
-        let lv_s = eval_sql_group_expr(&s[..sp], cols, grp, tables, source_row)?;
-        let rv_s = eval_sql_group_expr(&s[sp + op.len()..], cols, grp, tables, source_row)?;
+        let lv_s = eval_sql_group_expr(&s[..sp], cols, metadata, grp, tables, source_row)?;
+        let rv_s =
+            eval_sql_group_expr(&s[sp + op.len()..], cols, metadata, grp, tables, source_row)?;
         if op == "&" {
             return Ok(sql_bitwise_and(&lv_s, &rv_s));
         }
@@ -32029,10 +32192,10 @@ fn eval_sql_group_expr(
         let prefix_len = if is_type { 10 } else { 13 };
         let args = split_top_level_comma(&s[prefix_len..s.len() - 1]);
         if let Some(doc_arg) = args.first() {
-            let doc_s = eval_sql_group_expr(doc_arg, cols, grp, tables, source_row)?;
+            let doc_s = eval_sql_group_expr(doc_arg, cols, metadata, grp, tables, source_row)?;
             let path_s = args
                 .get(1)
-                .map(|a| eval_sql_group_expr(a, cols, grp, tables, source_row))
+                .map(|a| eval_sql_group_expr(a, cols, metadata, grp, tables, source_row))
                 .transpose()?
                 .unwrap_or_else(|| "$".to_string());
             if let Ok(mut parsed) = parse_json_stream(&doc_s)
@@ -32077,10 +32240,11 @@ fn eval_sql_group_expr(
         let inner = s[5..s.len() - 4].trim();
         let (base_opt, branches, else_opt) = split_sql_case_branches(inner);
         if let Some(base_expr) = base_opt {
-            let base_val = eval_sql_group_expr(base_expr, cols, grp, tables, source_row)?;
+            let base_val = eval_sql_group_expr(base_expr, cols, metadata, grp, tables, source_row)?;
             if base_val != SQL_NULL {
                 for (cond_s, then_val) in branches {
-                    let when_val = eval_sql_group_expr(cond_s, cols, grp, tables, source_row)?;
+                    let when_val =
+                        eval_sql_group_expr(cond_s, cols, metadata, grp, tables, source_row)?;
                     let matches = if let (Ok(bn), Ok(wn)) =
                         (base_val.parse::<f64>(), when_val.parse::<f64>())
                     {
@@ -32089,7 +32253,9 @@ fn eval_sql_group_expr(
                         base_val == when_val
                     };
                     if matches {
-                        return eval_sql_group_expr(then_val, cols, grp, tables, source_row);
+                        return eval_sql_group_expr(
+                            then_val, cols, metadata, grp, tables, source_row,
+                        );
                     }
                 }
             }
@@ -32098,37 +32264,44 @@ fn eval_sql_group_expr(
                 let cond_up = cond_s.to_ascii_uppercase();
                 let cond_ok = if let Some(is_null_p) = cond_up.rfind(" IS NULL") {
                     let target_e = cond_s[..is_null_p].trim();
-                    let v = eval_sql_group_expr(target_e, cols, grp, tables, source_row)?;
+                    let v = eval_sql_group_expr(target_e, cols, metadata, grp, tables, source_row)?;
                     v == SQL_NULL
                 } else if let Some(is_not_null_p) = cond_up.rfind(" IS NOT NULL") {
                     let target_e = cond_s[..is_not_null_p].trim();
-                    let v = eval_sql_group_expr(target_e, cols, grp, tables, source_row)?;
+                    let v = eval_sql_group_expr(target_e, cols, metadata, grp, tables, source_row)?;
                     v != SQL_NULL
                 } else {
-                    eval_sql_having(cond_s, cols, grp, tables, source_row)?
+                    eval_sql_having(cond_s, cols, metadata, grp, tables, source_row)?
                 };
                 if cond_ok {
-                    return eval_sql_group_expr(then_val, cols, grp, tables, source_row);
+                    return eval_sql_group_expr(then_val, cols, metadata, grp, tables, source_row);
                 }
             }
         }
-        return eval_sql_group_expr(else_opt.unwrap_or("NULL"), cols, grp, tables, source_row);
+        return eval_sql_group_expr(
+            else_opt.unwrap_or("NULL"),
+            cols,
+            metadata,
+            grp,
+            tables,
+            source_row,
+        );
     }
     if s.starts_with('(') && find_matching_paren(s) == Some(s.len() - 1) {
         let inner = s[1..s.len() - 1].trim();
         if !inner.to_ascii_uppercase().starts_with("SELECT ") {
-            return eval_sql_group_expr(inner, cols, grp, tables, source_row);
+            return eval_sql_group_expr(inner, cols, metadata, grp, tables, source_row);
         }
     }
     let empty_tables = tables;
     if let Some((base_agg, w_cond)) = split_sql_aggregate_filter(s) {
         let mut filtered_grp = Vec::new();
         for r in grp {
-            if eval_sql_where(w_cond, cols, &[], r, &empty_tables)? {
+            if eval_sql_where(w_cond, cols, metadata, r, &empty_tables)? {
                 filtered_grp.push(*r);
             }
         }
-        return eval_sql_group_expr(base_agg, cols, &filtered_grp, tables, 0);
+        return eval_sql_group_expr(base_agg, cols, metadata, &filtered_grp, tables, 0);
     }
     if upper.starts_with("PRINTF(") && s.ends_with(')') {
         let args = split_top_level_comma(&s[7..s.len() - 1]);
@@ -32136,7 +32309,7 @@ fn eval_sql_group_expr(
             let fmt_s = args[0].trim().trim_matches('\'').trim_matches('"');
             let eval_args: Vec<String> = args[1..]
                 .iter()
-                .map(|a| eval_sql_group_expr(a, cols, grp, tables, source_row))
+                .map(|a| eval_sql_group_expr(a, cols, metadata, grp, tables, source_row))
                 .collect::<Result<_, String>>()?;
             return Ok(eval_sql_printf(fmt_s, &eval_args));
         }
@@ -32145,7 +32318,7 @@ fn eval_sql_group_expr(
         let inner = &s[5..s.len() - 1];
         if let Some(as_pos) = inner.to_ascii_uppercase().rfind(" AS ") {
             let sub = inner[..as_pos].trim();
-            let val = eval_sql_group_expr(sub, cols, grp, tables, source_row)?;
+            let val = eval_sql_group_expr(sub, cols, metadata, grp, tables, source_row)?;
             if let Ok(n) = val.parse::<f64>() {
                 return Ok((n as i64).to_string());
             }
@@ -32155,14 +32328,14 @@ fn eval_sql_group_expr(
     if upper.starts_with("ROUND(") && upper.ends_with(')') {
         let args = split_top_level_comma(&s[6..s.len() - 1]);
         if let Some(first) = args.first() {
-            let raw_v = eval_sql_group_expr(first, cols, grp, tables, source_row)?;
+            let raw_v = eval_sql_group_expr(first, cols, metadata, grp, tables, source_row)?;
             if raw_v == SQL_NULL {
                 return Ok(SQL_NULL.to_string());
             }
             let n = raw_v.parse::<f64>().unwrap_or(0.0);
             let digits = args
                 .get(1)
-                .map(|d| eval_sql_group_expr(d, cols, grp, tables, source_row))
+                .map(|d| eval_sql_group_expr(d, cols, metadata, grp, tables, source_row))
                 .transpose()?
                 .and_then(|value| value.parse::<i32>().ok())
                 .unwrap_or(0);
@@ -32180,7 +32353,7 @@ fn eval_sql_group_expr(
     if (upper.starts_with("COALESCE(") || upper.starts_with("IFNULL(")) && upper.ends_with(')') {
         let pfx = if upper.starts_with("IFNULL(") { 7 } else { 9 };
         for arg in split_top_level_comma(&s[pfx..s.len() - 1]) {
-            let v = eval_sql_group_expr(arg, cols, grp, tables, source_row)?;
+            let v = eval_sql_group_expr(arg, cols, metadata, grp, tables, source_row)?;
             if v != SQL_NULL {
                 return Ok(v);
             }
@@ -32190,11 +32363,11 @@ fn eval_sql_group_expr(
     if upper.starts_with("IIF(") && upper.ends_with(')') {
         let args = split_top_level_comma(&s[4..s.len() - 1]);
         if args.len() >= 2 {
-            if eval_sql_having(args[0], cols, grp, tables, source_row)? {
-                return eval_sql_group_expr(args[1], cols, grp, tables, source_row);
+            if eval_sql_having(args[0], cols, metadata, grp, tables, source_row)? {
+                return eval_sql_group_expr(args[1], cols, metadata, grp, tables, source_row);
             }
             if let Some(f_arg) = args.get(2) {
-                return eval_sql_group_expr(f_arg, cols, grp, tables, source_row);
+                return eval_sql_group_expr(f_arg, cols, metadata, grp, tables, source_row);
             }
             return Ok(SQL_NULL.to_string());
         }
@@ -32208,7 +32381,7 @@ fn eval_sql_group_expr(
             let dist_expr = inner[9..].trim();
             let mut seen = std::collections::BTreeSet::new();
             for r in grp {
-                let v = eval_sql_row_expr(dist_expr, cols, r, &empty_tables)?;
+                let v = eval_sql_row_expr(dist_expr, cols, metadata, r, &empty_tables)?;
                 if v != SQL_NULL {
                     seen.insert(v);
                 }
@@ -32217,7 +32390,7 @@ fn eval_sql_group_expr(
         }
         let mut cnt = 0;
         for r in grp {
-            if eval_sql_row_expr(inner, cols, r, &empty_tables)? != SQL_NULL {
+            if eval_sql_row_expr(inner, cols, metadata, r, &empty_tables)? != SQL_NULL {
                 cnt += 1;
             }
         }
@@ -32238,7 +32411,7 @@ fn eval_sql_group_expr(
             .unwrap_or(",");
         let mut vals: Vec<String> = Vec::new();
         for r in grp {
-            let v = eval_sql_row_expr(col_expr, cols, r, &empty_tables)?;
+            let v = eval_sql_row_expr(col_expr, cols, metadata, r, &empty_tables)?;
             if v != SQL_NULL {
                 if !is_distinct || !vals.contains(&v) {
                     vals.push(v);
@@ -32256,8 +32429,8 @@ fn eval_sql_group_expr(
         let mut entries = Vec::new();
         let mut ai = 0usize;
         while ai + 1 < args.len() {
-            let k = eval_sql_group_expr(args[ai], cols, grp, tables, source_row)?;
-            let v_s = eval_sql_group_expr(args[ai + 1], cols, grp, tables, source_row)?;
+            let k = eval_sql_group_expr(args[ai], cols, metadata, grp, tables, source_row)?;
+            let v_s = eval_sql_group_expr(args[ai + 1], cols, metadata, grp, tables, source_row)?;
             let jv = parse_sql_arg_to_jval(&v_s, args[ai + 1]);
             entries.push((k, jv));
             ai += 2;
@@ -32269,7 +32442,7 @@ fn eval_sql_group_expr(
         let items: Vec<JVal> = args
             .into_iter()
             .map(|a| {
-                let v_s = eval_sql_group_expr(a, cols, grp, tables, source_row)?;
+                let v_s = eval_sql_group_expr(a, cols, metadata, grp, tables, source_row)?;
                 Ok(parse_sql_arg_to_jval(&v_s, a))
             })
             .collect::<Result<_, String>>()?;
@@ -32280,7 +32453,7 @@ fn eval_sql_group_expr(
         let items: Vec<JVal> = grp
             .iter()
             .map(|r| {
-                let v = eval_sql_row_value(inner, cols, r, &empty_tables)?;
+                let v = eval_sql_row_value(inner, cols, metadata, r, &empty_tables)?;
                 Ok(parse_sql_arg_to_jval(&v, inner))
             })
             .collect::<Result<_, String>>()?;
@@ -32291,8 +32464,8 @@ fn eval_sql_group_expr(
         if args.len() >= 2 {
             let mut entries = Vec::new();
             for r in grp {
-                let k = eval_sql_row_expr(args[0], cols, r, &empty_tables)?;
-                let v = eval_sql_row_value(args[1], cols, r, &empty_tables)?;
+                let k = eval_sql_row_expr(args[0], cols, metadata, r, &empty_tables)?;
+                let v = eval_sql_row_value(args[1], cols, metadata, r, &empty_tables)?;
                 let jv = parse_sql_arg_to_jval(&v, args[1]);
                 entries.push((k, jv));
             }
@@ -32304,7 +32477,7 @@ fn eval_sql_group_expr(
         let inner_expr = &s[4..s.len() - 1];
         let mut best: Option<String> = None;
         for r in grp {
-            let value = eval_sql_row_value(inner_expr, cols, r, &empty_tables)?;
+            let value = eval_sql_row_value(inner_expr, cols, metadata, r, &empty_tables)?;
             if value == SQL_NULL {
                 continue;
             }
@@ -32325,7 +32498,9 @@ fn eval_sql_group_expr(
         let inner_expr = &s[6..s.len() - 1];
         let mut sum = 0.0;
         for r in grp {
-            if let Ok(n) = eval_sql_row_expr(inner_expr, cols, r, &empty_tables)?.parse::<f64>() {
+            if let Ok(n) =
+                eval_sql_row_expr(inner_expr, cols, metadata, r, &empty_tables)?.parse::<f64>()
+            {
                 sum += n;
             }
         }
@@ -32348,7 +32523,7 @@ fn eval_sql_group_expr(
         let mut sum = 0.0;
         let mut has_number = false;
         for r in grp {
-            let v = eval_sql_row_expr(inner_expr, cols, r, &empty_tables)?;
+            let v = eval_sql_row_expr(inner_expr, cols, metadata, r, &empty_tables)?;
             if v == SQL_NULL {
                 continue;
             }
@@ -32392,7 +32567,7 @@ fn eval_sql_group_expr(
         let mut count = 0usize;
         let mut seen_raw: std::collections::BTreeSet<String> = std::collections::BTreeSet::new();
         for r in grp {
-            let v = eval_sql_row_expr(inner_expr, cols, r, &empty_tables)?;
+            let v = eval_sql_row_expr(inner_expr, cols, metadata, r, &empty_tables)?;
             if v == SQL_NULL {
                 continue;
             }
@@ -32447,9 +32622,9 @@ fn eval_sql_group_expr(
             .unwrap_or_default());
     }
     if let Some(first_row) = grp.get(source_row) {
-        return eval_sql_row_value(s, cols, first_row, &empty_tables);
+        return eval_sql_row_value(s, cols, metadata, first_row, &empty_tables);
     }
-    eval_sql_row_value(s, &[], &[], &empty_tables)
+    eval_sql_row_value(s, &[], &[], &[], &empty_tables)
 }
 
 fn days_in_month(y: i32, m: i32) -> i32 {
@@ -32993,7 +33168,7 @@ fn eval_sql_predicate(
     // CASE owns its branch predicates; evaluate the result before inspecting
     // comparisons or boolean operators inside those branches.
     if upper.starts_with("CASE ") && upper.ends_with(" END") {
-        let value = eval_sql_row_expr(trimmed, columns, row, tables)?;
+        let value = eval_sql_row_expr(trimmed, columns, metadata, row, tables)?;
         return Ok((value != SQL_NULL).then(|| value.trim().parse::<f64>().unwrap_or(0.0) != 0.0));
     }
 
@@ -33046,11 +33221,11 @@ fn eval_sql_predicate(
         let lhs = trimmed[..position].trim();
         let bounds = &trimmed[position + length..];
         if let Some(and_p) = find_top_sql_bool_kw(&bounds.to_ascii_uppercase(), " AND ") {
-            let lv = eval_sql_row_expr(lhs, columns, row, tables)?;
+            let lv = eval_sql_row_expr(lhs, columns, metadata, row, tables)?;
             let low_expr = bounds[..and_p].trim();
             let high_expr = bounds[and_p + 5..].trim();
-            let low = eval_sql_row_expr(low_expr, columns, row, tables)?;
-            let high = eval_sql_row_expr(high_expr, columns, row, tables)?;
+            let low = eval_sql_row_expr(low_expr, columns, metadata, row, tables)?;
+            let high = eval_sql_row_expr(high_expr, columns, metadata, row, tables)?;
             let above_low = (lv != SQL_NULL && low != SQL_NULL).then(|| {
                 compare_sql_values((lhs, &lv), (low_expr, &low), columns, metadata)
                     != std::cmp::Ordering::Less
@@ -33119,7 +33294,9 @@ fn eval_sql_predicate(
                 }
                 let values = expressions
                     .iter()
-                    .map(|expression| eval_sql_row_value(expression, columns, row, tables))
+                    .map(|expression| {
+                        eval_sql_row_value(expression, columns, metadata, row, tables)
+                    })
                     .collect::<Result<Vec<_>, _>>()?;
                 let mut found = Some(false);
                 for candidate in &result.rows {
@@ -33154,7 +33331,7 @@ fn eval_sql_predicate(
                 }
                 return Ok(found.map(|value| value != negated));
             }
-            let lv = eval_sql_row_expr(lhs, columns, row, tables)?;
+            let lv = eval_sql_row_expr(lhs, columns, metadata, row, tables)?;
             if negated {
                 if inner.is_empty() {
                     return Ok(Some(true));
@@ -33164,7 +33341,7 @@ fn eval_sql_predicate(
                     return Ok(Some(false));
                 }
                 for item in split_top_level_comma(inner) {
-                    let value = eval_sql_row_expr(item, columns, row, tables)?;
+                    let value = eval_sql_row_expr(item, columns, metadata, row, tables)?;
                     if value == SQL_NULL
                         || compare_sql_values((lhs, &lv), ("", &value), columns, metadata).is_eq()
                     {
@@ -33175,7 +33352,7 @@ fn eval_sql_predicate(
             }
             let items: Vec<String> = split_top_level_comma(inner)
                 .into_iter()
-                .map(|it| eval_sql_row_expr(it, columns, row, tables))
+                .map(|it| eval_sql_row_expr(it, columns, metadata, row, tables))
                 .collect::<Result<_, String>>()?;
             // IN-list candidates have no affinity or collation; use the left operand's.
             return Ok(Some(items.iter().any(|value| {
@@ -33194,8 +33371,8 @@ fn eval_sql_predicate(
             let position = lhs.len();
             let lhs = trimmed[..position].trim();
             let rhs = trimmed[position + operator.len()..].trim();
-            let lv = eval_sql_row_expr(lhs, columns, row, tables)?;
-            let rv = eval_sql_row_expr(rhs, columns, row, tables)?;
+            let lv = eval_sql_row_value(lhs, columns, metadata, row, tables)?;
+            let rv = eval_sql_row_value(rhs, columns, metadata, row, tables)?;
             let equal = if lv == SQL_NULL || rv == SQL_NULL {
                 lv == rv
             } else {
@@ -33212,11 +33389,11 @@ fn eval_sql_predicate(
             find_top_sql_bool_kw(&upper, keyword).map(|position| (position, keyword, negate))
         })
     {
-        let value = eval_sql_row_expr(&trimmed[..position], columns, row, tables)?;
+        let value = eval_sql_row_expr(&trimmed[..position], columns, metadata, row, tables)?;
         let rhs = &trimmed[position + keyword.len()..];
         let (pattern, escape) =
             if let Some(ep) = find_top_sql_bool_kw(&rhs.to_ascii_uppercase(), " ESCAPE ") {
-                let escape = eval_sql_row_expr(&rhs[ep + 8..], columns, row, tables)?;
+                let escape = eval_sql_row_expr(&rhs[ep + 8..], columns, metadata, row, tables)?;
                 let mut chars = escape.chars();
                 let first = chars.next();
                 if escape == SQL_NULL || first.is_none() || chars.next().is_some() {
@@ -33226,7 +33403,7 @@ fn eval_sql_predicate(
             } else {
                 (rhs, None)
             };
-        let pattern = eval_sql_row_expr(pattern, columns, row, tables)?;
+        let pattern = eval_sql_row_expr(pattern, columns, metadata, row, tables)?;
         return Ok(Some(
             value != SQL_NULL
                 && pattern != SQL_NULL
@@ -33234,8 +33411,8 @@ fn eval_sql_predicate(
         ));
     }
     if let Some(ngp) = find_top_sql_bool_kw(&upper, " NOT GLOB ") {
-        let lv = eval_sql_row_expr(&trimmed[..ngp], columns, row, tables)?;
-        let pat = eval_sql_row_expr(&trimmed[ngp + 10..], columns, row, tables)?;
+        let lv = eval_sql_row_expr(&trimmed[..ngp], columns, metadata, row, tables)?;
+        let pat = eval_sql_row_expr(&trimmed[ngp + 10..], columns, metadata, row, tables)?;
         return Ok(Some(!sql_wildcard_match(
             lv.as_bytes(),
             pat.as_bytes(),
@@ -33244,8 +33421,8 @@ fn eval_sql_predicate(
         )));
     }
     if let Some(gp) = find_top_sql_bool_kw(&upper, " GLOB ") {
-        let lv = eval_sql_row_expr(&trimmed[..gp], columns, row, tables)?;
-        let pat = eval_sql_row_expr(&trimmed[gp + 6..], columns, row, tables)?;
+        let lv = eval_sql_row_expr(&trimmed[..gp], columns, metadata, row, tables)?;
+        let pat = eval_sql_row_expr(&trimmed[gp + 6..], columns, metadata, row, tables)?;
         return Ok(Some(sql_wildcard_match(
             lv.as_bytes(),
             pat.as_bytes(),
@@ -33255,7 +33432,7 @@ fn eval_sql_predicate(
     }
     if let Some(mp) = find_top_sql_bool_kw(&upper, " MATCH ") {
         let lhs_name = trimmed[..mp].trim();
-        let pat = eval_sql_row_expr(&trimmed[mp + 7..], columns, row, tables)?;
+        let pat = eval_sql_row_expr(&trimmed[mp + 7..], columns, metadata, row, tables)?;
         let hay_text = if let Some(c_idx) = find_sql_col(columns, lhs_name) {
             row.get(c_idx).cloned().unwrap_or_default()
         } else {
@@ -33293,8 +33470,8 @@ fn eval_sql_predicate(
         return Ok(Some(pat.split(" OR ").any(matches_all)));
     }
     if let Some(rp) = find_top_sql_bool_kw(&upper, " REGEXP ") {
-        let lv = eval_sql_row_expr(&trimmed[..rp], columns, row, tables)?;
-        let pat = eval_sql_row_expr(&trimmed[rp + 8..], columns, row, tables)?;
+        let lv = eval_sql_row_expr(&trimmed[..rp], columns, metadata, row, tables)?;
+        let pat = eval_sql_row_expr(&trimmed[rp + 8..], columns, metadata, row, tables)?;
         if let Some(rest) = pat.strip_prefix('^') {
             return Ok(Some(lv.starts_with(rest)));
         }
@@ -33315,8 +33492,8 @@ fn eval_sql_predicate(
             let mut unknown = false;
             let mut ord = std::cmp::Ordering::Equal;
             for (lhs, rhs) in left.into_iter().zip(right) {
-                let lv = eval_sql_row_expr(lhs.trim(), columns, row, tables)?;
-                let rv = eval_sql_row_expr(rhs.trim(), columns, row, tables)?;
+                let lv = eval_sql_row_expr(lhs.trim(), columns, metadata, row, tables)?;
+                let rv = eval_sql_row_expr(rhs.trim(), columns, metadata, row, tables)?;
                 if lv == SQL_NULL || rv == SQL_NULL {
                     if !equality {
                         return Ok(None);
@@ -33349,7 +33526,7 @@ fn eval_sql_predicate(
     if trimmed.is_empty() {
         return Ok(Some(true));
     }
-    let v = eval_sql_row_expr(trimmed, columns, row, tables)?;
+    let v = eval_sql_row_expr(trimmed, columns, metadata, row, tables)?;
     if v == SQL_NULL {
         return Ok(None);
     }

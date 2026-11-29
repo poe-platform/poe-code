@@ -47,7 +47,7 @@ pub(super) fn add_column(
         return Err("Error: Cannot add a UNIQUE column\n".to_string());
     }
     let default = match added.defaults.get(&column.to_ascii_lowercase()) {
-        Some(expression) => eval_sql_row_value(expression, &[], &[], tables)?,
+        Some(expression) => eval_sql_row_value(expression, &[], &[], &[], tables)?,
         None => SQL_NULL.to_string(),
     };
     if !table.rows.is_empty() {
@@ -101,8 +101,13 @@ pub(super) fn add_column(
     for mut row in rows {
         row.push(default.clone());
         for expression in added.generated.values() {
-            row[table.columns.len()] =
-                eval_sql_row_value(expression, &updated.columns, &row, tables)?;
+            row[table.columns.len()] = eval_sql_row_value(
+                expression,
+                &updated.columns,
+                &updated.metadata,
+                &row,
+                tables,
+            )?;
         }
         apply_sql_row_affinity(&mut row, &updated.metadata, &updated.columns, name)?;
         updated.check_not_null(&mut row, name, Some("ABORT"))?;

@@ -4304,6 +4304,7 @@ export class SqliteDatabase {
     for (const vRow of valueRows) {
       yield;
       const data: Record<string, SqlValue> = {};
+      this.rowTables.set(data, tbl);
       for (const col of tbl.columns) {
         yield;
         if (col.defaultExpr !== undefined) {
@@ -4665,6 +4666,7 @@ export class SqliteDatabase {
       if (replacedRows.has(row)) continue;
       const oldData = { ...row.data };
       const newData = { ...row.data };
+      this.rowTables.set(newData, tbl);
       for (const assign of assignments) {
         yield;
         const realCol = tbl.columns.find((c) => {

@@ -27399,6 +27399,11 @@ fn resolve_sql_from_table(
         }
     }
 
+    let sources = split_top_level_comma(trimmed);
+    if sources.len() > 1 {
+        return resolve_sql_from_table(&sources.join(" CROSS JOIN "), tables, views);
+    }
+
     // 3. Multi-table JOINs: `t1 [a1] [INNER|LEFT|FULL|CROSS] JOIN t2 [a2] [ON cond | USING(col)] ...`
     if upper.contains(" JOIN ") {
         let mut join_pos_list: Vec<(usize, usize, bool, bool)> = Vec::new();

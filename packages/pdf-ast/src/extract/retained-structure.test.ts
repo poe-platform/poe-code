@@ -28,6 +28,22 @@ it.each([
 it.each([false,true])("joins content ranges with named properties (backed=%s)",async backed=>{const f=await fixture(["/P /Marked BDC BT (left","right) Tj ET EMC"],undefined,backed);expect(await collect(f.document)).toContain('"leftright"');await f.close();});
 it("inspects roles without decoding contents when text is disabled",async()=>{const f=await fixture("/P /Marked BDC BT (text) Tj ET EMC");const decode=vi.spyOn(f.document.objects,"decodeStream");expect(await collect(f.document,false)).toBe("StructTreeRoot\n  Fancy / H1\n");expect(decode).not.toHaveBeenCalled();await f.close();});
 
+it("streams array MCIDs in order and skips content decoding without text", async () => {
+  const f = await fixture("/P /Marked BDC BT (first) Tj ET EMC /P << /MCID 1 >> BDC BT (second) Tj ET EMC", doc => {
+    const root = doc.cos.resolveDict(dictGet(doc.cos.resolveDict(doc.cos.rootRef)!, "StructTreeRoot"))!;
+    const element = doc.cos.resolveDict(dictGet(root, "K"))!;
+    dictSet(element, "K", cosArray([cosNumber(1), cosNumber(0)]));
+  });
+  try {
+    const decode = vi.spyOn(f.document.objects, "decodeStream");
+    expect(await collect(f.document, false)).toBe("StructTreeRoot\n  Fancy / H1\n");
+    expect(decode).not.toHaveBeenCalled();
+    expect(await collect(f.document)).toBe('StructTreeRoot\n  Fancy / H1\n    "second"\n    "first"\n');
+  } finally {
+    await f.close();
+  }
+});
+
 it("preserves alternate text, inherited pages and MCR content",async()=>{
   const f=await fixture("/P /Marked BDC BT (  mcid  ) Tj ET EMC",doc=>{
     dictSet(doc.cos.resolveDict(doc.cos.rootRef)!,"StructTreeRoot",cosDict({K:cosArray([cosDict({S:cosName("Document"),Pg:doc.getPage(0).ref,ActualText:cosString("verbatim  "),K:cosDict({Type:cosName("MCR"),MCID:cosNumber(0)})}),cosDict({S:cosName("P"),Alt:cosString("fallback")})])}));

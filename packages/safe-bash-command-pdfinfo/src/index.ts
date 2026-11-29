@@ -698,6 +698,13 @@ function dumpStructTree(
   if (!deref) return "";
   const pad = "  ".repeat(Math.max(0, indent));
   let out = "";
+  if (deref.kind === "number") {
+    if (includeText && inheritedPg) {
+      const mcidText = extractPageMcidText(cos, inheritedPg, deref.value);
+      if (mcidText) out += `${pad}"${mcidText}"\n`;
+    }
+    return out;
+  }
   if (deref.kind === "array") {
     for (const item of deref.items) {
       out += dumpStructTree(cos, item, includeText, indent, roleMap, inheritedPg);
@@ -750,15 +757,7 @@ function dumpStructTree(
     }
     const kids = dictGet(deref, "K");
     if (kids) {
-      const resolvedK = cos.resolve(kids);
-      if (resolvedK?.kind === "number") {
-        if (includeText && currentPg) {
-          const mcidText = extractPageMcidText(cos, currentPg, resolvedK.value);
-          if (mcidText) out += `${pad}  "${mcidText}"\n`;
-        }
-      } else {
-        out += dumpStructTree(cos, kids, includeText, indent + 1, activeRoleMap, currentPg);
-      }
+      out += dumpStructTree(cos, kids, includeText, indent + 1, activeRoleMap, currentPg);
     }
   }
   return out;

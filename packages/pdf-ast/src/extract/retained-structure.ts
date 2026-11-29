@@ -144,6 +144,10 @@ export async function* walkRetainedStructure(document: PdfRetainedDocument, stor
     try {
       const value = found.value;
       if (value.kind === "array") { for (const child of value.items) yield* walk(child, depth, recursion + 1, roles, inheritedPage); return; }
+      if (value.kind === "number") {
+        if (options.includeText && inheritedPage) yield* text(inheritedPage, value.value, depth);
+        return;
+      }
       if (value.kind !== "dict") return;
       const roleMap = roles ?? await resolve(dictGet(value, "RoleMap"));
       const mapping = roleMap?.kind === "dict" ? roleMap : cosDict({});
@@ -168,11 +172,7 @@ export async function* walkRetainedStructure(document: PdfRetainedDocument, stor
         }
       }
       const kids = dictGet(value, "K");
-      if (kids) {
-        const resolved = await resolve(kids);
-        if (resolved?.kind === "number") { if (options.includeText && page) yield* text(page, resolved.value, depth + 1); }
-        else yield* walk(kids, depth + 1, recursion + 1, mapping, page);
-      }
+      if (kids) yield* walk(kids, depth + 1, recursion + 1, mapping, page);
     } finally { if (ref !== undefined) active.delete(ref); }
   }
   const root = await resolve(document.crossReference.rootRef);

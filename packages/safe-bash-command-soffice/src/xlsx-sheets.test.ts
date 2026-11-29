@@ -1,0 +1,51 @@
+import assert from "node:assert/strict";
+import { it } from "node:test";
+import { MemoryFileSystem } from "@poe-code/safe-fs/core";
+import { PdfDocument } from "@poe-code/pdf-ast";
+import { createStoredZipArchive, runSofficeCli, runSofficeCliSync, runSofficeFileCli } from "./index.js";
+
+const encode = (text: string) => new TextEncoder().encode(text);
+const sheet = (text: string) => encode(`<worksheet><sheetData><row r="1"><c r="A1" t="inlineStr"><is><t>${text}</t></is></c></row></sheetData></worksheet>`);
+const input = createStoredZipArchive({
+  "xl/worksheets/sheet1.xml": sheet("remember the milk"),
+  "xl/worksheets/january.xml": sheet("jan"),
+  "xl/worksheets/february.xml": sheet("feb"),
+  "xl/workbook.xml": encode('<workbook xmlns:r="rels"><sheets><sheet name="Jan" r:id="a"/><sheet name="Feb &amp; more" r:id="b"/><sheet name="Notes" r:id="c"/></sheets></workbook>'),
+  "xl/_rels/workbook.xml.rels": encode('<Relationships><Relationship Id="c" Target="worksheets/sheet1.xml"/><Relationship Id="b" Target="/xl/worksheets/february.xml"/><Relationship Id="a" Target="worksheets/january.xml"/></Relationships>')
+});
+for (const mode of ["sync", "async", "file"] as const) for (const format of ["html", "pdf"])
+it(`exports every worksheet in workbook order (${mode}, ${format})`, async () => {
+  const files = new Map([["/book.xlsx", input]]), fs = new MemoryFileSystem();
+  await fs.writeFile("/book.xlsx", input);
+  const args = ["--convert-to", format, "/book.xlsx"];
+  const result = mode === "sync" ? runSofficeCliSync(args, files) : mode === "async" ? await runSofficeCli(args, files) : await runSofficeFileCli(args, { filesystem: fs, stdout: { async write() {} }, stderr: { async write() {} } });
+  assert.equal(result.exitCode, 0);
+  const bytes = mode === "file" ? await fs.readFile(`/book.${format}`) : files.get(`/book.${format}`)!;
+  if (format === "html") {
+    const html = new TextDecoder().decode(bytes);
+    assert.equal(html.split("<table>").length - 1, 3);
+    assert.ok(html.includes("Overview"));
+    assert.ok(html.includes('href="#sheet-2"'));
+    assert.ok(html.includes("Sheet 2: <em>Feb &amp; more</em>"));
+    assert.ok(html.indexOf("<td>jan</td>") < html.indexOf("<td>feb</td>"));
+    assert.ok(html.includes("<td>remember the milk</td>"));
+  } else {
+    const pdf = PdfDocument.load(bytes);
+    assert.equal(pdf.pageCount, 3);
+    for (const [index, text] of ["jan", "feb", "remember the milk"].entries())
+      assert.equal(pdf.getPage(index).evaluateDisplayList().glyphs.map(g => g.unicode).join(""), text);
+  }
+});
+
+for (const mode of ["sync", "async", "file"] as const) it(`rejects a missing worksheet without replacing output (${mode})`, async () => {
+  const broken = createStoredZipArchive({
+    "xl/workbook.xml": encode('<workbook xmlns:r="rels"><sheets><sheet name="Missing" r:id="a"/></sheets></workbook>'),
+    "xl/_rels/workbook.xml.rels": encode('<Relationships><Relationship Id="a" Target="worksheets/absent.xml"/></Relationships>')
+  });
+  const files = new Map([["/book.xlsx", broken], ["/book.pdf", encode("existing")]]), fs = new MemoryFileSystem();
+  for (const [path, bytes] of files) await fs.writeFile(path, bytes);
+  const args = ["--convert-to", "pdf", "/book.xlsx"];
+  const result = mode === "sync" ? runSofficeCliSync(args, files) : mode === "async" ? await runSofficeCli(args, files) : await runSofficeFileCli(args, { filesystem: fs, stdout: { async write() {} }, stderr: { async write() {} } });
+  assert.equal(result.exitCode, 1);
+  assert.equal(new TextDecoder().decode(mode === "file" ? await fs.readFile("/book.pdf") : files.get("/book.pdf")), "existing");
+});

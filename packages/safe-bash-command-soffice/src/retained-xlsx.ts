@@ -1,3 +1,4 @@
+import { resolvePath } from "@poe-code/safe-fs/core";
 import { xlsxDisplayText } from "./xlsx-dates.js";
 import { RetainedSpans } from "./retained-spans.js";
 import type { RetainedOfficeBlocks } from "./retained-office-blocks.js";
@@ -45,18 +46,21 @@ class Cursor {
 }
 
 /** XLSX cat keeps shared strings, cells and output spans in caller-owned storage. */
-export async function retainXlsxText(storage: PagedStorage, source: SofficeSnapshot, context: RetainedSofficeContext, document?: RetainedOfficeBlocks, displayFormats: boolean | "standard" = false): Promise<SofficeSnapshot> {
+export async function retainXlsxText(storage: PagedStorage, source: SofficeSnapshot, context: RetainedSofficeContext, document?: RetainedOfficeBlocks, displayFormats: boolean | "standard" = false, sheetNames?: string[]): Promise<SofficeSnapshot> {
   const { signal } = context, codec = createZipCodec(), limits = resolveOfficeResources({ archiveLimits: { chunkSize: 16384 } }).archiveLimits;
   let shared: SofficeSnapshot | undefined, sheet: SofficeSnapshot | undefined, fallback: SofficeSnapshot | undefined, fallbackName: string | undefined;
-  let stylesXml: SofficeSnapshot | undefined, workbookXml: SofficeSnapshot | undefined;
+  let stylesXml: SofficeSnapshot | undefined, workbookXml: SofficeSnapshot | undefined, relationshipsXml: SofficeSnapshot | undefined;
+  const worksheets = new Map<string, SofficeSnapshot>();
   await codec.readZipArchive({ size: source.size, read: (offset, maximum) => storage.read(source.position + offset, Math.min(16384, maximum, source.size - offset)) }, limits, signal, {
     storage, async onEntry(entry) {
       if (fallbackName === undefined && entry.name.startsWith("xl/worksheets/sheet")) fallbackName = entry.name;
-      const selected = displayFormats && ["xl/styles.xml", "xl/workbook.xml"].includes(entry.name) || entry.name === "xl/sharedStrings.xml" || entry.name === "xl/worksheets/sheet1.xml" || entry.name === fallbackName;
+      const selected = !!sheetNames && (entry.name.startsWith("xl/worksheets/") || ["xl/workbook.xml", "xl/_rels/workbook.xml.rels"].includes(entry.name)) || displayFormats && ["xl/styles.xml", "xl/workbook.xml"].includes(entry.name) || entry.name === "xl/sharedStrings.xml" || entry.name === "xl/worksheets/sheet1.xml" || entry.name === fallbackName;
       const position = storage.allocate(0); let size = 0;
       for await (const bytes of codec.decodeZipEntry(entry, limits, signal)) {
         signal.throwIfAborted(); if (selected) { await storage.append(bytes); size += bytes.length; }
       }
+      if (sheetNames && entry.name.startsWith("xl/worksheets/") && entry.name.endsWith(".xml")) worksheets.set(entry.name, { position, size });
+      if (entry.name === "xl/_rels/workbook.xml.rels") relationshipsXml = { position, size };
       if (entry.name === "xl/styles.xml") stylesXml = { position, size };
       if (entry.name === "xl/workbook.xml") workbookXml = { position, size };
       if (entry.name === "xl/sharedStrings.xml") shared = { position, size };
@@ -121,86 +125,128 @@ export async function retainXlsxText(storage: PagedStorage, source: SofficeSnaps
       await strings.set(BigInt(stringCount * 2), BigInt(value.position)); await strings.set(BigInt(stringCount * 2 + 1), BigInt(value.size)); stringCount++;
     }
   });
-  document?.beginTable();
+  const selectedSheets: { name: string; source: SofficeSnapshot }[] = [];
+  if (sheetNames && workbookXml && relationshipsXml) {
+    const targets = new Map<string, string>();
+    const attributeText = async (cursor: Cursor, range: XmlRange) => {
+      const span = await retainXmlText(storage, cursor.xml.read(range), signal, false);
+      let text = "";
+      const decoder = new TextDecoder();
+      for (let offset = 0; offset < span.size; offset += 16384) {
+        signal.throwIfAborted();
+        text += decoder.decode(await storage.read(span.position + offset, Math.min(16384, span.size - offset)), { stream: true });
+      }
+      return text + decoder.decode();
+    };
+    await parse(relationshipsXml, async cursor => {
+      for await (const token of cursor.tokens) if (token.kind === "start-name" && await cursor.name(token.range) === "Relationship") {
+        let id = "", target = "";
+        await cursor.open(async (name, range) => {
+          if (name === "Id") id = await attributeText(cursor, range);
+          if (name === "Target") target = await attributeText(cursor, range);
+        });
+        targets.set(id, resolvePath("/xl", target).slice(1));
+      }
+    });
+    await parse(workbookXml, async cursor => {
+      for await (const token of cursor.tokens) if (token.kind === "start-name" && await cursor.name(token.range) === "sheet") {
+        let name = "", id = "";
+        await cursor.open(async (key, range) => {
+          if (key === "name") name = await attributeText(cursor, range);
+          if (key.split(":").at(-1) === "id") id = await attributeText(cursor, range);
+        });
+        const source = worksheets.get(targets.get(id) ?? "");
+        if (!source) throw new Error(`Missing worksheet: ${name}`);
+        selectedSheets.push({ name, source });
+      }
+    });
+  } else if (sheetNames) {
+    for (const [index, source] of Array.from(worksheets.values()).entries()) selectedSheets.push({ name: `Sheet${index + 1}`, source });
+  } else if (sheet ?? fallback) selectedSheets.push({ name: "Sheet1", source: (sheet ?? fallback)! });
   const empty = { position: 0, size: 0 };
   const output = new RetainedSpans(storage, signal, !document), tab = { position: await storage.append(Uint8Array.of(9)), size: 1 }, newline = { position: await storage.append(Uint8Array.of(10)), size: 1 };
-  let rows = 0;
-  const selected = sheet ?? fallback;
-  if (selected) await parse(selected, async cursor => {
-    for (;;) {
-      const next = await cursor.tokens.next(); if (next.done) break;
-      if (next.value.kind !== "start-name" || await cursor.name(next.value.range) !== "row") continue;
-      let number = rows + 1;
-      const start = await cursor.open(async (name, range) => {
-        if (name === "r") {
-          const value = Number(await cursor.name(range));
-          if (Number.isSafeInteger(value) && value > 0 && value <= 1048576) number = value;
-        }
-      });
-      while (rows < number - 1) {
-        signal.throwIfAborted();
-        if (rows++) await output.add(newline);
-        await document?.cell(empty); await document?.endRow();
-      }
-      if (rows++) await output.add(newline);
-      let columns = 0;
-      if (start !== undefined) for (;;) {
+  for (const [index, selected] of selectedSheets.entries()) {
+    if (index) await document?.addPageBreak();
+    sheetNames?.push(selected.name);
+    document?.beginTable();
+    let rows = 0;
+    await parse(selected.source, async cursor => {
+      for (;;) {
         const next = await cursor.tokens.next(); if (next.done) break;
-        const name = await cursor.name(next.value.range);
-        if (next.value.kind === "end-name" && name === "row") break;
-        if (next.value.kind !== "start-name" || name !== "c") continue;
-        let style = 0;
-        let type = "", typed = false, column: number | undefined;
+        if (next.value.kind !== "start-name" || await cursor.name(next.value.range) !== "row") continue;
+        let number = rows + 1;
         const start = await cursor.open(async (name, range) => {
-          if (name === "s") style = Number(await cursor.name(range));
-          const local = name.split(":").at(-1);
-          if (local === "t" && !typed && range.length) { type = await cursor.name(range); typed = true; }
-          else if (local?.toLowerCase() === "r" && column === undefined) column = await columnIndex(cursor.xml, range);
+          if (name === "r") {
+            const value = Number(await cursor.name(range));
+            if (Number.isSafeInteger(value) && value > 0 && value <= 1048576) number = value;
+          }
         });
-        let value: SofficeSnapshot | undefined, inline: SofficeSnapshot | undefined;
+        while (rows < number - 1) {
+          signal.throwIfAborted();
+          if (rows++) await output.add(newline);
+          await document?.cell(empty); await document?.endRow();
+        }
+        if (rows++) await output.add(newline);
+        let columns = 0;
         if (start !== undefined) for (;;) {
           const next = await cursor.tokens.next(); if (next.done) break;
           const name = await cursor.name(next.value.range);
-          if (next.value.kind === "end-name" && name === "c") break;
-          if (next.value.kind === "start-name" && name === "v" && !value) value = await cursor.field("v", next.value.range);
-          else if (next.value.kind === "start-name" && name === "t" && !inline) inline = await cursor.field("t");
-        }
-        while (column !== undefined && columns < column) { if (columns++) await output.add(tab); await document?.cell(empty); signal.throwIfAborted(); }
-        if (columns++) await output.add(tab);
-        if (type === "inlineStr") value = inline;
-        else if (type === "s" && value) {
-          const index = await sharedIndex(storage, value, signal);
-          value = Number.isSafeInteger(index) && index >= 0 && index < stringCount ? { position: Number(await strings.get(BigInt(index * 2))), size: Number(await strings.get(BigInt(index * 2 + 1))) } : undefined;
-        }
-        if (displayFormats && value && (type === "" || type === "n") && value.size <= 64 && Number.isSafeInteger(style) && style >= 0) {
-          const id = await styles.get(BigInt(style)) ?? 0n, size = Number(await formats.get(id * 2n + 1n) ?? 0n);
-          let format: string | number = Number(id);
-          if (size) {
-            const position = Number(await formats.get(id * 2n)), decoder = new TextDecoder();
-            format = "";
-            for (let offset = 0; offset < size; offset += 16384) {
-              signal.throwIfAborted();
-              format += decoder.decode(await storage.read(position + offset, Math.min(16384, size - offset)), { stream: true });
-            }
-            format += decoder.decode();
+          if (next.value.kind === "end-name" && name === "row") break;
+          if (next.value.kind !== "start-name" || name !== "c") continue;
+          let style = 0;
+          let type = "", typed = false, column: number | undefined;
+          const start = await cursor.open(async (name, range) => {
+            if (name === "s") style = Number(await cursor.name(range));
+            const local = name.split(":").at(-1);
+            if (local === "t" && !typed && range.length) { type = await cursor.name(range); typed = true; }
+            else if (local?.toLowerCase() === "r" && column === undefined) column = await columnIndex(cursor.xml, range);
+          });
+          let value: SofficeSnapshot | undefined, inline: SofficeSnapshot | undefined;
+          if (start !== undefined) for (;;) {
+            const next = await cursor.tokens.next(); if (next.done) break;
+            const name = await cursor.name(next.value.range);
+            if (next.value.kind === "end-name" && name === "c") break;
+            if (next.value.kind === "start-name" && name === "v" && !value) value = await cursor.field("v", next.value.range);
+            else if (next.value.kind === "start-name" && name === "t" && !inline) inline = await cursor.field("t");
           }
-          const raw = new TextDecoder().decode(await storage.read(value.position, value.size));
-          const text = xlsxDisplayText(raw, format, date1904, displayFormats !== "standard");
-          if (text !== raw) { const bytes = new TextEncoder().encode(text); value = { position: await storage.append(bytes), size: bytes.length }; }
+          while (column !== undefined && columns < column) { if (columns++) await output.add(tab); await document?.cell(empty); signal.throwIfAborted(); }
+          if (columns++) await output.add(tab);
+          if (type === "inlineStr") value = inline;
+          else if (type === "s" && value) {
+            const index = await sharedIndex(storage, value, signal);
+            value = Number.isSafeInteger(index) && index >= 0 && index < stringCount ? { position: Number(await strings.get(BigInt(index * 2))), size: Number(await strings.get(BigInt(index * 2 + 1))) } : undefined;
+          }
+          if (displayFormats && value && (type === "" || type === "n") && value.size <= 64 && Number.isSafeInteger(style) && style >= 0) {
+            const id = await styles.get(BigInt(style)) ?? 0n, size = Number(await formats.get(id * 2n + 1n) ?? 0n);
+            let format: string | number = Number(id);
+            if (size) {
+              const position = Number(await formats.get(id * 2n)), decoder = new TextDecoder();
+              format = "";
+              for (let offset = 0; offset < size; offset += 16384) {
+                signal.throwIfAborted();
+                format += decoder.decode(await storage.read(position + offset, Math.min(16384, size - offset)), { stream: true });
+              }
+              format += decoder.decode();
+            }
+            const raw = new TextDecoder().decode(await storage.read(value.position, value.size));
+            const text = xlsxDisplayText(raw, format, date1904, displayFormats !== "standard");
+            if (text !== raw) { const bytes = new TextEncoder().encode(text); value = { position: await storage.append(bytes), size: bytes.length }; }
+          }
+          if (type === "b" && value && value.size <= 5) {
+            const raw = new TextDecoder().decode(await storage.read(value.position, value.size));
+            const bytes = new TextEncoder().encode(raw === "1" || raw === "true" ? "TRUE" : "FALSE");
+            value = { position: await storage.append(bytes), size: bytes.length };
+          }
+          if (value) await output.add(value);
+          await document?.cell(value ?? empty);
         }
-        if (type === "b" && value && value.size <= 5) {
-          const raw = new TextDecoder().decode(await storage.read(value.position, value.size));
-          const bytes = new TextEncoder().encode(raw === "1" || raw === "true" ? "TRUE" : "FALSE");
-          value = { position: await storage.append(bytes), size: bytes.length };
-        }
-        if (value) await output.add(value);
-        await document?.cell(value ?? empty);
+        if (!columns) await document?.cell(empty);
+        await document?.endRow();
       }
-      if (!columns) await document?.cell(empty);
-      await document?.endRow();
-    }
-  });
-  await document?.endTable(true);
+    });
+    await document?.endTable(true);
+  }
+  if (!selectedSheets.length) { document?.beginTable(); await document?.endTable(true); }
   return output.finish();
 }
 

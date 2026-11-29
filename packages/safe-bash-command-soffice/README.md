@@ -14,6 +14,8 @@ Headless LibreOffice (`soffice` / `libreoffice`) conversion command for `safe-ba
 | Calc -> CSV (StarCalc) | `soffice --headless --convert-to "csv:Text - txt - csv (StarCalc):59,34,76,1" book.xlsx` | Exports XLSX/ODS worksheets to CSV with configurable field separator, quote character, quoting, and charset (`76` UTF-8, `1` Windows-1252, `12` ISO-8859-1, `65535` UTF-16LE with BOM). XLSX CSV exports pad trailing empty cells to the worksheet width. Plain XLSX-to-CSV exports use standard en-US cell types (percentages, dates, and times), retaining ISO dates. HTML and CSV with filter options preserve custom display formats unless CSV option 9 is `false`. |
 | PDF -> DOCX / XLSX / CSV / HTML / PNG / TXT | `soffice --headless --convert-to docx document.pdf` | Converts PDFs into DOCX, XLSX, CSV, HTML, PNG, or TXT and supports `soffice --cat` / `libreoffice` alias. |
 
+XLSX HTML exports include every worksheet in workbook order, with an Overview index and named sheet headings. XLSX PDF exports start each worksheet on a new page.
+
 HTML/HTM inputs parse headings, paragraphs, lists, and tables and decode HTML entities
 for TXT, PDF, DOCX, and `--cat` output. Scripts, styles, and document metadata are omitted.
 Asynchronous DOCX conversion preserves bullet and decimal list markers in TXT and PDF,

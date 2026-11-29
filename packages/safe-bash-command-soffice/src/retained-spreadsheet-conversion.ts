@@ -1,3 +1,4 @@
+import { xlsxHtmlIndex } from "./xlsx-sheets.js";
 import { starCalcCsvOptions, starCalcCsvEncoder } from "./spreadsheet.js";
 import { csvFormulaCell, calculateCsvFormulas } from "./csv-formulas.js";
 import type { Cell } from "@poe-code/spreadsheet-engine";
@@ -22,10 +23,17 @@ export async function retainSpreadsheetConversion(storage: PagedStorage, source:
   const { separator, quote, quoteAll, charset, saveAsShown } = starCalcCsvOptions(filter);
   const sheetName = input === "csv" || input === "text" ? title : "Sheet1";
   let hasFormulas = false;
+  const sheetNames = input === "xlsx" && (format === "html" || format === "pdf") ? [] as string[] : undefined;
   if (input === "text" || input === "markdown") await retainTextTable(storage, source, blocks, signal, input === "markdown");
   else if (input === "csv") hasFormulas = await retainCsv(storage, source, blocks, signal);
+<<<<<<< Updated upstream
   else await retainXlsxText(storage, source, context, blocks, format === "csv" ? saveAsShown || "standard" : format === "html" || format === "pdf");
   const snapshot = blocks.snapshot(), table = (await blocks.table(snapshot, 0))!;
+=======
+  else await retainXlsxText(storage, source, context, blocks, format === "csv" ? saveAsShown || "standard" : format === "html", sheetNames);
+  const snapshot = blocks.snapshot();
+  let table = (await blocks.table(snapshot, 0))!;
+>>>>>>> Stashed changes
   const escapeXml = (value: string) => value.replaceAll("&", "&amp;").replaceAll("<", "&lt;").replaceAll(">", "&gt;");
   async function* cellText(row: number, cell: number): AsyncGenerator<string> {
     const decoder = new TextDecoder("utf-8", { ignoreBOM: true });
@@ -51,67 +59,76 @@ export async function retainSpreadsheetConversion(storage: PagedStorage, source:
     formulas = step.value;
   }
   async function* markup(): AsyncGenerator<string> {
-    if (format === "html") yield `<!DOCTYPE html>\n<html><head><meta charset="utf-8"><title>${escapeHtmlText(title)}</title></head><body>\n<table>\n`;
+    if (format === "html") yield `<!DOCTYPE html>\n<html><head><meta charset="utf-8"><title>${escapeHtmlText(title)}</title></head><body>\n`;
     else if (format === "docx") yield docxDocumentPrefix + "<w:tbl>";
     else if (format === "xlsx") yield xlsxDocumentPrefix;
-    for (let row = 0; row < table.rows; row++) {
-      signal.throwIfAborted();
-      if (format === "html") yield "  <tr>";
-      else if (format === "docx") yield "<w:tr>";
-      else if (format === "xlsx") yield `<row r="${row + 1}">`;
-      else if (row) yield "\n";
-      const cells = await table.cells(row);
-      for (let cell = 0; cell < cells; cell++) {
-        if (format === "csv") {
-          if (cell) yield separator;
-          let quoted = quoteAll;
-          if (!quoted) for await (const text of cellText(row, cell)) if (text.includes(separator) || text.includes(quote) || text.includes("\n") || text.includes("\r")) { quoted = true; break; }
-          if (quoted) yield quote;
-          for await (const text of cellText(row, cell)) yield quoted ? text.replaceAll(quote, quote + quote) : text;
-          if (quoted) yield quote;
-        } else if (!["html", "docx", "xlsx"].includes(format)) {
-          if (cell) yield "\t";
-          yield* cellText(row, cell);
-        } else {
-          const numeric = input === "csv" && format === "xlsx" && await table.isNumeric?.(row, cell);
-          if (format === "html") yield "<td>";
-          else if (format === "docx") yield "<w:tc><w:p><w:r><w:t>";
-          else {
-            let letters = "";
-            for (let column = cell + 1; column > 0; column = Math.floor((column - 1) / 26)) letters = String.fromCharCode(65 + (column - 1) % 26) + letters;
-            const formula = formulas?.get(`${row}:${cell}`);
-            if (formula !== undefined) {
-              yield `<c r="${letters}${row + 1}" ${formula}`;
-              continue;
-            }
-            if (input === "csv") {
-              let candidate = "";
-              for await (const text of cellText(row, cell)) {
-                candidate += text;
-                if (candidate.length > 10) break;
-              }
-              const serial = xlsxDateSerial(candidate);
-              if (serial !== undefined) {
-                yield `<c r="${letters}${row + 1}" s="1" t="n"><v>${serial}</v></c>`;
+    if (format === "html" && sheetNames) yield* xlsxHtmlIndex(sheetNames);
+    for (let index = 0; index < (format === "html" ? sheetNames?.length ?? 1 : 1); index++) {
+      table = (await blocks.table(snapshot, index * 2))!;
+      if (format === "html") {
+        if (sheetNames?.[index] !== undefined) yield `<h1 id="sheet-${index + 1}">Sheet ${index + 1}: <em>${escapeHtmlText(sheetNames[index]!)}</em></h1>\n`;
+        yield "<table>\n";
+      }
+      for (let row = 0; row < table.rows; row++) {
+        signal.throwIfAborted();
+        if (format === "html") yield "  <tr>";
+        else if (format === "docx") yield "<w:tr>";
+        else if (format === "xlsx") yield `<row r="${row + 1}">`;
+        else if (row) yield "\n";
+        const cells = await table.cells(row);
+        for (let cell = 0; cell < cells; cell++) {
+          if (format === "csv") {
+            if (cell) yield separator;
+            let quoted = quoteAll;
+            if (!quoted) for await (const text of cellText(row, cell)) if (text.includes(separator) || text.includes(quote) || text.includes("\n") || text.includes("\r")) { quoted = true; break; }
+            if (quoted) yield quote;
+            for await (const text of cellText(row, cell)) yield quoted ? text.replaceAll(quote, quote + quote) : text;
+            if (quoted) yield quote;
+          } else if (!["html", "docx", "xlsx"].includes(format)) {
+            if (cell) yield "\t";
+            yield* cellText(row, cell);
+          } else {
+            const numeric = input === "csv" && format === "xlsx" && await table.isNumeric?.(row, cell);
+            if (format === "html") yield "<td>";
+            else if (format === "docx") yield "<w:tc><w:p><w:r><w:t>";
+            else {
+              let letters = "";
+              for (let column = cell + 1; column > 0; column = Math.floor((column - 1) / 26)) letters = String.fromCharCode(65 + (column - 1) % 26) + letters;
+              const formula = formulas?.get(`${row}:${cell}`);
+              if (formula !== undefined) {
+                yield `<c r="${letters}${row + 1}" ${formula}`;
                 continue;
               }
+              if (input === "csv") {
+                let candidate = "";
+                for await (const text of cellText(row, cell)) {
+                  candidate += text;
+                  if (candidate.length > 10) break;
+                }
+                const serial = xlsxDateSerial(candidate);
+                if (serial !== undefined) {
+                  yield `<c r="${letters}${row + 1}" s="1" t="n"><v>${serial}</v></c>`;
+                  continue;
+                }
+              }
+              yield `<c r="${letters}${row + 1}" t="${numeric ? 'n"><v>' : 'inlineStr"><is><t>'}`;
             }
-            yield `<c r="${letters}${row + 1}" t="${numeric ? 'n"><v>' : 'inlineStr"><is><t>'}`;
+            for await (const text of cellText(row, cell)) yield format === "html" ? escapeHtmlText(text) : escapeXml(text);
+            yield format === "html" ? "</td>" : format === "docx" ? "</w:t></w:r></w:p></w:tc>" : numeric ? "</v></c>" : "</t></is></c>";
           }
-          for await (const text of cellText(row, cell)) yield format === "html" ? escapeHtmlText(text) : escapeXml(text);
-          yield format === "html" ? "</td>" : format === "docx" ? "</w:t></w:r></w:p></w:tc>" : numeric ? "</v></c>" : "</t></is></c>";
         }
+        if (format === "csv") for (let cell = cells; cell < table.columns; cell++) {
+          signal.throwIfAborted();
+          if (cell) yield separator;
+          if (quoteAll) yield quote + quote;
+        }
+        if (format === "html") yield "</tr>\n";
+        else if (format === "docx") yield "</w:tr>";
+        else if (format === "xlsx") yield "</row>";
       }
-      if (format === "csv") for (let cell = cells; cell < table.columns; cell++) {
-        signal.throwIfAborted();
-        if (cell) yield separator;
-        if (quoteAll) yield quote + quote;
-      }
-      if (format === "html") yield "</tr>\n";
-      else if (format === "docx") yield "</w:tr>";
-      else if (format === "xlsx") yield "</row>";
+      if (format === "html") yield "</table>\n";
     }
-    if (format === "html") yield "</table>\n</body></html>\n";
+    if (format === "html") yield "</body></html>\n";
     else if (format === "docx") yield "</w:tbl>" + docxDocumentSuffix;
     else if (format === "xlsx") yield xlsxDocumentSuffix;
     else yield "\n";

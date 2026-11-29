@@ -4,6 +4,7 @@ import { decodeJpegImage } from "@poe-code/image-ast";
 import { csvFormulaCell, calculateCsvFormulas } from "./csv-formulas.js";
 import { isCsvNumber } from "./csv-number.js";
 import { parseXml, type XmlElement } from "@poe-code/safe-fs/xml";
+import { xlsxSheets, xlsxHtmlIndex } from "./xlsx-sheets.js";
 import { xlsxDisplayText, xlsxDateSerial } from "./xlsx-dates.js";
 import { xlsxMetadata, xlsxDocumentPrefix, xlsxDocumentSuffix } from "./xlsx-parts.js";
 import { docxMetadata, docxDocumentPrefix, docxDocumentSuffix } from "./docx-parts.js";
@@ -190,8 +191,7 @@ function parseDocxBlocks(zipBytes: Uint8Array, pdf: boolean): { blocks: DocBlock
   return { blocks, width, height };
 }
 
-function parseXlsxRows(zipBytes: Uint8Array, displayFormats: boolean | "standard" = false): string[][] {
-  const entries = readZipArchiveEntries(zipBytes);
+function parseXlsxRows(zipBytes: Uint8Array, displayFormats: boolean | "standard" = false, sheetPath?: string, entries = readZipArchiveEntries(zipBytes)): string[][] {
   const formats = new Map<number, string>();
   const styles: number[] = [];
   let date1904 = false;
@@ -219,9 +219,10 @@ function parseXlsxRows(zipBytes: Uint8Array, displayFormats: boolean | "standard
     }
   }
 
-  const sheetBytes =
+  const sheetBytes = sheetPath ? entries.get(sheetPath) :
     entries.get("xl/worksheets/sheet1.xml") ??
     [...entries.entries()].find(([k]) => k.startsWith("xl/worksheets/sheet"))?.[1];
+  if (sheetPath && !sheetBytes) throw new Error(`Missing worksheet: ${sheetPath}`);
   if (!sheetBytes) return [];
   const sheetXml = new TextDecoder().decode(sheetBytes);
 
@@ -1082,6 +1083,25 @@ function* runSofficeSteps(
             outBytes = encoded;
           }
         }
+      } else if (lowerIn.endsWith(".xlsx") && ["html", "pdf"].includes(targetExt)) {
+        const entries = readZipArchiveEntries(inputBytes), decoder = new TextDecoder();
+        const sheets = xlsxSheets(entries.has("xl/workbook.xml") ? decoder.decode(entries.get("xl/workbook.xml")) : undefined,
+          entries.has("xl/_rels/workbook.xml.rels") ? decoder.decode(entries.get("xl/_rels/workbook.xml.rels")) : undefined, entries.keys());
+        const blocks: DocBlock[] = [];
+        let html = `<!DOCTYPE html>\n<html><head><meta charset="utf-8"><title>${escapeHtmlText(stem)}</title></head><body>\n`;
+        if (targetExt === "html") html += [...xlsxHtmlIndex(sheets.map(sheet => sheet.name))].join("");
+        for (const [index, sheet] of sheets.entries()) {
+          const rows = parseXlsxRows(inputBytes, targetExt === "html", sheet.path, entries);
+          if (targetExt === "pdf") {
+            if (index) blocks.push({ kind: "pageBreak" });
+            blocks.push({ kind: "table", rows });
+          } else {
+            html += `<h1 id="sheet-${index + 1}">Sheet ${index + 1}: <em>${escapeHtmlText(sheet.name)}</em></h1>\n<table>\n`;
+            for (const row of rows) html += "  <tr>" + row.map(value => `<td>${escapeHtmlText(value)}</td>`).join("") + "</tr>\n";
+            html += "</table>\n";
+          }
+        }
+        outBytes = targetExt === "pdf" ? yield* renderBlocksToPdf(blocks, stem) : new TextEncoder().encode(html + "</body></html>\n");
       } else if (lowerIn.endsWith(".xlsx") || lowerIn.endsWith(".csv")) {
         const numericCells = targetExt === "xlsx" && lowerIn.endsWith(".csv") ? new Set<string>() : undefined;
         const rows = lowerIn.endsWith(".xlsx")

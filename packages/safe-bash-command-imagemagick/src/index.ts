@@ -4091,13 +4091,19 @@ function compileFxExpression(exprStr: string) {
 }
 
 function compileSingleFxExpr(src: string, requireStatistics: () => void, variables: Set<string>): (ctx: FxEvalContext) => number {
-  type Tok = { type: "num" | "id" | "op" | "punc"; val: string };
+  type Tok = { type: "num" | "id" | "op" | "punc" | "color"; val: string };
   const tokens: Tok[] = [];
   let k = 0;
   while (k < src.length) {
     const ch = src[k]!;
     if (/\s/.test(ch)) {
       k++;
+      continue;
+    }
+    if (ch === "#") {
+      const start = k++;
+      while (k < src.length && "0123456789abcdef".includes(src[k]!.toLowerCase())) k++;
+      tokens.push({ type: "color", val: src.slice(start, k) });
       continue;
     }
     if (/\d/.test(ch) || (ch === "." && /\d/.test(src[k + 1] ?? ""))) {
@@ -4113,6 +4119,15 @@ function compileSingleFxExpr(src: string, requireStatistics: () => void, variabl
       let idStr = "";
       while (k < src.length && /[a-zA-Z0-9_]/.test(src[k]!)) {
         idStr += src[k++]!;
+      }
+      while (k < src.length && src[k]!.trim() === "") k++;
+      if (src[k] === "(" && ["rgb", "rgba", "srgb", "srgba", "gray", "graya", "grey", "greya",
+        "hsl", "hsla", "hsb", "hsba", "hsv", "hsva", "hwb", "hwba", "cmyk", "cmyka", "lab", "cielab", "color"].includes(idStr.toLowerCase())) {
+        const end = src.indexOf(")", k + 1);
+        if (end < 0) throw new FxExpressionError("Expected ')' in FX color literal");
+        tokens.push({ type: "color", val: idStr + src.slice(k, end + 1) });
+        k = end + 1;
+        continue;
       }
       tokens.push({ type: "id", val: idStr });
       continue;
@@ -4351,6 +4366,13 @@ function compileSingleFxExpr(src: string, requireStatistics: () => void, variabl
   function parsePrimary(): (ctx: FxEvalContext) => number {
     const tok = peek();
     if (!tok) throw new FxExpressionError("Expected operand in FX expression");
+    if (tok.type === "color") {
+      next();
+      const color = parseColor(tok.val, true);
+      const channels = [color.r, color.g, color.b, color.a];
+      if (channels.some(value => !Number.isFinite(value))) throw new FxExpressionError(`Invalid FX color: ${tok.val}`);
+      return ctx => channels[ctx.ch]! / 255;
+    }
     if (tok.type === "num") {
       next();
       const val = Number(tok.val);

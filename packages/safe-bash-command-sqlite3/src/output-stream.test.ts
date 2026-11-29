@@ -29,7 +29,7 @@ for(const destination of ['stdout','once','output'] as const) test(`streams SQL 
  assert.deepEqual((await fs.readdir('/')).map(entry=>entry.name),destination==='stdout'?[]:['result']);
 });
 
-for(const mode of ['limit','cancel','publish','pipe'] as const) test(`cleans retained output and preserves the destination on ${mode}`,async()=>{
+for(const mode of ['limit','cancel','publish','pipe'] as const) test(`cleans retained output after ${mode}`,async()=>{
  const fs=createMemoryFileSystem(),controller=new AbortController(),reason=new Error('output failure');
  await fs.writeFile('/result',new TextEncoder().encode('saved'));
  let created=0,removed=0,closed=0,diagnostic='';
@@ -47,7 +47,7 @@ for(const mode of ['limit','cancel','publish','pipe'] as const) test(`cleans ret
   stdin:{async *[Symbol.asyncIterator](){}},stdout:{async write(){throw reason;}},stderr:{async write(bytes){diagnostic+=new TextDecoder().decode(bytes);}}});
  if(mode==='cancel')await assert.rejects(Promise.resolve(result),error=>error===reason);
  else{assert.equal((await result).exitCode,1);assert.ok(diagnostic.includes(mode==='limit'?'maxOutputBytes':'output failure'));}
- assert.equal(new TextDecoder().decode(await fs.readFile('/result')),'saved');
+ assert.equal(new TextDecoder().decode(await fs.readFile('/result')),mode==='limit'||mode==='cancel'?'':'saved');
  assert.equal(removed,created);assert.equal(closed,created);
  assert.deepEqual((await fs.readdir('/')).map(entry=>entry.name),['result']);
 });

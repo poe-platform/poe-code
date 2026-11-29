@@ -22699,16 +22699,33 @@ fn cmd_sqlite3(args: &[String], stdin: &str, cwd: &str, fs: &dyn SafeBashFs) -> 
             header_mode = rest.trim().eq_ignore_ascii_case("on");
             continue;
         }
-        if let Some(rest) = stmt.strip_prefix(".once") {
-            once_path = Some(rest.trim().trim_matches('\'').trim_matches('"').to_string());
-            continue;
-        }
-        if let Some(rest) = stmt.strip_prefix(".output") {
-            let target = rest.trim().trim_matches('\'').trim_matches('"');
-            if target.is_empty() || target.eq_ignore_ascii_case("stdout") {
-                output_path = None;
+        if let Some(cmd @ (".once" | ".output")) = dot_command {
+            let target = dot_parts
+                .as_ref()
+                .unwrap()
+                .get(1)
+                .map(String::as_str)
+                .unwrap_or("stdout");
+            let path = if target == "stdout" {
+                None
             } else {
-                output_path = Some(target.to_string());
+                Some(target.to_string())
+            };
+            let destination = if cmd == ".once" {
+                &mut once_path
+            } else {
+                &mut output_path
+            };
+            *destination = path;
+            if let Some(path) = destination {
+                let full = resolve_posix_path(cwd, path);
+                if let Err(error) = fs.write_file(&full, b"") {
+                    errors.push_str(&format!("Error: cannot open \"{target}\": {error}\n"));
+                    *destination = None;
+                    if bail {
+                        break 'statements;
+                    }
+                }
             }
             continue;
         }

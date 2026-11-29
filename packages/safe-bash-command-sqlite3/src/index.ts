@@ -885,6 +885,9 @@ export function createSqlite3Command(options: Sqlite3CommandsOptions = {}): Comm
 
       if (cmd === ".once") {
         state.onceFile = parts[1] ?? null;
+        if (state.onceFile && state.onceFile !== "stdout") {
+          await publishSqliteOutput(context, resolveVfsPath(context.cwd, state.onceFile), (async function* () {})());
+        }
         return;
       }
 

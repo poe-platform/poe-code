@@ -581,6 +581,9 @@ mod editor_database_tests;
 
 #[path = "spreadsheet/pivot.rs"]
 mod pivot;
+#[path = "spreadsheet/pivot_dates.rs"]
+mod pivot_dates;
+pub use pivot_dates::PivotDateFilter;
 pub use pivot::{
     PivotCalculation, PivotCaptions, PivotDataAxis, PivotFieldLayout, PivotFilter, PivotItem, PivotLabelFilter, PivotValueFilter, PivotLayout,
     PivotSource, PivotSubtotal, PivotTable, PivotValue,

@@ -98,6 +98,7 @@ pub struct PivotValue {
 
 #[derive(Clone)]
 pub struct PivotFilter {
+    pub date: Option<super::PivotDateFilter>,
     pub field: usize,
     /// None selects all values; an empty selection selects no records.
     pub selected: Option<Vec<Value<String>>>,
@@ -607,6 +608,9 @@ impl Spreadsheet {
             fields.clear();
             for filter in &pivot.filters {
                 *work = work.checked_sub(64).ok_or("Pivot filters exceed limit")?;
+                if let Some(date) = &filter.date {
+                    date.validate(work)?;
+                }
                 if let Some(label) = &filter.label {
                     label.validate(work)?;
                 }
@@ -946,6 +950,9 @@ impl Spreadsheet {
     ) -> Result<Vec<(Value<String>, String, usize, bool)>, String> {
         filter_source(self, sheet, source, filter.field)?;
         let mut work = limit;
+        if let Some(date) = &filter.date {
+            date.validate(&mut work)?;
+        }
         if let Some(label) = &filter.label {
             label.validate(&mut work)?;
         }
@@ -1023,6 +1030,9 @@ impl Spreadsheet {
     ) -> Result<PivotFilter, String> {
         filter_source(self, sheet, source, filter.field)?;
         let mut work = limit / 2;
+        if let Some(date) = &filter.date {
+            date.validate(&mut work)?;
+        }
         if let Some(label) = &filter.label {
             label.validate(&mut work)?;
         }
@@ -1068,6 +1078,7 @@ impl Spreadsheet {
             }
         }
         Ok(PivotFilter {
+            date: filter.date.clone(),
             field: filter.field,
             selected: Some(selected.into_values().collect()),
             label: filter.label.clone(),

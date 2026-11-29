@@ -462,7 +462,9 @@ pub(super) fn write(
     let mut conditions = String::new();
     *work = work.checked_sub(pivot.filters.len().checked_mul(128)?)?;
     let label_count = pivot.filters.iter().filter(|f| f.label.is_some()).count();
-    let condition_count = label_count + pivot.filters.iter().filter(|f| f.value.is_some()).count();
+    let date_count = pivot.filters.iter().filter(|f| f.date.is_some()).count();
+    let condition_count =
+        label_count + date_count + pivot.filters.iter().filter(|f| f.value.is_some()).count();
     if condition_count > 0 {
         write!(conditions, r#"<filters count="{condition_count}">"#).ok()?;
         for (id, (field, label)) in pivot
@@ -517,6 +519,55 @@ pub(super) fn write(
             }
             conditions.push_str("</customFilters></filterColumn></autoFilter></filter>");
         }
+        for (index, (field, date)) in pivot
+            .filters
+            .iter()
+            .filter_map(|f| f.date.as_ref().map(|date| (f.field, date)))
+            .enumerate()
+        {
+            date.validate(work).ok()?;
+            *work = work.checked_sub(2048)?;
+            let id = label_count + index;
+            let mut kind = date.operator.clone();
+            if date.fixed() {
+                kind[..1].make_ascii_uppercase();
+                kind.insert_str(0, "date");
+            }
+            write!(conditions, r#"<filter fld="{field}" type="{kind}" id="{id}"><autoFilter ref="A1"><filterColumn colId="0">"#).ok()?;
+            if let Some(value) = date.value {
+                let first = match date.comparison() {
+                    "between" => "greaterThanOrEqual",
+                    "notBetween" => "lessThan",
+                    op => op,
+                };
+                write!(
+                    conditions,
+                    r#"<customFilters{}><customFilter operator="{first}" val="{value}"/>"#,
+                    if date.operator == "between" {
+                        r#" and="1""#
+                    } else {
+                        ""
+                    }
+                )
+                .ok()?;
+                if let Some(second) = date.second {
+                    write!(
+                        conditions,
+                        r#"<customFilter operator="{}" val="{second}"/>"#,
+                        if date.operator == "between" {
+                            "lessThanOrEqual"
+                        } else {
+                            "greaterThan"
+                        }
+                    )
+                    .ok()?;
+                }
+                conditions.push_str("</customFilters>");
+            } else {
+                write!(conditions, r#"<dynamicFilter type="{kind}"/>"#).ok()?;
+            }
+            conditions.push_str("</filterColumn></autoFilter></filter>");
+        }
         for (index, filter) in pivot
             .filters
             .iter()
@@ -528,7 +579,7 @@ pub(super) fn write(
             *work = work.checked_sub(2048)?;
             let measure = value.measure?;
             let field = filter.field;
-            let id = label_count + index;
+            let id = label_count + date_count + index;
             if let Some((kind, top)) = value.top() {
                 write!(conditions,r#"<filter fld="{field}" type="{kind}" id="{id}" evalOrder="{id}" iMeasureFld="{measure}"><autoFilter ref="A1"><filterColumn colId="0"><top10 top="{}" percent="{}" val="{}"/></filterColumn></autoFilter></filter>"#,
                     u8::from(top),u8::from(kind=="percent"),value.value).ok()?;

@@ -451,6 +451,14 @@ impl Calculation<'_> {
             }
             if included {
                 for filter in &pivot.filters {
+                    if let Some(date) = &filter.date {
+                        self.work = self.work.checked_sub(128)?;
+                        let value = self.cell((source_sheet, row, left + filter.field), depth + 1)?;
+                        if !matches!(value, Value::Number(n) if date.matches(n, self.book.date1904, self.now_ms)) {
+                            included = false;
+                            break;
+                        }
+                    }
                     if let Some(label) = &filter.label {
                         let value =
                             self.cell((source_sheet, row, left + filter.field), depth + 1)?;

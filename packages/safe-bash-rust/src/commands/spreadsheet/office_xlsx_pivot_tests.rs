@@ -43,13 +43,7 @@ fn pivot_caption_conditions_import_and_unknown_conditions_do_not_disappear() {
                 .map(|(k, v)| (k.as_str(), v.as_slice()))
                 .collect::<Vec<_>>(),
         );
-        assert!(
-            Spreadsheet::import_xlsx(&bytes, LIMIT)
-                .err()
-                .unwrap()
-                .contains("not supported"),
-            "{kind}"
-        );
+        assert!(Spreadsheet::import_xlsx(&bytes, LIMIT).is_err(), "{kind}");
     }
 }
 
@@ -271,12 +265,120 @@ fn malformed_pivot_top_conditions_do_not_silently_disappear() {
         ("percent", "0", r#"<top10 val="25"/>"#),
         ("sum", "0", r#"<top10 val="NaN"/>"#),
         ("sum", "0", r#"<top10 val="5"/><top10 val="10"/>"#),
-        ("sum", "0", r#"<top10 val="5"/><customFilters><customFilter val="5"/></customFilters>"#),
+        (
+            "sum",
+            "0",
+            r#"<top10 val="5"/><customFilters><customFilter val="5"/></customFilters>"#,
+        ),
     ] {
-        let mut parts=read_office_archive(include_bytes!("../../../tests/fixtures/closedxml-pivot-renamed-field.xlsx"));
-        let bytes=parts.get_mut("xl/pivotTables/pivotTable.xml").unwrap();
+        let mut parts = read_office_archive(include_bytes!(
+            "../../../tests/fixtures/closedxml-pivot-renamed-field.xlsx"
+        ));
+        let bytes = parts.get_mut("xl/pivotTables/pivotTable.xml").unwrap();
         *bytes=String::from_utf8(bytes.clone()).unwrap().replacen("<extLst>",&format!(r#"<filters count="1"><filter fld="0" type="{kind}" id="1" iMeasureFld="{measure}"><autoFilter ref="A1"><filterColumn colId="0">{children}</filterColumn></autoFilter></filter></filters><extLst>"#),1).into_bytes();
-        let bytes=write_zip_stored(&parts.iter().map(|(k,v)|(k.as_str(),v.as_slice())).collect::<Vec<_>>());
-        assert!(Spreadsheet::import_xlsx(&bytes,LIMIT).is_err(),"{kind} {measure} {children}");
+        let bytes = write_zip_stored(
+            &parts
+                .iter()
+                .map(|(k, v)| (k.as_str(), v.as_slice()))
+                .collect::<Vec<_>>(),
+        );
+        assert!(
+            Spreadsheet::import_xlsx(&bytes, LIMIT).is_err(),
+            "{kind} {measure} {children}"
+        );
+    }
+}
+
+#[test]
+fn pivot_date_conditions_import_independent_xml_and_reject_contradictions() {
+    // Original ClosedXML date-selection fixture with controlled OOXML condition
+    // insertions. This exercises import without using this engine's exporter.
+    let import = |kind: &str, inner: &str, attrs: &str| {
+        let mut parts = read_office_archive(include_bytes!(
+            "../../../tests/fixtures/pivot-cache-date-selection.xlsx"
+        ));
+        let bytes = parts.get_mut("xl/pivotTables/pivotTable1.xml").unwrap();
+        let xml = String::from_utf8(bytes.clone())
+            .unwrap()
+            .replace(" h=\"1\"", "");
+        *bytes=xml.replace("</pivotTableDefinition>",&format!(r#"<filters count="1"><filter fld="0" type="{kind}" id="0" {attrs}><autoFilter ref="A1"><filterColumn colId="0">{inner}</filterColumn></autoFilter></filter></filters></pivotTableDefinition>"#)).into_bytes();
+        Spreadsheet::import_xlsx(
+            &write_zip_stored(
+                &parts
+                    .iter()
+                    .map(|(k, v)| (k.as_str(), v.as_slice()))
+                    .collect::<Vec<_>>(),
+            ),
+            LIMIT,
+        )
+    };
+    for (kind, inner, op) in [
+        (
+            "dateEqual",
+            r#"<customFilters><customFilter val="46023"/></customFilters>"#,
+            "equal",
+        ),
+        (
+            "dateBetween",
+            r#"<customFilters and="true"><customFilter operator="lessThanOrEqual" val="46024"/><customFilter operator="greaterThanOrEqual" val="46023"/></customFilters>"#,
+            "between",
+        ),
+        ("M1", r#"<dynamicFilter type="M1"/>"#, "M1"),
+        ("Q1", r#"<dynamicFilter type="Q1"/>"#, "Q1"),
+    ] {
+        let book = import(kind, inner, "").unwrap();
+        let pivot = book.options.pivots.values().next().unwrap();
+        assert_eq!(pivot.filters[0].date.as_ref().unwrap().operator, op);
+        assert_eq!(
+            book.display(pivot.sheet, pivot.row + 1, pivot.column + 1, LIMIT)
+                .unwrap(),
+            "10"
+        );
+    }
+    for (kind, inner, attrs) in [
+        (
+            "dateEqual",
+            r#"<customFilters><customFilter val="NaN"/></customFilters>"#,
+            "",
+        ),
+        (
+            "dateEqual",
+            r#"<customFilters><customFilter val="46023"/></customFilters>"#,
+            r#"iMeasureFld="0""#,
+        ),
+        (
+            "dateEqual",
+            r#"<customFilters><customFilter operator="notEqual" val="46023"/></customFilters>"#,
+            "",
+        ),
+        (
+            "dateBetween",
+            r#"<customFilters><customFilter operator="greaterThanOrEqual" val="46023"/><customFilter operator="lessThanOrEqual" val="46024"/></customFilters>"#,
+            "",
+        ),
+        (
+            "dateNotBetween",
+            r#"<customFilters and="true"><customFilter operator="lessThan" val="46023"/><customFilter operator="greaterThan" val="46024"/></customFilters>"#,
+            "",
+        ),
+        ("today", r#"<dynamicFilter type="tomorrow"/>"#, ""),
+        ("today", r#"<dynamicFilter type="today" val="NaN"/>"#, ""),
+        ("dateToday", r#"<dynamicFilter type="today"/>"#, ""),
+        ("M13", r#"<dynamicFilter type="M13"/>"#, ""),
+        (
+            "today",
+            r#"<dynamicFilter type="today"/><customFilters><customFilter val="46023"/></customFilters>"#,
+            "",
+        ),
+        (
+            "dateEqual",
+            r#"<customFilters and="maybe"><customFilter val="46023"/></customFilters>"#,
+            "",
+        ),
+    ] {
+        assert!(
+            import(kind, inner, attrs).is_err(),
+            "{kind} {inner} {attrs}"
+        );
     }
 }

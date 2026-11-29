@@ -51,6 +51,7 @@ fn setup() -> (Spreadsheet, PivotTable) {
 
 fn condition(operator: &str, value: f64, second: Option<f64>) -> PivotFilter {
     PivotFilter {
+        date: None,
         field: 0,
         selected: None,
         label: None,

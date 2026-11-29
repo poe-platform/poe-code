@@ -101,10 +101,11 @@ export function encodePdfImage(img: RgbaImage): Uint8Array {
     const scale = resolution?.unit === "cm" ? 2.54 : resolution?.unit === "meter" ? 0.0254 : 1;
     const x = (resolution?.x ?? density) * scale, y = (resolution?.y ?? density) * scale;
     const width = image.width * 72 / (x > 0 ? x : 72), height = image.height * 72 / (y > 0 ? y : 72);
-    const page = doc.addPage([width, height]);
+    const canvas = image.virtualCanvas;
+    const page = doc.addPage([canvas?.width || width, canvas?.height || height]);
     page.drawImage(embedded, {
-      x: 0,
-      y: 0,
+      x: canvas?.x ?? 0,
+      y: canvas?.y ?? 0,
       width,
       height
     });

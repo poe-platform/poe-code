@@ -30,9 +30,10 @@ export async function* encodePdfFromStorage(image:StoredRgbaImage,storage:ImageB
  const scale=resolution?.unit==="cm"?2.54:resolution?.unit==="meter"?0.0254:1;
  const x=(resolution?.x??density)*scale,y=(resolution?.y??density)*scale;
  const pageWidth=width*72/(x>0?x:72),pageHeight=height*72/(y>0?y:72);
+ const canvas=page.virtualCanvas;
  const first=3+index*6;
- yield object(first,`<< /Type /Page /Parent 2 0 R /MediaBox [0 0 ${pageWidth} ${pageHeight}] /Resources << /XObject << /Im0 ${first+2} 0 R >> >> /Contents ${first+1} 0 R >>`);
- const content=`q\n${pageWidth} 0 0 ${pageHeight} 0 0 cm\n/Im0 Do\nQ\n`;
+ yield object(first,`<< /Type /Page /Parent 2 0 R /MediaBox [0 0 ${canvas?.width||pageWidth} ${canvas?.height||pageHeight}] /Resources << /XObject << /Im0 ${first+2} 0 R >> >> /Contents ${first+1} 0 R >>`);
+ const content=`q\n${pageWidth} 0 0 ${pageHeight} ${canvas?.x??0} ${canvas?.y??0} cm\n/Im0 Do\nQ\n`;
  yield object(first+1,`<< /Length ${encoder.encode(content).length} >>\nstream\n${content}endstream`);
  for(const alpha of [false,true]){
   signal.throwIfAborted();

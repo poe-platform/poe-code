@@ -1,0 +1,317 @@
+[
+  {
+    "args": [
+      ":memory:"
+    ],
+    "input": "CREATE TABLE \"t.u\"(\"a.b\" INTEGER, plain TEXT);\nINSERT INTO \"t.u\" VALUES(7,'ok');\n.headers on\n.mode list\nSELECT * FROM \"t.u\";\n",
+    "exitCode": 0,
+    "stdout": "a.b|plain\n7|ok\n",
+    "stderr": ""
+  },
+  {
+    "args": [
+      ":memory:"
+    ],
+    "input": "CREATE TABLE \"t.u\"(\"a.b\" INTEGER, plain TEXT);\nINSERT INTO \"t.u\" VALUES(7,'ok');\n.headers on\n.mode list\nSELECT * FROM \"t.u\" AS \"x.y\";\n",
+    "exitCode": 0,
+    "stdout": "a.b|plain\n7|ok\n",
+    "stderr": ""
+  },
+  {
+    "args": [
+      ":memory:"
+    ],
+    "input": "CREATE TABLE \"t.u\"(\"a.b\" INTEGER, plain TEXT);\nINSERT INTO \"t.u\" VALUES(7,'ok');\n.headers on\n.mode list\nSELECT * FROM (\"t.u\") AS \"x.y\";\n",
+    "exitCode": 0,
+    "stdout": "a.b|plain\n7|ok\n",
+    "stderr": ""
+  },
+  {
+    "args": [
+      ":memory:"
+    ],
+    "input": "CREATE TABLE \"t.u\"(\"a.b\" INTEGER, plain TEXT);\nINSERT INTO \"t.u\" VALUES(7,'ok');\n.headers on\n.mode list\nSELECT * FROM (SELECT * FROM \"t.u\") AS \"x.y\";\n",
+    "exitCode": 0,
+    "stdout": "a.b|plain\n7|ok\n",
+    "stderr": ""
+  },
+  {
+    "args": [
+      ":memory:"
+    ],
+    "input": "CREATE TABLE \"t.u\"(\"a.b\" INTEGER, plain TEXT);\nINSERT INTO \"t.u\" VALUES(7,'ok');\n.headers on\n.mode list\nSELECT * FROM (SELECT 7 AS \"a.b\", 'ok' AS plain);\n",
+    "exitCode": 0,
+    "stdout": "a.b|plain\n7|ok\n",
+    "stderr": ""
+  },
+  {
+    "args": [
+      ":memory:"
+    ],
+    "input": "CREATE TABLE \"t.u\"(\"a.b\" INTEGER, plain TEXT);\nINSERT INTO \"t.u\" VALUES(7,'ok');\n.headers on\n.mode list\nWITH \"c.d\" AS (SELECT * FROM \"t.u\") SELECT * FROM \"c.d\";\n",
+    "exitCode": 0,
+    "stdout": "a.b|plain\n7|ok\n",
+    "stderr": ""
+  },
+  {
+    "args": [
+      ":memory:"
+    ],
+    "input": "CREATE TABLE \"t.u\"(\"a.b\" INTEGER, plain TEXT);\nINSERT INTO \"t.u\" VALUES(7,'ok');\n.headers on\n.mode list\nCREATE VIEW \"v.w\" AS SELECT * FROM \"t.u\"; CREATE VIEW nested AS SELECT * FROM \"v.w\"; SELECT * FROM nested;\n",
+    "exitCode": 0,
+    "stdout": "a.b|plain\n7|ok\n",
+    "stderr": ""
+  },
+  {
+    "args": [
+      ":memory:"
+    ],
+    "input": "CREATE TABLE \"t.u\"(\"a.b\" INTEGER, plain TEXT);\nINSERT INTO \"t.u\" VALUES(7,'ok');\n.headers on\n.mode list\nSELECT \"x.y\".\"a.b\", plain FROM \"t.u\" AS \"x.y\";\n",
+    "exitCode": 0,
+    "stdout": "a.b|plain\n7|ok\n",
+    "stderr": ""
+  },
+  {
+    "args": [
+      ":memory:"
+    ],
+    "input": "CREATE TABLE \"t.u\"(\"a.b\" INTEGER, plain TEXT);\nINSERT INTO \"t.u\" VALUES(7,'ok');\n.headers on\n.mode json\nSELECT * FROM \"t.u\";\n",
+    "exitCode": 0,
+    "stdout": "[{\"a.b\":7,\"plain\":\"ok\"}]\n",
+    "stderr": ""
+  },
+  {
+    "args": [
+      ":memory:"
+    ],
+    "input": "CREATE TABLE \"t.u\"(\"a.b\" INTEGER, plain TEXT);\nINSERT INTO \"t.u\" VALUES(7,'ok');\n.headers on\n.mode json\nSELECT * FROM \"t.u\" AS \"x.y\";\n",
+    "exitCode": 0,
+    "stdout": "[{\"a.b\":7,\"plain\":\"ok\"}]\n",
+    "stderr": ""
+  },
+  {
+    "args": [
+      ":memory:"
+    ],
+    "input": "CREATE TABLE \"t.u\"(\"a.b\" INTEGER, plain TEXT);\nINSERT INTO \"t.u\" VALUES(7,'ok');\n.headers on\n.mode json\nSELECT * FROM (\"t.u\") AS \"x.y\";\n",
+    "exitCode": 0,
+    "stdout": "[{\"a.b\":7,\"plain\":\"ok\"}]\n",
+    "stderr": ""
+  },
+  {
+    "args": [
+      ":memory:"
+    ],
+    "input": "CREATE TABLE \"t.u\"(\"a.b\" INTEGER, plain TEXT);\nINSERT INTO \"t.u\" VALUES(7,'ok');\n.headers on\n.mode json\nSELECT * FROM (SELECT * FROM \"t.u\") AS \"x.y\";\n",
+    "exitCode": 0,
+    "stdout": "[{\"a.b\":7,\"plain\":\"ok\"}]\n",
+    "stderr": ""
+  },
+  {
+    "args": [
+      ":memory:"
+    ],
+    "input": "CREATE TABLE \"t.u\"(\"a.b\" INTEGER, plain TEXT);\nINSERT INTO \"t.u\" VALUES(7,'ok');\n.headers on\n.mode json\nSELECT * FROM (SELECT 7 AS \"a.b\", 'ok' AS plain);\n",
+    "exitCode": 0,
+    "stdout": "[{\"a.b\":7,\"plain\":\"ok\"}]\n",
+    "stderr": ""
+  },
+  {
+    "args": [
+      ":memory:"
+    ],
+    "input": "CREATE TABLE \"t.u\"(\"a.b\" INTEGER, plain TEXT);\nINSERT INTO \"t.u\" VALUES(7,'ok');\n.headers on\n.mode json\nWITH \"c.d\" AS (SELECT * FROM \"t.u\") SELECT * FROM \"c.d\";\n",
+    "exitCode": 0,
+    "stdout": "[{\"a.b\":7,\"plain\":\"ok\"}]\n",
+    "stderr": ""
+  },
+  {
+    "args": [
+      ":memory:"
+    ],
+    "input": "CREATE TABLE \"t.u\"(\"a.b\" INTEGER, plain TEXT);\nINSERT INTO \"t.u\" VALUES(7,'ok');\n.headers on\n.mode json\nCREATE VIEW \"v.w\" AS SELECT * FROM \"t.u\"; CREATE VIEW nested AS SELECT * FROM \"v.w\"; SELECT * FROM nested;\n",
+    "exitCode": 0,
+    "stdout": "[{\"a.b\":7,\"plain\":\"ok\"}]\n",
+    "stderr": ""
+  },
+  {
+    "args": [
+      ":memory:"
+    ],
+    "input": "CREATE TABLE \"t.u\"(\"a.b\" INTEGER, plain TEXT);\nINSERT INTO \"t.u\" VALUES(7,'ok');\n.headers on\n.mode json\nSELECT \"x.y\".\"a.b\", plain FROM \"t.u\" AS \"x.y\";\n",
+    "exitCode": 0,
+    "stdout": "[{\"a.b\":7,\"plain\":\"ok\"}]\n",
+    "stderr": ""
+  },
+  {
+    "args": [
+      ":memory:"
+    ],
+    "input": "CREATE TABLE \"t.u\"(\"a.b\" INTEGER, plain TEXT);\nINSERT INTO \"t.u\" VALUES(7,'ok');\n.headers on\n.mode csv\nSELECT * FROM \"t.u\";\n",
+    "exitCode": 0,
+    "stdout": "a.b,plain\r\n7,ok\r\n",
+    "stderr": ""
+  },
+  {
+    "args": [
+      ":memory:"
+    ],
+    "input": "CREATE TABLE \"t.u\"(\"a.b\" INTEGER, plain TEXT);\nINSERT INTO \"t.u\" VALUES(7,'ok');\n.headers on\n.mode csv\nSELECT * FROM \"t.u\" AS \"x.y\";\n",
+    "exitCode": 0,
+    "stdout": "a.b,plain\r\n7,ok\r\n",
+    "stderr": ""
+  },
+  {
+    "args": [
+      ":memory:"
+    ],
+    "input": "CREATE TABLE \"t.u\"(\"a.b\" INTEGER, plain TEXT);\nINSERT INTO \"t.u\" VALUES(7,'ok');\n.headers on\n.mode csv\nSELECT * FROM (\"t.u\") AS \"x.y\";\n",
+    "exitCode": 0,
+    "stdout": "a.b,plain\r\n7,ok\r\n",
+    "stderr": ""
+  },
+  {
+    "args": [
+      ":memory:"
+    ],
+    "input": "CREATE TABLE \"t.u\"(\"a.b\" INTEGER, plain TEXT);\nINSERT INTO \"t.u\" VALUES(7,'ok');\n.headers on\n.mode csv\nSELECT * FROM (SELECT * FROM \"t.u\") AS \"x.y\";\n",
+    "exitCode": 0,
+    "stdout": "a.b,plain\r\n7,ok\r\n",
+    "stderr": ""
+  },
+  {
+    "args": [
+      ":memory:"
+    ],
+    "input": "CREATE TABLE \"t.u\"(\"a.b\" INTEGER, plain TEXT);\nINSERT INTO \"t.u\" VALUES(7,'ok');\n.headers on\n.mode csv\nSELECT * FROM (SELECT 7 AS \"a.b\", 'ok' AS plain);\n",
+    "exitCode": 0,
+    "stdout": "a.b,plain\r\n7,ok\r\n",
+    "stderr": ""
+  },
+  {
+    "args": [
+      ":memory:"
+    ],
+    "input": "CREATE TABLE \"t.u\"(\"a.b\" INTEGER, plain TEXT);\nINSERT INTO \"t.u\" VALUES(7,'ok');\n.headers on\n.mode csv\nWITH \"c.d\" AS (SELECT * FROM \"t.u\") SELECT * FROM \"c.d\";\n",
+    "exitCode": 0,
+    "stdout": "a.b,plain\r\n7,ok\r\n",
+    "stderr": ""
+  },
+  {
+    "args": [
+      ":memory:"
+    ],
+    "input": "CREATE TABLE \"t.u\"(\"a.b\" INTEGER, plain TEXT);\nINSERT INTO \"t.u\" VALUES(7,'ok');\n.headers on\n.mode csv\nCREATE VIEW \"v.w\" AS SELECT * FROM \"t.u\"; CREATE VIEW nested AS SELECT * FROM \"v.w\"; SELECT * FROM nested;\n",
+    "exitCode": 0,
+    "stdout": "a.b,plain\r\n7,ok\r\n",
+    "stderr": ""
+  },
+  {
+    "args": [
+      ":memory:"
+    ],
+    "input": "CREATE TABLE \"t.u\"(\"a.b\" INTEGER, plain TEXT);\nINSERT INTO \"t.u\" VALUES(7,'ok');\n.headers on\n.mode csv\nSELECT \"x.y\".\"a.b\", plain FROM \"t.u\" AS \"x.y\";\n",
+    "exitCode": 0,
+    "stdout": "a.b,plain\r\n7,ok\r\n",
+    "stderr": ""
+  },
+  {
+    "args": [
+      ":memory:"
+    ],
+    "input": "CREATE TABLE l(\"a.id\"); CREATE TABLE r(\"b.id\"); INSERT INTO l VALUES(1); INSERT INTO r VALUES(2);\n.headers on\nSELECT * FROM l CROSS JOIN r;\n",
+    "exitCode": 0,
+    "stdout": "a.id|b.id\n1|2\n",
+    "stderr": ""
+  },
+  {
+    "args": [
+      ":memory:"
+    ],
+    "input": "CREATE TABLE l(\"a.id\"); CREATE TABLE r(\"b.id\"); INSERT INTO l VALUES(1); INSERT INTO r VALUES(2);\n.headers on\nSELECT * FROM (l CROSS JOIN r) AS \"q.z\";\n",
+    "exitCode": 0,
+    "stdout": "a.id|b.id\n1|2\n",
+    "stderr": ""
+  },
+  {
+    "args": [
+      ":memory:"
+    ],
+    "input": "CREATE TABLE l(\"a.id\"); CREATE TABLE r(\"b.id\"); INSERT INTO l VALUES(1); INSERT INTO r VALUES(2);\n.headers on\nSELECT * FROM l NATURAL JOIN r;\n",
+    "exitCode": 0,
+    "stdout": "a.id|b.id\n1|2\n",
+    "stderr": ""
+  },
+  {
+    "args": [
+      ":memory:"
+    ],
+    "input": "CREATE TABLE l(\"a.id\", \"l.v\"); CREATE TABLE r(\"a.id\", \"r.v\"); INSERT INTO l VALUES(1,10),(2,20); INSERT INTO r VALUES(1,30);\n.headers on\nSELECT * FROM l NATURAL JOIN r;\n",
+    "exitCode": 0,
+    "stdout": "a.id|l.v|r.v\n1|10|30\n",
+    "stderr": ""
+  },
+  {
+    "args": [
+      ":memory:"
+    ],
+    "input": "CREATE TABLE l(\"a.id\", \"l.v\"); CREATE TABLE r(\"a.id\", \"r.v\"); INSERT INTO l VALUES(1,10),(2,20); INSERT INTO r VALUES(1,30);\n.headers on\nSELECT * FROM l JOIN r USING(\"a.id\");\n",
+    "exitCode": 0,
+    "stdout": "a.id|l.v|r.v\n1|10|30\n",
+    "stderr": ""
+  },
+  {
+    "args": [
+      ":memory:"
+    ],
+    "input": "CREATE TABLE l(\"a.id\", \"l.v\"); CREATE TABLE r(\"a.id\", \"r.v\"); INSERT INTO l VALUES(1,10),(2,20); INSERT INTO r VALUES(1,30);\n.headers on\nSELECT * FROM l NATURAL LEFT JOIN r ORDER BY \"a.id\";\n",
+    "exitCode": 0,
+    "stdout": "a.id|l.v|r.v\n1|10|30\n2|20|\n",
+    "stderr": ""
+  },
+  {
+    "args": [
+      ":memory:"
+    ],
+    "input": "CREATE TABLE \"t.u\"(\"a.b\" INTEGER, plain TEXT);\nINSERT INTO \"t.u\" VALUES(7,'ok');\nCREATE VIEW \"v.w\" AS SELECT * FROM \"t.u\"; CREATE VIEW nested AS SELECT * FROM \"v.w\";\n.schema\n",
+    "exitCode": 0,
+    "stdout": "CREATE TABLE IF NOT EXISTS \"t.u\"(\"a.b\" INTEGER, plain TEXT);\nCREATE VIEW \"v.w\" AS SELECT * FROM \"t.u\"\n/* \"v.w\"(\"a.b\",plain) */;\nCREATE VIEW nested AS SELECT * FROM \"v.w\"\n/* nested(\"a.b\",plain) */;\n",
+    "stderr": ""
+  },
+  {
+    "args": [
+      ":memory:"
+    ],
+    "input": "CREATE TABLE \"t.u\"(\"a.b\" INTEGER, plain TEXT);\nINSERT INTO \"t.u\" VALUES(7,'ok');\nCREATE TABLE copy AS SELECT * FROM \"t.u\";\n.headers on\nSELECT * FROM copy;\n",
+    "exitCode": 0,
+    "stdout": "a.b|plain\n7|ok\n",
+    "stderr": ""
+  },
+  {
+    "args": [
+      ":memory:"
+    ],
+    "input": "CREATE TABLE l(\"a.id\", \"l.v\"); CREATE TABLE r(\"a.id\", \"r.v\"); CREATE TABLE s(\"a.id\", \"s.v\"); INSERT INTO l VALUES(1,10); INSERT INTO r VALUES(1,30); INSERT INTO s VALUES(1,50);\n.headers on\nSELECT * FROM l NATURAL JOIN r NATURAL JOIN s;\n",
+    "exitCode": 0,
+    "stdout": "a.id|l.v|r.v|s.v\n1|10|30|50\n",
+    "stderr": ""
+  },
+  {
+    "args": [
+      ":memory:"
+    ],
+    "input": "CREATE TABLE l(id, \"a.id\"); CREATE TABLE r(\"a.id\"); INSERT INTO l VALUES(1,2); INSERT INTO r VALUES(2);\n.headers on\nSELECT * FROM l NATURAL JOIN r;\n",
+    "exitCode": 0,
+    "stdout": "id|a.id\n1|2\n",
+    "stderr": ""
+  },
+  {
+    "args": [
+      ":memory:"
+    ],
+    "input": "CREATE TABLE l(\"a.id\"); CREATE TABLE r(id); INSERT INTO l VALUES(1); INSERT INTO r VALUES(2);\n.headers on\nSELECT * FROM l NATURAL JOIN r;\n",
+    "exitCode": 0,
+    "stdout": "a.id|id\n1|2\n",
+    "stderr": ""
+  }
+]

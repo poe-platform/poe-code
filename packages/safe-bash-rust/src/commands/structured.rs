@@ -19426,6 +19426,8 @@ struct SqlDatabase {
 #[derive(Default, Clone)]
 struct SqlTable {
     columns: Vec<String>,
+    // Declared names retained when query sources qualify lookup columns.
+    column_labels: Vec<String>,
     hidden_star_columns: Vec<usize>,
     metadata: Vec<SqlColumnMetadata>,
     rows: Vec<Vec<String>>,
@@ -19449,6 +19451,14 @@ struct SqlTable {
 }
 
 impl SqlTable {
+    fn column_labels(&self) -> &[String] {
+        if self.column_labels.is_empty() {
+            &self.columns
+        } else {
+            &self.column_labels
+        }
+    }
+
     // Returns false when the statement's IGNORE policy skips the candidate row.
     fn check_not_null(
         &self,
@@ -21340,6 +21350,7 @@ fn parse_create_table_metadata(create_sql: &str) -> (SqlTable, Option<usize>, Ve
             rows: Vec::new(),
             rowids: Vec::new(),
             hidden_star_columns: Vec::new(),
+            column_labels: Vec::new(),
             imported_csv: false,
             defaults,
             generated,
@@ -27551,10 +27562,12 @@ fn resolve_sql_from_table(
                     }
                 });
                 if let Some((_, _, alias)) = alias {
-                    for column in &mut table.columns {
-                        let name = column.rsplit('.').next().unwrap_or(column);
-                        *column = format!("{alias}.{name}");
-                    }
+                    table.column_labels = table.column_labels().to_vec();
+                    table.columns = table
+                        .column_labels
+                        .iter()
+                        .map(|name| format!("{alias}.{name}"))
+                        .collect();
                 }
                 return Ok(Some(table));
             }
@@ -27598,6 +27611,7 @@ fn resolve_sql_from_table(
                 .map_or(alias, |(_, name)| name.trim())
                 .trim_matches('"')
                 .trim_matches('`');
+            let column_labels = cols.clone();
             let cols = cols
                 .into_iter()
                 .map(|col| {
@@ -27610,6 +27624,7 @@ fn resolve_sql_from_table(
                 .collect();
             return Ok(Some(SqlTable {
                 columns: cols,
+                column_labels,
                 rows: result.rows,
                 metadata: result.metadata,
                 imported_csv: false,
@@ -27750,6 +27765,8 @@ fn resolve_sql_from_table(
                 .next()
                 .unwrap_or("json_each")
                 .trim_matches('"');
+            let mut column_labels = left_tbl.column_labels().to_vec();
+            column_labels.extend(["key".to_string(), "value".to_string()]);
             let mut out_cols = left_tbl.columns.clone();
             out_cols.push(format!("{j_alias}.key"));
             out_cols.push(format!("{j_alias}.value"));
@@ -27798,6 +27815,7 @@ fn resolve_sql_from_table(
             }
             return Ok(Some(SqlTable {
                 columns: out_cols,
+                column_labels,
                 hidden_star_columns: left_tbl.hidden_star_columns,
                 metadata: left_tbl.metadata,
                 rows: out_rows,
@@ -27861,6 +27879,7 @@ fn resolve_sql_from_table(
                 .unwrap_or("")
                 .trim_matches('"');
             if !first_tname.is_empty() && acc_tbl.columns.iter().all(|c| !c.contains('.')) {
+                acc_tbl.column_labels = acc_tbl.column_labels().to_vec();
                 acc_tbl.columns = acc_tbl
                     .columns
                     .into_iter()
@@ -27876,22 +27895,28 @@ fn resolve_sql_from_table(
                 let seg = trimmed[j_pos + j_klen..seg_end].trim();
                 let seg_up = seg.to_ascii_uppercase();
                 let mut using_cols = Vec::new();
-                let (tbl_part, mut on_cond_owned) =
-                    if let Some((before, _)) = split_top_level_sql_cmp(&seg_up, " ON ") {
-                        let on_p = before.len();
-                        (seg[..on_p].trim(), Some(seg[on_p + 4..].trim().to_string()))
-                    } else if let Some((before, _)) = split_top_level_sql_cmp(&seg_up, " USING") {
-                        let us_p = before.len();
-                        using_cols = split_top_level_comma(
-                            seg[us_p + 6..]
-                                .trim()
-                                .trim_start_matches('(')
-                                .trim_end_matches(')'),
-                        );
-                        (seg[..us_p].trim(), None)
-                    } else {
-                        (seg, None)
-                    };
+                let (tbl_part, mut on_cond_owned) = if let Some((before, _)) =
+                    split_top_level_sql_cmp(&seg_up, " ON ")
+                {
+                    let on_p = before.len();
+                    (seg[..on_p].trim(), Some(seg[on_p + 4..].trim().to_string()))
+                } else if let Some((before, _)) = split_top_level_sql_cmp(&seg_up, " USING") {
+                    let us_p = before.len();
+                    using_cols = split_top_level_comma(
+                        seg[us_p + 6..]
+                            .trim()
+                            .trim_start_matches('(')
+                            .trim_end_matches(')'),
+                    )
+                    .into_iter()
+                    .map(|column| {
+                        sql_identifier(column).map_or_else(|| column.to_string(), |(name, _)| name)
+                    })
+                    .collect();
+                    (seg[..us_p].trim(), None)
+                } else {
+                    (seg, None)
+                };
                 let mut right_tbl = resolve_sql_from_table(tbl_part, tables, views)?
                     .ok_or_else(|| "Error: no such table\n".to_string())?;
                 let right_tname = tbl_part
@@ -27900,6 +27925,7 @@ fn resolve_sql_from_table(
                     .unwrap_or("")
                     .trim_matches('"');
                 if !right_tname.is_empty() && right_tbl.columns.iter().all(|c| !c.contains('.')) {
+                    right_tbl.column_labels = right_tbl.column_labels().to_vec();
                     right_tbl.columns = right_tbl
                         .columns
                         .into_iter()
@@ -27907,23 +27933,19 @@ fn resolve_sql_from_table(
                         .collect();
                 }
                 if upper[j_pos..j_pos + j_klen].starts_with(" NATURAL ") {
-                    let mut conditions = Vec::new();
-                    for (i, left_column) in acc_tbl.columns.iter().enumerate() {
-                        if acc_tbl.hidden_star_columns.contains(&i) {
-                            continue;
-                        }
-                        let column = left_column.rsplit('.').next().unwrap_or(left_column);
-                        if let Some(right_index) = find_sql_col(&right_tbl.columns, column) {
-                            using_cols.push(column);
-                            conditions.push(format!(
-                                "{left_column} = {}",
-                                right_tbl.columns[right_index]
-                            ));
-                        }
-                    }
-                    if !conditions.is_empty() {
-                        on_cond_owned = Some(conditions.join(" AND "));
-                    }
+                    using_cols = acc_tbl
+                        .column_labels()
+                        .iter()
+                        .enumerate()
+                        .filter(|(i, column)| {
+                            !acc_tbl.hidden_star_columns.contains(i)
+                                && right_tbl
+                                    .column_labels()
+                                    .iter()
+                                    .any(|right| right.eq_ignore_ascii_case(column))
+                        })
+                        .map(|(_, column)| column.clone())
+                        .collect();
                 }
                 let mut hidden_star_columns = acc_tbl.hidden_star_columns.clone();
                 hidden_star_columns.extend(
@@ -27932,21 +27954,21 @@ fn resolve_sql_from_table(
                         .iter()
                         .map(|i| acc_tbl.columns.len() + i),
                 );
-                if upper[j_pos..j_pos + j_klen].starts_with(" NATURAL ") {
-                    using_cols = right_tbl
-                        .columns
-                        .iter()
-                        .map(|col| col.rsplit('.').next().unwrap_or(col))
-                        .filter(|col| find_sql_col(&acc_tbl.columns, col).is_some())
-                        .collect();
-                }
                 if !using_cols.is_empty() {
                     let mut conditions = Vec::new();
                     for col in using_cols {
-                        let Some(left_idx) = find_sql_col(&acc_tbl.columns, col) else {
+                        let Some(left_idx) = acc_tbl
+                            .column_labels()
+                            .iter()
+                            .position(|label| label.eq_ignore_ascii_case(&col))
+                        else {
                             return Ok(None);
                         };
-                        let Some(right_idx) = find_sql_col(&right_tbl.columns, col) else {
+                        let Some(right_idx) = right_tbl
+                            .column_labels()
+                            .iter()
+                            .position(|label| label.eq_ignore_ascii_case(&col))
+                        else {
                             return Ok(None);
                         };
                         conditions.push(format!(
@@ -27964,6 +27986,8 @@ fn resolve_sql_from_table(
                     acc_tbl.columns.len() + right_tbl.columns.len(),
                     SqlColumnMetadata::default(),
                 );
+                let mut column_labels = acc_tbl.column_labels().to_vec();
+                column_labels.extend_from_slice(right_tbl.column_labels());
                 let mut combined_cols = acc_tbl.columns.clone();
                 combined_cols.extend(right_tbl.columns.iter().cloned());
                 let mut combined_rows = Vec::new();
@@ -28009,6 +28033,7 @@ fn resolve_sql_from_table(
                 }
                 acc_tbl = SqlTable {
                     columns: combined_cols,
+                    column_labels,
                     hidden_star_columns,
                     metadata: combined_metadata,
                     rows: combined_rows,
@@ -28157,6 +28182,7 @@ fn resolve_sql_from_table(
         .collect();
     Ok(Some(SqlTable {
         columns: qual_cols,
+        column_labels: base_tbl.columns.clone(),
         ..base_tbl
     }))
 }
@@ -29046,19 +29072,17 @@ fn eval_sql_select(
     }
 
     let proj_specs: Vec<(String, SqlProj)> = if select_part == "*" {
-        tbl.columns
+        tbl.column_labels()
             .iter()
             .take(visible_columns)
             .enumerate()
             .filter(|(i, c)| {
-                let short = c.split('.').next_back().unwrap_or(c);
                 !tbl.hidden_star_columns.contains(i)
-                    && !(tbl.is_fts5 && short.eq_ignore_ascii_case("rowid"))
+                    && !(tbl.is_fts5 && c.eq_ignore_ascii_case("rowid"))
             })
             .map(|(i, c)| {
-                let short = c.split('.').next_back().unwrap_or(c).to_string();
                 (
-                    short,
+                    c.clone(),
                     SqlProj::Col {
                         idx: i,
                         force_num: false,

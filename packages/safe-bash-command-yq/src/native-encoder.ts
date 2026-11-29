@@ -157,7 +157,9 @@ export async function encodeNative(candidate: Candidate, options: EncodeOptions,
         // Go's YAML emitter requires quotes for these characters even when the
         // source used a plain or block scalar. NEL must never be written literally.
         let forceQuotes = false;
+        let blankBlock = node.type?.startsWith("BLOCK_") === true;
         for (const char of node.value) {
+          if (char !== " " && char !== "\n") blankBlock = false;
           const code = char.codePointAt(0)!;
           if (code < 0x20 && code !== 0x0a && (code !== 0x09 || !node.type?.startsWith("BLOCK_"))
             || code >= 0x7f && code <= 0x9f || code === 0xfeff || code >= 0xfffe) {
@@ -189,8 +191,20 @@ export async function encodeNative(candidate: Candidate, options: EncodeOptions,
         }
         const rootBlock = !context.indent && !context.inFlow && node.type?.startsWith("BLOCK_");
         const width = Math.max(2, options.indent);
-        let text = original(item, rootBlock ? {...context, indent: " ".repeat(width)} : context, onComment, onChompKeep);
         const blockIndent = rootBlock ? width : context.indent.length % width || context.indentStep.length;
+        if (blankBlock && node.value.includes(" ") && !context.inFlow && !context.implicitKey) {
+          const chomp = !node.value.endsWith("\n") ? "-" : node.value.endsWith("\n\n") ? "+" : "";
+          let header = `${node.type === "BLOCK_FOLDED" ? ">" : "|"}${blockIndent}${chomp}`;
+          if (chomp === "+") onChompKeep?.();
+          if (node.comment) {
+            header += ` ${context.options.commentString(node.comment.split("\n").join(" "))}`;
+            onComment?.();
+          }
+          const pad = rootBlock ? " ".repeat(width) : context.indent;
+          const body = node.value.endsWith("\n") ? node.value.slice(0, -1) : node.value;
+          return `${header}\n${body.split("\n").map(line => line ? pad + line : "").join("\n")}`;
+        }
+        let text = original(item, rootBlock ? {...context, indent: " ".repeat(width)} : context, onComment, onChompKeep);
         if (blockIndent !== 2 && (text.startsWith("|2") || text.startsWith(">2"))) text = `${text[0]}${blockIndent}${text.slice(2)}`;
         if (!node.value.replaceAll("\n", "")) text = text.split("\n").map(line => line.trim() ? line : "").join("\n");
         return text.startsWith('"') ? quoteYamlString(node.value) : text;

@@ -7394,8 +7394,9 @@ fn parse_nested_yaml(input: &str) -> JVal {
                         if let Some((_, _, chomp)) = header
                             && !input.ends_with('\n')
                             && text.ends_with('\n')
-                            && input.lines().rev().find(|line| !line.trim_matches([' ', '\t', '\r']).is_empty())
+                            && (input.lines().rev().find(|line| !line.trim_matches([' ', '\t', '\r']).is_empty())
                                 .is_some_and(|line| line.len() - line.trim_start_matches(' ').len() >= scalar_indent)
+                                || source[root.start..].iter().all(|unit| matches!(unit, 9 | 10 | 13 | 32)))
                         {
                             let last_line = input.rsplit('\n').next().unwrap_or_default();
                             if !last_line.trim_matches([' ', '\t', '\r']).is_empty() {

@@ -449,7 +449,37 @@ export async function decodeDocuments(input: string | AsyncIterable<string>, fil
     while (pending.length) {
       { const t = work.tick(); if (t) await t; }
       const node = pending.pop()!;
+      let explicitBlankBlock = false;
       if (format === "yaml" && yaml.isScalar(node) && typeof node.value === "string"
+        && node.srcToken?.type === "block-scalar") {
+        const token = node.srcToken;
+        const headerToken = token.props.find(token => token.type === "block-scalar-header");
+        const header = headerToken && "source" in headerToken ? headerToken.source : "";
+        const indent = [...header].find(char => char >= "1" && char <= "9");
+        if (indent) {
+          const body = token.source + (node.range?.[1] === finalLineStart && indentedEof ? text.slice(finalLineStart) : "");
+          { const t = work.tick(body.length); if (t) await t; }
+          explicitBlankBlock = true;
+          for (const char of body) if (char !== " " && char !== "\r" && char !== "\n") { explicitBlankBlock = false; break; }
+          if (explicitBlankBlock) {
+            // The composer drops spaces beyond an explicit indent when every
+            // source line is blank, even though those spaces are scalar content.
+            const lines = body.split("\n");
+            if (lines.at(-1) === "") lines.pop();
+            const trimIndent = token.indent + Number(indent);
+            let value = lines.map(line => (line.endsWith("\r") ? line.slice(0, -1) : line).slice(trimIndent)).join("\n");
+            if (lines.length) value += "\n";
+            if (!header.includes("+")) {
+              while (value.endsWith("\n")) value = value.slice(0, -1);
+              if (!header.includes("-") && value) value += "\n";
+            }
+            node.value = value;
+            node.source = value;
+          }
+        }
+      }
+      if (format === "yaml" && yaml.isScalar(node) && typeof node.value === "string"
+        && !explicitBlankBlock
         && node.srcToken?.type === "block-scalar" && node.range?.[1] === finalLineStart && indentedEof
         && node.srcToken.props.some(token => token.type === "block-scalar-header" && "source" in token && token.source.includes("+"))) {
         // The CST excludes a final blank line shorter than the block's indent.
@@ -458,6 +488,7 @@ export async function decodeDocuments(input: string | AsyncIterable<string>, fil
         node.source = value;
       }
       if (format === "yaml" && yaml.isScalar(node) && typeof node.value === "string"
+        && !explicitBlankBlock
         && node.srcToken?.type === "block-scalar" && node.srcToken.source.length
         && !node.srcToken.source.endsWith("\n")) {
         const source = node.srcToken.source;

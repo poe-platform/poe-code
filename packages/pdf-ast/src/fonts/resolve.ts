@@ -347,7 +347,12 @@ export function* resolvePageFontsSteps(rootRef: PdfCosRef | undefined, resources
                     if(decoded && "getGlyphId" in decoded) storedTrueType=decoded;
                     else if(decoded instanceof Uint8Array) embeddedTrueType=parseTrueTypeFont(decoded,allocationOptions);
                     else throw new TypeError("Font decoder did not return a TrueType font");
-                    if(storedTrueType && subtype!=="Type0" && (storedTrueType.isSymbolicCmap || !storedTrueType.hasCmap)) {
+                    const flags = yield* resolve(yield* field(fDesc, "Flags"));
+                    // Symbolic subsets use PDF character codes directly in their Mac cmap;
+                    // ToUnicode describes extraction text, not the font's glyph addresses.
+                    const macCodes = (storedTrueType ?? embeddedTrueType)?.isMacRomanCmap &&
+                        (flags?.kind === "number" && (flags.value & 4) !== 0 || !encNode);
+                    if(storedTrueType && subtype!=="Type0" && (storedTrueType.isSymbolicCmap || macCodes || !storedTrueType.hasCmap)) {
                         simpleToGid=new Map();
                         const encoding=baseEncoding?.kind==="name"?getEncoding(baseEncoding.decoded):undefined;
                         for(let code=0;code<256;code++) {
@@ -355,6 +360,8 @@ export function* resolvePageFontsSteps(rootRef: PdfCosRef | undefined, resources
                             if(storedTrueType.isSymbolicCmap) {
                                 result=yield {kind:"truetype-map",font:storedTrueType,code:0xf000+code};
                                 if(result && "kind" in result && result.kind==="number" && result.value===0)result=yield {kind:"truetype-map",font:storedTrueType,code};
+                            } else if (macCodes) {
+                                result=yield {kind:"truetype-map",font:storedTrueType,code};
                             } else {
                                 const name=(yield* glyphName(code))||encoding?.[code];if(!name)continue;
                                 result=yield {kind:"truetype-map",font:storedTrueType,name};
@@ -363,12 +370,12 @@ export function* resolvePageFontsSteps(rootRef: PdfCosRef | undefined, resources
                             if(result.value>0)simpleToGid.set(code,result.value);
                         }
                     }
-                    if (subtype !== "Type0" && embeddedTrueType?.isSymbolicCmap) {
+                    if (subtype !== "Type0" && embeddedTrueType && (embeddedTrueType.isSymbolicCmap || macCodes)) {
                         // PDF.js maps Windows Symbol (3,0) entries by encoded byte,
                         // clearing the high byte only for the special F000–F0FF range.
                         simpleToGid = new Map();
                         for (let code = 0; code < 256; code++) {
-                            const gid = embeddedTrueType.getGlyphId(0xf000 + code) || embeddedTrueType.getGlyphId(code);
+                            const gid = (embeddedTrueType.isSymbolicCmap ? embeddedTrueType.getGlyphId(0xf000 + code) : 0) || embeddedTrueType.getGlyphId(code);
                             if (gid > 0)
                                 simpleToGid.set(code, gid);
                         }

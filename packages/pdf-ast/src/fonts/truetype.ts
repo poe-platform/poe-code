@@ -29,6 +29,7 @@ export interface ParsedTrueTypeFont {
   readonly isCff: boolean;
   readonly hasCmap: boolean;
   readonly isSymbolicCmap: boolean;
+  readonly isMacRomanCmap: boolean;
   readonly glyphNames: readonly (string | undefined)[];
   getGlyphId(codePoint: number): number;
   getAdvanceWidthUnits(glyphId: number): number;
@@ -190,6 +191,7 @@ export function parseTrueTypeFont(bytes: Uint8Array, options: Pick<PdfFontAlloca
 
   const cmapOffset = cmap?.offset ?? 0;
   const cmapNumTables = cmap ? readU16(view, cmapOffset + 2) : 0;
+  let format0Offset = 0;
   let format4Offset = 0;
   let format12Offset = 0;
   let format4IsSymbolic = false;
@@ -202,7 +204,11 @@ export function parseTrueTypeFont(bytes: Uint8Array, options: Pick<PdfFontAlloca
     const subOffset = cmapOffset + readU32(view, rec + 4);
     if (subOffset + 4 > bytes.byteLength) continue;
     const fmt = readU16(view, subOffset);
-    if (fmt === 12 && (platformID === 3 || platformID === 0)) {
+    if (fmt === 0 && platformID === 1 && encodingID === 0 &&
+        readU16(view, subOffset + 2) >= 262 && subOffset + 262 <= bytes.byteLength &&
+        subOffset + 262 <= cmapOffset + cmap!.length) {
+      format0Offset = subOffset;
+    } else if (fmt === 12 && (platformID === 3 || platformID === 0)) {
       format12Offset = subOffset;
       format12IsSymbolic = platformID === 3 && encodingID === 0;
     } else if (fmt === 4 && (platformID === 3 || platformID === 0)) {
@@ -255,6 +261,14 @@ export function parseTrueTypeFont(bytes: Uint8Array, options: Pick<PdfFontAlloca
         return gid > 0 && gid < numGlyphs ? gid : undefined;
       },
     );
+  }
+
+  if (!format12Offset && !format4Offset && format0Offset) {
+    getGlyphId = code => {
+      if (!Number.isInteger(code) || code < 0 || code > 255) return 0;
+      const gid = bytes[format0Offset + 6 + code]!;
+      return gid < numGlyphs ? gid : 0;
+    };
   }
 
   let postScriptName = "EmbeddedTrueType";
@@ -525,6 +539,7 @@ export function parseTrueTypeFont(bytes: Uint8Array, options: Pick<PdfFontAlloca
     numGlyphs,
     isCff: renderCffGlyph !== undefined,
     hasCmap: cmap !== undefined,
+    isMacRomanCmap: !format12Offset && !format4Offset && format0Offset > 0,
     isSymbolicCmap: format12Offset > 0 ? format12IsSymbolic : format4IsSymbolic,
     glyphNames,
     getGlyphId,

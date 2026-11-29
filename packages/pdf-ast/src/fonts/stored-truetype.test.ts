@@ -430,3 +430,33 @@ it("reuses released glyph scratch and isolates interleaved iterators", async () 
   expect(segments).toEqual(triangleFont().getGlyphOutlineByGid(1));
   expect(store.stats().end).toBe(allocated);
 });
+
+it("reads Macintosh format-0 codes without guessing missing glyph IDs", async () => {
+  const bytes = new Uint8Array(600);
+  bytes.set(triangleFont().bytes);
+  const view = new DataView(bytes.buffer);
+  view.setUint32(120, 274); // cmap table length
+  bytes.fill(0, 300);
+  view.setUint16(302, 1);
+  view.setUint16(304, 1); // Macintosh Roman
+  view.setUint32(308, 12);
+  view.setUint16(314, 262);
+  bytes[318 + 7] = 1; // A subset code deliberately unrelated to Unicode or GID.
+  bytes[318 + 8] = 255; // Invalid glyph ID.
+  const native = parseTrueTypeFont(bytes);
+  const store = backing(bytes);
+  const stored = (await parseStoredTrueTypeFont({ storage: store.storage, position: 0, byteLength: bytes.length }))!;
+  for (const font of [native, stored]) {
+    expect(font.isMacRomanCmap).toBe(true);
+    expect(await font.getGlyphId(7)).toBe(1);
+    for (const code of [-1, 0.5, 1, 8, 65, 256, 0xf007]) expect(await font.getGlyphId(code)).toBe(0);
+  }
+  for (const mode of ["truncated", "short-length"]) {
+    const truncated = bytes.slice(0, mode === "truncated" ? 573 : bytes.length);
+    if (mode === "short-length") new DataView(truncated.buffer).setUint16(314, 261);
+    expect(parseTrueTypeFont(truncated).getGlyphId(7)).toBe(0);
+    const source = backing(truncated);
+    const font = (await parseStoredTrueTypeFont({ storage: source.storage, position: 0, byteLength: truncated.length }))!;
+    expect(await font.getGlyphId(7)).toBe(0);
+  }
+});

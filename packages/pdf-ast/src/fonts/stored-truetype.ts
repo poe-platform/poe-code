@@ -55,6 +55,7 @@ export interface StoredTrueTypeFont {
   readonly unitsPerEm: number;
   readonly hasCmap: boolean;
   readonly isSymbolicCmap: boolean;
+  readonly isMacRomanCmap: boolean;
   getGlyphId(codePoint: number): Promise<number>;
   getAdvanceWidthUnits(glyphId: number): Promise<number>;
   findGlyphName(name: string): Promise<number>;
@@ -115,7 +116,8 @@ export async function parseStoredTrueTypeFont(
   const numGlyphs = Math.max(1, await u16(maxp.offset + 4)),
     metrics = Math.max(1, await u16(hhea.offset + 34));
   const cmap = tables.get("cmap");
-  let f4 = 0,
+  let f0 = 0,
+    f4 = 0,
     f12 = 0,
     s4 = false,
     s12 = false;
@@ -128,7 +130,11 @@ export async function parseStoredTrueTypeFont(
       sub = cmap!.offset + (await u32(at + 4));
     if (sub + 4 > source.byteLength) continue;
     const kind = await u16(sub);
-    if (kind === 12 && (platform === 3 || platform === 0)) {
+    if (kind === 0 && platform === 1 && encoding === 0 &&
+        await u16(sub + 2) >= 262 && sub + 262 <= source.byteLength &&
+        sub + 262 <= cmap!.offset + cmap!.length) {
+      f0 = sub;
+    } else if (kind === 12 && (platform === 3 || platform === 0)) {
       f12 = sub;
       s12 = platform === 3 && encoding === 0;
     } else if (kind === 4 && (platform === 3 || platform === 0)) {
@@ -189,6 +195,11 @@ export async function parseStoredTrueTypeFont(
   }
   async function getGlyphId(cp: number): Promise<number> {
     if (!Number.isInteger(cp) || cp < 0) return 0;
+    if (!f12 && !f4 && f0) {
+      if (cp > 255) return 0;
+      const gid = await input.byte(f0 + 6 + cp);
+      return gid < numGlyphs ? gid : 0;
+    }
     if (ordered) {
       let low = 0,
         high = ranges - 1;
@@ -473,6 +484,7 @@ export async function parseStoredTrueTypeFont(
   return {
     unitsPerEm,
     hasCmap: cmap !== undefined,
+    isMacRomanCmap: !f12 && !f4 && f0 > 0,
     isSymbolicCmap: f12 > 0 ? s12 : s4,
     getGlyphId,
     findGlyphName,

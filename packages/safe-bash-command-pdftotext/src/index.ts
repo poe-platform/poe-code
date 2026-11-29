@@ -883,7 +883,7 @@ function* runPdftohtmlCliSteps(argv: readonly string[], files: Map<string, Uint8
     let cooperativeWork = 63;
     const parsed = parseHtmlArguments(argv, files.has("-"));
     if ("exitCode" in parsed) return parsed;
-    const { inputPath, outPath, imageDirectory, noRoundCoord, xmlMode, stdoutOutput, ignoreImages, dataUrls, firstPage, lastPage, zoom, imageFmt, encoding, password } = parsed;
+    const { inputPath, outPath, imageDirectory, imageBase, noRoundCoord, xmlMode, stdoutOutput, ignoreImages, dataUrls, firstPage, lastPage, zoom, imageFmt, encoding, password } = parsed;
     const pdfBytes = files.get(inputPath);
     if (!pdfBytes) {
         return { exitCode: 1, stdout: "", stderr: `I/O Error: Couldn't open file '${inputPath}'\n` };
@@ -989,12 +989,12 @@ function* runPdftohtmlCliSteps(argv: readonly string[], files: Map<string, Uint8
                 yield;
                 const img = pageImages[imgIdx]!;
                 const imgBytes = imageFmt === "jpg" ? (yield* encodeJpegSteps(img.bitmap)) : (yield* encodePngSteps(img.bitmap));
-                const imgFile = `page${p}_${imgIdx + 1}.${imageFmt}`;
+                const imgFile = `${imageBase}-${p}_${imgIdx + 1}.${imageFmt}`;
                 if (!dataUrls && !stdoutOutput) {
                     files.set(imageDirectory + imgFile, imgBytes);
                 }
                 const mime = imageFmt === "jpg" ? "image/jpeg" : "image/png";
-                const src = dataUrls ? `data:${mime};base64,${bytesToBase64(imgBytes)}` : imgFile;
+                const src = dataUrls ? `data:${mime};base64,${bytesToBase64(imgBytes)}` : escapeHtmlXml(imgFile);
                 imageLines.push(`    <image top="0" left="0" width="${img.width}" height="${img.height}" src="${src}"/>`);
             }
             const textLines: string[] = [];
@@ -1085,14 +1085,14 @@ function* runPdftohtmlCliSteps(argv: readonly string[], files: Map<string, Uint8
                 yield;
                 const img = pageImages[imgIdx]!;
                 const imgBytes = imageFmt === "jpg" ? (yield* encodeJpegSteps(img.bitmap)) : (yield* encodePngSteps(img.bitmap));
-                const imgFile = `page${p}_${imgIdx + 1}.${imageFmt}`;
+                const imgFile = `${imageBase}-${p}_${imgIdx + 1}.${imageFmt}`;
                 if (!dataUrls && !stdoutOutput) {
                     files.set(imageDirectory + imgFile, imgBytes);
                 }
                 const mime = imageFmt === "jpg" ? "image/jpeg" : "image/png";
                 const src = dataUrls
                     ? `data:${mime};base64,${bytesToBase64(imgBytes)}`
-                    : imgFile;
+                    : escapeHtmlXml(imgFile);
                 lines.push(`  <img src="${src}" width="${img.width}" height="${img.height}"/>`);
             }
             for (const block of extracted.blocks) {

@@ -8,7 +8,7 @@ export const SUPPORTED_ENCODINGS = new Set([
 ]);
 
 export interface HtmlPlan {
-  readonly inputPath: string; readonly outPath: string; readonly imageDirectory: string;
+  readonly inputPath: string; readonly outPath: string; readonly imageDirectory: string; readonly imageBase: string;
   readonly singleDocument: boolean; readonly complex: boolean; readonly noframes: boolean; readonly quiet: boolean; readonly fontFullName: boolean; readonly hidden: boolean; readonly noRoundCoord: boolean; readonly xmlMode: boolean; readonly stdoutOutput: boolean; readonly ignoreImages: boolean; readonly dataUrls: boolean; readonly nodrm: boolean;
   readonly firstPage: number; readonly lastPage: number; readonly zoom: number; readonly wordBreakThreshold: number;
   readonly imageFmt: "png" | "jpg"; readonly encoding: string; readonly password: string;
@@ -126,5 +126,6 @@ export function parseHtmlArguments(argv: readonly string[], hasStdin = false): H
             : `${explicitOut}${defaultExt}`
         : inputStem + defaultExt;
     const imageDirectory = outPath.slice(0, outPath.lastIndexOf("/") + 1);
-    return { complex, noframes, quiet, inputPath, outPath, imageDirectory, singleDocument: singleDocument || complex, fontFullName, hidden, noRoundCoord, xmlMode, stdoutOutput, ignoreImages, dataUrls, nodrm, firstPage, lastPage, zoom, wordBreakThreshold, imageFmt, encoding, password };
+    const imageBase = outPath.slice(imageDirectory.length, outPath.endsWith(".html") ? -5 : -4);
+    return { imageBase, complex, noframes, quiet, inputPath, outPath, imageDirectory, singleDocument: singleDocument || complex, fontFullName, hidden, noRoundCoord, xmlMode, stdoutOutput, ignoreImages, dataUrls, nodrm, firstPage, lastPage, zoom, wordBreakThreshold, imageFmt, encoding, password };
 }

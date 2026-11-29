@@ -82,8 +82,8 @@ for (const encoding of ["UTF-8", "ASCII7", "Latin1", "UTF-16", "Symbol", "ZapfDi
 test("retained HTML keeps input identity when an extracted image replaces the input name", async () => {
   const doc = PdfDocument.create(), page = doc.addPage([200, 200]);
   page.drawText("Retained input", { x: 10, y: 100 }); page.drawImage(doc.embedRgbImage(1, 1, new Uint8Array([255, 0, 0])), { x: 0, y: 0, width: 8, height: 8 });
-  const input = doc.save(), args = ["page1_1.png", "output.html"], files = new Map([["page1_1.png", input]]);
-  const expected = await runPdftohtmlCli(args, files), f = await fixture(input, args); await f.fs.writeFile("/page1_1.png", input);
+  const input = doc.save(), args = ["output-1_1.png", "output.html"], files = new Map([["output-1_1.png", input]]);
+  const expected = await runPdftohtmlCli(args, files), f = await fixture(input, args); await f.fs.writeFile("/output-1_1.png", input);
   assert.equal((await createPdftohtmlCommand().execute(f.context)).exitCode, expected.exitCode);
   for (const [name, bytes] of files) assert.deepEqual(await f.fs.readFile("/" + name), bytes); await f.clean();
 });
@@ -137,7 +137,7 @@ test("retained HTML publishes a replaced input before later image map entries", 
     return Reflect.get(target, key);
   } });
   assert.equal((await createPdftohtmlCommand().execute(f.context)).exitCode, 0);
-  assert.deepEqual(published, ["/report.html", "/page1_1.png"]); await f.clean();
+  assert.deepEqual(published, ["/report.html", "/report-1_1.png"]); await f.clean();
 });
 
 for (const title of ["", "café & <title>".repeat(1024)]) test(`retained HTML streams the selected metadata title (${title.length})`, async t => {
@@ -340,7 +340,7 @@ for (const flags of [[], ["-noframes"], ["-q"], ["-dataurls"], ["-xml"]]) test(`
     assert.ok(second.includes("Second"));
     assert.ok(!second.includes("Third"));
     assert.ok(!second.includes("Excluded"));
-    if (!flags.includes("-dataurls")) assert.ok(names.includes("page2_1.png"));
+    if (!flags.includes("-dataurls")) assert.ok(names.includes("report & title-2_1.png"));
   }
   await f.clean();
 });
@@ -360,6 +360,36 @@ for (const mode of [[], ["-xml"], ["-s"], ["-c"], ["-c", "-noframes"]]) {
     const result = await runPdftohtmlCli(args, files);
     assert.equal(result.exitCode, 0);
     assert.ok((outputPath ? new TextDecoder().decode(files.get(outputPath)) : result.stdout).includes(expected));
+    await f.clean();
+  });
+}
+
+for (const mode of [[], ["-xml"], ["-s"], ["-c"], ["-c", "-noframes"]]) {
+  test(`pdftohtml isolates extracted images by output base: ${mode}`, async () => {
+    const doc = PdfDocument.create();
+    for (let page = 0; page < 2; page++) {
+      doc.addPage([8, 8]).drawImage(doc.embedRgbImage(1, 1, new Uint8Array([255, page, 0])), { x: 0, y: 0, width: 8, height: 8 });
+    }
+    const input = doc.save(), f = await fixture(input, []), files = new Map([["/input.pdf", input]]);
+    await f.fs.mkdir("/sub");
+    for (const base of ["a", 'b & "title"']) {
+      const args = [...mode, "/input.pdf", `/sub/${base}`];
+      const carrier = createCommandArguments(args);
+      assert.equal((await createPdftohtmlCommand().execute({ ...f.context, args: carrier.args, argumentValues: carrier })).exitCode, 0);
+      const result = await runPdftohtmlCli(args, files);
+      assert.equal(result.exitCode, 0, result.stderr);
+      const escaped = base === "a" ? "a" : "b &amp; &quot;title&quot;";
+      for (const page of [1, 2]) {
+        const suffix = mode.includes("-xml") ? ".xml" : mode.includes("-c") && !mode.includes("-noframes") ? `-${page}.html` : ".html";
+        for (const output of [await f.fs.readFile(`/sub/${base}${suffix}`), files.get(`/sub/${base}${suffix}`)!]) {
+          assert.ok(new TextDecoder().decode(output).includes(`src="${escaped}-${page}_1.png"`));
+        }
+      }
+    }
+    for (const base of ["a", 'b & "title"']) for (const page of [1, 2]) {
+      const name = `/sub/${base}-${page}_1.png`;
+      assert.deepEqual(await f.fs.readFile(name), files.get(name));
+    }
     await f.clean();
   });
 }

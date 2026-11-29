@@ -76,7 +76,7 @@ export async function executeRetainedHtml(context: CommandContext, plan: HtmlPla
       for await (const occurrence of doc.images({ firstPage, lastPage })) {
         await yieldTurn(signal);
         if (pageNumber !== occurrence.pageNumber) { pageNumber = occurrence.pageNumber; number = 0; }
-        const name = `page${pageNumber}_${++number}.${plan.imageFmt}`;
+        const name = `${plan.imageBase}-${pageNumber}_${++number}.${plan.imageFmt}`;
         const decoded = await PdfRetainedDecodedImage.open(doc, occurrence, storage, { signal }); let imageFailed = false;
         try {
           const chunks = () => plan.imageFmt === "jpg" ? encodeJpegChunks(decoded.width, decoded.height, decoded.rows(), { signal })
@@ -98,7 +98,7 @@ export async function executeRetainedHtml(context: CommandContext, plan: HtmlPla
           // External images were encoded during staging. Stdout still validates
           // their codecs, preserving failures even though it has no image files.
           if (plan.stdoutOutput) for await (const ignored of image.chunks()) void ignored;
-          yield image.name;
+          yield escape(image.name);
         }
         yield plan.xmlMode ? '"/>\n' : `" width="${image.width}" height="${image.height}"/>\n`;
       }

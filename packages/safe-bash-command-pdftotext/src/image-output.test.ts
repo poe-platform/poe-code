@@ -13,13 +13,13 @@ for (const mode of [[], ["-xml"]]) {
       const result = await runPdftohtmlCli([...mode, "in.pdf", ...output], files);
       assert.equal(result.exitCode, 0, result.stderr);
       if (output[0] === "sub/report.html") {
-        assert.ok(files.has("sub/page1_1.png"));
-        assert.ok(new TextDecoder().decode(files.get("sub/report.html")).includes('src="page1_1.png"'));
+        assert.ok(files.has("sub/report-1_1.png"));
+        assert.ok(new TextDecoder().decode(files.get("sub/report.html")).includes('src="report-1_1.png"'));
       } else {
         assert.deepEqual([...files.keys()], ["in.pdf"]);
         assert.ok(result.stdout.includes("<image") || result.stdout.includes("<img"));
       }
-      assert.equal(files.has("page1_1.png"), false);
+      assert.equal(files.has("report-1_1.png"), false);
     });
   }
 }

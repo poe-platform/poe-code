@@ -24,6 +24,9 @@ pub use types::set_chart_kind;
 mod anchors;
 #[path = "drawing_geometry.rs"]
 mod geometry;
+#[path = "chart_legend.rs"]
+mod legend;
+pub use legend::set_chart_legend;
 #[path = "chart_inspection.rs"]
 mod inspection;
 #[path = "drawing_render.rs"]

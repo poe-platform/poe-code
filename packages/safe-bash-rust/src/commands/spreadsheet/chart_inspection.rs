@@ -27,6 +27,8 @@ pub struct ChartInfo {
     pub title: Option<String>,
     /// Combined and unsupported plot types retain their sources and return None.
     pub kind: Option<ChartKind>,
+    /// Legend position (r, l, t, b or tr). None means hidden.
+    pub legend: Option<String>,
     /// Same document order as `map_chart_formulas`, including extension formulas.
     pub sources: Vec<ChartSource>,
 }
@@ -110,6 +112,12 @@ pub fn inspect_chart(source: &str, work: &mut usize) -> Result<ChartInfo, String
     let chart = chart_child(root, "chart").ok_or("Missing chart definition")?;
     let title = chart_child(chart, "title").and_then(literal_title);
     let kind = chart_kind(chart);
+    let legend = chart_child(chart, "legend").map(|legend| {
+        chart_child(legend, "legendPos")
+            .and_then(|p| attribute(p, "val"))
+            .unwrap_or("r")
+            .to_owned()
+    });
     let mut pending = vec![(root, None, ChartSourceRole::Other, false)];
     let mut series_count = 0;
     let mut sources = Vec::new();
@@ -162,6 +170,7 @@ pub fn inspect_chart(source: &str, work: &mut usize) -> Result<ChartInfo, String
     Ok(ChartInfo {
         title,
         kind,
+        legend,
         sources,
     })
 }

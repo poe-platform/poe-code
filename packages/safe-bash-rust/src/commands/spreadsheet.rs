@@ -7,7 +7,7 @@ pub mod chart;
 pub(in crate::commands) mod drawings;
 pub use drawings::{
     ChartDefinition, ChartKind, ChartSeries, ChartInfo, ChartSource, ChartSourceRole, DrawingAnchor, DrawingMarker, RenderedChart,
-    WorksheetDrawing, map_chart_formulas, inspect_chart, set_chart_title, set_chart_kind,
+    WorksheetDrawing, map_chart_formulas, inspect_chart, set_chart_title, set_chart_kind, set_chart_legend,
 };
 #[path = "spreadsheet/delimited.rs"]
 mod delimited;

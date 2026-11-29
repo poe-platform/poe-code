@@ -31,3 +31,6 @@ and advanced fill/text layout are not counted as supported rendering cases.
 `hidden-order-share.xlsx` is reduced from `chart_data_labels11.xlsx`: its pie
 series contains orders of 20, 30, and 950 units, with the last row hidden and
 `plotVisOnly` enabled. LibreOffice renders the visible shares as 40% and 60%.
+
+Legend editing uses the unchanged `chart_legend01.xlsx` and `03`–`07` comparison
+cases, including hidden legends, top-right placement, overlays, fills and borders.

@@ -254,7 +254,10 @@ pub(super) fn render(
     let circular = matches!(kind, "pie" | "doughnut");
     let title = child(chart, "title").map(rich).unwrap_or_default();
     let legend = child(chart, "legend");
-    let legend_position = legend.and_then(|l| val(l, "legendPos")).unwrap_or("r");
+    let legend_position = legend
+        .and_then(|l| val(l, "legendPos"))
+        .unwrap_or(if legend.is_some() { "r" } else { "none" });
+    let legend_overlay = legend.is_some_and(|l| matches!(val(l, "overlay"), Some("1" | "true")));
     let legend_side = legend.is_some() && !matches!(legend_position, "b" | "t");
     let title_height = if title.is_empty() { 12. } else { 36. };
     let legend_width = if legend_side {
@@ -267,15 +270,17 @@ pub(super) fn render(
     } else {
         0.
     };
+    let reserved_width = if legend_overlay { 0. } else { legend_width };
+    let reserved_height = if legend_overlay { 0. } else { legend_height };
     let left = if circular { 18. } else { 56. }
         + if legend_position == "l" {
-            legend_width
+            reserved_width
         } else {
             0.
         };
     let top = title_height
         + if legend_position == "t" {
-            legend_height
+            reserved_height
         } else {
             0.
         };
@@ -283,7 +288,7 @@ pub(super) fn render(
         - left
         - 18.
         - if legend_position != "l" {
-            legend_width
+            reserved_width
         } else {
             0.
         })
@@ -292,13 +297,14 @@ pub(super) fn render(
         - top
         - if circular { 18. } else { 40. }
         - if legend_position != "t" {
-            legend_height
+            reserved_height
         } else {
             0.
         })
     .max(1.);
     let mut out = format!(
-        r#"<svg xmlns="http://www.w3.org/2000/svg" class="chart" width="{width}" height="{height}" viewBox="0 0 {width} {height}" role="img" data-chart="{kind}"><title>{}</title><style>svg.chart{{color-scheme:light;font:12px Arial,sans-serif;--chart-paper:#fff;--chart-ink:#333;--chart-line:#ddd}}@media(prefers-color-scheme:dark){{svg.chart{{color-scheme:dark;--chart-paper:#202020;--chart-ink:#eee;--chart-line:#454545}}}}</style><rect width="100%" height="100%" fill="{}" stroke="var(--chart-line)"/>"#,
+        r#"<svg xmlns="http://www.w3.org/2000/svg" class="chart" width="{width}" height="{height}" viewBox="0 0 {width} {height}" role="img" data-chart="{kind}" data-legend="{}"><title>{}</title><style>svg.chart{{color-scheme:light;font:12px Arial,sans-serif;--chart-paper:#fff;--chart-ink:#333;--chart-line:#ddd}}@media(prefers-color-scheme:dark){{svg.chart{{color-scheme:dark;--chart-paper:#202020;--chart-ink:#eee;--chart-line:#454545}}}}</style><rect width="100%" height="100%" fill="{}" stroke="var(--chart-line)"/>"#,
+        escape(legend_position),
         escape(if title.is_empty() { kind } else { &title }),
         color(child(space, "spPr"), &colors, "var(--chart-paper)")
     );
@@ -427,17 +433,27 @@ pub(super) fn render(
         let (mut x, mut y) = if legend_side {
             (
                 if legend_position == "l" {
-                    12.
+                    if legend_overlay { left + 4. } else { 12. }
                 } else {
                     width - legend_width + 4.
                 },
-                (height / 2. - entries.len() as f64 * 10.).max(top + 14.),
+                if legend_position == "tr" {
+                    top + 14.
+                } else {
+                    (height / 2. - entries.len() as f64 * 10.).max(top + 14.)
+                },
             )
         } else {
             (
                 left,
                 if legend_position == "t" {
-                    title_height + 16.
+                    if legend_overlay {
+                        top + 16.
+                    } else {
+                        title_height + 16.
+                    }
+                } else if legend_overlay {
+                    top + ph - 10.
                 } else {
                     height - 10.
                 },

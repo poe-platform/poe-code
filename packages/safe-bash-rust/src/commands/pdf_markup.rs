@@ -67,6 +67,8 @@ pub(super) fn draw<'a>(
             | b"/Square"
             | b"/Circle"
             | b"/Ink"
+            | b"/Line"
+            | b"/Text"
     ) {
         return Some(());
     }
@@ -100,7 +102,7 @@ pub(super) fn draw<'a>(
             .and_then(Value::word)
             == Some(b"null")
     {
-        c = if highlight {
+        c = if highlight || subtype == b"/Text" {
             vec![1., 1., 0.]
         } else {
             vec![0.]
@@ -266,7 +268,42 @@ pub(super) fn draw<'a>(
                 vec![Value::Array(values), Value::Word(b"0".as_slice().into())],
             ));
         }
-        if subtype == b"/Ink" {
+        if subtype == b"/Line" {
+            let points = numbers(objects, annot.get(b"L"), &mut remaining)?;
+            if points.len() != 4 {
+                return None;
+            }
+            if stroke {
+                op(&mut ops, b"m", &points[..2]);
+                op(&mut ops, b"l", &points[2..]);
+                op(&mut ops, b"S", &[]);
+            }
+        } else if subtype == b"/Text" {
+            let (x, y) = (bounds[0] + 1., bounds[3] - 23.);
+            bounds = [x - 1., y - 1., x + 23., y + 23.];
+            op(&mut ops, b"w", &[1.]);
+            color(&mut ops, &[0.], true)?;
+            color(&mut ops, &c, false)?;
+            op(&mut ops, b"m", &[x, y]);
+            for p in [
+                [x + 22., y],
+                [x + 22., y + 16.],
+                [x + 16., y + 22.],
+                [x, y + 22.],
+            ] {
+                op(&mut ops, b"l", &p);
+            }
+            op(&mut ops, b"b", &[]);
+            op(&mut ops, b"m", &[x + 16., y + 22.]);
+            op(&mut ops, b"l", &[x + 16., y + 16.]);
+            op(&mut ops, b"l", &[x + 22., y + 16.]);
+            op(&mut ops, b"S", &[]);
+            for dy in [5., 9., 13.] {
+                op(&mut ops, b"m", &[x + 4., y + dy]);
+                op(&mut ops, b"l", &[x + 13., y + dy]);
+                op(&mut ops, b"S", &[]);
+            }
+        } else if subtype == b"/Ink" {
             for (i, v) in bounds.iter_mut().enumerate() {
                 *v += if i < 2 { -width / 2. } else { width / 2. };
             }

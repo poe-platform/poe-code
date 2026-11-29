@@ -133,6 +133,8 @@ fn annotation_pdf(annotation: &str) -> Vec<u8> {
 #[test]
 fn invalid_or_excessive_markup_fails_before_output_but_can_be_hidden() {
     let cases = [
+        "/Subtype /Line /L [1 2 3]".into(),
+        "/Subtype /FreeText /Contents (note) /CA /invalid".into(),
         "/Subtype /Highlight /QuadPoints [1 2 3]".into(),
         "/Subtype /Ink /InkList [[1 2 3]]".into(),
         "/Subtype /Square /C [1 2]".into(),
@@ -168,6 +170,100 @@ fn invalid_or_excessive_markup_fails_before_output_but_can_be_hidden() {
                     .exit_code,
                 0
             );
+        }
+    }
+}
+
+#[test]
+fn review_annotations_without_appearances_are_visible_and_hideable() {
+    for annotation in [
+        "/Subtype /Line /L [20 30 80 70] /C [0 0 1] /Border [0 0 4]",
+        "/Subtype /FreeText /Contents (Free text note) /DA (/Helv 12 Tf 0 0 1 rg)",
+        "/Subtype /Text /Contents (note) /C [1 1 0] /Name /Note",
+    ] {
+        for command in ["pdftoppm", "pdftocairo"] {
+            let source = annotation_pdf(annotation);
+            let fs = MemoryVfs::new();
+            fs.write_file("/input.pdf", &source).unwrap();
+            for hide in [false, true] {
+                let mut args = ["-png", "-r", "72", "-singlefile", "/input.pdf", "/page"]
+                    .map(String::from)
+                    .to_vec();
+                if hide {
+                    args.insert(0, "-hide-annotations".into());
+                }
+                let result =
+                    try_run_archive_command(command, &args, "", "/", &Default::default(), &fs)
+                        .unwrap();
+                assert_eq!(result.exit_code, 0, "{}", result.stderr);
+                let converted = try_run_archive_command(
+                    "convert",
+                    &["/page.png".into(), "/decoded.ppm".into()],
+                    "",
+                    "/",
+                    &Default::default(),
+                    &fs,
+                )
+                .unwrap();
+                assert_eq!(converted.exit_code, 0, "{}", converted.stderr);
+                let ppm = fs.read_file("/decoded.ppm").unwrap();
+                let pixels = ppm.strip_prefix(b"P6\n100 100\n255\n").unwrap();
+                let colored = pixels
+                    .chunks_exact(3)
+                    .filter(|rgb| rgb.iter().any(|v| *v < 200))
+                    .count();
+                if hide {
+                    assert_eq!(colored, 0);
+                } else {
+                    assert!(colored > 40, "{command} {annotation}: {colored}");
+                }
+            }
+            assert_eq!(fs.read_file("/input.pdf").unwrap(), source);
+        }
+    }
+}
+
+#[test]
+fn review_fixture_paints_line_text_glyphs_note_and_square() {
+    for command in ["pdftoppm", "pdftocairo"] {
+        let fs = MemoryVfs::new();
+        fs.write_file(
+            "/input.pdf",
+            include_bytes!("fixtures/pdf-review-annotations.pdf"),
+        )
+        .unwrap();
+        let args = ["-png", "-r", "72", "-singlefile", "/input.pdf", "/page"].map(String::from);
+        let result =
+            try_run_archive_command(command, &args, "", "/", &Default::default(), &fs).unwrap();
+        assert_eq!(result.exit_code, 0, "{}", result.stderr);
+        let result = try_run_archive_command(
+            "convert",
+            &["/page.png".into(), "/decoded.ppm".into()],
+            "",
+            "/",
+            &Default::default(),
+            &fs,
+        )
+        .unwrap();
+        assert_eq!(result.exit_code, 0, "{}", result.stderr);
+        let ppm = fs.read_file("/decoded.ppm").unwrap();
+        let pixels = ppm.strip_prefix(b"P6\n300 200\n255\n").unwrap();
+        for (name, x0, y0, x1, y1) in [
+            ("Line", 20, 60, 200, 90),
+            ("FreeText glyphs", 22, 25, 198, 43),
+            ("Text", 250, 160, 270, 180),
+            ("Square", 20, 100, 100, 150),
+        ] {
+            let mut count = 0;
+            for y in y0..y1 {
+                for x in x0..x1 {
+                    let at = ((199 - y) * 300 + x) * 3;
+                    if pixels[at..at + 3].iter().any(|v| *v < 200) {
+                        count += 1;
+                    }
+                }
+            }
+            assert!(count > 80, "{command} {name}: {count}");
         }
     }
 }

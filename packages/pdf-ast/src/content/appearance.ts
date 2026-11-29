@@ -57,10 +57,12 @@ function* widgetAppearance(annot: PdfCosDict, resources: PdfCosDict, allocate?: 
     if (current) throw new PdfError("E_LIMIT", "PDF widget parent depth limit exceeded");
     return undefined;
   }
-  const kind = yield* inherited("FT");
+  const subtype = yield* resolveNode(dictGet(annot, "Subtype"));
+  const freeText = subtype?.kind === "name" && subtype.decoded === "FreeText";
+  const kind = freeText ? cosName("Tx") : yield* inherited("FT");
   if (kind?.kind !== "name" || !["Tx", "Ch", "Btn"].includes(kind.decoded)) return undefined;
   const flagsNode = yield* inherited("Ff");
-  const flags = flagsNode?.kind === "number" ? flagsNode.value | 0 : 0;
+  const flags = freeText ? 4096 : flagsNode?.kind === "number" ? flagsNode.value | 0 : 0;
   const button = kind.decoded === "Btn", push = button && (flags & 65536) !== 0;
   const radio = button && !push && (flags & 32768) !== 0;
   const stateNode = button ? yield* resolveNode(yield* field(annot, "AS")) : undefined;
@@ -141,7 +143,7 @@ function* widgetAppearance(annot: PdfCosDict, resources: PdfCosDict, allocate?: 
     allocate?.(text.length*32);
     return text;
   };
-  const value = yield* inherited("V"), values: string[] = [];
+  const value = yield* inherited(freeText ? "Contents" : "V"), values: string[] = [];
   if (value?.kind === "array") {
     const cursor = new PdfArrayCursor(value);
     for (let step=yield* cursor.next(); !step.done; step=yield* cursor.next()) {
@@ -183,8 +185,8 @@ function* widgetAppearance(annot: PdfCosDict, resources: PdfCosDict, allocate?: 
   const multiline = kind.decoded === "Tx" && (flags & 4096) !== 0;
   text = text.replace(/\r\n?/g, "\n");
   if (!multiline) text = text.replace(/\n/g, " ");
-  const background = yield* numbers(mk ? yield* field(mk, "BG") : undefined);
-  const borderColor = yield* numbers(mk ? yield* field(mk, "BC") : undefined);
+  const background = yield* numbers(freeText ? dictGet(annot, "C") : mk ? yield* field(mk, "BG") : undefined);
+  const borderColor = freeText ? color.operands.map(n => n.kind === "number" ? n.value : 0) : yield* numbers(mk ? yield* field(mk, "BC") : undefined);
   const bs = yield* resolveDict(dictGet(annot, "BS"));
   const oldBorder = yield* resolveArray(dictGet(annot, "Border"));
   const oldValues: number[] = []; let oldDash: PdfCosNode | undefined;
@@ -246,6 +248,12 @@ function* widgetAppearance(annot: PdfCosDict, resources: PdfCosDict, allocate?: 
       {kind:"cubic",x1:cx-k,y1:cy-r,x2:cx-r,y2:cy-k,x:cx-r,y:cy},
       {kind:"cubic",x1:cx-r,y1:cy+k,x2:cx-k,y2:cy+r,x:cx,y:cy+r}],paint});
   };
+  if (freeText) {
+    const opacity = yield* resolveNode(dictGet(annot, "CA"));
+    if (opacity && opacity.kind !== "null" && (opacity.kind !== "number" || !Number.isFinite(opacity.value))) throw new PdfError("E_PARSE", "Invalid PDF markup opacity");
+    const alpha = opacity?.kind === "number" ? Math.max(0, Math.min(1, opacity.value)) : 1;
+    ops.push({kind: "state-op", operator: "gs", operands: [cosDict({CA: cosNumber(alpha), ca: cosNumber(alpha)})]});
+  }
   state("cm",matrix);
   box(x, y, width, height, "n", "W");
   if (background.length) { paintColor(background, false); if(round) circle(Math.min(width,height)/2,"f"); else box(x,y,width,height,"f"); }
@@ -685,7 +693,7 @@ export function* preparePageAppearanceSteps(pageDict: PdfCosDict, pageRes: PdfCo
       const isWidget =
         (subNode?.kind === "name" && subNode.decoded === "Widget") ||
         Boolean(dictGet(annotDict, "FT") || dictGet(annotDict, "T") || parentDict);
-      if (!isWidget || renderedApStream) continue;
+      if ((!isWidget && !(subNode?.kind === "name" && subNode.decoded === "FreeText" && (!apN || apN.kind === "null"))) || renderedApStream) continue;
       const widget = yield* widgetAppearance(annotDict, evalResourcesDict, onAllocation);
       if (widget) { yield {kind: "appearance", nodes: [widget]}; continue; }
 
@@ -709,7 +717,7 @@ export function* preparePageAppearanceSteps(pageDict: PdfCosDict, pageRes: PdfCo
 
 /** PDF markup dictionaries are sufficient to draw common annotations without /AP. */
 function* markupAppearance(annot: PdfCosDict, subtype: string, onAllocation?: (bytes: number) => void): AppearanceWork<PdfContentNode | undefined> {
-  if (!["Highlight", "Underline", "StrikeOut", "Squiggly", "Square", "Circle", "Ink"].includes(subtype)) return;
+  if (!["Highlight", "Underline", "StrikeOut", "Squiggly", "Square", "Circle", "Ink", "Line", "Text"].includes(subtype)) return;
   let remaining = 65536;
   function* numbers(node: PdfCosNode | undefined): AppearanceWork<number[] | undefined> {
     if (!node) return;
@@ -801,7 +809,19 @@ function* markupAppearance(annot: PdfCosDict, subtype: string, onAllocation?: (b
       if (dash.some(v=>v<0) || (dash.length>0 && !dash.some(v=>v>0))) throw new PdfError("E_PARSE","Invalid PDF markup dash");
       ops.push({kind:"state-op",operator:"d",operands:[cosArray(dash.map(v=>cosNumber(v))),cosNumber(0)]});
     }
-    if (subtype === "Ink") {
+    if (subtype === "Line") {
+      const points = yield* numbers(dictGet(annot, "L"));
+      if (!points || points.length !== 4) throw new PdfError("E_PARSE", "Invalid PDF markup line");
+      if (stroke) path([{kind:"move",x:points[0]!,y:points[1]!},{kind:"line",x:points[2]!,y:points[3]!}],"S");
+    } else if (subtype === "Text") {
+      // A folded note with ruled lines, anchored at the annotation's top left.
+      const x=bounds[0]!+1, y=bounds[3]!-23;
+      bounds=[x-1,y-1,x+23,y+23];
+      state("w",[1]); color([0],true); color(c ?? [1,1,0],false);
+      path([{kind:"move",x,y},{kind:"line",x:x+22,y},{kind:"line",x:x+22,y:y+16},{kind:"line",x:x+16,y:y+22},{kind:"line",x,y:y+22},{kind:"close"}],"b");
+      path([{kind:"move",x:x+16,y:y+22},{kind:"line",x:x+16,y:y+16},{kind:"line",x:x+22,y:y+16}],"S");
+      for (const dy of [5,9,13]) path([{kind:"move",x:x+4,y:y+dy},{kind:"line",x:x+13,y:y+dy}],"S");
+    } else if (subtype === "Ink") {
       bounds=bounds.map((v,i)=>v+(i<2 ? -width/2 : width/2));
       const lists=yield* resolveArray(dictGet(annot,"InkList"));
       if (!lists || !stroke) return;

@@ -60,6 +60,8 @@ for (const command of ["pdftoppm","pdftocairo"] as const) it(`${command} retains
 it("rejects malformed and excessive generated markup in both TypeScript CLI forms",async()=>{
   const numbers=(v:number[])=>cosArray(v.map(n=>cosNumber(n)));
   const cases=[
+    {Subtype:cosName("Line"),L:numbers([1,2,3])},
+    {Subtype:cosName("FreeText"),CA:cosName("invalid")},
     {Subtype:cosName("Highlight"),QuadPoints:numbers([1,2,3])},
     {Subtype:cosName("Ink"),InkList:cosArray([numbers([1,2,3])])},
     {Subtype:cosName("Square"),C:numbers([1,2])},

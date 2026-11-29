@@ -107,17 +107,26 @@ impl<'a> PageSource<'a> {
         scopes: &mut Vec<Resources<'a>>,
         emit: &mut impl FnMut(Draw<'_, '_>, &mut Objects<'a>) -> Option<()>,
     ) -> Option<bool> {
-        if annot.get(b"Subtype").and_then(Value::word) != Some(b"/Widget") {
+        let free_text = annot.get(b"Subtype").and_then(Value::word) == Some(b"/FreeText");
+        if !free_text && annot.get(b"Subtype").and_then(Value::word) != Some(b"/Widget") {
             return Some(false);
         }
-        let kind = inherited(&mut self.objects, annot, b"FT")?;
+        let kind = if free_text {
+            Some(Value::Word(b"/Tx".as_slice().into()))
+        } else {
+            inherited(&mut self.objects, annot, b"FT")?
+        };
         let Some(kind @ (b"/Tx" | b"/Ch" | b"/Btn")) = kind.as_ref().and_then(Value::word) else {
             return Some(false);
         };
-        let flags = inherited(&mut self.objects, annot, b"Ff")?
-            .as_ref()
-            .and_then(Value::number)
-            .unwrap_or(0.) as i32;
+        let flags = if free_text {
+            4096
+        } else {
+            inherited(&mut self.objects, annot, b"Ff")?
+                .as_ref()
+                .and_then(Value::number)
+                .unwrap_or(0.) as i32
+        };
         let button = kind == b"/Btn";
         let push = button && flags & 65536 != 0;
         let radio = button && !push && flags & 32768 != 0;
@@ -271,7 +280,11 @@ impl<'a> PageSource<'a> {
         let max_len = inherited(&mut self.objects, annot, b"MaxLen")?
             .as_ref()
             .and_then(Value::number);
-        let value = inherited(&mut self.objects, annot, b"V")?;
+        let value = inherited(
+            &mut self.objects,
+            annot,
+            if free_text { b"Contents" } else { b"V" },
+        )?;
         let mut characters = 0usize;
         let mut string = |v: Option<&Value>| -> Option<String> {
             let text = match v {
@@ -365,8 +378,19 @@ impl<'a> PageSource<'a> {
         if !multiline {
             text = text.replace('\n', " ");
         }
-        let background = numbers(&mut self.objects, mk.as_ref().and_then(|v| v.get(b"BG")))?;
-        let border_color = numbers(&mut self.objects, mk.as_ref().and_then(|v| v.get(b"BC")))?;
+        let background = numbers(
+            &mut self.objects,
+            if free_text {
+                annot.get(b"C")
+            } else {
+                mk.as_ref().and_then(|v| v.get(b"BG"))
+            },
+        )?;
+        let border_color = if free_text {
+            ink.clone()
+        } else {
+            numbers(&mut self.objects, mk.as_ref().and_then(|v| v.get(b"BC")))?
+        };
         let bs = match annot.get(b"BS") {
             Some(v) => Some(self.objects.resolve(v)?),
             None => None,
@@ -443,6 +467,30 @@ impl<'a> PageSource<'a> {
             Draw::BeginForm([x, y, x + w, y + h], matrix, None, None),
             &mut self.objects,
         )?;
+        if free_text {
+            let alpha = match annot.get(b"CA") {
+                Some(v) => {
+                    let v = self.objects.resolve(v)?;
+                    if v.word() == Some(b"null") {
+                        1.
+                    } else {
+                        v.number()?
+                    }
+                }
+                None => 1.,
+            };
+            if !alpha.is_finite() {
+                return None;
+            }
+            emit(
+                Draw::Transparency {
+                    fill: Some(alpha.clamp(0., 1.)),
+                    stroke: Some(alpha.clamp(0., 1.)),
+                    blend: None,
+                },
+                &mut self.objects,
+            )?;
+        }
         if !background.is_empty() {
             color(&mut self.objects, emit, matrix, &background, false)?;
             if round {

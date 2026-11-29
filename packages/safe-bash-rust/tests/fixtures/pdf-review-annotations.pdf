@@ -1,0 +1,32 @@
+%PDF-1.4
+1 0 obj
+<< /Type /Catalog /Pages 2 0 R >>
+endobj
+2 0 obj
+<< /Type /Pages /Count 1 /Kids [5 0 R] >>
+endobj
+3 0 obj
+<< /Type /Font /Subtype /Type1 /BaseFont /Helvetica >>
+endobj
+4 0 obj
+<< /Length 55 >>
+stream
+BT /F1 14 Tf 20 170 Td (Annotated page text here) Tj ET
+endstream
+endobj
+5 0 obj
+<< /Type /Page /Parent 2 0 R /MediaBox [0 0 300 200] /Contents 4 0 R /Resources << /Font << /F1 3 0 R >> >> /Annots [<< /Type /Annot /Subtype /Line /Rect [20 60 200 90] /L [20 70 200 80] /C [0 0 1] /Border [0 0 4] /F 4 >> << /Type /Annot /Subtype /FreeText /Rect [20 10 200 45] /Contents (Free text note) /DA (/Helv 12 Tf 0 0 1 rg) /F 4 >> << /Type /Annot /Subtype /Text /Rect [250 160 270 180] /Contents (note) /C [1 1 0] /Name /Note /F 4 >> << /Type /Annot /Subtype /Square /Rect [20 100 100 150] /C [1 0 0] /IC [0.8 0.9 1] /Border [0 0 3] /F 4 >> ] >>
+endobj
+xref
+0 6
+0000000000 65535 f 
+0000000009 00000 n 
+0000000058 00000 n 
+0000000115 00000 n 
+0000000185 00000 n 
+0000000290 00000 n 
+trailer
+<< /Size 6 /Root 1 0 R >>
+startxref
+860
+%%EOF

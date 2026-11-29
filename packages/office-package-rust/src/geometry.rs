@@ -290,19 +290,23 @@ pub fn read(
     let mut paths = Vec::new();
     for source in children(list).filter(|e| local(e) == "path") {
         pay(work, 256)?;
-        let dimension = |key, default| -> Result<f64, String> {
-            attr(source, key).map_or(Ok(default), |s| {
-                s.parse::<f64>()
-                    .map_err(|_| "Invalid path coordinate size".into())
-            })
+        let scale = |key, dimension| -> Result<f64, String> {
+            let Some(value) = attr(source, key) else {
+                // Without a path coordinate space, DrawingML uses EMUs directly,
+                // including when the shape has a zero-height or zero-width axis.
+                return Ok(1. / 12700.);
+            };
+            let size = finite(
+                value
+                    .parse::<f64>()
+                    .map_err(|_| "Invalid path coordinate size")?,
+            )?;
+            if size <= 0. {
+                return Err("Path coordinate size must be positive".into());
+            }
+            Ok(dimension / size)
         };
-        let [pw, ph] = [
-            finite(dimension("w", guides.width)?)?,
-            finite(dimension("h", guides.height)?)?,
-        ];
-        if pw <= 0. || ph <= 0. {
-            return Err("Path coordinate size must be positive".into());
-        }
+        let scales = [scale("w", width)?, scale("h", height)?];
         let fill = match attr(source, "fill").unwrap_or("norm") {
             "norm" => Fill::Normal,
             "none" => Fill::None,
@@ -401,7 +405,7 @@ pub fn read(
                 PathSegment::Close => continue,
             };
             for (i, value) in values.iter_mut().enumerate() {
-                *value = coordinate(*value * [width / pw, height / ph][i % 2])?;
+                *value = coordinate(*value * scales[i % 2])?;
             }
         }
         paths.push(PaintedPath { path, fill, stroke });

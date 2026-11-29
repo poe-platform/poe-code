@@ -19,7 +19,8 @@ absolute or escaping names and oversized archives. The `xml` module exposes the
 existing namespace-aware streaming parser used by the Rust shell. Shared shell
 and document consumers use the same implementations. `geometry::read` evaluates
 preset/custom geometry into the shared vector AST, including adjusted paths,
-Bézier curves, elliptical arcs, independent path paint and text regions. It takes
+Bézier curves, elliptical arcs, independent path paint and text regions. Horizontal
+and vertical connectors retain zero-size axes and unscaled EMU paths. It takes
 point dimensions and a work budget; XML stays unchanged. Final coordinates and
 allocation are bounded, and malformed or unknown geometry returns an error.
 

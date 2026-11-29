@@ -244,3 +244,48 @@ fn invalid_and_exhausted_geometry_fails_without_allocating_unbounded_paths() {
         assert!(read(&source, dimension, 100., &mut { LIMIT }).is_err());
     }
 }
+
+#[test]
+fn zero_axis_connectors_keep_emu_coordinates_and_explicit_path_scaling() {
+    for name in [
+        "line",
+        "straightConnector1",
+        "bentConnector2",
+        "bentConnector3",
+        "bentConnector4",
+        "bentConnector5",
+        "curvedConnector2",
+        "curvedConnector3",
+        "curvedConnector4",
+        "curvedConnector5",
+    ] {
+        for [w, h] in [[100., 0.], [0., 100.], [0., 0.]] {
+            let geometry = read(&preset(name, ""), w, h, &mut { LIMIT })
+                .unwrap_or_else(|error| panic!("{name} {w}x{h}: {error}"));
+            let path = &geometry.paths[0].path;
+            assert_eq!(path.segments[0], PathSegment::MoveTo([0., 0.]));
+            let end = match path.segments.last().unwrap() {
+                PathSegment::LineTo(p) => *p,
+                PathSegment::CurveTo(p) => [p[4], p[5]],
+                other => panic!("{other:?}"),
+            };
+            assert_eq!(end, [w, h], "{name}");
+        }
+    }
+    let source = custom(
+        r#"<a:pathLst><a:path><a:moveTo><a:pt x="12700" y="25400"/></a:moveTo><a:lnTo><a:pt x="25400" y="12700"/></a:lnTo></a:path><a:path w="100" h="50"><a:moveTo><a:pt x="0" y="0"/></a:moveTo><a:lnTo><a:pt x="100" y="50"/></a:lnTo></a:path></a:pathLst>"#,
+    );
+    let geometry = read(&source, 100., 0., &mut { LIMIT }).unwrap();
+    assert_eq!(
+        geometry.paths[0].path.segments[0],
+        PathSegment::MoveTo([1., 2.])
+    );
+    assert_eq!(
+        geometry.paths[0].path.segments[1],
+        PathSegment::LineTo([2., 1.])
+    );
+    assert_eq!(
+        geometry.paths[1].path.segments[1],
+        PathSegment::LineTo([100., 0.])
+    );
+}

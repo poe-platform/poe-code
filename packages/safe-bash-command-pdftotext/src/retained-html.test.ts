@@ -393,3 +393,37 @@ for (const mode of [[], ["-xml"], ["-s"], ["-c"], ["-c", "-noframes"]]) {
     await f.clean();
   });
 }
+
+for (const firstPage of [1, 2]) test(`XML fonts are document-wide and only declared when used, starting at page ${firstPage}`, async () => {
+  const doc = PdfDocument.create();
+  const first = doc.addPage();
+  first.drawText("Heading", { x: 72, y: 760, size: 18, font: "Times-Bold" });
+  first.drawText("Body", { x: 72, y: 730, size: 12 });
+  const second = doc.addPage();
+  second.drawText("More body", { x: 72, y: 760, size: 12 });
+  second.drawText("Note", { x: 72, y: 730, size: 12, font: "Helvetica-Oblique" });
+  doc.addPage().drawImage(doc.embedRgbImage(1, 1, new Uint8Array([255, 0, 0])), { x: 0, y: 0, width: 8, height: 8 });
+  doc.addPage();
+  const input = doc.save(), args = ["-xml", "-i", "-stdout", "-f", String(firstPage), "/input.pdf"];
+  const f = await fixture(input, args);
+  assert.equal((await createPdftohtmlCommand().execute(f.context)).exitCode, 0);
+  const buffered = await runPdftohtmlCli(args, new Map([["/input.pdf", input]]));
+  assert.equal(buffered.exitCode, 0);
+  for (const xml of [new TextDecoder().decode(joined(f.stdout)), buffered.stdout]) {
+    const pages = xml.split("<page ").slice(1);
+    const specs = (page: string) => page.split("<fontspec ").slice(1).map(part => part.split("/>")[0]);
+    assert.deepEqual(specs(pages[0]!), firstPage === 1 ? [
+      'id="0" size="27" family="Times" color="#000000"',
+      'id="1" size="18" family="Helvetica" color="#000000"',
+    ] : [
+      'id="0" size="18" family="Helvetica" color="#000000"',
+      'id="1" size="18" family="Helvetica" color="#000000"',
+    ]);
+    const secondPage = pages[2 - firstPage]!;
+    if (firstPage === 1) assert.deepEqual(specs(secondPage), ['id="2" size="18" family="Helvetica" color="#000000"']);
+    assert.ok(secondPage.includes(`font="${2 - firstPage}">More body</text>`));
+    assert.ok(secondPage.includes(`font="${3 - firstPage}"><i>Note</i></text>`));
+    for (const page of pages.slice(3 - firstPage)) assert.deepEqual(specs(page), []);
+  }
+  await f.clean();
+});

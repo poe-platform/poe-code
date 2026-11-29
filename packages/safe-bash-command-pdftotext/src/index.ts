@@ -949,6 +949,7 @@ function* runPdftohtmlCliSteps(argv: readonly string[], files: Map<string, Uint8
     const outlineTree = outlinesRoot ? collectOutlines(dictGet(outlinesRoot, "First")) : [];
     let outputText = "";
     if (xmlMode) {
+        const fontSpecIdByKey = new Map<string, number>();
         const lines = [
             `<?xml version="1.0" encoding="UTF-8"?>`,
             `<!DOCTYPE pdf2xml SYSTEM "pdf2xml.dtd">`,
@@ -978,11 +979,7 @@ function* runPdftohtmlCliSteps(argv: readonly string[], files: Map<string, Uint8
                     }
                 }
             }
-            const defaultSize = Math.round(12 * zoom);
-            const fontSpecIdByKey = new Map<string, number>([[`Helvetica:${defaultSize}`, 0]]);
-            const fontSpecLines: string[] = [
-                `    <fontspec id="0" size="${defaultSize}" family="Helvetica" color="#000000"/>`
-            ];
+            const fontSpecLines: string[] = [];
             lines.push(`  <page number="${p}" position="absolute" top="0" left="0" height="${Math.round(height * zoom)}" width="${Math.round(width * zoom)}">`);
             const imageLines: string[] = [];
             for (let imgIdx = 0; imgIdx < pageImages.length; imgIdx++) {

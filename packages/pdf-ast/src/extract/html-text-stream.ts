@@ -7,6 +7,8 @@ import type { PdfRawTextIndex, PdfStoredTextLine, PdfStoredTextWord } from "./ra
 
 export interface PdfHtmlPageTextOptions {
   readonly xml?: boolean;
+  /** Shared XML font identities across pages; the caller owns and closes this index. */
+  readonly fontIndex?: PdfNameIndex;
   /** Emit flowing HTML lines instead of positioned paragraphs. */
   readonly flowing?: boolean;
   /** Preserve style suffixes in XML font family names. */
@@ -27,7 +29,7 @@ export async function* streamHtmlPageText(document: PdfRetainedDocument, page: P
   storage: PdfIndexStorage, options: PdfHtmlPageTextOptions): AsyncGenerator<string, void, void> {
   const { signal, xml = false, height } = options, zoom = options.zoom ?? 1;
   signal?.throwIfAborted();
-  const names = xml ? new PdfNameIndex(storage, Infinity, signal) : undefined;
+  const names = xml ? options.fontIndex ?? new PdfNameIndex(storage, Infinity, signal) : undefined;
   let failed = false;
   async function* chunks(text: string) {
     for (let at = 0; at < text.length; at += 2048) {
@@ -104,9 +106,6 @@ export async function* streamHtmlPageText(document: PdfRetainedDocument, page: P
   }
   try {
     if (names) {
-      const defaultSize = Math.round(12 * zoom);
-      await names.intern(`Helvetica:${defaultSize}`);
-      yield `    <fontspec id="0" size="${defaultSize}" family="Helvetica" color="#000000"/>\n`;
       for await (const block of index.blocks()) for await (const line of block.lines()) {
         signal?.throwIfAborted();
         const word = await firstWord(line), size = Math.max(1, Math.round((word?.fontSize ?? 12) * zoom));
@@ -155,5 +154,5 @@ export async function* streamHtmlPageText(document: PdfRetainedDocument, page: P
       yield names ? "</text>\n" : options.flowing ? "<br/>\n" : "</p>\n";
     }
   } catch (error) { failed = true; throw error; }
-  finally { await names?.close().catch(error => { if (!failed) throw error; }); }
+  finally { if (!options.fontIndex) await names?.close().catch(error => { if (!failed) throw error; }); }
 }

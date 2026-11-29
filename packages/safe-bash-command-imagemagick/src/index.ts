@@ -1,3 +1,4 @@
+import type { PagedStorage } from "@poe-code/safe-fs/storage";
 import { identifyVerboseDetails, identifyVerboseFormat } from "./identify-verbose.js";
 import { dashStrokePolygons, polygonFillCoverage, type DrawPoint } from "./draw-dash.js";
 import { boundaryCoverage, boundaryEdges, roundRectanglePoints, type BoundaryPoint } from "./draw-boundary.js";
@@ -43,7 +44,7 @@ import { besselJ } from "./bessel.js";
 import { clahePixelSteps, parseClaheGeometry } from "./clahe-kernel.js";
 import { localThresholdPixelSteps, parseLocalThresholdGeometry } from "./local-threshold-kernel.js";
 import { automaticThreshold } from "./auto-threshold.js";
-import { identifyStatisticsSteps } from "./identify-statistics.js";
+import { identifyStatisticsSteps, identifyStoredStatistics } from "./identify-statistics.js";
 import { identifyHullSteps, formatIdentifyHull } from "./identify-hull.js";
 import { identifyMomentsSteps } from "./identify-moments.js";
 import { identifyMaximumSteps, identifyStoredMaximum } from "./identify-locate.js";
@@ -158,7 +159,7 @@ import {
 import { readBytes, writeBytes, type ByteSink } from "safe-bash-contracts/io";
 import { createOutputOperation } from "safe-bash-contracts/output";
 import type { VirtualShellPlugin } from "safe-bash-contracts/plugin";
-import { resolveMagickPageGeometry, readImageMetadataFromSource, decodeImageToStorage, transformStoredImage,type StoredRgbaImage as BaseStoredRgbaImage, UnsupportedStoredResource, decodePngToCanvas, FONT_5X7, readImageMetadata, parseColor as baseParseColor, type BlendMode, type CompositeLayer, type GravityPosition, type ImageMetadata as BaseImageMetadata, type ImageByteSource, type RgbaColor, type RgbaImage as BaseRgbaImage, applyExifOrientationSteps, compositeImageSteps, computeImageStatsSteps, ensureAlphaImageSteps, extractChannelImageSteps, extractImageSteps, flipImageSteps, flopImageSteps, resizeImageSteps, rotateImageSteps } from "@poe-code/image-ast/portable";
+import { resolveMagickPageGeometry, readImageMetadataFromSource, decodeImageToStorage, transformStoredImage,type StoredRgbaImage as BaseStoredRgbaImage, UnsupportedStoredResource, decodePngToCanvas, FONT_5X7, readImageMetadata, parseColor as baseParseColor, type BlendMode, type CompositeLayer, type GravityPosition, type ImageMetadata as BaseImageMetadata, type ImageByteSource, type RgbaColor, type RgbaImage as BaseRgbaImage, applyExifOrientationSteps, compositeImageSteps, computeImageStatsSteps, computeStoredImageStats, ensureAlphaImageSteps, extractChannelImageSteps, extractImageSteps, flipImageSteps, flopImageSteps, resizeImageSteps, rotateImageSteps } from "@poe-code/image-ast/portable";
 
 import { combineMetaPixelSteps, type MetaChannels } from "./combine-meta.js";
 import { negateMetaPixelSteps } from "./negate-meta.js";
@@ -1687,6 +1688,40 @@ function formatInlineIdentify(image: ImageMetadata & { [magickInput]?: MagickFor
     const geometry = page.width || page.height || page.x || page.y ? ` ${page.width}x${page.height}${page.x < 0 ? "" : "+"}${page.x}${page.y < 0 ? "" : "+"}${page.y}` : "";
     const size = source?.byteLen ? ` ${source.byteLen}B` : "";
     return `${filename}${suffix} ${source?.inputFormat ?? image.format.toUpperCase()} ${image.width}x${image.height}${geometry} ${depth}-bit ${space}${size} 0.000u 0:00.000`;
+}
+
+function* formatVerboseIdentifySteps(image: MagickImage, scene: number | undefined, sceneCount: number, precision = 6): Generator<void, string, void> {
+    const source = image[magickInput];
+    const context = { ...source, outputScene: scene ?? source?.outputScene ?? source?.sceneIdx ?? 0, sceneCount, precision };
+    const attributes = yield* formatMagickPropertyStringSteps(identifyVerboseFormat(image), image, () => image, context);
+    const signature = yield* formatMagickPropertyStringSteps("%#", image, () => image, context);
+    const stats = yield* computeImageStatsSteps(image);
+    const histogram = yield* formatHistogramOutputSteps(image, precision, identifyHistogramColorLimit);
+    let text = identifyVerboseDetails(image, source?.filePath ?? "", attributes, signature) +
+        `  Filesize: ${source?.byteLen ?? 0}B\n  Entropy: ${stats.entropy.toFixed(4)}\n`;
+    if (histogram) text += `  Colors: ${histogram.trimEnd().split("\n").length}\n  Histogram:\n${histogram}`;
+    const steps = identifyStatisticsSteps(image, precision);
+    let next = steps.next();
+    while (!next.done) {
+        yield;
+        next = next.value ? steps.next((image.data16 ?? image.data).subarray(next.value.position, next.value.position + next.value.length)) : steps.next();
+    }
+    return (text + next.value).trimEnd();
+}
+
+async function formatStoredVerboseIdentify(image: StoredMagickImage, storage: PagedStorage, signal: AbortSignal, scene: number | undefined, sceneCount: number, precision = 6): Promise<string> {
+    const source = image[magickInput];
+    const context = { ...source, outputScene: scene ?? source?.outputScene ?? source?.sceneIdx ?? 0, sceneCount, precision };
+    const pixels = async () => ({ image, storage });
+    const attributes = await formatRetainedIdentify(identifyVerboseFormat(image), image, context, pixels, signal);
+    const signature = await formatRetainedIdentify("%#", image, context, pixels, signal);
+    const stats = await computeStoredImageStats(image, storage, signal);
+    let histogram = "";
+    for await (const line of storedHistogram(image, storage, signal, precision, identifyHistogramColorLimit)) histogram += line;
+    let text = identifyVerboseDetails(image, source?.filePath ?? "", attributes, signature) +
+        `  Filesize: ${source?.byteLen ?? 0}B\n  Entropy: ${stats.entropy.toFixed(4)}\n`;
+    if (histogram) text += `  Colors: ${histogram.trimEnd().split("\n").length}\n  Histogram:\n${histogram}`;
+    return (text + await identifyStoredStatistics(image, storage, precision, signal)).trimEnd();
 }
 
 function conversionSummary(image: ImageMetadata & { [magickInput]?: MagickFormatContext }, path: string, depth: number | undefined, size?: number): string {
@@ -15343,6 +15378,7 @@ function* evaluatePipelineTokensSteps(tokens: readonly string[], files: Map<stri
                         ? yield* formatMagickPropertyStringSteps(state.formatStr, im, () => im, {
                             ...(im as MagickImage)[magickInput], fxStack: stack, ...(t === "-identify" ? {} : { outputFilePath: idx === 0 ? writePath.slice(5) : writePath }), interpolation: state.interpolation, ...(state.precision !== undefined ? { precision: state.precision } : {}), fuzz: state.alphaFuzz, trimEdges: state.trimEdges, trimPercentBackground: state.trimPercentBackground, trimBackgroundColor: state.trimBackgroundColor, analysis, sceneIdx: idx, outputScene: preserveScenes ? (im as MagickImage)[magickInput]?.outputScene ?? (im as MagickImage)[magickInput]?.sceneIdx ?? 0 : firstScene + idx, sceneCount: stack.length, ...(state.qualityExplicit ? { quality: state.quality } : {}), channelSelection: state.channelExplicit ? state.channels : undefined, optionProperties: { ...state.optionProperties, format: state.formatStr }
                         })
+                        : state.verbose ? yield* formatVerboseIdentifySteps(im, t === "-identify" ? undefined : firstScene + idx, stack.length, state.precision)
                         : formatInlineIdentify(im, t === "-identify" ? undefined : firstScene + idx, stack.length));
                 }
                 const outText = formatted.join(state.formatStr !== undefined ? "" : "\n");
@@ -17634,6 +17670,7 @@ function* writeConvertOutputSteps(stack: RgbaImage[], state: MagickState, outSpe
                     ? yield* formatMagickPropertyStringSteps(state.formatStr, im, () => im, {
                         ...(im as MagickImage)[magickInput], fxStack: stack, outputFilePath: idx === 0 || histogramInfo ? outSpec.slice(5) : outSpec, interpolation: state.interpolation, ...(state.precision !== undefined ? { precision: state.precision } : {}), fuzz: state.alphaFuzz, trimEdges: state.trimEdges, trimPercentBackground: state.trimPercentBackground, trimBackgroundColor: state.trimBackgroundColor, analysis, sceneIdx: idx, outputScene: preserveScenes ? (im as MagickImage)[magickInput]?.outputScene ?? (im as MagickImage)[magickInput]?.sceneIdx ?? 0 : firstScene + idx, sceneCount: histogramInfo ? 1 : stack.length, ...(histogramInfo ? { listIndex: 0 } : {}), ...(state.qualityExplicit ? { quality: state.quality } : {}), channelSelection: state.channelExplicit ? state.channels : undefined, optionProperties: { ...state.optionProperties, format: state.formatStr }
                     })
+                    : state.verbose ? yield* formatVerboseIdentifySteps(im, firstScene + idx, stack.length, state.precision)
                     : formatInlineIdentify(im, firstScene + idx, stack.length));
             }
             const outText = formatted.join(state.formatStr !== undefined ? "" : "\n");
@@ -20229,7 +20266,7 @@ async function tryConvertFilesResult(argv: readonly string[], input: ConvertFile
                             await yieldTurn(signal);
                             const frame = (await stack.get(index))!;
                             if (index && settings.formatStr === undefined) yield "\n";
-                            const formatted = settings.formatStr !== undefined ? await formatRetainedIdentify(settings.formatStr, frame, { ...frame[magickInput], ...(token === "-identify" ? {} : { outputFilePath: index === 0 ? target : path }), interpolation: settings.interpolation, ...(settings.precision !== undefined ? { precision: settings.precision } : {}), fuzz: settings.alphaFuzz, trimEdges: settings.trimEdges, trimPercentBackground: settings.trimPercentBackground, trimBackgroundColor: settings.trimBackgroundColor, analysis, sceneIdx: index, outputScene: preserveScenes ? frame[magickInput]?.outputScene ?? frame[magickInput]?.sceneIdx ?? 0 : firstScene + index, sceneCount: stack.length, ...(settings.qualityExplicit ? { quality: settings.quality } : {}), channelSelection: settings.channelExplicit ? settings.channels : undefined, optionProperties: { ...settings.optionProperties, format: settings.formatStr } }, async () => ({ image: frame, storage: backend.storage }), signal, stack) : formatInlineIdentify(frame, token === "-identify" ? undefined : firstScene + index, stack.length);
+                            const formatted = settings.formatStr !== undefined ? await formatRetainedIdentify(settings.formatStr, frame, { ...frame[magickInput], ...(token === "-identify" ? {} : { outputFilePath: index === 0 ? target : path }), interpolation: settings.interpolation, ...(settings.precision !== undefined ? { precision: settings.precision } : {}), fuzz: settings.alphaFuzz, trimEdges: settings.trimEdges, trimPercentBackground: settings.trimPercentBackground, trimBackgroundColor: settings.trimBackgroundColor, analysis, sceneIdx: index, outputScene: preserveScenes ? frame[magickInput]?.outputScene ?? frame[magickInput]?.sceneIdx ?? 0 : firstScene + index, sceneCount: stack.length, ...(settings.qualityExplicit ? { quality: settings.quality } : {}), channelSelection: settings.channelExplicit ? settings.channels : undefined, optionProperties: { ...settings.optionProperties, format: settings.formatStr } }, async () => ({ image: frame, storage: backend.storage }), signal, stack) : settings.verbose ? await formatStoredVerboseIdentify(frame, backend.storage, signal, token === "-identify" ? undefined : firstScene + index, stack.length, settings.precision) : formatInlineIdentify(frame, token === "-identify" ? undefined : firstScene + index, stack.length);
                             if (formatted) last = formatted.at(-1)!;
                             yield formatted;
                         }
@@ -21739,7 +21776,7 @@ async function writeStoredConvertOutput(stack: StoredImageStack, state: MagickSt
                     if (text) { yield* storedPixelEnumeration(frame, backend.storage, signal, state.inputDepth); continue; }
                     if (histogramComment) { yield* storedHistogram(frame, backend.storage, signal, state.precision); continue; }
                     if (index && state.formatStr === undefined) yield "\n";
-                    const formatted = state.formatStr !== undefined ? await formatRetainedIdentify(state.formatStr, frame, { ...frame[magickInput], outputFilePath: index === 0 || histogramInfo ? outSpec.slice(5) : outSpec, interpolation: state.interpolation, ...(state.precision !== undefined ? { precision: state.precision } : {}), fuzz: state.alphaFuzz, trimEdges: state.trimEdges, trimPercentBackground: state.trimPercentBackground, trimBackgroundColor: state.trimBackgroundColor, analysis, sceneIdx: index, outputScene: preserveScenes ? frame[magickInput]?.outputScene ?? frame[magickInput]?.sceneIdx ?? 0 : firstScene + index, sceneCount: histogramInfo ? 1 : stack.length, ...(histogramInfo ? { listIndex: 0 } : {}), ...(state.qualityExplicit ? { quality: state.quality } : {}), channelSelection: state.channelExplicit ? state.channels : undefined, optionProperties: { ...state.optionProperties, format: state.formatStr } }, async () => ({ image: frame, storage: backend.storage }), signal, stack) : formatInlineIdentify(frame, firstScene + index, stack.length);
+                    const formatted = state.formatStr !== undefined ? await formatRetainedIdentify(state.formatStr, frame, { ...frame[magickInput], outputFilePath: index === 0 || histogramInfo ? outSpec.slice(5) : outSpec, interpolation: state.interpolation, ...(state.precision !== undefined ? { precision: state.precision } : {}), fuzz: state.alphaFuzz, trimEdges: state.trimEdges, trimPercentBackground: state.trimPercentBackground, trimBackgroundColor: state.trimBackgroundColor, analysis, sceneIdx: index, outputScene: preserveScenes ? frame[magickInput]?.outputScene ?? frame[magickInput]?.sceneIdx ?? 0 : firstScene + index, sceneCount: histogramInfo ? 1 : stack.length, ...(histogramInfo ? { listIndex: 0 } : {}), ...(state.qualityExplicit ? { quality: state.quality } : {}), channelSelection: state.channelExplicit ? state.channels : undefined, optionProperties: { ...state.optionProperties, format: state.formatStr } }, async () => ({ image: frame, storage: backend.storage }), signal, stack) : state.verbose ? await formatStoredVerboseIdentify(frame, backend.storage, signal, firstScene + index, stack.length, state.precision) : formatInlineIdentify(frame, firstScene + index, stack.length);
                     if (formatted) last = formatted.at(-1)!;
                     yield formatted;
                 }

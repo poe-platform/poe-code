@@ -2,6 +2,7 @@
 // {drop_take,tocol_torow,hstack_vstack,choosecols_chooserows}.rs.
 // MIT, LICENSE.IronCalc, f93662006b8fb1c401dc870bbda26c5d60ac6037.
 use super::{Calculation, Coord, Expr, Value, lookup};
+use std::collections::BTreeMap;
 
 impl Calculation<'_> {
     pub(super) fn shape_function(
@@ -20,15 +21,28 @@ impl Calculation<'_> {
         }
         if stack {
             let mut arrays = Vec::new();
+            let mut formats = BTreeMap::new();
             let (mut height, mut width) = (0usize, 0usize);
             for arg in args {
                 let value = self.eval(arg, pos, depth + 1, true)?;
                 if let Value::Error(e) | Value::LiteralError(e) = value {
                     return Some(Value::Error(e));
                 }
-                let rows = self.matrix(value, depth + 1)?;
+                let (rows, source_formats) = match value {
+                    Value::Matrix(rows, formats) => (rows, formats),
+                    value => (self.matrix(value, depth + 1)?, BTreeMap::new()),
+                };
                 let h = rows.len();
                 let w = rows.first().map_or(0, Vec::len);
+                let (top, left) = if name == "HSTACK" {
+                    (0, width)
+                } else {
+                    (height, 0)
+                };
+                for ((row, column), format) in source_formats {
+                    self.work = self.work.checked_sub(96)?;
+                    formats.insert((top.checked_add(row)?, left.checked_add(column)?), format);
+                }
                 if name == "HSTACK" {
                     height = height.max(h);
                     width = width.checked_add(w)?;
@@ -69,9 +83,9 @@ impl Calculation<'_> {
                     output.push(row);
                 }
             }
-            return Some(Value::Matrix(output, Default::default()));
+            return Some(Value::Matrix(output, formats));
         }
-        let source = self.eval(&args[0], pos, depth + 1, true)?.into_range();
+        let mut source = self.eval(&args[0], pos, depth + 1, true)?.into_range();
         match &source {
             Value::Error(e) | Value::LiteralError(e) => return Some(Value::Error(e)),
             Value::InvalidReference | Value::InvalidRange(..) => {
@@ -85,6 +99,10 @@ impl Calculation<'_> {
         if height == 0 || width == 0 {
             return Some(Value::Error("#CALC!"));
         }
+        let mut source_formats = match &mut source {
+            Value::Matrix(_, formats) => std::mem::take(formats),
+            _ => BTreeMap::new(),
+        };
         if slice {
             let mut ranges = [0..height, 0..width];
             for (axis, arg) in args[1..].iter().enumerate() {
@@ -112,13 +130,16 @@ impl Calculation<'_> {
             if let Value::Range(a, b) = source {
                 let r = a.1.min(b.1);
                 let c = a.2.min(b.2);
-                return Some(Value::Matrix(self.matrix(
-                    Value::Range(
-                        (a.0, r + rr.start, c + cc.start),
-                        (a.0, r + rr.end - 1, c + cc.end - 1),
-                    ),
-                    depth + 1,
-                )?, Default::default()));
+                return Some(Value::Matrix(
+                    self.matrix(
+                        Value::Range(
+                            (a.0, r + rr.start, c + cc.start),
+                            (a.0, r + rr.end - 1, c + cc.end - 1),
+                        ),
+                        depth + 1,
+                    )?,
+                    Default::default(),
+                ));
             }
             self.work = self.work.checked_sub(
                 rr.len()
@@ -126,13 +147,23 @@ impl Calculation<'_> {
                     .checked_mul(std::mem::size_of::<Value>())?,
             )?;
             let data = self.matrix(source, depth + 1)?;
+            self.work = self
+                .work
+                .checked_sub(source_formats.len().checked_mul(96)?)?;
+            let formats = source_formats
+                .into_iter()
+                .filter_map(|((r, c), format)| {
+                    (rr.contains(&r) && cc.contains(&c))
+                        .then(|| ((r - rr.start, c - cc.start), format))
+                })
+                .collect();
             let output = data
                 .into_iter()
                 .skip(rr.start)
                 .take(rr.len())
                 .map(|row| row.into_iter().skip(cc.start).take(cc.len()).collect())
                 .collect();
-            return Some(Value::Matrix(output, Default::default()));
+            return Some(Value::Matrix(output, formats));
         }
         if flatten {
             let (mut ignore, mut by_column) = (0u8, false);
@@ -208,21 +239,50 @@ impl Calculation<'_> {
                 )?;
                 flat.extend(data.into_iter().flatten());
             }
+            self.work = self
+                .work
+                .checked_sub(source_formats.len().checked_mul(96)?)?;
+            let mut formats = BTreeMap::new();
+            let (mut index, mut retained) = (0, 0);
             flat.retain(|value| {
-                !(ignore & 1 != 0 && matches!(value, Value::Blank | Value::Empty)
-                    || ignore & 2 != 0 && matches!(value, Value::Error(_) | Value::LiteralError(_)))
+                let keep = !(ignore & 1 != 0 && matches!(value, Value::Blank | Value::Empty)
+                    || ignore & 2 != 0
+                        && matches!(value, Value::Error(_) | Value::LiteralError(_)));
+                if keep {
+                    let position = if by_column {
+                        (index % height, index / height)
+                    } else {
+                        (index / width, index % width)
+                    };
+                    if let Some(format) = source_formats.remove(&position) {
+                        formats.insert(
+                            if name == "TOROW" {
+                                (0, retained)
+                            } else {
+                                (retained, 0)
+                            },
+                            format,
+                        );
+                    }
+                    retained += 1;
+                }
+                index += 1;
+                keep
             });
             if flat.is_empty() {
                 return Some(Value::Error("#CALC!"));
             }
-            return Some(Value::Matrix(if name == "TOROW" {
-                vec![flat]
-            } else {
-                self.work = self
-                    .work
-                    .checked_sub(flat.len().checked_mul(std::mem::size_of::<Vec<Value>>())?)?;
-                flat.into_iter().map(|value| vec![value]).collect()
-            }, Default::default()));
+            return Some(Value::Matrix(
+                if name == "TOROW" {
+                    vec![flat]
+                } else {
+                    self.work = self
+                        .work
+                        .checked_sub(flat.len().checked_mul(std::mem::size_of::<Vec<Value>>())?)?;
+                    flat.into_iter().map(|value| vec![value]).collect()
+                },
+                formats,
+            ));
         }
         // CHOOSECOLS/CHOOSEROWS accept repeated and negative indexes. Borrow only
         // selected cells from reference arguments instead of reading the whole range.
@@ -263,9 +323,11 @@ impl Calculation<'_> {
             (None, self.matrix(source, depth + 1)?)
         };
         let mut output = Vec::with_capacity(rows);
+        let mut formats = BTreeMap::new();
         for r in 0..rows {
             let mut row = Vec::with_capacity(cols);
             for c in 0..cols {
+                let output_position = (r, c);
                 let (r, c) = if columns {
                     (r, indices[c])
                 } else {
@@ -278,10 +340,14 @@ impl Calculation<'_> {
                     self.charge_value(&data[r][c])?;
                     data[r][c].clone()
                 };
+                if let Some(format) = source_formats.get(&(r, c)) {
+                    self.work = self.work.checked_sub(96)?;
+                    formats.insert(output_position, format.clone());
+                }
                 row.push(value);
             }
             output.push(row);
         }
-        Some(Value::Matrix(output, Default::default()))
+        Some(Value::Matrix(output, formats))
     }
 }

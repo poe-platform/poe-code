@@ -375,3 +375,99 @@ fn query_derived_styles_do_not_become_authored_source_styles_after_xlsx_import()
         );
     }
 }
+
+#[test]
+fn query_formats_follow_array_shapes() {
+    let query =
+        r#"QUERY(B2:B4,"select B,B/1000 label B '',B/1000 '' format B '$0',B/1000 '0%'",0)"#;
+    for (formula, expected) in [
+        (
+            format!("TAKE({query},2,-1)"),
+            vec![vec!["100%"], vec!["50%"]],
+        ),
+        (
+            format!("DROP({query},-1,1)"),
+            vec![vec!["100%"], vec!["50%"]],
+        ),
+        (
+            format!("CHOOSECOLS({query},2,1,2)"),
+            vec![
+                vec!["100%", "$1000", "100%"],
+                vec!["50%", "$500", "50%"],
+                vec!["40%", "$400", "40%"],
+            ],
+        ),
+        (
+            format!("CHOOSEROWS({query},-1,1,-1)"),
+            vec![
+                vec!["$400", "40%"],
+                vec!["$1000", "100%"],
+                vec!["$400", "40%"],
+            ],
+        ),
+        (
+            format!("HSTACK(9,{query})"),
+            vec![
+                vec!["9", "$1000", "100%"],
+                vec!["#N/A", "$500", "50%"],
+                vec!["#N/A", "$400", "40%"],
+            ],
+        ),
+        (
+            format!("VSTACK({{9,8}},{query})"),
+            vec![
+                vec!["9", "8"],
+                vec!["$1000", "100%"],
+                vec!["$500", "50%"],
+                vec!["$400", "40%"],
+            ],
+        ),
+        (
+            format!("TOCOL({query})"),
+            vec![
+                vec!["$1000"],
+                vec!["100%"],
+                vec!["$500"],
+                vec!["50%"],
+                vec!["$400"],
+                vec!["40%"],
+            ],
+        ),
+        (
+            format!("TOROW({query},0,TRUE)"),
+            vec![vec!["$1000", "$500", "$400", "100%", "50%", "40%"]],
+        ),
+        (
+            format!("TOROW(HSTACK(9,{query}),2)"),
+            vec![vec!["9", "$1000", "100%", "$500", "50%", "$400", "40%"]],
+        ),
+    ] {
+        let mut book = source();
+        book.edit(&[(0, 0, 5, &format!("={formula}"))], LIMIT)
+            .unwrap();
+        for saved in [
+            &book,
+            &Spreadsheet::from_json(&book.to_json(), LIMIT).unwrap(),
+            &Spreadsheet::import_xlsx(&book.export_xlsx(LIMIT).unwrap(), LIMIT).unwrap(),
+        ] {
+            for (row, values) in expected.iter().enumerate() {
+                for (column, expected) in values.iter().enumerate() {
+                    assert_eq!(
+                        saved.display(0, row, 5 + column, LIMIT).unwrap(),
+                        *expected,
+                        "{formula}: row {row}, column {column}"
+                    );
+                    if expected.starts_with('$') || expected.ends_with('%') {
+                        assert!(
+                            matches!(
+                                saved.cell(0, row, 5 + column).unwrap().value,
+                                Some(safe_bash_rust::commands::spreadsheet::Value::Number(_))
+                            ),
+                            "{formula}: formatted numbers must remain numeric"
+                        );
+                    }
+                }
+            }
+        }
+    }
+}

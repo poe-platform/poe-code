@@ -11,6 +11,7 @@ that look like options.
 ```sh
 exiftool --help
 exiftool -j -Title /image.png
+exiftool -Title -Keywords -Category -LastModifiedBy /budget.xlsx
 exiftool -n -s3 -ImageWidth /image.png
 exiftool -csv -Title -Author /first.png /second.png
 exiftool -Title=Example /image.png
@@ -65,6 +66,7 @@ try {
 
 | Feature | Current behavior |
 | --- | --- |
+| Office metadata | Read XLSX, DOCX and PPTX core and application properties, including Keywords, Category, LastModifiedBy, Application, AppVersion, Company, TitlesOfParts and HeadingPairs. Missing selected properties are omitted; JSON preserves lists as arrays. |
 | PNG text | `tEXt`, uncompressed unqualified `iTXt`; Title, Author, Description, Comment and Copyright writes; non-ASCII writes use UTF-8 `iTXt` |
 | PNG timestamp | `tIME`/ModifyDate inspection, assignment and deletion; fixed-width EXIF/ISO syntax, optional fractions and explicit offsets; native storage discards fractions/offsets without timezone conversion |
 | Duplicate tags | Last repeated text value wins; `-a` emits source order; extracted tags retain raw keyword, chunk/index/offset, instance, bytes and interpreted text |
@@ -129,7 +131,7 @@ the inode and update aliases on a qualified VFS. Symlink inputs are refused.
 
 This is an initial implementation, not complete ExifTool compatibility. Compressed
 PNG metadata, qualified/XMP namespaces, TIFF, Office
-inspection, broader timestamp syntax/conversions, import, extended tag catalogs and execute
+editing, broader timestamp syntax/conversions, import, extended tag catalogs and execute
 protocols remain open. Known unsupported readers and writers fail explicitly.
 PDF metadata removal is reversible and does not erase historical revisions or
 guarantee redaction; the required PDF parser/writer is not yet implemented.

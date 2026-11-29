@@ -1,3 +1,5 @@
+import { parseXmlSteps } from "@poe-code/safe-fs/xml";
+import { xmlMetadataTags } from "./registry.js";
 import { inflateDeflateRaw } from "./pdf.js";
 import type { MetadataTag } from "./png.js";
 import type { Resources } from "./resources.js";
@@ -14,16 +16,6 @@ function makeTag(name: string, value: string, group: string, index: number): Met
     offset: 0,
     raw: new TextEncoder().encode(value),
   };
-}
-
-function unescapeXml(text: string): string {
-  return text
-    .replace(/&lt;/g, "<")
-    .replace(/&gt;/g, ">")
-    .replace(/&quot;/g, "\"")
-    .replace(/&apos;/g, "'")
-    .replace(/&amp;/g, "&")
-    .trim();
 }
 
 function readZipEntries(bytes: Uint8Array, resources: Resources): Map<string, Uint8Array> {
@@ -126,30 +118,46 @@ export function inspectContainerOrWebp(bytes: Uint8Array, extension: string, res
     tags.push(makeTag("FileType", fileType, "File", idx++));
     tags.push(makeTag("MIMEType", mimeType, "File", idx++));
 
-    const xmlTexts: string[] = [];
     for (const [name, data] of entries) {
-      if (name === "docProps/core.xml" || name === "docProps/app.xml" || name === "meta.xml" || name.endsWith(".opf")) {
-        xmlTexts.push(new TextDecoder().decode(data));
+      if (name !== "docProps/core.xml" && name !== "docProps/app.xml" && name !== "meta.xml" && !name.endsWith(".opf")) continue;
+      resources.admit("decoded", data.length * 2);
+      resources.admit("retained", data.length * 8);
+      const parser = parseXmlSteps(new TextDecoder().decode(data), {
+        retainContent: false,
+        onElement() { resources.admit("retained", 256); },
+      });
+      let step = parser.next();
+      while (!step.done) {
+        resources.admit("work", step.value);
+        step = parser.next();
       }
-    }
-    const combinedXml = xmlTexts.join("\n");
-    const extractXmlTag = (pattern: RegExp, tagNames: readonly string[]) => {
-      const m = pattern.exec(combinedXml);
-      if (m && m[1]?.trim()) {
-        const val = unescapeXml(m[1]);
-        for (const tName of tagNames) {
-          tags.push(makeTag(tName, val, "XML", idx++));
+      const elements = [step.value];
+      for (const element of elements) {
+        resources.admit("work", element.localName.length + element.children.length + 1);
+        for (const child of element.children) elements.push(child);
+        const names = Object.hasOwn(xmlMetadataTags, element.localName) ? xmlMetadataTags[element.localName] : undefined;
+        if (!names) continue;
+        let listValues: string[] | undefined;
+        const vector = element.children.find(child => child.localName === "vector");
+        if (vector) {
+          listValues = [];
+          const items = [...vector.children].reverse();
+          while (items.length) {
+            const item = items.pop()!;
+            resources.admit("work", item.text.length + item.children.length + 1);
+            if (item.children.length) {
+              for (let index = item.children.length - 1; index >= 0; index--) items.push(item.children[index]!);
+            } else listValues.push(item.text.trim());
+          }
+        }
+        const value = listValues ? listValues.join(", ") : element.text.trim();
+        if (!value) continue;
+        for (const tagName of names) {
+          resources.admit("retained", value.length * 8 + 128);
+          tags.push({ ...makeTag(tagName, value, "XML", idx++), ...(listValues ? { listValues } : {}) });
         }
       }
-    };
-    extractXmlTag(/<(?:dc:)?title[^>]*>([\s\S]*?)<\/(?:dc:)?title>/i, ["Title"]);
-    extractXmlTag(/<(?:dc:)?creator[^>]*>([\s\S]*?)<\/(?:dc:)?creator>/i, ["Creator", "Author"]);
-    extractXmlTag(/<(?:dc:)?subject[^>]*>([\s\S]*?)<\/(?:dc:)?subject>/i, ["Subject"]);
-    extractXmlTag(/<(?:dc:)?description[^>]*>([\s\S]*?)<\/(?:dc:)?description>/i, ["Description"]);
-    extractXmlTag(/<(?:dcterms:created|meta:creation-date)[^>]*>([\s\S]*?)<\/(?:dcterms:created|meta:creation-date)>/i, ["CreateDate"]);
-    extractXmlTag(/<(?:dcterms:modified|dc:date)[^>]*>([\s\S]*?)<\/(?:dcterms:modified|dc:date)>/i, ["ModifyDate"]);
-    extractXmlTag(/<(?:Application|meta:generator)[^>]*>([\s\S]*?)<\/(?:Application|meta:generator)>/i, ["Software"]);
-    extractXmlTag(/<Pages[^>]*>(\d+)<\/Pages>/i, ["PageCount"]);
+    }
     return { tags };
   }
   return undefined;

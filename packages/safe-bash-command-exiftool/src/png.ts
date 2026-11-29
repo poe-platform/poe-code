@@ -3,6 +3,7 @@ import { exiftoolRegistry } from "./registry.js";
 import { isNumericShift } from "./shifts.js";
 
 export interface MetadataTag {
+  readonly listValues?: readonly string[];
   readonly name: string;
   readonly rawName: string;
   readonly chunkType: string;

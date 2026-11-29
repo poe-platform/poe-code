@@ -19,6 +19,7 @@ import "./sqlite-schema.wasm.test.mjs";
 import "./sqlite-distinct-from.wasm.test.mjs";
 import "./sqlite-generated-metadata.wasm.test.mjs";
 import "./sqlite-trigger-raise.wasm.test.mjs";
+import "./sqlite-order-ordinal.wasm.test.mjs";
 import "./sqlite-unary-plus.wasm.test.mjs";
 import "./sqlite-rename-collision.wasm.test.mjs";
 import "./sqlite-rename-index.wasm.test.mjs";

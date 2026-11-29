@@ -1,0 +1,92 @@
+[
+  {
+    "name": "first",
+    "input": "CREATE TABLE t(a,b); INSERT INTO t VALUES(2,1),(1,2),(NULL,3); SELECT a,b FROM t ORDER BY 1;\n",
+    "stdout": "|3\n1|2\n2|1\n"
+  },
+  {
+    "name": "second",
+    "input": "CREATE TABLE t(a,b); INSERT INTO t VALUES(2,1),(1,2),(NULL,3); SELECT a,b FROM t ORDER BY 2 DESC;\n",
+    "stdout": "|3\n1|2\n2|1\n"
+  },
+  {
+    "name": "reordered",
+    "input": "CREATE TABLE t(a,b); INSERT INTO t VALUES(2,1),(1,2),(NULL,3); SELECT b,a FROM t ORDER BY 2;\n",
+    "stdout": "3|\n2|1\n1|2\n"
+  },
+  {
+    "name": "star",
+    "input": "CREATE TABLE t(a,b); INSERT INTO t VALUES(2,1),(1,2),(NULL,3); SELECT * FROM t ORDER BY 1 DESC NULLS LAST;\n",
+    "stdout": "2|1\n1|2\n|3\n"
+  },
+  {
+    "name": "parenthesized",
+    "input": "CREATE TABLE t(a,b); INSERT INTO t VALUES(2,1),(1,2),(NULL,3); SELECT a,b FROM t ORDER BY (+1);\n",
+    "stdout": "|3\n1|2\n2|1\n"
+  },
+  {
+    "name": "multiple",
+    "input": "CREATE TABLE t(a,b); INSERT INTO t VALUES(2,1),(1,2),(NULL,3); SELECT a%2,b FROM t ORDER BY 1 NULLS LAST,2 DESC;\n",
+    "stdout": "0|1\n1|2\n|3\n"
+  },
+  {
+    "name": "view",
+    "input": "CREATE TABLE t(a,b); INSERT INTO t VALUES(2,1),(1,2),(NULL,3); CREATE VIEW v AS SELECT b,a FROM t; SELECT * FROM v ORDER BY 2;\n",
+    "stdout": "3|\n2|1\n1|2\n"
+  },
+  {
+    "name": "quoted name",
+    "input": "CREATE TABLE t(a,b); INSERT INTO t VALUES(2,1),(1,2),(NULL,3); SELECT a AS \"2\",b FROM t ORDER BY \"2\";\n",
+    "stdout": "|3\n1|2\n2|1\n"
+  },
+  {
+    "name": "constant expression",
+    "input": "CREATE TABLE t(a,b); INSERT INTO t VALUES(2,1),(1,2),(NULL,3); SELECT a,b FROM t ORDER BY 1+0;\n",
+    "stdout": "2|1\n1|2\n|3\n"
+  },
+  {
+    "name": "mixed",
+    "input": "CREATE TABLE t(a,b); INSERT INTO t VALUES(2,1),(1,2),(NULL,3); SELECT a,b FROM t ORDER BY 1,b DESC;\n",
+    "stdout": "|3\n1|2\n2|1\n"
+  },
+  {
+    "name": "literal +(1)",
+    "input": "CREATE TABLE t(a,b); INSERT INTO t VALUES(2,1),(1,2); SELECT a,b FROM t ORDER BY +(1);\n",
+    "stdout": "1|2\n2|1\n"
+  },
+  {
+    "name": "literal -(-1)",
+    "input": "CREATE TABLE t(a,b); INSERT INTO t VALUES(2,1),(1,2); SELECT a,b FROM t ORDER BY -(-1);\n",
+    "stdout": "1|2\n2|1\n"
+  },
+  {
+    "name": "literal + +1",
+    "input": "CREATE TABLE t(a,b); INSERT INTO t VALUES(2,1),(1,2); SELECT a,b FROM t ORDER BY + +1;\n",
+    "stdout": "1|2\n2|1\n"
+  },
+  {
+    "name": "literal 0x1",
+    "input": "CREATE TABLE t(a,b); INSERT INTO t VALUES(2,1),(1,2); SELECT a,b FROM t ORDER BY 0x1;\n",
+    "stdout": "1|2\n2|1\n"
+  },
+  {
+    "name": "literal 1.0",
+    "input": "CREATE TABLE t(a,b); INSERT INTO t VALUES(2,1),(1,2); SELECT a,b FROM t ORDER BY 1.0;\n",
+    "stdout": "2|1\n1|2\n"
+  },
+  {
+    "name": "literal 1e0",
+    "input": "CREATE TABLE t(a,b); INSERT INTO t VALUES(2,1),(1,2); SELECT a,b FROM t ORDER BY 1e0;\n",
+    "stdout": "2|1\n1|2\n"
+  },
+  {
+    "name": "literal +1.0",
+    "input": "CREATE TABLE t(a,b); INSERT INTO t VALUES(2,1),(1,2); SELECT a,b FROM t ORDER BY +1.0;\n",
+    "stdout": "2|1\n1|2\n"
+  },
+  {
+    "name": "literal 0.0",
+    "input": "CREATE TABLE t(a,b); INSERT INTO t VALUES(2,1),(1,2); SELECT a,b FROM t ORDER BY 0.0;\n",
+    "stdout": "2|1\n1|2\n"
+  }
+]

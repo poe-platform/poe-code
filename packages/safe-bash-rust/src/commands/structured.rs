@@ -29762,14 +29762,43 @@ fn eval_sql_select(
     if let Some(oc) = order_clause {
         let order_keys: Vec<_> = split_top_level_comma(oc)
             .into_iter()
-            .map(|item| {
+            .enumerate()
+            .map(|(term, item)| {
                 let (expr, desc, nulls_first) = parse_sql_order_term(item);
-                let projected = proj_headers
-                    .iter()
-                    .position(|h| h.eq_ignore_ascii_case(expr.trim_matches('"')));
-                (expr, projected, desc, nulls_first)
+                let mut position = expr.trim();
+                let mut negative = false;
+                loop {
+                    if position.starts_with('(') && find_matching_paren(position) == Some(position.len() - 1) {
+                        position = position[1..position.len() - 1].trim();
+                    } else if let Some(tail) = position.strip_prefix('+') {
+                        position = tail.trim_start();
+                    } else if let Some(tail) = position.strip_prefix('-') {
+                        negative = !negative;
+                        position = tail.trim_start();
+                    } else {
+                        break;
+                    }
+                }
+                let position = if let Some(hex) = position.strip_prefix("0x").or_else(|| position.strip_prefix("0X")) {
+                    u64::from_str_radix(hex, 16).ok().map(|value| value as i64)
+                } else {
+                    position.parse::<i64>().ok()
+                }.and_then(|value| if negative {value.checked_neg()} else {Some(value)});
+                let projected = if let Some(position) = position {
+                    if position < 1 || position as usize > proj_headers.len() {
+                        let number = term + 1;
+                        let suffix = match (number % 100, number % 10) {
+                            (11..=13, _) => "th", (_, 1) => "st", (_, 2) => "nd", (_, 3) => "rd", _ => "th",
+                        };
+                        return Err(format!("Error: in prepare, {number}{suffix} ORDER BY term out of range - should be between 1 and {}\n", proj_headers.len()));
+                    }
+                    Some(position as usize - 1)
+                } else {
+                    proj_headers.iter().position(|h| h.eq_ignore_ascii_case(expr.trim_matches('"')))
+                };
+                Ok((expr, projected, desc, nulls_first))
             })
-            .collect();
+            .collect::<Result<_, String>>()?;
         let mut keyed_rows = Vec::with_capacity(proj_rows.len());
         for (row, values) in proj_rows {
             let mut keys = Vec::with_capacity(order_keys.len());

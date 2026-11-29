@@ -5983,9 +5983,24 @@ export class SqliteDatabase {
 
     // 5. Evaluate ORDER BY
     if (orderByTokens && orderByTokens.length > 0) {
-      const orderSpecs = this.splitTopLevelComma(orderByTokens).map((ot) => {
+      const orderSpecs = this.splitTopLevelComma(orderByTokens).map((ot, term) => {
         const p = new ExprParser(ot, windows);
-        const expr = p.parseExpression();
+        let expr = p.parseExpression();
+        let literal = expr;
+        let sign = 1;
+        while (literal.kind === "unary" && (literal.op === "+" || literal.op === "-")) {
+          if (literal.op === "-") sign = -sign;
+          literal = literal.expr;
+        }
+        if (literal.kind === "literal" && typeof literal.value === "number" && Number.isInteger(literal.value)) {
+          const position = sign * literal.value;
+          if (position < 1 || position > selectTargets.length) {
+            const number = term + 1;
+            const suffix = number % 100 >= 11 && number % 100 <= 13 ? "th" : ["th", "st", "nd", "rd"][number % 10] ?? "th";
+            throw new Error(`in prepare, ${number}${suffix} ORDER BY term out of range - should be between 1 and ${selectTargets.length}`);
+          }
+          expr = {kind: "literal", value: position};
+        }
         let desc = false;
         // Result aliases and column positions inherit the projected expression's collation.
         const target = expr.kind === "literal" && typeof expr.value === "number" && Number.isInteger(expr.value)

@@ -1,4 +1,5 @@
 import { decodeSqlText, encodeSqlText } from "./text-bytes.js";
+import { renameSqlTableReferences } from "./rename-table-references.js";
 import { canonicalizeJson, parseSqlJson } from "./json.js";
 import { yieldTurn } from "safe-bash-contracts/yield";
 import { formatReal } from "./real-output.js";
@@ -3621,6 +3622,17 @@ export class SqliteDatabase {
           const owner = triggerTokens.findIndex(token => token.type === "word" && token.value.toUpperCase() === "ON") + 1;
           triggerTokens[owner] = {type: "ident", value: newName, raw: `"${newName.replaceAll('"', '""')}"`, leading: triggerTokens[owner]?.leading ?? " "};
           this.triggers.set(name, {...trigger, tableName: newName, sql: reconstructTokensSql(triggerTokens)});
+        }
+        for (const [name, view] of this.views) {
+          this.views.set(name, {...view,
+            selectSql: renameSqlTableReferences(view.selectSql, tbl.name, newName),
+            sql: renameSqlTableReferences(view.sql, tbl.name, newName)});
+        }
+        for (const [name, trigger] of this.triggers) {
+          this.triggers.set(name, {...trigger,
+            bodySql: renameSqlTableReferences(trigger.bodySql, tbl.name, newName),
+            whenExpr: trigger.whenExpr === undefined ? undefined : renameSqlTableReferences(trigger.whenExpr, tbl.name, newName),
+            sql: renameSqlTableReferences(trigger.sql, tbl.name, newName)});
         }
         this.schemaOrder = this.schemaOrder.map(key => key === `table:${tbl.name}` ? `table:${newName}` : key);
         this.tables.delete(tbl.name);

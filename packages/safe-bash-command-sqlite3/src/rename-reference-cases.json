@@ -1,0 +1,707 @@
+[
+  {
+    "name": "view simple",
+    "setup": "CREATE TABLE source(n); INSERT INTO source VALUES(7); CREATE TABLE other(n); INSERT INTO other VALUES(7); CREATE TABLE audit(n);CREATE VIEW v AS SELECT n FROM source;",
+    "rename": "ALTER TABLE source RENAME TO renamed;",
+    "query": "SELECT type,name,tbl_name,sql FROM sqlite_schema WHERE type IN ('view','trigger') ORDER BY name;",
+    "expected": [
+      0,
+      "view|v|v|CREATE VIEW v AS SELECT n FROM \"renamed\"\n",
+      ""
+    ],
+    "expectedSchema": "CREATE TABLE IF NOT EXISTS \"renamed\"(n);\nCREATE TABLE other(n);\nCREATE TABLE audit(n);\nCREATE VIEW v AS SELECT n FROM \"renamed\"\n/* v(n) */;\n",
+    "check": "SELECT * FROM v;",
+    "action": "SELECT * FROM v;",
+    "expectedAction": "7\n"
+  },
+  {
+    "name": "view cte_mixed",
+    "setup": "CREATE TABLE source(n); INSERT INTO source VALUES(7); CREATE TABLE other(n); INSERT INTO other VALUES(7); CREATE TABLE audit(n);CREATE VIEW v AS WITH source AS (SELECT n FROM other) SELECT main.source.n FROM main.source, source;",
+    "rename": "ALTER TABLE source RENAME TO renamed;",
+    "query": "SELECT type,name,tbl_name,sql FROM sqlite_schema WHERE type IN ('view','trigger') ORDER BY name;",
+    "expected": [
+      0,
+      "view|v|v|CREATE VIEW v AS WITH source AS (SELECT n FROM other) SELECT main.\"renamed\".n FROM main.\"renamed\", source\n",
+      ""
+    ],
+    "expectedSchema": "CREATE TABLE IF NOT EXISTS \"renamed\"(n);\nCREATE TABLE other(n);\nCREATE TABLE audit(n);\nCREATE VIEW v AS WITH source AS (SELECT n FROM other) SELECT main.\"renamed\".n FROM main.\"renamed\", source\n/* v(n) */;\n",
+    "check": "SELECT * FROM v;",
+    "action": "SELECT * FROM v;",
+    "expectedAction": "7\n"
+  },
+  {
+    "name": "view cte_forward",
+    "setup": "CREATE TABLE source(n); INSERT INTO source VALUES(7); CREATE TABLE other(n); INSERT INTO other VALUES(7); CREATE TABLE audit(n);CREATE VIEW v AS WITH x AS (SELECT source.n FROM source), source AS (SELECT n FROM other) SELECT n FROM x;",
+    "rename": "ALTER TABLE source RENAME TO renamed;",
+    "query": "SELECT type,name,tbl_name,sql FROM sqlite_schema WHERE type IN ('view','trigger') ORDER BY name;",
+    "expected": [
+      0,
+      "view|v|v|CREATE VIEW v AS WITH x AS (SELECT source.n FROM source), source AS (SELECT n FROM other) SELECT n FROM x\n",
+      ""
+    ],
+    "expectedSchema": "CREATE TABLE IF NOT EXISTS \"renamed\"(n);\nCREATE TABLE other(n);\nCREATE TABLE audit(n);\nCREATE VIEW v AS WITH x AS (SELECT source.n FROM source), source AS (SELECT n FROM other) SELECT n FROM x\n/* v(n) */;\n",
+    "check": "SELECT * FROM v;",
+    "action": "SELECT * FROM v;",
+    "expectedAction": "7\n"
+  },
+  {
+    "name": "view parenthesized_alias",
+    "setup": "CREATE TABLE source(n); INSERT INTO source VALUES(7); CREATE TABLE other(n); INSERT INTO other VALUES(7); CREATE TABLE audit(n);CREATE VIEW v AS SELECT source.n FROM (source JOIN other ON source.n=other.n) AS source;",
+    "rename": "ALTER TABLE source RENAME TO renamed;",
+    "query": "SELECT type,name,tbl_name,sql FROM sqlite_schema WHERE type IN ('view','trigger') ORDER BY name;",
+    "expected": [
+      0,
+      "view|v|v|CREATE VIEW v AS SELECT source.n FROM (\"renamed\" JOIN other ON \"renamed\".n=other.n) AS source\n",
+      ""
+    ],
+    "expectedSchema": "CREATE TABLE IF NOT EXISTS \"renamed\"(n);\nCREATE TABLE other(n);\nCREATE TABLE audit(n);\nCREATE VIEW v AS SELECT source.n FROM (\"renamed\" JOIN other ON \"renamed\".n=other.n) AS source\n/* v(n) */;\n",
+    "check": "SELECT * FROM v;",
+    "action": "SELECT * FROM v;",
+    "expectedAction": "7\n"
+  },
+  {
+    "name": "view single_quote_alias",
+    "setup": "CREATE TABLE source(n); INSERT INTO source VALUES(7); CREATE TABLE other(n); INSERT INTO other VALUES(7); CREATE TABLE audit(n);CREATE VIEW v AS SELECT source.n FROM source AS 'source';",
+    "rename": "ALTER TABLE source RENAME TO renamed;",
+    "query": "SELECT type,name,tbl_name,sql FROM sqlite_schema WHERE type IN ('view','trigger') ORDER BY name;",
+    "expected": [
+      0,
+      "view|v|v|CREATE VIEW v AS SELECT source.n FROM \"renamed\" AS 'source'\n",
+      ""
+    ],
+    "expectedSchema": "CREATE TABLE IF NOT EXISTS \"renamed\"(n);\nCREATE TABLE other(n);\nCREATE TABLE audit(n);\nCREATE VIEW v AS SELECT source.n FROM \"renamed\" AS 'source'\n/* v(n) */;\n",
+    "check": "SELECT * FROM v;",
+    "action": "SELECT * FROM v;",
+    "expectedAction": "7\n"
+  },
+  {
+    "name": "view distinct_from",
+    "setup": "CREATE TABLE source(n); INSERT INTO source VALUES(7); CREATE TABLE other(n); INSERT INTO other VALUES(7); CREATE TABLE audit(n);CREATE VIEW v AS SELECT n IS DISTINCT FROM source.n FROM source;",
+    "rename": "ALTER TABLE source RENAME TO renamed;",
+    "query": "SELECT type,name,tbl_name,sql FROM sqlite_schema WHERE type IN ('view','trigger') ORDER BY name;",
+    "expected": [
+      0,
+      "view|v|v|CREATE VIEW v AS SELECT n IS DISTINCT FROM \"renamed\".n FROM \"renamed\"\n",
+      ""
+    ],
+    "expectedSchema": "CREATE TABLE IF NOT EXISTS \"renamed\"(n);\nCREATE TABLE other(n);\nCREATE TABLE audit(n);\nCREATE VIEW v AS SELECT n IS DISTINCT FROM \"renamed\".n FROM \"renamed\"\n/* v(\"n IS DISTINCT FROM \"\"renamed\"\".n\") */;\n",
+    "check": "SELECT * FROM v;",
+    "action": "SELECT * FROM v;",
+    "expectedAction": "0\n"
+  },
+  {
+    "name": "view qualified",
+    "setup": "CREATE TABLE source(n); INSERT INTO source VALUES(7); CREATE TABLE other(n); INSERT INTO other VALUES(7); CREATE TABLE audit(n);CREATE VIEW v AS SELECT source.n FROM source;",
+    "rename": "ALTER TABLE source RENAME TO renamed;",
+    "query": "SELECT type,name,tbl_name,sql FROM sqlite_schema WHERE type IN ('view','trigger') ORDER BY name;",
+    "expected": [
+      0,
+      "view|v|v|CREATE VIEW v AS SELECT \"renamed\".n FROM \"renamed\"\n",
+      ""
+    ],
+    "expectedSchema": "CREATE TABLE IF NOT EXISTS \"renamed\"(n);\nCREATE TABLE other(n);\nCREATE TABLE audit(n);\nCREATE VIEW v AS SELECT \"renamed\".n FROM \"renamed\"\n/* v(n) */;\n",
+    "check": "SELECT * FROM v;",
+    "action": "SELECT * FROM v;",
+    "expectedAction": "7\n"
+  },
+  {
+    "name": "view schema",
+    "setup": "CREATE TABLE source(n); INSERT INTO source VALUES(7); CREATE TABLE other(n); INSERT INTO other VALUES(7); CREATE TABLE audit(n);CREATE VIEW v AS SELECT main.source.n FROM main.source;",
+    "rename": "ALTER TABLE source RENAME TO renamed;",
+    "query": "SELECT type,name,tbl_name,sql FROM sqlite_schema WHERE type IN ('view','trigger') ORDER BY name;",
+    "expected": [
+      0,
+      "view|v|v|CREATE VIEW v AS SELECT main.\"renamed\".n FROM main.\"renamed\"\n",
+      ""
+    ],
+    "expectedSchema": "CREATE TABLE IF NOT EXISTS \"renamed\"(n);\nCREATE TABLE other(n);\nCREATE TABLE audit(n);\nCREATE VIEW v AS SELECT main.\"renamed\".n FROM main.\"renamed\"\n/* v(n) */;\n",
+    "check": "SELECT * FROM v;",
+    "action": "SELECT * FROM v;",
+    "expectedAction": "7\n"
+  },
+  {
+    "name": "view aliased",
+    "setup": "CREATE TABLE source(n); INSERT INTO source VALUES(7); CREATE TABLE other(n); INSERT INTO other VALUES(7); CREATE TABLE audit(n);CREATE VIEW v AS SELECT s.n FROM source AS s;",
+    "rename": "ALTER TABLE source RENAME TO renamed;",
+    "query": "SELECT type,name,tbl_name,sql FROM sqlite_schema WHERE type IN ('view','trigger') ORDER BY name;",
+    "expected": [
+      0,
+      "view|v|v|CREATE VIEW v AS SELECT s.n FROM \"renamed\" AS s\n",
+      ""
+    ],
+    "expectedSchema": "CREATE TABLE IF NOT EXISTS \"renamed\"(n);\nCREATE TABLE other(n);\nCREATE TABLE audit(n);\nCREATE VIEW v AS SELECT s.n FROM \"renamed\" AS s\n/* v(n) */;\n",
+    "check": "SELECT * FROM v;",
+    "action": "SELECT * FROM v;",
+    "expectedAction": "7\n"
+  },
+  {
+    "name": "view same_alias",
+    "setup": "CREATE TABLE source(n); INSERT INTO source VALUES(7); CREATE TABLE other(n); INSERT INTO other VALUES(7); CREATE TABLE audit(n);CREATE VIEW v AS SELECT source.n FROM source AS source;",
+    "rename": "ALTER TABLE source RENAME TO renamed;",
+    "query": "SELECT type,name,tbl_name,sql FROM sqlite_schema WHERE type IN ('view','trigger') ORDER BY name;",
+    "expected": [
+      0,
+      "view|v|v|CREATE VIEW v AS SELECT source.n FROM \"renamed\" AS source\n",
+      ""
+    ],
+    "expectedSchema": "CREATE TABLE IF NOT EXISTS \"renamed\"(n);\nCREATE TABLE other(n);\nCREATE TABLE audit(n);\nCREATE VIEW v AS SELECT source.n FROM \"renamed\" AS source\n/* v(n) */;\n",
+    "check": "SELECT * FROM v;",
+    "action": "SELECT * FROM v;",
+    "expectedAction": "7\n"
+  },
+  {
+    "name": "view shadow_alias",
+    "setup": "CREATE TABLE source(n); INSERT INTO source VALUES(7); CREATE TABLE other(n); INSERT INTO other VALUES(7); CREATE TABLE audit(n);CREATE VIEW v AS SELECT source.n FROM other AS source;",
+    "rename": "ALTER TABLE source RENAME TO renamed;",
+    "query": "SELECT type,name,tbl_name,sql FROM sqlite_schema WHERE type IN ('view','trigger') ORDER BY name;",
+    "expected": [
+      0,
+      "view|v|v|CREATE VIEW v AS SELECT source.n FROM other AS source\n",
+      ""
+    ],
+    "expectedSchema": "CREATE TABLE IF NOT EXISTS \"renamed\"(n);\nCREATE TABLE other(n);\nCREATE TABLE audit(n);\nCREATE VIEW v AS SELECT source.n FROM other AS source\n/* v(n) */;\n",
+    "check": "SELECT * FROM v;",
+    "action": "SELECT * FROM v;",
+    "expectedAction": "7\n"
+  },
+  {
+    "name": "view comma",
+    "setup": "CREATE TABLE source(n); INSERT INTO source VALUES(7); CREATE TABLE other(n); INSERT INTO other VALUES(7); CREATE TABLE audit(n);CREATE VIEW v AS SELECT source.n FROM other, source;",
+    "rename": "ALTER TABLE source RENAME TO renamed;",
+    "query": "SELECT type,name,tbl_name,sql FROM sqlite_schema WHERE type IN ('view','trigger') ORDER BY name;",
+    "expected": [
+      0,
+      "view|v|v|CREATE VIEW v AS SELECT \"renamed\".n FROM other, \"renamed\"\n",
+      ""
+    ],
+    "expectedSchema": "CREATE TABLE IF NOT EXISTS \"renamed\"(n);\nCREATE TABLE other(n);\nCREATE TABLE audit(n);\nCREATE VIEW v AS SELECT \"renamed\".n FROM other, \"renamed\"\n/* v(n) */;\n",
+    "check": "SELECT * FROM v;",
+    "action": "SELECT * FROM v;",
+    "expectedAction": "7\n"
+  },
+  {
+    "name": "view join",
+    "setup": "CREATE TABLE source(n); INSERT INTO source VALUES(7); CREATE TABLE other(n); INSERT INTO other VALUES(7); CREATE TABLE audit(n);CREATE VIEW v AS SELECT source.n FROM source JOIN other ON source.n=other.n;",
+    "rename": "ALTER TABLE source RENAME TO renamed;",
+    "query": "SELECT type,name,tbl_name,sql FROM sqlite_schema WHERE type IN ('view','trigger') ORDER BY name;",
+    "expected": [
+      0,
+      "view|v|v|CREATE VIEW v AS SELECT \"renamed\".n FROM \"renamed\" JOIN other ON \"renamed\".n=other.n\n",
+      ""
+    ],
+    "expectedSchema": "CREATE TABLE IF NOT EXISTS \"renamed\"(n);\nCREATE TABLE other(n);\nCREATE TABLE audit(n);\nCREATE VIEW v AS SELECT \"renamed\".n FROM \"renamed\" JOIN other ON \"renamed\".n=other.n\n/* v(n) */;\n",
+    "check": "SELECT * FROM v;",
+    "action": "SELECT * FROM v;",
+    "expectedAction": "7\n"
+  },
+  {
+    "name": "view nested",
+    "setup": "CREATE TABLE source(n); INSERT INTO source VALUES(7); CREATE TABLE other(n); INSERT INTO other VALUES(7); CREATE TABLE audit(n);CREATE VIEW v AS SELECT (SELECT source.n FROM source) AS n FROM other;",
+    "rename": "ALTER TABLE source RENAME TO renamed;",
+    "query": "SELECT type,name,tbl_name,sql FROM sqlite_schema WHERE type IN ('view','trigger') ORDER BY name;",
+    "expected": [
+      0,
+      "view|v|v|CREATE VIEW v AS SELECT (SELECT \"renamed\".n FROM \"renamed\") AS n FROM other\n",
+      ""
+    ],
+    "expectedSchema": "CREATE TABLE IF NOT EXISTS \"renamed\"(n);\nCREATE TABLE other(n);\nCREATE TABLE audit(n);\nCREATE VIEW v AS SELECT (SELECT \"renamed\".n FROM \"renamed\") AS n FROM other\n/* v(n) */;\n",
+    "check": "SELECT * FROM v;",
+    "action": "SELECT * FROM v;",
+    "expectedAction": "7\n"
+  },
+  {
+    "name": "view correlated",
+    "setup": "CREATE TABLE source(n); INSERT INTO source VALUES(7); CREATE TABLE other(n); INSERT INTO other VALUES(7); CREATE TABLE audit(n);CREATE VIEW v AS SELECT (SELECT source.n FROM other) AS n FROM source;",
+    "rename": "ALTER TABLE source RENAME TO renamed;",
+    "query": "SELECT type,name,tbl_name,sql FROM sqlite_schema WHERE type IN ('view','trigger') ORDER BY name;",
+    "expected": [
+      0,
+      "view|v|v|CREATE VIEW v AS SELECT (SELECT \"renamed\".n FROM other) AS n FROM \"renamed\"\n",
+      ""
+    ],
+    "expectedSchema": "CREATE TABLE IF NOT EXISTS \"renamed\"(n);\nCREATE TABLE other(n);\nCREATE TABLE audit(n);\nCREATE VIEW v AS SELECT (SELECT \"renamed\".n FROM other) AS n FROM \"renamed\"\n/* v(n) */;\n",
+    "check": "SELECT * FROM v;",
+    "action": "SELECT * FROM v;",
+    "expectedAction": "7\n"
+  },
+  {
+    "name": "view nested_shadow",
+    "setup": "CREATE TABLE source(n); INSERT INTO source VALUES(7); CREATE TABLE other(n); INSERT INTO other VALUES(7); CREATE TABLE audit(n);CREATE VIEW v AS SELECT (SELECT source.n FROM other AS source) AS n FROM source;",
+    "rename": "ALTER TABLE source RENAME TO renamed;",
+    "query": "SELECT type,name,tbl_name,sql FROM sqlite_schema WHERE type IN ('view','trigger') ORDER BY name;",
+    "expected": [
+      0,
+      "view|v|v|CREATE VIEW v AS SELECT (SELECT source.n FROM other AS source) AS n FROM \"renamed\"\n",
+      ""
+    ],
+    "expectedSchema": "CREATE TABLE IF NOT EXISTS \"renamed\"(n);\nCREATE TABLE other(n);\nCREATE TABLE audit(n);\nCREATE VIEW v AS SELECT (SELECT source.n FROM other AS source) AS n FROM \"renamed\"\n/* v(n) */;\n",
+    "check": "SELECT * FROM v;",
+    "action": "SELECT * FROM v;",
+    "expectedAction": "7\n"
+  },
+  {
+    "name": "view compound",
+    "setup": "CREATE TABLE source(n); INSERT INTO source VALUES(7); CREATE TABLE other(n); INSERT INTO other VALUES(7); CREATE TABLE audit(n);CREATE VIEW v AS SELECT source.n FROM source UNION ALL SELECT source.n FROM other AS source;",
+    "rename": "ALTER TABLE source RENAME TO renamed;",
+    "query": "SELECT type,name,tbl_name,sql FROM sqlite_schema WHERE type IN ('view','trigger') ORDER BY name;",
+    "expected": [
+      0,
+      "view|v|v|CREATE VIEW v AS SELECT \"renamed\".n FROM \"renamed\" UNION ALL SELECT source.n FROM other AS source\n",
+      ""
+    ],
+    "expectedSchema": "CREATE TABLE IF NOT EXISTS \"renamed\"(n);\nCREATE TABLE other(n);\nCREATE TABLE audit(n);\nCREATE VIEW v AS SELECT \"renamed\".n FROM \"renamed\" UNION ALL SELECT source.n FROM other AS source\n/* v(n) */;\n",
+    "check": "SELECT * FROM v;",
+    "action": "SELECT * FROM v;",
+    "expectedAction": "7\n7\n"
+  },
+  {
+    "name": "view cte_source",
+    "setup": "CREATE TABLE source(n); INSERT INTO source VALUES(7); CREATE TABLE other(n); INSERT INTO other VALUES(7); CREATE TABLE audit(n);CREATE VIEW v AS WITH c AS (SELECT source.n FROM source) SELECT n FROM c;",
+    "rename": "ALTER TABLE source RENAME TO renamed;",
+    "query": "SELECT type,name,tbl_name,sql FROM sqlite_schema WHERE type IN ('view','trigger') ORDER BY name;",
+    "expected": [
+      0,
+      "view|v|v|CREATE VIEW v AS WITH c AS (SELECT \"renamed\".n FROM \"renamed\") SELECT n FROM c\n",
+      ""
+    ],
+    "expectedSchema": "CREATE TABLE IF NOT EXISTS \"renamed\"(n);\nCREATE TABLE other(n);\nCREATE TABLE audit(n);\nCREATE VIEW v AS WITH c AS (SELECT \"renamed\".n FROM \"renamed\") SELECT n FROM c\n/* v(n) */;\n",
+    "check": "SELECT * FROM v;",
+    "action": "SELECT * FROM v;",
+    "expectedAction": "7\n"
+  },
+  {
+    "name": "view cte_shadow",
+    "setup": "CREATE TABLE source(n); INSERT INTO source VALUES(7); CREATE TABLE other(n); INSERT INTO other VALUES(7); CREATE TABLE audit(n);CREATE VIEW v AS WITH source AS (SELECT n FROM other) SELECT source.n FROM source;",
+    "rename": "ALTER TABLE source RENAME TO renamed;",
+    "query": "SELECT type,name,tbl_name,sql FROM sqlite_schema WHERE type IN ('view','trigger') ORDER BY name;",
+    "expected": [
+      0,
+      "view|v|v|CREATE VIEW v AS WITH source AS (SELECT n FROM other) SELECT source.n FROM source\n",
+      ""
+    ],
+    "expectedSchema": "CREATE TABLE IF NOT EXISTS \"renamed\"(n);\nCREATE TABLE other(n);\nCREATE TABLE audit(n);\nCREATE VIEW v AS WITH source AS (SELECT n FROM other) SELECT source.n FROM source\n/* v(n) */;\n",
+    "check": "SELECT * FROM v;",
+    "action": "SELECT * FROM v;",
+    "expectedAction": "7\n"
+  },
+  {
+    "name": "view cte_qualified",
+    "setup": "CREATE TABLE source(n); INSERT INTO source VALUES(7); CREATE TABLE other(n); INSERT INTO other VALUES(7); CREATE TABLE audit(n);CREATE VIEW v AS WITH source AS (SELECT n FROM other) SELECT main.source.n FROM main.source;",
+    "rename": "ALTER TABLE source RENAME TO renamed;",
+    "query": "SELECT type,name,tbl_name,sql FROM sqlite_schema WHERE type IN ('view','trigger') ORDER BY name;",
+    "expected": [
+      0,
+      "view|v|v|CREATE VIEW v AS WITH source AS (SELECT n FROM other) SELECT main.\"renamed\".n FROM main.\"renamed\"\n",
+      ""
+    ],
+    "expectedSchema": "CREATE TABLE IF NOT EXISTS \"renamed\"(n);\nCREATE TABLE other(n);\nCREATE TABLE audit(n);\nCREATE VIEW v AS WITH source AS (SELECT n FROM other) SELECT main.\"renamed\".n FROM main.\"renamed\"\n/* v(n) */;\n",
+    "check": "SELECT * FROM v;",
+    "action": "SELECT * FROM v;",
+    "expectedAction": "7\n"
+  },
+  {
+    "name": "view recursive_shadow",
+    "setup": "CREATE TABLE source(n); INSERT INTO source VALUES(7); CREATE TABLE other(n); INSERT INTO other VALUES(7); CREATE TABLE audit(n);CREATE VIEW v AS WITH RECURSIVE source(n) AS (VALUES(1) UNION ALL SELECT n+1 FROM source WHERE n<2) SELECT n FROM source;",
+    "rename": "ALTER TABLE source RENAME TO renamed;",
+    "query": "SELECT type,name,tbl_name,sql FROM sqlite_schema WHERE type IN ('view','trigger') ORDER BY name;",
+    "expected": [
+      0,
+      "view|v|v|CREATE VIEW v AS WITH RECURSIVE source(n) AS (VALUES(1) UNION ALL SELECT n+1 FROM source WHERE n<2) SELECT n FROM source\n",
+      ""
+    ],
+    "expectedSchema": "CREATE TABLE IF NOT EXISTS \"renamed\"(n);\nCREATE TABLE other(n);\nCREATE TABLE audit(n);\nCREATE VIEW v AS WITH RECURSIVE source(n) AS (VALUES(1) UNION ALL SELECT n+1 FROM source WHERE n<2) SELECT n FROM source\n/* v(n) */;\n",
+    "check": "SELECT * FROM v;",
+    "action": "SELECT * FROM v;",
+    "expectedAction": "1\n2\n"
+  },
+  {
+    "name": "view nested_cte",
+    "setup": "CREATE TABLE source(n); INSERT INTO source VALUES(7); CREATE TABLE other(n); INSERT INTO other VALUES(7); CREATE TABLE audit(n);CREATE VIEW v AS SELECT (WITH source AS (SELECT n FROM other) SELECT source.n FROM source) AS n FROM source;",
+    "rename": "ALTER TABLE source RENAME TO renamed;",
+    "query": "SELECT type,name,tbl_name,sql FROM sqlite_schema WHERE type IN ('view','trigger') ORDER BY name;",
+    "expected": [
+      0,
+      "view|v|v|CREATE VIEW v AS SELECT (WITH source AS (SELECT n FROM other) SELECT source.n FROM source) AS n FROM \"renamed\"\n",
+      ""
+    ],
+    "expectedSchema": "CREATE TABLE IF NOT EXISTS \"renamed\"(n);\nCREATE TABLE other(n);\nCREATE TABLE audit(n);\nCREATE VIEW v AS SELECT (WITH source AS (SELECT n FROM other) SELECT source.n FROM source) AS n FROM \"renamed\"\n/* v(n) */;\n",
+    "check": "SELECT * FROM v;",
+    "action": "SELECT * FROM v;",
+    "expectedAction": "7\n"
+  },
+  {
+    "name": "view parenthesized",
+    "setup": "CREATE TABLE source(n); INSERT INTO source VALUES(7); CREATE TABLE other(n); INSERT INTO other VALUES(7); CREATE TABLE audit(n);CREATE VIEW v AS SELECT source.n FROM (source JOIN other ON source.n=other.n);",
+    "rename": "ALTER TABLE source RENAME TO renamed;",
+    "query": "SELECT type,name,tbl_name,sql FROM sqlite_schema WHERE type IN ('view','trigger') ORDER BY name;",
+    "expected": [
+      0,
+      "view|v|v|CREATE VIEW v AS SELECT \"renamed\".n FROM (\"renamed\" JOIN other ON \"renamed\".n=other.n)\n",
+      ""
+    ],
+    "expectedSchema": "CREATE TABLE IF NOT EXISTS \"renamed\"(n);\nCREATE TABLE other(n);\nCREATE TABLE audit(n);\nCREATE VIEW v AS SELECT \"renamed\".n FROM (\"renamed\" JOIN other ON \"renamed\".n=other.n)\n/* v(n) */;\n",
+    "check": "SELECT * FROM v;",
+    "action": "SELECT * FROM v;",
+    "expectedAction": "7\n"
+  },
+  {
+    "name": "view quoted",
+    "setup": "CREATE TABLE source(n); INSERT INTO source VALUES(7); CREATE TABLE other(n); INSERT INTO other VALUES(7); CREATE TABLE audit(n);CREATE VIEW v AS SELECT \"source\".n FROM \"source\";",
+    "rename": "ALTER TABLE source RENAME TO renamed;",
+    "query": "SELECT type,name,tbl_name,sql FROM sqlite_schema WHERE type IN ('view','trigger') ORDER BY name;",
+    "expected": [
+      0,
+      "view|v|v|CREATE VIEW v AS SELECT \"renamed\".n FROM \"renamed\"\n",
+      ""
+    ],
+    "expectedSchema": "CREATE TABLE IF NOT EXISTS \"renamed\"(n);\nCREATE TABLE other(n);\nCREATE TABLE audit(n);\nCREATE VIEW v AS SELECT \"renamed\".n FROM \"renamed\"\n/* v(n) */;\n",
+    "check": "SELECT * FROM v;",
+    "action": "SELECT * FROM v;",
+    "expectedAction": "7\n"
+  },
+  {
+    "name": "view backtick",
+    "setup": "CREATE TABLE source(n); INSERT INTO source VALUES(7); CREATE TABLE other(n); INSERT INTO other VALUES(7); CREATE TABLE audit(n);CREATE VIEW v AS SELECT `source`.n FROM `source`;",
+    "rename": "ALTER TABLE source RENAME TO renamed;",
+    "query": "SELECT type,name,tbl_name,sql FROM sqlite_schema WHERE type IN ('view','trigger') ORDER BY name;",
+    "expected": [
+      0,
+      "view|v|v|CREATE VIEW v AS SELECT \"renamed\".n FROM \"renamed\"\n",
+      ""
+    ],
+    "expectedSchema": "CREATE TABLE IF NOT EXISTS \"renamed\"(n);\nCREATE TABLE other(n);\nCREATE TABLE audit(n);\nCREATE VIEW v AS SELECT \"renamed\".n FROM \"renamed\"\n/* v(n) */;\n",
+    "check": "SELECT * FROM v;",
+    "action": "SELECT * FROM v;",
+    "expectedAction": "7\n"
+  },
+  {
+    "name": "view brackets",
+    "setup": "CREATE TABLE source(n); INSERT INTO source VALUES(7); CREATE TABLE other(n); INSERT INTO other VALUES(7); CREATE TABLE audit(n);CREATE VIEW v AS SELECT [source].n FROM [source];",
+    "rename": "ALTER TABLE source RENAME TO renamed;",
+    "query": "SELECT type,name,tbl_name,sql FROM sqlite_schema WHERE type IN ('view','trigger') ORDER BY name;",
+    "expected": [
+      0,
+      "view|v|v|CREATE VIEW v AS SELECT \"renamed\".n FROM \"renamed\"\n",
+      ""
+    ],
+    "expectedSchema": "CREATE TABLE IF NOT EXISTS \"renamed\"(n);\nCREATE TABLE other(n);\nCREATE TABLE audit(n);\nCREATE VIEW v AS SELECT \"renamed\".n FROM \"renamed\"\n/* v(n) */;\n",
+    "check": "SELECT * FROM v;",
+    "action": "SELECT * FROM v;",
+    "expectedAction": "7\n"
+  },
+  {
+    "name": "view literal_table",
+    "setup": "CREATE TABLE source(n); INSERT INTO source VALUES(7); CREATE TABLE other(n); INSERT INTO other VALUES(7); CREATE TABLE audit(n);CREATE VIEW v AS SELECT source.n FROM 'source';",
+    "rename": "ALTER TABLE source RENAME TO renamed;",
+    "query": "SELECT type,name,tbl_name,sql FROM sqlite_schema WHERE type IN ('view','trigger') ORDER BY name;",
+    "expected": [
+      0,
+      "view|v|v|CREATE VIEW v AS SELECT \"renamed\".n FROM \"renamed\"\n",
+      ""
+    ],
+    "expectedSchema": "CREATE TABLE IF NOT EXISTS \"renamed\"(n);\nCREATE TABLE other(n);\nCREATE TABLE audit(n);\nCREATE VIEW v AS SELECT \"renamed\".n FROM \"renamed\"\n/* v(n) */;\n",
+    "check": "SELECT * FROM v;",
+    "action": "SELECT * FROM v;",
+    "expectedAction": "7\n"
+  },
+  {
+    "name": "view literal",
+    "setup": "CREATE TABLE source(n); INSERT INTO source VALUES(7); CREATE TABLE other(n); INSERT INTO other VALUES(7); CREATE TABLE audit(n);CREATE VIEW v AS SELECT 'source' AS source, source.n FROM source;",
+    "rename": "ALTER TABLE source RENAME TO renamed;",
+    "query": "SELECT type,name,tbl_name,sql FROM sqlite_schema WHERE type IN ('view','trigger') ORDER BY name;",
+    "expected": [
+      0,
+      "view|v|v|CREATE VIEW v AS SELECT 'source' AS source, \"renamed\".n FROM \"renamed\"\n",
+      ""
+    ],
+    "expectedSchema": "CREATE TABLE IF NOT EXISTS \"renamed\"(n);\nCREATE TABLE other(n);\nCREATE TABLE audit(n);\nCREATE VIEW v AS SELECT 'source' AS source, \"renamed\".n FROM \"renamed\"\n/* v(source,n) */;\n",
+    "check": "SELECT * FROM v;",
+    "action": "SELECT * FROM v;",
+    "expectedAction": "source|7\n"
+  },
+  {
+    "name": "view comments",
+    "setup": "CREATE TABLE source(n); INSERT INTO source VALUES(7); CREATE TABLE other(n); INSERT INTO other VALUES(7); CREATE TABLE audit(n);CREATE VIEW v AS SELECT source./* source */n FROM /* source */ source;",
+    "rename": "ALTER TABLE source RENAME TO renamed;",
+    "query": "SELECT type,name,tbl_name,sql FROM sqlite_schema WHERE type IN ('view','trigger') ORDER BY name;",
+    "expected": [
+      0,
+      "view|v|v|CREATE VIEW v AS SELECT \"renamed\"./* source */n FROM /* source */ \"renamed\"\n",
+      ""
+    ],
+    "expectedSchema": "CREATE TABLE IF NOT EXISTS \"renamed\"(n);\nCREATE TABLE other(n);\nCREATE TABLE audit(n);\nCREATE VIEW v AS SELECT \"renamed\"./* source */n FROM /* source */ \"renamed\"\n/* v(n) */;\n",
+    "check": "SELECT * FROM v;",
+    "action": "SELECT * FROM v;",
+    "expectedAction": "7\n"
+  },
+  {
+    "name": "trigger insert",
+    "setup": "CREATE TABLE source(n); INSERT INTO source VALUES(7); CREATE TABLE other(n); INSERT INTO other VALUES(7); CREATE TABLE audit(n);CREATE TRIGGER tr AFTER INSERT ON other BEGIN INSERT INTO source VALUES(NEW.n); END;",
+    "rename": "ALTER TABLE source RENAME TO renamed;",
+    "query": "SELECT type,name,tbl_name,sql FROM sqlite_schema WHERE type IN ('view','trigger') ORDER BY name;",
+    "expected": [
+      0,
+      "trigger|tr|other|CREATE TRIGGER tr AFTER INSERT ON other BEGIN INSERT INTO \"renamed\" VALUES(NEW.n); END\n",
+      ""
+    ],
+    "expectedSchema": "CREATE TABLE IF NOT EXISTS \"renamed\"(n);\nCREATE TABLE other(n);\nCREATE TABLE audit(n);\nCREATE TRIGGER tr AFTER INSERT ON other BEGIN INSERT INTO \"renamed\" VALUES(NEW.n); END;\n",
+    "check": "SELECT 'renamed',n FROM renamed ORDER BY n; SELECT 'audit',n FROM audit ORDER BY n;",
+    "action": "INSERT INTO other VALUES(7);SELECT 'renamed',n FROM renamed ORDER BY n; SELECT 'audit',n FROM audit ORDER BY n;",
+    "expectedAction": "renamed|7\nrenamed|7\n"
+  },
+  {
+    "name": "trigger replace",
+    "setup": "CREATE TABLE source(n); INSERT INTO source VALUES(7); CREATE TABLE other(n); INSERT INTO other VALUES(7); CREATE TABLE audit(n);CREATE TRIGGER tr AFTER INSERT ON other BEGIN INSERT OR REPLACE INTO source VALUES(NEW.n); END;",
+    "rename": "ALTER TABLE source RENAME TO renamed;",
+    "query": "SELECT type,name,tbl_name,sql FROM sqlite_schema WHERE type IN ('view','trigger') ORDER BY name;",
+    "expected": [
+      0,
+      "trigger|tr|other|CREATE TRIGGER tr AFTER INSERT ON other BEGIN INSERT OR REPLACE INTO \"renamed\" VALUES(NEW.n); END\n",
+      ""
+    ],
+    "expectedSchema": "CREATE TABLE IF NOT EXISTS \"renamed\"(n);\nCREATE TABLE other(n);\nCREATE TABLE audit(n);\nCREATE TRIGGER tr AFTER INSERT ON other BEGIN INSERT OR REPLACE INTO \"renamed\" VALUES(NEW.n); END;\n",
+    "check": "SELECT 'renamed',n FROM renamed ORDER BY n; SELECT 'audit',n FROM audit ORDER BY n;",
+    "action": "INSERT INTO other VALUES(7);SELECT 'renamed',n FROM renamed ORDER BY n; SELECT 'audit',n FROM audit ORDER BY n;",
+    "expectedAction": "renamed|7\nrenamed|7\n"
+  },
+  {
+    "name": "trigger update",
+    "setup": "CREATE TABLE source(n); INSERT INTO source VALUES(7); CREATE TABLE other(n); INSERT INTO other VALUES(7); CREATE TABLE audit(n);CREATE TRIGGER tr AFTER INSERT ON other BEGIN UPDATE source SET n=NEW.n; END;",
+    "rename": "ALTER TABLE source RENAME TO renamed;",
+    "query": "SELECT type,name,tbl_name,sql FROM sqlite_schema WHERE type IN ('view','trigger') ORDER BY name;",
+    "expected": [
+      0,
+      "trigger|tr|other|CREATE TRIGGER tr AFTER INSERT ON other BEGIN UPDATE \"renamed\" SET n=NEW.n; END\n",
+      ""
+    ],
+    "expectedSchema": "CREATE TABLE IF NOT EXISTS \"renamed\"(n);\nCREATE TABLE other(n);\nCREATE TABLE audit(n);\nCREATE TRIGGER tr AFTER INSERT ON other BEGIN UPDATE \"renamed\" SET n=NEW.n; END;\n",
+    "check": "SELECT 'renamed',n FROM renamed ORDER BY n; SELECT 'audit',n FROM audit ORDER BY n;",
+    "action": "INSERT INTO other VALUES(7);SELECT 'renamed',n FROM renamed ORDER BY n; SELECT 'audit',n FROM audit ORDER BY n;",
+    "expectedAction": "renamed|7\n"
+  },
+  {
+    "name": "trigger delete",
+    "setup": "CREATE TABLE source(n); INSERT INTO source VALUES(7); CREATE TABLE other(n); INSERT INTO other VALUES(7); CREATE TABLE audit(n);CREATE TRIGGER tr AFTER INSERT ON other BEGIN DELETE FROM source WHERE n=NEW.n; END;",
+    "rename": "ALTER TABLE source RENAME TO renamed;",
+    "query": "SELECT type,name,tbl_name,sql FROM sqlite_schema WHERE type IN ('view','trigger') ORDER BY name;",
+    "expected": [
+      0,
+      "trigger|tr|other|CREATE TRIGGER tr AFTER INSERT ON other BEGIN DELETE FROM \"renamed\" WHERE n=NEW.n; END\n",
+      ""
+    ],
+    "expectedSchema": "CREATE TABLE IF NOT EXISTS \"renamed\"(n);\nCREATE TABLE other(n);\nCREATE TABLE audit(n);\nCREATE TRIGGER tr AFTER INSERT ON other BEGIN DELETE FROM \"renamed\" WHERE n=NEW.n; END;\n",
+    "check": "SELECT 'renamed',n FROM renamed ORDER BY n; SELECT 'audit',n FROM audit ORDER BY n;",
+    "action": "INSERT INTO other VALUES(7);SELECT 'renamed',n FROM renamed ORDER BY n; SELECT 'audit',n FROM audit ORDER BY n;",
+    "expectedAction": ""
+  },
+  {
+    "name": "trigger select",
+    "setup": "CREATE TABLE source(n); INSERT INTO source VALUES(7); CREATE TABLE other(n); INSERT INTO other VALUES(7); CREATE TABLE audit(n);CREATE TRIGGER tr AFTER INSERT ON other BEGIN INSERT INTO audit SELECT source.n FROM source; END;",
+    "rename": "ALTER TABLE source RENAME TO renamed;",
+    "query": "SELECT type,name,tbl_name,sql FROM sqlite_schema WHERE type IN ('view','trigger') ORDER BY name;",
+    "expected": [
+      0,
+      "trigger|tr|other|CREATE TRIGGER tr AFTER INSERT ON other BEGIN INSERT INTO audit SELECT \"renamed\".n FROM \"renamed\"; END\n",
+      ""
+    ],
+    "expectedSchema": "CREATE TABLE IF NOT EXISTS \"renamed\"(n);\nCREATE TABLE other(n);\nCREATE TABLE audit(n);\nCREATE TRIGGER tr AFTER INSERT ON other BEGIN INSERT INTO audit SELECT \"renamed\".n FROM \"renamed\"; END;\n",
+    "check": "SELECT 'renamed',n FROM renamed ORDER BY n; SELECT 'audit',n FROM audit ORDER BY n;",
+    "action": "INSERT INTO other VALUES(7);SELECT 'renamed',n FROM renamed ORDER BY n; SELECT 'audit',n FROM audit ORDER BY n;",
+    "expectedAction": "renamed|7\naudit|7\n"
+  },
+  {
+    "name": "trigger aliased",
+    "setup": "CREATE TABLE source(n); INSERT INTO source VALUES(7); CREATE TABLE other(n); INSERT INTO other VALUES(7); CREATE TABLE audit(n);CREATE TRIGGER tr AFTER INSERT ON other BEGIN INSERT INTO audit SELECT s.n FROM source AS s; END;",
+    "rename": "ALTER TABLE source RENAME TO renamed;",
+    "query": "SELECT type,name,tbl_name,sql FROM sqlite_schema WHERE type IN ('view','trigger') ORDER BY name;",
+    "expected": [
+      0,
+      "trigger|tr|other|CREATE TRIGGER tr AFTER INSERT ON other BEGIN INSERT INTO audit SELECT s.n FROM \"renamed\" AS s; END\n",
+      ""
+    ],
+    "expectedSchema": "CREATE TABLE IF NOT EXISTS \"renamed\"(n);\nCREATE TABLE other(n);\nCREATE TABLE audit(n);\nCREATE TRIGGER tr AFTER INSERT ON other BEGIN INSERT INTO audit SELECT s.n FROM \"renamed\" AS s; END;\n",
+    "check": "SELECT 'renamed',n FROM renamed ORDER BY n; SELECT 'audit',n FROM audit ORDER BY n;",
+    "action": "INSERT INTO other VALUES(7);SELECT 'renamed',n FROM renamed ORDER BY n; SELECT 'audit',n FROM audit ORDER BY n;",
+    "expectedAction": "renamed|7\naudit|7\n"
+  },
+  {
+    "name": "trigger shadow_alias",
+    "setup": "CREATE TABLE source(n); INSERT INTO source VALUES(7); CREATE TABLE other(n); INSERT INTO other VALUES(7); CREATE TABLE audit(n);CREATE TRIGGER tr AFTER INSERT ON other BEGIN INSERT INTO audit SELECT source.n FROM other AS source; END;",
+    "rename": "ALTER TABLE source RENAME TO renamed;",
+    "query": "SELECT type,name,tbl_name,sql FROM sqlite_schema WHERE type IN ('view','trigger') ORDER BY name;",
+    "expected": [
+      0,
+      "trigger|tr|other|CREATE TRIGGER tr AFTER INSERT ON other BEGIN INSERT INTO audit SELECT source.n FROM other AS source; END\n",
+      ""
+    ],
+    "expectedSchema": "CREATE TABLE IF NOT EXISTS \"renamed\"(n);\nCREATE TABLE other(n);\nCREATE TABLE audit(n);\nCREATE TRIGGER tr AFTER INSERT ON other BEGIN INSERT INTO audit SELECT source.n FROM other AS source; END;\n",
+    "check": "SELECT 'renamed',n FROM renamed ORDER BY n; SELECT 'audit',n FROM audit ORDER BY n;",
+    "action": "INSERT INTO other VALUES(7);SELECT 'renamed',n FROM renamed ORDER BY n; SELECT 'audit',n FROM audit ORDER BY n;",
+    "expectedAction": "renamed|7\naudit|7\naudit|7\n"
+  },
+  {
+    "name": "trigger nested",
+    "setup": "CREATE TABLE source(n); INSERT INTO source VALUES(7); CREATE TABLE other(n); INSERT INTO other VALUES(7); CREATE TABLE audit(n);CREATE TRIGGER tr AFTER INSERT ON other BEGIN INSERT INTO audit VALUES((SELECT source.n FROM source)); END;",
+    "rename": "ALTER TABLE source RENAME TO renamed;",
+    "query": "SELECT type,name,tbl_name,sql FROM sqlite_schema WHERE type IN ('view','trigger') ORDER BY name;",
+    "expected": [
+      0,
+      "trigger|tr|other|CREATE TRIGGER tr AFTER INSERT ON other BEGIN INSERT INTO audit VALUES((SELECT \"renamed\".n FROM \"renamed\")); END\n",
+      ""
+    ],
+    "expectedSchema": "CREATE TABLE IF NOT EXISTS \"renamed\"(n);\nCREATE TABLE other(n);\nCREATE TABLE audit(n);\nCREATE TRIGGER tr AFTER INSERT ON other BEGIN INSERT INTO audit VALUES((SELECT \"renamed\".n FROM \"renamed\")); END;\n",
+    "check": "SELECT 'renamed',n FROM renamed ORDER BY n; SELECT 'audit',n FROM audit ORDER BY n;",
+    "action": "INSERT INTO other VALUES(7);SELECT 'renamed',n FROM renamed ORDER BY n; SELECT 'audit',n FROM audit ORDER BY n;",
+    "expectedAction": "renamed|7\naudit|7\n"
+  },
+  {
+    "name": "trigger when",
+    "setup": "CREATE TABLE source(n); INSERT INTO source VALUES(7); CREATE TABLE other(n); INSERT INTO other VALUES(7); CREATE TABLE audit(n);CREATE TRIGGER tr AFTER INSERT ON other WHEN EXISTS(SELECT 1 FROM source WHERE source.n=NEW.n) BEGIN INSERT INTO audit VALUES(NEW.n); END;",
+    "rename": "ALTER TABLE source RENAME TO renamed;",
+    "query": "SELECT type,name,tbl_name,sql FROM sqlite_schema WHERE type IN ('view','trigger') ORDER BY name;",
+    "expected": [
+      0,
+      "trigger|tr|other|CREATE TRIGGER tr AFTER INSERT ON other WHEN EXISTS(SELECT 1 FROM \"renamed\" WHERE \"renamed\".n=NEW.n) BEGIN INSERT INTO audit VALUES(NEW.n); END\n",
+      ""
+    ],
+    "expectedSchema": "CREATE TABLE IF NOT EXISTS \"renamed\"(n);\nCREATE TABLE other(n);\nCREATE TABLE audit(n);\nCREATE TRIGGER tr AFTER INSERT ON other WHEN EXISTS(SELECT 1 FROM \"renamed\" WHERE \"renamed\".n=NEW.n) BEGIN INSERT INTO audit VALUES(NEW.n); END;\n",
+    "check": "SELECT 'renamed',n FROM renamed ORDER BY n; SELECT 'audit',n FROM audit ORDER BY n;",
+    "action": "INSERT INTO other VALUES(7);SELECT 'renamed',n FROM renamed ORDER BY n; SELECT 'audit',n FROM audit ORDER BY n;",
+    "expectedAction": "renamed|7\naudit|7\n"
+  },
+  {
+    "name": "trigger self",
+    "setup": "CREATE TABLE source(n); INSERT INTO source VALUES(7); CREATE TABLE other(n); INSERT INTO other VALUES(7); CREATE TABLE audit(n);CREATE TRIGGER tr AFTER INSERT ON source BEGIN UPDATE source SET n=NEW.n+1; END;",
+    "rename": "ALTER TABLE source RENAME TO renamed;",
+    "query": "SELECT type,name,tbl_name,sql FROM sqlite_schema WHERE type IN ('view','trigger') ORDER BY name;",
+    "expected": [
+      0,
+      "trigger|tr|renamed|CREATE TRIGGER tr AFTER INSERT ON \"renamed\" BEGIN UPDATE \"renamed\" SET n=NEW.n+1; END\n",
+      ""
+    ],
+    "expectedSchema": "CREATE TABLE IF NOT EXISTS \"renamed\"(n);\nCREATE TABLE other(n);\nCREATE TABLE audit(n);\nCREATE TRIGGER tr AFTER INSERT ON \"renamed\" BEGIN UPDATE \"renamed\" SET n=NEW.n+1; END;\n",
+    "check": "SELECT 'renamed',n FROM renamed ORDER BY n; SELECT 'audit',n FROM audit ORDER BY n;",
+    "action": "INSERT INTO renamed VALUES(7);SELECT 'renamed',n FROM renamed ORDER BY n; SELECT 'audit',n FROM audit ORDER BY n;",
+    "expectedAction": "renamed|8\nrenamed|8\n"
+  },
+  {
+    "name": "trigger literal",
+    "setup": "CREATE TABLE source(n); INSERT INTO source VALUES(7); CREATE TABLE other(n); INSERT INTO other VALUES(7); CREATE TABLE audit(n);CREATE TRIGGER tr AFTER INSERT ON other BEGIN INSERT INTO audit SELECT n FROM source WHERE 'source'='source'; END;",
+    "rename": "ALTER TABLE source RENAME TO renamed;",
+    "query": "SELECT type,name,tbl_name,sql FROM sqlite_schema WHERE type IN ('view','trigger') ORDER BY name;",
+    "expected": [
+      0,
+      "trigger|tr|other|CREATE TRIGGER tr AFTER INSERT ON other BEGIN INSERT INTO audit SELECT n FROM \"renamed\" WHERE 'source'='source'; END\n",
+      ""
+    ],
+    "expectedSchema": "CREATE TABLE IF NOT EXISTS \"renamed\"(n);\nCREATE TABLE other(n);\nCREATE TABLE audit(n);\nCREATE TRIGGER tr AFTER INSERT ON other BEGIN INSERT INTO audit SELECT n FROM \"renamed\" WHERE 'source'='source'; END;\n",
+    "check": "SELECT 'renamed',n FROM renamed ORDER BY n; SELECT 'audit',n FROM audit ORDER BY n;",
+    "action": "INSERT INTO other VALUES(7);SELECT 'renamed',n FROM renamed ORDER BY n; SELECT 'audit',n FROM audit ORDER BY n;",
+    "expectedAction": "renamed|7\naudit|7\n"
+  },
+  {
+    "name": "view quoted destination",
+    "setup": "CREATE TABLE source(n); INSERT INTO source VALUES(7); CREATE TABLE other(n); INSERT INTO other VALUES(7); CREATE TABLE audit(n);CREATE VIEW v AS SELECT source.n FROM source;",
+    "rename": "ALTER TABLE source RENAME TO \"new \"\"table\";",
+    "query": "SELECT type,name,tbl_name,sql FROM sqlite_schema WHERE type IN ('view','trigger') ORDER BY name;",
+    "action": "SELECT * FROM v;",
+    "check": "SELECT * FROM v;",
+    "expected": [
+      0,
+      "view|v|v|CREATE VIEW v AS SELECT \"new \"\"table\".n FROM \"new \"\"table\"\n",
+      ""
+    ],
+    "expectedSchema": "CREATE TABLE IF NOT EXISTS \"new \"\"table\"(n);\nCREATE TABLE other(n);\nCREATE TABLE audit(n);\nCREATE VIEW v AS SELECT \"new \"\"table\".n FROM \"new \"\"table\"\n/* v(n) */;\n",
+    "expectedAction": "7\n"
+  },
+  {
+    "name": "view rollback",
+    "setup": "CREATE TABLE source(n); INSERT INTO source VALUES(7); CREATE TABLE other(n); INSERT INTO other VALUES(7); CREATE TABLE audit(n);CREATE VIEW v AS SELECT source.n FROM source;",
+    "rename": "BEGIN; ALTER TABLE source RENAME TO renamed; ROLLBACK;",
+    "query": "SELECT type,name,tbl_name,sql FROM sqlite_schema WHERE type IN ('view','trigger') ORDER BY name;",
+    "action": "SELECT * FROM v;",
+    "check": "SELECT * FROM v;",
+    "expected": [
+      0,
+      "view|v|v|CREATE VIEW v AS SELECT source.n FROM source\n",
+      ""
+    ],
+    "expectedSchema": "CREATE TABLE source(n);\nCREATE TABLE other(n);\nCREATE TABLE audit(n);\nCREATE VIEW v AS SELECT source.n FROM source\n/* v(n) */;\n",
+    "expectedAction": "7\n"
+  },
+  {
+    "name": "view savepoint rollback",
+    "setup": "CREATE TABLE source(n); INSERT INTO source VALUES(7); CREATE TABLE other(n); INSERT INTO other VALUES(7); CREATE TABLE audit(n);CREATE VIEW v AS SELECT source.n FROM source;",
+    "rename": "SAVEPOINT s; ALTER TABLE source RENAME TO renamed; ROLLBACK TO s; RELEASE s;",
+    "query": "SELECT type,name,tbl_name,sql FROM sqlite_schema WHERE type IN ('view','trigger') ORDER BY name;",
+    "action": "SELECT * FROM v;",
+    "check": "SELECT * FROM v;",
+    "expected": [
+      0,
+      "view|v|v|CREATE VIEW v AS SELECT source.n FROM source\n",
+      ""
+    ],
+    "expectedSchema": "CREATE TABLE source(n);\nCREATE TABLE other(n);\nCREATE TABLE audit(n);\nCREATE VIEW v AS SELECT source.n FROM source\n/* v(n) */;\n",
+    "expectedAction": "7\n"
+  },
+  {
+    "name": "view nested rename rollback",
+    "setup": "CREATE TABLE source(n); INSERT INTO source VALUES(7); CREATE TABLE other(n); INSERT INTO other VALUES(7); CREATE TABLE audit(n);CREATE VIEW v AS SELECT source.n FROM source;",
+    "rename": "BEGIN; ALTER TABLE source RENAME TO renamed; SAVEPOINT s; ALTER TABLE renamed RENAME TO second; ROLLBACK TO s; RELEASE s; COMMIT;",
+    "query": "SELECT type,name,tbl_name,sql FROM sqlite_schema WHERE type IN ('view','trigger') ORDER BY name;",
+    "action": "SELECT * FROM v;",
+    "check": "SELECT * FROM v;",
+    "expected": [
+      0,
+      "view|v|v|CREATE VIEW v AS SELECT \"renamed\".n FROM \"renamed\"\n",
+      ""
+    ],
+    "expectedSchema": "CREATE TABLE IF NOT EXISTS \"renamed\"(n);\nCREATE TABLE other(n);\nCREATE TABLE audit(n);\nCREATE VIEW v AS SELECT \"renamed\".n FROM \"renamed\"\n/* v(n) */;\n",
+    "expectedAction": "7\n"
+  },
+  {
+    "name": "view quoted source",
+    "setup": "CREATE TABLE \"source table\"(n); INSERT INTO \"source table\" VALUES(7); CREATE VIEW v AS SELECT \"source table\".n FROM \"source table\";",
+    "rename": "ALTER TABLE \"source table\" RENAME TO \"new table\";",
+    "query": "SELECT type,name,tbl_name,sql FROM sqlite_schema WHERE type IN ('view','trigger') ORDER BY name;",
+    "action": "SELECT * FROM v;",
+    "check": "SELECT * FROM v;",
+    "expected": [
+      0,
+      "view|v|v|CREATE VIEW v AS SELECT \"new table\".n FROM \"new table\"\n",
+      ""
+    ],
+    "expectedSchema": "CREATE TABLE IF NOT EXISTS \"new table\"(n);\nCREATE VIEW v AS SELECT \"new table\".n FROM \"new table\"\n/* v(n) */;\n",
+    "expectedAction": "7\n"
+  },
+  {
+    "name": "view parenthesized nested",
+    "setup": "CREATE TABLE source(n); INSERT INTO source VALUES(7); CREATE TABLE other(n); INSERT INTO other VALUES(7); CREATE TABLE audit(n);CREATE VIEW v AS SELECT source.n FROM ((source JOIN other ON source.n=other.n));",
+    "rename": "ALTER TABLE source RENAME TO renamed;",
+    "query": "SELECT type,name,tbl_name,sql FROM sqlite_schema WHERE type IN ('view','trigger') ORDER BY name;",
+    "expected": [
+      0,
+      "view|v|v|CREATE VIEW v AS SELECT \"renamed\".n FROM ((\"renamed\" JOIN other ON \"renamed\".n=other.n))\n",
+      ""
+    ],
+    "expectedSchema": "CREATE TABLE IF NOT EXISTS \"renamed\"(n);\nCREATE TABLE other(n);\nCREATE TABLE audit(n);\nCREATE VIEW v AS SELECT \"renamed\".n FROM ((\"renamed\" JOIN other ON \"renamed\".n=other.n))\n/* v(n) */;\n",
+    "check": "SELECT * FROM v;",
+    "action": "SELECT * FROM v;",
+    "expectedAction": "7\n"
+  },
+  {
+    "name": "view parenthesized_alias nested",
+    "setup": "CREATE TABLE source(n); INSERT INTO source VALUES(7); CREATE TABLE other(n); INSERT INTO other VALUES(7); CREATE TABLE audit(n);CREATE VIEW v AS SELECT source.n FROM ((source JOIN other ON source.n=other.n)) AS source;",
+    "rename": "ALTER TABLE source RENAME TO renamed;",
+    "query": "SELECT type,name,tbl_name,sql FROM sqlite_schema WHERE type IN ('view','trigger') ORDER BY name;",
+    "expected": [
+      0,
+      "view|v|v|CREATE VIEW v AS SELECT source.n FROM ((\"renamed\" JOIN other ON \"renamed\".n=other.n)) AS source\n",
+      ""
+    ],
+    "expectedSchema": "CREATE TABLE IF NOT EXISTS \"renamed\"(n);\nCREATE TABLE other(n);\nCREATE TABLE audit(n);\nCREATE VIEW v AS SELECT source.n FROM ((\"renamed\" JOIN other ON \"renamed\".n=other.n)) AS source\n/* v(n) */;\n",
+    "check": "SELECT * FROM v;",
+    "action": "SELECT * FROM v;",
+    "expectedAction": "7\n"
+  }
+]

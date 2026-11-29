@@ -15,6 +15,7 @@ mod sqlite_cte;
 mod sqlite_dot;
 mod sqlite_implicit_indexes;
 mod sqlite_rename;
+mod sqlite_rename_table;
 mod sqlite_schema;
 mod sqlite_width;
 #[cfg(test)]
@@ -21103,14 +21104,13 @@ fn sql_identifier_tokens(query: &str) -> Vec<(usize, usize, String)> {
 }
 
 // Keep source positions so renaming bound columns preserves literals and declarations.
-fn rename_sql_references(
+fn rename_sql_column_references(
     sql: &str,
     table: &str,
-    column: Option<&str>,
+    old: &str,
     new: &str,
     tables: &SqlDatabase,
 ) -> String {
-    let old = column.unwrap_or(table);
     let query = parse_create_view(sql).map_or(sql, |(_, _, query)| query);
     let offset = query.as_ptr() as usize - sql.as_ptr() as usize;
     let tokens = sql_identifier_tokens(query);
@@ -21137,80 +21137,6 @@ fn rename_sql_references(
     }
     let mut sources = vec![Vec::new(); scope_count];
     let mut declarations = BTreeSet::new();
-    let mut table_references = BTreeSet::new();
-    let mut unaliased_tables = vec![BTreeSet::new(); scope_count];
-    let mut cte_scopes = Vec::new();
-    if column.is_none() {
-        for (index, (start, end, _)) in tokens.iter().enumerate() {
-            if !query[*start..*end].eq_ignore_ascii_case("WITH") {
-                continue;
-            }
-            let mut depth = 0;
-            let scope_end = tokens[index..]
-                .iter()
-                .position(|(_, _, token)| {
-                    if token == "(" {
-                        depth += 1;
-                    } else if token == ")" {
-                        if depth == 0 {
-                            return true;
-                        }
-                        depth -= 1;
-                    }
-                    false
-                })
-                .map_or(tokens.len(), |relative| index + relative);
-            let mut binding = index + 1;
-            if tokens
-                .get(binding)
-                .is_some_and(|t| t.2.eq_ignore_ascii_case("RECURSIVE"))
-            {
-                binding += 1;
-            }
-            while let Some((_, _, name)) = tokens.get(binding) {
-                cte_scopes.push((index, scope_end, name.as_str()));
-                let mut body = binding + 1;
-                // Skip an explicit column list and then the AS keyword.
-                if tokens.get(body).is_some_and(|t| t.2 == "(") {
-                    let Some(close) = find_matching_paren(&query[tokens[body].0..]) else {
-                        break;
-                    };
-                    let end = tokens[body].0 + close;
-                    while tokens.get(body).is_some_and(|t| t.0 <= end) {
-                        body += 1;
-                    }
-                }
-                if !tokens
-                    .get(body)
-                    .is_some_and(|t| t.2.eq_ignore_ascii_case("AS"))
-                {
-                    break;
-                }
-                body += 1;
-                while tokens.get(body).is_some_and(|t| {
-                    t.2.eq_ignore_ascii_case("NOT") || t.2.eq_ignore_ascii_case("MATERIALIZED")
-                }) {
-                    body += 1;
-                }
-                let Some((open, _, token)) = tokens.get(body) else {
-                    break;
-                };
-                if token != "(" {
-                    break;
-                }
-                let Some(close) = find_matching_paren(&query[*open..]) else {
-                    break;
-                };
-                while tokens.get(body).is_some_and(|t| t.0 <= open + close) {
-                    body += 1;
-                }
-                if !tokens.get(body).is_some_and(|t| t.2 == ",") {
-                    break;
-                }
-                binding = body + 1;
-            }
-        }
-    }
     let mut in_from = vec![false; scope_count];
     for index in 0..tokens.len() {
         let token = query[tokens[index].0..tokens[index].1].to_ascii_uppercase();
@@ -21248,12 +21174,6 @@ fn rename_sql_references(
             continue;
         }
         declarations.insert(source);
-        let shadowed = cte_scopes.iter().any(|(start, end, cte)| {
-            (*start..*end).contains(&source) && cte.eq_ignore_ascii_case(name)
-        });
-        if name.eq_ignore_ascii_case(table) && !shadowed {
-            table_references.insert(source);
-        }
         let mut alias = source + 1;
         if tokens
             .get(alias)
@@ -21293,9 +21213,6 @@ fn rename_sql_references(
         if alias_name.is_some() {
             declarations.insert(alias);
         }
-        if alias_name.is_none() && !shadowed {
-            unaliased_tables[scope].insert(name.to_ascii_lowercase());
-        }
         sources[scope].push((
             name.as_str(),
             alias_name.map_or(name.as_str(), |t| t.2.as_str()),
@@ -21304,19 +21221,6 @@ fn rename_sql_references(
     let mut result = sql.to_string();
     for index in (0..tokens.len()).rev() {
         let (start, end, name) = &tokens[index];
-        if column.is_none() {
-            let qualifier = name.eq_ignore_ascii_case(table)
-                && tokens.get(index + 1).is_some_and(|token| token.2 == ".")
-                && unaliased_tables[scopes[index]].contains(&table.to_ascii_lowercase())
-                && !declarations.contains(&index);
-            if table_references.contains(&index) || qualifier {
-                result.replace_range(
-                    offset + start..offset + end,
-                    &format!("\"{}\"", new.replace('"', "\"\"")),
-                );
-            }
-            continue;
-        }
         if !name.eq_ignore_ascii_case(old)
             || declarations.contains(&index)
             || index > 0
@@ -24127,22 +24031,22 @@ fn cmd_sqlite3(args: &[String], stdin: &str, cwd: &str, fs: &dyn SafeBashFs) -> 
                         break 'statements;
                     }
                     for sql in views.values_mut() {
-                        *sql = rename_sql_references(sql, &tname, Some(old_c), new_c, &tables);
+                        *sql = rename_sql_column_references(sql, &tname, old_c, new_c, &tables);
                     }
                     for trigger in &mut triggers {
                         trigger.create_sql.clear();
-                        trigger.body = rename_sql_references(
+                        trigger.body = rename_sql_column_references(
                             &trigger.body,
                             &tname,
-                            Some(old_c),
+                            old_c,
                             new_c,
                             &tables,
                         );
                         if let Some(condition) = &mut trigger.when_expr {
-                            *condition = rename_sql_references(
+                            *condition = rename_sql_column_references(
                                 condition,
                                 &tname,
-                                Some(old_c),
+                                old_c,
                                 new_c,
                                 &tables,
                             );
@@ -24215,10 +24119,14 @@ fn cmd_sqlite3(args: &[String], stdin: &str, cwd: &str, fs: &dyn SafeBashFs) -> 
                     errors.push_str(&format!("Error: in prepare, no such table: {old_t}\n"));
                     break 'statements;
                 }
-                let new_t = after_at[rt_pos + " RENAME TO ".len()..]
-                    .trim()
-                    .trim_matches('"')
-                    .to_string();
+                let Some((new_t, tail)) = sql_identifier(&after_at[rt_pos + " RENAME TO ".len()..]) else {
+                    errors.push_str("Error: incomplete input\n");
+                    break 'statements;
+                };
+                if !tail.trim().is_empty() {
+                    errors.push_str(&format!("Error: near \"{tail}\": syntax error\n"));
+                    break 'statements;
+                }
                 let new_t = if old_t.starts_with(SQL_TEMP_PREFIX) {
                     format!("{SQL_TEMP_PREFIX}{new_t}")
                 } else {
@@ -24238,7 +24146,7 @@ fn cmd_sqlite3(args: &[String], stdin: &str, cwd: &str, fs: &dyn SafeBashFs) -> 
                     break 'statements;
                 }
                 for sql in views.values_mut() {
-                    *sql = rename_sql_references(sql, &old_t, None, &new_t, &tables);
+                    *sql = sqlite_rename_table::references(sql, &old_t, &new_t);
                 }
                 if let Some(mut tbl) = tables.tables.remove(&old_t) {
                     tbl.create_sql = synthesize_table_create_sql(&old_t, &tbl);
@@ -24254,6 +24162,15 @@ fn cmd_sqlite3(args: &[String], stdin: &str, cwd: &str, fs: &dyn SafeBashFs) -> 
                                 "ON",
                                 &new_t,
                             );
+                        }
+                    }
+                    for trigger in &mut triggers {
+                        trigger.create_sql =
+                            sqlite_rename_table::references(&trigger.create_sql, &old_t, &new_t);
+                        trigger.body =
+                            sqlite_rename_table::references(&trigger.body, &old_t, &new_t);
+                        if let Some(condition) = &mut trigger.when_expr {
+                            *condition = sqlite_rename_table::references(condition, &old_t, &new_t);
                         }
                     }
                     for (kind, name) in &mut tables.schema_order {

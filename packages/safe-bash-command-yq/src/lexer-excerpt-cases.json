@@ -1,0 +1,233 @@
+[
+  {
+    "args": [
+      "-n",
+      "--",
+      "0e3"
+    ],
+    "input": "",
+    "exitCode": 1,
+    "stdout": "",
+    "stderr": "Error: 1:2: lexer: invalid input text \"e3\"\n"
+  },
+  {
+    "args": [
+      "-n",
+      "--",
+      "0e3 aaaaaaaaaaaaa"
+    ],
+    "input": "",
+    "exitCode": 1,
+    "stdout": "",
+    "stderr": "Error: 1:2: lexer: invalid input text \"e3 aaaaaaaaaaaaa\"\n"
+  },
+  {
+    "args": [
+      "-n",
+      "--",
+      "0e3 aaaaaaaaaaaaaa"
+    ],
+    "input": "",
+    "exitCode": 1,
+    "stdout": "",
+    "stderr": "Error: 1:2: lexer: invalid input text \"e3 aaaaaaaaaaaaa...\"\n"
+  },
+  {
+    "args": [
+      "-n",
+      "--",
+      "0e3 😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀"
+    ],
+    "input": "",
+    "exitCode": 1,
+    "stdout": "",
+    "stderr": "Error: 1:2: lexer: invalid input text \"e3 😀😀😀😀😀😀😀😀😀😀😀😀😀...\"\n"
+  },
+  {
+    "args": [
+      "-n",
+      "--",
+      "0e3 + \"123456789012345678901234567890\""
+    ],
+    "input": "",
+    "exitCode": 1,
+    "stdout": "",
+    "stderr": "Error: 1:2: lexer: invalid input text \"e3 + \\\"1234567890...\"\n"
+  },
+  {
+    "args": [
+      "-n",
+      "--",
+      "0e3\n# more\n."
+    ],
+    "input": "",
+    "exitCode": 1,
+    "stdout": "",
+    "stderr": "Error: 1:2: lexer: invalid input text \"e3\\n# more\\n.\"\n"
+  },
+  {
+    "args": [
+      "-n",
+      "--",
+      "0e3\tfoo"
+    ],
+    "input": "",
+    "exitCode": 1,
+    "stdout": "",
+    "stderr": "Error: 1:2: lexer: invalid input text \"e3\\tfoo\"\n"
+  },
+  {
+    "args": [
+      "-n",
+      "--",
+      "0e3\u0001foo"
+    ],
+    "input": "",
+    "exitCode": 1,
+    "stdout": "",
+    "stderr": "Error: 1:2: lexer: invalid input text \"e3\\x01foo\"\n"
+  },
+  {
+    "args": [
+      "-n",
+      "--",
+      "0e3\u0007foo"
+    ],
+    "input": "",
+    "exitCode": 1,
+    "stdout": "",
+    "stderr": "Error: 1:2: lexer: invalid input text \"e3\\afoo\"\n"
+  },
+  {
+    "args": [
+      "-n",
+      "--",
+      "0e3\u000bfoo"
+    ],
+    "input": "",
+    "exitCode": 1,
+    "stdout": "",
+    "stderr": "Error: 1:2: lexer: invalid input text \"e3\\vfoo\"\n"
+  },
+  {
+    "args": [
+      "-n",
+      "--",
+      "0e3\u001bfoo"
+    ],
+    "input": "",
+    "exitCode": 1,
+    "stdout": "",
+    "stderr": "Error: 1:2: lexer: invalid input text \"e3\\x1bfoo\"\n"
+  },
+  {
+    "args": [
+      "-n",
+      "--",
+      "0e3 foo"
+    ],
+    "input": "",
+    "exitCode": 1,
+    "stdout": "",
+    "stderr": "Error: 1:2: lexer: invalid input text \"e3\\u2028foo\"\n"
+  },
+  {
+    "args": [
+      "-n",
+      "--",
+      "0e3\\foo"
+    ],
+    "input": "",
+    "exitCode": 1,
+    "stdout": "",
+    "stderr": "Error: 1:2: lexer: invalid input text \"e3\\\\foo\"\n"
+  },
+  {
+    "args": [
+      "-n",
+      "--",
+      "0e3ééééééééééééééééé"
+    ],
+    "input": "",
+    "exitCode": 1,
+    "stdout": "",
+    "stderr": "Error: 1:2: lexer: invalid input text \"e3éééééééééééééé...\"\n"
+  },
+  {
+    "args": [
+      "-n",
+      "--",
+      "0e3 foo"
+    ],
+    "input": "",
+    "exitCode": 1,
+    "stdout": "",
+    "stderr": "Error: 1:2: lexer: invalid input text \"e3\\u00a0foo\"\n"
+  },
+  {
+    "args": [
+      "-n",
+      "--",
+      "0e3foo"
+    ],
+    "input": "",
+    "exitCode": 1,
+    "stdout": "",
+    "stderr": "Error: 1:2: lexer: invalid input text \"e3\\u0085foo\"\n"
+  },
+  {
+    "args": [
+      "-n",
+      "--",
+      "0e3​foo"
+    ],
+    "input": "",
+    "exitCode": 1,
+    "stdout": "",
+    "stderr": "Error: 1:2: lexer: invalid input text \"e3\\u200bfoo\"\n"
+  },
+  {
+    "args": [
+      "-n",
+      "--",
+      "0e3﻿foo"
+    ],
+    "input": "",
+    "exitCode": 1,
+    "stdout": "",
+    "stderr": "Error: 1:2: lexer: invalid input text \"e3\\ufefffoo\"\n"
+  },
+  {
+    "args": [
+      "-n",
+      "--",
+      "0e3foo"
+    ],
+    "input": "",
+    "exitCode": 1,
+    "stdout": "",
+    "stderr": "Error: 1:2: lexer: invalid input text \"e3\\ue000foo\"\n"
+  },
+  {
+    "args": [
+      "-n",
+      "--",
+      "0e3󰀀foo"
+    ],
+    "input": "",
+    "exitCode": 1,
+    "stdout": "",
+    "stderr": "Error: 1:2: lexer: invalid input text \"e3\\U000f0000foo\"\n"
+  },
+  {
+    "args": [
+      "-n",
+      "--",
+      "0e3́foo"
+    ],
+    "input": "",
+    "exitCode": 1,
+    "stdout": "",
+    "stderr": "Error: 1:2: lexer: invalid input text \"e3́foo\"\n"
+  }
+]

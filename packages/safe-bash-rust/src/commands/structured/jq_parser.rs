@@ -266,14 +266,54 @@ pub(super) fn prepare_yq(source: &str) -> Result<Cow<'_, str>, String> {
                 let prefix = &source[start..at];
                 let line = prefix.bytes().filter(|b| *b == b'\n').count() + 1;
                 let column = prefix.rsplit('\n').next().unwrap().chars().count() + 1;
-                let text =
-                    super::JVal::Str(source[at..end].to_owned()).to_json_string(true, false, 0);
+                let text = yq_lexer_sample(&source[at..end]);
                 return Err(format!("{line}:{column}: lexer: invalid input text {text}"));
             }
             _ => {}
         }
     }
     Ok(without_comments(source, 0..source.len(), &lexer.comments))
+}
+
+fn yq_lexer_sample(source: &str) -> String {
+    use std::fmt::Write;
+    let mut sample = String::from("\"");
+    for (index, character) in source.chars().take(17).enumerate() {
+        if index == 16 {
+            sample.push_str("...");
+            break;
+        }
+        match character {
+            '"' => sample.push_str("\\\""),
+            '\\' => sample.push_str("\\\\"),
+            '\x07' => sample.push_str("\\a"),
+            '\x08' => sample.push_str("\\b"),
+            '\x0c' => sample.push_str("\\f"),
+            '\n' => sample.push_str("\\n"),
+            '\r' => sample.push_str("\\r"),
+            '\t' => sample.push_str("\\t"),
+            '\x0b' => sample.push_str("\\v"),
+            c if c == ' '
+                || matches!(
+                    mcp_protocol_rust::unicode::general_category(c).as_bytes()[0],
+                    b'L' | b'M' | b'N' | b'P' | b'S'
+                ) =>
+            {
+                sample.push(c)
+            }
+            c if (c as u32) < 0x80 => {
+                let _ = write!(sample, "\\x{:02x}", c as u32);
+            }
+            c if (c as u32) <= 0xffff => {
+                let _ = write!(sample, "\\u{:04x}", c as u32);
+            }
+            c => {
+                let _ = write!(sample, "\\U{:08x}", c as u32);
+            }
+        }
+    }
+    sample.push('"');
+    sample
 }
 
 // The evaluator still accepts source slices (including yq expressions). Use the

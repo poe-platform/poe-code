@@ -18,6 +18,35 @@ export type Expression =
   | { kind: "object"; fields: { key: Expression; value: Expression }[] };
 
 interface Token { text: string; offset: number; kind: "symbol" | "string" | "number" | "name" | "end" }
+
+function lexerError(source: string, offset: number): MikeError {
+  let sample = '"';
+  let count = 0;
+  for (const character of source.slice(offset)) {
+    if (count++ === 16) { sample += "..."; break; }
+    switch (character) {
+      case '"': sample += '\\"'; break;
+      case "\\": sample += "\\\\"; break;
+      case "\x07": sample += "\\a"; break;
+      case "\b": sample += "\\b"; break;
+      case "\f": sample += "\\f"; break;
+      case "\n": sample += "\\n"; break;
+      case "\r": sample += "\\r"; break;
+      case "\t": sample += "\\t"; break;
+      case "\v": sample += "\\v"; break;
+      default: {
+        const point = character.codePointAt(0)!;
+        if (character === " " || /[\p{L}\p{M}\p{N}\p{P}\p{S}]/u.test(character)) sample += character;
+        else if (point < 0x80) sample += `\\x${point.toString(16).padStart(2, "0")}`;
+        else if (point <= 0xffff) sample += `\\u${point.toString(16).padStart(4, "0")}`;
+        else sample += `\\U${point.toString(16).padStart(8, "0")}`;
+      }
+    }
+  }
+  const lines = source.slice(0, offset).split("\n");
+  return new MikeError(`${lines.length}:${Array.from(lines.at(-1)!).length + 1}: lexer: invalid input text ${sample}"`);
+}
+
 const priorities: Readonly<Record<string, number>> = { ",": 1, "|": 2, "=": 3, "=c": 3, "|=": 3, "+=": 3, "-=": 3, "*=": 3, "/=": 3, "//": 4, or: 5, and: 6, "==": 7, "!=": 7, ">": 7, "<": 7, ">=": 7, "<=": 7, "+": 8, "-": 8, "*": 9, "/": 9, "%": 9 };
 const functions = new Set(["error", "any", "all", "path", "parent", "key", "select", "map", "any_c", "all_c", "contains", "has", "length", "keys", "tag", "type", "kind", "style", "head_comment", "anchor", "alias", "documentIndex", "document_index", "di", "fileIndex", "file_index", "fi", "filename", "env", "strenv", "del", "explode", "not", "sort", "sort_by", "unique", "unique_by", "group_by", "flatten", "min", "max", "reverse", "to_entries", "from_entries", "from_json", "from_yaml", "with_entries", "pick", "upcase", "downcase", "trim", "test", "split", "join"]);
 
@@ -49,9 +78,7 @@ export function compileExpression(source: string, security: { readonly disableEn
       const exponent = number[0].search(/[eE]/u);
       const whole = number[0].split(/[.eE]/u)[0]!;
       if (exponent >= 0 && (whole.length !== 1 || whole === "0")) {
-        const at = offset + exponent;
-        const lines = source.slice(0, at).split("\n");
-        throw new MikeError(`${lines.length}:${Array.from(lines.at(-1)!).length + 1}: lexer: invalid input text ${JSON.stringify(source.slice(at))}`);
+        throw lexerError(source, offset + exponent);
       }
       tokens.push({ text: number[0], offset, kind: "number" }); offset += number[0].length; continue;
     }
@@ -64,7 +91,7 @@ export function compileExpression(source: string, security: { readonly disableEn
       continue;
     }
     const symbol = /^(?:\|=|=c|\+=|-=|\*=|\/=|==|!=|>=|<=|\/\/|\.\.|[.[\]{}(),:|+*/%<>=-])/u.exec(source.slice(offset));
-    if (!symbol) throw new MikeError(`1:${offset + 1}: lexer: invalid input text ${JSON.stringify(source.slice(offset))}`);
+    if (!symbol) throw lexerError(source, offset);
     tokens.push({ text: symbol[0], offset, kind: "symbol" }); offset += symbol[0].length;
   }
   tokens.push({ text: "", offset, kind: "end" });
@@ -172,7 +199,7 @@ export function compileExpression(source: string, security: { readonly disableEn
       if (!needsArgument && token.text !== "parent" && args.length) throw new MikeError("bad expression, please check expression syntax");
       result = { kind: "call", name: token.text, args };
     } else if (token.kind === "end" && tokens.some(item => item.text === "[")) throw new MikeError("bad expression, could not find matching `]`");
-    else throw new MikeError(`1:${token.offset + 1}: lexer: invalid input text ${JSON.stringify(source.slice(token.offset))}`);
+    else throw lexerError(source, token.offset);
     while (true) {
       if (peek().text === "?" && result.kind === "field" && peek().offset === tokens[position - 1]!.offset + tokens[position - 1]!.text.length) {
         take(); result.optional = true; continue;

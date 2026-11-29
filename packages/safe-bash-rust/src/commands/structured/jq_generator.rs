@@ -360,7 +360,14 @@ fn visit_filter(s: &str, input: &JVal, vars: &JqScope<'_>, emit: &mut Emit<'_>) 
         return match op {
             Subscript::Field(key) => {
                 let key = JVal::Str(key.into());
-                bases(&mut |v| emit(index_value(v, &key)?.clone()))
+                bases(&mut |v| {
+                    let key = if vars.yq.is_some() {
+                        super::yq_sequence::index_key(v, &key)?
+                    } else {
+                        std::borrow::Cow::Borrowed(&key)
+                    };
+                    emit(index_value(v, &key)?.clone())
+                })
             }
             Subscript::Iterate => bases(&mut |v| iterate(v, emit)),
             Subscript::Index(filter) => visit_jq(filter, input, vars, &mut |key| {
@@ -371,6 +378,11 @@ fn visit_filter(s: &str, input: &JVal, vars: &JqScope<'_>, emit: &mut Emit<'_>) 
                     {
                         emit(indices(v, &key)?)
                     } else {
+                        let key = if vars.yq.is_some() {
+                            super::yq_sequence::index_key(v, &key)?
+                        } else {
+                            std::borrow::Cow::Borrowed(&key)
+                        };
                         emit(index_value(v, &key)?.clone())
                     }
                 })
@@ -1162,7 +1174,8 @@ fn protected(
     }
     match result {
         Err(fault @ (JqFault::Error(..) | JqFault::Input(..)))
-            if vars.inputs.borrow().file_error.is_none() =>
+            if vars.inputs.borrow().file_error.is_none()
+                && (vars.yq.is_none() || !matches!(fault, JqFault::Error(1, _))) =>
         {
             handle(fault, emit)
         }

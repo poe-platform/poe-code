@@ -1,6 +1,36 @@
 //! Mike yq operators carry document provenance through each candidate sequence.
 use super::{JVal, JqFault, JqScope, is_matching_outer_delim, jq_parser, split_jq_top, visit_jq};
-use std::{collections::BTreeMap, ops::ControlFlow, rc::Rc};
+use std::{borrow::Cow, collections::BTreeMap, ops::ControlFlow, rc::Rc};
+
+pub(super) fn index_key<'a>(base: &JVal, key: &'a JVal) -> Result<Cow<'a, JVal>, JqFault> {
+    let (JVal::Array(items), JVal::Str(text)) = (base, key) else {
+        return Ok(Cow::Borrowed(key));
+    };
+    let index = text.parse::<i64>().map_err(|error| {
+        let reason = if matches!(
+            error.kind(),
+            std::num::IntErrorKind::PosOverflow | std::num::IntErrorKind::NegOverflow
+        ) {
+            "value out of range"
+        } else {
+            "invalid syntax"
+        };
+        format!(
+            "cannot index array with '{text}' (strconv.ParseInt: parsing {}: {reason})",
+            key.to_json_string(true, false, 0)
+        )
+    })?;
+    if index < -(items.len() as i64) {
+        return Err(JqFault::Error(
+            1,
+            JVal::Str(format!(
+                "index [{index}] out of range, array size is {}",
+                items.len()
+            )),
+        ));
+    }
+    Ok(Cow::Owned(JVal::Number(index as f64, None)))
+}
 
 #[derive(Clone)]
 struct Candidate {
@@ -27,8 +57,9 @@ impl Candidate {
     }
 
     fn indexed(&self, index: &JVal) -> Result<Self, JqFault> {
-        let value = super::jq_index::index_value(&self.value, index)?.clone();
-        let key = match (index, &*self.value) {
+        let index = index_key(&self.value, index)?;
+        let value = super::jq_index::index_value(&self.value, &index)?.clone();
+        let key = match (index.as_ref(), &*self.value) {
             (JVal::Str(key), _) => key.clone(),
             (JVal::Number(n, _), JVal::Array(items)) => {
                 let offset = n.trunc();
@@ -805,7 +836,7 @@ fn evaluate(
             return Err(error);
         }
         return match result {
-            Err(JqFault::Error(_, _) | JqFault::Input(_, _))
+            Err(JqFault::Error(5, _) | JqFault::Input(_, _))
                 if vars.inputs.borrow().file_error.is_none() =>
             {
                 Ok(ControlFlow::Continue(()))

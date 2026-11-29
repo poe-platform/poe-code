@@ -219,7 +219,17 @@ fn precedence(op: &str) -> Option<u8> {
 pub(super) fn prepare_yq(source: &str) -> Result<Cow<'_, str>, String> {
     let mut lexer = Lexer::new(source);
     let mut interpolations = Vec::new();
-    while let Ok(token) = lexer.next() {
+    let mut prepared = String::new();
+    let mut copied = 0;
+    let mut comments = 0;
+    loop {
+        let next = lexer.next();
+        for comment in &lexer.comments[comments..] {
+            prepared.push_str(&source[copied..comment.start]);
+            copied = comment.end;
+        }
+        comments = lexer.comments.len();
+        let Ok(token) = next else { break };
         if (token.kind == Kind::Number || token.kind == Kind::Symbol)
             && token.text.starts_with('.')
             && !source[token.at + 1..].starts_with('"')
@@ -227,10 +237,29 @@ pub(super) fn prepare_yq(source: &str) -> Result<Cow<'_, str>, String> {
             // yq permits arithmetic characters inside unquoted dot-path keys.
             let key = &source[token.at + 1..];
             let end = key
-                .find([' ', ';', '}', '{', ':', '[', ']', ',', '|', '.', '(', ')', '=', '\n', '!'])
+                .find([
+                    ' ', ';', '}', '{', ':', '[', ']', ',', '|', '.', '(', ')', '=', '\n', '!',
+                ])
                 .unwrap_or(key.len());
             if end > 0 {
                 lexer.pos = token.at + 1 + end;
+                let raw = &key[..end];
+                let key = raw.strip_suffix('?').unwrap_or(raw);
+                if !key
+                    .as_bytes()
+                    .first()
+                    .is_some_and(|c| c.is_ascii_alphabetic() || *c == b'_')
+                    || !key.bytes().all(|c| c.is_ascii_alphanumeric() || c == b'_')
+                {
+                    prepared.push_str(&source[copied..token.at]);
+                    prepared.push('.');
+                    prepared
+                        .push_str(&super::JVal::Str(key.to_owned()).to_json_string(true, false, 0));
+                    if raw.ends_with('?') {
+                        prepared.push('?');
+                    }
+                    copied = lexer.pos;
+                }
                 continue;
             }
         }
@@ -272,7 +301,12 @@ pub(super) fn prepare_yq(source: &str) -> Result<Cow<'_, str>, String> {
             _ => {}
         }
     }
-    Ok(without_comments(source, 0..source.len(), &lexer.comments))
+    if copied == 0 {
+        Ok(Cow::Borrowed(source))
+    } else {
+        prepared.push_str(&source[copied..]);
+        Ok(Cow::Owned(prepared))
+    }
 }
 
 fn yq_lexer_sample(source: &str) -> String {

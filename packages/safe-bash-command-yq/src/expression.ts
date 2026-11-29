@@ -73,6 +73,17 @@ export function compileExpression(source: string, security: { readonly disableEn
     if (character === "$" || character === ";" || character === "?") {
       tokens.push({ text: character, offset, kind: "symbol" }); offset++; continue;
     }
+    if (character === "." && source[offset + 1] !== '"') {
+      let end = offset + 1;
+      while (end < source.length && !" ;}{:[],|.()=\n!".includes(source[end]!)) end++;
+      if (end > offset + 1) {
+        const optional = source[end - 1] === "?";
+        const keyEnd = end - (optional ? 1 : 0);
+        tokens.push({ text: ".", offset, kind: "symbol" }, { text: source.slice(offset + 1, keyEnd), offset: offset + 1, kind: "name" });
+        if (optional) tokens.push({ text: "?", offset: keyEnd, kind: "symbol" });
+        offset = end; continue;
+      }
+    }
     const number = /^(?:[0-9]+(?:\.[0-9]+)?)(?:[eE][+-]?[0-9]+)?/u.exec(source.slice(offset));
     if (number) {
       const exponent = number[0].search(/[eE]/u);

@@ -446,10 +446,14 @@ export class Evaluator {
         if (optional) return [];
         throw new MikeError(`cannot index array with '${text}' (strconv.ParseInt: parsing ${JSON.stringify(text)}: invalid syntax)`);
       }
-      let index = Number(key);
-      if (!Number.isSafeInteger(index)) throw new MikeError(`cannot index array with '${String(key)}' (strconv.ParseInt: parsing ${JSON.stringify(String(key))}: invalid syntax)`);
+      const parsed = BigInt(key!);
+      if (parsed !== BigInt.asIntN(64, parsed)) {
+        if (optional) return [];
+        throw new MikeError(`cannot index array with '${text}' (strconv.ParseInt: parsing ${JSON.stringify(text)}: value out of range)`);
+      }
+      let index = Number(parsed);
       if (index < 0) index += node.items.length;
-      if (index < 0) throw new MikeError(`index [${String(key)}] out of range, array size is ${node.items.length}`);
+      if (index < 0) throw new MikeError(`index [${parsed}] out of range, array size is ${node.items.length}`);
       if (index >= node.items.length) {
         if (!create) return [this.child(scalar(this.yaml, this.work, null), base)];
         if (index >= this.work.limits.maxNodes) throw new MikeError("yq limit exceeded: maxNodes");

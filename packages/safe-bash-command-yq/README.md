@@ -44,6 +44,8 @@ The profile also supports maps with quoted or identifier keys (`{name: .name, co
 or select fields with shorthand (`{name}` means `{name: .name}`).
 Use optional traversal such as `.a?`, `.a.b.c?`, or `.["a"]?` to skip incompatible
 values. Missing map keys still produce `null`; optional iteration uses `.[]?`.
+Unquoted dot paths accept digit-leading and punctuated keys: `.123` and `.a+b`
+select those fields. Use spaces around arithmetic operators, as in `.a + .b`.
 Pipe binds more tightly than union: `.a | upcase, length` applies `length` to the
 original document. Use `.a | (upcase, length)` to apply both operations to `.a`.
 Use `key` to get a selected node's map key or array index, and `parent` or

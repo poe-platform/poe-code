@@ -2020,16 +2020,27 @@ fn resolve_jq_lhs_paths(
             } else {
                 false
             };
-            if !key.is_empty() {
+            if !key.is_empty() || vars.yq.is_some() {
                 let mut next_paths = Vec::new();
                 for mut p in paths {
-                    if optional {
+                    let mut index = JVal::Str(key.clone());
+                    if vars.yq.is_some() {
+                        let cur = get_jq_jval_path(input, &p);
+                        index = match yq_sequence::index_key(&cur, &index) {
+                            Ok(index) => index.into_owned(),
+                            Err(JqFault::Error(5, _)) if optional => continue,
+                            Err(error) => return Err(error),
+                        };
+                        if optional && !matches!(cur, JVal::Object(_) | JVal::Array(_) | JVal::Null) {
+                            continue;
+                        }
+                    } else if optional {
                         let cur = get_jq_jval_path(input, &p);
                         if !matches!(cur, JVal::Object(_) | JVal::Null) {
                             continue;
                         }
                     }
-                    p.push(JVal::Str(key.clone()));
+                    p.push(index);
                     next_paths.push(p);
                 }
                 paths = next_paths;
@@ -2058,7 +2069,8 @@ fn resolve_jq_lhs_paths(
             if i < chars.len() && chars[i] == ']' {
                 i += 1;
             }
-            if i < chars.len() && chars[i] == '?' {
+            let optional = i < chars.len() && chars[i] == '?';
+            if optional {
                 i += 1;
             }
             let inside_trim = inside.trim();
@@ -2086,9 +2098,22 @@ fn resolve_jq_lhs_paths(
                 paths = next_paths;
             } else if inside_trim.starts_with('"') && inside_trim.ends_with('"') {
                 let key = inside_trim[1..inside_trim.len() - 1].to_string();
-                for p in &mut paths {
-                    p.push(JVal::Str(key.clone()));
+                let mut next_paths = Vec::new();
+                for mut p in paths {
+                    let key = JVal::Str(key.clone());
+                    let key = if vars.yq.is_some() {
+                        match yq_sequence::index_key(&get_jq_jval_path(input, &p), &key) {
+                            Ok(key) => key.into_owned(),
+                            Err(JqFault::Error(5, _)) if optional => continue,
+                            Err(error) => return Err(error),
+                        }
+                    } else {
+                        key
+                    };
+                    p.push(key);
+                    next_paths.push(p);
                 }
+                paths = next_paths;
             } else if let Some((s_part, e_part)) = inside_trim.split_once(':') {
                 let mut next_paths = Vec::new();
                 for p in &paths {
@@ -2118,8 +2143,17 @@ fn resolve_jq_lhs_paths(
                 let mut next_paths = Vec::new();
                 for p in &paths {
                     for iv in &idx_vals {
+                        let key = if vars.yq.is_some() {
+                            match yq_sequence::index_key(&get_jq_jval_path(input, p), iv) {
+                                Ok(key) => key.into_owned(),
+                                Err(JqFault::Error(5, _)) if optional => continue,
+                                Err(error) => return Err(error),
+                            }
+                        } else {
+                            iv.clone()
+                        };
                         let mut np = p.clone();
-                        np.push(iv.clone());
+                        np.push(key);
                         next_paths.push(np);
                     }
                 }

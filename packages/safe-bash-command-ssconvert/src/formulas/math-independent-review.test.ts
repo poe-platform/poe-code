@@ -10,7 +10,7 @@ function evaluate(formula: string) {
   return recalculateWorkbook({ sheets: [{ id: "s", name: "Sheet", cells: [{ row: 0, column: 0, formula,
     formulaDirty: true, value: { kind: "number", value: 0 } }] }] }, context).sheets[0]!.cells[0]!.value;
 }
-it.each(["=GCD(0,0)", "=GCD(4503599627370497,2)", "=FIB(1476)", "=RADIANS(1e308)", "=AGM(1e-300,1e300)"])("enforces pinned collection/boundary errors for %s", formula => {
+it.each(["=FACT(-.5)", "=FACT(-1.5)", "=FACT(171)", "=FACT(171.5)", "=GCD(0,0)", "=GCD(4503599627370497,2)", "=FIB(1476)", "=RADIANS(1e308)", "=AGM(1e-300,1e300)"])("enforces pinned collection/boundary errors for %s", formula => {
   expect(evaluate(formula)).toEqual({ kind: "error", value: "#NUM!" });
 });
 it.each(['=GCD("skip")', '=LCM("skip")'])("rejects nonnumeric text in %s", formula => {
@@ -20,7 +20,9 @@ it.each<[string, number]>([
   ["=LCM(0,2)", 0],
   ["=GCD(-5e-324,2)", 2], ["=HYPOT(1e-300,1e-300)", 1.414213562373095e-300],
   ["=FACT(170)", 7.257415615307999e306], ["=FACTDOUBLE(300)", 8.154414069380594e307],
-  ["=FACT(.5)", 0.886226925452758], ["=FACT(-.5)", 1.772453850905516],
+  ["=FACT(0)", 1], ["=FACT(.5)", 1], ["=FACT(4.5)", 24], ["=FACT(INT(4.5))", 24],
+  ["=FACT(4.999999999999999)", 24], ["=FACT(170.5)", 7.257415615307999e306],
+  ["=FACTDOUBLE(4.5)", 8],
   ["=MROUND(1.7,.2)", 1.6], ["=MROUND(-1.7,-.2)", -1.6],
   ["=COMBIN(2.9999999999999996,2)", 1], ["=COMBINA(2.9999999999999996,2)", 3],
   ["=COMBIN(100,30)", 2.9372339821610947e25], ["=COMBIN(1000,300)", 5.428250046406141e263],

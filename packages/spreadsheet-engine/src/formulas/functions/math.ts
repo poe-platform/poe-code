@@ -1,7 +1,6 @@
 import { error, numericResult, numericText, product, sum } from "../values.js";
 import { collect, numberArg } from "./common.js";
 import { fakeFloor, fakeTrunc, nextAfter } from "./floating-point.js";
-import { gamma } from "./scientific.js";
 import { capturedTrig } from "./captured-trigonometry.js";
 import { capturedExp } from "./numeric-arithmetic.js";
 import { preciseLog1p } from "./log1p.js";
@@ -199,8 +198,7 @@ export const mathFunctions: Readonly<Record<string, FunctionImplementation>> = {
     return numericResult(result);
   },
   ...Object.fromEntries(["FACT", "FACTDOUBLE"].map(name => [name, ((args, host) => {
-    const x = numberArg(args, 0, host), n = name === "FACT" ? fakeFloor(x) : Math.trunc(x);
-    if (name === "FACT" && x !== Math.floor(x)) return numericResult(gamma(x + 1, host));
+    const x = numberArg(args, 0, host), n = Math.trunc(x);
     if (x < 0) return error("#NUM!");
     if (n > (name === "FACT" ? 170 : 300)) return error("#NUM!");
     let result = 1n;

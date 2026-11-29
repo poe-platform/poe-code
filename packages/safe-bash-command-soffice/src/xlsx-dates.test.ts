@@ -44,5 +44,41 @@ for (const run of [runSofficeCliSync, runSofficeCli]) it(`preserves built-in and
   const files = new Map([["/dates.xlsx", new Uint8Array(XLSX.write(book, { type: "array", bookType: "xlsx" }))]]);
   const result = await run(["--convert-to", "csv:Text - txt - csv (StarCalc):44,34,76", "/dates.xlsx"], files);
   assert.equal(result.exitCode, 0, result.stderr);
-  assert.equal(new TextDecoder().decode(files.get("/dates.csv")), "1/1/24,2024-01-01 at 12:00,12:00,12.35 days,45292\n");
+  assert.equal(new TextDecoder().decode(files.get("/dates.csv")), "1/1/2024,2024-01-01 at 12:00,12:00,12.35 days,45292\n");
 });
+
+for (const route of ["sync", "async", "file"]) for (const date1904 of [false, true]) {
+  for (const spec of ["csv", "csv:Text - txt - csv (StarCalc):44,34,76,1,,0,false,true,true", "html"]) {
+    it(`preserves centuries in built-in short dates (${route}, 1904=${date1904}, ${spec})`, async () => {
+      const sheet = XLSX.utils.aoa_to_sheet([[45306, 45306.5, 8781, 45306, 45306].map(value => value - (date1904 ? 1462 : 0))]);
+      ["m/d/yy", "m/d/yy h:mm", "m/d/yy", "yyyy-mm-dd", "mm/dd/yy"].forEach((format, column) => {
+        sheet[XLSX.utils.encode_cell({ r: 0, c: column })]!.z = format;
+      });
+      const book = XLSX.utils.book_new();
+      book.Workbook = { WBProps: { date1904 } };
+      XLSX.utils.book_append_sheet(book, sheet, "Dates");
+      const bytes = new Uint8Array(XLSX.write(book, { type: "array", bookType: "xlsx" }));
+      const args = ["--headless", "--convert-to", spec, "/dates.xlsx"];
+      const extension = spec === "html" ? "html" : "csv";
+      let output: Uint8Array;
+      if (route === "file") {
+        const filesystem = new MemoryFileSystem();
+        await filesystem.writeFile("/dates.xlsx", bytes);
+        const result = await runSofficeFileCli(args, { filesystem, stdout: { async write() {} }, stderr: { async write() {} } });
+        assert.equal(result.exitCode, 0);
+        output = await filesystem.readFile(`/dates.${extension}`);
+      } else {
+        const files = new Map([["/dates.xlsx", bytes]]);
+        const result = await (route === "sync" ? runSofficeCliSync : runSofficeCli)(args, files);
+        assert.equal(result.exitCode, 0, result.stderr);
+        output = files.get(`/dates.${extension}`)!;
+      }
+      const values = spec === "csv"
+        ? ["01/15/2024", "01/15/2024 12:00:00", "01/15/1924", "2024-01-15", "01/15/2024"]
+        : ["1/15/2024", "1/15/2024 12:00", "1/15/1924", "2024-01-15", "01/15/24"];
+      const text = new TextDecoder().decode(output);
+      if (extension === "csv") assert.equal(text, `${values.join(",")}\n`);
+      else assert.ok(text.includes(`<tr>${values.map(value => `<td>${value}</td>`).join("")}</tr>`), text);
+    });
+  }
+}

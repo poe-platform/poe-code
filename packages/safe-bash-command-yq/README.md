@@ -28,6 +28,8 @@ await shell.dispose();
 
 The default factories support `-i`, `-n`, `-e`, `ea`, `-P`, and `-I`. Both profiles
 accept attached format flags such as `-p=yaml`, `-p=toml`, and `-o=json`.
+With `-e`, YAML aliases count as matches; JSON resolves aliases before checking
+whether any result is neither `false` nor `null`.
 The profile also supports maps with quoted or identifier keys (`{name: .name, count: 5}`),
 or select fields with shorthand (`{name}` means `{name: .name}`).
 Use optional traversal such as `.a?`, `.a.b.c?`, or `.["a"]?` to skip incompatible

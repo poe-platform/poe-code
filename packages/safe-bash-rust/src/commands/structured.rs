@@ -5695,7 +5695,11 @@ fn cmd_yq(
         buf
     };
 
-    if exit_status && !vals.iter().any(|v| v.is_truthy()) {
+    if exit_status && !vals.iter().enumerate().any(|(index, value)| {
+        value.is_truthy()
+            || matches!(output_format.as_str(), "yaml" | "y")
+                && style_at(index).is_some_and(|style| style.alias.is_some())
+    }) {
         return BuiltinOutcome {
             stdout: if inplace { String::new() } else { final_out },
             stderr: "Error: no matches found\n".to_string(),

@@ -5,7 +5,7 @@ import { commandRuntimeIdentity, FsError, type CommandContext, type CommandDefin
 import { mikeCommandMode, mikeFormat, mikeHelp, mikeUsage, mikeEvalHelp, mikeAllHelp, parseMikeArguments } from "./arguments.js";
 import { compileExpression } from "./expression.js";
 import { Evaluator } from "./evaluate.js";
-import { decodeDocuments, loadYaml, nodeTag, root, scalar, truth, type Candidate, type NativeDocument, type YamlModule } from "./nodes.js";
+import { decodeDocuments, dereference, loadYaml, nodeTag, root, scalar, truth, type Candidate, type NativeDocument, type YamlModule } from "./nodes.js";
 import { readFileStream } from "safe-bash-contracts/filesystem";
 import { encodeNative } from "./native-encoder.js";
 import { limitsFor, MikeError, NativeWork, type MikeLimits } from "./native-work.js";
@@ -108,7 +108,8 @@ async function runCommand(context: CommandContext, limits: MikeLimits, work: Nat
         { const t = work.tick(); if (t) await t; }
         const origin = candidate.outputOrigin ?? candidate.document;
         const separator = !splitProgram && previous && (previous.fileIndex !== origin.fileIndex || previous.documentIndex !== origin.documentIndex) && output === "yaml" && !options.noDoc ? "---\n" : "";
-        let encoded = options.debugNodeInfo ? await encodeNodeInfo(candidate, yaml, work) : output !== "yaml" && output !== "json" ? await encodeFormat(candidate, output, yaml, work) : await encodeNative(candidate, { format: output, indent: options.indent, unwrap: options.unwrap ?? output === "yaml", compactSequence: options.compactSequence, prettyPrint: options.prettyPrint, preserveDocumentStart: options.headerPreprocess && !options.noDoc && !separator }, yaml, work);
+        const outputCandidate = output !== "yaml" && !options.debugNodeInfo ? dereference(candidate, yaml, work) : candidate;
+        let encoded = options.debugNodeInfo ? await encodeNodeInfo(candidate, yaml, work) : output !== "yaml" && output !== "json" ? await encodeFormat(outputCandidate, output, yaml, work) : await encodeNative(outputCandidate, { format: output, indent: options.indent, unwrap: options.unwrap ?? output === "yaml", compactSequence: options.compactSequence, prettyPrint: options.prettyPrint, preserveDocumentStart: options.headerPreprocess && !options.noDoc && !separator }, yaml, work);
         if (options.verbose) await writeVerbose(`Selected node from ${candidate.document.filename || "stdin"}, document ${candidate.document.documentIndex}: ${await encodeNodeInfo(candidate, yaml, work)}`, work);
         if (options.nulOutput) {
           if (encoded.endsWith("\r\n")) encoded = encoded.slice(0, -2);
@@ -131,7 +132,7 @@ async function runCommand(context: CommandContext, limits: MikeLimits, work: Nat
           work.assertOpen();
         } else if (options.inplace) await (results ??= new InPlaceOutput(work)).append(text);
         else await work.write(text);
-        qualified ||= truth(candidate.node, yaml);
+        qualified ||= truth(outputCandidate.node, yaml);
         previous = origin;
       }
     };

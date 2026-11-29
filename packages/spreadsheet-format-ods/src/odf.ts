@@ -579,13 +579,15 @@ export async function readOdf(bytes: Uint8Array | RangeSource, context: Capabili
           const hidden = attr(n, "visibility") !== undefined && attr(n, "visibility") !== "visible";
           if (size !== undefined || hidden || level || axisStyle) {
             if (count > (context.limits.workbookNodes ?? Infinity) - metadata) limit("axis metadata");
-            for (let i = 0; i < count; i++) {
+            const record = { index: start, ...(size === undefined ? {} : { sizePoints: size }),
+              ...(hidden ? { hidden } : {}), ...(level ? { outlineLevel: level } : {}), ...(axisStyle ? { style: axisStyle.style } : {}) };
+            if (sourceAxes) {
+              pkg.charge(count); metadata += count;
+              await (axis === "row" ? sourceAxes.rows : sourceAxes.columns).add(record, count);
+            } else for (let i = 0; i < count; i++) {
               pkg.charge(); metadata++;
               if (i > 0 && i % 1024 === 0) { await new Promise<void>(resolve => setTimeout(resolve, 0)); pkg.charge(); }
-              const record = { index: start + i, ...(size === undefined ? {} : { sizePoints: size }),
-                ...(hidden ? { hidden } : {}), ...(level ? { outlineLevel: level } : {}), ...(axisStyle ? { style: axisStyle.style } : {}) };
-              if (sourceAxes) await (axis === "row" ? sourceAxes.rows : sourceAxes.columns).add(record);
-              else (axis === "row" ? rows : columns).push(record);
+              (axis === "row" ? rows : columns).push({ ...record, index: start + i });
             }
           }
           if (axis === "column") {

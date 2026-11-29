@@ -46,6 +46,17 @@ function monthlyDays(from: Date, to: Date, basis: number, host: FunctionHost): n
   const adjust = basis === 0 && from.getUTCMonth() === 1 && to.getUTCMonth() !== 1 && from.getUTCFullYear() === to.getUTCFullYear() ? leapYear(from.getUTCFullYear()) ? 1 : 2 : 0;
   return months * 30 + days - adjust;
 }
+/** ACCRINT's settlement can precede the previous quasi-coupon. NASD adjustments
+ * apply in the supplied direction, so reversing an interval changes its count. */
+function accrualDays(from: Date, to: Date, basis: number): number {
+  if (basis !== 0) return dayCount(from, to, basis);
+  let first = from.getUTCDate(), last = to.getUTCDate();
+  const firstFebruaryEnd = from.getUTCMonth() === 1 && first === gregorian(from.getUTCFullYear(), 3, 0).getUTCDate();
+  const lastFebruaryEnd = to.getUTCMonth() === 1 && last === gregorian(to.getUTCFullYear(), 3, 0).getUTCDate();
+  if (lastFebruaryEnd && firstFebruaryEnd || last === 31 && first >= 30) last = 30;
+  if (first === 31 || firstFebruaryEnd) first = 30;
+  return (to.getUTCFullYear() - from.getUTCFullYear()) * 360 + (to.getUTCMonth() - from.getUTCMonth()) * 30 + last - first;
+}
 interface Coupon { previous: Date; next: Date; count: number; elapsed: number; remaining: number; days: number }
 function coupon(settlement: Date, maturity: Date, frequency: number, basis: number, eom: boolean, host: FunctionHost): Coupon {
   const end = eom && maturity.getUTCDate() === gregorian(maturity.getUTCFullYear(), maturity.getUTCMonth() + 2, 0).getUTCDate();
@@ -289,10 +300,31 @@ export const financialFunctions: Readonly<Record<string, FunctionImplementation>
     const issue = serialDate(numberArg(a, 0, h), h), first = serialDate(numberArg(a, 1, h), h), settle = serialDate(numberArg(a, 2, h), h);
     if (!issue || !first || !settle) return error("#VALUE!");
     const rate = numberArg(a, 3, h), par = numberArg(a, 4, h, 1000), freq = Math.trunc(numberArg(a, 5, h)), basis = basisArg(a, 6, h);
-    if (a[5] === undefined || rate <= 0 || par <= 0 || ![1, 2, 4].includes(freq) || basis < 0 || basis > 5 || issue >= settle) return error("#NUM!");
-    const start = first >= settle || numberArg(a, 6, h, 1) !== 0 ? issue : first;
-    const days = monthlyDays(start, settle, basis, h), denominator = basis === 1 ? leapYear(settle.getUTCFullYear()) ? 366 : 365 : basis === 3 ? 365 : 360;
-    return days < 0 ? error("#NUM!") : numericResult(par * rate * days / denominator);
+    if (a[5] === undefined || rate <= 0 || par <= 0 || ![1, 2, 4].includes(freq) || basis < 0 || basis > 4 || issue >= settle) return error("#NUM!");
+    const method = numberArg(a, 7, h, 1) !== 0, months = 12 / freq;
+    const end = first.getUTCDate() === gregorian(first.getUTCFullYear(), first.getUTCMonth() + 2, 0).getUTCDate();
+    const regular = shiftMonths(first, -months, end);
+    let previous = regular;
+    if (settle > first && method) {
+      let next = first;
+      while (next < settle) { h.tick(); previous = next; next = shiftMonths(next, months, end); }
+    }
+    // ACCRINT uses the first coupon's length for the settlement fraction,
+    // then counts complete and partial periods backwards toward the issue date.
+    const denominator = basis === 1 ? dayCount(regular, first, 1) : (basis === 3 ? 365 : 360) / freq;
+    let accrued = accrualDays(issue > previous ? issue : previous, settle, basis) / denominator;
+    while (previous > issue) {
+      h.tick();
+      const next = previous;
+      previous = shiftMonths(previous, -months, end);
+      if (issue <= previous) accrued += method ? 1 : 0;
+      else {
+        const days = basis === 2 || basis === 3 ? (basis === 3 ? 365 : 360) / freq
+          : dayCount(previous, next, basis === 0 ? 6 : basis);
+        accrued += accrualDays(issue, next, basis) / days;
+      }
+    }
+    return numericResult(par * rate / freq * accrued);
   },
   ...Object.fromEntries(["AMORLINC", "AMORDEGRC"].map(name => [name, ((a, h) => {
     let cost = numberArg(a, 0, h); const from = serialDate(numberArg(a, 1, h), h), first = serialDate(numberArg(a, 2, h), h), salvage = numberArg(a, 3, h), period = Math.trunc(numberArg(a, 4, h)), basis = basisArg(a, 6, h); let rate = numberArg(a, 5, h);

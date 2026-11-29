@@ -546,3 +546,33 @@ print(c.execute('SELECT code FROM names ORDER BY code').fetchall())
         );
     }
 }
+
+#[test]
+fn schema_comments_do_not_change_index_records_or_table_storage() {
+    let sql = "CREATE TABLE t(n INTEGER PRIMARY KEY /* WITHOUT ROWID AUTOINCREMENT */, tag TEXT, UNIQUE(tag /* , ) */)); CREATE UNIQUE INDEX idx ON t(n /* index */) WHERE /* predicate */ n > 0; INSERT INTO t VALUES(7,'red'),(9,'blue');";
+    let vfs = Arc::new(MemoryVfs::new());
+    let mut shell = Shell::new(
+        vfs.clone(),
+        ShellOptions {
+            mode: BackendMode::NativeOnly,
+            cwd: Some("/".into()),
+            ..ShellOptions::default()
+        },
+    );
+    let result = shell
+        .exec(&format!("sqlite3 /comments.db <<'SQL'\n{sql}\nSQL"))
+        .unwrap();
+    assert_eq!(result.exit_code, 0, "{result:?}");
+    python(
+        r#"
+import sqlite3,sys
+c=sqlite3.connect(':memory:')
+c.deserialize(sys.stdin.buffer.read())
+assert c.execute('PRAGMA integrity_check').fetchall()==[('ok',)]
+assert c.execute('SELECT n FROM t INDEXED BY idx WHERE n>0 ORDER BY n').fetchall()==[(7,),(9,)]
+assert c.execute("SELECT n FROM t WHERE tag='blue'").fetchall()==[(9,)]
+assert c.execute("SELECT name FROM sqlite_schema WHERE name='sqlite_sequence'").fetchall()==[]
+"#,
+        &vfs.read_file("/comments.db").unwrap(),
+    );
+}

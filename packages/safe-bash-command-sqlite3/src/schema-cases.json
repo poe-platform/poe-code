@@ -350,6 +350,41 @@
     "stdout": "CREATE TABLE IF NOT EXISTS \"a b\"(n);\nCREATE VIEW v AS SELECT n FROM \"a b\" \"x y\"\n/* v(n) */;\n"
   },
   {
+    "name": "view block comment",
+    "input": "CREATE VIEW v AS SELECT /* marker */ 1 AS n;\n.schema\n",
+    "stdout": "CREATE VIEW v AS SELECT /* marker */ 1 AS n\n/* v(n) */;\n"
+  },
+  {
+    "name": "view header comment and literal marker",
+    "input": "CREATE VIEW v /* name */ AS SELECT '/* literal; */' AS n;\n.schema\n",
+    "stdout": "CREATE VIEW v /* name */ AS SELECT '/* literal; */' AS n\n/* v(n) */;\n"
+  },
+  {
+    "name": "table and index comments",
+    "input": "CREATE TABLE t(n /* table; comment */); CREATE INDEX idx ON t(n /* index */);\n.schema\n",
+    "stdout": "CREATE TABLE t(n /* table; comment */);\nCREATE INDEX idx ON t(n /* index */);\n"
+  },
+  {
+    "name": "comment inside trigger",
+    "input": "CREATE TABLE t(n); CREATE TRIGGER tr AFTER INSERT ON t BEGIN /* body; */ SELECT 1; END;\n.schema\n",
+    "stdout": "CREATE TABLE t(n);\nCREATE TRIGGER tr AFTER INSERT ON t BEGIN /* body; */ SELECT 1; END;\n"
+  },
+  {
+    "name": "view line comment",
+    "input": "CREATE VIEW v AS SELECT -- line; comment\n 1 AS n;\n.schema\n",
+    "stdout": "CREATE VIEW v AS SELECT -- line; comment\n 1 AS n\n/* v(n) */;\n"
+  },
+  {
+    "name": "quoted comment markers",
+    "input": "CREATE TABLE \"t/*;*/\"(\"n--\" TEXT); CREATE VIEW v AS SELECT \"n--\" FROM \"t/*;*/\";\n.schema\n",
+    "stdout": "CREATE TABLE IF NOT EXISTS \"t/*;*/\"(\"n--\" TEXT);\nCREATE VIEW v AS SELECT \"n--\" FROM \"t/*;*/\"\n/* v(\"n--\") */;\n"
+  },
+  {
+    "name": "quoted IF view name with comment",
+    "input": "CREATE VIEW \"IF\" /* header */ AS SELECT 1 AS n;\n.schema\n",
+    "stdout": "CREATE VIEW \"IF\" /* header */ AS SELECT 1 AS n\n/* \"IF\"(n) */;\n"
+  },
+  {
     "name": "quoted IF view name",
     "input": "CREATE VIEW \"IF\" AS SELECT 1 AS n;\n.schema\n",
     "stdout": "CREATE VIEW \"IF\" AS SELECT 1 AS n\n/* \"IF\"(n) */;\n"

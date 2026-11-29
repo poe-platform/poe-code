@@ -19130,8 +19130,7 @@ impl SqlTable {
 
     fn add_rowid_columns(&mut self) {
         if self.create_sql.is_empty()
-            || self
-                .create_sql
+            || strip_sql_comments(&self.create_sql)
                 .to_ascii_uppercase()
                 .contains("WITHOUT ROWID")
         {
@@ -19398,128 +19397,66 @@ fn sql_window_distribution(
 }
 
 fn strip_sql_comments(sql: &str) -> String {
-    let mut out = String::with_capacity(sql.len());
-    let chars: Vec<char> = sql.chars().collect();
-    let mut i = 0usize;
-    let mut in_sq = false;
-    let mut in_dq = false;
-    let mut line_non_ws_seen = false;
-    let mut is_dot_line = false;
-    while i < chars.len() {
-        let ch = chars[i];
-        if ch == '\n' {
-            line_non_ws_seen = false;
-            is_dot_line = false;
-            out.push(ch);
-            i += 1;
-            continue;
-        }
-        if !line_non_ws_seen && !ch.is_whitespace() {
-            line_non_ws_seen = true;
-            is_dot_line = ch == '.';
-        }
-        if ch == '\'' && !in_dq {
-            in_sq = !in_sq;
-            out.push(ch);
-            i += 1;
-        } else if ch == '"' && !in_sq {
-            in_dq = !in_dq;
-            out.push(ch);
-            i += 1;
-        } else if !in_sq
-            && !in_dq
-            && !is_dot_line
-            && ch == '-'
-            && i + 1 < chars.len()
-            && chars[i + 1] == '-'
-        {
-            i += 2;
-            while i < chars.len() && chars[i] != '\n' {
-                i += 1;
-            }
-        } else if !in_sq && !in_dq && ch == '/' && i + 1 < chars.len() && chars[i + 1] == '*' {
-            i += 2;
-            while i + 1 < chars.len() && !(chars[i] == '*' && chars[i + 1] == '/') {
-                if chars[i] == '\n' {
-                    out.push('\n');
-                }
-                i += 1;
-            }
-            if i + 1 < chars.len() {
-                i += 2;
-            }
+    let mut output = String::with_capacity(sql.len());
+    let mut previous = 0;
+    for (start, end, _) in sql_identifier_tokens(sql) {
+        let gap = &sql[previous..start];
+        if gap.chars().all(char::is_whitespace) {
+            output.push_str(gap);
         } else {
-            out.push(ch);
-            i += 1;
+            output.push(' ');
+            output.extend(gap.chars().filter(|ch| *ch == '\n'));
         }
+        output.push_str(&sql[start..end]);
+        previous = end;
     }
-    out
+    output
 }
 
 fn split_sql_stmts(sql: &str) -> Vec<String> {
-    let stripped = strip_sql_comments(sql);
-    let mut out = Vec::new();
-    let mut cur = String::new();
-    let mut in_sq = false;
-    let mut in_dq = false;
-    let mut after_trigger = false;
-    let mut trig_depth = 0usize;
-    let chars: Vec<char> = stripped.chars().collect();
-    let mut i = 0usize;
-    while i < chars.len() {
-        let ch = chars[i];
-        if ch == '\'' && !in_dq {
-            in_sq = !in_sq;
-            cur.push(ch);
-            i += 1;
-            continue;
+    let mut output = Vec::new();
+    let mut start = None;
+    let mut header = 0;
+    let mut trigger = false;
+    let mut depth = 0;
+    for (begin, end, _) in sql_identifier_tokens(sql) {
+        let token = &sql[begin..end];
+        let first = start.is_none();
+        let statement = *start.get_or_insert(begin);
+        if first {
+            header = usize::from(token.eq_ignore_ascii_case("CREATE"));
+        } else if header > 0 {
+            trigger = token.eq_ignore_ascii_case("TRIGGER");
+            header = usize::from(
+                header == 1
+                    && (token.eq_ignore_ascii_case("TEMP")
+                        || token.eq_ignore_ascii_case("TEMPORARY")),
+            ) * 2;
         }
-        if ch == '"' && !in_sq {
-            in_dq = !in_dq;
-            cur.push(ch);
-            i += 1;
-            continue;
+        if trigger && token.eq_ignore_ascii_case("BEGIN")
+            || depth > 0 && token.eq_ignore_ascii_case("CASE")
+        {
+            depth += 1;
+        } else if depth > 0 && token.eq_ignore_ascii_case("END") {
+            depth -= 1;
         }
-        if !in_sq && !in_dq && (ch.is_ascii_alphabetic() || ch == '_') {
-            let start = i;
-            while i < chars.len() && (chars[i].is_ascii_alphanumeric() || chars[i] == '_') {
-                cur.push(chars[i]);
-                i += 1;
+        if token == ";" && depth == 0 {
+            let text = sql[statement..begin].trim();
+            if !text.is_empty() {
+                output.push(text.to_string());
             }
-            let word: String = chars[start..i].iter().collect();
-            let wu = word.to_ascii_uppercase();
-            if wu == "TRIGGER" {
-                after_trigger = true;
-            } else if after_trigger && wu == "BEGIN" {
-                trig_depth += 1;
-            } else if trig_depth > 0 && wu == "CASE" {
-                trig_depth += 1;
-            } else if trig_depth > 0 && wu == "END" {
-                trig_depth -= 1;
-                if trig_depth == 0 {
-                    after_trigger = false;
-                }
-            }
-            continue;
+            start = None;
+            header = 0;
+            trigger = false;
         }
-        if !in_sq && !in_dq && ch == ';' && trig_depth == 0 {
-            let s = cur.trim().to_string();
-            if !s.is_empty() {
-                out.push(s);
-            }
-            cur.clear();
-            after_trigger = false;
-            i += 1;
-            continue;
-        }
-        cur.push(ch);
-        i += 1;
     }
-    let s = cur.trim().to_string();
-    if !s.is_empty() {
-        out.push(s);
+    if let Some(start) = start {
+        let text = sql[start..].trim();
+        if !text.is_empty() {
+            output.push(text.to_string());
+        }
     }
-    out
+    output
 }
 
 fn cmd_csvstack(args: &[String], stdin: &str, cwd: &str, fs: &dyn SafeBashFs) -> BuiltinOutcome {
@@ -20776,7 +20713,9 @@ fn sql_column_default(column: &str) -> Option<&str> {
 }
 
 fn parse_create_table_metadata(create_sql: &str) -> (SqlTable, Option<usize>, Vec<bool>) {
-    let stmt = create_sql.trim().trim_end_matches(';');
+    let original = create_sql.trim().trim_end_matches(';');
+    let clean = strip_sql_comments(original);
+    let stmt = clean.as_str();
     let upper = stmt.to_ascii_uppercase();
     if upper.starts_with("CREATE VIRTUAL TABLE") {
         let norm = stmt.replace(['\r', '\n', '\t'], " ");
@@ -20805,7 +20744,7 @@ fn parse_create_table_metadata(create_sql: &str) -> (SqlTable, Option<usize>, Ve
             SqlTable {
                 columns: cols,
                 is_fts5: true,
-                create_sql: sqlite_schema::declaration(stmt, "VIRTUAL TABLE"),
+                create_sql: sqlite_schema::declaration(original, "VIRTUAL TABLE"),
                 ..SqlTable::default()
             },
             None,
@@ -21009,7 +20948,7 @@ fn parse_create_table_metadata(create_sql: &str) -> (SqlTable, Option<usize>, Ve
             index_sql: BTreeMap::new(),
             is_fts5: false,
             next_seq: 0,
-            create_sql: sqlite_schema::declaration(stmt, "TABLE"),
+            create_sql: sqlite_schema::declaration(original, "TABLE"),
         },
         rowid_alias_col,
         is_text_cols,
@@ -21048,48 +20987,59 @@ fn sql_identifier(sql: &str) -> Option<(String, &str)> {
 }
 
 fn parse_create_view(sql: &str) -> Option<(String, Vec<String>, &str)> {
-    let mut rest = sql;
+    let tokens = sql_identifier_tokens(sql);
+    let mut i = 0;
     for expected in ["CREATE", "VIEW"] {
-        let (keyword, tail) = sql_identifier(rest)?;
-        if !keyword.eq_ignore_ascii_case(expected) {
+        let (start, end, _) = tokens.get(i)?;
+        if !sql[*start..*end].eq_ignore_ascii_case(expected) {
             return None;
         }
-        rest = tail;
+        i += 1;
     }
-    let (mut name, mut rest) = sql_identifier(rest)?;
-    if name.eq_ignore_ascii_case("IF")
-        && sql_identifier(rest).is_some_and(|(keyword, _)| keyword.eq_ignore_ascii_case("NOT"))
+    if tokens
+        .get(i)
+        .is_some_and(|(start, end, _)| sql[*start..*end].eq_ignore_ascii_case("IF"))
     {
-        for expected in ["NOT", "EXISTS"] {
-            let (keyword, tail) = sql_identifier(rest)?;
-            if !keyword.eq_ignore_ascii_case(expected) {
+        for expected in ["IF", "NOT", "EXISTS"] {
+            let (start, end, _) = tokens.get(i)?;
+            if !sql[*start..*end].eq_ignore_ascii_case(expected) {
                 return None;
             }
-            rest = tail;
+            i += 1;
         }
-        (name, rest) = sql_identifier(rest)?;
     }
-    if let Some(tail) = rest.strip_prefix('.') {
-        (name, rest) = sql_identifier(tail)?;
+    if tokens.get(i + 1).is_some_and(|(_, _, name)| name == ".") {
+        i += 2;
     }
+    let (start, end, _) = tokens.get(i)?;
+    let name = sql_identifier(&sql[*start..*end])?.0;
+    i += 1;
     let mut columns = Vec::new();
-    if let Some(tail) = rest.strip_prefix('(') {
-        rest = tail;
+    if tokens.get(i).is_some_and(|(_, _, name)| name == "(") {
+        i += 1;
         loop {
-            let (column, tail) = sql_identifier(rest)?;
-            columns.push(column);
-            if let Some(tail) = tail.strip_prefix(')') {
-                rest = tail;
+            let (start, end, _) = tokens.get(i)?;
+            columns.push(sql_identifier(&sql[*start..*end])?.0);
+            i += 1;
+            let (_, _, token) = tokens.get(i)?;
+            i += 1;
+            if token == ")" {
                 break;
             }
-            rest = tail.strip_prefix(',')?;
+            if token != "," {
+                return None;
+            }
         }
     }
-    let (keyword, query) = sql_identifier(rest)?;
-    if !keyword.eq_ignore_ascii_case("AS") {
+    let (start, end, _) = tokens.get(i)?;
+    if !sql[*start..*end].eq_ignore_ascii_case("AS") {
         return None;
     }
-    Some((name, columns, query.trim_end_matches(';').trim()))
+    Some((
+        name,
+        columns,
+        sql[*end..].trim().trim_end_matches(';').trim(),
+    ))
 }
 
 // Retain source spans and skip literals/comments when rewriting column references.
@@ -21305,8 +21255,7 @@ fn rename_sql_column_references(
 
 // WITHOUT ROWID records store primary-key columns first, using index B-trees.
 fn sqlite_without_rowid_key(table: &SqlTable) -> Vec<(usize, bool, SqlCollation)> {
-    if !table
-        .create_sql
+    if !strip_sql_comments(&table.create_sql)
         .to_ascii_uppercase()
         .contains("WITHOUT ROWID")
     {
@@ -21480,9 +21429,10 @@ fn serialize_sql_db(
             if !indexes.contains(name) {
                 return None;
             }
-            let open = sql.find('(')?;
-            let close = find_matching_paren(&sql[open..]).map(|n| open + n)?;
-            let terms = split_top_level_comma(&sql[open + 1..close])
+            let clean = strip_sql_comments(sql);
+            let open = clean.find('(')?;
+            let close = find_matching_paren(&clean[open..]).map(|n| open + n)?;
+            let terms = split_top_level_comma(&clean[open + 1..close])
                 .into_iter()
                 .map(str::to_string)
                 .collect();
@@ -21490,7 +21440,7 @@ fn serialize_sql_db(
                 name.clone(),
                 Some(sql.clone()),
                 terms,
-                sql_index_predicate(sql),
+                sql_index_predicate(&clean).map(str::to_string),
             ))
         });
         let implicit_indexes =
@@ -21534,7 +21484,7 @@ fn serialize_sql_db(
             }
             let mut records = Vec::new();
             for ((rowid, values), row) in btree_rows.iter().zip(&tbl.rows) {
-                if predicate.is_some_and(|p| {
+                if predicate.as_deref().is_some_and(|p| {
                     !eval_sql_where(p, &tbl.columns, &tbl.metadata, row, tables).unwrap_or(false)
                 }) {
                     continue;
@@ -21601,7 +21551,9 @@ fn serialize_sql_db(
             });
         }
 
-        let is_auto_inc = create_sql.to_ascii_uppercase().contains("AUTOINCREMENT");
+        let is_auto_inc = strip_sql_comments(&create_sql)
+            .to_ascii_uppercase()
+            .contains("AUTOINCREMENT");
         if is_auto_inc {
             has_auto_inc = true;
         }
@@ -21892,7 +21844,7 @@ fn deserialize_sql_db(
                 if !m_name.starts_with("sqlite_autoindex_") && !indexes.contains(&m_name) {
                     indexes.push(m_name.clone());
                 }
-                let norm = m_sql.replace(['\r', '\n', '\t'], " ");
+                let norm = strip_sql_comments(&m_sql).replace(['\r', '\n', '\t'], " ");
                 let norm_up = norm.to_ascii_uppercase();
                 if norm_up.starts_with("CREATE UNIQUE INDEX ")
                     && let Some(on_p) = norm_up.find(" ON ")
@@ -21926,7 +21878,7 @@ fn deserialize_sql_db(
             } else if m_type == "view" {
                 views.insert(m_name, m_sql);
             } else if m_type == "trigger" {
-                let norm = m_sql.replace(['\r', '\n', '\t'], " ");
+                let norm = strip_sql_comments(&m_sql).replace(['\r', '\n', '\t'], " ");
                 let norm_up = norm.to_ascii_uppercase();
                 if let Some(bp) = norm_up.find(" BEGIN ") {
                     let hdr = &norm[..bp];
@@ -22325,7 +22277,8 @@ fn sql_unique_conflicts(
     skip_row: Option<usize>,
     tables: &SqlDatabase,
 ) -> Result<Vec<usize>, String> {
-    let predicate = index_sql.and_then(sql_index_predicate);
+    let clean = index_sql.map(strip_sql_comments);
+    let predicate = clean.as_deref().and_then(sql_index_predicate);
     if let Some(predicate) = predicate
         && !eval_sql_where(predicate, &table.columns, &table.metadata, row, tables)?
     {
@@ -22727,9 +22680,13 @@ fn cmd_sqlite3(args: &[String], stdin: &str, cwd: &str, fs: &dyn SafeBashFs) -> 
     expand_dot_reads(&sql_input, cwd, fs, &mut cleaned_sql);
 
     'statements: for raw_stmt in sqlite_dot::statements(&cleaned_sql) {
-        let mut stmt_owned = raw_stmt
-            .trim_matches(|ch: char| matches!(ch, '\t'..='\r' | ' '))
-            .to_string();
+        let mut stmt_owned = if raw_stmt.trim_start().starts_with('.') {
+            raw_stmt.clone()
+        } else {
+            strip_sql_comments(&raw_stmt)
+        }
+        .trim_matches(|ch: char| matches!(ch, '\t'..='\r' | ' '))
+        .to_string();
         if stmt_owned.is_empty() {
             continue;
         }
@@ -23667,8 +23624,7 @@ fn cmd_sqlite3(args: &[String], stdin: &str, cwd: &str, fs: &dyn SafeBashFs) -> 
                 let mut chunk = String::new();
                 for (name, table) in &tables.tables {
                     let (_, alias, _) = parse_create_table_metadata(&table.create_sql);
-                    let without_rowid = table
-                        .create_sql
+                    let without_rowid = strip_sql_comments(&table.create_sql)
                         .to_ascii_uppercase()
                         .contains("WITHOUT ROWID");
                     for (row_index, row) in table.rows.iter().enumerate() {
@@ -23726,10 +23682,11 @@ fn cmd_sqlite3(args: &[String], stdin: &str, cwd: &str, fs: &dyn SafeBashFs) -> 
                     {
                         let mut col_defs_map: BTreeMap<String, (String, i32, String, i32)> =
                             BTreeMap::new();
-                        if let Some(c_open) = tbl.create_sql.find('(')
-                            && let Some(c_close) = tbl.create_sql.rfind(')')
+                        let clean = strip_sql_comments(&tbl.create_sql);
+                        if let Some(c_open) = clean.find('(')
+                            && let Some(c_close) = clean.rfind(')')
                         {
-                            let defs = &tbl.create_sql[c_open + 1..c_close];
+                            let defs = &clean[c_open + 1..c_close];
                             for d in split_top_level_comma(defs) {
                                 let d_norm = d.replace(['\r', '\n', '\t'], " ");
                                 let tokens: Vec<&str> = d_norm.split_whitespace().collect();
@@ -23943,7 +23900,7 @@ fn cmd_sqlite3(args: &[String], stdin: &str, cwd: &str, fs: &dyn SafeBashFs) -> 
                     if let Some(table) = tables.tables.get_mut(&tname) {
                         table.index_sql.insert(
                             idx_name.clone(),
-                            sqlite_schema::declaration(stmt, if is_unique { "UNIQUE INDEX" } else { "INDEX" }),
+                            sqlite_schema::declaration(&raw_stmt, if is_unique { "UNIQUE INDEX" } else { "INDEX" }),
                         );
                         if is_unique {
                             table.unique_indexes.push((idx_name, terms, false));
@@ -24351,7 +24308,7 @@ fn cmd_sqlite3(args: &[String], stdin: &str, cwd: &str, fs: &dyn SafeBashFs) -> 
                         tname,
                         SqlTable {
                             columns: cols,
-                            create_sql: stmt.to_string(),
+                            create_sql: sqlite_schema::declaration(&raw_stmt, "VIRTUAL TABLE"),
                             is_fts5: true,
                             ..SqlTable::default()
                         },
@@ -24442,11 +24399,10 @@ fn cmd_sqlite3(args: &[String], stdin: &str, cwd: &str, fs: &dyn SafeBashFs) -> 
                     }
                 }
             } else if body.starts_with('(') && body.contains(')') {
-                let (mut table, _, _) = parse_create_table_metadata(stmt);
+                let (mut table, _, _) = parse_create_table_metadata(&raw_stmt);
                 table.imported_csv = false;
                 tables.schema_order.push(("table".into(), key.clone()));
-                if table
-                    .create_sql
+                if strip_sql_comments(&table.create_sql)
                     .to_ascii_uppercase()
                     .contains("AUTOINCREMENT")
                     && !tables
@@ -24502,7 +24458,7 @@ fn cmd_sqlite3(args: &[String], stdin: &str, cwd: &str, fs: &dyn SafeBashFs) -> 
                     let name = sql_trigger_name(name);
                     tables.schema_order.push(("trigger".into(), name.clone()));
                     triggers.push(SqlTrigger {
-                        create_sql: sqlite_schema::declaration(stmt, "TRIGGER"),
+                        create_sql: sqlite_schema::declaration(&raw_stmt, "TRIGGER"),
                         active: false,
                         name,
                         table: resolve_sql_table_name(&tables, &tname).to_owned(),
@@ -24573,7 +24529,7 @@ fn cmd_sqlite3(args: &[String], stdin: &str, cwd: &str, fs: &dyn SafeBashFs) -> 
                     );
                 }
                 tables.schema_order.push(("view".into(), vname.clone()));
-                views.insert(vname, sqlite_schema::declaration(stmt, "VIEW"));
+                views.insert(vname, sqlite_schema::declaration(&raw_stmt, "VIEW"));
             }
         } else if upper.starts_with("INSERT ") || upper.starts_with("REPLACE ") {
             match exec_sql_insert(
@@ -25326,7 +25282,8 @@ fn fire_sql_triggers(
                 &nested_triggers
             };
             for sub_stmt in split_sql_stmts(&body) {
-                let sub = sub_stmt.trim();
+                let clean = strip_sql_comments(&sub_stmt);
+                let sub = clean.trim();
                 let sub_up = sub.to_ascii_uppercase();
                 if sub_up.starts_with("INSERT ") || sub_up.starts_with("REPLACE ") {
                     exec_sql_insert(
@@ -25882,8 +25839,7 @@ fn exec_sql_insert(
                     .filter_map(|row| row[index].parse::<i64>().ok())
                     .max()
                     .unwrap_or(0);
-                if table
-                    .create_sql
+                if strip_sql_comments(&table.create_sql)
                     .to_ascii_uppercase()
                     .contains("AUTOINCREMENT")
                 {
@@ -26252,8 +26208,7 @@ fn exec_sql_insert(
         let mut inserted_rowid = None;
         if let Some(tbl) = tables.tables.get_mut(&tname) {
             tbl.push_row(row.clone(), allocated_rowid);
-            if !tbl
-                .create_sql
+            if !strip_sql_comments(&tbl.create_sql)
                 .to_ascii_uppercase()
                 .contains("WITHOUT ROWID")
             {
@@ -28384,7 +28339,7 @@ fn eval_sql_select(
     tables: &SqlDatabase,
     views: &BTreeMap<String, String>,
 ) -> Result<SqlSelectResult, String> {
-    let stmt_norm = stmt.replace(['\r', '\n', '\t'], " ");
+    let stmt_norm = strip_sql_comments(stmt).replace(['\r', '\n', '\t'], " ");
     let stmt = stmt_norm.as_str();
     let upper = stmt.to_ascii_uppercase();
 

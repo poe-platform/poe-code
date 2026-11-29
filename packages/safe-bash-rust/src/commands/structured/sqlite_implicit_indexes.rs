@@ -10,6 +10,7 @@ pub(super) fn implicit_index_terms(
     table: &SqlTable,
     rowid_alias: Option<usize>,
 ) -> Vec<(Vec<String>, bool)> {
+    let sql = super::strip_sql_comments(sql);
     let Some(open) = sql.find('(') else {
         return Vec::new();
     };

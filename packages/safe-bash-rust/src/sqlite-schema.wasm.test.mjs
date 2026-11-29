@@ -44,6 +44,10 @@ CREATE TABLE IF NOT EXISTS "a b"(n);
 CREATE TABLE audit(n);
 CREATE TRIGGER tr AFTER INSERT ON "a b" BEGIN INSERT INTO audit VALUES(NEW.n); END;
 `, ""]);
+    const commentsSetup = await shell.exec("sqlite3 comments.db", {stdin: "CREATE TABLE t(n INTEGER /* table; comment */);\nCREATE TABLE audit(n);\nCREATE UNIQUE INDEX idx ON t(n /* index */);\nCREATE VIEW v /* view header */ AS SELECT /* query */ n FROM t;\nCREATE TRIGGER tr AFTER INSERT ON t BEGIN /* body; comment */ INSERT INTO audit VALUES(NEW.n); END;\nINSERT INTO t VALUES(7);\n"});
+    assert.deepEqual([commentsSetup.exitCode, commentsSetup.stdout, commentsSetup.stderr], [0, "", ""]);
+    const commentsReopened = await shell.exec("sqlite3 comments.db", {stdin: "INSERT INTO t VALUES(9); SELECT n FROM v ORDER BY n; SELECT n FROM audit ORDER BY n;\n.schema\n"});
+    assert.deepEqual([commentsReopened.exitCode, commentsReopened.stdout, commentsReopened.stderr], [0, "7\n9\n7\n9\nCREATE TABLE t(n INTEGER /* table; comment */);\nCREATE TABLE audit(n);\nCREATE UNIQUE INDEX idx ON t(n /* index */);\nCREATE VIEW v /* view header */ AS SELECT /* query */ n FROM t\n/* v(n) */;\nCREATE TRIGGER tr AFTER INSERT ON t BEGIN /* body; comment */ INSERT INTO audit VALUES(NEW.n); END;\n", ""]);
     const once = await shell.exec("sqlite3 :memory: <<'SQL'\nCREATE TABLE t(n); CREATE TABLE z(n);\n.once schema.txt\n.schema\n.print after\nSQL\ncat schema.txt");
     assert.deepEqual([once.exitCode, once.stdout, once.stderr], [0, "after\nCREATE TABLE t(n);\nCREATE TABLE z(n);\n", ""]);
     for (const command of [".schema --bad", ".schema t extra"]) {

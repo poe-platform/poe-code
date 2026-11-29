@@ -1997,6 +1997,14 @@ fn resolve_jq_lhs_paths(
     let mut paths: Vec<Vec<JVal>> = vec![Vec::new()];
 
     while i < chars.len() {
+        if vars.yq.is_some() && matches!(chars[i], '.' | '[') {
+            paths.retain(|path| {
+                !matches!(
+                    get_jq_jval_path(input, path),
+                    JVal::Bool(_) | JVal::Number(_, _) | JVal::Str(_)
+                )
+            });
+        }
         if chars[i] == '.' {
             i += 1;
             if i >= chars.len() {

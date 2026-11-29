@@ -361,6 +361,11 @@ fn visit_filter(s: &str, input: &JVal, vars: &JqScope<'_>, emit: &mut Emit<'_>) 
             Subscript::Field(key) => {
                 let key = JVal::Str(key.into());
                 bases(&mut |v| {
+                    if vars.yq.is_some()
+                        && matches!(v, JVal::Bool(_) | JVal::Number(_, _) | JVal::Str(_))
+                    {
+                        return Ok(Continue(()));
+                    }
                     let key = if vars.yq.is_some() {
                         super::yq_sequence::index_key(v, &key)?
                     } else {
@@ -369,9 +374,19 @@ fn visit_filter(s: &str, input: &JVal, vars: &JqScope<'_>, emit: &mut Emit<'_>) 
                     emit(index_value(v, &key)?.clone())
                 })
             }
-            Subscript::Iterate => bases(&mut |v| iterate(v, emit)),
+            Subscript::Iterate => bases(&mut |v| {
+                if vars.yq.is_some() && !matches!(v, JVal::Array(_) | JVal::Object(_)) {
+                    return Ok(Continue(()));
+                }
+                iterate(v, emit)
+            }),
             Subscript::Index(filter) => visit_jq(filter, input, vars, &mut |key| {
                 bases(&mut |v| {
+                    if vars.yq.is_some()
+                        && matches!(v, JVal::Bool(_) | JVal::Number(_, _) | JVal::Str(_))
+                    {
+                        return Ok(Continue(()));
+                    }
                     if (matches!(key, JVal::Object(_))
                         && matches!(v, JVal::Null | JVal::Str(_) | JVal::Array(_)))
                         || (matches!(key, JVal::Array(_)) && matches!(v, JVal::Array(_)))

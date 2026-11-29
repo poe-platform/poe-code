@@ -856,7 +856,15 @@ fn evaluate(
                     std::slice::from_ref(input),
                     vars,
                     bindings,
-                    &mut |candidate| emit(candidate.indexed(&JVal::Str(key.into()))?),
+                    &mut |candidate| {
+                        if matches!(
+                            &*candidate.value,
+                            JVal::Bool(_) | JVal::Number(_, _) | JVal::Str(_)
+                        ) {
+                            return Ok(ControlFlow::Continue(()));
+                        }
+                        emit(candidate.indexed(&JVal::Str(key.into()))?)
+                    },
                 ),
                 Subscript::Iterate => evaluate(
                     base,
@@ -881,13 +889,7 @@ fn evaluate(
                                     }
                                 }
                             }
-                            _ => {
-                                return Err(format!(
-                                    "Cannot iterate over {}",
-                                    super::jq_generator::describe(&candidate.value)
-                                )
-                                .into());
-                            }
+                            _ => {}
                         }
                         Ok(ControlFlow::Continue(()))
                     },
@@ -904,6 +906,12 @@ fn evaluate(
                             vars,
                             bindings,
                             &mut |candidate| {
+                                if matches!(
+                                    &*candidate.value,
+                                    JVal::Bool(_) | JVal::Number(_, _) | JVal::Str(_)
+                                ) {
+                                    return Ok(ControlFlow::Continue(()));
+                                }
                                 let selected = match &*key.value {
                                     JVal::Object(bounds)
                                         if matches!(

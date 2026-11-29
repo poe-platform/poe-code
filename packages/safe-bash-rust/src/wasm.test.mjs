@@ -1,3 +1,4 @@
+import "./yq-scalar-traversal.wasm.test.mjs";
 import "./yq-error.wasm.test.mjs";
 import "./yq-empty-collections.wasm.test.mjs";
 import "./yq-floats.wasm.test.mjs";

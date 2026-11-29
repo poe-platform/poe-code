@@ -1,3 +1,4 @@
+import { htmlCreationDate } from "./html-metadata.js";
 import { textPageGeometry } from "./text-geometry.js";
 import { htmlNavigation } from "./complex-html.js";
 import { executeRetainedHtml } from "./retained-html.js";
@@ -1083,10 +1084,16 @@ function* runPdftohtmlCliSteps(argv: readonly string[], files: Map<string, Uint8
     else {
         const meta = doc.getMetadata();
         const title = escapeHtmlXml(meta.title ?? inputPath);
+        let metadata = `<title>${title}</title>\n<meta http-equiv="Content-Type" content="text/html; charset=UTF-8"/>\n<meta name="generator" content="pdftohtml 0.36"/>\n`;
+        for (const key of ["Author", "Keywords", "CreationDate", "Subject"]) {
+            const raw = doc.cos.getInfoString(key) ?? "";
+            const value = key === "CreationDate" ? htmlCreationDate(raw) : raw;
+            if (value) metadata += `<meta name="${key === "CreationDate" ? "date" : key.toLowerCase()}" content="${escapeHtmlXml(value)}"/>\n`;
+        }
         const lines = [
             `<!DOCTYPE html>`,
             `<html>`,
-            `<head><meta charset="utf-8"/><title>${title}</title></head>`,
+            `<head>${metadata}</head>`,
             `<body>`
         ];
         for (let p = firstPage; p <= endPage; p++) {
@@ -1096,7 +1103,7 @@ function* runPdftohtmlCliSteps(argv: readonly string[], files: Map<string, Uint8
             const extracted = page.extractPage({ preserveSpaces: true, discardInvisible: !parsed.hidden, wordBreakThreshold: parsed.wordBreakThreshold });
             const annots = extractPageAnnotations(doc.cos, page.pageDict);
             const pageImages = ignoreImages ? [] : (yield* extractDocumentImagesSteps(doc.cos, { firstPage: p, lastPage: p, signal: signal }));
-            lines.push(!parsed.singleDocument ? `<a id="page${p}"></a>` : `<a id="page${p}"></a>\n<div class="page" id="page${p}-div" style="position:relative;width:${Math.trunc(width * zoom)}px;height:${Math.trunc(height * zoom)}px;">`);
+            lines.push(!parsed.singleDocument ? `<a name=${p}></a><a id="page${p}"></a>` : `<a name=${p}></a><a id="page${p}"></a>\n<div class="page" id="page${p}-div" style="position:relative;width:${Math.trunc(width * zoom)}px;height:${Math.trunc(height * zoom)}px;">`);
             const fontStyles = new Map<string, number>(), fontRules: string[] = [];
             const stylePosition = lines.length;
             for (let imgIdx = 0; imgIdx < pageImages.length; imgIdx++) {
@@ -1189,7 +1196,7 @@ function* runPdftohtmlCliSteps(argv: readonly string[], files: Map<string, Uint8
             const emitHtmlOutline = (items: readonly OutlineItem[]): void => {
                 lines.push(`<ul>`);
                 for (const it of items) {
-                    lines.push(`<li><a href="#page${it.pageNumber}">${escapeHtmlXml(it.title)}</a>`);
+                    lines.push(`<li><a href="#${it.pageNumber}">${escapeHtmlXml(it.title)}</a>`);
                     if (it.children.length > 0) {
                         emitHtmlOutline(it.children);
                     }

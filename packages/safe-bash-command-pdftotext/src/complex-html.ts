@@ -6,7 +6,7 @@ export function* htmlNavigation(stem: string, firstPage: number, lastPage: numbe
   if (index) {
     yield "<body>\n";
     for (let page = firstPage; page <= lastPage; page++) {
-      yield `<a href="${complex ? `${basename}-${page}.html` : `${basename}s.html#page${page}`}" target="contents">Page ${page}</a><br/>\n`;
+      yield `<a href="${complex ? `${basename}-${page}.html` : `${basename}s.html#${page}`}" target="contents">Page ${page}</a><br/>\n`;
     }
     yield "</body>\n";
   } else {

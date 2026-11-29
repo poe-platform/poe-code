@@ -1,3 +1,4 @@
+import { htmlCreationDate } from "./html-metadata.js";
 import { PdfNameIndex, PdfFileSource, PdfRetainedDocument, PdfRetainedDecodedImage, PdfStagingStorage, PdfStagedOutputs, PdfError,
   getPdfEncryptionInfo, encodeRetainedPng, encodeJpegChunks, streamHtmlPageText, type PdfOutputEntry, type PdfRetainedPage } from "@poe-code/pdf-ast";
 import type { CommandContext } from "safe-bash-contracts/command";
@@ -125,7 +126,7 @@ export async function executeRetainedHtml(context: CommandContext, plan: HtmlPla
         }
         depth = level;
         if (plan.xmlMode) yield* indent(depth + 1);
-        yield plan.xmlMode ? `<item page="${item.pageIndex + 1}">` : `<li><a href="#page${item.pageIndex + 1}">`;
+        yield plan.xmlMode ? `<item page="${item.pageIndex + 1}">` : `<li><a href="#${item.pageIndex + 1}">`;
         for await (const part of item.title()) yield escape(part);
         yield plan.xmlMode ? "</item>\n" : "</a>\n";
       }
@@ -135,11 +136,31 @@ export async function executeRetainedHtml(context: CommandContext, plan: HtmlPla
     async function* markup(pages: AsyncIterable<PdfRetainedPage> | Iterable<PdfRetainedPage> = doc.pages()) {
       if (plan.xmlMode) yield '<?xml version="1.0" encoding="UTF-8"?>\n<!DOCTYPE pdf2xml SYSTEM "pdf2xml.dtd">\n<pdf2xml producer="@poe-code/pdf-ast" version="24.08.0">\n';
       else {
-        yield '<!DOCTYPE html>\n<html>\n<head><meta charset="utf-8"/><title>';
+        yield '<!DOCTYPE html>\n<html>\n<head><title>';
         let hasTitle = false;
         for await (const part of doc.streamInfoValue("Title")) { hasTitle = true; yield escape(part); }
         if (!hasTitle) for (let at = 0; at < plan.inputPath.length; at += 2048) yield escape(plan.inputPath.slice(at, at + 2048));
-        yield "</title></head>\n<body>\n";
+        yield '</title>\n<meta http-equiv="Content-Type" content="text/html; charset=UTF-8"/>\n<meta name="generator" content="pdftohtml 0.36"/>\n';
+        for (const key of ["Author", "Keywords", "CreationDate", "Subject"]) {
+          if (key === "CreationDate") {
+            let raw = "";
+            for await (const part of doc.streamInfoValue(key)) {
+              raw += part.slice(0, 32 - raw.length);
+              if (raw.length === 32) break;
+            }
+            const date = htmlCreationDate(raw);
+            if (date) yield `<meta name="date" content="${date}"/>\n`;
+          } else {
+            let opened = false;
+            for await (const part of doc.streamInfoValue(key)) {
+              if (!part) continue;
+              if (!opened) { yield `<meta name="${key.toLowerCase()}" content="`; opened = true; }
+              yield escape(part);
+            }
+            if (opened) yield '"/>\n';
+          }
+        }
+        yield "</head>\n<body>\n";
       }
       for await (const page of pages) {
         await yieldTurn(signal);
@@ -147,7 +168,7 @@ export async function executeRetainedHtml(context: CommandContext, plan: HtmlPla
         if (number < plan.firstPage) continue; if (number > endPage) break;
         const { mediaBox } = await page.attributes(), width = Math.abs(mediaBox[2] - mediaBox[0]), height = Math.abs(mediaBox[3] - mediaBox[1]);
         yield plan.xmlMode ? `  <page number="${number}" position="absolute" top="0" left="0" height="${Math.round(height * plan.zoom)}" width="${Math.round(width * plan.zoom)}">\n`
-          : !plan.singleDocument ? `<a id="page${number}"></a>\n` : `<a id="page${number}"></a>\n<div class="page" id="page${number}-div" style="position:relative;width:${Math.trunc(width * plan.zoom)}px;height:${Math.trunc(height * plan.zoom)}px;">\n`;
+          : !plan.singleDocument ? `<a name=${number}></a><a id="page${number}"></a>\n` : `<a name=${number}></a><a id="page${number}"></a>\n<div class="page" id="page${number}-div" style="position:relative;width:${Math.trunc(width * plan.zoom)}px;height:${Math.trunc(height * plan.zoom)}px;">\n`;
         const index = await page.indexText(storage, { mode: "layout", preserveSpaces: true, discardInvisible: !plan.hidden, wordBreakThreshold: plan.wordBreakThreshold, retainFontNames: true, signal }); let pageFailed = false;
         try { yield* streamHtmlPageText(doc, page, index, storage, { xml: plan.xmlMode, ...(fontIndex ? { fontIndex } : {}), flowing: !plan.singleDocument, fontFullName: plan.fontFullName, noRoundCoord: plan.noRoundCoord, zoom: plan.zoom, height, signal, images: () => imageMarkup(number) }); }
         catch (failure) { pageFailed = true; throw failure; }

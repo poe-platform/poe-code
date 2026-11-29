@@ -442,8 +442,8 @@ for (const firstPage of [1, 2]) test(`default HTML publishes flowing frames for 
   assert.ok(frames.includes('src="report &amp; title_ind.html"'));
   assert.ok(frames.includes('src="report &amp; titles.html"'));
   const index = new TextDecoder().decode(await f.fs.readFile("/sub/report & title_ind.html"));
-  for (let page = firstPage; page <= 2; page++) assert.ok(index.includes(`href="report &amp; titles.html#page${page}" target="contents"`));
-  assert.equal(index.includes("#page1"), firstPage === 1);
+  for (let page = firstPage; page <= 2; page++) assert.ok(index.includes(`href="report &amp; titles.html#${page}" target="contents"`));
+  assert.equal(index.includes("#1"), firstPage === 1);
   const content = new TextDecoder().decode(await f.fs.readFile("/sub/report & titles.html"));
   assert.ok(content.includes('id="page2"'));
   assert.ok(content.includes("Second body"));

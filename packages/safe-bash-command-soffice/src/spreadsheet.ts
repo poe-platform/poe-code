@@ -74,7 +74,7 @@ export async function convertOdsStream(input: Input, destination: Extract<Destin
       exportType: target === "csv" ? "Gnumeric_stf:stf_assistant" : "Gnumeric_Excel:xlsx2",
       ...(target === "csv" ? { exportOptions: [
         "separator=" + quotedOption(csv.separator), "quote=" + quotedOption(csv.quote),
-        "quoting-mode=" + (csv.quoteAll ? "always" : "auto"), "eol=unix", "format=raw", "quoting-on-whitespace=false", "active-sheet="
+        "quoting-mode=" + (csv.quoteAll ? "always" : "auto"), "eol=unix", "format=preserve", "quoting-on-whitespace=false", "active-sheet="
       ] } : {})
     }, operation);
     if (transcodeCsv) await destination.sink.write(encoder.encode(decoder.decode()));

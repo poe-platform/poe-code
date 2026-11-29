@@ -34,7 +34,7 @@ export async function convertCsvSheets(input: Input, filter: string | undefined,
     await engine.transcode({ input, destination: { kind: "stream", sink: { async write(bytes) { await sink.write(bytes); } } },
       exportType: "Gnumeric_stf:stf_assistant", exportOptions: [
         "separator=" + quoted(csv.separator), "quote=" + quoted(csv.quote),
-        "quoting-mode=" + (csv.quoteAll ? "always" : "auto"), "eol=unix", "format=raw", "quoting-on-whitespace=false"
+        "quoting-mode=" + (csv.quoteAll ? "always" : "auto"), "eol=unix", "format=preserve", "quoting-on-whitespace=false"
       ] }, { signal });
     failed = false;
   } finally { await engine.dispose().catch(error => { if (!failed) throw error; }); }

@@ -862,7 +862,10 @@ function numberFormat(node: XmlElement, charge: (n?: number) => void): string {
   for (const n of node.children) {
     charge(); if (!numberNs.includes(n.namespace)) continue;
     const long = attr(n, "style", numberNs) === "long";
-    if (n.localName === "text" || n.localName === "currency-symbol") result += '"' + n.text.split('"').join('""') + '"';
+    if (n.localName === "text" || n.localName === "currency-symbol") {
+      const parts = n.localName === "text" && node.localName === "percentage-style" ? n.text.split("%") : [n.text];
+      result += parts.map(part => '"' + part.split('"').join('""') + '"').join("%");
+    }
     else if (n.localName === "number" || n.localName === "scientific-number") {
       const digits = integer(attr(n, "decimal-places", numberNs), 0), minimum = integer(attr(n, "min-integer-digits", numberNs), 1);
       charge(digits + minimum);

@@ -41,3 +41,20 @@ it.each([false, true])("preserves typed date/time display with General and expli
   expect(cells[0]!.value).toMatchObject({ kind: "number", value: 45351 });
   expect(cells[2]!.value).toMatchObject({ kind: "number", value: 49522 / 86400 });
 });
+
+it.each(["percentage-style", "number-style"])("distinguishes percentage scaling from literal percent text in %s", async style => {
+  const xml = `<office:document-content xmlns:office="urn:oasis:names:tc:opendocument:xmlns:office:1.0" xmlns:table="urn:oasis:names:tc:opendocument:xmlns:table:1.0" xmlns:style="urn:oasis:names:tc:opendocument:xmlns:style:1.0" xmlns:number="urn:oasis:names:tc:opendocument:xmlns:datastyle:1.0">
+    <office:automatic-styles>
+      <number:${style} style:name="format"><number:number number:decimal-places="1"/><number:text> % done</number:text></number:${style}>
+      <style:style style:name="cell" style:family="table-cell" style:data-style-name="format"/>
+    </office:automatic-styles><office:body><office:spreadsheet><table:table table:name="Sheet1"><table:table-row>
+      <table:table-cell table:style-name="cell" office:value-type="percentage" office:value="0.256"/>
+    </table:table-row></table:table></office:spreadsheet></office:body></office:document-content>`;
+  const codec = createZipCodec();
+  const entry = await codec.makeZipEntry("content.xml", new TextEncoder().encode(xml),
+    { modified: new Date("2000-01-01Z"), mode: 0o644, directory: false, symlink: false, compression: "deflate" }, limits, context.signal);
+  const bytes = await codec.writeZipArchive({ entries: [entry], comment: new Uint8Array() }, limits, context.signal);
+  const book = await readOdf(bytes, context);
+  expect(await renderCellText(book.sheets[0]!.cells[0]!, book, context, "preserve"))
+    .toBe(style === "percentage-style" ? "25.6 % done" : "0.3 % done");
+});

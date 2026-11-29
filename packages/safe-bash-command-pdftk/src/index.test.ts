@@ -1024,20 +1024,19 @@ trailer
     expect(asciiDump.exitCode).toBe(0);
     expect(asciiDump.stdout).toContain("NumberOfPages: 3");
     expect(asciiDump.stdout).toContain("AnnotSubtype: Link");
-    expect(asciiDump.stdout).toContain("AnnotRect: 10 20 110 40");
+    expect(asciiDump.stdout).toContain("AnnotRect: 10.0 20.0 110.0 40.0");
     expect(asciiDump.stdout).toContain("AnnotPageNumber: 1");
-    expect(asciiDump.stdout).toContain("AnnotActionType: URI");
+    expect(asciiDump.stdout).toContain("AnnotActionSubtype: URI");
     expect(asciiDump.stdout).toContain("AnnotActionURI: https://example.org/docs");
     expect(asciiDump.stdout).toContain("AnnotSubtype: Text");
     expect(asciiDump.stdout).toContain("AnnotPageNumber: 2");
-    expect(asciiDump.stdout).toContain("AnnotTitle: Caf&#233; Author");
-    expect(asciiDump.stdout).toContain("AnnotContents: Note with &#937;");
+    expect(asciiDump.stdout).not.toContain("AnnotTitle:");
+    expect(asciiDump.stdout).not.toContain("AnnotContents:");
 
     const utf8Dump = await runPdftkCli(["annots.pdf", "dump_data_annots_utf8", "output", "annots.txt"], files);
     expect(utf8Dump.exitCode).toBe(0);
     const utf8Text = new TextDecoder().decode(files.get("annots.txt")!);
-    expect(utf8Text).toContain("AnnotTitle: Café Author");
-    expect(utf8Text).toContain("AnnotContents: Note with Ω");
+    expect(utf8Text).toBe(asciiDump.stdout);
 
     // Test A1-endrightodd (rotation before odd/even qualifier)
     const catRes = await runPdftkCli(["A=annots.pdf", "cat", "A1-endrightodd", "output", "oddrot.pdf"], files);
@@ -1181,7 +1180,7 @@ trailer
     expect(foundCourier).toBe(true);
   });
 
-  it("dumps GoToR remote action targets and markup metadata in dump_data_annots_utf8 and applies PageMediaRect in update_info_utf8", async () => {
+  it("omits remote action targets and markup metadata from dump_data_annots_utf8", async () => {
     const doc = PdfDocument.create();
     const p = doc.addPage({ width: 200, height: 100 });
     const gotoRAnnot = doc.cos.allocateObject(
@@ -1213,12 +1212,7 @@ trailer
     const files = new Map<string, Uint8Array>([["annots.pdf", doc.save()]]);
     const dumpRes = await runPdftkCli(["annots.pdf", "dump_data_annots_utf8"], files);
     expect(dumpRes.exitCode).toBe(0);
-    expect(dumpRes.stdout).toContain("AnnotActionType: GoToR");
-    expect(dumpRes.stdout).toContain("AnnotActionFile: appendix.pdf");
-    expect(dumpRes.stdout).toContain("AnnotActionDest: sec-4");
-    expect(dumpRes.stdout).toContain("AnnotSubj: Key Finding");
-    expect(dumpRes.stdout).toContain("AnnotColor: 1 0.9 0");
-    expect(dumpRes.stdout).toContain("AnnotOpen: true");
+    expect(dumpRes.stdout).toBe("NumberOfPages: 1\n---\nAnnotSubtype: Link\nAnnotRect: 10.0 10.0 90.0 30.0\nAnnotPageNumber: 1\n---\nAnnotSubtype: Highlight\nAnnotRect: 20.0 50.0 150.0 70.0\nAnnotPageNumber: 1\n");
   });
 
   it("resolves /Outlines bookmarks pointing to Named Destinations (/Names -> /Dests and << /D [...] >> dicts) in dump_data_utf8 and cat", async () => {
@@ -1272,7 +1266,7 @@ trailer
     expect(dumpRes.stdout).toMatch(/BookmarkTitle: Named Chapter Three Action\nBookmarkLevel: 1\nBookmarkPageNumber: 3/);
   });
 
-  it("round-trips non-ASCII PageLabelPrefix via XML numeric entities in dump_data/update_info and resolves destination dicts in dump_data_annots", async () => {
+  it("round-trips non-ASCII PageLabelPrefix via XML numeric entities in dump_data/update_info and omits destination dicts in dump_data_annots", async () => {
     const doc = PdfDocument.create();
     const p1 = doc.addPage([200, 200]);
     const p2 = doc.addPage([200, 200]);
@@ -1339,8 +1333,8 @@ trailer
 
     const dumpAnnots = await runPdftkCli(["labeled.pdf", "dump_data_annots_utf8"], files);
     expect(dumpAnnots.exitCode).toBe(0);
-    expect(dumpAnnots.stdout).toContain("AnnotActionType: GoTo");
-    expect(dumpAnnots.stdout).toContain("AnnotActionDest: page 2");
+    expect(dumpAnnots.stdout).toContain("AnnotSubtype: Link");
+    expect(dumpAnnots.stdout).not.toContain("AnnotAction");
   });
 
   it("preserves embedded file attachments across multi-handle cat and honors uncompress during burst", async () => {
@@ -1379,7 +1373,7 @@ trailer
     expect(burstPage1Text).toContain("(Page A)");
   });
 
-  it("traverses /Next action chains and emits AnnotActionPageNumber in dump_data_annots_utf8", async () => {
+  it("traverses /Next action chains and reports only URI actions in dump_data_annots_utf8", async () => {
     const doc = PdfDocument.create();
     const p1 = doc.addPage({ width: 200, height: 200 });
     const p2 = doc.addPage({ width: 200, height: 200 });
@@ -1413,8 +1407,9 @@ trailer
     const files = new Map<string, Uint8Array>([["chained.pdf", doc.save()]]);
     const res = await runPdftkCli(["chained.pdf", "dump_data_annots_utf8"], files);
     expect(res.exitCode).toBe(0);
-    expect(res.stdout).toContain("AnnotActionDest: target-p2");
-    expect(res.stdout).toContain("AnnotActionPageNumber: 2");
+    expect(res.stdout).not.toContain("AnnotActionDest:");
+    expect(res.stdout).not.toContain("AnnotActionPageNumber:");
+    expect(res.stdout).toContain("AnnotActionSubtype: URI");
     expect(res.stdout).toContain("AnnotActionURI: https://example.org/chained");
   });
 });

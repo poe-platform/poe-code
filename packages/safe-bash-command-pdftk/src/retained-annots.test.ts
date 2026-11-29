@@ -39,7 +39,7 @@ for (const mode of ["basic", "utf8", "file", "stdin", "encrypted", "multiple", "
 
 for (const mode of ["slow", "cancel", "write", "input-limit", "sink", "missing-parent"]) it(`preserves retained inspection ownership after ${mode}`, async () => {
   const doc = PdfDocument.create(), page = doc.addPage();
-  const annotation = doc.cos.allocateObject(cosDict({ Subtype: cosName("Text"), Contents: cosString("é😀".repeat(18000)) }));
+  const annotation = doc.cos.allocateObject(cosDict({ Subtype: cosName("Link"), A: cosDict({ S: cosName("URI"), URI: cosString("é😀".repeat(18000)) }) }));
   dictSet(page.dict, "Annots", cosArray([annotation, annotation]));
   const bytes = doc.save(), fs = createMemoryFileSystem(); await fs.mkdir("/scratch"); await fs.writeFile("/in.pdf", bytes); await fs.writeFile("/out.txt", new TextEncoder().encode("original"));
   const controller = new AbortController(), reason = new Error("injected report failure");
@@ -52,7 +52,7 @@ for (const mode of ["slow", "cancel", "write", "input-limit", "sink", "missing-p
       return { ...staged, writer: { ...writer, async write(chunk: Uint8Array, options: Parameters<typeof writer.write>[1]) {
         outstanding += chunk.length; peak = Math.max(peak, outstanding); expect(chunk.buffer.byteLength).toBeLessThanOrEqual(65536);
         try {
-          if (!injected && new TextDecoder().decode(chunk).includes("AnnotContents:")) {
+          if (!injected && new TextDecoder().decode(chunk).includes("AnnotActionURI:")) {
             if (mode === "cancel") { injected = true; controller.abort(reason); }
             else if (mode === "write") { injected = true; throw reason; }
           }
@@ -85,7 +85,7 @@ it("consumes generated stdin streams without collecting the payload", async () =
   const args = createCommandArguments(["-", "dump_data_annots"]), chunks: Uint8Array[] = [];
   const result = await createPdftkCommand().execute({ command: "pdftk", args: args.args, argumentValues: args, cwd: "/", env: { TMPDIR: "/scratch" }, fs: guarded,
     signal: new AbortController().signal, stdin: serializeRetainedCosDocumentChunks({ rootRef: cosRef(1), objects: objects() }, { fs: guarded, directory: "/scratch" }), stdout: { async write(bytes) { chunks.push(bytes.slice()); } }, stderr: { async write() {} } });
-  expect(result.exitCode).toBe(0); expect(produced).toBe(64); expect(text(chunks)).toBe("PdfID0: 00000000000000000000000000000000\nPdfID1: 00000000000000000000000000000000\nNumberOfPages: 0\n"); expect(await fs.readdir("/scratch")).toEqual([]);
+  expect(result.exitCode).toBe(0); expect(produced).toBe(64); expect(text(chunks)).toBe("NumberOfPages: 0\n"); expect(await fs.readdir("/scratch")).toEqual([]);
 });
 
 it("spills a wide action worklist to injected backing", async () => {

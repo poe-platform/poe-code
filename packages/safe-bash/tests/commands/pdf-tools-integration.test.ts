@@ -1707,8 +1707,9 @@ describe("safe-bash PDF tooling suite (pdfinfo, pdftotext, qpdf, soffice, wkhtml
     const annotsRes = await shell.exec("pdftk /work/suite22.pdf dump_data_annots_utf8");
     assert.equal(annotsRes.exitCode, 0);
     assert.ok(annotsRes.stdout.includes("AnnotActionURI: https://example.org/step1"));
-    assert.ok(annotsRes.stdout.includes("AnnotActionType: GoTo"));
-    assert.ok(annotsRes.stdout.includes("AnnotActionPageNumber: 2"));
+    assert.ok(annotsRes.stdout.includes("AnnotActionSubtype: URI"));
+    assert.ok(!annotsRes.stdout.includes("AnnotActionType:"));
+    assert.ok(!annotsRes.stdout.includes("AnnotActionPageNumber:"));
 
     const detachAscii = await shell.exec("pdfdetach -list -enc ASCII7 /work/suite22.pdf");
     assert.equal(detachAscii.exitCode, 0);

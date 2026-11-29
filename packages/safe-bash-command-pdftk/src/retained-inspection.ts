@@ -79,18 +79,6 @@ export async function* retainedInspectionReport(document: PdfRetainedDocument, s
     const number = await resolve(first);
     return number?.kind === "number" && number.value >= 0 && number.value < pageCount ? Math.round(number.value) : undefined;
   }
-  async function destinationText(raw: PdfCosNode | undefined): Promise<string | undefined> {
-    const node = await resolve(raw);
-    if (node?.kind === "string") return decodePdfString(node);
-    if (node?.kind === "name") return node.decoded;
-    if (node?.kind === "array") {
-      const first = node.items[0];
-      if (first?.kind === "ref") { const found = await pages.get(BigInt(first.objectNumber)); if (found) return `page ${found}`; }
-      else if (first?.kind === "number") return `page ${first.value + 1}`;
-    }
-    if (node?.kind === "dict") { const index = await destinationIndex(node); if (index !== undefined) return `page ${index + 1}`; }
-    return;
-  }
   async function* stringField(dict: PdfCosDict, key: string, label: string) {
     const node = await resolve(dictGet(dict, key)); if (node?.kind === "string") yield* line(label, decodePdfString(node), true);
   }
@@ -118,7 +106,7 @@ export async function* retainedInspectionReport(document: PdfRetainedDocument, s
       } catch (error) { failed = true; throw error; }
       finally { await emitted.close().catch(error => { if (!failed) throw error; }); }
     }
-    for (let i = 0; i < 2; i++) {
+    if (kind === "document") for (let i = 0; i < 2; i++) {
       const id = await resolve(document.crossReference.idArray?.items[i]);
       if (id?.kind !== "string") yield* line(`PdfID${i}: `, "00000000000000000000000000000000");
       else {
@@ -181,27 +169,15 @@ export async function* retainedInspectionReport(document: PdfRetainedDocument, s
         const numbers: number[] = [];
         if (rect?.kind === "array") for (const value of rect.items) { const number = await resolve(value); if (numbers.length < 4) numbers.push(number?.kind === "number" ? number.value : 0); }
         else numbers.push(0, 0, 0, 0);
-        yield encoder.encode("---\n"); yield* line("AnnotSubtype: ", subtype?.kind === "name" ? subtype.decoded : "Annot"); yield* line("AnnotRect: ", numbers.join(" "));
-        for (const [key, label] of [["NM", "Name"], ["T", "Title"], ["Subj", "Subj"], ["Contents", "Contents"]]) yield* stringField(annotation, key!, `Annot${label}: `);
-        const color = await resolve(dictGet(annotation, "C"));
-        if (color?.kind === "array" && color.items.length >= 3) { const channels: number[] = []; for (const value of color.items.slice(0, 3)) { const number = await resolve(value); channels.push(number?.kind === "number" ? number.value : 0); } yield* line("AnnotColor: ", channels.join(" ")); }
-        const open = await resolve(dictGet(annotation, "Open")); if (open?.kind === "boolean") yield* line("AnnotOpen: ", open.value);
-        yield* stringField(annotation, "M", "AnnotModificationDate: ");
-        const flags = await resolve(dictGet(annotation, "F")); yield* line("AnnotFlags: ", flags?.kind === "number" ? flags.value : 0); yield* line("AnnotPageNumber: ", page.index + 1);
+        yield encoder.encode("---\n"); yield* line("AnnotSubtype: ", subtype?.kind === "name" ? subtype.decoded : "Annot");
+        yield* line("AnnotRect: ", numbers.map(number => Number.isInteger(number) ? number.toFixed(1) : String(number)).join(" "));
+        yield* line("AnnotPageNumber: ", page.index + 1);
         const action = dictGet(annotation, "A");
         if (action) for await (const { dict } of walk(action, "Next")) {
-          const type = await resolve(dictGet(dict, "S")); if (type?.kind === "name" && type.decoded) yield* line("AnnotActionType: ", type.decoded);
+          const type = await resolve(dictGet(dict, "S"));
+          if (type?.kind !== "name" || type.decoded !== "URI") continue;
+          yield* line("AnnotActionSubtype: ", "URI");
           yield* stringField(dict, "URI", "AnnotActionURI: ");
-          const dest = dictGet(dict, "D"), text = await destinationText(dest); if (text) yield* line("AnnotActionDest: ", text, true);
-          const index = await destinationIndex(dest ?? dict); if (index !== undefined) yield* line("AnnotActionPageNumber: ", index + 1);
-          const file = await resolve(dictGet(dict, "F"));
-          if (file?.kind === "string") yield* line("AnnotActionFile: ", decodePdfString(file), true);
-          else if (file?.kind === "dict") { const name = await resolve(dictGet(file, "UF") ?? dictGet(file, "F")); if (name?.kind === "string") yield* line("AnnotActionFile: ", decodePdfString(name), true); }
-        }
-        else if (dictGet(annotation, "Dest")) {
-          yield* line("AnnotActionType: ", "GoTo");
-          const dest = dictGet(annotation, "Dest"), text = await destinationText(dest); if (text) yield* line("AnnotActionDest: ", text, true);
-          const index = await destinationIndex(dest); if (index !== undefined) yield* line("AnnotActionPageNumber: ", index + 1);
         }
       }
     }

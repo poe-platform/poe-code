@@ -286,12 +286,6 @@ function formatDumpDataFields(doc: PdfDocument, utf8 = true): string {
 
 function formatDumpDataAnnots(doc: PdfDocument, utf8 = false): string {
   const lines: string[] = [];
-  const id0Node = doc.cos.idArray?.items[0] ? doc.cos.resolve(doc.cos.idArray.items[0]) : undefined;
-  const id1Node = doc.cos.idArray?.items[1] ? doc.cos.resolve(doc.cos.idArray.items[1]) : undefined;
-  const id0Hex = id0Node?.kind === "string" ? bytesToHexLower(id0Node.bytes) : "00000000000000000000000000000000";
-  const id1Hex = id1Node?.kind === "string" ? bytesToHexLower(id1Node.bytes) : "00000000000000000000000000000000";
-  lines.push(`PdfID0: ${id0Hex}`);
-  lines.push(`PdfID1: ${id1Hex}`);
   lines.push(`NumberOfPages: ${doc.pageCount}`);
 
   for (let p = 0; p < doc.pageCount; p++) {
@@ -310,70 +304,10 @@ function formatDumpDataAnnots(doc: PdfDocument, utf8 = false): string {
             return r?.kind === "number" ? r.value : 0;
           })
         : [0, 0, 0, 0];
-      const flagsNode = doc.cos.resolve(dictGet(annotDict, "F"));
-      const flags = flagsNode?.kind === "number" ? flagsNode.value : 0;
-
       lines.push("---");
       lines.push(`AnnotSubtype: ${subtype}`);
-      lines.push(`AnnotRect: ${rectNums.slice(0, 4).join(" ")}`);
-      const nmNode = doc.cos.resolve(dictGet(annotDict, "NM"));
-      if (nmNode?.kind === "string") {
-        lines.push(`AnnotName: ${encodePdftkText(decodePdfString(nmNode), utf8)}`);
-      }
-      const tNode = doc.cos.resolve(dictGet(annotDict, "T"));
-      if (tNode?.kind === "string") {
-        lines.push(`AnnotTitle: ${encodePdftkText(decodePdfString(tNode), utf8)}`);
-      }
-      const subjNode = doc.cos.resolve(dictGet(annotDict, "Subj"));
-      if (subjNode?.kind === "string") {
-        lines.push(`AnnotSubj: ${encodePdftkText(decodePdfString(subjNode), utf8)}`);
-      }
-      const cNode = doc.cos.resolve(dictGet(annotDict, "Contents"));
-      if (cNode?.kind === "string") {
-        lines.push(`AnnotContents: ${encodePdftkText(decodePdfString(cNode), utf8)}`);
-      }
-      const colArr = doc.cos.resolveArray(dictGet(annotDict, "C"));
-      if (colArr && colArr.items.length >= 3) {
-        const colNums = colArr.items.slice(0, 3).map(it => {
-          const r = doc.cos.resolve(it);
-          return r?.kind === "number" ? r.value : 0;
-        });
-        lines.push(`AnnotColor: ${colNums.join(" ")}`);
-      }
-      const openNode = doc.cos.resolve(dictGet(annotDict, "Open"));
-      if (openNode?.kind === "boolean") {
-        lines.push(`AnnotOpen: ${openNode.value}`);
-      }
-      const mNode = doc.cos.resolve(dictGet(annotDict, "M"));
-      if (mNode?.kind === "string") {
-        lines.push(`AnnotModificationDate: ${encodePdftkText(decodePdfString(mNode), utf8)}`);
-      }
-      lines.push(`AnnotFlags: ${flags}`);
+      lines.push(`AnnotRect: ${rectNums.slice(0, 4).map(number => Number.isInteger(number) ? number.toFixed(1) : String(number)).join(" ")}`);
       lines.push(`AnnotPageNumber: ${p + 1}`);
-
-      const formatDestTarget = (dRaw: PdfCosNode | undefined): string | undefined => {
-        if (!dRaw) return undefined;
-        const resolved = doc.cos.resolve(dRaw);
-        if (resolved?.kind === "string") return decodePdfString(resolved);
-        if (resolved?.kind === "name") return resolved.decoded;
-        if (resolved?.kind === "array" && resolved.items.length > 0) {
-          const first = resolved.items[0];
-          if (first?.kind === "ref") {
-            for (let pi = 0; pi < doc.pageCount; pi++) {
-              if (doc.getPage(pi).ref.objectNumber === first.objectNumber) {
-                return `page ${pi + 1}`;
-              }
-            }
-          } else if (first?.kind === "number") {
-            return `page ${first.value + 1}`;
-          }
-        }
-        if (resolved?.kind === "dict") {
-          const idx = resolveDestinationPageIndex(doc, resolved);
-          if (idx !== undefined) return `page ${idx + 1}`;
-        }
-        return undefined;
-      };
 
       const emitActionChain = (aNode: PdfCosNode | undefined, visited = new Set<number>()) => {
         if (!aNode) return;
@@ -390,29 +324,11 @@ function formatDumpDataAnnots(doc: PdfDocument, utf8 = false): string {
         if (!actionDict) return;
         const sNode = doc.cos.resolve(dictGet(actionDict, "S"));
         const sType = sNode?.kind === "name" ? sNode.decoded : "";
-        if (sType) {
-          lines.push(`AnnotActionType: ${sType}`);
-        }
-        const uriNode = doc.cos.resolve(dictGet(actionDict, "URI"));
-        if (uriNode?.kind === "string") {
-          lines.push(`AnnotActionURI: ${encodePdftkText(decodePdfString(uriNode), utf8)}`);
-        }
-        const dNode = dictGet(actionDict, "D");
-        const destTarget = formatDestTarget(dNode);
-        if (destTarget) {
-          lines.push(`AnnotActionDest: ${encodePdftkText(destTarget, utf8)}`);
-        }
-        const resolvedIdx = resolveDestinationPageIndex(doc, dNode ?? actionDict);
-        if (resolvedIdx !== undefined) {
-          lines.push(`AnnotActionPageNumber: ${resolvedIdx + 1}`);
-        }
-        const fRaw = doc.cos.resolve(dictGet(actionDict, "F"));
-        if (fRaw?.kind === "string") {
-          lines.push(`AnnotActionFile: ${encodePdftkText(decodePdfString(fRaw), utf8)}`);
-        } else if (fRaw?.kind === "dict") {
-          const ufNode = doc.cos.resolve(dictGet(fRaw, "UF") ?? dictGet(fRaw, "F"));
-          if (ufNode?.kind === "string") {
-            lines.push(`AnnotActionFile: ${encodePdftkText(decodePdfString(ufNode), utf8)}`);
+        if (sType === "URI") {
+          lines.push("AnnotActionSubtype: URI");
+          const uriNode = doc.cos.resolve(dictGet(actionDict, "URI"));
+          if (uriNode?.kind === "string") {
+            lines.push(`AnnotActionURI: ${encodePdftkText(decodePdfString(uriNode), utf8)}`);
           }
         }
         emitActionChain(dictGet(actionDict, "Next"), visited);
@@ -421,17 +337,6 @@ function formatDumpDataAnnots(doc: PdfDocument, utf8 = false): string {
       const rawA = dictGet(annotDict, "A");
       if (rawA) {
         emitActionChain(rawA);
-      } else if (dictGet(annotDict, "Dest")) {
-        lines.push("AnnotActionType: GoTo");
-        const dNode = dictGet(annotDict, "Dest");
-        const destTarget = formatDestTarget(dNode);
-        if (destTarget) {
-          lines.push(`AnnotActionDest: ${encodePdftkText(destTarget, utf8)}`);
-        }
-        const resolvedIdx = resolveDestinationPageIndex(doc, dNode);
-        if (resolvedIdx !== undefined) {
-          lines.push(`AnnotActionPageNumber: ${resolvedIdx + 1}`);
-        }
       }
     }
   }

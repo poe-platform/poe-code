@@ -24,14 +24,14 @@ const cases: [string, string[], number, number[]][] = [
     ["Jinc", ["filter:lobes=2"], 27, [32, 32, 32, 32, 32, 32, 32, 21, 11, 22, 60, 118, 169, 188, 169, 118, 60, 22, 11, 21, 32, 32, 32, 32, 32, 32, 32]],
     ["Jinc", ["filter:lobes=2"], 4, [22, 80, 80, 22]]
 ];
-for (const mode of ["buffered", "retained", "sync"] as const) for (const vertical of [false, true]) {
-    it.each(cases)(`${mode}, vertical=${vertical}: %s with %j to %i`, async (filter, defines, target, expected) => {
+for (const setting of ["define", "option", "expression"] as const) for (const mode of ["buffered", "retained", "sync"] as const) for (const vertical of [false, true]) {
+    it.each(cases)(`${setting}, ${mode}, vertical=${vertical}: %s with %j to %i`, async (filter, defines, target, expected) => {
         const input = await sharp(Uint8Array.from([32, 32, 32, 32, 224, 32, 32, 32, 32]), {
             raw: { width: vertical ? 1 : 9, height: vertical ? 9 : 1, channels: 1 }
         }).png().toBuffer();
         const files = new Map([["/in.png", input]]), filesystem = new MemoryFileSystem();
         await filesystem.writeFile("/in.png", input);
-        const args = ["/in.png", "-filter", filter, ...defines.flatMap(value => ["-define", value]), "-resize", vertical ? `1x${target}!` : `${target}x1!`, "/out.png"];
+        const args = ["/in.png", "-filter", filter, ...defines.flatMap(value => setting === "define" ? ["-define", value] : ["-set", "option:" + value.split("=")[0]!, setting === "expression" ? `%[fx:${value.split("=")[1]}]` : value.split("=")[1]!]), "-resize", vertical ? `1x${target}!` : `${target}x1!`, "/out.png"];
         const result = mode === "sync" ? runConvertCliSync(args, files)
             : await runConvertCli(args, mode === "retained" ? { filesystem, cwd: "/" } : files);
         expect(result.exitCode, result.stderr).toBe(0);

@@ -1902,7 +1902,7 @@ function parsePdfdetachArgs(argv: readonly string[]): PdfinfoCliResult | {
         }
         else return usage;
     }
-    if (!inputPath) return usage;
+    if (!inputPath || (!listOnly && !saveNumber && !saveFileName && !saveAll)) return usage;
     return { listOnly, saveNumber, saveFileName, saveAll, outputPath, password, encoding, inputPath };
 }
 
@@ -1931,7 +1931,7 @@ function* runPdfdetachCliSteps(argv: readonly string[], files: Map<string, Uint8
     return { exitCode: 1, stdout: "", stderr: `PDF Error: ${message}\n` };
     }
     const attachments = collectEmbeddedAttachments(doc);
-    if (listOnly || (!saveNumber && !saveFileName && !saveAll)) {
+    if (listOnly) {
         const lines = [`${attachments.length} embedded files`];
         for (let i = 0; i < attachments.length; i++) {
             if (++cooperativeWork % 64 === 0)
@@ -1944,7 +1944,7 @@ function* runPdfdetachCliSteps(argv: readonly string[], files: Map<string, Uint8
     if (saveNumber > 0) {
         const target = attachments[saveNumber - 1];
         if (!target) {
-            return { exitCode: 1, stdout: "", stderr: `Error: Invalid file index ${saveNumber}\n` };
+            return { exitCode: 99, stdout: "", stderr: "Command Line Error: Invalid file number\n" };
         }
         const dest = outputPath
             ? outputPath.endsWith("/")
@@ -1957,7 +1957,7 @@ function* runPdfdetachCliSteps(argv: readonly string[], files: Map<string, Uint8
     if (saveFileName) {
         const target = attachments.find((a) => a.name === saveFileName);
         if (!target) {
-            return { exitCode: 1, stdout: "", stderr: `Error: Embedded file '${saveFileName}' not found\n` };
+            return { exitCode: 99, stdout: "", stderr: "Command Line Error: Invalid file name\n" };
         }
         const dest = outputPath
             ? outputPath.endsWith("/")
@@ -2112,8 +2112,7 @@ export async function executePdfdetach(context: CommandContext, options: Pdfinfo
       const attachments: PdfRetainedAttachment[] = [];
       for await (const attachment of doc.attachments()) attachments.push(attachment);
       attachments.sort(compareAttachmentNames);
-      const listing = plan.listOnly || (!plan.saveNumber && !plan.saveFileName && !plan.saveAll);
-      if (listing) {
+      if (plan.listOnly) {
         let count = 0;
         // Validate all payloads before stdout, preserving buffered-runner errors.
         for (const attachment of attachments) { for await (const ignored of attachment.contents()) { signal.throwIfAborted(); } count++; }
@@ -2140,8 +2139,8 @@ export async function executePdfdetach(context: CommandContext, options: Pdfinfo
         }
       }
       outputs = await PdfStagedOutputs.create(storage, entries(), { signal });
-      if (!selected && plan.saveNumber > 0) return await error(`Error: Invalid file index ${plan.saveNumber}\n`, 1);
-      if (!selected && plan.saveFileName) return await error(`Error: Embedded file '${plan.saveFileName}' not found\n`, 1);
+      if (!selected && plan.saveNumber > 0) return await error("Command Line Error: Invalid file number\n", 99);
+      if (!selected && plan.saveFileName) return await error("Command Line Error: Invalid file name\n", 99);
       for await (const entry of outputs.entries()) {
         try { await publishPdfOutput(context, resolvePath(context.cwd, entry.name), entry.contents(), signal); }
         catch (failure) {

@@ -54,7 +54,7 @@ for (const run of [runPdfuniteCli, runPdfseparateCli, runPdffontsCli, runPdffont
 
 for (const create of [createPdffontsCommand, createPdfdetachCommand, createPdfinfoCommand]) {
   it(`${create().name} reads an explicit stdin operand`, async () => {
-    const result = await execute(create(), ["-"]);
+    const result = await execute(create(), create().name === "pdfdetach" ? ["-list", "-"] : ["-"]);
     assert.equal(result.exitCode, 0, result.stderr);
     assert.equal(result.reads, 1);
     assert.notEqual(result.stdout, "");

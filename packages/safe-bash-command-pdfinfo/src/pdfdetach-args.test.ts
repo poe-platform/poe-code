@@ -9,6 +9,7 @@ doc.addPage([8, 8]);
 const pdf = doc.save();
 
 const invalid = [
+  ["in.pdf"], ["missing.pdf"], ["-"], ["-o", "out", "in.pdf"], ["-enc", "UTF-8", "in.pdf"],
   ["-bogus", "in.pdf"], ["in.pdf", "-bogus"],
   ["extra.pdf", "in.pdf"], ["in.pdf", "extra.pdf"], ["-", "in.pdf"],
   ...["x", "1x", "1.5", "", "+", "-", " 1", "0x1", "0", "-1", "9007199254740992"].map(value => ["-save", value, "in.pdf"]),

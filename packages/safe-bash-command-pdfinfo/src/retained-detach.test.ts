@@ -114,3 +114,27 @@ for (const mode of ["async", "sync", "retained"] as const) {
     }
   });
 }
+
+for (const mode of ["async", "sync", "retained"] as const) {
+  for (const [selection, message] of [
+    [["-save", "9"], "Command Line Error: Invalid file number\n"],
+    [["-savefile", "nope.txt"], "Command Line Error: Invalid file name\n"],
+  ] as const) {
+    it(`${mode} rejects ${selection.join(" ")} with status 99 and preserves output`, async () => {
+      for (const attachments of [[], [["notes.txt", "hello\n"]]] as const) {
+        const args = [...selection, "-o", "/work/saved", "in.pdf"];
+        const f = await fixture(attachments, args);
+        const original = new TextEncoder().encode("original");
+        await f.fs.writeFile("/work/saved", original);
+        const files = new Map([["in.pdf", f.bytes], ["/work/saved", original]]);
+        const result = mode === "retained" ? await executePdfdetach(f.context)
+          : await (mode === "async" ? runPdfdetachCli : runPdfdetachCliSync)(args, files);
+        assert.deepEqual({ ...result, stdout: "stdout" in result ? result.stdout : f.stdout,
+          stderr: "stderr" in result ? result.stderr : f.errors }, { exitCode: 99, stdout: "", stderr: message });
+        assert.deepEqual(mode === "retained" ? await f.fs.readFile("/work/saved") : files.get("/work/saved"), original);
+        assert.deepEqual(f.published, []);
+        assert.deepEqual(await f.fs.readdir("/tmp"), []);
+      }
+    });
+  }
+}

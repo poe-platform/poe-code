@@ -9619,6 +9619,9 @@ pub(super) fn cmd_pdfdetach(args: &[String], mut stdin: super::CommandInput, cwd
     let Some(f) = pdf_file.filter(|f| !f.is_empty()) else {
         return err_out("Usage: pdfdetach [options] <PDF-file>\n", 99);
     };
+    if !list_mode && !save_all && save_idx == 0.0 && save_file.is_empty() {
+        return err_out("Usage: pdfdetach [options] <PDF-file>\n", 99);
+    }
     let b = if f == "-" {
         let bytes = match read_media_stdin(&mut stdin) {
             Ok(bytes) => bytes,
@@ -9651,7 +9654,7 @@ pub(super) fn cmd_pdfdetach(args: &[String], mut stdin: super::CommandInput, cwd
         }
         doc.attachments.into_iter().map(|(_,name,_,data)|(name,data)).collect()
     };
-    if list_mode || (!save_all && save_idx == 0.0 && save_file.is_empty()) {
+    if list_mode {
         let mut out = format!("{} embedded files\n", attachments.len());
         for (i, (name,_)) in attachments.iter().enumerate() {
             out.push_str(&format!("{}: {name}\n", i+1));
@@ -9676,8 +9679,8 @@ pub(super) fn cmd_pdfdetach(args: &[String], mut stdin: super::CommandInput, cwd
         outputs.push((path,bytes));
     }
     if outputs.is_empty() {
-        if save_idx > 0.0 { return err_out(&format!("Error: Invalid file index {}\n", mcp_protocol_rust::numbers::format(save_idx)),1); }
-        if !save_file.is_empty() { return err_out(&format!("Error: Embedded file '{save_file}' not found\n"),1); }
+        if save_idx > 0.0 { return err_out("Command Line Error: Invalid file number\n", 99); }
+        if !save_file.is_empty() { return err_out("Command Line Error: Invalid file name\n", 99); }
     }
     for (path, bytes) in outputs {
         if !write_regular_output(fs,cwd,&path,&bytes) {
@@ -24859,6 +24862,45 @@ mod media_unit_tests {
         );
         for (index, prefix) in [(1, "front"), (2, "back")] {
             assert!(dump.stdout.contains(&format!("PageLabelNewIndex: {index}\nPageLabelStart: 4\nPageLabelPrefix: {prefix}\nPageLabelNumStyle: LowercaseRomanNumerals\n")), "{}", dump.stdout);
+        }
+    }
+
+    #[test]
+    fn pdfdetach_requires_an_action_and_valid_attachment_selection() {
+        let fs = MemoryVfs::new();
+        let pdf = classic_pdf(&[
+            "<< /Type /Catalog /Pages 2 0 R /Names << /EmbeddedFiles << /Names [(notes.txt) 4 0 R] >> >> >>",
+            "<< /Type /Pages /Count 1 /Kids [3 0 R] >>",
+            "<< /Type /Page /Parent 2 0 R /MediaBox [0 0 8 8] >>",
+            "<< /Type /Filespec /F (notes.txt) /EF << /F 5 0 R >> >>",
+            "<< /Type /EmbeddedFile /Length 6 >>\nstream\nhello\n\nendstream",
+        ], "");
+        fs.write_file("/in.pdf", pdf.as_bytes()).unwrap();
+        fs.write_file("/saved", b"original").unwrap();
+        let cases = [
+            (vec!["in.pdf"], "Usage: pdfdetach [options] <PDF-file>\n"),
+            (vec!["missing.pdf"], "Usage: pdfdetach [options] <PDF-file>\n"),
+            (vec!["-"], "Usage: pdfdetach [options] <PDF-file>\n"),
+            (vec!["-o", "saved", "in.pdf"], "Usage: pdfdetach [options] <PDF-file>\n"),
+            (vec!["-save", "9", "-o", "saved", "in.pdf"], "Command Line Error: Invalid file number\n"),
+            (vec!["-savefile", "nope.txt", "-o", "saved", "in.pdf"], "Command Line Error: Invalid file name\n"),
+        ];
+        let results: Vec<_> = cases.iter().map(|(args, _)| {
+            let result = cmd_media_doc("pdfdetach", &media_args(args), "", "/", &fs);
+            assert_eq!(fs.read_file("/saved").unwrap(), b"original");
+            (result.exit_code, result.stdout, result.stderr)
+        }).collect();
+        let expected: Vec<_> = cases.iter().map(|(_, message)| (99, String::new(), message.to_string())).collect();
+        assert_eq!(results, expected);
+        let list = cmd_media_doc("pdfdetach", &media_args(&["-list", "in.pdf"]), "", "/", &fs);
+        assert_eq!((list.exit_code, list.stdout.as_str(), list.stderr.as_str()), (0, "1 embedded files\n1: notes.txt\n", ""));
+        for selection in [vec!["-save", "1"], vec!["-savefile", "notes.txt"], vec!["-saveall"]] {
+            let mut args = selection;
+            args.push("in.pdf");
+            let result = cmd_media_doc("pdfdetach", &media_args(&args), "", "/", &fs);
+            assert_eq!((result.exit_code, result.stdout.as_str(), result.stderr.as_str()), (0, "", ""));
+            assert_eq!(fs.read_file("/notes.txt").unwrap(), b"hello\n");
+            fs.remove("/notes.txt", false).unwrap();
         }
     }
 

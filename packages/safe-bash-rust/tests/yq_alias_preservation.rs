@@ -71,13 +71,13 @@ fn yaml_references_survive_repeated_saves_and_rate_changes() {
 }
 
 #[test]
-fn replacing_or_projecting_an_alias_does_not_restore_the_old_reference() {
+fn yaml_alias_replacements_and_selections_keep_distinct_behavior() {
     for (filter, expected) in [
         (
             ".invoice.amount = 11",
             "revision: 4\nrates: &standard\n  amount: 7\ninvoice:\n  amount: 11\n",
         ),
-        (".invoice", "amount: 7\n"),
+        (".invoice", "*standard\n"),
         (
             "explode(.)",
             "revision: 4\nrates:\n  amount: 7\ninvoice:\n  amount: 7\n",

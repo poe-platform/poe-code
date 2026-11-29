@@ -4,6 +4,7 @@ import "./yq-unwrap-scalar.wasm.test.mjs";
 import "./yq-yaml-escapes.wasm.test.mjs";
 import "./yq-json-escapes.wasm.test.mjs";
 import "./yq-quote-style.wasm.test.mjs";
+import "./yq-alias-selection.wasm.test.mjs";
 import "./sqlite-nul-output.wasm.test.mjs";
 import "./sqlite-html-output.wasm.test.mjs";
 import "./sqlite-nullvalue.wasm.test.mjs";

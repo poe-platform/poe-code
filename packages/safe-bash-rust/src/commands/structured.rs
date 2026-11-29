@@ -101,7 +101,7 @@ struct JqFilter<'a> {
 
 #[derive(Clone, Default)]
 struct YqDocMeta {
-    quotes: Option<Rc<yq_style::Style>>,
+    node_styles: Option<Rc<yq_style::Style>>,
     scalar_text: Option<String>,
     file_index: usize,
     doc_index: usize,
@@ -359,7 +359,7 @@ fn extract_yaml_doc_meta(
     }
 
     YqDocMeta {
-        quotes: yq_style::parse(raw_doc),
+        node_styles: yq_style::parse(raw_doc),
         file_index,
         doc_index,
         filename: filename.to_string(),
@@ -4792,7 +4792,10 @@ fn format_yq_single_val(
             props_out
         }
         _ => {
-            if raw_output && let JVal::Str(s) = v {
+            if raw_output
+                && style.is_none_or(|style| style.alias.is_none())
+                && let JVal::Str(s) = v
+            {
                 format!("{s}\n")
             } else {
                 jval_to_yaml(v, 0, None, &[], &BTreeMap::new(), "", style)
@@ -5539,14 +5542,13 @@ fn cmd_yq(
         return ok_out(&outcome.stdout);
     };
 
-    let output_styles = yq.output_styles.borrow();
-    let style_at = |index: usize| {
-        if pretty_print {
-            None
-        } else {
-            output_styles.get(index).and_then(Option::as_deref)
+    let mut output_styles = yq.output_styles.borrow_mut();
+    if pretty_print {
+        for style in output_styles.iter_mut() {
+            *style = style.as_ref().and_then(|style| style.unquoted());
         }
-    };
+    }
+    let style_at = |index: usize| output_styles.get(index).and_then(Option::as_deref);
 
     if let Some(ref s_exp) = split_exp {
         let ext = match output_format.as_str() {
@@ -5622,7 +5624,10 @@ fn cmd_yq(
     } else if output_format == "yaml" || output_format == "y" {
         let mut yaml_docs = Vec::new();
         for (index, v) in vals.iter().enumerate() {
-            if raw_output && let JVal::Str(s) = v {
+            if raw_output
+                && style_at(index).is_none_or(|style| style.alias.is_none())
+                && let JVal::Str(s) = v
+            {
                 yaml_docs.push(format!("{s}\n"));
             } else {
                 let references = if vals.len() == docs.len()
@@ -6208,7 +6213,7 @@ fn parse_yq_input_docs_with_meta(
         && let Ok(vals) = yq_sequence::parse_json(trimmed)
         && !vals.is_empty()
     {
-        let quotes = if matches!(fmt, None | Some("yaml")) {
+        let node_styles = if matches!(fmt, None | Some("yaml")) {
             yq_style::parse(trimmed)
         } else {
             None
@@ -6220,7 +6225,7 @@ fn parse_yq_input_docs_with_meta(
                 (
                     json(v),
                     YqDocMeta {
-                        quotes: quotes.clone(),
+                        node_styles: node_styles.clone(),
                         file_index,
                         doc_index: d_idx,
                         filename: fname.to_string(),
@@ -6335,6 +6340,9 @@ fn jval_to_yaml(
     path: &str,
     style: Option<&yq_style::Style>,
 ) -> String {
+    if let Some(alias) = style.and_then(|style| style.alias.as_ref()) {
+        return format!("*{alias}\n");
+    }
     if let Some(tag) = tags.and_then(|tags| tags.get(tag_path))
         && !matches!(val, JVal::Array(_) | JVal::Object(_))
     {
@@ -6384,7 +6392,9 @@ fn jval_to_yaml(
                 let mut child_tag_path = tag_path.to_vec();
                 child_tag_path.push(index.to_string());
                 let item_path = format!("{path}[{index}]");
-                if references.contains_key(&item_path) {
+                if references.contains_key(&item_path)
+                    || item_style.is_some_and(|style| style.alias.is_some())
+                {
                     out.push_str(&format!(
                         "{pad}- {}",
                         jval_to_yaml(
@@ -6490,6 +6500,7 @@ fn jval_to_yaml(
                 if (matches!(v, JVal::Object(entries) if !entries.is_empty())
                     || matches!(v, JVal::Array(items) if !items.is_empty()))
                     && !references.contains_key(&child_path)
+                    && child_style.is_none_or(|style| style.alias.is_none())
                 {
                     out.push_str(&format!("{pad}{k_fmt}:\n{child}"));
                 } else {

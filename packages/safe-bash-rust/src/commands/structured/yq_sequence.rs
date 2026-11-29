@@ -65,7 +65,7 @@ impl Candidate {
                         .map(|style| (index.to_string(), style.clone()))
                 })
                 .collect();
-            super::yq_style::Style::new(None, None, children)
+            super::yq_style::Style::new(None, None, None, children)
         } else {
             self.style.clone()
         };
@@ -146,7 +146,10 @@ pub(super) fn visit(
     for (index, value) in documents.iter().enumerate() {
         charge(value, &mut remaining)?;
         let document = first_document + index;
-        let style = yq.docs.get(document).and_then(|meta| meta.quotes.clone());
+        let style = yq
+            .docs
+            .get(document)
+            .and_then(|meta| meta.node_styles.clone());
         remaining = remaining
             .checked_sub(style.as_ref().map_or(0, |style| style.bytes))
             .ok_or(JqFault::Limit("maxMemoryBytes"))?;
@@ -347,7 +350,7 @@ fn evaluate(
             let candidate = Candidate {
                 value: Rc::new(JVal::Array(items)),
                 scalar_text: None,
-                style: super::yq_style::Style::new(None, None, styles),
+                style: super::yq_style::Style::new(None, None, None, styles),
                 root: false,
                 origin: if together { 0 } else { group[0].origin },
                 ..group[0].clone()
@@ -514,8 +517,17 @@ fn evaluate(
                         }
                         _ => super::apply_jq_arith(l, r, op, vars.max_value_bytes)?,
                     };
+                    let style = if matches!(op, "==" | "!=" | "<" | "<=" | ">" | ">=") {
+                        None
+                    } else {
+                        first
+                            .style
+                            .as_ref()
+                            .and_then(|style| style.updated(&first.value, &value))
+                    };
                     if emit(Candidate {
                         value: Rc::new(value),
+                        style,
                         scalar_text: None,
                         root: false,
                         origin: first.origin,
@@ -781,16 +793,20 @@ fn evaluate(
                     | "filename"
             );
         if visit_jq(expression, &input.value, vars, &mut |value| {
+            let style = if preserves_input {
+                input
+                    .style
+                    .as_ref()
+                    .and_then(|style| style.updated(&input.value, &value))
+            } else {
+                None
+            };
             emit(Candidate {
                 value: Rc::new(value),
                 document: input.document,
                 root: input.root && preserves_input,
                 origin: if default_origin { 0 } else { input.origin },
-                style: if preserves_input {
-                    input.style.clone()
-                } else {
-                    None
-                },
+                style,
                 scalar_text: if expression == "{}" {
                     Some(Rc::from("{}"))
                 } else if preserves_input {

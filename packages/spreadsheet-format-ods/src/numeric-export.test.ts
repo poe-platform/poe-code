@@ -22,7 +22,7 @@ for (const profile of ["strict", "extended"] as const) it.each([
     ({ row: 0, column, format, value: { kind: "number", value } })) }] };
   const bytes = await createOdfWriter(profile)(book, [], context);
   const zip = createZipCodec(), archive = await zip.readZipArchive(bytes, limits, context.signal);
-  const content = archive.entries.find(entry => entry.name === "content.xml")!;
+  const content = archive.entries.find(entry => entry.name === "styles.xml")!;
   let xml = "";
   for await (const chunk of zip.decodeZipEntry(content, limits, context.signal)) xml += new TextDecoder().decode(chunk);
   expect(xml).toContain(`<number:${element} `);

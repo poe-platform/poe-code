@@ -3,7 +3,7 @@ import { encodeTextStream } from "@poe-code/spreadsheet-engine/encoding/encode-s
 import type { Cell, ImportedValue, Workbook } from "@poe-code/spreadsheet-ast";
 import type { CapabilityContext, WorkingStorage } from "@poe-code/spreadsheet-engine/contracts";
 import { SsconvertError } from "@poe-code/spreadsheet-engine/contracts";
-import { parseFormatSections } from "@poe-code/spreadsheet-engine/formatting/sections";
+import { parseFormatSections, type FormatSection } from "@poe-code/spreadsheet-engine/formatting/sections";
 import { scanFormat } from "@poe-code/spreadsheet-engine/formatting/numeric";
 import { createOdfXml, odfObject, odfAttributes, odfChildren, odfNamespaces } from "@poe-code/spreadsheet-engine/codecs/odf-write-support";
 
@@ -68,14 +68,16 @@ export async function createOdfStyles(xml: ReturnType<typeof createOdfXml>, exte
       throw new SsconvertError("invalid-request", "Invalid OpenDocument style color");
     return "#" + parts.map(c => Math.round(parseInt(c, 16) / 257).toString(16).padStart(2, "0")).join("");
   }
-  function numberStyle(format: string, name: string): { xml: string; kind: "date" | "time" | "float" | "string" } {
+  function sectionStyle(section: FormatSection, name: string, maps = ""): { xml: string; kind: "date" | "time" | "float" | "string" } {
     const host = { book, context, tick: xml.charge };
-    const sections = parseFormatSections(format, host);
-    if (sections.length !== 1) throw new SsconvertError("unsupported-feature", "Unsupported ssconvert feature: multi-section ODF number format");
-    const tokens = scanFormat(sections[0]!.pattern, host), raw = tokens.filter(t => !t.literal).map(t => t.text).join("").toLowerCase();
-    if (format === "General") return { xml: "", kind: "float" };
+    const format = section.pattern;
+    const tokens = scanFormat(format, host), raw = tokens.filter(t => !t.literal).map(t => t.text).join("").toLowerCase();
     const kind = raw.includes("y") || raw.includes("d") ? "date" : raw.includes("h") || raw.includes("s") ? "time" : raw.includes("@") ? "string" : "float";
+    const colors: Readonly<Record<string, string>> = { black: "#000000", blue: "#0000ff", cyan: "#00ffff", green: "#00ff00", magenta: "#ff00ff", red: "#ff0000", white: "#ffffff", yellow: "#ffff00" };
+    const properties = section.color && colors[section.color.toLowerCase()]
+      ? e("style:text-properties", { "fo:color": colors[section.color.toLowerCase()] }) : "";
     let body = "";
+    if (format === "General") return { kind: "float", xml: e("number:number-style", { "style:name": name }, properties + e("number:number", { "number:min-integer-digits": 1 }) + maps) };
     if (kind === "date" || kind === "time") {
       let elapsed = false;
       for (let i = 0; i < tokens.length; i++) {
@@ -96,15 +98,14 @@ export async function createOdfStyles(xml: ReturnType<typeof createOdfXml>, exte
         if (tag) body += e("number:" + tag, { "number:style": long ? "long" : "short", "number:textual": textualMonth ? "true" : undefined });
         else body += e("number:text", {}, xml.escape(token.text.repeat(n)));
       }
-      return { kind, xml: e("number:" + kind + "-style", { "style:name": name, "number:truncate-on-overflow": elapsed ? "false" : undefined }, body) };
+      return { kind, xml: e("number:" + kind + "-style", { "style:name": name, "number:truncate-on-overflow": elapsed ? "false" : undefined }, properties + body + maps) };
     }
-    if (kind === "string") return { kind, xml: e("number:text-style", { "style:name": name }, e("number:text-content")) };
+    if (kind === "string") return { kind, xml: e("number:text-style", { "style:name": name }, properties + tokens.map(t => !t.literal && t.text === "@" ? e("number:text-content") : e("number:text", {}, xml.escape(t.text))).join("") + maps) };
     if (raw.includes("e") || raw.includes("/")) {
-      const pattern = sections[0]!.pattern;
-      const exponent = pattern.toLowerCase().indexOf("e"), slash = pattern.indexOf("/");
+      const exponent = format.toLowerCase().indexOf("e"), slash = format.indexOf("/");
       if (exponent > 0 && slash < 0) {
-        const mantissa = pattern.slice(0, exponent).split("."), sign = pattern[exponent + 1];
-        const digits = pattern.slice(exponent + 2);
+        const mantissa = format.slice(0, exponent).split("."), sign = format[exponent + 1];
+        const digits = format.slice(exponent + 2);
         if (mantissa.length <= 2 && mantissa[0] === "0" &&
             [...(mantissa[1] ?? "")].every(c => c === "0") &&
             (sign === "+" || sign === "-") && digits.length && [...digits].every(c => c === "0")) {
@@ -113,7 +114,7 @@ export async function createOdfStyles(xml: ReturnType<typeof createOdfXml>, exte
             "number:forced-exponent-sign": sign === "+" ? "true" : "false" });
         }
       } else if (slash > 0 && exponent < 0) {
-        const left = pattern.slice(0, slash), denominator = pattern.slice(slash + 1);
+        const left = format.slice(0, slash), denominator = format.slice(slash + 1);
         const boundary = left.lastIndexOf(" "), whole = boundary < 0 ? undefined : left.slice(0, boundary);
         const numerator = left.slice(boundary + 1);
         const fixed = denominator.length > 0 && [...denominator].every(c => "0123456789".includes(c)) && Number.isSafeInteger(Number(denominator)) && Number(denominator) > 0;
@@ -127,17 +128,20 @@ export async function createOdfStyles(xml: ReturnType<typeof createOdfXml>, exte
         }
       }
       if (!body) throw new SsconvertError("unsupported-feature", "Unsupported ssconvert feature: ODF numeric format " + format);
-      return { kind, xml: e("number:number-style", { "style:name": name }, body) };
+      return { kind, xml: e("number:number-style", { "style:name": name }, properties + body + maps) };
     }
-    const digit = (i: number) => tokens[i] && !tokens[i]!.literal && "0#".includes(tokens[i]!.text);
+    const digit = (i: number) => tokens[i] && !tokens[i]!.literal && "0#?".includes(tokens[i]!.text);
     const first = tokens.findIndex((t,i) => digit(i)), dot = tokens.findIndex(t => !t.literal && t.text === ".");
     let last = -1; for (let i = 0; i < tokens.length; i++) if (digit(i)) last = i;
-    if (first < 0 || raw.includes("?"))
+    if (first < 0) return { kind, xml: e("number:number-style", { "style:name": name }, properties +
+      (format ? e("number:number", { "number:decimal-places": 0, "number:min-integer-digits": 0 }) +
+        tokens.map(t => e("number:text", {}, xml.escape(t.text))).join("") : e("number:text")) + maps) };
+    if (raw.includes("e") || raw.includes("/"))
       throw new SsconvertError("unsupported-feature", "Unsupported ssconvert feature: ODF numeric format " + format);
-    const decimals = dot < 0 ? 0 : tokens.slice(dot+1,last+1).filter(t => !t.literal && "0#".includes(t.text)).length;
+    const decimals = dot < 0 ? 0 : tokens.slice(dot+1,last+1).filter(t => !t.literal && "0#?".includes(t.text)).length;
     const min = tokens.slice(first,dot < 0 ? last+1 : dot).filter(t => !t.literal && t.text === "0").length;
     const integerEnd = dot < 0 ? last + 1 : dot;
-    let position = tokens.slice(first, integerEnd).filter(t => !t.literal && "0#".includes(t.text)).length;
+    let position = tokens.slice(first, integerEnd).filter(t => !t.literal && "0#?".includes(t.text)).length;
     let embedded = "", literal = "";
     for (let i = first; i < integerEnd; i++) {
       xml.charge();
@@ -150,7 +154,22 @@ export async function createOdfStyles(xml: ReturnType<typeof createOdfXml>, exte
     body = tokens.slice(0,first).map(t => e("number:text", {}, xml.escape(t.text))).join("") +
       e("number:number", { "number:decimal-places": decimals, "number:min-integer-digits": min, "number:grouping": raw.includes(",") ? "true" : "false" }, embedded) +
       tokens.slice(last+1).map(t => e("number:text", {}, xml.escape(t.text))).join("");
-    return { kind, xml: e(raw.includes("%") ? "number:percentage-style" : "number:number-style", { "style:name": name }, body) };
+    return { kind, xml: e(raw.includes("%") ? "number:percentage-style" : "number:number-style", { "style:name": name }, properties + body + maps) };
+  }
+  function numberStyle(format: string, sections: readonly FormatSection[], name: string) {
+    if (format === "General") return { xml: "", kind: "float" as const };
+    let definitions = "", maps = "";
+    const styles = sections.map((section, index) => {
+      const last = index === sections.length - 1, sectionName = last ? name : name + "_s" + index;
+      if (!last) {
+        const condition = section.condition ?? { operator: index === 0 ? sections.length === 2 ? ">=" : ">" : index === 1 ? "<" : "=", value: 0 };
+        maps += e("style:map", { "style:condition": "value()" + condition.operator + condition.value, "style:apply-style-name": sectionName });
+      }
+      const style = sectionStyle(section, sectionName, last ? maps : "");
+      definitions += style.xml;
+      return style;
+    });
+    return { xml: definitions, kind: styles[0]!.kind };
   }
   async function register(cell: Pick<Cell, "style" | "format">): Promise<{ name?: string | undefined; kind: "date" | "time" | "float" | "string" }> {
     xml.charge();
@@ -159,15 +178,21 @@ export async function createOdfStyles(xml: ReturnType<typeof createOdfXml>, exte
     if (original) return { name: odfAttributes(original, odfNamespaces.style).name, kind: format.toLowerCase().includes("y") || format.toLowerCase().includes("d") ? "date" : format.toLowerCase().includes("h") ? "time" : "float" };
     if (!node && format === "General") return { kind: "float" };
     admitMetadata(node); xml.charge(format.length);
+    const sections = parseFormatSections(format, { book, context, tick: xml.charge });
     const key = JSON.stringify([node,format]); xml.charge(key.length);
     const existing = await keys.get(key);
     let index = existing ?? nextName, name = "ce" + index;
     if (existing === undefined) {
-      while (await reservedNames.get(name) !== undefined || await reservedNames.get("N" + name) !== undefined) { xml.charge(); name = "ce" + ++index; }
+      for (;;) {
+        const names = [name, "N" + name, ...sections.slice(0, -1).map((_, i) => "N" + name + "_s" + i)];
+        let taken = false;
+        for (const candidate of names) { xml.charge(); if (await reservedNames.get(candidate) !== undefined) taken = true; }
+        if (!taken) { for (const candidate of names) await reservedNames.set(candidate, 0); break; }
+        name = "ce" + ++index;
+      }
       nextName = index + 1;
-      await reservedNames.set(name, 0); await reservedNames.set("N" + name, 0);
     }
-    const number = numberStyle(format, "N" + name);
+    const number = numberStyle(format, sections, "N" + name);
     if (existing !== undefined) return { name, kind: number.kind };
     await keys.set(key, index);
     const p: Record<string,string|number|undefined> = {}, text: Record<string,string|number|undefined> = {}, paragraph: Record<string,string|number|undefined> = {};

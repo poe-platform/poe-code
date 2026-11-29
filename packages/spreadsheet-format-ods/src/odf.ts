@@ -894,14 +894,14 @@ function numberFormat(node: XmlElement, charge: (n?: number) => void): string {
       // An empty currency-symbol means the default currency in the supported
       // C/en_US runtime. Explicit symbols remain literal, including percent.
       const text = n.localName === "currency-symbol" ? n.text || "$" : n.text;
-      const literal = (value: string) => value ? '"' + value.split('"').join('""') + '"' : "";
+      const literal = (value: string) => '"' + value.split('"').join('""') + '"';
       result += node.localName === "percentage-style" && n.localName === "text"
-        ? text.split("%").map(literal).join("%") : literal(text);
+        ? text.split("%").map(value => value ? literal(value) : "").join("%") : literal(text);
     }
     else if (n.localName === "number" || n.localName === "scientific-number") {
       const digits = integer(attr(n, "decimal-places", numberNs), 0), minimum = integer(attr(n, "min-integer-digits", numberNs), 1);
       charge(digits + minimum);
-      result += (attr(n, "grouping", numberNs) === "true" ? "#,##" : "") + "0".repeat(minimum) + (digits ? "." + "0".repeat(digits) : "");
+      result += (attr(n, "grouping", numberNs) === "true" ? "#,##" : "") + (minimum ? "0".repeat(minimum) : "#") + (digits ? "." + "0".repeat(digits) : "");
       if (n.localName === "scientific-number") {
         const exponentDigits = integer(attr(n, "min-exponent-digits", numberNs), 2);
         charge(exponentDigits); result += (attr(n, "forced-exponent-sign", numberNs) === "false" ? "E-" : "E+") + "0".repeat(exponentDigits);
@@ -1473,7 +1473,7 @@ export function createOdfStreamWriter(profile: "strict" | "extended") {
       yield e("office:scripts");
       yield* xml.stream("office:font-face-decls", {}, definitions.render("fonts"));
       async function* automaticStyles() {
-        yield* definitions.render("contentAutomatic"); yield* automatic.render(); yield* cellStyles!.render();
+        yield* definitions.render("contentAutomatic"); yield* automatic.render();
       }
       yield* xml.stream("office:automatic-styles", {}, automaticStyles());
       yield* xml.stream("office:body", {}, xml.stream("office:spreadsheet", {}, spreadsheetContent()));
@@ -1481,7 +1481,10 @@ export function createOdfStreamWriter(profile: "strict" | "extended") {
     part("content.xml", xml.documentStream("office:document-content", content()));
     async function* styleSections() {
       yield* xml.stream("office:font-face-decls", {}, definitions.render("fonts"));
-      yield* xml.stream("office:styles", {}, definitions.render("styles"));
+      // Gnumeric resolves mapped text styles from styles.xml, including the
+      // fourth section of accounting formats.
+      async function* commonStyles() { yield* definitions.render("styles"); yield* cellStyles!.render(); }
+      yield* xml.stream("office:styles", {}, commonStyles());
       yield* xml.stream("office:automatic-styles", {}, definitions.render("stylesAutomatic"));
       yield* xml.stream("office:master-styles", {}, definitions.render("masters"));
     }

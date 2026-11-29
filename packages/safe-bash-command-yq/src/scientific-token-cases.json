@@ -1,0 +1,694 @@
+[
+  {
+    "args": [
+      "-n",
+      "-ojson",
+      "-I0",
+      "--",
+      "0e3"
+    ],
+    "input": "",
+    "exitCode": 1,
+    "stdout": "",
+    "stderr": "Error: 1:2: lexer: invalid input text \"e3\"\n"
+  },
+  {
+    "args": [
+      "-n",
+      "-ojson",
+      "-I0",
+      "--",
+      "-0e3"
+    ],
+    "input": "",
+    "exitCode": 1,
+    "stdout": "",
+    "stderr": "Error: 1:3: lexer: invalid input text \"e3\"\n"
+  },
+  {
+    "args": [
+      "-n",
+      "-ojson",
+      "-I0",
+      "--",
+      "0E+3"
+    ],
+    "input": "",
+    "exitCode": 1,
+    "stdout": "",
+    "stderr": "Error: 1:2: lexer: invalid input text \"E+3\"\n"
+  },
+  {
+    "args": [
+      "-n",
+      "-ojson",
+      "-I0",
+      "--",
+      "0e-3"
+    ],
+    "input": "",
+    "exitCode": 1,
+    "stdout": "",
+    "stderr": "Error: 1:2: lexer: invalid input text \"e-3\"\n"
+  },
+  {
+    "args": [
+      "-n",
+      "-ojson",
+      "-I0",
+      "--",
+      "00e3"
+    ],
+    "input": "",
+    "exitCode": 1,
+    "stdout": "",
+    "stderr": "Error: 1:3: lexer: invalid input text \"e3\"\n"
+  },
+  {
+    "args": [
+      "-n",
+      "-ojson",
+      "-I0",
+      "--",
+      "01e3"
+    ],
+    "input": "",
+    "exitCode": 1,
+    "stdout": "",
+    "stderr": "Error: 1:3: lexer: invalid input text \"e3\"\n"
+  },
+  {
+    "args": [
+      "-n",
+      "-ojson",
+      "-I0",
+      "--",
+      "0.0e3"
+    ],
+    "input": "",
+    "exitCode": 1,
+    "stdout": "",
+    "stderr": "Error: 1:4: lexer: invalid input text \"e3\"\n"
+  },
+  {
+    "args": [
+      "-n",
+      "-ojson",
+      "-I0",
+      "--",
+      "-0.0e3"
+    ],
+    "input": "",
+    "exitCode": 1,
+    "stdout": "",
+    "stderr": "Error: 1:5: lexer: invalid input text \"e3\"\n"
+  },
+  {
+    "args": [
+      "-n",
+      "-ojson",
+      "-I0",
+      "--",
+      "0.1e3"
+    ],
+    "input": "",
+    "exitCode": 1,
+    "stdout": "",
+    "stderr": "Error: 1:4: lexer: invalid input text \"e3\"\n"
+  },
+  {
+    "args": [
+      "-n",
+      "-ojson",
+      "-I0",
+      "--",
+      "1e3"
+    ],
+    "input": "",
+    "exitCode": 0,
+    "stdout": "1e3\n",
+    "stderr": ""
+  },
+  {
+    "args": [
+      "-n",
+      "-ojson",
+      "-I0",
+      "--",
+      "1E+03"
+    ],
+    "input": "",
+    "exitCode": 0,
+    "stdout": "1E+03\n",
+    "stderr": ""
+  },
+  {
+    "args": [
+      "-n",
+      "-ojson",
+      "-I0",
+      "--",
+      "01.0e3"
+    ],
+    "input": "",
+    "exitCode": 1,
+    "stdout": "",
+    "stderr": "Error: 1:5: lexer: invalid input text \"e3\"\n"
+  },
+  {
+    "args": [
+      "-n",
+      "-ojson",
+      "-I0",
+      "--",
+      "[0e+3]"
+    ],
+    "input": "",
+    "exitCode": 1,
+    "stdout": "",
+    "stderr": "Error: 1:3: lexer: invalid input text \"e+3]\"\n"
+  },
+  {
+    "args": [
+      "-n",
+      "-ojson",
+      "-I0",
+      "--",
+      "-0e3 as $n | [$n]"
+    ],
+    "input": "",
+    "exitCode": 1,
+    "stdout": "",
+    "stderr": "Error: 1:3: lexer: invalid input text \"e3 as $n | [$n]\"\n"
+  },
+  {
+    "args": [
+      "-n",
+      "-ojson",
+      "-I0",
+      "--",
+      "{\"v\":0e3}"
+    ],
+    "input": "",
+    "exitCode": 1,
+    "stdout": "",
+    "stderr": "Error: 1:7: lexer: invalid input text \"e3}\"\n"
+  },
+  {
+    "args": [
+      "-n",
+      "-ojson",
+      "-I0",
+      "--",
+      "\"0e3\""
+    ],
+    "input": "",
+    "exitCode": 0,
+    "stdout": "\"0e3\"\n",
+    "stderr": ""
+  },
+  {
+    "args": [
+      "-n",
+      "-ojson",
+      "-I0",
+      "--",
+      "[0e3,1]"
+    ],
+    "input": "",
+    "exitCode": 1,
+    "stdout": "",
+    "stderr": "Error: 1:3: lexer: invalid input text \"e3,1]\"\n"
+  },
+  {
+    "args": [
+      "-n",
+      "-ojson",
+      "-I0",
+      "--",
+      ".a0e3"
+    ],
+    "input": "",
+    "exitCode": 0,
+    "stdout": "null\n",
+    "stderr": ""
+  },
+  {
+    "args": [
+      "-n",
+      "-ojson",
+      "-I0",
+      "--",
+      "0E0"
+    ],
+    "input": "",
+    "exitCode": 1,
+    "stdout": "",
+    "stderr": "Error: 1:2: lexer: invalid input text \"E0\"\n"
+  },
+  {
+    "args": [
+      "-n",
+      "-ojson",
+      "-I0",
+      "--",
+      "0e0"
+    ],
+    "input": "",
+    "exitCode": 1,
+    "stdout": "",
+    "stderr": "Error: 1:2: lexer: invalid input text \"e0\"\n"
+  },
+  {
+    "args": [
+      "-n",
+      "-ojson",
+      "-I0",
+      "--",
+      "0.0"
+    ],
+    "input": "",
+    "exitCode": 0,
+    "stdout": "0.0\n",
+    "stderr": ""
+  },
+  {
+    "args": [
+      "-n",
+      "-ojson",
+      "-I0",
+      "--",
+      "0"
+    ],
+    "input": "",
+    "exitCode": 0,
+    "stdout": "0\n",
+    "stderr": ""
+  },
+  {
+    "args": [
+      "-n",
+      "-ojson",
+      "-I0",
+      "--",
+      "-0"
+    ],
+    "input": "",
+    "exitCode": 0,
+    "stdout": "0\n",
+    "stderr": ""
+  },
+  {
+    "args": [
+      "-n",
+      "-ojson",
+      "-I0",
+      "--",
+      "0e3 + 1"
+    ],
+    "input": "",
+    "exitCode": 1,
+    "stdout": "",
+    "stderr": "Error: 1:2: lexer: invalid input text \"e3 + 1\"\n"
+  },
+  {
+    "args": [
+      "-n",
+      "-ojson",
+      "-I0",
+      "--",
+      "select(false) | 0e3"
+    ],
+    "input": "",
+    "exitCode": 1,
+    "stdout": "",
+    "stderr": "Error: 1:18: lexer: invalid input text \"e3\"\n"
+  },
+  {
+    "args": [
+      "-n",
+      "-ojson",
+      "-I0",
+      "--",
+      "[1,2] | .[0e3]"
+    ],
+    "input": "",
+    "exitCode": 1,
+    "stdout": "",
+    "stderr": "Error: 1:12: lexer: invalid input text \"e3]\"\n"
+  },
+  {
+    "args": [
+      "-n",
+      "-ojson",
+      "-I0",
+      "--",
+      "\"\\(0e3)\""
+    ],
+    "input": "",
+    "exitCode": 1,
+    "stdout": "",
+    "stderr": "Error: 1:2: lexer: invalid input text \"e3\"\n"
+  },
+  {
+    "args": [
+      "-n",
+      "-ojson",
+      "-I0",
+      "--",
+      "{\"0e3\": 1}"
+    ],
+    "input": "",
+    "exitCode": 0,
+    "stdout": "{\"0e3\":1}\n",
+    "stderr": ""
+  },
+  {
+    "args": [
+      "-n",
+      "-ojson",
+      "-I0",
+      "--",
+      "0e3 # trailing"
+    ],
+    "input": "",
+    "exitCode": 1,
+    "stdout": "",
+    "stderr": "Error: 1:2: lexer: invalid input text \"e3 # trailing\"\n"
+  },
+  {
+    "args": [
+      "-n",
+      "-ojson",
+      "-I0",
+      "--",
+      "1 # 0e3"
+    ],
+    "input": "",
+    "exitCode": 0,
+    "stdout": "1\n",
+    "stderr": ""
+  },
+  {
+    "args": [
+      "-n",
+      "-ojson",
+      "-I0",
+      "--",
+      "1e03"
+    ],
+    "input": "",
+    "exitCode": 0,
+    "stdout": "1e03\n",
+    "stderr": ""
+  },
+  {
+    "args": [
+      "-n",
+      "-ojson",
+      "-I0",
+      "--",
+      "10e-3"
+    ],
+    "input": "",
+    "exitCode": 1,
+    "stdout": "",
+    "stderr": "Error: 1:3: lexer: invalid input text \"e-3\"\n"
+  },
+  {
+    "args": [
+      "-n",
+      "-ojson",
+      "-I0",
+      "--",
+      "0.12e3"
+    ],
+    "input": "",
+    "exitCode": 1,
+    "stdout": "",
+    "stderr": "Error: 1:5: lexer: invalid input text \"e3\"\n"
+  },
+  {
+    "args": [
+      "-n",
+      "-ojson",
+      "-I0",
+      "--",
+      "\"a\" | select(. == \"0e3\")"
+    ],
+    "input": "",
+    "exitCode": 0,
+    "stdout": "",
+    "stderr": ""
+  },
+  {
+    "args": [
+      "-ojson",
+      "-I0",
+      "."
+    ],
+    "input": "a: 0e3\n",
+    "exitCode": 0,
+    "stdout": "{\"a\":0e3}\n",
+    "stderr": ""
+  },
+  {
+    "args": [
+      "-ojson",
+      "-I0",
+      "."
+    ],
+    "input": "a: -0e3\n",
+    "exitCode": 0,
+    "stdout": "{\"a\":-0e3}\n",
+    "stderr": ""
+  },
+  {
+    "args": [
+      "-ojson",
+      "-I0",
+      "."
+    ],
+    "input": "a: 0.1e3\n",
+    "exitCode": 0,
+    "stdout": "{\"a\":0.1e3}\n",
+    "stderr": ""
+  },
+  {
+    "args": [
+      "-ojson",
+      "-I0",
+      "."
+    ],
+    "input": "a: 01e3\n",
+    "exitCode": 0,
+    "stdout": "{\"a\":1000.0}\n",
+    "stderr": ""
+  },
+  {
+    "args": [
+      "-ojson",
+      "-I0",
+      "."
+    ],
+    "input": "a: 0.0e3\n",
+    "exitCode": 0,
+    "stdout": "{\"a\":0.0e3}\n",
+    "stderr": ""
+  },
+  {
+    "args": [
+      "-n",
+      "-ojson",
+      "-I0",
+      "--",
+      "10e3"
+    ],
+    "input": "",
+    "exitCode": 1,
+    "stdout": "",
+    "stderr": "Error: 1:3: lexer: invalid input text \"e3\"\n"
+  },
+  {
+    "args": [
+      "-n",
+      "-ojson",
+      "-I0",
+      "--",
+      "101e3"
+    ],
+    "input": "",
+    "exitCode": 1,
+    "stdout": "",
+    "stderr": "Error: 1:4: lexer: invalid input text \"e3\"\n"
+  },
+  {
+    "args": [
+      "-n",
+      "-ojson",
+      "-I0",
+      "--",
+      "11e3"
+    ],
+    "input": "",
+    "exitCode": 1,
+    "stdout": "",
+    "stderr": "Error: 1:3: lexer: invalid input text \"e3\"\n"
+  },
+  {
+    "args": [
+      "-n",
+      "-ojson",
+      "-I0",
+      "--",
+      "12e-3"
+    ],
+    "input": "",
+    "exitCode": 1,
+    "stdout": "",
+    "stderr": "Error: 1:3: lexer: invalid input text \"e-3\"\n"
+  },
+  {
+    "args": [
+      "-n",
+      "-ojson",
+      "-I0",
+      "--",
+      "1.0e3"
+    ],
+    "input": "",
+    "exitCode": 0,
+    "stdout": "1.0e3\n",
+    "stderr": ""
+  },
+  {
+    "args": [
+      "-n",
+      "-ojson",
+      "-I0",
+      "--",
+      "1.01e3"
+    ],
+    "input": "",
+    "exitCode": 0,
+    "stdout": "1.01e3\n",
+    "stderr": ""
+  },
+  {
+    "args": [
+      "-n",
+      "-ojson",
+      "-I0",
+      "--",
+      "10.0e3"
+    ],
+    "input": "",
+    "exitCode": 1,
+    "stdout": "",
+    "stderr": "Error: 1:5: lexer: invalid input text \"e3\"\n"
+  },
+  {
+    "args": [
+      "-n",
+      "-ojson",
+      "-I0",
+      "--",
+      "\"x\",\n0e3"
+    ],
+    "input": "",
+    "exitCode": 1,
+    "stdout": "",
+    "stderr": "Error: 2:2: lexer: invalid input text \"e3\"\n"
+  },
+  {
+    "args": [
+      "-n",
+      "-ojson",
+      "-I0",
+      "--",
+      "\"é\", 0e3"
+    ],
+    "input": "",
+    "exitCode": 1,
+    "stdout": "",
+    "stderr": "Error: 1:7: lexer: invalid input text \"e3\"\n"
+  },
+  {
+    "args": [
+      "-n",
+      "-ojson",
+      "-I0",
+      "--",
+      "\"# 0e3\""
+    ],
+    "input": "",
+    "exitCode": 0,
+    "stdout": "\"# 0e3\"\n",
+    "stderr": ""
+  },
+  {
+    "args": [
+      "-n",
+      "-ojson",
+      "-I0",
+      "--",
+      "[1, # 0e3\n2]"
+    ],
+    "input": "",
+    "exitCode": 0,
+    "stdout": "[1,2]\n",
+    "stderr": ""
+  },
+  {
+    "args": [
+      "-n",
+      "-ojson",
+      "-I0",
+      "--",
+      "1 # comment\n| . + 1"
+    ],
+    "input": "",
+    "exitCode": 0,
+    "stdout": "2\n",
+    "stderr": ""
+  },
+  {
+    "args": [
+      "-n",
+      "-ojson",
+      "-I0",
+      "--",
+      "\"value \\(1) # 0e3\""
+    ],
+    "input": "",
+    "exitCode": 0,
+    "stdout": "\"value 1 # 0e3\"\n",
+    "stderr": ""
+  },
+  {
+    "args": [
+      "-n",
+      "-ojson",
+      "-I0",
+      "--",
+      "select(false) | .foo-0e3"
+    ],
+    "input": "",
+    "exitCode": 0,
+    "stdout": "",
+    "stderr": ""
+  },
+  {
+    "args": [
+      "-n",
+      "-ojson",
+      "-I0",
+      "--",
+      "select(false) | .foo-10e3"
+    ],
+    "input": "",
+    "exitCode": 0,
+    "stdout": "",
+    "stderr": ""
+  }
+]

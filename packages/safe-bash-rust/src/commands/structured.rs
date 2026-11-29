@@ -5424,6 +5424,15 @@ fn cmd_yq(
     } else { 2 };
 
     let mut final_filter = filter.unwrap_or_else(|| ".".to_string());
+    if !xq_xml_mode {
+        for expression in std::iter::once(&mut final_filter).chain(split_exp.iter_mut()) {
+            match jq_parser::prepare_yq(expression) {
+                Ok(std::borrow::Cow::Owned(compiled)) => *expression = compiled,
+                Ok(std::borrow::Cow::Borrowed(_)) => {}
+                Err(error) => return err_out(&format!("Error: {error}\n"), 1),
+            }
+        }
+    }
     if disable_env_ops
         && (final_filter.contains("env(")
             || final_filter.contains("strenv(")

@@ -45,7 +45,16 @@ export function compileExpression(source: string, security: { readonly disableEn
       tokens.push({ text: character, offset, kind: "symbol" }); offset++; continue;
     }
     const number = /^(?:[0-9]+(?:\.[0-9]+)?)(?:[eE][+-]?[0-9]+)?/u.exec(source.slice(offset));
-    if (number) { tokens.push({ text: number[0], offset, kind: "number" }); offset += number[0].length; continue; }
+    if (number) {
+      const exponent = number[0].search(/[eE]/u);
+      const whole = number[0].split(/[.eE]/u)[0]!;
+      if (exponent >= 0 && (whole.length !== 1 || whole === "0")) {
+        const at = offset + exponent;
+        const lines = source.slice(0, at).split("\n");
+        throw new MikeError(`${lines.length}:${Array.from(lines.at(-1)!).length + 1}: lexer: invalid input text ${JSON.stringify(source.slice(at))}`);
+      }
+      tokens.push({ text: number[0], offset, kind: "number" }); offset += number[0].length; continue;
+    }
     const name = /^[A-Za-z_][A-Za-z_0-9-]*/u.exec(source.slice(offset));
     if (name) { tokens.push({ text: name[0], offset, kind: "name" }); offset += name[0].length; continue; }
     if (character === "*" && source[offset + 1] !== "=") {

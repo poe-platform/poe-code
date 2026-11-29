@@ -70,6 +70,8 @@ nodes. `select(false) | 1` still produces `1` after the selection becomes empty.
 JSON output preserves numeric spellings such as `1.20`, `1e+03`, and `-0.0`
 from YAML input and expression literals. Arithmetic retains float types: `1.0 + 1`
 and `1 / 1` produce JSON `2.0` and `1.0`, while YAML uses `2` and `1`.
+Scientific-notation expressions follow native yq: `1e3` and `1.0e3` are accepted,
+but `0e3` and `10e3` are rejected. YAML input accepts those numeric spellings.
 Float overflow produces `+Inf`, `-Inf`, or `NaN` in YAML and raw output.
 JSON rejects these values, and a failed in-place JSON edit leaves the file intact.
 Literal calculations such as `select(false) | (1 + 2)` also produce a result;

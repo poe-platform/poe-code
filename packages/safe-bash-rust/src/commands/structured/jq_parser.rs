@@ -216,6 +216,66 @@ fn precedence(op: &str) -> Option<u8> {
     })
 }
 
+pub(super) fn prepare_yq(source: &str) -> Result<Cow<'_, str>, String> {
+    let mut lexer = Lexer::new(source);
+    let mut interpolations = Vec::new();
+    while let Ok(token) = lexer.next() {
+        if (token.kind == Kind::Number || token.kind == Kind::Symbol)
+            && token.text.starts_with('.')
+            && !source[token.at + 1..].starts_with('"')
+        {
+            // yq permits arithmetic characters inside unquoted dot-path keys.
+            let key = &source[token.at + 1..];
+            let end = key
+                .find([' ', ';', '}', '{', ':', '[', ']', ',', '|', '.', '(', ')', '=', '\n', '!'])
+                .unwrap_or(key.len());
+            if end > 0 {
+                lexer.pos = token.at + 1 + end;
+                continue;
+            }
+        }
+        match token.kind {
+            Kind::End => break,
+            Kind::Interpolate => interpolations.push(token.at + token.text.len()),
+            Kind::EndInterpolation => {
+                interpolations.pop();
+            }
+            Kind::Number if !token.text.starts_with('.') => {
+                let Some(exponent) = token.text.find(['e', 'E']) else {
+                    continue;
+                };
+                let whole = token.text[..exponent].split('.').next().unwrap();
+                if whole.len() == 1 && whole != "0" {
+                    continue;
+                }
+                let at = token.at + exponent;
+                let start = interpolations.last().copied().unwrap_or(0);
+                let mut end = source.len();
+                if !interpolations.is_empty() {
+                    let depth = lexer.parentheses.len();
+                    while let Ok(next) = lexer.next() {
+                        if next.kind == Kind::End {
+                            break;
+                        }
+                        if next.kind == Kind::EndInterpolation && lexer.parentheses.len() < depth {
+                            end = next.at;
+                            break;
+                        }
+                    }
+                }
+                let prefix = &source[start..at];
+                let line = prefix.bytes().filter(|b| *b == b'\n').count() + 1;
+                let column = prefix.rsplit('\n').next().unwrap().chars().count() + 1;
+                let text =
+                    super::JVal::Str(source[at..end].to_owned()).to_json_string(true, false, 0);
+                return Err(format!("{line}:{column}: lexer: invalid input text {text}"));
+            }
+            _ => {}
+        }
+    }
+    Ok(without_comments(source, 0..source.len(), &lexer.comments))
+}
+
 // The evaluator still accepts source slices (including yq expressions). Use the
 // compiler's tokens so exponent signs, strings and nested filters remain intact.
 pub(super) enum Binary<'a> {

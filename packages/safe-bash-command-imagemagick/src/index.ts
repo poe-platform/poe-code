@@ -8304,7 +8304,7 @@ function* annotatePixelSteps(img: Pick<RgbaImage, "width" | "height" | "hasAlpha
     const baseTopY = Math.round(y - glyphH);
     const originX = offsets[0]!.x;
     const edges: [number, number, number, number][] = [];
-    const radius = state.strokeWidth * scale / 2;
+    const radius = state.strokeWidth * (state.density || 72) / 144;
     const edge = (ax: number, ay: number, bx: number, by: number) => {
         const points: [number, number, number, number] = [
             originX + a * (ax - originX) + c * (ay - y), y + b * (ax - originX) + d * (ay - y),

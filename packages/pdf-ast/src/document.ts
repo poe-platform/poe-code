@@ -239,7 +239,12 @@ export class PdfDocument {
     this.syncPageTree();
   }
 
-  *copyPagesFromSteps(sourceDoc: PdfDocument, indices: readonly number[]): Generator<void, PdfPage[], void> {
+  *copyPagesFromSteps(sourceDoc: PdfDocument, indices: readonly number[], options: {
+    /** Collect first selected page identities across batches, or reuse them when copying navigation. */
+    pageMap?: Map<number, PdfCosRef>;
+    /** Copy the source navigation and attachment graph without selecting pages. */
+    copyCatalog?: boolean;
+  } = {}): Generator<void, PdfPage[], void> {
     function* cloneItems(items: readonly PdfCosNode[]): Generator<void, PdfCosNode[], void> {
       const result: PdfCosNode[] = [];
       for (const item of items) result.push(yield* cloneNode(item));
@@ -249,7 +254,7 @@ export class PdfDocument {
     yield;
     let work = 0;
 
-    const memo = new Map<number, PdfCosRef>();
+    const memo = new Map<number, PdfCosRef>(options.copyCatalog ? options.pageMap : undefined);
     const sourcePageObjNums = new Set<number>();
     for (let i = 0; i < sourceDoc.getPageCount(); i++) {
       if (++work % 16 === 0) yield;
@@ -275,7 +280,7 @@ export class PdfDocument {
       if (node.kind === "ref") {
         const existing = memo.get(node.objectNumber);
         if (existing) return existing;
-        if (sourcePageObjNums.has(node.objectNumber)) {
+        if (!options.copyCatalog && sourcePageObjNums.has(node.objectNumber)) {
           return { kind: "null" };
         }
         const target = sourceDoc.cos.getObject(node.objectNumber);
@@ -316,6 +321,16 @@ export class PdfDocument {
       }
       return node;
     }.bind(this);
+
+    if (options.copyCatalog) {
+      const source = sourceDoc.cos.resolveDict(sourceDoc.cos.rootRef)!;
+      const target = this.cos.resolveDict(this.cos.rootRef)!;
+      for (const key of ["Names", "Dests", "Outlines", "AF"]) {
+        const value = dictGet(source, key);
+        if (value) dictSet(target, key, yield* cloneNode(value));
+      }
+      return [];
+    }
 
     const copiedPages: PdfPage[] = [];
     for (const [position, idx] of indices.entries()) {
@@ -369,6 +384,7 @@ export class PdfDocument {
         }
       }
       const pageRef = targetPageRefs[position]!;
+      if (options.pageMap && !options.pageMap.has(srcPage.ref.objectNumber)) options.pageMap.set(srcPage.ref.objectNumber, pageRef);
       this.cos.setObject(pageRef.objectNumber, clonedPageDict, 0);
       const newPage = new PdfPage(this.cos, pageRef, clonedPageDict, this.pages.length);
       this.pages.push(newPage);

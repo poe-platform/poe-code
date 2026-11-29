@@ -1,4 +1,5 @@
-import { cosArray, cosDict, cosName, cosNumber, cosString, dictGet, dictSet, type PdfCosDict, type PdfCosNode } from "../ast.js";
+import { IntegerTable, PagedStorage } from "@poe-code/safe-fs/storage";
+import { cosArray, cosDict, cosName, cosNumber, cosString, dictDelete, dictGet, dictSet, type PdfCosDict, type PdfCosNode } from "../ast.js";
 import { PdfMutableObjectStore } from "../cos/mutable-object-store.js";
 import { PdfReferenceSet } from "../cos/reference-set.js";
 import type { PdfIndexStorage } from "../cos/object-index.js";
@@ -62,6 +63,52 @@ export class PdfMergeLabels {
     }
     catch (error) { failed = true; throw error; }
     finally { const results = await Promise.allSettled([seen.close(), frames.close()]); if (!failed) for (const result of results) if (result.status === "rejected") await Promise.reject(result.reason); }
+  }
+  async appendSelected(document: PdfRetainedDocument, indices: AsyncIterable<number>, offset: number): Promise<void> {
+    const backing = new PagedStorage({ fs: this.storage.fs, cwd: this.storage.directory, env: {}, signal: this.signal }, 4);
+    const ranges = new PdfMutableObjectStore(this.storage, { signal: this.signal });
+    const sorted = new IntegerTable(backing, 64), ordinals = new IntegerTable(backing, 64);
+    let count = 0, failed = false;
+    try {
+      for await (const label of document.pageLabels()) {
+        await this.checkpoint();
+        if (!Number.isSafeInteger(label.index) || label.index < 0) continue;
+        const value = cosDict({});
+        if (label.style !== undefined) dictSet(value, "S", cosName(label.style));
+        if (label.prefix !== undefined) dictSet(value, "P", cosString(label.prefix));
+        dictSet(value, "St", cosNumber(label.start));
+        const ref = await ranges.allocate(cosArray([cosNumber(label.index), value]));
+        await sorted.set(BigInt(label.index), BigInt(ref.objectNumber));
+      }
+      for await (const [, reference] of sorted.entries()) await ordinals.set(BigInt(count++), reference);
+      if (!count && !this.count) return;
+      const range = async (ordinal: number) => {
+        const value = (await ranges.get(Number(await ordinals.get(BigInt(ordinal)))))!.value;
+        if (value.kind !== "array" || value.items[0]?.kind !== "number" || value.items[1]?.kind !== "dict") throw new PdfError("E_PARSE", "Invalid selected page label");
+        return { index: value.items[0].value, label: value.items[1] };
+      };
+      let previous = -2, previousStart = -1, position = 0;
+      for await (const index of indices) {
+        await this.checkpoint();
+        let low = 0, high = count;
+        while (low < high) { const middle = Math.floor((low + high) / 2); if ((await range(middle)).index <= index) low = middle + 1; else high = middle; }
+        const selected = low ? await range(low - 1) : { index: 0, label: cosDict({ S: cosName("D") }) };
+        if (index !== previous + 1 || selected.index !== previousStart) {
+          if (!this.count && offset) {
+            await this.objects.set({ objectNumber: ++this.count, generationNumber: 0, value: cosArray([cosNumber(0), cosDict({ S: cosName("D") })]) });
+          }
+          const start = dictGet(selected.label, "St");
+          if (dictGet(selected.label, "S")) dictSet(selected.label, "St", cosNumber((start?.kind === "number" ? start.value : 1) + index - selected.index));
+          else dictDelete(selected.label, "St");
+          await this.objects.set({ objectNumber: ++this.count, generationNumber: 0, value: cosArray([cosNumber(offset + position), selected.label]) });
+        }
+        previous = index; previousStart = selected.index; position++;
+      }
+    } catch (error) { failed = true; throw error; }
+    finally {
+      const results = await Promise.allSettled([ranges.close(), backing.close()]);
+      if (!failed) for (const result of results) if (result.status === "rejected") await Promise.reject(result.reason);
+    }
   }
   async appendLabels(labels: Iterable<RetainedPageLabel> | AsyncIterable<RetainedPageLabel>): Promise<void> {
     for await (const label of labels) {

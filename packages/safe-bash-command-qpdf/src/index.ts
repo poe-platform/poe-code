@@ -1,4 +1,5 @@
 import { attachmentDetails } from "./attachments.js";
+import { copySelectedPageLabels } from "./selection-labels.js";
 import { qpdfJsonAttachment } from "./json-attachments.js";
 import { qpdfJsonEncryption } from "./json-encryption.js";
 import { linearizationAssignments } from "./linearization-assignments.js";
@@ -1789,7 +1790,8 @@ function* executeQpdfCli(
       if (info) mergedDoc.cos.setObject(mergedDoc.cos.infoRef!.objectNumber, yield* copyInfo(info), 0);
       else mergedDoc.cos.infoRef = undefined;
     }
-    const loadedSpecs: { doc: PdfDocument; indices: number[] }[] = [];
+    const primaryPages = new Map<number, PdfCosRef>();
+    const loadedSpecs: { doc: PdfDocument; indices: number[]; primary: boolean }[] = [];
     for (const spec of pageSpecs) {
       yield;
       const srcBytes = loadBytes(spec.file);
@@ -1804,7 +1806,7 @@ function* executeQpdfCli(
         return { exitCode: 2, stdout: "", stderr: `qpdf: ${spec.file === "." ? inputFile : spec.file}: invalid password\n` };
       }
       const pageNumbers = parseQpdfPageRange(spec.range, srcDoc.getPageCount(), spec.file === "." ? inputFile : spec.file);
-      loadedSpecs.push({ doc: srcDoc, indices: pageNumbers.map((p) => p - 1) });
+      loadedSpecs.push({ doc: srcDoc, indices: pageNumbers.map((p) => p - 1), primary: spec.file === "." || spec.file === inputFile });
     }
     if (collateCounts !== undefined && loadedSpecs.length > 1) {
       const cursors = loadedSpecs.map(() => 0);
@@ -1816,7 +1818,8 @@ function* executeQpdfCli(
           const cur = cursors[s]!;
           if (cur < item.indices.length && collateCounts[s % collateCounts.length] !== 0) {
             const slice = item.indices.slice(cur, cur + collateCounts[s % collateCounts.length]!);
-            (yield* mergedDoc.copyPagesFromSteps(item.doc, slice));
+            yield* copySelectedPageLabels(mergedDoc, item.doc, slice);
+            yield* mergedDoc.copyPagesFromSteps(item.doc, slice, item.primary ? { pageMap: primaryPages } : {});
             cursors[s] = cur + slice.length;
             if (cursors[s]! < item.indices.length) remaining = true;
           }
@@ -1824,9 +1827,11 @@ function* executeQpdfCli(
       }
     } else {
       for (const item of loadedSpecs) {
-        (yield* mergedDoc.copyPagesFromSteps(item.doc, item.indices));
+        yield* copySelectedPageLabels(mergedDoc, item.doc, item.indices);
+        yield* mergedDoc.copyPagesFromSteps(item.doc, item.indices, item.primary ? { pageMap: primaryPages } : {});
       }
     }
+    if (!emptyInput) yield* mergedDoc.copyPagesFromSteps(baseDoc, [], { pageMap: primaryPages, copyCatalog: true });
     workingDoc = mergedDoc;
   }
 

@@ -849,6 +849,7 @@ interface MagickState {
   virtualPixel?: VirtualPixelMethod;
   fill: ReturnType<typeof parseColor>;
   fillHasAlpha?: boolean;
+  undercolor?: RgbaColor;
   stroke: RgbaColor;
   strokeWidth: number;
   antialias?: boolean;
@@ -8227,7 +8228,7 @@ function* annotatePixelSteps(img: Pick<RgbaImage, "width" | "height">, offsetStr
     const fontSize = state.pointsize;
     const estW = Math.max(8, Math.ceil(text.length * fontSize * 0.6));
     const estH = Math.max(8, Math.ceil(fontSize));
-    const offset = gravityAdjustBox(img.width, img.height, estW, estH, g.x, g.y, state.gravity);
+    const offset = gravityAdjustBox(img.width, img.height, estW, estH + (state.undercolor?.a ? Math.ceil(fontSize / 4) + 1 : 0), g.x, g.y, state.gravity);
     const x = offset.x;
     const y = state.gravity === undefined ? offset.y : offset.y + estH;
     const scale = (state.density || 72) / 72;
@@ -8237,7 +8238,6 @@ function* annotatePixelSteps(img: Pick<RgbaImage, "width" | "height">, offsetStr
     const advanceX = Math.max(glyphW + 1, Math.round(glyphW * 1.2));
     const baseTopY = Math.round(y * scale - glyphH);
     const startX = x * scale;
-    const srcA = fill.a / 255;
     const edges: [number, number, number, number][] = [];
     const radius = state.strokeWidth * scale / 2;
     const edge = (ax: number, ay: number, bx: number, by: number) => {
@@ -8272,10 +8272,25 @@ function* annotatePixelSteps(img: Pick<RgbaImage, "width" | "height">, offsetStr
         const bytes = yield { kind: "read", position: start * 4, length: count * 4 };
         if (!bytes || bytes.length !== count * 4) throw new Error("Truncated annotation pixels");
         const dst = new Uint8Array(bytes);
-        if (fill.a > 0) for (let i = 0; i < count; i++) {
+        const paint = (at: number, color: RgbaColor) => {
+            const alpha = color.a / 255, behind = dst[at + 3]! / 255 * (1 - alpha), combined = alpha + behind;
+            if (combined === 0) return;
+            dst[at] = Math.round((color.r * alpha + dst[at]! * behind) / combined);
+            dst[at + 1] = Math.round((color.g * alpha + dst[at + 1]! * behind) / combined);
+            dst[at + 2] = Math.round((color.b * alpha + dst[at + 2]! * behind) / combined);
+            dst[at + 3] = Math.round(combined * 255);
+        };
+        for (let i = 0; i < count; i++) {
             const dx = (start + i) % img.width + 0.5 - startX, dy = Math.floor((start + i) / img.width) + 0.5 - y * scale;
             const screenX = Math.floor((d * dx - c * dy) / determinant + startX + 1e-9);
             const screenY = Math.floor((a * dy - b * dx) / determinant + y * scale + 1e-9);
+            if (state.undercolor?.a) {
+                const top = Math.round(y * scale - estH * scale);
+                if (screenX >= Math.round(startX) && screenX < Math.round(startX) + text.length * advanceX
+                    && screenY >= top && screenY <= Math.round(y * scale + Math.ceil(fontSize * scale / 4)))
+                    paint(i * 4, state.undercolor);
+            }
+            if (fill.a === 0) continue;
             const ci = Math.floor((screenX - Math.round(startX)) / advanceX);
             if (ci < 0 || ci >= text.length) continue;
             const ch = text.charCodeAt(ci);
@@ -8287,18 +8302,7 @@ function* annotatePixelSteps(img: Pick<RgbaImage, "width" | "height">, offsetStr
             if (px < 0 || px >= glyphW || py < 0 || py >= glyphH) continue;
             const gx = Math.min(4, Math.floor((px + (glyphW < 5 ? 0.5 : 0)) * 5 / glyphW)), gy = Math.min(6, Math.floor((py + (glyphH < 7 ? 0.5 : 0)) * 7 / glyphH));
             if ((FONT_5X7[glyphIdx * 5 + gx]! & (1 << gy)) === 0) continue;
-            const dIdx = i * 4;
-            if (fill.a === 255) {
-                dst[dIdx] = fill.r; dst[dIdx + 1] = fill.g; dst[dIdx + 2] = fill.b; dst[dIdx + 3] = 255;
-            } else {
-                const dA = dst[dIdx + 3]! / 255, outA = srcA + dA * (1 - srcA);
-                if (outA > 0) {
-                    dst[dIdx] = Math.round((fill.r * srcA + dst[dIdx]! * dA * (1 - srcA)) / outA);
-                    dst[dIdx + 1] = Math.round((fill.g * srcA + dst[dIdx + 1]! * dA * (1 - srcA)) / outA);
-                    dst[dIdx + 2] = Math.round((fill.b * srcA + dst[dIdx + 2]! * dA * (1 - srcA)) / outA);
-                    dst[dIdx + 3] = Math.round(outA * 255);
-                }
-            }
+            paint(i * 4, fill);
         }
         const nearby = edges.filter(([, ay, , by]) => Math.max(ay, by) + radius >= Math.floor(start / img.width) && Math.min(ay, by) - radius <= Math.floor((start + count - 1) / img.width) + 1);
         if (nearby.length) for (let i = 0; i < count; i++) {
@@ -13974,6 +13978,14 @@ if (t === "-intent" || t === "+intent") {
                 || color.includes("(") && color.slice(0, color.indexOf("(")).endsWith("a");
             state.tile = undefined;
         }
+        else if (t === "-undercolor" || t === "-box") {
+            const color = tokens[++i];
+            if (color === undefined) throw new Error(`missing argument for ${t}`);
+            state.undercolor = parseColor(color, true);
+        }
+        else if (t === "+undercolor" || t === "+box") {
+            delete state.undercolor;
+        }
         else if (t === "-antialias" || t === "+antialias") {
             state.antialias = t === "-antialias";
         }
@@ -16899,7 +16911,7 @@ function* evaluatePipelineTokensSteps(tokens: readonly string[], files: Map<stri
             const offset = hasExplicitOffset ? offsetOrText : "+0+0";
             const text = hasExplicitOffset ? (tokens[++i] ?? "") : offsetOrText;
             stack = yield* mapMagickImagesSteps(stack, function* (im) {
-                return (yield* applyMagickRasterSteps(im, annotatePixelSteps(im, offset, text, state), signal));
+                return (yield* applyMagickRasterSteps({ ...im, isPalette: false, space: "srgb", channels: 4 }, annotatePixelSteps(im, offset, text, state), signal));
             });
         }
         else if (t === "+clone" || t === "-clone") {
@@ -20182,7 +20194,7 @@ async function tryConvertFilesResult(argv: readonly string[], input: ConvertFile
         } else if (!operandsOnly && token === "-annotate") {
             const offsetOrText = tokens[++i] ?? "+0+0", explicit = hasAnnotationOffset(offsetOrText);
             const offset = explicit ? offsetOrText : "+0+0", text = explicit ? (tokens[++i] ?? "") : offsetOrText, settings = { ...state };
-            steps.push(async (image, backend) => image ? transformStoredMagickRaster(image, backend, annotatePixelSteps(image, offset, text, settings), signal) : undefined);
+            steps.push(async (image, backend) => image ? transformStoredMagickRaster({ ...image, isPalette: false, space: "srgb", channels: 4 }, backend, annotatePixelSteps(image, offset, text, settings), signal) : undefined);
         } else if (!operandsOnly && token === "-fx") {
             const expression = tokens[++i] ?? "u", channels = state.channelExplicit ? state.channels : { r: true, g: true, b: true, a: true, k: true }, virtualPixel = state.virtualPixel, background = state.background, interpolation = state.interpolation;
             stackStep(async (stack, backend) => {
@@ -21707,6 +21719,7 @@ function* parseMogrifySteps(argv: readonly string[]): Generator<void, ({ target:
         "-deskew",
         "-background",
         "-fill",
+        "-undercolor", "-box",
         "-stroke",
         "-strokewidth",
         "-pointsize", "-weight", "-style", "-family",
@@ -21813,7 +21826,7 @@ function* parseMogrifySteps(argv: readonly string[]): Generator<void, ({ target:
     const flagsWithTwoArgs = new Set(["-sparse-color", "-copy", "-annotate", "-evaluate", "-function", "-morphology", "-statistic", "-set", "-distort", "+distort", "-floodfill", "+floodfill"]);
     const readFlags = new Set(["-density", "-background", "-fuzz", "-filter", "-size", "-page", "-comment", "-label", "-caption"]);
     const flagsWithoutArgs = new Set([
-        "-despeckle", "+fill", "+caption", "+format", "+weight", "+style", "+family",
+        "-despeckle", "+fill", "+undercolor", "+box", "+caption", "+format", "+weight", "+style", "+family",
         "-enhance", "-antialias", "+antialias", "+stroke",
         "-identify", "+identify", "-verbose", "+verbose", "-regard-warnings", "+regard-warnings", "+path",
         "-negate", "+negate", "-contrast", "+contrast", "-trim", "-flip", "-flop", "-transpose", "-transverse", "-auto-orient",
@@ -24389,6 +24402,14 @@ function* parseMontageArguments<Step>(argv: readonly string[], frameCount: (path
         else if (t === "-fill") {
             state.fill = parseColor(argv[++i] ?? "#000000");
         }
+        else if (t === "-undercolor" || t === "-box") {
+            const color = argv[++i];
+            if (color === undefined) return { exitCode: 1, stdout: "", stderr: `montage: missing argument for ${t}\n` };
+            state.undercolor = parseColor(color, true);
+        }
+        else if (t === "+undercolor" || t === "+box") {
+            delete state.undercolor;
+        }
         else if (t === "-stroke" || t === "+stroke") {
             const value = t === "+stroke" ? "none" : argv[++i];
             if (value === undefined) return { exitCode: 1, stdout: "", stderr: "montage: missing argument for -stroke\n" };
@@ -24890,7 +24911,7 @@ function* runMontageCliSteps(argv: readonly string[], files: Map<string, Uint8Ar
                     : transform.kind === "adaptive-sharpen" ? applyMagickAdaptiveSteps(image, transform.geometry, true, transform.state, signal)
                     : transform.kind === "trim" ? trimMagickSteps(image, transform.fuzz, undefined, undefined, undefined, analysis)
                     : transform.kind === "blur" ? applyMagickRasterSteps({ ...image, isPalette: false }, blurPixelSteps(image, transform.geometry, false), signal, image)
-                    : transform.kind === "annotate" ? applyMagickRasterSteps(image, annotatePixelSteps(image, transform.geometry, transform.text, transform.state), signal)
+                    : transform.kind === "annotate" ? applyMagickRasterSteps({ ...image, isPalette: false, space: "srgb", channels: 4 }, annotatePixelSteps(image, transform.geometry, transform.text, transform.state), signal)
                     : transform.kind === "extent" ? applyMagickExtentSteps(image, transform.geometry, transform.state, signal)
                     : rotation ? applyMagickRasterSteps(image, rotation.steps, signal, rotation)
                     : transform.kind === "rotate" ? rotateImageSteps(image, transform.angle, state.background)
@@ -25405,7 +25426,7 @@ async function runMontageFiles(argv: readonly string[], input: ConvertFileInput,
                         : transform.kind === "adaptive-sharpen" ? await applyStoredMagickAdaptive(tile, transform.geometry, true, transform.state.channelDefault ? undefined : transform.state.channels, transform.state.virtualPixel, transform.state.background, backend, signal)
             : transform.kind === "trim" ? await trimStoredMagick(tile, backend.storage, transform.fuzz, signal, undefined, undefined, undefined, analysis)
                         : transform.kind === "blur" ? await transformStoredMagickRaster({ ...tile, isPalette: false }, backend, blurPixelSteps(tile, transform.geometry, false), signal, tile)
-                        : transform.kind === "annotate" ? await transformStoredMagickRaster(tile, backend, annotatePixelSteps(tile, transform.geometry, transform.text, transform.state), signal)
+                        : transform.kind === "annotate" ? await transformStoredMagickRaster({ ...tile, isPalette: false, space: "srgb", channels: 4 }, backend, annotatePixelSteps(tile, transform.geometry, transform.text, transform.state), signal)
                         : transform.kind === "extent" ? await applyStoredMagickExtent(tile, transform.geometry, transform.state, backend, signal)
                         : rotation ? await transformStoredMagickRaster(tile, backend, rotation.steps, signal, rotation)
                         : await transformStoredImage(tile, backend.storage, transform.kind === "rotate"

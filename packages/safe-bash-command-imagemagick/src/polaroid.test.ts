@@ -9,6 +9,8 @@ for (const mode of ["command", "buffered", "sync"] as const) {
     it.each([
         ...["", "NaN", "Infinity", "15oops"].map(angle => ({ angle, tail: ["png:out"], expected: "KEEP" })),
         { angle: undefined, tail: ["-format", "%wx%h %[channels]", "info:out"], expected: "16x12 srgb  3.0" },
+        { angle: "random", tail: ["-format", "%wx%h %[channels]", "info:out"], expected: "46x42 srgba 4.0" },
+        { angle: "random", tail: ["+delete", "xc:red", "xc:blue", "+polaroid", "-format", "%wx%h;", "info:out"], expected: "46x42;46x42;" },
         ...["0", "15", "-15"].map(angle => ({ angle, tail: ["-format", "%wx%h %[channels]", "info:out"], expected: `${angle === "0" ? "44x40" : "54x50"} srgba 4.0` })),
         ...[["0", "44x40+0-1"], ["15", "54x52-5-6"], ["-15", "54x52-5-6"], ["90", "40x44+0+0"], ["-90", "40x44-1-1"], ["180", "44x40-1+0"]].map(([angle, page]) => ({ angle, tail: ["-format", "%g", "info:out"], expected: page! })),
         ...[
@@ -18,7 +20,7 @@ for (const mode of ["command", "buffered", "sync"] as const) {
             ["0", "39", "32", "ffffff63"],
         ].map(([angle, x, y, hex]) => ({ angle, tail: ["+repage", "-crop", `1x1+${x}+${y}`, "+repage", "-depth", "8", "rgba:out"], expected: Buffer.from(hex!, "hex") })),
     ])(`${mode}: renders polaroid $angle $tail`, async ({ angle, tail, expected }) => {
-        const argv = ["-seed", "7", "-size", "16x12", "xc:red", ...(angle === undefined ? [] : ["-polaroid", angle]), ...tail];
+        const argv = ["-seed", "7", "-size", "16x12", "xc:red", ...(angle === undefined ? [] : angle === "random" ? ["+polaroid"] : ["-polaroid", angle]), ...tail];
         const files = new Map([["out", new TextEncoder().encode("KEEP")]]), fs = new MemoryFileSystem();
         await fs.writeFile("/out", files.get("out")!);
         let stderr = "";

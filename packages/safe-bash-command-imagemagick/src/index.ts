@@ -15928,13 +15928,13 @@ function* evaluatePipelineTokensSteps(tokens: readonly string[], files: Map<stri
                 stack = [yield* applyMagickRasterSteps(base, magickFxPixelSteps(stack, expr, channels, state.virtualPixel, state.background, state.interpolation), signal, { ...base, hasAlpha: base.hasAlpha || channels.a && (state.virtualPixel === "transparent" || (state.virtualPixel === "background" || state.virtualPixel?.endsWith("-tile") === true) && state.background.a < 255) }, stack)];
             }
         }
-        else if (t === "-polaroid") {
+        else if (t === "-polaroid" || t === "+polaroid") {
             if (!stack.length) throw new Error(`no images found for operation '${t}'`);
-            const argument = tokens[++i] ?? "";
+            const argument = t === "+polaroid" ? "" : tokens[++i] ?? "";
             let sceneIdx = 0;
             stack = yield* mapMagickImagesSteps(stack, function* (image) {
                 const expanded = yield* formatMagickPropertyStringSteps(argument, image, () => image, { ...(image as MagickImage)[magickInput], fxStack: stack, sceneCount: stack.length, listIndex: sceneIdx++, optionProperties: state.optionProperties });
-                const angle = parseMagickPolaroidAngle(expanded);
+                const angle = t === "+polaroid" ? 30 * createMagickRandom(state.seed)() - 15 : parseMagickPolaroidAngle(expanded);
                 return yield* applyMagickPolaroidSteps(image, angle, state, files, signal, analysis);
             });
         }
@@ -20388,18 +20388,18 @@ async function tryConvertFilesResult(argv: readonly string[], input: ConvertFile
                 // Vignette creates active coverage even when Disassociate disabled source alpha.
                 return { ...result, alphaBlend: true, inactiveAlpha: false, alphaSeparate: false, region: undefined, virtualCanvas: layout.virtualCanvas };
             });
-        } else if (!operandsOnly && token === "-polaroid") {
+        } else if (!operandsOnly && (token === "-polaroid" || token === "+polaroid")) {
             let images: StoredImageStack, sceneIdx = 0;
             stackStep(async stack => {
                 if (!stack.length) throw new Error(`no images found for operation '${token}'`);
                 images = stack;
                 return stack;
             });
-            const argument = tokens[++i] ?? "", settings = { ...state };
+            const argument = token === "+polaroid" ? "" : tokens[++i] ?? "", settings = { ...state };
             steps.push(async (image, backend) => {
                 if (!image) return;
                 const expanded = await formatRetainedIdentify(argument, image, { ...(image as StoredMagickImage)[magickInput], sceneCount: images.length, listIndex: sceneIdx++, optionProperties: settings.optionProperties }, async () => ({ image, storage: backend.storage }), signal, images);
-                const angle = parseMagickPolaroidAngle(expanded);
+                const angle = token === "+polaroid" ? 30 * createMagickRandom(settings.seed)() - 15 : parseMagickPolaroidAngle(expanded);
                 return applyStoredMagickPolaroid(image, angle, settings, backend, signal, analysis);
             });
         } else if (!operandsOnly && token === "-shadow") {

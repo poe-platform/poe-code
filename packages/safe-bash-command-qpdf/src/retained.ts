@@ -37,6 +37,7 @@ export interface RetainedQpdfOptions extends QpdfJsonOptions {
   splitPagesGroup: number | undefined;
   rotateSpecs: readonly { range: string; angle: number; relative: boolean; sign: number }[];
   listAttachments: boolean;
+  verbose: boolean;
   showLinearization: false | "show" | "check" | "both";
   showAttachmentKey: string | undefined;
   collateCounts: number[] | undefined;
@@ -241,7 +242,7 @@ export async function executeRetainedQpdf(context: CommandContext, options: Reta
         return await success();
       }
       if (!options.check && !options.showNpages && !options.showEncryption && (options.listAttachments || options.showAttachmentKey !== undefined)) {
-        const chunks = attachmentChunks(document, storage, options.showAttachmentKey, signal, inputName ?? "");
+        const chunks = attachmentChunks(document, storage, options.showAttachmentKey, signal, inputName ?? "", options.verbose);
         await publishInspection(chunks);
         return await success();
       }

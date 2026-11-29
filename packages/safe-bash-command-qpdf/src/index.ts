@@ -1,3 +1,4 @@
+import { attachmentDetails } from "./attachments.js";
 import { qpdfJsonAttachment } from "./json-attachments.js";
 import { qpdfJsonEncryption } from "./json-encryption.js";
 import { linearizationAssignments } from "./linearization-assignments.js";
@@ -588,6 +589,7 @@ function parseQpdfArguments(argv: readonly string[]) {
   let filteredStreamData = false;
   let rawStreamData = false;
   let listAttachments = false;
+  let verbose = false;
   let showAttachmentKey: string | undefined;
   let jsonVersion: number | undefined;
   const jsonKeys: string[] = [];
@@ -744,6 +746,8 @@ function parseQpdfArguments(argv: readonly string[]) {
       filteredStreamData = true;
     } else if (arg === "--raw-stream-data") {
       rawStreamData = true;
+    } else if (arg === "--verbose") {
+      verbose = true;
     } else if (arg === "--list-attachments") {
       listAttachments = true;
     } else if (arg.startsWith("--show-attachment=")) {
@@ -1013,6 +1017,7 @@ function parseQpdfArguments(argv: readonly string[]) {
     filteredStreamData,
     rawStreamData,
     listAttachments,
+    verbose,
     showAttachmentKey,
     jsonVersion,
     jsonKeys,
@@ -1101,6 +1106,7 @@ function* executeQpdfCli(
     filteredStreamData,
     rawStreamData,
     listAttachments,
+    verbose,
     showAttachmentKey,
     jsonVersion,
     jsonKeys,
@@ -1492,7 +1498,20 @@ function* executeQpdfCli(
       }
       return { exitCode: 0, stdout: bytesToLatin1(found.data), stdoutBytes: found.data, stderr: "" };
     }
-    const outLines = entries.map((e) => `${e.key} -> ${e.reference?.objectNumber ?? 0},${e.reference?.generationNumber ?? 0}`);
+    const outLines: string[] = [];
+    for (const entry of entries) {
+      let line = `${entry.key} -> ${entry.reference?.objectNumber ?? 0},${entry.reference?.generationNumber ?? 0}`;
+      if (verbose) {
+        const details = attachmentDetails(entry.filespec);
+        let step = details.next();
+        while (!step.done) {
+          yield;
+          if (typeof step.value === "string") { line += step.value; step = details.next(undefined); }
+          else step = details.next(baseDoc.cos.resolve(step.value));
+        }
+      }
+      outLines.push(line);
+    }
     return { exitCode: 0, stdout: outLines.length > 0 ? outLines.join("\n") + "\n" : `${inputFile ?? ""} has no embedded files\n`, stderr: "" };
   }
 
@@ -2697,7 +2716,7 @@ export async function qpdf(context: CommandContext, options: QpdfCommandOptions 
     if (parsed.options) {
       const defaults = parseQpdfArguments([]).options!;
       const retained = Object.entries(parsed.options).every(([key, value]) => {
-        if (["inputFile", "outputFile", "password", "replaceInput", "warningExit0", "decrypt", "check", "showNpages", "showEncryption", "showObject", "rawStreamData", "filteredStreamData", "isEncrypted", "requiresPassword", "showPages", "withImages", "showXref", "removeInfo", "removeMetadata", "removeStructure", "removeAcroform", "removePageLabels", "emptyInput", "pageSpecs", "collateCounts", "listAttachments", "showAttachmentKey", "showLinearization", "rotateSpecs", "splitPagesGroup", "linearize", "objectStreamsMode", "qdf", "normalizeContentFlag", "streamDataMode", "pageLabelSpecs", "jsonVersion", "jsonKeys", "jsonObjectSelectors", "jsonStreamDataMode", "decodeLevel", "jsonStreamPrefix", "removeAttachmentKeys", "addAttachmentSpecs", "copyAttachmentsSpecs", "flattenRotation", "encryptConfig", "removeUnreferencedResources", "externalizeInlineImages", "iiMinBytes", "stampSpecs", "flattenAnnotations", "generateAppearances", "jsonInput", "updateFromJsonFiles"].includes(key)) return true;
+        if (["inputFile", "outputFile", "password", "replaceInput", "warningExit0", "decrypt", "check", "showNpages", "showEncryption", "showObject", "rawStreamData", "filteredStreamData", "isEncrypted", "requiresPassword", "showPages", "withImages", "showXref", "removeInfo", "removeMetadata", "removeStructure", "removeAcroform", "removePageLabels", "emptyInput", "pageSpecs", "collateCounts", "listAttachments", "verbose", "showAttachmentKey", "showLinearization", "rotateSpecs", "splitPagesGroup", "linearize", "objectStreamsMode", "qdf", "normalizeContentFlag", "streamDataMode", "pageLabelSpecs", "jsonVersion", "jsonKeys", "jsonObjectSelectors", "jsonStreamDataMode", "decodeLevel", "jsonStreamPrefix", "removeAttachmentKeys", "addAttachmentSpecs", "copyAttachmentsSpecs", "flattenRotation", "encryptConfig", "removeUnreferencedResources", "externalizeInlineImages", "iiMinBytes", "stampSpecs", "flattenAnnotations", "generateAppearances", "jsonInput", "updateFromJsonFiles"].includes(key)) return true;
         const baseline = defaults[key as keyof typeof defaults];
         return Array.isArray(value) ? value.length === 0 : value === baseline;
       });

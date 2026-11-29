@@ -92,8 +92,44 @@ export async function* retainedAttachments(document: PdfRetainedDocument, storag
   }
 }
 
+/** Shared native text formatting for synchronous and retained COS readers. */
+export function* attachmentDetails(filespec: PdfCosNode): Generator<PdfCosNode | string | undefined, void, PdfCosNode | undefined> {
+  const text = (node: PdfCosNode | undefined) => node?.kind === "string" ? decodePdfString(node) : "";
+  function* dictionary(node: PdfCosNode | undefined): Generator<PdfCosNode | undefined, PdfCosDict | undefined, PdfCosNode | undefined> {
+    const value = yield node; return value?.kind === "stream" ? value.dict : value?.kind === "dict" ? value : undefined;
+  }
+  const spec = yield* dictionary(filespec);
+  if (!spec) return;
+  const description = text(yield dictGet(spec, "Desc"));
+  if (description) yield `\n  description: ${description}`;
+  let preferred = "";
+  for (const key of ["UF", "F", "DOS", "Mac", "Unix"]) {
+    const name = yield dictGet(spec, key);
+    if (name?.kind === "string") { preferred = text(name); break; }
+  }
+  yield `\n  preferred name: ${preferred}\n  all names:`;
+  for (const key of ["DOS", "F", "Mac", "UF", "Unix"]) {
+    const name = yield dictGet(spec, key);
+    if (name?.kind === "string") yield `\n    /${key} -> ${text(name)}`;
+  }
+  yield "\n  all data streams:";
+  const embedded = yield* dictionary(dictGet(spec, "EF"));
+  for (const key of ["DOS", "F", "Mac", "UF", "Unix"]) {
+    const ref = embedded && dictGet(embedded, key), stream = yield* dictionary(ref);
+    if (!stream) continue;
+    yield `\n    /${key} -> ${ref?.kind === "ref" ? `${ref.objectNumber},${ref.generationNumber}` : "0,0"}`;
+    const params = yield* dictionary(dictGet(stream, "Params"));
+    const date = text(yield params && dictGet(params, "CreationDate"));
+    const subtype = yield dictGet(stream, "Subtype"), checksum = yield params && dictGet(params, "CheckSum");
+    // Native qpdf reports CreationDate for both dates in text and JSON listings.
+    yield `\n      creation date: ${date}\n      modification date: ${date}`;
+    yield `\n      mime type: ${subtype?.kind === "name" ? subtype.decoded : ""}`;
+    yield `\n      checksum: ${checksum?.kind === "string" ? Array.from(checksum.bytes, byte => byte.toString(16).padStart(2, "0")).join("") : ""}`;
+  }
+}
+
 export async function* attachmentChunks(document: PdfRetainedDocument, storage: PdfIndexStorage, key: string | undefined,
-  signal: AbortSignal, inputName: string): AsyncGenerator<Uint8Array> {
+  signal: AbortSignal, inputName: string, verbose: boolean): AsyncGenerator<Uint8Array> {
   let found = false, hasAttachments = false;
   try {
     for await (const attachment of retainedAttachments(document, storage, signal)) {
@@ -103,7 +139,19 @@ export async function* attachmentChunks(document: PdfRetainedDocument, storage: 
       for await (const bytes of document.objects.decodeStream(attachment.reference.objectNumber, attachment.reference.generationNumber)) {
         signal.throwIfAborted(); if (selected) yield bytes;
       }
-      if (key === undefined) yield* encodeDisplayParts([attachment.key, " -> ", `${attachment.reference.objectNumber},${attachment.reference.generationNumber}`, "\n"], signal);
+      if (key === undefined) {
+        yield* encodeDisplayParts([attachment.key, " -> ", `${attachment.reference.objectNumber},${attachment.reference.generationNumber}`], signal);
+        if (verbose) {
+          const details = attachmentDetails(attachment.filespec);
+          let step = details.next();
+          while (!step.done) {
+            signal.throwIfAborted();
+            if (typeof step.value === "string") { yield* encodeDisplayParts([step.value], signal); step = details.next(undefined); }
+            else step = details.next((await document.lookup(step.value))?.value);
+          }
+        }
+        yield* encodeDisplayParts(["\n"], signal);
+      }
     }
     if (key !== undefined && !found) throw new QpdfMissingAttachment(key);
     if (key === undefined && !hasAttachments) yield* encodeDisplayParts([inputName, " has no embedded files\n"], signal);

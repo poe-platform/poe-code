@@ -14,6 +14,7 @@ mod sqlite_add_column;
 mod sqlite_dot;
 mod sqlite_implicit_indexes;
 mod sqlite_rename;
+mod sqlite_schema;
 mod sqlite_width;
 #[cfg(test)]
 mod sqlite_trigger_tests;
@@ -18902,6 +18903,9 @@ fn sql_column_metadata(declaration: &str, strict: bool) -> SqlColumnMetadata {
 
 #[derive(Default, Clone)]
 struct SqlDatabase {
+    preparing: bool,
+    preparing_views: std::cell::RefCell<BTreeSet<String>>,
+    schema_order: Vec<(String, String)>,
     tables: BTreeMap<String, SqlTable>,
     // Zero denotes a new database; serialization defaults it to UTF-8.
     encoding: u32,
@@ -19071,6 +19075,7 @@ enum SqlTriggerTiming {
 
 #[derive(Clone)]
 struct SqlTrigger {
+    create_sql: String,
     active: bool,
     name: String,
     table: String,
@@ -19082,6 +19087,9 @@ struct SqlTrigger {
 }
 
 fn sql_trigger_create_statement(tr: &SqlTrigger) -> String {
+    if !tr.create_sql.is_empty() {
+        return tr.create_sql.clone();
+    }
     let op_s = match tr.op {
         SqlTriggerOp::Insert => "INSERT",
         SqlTriggerOp::Update => "UPDATE",
@@ -20691,7 +20699,7 @@ fn parse_create_table_metadata(create_sql: &str) -> (SqlTable, Option<usize>, Ve
             SqlTable {
                 columns: cols,
                 is_fts5: true,
-                create_sql: stmt.to_string(),
+                create_sql: sqlite_schema::declaration(stmt, "VIRTUAL TABLE"),
                 ..SqlTable::default()
             },
             None,
@@ -20895,7 +20903,7 @@ fn parse_create_table_metadata(create_sql: &str) -> (SqlTable, Option<usize>, Ve
             index_sql: BTreeMap::new(),
             is_fts5: false,
             next_seq: 0,
-            create_sql: stmt.to_string(),
+            create_sql: sqlite_schema::declaration(stmt, "TABLE"),
         },
         rowid_alias_col,
         is_text_cols,
@@ -21492,7 +21500,7 @@ fn serialize_sql_db(
             has_auto_inc = true;
         }
         let seq_val = (tbl.next_seq as i64).max(max_rowid);
-        if seq_val > 0 {
+        if is_auto_inc && seq_val > 0 {
             let s_rowid = (seq_rows.len() + 1) as i64;
             seq_rows.push((
                 s_rowid,
@@ -21501,7 +21509,14 @@ fn serialize_sql_db(
         }
     }
 
-    if (has_auto_inc || !seq_rows.is_empty()) && !tables.tables.contains_key("sqlite_sequence") {
+    if (has_auto_inc
+        || !seq_rows.is_empty()
+        || tables
+            .schema_order
+            .iter()
+            .any(|(kind, name)| kind == "table" && name == "sqlite_sequence"))
+        && !tables.tables.contains_key("sqlite_sequence")
+    {
         let (root_page, built_pages) =
             sqlite_build_table_pages(&seq_rows, next_page_num, false, encoding);
         extra_pages.extend(built_pages);
@@ -21537,6 +21552,18 @@ fn serialize_sql_db(
         });
     }
 
+    let schema_order: BTreeMap<_, _> = tables
+        .schema_order
+        .iter()
+        .enumerate()
+        .map(|(i, (kind, name))| ((kind.as_str(), name.as_str()), i))
+        .collect();
+    master_entries.sort_by_key(|entry| {
+        schema_order
+            .get(&(entry.m_type.as_str(), entry.name.as_str()))
+            .copied()
+            .unwrap_or(usize::MAX)
+    });
     let master_rows: Vec<(i64, Vec<SqlBtreeVal>)> = master_entries
         .iter()
         .enumerate()
@@ -21627,6 +21654,7 @@ fn deserialize_sql_db(
     if bytes.is_empty() {
         tables.encoding = 0;
         tables.tables.clear();
+        tables.schema_order.clear();
         views.clear();
         indexes.clear();
         triggers.clear();
@@ -21648,6 +21676,7 @@ fn deserialize_sql_db(
         *application_id = i64::from(sqlite_read_i32_be(bytes, 68));
 
         tables.tables.clear();
+        tables.schema_order.clear();
         views.clear();
         indexes.clear();
         triggers.clear();
@@ -21675,6 +21704,7 @@ fn deserialize_sql_db(
             if m_name.is_empty() || m_name == "__safe_bash_sqlite_meta__" {
                 continue;
             }
+            tables.schema_order.push((m_type.clone(), m_name.clone()));
             if m_type == "table" {
                 if m_name.eq_ignore_ascii_case("sqlite_sequence") {
                     if m_rootpage > 1 {
@@ -21823,6 +21853,7 @@ fn deserialize_sql_db(
                             .trim()
                             .to_string();
                         triggers.push(SqlTrigger {
+                            create_sql: m_sql.clone(),
                             active: false,
                             name: m_name,
                             table: tname,
@@ -21895,6 +21926,7 @@ fn deserialize_sql_db(
         return Err(invalid_database);
     };
     tables.tables.clear();
+    tables.schema_order.clear();
     tables.encoding = 0;
     views.clear();
     indexes.clear();
@@ -21971,6 +22003,7 @@ fn deserialize_sql_db(
                             }
                         }
                         triggers.push(SqlTrigger {
+                            create_sql: String::new(),
                             active: false,
                             name: format!("tr_{}_{}", table, triggers.len() + 1),
                             table,
@@ -23049,6 +23082,18 @@ fn cmd_sqlite3(args: &[String], stdin: &str, cwd: &str, fs: &dyn SafeBashFs) -> 
             }
             continue;
         }
+        if dot_command == Some(".schema") {
+            match sqlite_schema::render(dot_parts.as_ref().unwrap(), &tables, &views, &triggers) {
+                Ok(schema) => emit_chunk(schema, &mut once_path, &output_path, &mut out),
+                Err(error) => {
+                    errors.push_str(&error);
+                    if bail {
+                        break;
+                    }
+                }
+            }
+            continue;
+        }
         if stmt.starts_with(".dump") {
             let mut dump_s = String::from("BEGIN TRANSACTION;\n");
             for (tname, tbl) in &tables.tables {
@@ -23312,6 +23357,7 @@ fn cmd_sqlite3(args: &[String], stdin: &str, cwd: &str, fs: &dyn SafeBashFs) -> 
                             }
                         }
                     } else if let Some(cols) = rows.next() {
+                        tables.schema_order.push(("table".into(), tname.clone()));
                         let rows = rows
                             .map(|mut cells| {
                                 cells.resize(cols.len(), SQL_NULL.to_string());
@@ -23686,6 +23732,16 @@ fn cmd_sqlite3(args: &[String], stdin: &str, cwd: &str, fs: &dyn SafeBashFs) -> 
             }
             if let Some(table) = tables.tables.remove(&name) {
                 indexes.retain(|index| !table.index_sql.contains_key(index));
+                tables
+                    .schema_order
+                    .retain(|(kind, object)| match kind.as_str() {
+                        "table" => object != &name,
+                        "index" => !table.index_sql.contains_key(object),
+                        "trigger" => remaining_triggers
+                            .iter()
+                            .any(|trigger| &trigger.name == object),
+                        _ => true,
+                    });
             }
             triggers = remaining_triggers;
             continue;
@@ -23700,6 +23756,9 @@ fn cmd_sqlite3(args: &[String], stdin: &str, cwd: &str, fs: &dyn SafeBashFs) -> 
             });
             let count = triggers.len();
             triggers.retain(|trigger| !trigger.name.eq_ignore_ascii_case(&name));
+            tables
+                .schema_order
+                .retain(|(kind, object)| kind != "trigger" || !object.eq_ignore_ascii_case(&name));
             if triggers.len() == count && !if_exists {
                 errors.push_str(&format!("Error: no such trigger: {name}\n"));
                 break;
@@ -23713,6 +23772,9 @@ fn cmd_sqlite3(args: &[String], stdin: &str, cwd: &str, fs: &dyn SafeBashFs) -> 
                 .unwrap_or("")
                 .trim_matches('"');
             indexes.retain(|i| !i.eq_ignore_ascii_case(idx_name));
+            tables
+                .schema_order
+                .retain(|(kind, object)| kind != "index" || !object.eq_ignore_ascii_case(idx_name));
             for tbl in tables.tables.values_mut() {
                 tbl.index_sql
                     .retain(|n, _| !n.eq_ignore_ascii_case(idx_name));
@@ -23735,12 +23797,12 @@ fn cmd_sqlite3(args: &[String], stdin: &str, cwd: &str, fs: &dyn SafeBashFs) -> 
                 let after_on = norm[on_p + 4..].trim();
                 if !idx_name.is_empty()
                     && !indexes.contains(&idx_name)
-                    && let Some(open) = after_on.find('(')
-                    && let Some(close) = find_matching_paren(&after_on[open..])
+                    && let Some((owner, rest)) = sql_identifier(after_on)
+                    && rest.starts_with('(')
+                    && let Some(close) = find_matching_paren(rest)
                 {
-                    let tname =
-                        resolve_sql_table_name(&tables, after_on[..open].trim().trim_matches('"'))
-                            .to_owned();
+                    let open = after_on.len() - rest.len();
+                    let tname = resolve_sql_table_name(&tables, &owner).to_owned();
                     let terms: Vec<String> =
                         split_top_level_comma(&after_on[open + 1..open + close])
                             .into_iter()
@@ -23770,9 +23832,13 @@ fn cmd_sqlite3(args: &[String], stdin: &str, cwd: &str, fs: &dyn SafeBashFs) -> 
                             }
                         }
                     }
+                    tables.schema_order.push(("index".into(), idx_name.clone()));
                     indexes.push(idx_name.clone());
                     if let Some(table) = tables.tables.get_mut(&tname) {
-                        table.index_sql.insert(idx_name.clone(), stmt.to_string());
+                        table.index_sql.insert(
+                            idx_name.clone(),
+                            sqlite_schema::declaration(stmt, if is_unique { "UNIQUE INDEX" } else { "INDEX" }),
+                        );
                         if is_unique {
                             table.unique_indexes.push((idx_name, terms, false));
                         }
@@ -23796,6 +23862,9 @@ fn cmd_sqlite3(args: &[String], stdin: &str, cwd: &str, fs: &dyn SafeBashFs) -> 
                 .cloned()
             {
                 views.remove(&vname);
+                tables
+                    .schema_order
+                    .retain(|(kind, object)| kind != "view" || object != &vname);
                 tables.tables.remove(&vname);
             } else {
                 let name = resolve_sql_table_name(&tables, name);
@@ -23849,6 +23918,7 @@ fn cmd_sqlite3(args: &[String], stdin: &str, cwd: &str, fs: &dyn SafeBashFs) -> 
                         *sql = rename_sql_column_references(sql, &tname, old_c, new_c, &tables);
                     }
                     for trigger in &mut triggers {
+                        trigger.create_sql.clear();
                         trigger.body = rename_sql_column_references(
                             &trigger.body,
                             &tname,
@@ -23960,6 +24030,16 @@ fn cmd_sqlite3(args: &[String], stdin: &str, cwd: &str, fs: &dyn SafeBashFs) -> 
                     for trigger in &mut triggers {
                         if trigger.table.eq_ignore_ascii_case(&old_t) {
                             trigger.table.clone_from(&new_t);
+                            sqlite_rename::rename_schema_table(
+                                &mut trigger.create_sql,
+                                "ON",
+                                &new_t,
+                            );
+                        }
+                    }
+                    for (kind, name) in &mut tables.schema_order {
+                        if kind == "table" && name == &old_t {
+                            name.clone_from(&new_t);
                         }
                     }
                     tables.tables.insert(new_t, tbl);
@@ -24160,10 +24240,12 @@ fn cmd_sqlite3(args: &[String], stdin: &str, cwd: &str, fs: &dyn SafeBashFs) -> 
                         }
                         cols.push(cname);
                     }
+                    tables.schema_order.push(("table".into(), tname.clone()));
                     tables.tables.insert(
                         tname,
                         SqlTable {
                             columns: cols,
+                            create_sql: stmt.to_string(),
                             is_fts5: true,
                             ..SqlTable::default()
                         },
@@ -24244,6 +24326,7 @@ fn cmd_sqlite3(args: &[String], stdin: &str, cwd: &str, fs: &dyn SafeBashFs) -> 
                             column.strict_type = None;
                         }
                         table.create_sql = synthesize_table_create_sql(name, &table);
+                        tables.schema_order.push(("table".into(), key.clone()));
                         tables.tables.insert(key, table);
                     }
                     Ok(None) => {}
@@ -24255,6 +24338,20 @@ fn cmd_sqlite3(args: &[String], stdin: &str, cwd: &str, fs: &dyn SafeBashFs) -> 
             } else if body.starts_with('(') && body.contains(')') {
                 let (mut table, _, _) = parse_create_table_metadata(stmt);
                 table.imported_csv = false;
+                tables.schema_order.push(("table".into(), key.clone()));
+                if table
+                    .create_sql
+                    .to_ascii_uppercase()
+                    .contains("AUTOINCREMENT")
+                    && !tables
+                        .schema_order
+                        .iter()
+                        .any(|(kind, name)| kind == "table" && name == "sqlite_sequence")
+                {
+                    tables
+                        .schema_order
+                        .push(("table".into(), "sqlite_sequence".into()));
+                }
                 tables.tables.insert(key, table);
             }
         } else if upper.starts_with("CREATE TRIGGER") {
@@ -24279,12 +24376,7 @@ fn cmd_sqlite3(args: &[String], stdin: &str, cwd: &str, fs: &dyn SafeBashFs) -> 
                 };
                 if let Some(on_p) = hdr_up.find(" ON ") {
                     let after_on = hdr[on_p + 4..].trim();
-                    let tname = after_on
-                        .split_whitespace()
-                        .next()
-                        .unwrap_or("")
-                        .trim_matches('"')
-                        .to_string();
+                    let tname = sql_trigger_name(after_on);
                     let after_on_up = after_on.to_ascii_uppercase();
                     let when_expr = after_on_up
                         .find(" WHEN ")
@@ -24301,9 +24393,12 @@ fn cmd_sqlite3(args: &[String], stdin: &str, cwd: &str, fs: &dyn SafeBashFs) -> 
                     } else {
                         name
                     };
+                    let name = sql_trigger_name(name);
+                    tables.schema_order.push(("trigger".into(), name.clone()));
                     triggers.push(SqlTrigger {
+                        create_sql: sqlite_schema::declaration(stmt, "TRIGGER"),
                         active: false,
-                        name: sql_trigger_name(name),
+                        name,
                         table: resolve_sql_table_name(&tables, &tname).to_owned(),
                         op,
                         update_of: sql_trigger_update_columns(hdr),
@@ -24371,7 +24466,8 @@ fn cmd_sqlite3(args: &[String], stdin: &str, cwd: &str, fs: &dyn SafeBashFs) -> 
                         },
                     );
                 }
-                views.insert(vname, stmt.to_string());
+                tables.schema_order.push(("view".into(), vname.clone()));
+                views.insert(vname, sqlite_schema::declaration(stmt, "VIEW"));
             }
         } else if upper.starts_with("INSERT ") || upper.starts_with("REPLACE ") {
             match exec_sql_insert(
@@ -27041,7 +27137,7 @@ fn resolve_sql_from_table(
                 let cols: Vec<String> = (1..=ncols).map(|i| format!("column{i}")).collect();
                 return Ok(Some(SqlTable {
                     columns: cols,
-                    rows,
+                    rows: if tables.preparing { Vec::new() } else { rows },
                     imported_csv: false,
                     ..SqlTable::default()
                 }));
@@ -27074,6 +27170,24 @@ fn resolve_sql_from_table(
                 rows: result.rows,
                 metadata: result.metadata,
                 imported_csv: false,
+                ..SqlTable::default()
+            }));
+        }
+    }
+
+    if tables.preparing {
+        let columns = if upper.starts_with("GENERATE_SERIES(") {
+            vec!["value"]
+        } else if upper.starts_with("JSON_TREE(") {
+            vec!["fullkey", "type", "atom"]
+        } else if upper.starts_with("JSON_EACH(") {
+            vec!["key", "value"]
+        } else {
+            Vec::new()
+        };
+        if !columns.is_empty() {
+            return Ok(Some(SqlTable {
+                columns: columns.into_iter().map(String::from).collect(),
                 ..SqlTable::default()
             }));
         }
@@ -27454,24 +27568,22 @@ fn resolve_sql_from_table(
     }
 
     // 4. Single table or view: `<tname> [[AS] <alias>]`
-    let mut quoted = false;
-    let parts: Vec<&str> = trimmed
-        .split(|c: char| {
-            if c == '"' {
-                quoted = !quoted;
-            }
-            c.is_whitespace() && !quoted
-        })
-        .filter(|part| !part.is_empty())
-        .collect();
-    let raw_tname = parts.first().copied().unwrap_or("").trim_matches('"');
-    let alias = if parts.len() >= 3 && parts[1].eq_ignore_ascii_case("AS") {
-        Some(parts[2].trim_matches('"'))
-    } else if parts.len() == 2 {
-        Some(parts[1].trim_matches('"'))
-    } else {
-        None
-    };
+    let (mut name, mut rest) = sql_identifier(trimmed)
+        .ok_or_else(|| format!("Error: no such table: {trimmed}\n"))?;
+    if let Some(tail) = rest.strip_prefix('.') {
+        let (table, tail) = sql_identifier(tail)
+            .ok_or_else(|| format!("Error: no such table: {trimmed}\n"))?;
+        name = format!("{name}.{table}");
+        rest = tail;
+    }
+    let raw_tname = name.as_str();
+    let alias = sql_identifier(rest).and_then(|(alias, tail)| {
+        if alias.eq_ignore_ascii_case("AS") {
+            sql_identifier(tail).map(|(alias, _)| alias)
+        } else {
+            Some(alias)
+        }
+    });
 
     let base_tbl = if let Some(t) = tables.tables.get(resolve_sql_table_name(tables, raw_tname)) {
         t.clone()
@@ -27527,7 +27639,14 @@ fn resolve_sql_from_table(
         };
         let (_, columns, query) = parse_create_view(vsql)
             .ok_or_else(|| format!("Error: malformed view: {raw_tname}\n"))?;
-        let result = eval_sql_select(query, tables, views)?;
+        if tables.preparing && !tables.preparing_views.borrow_mut().insert(raw_tname.to_string()) {
+            return Err(format!("Error: view {raw_tname} is circularly defined\n"));
+        }
+        let result = eval_sql_select(query, tables, views);
+        if tables.preparing {
+            tables.preparing_views.borrow_mut().remove(raw_tname);
+        }
+        let result = result?;
         SqlTable {
             columns: if columns.is_empty() {
                 result.columns
@@ -27540,7 +27659,7 @@ fn resolve_sql_from_table(
         }
     };
 
-    let qualifier = alias.unwrap_or(raw_tname);
+    let qualifier = alias.as_deref().unwrap_or(raw_tname);
     let qual_cols = base_tbl
         .columns
         .iter()
@@ -28256,7 +28375,7 @@ fn eval_sql_select(
                     if desc { ord.reverse() } else { ord }
                 });
             }
-            if let Some(lp) = lim_pos {
+            if let Some(lp) = lim_pos.filter(|_| !tables.preparing) {
                 let (limit, offset) = parse_sql_limit(&stmt[lp + 7..], tables)?;
                 combined = combined.into_iter().skip(offset).take(limit).collect();
             }
@@ -28277,15 +28396,19 @@ fn eval_sql_select(
             let trimmed = raw_e.trim();
             if let Some((expr_part, alias)) = split_sql_explicit_alias(trimmed) {
                 aliases.push(alias);
-                vals.push(eval_sql_row_value(expr_part, &[], &[], tables)?);
+                if !tables.preparing {
+                    vals.push(eval_sql_row_value(expr_part, &[], &[], tables)?);
+                }
             } else {
                 aliases.push(trimmed.to_string());
-                vals.push(eval_sql_row_value(trimmed, &[], &[], tables)?);
+                if !tables.preparing {
+                    vals.push(eval_sql_row_value(trimmed, &[], &[], tables)?);
+                }
             }
         }
         return Ok(SqlSelectResult {
             columns: aliases,
-            rows: vec![vals],
+            rows: if tables.preparing { Vec::new() } else { vec![vals] },
             ..SqlSelectResult::default()
         });
     };
@@ -28373,6 +28496,7 @@ fn eval_sql_select(
     });
 
     let (limit, offset) = limit_pos
+        .filter(|_| !tables.preparing)
         .map(|lp| parse_sql_limit(&after_from[lp + 7..], tables))
         .transpose()?
         .unwrap_or((usize::MAX, 0));
@@ -29440,6 +29564,12 @@ fn exec_sql_aggregate_select(
                 .to_string();
             exprs.push((trimmed.to_string(), def_alias));
         }
+    }
+    if tables.preparing {
+        return Ok(SqlSelectResult {
+            columns: exprs.into_iter().map(|(_, alias)| alias).collect(),
+            ..SqlSelectResult::default()
+        });
     }
     let empty_tables = tables;
     let groups: Vec<Vec<&Vec<String>>> = if let Some(gc) = group_clause {
@@ -48239,6 +48369,10 @@ mod tests {
                 );
                 assert_eq!(setup.exit_code, 0, "{}", setup.stderr);
                 let schema = run(".schema").stdout;
+                assert_eq!(
+                    schema,
+                    "CREATE TABLE t(id INTEGER PRIMARY KEY,k INT UNIQUE,v INT CHECK(v>=0));\n"
+                );
                 let failed = run(&format!(
                     "{begin}; DELETE FROM t WHERE id=1; CREATE TABLE pending(x); {rollback}; COMMIT; SELECT 'continued';"
                 ));

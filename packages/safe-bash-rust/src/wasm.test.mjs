@@ -13,6 +13,7 @@ import "./sqlite-column-headers.wasm.test.mjs";
 import "./sqlite-header-state.wasm.test.mjs";
 import "./sqlite-show-state.wasm.test.mjs";
 import "./sqlite-open.wasm.test.mjs";
+import "./sqlite-schema.wasm.test.mjs";
 import "./sqlite-negative-width.wasm.test.mjs";
 import "./sqlite-unicode-width.wasm.test.mjs";
 import "./sqlite-empty-alias.wasm.test.mjs";

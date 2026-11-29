@@ -1,3 +1,5 @@
+import {runCooperatively, runSynchronously} from "./execution.js";
+import {schemaSelection, schemaLine, schemaIdentifier} from "./schema.js";
 import {formatQueryParts, type QueryOutputOptions} from "./query-output.js";
 import {encodeOutput, formatSqlQuote, publishSqliteOutput, sqlQuoteParts} from "./stream-output.js";
 import {decodeSqlText, encodeSqlText} from "./text-bytes.js";
@@ -931,43 +933,33 @@ export function createSqlite3Command(options: Sqlite3CommandsOptions = {}): Comm
       }
 
       if (cmd === ".schema" || cmd === ".fullschema") {
-        const pattern = parts[1] && !parts[1].startsWith("-") ? parts[1] : undefined;
-        const lines: string[] = [];
-        if (db.tables && db.indexes && db.views && db.triggers) {
-          for (const tbl of db.tables.values()) {
-          if (!pattern || matchGlob(tbl.name.toLowerCase(), pattern.toLowerCase()) || tbl.name.toLowerCase() === pattern.toLowerCase()) {
-            lines.push(`${tbl.sql.replace(/;*\s*$/, "")};`);
-          }
+        let selection: ReturnType<typeof schemaSelection>;
+        try { selection = schemaSelection(parts); }
+        catch (error) {
+          await writeText(context.stderr, `${(error as Error).message}\n`);
+          state.exitCode = 1;
+          state.exitRequested = state.bail;
+          return;
         }
-        for (const idx of db.indexes?.values() ?? []) {
-          if (!pattern || matchGlob(idx.tableName.toLowerCase(), pattern.toLowerCase()) || idx.name.toLowerCase() === pattern.toLowerCase()) {
-            lines.push(`${idx.sql.replace(/;*\s*$/, "")};`);
+        if (selection.debugSql) { await emitOutput(selection.preamble + selection.debugSql); return; }
+        const lines: string[] = [selection.preamble];
+        const rows = await execSingleStmt("SELECT type, name, tbl_name, sql FROM sqlite_master WHERE sql IS NOT NULL;");
+        for (const [type, rawName, rawTable, rawSql] of rows?.rows ?? []) {
+          const name = String(rawName), table = String(rawTable);
+          if (!selection.matches(name, table)) continue;
+          let sql = String(rawSql).trimEnd().replace(/;+$/, "");
+          if (type === "view") {
+            try {
+              const columns = db instanceof SqliteDatabase
+                ? await runCooperatively(db.viewColumns(name), context.signal)
+                : (await execSingleStmt(`PRAGMA table_info("${name.replaceAll('"', '""')}");`))?.rows.map(row => String(row[1]));
+              if (columns?.length) sql += `\n/* ${schemaIdentifier(name)}(${columns.map(schemaIdentifier).join(",")}) */`;
+            } catch (error) { context.signal.throwIfAborted(); if (limitExceeded) throw error; }
           }
+          lines.push(schemaLine(sql, selection.indent));
         }
-        for (const v of db.views?.values() ?? []) {
-          if (!pattern || matchGlob(v.name.toLowerCase(), pattern.toLowerCase()) || v.name.toLowerCase() === pattern.toLowerCase()) {
-            lines.push(`${v.sql.replace(/;*\s*$/, "")};`);
-          }
-        }
-          for (const tr of db.triggers?.values() ?? []) {
-            if (!pattern || matchGlob(tr.tableName.toLowerCase(), pattern.toLowerCase())) {
-              lines.push(`${tr.sql.replace(/;*\s*$/, "")};`);
-            }
-          }
-        } else {
-          const res = await execSingleStmt("SELECT sql, name, tbl_name FROM sqlite_master WHERE sql IS NOT NULL;");
-          for (const r of res?.rows ?? []) {
-            const sqlStr = String(r[0] ?? "");
-            const nameStr = String(r[1] ?? "");
-            const tblStr = String(r[2] ?? "");
-            if (!pattern || matchGlob(nameStr.toLowerCase(), pattern.toLowerCase()) || matchGlob(tblStr.toLowerCase(), pattern.toLowerCase())) {
-              lines.push(`${sqlStr.replace(/;*\s*$/, "")};`);
-            }
-          }
-        }
-        if (lines.length > 0) {
-          await emitOutput(`${lines.join("\n")}\n`);
-        }
+        lines.push(selection.modules);
+        await emitOutput(lines);
         return;
       }
 
@@ -1806,29 +1798,23 @@ export function evalSyncSqlite3(
         return true;
       }
       if (cmd === ".schema" || cmd === ".fullschema") {
-        const pattern = parts[1] && !parts[1].startsWith("-") ? parts[1] : undefined;
-        const lines: string[] = [];
-        for (const tbl of db.tables.values()) {
-          if (!pattern || matchGlob(tbl.name.toLowerCase(), pattern.toLowerCase()) || tbl.name.toLowerCase() === pattern.toLowerCase()) {
-            lines.push(`${tbl.sql.replace(/;*\s*$/, "")};`);
+        const selection = schemaSelection(parts);
+        emitOutput(selection.preamble);
+        if (selection.debugSql) { emitOutput(selection.debugSql); return true; }
+        const rows = db.executeStatement("SELECT type, name, tbl_name, sql FROM sqlite_master WHERE sql IS NOT NULL;");
+        for (const [type, rawName, rawTable, rawSql] of rows?.rows ?? []) {
+          const name = String(rawName), table = String(rawTable);
+          if (!selection.matches(name, table)) continue;
+          let sql = String(rawSql).trimEnd().replace(/;+$/, "");
+          if (type === "view") {
+            try {
+              const columns = runSynchronously(db.viewColumns(name));
+              if (columns?.length) sql += `\n/* ${schemaIdentifier(name)}(${columns.map(schemaIdentifier).join(",")}) */`;
+            } catch { /* Invalid views still expose their stored SQL. */ }
           }
+          emitOutput(schemaLine(sql, selection.indent));
         }
-        for (const idx of db.indexes.values()) {
-          if (!pattern || matchGlob(idx.tableName.toLowerCase(), pattern.toLowerCase()) || idx.name.toLowerCase() === pattern.toLowerCase()) {
-            lines.push(`${idx.sql.replace(/;*\s*$/, "")};`);
-          }
-        }
-        for (const v of db.views.values()) {
-          if (!pattern || matchGlob(v.name.toLowerCase(), pattern.toLowerCase()) || v.name.toLowerCase() === pattern.toLowerCase()) {
-            lines.push(`${v.sql.replace(/;*\s*$/, "")};`);
-          }
-        }
-        for (const tr of db.triggers.values()) {
-          if (!pattern || matchGlob(tr.tableName.toLowerCase(), pattern.toLowerCase())) {
-            lines.push(`${tr.sql.replace(/;*\s*$/, "")};`);
-          }
-        }
-        if (lines.length > 0) emitOutput(`${lines.join("\n")}\n`);
+        emitOutput(selection.modules);
         return true;
       }
       if (cmd === ".indexes" || cmd === ".indices") {

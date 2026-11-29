@@ -145,6 +145,8 @@ function tableStorageColumns(table: TableDef): ColumnDef[] {
 }
 
 interface SnapshotState {
+  schemaOrder: string[];
+  loadedMaster: StoredTableMeta[] | null;
   tables: Map<string, TableDef>;
   indexes: Map<string, IndexDef>;
   views: Map<string, ViewDef>;
@@ -1454,10 +1456,22 @@ export function matchGlob(str: string, pattern: string): boolean {
       while (j < pattern.length && pattern[j] !== "]") {
         j += 1;
       }
+      if (j === pattern.length) return false;
       const cls = pattern.slice(i + 1, j);
       const neg = cls.startsWith("^");
       const body = neg ? cls.slice(1) : cls;
-      regexStr += `[${neg ? "^" : ""}${body.replaceAll("\\", "\\\\").replaceAll("]", "\\]")}]`;
+      const chars = [...body];
+      let ranges = "";
+      for (let k = 0; k < chars.length; k++) {
+        const start = chars[k]!.codePointAt(0)!;
+        ranges += `\\u{${start.toString(16)}}`;
+        if (chars[k + 1] === "-" && chars[k + 2] !== undefined) {
+          const end = chars[k + 2]!.codePointAt(0)!;
+          if (start <= end) ranges += `-\\u{${end.toString(16)}}`;
+          k += 2;
+        }
+      }
+      regexStr += `[${neg ? "^" : ""}${ranges}]`;
       i = j;
     } else {
       regexStr += c.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
@@ -2016,6 +2030,7 @@ export class SqliteDatabase {
   public views = new Map<string, ViewDef>();
   public triggers = new Map<string, TriggerDef>();
   public loadedMaster: StoredTableMeta[] | null = null;
+  private schemaOrder: string[] = [];
   public parameters = new Map<string, SqlValue>();
   public userVersion = 0;
   public applicationId = 0;
@@ -2032,6 +2047,7 @@ export class SqliteDatabase {
   private foreignKeyDepth = 0;
   private outerRows: Record<string, SqlValue>[] = [];
   private preparing = false;
+  private readonly preparingViews = new Set<string>();
   private txSnapshot: SnapshotState | null = null;
   private savepoints = new Map<string, SnapshotState>();
 
@@ -2043,6 +2059,8 @@ export class SqliteDatabase {
     }
     return {
       tables,
+      schemaOrder: [...this.schemaOrder],
+      loadedMaster: this.loadedMaster?.map(entry => ({...entry})) ?? null,
       indexes: new Map(this.indexes),
       views: new Map(this.views),
       triggers: new Map(this.triggers),
@@ -2058,6 +2076,8 @@ export class SqliteDatabase {
       yield;
       this.tables.set(k, cloneTableDef(v));
     }
+    this.schemaOrder = [...snap.schemaOrder];
+    this.loadedMaster = snap.loadedMaster?.map(entry => ({...entry})) ?? null;
     this.indexes = new Map(snap.indexes);
     this.views = new Map(snap.views);
     this.triggers = new Map(snap.triggers);
@@ -2072,6 +2092,8 @@ export class SqliteDatabase {
 
   private *loadFromBytesSteps(bytes: Uint8Array): SqlSteps<void> {
     if (bytes.byteLength === 0) {
+      this.schemaOrder = [];
+      this.loadedMaster = null;
       return;
     }
     const image = readSqliteDatabaseBytes(bytes);
@@ -2108,6 +2130,7 @@ export class SqliteDatabase {
       }
     }
     this.loadedMaster = preservedMaster;
+    this.schemaOrder = preservedMaster.map(entry => `${entry.type}:${entry.name}`);
 
     for (const [tblName, rawRows] of image.tableRows.entries()) {
       yield;
@@ -2215,19 +2238,8 @@ export class SqliteDatabase {
         sql: tbl.sql,
         withoutRowId: tbl.withoutRowId
       });
-      if (
-        tbl.columns.some((c) => {
-          return c.autoIncrement;
-        }) ||
-        tbl.maxAutoInc > 0
-      ) {
-        if (
-          tbl.columns.some((c) => {
-            return c.autoIncrement;
-          })
-        ) {
-          hasAutoIncTable = true;
-        }
+      if (tbl.columns.some(column => column.autoIncrement)) {
+        hasAutoIncTable = true;
         if (tbl.maxAutoInc > 0) {
           seqRows.push({
             rowid: seqRows.length + 1,
@@ -2303,7 +2315,7 @@ export class SqliteDatabase {
       }
     }
 
-    if ((hasAutoIncTable || seqRows.length > 0) && !this.findTable("sqlite_sequence")) {
+    if ((hasAutoIncTable || seqRows.length > 0 || this.schemaOrder.includes("table:sqlite_sequence")) && !this.findTable("sqlite_sequence")) {
       master.push({
         type: "table",
         name: "sqlite_sequence",
@@ -2361,6 +2373,8 @@ export class SqliteDatabase {
       });
     }
 
+    const schemaOrder = new Map(this.schemaOrder.map((key, index) => [key, index]));
+    master.sort((a, b) => (schemaOrder.get(`${a.type}:${a.name}`) ?? Infinity) - (schemaOrder.get(`${b.type}:${b.name}`) ?? Infinity));
     return writeSqliteDatabaseBytes({
       userVersion: this.userVersion,
       applicationId: this.applicationId,
@@ -2446,6 +2460,17 @@ export class SqliteDatabase {
       }
     }
     return undefined;
+  }
+
+  public *viewColumns(name: string): SqlSteps<string[]> {
+    const preparing = this.preparing;
+    this.preparing = true;
+    try {
+      const result = yield* this.executeStatementSteps(`SELECT * FROM "${name.replaceAll('"', '""')}"`);
+      return result?.columns ?? [];
+    } finally {
+      this.preparing = preparing;
+    }
   }
 
   public findView(name: string): ViewDef | undefined {
@@ -2578,6 +2603,7 @@ export class SqliteDatabase {
 
     if (first === "CREATE") {
       yield* this.executeCreate(sql, tokens, positionalParams);
+      this.loadedMaster = null;
       this.schemaCookie += 1;
       return null;
     }
@@ -2841,6 +2867,7 @@ export class SqliteDatabase {
       idx += 2;
     }
     const objName = tokens[idx]?.value ?? "";
+    sql = `CREATE ${virtual ? "VIRTUAL " : unique ? "UNIQUE " : ""}${kind} ${reconstructTokensSql(tokens.slice(idx))}`;
     idx += 1;
 
     if (kind === "TABLE") {
@@ -2881,6 +2908,7 @@ export class SqliteDatabase {
         if (!columns.length || tokens[idx]?.value !== ")" || idx !== tokens.length - 1) {
           throw new Error("unsupported FTS5 table definition");
         }
+        this.schemaOrder.push(`table:${objName}`);
         this.tables.set(objName, {
           name: objName, sql, columns, rows: [], nextRowId: 1, maxAutoInc: 0,
           withoutRowId: false, strict: false, primaryKeyCols: [], uniqueColSets: [], fts5: true
@@ -2916,6 +2944,7 @@ export class SqliteDatabase {
           });
           return { rowid: rIdx + 1, data };
         }, this);
+        this.schemaOrder.push(`table:${objName}`);
         this.tables.set(objName, {
           name: objName,
           sql: `CREATE TABLE ${objName}(${columns
@@ -3102,6 +3131,8 @@ export class SqliteDatabase {
         }
       }
 
+      this.schemaOrder.push(`table:${objName}`);
+      if (columns.some(column => column.autoIncrement) && !this.schemaOrder.includes("table:sqlite_sequence")) this.schemaOrder.push("table:sqlite_sequence");
       this.tables.set(objName, {
         name: objName,
         sql,
@@ -3180,6 +3211,7 @@ export class SqliteDatabase {
           if ((yield* compareKeys(keys[i - 1]!, keys[i]!)) === 0) throw new SqliteConstraintError(`UNIQUE constraint failed: ${cols.map(column => `${tbl.name}.${column}`).join(", ")}`);
         }
       }
+      this.schemaOrder.push(`index:${objName}`);
       this.indexes.set(objName, { name: objName, tableName: tbl.name, unique, columns: cols, collations, sql });
       return;
     }
@@ -3208,6 +3240,7 @@ export class SqliteDatabase {
         return i >= idx && t.value.toUpperCase() === "AS";
       });
       const selectSql = reconstructTokensSql(tokens.slice(asIdx + 1));
+      this.schemaOrder.push(`view:${objName}`);
       this.views.set(objName, {
         name: objName,
         columns: viewCols,
@@ -3274,6 +3307,7 @@ export class SqliteDatabase {
       }
       const beginMatch = /\bBEGIN\b([\s\S]*)\bEND\s*$/i.exec(sql);
       const bodySql = beginMatch ? beginMatch[1]!.trim() : "";
+      this.schemaOrder.push(`trigger:${objName}`);
       this.triggers.set(objName, {
         name: objName,
         timing,
@@ -3519,6 +3553,13 @@ export class SqliteDatabase {
       }
       this.triggers.delete(found);
     }
+    const remaining = new Set([
+      ...[...this.tables.keys()].map(name => `table:${name}`),
+      ...[...this.indexes.keys()].map(name => `index:${name}`),
+      ...[...this.views.keys()].map(name => `view:${name}`),
+      ...[...this.triggers.keys()].map(name => `trigger:${name}`),
+    ]);
+    this.schemaOrder = this.schemaOrder.filter(key => key === "table:sqlite_sequence" || remaining.has(key));
   }
 
   private *executeAlter(tokens: Token[]): SqlSteps<void> {
@@ -3540,9 +3581,15 @@ export class SqliteDatabase {
     if (action === "RENAME") {
       if (tokens[idx]?.value.toUpperCase() === "TO") {
         const newName = tokens[idx + 1]?.value ?? "";
+        this.schemaOrder = this.schemaOrder.map(key => key === `table:${tbl.name}` ? `table:${newName}` : key);
         this.tables.delete(tbl.name);
         tbl.name = newName;
-        tbl.sql = tbl.sql.replace(new RegExp(`\\b${tblName}\\b`, "i"), newName);
+        const schemaTokens = tokenizeSql(tbl.sql);
+        let owner = schemaTokens.findIndex(token => token.type === "word" && token.value.toUpperCase() === "TABLE") + 1;
+        if (schemaTokens[owner]?.value.toUpperCase() === "IF") owner += 3;
+        if (schemaTokens[owner + 1]?.value === ".") owner += 2;
+        schemaTokens[owner] = {type: "ident", value: newName, raw: `"${newName.replaceAll('"', '""')}"`, leading: schemaTokens[owner]?.leading ?? " "};
+        tbl.sql = reconstructTokensSql(schemaTokens);
         this.tables.set(newName, tbl);
         return;
       }
@@ -6913,17 +6960,29 @@ export class SqliteDatabase {
         }
         masterRows.push(entry);
       }
+      if (this.schemaOrder.includes("table:sqlite_sequence") && !this.findTable("sqlite_sequence")) {
+        const row: Record<string, SqlValue> = {type: "table", name: "sqlite_sequence", tbl_name: "sqlite_sequence", rootpage: rp++, sql: "CREATE TABLE sqlite_sequence(name,seq)"};
+        for (const column of cols) row[`${alias}.${column}`] = row[column]!;
+        masterRows.push(row);
+      }
+      const schemaOrder = new Map(this.schemaOrder.map((key, index) => [key, index]));
+      masterRows.sort((a, b) => (schemaOrder.get(`${a.type}:${a.name}`) ?? Infinity) - (schemaOrder.get(`${b.type}:${b.name}`) ?? Infinity));
       return { alias, columns: cols, rows: masterRows };
     }
 
     // Check Views
     const view = this.findView(name);
     if (view) {
-      const res = (yield* this.executeStatementSteps(
-        view.selectSql,
-        positionalParams,
-        cteScope
-      )) ?? { columns: [], rows: [] };
+      if (this.preparing && this.preparingViews.has(view.name)) {
+        throw new Error(`view ${view.name} is circularly defined`);
+      }
+      if (this.preparing) this.preparingViews.add(view.name);
+      let res: QueryResultSet;
+      try {
+        res = (yield* this.executeStatementSteps(view.selectSql, positionalParams, cteScope)) ?? {columns: [], rows: []};
+      } finally {
+        if (this.preparing) this.preparingViews.delete(view.name);
+      }
       const cols = view.columns && view.columns.length > 0 ? view.columns : res.columns;
       const rows = yield* stepMap(res.rows, function* (r, rIdx) { yield;
         res.rows[rIdx] = undefined as any;

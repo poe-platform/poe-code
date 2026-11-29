@@ -31,7 +31,7 @@ fn sqlite_drop_trigger_preserves_names_and_removes_persisted_schema_entry() {
                     SqlBtreeVal::Text(sql),
                 ) if kind == "trigger" => {
                     assert_eq!(table, "t");
-                    assert!(sql.contains(&format!("CREATE TRIGGER \"{name}\" ")));
+                    assert!(sql.starts_with(&format!("CREATE TRIGGER {name} ")));
                     Some(name.as_str())
                 }
                 _ => None,

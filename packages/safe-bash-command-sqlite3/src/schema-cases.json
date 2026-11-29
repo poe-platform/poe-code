@@ -1,0 +1,352 @@
+[
+  {
+    "name": "pattern ",
+    "input": "CREATE TABLE Zebra(n); CREATE INDEX idx ON Zebra(n); CREATE TABLE ab(n); CREATE VIEW v AS SELECT n FROM Zebra; CREATE TRIGGER tr AFTER INSERT ON Zebra BEGIN SELECT 1; END;\n.schema \n",
+    "stdout": "CREATE TABLE Zebra(n);\nCREATE INDEX idx ON Zebra(n);\nCREATE TABLE ab(n);\nCREATE VIEW v AS SELECT n FROM Zebra\n/* v(n) */;\nCREATE TRIGGER tr AFTER INSERT ON Zebra BEGIN SELECT 1; END;\n"
+  },
+  {
+    "name": "pattern z*",
+    "input": "CREATE TABLE Zebra(n); CREATE INDEX idx ON Zebra(n); CREATE TABLE ab(n); CREATE VIEW v AS SELECT n FROM Zebra; CREATE TRIGGER tr AFTER INSERT ON Zebra BEGIN SELECT 1; END;\n.schema z*\n",
+    "stdout": "CREATE TABLE Zebra(n);\nCREATE INDEX idx ON Zebra(n);\nCREATE TRIGGER tr AFTER INSERT ON Zebra BEGIN SELECT 1; END;\n"
+  },
+  {
+    "name": "pattern Z*",
+    "input": "CREATE TABLE Zebra(n); CREATE INDEX idx ON Zebra(n); CREATE TABLE ab(n); CREATE VIEW v AS SELECT n FROM Zebra; CREATE TRIGGER tr AFTER INSERT ON Zebra BEGIN SELECT 1; END;\n.schema Z*\n",
+    "stdout": ""
+  },
+  {
+    "name": "pattern z%",
+    "input": "CREATE TABLE Zebra(n); CREATE INDEX idx ON Zebra(n); CREATE TABLE ab(n); CREATE VIEW v AS SELECT n FROM Zebra; CREATE TRIGGER tr AFTER INSERT ON Zebra BEGIN SELECT 1; END;\n.schema z%\n",
+    "stdout": "CREATE TABLE Zebra(n);\nCREATE INDEX idx ON Zebra(n);\nCREATE TRIGGER tr AFTER INSERT ON Zebra BEGIN SELECT 1; END;\n"
+  },
+  {
+    "name": "pattern a_",
+    "input": "CREATE TABLE Zebra(n); CREATE INDEX idx ON Zebra(n); CREATE TABLE ab(n); CREATE VIEW v AS SELECT n FROM Zebra; CREATE TRIGGER tr AFTER INSERT ON Zebra BEGIN SELECT 1; END;\n.schema a_\n",
+    "stdout": "CREATE TABLE ab(n);\n"
+  },
+  {
+    "name": "pattern idx",
+    "input": "CREATE TABLE Zebra(n); CREATE INDEX idx ON Zebra(n); CREATE TABLE ab(n); CREATE VIEW v AS SELECT n FROM Zebra; CREATE TRIGGER tr AFTER INSERT ON Zebra BEGIN SELECT 1; END;\n.schema idx\n",
+    "stdout": ""
+  },
+  {
+    "name": "pattern main.Zebra",
+    "input": "CREATE TABLE Zebra(n); CREATE INDEX idx ON Zebra(n); CREATE TABLE ab(n); CREATE VIEW v AS SELECT n FROM Zebra; CREATE TRIGGER tr AFTER INSERT ON Zebra BEGIN SELECT 1; END;\n.schema main.Zebra\n",
+    "stdout": "CREATE TABLE Zebra(n);\nCREATE INDEX idx ON Zebra(n);\nCREATE TRIGGER tr AFTER INSERT ON Zebra BEGIN SELECT 1; END;\n"
+  },
+  {
+    "name": "pattern v",
+    "input": "CREATE TABLE Zebra(n); CREATE INDEX idx ON Zebra(n); CREATE TABLE ab(n); CREATE VIEW v AS SELECT n FROM Zebra; CREATE TRIGGER tr AFTER INSERT ON Zebra BEGIN SELECT 1; END;\n.schema v\n",
+    "stdout": "CREATE VIEW v AS SELECT n FROM Zebra\n/* v(n) */;\n"
+  },
+  {
+    "name": "pattern tr",
+    "input": "CREATE TABLE Zebra(n); CREATE INDEX idx ON Zebra(n); CREATE TABLE ab(n); CREATE VIEW v AS SELECT n FROM Zebra; CREATE TRIGGER tr AFTER INSERT ON Zebra BEGIN SELECT 1; END;\n.schema tr\n",
+    "stdout": ""
+  },
+  {
+    "name": "pattern [za]*",
+    "input": "CREATE TABLE Zebra(n); CREATE INDEX idx ON Zebra(n); CREATE TABLE ab(n); CREATE VIEW v AS SELECT n FROM Zebra; CREATE TRIGGER tr AFTER INSERT ON Zebra BEGIN SELECT 1; END;\n.schema [za]*\n",
+    "stdout": "CREATE TABLE Zebra(n);\nCREATE INDEX idx ON Zebra(n);\nCREATE TABLE ab(n);\nCREATE TRIGGER tr AFTER INSERT ON Zebra BEGIN SELECT 1; END;\n"
+  },
+  {
+    "name": "pattern --nosys",
+    "input": "CREATE TABLE Zebra(n); CREATE INDEX idx ON Zebra(n); CREATE TABLE ab(n); CREATE VIEW v AS SELECT n FROM Zebra; CREATE TRIGGER tr AFTER INSERT ON Zebra BEGIN SELECT 1; END;\n.schema --nosys\n",
+    "stdout": "CREATE TABLE Zebra(n);\nCREATE INDEX idx ON Zebra(n);\nCREATE TABLE ab(n);\nCREATE VIEW v AS SELECT n FROM Zebra\n/* v(n) */;\nCREATE TRIGGER tr AFTER INSERT ON Zebra BEGIN SELECT 1; END;\n"
+  },
+  {
+    "name": "BEGIN; DROP TABLE Zebra; CREATE TABLE pending(n); ROLLBACK;",
+    "input": "CREATE TABLE Zebra(n); CREATE INDEX idx ON Zebra(n); CREATE TABLE ab(n);\nBEGIN; DROP TABLE Zebra; CREATE TABLE pending(n); ROLLBACK;\n.schema\n",
+    "stdout": "CREATE TABLE Zebra(n);\nCREATE INDEX idx ON Zebra(n);\nCREATE TABLE ab(n);\n"
+  },
+  {
+    "name": "SAVEPOINT s; DROP INDEX idx; CREATE TABLE pending(n); ROLLBACK TO s;",
+    "input": "CREATE TABLE Zebra(n); CREATE INDEX idx ON Zebra(n); CREATE TABLE ab(n);\nSAVEPOINT s; DROP INDEX idx; CREATE TABLE pending(n); ROLLBACK TO s;\n.schema\n",
+    "stdout": "CREATE TABLE Zebra(n);\nCREATE INDEX idx ON Zebra(n);\nCREATE TABLE ab(n);\n"
+  },
+  {
+    "name": "ALTER TABLE ab RENAME TO renamed;",
+    "input": "CREATE TABLE Zebra(n); CREATE INDEX idx ON Zebra(n); CREATE TABLE ab(n);\nALTER TABLE ab RENAME TO renamed;\n.schema\n",
+    "stdout": "CREATE TABLE Zebra(n);\nCREATE INDEX idx ON Zebra(n);\nCREATE TABLE IF NOT EXISTS \"renamed\"(n);\n"
+  },
+  {
+    "name": "DROP INDEX idx; CREATE INDEX idx ON ab(n);",
+    "input": "CREATE TABLE Zebra(n); CREATE INDEX idx ON Zebra(n); CREATE TABLE ab(n);\nDROP INDEX idx; CREATE INDEX idx ON ab(n);\n.schema\n",
+    "stdout": "CREATE TABLE Zebra(n);\nCREATE TABLE ab(n);\nCREATE INDEX idx ON ab(n);\n"
+  },
+  {
+    "name": "create table if not exists Zebra(n);",
+    "input": "create table if not exists Zebra(n);\n.schema\n",
+    "stdout": "CREATE TABLE Zebra(n);\n"
+  },
+  {
+    "name": "CREATE TABLE \"a_b\"(\"select\" INTEGER);",
+    "input": "CREATE TABLE \"a_b\"(\"select\" INTEGER);\n.schema a\\_b\n",
+    "stdout": "CREATE TABLE IF NOT EXISTS \"a_b\"(\"select\" INTEGER);\n"
+  },
+  {
+    "name": "CREATE TABLE \"é\"(n);",
+    "input": "CREATE TABLE \"é\"(n);\n.schema ?\n",
+    "stdout": "CREATE TABLE IF NOT EXISTS \"é\"(n);\n"
+  },
+  {
+    "name": "CREATE TABLE a(n);",
+    "input": "CREATE TABLE a(n);\n.schema [\n",
+    "stdout": ""
+  },
+  {
+    "name": "CREATE TABLE \"select\"(\"from\"); CREATE VIEW \"order\" AS SELECT * FROM \"select\";",
+    "input": "CREATE TABLE \"select\"(\"from\"); CREATE VIEW \"order\" AS SELECT * FROM \"select\";\n.schema order\n",
+    "stdout": "CREATE VIEW \"order\" AS SELECT * FROM \"select\"\n/* \"order\"(\"from\") */;\n"
+  },
+  {
+    "name": "CREATE TABLE t(id INTEGER PRIMARY KEY AUTOINCREMENT); CREATE TABLE sqlitex(n);",
+    "input": "CREATE TABLE t(id INTEGER PRIMARY KEY AUTOINCREMENT); CREATE TABLE sqlitex(n);\n.schema\n",
+    "stdout": "CREATE TABLE t(id INTEGER PRIMARY KEY AUTOINCREMENT);\nCREATE TABLE sqlite_sequence(name,seq);\nCREATE TABLE sqlitex(n);\n"
+  },
+  {
+    "name": "CREATE TABLE t(id INTEGER PRIMARY KEY AUTOINCREMENT); CREATE TABLE sqlitex(n);",
+    "input": "CREATE TABLE t(id INTEGER PRIMARY KEY AUTOINCREMENT); CREATE TABLE sqlitex(n);\n.schema --nosys\n",
+    "stdout": "CREATE TABLE t(id INTEGER PRIMARY KEY AUTOINCREMENT);\nCREATE TABLE sqlitex(n);\n"
+  },
+  {
+    "name": "CREATE TABLE t(id INTEGER PRIMARY KEY AUTOINCREMENT); DROP TABLE t;",
+    "input": "CREATE TABLE t(id INTEGER PRIMARY KEY AUTOINCREMENT); DROP TABLE t;\n.schema\n",
+    "stdout": "CREATE TABLE sqlite_sequence(name,seq);\n"
+  },
+  {
+    "name": "CREATE TABLE zebra(n); CREATE TABLE alpha(n); CREATE TABLE IF NOT EXISTS zebra(other);",
+    "input": "CREATE TABLE zebra(n); CREATE TABLE alpha(n); CREATE TABLE IF NOT EXISTS zebra(other);\n.schema\n",
+    "stdout": "CREATE TABLE zebra(n);\nCREATE TABLE alpha(n);\n"
+  },
+  {
+    "name": "sqlite_master",
+    "input": "CREATE TABLE t(n);\n.schema sqlite_master\n",
+    "stdout": "CREATE TABLE sqlite_master (\n  type text,\n  name text,\n  tbl_name text,\n  rootpage integer,\n  sql text\n);\n"
+  },
+  {
+    "name": "sqlite_schema",
+    "input": "CREATE TABLE t(n);\n.schema sqlite_schema\n",
+    "stdout": "CREATE TABLE sqlite_schema (\n  type text,\n  name text,\n  tbl_name text,\n  rootpage integer,\n  sql text\n);\n"
+  },
+  {
+    "name": "sqlite_temp_master",
+    "input": "CREATE TABLE t(n);\n.schema sqlite_temp_master\n",
+    "stdout": "CREATE TABLE sqlite_temp_master (\n  type text,\n  name text,\n  tbl_name text,\n  rootpage integer,\n  sql text\n);\n"
+  },
+  {
+    "name": "%",
+    "input": "CREATE TABLE t(n);\n.schema %\n",
+    "stdout": "CREATE TABLE % (\n  type text,\n  name text,\n  tbl_name text,\n  rootpage integer,\n  sql text\n);\nCREATE TABLE t(n);\n/* completion(candidate) */;\n/* fsdir(name,mode,mtime,data,level) */;\n/* generate_series(value) */;\n/* pragma_database_list(seq,name,file) */;\n/* pragma_module_list(name) */;\n"
+  },
+  {
+    "name": "sqlite_%",
+    "input": "CREATE TABLE t(n);\n.schema sqlite_%\n",
+    "stdout": "CREATE TABLE sqlite_% (\n  type text,\n  name text,\n  tbl_name text,\n  rootpage integer,\n  sql text\n);\n"
+  },
+  {
+    "name": "sqlite_*",
+    "input": "CREATE TABLE t(n);\n.schema sqlite_*\n",
+    "stdout": ""
+  },
+  {
+    "name": "--indent",
+    "input": "CREATE TABLE t(abcdefghijklmnopqrstuvwxyz TEXT, bcdefghijklmnopqrstuvwxyz INTEGER, cdefghijklmnopqrstuvwxyz REAL); CREATE INDEX i ON t(abcdefghijklmnopqrstuvwxyz, bcdefghijklmnopqrstuvwxyz) WHERE bcdefghijklmnopqrstuvwxyz > 5 AND cdefghijklmnopqrstuvwxyz IS NOT NULL;\n.schema --indent\n",
+    "stdout": "CREATE TABLE t(\n  abcdefghijklmnopqrstuvwxyz TEXT,\n  bcdefghijklmnopqrstuvwxyz INTEGER,\n  cdefghijklmnopqrstuvwxyz REAL\n);\nCREATE INDEX i ON t(\n  abcdefghijklmnopqrstuvwxyz,\n  bcdefghijklmnopqrstuvwxyz\n) WHERE bcdefghijklmnopqrstuvwxyz > 5 \n    AND cdefghijklmnopqrstuvwxyz IS NOT NULL;\n"
+  },
+  {
+    "name": "-indent",
+    "input": "CREATE TABLE t(abcdefghijklmnopqrstuvwxyz TEXT, bcdefghijklmnopqrstuvwxyz INTEGER, cdefghijklmnopqrstuvwxyz REAL); CREATE INDEX i ON t(abcdefghijklmnopqrstuvwxyz, bcdefghijklmnopqrstuvwxyz) WHERE bcdefghijklmnopqrstuvwxyz > 5 AND cdefghijklmnopqrstuvwxyz IS NOT NULL;\n.schema -indent\n",
+    "stdout": "CREATE TABLE t(\n  abcdefghijklmnopqrstuvwxyz TEXT,\n  bcdefghijklmnopqrstuvwxyz INTEGER,\n  cdefghijklmnopqrstuvwxyz REAL\n);\nCREATE INDEX i ON t(\n  abcdefghijklmnopqrstuvwxyz,\n  bcdefghijklmnopqrstuvwxyz\n) WHERE bcdefghijklmnopqrstuvwxyz > 5 \n    AND cdefghijklmnopqrstuvwxyz IS NOT NULL;\n"
+  },
+  {
+    "name": "--debug",
+    "input": "CREATE TABLE t(abcdefghijklmnopqrstuvwxyz TEXT, bcdefghijklmnopqrstuvwxyz INTEGER, cdefghijklmnopqrstuvwxyz REAL); CREATE INDEX i ON t(abcdefghijklmnopqrstuvwxyz, bcdefghijklmnopqrstuvwxyz) WHERE bcdefghijklmnopqrstuvwxyz > 5 AND cdefghijklmnopqrstuvwxyz IS NOT NULL;\n.schema --debug\n",
+    "stdout": "SQL: SELECT sql FROM(SELECT shell_add_schema(sql,NULL,name) AS sql, type, tbl_name, name, rowid,1 AS snum, 'main' AS sname FROM main.sqlite_schema) WHERE sql IS NOT NULL ORDER BY snum, rowid;\n"
+  },
+  {
+    "name": "--debug t",
+    "input": "CREATE TABLE t(abcdefghijklmnopqrstuvwxyz TEXT, bcdefghijklmnopqrstuvwxyz INTEGER, cdefghijklmnopqrstuvwxyz REAL); CREATE INDEX i ON t(abcdefghijklmnopqrstuvwxyz, bcdefghijklmnopqrstuvwxyz) WHERE bcdefghijklmnopqrstuvwxyz > 5 AND cdefghijklmnopqrstuvwxyz IS NOT NULL;\n.schema --debug t\n",
+    "stdout": "SQL: SELECT sql FROM(SELECT shell_add_schema(sql,NULL,name) AS sql, type, tbl_name, name, rowid,1 AS snum, 'main' AS sname FROM main.sqlite_schema UNION ALL SELECT shell_module_schema(name), 'table', name, name, name, 9e+99, 'main' FROM pragma_module_list) WHERE lower(tbl_name) LIKE 't' ESCAPE '\\'  AND sql IS NOT NULL ORDER BY snum, rowid;\n"
+  },
+  {
+    "name": "--debug --nosys t*",
+    "input": "CREATE TABLE t(abcdefghijklmnopqrstuvwxyz TEXT, bcdefghijklmnopqrstuvwxyz INTEGER, cdefghijklmnopqrstuvwxyz REAL); CREATE INDEX i ON t(abcdefghijklmnopqrstuvwxyz, bcdefghijklmnopqrstuvwxyz) WHERE bcdefghijklmnopqrstuvwxyz > 5 AND cdefghijklmnopqrstuvwxyz IS NOT NULL;\n.schema --debug --nosys t*\n",
+    "stdout": "SQL: SELECT sql FROM(SELECT shell_add_schema(sql,NULL,name) AS sql, type, tbl_name, name, rowid,1 AS snum, 'main' AS sname FROM main.sqlite_schema UNION ALL SELECT shell_module_schema(name), 'table', name, name, name, 9e+99, 'main' FROM pragma_module_list) WHERE lower(tbl_name) GLOB 't*' AND name NOT LIKE 'sqlite__%%' ESCAPE '_' AND sql IS NOT NULL ORDER BY snum, rowid;\n"
+  },
+  {
+    "name": "--debug --nosys '%'",
+    "input": "CREATE TABLE t(abcdefghijklmnopqrstuvwxyz TEXT, bcdefghijklmnopqrstuvwxyz INTEGER, cdefghijklmnopqrstuvwxyz REAL); CREATE INDEX i ON t(abcdefghijklmnopqrstuvwxyz, bcdefghijklmnopqrstuvwxyz) WHERE bcdefghijklmnopqrstuvwxyz > 5 AND cdefghijklmnopqrstuvwxyz IS NOT NULL;\n.schema --debug --nosys '%'\n",
+    "stdout": "CREATE TABLE % (\n  type text,\n  name text,\n  tbl_name text,\n  rootpage integer,\n  sql text\n);\nSQL: SELECT sql FROM(SELECT shell_add_schema(sql,NULL,name) AS sql, type, tbl_name, name, rowid,1 AS snum, 'main' AS sname FROM main.sqlite_schema UNION ALL SELECT shell_module_schema(name), 'table', name, name, name, 9e+99, 'main' FROM pragma_module_list) WHERE lower(tbl_name) LIKE '%' ESCAPE '\\'  AND name NOT LIKE 'sqlite__%%' ESCAPE '_' AND sql IS NOT NULL ORDER BY snum, rowid;\n"
+  },
+  {
+    "name": "--debug main.t",
+    "input": "CREATE TABLE t(abcdefghijklmnopqrstuvwxyz TEXT, bcdefghijklmnopqrstuvwxyz INTEGER, cdefghijklmnopqrstuvwxyz REAL); CREATE INDEX i ON t(abcdefghijklmnopqrstuvwxyz, bcdefghijklmnopqrstuvwxyz) WHERE bcdefghijklmnopqrstuvwxyz > 5 AND cdefghijklmnopqrstuvwxyz IS NOT NULL;\n.schema --debug main.t\n",
+    "stdout": "SQL: SELECT sql FROM(SELECT shell_add_schema(sql,NULL,name) AS sql, type, tbl_name, name, rowid,1 AS snum, 'main' AS sname FROM main.sqlite_schema UNION ALL SELECT shell_module_schema(name), 'table', name, name, name, 9e+99, 'main' FROM pragma_module_list) WHERE lower(printf('%s.%s',sname,tbl_name)) LIKE 'main.t' ESCAPE '\\'  AND sql IS NOT NULL ORDER BY snum, rowid;\n"
+  },
+  {
+    "name": "CREATE normalized declarations",
+    "input": "CREATE TABLE IF NOT EXISTS \"Zebra\"(n); CREATE INDEX IF NOT EXISTS idx ON \"Zebra\"(n); CREATE VIEW IF NOT EXISTS v AS SELECT n FROM \"Zebra\"; CREATE TRIGGER IF NOT EXISTS tr AFTER INSERT ON \"Zebra\" BEGIN SELECT 1; END;\n.schema  \n",
+    "stdout": "CREATE TABLE IF NOT EXISTS \"Zebra\"(n);\nCREATE INDEX idx ON \"Zebra\"(n);\nCREATE VIEW v AS SELECT n FROM \"Zebra\"\n/* v(n) */;\nCREATE TRIGGER tr AFTER INSERT ON \"Zebra\" BEGIN SELECT 1; END;\n"
+  },
+  {
+    "name": "create normalized declarations",
+    "input": "create TABLE IF NOT EXISTS \"Zebra\"(n); create INDEX IF NOT EXISTS idx ON \"Zebra\"(n); create VIEW IF NOT EXISTS v AS SELECT n FROM \"Zebra\"; create TRIGGER IF NOT EXISTS tr AFTER INSERT ON \"Zebra\" BEGIN SELECT 1; END;\n.schema  \n",
+    "stdout": "CREATE TABLE IF NOT EXISTS \"Zebra\"(n);\nCREATE INDEX idx ON \"Zebra\"(n);\nCREATE VIEW v AS SELECT n FROM \"Zebra\"\n/* v(n) */;\nCREATE TRIGGER tr AFTER INSERT ON \"Zebra\" BEGIN SELECT 1; END;\n"
+  },
+  {
+    "name": "view columns without evaluating scalar expressions",
+    "input": "CREATE VIEW v AS SELECT abs(-9223372036854775808) AS n;\n.schema\n",
+    "stdout": "CREATE VIEW v AS SELECT abs(-9223372036854775808) AS n\n/* v(n) */;\n"
+  },
+  {
+    "name": "view columns without executing row expressions",
+    "input": "CREATE VIEW v AS SELECT abs(-9223372036854775808) AS n FROM generate_series(1,3);\n.schema\n",
+    "stdout": "CREATE VIEW v AS SELECT abs(-9223372036854775808) AS n FROM generate_series(1,3)\n/* v(n) */;\n"
+  },
+  {
+    "name": "nested view columns without executing rows",
+    "input": "CREATE VIEW source AS SELECT value FROM generate_series(1,3); CREATE VIEW v AS SELECT abs(-9223372036854775808) AS n FROM source;\n.schema\n",
+    "stdout": "CREATE VIEW source AS SELECT value FROM generate_series(1,3)\n/* source(value) */;\nCREATE VIEW v AS SELECT abs(-9223372036854775808) AS n FROM source\n/* v(n) */;\n"
+  },
+  {
+    "name": "aggregate view column aliases",
+    "input": "CREATE VIEW v AS SELECT count(*) n, sum(value) AS total FROM generate_series(1,3);\n.schema\n",
+    "stdout": "CREATE VIEW v AS SELECT count(*) n, sum(value) AS total FROM generate_series(1,3)\n/* v(n,total) */;\n"
+  },
+  {
+    "name": "circular view definitions",
+    "input": "CREATE VIEW v AS SELECT * FROM w; CREATE VIEW w AS SELECT * FROM v;\n.schema\n",
+    "stdout": "CREATE VIEW v AS SELECT * FROM w;\nCREATE VIEW w AS SELECT * FROM v;\n"
+  },
+  {
+    "name": "CREATE VIEW \"quoted\"\"view\" AS SELECT 1 AS n;",
+    "input": "CREATE VIEW \"quoted\"\"view\" AS SELECT 1 AS n;\n.schema\n",
+    "stdout": "CREATE VIEW \"quoted\"\"view\" AS SELECT 1 AS n\n/* \"quoted\"\"view\"(n) */;\n"
+  },
+  {
+    "name": "CREATE VIEW \"café\" AS SELECT 1 AS \"é\";",
+    "input": "CREATE VIEW \"café\" AS SELECT 1 AS \"é\";\n.schema\n",
+    "stdout": "CREATE VIEW \"café\" AS SELECT 1 AS \"é\"\n/* \"café\"(\"é\") */;\n"
+  },
+  {
+    "name": "CREATE VIEW \"space view\" AS SELECT 1 AS \"space column\";",
+    "input": "CREATE VIEW \"space view\" AS SELECT 1 AS \"space column\";\n.schema\n",
+    "stdout": "CREATE VIEW \"space view\" AS SELECT 1 AS \"space column\"\n/* \"space view\"(\"space column\") */;\n"
+  },
+  {
+    "name": "CREATE VIEW v(a,b) AS SELECT 1 AS n;",
+    "input": "CREATE VIEW v(a,b) AS SELECT 1 AS n;\n.schema\n",
+    "stdout": "CREATE VIEW v(a,b) AS SELECT 1 AS n\n/* v(a,b) */;\n"
+  },
+  {
+    "name": "CREATE VIEW v(a,b) AS SELECT 1,2;",
+    "input": "CREATE VIEW v(a,b) AS SELECT 1,2;\n.schema\n",
+    "stdout": "CREATE VIEW v(a,b) AS SELECT 1,2\n/* v(a,b) */;\n"
+  },
+  {
+    "name": "view columns without evaluating VALUES projections",
+    "input": "CREATE VIEW v AS SELECT abs(-9223372036854775808) AS n FROM (VALUES(1),(2));\n.schema\n",
+    "stdout": "CREATE VIEW v AS SELECT abs(-9223372036854775808) AS n FROM (VALUES(1),(2))\n/* v(n) */;\n"
+  },
+  {
+    "name": "view columns without evaluating compound limits",
+    "input": "CREATE VIEW v AS SELECT 1 AS n UNION ALL SELECT 2 LIMIT abs(-9223372036854775808);\n.schema\n",
+    "stdout": "CREATE VIEW v AS SELECT 1 AS n UNION ALL SELECT 2 LIMIT abs(-9223372036854775808)\n/* v(n) */;\n"
+  },
+  {
+    "name": "GLOB []a]",
+    "input": "CREATE TABLE \"a\"(n);CREATE TABLE \"z\"(n);CREATE TABLE \"-\"(n);CREATE TABLE \"^\"(n);CREATE TABLE \"]\"(n);CREATE TABLE \"[\"(n);CREATE TABLE \"é\"(n);CREATE TABLE \"😀\"(n);\n.schema []a]\n",
+    "stdout": "CREATE TABLE IF NOT EXISTS \"a\"(n);\nCREATE TABLE IF NOT EXISTS \"]\"(n);\n"
+  },
+  {
+    "name": "GLOB [^]]",
+    "input": "CREATE TABLE \"a\"(n);CREATE TABLE \"z\"(n);CREATE TABLE \"-\"(n);CREATE TABLE \"^\"(n);CREATE TABLE \"]\"(n);CREATE TABLE \"[\"(n);CREATE TABLE \"é\"(n);CREATE TABLE \"😀\"(n);\n.schema [^]]\n",
+    "stdout": "CREATE TABLE IF NOT EXISTS \"a\"(n);\nCREATE TABLE IF NOT EXISTS \"z\"(n);\nCREATE TABLE IF NOT EXISTS \"-\"(n);\nCREATE TABLE IF NOT EXISTS \"^\"(n);\nCREATE TABLE IF NOT EXISTS \"[\"(n);\nCREATE TABLE IF NOT EXISTS \"é\"(n);\nCREATE TABLE IF NOT EXISTS \"😀\"(n);\n"
+  },
+  {
+    "name": "GLOB [z-a]",
+    "input": "CREATE TABLE \"a\"(n);CREATE TABLE \"z\"(n);CREATE TABLE \"-\"(n);CREATE TABLE \"^\"(n);CREATE TABLE \"]\"(n);CREATE TABLE \"[\"(n);CREATE TABLE \"é\"(n);CREATE TABLE \"😀\"(n);\n.schema [z-a]\n",
+    "stdout": "CREATE TABLE IF NOT EXISTS \"z\"(n);\n"
+  },
+  {
+    "name": "GLOB [a-z-]",
+    "input": "CREATE TABLE \"a\"(n);CREATE TABLE \"z\"(n);CREATE TABLE \"-\"(n);CREATE TABLE \"^\"(n);CREATE TABLE \"]\"(n);CREATE TABLE \"[\"(n);CREATE TABLE \"é\"(n);CREATE TABLE \"😀\"(n);\n.schema [a-z-]\n",
+    "stdout": "CREATE TABLE IF NOT EXISTS \"a\"(n);\nCREATE TABLE IF NOT EXISTS \"z\"(n);\nCREATE TABLE IF NOT EXISTS \"-\"(n);\n"
+  },
+  {
+    "name": "GLOB [-az]",
+    "input": "CREATE TABLE \"a\"(n);CREATE TABLE \"z\"(n);CREATE TABLE \"-\"(n);CREATE TABLE \"^\"(n);CREATE TABLE \"]\"(n);CREATE TABLE \"[\"(n);CREATE TABLE \"é\"(n);CREATE TABLE \"😀\"(n);\n.schema [-az]\n",
+    "stdout": "CREATE TABLE IF NOT EXISTS \"a\"(n);\nCREATE TABLE IF NOT EXISTS \"z\"(n);\nCREATE TABLE IF NOT EXISTS \"-\"(n);\n"
+  },
+  {
+    "name": "GLOB [[]",
+    "input": "CREATE TABLE \"a\"(n);CREATE TABLE \"z\"(n);CREATE TABLE \"-\"(n);CREATE TABLE \"^\"(n);CREATE TABLE \"]\"(n);CREATE TABLE \"[\"(n);CREATE TABLE \"é\"(n);CREATE TABLE \"😀\"(n);\n.schema [[]\n",
+    "stdout": "CREATE TABLE IF NOT EXISTS \"[\"(n);\n"
+  },
+  {
+    "name": "GLOB [^]a]",
+    "input": "CREATE TABLE \"a\"(n);CREATE TABLE \"z\"(n);CREATE TABLE \"-\"(n);CREATE TABLE \"^\"(n);CREATE TABLE \"]\"(n);CREATE TABLE \"[\"(n);CREATE TABLE \"é\"(n);CREATE TABLE \"😀\"(n);\n.schema [^]a]\n",
+    "stdout": "CREATE TABLE IF NOT EXISTS \"z\"(n);\nCREATE TABLE IF NOT EXISTS \"-\"(n);\nCREATE TABLE IF NOT EXISTS \"^\"(n);\nCREATE TABLE IF NOT EXISTS \"[\"(n);\nCREATE TABLE IF NOT EXISTS \"é\"(n);\nCREATE TABLE IF NOT EXISTS \"😀\"(n);\n"
+  },
+  {
+    "name": "GLOB [é-😀]",
+    "input": "CREATE TABLE \"a\"(n);CREATE TABLE \"z\"(n);CREATE TABLE \"-\"(n);CREATE TABLE \"^\"(n);CREATE TABLE \"]\"(n);CREATE TABLE \"[\"(n);CREATE TABLE \"é\"(n);CREATE TABLE \"😀\"(n);\n.schema [é-😀]\n",
+    "stdout": "CREATE TABLE IF NOT EXISTS \"é\"(n);\nCREATE TABLE IF NOT EXISTS \"😀\"(n);\n"
+  },
+  {
+    "name": "GLOB [a^]",
+    "input": "CREATE TABLE \"a\"(n);CREATE TABLE \"z\"(n);CREATE TABLE \"-\"(n);CREATE TABLE \"^\"(n);CREATE TABLE \"]\"(n);CREATE TABLE \"[\"(n);CREATE TABLE \"é\"(n);CREATE TABLE \"😀\"(n);\n.schema [a^]\n",
+    "stdout": "CREATE TABLE IF NOT EXISTS \"a\"(n);\nCREATE TABLE IF NOT EXISTS \"^\"(n);\n"
+  },
+  {
+    "name": "GLOB [^]",
+    "input": "CREATE TABLE \"a\"(n);CREATE TABLE \"z\"(n);CREATE TABLE \"-\"(n);CREATE TABLE \"^\"(n);CREATE TABLE \"]\"(n);CREATE TABLE \"[\"(n);CREATE TABLE \"é\"(n);CREATE TABLE \"😀\"(n);\n.schema [^]\n",
+    "stdout": ""
+  },
+  {
+    "name": "GLOB []",
+    "input": "CREATE TABLE \"a\"(n);CREATE TABLE \"z\"(n);CREATE TABLE \"-\"(n);CREATE TABLE \"^\"(n);CREATE TABLE \"]\"(n);CREATE TABLE \"[\"(n);CREATE TABLE \"é\"(n);CREATE TABLE \"😀\"(n);\n.schema []\n",
+    "stdout": ""
+  },
+  {
+    "name": "GLOB [a-]",
+    "input": "CREATE TABLE \"a\"(n);CREATE TABLE \"z\"(n);CREATE TABLE \"-\"(n);CREATE TABLE \"^\"(n);CREATE TABLE \"]\"(n);CREATE TABLE \"[\"(n);CREATE TABLE \"é\"(n);CREATE TABLE \"😀\"(n);\n.schema [a-]\n",
+    "stdout": "CREATE TABLE IF NOT EXISTS \"a\"(n);\nCREATE TABLE IF NOT EXISTS \"-\"(n);\n"
+  },
+  {
+    "name": "GLOB [a-b-c]",
+    "input": "CREATE TABLE \"a\"(n);CREATE TABLE \"z\"(n);CREATE TABLE \"-\"(n);CREATE TABLE \"^\"(n);CREATE TABLE \"]\"(n);CREATE TABLE \"[\"(n);CREATE TABLE \"é\"(n);CREATE TABLE \"😀\"(n);\n.schema [a-b-c]\n",
+    "stdout": "CREATE TABLE IF NOT EXISTS \"a\"(n);\nCREATE TABLE IF NOT EXISTS \"-\"(n);\n"
+  },
+  {
+    "name": "GLOB [z-a-c]",
+    "input": "CREATE TABLE \"a\"(n);CREATE TABLE \"z\"(n);CREATE TABLE \"-\"(n);CREATE TABLE \"^\"(n);CREATE TABLE \"]\"(n);CREATE TABLE \"[\"(n);CREATE TABLE \"é\"(n);CREATE TABLE \"😀\"(n);\n.schema [z-a-c]\n",
+    "stdout": "CREATE TABLE IF NOT EXISTS \"z\"(n);\nCREATE TABLE IF NOT EXISTS \"-\"(n);\n"
+  },
+  {
+    "name": "GLOB [^z-a]",
+    "input": "CREATE TABLE \"a\"(n);CREATE TABLE \"z\"(n);CREATE TABLE \"-\"(n);CREATE TABLE \"^\"(n);CREATE TABLE \"]\"(n);CREATE TABLE \"[\"(n);CREATE TABLE \"é\"(n);CREATE TABLE \"😀\"(n);\n.schema [^z-a]\n",
+    "stdout": "CREATE TABLE IF NOT EXISTS \"a\"(n);\nCREATE TABLE IF NOT EXISTS \"-\"(n);\nCREATE TABLE IF NOT EXISTS \"^\"(n);\nCREATE TABLE IF NOT EXISTS \"]\"(n);\nCREATE TABLE IF NOT EXISTS \"[\"(n);\nCREATE TABLE IF NOT EXISTS \"é\"(n);\nCREATE TABLE IF NOT EXISTS \"😀\"(n);\n"
+  },
+  {
+    "name": "quoted trigger owner and immediate execution",
+    "input": "CREATE TABLE \"a b\"(n); CREATE TABLE audit(n);\nCREATE TRIGGER tr AFTER INSERT ON \"a b\" BEGIN INSERT INTO audit VALUES(NEW.n); END;\nINSERT INTO \"a b\" VALUES(7); SELECT count(*) FROM audit;\n.schema ?\n.schema \"a b\"\n",
+    "stdout": "1\nCREATE TABLE IF NOT EXISTS \"a b\"(n);\nCREATE TRIGGER tr AFTER INSERT ON \"a b\" BEGIN INSERT INTO audit VALUES(NEW.n); END;\n"
+  },
+  {
+    "name": "escaped quote index owner and view source",
+    "input": "CREATE TABLE \"a\"\"b\"(n); CREATE INDEX idx ON \"a\"\"b\"(n); CREATE VIEW v AS SELECT n FROM \"a\"\"b\";\n.schema\n",
+    "stdout": "CREATE TABLE IF NOT EXISTS \"a\"\"b\"(n);\nCREATE INDEX idx ON \"a\"\"b\"(n);\nCREATE VIEW v AS SELECT n FROM \"a\"\"b\"\n/* v(n) */;\n"
+  },
+  {
+    "name": "qualified quoted view source and alias",
+    "input": "CREATE TABLE \"a\"\"b\"(n); CREATE VIEW v AS SELECT n FROM \"main\".\"a\"\"b\" AS \"x y\";\n.schema\n",
+    "stdout": "CREATE TABLE IF NOT EXISTS \"a\"\"b\"(n);\nCREATE VIEW v AS SELECT n FROM \"main\".\"a\"\"b\" AS \"x y\"\n/* v(n) */;\n"
+  },
+  {
+    "name": "quoted view source with bare alias",
+    "input": "CREATE TABLE \"a b\"(n); CREATE VIEW v AS SELECT n FROM \"a b\" \"x y\";\n.schema\n",
+    "stdout": "CREATE TABLE IF NOT EXISTS \"a b\"(n);\nCREATE VIEW v AS SELECT n FROM \"a b\" \"x y\"\n/* v(n) */;\n"
+  }
+]

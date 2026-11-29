@@ -3299,7 +3299,7 @@ fn try_eval_jq_builtin(
                             } else {
                                 String::new()
                             };
-                            if !flags.chars().all(|c| "gimns".contains(c)) {
+                            if !flags.chars().all(|c| "gimnpsx".contains(c)) {
                                 return Err(
                                     format!("{flags}g is not a valid modifier string").into()
                                 );

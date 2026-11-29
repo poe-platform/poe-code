@@ -13046,7 +13046,7 @@ test("jq regex modifiers preserve literal characters and select multiline dot be
   const js = new Shell({cwd: "/", fs: new MemoryFileSystem()}).use(agentCommands());
   const rs = new RustWasmBash({cwd: "/"});
   try {
-    for (const [input, filter, expected, diagnostic = ""] of [
+    for (const [input, filter, expected] of [
       ["ab", 'test("a b";"x")', true],
       ["ab", String.raw`capture("(?<first>a) # skip\n (b)";"x")`, {first:"a"}],
       ["a #b", String.raw`test("a\\ [#] b";"x")`, true],
@@ -13055,13 +13055,16 @@ test("jq regex modifiers preserve literal characters and select multiline dot be
       ["a\nb", 'match("a.b";"p")|.string', "a\nb"],
       ["a\nb", 'test("a.b";"s")', false],
       ["a\nb", 'gsub("a.b";"joined";"m")', "joined"],
-      ["ab", 'gsub("a b";"joined";"x")', null, "xg is not a valid modifier string"],
+      ["ab", 'gsub("a b";"joined";"x")', "joined"],
+      ["ab ab", 'sub("a b";"joined";"x")', "joined ab"],
+      ["ab ab", 'gsub("a b";"joined";"x")', "joined joined"],
+      ["a\nb", 'gsub("a.b";"joined";"p")', "joined"],
     ]) {
       const cmd = `printf '%s' '${JSON.stringify(input)}' | jq -c '${filter}'`;
       for (const shell of [js, rs]) {
         const result = await shell.exec(cmd);
         assert.deepEqual([result.exitCode,result.stderr,result.stdout],
-          diagnostic ? [5, "jq: error (at <stdin>:0): " + diagnostic + "\n", ""] : [0,"",JSON.stringify(expected)+"\n"], cmd);
+          [0,"",JSON.stringify(expected)+"\n"], cmd);
       }
     }
   } finally { rs.dispose(); }

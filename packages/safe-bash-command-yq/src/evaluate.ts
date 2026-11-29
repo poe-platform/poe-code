@@ -797,7 +797,7 @@ export class Evaluator {
         this.work.node(left.length + right.length);
         return [...left, ...right];
       }
-      if (["=", "=c", "|=", "+=", "-=", "*=", "/="].includes(operator)) {
+      if (["=", "=c", "|=", "+=", "-=", "*="].includes(operator)) {
         const attribute = expression.left.kind === "pipe" && expression.left.right.kind === "call" && ["tag", "style"].includes(expression.left.right.name) ? expression.left.right.name : undefined;
         const lhs = attribute && expression.left.kind === "pipe" ? expression.left.left : expression.left;
         const targets = await next(lhs, inputs, true);

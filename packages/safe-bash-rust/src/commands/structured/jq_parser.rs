@@ -228,6 +228,9 @@ pub(super) fn prepare_yq(source: &str, depth: usize) -> Result<Cow<'_, str>, Str
     let mut can_end = false;
     let mut unary_minus = false;
     let mut syntax_error = None;
+    let mut previous = "";
+    let mut before_previous = "";
+    let mut lexical_error = None;
     loop {
         let next = lexer.next();
         for comment in &lexer.comments[comments..] {
@@ -236,6 +239,65 @@ pub(super) fn prepare_yq(source: &str, depth: usize) -> Result<Cow<'_, str>, Str
         }
         comments = lexer.comments.len();
         let Ok(token) = next else { break };
+        let prior = previous;
+        let before_prior = before_previous;
+        before_previous = previous;
+        previous = token.text;
+        if matches!(token.text, "/=" | "//=") || token.text == "=" && matches!(prior, "/" | "//") {
+            syntax_error.get_or_insert(if token.text == "//=" || prior == "//" {
+                "'//' expects 2 args but there is 1"
+            } else {
+                "'/' expects 2 args but there is 1"
+            });
+        }
+        if token.kind == Kind::Name
+            && !matches!(prior, "$" | ".")
+            && !(prior == "(" && matches!(before_prior, "env" | "strenv"))
+            && !(matches!(prior, "{" | ",") && source[lexer.pos..].trim_start().starts_with(':'))
+            && !matches!(
+                token.text,
+                "true"
+                    | "false"
+                    | "null"
+                    | "and"
+                    | "or"
+                    | "as"
+                    | "ireduce"
+                    | "tag"
+                    | "kind"
+                    | "style"
+                    | "head_comment"
+                    | "line_comment"
+                    | "foot_comment"
+                    | "anchor"
+                    | "alias"
+                    | "documentIndex"
+                    | "document_index"
+                    | "di"
+                    | "fileIndex"
+                    | "file_index"
+                    | "fi"
+                    | "filename"
+                    | "parent"
+                    | "key"
+                    | "strenv"
+                    | "envsubst"
+                    | "any_c"
+                    | "all_c"
+                    | "from_json"
+                    | "from_yaml"
+                    | "upcase"
+                    | "downcase"
+                    | "load"
+                    | "load_str"
+                    | "load_xml"
+                    | "load_props"
+                    | "load_base64"
+            )
+            && !(0..=3).any(|arity| builtin(token.text, arity))
+        {
+            lexical_error.get_or_insert_with(|| yq_lexer_error(source, token.at));
+        }
         let negative = unary_minus;
         unary_minus = token.text == "-" && !can_end;
         if token.text == "-" {
@@ -385,7 +447,7 @@ pub(super) fn prepare_yq(source: &str, depth: usize) -> Result<Cow<'_, str>, Str
         }
     }
     if let Some(error) = syntax_error {
-        return Err(error.into());
+        return Err(lexical_error.unwrap_or_else(|| error.into()));
     }
     if copied == 0 {
         Ok(Cow::Borrowed(source))

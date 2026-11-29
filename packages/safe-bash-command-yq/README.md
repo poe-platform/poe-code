@@ -78,6 +78,8 @@ nodes. `select(false) | 1` still produces `1` after the selection becomes empty.
 JSON output preserves numeric spellings such as `1.20`, `1e+03`, and `-0.0`
 from YAML input and expression literals. Arithmetic retains float types: `1.0 + 1`
 and `1 / 1` produce JSON `2.0` and `1.0`, while YAML uses `2` and `1`.
+Use `.a |= . / 2` for division updates and `.a |= (. // 2)` for fallback updates;
+Mike yq rejects `/=` and `//=`.
 Computed floats use native exponent formatting: `1.0 * 1000000` produces `1e+06`;
 literal spellings remain intact.
 Scientific-notation expressions follow native yq: `1e3` and `1.0e3` are accepted,

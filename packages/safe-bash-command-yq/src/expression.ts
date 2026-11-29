@@ -49,7 +49,7 @@ function lexerError(source: string, offset: number): MikeError {
   return new MikeError(`${lines.length}:${Array.from(lines.at(-1)!).length + 1}: lexer: invalid input text ${sample}"`);
 }
 
-const priorities: Readonly<Record<string, number>> = { ",": 1, "|": 2, "=": 3, "=c": 3, "|=": 3, "+=": 3, "-=": 3, "*=": 3, "/=": 3, "//": 4, or: 5, and: 6, "==": 7, "!=": 7, ">": 7, "<": 7, ">=": 7, "<=": 7, "+": 8, "-": 8, "*": 9, "/": 9, "%": 9 };
+const priorities: Readonly<Record<string, number>> = { ",": 1, "|": 2, "=": 3, "=c": 3, "|=": 3, "+=": 3, "-=": 3, "*=": 3, "//": 4, or: 5, and: 6, "==": 7, "!=": 7, ">": 7, "<": 7, ">=": 7, "<=": 7, "+": 8, "-": 8, "*": 9, "/": 9, "%": 9 };
 const functions = new Set(["error", "any", "all", "path", "parent", "key", "select", "map", "any_c", "all_c", "contains", "has", "length", "keys", "tag", "type", "kind", "style", "head_comment", "anchor", "alias", "documentIndex", "document_index", "di", "fileIndex", "file_index", "fi", "filename", "env", "strenv", "del", "explode", "not", "sort", "sort_by", "unique", "unique_by", "group_by", "flatten", "min", "max", "reverse", "to_entries", "from_entries", "from_json", "from_yaml", "with_entries", "pick", "upcase", "downcase", "trim", "test", "split", "join"]);
 
 export function compileExpression(source: string, security: { readonly disableEnvOps?: boolean; readonly disableFileOps?: boolean; readonly maxExpressionBytes?: number; readonly maxExpressionDepth?: number } = {}): Expression {
@@ -112,14 +112,20 @@ export function compileExpression(source: string, security: { readonly disableEn
       tokens.push({ text: number[0], offset, kind: "number" }); offset += number[0].length; continue;
     }
     const name = /^[A-Za-z_][A-Za-z_0-9-]*/u.exec(source.slice(offset));
-    if (name) { tokens.push({ text: name[0], offset, kind: "name" }); offset += name[0].length; continue; }
+    if (name) {
+      const previous = tokens.at(-1)?.text;
+      const rawName = previous === "$" || previous === "." || (previous === "(" && ["env", "strenv"].includes(tokens.at(-2)?.text ?? ""));
+      const objectKey = (previous === "{" || previous === ",") && [":", ",", "}"].includes(source.slice(offset + name[0].length).trimStart()[0] ?? "");
+      if (!rawName && !objectKey && !functions.has(name[0]) && !["true", "false", "null", "or", "and", "as", "ireduce", "match", "capture", "sub", "envsubst", "load", "load_str", "load_xml", "load_props", "load_base64"].includes(name[0])) throw lexerError(source, offset);
+      tokens.push({ text: name[0], offset, kind: "name" }); offset += name[0].length; continue;
+    }
     if (character === "*" && source[offset + 1] !== "=") {
       offset++;
       while (offset < source.length && "+d?n".includes(source[offset]!)) offset++;
       tokens.push({ text: source.slice(start, offset), offset: start, kind: "symbol" });
       continue;
     }
-    const symbol = /^(?:\|=|=c|\+=|-=|\*=|\/=|==|!=|>=|<=|\/\/|\.\.|[.[\]{}(),:|+*/%<>=-])/u.exec(source.slice(offset));
+    const symbol = /^(?:\|=|=c|\+=|-=|\*=|==|!=|>=|<=|\/\/|\.\.|[.[\]{}(),:|+*/%<>=-])/u.exec(source.slice(offset));
     if (!symbol) throw lexerError(source, offset);
     tokens.push({ text: symbol[0], offset, kind: "symbol" }); offset += symbol[0].length;
   }
@@ -292,7 +298,7 @@ export function compileExpression(source: string, security: { readonly disableEn
       const priority = priorities[operator] ?? (operator.startsWith("*") ? priorities["*"] : undefined);
       if (priority === undefined || priority < minimum) break;
       take();
-      if (operator === "//" && peek().text === "=") throw new MikeError("'//' expects 2 args but there is 1");
+      if ((operator === "/" || operator === "//") && peek().text === "=") throw new MikeError(`'${operator}' expects 2 args but there is 1`);
       result = { kind: operator === "|" ? "pipe" : "binary", operator, left: result, right: parse(priority + (priority === 3 ? 0 : 1)) };
     }
     nesting--;

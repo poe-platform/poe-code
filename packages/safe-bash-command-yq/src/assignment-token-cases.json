@@ -1,0 +1,972 @@
+[
+  {
+    "args": [
+      "--",
+      ".a /= 2"
+    ],
+    "input": "a: 4\n",
+    "exitCode": 1,
+    "stdout": "",
+    "stderr": "Error: '/' expects 2 args but there is 1\n"
+  },
+  {
+    "args": [
+      "--",
+      ".a /=2"
+    ],
+    "input": "a: 4\n",
+    "exitCode": 1,
+    "stdout": "",
+    "stderr": "Error: '/' expects 2 args but there is 1\n"
+  },
+  {
+    "args": [
+      "--",
+      ".a / = 2"
+    ],
+    "input": "a: 4\n",
+    "exitCode": 1,
+    "stdout": "",
+    "stderr": "Error: '/' expects 2 args but there is 1\n"
+  },
+  {
+    "args": [
+      "--",
+      ".a / =2"
+    ],
+    "input": "a: 4\n",
+    "exitCode": 1,
+    "stdout": "",
+    "stderr": "Error: '/' expects 2 args but there is 1\n"
+  },
+  {
+    "args": [
+      "--",
+      ".a/=2"
+    ],
+    "input": "a: 4\n",
+    "exitCode": 0,
+    "stdout": "a: 4\na/: 2\n",
+    "stderr": ""
+  },
+  {
+    "args": [
+      "--",
+      ".a/= 2"
+    ],
+    "input": "a: 4\n",
+    "exitCode": 0,
+    "stdout": "a: 4\na/: 2\n",
+    "stderr": ""
+  },
+  {
+    "args": [
+      "--",
+      ".[\"a\"] /= 2"
+    ],
+    "input": "a: 4\n",
+    "exitCode": 1,
+    "stdout": "",
+    "stderr": "Error: '/' expects 2 args but there is 1\n"
+  },
+  {
+    "args": [
+      "--",
+      "(.a) /= 2"
+    ],
+    "input": "a: 4\n",
+    "exitCode": 1,
+    "stdout": "",
+    "stderr": "Error: '/' expects 2 args but there is 1\n"
+  },
+  {
+    "args": [
+      "--",
+      "[.a /= 2]"
+    ],
+    "input": "a: 4\n",
+    "exitCode": 1,
+    "stdout": "",
+    "stderr": "Error: '/' expects 2 args but there is 1\n"
+  },
+  {
+    "args": [
+      "--",
+      ".a |= . / 2"
+    ],
+    "input": "a: 4\n",
+    "exitCode": 0,
+    "stdout": "a: 2\n",
+    "stderr": ""
+  },
+  {
+    "args": [
+      "--",
+      ".a *= 2"
+    ],
+    "input": "a: 4\n",
+    "exitCode": 0,
+    "stdout": "a: 8\n",
+    "stderr": ""
+  },
+  {
+    "args": [
+      "--",
+      "\"/=\""
+    ],
+    "input": "a: 4\n",
+    "exitCode": 0,
+    "stdout": "/=\n",
+    "stderr": ""
+  },
+  {
+    "args": [
+      "--",
+      ".\"/=\""
+    ],
+    "input": "a: 4\n",
+    "exitCode": 0,
+    "stdout": "null\n",
+    "stderr": ""
+  },
+  {
+    "args": [
+      "--",
+      ".a /= nope"
+    ],
+    "input": "a: 4\n",
+    "exitCode": 1,
+    "stdout": "",
+    "stderr": "Error: 1:7: lexer: invalid input text \"nope\"\n"
+  },
+  {
+    "args": [
+      "--",
+      ".a /= 9223372036854775808"
+    ],
+    "input": "a: 4\n",
+    "exitCode": 1,
+    "stdout": "",
+    "stderr": "Error: strconv.ParseInt: parsing \"9223372036854775808\": value out of range\n"
+  },
+  {
+    "args": [
+      "--",
+      ".a //= 2"
+    ],
+    "input": "a: 4\n",
+    "exitCode": 1,
+    "stdout": "",
+    "stderr": "Error: '//' expects 2 args but there is 1\n"
+  },
+  {
+    "args": [
+      "--",
+      ".a // = 2"
+    ],
+    "input": "a: 4\n",
+    "exitCode": 1,
+    "stdout": "",
+    "stderr": "Error: '//' expects 2 args but there is 1\n"
+  },
+  {
+    "args": [
+      "--",
+      ".a // =2"
+    ],
+    "input": "a: 4\n",
+    "exitCode": 1,
+    "stdout": "",
+    "stderr": "Error: '//' expects 2 args but there is 1\n"
+  },
+  {
+    "args": [
+      "--",
+      ".a//=2"
+    ],
+    "input": "a: 4\n",
+    "exitCode": 0,
+    "stdout": "a: 4\na//: 2\n",
+    "stderr": ""
+  },
+  {
+    "args": [
+      "--",
+      ".a//= 2"
+    ],
+    "input": "a: 4\n",
+    "exitCode": 0,
+    "stdout": "a: 4\na//: 2\n",
+    "stderr": ""
+  },
+  {
+    "args": [
+      "--",
+      ".[\"a\"] //= 2"
+    ],
+    "input": "a: 4\n",
+    "exitCode": 1,
+    "stdout": "",
+    "stderr": "Error: '//' expects 2 args but there is 1\n"
+  },
+  {
+    "args": [
+      "--",
+      "(.a) //= 2"
+    ],
+    "input": "a: 4\n",
+    "exitCode": 1,
+    "stdout": "",
+    "stderr": "Error: '//' expects 2 args but there is 1\n"
+  },
+  {
+    "args": [
+      "--",
+      "[.a //= 2]"
+    ],
+    "input": "a: 4\n",
+    "exitCode": 1,
+    "stdout": "",
+    "stderr": "Error: '//' expects 2 args but there is 1\n"
+  },
+  {
+    "args": [
+      "--",
+      ".a |= (. // 2)"
+    ],
+    "input": "a: 4\n",
+    "exitCode": 0,
+    "stdout": "a: 4\n",
+    "stderr": ""
+  },
+  {
+    "args": [
+      "--",
+      "\"//=\""
+    ],
+    "input": "a: 4\n",
+    "exitCode": 0,
+    "stdout": "//=\n",
+    "stderr": ""
+  },
+  {
+    "args": [
+      "--",
+      ".\"//=\""
+    ],
+    "input": "a: 4\n",
+    "exitCode": 0,
+    "stdout": "null\n",
+    "stderr": ""
+  },
+  {
+    "args": [
+      "--",
+      ".a //= nope"
+    ],
+    "input": "a: 4\n",
+    "exitCode": 1,
+    "stdout": "",
+    "stderr": "Error: 1:8: lexer: invalid input text \"nope\"\n"
+  },
+  {
+    "args": [
+      "--",
+      ".a //= 9223372036854775808"
+    ],
+    "input": "a: 4\n",
+    "exitCode": 1,
+    "stdout": "",
+    "stderr": "Error: strconv.ParseInt: parsing \"9223372036854775808\": value out of range\n"
+  },
+  {
+    "args": [
+      "--",
+      ".a / # comment\n= 2"
+    ],
+    "input": "a: 4\n",
+    "exitCode": 1,
+    "stdout": "",
+    "stderr": "Error: '/' expects 2 args but there is 1\n"
+  },
+  {
+    "args": [
+      "--",
+      ".a // # comment\n= 2"
+    ],
+    "input": "a: 4\n",
+    "exitCode": 1,
+    "stdout": "",
+    "stderr": "Error: '//' expects 2 args but there is 1\n"
+  },
+  {
+    "args": [
+      "--",
+      "\"\\(.a /= 2)\""
+    ],
+    "input": "a: 4\n",
+    "exitCode": 1,
+    "stdout": "",
+    "stderr": "Error: '/' expects 2 args but there is 1\n"
+  },
+  {
+    "args": [
+      "--",
+      "\"\\(.a //= 2)\""
+    ],
+    "input": "a: 4\n",
+    "exitCode": 1,
+    "stdout": "",
+    "stderr": "Error: '//' expects 2 args but there is 1\n"
+  },
+  {
+    "args": [
+      "--",
+      ".a /= env(NUMBER)"
+    ],
+    "input": "a: 4\n",
+    "exitCode": 1,
+    "stdout": "",
+    "stderr": "Error: '/' expects 2 args but there is 1\n"
+  },
+  {
+    "args": [
+      "--",
+      ".a //= env(NUMBER)"
+    ],
+    "input": "a: 4\n",
+    "exitCode": 1,
+    "stdout": "",
+    "stderr": "Error: '//' expects 2 args but there is 1\n"
+  },
+  {
+    "args": [
+      "--",
+      ".a /= strenv(NUMBER)"
+    ],
+    "input": "a: 4\n",
+    "exitCode": 1,
+    "stdout": "",
+    "stderr": "Error: '/' expects 2 args but there is 1\n"
+  },
+  {
+    "args": [
+      "--",
+      ".a //= strenv(NUMBER)"
+    ],
+    "input": "a: 4\n",
+    "exitCode": 1,
+    "stdout": "",
+    "stderr": "Error: '//' expects 2 args but there is 1\n"
+  },
+  {
+    "args": [
+      "--",
+      ".a /= .b"
+    ],
+    "input": "a: 4\n",
+    "exitCode": 1,
+    "stdout": "",
+    "stderr": "Error: '/' expects 2 args but there is 1\n"
+  },
+  {
+    "args": [
+      "--",
+      ".a //= .b"
+    ],
+    "input": "a: 4\n",
+    "exitCode": 1,
+    "stdout": "",
+    "stderr": "Error: '//' expects 2 args but there is 1\n"
+  },
+  {
+    "args": [
+      "--",
+      ".a /= (nope)"
+    ],
+    "input": "a: 4\n",
+    "exitCode": 1,
+    "stdout": "",
+    "stderr": "Error: 1:8: lexer: invalid input text \"nope)\"\n"
+  },
+  {
+    "args": [
+      "--",
+      ".a //= (nope)"
+    ],
+    "input": "a: 4\n",
+    "exitCode": 1,
+    "stdout": "",
+    "stderr": "Error: 1:9: lexer: invalid input text \"nope)\"\n"
+  },
+  {
+    "args": [
+      "--",
+      ".a /= 2 | nope"
+    ],
+    "input": "a: 4\n",
+    "exitCode": 1,
+    "stdout": "",
+    "stderr": "Error: 1:11: lexer: invalid input text \"nope\"\n"
+  },
+  {
+    "args": [
+      "--",
+      ".a //= 2 | nope"
+    ],
+    "input": "a: 4\n",
+    "exitCode": 1,
+    "stdout": "",
+    "stderr": "Error: 1:12: lexer: invalid input text \"nope\"\n"
+  },
+  {
+    "args": [
+      "--",
+      ".a /= 2 | .field"
+    ],
+    "input": "a: 4\n",
+    "exitCode": 1,
+    "stdout": "",
+    "stderr": "Error: '/' expects 2 args but there is 1\n"
+  },
+  {
+    "args": [
+      "--",
+      ".a //= 2 | .field"
+    ],
+    "input": "a: 4\n",
+    "exitCode": 1,
+    "stdout": "",
+    "stderr": "Error: '//' expects 2 args but there is 1\n"
+  },
+  {
+    "args": [
+      "--",
+      ".a /="
+    ],
+    "input": "a: 4\n",
+    "exitCode": 1,
+    "stdout": "",
+    "stderr": "Error: '/' expects 2 args but there is 1\n"
+  },
+  {
+    "args": [
+      "--",
+      ".a //="
+    ],
+    "input": "a: 4\n",
+    "exitCode": 1,
+    "stdout": "",
+    "stderr": "Error: '//' expects 2 args but there is 1\n"
+  },
+  {
+    "args": [
+      "--",
+      ".a / ="
+    ],
+    "input": "a: 4\n",
+    "exitCode": 1,
+    "stdout": "",
+    "stderr": "Error: '/' expects 2 args but there is 1\n"
+  },
+  {
+    "args": [
+      "--",
+      ".a // ="
+    ],
+    "input": "a: 4\n",
+    "exitCode": 1,
+    "stdout": "",
+    "stderr": "Error: '//' expects 2 args but there is 1\n"
+  },
+  {
+    "args": [
+      "--",
+      ".a / # /=\n2"
+    ],
+    "input": "a: 4\n",
+    "exitCode": 0,
+    "stdout": "2\n",
+    "stderr": ""
+  },
+  {
+    "args": [
+      "--",
+      ".a // # //=\n2"
+    ],
+    "input": "a: 4\n",
+    "exitCode": 0,
+    "stdout": "4\n",
+    "stderr": ""
+  },
+  {
+    "args": [
+      "--",
+      ".a /= 2"
+    ],
+    "input": "a: null\n",
+    "exitCode": 1,
+    "stdout": "",
+    "stderr": "Error: '/' expects 2 args but there is 1\n"
+  },
+  {
+    "args": [
+      "--",
+      ".a /=2"
+    ],
+    "input": "a: null\n",
+    "exitCode": 1,
+    "stdout": "",
+    "stderr": "Error: '/' expects 2 args but there is 1\n"
+  },
+  {
+    "args": [
+      "--",
+      ".a / = 2"
+    ],
+    "input": "a: null\n",
+    "exitCode": 1,
+    "stdout": "",
+    "stderr": "Error: '/' expects 2 args but there is 1\n"
+  },
+  {
+    "args": [
+      "--",
+      ".a / =2"
+    ],
+    "input": "a: null\n",
+    "exitCode": 1,
+    "stdout": "",
+    "stderr": "Error: '/' expects 2 args but there is 1\n"
+  },
+  {
+    "args": [
+      "--",
+      ".a/=2"
+    ],
+    "input": "a: null\n",
+    "exitCode": 0,
+    "stdout": "a: null\na/: 2\n",
+    "stderr": ""
+  },
+  {
+    "args": [
+      "--",
+      ".a/= 2"
+    ],
+    "input": "a: null\n",
+    "exitCode": 0,
+    "stdout": "a: null\na/: 2\n",
+    "stderr": ""
+  },
+  {
+    "args": [
+      "--",
+      ".[\"a\"] /= 2"
+    ],
+    "input": "a: null\n",
+    "exitCode": 1,
+    "stdout": "",
+    "stderr": "Error: '/' expects 2 args but there is 1\n"
+  },
+  {
+    "args": [
+      "--",
+      "(.a) /= 2"
+    ],
+    "input": "a: null\n",
+    "exitCode": 1,
+    "stdout": "",
+    "stderr": "Error: '/' expects 2 args but there is 1\n"
+  },
+  {
+    "args": [
+      "--",
+      "[.a /= 2]"
+    ],
+    "input": "a: null\n",
+    "exitCode": 1,
+    "stdout": "",
+    "stderr": "Error: '/' expects 2 args but there is 1\n"
+  },
+  {
+    "args": [
+      "--",
+      "\"/=\""
+    ],
+    "input": "a: null\n",
+    "exitCode": 0,
+    "stdout": "/=\n",
+    "stderr": ""
+  },
+  {
+    "args": [
+      "--",
+      ".\"/=\""
+    ],
+    "input": "a: null\n",
+    "exitCode": 0,
+    "stdout": "null\n",
+    "stderr": ""
+  },
+  {
+    "args": [
+      "--",
+      ".a /= nope"
+    ],
+    "input": "a: null\n",
+    "exitCode": 1,
+    "stdout": "",
+    "stderr": "Error: 1:7: lexer: invalid input text \"nope\"\n"
+  },
+  {
+    "args": [
+      "--",
+      ".a /= 9223372036854775808"
+    ],
+    "input": "a: null\n",
+    "exitCode": 1,
+    "stdout": "",
+    "stderr": "Error: strconv.ParseInt: parsing \"9223372036854775808\": value out of range\n"
+  },
+  {
+    "args": [
+      "--",
+      ".a //= 2"
+    ],
+    "input": "a: null\n",
+    "exitCode": 1,
+    "stdout": "",
+    "stderr": "Error: '//' expects 2 args but there is 1\n"
+  },
+  {
+    "args": [
+      "--",
+      ".a // = 2"
+    ],
+    "input": "a: null\n",
+    "exitCode": 1,
+    "stdout": "",
+    "stderr": "Error: '//' expects 2 args but there is 1\n"
+  },
+  {
+    "args": [
+      "--",
+      ".a // =2"
+    ],
+    "input": "a: null\n",
+    "exitCode": 1,
+    "stdout": "",
+    "stderr": "Error: '//' expects 2 args but there is 1\n"
+  },
+  {
+    "args": [
+      "--",
+      ".a//=2"
+    ],
+    "input": "a: null\n",
+    "exitCode": 0,
+    "stdout": "a: null\na//: 2\n",
+    "stderr": ""
+  },
+  {
+    "args": [
+      "--",
+      ".a//= 2"
+    ],
+    "input": "a: null\n",
+    "exitCode": 0,
+    "stdout": "a: null\na//: 2\n",
+    "stderr": ""
+  },
+  {
+    "args": [
+      "--",
+      ".[\"a\"] //= 2"
+    ],
+    "input": "a: null\n",
+    "exitCode": 1,
+    "stdout": "",
+    "stderr": "Error: '//' expects 2 args but there is 1\n"
+  },
+  {
+    "args": [
+      "--",
+      "(.a) //= 2"
+    ],
+    "input": "a: null\n",
+    "exitCode": 1,
+    "stdout": "",
+    "stderr": "Error: '//' expects 2 args but there is 1\n"
+  },
+  {
+    "args": [
+      "--",
+      "[.a //= 2]"
+    ],
+    "input": "a: null\n",
+    "exitCode": 1,
+    "stdout": "",
+    "stderr": "Error: '//' expects 2 args but there is 1\n"
+  },
+  {
+    "args": [
+      "--",
+      ".a |= (. // 2)"
+    ],
+    "input": "a: null\n",
+    "exitCode": 0,
+    "stdout": "a: 2\n",
+    "stderr": ""
+  },
+  {
+    "args": [
+      "--",
+      "\"//=\""
+    ],
+    "input": "a: null\n",
+    "exitCode": 0,
+    "stdout": "//=\n",
+    "stderr": ""
+  },
+  {
+    "args": [
+      "--",
+      ".\"//=\""
+    ],
+    "input": "a: null\n",
+    "exitCode": 0,
+    "stdout": "null\n",
+    "stderr": ""
+  },
+  {
+    "args": [
+      "--",
+      ".a //= nope"
+    ],
+    "input": "a: null\n",
+    "exitCode": 1,
+    "stdout": "",
+    "stderr": "Error: 1:8: lexer: invalid input text \"nope\"\n"
+  },
+  {
+    "args": [
+      "--",
+      ".a //= 9223372036854775808"
+    ],
+    "input": "a: null\n",
+    "exitCode": 1,
+    "stdout": "",
+    "stderr": "Error: strconv.ParseInt: parsing \"9223372036854775808\": value out of range\n"
+  },
+  {
+    "args": [
+      "--",
+      ".a / # comment\n= 2"
+    ],
+    "input": "a: null\n",
+    "exitCode": 1,
+    "stdout": "",
+    "stderr": "Error: '/' expects 2 args but there is 1\n"
+  },
+  {
+    "args": [
+      "--",
+      ".a // # comment\n= 2"
+    ],
+    "input": "a: null\n",
+    "exitCode": 1,
+    "stdout": "",
+    "stderr": "Error: '//' expects 2 args but there is 1\n"
+  },
+  {
+    "args": [
+      "--",
+      "\"\\(.a /= 2)\""
+    ],
+    "input": "a: null\n",
+    "exitCode": 1,
+    "stdout": "",
+    "stderr": "Error: '/' expects 2 args but there is 1\n"
+  },
+  {
+    "args": [
+      "--",
+      "\"\\(.a //= 2)\""
+    ],
+    "input": "a: null\n",
+    "exitCode": 1,
+    "stdout": "",
+    "stderr": "Error: '//' expects 2 args but there is 1\n"
+  },
+  {
+    "args": [
+      "--",
+      ".a /= env(NUMBER)"
+    ],
+    "input": "a: null\n",
+    "exitCode": 1,
+    "stdout": "",
+    "stderr": "Error: '/' expects 2 args but there is 1\n"
+  },
+  {
+    "args": [
+      "--",
+      ".a //= env(NUMBER)"
+    ],
+    "input": "a: null\n",
+    "exitCode": 1,
+    "stdout": "",
+    "stderr": "Error: '//' expects 2 args but there is 1\n"
+  },
+  {
+    "args": [
+      "--",
+      ".a /= strenv(NUMBER)"
+    ],
+    "input": "a: null\n",
+    "exitCode": 1,
+    "stdout": "",
+    "stderr": "Error: '/' expects 2 args but there is 1\n"
+  },
+  {
+    "args": [
+      "--",
+      ".a //= strenv(NUMBER)"
+    ],
+    "input": "a: null\n",
+    "exitCode": 1,
+    "stdout": "",
+    "stderr": "Error: '//' expects 2 args but there is 1\n"
+  },
+  {
+    "args": [
+      "--",
+      ".a /= .b"
+    ],
+    "input": "a: null\n",
+    "exitCode": 1,
+    "stdout": "",
+    "stderr": "Error: '/' expects 2 args but there is 1\n"
+  },
+  {
+    "args": [
+      "--",
+      ".a //= .b"
+    ],
+    "input": "a: null\n",
+    "exitCode": 1,
+    "stdout": "",
+    "stderr": "Error: '//' expects 2 args but there is 1\n"
+  },
+  {
+    "args": [
+      "--",
+      ".a /= (nope)"
+    ],
+    "input": "a: null\n",
+    "exitCode": 1,
+    "stdout": "",
+    "stderr": "Error: 1:8: lexer: invalid input text \"nope)\"\n"
+  },
+  {
+    "args": [
+      "--",
+      ".a //= (nope)"
+    ],
+    "input": "a: null\n",
+    "exitCode": 1,
+    "stdout": "",
+    "stderr": "Error: 1:9: lexer: invalid input text \"nope)\"\n"
+  },
+  {
+    "args": [
+      "--",
+      ".a /= 2 | nope"
+    ],
+    "input": "a: null\n",
+    "exitCode": 1,
+    "stdout": "",
+    "stderr": "Error: 1:11: lexer: invalid input text \"nope\"\n"
+  },
+  {
+    "args": [
+      "--",
+      ".a //= 2 | nope"
+    ],
+    "input": "a: null\n",
+    "exitCode": 1,
+    "stdout": "",
+    "stderr": "Error: 1:12: lexer: invalid input text \"nope\"\n"
+  },
+  {
+    "args": [
+      "--",
+      ".a /= 2 | .field"
+    ],
+    "input": "a: null\n",
+    "exitCode": 1,
+    "stdout": "",
+    "stderr": "Error: '/' expects 2 args but there is 1\n"
+  },
+  {
+    "args": [
+      "--",
+      ".a //= 2 | .field"
+    ],
+    "input": "a: null\n",
+    "exitCode": 1,
+    "stdout": "",
+    "stderr": "Error: '//' expects 2 args but there is 1\n"
+  },
+  {
+    "args": [
+      "--",
+      ".a /="
+    ],
+    "input": "a: null\n",
+    "exitCode": 1,
+    "stdout": "",
+    "stderr": "Error: '/' expects 2 args but there is 1\n"
+  },
+  {
+    "args": [
+      "--",
+      ".a //="
+    ],
+    "input": "a: null\n",
+    "exitCode": 1,
+    "stdout": "",
+    "stderr": "Error: '//' expects 2 args but there is 1\n"
+  },
+  {
+    "args": [
+      "--",
+      ".a / ="
+    ],
+    "input": "a: null\n",
+    "exitCode": 1,
+    "stdout": "",
+    "stderr": "Error: '/' expects 2 args but there is 1\n"
+  },
+  {
+    "args": [
+      "--",
+      ".a // ="
+    ],
+    "input": "a: null\n",
+    "exitCode": 1,
+    "stdout": "",
+    "stderr": "Error: '//' expects 2 args but there is 1\n"
+  },
+  {
+    "args": [
+      "--",
+      ".a // # //=\n2"
+    ],
+    "input": "a: null\n",
+    "exitCode": 0,
+    "stdout": "2\n",
+    "stderr": ""
+  }
+]

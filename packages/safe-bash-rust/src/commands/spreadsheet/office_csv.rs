@@ -334,6 +334,29 @@ pub(in crate::commands) fn cell_text(
     mode: number_format::Mode,
     work: &mut usize,
 ) -> Option<(String, bool)> {
+    // Spreadsheet number formats do not coerce logical values to numbers.
+    // Keep the converter's separate Calc formatting modes unchanged.
+    if mode == number_format::Mode::ExcelDisplay
+        && let Some(Value::Bool(value)) = cell.value
+    {
+        // QUERY can attach literal yes/no labels while retaining Boolean values.
+        // Only inferred literal sections affect logical display; numeric masks
+        // never turn authored TRUE/FALSE cells into 1/0.
+        if let Some(pattern) = cell.value_format.as_deref() {
+            *work = work.checked_sub(pattern.len().checked_mul(32)?.checked_add(512)?)?;
+            if let Ok(sections) = dates::sections(pattern, true)
+                && let Some((section, _)) = dates::select(&sections, f64::from(value))
+                && let Ok(tokens) = dates::tokens(section, work)
+                && number_format::format_kind(&tokens, false) == number_format::FormatKind::Literal
+            {
+                return Some((
+                    number_format::text(f64::from(value), pattern, date1904, mode, work)?,
+                    false,
+                ));
+            }
+        }
+        return Some((if value { "TRUE" } else { "FALSE" }.into(), false));
+    }
     let shown = mode != number_format::Mode::Edit;
     let (mut text, mut numeric) = raw.cloned().unwrap_or_else(|| match &cell.value {
         Some(Value::Number(n)) => (dates::display_number(*n), true),

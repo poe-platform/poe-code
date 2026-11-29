@@ -324,6 +324,17 @@ pub(in crate::commands) fn text(
         .iter()
         .position(|(c, literal)| !literal && *c == '.')
         .unwrap_or(mantissa.len());
+    let whole_end = mantissa[..point]
+        .iter()
+        .rposition(|(c, escaped)| !escaped && matches!(c, '0' | '#' | '?'))
+        .map_or(0, |index| index + 1);
+    // Commas after the whole-number placeholders or the numeric mask scale
+    // by thousands; only commas between whole-number placeholders group digits.
+    let scaled = mantissa[whole_end..point]
+        .iter()
+        .chain(&parts[last + 1..])
+        .filter(|(c, escaped)| !escaped && *c == ',')
+        .fold(scaled, |value, _| value / 1000.);
     let integers = mantissa[..point]
         .iter()
         .filter(|(c, l)| !l && *c == '0')
@@ -387,7 +398,7 @@ pub(in crate::commands) fn text(
     if count < integers {
         number.insert_str(0, &"0".repeat(integers - count));
     }
-    if mantissa[..point].iter().any(|(c, l)| !l && *c == ',') {
+    if mantissa[..whole_end].iter().any(|(c, l)| !l && *c == ',') {
         // Group the ASCII digits before inserting Unicode mask literals. A
         // forward pass avoids shifting the buffer once for every separator.
         let count = number.find('.').unwrap_or(number.len());
@@ -430,7 +441,11 @@ pub(in crate::commands) fn text(
         number = reversed.chars().rev().collect();
     }
     let prefix: String = parts[..first].iter().map(|(c, _)| *c).collect();
-    let suffix: String = parts[last + 1..].iter().map(|(c, _)| *c).collect();
+    let suffix: String = parts[last + 1..]
+        .iter()
+        .filter(|(c, escaped)| *escaped || *c != ',')
+        .map(|(c, _)| *c)
+        .collect();
     Some(format!(
         "{}{prefix}{number}{exp}{suffix}",
         if negative { "-" } else { "" }

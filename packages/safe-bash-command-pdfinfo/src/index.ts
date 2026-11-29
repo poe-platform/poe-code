@@ -82,6 +82,15 @@ interface ParsedArgs {
   errorExitCode?: number;
 }
 
+function effectivePdfVersion(header: string, catalog: PdfCosNode | undefined): string {
+  if (catalog?.kind !== "name") return header;
+  const version = catalog.decoded;
+  if (version.length !== 3 || version[1] !== "." ||
+      version[0]! < "0" || version[0]! > "9" ||
+      version[2]! < "0" || version[2]! > "9") return header;
+  return version > header ? version : header;
+}
+
 function parseArgs(argv: readonly string[]): ParsedArgs {
   const res: ParsedArgs = {
     firstPage: 1,
@@ -1132,7 +1141,7 @@ options: PdfinfoInspectionOptions = {}): Generator<void, PdfinfoCliResult> {
   const fileSize = options.isStdin ? 0 : (options.fileSize ?? bytes.byteLength);
   out += formatField("File size", `${fileSize} bytes`);
   out += formatField("Optimized", checkLinearized(cos) ? "yes" : "no");
-  out += formatField("PDF version", cos.version);
+  out += formatField("PDF version", effectivePdfVersion(cos.version, root ? cos.resolve(dictGet(root, "Version")) : undefined));
   out += formatPdfXSubtype(infoMap.get("GTS_PDFXVersion"));
 
   return { exitCode: 0, stdout: applyPopplerOutputEncoding(out, args.encoding), stderr: "" };
@@ -1337,7 +1346,7 @@ export async function pdfinfo(context: CommandContext, options: PdfinfoCommandOp
       if (!object?.stream && object?.value.kind === "dict" && dictGet(object.value, "Linearized")) { linearized = true; break; }
     }
     await field("Optimized", linearized ? "yes" : "no");
-    await field("PDF version", doc.crossReference.version);
+    await field("PDF version", effectivePdfVersion(doc.crossReference.version, await resolve(rootEntry("Version"))));
     await emit(applyPopplerOutputEncoding(formatPdfXSubtype(await infoValue("GTS_PDFXVersion")), args.encoding));
     return { exitCode: 0 };
   }, "info");

@@ -259,7 +259,17 @@ fn axis_groups<'a>(
     Some(result)
 }
 
-fn subtotal_label(group: &AxisGroup<'_>, measure: Option<&str>, work: &mut usize) -> Option<Value> {
+fn subtotal_label(group: &AxisGroup<'_>, measure: Option<&str>, caption: Option<&str>, work: &mut usize) -> Option<Value> {
+    if let Some(caption) = caption {
+        let label = super::strings::string(group.labels.last()?);
+        // Excel uses '?' for the current item and treats backslashes literally.
+        // LibreOffice abf91474804c xipivot.cxx / dptabres.cxx.
+        *work = work.checked_sub(caption.len())?;
+        let count = caption.bytes().filter(|&c| c == b'?').count();
+        let size = caption.len().checked_sub(count)?.checked_add(label.len().checked_mul(count)?)?;
+        *work = work.checked_sub(size)?;
+        return Some(Value::Text(caption.replace('?', &label)));
+    }
     let suffix = SUBTOTALS.iter().find(|s| Some(s.0) == group.subtotal)?.3;
     let suffix = measure.unwrap_or(suffix);
     let label = super::strings::string(group.labels.last()?);
@@ -472,6 +482,8 @@ impl Calculation<'_> {
             .work
             .checked_sub(pivot.subtotals.len().checked_mul(64)?)?;
         let subtotals: BTreeMap<_, _> = pivot.subtotals.iter().map(|s| (s.field, s)).collect();
+        self.work = self.work.checked_sub(pivot.captions.subtotals.len().checked_mul(64)?)?;
+        let subtotal_captions: BTreeMap<_, _> = pivot.captions.subtotals.iter().map(|(field, name)| (*field, name.as_str())).collect();
         // Each source row participates in its intersection and optional totals.
         // Keep row indexes, not copies of its strings or numeric values.
         let mut groups = BTreeMap::<(Option<usize>, Option<usize>), Vec<usize>>::new();
@@ -839,6 +851,7 @@ impl Calculation<'_> {
                                 column_position.map(|_| pivot.values[group.measure].name.as_str())
                             })
                             .filter(|_| pivot.values.len() > 1),
+                        subtotal_captions.get(&pivot.columns[r]).copied(),
                         &mut self.work,
                     )?;
             }
@@ -930,6 +943,7 @@ impl Calculation<'_> {
                                 row_position.map(|_| pivot.values[row_group.measure].name.as_str())
                             })
                             .filter(|_| pivot.values.len() > 1),
+                        subtotal_captions.get(&pivot.rows[c]).copied(),
                         &mut self.work,
                     )?;
             }

@@ -363,6 +363,7 @@ impl PivotLayout {
 /// Authored captions are separate from source field names and value labels.
 #[derive(Clone, Debug, Default, PartialEq, Eq)]
 pub struct PivotCaptions {
+    pub subtotals: Vec<(usize, String)>,
     pub fields: Vec<(usize, String)>,
     pub row_header: Option<String>,
     pub column_header: Option<String>,
@@ -539,14 +540,16 @@ impl Spreadsheet {
             }) {
                 return Err("Invalid pivot values position".into());
             }
-            let mut caption_fields = BTreeSet::new();
-            for (field, _) in &pivot.captions.fields {
-                *work = work.checked_sub(64).ok_or("Pivot captions exceed limit")?;
-                if *field >= 16_384
-                    || pivot.source_binding.is_none() && *field > right - left
-                    || !caption_fields.insert(*field)
-                {
-                    return Err("Invalid or duplicate pivot caption field".into());
+            for captions in [&pivot.captions.fields, &pivot.captions.subtotals] {
+                let mut caption_fields = BTreeSet::new();
+                for (field, _) in captions {
+                    *work = work.checked_sub(64).ok_or("Pivot captions exceed limit")?;
+                    if *field >= 16_384
+                        || pivot.source_binding.is_none() && *field > right - left
+                        || !caption_fields.insert(*field)
+                    {
+                        return Err("Invalid or duplicate pivot caption field".into());
+                    }
                 }
             }
             for caption in pivot
@@ -554,6 +557,7 @@ impl Spreadsheet {
                 .fields
                 .iter()
                 .map(|(_, name)| name)
+                .chain(pivot.captions.subtotals.iter().map(|(_, name)| name))
                 .chain(pivot.captions.row_header.iter())
                 .chain(pivot.captions.column_header.iter())
                 .chain(pivot.captions.data.iter())
@@ -908,14 +912,16 @@ impl Spreadsheet {
                             false
                         }
                     });
-                    pivot.captions.fields.retain_mut(|(index, _)| {
-                        if let Some(mapped) = field(*index) {
-                            *index = mapped;
-                            true
-                        } else {
-                            false
-                        }
-                    });
+                    for captions in [&mut pivot.captions.fields, &mut pivot.captions.subtotals] {
+                        captions.retain_mut(|(index, _)| {
+                            if let Some(mapped) = field(*index) {
+                                *index = mapped;
+                                true
+                            } else {
+                                false
+                            }
+                        });
+                    }
                     if let Some(layout) = &mut pivot.layout {
                         layout.fields.retain_mut(|item| {
                             if let Some(f) = field(item.field) {

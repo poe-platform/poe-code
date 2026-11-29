@@ -759,7 +759,8 @@ structure!(PivotCaptions {
     row_header,
     column_header,
     data,
-    grand_total
+    grand_total;
+    subtotals = Vec::new()
 });
 structure!(PivotCollapsed { field, items });
 structure!(PivotTable {

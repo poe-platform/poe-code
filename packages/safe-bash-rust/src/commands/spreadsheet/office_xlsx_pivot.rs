@@ -956,6 +956,7 @@ pub(super) fn retain(
                 .ok_or("Pivot definitions exceed limit")?;
             filters.sort_by_key(|filter| value_order.get(&filter.field).copied());
             let mut captions = PivotCaptions {
+                subtotals: Vec::new(),
                 fields: Vec::new(),
                 row_header: attr(root, "rowHeaderCaption").map(super::super::xlsx_string::decode),
                 column_header: attr(root, "colHeaderCaption")
@@ -964,14 +965,12 @@ pub(super) fn retain(
                 grand_total: attr(root, "grandTotalCaption").map(super::super::xlsx_string::decode),
             };
             for (field, definition) in pivot_fields.iter().enumerate() {
-                if let Some(name) = attr(definition, "name") {
-                    imported.remaining = imported
-                        .remaining
-                        .checked_sub(name.len().saturating_add(64))
-                        .ok_or("Pivot captions exceed limit")?;
-                    captions
-                        .fields
-                        .push((field, super::super::xlsx_string::decode(name)));
+                for (attribute, captions) in [("name", &mut captions.fields), ("subtotalCaption", &mut captions.subtotals)] {
+                    if let Some(name) = attr(definition, attribute) {
+                        imported.remaining = imported.remaining.checked_sub(name.len().saturating_add(64))
+                            .ok_or("Pivot captions exceed limit")?;
+                        captions.push((field, super::super::xlsx_string::decode(name)));
+                    }
                 }
             }
             let pivot = PivotTable {

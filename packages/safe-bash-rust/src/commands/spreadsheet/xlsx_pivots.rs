@@ -224,19 +224,11 @@ pub(super) fn write(
             u8::from(subtotal.is_some_and(|s| s.aggregates.iter().any(|a| a == "automatic"))),
             u8::from(data)
         );
-        if let Some((_, name)) = pivot
-            .captions
-            .fields
-            .iter()
-            .find(|(index, _)| *index == field)
-        {
-            *work = work.checked_sub(name.len().checked_mul(8)?)?;
-            write!(
-                attributes,
-                r#" name="{}""#,
-                escaped(name).replace('\n', "&#10;").replace('\t', "&#9;")
-            )
-            .ok()?;
+        for (attribute, captions) in [("name", &pivot.captions.fields), ("subtotalCaption", &pivot.captions.subtotals)] {
+            if let Some((_, name)) = captions.iter().find(|(index, _)| *index == field) {
+                *work = work.checked_sub(name.len().checked_mul(8)?)?;
+                write!(attributes, r#" {attribute}="{}""#, escaped(name).replace('\n', "&#10;").replace('\t', "&#9;")).ok()?;
+            }
         }
         let mut subtotal_count = 0;
         if let Some(subtotal) = subtotal {

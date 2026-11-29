@@ -10862,8 +10862,9 @@ function parseMagickPixelOperation(tokens: readonly string[], settings: MagickSt
             return { ...image, isPalette: false, data, evaluateSamples, ...(data16 ? { data16 } : {}), gamma: inputGamma * gamma, ...(hueSamples ? { hueSamples } : {}) };
         };
     }
-    else if (token === "-alpha") {
-        const mode = (tokens[++i] ?? "on").toLowerCase();
+    else if (token === "-alpha" || token === "-matte" || token === "+matte") {
+        const mode = token === "-matte" ? "set" : token === "+matte" ? "off" : (tokens[++i] ?? "on").toLowerCase();
+        if (token !== "-alpha") warning = `magick: option has been replaced '${token}', use "-alpha ${token === "-matte" ? "Set" : "Off"}" at CLI arg ${start + 1}\n`;
         if (mode === "transparent" || mode === "opaque" || mode === "extract") maskAlpha = mode;
         // Alpha state changes are global and must not blend stored colors through masks.
         else if (["on", "set", "activate", "deactivate", "discrete", "off"].includes(mode)) maskAlpha = "unmasked";
@@ -14858,7 +14859,7 @@ function* evaluatePipelineTokensSteps(tokens: readonly string[], files: Map<stri
             i++;
             continue;
         }
-        if ((t === "-modulate" || t === "-alpha" || t === "-channel" || t === "+channel" || t === "-color-threshold" || t === "-blue-shift" || t === "+blue-shift" || t === "-color-matrix" || t === "-ordered-dither" || t === "-threshold" || t === "-black-threshold" || t === "-white-threshold" || t === "-auto-threshold" || t === "-random-threshold" || t === "-range-threshold" || t === "-solarize" || t === "-channel-fx" || t === "-level" || t === "+level" || t === "-level-colors" || t === "+level-colors" || t === "-sigmoidal-contrast" || t === "+sigmoidal-contrast" || t === "-negate" || t === "+negate" || t === "-gamma" || t === "+gamma" || t === "-brightness-contrast") && !stack.length) throw new Error(`no images found for operation '${t}'`);
+        if ((t === "-modulate" || t === "-alpha" || t === "-matte" || t === "+matte" || t === "-channel" || t === "+channel" || t === "-color-threshold" || t === "-blue-shift" || t === "+blue-shift" || t === "-color-matrix" || t === "-ordered-dither" || t === "-threshold" || t === "-black-threshold" || t === "-white-threshold" || t === "-auto-threshold" || t === "-random-threshold" || t === "-range-threshold" || t === "-solarize" || t === "-channel-fx" || t === "-level" || t === "+level" || t === "-level-colors" || t === "+level-colors" || t === "-sigmoidal-contrast" || t === "+sigmoidal-contrast" || t === "-negate" || t === "+negate" || t === "-gamma" || t === "+gamma" || t === "-brightness-contrast") && !stack.length) throw new Error(`no images found for operation '${t}'`);
         if (t === "-page" || (t === "-set" && tokens[i + 1]?.toLowerCase() === "option:page")) {
             if (t === "-set") i++;
             const raw = tokens[++i] ?? "";
@@ -19002,7 +19003,7 @@ async function tryConvertFilesResult(argv: readonly string[], input: ConvertFile
             });
             continue;
         }
-        if (!operandsOnly && (token === "-modulate" || token === "-alpha" || token === "-color-threshold" || token === "-blue-shift" || token === "+blue-shift" || token === "-color-matrix" || token === "-brightness-contrast" || token === "-gamma" || token === "+gamma" || token === "-level" || token === "+level" || token === "-level-colors" || token === "+level-colors" || token === "-sigmoidal-contrast" || token === "+sigmoidal-contrast" || token === "-negate" || token === "+negate" || token === "-threshold" || token === "-black-threshold" || token === "-white-threshold" || token === "-auto-threshold" || token === "-random-threshold" || token === "-range-threshold")) stackStep(async stack => {
+        if (!operandsOnly && (token === "-modulate" || token === "-alpha" || token === "-matte" || token === "+matte" || token === "-color-threshold" || token === "-blue-shift" || token === "+blue-shift" || token === "-color-matrix" || token === "-brightness-contrast" || token === "-gamma" || token === "+gamma" || token === "-level" || token === "+level" || token === "-level-colors" || token === "+level-colors" || token === "-sigmoidal-contrast" || token === "+sigmoidal-contrast" || token === "-negate" || token === "+negate" || token === "-threshold" || token === "-black-threshold" || token === "-white-threshold" || token === "-auto-threshold" || token === "-random-threshold" || token === "-range-threshold")) stackStep(async stack => {
             if (!stack.length) throw new Error(`no images found for operation '${token}'`);
             return stack;
         });
@@ -21916,6 +21917,7 @@ function* parseMogrifySteps(argv: readonly string[]): Generator<void, ({ target:
     const flagsWithTwoArgs = new Set(["-sparse-color", "-copy", "-annotate", "-evaluate", "-function", "-morphology", "-statistic", "-set", "-distort", "+distort", "-floodfill", "+floodfill"]);
     const readFlags = new Set(["-density", "-background", "-fuzz", "-filter", "-size", "-page", "-comment", "-label", "-caption"]);
     const flagsWithoutArgs = new Set([
+        "-matte", "+matte",
         "-despeckle", "+fill", "+undercolor", "+box", "+caption", "+format", "+weight", "+style", "+family",
         "-enhance", "-antialias", "+antialias", "+stroke",
         "-identify", "+identify", "-verbose", "+verbose", "-regard-warnings", "+regard-warnings", "+path",

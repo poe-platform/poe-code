@@ -471,3 +471,35 @@ fn query_formats_follow_array_shapes() {
         }
     }
 }
+
+#[test]
+fn choose_array_selectors_preserve_each_selected_number_format() {
+    for (formula, expected) in [
+        (
+            r#"=CHOOSE({1},QUERY({1},"select 123.5 label 123.5 '' format 123.5 '$0.00'",0))"#,
+            vec![vec!["$123.50"]],
+        ),
+        (
+            r#"=CHOOSE({1,2;2,1},QUERY({1},"select 123.5 label 123.5 '' format 123.5 '$0.00'",0),QUERY({1},"select 0.25 label 0.25 '' format 0.25 '0%'",0))"#,
+            vec![vec!["$123.50", "25%"], vec!["25%", "$123.50"]],
+        ),
+    ] {
+        let mut book = Spreadsheet::new();
+        book.edit(&[(0, 0, 0, formula)], LIMIT).unwrap();
+        for saved in [
+            &book,
+            &Spreadsheet::from_json(&book.to_json(), LIMIT).unwrap(),
+            &Spreadsheet::import_xlsx(&book.export_xlsx(LIMIT).unwrap(), LIMIT).unwrap(),
+        ] {
+            for (r, row) in expected.iter().enumerate() {
+                for (c, text) in row.iter().enumerate() {
+                    assert_eq!(saved.display(0, r, c, LIMIT).unwrap(), *text);
+                    assert!(matches!(
+                        saved.cell(0, r, c).unwrap().value,
+                        Some(safe_bash_rust::commands::spreadsheet::Value::Number(_))
+                    ));
+                }
+            }
+        }
+    }
+}

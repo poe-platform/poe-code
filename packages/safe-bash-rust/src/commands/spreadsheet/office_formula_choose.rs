@@ -64,6 +64,7 @@ impl Calculation<'_> {
                 .checked_add(height.checked_mul(std::mem::size_of::<Vec<Value>>())?)?,
         )?;
         let mut result = Vec::with_capacity(height);
+        let mut formats = std::collections::BTreeMap::new();
         for r in 0..height {
             let mut row = Vec::with_capacity(width);
             for c in 0..width {
@@ -83,6 +84,12 @@ impl Calculation<'_> {
                         if vr >= h || vc >= w {
                             Value::Error("#N/A")
                         } else {
+                            if let Value::Matrix(_, source_formats) = value
+                                && let Some(format) = source_formats.get(&(vr, vc))
+                            {
+                                self.work = self.work.checked_sub(96)?;
+                                formats.insert((r, c), format.clone());
+                            }
                             self.lookup_entry(value, vr, vc, pos, depth + 1)?
                         }
                     }
@@ -96,6 +103,6 @@ impl Calculation<'_> {
             result.push(row);
         }
         self.result_format = None;
-        Some(Value::Matrix(result, Default::default()))
+        Some(Value::Matrix(result, formats))
     }
 }

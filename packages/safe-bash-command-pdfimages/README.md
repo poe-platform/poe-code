@@ -1,6 +1,6 @@
 # `@poe-platform/safe-bash/commands/pdfimages`
 
-Zero-dependency Poppler `pdfimages` image extractor and inspector for `@poe-platform/safe-bash` powered by `@poe-code/pdf-ast`. List and extract embedded XObject, nested Form XObject, and inline PDF images to `.png`, `.jpg`, `.ppm`, or `.pbm`. Soft masks appear as separate numbered `smask` images; the primary image retains its original colors without applying the mask.
+Zero-dependency Poppler `pdfimages` image extractor and inspector for `@poe-platform/safe-bash` powered by `@poe-code/pdf-ast`. List and extract embedded XObject, nested Form XObject, and inline PDF images to `.png`, `.tif`, `.jpg`, `.ppm`, or `.pbm`. Soft masks appear as separate numbered `smask` images; the primary image retains its original colors without applying the mask.
 
 ## Features
 
@@ -8,7 +8,7 @@ Zero-dependency Poppler `pdfimages` image extractor and inspector for `@poe-plat
 | --- | --- |
 | `-list` | Print Poppler metadata table with page, dimensions, color space, PPI, object ID, and size |
 | `-min-width <pixels>` / `-min-height <pixels>` | Skip smaller images when listing or extracting |
-| `-png` | Extract embedded images as `.png` files matching original pixel dimensions |
+| `-png` / `-tiff` | Extract PNG/TIFF at original dimensions, preserving grayscale and 1-bit image formats |
 | `-j` / `-all` | Extract DCTDecode streams directly as `.jpg` |
 | `-p` | Include 3-digit zero-padded page numbers in output filenames (`root-001-000.png`) |
 | `-f <page>` / `-l <page>` | Filter extraction or listing to a specific page range |

@@ -310,5 +310,522 @@
     "exitCode": 1,
     "stdout": "",
     "stderr": "Error: bad expression, please check expression syntax\n"
+  },
+  {
+    "args": [
+      "-n",
+      "--",
+      "1-1"
+    ],
+    "input": "",
+    "exitCode": 1,
+    "stdout": "",
+    "stderr": "Error: bad expression, please check expression syntax\n"
+  },
+  {
+    "args": [
+      "-n",
+      "--",
+      "1 -1"
+    ],
+    "input": "",
+    "exitCode": 1,
+    "stdout": "",
+    "stderr": "Error: bad expression, please check expression syntax\n"
+  },
+  {
+    "args": [
+      "-n",
+      "--",
+      "1- 1"
+    ],
+    "input": "",
+    "exitCode": 0,
+    "stdout": "0\n",
+    "stderr": ""
+  },
+  {
+    "args": [
+      "-n",
+      "--",
+      "1 - 1"
+    ],
+    "input": "",
+    "exitCode": 0,
+    "stdout": "0\n",
+    "stderr": ""
+  },
+  {
+    "args": [
+      "-n",
+      "--",
+      "-1"
+    ],
+    "input": "",
+    "exitCode": 0,
+    "stdout": "-1\n",
+    "stderr": ""
+  },
+  {
+    "args": [
+      "-n",
+      "--",
+      "- 1"
+    ],
+    "input": "",
+    "exitCode": 1,
+    "stdout": "",
+    "stderr": "Error: '-' expects 2 args but there is 1\n"
+  },
+  {
+    "args": [
+      "-n",
+      "--",
+      "-\n1"
+    ],
+    "input": "",
+    "exitCode": 1,
+    "stdout": "",
+    "stderr": "Error: '-' expects 2 args but there is 1\n"
+  },
+  {
+    "args": [
+      "-n",
+      "--",
+      "1--1"
+    ],
+    "input": "",
+    "exitCode": 0,
+    "stdout": "2\n",
+    "stderr": ""
+  },
+  {
+    "args": [
+      "-n",
+      "--",
+      "1- -1"
+    ],
+    "input": "",
+    "exitCode": 0,
+    "stdout": "2\n",
+    "stderr": ""
+  },
+  {
+    "args": [
+      "-n",
+      "--",
+      "1 - -1"
+    ],
+    "input": "",
+    "exitCode": 0,
+    "stdout": "2\n",
+    "stderr": ""
+  },
+  {
+    "args": [
+      "-n",
+      "--",
+      "1+-1"
+    ],
+    "input": "",
+    "exitCode": 0,
+    "stdout": "0\n",
+    "stderr": ""
+  },
+  {
+    "args": [
+      "-n",
+      "--",
+      "1 + -1"
+    ],
+    "input": "",
+    "exitCode": 0,
+    "stdout": "0\n",
+    "stderr": ""
+  },
+  {
+    "args": [
+      "-n",
+      "--",
+      "1*-1"
+    ],
+    "input": "",
+    "exitCode": 0,
+    "stdout": "-1\n",
+    "stderr": ""
+  },
+  {
+    "args": [
+      "-n",
+      "--",
+      "1 * -1"
+    ],
+    "input": "",
+    "exitCode": 0,
+    "stdout": "-1\n",
+    "stderr": ""
+  },
+  {
+    "args": [
+      "-n",
+      "--",
+      "1/-1"
+    ],
+    "input": "",
+    "exitCode": 0,
+    "stdout": "-1\n",
+    "stderr": ""
+  },
+  {
+    "args": [
+      "-n",
+      "--",
+      "1 / -1"
+    ],
+    "input": "",
+    "exitCode": 0,
+    "stdout": "-1\n",
+    "stderr": ""
+  },
+  {
+    "args": [
+      "-n",
+      "--",
+      "-1-1"
+    ],
+    "input": "",
+    "exitCode": 1,
+    "stdout": "",
+    "stderr": "Error: bad expression, please check expression syntax\n"
+  },
+  {
+    "args": [
+      "-n",
+      "--",
+      "-1 - 1"
+    ],
+    "input": "",
+    "exitCode": 0,
+    "stdout": "-2\n",
+    "stderr": ""
+  },
+  {
+    "args": [
+      "-n",
+      "--",
+      "(-1)"
+    ],
+    "input": "",
+    "exitCode": 0,
+    "stdout": "-1\n",
+    "stderr": ""
+  },
+  {
+    "args": [
+      "-n",
+      "--",
+      "(- 1)"
+    ],
+    "input": "",
+    "exitCode": 1,
+    "stdout": "",
+    "stderr": "Error: '-' expects 2 args but there is 1\n"
+  },
+  {
+    "args": [
+      "-n",
+      "--",
+      "[1,-1]"
+    ],
+    "input": "",
+    "exitCode": 0,
+    "stdout": "- 1\n- -1\n",
+    "stderr": ""
+  },
+  {
+    "args": [
+      "-n",
+      "--",
+      "[1 -1]"
+    ],
+    "input": "",
+    "exitCode": 1,
+    "stdout": "",
+    "stderr": "Error: bad expression, please check expression syntax\n"
+  },
+  {
+    "args": [
+      "-n",
+      "--",
+      "1-1.2"
+    ],
+    "input": "",
+    "exitCode": 1,
+    "stdout": "",
+    "stderr": "Error: bad expression, please check expression syntax\n"
+  },
+  {
+    "args": [
+      "-n",
+      "--",
+      "1 -1e3"
+    ],
+    "input": "",
+    "exitCode": 1,
+    "stdout": "",
+    "stderr": "Error: bad expression, please check expression syntax\n"
+  },
+  {
+    "args": [
+      "-n",
+      "--",
+      "1- 1e3"
+    ],
+    "input": "",
+    "exitCode": 0,
+    "stdout": "-999\n",
+    "stderr": ""
+  },
+  {
+    "args": [
+      "-n",
+      "--",
+      "1e3-1"
+    ],
+    "input": "",
+    "exitCode": 1,
+    "stdout": "",
+    "stderr": "Error: bad expression, please check expression syntax\n"
+  },
+  {
+    "args": [
+      "-n",
+      "--",
+      "-1e3"
+    ],
+    "input": "",
+    "exitCode": 0,
+    "stdout": "-1e3\n",
+    "stderr": ""
+  },
+  {
+    "args": [
+      "-n",
+      "--",
+      "- 1e3"
+    ],
+    "input": "",
+    "exitCode": 1,
+    "stdout": "",
+    "stderr": "Error: '-' expects 2 args but there is 1\n"
+  },
+  {
+    "args": [
+      "-n",
+      "--",
+      "0x10-1"
+    ],
+    "input": "",
+    "exitCode": 1,
+    "stdout": "",
+    "stderr": "Error: bad expression, please check expression syntax\n"
+  },
+  {
+    "args": [
+      "-n",
+      "--",
+      "0x10 -1"
+    ],
+    "input": "",
+    "exitCode": 1,
+    "stdout": "",
+    "stderr": "Error: bad expression, please check expression syntax\n"
+  },
+  {
+    "args": [
+      "-n",
+      "--",
+      "0x10- 1"
+    ],
+    "input": "",
+    "exitCode": 0,
+    "stdout": "0xF\n",
+    "stderr": ""
+  },
+  {
+    "args": [
+      "-n",
+      "--",
+      "1-0x1"
+    ],
+    "input": "",
+    "exitCode": 1,
+    "stdout": "",
+    "stderr": "Error: 1:4: lexer: invalid input text \"x1\"\n"
+  },
+  {
+    "args": [
+      "-n",
+      "--",
+      "1 -0x1"
+    ],
+    "input": "",
+    "exitCode": 1,
+    "stdout": "",
+    "stderr": "Error: 1:5: lexer: invalid input text \"x1\"\n"
+  },
+  {
+    "args": [
+      "-n",
+      "--",
+      "1- 0x1"
+    ],
+    "input": "",
+    "exitCode": 0,
+    "stdout": "0\n",
+    "stderr": ""
+  },
+  {
+    "args": [
+      "-n",
+      "--",
+      "-0x10"
+    ],
+    "input": "",
+    "exitCode": 1,
+    "stdout": "",
+    "stderr": "Error: 1:3: lexer: invalid input text \"x10\"\n"
+  },
+  {
+    "args": [
+      "-n",
+      "--",
+      "- 0x10"
+    ],
+    "input": "",
+    "exitCode": 1,
+    "stdout": "",
+    "stderr": "Error: '-' expects 2 args but there is 1\n"
+  },
+  {
+    "args": [
+      "-n",
+      "--",
+      "-(1)"
+    ],
+    "input": "",
+    "exitCode": 1,
+    "stdout": "",
+    "stderr": "Error: '-' expects 2 args but there is 1\n"
+  },
+  {
+    "args": [
+      "-n",
+      "--",
+      "-."
+    ],
+    "input": "",
+    "exitCode": 1,
+    "stdout": "",
+    "stderr": "Error: '-' expects 2 args but there is 1\n"
+  },
+  {
+    "args": [
+      "-n",
+      "--",
+      "-true"
+    ],
+    "input": "",
+    "exitCode": 1,
+    "stdout": "",
+    "stderr": "Error: '-' expects 2 args but there is 1\n"
+  },
+  {
+    "args": [
+      "-n",
+      "--",
+      "--1"
+    ],
+    "input": "",
+    "exitCode": 1,
+    "stdout": "",
+    "stderr": "Error: '-' expects 2 args but there is 1\n"
+  },
+  {
+    "args": [
+      "-n",
+      "--",
+      "0--9223372036854775808"
+    ],
+    "input": "",
+    "exitCode": 1,
+    "stdout": "",
+    "stderr": "Error: 0 - -9223372036854775808 overflows int64\n"
+  },
+  {
+    "args": [
+      "-n",
+      "--",
+      "-9223372036854775808"
+    ],
+    "input": "",
+    "exitCode": 0,
+    "stdout": "-9223372036854775808\n",
+    "stderr": ""
+  },
+  {
+    "args": [
+      "-n",
+      "--",
+      "- 9223372036854775808"
+    ],
+    "input": "",
+    "exitCode": 1,
+    "stdout": "",
+    "stderr": "Error: strconv.ParseInt: parsing \"9223372036854775808\": value out of range\n"
+  },
+  {
+    "args": [
+      "-n",
+      "--",
+      "\"1-1\""
+    ],
+    "input": "",
+    "exitCode": 0,
+    "stdout": "1-1\n",
+    "stderr": ""
+  },
+  {
+    "args": [
+      "-n",
+      "--",
+      "{\"a-1\":2} | .a-1"
+    ],
+    "input": "",
+    "exitCode": 0,
+    "stdout": "2\n",
+    "stderr": ""
+  },
+  {
+    "args": [
+      "-n",
+      "--",
+      "1 # x\n -1"
+    ],
+    "input": "",
+    "exitCode": 1,
+    "stdout": "",
+    "stderr": "Error: bad expression, please check expression syntax\n"
+  },
+  {
+    "args": [
+      "-n",
+      "--",
+      "1 - # x\n 1"
+    ],
+    "input": "",
+    "exitCode": 0,
+    "stdout": "0\n",
+    "stderr": ""
   }
 ]

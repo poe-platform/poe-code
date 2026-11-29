@@ -96,15 +96,15 @@ export function compileExpression(source: string, security: { readonly disableEn
       if (tail && !functions.has(tail) && !["true", "false", "null", "or", "and", "as", "ireduce"].includes(tail)) throw lexerError(source, end);
       tokens.push({text, offset, kind: "number"}); offset = end; continue;
     }
-    const number = /^(?:[0-9]+(?:\.[0-9]+)?)(?:[eE][+-]?[0-9]+)?/u.exec(source.slice(offset));
+    if (source.startsWith("-0x", offset) || source.startsWith("-0X", offset)) throw lexerError(source, offset + 2);
+    const number = /^-?(?:[0-9]+(?:\.[0-9]+)?)(?:[eE][+-]?[0-9]+)?/u.exec(source.slice(offset));
     if (number) {
       const exponent = number[0].search(/[eE]/u);
-      const whole = number[0].split(/[.eE]/u)[0]!;
+      const whole = number[0].split(/[.eE]/u)[0]!.replace("-", "");
       const coefficient = exponent < 0 ? number[0] : number[0].slice(0, exponent);
       if (!coefficient.includes(".")) {
-        const text = (source[offset - 1] === "-" ? "-" : "") + coefficient;
-        const integer = BigInt(text);
-        if (integer !== BigInt.asIntN(64, integer)) throw new MikeError(`strconv.ParseInt: parsing ${JSON.stringify(text)}: value out of range`);
+        const integer = BigInt(coefficient);
+        if (integer !== BigInt.asIntN(64, integer)) throw new MikeError(`strconv.ParseInt: parsing ${JSON.stringify(coefficient)}: value out of range`);
       }
       if (exponent >= 0 && (whole.length !== 1 || whole === "0")) {
         throw lexerError(source, offset + exponent);
@@ -201,11 +201,7 @@ export function compileExpression(source: string, security: { readonly disableEn
       }
       expect("}"); result = { kind: "object", fields };
     } else if (token.text === "-") {
-      const right = parse(10);
-      if (right.kind === "literal" && right.source?.slice(0, 2).toLowerCase() === "0x") throw new MikeError("'-' expects 2 args but there is 1");
-      result = right.kind === "literal" && right.source !== undefined && (typeof right.value === "number" || typeof right.value === "bigint")
-        ? { kind: "literal", value: -right.value, source: `-${right.source}` }
-        : { kind: "binary", operator: "*", left: literal(-1n), right };
+      throw new MikeError("'-' expects 2 args but there is 1");
     } else if (token.kind === "number") result = { kind: "literal", value: token.text.slice(0, 2).toLowerCase() !== "0x" && /[.eE]/u.test(token.text) ? Number(token.text) : BigInt(token.text), source: token.text };
     else if (token.kind === "string") result = string(token.text);
     else if (["true", "false", "null"].includes(token.text)) result = literal(JSON.parse(token.text) as boolean | null);

@@ -17,7 +17,7 @@ for (const item of cases) test(`yq decimal token: ${item.args.at(-1)}`, async ()
   assert.deepEqual([result.exitCode, stdout, stderr], [item.exitCode, item.stdout, item.stderr]);
 });
 
-for (const args of [["-i", ".a = 1.e3", "/data.yaml"], ["-s", "1.e3", ".", "/data.yaml"]]) test(`yq malformed decimal does not publish: ${args.join(" ")}`, async () => {
+for (const expression of ["1.e3", "1-1"]) for (const args of [["-i", `.a = ${expression}`, "/data.yaml"], ["-s", expression, ".", "/data.yaml"]]) test(`yq malformed decimal does not publish: ${args.join(" ")}`, async () => {
   const fs = createMemoryFileSystem();
   await fs.writeFile("/data.yaml", new TextEncoder().encode("a: old\n"));
   let stdout = "", stderr = "";
@@ -29,5 +29,5 @@ for (const args of [["-i", ".a = 1.e3", "/data.yaml"], ["-s", "1.e3", ".", "/dat
   });
   assert.deepEqual([result.exitCode, stdout, stderr], [1, "", "Error: bad expression, please check expression syntax\n"]);
   assert.equal(new TextDecoder().decode(await fs.readFile("/data.yaml")), "a: old\n");
-  await assert.rejects(fs.readFile("/1.e3.yml"), {code: "ENOENT"});
+  assert.deepEqual(await fs.readdir("/"), [{name: "data.yaml", type: "file"}]);
 });

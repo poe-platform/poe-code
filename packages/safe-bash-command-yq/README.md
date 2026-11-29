@@ -81,6 +81,8 @@ and `1 / 1` produce JSON `2.0` and `1.0`, while YAML uses `2` and `1`.
 Scientific-notation expressions follow native yq: `1e3` and `1.0e3` are accepted,
 but `0e3`, `10e3`, and decimals missing fractional digits (`1.`, `1.e3`)
 are rejected. YAML input accepts those numeric spellings.
+Put whitespace after subtraction's minus sign: `1 - 1` is valid, while `1-1`
+and `1 -1` are rejected. Negative literals such as `-1` remain valid.
 Integer expression literals must fit signed 64-bit bounds; overflow is rejected
 before in-place edits or split output can write files.
 Hexadecimal values such as `0xFF` from YAML input or expressions retain their spelling

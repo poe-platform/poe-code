@@ -227,6 +227,7 @@ pub(super) fn prepare_yq(source: &str, depth: usize) -> Result<Cow<'_, str>, Str
     let mut previous_number = false;
     let mut can_end = false;
     let mut unary_minus = false;
+    let mut syntax_error = None;
     loop {
         let next = lexer.next();
         for comment in &lexer.comments[comments..] {
@@ -237,6 +238,17 @@ pub(super) fn prepare_yq(source: &str, depth: usize) -> Result<Cow<'_, str>, Str
         let Ok(token) = next else { break };
         let negative = unary_minus;
         unary_minus = token.text == "-" && !can_end;
+        if token.text == "-" {
+            let signed_number = source
+                .as_bytes()
+                .get(lexer.pos)
+                .is_some_and(u8::is_ascii_digit);
+            if can_end && signed_number {
+                syntax_error.get_or_insert("bad expression, please check expression syntax");
+            } else if !can_end && !signed_number {
+                syntax_error.get_or_insert("'-' expects 2 args but there is 1");
+            }
+        }
         can_end = matches!(token.kind, Kind::Number | Kind::Quote | Kind::Name)
             && !matches!(token.text, "and" | "or" | "as" | "ireduce")
             || matches!(token.text, "." | ".." | ")" | "]" | "}");
@@ -371,6 +383,9 @@ pub(super) fn prepare_yq(source: &str, depth: usize) -> Result<Cow<'_, str>, Str
             }
             _ => {}
         }
+    }
+    if let Some(error) = syntax_error {
+        return Err(error.into());
     }
     if copied == 0 {
         Ok(Cow::Borrowed(source))

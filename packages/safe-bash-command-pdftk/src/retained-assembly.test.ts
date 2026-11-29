@@ -14,7 +14,9 @@ it.each(["cat", "shuffle"].flatMap(operation => [[], ["A1-end", "Bend-1"], ["B2e
   const guarded = new Proxy(fs, { get(owner, key) { if (key === "readFile" || key === "writeFile") return () => { throw new Error("whole-file I/O forbidden"); }; const value = Reflect.get(owner, key); return typeof value === "function" ? value.bind(owner) : value; } });
   const carrier = createCommandArguments(args); let stderr = "";
   const result = await createPdftkCommand({ limits: { maxInputBytes: first.length + second.length } }).execute({ command: "pdftk", args: carrier.args, argumentValues: carrier, cwd: "/", env: { TMPDIR: "/scratch" }, fs: guarded, signal: new AbortController().signal, stdin: (async function* () {})(), stdout: { async write() {} }, stderr: { async write(bytes) { stderr += new TextDecoder().decode(bytes); } } });
-  expect(result.exitCode, stderr).toBe(expected.exitCode); expect(stderr).toBe(expected.stderr); expect(await fs.readFile("/out.pdf")).toEqual(files.get("out.pdf")); expect(await fs.readdir("/scratch")).toEqual([]);
+  expect(result.exitCode, stderr).toBe(expected.exitCode); expect(stderr).toBe(expected.stderr); if (expected.exitCode === 0) expect(await fs.readFile("/out.pdf")).toEqual(files.get("out.pdf"));
+  else { expect(files.has("out.pdf")).toBe(false); await expect(fs.stat("/out.pdf")).rejects.toMatchObject({ code: "ENOENT" }); }
+  expect(await fs.readdir("/scratch")).toEqual([]);
 });
 
 it.each(["cat", "shuffle"].flatMap(operation => ["bookmarks", "name-title", "attachments", "sentinel", "forms", "inherited", "empty", "duplicate-handle", "encrypted", "stdin", "ids"].map(mode => ({ operation, mode }))))("preserves $operation $mode semantics", async ({ operation, mode }) => {

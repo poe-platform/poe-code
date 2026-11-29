@@ -97,18 +97,18 @@ function parseRotationSuffix(raw: string): { rest: string; rotation?: RotationSp
   return { rest: raw };
 }
 
-function resolvePageEndpoint(token: string, totalPages: number): number {
+class PdftkPageRangeError extends Error {}
+
+function resolvePageEndpoint(token: string, totalPages: number, endpoint: "start" | "end"): number {
   const lower = token.toLowerCase();
   if (lower === "end") return totalPages;
   if (lower === "rend") return 1;
-  if (lower.startsWith("r")) {
-    const n = Number.parseInt(lower.slice(1), 10);
-    if (Number.isFinite(n) && n >= 1) {
-      return Math.max(1, totalPages - n + 1);
-    }
+  const reverse = lower.startsWith("r");
+  const num = Number.parseInt(reverse ? lower.slice(1) : lower, 10);
+  if (num > totalPages) {
+    throw new PdftkPageRangeError(`Error: Range ${endpoint} page number exceeds size of PDF\n   here: ${token}\n   input PDF has: ${totalPages} pages.\n   Exiting.\nErrors encountered.  No output created.\nDone.  Input errors, so no output created.\n`);
   }
-  const num = Number.parseInt(lower, 10);
-  return Number.isFinite(num) && num >= 1 ? Math.min(totalPages, num) : 1;
+  return Number.isFinite(num) && num >= 1 ? (reverse ? totalPages - num + 1 : num) : 1;
 }
 
 export interface ExpandedPageSelection {
@@ -184,8 +184,8 @@ export function* iteratePdftkRangeToken(
     const excluded = work.slice(exclusionIndex + 1);
     work = work.slice(0, exclusionIndex);
     const dashIndex = excluded.indexOf("-");
-    const first = resolvePageEndpoint(dashIndex === -1 ? excluded : excluded.slice(0, dashIndex), totalPages);
-    const last = dashIndex === -1 ? first : resolvePageEndpoint(excluded.slice(dashIndex + 1), totalPages);
+    const first = resolvePageEndpoint(dashIndex === -1 ? excluded : excluded.slice(0, dashIndex), totalPages, "start");
+    const last = dashIndex === -1 ? first : resolvePageEndpoint(excluded.slice(dashIndex + 1), totalPages, "end");
     excludedStart = Math.min(first, last);
     excludedEnd = Math.max(first, last);
   }
@@ -195,11 +195,11 @@ export function* iteratePdftkRangeToken(
   if (work.length > 0) {
     const dashIdx = work.indexOf("-");
     if (dashIdx === -1) {
-      startPage = resolvePageEndpoint(work, totalPages);
+      startPage = resolvePageEndpoint(work, totalPages, "start");
       endPage = startPage;
     } else {
-      startPage = resolvePageEndpoint(work.slice(0, dashIdx), totalPages);
-      endPage = resolvePageEndpoint(work.slice(dashIdx + 1), totalPages);
+      startPage = resolvePageEndpoint(work.slice(0, dashIdx), totalPages, "start");
+      endPage = resolvePageEndpoint(work.slice(dashIdx + 1), totalPages, "end");
     }
   }
 
@@ -1704,15 +1704,23 @@ function* runPdftkCliSteps(argv: readonly string[], files: Map<string, Uint8Arra
     return { exitCode: 0, stdout: "", stderr: "" };
 }
 export async function runPdftkCli(argv: readonly string[], files: Map<string, Uint8Array>, signal?: AbortSignal): Promise<PdftkCliResult> {
-    return drainSteps(runPdftkCliSteps(argv, files, signal), signal);
+    try {
+        return await drainSteps(runPdftkCliSteps(argv, files, signal), signal);
+    } catch (error) {
+        if (!(error instanceof PdftkPageRangeError)) throw error;
+        return { exitCode: 1, stdout: "", stderr: error.message };
+    }
 }
 export function runPdftkCliSync(argv: readonly string[], files: Map<string, Uint8Array>, signal?: AbortSignal): PdftkCliResult {
-    const steps = runPdftkCliSteps(argv, files, signal);
-    let next = steps.next();
-    while (!next.done) {
-        next = steps.next();
+    try {
+        const steps = runPdftkCliSteps(argv, files, signal);
+        let next = steps.next();
+        while (!next.done) next = steps.next();
+        return next.value;
+    } catch (error) {
+        if (!(error instanceof PdftkPageRangeError)) throw error;
+        return { exitCode: 1, stdout: "", stderr: error.message };
     }
-    return next.value;
 }
 
 async function executePdftk(context: CommandContext, retainedContext: CommandContext = context): Promise<{ exitCode: number }> {
@@ -1724,6 +1732,10 @@ async function executePdftk(context: CommandContext, retainedContext: CommandCon
     if (parsed.result.stderr) await writeBytes(context.stderr, new TextEncoder().encode(parsed.result.stderr), invocation.signal);
     if (parsed.result.stdout) await writeBytes(invocation.child(context.stdout).output, new TextEncoder().encode(parsed.result.stdout), invocation.signal);
     return { exitCode: parsed.result.exitCode };
+  } catch (error) {
+    if (!(error instanceof PdftkPageRangeError)) throw error;
+    await writeBytes(context.stderr, new TextEncoder().encode(error.message), invocation.signal);
+    return { exitCode: 1 };
   } finally { await invocation.close(); }
 }
 

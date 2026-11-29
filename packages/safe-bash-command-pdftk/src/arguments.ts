@@ -97,6 +97,7 @@ export function* parsePdftkArgumentsSteps(argv: readonly string[]) {
     let outputTarget: string | undefined;
     if (operation === "output") {
         outputTarget = argv[idx++];
+        if (!outputTarget) return { result: { exitCode: 1, stdout: "", stderr: "Error: Missing output filename.\n" } };
     }
     let shouldFlatten = false;
     let needAppearances = false;
@@ -128,6 +129,7 @@ export function* parsePdftkArgumentsSteps(argv: readonly string[]) {
         const lower = tok.toLowerCase();
         if (lower === "output") {
             outputTarget = argv[idx++];
+            if (!outputTarget) return { result: { exitCode: 1, stdout: "", stderr: "Error: Missing output filename.\n" } };
         }
         else if (lower === "flatten") {
             shouldFlatten = true;
@@ -179,6 +181,9 @@ export function* parsePdftkArgumentsSteps(argv: readonly string[]) {
         else {
             opArgs.push(tok);
         }
+    }
+    if (!outputTarget && !["dump_data", "dump_data_utf8", "dump_data_annots", "dump_data_annots_utf8", "dump_data_fields", "dump_data_fields_utf8", "generate_fdf", "burst", "unpack_files"].includes(operation)) {
+        return { result: { exitCode: 1, stdout: "", stderr: "Error: Missing output filename.\n" } };
     }
     return { options: { inputs, operation, opArgs, outputTarget, shouldFlatten, needAppearances, dropXfa, dropXmp, replacementFont, keepFirstId, keepFinalId, uncompressStreams, compressStreams, userPassword, ownerPassword, allowPermissions } };
 }

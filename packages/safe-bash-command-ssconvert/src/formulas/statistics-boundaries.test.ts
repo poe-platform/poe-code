@@ -25,3 +25,17 @@ it.each(['=R.DLNORM(2,0.5,0)','=R.PLNORM(2,0.5,0)','=R.QCHISQ(0.3,0)','=R.QGAMMA
  '=BETADIST(.3,-1,3)','=BETADIST(.3,0,3)','=BETADIST(.3,2,-1)','=BETADIST(.3,2,0)',
  '=BETA.DIST(.3,0,3,FALSE)','=BETA.DIST(.3,2,0,FALSE)','=BETAINV(.3,0,3)','=BETAINV(.3,2,0)',
  '=GAMMAINV(.3,2,-1)','=GAMMAINV(.3,2,0)'])('preserves released boundary error %s',formula=>expect(run(formula)).toEqual({kind:'error',value:'#NUM!'}));
+
+it.each([1, 1.9])('truncates legacy inverse-t degrees of freedom %s', df => {
+ const actual=run(`=TINV(0.05,${df})`);
+ expect(actual.kind).toBe('number');
+ if(actual.kind==='number')expect(actual.value).toBeCloseTo(12.7062047361747,8);
+});
+it.each([0.9, 0, -1.9])('rejects invalid legacy inverse-t degrees of freedom %s', df => {
+ expect(run(`=TINV(0.05,${df})`)).toEqual({kind:'error',value:'#NUM!'});
+});
+it('preserves fractional degrees of freedom in native R quantiles',()=> {
+ const actual=run('=R.QT(0.975,1.9)');
+ expect(actual.kind).toBe('number');
+ if(actual.kind==='number')expect(actual.value).toBeCloseTo(4.527118077100317,10);
+});

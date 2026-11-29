@@ -164,3 +164,64 @@ fn layout_construction_rejects_invalid_axes_defaults_and_exhausted_work() {
         .is_err()
     );
 }
+
+#[test]
+fn zero_axis_connectors_move_and_resize_without_losing_their_anchor_mode() {
+    let layout = DrawingCoordinates::new(
+        &BTreeMap::new(),
+        &BTreeMap::new(),
+        [48., 15.],
+        &BTreeSet::new(),
+        &mut { LIMIT },
+    )
+    .unwrap();
+    let from = DrawingMarker {
+        row: 2,
+        column: 3,
+        row_offset: 0,
+        column_offset: 0,
+    };
+    for [width, height] in [[180, 0], [0, 120], [0, 0]] {
+        let to = DrawingMarker {
+            row: 2 + height / 20,
+            column: 3 + width / 64,
+            row_offset: (height % 20) as i64 * 9525,
+            column_offset: (width % 64) as i64 * 9525,
+        };
+        for anchor in [
+            DrawingAnchor::TwoCell { from, to },
+            DrawingAnchor::OneCell {
+                from,
+                width: width as i64 * 9525,
+                height: height as i64 * 9525,
+            },
+            DrawingAnchor::Absolute {
+                x: 192 * 9525,
+                y: 40 * 9525,
+                width: width as i64 * 9525,
+                height: height as i64 * 9525,
+            },
+        ] {
+            let before = layout.bounds(&anchor).unwrap();
+            assert_eq!(layout.anchor_at(&anchor, before).unwrap(), anchor);
+            let moved = layout
+                .anchor_at(
+                    &anchor,
+                    [before[0] + 10., before[1] + 20., before[2], before[3]],
+                )
+                .unwrap();
+            assert_eq!(
+                std::mem::discriminant(&moved),
+                std::mem::discriminant(&anchor)
+            );
+            assert_eq!(
+                layout.bounds(&moved).unwrap(),
+                [before[0] + 10., before[1] + 20., before[2], before[3]]
+            );
+            let expanded = layout
+                .anchor_at(&moved, [before[0] + 10., before[1] + 20., 90., 60.])
+                .unwrap();
+            assert_eq!(layout.anchor_at(&expanded, before).unwrap(), anchor);
+        }
+    }
+}

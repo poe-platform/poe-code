@@ -173,14 +173,11 @@ impl DrawingCoordinates {
         original: &DrawingAnchor,
         bounds: [f64; 4],
     ) -> Result<DrawingAnchor, String> {
-        if bounds.iter().any(|v| !v.is_finite() || *v < 0.) || bounds[2] <= 0. || bounds[3] <= 0. {
-            return Err("Chart position and size must be finite, with a positive size".into());
+        if bounds.iter().any(|v| !v.is_finite() || *v < 0.) {
+            return Err("Drawing position and size must be finite and nonnegative".into());
         }
         let [x, y, width, height] = bounds.map(|v| emu(v, 9525.));
         let (x, y, width, height) = (x?, y?, width?, height?);
-        if width == 0 || height == 0 {
-            return Err("Chart size is too small".into());
-        }
         if self.bounds(original)? == bounds {
             return Ok(original.clone());
         }
@@ -254,6 +251,15 @@ impl Spreadsheet {
         bounds: [f64; 4],
         limit: usize,
     ) -> Result<DrawingAnchor, String> {
+        // Charts need an area; the shared placement API also handles horizontal
+        // and vertical connectors whose authored extents legitimately have zero axes.
+        if bounds[2] <= 0.
+            || bounds[3] <= 0.
+            || emu(bounds[2], 9525.)? == 0
+            || emu(bounds[3], 9525.)? == 0
+        {
+            return Err("Chart size is too small".into());
+        }
         let mut work = limit;
         let coordinates = self.drawing_coordinates(sheet, &mut work)?;
         coordinates.anchor_at(original, bounds)

@@ -440,7 +440,7 @@ pub(super) fn retain(
             let name = attr(root, "name").ok_or("Missing pivot name")?.to_owned();
             let cache_fields = elements(&cache, "cacheField");
             let source_fields=source[3]-source[1]+1;
-            if cache_fields.len()<source_fields || cache_fields.len()>32768 {
+            if cache_fields.len()>32768 {
                 return Err("Invalid pivot cache fields".into());
             }
             let mut physical=0;
@@ -452,7 +452,13 @@ pub(super) fn retain(
                 } else {let id=16_384+derived;derived+=1;id};
                 field_map.push(id);
             }
-            if physical!=source_fields || derived>16_384 {return Err("Invalid pivot cache field mapping".into());}
+            if derived>16_384 {return Err("Invalid pivot cache field mapping".into());}
+            if physical != source_fields {
+                // The source range can change without refreshing the cache.
+                // Its old fields no longer identify local columns reliably;
+                // preserve the saved output and package until Excel refreshes it.
+                continue;
+            }
             let mut groupings=Vec::new();
             for (field,cache_field) in cache_fields.iter().enumerate() {
                 if attr(cache_field,"formula").is_some() {

@@ -224,6 +224,7 @@ pub(super) fn prepare_yq(source: &str, depth: usize) -> Result<Cow<'_, str>, Str
     let mut prepared = String::new();
     let mut copied = 0;
     let mut comments = 0;
+    let mut previous_number = false;
     loop {
         let next = lexer.next();
         for comment in &lexer.comments[comments..] {
@@ -232,6 +233,10 @@ pub(super) fn prepare_yq(source: &str, depth: usize) -> Result<Cow<'_, str>, Str
         }
         comments = lexer.comments.len();
         let Ok(token) = next else { break };
+        if previous_number && token.text.starts_with('.') {
+            return Err("bad expression, please check expression syntax".into());
+        }
+        previous_number = token.kind == Kind::Number && !token.text.starts_with('.');
         if (token.kind == Kind::Number || token.kind == Kind::Symbol)
             && token.text.starts_with('.')
             && !source[token.at + 1..].starts_with('"')
@@ -310,6 +315,9 @@ pub(super) fn prepare_yq(source: &str, depth: usize) -> Result<Cow<'_, str>, Str
                             "strconv.ParseInt: parsing \"{integer}\": value out of range"
                         ));
                     }
+                }
+                if coefficient.ends_with('.') {
+                    return Err("bad expression, please check expression syntax".into());
                 }
                 let Some(exponent) = token.text.find(['e', 'E']) else {
                     continue;

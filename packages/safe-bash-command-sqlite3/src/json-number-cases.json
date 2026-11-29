@@ -1,0 +1,1982 @@
+[
+  {
+    "args": [
+      "-quote",
+      ":memory:",
+      "SELECT type,atom,typeof(atom),value,typeof(value) FROM json_each('[0]') WHERE type NOT IN ('array','object');"
+    ],
+    "input": "",
+    "stdout": "'integer',0,'integer',0,'integer'\n",
+    "stderr": "",
+    "exitCode": 0
+  },
+  {
+    "args": [
+      "-quote",
+      ":memory:",
+      "SELECT type,atom,typeof(atom),value,typeof(value) FROM json_tree('[0]') WHERE type NOT IN ('array','object');"
+    ],
+    "input": "",
+    "stdout": "'integer',0,'integer',0,'integer'\n",
+    "stderr": "",
+    "exitCode": 0
+  },
+  {
+    "args": [
+      "-quote",
+      ":memory:",
+      "SELECT json_type('0'),json_extract('0','$'),typeof(json_extract('0','$'));"
+    ],
+    "input": "",
+    "stdout": "'integer',0,'integer'\n",
+    "stderr": "",
+    "exitCode": 0
+  },
+  {
+    "args": [
+      "-quote",
+      ":memory:",
+      "SELECT json_set('[0]','$[#]',2);"
+    ],
+    "input": "",
+    "stdout": "'[0,2]'\n",
+    "stderr": "",
+    "exitCode": 0
+  },
+  {
+    "args": [
+      "-quote",
+      ":memory:",
+      "SELECT type,atom,typeof(atom),value,typeof(value) FROM json_each('[-0]') WHERE type NOT IN ('array','object');"
+    ],
+    "input": "",
+    "stdout": "'integer',0,'integer',0,'integer'\n",
+    "stderr": "",
+    "exitCode": 0
+  },
+  {
+    "args": [
+      "-quote",
+      ":memory:",
+      "SELECT type,atom,typeof(atom),value,typeof(value) FROM json_tree('[-0]') WHERE type NOT IN ('array','object');"
+    ],
+    "input": "",
+    "stdout": "'integer',0,'integer',0,'integer'\n",
+    "stderr": "",
+    "exitCode": 0
+  },
+  {
+    "args": [
+      "-quote",
+      ":memory:",
+      "SELECT json_type('-0'),json_extract('-0','$'),typeof(json_extract('-0','$'));"
+    ],
+    "input": "",
+    "stdout": "'integer',0,'integer'\n",
+    "stderr": "",
+    "exitCode": 0
+  },
+  {
+    "args": [
+      "-quote",
+      ":memory:",
+      "SELECT json_set('[-0]','$[#]',2);"
+    ],
+    "input": "",
+    "stdout": "'[-0,2]'\n",
+    "stderr": "",
+    "exitCode": 0
+  },
+  {
+    "args": [
+      "-quote",
+      ":memory:",
+      "SELECT type,atom,typeof(atom),value,typeof(value) FROM json_each('[1]') WHERE type NOT IN ('array','object');"
+    ],
+    "input": "",
+    "stdout": "'integer',1,'integer',1,'integer'\n",
+    "stderr": "",
+    "exitCode": 0
+  },
+  {
+    "args": [
+      "-quote",
+      ":memory:",
+      "SELECT type,atom,typeof(atom),value,typeof(value) FROM json_tree('[1]') WHERE type NOT IN ('array','object');"
+    ],
+    "input": "",
+    "stdout": "'integer',1,'integer',1,'integer'\n",
+    "stderr": "",
+    "exitCode": 0
+  },
+  {
+    "args": [
+      "-quote",
+      ":memory:",
+      "SELECT json_type('1'),json_extract('1','$'),typeof(json_extract('1','$'));"
+    ],
+    "input": "",
+    "stdout": "'integer',1,'integer'\n",
+    "stderr": "",
+    "exitCode": 0
+  },
+  {
+    "args": [
+      "-quote",
+      ":memory:",
+      "SELECT json_set('[1]','$[#]',2);"
+    ],
+    "input": "",
+    "stdout": "'[1,2]'\n",
+    "stderr": "",
+    "exitCode": 0
+  },
+  {
+    "args": [
+      "-quote",
+      ":memory:",
+      "SELECT type,atom,typeof(atom),value,typeof(value) FROM json_each('[1.0]') WHERE type NOT IN ('array','object');"
+    ],
+    "input": "",
+    "stdout": "'real',1.0,'real',1.0,'real'\n",
+    "stderr": "",
+    "exitCode": 0
+  },
+  {
+    "args": [
+      "-quote",
+      ":memory:",
+      "SELECT type,atom,typeof(atom),value,typeof(value) FROM json_tree('[1.0]') WHERE type NOT IN ('array','object');"
+    ],
+    "input": "",
+    "stdout": "'real',1.0,'real',1.0,'real'\n",
+    "stderr": "",
+    "exitCode": 0
+  },
+  {
+    "args": [
+      "-quote",
+      ":memory:",
+      "SELECT json_type('1.0'),json_extract('1.0','$'),typeof(json_extract('1.0','$'));"
+    ],
+    "input": "",
+    "stdout": "'real',1.0,'real'\n",
+    "stderr": "",
+    "exitCode": 0
+  },
+  {
+    "args": [
+      "-quote",
+      ":memory:",
+      "SELECT json_set('[1.0]','$[#]',2);"
+    ],
+    "input": "",
+    "stdout": "'[1.0,2]'\n",
+    "stderr": "",
+    "exitCode": 0
+  },
+  {
+    "args": [
+      "-quote",
+      ":memory:",
+      "SELECT type,atom,typeof(atom),value,typeof(value) FROM json_each('[1e2]') WHERE type NOT IN ('array','object');"
+    ],
+    "input": "",
+    "stdout": "'real',100.0,'real',100.0,'real'\n",
+    "stderr": "",
+    "exitCode": 0
+  },
+  {
+    "args": [
+      "-quote",
+      ":memory:",
+      "SELECT type,atom,typeof(atom),value,typeof(value) FROM json_tree('[1e2]') WHERE type NOT IN ('array','object');"
+    ],
+    "input": "",
+    "stdout": "'real',100.0,'real',100.0,'real'\n",
+    "stderr": "",
+    "exitCode": 0
+  },
+  {
+    "args": [
+      "-quote",
+      ":memory:",
+      "SELECT json_type('1e2'),json_extract('1e2','$'),typeof(json_extract('1e2','$'));"
+    ],
+    "input": "",
+    "stdout": "'real',100.0,'real'\n",
+    "stderr": "",
+    "exitCode": 0
+  },
+  {
+    "args": [
+      "-quote",
+      ":memory:",
+      "SELECT json_set('[1e2]','$[#]',2);"
+    ],
+    "input": "",
+    "stdout": "'[1e2,2]'\n",
+    "stderr": "",
+    "exitCode": 0
+  },
+  {
+    "args": [
+      "-quote",
+      ":memory:",
+      "SELECT type,atom,typeof(atom),value,typeof(value) FROM json_each('[1e-2]') WHERE type NOT IN ('array','object');"
+    ],
+    "input": "",
+    "stdout": "'real',0.0100000000000000002,'real',0.0100000000000000002,'real'\n",
+    "stderr": "",
+    "exitCode": 0
+  },
+  {
+    "args": [
+      "-quote",
+      ":memory:",
+      "SELECT type,atom,typeof(atom),value,typeof(value) FROM json_tree('[1e-2]') WHERE type NOT IN ('array','object');"
+    ],
+    "input": "",
+    "stdout": "'real',0.0100000000000000002,'real',0.0100000000000000002,'real'\n",
+    "stderr": "",
+    "exitCode": 0
+  },
+  {
+    "args": [
+      "-quote",
+      ":memory:",
+      "SELECT json_type('1e-2'),json_extract('1e-2','$'),typeof(json_extract('1e-2','$'));"
+    ],
+    "input": "",
+    "stdout": "'real',0.0100000000000000002,'real'\n",
+    "stderr": "",
+    "exitCode": 0
+  },
+  {
+    "args": [
+      "-quote",
+      ":memory:",
+      "SELECT json_set('[1e-2]','$[#]',2);"
+    ],
+    "input": "",
+    "stdout": "'[1e-2,2]'\n",
+    "stderr": "",
+    "exitCode": 0
+  },
+  {
+    "args": [
+      "-quote",
+      ":memory:",
+      "SELECT type,atom,typeof(atom),value,typeof(value) FROM json_each('[-0.0]') WHERE type NOT IN ('array','object');"
+    ],
+    "input": "",
+    "stdout": "'real',0.0,'real',0.0,'real'\n",
+    "stderr": "",
+    "exitCode": 0
+  },
+  {
+    "args": [
+      "-quote",
+      ":memory:",
+      "SELECT type,atom,typeof(atom),value,typeof(value) FROM json_tree('[-0.0]') WHERE type NOT IN ('array','object');"
+    ],
+    "input": "",
+    "stdout": "'real',0.0,'real',0.0,'real'\n",
+    "stderr": "",
+    "exitCode": 0
+  },
+  {
+    "args": [
+      "-quote",
+      ":memory:",
+      "SELECT json_type('-0.0'),json_extract('-0.0','$'),typeof(json_extract('-0.0','$'));"
+    ],
+    "input": "",
+    "stdout": "'real',0.0,'real'\n",
+    "stderr": "",
+    "exitCode": 0
+  },
+  {
+    "args": [
+      "-quote",
+      ":memory:",
+      "SELECT json_set('[-0.0]','$[#]',2);"
+    ],
+    "input": "",
+    "stdout": "'[-0.0,2]'\n",
+    "stderr": "",
+    "exitCode": 0
+  },
+  {
+    "args": [
+      "-quote",
+      ":memory:",
+      "SELECT type,atom,typeof(atom),value,typeof(value) FROM json_each('[9007199254740993]') WHERE type NOT IN ('array','object');"
+    ],
+    "input": "",
+    "stdout": "'integer',9007199254740993,'integer',9007199254740993,'integer'\n",
+    "stderr": "",
+    "exitCode": 0
+  },
+  {
+    "args": [
+      "-quote",
+      ":memory:",
+      "SELECT type,atom,typeof(atom),value,typeof(value) FROM json_tree('[9007199254740993]') WHERE type NOT IN ('array','object');"
+    ],
+    "input": "",
+    "stdout": "'integer',9007199254740993,'integer',9007199254740993,'integer'\n",
+    "stderr": "",
+    "exitCode": 0
+  },
+  {
+    "args": [
+      "-quote",
+      ":memory:",
+      "SELECT json_type('9007199254740993'),json_extract('9007199254740993','$'),typeof(json_extract('9007199254740993','$'));"
+    ],
+    "input": "",
+    "stdout": "'integer',9007199254740993,'integer'\n",
+    "stderr": "",
+    "exitCode": 0
+  },
+  {
+    "args": [
+      "-quote",
+      ":memory:",
+      "SELECT json_set('[9007199254740993]','$[#]',2);"
+    ],
+    "input": "",
+    "stdout": "'[9007199254740993,2]'\n",
+    "stderr": "",
+    "exitCode": 0
+  },
+  {
+    "args": [
+      "-quote",
+      ":memory:",
+      "SELECT type,atom,typeof(atom),value,typeof(value) FROM json_each('[9223372036854775807]') WHERE type NOT IN ('array','object');"
+    ],
+    "input": "",
+    "stdout": "'integer',9223372036854775807,'integer',9223372036854775807,'integer'\n",
+    "stderr": "",
+    "exitCode": 0
+  },
+  {
+    "args": [
+      "-quote",
+      ":memory:",
+      "SELECT type,atom,typeof(atom),value,typeof(value) FROM json_tree('[9223372036854775807]') WHERE type NOT IN ('array','object');"
+    ],
+    "input": "",
+    "stdout": "'integer',9223372036854775807,'integer',9223372036854775807,'integer'\n",
+    "stderr": "",
+    "exitCode": 0
+  },
+  {
+    "args": [
+      "-quote",
+      ":memory:",
+      "SELECT json_type('9223372036854775807'),json_extract('9223372036854775807','$'),typeof(json_extract('9223372036854775807','$'));"
+    ],
+    "input": "",
+    "stdout": "'integer',9223372036854775807,'integer'\n",
+    "stderr": "",
+    "exitCode": 0
+  },
+  {
+    "args": [
+      "-quote",
+      ":memory:",
+      "SELECT json_set('[9223372036854775807]','$[#]',2);"
+    ],
+    "input": "",
+    "stdout": "'[9223372036854775807,2]'\n",
+    "stderr": "",
+    "exitCode": 0
+  },
+  {
+    "args": [
+      "-quote",
+      ":memory:",
+      "SELECT type,atom,typeof(atom),value,typeof(value) FROM json_each('[-9223372036854775808]') WHERE type NOT IN ('array','object');"
+    ],
+    "input": "",
+    "stdout": "'integer',-9223372036854775808,'integer',-9223372036854775808,'integer'\n",
+    "stderr": "",
+    "exitCode": 0
+  },
+  {
+    "args": [
+      "-quote",
+      ":memory:",
+      "SELECT type,atom,typeof(atom),value,typeof(value) FROM json_tree('[-9223372036854775808]') WHERE type NOT IN ('array','object');"
+    ],
+    "input": "",
+    "stdout": "'integer',-9223372036854775808,'integer',-9223372036854775808,'integer'\n",
+    "stderr": "",
+    "exitCode": 0
+  },
+  {
+    "args": [
+      "-quote",
+      ":memory:",
+      "SELECT json_type('-9223372036854775808'),json_extract('-9223372036854775808','$'),typeof(json_extract('-9223372036854775808','$'));"
+    ],
+    "input": "",
+    "stdout": "'integer',-9223372036854775808,'integer'\n",
+    "stderr": "",
+    "exitCode": 0
+  },
+  {
+    "args": [
+      "-quote",
+      ":memory:",
+      "SELECT json_set('[-9223372036854775808]','$[#]',2);"
+    ],
+    "input": "",
+    "stdout": "'[-9223372036854775808,2]'\n",
+    "stderr": "",
+    "exitCode": 0
+  },
+  {
+    "args": [
+      "-quote",
+      ":memory:",
+      "SELECT type,atom,typeof(atom),value,typeof(value) FROM json_each('[9223372036854775808]') WHERE type NOT IN ('array','object');"
+    ],
+    "input": "",
+    "stdout": "'integer',9223372036854775810.0,'real',9223372036854775810.0,'real'\n",
+    "stderr": "",
+    "exitCode": 0
+  },
+  {
+    "args": [
+      "-quote",
+      ":memory:",
+      "SELECT type,atom,typeof(atom),value,typeof(value) FROM json_tree('[9223372036854775808]') WHERE type NOT IN ('array','object');"
+    ],
+    "input": "",
+    "stdout": "'integer',9223372036854775810.0,'real',9223372036854775810.0,'real'\n",
+    "stderr": "",
+    "exitCode": 0
+  },
+  {
+    "args": [
+      "-quote",
+      ":memory:",
+      "SELECT json_type('9223372036854775808'),json_extract('9223372036854775808','$'),typeof(json_extract('9223372036854775808','$'));"
+    ],
+    "input": "",
+    "stdout": "'integer',9223372036854775810.0,'real'\n",
+    "stderr": "",
+    "exitCode": 0
+  },
+  {
+    "args": [
+      "-quote",
+      ":memory:",
+      "SELECT json_set('[9223372036854775808]','$[#]',2);"
+    ],
+    "input": "",
+    "stdout": "'[9223372036854775808,2]'\n",
+    "stderr": "",
+    "exitCode": 0
+  },
+  {
+    "args": [
+      "-quote",
+      ":memory:",
+      "SELECT type,atom,typeof(atom),value,typeof(value) FROM json_each('[-9223372036854775809]') WHERE type NOT IN ('array','object');"
+    ],
+    "input": "",
+    "stdout": "'integer',-9223372036854775810.0,'real',-9223372036854775810.0,'real'\n",
+    "stderr": "",
+    "exitCode": 0
+  },
+  {
+    "args": [
+      "-quote",
+      ":memory:",
+      "SELECT type,atom,typeof(atom),value,typeof(value) FROM json_tree('[-9223372036854775809]') WHERE type NOT IN ('array','object');"
+    ],
+    "input": "",
+    "stdout": "'integer',-9223372036854775810.0,'real',-9223372036854775810.0,'real'\n",
+    "stderr": "",
+    "exitCode": 0
+  },
+  {
+    "args": [
+      "-quote",
+      ":memory:",
+      "SELECT json_type('-9223372036854775809'),json_extract('-9223372036854775809','$'),typeof(json_extract('-9223372036854775809','$'));"
+    ],
+    "input": "",
+    "stdout": "'integer',-9223372036854775810.0,'real'\n",
+    "stderr": "",
+    "exitCode": 0
+  },
+  {
+    "args": [
+      "-quote",
+      ":memory:",
+      "SELECT json_set('[-9223372036854775809]','$[#]',2);"
+    ],
+    "input": "",
+    "stdout": "'[-9223372036854775809,2]'\n",
+    "stderr": "",
+    "exitCode": 0
+  },
+  {
+    "args": [
+      "-quote",
+      ":memory:",
+      "SELECT type,atom,typeof(atom),value,typeof(value) FROM json_each('[1e999]') WHERE type NOT IN ('array','object');"
+    ],
+    "input": "",
+    "stdout": "'real',Inf,'real',Inf,'real'\n",
+    "stderr": "",
+    "exitCode": 0
+  },
+  {
+    "args": [
+      "-quote",
+      ":memory:",
+      "SELECT type,atom,typeof(atom),value,typeof(value) FROM json_tree('[1e999]') WHERE type NOT IN ('array','object');"
+    ],
+    "input": "",
+    "stdout": "'real',Inf,'real',Inf,'real'\n",
+    "stderr": "",
+    "exitCode": 0
+  },
+  {
+    "args": [
+      "-quote",
+      ":memory:",
+      "SELECT json_type('1e999'),json_extract('1e999','$'),typeof(json_extract('1e999','$'));"
+    ],
+    "input": "",
+    "stdout": "'real',Inf,'real'\n",
+    "stderr": "",
+    "exitCode": 0
+  },
+  {
+    "args": [
+      "-quote",
+      ":memory:",
+      "SELECT json_set('[1e999]','$[#]',2);"
+    ],
+    "input": "",
+    "stdout": "'[1e999,2]'\n",
+    "stderr": "",
+    "exitCode": 0
+  },
+  {
+    "args": [
+      "-quote",
+      ":memory:",
+      "SELECT type,atom,typeof(atom),value,typeof(value) FROM json_each('[-1e999]') WHERE type NOT IN ('array','object');"
+    ],
+    "input": "",
+    "stdout": "'real',-Inf,'real',-Inf,'real'\n",
+    "stderr": "",
+    "exitCode": 0
+  },
+  {
+    "args": [
+      "-quote",
+      ":memory:",
+      "SELECT type,atom,typeof(atom),value,typeof(value) FROM json_tree('[-1e999]') WHERE type NOT IN ('array','object');"
+    ],
+    "input": "",
+    "stdout": "'real',-Inf,'real',-Inf,'real'\n",
+    "stderr": "",
+    "exitCode": 0
+  },
+  {
+    "args": [
+      "-quote",
+      ":memory:",
+      "SELECT json_type('-1e999'),json_extract('-1e999','$'),typeof(json_extract('-1e999','$'));"
+    ],
+    "input": "",
+    "stdout": "'real',-Inf,'real'\n",
+    "stderr": "",
+    "exitCode": 0
+  },
+  {
+    "args": [
+      "-quote",
+      ":memory:",
+      "SELECT json_set('[-1e999]','$[#]',2);"
+    ],
+    "input": "",
+    "stdout": "'[-1e999,2]'\n",
+    "stderr": "",
+    "exitCode": 0
+  },
+  {
+    "args": [
+      "-list",
+      ":memory:",
+      "SELECT type,atom,typeof(atom),value,typeof(value) FROM json_each('[0]') WHERE type NOT IN ('array','object');"
+    ],
+    "input": "",
+    "stdout": "integer|0|integer|0|integer\n",
+    "stderr": "",
+    "exitCode": 0
+  },
+  {
+    "args": [
+      "-json",
+      ":memory:",
+      "SELECT type,atom,typeof(atom),value,typeof(value) FROM json_each('[0]') WHERE type NOT IN ('array','object');"
+    ],
+    "input": "",
+    "stdout": "[{\"type\":\"integer\",\"atom\":0,\"typeof(atom)\":\"integer\",\"value\":0,\"typeof(value)\":\"integer\"}]\n",
+    "stderr": "",
+    "exitCode": 0
+  },
+  {
+    "args": [
+      "-list",
+      ":memory:",
+      "SELECT type,atom,typeof(atom),value,typeof(value) FROM json_tree('[0]') WHERE type NOT IN ('array','object');"
+    ],
+    "input": "",
+    "stdout": "integer|0|integer|0|integer\n",
+    "stderr": "",
+    "exitCode": 0
+  },
+  {
+    "args": [
+      "-json",
+      ":memory:",
+      "SELECT type,atom,typeof(atom),value,typeof(value) FROM json_tree('[0]') WHERE type NOT IN ('array','object');"
+    ],
+    "input": "",
+    "stdout": "[{\"type\":\"integer\",\"atom\":0,\"typeof(atom)\":\"integer\",\"value\":0,\"typeof(value)\":\"integer\"}]\n",
+    "stderr": "",
+    "exitCode": 0
+  },
+  {
+    "args": [
+      "-list",
+      ":memory:",
+      "SELECT json_type('0'),json_extract('0','$'),typeof(json_extract('0','$'));"
+    ],
+    "input": "",
+    "stdout": "integer|0|integer\n",
+    "stderr": "",
+    "exitCode": 0
+  },
+  {
+    "args": [
+      "-json",
+      ":memory:",
+      "SELECT json_type('0'),json_extract('0','$'),typeof(json_extract('0','$'));"
+    ],
+    "input": "",
+    "stdout": "[{\"json_type('0')\":\"integer\",\"json_extract('0','$')\":0,\"typeof(json_extract('0','$'))\":\"integer\"}]\n",
+    "stderr": "",
+    "exitCode": 0
+  },
+  {
+    "args": [
+      "-list",
+      ":memory:",
+      "SELECT type,atom,typeof(atom),value,typeof(value) FROM json_each('[-0]') WHERE type NOT IN ('array','object');"
+    ],
+    "input": "",
+    "stdout": "integer|0|integer|0|integer\n",
+    "stderr": "",
+    "exitCode": 0
+  },
+  {
+    "args": [
+      "-json",
+      ":memory:",
+      "SELECT type,atom,typeof(atom),value,typeof(value) FROM json_each('[-0]') WHERE type NOT IN ('array','object');"
+    ],
+    "input": "",
+    "stdout": "[{\"type\":\"integer\",\"atom\":0,\"typeof(atom)\":\"integer\",\"value\":0,\"typeof(value)\":\"integer\"}]\n",
+    "stderr": "",
+    "exitCode": 0
+  },
+  {
+    "args": [
+      "-list",
+      ":memory:",
+      "SELECT type,atom,typeof(atom),value,typeof(value) FROM json_tree('[-0]') WHERE type NOT IN ('array','object');"
+    ],
+    "input": "",
+    "stdout": "integer|0|integer|0|integer\n",
+    "stderr": "",
+    "exitCode": 0
+  },
+  {
+    "args": [
+      "-json",
+      ":memory:",
+      "SELECT type,atom,typeof(atom),value,typeof(value) FROM json_tree('[-0]') WHERE type NOT IN ('array','object');"
+    ],
+    "input": "",
+    "stdout": "[{\"type\":\"integer\",\"atom\":0,\"typeof(atom)\":\"integer\",\"value\":0,\"typeof(value)\":\"integer\"}]\n",
+    "stderr": "",
+    "exitCode": 0
+  },
+  {
+    "args": [
+      "-list",
+      ":memory:",
+      "SELECT json_type('-0'),json_extract('-0','$'),typeof(json_extract('-0','$'));"
+    ],
+    "input": "",
+    "stdout": "integer|0|integer\n",
+    "stderr": "",
+    "exitCode": 0
+  },
+  {
+    "args": [
+      "-json",
+      ":memory:",
+      "SELECT json_type('-0'),json_extract('-0','$'),typeof(json_extract('-0','$'));"
+    ],
+    "input": "",
+    "stdout": "[{\"json_type('-0')\":\"integer\",\"json_extract('-0','$')\":0,\"typeof(json_extract('-0','$'))\":\"integer\"}]\n",
+    "stderr": "",
+    "exitCode": 0
+  },
+  {
+    "args": [
+      "-list",
+      ":memory:",
+      "SELECT type,atom,typeof(atom),value,typeof(value) FROM json_each('[1]') WHERE type NOT IN ('array','object');"
+    ],
+    "input": "",
+    "stdout": "integer|1|integer|1|integer\n",
+    "stderr": "",
+    "exitCode": 0
+  },
+  {
+    "args": [
+      "-json",
+      ":memory:",
+      "SELECT type,atom,typeof(atom),value,typeof(value) FROM json_each('[1]') WHERE type NOT IN ('array','object');"
+    ],
+    "input": "",
+    "stdout": "[{\"type\":\"integer\",\"atom\":1,\"typeof(atom)\":\"integer\",\"value\":1,\"typeof(value)\":\"integer\"}]\n",
+    "stderr": "",
+    "exitCode": 0
+  },
+  {
+    "args": [
+      "-list",
+      ":memory:",
+      "SELECT type,atom,typeof(atom),value,typeof(value) FROM json_tree('[1]') WHERE type NOT IN ('array','object');"
+    ],
+    "input": "",
+    "stdout": "integer|1|integer|1|integer\n",
+    "stderr": "",
+    "exitCode": 0
+  },
+  {
+    "args": [
+      "-json",
+      ":memory:",
+      "SELECT type,atom,typeof(atom),value,typeof(value) FROM json_tree('[1]') WHERE type NOT IN ('array','object');"
+    ],
+    "input": "",
+    "stdout": "[{\"type\":\"integer\",\"atom\":1,\"typeof(atom)\":\"integer\",\"value\":1,\"typeof(value)\":\"integer\"}]\n",
+    "stderr": "",
+    "exitCode": 0
+  },
+  {
+    "args": [
+      "-list",
+      ":memory:",
+      "SELECT json_type('1'),json_extract('1','$'),typeof(json_extract('1','$'));"
+    ],
+    "input": "",
+    "stdout": "integer|1|integer\n",
+    "stderr": "",
+    "exitCode": 0
+  },
+  {
+    "args": [
+      "-json",
+      ":memory:",
+      "SELECT json_type('1'),json_extract('1','$'),typeof(json_extract('1','$'));"
+    ],
+    "input": "",
+    "stdout": "[{\"json_type('1')\":\"integer\",\"json_extract('1','$')\":1,\"typeof(json_extract('1','$'))\":\"integer\"}]\n",
+    "stderr": "",
+    "exitCode": 0
+  },
+  {
+    "args": [
+      "-list",
+      ":memory:",
+      "SELECT type,atom,typeof(atom),value,typeof(value) FROM json_each('[1.0]') WHERE type NOT IN ('array','object');"
+    ],
+    "input": "",
+    "stdout": "real|1.0|real|1.0|real\n",
+    "stderr": "",
+    "exitCode": 0
+  },
+  {
+    "args": [
+      "-json",
+      ":memory:",
+      "SELECT type,atom,typeof(atom),value,typeof(value) FROM json_each('[1.0]') WHERE type NOT IN ('array','object');"
+    ],
+    "input": "",
+    "stdout": "[{\"type\":\"real\",\"atom\":1.0,\"typeof(atom)\":\"real\",\"value\":1.0,\"typeof(value)\":\"real\"}]\n",
+    "stderr": "",
+    "exitCode": 0
+  },
+  {
+    "args": [
+      "-list",
+      ":memory:",
+      "SELECT type,atom,typeof(atom),value,typeof(value) FROM json_tree('[1.0]') WHERE type NOT IN ('array','object');"
+    ],
+    "input": "",
+    "stdout": "real|1.0|real|1.0|real\n",
+    "stderr": "",
+    "exitCode": 0
+  },
+  {
+    "args": [
+      "-json",
+      ":memory:",
+      "SELECT type,atom,typeof(atom),value,typeof(value) FROM json_tree('[1.0]') WHERE type NOT IN ('array','object');"
+    ],
+    "input": "",
+    "stdout": "[{\"type\":\"real\",\"atom\":1.0,\"typeof(atom)\":\"real\",\"value\":1.0,\"typeof(value)\":\"real\"}]\n",
+    "stderr": "",
+    "exitCode": 0
+  },
+  {
+    "args": [
+      "-list",
+      ":memory:",
+      "SELECT json_type('1.0'),json_extract('1.0','$'),typeof(json_extract('1.0','$'));"
+    ],
+    "input": "",
+    "stdout": "real|1.0|real\n",
+    "stderr": "",
+    "exitCode": 0
+  },
+  {
+    "args": [
+      "-json",
+      ":memory:",
+      "SELECT json_type('1.0'),json_extract('1.0','$'),typeof(json_extract('1.0','$'));"
+    ],
+    "input": "",
+    "stdout": "[{\"json_type('1.0')\":\"real\",\"json_extract('1.0','$')\":1.0,\"typeof(json_extract('1.0','$'))\":\"real\"}]\n",
+    "stderr": "",
+    "exitCode": 0
+  },
+  {
+    "args": [
+      "-list",
+      ":memory:",
+      "SELECT type,atom,typeof(atom),value,typeof(value) FROM json_each('[1e2]') WHERE type NOT IN ('array','object');"
+    ],
+    "input": "",
+    "stdout": "real|100.0|real|100.0|real\n",
+    "stderr": "",
+    "exitCode": 0
+  },
+  {
+    "args": [
+      "-json",
+      ":memory:",
+      "SELECT type,atom,typeof(atom),value,typeof(value) FROM json_each('[1e2]') WHERE type NOT IN ('array','object');"
+    ],
+    "input": "",
+    "stdout": "[{\"type\":\"real\",\"atom\":100.0,\"typeof(atom)\":\"real\",\"value\":100.0,\"typeof(value)\":\"real\"}]\n",
+    "stderr": "",
+    "exitCode": 0
+  },
+  {
+    "args": [
+      "-list",
+      ":memory:",
+      "SELECT type,atom,typeof(atom),value,typeof(value) FROM json_tree('[1e2]') WHERE type NOT IN ('array','object');"
+    ],
+    "input": "",
+    "stdout": "real|100.0|real|100.0|real\n",
+    "stderr": "",
+    "exitCode": 0
+  },
+  {
+    "args": [
+      "-json",
+      ":memory:",
+      "SELECT type,atom,typeof(atom),value,typeof(value) FROM json_tree('[1e2]') WHERE type NOT IN ('array','object');"
+    ],
+    "input": "",
+    "stdout": "[{\"type\":\"real\",\"atom\":100.0,\"typeof(atom)\":\"real\",\"value\":100.0,\"typeof(value)\":\"real\"}]\n",
+    "stderr": "",
+    "exitCode": 0
+  },
+  {
+    "args": [
+      "-list",
+      ":memory:",
+      "SELECT json_type('1e2'),json_extract('1e2','$'),typeof(json_extract('1e2','$'));"
+    ],
+    "input": "",
+    "stdout": "real|100.0|real\n",
+    "stderr": "",
+    "exitCode": 0
+  },
+  {
+    "args": [
+      "-json",
+      ":memory:",
+      "SELECT json_type('1e2'),json_extract('1e2','$'),typeof(json_extract('1e2','$'));"
+    ],
+    "input": "",
+    "stdout": "[{\"json_type('1e2')\":\"real\",\"json_extract('1e2','$')\":100.0,\"typeof(json_extract('1e2','$'))\":\"real\"}]\n",
+    "stderr": "",
+    "exitCode": 0
+  },
+  {
+    "args": [
+      "-list",
+      ":memory:",
+      "SELECT type,atom,typeof(atom),value,typeof(value) FROM json_each('[1e-2]') WHERE type NOT IN ('array','object');"
+    ],
+    "input": "",
+    "stdout": "real|0.01|real|0.01|real\n",
+    "stderr": "",
+    "exitCode": 0
+  },
+  {
+    "args": [
+      "-json",
+      ":memory:",
+      "SELECT type,atom,typeof(atom),value,typeof(value) FROM json_each('[1e-2]') WHERE type NOT IN ('array','object');"
+    ],
+    "input": "",
+    "stdout": "[{\"type\":\"real\",\"atom\":0.0100000000000000002,\"typeof(atom)\":\"real\",\"value\":0.0100000000000000002,\"typeof(value)\":\"real\"}]\n",
+    "stderr": "",
+    "exitCode": 0
+  },
+  {
+    "args": [
+      "-list",
+      ":memory:",
+      "SELECT type,atom,typeof(atom),value,typeof(value) FROM json_tree('[1e-2]') WHERE type NOT IN ('array','object');"
+    ],
+    "input": "",
+    "stdout": "real|0.01|real|0.01|real\n",
+    "stderr": "",
+    "exitCode": 0
+  },
+  {
+    "args": [
+      "-json",
+      ":memory:",
+      "SELECT type,atom,typeof(atom),value,typeof(value) FROM json_tree('[1e-2]') WHERE type NOT IN ('array','object');"
+    ],
+    "input": "",
+    "stdout": "[{\"type\":\"real\",\"atom\":0.0100000000000000002,\"typeof(atom)\":\"real\",\"value\":0.0100000000000000002,\"typeof(value)\":\"real\"}]\n",
+    "stderr": "",
+    "exitCode": 0
+  },
+  {
+    "args": [
+      "-list",
+      ":memory:",
+      "SELECT json_type('1e-2'),json_extract('1e-2','$'),typeof(json_extract('1e-2','$'));"
+    ],
+    "input": "",
+    "stdout": "real|0.01|real\n",
+    "stderr": "",
+    "exitCode": 0
+  },
+  {
+    "args": [
+      "-json",
+      ":memory:",
+      "SELECT json_type('1e-2'),json_extract('1e-2','$'),typeof(json_extract('1e-2','$'));"
+    ],
+    "input": "",
+    "stdout": "[{\"json_type('1e-2')\":\"real\",\"json_extract('1e-2','$')\":0.0100000000000000002,\"typeof(json_extract('1e-2','$'))\":\"real\"}]\n",
+    "stderr": "",
+    "exitCode": 0
+  },
+  {
+    "args": [
+      "-list",
+      ":memory:",
+      "SELECT type,atom,typeof(atom),value,typeof(value) FROM json_each('[-0.0]') WHERE type NOT IN ('array','object');"
+    ],
+    "input": "",
+    "stdout": "real|0.0|real|0.0|real\n",
+    "stderr": "",
+    "exitCode": 0
+  },
+  {
+    "args": [
+      "-json",
+      ":memory:",
+      "SELECT type,atom,typeof(atom),value,typeof(value) FROM json_each('[-0.0]') WHERE type NOT IN ('array','object');"
+    ],
+    "input": "",
+    "stdout": "[{\"type\":\"real\",\"atom\":0.0,\"typeof(atom)\":\"real\",\"value\":0.0,\"typeof(value)\":\"real\"}]\n",
+    "stderr": "",
+    "exitCode": 0
+  },
+  {
+    "args": [
+      "-list",
+      ":memory:",
+      "SELECT type,atom,typeof(atom),value,typeof(value) FROM json_tree('[-0.0]') WHERE type NOT IN ('array','object');"
+    ],
+    "input": "",
+    "stdout": "real|0.0|real|0.0|real\n",
+    "stderr": "",
+    "exitCode": 0
+  },
+  {
+    "args": [
+      "-json",
+      ":memory:",
+      "SELECT type,atom,typeof(atom),value,typeof(value) FROM json_tree('[-0.0]') WHERE type NOT IN ('array','object');"
+    ],
+    "input": "",
+    "stdout": "[{\"type\":\"real\",\"atom\":0.0,\"typeof(atom)\":\"real\",\"value\":0.0,\"typeof(value)\":\"real\"}]\n",
+    "stderr": "",
+    "exitCode": 0
+  },
+  {
+    "args": [
+      "-list",
+      ":memory:",
+      "SELECT json_type('-0.0'),json_extract('-0.0','$'),typeof(json_extract('-0.0','$'));"
+    ],
+    "input": "",
+    "stdout": "real|0.0|real\n",
+    "stderr": "",
+    "exitCode": 0
+  },
+  {
+    "args": [
+      "-json",
+      ":memory:",
+      "SELECT json_type('-0.0'),json_extract('-0.0','$'),typeof(json_extract('-0.0','$'));"
+    ],
+    "input": "",
+    "stdout": "[{\"json_type('-0.0')\":\"real\",\"json_extract('-0.0','$')\":0.0,\"typeof(json_extract('-0.0','$'))\":\"real\"}]\n",
+    "stderr": "",
+    "exitCode": 0
+  },
+  {
+    "args": [
+      "-list",
+      ":memory:",
+      "SELECT type,atom,typeof(atom),value,typeof(value) FROM json_each('[9007199254740993]') WHERE type NOT IN ('array','object');"
+    ],
+    "input": "",
+    "stdout": "integer|9007199254740993|integer|9007199254740993|integer\n",
+    "stderr": "",
+    "exitCode": 0
+  },
+  {
+    "args": [
+      "-json",
+      ":memory:",
+      "SELECT type,atom,typeof(atom),value,typeof(value) FROM json_each('[9007199254740993]') WHERE type NOT IN ('array','object');"
+    ],
+    "input": "",
+    "stdout": "[{\"type\":\"integer\",\"atom\":9007199254740993,\"typeof(atom)\":\"integer\",\"value\":9007199254740993,\"typeof(value)\":\"integer\"}]\n",
+    "stderr": "",
+    "exitCode": 0
+  },
+  {
+    "args": [
+      "-list",
+      ":memory:",
+      "SELECT type,atom,typeof(atom),value,typeof(value) FROM json_tree('[9007199254740993]') WHERE type NOT IN ('array','object');"
+    ],
+    "input": "",
+    "stdout": "integer|9007199254740993|integer|9007199254740993|integer\n",
+    "stderr": "",
+    "exitCode": 0
+  },
+  {
+    "args": [
+      "-json",
+      ":memory:",
+      "SELECT type,atom,typeof(atom),value,typeof(value) FROM json_tree('[9007199254740993]') WHERE type NOT IN ('array','object');"
+    ],
+    "input": "",
+    "stdout": "[{\"type\":\"integer\",\"atom\":9007199254740993,\"typeof(atom)\":\"integer\",\"value\":9007199254740993,\"typeof(value)\":\"integer\"}]\n",
+    "stderr": "",
+    "exitCode": 0
+  },
+  {
+    "args": [
+      "-list",
+      ":memory:",
+      "SELECT json_type('9007199254740993'),json_extract('9007199254740993','$'),typeof(json_extract('9007199254740993','$'));"
+    ],
+    "input": "",
+    "stdout": "integer|9007199254740993|integer\n",
+    "stderr": "",
+    "exitCode": 0
+  },
+  {
+    "args": [
+      "-json",
+      ":memory:",
+      "SELECT json_type('9007199254740993'),json_extract('9007199254740993','$'),typeof(json_extract('9007199254740993','$'));"
+    ],
+    "input": "",
+    "stdout": "[{\"json_type('9007199254740993')\":\"integer\",\"json_extract('9007199254740993','$')\":9007199254740993,\"typeof(json_extract('9007199254740993','$'))\":\"integer\"}]\n",
+    "stderr": "",
+    "exitCode": 0
+  },
+  {
+    "args": [
+      "-list",
+      ":memory:",
+      "SELECT type,atom,typeof(atom),value,typeof(value) FROM json_each('[9223372036854775807]') WHERE type NOT IN ('array','object');"
+    ],
+    "input": "",
+    "stdout": "integer|9223372036854775807|integer|9223372036854775807|integer\n",
+    "stderr": "",
+    "exitCode": 0
+  },
+  {
+    "args": [
+      "-json",
+      ":memory:",
+      "SELECT type,atom,typeof(atom),value,typeof(value) FROM json_each('[9223372036854775807]') WHERE type NOT IN ('array','object');"
+    ],
+    "input": "",
+    "stdout": "[{\"type\":\"integer\",\"atom\":9223372036854775807,\"typeof(atom)\":\"integer\",\"value\":9223372036854775807,\"typeof(value)\":\"integer\"}]\n",
+    "stderr": "",
+    "exitCode": 0
+  },
+  {
+    "args": [
+      "-list",
+      ":memory:",
+      "SELECT type,atom,typeof(atom),value,typeof(value) FROM json_tree('[9223372036854775807]') WHERE type NOT IN ('array','object');"
+    ],
+    "input": "",
+    "stdout": "integer|9223372036854775807|integer|9223372036854775807|integer\n",
+    "stderr": "",
+    "exitCode": 0
+  },
+  {
+    "args": [
+      "-json",
+      ":memory:",
+      "SELECT type,atom,typeof(atom),value,typeof(value) FROM json_tree('[9223372036854775807]') WHERE type NOT IN ('array','object');"
+    ],
+    "input": "",
+    "stdout": "[{\"type\":\"integer\",\"atom\":9223372036854775807,\"typeof(atom)\":\"integer\",\"value\":9223372036854775807,\"typeof(value)\":\"integer\"}]\n",
+    "stderr": "",
+    "exitCode": 0
+  },
+  {
+    "args": [
+      "-list",
+      ":memory:",
+      "SELECT json_type('9223372036854775807'),json_extract('9223372036854775807','$'),typeof(json_extract('9223372036854775807','$'));"
+    ],
+    "input": "",
+    "stdout": "integer|9223372036854775807|integer\n",
+    "stderr": "",
+    "exitCode": 0
+  },
+  {
+    "args": [
+      "-json",
+      ":memory:",
+      "SELECT json_type('9223372036854775807'),json_extract('9223372036854775807','$'),typeof(json_extract('9223372036854775807','$'));"
+    ],
+    "input": "",
+    "stdout": "[{\"json_type('9223372036854775807')\":\"integer\",\"json_extract('9223372036854775807','$')\":9223372036854775807,\"typeof(json_extract('9223372036854775807','$'))\":\"integer\"}]\n",
+    "stderr": "",
+    "exitCode": 0
+  },
+  {
+    "args": [
+      "-list",
+      ":memory:",
+      "SELECT type,atom,typeof(atom),value,typeof(value) FROM json_each('[-9223372036854775808]') WHERE type NOT IN ('array','object');"
+    ],
+    "input": "",
+    "stdout": "integer|-9223372036854775808|integer|-9223372036854775808|integer\n",
+    "stderr": "",
+    "exitCode": 0
+  },
+  {
+    "args": [
+      "-json",
+      ":memory:",
+      "SELECT type,atom,typeof(atom),value,typeof(value) FROM json_each('[-9223372036854775808]') WHERE type NOT IN ('array','object');"
+    ],
+    "input": "",
+    "stdout": "[{\"type\":\"integer\",\"atom\":-9223372036854775808,\"typeof(atom)\":\"integer\",\"value\":-9223372036854775808,\"typeof(value)\":\"integer\"}]\n",
+    "stderr": "",
+    "exitCode": 0
+  },
+  {
+    "args": [
+      "-list",
+      ":memory:",
+      "SELECT type,atom,typeof(atom),value,typeof(value) FROM json_tree('[-9223372036854775808]') WHERE type NOT IN ('array','object');"
+    ],
+    "input": "",
+    "stdout": "integer|-9223372036854775808|integer|-9223372036854775808|integer\n",
+    "stderr": "",
+    "exitCode": 0
+  },
+  {
+    "args": [
+      "-json",
+      ":memory:",
+      "SELECT type,atom,typeof(atom),value,typeof(value) FROM json_tree('[-9223372036854775808]') WHERE type NOT IN ('array','object');"
+    ],
+    "input": "",
+    "stdout": "[{\"type\":\"integer\",\"atom\":-9223372036854775808,\"typeof(atom)\":\"integer\",\"value\":-9223372036854775808,\"typeof(value)\":\"integer\"}]\n",
+    "stderr": "",
+    "exitCode": 0
+  },
+  {
+    "args": [
+      "-list",
+      ":memory:",
+      "SELECT json_type('-9223372036854775808'),json_extract('-9223372036854775808','$'),typeof(json_extract('-9223372036854775808','$'));"
+    ],
+    "input": "",
+    "stdout": "integer|-9223372036854775808|integer\n",
+    "stderr": "",
+    "exitCode": 0
+  },
+  {
+    "args": [
+      "-json",
+      ":memory:",
+      "SELECT json_type('-9223372036854775808'),json_extract('-9223372036854775808','$'),typeof(json_extract('-9223372036854775808','$'));"
+    ],
+    "input": "",
+    "stdout": "[{\"json_type('-9223372036854775808')\":\"integer\",\"json_extract('-9223372036854775808','$')\":-9223372036854775808,\"typeof(json_extract('-9223372036854775808','$'))\":\"integer\"}]\n",
+    "stderr": "",
+    "exitCode": 0
+  },
+  {
+    "args": [
+      "-list",
+      ":memory:",
+      "SELECT type,atom,typeof(atom),value,typeof(value) FROM json_each('[9223372036854775808]') WHERE type NOT IN ('array','object');"
+    ],
+    "input": "",
+    "stdout": "integer|9.22337203685478e+18|real|9.22337203685478e+18|real\n",
+    "stderr": "",
+    "exitCode": 0
+  },
+  {
+    "args": [
+      "-json",
+      ":memory:",
+      "SELECT type,atom,typeof(atom),value,typeof(value) FROM json_each('[9223372036854775808]') WHERE type NOT IN ('array','object');"
+    ],
+    "input": "",
+    "stdout": "[{\"type\":\"integer\",\"atom\":9223372036854775810.0,\"typeof(atom)\":\"real\",\"value\":9223372036854775810.0,\"typeof(value)\":\"real\"}]\n",
+    "stderr": "",
+    "exitCode": 0
+  },
+  {
+    "args": [
+      "-list",
+      ":memory:",
+      "SELECT type,atom,typeof(atom),value,typeof(value) FROM json_tree('[9223372036854775808]') WHERE type NOT IN ('array','object');"
+    ],
+    "input": "",
+    "stdout": "integer|9.22337203685478e+18|real|9.22337203685478e+18|real\n",
+    "stderr": "",
+    "exitCode": 0
+  },
+  {
+    "args": [
+      "-json",
+      ":memory:",
+      "SELECT type,atom,typeof(atom),value,typeof(value) FROM json_tree('[9223372036854775808]') WHERE type NOT IN ('array','object');"
+    ],
+    "input": "",
+    "stdout": "[{\"type\":\"integer\",\"atom\":9223372036854775810.0,\"typeof(atom)\":\"real\",\"value\":9223372036854775810.0,\"typeof(value)\":\"real\"}]\n",
+    "stderr": "",
+    "exitCode": 0
+  },
+  {
+    "args": [
+      "-list",
+      ":memory:",
+      "SELECT json_type('9223372036854775808'),json_extract('9223372036854775808','$'),typeof(json_extract('9223372036854775808','$'));"
+    ],
+    "input": "",
+    "stdout": "integer|9.22337203685478e+18|real\n",
+    "stderr": "",
+    "exitCode": 0
+  },
+  {
+    "args": [
+      "-json",
+      ":memory:",
+      "SELECT json_type('9223372036854775808'),json_extract('9223372036854775808','$'),typeof(json_extract('9223372036854775808','$'));"
+    ],
+    "input": "",
+    "stdout": "[{\"json_type('9223372036854775808')\":\"integer\",\"json_extract('9223372036854775808','$')\":9223372036854775810.0,\"typeof(json_extract('9223372036854775808','$'))\":\"real\"}]\n",
+    "stderr": "",
+    "exitCode": 0
+  },
+  {
+    "args": [
+      "-list",
+      ":memory:",
+      "SELECT type,atom,typeof(atom),value,typeof(value) FROM json_each('[-9223372036854775809]') WHERE type NOT IN ('array','object');"
+    ],
+    "input": "",
+    "stdout": "integer|-9.22337203685478e+18|real|-9.22337203685478e+18|real\n",
+    "stderr": "",
+    "exitCode": 0
+  },
+  {
+    "args": [
+      "-json",
+      ":memory:",
+      "SELECT type,atom,typeof(atom),value,typeof(value) FROM json_each('[-9223372036854775809]') WHERE type NOT IN ('array','object');"
+    ],
+    "input": "",
+    "stdout": "[{\"type\":\"integer\",\"atom\":-9223372036854775810.0,\"typeof(atom)\":\"real\",\"value\":-9223372036854775810.0,\"typeof(value)\":\"real\"}]\n",
+    "stderr": "",
+    "exitCode": 0
+  },
+  {
+    "args": [
+      "-list",
+      ":memory:",
+      "SELECT type,atom,typeof(atom),value,typeof(value) FROM json_tree('[-9223372036854775809]') WHERE type NOT IN ('array','object');"
+    ],
+    "input": "",
+    "stdout": "integer|-9.22337203685478e+18|real|-9.22337203685478e+18|real\n",
+    "stderr": "",
+    "exitCode": 0
+  },
+  {
+    "args": [
+      "-json",
+      ":memory:",
+      "SELECT type,atom,typeof(atom),value,typeof(value) FROM json_tree('[-9223372036854775809]') WHERE type NOT IN ('array','object');"
+    ],
+    "input": "",
+    "stdout": "[{\"type\":\"integer\",\"atom\":-9223372036854775810.0,\"typeof(atom)\":\"real\",\"value\":-9223372036854775810.0,\"typeof(value)\":\"real\"}]\n",
+    "stderr": "",
+    "exitCode": 0
+  },
+  {
+    "args": [
+      "-list",
+      ":memory:",
+      "SELECT json_type('-9223372036854775809'),json_extract('-9223372036854775809','$'),typeof(json_extract('-9223372036854775809','$'));"
+    ],
+    "input": "",
+    "stdout": "integer|-9.22337203685478e+18|real\n",
+    "stderr": "",
+    "exitCode": 0
+  },
+  {
+    "args": [
+      "-json",
+      ":memory:",
+      "SELECT json_type('-9223372036854775809'),json_extract('-9223372036854775809','$'),typeof(json_extract('-9223372036854775809','$'));"
+    ],
+    "input": "",
+    "stdout": "[{\"json_type('-9223372036854775809')\":\"integer\",\"json_extract('-9223372036854775809','$')\":-9223372036854775810.0,\"typeof(json_extract('-9223372036854775809','$'))\":\"real\"}]\n",
+    "stderr": "",
+    "exitCode": 0
+  },
+  {
+    "args": [
+      "-list",
+      ":memory:",
+      "SELECT type,atom,typeof(atom),value,typeof(value) FROM json_each('[1e999]') WHERE type NOT IN ('array','object');"
+    ],
+    "input": "",
+    "stdout": "real|Inf|real|Inf|real\n",
+    "stderr": "",
+    "exitCode": 0
+  },
+  {
+    "args": [
+      "-json",
+      ":memory:",
+      "SELECT type,atom,typeof(atom),value,typeof(value) FROM json_each('[1e999]') WHERE type NOT IN ('array','object');"
+    ],
+    "input": "",
+    "stdout": "[{\"type\":\"real\",\"atom\":9.0e+999,\"typeof(atom)\":\"real\",\"value\":9.0e+999,\"typeof(value)\":\"real\"}]\n",
+    "stderr": "",
+    "exitCode": 0
+  },
+  {
+    "args": [
+      "-list",
+      ":memory:",
+      "SELECT type,atom,typeof(atom),value,typeof(value) FROM json_tree('[1e999]') WHERE type NOT IN ('array','object');"
+    ],
+    "input": "",
+    "stdout": "real|Inf|real|Inf|real\n",
+    "stderr": "",
+    "exitCode": 0
+  },
+  {
+    "args": [
+      "-json",
+      ":memory:",
+      "SELECT type,atom,typeof(atom),value,typeof(value) FROM json_tree('[1e999]') WHERE type NOT IN ('array','object');"
+    ],
+    "input": "",
+    "stdout": "[{\"type\":\"real\",\"atom\":9.0e+999,\"typeof(atom)\":\"real\",\"value\":9.0e+999,\"typeof(value)\":\"real\"}]\n",
+    "stderr": "",
+    "exitCode": 0
+  },
+  {
+    "args": [
+      "-list",
+      ":memory:",
+      "SELECT json_type('1e999'),json_extract('1e999','$'),typeof(json_extract('1e999','$'));"
+    ],
+    "input": "",
+    "stdout": "real|Inf|real\n",
+    "stderr": "",
+    "exitCode": 0
+  },
+  {
+    "args": [
+      "-json",
+      ":memory:",
+      "SELECT json_type('1e999'),json_extract('1e999','$'),typeof(json_extract('1e999','$'));"
+    ],
+    "input": "",
+    "stdout": "[{\"json_type('1e999')\":\"real\",\"json_extract('1e999','$')\":9.0e+999,\"typeof(json_extract('1e999','$'))\":\"real\"}]\n",
+    "stderr": "",
+    "exitCode": 0
+  },
+  {
+    "args": [
+      "-list",
+      ":memory:",
+      "SELECT type,atom,typeof(atom),value,typeof(value) FROM json_each('[-1e999]') WHERE type NOT IN ('array','object');"
+    ],
+    "input": "",
+    "stdout": "real|-Inf|real|-Inf|real\n",
+    "stderr": "",
+    "exitCode": 0
+  },
+  {
+    "args": [
+      "-json",
+      ":memory:",
+      "SELECT type,atom,typeof(atom),value,typeof(value) FROM json_each('[-1e999]') WHERE type NOT IN ('array','object');"
+    ],
+    "input": "",
+    "stdout": "[{\"type\":\"real\",\"atom\":-9.0e+999,\"typeof(atom)\":\"real\",\"value\":-9.0e+999,\"typeof(value)\":\"real\"}]\n",
+    "stderr": "",
+    "exitCode": 0
+  },
+  {
+    "args": [
+      "-list",
+      ":memory:",
+      "SELECT type,atom,typeof(atom),value,typeof(value) FROM json_tree('[-1e999]') WHERE type NOT IN ('array','object');"
+    ],
+    "input": "",
+    "stdout": "real|-Inf|real|-Inf|real\n",
+    "stderr": "",
+    "exitCode": 0
+  },
+  {
+    "args": [
+      "-json",
+      ":memory:",
+      "SELECT type,atom,typeof(atom),value,typeof(value) FROM json_tree('[-1e999]') WHERE type NOT IN ('array','object');"
+    ],
+    "input": "",
+    "stdout": "[{\"type\":\"real\",\"atom\":-9.0e+999,\"typeof(atom)\":\"real\",\"value\":-9.0e+999,\"typeof(value)\":\"real\"}]\n",
+    "stderr": "",
+    "exitCode": 0
+  },
+  {
+    "args": [
+      "-list",
+      ":memory:",
+      "SELECT json_type('-1e999'),json_extract('-1e999','$'),typeof(json_extract('-1e999','$'));"
+    ],
+    "input": "",
+    "stdout": "real|-Inf|real\n",
+    "stderr": "",
+    "exitCode": 0
+  },
+  {
+    "args": [
+      "-json",
+      ":memory:",
+      "SELECT json_type('-1e999'),json_extract('-1e999','$'),typeof(json_extract('-1e999','$'));"
+    ],
+    "input": "",
+    "stdout": "[{\"json_type('-1e999')\":\"real\",\"json_extract('-1e999','$')\":-9.0e+999,\"typeof(json_extract('-1e999','$'))\":\"real\"}]\n",
+    "stderr": "",
+    "exitCode": 0
+  },
+  {
+    "args": [
+      "-quote",
+      ":memory:",
+      "SELECT key,type,value,typeof(value) FROM json_each('1.0');"
+    ],
+    "input": "",
+    "stdout": "NULL,'real',1.0,'real'\n",
+    "stderr": "",
+    "exitCode": 0
+  },
+  {
+    "args": [
+      "-quote",
+      ":memory:",
+      "SELECT key,type,value,typeof(value) FROM json_each('9007199254740993');"
+    ],
+    "input": "",
+    "stdout": "NULL,'integer',9007199254740993,'integer'\n",
+    "stderr": "",
+    "exitCode": 0
+  },
+  {
+    "args": [
+      "-quote",
+      ":memory:",
+      "SELECT key,type,value,typeof(value) FROM json_each('{\"a\":1e2,\"b\":9007199254740993}');"
+    ],
+    "input": "",
+    "stdout": "'a','real',100.0,'real'\n'b','integer',9007199254740993,'integer'\n",
+    "stderr": "",
+    "exitCode": 0
+  },
+  {
+    "args": [
+      "-quote",
+      ":memory:",
+      "SELECT key,type,value,typeof(value) FROM json_tree('1.0');"
+    ],
+    "input": "",
+    "stdout": "NULL,'real',1.0,'real'\n",
+    "stderr": "",
+    "exitCode": 0
+  },
+  {
+    "args": [
+      "-quote",
+      ":memory:",
+      "SELECT key,type,value,typeof(value) FROM json_tree('9007199254740993');"
+    ],
+    "input": "",
+    "stdout": "NULL,'integer',9007199254740993,'integer'\n",
+    "stderr": "",
+    "exitCode": 0
+  },
+  {
+    "args": [
+      "-quote",
+      ":memory:",
+      "SELECT key,type,value,typeof(value) FROM json_tree('{\"a\":1e2,\"b\":9007199254740993}');"
+    ],
+    "input": "",
+    "stdout": "NULL,'object','{\"a\":1e2,\"b\":9007199254740993}','text'\n'a','real',100.0,'real'\n'b','integer',9007199254740993,'integer'\n",
+    "stderr": "",
+    "exitCode": 0
+  },
+  {
+    "args": [
+      "-quote",
+      ":memory:",
+      "SELECT json_extract('[1.0,9007199254740993,1e2]','$[0]','$[1]','$[2]');"
+    ],
+    "input": "",
+    "stdout": "'[1.0,9007199254740993,1e2]'\n",
+    "stderr": "",
+    "exitCode": 0
+  },
+  {
+    "args": [
+      "-quote",
+      ":memory:",
+      "SELECT json_set('[]','$[#]',json('9007199254740993'),'$[#]',json('1e2'));"
+    ],
+    "input": "",
+    "stdout": "'[9007199254740993,1e2]'\n",
+    "stderr": "",
+    "exitCode": 0
+  },
+  {
+    "args": [
+      "-quote",
+      ":memory:",
+      "SELECT json_remove('[9007199254740993,1e2,-0.0]','$[1]');"
+    ],
+    "input": "",
+    "stdout": "'[9007199254740993,-0.0]'\n",
+    "stderr": "",
+    "exitCode": 0
+  },
+  {
+    "args": [
+      "-quote",
+      ":memory:",
+      "SELECT json_patch('{\"a\":9007199254740993,\"b\":1e2}','{\"b\":-0.0}');"
+    ],
+    "input": "",
+    "stdout": "'{\"a\":9007199254740993,\"b\":-0.0}'\n",
+    "stderr": "",
+    "exitCode": 0
+  },
+  {
+    "args": [
+      "-quote",
+      ":memory:",
+      "SELECT json_patch('9007199254740993','{\"b\":1e2}'),json_patch('{\"a\":1}','1e2');"
+    ],
+    "input": "",
+    "stdout": "'{\"b\":1e2}','1e2'\n",
+    "stderr": "",
+    "exitCode": 0
+  },
+  {
+    "args": [
+      "-quote",
+      ":memory:",
+      "SELECT json_set('1.0','$.source',2),json_extract('1.0','$.source'),json_array_length('1.0');"
+    ],
+    "input": "",
+    "stdout": "'1.0',NULL,0\n",
+    "stderr": "",
+    "exitCode": 0
+  },
+  {
+    "args": [
+      "-quote",
+      ":memory:",
+      "WITH t(j) AS (VALUES ('1e2'),('1e2')) SELECT json_type(j),json_extract(j,'$'),count(*) FROM t GROUP BY j;"
+    ],
+    "input": "",
+    "stdout": "'real',100.0,2\n",
+    "stderr": "",
+    "exitCode": 0
+  },
+  {
+    "args": [
+      "-list",
+      ":memory:",
+      "SELECT json_extract('0.1','$') AS value,json_type('0.1') AS type;"
+    ],
+    "input": "",
+    "stdout": "0.1|real\n",
+    "stderr": "",
+    "exitCode": 0
+  },
+  {
+    "args": [
+      "-quote",
+      ":memory:",
+      "SELECT json_extract('0.1','$') AS value,json_type('0.1') AS type;"
+    ],
+    "input": "",
+    "stdout": "0.1000000000000000055,'real'\n",
+    "stderr": "",
+    "exitCode": 0
+  },
+  {
+    "args": [
+      "-json",
+      ":memory:",
+      "SELECT json_extract('0.1','$') AS value,json_type('0.1') AS type;"
+    ],
+    "input": "",
+    "stdout": "[{\"value\":0.1000000000000000055,\"type\":\"real\"}]\n",
+    "stderr": "",
+    "exitCode": 0
+  },
+  {
+    "args": [
+      "-list",
+      ":memory:",
+      "SELECT json_extract('1.2345678901234567','$') AS value,json_type('1.2345678901234567') AS type;"
+    ],
+    "input": "",
+    "stdout": "1.23456789012346|real\n",
+    "stderr": "",
+    "exitCode": 0
+  },
+  {
+    "args": [
+      "-quote",
+      ":memory:",
+      "SELECT json_extract('1.2345678901234567','$') AS value,json_type('1.2345678901234567') AS type;"
+    ],
+    "input": "",
+    "stdout": "1.234567890123456691,'real'\n",
+    "stderr": "",
+    "exitCode": 0
+  },
+  {
+    "args": [
+      "-json",
+      ":memory:",
+      "SELECT json_extract('1.2345678901234567','$') AS value,json_type('1.2345678901234567') AS type;"
+    ],
+    "input": "",
+    "stdout": "[{\"value\":1.234567890123456691,\"type\":\"real\"}]\n",
+    "stderr": "",
+    "exitCode": 0
+  },
+  {
+    "args": [
+      "-list",
+      ":memory:",
+      "SELECT json_extract('1e-100','$') AS value,json_type('1e-100') AS type;"
+    ],
+    "input": "",
+    "stdout": "1.0e-100|real\n",
+    "stderr": "",
+    "exitCode": 0
+  },
+  {
+    "args": [
+      "-quote",
+      ":memory:",
+      "SELECT json_extract('1e-100','$') AS value,json_type('1e-100') AS type;"
+    ],
+    "input": "",
+    "stdout": "1.000000000000000019e-100,'real'\n",
+    "stderr": "",
+    "exitCode": 0
+  },
+  {
+    "args": [
+      "-json",
+      ":memory:",
+      "SELECT json_extract('1e-100','$') AS value,json_type('1e-100') AS type;"
+    ],
+    "input": "",
+    "stdout": "[{\"value\":1.000000000000000019e-100,\"type\":\"real\"}]\n",
+    "stderr": "",
+    "exitCode": 0
+  },
+  {
+    "args": [
+      "-list",
+      ":memory:",
+      "SELECT json_extract('1e100','$') AS value,json_type('1e100') AS type;"
+    ],
+    "input": "",
+    "stdout": "1.0e+100|real\n",
+    "stderr": "",
+    "exitCode": 0
+  },
+  {
+    "args": [
+      "-quote",
+      ":memory:",
+      "SELECT json_extract('1e100','$') AS value,json_type('1e100') AS type;"
+    ],
+    "input": "",
+    "stdout": "1.000000000000000015e+100,'real'\n",
+    "stderr": "",
+    "exitCode": 0
+  },
+  {
+    "args": [
+      "-json",
+      ":memory:",
+      "SELECT json_extract('1e100','$') AS value,json_type('1e100') AS type;"
+    ],
+    "input": "",
+    "stdout": "[{\"value\":1.000000000000000015e+100,\"type\":\"real\"}]\n",
+    "stderr": "",
+    "exitCode": 0
+  },
+  {
+    "args": [
+      "-list",
+      ":memory:",
+      "SELECT json_extract('5e-324','$') AS value,json_type('5e-324') AS type;"
+    ],
+    "input": "",
+    "stdout": "4.94065645841247e-324|real\n",
+    "stderr": "",
+    "exitCode": 0
+  },
+  {
+    "args": [
+      "-quote",
+      ":memory:",
+      "SELECT json_extract('5e-324','$') AS value,json_type('5e-324') AS type;"
+    ],
+    "input": "",
+    "stdout": "4.940656458412465441e-324,'real'\n",
+    "stderr": "",
+    "exitCode": 0
+  },
+  {
+    "args": [
+      "-json",
+      ":memory:",
+      "SELECT json_extract('5e-324','$') AS value,json_type('5e-324') AS type;"
+    ],
+    "input": "",
+    "stdout": "[{\"value\":4.940656458412465441e-324,\"type\":\"real\"}]\n",
+    "stderr": "",
+    "exitCode": 0
+  },
+  {
+    "args": [
+      "-list",
+      ":memory:",
+      "SELECT json_extract('2.2250738585072014e-308','$') AS value,json_type('2.2250738585072014e-308') AS type;"
+    ],
+    "input": "",
+    "stdout": "2.2250738585072e-308|real\n",
+    "stderr": "",
+    "exitCode": 0
+  },
+  {
+    "args": [
+      "-quote",
+      ":memory:",
+      "SELECT json_extract('2.2250738585072014e-308','$') AS value,json_type('2.2250738585072014e-308') AS type;"
+    ],
+    "input": "",
+    "stdout": "2.225073858507201383e-308,'real'\n",
+    "stderr": "",
+    "exitCode": 0
+  },
+  {
+    "args": [
+      "-json",
+      ":memory:",
+      "SELECT json_extract('2.2250738585072014e-308','$') AS value,json_type('2.2250738585072014e-308') AS type;"
+    ],
+    "input": "",
+    "stdout": "[{\"value\":2.225073858507201383e-308,\"type\":\"real\"}]\n",
+    "stderr": "",
+    "exitCode": 0
+  },
+  {
+    "args": [
+      "-list",
+      ":memory:",
+      "SELECT json_extract('1.7976931348623157e308','$') AS value,json_type('1.7976931348623157e308') AS type;"
+    ],
+    "input": "",
+    "stdout": "1.79769313486232e+308|real\n",
+    "stderr": "",
+    "exitCode": 0
+  },
+  {
+    "args": [
+      "-quote",
+      ":memory:",
+      "SELECT json_extract('1.7976931348623157e308','$') AS value,json_type('1.7976931348623157e308') AS type;"
+    ],
+    "input": "",
+    "stdout": "1.797693134862315692e+308,'real'\n",
+    "stderr": "",
+    "exitCode": 0
+  },
+  {
+    "args": [
+      "-json",
+      ":memory:",
+      "SELECT json_extract('1.7976931348623157e308','$') AS value,json_type('1.7976931348623157e308') AS type;"
+    ],
+    "input": "",
+    "stdout": "[{\"value\":1.797693134862315692e+308,\"type\":\"real\"}]\n",
+    "stderr": "",
+    "exitCode": 0
+  },
+  {
+    "args": [
+      "-list",
+      ":memory:",
+      "SELECT json_extract('1e-999','$') AS value,json_type('1e-999') AS type;"
+    ],
+    "input": "",
+    "stdout": "0.0|real\n",
+    "stderr": "",
+    "exitCode": 0
+  },
+  {
+    "args": [
+      "-quote",
+      ":memory:",
+      "SELECT json_extract('1e-999','$') AS value,json_type('1e-999') AS type;"
+    ],
+    "input": "",
+    "stdout": "0.0,'real'\n",
+    "stderr": "",
+    "exitCode": 0
+  },
+  {
+    "args": [
+      "-json",
+      ":memory:",
+      "SELECT json_extract('1e-999','$') AS value,json_type('1e-999') AS type;"
+    ],
+    "input": "",
+    "stdout": "[{\"value\":0.0,\"type\":\"real\"}]\n",
+    "stderr": "",
+    "exitCode": 0
+  },
+  {
+    "args": [
+      "-list",
+      ":memory:",
+      "SELECT json_extract('-1e-999','$') AS value,json_type('-1e-999') AS type;"
+    ],
+    "input": "",
+    "stdout": "0.0|real\n",
+    "stderr": "",
+    "exitCode": 0
+  },
+  {
+    "args": [
+      "-quote",
+      ":memory:",
+      "SELECT json_extract('-1e-999','$') AS value,json_type('-1e-999') AS type;"
+    ],
+    "input": "",
+    "stdout": "0.0,'real'\n",
+    "stderr": "",
+    "exitCode": 0
+  },
+  {
+    "args": [
+      "-json",
+      ":memory:",
+      "SELECT json_extract('-1e-999','$') AS value,json_type('-1e-999') AS type;"
+    ],
+    "input": "",
+    "stdout": "[{\"value\":0.0,\"type\":\"real\"}]\n",
+    "stderr": "",
+    "exitCode": 0
+  }
+]

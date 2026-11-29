@@ -41,7 +41,14 @@ pub(super) fn table(
             if document == SQL_NULL {
                 continue;
             }
-            let document = parse_single_json_strict(sql_value_text(&document))
+            let document = sqlite_json::parse(sql_value_text(&document))
+                .and_then(|mut values| {
+                    if values.len() == 1 {
+                        Ok(values.pop().unwrap())
+                    } else {
+                        Err("expected single JSON value".into())
+                    }
+                })
                 .map_err(|_| "Error: stepping, malformed JSON\n".to_string())?;
             let root = args
                 .get(1)
@@ -102,22 +109,11 @@ pub(super) fn table(
                             false,
                         ),
                         JVal::Str(value) => ("text", sql_text_value(value), false),
-                        JVal::Number(number, _) => {
-                            let text = node.to_raw_string(true, false);
-                            if let Ok(integer) = text.parse::<i64>() {
-                                ("integer", integer.to_string(), false)
-                            } else {
-                                (
-                                    "real",
-                                    if number.fract() == 0.0 {
-                                        format!("{number:.1}")
-                                    } else {
-                                        number.to_string()
-                                    },
-                                    false,
-                                )
-                            }
-                        }
+                        JVal::Number(_, _) => (
+                            sqlite_json::number_type(node),
+                            sqlite_json::number_value(node),
+                            false,
+                        ),
                         JVal::Array(_) => ("array", node.to_json_string(true, false, 0), true),
                         JVal::Object(_) => ("object", node.to_json_string(true, false, 0), true),
                     };

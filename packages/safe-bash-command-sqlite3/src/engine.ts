@@ -1,6 +1,6 @@
 import { decodeSqlText, encodeSqlText } from "./text-bytes.js";
 import { renameSqlTableReferences } from "./rename-table-references.js";
-import { canonicalizeJson, parseSqlJson } from "./json.js";
+import { canonicalizeJson, JsonNumber, parseSqlJson } from "./json.js";
 import { yieldTurn } from "safe-bash-contracts/yield";
 import { formatReal } from "./real-output.js";
 import { runSynchronously, runCooperatively, stepMap, stepFlatMap, stepFilter, stepSort, stepReduce, type SqlSteps, type StepResult } from "./execution.js";
@@ -12,6 +12,7 @@ import {
 } from "./btree.js";
 
 export function serializeSqlJson(value: unknown, preserveRealType = true): string {
+  if (value instanceof JsonNumber) return value.source;
   if (value instanceof JsonText && preserveRealType) return value.valueOf();
   if (value instanceof String) return JSON.stringify(value.valueOf());
   if (typeof value === "bigint") return value.toString();
@@ -1776,7 +1777,7 @@ function resolveJsonPathSegment(cur: unknown, segment: JsonPathSegment, path: st
     throw new Error(`bad JSON path: '${path}'`);
   }
   if (typeof segment === "string") {
-    return cur !== null && typeof cur === "object" && !Array.isArray(cur) ? segment : undefined;
+    return cur !== null && typeof cur === "object" && !(cur instanceof Number) && !Array.isArray(cur) ? segment : undefined;
   }
   if (!Array.isArray(cur)) return undefined;
   const index = typeof segment === "number" ? segment : cur.length - segment.fromEnd;
@@ -1818,7 +1819,7 @@ function setByJsonPath(
   if (segs.length === 0) {
     return mode === "insert" ? root : val;
   }
-  const clone = structuredClone(root);
+  const clone = parseSqlJson(serializeSqlJson(root));
   let cur: any = clone;
   for (let i = 0; i < segs.length - 1; i += 1) {
     const s = resolveJsonPathSegment(cur, segs[i]!, path);
@@ -1854,7 +1855,7 @@ function removeByJsonPath(root: any, path: string): any {
   if (segs.length === 0) {
     return null;
   }
-  const clone = structuredClone(root);
+  const clone = parseSqlJson(serializeSqlJson(root));
   let cur: any = clone;
   for (let i = 0; i < segs.length - 1; i += 1) {
     const s = resolveJsonPathSegment(cur, segs[i]!, path);
@@ -1893,6 +1894,9 @@ function jsonValueToSql(v: unknown, unquoteScalar: boolean): SqlValue {
   }
   if (typeof v === "boolean") {
     return v ? 1 : 0;
+  }
+  if (v instanceof JsonNumber) {
+    return v.type === "integer" ? integerResult(BigInt(v.source)) : new Number(v.valueOf());
   }
   if (typeof v === "number") {
     return v;
@@ -7187,6 +7191,7 @@ export class SqliteDatabase {
         if (v === false) {
           return "false";
         }
+        if (v instanceof JsonNumber) return v.type;
         if (typeof v === "number") {
           return Number.isInteger(v) ? "integer" : "real";
         }
@@ -7209,15 +7214,7 @@ export class SqliteDatabase {
         const myId = idCounter++;
         const tStr = getTypeStr(val);
         const isContainer = tStr === "array" || tStr === "object";
-        const sqlVal: SqlValue = isContainer
-          ? serializeSqlJson(val)
-          : val === null
-            ? null
-            : typeof val === "boolean"
-              ? val
-                ? 1
-                : 0
-              : (val as string | number);
+        const sqlVal = jsonValueToSql(val, true);
         const atom: SqlValue = isContainer ? null : sqlVal;
         this.checkRowCount(rows.length + 1);
         rows.push([key, sqlVal, tStr, atom, myId, parentId, fullkey, pathStr]);
@@ -7229,7 +7226,7 @@ export class SqliteDatabase {
           target.forEach((item, idx) => {
             toRow(idx, item, null, `${rootPath}[${idx}]`, rootPath);
           });
-        } else if (target && typeof target === "object") {
+        } else if (target && typeof target === "object" && !(target instanceof JsonNumber)) {
           for (const [k, item] of Object.entries(target)) {
             yield;
             toRow(k, item, null, `${rootPath}.${pathLabel(k)}`, rootPath);
@@ -7250,7 +7247,7 @@ export class SqliteDatabase {
             node.forEach((child, idx) => {
               walk(child, idx, myId, `${fullkey}[${idx}]`, fullkey);
             });
-          } else if (node && typeof node === "object") {
+          } else if (node && typeof node === "object" && !(node instanceof JsonNumber)) {
             for (const [k, child] of Object.entries(node)) {
               walk(child, k, myId, `${fullkey}.${pathLabel(k)}`, fullkey);
             }
@@ -9157,6 +9154,7 @@ export class SqliteDatabase {
           if (target === false) {
             return "false";
           }
+          if (target instanceof JsonNumber) return target.type;
           if (typeof target === "number") {
             return Number.isInteger(target) ? "integer" : "real";
           }
@@ -9205,7 +9203,7 @@ export class SqliteDatabase {
             if (args[i] === null) continue;
             const p = toSqlString(args[i]!);
             const value = args[i + 1] ?? null;
-            const v = value instanceof JsonText ? JSON.parse(value.valueOf()) : value;
+            const v = value instanceof JsonText ? parseSqlJson(value.valueOf()) : value;
             cur = setByJsonPath(cur, p, v, mode);
           }
           return serializeSqlJson(cur);
@@ -9243,10 +9241,10 @@ export class SqliteDatabase {
           const target = parseSqlJson(toSqlString(a0));
           const patch = parseSqlJson(toSqlString(a1));
           const applyMergePatch = (t: any, p: any): any => {
-            if (p === null || typeof p !== "object" || Array.isArray(p)) {
+            if (p === null || typeof p !== "object" || p instanceof JsonNumber || Array.isArray(p)) {
               return p;
             }
-            const res = t && typeof t === "object" && !Array.isArray(t) ? { ...t } : {};
+            const res = t && typeof t === "object" && !(t instanceof JsonNumber) && !Array.isArray(t) ? { ...t } : {};
             for (const [k, v] of Object.entries(p)) {
               if (v === null) {
                 delete res[k];

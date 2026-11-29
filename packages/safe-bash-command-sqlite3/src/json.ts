@@ -106,6 +106,48 @@ export function canonicalizeJson(text: string): string {
   return result;
 }
 
+// JSON numbers retain their token until they cross into SQL values.
+export class JsonNumber extends Number {
+  constructor(readonly source: string) { super(Number(source)); }
+  get type(): "integer" | "real" {
+    return this.source.includes(".") || this.source.includes("e") || this.source.includes("E") ? "real" : "integer";
+  }
+}
+
 export function parseSqlJson(text: string): any {
-  return JSON.parse(canonicalizeJson(text));
+  const json = canonicalizeJson(text);
+  let offset = 0;
+  const string = (): string => {
+    const start = offset++;
+    while (json[offset] !== '"') offset += json[offset] === "\\" ? 2 : 1;
+    return JSON.parse(json.slice(start, ++offset));
+  };
+  const value = (): any => {
+    const char = json[offset];
+    if (char === '"') return string();
+    if (char === "[" || char === "{") {
+      offset++;
+      const result: any = char === "[" ? [] : {};
+      const close = char === "[" ? "]" : "}";
+      while (json[offset] !== close) {
+        if (char === "[") result.push(value());
+        else {
+          const key = string();
+          offset++;
+          Object.defineProperty(result, key, {value: value(), writable: true, enumerable: true, configurable: true});
+        }
+        if (json[offset] === ",") offset++;
+      }
+      offset++;
+      return result;
+    }
+    const start = offset;
+    while (offset < json.length && !",]}".includes(json[offset]!)) offset++;
+    const token = json.slice(start, offset);
+    if (token === "true") return true;
+    if (token === "false") return false;
+    if (token === "null") return null;
+    return new JsonNumber(token);
+  };
+  return value();
 }

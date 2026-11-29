@@ -4,6 +4,7 @@ import {resolvePath} from '@poe-code/safe-fs/core';
 import {FsError, type CommandContext, type FileStaging} from 'safe-bash-contracts';
 import {writeFileOutput} from 'safe-bash-contracts/filesystem-output-budget';
 import {openFileOutput} from 'safe-bash-contracts/filesystem-output';
+import {formatReal} from "./real-output.js";
 import type {SqlValue} from './engine.js';
 
 export async function* encodeOutput(parts: Iterable<string> | AsyncIterable<string>, signal?: AbortSignal): AsyncGenerator<Uint8Array> {
@@ -101,12 +102,10 @@ export function formatSqlQuote(v: SqlValue): string {
     return v.toString();
   }
   if (v instanceof Number) {
-    const n = v.valueOf();
-    const text = String(n);
-    return Number.isFinite(n) && Number.isInteger(n) && !text.includes("e") ? `${text}.0` : text;
+    return formatReal(v.valueOf(), 20);
   }
   if (typeof v === "number") {
-    return String(v);
+    return Number.isInteger(v) ? String(v) : formatReal(v, 20);
   }
   if (typeof v === "string" || v instanceof String) {
     return `'${String(v).replace(/'/g, "''")}'`;

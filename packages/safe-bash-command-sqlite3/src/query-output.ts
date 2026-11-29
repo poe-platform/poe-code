@@ -128,7 +128,7 @@ function* jsonValue(value: SqlValue | undefined): Generator<string> {
   else if (typeof value === 'string' || value instanceof String) yield* jsonString(cellParts(value, ''));
   else if (value instanceof Number || (typeof value === 'number' && !Number.isInteger(value))) {
     const number = value.valueOf();
-    yield Number.isFinite(number) ? formatReal(number, 20) : 'null';
+    yield Number.isNaN(number) ? 'null' : number === Infinity ? '9.0e+999' : number === -Infinity ? '-9.0e+999' : formatReal(number, 20);
   }
   else if (typeof value === 'bigint') yield value.toString();
   else yield JSON.stringify(value ?? null);

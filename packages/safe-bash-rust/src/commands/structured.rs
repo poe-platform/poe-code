@@ -14,7 +14,9 @@ mod sqlite_add_column;
 mod sqlite_cte;
 mod sqlite_dot;
 mod sqlite_implicit_indexes;
+mod sqlite_json;
 mod sqlite_json_table;
+mod sqlite_real;
 mod sqlite_rename;
 mod sqlite_rename_table;
 mod sqlite_schema;
@@ -571,7 +573,7 @@ pub fn parse_json_stream(input: &str) -> Result<Vec<JVal>, String> {
         if idx >= chars.len() {
             break;
         }
-        let val = parse_json_value(&chars, &mut idx, usize::MAX)?;
+        let val = parse_json_value(&chars, &mut idx, usize::MAX, jq_number::literal)?;
         out.push(val);
     }
     Ok(out)
@@ -581,6 +583,7 @@ fn parse_json_value(
     chars: &[char],
     idx: &mut usize,
     remaining_depth: usize,
+    number: fn(&str) -> Option<JVal>,
 ) -> Result<JVal, String> {
     if remaining_depth == 0 {
         return Err("document nesting limit exceeded".into());
@@ -631,7 +634,7 @@ fn parse_json_value(
                     *idx += 1;
                     break;
                 }
-                items.push(parse_json_value(chars, idx, remaining_depth - 1)?);
+                items.push(parse_json_value(chars, idx, remaining_depth - 1, number)?);
                 while *idx < chars.len() && chars[*idx].is_whitespace() {
                     *idx += 1;
                 }
@@ -668,7 +671,7 @@ fn parse_json_value(
                     return Err("expected ':'".into());
                 }
                 *idx += 1;
-                let val = parse_json_value(chars, idx, remaining_depth - 1)?;
+                let val = parse_json_value(chars, idx, remaining_depth - 1, number)?;
                 if let Some(pos) = entries.iter().position(|(k, _)| k == &key) {
                     entries[pos].1 = val;
                 } else {
@@ -700,7 +703,7 @@ fn parse_json_value(
                 *idx += 1;
             }
             let num_str: String = chars[start..*idx].iter().collect();
-            jq_number::literal(&num_str).ok_or_else(|| format!("invalid number '{num_str}'"))
+            number(&num_str).ok_or_else(|| format!("invalid number '{num_str}'"))
         }
         other => Err(format!("unexpected character '{other}'")),
     }
@@ -28134,6 +28137,8 @@ fn format_sql_result_rows(
             crate::vfs::bytes_to_stream_string(&bytes[..end]).into()
         } else if v == SQL_NULL {
             nullvalue.into()
+        } else if is_sql_numeric_text(v) && v.parse::<i64>().is_err() {
+            sqlite_real::format(v.parse().unwrap(), 15).into()
         } else {
             sql_output_text(v).into()
         }
@@ -28157,7 +28162,14 @@ fn format_sql_result_rows(
                         && is_sql_numeric_text(val_s)
                         && let Ok(n) = val_s.parse::<f64>()
                     {
-                        JVal::Number(n, None)
+                        let text = if val_s.parse::<i64>().is_ok() {
+                            val_s.clone()
+                        } else if n.is_infinite() {
+                            if n < 0.0 { "-9.0e+999" } else { "9.0e+999" }.to_string()
+                        } else {
+                            sqlite_real::format(n, 20)
+                        };
+                        JVal::Number(n, Some(std::sync::Arc::new(NumberText::Literal(text.into_boxed_str()))))
                     } else {
                         JVal::Str(display_cell(val_s, nullvalue).into_owned())
                     };
@@ -28318,7 +28330,7 @@ fn format_sql_result_rows(
                     } else if v == SQL_NULL {
                         "NULL".to_string()
                     } else if allow_num && is_sql_numeric_text(v) {
-                        v.clone()
+                        if v.parse::<i64>().is_ok() { v.clone() } else { sqlite_real::format(v.parse().unwrap(), 20) }
                     } else {
                         format!("'{}'", sql_output_text(v).replace('\'', "''"))
                     }
@@ -28349,7 +28361,7 @@ fn format_sql_result_rows(
                     } else if v == SQL_NULL {
                         "NULL".to_string()
                     } else if is_sql_numeric_text(v) {
-                        v.clone()
+                        if v.parse::<i64>().is_ok() { v.clone() } else { sqlite_real::format(v.parse().unwrap(), 20) }
                     } else {
                         format!("'{}'", sql_output_text(v).replace('\'', "''"))
                     }
@@ -30735,7 +30747,7 @@ fn eval_sql_json_extract(
         return Ok(JVal::Null);
     };
     let doc = eval_sql_row_expr(doc_arg, cols, metadata, row, tables)?;
-    let Some(value) = parse_json_stream(&doc)
+    let Some(value) = sqlite_json::parse(&doc)
         .ok()
         .and_then(|mut values| values.pop())
     else {
@@ -30764,7 +30776,7 @@ fn parse_sql_arg_to_jval(val_s: &str, raw_expr: &str) -> JVal {
     let rt = raw_expr.trim();
     if rt.to_ascii_uppercase().starts_with("JSON(")
         && rt.ends_with(')')
-        && let Ok(mut p) = parse_json_stream(val_s)
+        && let Ok(mut p) = sqlite_json::parse(val_s)
         && let Some(jv) = p.pop()
     {
         return jv;
@@ -30790,7 +30802,7 @@ fn parse_sql_arg_to_jval(val_s: &str, raw_expr: &str) -> JVal {
         return JVal::Number(n, None);
     }
     if (val_s.starts_with('{') || val_s.starts_with('['))
-        && let Ok(mut p) = parse_json_stream(val_s)
+        && let Ok(mut p) = sqlite_json::parse(val_s)
         && let Some(jv) = p.pop()
     {
         return jv;
@@ -31483,7 +31495,7 @@ fn eval_sql_row_value(
                 .map(|a| eval_sql_row_expr(a, cols, metadata, row, tables))
                 .transpose()?
                 .unwrap_or_else(|| "$".to_string());
-            if let Ok(mut parsed) = parse_json_stream(&doc_s)
+            if let Ok(mut parsed) = sqlite_json::parse(&doc_s)
                 && let Some(jval) = parsed.pop()
             {
                 let Some(segs) = parse_sql_json_path(&path_s, &jval) else {
@@ -31621,7 +31633,7 @@ fn eval_sql_row_value(
             return Ok("null".to_string());
         }
         if v.parse::<f64>().is_ok() {
-            if v.contains('.') {
+            if v.contains(['.', 'e', 'E']) || v.parse::<i64>().is_err() {
                 return Ok("real".to_string());
             }
             return Ok("integer".to_string());
@@ -32035,6 +32047,7 @@ fn eval_sql_row_value(
             JVal::Bool(true) => "1".to_string(),
             JVal::Bool(false) => "0".to_string(),
             JVal::Str(text) => sql_text_value(&text),
+            JVal::Number(_, _) => sqlite_json::number_value(&value),
             _ => value.to_raw_string(true, false),
         });
     }
@@ -32042,7 +32055,7 @@ fn eval_sql_row_value(
         let args = split_top_level_comma(&s[10..s.len() - 1]);
         if let Some(doc_arg) = args.first() {
             let doc_s = eval_sql_row_expr(doc_arg, cols, metadata, row, tables)?;
-            if let Ok(mut parsed) = parse_json_stream(&doc_s)
+            if let Ok(mut parsed) = sqlite_json::parse(&doc_s)
                 && let Some(jval) = parsed.pop()
             {
                 let path_s = args
@@ -32060,13 +32073,7 @@ fn eval_sql_row_value(
                     JVal::Object(_) => "object".to_string(),
                     JVal::Array(_) => "array".to_string(),
                     JVal::Str(_) => "text".to_string(),
-                    JVal::Number(n, _) => {
-                        if (n - n.round()).abs() < 1e-9 {
-                            "integer".to_string()
-                        } else {
-                            "real".to_string()
-                        }
-                    }
+                    JVal::Number(_, _) => sqlite_json::number_type(found).to_string(),
                     JVal::Bool(true) => "true".to_string(),
                     JVal::Bool(false) => "false".to_string(),
                     JVal::Null => "null".to_string(),
@@ -32077,16 +32084,16 @@ fn eval_sql_row_value(
     }
     if upper.starts_with("JSON(") && s.ends_with(')') {
         let doc_s = eval_sql_row_expr(&s[5..s.len() - 1], cols, metadata, row, tables)?;
-        if let Ok(mut parsed) = parse_json_stream(&doc_s)
+        if let Ok(mut parsed) = sqlite_json::parse(&doc_s)
             && let Some(jv) = parsed.pop()
         {
-            return Ok(jv.to_json_string(true, false, 0));
+            return Ok(sql_text_value(&jv.to_json_string(true, false, 0)));
         }
         return Ok(doc_s);
     }
     if upper.starts_with("JSON_VALID(") && s.ends_with(')') {
         let doc_s = eval_sql_row_expr(&s[11..s.len() - 1], cols, metadata, row, tables)?;
-        return Ok(if parse_json_stream(&doc_s).is_ok_and(|v| !v.is_empty()) {
+        return Ok(if sqlite_json::parse(&doc_s).is_ok_and(|v| !v.is_empty()) {
             "1".to_string()
         } else {
             "0".to_string()
@@ -32101,7 +32108,7 @@ fn eval_sql_row_value(
         let args = split_top_level_comma(&s[open_p + 1..s.len() - 1]);
         if let Some(doc_arg) = args.first() {
             let doc_s = eval_sql_row_expr(doc_arg, cols, metadata, row, tables)?;
-            if let Ok(mut parsed) = parse_json_stream(&doc_s)
+            if let Ok(mut parsed) = sqlite_json::parse(&doc_s)
                 && let Some(mut jval) = parsed.pop()
             {
                 let mut ai = 1usize;
@@ -32112,6 +32119,13 @@ fn eval_sql_row_value(
                         ai += 2;
                         continue;
                     };
+                    if (0..segs.len()).any(|index| {
+                        get_sql_json_path(&jval, &segs[..index])
+                            .is_some_and(|value| !matches!(value, JVal::Array(_) | JVal::Object(_)))
+                    }) {
+                        ai += 2;
+                        continue;
+                    }
                     let exists = get_sql_json_path(&jval, &segs).is_some();
                     if (upper.starts_with("JSON_INSERT(") && exists)
                         || (upper.starts_with("JSON_REPLACE(") && !exists)
@@ -32125,7 +32139,7 @@ fn eval_sql_row_value(
                     }
                     ai += 2;
                 }
-                return Ok(jval.to_json_string(true, false, 0));
+                return Ok(sql_text_value(&jval.to_json_string(true, false, 0)));
             }
         }
         return Ok(SQL_NULL.to_string());
@@ -32134,7 +32148,7 @@ fn eval_sql_row_value(
         let args = split_top_level_comma(&s[12..s.len() - 1]);
         if let Some(doc_arg) = args.first() {
             let doc_s = eval_sql_row_expr(doc_arg, cols, metadata, row, tables)?;
-            if let Ok(mut parsed) = parse_json_stream(&doc_s)
+            if let Ok(mut parsed) = sqlite_json::parse(&doc_s)
                 && let Some(mut jval) = parsed.pop()
             {
                 for p_arg in &args[1..] {
@@ -32144,7 +32158,7 @@ fn eval_sql_row_value(
                     };
                     delete_jq_jval_path(&mut jval, &segs);
                 }
-                return Ok(jval.to_json_string(true, false, 0));
+                return Ok(sql_text_value(&jval.to_json_string(true, false, 0)));
             }
         }
         return Ok(SQL_NULL.to_string());
@@ -32155,11 +32169,11 @@ fn eval_sql_row_value(
             let doc_s = eval_sql_row_expr(args[0], cols, metadata, row, tables)?;
             let patch_s = eval_sql_row_expr(args[1], cols, metadata, row, tables)?;
             if let (Ok(mut pd), Ok(mut pp)) =
-                (parse_json_stream(&doc_s), parse_json_stream(&patch_s))
+                (sqlite_json::parse(&doc_s), sqlite_json::parse(&patch_s))
                 && let (Some(mut jdoc), Some(jpatch)) = (pd.pop(), pp.pop())
             {
                 apply_json_merge_patch(&mut jdoc, jpatch);
-                return Ok(jdoc.to_json_string(true, false, 0));
+                return Ok(sql_text_value(&jdoc.to_json_string(true, false, 0)));
             }
         }
         return Ok(SQL_NULL.to_string());
@@ -32167,7 +32181,7 @@ fn eval_sql_row_value(
     if let Some((lhs, rhs)) = s.split_once("->>") {
         let doc_s = eval_sql_row_expr(lhs, cols, metadata, row, tables)?;
         let path_s = eval_sql_row_expr(rhs, cols, metadata, row, tables)?;
-        if let Ok(mut parsed) = parse_json_stream(&doc_s)
+        if let Ok(mut parsed) = sqlite_json::parse(&doc_s)
             && let Some(jval) = parsed.pop()
         {
             let Some(segs) = parse_sql_json_path(&path_s, &jval) else {
@@ -32176,6 +32190,7 @@ fn eval_sql_row_value(
             let found = get_jq_jval_path(&jval, &segs);
             return Ok(match found {
                 JVal::Null => SQL_NULL.to_string(),
+                JVal::Number(_, _) => sqlite_json::number_value(&found),
                 JVal::Array(_) | JVal::Object(_) => found.to_json_string(true, false, 0),
                 _ => found.to_raw_string(true, false),
             });
@@ -32185,7 +32200,7 @@ fn eval_sql_row_value(
     if let Some((lhs, rhs)) = s.split_once("->") {
         let doc_s = eval_sql_row_expr(lhs, cols, metadata, row, tables)?;
         let path_s = eval_sql_row_expr(rhs, cols, metadata, row, tables)?;
-        if let Ok(mut parsed) = parse_json_stream(&doc_s)
+        if let Ok(mut parsed) = sqlite_json::parse(&doc_s)
             && let Some(jval) = parsed.pop()
         {
             let Some(segs) = parse_sql_json_path(&path_s, &jval) else {
@@ -32470,7 +32485,7 @@ fn eval_sql_group_expr(
                 .map(|a| eval_sql_group_expr(a, cols, metadata, grp, tables, source_row))
                 .transpose()?
                 .unwrap_or_else(|| "$".to_string());
-            if let Ok(mut parsed) = parse_json_stream(&doc_s)
+            if let Ok(mut parsed) = sqlite_json::parse(&doc_s)
                 && let Some(jval) = parsed.pop()
             {
                 let Some(segs) = parse_sql_json_path(&path_s, &jval) else {
@@ -32484,13 +32499,7 @@ fn eval_sql_group_expr(
                         JVal::Object(_) => "object".to_string(),
                         JVal::Array(_) => "array".to_string(),
                         JVal::Str(_) => "text".to_string(),
-                        JVal::Number(n, _) => {
-                            if (n - n.round()).abs() < 1e-9 {
-                                "integer".to_string()
-                            } else {
-                                "real".to_string()
-                            }
-                        }
+                        JVal::Number(_, _) => sqlite_json::number_type(found).to_string(),
                         JVal::Bool(true) => "true".to_string(),
                         JVal::Bool(false) => "false".to_string(),
                         JVal::Null => "null".to_string(),
@@ -32500,6 +32509,7 @@ fn eval_sql_group_expr(
                         JVal::Null => SQL_NULL.to_string(),
                         JVal::Bool(true) => "1".to_string(),
                         JVal::Bool(false) => "0".to_string(),
+                        JVal::Number(_, _) => sqlite_json::number_value(found),
                         JVal::Array(_) | JVal::Object(_) => found.to_json_string(true, false, 0),
                         _ => found.to_raw_string(true, false),
                     }
@@ -42047,7 +42057,7 @@ fn parse_pandoc_json(
 ) -> Result<Vec<PandocBlock>, String> {
     let chars: Vec<_> = input.chars().collect();
     let mut i = 0;
-    let root = parse_json_value(&chars, &mut i, 256)?;
+    let root = parse_json_value(&chars, &mut i, 256, jq_number::literal)?;
     if !chars[i..].iter().all(|c| c.is_whitespace()) {
         return Err("Trailing garbage".into());
     }

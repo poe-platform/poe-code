@@ -418,5 +418,140 @@
     "input": "\n\u001b\u0007\u001b\u0007\u001b\u0007界́",
     "stdout": "界́\n",
     "stderr": ""
+  },
+  {
+    "name": "reverse newline reverse",
+    "args": [
+      "-bx"
+    ],
+    "input": "\u000b\n\u000b\u000bA",
+    "stdout": "A\n",
+    "stderr": ""
+  },
+  {
+    "name": "forward then reverse",
+    "args": [
+      "-bx"
+    ],
+    "input": "\n\u000b\u000b\u000bA",
+    "stdout": "A\n",
+    "stderr": ""
+  },
+  {
+    "name": "reverse only",
+    "args": [
+      "-bx"
+    ],
+    "input": "\u000b\u000bA",
+    "stdout": "A\n",
+    "stderr": ""
+  },
+  {
+    "name": "reverse without text",
+    "args": [
+      "-bx"
+    ],
+    "input": "\u000b\n\u000b\u000b",
+    "stdout": "\n",
+    "stderr": ""
+  },
+  {
+    "name": "rows across origin",
+    "args": [
+      "-bx"
+    ],
+    "input": "A\nB\u000b\u000b\u000bC",
+    "stdout": " C\n\nA\nB\n",
+    "stderr": ""
+  },
+  {
+    "name": "reverse then forward",
+    "args": [
+      "-bx"
+    ],
+    "input": "\u000b\u000bA\nB",
+    "stdout": "A\nB\n",
+    "stderr": ""
+  },
+  {
+    "name": "wide above origin",
+    "args": [
+      "-bx"
+    ],
+    "input": "\n\u000b\u000b\u000b界",
+    "stdout": "界\n",
+    "stderr": ""
+  },
+  {
+    "name": "combining above origin",
+    "args": [
+      "-bx"
+    ],
+    "input": "\n\u000b\u000b\u000bé",
+    "stdout": "é\n",
+    "stderr": ""
+  },
+  {
+    "name": "ASCII reverse escape",
+    "args": [
+      "-bx"
+    ],
+    "input": "\u001b7\n\u001b7\u001b7A",
+    "stdout": "A\n",
+    "stderr": ""
+  },
+  {
+    "name": "control reverse escape",
+    "args": [
+      "-bx"
+    ],
+    "input": "\u001b\u0007\n\u001b\u0007\u001b\u0007A",
+    "stdout": "A\n",
+    "stderr": ""
+  },
+  {
+    "name": "reverse newline reverse fine",
+    "args": [
+      "-bfx"
+    ],
+    "input": "\u000b\n\u000b\u000bA",
+    "stdout": "A\n",
+    "stderr": ""
+  },
+  {
+    "name": "forward then reverse fine",
+    "args": [
+      "-bfx"
+    ],
+    "input": "\n\u000b\u000b\u000bA",
+    "stdout": "A\n",
+    "stderr": ""
+  },
+  {
+    "name": "reverse only fine",
+    "args": [
+      "-bfx"
+    ],
+    "input": "\u000b\u000bA",
+    "stdout": "A\n",
+    "stderr": ""
+  },
+  {
+    "name": "reverse without text fine",
+    "args": [
+      "-bfx"
+    ],
+    "input": "\u000b\n\u000b\u000b",
+    "stdout": "\n",
+    "stderr": ""
+  },
+  {
+    "name": "rows across origin fine",
+    "args": [
+      "-bfx"
+    ],
+    "input": "A\nB\u000b\u000b\u000bC",
+    "stdout": " C\n\nA\nB\n",
+    "stderr": ""
   }
 ]

@@ -16,7 +16,7 @@ async function run(args: string[], input: string | ByteSource, options: ColComma
   return { ...result, stdout: Buffer.concat(stdout).toString(), stderr: Buffer.concat(stderr).toString() };
 }
 
-// Byte-for-byte output captured from util-linux col 2.39.3, LC_ALL=C.UTF-8.
+// Byte-for-byte output captured from util-linux col 2.39.3 and BSD col, UTF-8 locales.
 for (const c of cases) test(`col line buffer: ${c.name}`, async () => {
   const expected = {exitCode: 0, stdout: c.stdout, stderr: c.stderr};
   assert.deepEqual(await run(c.args, c.input), expected);

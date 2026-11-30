@@ -153,5 +153,110 @@
     "name": "empty aggregate values",
     "input": "CREATE TABLE t(a); SELECT hex(concat(min(a),max(a))),typeof(concat(min(a),max(a))),hex(concat_ws(':',min(a),max(a))),typeof(concat_ws(':',min(a),max(a))) FROM t;\n",
     "stdout": "|text||text\n"
+  },
+  {
+    "name": "operator blob bytes",
+    "input": "SELECT hex(x'61'||x'ff'),typeof(x'61'||x'ff');\n",
+    "stdout": "61FF|text\n"
+  },
+  {
+    "name": "operator numeric blob bytes",
+    "input": "SELECT hex(x'31'||x'32'),typeof(x'31'||x'32');\n",
+    "stdout": "3132|text\n"
+  },
+  {
+    "name": "operator real spelling",
+    "input": "SELECT hex(1e20||1e-8),typeof(1e20||1e-8);\n",
+    "stdout": "312E30652B3230312E30652D3038|text\n"
+  },
+  {
+    "name": "operator exact integers",
+    "input": "SELECT hex(9007199254740993||9223372036854775807),typeof(9007199254740993||9223372036854775807);\n",
+    "stdout": "3930303731393932353437343039393339323233333732303336383534373735383037|text\n"
+  },
+  {
+    "name": "operator null marker",
+    "input": "SELECT hex((char(0)||'SQL_NULL')||'b'),typeof((char(0)||'SQL_NULL')||'b');\n",
+    "stdout": "0053514C5F4E554C4C62|text\n"
+  },
+  {
+    "name": "operator literal null",
+    "input": "SELECT hex('NULL'||'b'),typeof('NULL'||'b');\n",
+    "stdout": "4E554C4C62|text\n"
+  },
+  {
+    "name": "operator mixed blob text",
+    "input": "SELECT hex('a'||x'ff'||'b'),typeof('a'||x'ff'||'b');\n",
+    "stdout": "61FF62|text\n"
+  },
+  {
+    "name": "operator malformed text",
+    "input": "SELECT hex(CAST(x'ff' AS TEXT)||'b'),typeof(CAST(x'ff' AS TEXT)||'b');\n",
+    "stdout": "FF62|text\n"
+  },
+  {
+    "name": "operator joined UTF-8",
+    "input": "SELECT hex(x'c3'||x'a9'),typeof(x'c3'||x'a9');\n",
+    "stdout": "C3A9|text\n"
+  },
+  {
+    "name": "operator nul bytes",
+    "input": "SELECT hex('a'||char(0)||'b'),typeof('a'||char(0)||'b');\n",
+    "stdout": "610062|text\n"
+  },
+  {
+    "name": "operator left null",
+    "input": "SELECT hex(NULL||'a'),typeof(NULL||'a');\n",
+    "stdout": "|null\n"
+  },
+  {
+    "name": "operator right null",
+    "input": "SELECT hex('a'||NULL),typeof('a'||NULL);\n",
+    "stdout": "|null\n"
+  },
+  {
+    "name": "operator empty text",
+    "input": "SELECT hex(''||''),typeof(''||'');\n",
+    "stdout": "|text\n"
+  },
+  {
+    "name": "operator numeric text",
+    "input": "SELECT hex('1'||'2'),typeof('1'||'2');\n",
+    "stdout": "3132|text\n"
+  },
+  {
+    "name": "operator row values",
+    "input": "CREATE TABLE t(a,b); INSERT INTO t VALUES(x'61',x'ff'),(1e20,1e-8),(NULL,'b'),(char(0)||'SQL_NULL','b'); SELECT hex(a||b),typeof(a||b) FROM t;\n",
+    "stdout": "61FF|text\n312E30652B3230312E30652D3038|text\n|null\n0053514C5F4E554C4C62|text\n"
+  },
+  {
+    "name": "operator group blobs",
+    "input": "CREATE TABLE t(a,b); INSERT INTO t VALUES(x'61',x'ff'); SELECT hex(min(a)||max(b)),typeof(min(a)||max(b)) FROM t;\n",
+    "stdout": "61FF|text\n"
+  },
+  {
+    "name": "operator group real",
+    "input": "CREATE TABLE t(a,b); INSERT INTO t VALUES(1e20,1e-8); SELECT hex(min(a)||max(b)),typeof(min(a)||max(b)) FROM t;\n",
+    "stdout": "312E30652B3230312E30652D3038|text\n"
+  },
+  {
+    "name": "operator group marker",
+    "input": "CREATE TABLE t(a); INSERT INTO t VALUES(char(0)||'SQL_NULL'); SELECT hex(min(a)||'b'),typeof(min(a)||'b') FROM t;\n",
+    "stdout": "0053514C5F4E554C4C62|text\n"
+  },
+  {
+    "name": "operator empty group",
+    "input": "CREATE TABLE t(a); SELECT hex(min(a)||'b'),typeof(min(a)||'b') FROM t;\n",
+    "stdout": "|null\n"
+  },
+  {
+    "name": "operator stored text",
+    "input": "CREATE TABLE t AS SELECT 1||2 AS a; SELECT hex(a),typeof(a),a=12,a='12' FROM t;\n",
+    "stdout": "3132|text|0|1\n"
+  },
+  {
+    "name": "operator precedence",
+    "input": "SELECT 1+2||3,1||2*3,hex(('a'||'b')||'c');\n",
+    "stdout": "24|36|616263\n"
   }
 ]

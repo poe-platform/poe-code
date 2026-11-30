@@ -19507,6 +19507,21 @@ fn sql_text_bytes(value: &str) -> Vec<u8> {
     sql_blob_bytes(value).unwrap_or_else(|| crate::vfs::stream_string_to_bytes(sql_value_text(value)))
 }
 
+fn sql_concat_operator(left: &str, right: &str) -> String {
+    if left == SQL_NULL || right == SQL_NULL {
+        return SQL_NULL.to_string();
+    }
+    let mut bytes = Vec::new();
+    for value in [left, right] {
+        if is_sql_numeric_text(value) && value.parse::<i64>().is_err() {
+            bytes.extend(sqlite_real::format(value.parse().unwrap(), 15).into_bytes());
+        } else {
+            bytes.extend(sql_text_bytes(value));
+        }
+    }
+    sql_text_value(&crate::vfs::bytes_to_stream_string(&bytes))
+}
+
 // SQLite consumes all continuation bytes after a lead byte, even for invalid UTF-8.
 fn sql_text_characters(mut bytes: &[u8]) -> impl Iterator<Item = &[u8]> {
     std::iter::from_fn(move || {
@@ -32357,6 +32372,11 @@ fn eval_sql_row_value(
             let operand = eval_sql_row_value(&s[sp + op.len()..], cols, metadata, row, tables)?;
             return sqlite_json_arrow::evaluate(&document, &operand, op == "->");
         }
+        if op == "||" {
+            let left = eval_sql_row_value(&s[..sp], cols, metadata, row, tables)?;
+            let right = eval_sql_row_value(&s[sp + op.len()..], cols, metadata, row, tables)?;
+            return Ok(sql_concat_operator(&left, &right));
+        }
         let lv_s = eval_sql_row_expr(&s[..sp], cols, metadata, row, tables)?;
         let rv_s = eval_sql_row_expr(&s[sp + op.len()..], cols, metadata, row, tables)?;
         if lv_s == SQL_NULL || rv_s == SQL_NULL {
@@ -32364,19 +32384,6 @@ fn eval_sql_row_value(
         }
         if op == "&" {
             return Ok(sql_bitwise_and(&lv_s, &rv_s));
-        }
-        if op == "||" {
-            let lv = if lv_s == "\x00LIT_NULL" {
-                "NULL"
-            } else {
-                &lv_s
-            };
-            let rv = if rv_s == "\x00LIT_NULL" {
-                "NULL"
-            } else {
-                &rv_s
-            };
-            return Ok(sql_text_value(&format!("{lv}{rv}")));
         }
         return Ok(sql_arithmetic(&lv_s, op, &rv_s));
     }
@@ -33757,16 +33764,13 @@ fn eval_sql_group_expr(
         if matches!(op, "->" | "->>") {
             return sqlite_json_arrow::evaluate(&lv_s, &rv_s, op == "->");
         }
+        if op == "||" {
+            return Ok(sql_concat_operator(&lv_s, &rv_s));
+        }
         let lv_s = sql_value_text(&lv_s);
         let rv_s = sql_value_text(&rv_s);
         if op == "&" {
             return Ok(sql_bitwise_and(lv_s, rv_s));
-        }
-        if op == "||" {
-            if lv_s == SQL_NULL || rv_s == SQL_NULL {
-                return Ok(SQL_NULL.to_string());
-            }
-            return Ok(sql_text_value(&format!("{lv_s}{rv_s}")));
         }
         return Ok(sql_arithmetic(lv_s, op, rv_s));
     }

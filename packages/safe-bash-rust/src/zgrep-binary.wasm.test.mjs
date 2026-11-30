@@ -142,14 +142,14 @@ for (const runtime of ["TypeScript", "Rust"]) test(`${runtime} zgrep binary batc
         await check("hit", input, last === 0xa9 ? 0 : 1, last === 0xa9 ? "hit é\n" : "");
       }
     });
-    await t.test("binary policy applies to files and NUL-delimited records", async () => {
+    await t.test("binary policy applies to files and rejects NUL-delimited records", async () => {
       const bytes = Buffer.from("hit\0miss\nhit\n");
       for (const input of [bytes, gzipSync(bytes)]) {
         await shell.exec("cat > /binary", {stdin: input});
         await check("hit /binary", "", 1);
         await check("-F -I hit /binary", "", 1);
         await check("-a hit /binary", "", 0, bytes.toString());
-        await check("-z hit /binary", "", 0, bytes.toString().replace("miss\nhit\n", "miss\nhit\n\0"));
+        await check("-z hit /binary", "", 2, "", "zgrep: option -z is not supported by zgrep\n");
       }
     });
     await t.test("input and decoded memory budgets remain bounded", async () => {

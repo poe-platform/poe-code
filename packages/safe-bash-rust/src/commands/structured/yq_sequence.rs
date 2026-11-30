@@ -142,13 +142,13 @@ impl Candidate {
             _ => return Ok(None),
         };
         let partner_value = partner.arithmetic_value()?;
-        if !matches!(partner_value.as_ref(), JVal::Number(_, _)) {
+        if !matches!(partner_value.as_ref(), JVal::Number(_, _) | JVal::Str(_)) {
             return Ok(None);
         }
         let tag = custom_numeric_tag(name);
         let numeric = matches!(tag, Some("!!int" | "!!float"));
         let value = if numeric {
-            if tag == Some("!!int") && super::yq_tag(&partner_value) == "!!int" {
+            if tag == Some("!!int") && super::yq_tag(&partner_value) != "!!float" {
                 let mut value = integer(name)?;
                 let unsigned = name.strip_prefix(['+', '-']).unwrap_or(name);
                 if (unsigned.starts_with("0x") || unsigned.starts_with("0X"))
@@ -191,11 +191,22 @@ impl Candidate {
         } else {
             (partner_value.as_ref(), &value)
         };
-        let value = arithmetic(left, right, "*", limit, ("", ""), (None, None))?;
+        let mut value = arithmetic(left, right, "*", limit, ("", ""), (None, None))?;
+        if numeric
+            && on_left
+            && let JVal::Number(number, Some(text)) = &mut value
+            && number.is_finite()
+            && let super::NumberText::YqFloat(source) = text.as_ref()
+        {
+            *text = std::sync::Arc::new(super::NumberText::Literal(source.clone()));
+        }
         let style = if !numeric && !on_left {
             let JVal::Str(repeated) = &value else {
                 unreachable!()
             };
+            if repeated.is_empty() {
+                return Err("yaml: alias value must not be empty".into());
+            }
             let mut style = alias.style.as_deref().unwrap().clone();
             style.bytes = style
                 .bytes

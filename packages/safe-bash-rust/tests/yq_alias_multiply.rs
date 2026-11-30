@@ -23,7 +23,8 @@ fn yq_alias_multiply_match_native() {
                 panic!("args")
             };
             let mut command = format!(
-                "yq {}",
+                "yq {}{}",
+                if saved { "-i " } else { "" },
                 args.iter()
                     .map(|arg| format!("'{}'", string(arg).replace('\'', "'\\''")))
                     .collect::<Vec<_>>()
@@ -33,7 +34,7 @@ fn yq_alias_multiply_match_native() {
             let input = string(item.get("input").unwrap());
             if saved {
                 fs.write_file("/data.yaml", input.as_bytes()).unwrap();
-                command.push_str(" -i /data.yaml");
+                command.push_str(" /data.yaml");
             }
             let result = shell
                 .exec_with_options(

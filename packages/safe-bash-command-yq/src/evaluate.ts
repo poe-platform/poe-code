@@ -568,7 +568,7 @@ export class Evaluator {
       for (const side of [0, 1]) {
         const node = side === 0 ? left : right;
         const partner = side === 0 ? right : left;
-        if (!yaml.isAlias(node) || !["!!int", "!!float"].includes(nodeTag(partner, yaml))) continue;
+        if (!yaml.isAlias(node) || !["!!int", "!!float", "!!str"].includes(nodeTag(partner, yaml))) continue;
         const tag = customNumericTag(node.source);
         if (tag === "!!int" || tag === "!!float") {
           const float = tag === "!!float" || nodeTag(partner, yaml) === "!!float";
@@ -672,7 +672,10 @@ export class Evaluator {
       if (bytes > this.work.limits.maxScalarBytes) throw new MikeError("yq limit exceeded: maxScalarBytes");
       { const t = this.work.tick(bytes + 1); if (t) await t; }
       const node = await cloneNode(stringNode, yaml, this.work);
-      if (yaml.isAlias(node)) node.source = text.repeat(Number(count));
+      if (yaml.isAlias(node)) {
+        node.source = text.repeat(Number(count));
+        if (!node.source) throw new MikeError("yaml: alias value must not be empty");
+      }
       if (yaml.isScalar(node)) {
         const repeated = text.repeat(Number(count));
         node.value = repeated;
@@ -719,7 +722,9 @@ export class Evaluator {
     const float = operator === "/" || nodeTag(left, yaml) === "!!float" || nodeTag(right, yaml) === "!!float";
     const firstNumber = float ? parseScalarFloat(scalarText(left, yaml)) : Number(first);
     const secondNumber = float ? parseScalarFloat(scalarText(right, yaml)) : Number(second);
-    return scalar(yaml, this.work, operator === "+" ? firstNumber + secondNumber : operator === "-" ? firstNumber - secondNumber : operator === "*" ? firstNumber * secondNumber : operator === "/" ? firstNumber / secondNumber : firstNumber % secondNumber, float);
+    const result = scalar(yaml, this.work, operator === "+" ? firstNumber + secondNumber : operator === "-" ? firstNumber - secondNumber : operator === "*" ? firstNumber * secondNumber : operator === "/" ? firstNumber / secondNumber : firstNumber % secondNumber, float);
+    if (operator === "*" && yaml.isAlias(firstCandidate.node)) result.tag = "";
+    return result;
   }
 
   async run(expression: Expression, inputs: Candidate[], create = false, depth = 0, omitMissing = false, variables: ReadonlyMap<string, Candidate[]> = new Map()): Promise<Candidate[]> {

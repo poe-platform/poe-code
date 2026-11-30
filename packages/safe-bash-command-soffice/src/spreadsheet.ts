@@ -16,6 +16,13 @@ export const standardCsvFormatting: FormattingCapability = {
   }
 };
 
+/** Calc CSV uses textual signs and fraction spacing, not GOffice display layout. */
+export const displayedCsvFormatting: FormattingCapability = {
+  async format(value, pattern, context, options) {
+    return createFormattingCapability().format(value, pattern, context, { ...options, unicodeMinus: false, displayLayout: false });
+  }
+};
+
 export function starCalcCsvOptions(filterOptions?: string): { separator: string; quote: string; quoteAll: boolean; exportFormulas: boolean; saveAsShown: boolean; charset: string; sheet: number } {
   const parts = filterOptions?.split(",") ?? [];
   const separator = Number.parseInt(parts[0] ?? "44", 10);
@@ -78,7 +85,7 @@ export async function convertSpreadsheetStream(input: Input, destination: Extrac
     codecs: target === "pdf" ? [odsPdf] : [],
     ...(target === "pdf" ? { fonts: (await import("./calc-fonts.js")).calcFonts } : {}),
     ...(workingFiles ? { workingFiles } : {}),
-    ...(target === "csv" && !csv.saveAsShown ? { formatting: standardCsvFormatting } : {}) });
+    ...(target === "csv" ? { formatting: csv.saveAsShown ? displayedCsvFormatting : standardCsvFormatting } : {}) });
   const operation = { signal };
   let failed = true;
   try {

@@ -1,6 +1,7 @@
 import assert from "node:assert/strict";
 import { readFile } from "node:fs/promises";
 import { it } from "node:test";
+import * as XLSX from "@e965/xlsx";
 import { createEngine, defaultSsconvertLimits } from "@poe-code/spreadsheet-engine";
 import { renderCellText } from "@poe-code/spreadsheet-engine/formatting";
 import { xlsxFormat } from "@poe-code/spreadsheet-format-xlsx";
@@ -32,4 +33,24 @@ for (const route of ["buffered", "shell"] as const) it(`preserves ODS number for
     assert.deepEqual(await Promise.all(cells.map(cell => renderCellText(cell, book, context, "preserve"))),
       ['26%', '25.60%', '$1,234.50', '(1,234.50)', '1/2 ']);
   } finally { await engine.dispose(); }
+});
+
+// LibreOffice core sc/qa/unit/data/ods/testNumberFormats.ods at
+// 8d2c7f9d472e7445b58f10df5fb1a365ebbb5573 (MPL-2.0).
+// SHA256: 273b6bc445378059263288ec4c7b080815bc8f2bf865c0e56df4550a8bca9c41
+it("exports LibreOffice fraction and scientific formats with quoted literals to CSV", async () => {
+  const fs = new MemoryFileSystem();
+  await fs.writeFile("/input.ods", await readFile(new URL("./fixtures/libreoffice-number-formats.ods", import.meta.url)));
+  await fs.mkdir("/out", { recursive: true });
+  const args = ["--headless", "--convert-to", "csv:Text - txt - csv (StarCalc):44,34,76,1,,0,false,true,true,false,false,0", "--outdir", "/out", "/input.ods"];
+  const result = await createSofficeCommand().execute({
+    command: "soffice", cwd: "/", env: {}, fs, ...createCommandArguments(args),
+    signal: new AbortController().signal, stdin: toByteSource(""),
+    stdout: { async write() {} }, stderr: { async write(bytes) { assert.fail(new TextDecoder().decode(bytes)); } }
+  });
+  assert.equal(result.exitCode, 0);
+  const csv = XLSX.read(await fs.readFile("/out/input.csv"), { type: "array", raw: true });
+  const sheet = csv.Sheets[csv.SheetNames[0]!]!;
+  assert.equal(sheet.H3!.v, "format=000 1/8");
+  assert.equal(sheet.N3!.v, "format=1.235E-01");
 });

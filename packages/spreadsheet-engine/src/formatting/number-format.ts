@@ -146,7 +146,7 @@ function fractionFormat(value: number, pattern: string, host: FormatHost): CellV
   return boundedText((value < 0 ? host.unicodeMinus ? "−" : "-" : "") + wholeText + fraction + right.slice(right.trimEnd().length), host);
 }
 
-function specialNumericFormat(value: number, pattern: string, host: FormatHost): CellValue | undefined {
+function fractionScientificFormat(value: number, pattern: string, host: FormatHost): CellValue | undefined {
   const fraction = fractionFormat(value, pattern, host); if (fraction) return fraction;
   const upper = pattern.toUpperCase(), exponentPosition = upper.indexOf("E");
   if (exponentPosition >= 0 && Array.from(pattern.slice(0, exponentPosition)).every(c => "0#.".includes(c))) {
@@ -171,6 +171,29 @@ function specialNumericFormat(value: number, pattern: string, host: FormatHost):
     const formatted = numericFormat(scaled, mantissa, host, exact.startsWith("-") ? exact.slice(1) : exact);
     if (formatted.kind !== "string") return formatted;
     return boundedText(formatted.value + "E" + (exponent < 0 ? host.unicodeMinus ? "−" : "-" : exponentPattern[0] === "+" ? "+" : "") + Math.abs(exponent).toString().padStart(exponentPattern.length - 1, "0"), host);
+  }
+  return undefined;
+}
+
+function specialNumericFormat(value: number, pattern: string, host: FormatHost): CellValue | undefined {
+  const scanned = scanFormat(pattern, host);
+  let start = 0, end = scanned.length;
+  while (start < end && scanned[start]!.literal) start++;
+  while (end > start && scanned[end - 1]!.literal) end--;
+  // Only strip surrounding literals: embedded literals must not become numeric
+  // syntax (for example a quoted slash or exponent marker).
+  const core = scanned.slice(start, end);
+  if (core.every(token => !token.literal)) {
+    const formatted = fractionScientificFormat(value, core.map(token => token.text).join(""), host);
+    if (formatted) {
+      if (formatted.kind !== "string") return formatted;
+      const prefix = scanned.slice(0, start).map(token => token.text).join("");
+      const suffix = scanned.slice(end).map(token => token.text).join("");
+      const minus = host.unicodeMinus ? "−" : "-";
+      const sign = value < 0 && formatted.value.startsWith(minus) ? minus : "";
+      const text = formatted.value.slice(sign.length);
+      return boundedText(sign + prefix + text + suffix, host);
+    }
   }
   const tokens: { text: string; literal: boolean; escaped?: boolean }[] = [];
   let dateFormat = false, fractionDigits = 0;

@@ -31436,6 +31436,8 @@ fn eval_sql_row_value(
         " IS DISTINCT FROM ",
         " IS NOT ",
         " IS ",
+        " NOT BETWEEN ",
+        " BETWEEN ",
     ] {
         if !upper.starts_with("CASE ") && split_top_level_sql_cmp(&upper, operator).is_some() {
             return Ok(match eval_sql_predicate(s, cols, metadata, row, tables)? {

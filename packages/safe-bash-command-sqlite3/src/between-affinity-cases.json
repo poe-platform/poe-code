@@ -1,0 +1,112 @@
+[
+  {
+    "args": [
+      "-quote",
+      ":memory:",
+      "CREATE TABLE t(n INTEGER); INSERT INTO t VALUES(7); SELECT n BETWEEN '6' AND '8',n NOT BETWEEN '6' AND '8' FROM t;"
+    ],
+    "input": "",
+    "stdout": "1,0\n",
+    "stderr": "",
+    "exitCode": 0
+  },
+  {
+    "args": [
+      "-quote",
+      ":memory:",
+      "CREATE TABLE t(n TEXT); INSERT INTO t VALUES('10'); SELECT n BETWEEN 2 AND 20,n NOT BETWEEN 2 AND 20 FROM t;"
+    ],
+    "input": "",
+    "stdout": "0,1\n",
+    "stderr": "",
+    "exitCode": 0
+  },
+  {
+    "args": [
+      "-quote",
+      ":memory:",
+      "CREATE TABLE t(lo TEXT,hi INTEGER); INSERT INTO t VALUES('6',8); SELECT '7' BETWEEN lo AND hi FROM t;"
+    ],
+    "input": "",
+    "stdout": "1\n",
+    "stderr": "",
+    "exitCode": 0
+  },
+  {
+    "args": [
+      "-quote",
+      ":memory:",
+      "CREATE TABLE t(n INTEGER); INSERT INTO t VALUES(7); SELECT (SELECT n FROM t) BETWEEN '6' AND '8';"
+    ],
+    "input": "",
+    "stdout": "1\n",
+    "stderr": "",
+    "exitCode": 0
+  },
+  {
+    "args": [
+      "-quote",
+      ":memory:",
+      "CREATE TABLE t(s TEXT COLLATE NOCASE); INSERT INTO t VALUES('B'); SELECT s BETWEEN 'a' AND 'c' FROM t;"
+    ],
+    "input": "",
+    "stdout": "1\n",
+    "stderr": "",
+    "exitCode": 0
+  },
+  {
+    "args": [
+      "-quote",
+      ":memory:",
+      "CREATE TABLE t(s TEXT COLLATE NOCASE); INSERT INTO t VALUES('B'); SELECT s BETWEEN 'a' COLLATE BINARY AND 'c',s BETWEEN 'a' AND 'c' COLLATE BINARY FROM t;"
+    ],
+    "input": "",
+    "stdout": "0,1\n",
+    "stderr": "",
+    "exitCode": 0
+  },
+  {
+    "args": [
+      "-quote",
+      ":memory:",
+      "SELECT 'B' BETWEEN 'a' COLLATE NOCASE AND 'c' COLLATE BINARY,'B' BETWEEN 'a' COLLATE BINARY AND 'c' COLLATE NOCASE;"
+    ],
+    "input": "",
+    "stdout": "1,0\n",
+    "stderr": "",
+    "exitCode": 0
+  },
+  {
+    "args": [
+      "-quote",
+      ":memory:",
+      "SELECT 7 BETWEEN NULL AND 6,7 BETWEEN 8 AND NULL,7 BETWEEN NULL AND 8,7 NOT BETWEEN NULL AND 6;"
+    ],
+    "input": "",
+    "stdout": "0,0,NULL,1\n",
+    "stderr": "",
+    "exitCode": 0
+  },
+  {
+    "args": [
+      "-quote",
+      ":memory:",
+      "SELECT CAST(7 AS INTEGER) BETWEEN '6' AND '8';"
+    ],
+    "input": "",
+    "stdout": "1\n",
+    "stderr": "",
+    "exitCode": 0
+  },
+  {
+    "args": [
+      "-quote",
+      ":memory:",
+      "CREATE TABLE t(n INTEGER); INSERT INTO t VALUES(7); SELECT n FROM t WHERE n BETWEEN '6' AND '8';"
+    ],
+    "input": "",
+    "stdout": "7\n",
+    "stderr": "",
+    "exitCode": 0
+  }
+]

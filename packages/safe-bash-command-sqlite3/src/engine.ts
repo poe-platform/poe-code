@@ -8282,11 +8282,12 @@ export class SqliteDatabase {
         const lo = yield* this.evalExprSteps(expr.low, row, positionalParams, cteScope, evaluation);
         const hi = yield* this.evalExprSteps(expr.high, row, positionalParams, cteScope, evaluation);
         // BETWEEN is (v >= lo) AND (v <= hi): false dominates NULL.
-        const lower = v === null || lo === null ? null : compareSqlValues(v, lo) >= 0;
-        const upper = v === null || hi === null ? null : compareSqlValues(v, hi) <= 0;
-        const inside = lower === false || upper === false
-          ? false
-          : lower === null || upper === null ? null : true;
+        const comparisons = ([[">=", expr.low, lo], ["<=", expr.high, hi]] as const).map(([op, right, value]) => {
+          const collation = this.expressionCollation({kind: "binary", op, left: expr.expr, right}, row,
+            this.expressionCollation(expr.expr, row, this.expressionCollation(right, row)));
+          return this.applyComparison(op, expr.expr, right, v, value, row, collation);
+        });
+        const inside = comparisons.includes(0) ? false : comparisons.includes(null) ? null : true;
         return inside === null ? null : (expr.not ? !inside : inside) ? 1 : 0;
       }
       case "in_list": {

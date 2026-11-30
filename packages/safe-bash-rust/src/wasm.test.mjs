@@ -1,3 +1,4 @@
+import "./sqlite-between-affinity.wasm.test.mjs";
 import "./sqlite-empty-where.wasm.test.mjs";
 import "./sqlite-subquery-metadata.wasm.test.mjs";
 import "./sqlite-once.wasm.test.mjs";

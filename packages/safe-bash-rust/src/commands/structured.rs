@@ -4909,6 +4909,9 @@ fn format_yq_single_val(
                             .or_else(|| style.null.as_ref().map(|scalar| &scalar.text))
                     }) {
                         text.clone()
+                    } else if let JVal::Bool(b) = v {
+                        style.and_then(|style| style.scalar_text.as_deref())
+                            .map_or_else(|| b.to_string(), str::to_owned)
                     } else if let JVal::Str(s) = v {
                         s.clone()
                     } else {
@@ -5856,6 +5859,9 @@ fn cmd_yq(
                             .or_else(|| style.null.as_ref().map(|scalar| &scalar.text))
                     }) {
                         text.clone()
+                    } else if let JVal::Bool(b) = v {
+                        style_at(index).and_then(|style| style.scalar_text.as_deref())
+                            .map_or_else(|| b.to_string(), str::to_owned)
                     } else if let JVal::Str(s) = v {
                         s.clone()
                     } else {
@@ -7893,9 +7899,9 @@ fn parse_yaml_scalar(raw: &str, anchors: &mut BTreeMap<String, JVal>) -> JVal {
         let clean = s.trim_matches('"').trim_matches('\'');
         if string_tag.is_some() {
             JVal::Str(clean.to_string())
-        } else if clean == "true" {
+        } else if matches!(clean, "true" | "True" | "TRUE") {
             JVal::Bool(true)
-        } else if clean == "false" {
+        } else if matches!(clean, "false" | "False" | "FALSE") {
             JVal::Bool(false)
         } else if clean == "null" || clean == "~" {
             JVal::Null

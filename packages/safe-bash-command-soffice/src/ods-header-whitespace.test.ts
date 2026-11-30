@@ -86,7 +86,13 @@ for (const route of ["buffered", "retained"]) for (const region of ["", "left", 
     assert.equal(header.length, 8);
     assert.ok(header.at(-1)!.baselineY - body.baselineY > 10, "worksheet starts below the complete header and gap");
     const controlBody = control.getPage(0).evaluateDisplayList().glyphs.find(glyph => glyph.unicode === "B")!;
+    const noGap = await convert(fixture(wrap("<text:p>H0</text:p>"), "<text:p>F</text:p>", "", 'fo:min-height="21.3pt"'), route);
+    assert.equal(controlBody.baselineY, noGap.getPage(0).evaluateDisplayList().glyphs.find(glyph => glyph.unicode === "B")!.baselineY,
+      "minimum height already includes the gap when a single line fits");
     assert.ok(controlBody.baselineY - body.baselineY > 60, "multiline content expands the reserved height");
+    const breaks = await convert(fixture(wrap(`<text:p>${Array.from({ length: 8 }, (_, index) => `H${index}`).join("<text:line-break/>")}</text:p>`),
+      "<text:p>F<text:line-break/>G</text:p>", "", properties), route);
+    assert.deepEqual(breaks.extractPages(), multi.extractPages(), "explicit breaks reserve the same space as paragraphs");
     assert.equal(multi.pageCount, 1);
     const footer = glyphs.filter(glyph => glyph.unicode === "F" || glyph.unicode === "G");
     assert.ok(footer[0]!.baselineY > footer[1]!.baselineY);
@@ -103,10 +109,15 @@ it("honors ODS minimum/fixed heights and dynamic header spacing", async () => {
   assert.equal(await position(lines, 'fo:min-height="60pt"'), minimum);
   assert.equal(await position(lines, 'svg:height="60pt"'), minimum);
   assert.equal(await position(lines, 'svg:height="21.3pt"'), await position("<text:p>H</text:p>", 'svg:height="21.3pt"'));
+  for (const height of ['fo:min-height="0pt"', 'svg:height="21.3pt"']) {
+    const withoutGap = await position("<text:p>H</text:p>", height);
+    const withGap = await position("<text:p>H</text:p>", `${height} fo:margin-bottom="7pt"`);
+    assert.ok(Math.abs(withoutGap - withGap - 7) < 0.001, "gap remains outside rendered or fixed height");
+  }
   const gap = await position(lines, 'fo:min-height="21.3pt" fo:margin-bottom="20pt"');
   const dynamic = await position(lines, 'fo:min-height="21.3pt" fo:margin-bottom="20pt" style:dynamic-spacing="true"');
   assert.ok(dynamic > gap + 10, "dynamic spacing absorbs header growth into the gap");
-  assert.ok(Math.abs(dynamic - await position("<text:p>H</text:p>", 'fo:min-height="21.3pt" fo:margin-bottom="20pt"')) < 0.001);
+  assert.ok(Math.abs(dynamic - await position("<text:p>H</text:p>", 'fo:min-height="21.3pt" fo:margin-bottom="20pt" style:dynamic-spacing="true"')) < 0.001);
 });
 
 for (const route of ["buffered", "retained"]) it(`paginates worksheet rows above an expanded footer (${route})`, async () => {

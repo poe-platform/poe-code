@@ -469,7 +469,7 @@ export const calcPdf: Codec = {
         if (!enabled) return { regions, height: 0 };
         const minimum = length(attributes["min-height"], 21.3);
         const fixedHeight = odfAttributes(settings, odfNamespaces.svg).height;
-        let height = length(fixedHeight, minimum);
+        let height = length(fixedHeight, 0);
         if (fixedHeight === undefined) {
           // Match the shared painter's unstyled 10pt Sans lines, including
           // empty paragraphs and explicit breaks; regions share vertical space.
@@ -483,9 +483,13 @@ export const calcPdf: Codec = {
             if (value) height = Math.max(height, splitPrintLines(value, tick).length * lineHeight);
         }
         let gap = length(attributes[kind === "header" ? "margin-bottom" : "margin-top"], 0);
-        if (["true", "1"].includes(odfAttributes(settings, odfNamespaces.style)["dynamic-spacing"] ?? ""))
+        if (["true", "1"].includes(odfAttributes(settings, odfNamespaces.style)["dynamic-spacing"] ?? "")) {
+          if (fixedHeight === undefined) height = Math.max(minimum, height);
           gap = Math.max(0, gap - Math.max(0, height - minimum));
-        return { regions, height: height + gap };
+          return { regions, height: height + gap };
+        }
+        // ODF minimum height includes the gap; only taller content expands it.
+        return { regions, height: fixedHeight === undefined ? Math.max(minimum, height + gap) : height + gap };
       };
       const header = await headerFooter("header"), footer = await headerFooter("footer");
       const margins = { left: margin("left"), right: margin("right"), top: margin("top") + header.height,

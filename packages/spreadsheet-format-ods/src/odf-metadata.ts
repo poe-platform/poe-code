@@ -156,6 +156,38 @@ export async function odfSheetMetadata(sheet: XmlElement, charge: (n?: number) =
   const styles = containers.flatMap(c => c.children).filter(n => ns.style.includes(n.namespace));
   const tableStyle = styles.find(n => n.localName === "style" && attr(n, "name", "style") === styleName);
   const master = styles.find(n => n.localName === "master-page" && attr(n, "name", "style") === attr(tableStyle, "master-page-name", "style"));
+  function printText(node: XmlElement): string {
+    charge();
+    if (ns.text.includes(node.namespace)) {
+      const field = ({ "sheet-name": "TAB", "page-number": "PAGE", "page-count": "PAGES" } as Record<string, string>)[node.localName];
+      if (field) return `&[${field}]`;
+      if (node.localName === "s") {
+        const count = Number(attr(node, "c", "text") ?? 1);
+        if (!Number.isSafeInteger(count) || count < 1) return " ";
+        charge(count); return " ".repeat(count);
+      }
+      if (node.localName === "tab") return "\t";
+      if (node.localName === "line-break") return "\n";
+    }
+    return node.content.map(part => {
+      if (part.kind === "element") return printText(part);
+      if (part.kind !== "text") return "";
+      charge(part.text.length); return part.text;
+    }).join("");
+  }
+  for (const [name, kind] of [["header", "Header"], ["footer", "Footer"]] as const) {
+    const content = master?.children.find(n => ns.style.includes(n.namespace) && n.localName === name);
+    if (!content) continue;
+    const values = { Left: "", Middle: "", Right: "" };
+    if (!["false", "0"].includes(attr(content, "display", "style") ?? "")) {
+      const paragraphs = (node: XmlElement) => node.children.filter(n => ns.text.includes(n.namespace) && n.localName === "p").map(printText).join("\n");
+      for (const [key, region] of [["Left", "region-left"], ["Middle", "region-center"], ["Right", "region-right"]] as const) {
+        const section = content.children.find(n => ns.style.includes(n.namespace) && n.localName === region);
+        values[key] = section ? paragraphs(section) : key === "Middle" ? paragraphs(content) : "";
+      }
+    }
+    print.push(gnode(kind, values));
+  }
   const layout = styles.find(n => ["page-layout", "page-master"].includes(n.localName) && attr(n, "name", "style") === attr(master, "page-layout-name", "style"));
   for (const p of layout?.children ?? []) {
     charge();

@@ -118,31 +118,46 @@ pub(super) fn arguments(line: &str) -> Vec<String> {
 }
 
 /// Dot commands end at a physical newline, independently of SQL quotes/comments.
-pub(super) fn statements(input: &str) -> Vec<String> {
+pub(super) fn statements(input: &str) -> Vec<(usize, String)> {
     let mut statements = Vec::new();
     let mut sql = String::new();
+    let mut batch = 0;
     for line in input.split_inclusive('\n') {
-        if line
-            .trim_start_matches(|ch: char| matches!(ch, '\t'..='\r' | ' '))
-            .starts_with('.')
+        if sql.is_empty()
+            && line
+                .trim_start_matches(|ch: char| matches!(ch, '\t'..='\r' | ' '))
+                .starts_with('.')
         {
-            statements.extend(super::split_sql_stmts(&sql));
-            sql.clear();
             let line = line
                 .split('\0')
                 .next()
                 .unwrap()
                 .trim_matches(|ch: char| matches!(ch, '\t'..='\r' | ' '));
-            statements.push(
+            statements.push((
+                batch,
                 line.strip_suffix(';')
                     .unwrap_or(line)
                     .trim_end_matches(|ch: char| matches!(ch, '\t'..='\r' | ' '))
                     .to_string(),
-            );
+            ));
+            batch += 1;
         } else {
             sql.push_str(line);
+            let (parsed, complete) = super::split_sql_stmts(&sql);
+            if complete {
+                if !parsed.is_empty() {
+                    statements.extend(parsed.into_iter().map(|stmt| (batch, stmt)));
+                    batch += 1;
+                }
+                sql.clear();
+            }
         }
     }
-    statements.extend(super::split_sql_stmts(&sql));
+    statements.extend(
+        super::split_sql_stmts(&sql)
+            .0
+            .into_iter()
+            .map(|stmt| (batch, stmt)),
+    );
     statements
 }

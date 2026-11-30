@@ -19860,7 +19860,7 @@ fn strip_sql_comments(sql: &str) -> String {
     output
 }
 
-fn split_sql_stmts(sql: &str) -> Vec<String> {
+fn split_sql_stmts(sql: &str) -> (Vec<String>, bool) {
     let mut output = Vec::new();
     let mut start = None;
     let mut header = 0;
@@ -19903,7 +19903,7 @@ fn split_sql_stmts(sql: &str) -> Vec<String> {
             output.push(text.to_string());
         }
     }
-    output
+    (output, start.is_none())
 }
 
 fn cmd_csvstack(args: &[String], stdin: &str, cwd: &str, fs: &dyn SafeBashFs) -> BuiltinOutcome {
@@ -23137,7 +23137,8 @@ fn cmd_sqlite3(args: &[String], stdin: &str, cwd: &str, fs: &dyn SafeBashFs) -> 
     let mut diagnostics = String::new();
     let mut requested_exit_code = None;
     let mut insert_table: Option<String> = None;
-    let mut once_path: Option<String> = None;
+    let mut once_batch = None;
+    let mut batch = None;
     let mut output_path: Option<String> = None;
     let mut params: BTreeMap<String, String> = BTreeMap::new();
     let mut db_load_error = None;
@@ -23153,6 +23154,8 @@ fn cmd_sqlite3(args: &[String], stdin: &str, cwd: &str, fs: &dyn SafeBashFs) -> 
                 if let Ok(bytes) = fs.read_file(&rpath) {
                     expand_dot_reads(&String::from_utf8_lossy(&bytes), cwd, fs, out);
                 }
+                // The .read command finishes after its nested script, even when empty.
+                out.push_str(".read\n");
                 continue;
             }
             if trimmed.starts_with('.') {
@@ -23177,7 +23180,14 @@ fn cmd_sqlite3(args: &[String], stdin: &str, cwd: &str, fs: &dyn SafeBashFs) -> 
     }
     expand_dot_reads(&sql_input, cwd, fs, &mut cleaned_sql);
 
-    'statements: for raw_stmt in sqlite_dot::statements(&cleaned_sql) {
+    'statements: for (batch_id, raw_stmt) in sqlite_dot::statements(&cleaned_sql) {
+        if batch != Some(batch_id) {
+            if once_batch.is_some_and(|armed| batch != Some(armed)) {
+                output_path = None;
+                once_batch = None;
+            }
+            batch = Some(batch_id);
+        }
         let mut stmt_owned = if raw_stmt.trim_start().starts_with('.') {
             raw_stmt.clone()
         } else {
@@ -23192,10 +23202,7 @@ fn cmd_sqlite3(args: &[String], stdin: &str, cwd: &str, fs: &dyn SafeBashFs) -> 
             stmt_owned = stmt_owned.replace(pk, &format!("'{}'", pv.replace('\'', "''")));
         }
         let stmt = stmt_owned.as_str();
-        let emit_chunk = |chunk: String,
-                          once_path: &mut Option<String>,
-                          output_path: &Option<String>,
-                          out: &mut String| {
+        let emit_chunk = |chunk: String, output_path: &Option<String>, out: &mut String| {
             let file_bytes = || {
                 if stmt.split_whitespace().next() == Some(".print") {
                     crate::vfs::stream_string_to_bytes(&chunk)
@@ -23203,10 +23210,7 @@ fn cmd_sqlite3(args: &[String], stdin: &str, cwd: &str, fs: &dyn SafeBashFs) -> 
                     chunk.as_bytes().to_vec()
                 }
             };
-            if let Some(op) = once_path.take() {
-                let full = resolve_posix_path(cwd, &op);
-                let _ = fs.write_file(&full, &file_bytes());
-            } else if let Some(op) = output_path {
+            if let Some(op) = output_path {
                 let full = resolve_posix_path(cwd, op);
                 let mut existing = fs.read_file(&full).unwrap_or_default();
                 existing.extend_from_slice(&file_bytes());
@@ -23523,12 +23527,7 @@ fn cmd_sqlite3(args: &[String], stdin: &str, cwd: &str, fs: &dyn SafeBashFs) -> 
         }
         if dot_command == Some(".print") {
             let msg = dot_parts.as_ref().unwrap()[1..].join(" ");
-            emit_chunk(
-                format!("{msg}\n"),
-                &mut once_path,
-                &output_path,
-                &mut out,
-            );
+            emit_chunk(format!("{msg}\n"), &output_path, &mut out);
             continue;
         }
         if stmt == ".show" || stmt.starts_with(".show ") {
@@ -23549,12 +23548,7 @@ fn cmd_sqlite3(args: &[String], stdin: &str, cwd: &str, fs: &dyn SafeBashFs) -> 
                 widths.iter().map(|width| format!("{width} ")).collect::<String>(),
                 db_filename,
             );
-            emit_chunk(
-                info,
-                &mut once_path,
-                &output_path,
-                &mut out,
-            );
+            emit_chunk(info, &output_path, &mut out);
             continue;
         }
         if stmt == ".databases" || stmt.starts_with(".databases ") {
@@ -23564,12 +23558,7 @@ fn cmd_sqlite3(args: &[String], stdin: &str, cwd: &str, fs: &dyn SafeBashFs) -> 
                 let full = resolve_posix_path(cwd, &db_path);
                 format!("{full} {}", if readonly_mode { "r/o" } else { "r/w" })
             };
-            emit_chunk(
-                format!("main: {db_disp}\n"),
-                &mut once_path,
-                &output_path,
-                &mut out,
-            );
+            emit_chunk(format!("main: {db_disp}\n"), &output_path, &mut out);
             continue;
         }
         if dot_command == Some(".separator") {
@@ -23602,7 +23591,7 @@ fn cmd_sqlite3(args: &[String], stdin: &str, cwd: &str, fs: &dyn SafeBashFs) -> 
                 .map(String::as_str)
                 .unwrap_or("stdout");
             if target.is_empty() {
-                once_path = None;
+                once_batch = None;
                 output_path = None;
                 errors.push_str("Error: cannot open \"\"\nError: cannot write to \"\"\n");
                 if bail {
@@ -23615,17 +23604,13 @@ fn cmd_sqlite3(args: &[String], stdin: &str, cwd: &str, fs: &dyn SafeBashFs) -> 
             } else {
                 Some(target.to_string())
             };
-            let destination = if cmd == ".once" {
-                &mut once_path
-            } else {
-                &mut output_path
-            };
-            *destination = path;
-            if let Some(path) = destination {
+            once_batch = (cmd == ".once").then_some(batch_id);
+            output_path = path;
+            if let Some(path) = &output_path {
                 let full = resolve_posix_path(cwd, path);
                 if let Err(error) = fs.write_file(&full, b"") {
                     errors.push_str(&format!("Error: cannot open \"{target}\": {error}\n"));
-                    *destination = None;
+                    output_path = None;
                     if bail {
                         break 'statements;
                     }
@@ -23653,7 +23638,7 @@ fn cmd_sqlite3(args: &[String], stdin: &str, cwd: &str, fs: &dyn SafeBashFs) -> 
         }
         if dot_command == Some(".schema") {
             match sqlite_schema::render(dot_parts.as_ref().unwrap(), &tables, &views, &tables.triggers) {
-                Ok(schema) => emit_chunk(schema, &mut once_path, &output_path, &mut out),
+                Ok(schema) => emit_chunk(schema, &output_path, &mut out),
                 Err(error) => {
                     errors.push_str(&error);
                     if bail {
@@ -23733,12 +23718,7 @@ fn cmd_sqlite3(args: &[String], stdin: &str, cwd: &str, fs: &dyn SafeBashFs) -> 
                 }
             }
             dump_s.push_str("COMMIT;\n");
-            emit_chunk(
-                dump_s,
-                &mut once_path,
-                &output_path,
-                &mut out,
-            );
+            emit_chunk(dump_s, &output_path, &mut out);
             continue;
         }
         if let Some(rest) = stmt.strip_prefix(".backup") {
@@ -23833,7 +23813,6 @@ fn cmd_sqlite3(args: &[String], stdin: &str, cwd: &str, fs: &dyn SafeBashFs) -> 
                 }
                 emit_chunk(
                     format!("{}\n", rows_out.join("\n")),
-                    &mut once_path,
                     &output_path,
                     &mut out,
                 );
@@ -23846,12 +23825,7 @@ fn cmd_sqlite3(args: &[String], stdin: &str, cwd: &str, fs: &dyn SafeBashFs) -> 
             } else {
                 format!("{}\n", indexes.join(" "))
             };
-            emit_chunk(
-                chunk,
-                &mut once_path,
-                &output_path,
-                &mut out,
-            );
+            emit_chunk(chunk, &output_path, &mut out);
             continue;
         }
         if dot_command == Some(".import") {
@@ -24096,31 +24070,19 @@ fn cmd_sqlite3(args: &[String], stdin: &str, cwd: &str, fs: &dyn SafeBashFs) -> 
             } else if pup == "DEFER_FOREIGN_KEYS" {
                 emit_chunk(
                     format!("{}\n", u8::from(defer_foreign_keys)),
-                    &mut once_path,
                     &output_path,
                     &mut out,
                 );
             } else if pup == "RECURSIVE_TRIGGERS" {
                 emit_chunk(
                     format!("{}\n", u8::from(recursive_triggers_enabled)),
-                    &mut once_path,
                     &output_path,
                     &mut out,
                 );
             } else if pup == "USER_VERSION" {
-                emit_chunk(
-                    format!("{user_version}\n"),
-                    &mut once_path,
-                    &output_path,
-                    &mut out,
-                );
+                emit_chunk(format!("{user_version}\n"), &output_path, &mut out);
             } else if pup == "APPLICATION_ID" {
-                emit_chunk(
-                    format!("{application_id}\n"),
-                    &mut once_path,
-                    &output_path,
-                    &mut out,
-                );
+                emit_chunk(format!("{application_id}\n"), &output_path, &mut out);
             } else if pup == "FOREIGN_KEY_CHECK" {
                 let mut chunk = String::new();
                 for (name, table) in &tables.tables {
@@ -24155,19 +24117,9 @@ fn cmd_sqlite3(args: &[String], stdin: &str, cwd: &str, fs: &dyn SafeBashFs) -> 
                         }
                     }
                 }
-                emit_chunk(
-                    chunk,
-                    &mut once_path,
-                    &output_path,
-                    &mut out,
-                );
+                emit_chunk(chunk, &output_path, &mut out);
             } else if pup.starts_with("INTEGRITY_CHECK") {
-                emit_chunk(
-                    "ok\n".to_string(),
-                    &mut once_path,
-                    &output_path,
-                    &mut out,
-                );
+                emit_chunk("ok\n".to_string(), &output_path, &mut out);
             } else if pup.starts_with("TABLE_INFO(") {
                 if let Some(open) = pbody.find('(')
                     && let Some(close) = pbody.rfind(')')
@@ -24236,12 +24188,7 @@ fn cmd_sqlite3(args: &[String], stdin: &str, cwd: &str, fs: &dyn SafeBashFs) -> 
                             };
                             chunk.push_str(&format!("{cid}|{col}|{ctype}|{notnull}|{dflt}|{pk}\n"));
                         }
-                        emit_chunk(
-                            chunk,
-                            &mut once_path,
-                            &output_path,
-                            &mut out,
-                        );
+                        emit_chunk(chunk, &output_path, &mut out);
                     }
                 }
             }
@@ -24764,12 +24711,7 @@ fn cmd_sqlite3(args: &[String], stdin: &str, cwd: &str, fs: &dyn SafeBashFs) -> 
                 }
             };
             if !ret_chunk.is_empty() {
-                emit_chunk(
-                    ret_chunk,
-                    &mut once_path,
-                    &output_path,
-                    &mut out,
-                );
+                emit_chunk(ret_chunk, &output_path, &mut out);
             }
             continue;
         }
@@ -25082,12 +25024,7 @@ fn cmd_sqlite3(args: &[String], stdin: &str, cwd: &str, fs: &dyn SafeBashFs) -> 
             ) {
                 Ok(ret_chunk) => {
                     if !ret_chunk.is_empty() {
-                        emit_chunk(
-                            ret_chunk,
-                            &mut once_path,
-                            &output_path,
-                            &mut out,
-                        );
+                        emit_chunk(ret_chunk, &output_path, &mut out);
                     }
                 }
                 Err(e) => {
@@ -25117,12 +25054,7 @@ fn cmd_sqlite3(args: &[String], stdin: &str, cwd: &str, fs: &dyn SafeBashFs) -> 
                 }
             };
             if !ret_chunk.is_empty() {
-                emit_chunk(
-                    ret_chunk,
-                    &mut once_path,
-                    &output_path,
-                    &mut out,
-                );
+                emit_chunk(ret_chunk, &output_path, &mut out);
             }
         } else if upper.starts_with("WITH") {
             let (bindings, rest) = match sqlite_cte::parse(stmt) {
@@ -25153,12 +25085,7 @@ fn cmd_sqlite3(args: &[String], stdin: &str, cwd: &str, fs: &dyn SafeBashFs) -> 
                         break 'statements;
                     }
                 };
-                emit_chunk(
-                    chunk,
-                    &mut once_path,
-                    &output_path,
-                    &mut out,
-                );
+                emit_chunk(chunk, &output_path, &mut out);
             } else if rest.to_ascii_uppercase().starts_with("INSERT ")
                     || rest.to_ascii_uppercase().starts_with("REPLACE ")
             {
@@ -25181,12 +25108,7 @@ fn cmd_sqlite3(args: &[String], stdin: &str, cwd: &str, fs: &dyn SafeBashFs) -> 
                 ) {
                     Ok(ret_chunk) => {
                         if !ret_chunk.is_empty() {
-                            emit_chunk(
-                                ret_chunk,
-                                &mut once_path,
-                                &output_path,
-                                &mut out,
-                            );
+                            emit_chunk(ret_chunk, &output_path, &mut out);
                         }
                     }
                     Err(e) => {
@@ -25218,12 +25140,7 @@ fn cmd_sqlite3(args: &[String], stdin: &str, cwd: &str, fs: &dyn SafeBashFs) -> 
                     }
                 };
                 if !ret_chunk.is_empty() {
-                    emit_chunk(
-                        ret_chunk,
-                        &mut once_path,
-                        &output_path,
-                        &mut out,
-                    );
+                    emit_chunk(ret_chunk, &output_path, &mut out);
                 }
             } else if rest.to_ascii_uppercase().starts_with("DELETE ") {
                 let statement_triggers = tables.triggers.clone();
@@ -25250,12 +25167,7 @@ fn cmd_sqlite3(args: &[String], stdin: &str, cwd: &str, fs: &dyn SafeBashFs) -> 
                     }
                 };
                 if !ret_chunk.is_empty() {
-                    emit_chunk(
-                        ret_chunk,
-                        &mut once_path,
-                        &output_path,
-                        &mut out,
-                    );
+                    emit_chunk(ret_chunk, &output_path, &mut out);
                 }
             } else {
                 tables.cte_scopes.pop();
@@ -25291,12 +25203,7 @@ fn cmd_sqlite3(args: &[String], stdin: &str, cwd: &str, fs: &dyn SafeBashFs) -> 
                     continue 'statements;
                 }
             };
-            emit_chunk(
-                chunk,
-                &mut once_path,
-                &output_path,
-                &mut out,
-            );
+            emit_chunk(chunk, &output_path, &mut out);
         }
     }
 
@@ -25656,7 +25563,7 @@ fn fire_sql_triggers(
                     .collect::<Vec<_>>();
                 &nested_triggers
             };
-            for sub_stmt in split_sql_stmts(&body) {
+            for sub_stmt in split_sql_stmts(&body).0 {
                 let clean = strip_sql_comments(&sub_stmt);
                 let sub = clean.trim();
                 let sub_up = sub.to_ascii_uppercase();

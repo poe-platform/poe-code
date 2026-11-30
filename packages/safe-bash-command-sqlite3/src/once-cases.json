@@ -1,0 +1,165 @@
+[
+  {
+    "name": "once replaces persistent output",
+    "input": ".output A\n.once B\n.print first\n.print second\n",
+    "stdout": "second\n",
+    "files": {
+      "A": "",
+      "B": "first\n"
+    }
+  },
+  {
+    "name": "silent dot command consumes once",
+    "input": ".once B\n.headers on\nSELECT 1;\n",
+    "stdout": "1\n1\n",
+    "files": {
+      "B": ""
+    }
+  },
+  {
+    "name": "once without path selects stdout",
+    "input": ".output A\n.once\n.print first\n.print second\n",
+    "stdout": "first\nsecond\n",
+    "files": {
+      "A": ""
+    }
+  },
+  {
+    "name": "once stdout selects stdout",
+    "input": ".output A\n.once stdout\n.print first\n.print second\n",
+    "stdout": "first\nsecond\n",
+    "files": {
+      "A": ""
+    }
+  },
+  {
+    "name": "output file cancels once",
+    "input": ".once B\n.output A\n.print first\n.print second\n",
+    "stdout": "",
+    "files": {
+      "A": "first\nsecond\n",
+      "B": ""
+    }
+  },
+  {
+    "name": "output stdout cancels once",
+    "input": ".once B\n.output stdout\n.print first\n.print second\n",
+    "stdout": "first\nsecond\n",
+    "files": {
+      "B": ""
+    }
+  },
+  {
+    "name": "output without path cancels once",
+    "input": ".once B\n.output\n.print first\n.print second\n",
+    "stdout": "first\nsecond\n",
+    "files": {
+      "B": ""
+    }
+  },
+  {
+    "name": "once replaces once",
+    "input": ".once A\n.once B\n.print first\n.print second\n",
+    "stdout": "second\n",
+    "files": {
+      "A": "",
+      "B": "first\n"
+    }
+  },
+  {
+    "name": "one line is one SQL batch",
+    "input": ".once B\nSELECT 1; SELECT 2;\nSELECT 3;\n",
+    "stdout": "3\n",
+    "files": {
+      "B": "1\n2\n"
+    }
+  },
+  {
+    "name": "newlines separate complete SQL batches",
+    "input": ".once B\nSELECT 1;\nSELECT 2;\n",
+    "stdout": "2\n",
+    "files": {
+      "B": "1\n"
+    }
+  },
+  {
+    "name": "incomplete SQL keeps the batch open",
+    "input": ".once B\nSELECT 1; SELECT\n2;\nSELECT 3;\n",
+    "stdout": "3\n",
+    "files": {
+      "B": "1\n2\n"
+    }
+  },
+  {
+    "name": "silent SQL consumes once",
+    "input": ".once B\nCREATE TABLE t(a);\nSELECT 1;\n",
+    "stdout": "1\n",
+    "files": {
+      "B": ""
+    }
+  },
+  {
+    "name": "silent and emitting SQL share a batch",
+    "input": ".once B\nCREATE TABLE t(a); SELECT 1; SELECT 2;\nSELECT 3;\n",
+    "stdout": "3\n",
+    "files": {
+      "B": "1\n2\n"
+    }
+  },
+  {
+    "name": "comments and blank lines preserve once",
+    "input": ".once B\n\n-- comment\n/* comment */\nSELECT 1;\nSELECT 2;\n",
+    "stdout": "2\n",
+    "files": {
+      "B": "1\n"
+    }
+  },
+  {
+    "name": "empty statements preserve once",
+    "input": ".once B\n;\nSELECT 1;\n",
+    "stdout": "",
+    "files": {
+      "B": "1\n"
+    }
+  },
+  {
+    "name": "quoted multiline SQL keeps the batch open",
+    "input": ".once B\nSELECT length('a;\nb'); SELECT 2;\nSELECT 3;\n",
+    "stdout": "3\n",
+    "files": {
+      "B": "4\n2\n"
+    }
+  },
+  {
+    "name": "multiline trigger is one silent batch",
+    "input": ".once B\nCREATE TABLE t(a); CREATE TRIGGER tr AFTER INSERT ON t BEGIN\nSELECT 1;\nSELECT 2;\nEND;\nSELECT 3;\n",
+    "stdout": "3\n",
+    "files": {
+      "B": ""
+    }
+  },
+  {
+    "name": "once followed by read",
+    "input": ".once B\n.read input.sql\nSELECT 3;\n",
+    "stdout": "2\n3\n",
+    "files": {
+      "B": "1\n"
+    },
+    "inputs": {
+      "input.sql": "SELECT 1;\nSELECT 2;\n",
+      "empty.sql": ""
+    }
+  },
+  {
+    "name": "once followed by empty read",
+    "input": ".once B\n.read empty.sql\nSELECT 3;\n",
+    "stdout": "3\n",
+    "files": {
+      "B": ""
+    },
+    "inputs": {
+      "input.sql": "SELECT 1;\nSELECT 2;\n",
+      "empty.sql": ""
+    }
+  }
+]

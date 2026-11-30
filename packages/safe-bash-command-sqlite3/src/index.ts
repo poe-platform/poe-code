@@ -150,7 +150,6 @@ interface CliSessionState extends QueryOutputOptions {
   changes: boolean;
   readonly: boolean;
   outputFile: string | null;
-  onceFile: string | null;
   dbPath: string;
   dirty: boolean;
   exitRequested: boolean;
@@ -504,7 +503,6 @@ export function createSqlite3Command(options: Sqlite3CommandsOptions = {}): Comm
       readonly: false,
       widths: [],
       outputFile: null,
-      onceFile: null,
       dbPath: ":memory:",
       dirty: false,
       exitRequested: false,
@@ -787,18 +785,17 @@ export function createSqlite3Command(options: Sqlite3CommandsOptions = {}): Comm
       return { exitCode: 1 };
     }
 
+    let outputCommands = 0;
+    let outputAppend = true;
     const emitOutput = async (text: string | Iterable<string> | AsyncIterable<string>) => {
       if (text === "") return;
       const retained = await retainInput(encodeOutput(typeof text === "string" ? [text] : text, context.signal), context, countOutput);
       let failed = false;
       try {
         if (!retained.size) return;
-        if (state.onceFile) {
-          const target = resolveVfsPath(context.cwd, state.onceFile);
-          state.onceFile = null;
-          await publishSqliteOutput(context, target, retained.bytes());
-        } else if (state.outputFile && state.outputFile !== "stdout") {
-          await publishSqliteOutput(context, resolveVfsPath(context.cwd, state.outputFile), retained.bytes(), true);
+        if (state.outputFile && state.outputFile !== "stdout") {
+          await publishSqliteOutput(context, resolveVfsPath(context.cwd, state.outputFile), retained.bytes(), outputAppend);
+          outputAppend = true;
         } else for await (const bytes of retained.bytes()) await writeBytes(context.stdout, bytes, context.signal);
       } catch (error) { failed = true; throw error; }
       finally { await retained.close().catch(error => { if (!failed) throw error; }); }
@@ -907,24 +904,23 @@ export function createSqlite3Command(options: Sqlite3CommandsOptions = {}): Comm
 
       if ([".output", ".out", ".once"].includes(cmd) && parts[1] === "") {
         state.outputFile = null;
-        state.onceFile = null;
+        outputCommands = 0;
         throw new Error('cannot open ""\nError: cannot write to ""');
       }
 
-      if (cmd === ".output" || cmd === ".out") {
+      if (cmd === ".output" || cmd === ".out" || cmd === ".once") {
         const target = parts[1] ?? "stdout";
         state.outputFile = target === "stdout" ? null : target;
+        outputCommands = cmd === ".once" ? 2 : 0;
+        outputAppend = cmd !== ".once";
         if (state.outputFile) {
           const abs = resolveVfsPath(context.cwd, state.outputFile);
-          await publishSqliteOutput(context, abs, (async function* () {})());
-        }
-        return;
-      }
-
-      if (cmd === ".once") {
-        state.onceFile = parts[1] === "stdout" ? null : parts[1] ?? null;
-        if (state.onceFile && state.onceFile !== "stdout") {
-          await publishSqliteOutput(context, resolveVfsPath(context.cwd, state.onceFile), (async function* () {})());
+          try {
+            await publishSqliteOutput(context, abs, (async function* () {})());
+          } catch (error) {
+            state.outputFile = null;
+            throw error;
+          }
         }
         return;
       }
@@ -1461,25 +1457,33 @@ export function createSqlite3Command(options: Sqlite3CommandsOptions = {}): Comm
         if (!joined) {
           return true;
         }
+        if (outputCommands && tokenizeSql(joined).every(token => token.raw === ";")) return true;
         const stmts = splitSqlStatements(joined);
-        for (const st of stmts) {
-          try {
-            await runSqlStatement(st);
-          } catch (err) {
-            context.signal.throwIfAborted();
-            const msg = err instanceof Error ? err.message : String(err);
-            const constraint = err instanceof SqliteConstraintError;
-            await writeText(context.stderr, constraint ? `Error: stepping, ${msg} (${err.code})\n` : `Error: ${msg}\n`);
-            state.exitCode = constraint ? err.code : 1;
-            if (state.bail || positional.length >= 2) {
+        try {
+          for (const st of stmts) {
+            try {
+              await runSqlStatement(st);
+            } catch (err) {
+              context.signal.throwIfAborted();
+              const msg = err instanceof Error ? err.message : String(err);
+              const constraint = err instanceof SqliteConstraintError;
+              await writeText(context.stderr, constraint ? `Error: stepping, ${msg} (${err.code})\n` : `Error: ${msg}\n`);
+              state.exitCode = constraint ? err.code : 1;
+              if (state.bail || positional.length >= 2) {
+                return false;
+              }
+            }
+            if (state.exitRequested) {
               return false;
             }
           }
-          if (state.exitRequested) {
-            return false;
+          return true;
+        } finally {
+          if (outputCommands) {
+            outputCommands = 0;
+            state.outputFile = null;
           }
         }
-        return true;
       };
 
       for await (const line of lines) {
@@ -1495,6 +1499,8 @@ export function createSqlite3Command(options: Sqlite3CommandsOptions = {}): Comm
             if (state.bail) {
               return false;
             }
+          } finally {
+            if (outputCommands && --outputCommands === 0) state.outputFile = null;
           }
           if (state.exitRequested) {
             return false;
@@ -1625,7 +1631,6 @@ export function evalSyncSqlite3(
       readonly: false,
       widths: [],
       outputFile: null,
-      onceFile: null,
       dbPath: ":memory:",
       dirty: false,
       exitRequested: false,
@@ -1735,7 +1740,7 @@ export function evalSyncSqlite3(
     let out = "";
     const pendingSaves: Array<{ file: string; bytes: Uint8Array }> = [];
     const emitOutput = (text: string) => {
-      if (state.onceFile || (state.outputFile && state.outputFile !== "stdout")) {
+      if (state.outputFile && state.outputFile !== "stdout") {
         throw new Error("file output unsupported in sync sqlite3");
       }
       out += text;

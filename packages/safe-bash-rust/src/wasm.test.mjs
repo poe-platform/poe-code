@@ -1,3 +1,4 @@
+import "./sqlite-once.wasm.test.mjs";
 import "./xpath-document-nodes.wasm.test.mjs";
 import "./sqlite-json-quote-text.wasm.test.mjs";
 import "./xpath-markup-string.wasm.test.mjs";

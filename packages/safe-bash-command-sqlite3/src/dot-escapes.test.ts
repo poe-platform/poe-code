@@ -34,7 +34,9 @@ for (const [script, hex] of cases) {
   for (const route of ["stdout", "once", "output"] as const) {
     test(`sqlite dot escapes through ${route}: ${JSON.stringify(script)}`, async () => {
       const fs = createMemoryFileSystem();
-      const input = route === "stdout" ? script : `.${route} "/escaped\\x20name"\n${script}\n.output stdout`;
+      const lines = script.split("\n");
+      const command = lines.pop()!;
+      const input = route === "stdout" ? script : `${lines.join("\n")}\n.${route} "/escaped\\x20name"\n${command}\n.output stdout`;
       const stdout: Buffer[] = [];
       let stderr = "";
       const result = await createSqlite3Command().execute({

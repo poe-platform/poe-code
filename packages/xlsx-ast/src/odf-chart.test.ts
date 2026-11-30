@@ -3,13 +3,20 @@ import { expect, it } from "vitest";
 import { defaultSsconvertLimits } from "@poe-code/spreadsheet-engine";
 import { readOdf } from "@poe-code/spreadsheet-format-ods/odf";
 import { createXlsxWriter, createXlsxStreamWriter } from "./xlsx.js";
-import { readZipArchiveEntries } from "@poe-code/office-package/zip-sync";
+import { createStoredZipArchive, readZipArchiveEntries } from "@poe-code/office-package/zip-sync";
 
-for (const streamed of [false, true]) it.each(["2006", "2008"] as const)(`exports the embedded ODS column chart with live bindings in XLSX %s (source: ${streamed})`, async edition => {
+for (const [style, linked, currency] of [["N137", true, true], ["N0", true, true], ["N137", false, true], ["N0", false, false]] as const)
+for (const streamed of [false, true]) it.each(["2006", "2008"] as const)(`exports the embedded ODS column chart with live bindings in XLSX %s (source: ${streamed}, style: ${style}, linked: ${linked})`, async edition => {
   const context = { signal: new AbortController().signal, own() {}, limits: defaultSsconvertLimits,
     environment: { env: {}, locale: "C", timezone: "UTC" } };
   const input = readFileSync(new URL("../../safe-bash-command-soffice/src/fixtures/normal-column-chart.ods", import.meta.url));
-  const book = await readOdf(input, context);
+  const modified = readZipArchiveEntries(input);
+  const content = new TextDecoder().decode(modified.get("Object 1/content.xml")!);
+  const start = content.indexOf('<style:style style:name="ch7"'), end = content.indexOf('</style:style>', start);
+  const axis = content.slice(start, end).replace('style:data-style-name="N137"', `style:data-style-name="${style}"`)
+    .replace('chart:link-data-style-to-source="true"', `chart:link-data-style-to-source="${linked}"`);
+  modified.set("Object 1/content.xml", new TextEncoder().encode(content.slice(0, start) + axis + content.slice(end)));
+  const book = await readOdf(createStoredZipArchive(Object.fromEntries(modified)), context);
   const source = { metadata: { ...book, sheets: book.sheets.map(sheet => ({ ...sheet, cells: [] })) },
     async *cells(id: string) {
       for (const cell of book.sheets.find(sheet => sheet.id === id)!.cells) {
@@ -24,6 +31,10 @@ for (const streamed of [false, true]) it.each(["2006", "2008"] as const)(`export
   const entries = readZipArchiveEntries(bytes);
   const text = (name: string) => new TextDecoder().decode(entries.get(name)!);
   const chart = text("xl/charts/odf1-1.xml");
+  const valueAxis = chart.slice(chart.indexOf("<c:valAx>"), chart.indexOf("</c:valAx>"));
+  expect(valueAxis).toContain(`sourceLinked="${linked ? 1 : 0}"`);
+  expect(valueAxis).toContain(currency ? 'Ft' : 'formatCode="0"');
+  if (currency) expect(valueAxis).toContain('#,##0');
   expect(chart).toContain("Annaul Revenue");
   expect(chart).toContain("c:barChart");
   expect(chart).toContain("'Mo_példa_06_a'!$E$11:$G$11");

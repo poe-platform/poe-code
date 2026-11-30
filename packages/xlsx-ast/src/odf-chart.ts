@@ -1,7 +1,9 @@
-import type { Workbook, Sheet } from "@poe-code/spreadsheet-ast";
+import type { Workbook, Sheet, Cell, ImportedValue } from "@poe-code/spreadsheet-ast";
 import { SsconvertError, type CapabilityContext } from "@poe-code/spreadsheet-engine/contracts";
 import { metadataNode, escapeXlsx, type MetadataNode, type ElementWriter } from "@poe-code/spreadsheet-engine/codecs/xlsx-write-support";
-import { odfObject } from "@poe-code/spreadsheet-engine/codecs/odf-write-support";
+import { readOdfStyles } from "@poe-code/spreadsheet-format-ods/odf";
+import type { XmlElement } from "@poe-code/safe-fs/xml";
+import { odfObject, odfChildren } from "@poe-code/spreadsheet-engine/codecs/odf-write-support";
 import { parseExpression } from "@poe-code/spreadsheet-engine/formulas/parser";
 import { odfGrammar, excelGrammar } from "@poe-code/spreadsheet-engine/formulas/conventions";
 import { serializeExpression } from "@poe-code/spreadsheet-engine/formulas/serialization";
@@ -27,8 +29,8 @@ interface OdfChartParts {
 }
 
 /** Translate cell-anchored ODF column charts; validate everything before the ZIP writer starts. */
-export function writeOdfCharts(book: Workbook, sheet: Sheet, number: number, xml: ElementWriter,
-  charge: (amount?: number) => void, context: CapabilityContext): OdfChartParts | undefined {
+export async function writeOdfCharts(book: Workbook, sheet: Sheet, number: number, xml: ElementWriter,
+  charge: (amount?: number) => void, context: CapabilityContext, cells: (sheet: Sheet) => Iterable<Cell> | AsyncIterable<Cell>): Promise<OdfChartParts | undefined> {
   const parts: { name: string; content: string | Uint8Array; type?: string }[] = [];
   const anchors: string[] = [], chartRelations: string[] = [];
   const emitted = new Set<string>(), duplicates: MetadataNode[] = [];
@@ -52,9 +54,23 @@ export function writeOdfCharts(book: Workbook, sheet: Sheet, number: number, xml
       const href = attrs(child(frame, "object")).href;
       if (!href || frame.children.some(n => !["object", "image", "p"].includes(n.name))) unsupported("not an embedded chart frame");
       const path = decodeURIComponent(href.startsWith("./") ? href.slice(2) : href);
-      const document = (suffix: string) => metadataNode(odfObject(book.unsupportedRecords?.find(r =>
-        r.kind === "embedded-document" && odfObject(r.data)?.path === path + "/" + suffix)?.data)?.xml, charge);
-      const source = document("content.xml"), definitions = document("styles.xml");
+      const document = (suffix: string) => odfObject(book.unsupportedRecords?.find(r =>
+        r.kind === "embedded-document" && odfObject(r.data)?.path === path + "/" + suffix)?.data)?.xml;
+      const source = metadataNode(document("content.xml"), charge), definitions = metadataNode(document("styles.xml"), charge);
+      function styleXml(value: ImportedValue): XmlElement {
+        charge();
+        const node = odfObject(value)!;
+        return { kind: "element", name: String(node.name), localName: String(node.name), namespace: String(node.namespace),
+          text: String(node.text ?? ""), children: odfChildren(value).map(styleXml), content: [], namespaces: new Map(),
+          attributes: (Array.isArray(node.attributes) ? node.attributes : []).map(value => {
+            const a = odfObject(value)!;
+            return { name: String(a.name), localName: String(a.name), namespace: String(a.namespace), value: String(a.value) };
+          }) };
+      }
+      const formats = readOdfStyles([document("styles.xml"), document("content.xml")]
+        .filter((value): value is ImportedValue => value !== undefined)
+        .map(value => styleXml({ ...odfObject(value), children: odfChildren(value).filter(value =>
+          ["styles", "automatic-styles"].includes(String(odfObject(value)?.name))) })), charge).formats;
       const chart = descendants(source, "chart").find(n => n.attributes.class);
       if (!chart || chart.attributes.class !== "chart:bar") unsupported("only column charts are supported");
       const styles = new Map([...descendants(definitions, "style"), ...descendants(source, "style")].map(n => [n.attributes.name, n]));
@@ -163,16 +179,39 @@ export function writeOdfCharts(book: Workbook, sheet: Sheet, number: number, xml
           xml("c:cat", {}, xml(multi ? "c:multiLvlStrRef" : "c:strRef", {}, xml("c:f", {}, categoryFormula))) +
           xml("c:val", {}, xml("c:numRef", {}, xml("c:f", {}, reference(s.attributes["values-cell-range-address"])))));
       }).join("");
-      const axisXml = axes.map(axis => {
+      const axisParts: string[] = [];
+      for (const axis of axes) {
         const horizontal = axis.attributes.dimension === "x", p = properties(axis, "chart-properties");
         if (["logarithmic", "reverse-direction"].some(key => p[key] === "true") || p.minimum || p.maximum) unsupported("unsupported chart axis scale");
-        return xml(horizontal ? "c:catAx" : "c:valAx", {}, xml("c:axId", { val: horizontal ? 1 : 2 }) +
+        const linked = p["link-data-style-to-source"] === "true";
+        let format = formats.get(attrs(styles.get(axis.attributes["style-name"]))["data-style-name"] ?? "") ?? "General";
+        if (linked) {
+          format = "General";
+          const range = horizontal ? categoryRange : series[0]!.attributes["values-cell-range-address"];
+          const parsed = parseExpression(`=[${range}]`, { grammar: odfGrammar, workbook: book,
+            position: { sheet: sheet.id, row: 0, column: 0 }, signal: context.signal, onWork: charge, maximumDepth: context.limits.formulaDepth });
+          if (parsed.ok && parsed.document.root.kind === "reference") {
+            const { first, last = first } = parsed.document.root;
+            const sourceSheet = first.sheet ? book.sheets.find(s => s.name === first.sheet || s.id === first.sheet) : sheet;
+            if (sourceSheet && first.row && first.column && last.row && last.column) {
+              for await (const cell of cells(sourceSheet)) {
+                charge();
+                if (cell.row >= Math.min(first.row.value, last.row.value) && cell.row <= Math.max(first.row.value, last.row.value) &&
+                  cell.column >= Math.min(first.column.value, last.column.value) && cell.column <= Math.max(first.column.value, last.column.value) && cell.format) {
+                  format = cell.format; break;
+                }
+              }
+            }
+          }
+        }
+        axisParts.push(xml(horizontal ? "c:catAx" : "c:valAx", {}, xml("c:axId", { val: horizontal ? 1 : 2 }) +
           xml("c:scaling", {}, xml("c:orientation", { val: "minMax" })) + xml("c:axPos", { val: horizontal ? "b" : "l" }) +
           (child(axis, "grid") ? xml("c:majorGridlines", {}, xml("c:spPr", {}, xml("a:ln", {}, xml("a:solidFill", {}, color("#000000"))))) : "") + title(child(axis, "title")) +
-          xml("c:numFmt", { formatCode: "General", sourceLinked: 1 }) + xml("c:tickLblPos", { val: "nextTo" }) +
+          xml("c:numFmt", { formatCode: format, sourceLinked: linked ? 1 : 0 }) + xml("c:tickLblPos", { val: "nextTo" }) +
           xml("c:crossAx", { val: horizontal ? 2 : 1 }) + xml("c:crosses", { val: "autoZero" }) +
-          (horizontal ? xml("c:lblOffset", { val: 100 }) : xml("c:crossBetween", { val: "between" })));
-      }).join("");
+          (horizontal ? xml("c:lblOffset", { val: 100 }) : xml("c:crossBetween", { val: "between" }))));
+      }
+      const axisXml = axisParts.join("");
       const legend = child(chart, "legend");
       const content = xml("c:chartSpace", { "xmlns:c": chartNamespace, "xmlns:a": drawingNamespace, "xmlns:r": relationships },
         xml("c:chart", {}, title(child(chart, "title")) + xml("c:plotArea", {}, layout(child(plot, "coordinate-region") ?? plot, true) +

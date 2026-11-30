@@ -1069,7 +1069,8 @@ export function createXlsxStreamWriter(edition: "2006" | "2008"): NonNullable<Co
         throw new SsconvertError("unsupported-feature", "Unsupported XLSX non-worksheet sheet: export would lose workbook tabs, including chart sheets");
     }
     if (book.sheets.length > context.limits.sheets) limit("sheets");
-    const odfCharts = book.sheets.map((sheet, index) => writeOdfCharts(book, sheet, index + 1, xml, charge, context));
+    const odfCharts = [];
+    for (const [index, sheet] of book.sheets.entries()) odfCharts.push(await writeOdfCharts(book, sheet, index + 1, xml, charge, context, suppliedCells));
     let admittedCells = 0;
     for (const sheet of book.sheets) {
       charge(); admittedCells += sheet.cells.length; if (admittedCells > context.limits.cells) limit("cells");

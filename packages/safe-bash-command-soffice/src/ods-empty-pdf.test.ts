@@ -48,6 +48,26 @@ for (const name of ["new_cond_format_api", "empty-sheets-no-rules", "empty-sheet
   });
 }
 
+// Controls of empty-sheets-no-rules.ods: add a red style to blank Sheet2.A1
+// (splitting repeated rows/cells), or set Sheet2's print range to A1.
+// LibreOffice selects Sheet1 unless Sheet2 is populated or is the only sheet.
+for (const variant of ["fill", "range", "fill-only", "colored"]) {
+  it(`selects the native ODS empty-workbook fallback: ${variant}`, async () => {
+    const input = new Uint8Array(await readFile(new URL(`./fixtures/empty-sheets-${variant}.ods`, import.meta.url)));
+    const bytes = await convert(input, "buffered");
+    assert.deepEqual(await convert(input, "command"), bytes);
+    const pdf = PdfDocument.load(bytes);
+    assert.equal(pdf.pageCount, 1);
+    const selectedSecond = variant === "fill-only" || variant === "colored";
+    const text = pdf.extractText();
+    assert.ok(text.includes(selectedSecond ? "Sheet2" : "Sheet1"), text);
+    assert.ok(text.includes("Page 1"), text);
+    assert.equal(text.includes("COLORED"), variant === "colored");
+    assert.equal(pdf.getPage(0).evaluateDisplayList().paths.some(path =>
+      path.fillColor?.r === 1 && path.fillColor.g === 0 && path.fillColor.b === 0), selectedSecond);
+  });
+}
+
 it("retains ODS blank fills, borders, drawings and print ranges while skipping hidden and unused sheets", async () => {
   const ns = 'xmlns:office="urn:oasis:names:tc:opendocument:xmlns:office:1.0" xmlns:table="urn:oasis:names:tc:opendocument:xmlns:table:1.0" xmlns:text="urn:oasis:names:tc:opendocument:xmlns:text:1.0" xmlns:style="urn:oasis:names:tc:opendocument:xmlns:style:1.0" xmlns:fo="urn:oasis:names:tc:opendocument:xmlns:xsl-fo-compatible:1.0" xmlns:draw="urn:oasis:names:tc:opendocument:xmlns:drawing:1.0" xmlns:svg="urn:oasis:names:tc:opendocument:xmlns:svg-compatible:1.0"';
   const encode = (text: string) => new TextEncoder().encode(text);

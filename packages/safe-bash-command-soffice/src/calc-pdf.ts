@@ -501,7 +501,19 @@ export const calcPdf: Codec = {
         { source: "Gnumeric_XmlIO:sax", kind: "PrintInformation", disposition: "retained" as const, data: print }, ...(await calcCharts(book, sheet, context)), ...(await calcShapes(book, sheet, context))] });
     }
     const firstVisible = sheets.find(sheet => !sheet.visibility || sheet.visibility === "visible");
+    // In an empty ODS workbook, paint and print ranges do not choose the tab:
+    // Calc prints the first visible sheet, including that sheet's own paint.
+    const emptyOds = firstVisible?.view?.odf && !sheets.some(sheet => {
+      tick();
+      if (sheet.visibility && sheet.visibility !== "visible") return false;
+      return sheet.cells.some(cell => {
+        tick(); return cell.value.kind !== "blank" || !!cell.formula;
+      }) || sheet.unsupportedRecords?.some(record => {
+        tick(); return ["drawing", "wsDr", "Objects"].includes(record.kind);
+      });
+    });
     const printableSheets = sheets.filter(sheet => {
+      if (emptyOds) return sheet === firstVisible;
       // Calc skips unused tabs, but blank cells can still carry printable ink.
       // Keep drawings and print ranges even when the sheet has no cell values.
       const paintedStyle = (style: Cell["style"]) => {

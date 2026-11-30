@@ -39,12 +39,19 @@ fn unit(a: Point) -> Point {
     mul(a, 1. / length(a))
 }
 
+fn same_point(a: Point, b: Point) -> bool {
+    let scale = a.into_iter().chain(b).map(f64::abs).fold(1., f64::max);
+    // Arc endpoints can differ by floating-point roundoff across platforms.
+    // This is far below an EMU, including after scaling a group.
+    length(sub(a, b)) <= 1e-12 + 32. * f64::EPSILON * scale
+}
+
 fn push(points: &mut Vec<Point>, p: Point, work: &mut usize) -> Result<(), String> {
     pay(work, 64)?;
     for n in p {
         coordinate(n)?;
     }
-    if points.last() != Some(&p) {
+    if points.last().is_none_or(|last| !same_point(*last, p)) {
         points.push(p);
     }
     Ok(())
@@ -61,22 +68,23 @@ fn flatten_curve(
     let chord = sub(p[3], p[0]);
     let len = length(chord);
     let polygon = length(sub(p[1], p[0])) + length(sub(p[2], p[1])) + length(sub(p[3], p[2]));
+    let tolerance = TOLERANCE.min(width / 1024.);
     let flat = if len == 0. {
-        polygon <= TOLERANCE
+        polygon <= tolerance
     } else {
         let direction = mul(chord, 1. / len);
         let distance = p[1..3]
             .iter()
-            .all(|v| cross(sub(*v, p[0]), direction).abs() <= TOLERANCE);
+            .all(|v| cross(sub(*v, p[0]), direction).abs() <= tolerance);
         // Bound the offset error too: a very wide stroke needs closer samples
         // than its centerline alone would suggest. Collinear reversals must split.
         let tangent = [sub(p[1], p[0]), sub(p[2], p[1]), sub(p[3], p[2])]
             .into_iter()
             .filter(|d| length(*d) > 0.)
-            .all(|d| width * (1. - dot(unit(d), direction)).max(0.) <= TOLERANCE);
-        distance && tangent && polygon - len <= TOLERANCE
+            .all(|d| width * (1. - dot(unit(d), direction)).max(0.) <= tolerance);
+        distance && tangent && polygon - len <= tolerance
     };
-    if flat || polygon <= TOLERANCE {
+    if flat || polygon <= tolerance {
         return push(points, p[3], work);
     }
     if depth == 24 {
@@ -144,7 +152,7 @@ fn flatten(path: &Path, width: f64, work: &mut usize) -> Result<Vec<Line>, Strin
             }
             PathSegment::Close => {
                 pen.ok_or("Drawing path must start with moveTo")?;
-                if points.last() == points.first() && points.len() > 1 {
+                if points.len() > 1 && same_point(*points.last().unwrap(), points[0]) {
                     points.pop();
                 }
                 if !points.is_empty() {
@@ -288,7 +296,8 @@ fn arc_points(
     if radius == 0. {
         return push(points, center, work);
     }
-    let step = (2. * (1. - (TOLERANCE / radius).min(1.)).acos()).max(1e-6);
+    let tolerance = TOLERANCE.min(radius / 1024.);
+    let step = (2. * (1. - (tolerance / radius).min(1.)).acos()).max(1e-6);
     let count = (angle.abs() / step).ceil().max(1.) as usize;
     pay(work, count.saturating_mul(64))?;
     for i in 1..=count {
@@ -336,7 +345,9 @@ fn boundary(
         } else if !outer && miter.is_some() {
             let reach = length(sub(p, line.points[(i + n - 1) % n]))
                 .min(length(sub(line.points[(i + 1) % n], p)));
-            if dot(miter.unwrap(), before).abs() <= reach {
+            // Smooth curve samples can be shorter than the outline radius.
+            // Their inner offsets must stay continuous, even past a sample.
+            if cosine >= 0. || dot(miter.unwrap(), before).abs() <= reach {
                 push(&mut result, add(p, miter.unwrap()), work)?;
             } else {
                 // The inner offsets of a short, nearly reversed segment can
@@ -404,11 +415,11 @@ pub fn compound_line(
     };
     validate_stroke(stroke)?;
     coordinate(stroke.width)?;
-    let lines = dashed(flatten(path, stroke.width, work)?, stroke, work)?;
     let mut output = Path::default();
     if stroke.width == 0. {
         return Ok(Some(output));
     }
+    let lines = dashed(flatten(path, stroke.width, work)?, stroke, work)?;
     for line in lines {
         for [lo, hi] in bands {
             let (lo, hi) = (lo * stroke.width, hi * stroke.width);

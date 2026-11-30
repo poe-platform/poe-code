@@ -732,3 +732,114 @@ fn compound_degenerate_subpaths_and_short_reversals_stay_bounded() {
         "A collinear cubic may reverse direction at its extrema"
     );
 }
+
+#[test]
+fn compound_ellipse_seam_keeps_the_centerline_gap_open() {
+    use document_ast_rust::vector::{LineJoin, Stroke};
+    let ellipse = read(&preset("ellipse", ""), 157.5, 36., &mut { LIMIT }).unwrap();
+    let stroke = Stroke {
+        width: 13.5,
+        line_join: LineJoin::Round,
+        ..Default::default()
+    };
+    let mut path = ellipse.paths[0].path.clone();
+    if let PathSegment::CurveTo(p) = path
+        .segments
+        .iter_mut()
+        .rev()
+        .find(|p| matches!(p, PathSegment::CurveTo(_)))
+        .unwrap()
+    {
+        p[4] -= 1e-12;
+    }
+    let result = compound_line(&path, &stroke, "dbl", &mut { LIMIT })
+        .unwrap()
+        .unwrap();
+    for i in -50..=50 {
+        let theta = i as f64 * 0.01;
+        let p = [78.75 * (1. - theta.cos()), 18. + 18. * theta.sin()];
+        assert!(
+            !compound_ink(&result, p),
+            "A closed ellipse has no cap or join across its transparent gap: {p:?}"
+        );
+    }
+}
+
+#[test]
+fn compound_smooth_cubic_join_keeps_bands_and_gaps_continuous() {
+    use document_ast_rust::vector::{LineJoin, Stroke};
+    let curve = read(&preset("curvedConnector3", ""), 157.5, 36., &mut { LIMIT }).unwrap();
+    let stroke = Stroke {
+        width: 13.5,
+        line_join: LineJoin::Round,
+        ..Default::default()
+    };
+    let result = compound_line(&curve.paths[0].path, &stroke, "tri", &mut { LIMIT })
+        .unwrap()
+        .unwrap();
+    for p in [
+        [82.21875, 17.90625],
+        [82.40625, 17.90625],
+        [82.59375, 17.90625],
+    ] {
+        assert!(
+            !compound_ink(&result, p),
+            "Cubic join paints across its gap: {p:?}"
+        );
+    }
+    for y in [17.99, 18., 18.01] {
+        for x in [73.125, 77.75, 78.75, 79.75, 84.375] {
+            assert!(
+                compound_ink(&result, [x, y]),
+                "A smooth cubic join must keep each band continuous: {x}, {y}"
+            );
+        }
+    }
+}
+
+#[test]
+fn compound_geometry_survives_small_group_coordinate_spaces() {
+    use document_ast_rust::vector::{LineCap, LineJoin, Stroke};
+    let scale = 1e-6;
+    let stroke = Stroke {
+        width: 12. * scale,
+        line_cap: LineCap::Round,
+        line_join: LineJoin::Round,
+        ..Default::default()
+    };
+    let line = Path {
+        segments: vec![
+            PathSegment::MoveTo([0., 0.]),
+            PathSegment::LineTo([100. * scale, 0.]),
+        ],
+        ..Default::default()
+    };
+    let result = compound_line(&line, &stroke, "dbl", &mut { LIMIT })
+        .unwrap()
+        .unwrap();
+    assert!(
+        compound_ink(&result, [-scale, -4. * scale]),
+        "Scaling a group must not turn round caps into flat caps"
+    );
+    let curve = Path {
+        segments: vec![
+            PathSegment::MoveTo([0., 0.]),
+            PathSegment::CurveTo([
+                0.,
+                100. * scale,
+                100. * scale,
+                100. * scale,
+                100. * scale,
+                0.,
+            ]),
+        ],
+        ..Default::default()
+    };
+    let result = compound_line(&curve, &stroke, "dbl", &mut { LIMIT })
+        .unwrap()
+        .unwrap();
+    assert!(!compound_ink(&result, [50. * scale, 75. * scale]));
+    for y in [71., 79.] {
+        assert!(compound_ink(&result, [50. * scale, y * scale]));
+    }
+}

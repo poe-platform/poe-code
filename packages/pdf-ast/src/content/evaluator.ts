@@ -1372,7 +1372,25 @@ export function* evaluateContentSteps(params: Omit<PdfContentEvaluationOptions, 
     depth: number
   ): EvaluationWork {
     const num = (i: number, fb = 0) => (ops[i]?.kind === "number" ? ops[i]!.value : fb);
-    if (operator === "cm") {
+    // Text-state parameters belong to graphics state, even outside BT/ET.
+    // BT resets only the text matrices; q/Q save and restore these parameters.
+    if (operator === "Tf") {
+      st.fontName = ops[0]?.kind === "name" ? ops[0].decoded : "Helvetica";
+      st.fontOverride = undefined;
+      st.fontSize = num(1, 12);
+    } else if (operator === "Tc") {
+      st.charSpace = num(0);
+    } else if (operator === "Tw") {
+      st.wordSpace = num(0);
+    } else if (operator === "Tz") {
+      st.horizScale = num(0, 100);
+    } else if (operator === "TL") {
+      st.leading = num(0);
+    } else if (operator === "Tr") {
+      st.textRenderMode = num(0);
+    } else if (operator === "Ts") {
+      st.rise = num(0);
+    } else if (operator === "cm") {
       const m: Matrix6 = [num(0, 1), num(1, 0), num(2, 0), num(3, 1), num(4, 0), num(5, 0)];
       st.ctm = multiplyMatrices(m, st.ctm);
     } else if (operator === "w") {

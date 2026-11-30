@@ -394,3 +394,12 @@ https://raw.githubusercontent.com/mozilla/pdf.js/9e2f31c8438ce32e38c4ef686c46987
 SHA-256: `256551a6dabf4ae27b603a820bc58a15fa082919b023c7a181b491b92ef05b44`.
 It covers two continuous prose columns with ordinary paragraph gaps and a
 financial table sidebar on an asymmetric report page.
+
+## Text state before text objects
+
+`pdfjs-simpletype3font.pdf` is the unmodified Mozilla PDF.js
+`test/pdfs/simpletype3font.pdf` at revision
+`9e2f31c8438ce32e38c4ef686c4698778315e708` (Apache-2.0):
+https://raw.githubusercontent.com/mozilla/pdf.js/9e2f31c8438ce32e38c4ef686c4698778315e708/test/pdfs/simpletype3font.pdf
+SHA-256: `a5697cbc51c19816944658b91e3a41f86e98ae63fbd1007798994b073385aef1`.
+It selects a Type3 font before `BT` and paints alternating squares and triangles.

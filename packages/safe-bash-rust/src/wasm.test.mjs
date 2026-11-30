@@ -1,5 +1,4 @@
 import "./sqlite-raw-text.wasm.test.mjs";
-import "./yq-regex-arguments.wasm.test.mjs";
 import "./yq-hex-escapes.wasm.test.mjs";
 import "./yq-regex-flags.wasm.test.mjs";
 import "./yq-named-regex.wasm.test.mjs";

@@ -42,6 +42,7 @@ mod jq_json;
 pub(super) mod xml;
 mod xpath;
 mod yq_references;
+mod yq_regex;
 mod yq_sequence;
 mod yq_style;
 mod yq_sub;

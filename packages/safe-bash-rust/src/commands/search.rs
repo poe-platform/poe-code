@@ -804,6 +804,18 @@ impl ZeroRegex {
             }
             return found;
         }
+        self.scan_bounded(text, capture, |_| Some(()), visit)
+            .unwrap()
+    }
+
+    pub(super) fn scan_bounded(
+        &self,
+        text: &[u8],
+        capture: bool,
+        mut charge: impl FnMut(usize) -> Option<()>,
+        mut visit: impl FnMut(usize, usize, &[Option<(usize, usize)>]) -> bool,
+    ) -> Option<bool> {
+        charge(text.len().saturating_mul(size_of::<(usize, char)>()))?;
         let mut hay = Vec::with_capacity(text.len());
         let mut invalid = Vec::new();
         if self.search == RxSearch::BytewiseLongest {
@@ -851,6 +863,8 @@ impl ZeroRegex {
             // Keep anchors relative to the original subject, but do not consume across an invalid byte.
             while invalid.next_if(|i| *i < pos).is_some() {}
             let bound = invalid.peek().copied().unwrap_or(hay.len());
+            charge(1)?;
+            let mut exhausted = false;
             let mut group_offset = 0;
             let mut matches = self.branches.iter().filter_map(|program| {
                 let base = group_offset;
@@ -862,7 +876,11 @@ impl ZeroRegex {
                         self.ignore_case,
                         search,
                         capture,
-                        |_| Some(()),
+                        |bytes| {
+                            let result = charge(bytes.max(1));
+                            exhausted |= result.is_none();
+                            result
+                        },
                         |end| {
                             !self.word_regexp
                                 || is_word_boundary(&hay, pos, end)
@@ -879,11 +897,15 @@ impl ZeroRegex {
                     )
                     .map(|m| (base, m))
             });
-            if let Some((base, mut m)) = if first {
+            let matched = if first {
                 matches.next()
             } else {
                 matches.max_by_key(|(_, m)| m.pos)
-            } {
+            };
+            if exhausted {
+                return None;
+            }
+            if let Some((base, mut m)) = matched {
                 found = true;
                 if capture {
                     if base > 0 {
@@ -935,14 +957,14 @@ impl ZeroRegex {
                         found = true;
                         // Every participating capture is empty at this byte.
                         if !visit(byte, byte, &[]) {
-                            return true;
+                            return Some(true);
                         }
                     }
                 }
             }
             pos += 1;
         }
-        found
+        Some(found)
     }
 }
 
@@ -2023,6 +2045,12 @@ fn parse_rx_branches(
                     {
                         let start = if tail[1] == 'P' { 3 } else { 2 };
                         let name = &tail[start..end];
+                        if yq
+                            && (name.is_empty()
+                                || !name.iter().all(|c| c.is_ascii_alphanumeric() || *c == '_'))
+                        {
+                            return Err("invalid named capture".into());
+                        }
                         if rg
                             && (!matches!(name.first(), Some(c) if c.is_alphabetic() || *c == '_')
                                 || !name

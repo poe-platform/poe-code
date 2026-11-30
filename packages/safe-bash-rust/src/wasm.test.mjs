@@ -1,3 +1,4 @@
+import "./yq-named-regex.wasm.test.mjs";
 import "./sqlite-unhex.wasm.test.mjs";
 import "./sqlite-unhex-nul.wasm.test.mjs";
 import "./sqlite-char.wasm.test.mjs";

@@ -1,0 +1,233 @@
+[
+  {
+    "name": "optional named match",
+    "args": [
+      "-o=json",
+      "-I=0",
+      "match(\"(?P<x>a)?b\")"
+    ],
+    "input": "b\n",
+    "exitCode": 0,
+    "stdout": "{\"string\":\"b\",\"offset\":0,\"length\":1,\"captures\":[{\"string\":null,\"offset\":-1,\"length\":0,\"name\":\"x\"}]}\n"
+  },
+  {
+    "name": "named capture",
+    "args": [
+      "-o=json",
+      "-I=0",
+      "capture(\"(?P<x>a)\")"
+    ],
+    "input": "a\n",
+    "exitCode": 0,
+    "stdout": "{\"x\":\"a\"}\n"
+  },
+  {
+    "name": "angle name",
+    "args": [
+      "-o=json",
+      "-I=0",
+      "capture(\"(?<x>a)\")"
+    ],
+    "input": "a\n",
+    "exitCode": 0,
+    "stdout": "{\"x\":\"a\"}\n"
+  },
+  {
+    "name": "unmatched capture",
+    "args": [
+      "-o=json",
+      "-I=0",
+      "capture(\"(?P<x>a)?(?P<y>b)\")"
+    ],
+    "input": "b\n",
+    "exitCode": 0,
+    "stdout": "{\"x\":null,\"y\":\"b\"}\n"
+  },
+  {
+    "name": "unicode bytes",
+    "args": [
+      "-o=json",
+      "-I=0",
+      "match(\"(?P<x>😀)(a)?\")"
+    ],
+    "input": "é😀\n",
+    "exitCode": 0,
+    "stdout": "{\"string\":\"😀\",\"offset\":2,\"length\":4,\"captures\":[{\"string\":\"😀\",\"offset\":2,\"length\":4,\"name\":\"x\"},{\"string\":null,\"offset\":-1,\"length\":0}]}\n"
+  },
+  {
+    "name": "global names",
+    "args": [
+      "-o=json",
+      "-I=0",
+      "[match(\"(?P<x>a)\"; \"g\")]"
+    ],
+    "input": "éa😀a\n",
+    "exitCode": 0,
+    "stdout": "[{\"string\":\"a\",\"offset\":2,\"length\":1,\"captures\":[{\"string\":\"a\",\"offset\":2,\"length\":1,\"name\":\"x\"}]},{\"string\":\"a\",\"offset\":7,\"length\":1,\"captures\":[{\"string\":\"a\",\"offset\":7,\"length\":1,\"name\":\"x\"}]}]\n"
+  },
+  {
+    "name": "global capture",
+    "args": [
+      "-o=json",
+      "-I=0",
+      "[capture(\"(?P<x>a)\"; \"g\")]"
+    ],
+    "input": "aba\n",
+    "exitCode": 0,
+    "stdout": "[{\"x\":\"a\"},{\"x\":\"a\"}]\n"
+  },
+  {
+    "name": "empty global",
+    "args": [
+      "-o=json",
+      "-I=0",
+      "[match(\"(?P<x>a*)\"; \"g\") | .offset]"
+    ],
+    "input": "aab\n",
+    "exitCode": 0,
+    "stdout": "[0,3]\n"
+  },
+  {
+    "name": "empty unicode",
+    "args": [
+      "-o=json",
+      "-I=0",
+      "[match(\"(?P<x>)\"; \"g\") | .offset]"
+    ],
+    "input": "é😀\n",
+    "exitCode": 0,
+    "stdout": "[0,2,6]\n"
+  },
+  {
+    "name": "no match",
+    "args": [
+      "-o=json",
+      "-I=0",
+      "[capture(\"(?P<x>z)\")]"
+    ],
+    "input": "a\n",
+    "exitCode": 0,
+    "stdout": "[]\n"
+  },
+  {
+    "name": "unnamed",
+    "args": [
+      "-o=json",
+      "-I=0",
+      "capture(\"(a)(b)\")"
+    ],
+    "input": "ab\n",
+    "exitCode": 0,
+    "stdout": "{\"\":\"a\",\"\":\"b\"}\n"
+  },
+  {
+    "name": "nested",
+    "args": [
+      "-o=json",
+      "-I=0",
+      "match(\"(?P<outer>a(?P<inner>b))\")"
+    ],
+    "input": "ab\n",
+    "exitCode": 0,
+    "stdout": "{\"string\":\"ab\",\"offset\":0,\"length\":2,\"captures\":[{\"string\":\"ab\",\"offset\":0,\"length\":2,\"name\":\"outer\"},{\"string\":\"b\",\"offset\":1,\"length\":1,\"name\":\"inner\"}]}\n"
+  },
+  {
+    "name": "inline ignore case",
+    "args": [
+      "-o=json",
+      "-I=0",
+      "capture(\"(?i)(?P<x>abc)\")"
+    ],
+    "input": "ABC\n",
+    "exitCode": 0,
+    "stdout": "{\"x\":\"ABC\"}\n"
+  },
+  {
+    "name": "numeric name",
+    "args": [
+      "-o=json",
+      "-I=0",
+      "capture(\"(?P<1>a)\")"
+    ],
+    "input": "a\n",
+    "exitCode": 0,
+    "stdout": "{\"1\":\"a\"}\n"
+  },
+  {
+    "name": "duplicate name",
+    "args": [
+      "-o=json",
+      "-I=0",
+      "capture(\"(?P<x>a)(?P<x>b)\")"
+    ],
+    "input": "ab\n",
+    "exitCode": 0,
+    "stdout": "{\"x\":\"a\",\"x\":\"b\"}\n"
+  },
+  {
+    "name": "invalid empty name",
+    "args": [
+      "-o=json",
+      "-I=0",
+      "match(\"(?P<>a)\")"
+    ],
+    "input": "a\n",
+    "exitCode": 1,
+    "stdout": ""
+  },
+  {
+    "name": "invalid hyphen name",
+    "args": [
+      "-o=json",
+      "-I=0",
+      "capture(\"(?P<bad-name>a)\")"
+    ],
+    "input": "a\n",
+    "exitCode": 1,
+    "stdout": ""
+  },
+  {
+    "name": "invalid unicode name",
+    "args": [
+      "-o=json",
+      "-I=0",
+      "match(\"(?P<é>a)\")"
+    ],
+    "input": "a\n",
+    "exitCode": 1,
+    "stdout": ""
+  },
+  {
+    "name": "invalid unterminated group",
+    "args": [
+      "-o=json",
+      "-I=0",
+      "capture(\"(?P<x>a\")"
+    ],
+    "input": "a\n",
+    "exitCode": 1,
+    "stdout": ""
+  },
+  {
+    "name": "invalid bracket",
+    "args": [
+      "-o=json",
+      "-I=0",
+      "match(\"(?P<x>[)\")"
+    ],
+    "input": "a\n",
+    "exitCode": 1,
+    "stdout": ""
+  },
+  {
+    "name": "invalid flags",
+    "args": [
+      "-o=json",
+      "-I=0",
+      "match(\"(?P<x>a)\"; \"i\")"
+    ],
+    "input": "a\n",
+    "exitCode": 1,
+    "stdout": ""
+  }
+]

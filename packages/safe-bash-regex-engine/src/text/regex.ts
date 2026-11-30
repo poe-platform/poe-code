@@ -448,6 +448,7 @@ class NfaStorage {
 export class Pattern {
   readonly groupCount: number;
   readonly groupNames = new Map<string, number>();
+  readonly captureNames = new Map<number, string>();
   private code: Instruction[] = [];
   private compiledSteps = 0;
   private sourceLength = 0;
@@ -472,19 +473,20 @@ export class Pattern {
   private trailingNewlineAnchor = false;
   private fastPrefixInfo: { readonly anchoredStart: boolean; readonly anchoredEnd: boolean; readonly prefix: string } | undefined;
 
-  constructor(source: string, extended = true, private readonly ignoreCase = false, private readonly dialect: "sed" | "awk" | "jq" | "rust" = "sed", private readonly modifiers = "", limits: PatternLimits = {}, unicode = false) {
+  constructor(source: string, extended = true, private readonly ignoreCase = false, private readonly dialect: "sed" | "awk" | "jq" | "rust" | "yq" = "sed", private readonly modifiers = "", limits: PatternLimits = {}, unicode = false) {
     this.sourceLength = source.length;
     const prefix = dialect === "jq" || dialect === "rust" ? dialect + " " : "";
     const maximumInstructions = limits.maxPatternInstructions ?? Infinity;
     if ([maximumInstructions, limits.maxPatternSource ?? Infinity, limits.maxPatternDepth ?? Infinity].some(value => value !== Infinity && (!Number.isSafeInteger(value) || value < 1))) throw new ProgramError("limits must be positive safe integers");
     if (source.length > (limits.maxPatternSource ?? Infinity)) throw new ProgramError(`${prefix}regular expression source limit exceeded`);
-    if (dialect === "rust") {
-      const parsed = parseRustPattern(source, ignoreCase, limits.maxPatternDepth), counts = instructionCounts(parsed.root);
+    if (dialect === "rust" || dialect === "yq") {
+      const parsed = parseRustPattern(source, ignoreCase, limits.maxPatternDepth, dialect), counts = instructionCounts(parsed.root);
       if (!Number.isSafeInteger(counts.get(parsed.root)! + 1) || counts.get(parsed.root)! + 1 > maximumInstructions) throw new ProgramError(`${prefix}regular expression program limit exceeded`);
       this.patternDepth = parsed.depth;
       this.instructionCount = counts.get(parsed.root)! + 1;
       this.groupCount = parsed.groupCount;
       for (const [name, index] of parsed.groupNames) this.groupNames.set(name, index);
+      for (const [index, name] of parsed.captureNames) this.captureNames.set(index, name);
       this.anchored = false;
       this.parsed = { root: parsed.root, counts };
       return;
@@ -1283,7 +1285,7 @@ export class Pattern {
       if (initialCheck) return this.findAfterCheck(initialCheck, text, budget, from);
       return this.execSimpleRepeat(text, budget, from);
     }
-    if (!this.code.length || !this.literalMatch || this.dialect === "jq" || this.dialect === "rust") {
+    if (!this.code.length || !this.literalMatch || this.dialect === "jq" || this.dialect === "rust" || this.dialect === "yq") {
       return this.find(text, budget, from);
     }
     const initialCheck = (budget.checkpointSync ? budget.checkpointSync() : budget.checkpoint());
@@ -1540,7 +1542,7 @@ export class Pattern {
   async find(text: string, budget: PatternBudget, from = 0, continuation = from): Promise<Match | undefined> {
     this.assertInstructionLimit(budget);
     if (!this.code.length) await this.prepare(budget);
-    if (this.dialect === "jq" || this.dialect === "rust") return (await this.findJq(text, budget, from, { pc: 0, continuation }))?.match;
+    if (this.dialect === "jq" || this.dialect === "rust" || this.dialect === "yq") return (await this.findJq(text, budget, from, { pc: 0, continuation }))?.match;
     if (this.simpleRepeatMatch) {
       const initialCheck = (budget.checkpointSync ? budget.checkpointSync() : budget.checkpoint());
       if (initialCheck) await initialCheck;

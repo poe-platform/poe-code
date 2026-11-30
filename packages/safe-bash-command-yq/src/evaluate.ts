@@ -1448,8 +1448,8 @@ export class Evaluator {
         const source = argument && yaml.isScalar(argument.node) ? scalarText(argument.node, yaml) : "";
         const budget = new Budget({ ...this.work.context, signal: this.work.signal }, { maxSteps: this.work.limits.maxSteps });
         try {
-          const pattern = new Pattern(source, true, false, "rust", "", { maxPatternInstructions: this.work.limits.maxSteps });
-          const names = new Map([...pattern.groupNames].map(([key, index]) => [index, key]));
+          const pattern = new Pattern(source, true, false, "yq", "", { maxPatternInstructions: this.work.limits.maxSteps });
+          const names = pattern.captureNames;
           let cursor = 0, previousEnd = -1, byteCursor = 0, byteOffset = 0;
           while (cursor <= text.length) {
             const matched = await pattern.find(text, budget, cursor);

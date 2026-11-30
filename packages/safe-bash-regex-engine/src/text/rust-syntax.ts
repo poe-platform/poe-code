@@ -39,9 +39,10 @@ export function unicodeProperty(name: string, insensitive: boolean): (char: stri
   throw new ProgramError(`Unicode property not found: ${name}`);
 }
 
-export function parseRustPattern(source: string, ignoreCase: boolean, maximumDepth = Infinity): { root: Node; groupCount: number; groupNames: Map<string, number>; depth: number } {
+export function parseRustPattern(source: string, ignoreCase: boolean, maximumDepth = Infinity, dialect: "rust" | "yq" = "rust"): { root: Node; groupCount: number; groupNames: Map<string, number>; captureNames: Map<number, string>; depth: number } {
   let at = 0, depth = 0, groupCount = 0, peakDepth = 0;
   let flags = new Set(ignoreCase ? ["u", "i"] : ["u"]);
+  const captureNames = new Map<number, string>();
   const groupNames = new Map<string, number>(), references = new Set<number>();
   let numberedReferences = false;
   function fail(message: string, offset = at, compilation = false): never { throw new RustPatternError(message, offset, compilation); }
@@ -201,7 +202,7 @@ export function parseRustPattern(source: string, ignoreCase: boolean, maximumDep
           at += kind === "<" ? 1 : 2; const end = source.indexOf(">", at);
           if (end < 0) throw new ProgramError("invalid named capture");
           name = source.slice(at, end); at = end + 1;
-          if (!name || groupNames.has(name) || !/^[\p{L}_][\p{L}\p{N}_]*$/u.test(name)) fail("Could not parse group name", at);
+          if (dialect === "yq" ? !/^[A-Za-z0-9_]+$/u.test(name) : !name || groupNames.has(name) || !/^[\p{L}_][\p{L}\p{N}_]*$/u.test(name)) fail("Could not parse group name", at);
         } else {
           let enabled = true, changed = false;
           while (at < source.length && source[at] !== ")" && source[at] !== ":") {
@@ -218,7 +219,7 @@ export function parseRustPattern(source: string, ignoreCase: boolean, maximumDep
         }
       }
       const index = capturing ? ++groupCount : 0;
-      if (name !== undefined) groupNames.set(name, index);
+      if (name !== undefined) { groupNames.set(name, index); captureNames.set(index, name); }
       const node = alternate(); skip();
       if (source[at] !== ")") fail("Opening parenthesis without closing parenthesis", at);
       at++; flags = outer; depth--;
@@ -293,5 +294,5 @@ export function parseRustPattern(source: string, ignoreCase: boolean, maximumDep
   if (at !== source.length) fail("General parsing error: end of string not reached", at);
   for (const index of references) if (index <= 0 || index > groupCount) fail(`Invalid back reference to group ${index}`, at, true);
   if (numberedReferences && groupNames.size) fail("Numbered backref/call not allowed because named group was used, use a named backref instead", at, true);
-  return { root, groupCount, groupNames, depth: peakDepth };
+  return { root, groupCount, groupNames, captureNames, depth: peakDepth };
 }

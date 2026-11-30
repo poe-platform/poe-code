@@ -558,27 +558,7 @@ fn visit_filter(s: &str, input: &JVal, vars: &JqScope<'_>, emit: &mut Emit<'_>) 
             && matches!(name, "scan" | "capture" | "match" | "test")
         {
             if vars.yq.is_some() && matches!(name, "match" | "capture") {
-                let mut args = args.trim();
-                while is_matching_outer_delim(args, '(', ')') {
-                    args = args[1..args.len() - 1].trim();
-                }
-                let comma = split_jq_binary(args, ",");
-                let pair = split_jq_binary(args, ";").filter(|(left, _)| {
-                    comma.as_ref().is_none_or(|(first, _)| left.len() < first.len())
-                });
-                let source = pair.as_ref().map_or(args, |(p, _)| p.as_str());
-                let pattern = yq_regex_values(source, input, vars)?
-                    .into_iter()
-                    .next()
-                    .unwrap_or_else(|| JVal::Str(String::new()));
-                let flags = match &pair {
-                    Some((_, flags)) => yq_regex_values(flags, input, vars)?
-                        .into_iter()
-                        .next()
-                        .unwrap_or(JVal::Null),
-                    None => JVal::Null,
-                };
-                return regex_results(name, input, &pattern, &flags, emit);
+                return super::yq_regex::extract(name, args, input, vars, emit);
             }
             let pair = split_jq_binary(args, ";");
             let source = pair.as_ref().map_or(args, |(p, _)| p.as_str());
@@ -963,26 +943,6 @@ fn recurse(
     })
 }
 
-fn yq_regex_values(expr: &str, input: &JVal, vars: &JqScope<'_>) -> Result<Vec<JVal>, JqFault> {
-    vars.check_stack()?;
-    let mut expr = expr.trim();
-    while is_matching_outer_delim(expr, '(', ')') {
-        expr = expr[1..expr.len() - 1].trim();
-    }
-    let comma = split_jq_binary(expr, ",");
-    let block = split_jq_binary(expr, ";");
-    if let Some((left, right)) = comma
-        && block.as_ref().is_none_or(|(first, _)| left.len() < first.len())
-    {
-        let mut values = yq_regex_values(&left, input, vars)?;
-        values.extend(yq_regex_values(&right, input, vars)?);
-        return Ok(values);
-    }
-    if block.is_some() {
-        return Ok(Vec::new());
-    }
-    eval_jq(expr, input, vars)
-}
 
 fn regex_results(
     name: &str,

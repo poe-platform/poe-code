@@ -1,0 +1,92 @@
+[
+  {
+    "name": "one line",
+    "sql": "CREATE TABLE t(n UNIQUE); INSERT INTO t VALUES(1),(1);\n",
+    "argument": false,
+    "code": 1,
+    "stdout": "",
+    "stderr": "Runtime error near line 1: UNIQUE constraint failed: t.n (19)\n",
+    "rows": ""
+  },
+  {
+    "name": "one line argument",
+    "sql": "CREATE TABLE t(n UNIQUE); INSERT INTO t VALUES(1),(1);\n",
+    "argument": true,
+    "code": 19,
+    "stdout": "",
+    "stderr": "Error: stepping, UNIQUE constraint failed: t.n (19)\n",
+    "rows": ""
+  },
+  {
+    "name": "multiline",
+    "sql": "CREATE TABLE t(n UNIQUE);\nINSERT INTO t\nVALUES(1),(1);\n",
+    "argument": false,
+    "code": 1,
+    "stdout": "",
+    "stderr": "Runtime error near line 2: UNIQUE constraint failed: t.n (19)\n",
+    "rows": ""
+  },
+  {
+    "name": "multiline argument",
+    "sql": "CREATE TABLE t(n UNIQUE);\nINSERT INTO t\nVALUES(1),(1);\n",
+    "argument": true,
+    "code": 19,
+    "stdout": "",
+    "stderr": "Error: stepping, UNIQUE constraint failed: t.n (19)\n",
+    "rows": ""
+  },
+  {
+    "name": "continued",
+    "sql": "CREATE TABLE t(n UNIQUE); INSERT INTO t VALUES(9);\nINSERT INTO t VALUES(1),(1); SELECT 77;\nINSERT INTO t VALUES(2);\nSELECT n FROM t ORDER BY n;\n",
+    "argument": false,
+    "code": 1,
+    "stdout": "2\n9\n",
+    "stderr": "Runtime error near line 2: UNIQUE constraint failed: t.n (19)\n",
+    "rows": "2\n9\n"
+  },
+  {
+    "name": "bail",
+    "sql": "CREATE TABLE t(n UNIQUE); INSERT INTO t VALUES(9);\n.bail on\nINSERT INTO t VALUES(1),(1);\nINSERT INTO t VALUES(2);\n",
+    "argument": false,
+    "code": 1,
+    "stdout": "",
+    "stderr": "Runtime error near line 3: UNIQUE constraint failed: t.n (19)\n",
+    "rows": "9\n"
+  },
+  {
+    "name": "blank comments",
+    "sql": "\nCREATE TABLE t(n UNIQUE);\n-- comment\n\nINSERT INTO t\nVALUES(1),(1);\n",
+    "argument": false,
+    "code": 1,
+    "stdout": "",
+    "stderr": "Runtime error near line 5: UNIQUE constraint failed: t.n (19)\n",
+    "rows": ""
+  },
+  {
+    "name": "two failures",
+    "sql": "CREATE TABLE t(n UNIQUE);\nINSERT INTO t VALUES(1),(1);\nINSERT INTO t VALUES(2),(2);\nSELECT count(*) FROM t;\n",
+    "argument": false,
+    "code": 1,
+    "stdout": "0\n",
+    "stderr": "Runtime error near line 2: UNIQUE constraint failed: t.n (19)\nRuntime error near line 3: UNIQUE constraint failed: t.n (19)\n",
+    "rows": ""
+  },
+  {
+    "name": "not null",
+    "sql": "CREATE TABLE t(n NOT NULL);\nINSERT INTO t VALUES(NULL);\nSELECT count(*) FROM t;\n",
+    "argument": false,
+    "code": 1,
+    "stdout": "0\n",
+    "stderr": "Runtime error near line 2: NOT NULL constraint failed: t.n (19)\n",
+    "rows": ""
+  },
+  {
+    "name": "check",
+    "sql": "CREATE TABLE t(n CHECK(n>0));\nINSERT INTO t VALUES(-1);\nSELECT count(*) FROM t;\n",
+    "argument": false,
+    "code": 1,
+    "stdout": "0\n",
+    "stderr": "Runtime error near line 2: CHECK constraint failed: n>0 (19)\n",
+    "rows": ""
+  }
+]

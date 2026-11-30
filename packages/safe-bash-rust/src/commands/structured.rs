@@ -23496,9 +23496,16 @@ fn cmd_sqlite3(args: &[String], stdin: &str, cwd: &str, fs: &dyn SafeBashFs) -> 
         expand_dot_reads(cs, cwd, fs, &mut cleaned_sql);
         cleaned_sql.push_str(";\n");
     }
+    let input_start_line = cleaned_sql.lines().count();
     expand_dot_reads(&sql_input, cwd, fs, &mut cleaned_sql);
 
-    'statements: for (batch_id, raw_stmt) in sqlite_dot::statements(&cleaned_sql) {
+    let mut failed_batch = None;
+    'statements: for (batch_id, source_line, raw_stmt) in sqlite_dot::statements(&cleaned_sql) {
+        if failed_batch == Some(batch_id) {
+            continue;
+        }
+        let input_line = (positional.len() < 2 && source_line > input_start_line)
+            .then(|| source_line - input_start_line);
         if batch != Some(batch_id) {
             if once_batch.is_some_and(|armed| batch != Some(armed)) {
                 output_path = None;
@@ -25082,7 +25089,10 @@ fn cmd_sqlite3(args: &[String], stdin: &str, cwd: &str, fs: &dyn SafeBashFs) -> 
             ) {
                 Ok(chunk) => chunk,
                 Err(error) => {
-                    errors.push_str(&error);
+                    if sqlite_dot::report_constraint(&mut errors, &error, input_line) && !bail {
+                        failed_batch = Some(batch_id);
+                        continue 'statements;
+                    }
                     break;
                 }
             };
@@ -25404,7 +25414,10 @@ fn cmd_sqlite3(args: &[String], stdin: &str, cwd: &str, fs: &dyn SafeBashFs) -> 
                     }
                 }
                 Err(e) => {
-                    errors.push_str(&e);
+                    if sqlite_dot::report_constraint(&mut errors, &e, input_line) && !bail {
+                        failed_batch = Some(batch_id);
+                        continue 'statements;
+                    }
                     break;
                 }
             }
@@ -25425,7 +25438,10 @@ fn cmd_sqlite3(args: &[String], stdin: &str, cwd: &str, fs: &dyn SafeBashFs) -> 
             ) {
                 Ok(chunk) => chunk,
                 Err(e) => {
-                    errors.push_str(&e);
+                    if sqlite_dot::report_constraint(&mut errors, &e, input_line) && !bail {
+                        failed_batch = Some(batch_id);
+                        continue 'statements;
+                    }
                     break 'statements;
                 }
             };
@@ -25436,7 +25452,10 @@ fn cmd_sqlite3(args: &[String], stdin: &str, cwd: &str, fs: &dyn SafeBashFs) -> 
             let (bindings, rest) = match sqlite_cte::parse(stmt) {
                 Ok(parsed) => parsed,
                 Err(error) => {
-                    errors.push_str(&error);
+                    if sqlite_dot::report_constraint(&mut errors, &error, input_line) && !bail {
+                        failed_batch = Some(batch_id);
+                        continue 'statements;
+                    }
                     break 'statements;
                 }
             };
@@ -25457,7 +25476,10 @@ fn cmd_sqlite3(args: &[String], stdin: &str, cwd: &str, fs: &dyn SafeBashFs) -> 
                     Ok(value) => value,
                     Err(error) => {
                         tables.cte_scopes.pop();
-                        errors.push_str(&error);
+                        if sqlite_dot::report_constraint(&mut errors, &error, input_line) && !bail {
+                            failed_batch = Some(batch_id);
+                            continue 'statements;
+                        }
                         break 'statements;
                     }
                 };
@@ -25489,7 +25511,10 @@ fn cmd_sqlite3(args: &[String], stdin: &str, cwd: &str, fs: &dyn SafeBashFs) -> 
                     }
                     Err(e) => {
                         tables.cte_scopes.pop();
-                        errors.push_str(&e);
+                        if sqlite_dot::report_constraint(&mut errors, &e, input_line) && !bail {
+                            failed_batch = Some(batch_id);
+                            continue 'statements;
+                        }
                         break;
                     }
                 }
@@ -25511,7 +25536,10 @@ fn cmd_sqlite3(args: &[String], stdin: &str, cwd: &str, fs: &dyn SafeBashFs) -> 
                     Ok(chunk) => chunk,
                     Err(e) => {
                         tables.cte_scopes.pop();
-                        errors.push_str(&e);
+                        if sqlite_dot::report_constraint(&mut errors, &e, input_line) && !bail {
+                            failed_batch = Some(batch_id);
+                            continue 'statements;
+                        }
                         break 'statements;
                     }
                 };
@@ -25538,7 +25566,10 @@ fn cmd_sqlite3(args: &[String], stdin: &str, cwd: &str, fs: &dyn SafeBashFs) -> 
                     Ok(chunk) => chunk,
                     Err(error) => {
                         tables.cte_scopes.pop();
-                        errors.push_str(&error);
+                        if sqlite_dot::report_constraint(&mut errors, &error, input_line) && !bail {
+                            failed_batch = Some(batch_id);
+                            continue 'statements;
+                        }
                         break;
                     }
                 };
@@ -25572,7 +25603,10 @@ fn cmd_sqlite3(args: &[String], stdin: &str, cwd: &str, fs: &dyn SafeBashFs) -> 
             ) {
                 Ok(value) => value,
                 Err(error) => {
-                    errors.push_str(&error);
+                    if sqlite_dot::report_constraint(&mut errors, &error, input_line) && !bail {
+                        failed_batch = Some(batch_id);
+                        continue 'statements;
+                    }
                     if bail || positional.len() >= 2 {
                         break 'statements;
                     }

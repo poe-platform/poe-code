@@ -118,11 +118,15 @@ pub(super) fn arguments(line: &str) -> Vec<String> {
 }
 
 /// Dot commands end at a physical newline, independently of SQL quotes/comments.
-pub(super) fn statements(input: &str) -> Vec<(usize, String)> {
+pub(super) fn statements(input: &str) -> Vec<(usize, usize, String)> {
     let mut statements = Vec::new();
     let mut sql = String::new();
     let mut batch = 0;
-    for line in input.split_inclusive('\n') {
+    let mut start_line = 1;
+    for (line_index, line) in input.split_inclusive('\n').enumerate() {
+        if sql.is_empty() {
+            start_line = line_index + 1;
+        }
         if sql.is_empty()
             && line
                 .trim_start_matches(|ch: char| matches!(ch, '\t'..='\r' | ' '))
@@ -135,6 +139,7 @@ pub(super) fn statements(input: &str) -> Vec<(usize, String)> {
                 .trim_matches(|ch: char| matches!(ch, '\t'..='\r' | ' '));
             statements.push((
                 batch,
+                start_line,
                 line.strip_suffix(';')
                     .unwrap_or(line)
                     .trim_end_matches(|ch: char| matches!(ch, '\t'..='\r' | ' '))
@@ -146,7 +151,7 @@ pub(super) fn statements(input: &str) -> Vec<(usize, String)> {
             let (parsed, complete) = super::split_sql_stmts(&sql);
             if complete {
                 if !parsed.is_empty() {
-                    statements.extend(parsed.into_iter().map(|stmt| (batch, stmt)));
+                    statements.extend(parsed.into_iter().map(|stmt| (batch, start_line, stmt)));
                     batch += 1;
                 }
                 sql.clear();
@@ -157,7 +162,36 @@ pub(super) fn statements(input: &str) -> Vec<(usize, String)> {
         super::split_sql_stmts(&sql)
             .0
             .into_iter()
-            .map(|stmt| (batch, stmt)),
+            .map(|stmt| (batch, start_line, stmt)),
     );
     statements
+}
+
+/// Convert constraint diagnostics from the engine to the shell's input mode.
+pub(super) fn report_constraint(errors: &mut String, error: &str, line: Option<usize>) -> bool {
+    let message = error
+        .strip_prefix(super::SQL_RAISE_FAIL_PREFIX)
+        .unwrap_or(error);
+    let message = message
+        .strip_prefix("Error: stepping, ")
+        .or_else(|| message.strip_prefix("Error: "))
+        .unwrap_or(message)
+        .trim_end();
+    let constraint = message.ends_with(" (19)")
+        || [
+            "UNIQUE constraint failed",
+            "NOT NULL constraint failed",
+            "CHECK constraint failed",
+            "FOREIGN KEY constraint failed",
+        ]
+        .iter()
+        .any(|prefix| message.starts_with(prefix));
+    if let Some(line) = line.filter(|_| constraint) {
+        let message = message.strip_suffix(" (19)").unwrap_or(message);
+        errors.push_str(&format!("Runtime error near line {line}: {message} (19)\n"));
+        true
+    } else {
+        errors.push_str(error);
+        false
+    }
 }

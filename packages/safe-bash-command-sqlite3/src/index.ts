@@ -1442,7 +1442,7 @@ export function createSqlite3Command(options: Sqlite3CommandsOptions = {}): Comm
       enforceLimit("maxInputBytes", inputBytes + (await context.fs.stat(path)).size);
       yield* stagedScriptLines(readFileStream(context.fs, path, { signal: context.signal, chunkSize: 16384 }), context, accountScript);
     }
-    const processScript = async (script: string | AsyncIterable<string>): Promise<boolean> => {
+    const processScript = async (script: string | AsyncIterable<string>, argument = false): Promise<boolean> => {
       if (typeof script === "string") {
         inputBytes += textEncoder.encode(script).byteLength;
         enforceLimit("maxInputBytes", inputBytes);
@@ -1450,6 +1450,8 @@ export function createSqlite3Command(options: Sqlite3CommandsOptions = {}): Comm
       // Process script mixing dot-commands (lines starting with '.') and SQL statements
       const lines = typeof script === "string" ? script.split(/\r?\n/) : script;
       let sqlBuffer: string[] = [];
+      let lineNumber = 0;
+      let startLine = 1;
 
       const flushSqlBuffer = async (): Promise<boolean> => {
         const joined = sqlBuffer.join("\n").trim();
@@ -1467,11 +1469,13 @@ export function createSqlite3Command(options: Sqlite3CommandsOptions = {}): Comm
               context.signal.throwIfAborted();
               const msg = err instanceof Error ? err.message : String(err);
               const constraint = err instanceof SqliteConstraintError;
-              await writeText(context.stderr, constraint ? `Error: stepping, ${msg} (${err.code})\n` : `Error: ${msg}\n`);
-              state.exitCode = constraint ? err.code : 1;
-              if (state.bail || positional.length >= 2) {
+              const prefix = argument ? "Error: stepping," : `Runtime error near line ${startLine}:`;
+              await writeText(context.stderr, constraint ? `${prefix} ${msg} (${err.code})\n` : `Error: ${msg}\n`);
+              state.exitCode = constraint && argument ? err.code : 1;
+              if (state.bail || argument) {
                 return false;
               }
+              if (constraint) return true;
             }
             if (state.exitRequested) {
               return false;
@@ -1487,6 +1491,8 @@ export function createSqlite3Command(options: Sqlite3CommandsOptions = {}): Comm
       };
 
       for await (const line of lines) {
+        lineNumber += 1;
+        if (sqlBuffer.length === 0) startLine = lineNumber;
         const trimmed = line.trim();
         if (sqlBuffer.length === 0 && trimmed.startsWith(".") && !/^\.\d/.test(trimmed)) {
           try {
@@ -1531,7 +1537,7 @@ export function createSqlite3Command(options: Sqlite3CommandsOptions = {}): Comm
 
     for (const cmdStr of preCommands) {
       if (state.exitRequested) break;
-      const ok = await processScript(cmdStr);
+      const ok = await processScript(cmdStr, true);
       if (!ok || state.exitRequested) {
         break;
       }
@@ -1540,7 +1546,7 @@ export function createSqlite3Command(options: Sqlite3CommandsOptions = {}): Comm
     if (!state.exitRequested) {
       if (positional.length >= 2) {
         for (let p = 1; p < positional.length; p += 1) {
-          const ok = await processScript(positional[p]!);
+          const ok = await processScript(positional[p]!, true);
           if (!ok || state.exitRequested) {
             break;
           }

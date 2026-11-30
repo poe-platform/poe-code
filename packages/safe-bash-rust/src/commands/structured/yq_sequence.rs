@@ -132,10 +132,7 @@ impl Candidate {
             None,
             Vec::new(),
             None,
-<<<<<<< HEAD
             None,
-=======
->>>>>>> 6951809f6b (fix(yq): read tag presentation from the source node)
             self.style.as_ref().is_some_and(|style| style.tagged.get()),
         );
         let mut items = items.clone();
@@ -727,12 +724,8 @@ impl Candidate {
                     Some((if alias { "" } else { "!!map" }, String::new())),
                     Vec::new(),
                     None,
-<<<<<<< HEAD
                     None,
                     false,
-=======
-                    self.style.as_ref().is_some_and(|style| style.tagged.get()),
->>>>>>> 6951809f6b (fix(yq): read tag presentation from the source node)
                 ),
                 parsed_children: false,
                 scalar_text: None,
@@ -775,10 +768,7 @@ impl Candidate {
                 style.typed.clone(),
                 Vec::new(),
                 None,
-<<<<<<< HEAD
                 None,
-=======
->>>>>>> 6951809f6b (fix(yq): read tag presentation from the source node)
                 style.tagged.get(),
             )
         } else {

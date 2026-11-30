@@ -1384,10 +1384,16 @@ export function createSqlite3Command(options: Sqlite3CommandsOptions = {}): Comm
           const key = parts[2] ?? "";
           const valRaw = parts[3] ?? "";
           let val: SqlValue = valRaw;
-          if (/^-?\d+(\.\d+)?$/.test(valRaw)) {
-            val = Number(valRaw);
-          } else if (valRaw.startsWith("'") && valRaw.endsWith("'")) {
-            val = valRaw.slice(1, -1);
+          // Assignment expressions are prepared without binding existing parameters.
+          const parameters = new Map(db.parameters);
+          db.parameters?.clear();
+          try {
+            val = (await execSingleStmt(`SELECT (${valRaw})`))?.rows[0]?.[0] ?? null;
+          } catch (error) {
+            context.signal.throwIfAborted();
+            if (limitExceeded) throw error;
+          } finally {
+            for (const [name, value] of parameters) db.parameters?.set(name, value);
           }
           db.parameters?.set(key, val);
         } else if (sub === "unset") {
@@ -1941,10 +1947,14 @@ export function evalSyncSqlite3(
           const key = parts[2] ?? "";
           const valRaw = parts[3] ?? "";
           let val: SqlValue = valRaw;
-          if (/^-?\d+(\.\d+)?$/.test(valRaw)) {
-            val = Number(valRaw);
-          } else if (valRaw.startsWith("'") && valRaw.endsWith("'")) {
-            val = valRaw.slice(1, -1);
+          const parameters = new Map(db.parameters);
+          db.parameters.clear();
+          try {
+            val = db.executeStatement(`SELECT (${valRaw})`)?.rows[0]?.[0] ?? null;
+          } catch (error) {
+            if (error instanceof RangeError) throw error;
+          } finally {
+            for (const [name, value] of parameters) db.parameters.set(name, value);
           }
           db.parameters?.set(key, val);
         } else if (sub === "unset") {

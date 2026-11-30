@@ -19436,6 +19436,27 @@ fn sql_text_value(value: &str) -> String {
     }
 }
 
+fn sql_value_literal(value: &str) -> String {
+    if let Some(hex) = value.strip_prefix(SQL_BLOB_PREFIX) {
+        format!("X'{hex}'")
+    } else if value == SQL_NULL {
+        "NULL".to_string()
+    } else if let Ok(number) = value.parse::<f64>() {
+        if number.is_infinite() {
+            if number.is_sign_negative() {
+                "-9e999"
+            } else {
+                "9e999"
+            }
+            .to_string()
+        } else {
+            value.to_string()
+        }
+    } else {
+        format!("'{}'", sql_value_text(value).replace('\'', "''"))
+    }
+}
+
 fn sql_value_text(value: &str) -> &str {
     value.strip_prefix(SQL_TEXT_PREFIX).unwrap_or(value)
 }
@@ -23943,25 +23964,29 @@ fn cmd_sqlite3(args: &[String], stdin: &str, cwd: &str, fs: &dyn SafeBashFs) -> 
             }
             continue;
         }
-        if let Some(rest) = stmt
-            .strip_prefix(".parameter")
-            .or_else(|| stmt.strip_prefix(".param"))
-        {
-            let r = rest.trim();
-            if let Some(after_set) = r.strip_prefix("set ") {
-                let after_set = after_set.trim();
-                if let Some((k, v)) = after_set.split_once(char::is_whitespace) {
-                    params.insert(
-                        k.trim().to_string(),
-                        v.trim().trim_matches('\'').trim_matches('"').to_string(),
-                    );
+        if matches!(dot_command, Some(".parameter" | ".param")) {
+            let parts = dot_parts.as_ref().unwrap();
+            match parts.get(1).map(String::as_str) {
+                Some("set") if parts.len() == 4 => {
+                    tables.parameters.clear();
+                    match eval_sql_row_value(&parts[3], &[], &[], &[], &tables) {
+                        Ok(value) => {
+                            params.insert(parts[2].clone(), value);
+                        }
+                        Err(error) if error.contains("limit exceeded") => {
+                            errors.push_str(&error);
+                            break 'statements;
+                        }
+                        Err(_) => {
+                            params.insert(parts[2].clone(), sql_text_value(&parts[3]));
+                        }
+                    }
                 }
-            } else if let Some([_, sub, key]) = dot_parts.as_deref()
-                && sub == "unset"
-            {
-                params.remove(key);
-            } else if r.eq_ignore_ascii_case("clear") {
-                params.clear();
+                Some("unset") if parts.len() == 3 => {
+                    params.remove(&parts[2]);
+                }
+                Some("clear") => params.clear(),
+                _ => {}
             }
             continue;
         }
@@ -31578,21 +31603,7 @@ fn substitute_correlated_subquery(
                 && let Some(index) = cols.iter().position(|c| matches(c, &reference))
                 && let Some(value) = row.get(index)
             {
-                if let Some(hex) = value.strip_prefix(SQL_BLOB_PREFIX) {
-                    out.push_str(&format!("X'{hex}'"));
-                } else if value == SQL_NULL {
-                    out.push_str("NULL");
-                } else if value.parse::<f64>().is_ok() {
-                    out.push_str(value);
-                } else {
-                    out.push_str(&format!(
-                        "'{}'",
-                        value
-                            .strip_prefix(SQL_TEXT_PREFIX)
-                            .unwrap_or(value)
-                            .replace('\'', "''")
-                    ));
-                }
+                out.push_str(&sql_value_literal(value));
                 continue;
             }
         }
@@ -31804,13 +31815,13 @@ fn eval_sql_row_value(
 ) -> Result<String, String> {
     let s = expr.trim();
     if s.is_empty() {
-        return Ok(SQL_NULL.to_string());
+        return Err("Error: incomplete input\n".to_string());
     }
     if s.starts_with(['@', ':', '$', '?']) && sql_identifier_tokens(s).len() == 1 {
         return Ok(tables
             .parameters
             .get(s)
-            .map(|value| sql_text_value(value))
+            .cloned()
             .unwrap_or_else(|| SQL_NULL.to_string()));
     }
     let upper = s.to_ascii_uppercase();
@@ -31955,21 +31966,12 @@ fn eval_sql_row_value(
         let inner = s[1..s.len() - 1].trim();
         if inner.to_ascii_uppercase().starts_with("SELECT ") || inner.to_ascii_uppercase().starts_with("WITH ") {
             let sub_sql = substitute_correlated_subquery(inner, cols, row, tables)?;
-            let res = exec_sql_select_ext(
-                &sub_sql,
-                tables,
-                &BTreeMap::new(),
-                false,
-                false,
-                false,
-                false,
-                false,
-                None,
-                false,
-                "|",
-                SQL_NULL,
-            )?;
-            return Ok(res.lines().next().unwrap_or(SQL_NULL).to_string());
+            let result = eval_sql_select(&sub_sql, tables, &BTreeMap::new())?;
+            if result.columns.len() != 1 {
+                return Err("Error: sub-select returns more than one column\n".to_string());
+            }
+            return Ok(result.rows.first().and_then(|row| row.first()).cloned()
+                .unwrap_or_else(|| SQL_NULL.to_string()));
         }
         return eval_sql_row_value(inner, cols, metadata, row, tables);
     }
@@ -33001,7 +33003,7 @@ fn eval_sql_row_value(
     if upper == "TRUE" || upper == "FALSE" {
         return Ok(if upper == "TRUE" { "1" } else { "0" }.to_string());
     }
-    Ok(eval_sql_scalar_expr(s))
+    eval_sql_scalar_expr(s)
 }
 
 fn split_sql_case_branches(inner: &str) -> (Option<&str>, Vec<(&str, &str)>, Option<&str>) {
@@ -33934,7 +33936,7 @@ fn apply_sql_datetime_modifiers(
     Some((y, m, d, hh, mm, ss))
 }
 
-fn eval_sql_scalar_expr(expr: &str) -> String {
+fn eval_sql_scalar_expr(expr: &str) -> Result<String, String> {
     let s = expr.trim();
     let upper = s.to_ascii_uppercase();
     if upper.starts_with("DATE(") && s.ends_with(')') {
@@ -33942,13 +33944,13 @@ fn eval_sql_scalar_expr(expr: &str) -> String {
         if let Some(base_raw) = args.first() {
             let base = base_raw.trim().trim_matches('\'').trim_matches('"');
             let Some((y, m, d, _, _, _)) = apply_sql_datetime_modifiers(base, &args[1..]) else {
-                return SQL_NULL.to_string();
+                return Ok(SQL_NULL.to_string());
             };
-            return format!(
+            return Ok(format!(
                 "{}{:04}-{m:02}-{d:02}",
                 if y < 0 { "-" } else { "" },
                 y.abs()
-            );
+            ));
         }
     }
     if upper.starts_with("STRFTIME(") && s.ends_with(')') {
@@ -33957,7 +33959,7 @@ fn eval_sql_scalar_expr(expr: &str) -> String {
             let fmt = args[0].trim().trim_matches('\'').trim_matches('"');
             let ts = args[1].trim().trim_matches('\'').trim_matches('"');
             let Some((y, m, d, hh, mm, ss)) = apply_sql_datetime_modifiers(ts, &args[2..]) else {
-                return SQL_NULL.to_string();
+                return Ok(SQL_NULL.to_string());
             };
             let days = super::coreutils::days_from_civil(y.into(), m.into(), d.into());
             // The Thursday in an ISO week determines its year.
@@ -33965,7 +33967,7 @@ fn eval_sql_scalar_expr(expr: &str) -> String {
             let (iso_year, _, _) = super::coreutils::civil_from_days(thursday);
             let iso_january = super::coreutils::days_from_civil(iso_year, 1, 1);
             let iso_week = (thursday - iso_january) / 7 + 1;
-            return fmt
+            return Ok(fmt
                 .replace("%G", &format!("{iso_year:04}"))
                 .replace("%V", &format!("{iso_week:02}"))
                 .replace("%u", &((days + 3).rem_euclid(7) + 1).to_string())
@@ -33974,17 +33976,17 @@ fn eval_sql_scalar_expr(expr: &str) -> String {
                 .replace("%d", &format!("{d:02}"))
                 .replace("%H", &format!("{hh:02}"))
                 .replace("%M", &format!("{mm:02}"))
-                .replace("%S", &format!("{ss:02}"));
+                .replace("%S", &format!("{ss:02}")));
         }
     }
     if upper.starts_with("LENGTH(") && s.ends_with(')') {
-        let inner = eval_sql_scalar_expr(&s[7..s.len() - 1]);
-        return inner.chars().count().to_string();
+        let inner = eval_sql_scalar_expr(&s[7..s.len() - 1])?;
+        return Ok(inner.chars().count().to_string());
     }
     if upper.starts_with("SUBSTR(") && s.ends_with(')') {
         let parts = split_top_level_comma(&s[7..s.len() - 1]);
         if parts.len() >= 2 {
-            let text = eval_sql_scalar_expr(parts[0]);
+            let text = eval_sql_scalar_expr(parts[0])?;
             let start = parts[1]
                 .trim()
                 .parse::<usize>()
@@ -33992,22 +33994,22 @@ fn eval_sql_scalar_expr(expr: &str) -> String {
                 .saturating_sub(1);
             let chs: Vec<char> = text.chars().collect();
             if start >= chs.len() {
-                return String::new();
+                return Ok(String::new());
             }
             if parts.len() >= 3 {
                 let len = parts[2].trim().parse::<usize>().unwrap_or(0);
-                return chs[start..(start + len).min(chs.len())].iter().collect();
+                return Ok(chs[start..(start + len).min(chs.len())].iter().collect());
             }
-            return chs[start..].iter().collect();
+            return Ok(chs[start..].iter().collect());
         }
     }
     if upper.starts_with("HEX(") && s.ends_with(')') {
-        let inner = eval_sql_scalar_expr(&s[4..s.len() - 1]);
+        let inner = eval_sql_scalar_expr(&s[4..s.len() - 1])?;
         let mut hex = String::new();
         for b in inner.as_bytes() {
             hex.push_str(&format!("{b:02X}"));
         }
-        return hex;
+        return Ok(hex);
     }
     if upper.starts_with("CAST(") && s.ends_with(')') {
         let inner = &s[5..s.len() - 1];
@@ -34015,10 +34017,16 @@ fn eval_sql_scalar_expr(expr: &str) -> String {
             return eval_sql_scalar_expr(&inner[..as_pos]);
         }
     }
-    if s.eq_ignore_ascii_case("NULL") {
-        return SQL_NULL.to_string();
+    if s.eq_ignore_ascii_case("NULL") || s.starts_with(['@', ':', '$', '?']) {
+        return Ok(SQL_NULL.to_string());
     }
-    s.trim_matches('\'').trim_matches('"').to_string()
+    if (s.starts_with('\'') && s.ends_with('\'')) || (s.starts_with('"') && s.ends_with('"')) {
+        return Ok(sql_text_value(&s[1..s.len() - 1].replace("''", "'")));
+    }
+    if let Some(number) = sql_number_literal(s)? {
+        return Ok(number);
+    }
+    Err(format!("Error: no such column or function: {s}\n"))
 }
 
 fn sql_like_match(text: &str, pattern: &str, escape: Option<char>) -> bool {

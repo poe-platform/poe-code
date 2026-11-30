@@ -1,0 +1,152 @@
+[
+  {
+    "name": "arithmetic",
+    "script": ".parameter set @x \"1+2\"\nSELECT typeof(@x),quote(@x);\n",
+    "stdout": "integer|3\n"
+  },
+  {
+    "name": "integer",
+    "script": ".parameter set @x \"7\"\nSELECT typeof(@x),quote(@x);\n",
+    "stdout": "integer|7\n"
+  },
+  {
+    "name": "real",
+    "script": ".parameter set @x \"1.0\"\nSELECT typeof(@x),quote(@x);\n",
+    "stdout": "real|1.0\n"
+  },
+  {
+    "name": "null",
+    "script": ".parameter set @x \"NULL\"\nSELECT typeof(@x),quote(@x);\n",
+    "stdout": "null|NULL\n"
+  },
+  {
+    "name": "true",
+    "script": ".parameter set @x \"TRUE\"\nSELECT typeof(@x),quote(@x);\n",
+    "stdout": "integer|1\n"
+  },
+  {
+    "name": "false",
+    "script": ".parameter set @x \"FALSE\"\nSELECT typeof(@x),quote(@x);\n",
+    "stdout": "integer|0\n"
+  },
+  {
+    "name": "hex",
+    "script": ".parameter set @x \"0xFF\"\nSELECT typeof(@x),quote(@x);\n",
+    "stdout": "integer|255\n"
+  },
+  {
+    "name": "scientific",
+    "script": ".parameter set @x \"1e2\"\nSELECT typeof(@x),quote(@x);\n",
+    "stdout": "real|100.0\n"
+  },
+  {
+    "name": "negative",
+    "script": ".parameter set @x \"-2.5\"\nSELECT typeof(@x),quote(@x);\n",
+    "stdout": "real|-2.5\n"
+  },
+  {
+    "name": "string",
+    "script": ".parameter set @x \"'hello'\"\nSELECT typeof(@x),quote(@x);\n",
+    "stdout": "text|'hello'\n"
+  },
+  {
+    "name": "numeric text",
+    "script": ".parameter set @x \"'007'\"\nSELECT typeof(@x),quote(@x);\n",
+    "stdout": "text|'007'\n"
+  },
+  {
+    "name": "escaped quote",
+    "script": ".parameter set @x \"'it''s here'\"\nSELECT typeof(@x),quote(@x);\n",
+    "stdout": "text|'it''s here'\n"
+  },
+  {
+    "name": "blob",
+    "script": ".parameter set @x \"X'0041FF'\"\nSELECT typeof(@x),quote(@x);\n",
+    "stdout": "blob|X'0041FF'\n"
+  },
+  {
+    "name": "scalar subquery",
+    "script": ".parameter set @x \"(SELECT 40+2)\"\nSELECT typeof(@x),quote(@x);\n",
+    "stdout": "integer|42\n"
+  },
+  {
+    "name": "real scalar subquery",
+    "script": ".parameter set @x \"(SELECT 1.0)\"\nSELECT typeof(@x),quote(@x);\n",
+    "stdout": "real|1.0\n"
+  },
+  {
+    "name": "text scalar subquery",
+    "script": ".parameter set @x \"(SELECT '007')\"\nSELECT typeof(@x),quote(@x);\n",
+    "stdout": "text|'007'\n"
+  },
+  {
+    "name": "null scalar subquery",
+    "script": ".parameter set @x \"(SELECT NULL)\"\nSELECT typeof(@x),quote(@x);\n",
+    "stdout": "null|NULL\n"
+  },
+  {
+    "name": "fallback identifier",
+    "script": ".parameter set @x \"hello\"\nSELECT typeof(@x),quote(@x);\n",
+    "stdout": "text|'hello'\n"
+  },
+  {
+    "name": "fallback expression",
+    "script": ".parameter set @x \"missing+1\"\nSELECT typeof(@x),quote(@x);\n",
+    "stdout": "text|'missing+1'\n"
+  },
+  {
+    "name": "fallback function",
+    "script": ".parameter set @x \"unknown(1)\"\nSELECT typeof(@x),quote(@x);\n",
+    "stdout": "text|'unknown(1)'\n"
+  },
+  {
+    "name": "fallback SQL error",
+    "script": ".parameter set @x \"abs(-9223372036854775808)\"\nSELECT typeof(@x),quote(@x);\n",
+    "stdout": "text|'abs(-9223372036854775808)'\n"
+  },
+  {
+    "name": "fallback quote",
+    "script": ".parameter set @x \"isn't\"\nSELECT typeof(@x),quote(@x);\n",
+    "stdout": "text|'isn''t'\n"
+  },
+  {
+    "name": "integer precision",
+    "script": ".parameter set @x \"9223372036854775807\"\nSELECT typeof(@x),quote(@x);\n",
+    "stdout": "integer|9223372036854775807\n"
+  },
+  {
+    "name": "snapshot subquery and rebind",
+    "script": "CREATE TABLE t(n); INSERT INTO t VALUES(3);\n.parameter set @x \"(SELECT n FROM t)\"\nUPDATE t SET n=9;\nSELECT @x,@x;\n.parameter set @x \"(SELECT n FROM t)\"\nSELECT @x;\n.parameter unset @x\nSELECT typeof(@x);\n.parameter set @x 7\n.parameter clear\nSELECT typeof(@x);\n",
+    "stdout": "3|3\n9\nnull\nnull\n"
+  },
+  {
+    "name": "parameter references in assignment are unbound",
+    "script": ".parameter set @x 7\n.parameter set @y @x\nSELECT @x,typeof(@y);\n",
+    "stdout": "7|null\n"
+  },
+  {
+    "name": "parameter names and quoted tokens",
+    "script": ".param set :x 1+2\n.parameter set $x 1.0\n.parameter set ?3 TRUE\nSELECT :x,typeof($x),?3,'@x';\n",
+    "stdout": "3|real|1|@x\n"
+  },
+  {
+    "name": "empty fallback text",
+    "script": ".parameter set @x \"\"\nSELECT typeof(@x),quote(@x);\n",
+    "stdout": "text|''\n"
+  },
+  {
+    "name": "incomplete fallback expression",
+    "script": ".parameter set @x 1+\nSELECT typeof(@x),quote(@x);\n",
+    "stdout": "text|'1+'\n"
+  },
+  {
+    "name": "negative binding in expressions",
+    "script": ".parameter set @x -2\nSELECT 1-@x,2*@x,typeof(@x);\n",
+    "stdout": "3|-4|integer\n"
+  },
+  {
+    "name": "multiline scalar subquery",
+    "script": ".parameter set @x \"(SELECT 'a\\nb')\"\nSELECT typeof(@x),hex(@x);\n",
+    "stdout": "text|610A62\n"
+  }
+]

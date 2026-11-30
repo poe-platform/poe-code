@@ -1664,6 +1664,7 @@ for (const [mode, expected] of [
 for (const sql of [
   "WITH RECURSIVE c(x) AS (SELECT 1 UNION ALL SELECT x+1 FROM c WHERE x<50000) SELECT count(*) FROM c;",
   "SELECT count(*) FROM generate_series(1,150000);",
+  '.parameter set @x "(SELECT count(*) FROM generate_series(1,150000))"\n',
   "SELECT count(*) FROM t a CROSS JOIN t b;",
   "SELECT sum(x) FROM t;",
   Array.from({ length: 1000 }, () => "SELECT 1;").join("")
@@ -1721,6 +1722,7 @@ for (const sql of [
 
 for (const sql of [
   "SELECT count(*) FROM generate_series(1,1000);",
+  '.parameter set @x "(SELECT count(*) FROM generate_series(1,1000))"\n',
   "WITH RECURSIVE c(x) AS (SELECT 1 UNION ALL SELECT x+1 FROM c WHERE x<1000) SELECT count(*) FROM c;"
 ]) {
   test(`maxRows bounds generated rows before aggregation: ${sql}`, async () => {

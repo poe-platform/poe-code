@@ -1,3 +1,4 @@
+import {odfBorderExtent} from "@poe-code/spreadsheet-engine/codecs/odf-border-extent";
 import {controlBidiItems} from "@poe-code/spreadsheet-engine/rendering/print/control-bidi";
 import {printBidiRuns} from "@poe-code/spreadsheet-engine/rendering/print/bidi-runs";
 import {rotatedPrintLayout} from "@poe-code/spreadsheet-engine/rendering/print/rotated-text";
@@ -986,6 +987,9 @@ export async function writePdf(book: Workbook, options: readonly string[], conte
       let area = getCellsExtent({...sheet, cells: cells.filter(cell => {
         tick(); return !hiddenRows.has(cell.row) && !hiddenColumns.has(cell.column) && hasPrintContent(cell);
       })});
+      const borderExtent = odfBorderExtent(sheet, tick);
+      if (borderExtent) area = {startRow: Math.min(area.startRow, borderExtent.startRow), startColumn: Math.min(area.startColumn, borderExtent.startColumn),
+        endRow: Math.max(area.endRow, borderExtent.endRow), endColumn: Math.max(area.endColumn, borderExtent.endColumn)};
       for (const [cell, range] of mergedCells) {
         tick();
         if (hiddenRows.has(cell.row) || hiddenColumns.has(cell.column) || !hasPrintContent(cell)) continue;

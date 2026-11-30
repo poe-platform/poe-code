@@ -1,3 +1,4 @@
+import {odfBorderExtent} from "@poe-code/spreadsheet-engine/codecs/odf-border-extent";
 import { excelColumnWidthPoints } from "@poe-code/spreadsheet-engine/codecs/excel-column-width";
 import { writeOdfCharts } from "./odf-chart.js";
 import { odfObject } from "@poe-code/spreadsheet-engine/codecs/odf-write-support";
@@ -1317,7 +1318,8 @@ export function createXlsxStreamWriter(edition: "2006" | "2008"): NonNullable<Co
       }
       const addresses = storage ? new IntegerTable(storage, 128) : new Map<bigint, bigint>();
       const coordinate = (row: number, column: number) => BigInt(row) << 14n | BigInt(column);
-      let inputCellCount = 0, usedRow = 0, usedColumn = 0;
+      const borderExtent = odfBorderExtent(sheet, charge);
+      let inputCellCount = 0, usedRow = borderExtent?.endRow ?? 0, usedColumn = borderExtent?.endColumn ?? 0;
       for (const merge of sheet.merges ?? []) {
         usedRow = Math.max(usedRow, merge.endRow); usedColumn = Math.max(usedColumn, merge.endColumn);
       }
@@ -1345,7 +1347,7 @@ export function createXlsxStreamWriter(edition: "2006" | "2008"): NonNullable<Co
           if (node && typeof data?.row === "number" && typeof data.column === "number" && typeof data.rows === "number" && typeof data.columns === "number") {
             const endRow = data.row + data.rows - 1, endColumn = data.column + data.columns - 1;
             // ODS fills unused sheet tails with repeated blanks. Reconstruct
-            // styles only inside the content extent, as for PDF rendering.
+            // styles only inside the content and finite border extent.
             const lastRow = Math.min(endRow, usedRow);
             const lastColumn = Math.min(endColumn, usedColumn);
             if (data.row <= lastRow && data.column <= lastColumn) regions = [{

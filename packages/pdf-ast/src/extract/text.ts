@@ -297,14 +297,17 @@ export function formatExtractedPageText(
   }
 
   if (mode === "layout") {
+    // Vertical-writing columns are separate reading lines, ordered right to left.
+    const vertical = (line: PdfTextLine) => line.words[0]?.glyphs[0]?.vertical === true;
     const allLines = page.blocks.flatMap(b => b.lines).sort((a, b) => {
+      if (vertical(a) && vertical(b)) return b.bbox[0] - a.bbox[0] || b.baselineY - a.baselineY;
       const dy = b.baselineY - a.baselineY;
       if (Math.abs(dy) > 4) return dy;
       return a.bbox[0] - b.bbox[0];
     });
     const columns = new Map<PdfTextLine, number>();
     if (!(options.fixedPitch !== undefined && options.fixedPitch > 0)) {
-      const horizontal = [...allLines].sort((a, b) => a.bbox[0] - b.bbox[0]);
+      const horizontal = allLines.filter(line => !vertical(line)).sort((a, b) => a.bbox[0] - b.bbox[0]);
       for (let i = 0; i < horizontal.length; i++) {
         const line = horizontal[i]!;
         let column = 0;
@@ -323,7 +326,7 @@ export function formatExtractedPageText(
     const rows: PdfTextLine[][] = [];
     for (const l of allLines) {
       const lastRow = rows[rows.length - 1];
-      if (lastRow && Math.abs(lastRow[0]!.baselineY - l.baselineY) <= 4) {
+      if (lastRow && !vertical(l) && !vertical(lastRow[0]!) && Math.abs(lastRow[0]!.baselineY - l.baselineY) <= 4) {
         lastRow.push(l);
       } else {
         rows.push([l]);
@@ -331,6 +334,7 @@ export function formatExtractedPageText(
     }
     return rows
       .map((row, rowIdx) => {
+        if (vertical(row[0]!)) return formatBidiText(row[0]!.text, primaryLR);
         row.sort((a, b) => a.bbox[0] - b.bbox[0]);
         const pitch = options.fixedPitch !== undefined && options.fixedPitch > 0 ? options.fixedPitch : 6;
         let lineStr = "", visualLength = 0;
@@ -349,7 +353,7 @@ export function formatExtractedPageText(
           }
         }
         let prefixNewlines = "";
-        if (rowIdx > 0) {
+        if (rowIdx > 0 && !vertical(rows[rowIdx - 1]![0]!)) {
           const prevY = rows[rowIdx - 1]![0]!.baselineY;
           const curY = row[0]!.baselineY;
           const previous = rows[rowIdx - 1]!.at(-1)!;

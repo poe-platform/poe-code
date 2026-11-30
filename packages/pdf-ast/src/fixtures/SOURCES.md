@@ -498,3 +498,10 @@ SHA-256: `1cad1de912ba29f89a6d8b08bc5b0f84382874ffedab2c8f9e05ef608c265bb1`.
 The four embedded Arabic CIDTrueType fonts cover visual-to-logical extraction
 in default, layout and raw modes. Expected directional controls were checked
 with Poppler 24.02.0; a Latin control is appended in memory.
+
+`pdfjs-vertical.pdf` is the unmodified Mozilla PDF.js fixture (Apache-2.0)
+from revision `9e2f31c8438ce32e38c4ef686c4698778315e708`:
+https://raw.githubusercontent.com/mozilla/pdf.js/9e2f31c8438ce32e38c4ef686c4698778315e708/test/pdfs/vertical.pdf
+SHA-256: `514511143db12309893fb69cdf98c76f2361c20da394f79fdff2c119ed7a4393`.
+The pdftotext layout regression checks its two Identity-V Japanese columns
+against Poppler, with a control swapping only their text operands in memory.

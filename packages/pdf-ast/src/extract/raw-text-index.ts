@@ -120,7 +120,7 @@ export class PdfRawTextIndex {
     const sorted=ordered?orderedTextGlyphs(source,backing,this.storage,orderOptions):undefined;
     const input=sorted?(this.options.mode === "logical"?logicalTextGlyphs(sorted,backing,this.storage,orderOptions):sorted):source;
     type Box = [number, number, number, number];
-    type Line = { type3Size: number | undefined; baseline: number; firstWord: number; lastWord: number; count: number; bbox?: Box; fontSize: number; prefix: string; prefixStarted: boolean };
+    type Line = { vertical: boolean; type3Size: number | undefined; baseline: number; firstWord: number; lastWord: number; count: number; bbox?: Box; fontSize: number; prefix: string; prefixStarted: boolean };
     type Block = { kind: number; firstLine: number; count: number; bbox: Box };
     let line: Line | undefined, block: Block | undefined, previousLine: { bbox: Box; baseline: number; fontSize: number } | undefined;
     let word: { position: number; start: number; units: number; bbox: Box; fontSize: number; fontPosition:number; fontUnits:number; color: PdfRgbColor; firstRun: number; lastRun: number; runCount: number } | undefined;
@@ -164,7 +164,8 @@ export class PdfRawTextIndex {
     const flushLine = async () => {
       await flushWord(); if (!line?.count) { line = undefined; return; }
       if (lineCount >= maximum(this.options.maxLines)) throw new PdfError("E_LIMIT", "PDF text line limit exceeded");
-      const position = this.allocate(64); await this.writeRecord(position, [0, line.firstWord, line.count, ...line.bbox!, line.baseline]);
+      // Preserve writing mode after glyph storage is released; layout must not merge vertical columns.
+      const position = this.allocate(72); await this.writeRecord(position, [0, line.firstWord, line.count, ...line.bbox!, line.baseline, Number(line.vertical)]);
       await this.link(lastLine, position); lastLine = position; lineCount++;
       const prefix = line.prefix, kind = line.fontSize >= 15 ? 1 : prefix.startsWith("•") || ((prefix.startsWith("-") || prefix.startsWith("*")) && (prefix[1] === " " || prefix[1] === "\t")) ? 2 : 0;
       const gap = previousLine ? previousLine.baseline - line.baseline : 0;
@@ -189,7 +190,7 @@ export class PdfRawTextIndex {
         if (line && (ordered ? (glyph as PdfOrderedTextGlyph).lineStart : !sameTextLine(direction.diagonal ? lastGlyph! : lineReference!, glyph, true))) await flushLine();
         const geometry: PdfTextGeometry = { matrix: [...glyph.matrix], ...(glyph.vertical ? {vertical:true} : {}), bbox: [...glyph.bbox], baselineY: glyph.baselineY, fontSize: glyph.fontSize, advanceWidth: glyph.advanceWidth };
         if (!line) { lineReference = geometry; lastGlyph = geometry; }
-        line ??= { type3Size: ordered && (glyph as PdfOrderedTextGlyph).wordStart!==undefined ? glyph.type3FontSize : undefined, baseline: glyph.baselineY, firstWord: 0, lastWord: 0, count: 0, fontSize: 12, prefix: "", prefixStarted: false };
+        line ??= { vertical: glyph.vertical === true, type3Size: ordered && (glyph as PdfOrderedTextGlyph).wordStart!==undefined ? glyph.type3FontSize : undefined, baseline: glyph.baselineY, firstWord: 0, lastWord: 0, count: 0, fontSize: 12, prefix: "", prefixStarted: false };
 
         if (!this.options.preserveSpaces && possibleSpace && next?.done) { await flushWord(); return; }
         const wordStart=ordered?(glyph as PdfOrderedTextGlyph).wordStart:undefined;
@@ -326,7 +327,7 @@ export class PdfRawTextIndex {
     const crop=options.crop,{backing,storage,firstBlock,blockCount}=this;
     const assertOpen=this.assertOpen.bind(this),records=this.records.bind(this),allocate=this.allocate.bind(this),writeRecord=this.writeRecord.bind(this),wordText=this.wordText.bind(this);
     const selected=(box:PdfRect)=>!crop||((box[0]+box[2])/2>=crop[0]&&(box[0]+box[2])/2<=crop[2]&&(box[1]+box[3])/2>=crop[1]&&(box[1]+box[3])/2<=crop[3]);
-    const read=async(position:number)=>{assertOpen();const bytes=await backing.read(position,64),view=new DataView(bytes.buffer,bytes.byteOffset,64);return Array.from({length:8},(_,i)=>view.getFloat64(i*8));};
+    const read=async(position:number,size=64)=>{assertOpen();const bytes=await backing.read(position,size),view=new DataView(bytes.buffer,bytes.byteOffset,size);return Array.from({length:size/8},(_,i)=>view.getFloat64(i*8));};
     async function* positions(position:number,count:number){for(let i=0;i<count;i++){assertOpen();if(i&&i%64===0)await new Promise<void>(resolve=>setTimeout(resolve,0));yield position;position=(await read(position))[0]!;}}
     const sortOptions={...this.options,accountStorage:(delta:number)=>{const total=this.orderStorage+delta;if(total+Math.ceil(this.allocated/16384)*16384>maximum(this.options.maxStorageBytes))throw new PdfError("E_LIMIT","PDF text index storage byte limit exceeded");this.orderStorage=total;}};
     const fixed=options.fixedPitch!==undefined&&options.fixedPitch>0;
@@ -334,13 +335,13 @@ export class PdfRawTextIndex {
     // Keep their original order linked for the baseline-tolerance sort below.
     let firstLayoutLine=0,lastLayoutLine=0;
     async function* lines(){for await(const block of records(firstBlock,blockCount))for await(const position of positions(block[1]!,block[2]!)){
-      const line=await read(position);let box:PdfRect|undefined,width=0;
+      const line=await read(position,72);let box:PdfRect|undefined,width=0;
       for await(const word of records(line[1]!,line[2]!))if(selected(bounds(word))){width+=word[2]!+(box?1:0);box=box?mergeBBox(box,bounds(word)):bounds(word);}
       if(!box)continue;
       if(!crop&&fixed)yield position;
       else{
-        const at=allocate(fixed?64:80);
-        await writeRecord(at,[0,line[1]!,line[2]!,...box,line[7]!,...(fixed?[]:[width,0])]);
+        const at=allocate(fixed?72:88);
+        await writeRecord(at,[0,line[1]!,line[2]!,...box,line[7]!,line[8]!,...(fixed?[]:[width,0])]);
         if(!fixed){
           if(lastLayoutLine)await writeRecord(lastLayoutLine,[at]);
           firstLayoutLine||=at;lastLayoutLine=at;
@@ -355,47 +356,49 @@ export class PdfRawTextIndex {
       let failed=false;
       try{
         for await(const position of horizontal.values()){
-          const line=await read(position);let column=0;
+          const line=await read(position,72);let column=0;
+          if(line[8])continue;
           for await(const prior of horizontal.values()){
             if(prior===position)break;
-            const previous=await read(prior),bytes=await backing.read(prior+64,16),view=new DataView(bytes.buffer,bytes.byteOffset,16);
+            const previous=await read(prior,72);if(previous[8])continue;
+            const bytes=await backing.read(prior+72,16),view=new DataView(bytes.buffer,bytes.byteOffset,16);
             const width=view.getFloat64(0),start=view.getFloat64(8);
             const offset=line[3]!>previous[5]!?width+3:previous[5]===previous[3]?0:Math.trunc((line[3]!-previous[3]!)/(previous[5]!-previous[3]!)*width);
             column=Math.max(column,start+offset);
           }
-          await writeRecord(position+72,[column]);
+          await writeRecord(position+80,[column]);
         }
       }catch(error){failed=true;throw error;}finally{await horizontal.close().catch(error=>{if(!failed)throw error;});}
       for(let position=firstLayoutLine;position;position=(await read(position))[0]!)yield position;
     }
-    const order=await PdfTextRecordOrder.create(columnLines(),async(a,b)=>{const x=await read(a),y=await read(b),dy=y[7]!-x[7]!;return Math.abs(dy)>4?dy:x[3]!-y[3]!;},this.storage,sortOptions);
-    const cursor=order.values();let failed=false,previousY:number|undefined,previousEndY=0,previousFontSize=12;
+    const order=await PdfTextRecordOrder.create(columnLines(),async(a,b)=>{const x=await read(a,72),y=await read(b,72),dy=y[7]!-x[7]!;return x[8]&&y[8]?y[3]!-x[3]!||dy:Math.abs(dy)>4?dy:x[3]!-y[3]!;},this.storage,sortOptions);
+    const cursor=order.values();let failed=false,previousY:number|undefined,previousEndY=0,previousFontSize=12,previousVertical=false;
     try{
-      let next=await cursor.next(),pending=next.done?undefined:{position:next.value,record:await read(next.value)};
-      while(pending){const reference=pending.record[7]!;
-        async function* group(){while(pending&&Math.abs(reference-pending.record[7]!)<=4){yield pending.position;next=await cursor.next();pending=next.done?undefined:{position:next.value,record:await read(next.value)};}}
+      let next=await cursor.next(),pending=next.done?undefined:{position:next.value,record:await read(next.value,72)};
+      while(pending){const reference=pending.record[7]!,vertical=!!pending.record[8];
+        async function* group(){while(pending&&(vertical||!pending.record[8]&&Math.abs(reference-pending.record[7]!)<=4)){yield pending.position;next=await cursor.next();pending=next.done?undefined:{position:next.value,record:await read(next.value,72)};if(vertical)break;}}
         const row=await PdfTextRecordOrder.create(group(),async(a,b)=>(await read(a))[3]!-(await read(b))[3]!,this.storage,sortOptions);let rowFailed=false;
         try{
           let baseline=reference;for await(const position of row.values()){baseline=(await read(position))[7]!;break;}
           if(previousY!==undefined){
-            const blanks=options.lineSpacing!==undefined&&options.lineSpacing>0
+            const blanks=vertical||previousVertical?0:options.lineSpacing!==undefined&&options.lineSpacing>0
               ?Math.max(0,Math.min(40,Math.round((previousY-baseline)/options.lineSpacing)-1))
               :Math.max(0,Math.min(4,Math.trunc((previousEndY-baseline)/previousFontSize)-1));
             yield "\n".repeat(1+blanks);
           }
-          previousY=baseline;
+          previousY=baseline;previousVertical=vertical;
           for await(const position of row.values()){
             const line=await read(position);previousEndY=line[7]!;
             for await(const word of records(line[1]!,line[2]!))if(selected(bounds(word))){previousFontSize=word[7]!>0?word[7]!:12;break;}
           }
           const pitch=fixed?options.fixedPitch!:6;
           async function* words(){for await(const linePosition of row.values()){const line=await read(linePosition);for await(const wordPosition of positions(line[1]!,line[2]!)){if(selected(bounds(await read(wordPosition))))yield wordPosition;}}}
-          const wordOrder=fixed?await PdfTextRecordOrder.create(words(),async(a,b)=>(await read(a))[3]!-(await read(b))[3]!,storage,sortOptions):undefined;
+          const wordOrder=fixed&&!vertical?await PdfTextRecordOrder.create(words(),async(a,b)=>(await read(a))[3]!-(await read(b))[3]!,storage,sortOptions):undefined;
           let wordsFailed=false;
           try{
             async function* content(){let length=0;
               if(wordOrder){for await(const position of wordOrder.values()){const word=await read(position),spaces=Math.min(80,Math.max(length>0?1:0,Math.round(word[3]!/pitch)-length));if(spaces){length+=spaces;yield " ".repeat(spaces);}for await(const part of wordText(word)){length+=part.length;yield part;}}}
-              else for await(const position of row.values()){const line=await read(position),bytes=await backing.read(position+72,8),column=new DataView(bytes.buffer,bytes.byteOffset,8).getFloat64(0),spaces=Math.max(length>0?1:0,column-length);length+=spaces;for(let remaining=spaces;remaining>0;){assertOpen();const count=Math.min(2048,remaining);yield " ".repeat(count);remaining-=count;}let seen=false;for await(const word of records(line[1]!,line[2]!)){if(!selected(bounds(word)))continue;if(seen){length++;yield " ";}seen=true;for await(const part of wordText(word)){length+=part.length;yield part;}}}
+              else for await(const position of row.values()){const line=await read(position),bytes=vertical?undefined:await backing.read(position+80,8),column=bytes?new DataView(bytes.buffer,bytes.byteOffset,8).getFloat64(0):0,spaces=Math.max(length>0?1:0,column-length);length+=spaces;for(let remaining=spaces;remaining>0;){assertOpen();const count=Math.min(2048,remaining);yield " ".repeat(count);remaining-=count;}let seen=false;for await(const word of records(line[1]!,line[2]!)){if(!selected(bounds(word)))continue;if(seen){length++;yield " ";}seen=true;for await(const part of wordText(word)){length+=part.length;yield part;}}}
             }
             let length=0,end=0;for await(const part of content()){const kept=part.trimEnd().length;if(kept)end=length+kept;length+=part.length;}
             let emitted=0;for await(const part of content()){assertOpen();const count=Math.min(part.length,end-emitted);if(count>0)yield part.slice(0,count);emitted+=count;if(emitted>=end)break;}

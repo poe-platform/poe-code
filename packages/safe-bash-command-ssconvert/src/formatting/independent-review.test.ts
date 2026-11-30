@@ -11,7 +11,9 @@ const host = { context, book: {}, tick() { context.signal.throwIfAborted(); } };
 
 it.each<[number, string, string]>([
   [12, "0.", "12."], [2.675, "0.00", "2.67"], [1.005, "0.00", "1.00"],
-  [0, "#", "0"], [0, "?", "0"], [0, "??", " 0"], [0, "#.##", "."],
+  // Optional zero digits are suppressed; this profile uses ordinary spaces
+  // for the figure-space placeholders emitted by LibreOffice TEXT.
+  [0, "#", ""], [0, "?", " "], [0, "??", "  "], [0, "#.##", "."],
   [-12, "[<0]0;0", "12"], [-12, "[<0]0", "12"], [-12, "[>=10]0;0", "-12"],
   [-12, "[>0]0;0;0", "12"], [-12, "[>=10]0;[<0]0;0", "12"],
   [1234567, "#,##0", "1,234,567"], [12.5, ".00", ".50"],

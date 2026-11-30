@@ -61,6 +61,7 @@ export interface ColumnDef {
 }
 
 export interface IndexDef {
+  temporary?: boolean;
   name: string;
   tableName: string;
   unique: boolean;
@@ -77,6 +78,7 @@ export interface ViewDef {
 }
 
 export interface TriggerDef {
+  tableTemporary?: boolean;
   temporary?: boolean;
   name: string;
   timing: "BEFORE" | "AFTER" | "INSTEAD OF";
@@ -140,6 +142,10 @@ function* ftsTokens(text: string, query: boolean): SqlSteps<string[]> {
   }
   if (query && !words.length) throw new Error("unsupported FTS5 empty query");
   return words;
+}
+
+function schemaKey(name: string, temporary?: boolean): string {
+  return temporary ? `temp\0${name}` : name;
 }
 
 function tableStorageColumns(table: TableDef): ColumnDef[] {
@@ -850,8 +856,9 @@ class ExprParser {
         } else {
           // IN table_name
           const tblTok = this.tokens[this.pos++];
-          const tblName = tblTok?.value ?? "";
-          left = { kind: "in_subquery", expr: left, subquerySql: `SELECT * FROM "${tblName}"`, not: negated };
+          let tableSql = `"${(tblTok?.value ?? "").replaceAll('"', '""')}"`;
+          if (this.matchValue(".")) tableSql += `."${(this.tokens[this.pos++]?.value ?? "").replaceAll('"', '""')}"`;
+          left = { kind: "in_subquery", expr: left, subquerySql: `SELECT * FROM ${tableSql}`, not: negated };
         }
         continue;
       }
@@ -2229,7 +2236,7 @@ export class SqliteDatabase {
 
     for (const [tblName, rawRows] of image.tableRows.entries()) {
       yield;
-      const tbl = this.findTable(tblName);
+      const tbl = this.findTable(tblName, "main");
       if (!tbl) {
         continue;
       }
@@ -2279,7 +2286,7 @@ export class SqliteDatabase {
         yield;
         const tName = String(r.values[0] ?? "");
         const seqVal = Number(r.values[1] ?? 0);
-        const tbl = this.findTable(tName);
+        const tbl = this.findTable(tName, "main");
         if (tbl && Number.isFinite(seqVal)) {
           tbl.maxAutoInc = Math.max(tbl.maxAutoInc, seqVal);
           tbl.nextRowId = Math.max(tbl.nextRowId, seqVal + 1);
@@ -2295,7 +2302,7 @@ export class SqliteDatabase {
         if (meta.autoInc) {
           for (const [k, v] of Object.entries(meta.autoInc)) {
             yield;
-            const tbl = this.findTable(k);
+            const tbl = this.findTable(k, "main");
             if (tbl) {
               tbl.maxAutoInc = Math.max(tbl.maxAutoInc, v);
               tbl.nextRowId = Math.max(tbl.nextRowId, v + 1);
@@ -2313,7 +2320,7 @@ export class SqliteDatabase {
   }
 
   private *serializeToBytesSteps(): SqlSteps<Uint8Array> {
-    if ([...this.tables.values()].some((table) => table.fts5)) {
+    if ([...this.tables.values()].some((table) => table.fts5 && !table.temporary)) {
       throw new Error("unsupported FTS5 binary persistence; use a SQL dump");
     }
     const master: StoredTableMeta[] = [];
@@ -2411,7 +2418,7 @@ export class SqliteDatabase {
       }
     }
 
-    if ((hasAutoIncTable || seqRows.length > 0 || this.schemaOrder.includes("table:sqlite_sequence")) && !this.findTable("sqlite_sequence")) {
+    if ((hasAutoIncTable || seqRows.length > 0 || this.schemaOrder.includes("table:sqlite_sequence")) && !this.findTable("sqlite_sequence", "main")) {
       master.push({
         type: "table",
         name: "sqlite_sequence",
@@ -2424,7 +2431,7 @@ export class SqliteDatabase {
 
     for (const idx of this.indexes.values()) {
       yield;
-      if (this.findTable(idx.tableName)?.temporary) continue;
+      if (idx.temporary) continue;
       master.push({
         type: "index",
         name: idx.name,
@@ -2432,7 +2439,7 @@ export class SqliteDatabase {
         rootpage: rootPageCounter++,
         sql: idx.sql
       });
-      const tbl = this.findTable(idx.tableName);
+      const tbl = this.findTable(idx.tableName, idx.temporary ? "temp" : "main");
       if (tbl) {
         const entries: SqlValue[][] = yield* stepMap(tbl.rows, function* (r) { yield;
           return [
@@ -2487,7 +2494,7 @@ export class SqliteDatabase {
     const tbl = this.findTable(tableName);
     if (!tbl) return undefined;
     const lowerTbl = tbl.name.toLowerCase();
-    const hasTriggers = Array.from(this.triggers.values()).some((tr) => tr.tableName.toLowerCase() === lowerTbl);
+    const hasTriggers = Array.from(this.triggers.values()).some((tr) => tr.tableName.toLowerCase() === lowerTbl && !!tr.tableTemporary === !!tbl.temporary);
     const hasComplexCols = tbl.columns.some(
       (c) => Boolean(c.checkExpr || c.generatedExpr || (c.primaryKey && c.type.toUpperCase() === "INTEGER" && !tbl.withoutRowId && tbl.primaryKeyCols.length === 1))
     );
@@ -2550,14 +2557,19 @@ export class SqliteDatabase {
     signal.throwIfAborted(); return true;
   }
 
-  public findTable(name: string): TableDef | undefined {
+  private lookupSchema: string | undefined;
+
+  public findTable(name: string, schema = this.lookupSchema): TableDef | undefined {
     const lower = name.toLowerCase();
-    for (const [k, v] of this.tables) {
-      if (k.toLowerCase() === lower) {
-        return v;
-      }
+    if (schema !== undefined && !["main", "temp"].includes(schema.toLowerCase())) return undefined;
+    let main: TableDef | undefined;
+    for (const table of this.tables.values()) {
+      if (table.name.toLowerCase() !== lower) continue;
+      if (schema !== undefined && !!table.temporary !== (schema.toLowerCase() === "temp")) continue;
+      if (table.temporary) return table;
+      main = table;
     }
-    return undefined;
+    return main;
   }
 
   public *viewColumns(name: string): SqlSteps<string[]> {
@@ -2626,7 +2638,7 @@ export class SqliteDatabase {
           : "in prepare, too many SQL variables");
       }
     }
-    const bindingTable = this.findTable("sqlite_parameters");
+    const bindingTable = this.findTable("sqlite_parameters", "temp");
     if (bindingTable?.temporary && tokens.some(token => token.parameter)) {
       // Capture shell bindings before mutation; RETURNING and nested queries use
       // the same values that were bound when the statement was prepared.
@@ -2807,9 +2819,8 @@ export class SqliteDatabase {
   private *executePragma(tokens: Token[]): SqlSteps<QueryResultSet | null> {
     // PRAGMA [schema.]name [= value | (value)]
     let idx = 1;
-    if (tokens[idx + 1]?.value === ".") {
-      idx += 2;
-    }
+    const schema = tokens[idx + 1]?.value === "." ? tokens[idx]!.value : undefined;
+    if (schema !== undefined) idx += 2;
     const name = (tokens[idx]?.value ?? "").toLowerCase();
     idx += 1;
     let arg: string | undefined;
@@ -2883,7 +2894,7 @@ export class SqliteDatabase {
     if (name === "table_info" || name === "table_xinfo") {
       const cols = ["cid", "name", "type", "notnull", "dflt_value", "pk"];
       if (name === "table_xinfo") cols.push("hidden");
-      const tbl = this.findTable(arg ?? "");
+      const tbl = this.findTable(arg ?? "", schema);
       if (!tbl) {
         const view = this.findView(arg ?? "");
         if (!view) return {columns: cols, rows: []};
@@ -2913,12 +2924,12 @@ export class SqliteDatabase {
       return { columns: cols, rows };
     }
     if (name === "index_list") {
-      const tName = (arg ?? "").toLowerCase();
+      const table = this.findTable(arg ?? "", schema);
       const rows: SqlValue[][] = [];
       let seq = 0;
       for (const idxDef of this.indexes.values()) {
         yield;
-        if (idxDef.tableName.toLowerCase() === tName) {
+        if (table && idxDef.tableName.toLowerCase() === table.name.toLowerCase() && !!idxDef.temporary === !!table.temporary) {
           rows.push([seq++, idxDef.name, idxDef.unique ? 1 : 0, "c", 0]);
         }
       }
@@ -2926,10 +2937,11 @@ export class SqliteDatabase {
     }
     if (name === "index_info") {
       const iName = (arg ?? "").toLowerCase();
-      for (const idxDef of this.indexes.values()) {
+      for (const idxDef of [...this.indexes.values()].sort((a, b) => Number(!!b.temporary) - Number(!!a.temporary))) {
         yield;
+        if (schema !== undefined && schema.toLowerCase() !== (idxDef.temporary ? "temp" : "main")) continue;
         if (idxDef.name.toLowerCase() === iName) {
-          const tbl = this.findTable(idxDef.tableName);
+          const tbl = this.findTable(idxDef.tableName, idxDef.temporary ? "temp" : "main");
           const rows: SqlValue[][] = idxDef.columns.map((colName, seqno) => {
             const cid =
               tbl?.columns.findIndex((c) => c.name.toLowerCase() === colName.toLowerCase()) ?? 0;
@@ -2943,7 +2955,7 @@ export class SqliteDatabase {
     if (name === "foreign_key_list") {
       return {
         columns: ["id", "seq", "table", "from", "to", "on_update", "on_delete", "match"],
-        rows: (this.findTable(arg ?? "")?.foreignKeys ?? []).flatMap((key, id) =>
+        rows: (this.findTable(arg ?? "", schema)?.foreignKeys ?? []).flatMap((key, id) =>
           key.columns.map((column, seq) => [id, seq, key.table, column, key.target[seq] ?? null, key.onUpdate, key.onDelete, "NONE"]))
       };
     }
@@ -2995,8 +3007,11 @@ export class SqliteDatabase {
       ifNotExists = true;
       idx += 3;
     }
-    if (tokens[idx + 1]?.value === ".") {
-      temporary ||= tokens[idx]?.value.toLowerCase() === "temp";
+    const schema = tokens[idx + 1]?.value === "." ? tokens[idx]!.value.toLowerCase() : undefined;
+    if (schema !== undefined) {
+      if (!["main", "temp"].includes(schema)) throw new Error(`unknown database ${schema}`);
+      if (temporary && schema !== "temp") throw new Error("temporary table name must be unqualified");
+      temporary ||= schema === "temp";
       idx += 2;
     }
     const objName = tokens[idx]?.value ?? "";
@@ -3004,7 +3019,7 @@ export class SqliteDatabase {
     idx += 1;
 
     if (kind === "TABLE") {
-      if (this.findTable(objName)) {
+      if (this.findTable(objName, temporary ? "temp" : "main")) {
         if (ifNotExists) {
           return;
         }
@@ -3041,8 +3056,8 @@ export class SqliteDatabase {
         if (!columns.length || tokens[idx]?.value !== ")" || idx !== tokens.length - 1) {
           throw new Error("unsupported FTS5 table definition");
         }
-        this.schemaOrder.push(`table:${objName}`);
-        this.tables.set(objName, {
+        this.schemaOrder.push(`table:${schemaKey(objName, temporary)}`);
+        this.tables.set(schemaKey(objName, temporary), {
         temporary,
           name: objName, sql, columns, rows: [], nextRowId: 1, maxAutoInc: 0,
           withoutRowId: false, strict: false, primaryKeyCols: [], uniqueColSets: [], fts5: true
@@ -3085,8 +3100,8 @@ export class SqliteDatabase {
         const schemaLength = [objName, ...res.columns].reduce((length, name) =>
           length + new TextEncoder().encode(name.replaceAll('"', '""')).length + 2, columns.length * 5);
         const multiline = schemaLength >= 50;
-        this.schemaOrder.push(`table:${objName}`);
-        this.tables.set(objName, {
+        this.schemaOrder.push(`table:${schemaKey(objName, temporary)}`);
+        this.tables.set(schemaKey(objName, temporary), {
         temporary,
           name: objName,
           sql: `CREATE TABLE ${schemaIdentifier(objName)}(${multiline ? "\n  " : ""}${columns
@@ -3273,9 +3288,9 @@ export class SqliteDatabase {
         }
       }
 
-      this.schemaOrder.push(`table:${objName}`);
-      if (columns.some(column => column.autoIncrement) && !this.schemaOrder.includes("table:sqlite_sequence")) this.schemaOrder.push("table:sqlite_sequence");
-      this.tables.set(objName, {
+      this.schemaOrder.push(`table:${schemaKey(objName, temporary)}`);
+      if (columns.some(column => column.autoIncrement) && !this.schemaOrder.includes(`table:${schemaKey("sqlite_sequence", temporary)}`)) this.schemaOrder.push(`table:${schemaKey("sqlite_sequence", temporary)}`);
+      this.tables.set(schemaKey(objName, temporary), {
         temporary,
         name: objName,
         sql,
@@ -3295,19 +3310,17 @@ export class SqliteDatabase {
     }
 
     if (kind === "INDEX") {
-      if (this.indexes.has(objName)) {
-        if (ifNotExists) {
-          return;
-        }
-        throw new Error(`index ${objName} already exists`);
-      }
       // ON table_name (col1, col2...)
       const onIdx = tokens.findIndex((t, i) => {
         return i >= idx && t.value.toUpperCase() === "ON";
       });
       const tableName = tokens[onIdx + 1]?.value ?? "";
-      const tbl = this.findTable(tableName);
+      const tbl = this.findTable(tableName, schema ?? (temporary ? "temp" : undefined));
       if (!tbl) throw new Error(`no such table: ${tableName}`);
+      if ([...this.indexes.values()].some(index => index.name.toLowerCase() === objName.toLowerCase() && !!index.temporary === !!tbl.temporary)) {
+        if (ifNotExists) return;
+        throw new Error(`index ${objName} already exists`);
+      }
       if (tbl.name.toLowerCase() === "sqlite_parameters") throw new Error("table sqlite_parameters may not be indexed");
       const cols: string[] = [];
       const collations: string[] = [];
@@ -3355,8 +3368,8 @@ export class SqliteDatabase {
           if ((yield* compareKeys(keys[i - 1]!, keys[i]!)) === 0) throw new SqliteConstraintError(`UNIQUE constraint failed: ${cols.map(column => `${tbl.name}.${column}`).join(", ")}`);
         }
       }
-      this.schemaOrder.push(`index:${objName}`);
-      this.indexes.set(objName, { name: objName, tableName: tbl.name, unique, columns: cols, collations, sql });
+      this.schemaOrder.push(`index:${schemaKey(objName, tbl.temporary)}`);
+      this.indexes.set(schemaKey(objName, tbl.temporary), { temporary: !!tbl.temporary, name: objName, tableName: tbl.name, unique, columns: cols, collations, sql });
       return;
     }
 
@@ -3395,12 +3408,6 @@ export class SqliteDatabase {
     }
 
     if (kind === "TRIGGER") {
-      if (this.triggers.has(objName)) {
-        if (ifNotExists) {
-          return;
-        }
-        throw new Error(`trigger ${objName} already exists`);
-      }
       let timing: TriggerDef["timing"] = "AFTER";
       const tWord = (tokens[idx]?.value ?? "").toUpperCase();
       if (tWord === "BEFORE") {
@@ -3429,8 +3436,16 @@ export class SqliteDatabase {
       if (tokens[idx]?.value.toUpperCase() === "ON") {
         idx += 1;
       }
+      const tableSchema = tokens[idx + 1]?.value === "." ? tokens[idx]!.value : temporary ? undefined : schema;
       if (tokens[idx + 1]?.value === ".") idx += 2;
       const tableName = tokens[idx]?.value ?? "";
+      const table = this.findTable(tableName, tableSchema);
+      if (!table && !this.findView(tableName)) throw new Error(`no such table: ${tableName}`);
+      temporary ||= !!table?.temporary;
+      if ([...this.triggers.values()].some(trigger => trigger.name.toLowerCase() === objName.toLowerCase() && !!trigger.temporary === temporary)) {
+        if (ifNotExists) return;
+        throw new Error(`trigger ${objName} already exists`);
+      }
       if (tableName.toLowerCase() === "sqlite_parameters") throw new Error("cannot create trigger on system table");
       idx += 1;
       if (
@@ -3453,9 +3468,10 @@ export class SqliteDatabase {
       }
       const beginMatch = /\bBEGIN\b([\s\S]*)\bEND\s*$/i.exec(sql);
       const bodySql = beginMatch ? beginMatch[1]!.trim() : "";
-      this.schemaOrder.push(`trigger:${objName}`);
-      this.triggers.set(objName, {
-        temporary: temporary || !!this.findTable(tableName)?.temporary,
+      this.schemaOrder.push(`trigger:${schemaKey(objName, temporary)}`);
+      this.triggers.set(schemaKey(objName, temporary), {
+        tableTemporary: !!table?.temporary,
+        temporary,
         name: objName,
         timing,
         event,
@@ -3630,27 +3646,26 @@ export class SqliteDatabase {
       ifExists = true;
       idx += 2;
     }
-    if (tokens[idx + 1]?.value === ".") {
-      idx += 2;
-    }
+    const schema = tokens[idx + 1]?.value === "." ? tokens[idx]!.value : undefined;
+    if (schema !== undefined) idx += 2;
     const name = tokens[idx]?.value ?? "";
 
     if (kind === "TABLE") {
-      const tbl = this.findTable(name);
+      const tbl = this.findTable(name, schema);
       if (!tbl) {
         if (ifExists) {
           return;
         }
-        throw new Error(`no such table: ${name}`);
+        throw new Error(`no such table: ${schema ? schema + "." : ""}${name}`);
       }
-      this.tables.delete(tbl.name);
+      this.tables.delete(schemaKey(tbl.name, tbl.temporary));
       for (const [k, v] of this.indexes) {
-        if (v.tableName.toLowerCase() === name.toLowerCase()) {
+        if (v.tableName.toLowerCase() === tbl.name.toLowerCase() && !!v.temporary === !!tbl.temporary) {
           this.indexes.delete(k);
         }
       }
       for (const [k, v] of this.triggers) {
-        if (v.tableName.toLowerCase() === name.toLowerCase()) {
+        if (v.tableName.toLowerCase() === tbl.name.toLowerCase() && !!v.tableTemporary === !!tbl.temporary) {
           this.triggers.delete(k);
         }
       }
@@ -3663,34 +3678,20 @@ export class SqliteDatabase {
         throw new Error(`no such view: ${name}`);
       }
       this.views.delete(v.name);
-    } else if (kind === "INDEX") {
+    } else if (kind === "INDEX" || kind === "TRIGGER") {
+      const objects = kind === "INDEX" ? this.indexes : this.triggers;
       let found: string | undefined;
-      for (const k of this.indexes.keys()) {
-        if (k.toLowerCase() === name.toLowerCase()) {
-          found = k;
-        }
+      for (const [key, object] of objects) {
+        if (object.name.toLowerCase() !== name.toLowerCase()) continue;
+        if (schema !== undefined && schema.toLowerCase() !== (object.temporary ? "temp" : "main")) continue;
+        found = key;
+        if (object.temporary) break;
       }
-      if (!found) {
-        if (ifExists) {
-          return;
-        }
-        throw new Error(`no such index: ${name}`);
+      if (found === undefined) {
+        if (ifExists) return;
+        throw new Error(`no such ${kind.toLowerCase()}: ${schema ? schema + "." : ""}${name}`);
       }
-      this.indexes.delete(found);
-    } else if (kind === "TRIGGER") {
-      let found: string | undefined;
-      for (const k of this.triggers.keys()) {
-        if (k.toLowerCase() === name.toLowerCase()) {
-          found = k;
-        }
-      }
-      if (!found) {
-        if (ifExists) {
-          return;
-        }
-        throw new Error(`no such trigger: ${name}`);
-      }
-      this.triggers.delete(found);
+      objects.delete(found);
     }
     const remaining = new Set([
       ...[...this.tables.keys()].map(name => `table:${name}`),
@@ -3698,19 +3699,18 @@ export class SqliteDatabase {
       ...[...this.views.keys()].map(name => `view:${name}`),
       ...[...this.triggers.keys()].map(name => `trigger:${name}`),
     ]);
-    this.schemaOrder = this.schemaOrder.filter(key => key === "table:sqlite_sequence" || remaining.has(key));
+    this.schemaOrder = this.schemaOrder.filter(key => key === "table:sqlite_sequence" || key === `table:${schemaKey("sqlite_sequence", true)}` || remaining.has(key));
   }
 
   private *executeAlter(tokens: Token[]): SqlSteps<void> {
     // ALTER TABLE name RENAME TO new_name | RENAME [COLUMN] old TO new | ADD [COLUMN] col_def | DROP [COLUMN] col
     let idx = 2;
-    if (tokens[idx + 1]?.value === ".") {
-      idx += 2;
-    }
+    const schema = tokens[idx + 1]?.value === "." ? tokens[idx]!.value : undefined;
+    if (schema !== undefined) idx += 2;
     const tblName = tokens[idx]?.value ?? "";
-    const tbl = this.findTable(tblName);
+    const tbl = this.findTable(tblName, schema);
     if (!tbl) {
-      throw new Error(`no such table: ${tblName}`);
+      throw new Error(`no such table: ${schema ? schema + "." : ""}${tblName}`);
     }
     if (tbl.name.toLowerCase() === "sqlite_parameters") throw new Error("table sqlite_parameters may not be altered");
     idx += 1;
@@ -3723,35 +3723,39 @@ export class SqliteDatabase {
           throw new Error("in prepare, syntax error in ALTER TABLE RENAME TO");
         }
         const newName = tokens[idx + 1]?.value ?? "";
-        if (this.findTable(newName) || this.findView(newName) || [...this.indexes.keys()].some(name => name.toLowerCase() === newName.toLowerCase())) {
+        if (this.findTable(newName, tbl.temporary ? "temp" : "main") || !tbl.temporary && this.findView(newName) || [...this.indexes.values()].some(index => index.name.toLowerCase() === newName.toLowerCase() && !!index.temporary === !!tbl.temporary)) {
           throw new Error(`in prepare, there is already another table or index with this name: ${newName}`);
         }
         for (const [name, index] of this.indexes) {
-          if (index.tableName.toLowerCase() !== tbl.name.toLowerCase()) continue;
+          if (index.tableName.toLowerCase() !== tbl.name.toLowerCase() || !!index.temporary !== !!tbl.temporary) continue;
           const indexTokens = tokenizeSql(index.sql);
           const owner = indexTokens.findIndex(token => token.type === "word" && token.value.toUpperCase() === "ON") + 1;
           indexTokens[owner] = {type: "ident", value: newName, raw: `"${newName.replaceAll('"', '""')}"`, leading: indexTokens[owner]?.leading ?? " "};
           this.indexes.set(name, {...index, tableName: newName, sql: reconstructTokensSql(indexTokens)});
         }
         for (const [name, trigger] of this.triggers) {
-          if (trigger.tableName.toLowerCase() !== tbl.name.toLowerCase()) continue;
+          if (trigger.tableName.toLowerCase() !== tbl.name.toLowerCase() || !!trigger.tableTemporary !== !!tbl.temporary) continue;
           const triggerTokens = tokenizeSql(trigger.sql);
-          const owner = triggerTokens.findIndex(token => token.type === "word" && token.value.toUpperCase() === "ON") + 1;
+          let owner = triggerTokens.findIndex(token => token.type === "word" && token.value.toUpperCase() === "ON") + 1;
+          if (triggerTokens[owner + 1]?.value === ".") owner += 2;
           triggerTokens[owner] = {type: "ident", value: newName, raw: `"${newName.replaceAll('"', '""')}"`, leading: triggerTokens[owner]?.leading ?? " "};
           this.triggers.set(name, {...trigger, tableName: newName, sql: reconstructTokensSql(triggerTokens)});
         }
+        const tableSchema = tbl.temporary ? "temp" : "main";
         for (const [name, view] of this.views) {
           this.views.set(name, {...view,
-            selectSql: renameSqlTableReferences(view.selectSql, tbl.name, newName),
-            sql: renameSqlTableReferences(view.sql, tbl.name, newName)});
+            selectSql: renameSqlTableReferences(view.selectSql, tbl.name, newName, tableSchema, "main"),
+            sql: renameSqlTableReferences(view.sql, tbl.name, newName, tableSchema, "main")});
         }
         for (const [name, trigger] of this.triggers) {
+          const unqualifiedSchema = trigger.temporary && this.findTable(tbl.name)?.temporary ? "temp" : "main";
           this.triggers.set(name, {...trigger,
-            bodySql: renameSqlTableReferences(trigger.bodySql, tbl.name, newName),
-            whenExpr: trigger.whenExpr === undefined ? undefined : renameSqlTableReferences(trigger.whenExpr, tbl.name, newName),
-            sql: renameSqlTableReferences(trigger.sql, tbl.name, newName)});
+            bodySql: renameSqlTableReferences(trigger.bodySql, tbl.name, newName, tableSchema, unqualifiedSchema),
+            whenExpr: trigger.whenExpr === undefined ? undefined : renameSqlTableReferences(trigger.whenExpr, tbl.name, newName, tableSchema, unqualifiedSchema),
+            sql: renameSqlTableReferences(trigger.sql, tbl.name, newName, tableSchema, unqualifiedSchema)});
         }
         for (const child of this.tables.values()) {
+          if (!!child.temporary !== !!tbl.temporary) continue;
           if (!child.foreignKeys?.some(key => key.table.toLowerCase() === tbl.name.toLowerCase())) continue;
           const childTokens = tokenizeSql(child.sql);
           let depth = 0;
@@ -3771,8 +3775,8 @@ export class SqliteDatabase {
             if (key.table.toLowerCase() === tbl.name.toLowerCase()) key.table = newName;
           }
         }
-        this.schemaOrder = this.schemaOrder.map(key => key === `table:${tbl.name}` ? `table:${newName}` : key);
-        this.tables.delete(tbl.name);
+        this.schemaOrder = this.schemaOrder.map(key => key === `table:${schemaKey(tbl.name, tbl.temporary)}` ? `table:${schemaKey(newName, tbl.temporary)}` : key);
+        this.tables.delete(schemaKey(tbl.name, tbl.temporary));
         tbl.name = newName;
         const schemaTokens = tokenizeSql(tbl.sql);
         let owner = schemaTokens.findIndex(token => token.type === "word" && token.value.toUpperCase() === "TABLE") + 1;
@@ -3780,7 +3784,7 @@ export class SqliteDatabase {
         if (schemaTokens[owner + 1]?.value === ".") owner += 2;
         schemaTokens[owner] = {type: "ident", value: newName, raw: `"${newName.replaceAll('"', '""')}"`, leading: schemaTokens[owner]?.leading ?? " "};
         tbl.sql = reconstructTokensSql(schemaTokens);
-        this.tables.set(newName, tbl);
+        this.tables.set(schemaKey(newName, tbl.temporary), tbl);
         return;
       }
       if (tokens[idx]?.value.toUpperCase() === "COLUMN") {
@@ -3889,7 +3893,7 @@ export class SqliteDatabase {
   }
 
   private *fireTriggers(
-    tableName: string,
+    table: TableDef,
     timing: TriggerDef["timing"],
     event: TriggerDef["event"],
     oldRow?: Record<string, SqlValue>,
@@ -3900,52 +3904,57 @@ export class SqliteDatabase {
       for (const tr of this.triggers.values()) {
         yield;
         if (
-          tr.tableName.toLowerCase() === tableName.toLowerCase() &&
+          tr.tableName.toLowerCase() === table.name.toLowerCase() &&
+          !!tr.tableTemporary === !!table.temporary &&
           tr.timing === timing &&
           tr.event === event
         ) {
-          const ctx: Record<string, SqlValue> = {};
-          if (oldRow) {
-            for (const [k, v] of Object.entries(oldRow)) {
-              yield;
-              ctx[`OLD.${k}`] = v;
-              ctx[`old.${k}`] = v;
-            }
-          }
-          if (newRow) {
-            for (const [k, v] of Object.entries(newRow)) {
-              yield;
-              ctx[`NEW.${k}`] = v;
-              ctx[`new.${k}`] = v;
-            }
-          }
-          if (tr.whenExpr) {
-            const cond = yield* this.evalExprSteps(parseExprSql(tr.whenExpr), ctx, []);
-            if (!isTruthy(cond)) {
-              continue;
-            }
-          }
-          let body = tr.bodySql;
-          // Substitute NEW.col and OLD.col references with SQL literals in trigger body
-          body = body.replace(
-            /\b(NEW|OLD)\.([A-Za-z0-9_]+)\b/gi,
-            (_, prefix: string, col: string) => {
-              const source = prefix.toUpperCase() === "NEW" ? newRow : oldRow;
-              if (!source) {
-                return "NULL";
-              }
-              const matchKey = Object.keys(source).find((k) => k.toLowerCase() === col.toLowerCase());
-              const val = matchKey ? source[matchKey] : null;
-              return this.toSqlLiteral(val ?? null);
-            }
-          );
+          const lookupSchema = this.lookupSchema;
+          this.lookupSchema = tr.temporary ? undefined : "main";
           try {
+            const ctx: Record<string, SqlValue> = {};
+            if (oldRow) {
+              for (const [k, v] of Object.entries(oldRow)) {
+                yield;
+                ctx[`OLD.${k}`] = v;
+                ctx[`old.${k}`] = v;
+              }
+            }
+            if (newRow) {
+              for (const [k, v] of Object.entries(newRow)) {
+                yield;
+                ctx[`NEW.${k}`] = v;
+                ctx[`new.${k}`] = v;
+              }
+            }
+            if (tr.whenExpr) {
+              const cond = yield* this.evalExprSteps(parseExprSql(tr.whenExpr), ctx, []);
+              if (!isTruthy(cond)) {
+                continue;
+              }
+            }
+            let body = tr.bodySql;
+            // Substitute NEW.col and OLD.col references with SQL literals in trigger body
+            body = body.replace(
+              /\b(NEW|OLD)\.([A-Za-z0-9_]+)\b/gi,
+              (_, prefix: string, col: string) => {
+                const source = prefix.toUpperCase() === "NEW" ? newRow : oldRow;
+                if (!source) {
+                  return "NULL";
+                }
+                const matchKey = Object.keys(source).find((k) => k.toLowerCase() === col.toLowerCase());
+                const val = matchKey ? source[matchKey] : null;
+                return this.toSqlLiteral(val ?? null);
+              }
+            );
             yield* this.execSteps(body);
           } catch (err) {
             if (err instanceof SqliteRaiseError && err.action === "IGNORE") {
               return false;
             }
             throw err;
+          } finally {
+            this.lookupSchema = lookupSchema;
           }
         }
       }
@@ -3983,7 +3992,7 @@ export class SqliteDatabase {
     const names = key.target.length ? key.target : parent.primaryKeyCols;
     const columns = names.map(name => parent.columns.find(column => column.name.toLowerCase() === name.toLowerCase()));
     const uniqueSets = [parent.primaryKeyCols, ...parent.uniqueColSets,
-      ...[...this.indexes.values()].filter(index => index.unique && index.tableName.toLowerCase() === parent.name.toLowerCase()).map(index => index.columns)];
+      ...[...this.indexes.values()].filter(index => index.unique && index.tableName.toLowerCase() === parent.name.toLowerCase() && !!index.temporary === !!parent.temporary).map(index => index.columns)];
     if (names.length !== key.columns.length || columns.some(column => !column) || !uniqueSets.some(set =>
       set.length === names.length && set.every((name, i) => name.toLowerCase() === names[i]!.toLowerCase()))) {
       throw new Error(`foreign key mismatch - referencing ${parent.name}`);
@@ -4005,7 +4014,7 @@ export class SqliteDatabase {
     for (const child of this.tables.values()) {
       for (const key of child.foreignKeys ?? []) {
         yield;
-        const parent = this.findTable(key.table);
+        const parent = this.findTable(key.table, child.temporary ? "temp" : "main");
         for (const row of child.rows) {
           yield;
           if (key.columns.some(name => {
@@ -4021,7 +4030,7 @@ export class SqliteDatabase {
           }
           if (!found) {
             // Enabling enforcement does not validate orphan rows written while it was off.
-            const oldChild = before.tables.get(child.name);
+            const oldChild = before.tables.get(schemaKey(child.name, child.temporary));
             const oldRow = oldChild?.rows.find(old => old.rowid === row.rowid);
             const unchanged = existingRows.has(row) && oldRow && key.columns.every(name => {
               const column = child.columns.find(column => column.name.toLowerCase() === name.toLowerCase())!;
@@ -4029,7 +4038,7 @@ export class SqliteDatabase {
             });
             if (unchanged) {
               let previouslyValid = false;
-              const oldParent = before.tables.get(parent.name);
+              const oldParent = before.tables.get(schemaKey(parent.name, parent.temporary));
               for (const target of oldParent?.rows ?? []) {
                 yield;
                 if (this.foreignKeyMatches(child, oldRow, key, columns, target.data)) { previouslyValid = true; break; }
@@ -4050,7 +4059,7 @@ export class SqliteDatabase {
     for (const child of this.tables.values()) {
       for (const key of child.foreignKeys ?? []) {
         yield;
-        if (key.table.toLowerCase() !== parent.name.toLowerCase()) continue;
+        if (key.table.toLowerCase() !== parent.name.toLowerCase() || !!child.temporary !== !!parent.temporary) continue;
         const columns = this.foreignKeyColumns(parent, key);
         if (newData && columns.every(column => sqlEquals(oldData[column.name] ?? null, newData[column.name] ?? null, column.collate) === true)) continue;
         const action = newData ? key.onUpdate : key.onDelete;
@@ -4068,7 +4077,7 @@ export class SqliteDatabase {
             ? child.primaryKeyCols.map(name => `${quote(name)} IS ${this.toSqlLiteral(row.data[name] ?? null)}`).join(" AND ")
             : `rowid = ${row.rowid}`;
           if (action === "CASCADE" && !newData) {
-            yield* this.executeStatementSteps(`DELETE FROM ${quote(child.name)} WHERE ${where}`);
+            yield* this.executeStatementSteps(`DELETE FROM ${child.temporary ? "temp" : "main"}.${quote(child.name)} WHERE ${where}`);
           } else {
             const assignments = key.columns.map((name, i) => {
               const column = child.columns.find(column => column.name.toLowerCase() === name.toLowerCase())!;
@@ -4076,7 +4085,7 @@ export class SqliteDatabase {
                 : action === "SET DEFAULT" ? column.defaultExpr ?? "NULL" : "NULL";
               return `${quote(name)} = ${value}`;
             });
-            yield* this.executeStatementSteps(`UPDATE ${quote(child.name)} SET ${assignments.join(", ")} WHERE ${where}`);
+            yield* this.executeStatementSteps(`UPDATE ${child.temporary ? "temp" : "main"}.${quote(child.name)} SET ${assignments.join(", ")} WHERE ${where}`);
           }
         }
       }
@@ -4133,7 +4142,7 @@ export class SqliteDatabase {
     // Table constraints and indexes have independent lifetimes and collations.
     for (const index of this.indexes.values()) {
       yield;
-      if (index.unique && index.tableName.toLowerCase() === tbl.name.toLowerCase()) {
+      if (index.unique && index.tableName.toLowerCase() === tbl.name.toLowerCase() && !!index.temporary === !!tbl.temporary) {
         resolvedKeySets.push(index.columns.map((cKey, i) => ({ cKey, collate: index.collations?.[i] ?? tbl.columns.find(col => col.name === cKey)?.collate ?? "BINARY" })));
       }
     }
@@ -4281,15 +4290,14 @@ export class SqliteDatabase {
     if (tokens[idx]?.value.toUpperCase() === "INTO") {
       idx += 1;
     }
-    if (tokens[idx + 1]?.value === ".") {
-      idx += 2;
-    }
+    const schema = tokens[idx + 1]?.value === "." ? tokens[idx]!.value : undefined;
+    if (schema !== undefined) idx += 2;
     const tableName = tokens[idx]?.value ?? "";
     idx += 1;
 
-    const tbl = this.findTable(tableName);
+    const tbl = this.findTable(tableName, schema);
     if (!tbl) {
-      throw new Error(`no such table: ${tableName}`);
+      throw new Error(`no such table: ${schema ? schema + "." : ""}${tableName}`);
     }
 
     let alias: string | undefined;
@@ -4529,7 +4537,7 @@ export class SqliteDatabase {
       const candidate: TableRow = { rowid, data };
       this.synchronizeRowid(tbl, candidate, targetCols);
       rowid = candidate.rowid;
-      if (!(yield* this.fireTriggers(tbl.name, "BEFORE", "INSERT", undefined, candidate.data))) {
+      if (!(yield* this.fireTriggers(tbl, "BEFORE", "INSERT", undefined, candidate.data))) {
         continue;
       }
 
@@ -4570,12 +4578,12 @@ export class SqliteDatabase {
               tbl.strict
             );
           }
-          if (!(yield* this.fireTriggers(tbl.name, "BEFORE", "UPDATE", oldData, newData))) {
+          if (!(yield* this.fireTriggers(tbl, "BEFORE", "UPDATE", oldData, newData))) {
             continue;
           }
           conflictRow.data = newData;
           yield* this.applyForeignKeyActions(tbl, oldData, newData);
-          yield* this.fireTriggers(tbl.name, "AFTER", "UPDATE", oldData, newData);
+          yield* this.fireTriggers(tbl, "AFTER", "UPDATE", oldData, newData);
           insertedCount += 1;
           affectedRows.push(conflictRow);
           continue;
@@ -4601,7 +4609,7 @@ export class SqliteDatabase {
       this.lastInsertRowid = rowid;
       insertedCount += 1;
       affectedRows.push(candidate);
-      yield* this.fireTriggers(tbl.name, "AFTER", "INSERT", undefined, candidate.data);
+      yield* this.fireTriggers(tbl, "AFTER", "INSERT", undefined, candidate.data);
     }
 
     this.lastChanges = insertedCount;
@@ -4727,14 +4735,13 @@ export class SqliteDatabase {
       conflictAction = tokens[idx + 1]?.value.toUpperCase() ?? "ABORT";
       idx += 2;
     }
-    if (tokens[idx + 1]?.value === ".") {
-      idx += 2;
-    }
+    const schema = tokens[idx + 1]?.value === "." ? tokens[idx]!.value : undefined;
+    if (schema !== undefined) idx += 2;
     const tableName = tokens[idx]?.value ?? "";
     idx += 1;
-    const tbl = this.findTable(tableName);
+    const tbl = this.findTable(tableName, schema);
     if (!tbl) {
-      throw new Error(`no such table: ${tableName}`);
+      throw new Error(`no such table: ${schema ? schema + "." : ""}${tableName}`);
     }
     let alias: string | undefined;
     if (tokens[idx]?.value.toUpperCase() === "AS") idx += 1;
@@ -4858,7 +4865,7 @@ export class SqliteDatabase {
           );
         }
       }
-      if (!(yield* this.fireTriggers(tbl.name, "BEFORE", "UPDATE", oldData, newData))) {
+      if (!(yield* this.fireTriggers(tbl, "BEFORE", "UPDATE", oldData, newData))) {
         continue;
       }
       const candidate: TableRow = { rowid: row.rowid, data: newData };
@@ -4885,7 +4892,7 @@ export class SqliteDatabase {
       tbl.maxAutoInc = Math.max(tbl.maxAutoInc, row.rowid);
       updated += 1;
       affectedRows.push(row);
-      yield* this.fireTriggers(tbl.name, "AFTER", "UPDATE", oldData, newData);
+      yield* this.fireTriggers(tbl, "AFTER", "UPDATE", oldData, newData);
     }
 
     this.lastChanges = updated;
@@ -4912,14 +4919,13 @@ export class SqliteDatabase {
     if (tokens[idx]?.value.toUpperCase() === "FROM") {
       idx += 1;
     }
-    if (tokens[idx + 1]?.value === ".") {
-      idx += 2;
-    }
+    const schema = tokens[idx + 1]?.value === "." ? tokens[idx]!.value : undefined;
+    if (schema !== undefined) idx += 2;
     const tableName = tokens[idx]?.value ?? "";
     idx += 1;
-    const tbl = this.findTable(tableName);
+    const tbl = this.findTable(tableName, schema);
     if (!tbl) {
-      throw new Error(`no such table: ${tableName}`);
+      throw new Error(`no such table: ${schema ? schema + "." : ""}${tableName}`);
     }
 
     let alias: string | undefined;
@@ -4981,7 +4987,7 @@ export class SqliteDatabase {
           continue;
         }
       }
-      if (!(yield* this.fireTriggers(tbl.name, "BEFORE", "DELETE", row.data, undefined))) {
+      if (!(yield* this.fireTriggers(tbl, "BEFORE", "DELETE", row.data, undefined))) {
         continue;
       }
       const rowIndex = tbl.rows.indexOf(row);
@@ -4989,7 +4995,7 @@ export class SqliteDatabase {
       tbl.rows.splice(rowIndex, 1);
       deletedRows.push(row);
       yield* this.applyForeignKeyActions(tbl, row.data);
-      yield* this.fireTriggers(tbl.name, "AFTER", "DELETE", row.data, undefined);
+      yield* this.fireTriggers(tbl, "AFTER", "DELETE", row.data, undefined);
     }
 
     this.lastChanges = deletedRows.length;
@@ -7086,11 +7092,13 @@ export class SqliteDatabase {
 
     // Check sqlite_master / sqlite_schema / sqlite_temp_master
     const lowerName = name.toLowerCase();
-    if (lowerName === "sqlite_sequence" && !this.findTable("sqlite_sequence")) {
+    const sequenceSchema = schemaName?.toLowerCase() ?? this.lookupSchema ?? (this.schemaOrder.includes(`table:${schemaKey("sqlite_sequence", true)}`) ? "temp" : "main");
+    if (lowerName === "sqlite_sequence" && !this.findTable("sqlite_sequence", sequenceSchema)) {
       const cols = ["name", "seq"];
       const seqResultRows: Record<string, SqlValue>[] = [];
       for (const tbl of this.tables.values()) {
         yield;
+        if (!!tbl.temporary !== (sequenceSchema === "temp")) continue;
         if (
           (tbl.columns.some((c) => {
             return c.autoIncrement;
@@ -7155,7 +7163,7 @@ export class SqliteDatabase {
       }
       for (const idxDef of this.indexes.values()) {
         yield;
-        if (!!this.findTable(idxDef.tableName)?.temporary !== temporary) continue;
+        if (!!idxDef.temporary !== temporary) continue;
         const entry: Record<string, SqlValue> = {
           type: "index",
           name: idxDef.name,
@@ -7201,28 +7209,32 @@ export class SqliteDatabase {
         }
         masterRows.push(entry);
       }
-      if (!temporary && this.schemaOrder.includes("table:sqlite_sequence") && !this.findTable("sqlite_sequence")) {
+      if (this.schemaOrder.includes(`table:${schemaKey("sqlite_sequence", temporary)}`) && !this.findTable("sqlite_sequence", temporary ? "temp" : "main")) {
         const row: Record<string, SqlValue> = {type: "table", name: "sqlite_sequence", tbl_name: "sqlite_sequence", rootpage: rp++, sql: "CREATE TABLE sqlite_sequence(name,seq)"};
         for (const column of cols) row[`${alias}.${column}`] = row[column]!;
         masterRows.push(row);
       }
       const schemaOrder = new Map(this.schemaOrder.map((key, index) => [key, index]));
-      masterRows.sort((a, b) => (schemaOrder.get(`${a.type}:${a.name}`) ?? Infinity) - (schemaOrder.get(`${b.type}:${b.name}`) ?? Infinity));
+      masterRows.sort((a, b) => (schemaOrder.get(`${a.type}:${schemaKey(String(a.name), temporary)}`) ?? Infinity) - (schemaOrder.get(`${b.type}:${schemaKey(String(b.name), temporary)}`) ?? Infinity));
       return { alias, qualifiedAlias: `${schemaName ?? "main"}.${alias}`, columns: cols, rows: masterRows };
     }
 
-    // Check Views
-    const view = this.findView(name);
-    if (view) {
+    const tbl = this.findTable(name, schemaName);
+    // Persistent views resolve their sources in main, even when temp shadows them.
+    const view = schemaName === undefined || schemaName.toLowerCase() === "main" ? this.findView(name) : undefined;
+    if (view && !tbl?.temporary) {
       if (this.preparingViews.has(view.name)) {
         throw new Error(`view ${view.name} is circularly defined`);
       }
       this.preparingViews.add(view.name);
       let res: QueryResultSet;
       this.indirectSqlDepth++;
+      const lookupSchema = this.lookupSchema;
+      this.lookupSchema = "main";
       try {
         res = (yield* this.executeStatementSteps(view.selectSql, positionalParams, new Map())) ?? {columns: [], rows: []};
       } finally {
+        this.lookupSchema = lookupSchema;
         this.indirectSqlDepth--;
         this.preparingViews.delete(view.name);
       }
@@ -7231,9 +7243,8 @@ export class SqliteDatabase {
     }
 
     // Check Tables
-    const tbl = this.findTable(name);
     if (!tbl) {
-      throw new Error(`no such table: ${name}`);
+      throw new Error(`no such table: ${schemaName ? schemaName + "." : ""}${name}`);
     }
     const cols = tbl.columns.map((c) => {
       return c.name;
@@ -7248,7 +7259,7 @@ export class SqliteDatabase {
         __sources: [r.data]
       } as unknown as Record<string, SqlValue>;
     }, this);
-    return { alias, qualifiedAlias: `${schemaName ?? "main"}.${alias}`, columns: cols, rows, table: tbl, ftsTable: tbl.fts5 ? tbl : undefined };
+    return { alias, qualifiedAlias: `${tbl.temporary ? "temp" : "main"}.${alias}`, columns: cols, rows, table: tbl, ftsTable: tbl.fts5 ? tbl : undefined };
   }
 
   private *evaluateTableValuedFunction(

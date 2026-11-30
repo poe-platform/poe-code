@@ -115,7 +115,7 @@ export interface SqliteEngineInstance {
   loadFromBytes?(bytes: Uint8Array): Promise<void> | void;
   serializeToBytes?(): Promise<Uint8Array> | Uint8Array;
   readonly tables?: Map<string, { name: string; sql: string; temporary?: boolean; columns: { name: string; generatedExpr?: string | undefined }[]; rows: { data: Record<string, SqlValue>; rowid?: number }[] }> | undefined;
-  readonly indexes?: Map<string, { name: string; tableName: string; sql: string }> | undefined;
+  readonly indexes?: Map<string, { name: string; tableName: string; sql: string; temporary?: boolean }> | undefined;
   readonly views?: Map<string, { name: string; sql: string }> | undefined;
   readonly triggers?: Map<string, { name: string; tableName: string; sql: string; temporary?: boolean }> | undefined;
   readonly parameters?: Map<string, SqlValue> | undefined;
@@ -960,7 +960,7 @@ export function createSqlite3Command(options: Sqlite3CommandsOptions = {}): Comm
         const pattern = parts[1];
         let names: string[];
         if (db.tables && db.views) {
-          names = [...db.tables.keys(), ...db.views.keys()]
+          names = [...[...db.tables.values()].map(table => table.name), ...db.views.keys()]
             .filter((n) => !n.toLowerCase().startsWith("sqlite_"))
             .sort((a, b) => (a < b ? -1 : a > b ? 1 : 0));
         } else {
@@ -1094,7 +1094,7 @@ export function createSqlite3Command(options: Sqlite3CommandsOptions = {}): Comm
               }
             }
             for (const idx of db.indexes?.values() ?? []) {
-              if (db.findTable?.(idx.tableName)?.temporary) continue;
+              if (idx.temporary) continue;
               if (!options.dataOnly && selected(idx.name)) {
                 yield `${idx.sql.replace(/;*\s*$/, "")};` + "\n";
               }
@@ -1875,7 +1875,7 @@ export function evalSyncSqlite3(
       }
       if (cmd === ".tables") {
         const pattern = parts[1];
-        const names = [...db.tables.keys(), ...db.views.keys()]
+        const names = [...[...db.tables.values()].map(table => table.name), ...db.views.keys()]
           .filter((n) => !n.toLowerCase().startsWith("sqlite_"))
           .sort((a, b) => (a < b ? -1 : a > b ? 1 : 0));
         const filtered = pattern
@@ -1961,7 +1961,7 @@ export function evalSyncSqlite3(
           }
         }
         for (const idx of db.indexes.values()) {
-          if (db.findTable?.(idx.tableName)?.temporary) continue;
+          if (idx.temporary) continue;
           if (!options.dataOnly && selected(idx.name)) dumpLines.push(`${idx.sql.replace(/;*\s*$/, "")};`);
         }
         for (const v of db.views.values()) {

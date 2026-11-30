@@ -4,7 +4,7 @@ type Scope = {parent: Scope | undefined; bindings: Map<string, boolean>};
 
 // Bind table qualifiers before editing tokens: aliases and CTE names are local
 // names, while a nested query may still refer to an outer table.
-export function renameSqlTableReferences(sql: string, oldName: string, newName: string): string {
+export function renameSqlTableReferences(sql: string, oldName: string, newName: string, tableSchema: string, unqualifiedSchema: string): string {
   const tokens = tokenizeSql(sql);
   const closes = new Map<number, number>();
   const stack: number[] = [];
@@ -104,7 +104,7 @@ export function renameSqlTableReferences(sql: string, oldName: string, newName: 
         const functionEnd = closes.get(after);
         if (functionEnd !== undefined && !write) after = functionEnd + 1;
         else {
-          matches = name === old && (write || schema !== undefined || !ctes.has(name));
+          matches = (schema ?? unqualifiedSchema) === tableSchema && name === old && (write || schema !== undefined || !ctes.has(name));
           if (matches) renamed.add(target);
         }
       }
@@ -124,7 +124,7 @@ export function renameSqlTableReferences(sql: string, oldName: string, newName: 
       }
       if (name !== undefined) {
         scope.bindings.set(name, matches);
-        if (matches) scope.bindings.set(`${schema ?? "main"}.${name}`, true);
+        if (matches) scope.bindings.set(`${schema ?? unqualifiedSchema}.${name}`, true);
       }
       return after - 1;
     };

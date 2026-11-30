@@ -12,6 +12,8 @@ const namespaces = 'xmlns:office="urn:oasis:names:tc:opendocument:xmlns:office:1
 const decimal = '<number:number number:decimal-places="2" number:min-integer-digits="1" number:grouping="true"/>';
 
 const cases = [
+  { name: "engineering notation", body: '<number:scientific-number number:decimal-places="2" number:min-decimal-places="1" number:min-integer-digits="1" number:min-exponent-digits="1" number:exponent-interval="3" number:forced-exponent-sign="false"/>', value: 258900, format: '##0.0#E-0', text: '258.9E3' },
+  { name: "optional decimals", body: '<number:number number:decimal-places="3" number:min-decimal-places="0" number:min-integer-digits="1"/>', value: .5, format: '0.###', text: '0.5' },
   { name: "elapsed minutes", tag: "time-style", attrs: 'number:truncate-on-overflow="false"', body: '<number:minutes number:style="long"/><number:text>:</number:text><number:seconds number:style="long"/>', value: 1.25, format: '[mm]":"ss', text: '1800:00' },
   { name: "fractional seconds", tag: "time-style", body: '<number:minutes number:style="long"/><number:text>:</number:text><number:seconds number:style="long" number:decimal-places="1"/>', value: 0.5, format: 'mm":"ss.0', text: '00:00.0' },
   { name: "elapsed hours", tag: "time-style", attrs: 'number:truncate-on-overflow="false"', body: '<number:hours number:style="long"/><number:text>:</number:text><number:minutes number:style="long"/>', value: 1.25, format: '[h]":"mm', text: '30:00' },

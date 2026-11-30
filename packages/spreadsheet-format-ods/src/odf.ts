@@ -909,8 +909,11 @@ function numberFormat(node: XmlElement, charge: (n?: number) => void): string {
     }
     else if (n.localName === "number" || n.localName === "scientific-number") {
       const digits = integer(attr(n, "decimal-places", numberNs), 0), minimum = integer(attr(n, "min-integer-digits", numberNs), 1);
-      charge(digits + minimum);
-      result += (attr(n, "grouping", numberNs) === "true" ? "#,##" : "") + (minimum ? "0".repeat(minimum) : "#") + (digits ? "." + "0".repeat(digits) : "");
+      const requiredDecimals = Math.min(digits, integer(attr(n, "min-decimal-places", numberNs), digits));
+      const interval = n.localName === "scientific-number" ? integer(attr(n, "exponent-interval", numberNs), 1) : 0;
+      charge(digits + minimum + interval);
+      result += (attr(n, "grouping", numberNs) === "true" ? "#,##" : "") + "#".repeat(Math.max(0, interval - minimum))
+        + (minimum ? "0".repeat(minimum) : "#") + (digits ? "." + "0".repeat(requiredDecimals) + "#".repeat(digits - requiredDecimals) : "");
       if (n.localName === "scientific-number") {
         const exponentDigits = integer(attr(n, "min-exponent-digits", numberNs), 2);
         charge(exponentDigits); result += (attr(n, "forced-exponent-sign", numberNs) === "false" ? "E-" : "E+") + "0".repeat(exponentDigits);

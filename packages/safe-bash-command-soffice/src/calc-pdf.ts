@@ -11,6 +11,7 @@ import { dateSerial } from "@poe-code/spreadsheet-engine/formulas/functions/date
 import { parseFormatSections, selectFormatSection } from "@poe-code/spreadsheet-engine/formatting/sections";
 import { scanFormat } from "@poe-code/spreadsheet-engine/formatting/numeric";
 import { parseExpression } from "@poe-code/spreadsheet-engine/formulas/parser";
+import { localReferenceRange } from "@poe-code/spreadsheet-engine/formulas/local-references";
 import { serializeExpression, serializeReference } from "@poe-code/spreadsheet-engine/formulas/serialization";
 import { odfGrammar, gnumericGrammar } from "@poe-code/spreadsheet-engine/formulas/conventions";
 import { recalculateWorkbook } from "@poe-code/spreadsheet-engine/formulas/recalculation";
@@ -146,7 +147,25 @@ export const calcPdf: Codec = {
         }) || sheet.rows?.some(axis => { tick(); return paintedStyle(axis.style); })
           || sheet.columns?.some(axis => { tick(); return paintedStyle(axis.style); })
           || sheet.unsupportedRecords?.some(record => { tick(); return ["drawing", "wsDr", "Objects", "Styles"].includes(record.kind); })
-          || book.names?.some(name => { tick(); return name.name === "Print_Area" && (name.sheet === undefined || name.sheet === sheet.id); });
+          || book.names?.some(name => {
+            tick();
+            if (name.name !== "Print_Area" || name.sheet !== undefined && name.sheet !== sheet.id) return false;
+            const position = name.position ?? { sheet: sheet.id, row: 0, column: 0 };
+            const parsed = parseExpression(name.expression, { grammar: gnumericGrammar, position, workbook: book,
+              signal: context.signal, onWork: tick, maximumDepth: context.limits.formulaDepth });
+            if (!parsed.ok) return false;
+            // XLS supplies #REF! placeholders for unused tabs. Only actual local
+            // ranges (including unions) make an otherwise empty tab printable.
+            const pending = [parsed.document.root];
+            while (pending.length) {
+              tick();
+              const part = pending.pop()!;
+              if (part.kind === "parentheses") pending.push(part.child);
+              else if (part.kind === "binary" && part.op === "union") pending.push(part.left, part.right);
+              else if (part.kind === "reference" && localReferenceRange(book, part, position)?.sheets.some(target => target.id === sheet.id)) return true;
+            }
+            return false;
+          });
         if (!content) continue;
         sheets.push({ ...sheet, unsupportedRecords: [...(sheet.unsupportedRecords ?? []), ...(await calcCharts(book, sheet, context)), ...(await calcShapes(book, sheet, context))] });
         continue;

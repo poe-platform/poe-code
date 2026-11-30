@@ -1,5 +1,6 @@
 import assert from "node:assert/strict";
 import { it } from "node:test";
+import { readFileSync } from "node:fs";
 import { PdfDocument } from "@poe-code/pdf-ast";
 import { MemoryFileSystem } from "@poe-code/safe-fs/core";
 import { createStoredZipArchive, runSofficeCli, runSofficeFileCli } from "./index.js";
@@ -24,22 +25,23 @@ function workbook(sheets: { cells?: string; extra?: string; hidden?: boolean }[]
   }).map(([path, xml]) => [path, new TextEncoder().encode(xml)])));
 }
 
-async function convert(input: Uint8Array, route = "async"): Promise<PdfDocument> {
-  const args = ["--headless", "--convert-to", "pdf", "--outdir", "/out", "/input.xlsx"];
+async function convert(input: Uint8Array, route = "async", extension = "xlsx"): Promise<PdfDocument> {
+  const inputPath = `/input.${extension}`;
+  const args = ["--headless", "--convert-to", "pdf", "--outdir", "/out", inputPath];
   if (route === "file") {
     const filesystem = new MemoryFileSystem();
-    await filesystem.writeFile("/input.xlsx", input);
+    await filesystem.writeFile(inputPath, input);
     let stderr = "";
     const result = await runSofficeFileCli(args, { filesystem, stdout: { async write() {} },
       stderr: { async write(bytes) { stderr += new TextDecoder().decode(bytes); } } });
     assert.equal(result.exitCode, 0, stderr);
-    assert.deepEqual(await filesystem.readFile("/input.xlsx"), input);
+    assert.deepEqual(await filesystem.readFile(inputPath), input);
     return PdfDocument.load(await filesystem.readFile("/out/input.pdf"));
   }
-  const files = new Map([["/input.xlsx", input]]);
+  const files = new Map([[inputPath, input]]);
   const result = await runSofficeCli(args, files);
   assert.equal(result.exitCode, 0, result.stderr);
-  assert.deepEqual(files.get("/input.xlsx"), input);
+  assert.deepEqual(files.get(inputPath), input);
   return PdfDocument.load(files.get("/out/input.pdf")!);
 }
 
@@ -94,3 +96,37 @@ it("keeps one fallback page when every visible sheet is unused", async () => {
   assert.equal(pdf.pageCount, 1);
   assert.equal(pdf.extractText().trim(), "");
 });
+
+// Apache POI (Apache-2.0), test-data/spreadsheet/SimpleWithPrintArea.xls
+// at 52401ba0d834014c098a60873f24022ee401df3f; SHA256
+// 576543ed6a61ca484b0cdec67c497a8bf42b5e4772c8d7cdf1daec1840eabacd.
+it("omits XLS tabs with synthetic invalid print areas, including after XLSX conversion", async () => {
+  const input = new Uint8Array(readFileSync(new URL("./fixtures/SimpleWithPrintArea.xls", import.meta.url)));
+  const files = new Map([["/input.xls", input]]);
+  const result = await runSofficeCli(["--convert-to", "xlsx", "/input.xls"], files);
+  assert.equal(result.exitCode, 0, result.stderr);
+  for (const [bytes, extension] of [[input, "xls"], [files.get("/input.xlsx")!, "xlsx"]] as const) {
+    const pdf = await convert(bytes, "async", extension);
+    assert.equal(pdf.pageCount, 1);
+    assert.equal(pdf.extractText().trim(), "hi this is some text");
+    assert.deepEqual([pdf.getPage(0).width, pdf.getPage(0).height], [612, 792]);
+  }
+});
+
+for (const expression of ["#REF!", "#NAME?", "42", "Sheet1!$A$1:$B$2", "Missing!$A$1", "[other.xlsx]Sheet2!$A$1"]) {
+  it(`does not treat an unusable print area as sheet content: ${expression}`, async () => {
+    const names = `<definedNames><definedName name="_xlnm.Print_Area" localSheetId="1">${expression}</definedName><definedName name="_xlnm.Print_Area" localSheetId="2">#REF!</definedName></definedNames>`;
+    const pdf = await convert(workbook([{ cells: numbers }, {}, {}], {}, names));
+    const control = await convert(workbook([{ cells: numbers }, {}, {}]));
+    assert.equal(pdf.pageCount, control.pageCount);
+    assert.equal(pdf.extractText(), control.extractText());
+  });
+}
+
+for (const expression of ["Sheet2!$A$1:$B$2", "(Sheet2!$A$1:$B$2,Sheet2!$D$1:$E$2)"]) {
+  it(`retains usable explicit print areas: ${expression}`, async () => {
+    const pdf = await convert(workbook([{ cells: numbers }, {}, {}], {},
+      `<definedNames><definedName name="_xlnm.Print_Area" localSheetId="1">${expression}</definedName></definedNames>`));
+    assert.equal(pdf.pageCount, 2);
+  });
+}

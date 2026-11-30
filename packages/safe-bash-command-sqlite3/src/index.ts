@@ -1491,7 +1491,7 @@ export function createSqlite3Command(options: Sqlite3CommandsOptions = {}): Comm
         const formatted = formatQueryParts(res, state);
         await emitOutput(formatted);
       }
-      if (state.changes && isMutating) {
+      if (state.changes) {
         await emitOutput(`changes: ${db.lastChanges ?? 0}   total_changes: ${db.totalChanges ?? 0}\n`);
       }
     };
@@ -2106,7 +2106,7 @@ export function evalSyncSqlite3(
       if (res) {
         emitOutput([...formatQueryParts(res, state)].join(""));
       }
-      if (state.changes && isMutating) {
+      if (state.changes) {
         emitOutput(`changes: ${db.lastChanges ?? 0}   total_changes: ${db.totalChanges ?? 0}\n`);
       }
       return true;

@@ -23532,6 +23532,7 @@ fn cmd_sqlite3(args: &[String], stdin: &str, cwd: &str, fs: &dyn SafeBashFs) -> 
     let mut header_mode = false;
     let mut headers_explicit = false;
     let mut echo_mode = false;
+    let mut changes_mode = false;
     let mut readonly_mode = false;
     let mut sep = "|".to_string();
     let mut row_sep = "\n".to_string();
@@ -23735,7 +23736,43 @@ fn cmd_sqlite3(args: &[String], stdin: &str, cwd: &str, fs: &dyn SafeBashFs) -> 
     expand_dot_reads(&sql_input, cwd, fs, &mut cleaned_sql);
 
     let mut failed_batch = None;
-    'statements: for (batch_id, source_line, raw_stmt) in sqlite_dot::statements(&cleaned_sql) {
+    let mut pending_changes = None;
+    // Flush before changing output routes, including after the final SQL statement.
+    'statements: for (batch_id, source_line, raw_stmt) in sqlite_dot::statements(&cleaned_sql)
+        .into_iter()
+        .chain(std::iter::once((usize::MAX, 0, String::new())))
+    {
+        let emit_chunk = |chunk: String, output_path: &Option<String>, out: &mut String| {
+            let file_bytes = || {
+                if raw_stmt.split_whitespace().next() == Some(".print") {
+                    crate::vfs::stream_string_to_bytes(&chunk)
+                } else {
+                    chunk.as_bytes().to_vec()
+                }
+            };
+            if let Some(op) = output_path {
+                let full = resolve_posix_path(cwd, op);
+                let mut existing = fs.read_file(&full).unwrap_or_default();
+                existing.extend_from_slice(&file_bytes());
+                let _ = fs.write_file(&full, &existing);
+            } else {
+                out.push_str(&chunk);
+            }
+        };
+        if pending_changes
+            .take()
+            .is_some_and(|error_count| error_count == errors.len())
+        {
+            emit_chunk(
+                format!(
+                    "changes: {}   total_changes: {}\n",
+                    tables.changes.get(), tables.total_changes.get(),
+                ),
+                &output_path,
+                &mut out,
+            );
+        }
+
         if let Err(error) = budget.check_cancelled() {
             return err_out(&format!("{error}\n"), 1);
         }
@@ -23780,23 +23817,6 @@ fn cmd_sqlite3(args: &[String], stdin: &str, cwd: &str, fs: &dyn SafeBashFs) -> 
             }
         }
         let stmt = stmt_owned.as_str();
-        let emit_chunk = |chunk: String, output_path: &Option<String>, out: &mut String| {
-            let file_bytes = || {
-                if stmt.split_whitespace().next() == Some(".print") {
-                    crate::vfs::stream_string_to_bytes(&chunk)
-                } else {
-                    chunk.as_bytes().to_vec()
-                }
-            };
-            if let Some(op) = output_path {
-                let full = resolve_posix_path(cwd, op);
-                let mut existing = fs.read_file(&full).unwrap_or_default();
-                existing.extend_from_slice(&file_bytes());
-                let _ = fs.write_file(&full, &existing);
-            } else {
-                out.push_str(&chunk);
-            }
-        };
 
         let upper = stmt.to_ascii_uppercase();
         let dot_parts = stmt.starts_with('.').then(|| sqlite_dot::arguments(stmt));
@@ -23823,6 +23843,7 @@ fn cmd_sqlite3(args: &[String], stdin: &str, cwd: &str, fs: &dyn SafeBashFs) -> 
             match cmd {
                 ".bail" => bail = value,
                 ".echo" => echo_mode = value,
+                ".changes" => changes_mode = value,
                 _ => {
                     header_mode = value;
                     headers_explicit = true;
@@ -24500,6 +24521,7 @@ fn cmd_sqlite3(args: &[String], stdin: &str, cwd: &str, fs: &dyn SafeBashFs) -> 
             }
             continue;
         }
+        pending_changes = (changes_mode && dot_command.is_none()).then_some(errors.len());
         let format_result = |result: SqlSelectResult| {
             format_sql_result_rows(
                 &result.columns, &result.rows, result.numeric_columns.as_deref(),
@@ -50742,6 +50764,59 @@ mod tests {
                 assert_eq!(result.stderr, message);
                 assert_eq!(fs.read_file("/result").unwrap(), b"existing output");
             }
+        }
+    }
+
+    #[test]
+    fn sqlite_display_changes() {
+        let cases = parse_json_stream(include_str!(
+            "../../../safe-bash-command-sqlite3/src/display-changes-cases.json"
+        ))
+        .unwrap();
+        let JVal::Array(cases) = &cases[0] else {
+            panic!("cases")
+        };
+        for item in cases {
+            let JVal::Object(fields) = item else {
+                panic!("fields")
+            };
+            let get = |key: &str| &fields.iter().find(|(name, _)| name == key).unwrap().1;
+            let text = |key| match get(key) {
+                JVal::Str(value) => value.as_str(),
+                _ => panic!("string"),
+            };
+            let JVal::Array(argv) = get("args") else {
+                panic!("args")
+            };
+            let argv = argv
+                .iter()
+                .map(|arg| match arg {
+                    JVal::Str(value) => value.clone(),
+                    _ => panic!("arg"),
+                })
+                .collect::<Vec<_>>();
+            let fs = MemoryVfs::new();
+            let result = cmd_sqlite3(&argv, text("input"), "/", &fs);
+            assert_eq!(result.stdout, text("stdout"), "{}", text("name"));
+            assert_eq!(result.stderr, text("stderr"), "{}", text("name"));
+            if let Some((_, JVal::Object(files))) = fields.iter().find(|(key, _)| key == "files") {
+                for (path, content) in files {
+                    assert_eq!(
+                        JVal::Str(
+                            String::from_utf8(fs.read_file(&format!("/{path}")).unwrap()).unwrap()
+                        ),
+                        *content,
+                        "{}: {path}",
+                        text("name")
+                    );
+                }
+            }
+            assert_eq!(
+                JVal::Number(result.exit_code as f64, None),
+                *get("exitCode"),
+                "{}",
+                text("name")
+            );
         }
     }
 

@@ -25858,6 +25858,7 @@ import "./yq-regex-input.wasm.test.mjs";
 import "./yq-string-transform.wasm.test.mjs";
 
 import "./sqlite-change-counters.wasm.test.mjs";
+import "./sqlite-display-changes.wasm.test.mjs";
 
 import "./sqlite-int64-rowid.wasm.test.mjs";
 

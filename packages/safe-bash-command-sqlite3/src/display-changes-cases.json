@@ -1,0 +1,154 @@
+[
+  {
+    "args": [
+      ":memory:"
+    ],
+    "input": ".changes on\nSELECT 1;\nSELECT 2;",
+    "exitCode": 0,
+    "stdout": "1\nchanges: 0   total_changes: 0\n2\nchanges: 0   total_changes: 0\n",
+    "stderr": "",
+    "name": "select"
+  },
+  {
+    "args": [
+      ":memory:"
+    ],
+    "input": ".changes on\nCREATE TABLE t(x);\nINSERT INTO t VALUES(1),(2);\nSELECT * FROM t;\nUPDATE t SET x=3 WHERE x=2;\nSELECT changes(),total_changes();",
+    "exitCode": 0,
+    "stdout": "changes: 0   total_changes: 0\nchanges: 2   total_changes: 2\n1\n2\nchanges: 2   total_changes: 2\nchanges: 1   total_changes: 3\n1|3\nchanges: 1   total_changes: 3\n",
+    "stderr": "",
+    "name": "ddl and mutations"
+  },
+  {
+    "args": [
+      ":memory:"
+    ],
+    "input": ".changes on\nCREATE TABLE t(x UNIQUE);\nINSERT INTO t VALUES(1),(2);\nINSERT INTO t VALUES(1);\nSELECT changes(),total_changes();",
+    "exitCode": 1,
+    "stdout": "changes: 0   total_changes: 0\nchanges: 2   total_changes: 2\n0|2\nchanges: 0   total_changes: 2\n",
+    "stderr": "Runtime error near line 4: UNIQUE constraint failed: t.x (19)\n",
+    "name": "constraint error"
+  },
+  {
+    "args": [
+      ":memory:"
+    ],
+    "input": ".changes on\nCREATE TABLE t(x);\nINSERT INTO t VALUES(1),(2);\nBEGIN;\nUPDATE t SET x=x+1;\nROLLBACK;\nSELECT * FROM t;",
+    "exitCode": 0,
+    "stdout": "changes: 0   total_changes: 0\nchanges: 2   total_changes: 2\nchanges: 2   total_changes: 2\nchanges: 2   total_changes: 4\nchanges: 2   total_changes: 4\n1\n2\nchanges: 2   total_changes: 4\n",
+    "stderr": "",
+    "name": "rollback"
+  },
+  {
+    "args": [
+      ":memory:"
+    ],
+    "input": ".changes on\nCREATE TABLE t(x);\nINSERT INTO t VALUES(1),(2) RETURNING x;\nDELETE FROM t RETURNING x;\nSELECT count(*) FROM t;",
+    "exitCode": 0,
+    "stdout": "changes: 0   total_changes: 0\n1\n2\nchanges: 2   total_changes: 2\n1\n2\nchanges: 2   total_changes: 4\n0\nchanges: 2   total_changes: 4\n",
+    "stderr": "",
+    "name": "returning"
+  },
+  {
+    "args": [
+      ":memory:"
+    ],
+    "input": ".changes on\nCREATE TABLE t(x);\nINSERT INTO t VALUES(1);\nPRAGMA user_version;\nPRAGMA user_version=2;\nSELECT x FROM t WHERE 0;",
+    "exitCode": 0,
+    "stdout": "changes: 0   total_changes: 0\nchanges: 1   total_changes: 1\n0\nchanges: 1   total_changes: 1\nchanges: 1   total_changes: 1\nchanges: 1   total_changes: 1\n",
+    "stderr": "",
+    "name": "pragma and empty result"
+  },
+  {
+    "name": "toggle",
+    "args": [
+      ":memory:"
+    ],
+    "input": ".changes on\nSELECT 1;\n.changes off\nSELECT 2;",
+    "stdout": "1\nchanges: 0   total_changes: 0\n2\n",
+    "stderr": "",
+    "exitCode": 0
+  },
+  {
+    "name": "cmd",
+    "args": [
+      "-cmd",
+      ".changes on",
+      ":memory:"
+    ],
+    "input": "SELECT 1;",
+    "stdout": "1\nchanges: 0   total_changes: 0\n",
+    "stderr": "",
+    "exitCode": 0
+  },
+  {
+    "name": "savepoints",
+    "args": [
+      ":memory:"
+    ],
+    "input": ".changes on\nSAVEPOINT s;\nSELECT 1;\nROLLBACK TO s;\nRELEASE s;",
+    "stdout": "changes: 0   total_changes: 0\n1\nchanges: 0   total_changes: 0\nchanges: 0   total_changes: 0\nchanges: 0   total_changes: 0\n",
+    "stderr": "",
+    "exitCode": 0
+  },
+  {
+    "name": "boolean",
+    "args": [
+      ":memory:"
+    ],
+    "input": ".changes yes\nSELECT 1;\n.changes 0\nSELECT 2;\n.changes invalid\nSELECT 3;",
+    "stdout": "1\nchanges: 0   total_changes: 0\n2\n3\n",
+    "stderr": "ERROR: Not a boolean value: \"invalid\". Assuming \"no\".\n",
+    "exitCode": 0
+  },
+  {
+    "name": "usage",
+    "args": [
+      ":memory:"
+    ],
+    "input": ".changes\nSELECT 1;",
+    "stdout": "1\n",
+    "stderr": "Usage: .changes on|off\n",
+    "exitCode": 1
+  },
+  {
+    "name": "output and once",
+    "args": [
+      ":memory:"
+    ],
+    "input": ".changes on\n.output result\nSELECT 1;\n.output stdout\n.once once\nSELECT 2;\nSELECT 3;\nSELECT 4;\n",
+    "stdout": "3\nchanges: 0   total_changes: 0\n4\nchanges: 0   total_changes: 0\n",
+    "stderr": "",
+    "exitCode": 0,
+    "files": {
+      "result": "1\nchanges: 0   total_changes: 0\n",
+      "once": "2\nchanges: 0   total_changes: 0\n"
+    }
+  },
+  {
+    "name": "once empty result",
+    "args": [
+      ":memory:"
+    ],
+    "input": ".changes on\n.once once\nSELECT 1 WHERE 0;\nSELECT 2;\n",
+    "stdout": "2\nchanges: 0   total_changes: 0\n",
+    "stderr": "",
+    "exitCode": 0,
+    "files": {
+      "once": "changes: 0   total_changes: 0\n"
+    }
+  },
+  {
+    "name": "once error",
+    "args": [
+      ":memory:"
+    ],
+    "input": "CREATE TABLE t(x UNIQUE);\nINSERT INTO t VALUES(1);\n.changes on\n.once once\nINSERT INTO t VALUES(1);\nSELECT changes(),total_changes();\n",
+    "stdout": "0|1\nchanges: 0   total_changes: 1\n",
+    "stderr": "Runtime error near line 5: UNIQUE constraint failed: t.x (19)\n",
+    "exitCode": 1,
+    "files": {
+      "once": ""
+    }
+  }
+]

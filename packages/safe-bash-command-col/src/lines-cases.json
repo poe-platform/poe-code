@@ -1,0 +1,301 @@
+[
+  {
+    "name": "option -l 1",
+    "args": [
+      "-l",
+      "1"
+    ],
+    "input": "ab\bc\tZ\n",
+    "stdout": "ab\bc\tZ\n",
+    "stderr": ""
+  },
+  {
+    "name": "option -l1",
+    "args": [
+      "-l1"
+    ],
+    "input": "ab\bc\tZ\n",
+    "stdout": "ab\bc\tZ\n",
+    "stderr": ""
+  },
+  {
+    "name": "option --lines 1",
+    "args": [
+      "--lines",
+      "1"
+    ],
+    "input": "ab\bc\tZ\n",
+    "stdout": "ab\bc\tZ\n",
+    "stderr": ""
+  },
+  {
+    "name": "option --lines=1",
+    "args": [
+      "--lines=1"
+    ],
+    "input": "ab\bc\tZ\n",
+    "stdout": "ab\bc\tZ\n",
+    "stderr": ""
+  },
+  {
+    "name": "option -bl1",
+    "args": [
+      "-bl1"
+    ],
+    "input": "ab\bc\tZ\n",
+    "stdout": "ac\tZ\n",
+    "stderr": ""
+  },
+  {
+    "name": "option --lin=1",
+    "args": [
+      "--lin=1"
+    ],
+    "input": "ab\bc\tZ\n",
+    "stdout": "ab\bc\tZ\n",
+    "stderr": ""
+  },
+  {
+    "name": "option -l0",
+    "args": [
+      "-l0"
+    ],
+    "input": "ab\bc\tZ\n",
+    "stdout": "ab\bc\tZ\n",
+    "stderr": ""
+  },
+  {
+    "name": "option -l +1",
+    "args": [
+      "-l",
+      "+1"
+    ],
+    "input": "ab\bc\tZ\n",
+    "stdout": "ab\bc\tZ\n",
+    "stderr": ""
+  },
+  {
+    "name": "option -l  1",
+    "args": [
+      "-l",
+      " 1"
+    ],
+    "input": "ab\bc\tZ\n",
+    "stdout": "ab\bc\tZ\n",
+    "stderr": ""
+  },
+  {
+    "name": "option -l4294967295",
+    "args": [
+      "-l4294967295"
+    ],
+    "input": "ab\bc\tZ\n",
+    "stdout": "ab\bc\tZ\n",
+    "stderr": ""
+  },
+  {
+    "name": "flush margin 16",
+    "args": [
+      "-l1"
+    ],
+    "input": "A\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\nB\u000b\u000b\u000b\u000b\u000b\u000b\u000b\u000b\u000b\u000b\u000b\u000b\u000b\u000b\u000b\u000b\rC\n",
+    "stdout": "A\bC\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\nB\n",
+    "stderr": ""
+  },
+  {
+    "name": "flush margin 17",
+    "args": [
+      "-l1"
+    ],
+    "input": "A\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\nB\u000b\u000b\u000b\u000b\u000b\u000b\u000b\u000b\u000b\u000b\u000b\u000b\u000b\u000b\u000b\u000b\u000b\rC\n",
+    "stdout": "A\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\nC\nB\n",
+    "stderr": "col: warning: can't back up -- line already flushed.\n"
+  },
+  {
+    "name": "flush margin 18",
+    "args": [
+      "-l1"
+    ],
+    "input": "A\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\nB\u000b\u000b\u000b\u000b\u000b\u000b\u000b\u000b\u000b\u000b\u000b\u000b\u000b\u000b\u000b\u000b\u000b\u000b\rC\n",
+    "stdout": "A\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\nC\nB\n",
+    "stderr": "col: warning: can't back up -- line already flushed.\n"
+  },
+  {
+    "name": "flush margin 32",
+    "args": [
+      "-l1"
+    ],
+    "input": "A\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\nB\u000b\u000b\u000b\u000b\u000b\u000b\u000b\u000b\u000b\u000b\u000b\u000b\u000b\u000b\u000b\u000b\u000b\u000b\u000b\u000b\u000b\u000b\u000b\u000b\u000b\u000b\u000b\u000b\u000b\u000b\u000b\u000b\rC\n",
+    "stdout": "A\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\nC\nB\n",
+    "stderr": "col: warning: can't back up -- line already flushed.\n"
+  },
+  {
+    "name": "flush margin 33",
+    "args": [
+      "-l1"
+    ],
+    "input": "A\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\nB\u000b\u000b\u000b\u000b\u000b\u000b\u000b\u000b\u000b\u000b\u000b\u000b\u000b\u000b\u000b\u000b\u000b\u000b\u000b\u000b\u000b\u000b\u000b\u000b\u000b\u000b\u000b\u000b\u000b\u000b\u000b\u000b\u000b\rC\n",
+    "stdout": "A\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\nC\nB\n",
+    "stderr": "col: warning: can't back up -- line already flushed.\n"
+  },
+  {
+    "name": "motion alone does not flush",
+    "args": [
+      "-l1"
+    ],
+    "input": "A\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\u000b\u000b\u000b\u000b\u000b\u000b\u000b\u000b\u000b\u000b\u000b\u000b\u000b\u000b\u000b\u000b\u000b\u000b\u000b\u000b\u000b\u000b\u000b\u000b\u000b\u000b\u000b\u000b\u000b\u000b\u000b\u000b\u000b\u000b\u000b\u000b\u000b\u000b\u000b\u000b\u000b\u000b\u000b\u000b\u000b\u000b\u000b\u000b\u000b\u000b\u000b\u000b\u000b\u000b\u000b\u000b\u000b\u000b\u000b\u000b\u000b\u000b\u000b\u000b\u000b\u000b\u000b\u000b\u000b\u000b\u000b\u000b\u000b\u000b\u000b\u000b\u000b\u000b\u000b\u000b\u000b\u000b\u000b\u000b\u000b\u000b\u000b\u000b\u000b\u000b\u000b\u000b\u000b\u000b\u000b\u000b\u000b\u000b\u000b\u000b\rC\n",
+    "stdout": "A\bC\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n",
+    "stderr": ""
+  },
+  {
+    "name": "warning only once",
+    "args": [
+      "-l1"
+    ],
+    "input": "A\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\nB\u000b\u000b\u000b\u000b\u000b\u000b\u000b\u000b\u000b\u000b\u000b\u000b\u000b\u000b\u000b\u000b\u000b\u000b\rC\u000b\rD\n",
+    "stdout": "A\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\nC\bD\nB\n",
+    "stderr": "col: warning: can't back up past first line.\n"
+  },
+  {
+    "name": "negative start 18",
+    "args": [
+      "-l1"
+    ],
+    "input": "\u000b\u000bA\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\nB\u000b\u000b\u000b\u000b\u000b\u000b\u000b\u000b\u000b\u000b\u000b\u000b\u000b\u000b\u000b\u000b\u000b\u000b\rC\n",
+    "stdout": "A\bC\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\nB\n",
+    "stderr": ""
+  },
+  {
+    "name": "negative start 19",
+    "args": [
+      "-l1"
+    ],
+    "input": "\u000b\u000bA\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\nB\u000b\u000b\u000b\u000b\u000b\u000b\u000b\u000b\u000b\u000b\u000b\u000b\u000b\u000b\u000b\u000b\u000b\u000b\u000b\rC\n",
+    "stdout": "A\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\nC\n\n\nB\n",
+    "stderr": "col: warning: can't back up past first line.\n"
+  },
+  {
+    "name": "negative start 20",
+    "args": [
+      "-l1"
+    ],
+    "input": "\u000b\u000bA\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\nB\u000b\u000b\u000b\u000b\u000b\u000b\u000b\u000b\u000b\u000b\u000b\u000b\u000b\u000b\u000b\u000b\u000b\u000b\u000b\u000b\rC\n",
+    "stdout": "A\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\nC\n\n\nB\n",
+    "stderr": "col: warning: can't back up past first line.\n"
+  },
+  {
+    "name": "negative start 33",
+    "args": [
+      "-l1"
+    ],
+    "input": "\u000b\u000bA\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\nB\u000b\u000b\u000b\u000b\u000b\u000b\u000b\u000b\u000b\u000b\u000b\u000b\u000b\u000b\u000b\u000b\u000b\u000b\u000b\u000b\u000b\u000b\u000b\u000b\u000b\u000b\u000b\u000b\u000b\u000b\u000b\u000b\u000b\rC\n",
+    "stdout": "A\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\nC\n\n\nB\n",
+    "stderr": "col: warning: can't back up past first line.\n"
+  },
+  {
+    "name": "half margin 33 False",
+    "args": [
+      "-l1"
+    ],
+    "input": "A\u001b\t\u001b\t\u001b\t\u001b\t\u001b\t\u001b\t\u001b\t\u001b\t\u001b\t\u001b\t\u001b\t\u001b\t\u001b\t\u001b\t\u001b\t\u001b\t\u001b\t\u001b\t\u001b\t\u001b\t\u001b\t\u001b\t\u001b\t\u001b\t\u001b\t\u001b\t\u001b\t\u001b\t\u001b\t\u001b\t\u001b\t\u001b\t\u001b\t\rB\u001b\b\u001b\b\u001b\b\u001b\b\u001b\b\u001b\b\u001b\b\u001b\b\u001b\b\u001b\b\u001b\b\u001b\b\u001b\b\u001b\b\u001b\b\u001b\b\u001b\b\u001b\b\u001b\b\u001b\b\u001b\b\u001b\b\u001b\b\u001b\b\u001b\b\u001b\b\u001b\b\u001b\b\u001b\b\u001b\b\u001b\b\u001b\b\u001b\b\rC\n",
+    "stdout": "A\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\nC\nB\n",
+    "stderr": "col: warning: can't back up -- line already flushed.\n"
+  },
+  {
+    "name": "half margin 33 True",
+    "args": [
+      "-fl1"
+    ],
+    "input": "A\u001b\t\u001b\t\u001b\t\u001b\t\u001b\t\u001b\t\u001b\t\u001b\t\u001b\t\u001b\t\u001b\t\u001b\t\u001b\t\u001b\t\u001b\t\u001b\t\u001b\t\u001b\t\u001b\t\u001b\t\u001b\t\u001b\t\u001b\t\u001b\t\u001b\t\u001b\t\u001b\t\u001b\t\u001b\t\u001b\t\u001b\t\u001b\t\u001b\t\rB\u001b\b\u001b\b\u001b\b\u001b\b\u001b\b\u001b\b\u001b\b\u001b\b\u001b\b\u001b\b\u001b\b\u001b\b\u001b\b\u001b\b\u001b\b\u001b\b\u001b\b\u001b\b\u001b\b\u001b\b\u001b\b\u001b\b\u001b\b\u001b\b\u001b\b\u001b\b\u001b\b\u001b\b\u001b\b\u001b\b\u001b\b\u001b\b\u001b\b\rC\n",
+    "stdout": "A\bC\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\u001b9B\u001b9\r",
+    "stderr": ""
+  },
+  {
+    "name": "half margin 34 False",
+    "args": [
+      "-l1"
+    ],
+    "input": "A\u001b\t\u001b\t\u001b\t\u001b\t\u001b\t\u001b\t\u001b\t\u001b\t\u001b\t\u001b\t\u001b\t\u001b\t\u001b\t\u001b\t\u001b\t\u001b\t\u001b\t\u001b\t\u001b\t\u001b\t\u001b\t\u001b\t\u001b\t\u001b\t\u001b\t\u001b\t\u001b\t\u001b\t\u001b\t\u001b\t\u001b\t\u001b\t\u001b\t\u001b\t\rB\u001b\b\u001b\b\u001b\b\u001b\b\u001b\b\u001b\b\u001b\b\u001b\b\u001b\b\u001b\b\u001b\b\u001b\b\u001b\b\u001b\b\u001b\b\u001b\b\u001b\b\u001b\b\u001b\b\u001b\b\u001b\b\u001b\b\u001b\b\u001b\b\u001b\b\u001b\b\u001b\b\u001b\b\u001b\b\u001b\b\u001b\b\u001b\b\u001b\b\u001b\b\rC\n",
+    "stdout": "A\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\nC\nB\n",
+    "stderr": "col: warning: can't back up -- line already flushed.\n"
+  },
+  {
+    "name": "half margin 34 True",
+    "args": [
+      "-fl1"
+    ],
+    "input": "A\u001b\t\u001b\t\u001b\t\u001b\t\u001b\t\u001b\t\u001b\t\u001b\t\u001b\t\u001b\t\u001b\t\u001b\t\u001b\t\u001b\t\u001b\t\u001b\t\u001b\t\u001b\t\u001b\t\u001b\t\u001b\t\u001b\t\u001b\t\u001b\t\u001b\t\u001b\t\u001b\t\u001b\t\u001b\t\u001b\t\u001b\t\u001b\t\u001b\t\u001b\t\rB\u001b\b\u001b\b\u001b\b\u001b\b\u001b\b\u001b\b\u001b\b\u001b\b\u001b\b\u001b\b\u001b\b\u001b\b\u001b\b\u001b\b\u001b\b\u001b\b\u001b\b\u001b\b\u001b\b\u001b\b\u001b\b\u001b\b\u001b\b\u001b\b\u001b\b\u001b\b\u001b\b\u001b\b\u001b\b\u001b\b\u001b\b\u001b\b\u001b\b\u001b\b\rC\n",
+    "stdout": "A\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\nC\nB\n",
+    "stderr": "col: warning: can't back up -- line already flushed.\n"
+  },
+  {
+    "name": "half margin 35 False",
+    "args": [
+      "-l1"
+    ],
+    "input": "A\u001b\t\u001b\t\u001b\t\u001b\t\u001b\t\u001b\t\u001b\t\u001b\t\u001b\t\u001b\t\u001b\t\u001b\t\u001b\t\u001b\t\u001b\t\u001b\t\u001b\t\u001b\t\u001b\t\u001b\t\u001b\t\u001b\t\u001b\t\u001b\t\u001b\t\u001b\t\u001b\t\u001b\t\u001b\t\u001b\t\u001b\t\u001b\t\u001b\t\u001b\t\u001b\t\rB\u001b\b\u001b\b\u001b\b\u001b\b\u001b\b\u001b\b\u001b\b\u001b\b\u001b\b\u001b\b\u001b\b\u001b\b\u001b\b\u001b\b\u001b\b\u001b\b\u001b\b\u001b\b\u001b\b\u001b\b\u001b\b\u001b\b\u001b\b\u001b\b\u001b\b\u001b\b\u001b\b\u001b\b\u001b\b\u001b\b\u001b\b\u001b\b\u001b\b\u001b\b\u001b\b\rC\n",
+    "stdout": "A\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\nC\nB\n",
+    "stderr": "col: warning: can't back up -- line already flushed.\n"
+  },
+  {
+    "name": "half margin 35 True",
+    "args": [
+      "-fl1"
+    ],
+    "input": "A\u001b\t\u001b\t\u001b\t\u001b\t\u001b\t\u001b\t\u001b\t\u001b\t\u001b\t\u001b\t\u001b\t\u001b\t\u001b\t\u001b\t\u001b\t\u001b\t\u001b\t\u001b\t\u001b\t\u001b\t\u001b\t\u001b\t\u001b\t\u001b\t\u001b\t\u001b\t\u001b\t\u001b\t\u001b\t\u001b\t\u001b\t\u001b\t\u001b\t\u001b\t\u001b\t\rB\u001b\b\u001b\b\u001b\b\u001b\b\u001b\b\u001b\b\u001b\b\u001b\b\u001b\b\u001b\b\u001b\b\u001b\b\u001b\b\u001b\b\u001b\b\u001b\b\u001b\b\u001b\b\u001b\b\u001b\b\u001b\b\u001b\b\u001b\b\u001b\b\u001b\b\u001b\b\u001b\b\u001b\b\u001b\b\u001b\b\u001b\b\u001b\b\u001b\b\u001b\b\u001b\b\rC\n",
+    "stdout": "A\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\u001b9C\nB\u001b9\r",
+    "stderr": "col: warning: can't back up -- line already flushed.\n"
+  },
+  {
+    "name": "half margin 66 False",
+    "args": [
+      "-l1"
+    ],
+    "input": "A\u001b\t\u001b\t\u001b\t\u001b\t\u001b\t\u001b\t\u001b\t\u001b\t\u001b\t\u001b\t\u001b\t\u001b\t\u001b\t\u001b\t\u001b\t\u001b\t\u001b\t\u001b\t\u001b\t\u001b\t\u001b\t\u001b\t\u001b\t\u001b\t\u001b\t\u001b\t\u001b\t\u001b\t\u001b\t\u001b\t\u001b\t\u001b\t\u001b\t\u001b\t\u001b\t\u001b\t\u001b\t\u001b\t\u001b\t\u001b\t\u001b\t\u001b\t\u001b\t\u001b\t\u001b\t\u001b\t\u001b\t\u001b\t\u001b\t\u001b\t\u001b\t\u001b\t\u001b\t\u001b\t\u001b\t\u001b\t\u001b\t\u001b\t\u001b\t\u001b\t\u001b\t\u001b\t\u001b\t\u001b\t\u001b\t\u001b\t\rB\u001b\b\u001b\b\u001b\b\u001b\b\u001b\b\u001b\b\u001b\b\u001b\b\u001b\b\u001b\b\u001b\b\u001b\b\u001b\b\u001b\b\u001b\b\u001b\b\u001b\b\u001b\b\u001b\b\u001b\b\u001b\b\u001b\b\u001b\b\u001b\b\u001b\b\u001b\b\u001b\b\u001b\b\u001b\b\u001b\b\u001b\b\u001b\b\u001b\b\u001b\b\u001b\b\u001b\b\u001b\b\u001b\b\u001b\b\u001b\b\u001b\b\u001b\b\u001b\b\u001b\b\u001b\b\u001b\b\u001b\b\u001b\b\u001b\b\u001b\b\u001b\b\u001b\b\u001b\b\u001b\b\u001b\b\u001b\b\u001b\b\u001b\b\u001b\b\u001b\b\u001b\b\u001b\b\u001b\b\u001b\b\u001b\b\u001b\b\rC\n",
+    "stdout": "A\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\nC\nB\n",
+    "stderr": "col: warning: can't back up -- line already flushed.\n"
+  },
+  {
+    "name": "half margin 66 True",
+    "args": [
+      "-fl1"
+    ],
+    "input": "A\u001b\t\u001b\t\u001b\t\u001b\t\u001b\t\u001b\t\u001b\t\u001b\t\u001b\t\u001b\t\u001b\t\u001b\t\u001b\t\u001b\t\u001b\t\u001b\t\u001b\t\u001b\t\u001b\t\u001b\t\u001b\t\u001b\t\u001b\t\u001b\t\u001b\t\u001b\t\u001b\t\u001b\t\u001b\t\u001b\t\u001b\t\u001b\t\u001b\t\u001b\t\u001b\t\u001b\t\u001b\t\u001b\t\u001b\t\u001b\t\u001b\t\u001b\t\u001b\t\u001b\t\u001b\t\u001b\t\u001b\t\u001b\t\u001b\t\u001b\t\u001b\t\u001b\t\u001b\t\u001b\t\u001b\t\u001b\t\u001b\t\u001b\t\u001b\t\u001b\t\u001b\t\u001b\t\u001b\t\u001b\t\u001b\t\u001b\t\rB\u001b\b\u001b\b\u001b\b\u001b\b\u001b\b\u001b\b\u001b\b\u001b\b\u001b\b\u001b\b\u001b\b\u001b\b\u001b\b\u001b\b\u001b\b\u001b\b\u001b\b\u001b\b\u001b\b\u001b\b\u001b\b\u001b\b\u001b\b\u001b\b\u001b\b\u001b\b\u001b\b\u001b\b\u001b\b\u001b\b\u001b\b\u001b\b\u001b\b\u001b\b\u001b\b\u001b\b\u001b\b\u001b\b\u001b\b\u001b\b\u001b\b\u001b\b\u001b\b\u001b\b\u001b\b\u001b\b\u001b\b\u001b\b\u001b\b\u001b\b\u001b\b\u001b\b\u001b\b\u001b\b\u001b\b\u001b\b\u001b\b\u001b\b\u001b\b\u001b\b\u001b\b\u001b\b\u001b\b\u001b\b\u001b\b\u001b\b\rC\n",
+    "stdout": "A\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\nC\nB\n",
+    "stderr": "col: warning: can't back up -- line already flushed.\n"
+  },
+  {
+    "name": "negative half start",
+    "args": [
+      "-fl1"
+    ],
+    "input": "\u001b\bA\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\nB\u000b\u000b\u000b\u000b\u000b\u000b\u000b\u000b\u000b\u000b\u000b\u000b\u000b\u000b\u000b\u000b\u000b\u000b\rC\n",
+    "stdout": "A\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\u001b9C\n\u001b9B\u001b9\r",
+    "stderr": "col: warning: can't back up past first line.\n"
+  },
+  {
+    "name": "tabs overstrikes shifts",
+    "args": [
+      "-l1"
+    ],
+    "input": "a\u000eb\bc\u000f\tZ\na\u000eb\bc\u000f\tZ\na\u000eb\bc\u000f\tZ\na\u000eb\bc\u000f\tZ\na\u000eb\bc\u000f\tZ\na\u000eb\bc\u000f\tZ\na\u000eb\bc\u000f\tZ\na\u000eb\bc\u000f\tZ\na\u000eb\bc\u000f\tZ\na\u000eb\bc\u000f\tZ\na\u000eb\bc\u000f\tZ\na\u000eb\bc\u000f\tZ\na\u000eb\bc\u000f\tZ\na\u000eb\bc\u000f\tZ\na\u000eb\bc\u000f\tZ\na\u000eb\bc\u000f\tZ\na\u000eb\bc\u000f\tZ\na\u000eb\bc\u000f\tZ\na\u000eb\bc\u000f\tZ\na\u000eb\bc\u000f\tZ\na\u000eb\bc\u000f\tZ\na\u000eb\bc\u000f\tZ\na\u000eb\bc\u000f\tZ\na\u000eb\bc\u000f\tZ\na\u000eb\bc\u000f\tZ\na\u000eb\bc\u000f\tZ\na\u000eb\bc\u000f\tZ\na\u000eb\bc\u000f\tZ\na\u000eb\bc\u000f\tZ\na\u000eb\bc\u000f\tZ\na\u000eb\bc\u000f\tZ\na\u000eb\bc\u000f\tZ\na\u000eb\bc\u000f\tZ\na\u000eb\bc\u000f\tZ\na\u000eb\bc\u000f\tZ\na\u000eb\bc\u000f\tZ\na\u000eb\bc\u000f\tZ\na\u000eb\bc\u000f\tZ\na\u000eb\bc\u000f\tZ\na\u000eb\bc\u000f\tZ\n",
+    "stdout": "a\u000eb\bc\t\u000fZ\na\u000eb\bc\t\u000fZ\na\u000eb\bc\t\u000fZ\na\u000eb\bc\t\u000fZ\na\u000eb\bc\t\u000fZ\na\u000eb\bc\t\u000fZ\na\u000eb\bc\t\u000fZ\na\u000eb\bc\t\u000fZ\na\u000eb\bc\t\u000fZ\na\u000eb\bc\t\u000fZ\na\u000eb\bc\t\u000fZ\na\u000eb\bc\t\u000fZ\na\u000eb\bc\t\u000fZ\na\u000eb\bc\t\u000fZ\na\u000eb\bc\t\u000fZ\na\u000eb\bc\t\u000fZ\na\u000eb\bc\t\u000fZ\na\u000eb\bc\t\u000fZ\na\u000eb\bc\t\u000fZ\na\u000eb\bc\t\u000fZ\na\u000eb\bc\t\u000fZ\na\u000eb\bc\t\u000fZ\na\u000eb\bc\t\u000fZ\na\u000eb\bc\t\u000fZ\na\u000eb\bc\t\u000fZ\na\u000eb\bc\t\u000fZ\na\u000eb\bc\t\u000fZ\na\u000eb\bc\t\u000fZ\na\u000eb\bc\t\u000fZ\na\u000eb\bc\t\u000fZ\na\u000eb\bc\t\u000fZ\na\u000eb\bc\t\u000fZ\na\u000eb\bc\t\u000fZ\na\u000eb\bc\t\u000fZ\na\u000eb\bc\t\u000fZ\na\u000eb\bc\t\u000fZ\na\u000eb\bc\t\u000fZ\na\u000eb\bc\t\u000fZ\na\u000eb\bc\t\u000fZ\na\u000eb\bc\t\u000fZ\n",
+    "stderr": ""
+  },
+  {
+    "name": "default window",
+    "args": [],
+    "input": "A\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\nB\u000b\u000b\u000b\u000b\u000b\u000b\u000b\u000b\u000b\u000b\u000b\u000b\u000b\u000b\u000b\u000b\u000b\u000b\u000b\u000b\u000b\u000b\u000b\u000b\u000b\u000b\u000b\u000b\u000b\u000b\u000b\u000b\u000b\u000b\u000b\u000b\u000b\u000b\u000b\u000b\u000b\u000b\u000b\u000b\u000b\u000b\u000b\u000b\rC\n",
+    "stdout": "A\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\nC\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\nB\n",
+    "stderr": "col: warning: can't back up -- line already flushed.\n"
+  },
+  {
+    "name": "larger window",
+    "args": [
+      "-l64"
+    ],
+    "input": "A\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\nB\u000b\u000b\u000b\u000b\u000b\u000b\u000b\u000b\u000b\u000b\u000b\u000b\u000b\u000b\u000b\u000b\u000b\u000b\u000b\u000b\u000b\u000b\u000b\u000b\u000b\u000b\u000b\u000b\u000b\u000b\u000b\u000b\u000b\u000b\u000b\u000b\u000b\u000b\u000b\u000b\u000b\u000b\u000b\u000b\u000b\u000b\u000b\u000b\rC\n",
+    "stdout": "A\bC\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\nB\n",
+    "stderr": ""
+  }
+]

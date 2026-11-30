@@ -28,6 +28,78 @@ fn advance_lines(
         )
 }
 
+struct LineBuffer {
+    rows: BTreeMap<i64, BTreeMap<usize, Vec<(char, usize, bool)>>>,
+    retained: usize,
+    first_line: i64,
+    output_line: Option<i64>,
+    output_alternate: bool,
+    fine: bool,
+    tabs: bool,
+}
+
+impl LineBuffer {
+    fn flush(
+        &mut self,
+        before: i64,
+        write: &mut CommandWriter,
+        outcome: &mut BuiltinOutcome,
+    ) -> bool {
+        self.output_line.get_or_insert(self.first_line);
+        while self
+            .rows
+            .first_key_value()
+            .is_some_and(|(&number, _)| number < before)
+        {
+            let (line_number, line) = self.rows.pop_first().unwrap();
+            if !advance_lines(
+                line_number - self.output_line.unwrap(),
+                self.fine,
+                write,
+                outcome,
+            ) {
+                return false;
+            }
+            self.output_line = Some(line_number);
+            let mut output_column = 0;
+            for (position, cells) in line {
+                while output_column < position {
+                    let next_tab = output_column + 8 - output_column % 8;
+                    let use_tab = self.tabs && next_tab <= position && next_tab > output_column + 1;
+                    if !write(1, if use_tab { "\t" } else { " " }, outcome) {
+                        return false;
+                    }
+                    output_column = if use_tab { next_tab } else { output_column + 1 };
+                }
+                let mut previous_width = 0;
+                for (character, width, alternate) in cells {
+                    if !write(1, &"\u{8}".repeat(previous_width), outcome) {
+                        return false;
+                    }
+                    if alternate != self.output_alternate {
+                        if !write(1, if alternate { "\u{e}" } else { "\u{f}" }, outcome) {
+                            return false;
+                        }
+                        self.output_alternate = alternate;
+                    }
+                    let mut bytes = [0; 4];
+                    if !write(
+                        1,
+                        &crate::vfs::shell_text(character.encode_utf8(&mut bytes)),
+                        outcome,
+                    ) {
+                        return false;
+                    }
+                    self.retained -= character.len_utf8();
+                    previous_width = width;
+                }
+                output_column = position + previous_width;
+            }
+        }
+        true
+    }
+}
+
 pub(super) fn run(
     args: &[String],
     mut stdin: CommandInput,
@@ -47,7 +119,9 @@ pub(super) fn run(
     let mut version = false;
     let mut operands = false;
     let mut unexpected_operand = false;
-    for arg in args {
+    let mut buffer_lines = 32i64;
+    let mut arguments = args.iter();
+    while let Some(arg) = arguments.next() {
         if arg == "--" && !operands {
             operands = true;
             continue;
@@ -56,13 +130,21 @@ pub(super) fn run(
             unexpected_operand = true;
             continue;
         }
+        let mut attached = None;
         let flags = if let Some(name) = arg.strip_prefix("--") {
+            let name = if let Some((name, value)) = name.split_once('=') {
+                attached = Some(value);
+                name
+            } else {
+                name
+            };
             let Some((_, flag)) = [
                 ("no-backspaces", "b"),
                 ("fine", "f"),
                 ("tabs", "h"),
                 ("spaces", "x"),
                 ("pass", "p"),
+                ("lines", "l"),
                 ("help", "H"),
                 ("version", "V"),
             ]
@@ -70,11 +152,15 @@ pub(super) fn run(
             .find(|(option, _)| !name.is_empty() && option.starts_with(name)) else {
                 return fail(&format!("unrecognized option '{arg}'"));
             };
+            if attached.is_some() && flag != "l" {
+                return fail(&format!("option '{arg}' does not take an argument"));
+            }
             flag
         } else {
             &arg[1..]
         };
-        for flag in flags.chars() {
+        let mut flags = flags.chars();
+        while let Some(flag) = flags.next() {
             match flag {
                 'b' => no_backspaces = true,
                 'f' => fine = true,
@@ -83,6 +169,24 @@ pub(super) fn run(
                 'p' => pass = true,
                 'H' => help = true,
                 'V' => version = true,
+                'l' => {
+                    let value = attached
+                        .or_else(|| (!flags.as_str().is_empty()).then(|| flags.as_str()))
+                        .or_else(|| arguments.next().map(String::as_str));
+                    let Some(value) = value else {
+                        return fail("option requires an argument -- 'l'");
+                    };
+                    let trimmed = value.trim_start();
+                    let digits = trimmed.strip_prefix('+').unwrap_or(trimmed);
+                    let Ok(lines) = digits.parse::<u32>() else {
+                        return fail("bad -l argument");
+                    };
+                    if digits.is_empty() || !digits.bytes().all(|byte| byte.is_ascii_digit()) {
+                        return fail("bad -l argument");
+                    }
+                    buffer_lines = i64::from(lines);
+                    break;
+                }
                 _ => return fail(&format!("invalid option -- '{flag}'")),
             }
         }
@@ -94,7 +198,7 @@ pub(super) fn run(
     };
     if help || version {
         outcome.stdout = if help {
-            "Usage: col [options]\nFilter reverse line feeds and overstrikes from standard input.\n  -b, --no-backspaces  keep the last character at each column\n  -f, --fine           preserve half-line spacing\n  -x, --spaces         expand tabs to spaces\n  -h, --tabs           compress spaces to tabs (default)\n  -p, --pass           preserve unknown control characters\n  -H, --help\n  -V, --version\n"
+            "Usage: col [options]\nFilter reverse line feeds and overstrikes from standard input.\n  -b, --no-backspaces  keep the last character at each column\n  -f, --fine           preserve half-line spacing\n  -x, --spaces         expand tabs to spaces\n  -h, --tabs           compress spaces to tabs (default)\n  -p, --pass           preserve unknown control characters\n  -l, --lines NUM      buffer at least NUM lines (default 32)\n  -H, --help\n  -V, --version\n"
         } else {
             "col (safe-bash virtual implementation)\n"
         }.into();
@@ -106,14 +210,40 @@ pub(super) fn run(
     let limits = fs.shell_limits();
     let record_limit = 1024 * 1024;
     let input_limit = limits.max_input_bytes.min(16 * 1024 * 1024);
-    let mut rows: BTreeMap<i64, BTreeMap<usize, Vec<(char, usize, bool)>>> = BTreeMap::new();
-    let (mut row, mut column, mut last_line, mut first_line) = (0i64, 0usize, i64::MIN, 0i64);
+    // Input work and emitted work share a cumulative budget, never reset on flush.
+    let work = std::cell::Cell::new(64 * 1024 * 1024usize);
+    let writer = write;
+    let write: &mut CommandWriter = &mut |fd, text, outcome| {
+        let Some(remaining) = work.get().checked_sub(text.len() + 1) else {
+            outcome.stderr.push_str("col: work limit exceeded\n");
+            outcome.exit_code = 1;
+            return false;
+        };
+        work.set(remaining);
+        writer(fd, text, outcome)
+    };
+    let mut buffer = LineBuffer {
+        rows: BTreeMap::new(),
+        retained: 0,
+        first_line: 0,
+        output_line: None,
+        output_alternate: false,
+        fine,
+        tabs,
+    };
+    let mut flushed_half_lines = 0;
+    let mut warned = false;
+    let mut output_stopped = false;
+    let scale = if fine { 1 } else { 2 };
+    let (mut row, mut column, mut last_line) = (0i64, 0usize, i64::MIN);
     let mut max_motion = 0;
-    let mut retained = 0usize;
+
     let mut escape = false;
     let mut alternate = false;
     let mut consume = |text: &str| -> Result<(), String> {
         for character in text.chars() {
+            let remaining = work.get().checked_sub(1).ok_or("work limit exceeded")?;
+            work.set(remaining);
             if escape {
                 escape = false;
                 match character {
@@ -178,18 +308,57 @@ pub(super) fn run(
             if column >= record_limit {
                 return Err("column limit exceeded".into());
             }
-            retained += character.len_utf8();
-            if retained > record_limit {
-                return Err("record limit exceeded".into());
+            let mut position = if fine { row } else { (row + 1).div_euclid(2) };
+            let floor = buffer.first_line + flushed_half_lines / scale;
+            if flushed_half_lines > 0 && position < floor {
+                if !warned {
+                    let warning = if row < 0 {
+                        "past first line"
+                    } else {
+                        "-- line already flushed"
+                    };
+                    if !write(
+                        2,
+                        &format!("col: warning: can't back up {warning}.\n"),
+                        &mut outcome,
+                    ) {
+                        output_stopped = true;
+                        return Err(String::new());
+                    }
+                    warned = true;
+                }
+                row += (floor - position) * scale;
+                position = floor;
             }
-            let position = if fine { row } else { (row + 1).div_euclid(2) };
-            let cells = rows.entry(position).or_default().entry(column).or_default();
+            buffer.first_line = buffer.first_line.min(position);
+            // Match native col's 32-half-line flush margin; motion alone does not flush.
+            if position * scale - flushed_half_lines >= buffer_lines * 2 + 32 {
+                flushed_half_lines = position * scale - buffer_lines * 2;
+                if !buffer.flush(
+                    buffer.first_line + flushed_half_lines / scale,
+                    write,
+                    &mut outcome,
+                ) {
+                    output_stopped = true;
+                    return Err(String::new());
+                }
+            }
+            let cells = buffer
+                .rows
+                .entry(position)
+                .or_default()
+                .entry(column)
+                .or_default();
             if no_backspaces {
+                buffer.retained -= cells.iter().map(|(ch, _, _)| ch.len_utf8()).sum::<usize>();
                 cells.clear();
+            }
+            buffer.retained += character.len_utf8();
+            if buffer.retained > record_limit {
+                return Err("record limit exceeded".into());
             }
             cells.push((character, width, alternate));
             column += width;
-            first_line = first_line.min(position);
             last_line = last_line.max(position + 1);
         }
         Ok(())
@@ -216,55 +385,26 @@ pub(super) fn run(
         pending.drain(..valid);
         result.is_ok()
     });
-    if let Err(error) = read.and(result) {
-        return fail(&error);
+    if output_stopped {
+        return outcome;
     }
-    if !pending.is_empty() {
-        return fail("input must be valid UTF-8");
-    }
-    last_line = last_line.max(first_line + i64::from(input_bytes > 0));
-    let mut output_line = first_line;
-    let mut output_alternate = false;
-    for (&line_number, line) in &rows {
-        if !advance_lines(line_number - output_line, fine, write, &mut outcome) {
-            return outcome;
+    if let Err(error) = read.and(result).and_then(|()| {
+        if pending.is_empty() {
+            Ok(())
+        } else {
+            Err("input must be valid UTF-8".into())
         }
-        output_line = line_number;
-        let mut output_column = 0;
-        for (&position, cells) in line {
-            while output_column < position {
-                let next_tab = output_column + 8 - output_column % 8;
-                let use_tab = tabs && next_tab <= position && next_tab > output_column + 1;
-                if !write(1, if use_tab { "\t" } else { " " }, &mut outcome) {
-                    return outcome;
-                }
-                output_column = if use_tab { next_tab } else { output_column + 1 };
-            }
-            let mut previous_width = 0;
-            for &(character, width, alternate) in cells {
-                if !write(1, &"\u{8}".repeat(previous_width), &mut outcome) {
-                    return outcome;
-                }
-                if alternate != output_alternate {
-                    if !write(1, if alternate { "\u{e}" } else { "\u{f}" }, &mut outcome) {
-                        return outcome;
-                    }
-                    output_alternate = alternate;
-                }
-                let mut bytes = [0; 4];
-                if !write(
-                    1,
-                    &crate::vfs::shell_text(character.encode_utf8(&mut bytes)),
-                    &mut outcome,
-                ) {
-                    return outcome;
-                }
-                previous_width = width;
-            }
-            output_column = position + previous_width;
-        }
+    }) {
+        outcome.stderr.push_str(&format!("col: {error}\n"));
+        outcome.exit_code = 1;
+        return outcome;
     }
-    if output_alternate && !write(1, "\u{f}", &mut outcome) {
+    last_line = last_line.max(buffer.first_line + i64::from(input_bytes > 0));
+    if !buffer.flush(i64::MAX, write, &mut outcome) {
+        return outcome;
+    }
+    let output_line = buffer.output_line.unwrap();
+    if buffer.output_alternate && !write(1, "\u{f}", &mut outcome) {
         return outcome;
     }
     let trailing = if fine {

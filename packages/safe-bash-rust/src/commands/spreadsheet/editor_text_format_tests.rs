@@ -1,7 +1,7 @@
 // TEXT cases adapted from IronCalc test_format_case.rs, test_arrays_and_errors.rs
 // (MIT, f93662006b8fb1c401dc870bbda26c5d60ac6037), and Univer text/text tests
 // (Apache-2.0, 4767b3b309467c283bbd52b725536ca73861e0fc). See LICENSE files.
-use super::Spreadsheet;
+use super::{Spreadsheet, Value};
 const LIMIT: usize = 10_000_000;
 
 #[test]
@@ -351,5 +351,52 @@ fn scientific_format_preserves_subnormal_mantissas_and_decimal_rounding() {
         {
             assert_eq!(restored.display(0, r, 1, LIMIT).unwrap(), want);
         }
+    }
+}
+
+// The original IronCalc TEXT/TEXT.xlsx caches reject mixed date/number masks.
+#[test]
+fn text_rejects_mixed_date_number_masks_with_catchable_errors() {
+    let mut book = Spreadsheet::new();
+    for pattern in [
+        "mm###", "0dd", "yyyy0", "hh#", "[h]0", "mm:ss?", "0AM/PM", "0.00dd",
+    ] {
+        let formula = format!("=TEXT(41181,\"{pattern}\")");
+        book.edit(
+            &[
+                (0, 0, 0, &formula),
+                (0, 0, 1, "=IFERROR(A1,\"Invalid format\")"),
+                (0, 0, 2, "=ERROR.TYPE(A1)"),
+            ],
+            LIMIT,
+        )
+        .unwrap();
+        assert!(
+            matches!(book.cell(0, 0, 0).unwrap().value.as_ref(), Some(Value::Error(e)) if e == "#VALUE!"),
+            "{formula}: {}",
+            book.display(0, 0, 0, LIMIT).unwrap()
+        );
+        assert_eq!(
+            book.display(0, 0, 1, LIMIT).unwrap(),
+            "Invalid format",
+            "{formula}"
+        );
+        assert_eq!(book.display(0, 0, 2, LIMIT).unwrap(), "3", "{formula}");
+    }
+    for (formula, expected) in [
+        (r##"=TEXT(41181,"""mm""00000")"##, "mm41181"),
+        (r##"=TEXT(41181,"\m\m00000")"##, "mm41181"),
+        (r##"=TEXT(1.5,"hh:mm:ss.000")"##, "12:00:00.000"),
+        (r##"=TEXT(1.5,"[h]:mm:ss.000")"##, "36:00:00.000"),
+        (
+            r##"=TEXT(1.5,"yyyy-mm-dd hh:mm:ss.000")"##,
+            "1900-01-01 12:00:00.000",
+        ),
+        (r##"=TEXT(41181,"[>0]yyyy-mm-dd;0.00")"##, "2012-09-29"),
+        (r##"=TEXT(0,"[>0]yyyy-mm-dd;0.00")"##, "0.00"),
+        (r##"=TEXT("hello","mm###")"##, "hello"),
+    ] {
+        book.edit(&[(0, 0, 0, formula)], LIMIT).unwrap();
+        assert_eq!(book.display(0, 0, 0, LIMIT).unwrap(), expected, "{formula}");
     }
 }

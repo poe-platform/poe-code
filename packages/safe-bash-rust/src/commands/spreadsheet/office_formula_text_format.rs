@@ -109,6 +109,22 @@ pub(super) fn calculate(
         return Some(Value::Text("######".into()));
     };
     let tokens = dates::tokens(&selected.pattern, work).ok()?;
+    // Date/time fields cannot share a section with numeric placeholders.
+    // Fractional seconds are a single `.000` token, not standalone zeros.
+    if tokens
+        .iter()
+        .any(|t| !t.escaped && matches!(t.text, "0" | "#" | "?"))
+        && tokens.iter().any(|t| {
+            !t.literal
+                && (t.text.starts_with('[')
+                    || t.text
+                        .starts_with(|c: char| "ymdhs".contains(c.to_ascii_lowercase()))
+                    || t.text.eq_ignore_ascii_case("AM/PM")
+                    || t.text.eq_ignore_ascii_case("A/P"))
+        })
+    {
+        return Some(Value::Error("#VALUE!"));
+    }
     let kind = number_format::format_kind(&tokens, false);
     let result = if matches!(
         kind,

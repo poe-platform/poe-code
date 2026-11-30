@@ -1,0 +1,49 @@
+import assert from "node:assert/strict";
+import { readFile } from "node:fs/promises";
+import { it } from "node:test";
+import { MemoryFileSystem } from "@poe-code/safe-fs/core";
+import { PdfDocument } from "@poe-code/pdf-ast";
+import { createStoredZipArchive, readZipArchiveEntries, runSofficeCli, runSofficeFileCli } from "./index.js";
+
+async function control(unsupported: boolean) {
+  const source = await readFile(new URL("../../safe-bash-command-ssconvert/src/fixtures/ods/conditionalformat_rangelist.ods", import.meta.url));
+  const entries = readZipArchiveEntries(source);
+  let content = new TextDecoder().decode(entries.get("content.xml")!);
+  content = content.replaceAll('apply-style-name="Default"', 'apply-style-name="Result"')
+    .replaceAll('table:style-name="ce1"/>', 'table:style-name="ce1" office:value-type="float" office:value="1"><text:p>1</text:p></table:table-cell>');
+  if (unsupported) content = content.replace('calcext:value="=1"', 'calcext:value="unsupported(1)"');
+  return createStoredZipArchive({ ...Object.fromEntries(entries), "content.xml": new TextEncoder().encode(content) });
+}
+for (const route of ["bytes", "file"]) {
+  it(`preserves the disjoint ODS control's differential text formatting through XLSX (${route})`, async () => {
+    const input = await control(false), files = new Map([["/control.ods", input]]), filesystem = new MemoryFileSystem();
+    await filesystem.writeFile("/control.ods", input);
+    const result = route === "bytes" ? await runSofficeCli(["--headless", "--convert-to", "xlsx", "/control.ods"], files)
+      : await runSofficeFileCli(["--headless", "--convert-to", "xlsx", "/control.ods"], {
+        filesystem, stdout: { async write() {} }, stderr: { async write(bytes) { assert.fail(new TextDecoder().decode(bytes)); } }
+      });
+    assert.equal(result.exitCode, 0, "stderr" in result ? result.stderr : undefined);
+    if (route === "file") files.set("/control.xlsx", await filesystem.readFile("/control.xlsx"));
+    const pdfResult = await runSofficeCli(["--convert-to", "pdf", "/control.xlsx"], files);
+    assert.equal(pdfResult.exitCode, 0, pdfResult.stderr);
+    const pdf = PdfDocument.load(files.get("/control.pdf")!);
+    const display = pdf.getPage(0).evaluateDisplayList();
+    const ones = display.glyphs.filter(glyph => glyph.unicode === "1" && glyph.fontName?.includes("Bold"));
+    assert.equal(ones.length, 2);
+    for (const glyph of ones) assert.match(glyph.fontName ?? "", /Bold.*(Italic|Oblique)/);
+    assert.ok(display.paths.length >= 2, "both numeric ones retain their underlines");
+  });
+  it(`reports unsupported ODS conditional rules without replacing the XLSX destination (${route})`, async () => {
+    const input = await control(true), saved = new TextEncoder().encode("saved workbook");
+    const files = new Map([["/control.ods", input], ["/control.xlsx", saved]]), filesystem = new MemoryFileSystem();
+    await filesystem.writeFile("/control.ods", input); await filesystem.writeFile("/control.xlsx", saved);
+    let stderr = "";
+    const result = route === "bytes" ? await runSofficeCli(["--convert-to", "xlsx", "/control.ods"], files)
+      : await runSofficeFileCli(["--convert-to", "xlsx", "/control.ods"], {
+        filesystem, stdout: { async write() {} }, stderr: { async write(bytes) { stderr += new TextDecoder().decode(bytes); } }
+      });
+    assert.equal(result.exitCode, 1);
+    assert.match("stderr" in result ? result.stderr : stderr, /conditional formatting/);
+    assert.deepEqual(route === "bytes" ? files.get("/control.xlsx") : await filesystem.readFile("/control.xlsx"), saved);
+  });
+}

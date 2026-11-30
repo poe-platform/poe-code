@@ -95,6 +95,7 @@ export function createXlsxStyles(xml: ElementWriter, edition: "2006" | "2008", n
         const font = node.children.find(n => n.name === "Font"), fa = font?.attributes ?? {};
         if (font || a.Fore !== undefined) content += xml("font", {}, (font?.text ? xml("name", { val: encodeXlsxString(font.text) }) : "") +
           (fa.Bold === undefined ? "" : xml("b", { val: Number(fa.Bold) })) + (fa.Italic === undefined ? "" : xml("i", { val: Number(fa.Italic) })) +
+          (fa.Underline === undefined ? "" : xml("u", { val: ["none", "single", "double", "singleAccounting", "doubleAccounting"][Number(fa.Underline)] ?? "none" })) +
           (fa.Unit === undefined ? "" : xml("sz", { val: Number(fa.Unit) })) + (a.Fore === undefined ? "" : xml("color", { rgb: rgb(a.Fore, "FF000000") })));
         return xml("dxf", {}, content);
       }).join("")) : ""));

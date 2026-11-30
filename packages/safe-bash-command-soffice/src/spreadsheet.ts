@@ -7,7 +7,7 @@ import { recalculateWorkbook } from "@poe-code/spreadsheet-engine/formulas/recal
 import { createFormattingCapability, type FormattingCapability } from "@poe-code/spreadsheet-engine/formatting";
 import { xlsxDisplayText } from "./xlsx-dates.js";
 import { singleByteTables } from "@poe-code/spreadsheet-engine/encoding/tables";
-import { createEngine, type Input, type Destination, type WorkingFiles } from "@poe-code/spreadsheet-engine";
+import { createEngine, SsconvertError, type Diagnostic, type Input, type Destination, type WorkingFiles } from "@poe-code/spreadsheet-engine";
 import { csvFormat } from "@poe-code/spreadsheet-format-csv";
 import { odsFormat } from "@poe-code/spreadsheet-format-ods";
 import { xlsFormat } from "@poe-code/spreadsheet-format-xls";
@@ -136,7 +136,10 @@ export async function convertSpreadsheetStream(input: Input, destination: Extrac
     formulas: calcFormulas,
     ...(workingFiles ? { workingFiles } : {}),
     ...(target === "csv" ? { formatting: csv.saveAsShown ? displayedCsvFormatting : standardCsvFormatting } : {}) });
-  const operation = { signal };
+  const operation = { signal, async diagnostic(diagnostic: Diagnostic) {
+    if (target === "xlsx" && ["odf-conditional-loss", "xlsx-conditional-loss"].includes(diagnostic.code))
+      throw new SsconvertError("unsupported-feature", diagnostic.message);
+  } };
   let failed = true;
   try {
     const quotedOption = (value: string) => "'" + value.split("\\").join("\\\\").split("'").join("\\'") + "'";

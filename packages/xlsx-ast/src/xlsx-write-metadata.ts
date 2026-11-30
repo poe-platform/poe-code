@@ -172,7 +172,7 @@ export async function writeXlsxSheetMetadata(sheet: Sheet, number: number, xml: 
   const controlRecord = sheet.unsupportedRecords?.find(record => record.kind === "formControls");
   const controls = writeXlsxControls(controlRecord, number, parts, xml, context, charge);
   const regions = records.find(r => r.record.kind === "Styles")?.node?.children ?? [];
-  let validations = ""; let validationCount = 0;
+  let validations = ""; let validationCount = 0, conditionalPriority = 0;
   for (const region of regions) {
     charge(); const a = region.attributes, style = child(region, "Style");
     const row = Number(a.startRow), column = Number(a.startCol);
@@ -200,21 +200,21 @@ export async function writeXlsxSheetMetadata(sheet: Sheet, number: number, xml: 
     for (const condition of conditions) {
       const op = Number(condition.attributes.Operator), overlay = child(condition, "Style");
       if (op < 0 || op > 8 || !overlay) {
-        await context.diagnostic?.({ code: "xlsx-write-loss", severity: "warning", message: `XLSX writer does not export sheet '${sheet.name}' conditional operator '${op}'` }); continue;
+        await context.diagnostic?.({ code: "xlsx-conditional-loss", severity: "warning", message: `XLSX writer does not export sheet '${sheet.name}' conditional operator '${op}'` }); continue;
       }
       const operators = ["between", "notBetween", "equal", "notEqual", "greaterThan", "lessThan", "greaterThanOrEqual", "lessThanOrEqual"];
       const missing = Object.keys(overlay.attributes).filter(key => !["Back", "PatternColor", "Shade", "Fore"].includes(key));
       for (const node of overlay.children) {
         if (node.name !== "Font") missing.push(node.name);
-        else for (const key of Object.keys(node.attributes)) if (!["Bold", "Italic", "Unit"].includes(key)) missing.push("Font." + key);
+        else for (const key of Object.keys(node.attributes)) if (!["Bold", "Italic", "Unit", "Underline"].includes(key)) missing.push("Font." + key);
       }
-      if (missing.length) await context.diagnostic?.({ code: "xlsx-write-loss", severity: "warning",
+      if (missing.length) await context.diagnostic?.({ code: "xlsx-conditional-loss", severity: "warning",
         message: `XLSX writer does not export sheet '${sheet.name}' differential style fields '${missing.join(", ")}'` });
       let content = "";
       for (const source of op < 2 ? ["Expression0", "Expression1"] : ["Expression0"]) {
         const expr = child(condition, source); if (expr) content += xml("formula", {}, escapeXlsx(encodeXlsxString(formula(expr.text, sheet, row, column, context))));
       }
-      cf += xml("cfRule", { type: op === 8 ? "expression" : "cellIs", dxfId: styles.differential(overlay), priority: 1, stopIfTrue: 1, operator: operators[op] }, content);
+      cf += xml("cfRule", { type: op === 8 ? "expression" : "cellIs", dxfId: styles.differential(overlay), priority: ++conditionalPriority, stopIfTrue: 1, operator: operators[op] }, content);
     }
     if (cf) conditionalRules += xml("conditionalFormatting", { sqref: ref }, cf);
   }

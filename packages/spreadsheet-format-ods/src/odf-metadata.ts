@@ -1,6 +1,8 @@
 import type { XmlElement } from "@poe-code/safe-fs/xml";
 import { formatA1, type ImportedValue, type UnsupportedRecord } from "@poe-code/spreadsheet-ast";
 import { parseExpression } from "@poe-code/spreadsheet-engine/formulas/parser";
+import type { CapabilityContext } from "@poe-code/spreadsheet-engine/contracts";
+import { serializeExpression } from "@poe-code/spreadsheet-engine/formulas/serialization";
 import { odfGrammar } from "@poe-code/spreadsheet-engine/formulas/conventions";
 import { translateOdfHyperlink } from "@poe-code/spreadsheet-engine/codecs/odf-hyperlinks";
 import { readOdfScriptPosition } from "./odf-text-position.js";
@@ -15,7 +17,8 @@ const ns = {
   style: [urn + "style:1.0", "http://openoffice.org/2000/style"],
   fo: [urn + "xsl-fo-compatible:1.0", "http://www.w3.org/1999/XSL/Format"],
   dc: ["http://purl.org/dc/elements/1.1/"], xlink: ["http://www.w3.org/1999/xlink"],
-  gnm: ["http://www.gnumeric.org/odf-extension/1.0"]
+  gnm: ["http://www.gnumeric.org/odf-extension/1.0"],
+  calcext: ["urn:org:documentfoundation:names:experimental:calc:xmlns:calcext:1.0"]
 };
 function attr(node: XmlElement | undefined, name: string, namespace: keyof typeof ns): string | undefined {
   return node?.attributes.find(a => a.localName === name && ns[namespace].includes(a.namespace))?.value;
@@ -107,8 +110,8 @@ export function odfCellStyle(node: XmlElement, parent: ImportedValue | undefined
 /** Metadata effects use the same retained-record path as the other importers. */
 export async function odfSheetMetadata(sheet: XmlElement, charge: (n?: number) => void, roots: readonly XmlElement[] = [],
   sheetNames: readonly string[] = [], readText = createOdfTextReader(roots, charge),
-  children: (node: XmlElement) => Iterable<XmlElement> | AsyncIterable<XmlElement> = node => node.children): Promise<UnsupportedRecord[]> {
-  const objects: ImportedValue[] = [], regions: ImportedValue[] = [], print: ImportedValue[] = []; let row = 0, column = 0;
+  children: (node: XmlElement) => Iterable<XmlElement> | AsyncIterable<XmlElement> = node => node.children, conditionalRegions: readonly ImportedValue[] = []): Promise<UnsupportedRecord[]> {
+  const objects: ImportedValue[] = [], regions: ImportedValue[] = [...conditionalRegions], print: ImportedValue[] = []; let row = 0, column = 0;
   const repeat = (n: XmlElement, name: string) => Number(attr(n, name, "table") ?? "1");
   async function rows(parent: XmlElement) {
     for await (const n of children(parent)) {
@@ -200,4 +203,78 @@ export function odfDatabaseRanges(spreadsheet: XmlElement, sheetName: string, ch
     if (fields.length || attr(range, "display-filter-buttons", "table") === "true") filters.push(gnode("Filter", { Area: formatA1(first.row.value, first.column.value) + ":" + formatA1(last.row.value, last.column.value) }, fields));
   }
   return filters.length ? [{ source: "Gnumeric_XmlIO:sax", kind: "Filters", disposition: "retained", data: gnode("Filters", {}, filters) }] : [];
+}
+
+/** Translate range-based Calc rules without materializing their (possibly blank) cells. */
+export async function odfConditionalRegions(sheet: XmlElement, sheetName: string,
+  resolve: (name: string | undefined) => { readonly format?: string; readonly style: Readonly<Record<string, ImportedValue>> } | undefined,
+  context: CapabilityContext, charge: (n?: number) => void,
+  children: (node: XmlElement) => Iterable<XmlElement> | AsyncIterable<XmlElement>): Promise<ImportedValue[]> {
+  const regions: ImportedValue[] = [];
+  const position = { sheet: sheetName, row: 0, column: 0 };
+  const options = { grammar: odfGrammar, position, onWork: charge, signal: context.signal,
+    maximumDepth: context.limits.formulaDepth, maximumNodes: context.limits.workbookNodes ?? Infinity,
+    maximumLength: context.limits.workbookTextBytes ?? context.limits.outputBytes };
+  const loss = async (feature: string) => context.diagnostic?.({ code: "odf-conditional-loss", severity: "warning",
+    message: `OpenDocument conditional formatting on sheet '${sheetName}' cannot translate ${feature}` });
+  function range(address: string) {
+    const parsed = parseExpression("=[" + address + "]", options);
+    if (!parsed.ok || parsed.document.root.kind !== "reference") return undefined;
+    const first = parsed.document.root.first, last = parsed.document.root.last ?? first;
+    if (first.workbook || last.workbook || (first.sheet ?? sheetName) !== sheetName || (last.sheet ?? first.sheet ?? sheetName) !== sheetName
+      || !first.row || !last.row || !first.column || !last.column) return undefined;
+    return { startRow: Math.min(first.row.value, last.row.value), endRow: Math.max(first.row.value, last.row.value),
+      startCol: Math.min(first.column.value, last.column.value), endCol: Math.max(first.column.value, last.column.value) };
+  }
+  for await (const container of children(sheet)) {
+    if (container.localName !== "conditional-formats" || !ns.calcext.includes(container.namespace)) continue;
+    for await (const group of children(container)) {
+      charge();
+      const address = attr(group, "target-range-address", "calcext") ?? "";
+      const addresses: string[] = []; let start = 0, quoted = false;
+      // ODF range lists use spaces outside single-quoted (possibly escaped) sheet names.
+      for (let i = 0; i <= address.length; i++) {
+        charge(); const c = address[i];
+        if (c === "'") {
+          if (quoted && address[i + 1] === "'") i++;
+          else quoted = !quoted;
+        }
+        if (i === address.length || !quoted && c !== undefined && " \t\r\n".includes(c)) {
+          if (i > start) addresses.push(address.slice(start, i));
+          start = i + 1;
+        }
+      }
+      const ranges = addresses.map(range);
+      if (quoted || !ranges.length || ranges.some(r => !r)) { await loss(`range '${address}'`); continue; }
+      const rules = ranges.map(() => [] as ImportedValue[]);
+      for await (const condition of children(group)) {
+        charge();
+        const value = attr(condition, "value", "calcext") ?? "";
+        const operator = ["!=", "<>", "<=", ">=", "=", "<", ">"].find(op => value.startsWith(op));
+        const expression = value.startsWith("is-true-formula(") && value.endsWith(")") ? value.slice(16, -1) : undefined;
+        const applied = resolve(attr(condition, "apply-style-name", "calcext"));
+        const overlay = object(applied?.style.gnumeric);
+        if (condition.localName !== "condition" || !ns.calcext.includes(condition.namespace) || (!operator && expression === undefined) || !overlay) {
+          await loss(`rule '${value || condition.localName}'`); continue;
+        }
+        const baseAddress = attr(condition, "base-cell-address", "calcext"), base = baseAddress === undefined ? ranges[0] : range(baseAddress);
+        if (!base || baseAddress !== undefined && (base.startRow !== base.endRow || base.startCol !== base.endCol)) { await loss(`base '${baseAddress}'`); continue; }
+        const parsed = parseExpression("=" + (expression ?? value.slice(operator!.length)), {
+          ...options, position: { sheet: sheetName, row: base.startRow, column: base.startCol }
+        });
+        if (!parsed.ok) { await loss(`expression '${value}'`); continue; }
+        const op = expression !== undefined ? 8 : ({ "=": 2, "!=": 3, "<>": 3, ">": 4, "<": 5, ">=": 6, "<=": 7 } as Record<string, number>)[operator!]!;
+        const style = applied?.format ? { ...overlay, attributes: [...(Array.isArray(overlay.attributes) ? overlay.attributes : []),
+          { name: "Format", namespace: "", value: applied.format }] } : overlay;
+        for (const [index, r] of ranges.entries()) {
+          charge();
+          const text = serializeExpression({ ...parsed.document, position: { sheet: sheetName, row: r!.startRow, column: r!.startCol } }, odfGrammar, false, true);
+          rules[index]!.push(gnode("Condition", { Operator: op }, [gnode("Expression0", {}, [], text), style]));
+        }
+      }
+      for (const [index, r] of ranges.entries()) if (rules[index]!.length)
+        regions.push(gnode("StyleRegion", r!, [gnode("Style", {}, rules[index])]));
+    }
+  }
+  return regions;
 }

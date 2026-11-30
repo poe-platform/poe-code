@@ -26,7 +26,7 @@ import { translateOdfHyperlink } from "@poe-code/spreadsheet-engine/codecs/odf-h
 import { dateSerial, gregorian } from "@poe-code/spreadsheet-engine/formulas/functions/dates";
 import { converterLocale } from "@poe-code/spreadsheet-engine/locale/runtime";
 import { odfReaderStates } from "./odf-schema.js";
-import { odfCellStyle, odfSheetMetadata, odfDatabaseRanges, readOdfAnnotation } from "./odf-metadata.js";
+import { odfCellStyle, odfSheetMetadata, odfConditionalRegions, odfDatabaseRanges, readOdfAnnotation } from "./odf-metadata.js";
 import { readOdfLabelRanges } from "./odf-label-ranges.js";
 import { createOdfXml, odfObject, odfAttributes, odfChildren, odfNamespaces, odfEncryptionNamespace, upgradeOdfAnnotation, type OdfAttributes } from "@poe-code/spreadsheet-engine/codecs/odf-write-support";
 import { encryptOdfParts, odfEncryptionProfiles, type OdfEncryptionProfile } from "./odf-encrypted-write.js";
@@ -700,7 +700,8 @@ export async function readOdf(bytes: Uint8Array | RangeSource, context: Capabili
         }
       }
       await axes(node, "column"); await axes(node, "row");
-      const translatedMetadata = [...await odfSheetMetadata(node, pkg.charge, styleRoots, declaredSheetNames, readText, childNodes), ...odfDatabaseRanges(spreadsheet, name, pkg.charge)];
+      const translatedMetadata = [...await odfSheetMetadata(node, pkg.charge, styleRoots, declaredSheetNames, readText, childNodes,
+        await odfConditionalRegions(node, name, styles.resolve, context, pkg.charge, childNodes)), ...odfDatabaseRanges(spreadsheet, name, pkg.charge)];
       if (translatedMetadata.length > (context.limits.workbookNodes ?? Infinity) - metadata) limit("metadata");
       metadata += translatedMetadata.length; records.push(...translatedMetadata);
       for await (const n of childNodes(node)) if (!["table-column", "table-row", "table-column-group", "table-row-group", "table-header-rows", "table-header-columns", "table-columns", "table-rows", "named-expressions"].includes(n.localName)) retain(n);

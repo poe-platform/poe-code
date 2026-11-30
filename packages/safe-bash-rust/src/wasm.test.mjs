@@ -1,3 +1,4 @@
+import "./sqlite-empty-where.wasm.test.mjs";
 import "./sqlite-once.wasm.test.mjs";
 import "./sqlite-view-columns.wasm.test.mjs";
 import "./yq-object-keys.wasm.test.mjs";

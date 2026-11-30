@@ -1,0 +1,14 @@
+[
+  "SELECT 1 WHERE;",
+  "SELECT 1 WHERE ORDER BY 1;",
+  "SELECT 1 WHERE LIMIT 1;",
+  "SELECT n FROM t WHERE;",
+  "SELECT n FROM t WHERE ORDER BY n;",
+  "SELECT n FROM t WHERE LIMIT 1;",
+  "SELECT n FROM t WHERE GROUP BY n;",
+  "SELECT n FROM e WHERE;",
+  "SELECT n FROM e WHERE ORDER BY n;",
+  "SELECT n FROM e WHERE LIMIT 1;",
+  "SELECT n FROM t WHERE /* predicate missing */;",
+  "SELECT n FROM t WHERE\n-- predicate missing\nLIMIT 1;"
+]

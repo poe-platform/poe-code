@@ -29021,28 +29021,41 @@ fn eval_sql_select(
         });
     }
 
-    let Some((from_pos, from_end)) = sql_from_clause(stmt) else {
-        let tokens = sql_identifier_tokens(stmt);
-        let mut clauses = Vec::new();
-        let mut depth = 0;
-        for (index, (start, end, _)) in tokens.iter().enumerate() {
-            let raw = &stmt[*start..*end];
-            match raw {
-                "(" => depth += 1,
-                ")" => depth -= 1,
-                _ if depth == 0 => {
-                    if raw.eq_ignore_ascii_case("WHERE") || raw.eq_ignore_ascii_case("LIMIT") {
-                        clauses.push((raw.to_ascii_uppercase(), *start, *end));
-                    } else if raw.eq_ignore_ascii_case("ORDER")
-                        && let Some((next, end, _)) = tokens.get(index + 1)
-                        && stmt[*next..*end].eq_ignore_ascii_case("BY")
-                    {
-                        clauses.push(("ORDER BY".to_string(), *start, *end));
-                    }
+    let tokens = sql_identifier_tokens(stmt);
+    let mut clauses = Vec::new();
+    let mut depth = 0;
+    for (index, (start, end, _)) in tokens.iter().enumerate() {
+        let raw = &stmt[*start..*end];
+        match raw {
+            "(" => depth += 1,
+            ")" => depth -= 1,
+            _ if depth == 0 => {
+                if ["WHERE", "HAVING", "LIMIT"]
+                    .iter()
+                    .any(|name| raw.eq_ignore_ascii_case(name))
+                {
+                    clauses.push((raw.to_ascii_uppercase(), *start, *end));
+                } else if (raw.eq_ignore_ascii_case("ORDER") || raw.eq_ignore_ascii_case("GROUP"))
+                    && let Some((next, end, _)) = tokens.get(index + 1)
+                    && stmt[*next..*end].eq_ignore_ascii_case("BY")
+                {
+                    clauses.push((format!("{} BY", raw.to_ascii_uppercase()), *start, *end));
                 }
-                _ => {}
             }
+            _ => {}
         }
+    }
+    let clause = |name: &str| {
+        let index = clauses.iter().position(|(found, _, _)| found == name)?;
+        let end = clauses.get(index + 1).map_or(stmt.len(), |(_, start, _)| *start);
+        Some(stmt[clauses[index].2..end].trim())
+    };
+    let where_clause = clause("WHERE");
+    if where_clause == Some("") {
+        return Err("Error: incomplete input\n".to_string());
+    }
+
+    let Some((from_pos, from_end)) = sql_from_clause(stmt) else {
         let select_end = clauses.first().map_or(stmt.len(), |(_, start, _)| *start);
         let targets: Vec<_> = split_top_level_comma(&stmt[6..select_end])
             .into_iter()
@@ -29114,83 +29127,20 @@ fn eval_sql_select(
     } else {
         raw_sel
     };
-    let after_from = &stmt[from_end..];
-    let after_upper = after_from.to_ascii_uppercase();
-
-    let find_top_kw = |hay_up: &str, kw: &str| -> Option<usize> {
-        let mut depth = 0i32;
-        let bytes = hay_up.as_bytes();
-        let kw_b = kw.as_bytes();
-        let mut idx = 0usize;
-        while idx + kw_b.len() <= bytes.len() {
-            if bytes[idx] == b'(' {
-                depth += 1;
-            } else if bytes[idx] == b')' {
-                depth -= 1;
-            } else if depth == 0 && &bytes[idx..idx + kw_b.len()] == kw_b {
-                return Some(idx);
-            }
-            idx += 1;
-        }
-        None
-    };
-
-    let where_pos = find_top_kw(&after_upper, " WHERE ");
-    let group_pos = find_top_kw(&after_upper, " GROUP BY ");
-    let having_pos = find_top_kw(&after_upper, " HAVING ");
-    let order_pos = find_top_kw(&after_upper, " ORDER BY ");
-    let limit_pos = find_top_kw(&after_upper, " LIMIT ");
-
-    let table_end = [where_pos, group_pos, having_pos, order_pos, limit_pos]
-        .into_iter()
-        .flatten()
-        .min()
-        .unwrap_or(after_from.len());
-    let from_spec = after_from[..table_end].trim();
+    let table_end = clauses.first().map_or(stmt.len(), |(_, start, _)| *start);
+    let from_spec = stmt[from_end..table_end].trim();
     let Some(mut tbl) = resolve_sql_from_table(from_spec, tables, views)? else {
         return Ok(SqlSelectResult::default());
     };
     let visible_columns = tbl.columns.len();
     tbl.add_rowid_columns();
 
-    let where_clause = where_pos.map(|wp| {
-        let end = [group_pos, having_pos, order_pos, limit_pos]
-            .into_iter()
-            .flatten()
-            .filter(|&p| p > wp)
-            .min()
-            .unwrap_or(after_from.len());
-        after_from[wp + 7..end].trim()
-    });
-
-    let group_clause = group_pos.map(|gp| {
-        let end = [having_pos, order_pos, limit_pos]
-            .into_iter()
-            .flatten()
-            .filter(|&p| p > gp)
-            .min()
-            .unwrap_or(after_from.len());
-        after_from[gp + 10..end].trim()
-    });
-
-    let having_clause = having_pos.map(|hp| {
-        let end = [order_pos, limit_pos]
-            .into_iter()
-            .flatten()
-            .filter(|&p| p > hp)
-            .min()
-            .unwrap_or(after_from.len());
-        after_from[hp + 8..end].trim()
-    });
-
-    let order_clause = order_pos.map(|op| {
-        let end = limit_pos.filter(|&p| p > op).unwrap_or(after_from.len());
-        after_from[op + 10..end].trim()
-    });
-
-    let (limit, offset) = limit_pos
+    let group_clause = clause("GROUP BY");
+    let having_clause = clause("HAVING");
+    let order_clause = clause("ORDER BY");
+    let (limit, offset) = clause("LIMIT")
         .filter(|_| !tables.preparing)
-        .map(|lp| parse_sql_limit(&after_from[lp + 7..], tables))
+        .map(|limit| parse_sql_limit(limit, tables))
         .transpose()?
         .unwrap_or((usize::MAX, 0));
 

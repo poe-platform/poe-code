@@ -4,7 +4,7 @@ import {readFile} from "node:fs/promises";
 import {RustWasmBash} from "./index.js";
 const cases = JSON.parse(await readFile(new URL("../../safe-bash-command-sqlite3/src/change-counters-cases.json", import.meta.url), "utf8"));
 
-import returningCases from "../tests/fixtures/sqlite-returning.json" with {type: "json"};
+const returningCases = JSON.parse(await readFile(new URL("../tests/fixtures/sqlite-returning.json", import.meta.url), "utf8"));
 
 for (const runtime of ["TypeScript", "Rust"]) for (const item of [...cases, ...returningCases]) test(`${runtime} sqlite3 change counters: ${item.name}`, async () => {
   let shell;

@@ -25,6 +25,7 @@ export function* webpMetadataSteps(size:number):Generator<MetadataRead,ImageMeta
   let hasAlpha = false;
   let density = 72;
   let orientation: number | undefined;
+  let xmp: Uint8Array | undefined;
   let icc: Uint8Array | undefined;
   let exifProfile: Uint8Array | undefined;
   const delay: number[] = [];
@@ -71,6 +72,11 @@ export function* webpMetadataSteps(size:number):Generator<MetadataRead,ImageMeta
       for (let offset = 0; offset < chunkSize; offset += 4096) {
         icc.set(yield { position: dataStart + offset, length: Math.min(4096, chunkSize - offset) }, offset);
       }
+    } else if (fourcc === "XMP ") {
+      xmp = new Uint8Array(chunkSize);
+      for (let offset = 0; offset < chunkSize; offset += 4096) {
+        xmp.set(yield { position: dataStart + offset, length: Math.min(4096, chunkSize - offset) }, offset);
+      }
     } else if (fourcc === "EXIF") {
       exifProfile = new Uint8Array(chunkSize);
       for (let offset = 0; offset < chunkSize; offset += 4096) {
@@ -98,6 +104,7 @@ export function* webpMetadataSteps(size:number):Generator<MetadataRead,ImageMeta
     density,
     hasAlpha,
     ...(orientation !== undefined ? { orientation } : {}),
+    ...(xmp === undefined ? {} : { xmp }),
     ...(icc === undefined ? {} : { icc }),
     ...(exifProfile === undefined ? {} : { exif: exifProfile }),
     ...(delay.length ? { pages: delay.length, delay, loop: loop ?? 0 } : {}),

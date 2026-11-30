@@ -16,7 +16,7 @@ export function readWebpMetadata(bytes:Uint8Array):ImageMetadata {
 }
 
 export function createWebpEncoder(
-  img: Pick<RgbaImage, "width" | "height" | "density" | "orientation" | "icc" | "exif" | "resolution">,
+  img: Pick<RgbaImage, "width" | "height" | "density" | "orientation" | "icc" | "xmp" | "exif" | "resolution">,
   hasAlpha: boolean,
   options?: {
     readonly pageHeight?: number;
@@ -126,9 +126,10 @@ export function createWebpEncoder(
       }).subarray(6)
     : new Uint8Array();
   const exifPaddedLen = exifPayload.length + (exifPayload.length & 1),
-    vp8xLen = needExif || img.icc ? 18 : 0;
+    vp8xLen = needExif || img.icc || img.xmp ? 18 : 0;
   const iccLength = img.icc ? 8 + img.icc.length + (img.icc.length & 1) : 0;
-  const totalSize = 20 + vp8xLen + iccLength + vp8lPaddedLen + (needExif ? 8 + exifPaddedLen : 0);
+  const xmpLength = img.xmp ? 8 + img.xmp.length + (img.xmp.length & 1) : 0;
+  const totalSize = 20 + vp8xLen + iccLength + vp8lPaddedLen + (needExif ? 8 + exifPaddedLen : 0) + xmpLength;
   if (totalSize - 8 > 0xffffffff) throw new RangeError("WebP exceeds RIFF size range");
   const drain = () => {
     const length = Math.floor(bitPos / 8),
@@ -148,7 +149,7 @@ export function createWebpEncoder(
   if (vp8xLen) {
     header.set([86, 80, 56, 88], 12);
     view.setUint32(16, 10, true);
-    header[20] = (hasAlpha ? 16 : 0) | (needExif ? 8 : 0) | (img.icc ? 32 : 0);
+    header[20] = (hasAlpha ? 16 : 0) | (needExif ? 8 : 0) | (img.icc ? 32 : 0) | (img.xmp ? 4 : 0);
     const w = width - 1,
       h = height - 1;
     header.set(
@@ -192,12 +193,18 @@ export function createWebpEncoder(
       if (finished || written !== numPixels) throw new Error("Incomplete WebP pixels");
       finished = true;
       const tailLength = (bitPos ? 1 : 0) + (vp8lChunkLen & 1),
-        tail = new Uint8Array(tailLength + (needExif ? 8 + exifPaddedLen : 0));
+        tail = new Uint8Array(tailLength + (needExif ? 8 + exifPaddedLen : 0) + xmpLength);
       if (bitPos) tail[0] = vp8lBuf[0]!;
       if (needExif) {
         tail.set([69, 88, 73, 70], tailLength);
         new DataView(tail.buffer).setUint32(tailLength + 4, exifPayload.length, true);
         tail.set(exifPayload, tailLength + 8);
+      }
+      if (img.xmp) {
+        const at = tailLength + (needExif ? 8 + exifPaddedLen : 0);
+        tail.set([88, 77, 80, 32], at);
+        new DataView(tail.buffer).setUint32(at + 4, img.xmp.length, true);
+        tail.set(img.xmp, at + 8);
       }
       return tail;
     }
@@ -206,7 +213,7 @@ export function createWebpEncoder(
 
 /** Full-canvas replacement frames keep alpha independent of the previous frame. */
 export function createWebpAnimation(
-  image: Pick<RgbaImage, "width" | "height" | "pageHeight" | "loop" | "density" | "orientation" | "icc" | "exif" | "resolution">,
+  image: Pick<RgbaImage, "width" | "height" | "pageHeight" | "loop" | "density" | "orientation" | "icc" | "xmp" | "exif" | "resolution">,
   hasAlpha: boolean,
   options?: Parameters<typeof createWebpEncoder>[2]
 ) {
@@ -223,7 +230,13 @@ export function createWebpAnimation(
   const orientation = options?.orientation ?? image.orientation ?? 1;
   const exif = image.exif !== undefined || (options?.synthesizeExif !== false && (density !== 72 || orientation !== 1))
     ? buildExifApp1Segment({ exif: image.exif, width: image.width, height: image.height, resolution: image.resolution, density, orientation: options?.orientation ?? image.orientation }).subarray(6) : new Uint8Array();
-  const tail = new Uint8Array(exif.length ? 8 + exif.length + (exif.length & 1) : 0);
+  const exifLength = exif.length ? 8 + exif.length + (exif.length & 1) : 0;
+  const tail = new Uint8Array(exifLength + (image.xmp ? 8 + image.xmp.length + (image.xmp.length & 1) : 0));
+  if (image.xmp) {
+    tail.set([88, 77, 80, 32], exifLength);
+    new DataView(tail.buffer).setUint32(exifLength + 4, image.xmp.length, true);
+    tail.set(image.xmp, exifLength + 8);
+  }
   if (exif.length) {
     tail.set([69, 88, 73, 70]);
     new DataView(tail.buffer).setUint32(4, exif.length, true);
@@ -236,7 +249,7 @@ export function createWebpAnimation(
   const header = new Uint8Array(44 + iccLength), view = new DataView(header.buffer);
   header.set([82, 73, 70, 70]); view.setUint32(4, size - 8, true);
   header.set([87, 69, 66, 80, 86, 80, 56, 88], 8); view.setUint32(16, 10, true);
-  header[20] = 2 | (hasAlpha ? 16 : 0) | (exif.length ? 8 : 0) | (image.icc ? 32 : 0);
+  header[20] = 2 | (hasAlpha ? 16 : 0) | (exif.length ? 8 : 0) | (image.icc ? 32 : 0) | (image.xmp ? 4 : 0);
   const widthMinusOne = image.width - 1, heightMinusOne = height - 1;
   header.set([widthMinusOne & 255, widthMinusOne >>> 8, 0, heightMinusOne & 255, heightMinusOne >>> 8, 0], 24);
   if (image.icc) {
@@ -370,6 +383,7 @@ export function decodeWebpImage(bytes: Uint8Array, options?: { readonly page?: n
     const decoded = decodeWebpImage(encoded);
     if (decoded.width !== frame.width || decoded.height !== frame.height) throw new Error("Invalid WebP frame dimensions");
     return { ...decoded, density: meta.density, ...(meta.orientation === undefined ? {} : { orientation: meta.orientation }),
+      ...(meta.xmp === undefined ? {} : { xmp: meta.xmp }),
       ...(meta.icc === undefined ? {} : { icc: meta.icc }),
       ...(meta.exif === undefined ? {} : { exif: meta.exif }),
       delay: meta.delay!, loop: meta.loop!, disposal: frame.disposal,
@@ -411,6 +425,7 @@ export function decodeWebpImage(bytes: Uint8Array, options?: { readonly page?: n
               depth: "uchar",
               density: meta.density,
               hasAlpha: meta.hasAlpha,
+              ...(meta.xmp === undefined ? {} : { xmp: meta.xmp }),
               ...(meta.icc === undefined ? {} : { icc: meta.icc }),
               ...(meta.orientation !== undefined ? { orientation: meta.orientation } : {}),
               ...(meta.exif === undefined ? {} : { exif: meta.exif })
@@ -433,6 +448,7 @@ export function decodeWebpImage(bytes: Uint8Array, options?: { readonly page?: n
             depth: "uchar",
             density: meta.density,
             hasAlpha: meta.hasAlpha,
+            ...(meta.xmp === undefined ? {} : { xmp: meta.xmp }),
             ...(meta.icc === undefined ? {} : { icc: meta.icc }),
             ...(meta.orientation !== undefined ? { orientation: meta.orientation } : {}),
             ...(meta.exif === undefined ? {} : { exif: meta.exif })

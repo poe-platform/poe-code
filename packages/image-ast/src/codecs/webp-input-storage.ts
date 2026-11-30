@@ -180,6 +180,7 @@ export async function decodeWebpToStorage(
     } }, storage, signal, options);
     if (decoded.width !== frame.width || decoded.height !== frame.height) throw new Error("Invalid WebP frame dimensions");
     return { ...decoded, density: meta.density, ...(meta.orientation === undefined ? {} : { orientation: meta.orientation }),
+      ...(meta.xmp === undefined ? {} : { xmp: meta.xmp }),
       ...(meta.icc === undefined ? {} : { icc: meta.icc }),
       ...(meta.exif === undefined ? {} : { exif: meta.exif }),
       delay: meta.delay!, loop: meta.loop!, disposal: frame.disposal,
@@ -205,6 +206,7 @@ export async function decodeWebpToStorage(
     depth: "uchar" as const,
     density,
     hasAlpha,
+    ...(meta.xmp === undefined ? {} : { xmp: meta.xmp }),
     ...(meta.icc === undefined ? {} : { icc: meta.icc }),
     ...(meta.exif === undefined ? {} : { exif: meta.exif })
   };

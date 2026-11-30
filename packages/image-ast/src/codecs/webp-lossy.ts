@@ -4,9 +4,9 @@ import type { RgbaImage } from "../ast.js";
 import { buildExifApp1Segment } from "./exif.js";
 import type { createWebpEncoder } from "./webp.js";
 
-/** Assemble encoded frames, preserving alpha, timing, ICC and EXIF in the RIFF container. */
+/** Assemble encoded frames, preserving alpha, timing, ICC, XMP and EXIF in the RIFF container. */
 export function assembleLossyWebp(
-  image: Pick<RgbaImage, "width" | "height" | "density" | "orientation" | "loop" | "icc" | "exif" | "resolution">,
+  image: Pick<RgbaImage, "width" | "height" | "density" | "orientation" | "loop" | "icc" | "xmp" | "exif" | "resolution">,
   frames: readonly Uint8Array[], height: number, delays: readonly number[],
   options?: Parameters<typeof createWebpEncoder>[2]
 ): Uint8Array {
@@ -53,13 +53,14 @@ export function assembleLossyWebp(
     parts.unshift(chunk("ANIM", anim));
   }
   if (image.icc) parts.unshift(chunk("ICCP", image.icc));
-  if (animated || alpha || exif || image.icc) {
+  if (animated || alpha || exif || image.icc || image.xmp) {
     const extended = new Uint8Array(10), w = image.width - 1, h = height - 1;
-    extended[0] = (animated ? 2 : 0) | (alpha ? 16 : 0) | (exif ? 8 : 0) | (image.icc ? 32 : 0);
+    extended[0] = (animated ? 2 : 0) | (alpha ? 16 : 0) | (exif ? 8 : 0) | (image.icc ? 32 : 0) | (image.xmp ? 4 : 0);
     extended.set([w & 255, w >>> 8, 0, h & 255, h >>> 8, 0], 4);
     parts.unshift(chunk("VP8X", extended));
   }
   if (exif) parts.push(chunk("EXIF", exif));
+  if (image.xmp) parts.push(chunk("XMP ", image.xmp));
   const size = 12 + parts.reduce((n, p) => n + p.length, 0);
   if (size - 8 > 0xffffffff) throw new RangeError("WebP exceeds RIFF size range");
   const output = new Uint8Array(size);

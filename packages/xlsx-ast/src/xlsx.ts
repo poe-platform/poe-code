@@ -1,3 +1,4 @@
+import { odfDatabaseTables } from "./odf-database-tables.js";
 import {odfBorderExtent} from "@poe-code/spreadsheet-engine/codecs/odf-border-extent";
 import { excelColumnWidthPoints } from "@poe-code/spreadsheet-engine/codecs/excel-column-width";
 import { writeOdfCharts } from "./odf-chart.js";
@@ -1130,6 +1131,7 @@ export function createXlsxStreamWriter(edition: "2006" | "2008"): NonNullable<Co
       }) };
     }
     const namespace = "http://schemas.openxmlformats.org/spreadsheetml/2006/main";
+    const databaseTables = odfDatabaseTables(book, context, charge);
     const cellMetadata = writeXlsxCellMetadata(book, xml, charge);
     const differentialRecord = book.unsupportedRecords?.find(record => record.kind === "dxfs" && metadataNode(record.data, charge)?.namespace === namespace);
     const differentialNode = metadataNode(differentialRecord?.data, charge);
@@ -1330,6 +1332,7 @@ export function createXlsxStreamWriter(edition: "2006" | "2008"): NonNullable<Co
         if (sourceCounts && inputCellCount >= sourceCounts.get(sheet.id)!)
           throw new SsconvertError("invalid-request", "XLSX source coordinates changed during replay");
         usedRow = Math.max(usedRow, cell.row); usedColumn = Math.max(usedColumn, cell.column);
+        databaseTables.cell(sheet, cell);
         await addresses.set(coordinate(cell.row, cell.column), BigInt(inputCellCount++));
       }
       if (sourceCounts && inputCellCount !== sourceCounts.get(sheet.id))
@@ -1517,6 +1520,7 @@ export function createXlsxStreamWriter(edition: "2006" | "2008"): NonNullable<Co
       const selection = xml("selection", { pane: activePane, activeCell: "A1", sqref: "A1" });
       const metadataSheet = defaultRowHeight === undefined ? sheet : { ...sheet, view: { ...sheet.view, defaultRowHeight } };
       const metadata = await writeXlsxSheetMetadata(metadataSheet, index + 1, xml, context, namespace, exportXlsxFormula.bind(null, book), styles, charge, source?.cells(sheet.id), { rows: rowInfo.outline, columns: columnInfo.outline }, xlsxColumnWidthPoints);
+      metadata.parts.push(...databaseTables.parts(sheet, xml, namespace));
       let cols = "", nextColumn = 0;
       let columnRun: { first: number; last: number; attributes: Attributes } | undefined;
       const appendColumn = (first: number, last: number, attributes: Attributes) => {
@@ -1701,7 +1705,7 @@ export function createXlsxStreamWriter(edition: "2006" | "2008"): NonNullable<Co
       { id: "rId4", type: relationships + "/custom-properties", target: "docProps/custom.xml" }
     ]));
     for (const record of book.unsupportedRecords ?? []) {
-      if (externalLinks.handled.has(record) || pivots.handled.has(record) || protection.handled.has(record) || record === theme?.record || record === differentialRecord || record === cellMetadata?.record) continue;
+      if (databaseTables.handled.has(record) || externalLinks.handled.has(record) || pivots.handled.has(record) || protection.handled.has(record) || record === theme?.record || record === differentialRecord || record === cellMetadata?.record) continue;
       const node = metadataNode(record.data, charge);
       const office = "urn:oasis:names:tc:opendocument:xmlns:office:1.0", meta = "urn:oasis:names:tc:opendocument:xmlns:meta:1.0";
       if (record.kind === "document-meta" && node?.namespace === office && node.children.length === 1 &&

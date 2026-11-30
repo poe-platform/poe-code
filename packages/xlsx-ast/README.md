@@ -34,6 +34,8 @@ The same protection applies to extended (x14) data validation rules, including
 approved-value lists and their stop messages.
 Named Excel tables and column formulas such as `SUM(PaidInvoices[Revenue])`
 survive XLSX saves and recalculate when their source values change.
+ODS database ranges export as named tables with their header labels and visibility
+of filter buttons preserved. Unsupported database definitions fail explicitly.
 XLSX saves retain pivot tables, shared caches, source ranges, field layouts and
 refresh-on-open settings, so spreadsheet applications can refresh reports after
 the source cells change.

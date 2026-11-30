@@ -2,7 +2,7 @@ import { utf8ByteLength, utf8Encoder, compareBytes } from "safe-bash-query-engin
 import type { Node, Pair, YAMLMap, YAMLSeq } from "yaml";
 import type { Expression } from "./expression.js";
 import { cloneNode, decodeDocuments, dereference, hexIntegerError, nodeTag, replace, scalar, truth, type Candidate, type YamlModule } from "./nodes.js";
-import { encodeNative } from "./native-encoder.js";
+import { encodeNative, parseInteger } from "./native-encoder.js";
 import { MikeError, type NativeWork } from "./native-work.js";
 import { EreLedger } from "safe-bash-regex-engine/ere/limits";
 import { EreSyntaxError, EreUnsupportedError, EreProfileLimitError } from "safe-bash-regex-engine/ere/errors";
@@ -24,8 +24,7 @@ function value(node: Node, yaml: YamlModule): string | number | bigint | boolean
     if (/^[+-]?(?:[0-9]+(?:\.[0-9]*)?|\.[0-9]+)(?:[eE][+-]?[0-9]+)?$/u.test(result)) return Number(result);
   }
   if (typeof result === "string" && node.tag === "tag:yaml.org,2002:int") {
-    try { return BigInt(result); }
-    catch { throw new MikeError(`invalid integer value ${JSON.stringify(result)}`); }
+    return parseInteger(result);
   }
   if (typeof result === "string" && node.tag === "tag:yaml.org,2002:float") return Number(result);
   if (typeof result === "string" && node.tag === "tag:yaml.org,2002:bool") return result.toLowerCase() === "true";

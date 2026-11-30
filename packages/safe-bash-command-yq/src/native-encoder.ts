@@ -5,6 +5,24 @@ import { mikeLimits, MikeError, type NativeWork } from "./native-work.js";
 
 export interface EncodeOptions { format: "yaml" | "json"; indent: number; unwrap: boolean; compactSequence: boolean; preserveDocumentStart?: boolean }
 
+export function parseInteger(source: string): bigint {
+  const text = source.replaceAll("_", "");
+  const sign = text.startsWith("-") || text.startsWith("+") ? text[0]! : "";
+  let digits = sign ? text.slice(1) : text;
+  const base = digits.startsWith("0x") || digits.startsWith("0X") ? 16 : digits.startsWith("0o") ? 8 : 10;
+  if (base !== 10) digits = digits.slice(2);
+  const parsed = sign + digits;
+  const negative = parsed.startsWith("-");
+  digits = parsed.startsWith("+") || negative ? parsed.slice(1) : parsed;
+  let valid = digits.length > 0;
+  for (const char of digits.toLowerCase()) if (!"0123456789abcdef".slice(0, base).includes(char)) { valid = false; break; }
+  const value = valid ? BigInt(`${base === 16 ? "0x" : base === 8 ? "0o" : ""}${digits}`) * (negative ? -1n : 1n) : 0n;
+  if (!valid || value < -(1n << 63n) || value >= (1n << 63n)) {
+    throw new MikeError(`strconv.ParseInt: parsing ${JSON.stringify(parsed)}: ${valid ? "value out of range" : "invalid syntax"}`);
+  }
+  return value;
+}
+
 function quoteJsonString(value: string): string {
   return JSON.stringify(value).replaceAll("\u2028", "\\u2028").replaceAll("\u2029", "\\u2029");
 }
@@ -147,19 +165,9 @@ export async function encodeNative(candidate: Candidate, options: EncodeOptions,
         if (custom || typed) {
           if (tag === "!!null" || tag === "!!bool") { append(tag === "!!null" ? "null" : custom || ["y", "yes", "on", "true"].includes(scalarSource.toLowerCase()) ? "true" : "false"); return; }
           if (tag === "!!int") {
-            const text = scalarSource.replaceAll("_", "");
-            const negative = text.startsWith("-");
-            let digits = text.startsWith("+") || negative ? text.slice(1) : text;
-            const base = digits.startsWith("0x") || digits.startsWith("0X") ? 16 : digits.startsWith("0o") ? 8 : 10;
-            if (base !== 10) digits = digits.slice(2);
-            let valid = digits.length > 0;
-            for (const char of digits.toLowerCase()) if (!"0123456789abcdef".slice(0, base).includes(char)) { valid = false; break; }
-            const value = valid ? BigInt(`${base === 16 ? "0x" : base === 8 ? "0o" : ""}${digits}`) * (negative ? -1n : 1n) : 0n;
-            if (!valid || value < -(1n << 63n) || value >= (1n << 63n)) {
-              const source = base === 10 ? text : `${negative ? "-" : text.startsWith("+") ? "+" : ""}${digits}`;
-              throw new MikeError(`${"json: error calling MarshalJSON for type *yqlib.CandidateNode: ".repeat(depth + 1)}strconv.ParseInt: parsing ${JSON.stringify(source)}: ${valid ? "value out of range" : "invalid syntax"}`);
-            }
-            append(value.toString()); return;
+            try { append(parseInteger(scalarSource).toString()); }
+            catch (error) { throw new MikeError(`${"json: error calling MarshalJSON for type *yqlib.CandidateNode: ".repeat(depth + 1)}${(error as Error).message}`); }
+            return;
           }
           if (tag === "!!float") {
             const source = scalarSource;

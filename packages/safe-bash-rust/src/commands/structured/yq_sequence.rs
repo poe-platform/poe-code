@@ -202,6 +202,24 @@ impl Candidate {
         }
     }
 
+    fn arithmetic_value(&self) -> Result<std::borrow::Cow<'_, JVal>, JqFault> {
+        if let Some(("!!int", text)) = self.style.as_ref().and_then(|style| style.typed.as_ref()) {
+            let mut value = integer(text)?;
+            let unsigned = text.strip_prefix(['+', '-']).unwrap_or(text);
+            if (unsigned.starts_with("0x") || unsigned.starts_with("0X"))
+                && let JVal::Number(_, Some(spelling)) = &mut value
+            {
+                *spelling = std::sync::Arc::new(super::NumberText::YqHex {
+                    decimal: spelling.text().into(),
+                    source: text.as_str().into(),
+                });
+            }
+            Ok(std::borrow::Cow::Owned(value))
+        } else {
+            Ok(std::borrow::Cow::Borrowed(&self.value))
+        }
+    }
+
     fn scalar_spelling(&self) -> Option<&str> {
         self.scalar_text.as_deref().or_else(|| {
             self.style.as_ref().and_then(|style| {
@@ -1535,6 +1553,48 @@ fn hex_float(text: &str) -> Option<f64> {
     Some(if negative { -result } else { result })
 }
 
+fn integer(text: &str) -> Result<JVal, String> {
+    let clean = text.replace('_', "");
+    let digits = clean.strip_prefix(['+', '-']).unwrap_or(&clean);
+    let (digits, radix) = digits
+        .strip_prefix("0x")
+        .or_else(|| digits.strip_prefix("0X"))
+        .map(|digits| (digits, 16))
+        .or_else(|| digits.strip_prefix("0o").map(|digits| (digits, 8)))
+        .unwrap_or((digits, 10));
+    let parsed = format!(
+        "{}{digits}",
+        if clean.starts_with('-') {
+            "-"
+        } else if clean.starts_with('+') {
+            "+"
+        } else {
+            ""
+        }
+    );
+    let integer = i64::from_str_radix(&parsed, radix).map_err(|cause| {
+        let overflow = matches!(
+            cause.kind(),
+            std::num::IntErrorKind::PosOverflow | std::num::IntErrorKind::NegOverflow
+        );
+        format!(
+            "strconv.ParseInt: parsing {}: {}",
+            JVal::Str(parsed.clone()).to_json_string(true, false, 0),
+            if overflow {
+                "value out of range"
+            } else {
+                "invalid syntax"
+            },
+        )
+    })?;
+    Ok(JVal::Number(
+        integer as f64,
+        Some(std::sync::Arc::new(super::NumberText::Literal(
+            integer.to_string().into_boxed_str(),
+        ))),
+    ))
+}
+
 fn scalar_json(text: &str, tag: &str, depth: usize, custom: bool) -> Result<JVal, String> {
     let mut value = JVal::Str(text.to_owned());
     let error = |kind: &str, input: &str, reason: &str| {
@@ -1556,45 +1616,12 @@ fn scalar_json(text: &str, tag: &str, depth: usize, custom: bool) -> Result<JVal
             )
         }
         "!!int" => {
-            let clean = text.replace('_', "");
-            let digits = clean.strip_prefix(['+', '-']).unwrap_or(&clean);
-            let (digits, radix) = digits
-                .strip_prefix("0x")
-                .or_else(|| digits.strip_prefix("0X"))
-                .map(|digits| (digits, 16))
-                .or_else(|| digits.strip_prefix("0o").map(|digits| (digits, 8)))
-                .unwrap_or((digits, 10));
-            let parsed = format!(
-                "{}{digits}",
-                if clean.starts_with('-') {
-                    "-"
-                } else if clean.starts_with('+') {
-                    "+"
-                } else {
-                    ""
-                }
-            );
-            let integer = i64::from_str_radix(&parsed, radix).map_err(|cause| {
-                let overflow = matches!(
-                    cause.kind(),
-                    std::num::IntErrorKind::PosOverflow | std::num::IntErrorKind::NegOverflow
-                );
-                error(
-                    "ParseInt",
-                    &parsed,
-                    if overflow {
-                        "value out of range"
-                    } else {
-                        "invalid syntax"
-                    },
+            value = integer(text).map_err(|error| {
+                format!(
+                    "{}{error}",
+                    "json: error calling MarshalJSON for type *yqlib.CandidateNode: ".repeat(depth + 1)
                 )
             })?;
-            value = JVal::Number(
-                integer as f64,
-                Some(std::sync::Arc::new(super::NumberText::Literal(
-                    integer.to_string().into_boxed_str(),
-                ))),
-            );
         }
         "!!float" => {
             let special = text.to_ascii_lowercase();
@@ -2338,8 +2365,8 @@ fn evaluate(
                             alias
                         } else {
                             let value = arithmetic(
-                                &old.value,
-                                &rhs.value,
+                                old.arithmetic_value()?.as_ref(),
+                                rhs.arithmetic_value()?.as_ref(),
                                 &op[..1],
                                 vars.max_value_bytes,
                                 (&old.nice_path(), &rhs.nice_path()),
@@ -2642,8 +2669,8 @@ fn evaluate(
                             })
                         }
                         _ => arithmetic(
-                            l,
-                            r,
+                            first.arithmetic_value()?.as_ref(),
+                            second.arithmetic_value()?.as_ref(),
                             op,
                             vars.max_value_bytes,
                             (&first.nice_path(), &second.nice_path()),

@@ -2,10 +2,13 @@ use std::collections::{BTreeMap, BTreeSet};
 
 use super::sql_identifier_tokens;
 
+// Sparse slots use SQLite's signed 32-bit ceiling, independent of build-specific limits.
+const MAX_PARAMETER_INDEX: usize = i32::MAX as usize;
+
 pub(super) fn bind(
     sql: &mut String,
     values: &BTreeMap<String, String>,
-) -> (BTreeMap<String, String>, BTreeSet<String>) {
+) -> Result<(BTreeMap<String, String>, BTreeSet<String>), String> {
     let tokens = sql_identifier_tokens(sql);
     let names: BTreeSet<_> = tokens.iter().map(|(_, _, name)| name.as_str()).collect();
     let mut largest_slot: usize = 0;
@@ -18,13 +21,24 @@ pub(super) fn bind(
             continue;
         }
         let slot = if let Some(number) = token.strip_prefix('?').filter(|n| !n.is_empty()) {
-            number.parse::<usize>().unwrap_or(0)
+            number
+                .parse::<usize>()
+                .ok()
+                .filter(|slot| (1..=MAX_PARAMETER_INDEX).contains(slot))
+                .ok_or_else(|| {
+                    format!(
+                        "in prepare, variable number must be between ?1 and ?{MAX_PARAMETER_INDEX}"
+                    )
+                })?
         } else {
             named_slots
                 .get(token)
                 .copied()
                 .unwrap_or(largest_slot.saturating_add(1))
         };
+        if slot > MAX_PARAMETER_INDEX {
+            return Err("in prepare, too many SQL variables".to_owned());
+        }
         largest_slot = largest_slot.max(slot);
         if token != "?" {
             named_slots.insert(token.to_owned(), slot);
@@ -55,7 +69,7 @@ pub(super) fn bind(
             bindings.insert(token, value.clone());
         }
     }
-    (bindings, anonymous)
+    Ok((bindings, anonymous))
 }
 
 pub(super) fn label(expression: &str, anonymous: &BTreeSet<String>) -> String {

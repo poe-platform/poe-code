@@ -23566,7 +23566,19 @@ fn cmd_sqlite3(args: &[String], stdin: &str, cwd: &str, fs: &dyn SafeBashFs) -> 
         tables.parameters.clear();
         tables.parameter_names.clear();
         if !stmt_owned.starts_with('.') {
-            (tables.parameters, tables.parameter_names) = sqlite_parameters::bind(&mut stmt_owned, &params);
+            match sqlite_parameters::bind(&mut stmt_owned, &params) {
+                Ok((bindings, anonymous)) => {
+                    tables.parameters = bindings;
+                    tables.parameter_names = anonymous;
+                }
+                Err(error) => {
+                    errors.push_str(&format!("Error: {error}\n"));
+                    if bail || positional.len() >= 2 {
+                        break;
+                    }
+                    continue;
+                }
+            }
         }
         let stmt = stmt_owned.as_str();
         let emit_chunk = |chunk: String, output_path: &Option<String>, out: &mut String| {
@@ -23990,7 +24002,10 @@ fn cmd_sqlite3(args: &[String], stdin: &str, cwd: &str, fs: &dyn SafeBashFs) -> 
             match parts.get(1).map(String::as_str) {
                 Some("set") if parts.len() == 4 => {
                     tables.parameters.clear();
-                    match eval_sql_row_value(&parts[3], &[], &[], &[], &tables) {
+                    let mut expression = parts[3].clone();
+                    let value = sqlite_parameters::bind(&mut expression, &tables.parameters)
+                        .and_then(|_| eval_sql_row_value(&expression, &[], &[], &[], &tables));
+                    match value {
                         Ok(value) => {
                             params.insert(parts[2].clone(), value);
                         }

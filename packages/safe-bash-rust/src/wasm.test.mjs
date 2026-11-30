@@ -1,3 +1,4 @@
+import "./sqlite-parameter-limits.wasm.test.mjs";
 import "./sqlite-recursive-limit.wasm.test.mjs";
 import "./sqlite-parameters.wasm.test.mjs";
 import "./sqlite-json5.wasm.test.mjs";

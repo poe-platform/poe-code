@@ -1,0 +1,177 @@
+[
+  {
+    "name": "invalid ?0",
+    "sql": "SELECT ?0;\n",
+    "stdout": "",
+    "stderr": "Error: in prepare, variable number must be between ?1 and ?2147483647\n",
+    "exitCode": 1
+  },
+  {
+    "name": "invalid ?00",
+    "sql": "SELECT ?00;\n",
+    "stdout": "",
+    "stderr": "Error: in prepare, variable number must be between ?1 and ?2147483647\n",
+    "exitCode": 1
+  },
+  {
+    "name": "invalid ?2147483648",
+    "sql": "SELECT ?2147483648;\n",
+    "stdout": "",
+    "stderr": "Error: in prepare, variable number must be between ?1 and ?2147483647\n",
+    "exitCode": 1
+  },
+  {
+    "name": "invalid ?99999999999999999999999999999",
+    "sql": "SELECT ?99999999999999999999999999999;\n",
+    "stdout": "",
+    "stderr": "Error: in prepare, variable number must be between ?1 and ?2147483647\n",
+    "exitCode": 1
+  },
+  {
+    "name": "slot overflow ?",
+    "sql": "SELECT ?2147483647, ?;\n",
+    "stdout": "",
+    "stderr": "Error: in prepare, too many SQL variables\n",
+    "exitCode": 1
+  },
+  {
+    "name": "slot overflow :next",
+    "sql": "SELECT ?2147483647, :next;\n",
+    "stdout": "",
+    "stderr": "Error: in prepare, too many SQL variables\n",
+    "exitCode": 1
+  },
+  {
+    "name": "slot overflow @next",
+    "sql": "SELECT ?2147483647, @next;\n",
+    "stdout": "",
+    "stderr": "Error: in prepare, too many SQL variables\n",
+    "exitCode": 1
+  },
+  {
+    "name": "slot overflow $next",
+    "sql": "SELECT ?2147483647, $next;\n",
+    "stdout": "",
+    "stderr": "Error: in prepare, too many SQL variables\n",
+    "exitCode": 1
+  },
+  {
+    "name": "leading zeros and high slots",
+    "sql": ".parameter set ?00001 7\n.parameter set ?32767 8\n.parameter set ?500000 9\n.parameter set ?2147483647 10\nSELECT ?00001,?1,?32767,?500000,?2147483647;\n",
+    "stdout": "7|7|8|9|10\n",
+    "stderr": "",
+    "exitCode": 0
+  },
+  {
+    "name": "existing names after maximum",
+    "sql": ".parameter set :x 7\nSELECT :x,?2147483647,:x;\n",
+    "stdout": "7||7\n",
+    "stderr": "",
+    "exitCode": 0
+  },
+  {
+    "name": "slots reset between statements",
+    "sql": "SELECT ?2147483647; SELECT ?, :x;\n",
+    "stdout": "\n|\n",
+    "stderr": "",
+    "exitCode": 0
+  },
+  {
+    "name": "quoted and commented tokens",
+    "sql": "SELECT '?0', '?2147483648' AS [ ?0 ]; -- ?99999999999999999999999999999\n",
+    "stdout": "?0|?2147483648\n",
+    "stderr": "",
+    "exitCode": 0
+  },
+  {
+    "name": "leading zeros beyond integer parser width",
+    "sql": ".parameter set ?00000000000000000000000000001 12\nSELECT ?00000000000000000000000000001,?1;\n",
+    "stdout": "12|12\n",
+    "stderr": "",
+    "exitCode": 0
+  },
+  {
+    "name": "insert rejected before mutation",
+    "sql": "CREATE TABLE t(n); INSERT INTO t VALUES(1),(2);\nINSERT INTO t VALUES(3),(?0);\nSELECT n FROM t ORDER BY n;\n",
+    "stdout": "1\n2\n",
+    "stderr": "Error: in prepare, variable number must be between ?1 and ?2147483647\n",
+    "exitCode": 1
+  },
+  {
+    "name": "update rejected before mutation",
+    "sql": "CREATE TABLE t(n); INSERT INTO t VALUES(1),(2);\nUPDATE t SET n=3 RETURNING ?0;\nSELECT n FROM t ORDER BY n;\n",
+    "stdout": "1\n2\n",
+    "stderr": "Error: in prepare, variable number must be between ?1 and ?2147483647\n",
+    "exitCode": 1
+  },
+  {
+    "name": "delete rejected before mutation",
+    "sql": "CREATE TABLE t(n); INSERT INTO t VALUES(1),(2);\nDELETE FROM t RETURNING ?0;\nSELECT n FROM t ORDER BY n;\n",
+    "stdout": "1\n2\n",
+    "stderr": "Error: in prepare, variable number must be between ?1 and ?2147483647\n",
+    "exitCode": 1
+  },
+  {
+    "name": "nested empty query rejected before mutation",
+    "sql": "CREATE TABLE t(n); INSERT INTO t VALUES(1),(2);\nSELECT (SELECT ?0) FROM t WHERE 0;\nSELECT n FROM t ORDER BY n;\n",
+    "stdout": "1\n2\n",
+    "stderr": "Error: in prepare, variable number must be between ?1 and ?2147483647\n",
+    "exitCode": 1
+  },
+  {
+    "name": "bail off continues",
+    "sql": "SELECT ?0; SELECT 7;\nSELECT 8;\n",
+    "stdout": "7\n8\n",
+    "stderr": "Error: in prepare, variable number must be between ?1 and ?2147483647\n",
+    "exitCode": 1
+  },
+  {
+    "name": "bail on stops",
+    "sql": ".bail on\nSELECT ?0; SELECT 7;\nSELECT 8;\n",
+    "stdout": "",
+    "stderr": "Error: in prepare, variable number must be between ?1 and ?2147483647\n",
+    "exitCode": 1
+  },
+  {
+    "name": "nested statement overflow",
+    "sql": "WITH t AS (SELECT ?2147483647 AS n) SELECT ? FROM t;\n",
+    "stdout": "",
+    "stderr": "Error: in prepare, too many SQL variables\n",
+    "exitCode": 1
+  },
+  {
+    "name": "maximum can be assigned anonymously",
+    "sql": "SELECT ?2147483646, ?, ?2147483647;\n",
+    "stdout": "||\n",
+    "stderr": "",
+    "exitCode": 0
+  },
+  {
+    "name": "parameter value fallback ?0",
+    "sql": ".parameter set :x \"?0\"\nSELECT :x;\n",
+    "stdout": "?0\n",
+    "stderr": "",
+    "exitCode": 0
+  },
+  {
+    "name": "parameter value fallback ?2147483648",
+    "sql": ".parameter set :x \"?2147483648\"\nSELECT :x;\n",
+    "stdout": "?2147483648\n",
+    "stderr": "",
+    "exitCode": 0
+  },
+  {
+    "name": "parameter value fallback ?99999999999999999999999999999",
+    "sql": ".parameter set :x \"?99999999999999999999999999999\"\nSELECT :x;\n",
+    "stdout": "?99999999999999999999999999999\n",
+    "stderr": "",
+    "exitCode": 0
+  },
+  {
+    "name": "parameter value fallback coalesce(?2147483647, ?)",
+    "sql": ".parameter set :x \"coalesce(?2147483647, ?)\"\nSELECT :x;\n",
+    "stdout": "coalesce(?2147483647, ?)\n",
+    "stderr": "",
+    "exitCode": 0
+  }
+]

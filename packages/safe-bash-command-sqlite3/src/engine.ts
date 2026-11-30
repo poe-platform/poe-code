@@ -2615,6 +2615,15 @@ export class SqliteDatabase {
       return null;
     }
     const tokens = preparedTokens ?? tokenizeSql(sql);
+    // Slots are sparse; use SQLite's signed 32-bit ceiling rather than a build-specific limit.
+    const maxParameterIndex = 2147483647;
+    for (const token of tokens) {
+      if (token.parameter && (token.parameter.index < 1 || token.parameter.index > maxParameterIndex)) {
+        throw new Error(token.value.startsWith("?") && token.value.length > 1
+          ? `in prepare, variable number must be between ?1 and ?${maxParameterIndex}`
+          : "in prepare, too many SQL variables");
+      }
+    }
     if (tokens.length === 0) {
       return null;
     }

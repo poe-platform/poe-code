@@ -42,6 +42,7 @@ mod jq_input;
 mod jq_json;
 pub(super) mod xml;
 mod xpath;
+mod yq_case;
 mod yq_references;
 mod yq_regex;
 mod yq_sequence;
@@ -2467,14 +2468,17 @@ fn try_eval_jq_builtin(
         }
         "kind" => return Ok(Some(vec![JVal::Str(yq_kind(input).to_string())])),
         "tag" => return Ok(Some(vec![JVal::Str(yq_tag(input).to_string())])),
-        "upcase" => {
+        "upcase" | "downcase" => {
             if let JVal::Str(st) = input {
-                return Ok(Some(vec![JVal::Str(st.to_uppercase())]));
-            }
-        }
-        "downcase" => {
-            if let JVal::Str(st) = input {
-                return Ok(Some(vec![JVal::Str(st.to_lowercase())]));
+                let uppercase = s == "upcase";
+                let converted = if vars.yq.is_some() {
+                    yq_case::convert(st, uppercase)
+                } else if uppercase {
+                    st.to_uppercase()
+                } else {
+                    st.to_lowercase()
+                };
+                return Ok(Some(vec![JVal::Str(converted)]));
             }
         }
         "documentIndex" | "di" | "document_index" => {

@@ -1,0 +1,350 @@
+[
+  {
+    "name": "upcase: sharp-s and ligatures",
+    "args": [
+      "-o=json",
+      "-I=0",
+      "upcase"
+    ],
+    "input": "\"ßẞﬃﬀﬁﬂﬄﬅﬆ\"\n",
+    "exitCode": 0,
+    "stdout": "\"ßẞﬃﬀﬁﬂﬄﬅﬆ\"\n",
+    "stderr": ""
+  },
+  {
+    "name": "downcase: sharp-s and ligatures",
+    "args": [
+      "-o=json",
+      "-I=0",
+      "downcase"
+    ],
+    "input": "\"ßẞﬃﬀﬁﬂﬄﬅﬆ\"\n",
+    "exitCode": 0,
+    "stdout": "\"ßßﬃﬀﬁﬂﬄﬅﬆ\"\n",
+    "stderr": ""
+  },
+  {
+    "name": "upcase: Greek alpha iota subscripts",
+    "args": [
+      "-o=json",
+      "-I=0",
+      "upcase"
+    ],
+    "input": "\"ᾀᾁᾂᾃᾄᾅᾆᾇᾈᾉᾊᾋᾌᾍᾎᾏ\"\n",
+    "exitCode": 0,
+    "stdout": "\"ᾈᾉᾊᾋᾌᾍᾎᾏᾈᾉᾊᾋᾌᾍᾎᾏ\"\n",
+    "stderr": ""
+  },
+  {
+    "name": "downcase: Greek alpha iota subscripts",
+    "args": [
+      "-o=json",
+      "-I=0",
+      "downcase"
+    ],
+    "input": "\"ᾀᾁᾂᾃᾄᾅᾆᾇᾈᾉᾊᾋᾌᾍᾎᾏ\"\n",
+    "exitCode": 0,
+    "stdout": "\"ᾀᾁᾂᾃᾄᾅᾆᾇᾀᾁᾂᾃᾄᾅᾆᾇ\"\n",
+    "stderr": ""
+  },
+  {
+    "name": "upcase: Greek eta iota subscripts",
+    "args": [
+      "-o=json",
+      "-I=0",
+      "upcase"
+    ],
+    "input": "\"ᾐᾑᾒᾓᾔᾕᾖᾗᾘᾙᾚᾛᾜᾝᾞᾟ\"\n",
+    "exitCode": 0,
+    "stdout": "\"ᾘᾙᾚᾛᾜᾝᾞᾟᾘᾙᾚᾛᾜᾝᾞᾟ\"\n",
+    "stderr": ""
+  },
+  {
+    "name": "downcase: Greek eta iota subscripts",
+    "args": [
+      "-o=json",
+      "-I=0",
+      "downcase"
+    ],
+    "input": "\"ᾐᾑᾒᾓᾔᾕᾖᾗᾘᾙᾚᾛᾜᾝᾞᾟ\"\n",
+    "exitCode": 0,
+    "stdout": "\"ᾐᾑᾒᾓᾔᾕᾖᾗᾐᾑᾒᾓᾔᾕᾖᾗ\"\n",
+    "stderr": ""
+  },
+  {
+    "name": "upcase: Greek omega iota subscripts",
+    "args": [
+      "-o=json",
+      "-I=0",
+      "upcase"
+    ],
+    "input": "\"ᾠᾡᾢᾣᾤᾥᾦᾧᾨᾩᾪᾫᾬᾭᾮᾯ\"\n",
+    "exitCode": 0,
+    "stdout": "\"ᾨᾩᾪᾫᾬᾭᾮᾯᾨᾩᾪᾫᾬᾭᾮᾯ\"\n",
+    "stderr": ""
+  },
+  {
+    "name": "downcase: Greek omega iota subscripts",
+    "args": [
+      "-o=json",
+      "-I=0",
+      "downcase"
+    ],
+    "input": "\"ᾠᾡᾢᾣᾤᾥᾦᾧᾨᾩᾪᾫᾬᾭᾮᾯ\"\n",
+    "exitCode": 0,
+    "stdout": "\"ᾠᾡᾢᾣᾤᾥᾦᾧᾠᾡᾢᾣᾤᾥᾦᾧ\"\n",
+    "stderr": ""
+  },
+  {
+    "name": "upcase: Greek spacing iota subscripts",
+    "args": [
+      "-o=json",
+      "-I=0",
+      "upcase"
+    ],
+    "input": "\"ᾳῃῳᾼῌῼᾲῂῲ\"\n",
+    "exitCode": 0,
+    "stdout": "\"ᾼῌῼᾼῌῼᾲῂῲ\"\n",
+    "stderr": ""
+  },
+  {
+    "name": "downcase: Greek spacing iota subscripts",
+    "args": [
+      "-o=json",
+      "-I=0",
+      "downcase"
+    ],
+    "input": "\"ᾳῃῳᾼῌῼᾲῂῲ\"\n",
+    "exitCode": 0,
+    "stdout": "\"ᾳῃῳᾳῃῳᾲῂῲ\"\n",
+    "stderr": ""
+  },
+  {
+    "name": "upcase: nonexpanding special casing",
+    "args": [
+      "-o=json",
+      "-I=0",
+      "upcase"
+    ],
+    "input": "\"ǰΐΰŉևẖẗẘẙẚ\"\n",
+    "exitCode": 0,
+    "stdout": "\"ǰΐΰŉևẖẗẘẙẚ\"\n",
+    "stderr": ""
+  },
+  {
+    "name": "downcase: nonexpanding special casing",
+    "args": [
+      "-o=json",
+      "-I=0",
+      "downcase"
+    ],
+    "input": "\"ǰΐΰŉևẖẗẘẙẚ\"\n",
+    "exitCode": 0,
+    "stdout": "\"ǰΐΰŉևẖẗẘẙẚ\"\n",
+    "stderr": ""
+  },
+  {
+    "name": "upcase: dotted I",
+    "args": [
+      "-o=json",
+      "-I=0",
+      "upcase"
+    ],
+    "input": "\"İıiI\"\n",
+    "exitCode": 0,
+    "stdout": "\"İIII\"\n",
+    "stderr": ""
+  },
+  {
+    "name": "downcase: dotted I",
+    "args": [
+      "-o=json",
+      "-I=0",
+      "downcase"
+    ],
+    "input": "\"İıiI\"\n",
+    "exitCode": 0,
+    "stdout": "\"iıii\"\n",
+    "stderr": ""
+  },
+  {
+    "name": "upcase: sigma",
+    "args": [
+      "-o=json",
+      "-I=0",
+      "upcase"
+    ],
+    "input": "\"ΣΟΣ Σςσ ΟΣΑ\"\n",
+    "exitCode": 0,
+    "stdout": "\"ΣΟΣ ΣΣΣ ΟΣΑ\"\n",
+    "stderr": ""
+  },
+  {
+    "name": "downcase: sigma",
+    "args": [
+      "-o=json",
+      "-I=0",
+      "downcase"
+    ],
+    "input": "\"ΣΟΣ Σςσ ΟΣΑ\"\n",
+    "exitCode": 0,
+    "stdout": "\"σοσ σςσ οσα\"\n",
+    "stderr": ""
+  },
+  {
+    "name": "upcase: combining marks",
+    "args": [
+      "-o=json",
+      "-I=0",
+      "upcase"
+    ],
+    "input": "\"áİΣ́ͅ\"\n",
+    "exitCode": 0,
+    "stdout": "\"ÁİΣ́Ι\"\n",
+    "stderr": ""
+  },
+  {
+    "name": "downcase: combining marks",
+    "args": [
+      "-o=json",
+      "-I=0",
+      "downcase"
+    ],
+    "input": "\"áİΣ́ͅ\"\n",
+    "exitCode": 0,
+    "stdout": "\"ái̇σ́ͅ\"\n",
+    "stderr": ""
+  },
+  {
+    "name": "upcase: supplementary pairs",
+    "args": [
+      "-o=json",
+      "-I=0",
+      "upcase"
+    ],
+    "input": "\"𐐀𐐨𐐧𐑏𐒰𐓘\"\n",
+    "exitCode": 0,
+    "stdout": "\"𐐀𐐀𐐧𐐧𐒰𐒰\"\n",
+    "stderr": ""
+  },
+  {
+    "name": "downcase: supplementary pairs",
+    "args": [
+      "-o=json",
+      "-I=0",
+      "downcase"
+    ],
+    "input": "\"𐐀𐐨𐐧𐑏𐒰𐓘\"\n",
+    "exitCode": 0,
+    "stdout": "\"𐐨𐐨𐑏𐑏𐓘𐓘\"\n",
+    "stderr": ""
+  },
+  {
+    "name": "upcase: ASCII and empty segments",
+    "args": [
+      "-o=json",
+      "-I=0",
+      "upcase"
+    ],
+    "input": "\"aAzZ 0123\"\n",
+    "exitCode": 0,
+    "stdout": "\"AAZZ 0123\"\n",
+    "stderr": ""
+  },
+  {
+    "name": "downcase: ASCII and empty segments",
+    "args": [
+      "-o=json",
+      "-I=0",
+      "downcase"
+    ],
+    "input": "\"aAzZ 0123\"\n",
+    "exitCode": 0,
+    "stdout": "\"aazz 0123\"\n",
+    "stderr": ""
+  },
+  {
+    "name": "upcase: empty",
+    "args": [
+      "-o=json",
+      "-I=0",
+      "upcase"
+    ],
+    "input": "\"\"\n",
+    "exitCode": 0,
+    "stdout": "\"\"\n",
+    "stderr": ""
+  },
+  {
+    "name": "downcase: empty",
+    "args": [
+      "-o=json",
+      "-I=0",
+      "downcase"
+    ],
+    "input": "\"\"\n",
+    "exitCode": 0,
+    "stdout": "\"\"\n",
+    "stderr": ""
+  },
+  {
+    "name": "upcase: scalar style and comment",
+    "args": [
+      "upcase"
+    ],
+    "input": "'ᾀ' # keep\n",
+    "exitCode": 0,
+    "stdout": "ᾈ\n",
+    "stderr": ""
+  },
+  {
+    "name": "upcase: update style, anchor and comment",
+    "args": [
+      ".a |= upcase"
+    ],
+    "input": "a: &name 'ᾀ' # keep\nb: *name\n",
+    "exitCode": 0,
+    "stdout": "a: &name 'ᾈ' # keep\nb: *name\n",
+    "stderr": ""
+  },
+  {
+    "name": "downcase: scalar style and comment",
+    "args": [
+      "downcase"
+    ],
+    "input": "'ΣΟΣ' # keep\n",
+    "exitCode": 0,
+    "stdout": "σοσ\n",
+    "stderr": ""
+  },
+  {
+    "name": "downcase: update style, anchor and comment",
+    "args": [
+      ".a |= downcase"
+    ],
+    "input": "a: &name 'ΣΟΣ' # keep\nb: *name\n",
+    "exitCode": 0,
+    "stdout": "a: &name 'σοσ' # keep\nb: *name\n",
+    "stderr": ""
+  },
+  {
+    "name": "upcase: tagged scalar update",
+    "args": [
+      ".a |= upcase"
+    ],
+    "input": "a: !label 'ᾀ' # keep\n",
+    "exitCode": 0,
+    "stdout": "a: !label 'ᾈ' # keep\n",
+    "stderr": ""
+  },
+  {
+    "name": "downcase: tagged scalar update",
+    "args": [
+      ".a |= downcase"
+    ],
+    "input": "a: !label 'ΣΟΣ' # keep\n",
+    "exitCode": 0,
+    "stdout": "a: !label 'σοσ' # keep\n",
+    "stderr": ""
+  }
+]

@@ -128,6 +128,7 @@ import "./yq-root-block-value.wasm.test.mjs";
 import "./yq-root-block-render.wasm.test.mjs";
 import "./yq-short-eof-block.wasm.test.mjs";
 import "./yq-unicode-block.wasm.test.mjs";
+import "./yq-unicode-case.wasm.test.mjs";
 import "./yq-explicit-blank-block.wasm.test.mjs";
 import "./yq-custom-scalar-json.wasm.test.mjs";
 import "./yq-core-tag-json.wasm.test.mjs";

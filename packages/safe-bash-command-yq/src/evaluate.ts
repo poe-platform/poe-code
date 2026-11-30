@@ -1387,7 +1387,17 @@ export class Evaluator {
         const characters: string[] = [];
         for (const character of text) {
           { const t = this.work.tick(character.length); if (t) await t; }
-          const converted = name === "upcase" ? character.toUpperCase() : character === "İ" ? "i" : character.toLowerCase();
+          let converted = name === "upcase" ? character.toUpperCase() : character === "İ" ? "i" : character.toLowerCase();
+          if (name === "upcase") {
+            // Greek iota subscripts have simple uppercase mappings even though
+            // JavaScript's full mappings expand them into multiple characters.
+            const code = character.codePointAt(0)!;
+            if ((code >= 0x1f80 && code <= 0x1f87) || (code >= 0x1f90 && code <= 0x1f97) || (code >= 0x1fa0 && code <= 0x1fa7)) {
+              converted = String.fromCodePoint(code + 8);
+            } else if (code === 0x1fb3 || code === 0x1fc3 || code === 0x1ff3) {
+              converted = String.fromCodePoint(code + 9);
+            }
+          }
           characters.push([...converted].length === 1 ? converted : character);
         }
         const upper = characters.join("");

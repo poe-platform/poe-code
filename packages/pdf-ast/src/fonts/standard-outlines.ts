@@ -2,12 +2,15 @@ import { PdfFontAllocation, type PdfFontAllocationOptions } from "./memory.js";
 import { createCffGlyphRenderer } from "./cff.js";
 import type { PdfPathSegment } from "../ast.js";
 import { CFFParser, Stream, getGlyphsUnicode, getDingbatsGlyphsUnicode, SymbolSetEncoding, ZapfDingbatsEncoding } from "../vendor/pdfjs-fonts.mjs";
+import { decodeFlate } from "../cos/filters.js";
+import { parseTrueTypeFont, type ParsedTrueTypeFont } from "./truetype.js";
+import { CJK_FONT_BLOCKS } from "./cjk-font-data.js";
 import { STANDARD_FONT_CFF_BASE64 } from "./standard-font-data.js";
 import { normalizeStandard14FontName, type Standard14FontName } from "./standard14.js";
 
 export interface StandardFontOutlines {
   readonly defaultUnicode: ReadonlyMap<number, string>;
-  getGlyphOutline(codePoint: number): PdfPathSegment[];
+  getGlyphOutline(codePoint: number, vertical?: boolean): PdfPathSegment[];
 }
 
 const fontCache = new Map<Standard14FontName, StandardFontOutlines>();
@@ -59,6 +62,7 @@ export function getStandardFontOutlines(name: string, options: Pick<PdfFontAlloc
   const renderGlyph = createCffGlyphRenderer(cff, allocationOptions);
   let symbolFallback: StandardFontOutlines | undefined;
   let dingbatsFallback: StandardFontOutlines | undefined;
+  const cjkFallbacks = new Map<number, ParsedTrueTypeFont>();
   const defaultUnicode = new Map<number, string>();
   const encoding = standardName === "Symbol" ? SymbolSetEncoding : standardName === "ZapfDingbats" ? ZapfDingbatsEncoding : undefined;
   encoding?.forEach((glyphName, code) => {
@@ -67,12 +71,28 @@ export function getStandardFontOutlines(name: string, options: Pick<PdfFontAlloc
   });
   const font: StandardFontOutlines = {
     defaultUnicode,
-    getGlyphOutline(codePoint) {
+    getGlyphOutline(codePoint, vertical = false) {
       const gid = glyphIds.get(codePoint);
       if (gid === undefined) {
         if (standardName === "Symbol" || standardName === "ZapfDingbats") return [];
         const symbol = (symbolFallback ??= getStandardFontOutlines("Symbol", allocationOptions)).getGlyphOutline(codePoint);
-        return symbol.length ? symbol : (dingbatsFallback ??= getStandardFontOutlines("ZapfDingbats", allocationOptions)).getGlyphOutline(codePoint);
+        if (symbol.length) return symbol;
+        const dingbats = (dingbatsFallback ??= getStandardFontOutlines("ZapfDingbats", allocationOptions)).getGlyphOutline(codePoint);
+        if (dingbats.length) return dingbats;
+        const block = Math.floor(codePoint / 256), data = CJK_FONT_BLOCKS[block];
+        if (!data) return [];
+        let fallback = cjkFallbacks.get(block);
+        if (!fallback) {
+          const [decodedLength, encoded] = data;
+          // Admit base64 scratch, bounded Flate growth and the retained font bytes.
+          allocation.admit(encoded.length * 3 + decodedLength * 3 + 65536);
+          const binary = atob(encoded), compressed = new Uint8Array(binary.length);
+          for (let i = 0; i < binary.length; i++) compressed[i] = binary.charCodeAt(i);
+          fallback = parseTrueTypeFont(decodeFlate(compressed, undefined, decodedLength), allocationOptions);
+          cjkFallbacks.set(block, fallback);
+        }
+        const fallbackGid = (vertical ? data[2][codePoint] : undefined) ?? fallback.getGlyphId(codePoint);
+        return fallbackGid ? fallback.getGlyphOutlineByGid(fallbackGid) : [];
       }
       return renderGlyph(gid);
     },

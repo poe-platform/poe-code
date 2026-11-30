@@ -45,3 +45,50 @@ it("keeps outline and fallback admission with each font owner", () => {
   const independent = getStandardFontOutlines("Helvetica", { onAllocation() {} });
   expect(independent.getGlyphOutline(66)).toEqual(baseline.getGlyphOutline(66));
 });
+
+it("uses portable CJK outlines without allocating the entire fallback font", () => {
+  let bytes = 0;
+  const font = getStandardFontOutlines("UnembeddedJapanese", { onAllocation(size) { bytes += size; } });
+  font.getGlyphOutline(0x2708); // Exclude the existing Symbol and Dingbats setup.
+  const before = bytes;
+  const hiragana = font.getGlyphOutline(0x3042);
+  expect(hiragana.length).toBeGreaterThan(10);
+  expect(font.getGlyphOutline(0x301c).length).toBeGreaterThan(0);
+  expect(font.getGlyphOutline(0x30fc).length).toBeGreaterThan(0);
+  expect(font.getGlyphOutline(0x2015).length).toBeGreaterThan(0);
+  expect(bytes - before).toBeLessThan(2 * 1024 * 1024);
+  expect(font.getGlyphOutline(0x65e5).length).toBeGreaterThan(0);
+  expect(font.getGlyphOutline(0x672c).length).toBeGreaterThan(0);
+  expect(font.getGlyphOutline(0x4e2d).length).toBeGreaterThan(0);
+  expect(font.getGlyphOutline(0x3000)).toEqual([]); // Ideographic space.
+  expect(font.getGlyphOutline(0x10ffff)).toEqual([]);
+});
+
+it("admits CJK fallback parsing and outlines to each font owner", () => {
+  expect(getStandardFontOutlines("Helvetica").getGlyphOutline(0x3042).length).toBeGreaterThan(0);
+  let reject = false;
+  const failure = new Error("CJK font owner refused allocation");
+  const font = getStandardFontOutlines("Helvetica", { onAllocation() { if (reject) throw failure; } });
+  font.getGlyphOutline(0x2708); // Warm the preceding Symbol and Dingbats fallbacks.
+  reject = true;
+  expect(() => font.getGlyphOutline(0x3042)).toThrow(failure);
+  reject = false;
+  font.getGlyphOutline(0x3042);
+  reject = true;
+  expect(() => font.getGlyphOutline(0x3044)).toThrow(failure);
+});
+
+it("selects vertical CJK punctuation forms without rotating horizontal text", () => {
+  const font = getStandardFontOutlines("UnembeddedJapanese");
+  function bounds(segments: ReturnType<typeof font.getGlyphOutline>) {
+    const points = segments.flatMap(segment => segment.kind === "close" ? [] : [[segment.x, segment.y]]);
+    return [Math.max(...points.map(p => p[0]!)) - Math.min(...points.map(p => p[0]!)),
+      Math.max(...points.map(p => p[1]!)) - Math.min(...points.map(p => p[1]!))];
+  }
+  for (const cp of [0x301c, 0x30fc, 0x2015]) {
+    const [width, height] = bounds(font.getGlyphOutline(cp));
+    const [verticalWidth, verticalHeight] = bounds(font.getGlyphOutline(cp, true));
+    expect(width!).toBeGreaterThan(height! * 2);
+    expect(verticalHeight!).toBeGreaterThan(verticalWidth! * 2);
+  }
+});

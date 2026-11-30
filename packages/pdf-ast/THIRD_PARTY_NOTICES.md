@@ -629,3 +629,20 @@ comparison decisions are retained; allocation, I/O and cancellation belong to
 the driver.
 
 Source: https://github.com/v8/v8/blob/14.6.202.34/third_party/v8/builtins/array-sort.tq
+
+# Portable CJK fallback outlines
+
+`src/fonts/cjk-font-data.ts` contains compressed, unhinted TrueType subsets of
+the repository's `pdf-ast-rust/src/fonts/DocumentCjkFallback.ttf`, plus U+2015
+from `DocumentSymbolFallback.ttf`. These static weight-400 fonts derive from
+Noto Sans SC, source SHA-256
+`a3041811a78c361b1de50f953c805e0244951c21c5bd412f7232ef0d899af0da`.
+Copyright 2014–2021 Adobe; licensed under the SIL Open Font License 1.1
+in `licenses/NOTO-OFL.txt`. The existing modified family names are retained.
+
+Source: https://github.com/google/fonts/tree/main/ofl/notosanssc
+The upstream-to-static-subset recipe is in
+`../pdf-ast-rust/scripts/subset-symbol-font.py`. Regenerate this package's
+portable data with `python3 scripts/generate-cjk-font-data.py` and fonttools
+4.56.0. Each Unicode block is independently compressed so rendering admits
+and decodes only the needed font bytes, without host fonts or network access.

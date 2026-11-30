@@ -360,3 +360,8 @@ swatches for red, zero ink, process/rich black, mixed ink, independent colors,
 TypeScript, native Rust and Wasm command regressions share these bytes and use
 pdf-ast's existing PDF.js conversion values, rather than a device-specific
 PDFium or Poppler profile.
+
+`vertical-cid.pdf` is the unchanged `test/pdfs/pattern_text_rotated_fallback_glyphs.pdf`
+from Mozilla PDF.js revision `9e2f31c8438ce32e38c4ef686c4698778315e708`
+(Apache-2.0), SHA-256 `e51c73c89e82e0f715a6404d783809d2c459bd75cc1885c5b1974955a78ad1bf`.
+It covers four UniJIS-UTF16-V columns with differing default horizontal widths.

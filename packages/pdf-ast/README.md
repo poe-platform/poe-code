@@ -2,7 +2,9 @@
 
 Unified first-party PDF AST, parser, lossless editor, extractor, and 2D PNG rasterizer for TypeScript.
 
-`@poe-code/pdf-ast` provides a three-layer PDF Abstract Syntax Tree (`COS Object Graph` → `Content Stream & 2D Display List` → `Semantic & Layout Extraction AST`) so applications can parse, inspect, edit, redact, merge, extract tables/text, and render PDFs to PNG with zero native dependencies.
+`@poe-code/pdf-ast` provides a three-layer PDF Abstract Syntax Tree (`COS Object Graph` → `Content Stream & 2D Display List` → `Semantic & Layout Extraction AST`) so applications can parse, inspect, edit, redact, merge, extract tables/text, and render PDFs to PNG with zero native dependencies. Unembedded Japanese and Chinese text uses bundled
+CJK fallback outlines, including kana and full-width punctuation, in both in-memory
+and retained rendering. Fallback typefaces may differ from the original font.
 
 `renderDisplayListToBitmapSteps`, encoding `...Steps` functions, and
 `extractDocumentImagesSteps` expose bounded work generators for responsive
@@ -188,6 +190,8 @@ Keep the backing alive while using these tokens, arrays or events.
 
 `iterateCMapCharacters(cmap, bytes)` and
 `parseToUnicodeCMap(mapping).iterateBytes(bytes)` decode text characters lazily.
+Vertical CID text uses the encoding CMap writing mode, DW2/W2 advances and
+glyph origins, preserving columns in both buffered and retained extraction.
 They avoid token-sized string copies and glyph arrays; returning early stops
 reading the token. `readCMapCharacters` and `decodeBytes` remain buffered
 convenience APIs. The shared page evaluator uses lazy glyph decoding.

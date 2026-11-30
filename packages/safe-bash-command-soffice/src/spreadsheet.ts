@@ -25,6 +25,16 @@ function compatibleArithmetic(node: FormulaNode): boolean {
   }
 }
 
+/** ROW and its dynamic reference text have no Calc-specific date semantics. */
+function compatibleRowArgument(node: FormulaNode): boolean {
+  if (compatibleArithmetic(node)) return true;
+  if (node.kind === "literal") return node.value.kind === "string" || node.value.kind === "boolean";
+  if (node.kind === "parentheses") return compatibleRowArgument(node.child);
+  if (node.kind === "binary" && node.op === "&")
+    return compatibleRowArgument(node.left) && compatibleRowArgument(node.right);
+  return node.kind === "call" && node.name === "INDIRECT" && node.args.every(compatibleRowArgument);
+}
+
 export const calcFormulas: NonNullable<EngineConfig["formulas"]> = {
   async recalculate(book, context) {
     const preserved = new Map<string, Map<string, Cell>>();
@@ -36,7 +46,11 @@ export const calcFormulas: NonNullable<EngineConfig["formulas"]> = {
         const parsed = parseExpression(cell.formula, { workbook: book,
           position: { sheet: sheet.id, row: cell.row, column: cell.column }, signal: context.signal,
           maximumDepth: context.limits.formulaDepth });
-        if (parsed.ok && compatibleArithmetic(parsed.document.root)) return { ...cell, formulaDirty: true };
+        if (parsed.ok) {
+          const root = parsed.document.root;
+          if (compatibleArithmetic(root) || root.kind === "call" && root.name === "ROW" && root.args.every(compatibleRowArgument))
+            return { ...cell, formulaDirty: true };
+        }
         // Keep dialect-sensitive caches as values during calculation so dirty
         // arithmetic cannot enqueue their functions through dependency edges.
         caches.set(`${cell.row}:${cell.column}`, cell);

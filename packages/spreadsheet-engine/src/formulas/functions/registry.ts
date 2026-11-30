@@ -64,6 +64,14 @@ export function callFunction(name: string, nodes: Parameters<SpecialForm>[0], ho
       if (host.array && (value.kind === "matrix" || value.kind === "range")) {
         const rows = value.kind === "range" ? value.sheets.length * (value.lastRow - value.firstRow + 1) : value.rows.length;
         const columns = value.kind === "range" ? value.lastColumn - value.firstColumn + 1 : value.rows[0]?.length ?? 0;
+        // A single argument value does not need array iteration. In particular,
+        // scalarizing INDIRECT's result would discard the reference ROW needs.
+        if (rows === 1 && columns === 1) {
+          const converted = coerce(host.scalar(value), type, host, true);
+          if (converted.kind === "error" && type !== "E") return converted;
+          args.push(converted);
+          continue;
+        }
         if (height && (height !== rows || width !== columns)) return error("#VALUE!");
         height = rows; width = columns; iteration.add(index);
       } else {

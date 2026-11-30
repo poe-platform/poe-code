@@ -10698,6 +10698,14 @@ function parseMagickPixelOperation(tokens: readonly string[], settings: MagickSt
         evaluate = separationType || imageType === "optimize" || imageType === "bilevel" || (paletteType && !bilevelAlpha) || imageType === undefined && (token === "-grayscale" || ["cmyk", "prophoto", "adobe98", "displayp3", "log", "rgb", "srgb", "gray", "grey", "lineargray", "rec709luma", "rec601luma", "hsl", "lab", "cielab", "luv", "oklch", "lch", "lchab", "lchuv", "oklab", "ohta", "yuv", "yiq", "ydbdr", "ycbcr", "rec601ycbcr"].includes(space));
         const luminance = space === "lineargray" || space === "rec601luminance" || space === "rec709luminance";
         apply = function* (image) {
+            if (token === "-colorspace" && image.icc) {
+                const sourceSpace = image.magickColorspace ?? (image.space === "b-w" || image.space === "grey16" ? image.gamma === 1 ? "LinearGray" : "Gray" : image.space === "cmyk" ? "CMYK" : "sRGB");
+                const targetSpace = space === "grey" ? "gray" : space === "lab" ? "cielab" : space === "rgb" ? linearSpace.toLowerCase() : space;
+                if (sourceSpace.toLowerCase() !== targetSpace) {
+                    const { icc: ignoredIcc, ...metadata } = image;
+                    image = metadata;
+                }
+            }
             image = { ...image, [magickInput]: { ...image[magickInput],
                 ...(imageType === undefined ? {} : { inputType: imageType }),
                 imageType: imageType === "bilevel" ? "Bilevel" : imageType === "grayscale" ? "Grayscale" : imageType === "grayscalealpha" ? "GrayscaleAlpha" : undefined

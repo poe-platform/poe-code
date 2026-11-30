@@ -483,7 +483,7 @@ fn coordinate_extrema_reuse_lambda_and_let_reference_bindings() {
         100_000,
     )
     .unwrap();
-    for (r, want) in [(0, "5"), (1, "1048576"), (2, "Err:504")] {
+    for (r, want) in [(0, "5"), (1, "1048576"), (2, "#VALUE!")] {
         assert_eq!(book.display(0, r, 0, LIMIT).unwrap(), want);
     }
     book.edit(&[(1, 1_048_575, 1, "last")], 100_000).unwrap();

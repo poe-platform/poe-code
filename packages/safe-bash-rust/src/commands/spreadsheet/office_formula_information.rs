@@ -219,7 +219,9 @@ impl Calculation<'_> {
         depth: usize,
     ) -> Option<Value> {
         if args.len() != 1 {
-            return Some(Value::Error(if args.is_empty() {
+            return Some(Value::Error(if self.dynamic.is_some() {
+                "#ERROR!"
+            } else if args.is_empty() {
                 "Err:511"
             } else {
                 "Err:508"

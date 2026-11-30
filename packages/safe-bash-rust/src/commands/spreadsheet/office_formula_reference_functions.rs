@@ -292,7 +292,11 @@ impl Calculation<'_> {
                         a.2.abs_diff(b.2) + 1
                     },
                 ),
-                _ => return Some(Value::Error("Err:504")),
+                _ => return Some(Value::Error(if self.dynamic.is_some() {
+                    "#VALUE!"
+                } else {
+                    "Err:504"
+                })),
             };
             // Legacy Excel scalar formulas use the first coordinate. Do not
             // allocate an entire axis only to discard all but its first value.

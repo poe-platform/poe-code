@@ -173,6 +173,158 @@ fn numeric_functions_keep_optional_precision_and_domain_errors() {
     }
 }
 
+// Argument contracts adapted from IronCalc f9366200's IF, TYPE, ROW/COLUMN,
+// TRANSPOSE and week-function tests (LICENSE.IronCalc). Cover the shared
+// information/date dispatchers and catchability beyond the upstream assertions.
+#[test]
+fn reference_argument_errors_are_catchable_after_json_and_excel_reopening() {
+    let mut formulas = vec![
+        "IF()".to_owned(),
+        "IF(1,2,3,4)".to_owned(),
+        "ROW(A1000,B1000)".to_owned(),
+        "COLUMN(A1000,B1000)".to_owned(),
+        "ROW(1/0,2)".to_owned(),
+        "TRANSPOSE()".to_owned(),
+        "TRANSPOSE(A1000,1)".to_owned(),
+        "WEEKDAY()".to_owned(),
+        "WEEKDAY(46000,11,2)".to_owned(),
+        "WEEKNUM()".to_owned(),
+        "WEEKNUM(46000,11,2)".to_owned(),
+        "DATE()".to_owned(),
+        "DATE(2026,1,1,2)".to_owned(),
+        "TIME()".to_owned(),
+        "TIME(1,2,3,4)".to_owned(),
+    ];
+    for name in [
+        "N",
+        "T",
+        "ISODD",
+        "ISEVEN",
+        "ERROR.TYPE",
+        "ISBLANK",
+        "ISNUMBER",
+        "ISTEXT",
+        "ISERROR",
+        "ISREF",
+        "TYPE",
+        "ISERR",
+        "ISNA",
+        "ISNONTEXT",
+        "ISFORMULA",
+        "ISLOGICAL",
+        "YEAR",
+        "MONTH",
+        "DAY",
+        "HOUR",
+        "MINUTE",
+        "SECOND",
+        "ISOWEEKNUM",
+    ] {
+        formulas.push(format!("{name}()"));
+        formulas.push(format!("{name}(1,2)"));
+    }
+    let values: Vec<_> = formulas
+        .iter()
+        .map(|formula| {
+            [
+                format!("={formula}"),
+                format!("=IFERROR({formula},42)"),
+                format!("=ISERROR({formula})"),
+                format!("=IF(FALSE,{formula},7)"),
+            ]
+        })
+        .collect();
+    let edits: Vec<_> = values
+        .iter()
+        .enumerate()
+        .flat_map(|(row, values)| {
+            values
+                .iter()
+                .enumerate()
+                .map(move |(column, value)| (0, row, column, value.as_str()))
+        })
+        .collect();
+    let mut book = Spreadsheet::new();
+    book.edit(&edits, 10_000_000).unwrap();
+    for mut restored in [
+        Spreadsheet::from_json(&book.to_json(), 10_000_000).unwrap(),
+        Spreadsheet::import_xlsx(&book.export_xlsx(10_000_000).unwrap(), 10_000_000).unwrap(),
+        book,
+    ] {
+        restored
+            .edit(&[(0, 0, 5, "Recalculate")], 10_000_000)
+            .unwrap();
+        for (row, formula) in formulas.iter().enumerate() {
+            for (column, expected) in ["#ERROR!", "42", "TRUE", "7"].iter().enumerate() {
+                assert_eq!(
+                    restored.display(0, row, column, 100_000).unwrap(),
+                    *expected,
+                    "{formula}, column {column}"
+                );
+            }
+        }
+        restored
+            .edit(&[(0, 0, 0, "=IF(TRUE,5,1/0)")], 10_000_000)
+            .unwrap();
+        assert_eq!(restored.display(0, 0, 0, 100_000).unwrap(), "5");
+    }
+}
+
+#[test]
+fn reference_functions_preserve_optional_arguments_arrays_and_error_types() {
+    let cases = [
+        ("=ROW(A1000)", "1000"),
+        ("=COLUMN(XFD1)", "16384"),
+        ("=COLUMN()", "1"),
+        ("=ROW()-ROW()", "0"),
+        ("=ROW(3)", "#VALUE!"),
+        ("=ROW({1;2})", "#VALUE!"),
+        ("=IFERROR(ROW(3),42)", "42"),
+        ("=ROW(1/0)", "#DIV/0!"),
+        (r#"=COLUMN("C")"#, "#VALUE!"),
+        ("=TYPE(A1000:B1001)", "64"),
+        ("=TYPE({1,2})", "64"),
+        ("=TYPE(TRUE)", "4"),
+        ("=TYPE(1/0)", "16"),
+        ("=ISERROR(TYPE())", "TRUE"),
+        ("=IFNA(TYPE(),42)", "#ERROR!"),
+        ("=IF(0,1/0,42)", "42"),
+        ("=SUM(TRANSPOSE({1;2}))", "3"),
+        ("=IFERROR(MMULT({1},TRANSPOSE()),42)", "42"),
+        ("=WEEKDAY(46000)", "3"),
+        ("=WEEKDAY(46000,11)", "2"),
+        ("=WEEKNUM(46000)", "50"),
+        ("=WEEKNUM(46000,11)", "50"),
+        ("=ISOWEEKNUM(46000)", "50"),
+        ("=ISOWEEKNUM(1/0)", "#DIV/0!"),
+        ("=YEAR(DATE(2026,11,30))", "2026"),
+        ("=HOUR(TIME(3,4,5))", "3"),
+    ];
+    let edits: Vec<_> = cases
+        .iter()
+        .enumerate()
+        .map(|(row, (formula, _))| (0, row, 0, *formula))
+        .collect();
+    let mut book = Spreadsheet::new();
+    book.edit(&edits, 10_000_000).unwrap();
+    for mut restored in [
+        Spreadsheet::from_json(&book.to_json(), 10_000_000).unwrap(),
+        Spreadsheet::import_xlsx(&book.export_xlsx(10_000_000).unwrap(), 10_000_000).unwrap(),
+        book,
+    ] {
+        restored
+            .edit(&[(0, 0, 5, "Recalculate")], 10_000_000)
+            .unwrap();
+        for (row, (formula, expected)) in cases.iter().enumerate() {
+            assert_eq!(
+                restored.display(0, row, 0, 100_000).unwrap(),
+                *expected,
+                "{formula}"
+            );
+        }
+    }
+}
+
 // Aggregate coercion cases from IronCalc's test_fn_sum.rs,
 // test_fn_average.rs and test_fn_product.rs (LICENSE.IronCalc).
 // Cases from Univer countif/__tests__/index.spec.ts (LICENSE.Univer).

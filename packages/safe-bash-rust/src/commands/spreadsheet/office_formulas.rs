@@ -1094,6 +1094,10 @@ where
                 "NORMSDIST" | "NORMSINV" | "GAMMA" | "GAMMALN" | "GAMMALN.PRECISE" | "INT"
                 | "LEN" | "TRIM" | "FORMULA" | "RAND" | "NOT" | "TODAY" | "NOW" | "FACT" | "PI"
                 | "ABS" | "SQRT" | "PHI" | "GAUSS"
+                | "N" | "T" | "ISODD" | "ISEVEN" | "ERROR.TYPE" | "ISBLANK" | "ISNUMBER"
+                | "ISTEXT" | "ISERROR" | "ISREF" | "TYPE" | "ISERR" | "ISNA" | "ISNONTEXT"
+                | "ISFORMULA" | "ISLOGICAL" | "YEAR" | "MONTH" | "DAY" | "HOUR" | "MINUTE"
+                | "SECOND" | "ISOWEEKNUM"
                     if self.editor =>
                 {
                     None
@@ -1169,9 +1173,10 @@ where
             if iso_week && args.len() == 1 {
                 args.push(Expr::Value(Value::Number(21.)));
             }
-            let error = if self.editor && matches!(name, "IFERROR" | "IFNA" | "CHOOSE") {
+            let error = if self.editor && matches!(name, "IF" | "IFERROR" | "IFNA" | "CHOOSE") {
                 None
-            } else if (fixed == Some(1) || name == "WEEKNUM" && self.xlsx) && args.is_empty()
+            } else if (fixed == Some(1) || name == "WEEKNUM" && self.xlsx && !self.editor)
+                && args.is_empty()
                 || matches!(name, "IF" | "IFERROR" | "IFNA" | "CHOOSE") && args.is_empty()
             {
                 Some("Err:511")
@@ -3157,7 +3162,9 @@ impl<'a> Calculation<'a> {
             && (args.len() < minimum || args.len() > maximum)
         {
             return Some(Value::Error(
-                if args.len() < minimum
+                if self.dynamic.is_some() {
+                    "#ERROR!"
+                } else if args.len() < minimum
                     && !matches!(name, "EDATE" | "EOMONTH" | "WEEKNUM_EXCEL2003")
                 {
                     "Err:511"
@@ -3228,6 +3235,7 @@ impl<'a> Calculation<'a> {
         }
         if self.dynamic.is_some()
             && ((name == "NOT" && args.len() != 1)
+                || name == "IF" && (args.is_empty() || args.len() > 3)
                 || matches!(name, "IFERROR" | "IFNA") && args.len() != 2)
         {
             return Some(Value::Error("#ERROR!"));
@@ -4655,10 +4663,32 @@ mod tests {
     }
 
     #[test]
-    fn math_argument_errors_preserve_converter_semantics() {
+    fn argument_errors_preserve_converter_semantics() {
         let book = Workbook::default();
         let sheets = vec!["Sheet1".to_owned()];
-        for (formula, native) in [
+        for (formula, native, editable) in [
+            ("IF()", "Err:511"),
+            ("IF(1,2,3,4)", "Err:504"),
+            ("TYPE()", "Err:511"),
+            ("TYPE(1,2)", "Err:508"),
+            ("ISERROR()", "Err:511"),
+            ("ISERROR(1,2)", "Err:508"),
+            ("ROW(A1000,B1000)", "Err:504"),
+            ("COLUMN(A1000,B1000)", "Err:504"),
+            ("TRANSPOSE()", "Err:511"),
+            ("TRANSPOSE(A1000,1)", "Err:504"),
+            ("WEEKDAY()", "Err:511"),
+            ("WEEKDAY(46000,11,2)", "Err:504"),
+            ("WEEKNUM()", "Err:511"),
+            ("WEEKNUM(46000,11,2)", "Err:504"),
+            ("_xlfn.ISOWEEKNUM()", "Err:511"),
+            ("_xlfn.ISOWEEKNUM(46000,11)", "Err:508"),
+            ("YEAR()", "Err:511"),
+            ("YEAR(1,2)", "Err:508"),
+            ("DATE()", "Err:511"),
+            ("DATE(2026,1,1,2)", "Err:504"),
+            ("TIME()", "Err:511"),
+            ("TIME(1,2,3,4)", "Err:504"),
             ("ABS()", "Err:511"),
             ("ABS(1,2)", "Err:508"),
             ("SQRT()", "Err:511"),
@@ -4682,7 +4712,13 @@ mod tests {
             ("FLOOR(1)", "Err:511"),
             ("FLOOR(1,2,3)", "Err:504"),
             ("PI(1)", "Err:508"),
-        ] {
+        ]
+        .into_iter()
+        .map(|(formula, native)| (formula, native, "#ERROR!"))
+        .chain([
+            ("ROW(3)", "Err:504", "#VALUE!"),
+            (r#"COLUMN("C")"#, "Err:504", "#VALUE!"),
+        ]) {
             for editor in [false, true] {
                 let expr = parse(
                     &format!("msoxl:={formula}"),
@@ -4703,7 +4739,7 @@ mod tests {
                 }
                 assert_eq!(
                     calc.eval(&expr, (0, 0, 0), 0, true).unwrap().text(),
-                    if editor { "#ERROR!" } else { native },
+                    if editor { editable } else { native },
                     "{formula}, editor={editor}"
                 );
             }

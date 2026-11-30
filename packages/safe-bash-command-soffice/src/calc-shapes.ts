@@ -1,0 +1,116 @@
+import { PdfDocument, cosArray, cosDict, cosName, cosNumber, dictSet, renderDisplayListToPngSteps } from "@poe-code/pdf-ast";
+import { drainCooperativeSteps } from "safe-bash-contracts/yield";
+import type { Workbook, Sheet, ImportedValue, CapabilityContext } from "@poe-code/spreadsheet-engine";
+import { odfAttributes, odfChildren, odfObject, odfNamespaces } from "@poe-code/spreadsheet-engine/codecs/odf-write-support";
+import { printWork } from "@poe-code/spreadsheet-engine/rendering/print/pagination";
+
+function length(value: string | undefined, fallback = 0): number {
+  if (value === undefined) return fallback;
+  const factor = { pt: 1, cm: 72 / 2.54, mm: 72 / 25.4, in: 72, pc: 12 }[value.slice(-2)];
+  const result = Number(value.slice(0, -2)) * (factor ?? NaN);
+  if (!Number.isFinite(result)) throw new Error("Invalid Calc shape dimensions");
+  return result;
+}
+function color(value: string): number[] {
+  if (value.length !== 7 || value[0] !== "#" || !Array.from(value.slice(1)).every(c => "0123456789abcdefABCDEF".includes(c)))
+    throw new Error("Invalid Calc shape color");
+  return [1, 3, 5].map(offset => Number.parseInt(value.slice(offset, offset + 2), 16) / 255);
+}
+const node = (name: string, attributes: Record<string, string>, children: ImportedValue[] = [], text = "", namespace = "http://www.gnumeric.org/v10.dtd"): ImportedValue =>
+  ({ name, namespace, attributes: Object.entries(attributes).map(([name, value]) => ({ name, value, namespace: "" })), children, text });
+
+/** Keep ODS ellipses in the same positioned, clipped picture path as Calc charts. */
+export async function calcShapes(book: Workbook, sheet: Sheet, context: CapabilityContext): Promise<NonNullable<Sheet["unsupportedRecords"]>> {
+  const tick = printWork(context), styles = new Map<string, ImportedValue>(), gradients = new Map<string, ImportedValue>();
+  let defaults: ImportedValue | undefined;
+  const is = (value: ImportedValue | undefined, namespace: string, name: string) => odfObject(value)?.namespace === odfNamespaces[namespace] && odfObject(value)?.name === name;
+  for (const record of book.unsupportedRecords ?? []) {
+    tick();
+    if (!["styles", "automatic-styles"].includes(record.kind)) continue;
+    for (const value of odfChildren(odfObject(record.data)?.xml)) {
+      tick();
+      const a = odfAttributes(value, odfNamespaces.style);
+      if (a.family === "graphic") {
+        if (is(value, "style", "default-style")) defaults = value;
+        else if (is(value, "style", "style") && a.name) styles.set(a.name, value);
+      }
+      if (is(value, "draw", "gradient")) gradients.set(odfAttributes(value, odfNamespaces.draw).name!, value);
+    }
+  }
+  function properties(style: ImportedValue | undefined): Record<string, string> {
+    const value = odfChildren(style).find(value => is(value, "style", "graphic-properties"));
+    return { ...odfAttributes(value, odfNamespaces.draw), ...odfAttributes(value, odfNamespaces.svg), ...odfAttributes(value, odfNamespaces.style) };
+  }
+  const output: NonNullable<Sheet["unsupportedRecords"]>[number][] = [];
+  for (const record of sheet.unsupportedRecords ?? []) {
+    tick();
+    if (record.source !== "Gnumeric_OpenCalc:openoffice") continue;
+    const root = odfObject(record.data)?.xml;
+    if (!is(root, "table", "shapes")) continue;
+    const ellipses = odfChildren(root).filter(value => is(value, "draw", "ellipse"));
+    ellipses.sort((a, b) => Number(odfAttributes(a, odfNamespaces.draw)["z-index"] ?? 0) - Number(odfAttributes(b, odfNamespaces.draw)["z-index"] ?? 0));
+    for (const ellipse of ellipses) {
+      tick();
+      const draw = odfAttributes(ellipse, odfNamespaces.draw), svg = odfAttributes(ellipse, odfNamespaces.svg);
+      if (draw.display === "none" || draw.display === "screen") continue;
+      let style = styles.get(draw["style-name"] ?? ""), paint: Record<string, string> = {};
+      const seen = new Set<ImportedValue>();
+      while (style) {
+        tick();
+        if (seen.has(style)) throw new Error("Cyclic Calc graphic style");
+        seen.add(style);
+        paint = { ...properties(style), ...paint };
+        style = styles.get(odfAttributes(style, odfNamespaces.style)["parent-style-name"] ?? "");
+      }
+      paint = { ...properties(defaults), ...paint };
+      if (paint["print-content"] === "false") continue;
+      const x = length(svg.x), y = length(svg.y), width = length(svg.width), height = length(svg.height);
+      const stroke = paint.stroke !== "none", strokeWidth = stroke ? length(paint["stroke-width"], 0.75) : 0;
+      if (!(width > 0 && height > 0 && strokeWidth >= 0)) throw new Error("Invalid Calc shape dimensions");
+      const pad = strokeWidth / 2, left = Math.min(x, pad), top = Math.min(y, pad);
+      const w = width + left + pad, h = height + top + pad;
+      tick(Math.ceil(w * h * 16));
+      const document = PdfDocument.create(), page = document.addPage([w, h]);
+      // Four cubic arcs describe the ellipse; padding retains the complete outline.
+      const rx = width / 2, ry = height / 2, cx = left + rx, cy = pad + ry, k = 4 * (Math.SQRT2 - 1) / 3;
+      const path = `${cx + rx} ${cy} m ${cx + rx} ${cy + k * ry} ${cx + k * rx} ${cy + ry} ${cx} ${cy + ry} c ` +
+        `${cx - k * rx} ${cy + ry} ${cx - rx} ${cy + k * ry} ${cx - rx} ${cy} c ` +
+        `${cx - rx} ${cy - k * ry} ${cx - k * rx} ${cy - ry} ${cx} ${cy - ry} c ` +
+        `${cx + k * rx} ${cy - ry} ${cx + rx} ${cy - k * ry} ${cx + rx} ${cy} c h`;
+      let content = "";
+      if (paint.fill === "gradient") {
+        const gradient = gradients.get(paint["fill-gradient-name"] ?? ""), a = odfAttributes(gradient, odfNamespaces.draw);
+        if (a.style !== "linear") throw new Error("Unsupported Calc ellipse gradient");
+        const percent = (value: string | undefined, fallback: number) => {
+          const n = value === undefined ? fallback : value.endsWith("%") ? Number(value.slice(0, -1)) / 100 : NaN;
+          if (!(n >= 0 && n <= 1)) throw new Error("Invalid Calc gradient percentage");
+          return n;
+        };
+        const angle = Number(a.angle ?? 0) * Math.PI / 1800;
+        if (!Number.isFinite(angle)) throw new Error("Invalid Calc gradient angle");
+        // ODF's zero-degree gradient runs top to bottom; positive angles turn toward the right.
+        const dx = Math.sin(angle), dy = -Math.cos(angle), span = Math.abs(dx) * width + Math.abs(dy) * height;
+        const border = percent(a.border, 0), numbers = (values: number[]) => cosArray(values.map(value => cosNumber(value)));
+        dictSet(page.pageDict, "Resources", cosDict({ Shading: cosDict({ Fill: cosDict({
+          ShadingType: cosNumber(2), ColorSpace: cosName("DeviceRGB"),
+          Coords: numbers([cx + dx * span * (border - 0.5), cy + dy * span * (border - 0.5), cx + dx * span / 2, cy + dy * span / 2]),
+          Function: cosDict({ FunctionType: cosNumber(2), Domain: numbers([0, 1]), N: cosNumber(1),
+            C0: numbers(color(a["start-color"] ?? "#000000").map(c => c * percent(a["start-intensity"], 1))),
+            C1: numbers(color(a["end-color"] ?? "#ffffff").map(c => c * percent(a["end-intensity"], 1))) }),
+          Extend: cosArray([{ kind: "boolean", value: true }, { kind: "boolean", value: true }])
+        }) }) }));
+        content += `q ${path} W n /Fill sh Q\n`;
+      } else if (paint.fill !== "none") content += `q ${color(paint["fill-color"] ?? "#729fcf").join(" ")} rg ${path} f Q\n`;
+      if (stroke) content += `q ${color(paint["stroke-color"] ?? "#000000").join(" ")} RG ${strokeWidth} w ${path} S Q\n`;
+      page.setRawContentStream(content);
+      const bytes = await drainCooperativeSteps(renderDisplayListToPngSteps(page.evaluateDisplayList(), { scale: 2, transparent: true }), context.signal);
+      tick(bytes.length);
+      let encoded = "";
+      for (let offset = 0; offset < bytes.length; offset += 8192) encoded += String.fromCharCode(...bytes.subarray(offset, offset + 8192));
+      output.push({ source: "Gnumeric_XmlIO:sax", kind: "Objects", disposition: "retained", data: node("Objects", {}, [node("SheetObjectImage", {
+        ObjectOffset: `${x - left} ${y - top} ${w} ${h}`, AnchorMode: "2"
+      }, [node("Content", {}, [], btoa(encoded), "")])]) });
+    }
+  }
+  return output;
+}

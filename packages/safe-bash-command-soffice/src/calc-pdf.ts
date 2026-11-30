@@ -1,5 +1,6 @@
 import { xlsxConditionalSheets } from "./xlsx-conditional.js";
 import { calcCharts } from "./calc-charts.js";
+import { calcShapes } from "./calc-shapes.js";
 import type { Codec, ImportedValue, CellValue, Sheet, Cell } from "@poe-code/spreadsheet-engine";
 import { createOdfXml, odfAttributes, odfChildren, odfObject, odfNamespaces } from "@poe-code/spreadsheet-engine/codecs/odf-write-support";
 import { parseXml } from "@poe-code/safe-fs/xml";
@@ -49,7 +50,7 @@ const node = (name: string, attributes: Record<string, string | number> = {}, ch
   attributes: Object.entries(attributes).map(([name, value]) => ({ name, namespace: "", value: String(value) }))
 });
 
-/** Project Calc presentation and charts onto the shared spreadsheet PDF painter. */
+/** Project Calc presentation, charts and shapes onto the shared spreadsheet PDF painter. */
 export const calcPdf: Codec = {
   id: "soffice:calc-pdf", description: "Calc PDF export", extensions: ["pdf"],
   async write(book, options, context) {
@@ -121,7 +122,7 @@ export const calcPdf: Codec = {
     const sheets: Sheet[] = [];
     for (const sheet of await xlsxConditionalSheets(book, context)) {
       if (!sheet.view?.odf) {
-        sheets.push({ ...sheet, unsupportedRecords: [...(sheet.unsupportedRecords ?? []), ...(await calcCharts(book, sheet, context))] });
+        sheets.push({ ...sheet, unsupportedRecords: [...(sheet.unsupportedRecords ?? []), ...(await calcCharts(book, sheet, context)), ...(await calcShapes(book, sheet, context))] });
         continue;
       }
       const cells: Cell[] = [];
@@ -204,7 +205,7 @@ export const calcPdf: Codec = {
         printerPaper && !fo["page-width"] && !fo["page-height"] ? node("paper", {}, [], printerPaper)
           : node("paper", { width: landscape ? height : width, height: landscape ? width : height })]);
       sheets.push({ ...sheet, cells, unsupportedRecords: [...(sheet.unsupportedRecords ?? []),
-        { source: "Gnumeric_XmlIO:sax", kind: "PrintInformation", disposition: "retained" as const, data: print }, ...(await calcCharts(book, sheet, context))] });
+        { source: "Gnumeric_XmlIO:sax", kind: "PrintInformation", disposition: "retained" as const, data: print }, ...(await calcCharts(book, sheet, context)), ...(await calcShapes(book, sheet, context))] });
     }
     const { needsUnicodeFont } = await import("./calc-fonts.js");
     const paintedSheets = sheets.map(sheet => ({ ...sheet, cells: sheet.cells.map(cell => {

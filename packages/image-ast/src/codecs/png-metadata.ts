@@ -2,6 +2,7 @@ import {ByteCodecError, createByteCodec} from "@poe-code/compression";
 import type {ImageMetadata} from "../ast.js";
 import {PNG_SIGNATURE, validPngTransparencyLength, pngCrc32, decodePngIcc} from "./png-chunks.js";
 import {exifMetadataSteps,type MetadataRead} from "./exif-metadata.js";
+import {parseExifBuffer} from "./exif.js";
 
 export function* pngMetadataSteps(size:number):Generator<MetadataRead,ImageMetadata,Uint8Array> {
   const signature=size>=8?yield {position:0,length:8}:new Uint8Array();
@@ -144,12 +145,13 @@ export function* pngMetadataSteps(size:number):Generator<MetadataRead,ImageMetad
       const key = latin1(chunk.subarray(0, end));
       if (key === "XML:com.adobe.xmp") {
         xmp = value;
-      } else if (key === "Raw profile type xmp") {
+      } else if (key === "Raw profile type xmp" || key === "Raw profile type exif") {
         const lines = new TextDecoder().decode(value).split("\n");
         const size = lines[2]?.trim() ?? "";
         const length = Number(size);
         const hex = lines.slice(3).map(line => line.trim()).join("").toLowerCase();
-        if (size.length && [...size].every(char => char >= "0" && char <= "9") && Number.isSafeInteger(length) && length > 0 && hex.length === length * 2) {
+        const framed = lines[0] === "" && lines[1]?.trim() === (key === "Raw profile type exif" ? "exif" : "xmp");
+        if (framed && size.length && [...size].every(char => char >= "0" && char <= "9") && Number.isSafeInteger(length) && length > 0 && hex.length === length * 2) {
           const bytes = new Uint8Array(length);
           let valid = true;
           for (let i = 0; i < length; i++) {
@@ -158,7 +160,19 @@ export function* pngMetadataSteps(size:number):Generator<MetadataRead,ImageMetad
             if (high < 0 || low < 0) { valid = false; break; }
             bytes[i] = high * 16 + low;
           }
-          if (valid) xmp = bytes;
+          if (valid && key === "Raw profile type xmp") xmp = bytes;
+          else if (valid) {
+            const profile = bytes[0] === 69 && bytes[1] === 120 && bytes[2] === 105 && bytes[3] === 102 && bytes[4] === 0 && bytes[5] === 0 ? bytes.subarray(6) : bytes;
+            const little = profile[0] === 73 && profile[1] === 73;
+            const big = profile[0] === 77 && profile[1] === 77;
+            if (profile.length >= 8 && (little || big) && new DataView(profile.buffer,profile.byteOffset,profile.byteLength).getUint16(2,little) === 42) {
+              exifProfile = profile;
+              const exif = parseExifBuffer(profile);
+              if (exif.orientation !== undefined) orientation = exif.orientation;
+              if (exif.density !== undefined) density = exif.density;
+              resolution ??= exif.resolution;
+            }
+          }
         }
       } else {
         properties[key] = type === "iTXt" ? new TextDecoder().decode(value) : latin1(value);

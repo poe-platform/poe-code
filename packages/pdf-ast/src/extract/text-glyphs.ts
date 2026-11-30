@@ -68,7 +68,10 @@ export function textWordBreak(previous: PdfTextGeometry, current: PdfTextGeometr
       : current.matrix[4] - previous.matrix[4] - a.advance * a.ux;
     return Math.abs(gap) > previous.fontSize * 0.2;
   }
-  return b.along - a.along - a.advance > Math.max(previous.fontSize, current.fontSize) * 0.22;
+  // Measure the gap against the font's actual height, as explicit thresholds
+  // do, rather than its em size. Compact fonts can have word spaces below
+  // 0.22em while still keeping small TJ kerning adjustments inside a word.
+  return b.along - a.along - a.advance > Math.max(previous.bbox[3] - previous.bbox[1], current.bbox[3] - current.bbox[1]) * 0.22;
 }
 
 /** Keep orientation pools together, ordered by their left edge when diagonal

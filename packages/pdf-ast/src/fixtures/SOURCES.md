@@ -433,3 +433,14 @@ https://raw.githubusercontent.com/LibreOffice/core/8d2c7f9d472e7445b58f10df5fb1a
 SHA-256: `34fc8df95a83449a29784553a75fb1f3fff58e38a03fd13b657ed07e42c64694`.
 It covers two justified paragraphs whose widened word spaces exceed the default
 column split threshold, while adjacent lines establish a continuous prose flow.
+
+# IUCr small word spaces
+
+`iucr-small-word-spaces.pdf` is the unmodified four-page Acta Crystallographica
+article from the Open Preservation Foundation format corpus:
+https://raw.githubusercontent.com/openpreserve/format-corpus/366f068cec399d0cdfd61fa473de3ab6dc858098/jhove-errors/PDF-HUL-11/S2053273314007578.pdf
+
+SHA-256: `3f200c455962d0d3de8d11ff863c54157886ff6e0387a129bc5b1d1c49267f33`.
+The extraction regression checks its original abstract and an isolated line
+using its embedded font, distinguishing 0.204–0.215em word gaps from 0.011em
+intraword kerning. The article retains its original copyright notices.

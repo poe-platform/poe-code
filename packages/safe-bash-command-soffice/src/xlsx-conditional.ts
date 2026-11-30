@@ -1,5 +1,5 @@
 import { formatA1, parseA1, type Cell, type Sheet, type Workbook } from "@poe-code/spreadsheet-engine";
-import type { CapabilityContext } from "@poe-code/spreadsheet-engine/contracts";
+import { SsconvertError, type CapabilityContext } from "@poe-code/spreadsheet-engine/contracts";
 import { metadataNode, type MetadataNode } from "@poe-code/spreadsheet-engine/codecs/xlsx-write-support";
 import { odfAttributes, odfChildren, odfObject } from "@poe-code/spreadsheet-engine/codecs/odf-write-support";
 import { readXlsxDifferentialFill, readXlsxDifferentialFontColor } from "@poe-code/spreadsheet-format-xlsx/xlsx-styles";
@@ -13,6 +13,44 @@ import { printWork } from "@poe-code/spreadsheet-engine/rendering/print/paginati
 const main = "http://schemas.openxmlformats.org/spreadsheetml/2006/main";
 const extension = "http://schemas.microsoft.com/office/spreadsheetml/2009/9/main";
 const excel = "http://schemas.microsoft.com/office/excel/2006/main";
+
+/** Compute a single numeric population per rule, including each cell only once. */
+function statisticalRule(rule: MetadataNode, cells: readonly Cell[], tick: () => void): ((cell: Cell) => boolean) | undefined {
+  const { type } = rule.attributes;
+  if (type !== "top10" && type !== "aboveAverage") return undefined;
+  const unsupported = () => new SsconvertError("unsupported-feature", `Unsupported XLSX conditional formatting rule: ${type}`);
+  const flag = (name: string, fallback = false): boolean => {
+    const value = rule.attributes[name];
+    if (value === undefined) return fallback;
+    if (!["0", "1", "false", "true"].includes(value)) throw unsupported();
+    return value === "1" || value === "true";
+  };
+  const numbers: number[] = [];
+  for (const cell of cells) {
+    tick();
+    const value = cell.cachedResult ?? cell.value;
+    if (value.kind === "number" && Number.isFinite(value.value)) numbers.push(value.value);
+  }
+  let threshold: number | undefined, below: boolean, equal: boolean;
+  if (type === "top10") {
+    const percent = flag("percent"), rank = Number(rule.attributes.rank);
+    below = flag("bottom"); equal = true;
+    if (!Number.isInteger(rank) || rank < 1 || rank > (percent ? 100 : 1000)) throw unsupported();
+    // Calc floors percentage counts and includes every tie at the cutoff.
+    const count = Math.min(numbers.length, percent ? Math.floor(numbers.length * rank / 100) : rank);
+    numbers.sort((a, b) => { tick(); return below ? a - b : b - a; });
+    threshold = numbers[count - 1];
+  } else {
+    below = !flag("aboveAverage", true); equal = flag("equalAverage");
+    if (Number(rule.attributes.stdDev ?? 0) !== 0) throw unsupported();
+    if (numbers.length) threshold = numbers.reduce((sum, value) => { tick(); return sum + value; }, 0) / numbers.length;
+  }
+  return cell => {
+    const value = cell.cachedResult ?? cell.value;
+    return threshold !== undefined && value.kind === "number" && Number.isFinite(value.value)
+      && (equal && value.value === threshold || (below ? value.value < threshold : value.value > threshold));
+  };
+}
 
 /** Keep implicit coordinates attached to the target when moving to the helper sheet. */
 function bindCoordinates(node: FormulaNode, tick: () => void): FormulaNode {
@@ -63,30 +101,39 @@ export async function xlsxConditionalSheets(book: Workbook, context: CapabilityC
     for (const { rule, ranges } of rules) {
       tick();
       const operator = operators[rule.attributes.operator ?? ""], type = rule.attributes.type;
-      if (!ranges.length || type !== "expression" && type !== "containsText" && (type !== "cellIs" || !operator && !["between", "notBetween"].includes(rule.attributes.operator ?? ""))) continue;
+      if (!ranges.length || !["top10", "aboveAverage", "expression", "containsText"].includes(type ?? "") && (type !== "cellIs" || !operator && !["between", "notBetween"].includes(rule.attributes.operator ?? ""))) continue;
+      const cells = sheet.cells.filter(cell => {
+        tick();
+        return ranges.some(range => {
+          tick();
+          return cell.row >= range.first.row && cell.row <= range.last.row && cell.column >= range.first.column && cell.column <= range.last.column;
+        });
+      });
+      const statistical = statisticalRule(rule, cells, tick);
       const formulas = rule.children.filter(node => node.name === "formula" && node.namespace === main || node.name === "f" && node.namespace === excel);
-      if (!formulas[0]) continue;
+      if (!statistical && !formulas[0]) continue;
       const dxf = rule.children.find(node => node.name === "dxf" && node.namespace === extension) ?? dxfs?.[Number(rule.attributes.dxfId)];
       const foreground = dxf ? readXlsxDifferentialFontColor(dxf, theme) : undefined;
       const overlay = { ...(dxf ? readXlsxDifferentialFill(dxf, theme) : {}), ...(foreground === undefined ? {} : { Fore: foreground }) };
       const format = dxf?.children.find(node => node.name === "numFmt" && node.namespace === main)?.attributes.formatCode;
       const base = ranges[0]!.first, address = formatA1(base.row, base.column);
-      const expression = type === "expression" || type === "containsText" ? formulas[0].text : operator ? `${address}${operator}(${formulas[0].text})` : formulas[1]
-        ? `${rule.attributes.operator === "notBetween" ? "NOT" : ""}(AND(${address}>=(${formulas[0].text}),${address}<=(${formulas[1].text})))` : undefined;
-      if (!expression) continue;
-      const parsed = parseExpression("=" + expression, { grammar: excelGrammar, workbook: book, position: { sheet: sheet.id, ...base },
-        signal: context.signal, onWork: tick, maximumDepth: context.limits.formulaDepth });
-      if (!parsed.ok) throw new Error("Invalid XLSX conditional formula");
-      const document = { ...parsed.document, root: bindCoordinates(parsed.document.root, tick) };
-      for (const cell of sheet.cells) {
+      const expression = statistical ? undefined : type === "expression" || type === "containsText" ? formulas[0]!.text : operator ? `${address}${operator}(${formulas[0]!.text})` : formulas[1]
+        ? `${rule.attributes.operator === "notBetween" ? "NOT" : ""}(AND(${address}>=(${formulas[0]!.text}),${address}<=(${formulas[1].text})))` : undefined;
+      if (!statistical && !expression) continue;
+      const parsed = expression ? parseExpression("=" + expression, { grammar: excelGrammar, workbook: book, position: { sheet: sheet.id, ...base },
+        signal: context.signal, onWork: tick, maximumDepth: context.limits.formulaDepth }) : undefined;
+      if (parsed && !parsed.ok) throw new Error("Invalid XLSX conditional formula");
+      const document = parsed?.ok ? { ...parsed.document, root: bindCoordinates(parsed.document.root, tick) } : undefined;
+      for (const cell of cells) {
         tick();
-        if (!ranges.some(range => cell.row >= range.first.row && cell.row <= range.last.row && cell.column >= range.first.column && cell.column <= range.last.column)) continue;
         const position = { sheet: sheet.id, row: cell.row, column: cell.column };
-        const formula = serializeExpression({ ...document, position }, gnumericGrammar, false, false, {
+        const formula = document ? serializeExpression({ ...document, position }, gnumericGrammar, false, false, {
           reference: ref => serializeReference({ ...ref.first, sheetRelative: false, sheet: ref.first.sheet ?? sheet.name },
             ref.last ? { ...ref.last, sheetRelative: false, sheet: ref.last.sheet ?? ref.first.sheet ?? sheet.name } : undefined, gnumericGrammar, position)
-        });
-        evaluations.push({ row: evaluations.length, column: 0, value: { kind: "blank" }, formula, formulaDirty: true });
+        }) : undefined;
+        evaluations.push({ row: evaluations.length, column: 0, ...(statistical
+          ? { value: { kind: "boolean", value: statistical(cell) } as const }
+          : { value: { kind: "blank" } as const, formula: formula!, formulaDirty: true }) });
         pending.push({ cell, rule, overlay, format, font: dxf?.children.find(node => node.name === "font" && node.namespace === main) });
       }
     }

@@ -103,19 +103,19 @@ export async function decodeTiffToStorage(source:ImageByteSource,storage:ImageBy
  let sampleFormat=1;
  let extraSample:number|undefined;
  const properties: Record<string,string> = {"tiff:endian": le ? "lsb" : "msb"};
- let icc:Uint8Array|undefined,iptc:Uint8Array|undefined;
+ let icc:Uint8Array|undefined,iptc:Uint8Array|undefined,xmp:Uint8Array|undefined;
  let jpegTables:{start:number;length:number}|undefined;
  let offsets:Values={count:1,async at(i){return i===0?8:undefined;}},counts=empty,tileOffsets=empty,tileCounts=empty;
  for(let i=0;i<count;i++) {
   const p=ifd+countSize+i*entrySize,tag=await number(p,2),type=await number(p+2,2),n=await number(p+4,offsetSize),size=type===3?2:type===4?4:(type===5||type===16||type===18)?8:1;
-  if(tag===34675||tag===33723) {
+  if(tag===34675||tag===33723||tag===700) {
    const length=n*(type===4?4:1);
    if((type!==1&&type!==7&&!(tag===33723&&type===4))||length===0||length>16*1024*1024)continue;
    const start=length<=offsetSize?p+valueOffset:await number(p+valueOffset,offsetSize);
    if(start>source.size-length)continue;
    const profile=new Uint8Array(length);
    for(let j=0;j<length;j++)profile[j]=await byte(start+j);
-   if(tag===33723)iptc=normalizeTiffIptc(profile,type);else icc=profile;
+   if(tag===33723)iptc=normalizeTiffIptc(profile,type);else if(tag===700)xmp=profile;else icc=profile;
    continue;
   }
   const start=n*size<=offsetSize?p+valueOffset:await number(p+valueOffset,offsetSize),available=Math.max(0,Math.min(n,Math.floor((source.size-start)/size)));
@@ -329,7 +329,7 @@ export async function decodeTiffToStorage(source:ImageByteSource,storage:ImageBy
  const colorSamples=cmyk?4:photometric===0||photometric===1||palette?1:3;
  const hasAlpha=samples>colorSamples&&(extraSample===undefined||extraSample===1||extraSample===2);
  if(sampleFormat===3)properties["quantum:format"]="floating-point";
- const metadata:StoredRgbaImage={...(exif===undefined?{}:{exif}),...(icc===undefined?{}:{icc}),...(iptc===undefined?{}:{iptc}),...(xPosition||yPosition?{virtualCanvas:{width,height,x:Math.round(xPosition*xRes),y:Math.round(yPosition*yRes)}}:{}),...(pages>1?{pages}:{}),properties,width,height,position:combined,format:"tiff",tiffCompression:compression,space:cmyk?"cmyk":!palette&&colorSamples===1?bits===16?"grey16":"b-w":bits===16?"rgb16":"srgb",channels:cmyk?hasAlpha?5:4:!palette&&colorSamples===1?hasAlpha?2:1:hasAlpha?4:3,depth:bits===16?"ushort":"uchar",bitsPerSample:bits,density:Math.max(1,Math.round(xRes*(resUnit===3?2.54:1))),...(hasResolution?{resolution:{x:xRes,y:yRes,unit:resUnit===3?"cm" as const:resUnit===1?"unknown" as const:"inch" as const}}:{}),hasAlpha,orientation};
+ const metadata:StoredRgbaImage={...(exif===undefined?{}:{exif}),...(icc===undefined?{}:{icc}),...(iptc===undefined?{}:{iptc}),...(xmp===undefined?{}:{xmp}),...(xPosition||yPosition?{virtualCanvas:{width,height,x:Math.round(xPosition*xRes),y:Math.round(yPosition*yRes)}}:{}),...(pages>1?{pages}:{}),properties,width,height,position:combined,format:"tiff",tiffCompression:compression,space:cmyk?"cmyk":!palette&&colorSamples===1?bits===16?"grey16":"b-w":bits===16?"rgb16":"srgb",channels:cmyk?hasAlpha?5:4:!palette&&colorSamples===1?hasAlpha?2:1:hasAlpha?4:3,depth:bits===16?"ushort":"uchar",bitsPerSample:bits,density:Math.max(1,Math.round(xRes*(resUnit===3?2.54:1))),...(hasResolution?{resolution:{x:xRes,y:yRes,unit:resUnit===3?"cm" as const:resUnit===1?"unknown" as const:"inch" as const}}:{}),hasAlpha,orientation};
  const raster=new Raster(combined,total,storage,signal);
  const sampleBuffer=new Uint8Array(8),sampleView=new DataView(sampleBuffer.buffer);
  const readSample=async(at:number,high:boolean)=>{

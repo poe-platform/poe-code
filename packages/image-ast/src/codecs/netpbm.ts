@@ -669,10 +669,11 @@ export function decodeTiffImage(bytes: Uint8Array, page = 0): RgbaImage & { magi
   let jpegTables: Uint8Array | undefined;
   let icc: Uint8Array | undefined;
   let iptc: Uint8Array | undefined;
+  let xmp: Uint8Array | undefined;
   for (let i = 0; i < numEntries; i++) {
     const p = ifdOffset + (big ? 8 : 2) + i * (big ? 20 : 12);
     const tag = view.getUint16(p, le);
-    if (tag === 34675 || tag === 33723) {
+    if (tag === 34675 || tag === 33723 || tag === 700) {
       const type = view.getUint16(p + 2, le);
       if (type !== 1 && type !== 7 && !(tag === 33723 && type === 4)) continue;
       const length = (big ? readTiffUint64(view, p + 4, le) : view.getUint32(p + 4, le)) * (type === 4 ? 4 : 1);
@@ -681,6 +682,7 @@ export function decodeTiffImage(bytes: Uint8Array, page = 0): RgbaImage & { magi
       if (start > bytes.length - length) continue;
       const profile = new Uint8Array(bytes.subarray(start, start + length));
       if (tag === 33723) iptc = normalizeTiffIptc(profile, type);
+      else if (tag === 700) xmp = profile;
       else icc = profile;
       continue;
     }
@@ -1006,6 +1008,7 @@ export function decodeTiffImage(bytes: Uint8Array, page = 0): RgbaImage & { magi
     data: rgba,
     ...(icc === undefined ? {} : { icc }),
     ...(iptc === undefined ? {} : { iptc }),
+    ...(xmp === undefined ? {} : { xmp }),
     ...(exif === undefined ? {} : { exif }),
     ...(hueSamples ? { hueSamples } : {}),
     ...(photometric === 8 ? { magickColorspace: "CIELab" as const } : {}),

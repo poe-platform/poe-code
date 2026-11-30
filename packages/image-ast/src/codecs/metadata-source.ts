@@ -87,7 +87,7 @@ export async function readImageMetadataFromSource(source:ImageByteSource,signal:
  else if(isTiffBytes(prefix)) {
   if(!storage)throw new UnsupportedStoredResource();
   const decoded=await decodeTiffToStorage(source,storage,signal,options);
-  metadata={...(decoded.exif===undefined?{}:{exif:decoded.exif}),...(decoded.icc===undefined?{}:{icc:decoded.icc}),...(decoded.iptc===undefined?{}:{iptc:decoded.iptc}),...(decoded.pages===undefined?{}:{pages:decoded.pages}),...(decoded.properties?{properties:decoded.properties}:{}),format:"tiff",tiffCompression:decoded.tiffCompression,width:decoded.width,height:decoded.height,space:decoded.space,channels:decoded.channels,depth:decoded.depth,
+  metadata={...(decoded.exif===undefined?{}:{exif:decoded.exif}),...(decoded.icc===undefined?{}:{icc:decoded.icc}),...(decoded.iptc===undefined?{}:{iptc:decoded.iptc}),...(decoded.xmp===undefined?{}:{xmp:decoded.xmp}),...(decoded.pages===undefined?{}:{pages:decoded.pages}),...(decoded.properties?{properties:decoded.properties}:{}),format:"tiff",tiffCompression:decoded.tiffCompression,width:decoded.width,height:decoded.height,space:decoded.space,channels:decoded.channels,depth:decoded.depth,
    ...(decoded.magickColorspace?{magickColorspace:decoded.magickColorspace}:{}),...(decoded.bitsPerSample===undefined?{}:{bitsPerSample:decoded.bitsPerSample}),density:decoded.density,...(decoded.resolution?{resolution:decoded.resolution}:{}),hasAlpha:decoded.hasAlpha,
    ...(decoded.orientation===undefined?{}:{orientation:decoded.orientation}),size:source.size};
  }

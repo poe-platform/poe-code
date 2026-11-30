@@ -271,6 +271,7 @@ export function readImageMetadata(
       meta = {
         ...(decoded.icc === undefined ? {} : { icc: decoded.icc }),
         ...(decoded.iptc === undefined ? {} : { iptc: decoded.iptc }),
+        ...(decoded.xmp === undefined ? {} : { xmp: decoded.xmp }),
         ...(decoded.exif === undefined ? {} : { exif: decoded.exif }),
         ...(decoded.properties ? {properties:decoded.properties} : {}),
         format: "tiff",

@@ -31689,10 +31689,8 @@ fn eval_sql_having(
         let value = eval_sql_group_expr(trimmed, cols, metadata, grp, tables, source_row)?;
         return Ok(value == "1");
     }
-    if let Some(first_row) = grp.get(source_row) {
-        return eval_sql_where(trimmed, cols, metadata, first_row, tables);
-    }
-    Ok(true)
+    let value = eval_sql_group_expr(trimmed, cols, metadata, grp, tables, source_row)?;
+    Ok(sqlite_printf::real(&value) != 0.0)
 }
 
 fn parse_sql_json_path(
@@ -32529,19 +32527,20 @@ fn eval_sql_row_value(
         if args.len() < 2 {
             return Err(format!(
                 "wrong number of arguments to function {}()",
-                s[..pfx - 1].to_ascii_lowercase()
+                &s[..pfx - 1]
             ));
         }
         let (pairs, remainder) = args.as_chunks::<2>();
         for pair in pairs {
-            if eval_sql_where(pair[0], cols, metadata, row, tables)? {
+            let condition = eval_sql_row_value(pair[0], cols, metadata, row, tables)?;
+            if sqlite_printf::real(&condition) != 0.0 {
                 return eval_sql_row_value(pair[1], cols, metadata, row, tables);
             }
         }
-        if let Some(default) = remainder.first() {
-            return eval_sql_row_value(default, cols, metadata, row, tables);
-        }
-        return Ok(SQL_NULL.to_string());
+        return match remainder.first() {
+            Some(default) => eval_sql_row_value(default, cols, metadata, row, tables),
+            None => Ok(SQL_NULL.to_string()),
+        };
     }
     if upper.starts_with("LENGTH(") && s.ends_with(')') {
         let inner = eval_sql_row_value(&s[7..s.len() - 1], cols, metadata, row, tables)?;
@@ -33781,7 +33780,7 @@ fn eval_sql_group_expr(
         return Ok(sql_nullif(first, &second, &args, cols, metadata));
     }
     if let Some(open) = s.find('(')
-        && ["CONCAT", "CONCAT_WS", "HEX", "TYPEOF", "TIME", "DATE", "DATETIME", "UNIXEPOCH", "STRFTIME", "JULIANDAY", "SIGN"].contains(&upper[..open].trim())
+        && ["CONCAT", "CONCAT_WS", "HEX", "TYPEOF", "QUOTE", "TIME", "DATE", "DATETIME", "UNIXEPOCH", "STRFTIME", "JULIANDAY", "SIGN"].contains(&upper[..open].trim())
         && find_matching_paren(&s[open..]) == Some(s.len() - open - 1)
     {
         let values = split_top_level_comma(&s[open + 1..s.len() - 1])
@@ -34056,25 +34055,26 @@ fn eval_sql_group_expr(
         }
         return Ok(SQL_NULL.to_string());
     }
-    if (upper.starts_with("IIF(") || upper.starts_with("IF(")) && upper.ends_with(')') {
+    if (upper.starts_with("IIF(") || upper.starts_with("IF(")) && s.ends_with(')') {
         let pfx = if upper.starts_with("IIF(") { 4 } else { 3 };
         let args = split_top_level_comma(&s[pfx..s.len() - 1]);
         if args.len() < 2 {
             return Err(format!(
                 "wrong number of arguments to function {}()",
-                s[..pfx - 1].to_ascii_lowercase()
+                &s[..pfx - 1]
             ));
         }
         let (pairs, remainder) = args.as_chunks::<2>();
         for pair in pairs {
-            if eval_sql_having(pair[0], cols, metadata, grp, tables, source_row)? {
+            let condition = eval_sql_group_expr(pair[0], cols, metadata, grp, tables, source_row)?;
+            if sqlite_printf::real(&condition) != 0.0 {
                 return eval_sql_group_expr(pair[1], cols, metadata, grp, tables, source_row);
             }
         }
-        if let Some(default) = remainder.first() {
-            return eval_sql_group_expr(default, cols, metadata, grp, tables, source_row);
-        }
-        return Ok(SQL_NULL.to_string());
+        return match remainder.first() {
+            Some(default) => eval_sql_group_expr(default, cols, metadata, grp, tables, source_row),
+            None => Ok(SQL_NULL.to_string()),
+        };
     }
     if upper.starts_with("COUNT(") && upper.ends_with(')') {
         let inner = s[6..s.len() - 1].trim();

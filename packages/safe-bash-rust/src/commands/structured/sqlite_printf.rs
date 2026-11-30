@@ -520,7 +520,7 @@ fn integer(value: &str) -> i64 {
 }
 
 // Numeric storage preserves infinities; text/blob storage consumes a numeric prefix.
-fn real(value: &str) -> f64 {
+pub(super) fn real(value: &str) -> f64 {
     if !value.starts_with(super::SQL_TEXT_PREFIX)
         && let Ok(number) = value.parse::<f64>()
     {

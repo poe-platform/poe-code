@@ -1,0 +1,177 @@
+[
+  {
+    "name": "two arguments",
+    "setup": "",
+    "query": "SELECT iif(1,'a'),iif(0,'b'),if(1,'c'),if(NULL,'d');",
+    "stdout": "a||c|\n",
+    "error": ""
+  },
+  {
+    "name": "three arguments",
+    "setup": "",
+    "query": "SELECT iif(1,'a','b'),iif(0,'a','b'),if(NULL,'a','b');",
+    "stdout": "a|b|b\n",
+    "error": ""
+  },
+  {
+    "name": "four arguments",
+    "setup": "",
+    "query": "SELECT iif(0,'a',1,'b'),iif(0,'a',0,'b'),if(1,'a',1,'b'),if(NULL,'a',NULL,'b');",
+    "stdout": "b||a|\n",
+    "error": ""
+  },
+  {
+    "name": "five arguments",
+    "setup": "",
+    "query": "SELECT iif(0,'a',1,'b','c'),iif(0,'a',0,'b','c'),if(0,'a',0,'b','c');",
+    "stdout": "b|c|c\n",
+    "error": ""
+  },
+  {
+    "name": "six and seven arguments",
+    "setup": "",
+    "query": "SELECT iif(0,'a',NULL,'b',1,'c'),if(0,'a',0,'b',0,'c'),iif(0,'a',0,'b',0,'c','d'),if(1,'a',1,'b',1,'c','d');",
+    "stdout": "c||d|a\n",
+    "error": ""
+  },
+  {
+    "name": "SQLite truth coercion",
+    "setup": "",
+    "query": "SELECT iif('0','a','2x','b','c'),if(NULL,'a',-0.5,'b','c'),iif('text','a',x'31','b','c');",
+    "stdout": "b|b|b\n",
+    "error": ""
+  },
+  {
+    "name": "skip unselected values and default",
+    "setup": "",
+    "query": "SELECT iif(0,abs(-9223372036854775808),1,'ok',abs(-9223372036854775808)),if(1,'ok',abs(-9223372036854775808));",
+    "stdout": "ok|ok\n",
+    "error": ""
+  },
+  {
+    "name": "skip later conditions and values",
+    "setup": "",
+    "query": "SELECT iif(1,'ok',abs(-9223372036854775808),'bad','fallback'),if(1,'ok',abs(-9223372036854775808),abs(-9223372036854775808));",
+    "stdout": "ok|ok\n",
+    "error": ""
+  },
+  {
+    "name": "selected NULL stops evaluation",
+    "setup": "",
+    "query": "SELECT iif(1,NULL,abs(-9223372036854775808),'bad','fallback'),if(1,NULL,'fallback');",
+    "stdout": "|\n",
+    "error": ""
+  },
+  {
+    "name": "result storage classes",
+    "setup": "",
+    "query": "SELECT typeof(iif(0,'x',1,88.0,0)),typeof(if(0,1,1,'001',0)),typeof(iif(0,0,1,9007199254740993)),iif(0,0,1,9007199254740993),typeof(if(0,'x',NULL)),typeof(iif(0,'x'));",
+    "stdout": "real|text|integer|9007199254740993|null|null\n",
+    "error": ""
+  },
+  {
+    "name": "BLOB results and defaults",
+    "setup": "",
+    "query": "SELECT typeof(iif(0,'x',1,x'00FF80','y')),hex(iif(0,'x',1,x'00FF80','y')),typeof(if(0,'x',0,'y',x'0001')),hex(if(0,'x',0,'y',x'0001'));",
+    "stdout": "blob|00FF80|blob|0001\n",
+    "error": ""
+  },
+  {
+    "name": "raw TEXT results",
+    "setup": "",
+    "query": "SELECT typeof(if(0,0,1,cast(x'610062' AS TEXT))),hex(if(0,0,1,cast(x'610062' AS TEXT)));",
+    "stdout": "text|610062\n",
+    "error": ""
+  },
+  {
+    "name": "row conditions",
+    "setup": "CREATE TABLE t(id INTEGER); INSERT INTO t VALUES(1),(2),(3);",
+    "query": "SELECT id,if(id=1,'first',id=2,'second','last'),quote(iif(id=1,NULL,id=2,2.0)),typeof(iif(id=1,NULL,id=2,2.0)) FROM t ORDER BY id;",
+    "stdout": "1|first|NULL|null\n2|second|2.0|real\n3|last|NULL|null\n",
+    "error": ""
+  },
+  {
+    "name": "aggregate condition pairs and defaults",
+    "setup": "CREATE TABLE t(category TEXT,score INTEGER); INSERT INTO t VALUES('a',2),('a',3),('b',NULL),('c',1);",
+    "query": "SELECT category,iif(count(score)=0,'empty',sum(score)>3,'large','small'),quote(if(sum(score)>3,sum(score),count(score)=0,99.0)),typeof(if(sum(score)>3,sum(score),count(score)=0,99.0)) FROM t GROUP BY category ORDER BY category;",
+    "stdout": "a|large|5|integer\nb|empty|99.0|real\nc|small|NULL|null\n",
+    "error": ""
+  },
+  {
+    "name": "aggregate short circuit",
+    "setup": "CREATE TABLE t(score INTEGER); INSERT INTO t VALUES(2),(3);",
+    "query": "SELECT iif(count(*)>0,sum(score),abs(-9223372036854775808),'bad'),if(count(*)=0,abs(-9223372036854775808),sum(score)>0,sum(score),abs(-9223372036854775808)) FROM t;",
+    "stdout": "5|5\n",
+    "error": ""
+  },
+  {
+    "name": "aggregate HAVING",
+    "setup": "CREATE TABLE t(category TEXT,score INTEGER); INSERT INTO t VALUES('a',2),('a',3),('b',NULL),('c',1);",
+    "query": "SELECT category,sum(score) FROM t GROUP BY category HAVING if(count(score)=0,0,sum(score)>3,1,0) ORDER BY category;",
+    "stdout": "a|5\n",
+    "error": ""
+  },
+  {
+    "name": "aggregate two arguments and NULL conditions",
+    "setup": "CREATE TABLE t(score INTEGER);",
+    "query": "SELECT iif(count(*),'yes'),if(sum(score),'yes'),iif(sum(score),1,99),typeof(if(count(*),x'00FF')),hex(if(count(*),x'00FF')) FROM t;",
+    "stdout": "||99|null|\n",
+    "error": ""
+  },
+  {
+    "name": "aggregate numeric conditions",
+    "setup": "CREATE TABLE t(score INTEGER); INSERT INTO t VALUES(2),(3);",
+    "query": "SELECT if(sum(score),'yes','no'),iif(count(*),'yes','no'),if(NULL,'bad',count(*),'ok') FROM t;",
+    "stdout": "yes|yes|ok\n",
+    "error": ""
+  },
+  {
+    "name": "selected value error",
+    "setup": "",
+    "query": "SELECT iif(0,1,1,abs(-9223372036854775808),2);",
+    "stdout": "",
+    "error": "integer overflow"
+  },
+  {
+    "name": "selected default error",
+    "setup": "",
+    "query": "SELECT if(0,1,0,2,abs(-9223372036854775808));",
+    "stdout": "",
+    "error": "integer overflow"
+  },
+  {
+    "name": "evaluated condition error",
+    "setup": "",
+    "query": "SELECT if(0,1,abs(-9223372036854775808),2,3);",
+    "stdout": "",
+    "error": "integer overflow"
+  },
+  {
+    "name": "IIF no arguments",
+    "setup": "",
+    "query": "SELECT iif();",
+    "stdout": "",
+    "error": "wrong number of arguments to function iif()"
+  },
+  {
+    "name": "IIF one argument",
+    "setup": "",
+    "query": "SELECT iif(1);",
+    "stdout": "",
+    "error": "wrong number of arguments to function iif()"
+  },
+  {
+    "name": "IF no arguments",
+    "setup": "",
+    "query": "SELECT if();",
+    "stdout": "",
+    "error": "wrong number of arguments to function if()"
+  },
+  {
+    "name": "IF one argument",
+    "setup": "",
+    "query": "SELECT if(1);",
+    "stdout": "",
+    "error": "wrong number of arguments to function if()"
+  }
+]

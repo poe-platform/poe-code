@@ -8739,19 +8739,18 @@ export class SqliteDatabase {
           return null;
         }
         if (u === "IIF" || u === "IF") {
-          let index = 0;
-          for (; index + 1 < expr.args.length; index += 2) {
+          for (let i = 0; i + 1 < expr.args.length; i += 2) {
             const cond = yield* this.evalExprSteps(
-              expr.args[index]!, row, positionalParams, cteScope, evaluation
+              expr.args[i]!, row, positionalParams, cteScope, evaluation
             );
-            if (isTruthy(cond)) {
+            if (isTruthy(cond instanceof Uint8Array ? toSqlString(cond) : cond)) {
               return yield* this.evalExprSteps(
-                expr.args[index + 1]!, row, positionalParams, cteScope, evaluation
+                expr.args[i + 1]!, row, positionalParams, cteScope, evaluation
               );
             }
           }
-          return expr.args[index]
-            ? yield* this.evalExprSteps(expr.args[index]!, row, positionalParams, cteScope, evaluation)
+          return expr.args.length % 2 === 1
+            ? yield* this.evalExprSteps(expr.args.at(-1)!, row, positionalParams, cteScope, evaluation)
             : null;
         }
         const args = yield* stepMap(expr.args, function* (a) {

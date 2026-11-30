@@ -362,8 +362,9 @@ for (const cancel of [false, true])
   it(`propagates logical JPEG region ${cancel ? "cancellation" : "failure"}`, async () => {
     let hit = false;
     const reason = new Error("logical source");
-    const env = harness(fixture({ tables: true }), (event, _position, length) => {
-      if (event === "source" && length === 2) {
+    const input = fixture({ tables: true });
+    const env = harness(input, (event, position, length) => {
+      if (event === "source" && length === 2 && input[position] === 255 && input[position + 1] === 216) {
         hit = true;
         if (cancel) env.controller.abort(reason);
         else throw reason;
@@ -373,9 +374,9 @@ for (const cancel of [false, true])
     expect(hit).toBe(true);
   });
 it("rejects short logical JPEG component ranges without a buffered fallback", async () => {
-  const env = harness(fixture({ tables: true })),
+  const input = fixture({ tables: true }), env = harness(input),
     read = env.source.read;
-  env.source.read = async (...args) => (args[1] === 2 ? new Uint8Array(1) : read(...args));
+  env.source.read = async (...args) => (args[1] === 2 && input[args[0]] === 255 && input[args[0] + 1] === 216 ? new Uint8Array(1) : read(...args));
   await expect(env.decode()).rejects.toThrow("Truncated TIFF JPEG source");
 });
 it("does not acquire cleanup authority over caller source or storage", async () => {

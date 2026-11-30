@@ -1,0 +1,142 @@
+[
+  {
+    "name": "catalog and query",
+    "sql": "CREATE TEMP VIEW local_view AS SELECT 1 AS v; SELECT name FROM temp.sqlite_schema; SELECT name FROM main.sqlite_schema; SELECT * FROM local_view; SELECT * FROM temp.local_view;",
+    "stdout": "local_view\n1\n1\n",
+    "exitCode": 0,
+    "error": ""
+  },
+  {
+    "name": "temporary keyword and qualified creation",
+    "sql": "CREATE TEMPORARY VIEW a(x) AS SELECT 2; CREATE VIEW temp.b AS SELECT 3 AS x; SELECT * FROM a; SELECT * FROM b; SELECT name FROM temp.sqlite_schema ORDER BY name;",
+    "stdout": "2\n3\na\nb\n",
+    "exitCode": 0,
+    "error": ""
+  },
+  {
+    "name": "view shadowing",
+    "sql": "CREATE VIEW v AS SELECT 1 AS x; CREATE TEMP VIEW V AS SELECT 2 AS x; SELECT * FROM v; SELECT * FROM main.v; SELECT * FROM temp.v; DROP VIEW v; SELECT * FROM v; SELECT count(*) FROM temp.sqlite_schema;",
+    "stdout": "2\n1\n2\n1\n0\n",
+    "exitCode": 0,
+    "error": ""
+  },
+  {
+    "name": "view shadows main table",
+    "sql": "CREATE TABLE t(x); INSERT INTO t VALUES(1); CREATE TEMP VIEW t AS SELECT 2 AS x; SELECT * FROM t; SELECT * FROM main.t; DROP VIEW temp.t; SELECT * FROM t;",
+    "stdout": "2\n1\n1\n",
+    "exitCode": 0,
+    "error": ""
+  },
+  {
+    "name": "temp table shadows main view",
+    "sql": "CREATE VIEW v AS SELECT 1 AS x; CREATE TEMP TABLE v(x); INSERT INTO v VALUES(2); SELECT * FROM v; SELECT * FROM main.v;",
+    "stdout": "2\n1\n",
+    "exitCode": 0,
+    "error": ""
+  },
+  {
+    "name": "main view binds main schema",
+    "sql": "CREATE TABLE t(x); INSERT INTO t VALUES(1); CREATE VIEW v AS SELECT * FROM t; CREATE TEMP VIEW t AS SELECT 2 AS x; CREATE TEMP VIEW w AS SELECT * FROM t; SELECT * FROM v; SELECT * FROM w;",
+    "stdout": "1\n2\n",
+    "exitCode": 0,
+    "error": ""
+  },
+  {
+    "name": "nested main and temp views",
+    "sql": "CREATE VIEW a AS SELECT 1 AS x; CREATE VIEW b AS SELECT * FROM a; CREATE TEMP VIEW a AS SELECT 2 AS x; CREATE TEMP VIEW b AS SELECT * FROM a; SELECT * FROM main.b; SELECT * FROM temp.b;",
+    "stdout": "1\n2\n",
+    "exitCode": 0,
+    "error": ""
+  },
+  {
+    "name": "transaction rollback",
+    "sql": "CREATE TEMP VIEW v AS SELECT 1 AS x; BEGIN; DROP VIEW v; CREATE TEMP VIEW v AS SELECT 2 AS x; CREATE TEMP VIEW gone AS SELECT 3; ROLLBACK; SELECT * FROM v; SELECT name FROM temp.sqlite_schema;",
+    "stdout": "1\nv\n",
+    "exitCode": 0,
+    "error": ""
+  },
+  {
+    "name": "savepoint rollback",
+    "sql": "SAVEPOINT s; CREATE TEMP VIEW gone AS SELECT 1; ROLLBACK TO s; RELEASE s; SELECT count(*) FROM temp.sqlite_schema;",
+    "stdout": "0\n",
+    "exitCode": 0,
+    "error": ""
+  },
+  {
+    "name": "if not exists uses target schema",
+    "sql": "CREATE VIEW v AS SELECT 1 AS x; CREATE TEMP VIEW IF NOT EXISTS v AS SELECT 2 AS x; CREATE TEMP VIEW IF NOT EXISTS v AS SELECT 3 AS x; SELECT * FROM v; SELECT * FROM main.v; DROP VIEW main.v; SELECT * FROM v;",
+    "stdout": "2\n1\n2\n",
+    "exitCode": 0,
+    "error": ""
+  },
+  {
+    "name": "quoted names",
+    "sql": "CREATE VIEW \"temp\".\"local.view\" AS SELECT 4 AS x; SELECT * FROM \"temp\".\"local.view\"; SELECT name,sql FROM temp.sqlite_schema; DROP VIEW \"temp\".\"local.view\"; SELECT count(*) FROM temp.sqlite_schema;",
+    "stdout": "4\nlocal.view|CREATE VIEW \"local.view\" AS SELECT 4 AS x\n0\n",
+    "exitCode": 0,
+    "error": ""
+  },
+  {
+    "name": "insert cannot write through a shadowing view",
+    "sql": "CREATE TABLE t(x); INSERT INTO t VALUES(1); CREATE TEMP VIEW t AS SELECT 2 AS x; INSERT INTO t VALUES(3);",
+    "stdout": "",
+    "exitCode": 1,
+    "error": "cannot modify t because it is a view"
+  },
+  {
+    "name": "update cannot write through a shadowing view",
+    "sql": "CREATE TABLE t(x); INSERT INTO t VALUES(1); CREATE TEMP VIEW t AS SELECT 2 AS x; UPDATE t SET x=3;",
+    "stdout": "",
+    "exitCode": 1,
+    "error": "cannot modify t because it is a view"
+  },
+  {
+    "name": "delete cannot write through a shadowing view",
+    "sql": "CREATE TABLE t(x); INSERT INTO t VALUES(1); CREATE TEMP VIEW t AS SELECT 2 AS x; DELETE FROM t;",
+    "stdout": "",
+    "exitCode": 1,
+    "error": "cannot modify t because it is a view"
+  },
+  {
+    "name": "drop respects a shadowing table",
+    "sql": "CREATE VIEW v AS SELECT 1; CREATE TEMP TABLE v(x); DROP VIEW v;",
+    "stdout": "",
+    "exitCode": 1,
+    "error": "use DROP TABLE to delete table v"
+  },
+  {
+    "name": "temp view cannot use main qualifier",
+    "sql": "CREATE TEMP VIEW main.v AS SELECT 1;",
+    "stdout": "",
+    "exitCode": 1,
+    "error": "temporary table name must be unqualified"
+  },
+  {
+    "name": "temp view collides with temp table",
+    "sql": "CREATE TEMP TABLE v(x); CREATE TEMP VIEW v AS SELECT 1;",
+    "stdout": "",
+    "exitCode": 1,
+    "error": "table v already exists"
+  },
+  {
+    "name": "main qualifier never falls back to temp",
+    "sql": "CREATE TEMP VIEW v AS SELECT 1; SELECT * FROM main.v;",
+    "stdout": "",
+    "exitCode": 1,
+    "error": "no such table: main.v"
+  },
+  {
+    "name": "drop table cannot remove shadowed main table",
+    "sql": "CREATE TABLE t(x); CREATE TEMP VIEW t AS SELECT 2 AS x; DROP TABLE t;",
+    "stdout": "",
+    "exitCode": 1,
+    "error": "use DROP VIEW to delete view t"
+  },
+  {
+    "name": "temp table collides with temp view",
+    "sql": "CREATE TEMP VIEW v AS SELECT 1; CREATE TEMP TABLE v(x);",
+    "stdout": "",
+    "exitCode": 1,
+    "error": "view v already exists"
+  }
+]

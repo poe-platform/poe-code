@@ -1,3 +1,4 @@
+import "./sqlite-temporary-views.wasm.test.mjs";
 import "./yq-explode-document.wasm.test.mjs";
 import "./yq-merge-key-tags.wasm.test.mjs";
 import "./yq-shorthand-unicode.wasm.test.mjs";

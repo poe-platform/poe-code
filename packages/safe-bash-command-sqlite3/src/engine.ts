@@ -71,6 +71,7 @@ export interface IndexDef {
 }
 
 export interface ViewDef {
+  temporary?: boolean;
   name: string;
   columns?: string[] | undefined;
   selectSql: string;
@@ -2458,6 +2459,7 @@ export class SqliteDatabase {
     }
     for (const v of this.views.values()) {
       yield;
+      if (v.temporary) continue;
       master.push({
         type: "view",
         name: v.name,
@@ -2572,25 +2574,27 @@ export class SqliteDatabase {
     return main;
   }
 
-  public *viewColumns(name: string): SqlSteps<string[]> {
+  public *viewColumns(name: string, schema = "main"): SqlSteps<string[]> {
     const preparing = this.preparing;
     this.preparing = true;
     try {
-      const result = yield* this.executeStatementSteps(`SELECT * FROM "${name.replaceAll('"', '""')}"`);
+      const result = yield* this.executeStatementSteps(`SELECT * FROM "${schema}"."${name.replaceAll('"', '""')}"`);
       return result?.columns ?? [];
     } finally {
       this.preparing = preparing;
     }
   }
 
-  public findView(name: string): ViewDef | undefined {
+  public findView(name: string, schema = this.lookupSchema): ViewDef | undefined {
     const lower = name.toLowerCase();
-    for (const [k, v] of this.views) {
-      if (k.toLowerCase() === lower) {
-        return v;
-      }
+    let main: ViewDef | undefined;
+    for (const v of this.views.values()) {
+      if (v.name.toLowerCase() !== lower) continue;
+      if (schema !== undefined && !!v.temporary !== (schema.toLowerCase() === "temp")) continue;
+      if (v.temporary) return v;
+      main = v;
     }
-    return undefined;
+    return main;
   }
 
   public exec(sql: string, positionalParams: SqlValue[] = []): QueryResultSet[] {
@@ -3019,7 +3023,12 @@ export class SqliteDatabase {
     idx += 1;
 
     if (kind === "TABLE") {
-      if (this.findTable(objName, temporary ? "temp" : "main")) {
+      const schema = temporary ? "temp" : "main";
+      if (this.findView(objName, schema)) {
+        if (ifNotExists) return;
+        throw new Error(`view ${objName} already exists`);
+      }
+      if (this.findTable(objName, schema)) {
         if (ifNotExists) {
           return;
         }
@@ -3374,11 +3383,13 @@ export class SqliteDatabase {
     }
 
     if (kind === "VIEW") {
-      if (this.findView(objName)) {
+      const schema = temporary ? "temp" : "main";
+      const existing = this.findView(objName, schema) ? "view" : this.findTable(objName, schema) ? "table" : undefined;
+      if (existing) {
         if (ifNotExists) {
           return;
         }
-        throw new Error(`view ${objName} already exists`);
+        throw new Error(`${existing} ${objName} already exists`);
       }
       let viewCols: string[] | undefined;
       if (tokens[idx]?.value === "(") {
@@ -3397,8 +3408,10 @@ export class SqliteDatabase {
         return i >= idx && t.value.toUpperCase() === "AS";
       });
       const selectSql = reconstructTokensSql(tokens.slice(asIdx + 1));
-      this.schemaOrder.push(`view:${objName}`);
-      this.views.set(objName, {
+      const key = schemaKey(objName, temporary);
+      this.schemaOrder.push(`view:${key}`);
+      this.views.set(key, {
+        temporary,
         name: objName,
         columns: viewCols,
         selectSql,
@@ -3652,6 +3665,10 @@ export class SqliteDatabase {
 
     if (kind === "TABLE") {
       const tbl = this.findTable(name, schema);
+      const view = this.findView(name, schema);
+      if (view && (view.temporary || !tbl?.temporary)) {
+        throw new Error(`use DROP VIEW to delete view ${name}`);
+      }
       if (!tbl) {
         if (ifExists) {
           return;
@@ -3670,14 +3687,18 @@ export class SqliteDatabase {
         }
       }
     } else if (kind === "VIEW") {
-      const v = this.findView(name);
+      const v = this.findView(name, schema);
+      const table = this.findTable(name, schema);
+      if (table && (!v || table.temporary && !v.temporary)) {
+        throw new Error(`use DROP TABLE to delete table ${name}`);
+      }
       if (!v) {
         if (ifExists) {
           return;
         }
         throw new Error(`no such view: ${name}`);
       }
-      this.views.delete(v.name);
+      this.views.delete(schemaKey(v.name, v.temporary));
     } else if (kind === "INDEX" || kind === "TRIGGER") {
       const objects = kind === "INDEX" ? this.indexes : this.triggers;
       let found: string | undefined;
@@ -4296,6 +4317,10 @@ export class SqliteDatabase {
     idx += 1;
 
     const tbl = this.findTable(tableName, schema);
+    const view = this.findView(tableName, schema);
+    if (view && (view.temporary || !tbl?.temporary)) {
+      throw new Error(`cannot modify ${tableName} because it is a view`);
+    }
     if (!tbl) {
       throw new Error(`no such table: ${schema ? schema + "." : ""}${tableName}`);
     }
@@ -4740,6 +4765,10 @@ export class SqliteDatabase {
     const tableName = tokens[idx]?.value ?? "";
     idx += 1;
     const tbl = this.findTable(tableName, schema);
+    const view = this.findView(tableName, schema);
+    if (view && (view.temporary || !tbl?.temporary)) {
+      throw new Error(`cannot modify ${tableName} because it is a view`);
+    }
     if (!tbl) {
       throw new Error(`no such table: ${schema ? schema + "." : ""}${tableName}`);
     }
@@ -4924,6 +4953,10 @@ export class SqliteDatabase {
     const tableName = tokens[idx]?.value ?? "";
     idx += 1;
     const tbl = this.findTable(tableName, schema);
+    const view = this.findView(tableName, schema);
+    if (view && (view.temporary || !tbl?.temporary)) {
+      throw new Error(`cannot modify ${tableName} because it is a view`);
+    }
     if (!tbl) {
       throw new Error(`no such table: ${schema ? schema + "." : ""}${tableName}`);
     }
@@ -7179,7 +7212,7 @@ export class SqliteDatabase {
       }
       for (const vDef of this.views.values()) {
         yield;
-        if (temporary) continue;
+        if (!!vDef.temporary !== temporary) continue;
         const entry: Record<string, SqlValue> = {
           type: "view",
           name: vDef.name,
@@ -7219,24 +7252,26 @@ export class SqliteDatabase {
       return { alias, qualifiedAlias: `${schemaName ?? "main"}.${alias}`, columns: cols, rows: masterRows };
     }
 
-    const tbl = this.findTable(name, schemaName);
-    // Persistent views resolve their sources in main, even when temp shadows them.
-    const view = schemaName === undefined || schemaName.toLowerCase() === "main" ? this.findView(name) : undefined;
-    if (view && !tbl?.temporary) {
-      if (this.preparingViews.has(view.name)) {
+    // Check Views
+    const schema = schemaName ?? this.lookupSchema;
+    const tbl = this.findTable(name, schema);
+    const view = this.findView(name, schema);
+    if (view && (view.temporary || !tbl?.temporary)) {
+      const viewKey = schemaKey(view.name, view.temporary);
+      if (this.preparingViews.has(viewKey)) {
         throw new Error(`view ${view.name} is circularly defined`);
       }
-      this.preparingViews.add(view.name);
+      this.preparingViews.add(viewKey);
       let res: QueryResultSet;
       this.indirectSqlDepth++;
       const lookupSchema = this.lookupSchema;
-      this.lookupSchema = "main";
+      this.lookupSchema = view.temporary ? undefined : "main";
       try {
         res = (yield* this.executeStatementSteps(view.selectSql, positionalParams, new Map())) ?? {columns: [], rows: []};
       } finally {
         this.lookupSchema = lookupSchema;
         this.indirectSqlDepth--;
-        this.preparingViews.delete(view.name);
+        this.preparingViews.delete(viewKey);
       }
       const cols = view.columns && view.columns.length > 0 ? view.columns : res.columns;
       return { ...(yield* this.bindQuerySource(res, alias, cols)), qualifiedAlias: `${schemaName ?? "main"}.${alias}` };

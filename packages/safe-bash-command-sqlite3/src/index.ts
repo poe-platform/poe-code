@@ -116,7 +116,7 @@ export interface SqliteEngineInstance {
   serializeToBytes?(): Promise<Uint8Array> | Uint8Array;
   readonly tables?: Map<string, { name: string; sql: string; temporary?: boolean; columns: { name: string; generatedExpr?: string | undefined }[]; rows: { data: Record<string, SqlValue>; rowid?: number }[] }> | undefined;
   readonly indexes?: Map<string, { name: string; tableName: string; sql: string; temporary?: boolean }> | undefined;
-  readonly views?: Map<string, { name: string; sql: string }> | undefined;
+  readonly views?: Map<string, { name: string; sql: string; temporary?: boolean }> | undefined;
   readonly triggers?: Map<string, { name: string; tableName: string; sql: string; temporary?: boolean }> | undefined;
   readonly parameters?: Map<string, SqlValue> | undefined;
   readonly inTransaction?: boolean | undefined;
@@ -960,7 +960,7 @@ export function createSqlite3Command(options: Sqlite3CommandsOptions = {}): Comm
         const pattern = parts[1];
         let names: string[];
         if (db.tables && db.views) {
-          names = [...[...db.tables.values()].map(table => table.name), ...db.views.keys()]
+          names = [...db.tables.values(), ...db.views.values()].map(object => object.name)
             .filter((n) => !n.toLowerCase().startsWith("sqlite_"))
             .sort((a, b) => (a < b ? -1 : a > b ? 1 : 0));
         } else {
@@ -1010,8 +1010,8 @@ export function createSqlite3Command(options: Sqlite3CommandsOptions = {}): Comm
             if (type === "view") {
               try {
                 const columns = db instanceof SqliteDatabase
-                  ? await runCooperatively(db.viewColumns(name), context.signal)
-                  : (await execSingleStmt(`PRAGMA table_info("${name.replaceAll('"', '""')}");`))?.rows.map(row => String(row[1]));
+                  ? await runCooperatively(db.viewColumns(name, schema), context.signal)
+                  : (await execSingleStmt(`PRAGMA "${schema}".table_info("${name.replaceAll('"', '""')}");`))?.rows.map(row => String(row[1]));
                 if (columns?.length) sql += `\n/* ${schemaIdentifier(name)}(${columns.map(schemaIdentifier).join(",")}) */`;
               } catch (error) { context.signal.throwIfAborted(); if (limitExceeded) throw error; }
             }
@@ -1100,6 +1100,7 @@ export function createSqlite3Command(options: Sqlite3CommandsOptions = {}): Comm
               }
             }
             for (const v of db.views?.values() ?? []) {
+              if (v.temporary) continue;
               if (!options.dataOnly && selected(v.name)) {
                 yield `${v.sql.replace(/;*\s*$/, "")};` + "\n";
               }
@@ -1875,7 +1876,7 @@ export function evalSyncSqlite3(
       }
       if (cmd === ".tables") {
         const pattern = parts[1];
-        const names = [...[...db.tables.values()].map(table => table.name), ...db.views.keys()]
+        const names = [...db.tables.values(), ...db.views.values()].map(object => object.name)
           .filter((n) => !n.toLowerCase().startsWith("sqlite_"))
           .sort((a, b) => (a < b ? -1 : a > b ? 1 : 0));
         const filtered = pattern
@@ -1910,7 +1911,7 @@ export function evalSyncSqlite3(
             let sql = String(rawSql).trimEnd().replace(/;+$/, "");
             if (type === "view") {
               try {
-                const columns = runSynchronously(db.viewColumns(name));
+                const columns = runSynchronously(db.viewColumns(name, schema));
                 if (columns?.length) sql += `\n/* ${schemaIdentifier(name)}(${columns.map(schemaIdentifier).join(",")}) */`;
               } catch { /* Invalid views still expose their stored SQL. */ }
             }
@@ -1965,6 +1966,7 @@ export function evalSyncSqlite3(
           if (!options.dataOnly && selected(idx.name)) dumpLines.push(`${idx.sql.replace(/;*\s*$/, "")};`);
         }
         for (const v of db.views.values()) {
+          if (v.temporary) continue;
           if (!options.dataOnly && selected(v.name)) dumpLines.push(`${v.sql.replace(/;*\s*$/, "")};`);
         }
         for (const tr of db.triggers.values()) {

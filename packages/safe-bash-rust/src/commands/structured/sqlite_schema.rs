@@ -244,6 +244,7 @@ pub(super) fn render(
     // copy table data or execute expressions and table-valued functions.
     let definitions = tables.definitions();
     for (name, sql) in views {
+        definitions.view_main_schema.set(!name.starts_with(SQL_TEMP_PREFIX));
         let mut sql = sql.trim_end_matches(';').to_string();
         if let Some((_, explicit, query)) = parse_create_view(&sql)
             && let Ok(view) = eval_sql_select(query, &definitions, views)
@@ -259,9 +260,9 @@ pub(super) fn render(
                 .map(|column| identifier(column))
                 .collect::<Vec<_>>()
                 .join(",");
-            sql.push_str(&format!("\n/* {}({columns}) */", identifier(name)));
+            sql.push_str(&format!("\n/* {}({columns}) */", identifier(name.strip_prefix(SQL_TEMP_PREFIX).unwrap_or(name))));
         }
-        entries.push((false, "view", name.clone(), name.clone(), sql));
+        entries.push((name.starts_with(SQL_TEMP_PREFIX), "view", name.clone(), name.clone(), sql));
     }
     for trigger in triggers {
         entries.push((

@@ -19745,6 +19745,7 @@ struct SqlDatabase<'fs> {
     budget: Option<&'fs crate::ExecutionBudget>,
     fsdir: Option<std::rc::Rc<sqlite_fsdir::Context<'fs>>>,
     indirect_sql: std::cell::Cell<bool>,
+    view_main_schema: std::cell::Cell<bool>,
     triggers: Vec<SqlTrigger>,
     cte_scopes: Vec<BTreeMap<String, sqlite_cte::Binding>>,
     parameters: BTreeMap<String, String>,
@@ -19767,6 +19768,7 @@ impl SqlDatabase<'_> {
             parameters: self.parameters.clone(),
             parameter_names: self.parameter_names.clone(),
             indirect_sql: self.indirect_sql.clone(),
+            view_main_schema: self.view_main_schema.clone(),
             tables: self
                 .tables
                 .iter()
@@ -21772,7 +21774,13 @@ fn sql_identifier(sql: &str) -> Option<(String, &str)> {
 fn parse_create_view(sql: &str) -> Option<(String, Vec<String>, &str)> {
     let tokens = sql_identifier_tokens(sql);
     let mut i = 0;
+    let temporary_keyword = tokens.get(1).is_some_and(|(_, _, word)| {
+        word.eq_ignore_ascii_case("TEMP") || word.eq_ignore_ascii_case("TEMPORARY")
+    });
     for expected in ["CREATE", "VIEW"] {
+        if expected == "VIEW" && temporary_keyword {
+            i += 1;
+        }
         let (start, end, _) = tokens.get(i)?;
         if !sql[*start..*end].eq_ignore_ascii_case(expected) {
             return None;
@@ -21791,7 +21799,9 @@ fn parse_create_view(sql: &str) -> Option<(String, Vec<String>, &str)> {
             i += 1;
         }
     }
+    let mut temporary = temporary_keyword;
     if tokens.get(i + 1).is_some_and(|(_, _, name)| name == ".") {
+        temporary |= tokens[i].2.eq_ignore_ascii_case("temp");
         i += 2;
     }
     let (start, end, _) = tokens.get(i)?;
@@ -21819,7 +21829,11 @@ fn parse_create_view(sql: &str) -> Option<(String, Vec<String>, &str)> {
         return None;
     }
     Some((
-        name,
+        if temporary {
+            format!("{SQL_TEMP_PREFIX}{name}")
+        } else {
+            name
+        },
         columns,
         sql[*end..].trim().trim_end_matches(';').trim(),
     ))
@@ -22411,6 +22425,9 @@ fn serialize_sql_db(
     }
 
     for (vname, view_sql) in views {
+        if vname.starts_with(SQL_TEMP_PREFIX) {
+            continue;
+        }
         master_entries.push(MasterEntry {
             m_type: "view".to_string(),
             name: vname.clone(),
@@ -23044,7 +23061,7 @@ fn resolve_sql_table_name<'a>(tables: &'a SqlDatabase, name: &'a str) -> &'a str
     } else {
         name
     };
-    if !main {
+    if !main && (!tables.view_main_schema.get() || temp) {
         let temporary = format!("{SQL_TEMP_PREFIX}{unqualified}");
         if let Some((key, _)) = tables.tables.get_key_value(&temporary).or_else(|| {
             tables
@@ -23068,6 +23085,41 @@ fn resolve_sql_table_name<'a>(tables: &'a SqlDatabase, name: &'a str) -> &'a str
                 .find(|(key, _)| key.eq_ignore_ascii_case(unqualified))
         })
         .map_or(unqualified, |(key, _)| key.as_str())
+}
+
+// Tables and views share one namespace in each schema. Resolve both together so
+// a temporary view can shadow a main table, and a temporary table a main view.
+fn resolve_sql_relation_name<'a>(
+    tables: &'a SqlDatabase,
+    views: &'a BTreeMap<String, String>,
+    name: &'a str,
+) -> &'a str {
+    let schema = name.split_once('.');
+    let main = schema.is_some_and(|(schema, _)| schema.eq_ignore_ascii_case("main"));
+    let temp = schema.is_some_and(|(schema, _)| schema.eq_ignore_ascii_case("temp"));
+    let unqualified = if main || temp {
+        schema.unwrap().1
+    } else {
+        name
+    };
+    let find = |candidate: &str| {
+        tables
+            .tables
+            .keys()
+            .chain(views.keys())
+            .find(|key| key.eq_ignore_ascii_case(candidate))
+            .map(String::as_str)
+    };
+    if !main
+        && (!tables.view_main_schema.get() || temp)
+        && let Some(key) = find(&format!("{SQL_TEMP_PREFIX}{unqualified}"))
+    {
+        return key;
+    }
+    if temp {
+        return name;
+    }
+    find(unqualified).unwrap_or(unqualified)
 }
 
 fn sql_column_reference(query: &str) -> Option<Vec<String>> {
@@ -24664,7 +24716,12 @@ fn cmd_sqlite3(args: &[String], stdin: &str, cwd: &str, fs: &dyn SafeBashFs) -> 
             } else {
                 rest
             };
-            let name = resolve_sql_table_name(&tables, name.trim_matches('"')).to_owned();
+            let name = resolve_sql_relation_name(&tables, &views, name.trim_matches('"')).to_owned();
+            if views.contains_key(&name) {
+                let name = name.strip_prefix(SQL_TEMP_PREFIX).unwrap_or(&name);
+                errors.push_str(&format!("Error: use DROP VIEW to delete view {name}\n"));
+                break;
+            }
             if !tables.tables.contains_key(&name) {
                 if !if_exists {
                     errors.push_str(&format!("Error: no such table: {name}\n"));
@@ -24833,22 +24890,25 @@ fn cmd_sqlite3(args: &[String], stdin: &str, cwd: &str, fs: &dyn SafeBashFs) -> 
             } else {
                 rest
             };
-            let name = name.trim_matches('"');
-            if let Some(vname) = views
-                .keys()
-                .find(|key| key.eq_ignore_ascii_case(name))
-                .cloned()
+            let (mut name, rest) = sql_identifier(name).unwrap_or_default();
+            if let Some(tail) = rest.trim_start().strip_prefix('.')
+                && let Some((object, _)) = sql_identifier(tail)
             {
+                name = format!("{name}.{object}");
+            }
+            let vname = resolve_sql_relation_name(&tables, &views, &name).to_owned();
+            if views.contains_key(&vname) {
                 views.remove(&vname);
                 tables
                     .schema_order
                     .retain(|(kind, object)| kind != "view" || object != &vname);
                 tables.tables.remove(&vname);
             } else {
-                let name = resolve_sql_table_name(&tables, name);
+                let name = resolve_sql_table_name(&tables, &name);
                 if tables.tables.contains_key(name) {
                     errors.push_str(&format!(
-                        "Error: in prepare, use DROP TABLE to delete table {name}\n"
+                        "Error: in prepare, use DROP TABLE to delete table {}\n",
+                        name.strip_prefix(SQL_TEMP_PREFIX).unwrap_or(name)
                     ));
                     break;
                 }
@@ -25315,6 +25375,11 @@ fn cmd_sqlite3(args: &[String], stdin: &str, cwd: &str, fs: &dyn SafeBashFs) -> 
             } else {
                 name.clone()
             };
+            if views.keys().any(|existing| existing.eq_ignore_ascii_case(&key)) {
+                if if_not_exists { continue; }
+                errors.push_str(&format!("Error: view {name} already exists\n"));
+                break;
+            }
             // CREATE targets its declared schema, never the schema search path.
             if let Some(existing) = tables
                 .tables
@@ -25490,8 +25555,38 @@ fn cmd_sqlite3(args: &[String], stdin: &str, cwd: &str, fs: &dyn SafeBashFs) -> 
                     });
                 }
             }
-        } else if upper.starts_with("CREATE VIEW") {
+        } else if upper.starts_with("CREATE VIEW")
+            || upper.starts_with("CREATE TEMP VIEW")
+            || upper.starts_with("CREATE TEMPORARY VIEW")
+        {
             if let Some((vname, _, _)) = parse_create_view(stmt) {
+                let tokens = sql_identifier_tokens(stmt);
+                let temporary = tokens[1].2.eq_ignore_ascii_case("TEMP")
+                    || tokens[1].2.eq_ignore_ascii_case("TEMPORARY");
+                let mut name_index = if temporary { 3 } else { 2 };
+                if tokens
+                    .get(name_index)
+                    .is_some_and(|(_, _, word)| word.eq_ignore_ascii_case("IF"))
+                {
+                    name_index += 3;
+                }
+                if tokens
+                    .get(name_index + 1)
+                    .is_some_and(|(_, _, word)| word == ".")
+                {
+                    let schema = &tokens[name_index].2;
+                    if !schema.eq_ignore_ascii_case("temp")
+                        && (temporary || !schema.eq_ignore_ascii_case("main"))
+                    {
+                        errors.push_str(&if temporary {
+                            "Error: temporary table name must be unqualified\n".to_string()
+                        } else {
+                            format!("Error: unknown database {schema}\n")
+                        });
+                        break;
+                    }
+                }
+                let display_name = vname.strip_prefix(SQL_TEMP_PREFIX).unwrap_or(&vname);
                 let existing = if views.keys().any(|name| name.eq_ignore_ascii_case(&vname)) {
                     Some("view")
                 } else if tables
@@ -25506,13 +25601,13 @@ fn cmd_sqlite3(args: &[String], stdin: &str, cwd: &str, fs: &dyn SafeBashFs) -> 
                 if let Some(kind) = existing {
                     if upper
                         .split_whitespace()
-                        .skip(2)
-                        .take(3)
-                        .eq(["IF", "NOT", "EXISTS"])
+                        .collect::<Vec<_>>()
+                        .windows(3)
+                        .any(|words| words == ["IF", "NOT", "EXISTS"])
                     {
                         continue;
                     }
-                    errors.push_str(&format!("Error: {kind} {vname} already exists\n"));
+                    errors.push_str(&format!("Error: {kind} {display_name} already exists\n"));
                     break;
                 }
                 if indexes.iter().any(|name| name.eq_ignore_ascii_case(&vname)) {
@@ -26461,7 +26556,7 @@ fn exec_sql_insert<'fs>(
     .then_some(source_pos);
     let select_pos_opt = source.eq_ignore_ascii_case("SELECT").then_some(source_pos);
 
-    let tname = resolve_sql_table_name(tables, &tname).to_owned();
+    let tname = resolve_sql_relation_name(tables, views, &tname).to_owned();
     let is_view = views.contains_key(&tname);
     let Some(t_cols) = (if let Some(table) = tables.tables.get(&tname) {
         Some(table.columns.clone())
@@ -26492,9 +26587,8 @@ fn exec_sql_insert<'fs>(
                 && tr.timing == SqlTriggerTiming::InsteadOf
         })
     {
-        return Err(format!(
-            "Error: cannot modify {tname} because it is a view\n"
-        ));
+        let name = tname.strip_prefix(SQL_TEMP_PREFIX).unwrap_or(&tname);
+        return Err(format!("Error: cannot modify {name} because it is a view\n"));
     }
 
     if let Some(cols) = &explicit_cols
@@ -27283,7 +27377,7 @@ fn exec_sql_update(
     } else {
         (target_clause, None)
     };
-    let tname = resolve_sql_table_name(tables, target_name.trim_matches('"')).to_owned();
+    let tname = resolve_sql_relation_name(tables, views, target_name.trim_matches('"')).to_owned();
     let qualifier = target_alias.unwrap_or(&tname);
     let ret_pos = upper.rfind(" RETURNING ");
     let returning_cols: Option<Vec<String>> = ret_pos.map(|rp| {
@@ -27302,6 +27396,16 @@ fn exec_sql_update(
         stmt_norm[wp + 7..w_end].trim()
     });
     let is_view = views.contains_key(&tname);
+    if is_view
+        && !triggers.iter().any(|tr| {
+            tr.table.eq_ignore_ascii_case(&tname)
+                && tr.op == SqlTriggerOp::Update
+                && tr.timing == SqlTriggerTiming::InsteadOf
+        })
+    {
+        let name = tname.strip_prefix(SQL_TEMP_PREFIX).unwrap_or(&tname);
+        return Err(format!("Error: cannot modify {name} because it is a view\n"));
+    }
     let target = if let Some(table) = tables.tables.get(&tname) {
         Some(table.clone())
     } else {
@@ -27911,8 +28015,18 @@ fn exec_sql_delete(
         let w_end = ret_pos.unwrap_or(norm.len());
         norm[wp + 7..w_end].trim()
     });
-    let tname = resolve_sql_table_name(tables, &tname).to_owned();
+    let tname = resolve_sql_relation_name(tables, views, &tname).to_owned();
     let is_view = views.contains_key(&tname);
+    if is_view
+        && !triggers.iter().any(|tr| {
+            tr.table.eq_ignore_ascii_case(&tname)
+                && tr.op == SqlTriggerOp::Delete
+                && tr.timing == SqlTriggerTiming::InsteadOf
+        })
+    {
+        let name = tname.strip_prefix(SQL_TEMP_PREFIX).unwrap_or(&tname);
+        return Err(format!("Error: cannot modify {name} because it is a view\n"));
+    }
     let target = if let Some(table) = tables.tables.get(&tname) {
         Some(table.clone())
     } else {
@@ -28544,9 +28658,10 @@ fn resolve_sql_from_table(
     });
 
     let cte = if qualified { None } else { sqlite_cte::resolve(raw_tname, tables, views)? };
+    let relation = resolve_sql_relation_name(tables, views, raw_tname);
     let base_tbl = if let Some(table) = cte {
         table
-    } else if let Some(t) = tables.tables.get(resolve_sql_table_name(tables, raw_tname)) {
+    } else if let Some(t) = tables.tables.get(relation) {
         t.clone()
     } else if ["sqlite_master", "sqlite_schema", "sqlite_temp_master", "sqlite_temp_schema"]
         .iter()
@@ -28583,16 +28698,18 @@ fn resolve_sql_from_table(
                 ]);
             }
         }
-        if !temporary {
-            for (vname, vsql) in views {
-                rows.push(vec![
-                    "view".to_string(),
-                    vname.clone(),
-                    vname.clone(),
-                    "0".to_string(),
-                    vsql.clone(),
-                ]);
+        for (vname, vsql) in views {
+            if vname.starts_with(SQL_TEMP_PREFIX) != temporary {
+                continue;
             }
+            let name = vname.strip_prefix(SQL_TEMP_PREFIX).unwrap_or(vname);
+            rows.push(vec![
+                "view".to_string(),
+                name.to_string(),
+                name.to_string(),
+                "0".to_string(),
+                vsql.clone(),
+            ]);
         }
         for trigger in &tables.triggers {
             if trigger.temporary != temporary {
@@ -28619,12 +28736,12 @@ fn resolve_sql_from_table(
             ..SqlTable::default()
         }
     } else {
-        let Some(vsql) = views.get(raw_tname) else {
+        let Some(vsql) = views.get(relation) else {
             return Err(format!("Error: no such table: {raw_tname}\n"));
         };
         let (_, columns, query) = parse_create_view(vsql)
             .ok_or_else(|| format!("Error: malformed view: {raw_tname}\n"))?;
-        if !tables.preparing_views.borrow_mut().insert(raw_tname.to_string()) {
+        if !tables.preparing_views.borrow_mut().insert(relation.to_string()) {
             return Err(format!("Error: view {raw_tname} is circularly defined\n"));
         }
         let mut scoped;
@@ -28636,9 +28753,13 @@ fn resolve_sql_from_table(
             &scoped
         };
         let previous_indirect = view_tables.indirect_sql.replace(true);
+        let previous_schema = view_tables
+            .view_main_schema
+            .replace(!relation.starts_with(SQL_TEMP_PREFIX));
         let result = eval_sql_select(query, view_tables, views);
+        view_tables.view_main_schema.set(previous_schema);
         view_tables.indirect_sql.set(previous_indirect);
-        tables.preparing_views.borrow_mut().remove(raw_tname);
+        tables.preparing_views.borrow_mut().remove(relation);
         let result = result?;
         SqlTable {
             columns: sql_derived_column_names(if columns.is_empty() {

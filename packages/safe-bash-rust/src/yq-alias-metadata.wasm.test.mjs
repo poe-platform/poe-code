@@ -1,7 +1,8 @@
 import assert from "node:assert/strict";
 import test from "node:test";
 import {RustWasmBash} from "./index.js";
-import cases from "../../safe-bash-command-yq/src/alias-metadata-cases.json" with {type: "json"};
+import {readFile} from "node:fs/promises";
+const cases = JSON.parse(await readFile(new URL("../../safe-bash-command-yq/src/alias-metadata-cases.json", import.meta.url), "utf8"));
 
 for (const runtime of ["TypeScript", "Rust"]) test(`${runtime} yq alias metadata matches native`, async () => {
   let shell;

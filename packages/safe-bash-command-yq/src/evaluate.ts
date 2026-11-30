@@ -342,7 +342,7 @@ export class Evaluator {
           if (this.yaml.isNode(pair.value)) node.items[index]!.value = await this.explode({ ...base, node: pair.value }, depth + 1, active);
         }
         const isMerge = (pair: Pair) => this.yaml.isScalar(pair.key) &&
-          (pair.key.tag === "tag:yaml.org,2002:merge" || pair.key.value === "<<" && pair.key.type === "PLAIN");
+          (pair.key.tag === "tag:yaml.org,2002:merge" || pair.key.tag === undefined && pair.key.value === "<<" && pair.key.type === "PLAIN");
         if (node.items.some(isMerge)) {
           const pairs: Pair[] = [];
           const add = async (pair: Pair, override: boolean) => {
@@ -387,7 +387,7 @@ export class Evaluator {
     const entries = new Map<string, Candidate>();
     if (!this.yaml.isMap(base.node)) return entries;
     const node = base.node;
-    const isMerge = (key: unknown) => this.yaml.isScalar(key) && (key.tag === "tag:yaml.org,2002:merge" || key.value === "<<" && key.type === "PLAIN");
+    const isMerge = (key: unknown) => this.yaml.isScalar(key) && (key.tag === "tag:yaml.org,2002:merge" || key.tag === undefined && key.value === "<<" && key.type === "PLAIN");
     const merge = async (incoming: Node) => {
       const source = dereference({ ...base, node: incoming }, this.yaml, this.work);
       const values = this.yaml.isSeq(source.node) ? source.node.items : [source.node];

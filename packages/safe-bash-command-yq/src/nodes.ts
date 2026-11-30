@@ -643,6 +643,10 @@ export async function decodeDocuments(input: string | AsyncIterable<string>, fil
             work.sourceParents.set(pair.value, {parent: node, key: pair.key as Node, slot: index});
             pending.push(pair.value);
           }
+          if (yaml.isScalar(pair.key) && pair.key.tag === undefined && pair.key.value === "<<" && pair.key.type === "PLAIN") {
+            pair.key.tag = "tag:yaml.org,2002:merge";
+            work.implicitTags.add(pair.key);
+          }
           if (yaml.isNode(pair.key)) pending.push(pair.key);
         }
       } else if (yaml.isSeq(node)) for (let index = node.items.length - 1; index >= 0; index--) if (yaml.isNode(node.items[index])) {

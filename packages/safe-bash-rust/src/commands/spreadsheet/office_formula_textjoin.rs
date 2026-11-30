@@ -10,6 +10,7 @@ struct Joined {
     units: u64,
     items: u64,
     error: Option<&'static str>,
+    limit: u64,
 }
 
 impl Joined {
@@ -40,7 +41,7 @@ impl Joined {
             bytes = bytes.checked_add(text.len() as u64)?;
         }
         self.units = self.units.checked_add(units)?;
-        if self.units > 32767 {
+        if self.units > self.limit {
             self.error = Some("#VALUE!");
             return Some(());
         }
@@ -63,7 +64,7 @@ impl Joined {
         }
         *work = work.checked_sub(text.len())?;
         self.units = self.units.checked_add(text.encode_utf16().count() as u64)?;
-        if self.units > 32767 {
+        if self.units > self.limit {
             self.error = Some("#VALUE!");
         } else {
             *work = work.checked_sub(text.len())?;
@@ -74,12 +75,61 @@ impl Joined {
 }
 
 impl Calculation<'_> {
-    pub(super) fn textjoin(&mut self, args: &[Expr], pos: Coord, depth: usize) -> Option<Value> {
-        if !(3..=255).contains(&args.len()) {
+    pub(super) fn textjoin(
+        &mut self,
+        name: &str,
+        args: &[Expr],
+        pos: Coord,
+        depth: usize,
+    ) -> Option<Value> {
+        let sheets = name == "JOIN";
+        let start = if sheets { 1 } else { 2 };
+        if args.len() <= start || !sheets && args.len() > 255 {
             return Some(Value::Error("#ERROR!"));
         }
-        let delimiters = self.text_delimiters(&args[0], pos, depth + 1, false)?;
-        let flags = self.eval(&args[1], pos, depth + 1, true)?;
+        // Sheets JOIN reads one delimiter, retains blanks, and accepts only
+        // vectors. TEXTJOIN keeps Excel's delimiter cycling and ignore flags.
+        let delimiters = if sheets {
+            let value = self.eval(&args[0], pos, depth + 1, true)?;
+            let value = match value {
+                Value::Range(a, b) if a.0 == b.0 => {
+                    Value::Single((a.0, a.1.min(b.1), a.2.min(b.2)))
+                }
+                Value::Range(..) => Value::Error("#VALUE!"),
+                value => value,
+            };
+            let value = match value {
+                Value::Single(coord) => {
+                    let value = self.cell(coord, depth + 1)?;
+                    if matches!(value, Value::Number(0.))
+                        && matches!(
+                            self.results.get(&coord).or_else(|| self.values.get(&coord)),
+                            Some(Value::Blank | Value::Empty)
+                        )
+                    {
+                        Value::Empty
+                    } else {
+                        value
+                    }
+                }
+                Value::Blank | Value::Empty | Value::Omitted => Value::Empty,
+                value => self.scalar(value, pos, depth + 1)?,
+            };
+            match value {
+                Value::Error(e) | Value::LiteralError(e) => Err(e),
+                value => {
+                    self.charge_value(&value)?;
+                    Ok(vec![strings::string(&value).into_owned()])
+                }
+            }
+        } else {
+            self.text_delimiters(&args[0], pos, depth + 1, false)?
+        };
+        let flags = if sheets {
+            Value::Bool(false)
+        } else {
+            self.eval(&args[1], pos, depth + 1, true)?
+        };
         let mut flags = self.matrix(flags, depth + 1)?;
         let mut needed = [false; 2];
         for flag in flags.iter_mut().flatten() {
@@ -98,7 +148,10 @@ impl Calculation<'_> {
         }
         let delimiter_error = delimiters.as_ref().err().copied();
         let mut failure = delimiter_error;
-        let mut joined = [Joined::default(), Joined::default()];
+        let mut joined: [Joined; 2] = std::array::from_fn(|_| Joined {
+            limit: if sheets { 50_000 } else { 32767 },
+            ..Default::default()
+        });
         if failure.is_none() && needed.iter().any(|&n| n) {
             let texts = delimiters.ok()?;
             if texts.is_empty() {
@@ -115,9 +168,15 @@ impl Calculation<'_> {
                 let units = text.encode_utf16().count() as u64;
                 delimiters.push((text, units));
             }
-            'arguments: for arg in &args[2..] {
+            'arguments: for arg in &args[start..] {
                 self.work = self.work.checked_sub(std::mem::size_of::<(Value, u64)>())?;
-                let mut pending = vec![(self.eval(arg, pos, depth + 1, true)?, 1u64)];
+                let value = self.eval(arg, pos, depth + 1, true)?;
+                let (rows, columns) = lookup::dimensions(&value);
+                if sheets && (rows > 1 && columns > 1 || matches!(value, Value::Set(_))) {
+                    failure = Some("#VALUE!");
+                    break;
+                }
+                let mut pending = vec![(value, 1u64)];
                 while let Some((value, count)) = pending.pop() {
                     self.tick(depth)?;
                     match value {

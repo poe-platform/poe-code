@@ -1143,7 +1143,7 @@ where
                         if fixed.is_some_and(|count| args.len() >= count) {
                             self.error.get_or_insert("Err:508");
                         } else if args.len() >= 255
-                            && !matches!(name, "COUNTUNIQUE" | "AVERAGE.WEIGHTED")
+                            && !matches!(name, "COUNTUNIQUE" | "AVERAGE.WEIGHTED" | "JOIN")
                             && !(self.editor
                                 && (descriptive::minimum(name).is_some() || matches!(
                                     name,
@@ -3346,8 +3346,12 @@ impl<'a> Calculation<'a> {
         if name == "CONCAT" {
             return self.concat(args, pos, depth);
         }
-        if self.dynamic.is_some() && name == "TEXTJOIN" {
-            return self.textjoin(args, pos, depth);
+        if self.dynamic.is_some() && matches!(name, "TEXTJOIN" | "JOIN") {
+            let array = self.array;
+            if name == "JOIN" { self.array = true; }
+            let result = self.textjoin(name, args, pos, depth);
+            self.array = array;
+            return result;
         }
         if matches!(
             name,

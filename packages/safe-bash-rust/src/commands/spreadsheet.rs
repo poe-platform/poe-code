@@ -697,3 +697,7 @@ mod editor_google_formula_tests;
 #[cfg(test)]
 #[path = "spreadsheet/editor_weighted_average_compat_tests.rs"]
 mod editor_weighted_average_compat_tests;
+
+#[cfg(test)]
+#[path = "spreadsheet/editor_join_tests.rs"]
+mod editor_join_tests;

@@ -32687,48 +32687,77 @@ fn eval_sql_row_value(
         }
         return Ok("0".to_string());
     }
-    if (upper.starts_with("DATETIME(") || upper.starts_with("UNIXEPOCH(") || upper.starts_with("TIME(")) && s.ends_with(')') {
-        let unixepoch = upper.starts_with("UNIXEPOCH(");
-        let time = upper.starts_with("TIME(");
-        let start = if unixepoch { 10 } else if time { 5 } else { 9 };
+    if [
+        "DATE(",
+        "STRFTIME(",
+        "DATETIME(",
+        "TIME(",
+        "UNIXEPOCH(",
+        "JULIANDAY(",
+    ]
+    .iter()
+    .any(|prefix| upper.starts_with(prefix))
+        && s.ends_with(')')
+    {
+        let start = s.find('(').unwrap() + 1;
         let args = split_top_level_comma(&s[start..s.len() - 1])
             .into_iter()
             .map(|arg| eval_sql_row_expr(arg, cols, metadata, row, tables))
             .collect::<Result<Vec<_>, _>>()?;
-        let Some(base) = args.first() else {
+        let strftime = upper.starts_with("STRFTIME(");
+        let base_index = usize::from(strftime);
+        let Some(base) = args.get(base_index) else {
             return Ok(SQL_NULL.to_string());
         };
         if args.iter().any(|arg| arg == SQL_NULL) {
             return Ok(SQL_NULL.to_string());
         }
-        let modifiers: Vec<_> = args[1..].iter().map(String::as_str).collect();
+        let modifiers: Vec<_> = args[base_index + 1..].iter().map(String::as_str).collect();
         let Some((y, m, d, hh, mm, ss)) = apply_sql_datetime_modifiers(base, &modifiers) else {
             return Ok(SQL_NULL.to_string());
         };
-        return Ok(if unixepoch {
-            let days = super::coreutils::days_from_civil(y.into(), m.into(), d.into());
-            (days * 86400 + i64::from(hh * 3600 + mm * 60 + ss)).to_string()
-        } else if time {
-            format!("{SQL_TEXT_PREFIX}{hh:02}:{mm:02}:{ss:02}")
-        } else {
-            format!("{SQL_TEXT_PREFIX}{y:04}-{m:02}-{d:02} {hh:02}:{mm:02}:{ss:02}")
-        });
-    }
-    if upper.starts_with("JULIANDAY(") && s.ends_with(')') {
-        let args = split_top_level_comma(&s[10..s.len() - 1]);
-        let Some(base) = args.first() else {
-            return Ok(SQL_NULL.to_string());
-        };
-        let base = eval_sql_row_expr(base, cols, metadata, row, tables)?;
-        let Some((y, m, d, hh, mm, ss)) = apply_sql_datetime_modifiers(&base, &args[1..]) else {
-            return Ok(SQL_NULL.to_string());
-        };
         let days = super::coreutils::days_from_civil(y.into(), m.into(), d.into());
-        let julian = days as f64 + 2_440_587.5 + f64::from(hh * 3600 + mm * 60 + ss) / 86400.0;
-        return Ok(if julian.fract() == 0.0 {
-            format!("{julian:.1}")
+        let epoch = days * 86400 + i64::from(hh * 3600 + mm * 60 + ss);
+        return Ok(if upper.starts_with("DATE(") {
+            format!(
+                "{SQL_TEXT_PREFIX}{}{:04}-{m:02}-{d:02}",
+                if y < 0 { "-" } else { "" },
+                y.abs()
+            )
+        } else if strftime {
+            let thursday = days + 3 - (days + 3).rem_euclid(7);
+            let (iso_year, _, _) = super::coreutils::civil_from_days(thursday);
+            let iso_january = super::coreutils::days_from_civil(iso_year, 1, 1);
+            let iso_week = (thursday - iso_january) / 7 + 1;
+            format!(
+                "{SQL_TEXT_PREFIX}{}",
+                args[0]
+                    .replace("%G", &format!("{iso_year:04}"))
+                    .replace("%V", &format!("{iso_week:02}"))
+                    .replace("%u", &((days + 3).rem_euclid(7) + 1).to_string())
+                    .replace("%Y", &format!("{y:04}"))
+                    .replace("%m", &format!("{m:02}"))
+                    .replace("%d", &format!("{d:02}"))
+                    .replace("%H", &format!("{hh:02}"))
+                    .replace("%M", &format!("{mm:02}"))
+                    .replace("%S", &format!("{ss:02}"))
+            )
+        } else if upper.starts_with("UNIXEPOCH(") {
+            epoch.to_string()
+        } else if upper.starts_with("JULIANDAY(") {
+            let julian = days as f64 + 2_440_587.5 + f64::from(hh * 3600 + mm * 60 + ss) / 86400.0;
+            if julian.fract() == 0.0 {
+                format!("{julian:.1}")
+            } else {
+                julian.to_string()
+            }
         } else {
-            julian.to_string()
+            let date = if upper.starts_with("DATETIME(") {
+                format!("{y:04}-{m:02}-{d:02} ")
+            } else {
+                String::new()
+            };
+            format!("{SQL_TEXT_PREFIX}{date}{hh:02}:{mm:02}:{ss:02}")
         });
     }
     if upper.starts_with("ROUND(") && s.ends_with(')') {
@@ -33715,7 +33744,16 @@ fn eval_sql_group_expr(
         return Ok(sql_nullif(first, &second, &args, cols, metadata));
     }
     if let Some(open) = s.find('(')
-        && ["CONCAT", "CONCAT_WS", "HEX", "TYPEOF", "TIME"].contains(&upper[..open].trim())
+        && [
+            "CONCAT",
+            "CONCAT_WS",
+            "HEX",
+            "TYPEOF",
+            "TIME",
+            "DATE",
+            "STRFTIME",
+            "JULIANDAY",
+        ].contains(&upper[..open].trim())
         && find_matching_paren(&s[open..]) == Some(s.len() - open - 1)
     {
         let values = split_top_level_comma(&s[open + 1..s.len() - 1])
@@ -34551,46 +34589,6 @@ fn sql_substr(value: &str, position: &str, length: Option<&str>) -> String {
 fn eval_sql_scalar_expr(expr: &str) -> Result<String, String> {
     let s = expr.trim();
     let upper = s.to_ascii_uppercase();
-    if upper.starts_with("DATE(") && s.ends_with(')') {
-        let args = split_top_level_comma(&s[5..s.len() - 1]);
-        if let Some(base_raw) = args.first() {
-            let base = base_raw.trim().trim_matches('\'').trim_matches('"');
-            let Some((y, m, d, _, _, _)) = apply_sql_datetime_modifiers(base, &args[1..]) else {
-                return Ok(SQL_NULL.to_string());
-            };
-            return Ok(format!(
-                "{}{:04}-{m:02}-{d:02}",
-                if y < 0 { "-" } else { "" },
-                y.abs()
-            ));
-        }
-    }
-    if upper.starts_with("STRFTIME(") && s.ends_with(')') {
-        let args = split_top_level_comma(&s[9..s.len() - 1]);
-        if args.len() >= 2 {
-            let fmt = args[0].trim().trim_matches('\'').trim_matches('"');
-            let ts = args[1].trim().trim_matches('\'').trim_matches('"');
-            let Some((y, m, d, hh, mm, ss)) = apply_sql_datetime_modifiers(ts, &args[2..]) else {
-                return Ok(SQL_NULL.to_string());
-            };
-            let days = super::coreutils::days_from_civil(y.into(), m.into(), d.into());
-            // The Thursday in an ISO week determines its year.
-            let thursday = days + 3 - (days + 3).rem_euclid(7);
-            let (iso_year, _, _) = super::coreutils::civil_from_days(thursday);
-            let iso_january = super::coreutils::days_from_civil(iso_year, 1, 1);
-            let iso_week = (thursday - iso_january) / 7 + 1;
-            return Ok(fmt
-                .replace("%G", &format!("{iso_year:04}"))
-                .replace("%V", &format!("{iso_week:02}"))
-                .replace("%u", &((days + 3).rem_euclid(7) + 1).to_string())
-                .replace("%Y", &format!("{y:04}"))
-                .replace("%m", &format!("{m:02}"))
-                .replace("%d", &format!("{d:02}"))
-                .replace("%H", &format!("{hh:02}"))
-                .replace("%M", &format!("{mm:02}"))
-                .replace("%S", &format!("{ss:02}")));
-        }
-    }
     if upper.starts_with("LENGTH(") && s.ends_with(')') {
         let inner = eval_sql_scalar_expr(&s[7..s.len() - 1])?;
         return Ok(inner.chars().take_while(|&c| c != '\0').count().to_string());

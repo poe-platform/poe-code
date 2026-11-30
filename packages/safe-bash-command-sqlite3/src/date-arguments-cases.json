@@ -1,0 +1,92 @@
+[
+  {
+    "name": "literals",
+    "args": [
+      ":memory:"
+    ],
+    "input": "SELECT date('2024-01-05 12:34:56'),strftime('%Y-%m-%d','2024-01-05','+1 day'),julianday('2024-01-05','+1 day');",
+    "stdout": "2024-01-05|2024-01-06|2460315.5\n",
+    "stderr": "",
+    "exitCode": 0
+  },
+  {
+    "name": "expressions",
+    "args": [
+      ":memory:"
+    ],
+    "input": "SELECT date('2024-'||'01-05'),strftime('%Y-'||'%m-%d','2024-'||'01-05','+'||'1 day'),julianday('2024-'||'01-05','+'||'1 day');",
+    "stdout": "2024-01-05|2024-01-06|2460315.5\n",
+    "stderr": "",
+    "exitCode": 0
+  },
+  {
+    "name": "columns",
+    "args": [
+      ":memory:"
+    ],
+    "input": "CREATE TABLE d(x,m,f); INSERT INTO d VALUES('2024-01-05 12:34:56','+1 day','%Y-%m-%d'); SELECT date(x),date(x,m),strftime(f,x,m),julianday(x,m) FROM d;",
+    "stdout": "2024-01-05|2024-01-06|2024-01-06|2460316.02425926\n",
+    "stderr": "",
+    "exitCode": 0
+  },
+  {
+    "name": "nulls",
+    "args": [
+      ":memory:"
+    ],
+    "input": "SELECT date(NULL),date('2024-01-05',NULL),strftime(NULL,'2024-01-05'),strftime('%Y',NULL),strftime('%Y','2024-01-05',NULL),julianday(NULL),julianday('2024-01-05',NULL);",
+    "stdout": "||||||\n",
+    "stderr": "",
+    "exitCode": 0
+  },
+  {
+    "name": "grouped",
+    "args": [
+      ":memory:"
+    ],
+    "input": "CREATE TABLE d(g,x,m,f); INSERT INTO d VALUES(1,'2024-01-05','+1 day','%Y-%m-%d'),(1,'2024-01-07','+2 days','%Y-%m-%d'); SELECT date(max(x),min(m)),strftime(max(f),min(x),max(m)),julianday(max(x),min(m)) FROM d GROUP BY g;",
+    "stdout": "2024-01-08|2024-01-07|2460317.5\n",
+    "stderr": "",
+    "exitCode": 0
+  },
+  {
+    "name": "types",
+    "args": [
+      ":memory:"
+    ],
+    "input": "CREATE TABLE d AS SELECT date('2024-01-05') AS d,strftime('%Y','2024-01-05') AS y,julianday('2024-01-05 00:00:00') AS j; SELECT typeof(d),typeof(y),typeof(j),y='2024' FROM d;",
+    "stdout": "text|text|real|1\n",
+    "stderr": "",
+    "exitCode": 0
+  },
+  {
+    "name": "iso",
+    "args": [
+      ":memory:"
+    ],
+    "input": "CREATE TABLE d(x,f); INSERT INTO d VALUES('2021-01-01','%G-%V-%u'); SELECT strftime(f,x),date(x,'+1 day') FROM d;",
+    "stdout": "2020-53-5|2021-01-02\n",
+    "stderr": "",
+    "exitCode": 0
+  },
+  {
+    "name": "null columns",
+    "args": [
+      ":memory:"
+    ],
+    "input": "CREATE TABLE d(x,m,f); INSERT INTO d VALUES('2024-01-05',NULL,'%Y'),(NULL,'+1 day','%Y'),('2024-01-05','+1 day',NULL); SELECT date(x,m),strftime(f,x,m),julianday(x,m) FROM d;",
+    "stdout": "||\n||\n2024-01-06||2460315.5\n",
+    "stderr": "",
+    "exitCode": 0
+  },
+  {
+    "name": "grouped null",
+    "args": [
+      ":memory:"
+    ],
+    "input": "CREATE TABLE d(g,x,m,f); INSERT INTO d VALUES(1,'2024-01-05',NULL,NULL); SELECT date(max(x),max(m)),strftime(max(f),max(x)),julianday(max(x),max(m)) FROM d GROUP BY g;",
+    "stdout": "||\n",
+    "stderr": "",
+    "exitCode": 0
+  }
+]

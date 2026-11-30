@@ -25817,3 +25817,5 @@ import "./sqlite-time.wasm.test.mjs";
 import "./sqlite-weekday.wasm.test.mjs";
 
 import "./sqlite-iif.wasm.test.mjs";
+
+import "./sqlite-date-arguments.wasm.test.mjs";

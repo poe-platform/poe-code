@@ -1,6 +1,12 @@
 //! Mike yq operators carry document provenance through each candidate sequence.
 use super::{JVal, JqFault, JqScope, is_matching_outer_delim, jq_parser, split_jq_top, visit_jq};
-use std::{borrow::Cow, collections::BTreeMap, ops::ControlFlow, rc::Rc};
+use std::{
+    borrow::Cow,
+    cell::RefCell,
+    collections::BTreeMap,
+    ops::ControlFlow,
+    rc::{Rc, Weak},
+};
 
 pub(super) const PRETTY_PRINT: &str = r#"(... | (select(tag != "!!str"), select(tag == "!!str") | select(test("^([yY]|[yY][eE][sS]|[nN]|[nN][oO]|[oO][nN]|[oO][fF][fF])$") | not))) style = """#;
 
@@ -37,6 +43,8 @@ pub(super) fn index_key<'a>(base: &JVal, key: &'a JVal) -> Result<Cow<'a, JVal>,
 #[derive(Clone)]
 pub(super) struct Candidate {
     pub(super) value: Rc<JVal>,
+    // Selections share source nodes; computed values are detached.
+    source: Option<Rc<RefCell<Source>>>,
     path: Vec<JVal>,
     // Parsed keys have a string path; generated index keys have no path.
     key_node: Option<bool>,
@@ -51,7 +59,70 @@ pub(super) struct Candidate {
     pub(super) style: Option<Rc<super::yq_style::Style>>,
 }
 
+// Weak children avoid retaining discarded selections. Replacing a node detaches
+// its old children; updating a child still changes its current ancestors.
+struct Source {
+    candidate: Candidate,
+    parent: Option<(Rc<RefCell<Source>>, JVal)>,
+    children: BTreeMap<String, Weak<RefCell<Source>>>,
+}
+
 impl Candidate {
+    fn current(&self) -> Self {
+        let Some(source) = &self.source else {
+            let mut candidate = self.clone();
+            candidate.source = Some(Rc::new(RefCell::new(Source {
+                candidate: self.clone(),
+                parent: None,
+                children: BTreeMap::new(),
+            })));
+            return candidate;
+        };
+        let current = source.borrow();
+        Self {
+            value: current.candidate.value.clone(),
+            style: current.candidate.style.clone(),
+            scalar_text: current.candidate.scalar_text.clone(),
+            missing: current.candidate.missing,
+            ..self.clone()
+        }
+    }
+
+    fn commit(&self, vars: &JqScope<'_>) -> Result<(), JqFault> {
+        let Some(source) = &self.source else {
+            return Ok(());
+        };
+        let mut updated = self.clone();
+        updated.source = None;
+        let mut node = source.clone();
+        for child in std::mem::take(&mut node.borrow_mut().children).into_values() {
+            if let Some(child) = child.upgrade() {
+                child.borrow_mut().parent = None;
+            }
+        }
+        loop {
+            let mut remaining = vars.max_value_bytes;
+            charge(&updated.value, &mut remaining)?;
+            if updated
+                .style
+                .as_ref()
+                .is_some_and(|style| style.bytes > remaining)
+            {
+                return Err(JqFault::Limit("maxMemoryBytes"));
+            }
+            let parent = {
+                let mut source = node.borrow_mut();
+                source.candidate = updated.clone();
+                source.parent.clone()
+            };
+            let Some((parent, key)) = parent else {
+                return Ok(());
+            };
+            updated = parent.borrow().candidate.assign(&[key], &updated, false)?;
+            node = parent;
+        }
+    }
+
     fn scalar_spelling(&self) -> Option<&str> {
         self.scalar_text.as_deref().or_else(|| {
             self.style.as_ref().and_then(|style| {
@@ -259,9 +330,16 @@ impl Candidate {
         } else {
             JVal::Str(key.to_owned())
         });
-        Self {
+        let missing = matches!(&value, JVal::Null)
+            && match &*self.value {
+                JVal::Object(items) => !items.iter().any(|(name, _)| name == key),
+                JVal::Null => true,
+                _ => false,
+            };
+        let mut selected = Self {
+            source: None,
             value: Rc::new(value),
-            missing: false,
+            missing,
             path,
             key_node: None,
             key_parsed: self.parsed_children || matches!(&*self.value, JVal::Object(_)),
@@ -277,7 +355,23 @@ impl Candidate {
             scalar_text: None,
             root: false,
             ..self.clone()
+        };
+        if let Some(source) = &self.source {
+            let mut source_node = source.borrow_mut();
+            let child = source_node.children.get(key).and_then(Weak::upgrade);
+            selected.source = Some(child.unwrap_or_else(|| {
+                let child = Rc::new(RefCell::new(Source {
+                    candidate: selected.clone(),
+                    parent: Some((source.clone(), selected.path.last().unwrap().clone())),
+                    children: BTreeMap::new(),
+                }));
+                source_node
+                    .children
+                    .insert(key.to_owned(), Rc::downgrade(&child));
+                child
+            }));
         }
+        selected
     }
 
     fn indexed(&self, index: &JVal) -> Result<Self, JqFault> {
@@ -297,6 +391,12 @@ impl Candidate {
             _ => String::new(),
         };
         let mut selected = self.selected(value, &key);
+        if matches!(&*self.value, JVal::Null)
+            && let Some(source) = &selected.source
+            && let Some((_, key)) = &mut source.borrow_mut().parent
+        {
+            *key = index.as_ref().clone();
+        }
         selected.missing = matches!(&*selected.value, JVal::Null)
             && match &*self.value {
                 JVal::Object(items) => !items.iter().any(|(name, _)| name == &key),
@@ -369,6 +469,7 @@ impl Candidate {
                 }
             }
             return Ok(Self {
+                source: None,
                 value: Rc::new(JVal::Array(values)),
                 style: super::yq_style::Style::new(
                     None,
@@ -428,6 +529,7 @@ impl Candidate {
             self.style.clone()
         };
         Ok(Self {
+            source: None,
             value: Rc::new(value),
             style,
             parsed_children: false,
@@ -819,7 +921,8 @@ pub(super) fn visit(
         remaining = remaining
             .checked_sub(style.as_ref().map_or(0, |style| style.bytes))
             .ok_or(JqFault::Limit("maxMemoryBytes"))?;
-        candidates.push(Candidate {
+        let candidate = Candidate {
+            source: None,
             value,
             path: Vec::new(),
             key_node: None,
@@ -836,15 +939,14 @@ pub(super) fn visit(
                 .get(document)
                 .and_then(|meta| meta.scalar_text.as_deref())
                 .map(Rc::from),
-        });
+        };
+        candidates.push(candidate.current());
     }
     let next_document = yq.next.get();
-    let result = evaluate(
-        expression,
-        &candidates,
-        vars,
-        &BTreeMap::new(),
-        &mut |candidate| {
+    let result = (|| {
+        let (output, _) = collect(expression, &candidates, vars, &BTreeMap::new())?;
+        for candidate in output {
+            let candidate = candidate.current();
             let qualified = candidate
                 .style
                 .as_ref()
@@ -906,9 +1008,12 @@ pub(super) fn visit(
             if result.is_err() {
                 yq.output_candidates.borrow_mut().pop();
             }
-            result
-        },
-    );
+            if result?.is_break() {
+                return Ok(ControlFlow::Break(()));
+            }
+        }
+        Ok(ControlFlow::Continue(()))
+    })();
     yq.next.set(next_document);
     result.map(|flow| flow.map_continue(|_| ()))
 }
@@ -920,6 +1025,7 @@ pub(super) fn split_name(
     index: usize,
 ) -> Result<String, JqFault> {
     let index = Candidate {
+        source: None,
         value: Rc::new(JVal::Number(index as f64, None)),
         path: Vec::new(),
         key_node: None,
@@ -1509,6 +1615,8 @@ fn evaluate(
             .checked_sub(1)
             .ok_or(JqFault::Limit("maxSteps"))?,
     );
+    let current: Vec<_> = inputs.iter().map(Candidate::current).collect();
+    let inputs = current.as_slice();
     let expression = expression.trim();
     // Mike yq's comma has lower precedence than its pipeline operator.
     if let Some(branches) = split_jq_top(expression, ',') {
@@ -1549,6 +1657,8 @@ fn evaluate(
                 };
                 for group in groups {
                     for mut candidate in collect(&source, group, vars, bindings)?.0 {
+                        candidate = candidate.current();
+                        candidate.source = None;
                         candidate.parsed_children = false;
                         let mut scoped = bindings.clone();
                         let mut bound_vars = vars.clone();
@@ -1611,6 +1721,7 @@ fn evaluate(
     if is_matching_outer_delim(expression, '[', ']') {
         if inputs.is_empty() {
             return emit(Candidate {
+                source: None,
                 value: Rc::new(JVal::Array(Vec::new())),
                 path: Vec::new(),
                 key_node: None,
@@ -1660,6 +1771,7 @@ fn evaluate(
                 }
             }
             let candidate = Candidate {
+                source: None,
                 value: Rc::new(JVal::Array(items)),
                 path: group[0].replacement_path(),
                 key_node: None,
@@ -1689,6 +1801,7 @@ fn evaluate(
             split_jq_top(body, ',').unwrap_or_else(|| vec![body.to_owned()])
         };
         let empty = Candidate {
+            source: None,
             value: Rc::new(JVal::Null),
             path: Vec::new(),
             key_node: None,
@@ -1704,6 +1817,7 @@ fn evaluate(
         };
         if fields.is_empty() {
             return emit(Candidate {
+                source: None,
                 value: Rc::new(JVal::Object(Vec::new())),
                 scalar_text: Some(Rc::from("{}")),
                 ..empty
@@ -1713,6 +1827,7 @@ fn evaluate(
         for group in inputs.chunks(1).chain(inputs.is_empty().then_some(inputs)) {
             let input = group.first().unwrap_or(&empty);
             let initial = Candidate {
+                source: None,
                 value: Rc::new(JVal::Object(Vec::new())),
                 style: None,
                 scalar_text: None,
@@ -1798,7 +1913,7 @@ fn evaluate(
         for input in inputs {
             let paths = super::resolve_jq_lhs_paths(left, &input.value, vars)?;
             let mut apply = |rhs: Option<&Candidate>| {
-                let mut updated = input.clone();
+                let mut updated = input.current();
                 for path in &paths {
                     vars.remaining_loop_iterations.set(
                         vars.remaining_loop_iterations
@@ -1834,6 +1949,7 @@ fn evaluate(
                             )?;
                             let style = arithmetic_style(&old, rhs, &op[..1], &value)?;
                             Candidate {
+                                source: None,
                                 value: Rc::new(value),
                                 style,
                                 scalar_text: None,
@@ -1841,8 +1957,10 @@ fn evaluate(
                             }
                         }
                     } else {
-                        old
+                        old.clone()
                     };
+                    let assigned = old.assign(&[], &replacement, matches!(op, "=" | "|="))?;
+                    assigned.commit(vars)?;
                     updated = updated.assign(path, &replacement, matches!(op, "=" | "|="))?;
                     let mut remaining = vars.max_value_bytes;
                     charge(&updated.value, &mut remaining)?;
@@ -1968,6 +2086,7 @@ fn evaluate(
                             .ok_or(JqFault::Limit("maxSteps"))?,
                     );
                     emit(Candidate {
+                        source: None,
                         value: Rc::new(JVal::Bool(value)),
                         path: Vec::new(),
                         key_node: None,
@@ -2038,6 +2157,7 @@ fn evaluate(
                         _ => both_empty && matches!(op, "<=" | ">="),
                     };
                     if emit(Candidate {
+                        source: None,
                         value: Rc::new(JVal::Bool(value)),
                         path: candidate.replacement_path(),
                         key_node: None,
@@ -2123,6 +2243,7 @@ fn evaluate(
                     if emit(Candidate {
                         parsed_children: !matches!(value, JVal::Array(_) | JVal::Object(_))
                             && first.parsed_children,
+                        source: None,
                         value: Rc::new(value),
                         path: if comparison {
                             first.replacement_path()
@@ -2157,6 +2278,7 @@ fn evaluate(
     {
         for _ in 0..inputs.len().max(1) {
             if emit(Candidate {
+                source: None,
                 value: Rc::new(value.clone()),
                 path: Vec::new(),
                 key_node: None,
@@ -2190,6 +2312,7 @@ fn evaluate(
         for input in inputs {
             let candidate = if name == "path" {
                 Candidate {
+                    source: None,
                     value: Rc::new(JVal::Array(input.native_path())),
                     path: input.replacement_path(),
                     key_node: None,
@@ -2209,6 +2332,7 @@ fn evaluate(
                     continue;
                 };
                 Candidate {
+                    source: None,
                     value: Rc::new(key.clone()),
                     key_node: Some(input.key_parsed),
                     style: super::yq_style::Style::new(
@@ -2328,6 +2452,7 @@ fn evaluate(
                 result
             };
             if emit(Candidate {
+                source: None,
                 value: Rc::new(JVal::Bool(result)),
                 path: input.replacement_path(),
                 key_node: None,
@@ -2507,6 +2632,7 @@ fn evaluate(
                                         if matches!(&*candidate.value, JVal::Array(_)) =>
                                     {
                                         Candidate {
+                                            source: None,
                                             value: Rc::new(super::jq_index::indices(
                                                 &candidate.value,
                                                 &key.value,
@@ -2618,6 +2744,7 @@ fn evaluate(
                 })
         {
             if emit(Candidate {
+                source: None,
                 value: Rc::new(JVal::Str(tag.into())),
                 path: input.replacement_path(),
                 key_node: None,
@@ -2667,6 +2794,11 @@ fn evaluate(
                 None
             };
             emit(Candidate {
+                source: if preserves_input {
+                    input.source.clone()
+                } else {
+                    None
+                },
                 value: Rc::new(value),
                 missing: preserves_input && input.missing,
                 path: if default_origin {

@@ -1,3 +1,4 @@
+import { streamBidiText } from "./extract/bidi-text-stream.js";
 import { transformTextGlyph } from "./extract/text-glyphs.js";
 import { readPdfDictionaryValue } from "./content/stored-dictionary.js";
 import type { ExtractTextOptions } from "./extract/text.js";
@@ -478,25 +479,28 @@ export class PdfRetainedPage {
       }
     }
     let failed = false;
-    try { yield* streamRawTextChunks(glyphs(), shared, options); }
+    try { yield* streamBidiText(streamRawTextChunks(glyphs(), shared, options), shared, true, true, options); }
     catch (error) { failed = true; throw error; }
     finally { await owned?.close().catch(error => { if (!failed) throw error; }); }
   }
 
   /** Stream physical layout in bounded UTF-8 chunks, preserving pitch and rows. */
   async *streamLayoutText(storage: PdfIndexStorage, options: PdfRetainedPageEvaluationOptions & PdfRawTextIndexOptions & Pick<ExtractTextOptions,"fixedPitch"|"lineSpacing"> & {readonly crop?:PdfRect} = {}): AsyncGenerator<Uint8Array,void,void> {
-    const index=await this.indexText(storage,{...options,mode:"layout"});
+    const shared = new PdfStagingStorage(storage, options.maxStagingBytes);
+    const index=await this.indexText(shared,{...options,mode:"layout"});
     const encoder=new TextEncoder();let failed=false;
-    try{for await(const part of index.layoutText(options)){options.signal?.throwIfAborted();yield encoder.encode(part);}}
+    async function* text(){for await(const part of index.layoutText(options)){options.signal?.throwIfAborted();yield encoder.encode(part);}}
+    try{yield* streamBidiText(text(),shared,index.primaryLR,false,options);}
     catch(error){failed=true;throw error;}
     finally{await index.close().catch(error=>{if(!failed)throw error;});}
   }
 
   /** Stream logical reading order from a caller-backed text index. */
   async *streamLogicalText(storage: PdfIndexStorage, options: PdfRetainedPageEvaluationOptions & PdfRawTextIndexOptions & PdfLogicalTextOptions = {}): AsyncGenerator<Uint8Array, void, void> {
-    const index = await this.indexText(storage,{...options,mode:"logical"});
+    const shared = new PdfStagingStorage(storage, options.maxStagingBytes);
+    const index = await this.indexText(shared,{...options,mode:"logical"});
     let failed=false;
-    try { yield* streamLogicalTextChunks(index,options); }
+    try { yield* streamBidiText(streamLogicalTextChunks(index,options),shared,index.primaryLR,false,options); }
     catch(error){failed=true;throw error;}
     finally { await index.close().catch(error=>{if(!failed)throw error;}); }
   }

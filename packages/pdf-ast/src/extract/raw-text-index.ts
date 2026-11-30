@@ -1,3 +1,4 @@
+import { textDirectionBalance } from "./bidi-text.js";
 import { continuesTextFlow } from "./text-flow.js";
 import {PdfTextRecordOrder} from "./text-record-order.js";
 import {logicalTextGlyphs} from "./logical-text-glyphs.js";
@@ -63,6 +64,8 @@ export class PdfRawTextIndex {
   private readonly signal: AbortSignal;
   private readonly textBuffer = new Uint8Array(4096);
   private allocated = 8;
+  private directionBalance = 0;
+  get primaryLR(): boolean { return this.directionBalance >= 0; }
   private orderStorage = 0;
   private firstBlock = 0;
   private blockCount = 0;
@@ -215,6 +218,7 @@ export class PdfRawTextIndex {
         }
         let lookahead = next;
         while (!part.done) {
+          this.directionBalance += textDirectionBalance(part.value);
           observe(part.value); await this.appendText(part.value); word.units += part.value.length; if (run) run.units += part.value.length;
           part = lookahead ?? await text.next(); lookahead = undefined;
         }

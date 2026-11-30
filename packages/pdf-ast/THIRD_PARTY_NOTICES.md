@@ -658,3 +658,7 @@ has no ToUnicode map. Unknown CIDs do not become Unicode characters.
 Regenerate with `node --import tsx packages/pdf-ast/scripts/generate-cid-unicode.mjs`.
 
 Source: https://github.com/adobe-type-tools/mapping-resources-pdf
+
+The text extractor uses `bidi-js` 1.1.0 Unicode character classification data
+(MIT, copyright 2021 Jason Johnston). Its license is reproduced in
+`licenses/BIDI-JS-MIT.txt`. Directional output formatting is implemented locally.

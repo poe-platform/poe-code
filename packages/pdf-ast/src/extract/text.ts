@@ -1,3 +1,4 @@
+import { formatBidiText, textDirectionBalance } from "./bidi-text.js";
 import { numericTextPart, logicalTextOrder, type LogicalOrderReply } from "./logical-text-order.js";
 import { continuesTextFlow } from "./text-flow.js";
 import { type3WordOrder, type Type3Word, type Type3OrderReply } from "./type3-word-order.js";
@@ -279,6 +280,7 @@ export function formatExtractedPageText(
 ): string {
   const mode = options.mode ?? "logical";
   const rejoinHyphens = options.rejoinHyphens ?? true;
+  const primaryLR = mode === "raw" || page.blocks.reduce((sum, block) => sum + block.lines.reduce((sum, line) => sum + textDirectionBalance(line.text), 0), 0) >= 0;
 
   if (mode === "bbox") {
     return JSON.stringify(
@@ -331,17 +333,19 @@ export function formatExtractedPageText(
       .map((row, rowIdx) => {
         row.sort((a, b) => a.bbox[0] - b.bbox[0]);
         const pitch = options.fixedPitch !== undefined && options.fixedPitch > 0 ? options.fixedPitch : 6;
-        let lineStr = "";
+        let lineStr = "", visualLength = 0;
         if (options.fixedPitch !== undefined && options.fixedPitch > 0) {
           const words = row.flatMap(seg => seg.words).sort((a, b) => a.bbox[0] - b.bbox[0]);
           for (const w of words) {
-            const spaces = Math.max(lineStr.length > 0 ? 1 : 0, Math.round(w.bbox[0] / pitch) - lineStr.length);
-            lineStr += " ".repeat(Math.min(spaces, 80)) + w.text;
+            const spaces = Math.max(lineStr.length > 0 ? 1 : 0, Math.round(w.bbox[0] / pitch) - visualLength);
+            lineStr += " ".repeat(Math.min(spaces, 80)) + formatBidiText(w.text, primaryLR);
+            visualLength += Math.min(spaces, 80) + w.text.length;
           }
         } else {
           for (const seg of row) {
-            const spaces = Math.max(lineStr.length > 0 ? 1 : 0, columns.get(seg)! - lineStr.length);
-            lineStr += " ".repeat(spaces) + seg.text;
+            const spaces = Math.max(lineStr.length > 0 ? 1 : 0, columns.get(seg)! - visualLength);
+            lineStr += " ".repeat(spaces) + formatBidiText(seg.text, primaryLR);
+            visualLength += spaces + seg.text.length;
           }
         }
         let prefixNewlines = "";
@@ -367,7 +371,9 @@ export function formatExtractedPageText(
     .map((b, index) => {
       let out = "";
       for (let i = 0; i < b.lines.length; i++) {
-        const lineText = b.lines[i]!.text;
+        const lineText = mode === "raw"
+          ? b.lines[i]!.words.map(word => formatBidiText(word.text, true)).join(" ")
+          : b.lines[i]!.text;
         if (i === 0) {
           out = lineText;
         } else if (continuesTextFlow(b.lines[i - 1]!.bbox, b.lines[i - 1]!.words[0]?.fontSize ?? 12, b.lines[i]!.bbox, b.lines[i]!.words[0]?.fontSize ?? 12) && rejoinHyphens && (out.endsWith("\u00ad") || (rejoinHyphens !== "soft" && out.endsWith("-"))) && startsWithAsciiLower(lineText)) {
@@ -376,6 +382,7 @@ export function formatExtractedPageText(
           out += "\n" + lineText;
         }
       }
+      if (mode !== "raw") out = out.split("\n").map(line => formatBidiText(line, primaryLR)).join("\n");
       if (index === 0) return out;
       const sameFlow = b.flowIndex !== undefined && b.flowIndex === page.blocks[index - 1]!.flowIndex;
       return (mode === "raw" || sameFlow ? "\n" : "\n\n") + out;

@@ -490,3 +490,11 @@ PDF.js revision `9e2f31c8438ce32e38c4ef686c4698778315e708` (Apache-2.0).
 SHA-256: `39ce34c2d32738c7c94970fd76559ecb9efd671f5ab99e515a853674e7a824ce`.
 The pdftoppm image-downsampling tests compare its soft-masked Normal panel
 against Poppler 26.09.0 at 1000px and 2000px.
+
+`pdfjs-ArabicCIDTrueType.pdf` is the unmodified Mozilla PDF.js fixture (Apache-2.0)
+from revision `9e2f31c8438ce32e38c4ef686c4698778315e708`:
+https://raw.githubusercontent.com/mozilla/pdf.js/9e2f31c8438ce32e38c4ef686c4698778315e708/test/pdfs/ArabicCIDTrueType.pdf
+SHA-256: `1cad1de912ba29f89a6d8b08bc5b0f84382874ffedab2c8f9e05ef608c265bb1`.
+The four embedded Arabic CIDTrueType fonts cover visual-to-logical extraction
+in default, layout and raw modes. Expected directional controls were checked
+with Poppler 24.02.0; a Latin control is appended in memory.

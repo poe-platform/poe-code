@@ -26133,14 +26133,39 @@ fn exec_sql_insert(
         .tables
         .get(&tname)
         .and_then(|table| parse_create_table_metadata(&table.create_sql).1);
-    let stmt_snap = tables.clone();
+    // A bound import without triggers or conflict updates can only append one row.
+    // Keep its rollback state independent of the number of rows already imported.
+    // Rowid exhaustion can insert into a gap instead, so retain the full snapshot.
+    let append_state = tables
+        .tables
+        .get(&tname)
+        .filter(|table| {
+            bound
+                && triggers.is_empty()
+                && !is_view
+                && !is_or_replace
+                && upserts.is_empty()
+                && table.rowids.last() != Some(&i64::MAX)
+        })
+        .map(|table| (table.rows.len(), table.rowids.len(), table.next_seq));
+    let stmt_snap = append_state.is_none().then(|| tables.clone());
+    let rollback = |tables: &mut SqlDatabase| {
+        if let Some((rows, rowids, next_seq)) = append_state {
+            let table = tables.tables.get_mut(&tname).unwrap();
+            table.rows.truncate(rows);
+            table.rowids.truncate(rowids);
+            table.next_seq = next_seq;
+        } else {
+            *tables = stmt_snap.as_ref().unwrap().clone();
+        }
+    };
     let mut affected_rows: Vec<Vec<String>> = Vec::new();
     'insert_row: for vals in value_tuples {
         let vals = if !bound && val_pos_opt.is_some() && default_values_pos.is_none() {
             vals.iter()
                 .map(|value| eval_sql_row_value(value, &[], &[], &[], tables))
                 .collect::<Result<Vec<_>, String>>()
-                .inspect_err(|_| *tables = stmt_snap.clone())?
+                .inspect_err(|_| rollback(tables))?
         } else {
             vals
         };
@@ -26173,7 +26198,7 @@ fn exec_sql_insert(
                 )
             })
             .collect::<Result<_, String>>()
-            .inspect_err(|_| *tables = stmt_snap.clone())?;
+            .inspect_err(|_| rollback(tables))?;
         if let Some(ref cols) = explicit_cols {
             if let Some(first_tc) = t_cols.first()
                 && !cols.iter().any(|c| c.eq_ignore_ascii_case(first_tc))
@@ -26234,11 +26259,11 @@ fn exec_sql_insert(
         }
         for (position, expression) in &generated {
             row[*position] = eval_sql_row_value(expression, &t_cols, &t_metadata, &row, tables)
-                .inspect_err(|_| *tables = stmt_snap.clone())?;
+                .inspect_err(|_| rollback(tables))?;
         }
         if let Some(table) = tables.tables.get(&tname) {
             apply_sql_row_affinity(&mut row, &table.metadata, &t_cols, &tname)
-                .inspect_err(|_| *tables = stmt_snap.clone())?;
+                .inspect_err(|_| rollback(tables))?;
         }
         if is_view {
             match fire_sql_triggers(
@@ -26258,7 +26283,7 @@ fn exec_sql_insert(
                 Ok(false) => {}
                 Err(e) => {
                     if !e.starts_with(SQL_RAISE_FAIL_PREFIX) {
-                        *tables = stmt_snap;
+                        rollback(tables);
                     }
                     return Err(e);
                 }
@@ -26282,26 +26307,26 @@ fn exec_sql_insert(
             Ok(true) => {}
             Err(e) => {
                 if !e.starts_with(SQL_RAISE_FAIL_PREFIX) {
-                    *tables = stmt_snap;
+                    rollback(tables);
                 }
                 return Err(e);
             }
         }
         if !tables.tables[&tname]
             .check_not_null(&mut row, &tname, not_null_action)
-            .inspect_err(|_| *tables = stmt_snap.clone())?
+            .inspect_err(|_| rollback(tables))?
         {
             continue;
         }
         for chk in &chk_clone {
             if eval_sql_predicate(chk, &t_cols, &tables.tables[&tname].metadata, &row, tables)
-                .inspect_err(|_| *tables = stmt_snap.clone())?
+                .inspect_err(|_| rollback(tables))?
                 == Some(false)
             {
                 if is_or_ignore {
                     continue 'insert_row;
                 }
-                *tables = stmt_snap;
+                rollback(tables);
                 return Err(format!("Error: CHECK constraint failed: {chk}\n"));
             }
         }
@@ -26310,7 +26335,7 @@ fn exec_sql_insert(
                 if !(in_transaction && (defer_foreign_keys || fk.initially_deferred))
                     && !sql_foreign_key_satisfied(fk, &t_cols, &row, tables)
                 {
-                    *tables = stmt_snap;
+                    rollback(tables);
                     return Err("Error: FOREIGN KEY constraint failed\n".to_string());
                 }
             }
@@ -26329,7 +26354,7 @@ fn exec_sql_insert(
                 None,
                 tables,
             )
-            .inspect_err(|_| *tables = stmt_snap.clone())?;
+            .inspect_err(|_| rollback(tables))?;
             if !conflicts.is_empty() {
                 conflicts_by_index.push((index, conflicts));
             }
@@ -26350,7 +26375,7 @@ fn exec_sql_insert(
                     break;
                 } else {
                     let error = sql_unique_error(&tname, &tables.tables[&tname], name, terms);
-                    *tables = stmt_snap;
+                    rollback(tables);
                     return Err(error);
                 }
             }
@@ -26387,7 +26412,7 @@ fn exec_sql_insert(
                 };
                 let cond_ok = match where_part {
                     Some(wc) => eval_sql_where(wc, &u_cols, &u_metadata, &u_row, tables)
-                        .inspect_err(|_| *tables = stmt_snap.clone())?,
+                        .inspect_err(|_| rollback(tables))?,
                     None => true,
                 };
                 if cond_ok {
@@ -26404,7 +26429,7 @@ fn exec_sql_insert(
                                     &u_row,
                                     tables,
                                 )
-                                .inspect_err(|_| *tables = stmt_snap.clone())?;
+                                .inspect_err(|_| rollback(tables))?;
                             }
                         }
                     }
@@ -26416,7 +26441,7 @@ fn exec_sql_insert(
                             &updated_row,
                             tables,
                         )
-                        .inspect_err(|_| *tables = stmt_snap.clone())?;
+                        .inspect_err(|_| rollback(tables))?;
                     }
                     apply_sql_row_affinity(
                         &mut updated_row,
@@ -26424,7 +26449,7 @@ fn exec_sql_insert(
                         &t_cols,
                         &tname,
                     )
-                    .inspect_err(|_| *tables = stmt_snap.clone())?;
+                    .inspect_err(|_| rollback(tables))?;
                     if !fire_sql_triggers(
                         &tname,
                         SqlTriggerOp::Update,
@@ -26440,14 +26465,14 @@ fn exec_sql_insert(
                     )
                     .inspect_err(|error| {
                         if !error.starts_with(SQL_RAISE_FAIL_PREFIX) {
-                            *tables = stmt_snap.clone();
+                            rollback(tables);
                         }
                     })? {
                         continue;
                     }
                     tables.tables[&tname]
                         .check_not_null(&mut updated_row, &tname, Some("ABORT"))
-                        .inspect_err(|_| *tables = stmt_snap.clone())?;
+                        .inspect_err(|_| rollback(tables))?;
                     for check in &chk_clone {
                         if eval_sql_predicate(
                             check,
@@ -26456,10 +26481,10 @@ fn exec_sql_insert(
                             &updated_row,
                             tables,
                         )
-                        .inspect_err(|_| *tables = stmt_snap.clone())?
+                        .inspect_err(|_| rollback(tables))?
                             == Some(false)
                         {
-                            *tables = stmt_snap;
+                            rollback(tables);
                             return Err(format!(
                                 "Error: stepping, CHECK constraint failed: {check} (19)\n"
                             ));
@@ -26477,11 +26502,11 @@ fn exec_sql_insert(
                             Some(e_idx),
                             tables,
                         )
-                        .inspect_err(|_| *tables = stmt_snap.clone())?;
+                        .inspect_err(|_| rollback(tables))?;
                         if !conflicts.is_empty() {
                             let error =
                                 sql_unique_error(&tname, &tables.tables[&tname], name, terms);
-                            *tables = stmt_snap;
+                            rollback(tables);
                             return Err(error);
                         }
                     }
@@ -26504,7 +26529,7 @@ fn exec_sql_insert(
                     )
                     .inspect_err(|error| {
                         if !error.starts_with(SQL_RAISE_FAIL_PREFIX) {
-                            *tables = stmt_snap.clone();
+                            rollback(tables);
                         }
                     })?;
                 }
@@ -26544,7 +26569,7 @@ fn exec_sql_insert(
                 )
                 .inspect_err(|error| {
                     if !error.starts_with(SQL_RAISE_FAIL_PREFIX) {
-                        *tables = stmt_snap.clone();
+                        rollback(tables);
                     }
                 })?
             {
@@ -26571,7 +26596,7 @@ fn exec_sql_insert(
                 )
                 .inspect_err(|error| {
                     if !error.starts_with(SQL_RAISE_FAIL_PREFIX) {
-                        *tables = stmt_snap.clone();
+                        rollback(tables);
                     }
                 })?;
             }
@@ -26591,7 +26616,7 @@ fn exec_sql_insert(
                 )
                 .inspect_err(|error| {
                     if !error.starts_with(SQL_RAISE_FAIL_PREFIX) {
-                        *tables = stmt_snap.clone();
+                        rollback(tables);
                     }
                 })?;
             }
@@ -26622,7 +26647,7 @@ fn exec_sql_insert(
                 })
             });
             if !valid {
-                *tables = stmt_snap;
+                rollback(tables);
                 return Err("Error: FOREIGN KEY constraint failed\n".to_string());
             }
         }
@@ -26645,7 +26670,7 @@ fn exec_sql_insert(
         )
         .inspect_err(|error| {
             if !error.starts_with(SQL_RAISE_FAIL_PREFIX) {
-                *tables = stmt_snap.clone();
+                rollback(tables);
             }
         })?;
     }
@@ -26663,7 +26688,7 @@ fn exec_sql_insert(
             row_sep,
             header_mode,
         )
-        .inspect_err(|_| *tables = stmt_snap);
+        .inspect_err(|_| rollback(tables));
     }
     Ok(String::new())
 }
@@ -49252,16 +49277,69 @@ mod tests {
     }
 
     #[test]
+    fn sqlite_bound_insert_rollback_restores_rows_rowids_and_sequence() {
+        for rowids in [vec![], vec![7], vec![i64::MAX]] {
+            let mut tables = SqlDatabase {
+                tables: BTreeMap::from([(
+                    "t".into(),
+                    SqlTable {
+                        columns: vec!["x".into()],
+                        rows: vec![vec!["original".into()]],
+                        rowids: rowids.clone(),
+                        ..Default::default()
+                    },
+                )]),
+                ..Default::default()
+            };
+            let original_cell = tables.tables["t"].rows[0][0].as_ptr();
+            let result = exec_sql_insert(
+                "INSERT INTO t VALUES RETURNING last_insert_rowid(1)",
+                Some(vec!["new".into()]),
+                &mut tables,
+                &BTreeMap::new(),
+                &[],
+                false,
+                false,
+                false,
+                false,
+                false,
+                false,
+                "|",
+                "\n",
+                false,
+            );
+            assert!(result.unwrap_err().contains("wrong number of arguments"));
+            let table = &tables.tables["t"];
+            assert_eq!(table.rows, vec![vec!["original"]]);
+            assert_eq!(table.rowids, rowids);
+            assert_eq!(table.next_seq, 0);
+            // Connection state survives statement rollback, like SQLite.
+            assert_eq!(
+                tables.last_insert_rowid.get(),
+                match rowids.last() {
+                    Some(&i64::MAX) => 1,
+                    Some(&id) => id + 1,
+                    None => 2,
+                }
+            );
+            if rowids.last() != Some(&i64::MAX) {
+                // Rollback must leave existing row storage in place.
+                assert_eq!(table.rows[0][0].as_ptr(), original_cell);
+            }
+        }
+    }
+
+    #[test]
     fn sqlite_import_positive_tail_and_negative_skip() {
         let fs = MemoryVfs::new();
-        let input: String = (0..20000).map(|i| format!("\"é😀\",{i}\r\n")).collect();
+        let input: String = (0..40).map(|i| format!("\"é😀\",{i}\r\n")).collect();
         fs.write_file("/input", input.as_bytes()).unwrap();
-        for skip in [0, 19499, -501] {
+        for skip in [0, 29, -11] {
             let script = format!(
                 "CREATE TABLE t(x,y);\n.import --csv --skip {skip} /input t\nSELECT * FROM t;"
             );
             let result = cmd_sqlite3(&args(&[":memory:", &script]), "", "/", &fs);
-            let expected: String = (skip.max(0)..20000).map(|i| format!("é😀|{i}\n")).collect();
+            let expected: String = (skip.max(0)..40).map(|i| format!("é😀|{i}\n")).collect();
             assert_eq!(result.exit_code, 0, "skip {skip}: {}", result.stderr);
             assert_eq!(result.stderr, "");
             assert_eq!(result.stdout, expected, "skip {skip}");

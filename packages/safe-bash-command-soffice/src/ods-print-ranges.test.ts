@@ -56,32 +56,49 @@ for (const variant of ["", "-a1", "-c7"]) it(`honors ODS print selection ${varia
   }
 });
 
-function fixture(selection?: string) {
+function fixture(selection?: string, sheetName = "O'Brien. Sheet", second = false) {
   const encode = (value: string) => new TextEncoder().encode(value);
   return createStoredZipArchive({
     mimetype: encode("application/vnd.oasis.opendocument.spreadsheet"),
-    "content.xml": encode(`<office:document-content xmlns:office="urn:oasis:names:tc:opendocument:xmlns:office:1.0" xmlns:table="urn:oasis:names:tc:opendocument:xmlns:table:1.0" xmlns:text="urn:oasis:names:tc:opendocument:xmlns:text:1.0"><office:body><office:spreadsheet><table:table table:name="O'Brien. Sheet"${selection === undefined ? "" : ` table:print-ranges="${selection}"`}>
+    "styles.xml": encode(`<office:document-styles xmlns:office="urn:oasis:names:tc:opendocument:xmlns:office:1.0" xmlns:style="urn:oasis:names:tc:opendocument:xmlns:style:1.0" xmlns:text="urn:oasis:names:tc:opendocument:xmlns:text:1.0"><office:styles><style:style style:name="sheet" style:family="table" style:master-page-name="Default"/></office:styles><office:master-styles><style:master-page style:name="Default"><style:header><text:p>HEADER <text:page-number>1</text:page-number></text:p></style:header><style:footer><text:p>FOOTER <text:page-number>1</text:page-number></text:p></style:footer></style:master-page></office:master-styles></office:document-styles>`),
+    "content.xml": encode(`<office:document-content xmlns:office="urn:oasis:names:tc:opendocument:xmlns:office:1.0" xmlns:table="urn:oasis:names:tc:opendocument:xmlns:table:1.0" xmlns:text="urn:oasis:names:tc:opendocument:xmlns:text:1.0"><office:body><office:spreadsheet><table:table table:style-name="sheet" table:name="${sheetName}"${selection === undefined ? "" : ` table:print-ranges="${selection}"`}>
       <table:table-row><table:table-cell office:value-type="string"><text:p>EXCLUDED</text:p></table:table-cell></table:table-row>
       <table:table-row table:number-rows-repeated="5"><table:table-cell/></table:table-row>
       <table:table-row><table:table-cell table:number-columns-repeated="2"/><table:table-cell office:value-type="string"><text:p>SELECTED</text:p></table:table-cell></table:table-row>
+      ${second ? '<table:table-row><table:table-cell table:number-columns-repeated="3"/><table:table-cell office:value-type="string"><text:p>SECOND</text:p></table:table-cell></table:table-row>' : ""}
     </table:table></office:spreadsheet></office:body></office:document-content>`)
   });
 }
 
 for (const route of ["buffered", "command"]) {
-  it(`parses multiple ODF ranges with quoted sheet names and absolute/local endpoints (${route})`, async () => {
-    const bytes = await convert(fixture("$'O''Brien. Sheet'.$C$7:.$C$7  $'O''Brien. Sheet'.$D$8:$'O''Brien. Sheet'.$D$8"), route);
-    const pdf = PdfDocument.load(bytes);
-    assert.equal(pdf.pageCount, 2);
-    assert.ok(pdf.getPage(0).extractText().includes("SELECTED"));
-    assert.ok(!pdf.getPage(1).extractText().includes("SELECTED"));
-    assert.ok(!pdf.extractText().includes("EXCLUDED"));
-  });
   it(`keeps implicit ODS print extents (${route})`, async () => {
     const pdf = PdfDocument.load(await convert(fixture(), route));
     assert.equal(pdf.pageCount, 1);
     assert.ok(pdf.extractText().includes("EXCLUDED"));
     assert.ok(pdf.extractText().includes("SELECTED"));
+  });
+}
+
+// Native LibreOffice 26.8 skips the empty member in either order; a populated
+// second member gets its own page. Quoted sheet names have the same behavior.
+for (const sheetName of ["Sayfa1", "O'Brien. Sheet"]) for (const reverse of [false, true]) for (const second of [false, true]) {
+  it(`omits empty ODS range members with API parity (${sheetName}, reverse=${reverse}, second=${second})`, async () => {
+    const prefix = sheetName === "Sayfa1" ? "Sayfa1." : "$'O''Brien. Sheet'.";
+    const ranges = [`${prefix}$C$7:.$C$7`, `${prefix}$D$8:.$D$8`];
+    if (reverse) ranges.reverse();
+    const input = fixture(ranges.join("  "), sheetName, second);
+    const bytes = await convert(input, "buffered");
+    assert.deepEqual(await convert(input, "command"), bytes);
+    const pdf = PdfDocument.load(bytes);
+    assert.equal(pdf.pageCount, second ? 2 : 1);
+    assert.ok(!pdf.extractText().includes("EXCLUDED"));
+    const markers = second ? (reverse ? ["SECOND", "SELECTED"] : ["SELECTED", "SECOND"]) : ["SELECTED"];
+    for (const [index, marker] of markers.entries()) {
+      const text = pdf.getPage(index).extractText();
+      assert.ok(text.includes(marker), text);
+      assert.ok(text.includes(`HEADER ${index + 1}`), text);
+      assert.ok(text.includes(`FOOTER ${index + 1}`), text);
+    }
   });
 }
 

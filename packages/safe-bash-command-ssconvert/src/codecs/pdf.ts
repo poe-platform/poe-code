@@ -933,8 +933,29 @@ export async function writePdf(book: Workbook, options: readonly string[], conte
           }
         }
       }
+      let selectedAreas = printAreas.length ? printAreas : [area];
+      if (sheet.view?.odf && printAreas.length > 1) {
+        const populated = printAreas.filter(range => {
+          tick();
+          if (cells.some(cell => {
+            tick();
+            return cell.row >= range.startRow && cell.row <= range.endRow && cell.column >= range.startColumn && cell.column <= range.endColumn &&
+              !hiddenRows.has(cell.row) && !hiddenColumns.has(cell.column) && hasPrintContent(cell);
+          })) return true;
+          const left = positions.column(range.startColumn).start, top = positions.row(range.startRow).start;
+          const lastColumn = positions.column(range.endColumn), lastRow = positions.row(range.endRow);
+          return objects.some(({rectangle}) => {
+            tick();
+            return rectangle.x < lastColumn.start + lastColumn.size && rectangle.y < lastRow.start + lastRow.size &&
+              rectangle.x + rectangle.width > left && rectangle.y + rectangle.height > top;
+          });
+        });
+        // Calc omits empty members of mixed selections, before numbering pages.
+        // Keep the existing blank-selection fallback when no member has content.
+        if (populated.length) selectedAreas = populated;
+      }
       let startPage = print.firstPageNumber ?? nextPageNumber;
-      for (const printArea of printAreas.length ? printAreas : [area]) {
+      for (const printArea of selectedAreas) {
         const layout = layoutPrintPages({ area: printArea, startPage, defaultRowPoints: typeof sheet.view?.defaultRowHeight === "number" ? sheet.view.defaultRowHeight : 12.75,
           defaultColumnPoints: typeof sheet.view?.defaultColumnWidth === "number" ? sheet.view.defaultColumnWidth : 48,
           ...(sheet.rows ? { rows: sheet.rows } : {}), ...(effectiveColumns(sheet) ? { columns: effectiveColumns(sheet)! } : {}),

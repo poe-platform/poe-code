@@ -1,0 +1,122 @@
+[
+  {
+    "name": "literal",
+    "input": ".headers on\nSELECT 1 a;\n",
+    "stdout": "a\n1\n"
+  },
+  {
+    "name": "function",
+    "input": ".headers on\nSELECT concat(1,2) a;\n",
+    "stdout": "a\n12\n"
+  },
+  {
+    "name": "expression",
+    "input": ".headers on\nSELECT 1 + 2 total;\n",
+    "stdout": "total\n3\n"
+  },
+  {
+    "name": "parenthesized expression",
+    "input": ".headers on\nSELECT (1 + 2)total;\n",
+    "stdout": "total\n3\n"
+  },
+  {
+    "name": "quoted aliases",
+    "input": ".headers on\nSELECT 1 \"a\"\"b\", 2 'a''b', 3 `a``b`, 4 [a b], 5 \"\", 6 \"λ, AS )\";\n",
+    "stdout": "a\"b|a'b|a`b|a b||λ, AS )\n1|2|3|4|5|6\n"
+  },
+  {
+    "name": "quoted adjacent alias",
+    "input": ".headers on\nSELECT 1\"a\";\n",
+    "stdout": "a\n1\n"
+  },
+  {
+    "name": "table projections and ordering",
+    "input": ".headers on\nCREATE TABLE t(x);\nINSERT INTO t VALUES(2),(1);\nSELECT x value, abs(-x) magnitude FROM t ORDER BY value;\n",
+    "stdout": "value|magnitude\n1|1\n2|2\n"
+  },
+  {
+    "name": "derived table",
+    "input": ".headers on\nSELECT a FROM (SELECT 1 a);\n",
+    "stdout": "a\n1\n"
+  },
+  {
+    "name": "CTE",
+    "input": ".headers on\nWITH c AS (SELECT 1 a) SELECT a FROM c;\n",
+    "stdout": "a\n1\n"
+  },
+  {
+    "name": "CTAS",
+    "input": ".headers on\nCREATE TABLE t AS SELECT 1 a, concat(1,2) b;\nSELECT a,b FROM t;\nPRAGMA table_info(t);\n",
+    "stdout": "a|b\n1|12\ncid|name|type|notnull|dflt_value|pk\n0|a||0||0\n1|b||0||0\n"
+  },
+  {
+    "name": "empty CTAS schema",
+    "input": ".headers on\nCREATE TABLE t AS SELECT 1 a WHERE 0;\nPRAGMA table_info(t);\n",
+    "stdout": "cid|name|type|notnull|dflt_value|pk\n0|a||0||0\n"
+  },
+  {
+    "name": "view schema",
+    "input": ".headers on\nCREATE VIEW v AS SELECT 1 a, 2 \"b b\";\nPRAGMA table_info(v);\nSELECT * FROM v;\n",
+    "stdout": "cid|name|type|notnull|dflt_value|pk\n0|a||0||0\n1|b b||0||0\na|b b\n1|2\n"
+  },
+  {
+    "name": "aggregate",
+    "input": ".headers on\nCREATE TABLE t(x);\nINSERT INTO t VALUES(2),(1);\nSELECT sum(x) total FROM t;\n",
+    "stdout": "total\n3\n"
+  },
+  {
+    "name": "window",
+    "input": ".headers on\nCREATE TABLE t(x);\nINSERT INTO t VALUES(2),(1);\nSELECT row_number() OVER (ORDER BY x) ordinal FROM t ORDER BY ordinal;\n",
+    "stdout": "ordinal\n1\n2\n"
+  },
+  {
+    "name": "case",
+    "input": ".headers on\nSELECT CASE WHEN 1 THEN 2 ELSE 3 END result;\n",
+    "stdout": "result\n2\n"
+  },
+  {
+    "name": "explicit alias",
+    "input": ".headers on\nSELECT 1 AS a, CAST(2 AS INTEGER) AS b;\n",
+    "stdout": "a|b\n1|2\n"
+  },
+  {
+    "name": "arithmetic and comparison operands",
+    "input": ".headers on\nCREATE TABLE t(a,b);\nINSERT INTO t VALUES(2,3);\nSELECT a + b, a < b, a = b, a BETWEEN a AND b, a IS b FROM t;\n",
+    "stdout": "a + b|a < b|a = b|a BETWEEN a AND b|a IS b\n5|1|0|1|0\n"
+  },
+  {
+    "name": "collation operand",
+    "input": ".headers on\nSELECT 'a' COLLATE NOCASE;\n",
+    "stdout": "'a' COLLATE NOCASE\na\n"
+  },
+  {
+    "name": "collation and alias",
+    "input": ".headers on\nSELECT 'a' COLLATE NOCASE label;\n",
+    "stdout": "label\na\n"
+  },
+  {
+    "name": "expression ending keywords",
+    "input": ".headers on\nSELECT NOT TRUE, 1 IS NULL, CASE WHEN 1 THEN 2 END;\n",
+    "stdout": "NOT TRUE|1 IS NULL|CASE WHEN 1 THEN 2 END\n0|0|2\n"
+  },
+  {
+    "name": "qualified and quoted operands",
+    "input": ".headers on\nCREATE TABLE t(a,b);\nINSERT INTO t VALUES(2,3);\nSELECT t.a, a + \"b\", a < [b] FROM t;\n",
+    "stdout": "a|a + \"b\"|a < [b]\n2|5|1\n"
+  },
+  {
+    "name": "literal boundaries",
+    "input": ".headers on\nSELECT X'6162', 1e-2, 0xff, 'a' || 'b';\n",
+    "stdout": "X'6162'|1e-2|0xff|'a' || 'b'\nab|0.01|255|ab\n"
+  },
+  {
+    "name": "arithmetic and comparison aliases",
+    "input": ".headers on\nCREATE TABLE t(a,b);\nINSERT INTO t VALUES(2,3);\nSELECT a + b total, a < b smaller FROM t;\n",
+    "stdout": "total|smaller\n5|1\n"
+  },
+  {
+    "name": "scalar subquery metadata",
+    "input": ".headers on\nCREATE TABLE t(a INTEGER);\nINSERT INTO t VALUES(1);\nCREATE TABLE u AS SELECT (SELECT a value FROM t) result;\nPRAGMA table_info(u);\nSELECT result FROM u;\n",
+    "stdout": "cid|name|type|notnull|dflt_value|pk\n0|result|INT|0||0\nresult\n1\n"
+  }
+]

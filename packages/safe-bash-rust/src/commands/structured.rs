@@ -29881,7 +29881,7 @@ fn eval_sql_select(
             .into_iter()
             .map(|raw| {
                 let trimmed = raw.trim();
-                split_sql_explicit_alias(trimmed).unwrap_or_else(|| (trimmed, sqlite_parameters::label(trimmed, &tables.parameter_names)))
+                split_sql_projection_alias(trimmed).unwrap_or_else(|| (trimmed, sqlite_parameters::label(trimmed, &tables.parameter_names)))
             })
             .collect();
         let aliases: Vec<_> = targets.iter().map(|(_, alias)| alias.clone()).collect();
@@ -30049,7 +30049,7 @@ fn eval_sql_select(
                     }
                     return Ok(columns);
                 }
-                let (expr_s, alias) = if let Some(target) = split_sql_explicit_alias(trimmed) {
+                let (expr_s, alias) = if let Some(target) = split_sql_projection_alias(trimmed) {
                     target
                 } else {
                     let def_alias = sql_column_reference(trimmed)
@@ -31039,75 +31039,8 @@ fn exec_sql_aggregate_select(
     let mut exprs: Vec<(String, String)> = Vec::new();
     for item in raw_items {
         let trimmed = item.trim();
-        let tokens = sql_identifier_tokens(trimmed);
-        let alias = tokens
-            .split_last()
-            .and_then(|((start, end, name), prefix)| {
-                let (previous_start, previous_end, _) = prefix.last()?;
-                let raw_alias = &trimmed[*start..*end];
-                let previous = trimmed[*previous_start..*previous_end].trim();
-                let quoted = raw_alias.starts_with(['\'', '"', '`', '[']);
-                if !quoted
-                    && (!raw_alias.starts_with(|c: char| c.is_alphabetic() || c == '_')
-                        || matches!(
-                            raw_alias.to_ascii_uppercase().as_str(),
-                            "NULL" | "TRUE" | "FALSE" | "END" | "ISNULL" | "NOTNULL"
-                        ))
-                {
-                    return None;
-                }
-                // Only a final, top-level name can alias the complete expression.
-                let depth = prefix.iter().fold(0i32, |depth, (start, end, _)| {
-                    match &trimmed[*start..*end] {
-                        "(" => depth + 1,
-                        ")" => depth - 1,
-                        _ => depth,
-                    }
-                });
-                if depth != 0 {
-                    return None;
-                }
-                let expression_end = if previous.eq_ignore_ascii_case("AS") {
-                    *previous_start
-                } else {
-                    // Do not consume the right operand of an operator or a collation.
-                    if !previous.ends_with(|c: char| {
-                        c.is_alphanumeric() || matches!(c, '_' | '$' | ')' | '\'' | '"' | '`' | ']')
-                    }) || matches!(
-                        previous.to_ascii_uppercase().as_str(),
-                        "AND"
-                            | "OR"
-                            | "NOT"
-                            | "IS"
-                            | "IN"
-                            | "LIKE"
-                            | "GLOB"
-                            | "REGEXP"
-                            | "MATCH"
-                            | "ESCAPE"
-                            | "BETWEEN"
-                            | "COLLATE"
-                            | "FROM"
-                            | "WHEN"
-                            | "THEN"
-                            | "ELSE"
-                    ) {
-                        return None;
-                    }
-                    *start
-                };
-                let alias = if raw_alias.starts_with('\'') {
-                    raw_alias
-                        .strip_prefix('\'')?
-                        .strip_suffix('\'')?
-                        .replace("''", "'")
-                } else {
-                    name.clone()
-                };
-                Some((trimmed[..expression_end].trim().to_string(), alias))
-            });
-        if let Some((expression, alias)) = alias {
-            exprs.push((expression, alias));
+        if let Some((expression, alias)) = split_sql_projection_alias(trimmed) {
+            exprs.push((expression.to_string(), alias));
         } else {
             let def_alias = trimmed
                 .split('.')
@@ -31587,13 +31520,25 @@ fn split_sql_projection(query: &str) -> Vec<&str> {
     items
 }
 
-fn split_sql_explicit_alias(expression: &str) -> Option<(&str, String)> {
+fn split_sql_projection_alias(expression: &str) -> Option<(&str, String)> {
     let tokens = sql_identifier_tokens(expression);
-    let ((alias_start, _, _), prefix) = tokens.split_last()?;
-    let (as_start, as_end, _) = prefix.last()?;
-    if !expression[*as_start..*as_end].eq_ignore_ascii_case("AS") {
+    let ((alias_start, alias_end, _), prefix) = tokens.split_last()?;
+    let (previous_start, previous_end, _) = prefix.last()?;
+    let previous = &expression[*previous_start..*previous_end];
+    let raw_alias = &expression[*alias_start..*alias_end];
+    let explicit = previous.eq_ignore_ascii_case("AS");
+    let quoted = raw_alias.starts_with(['\'', '"', '`', '[']);
+    if !quoted
+        && (!raw_alias.starts_with(|c: char| c.is_alphabetic() || c == '_')
+            || !explicit
+                && matches!(
+                    raw_alias.to_ascii_uppercase().as_str(),
+                    "NULL" | "TRUE" | "FALSE" | "END" | "ISNULL" | "NOTNULL"
+                ))
+    {
         return None;
     }
+    // Only a final, top-level name can alias the complete expression.
     let depth = prefix.iter().fold(0i32, |depth, (start, end, _)| {
         match &expression[*start..*end] {
             "(" => depth + 1,
@@ -31604,9 +31549,41 @@ fn split_sql_explicit_alias(expression: &str) -> Option<(&str, String)> {
     if depth != 0 {
         return None;
     }
+    let expression_end = if explicit {
+        *previous_start
+    } else {
+        // Keep operands, collation names and blob literals in the expression.
+        if !previous.ends_with(|c: char| {
+            c.is_alphanumeric() || matches!(c, '_' | '$' | ')' | '\'' | '"' | '`' | ']' | '?')
+        }) || matches!(
+            previous.to_ascii_uppercase().as_str(),
+            "AND"
+                | "OR"
+                | "NOT"
+                | "IS"
+                | "IN"
+                | "LIKE"
+                | "GLOB"
+                | "REGEXP"
+                | "MATCH"
+                | "ESCAPE"
+                | "BETWEEN"
+                | "COLLATE"
+                | "FROM"
+                | "WHEN"
+                | "THEN"
+                | "ELSE"
+        ) || previous.eq_ignore_ascii_case("X")
+            && *previous_end == *alias_start
+            && raw_alias.starts_with('\'')
+        {
+            return None;
+        }
+        *alias_start
+    };
     let (alias, rest) = sql_identifier(&expression[*alias_start..])?;
     rest.is_empty()
-        .then(|| (expression[..*as_start].trim_end(), alias))
+        .then(|| (expression[..expression_end].trim_end(), alias))
 }
 
 fn split_top_level_sql_cmp<'a>(s: &'a str, op: &str) -> Option<(&'a str, &'a str)> {
@@ -34758,7 +34735,7 @@ fn sql_projection_metadata(
             .min()
             .unwrap_or(inner.len());
         let target = inner[6..end].trim();
-        let target = split_sql_explicit_alias(target).map_or(target, |(expression, _)| expression);
+        let target = split_sql_projection_alias(target).map_or(target, |(expression, _)| expression);
         return sql_projection_metadata(target, columns, metadata, tables, views);
     }
     if upper.starts_with("SELECT ") || upper.starts_with("WITH ") {

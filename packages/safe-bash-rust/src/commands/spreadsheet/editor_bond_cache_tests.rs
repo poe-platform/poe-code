@@ -36,27 +36,7 @@ fn upstream_regular_and_odd_bond_excel_formula_caches() {
             let (sheet, row, col) = (index("sheet"), index("row"), index("column"));
             let cell = book.sheets[sheet].cells.get(&(row, col));
             let actual = cell.and_then(|c| c.value.as_ref());
-            // These long odd-last coupons use fixed Actual/360 and Actual/365
-            // denominators. The historical Excel caches use projected periods;
-            // retain the fixed-day behavior covered by editor_odd_bond_tests.
-            let fixed_days = if sheet == 2 && col == 8 {
-                match row {
-                    2 | 8 => Some((7.5, 0.0589, 360.)),
-                    3 | 9 => Some((8., 0.0711, 365.)),
-                    _ => None,
-                }
-            } else {
-                None
-            };
-            let expected_fixed = fixed_days.map(|(coupon, rate, year)| {
-                json::Value::Number(
-                    (120. + coupon * 3698. / year) / (1. + rate * 3652. / year)
-                        - coupon * 46. / year,
-                )
-            });
-            let expected = expected_fixed
-                .as_ref()
-                .unwrap_or_else(|| case.get("expected").unwrap());
+            let expected = case.get("expected").unwrap();
             let matches = match (actual, expected) {
                 (Some(Value::Number(a)), json::Value::Number(b)) => {
                     (*a - *b).abs() <= 1e-10 * b.abs().max(1.)

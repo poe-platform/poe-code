@@ -67,21 +67,24 @@ fn odd_bonds_match_reference_examples_and_zero_rates() {
     }
 }
 #[test]
-fn odd_last_bonds_use_fixed_actual_year_denominators() {
+fn odd_last_bonds_use_projected_coupon_lengths_for_actual_bases() {
     for date1904 in [false, true] {
         let mut book = Spreadsheet::new();
         book.options.date1904 = date1904;
-        for (basis, year) in [(2, 360.), (3, 365.)] {
-            for frequency in [1, 2, 4] {
-                // Short and long final coupons, including settlement after a
-                // projected coupon date. Actual days must not become periods.
-                for (last_year, accrued_days, total_days) in [(2024, 60., 61.), (2023, 425., 426.)]
-                {
+        for basis in 1..=3 {
+            // Jan 15, 2024 to Jan/Jul/Apr 15 spans 366/182/91 days.
+            // The earlier 2023 coupons are complete periods, even when their
+            // actual lengths differ. These calendar fractions also agree with
+            // IronCalc's unmodified PRICE_YIELD.xlsx cache regression.
+            for (frequency, length) in [(1, 366.), (2, 182.), (4, 91.)] {
+                for (last_year, complete) in [(2024, 0.), (2023, frequency as f64)] {
                     let dates = format!("DATE(2024,3,15),DATE(2024,3,16),DATE({last_year},1,15)");
-                    let gross = 100. + 6. * total_days / year;
-                    let accrued = 6. * accrued_days / year;
-                    let expected_yield = (gross / (99.98 + accrued) - 1.) * year;
-                    let expected_price = gross / (1. + 0.13 / year) - accrued;
+                    let coupon = 6. / frequency as f64;
+                    let gross = 100. + coupon * (complete + 61. / length);
+                    let accrued = coupon * (complete + 60. / length);
+                    let annualized_days = length * frequency as f64;
+                    let expected_yield = (gross / (99.98 + accrued) - 1.) * annualized_days;
+                    let expected_price = gross / (1. + 0.13 / annualized_days) - accrued;
                     for (name, amount, expected) in [
                         ("ODDLYIELD", 99.98, expected_yield),
                         ("ODDLPRICE", 0.13, expected_price),

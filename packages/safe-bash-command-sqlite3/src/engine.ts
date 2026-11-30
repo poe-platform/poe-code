@@ -4776,7 +4776,8 @@ export class SqliteDatabase {
     yield* this.validateColumns(upsertWhere, upsertBindings, positionalParams, cteScope);
 
     let insertedCount = 0;
-    const affectedRows: TableRow[] = [];
+    const returningTokens = returningIdx === -1 ? null : tokens.slice(returningIdx + 1);
+    const returned = returningTokens ? yield* this.evaluateReturning(tbl, [], returningTokens, positionalParams, cteScope) : null;
 
     for (const vRow of valueRows) {
       yield;
@@ -4803,7 +4804,7 @@ export class SqliteDatabase {
 
       if (isView) {
         if (yield* this.fireTriggers(tbl, "INSTEAD OF", "INSERT", undefined, data)) {
-          affectedRows.push({rowid: -1, data});
+          if (returningTokens) returned!.rows.push(...(yield* this.evaluateReturning(tbl, [{rowid: -1, data}], returningTokens, positionalParams, cteScope)).rows);
         }
         continue;
       }
@@ -4894,9 +4895,9 @@ export class SqliteDatabase {
           }
           conflictRow.data = newData;
           yield* this.applyForeignKeyActions(tbl, oldData, newData);
+          if (returningTokens) returned!.rows.push(...(yield* this.evaluateReturning(tbl, [conflictRow], returningTokens, positionalParams, cteScope)).rows);
           yield* this.fireTriggers(tbl, "AFTER", "UPDATE", oldData, newData);
           insertedCount += 1;
-          affectedRows.push(conflictRow);
           continue;
         }
         if (conflictAction === "REPLACE") {
@@ -4919,22 +4920,14 @@ export class SqliteDatabase {
       }
       if (!tbl.withoutRowId) this.lastInsertRowid = rowid;
       insertedCount += 1;
-      affectedRows.push(candidate);
+      if (returningTokens) returned!.rows.push(...(yield* this.evaluateReturning(tbl, [candidate], returningTokens, positionalParams, cteScope)).rows);
       yield* this.fireTriggers(tbl, "AFTER", "INSERT", undefined, candidate.data);
     }
 
-    const result = returningIdx !== -1
-      ? yield* this.evaluateReturning(
-          tbl,
-          affectedRows,
-          tokens.slice(returningIdx + 1),
-          positionalParams,
-          cteScope
-        )
-      : null;
     this.lastChanges = insertedCount;
     this.totalChanges += insertedCount;
-    return result;
+
+    return returned;
   }
 
   private parseSetAssignments(tokens: Token[]): {
@@ -5123,17 +5116,10 @@ export class SqliteDatabase {
       yield* this.validateColumns(assignment.expr, bindings, positionalParams, _cteScope);
     }
     yield* this.validateColumns(whereExpr, bindings, positionalParams, _cteScope);
-    if (returningIdx !== -1)
-      yield* this.evaluateReturning(
-        tbl,
-        [],
-        tokens.slice(returningIdx + 1),
-        positionalParams,
-        _cteScope
-      );
+    const returningTokens = returningIdx === -1 ? null : tokens.slice(returningIdx + 1);
+    const returned = returningTokens ? yield* this.evaluateReturning(tbl, [], returningTokens, positionalParams, _cteScope) : null;
 
     let updated = 0;
-    const affectedRows: TableRow[] = [];
 
     // Materialize matching contexts before writes, including self-joins.
     const matches = yield* stepFlatMap(targetRows ?? tbl.rows, function* (row) {
@@ -5181,7 +5167,7 @@ export class SqliteDatabase {
       }
       if (isView) {
         if (yield* this.fireTriggers(tbl, "INSTEAD OF", "UPDATE", oldData, newData)) {
-          affectedRows.push({rowid: row.rowid, data: newData});
+          if (returningTokens) returned!.rows.push(...(yield* this.evaluateReturning(tbl, [{rowid: row.rowid, data: newData}], returningTokens, positionalParams, _cteScope)).rows);
         }
         continue;
       }
@@ -5211,22 +5197,14 @@ export class SqliteDatabase {
       tbl.nextRowId = tbl.rows.length ? nextInteger(tbl.rows.reduce<number | bigint>((max, row) => maxInteger(max, row.rowid), tbl.rows[0]!.rowid)) : 1;
       tbl.maxAutoInc = maxInteger(tbl.maxAutoInc, row.rowid);
       updated += 1;
-      affectedRows.push(row);
+      if (returningTokens) returned!.rows.push(...(yield* this.evaluateReturning(tbl, [row], returningTokens, positionalParams, _cteScope)).rows);
       yield* this.fireTriggers(tbl, "AFTER", "UPDATE", oldData, newData);
     }
 
-    const result = returningIdx !== -1
-      ? yield* this.evaluateReturning(
-          tbl,
-          affectedRows,
-          tokens.slice(returningIdx + 1),
-          positionalParams,
-          _cteScope
-        )
-      : null;
     this.lastChanges = updated;
     this.totalChanges += updated;
-    return result;
+
+    return returned;
   }
 
   private *executeDelete(
@@ -5289,16 +5267,9 @@ export class SqliteDatabase {
       positionalParams,
       _cteScope
     );
-    if (returningIdx !== -1)
-      yield* this.evaluateReturning(
-        tbl,
-        [],
-        tokens.slice(returningIdx + 1),
-        positionalParams,
-        _cteScope
-      );
-
-    const deletedRows: TableRow[] = [];
+    const returningTokens = returningIdx === -1 ? null : tokens.slice(returningIdx + 1);
+    const returned = returningTokens ? yield* this.evaluateReturning(tbl, [], returningTokens, positionalParams, _cteScope) : null;
+    let deleted = 0;
 
     for (const row of [...(targetRows ?? tbl.rows)]) {
       yield;
@@ -5312,7 +5283,7 @@ export class SqliteDatabase {
       }
       if (isView) {
         if (yield* this.fireTriggers(tbl, "INSTEAD OF", "DELETE", row.data, undefined)) {
-          deletedRows.push(row);
+          if (returningTokens) returned!.rows.push(...(yield* this.evaluateReturning(tbl, [row], returningTokens, positionalParams, _cteScope)).rows);
         }
         continue;
       }
@@ -5323,23 +5294,16 @@ export class SqliteDatabase {
       if (rowIndex === -1) continue;
       tbl.rows.splice(rowIndex, 1);
       if (nextInteger(row.rowid) === tbl.nextRowId) tbl.nextRowId = tbl.rows.length ? nextInteger(tbl.rows.reduce<number | bigint>((max, row) => maxInteger(max, row.rowid), tbl.rows[0]!.rowid)) : 1;
-      deletedRows.push(row);
+      deleted += 1;
       yield* this.applyForeignKeyActions(tbl, row.data);
+      if (returningTokens) returned!.rows.push(...(yield* this.evaluateReturning(tbl, [row], returningTokens, positionalParams, _cteScope)).rows);
       yield* this.fireTriggers(tbl, "AFTER", "DELETE", row.data, undefined);
     }
 
-    const result = returningIdx !== -1
-      ? yield* this.evaluateReturning(
-          tbl,
-          deletedRows,
-          tokens.slice(returningIdx + 1),
-          positionalParams,
-          _cteScope
-        )
-      : null;
-    this.lastChanges = isView ? 0 : deletedRows.length;
+    this.lastChanges = deleted;
     this.totalChanges += this.lastChanges;
-    return result;
+
+    return returned;
   }
 
   private *evaluateReturning(

@@ -218,5 +218,75 @@
     "stdout": "2|2\n",
     "stderr": "",
     "exitCode": 0
+  },
+  {
+    "name": "returning-rowid",
+    "args": [
+      ":memory:"
+    ],
+    "input": "CREATE TABLE t(x); INSERT INTO t VALUES(1),(2) RETURNING x,last_insert_rowid();",
+    "stdout": "1|1\n2|2\n",
+    "stderr": "",
+    "exitCode": 0
+  },
+  {
+    "name": "returning-after-insert",
+    "args": [
+      ":memory:"
+    ],
+    "input": "CREATE TABLE t(x); CREATE TABLE log(x); CREATE TRIGGER ti AFTER INSERT ON t BEGIN INSERT INTO log VALUES(new.x); END; INSERT INTO t VALUES(1),(2) RETURNING x,changes(),total_changes(),last_insert_rowid(); SELECT changes(),total_changes();",
+    "stdout": "1|0|0|1\n2|0|1|2\n2|4\n",
+    "stderr": "",
+    "exitCode": 0
+  },
+  {
+    "name": "returning-delete",
+    "args": [
+      ":memory:"
+    ],
+    "input": "CREATE TABLE t(x); INSERT INTO t VALUES(1),(2); DELETE FROM t RETURNING x,changes(),total_changes(); SELECT changes(),total_changes();",
+    "stdout": "1|2|2\n2|2|2\n2|4\n",
+    "stderr": "",
+    "exitCode": 0
+  },
+  {
+    "name": "returning-after-update",
+    "args": [
+      ":memory:"
+    ],
+    "input": "CREATE TABLE t(x); CREATE TABLE log(x); INSERT INTO t VALUES(1),(2); CREATE TRIGGER tu AFTER UPDATE ON t BEGIN INSERT INTO log VALUES(new.x); END; UPDATE t SET x=x+10 RETURNING x,changes(),total_changes(); SELECT changes(),total_changes();",
+    "stdout": "11|2|2\n12|2|3\n2|6\n",
+    "stderr": "",
+    "exitCode": 0
+  },
+  {
+    "name": "returning-after-delete",
+    "args": [
+      ":memory:"
+    ],
+    "input": "CREATE TABLE t(x); CREATE TABLE log(x); INSERT INTO t VALUES(1),(2); CREATE TRIGGER td AFTER DELETE ON t BEGIN INSERT INTO log VALUES(old.x); END; DELETE FROM t RETURNING x,changes(),total_changes(); SELECT changes(),total_changes();",
+    "stdout": "1|2|2\n2|2|3\n2|6\n",
+    "stderr": "",
+    "exitCode": 0
+  },
+  {
+    "name": "returning-upsert",
+    "args": [
+      ":memory:"
+    ],
+    "input": "CREATE TABLE t(id INTEGER PRIMARY KEY,x); INSERT INTO t VALUES(1,10); INSERT INTO t VALUES(1,11),(2,20) ON CONFLICT(id) DO UPDATE SET x=excluded.x RETURNING id,x,changes(),total_changes(),last_insert_rowid(); SELECT changes(),total_changes();",
+    "stdout": "1|11|1|1|1\n2|20|1|1|2\n2|3\n",
+    "stderr": "",
+    "exitCode": 0
+  },
+  {
+    "name": "returning-view",
+    "args": [
+      ":memory:"
+    ],
+    "input": "CREATE TABLE t(x); CREATE VIEW v AS SELECT x FROM t; CREATE TRIGGER vi INSTEAD OF INSERT ON v BEGIN INSERT INTO t VALUES(new.x); END; INSERT INTO v VALUES(1),(2) RETURNING x,changes(),total_changes(),last_insert_rowid(); SELECT changes(),total_changes();",
+    "stdout": "1|0|1|0\n2|0|2|0\n0|2\n",
+    "stderr": "",
+    "exitCode": 0
   }
 ]

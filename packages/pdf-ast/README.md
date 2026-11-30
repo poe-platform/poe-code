@@ -370,7 +370,7 @@ separately admitted state.
 
 `renderRetainedShading(document, node, settings, storage, options)` renders a
 selected shading through retained reads. It shares the buffered renderer for
-all seven PDF shading types, skips ICC profile payloads and unrelated resources,
+all seven PDF shading types, decodes selected ICC profiles, skips unrelated resources,
 and stages only addressable indexed palette entries. `maxWorkingBytes` and
 `onAllocation` cover selected resource snapshots, mesh geometry and the result
 surface together. Mesh records and sampled function tables use caller-authorized
@@ -551,9 +551,9 @@ palettes share asynchronous sample evaluation, including JPEG 2000 tint rows.
 
 `convertRetainedContentColor(document, colorNode, name, components, resources,
 storage, options)` converts vector paint colors with the same calculations as
-buffered evaluation. It resolves selected resources asynchronously, reads ICC
-metadata without loading profiles, and retains only the selected Indexed palette
-entry while validating the remaining decoded stream. Calibrated and tint-function
+buffered evaluation. It resolves selected resources and ICC profiles asynchronously
+and retains only the selected Indexed palette entry while validating the remaining
+decoded stream. Calibrated and tint-function
 state uses the same admission options as retained image colors. The RGB result
 has no borrowed-source lifetime.
 
@@ -1022,6 +1022,9 @@ CMYK paths, gradients, and images use PDF.js's color conversion, including
 indexed palettes and spot colors with a CMYK alternate space.
 CalGray, CalRGB, and Lab use PDF.js's calibrated color conversion for paths,
 gradients, images, indexed palettes, and spot-color alternate spaces.
+ICCBased vector colors, shading and mask backdrops honor RGB/gray matrix/TRC
+profiles, including Adobe RGB, in buffered and retained rendering. Unsupported
+or malformed profiles use their PDF Alternate color space or component fallback.
 Bitmap strokes preserve joins, miter limits, caps and dash continuity, and apply
 opacity once across overlapping segments of the same stroke.
 Zero-length dashes preserve round and square dots in bitmap and SVG output,

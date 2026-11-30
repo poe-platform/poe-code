@@ -36,8 +36,9 @@ function limit(value: number | undefined, fallback: number, name: string) {
   return Math.min(result, Number.MAX_SAFE_INTEGER);
 }
 /** Resolve one color space without following unrelated resources. ICC profiles
- * contribute dictionary metadata only. Palette and tint-function state is
- * admitted before materialization and remains usable after document closure. */
+ * are decoded for vector/shading rendering; image metadata stays lazy. Palette
+ * and tint-function state is admitted before materialization and remains usable
+ * after document closure. */
 function createRetainedColorAccess(document: PdfRetainedReader, storage: PdfIndexStorage, options: PdfRetainedColorOptions, storedFunctions=false) {
   const maximum = limit(options.maxWorkingBytes, Infinity, "maxWorkingBytes");
   const maxStaging = limit(options.maxStagingBytes, Infinity, "maxStagingBytes");
@@ -229,7 +230,8 @@ function createRetainedColorAccess(document: PdfRetainedReader, storage: PdfInde
         const resolved = key === "Alternate" ? await snapshotColor(item, depth + 1) : await resolve(item);
         entries.push({ key: cosName(key), value: resolved ?? { kind: "null" } });
       }
-      return cosArray([family, { kind: "dict", entries }]);
+      const selected: PdfCosDict = { kind: "dict", entries };
+      return cosArray([family, storedFunctions && profile?.kind === "stream" ? cosStream(selected, await decode(profile)) : selected]);
     }
     if (family.decoded === "Indexed" && value.items.length >= 4) {
       const high = await resolve(value.items[2]);
@@ -312,8 +314,8 @@ async function resolveImageColor(access:ReturnType<typeof createRetainedColorAcc
 
 
 /** Resolve the same vector colors as buffered evaluation using retained reads.
- * Palette/function state is admitted; unrelated resources and ICC payloads are
- * not read. The returned RGB value has no retained source lifetime. */
+ * Palette/function/profile state is admitted; unrelated resources are not read.
+ * The returned RGB value has no retained source lifetime. */
 export async function convertRetainedContentColor(document: PdfRetainedReader, node: PdfCosNode | undefined,
   name: string, components: readonly number[], resources: PdfCosDict | undefined, storage: PdfIndexStorage,
   options: PdfRetainedColorOptions = {}): Promise<[number, number, number]> {

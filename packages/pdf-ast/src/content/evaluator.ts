@@ -38,6 +38,7 @@ import { PdfError } from "../errors.js";
 import { bytesToString } from "../bytes.js";
 import { iterateCMapCharacters } from "../fonts/cmap.js";
 import { parseContentEvents, type PdfContentEvent, type PdfContentRange } from "./parser.js";
+import { createIccColorTransform } from "./icc-color.js";
 import { createCalibratedColorSpace } from "./calibrated-color.js";
 import {
   decodeWinAnsiByte,
@@ -382,6 +383,8 @@ export function* colorComponentCountSteps(
   return 3;
 }
 
+const iccTransforms = new WeakMap<PdfCosStream, ReturnType<typeof createIccColorTransform>>();
+
 export function* convertContentColorSteps(
   hasDocument: boolean,
   csNode: import("../ast.js").PdfCosNode | undefined,
@@ -424,6 +427,14 @@ export function* convertContentColorSteps(
     if (family === "ICCBased" && resolved.items[1]) {
       const iccNode = (yield* resolveColorNode(resolved.items[1]));
       const iccDict = iccNode?.kind === "stream" ? iccNode.dict : iccNode?.kind === "dict" ? iccNode : undefined;
+      if (iccNode?.kind === "stream") {
+        if (!iccTransforms.has(iccNode)) {
+          const bytes = (yield { kind: "decode", stream: iccNode, start: 0, length: Infinity }) as Uint8Array;
+          iccTransforms.set(iccNode, createIccColorTransform(bytes));
+        }
+        const transform = iccTransforms.get(iccNode);
+        if (transform) return transform(comps);
+      }
       const altNode = iccDict ? dictGet(iccDict, "Alternate") : undefined;
       if (altNode) {
         return yield* convertContentColorSteps(hasDocument, altNode, "DeviceRGB", comps, activeResources, depth + 1);

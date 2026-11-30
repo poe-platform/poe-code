@@ -46,7 +46,7 @@ it.each(["indexed", "icc", "lab", "tint", "stream-resources"])("suspends %s vect
   const decode = vi.spyOn(retained.objects, "decodeStream");
   try {
     expect(await convertRetainedContentColor(retained, undefined, "C", components, resources, storage)).toEqual(step.value);
-    expect(decode).toHaveBeenCalledTimes(family === "indexed" ? 1 : 0);
+    expect(decode).toHaveBeenCalledTimes(family === "indexed" || family === "icc" ? 1 : 0);
     expect(wholeRead).not.toHaveBeenCalled();
   } finally { await retained.close(); await source.close(); }
   expect(await fs.readdir("/scratch")).toEqual([]);

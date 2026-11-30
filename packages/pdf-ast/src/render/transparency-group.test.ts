@@ -162,16 +162,16 @@ describe("non-isolated transparency Forms", () => {
     expect(pixel(bitmap, 20, 20)).toEqual([102, 51, 26, 255]);
   });
 
-  it("preserves the overlap in PDF.js's unchanged transparency_group equality fixture", () => {
+  it("preserves color-managed overlap in the Illustrator transparency_group fixture", () => {
     const doc = PdfDocument.load(new Uint8Array(readFileSync(new URL("../fixtures/pdfjs-transparency_group.pdf", import.meta.url))));
     const page = doc.getPage(0);
     const bitmap = page.renderToBitmap({ scale: 150 / page.getSize().width });
-    // Sample locations and reference colors come from the independent PDF.js render.
+    // Poppler 24.02 with color management: -r 13.5 -png -singlefile.
     expect(bitmap.width).toBe(150);
     expect(bitmap.height).toBe(113);
     for (const [x, y, rgb] of [
-      [75, 45, [9, 32, 34]], [80, 50, [25, 10, 52]],
-      [90, 65, [196, 98, 125]], [35, 40, [213, 164, 53]],
+      [75, 45, [17, 33, 35]], [80, 50, [32, 13, 55]],
+      [90, 65, [223, 99, 127]], [35, 40, [230, 164, 35]],
     ] as const) {
       const actual = pixel(bitmap, x, bitmap.height - 1 - y);
       rgb.forEach((channel, i) => expect(Math.abs(actual[i]! - channel)).toBeLessThanOrEqual(2));

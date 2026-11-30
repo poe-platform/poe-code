@@ -1359,6 +1359,35 @@ impl RxParseError {
     }
 }
 
+fn yq_escape(chars: &[char], at: &mut usize) -> Result<Option<char>, RxParseError> {
+    let c = chars[*at - 1];
+    let invalid = || {
+        RxParseError::from(format!(
+            "error parsing regexp: invalid escape sequence: `\\{c}`"
+        ))
+    };
+    if "uUCkg".contains(c) {
+        return Err(invalid());
+    }
+    if c.is_ascii_digit() {
+        let mut value = c.to_digit(8).ok_or_else(invalid)?;
+        let mut count = 1;
+        while count < 3 {
+            let Some(digit) = chars.get(*at).and_then(|c| c.to_digit(8)) else {
+                break;
+            };
+            value = value * 8 + digit;
+            count += 1;
+            *at += 1;
+        }
+        if c != '0' && count == 1 {
+            return Err(invalid());
+        }
+        return Ok(char::from_u32(value));
+    }
+    Ok(None)
+}
+
 fn mdq_escaped(c: char, chars: &[char], at: &mut usize) -> Result<char, RxParseError> {
     Ok(match c {
         'a' => '\x07',
@@ -1561,7 +1590,9 @@ fn parse_rx_branches(
             '\\' if idx + 1 < chars.len() => {
                 let nc = chars[idx + 1];
                 idx += 2;
-                if mdq
+                if yq && let Some(c) = yq_escape(&chars, &mut idx)? {
+                    RxAtom::Char(c)
+                } else if mdq
                     && let Some((edges, invert)) =
                         mdq_class::escape(nc, &chars, &mut idx, mode.icase)?
                 {
@@ -1758,6 +1789,9 @@ fn parse_rx_branches(
                         return Ok('\\');
                     }
                     *idx += 1;
+                    if yq && let Some(c) = yq_escape(&chars, idx)? {
+                        return Ok(c);
+                    }
                     if esc == 'n' && !allow_newline {
                         return Err("unsupported ERE '\\n' escape without --multiline (-U)".into());
                     }
@@ -2043,6 +2077,29 @@ fn parse_rx_branches(
                     ['?', ':', ..] => {
                         idx += 2;
                         RxGroup::Plain
+                    }
+                    ['?', 'P', '=', ..] if yq => {
+                        return Err(
+                            "error parsing regexp: invalid or unsupported Perl syntax: `(?P`"
+                                .into(),
+                        );
+                    }
+                    ['?', c @ ('=' | '!'), ..] if yq => {
+                        return Err(format!(
+                            "error parsing regexp: invalid or unsupported Perl syntax: `(?{c}`"
+                        )
+                        .into());
+                    }
+                    ['?', '<', '=' | '!', ..] if yq => {
+                        let end = chars[idx..]
+                            .iter()
+                            .position(|c| *c == '>')
+                            .map_or(chars.len(), |end| idx + end + 1);
+                        let capture: String = chars[idx - 1..end].iter().collect();
+                        return Err(format!(
+                            "error parsing regexp: invalid named capture: `{capture}`"
+                        )
+                        .into());
                     }
                     ['?', '=' | '!', ..] | ['?', '<', '=' | '!', ..] if rg => {
                         return Err("unsupported ERE lookaround".into());

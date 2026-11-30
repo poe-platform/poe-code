@@ -229,5 +229,629 @@
     "input": "a\n",
     "exitCode": 1,
     "stdout": ""
+  },
+  {
+    "name": "match Go syntax: positive lookahead",
+    "args": [
+      "-o=json",
+      "-I=0",
+      "match(\"(?=a)\";\"g\")"
+    ],
+    "input": "\"aAé\"\n",
+    "exitCode": 1,
+    "stdout": "",
+    "stderr": "Error: error parsing regexp: invalid or unsupported Perl syntax: `(?=`\n"
+  },
+  {
+    "name": "capture Go syntax: positive lookahead",
+    "args": [
+      "-o=json",
+      "-I=0",
+      "capture(\"(?=a)\";\"g\")"
+    ],
+    "input": "\"aAé\"\n",
+    "exitCode": 1,
+    "stdout": "",
+    "stderr": "Error: error parsing regexp: invalid or unsupported Perl syntax: `(?=`\n"
+  },
+  {
+    "name": "match Go syntax: negative lookahead",
+    "args": [
+      "-o=json",
+      "-I=0",
+      "match(\"(?!a)\";\"g\")"
+    ],
+    "input": "\"aAé\"\n",
+    "exitCode": 1,
+    "stdout": "",
+    "stderr": "Error: error parsing regexp: invalid or unsupported Perl syntax: `(?!`\n"
+  },
+  {
+    "name": "capture Go syntax: negative lookahead",
+    "args": [
+      "-o=json",
+      "-I=0",
+      "capture(\"(?!a)\";\"g\")"
+    ],
+    "input": "\"aAé\"\n",
+    "exitCode": 1,
+    "stdout": "",
+    "stderr": "Error: error parsing regexp: invalid or unsupported Perl syntax: `(?!`\n"
+  },
+  {
+    "name": "match Go syntax: positive lookbehind",
+    "args": [
+      "-o=json",
+      "-I=0",
+      "match(\"(?<=a)\";\"g\")"
+    ],
+    "input": "\"aAé\"\n",
+    "exitCode": 1,
+    "stdout": "",
+    "stderr": "Error: error parsing regexp: invalid named capture: `(?<=a)`\n"
+  },
+  {
+    "name": "capture Go syntax: positive lookbehind",
+    "args": [
+      "-o=json",
+      "-I=0",
+      "capture(\"(?<=a)\";\"g\")"
+    ],
+    "input": "\"aAé\"\n",
+    "exitCode": 1,
+    "stdout": "",
+    "stderr": "Error: error parsing regexp: invalid named capture: `(?<=a)`\n"
+  },
+  {
+    "name": "match Go syntax: negative lookbehind",
+    "args": [
+      "-o=json",
+      "-I=0",
+      "match(\"(?<!a)\";\"g\")"
+    ],
+    "input": "\"aAé\"\n",
+    "exitCode": 1,
+    "stdout": "",
+    "stderr": "Error: error parsing regexp: invalid named capture: `(?<!a)`\n"
+  },
+  {
+    "name": "capture Go syntax: negative lookbehind",
+    "args": [
+      "-o=json",
+      "-I=0",
+      "capture(\"(?<!a)\";\"g\")"
+    ],
+    "input": "\"aAé\"\n",
+    "exitCode": 1,
+    "stdout": "",
+    "stderr": "Error: error parsing regexp: invalid named capture: `(?<!a)`\n"
+  },
+  {
+    "name": "match Go syntax: backreference",
+    "args": [
+      "-o=json",
+      "-I=0",
+      "match(\"(a)\\\\1\";\"g\")"
+    ],
+    "input": "\"aAé\"\n",
+    "exitCode": 1,
+    "stdout": "",
+    "stderr": "Error: error parsing regexp: invalid escape sequence: `\\1`\n"
+  },
+  {
+    "name": "capture Go syntax: backreference",
+    "args": [
+      "-o=json",
+      "-I=0",
+      "capture(\"(a)\\\\1\";\"g\")"
+    ],
+    "input": "\"aAé\"\n",
+    "exitCode": 1,
+    "stdout": "",
+    "stderr": "Error: error parsing regexp: invalid escape sequence: `\\1`\n"
+  },
+  {
+    "name": "match Go syntax: unicode escape",
+    "args": [
+      "-o=json",
+      "-I=0",
+      "match(\"\\\\u00e9\";\"g\")"
+    ],
+    "input": "\"aAé\"\n",
+    "exitCode": 1,
+    "stdout": "",
+    "stderr": "Error: error parsing regexp: invalid escape sequence: `\\u`\n"
+  },
+  {
+    "name": "capture Go syntax: unicode escape",
+    "args": [
+      "-o=json",
+      "-I=0",
+      "capture(\"\\\\u00e9\";\"g\")"
+    ],
+    "input": "\"aAé\"\n",
+    "exitCode": 1,
+    "stdout": "",
+    "stderr": "Error: error parsing regexp: invalid escape sequence: `\\u`\n"
+  },
+  {
+    "name": "match Go syntax: long unicode escape",
+    "args": [
+      "-o=json",
+      "-I=0",
+      "match(\"\\\\U000000e9\";\"g\")"
+    ],
+    "input": "\"aAé\"\n",
+    "exitCode": 1,
+    "stdout": "",
+    "stderr": "Error: error parsing regexp: invalid escape sequence: `\\U`\n"
+  },
+  {
+    "name": "capture Go syntax: long unicode escape",
+    "args": [
+      "-o=json",
+      "-I=0",
+      "capture(\"\\\\U000000e9\";\"g\")"
+    ],
+    "input": "\"aAé\"\n",
+    "exitCode": 1,
+    "stdout": "",
+    "stderr": "Error: error parsing regexp: invalid escape sequence: `\\U`\n"
+  },
+  {
+    "name": "match Go syntax: unknown escape",
+    "args": [
+      "-o=json",
+      "-I=0",
+      "match(\"\\\\C\";\"g\")"
+    ],
+    "input": "\"aAé\"\n",
+    "exitCode": 1,
+    "stdout": "",
+    "stderr": "Error: error parsing regexp: invalid escape sequence: `\\C`\n"
+  },
+  {
+    "name": "capture Go syntax: unknown escape",
+    "args": [
+      "-o=json",
+      "-I=0",
+      "capture(\"\\\\C\";\"g\")"
+    ],
+    "input": "\"aAé\"\n",
+    "exitCode": 1,
+    "stdout": "",
+    "stderr": "Error: error parsing regexp: invalid escape sequence: `\\C`\n"
+  },
+  {
+    "name": "match Go syntax: bracket unicode escape",
+    "args": [
+      "-o=json",
+      "-I=0",
+      "match(\"[\\\\u00e9]\";\"g\")"
+    ],
+    "input": "\"aAé\"\n",
+    "exitCode": 1,
+    "stdout": "",
+    "stderr": "Error: error parsing regexp: invalid escape sequence: `\\u`\n"
+  },
+  {
+    "name": "capture Go syntax: bracket unicode escape",
+    "args": [
+      "-o=json",
+      "-I=0",
+      "capture(\"[\\\\u00e9]\";\"g\")"
+    ],
+    "input": "\"aAé\"\n",
+    "exitCode": 1,
+    "stdout": "",
+    "stderr": "Error: error parsing regexp: invalid escape sequence: `\\u`\n"
+  },
+  {
+    "name": "match Go syntax: bracket unknown escape",
+    "args": [
+      "-o=json",
+      "-I=0",
+      "match(\"[\\\\C]\";\"g\")"
+    ],
+    "input": "\"aAé\"\n",
+    "exitCode": 1,
+    "stdout": "",
+    "stderr": "Error: error parsing regexp: invalid escape sequence: `\\C`\n"
+  },
+  {
+    "name": "capture Go syntax: bracket unknown escape",
+    "args": [
+      "-o=json",
+      "-I=0",
+      "capture(\"[\\\\C]\";\"g\")"
+    ],
+    "input": "\"aAé\"\n",
+    "exitCode": 1,
+    "stdout": "",
+    "stderr": "Error: error parsing regexp: invalid escape sequence: `\\C`\n"
+  },
+  {
+    "name": "match Go syntax: bracket backreference",
+    "args": [
+      "-o=json",
+      "-I=0",
+      "match(\"[\\\\1]\";\"g\")"
+    ],
+    "input": "\"aAé\"\n",
+    "exitCode": 1,
+    "stdout": "",
+    "stderr": "Error: error parsing regexp: invalid escape sequence: `\\1`\n"
+  },
+  {
+    "name": "capture Go syntax: bracket backreference",
+    "args": [
+      "-o=json",
+      "-I=0",
+      "capture(\"[\\\\1]\";\"g\")"
+    ],
+    "input": "\"aAé\"\n",
+    "exitCode": 1,
+    "stdout": "",
+    "stderr": "Error: error parsing regexp: invalid escape sequence: `\\1`\n"
+  },
+  {
+    "name": "match Go syntax: escaped backreference",
+    "args": [
+      "-o=json",
+      "-I=0",
+      "match(\"\\\\\\\\1\";\"g\")"
+    ],
+    "input": "\"\\\\1\"\n",
+    "exitCode": 1,
+    "stdout": "",
+    "stderr": "Error: error parsing regexp: invalid escape sequence: `\\1`\n"
+  },
+  {
+    "name": "capture Go syntax: escaped backreference",
+    "args": [
+      "-o=json",
+      "-I=0",
+      "capture(\"\\\\\\\\1\";\"g\")"
+    ],
+    "input": "\"\\\\1\"\n",
+    "exitCode": 1,
+    "stdout": "",
+    "stderr": "Error: error parsing regexp: invalid escape sequence: `\\1`\n"
+  },
+  {
+    "name": "match Go syntax: escaped unicode",
+    "args": [
+      "-o=json",
+      "-I=0",
+      "match(\"\\\\\\\\u00e9\";\"g\")"
+    ],
+    "input": "\"\\\\u00e9\"\n",
+    "exitCode": 1,
+    "stdout": "",
+    "stderr": "Error: error parsing regexp: invalid escape sequence: `\\u`\n"
+  },
+  {
+    "name": "capture Go syntax: escaped unicode",
+    "args": [
+      "-o=json",
+      "-I=0",
+      "capture(\"\\\\\\\\u00e9\";\"g\")"
+    ],
+    "input": "\"\\\\u00e9\"\n",
+    "exitCode": 1,
+    "stdout": "",
+    "stderr": "Error: error parsing regexp: invalid escape sequence: `\\u`\n"
+  },
+  {
+    "name": "match Go syntax: escaped unknown",
+    "args": [
+      "-o=json",
+      "-I=0",
+      "match(\"\\\\\\\\C\";\"g\")"
+    ],
+    "input": "\"\\\\C\"\n",
+    "exitCode": 1,
+    "stdout": "",
+    "stderr": "Error: error parsing regexp: invalid escape sequence: `\\C`\n"
+  },
+  {
+    "name": "capture Go syntax: escaped unknown",
+    "args": [
+      "-o=json",
+      "-I=0",
+      "capture(\"\\\\\\\\C\";\"g\")"
+    ],
+    "input": "\"\\\\C\"\n",
+    "exitCode": 1,
+    "stdout": "",
+    "stderr": "Error: error parsing regexp: invalid escape sequence: `\\C`\n"
+  },
+  {
+    "name": "match Go syntax: bracket lookaround",
+    "args": [
+      "-o=json",
+      "-I=0",
+      "match(\"[(?=!<)]\";\"g\")"
+    ],
+    "input": "\"(?=!<)\"\n",
+    "exitCode": 0,
+    "stdout": "{\"string\":\"(\",\"offset\":0,\"length\":1,\"captures\":[]}\n{\"string\":\"?\",\"offset\":1,\"length\":1,\"captures\":[]}\n{\"string\":\"=\",\"offset\":2,\"length\":1,\"captures\":[]}\n{\"string\":\"!\",\"offset\":3,\"length\":1,\"captures\":[]}\n{\"string\":\"<\",\"offset\":4,\"length\":1,\"captures\":[]}\n{\"string\":\")\",\"offset\":5,\"length\":1,\"captures\":[]}\n",
+    "stderr": ""
+  },
+  {
+    "name": "capture Go syntax: bracket lookaround",
+    "args": [
+      "-o=json",
+      "-I=0",
+      "capture(\"[(?=!<)]\";\"g\")"
+    ],
+    "input": "\"(?=!<)\"\n",
+    "exitCode": 0,
+    "stdout": "{}\n{}\n{}\n{}\n{}\n{}\n",
+    "stderr": ""
+  },
+  {
+    "name": "match Go syntax: bracket escaped slash",
+    "args": [
+      "-o=json",
+      "-I=0",
+      "match(\"[\\\\\\\\C]\";\"g\")"
+    ],
+    "input": "\"C\"\n",
+    "exitCode": 1,
+    "stdout": "",
+    "stderr": "Error: error parsing regexp: invalid escape sequence: `\\C`\n"
+  },
+  {
+    "name": "capture Go syntax: bracket escaped slash",
+    "args": [
+      "-o=json",
+      "-I=0",
+      "capture(\"[\\\\\\\\C]\";\"g\")"
+    ],
+    "input": "\"C\"\n",
+    "exitCode": 1,
+    "stdout": "",
+    "stderr": "Error: error parsing regexp: invalid escape sequence: `\\C`\n"
+  },
+  {
+    "name": "match Go syntax: escaped parentheses",
+    "args": [
+      "-o=json",
+      "-I=0",
+      "match(\"\\\\(\\\\?=a\\\\)\";\"g\")"
+    ],
+    "input": "\"(?=a)\"\n",
+    "exitCode": 0,
+    "stdout": "{\"string\":\"(?=a)\",\"offset\":0,\"length\":5,\"captures\":[]}\n",
+    "stderr": ""
+  },
+  {
+    "name": "capture Go syntax: escaped parentheses",
+    "args": [
+      "-o=json",
+      "-I=0",
+      "capture(\"\\\\(\\\\?=a\\\\)\";\"g\")"
+    ],
+    "input": "\"(?=a)\"\n",
+    "exitCode": 0,
+    "stdout": "{}\n",
+    "stderr": ""
+  },
+  {
+    "name": "match Go syntax: octal",
+    "args": [
+      "-o=json",
+      "-I=0",
+      "match(\"\\\\141\";\"g\")"
+    ],
+    "input": "\"a\"\n",
+    "exitCode": 0,
+    "stdout": "{\"string\":\"a\",\"offset\":0,\"length\":1,\"captures\":[]}\n",
+    "stderr": ""
+  },
+  {
+    "name": "capture Go syntax: octal",
+    "args": [
+      "-o=json",
+      "-I=0",
+      "capture(\"\\\\141\";\"g\")"
+    ],
+    "input": "\"a\"\n",
+    "exitCode": 0,
+    "stdout": "{}\n",
+    "stderr": ""
+  },
+  {
+    "name": "match Go syntax: short octal",
+    "args": [
+      "-o=json",
+      "-I=0",
+      "match(\"\\\\12\";\"g\")"
+    ],
+    "input": "\"\\n\"\n",
+    "exitCode": 0,
+    "stdout": "{\"string\":\"\\n\",\"offset\":0,\"length\":1,\"captures\":[]}\n",
+    "stderr": ""
+  },
+  {
+    "name": "capture Go syntax: short octal",
+    "args": [
+      "-o=json",
+      "-I=0",
+      "capture(\"\\\\12\";\"g\")"
+    ],
+    "input": "\"\\n\"\n",
+    "exitCode": 0,
+    "stdout": "{}\n",
+    "stderr": ""
+  },
+  {
+    "name": "match Go syntax: bracket octal",
+    "args": [
+      "-o=json",
+      "-I=0",
+      "match(\"[\\\\141]\";\"g\")"
+    ],
+    "input": "\"a\"\n",
+    "exitCode": 0,
+    "stdout": "{\"string\":\"a\",\"offset\":0,\"length\":1,\"captures\":[]}\n",
+    "stderr": ""
+  },
+  {
+    "name": "capture Go syntax: bracket octal",
+    "args": [
+      "-o=json",
+      "-I=0",
+      "capture(\"[\\\\141]\";\"g\")"
+    ],
+    "input": "\"a\"\n",
+    "exitCode": 0,
+    "stdout": "{}\n",
+    "stderr": ""
+  },
+  {
+    "name": "match Go syntax: zero octal",
+    "args": [
+      "-o=json",
+      "-I=0",
+      "match(\"\\\\0\";\"g\")"
+    ],
+    "input": "\"\\u0000\"\n",
+    "exitCode": 0,
+    "stdout": "{\"string\":\"\\u0000\",\"offset\":0,\"length\":1,\"captures\":[]}\n",
+    "stderr": ""
+  },
+  {
+    "name": "capture Go syntax: zero octal",
+    "args": [
+      "-o=json",
+      "-I=0",
+      "capture(\"\\\\0\";\"g\")"
+    ],
+    "input": "\"\\u0000\"\n",
+    "exitCode": 0,
+    "stdout": "{}\n",
+    "stderr": ""
+  },
+  {
+    "name": "match Go syntax: named backreference",
+    "args": [
+      "-o=json",
+      "-I=0",
+      "match(\"(?P<x>a)\\\\k<x>\";\"g\")"
+    ],
+    "input": "\"aa\"\n",
+    "exitCode": 1,
+    "stdout": "",
+    "stderr": "Error: error parsing regexp: invalid escape sequence: `\\k`\n"
+  },
+  {
+    "name": "capture Go syntax: named backreference",
+    "args": [
+      "-o=json",
+      "-I=0",
+      "capture(\"(?P<x>a)\\\\k<x>\";\"g\")"
+    ],
+    "input": "\"aa\"\n",
+    "exitCode": 1,
+    "stdout": "",
+    "stderr": "Error: error parsing regexp: invalid escape sequence: `\\k`\n"
+  },
+  {
+    "name": "match Go syntax: subroutine backreference",
+    "args": [
+      "-o=json",
+      "-I=0",
+      "match(\"(?P<x>a)\\\\g<x>\";\"g\")"
+    ],
+    "input": "\"aa\"\n",
+    "exitCode": 1,
+    "stdout": "",
+    "stderr": "Error: error parsing regexp: invalid escape sequence: `\\g`\n"
+  },
+  {
+    "name": "capture Go syntax: subroutine backreference",
+    "args": [
+      "-o=json",
+      "-I=0",
+      "capture(\"(?P<x>a)\\\\g<x>\";\"g\")"
+    ],
+    "input": "\"aa\"\n",
+    "exitCode": 1,
+    "stdout": "",
+    "stderr": "Error: error parsing regexp: invalid escape sequence: `\\g`\n"
+  },
+  {
+    "name": "match Go syntax: python backreference",
+    "args": [
+      "-o=json",
+      "-I=0",
+      "match(\"(?P<x>a)(?P=x)\";\"g\")"
+    ],
+    "input": "\"aa\"\n",
+    "exitCode": 1,
+    "stdout": "",
+    "stderr": "Error: error parsing regexp: invalid or unsupported Perl syntax: `(?P`\n"
+  },
+  {
+    "name": "capture Go syntax: python backreference",
+    "args": [
+      "-o=json",
+      "-I=0",
+      "capture(\"(?P<x>a)(?P=x)\";\"g\")"
+    ],
+    "input": "\"aa\"\n",
+    "exitCode": 1,
+    "stdout": "",
+    "stderr": "Error: error parsing regexp: invalid or unsupported Perl syntax: `(?P`\n"
+  },
+  {
+    "name": "match Go syntax: non-octal backreference",
+    "args": [
+      "-o=json",
+      "-I=0",
+      "match(\"(a)\\\\8\";\"g\")"
+    ],
+    "input": "\"a8\"\n",
+    "exitCode": 1,
+    "stdout": "",
+    "stderr": "Error: error parsing regexp: invalid escape sequence: `\\8`\n"
+  },
+  {
+    "name": "capture Go syntax: non-octal backreference",
+    "args": [
+      "-o=json",
+      "-I=0",
+      "capture(\"(a)\\\\8\";\"g\")"
+    ],
+    "input": "\"a8\"\n",
+    "exitCode": 1,
+    "stdout": "",
+    "stderr": "Error: error parsing regexp: invalid escape sequence: `\\8`\n"
+  },
+  {
+    "name": "match Go syntax: non-octal bracket escape",
+    "args": [
+      "-o=json",
+      "-I=0",
+      "match(\"[\\\\9]\";\"g\")"
+    ],
+    "input": "\"9\"\n",
+    "exitCode": 1,
+    "stdout": "",
+    "stderr": "Error: error parsing regexp: invalid escape sequence: `\\9`\n"
+  },
+  {
+    "name": "capture Go syntax: non-octal bracket escape",
+    "args": [
+      "-o=json",
+      "-I=0",
+      "capture(\"[\\\\9]\";\"g\")"
+    ],
+    "input": "\"9\"\n",
+    "exitCode": 1,
+    "stdout": "",
+    "stderr": "Error: error parsing regexp: invalid escape sequence: `\\9`\n"
   }
 ]

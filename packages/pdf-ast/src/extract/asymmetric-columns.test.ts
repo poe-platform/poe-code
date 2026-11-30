@@ -95,6 +95,20 @@ for (const retained of [false, true]) {
     ]);
   });
 
+  it(`keeps offset column paragraphs together across a one-sided blank band (retained=${retained})`, async () => {
+    const glyphs = [glyph("Left heading", 27, 510, 200)];
+    for (let row = 0; row < 3; row++) {
+      glyphs.push(glyph(`Left body ${row}`, 27, 330 - row * 14, 280),
+        glyph(`Right first ${row}`, 335, 510 - row * 14, 280),
+        glyph(`Right second ${row}`, 335, 400 - row * 14, 280));
+    }
+    expect((await extract(glyphs)).split("\n").filter(Boolean)).toEqual([
+      "Left heading", "Left body 0", "Left body 1", "Left body 2",
+      "Right first 0", "Right first 1", "Right first 2",
+      "Right second 0", "Right second 1", "Right second 2",
+    ]);
+  });
+
   it(`keeps sparse asymmetric rows in geometric order (retained=${retained})`, async () => {
     const glyphs: PdfPlacedGlyph[] = [];
     for (let row = 0; row < 3; row++) for (const x of [27, 335, 670]) glyphs.push(glyph(`${x}:${row}`, x, 480 - row * 20, 50));

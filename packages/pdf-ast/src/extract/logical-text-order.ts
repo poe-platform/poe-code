@@ -18,22 +18,20 @@ export function* logicalTextOrder(count: number, colSpacing?: number): Generator
   const pending = [{ first: 0, end: count, left: -Infinity, right: Infinity }];
   while (pending.length) {
     const area = pending.pop()!;
-    let first = -1, entries = 0, numbers = 0, bottom = Infinity, band = -1;
+    let first = -1, entries = 0, numbers = 0, bottom = Infinity, band = -1, bandTop = Infinity, bandFont = 0, bottomFont = 0;
     let left = Infinity, right = -Infinity;
     for (let index = area.first; index < area.end; index++) {
       const line = (yield { kind: 'line', index }) as LogicalLine;
       if (line.bbox[0] < area.left || line.bbox[0] >= area.right) continue;
       if (first < 0) first = index;
-      if (band < 0 && bottom !== Infinity && line.bbox[3] < bottom) band = index;
-      bottom = Math.min(bottom, line.bbox[1] - line.fontSize * 2.5);
+      if (band < 0 && bottom !== Infinity && line.bbox[3] < bottom - bottomFont * 2.5) { band = index; bandTop = bottom; bandFont = bottomFont; }
+      if (line.bbox[1] < bottom) {
+        bottom = line.bbox[1]; bottomFont = line.fontSize;
+      }
       left = Math.min(left, line.bbox[0]); right = Math.max(right, line.bbox[2]);
       entries++; if (line.numeric) numbers++;
     }
     if (!entries) continue;
-    if (band >= 0) {
-      pending.push({ ...area, first: band }, { ...area, end: band });
-      continue;
-    }
     // Connected horizontal extents leave a gutter only when no line crosses it.
     let edge = left, gapLeft = left, gapRight = left;
     while (edge < right) {
@@ -48,6 +46,24 @@ export function* logicalTextOrder(count: number, colSpacing?: number): Generator
       if (next - edge > gapRight - gapLeft) { gapLeft = edge; gapRight = next; }
       if (next <= edge) break;
       edge = next;
+    }
+    if (band >= 0 && gapRight > gapLeft) {
+      // A paragraph break in just one column is not a page-wide section.
+      // Paired blocks must both reach the upper edge of the blank band;
+      // otherwise preserve the gutter through offset paragraphs/image wraps.
+      let leftEnds = false, rightEnds = false;
+      for (let index = first; index < band; index++) {
+        const line = (yield { kind: 'line', index }) as LogicalLine;
+        if (line.bbox[0] < area.left || line.bbox[0] >= area.right) continue;
+        if (line.bbox[1] > bandTop + bandFont * 2.5) continue;
+        if (line.bbox[0] < gapRight) leftEnds = true;
+        else rightEnds = true;
+      }
+      if (!leftEnds || !rightEnds) band = -1;
+    }
+    if (band >= 0) {
+      pending.push({ ...area, first: band }, { ...area, end: band });
+      continue;
     }
     // Preserve rows of numeric results. A table is a relationship between
     // cells on the same baseline, not independent prose flows.

@@ -31,6 +31,15 @@ for (const retained of [false, true]) {
     expect(lines.indexOf('Bloggers')).toBeGreaterThan(pagination + 8);
   });
 
+  it(`reads the complete left column before offset right paragraphs (retained=${retained})`, async () => {
+    const text = await extract('ibooks-offset-columns', 2);
+    expect(text).toContain('Lorem ipsum');
+    expect(text).toContain('Integer id porttitor');
+    expect(text).toContain('eget placerat lorem ullamcorper vel.');
+    expect(text.indexOf('eget placerat lorem ullamcorper vel.')).toBeLessThan(text.indexOf('Integer id porttitor'));
+    expect(text.indexOf('Integer id porttitor')).toBeLessThan(text.indexOf('Cras'));
+  });
+
   it(`keeps the summation limits before the fraction (retained=${retained})`, async () => {
     const text = await extract('word-summation', 0);
     expect(text.split('\n').filter(Boolean).slice(1)).toEqual(['∞', '6∑', '𝑛=1', '1', '𝑛2', '= 𝜋2']);

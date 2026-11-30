@@ -474,3 +474,11 @@ SHA-256: `b364ed2dd543e34179a7cb4fe2670dfbf1b0c6fd97859a65b92ceb1be8cd9376`
 
 Covers vertical and horizontal text sharing a page, with exact-angle and
 vertical-only controls derived in memory.
+
+`ibooks-offset-columns.pdf` is the unmodified iBooks Author / Quartz fixture from
+openpreserve/format-corpus at revision
+`366f068cec399d0cdfd61fa473de3ab6dc858098`:
+https://raw.githubusercontent.com/openpreserve/format-corpus/366f068cec399d0cdfd61fa473de3ab6dc858098/ebooks/iBooks%20Author%202.0%20%28327%29/lorem-ipsum-plus-image-updated.pdf
+SHA-256: `31047b45155c889bb65d618e919b5071859f5eba90fc7e4cdfb8c364afaf4b91`.
+Page 3 covers a left column wrapping an image and a right column with paragraph
+gaps. The entire left body must precede the right column.

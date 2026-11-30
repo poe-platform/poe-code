@@ -1,0 +1,1152 @@
+[
+  {
+    "args": [
+      ":memory:",
+      "SELECT json('{\"a\":1,\"a\":2}');"
+    ],
+    "input": "",
+    "exitCode": 0,
+    "stdout": "{\"a\":1,\"a\":2}\n",
+    "stderr": ""
+  },
+  {
+    "args": [
+      ":memory:",
+      "SELECT json_extract('{\"a\":1,\"a\":2}', '$');"
+    ],
+    "input": "",
+    "exitCode": 0,
+    "stdout": "{\"a\":1,\"a\":2}\n",
+    "stderr": ""
+  },
+  {
+    "args": [
+      ":memory:",
+      "SELECT json_extract('{\"a\":1,\"a\":2}', '$.a');"
+    ],
+    "input": "",
+    "exitCode": 0,
+    "stdout": "1\n",
+    "stderr": ""
+  },
+  {
+    "args": [
+      ":memory:",
+      "SELECT json_type('{\"a\":1,\"a\":2}', '$.a');"
+    ],
+    "input": "",
+    "exitCode": 0,
+    "stdout": "integer\n",
+    "stderr": ""
+  },
+  {
+    "args": [
+      ":memory:",
+      "SELECT json_array_length('{\"a\":1,\"a\":2}', '$.a');"
+    ],
+    "input": "",
+    "exitCode": 0,
+    "stdout": "0\n",
+    "stderr": ""
+  },
+  {
+    "args": [
+      ":memory:",
+      "SELECT json_set('{\"a\":1,\"a\":2}', '$.a',9);"
+    ],
+    "input": "",
+    "exitCode": 0,
+    "stdout": "{\"a\":9,\"a\":2}\n",
+    "stderr": ""
+  },
+  {
+    "args": [
+      ":memory:",
+      "SELECT json_insert('{\"a\":1,\"a\":2}', '$.a',9);"
+    ],
+    "input": "",
+    "exitCode": 0,
+    "stdout": "{\"a\":1,\"a\":2}\n",
+    "stderr": ""
+  },
+  {
+    "args": [
+      ":memory:",
+      "SELECT json_replace('{\"a\":1,\"a\":2}', '$.a',9);"
+    ],
+    "input": "",
+    "exitCode": 0,
+    "stdout": "{\"a\":9,\"a\":2}\n",
+    "stderr": ""
+  },
+  {
+    "args": [
+      ":memory:",
+      "SELECT json_remove('{\"a\":1,\"a\":2}', '$.a');"
+    ],
+    "input": "",
+    "exitCode": 0,
+    "stdout": "{\"a\":2}\n",
+    "stderr": ""
+  },
+  {
+    "args": [
+      ":memory:",
+      "SELECT json_patch('{\"a\":1,\"a\":2}', '{\"a\":9}');"
+    ],
+    "input": "",
+    "exitCode": 0,
+    "stdout": "{\"a\":9,\"a\":2}\n",
+    "stderr": ""
+  },
+  {
+    "args": [
+      ":memory:",
+      "SELECT json_patch('{\"a\":1,\"a\":2}', '{\"a\":null}');"
+    ],
+    "input": "",
+    "exitCode": 0,
+    "stdout": "{\"a\":2}\n",
+    "stderr": ""
+  },
+  {
+    "args": [
+      ":memory:",
+      "SELECT '{\"a\":1,\"a\":2}' -> 'a';"
+    ],
+    "input": "",
+    "exitCode": 0,
+    "stdout": "1\n",
+    "stderr": ""
+  },
+  {
+    "args": [
+      ":memory:",
+      "SELECT '{\"a\":1,\"a\":2}' ->> 'a';"
+    ],
+    "input": "",
+    "exitCode": 0,
+    "stdout": "1\n",
+    "stderr": ""
+  },
+  {
+    "args": [
+      ":memory:",
+      "SELECT json_array(json_extract('{\"a\":1,\"a\":2}', '$'));"
+    ],
+    "input": "",
+    "exitCode": 0,
+    "stdout": "[{\"a\":1,\"a\":2}]\n",
+    "stderr": ""
+  },
+  {
+    "args": [
+      ":memory:",
+      "SELECT key,value,type FROM json_each('{\"a\":1,\"a\":2}');"
+    ],
+    "input": "",
+    "exitCode": 0,
+    "stdout": "a|1|integer\na|2|integer\n",
+    "stderr": ""
+  },
+  {
+    "args": [
+      ":memory:",
+      "SELECT key,value,type FROM json_tree('{\"a\":1,\"a\":2}');"
+    ],
+    "input": "",
+    "exitCode": 0,
+    "stdout": "|{\"a\":1,\"a\":2}|object\na|1|integer\na|2|integer\n",
+    "stderr": ""
+  },
+  {
+    "args": [
+      ":memory:",
+      "SELECT json('{\"a\":null,\"a\":[2]}');"
+    ],
+    "input": "",
+    "exitCode": 0,
+    "stdout": "{\"a\":null,\"a\":[2]}\n",
+    "stderr": ""
+  },
+  {
+    "args": [
+      ":memory:",
+      "SELECT json_extract('{\"a\":null,\"a\":[2]}', '$');"
+    ],
+    "input": "",
+    "exitCode": 0,
+    "stdout": "{\"a\":null,\"a\":[2]}\n",
+    "stderr": ""
+  },
+  {
+    "args": [
+      ":memory:",
+      "SELECT json_extract('{\"a\":null,\"a\":[2]}', '$.a');"
+    ],
+    "input": "",
+    "exitCode": 0,
+    "stdout": "\n",
+    "stderr": ""
+  },
+  {
+    "args": [
+      ":memory:",
+      "SELECT json_type('{\"a\":null,\"a\":[2]}', '$.a');"
+    ],
+    "input": "",
+    "exitCode": 0,
+    "stdout": "null\n",
+    "stderr": ""
+  },
+  {
+    "args": [
+      ":memory:",
+      "SELECT json_array_length('{\"a\":null,\"a\":[2]}', '$.a');"
+    ],
+    "input": "",
+    "exitCode": 0,
+    "stdout": "0\n",
+    "stderr": ""
+  },
+  {
+    "args": [
+      ":memory:",
+      "SELECT json_set('{\"a\":null,\"a\":[2]}', '$.a',9);"
+    ],
+    "input": "",
+    "exitCode": 0,
+    "stdout": "{\"a\":9,\"a\":[2]}\n",
+    "stderr": ""
+  },
+  {
+    "args": [
+      ":memory:",
+      "SELECT json_insert('{\"a\":null,\"a\":[2]}', '$.a',9);"
+    ],
+    "input": "",
+    "exitCode": 0,
+    "stdout": "{\"a\":null,\"a\":[2]}\n",
+    "stderr": ""
+  },
+  {
+    "args": [
+      ":memory:",
+      "SELECT json_replace('{\"a\":null,\"a\":[2]}', '$.a',9);"
+    ],
+    "input": "",
+    "exitCode": 0,
+    "stdout": "{\"a\":9,\"a\":[2]}\n",
+    "stderr": ""
+  },
+  {
+    "args": [
+      ":memory:",
+      "SELECT json_remove('{\"a\":null,\"a\":[2]}', '$.a');"
+    ],
+    "input": "",
+    "exitCode": 0,
+    "stdout": "{\"a\":[2]}\n",
+    "stderr": ""
+  },
+  {
+    "args": [
+      ":memory:",
+      "SELECT json_patch('{\"a\":null,\"a\":[2]}', '{\"a\":9}');"
+    ],
+    "input": "",
+    "exitCode": 0,
+    "stdout": "{\"a\":9,\"a\":[2]}\n",
+    "stderr": ""
+  },
+  {
+    "args": [
+      ":memory:",
+      "SELECT json_patch('{\"a\":null,\"a\":[2]}', '{\"a\":null}');"
+    ],
+    "input": "",
+    "exitCode": 0,
+    "stdout": "{\"a\":[2]}\n",
+    "stderr": ""
+  },
+  {
+    "args": [
+      ":memory:",
+      "SELECT '{\"a\":null,\"a\":[2]}' -> 'a';"
+    ],
+    "input": "",
+    "exitCode": 0,
+    "stdout": "null\n",
+    "stderr": ""
+  },
+  {
+    "args": [
+      ":memory:",
+      "SELECT '{\"a\":null,\"a\":[2]}' ->> 'a';"
+    ],
+    "input": "",
+    "exitCode": 0,
+    "stdout": "\n",
+    "stderr": ""
+  },
+  {
+    "args": [
+      ":memory:",
+      "SELECT json_array(json_extract('{\"a\":null,\"a\":[2]}', '$'));"
+    ],
+    "input": "",
+    "exitCode": 0,
+    "stdout": "[{\"a\":null,\"a\":[2]}]\n",
+    "stderr": ""
+  },
+  {
+    "args": [
+      ":memory:",
+      "SELECT key,value,type FROM json_each('{\"a\":null,\"a\":[2]}');"
+    ],
+    "input": "",
+    "exitCode": 0,
+    "stdout": "a||null\na|[2]|array\n",
+    "stderr": ""
+  },
+  {
+    "args": [
+      ":memory:",
+      "SELECT key,value,type FROM json_tree('{\"a\":null,\"a\":[2]}');"
+    ],
+    "input": "",
+    "exitCode": 0,
+    "stdout": "|{\"a\":null,\"a\":[2]}|object\na||null\na|[2]|array\n0|2|integer\n",
+    "stderr": ""
+  },
+  {
+    "args": [
+      ":memory:",
+      "SELECT json('{\"2\":2,\"1\":1,\"a\":3}');"
+    ],
+    "input": "",
+    "exitCode": 0,
+    "stdout": "{\"2\":2,\"1\":1,\"a\":3}\n",
+    "stderr": ""
+  },
+  {
+    "args": [
+      ":memory:",
+      "SELECT json_extract('{\"2\":2,\"1\":1,\"a\":3}', '$');"
+    ],
+    "input": "",
+    "exitCode": 0,
+    "stdout": "{\"2\":2,\"1\":1,\"a\":3}\n",
+    "stderr": ""
+  },
+  {
+    "args": [
+      ":memory:",
+      "SELECT json_extract('{\"2\":2,\"1\":1,\"a\":3}', '$.a');"
+    ],
+    "input": "",
+    "exitCode": 0,
+    "stdout": "3\n",
+    "stderr": ""
+  },
+  {
+    "args": [
+      ":memory:",
+      "SELECT json_type('{\"2\":2,\"1\":1,\"a\":3}', '$.a');"
+    ],
+    "input": "",
+    "exitCode": 0,
+    "stdout": "integer\n",
+    "stderr": ""
+  },
+  {
+    "args": [
+      ":memory:",
+      "SELECT json_array_length('{\"2\":2,\"1\":1,\"a\":3}', '$.a');"
+    ],
+    "input": "",
+    "exitCode": 0,
+    "stdout": "0\n",
+    "stderr": ""
+  },
+  {
+    "args": [
+      ":memory:",
+      "SELECT json_set('{\"2\":2,\"1\":1,\"a\":3}', '$.a',9);"
+    ],
+    "input": "",
+    "exitCode": 0,
+    "stdout": "{\"2\":2,\"1\":1,\"a\":9}\n",
+    "stderr": ""
+  },
+  {
+    "args": [
+      ":memory:",
+      "SELECT json_insert('{\"2\":2,\"1\":1,\"a\":3}', '$.a',9);"
+    ],
+    "input": "",
+    "exitCode": 0,
+    "stdout": "{\"2\":2,\"1\":1,\"a\":3}\n",
+    "stderr": ""
+  },
+  {
+    "args": [
+      ":memory:",
+      "SELECT json_replace('{\"2\":2,\"1\":1,\"a\":3}', '$.a',9);"
+    ],
+    "input": "",
+    "exitCode": 0,
+    "stdout": "{\"2\":2,\"1\":1,\"a\":9}\n",
+    "stderr": ""
+  },
+  {
+    "args": [
+      ":memory:",
+      "SELECT json_remove('{\"2\":2,\"1\":1,\"a\":3}', '$.a');"
+    ],
+    "input": "",
+    "exitCode": 0,
+    "stdout": "{\"2\":2,\"1\":1}\n",
+    "stderr": ""
+  },
+  {
+    "args": [
+      ":memory:",
+      "SELECT json_patch('{\"2\":2,\"1\":1,\"a\":3}', '{\"a\":9}');"
+    ],
+    "input": "",
+    "exitCode": 0,
+    "stdout": "{\"2\":2,\"1\":1,\"a\":9}\n",
+    "stderr": ""
+  },
+  {
+    "args": [
+      ":memory:",
+      "SELECT json_patch('{\"2\":2,\"1\":1,\"a\":3}', '{\"a\":null}');"
+    ],
+    "input": "",
+    "exitCode": 0,
+    "stdout": "{\"2\":2,\"1\":1}\n",
+    "stderr": ""
+  },
+  {
+    "args": [
+      ":memory:",
+      "SELECT '{\"2\":2,\"1\":1,\"a\":3}' -> 'a';"
+    ],
+    "input": "",
+    "exitCode": 0,
+    "stdout": "3\n",
+    "stderr": ""
+  },
+  {
+    "args": [
+      ":memory:",
+      "SELECT '{\"2\":2,\"1\":1,\"a\":3}' ->> 'a';"
+    ],
+    "input": "",
+    "exitCode": 0,
+    "stdout": "3\n",
+    "stderr": ""
+  },
+  {
+    "args": [
+      ":memory:",
+      "SELECT json_array(json_extract('{\"2\":2,\"1\":1,\"a\":3}', '$'));"
+    ],
+    "input": "",
+    "exitCode": 0,
+    "stdout": "[{\"2\":2,\"1\":1,\"a\":3}]\n",
+    "stderr": ""
+  },
+  {
+    "args": [
+      ":memory:",
+      "SELECT key,value,type FROM json_each('{\"2\":2,\"1\":1,\"a\":3}');"
+    ],
+    "input": "",
+    "exitCode": 0,
+    "stdout": "2|2|integer\n1|1|integer\na|3|integer\n",
+    "stderr": ""
+  },
+  {
+    "args": [
+      ":memory:",
+      "SELECT key,value,type FROM json_tree('{\"2\":2,\"1\":1,\"a\":3}');"
+    ],
+    "input": "",
+    "exitCode": 0,
+    "stdout": "|{\"2\":2,\"1\":1,\"a\":3}|object\n2|2|integer\n1|1|integer\na|3|integer\n",
+    "stderr": ""
+  },
+  {
+    "args": [
+      ":memory:",
+      "SELECT json('{\"a\":{\"b\":1,\"b\":2},\"z\":0}');"
+    ],
+    "input": "",
+    "exitCode": 0,
+    "stdout": "{\"a\":{\"b\":1,\"b\":2},\"z\":0}\n",
+    "stderr": ""
+  },
+  {
+    "args": [
+      ":memory:",
+      "SELECT json_extract('{\"a\":{\"b\":1,\"b\":2},\"z\":0}', '$');"
+    ],
+    "input": "",
+    "exitCode": 0,
+    "stdout": "{\"a\":{\"b\":1,\"b\":2},\"z\":0}\n",
+    "stderr": ""
+  },
+  {
+    "args": [
+      ":memory:",
+      "SELECT json_extract('{\"a\":{\"b\":1,\"b\":2},\"z\":0}', '$.a');"
+    ],
+    "input": "",
+    "exitCode": 0,
+    "stdout": "{\"b\":1,\"b\":2}\n",
+    "stderr": ""
+  },
+  {
+    "args": [
+      ":memory:",
+      "SELECT json_type('{\"a\":{\"b\":1,\"b\":2},\"z\":0}', '$.a');"
+    ],
+    "input": "",
+    "exitCode": 0,
+    "stdout": "object\n",
+    "stderr": ""
+  },
+  {
+    "args": [
+      ":memory:",
+      "SELECT json_array_length('{\"a\":{\"b\":1,\"b\":2},\"z\":0}', '$.a');"
+    ],
+    "input": "",
+    "exitCode": 0,
+    "stdout": "0\n",
+    "stderr": ""
+  },
+  {
+    "args": [
+      ":memory:",
+      "SELECT json_set('{\"a\":{\"b\":1,\"b\":2},\"z\":0}', '$.a',9);"
+    ],
+    "input": "",
+    "exitCode": 0,
+    "stdout": "{\"a\":9,\"z\":0}\n",
+    "stderr": ""
+  },
+  {
+    "args": [
+      ":memory:",
+      "SELECT json_insert('{\"a\":{\"b\":1,\"b\":2},\"z\":0}', '$.a',9);"
+    ],
+    "input": "",
+    "exitCode": 0,
+    "stdout": "{\"a\":{\"b\":1,\"b\":2},\"z\":0}\n",
+    "stderr": ""
+  },
+  {
+    "args": [
+      ":memory:",
+      "SELECT json_replace('{\"a\":{\"b\":1,\"b\":2},\"z\":0}', '$.a',9);"
+    ],
+    "input": "",
+    "exitCode": 0,
+    "stdout": "{\"a\":9,\"z\":0}\n",
+    "stderr": ""
+  },
+  {
+    "args": [
+      ":memory:",
+      "SELECT json_remove('{\"a\":{\"b\":1,\"b\":2},\"z\":0}', '$.a');"
+    ],
+    "input": "",
+    "exitCode": 0,
+    "stdout": "{\"z\":0}\n",
+    "stderr": ""
+  },
+  {
+    "args": [
+      ":memory:",
+      "SELECT json_patch('{\"a\":{\"b\":1,\"b\":2},\"z\":0}', '{\"a\":9}');"
+    ],
+    "input": "",
+    "exitCode": 0,
+    "stdout": "{\"a\":9,\"z\":0}\n",
+    "stderr": ""
+  },
+  {
+    "args": [
+      ":memory:",
+      "SELECT json_patch('{\"a\":{\"b\":1,\"b\":2},\"z\":0}', '{\"a\":null}');"
+    ],
+    "input": "",
+    "exitCode": 0,
+    "stdout": "{\"z\":0}\n",
+    "stderr": ""
+  },
+  {
+    "args": [
+      ":memory:",
+      "SELECT '{\"a\":{\"b\":1,\"b\":2},\"z\":0}' -> 'a';"
+    ],
+    "input": "",
+    "exitCode": 0,
+    "stdout": "{\"b\":1,\"b\":2}\n",
+    "stderr": ""
+  },
+  {
+    "args": [
+      ":memory:",
+      "SELECT '{\"a\":{\"b\":1,\"b\":2},\"z\":0}' ->> 'a';"
+    ],
+    "input": "",
+    "exitCode": 0,
+    "stdout": "{\"b\":1,\"b\":2}\n",
+    "stderr": ""
+  },
+  {
+    "args": [
+      ":memory:",
+      "SELECT json_array(json_extract('{\"a\":{\"b\":1,\"b\":2},\"z\":0}', '$'));"
+    ],
+    "input": "",
+    "exitCode": 0,
+    "stdout": "[{\"a\":{\"b\":1,\"b\":2},\"z\":0}]\n",
+    "stderr": ""
+  },
+  {
+    "args": [
+      ":memory:",
+      "SELECT key,value,type FROM json_each('{\"a\":{\"b\":1,\"b\":2},\"z\":0}');"
+    ],
+    "input": "",
+    "exitCode": 0,
+    "stdout": "a|{\"b\":1,\"b\":2}|object\nz|0|integer\n",
+    "stderr": ""
+  },
+  {
+    "args": [
+      ":memory:",
+      "SELECT key,value,type FROM json_tree('{\"a\":{\"b\":1,\"b\":2},\"z\":0}');"
+    ],
+    "input": "",
+    "exitCode": 0,
+    "stdout": "|{\"a\":{\"b\":1,\"b\":2},\"z\":0}|object\na|{\"b\":1,\"b\":2}|object\nb|1|integer\nb|2|integer\nz|0|integer\n",
+    "stderr": ""
+  },
+  {
+    "args": [
+      ":memory:",
+      "SELECT json('{\"a\":1,\"b\":2}');"
+    ],
+    "input": "",
+    "exitCode": 0,
+    "stdout": "{\"a\":1,\"b\":2}\n",
+    "stderr": ""
+  },
+  {
+    "args": [
+      ":memory:",
+      "SELECT json_extract('{\"a\":1,\"b\":2}', '$');"
+    ],
+    "input": "",
+    "exitCode": 0,
+    "stdout": "{\"a\":1,\"b\":2}\n",
+    "stderr": ""
+  },
+  {
+    "args": [
+      ":memory:",
+      "SELECT json_extract('{\"a\":1,\"b\":2}', '$.a');"
+    ],
+    "input": "",
+    "exitCode": 0,
+    "stdout": "1\n",
+    "stderr": ""
+  },
+  {
+    "args": [
+      ":memory:",
+      "SELECT json_type('{\"a\":1,\"b\":2}', '$.a');"
+    ],
+    "input": "",
+    "exitCode": 0,
+    "stdout": "integer\n",
+    "stderr": ""
+  },
+  {
+    "args": [
+      ":memory:",
+      "SELECT json_array_length('{\"a\":1,\"b\":2}', '$.a');"
+    ],
+    "input": "",
+    "exitCode": 0,
+    "stdout": "0\n",
+    "stderr": ""
+  },
+  {
+    "args": [
+      ":memory:",
+      "SELECT json_set('{\"a\":1,\"b\":2}', '$.a',9);"
+    ],
+    "input": "",
+    "exitCode": 0,
+    "stdout": "{\"a\":9,\"b\":2}\n",
+    "stderr": ""
+  },
+  {
+    "args": [
+      ":memory:",
+      "SELECT json_insert('{\"a\":1,\"b\":2}', '$.a',9);"
+    ],
+    "input": "",
+    "exitCode": 0,
+    "stdout": "{\"a\":1,\"b\":2}\n",
+    "stderr": ""
+  },
+  {
+    "args": [
+      ":memory:",
+      "SELECT json_replace('{\"a\":1,\"b\":2}', '$.a',9);"
+    ],
+    "input": "",
+    "exitCode": 0,
+    "stdout": "{\"a\":9,\"b\":2}\n",
+    "stderr": ""
+  },
+  {
+    "args": [
+      ":memory:",
+      "SELECT json_remove('{\"a\":1,\"b\":2}', '$.a');"
+    ],
+    "input": "",
+    "exitCode": 0,
+    "stdout": "{\"b\":2}\n",
+    "stderr": ""
+  },
+  {
+    "args": [
+      ":memory:",
+      "SELECT json_patch('{\"a\":1,\"b\":2}', '{\"a\":9}');"
+    ],
+    "input": "",
+    "exitCode": 0,
+    "stdout": "{\"a\":9,\"b\":2}\n",
+    "stderr": ""
+  },
+  {
+    "args": [
+      ":memory:",
+      "SELECT json_patch('{\"a\":1,\"b\":2}', '{\"a\":null}');"
+    ],
+    "input": "",
+    "exitCode": 0,
+    "stdout": "{\"b\":2}\n",
+    "stderr": ""
+  },
+  {
+    "args": [
+      ":memory:",
+      "SELECT '{\"a\":1,\"b\":2}' -> 'a';"
+    ],
+    "input": "",
+    "exitCode": 0,
+    "stdout": "1\n",
+    "stderr": ""
+  },
+  {
+    "args": [
+      ":memory:",
+      "SELECT '{\"a\":1,\"b\":2}' ->> 'a';"
+    ],
+    "input": "",
+    "exitCode": 0,
+    "stdout": "1\n",
+    "stderr": ""
+  },
+  {
+    "args": [
+      ":memory:",
+      "SELECT json_array(json_extract('{\"a\":1,\"b\":2}', '$'));"
+    ],
+    "input": "",
+    "exitCode": 0,
+    "stdout": "[{\"a\":1,\"b\":2}]\n",
+    "stderr": ""
+  },
+  {
+    "args": [
+      ":memory:",
+      "SELECT key,value,type FROM json_each('{\"a\":1,\"b\":2}');"
+    ],
+    "input": "",
+    "exitCode": 0,
+    "stdout": "a|1|integer\nb|2|integer\n",
+    "stderr": ""
+  },
+  {
+    "args": [
+      ":memory:",
+      "SELECT key,value,type FROM json_tree('{\"a\":1,\"b\":2}');"
+    ],
+    "input": "",
+    "exitCode": 0,
+    "stdout": "|{\"a\":1,\"b\":2}|object\na|1|integer\nb|2|integer\n",
+    "stderr": ""
+  },
+  {
+    "args": [
+      ":memory:",
+      "SELECT json('{\"a\":1.00,\"a\":9223372036854775807}');"
+    ],
+    "input": "",
+    "exitCode": 0,
+    "stdout": "{\"a\":1.00,\"a\":9223372036854775807}\n",
+    "stderr": ""
+  },
+  {
+    "args": [
+      ":memory:",
+      "SELECT json_extract('{\"a\":1.00,\"a\":9223372036854775807}', '$');"
+    ],
+    "input": "",
+    "exitCode": 0,
+    "stdout": "{\"a\":1.00,\"a\":9223372036854775807}\n",
+    "stderr": ""
+  },
+  {
+    "args": [
+      ":memory:",
+      "SELECT json_extract('{\"a\":1.00,\"a\":9223372036854775807}', '$.a');"
+    ],
+    "input": "",
+    "exitCode": 0,
+    "stdout": "1.0\n",
+    "stderr": ""
+  },
+  {
+    "args": [
+      ":memory:",
+      "SELECT json_type('{\"a\":1.00,\"a\":9223372036854775807}', '$.a');"
+    ],
+    "input": "",
+    "exitCode": 0,
+    "stdout": "real\n",
+    "stderr": ""
+  },
+  {
+    "args": [
+      ":memory:",
+      "SELECT json_array_length('{\"a\":1.00,\"a\":9223372036854775807}', '$.a');"
+    ],
+    "input": "",
+    "exitCode": 0,
+    "stdout": "0\n",
+    "stderr": ""
+  },
+  {
+    "args": [
+      ":memory:",
+      "SELECT json_set('{\"a\":1.00,\"a\":9223372036854775807}', '$.a',9);"
+    ],
+    "input": "",
+    "exitCode": 0,
+    "stdout": "{\"a\":9,\"a\":9223372036854775807}\n",
+    "stderr": ""
+  },
+  {
+    "args": [
+      ":memory:",
+      "SELECT json_insert('{\"a\":1.00,\"a\":9223372036854775807}', '$.a',9);"
+    ],
+    "input": "",
+    "exitCode": 0,
+    "stdout": "{\"a\":1.00,\"a\":9223372036854775807}\n",
+    "stderr": ""
+  },
+  {
+    "args": [
+      ":memory:",
+      "SELECT json_replace('{\"a\":1.00,\"a\":9223372036854775807}', '$.a',9);"
+    ],
+    "input": "",
+    "exitCode": 0,
+    "stdout": "{\"a\":9,\"a\":9223372036854775807}\n",
+    "stderr": ""
+  },
+  {
+    "args": [
+      ":memory:",
+      "SELECT json_remove('{\"a\":1.00,\"a\":9223372036854775807}', '$.a');"
+    ],
+    "input": "",
+    "exitCode": 0,
+    "stdout": "{\"a\":9223372036854775807}\n",
+    "stderr": ""
+  },
+  {
+    "args": [
+      ":memory:",
+      "SELECT json_patch('{\"a\":1.00,\"a\":9223372036854775807}', '{\"a\":9}');"
+    ],
+    "input": "",
+    "exitCode": 0,
+    "stdout": "{\"a\":9,\"a\":9223372036854775807}\n",
+    "stderr": ""
+  },
+  {
+    "args": [
+      ":memory:",
+      "SELECT json_patch('{\"a\":1.00,\"a\":9223372036854775807}', '{\"a\":null}');"
+    ],
+    "input": "",
+    "exitCode": 0,
+    "stdout": "{\"a\":9223372036854775807}\n",
+    "stderr": ""
+  },
+  {
+    "args": [
+      ":memory:",
+      "SELECT '{\"a\":1.00,\"a\":9223372036854775807}' -> 'a';"
+    ],
+    "input": "",
+    "exitCode": 0,
+    "stdout": "1.00\n",
+    "stderr": ""
+  },
+  {
+    "args": [
+      ":memory:",
+      "SELECT '{\"a\":1.00,\"a\":9223372036854775807}' ->> 'a';"
+    ],
+    "input": "",
+    "exitCode": 0,
+    "stdout": "1.0\n",
+    "stderr": ""
+  },
+  {
+    "args": [
+      ":memory:",
+      "SELECT json_array(json_extract('{\"a\":1.00,\"a\":9223372036854775807}', '$'));"
+    ],
+    "input": "",
+    "exitCode": 0,
+    "stdout": "[{\"a\":1.00,\"a\":9223372036854775807}]\n",
+    "stderr": ""
+  },
+  {
+    "args": [
+      ":memory:",
+      "SELECT key,value,type FROM json_each('{\"a\":1.00,\"a\":9223372036854775807}');"
+    ],
+    "input": "",
+    "exitCode": 0,
+    "stdout": "a|1.0|real\na|9223372036854775807|integer\n",
+    "stderr": ""
+  },
+  {
+    "args": [
+      ":memory:",
+      "SELECT key,value,type FROM json_tree('{\"a\":1.00,\"a\":9223372036854775807}');"
+    ],
+    "input": "",
+    "exitCode": 0,
+    "stdout": "|{\"a\":1.00,\"a\":9223372036854775807}|object\na|1.0|real\na|9223372036854775807|integer\n",
+    "stderr": ""
+  },
+  {
+    "args": [
+      ":memory:",
+      "SELECT json_patch('{}','{\"a\":1,\"a\":2}');"
+    ],
+    "input": "",
+    "exitCode": 0,
+    "stdout": "{\"a\":1,\"a\":2}\n",
+    "stderr": ""
+  },
+  {
+    "args": [
+      ":memory:",
+      "SELECT json_patch('{}','{\"a\":null,\"a\":2}');"
+    ],
+    "input": "",
+    "exitCode": 0,
+    "stdout": "{\"a\":2}\n",
+    "stderr": ""
+  },
+  {
+    "args": [
+      ":memory:",
+      "SELECT json_patch('{}','{\"a\":{\"b\":null}}');"
+    ],
+    "input": "",
+    "exitCode": 0,
+    "stdout": "{\"a\":{}}\n",
+    "stderr": ""
+  },
+  {
+    "args": [
+      ":memory:",
+      "SELECT json_patch('{\"a\":0}','{\"a\":1,\"a\":2}');"
+    ],
+    "input": "",
+    "exitCode": 0,
+    "stdout": "{\"a\":1}\n",
+    "stderr": ""
+  },
+  {
+    "args": [
+      ":memory:",
+      "SELECT json_patch('{\"a\":0}','{\"a\":null,\"a\":2}');"
+    ],
+    "input": "",
+    "exitCode": 0,
+    "stdout": "{}\n",
+    "stderr": ""
+  },
+  {
+    "args": [
+      ":memory:",
+      "SELECT json_patch('{\"a\":0}','{\"a\":{\"b\":null}}');"
+    ],
+    "input": "",
+    "exitCode": 0,
+    "stdout": "{\"a\":{}}\n",
+    "stderr": ""
+  },
+  {
+    "args": [
+      ":memory:",
+      "SELECT json_patch('{\"a\":0,\"a\":4}','{\"a\":1,\"a\":2}');"
+    ],
+    "input": "",
+    "exitCode": 0,
+    "stdout": "{\"a\":1,\"a\":4}\n",
+    "stderr": ""
+  },
+  {
+    "args": [
+      ":memory:",
+      "SELECT json_patch('{\"a\":0,\"a\":4}','{\"a\":null,\"a\":2}');"
+    ],
+    "input": "",
+    "exitCode": 0,
+    "stdout": "{\"a\":4}\n",
+    "stderr": ""
+  },
+  {
+    "args": [
+      ":memory:",
+      "SELECT json_patch('{\"a\":0,\"a\":4}','{\"a\":{\"b\":null}}');"
+    ],
+    "input": "",
+    "exitCode": 0,
+    "stdout": "{\"a\":{},\"a\":4}\n",
+    "stderr": ""
+  },
+  {
+    "args": [
+      ":memory:",
+      "SELECT json_extract('{\"a\":{\"b\":1,\"b\":2},\"a\":3}', '$.a.b');"
+    ],
+    "input": "",
+    "exitCode": 0,
+    "stdout": "1\n",
+    "stderr": ""
+  },
+  {
+    "args": [
+      ":memory:",
+      "SELECT json_set('{\"a\":{\"b\":1,\"b\":2},\"a\":3}', '$.a.b',9);"
+    ],
+    "input": "",
+    "exitCode": 0,
+    "stdout": "{\"a\":{\"b\":9,\"b\":2},\"a\":3}\n",
+    "stderr": ""
+  },
+  {
+    "args": [
+      ":memory:",
+      "SELECT json_remove('{\"a\":{\"b\":1,\"b\":2},\"a\":3}', '$.a.b');"
+    ],
+    "input": "",
+    "exitCode": 0,
+    "stdout": "{\"a\":{\"b\":2},\"a\":3}\n",
+    "stderr": ""
+  },
+  {
+    "args": [
+      ":memory:",
+      "SELECT json_extract(json_object('a',1,'a',2),'$');"
+    ],
+    "input": "",
+    "exitCode": 0,
+    "stdout": "{\"a\":1,\"a\":2}\n",
+    "stderr": ""
+  },
+  {
+    "args": [
+      ":memory:",
+      "SELECT json_set('{}','$.a',json_object('a',1,'a',2));"
+    ],
+    "input": "",
+    "exitCode": 0,
+    "stdout": "{\"a\":{\"a\":1,\"a\":2}}\n",
+    "stderr": ""
+  },
+  {
+    "args": [
+      ":memory:",
+      "SELECT json_extract('{\"__proto__\":1,\"__proto__\":2,\"entries\":3}', '$.__proto__');"
+    ],
+    "input": "",
+    "exitCode": 0,
+    "stdout": "1\n",
+    "stderr": ""
+  },
+  {
+    "args": [
+      ":memory:",
+      "SELECT json_extract('{\"a.b\":1,\"a.b\":2}', '$.\"a.b\"');"
+    ],
+    "input": "",
+    "exitCode": 0,
+    "stdout": "1\n",
+    "stderr": ""
+  },
+  {
+    "args": [
+      ":memory:",
+      "SELECT json_extract('{a:1,a:2}', '$.a');"
+    ],
+    "input": "",
+    "exitCode": 0,
+    "stdout": "1\n",
+    "stderr": ""
+  },
+  {
+    "args": [
+      ":memory:",
+      "SELECT json_extract(json_group_object(k,v),'$') FROM (SELECT 'a' k,1 v UNION ALL SELECT 'a',2);"
+    ],
+    "input": "",
+    "exitCode": 0,
+    "stdout": "{\"a\":1,\"a\":2}\n",
+    "stderr": ""
+  },
+  {
+    "args": [
+      ":memory:",
+      "SELECT json_set('{\"a\":1,\"a\":2}','$.b.c',3);"
+    ],
+    "input": "",
+    "exitCode": 0,
+    "stdout": "{\"a\":1,\"a\":2,\"b\":{\"c\":3}}\n",
+    "stderr": ""
+  }
+]

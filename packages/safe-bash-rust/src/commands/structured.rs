@@ -31930,13 +31930,22 @@ fn apply_json_merge_patch(target: &mut JVal, patch: JVal) {
                 *target = JVal::Object(Vec::new());
             }
             if let JVal::Object(t_entries) = target {
+                // Existing names use the first patch member; new names retain all members.
+                let original_names: std::collections::HashSet<_> = t_entries.iter().map(|(key, _)| key.clone()).collect();
+                let mut patched = std::collections::HashSet::new();
                 for (pk, pv) in p_entries {
-                    if matches!(pv, JVal::Null) {
-                        t_entries.retain(|(tk, _)| tk != &pk);
-                    } else if let Some((_, tv)) = t_entries.iter_mut().find(|(tk, _)| tk == &pk) {
-                        apply_json_merge_patch(tv, pv);
-                    } else {
-                        t_entries.push((pk, pv));
+                    if original_names.contains(&pk) {
+                        if !patched.insert(pk.clone()) { continue; }
+                        let index = t_entries.iter().position(|(tk, _)| tk == &pk).unwrap();
+                        if matches!(pv, JVal::Null) {
+                            t_entries.remove(index);
+                        } else {
+                            apply_json_merge_patch(&mut t_entries[index].1, pv);
+                        }
+                    } else if !matches!(pv, JVal::Null) {
+                        let mut value = JVal::Null;
+                        apply_json_merge_patch(&mut value, pv);
+                        t_entries.push((pk, value));
                     }
                 }
             }
@@ -33455,7 +33464,7 @@ fn eval_sql_row_value(
                     let Some(segs) = parse_sql_json_path(&path_s, &jval, false)? else {
                         continue;
                     };
-                    delete_jq_jval_path(&mut jval, &segs);
+                    sqlite_json::remove(&mut jval, &segs);
                 }
                 return Ok(sql_text_value(&jval.to_json_string(true, false, 0)));
             }

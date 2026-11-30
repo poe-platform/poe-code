@@ -17,15 +17,9 @@ pub(super) fn canonicalize(input: &str, json5: bool, decode: bool) -> Result<Str
 
 pub(super) fn parse(input: &str) -> Result<Vec<JVal>, String> {
     let text = canonicalize(sql_value_text(input), true, true)?;
-    let chars: Vec<_> = text.chars().collect();
-    parse_json_value(&chars, &mut 0, 1001, |token| {
-        Some(JVal::Number(
-            token.parse().ok()?,
-            Some(std::sync::Arc::new(NumberText::Literal(token.into()))),
-        ))
-    })
-    .map(|value| vec![value])
-    .map_err(|_| "Error: stepping, malformed JSON\n".into())
+    sqlite_json5::parse(&text, false)
+        .map(|value| vec![value])
+        .map_err(|_| "Error: stepping, malformed JSON\n".into())
 }
 
 pub(super) fn document(input: &str) -> Result<Option<JVal>, String> {
@@ -392,5 +386,34 @@ pub(super) fn number_value(value: &JVal) -> String {
         }
     } else {
         unreachable!()
+    }
+}
+
+// SQL paths remove only the first member; jq deletes every matching name.
+pub(super) fn remove(value: &mut JVal, segments: &[JVal]) {
+    let Some((key, tail)) = segments.split_first() else {
+        return;
+    };
+    match (value, key) {
+        (JVal::Object(entries), JVal::Str(key)) => {
+            if let Some(index) = entries.iter().position(|(name, _)| name == key) {
+                if tail.is_empty() {
+                    entries.remove(index);
+                } else {
+                    remove(&mut entries[index].1, tail);
+                }
+            }
+        }
+        (JVal::Array(items), JVal::Number(index, _)) => {
+            let index = *index as usize;
+            if index < items.len() {
+                if tail.is_empty() {
+                    items.remove(index);
+                } else {
+                    remove(&mut items[index], tail);
+                }
+            }
+        }
+        _ => {}
     }
 }

@@ -1,7 +1,7 @@
 import { schemaIdentifier } from "./schema.js";
 import { decodeSqlText, encodeSqlText } from "./text-bytes.js";
 import { renameSqlTableReferences } from "./rename-table-references.js";
-import { canonicalizeJson, JsonNumber, parseSqlJson } from "./json.js";
+import { canonicalizeJson, JsonObject, JsonNumber, parseSqlJson } from "./json.js";
 import { yieldTurn } from "safe-bash-contracts/yield";
 import { decodeReal, formatReal, quoteReal } from "./real-output.js";
 import { runSynchronously, runCooperatively, stepMap, stepFlatMap, stepFilter, stepSort, stepReduce, type SqlSteps, type StepResult } from "./execution.js";
@@ -37,7 +37,7 @@ export function serializeSqlJson(value: unknown, preserveRealType = true): strin
   }
   if (Array.isArray(value)) return `[${value.map((item) => serializeSqlJson(item, preserveRealType)).join(",")}]`;
   if (value !== null && typeof value === "object") {
-    return `{${Object.entries(value).map(([key, item]) => `${JSON.stringify(key)}:${serializeSqlJson(item, preserveRealType)}`).join(",")}}`;
+    return `{${(value instanceof JsonObject ? value.entries : Object.entries(value)).map(([key, item]) => `${JSON.stringify(key)}:${serializeSqlJson(item, preserveRealType)}`).join(",")}}`;
   }
   return JSON.stringify(value) ?? "null";
 }
@@ -1997,7 +1997,7 @@ function extractByJsonPath(root: unknown, path: string): unknown {
         return undefined;
       }
     } else {
-      cur = Object.prototype.hasOwnProperty.call(cur, s) ? cur[s] : undefined;
+      cur = cur instanceof JsonObject ? cur.get(String(s)) : cur?.[s];
     }
   }
   return cur;
@@ -2020,27 +2020,30 @@ function setByJsonPath(
     if (s === undefined) {
       return root;
     }
-    if (!Object.prototype.hasOwnProperty.call(cur, s)) {
+    if (!(cur instanceof JsonObject ? cur.has(String(s)) : Object.hasOwn(cur, s))) {
       if (mode === "replace") return root;
       const next = segs[i + 1]!;
       const array = typeof next === "number" ||
         (typeof next === "object" && !("invalid" in next && next.invalid === "path"));
-      Object.defineProperty(cur, s, { value: array ? [] : {}, writable: true, enumerable: true, configurable: true });
+      const child = array ? [] : new JsonObject();
+      if (cur instanceof JsonObject) cur.set(String(s), child);
+      else cur[s] = child;
     }
-    cur = cur[s];
+    cur = cur instanceof JsonObject ? cur.get(String(s)) : cur[s];
   }
   const last = resolveJsonPathSegment(cur, segs[segs.length - 1]!, path);
   if (last === undefined) {
     return root;
   }
-  const exists = Object.prototype.hasOwnProperty.call(cur, last);
+  const exists = cur instanceof JsonObject ? cur.has(String(last)) : Object.hasOwn(cur, last);
   if (mode === "insert" && exists) {
     return clone;
   }
   if (mode === "replace" && !exists) {
     return clone;
   }
-  Object.defineProperty(cur, last, { value: val, writable: true, enumerable: true, configurable: true });
+  if (cur instanceof JsonObject) cur.set(String(last), val);
+  else cur[last] = val;
   return clone;
 }
 
@@ -2056,7 +2059,7 @@ function removeByJsonPath(root: any, path: string): any {
     if (s === undefined) {
       return clone;
     }
-    cur = Object.prototype.hasOwnProperty.call(cur, s) ? cur[s] : undefined;
+    cur = cur instanceof JsonObject ? cur.get(String(s)) : cur?.[s];
     if (cur === undefined) {
       return clone;
     }
@@ -2071,7 +2074,8 @@ function removeByJsonPath(root: any, path: string): any {
       cur.splice(idx, 1);
     }
   } else if (cur && typeof cur === "object") {
-    delete cur[last];
+    if (cur instanceof JsonObject) cur.delete(String(last));
+    else delete cur[last];
   }
   return clone;
 }
@@ -7622,7 +7626,7 @@ export class SqliteDatabase {
             toRow(idx, item, null, `${rootPath}[${idx}]`, rootPath);
           });
         } else if (target && typeof target === "object" && !(target instanceof JsonNumber)) {
-          for (const [k, item] of Object.entries(target)) {
+          for (const [k, item] of (target instanceof JsonObject ? target.entries : Object.entries(target))) {
             yield;
             toRow(k, item, null, `${rootPath}.${pathLabel(k)}`, rootPath);
           }
@@ -7643,7 +7647,7 @@ export class SqliteDatabase {
               walk(child, idx, myId, `${fullkey}[${idx}]`, fullkey);
             });
           } else if (node && typeof node === "object" && !(node instanceof JsonNumber)) {
-            for (const [k, child] of Object.entries(node)) {
+            for (const [k, child] of (node instanceof JsonObject ? node.entries : Object.entries(node))) {
               walk(child, k, myId, `${fullkey}.${pathLabel(k)}`, fullkey);
             }
           }
@@ -8951,8 +8955,8 @@ export class SqliteDatabase {
           const label = toSqlString(r);
           extracted = label.startsWith("$")
             ? extractByJsonPath(parsed, label)
-            : parsed !== null && typeof parsed === "object" && !Array.isArray(parsed) && Object.hasOwn(parsed, label)
-              ? (parsed as Record<string, unknown>)[label]
+            : parsed instanceof JsonObject
+              ? parsed.get(label)
               : undefined;
         }
         const value = jsonValueToSql(extracted, op === "->>");
@@ -9736,12 +9740,18 @@ export class SqliteDatabase {
             if (p === null || typeof p !== "object" || p instanceof JsonNumber || Array.isArray(p)) {
               return p;
             }
-            const res = t && typeof t === "object" && !(t instanceof JsonNumber) && !Array.isArray(t) ? { ...t } : {};
-            for (const [k, v] of Object.entries(p)) {
-              if (v === null) {
-                delete res[k];
-              } else {
-                res[k] = applyMergePatch(res[k], v);
+            const res = t instanceof JsonObject ? t : new JsonObject();
+            // Existing names use the first patch member; new names retain all members.
+            const originalNames = new Set(res.entries.map(([key]) => key));
+            const patched = new Set<string>();
+            for (const [k, v] of p.entries) {
+              if (originalNames.has(k)) {
+                if (patched.has(k)) continue;
+                patched.add(k);
+                if (v === null) res.delete(k);
+                else res.set(k, applyMergePatch(res.get(k), v));
+              } else if (v !== null) {
+                res.entries.push([k, applyMergePatch(undefined, v)]);
               }
             }
             return res;

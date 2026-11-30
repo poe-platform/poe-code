@@ -116,6 +116,22 @@ export class JsonNumber extends Number {
   }
 }
 
+// SQLite objects are ordered member lists; paths address the first matching name.
+export class JsonObject {
+  constructor(readonly entries: [string, any][] = []) {}
+  get(key: string): any { return this.entries.find(([name]) => name === key)?.[1]; }
+  has(key: string): boolean { return this.entries.some(([name]) => name === key); }
+  set(key: string, value: any): void {
+    const entry = this.entries.find(([name]) => name === key);
+    if (entry) entry[1] = value;
+    else this.entries.push([key, value]);
+  }
+  delete(key: string): void {
+    const index = this.entries.findIndex(([name]) => name === key);
+    if (index !== -1) this.entries.splice(index, 1);
+  }
+}
+
 export function parseSqlJson(text: string): any {
   const json = canonicalizeJson(text, true);
   let offset = 0;
@@ -129,14 +145,14 @@ export function parseSqlJson(text: string): any {
     if (char === '"') return string();
     if (char === "[" || char === "{") {
       offset++;
-      const result: any = char === "[" ? [] : {};
+      const result: any = char === "[" ? [] : new JsonObject();
       const close = char === "[" ? "]" : "}";
       while (json[offset] !== close) {
         if (char === "[") result.push(value());
         else {
           const key = string();
           offset++;
-          Object.defineProperty(result, key, {value: value(), writable: true, enumerable: true, configurable: true});
+          result.entries.push([key, value()]);
         }
         if (json[offset] === ",") offset++;
       }

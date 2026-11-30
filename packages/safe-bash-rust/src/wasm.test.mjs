@@ -89,6 +89,7 @@ import "./yq-object-keys.wasm.test.mjs";
 import "./xpath-document-nodes.wasm.test.mjs";
 import "./sqlite-json-quote-text.wasm.test.mjs";
 import "./sqlite-json-number.wasm.test.mjs";
+import "./sqlite-json-members.wasm.test.mjs";
 import "./xpath-markup-string.wasm.test.mjs";
 import "./sqlite-comparison-results.wasm.test.mjs";
 import "./sqlite-no-from-where.wasm.test.mjs";

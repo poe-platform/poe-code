@@ -3565,6 +3565,102 @@ fn evaluate(
         }
         return Ok(ControlFlow::Continue(MatchingList::Fresh));
     }
+    if matches!(name, "split" | "join") && let Some(argument) = argument {
+        let spelling = |candidate: &Candidate| {
+            candidate.style.as_ref()
+                .and_then(|style| style.alias.as_ref().map(|alias| alias.name.as_str()))
+                .or_else(|| candidate.scalar_spelling())
+                .map(str::to_owned)
+                .unwrap_or_else(|| match &*candidate.value {
+                    JVal::Array(_) | JVal::Object(_) => String::new(),
+                    value => value.to_raw_string(true, false),
+                })
+        };
+        let arguments = collect(argument, inputs, vars, bindings)?.0;
+        let separator = arguments.first().map(spelling).unwrap_or_default();
+        vars.remaining_loop_iterations.set(
+            vars.remaining_loop_iterations.get().checked_sub(separator.len())
+                .ok_or(JqFault::Limit("maxSteps"))?,
+        );
+        for input in inputs {
+            vars.remaining_loop_iterations.set(
+                vars.remaining_loop_iterations.get().checked_sub(1)
+                    .ok_or(JqFault::Limit("maxSteps"))?,
+            );
+            let input = input.current();
+            let alias = input.style.as_ref().is_some_and(|style| style.alias.is_some());
+            let tag = if alias { "" } else {
+                input.style.as_ref().and_then(|style| style.custom_tag.as_deref()
+                    .or_else(|| style.typed.as_ref().map(|(tag, _)| *tag)))
+                    .unwrap_or_else(|| super::yq_tag(&input.value))
+            };
+            let value = if name == "join" {
+                let JVal::Array(items) = &*input.value else {
+                    return Err(format!("cannot join with {tag}, can only join arrays of scalars").into());
+                };
+                if alias {
+                    return Err("cannot join with , can only join arrays of scalars".into());
+                }
+                let mut text = String::new();
+                for (index, item) in items.iter().enumerate() {
+                    let member = input.selected(item.clone(), &index.to_string());
+                    let member_alias = member.style.as_ref().is_some_and(|style| style.alias.is_some());
+                    let part = if !member_alias && matches!(item, JVal::Null)
+                        && member.style.as_ref().is_none_or(|style| style.custom_tag.is_none()) {
+                        String::new()
+                    } else { spelling(&member) };
+                    let width = part.len().saturating_add(if index == 0 { 0 } else { separator.len() });
+                    vars.remaining_loop_iterations.set(
+                        vars.remaining_loop_iterations.get().checked_sub(width.saturating_add(1))
+                            .ok_or(JqFault::Limit("maxSteps"))?,
+                    );
+                    if text.len().saturating_add(width) > vars.max_value_bytes {
+                        return Err(JqFault::Limit("maxValueBytes"));
+                    }
+                    if index > 0 { text.push_str(&separator); }
+                    text.push_str(&part);
+                }
+                JVal::Str(text)
+            } else {
+                if tag == "!!null" { continue; }
+                let text = spelling(&input);
+                vars.remaining_loop_iterations.set(
+                    vars.remaining_loop_iterations.get().checked_sub(text.len())
+                        .ok_or(JqFault::Limit("maxSteps"))?,
+                );
+                let string = if tag.starts_with("!!") { tag == "!!str" }
+                    else if !text.is_empty() && (alias || !matches!(&*input.value, JVal::Array(_) | JVal::Object(_))) {
+                        use config_mutations_rust::{value::Value, yaml::document::{self, Kind}};
+                        let source: Vec<_> = text.encode_utf16().collect();
+                        document::scan_yq_first(&source).is_ok_and(|syntax| {
+                            let root = &syntax.nodes[syntax.root];
+                            if root.kind != Kind::Scalar || root.scalar.is_some() { return false; }
+                            if !root.quoted && root.block.is_none() && root.tag.is_none() {
+                                if custom_numeric_tag(&String::from_utf16_lossy(&root.text)).is_some() { return false; }
+                                // YAML 1.1 schema resolution supplies the timestamp type.
+                                let dated: Vec<_> = "%YAML 1.1\n---\n".encode_utf16().chain(source.iter().copied()).collect();
+                                if document::scan_yq_first(&dated).is_ok_and(|syntax| matches!(syntax.nodes[syntax.root].scalar, Some(Value::Date(_)))) { return false; }
+                            }
+                            true
+                        })
+                    } else { false };
+                if !string {
+                    return Err(format!("cannot split {tag}, can only split strings").into());
+                }
+                super::split_jq_string(&text, &separator, vars.max_value_bytes)?
+            };
+            let mut remaining = vars.max_value_bytes;
+            charge(&value, &mut remaining)?;
+            if emit(Candidate {
+                source: None, value: Rc::new(value), path: input.replacement_path(),
+                key_node: None, parsed_children: false, style: None, scalar_text: None,
+                missing: false, root: false, ..input
+            })?.is_break() {
+                return Ok(ControlFlow::Break(()));
+            }
+        }
+        return Ok(ControlFlow::Continue(MatchingList::Fresh));
+    }
     if name == "has" {
         let argument = argument
             .filter(|argument| !argument.is_empty())

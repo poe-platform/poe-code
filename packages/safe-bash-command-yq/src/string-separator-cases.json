@@ -1,0 +1,1019 @@
+{
+  "reference": "Mike yq 4.54.3",
+  "cases": [
+    {
+      "args": [
+        "-o=json",
+        "-I=0",
+        ".[] | split(.)"
+      ],
+      "input": "[\"a,b\",\"x:y\"]",
+      "exitCode": 0,
+      "stdout": "[\"\",\"\"]\n[\"x:y\"]\n",
+      "stderr": ""
+    },
+    {
+      "args": [
+        "-o=json",
+        "-I=0",
+        ".[] | split((\"a\",\"b\"))"
+      ],
+      "input": "[\"a-b\",\"b-a\"]",
+      "exitCode": 0,
+      "stdout": "[\"\",\"-b\"]\n[\"b-\",\"\"]\n",
+      "stderr": ""
+    },
+    {
+      "args": [
+        "-o=json",
+        "-I=0",
+        ".[] | join(.[0])"
+      ],
+      "input": "[[\"x\",\"a\"],[\"y\",\"b\"]]",
+      "exitCode": 0,
+      "stdout": "\"xxa\"\n\"yxb\"\n",
+      "stderr": ""
+    },
+    {
+      "args": [
+        "-o=json",
+        "-I=0",
+        ".[] | join((\"a\",\"b\"))"
+      ],
+      "input": "[[\"x\",\"a\"],[\"y\",\"b\"]]",
+      "exitCode": 0,
+      "stdout": "\"xaa\"\n\"yab\"\n",
+      "stderr": ""
+    },
+    {
+      "args": [
+        "-o=json",
+        "-I=0",
+        "split(.)"
+      ],
+      "input": "\"a-b\"\n---\n\"x:y\"\n",
+      "exitCode": 0,
+      "stdout": "[\"\",\"\"]\n[\"\",\"\"]\n",
+      "stderr": ""
+    },
+    {
+      "args": [
+        "-o=json",
+        "-I=0",
+        "join(.[0])"
+      ],
+      "input": "[x,a]\n---\n[y,b]\n",
+      "exitCode": 0,
+      "stdout": "\"xxa\"\n\"yyb\"\n",
+      "stderr": ""
+    },
+    {
+      "args": [
+        "-o=json",
+        "-I=0",
+        "select(false) | split(error(\"late\"))"
+      ],
+      "input": "abc",
+      "exitCode": 1,
+      "stdout": "",
+      "stderr": "Error: late\n"
+    },
+    {
+      "args": [
+        "-o=json",
+        "-I=0",
+        "select(false) | join(error(\"late\"))"
+      ],
+      "input": "[a,b]",
+      "exitCode": 1,
+      "stdout": "",
+      "stderr": "Error: late\n"
+    },
+    {
+      "args": [
+        "-o=json",
+        "-I=0",
+        "split((\"a\",error(\"late\")))"
+      ],
+      "input": "abc",
+      "exitCode": 1,
+      "stdout": "",
+      "stderr": "Error: late\n"
+    },
+    {
+      "args": [
+        "-o=json",
+        "-I=0",
+        "join((\"-\",error(\"late\")))"
+      ],
+      "input": "[a,b]",
+      "exitCode": 1,
+      "stdout": "",
+      "stderr": "Error: late\n"
+    },
+    {
+      "args": [
+        "-o=json",
+        "-I=0",
+        "split(\",\") | path"
+      ],
+      "input": "{a: b}",
+      "exitCode": 1,
+      "stdout": "",
+      "stderr": "Error: cannot split !!map, can only split strings\n"
+    },
+    {
+      "args": [
+        "-o=json",
+        "-I=0",
+        ".v | split(\"-\") | path"
+      ],
+      "input": "v: a-b",
+      "exitCode": 0,
+      "stdout": "[\"v\"]\n",
+      "stderr": ""
+    },
+    {
+      "args": [
+        "-o=json",
+        "-I=0",
+        ".v | join(\"-\") | path"
+      ],
+      "input": "v: [a,b]",
+      "exitCode": 0,
+      "stdout": "[\"v\"]\n",
+      "stderr": ""
+    },
+    {
+      "args": [
+        "-o=json",
+        "-I=0",
+        "join(\"-\")"
+      ],
+      "input": "[true, FALSE, 1.20, ~, !!str null, 0x10, {}, []]",
+      "exitCode": 0,
+      "stdout": "\"true-FALSE-1.20--null-0x10--\"\n",
+      "stderr": ""
+    },
+    {
+      "args": [
+        "-o=json",
+        "-I=0",
+        ".v | join(\"-\")"
+      ],
+      "input": "a: &a hi\nv: [*a, bye]",
+      "exitCode": 0,
+      "stdout": "\"a-bye\"\n",
+      "stderr": ""
+    },
+    {
+      "args": [
+        "-o=json",
+        "-I=0",
+        ".sep as $s | .text | split($s)"
+      ],
+      "input": "a: &s \"-\"\nsep: *s\ntext: a-s-b",
+      "exitCode": 0,
+      "stdout": "[\"a-\",\"-b\"]\n",
+      "stderr": ""
+    },
+    {
+      "args": [
+        "-o=json",
+        "-I=0",
+        ".sep as $s | .text | join($s)"
+      ],
+      "input": "a: &s \"-\"\nsep: *s\ntext: [a,b]",
+      "exitCode": 0,
+      "stdout": "\"asb\"\n",
+      "stderr": ""
+    },
+    {
+      "args": [
+        "-o=json",
+        "-I=0",
+        "split(select(false))"
+      ],
+      "input": "\"a-1truenull{}:b\"",
+      "exitCode": 0,
+      "stdout": "[\"a\",\"-\",\"1\",\"t\",\"r\",\"u\",\"e\",\"n\",\"u\",\"l\",\"l\",\"{\",\"}\",\":\",\"b\"]\n",
+      "stderr": ""
+    },
+    {
+      "args": [
+        "-o=json",
+        "-I=0",
+        "join(select(false))"
+      ],
+      "input": "[a,b]",
+      "exitCode": 0,
+      "stdout": "\"ab\"\n",
+      "stderr": ""
+    },
+    {
+      "args": [
+        "-o=json",
+        "-I=0",
+        "split(1)"
+      ],
+      "input": "\"a-1truenull{}:b\"",
+      "exitCode": 0,
+      "stdout": "[\"a-\",\"truenull{}:b\"]\n",
+      "stderr": ""
+    },
+    {
+      "args": [
+        "-o=json",
+        "-I=0",
+        "join(1)"
+      ],
+      "input": "[a,b]",
+      "exitCode": 0,
+      "stdout": "\"a1b\"\n",
+      "stderr": ""
+    },
+    {
+      "args": [
+        "-o=json",
+        "-I=0",
+        "split(true)"
+      ],
+      "input": "\"a-1truenull{}:b\"",
+      "exitCode": 0,
+      "stdout": "[\"a-1\",\"null{}:b\"]\n",
+      "stderr": ""
+    },
+    {
+      "args": [
+        "-o=json",
+        "-I=0",
+        "join(true)"
+      ],
+      "input": "[a,b]",
+      "exitCode": 0,
+      "stdout": "\"atrueb\"\n",
+      "stderr": ""
+    },
+    {
+      "args": [
+        "-o=json",
+        "-I=0",
+        "split(null)"
+      ],
+      "input": "\"a-1truenull{}:b\"",
+      "exitCode": 0,
+      "stdout": "[\"a-1true\",\"{}:b\"]\n",
+      "stderr": ""
+    },
+    {
+      "args": [
+        "-o=json",
+        "-I=0",
+        "join(null)"
+      ],
+      "input": "[a,b]",
+      "exitCode": 0,
+      "stdout": "\"anullb\"\n",
+      "stderr": ""
+    },
+    {
+      "args": [
+        "-o=json",
+        "-I=0",
+        "split([])"
+      ],
+      "input": "\"a-1truenull{}:b\"",
+      "exitCode": 0,
+      "stdout": "[\"a\",\"-\",\"1\",\"t\",\"r\",\"u\",\"e\",\"n\",\"u\",\"l\",\"l\",\"{\",\"}\",\":\",\"b\"]\n",
+      "stderr": ""
+    },
+    {
+      "args": [
+        "-o=json",
+        "-I=0",
+        "join([])"
+      ],
+      "input": "[a,b]",
+      "exitCode": 0,
+      "stdout": "\"ab\"\n",
+      "stderr": ""
+    },
+    {
+      "args": [
+        "-o=json",
+        "-I=0",
+        "split({})"
+      ],
+      "input": "\"a-1truenull{}:b\"",
+      "exitCode": 0,
+      "stdout": "[\"a-1truenull\",\":b\"]\n",
+      "stderr": ""
+    },
+    {
+      "args": [
+        "-o=json",
+        "-I=0",
+        "join({})"
+      ],
+      "input": "[a,b]",
+      "exitCode": 0,
+      "stdout": "\"a{}b\"\n",
+      "stderr": ""
+    },
+    {
+      "args": [
+        "-o=json",
+        "-I=0",
+        "split({a: 1})"
+      ],
+      "input": "\"a-1truenull{}:b\"",
+      "exitCode": 1,
+      "stdout": "",
+      "stderr": "Error: 1:8: lexer: invalid input text \"a: 1})\"\n"
+    },
+    {
+      "args": [
+        "-o=json",
+        "-I=0",
+        "join({a: 1})"
+      ],
+      "input": "[a,b]",
+      "exitCode": 1,
+      "stdout": "",
+      "stderr": "Error: 1:7: lexer: invalid input text \"a: 1})\"\n"
+    },
+    {
+      "args": [
+        "-o=json",
+        "-I=0",
+        "split((\"-\", \":\"))"
+      ],
+      "input": "\"a-1truenull{}:b\"",
+      "exitCode": 0,
+      "stdout": "[\"a\",\"1truenull{}:b\"]\n",
+      "stderr": ""
+    },
+    {
+      "args": [
+        "-o=json",
+        "-I=0",
+        "join((\"-\", \":\"))"
+      ],
+      "input": "[a,b]",
+      "exitCode": 0,
+      "stdout": "\"a-b\"\n",
+      "stderr": ""
+    },
+    {
+      "args": [
+        "-o=json",
+        "-I=0",
+        "split(\"\")"
+      ],
+      "input": "\"a-1truenull{}:b\"",
+      "exitCode": 0,
+      "stdout": "[\"a\",\"-\",\"1\",\"t\",\"r\",\"u\",\"e\",\"n\",\"u\",\"l\",\"l\",\"{\",\"}\",\":\",\"b\"]\n",
+      "stderr": ""
+    },
+    {
+      "args": [
+        "-o=json",
+        "-I=0",
+        "join(\"\")"
+      ],
+      "input": "[a,b]",
+      "exitCode": 0,
+      "stdout": "\"ab\"\n",
+      "stderr": ""
+    },
+    {
+      "args": [
+        "-o=json",
+        "-I=0",
+        "split(\"-\")"
+      ],
+      "input": "null",
+      "exitCode": 0,
+      "stdout": "",
+      "stderr": ""
+    },
+    {
+      "args": [
+        "-o=json",
+        "-I=0",
+        "split(\"-\")"
+      ],
+      "input": "~",
+      "exitCode": 0,
+      "stdout": "",
+      "stderr": ""
+    },
+    {
+      "args": [
+        "-o=json",
+        "-I=0",
+        "split(\"-\")"
+      ],
+      "input": "\"\"",
+      "exitCode": 0,
+      "stdout": "[]\n",
+      "stderr": ""
+    },
+    {
+      "args": [
+        "-o=json",
+        "-I=0",
+        "split(\"-\")"
+      ],
+      "input": "\"a-b\"",
+      "exitCode": 0,
+      "stdout": "[\"a\",\"b\"]\n",
+      "stderr": ""
+    },
+    {
+      "args": [
+        "-o=json",
+        "-I=0",
+        "split(\"-\")"
+      ],
+      "input": "42",
+      "exitCode": 1,
+      "stdout": "",
+      "stderr": "Error: cannot split !!int, can only split strings\n"
+    },
+    {
+      "args": [
+        "-o=json",
+        "-I=0",
+        "split(\"-\")"
+      ],
+      "input": "true",
+      "exitCode": 1,
+      "stdout": "",
+      "stderr": "Error: cannot split !!bool, can only split strings\n"
+    },
+    {
+      "args": [
+        "-o=json",
+        "-I=0",
+        "split(\"-\")"
+      ],
+      "input": "[a,b]",
+      "exitCode": 1,
+      "stdout": "",
+      "stderr": "Error: cannot split !!seq, can only split strings\n"
+    },
+    {
+      "args": [
+        "-o=json",
+        "-I=0",
+        "split(\"-\")"
+      ],
+      "input": "{a: b}",
+      "exitCode": 1,
+      "stdout": "",
+      "stderr": "Error: cannot split !!map, can only split strings\n"
+    },
+    {
+      "args": [
+        "-o=json",
+        "-I=0",
+        "split(\"-\")"
+      ],
+      "input": "!custom a-b",
+      "exitCode": 0,
+      "stdout": "[\"a\",\"b\"]\n",
+      "stderr": ""
+    },
+    {
+      "args": [
+        "-o=json",
+        "-I=0",
+        "split(\"-\")"
+      ],
+      "input": "!custom 12",
+      "exitCode": 1,
+      "stdout": "",
+      "stderr": "Error: cannot split !custom, can only split strings\n"
+    },
+    {
+      "args": [
+        "-o=json",
+        "-I=0",
+        "split(\"-\")"
+      ],
+      "input": "!custom null",
+      "exitCode": 1,
+      "stdout": "",
+      "stderr": "Error: cannot split !custom, can only split strings\n"
+    },
+    {
+      "args": [
+        "-o=json",
+        "-I=0",
+        "split(\"-\")"
+      ],
+      "input": "!custom [a,b]",
+      "exitCode": 1,
+      "stdout": "",
+      "stderr": "Error: cannot split !custom, can only split strings\n"
+    },
+    {
+      "args": [
+        "-o=json",
+        "-I=0",
+        "split(\"-\")"
+      ],
+      "input": "!custom {a: b}",
+      "exitCode": 1,
+      "stdout": "",
+      "stderr": "Error: cannot split !custom, can only split strings\n"
+    },
+    {
+      "args": [
+        "-o=json",
+        "-I=0",
+        "split(\"-\")"
+      ],
+      "input": "!!str null",
+      "exitCode": 0,
+      "stdout": "[\"null\"]\n",
+      "stderr": ""
+    },
+    {
+      "args": [
+        "-o=json",
+        "-I=0",
+        "split(\"-\")"
+      ],
+      "input": "!!str 123",
+      "exitCode": 0,
+      "stdout": "[\"123\"]\n",
+      "stderr": ""
+    },
+    {
+      "args": [
+        "-o=json",
+        "-I=0",
+        "split(\"-\")"
+      ],
+      "input": "!!float 1.20",
+      "exitCode": 1,
+      "stdout": "",
+      "stderr": "Error: cannot split !!float, can only split strings\n"
+    },
+    {
+      "args": [
+        "-o=json",
+        "-I=0",
+        "join(\"-\")"
+      ],
+      "input": "null",
+      "exitCode": 1,
+      "stdout": "",
+      "stderr": "Error: cannot join with !!null, can only join arrays of scalars\n"
+    },
+    {
+      "args": [
+        "-o=json",
+        "-I=0",
+        "join(\"-\")"
+      ],
+      "input": "42",
+      "exitCode": 1,
+      "stdout": "",
+      "stderr": "Error: cannot join with !!int, can only join arrays of scalars\n"
+    },
+    {
+      "args": [
+        "-o=json",
+        "-I=0",
+        "join(\"-\")"
+      ],
+      "input": "true",
+      "exitCode": 1,
+      "stdout": "",
+      "stderr": "Error: cannot join with !!bool, can only join arrays of scalars\n"
+    },
+    {
+      "args": [
+        "-o=json",
+        "-I=0",
+        "join(\"-\")"
+      ],
+      "input": "\"a-b\"",
+      "exitCode": 1,
+      "stdout": "",
+      "stderr": "Error: cannot join with !!str, can only join arrays of scalars\n"
+    },
+    {
+      "args": [
+        "-o=json",
+        "-I=0",
+        "join(\"-\")"
+      ],
+      "input": "!custom [a,b]",
+      "exitCode": 0,
+      "stdout": "\"a-b\"\n",
+      "stderr": ""
+    },
+    {
+      "args": [
+        "-o=json",
+        "-I=0",
+        "join(\"-\")"
+      ],
+      "input": "[]",
+      "exitCode": 0,
+      "stdout": "\"\"\n",
+      "stderr": ""
+    },
+    {
+      "args": [
+        "-o=json",
+        "-I=0",
+        "join(\"-\")"
+      ],
+      "input": "[!custom null, !custom {}, !custom [a]]",
+      "exitCode": 0,
+      "stdout": "\"null--\"\n",
+      "stderr": ""
+    },
+    {
+      "args": [
+        "-o=json",
+        "-I=0",
+        ".r | split(\"-\")"
+      ],
+      "input": "v: &v a-b\nr: *v",
+      "exitCode": 0,
+      "stdout": "[\"v\"]\n",
+      "stderr": ""
+    },
+    {
+      "args": [
+        "-o=json",
+        "-I=0",
+        ".r | join(\"-\")"
+      ],
+      "input": "v: &v a-b\nr: *v",
+      "exitCode": 1,
+      "stdout": "",
+      "stderr": "Error: cannot join with , can only join arrays of scalars\n"
+    },
+    {
+      "args": [
+        "-o=json",
+        "-I=0",
+        ".r | split(\"-\")"
+      ],
+      "input": "v: &v [a,b]\nr: *v",
+      "exitCode": 0,
+      "stdout": "[\"v\"]\n",
+      "stderr": ""
+    },
+    {
+      "args": [
+        "-o=json",
+        "-I=0",
+        ".r | join(\"-\")"
+      ],
+      "input": "v: &v [a,b]\nr: *v",
+      "exitCode": 1,
+      "stdout": "",
+      "stderr": "Error: cannot join with , can only join arrays of scalars\n"
+    },
+    {
+      "args": [
+        "-o=json",
+        "-I=0",
+        ".r | split(\"-\")"
+      ],
+      "input": "v: &v 12\nr: *v",
+      "exitCode": 0,
+      "stdout": "[\"v\"]\n",
+      "stderr": ""
+    },
+    {
+      "args": [
+        "-o=json",
+        "-I=0",
+        ".r | join(\"-\")"
+      ],
+      "input": "v: &v 12\nr: *v",
+      "exitCode": 1,
+      "stdout": "",
+      "stderr": "Error: cannot join with , can only join arrays of scalars\n"
+    },
+    {
+      "args": [
+        "eval-all",
+        "-o=json",
+        "-I=0",
+        "split(.)"
+      ],
+      "input": "\"a-b\"\n---\n\"x:y\"\n",
+      "exitCode": 0,
+      "stdout": "[\"\",\"\"]\n[\"x:y\"]\n",
+      "stderr": ""
+    },
+    {
+      "args": [
+        "eval-all",
+        "-o=json",
+        "-I=0",
+        "join(.[0])"
+      ],
+      "input": "[x,a]\n---\n[y,b]\n",
+      "exitCode": 0,
+      "stdout": "\"xxa\"\n\"yxb\"\n",
+      "stderr": ""
+    },
+    {
+      "args": [
+        "-o=json",
+        "-I=0",
+        "split(\"-\")"
+      ],
+      "input": "!custom \"\"",
+      "exitCode": 1,
+      "stdout": "",
+      "stderr": "Error: cannot split !custom, can only split strings\n"
+    },
+    {
+      "args": [
+        "-o=json",
+        "-I=0",
+        "split(\"-\")"
+      ],
+      "input": "!custom \"2001-12-15\"",
+      "exitCode": 1,
+      "stdout": "",
+      "stderr": "Error: cannot split !custom, can only split strings\n"
+    },
+    {
+      "args": [
+        "-o=json",
+        "-I=0",
+        "split(\"-\")"
+      ],
+      "input": "!custom \"http://a\"",
+      "exitCode": 0,
+      "stdout": "[\"http://a\"]\n",
+      "stderr": ""
+    },
+    {
+      "args": [
+        "-o=json",
+        "-I=0",
+        "split(\"-\")"
+      ],
+      "input": "!custom \"a: b\"",
+      "exitCode": 1,
+      "stdout": "",
+      "stderr": "Error: cannot split !custom, can only split strings\n"
+    },
+    {
+      "args": [
+        "-o=json",
+        "-I=0",
+        "split(\"-\")"
+      ],
+      "input": "!custom \"[a,b]\"",
+      "exitCode": 1,
+      "stdout": "",
+      "stderr": "Error: cannot split !custom, can only split strings\n"
+    },
+    {
+      "args": [
+        "-o=json",
+        "-I=0",
+        "split(\"-\")"
+      ],
+      "input": "!custom \"{}\"",
+      "exitCode": 1,
+      "stdout": "",
+      "stderr": "Error: cannot split !custom, can only split strings\n"
+    },
+    {
+      "args": [
+        "-o=json",
+        "-I=0",
+        "split(\"-\")"
+      ],
+      "input": "!custom \"null\"",
+      "exitCode": 1,
+      "stdout": "",
+      "stderr": "Error: cannot split !custom, can only split strings\n"
+    },
+    {
+      "args": [
+        "-o=json",
+        "-I=0",
+        "split(\"-\")"
+      ],
+      "input": "!custom \"0b10\"",
+      "exitCode": 1,
+      "stdout": "",
+      "stderr": "Error: cannot split !custom, can only split strings\n"
+    },
+    {
+      "args": [
+        "-o=json",
+        "-I=0",
+        "split(\"-\")"
+      ],
+      "input": "!custom \"true\"",
+      "exitCode": 1,
+      "stdout": "",
+      "stderr": "Error: cannot split !custom, can only split strings\n"
+    },
+    {
+      "args": [
+        "-o=json",
+        "-I=0",
+        "split(\"-\")"
+      ],
+      "input": "!!timestamp 2001-12-15",
+      "exitCode": 1,
+      "stdout": "",
+      "stderr": "Error: cannot split !!timestamp, can only split strings\n"
+    },
+    {
+      "args": [
+        "-o=json",
+        "-I=0",
+        "split(\"-\")"
+      ],
+      "input": "!!binary YQ==",
+      "exitCode": 1,
+      "stdout": "",
+      "stderr": "Error: cannot split !!binary, can only split strings\n"
+    },
+    {
+      "args": [
+        "-o=json",
+        "-I=0",
+        ".r | split(\"-\") | path"
+      ],
+      "input": "a: &a a-b\nr: *a",
+      "exitCode": 0,
+      "stdout": "[\"r\"]\n",
+      "stderr": ""
+    },
+    {
+      "args": [
+        "-o=json",
+        "-I=0",
+        ".v | join(\"-\") | path"
+      ],
+      "input": "v: [a,b]",
+      "exitCode": 0,
+      "stdout": "[\"v\"]\n",
+      "stderr": ""
+    },
+    {
+      "args": [
+        "-o=json",
+        "-I=0",
+        ".r | split(\"-\") | key"
+      ],
+      "input": "a: &a a-b\nr: *a",
+      "exitCode": 0,
+      "stdout": "\"r\"\n",
+      "stderr": ""
+    },
+    {
+      "args": [
+        "-o=json",
+        "-I=0",
+        ".v | join(\"-\") | key"
+      ],
+      "input": "v: [a,b]",
+      "exitCode": 0,
+      "stdout": "\"v\"\n",
+      "stderr": ""
+    },
+    {
+      "args": [
+        "-o=json",
+        "-I=0",
+        ".r | split(\"-\") | style"
+      ],
+      "input": "a: &a a-b\nr: *a",
+      "exitCode": 0,
+      "stdout": "\"\"\n",
+      "stderr": ""
+    },
+    {
+      "args": [
+        "-o=json",
+        "-I=0",
+        ".v | join(\"-\") | style"
+      ],
+      "input": "v: [a,b]",
+      "exitCode": 0,
+      "stdout": "\"\"\n",
+      "stderr": ""
+    },
+    {
+      "args": [
+        "-o=json",
+        "-I=0",
+        ".r | split(\"-\")"
+      ],
+      "input": "v: &12 a-b\nr: *12",
+      "exitCode": 1,
+      "stdout": "",
+      "stderr": "Error: cannot split , can only split strings\n"
+    },
+    {
+      "args": [
+        "-o=json",
+        "-I=0",
+        ".r | split(\"-\")"
+      ],
+      "input": "v: &true a-b\nr: *true",
+      "exitCode": 1,
+      "stdout": "",
+      "stderr": "Error: cannot split , can only split strings\n"
+    },
+    {
+      "args": [
+        "-o=json",
+        "-I=0",
+        ".r | split(\"-\")"
+      ],
+      "input": "v: &null a-b\nr: *null",
+      "exitCode": 1,
+      "stdout": "",
+      "stderr": "Error: cannot split , can only split strings\n"
+    },
+    {
+      "args": [
+        "-o=json",
+        "-I=0",
+        "[{}, [], null] | join(\"-\")"
+      ],
+      "input": "abc",
+      "exitCode": 0,
+      "stdout": "\"{}--\"\n",
+      "stderr": ""
+    },
+    {
+      "args": [
+        "-o=json",
+        "-I=0",
+        "[{}, []] | join({})"
+      ],
+      "input": "abc",
+      "exitCode": 0,
+      "stdout": "\"{}{}\"\n",
+      "stderr": ""
+    },
+    {
+      "args": [
+        "-o=json",
+        "-I=0",
+        "split(\"-\") | tag"
+      ],
+      "input": "abc",
+      "exitCode": 0,
+      "stdout": "\"!!seq\"\n",
+      "stderr": ""
+    },
+    {
+      "args": [
+        "-o=json",
+        "-I=0",
+        "join(\"-\") | tag"
+      ],
+      "input": "[a,b]",
+      "exitCode": 0,
+      "stdout": "\"!!str\"\n",
+      "stderr": ""
+    },
+    {
+      "args": [
+        "-o=json",
+        "-I=0",
+        "split(\"\")"
+      ],
+      "input": "\"😀ä\"",
+      "exitCode": 0,
+      "stdout": "[\"😀\",\"ä\"]\n",
+      "stderr": ""
+    },
+    {
+      "args": [
+        "-o=json",
+        "-I=0",
+        "split(\"aa\")"
+      ],
+      "input": "aaaaa",
+      "exitCode": 0,
+      "stdout": "[\"\",\"\",\"a\"]\n",
+      "stderr": ""
+    }
+  ]
+}

@@ -795,7 +795,7 @@ pub(super) fn parse(source: &str) -> Option<Rc<Style>> {
             node.tag
                 .as_ref()
                 .and_then(|tag| {
-                    ["int", "bool"].into_iter().find(|name| {
+                    ["int", "bool", "binary", "timestamp"].into_iter().find(|name| {
                         tag.iter()
                             .copied()
                             .eq(format!("tag:yaml.org,2002:{name}").encode_utf16())
@@ -803,7 +803,12 @@ pub(super) fn parse(source: &str) -> Option<Rc<Style>> {
                 })
                 .map(|tag| {
                     (
-                        if tag == "int" { "!!int" } else { "!!bool" },
+                        match tag {
+                            "int" => "!!int",
+                            "bool" => "!!bool",
+                            "binary" => "!!binary",
+                            _ => "!!timestamp",
+                        },
                         String::from_utf16_lossy(&node.text),
                     )
                 }),

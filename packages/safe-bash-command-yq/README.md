@@ -133,7 +133,10 @@ Convert with `tostring` to preserve scalar spellings such as `0x10` and `YES`.
 Maps, sequences and aliases become YAML strings, preserving their layout and
 using `-I` and `-c` for indentation.
 Join array values into a string with `join(", ")`, or select names first with
-`.items | map(.name) | join(",")`.
+`.items | map(.name) | join(",")`. Split strings with `split(",")`.
+Both operators use the first separator result across the selected stream; an
+empty separator selection uses an empty string. Separators keep their YAML
+spelling, including alias names.
 Deduplicate lists with `unique` or `unique_by(.name)`, and group them with
 `group_by(.name)`, preserving first-seen order. Use `flatten` for nested arrays
 and `min` or `max` for numeric or string extrema.

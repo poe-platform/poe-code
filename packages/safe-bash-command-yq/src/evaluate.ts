@@ -767,6 +767,69 @@ export class Evaluator {
     return output;
   }
 
+  async stringSeparator(name: "split" | "join", argument: Candidate | undefined, inputs: Candidate[]): Promise<Candidate[]> {
+    const yaml = this.yaml;
+    const spelling = (node: Node | undefined) => !node ? "" : this.work.emptyMapLiterals.has(node) ? "{}" : yaml.isAlias(node) ? node.source : yaml.isScalar(node) ? scalarText(node, yaml) : "";
+    const separator = spelling(argument?.node);
+    { const t = this.work.tick(separator.length); if (t) await t; }
+    const output: Candidate[] = [];
+    for (const input of inputs) {
+      { const t = this.work.tick(); if (t) await t; }
+      const tag = nodeTag(input.node, yaml);
+      if (name === "join") {
+        if (!yaml.isSeq(input.node)) throw new MikeError(`cannot join with ${tag}, can only join arrays of scalars`);
+        const separatorBytes = utf8ByteLength(separator);
+        const parts: string[] = [];
+        let bytes = 0;
+        for (const member of input.node.items) {
+          const text = nodeTag(member as Node, yaml) === "!!null" ? "" : spelling(member as Node);
+          { const t = this.work.tick(1 + text.length + (parts.length ? separator.length : 0)); if (t) await t; }
+          bytes += utf8ByteLength(text) + (parts.length ? separatorBytes : 0);
+          if (bytes > this.work.limits.maxScalarBytes) throw new MikeError("yq limit exceeded: maxScalarBytes");
+          parts.push(text);
+        }
+        output.push(this.child(scalar(yaml, this.work, parts.join(separator)), input));
+        continue;
+      }
+      if (tag === "!!null") continue;
+      const text = spelling(input.node);
+      { const t = this.work.tick(text.length); if (t) await t; }
+      let inferred = tag;
+      if ((yaml.isScalar(input.node) || yaml.isAlias(input.node)) && !tag.startsWith("!!")) {
+        try {
+          const [document] = await decodeDocuments(text, "-", 0, "yaml", yaml, this.work, undefined, true);
+          const node = document?.doc.contents;
+          if (node) {
+            inferred = nodeTag(node, yaml);
+            if (yaml.isScalar(node) && node.type === "PLAIN" && !node.tag) {
+              inferred = customNumericTag(node.source ?? "") ?? inferred;
+              const timestamp = new yaml.Schema({ schema: "core", customTags: ["timestamp"] }).tags.find(tag => tag.tag === "tag:yaml.org,2002:timestamp");
+              if (timestamp?.test?.test(node.source ?? "")) inferred = "!!timestamp";
+            }
+          }
+        } catch (error) {
+          if (!(error instanceof MikeError && error.message.startsWith("bad file '"))) throw error;
+        }
+      }
+      if (inferred !== "!!str") throw new MikeError(`cannot split ${tag}, can only split strings`);
+      const node = new yaml.YAMLSeq(); this.work.node();
+      if (!separator) {
+        for (const part of text) { { const t = this.work.tick(); if (t) await t; } node.items.push(scalar(yaml, this.work, part)); }
+      } else if (text) {
+        let start = 0;
+        while (true) {
+          { const t = this.work.tick(); if (t) await t; }
+          const end = text.indexOf(separator, start);
+          node.items.push(scalar(yaml, this.work, text.slice(start, end < 0 ? text.length : end)));
+          if (end < 0) break;
+          start = end + separator.length;
+        }
+      }
+      output.push(this.child(node, input));
+    }
+    return output;
+  }
+
   async run(expression: Expression, inputs: Candidate[], create = false, depth = 0, omitMissing = false, variables: ReadonlyMap<string, Candidate[]> = new Map()): Promise<Candidate[]> {
     this.work.depth(depth);
     { const t = this.work.tick(); if (t) await t; }
@@ -1119,6 +1182,7 @@ export class Evaluator {
     }
     if (expression.kind !== "call") throw new MikeError("bad expression, please check expression syntax");
     if (expression.name === "has") return this.has((await next(expression.args[0]!))[0], inputs);
+    if (expression.name === "split" || expression.name === "join") return this.stringSeparator(expression.name, (await next(expression.args[0]!, inputs, false))[0], inputs);
     if (expression.name === "error") {
       const candidates = await next(expression.args[0]!);
       const first = candidates[0];
@@ -1562,50 +1626,7 @@ export class Evaluator {
         output.push(this.child(node, input));
         continue;
       }
-      if (name === "join") {
-        const argument = (await next(expression.args[0]!, [input], false))[0];
-        const separator = argument && yaml.isScalar(argument.node) ? scalarText(argument.node, yaml) : "";
-        if (!yaml.isSeq(base.node)) throw new MikeError(`cannot join with ${nodeTag(base.node, yaml)}, can only join arrays of scalars`);
-        { const t = this.work.tick(separator.length); if (t) await t; }
-        const separatorBytes = utf8ByteLength(separator);
-        const parts: string[] = [];
-        let bytes = 0;
-        for (const member of base.node.items) {
-          const text = yaml.isScalar(member) && nodeTag(member, yaml) !== "!!null" ? scalarText(member, yaml) : "";
-          { const t = this.work.tick(1 + text.length + (parts.length ? separator.length : 0)); if (t) await t; }
-          bytes += utf8ByteLength(text) + (parts.length ? separatorBytes : 0);
-          if (bytes > this.work.limits.maxScalarBytes) throw new MikeError("yq limit exceeded: maxScalarBytes");
-          parts.push(text);
-        }
-        output.push(this.child(scalar(yaml, this.work, parts.join(separator)), input));
-        continue;
-      }
-      if (name === "split") {
-        if (nodeTag(base.node, yaml) !== "!!str") throw new MikeError(`cannot ${name} ${nodeTag(base.node, yaml)}, can only ${name} strings`);
-        const text = String(value(base.node, yaml));
-        { const t = this.work.tick(text.length); if (t) await t; }
-        for (const argument of await next(expression.args[0]!, [input], false)) {
-          if (nodeTag(argument.node, yaml) !== "!!str") throw new MikeError(`${name} requires a string argument`);
-          const pattern = String(value(argument.node, yaml));
-          { const t = this.work.tick(pattern.length); if (t) await t; }
-          const node = new yaml.YAMLSeq(); this.work.node();
-          if (!pattern) {
-            for (const part of text) { { const t = this.work.tick(); if (t) await t; } node.items.push(scalar(yaml, this.work, part)); }
-          } else {
-            let start = 0;
-            while (true) {
-              { const t = this.work.tick(); if (t) await t; }
-              const end = text.indexOf(pattern, start);
-              node.items.push(scalar(yaml, this.work, text.slice(start, end < 0 ? text.length : end)));
-              if (end < 0) break;
-              start = end + pattern.length;
-            }
-          }
-          output.push(this.child(node, input));
-        }
-        continue;
-      }
-      else if (name === "tag" || name === "type") result = nodeTag(base.node, yaml);
+      if (name === "tag" || name === "type") result = nodeTag(base.node, yaml);
       else if (name === "kind") result = yaml.isMap(base.node) ? "map" : yaml.isSeq(base.node) ? "seq" : "scalar";
       else if (name === "documentIndex" || name === "document_index" || name === "di") result = BigInt(input.document.documentIndex);
       else if (name === "fileIndex" || name === "file_index" || name === "fi") result = BigInt(input.document.fileIndex);

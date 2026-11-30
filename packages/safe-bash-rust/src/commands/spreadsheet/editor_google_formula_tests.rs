@@ -253,3 +253,18 @@ fn google_formula_recovery_handles_shared_reference_offsets() {
     assert_eq!(book.display(0, 2, 3, LIMIT).unwrap(), "Paris");
     assert_eq!(book.input(0, 2, 2), "=SPLIT(A3, \":\")");
 }
+
+#[test]
+fn google_recovered_sort_normalizes_editor_syntax_before_excel_parsing() {
+    let bytes = change_sheet("COUNTUNIQUE({1,1,2})", "SORT({1;2},1,ISBLANK(Z1))");
+    let mut book = Spreadsheet::import_xlsx(&bytes, LIMIT).unwrap();
+    assert_eq!(book.display(0, 3, 0, LIMIT).unwrap(), "1");
+    assert_eq!(book.display(0, 4, 0, LIMIT).unwrap(), "2");
+    book.edit(&[(0, 0, 25, "descending")], LIMIT).unwrap();
+    assert_eq!(book.display(0, 3, 0, LIMIT).unwrap(), "2");
+    assert_eq!(book.display(0, 4, 0, LIMIT).unwrap(), "1");
+    let mut reopened = Spreadsheet::import_xlsx(&book.export_xlsx(LIMIT).unwrap(), LIMIT).unwrap();
+    reopened.edit(&[(0, 0, 25, "")], LIMIT).unwrap();
+    assert_eq!(reopened.display(0, 3, 0, LIMIT).unwrap(), "1");
+    assert_eq!(reopened.display(0, 4, 0, LIMIT).unwrap(), "2");
+}

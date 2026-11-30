@@ -88,7 +88,18 @@ fn source(source: &str, work: &mut usize) -> Option<Option<String>> {
     if original == "\"COMPUTED_VALUE\"" || original.is_empty() || literal(fallback).is_none() {
         return Some(None);
     }
-    Some(Some(original.to_owned()))
+    // Recovered text uses Sheets/editor spelling, including unqualified modern
+    // functions and Boolean SORT directions. Normalize it before the strict
+    // Excel parser materializes references and caches live results.
+    Some(Some(
+        super::super::formula_arguments::rewrite(
+            original,
+            super::super::formula_arguments::Syntax::Editor,
+            &[],
+            work,
+        )?
+        .into_owned(),
+    ))
 }
 
 pub(in super::super) fn restore(

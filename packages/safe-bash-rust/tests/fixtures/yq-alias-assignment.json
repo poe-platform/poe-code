@@ -1,0 +1,140 @@
+[
+  {
+    "input": "rates: &standard\n  amount: 7\ninvoice: *standard\nother: *standard\n",
+    "args": [
+      ".invoice.amount = 11"
+    ],
+    "stdout": "rates: &standard\n  amount: 11\ninvoice: *standard\nother: *standard\n"
+  },
+  {
+    "input": "rates: &standard\n  amount: 7\ninvoice: *standard\nother: *standard\n",
+    "args": [
+      ".invoice.amount = 11 | [.rates.amount, .invoice.amount, .other.amount]"
+    ],
+    "stdout": "- 11\n- 11\n- 11\n"
+  },
+  {
+    "input": "rates: &standard\n  amount: 7\ninvoice: *standard\nother: *standard\n",
+    "args": [
+      ".invoice.amount |= . + 4"
+    ],
+    "stdout": "rates: &standard\n  amount: 11\ninvoice: *standard\nother: *standard\n"
+  },
+  {
+    "input": "rates: &standard\n  amount: 7\ninvoice: *standard\nother: *standard\n",
+    "args": [
+      ".invoice.amount += 4"
+    ],
+    "stdout": "rates: &standard\n  amount: 11\ninvoice: *standard\nother: *standard\n"
+  },
+  {
+    "input": "rates: &standard\n  amount: 7\ninvoice: *standard\nother: *standard\n",
+    "args": [
+      ".invoice = \"new\""
+    ],
+    "stdout": "rates: &standard\n  amount: 7\ninvoice: new\nother: *standard\n"
+  },
+  {
+    "input": "rates: &standard\n  amount: 7\ninvoice: *standard\nother: *standard\n",
+    "args": [
+      ".rates.amount = 11"
+    ],
+    "stdout": "rates: &standard\n  amount: 11\ninvoice: *standard\nother: *standard\n"
+  },
+  {
+    "input": "rates: &standard\n  amount: 7\ninvoice: *standard\nother: *standard\n",
+    "args": [
+      "-o=json",
+      "-I=0",
+      ".invoice.amount = 11"
+    ],
+    "stdout": "{\"rates\":{\"amount\":11},\"invoice\":{\"amount\":11},\"other\":{\"amount\":11}}\n"
+  },
+  {
+    "input": "base: &base {amount: 7}\nrates: &standard {price: *base}\ninvoice: *standard\n",
+    "args": [
+      ".invoice.price.amount = 11"
+    ],
+    "stdout": "base: &base {amount: 11}\nrates: &standard {price: *base}\ninvoice: *standard\n"
+  },
+  {
+    "input": "base: &base {amount: 7}\nrates: &standard {price: *base}\ninvoice: *standard\n",
+    "args": [
+      ".invoice.price.amount = 11 | [.base.amount, .rates.price.amount, .invoice.price.amount]"
+    ],
+    "stdout": "- 11\n- 11\n- 11\n"
+  },
+  {
+    "input": "a: &v {amount: 1}\nb: *v\nc: &v {amount: 2}\nd: *v\n",
+    "args": [
+      ".b.amount = 11 | .d.amount = 22"
+    ],
+    "stdout": "a: &v {amount: 11}\nb: *v\nc: &v {amount: 22}\nd: *v\n"
+  },
+  {
+    "input": "a: &v {amount: 1}\nb: *v\nc: &v {amount: 2}\nd: *v\n",
+    "args": [
+      ".b.amount = 11 | .d.amount = 22 | [.a.amount,.b.amount,.c.amount,.d.amount]"
+    ],
+    "stdout": "- 11\n- 11\n- 22\n- 22\n"
+  },
+  {
+    "input": "a: &v [1, 2]\nb: *v\n",
+    "args": [
+      ".b[1] = 9"
+    ],
+    "stdout": "a: &v [1, 9]\nb: *v\n"
+  },
+  {
+    "input": "a: &v old\nb: *v\n",
+    "args": [
+      ".a = \"new\""
+    ],
+    "stdout": "a: &v new\nb: *v\n",
+    "rustOnly": true
+  },
+  {
+    "input": "rates: &standard\n  amount: 7\ninvoice: *standard\nother: *standard\n---\nrates: &standard\n  amount: 20\ninvoice: *standard\nother: *standard\n",
+    "args": [
+      ".invoice.amount += 1"
+    ],
+    "stdout": "rates: &standard\n  amount: 8\ninvoice: *standard\nother: *standard\n---\nrates: &standard\n  amount: 21\ninvoice: *standard\nother: *standard\n"
+  },
+  {
+    "input": "rates: &standard\n  amount: 7\ninvoice: *standard\nother: *standard\n---\nrates: &standard\n  amount: 20\ninvoice: *standard\nother: *standard\n",
+    "args": [
+      "eval-all",
+      "(select(documentIndex == 0) | .invoice.amount) = 11"
+    ],
+    "stdout": "rates: &standard\n  amount: 11\ninvoice: *standard\nother: *standard\n---\nrates: &standard\n  amount: 20\ninvoice: *standard\nother: *standard\n"
+  },
+  {
+    "input": "rates: &standard\n  amount: 7\ninvoice: *standard\nother: *standard\n",
+    "args": [
+      "(.invoice | .amount) = 11"
+    ],
+    "stdout": "rates: &standard\n  amount: 11\ninvoice: *standard\nother: *standard\n"
+  },
+  {
+    "input": "rates: &standard\n  amount: 7\ninvoice: *standard\nother: *standard\n",
+    "args": [
+      ".invoice | .amount = 11"
+    ],
+    "stdout": "*standard\n"
+  },
+  {
+    "input": "a: &v {x: 1}\nb: *v\n",
+    "args": [
+      ".b.x = 2 | .b.y = 3"
+    ],
+    "stdout": "a: &v {x: 2, y: 3}\nb: *v\n"
+  },
+  {
+    "input": "a: &v 1.2\nb: *v\n",
+    "args": [
+      ".a = 2.3 | explode(.)"
+    ],
+    "stdout": "a: 2.3\nb: 2.3\n",
+    "rustOnly": true
+  }
+]

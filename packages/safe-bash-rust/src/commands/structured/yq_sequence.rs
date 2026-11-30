@@ -8,6 +8,8 @@ use std::{
     rc::{Rc, Weak},
 };
 
+mod aliases;
+
 pub(super) const PRETTY_PRINT: &str = r#"(... | (select(tag != "!!str"), select(tag == "!!str") | select(test("^([yY]|[yY][eE][sS]|[nN]|[nN][oO]|[oO][nN]|[oO][fF][fF])$") | not))) style = """#;
 
 pub(super) fn index_key<'a>(base: &JVal, key: &'a JVal) -> Result<Cow<'a, JVal>, JqFault> {
@@ -192,7 +194,7 @@ impl Candidate {
                 source.parent.clone()
             };
             let Some((parent, key)) = parent else {
-                return Ok(());
+                return aliases::refresh_sources(&node, vars);
             };
             updated = parent.borrow().candidate.assign(&[key], &updated, false)?;
             node = parent;
@@ -222,6 +224,13 @@ impl Candidate {
     fn at_path(&self, path: &[JVal]) -> Result<Self, JqFault> {
         let mut selected = self.clone();
         for key in path {
+            if selected
+                .style
+                .as_ref()
+                .is_some_and(|style| style.alias.is_some())
+            {
+                selected = selected.alias_target()?;
+            }
             selected = if let Some((start, end)) = super::extract_jq_slice_seg(key) {
                 selected.sliced(
                     &JVal::Number(start as f64, None),
@@ -2117,6 +2126,9 @@ fn evaluate(
         && matches!(op, "=" | "|=" | "+=" | "-=" | "*=" | "%=")
     {
         for input in inputs {
+            let yq = vars.yq.unwrap();
+            yq.next
+                .set(input.document.map_or(yq.docs.len() + 1, |index| index + 1));
             let paths = super::resolve_jq_lhs_paths(left, &input.value, vars)?;
             let mut apply = |rhs: Option<&Candidate>| {
                 let mut updated = input.current();
@@ -2171,7 +2183,11 @@ fn evaluate(
                     };
                     let assigned = old.assign(&[], &replacement, matches!(op, "=" | "|="))?;
                     assigned.commit(vars)?;
-                    updated = updated.assign(path, &replacement, matches!(op, "=" | "|="))?;
+                    updated = if assigned.source.is_some() {
+                        updated.current()
+                    } else {
+                        updated.assign(path, &replacement, matches!(op, "=" | "|="))?
+                    };
                     let mut remaining = vars.max_value_bytes;
                     charge(&updated.value, &mut remaining)?;
                     if updated

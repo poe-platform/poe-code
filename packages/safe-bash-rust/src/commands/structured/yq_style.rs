@@ -21,6 +21,7 @@ pub(super) struct Key {
     pub style: Option<Rc<Style>>,
 }
 
+#[derive(Clone)]
 pub(super) struct Style {
     pub quote: Cell<Option<Quote>>,
     pub block: Cell<Option<char>>,

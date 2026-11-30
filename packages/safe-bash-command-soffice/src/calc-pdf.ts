@@ -571,6 +571,12 @@ export const calcPdf: Codec = {
       printableSheets.push(firstVisible);
     const { needsUnicodeFont } = await import("./calc-fonts.js");
     const paintedSheets = printableSheets.map(sheet => ({ ...sheet, cells: sheet.cells.map(cell => {
+      // Calc's Text number format changes default alignment, not the numeric value.
+      if (cell.value.kind === "number" && cell.format === "@" && [undefined, "GNM_HALIGN_GENERAL"].includes(odfAttributes(cell.style?.gnumeric).HAlign)) {
+        const canonical = cell.style?.gnumeric;
+        cell = { ...cell, style: { ...cell.style, gnumeric: node("Style",
+          { ...odfAttributes(canonical), HAlign: "GNM_HALIGN_LEFT" }, [...odfChildren(canonical)]) } };
+      }
       // Calc imports unwrapped BIFF and explicit XLSX cell styles through a single-line
       // edit engine. An omitted XLSX cell style retains hard breaks (even with style 0
       // inherited). Normalize only the PDF copy, before measurement and painting.

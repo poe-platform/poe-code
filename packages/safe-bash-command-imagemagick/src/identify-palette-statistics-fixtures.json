@@ -1,0 +1,14 @@
+[
+  {
+    "name": "input",
+    "png": "iVBORw0KGgoAAAANSUhEUgAAACAAAAAgBAMAAAH2U1dRAAAALVBMVEX/AAD/ZgD/uwDd/wB3/wAi/wAA/0QA/5kA//8Amf8ARP8iAP+IAP/dAP//ALvu5EICAAAArklEQVQoz2WOURHCMBBEFxwUHBQcBByEOih1EOog1EHAQcFBwUHAQZEQJFQDmUmYzs1+3Oztu5vbw7LCtkV1RfvEusG+Q3NH98Zqdzwj1g2xXoj1xWJzOKVBbC5pGptHWonNJ+2hKJWujf2rQ9YeWQdk9cg6ImtA1mm+wwf5MkdwFodyOr8x/4OiKEultK5rY6xlIK1zDKTtewbSDgMDab1nIO04MpA2BAbSThOBHyeB66kxu8SPAAAAAElFTkSuQmCC",
+    "depth": "4",
+    "statistics": "  Channel statistics:\n    Pixels: 1024\n    Red:\n      min: 0  (0)\n      max: 15 (1)\n      mean: 4.09375 (0.272917)\n      median: 0 (0)\n      standard deviation: 5.58372 (0.372248)\n      kurtosis: -0.632218\n      skewness: 1.0111\n      entropy: 0.802659\n    Green:\n      min: 0  (0)\n      max: 15 (1)\n      mean: 10.5312 (0.702083)\n      median: 15 (1)\n      standard deviation: 5.90301 (0.393534)\n      kurtosis: -0.940612\n      skewness: -0.846706\n      entropy: 0.721252\n    Blue:\n      min: 0  (0)\n      max: 15 (1)\n      mean: 8.0625 (0.5375)\n      median: 9 (0.6)\n      standard deviation: 6.61259 (0.440839)\n      kurtosis: -1.7475\n      skewness: -0.131218\n      entropy: 0.805687\n  Image statistics:\n    Overall:\n      min: 0  (0)\n      max: 15 (1)\n      mean: 7.5625 (0.504167)\n      median: 8 (0.533333)\n      standard deviation: 6.03311 (0.402207)\n      kurtosis: -1.10678\n      skewness: 0.0110571\n      entropy: 0.776533"
+  },
+  {
+    "name": "control",
+    "png": "iVBORw0KGgoAAAANSUhEUgAAACAAAAAgBAMAAAH2U1dRAAAALVBMVEX/AAD/ZgD/uwDd/wB3/wAi/wAA/0QA/5kA//8Amf8ARf8iAP+IAP/dAP//ALtz66N0AAAArklEQVQoz2WOURHCMBBEFxwUHBQcBByEOih1EOog1EHAQcFBwUHAQZEQJFQDmUmYzs1+3Oztu5vbw7LCtkV1RfvEusG+Q3NH98Zqdzwj1g2xXoj1xWJzOKVBbC5pGptHWonNJ+2hKJWujf2rQ9YeWQdk9cg6ImtA1mm+wwf5MkdwFodyOr8x/4OiKEultK5rY6xlIK1zDKTtewbSDgMDab1nIO04MpA2BAbSThOBHyeB66kxu8SPAAAAAElFTkSuQmCC",
+    "depth": "4/8",
+    "statistics": "  Channel statistics:\n    Pixels: 1024\n    Red:\n      min: 0  (0)\n      max: 15 (1)\n      mean: 4.09375 (0.272917)\n      median: 0 (0)\n      standard deviation: 5.58372 (0.372248)\n      kurtosis: -0.632218\n      skewness: 1.0111\n      entropy: 0.802659\n    Green:\n      min: 0  (0)\n      max: 15 (1)\n      mean: 10.5358 (0.70239)\n      median: 15 (1)\n      standard deviation: 5.89794 (0.393196)\n      kurtosis: -0.935055\n      skewness: -0.848386\n      entropy: 0.721252\n    Blue:\n      min: 0  (0)\n      max: 15 (1)\n      mean: 8.0625 (0.5375)\n      median: 9 (0.6)\n      standard deviation: 6.61259 (0.440839)\n      kurtosis: -1.7475\n      skewness: -0.131218\n      entropy: 0.805687\n  Image statistics:\n    Overall:\n      min: 0  (0)\n      max: 15 (1)\n      mean: 7.56403 (0.504269)\n      median: 8 (0.533333)\n      standard deviation: 6.03142 (0.402094)\n      kurtosis: -1.10492\n      skewness: 0.0104971\n      entropy: 0.776533"
+  }
+]

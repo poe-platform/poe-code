@@ -6,12 +6,13 @@ import { formatSignificantMetric } from "./compare-kernel.js";
 type Pixels = { data: Uint8Array; data16?: Uint16Array | undefined; hueSamples?: Float64Array | undefined };
 type Read = { position: number; length: number };
 
-export function* identifyStatisticsSteps(image: Pick<RgbaImage, "width" | "height" | "space" | "hasAlpha" | "depth">, precision = 6): Generator<Read | undefined, string, Pixels | undefined> {
+export function* identifyStatisticsSteps(image: Pick<RgbaImage, "width" | "height" | "space" | "hasAlpha" | "depth" | "bitsPerSample">, precision = 6): Generator<Read | undefined, string, Pixels | undefined> {
     const gray = image.space === "b-w" || image.space === "grey16";
     const names = image.space === "cmyk" ? ["Cyan", "Magenta", "Yellow", "Black"] : gray ? ["Gray"] : ["Red", "Green", "Blue"];
     const channels = image.space === "cmyk" ? [0, 1, 2, 8] : gray ? [0] : [0, 1, 2];
     if (image.hasAlpha) { names.push("Alpha"); channels.push(3); }
     const range = image.depth === "ushort" ? 65535 : 255;
+    const displayRange = 2 ** (image.bitsPerSample ?? (image.depth === "ushort" ? 16 : image.depth === "bit" ? 1 : 8)) - 1;
     const histograms = channels.map(() => new Float64Array(range + 1));
     const count = image.width * image.height;
     for (let position = 0; position < count * 4; position += 2048) {
@@ -64,7 +65,7 @@ export function* identifyStatisticsSteps(image: Pick<RgbaImage, "width" | "heigh
         if (c === names.length) text += "  Image statistics:\n";
         const result = results[c]!;
         text += `    ${names[c] ?? "Overall"}:\n`;
-        for (const [label, value] of [["min", result.min], ["max", result.max], ["mean", result.mean], ["median", result.median], ["standard deviation", result.deviation]] as const) text += `      ${label}: ${f(image.depth === "bit" ? value / range : value)}${label === "min" ? "  " : " "}(${f(value / range)})\n`;
+        for (const [label, value] of [["min", result.min], ["max", result.max], ["mean", result.mean], ["median", result.median], ["standard deviation", result.deviation]] as const) text += `      ${label}: ${f(value * displayRange / range)}${label === "min" ? "  " : " "}(${f(value / range)})\n`;
         for (const key of ["kurtosis", "skewness", "entropy"] as const) text += `      ${key}: ${f(result[key])}\n`;
     }
     return text;

@@ -5,9 +5,8 @@ import { histogramLine } from "./text-output.js";
 
 // Use the same property expansion as -format, including bounded stored pixel reads.
 export function identifyVerboseFormat(meta: ImageMetadata): string {
-    const depth = meta.depth === "ushort" ? 16 : meta.depth === "bit" ? 1 : 8;
     return "  Geometry: %wx%h+0+0\n  Resolution: %xx%y\n  Units: %U\n  Colorspace: %[colorspace]\n  Type: %[type]\n" +
-        `  Depth: ${meta.bitsPerSample !== undefined && meta.bitsPerSample < depth ? `${meta.bitsPerSample}/` : ""}${depth}-bit\n  Channels: ${meta.channels}\n  Alpha: ${meta.hasAlpha ? "True" : "False"}\n` +
+        `  Depth: %z/%[bit-depth]-bit\n  Channels: ${meta.channels}\n  Alpha: ${meta.hasAlpha ? "True" : "False"}\n` +
         `  Rendering intent: ${["Perceptual", "Relative", "Saturation", "Absolute", "Undefined"].find(intent => intent.toLowerCase() === meta.renderingIntent?.toLowerCase()) ?? "Perceptual"}\n` +
         "  Gamma: %[gamma]\n  Interlace: %[interlace]\n  Page geometry: %g\n  Compression: %C\n  Orientation: %[orientation]\n  Dispose: %D\n" +
         ((meta.pages ?? 1) > 1 || meta.format === "gif" ? `  Delay: %Tx${meta.ticksPerSecond ?? 100}\n  Iterations: ${meta.loop ?? 1}\n  Scene: %s of %n\n` : "");
@@ -28,6 +27,8 @@ const formats: Partial<Record<ImageMetadata["format"], readonly [string, string]
 };
 
 export function identifyVerboseDetails(meta: ImageMetadata & Pick<RgbaImage, "indexedColors" | "pngPalette">, filename: string, attributes: string, signature: string): string {
+    const depth = meta.bitsPerSample ?? (meta.depth === "ushort" ? 16 : meta.depth === "bit" ? 1 : 8);
+    attributes = attributes.replace(`  Depth: ${depth}/${depth}-bit\n`, `  Depth: ${depth}-bit\n`);
     const format = formats[meta.format];
     const isPalette = meta.isPalette ?? !!(meta.indexedColors || meta.pngPalette);
     const background = meta.backgroundColor ?? { r: 255, g: 255, b: 255, a: 255 };

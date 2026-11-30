@@ -2086,11 +2086,16 @@ function sqlPrintf(format: string, args: SqlValue[], maxBytes: number): string {
       const precisionIndex = flags.indexOf(".");
       const precision = precisionIndex < 0 ? 0 : Number(flags.slice(precisionIndex + 1));
       // SQLite pads digits before adding the alternate-form prefix.
-      const zeroPad = modifiers.includes("0") && !modifiers.includes("-");
-      out = out.padStart(Math.max(precision, zeroPad ? width : 0), "0");
-      if (modifiers.includes("#") && clamped !== 0n) {
-        out = `${spec === "o" ? "0" : spec === "X" ? "0X" : "0x"}${out}`;
+      const zeroPad = modifiers.includes("0");
+      const digits = Math.max(out.length, precision, zeroPad ? width : 0);
+      const prefix = modifiers.includes("#") && clamped !== 0n
+        ? spec === "o" ? "0" : spec === "X" ? "0X" : "0x" : "";
+      const size = Math.max(width, digits + prefix.length);
+      if (!Number.isSafeInteger(size) || outputBytes + size > maxBytes) {
+        throw new RangeError("maxOutputBytes limit exceeded");
       }
+      outputBytes += size;
+      out = prefix + out.padStart(digits, "0");
     } else if (spec === "f") {
       const precMatch = /\.(\d+)/.exec(flags);
       const prec = precMatch ? Number(precMatch[1]) : 6;

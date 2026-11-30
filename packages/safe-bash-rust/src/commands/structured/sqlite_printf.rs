@@ -45,10 +45,12 @@ pub(super) fn format(
         let mut left_align = false;
         let mut zero_pad = false;
         let mut characters = false;
+        let mut alternate = false;
         while i < fmt.len() && b"-+ #0!,".contains(&fmt[i]) {
             left_align |= fmt[i] == b'-';
             zero_pad |= fmt[i] == b'0';
             characters |= fmt[i] == b'!';
+            alternate |= fmt[i] == b'#';
             i += 1;
         }
         let (width, negative) = field(fmt, &mut i, &mut args);
@@ -167,6 +169,43 @@ pub(super) fn format(
             if quoted {
                 out.push(b'\'');
             }
+            if left_align {
+                out.resize(out.len() + padding, b' ');
+            }
+        } else if b"xXop".contains(&spec) {
+            let value = integer(arg) as u64;
+            let digits = match spec {
+                b'o' => format!("{value:o}"),
+                b'x' => format!("{value:x}"),
+                _ => format!("{value:X}"),
+            };
+            let zeros = prec
+                .unwrap_or(0)
+                .max(if zero_pad { width } else { 0 })
+                .saturating_sub(digits.len());
+            // SQLite pads the digits before adding the alternate prefix, even
+            // when '-' and '0' are both present. %p uses uppercase digits and 0x.
+            let prefix: &[u8] = if alternate && value != 0 {
+                match spec {
+                    b'o' => b"0",
+                    b'X' => b"0X",
+                    _ => b"0x",
+                }
+            } else {
+                b""
+            };
+            let size = prefix
+                .len()
+                .saturating_add(zeros)
+                .saturating_add(digits.len());
+            let padding = width.saturating_sub(size);
+            check(out.len().saturating_add(size).saturating_add(padding))?;
+            if !left_align {
+                out.resize(out.len() + padding, b' ');
+            }
+            out.extend_from_slice(prefix);
+            out.resize(out.len() + zeros, b'0');
+            out.extend_from_slice(digits.as_bytes());
             if left_align {
                 out.resize(out.len() + padding, b' ');
             }

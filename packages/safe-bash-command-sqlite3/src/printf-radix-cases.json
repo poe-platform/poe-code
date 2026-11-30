@@ -1,0 +1,252 @@
+[
+  {
+    "name": "printf %x coercion",
+    "input": "SELECT printf('%x',255),printf('%x',8),printf('%x',-1),printf('%x',0),printf('%x',NULL),printf('%x','255tail'),printf('%x','  +255.9'),printf('%x','1e2'),printf('%x',1e2),printf('%x',255.9),printf('%x','not numeric'),printf('%x',9007199254740993),printf('%x',9223372036854775807),printf('%x',-9223372036854775808),printf('%x','9223372036854775808'),printf('%x','-9223372036854775809'),printf('%x',x'323535'),printf('%x');\n",
+    "stdout": "ff|8|ffffffffffffffff|0|0|ff|ff|1|64|ff|0|20000000000001|7fffffffffffffff|8000000000000000|7fffffffffffffff|8000000000000000|ff|0\n"
+  },
+  {
+    "name": "printf %x flags on 255",
+    "input": "SELECT '['||printf('%#x',255)||']','['||printf('%8x',255)||']','['||printf('%-8x',255)||']','['||printf('%08x',255)||']','['||printf('%#08x',255)||']','['||printf('%#04x',255)||']','['||printf('%.4x',255)||']','['||printf('%#.4x',255)||']','['||printf('%8.4x',255)||']','['||printf('%08.4x',255)||']','['||printf('%-08x',255)||']','['||printf('%0-8x',255)||']','['||printf('%+ #08x',255)||']','['||printf('%!08x',255)||']','['||printf('%,08x',255)||']','['||printf('%.0x',255)||']','['||printf('%#.0x',255)||']','['||printf('%lx',255)||']','['||printf('%llx',255)||']';\n",
+    "stdout": "[0xff]|[      ff]|[ff      ]|[000000ff]|[0x000000ff]|[0x00ff]|[00ff]|[0x00ff]|[    00ff]|[000000ff]|[000000ff]|[000000ff]|[0x000000ff]|[000000ff]|[000000ff]|[ff]|[0xff]|[ff]|[ff]\n"
+  },
+  {
+    "name": "printf %x flags on 0",
+    "input": "SELECT '['||printf('%#x',0)||']','['||printf('%8x',0)||']','['||printf('%-8x',0)||']','['||printf('%08x',0)||']','['||printf('%#08x',0)||']','['||printf('%#04x',0)||']','['||printf('%.4x',0)||']','['||printf('%#.4x',0)||']','['||printf('%8.4x',0)||']','['||printf('%08.4x',0)||']','['||printf('%-08x',0)||']','['||printf('%0-8x',0)||']','['||printf('%+ #08x',0)||']','['||printf('%!08x',0)||']','['||printf('%,08x',0)||']','['||printf('%.0x',0)||']','['||printf('%#.0x',0)||']','['||printf('%lx',0)||']','['||printf('%llx',0)||']';\n",
+    "stdout": "[0]|[       0]|[0       ]|[00000000]|[00000000]|[0000]|[0000]|[0000]|[    0000]|[00000000]|[00000000]|[00000000]|[00000000]|[00000000]|[00000000]|[0]|[0]|[0]|[0]\n"
+  },
+  {
+    "name": "printf %x flags on -1",
+    "input": "SELECT '['||printf('%#x',-1)||']','['||printf('%8x',-1)||']','['||printf('%-8x',-1)||']','['||printf('%08x',-1)||']','['||printf('%#08x',-1)||']','['||printf('%#04x',-1)||']','['||printf('%.4x',-1)||']','['||printf('%#.4x',-1)||']','['||printf('%8.4x',-1)||']','['||printf('%08.4x',-1)||']','['||printf('%-08x',-1)||']','['||printf('%0-8x',-1)||']','['||printf('%+ #08x',-1)||']','['||printf('%!08x',-1)||']','['||printf('%,08x',-1)||']','['||printf('%.0x',-1)||']','['||printf('%#.0x',-1)||']','['||printf('%lx',-1)||']','['||printf('%llx',-1)||']';\n",
+    "stdout": "[0xffffffffffffffff]|[ffffffffffffffff]|[ffffffffffffffff]|[ffffffffffffffff]|[0xffffffffffffffff]|[0xffffffffffffffff]|[ffffffffffffffff]|[0xffffffffffffffff]|[ffffffffffffffff]|[ffffffffffffffff]|[ffffffffffffffff]|[ffffffffffffffff]|[0xffffffffffffffff]|[ffffffffffffffff]|[ffffffffffffffff]|[ffffffffffffffff]|[0xffffffffffffffff]|[ffffffffffffffff]|[ffffffffffffffff]\n"
+  },
+  {
+    "name": "printf %x rows and aggregates remain text",
+    "input": "CREATE TABLE n(v);\nINSERT INTO n VALUES(1),(254);\nSELECT printf('%x',sum(v)), printf('%#08x',max(v)) FROM n;\nSELECT typeof(result) FROM (SELECT printf('%x',sum(v)) AS result FROM n);\nSELECT typeof(printf('%x',8)), printf('%x',8);\nSELECT printf('%x',v) FROM n ORDER BY v;\n",
+    "stdout": "ff|0x000000fe\ntext\ntext|8\n1\nfe\n"
+  },
+  {
+    "name": "printf %X coercion",
+    "input": "SELECT printf('%X',255),printf('%X',8),printf('%X',-1),printf('%X',0),printf('%X',NULL),printf('%X','255tail'),printf('%X','  +255.9'),printf('%X','1e2'),printf('%X',1e2),printf('%X',255.9),printf('%X','not numeric'),printf('%X',9007199254740993),printf('%X',9223372036854775807),printf('%X',-9223372036854775808),printf('%X','9223372036854775808'),printf('%X','-9223372036854775809'),printf('%X',x'323535'),printf('%X');\n",
+    "stdout": "FF|8|FFFFFFFFFFFFFFFF|0|0|FF|FF|1|64|FF|0|20000000000001|7FFFFFFFFFFFFFFF|8000000000000000|7FFFFFFFFFFFFFFF|8000000000000000|FF|0\n"
+  },
+  {
+    "name": "printf %X flags on 255",
+    "input": "SELECT '['||printf('%#X',255)||']','['||printf('%8X',255)||']','['||printf('%-8X',255)||']','['||printf('%08X',255)||']','['||printf('%#08X',255)||']','['||printf('%#04X',255)||']','['||printf('%.4X',255)||']','['||printf('%#.4X',255)||']','['||printf('%8.4X',255)||']','['||printf('%08.4X',255)||']','['||printf('%-08X',255)||']','['||printf('%0-8X',255)||']','['||printf('%+ #08X',255)||']','['||printf('%!08X',255)||']','['||printf('%,08X',255)||']','['||printf('%.0X',255)||']','['||printf('%#.0X',255)||']','['||printf('%lX',255)||']','['||printf('%llX',255)||']';\n",
+    "stdout": "[0XFF]|[      FF]|[FF      ]|[000000FF]|[0X000000FF]|[0X00FF]|[00FF]|[0X00FF]|[    00FF]|[000000FF]|[000000FF]|[000000FF]|[0X000000FF]|[000000FF]|[000000FF]|[FF]|[0XFF]|[FF]|[FF]\n"
+  },
+  {
+    "name": "printf %X flags on 0",
+    "input": "SELECT '['||printf('%#X',0)||']','['||printf('%8X',0)||']','['||printf('%-8X',0)||']','['||printf('%08X',0)||']','['||printf('%#08X',0)||']','['||printf('%#04X',0)||']','['||printf('%.4X',0)||']','['||printf('%#.4X',0)||']','['||printf('%8.4X',0)||']','['||printf('%08.4X',0)||']','['||printf('%-08X',0)||']','['||printf('%0-8X',0)||']','['||printf('%+ #08X',0)||']','['||printf('%!08X',0)||']','['||printf('%,08X',0)||']','['||printf('%.0X',0)||']','['||printf('%#.0X',0)||']','['||printf('%lX',0)||']','['||printf('%llX',0)||']';\n",
+    "stdout": "[0]|[       0]|[0       ]|[00000000]|[00000000]|[0000]|[0000]|[0000]|[    0000]|[00000000]|[00000000]|[00000000]|[00000000]|[00000000]|[00000000]|[0]|[0]|[0]|[0]\n"
+  },
+  {
+    "name": "printf %X flags on -1",
+    "input": "SELECT '['||printf('%#X',-1)||']','['||printf('%8X',-1)||']','['||printf('%-8X',-1)||']','['||printf('%08X',-1)||']','['||printf('%#08X',-1)||']','['||printf('%#04X',-1)||']','['||printf('%.4X',-1)||']','['||printf('%#.4X',-1)||']','['||printf('%8.4X',-1)||']','['||printf('%08.4X',-1)||']','['||printf('%-08X',-1)||']','['||printf('%0-8X',-1)||']','['||printf('%+ #08X',-1)||']','['||printf('%!08X',-1)||']','['||printf('%,08X',-1)||']','['||printf('%.0X',-1)||']','['||printf('%#.0X',-1)||']','['||printf('%lX',-1)||']','['||printf('%llX',-1)||']';\n",
+    "stdout": "[0XFFFFFFFFFFFFFFFF]|[FFFFFFFFFFFFFFFF]|[FFFFFFFFFFFFFFFF]|[FFFFFFFFFFFFFFFF]|[0XFFFFFFFFFFFFFFFF]|[0XFFFFFFFFFFFFFFFF]|[FFFFFFFFFFFFFFFF]|[0XFFFFFFFFFFFFFFFF]|[FFFFFFFFFFFFFFFF]|[FFFFFFFFFFFFFFFF]|[FFFFFFFFFFFFFFFF]|[FFFFFFFFFFFFFFFF]|[0XFFFFFFFFFFFFFFFF]|[FFFFFFFFFFFFFFFF]|[FFFFFFFFFFFFFFFF]|[FFFFFFFFFFFFFFFF]|[0XFFFFFFFFFFFFFFFF]|[FFFFFFFFFFFFFFFF]|[FFFFFFFFFFFFFFFF]\n"
+  },
+  {
+    "name": "printf %X rows and aggregates remain text",
+    "input": "CREATE TABLE n(v);\nINSERT INTO n VALUES(1),(254);\nSELECT printf('%X',sum(v)), printf('%#08X',max(v)) FROM n;\nSELECT typeof(result) FROM (SELECT printf('%X',sum(v)) AS result FROM n);\nSELECT typeof(printf('%X',8)), printf('%X',8);\nSELECT printf('%X',v) FROM n ORDER BY v;\n",
+    "stdout": "FF|0X000000FE\ntext\ntext|8\n1\nFE\n"
+  },
+  {
+    "name": "printf %o coercion",
+    "input": "SELECT printf('%o',255),printf('%o',8),printf('%o',-1),printf('%o',0),printf('%o',NULL),printf('%o','255tail'),printf('%o','  +255.9'),printf('%o','1e2'),printf('%o',1e2),printf('%o',255.9),printf('%o','not numeric'),printf('%o',9007199254740993),printf('%o',9223372036854775807),printf('%o',-9223372036854775808),printf('%o','9223372036854775808'),printf('%o','-9223372036854775809'),printf('%o',x'323535'),printf('%o');\n",
+    "stdout": "377|10|1777777777777777777777|0|0|377|377|1|144|377|0|400000000000000001|777777777777777777777|1000000000000000000000|777777777777777777777|1000000000000000000000|377|0\n"
+  },
+  {
+    "name": "printf %o flags on 255",
+    "input": "SELECT '['||printf('%#o',255)||']','['||printf('%8o',255)||']','['||printf('%-8o',255)||']','['||printf('%08o',255)||']','['||printf('%#08o',255)||']','['||printf('%#04o',255)||']','['||printf('%.4o',255)||']','['||printf('%#.4o',255)||']','['||printf('%8.4o',255)||']','['||printf('%08.4o',255)||']','['||printf('%-08o',255)||']','['||printf('%0-8o',255)||']','['||printf('%+ #08o',255)||']','['||printf('%!08o',255)||']','['||printf('%,08o',255)||']','['||printf('%.0o',255)||']','['||printf('%#.0o',255)||']','['||printf('%lo',255)||']','['||printf('%llo',255)||']';\n",
+    "stdout": "[0377]|[     377]|[377     ]|[00000377]|[000000377]|[00377]|[0377]|[00377]|[    0377]|[00000377]|[00000377]|[00000377]|[000000377]|[00000377]|[00000377]|[377]|[0377]|[377]|[377]\n"
+  },
+  {
+    "name": "printf %o flags on 0",
+    "input": "SELECT '['||printf('%#o',0)||']','['||printf('%8o',0)||']','['||printf('%-8o',0)||']','['||printf('%08o',0)||']','['||printf('%#08o',0)||']','['||printf('%#04o',0)||']','['||printf('%.4o',0)||']','['||printf('%#.4o',0)||']','['||printf('%8.4o',0)||']','['||printf('%08.4o',0)||']','['||printf('%-08o',0)||']','['||printf('%0-8o',0)||']','['||printf('%+ #08o',0)||']','['||printf('%!08o',0)||']','['||printf('%,08o',0)||']','['||printf('%.0o',0)||']','['||printf('%#.0o',0)||']','['||printf('%lo',0)||']','['||printf('%llo',0)||']';\n",
+    "stdout": "[0]|[       0]|[0       ]|[00000000]|[00000000]|[0000]|[0000]|[0000]|[    0000]|[00000000]|[00000000]|[00000000]|[00000000]|[00000000]|[00000000]|[0]|[0]|[0]|[0]\n"
+  },
+  {
+    "name": "printf %o flags on -1",
+    "input": "SELECT '['||printf('%#o',-1)||']','['||printf('%8o',-1)||']','['||printf('%-8o',-1)||']','['||printf('%08o',-1)||']','['||printf('%#08o',-1)||']','['||printf('%#04o',-1)||']','['||printf('%.4o',-1)||']','['||printf('%#.4o',-1)||']','['||printf('%8.4o',-1)||']','['||printf('%08.4o',-1)||']','['||printf('%-08o',-1)||']','['||printf('%0-8o',-1)||']','['||printf('%+ #08o',-1)||']','['||printf('%!08o',-1)||']','['||printf('%,08o',-1)||']','['||printf('%.0o',-1)||']','['||printf('%#.0o',-1)||']','['||printf('%lo',-1)||']','['||printf('%llo',-1)||']';\n",
+    "stdout": "[01777777777777777777777]|[1777777777777777777777]|[1777777777777777777777]|[1777777777777777777777]|[01777777777777777777777]|[01777777777777777777777]|[1777777777777777777777]|[01777777777777777777777]|[1777777777777777777777]|[1777777777777777777777]|[1777777777777777777777]|[1777777777777777777777]|[01777777777777777777777]|[1777777777777777777777]|[1777777777777777777777]|[1777777777777777777777]|[01777777777777777777777]|[1777777777777777777777]|[1777777777777777777777]\n"
+  },
+  {
+    "name": "printf %o rows and aggregates remain text",
+    "input": "CREATE TABLE n(v);\nINSERT INTO n VALUES(1),(254);\nSELECT printf('%o',sum(v)), printf('%#08o',max(v)) FROM n;\nSELECT typeof(result) FROM (SELECT printf('%o',sum(v)) AS result FROM n);\nSELECT typeof(printf('%o',8)), printf('%o',8);\nSELECT printf('%o',v) FROM n ORDER BY v;\n",
+    "stdout": "377|000000376\ntext\ntext|10\n1\n376\n"
+  },
+  {
+    "name": "printf %p coercion",
+    "input": "SELECT printf('%p',255),printf('%p',8),printf('%p',-1),printf('%p',0),printf('%p',NULL),printf('%p','255tail'),printf('%p','  +255.9'),printf('%p','1e2'),printf('%p',1e2),printf('%p',255.9),printf('%p','not numeric'),printf('%p',9007199254740993),printf('%p',9223372036854775807),printf('%p',-9223372036854775808),printf('%p','9223372036854775808'),printf('%p','-9223372036854775809'),printf('%p',x'323535'),printf('%p');\n",
+    "stdout": "FF|8|FFFFFFFFFFFFFFFF|0|0|FF|FF|1|64|FF|0|20000000000001|7FFFFFFFFFFFFFFF|8000000000000000|7FFFFFFFFFFFFFFF|8000000000000000|FF|0\n"
+  },
+  {
+    "name": "printf %p flags on 255",
+    "input": "SELECT '['||printf('%#p',255)||']','['||printf('%8p',255)||']','['||printf('%-8p',255)||']','['||printf('%08p',255)||']','['||printf('%#08p',255)||']','['||printf('%#04p',255)||']','['||printf('%.4p',255)||']','['||printf('%#.4p',255)||']','['||printf('%8.4p',255)||']','['||printf('%08.4p',255)||']','['||printf('%-08p',255)||']','['||printf('%0-8p',255)||']','['||printf('%+ #08p',255)||']','['||printf('%!08p',255)||']','['||printf('%,08p',255)||']','['||printf('%.0p',255)||']','['||printf('%#.0p',255)||']','['||printf('%lp',255)||']','['||printf('%llp',255)||']';\n",
+    "stdout": "[0xFF]|[      FF]|[FF      ]|[000000FF]|[0x000000FF]|[0x00FF]|[00FF]|[0x00FF]|[    00FF]|[000000FF]|[000000FF]|[000000FF]|[0x000000FF]|[000000FF]|[000000FF]|[FF]|[0xFF]|[FF]|[FF]\n"
+  },
+  {
+    "name": "printf %p flags on 0",
+    "input": "SELECT '['||printf('%#p',0)||']','['||printf('%8p',0)||']','['||printf('%-8p',0)||']','['||printf('%08p',0)||']','['||printf('%#08p',0)||']','['||printf('%#04p',0)||']','['||printf('%.4p',0)||']','['||printf('%#.4p',0)||']','['||printf('%8.4p',0)||']','['||printf('%08.4p',0)||']','['||printf('%-08p',0)||']','['||printf('%0-8p',0)||']','['||printf('%+ #08p',0)||']','['||printf('%!08p',0)||']','['||printf('%,08p',0)||']','['||printf('%.0p',0)||']','['||printf('%#.0p',0)||']','['||printf('%lp',0)||']','['||printf('%llp',0)||']';\n",
+    "stdout": "[0]|[       0]|[0       ]|[00000000]|[00000000]|[0000]|[0000]|[0000]|[    0000]|[00000000]|[00000000]|[00000000]|[00000000]|[00000000]|[00000000]|[0]|[0]|[0]|[0]\n"
+  },
+  {
+    "name": "printf %p flags on -1",
+    "input": "SELECT '['||printf('%#p',-1)||']','['||printf('%8p',-1)||']','['||printf('%-8p',-1)||']','['||printf('%08p',-1)||']','['||printf('%#08p',-1)||']','['||printf('%#04p',-1)||']','['||printf('%.4p',-1)||']','['||printf('%#.4p',-1)||']','['||printf('%8.4p',-1)||']','['||printf('%08.4p',-1)||']','['||printf('%-08p',-1)||']','['||printf('%0-8p',-1)||']','['||printf('%+ #08p',-1)||']','['||printf('%!08p',-1)||']','['||printf('%,08p',-1)||']','['||printf('%.0p',-1)||']','['||printf('%#.0p',-1)||']','['||printf('%lp',-1)||']','['||printf('%llp',-1)||']';\n",
+    "stdout": "[0xFFFFFFFFFFFFFFFF]|[FFFFFFFFFFFFFFFF]|[FFFFFFFFFFFFFFFF]|[FFFFFFFFFFFFFFFF]|[0xFFFFFFFFFFFFFFFF]|[0xFFFFFFFFFFFFFFFF]|[FFFFFFFFFFFFFFFF]|[0xFFFFFFFFFFFFFFFF]|[FFFFFFFFFFFFFFFF]|[FFFFFFFFFFFFFFFF]|[FFFFFFFFFFFFFFFF]|[FFFFFFFFFFFFFFFF]|[0xFFFFFFFFFFFFFFFF]|[FFFFFFFFFFFFFFFF]|[FFFFFFFFFFFFFFFF]|[FFFFFFFFFFFFFFFF]|[0xFFFFFFFFFFFFFFFF]|[FFFFFFFFFFFFFFFF]|[FFFFFFFFFFFFFFFF]\n"
+  },
+  {
+    "name": "printf %p rows and aggregates remain text",
+    "input": "CREATE TABLE n(v);\nINSERT INTO n VALUES(1),(254);\nSELECT printf('%p',sum(v)), printf('%#08p',max(v)) FROM n;\nSELECT typeof(result) FROM (SELECT printf('%p',sum(v)) AS result FROM n);\nSELECT typeof(printf('%p',8)), printf('%p',8);\nSELECT printf('%p',v) FROM n ORDER BY v;\n",
+    "stdout": "FF|0x000000FE\ntext\ntext|8\n1\nFE\n"
+  },
+  {
+    "name": "format %x coercion",
+    "input": "SELECT format('%x',255),format('%x',8),format('%x',-1),format('%x',0),format('%x',NULL),format('%x','255tail'),format('%x','  +255.9'),format('%x','1e2'),format('%x',1e2),format('%x',255.9),format('%x','not numeric'),format('%x',9007199254740993),format('%x',9223372036854775807),format('%x',-9223372036854775808),format('%x','9223372036854775808'),format('%x','-9223372036854775809'),format('%x',x'323535'),format('%x');\n",
+    "stdout": "ff|8|ffffffffffffffff|0|0|ff|ff|1|64|ff|0|20000000000001|7fffffffffffffff|8000000000000000|7fffffffffffffff|8000000000000000|ff|0\n"
+  },
+  {
+    "name": "format %x flags on 255",
+    "input": "SELECT '['||format('%#x',255)||']','['||format('%8x',255)||']','['||format('%-8x',255)||']','['||format('%08x',255)||']','['||format('%#08x',255)||']','['||format('%#04x',255)||']','['||format('%.4x',255)||']','['||format('%#.4x',255)||']','['||format('%8.4x',255)||']','['||format('%08.4x',255)||']','['||format('%-08x',255)||']','['||format('%0-8x',255)||']','['||format('%+ #08x',255)||']','['||format('%!08x',255)||']','['||format('%,08x',255)||']','['||format('%.0x',255)||']','['||format('%#.0x',255)||']','['||format('%lx',255)||']','['||format('%llx',255)||']';\n",
+    "stdout": "[0xff]|[      ff]|[ff      ]|[000000ff]|[0x000000ff]|[0x00ff]|[00ff]|[0x00ff]|[    00ff]|[000000ff]|[000000ff]|[000000ff]|[0x000000ff]|[000000ff]|[000000ff]|[ff]|[0xff]|[ff]|[ff]\n"
+  },
+  {
+    "name": "format %x flags on 0",
+    "input": "SELECT '['||format('%#x',0)||']','['||format('%8x',0)||']','['||format('%-8x',0)||']','['||format('%08x',0)||']','['||format('%#08x',0)||']','['||format('%#04x',0)||']','['||format('%.4x',0)||']','['||format('%#.4x',0)||']','['||format('%8.4x',0)||']','['||format('%08.4x',0)||']','['||format('%-08x',0)||']','['||format('%0-8x',0)||']','['||format('%+ #08x',0)||']','['||format('%!08x',0)||']','['||format('%,08x',0)||']','['||format('%.0x',0)||']','['||format('%#.0x',0)||']','['||format('%lx',0)||']','['||format('%llx',0)||']';\n",
+    "stdout": "[0]|[       0]|[0       ]|[00000000]|[00000000]|[0000]|[0000]|[0000]|[    0000]|[00000000]|[00000000]|[00000000]|[00000000]|[00000000]|[00000000]|[0]|[0]|[0]|[0]\n"
+  },
+  {
+    "name": "format %x flags on -1",
+    "input": "SELECT '['||format('%#x',-1)||']','['||format('%8x',-1)||']','['||format('%-8x',-1)||']','['||format('%08x',-1)||']','['||format('%#08x',-1)||']','['||format('%#04x',-1)||']','['||format('%.4x',-1)||']','['||format('%#.4x',-1)||']','['||format('%8.4x',-1)||']','['||format('%08.4x',-1)||']','['||format('%-08x',-1)||']','['||format('%0-8x',-1)||']','['||format('%+ #08x',-1)||']','['||format('%!08x',-1)||']','['||format('%,08x',-1)||']','['||format('%.0x',-1)||']','['||format('%#.0x',-1)||']','['||format('%lx',-1)||']','['||format('%llx',-1)||']';\n",
+    "stdout": "[0xffffffffffffffff]|[ffffffffffffffff]|[ffffffffffffffff]|[ffffffffffffffff]|[0xffffffffffffffff]|[0xffffffffffffffff]|[ffffffffffffffff]|[0xffffffffffffffff]|[ffffffffffffffff]|[ffffffffffffffff]|[ffffffffffffffff]|[ffffffffffffffff]|[0xffffffffffffffff]|[ffffffffffffffff]|[ffffffffffffffff]|[ffffffffffffffff]|[0xffffffffffffffff]|[ffffffffffffffff]|[ffffffffffffffff]\n"
+  },
+  {
+    "name": "format %x rows and aggregates remain text",
+    "input": "CREATE TABLE n(v);\nINSERT INTO n VALUES(1),(254);\nSELECT format('%x',sum(v)), format('%#08x',max(v)) FROM n;\nSELECT typeof(result) FROM (SELECT format('%x',sum(v)) AS result FROM n);\nSELECT typeof(format('%x',8)), format('%x',8);\nSELECT format('%x',v) FROM n ORDER BY v;\n",
+    "stdout": "ff|0x000000fe\ntext\ntext|8\n1\nfe\n"
+  },
+  {
+    "name": "format %X coercion",
+    "input": "SELECT format('%X',255),format('%X',8),format('%X',-1),format('%X',0),format('%X',NULL),format('%X','255tail'),format('%X','  +255.9'),format('%X','1e2'),format('%X',1e2),format('%X',255.9),format('%X','not numeric'),format('%X',9007199254740993),format('%X',9223372036854775807),format('%X',-9223372036854775808),format('%X','9223372036854775808'),format('%X','-9223372036854775809'),format('%X',x'323535'),format('%X');\n",
+    "stdout": "FF|8|FFFFFFFFFFFFFFFF|0|0|FF|FF|1|64|FF|0|20000000000001|7FFFFFFFFFFFFFFF|8000000000000000|7FFFFFFFFFFFFFFF|8000000000000000|FF|0\n"
+  },
+  {
+    "name": "format %X flags on 255",
+    "input": "SELECT '['||format('%#X',255)||']','['||format('%8X',255)||']','['||format('%-8X',255)||']','['||format('%08X',255)||']','['||format('%#08X',255)||']','['||format('%#04X',255)||']','['||format('%.4X',255)||']','['||format('%#.4X',255)||']','['||format('%8.4X',255)||']','['||format('%08.4X',255)||']','['||format('%-08X',255)||']','['||format('%0-8X',255)||']','['||format('%+ #08X',255)||']','['||format('%!08X',255)||']','['||format('%,08X',255)||']','['||format('%.0X',255)||']','['||format('%#.0X',255)||']','['||format('%lX',255)||']','['||format('%llX',255)||']';\n",
+    "stdout": "[0XFF]|[      FF]|[FF      ]|[000000FF]|[0X000000FF]|[0X00FF]|[00FF]|[0X00FF]|[    00FF]|[000000FF]|[000000FF]|[000000FF]|[0X000000FF]|[000000FF]|[000000FF]|[FF]|[0XFF]|[FF]|[FF]\n"
+  },
+  {
+    "name": "format %X flags on 0",
+    "input": "SELECT '['||format('%#X',0)||']','['||format('%8X',0)||']','['||format('%-8X',0)||']','['||format('%08X',0)||']','['||format('%#08X',0)||']','['||format('%#04X',0)||']','['||format('%.4X',0)||']','['||format('%#.4X',0)||']','['||format('%8.4X',0)||']','['||format('%08.4X',0)||']','['||format('%-08X',0)||']','['||format('%0-8X',0)||']','['||format('%+ #08X',0)||']','['||format('%!08X',0)||']','['||format('%,08X',0)||']','['||format('%.0X',0)||']','['||format('%#.0X',0)||']','['||format('%lX',0)||']','['||format('%llX',0)||']';\n",
+    "stdout": "[0]|[       0]|[0       ]|[00000000]|[00000000]|[0000]|[0000]|[0000]|[    0000]|[00000000]|[00000000]|[00000000]|[00000000]|[00000000]|[00000000]|[0]|[0]|[0]|[0]\n"
+  },
+  {
+    "name": "format %X flags on -1",
+    "input": "SELECT '['||format('%#X',-1)||']','['||format('%8X',-1)||']','['||format('%-8X',-1)||']','['||format('%08X',-1)||']','['||format('%#08X',-1)||']','['||format('%#04X',-1)||']','['||format('%.4X',-1)||']','['||format('%#.4X',-1)||']','['||format('%8.4X',-1)||']','['||format('%08.4X',-1)||']','['||format('%-08X',-1)||']','['||format('%0-8X',-1)||']','['||format('%+ #08X',-1)||']','['||format('%!08X',-1)||']','['||format('%,08X',-1)||']','['||format('%.0X',-1)||']','['||format('%#.0X',-1)||']','['||format('%lX',-1)||']','['||format('%llX',-1)||']';\n",
+    "stdout": "[0XFFFFFFFFFFFFFFFF]|[FFFFFFFFFFFFFFFF]|[FFFFFFFFFFFFFFFF]|[FFFFFFFFFFFFFFFF]|[0XFFFFFFFFFFFFFFFF]|[0XFFFFFFFFFFFFFFFF]|[FFFFFFFFFFFFFFFF]|[0XFFFFFFFFFFFFFFFF]|[FFFFFFFFFFFFFFFF]|[FFFFFFFFFFFFFFFF]|[FFFFFFFFFFFFFFFF]|[FFFFFFFFFFFFFFFF]|[0XFFFFFFFFFFFFFFFF]|[FFFFFFFFFFFFFFFF]|[FFFFFFFFFFFFFFFF]|[FFFFFFFFFFFFFFFF]|[0XFFFFFFFFFFFFFFFF]|[FFFFFFFFFFFFFFFF]|[FFFFFFFFFFFFFFFF]\n"
+  },
+  {
+    "name": "format %X rows and aggregates remain text",
+    "input": "CREATE TABLE n(v);\nINSERT INTO n VALUES(1),(254);\nSELECT format('%X',sum(v)), format('%#08X',max(v)) FROM n;\nSELECT typeof(result) FROM (SELECT format('%X',sum(v)) AS result FROM n);\nSELECT typeof(format('%X',8)), format('%X',8);\nSELECT format('%X',v) FROM n ORDER BY v;\n",
+    "stdout": "FF|0X000000FE\ntext\ntext|8\n1\nFE\n"
+  },
+  {
+    "name": "format %o coercion",
+    "input": "SELECT format('%o',255),format('%o',8),format('%o',-1),format('%o',0),format('%o',NULL),format('%o','255tail'),format('%o','  +255.9'),format('%o','1e2'),format('%o',1e2),format('%o',255.9),format('%o','not numeric'),format('%o',9007199254740993),format('%o',9223372036854775807),format('%o',-9223372036854775808),format('%o','9223372036854775808'),format('%o','-9223372036854775809'),format('%o',x'323535'),format('%o');\n",
+    "stdout": "377|10|1777777777777777777777|0|0|377|377|1|144|377|0|400000000000000001|777777777777777777777|1000000000000000000000|777777777777777777777|1000000000000000000000|377|0\n"
+  },
+  {
+    "name": "format %o flags on 255",
+    "input": "SELECT '['||format('%#o',255)||']','['||format('%8o',255)||']','['||format('%-8o',255)||']','['||format('%08o',255)||']','['||format('%#08o',255)||']','['||format('%#04o',255)||']','['||format('%.4o',255)||']','['||format('%#.4o',255)||']','['||format('%8.4o',255)||']','['||format('%08.4o',255)||']','['||format('%-08o',255)||']','['||format('%0-8o',255)||']','['||format('%+ #08o',255)||']','['||format('%!08o',255)||']','['||format('%,08o',255)||']','['||format('%.0o',255)||']','['||format('%#.0o',255)||']','['||format('%lo',255)||']','['||format('%llo',255)||']';\n",
+    "stdout": "[0377]|[     377]|[377     ]|[00000377]|[000000377]|[00377]|[0377]|[00377]|[    0377]|[00000377]|[00000377]|[00000377]|[000000377]|[00000377]|[00000377]|[377]|[0377]|[377]|[377]\n"
+  },
+  {
+    "name": "format %o flags on 0",
+    "input": "SELECT '['||format('%#o',0)||']','['||format('%8o',0)||']','['||format('%-8o',0)||']','['||format('%08o',0)||']','['||format('%#08o',0)||']','['||format('%#04o',0)||']','['||format('%.4o',0)||']','['||format('%#.4o',0)||']','['||format('%8.4o',0)||']','['||format('%08.4o',0)||']','['||format('%-08o',0)||']','['||format('%0-8o',0)||']','['||format('%+ #08o',0)||']','['||format('%!08o',0)||']','['||format('%,08o',0)||']','['||format('%.0o',0)||']','['||format('%#.0o',0)||']','['||format('%lo',0)||']','['||format('%llo',0)||']';\n",
+    "stdout": "[0]|[       0]|[0       ]|[00000000]|[00000000]|[0000]|[0000]|[0000]|[    0000]|[00000000]|[00000000]|[00000000]|[00000000]|[00000000]|[00000000]|[0]|[0]|[0]|[0]\n"
+  },
+  {
+    "name": "format %o flags on -1",
+    "input": "SELECT '['||format('%#o',-1)||']','['||format('%8o',-1)||']','['||format('%-8o',-1)||']','['||format('%08o',-1)||']','['||format('%#08o',-1)||']','['||format('%#04o',-1)||']','['||format('%.4o',-1)||']','['||format('%#.4o',-1)||']','['||format('%8.4o',-1)||']','['||format('%08.4o',-1)||']','['||format('%-08o',-1)||']','['||format('%0-8o',-1)||']','['||format('%+ #08o',-1)||']','['||format('%!08o',-1)||']','['||format('%,08o',-1)||']','['||format('%.0o',-1)||']','['||format('%#.0o',-1)||']','['||format('%lo',-1)||']','['||format('%llo',-1)||']';\n",
+    "stdout": "[01777777777777777777777]|[1777777777777777777777]|[1777777777777777777777]|[1777777777777777777777]|[01777777777777777777777]|[01777777777777777777777]|[1777777777777777777777]|[01777777777777777777777]|[1777777777777777777777]|[1777777777777777777777]|[1777777777777777777777]|[1777777777777777777777]|[01777777777777777777777]|[1777777777777777777777]|[1777777777777777777777]|[1777777777777777777777]|[01777777777777777777777]|[1777777777777777777777]|[1777777777777777777777]\n"
+  },
+  {
+    "name": "format %o rows and aggregates remain text",
+    "input": "CREATE TABLE n(v);\nINSERT INTO n VALUES(1),(254);\nSELECT format('%o',sum(v)), format('%#08o',max(v)) FROM n;\nSELECT typeof(result) FROM (SELECT format('%o',sum(v)) AS result FROM n);\nSELECT typeof(format('%o',8)), format('%o',8);\nSELECT format('%o',v) FROM n ORDER BY v;\n",
+    "stdout": "377|000000376\ntext\ntext|10\n1\n376\n"
+  },
+  {
+    "name": "format %p coercion",
+    "input": "SELECT format('%p',255),format('%p',8),format('%p',-1),format('%p',0),format('%p',NULL),format('%p','255tail'),format('%p','  +255.9'),format('%p','1e2'),format('%p',1e2),format('%p',255.9),format('%p','not numeric'),format('%p',9007199254740993),format('%p',9223372036854775807),format('%p',-9223372036854775808),format('%p','9223372036854775808'),format('%p','-9223372036854775809'),format('%p',x'323535'),format('%p');\n",
+    "stdout": "FF|8|FFFFFFFFFFFFFFFF|0|0|FF|FF|1|64|FF|0|20000000000001|7FFFFFFFFFFFFFFF|8000000000000000|7FFFFFFFFFFFFFFF|8000000000000000|FF|0\n"
+  },
+  {
+    "name": "format %p flags on 255",
+    "input": "SELECT '['||format('%#p',255)||']','['||format('%8p',255)||']','['||format('%-8p',255)||']','['||format('%08p',255)||']','['||format('%#08p',255)||']','['||format('%#04p',255)||']','['||format('%.4p',255)||']','['||format('%#.4p',255)||']','['||format('%8.4p',255)||']','['||format('%08.4p',255)||']','['||format('%-08p',255)||']','['||format('%0-8p',255)||']','['||format('%+ #08p',255)||']','['||format('%!08p',255)||']','['||format('%,08p',255)||']','['||format('%.0p',255)||']','['||format('%#.0p',255)||']','['||format('%lp',255)||']','['||format('%llp',255)||']';\n",
+    "stdout": "[0xFF]|[      FF]|[FF      ]|[000000FF]|[0x000000FF]|[0x00FF]|[00FF]|[0x00FF]|[    00FF]|[000000FF]|[000000FF]|[000000FF]|[0x000000FF]|[000000FF]|[000000FF]|[FF]|[0xFF]|[FF]|[FF]\n"
+  },
+  {
+    "name": "format %p flags on 0",
+    "input": "SELECT '['||format('%#p',0)||']','['||format('%8p',0)||']','['||format('%-8p',0)||']','['||format('%08p',0)||']','['||format('%#08p',0)||']','['||format('%#04p',0)||']','['||format('%.4p',0)||']','['||format('%#.4p',0)||']','['||format('%8.4p',0)||']','['||format('%08.4p',0)||']','['||format('%-08p',0)||']','['||format('%0-8p',0)||']','['||format('%+ #08p',0)||']','['||format('%!08p',0)||']','['||format('%,08p',0)||']','['||format('%.0p',0)||']','['||format('%#.0p',0)||']','['||format('%lp',0)||']','['||format('%llp',0)||']';\n",
+    "stdout": "[0]|[       0]|[0       ]|[00000000]|[00000000]|[0000]|[0000]|[0000]|[    0000]|[00000000]|[00000000]|[00000000]|[00000000]|[00000000]|[00000000]|[0]|[0]|[0]|[0]\n"
+  },
+  {
+    "name": "format %p flags on -1",
+    "input": "SELECT '['||format('%#p',-1)||']','['||format('%8p',-1)||']','['||format('%-8p',-1)||']','['||format('%08p',-1)||']','['||format('%#08p',-1)||']','['||format('%#04p',-1)||']','['||format('%.4p',-1)||']','['||format('%#.4p',-1)||']','['||format('%8.4p',-1)||']','['||format('%08.4p',-1)||']','['||format('%-08p',-1)||']','['||format('%0-8p',-1)||']','['||format('%+ #08p',-1)||']','['||format('%!08p',-1)||']','['||format('%,08p',-1)||']','['||format('%.0p',-1)||']','['||format('%#.0p',-1)||']','['||format('%lp',-1)||']','['||format('%llp',-1)||']';\n",
+    "stdout": "[0xFFFFFFFFFFFFFFFF]|[FFFFFFFFFFFFFFFF]|[FFFFFFFFFFFFFFFF]|[FFFFFFFFFFFFFFFF]|[0xFFFFFFFFFFFFFFFF]|[0xFFFFFFFFFFFFFFFF]|[FFFFFFFFFFFFFFFF]|[0xFFFFFFFFFFFFFFFF]|[FFFFFFFFFFFFFFFF]|[FFFFFFFFFFFFFFFF]|[FFFFFFFFFFFFFFFF]|[FFFFFFFFFFFFFFFF]|[0xFFFFFFFFFFFFFFFF]|[FFFFFFFFFFFFFFFF]|[FFFFFFFFFFFFFFFF]|[FFFFFFFFFFFFFFFF]|[0xFFFFFFFFFFFFFFFF]|[FFFFFFFFFFFFFFFF]|[FFFFFFFFFFFFFFFF]\n"
+  },
+  {
+    "name": "format %p rows and aggregates remain text",
+    "input": "CREATE TABLE n(v);\nINSERT INTO n VALUES(1),(254);\nSELECT format('%p',sum(v)), format('%#08p',max(v)) FROM n;\nSELECT typeof(result) FROM (SELECT format('%p',sum(v)) AS result FROM n);\nSELECT typeof(format('%p',8)), format('%p',8);\nSELECT format('%p',v) FROM n ORDER BY v;\n",
+    "stdout": "FF|0x000000FE\ntext\ntext|8\n1\nFE\n"
+  },
+  {
+    "name": "printf %x dynamic fields",
+    "input": "SELECT '['||printf('%#*.*x',8,4,255)||']','['||printf('%0*.*x',-8,4,255)||']','['||printf('%.*x',-4,255)||']','['||printf('%*x',8)||']','['||printf('%*.x',8,0)||']','['||printf('%#x:%x',255,-1)||']';\n",
+    "stdout": "[  0x00ff]|[000000ff]|[00ff]|[       0]|[       0]|[0xff:ffffffffffffffff]\n"
+  },
+  {
+    "name": "printf %X dynamic fields",
+    "input": "SELECT '['||printf('%#*.*X',8,4,255)||']','['||printf('%0*.*X',-8,4,255)||']','['||printf('%.*X',-4,255)||']','['||printf('%*X',8)||']','['||printf('%*.X',8,0)||']','['||printf('%#X:%X',255,-1)||']';\n",
+    "stdout": "[  0X00FF]|[000000FF]|[00FF]|[       0]|[       0]|[0XFF:FFFFFFFFFFFFFFFF]\n"
+  },
+  {
+    "name": "printf %o dynamic fields",
+    "input": "SELECT '['||printf('%#*.*o',8,4,255)||']','['||printf('%0*.*o',-8,4,255)||']','['||printf('%.*o',-4,255)||']','['||printf('%*o',8)||']','['||printf('%*.o',8,0)||']','['||printf('%#o:%o',255,-1)||']';\n",
+    "stdout": "[   00377]|[00000377]|[0377]|[       0]|[       0]|[0377:1777777777777777777777]\n"
+  },
+  {
+    "name": "printf %p dynamic fields",
+    "input": "SELECT '['||printf('%#*.*p',8,4,255)||']','['||printf('%0*.*p',-8,4,255)||']','['||printf('%.*p',-4,255)||']','['||printf('%*p',8)||']','['||printf('%*.p',8,0)||']','['||printf('%#p:%p',255,-1)||']';\n",
+    "stdout": "[  0x00FF]|[000000FF]|[00FF]|[       0]|[       0]|[0xFF:FFFFFFFFFFFFFFFF]\n"
+  },
+  {
+    "name": "format %x dynamic fields",
+    "input": "SELECT '['||format('%#*.*x',8,4,255)||']','['||format('%0*.*x',-8,4,255)||']','['||format('%.*x',-4,255)||']','['||format('%*x',8)||']','['||format('%*.x',8,0)||']','['||format('%#x:%x',255,-1)||']';\n",
+    "stdout": "[  0x00ff]|[000000ff]|[00ff]|[       0]|[       0]|[0xff:ffffffffffffffff]\n"
+  },
+  {
+    "name": "format %X dynamic fields",
+    "input": "SELECT '['||format('%#*.*X',8,4,255)||']','['||format('%0*.*X',-8,4,255)||']','['||format('%.*X',-4,255)||']','['||format('%*X',8)||']','['||format('%*.X',8,0)||']','['||format('%#X:%X',255,-1)||']';\n",
+    "stdout": "[  0X00FF]|[000000FF]|[00FF]|[       0]|[       0]|[0XFF:FFFFFFFFFFFFFFFF]\n"
+  },
+  {
+    "name": "format %o dynamic fields",
+    "input": "SELECT '['||format('%#*.*o',8,4,255)||']','['||format('%0*.*o',-8,4,255)||']','['||format('%.*o',-4,255)||']','['||format('%*o',8)||']','['||format('%*.o',8,0)||']','['||format('%#o:%o',255,-1)||']';\n",
+    "stdout": "[   00377]|[00000377]|[0377]|[       0]|[       0]|[0377:1777777777777777777777]\n"
+  },
+  {
+    "name": "format %p dynamic fields",
+    "input": "SELECT '['||format('%#*.*p',8,4,255)||']','['||format('%0*.*p',-8,4,255)||']','['||format('%.*p',-4,255)||']','['||format('%*p',8)||']','['||format('%*.p',8,0)||']','['||format('%#p:%p',255,-1)||']';\n",
+    "stdout": "[  0x00FF]|[000000FF]|[00FF]|[       0]|[       0]|[0xFF:FFFFFFFFFFFFFFFF]\n"
+  },
+  {
+    "name": "printf ASCII whitespace and infinities",
+    "input": "SELECT printf('%x','\u000b255'), printf('%x','Inf'), printf('%x',1e999), printf('%x',-1e999), printf('%x',NULL), printf('%#.x',0);\n",
+    "stdout": "ff|0|7fffffffffffffff|8000000000000000|0|0\n"
+  },
+  {
+    "name": "format ASCII whitespace and infinities",
+    "input": "SELECT format('%x','\u000b255'), format('%x','Inf'), format('%x',1e999), format('%x',-1e999), format('%x',NULL), format('%#.x',0);\n",
+    "stdout": "ff|0|7fffffffffffffff|8000000000000000|0|0\n"
+  }
+]

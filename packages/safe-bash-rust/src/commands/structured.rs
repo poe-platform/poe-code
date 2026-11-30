@@ -33193,7 +33193,7 @@ fn eval_sql_row_value(
     if (upper.starts_with("PRINTF(") || upper.starts_with("FORMAT(")) && s.ends_with(')') {
         let args = split_top_level_comma(&s[7..s.len() - 1]);
         if let Some(fmt_raw) = args.first() {
-            let fmt_s = eval_sql_row_expr(fmt_raw, cols, metadata, row, tables)?;
+            let fmt_s = eval_sql_row_value(fmt_raw, cols, metadata, row, tables)?;
             let eval_args: Vec<String> = args[1..]
                 .iter()
                 .map(|a| eval_sql_row_value(a, cols, metadata, row, tables))

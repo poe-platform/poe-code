@@ -4,6 +4,284 @@
 use super::Spreadsheet;
 const LIMIT: usize = 10_000_000;
 
+fn typed_value(book: &Spreadsheet, row: usize, column: usize) -> (&'static str, String) {
+    use super::model::Value;
+    match book.cell(0, row, column).and_then(|c| c.value.clone()) {
+        None => ("missing", String::new()),
+        Some(Value::Empty) => ("empty", String::new()),
+        Some(Value::Text(s)) => ("text", s),
+        Some(Value::Error(s)) => ("error", s),
+        Some(Value::Number(n)) => ("number", n.to_string()),
+        Some(Value::Bool(b)) => ("bool", b.to_string()),
+    }
+}
+
+fn standard_excel(bytes: &[u8]) -> Spreadsheet {
+    let mut archive = crate::commands::structured::read_office_archive(bytes);
+    for bytes in archive.values_mut() {
+        if let Ok(text) = std::str::from_utf8(bytes) {
+            *bytes = text
+                .replace("ssc:openformula=", "ssc:ignored=")
+                .into_bytes();
+        }
+    }
+    let entries: Vec<_> = archive
+        .iter()
+        .map(|(n, b)| (n.as_str(), b.as_slice()))
+        .collect();
+    Spreadsheet::import_xlsx(&office_package_rust::write_zip_stored(&entries), LIMIT).unwrap()
+}
+
+fn excel_formulas(sheet: &str) -> Vec<String> {
+    let parsed = crate::commands::structured::xml::parse(sheet, None, None).unwrap();
+    super::xml_elements(&parsed.nodes, "f")
+        .into_iter()
+        .map(super::xml_text)
+        .collect()
+}
+
+#[test]
+fn sheets_flatten_excel_expression_keeps_scalar_errors_and_blank_positions() {
+    for args in [
+        vec!["A1:C2"],
+        vec!["A1:C2", "7", "TRUE", "\"tail\""],
+        vec!["1", "NA()", "3"],
+        vec!["{1,2;3,4}", "#DIV/0!", "{TRUE;FALSE}"],
+        vec!["\"\"", "A99", "\"a,b\""],
+        vec!["ABS(A1:A2)", "3"],
+        vec!["SUM(A1:A2*2)", "3"],
+        vec!["LET(_flatten_value,7,_flatten_value)", "3"],
+        vec!["FLATTEN(1,{2,3})", "4"],
+        vec!["", "1", ""],
+    ] {
+        let mut book = Spreadsheet::new();
+        book.edit(
+            &[
+                (0, 0, 0, "1"),
+                (0, 0, 1, "TRUE"),
+                (0, 1, 0, "'"),
+                (0, 1, 1, "=NA()"),
+            ],
+            LIMIT,
+        )
+        .unwrap();
+        // Evaluate each argument in its original context before IF creates an
+        // array, retaining scalar errors as cells in the flattened result.
+        let excel = format!(
+            "=VSTACK({})",
+            args.iter()
+                .map(|arg| format!(
+                    "LET(_flatten_value,{arg},TOCOL(IF({{TRUE}},_flatten_value),0,FALSE))"
+                ))
+                .collect::<Vec<_>>()
+                .join(",")
+        );
+        let args = args.join(",");
+        book.edit(
+            &[
+                (0, 0, 4, &format!("=FLATTEN({args})")),
+                (0, 0, 6, excel.as_str()),
+            ],
+            LIMIT,
+        )
+        .unwrap();
+        let reopened = standard_excel(&book.export_xlsx(LIMIT).unwrap());
+        for row in 0..12 {
+            assert_eq!(
+                typed_value(&book, row, 4),
+                typed_value(&book, row, 6),
+                "{args}: {row}"
+            );
+            assert_eq!(
+                typed_value(&book, row, 4),
+                typed_value(&reopened, row, 4),
+                "reopened {args}: {row}"
+            );
+        }
+    }
+}
+
+#[test]
+fn sheets_flatten_export_uses_excel_functions_without_changing_authored_json() {
+    let mut book = Spreadsheet::new();
+    book.edit(&[(0, 0, 0, "=FLATTEN({1,2;3,4},NA(),TRUE,\"\")")], LIMIT)
+        .unwrap();
+    let json = book.to_json();
+    let bytes = book.export_xlsx(LIMIT).unwrap();
+    let archive = crate::commands::structured::read_office_archive(&bytes);
+    let sheet = std::str::from_utf8(&archive["xl/worksheets/sheet1.xml"]).unwrap();
+    assert!(
+        excel_formulas(sheet)
+            .iter()
+            .all(|f| !f.contains("FLATTEN(")),
+        "{sheet}"
+    );
+    assert!(sheet.contains("_xlfn.TOCOL("), "{sheet}");
+    assert_eq!(book.to_json(), json);
+    let reopened = standard_excel(&bytes);
+    for row in 0..8 {
+        assert_eq!(
+            typed_value(&book, row, 0),
+            typed_value(&reopened, row, 0),
+            "{row}"
+        );
+    }
+}
+
+#[test]
+fn sheets_flatten_export_respects_scopes_literals_and_invalid_input() {
+    use super::formulas::xlsx_variables;
+    for source in [
+        "\"FLATTEN(1,2)\"",
+        "FLATTEN()",
+        "FLATTEN(1",
+        "FLATTEN(1) trailing",
+        "FLATTEN(1,)",
+    ] {
+        let output = xlsx_variables(source, &mut { LIMIT }).unwrap();
+        if source == "FLATTEN(1,)" {
+            assert!(output.contains("_xlfn.VSTACK("));
+        } else {
+            assert_eq!(output, source);
+        }
+    }
+    for formula in [
+        "=LET(FLATTEN,LAMBDA(x,x+1),FLATTEN(2))",
+        "=LET(_flatten_value,8,FLATTEN(_flatten_value,9))",
+        "=LET(values,{1,2;3,4},FLATTEN(@values,values))",
+        "=LAMBDA(items,FLATTEN(items,7))({1,2})",
+        "=FLATTEN(1.2345678901234567,\"FLATTEN(2)\")",
+        "=FLATTEN(FLATTEN(1,2),@{3,4})",
+    ] {
+        let mut book = Spreadsheet::new();
+        book.edit(&[(0, 0, 0, formula)], LIMIT).unwrap();
+        let bytes = book.export_xlsx(LIMIT).unwrap();
+        let reopened = standard_excel(&bytes);
+        for row in 0..10 {
+            assert_eq!(
+                typed_value(&book, row, 0),
+                typed_value(&reopened, row, 0),
+                "{formula}: {row}"
+            );
+        }
+        if formula.contains("LAMBDA(x,x+1)") {
+            let archive = crate::commands::structured::read_office_archive(&bytes);
+            let xml = std::str::from_utf8(&archive["xl/worksheets/sheet1.xml"]).unwrap();
+            assert!(!xml.contains("VSTACK("), "{xml}");
+            assert!(xml.contains("_xlpm.FLATTEN(2)"), "{xml}");
+        }
+    }
+    assert!(xlsx_variables("FLATTEN(1,2)", &mut 1).is_none());
+}
+
+#[test]
+fn sheets_flatten_export_covers_names_tables_conditions_and_validation() {
+    use super::model::NamedExpression;
+    let mut book = Spreadsheet::new();
+    book.options.names.push(NamedExpression {
+        name: "FlatItems".into(),
+        expression: "FLATTEN(Sheet1!$A$1:$B$2)".into(),
+        sheet: None,
+        openformula: None,
+        position: (0, 0, 0),
+        compiled: None,
+    });
+    book.edit(
+        &[
+            (0, 0, 0, "2"),
+            (0, 0, 1, "3"),
+            (0, 1, 0, "4"),
+            (0, 1, 1, "5"),
+            (0, 0, 4, "=SUM(FlatItems)"),
+            (0, 4, 0, "Units"),
+            (0, 4, 1, "Total"),
+            (0, 5, 0, "7"),
+        ],
+        LIMIT,
+    )
+    .unwrap();
+    book.add_table(0, "Orders", [4, 0, 5, 1], LIMIT).unwrap();
+    book.set_calculated_column(0, 1, "SUM(FLATTEN([@Units],2))", false, LIMIT)
+        .unwrap();
+    book.set_conditional_formats(
+        vec![super::ConditionalFormat {
+            sheet: 0,
+            ranges: vec![[0, 0, 1, 1]],
+            priority: 1,
+            stop_if_true: false,
+            rule: super::ConditionalRule::Formula("SUM(FLATTEN(A1:B2))>10".into()),
+            style: Default::default(),
+            format: None,
+        }],
+        LIMIT,
+    )
+    .unwrap();
+    book.sheets[0]
+        .validations
+        .push(super::validation::DataValidation {
+            ranges: vec![[0, 6, 0, 6]],
+            kind: "whole".into(),
+            operator: "between".into(),
+            allow_blank: true,
+            show_error: true,
+            show_input: false,
+            show_dropdown: false,
+            error_style: "stop".into(),
+            ime_mode: "noControl".into(),
+            error_title: None,
+            error: None,
+            prompt_title: None,
+            prompt: None,
+            formula: Some("SUM(FLATTEN(A1:B2))".into()),
+            formula2: Some("SUM(FLATTEN(A1:B2,100))".into()),
+        });
+    assert_eq!(book.display(0, 0, 4, LIMIT).unwrap(), "14");
+    assert_eq!(book.display(0, 5, 1, LIMIT).unwrap(), "9");
+    let json = book.to_json();
+    let bytes = book.export_xlsx(LIMIT).unwrap();
+    let archive = crate::commands::structured::read_office_archive(&bytes);
+    for (path, tags) in [
+        ("xl/workbook.xml", vec!["definedName"]),
+        (
+            "xl/worksheets/sheet1.xml",
+            vec!["formula", "formula1", "formula2"],
+        ),
+        ("xl/tables/table1.xml", vec!["calculatedColumnFormula"]),
+    ] {
+        let text = std::str::from_utf8(&archive[path]).unwrap();
+        let parsed = crate::commands::structured::xml::parse(text, None, None).unwrap();
+        for tag in tags {
+            let formulas = super::xml_elements(&parsed.nodes, tag);
+            assert!(!formulas.is_empty(), "{path}: {tag}");
+            for formula in formulas {
+                let text = super::xml_text(formula);
+                assert!(text.contains("_xlfn.TOCOL("), "{path}: {text}");
+                assert!(!text.contains("FLATTEN("), "{path}: {text}");
+            }
+        }
+    }
+    assert_eq!(book.to_json(), json);
+    let mut reopened = standard_excel(&bytes);
+    assert_eq!(reopened.display(0, 0, 4, LIMIT).unwrap(), "14");
+    assert_eq!(reopened.display(0, 5, 1, LIMIT).unwrap(), "9");
+    reopened
+        .edit(&[(0, 0, 0, "12"), (0, 5, 0, "17")], LIMIT)
+        .unwrap();
+    assert_eq!(reopened.display(0, 0, 4, LIMIT).unwrap(), "24");
+    assert_eq!(reopened.display(0, 5, 1, LIMIT).unwrap(), "19");
+}
+
+#[test]
+fn sheets_flatten_export_rejects_expansion_beyond_excel_formula_length() {
+    let formula = format!("=FLATTEN({})", vec!["1"; 100].join(","));
+    let mut book = Spreadsheet::new();
+    book.edit(&[(0, 0, 0, &formula)], LIMIT).unwrap();
+    assert_eq!(book.display(0, 99, 0, LIMIT).unwrap(), "1");
+    let json = book.to_json();
+    assert!(book.export_xlsx(LIMIT).is_err());
+    assert_eq!(book.to_json(), json);
+}
+
 #[test]
 fn sheets_arrays_keep_text_boolean_and_empty_cells() {
     let mut book = Spreadsheet::new();
@@ -39,14 +317,26 @@ fn sheets_arrays_import_without_private_metadata() {
         ("[Content_Types].xml",br#"<Types xmlns="http://schemas.openxmlformats.org/package/2006/content-types"><Override PartName="/xl/workbook.xml" ContentType="application/vnd.openxmlformats-officedocument.spreadsheetml.sheet.main+xml"/></Types>"#),
         ("xl/worksheets/sheet1.xml",br#"<worksheet xmlns="http://schemas.openxmlformats.org/spreadsheetml/2006/main"><sheetData><row r="1"><c r="A1"><f>FLATTEN({1,2;3,4},5)</f></c><c r="D1"><f>ARRAY_CONSTRAIN({1,2;3,4},2,1)</f></c></row></sheetData></worksheet>"#),
     ]);
-    let book = Spreadsheet::import_xlsx(&input, LIMIT).unwrap();
+    let mut book = Spreadsheet::import_xlsx(&input, LIMIT).unwrap();
     assert_eq!(book.display(0, 4, 0, LIMIT).unwrap(), "5");
     assert_eq!(book.display(0, 1, 3, LIMIT).unwrap(), "3");
     assert_eq!(book.input(0, 0, 0), "=FLATTEN({1,2;3,4},5)");
     let bytes = book.export_xlsx(LIMIT).unwrap();
     let archive = crate::commands::structured::read_office_archive(&bytes);
     let sheet = std::str::from_utf8(&archive["xl/worksheets/sheet1.xml"]).unwrap();
+    // An unchanged import retains its original package verbatim.
     assert!(sheet.contains("FLATTEN({1,2;3,4},5)"));
+    book.edit(&[(0, 10, 0, "edited")], LIMIT).unwrap();
+    let bytes = book.export_xlsx(LIMIT).unwrap();
+    let archive = crate::commands::structured::read_office_archive(&bytes);
+    let sheet = std::str::from_utf8(&archive["xl/worksheets/sheet1.xml"]).unwrap();
+    assert!(
+        excel_formulas(sheet)
+            .iter()
+            .all(|f| !f.contains("FLATTEN(")),
+        "{sheet}"
+    );
+    assert!(sheet.contains("_xlfn.TOCOL("));
     assert!(sheet.contains("ARRAY_CONSTRAIN({1,2;3,4},2,1)"));
 }
 
@@ -159,7 +449,7 @@ fn sheets_arrays_recalculate_spills_and_roundtrip() {
     .unwrap();
     for mut restored in [
         Spreadsheet::from_json(&book.to_json(), LIMIT).unwrap(),
-        Spreadsheet::import_xlsx(&book.export_xlsx(LIMIT).unwrap(), LIMIT).unwrap(),
+        standard_excel(&book.export_xlsx(LIMIT).unwrap()),
     ] {
         assert_eq!(restored.display(0, 3, 0, LIMIT).unwrap(), "4");
         assert_eq!(restored.display(0, 4, 0, LIMIT).unwrap(), "end");

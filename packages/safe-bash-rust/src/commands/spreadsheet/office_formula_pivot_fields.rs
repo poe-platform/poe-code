@@ -63,6 +63,7 @@ pub(in crate::commands::spreadsheet) fn compile(
         lambda_depth: 0,
         pivot_fields: Some(fields),
         local_tokens: None,
+        flatten_edits: None,
         name_tokens: Some(Vec::new()),
         export_names: None,
         position: (0, 0, 0),

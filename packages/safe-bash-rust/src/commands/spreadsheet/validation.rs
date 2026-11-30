@@ -203,7 +203,8 @@ pub(super) fn write(rules: &[DataValidation], work: &mut usize) -> Option<String
         xml.push('>');
         for (name, value) in [("formula1", &rule.formula), ("formula2", &rule.formula2)] {
             if let Some(value) = value {
-                write!(xml, "<{name}>{}</{name}>", model::escaped(value)).ok()?;
+                let value = super::formulas::xlsx_variables(value, work)?;
+                write!(xml, "<{name}>{}</{name}>", model::escaped(&value)).ok()?;
             }
         }
         xml.push_str("</dataValidation>");

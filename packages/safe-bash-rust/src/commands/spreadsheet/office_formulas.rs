@@ -21,6 +21,8 @@ mod to_text;
 #[path = "office_formula_width.rs"]
 mod width;
 pub(super) use let_bindings::{lexical_tokens, xlsx_variables};
+#[path = "office_formula_xlsx.rs"]
+mod xlsx_formulas;
 #[path = "office_formula_array_shape.rs"]
 mod array_shape;
 #[path = "office_formula_sheets_operators.rs"]
@@ -463,6 +465,7 @@ struct Parser<'a, S> {
     lambda_depth: usize,
     pivot_fields: Option<&'a BTreeMap<String, Option<usize>>>,
     local_tokens: Option<Vec<(usize, usize)>>,
+    flatten_edits: Option<Vec<(usize, usize, &'static str)>>,
     name_tokens: Option<Vec<(usize, usize, Option<usize>)>>,
     export_names: Option<Vec<usize>>,
     position: (usize, i64, i64),
@@ -1016,7 +1019,7 @@ where
             {
                 node
             } else if self.take("(") {
-                self.function_expression(name, depth)?
+                self.function_expression(name, token_start, depth)?
             } else {
                 self.reference_or_name(None, &name)
             }
@@ -1024,7 +1027,13 @@ where
         Some(node)
     }
 
-    fn function_expression(&mut self, name: String, depth: usize) -> Option<Expr> {
+    fn function_expression(
+        &mut self,
+        name: String,
+        token_start: usize,
+        depth: usize,
+    ) -> Option<Expr> {
+        let arguments_start = self.source.len();
         if self.arrays > 0 {
             self.error.get_or_insert("Err:539");
         }
@@ -1147,6 +1156,19 @@ where
                             self.error.get_or_insert("Err:512");
                         }
                         self.space();
+                        if name == "FLATTEN"
+                            && let Some(edits) = &mut self.flatten_edits
+                        {
+                            self.nodes = self.nodes.checked_sub(2).or_else(|| {
+                                self.limited = true;
+                                None
+                            })?;
+                            edits.push((
+                                self.source.len(),
+                                0,
+                                "_xlfn.LET(_xlpm._flatten_value,",
+                            ));
+                        }
                         args.push(
                             if self.source.starts_with(')')
                                 || self.source.starts_with(if self.odf { ';' } else { ',' })
@@ -1160,6 +1182,15 @@ where
                                 self.expression(0, depth + 1, true)?
                             },
                         );
+                        if name == "FLATTEN"
+                            && let Some(edits) = &mut self.flatten_edits
+                        {
+                            edits.push((
+                                self.source.len(),
+                                0,
+                                ",_xlfn.TOCOL(IF({TRUE},_xlpm._flatten_value),0,FALSE))",
+                            ));
+                        }
                         if self.take(")") {
                             break;
                         }
@@ -1202,6 +1233,16 @@ where
             };
             if let Some(error) = error {
                 self.error.get_or_insert(error);
+            }
+            if name == "FLATTEN"
+                && !args.is_empty()
+                && let Some(edits) = &mut self.flatten_edits
+            {
+                self.nodes = self.nodes.checked_sub(1).or_else(|| {
+                    self.limited = true;
+                    None
+                })?;
+                edits.push((token_start, token_start - arguments_start, "_xlfn.VSTACK("));
             }
             Expr::Call(name.into(), args)
         };
@@ -4470,6 +4511,7 @@ fn parse(
         lambda_depth: 0,
         pivot_fields: None,
         local_tokens: None,
+        flatten_edits: None,
         name_tokens: None,
         export_names: None,
         position,

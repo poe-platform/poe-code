@@ -561,6 +561,7 @@ impl Calculation<'_> {
                     lambda_depth: 0,
                     pivot_fields: None,
                     local_tokens: None,
+                    flatten_edits: None,
                     name_tokens: None,
                     export_names: None,
                     position: (pos.0, pos.1 as i64, pos.2 as i64),

@@ -193,6 +193,9 @@ pub(in crate::commands::spreadsheet) fn xlsx_variables<'a>(
     source: &'a str,
     work: &mut usize,
 ) -> Option<std::borrow::Cow<'a, str>> {
+    let flattened = super::xlsx_formulas::flatten(source, work)?;
+    let translated = matches!(&flattened, std::borrow::Cow::Owned(_));
+    let source = flattened.as_ref();
     let (locals, intersections) = lexical_tokens(source, work)?;
     let mut edits = Vec::new();
     for (start, length) in locals {
@@ -223,7 +226,12 @@ pub(in crate::commands::spreadsheet) fn xlsx_variables<'a>(
         edits.push((start + length, 0, ")"));
     }
     if edits.is_empty() {
-        return Some(std::borrow::Cow::Borrowed(source));
+        // Lowering must not turn a short authored formula into an Excel formula
+        // exceeding its 8,192-character limit. Keep the document editable.
+        if translated && source.encode_utf16().count() > 8192 {
+            return None;
+        }
+        return Some(flattened);
     }
     // Zero-width closing events must precede the next token's replacement.
     edits.sort_unstable_by_key(|&(start, length, _)| (start, length));
@@ -241,6 +249,9 @@ pub(in crate::commands::spreadsheet) fn xlsx_variables<'a>(
         copied = start + length;
     }
     output.push_str(&source[copied..]);
+    if translated && output.encode_utf16().count() > 8192 {
+        return None;
+    }
     Some(std::borrow::Cow::Owned(output))
 }
 
@@ -293,6 +304,7 @@ pub(in crate::commands::spreadsheet) fn lexical_tokens(
         lambda_depth: 0,
         pivot_fields: None,
         local_tokens: Some(Vec::new()),
+        flatten_edits: None,
         name_tokens: None,
         export_names: None,
         position: (0, 0, 0),

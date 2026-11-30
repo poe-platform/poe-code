@@ -22,6 +22,10 @@ function length(value: string | undefined, fallback: number): number {
 }
 
 function matches(condition: string, value: CellValue): boolean {
+  if (condition.startsWith('contains-text("') && condition.endsWith('")')) {
+    const text = condition.slice(15, -2).replaceAll('""', '"');
+    return value.kind === "string" && value.value.toLowerCase().includes(text.toLowerCase());
+  }
   if (value.kind !== "number") return false;
   const between = ["cell-content-is-between(", "cell-content-is-not-between("].find(prefix => condition.startsWith(prefix));
   if (between && condition.endsWith(")")) {
@@ -144,6 +148,25 @@ export const calcPdf: Codec = {
         sheets.push({ ...sheet, unsupportedRecords: [...(sheet.unsupportedRecords ?? []), ...(await calcCharts(book, sheet, context)), ...(await calcShapes(book, sheet, context))] });
         continue;
       }
+      const conditionalRanges = (sheet.unsupportedRecords ?? []).flatMap(record => {
+        tick();
+        const container = odfObject(record.data)?.xml;
+        if (record.kind !== "conditional-formats" || odfObject(container)?.namespace !== odfNamespaces.calcext) return [];
+        return odfChildren(container).flatMap(group => {
+          tick();
+          const address = odfAttributes(group, odfNamespaces.calcext)["target-range-address"];
+          if (!address) return [];
+          const parsed = parseExpression("=[" + address + "]", { grammar: odfGrammar,
+            position: { sheet: sheet.id, row: 0, column: 0 }, workbook: calculation, signal: context.signal, onWork: tick });
+          if (!parsed.ok || parsed.document.root.kind !== "reference") return [];
+          const first = parsed.document.root.first, last = parsed.document.root.last ?? first;
+          if (first.workbook || last.workbook || (first.sheet ?? sheet.name) !== sheet.name || (last.sheet ?? first.sheet ?? sheet.name) !== sheet.name
+            || !first.row || !first.column || !last.row || !last.column) return [];
+          return [{ firstRow: first.row.value, lastRow: last.row.value, firstColumn: first.column.value, lastColumn: last.column.value,
+            conditions: odfChildren(group).filter(child => odfObject(child)?.name === "condition" && odfObject(child)?.namespace === odfNamespaces.calcext)
+              .map((child): Record<string, string> => { const attributes = odfAttributes(child, odfNamespaces.calcext); return { ...attributes, condition: attributes.value ?? "" }; }) }];
+        });
+      });
       const cells: Cell[] = [];
       for (const cell of sheet.cells) {
         tick();
@@ -151,6 +174,14 @@ export const calcPdf: Codec = {
         for (const map of odfChildren(cell.style?.odf)) {
           const properties = odfAttributes(map, odfNamespaces.style);
           if (odfObject(map)?.name === "map" && await condition(properties, sheet, cell)) {
+            display = styles.resolve(properties["apply-style-name"]) ?? display;
+            break;
+          }
+        }
+        for (const range of conditionalRanges) {
+          tick();
+          if (cell.row < range.firstRow || cell.row > range.lastRow || cell.column < range.firstColumn || cell.column > range.lastColumn) continue;
+          for (const properties of range.conditions) if (await condition(properties, sheet, cell)) {
             display = styles.resolve(properties["apply-style-name"]) ?? display;
             break;
           }

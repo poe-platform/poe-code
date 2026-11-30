@@ -208,5 +208,445 @@
     "exitCode": 0,
     "stdout": "-9223372036854775808\n",
     "stderr": ""
+  },
+  {
+    "args": [
+      "-o=yaml",
+      "-I=0",
+      "[to_number]"
+    ],
+    "input": "\"1.\"",
+    "exitCode": 0,
+    "stdout": "- 1.\n",
+    "stderr": ""
+  },
+  {
+    "args": [
+      "-o=json",
+      "-I=0",
+      "[to_number]"
+    ],
+    "input": "\"1.\"",
+    "exitCode": 0,
+    "stdout": "[1.0]\n",
+    "stderr": ""
+  },
+  {
+    "args": [
+      "-o=yaml",
+      "-I=0",
+      "{\"value\": to_number}"
+    ],
+    "input": "\"1.\"",
+    "exitCode": 0,
+    "stdout": "value: 1.\n",
+    "stderr": ""
+  },
+  {
+    "args": [
+      "-o=json",
+      "-I=0",
+      "{\"value\": to_number}"
+    ],
+    "input": "\"1.\"",
+    "exitCode": 0,
+    "stdout": "{\"value\":1.0}\n",
+    "stderr": ""
+  },
+  {
+    "args": [
+      "-o=yaml",
+      "-I=0",
+      "to_number + 0"
+    ],
+    "input": "\"1.\"",
+    "exitCode": 0,
+    "stdout": "1\n",
+    "stderr": ""
+  },
+  {
+    "args": [
+      "-o=json",
+      "-I=0",
+      "to_number + 0"
+    ],
+    "input": "\"1.\"",
+    "exitCode": 0,
+    "stdout": "1.0\n",
+    "stderr": ""
+  },
+  {
+    "args": [
+      "-o=yaml",
+      "-I=0",
+      "to_number | . += 1"
+    ],
+    "input": "\"1.\"",
+    "exitCode": 0,
+    "stdout": "2\n",
+    "stderr": ""
+  },
+  {
+    "args": [
+      "-o=json",
+      "-I=0",
+      "to_number | . += 1"
+    ],
+    "input": "\"1.\"",
+    "exitCode": 0,
+    "stdout": "2.0\n",
+    "stderr": ""
+  },
+  {
+    "args": [
+      "-o=yaml",
+      "-I=0",
+      "to_number | tostring"
+    ],
+    "input": "\"1.\"",
+    "exitCode": 0,
+    "stdout": "1.\n",
+    "stderr": ""
+  },
+  {
+    "args": [
+      "-o=json",
+      "-I=0",
+      "to_number | tostring"
+    ],
+    "input": "\"1.\"",
+    "exitCode": 0,
+    "stdout": "\"1.\"\n",
+    "stderr": ""
+  },
+  {
+    "args": [
+      "-o=yaml",
+      "-I=0",
+      "[to_number]"
+    ],
+    "input": "\"-.0\"",
+    "exitCode": 0,
+    "stdout": "- -.0\n",
+    "stderr": ""
+  },
+  {
+    "args": [
+      "-o=json",
+      "-I=0",
+      "[to_number]"
+    ],
+    "input": "\"-.0\"",
+    "exitCode": 0,
+    "stdout": "[-0.0]\n",
+    "stderr": ""
+  },
+  {
+    "args": [
+      "-o=yaml",
+      "-I=0",
+      "{\"value\": to_number}"
+    ],
+    "input": "\"-.0\"",
+    "exitCode": 0,
+    "stdout": "value: -.0\n",
+    "stderr": ""
+  },
+  {
+    "args": [
+      "-o=json",
+      "-I=0",
+      "{\"value\": to_number}"
+    ],
+    "input": "\"-.0\"",
+    "exitCode": 0,
+    "stdout": "{\"value\":-0.0}\n",
+    "stderr": ""
+  },
+  {
+    "args": [
+      "-o=yaml",
+      "-I=0",
+      "to_number + 0"
+    ],
+    "input": "\"-.0\"",
+    "exitCode": 0,
+    "stdout": "0\n",
+    "stderr": ""
+  },
+  {
+    "args": [
+      "-o=json",
+      "-I=0",
+      "to_number + 0"
+    ],
+    "input": "\"-.0\"",
+    "exitCode": 0,
+    "stdout": "0.0\n",
+    "stderr": ""
+  },
+  {
+    "args": [
+      "-o=yaml",
+      "-I=0",
+      "to_number | . += 1"
+    ],
+    "input": "\"-.0\"",
+    "exitCode": 0,
+    "stdout": "1\n",
+    "stderr": ""
+  },
+  {
+    "args": [
+      "-o=json",
+      "-I=0",
+      "to_number | . += 1"
+    ],
+    "input": "\"-.0\"",
+    "exitCode": 0,
+    "stdout": "1.0\n",
+    "stderr": ""
+  },
+  {
+    "args": [
+      "-o=yaml",
+      "-I=0",
+      "to_number | tostring"
+    ],
+    "input": "\"-.0\"",
+    "exitCode": 0,
+    "stdout": "-.0\n",
+    "stderr": ""
+  },
+  {
+    "args": [
+      "-o=json",
+      "-I=0",
+      "to_number | tostring"
+    ],
+    "input": "\"-.0\"",
+    "exitCode": 0,
+    "stdout": "\"-.0\"\n",
+    "stderr": ""
+  },
+  {
+    "args": [
+      "-o=yaml",
+      "-I=0",
+      "[to_number]"
+    ],
+    "input": "\"Infinity\"",
+    "exitCode": 0,
+    "stdout": "- Infinity\n",
+    "stderr": ""
+  },
+  {
+    "args": [
+      "-o=json",
+      "-I=0",
+      "[to_number]"
+    ],
+    "input": "\"Infinity\"",
+    "exitCode": 1,
+    "stdout": "",
+    "stderr": "Error: json: error calling MarshalJSON for type *yqlib.CandidateNode: json: error calling MarshalJSON for type *yqlib.CandidateNode: json: unsupported value: +Inf\n"
+  },
+  {
+    "args": [
+      "-o=yaml",
+      "-I=0",
+      "{\"value\": to_number}"
+    ],
+    "input": "\"Infinity\"",
+    "exitCode": 0,
+    "stdout": "value: Infinity\n",
+    "stderr": ""
+  },
+  {
+    "args": [
+      "-o=json",
+      "-I=0",
+      "{\"value\": to_number}"
+    ],
+    "input": "\"Infinity\"",
+    "exitCode": 1,
+    "stdout": "",
+    "stderr": "Error: json: error calling MarshalJSON for type *yqlib.CandidateNode: json: error calling MarshalJSON for type *yqlib.CandidateNode: json: unsupported value: +Inf\n"
+  },
+  {
+    "args": [
+      "-o=yaml",
+      "-I=0",
+      "to_number + 0"
+    ],
+    "input": "\"Infinity\"",
+    "exitCode": 0,
+    "stdout": "+Inf\n",
+    "stderr": ""
+  },
+  {
+    "args": [
+      "-o=json",
+      "-I=0",
+      "to_number + 0"
+    ],
+    "input": "\"Infinity\"",
+    "exitCode": 1,
+    "stdout": "",
+    "stderr": "Error: json: error calling MarshalJSON for type *yqlib.CandidateNode: json: unsupported value: +Inf\n"
+  },
+  {
+    "args": [
+      "-o=yaml",
+      "-I=0",
+      "to_number | . += 1"
+    ],
+    "input": "\"Infinity\"",
+    "exitCode": 0,
+    "stdout": "+Inf\n",
+    "stderr": ""
+  },
+  {
+    "args": [
+      "-o=json",
+      "-I=0",
+      "to_number | . += 1"
+    ],
+    "input": "\"Infinity\"",
+    "exitCode": 1,
+    "stdout": "",
+    "stderr": "Error: json: error calling MarshalJSON for type *yqlib.CandidateNode: json: unsupported value: +Inf\n"
+  },
+  {
+    "args": [
+      "-o=yaml",
+      "-I=0",
+      "to_number | tostring"
+    ],
+    "input": "\"Infinity\"",
+    "exitCode": 0,
+    "stdout": "Infinity\n",
+    "stderr": ""
+  },
+  {
+    "args": [
+      "-o=json",
+      "-I=0",
+      "to_number | tostring"
+    ],
+    "input": "\"Infinity\"",
+    "exitCode": 0,
+    "stdout": "\"Infinity\"\n",
+    "stderr": ""
+  },
+  {
+    "args": [
+      "-o=yaml",
+      "-I=0",
+      "[to_number]"
+    ],
+    "input": "\"9223372036854775808\"",
+    "exitCode": 0,
+    "stdout": "- 9223372036854775808\n",
+    "stderr": ""
+  },
+  {
+    "args": [
+      "-o=json",
+      "-I=0",
+      "[to_number]"
+    ],
+    "input": "\"9223372036854775808\"",
+    "exitCode": 0,
+    "stdout": "[9223372036854776000.0]\n",
+    "stderr": ""
+  },
+  {
+    "args": [
+      "-o=yaml",
+      "-I=0",
+      "{\"value\": to_number}"
+    ],
+    "input": "\"9223372036854775808\"",
+    "exitCode": 0,
+    "stdout": "value: 9223372036854775808\n",
+    "stderr": ""
+  },
+  {
+    "args": [
+      "-o=json",
+      "-I=0",
+      "{\"value\": to_number}"
+    ],
+    "input": "\"9223372036854775808\"",
+    "exitCode": 0,
+    "stdout": "{\"value\":9223372036854776000.0}\n",
+    "stderr": ""
+  },
+  {
+    "args": [
+      "-o=yaml",
+      "-I=0",
+      "to_number + 0"
+    ],
+    "input": "\"9223372036854775808\"",
+    "exitCode": 0,
+    "stdout": "9.223372036854776e+18\n",
+    "stderr": ""
+  },
+  {
+    "args": [
+      "-o=json",
+      "-I=0",
+      "to_number + 0"
+    ],
+    "input": "\"9223372036854775808\"",
+    "exitCode": 0,
+    "stdout": "9.223372036854776e+18\n",
+    "stderr": ""
+  },
+  {
+    "args": [
+      "-o=yaml",
+      "-I=0",
+      "to_number | . += 1"
+    ],
+    "input": "\"9223372036854775808\"",
+    "exitCode": 0,
+    "stdout": "9.223372036854776e+18\n",
+    "stderr": ""
+  },
+  {
+    "args": [
+      "-o=json",
+      "-I=0",
+      "to_number | . += 1"
+    ],
+    "input": "\"9223372036854775808\"",
+    "exitCode": 0,
+    "stdout": "9.223372036854776e+18\n",
+    "stderr": ""
+  },
+  {
+    "args": [
+      "-o=yaml",
+      "-I=0",
+      "to_number | tostring"
+    ],
+    "input": "\"9223372036854775808\"",
+    "exitCode": 0,
+    "stdout": "9223372036854775808\n",
+    "stderr": ""
+  },
+  {
+    "args": [
+      "-o=json",
+      "-I=0",
+      "to_number | tostring"
+    ],
+    "input": "\"9223372036854775808\"",
+    "exitCode": 0,
+    "stdout": "\"9223372036854775808\"\n",
+    "stderr": ""
   }
 ]

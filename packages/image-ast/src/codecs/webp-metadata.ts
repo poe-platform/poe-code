@@ -25,8 +25,8 @@ export function* webpMetadataSteps(size:number):Generator<MetadataRead,ImageMeta
   let hasAlpha = false;
   let density = 72;
   let orientation: number | undefined;
-  let xmp: Uint8Array | undefined;
   let icc: Uint8Array | undefined;
+  let xmp: Uint8Array | undefined;
   let exifProfile: Uint8Array | undefined;
   const delay: number[] = [];
   let loop: number | undefined;
@@ -67,16 +67,13 @@ export function* webpMetadataSteps(size:number):Generator<MetadataRead,ImageMeta
       if (chunkSize < 24) throw new Error("Invalid WebP frame");
       const frame = yield { position: dataStart, length: 16 };
       delay.push(frame[12]! | (frame[13]! << 8) | (frame[14]! << 16));
-    } else if (fourcc === "ICCP") {
-      icc = new Uint8Array(chunkSize);
+    } else if (fourcc === "ICCP" || fourcc === "XMP ") {
+      const profile = new Uint8Array(chunkSize);
       for (let offset = 0; offset < chunkSize; offset += 4096) {
-        icc.set(yield { position: dataStart + offset, length: Math.min(4096, chunkSize - offset) }, offset);
+        profile.set(yield { position: dataStart + offset, length: Math.min(4096, chunkSize - offset) }, offset);
       }
-    } else if (fourcc === "XMP ") {
-      xmp = new Uint8Array(chunkSize);
-      for (let offset = 0; offset < chunkSize; offset += 4096) {
-        xmp.set(yield { position: dataStart + offset, length: Math.min(4096, chunkSize - offset) }, offset);
-      }
+      if (fourcc === "ICCP") icc = profile;
+      else xmp = profile;
     } else if (fourcc === "EXIF") {
       exifProfile = new Uint8Array(chunkSize);
       for (let offset = 0; offset < chunkSize; offset += 4096) {
@@ -104,8 +101,8 @@ export function* webpMetadataSteps(size:number):Generator<MetadataRead,ImageMeta
     density,
     hasAlpha,
     ...(orientation !== undefined ? { orientation } : {}),
-    ...(xmp === undefined ? {} : { xmp }),
     ...(icc === undefined ? {} : { icc }),
+    ...(xmp === undefined ? {} : { xmp }),
     ...(exifProfile === undefined ? {} : { exif: exifProfile }),
     ...(delay.length ? { pages: delay.length, delay, loop: loop ?? 0 } : {}),
     size

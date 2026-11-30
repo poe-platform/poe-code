@@ -4,7 +4,7 @@ import type { RgbaImage } from "../ast.js";
 import { buildExifApp1Segment } from "./exif.js";
 import type { createWebpEncoder } from "./webp.js";
 
-/** Assemble encoded frames, preserving alpha, timing, ICC, XMP and EXIF in the RIFF container. */
+/** Assemble encoded frames, preserving alpha, timing, ICC, EXIF and XMP in the RIFF container. */
 export function assembleLossyWebp(
   image: Pick<RgbaImage, "width" | "height" | "density" | "orientation" | "loop" | "icc" | "xmp" | "exif" | "resolution">,
   frames: readonly Uint8Array[], height: number, delays: readonly number[],

@@ -1,3 +1,4 @@
+import { reachableFormFields, checkPageWidgets } from "./check-widgets.js";
 import { encryptionReport } from "./encryption-report.js";
 import { applyJsonInput } from "./json-input.js";
 import { createQpdfJson, type QpdfJsonOptions } from "./json.js";
@@ -251,6 +252,14 @@ export async function executeRetainedQpdf(context: CommandContext, options: Reta
       }
       let version = document.crossReference.version;
       if (options.check) {
+        const fields = reachableFormFields(document.crossReference.rootRef, onWarning);
+        let field = fields.next();
+        while (!field.done) { signal.throwIfAborted(); field = fields.next((await document.lookup(field.value))?.value); }
+        for await (const page of document.pages()) {
+          const widgets = checkPageWidgets(page.dict, field.value, onWarning);
+          let widget = widgets.next();
+          while (!widget.done) { signal.throwIfAborted(); widget = widgets.next((await document.lookup(widget.value))?.value); }
+        }
         for await (const object of retainedCosObjects(document, storage, { signal })) {
           if (!object.stream) continue;
           try {

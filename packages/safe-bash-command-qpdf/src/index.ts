@@ -1,3 +1,4 @@
+import { reachableFormFields, checkPageWidgets } from "./check-widgets.js";
 import { attachmentDetails } from "./attachments.js";
 import { copySelectedPageLabels } from "./selection-labels.js";
 import { qpdfJsonAttachment } from "./json-attachments.js";
@@ -1475,6 +1476,14 @@ function* executeQpdfCli(
   }
 
   if (check) {
+    const fields = reachableFormFields(baseDoc.cos.rootRef, onWarning);
+    let field = fields.next();
+    while (!field.done) { yield; field = fields.next(baseDoc.cos.resolve(field.value)); }
+    for (const page of baseDoc.getPages()) {
+      const widgets = checkPageWidgets(page.dict, field.value, onWarning);
+      let widget = widgets.next();
+      while (!widget.done) { yield; widget = widgets.next(baseDoc.cos.resolve(widget.value)); }
+    }
     for (const object of baseDoc.cos.objects.values()) {
       yield;
       if (object.value.kind !== "stream") continue;

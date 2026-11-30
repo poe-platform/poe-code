@@ -400,3 +400,159 @@ fn text_rejects_mixed_date_number_masks_with_catchable_errors() {
         assert_eq!(book.display(0, 0, 0, LIMIT).unwrap(), expected, "{formula}");
     }
 }
+
+// IronCalc f936620 formatter/test/test_time_rounding.rs (LICENSE.IronCalc).
+// All seven groups retain their original values and assertions; this adapter
+// exercises the formatter through TEXT, preserving typed formula errors.
+fn format_time(value: f64, format: &str) -> String {
+    let mut book = Spreadsheet::new();
+    book.edit(&[(0, 0, 0, &format!("=TEXT({value},\"{format}\")"))], LIMIT)
+        .unwrap();
+    book.display(0, 0, 0, LIMIT).unwrap()
+}
+
+// Excel rounds a date-time to the nearest second and then shows the units the
+// format asks for. SheetJS's table of Excel's output for the time formats
+// (test/times.tsv in SheetJS/ssf, 1,048,575 values in h, hh:mm, ss, [h], [m],
+// [s] and more) follows this rule in every cell, and Excel's SECOND function
+// rounds the same way.
+//
+// 18:58, as Ctrl+Shift+; stores it, is 0.7902777777777777: 68279.99999999999
+// seconds, so cutting off the fraction showed 18:57 and 18:57:60.
+#[test]
+fn rounds_to_the_nearest_second() {
+    let value = 0.790_277_777_777_777_7;
+    assert_eq!(format_time(value, "h:mm"), "18:58");
+    assert_eq!(format_time(value, "h:mm AM/PM"), "6:58 PM");
+    assert_eq!(format_time(value, "h:mm:ss"), "18:58:00");
+    assert_eq!(format_time(value, "hh:mm:ss AM/PM"), "06:58:00 PM");
+}
+
+// The seconds round, the minutes do not: 12:00:36 is 12:00 in h:mm. A time
+// 0.4 seconds before a minute rounds up to it whether or not the format shows
+// seconds: 12:00:59.6 is 12:01:00, and 12:00:59.4 stays 12:00:59.
+#[test]
+fn seconds_round_minutes_do_not() {
+    assert_eq!(format_time(43_236.0 / 86_400.0, "h:mm"), "12:00");
+    assert_eq!(format_time(43_259.6 / 86_400.0, "h:mm"), "12:01");
+    assert_eq!(format_time(43_259.6 / 86_400.0, "h:mm:ss"), "12:01:00");
+    assert_eq!(format_time(43_259.4 / 86_400.0, "h:mm"), "12:00");
+    assert_eq!(format_time(43_259.4 / 86_400.0, "h:mm:ss"), "12:00:59");
+}
+
+// Elapsed time counts the rounded seconds: 25:59:59.6 is 26:00:00.
+#[test]
+fn elapsed_time() {
+    let value = 93_599.6 / 86_400.0;
+    assert_eq!(format_time(value, "[h]:mm"), "26:00");
+    assert_eq!(format_time(value, "[h]:mm:ss"), "26:00:00");
+    assert_eq!(format_time(59.6 / 86_400.0, "[mm]:ss"), "01:00");
+    assert_eq!(format_time(59.6 / 86_400.0, "[ss]"), "60");
+    assert_eq!(format_time(0.790_277_777_777_777_7, "[h]:mm"), "18:58");
+}
+
+// A time that rounds up to midnight is the next day: 2024-01-01 23:59:59.9996
+// is 2024-01-02 00:00:00.
+#[test]
+fn rounding_carries_into_the_next_day() {
+    let value = 45_292.999_999_995_37;
+    assert_eq!(
+        format_time(value, "yyyy-mm-dd hh:mm:ss"),
+        "2024-01-02 00:00:00"
+    );
+    assert_eq!(format_time(value, "m/d/yyyy h:mm"), "1/2/2024 0:00");
+    assert_eq!(format_time(value, "h:mm"), "0:00");
+    assert_eq!(format_time(value, "[h]:mm"), "1087032:00");
+}
+
+// `m` and `mm` just before the seconds are minutes, not months: 00:59:59.6
+// rounds to 01:00:00, which is 00:00 in mm:ss.
+#[test]
+fn minutes_before_seconds() {
+    assert_eq!(format_time(3_599.6 / 86_400.0, "mm:ss"), "00:00");
+    assert_eq!(format_time(754.0 / 86_400.0, "mm:ss"), "12:34");
+    assert_eq!(format_time(754.0 / 86_400.0, "m:ss"), "12:34");
+    // A month is still a month
+    assert_eq!(format_time(45_292.0, "mm/dd/yyyy"), "01/01/2024");
+}
+
+// The fraction of a second the format shows is rounded, not the second:
+// 12:00:59.6 is 12:00:59.6 in h:mm:ss.0
+#[test]
+fn fractions_of_a_second() {
+    let value = 43_259.6 / 86_400.0;
+    assert_eq!(format_time(value, "h:mm:ss.0"), "12:00:59.6");
+    assert_eq!(format_time(value, "h:mm:ss.00"), "12:00:59.60");
+    assert_eq!(
+        format_time(43_259.96 / 86_400.0, "h:mm:ss.00"),
+        "12:00:59.96"
+    );
+    assert_eq!(format_time(43_259.96 / 86_400.0, "h:mm:ss.0"), "12:01:00.0");
+    assert_eq!(format_time(1.234 / 86_400.0, "[ss].000"), "01.234");
+    assert_eq!(format_time(1.234 / 86_400.0, "mm:ss.00"), "00:01.23");
+}
+
+// A time on 9999-12-31 that rounds up to midnight is past the last date, even
+// when the format only shows the time.
+#[test]
+fn rounding_past_the_last_date() {
+    let value = 2_958_465.0 + 86_399.6 / 86_400.0;
+    assert_eq!(format_time(value, "h:mm:ss"), "#VALUE!");
+    assert_eq!(
+        format_time(2_958_465.0 + 86_399.4 / 86_400.0, "h:mm:ss"),
+        "23:59:59"
+    );
+}
+
+#[test]
+fn time_rounding_calendar_limit_preserves_precision_error_types_and_both_epochs() {
+    for (date1904, last_day) in [(false, 2_958_465), (true, 2_957_003)] {
+        let mut book = Spreadsheet::new();
+        book.options.date1904 = date1904;
+        let high = format!("={last_day}+86399.6/86400");
+        let low = format!("={last_day}+86399.4/86400");
+        let milli_high = format!("={last_day}+86399.9996/86400");
+        let milli_low = format!("={last_day}+86399.9994/86400");
+        book.edit(
+            &[
+                (0, 0, 0, &high),
+                (0, 1, 0, &low),
+                (0, 3, 0, &milli_high),
+                (0, 4, 0, &milli_low),
+                (0, 0, 1, "=TEXT(A1,\"h:mm:ss\")"),
+                (0, 1, 1, "=TEXT(A2,\"h:mm:ss\")"),
+                (0, 2, 1, "=TEXT(A1,\"h:mm:ss.0\")"),
+                (0, 3, 1, "=TEXT(A4,\"h:mm:ss.000\")"),
+                (0, 4, 1, "=TEXT(A5,\"h:mm:ss.000\")"),
+                (0, 0, 2, "=IFERROR(B1,\"Outside calendar\")"),
+                (0, 0, 3, "=ERROR.TYPE(B1)"),
+            ],
+            LIMIT,
+        )
+        .unwrap();
+        for book in [
+            &book,
+            &Spreadsheet::from_json(&book.to_json(), LIMIT).unwrap(),
+            &Spreadsheet::import_xlsx(&book.export_xlsx(LIMIT).unwrap(), LIMIT).unwrap(),
+        ] {
+            for row in [0, 3] {
+                assert!(
+                    matches!(book.cell(0,row,1).unwrap().value.as_ref(), Some(Value::Error(e)) if e == "#VALUE!")
+                );
+            }
+            for (row, column, expected) in [
+                (1, 1, "23:59:59"),
+                (2, 1, "23:59:59.6"),
+                (4, 1, "23:59:59.999"),
+                (0, 2, "Outside calendar"),
+                (0, 3, "3"),
+            ] {
+                assert_eq!(
+                    book.display(0, row, column, LIMIT).unwrap(),
+                    expected,
+                    "1904={date1904} {row},{column}"
+                );
+            }
+        }
+    }
+}

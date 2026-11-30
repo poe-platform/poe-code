@@ -492,7 +492,11 @@ pub(super) fn text(
     } else {
         civil_from_days(days)
     };
-    if has_date && !(if odf { -32768..=32767 } else { 1..=9999 }).contains(&year) {
+    // Excel rejects a clock that rounds into year 10000 even when the mask
+    // hides the date. Calc retains its separate calendar and elapsed-time rules.
+    if (has_date || !odf && serial as f64 > value.floor())
+        && !(if odf { -32768..=32767 } else { 1..=9999 }).contains(&year)
+    {
         return Ok(None);
     }
     let absolute_seconds = rounded.abs() / scale;

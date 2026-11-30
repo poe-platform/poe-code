@@ -27,7 +27,7 @@ function quoteJsonString(value: string): string {
   return JSON.stringify(value).replaceAll("\u2028", "\\u2028").replaceAll("\u2029", "\\u2029");
 }
 
-function customNumericTag(source: string): string | undefined {
+export function customNumericTag(source: string): string | undefined {
   if (source === "-0" || [".inf", ".Inf", ".INF", "+.inf", "+.Inf", "+.INF", "-.inf", "-.Inf", "-.INF", ".nan", ".NaN", ".NAN"].includes(source)) return "!!float";
   if (!source || !"0123456789+-.".includes(source[0]!)) return undefined;
   const clean = source.replaceAll("_", "");

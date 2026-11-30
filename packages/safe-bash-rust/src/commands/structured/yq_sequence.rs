@@ -206,6 +206,91 @@ impl Candidate {
         }
     }
 
+    // Numeric alias operands use their names, never the referenced values.
+    fn multiply_alias(&self, right: &Self, limit: usize) -> Result<Option<Self>, JqFault> {
+        let left_alias = self.style.as_ref().and_then(|style| style.alias.as_ref());
+        let right_alias = right.style.as_ref().and_then(|style| style.alias.as_ref());
+        let (alias, partner, name, on_left) = match (left_alias, right_alias) {
+            (Some((name, _)), None) => (self, right, name, true),
+            (None, Some((name, _))) => (right, self, name, false),
+            _ => return Ok(None),
+        };
+        let partner_value = partner.arithmetic_value()?;
+        if !matches!(partner_value.as_ref(), JVal::Number(_, _)) {
+            return Ok(None);
+        }
+        let tag = custom_numeric_tag(name);
+        let numeric = matches!(tag, Some("!!int" | "!!float"));
+        let value = if numeric {
+            if tag == Some("!!int") && super::yq_tag(&partner_value) == "!!int" {
+                let mut value = integer(name)?;
+                let unsigned = name.strip_prefix(['+', '-']).unwrap_or(name);
+                if (unsigned.starts_with("0x") || unsigned.starts_with("0X"))
+                    && let JVal::Number(_, Some(text)) = &mut value
+                {
+                    *text = std::sync::Arc::new(super::NumberText::YqHex {
+                        decimal: text.text().into(),
+                        source: name.as_str().into(),
+                    });
+                }
+                value
+            } else {
+                let number = name.replace('_', "").parse::<f64>().map_err(|_| {
+                    format!(
+                        "strconv.ParseFloat: parsing {}: invalid syntax",
+                        JVal::Str(name.clone()).to_json_string(true, false, 0)
+                    )
+                })?;
+                JVal::Number(
+                    number,
+                    Some(std::sync::Arc::new(super::NumberText::YqFloat(
+                        name.replace('_', "").into(),
+                    ))),
+                )
+            }
+        } else if super::yq_tag(&partner_value) == "!!float" {
+            return Err(format!(
+                "cannot multiply {} with {}",
+                if on_left { "" } else { "!!float" },
+                if on_left { "!!float" } else { "" }
+            )
+            .into());
+        } else if on_left {
+            integer(name)?
+        } else {
+            JVal::Str(name.clone())
+        };
+        let (left, right) = if on_left {
+            (&value, partner_value.as_ref())
+        } else {
+            (partner_value.as_ref(), &value)
+        };
+        let value = arithmetic(left, right, "*", limit, ("", ""), (None, None))?;
+        let style = if !numeric && !on_left {
+            let JVal::Str(repeated) = &value else {
+                unreachable!()
+            };
+            let mut style = alias.style.as_deref().unwrap().clone();
+            style.bytes = style
+                .bytes
+                .checked_sub(name.len())
+                .and_then(|bytes| bytes.checked_add(repeated.len()))
+                .filter(|bytes| *bytes <= limit)
+                .ok_or(JqFault::Limit("maxMemoryBytes"))?;
+            style.alias.as_mut().unwrap().0 = repeated.clone();
+            Some(Rc::new(style))
+        } else {
+            None
+        };
+        Ok(Some(Self {
+            source: None,
+            value: Rc::new(value),
+            style,
+            scalar_text: None,
+            ..self.clone()
+        }))
+    }
+
     fn arithmetic_value(&self) -> Result<std::borrow::Cow<'_, JVal>, JqFault> {
         if let Some(("!!int", text)) = self.style.as_ref().and_then(|style| style.typed.as_ref()) {
             let mut value = integer(text)?;
@@ -2436,6 +2521,10 @@ fn evaluate(
                             && let Some(alias) = old.add_alias(rhs, vars.max_value_bytes)?
                         {
                             alias
+                        } else if op == "*="
+                            && let Some(alias) = old.multiply_alias(rhs, vars.max_value_bytes)?
+                        {
+                            alias
                         } else {
                             let value = arithmetic(
                                 old.arithmetic_value()?.as_ref(),
@@ -2697,6 +2786,14 @@ fn evaluate(
                     let (l, r) = (&*first.value, &*second.value);
                     if op == "+"
                         && let Some(alias) = first.add_alias(second, vars.max_value_bytes)?
+                    {
+                        if emit(alias)?.is_break() {
+                            return Ok(ControlFlow::Break(()));
+                        }
+                        continue;
+                    }
+                    if op == "*"
+                        && let Some(alias) = first.multiply_alias(second, vars.max_value_bytes)?
                     {
                         if emit(alias)?.is_break() {
                             return Ok(ControlFlow::Break(()));

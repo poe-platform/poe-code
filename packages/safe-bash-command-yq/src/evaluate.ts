@@ -2,7 +2,7 @@ import { utf8ByteLength, utf8Encoder, compareBytes } from "safe-bash-query-engin
 import type { Node, Pair, YAMLMap, YAMLSeq } from "yaml";
 import type { Expression } from "./expression.js";
 import { cloneNode, decodeDocuments, dereference, hexIntegerError, nodeTag, replace, scalar, truth, type Candidate, type YamlModule } from "./nodes.js";
-import { encodeNative, parseInteger } from "./native-encoder.js";
+import { customNumericTag, encodeNative, parseInteger } from "./native-encoder.js";
 import { MikeError, type NativeWork } from "./native-work.js";
 import { EreLedger } from "safe-bash-regex-engine/ere/limits";
 import { EreSyntaxError, EreUnsupportedError, EreProfileLimitError } from "safe-bash-regex-engine/ere/errors";
@@ -523,7 +523,7 @@ export class Evaluator {
   async binary(operator: string, firstCandidate: Candidate, secondCandidate: Candidate): Promise<Node> {
     { const t = this.work.tick(); if (t) await t; }
     const yaml = this.yaml;
-    const left = firstCandidate.node, right = secondCandidate.node;
+    let left = firstCandidate.node, right = secondCandidate.node;
     if (operator === "+" && yaml.isAlias(left)) return cloneNode(left, yaml, this.work);
     if ((operator === "+" || operator === "-") && nodeTag(left, yaml) === "!!null") return cloneNode(right, yaml, this.work);
     const path = async (candidate: Candidate) => {
@@ -554,6 +554,28 @@ export class Evaluator {
       if (nodeTag(left, yaml) === "!!null" && !yaml.isCollection(right)) throw new MikeError(`cannot multiply !!null with ${nodeTag(right, yaml)}`);
       if (yaml.isMap(left) && yaml.isMap(right) || yaml.isSeq(left) && yaml.isSeq(right) || nodeTag(left, yaml) === "!!null" && yaml.isCollection(right)) {
         return this.merge(left, right, operator.slice(1));
+      }
+      // Native yq infers numeric aliases from their names, not their targets.
+      for (const side of [0, 1]) {
+        const node = side === 0 ? left : right;
+        const partner = side === 0 ? right : left;
+        if (!yaml.isAlias(node) || !["!!int", "!!float"].includes(nodeTag(partner, yaml))) continue;
+        const tag = customNumericTag(node.source);
+        if (tag === "!!int" || tag === "!!float") {
+          const float = tag === "!!float" || nodeTag(partner, yaml) === "!!float";
+          const text = node.source.replaceAll("_", "");
+          if (float && (!Number.isFinite(Number(text)) || text.toLowerCase().includes("x") || text.toLowerCase().includes("b") || text.toLowerCase().includes("o"))) {
+            throw new MikeError(`strconv.ParseFloat: parsing ${JSON.stringify(node.source)}: invalid syntax`);
+          }
+          const numeric = scalar(yaml, this.work, float ? Number(text) : parseInteger(node.source), float);
+          if (yaml.isScalar(numeric)) numeric.source = node.source;
+          if (side === 0) left = numeric;
+          else right = numeric;
+        } else if (nodeTag(partner, yaml) === "!!float") {
+          throw new MikeError(`cannot multiply ${side === 0 ? "" : "!!float"} with ${side === 0 ? "!!float" : ""}`);
+        } else if (side === 0) {
+          parseInteger(node.source);
+        }
       }
       operator = "*";
     }
@@ -625,7 +647,7 @@ export class Evaluator {
       throw new MikeError(`cannot multiply ${nodeTag(left, yaml)} with ${nodeTag(right, yaml)}`);
     }
     const first = value(left, yaml);
-    const second = value(right, yaml);
+    const second = operator === "*" && yaml.isAlias(right) ? right.source : value(right, yaml);
     if (operator === "*" && (typeof first === "string" && (typeof second === "bigint" || typeof second === "number")
       || typeof second === "string" && (typeof first === "bigint" || typeof first === "number"))) {
       const stringNode = typeof first === "string" ? left : right;
@@ -641,6 +663,7 @@ export class Evaluator {
       if (bytes > this.work.limits.maxScalarBytes) throw new MikeError("yq limit exceeded: maxScalarBytes");
       { const t = this.work.tick(bytes + 1); if (t) await t; }
       const node = await cloneNode(stringNode, yaml, this.work);
+      if (yaml.isAlias(node)) node.source = text.repeat(Number(count));
       if (yaml.isScalar(node)) {
         const repeated = text.repeat(Number(count));
         node.value = repeated;

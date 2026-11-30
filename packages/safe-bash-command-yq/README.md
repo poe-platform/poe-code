@@ -143,6 +143,8 @@ YAML input also accepts
 signed, uppercase-prefix, and underscored forms such as `-0x10`, `0XFF`, and `0x1_0`.
 Integer addition, subtraction, and multiplication
 reject overflow and preserve exact values beyond JavaScript's safe integer range.
+Multiplication uses numeric alias names as operands, regardless of the anchor target.
+An integer on the left repeats a nonnumeric alias name; on the right it reports an integer parsing error.
 Float overflow produces `+Inf`, `-Inf`, or `NaN` in YAML and raw output.
 JSON rejects these values, and a failed in-place JSON edit leaves the file intact.
 Literal calculations such as `select(false) | (1 + 2)` also produce a result;

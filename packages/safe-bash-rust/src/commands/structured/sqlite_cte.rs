@@ -120,22 +120,38 @@ pub(super) fn resolve(
             let tokens = sql_identifier_tokens(query);
             let mut depth = 0;
             let mut split = None;
+            let mut limit_clause = None;
             for (index, (start, end, _)) in tokens.iter().enumerate() {
                 match &query[*start..*end] {
                     "(" => depth += 1,
                     ")" => depth -= 1,
-                    word if depth == 0 && word.eq_ignore_ascii_case("UNION") => {
+                    word if depth == 0 && split.is_none() && word.eq_ignore_ascii_case("UNION") => {
                         let all = tokens.get(index + 1).is_some_and(|(start, end, _)| {
                             query[*start..*end].eq_ignore_ascii_case("ALL")
                         });
                         split = Some((*start, if all { tokens[index + 1].1 } else { *end }, all));
-                        break;
+                    }
+                    word if depth == 0 && split.is_some() && word.eq_ignore_ascii_case("LIMIT") => {
+                        limit_clause = Some((*start, *end));
                     }
                     _ => {}
                 }
             }
             let Some((start, end, all)) = split else {
                 return Err(error);
+            };
+            let recursive_query =
+                query[end..limit_clause.map_or(query.len(), |(start, _)| start)].trim();
+            let (limit, offset) = limit_clause
+                .filter(|_| !tables.preparing)
+                .map(|(_, end)| parse_sql_limit(&query[end..], &scoped))
+                .transpose()?
+                .unwrap_or((usize::MAX, 0));
+            // OFFSET rows still feed recursion and UNION's duplicate detection.
+            let allowance = if limit == 0 {
+                0
+            } else {
+                limit.saturating_add(offset)
             };
             let mut result = table(query[..start].trim(), &scoped, views)?;
             if !columns.is_empty() {
@@ -149,11 +165,21 @@ pub(super) fn resolve(
                 result.columns = columns.clone();
             }
             result.columns = sql_derived_column_names(result.columns);
+            if !all {
+                let mut seen = BTreeSet::new();
+                result.rows.retain(|row| seen.insert(row.clone()));
+            }
+            result.rows.truncate(allowance);
             let mut frontier = result.rows.clone();
             for iteration in 0..=256 {
-                if !tables.preparing && frontier.is_empty() {
+                let done =
+                    !tables.preparing && (frontier.is_empty() || result.rows.len() >= allowance);
+                if done && iteration > 0 {
                     break;
                 }
+                // Even LIMIT 0 must validate the recursive term's schema, without
+                // executing expressions after the result allowance is exhausted.
+                scoped.preparing = tables.preparing || done;
                 if iteration == 256 {
                     return Err("Error: recursive CTE iteration limit exceeded\n".to_string());
                 }
@@ -162,25 +188,33 @@ pub(super) fn resolve(
                     Binding::Rows(Box::new(SqlTable {
                         columns: result.columns.clone(),
                         metadata: result.metadata.clone(),
-                        rows: frontier,
+                        rows: if scoped.preparing {
+                            Vec::new()
+                        } else {
+                            frontier
+                        },
                         ..SqlTable::default()
                     })),
                 );
-                let next = table(query[end..].trim(), &scoped, views)?;
+                let next = table(recursive_query, &scoped, views)?;
                 if next.columns.len() != result.columns.len() {
                     return Err("Error: SELECTs to the left and right of UNION do not have the same number of result columns\n".to_string());
+                }
+                if scoped.preparing {
+                    break;
                 }
                 frontier = Vec::new();
                 for row in next.rows {
                     if all || !result.rows.contains(&row) {
                         result.rows.push(row.clone());
                         frontier.push(row);
+                        if result.rows.len() >= allowance {
+                            break;
+                        }
                     }
                 }
-                if tables.preparing {
-                    break;
-                }
             }
+            result.rows = result.rows.into_iter().skip(offset).take(limit).collect();
             result
         }
         Err(error) => return Err(error),

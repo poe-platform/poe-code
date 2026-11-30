@@ -1,3 +1,4 @@
+import "./sqlite-recursive-limit.wasm.test.mjs";
 import "./sqlite-parameters.wasm.test.mjs";
 import "./sqlite-group-order.wasm.test.mjs";
 import "./sqlite-integer-literals.wasm.test.mjs";

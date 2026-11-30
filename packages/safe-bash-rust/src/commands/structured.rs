@@ -29137,11 +29137,23 @@ fn compare_sql_order_values(a: &str, b: &str, desc: bool, nulls_first: bool) -> 
 
 fn parse_sql_limit(clause: &str, tables: &SqlDatabase) -> Result<(usize, usize), String> {
     let parts = split_top_level_comma(clause);
+    let mut depth = 0;
+    let offset_keyword = sql_identifier_tokens(clause)
+        .into_iter()
+        .find(|(start, end, _)| {
+            match &clause[*start..*end] {
+                "(" => depth += 1,
+                ")" => depth -= 1,
+                word if depth == 0 && word.eq_ignore_ascii_case("OFFSET") => return true,
+                _ => {}
+            }
+            false
+        });
     let (count, offset) = if parts.len() == 2 {
         // SQLite's comma form reverses the LIMIT count OFFSET offset order.
         (parts[1], parts[0])
-    } else if let Some(pos) = find_top_sql_bool_kw(&clause.to_ascii_uppercase(), " OFFSET ") {
-        (&clause[..pos], &clause[pos + 8..])
+    } else if let Some((start, end, _)) = offset_keyword {
+        (&clause[..start], &clause[end..])
     } else {
         (clause, "0")
     };

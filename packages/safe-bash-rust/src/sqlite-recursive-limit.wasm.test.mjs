@@ -1,0 +1,24 @@
+import assert from "node:assert/strict";
+import test from "node:test";
+import {RustWasmBash} from "./index.js";
+import cases from "../../safe-bash-command-sqlite3/src/recursive-limit-cases.json" with {type: "json"};
+
+for (const runtime of ["TypeScript", "Rust"]) test(`${runtime} SQLite recursive LIMIT applies to the full result`, async () => {
+  let shell;
+  if (runtime === "Rust") shell = new RustWasmBash({cwd: "/", forceNative: true});
+  else {
+    const {Shell, agentCommands, createMemoryFileSystem} = await import("@poe-platform/safe-bash");
+    shell = new Shell({fs: createMemoryFileSystem()}).use(agentCommands());
+  }
+  try {
+    for (const c of cases) {
+      const result = await shell.exec(`sqlite3 :memory: <<'SQL'\n${c.script}SQL`);
+      assert.deepEqual([result.exitCode, result.stdout, result.stderr], [0, c.stdout, ""], c.name);
+    }
+    const created = await shell.exec("sqlite3 /db 'CREATE VIEW v AS WITH RECURSIVE t(n) AS (SELECT 1 UNION ALL SELECT n+1 FROM t LIMIT 2 OFFSET 3) SELECT n FROM t; SELECT * FROM v; SELECT * FROM v;'");
+    assert.deepEqual([created.exitCode, created.stdout, created.stderr], [0, "4\n5\n4\n5\n", ""]);
+    const reopened = await shell.exec("sqlite3 /db 'SELECT * FROM v;'");
+    assert.deepEqual([reopened.exitCode, reopened.stdout, reopened.stderr], [0, "4\n5\n", ""]);
+    if (runtime === "Rust") assert.equal(shell._companion, null);
+  } finally {await shell.dispose();}
+});

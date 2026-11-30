@@ -1,0 +1,177 @@
+[
+  {
+    "name": "finite LIMIT 0",
+    "script": "WITH RECURSIVE t(n) AS (SELECT 1 UNION ALL SELECT n+1 FROM t WHERE n<3 LIMIT 0) SELECT n FROM t;\n",
+    "stdout": ""
+  },
+  {
+    "name": "finite LIMIT 1",
+    "script": "WITH RECURSIVE t(n) AS (SELECT 1 UNION ALL SELECT n+1 FROM t WHERE n<3 LIMIT 1) SELECT n FROM t;\n",
+    "stdout": "1\n"
+  },
+  {
+    "name": "finite LIMIT 2",
+    "script": "WITH RECURSIVE t(n) AS (SELECT 1 UNION ALL SELECT n+1 FROM t WHERE n<3 LIMIT 2) SELECT n FROM t;\n",
+    "stdout": "1\n2\n"
+  },
+  {
+    "name": "finite LIMIT 5",
+    "script": "WITH RECURSIVE t(n) AS (SELECT 1 UNION ALL SELECT n+1 FROM t WHERE n<3 LIMIT 5) SELECT n FROM t;\n",
+    "stdout": "1\n2\n3\n"
+  },
+  {
+    "name": "finite LIMIT -1",
+    "script": "WITH RECURSIVE t(n) AS (SELECT 1 UNION ALL SELECT n+1 FROM t WHERE n<3 LIMIT -1) SELECT n FROM t;\n",
+    "stdout": "1\n2\n3\n"
+  },
+  {
+    "name": "finite LIMIT -2",
+    "script": "WITH RECURSIVE t(n) AS (SELECT 1 UNION ALL SELECT n+1 FROM t WHERE n<3 LIMIT -2) SELECT n FROM t;\n",
+    "stdout": "1\n2\n3\n"
+  },
+  {
+    "name": "finite LIMIT 2 OFFSET 1",
+    "script": "WITH RECURSIVE t(n) AS (SELECT 1 UNION ALL SELECT n+1 FROM t WHERE n<3 LIMIT 2 OFFSET 1) SELECT n FROM t;\n",
+    "stdout": "2\n3\n"
+  },
+  {
+    "name": "finite LIMIT 1 OFFSET 3",
+    "script": "WITH RECURSIVE t(n) AS (SELECT 1 UNION ALL SELECT n+1 FROM t WHERE n<3 LIMIT 1 OFFSET 3) SELECT n FROM t;\n",
+    "stdout": ""
+  },
+  {
+    "name": "finite LIMIT 1,2",
+    "script": "WITH RECURSIVE t(n) AS (SELECT 1 UNION ALL SELECT n+1 FROM t WHERE n<3 LIMIT 1,2) SELECT n FROM t;\n",
+    "stdout": "2\n3\n"
+  },
+  {
+    "name": "finite LIMIT -1 OFFSET 2",
+    "script": "WITH RECURSIVE t(n) AS (SELECT 1 UNION ALL SELECT n+1 FROM t WHERE n<3 LIMIT -1 OFFSET 2) SELECT n FROM t;\n",
+    "stdout": "3\n"
+  },
+  {
+    "name": "finite LIMIT 2 OFFSET -1",
+    "script": "WITH RECURSIVE t(n) AS (SELECT 1 UNION ALL SELECT n+1 FROM t WHERE n<3 LIMIT 2 OFFSET -1) SELECT n FROM t;\n",
+    "stdout": "1\n2\n"
+  },
+  {
+    "name": "finite LIMIT '2'",
+    "script": "WITH RECURSIVE t(n) AS (SELECT 1 UNION ALL SELECT n+1 FROM t WHERE n<3 LIMIT '2') SELECT n FROM t;\n",
+    "stdout": "1\n2\n"
+  },
+  {
+    "name": "finite LIMIT '2' OFFSET '1'",
+    "script": "WITH RECURSIVE t(n) AS (SELECT 1 UNION ALL SELECT n+1 FROM t WHERE n<3 LIMIT '2' OFFSET '1') SELECT n FROM t;\n",
+    "stdout": "2\n3\n"
+  },
+  {
+    "name": "finite LIMIT '1','2'",
+    "script": "WITH RECURSIVE t(n) AS (SELECT 1 UNION ALL SELECT n+1 FROM t WHERE n<3 LIMIT '1','2') SELECT n FROM t;\n",
+    "stdout": "2\n3\n"
+  },
+  {
+    "name": "finite LIMIT 4294967295 OFFSET 4294967295",
+    "script": "WITH RECURSIVE t(n) AS (SELECT 1 UNION ALL SELECT n+1 FROM t WHERE n<3 LIMIT 4294967295 OFFSET 4294967295) SELECT n FROM t;\n",
+    "stdout": ""
+  },
+  {
+    "name": "unbounded LIMIT 0",
+    "script": "WITH RECURSIVE t(n) AS (SELECT 1 UNION ALL SELECT n+1 FROM t LIMIT 0) SELECT n FROM t;\n",
+    "stdout": ""
+  },
+  {
+    "name": "unbounded LIMIT 1",
+    "script": "WITH RECURSIVE t(n) AS (SELECT 1 UNION ALL SELECT n+1 FROM t LIMIT 1) SELECT n FROM t;\n",
+    "stdout": "1\n"
+  },
+  {
+    "name": "unbounded LIMIT 2",
+    "script": "WITH RECURSIVE t(n) AS (SELECT 1 UNION ALL SELECT n+1 FROM t LIMIT 2) SELECT n FROM t;\n",
+    "stdout": "1\n2\n"
+  },
+  {
+    "name": "unbounded LIMIT 2 OFFSET 3",
+    "script": "WITH RECURSIVE t(n) AS (SELECT 1 UNION ALL SELECT n+1 FROM t LIMIT 2 OFFSET 3) SELECT n FROM t;\n",
+    "stdout": "4\n5\n"
+  },
+  {
+    "name": "unbounded LIMIT 3,2",
+    "script": "WITH RECURSIVE t(n) AS (SELECT 1 UNION ALL SELECT n+1 FROM t LIMIT 3,2) SELECT n FROM t;\n",
+    "stdout": "4\n5\n"
+  },
+  {
+    "name": "unbounded LIMIT '2' OFFSET '3'",
+    "script": "WITH RECURSIVE t(n) AS (SELECT 1 UNION ALL SELECT n+1 FROM t LIMIT '2' OFFSET '3') SELECT n FROM t;\n",
+    "stdout": "4\n5\n"
+  },
+  {
+    "name": "unbounded LIMIT (1+1) OFFSET (1+2)",
+    "script": "WITH RECURSIVE t(n) AS (SELECT 1 UNION ALL SELECT n+1 FROM t LIMIT (1+1) OFFSET (1+2)) SELECT n FROM t;\n",
+    "stdout": "4\n5\n"
+  },
+  {
+    "name": "multiple seed rows",
+    "script": "WITH RECURSIVE t(n) AS (SELECT column1 FROM (VALUES(1),(2),(3)) UNION ALL SELECT n+3 FROM t LIMIT 2 OFFSET 2) SELECT n FROM t;\n",
+    "stdout": "3\n4\n"
+  },
+  {
+    "name": "empty seed",
+    "script": "WITH RECURSIVE t(n) AS (SELECT 1 WHERE 0 UNION ALL SELECT n+1 FROM t LIMIT 2) SELECT n FROM t;\n",
+    "stdout": ""
+  },
+  {
+    "name": "union cycle with offset",
+    "script": "WITH RECURSIVE t(n) AS (SELECT 1 UNION SELECT 2-n FROM t LIMIT 4 OFFSET 1) SELECT n FROM t;\n",
+    "stdout": ""
+  },
+  {
+    "name": "union duplicate seeds",
+    "script": "WITH RECURSIVE t(n) AS (SELECT column1 FROM (VALUES(1),(1),(2)) UNION SELECT n+1 FROM t WHERE n<4 LIMIT 3 OFFSET 1) SELECT n FROM t;\n",
+    "stdout": "2\n3\n4\n"
+  },
+  {
+    "name": "nested limit",
+    "script": "WITH RECURSIVE t(n) AS (SELECT 1 UNION ALL SELECT n+(SELECT 1 LIMIT 1) FROM t WHERE n<3 LIMIT 2) SELECT n FROM t;\n",
+    "stdout": "1\n2\n"
+  },
+  {
+    "name": "quoted keyword",
+    "script": "WITH RECURSIVE t(\"LIMIT\") AS (SELECT 1 UNION ALL SELECT \"LIMIT\"+1 FROM t LIMIT 2) SELECT \"LIMIT\" FROM t;\n",
+    "stdout": "1\n2\n"
+  },
+  {
+    "name": "stop before recursive overflow",
+    "script": "WITH RECURSIVE t(n) AS (SELECT 1 UNION ALL SELECT abs(-9223372036854775808) FROM t LIMIT 1) SELECT n FROM t;\n",
+    "stdout": "1\n"
+  },
+  {
+    "name": "parameterized limit",
+    "script": ".parameter set @limit 2\n.parameter set @offset 3\nWITH RECURSIVE t(n) AS (SELECT 1 UNION ALL SELECT n+1 FROM t LIMIT @limit OFFSET @offset) SELECT n FROM t;\n",
+    "stdout": "4\n5\n"
+  },
+  {
+    "name": "quoted parameterized limit",
+    "script": ".parameter set @limit \"'2'\"\nWITH RECURSIVE t(n) AS (SELECT 1 UNION ALL SELECT n+1 FROM t LIMIT @limit) SELECT n FROM t;\n",
+    "stdout": "1\n2\n"
+  },
+  {
+    "name": "zero limit with offset",
+    "script": "WITH RECURSIVE t(n) AS (SELECT 1 UNION ALL SELECT n+1 FROM t LIMIT 0 OFFSET 1000) SELECT n FROM t;\n",
+    "stdout": ""
+  },
+  {
+    "name": "finite without limit",
+    "script": "WITH RECURSIVE t(n) AS (SELECT 1 UNION ALL SELECT n+1 FROM t WHERE n<3) SELECT n FROM t;\n",
+    "stdout": "1\n2\n3\n"
+  },
+  {
+    "name": "union all retains duplicate seeds",
+    "script": "WITH RECURSIVE t(n) AS (SELECT column1 FROM (VALUES(1),(1),(2)) UNION ALL SELECT n+1 FROM t LIMIT 2 OFFSET 1) SELECT n FROM t;\n",
+    "stdout": "1\n2\n"
+  },
+  {
+    "name": "multiline limit and comments",
+    "script": "WITH RECURSIVE t(n) AS (SELECT 1 UNION ALL SELECT n+1 FROM t\nLIMIT /* LIMIT 900 */ 2\nOFFSET 1) SELECT n FROM t;\n",
+    "stdout": "2\n3\n"
+  }
+]

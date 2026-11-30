@@ -664,10 +664,12 @@ export function decodeTiffImage(bytes: Uint8Array, page = 0): RgbaImage {
     const tag = view.getUint16(p, le);
     if (tag === 34675) {
       const type = view.getUint16(p + 2, le);
-      const count = big ? readTiffUint64(view, p + 4, le) : view.getUint32(p + 4, le);
-      const offset = big ? (count <= 8 ? p + 12 : readTiffUint64(view, p + 12, le)) : (count <= 4 ? p + 8 : view.getUint32(p + 8, le));
-      if ((type === 1 || type === 7) && count > 0 && count <= bytes.length - offset)
-        icc = bytes.subarray(offset, offset + count);
+      if (type !== 1 && type !== 7) continue;
+      const length = big ? readTiffUint64(view, p + 4, le) : view.getUint32(p + 4, le);
+      if (length === 0 || length > 16 * 1024 * 1024) continue;
+      const start = big ? (length <= 8 ? p + 12 : readTiffUint64(view, p + 12, le)) : (length <= 4 ? p + 8 : view.getUint32(p + 8, le));
+      if (start > bytes.length - length) continue;
+      icc = new Uint8Array(bytes.subarray(start, start + length));
       continue;
     }
     const vals = readTiffTagValues(view, p, le, big);

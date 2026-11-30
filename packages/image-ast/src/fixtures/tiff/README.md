@@ -4,3 +4,10 @@ https://raw.githubusercontent.com/LibreOffice/core/8d2c7f9d472e7445b58f10df5fb1a
 Source project license: MPL-2.0. SHA-256:
 `accedd709045dff663cff112edb19548e992d8fb1195ca7852b8a4192a5fe2a3`.
 Used to verify lossless 1-bit PDF output and independent page resolutions.
+
+`hopper.iccprofile.tif` is the ICC-tagged RGB portrait from Pillow:
+https://raw.githubusercontent.com/python-pillow/Pillow/9990410f002fe8e8667511e53f7454d71cb8fbda/Tests/images/hopper.iccprofile.tif
+
+Source project license: HPND. SHA-256:
+`c4656984ee90693d4c5cd8c649260e9ec44a1fa5ccda0dd3e5332ae3e7dbc6b9`.
+Used to verify exact ICC preservation and unchanged pixels on TIFF input and PNG conversion.

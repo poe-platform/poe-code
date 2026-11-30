@@ -95,14 +95,15 @@ export async function decodeTiffToStorage(source:ImageByteSource,storage:ImageBy
  let offsets:Values={count:1,async at(i){return i===0?8:undefined;}},counts=empty,tileOffsets=empty,tileCounts=empty;
  for(let i=0;i<count;i++) {
   const p=ifd+countSize+i*entrySize,tag=await number(p,2),type=await number(p+2,2),n=await number(p+4,offsetSize),size=type===3?2:type===4?4:(type===5||type===16||type===18)?8:1;
-  const start=n*size<=offsetSize?p+valueOffset:await number(p+valueOffset,offsetSize),available=Math.max(0,Math.min(n,Math.floor((source.size-start)/size)));
-  if(tag===34675){
-   if((type===1||type===7)&&n>0&&n<=source.size-start){
-    icc=new Uint8Array(n);
-    for(let j=0;j<n;j++)icc[j]=await byte(start+j);
-   }
+  if(tag===34675) {
+   if((type!==1&&type!==7)||n===0||n>16*1024*1024)continue;
+   const start=n<=offsetSize?p+valueOffset:await number(p+valueOffset,offsetSize);
+   if(start>source.size-n)continue;
+   icc=new Uint8Array(n);
+   for(let j=0;j<n;j++)icc[j]=await byte(start+j);
    continue;
   }
+  const start=n*size<=offsetSize?p+valueOffset:await number(p+valueOffset,offsetSize),available=Math.max(0,Math.min(n,Math.floor((source.size-start)/size)));
   const values:Values={count:available,async at(index){if(index<0||index>=available)return undefined;const at=start+index*size;if(type!==5)return number(at,size);const num=await number(at,4),den=await number(at+4,4);return den>0?num/den:num;}};
   const first=await values.at(0)??0;
   const property=tiffTextProperties[tag];

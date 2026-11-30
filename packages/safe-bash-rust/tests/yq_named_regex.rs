@@ -19,14 +19,15 @@ fn yq_named_regex_matches_native() {
         panic!("cases")
     };
     cases.extend(argument_cases.clone());
-    let Value::Array(class_cases) = json::parse(
+    let classes = json::parse(
         include_bytes!("../../safe-bash-command-yq/src/character-class-cases.json"),
         Default::default(),
     )
-    .unwrap() else {
+    .unwrap();
+    let Value::Array(class_cases) = classes.get("cases").unwrap() else {
         panic!("class cases")
     };
-    cases.extend(class_cases);
+    cases.extend(class_cases.clone());
     let syntax = json::parse(
         include_bytes!("../../safe-bash-command-yq/src/regex-syntax-cases.json"),
         Default::default(),

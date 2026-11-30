@@ -227,6 +227,30 @@
       "exitCode": 0,
       "stdout": "{\"string\":\")\",\"offset\":0,\"length\":1,\"captures\":[]}\n",
       "stderr": ""
+    },
+    {
+      "name": "\\\\\\\\Q.a\\\\\\\\E",
+      "args": [
+        "-o=json",
+        "-I=0",
+        "match(\"\\\\\\\\\\\\\\\\Q.a\\\\\\\\\\\\\\\\E\";\"g\")"
+      ],
+      "input": "\"\\\\Qxa\\\\E\"\n",
+      "exitCode": 0,
+      "stdout": "{\"string\":\"\\\\Qxa\\\\E\",\"offset\":0,\"length\":6,\"captures\":[]}\n",
+      "stderr": ""
+    },
+    {
+      "name": "[\\\\\\\\QE]",
+      "args": [
+        "-o=json",
+        "-I=0",
+        "match(\"[\\\\\\\\\\\\\\\\QE]\";\"g\")"
+      ],
+      "input": "\"\\\\QE\"\n",
+      "exitCode": 0,
+      "stdout": "{\"string\":\"\\\\\",\"offset\":0,\"length\":1,\"captures\":[]}\n{\"string\":\"Q\",\"offset\":1,\"length\":1,\"captures\":[]}\n{\"string\":\"E\",\"offset\":2,\"length\":1,\"captures\":[]}\n",
+      "stderr": ""
     }
   ]
 }

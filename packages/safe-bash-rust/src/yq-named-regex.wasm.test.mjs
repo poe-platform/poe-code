@@ -5,7 +5,7 @@ import {RustWasmBash} from "./index.js";
 const namedCases = JSON.parse(await readFile(new URL("../../safe-bash-command-yq/src/named-regex-cases.json", import.meta.url), "utf8"));
 
 const {cases: argumentCases} = JSON.parse(await readFile(new URL("../../safe-bash-command-yq/src/regex-argument-cases.json", import.meta.url), "utf8"));
-const classCases = JSON.parse(await readFile(new URL("../../safe-bash-command-yq/src/character-class-cases.json", import.meta.url), "utf8"));
+const {cases: classCases} = JSON.parse(await readFile(new URL("../../safe-bash-command-yq/src/character-class-cases.json", import.meta.url), "utf8"));
 const {cases: syntaxCases} = JSON.parse(await readFile(new URL("../../safe-bash-command-yq/src/regex-syntax-cases.json", import.meta.url), "utf8"));
 const cases = [...namedCases, ...argumentCases, ...classCases, ...syntaxCases];
 

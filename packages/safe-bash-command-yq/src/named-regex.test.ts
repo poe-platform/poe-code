@@ -7,7 +7,7 @@ import namedCases from "./named-regex-cases.json" with { type: "json" };
 import argumentCases from "./regex-argument-cases.json" with { type: "json" };
 import classCases from "./character-class-cases.json" with { type: "json" };
 import syntaxCases from "./regex-syntax-cases.json" with { type: "json" };
-const cases = [...namedCases, ...argumentCases.cases, ...classCases, ...syntaxCases.cases];
+const cases = [...namedCases, ...argumentCases.cases, ...classCases.cases, ...syntaxCases.cases];
 import type { MikeLimits } from "./native-work.js";
 
 async function run(args: string[], input: string, limits: Partial<MikeLimits> = {}) {

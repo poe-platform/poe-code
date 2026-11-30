@@ -2,15 +2,16 @@ import assert from "node:assert/strict";
 import { it } from "node:test";
 import { PdfDocument } from "@poe-code/pdf-ast";
 import { MemoryFileSystem } from "@poe-code/safe-fs/core";
-import { createStoredZipArchive, runSofficeCli, runSofficeFileCli } from "./index.js";
+import { createCommandArguments, toByteSource } from "safe-bash-contracts";
+import { createSofficeCommand, createStoredZipArchive, runSofficeCli } from "./index.js";
 
 const encode = (value: string) => new TextEncoder().encode(value);
-function fixture(header: string, footer: string, indentation = "") {
-  const namespaces = 'xmlns:office="urn:oasis:names:tc:opendocument:xmlns:office:1.0" xmlns:style="urn:oasis:names:tc:opendocument:xmlns:style:1.0" xmlns:text="urn:oasis:names:tc:opendocument:xmlns:text:1.0" xmlns:table="urn:oasis:names:tc:opendocument:xmlns:table:1.0" xmlns:fo="urn:oasis:names:tc:opendocument:xmlns:xsl-fo-compatible:1.0"';
+function fixture(header: string, footer: string, indentation = "", properties = 'fo:min-height="60pt"', rows = 1) {
+  const namespaces = 'xmlns:office="urn:oasis:names:tc:opendocument:xmlns:office:1.0" xmlns:style="urn:oasis:names:tc:opendocument:xmlns:style:1.0" xmlns:text="urn:oasis:names:tc:opendocument:xmlns:text:1.0" xmlns:table="urn:oasis:names:tc:opendocument:xmlns:table:1.0" xmlns:svg="urn:oasis:names:tc:opendocument:xmlns:svg-compatible:1.0" xmlns:fo="urn:oasis:names:tc:opendocument:xmlns:xsl-fo-compatible:1.0"';
   return createStoredZipArchive({
     mimetype: encode("application/vnd.oasis.opendocument.spreadsheet"),
-    "styles.xml": encode(`<office:document-styles ${namespaces}><office:automatic-styles><style:page-layout style:name="page"><style:page-layout-properties fo:margin="72pt"/><style:header-style><style:header-footer-properties fo:min-height="60pt"/></style:header-style><style:footer-style><style:header-footer-properties fo:min-height="60pt"/></style:footer-style></style:page-layout></office:automatic-styles><office:master-styles><style:master-page style:name="Default" style:page-layout-name="page"><style:header>${indentation}${header}${indentation}</style:header><style:footer>${indentation}${footer}${indentation}</style:footer></style:master-page></office:master-styles></office:document-styles>`),
-    "content.xml": encode(`<office:document-content ${namespaces}><office:automatic-styles><style:style style:name="sheet" style:family="table" style:master-page-name="Default"/></office:automatic-styles><office:body><office:spreadsheet><table:table table:name="Sheet1" table:style-name="sheet"><table:table-row><table:table-cell office:value-type="string"><text:p>Body</text:p></table:table-cell></table:table-row></table:table></office:spreadsheet></office:body></office:document-content>`)
+    "styles.xml": encode(`<office:document-styles ${namespaces}><office:automatic-styles><style:page-layout style:name="page"><style:page-layout-properties fo:margin="72pt" fo:page-width="8.5in" fo:page-height="11in"/><style:header-style><style:header-footer-properties ${properties}/></style:header-style><style:footer-style><style:header-footer-properties ${properties}/></style:footer-style></style:page-layout></office:automatic-styles><office:master-styles><style:master-page style:name="Default" style:page-layout-name="page"><style:header>${indentation}${header}${indentation}</style:header><style:footer>${indentation}${footer}${indentation}</style:footer></style:master-page></office:master-styles></office:document-styles>`),
+    "content.xml": encode(`<office:document-content ${namespaces}><office:automatic-styles><style:style style:name="sheet" style:family="table" style:master-page-name="Default"/></office:automatic-styles><office:body><office:spreadsheet><table:table table:name="Sheet1" table:style-name="sheet">${Array.from({ length: rows }, () => `<table:table-row><table:table-cell office:value-type="string"><text:p>Body</text:p></table:table-cell></table:table-row>`).join("")}</table:table></office:spreadsheet></office:body></office:document-content>`)
   });
 }
 
@@ -26,7 +27,8 @@ async function convert(input: Uint8Array, route: string) {
   const filesystem = new MemoryFileSystem();
   await filesystem.writeFile("/input.ods", input);
   let stderr = "";
-  const result = await runSofficeFileCli(args, { filesystem, stdout: { async write() {} },
+  const result = await createSofficeCommand().execute({ command: "soffice", cwd: "/", env: {}, fs: filesystem,
+    ...createCommandArguments(args), signal: new AbortController().signal, stdin: toByteSource(""), stdout: { async write() {} },
     stderr: { async write(chunk) { stderr += new TextDecoder().decode(chunk); } } });
   assert.equal(result.exitCode, 0, stderr);
   assert.deepEqual(await filesystem.readFile("/input.ods"), input);
@@ -70,3 +72,52 @@ for (const route of ["buffered", "retained"]) {
     assert.ok(footer[0]!.baselineY > footer.at(-1)!.baselineY);
   });
 }
+
+for (const route of ["buffered", "retained"]) for (const region of ["", "left", "center", "right"]) {
+  it(`reserves multiline ODS header and footer space (${route}, ${region || "direct"})`, async () => {
+    const wrap = (text: string) => region ? `<style:region-${region}>${text}</style:region-${region}>` : text;
+    const lines = Array.from({ length: 8 }, (_, index) => `<text:p>H${index}</text:p>`).join("");
+    const properties = 'fo:min-height="21.3pt" fo:margin-bottom="7pt" fo:margin-top="7pt"';
+    const control = await convert(fixture(wrap("<text:p>H0</text:p>"), "<text:p>F</text:p>", "", properties), route);
+    const multi = await convert(fixture(wrap(lines), "<text:p>F<text:line-break/>G</text:p>", "", properties), route);
+    const glyphs = multi.getPage(0).evaluateDisplayList().glyphs;
+    const body = glyphs.find(glyph => glyph.unicode === "B")!;
+    const header = glyphs.filter(glyph => glyph.unicode === "H");
+    assert.equal(header.length, 8);
+    assert.ok(header.at(-1)!.baselineY - body.baselineY > 10, "worksheet starts below the complete header and gap");
+    const controlBody = control.getPage(0).evaluateDisplayList().glyphs.find(glyph => glyph.unicode === "B")!;
+    assert.ok(controlBody.baselineY - body.baselineY > 60, "multiline content expands the reserved height");
+    assert.equal(multi.pageCount, 1);
+    const footer = glyphs.filter(glyph => glyph.unicode === "F" || glyph.unicode === "G");
+    assert.ok(footer[0]!.baselineY > footer[1]!.baselineY);
+  });
+}
+
+it("honors ODS minimum/fixed heights and dynamic header spacing", async () => {
+  const lines = "<text:p>H<text:line-break/>H<text:line-break/>H</text:p>";
+  const position = async (header: string, properties: string) => {
+    const pdf = await convert(fixture(header, "", "", properties), "buffered");
+    return pdf.getPage(0).evaluateDisplayList().glyphs.find(glyph => glyph.unicode === "B")!.baselineY;
+  };
+  const minimum = await position("<text:p>H</text:p>", 'fo:min-height="60pt"');
+  assert.equal(await position(lines, 'fo:min-height="60pt"'), minimum);
+  assert.equal(await position(lines, 'svg:height="60pt"'), minimum);
+  assert.equal(await position(lines, 'svg:height="21.3pt"'), await position("<text:p>H</text:p>", 'svg:height="21.3pt"'));
+  const gap = await position(lines, 'fo:min-height="21.3pt" fo:margin-bottom="20pt"');
+  const dynamic = await position(lines, 'fo:min-height="21.3pt" fo:margin-bottom="20pt" style:dynamic-spacing="true"');
+  assert.ok(dynamic > gap + 10, "dynamic spacing absorbs header growth into the gap");
+  assert.ok(Math.abs(dynamic - await position("<text:p>H</text:p>", 'fo:min-height="21.3pt" fo:margin-bottom="20pt"')) < 0.001);
+});
+
+for (const route of ["buffered", "retained"]) it(`paginates worksheet rows above an expanded footer (${route})`, async () => {
+  const footer = Array.from({ length: 8 }, () => "<text:p>Footer</text:p>").join("");
+  const pdf = await convert(fixture("<text:p>Header</text:p>", footer, "", 'fo:min-height="21.3pt" fo:margin-top="7pt"', 70), route);
+  assert.ok(pdf.pageCount > 1);
+  for (let index = 0; index < pdf.pageCount; index++) {
+    const glyphs = pdf.getPage(index).evaluateDisplayList().glyphs;
+    const bodies = glyphs.filter(glyph => glyph.unicode === "B");
+    const footers = glyphs.filter(glyph => glyph.unicode === "F");
+    assert.equal(footers.length, 8);
+    assert.ok(Math.min(...bodies.map(glyph => glyph.baselineY)) > Math.max(...footers.map(glyph => glyph.baselineY)) + 10);
+  }
+});

@@ -6,6 +6,7 @@ import { SsconvertError } from "@poe-code/spreadsheet-engine/contracts";
 import { createOdfXml, odfAttributes, odfChildren, odfObject, odfNamespaces } from "@poe-code/spreadsheet-engine/codecs/odf-write-support";
 import { parseXml } from "@poe-code/safe-fs/xml";
 import { cellPrintStyle } from "@poe-code/spreadsheet-engine/rendering/print/cell-style";
+import { splitPrintLines } from "@poe-code/spreadsheet-engine/rendering/print/text-lines";
 import { printWork } from "@poe-code/spreadsheet-engine/rendering/print/pagination";
 import { formatText } from "@poe-code/spreadsheet-engine/formatting/number-format";
 import { dateSerial } from "@poe-code/spreadsheet-engine/formulas/functions/dates";
@@ -389,7 +390,7 @@ export const calcPdf: Codec = {
       const properties = odfChildren(layout).find(child => odfObject(child)?.name === "page-layout-properties");
       const fo = odfAttributes(properties, odfNamespaces.fo);
       const margin = (side: string) => length(fo["margin-" + side] ?? fo.margin, 72 * 2 / 2.54);
-      const headerFooter = (kind: "header" | "footer") => {
+      const headerFooter = async (kind: "header" | "footer") => {
         const content = odfChildren(master).find(child => odfObject(child)?.name === kind);
         const style = odfChildren(layout).find(child => odfObject(child)?.name === kind + "-style");
         const settings = odfChildren(style).find(child => odfObject(child)?.name === "header-footer-properties");
@@ -465,9 +466,28 @@ export const calcPdf: Codec = {
             regions[key] = paragraphs(children.find(child => odfObject(child)?.name === region));
           if (!children.some(child => String(odfObject(child)?.name).startsWith("region-"))) regions.Middle = paragraphs(content);
         }
-        return { regions, height: enabled ? length(attributes["min-height"], 21.3) : 0 };
+        if (!enabled) return { regions, height: 0 };
+        const minimum = length(attributes["min-height"], 21.3);
+        const fixedHeight = odfAttributes(settings, odfNamespaces.svg).height;
+        let height = length(fixedHeight, minimum);
+        if (fixedHeight === undefined) {
+          // Match the shared painter's unstyled 10pt Sans lines, including
+          // empty paragraphs and explicit breaks; regions share vertical space.
+          const bytes = await calcFonts.resolve({ family: "Sans", bold: false, italic: false,
+            maxBytes: context.limits.inputBytes, signal: context.signal });
+          if (!bytes) throw new Error("Calc header font unavailable");
+          tick(bytes.length);
+          const font = fontkit.create(bytes);
+          const lineHeight = 10 * (font.ascent - font.descent) / font.unitsPerEm;
+          for (const value of Object.values(regions))
+            if (value) height = Math.max(height, splitPrintLines(value, tick).length * lineHeight);
+        }
+        let gap = length(attributes[kind === "header" ? "margin-bottom" : "margin-top"], 0);
+        if (["true", "1"].includes(odfAttributes(settings, odfNamespaces.style)["dynamic-spacing"] ?? ""))
+          gap = Math.max(0, gap - Math.max(0, height - minimum));
+        return { regions, height: height + gap };
       };
-      const header = headerFooter("header"), footer = headerFooter("footer");
+      const header = await headerFooter("header"), footer = await headerFooter("footer");
       const margins = { left: margin("left"), right: margin("right"), top: margin("top") + header.height,
         bottom: margin("bottom") + footer.height, header: margin("top"), footer: margin("bottom") };
       const pageProperties = odfAttributes(properties, odfNamespaces.style);

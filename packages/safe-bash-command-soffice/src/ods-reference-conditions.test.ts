@@ -56,8 +56,8 @@ for (const representation of ["original", "legacy", "calcext"]) {
           assert.equal(move.kind, "move");
           return [Math.round(move.x), Math.round(move.y)];
         });
-        assert.deepEqual(positions, control === "changed dependency" ? [[379, 725], [379, 700]]
-          : control === "relative base" ? [[379, 738]] : [[379, 738], [379, 712]],
+        assert.deepEqual(positions, control === "changed dependency" ? [[379, 718], [379, 693]]
+          : control === "relative base" ? [[379, 731]] : [[379, 731], [379, 705]],
         "only the expected F-column rows receive fills");
         for (const fill of fills) assert.deepEqual([fill.fillColor!.r, fill.fillColor!.g, fill.fillColor!.b].map(c => Math.round(c * 255)), [237, 28, 36]);
         if (reference) assert.deepEqual(output, reference);

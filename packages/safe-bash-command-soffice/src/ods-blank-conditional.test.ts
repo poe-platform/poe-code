@@ -45,7 +45,7 @@ for (const representation of ["original", "legacy", "calcext"]) {
         const red = display.paths.filter(path => path.fillColor && Math.round(path.fillColor.r * 255) === 237 && path.segments.some(segment => "x" in segment && segment.x > 240 && segment.x < 260));
         assert.equal(red.length, referenced === 42 ? 3 : 2, "only D1 (when B1=42), D5 and D7 are red");
         const rows = red.map(path => Math.round(Math.min(...path.segments.flatMap(segment => "y" in segment ? [segment.y] : [])))).sort((a, b) => a - b);
-        assert.deepEqual(rows, referenced === 42 ? [674, 700, 751] : [674, 700], "D2, D6 and D8 remain unfilled");
+        assert.deepEqual(rows, referenced === 42 ? [667, 693, 744] : [667, 693], "D2, D6 and D8 remain unfilled");
         assert.ok(pdf.extractText().includes("Sheet1"));
         assert.ok(pdf.extractText().includes("Page 1"));
         if (reference) assert.deepEqual(output, reference, "retained and buffered routes agree");

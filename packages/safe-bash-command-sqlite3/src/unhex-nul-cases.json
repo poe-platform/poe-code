@@ -1,47 +1,112 @@
 [
   {
-    "name": "unhex('61'||char(0)||'62')",
-    "input": "SELECT typeof(unhex('61'||char(0)||'62')),hex(unhex('61'||char(0)||'62'));\nCREATE TABLE operands(value); INSERT INTO operands VALUES(unhex('61'||char(0)||'62'));\nSELECT typeof(value),hex(value) FROM operands;\n",
-    "stdout": "blob|61\nblob|61\n"
+    "name": "text after complete pair",
+    "input": "SELECT typeof(unhex('61'||char(0)||'62')),hex(unhex('61'||char(0)||'62'));\nCREATE TABLE source(value,ignored);\nINSERT INTO source VALUES('61'||char(0)||'62',NULL);\nSELECT typeof(unhex(value)),hex(unhex(value)) FROM source;\nCREATE TABLE decoded(value BLOB);\nINSERT INTO decoded SELECT unhex(value) FROM source;\nSELECT typeof(value),hex(value) FROM decoded;\n",
+    "stdout": "blob|61\nblob|61\nblob|61\n"
   },
   {
-    "name": "unhex('61'||char(0)||'62',char(0))",
-    "input": "SELECT typeof(unhex('61'||char(0)||'62',char(0))),hex(unhex('61'||char(0)||'62',char(0)));\nCREATE TABLE operands(value); INSERT INTO operands VALUES(unhex('61'||char(0)||'62',char(0)));\nSELECT typeof(value),hex(value) FROM operands;\n",
-    "stdout": "blob|61\nblob|61\n"
+    "name": "NUL also ignored",
+    "input": "SELECT typeof(unhex('61'||char(0)||'62',char(0))),hex(unhex('61'||char(0)||'62',char(0)));\nCREATE TABLE source(value,ignored);\nINSERT INTO source VALUES('61'||char(0)||'62',char(0));\nSELECT typeof(unhex(value,ignored)),hex(unhex(value,ignored)) FROM source;\nCREATE TABLE decoded(value BLOB);\nINSERT INTO decoded SELECT unhex(value,ignored) FROM source;\nSELECT typeof(value),hex(value) FROM decoded;\n",
+    "stdout": "blob|61\nblob|61\nblob|61\n"
   },
   {
-    "name": "unhex(x'3631003632')",
-    "input": "SELECT typeof(unhex(x'3631003632')),hex(unhex(x'3631003632'));\nCREATE TABLE operands(value); INSERT INTO operands VALUES(unhex(x'3631003632'));\nSELECT typeof(value),hex(value) FROM operands;\n",
-    "stdout": "blob|61\nblob|61\n"
+    "name": "BLOB after complete pair",
+    "input": "SELECT typeof(unhex(x'3631003632')),hex(unhex(x'3631003632'));\nCREATE TABLE source(value,ignored);\nINSERT INTO source VALUES(x'3631003632',NULL);\nSELECT typeof(unhex(value)),hex(unhex(value)) FROM source;\nCREATE TABLE decoded(value BLOB);\nINSERT INTO decoded SELECT unhex(value) FROM source;\nSELECT typeof(value),hex(value) FROM decoded;\n",
+    "stdout": "blob|61\nblob|61\nblob|61\n"
   },
   {
-    "name": "unhex(char(0)||'61')",
-    "input": "SELECT typeof(unhex(char(0)||'61')),hex(unhex(char(0)||'61'));\nCREATE TABLE operands(value); INSERT INTO operands VALUES(unhex(char(0)||'61'));\nSELECT typeof(value),hex(value) FROM operands;\n",
-    "stdout": "blob|\nblob|\n"
+    "name": "leading text NUL",
+    "input": "SELECT typeof(unhex(char(0)||'61')),hex(unhex(char(0)||'61'));\nCREATE TABLE source(value,ignored);\nINSERT INTO source VALUES(char(0)||'61',NULL);\nSELECT typeof(unhex(value)),hex(unhex(value)) FROM source;\nCREATE TABLE decoded(value BLOB);\nINSERT INTO decoded SELECT unhex(value) FROM source;\nSELECT typeof(value),hex(value) FROM decoded;\n",
+    "stdout": "blob|\nblob|\nblob|\n"
   },
   {
-    "name": "unhex('6'||char(0)||'1')",
-    "input": "SELECT typeof(unhex('6'||char(0)||'1')),hex(unhex('6'||char(0)||'1'));\nCREATE TABLE operands(value); INSERT INTO operands VALUES(unhex('6'||char(0)||'1'));\nSELECT typeof(value),hex(value) FROM operands;\n",
-    "stdout": "null|\nnull|\n"
+    "name": "leading BLOB NUL",
+    "input": "SELECT typeof(unhex(x'003631')),hex(unhex(x'003631'));\nCREATE TABLE source(value,ignored);\nINSERT INTO source VALUES(x'003631',NULL);\nSELECT typeof(unhex(value)),hex(unhex(value)) FROM source;\nCREATE TABLE decoded(value BLOB);\nINSERT INTO decoded SELECT unhex(value) FROM source;\nSELECT typeof(value),hex(value) FROM decoded;\n",
+    "stdout": "blob|\nblob|\nblob|\n"
   },
   {
-    "name": "unhex('61-'||char(0)||'62','-')",
-    "input": "SELECT typeof(unhex('61-'||char(0)||'62','-')),hex(unhex('61-'||char(0)||'62','-'));\nCREATE TABLE operands(value); INSERT INTO operands VALUES(unhex('61-'||char(0)||'62','-'));\nSELECT typeof(value),hex(value) FROM operands;\n",
-    "stdout": "blob|61\nblob|61\n"
+    "name": "incomplete pair",
+    "input": "SELECT typeof(unhex('6'||char(0)||'1')),hex(unhex('6'||char(0)||'1'));\nCREATE TABLE source(value,ignored);\nINSERT INTO source VALUES('6'||char(0)||'1',NULL);\nSELECT typeof(unhex(value)),hex(unhex(value)) FROM source;\nCREATE TABLE decoded(value BLOB);\nINSERT INTO decoded SELECT unhex(value) FROM source;\nSELECT typeof(value),hex(value) FROM decoded;\n",
+    "stdout": "null|\nnull|\nnull|\n"
   },
   {
-    "name": "unhex('61'||char(0)||'--','-')",
-    "input": "SELECT typeof(unhex('61'||char(0)||'--','-')),hex(unhex('61'||char(0)||'--','-'));\nCREATE TABLE operands(value); INSERT INTO operands VALUES(unhex('61'||char(0)||'--','-'));\nSELECT typeof(value),hex(value) FROM operands;\n",
-    "stdout": "blob|61\nblob|61\n"
+    "name": "incomplete pair with ignored NUL",
+    "input": "SELECT typeof(unhex('6'||char(0)||'1',char(0))),hex(unhex('6'||char(0)||'1',char(0)));\nCREATE TABLE source(value,ignored);\nINSERT INTO source VALUES('6'||char(0)||'1',char(0));\nSELECT typeof(unhex(value,ignored)),hex(unhex(value,ignored)) FROM source;\nCREATE TABLE decoded(value BLOB);\nINSERT INTO decoded SELECT unhex(value,ignored) FROM source;\nSELECT typeof(value),hex(value) FROM decoded;\n",
+    "stdout": "null|\nnull|\nnull|\n"
   },
   {
-    "name": "unhex('61-62',char(0)||'-')",
-    "input": "SELECT typeof(unhex('61-62',char(0)||'-')),hex(unhex('61-62',char(0)||'-'));\nCREATE TABLE operands(value); INSERT INTO operands VALUES(unhex('61-62',char(0)||'-'));\nSELECT typeof(value),hex(value) FROM operands;\n",
-    "stdout": "blob|6162\nblob|6162\n"
+    "name": "trailing NUL",
+    "input": "SELECT typeof(unhex('61'||char(0))),hex(unhex('61'||char(0)));\nCREATE TABLE source(value,ignored);\nINSERT INTO source VALUES('61'||char(0),NULL);\nSELECT typeof(unhex(value)),hex(unhex(value)) FROM source;\nCREATE TABLE decoded(value BLOB);\nINSERT INTO decoded SELECT unhex(value) FROM source;\nSELECT typeof(value),hex(value) FROM decoded;\n",
+    "stdout": "blob|61\nblob|61\nblob|61\n"
   },
   {
-    "name": "unhex('61-62','-')",
-    "input": "SELECT typeof(unhex('61-62','-')),hex(unhex('61-62','-'));\nCREATE TABLE operands(value); INSERT INTO operands VALUES(unhex('61-62','-'));\nSELECT typeof(value),hex(value) FROM operands;\n",
-    "stdout": "blob|6162\nblob|6162\n"
+    "name": "invalid tail after NUL",
+    "input": "SELECT typeof(unhex('00ff'||char(0)||'xyz')),hex(unhex('00ff'||char(0)||'xyz'));\nCREATE TABLE source(value,ignored);\nINSERT INTO source VALUES('00ff'||char(0)||'xyz',NULL);\nSELECT typeof(unhex(value)),hex(unhex(value)) FROM source;\nCREATE TABLE decoded(value BLOB);\nINSERT INTO decoded SELECT unhex(value) FROM source;\nSELECT typeof(value),hex(value) FROM decoded;\n",
+    "stdout": "blob|00FF\nblob|00FF\nblob|00FF\n"
+  },
+  {
+    "name": "separator before NUL",
+    "input": "SELECT typeof(unhex('61-'||char(0)||'62','-')),hex(unhex('61-'||char(0)||'62','-'));\nCREATE TABLE source(value,ignored);\nINSERT INTO source VALUES('61-'||char(0)||'62','-');\nSELECT typeof(unhex(value,ignored)),hex(unhex(value,ignored)) FROM source;\nCREATE TABLE decoded(value BLOB);\nINSERT INTO decoded SELECT unhex(value,ignored) FROM source;\nSELECT typeof(value),hex(value) FROM decoded;\n",
+    "stdout": "blob|61\nblob|61\nblob|61\n"
+  },
+  {
+    "name": "invalid prefix before NUL",
+    "input": "SELECT typeof(unhex('61?'||char(0),'-')),hex(unhex('61?'||char(0),'-'));\nCREATE TABLE source(value,ignored);\nINSERT INTO source VALUES('61?'||char(0),'-');\nSELECT typeof(unhex(value,ignored)),hex(unhex(value,ignored)) FROM source;\nCREATE TABLE decoded(value BLOB);\nINSERT INTO decoded SELECT unhex(value,ignored) FROM source;\nSELECT typeof(value),hex(value) FROM decoded;\n",
+    "stdout": "null|\nnull|\nnull|\n"
+  },
+  {
+    "name": "ignore text after NUL",
+    "input": "SELECT typeof(unhex('61-62',char(0)||'-')),hex(unhex('61-62',char(0)||'-'));\nCREATE TABLE source(value,ignored);\nINSERT INTO source VALUES('61-62',char(0)||'-');\nSELECT typeof(unhex(value,ignored)),hex(unhex(value,ignored)) FROM source;\nCREATE TABLE decoded(value BLOB);\nINSERT INTO decoded SELECT unhex(value,ignored) FROM source;\nSELECT typeof(value),hex(value) FROM decoded;\n",
+    "stdout": "blob|6162\nblob|6162\nblob|6162\n"
+  },
+  {
+    "name": "ignore BLOB after NUL",
+    "input": "SELECT typeof(unhex(x'36312d3632',x'002d')),hex(unhex(x'36312d3632',x'002d'));\nCREATE TABLE source(value,ignored);\nINSERT INTO source VALUES(x'36312d3632',x'002d');\nSELECT typeof(unhex(value,ignored)),hex(unhex(value,ignored)) FROM source;\nCREATE TABLE decoded(value BLOB);\nINSERT INTO decoded SELECT unhex(value,ignored) FROM source;\nSELECT typeof(value),hex(value) FROM decoded;\n",
+    "stdout": "blob|6162\nblob|6162\nblob|6162\n"
+  },
+  {
+    "name": "incomplete pair with separator",
+    "input": "SELECT typeof(unhex('6-'||char(0)||'1','-')),hex(unhex('6-'||char(0)||'1','-'));\nCREATE TABLE source(value,ignored);\nINSERT INTO source VALUES('6-'||char(0)||'1','-');\nSELECT typeof(unhex(value,ignored)),hex(unhex(value,ignored)) FROM source;\nCREATE TABLE decoded(value BLOB);\nINSERT INTO decoded SELECT unhex(value,ignored) FROM source;\nSELECT typeof(value),hex(value) FROM decoded;\n",
+    "stdout": "null|\nnull|\nnull|\n"
+  },
+  {
+    "name": "NULL input",
+    "input": "SELECT typeof(unhex(NULL)),hex(unhex(NULL));\nCREATE TABLE source(value,ignored);\nINSERT INTO source VALUES(NULL,NULL);\nSELECT typeof(unhex(value)),hex(unhex(value)) FROM source;\nCREATE TABLE decoded(value BLOB);\nINSERT INTO decoded SELECT unhex(value) FROM source;\nSELECT typeof(value),hex(value) FROM decoded;\n",
+    "stdout": "null|\nnull|\nnull|\n"
+  },
+  {
+    "name": "NULL ignore",
+    "input": "SELECT typeof(unhex('61'||char(0)||'62',NULL)),hex(unhex('61'||char(0)||'62',NULL));\nCREATE TABLE source(value,ignored);\nINSERT INTO source VALUES('61'||char(0)||'62',NULL);\nSELECT typeof(unhex(value,ignored)),hex(unhex(value,ignored)) FROM source;\nCREATE TABLE decoded(value BLOB);\nINSERT INTO decoded SELECT unhex(value,ignored) FROM source;\nSELECT typeof(value),hex(value) FROM decoded;\n",
+    "stdout": "null|\nnull|\nnull|\n"
+  },
+  {
+    "name": "integer text coercion",
+    "input": "SELECT typeof(unhex(6162)),hex(unhex(6162));\nCREATE TABLE source(value,ignored);\nINSERT INTO source VALUES(6162,NULL);\nSELECT typeof(unhex(value)),hex(unhex(value)) FROM source;\nCREATE TABLE decoded(value BLOB);\nINSERT INTO decoded SELECT unhex(value) FROM source;\nSELECT typeof(value),hex(value) FROM decoded;\n",
+    "stdout": "blob|6162\nblob|6162\nblob|6162\n"
+  },
+  {
+    "name": "ordinary BLOB result",
+    "input": "SELECT typeof(unhex('00ff')),hex(unhex('00ff'));\nCREATE TABLE source(value,ignored);\nINSERT INTO source VALUES('00ff',NULL);\nSELECT typeof(unhex(value)),hex(unhex(value)) FROM source;\nCREATE TABLE decoded(value BLOB);\nINSERT INTO decoded SELECT unhex(value) FROM source;\nSELECT typeof(value),hex(value) FROM decoded;\n",
+    "stdout": "blob|00FF\nblob|00FF\nblob|00FF\n"
+  },
+  {
+    "name": "unlisted whitespace",
+    "input": "SELECT typeof(unhex('61 62')),hex(unhex('61 62'));\nCREATE TABLE source(value,ignored);\nINSERT INTO source VALUES('61 62',NULL);\nSELECT typeof(unhex(value)),hex(unhex(value)) FROM source;\nCREATE TABLE decoded(value BLOB);\nINSERT INTO decoded SELECT unhex(value) FROM source;\nSELECT typeof(value),hex(value) FROM decoded;\n",
+    "stdout": "null|\nnull|\nnull|\n"
+  },
+  {
+    "name": "ignored hex digits remain digits",
+    "input": "SELECT typeof(unhex('6162','16')),hex(unhex('6162','16'));\nCREATE TABLE source(value,ignored);\nINSERT INTO source VALUES('6162','16');\nSELECT typeof(unhex(value,ignored)),hex(unhex(value,ignored)) FROM source;\nCREATE TABLE decoded(value BLOB);\nINSERT INTO decoded SELECT unhex(value,ignored) FROM source;\nSELECT typeof(value),hex(value) FROM decoded;\n",
+    "stdout": "blob|6162\nblob|6162\nblob|6162\n"
+  },
+  {
+    "name": "ignored tail after NUL",
+    "input": "SELECT typeof(unhex('61'||char(0)||'--','-')),hex(unhex('61'||char(0)||'--','-'));\nCREATE TABLE source(value,ignored);\nINSERT INTO source VALUES('61'||char(0)||'--','-');\nSELECT typeof(unhex(value,ignored)),hex(unhex(value,ignored)) FROM source;\nCREATE TABLE decoded(value BLOB);\nINSERT INTO decoded SELECT unhex(value,ignored) FROM source;\nSELECT typeof(value),hex(value) FROM decoded;\n",
+    "stdout": "blob|61\nblob|61\nblob|61\n"
+  },
+  {
+    "name": "ordinary separator",
+    "input": "SELECT typeof(unhex('61-62','-')),hex(unhex('61-62','-'));\nCREATE TABLE source(value,ignored);\nINSERT INTO source VALUES('61-62','-');\nSELECT typeof(unhex(value,ignored)),hex(unhex(value,ignored)) FROM source;\nCREATE TABLE decoded(value BLOB);\nINSERT INTO decoded SELECT unhex(value,ignored) FROM source;\nSELECT typeof(value),hex(value) FROM decoded;\n",
+    "stdout": "blob|6162\nblob|6162\nblob|6162\n"
   }
 ]

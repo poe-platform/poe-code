@@ -33239,7 +33239,7 @@ fn eval_sql_row_value(
         let ignored = values.get(1).map(Vec::as_slice).unwrap_or_default();
         let mut bytes = Vec::with_capacity(values[0].len() / 2);
         let mut high = None;
-        for &byte in &values[0] {
+        for &byte in values[0].iter().take_while(|&&byte| byte != 0) {
             if let Some(digit) = (byte as char).to_digit(16) {
                 if let Some(hi) = high.take() {
                     bytes.push((hi * 16 + digit) as u8);

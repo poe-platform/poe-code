@@ -1,3 +1,5 @@
+import "./sqlite-printf-char.wasm.test.mjs";
+import "./sqlite-printf-text.wasm.test.mjs";
 import "./sqlite-format-strings.wasm.test.mjs";
 import "./yq-quoted-regex.wasm.test.mjs";
 import "./sqlite-raw-text.wasm.test.mjs";

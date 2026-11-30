@@ -2331,8 +2331,7 @@ fn evaluate(
                 presentation.document_header.push_str(trimmed);
                 presentation.document_header.push('\n');
             } else if line.strip_prefix("---").is_some_and(|tail| tail.is_empty() || tail.starts_with([' ', '\t'])) {
-                presentation.document_start = true;
-                break;
+                presentation.document_header.push_str("---\n");
             } else if !trimmed.is_empty() {
                 break;
             }

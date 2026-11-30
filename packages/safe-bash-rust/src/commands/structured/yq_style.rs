@@ -53,7 +53,6 @@ pub(super) struct Style {
     pub keys: Vec<Key>,
     pub line_comment: Option<String>,
     pub document_header: String,
-    pub document_start: bool,
     pub empty_document: bool,
 }
 
@@ -316,7 +315,6 @@ impl Style {
             typed,
             line_comment,
             document_header: String::new(),
-            document_start: false,
             empty_document: false,
             children,
             bytes,
@@ -347,10 +345,9 @@ impl Style {
             self.line_comment.clone(),
             self.tagged.get(),
         );
-        if self.document_start || !self.document_header.is_empty() || self.empty_document {
+        if !self.document_header.is_empty() || self.empty_document {
             let presentation = Rc::make_mut(style.get_or_insert_with(Rc::default));
             presentation.document_header = self.document_header.clone();
-            presentation.document_start = self.document_start;
             presentation.empty_document = self.empty_document;
             presentation.bytes = presentation
                 .bytes

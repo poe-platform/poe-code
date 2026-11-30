@@ -5846,12 +5846,16 @@ fn cmd_yq(
             let mut header = meta.map_or_else(String::new, |meta| {
                 meta.head_comment.lines().map(|line| format!("# {line}\n")).collect()
             });
-            if let Some(style) = style {
-                header.push_str(&style.document_header);
-            }
             let separator = index > 0 && candidates[index - 1].origin != candidate.origin;
-            if !no_doc && !separator && (style.is_some_and(|style| style.document_start)
-                || meta.is_some_and(|meta| meta.document_start)) {
+            if let Some(style) = style {
+                for line in style.document_header.lines() {
+                    if line != "---" || !no_doc && !separator {
+                        header.push_str(line);
+                        header.push('\n');
+                    }
+                }
+            }
+            if !no_doc && !separator && meta.is_some_and(|meta| meta.document_start) {
                 header.push_str("---\n");
             }
             if style.is_some_and(|style| style.empty_document) {

@@ -465,7 +465,7 @@ export async function encodeNative(candidate: Candidate, options: EncodeOptions,
     if (options.preserveDocumentStart && doc.directives) doc.directives.docStart = candidate.document.doc.directives?.docStart ?? null;
     if (candidate.document.doc.commentBefore != null
       && (candidate.document.doc.directives?.docStart ? !options.preserveDocumentStart : yaml.isCollection(doc.contents) && doc.contents.flow)) {
-      doc.contents.commentBefore = candidate.document.doc.commentBefore + (doc.contents.commentBefore ?? "");
+      doc.contents.commentBefore = candidate.document.doc.commentBefore + (doc.contents.commentBefore ? `\n${doc.contents.commentBefore}` : "");
     } else doc.commentBefore = candidate.document.doc.commentBefore;
     doc.comment = candidate.document.doc.comment;
   }

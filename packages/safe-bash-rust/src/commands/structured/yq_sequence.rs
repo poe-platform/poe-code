@@ -643,7 +643,12 @@ impl Candidate {
     fn lookup(&self, index: &JVal, vars: &JqScope<'_>) -> Result<Self, JqFault> {
         let mut candidate = self.current();
         if matches!(&*candidate.value, JVal::Null) {
-            candidate = candidate.assign(std::slice::from_ref(index), &candidate, false)?;
+            let child = Self {
+                style: None,
+                scalar_text: None,
+                ..candidate.clone()
+            };
+            candidate = candidate.assign(std::slice::from_ref(index), &child, false)?;
             candidate.commit(vars)?;
         }
         candidate.indexed(index)

@@ -32,7 +32,11 @@ export function createXlsxStyles(xml: ElementWriter, edition: "2006" | "2008", n
   const differentialIds = new Map<string, number>();
   const keys = new Map<string, number>(); keys.set(JSON.stringify(styles[0]), 0);
   function register(cell: Pick<Cell, "format" | "style"> & Partial<Pick<Cell, "value" | "cachedResult">>, inherited = 0): number {
-    charge(); const node = metadataNode(cell.style?.gnumeric, charge) ?? styles[inherited]?.node;
+    charge(); let node = metadataNode(cell.style?.gnumeric, charge) ?? styles[inherited]?.node;
+    const value = cell.cachedResult ?? cell.value;
+    // ODF hard line breaks display even without automatic wrapping; XLSX requires it.
+    if (value?.kind === "string" && value.value.includes("\n") && (node?.attributes.WrapText === undefined || cell.style?.odf !== undefined))
+      node = { name: "Style", namespace: "", text: "", children: [], ...node, attributes: { ...node?.attributes, WrapText: "1" } };
     const styleFormat = cell.format ?? node?.attributes.Format ?? node?.children.find(n => n.name === "Format")?.text ?? styles[inherited]?.format ?? "General";
     const format = styleFormat === "General" ? cellValueFormat(cell) ?? styleFormat : styleFormat;
     const entry = { format, ...(node ? { node: { ...node, children: node.children.filter(n => !["HyperLink", "Validation", "Condition", "Conditions", "InputMessage"].includes(n.name)) } } : {}) };

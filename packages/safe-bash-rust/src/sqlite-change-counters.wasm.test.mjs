@@ -3,7 +3,9 @@ import test from "node:test";
 import {RustWasmBash} from "./index.js";
 import cases from "../../safe-bash-command-sqlite3/src/change-counters-cases.json" with {type: "json"};
 
-for (const runtime of ["TypeScript", "Rust"]) for (const item of cases) test(`${runtime} sqlite3 change counters: ${item.name}`, {todo: runtime === "TypeScript" && item.name === "returning" ? "Separate TypeScript counter timing defect" : false}, async () => {
+import returningCases from "../tests/fixtures/sqlite-returning.json" with {type: "json"};
+
+for (const runtime of ["TypeScript", "Rust"]) for (const item of runtime === "Rust" ? [...cases, ...returningCases] : cases) test(`${runtime} sqlite3 change counters: ${item.name}`, {todo: runtime === "TypeScript" && item.name === "returning" ? "Separate TypeScript counter timing defect" : false}, async () => {
   let shell;
   if (runtime === "Rust") shell = new RustWasmBash({cwd: "/", forceNative: true});
   else {

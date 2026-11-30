@@ -26629,20 +26629,8 @@ fn find_matching_paren(s: &str) -> Option<usize> {
     None
 }
 
-#[allow(clippy::too_many_arguments)]
-fn format_sql_returning(
-    rcols: &[String],
-    t_cols: &[String],
-    metadata: &[SqlColumnMetadata],
-    rows: &[Vec<String>],
-    tables: &SqlDatabase,
-    json_mode: bool,
-    csv_mode: bool,
-    sep: &str,
-    row_sep: &str,
-    header_mode: bool,
-) -> Result<String, String> {
-    let expanded_specs: Vec<(String, String)> = if rcols.len() == 1 && rcols[0] == "*" {
+fn sql_returning_columns(rcols: &[String], t_cols: &[String]) -> Vec<(String, String)> {
+    if rcols.len() == 1 && rcols[0] == "*" {
         t_cols.iter().map(|c| (c.clone(), c.clone())).collect()
     } else {
         rcols
@@ -26665,25 +26653,39 @@ fn format_sql_returning(
                 }
             })
             .collect()
-    };
-    let headers = expanded_specs
+    }
+}
+
+fn eval_sql_returning_row(
+    columns: &[(String, String)],
+    t_cols: &[String],
+    metadata: &[SqlColumnMetadata],
+    row: &[String],
+    tables: &SqlDatabase,
+) -> Result<Vec<String>, String> {
+    columns
+        .iter()
+        .map(|(expression, _)| eval_sql_row_value(expression, t_cols, metadata, row, tables))
+        .collect()
+}
+
+#[allow(clippy::too_many_arguments)]
+fn format_sql_returning(
+    columns: &[(String, String)],
+    values: &[Vec<String>],
+    json_mode: bool,
+    csv_mode: bool,
+    sep: &str,
+    row_sep: &str,
+    header_mode: bool,
+) -> String {
+    let headers = columns
         .iter()
         .map(|(_, alias)| alias.clone())
         .collect::<Vec<_>>();
-    let values = rows
-        .iter()
-        .map(|row| {
-            expanded_specs
-                .iter()
-                .map(|(expression, _)| {
-                    eval_sql_row_value(expression, t_cols, metadata, row, tables)
-                })
-                .collect::<Result<Vec<_>, _>>()
-        })
-        .collect::<Result<Vec<_>, _>>()?;
-    Ok(format_sql_result_rows(
+    format_sql_result_rows(
         &headers,
-        &values,
+        values,
         None,
         if json_mode { "json" } else if csv_mode { "csv" } else { "list" },
         None,
@@ -26692,7 +26694,7 @@ fn format_sql_returning(
         row_sep,
         "",
         &[],
-    ))
+    )
 }
 
 fn sql_generated_columns(table: &SqlTable) -> Result<Vec<(usize, String)>, String> {
@@ -27048,7 +27050,11 @@ fn exec_sql_insert<'fs>(
             *tables = stmt_snap.as_ref().unwrap().clone();
         }
     };
-    let mut affected_rows: Vec<Vec<String>> = Vec::new();
+    let returning_columns = returning_cols
+        .as_ref()
+        .map(|cols| sql_returning_columns(cols, &t_cols));
+    let mut returning_rows = Vec::new();
+    let mut affected_count = 0u64;
     'insert_row: for vals in value_tuples {
         let vals = if !bound && val_pos_opt.is_some() && default_values_pos.is_none() {
             vals.iter()
@@ -27192,7 +27198,15 @@ fn exec_sql_insert<'fs>(
                 triggers,
                 recursive_triggers_enabled,
             ) {
-                Ok(true) => affected_rows.push(row),
+                Ok(true) => {
+                    if let Some(columns) = &returning_columns {
+                        returning_rows.push(
+                            eval_sql_returning_row(columns, &t_cols, &t_metadata, &row, tables)
+                                .inspect_err(|_| rollback(tables))?,
+                        );
+                    }
+                    affected_count += 1;
+                }
                 Ok(false) => {}
                 Err(e) => {
                     if !e.starts_with(SQL_RAISE_FAIL_PREFIX) {
@@ -27450,7 +27464,19 @@ fn exec_sql_insert<'fs>(
                     if let Some(tbl) = tables.tables.get_mut(&tname) {
                         tbl.rows[e_idx] = updated_row.clone();
                     }
-                    affected_rows.push(updated_row.clone());
+                    if let Some(columns) = &returning_columns {
+                        returning_rows.push(
+                            eval_sql_returning_row(
+                                columns,
+                                &t_cols,
+                                &t_metadata,
+                                &updated_row,
+                                tables,
+                            )
+                            .inspect_err(|_| rollback(tables))?,
+                        );
+                    }
+                    affected_count += 1;
                     fire_sql_triggers(
                         &tname,
                         SqlTriggerOp::Update,
@@ -27592,7 +27618,13 @@ fn exec_sql_insert<'fs>(
         if let Some(rowid) = inserted_rowid {
             tables.last_insert_rowid.set(rowid);
         }
-        affected_rows.push(row.clone());
+        if let Some(columns) = &returning_columns {
+            returning_rows.push(
+                eval_sql_returning_row(columns, &t_cols, &t_metadata, &row, tables)
+                    .inspect_err(|_| rollback(tables))?,
+            );
+        }
+        affected_count += 1;
         fire_sql_triggers(
             &tname,
             SqlTriggerOp::Insert,
@@ -27613,28 +27645,20 @@ fn exec_sql_insert<'fs>(
         })?;
     }
 
-    let output = if let Some(rcols) = returning_cols {
+    let output = if let Some(columns) = returning_columns {
         format_sql_returning(
-            &rcols,
-            &t_cols,
-            &t_metadata,
-            &affected_rows,
-            tables,
+            &columns,
+            &returning_rows,
             json_mode,
             csv_mode,
             sep,
             row_sep,
             header_mode,
         )
-        .inspect_err(|_| rollback(tables))?
     } else {
         String::new()
     };
-    let count = if is_view {
-        0
-    } else {
-        affected_rows.len() as u64
-    };
+    let count = if is_view { 0 } else { affected_count };
     tables.changes.set(count);
     tables.total_changes.set(tables.total_changes.get() + count);
     Ok(output)
@@ -27848,7 +27872,11 @@ fn exec_sql_update(
             updated_pairs.push((r_idx, old_r, new_r));
         }
     }
-    let mut affected_rows = Vec::new();
+    let returning_columns = returning_cols
+        .as_ref()
+        .map(|cols| sql_returning_columns(cols, &t_cols));
+    let mut returning_rows = Vec::new();
+    let mut affected_count = 0u64;
     // Keep original row positions so a replaced row is never updated later.
     let mut surviving_rows: Vec<usize> = (0..target.rows.len()).collect();
     'rows: for (original_idx, old_r, mut ur) in updated_pairs {
@@ -27869,7 +27897,15 @@ fn exec_sql_update(
                 triggers,
                 recursive_triggers_enabled,
             ) {
-                Ok(true) => affected_rows.push(ur),
+                Ok(true) => {
+                    if let Some(columns) = &returning_columns {
+                        returning_rows.push(
+                            eval_sql_returning_row(columns, &t_cols, &target.metadata, &ur, tables)
+                                .inspect_err(|_| *tables = tables_snap.clone())?,
+                        );
+                    }
+                    affected_count += 1;
+                }
                 Ok(false) => {}
                 Err(e) => {
                     if !e.starts_with(SQL_RAISE_FAIL_PREFIX) {
@@ -28092,7 +28128,13 @@ fn exec_sql_update(
                 }
             }
         }
-        affected_rows.push(ur.clone());
+        if let Some(columns) = &returning_columns {
+            returning_rows.push(
+                eval_sql_returning_row(columns, &t_cols, &target.metadata, &ur, tables)
+                    .inspect_err(|_| *tables = tables_snap.clone())?,
+            );
+        }
+        affected_count += 1;
         if let Err(e) = fire_sql_triggers(
             &tname,
             SqlTriggerOp::Update,
@@ -28112,28 +28154,20 @@ fn exec_sql_update(
             return Err(e);
         }
     }
-    let output = if let Some(rcols) = returning_cols {
+    let output = if let Some(columns) = returning_columns {
         format_sql_returning(
-            &rcols,
-            &t_cols,
-            &target.metadata,
-            &affected_rows,
-            tables,
+            &columns,
+            &returning_rows,
             json_mode,
             csv_mode,
             sep,
             row_sep,
             header_mode,
         )
-        .inspect_err(|_| *tables = tables_snap)?
     } else {
         String::new()
     };
-    let count = if is_view {
-        0
-    } else {
-        affected_rows.len() as u64
-    };
+    let count = if is_view { 0 } else { affected_count };
     tables.changes.set(count);
     tables.total_changes.set(tables.total_changes.get() + count);
     Ok(output)
@@ -28203,6 +28237,7 @@ fn sql_foreign_key_delete_actions(
                 };
                 let mut cascaded_rows = Vec::new();
                 let mut child_count = 0;
+                let mut child_updates = Vec::new();
                 if let Some(ctbl) = tables.tables.get_mut(&ctname) {
                     match fk.on_delete.as_str() {
                         "NO ACTION" | "RESTRICT" => {
@@ -28226,12 +28261,20 @@ fn sql_foreign_key_delete_actions(
                             });
                         }
                         "SET NULL" => {
-                            for cr in &mut ctbl.rows {
+                            for (row_index, cr) in ctbl.rows.iter().enumerate() {
                                 if matches_parent(cr) {
-                                    child_count += 1;
+                                    let mut updated = cr.clone();
                                     for &index in &child_indices {
-                                        cr[index] = SQL_NULL.to_string();
+                                        updated[index] = SQL_NULL.to_string();
                                     }
+                                    child_updates.push((
+                                        ctbl.rowids
+                                            .get(row_index)
+                                            .copied()
+                                            .unwrap_or((row_index + 1) as i64),
+                                        cr.clone(),
+                                        updated,
+                                    ));
                                 }
                             }
                         }
@@ -28255,7 +28298,7 @@ fn sql_foreign_key_delete_actions(
                                 .collect::<Result<Vec<_>, String>>()?;
                             for (row_index, cr) in ctbl.rows.iter_mut().enumerate() {
                                 if matches_parent(cr) {
-                                    child_count += 1;
+                                    let mut updated = cr.clone();
                                     if !(in_transaction
                                         && (defer_foreign_keys || fk.initially_deferred))
                                     {
@@ -28269,18 +28312,72 @@ fn sql_foreign_key_delete_actions(
                                         ));
                                     }
                                     for (&index, value) in child_indices.iter().zip(&defaults) {
-                                        cr[index] = value.clone();
+                                        updated[index] = value.clone();
                                     }
-                                    if let Err(error) =
-                                        apply_sql_row_affinity(cr, &ctbl.metadata, &c_cols, &ctname)
-                                    {
+                                    if let Err(error) = apply_sql_row_affinity(
+                                        &mut updated,
+                                        &ctbl.metadata,
+                                        &c_cols,
+                                        &ctname,
+                                    ) {
                                         return Err(error);
                                     }
+                                    child_updates.push((
+                                        ctbl.rowids
+                                            .get(row_index)
+                                            .copied()
+                                            .unwrap_or((row_index + 1) as i64),
+                                        cr.clone(),
+                                        updated,
+                                    ));
                                 }
                             }
                         }
                         _ => {}
                     }
+                }
+                for (rowid, old_row, new_row) in child_updates {
+                    if !fire_sql_triggers(
+                        &ctname,
+                        SqlTriggerOp::Update,
+                        &child_indices,
+                        SqlTriggerTiming::Before,
+                        &c_cols,
+                        Some(&old_row),
+                        Some(&new_row),
+                        tables,
+                        views,
+                        triggers,
+                        recursive_triggers_enabled,
+                    )? {
+                        continue;
+                    }
+                    let table = tables.tables.get_mut(&ctname).unwrap();
+                    let Some(index) = table.rows.iter().enumerate().position(|(index, _)| {
+                        table
+                            .rowids
+                            .get(index)
+                            .copied()
+                            .unwrap_or((index + 1) as i64)
+                            == rowid
+                    }) else {
+                        continue;
+                    };
+                    table.rows[index] = new_row.clone();
+                    child_count += 1;
+                    fire_sql_triggers(
+                        &ctname,
+                        SqlTriggerOp::Update,
+                        &child_indices,
+                        SqlTriggerTiming::After,
+                        &c_cols,
+                        Some(&old_row),
+                        Some(&new_row),
+                        tables,
+                        views,
+                        triggers,
+                        recursive_triggers_enabled,
+                    )?;
                 }
                 for row in cascaded_rows {
                     fire_sql_triggers(
@@ -28399,7 +28496,11 @@ fn exec_sql_delete(
             .rowids
             .extend((table.rowids.len() + 1..=table.rows.len()).map(|index| index as i64));
     }
-    let mut deleted_rows = Vec::new();
+    let returning_columns = returning_cols
+        .as_ref()
+        .map(|cols| sql_returning_columns(cols, &t_cols));
+    let mut returning_rows = Vec::new();
+    let mut affected_count = 0u64;
     for index in selected_rows {
         let dr = &target.rows[index][..t_cols.len()];
         if is_view {
@@ -28421,7 +28522,13 @@ fn exec_sql_delete(
                 }
                 return Err(e);
             }
-            deleted_rows.push(dr.to_vec());
+            if let Some(columns) = &returning_columns {
+                returning_rows.push(
+                    eval_sql_returning_row(columns, &t_cols, &target.metadata, dr, tables)
+                        .inspect_err(|_| *tables = tables_snap.clone())?,
+                );
+            }
+            affected_count += 1;
             continue;
         }
         if !fire_sql_triggers(
@@ -28457,7 +28564,6 @@ fn exec_sql_delete(
                 table.rowids.remove(current);
             }
         }
-        deleted_rows.push(dr.to_vec());
         if foreign_keys_enabled {
             let changed_references = sql_foreign_key_delete_actions(
                 &tname,
@@ -28478,6 +28584,13 @@ fn exec_sql_delete(
             })?;
             default_references.extend(changed_references);
         }
+        if let Some(columns) = &returning_columns {
+            returning_rows.push(
+                eval_sql_returning_row(columns, &t_cols, &target.metadata, dr, tables)
+                    .inspect_err(|_| *tables = tables_snap.clone())?,
+            );
+        }
+        affected_count += 1;
         fire_sql_triggers(
             &tname,
             SqlTriggerOp::Delete,
@@ -28516,28 +28629,20 @@ fn exec_sql_delete(
             return Err("Error: stepping, FOREIGN KEY constraint failed (19)\n".to_string());
         }
     }
-    let output = if let Some(rcols) = returning_cols {
+    let output = if let Some(columns) = returning_columns {
         format_sql_returning(
-            &rcols,
-            &t_cols,
-            &target.metadata,
-            &deleted_rows,
-            tables,
+            &columns,
+            &returning_rows,
             json_mode,
             csv_mode,
             sep,
             row_sep,
             header_mode,
         )
-        .inspect_err(|_| *tables = tables_snap)?
     } else {
         String::new()
     };
-    let count = if is_view {
-        0
-    } else {
-        deleted_rows.len() as u64
-    };
+    let count = if is_view { 0 } else { affected_count };
     tables.changes.set(count);
     tables.total_changes.set(tables.total_changes.get() + count);
     Ok(output)

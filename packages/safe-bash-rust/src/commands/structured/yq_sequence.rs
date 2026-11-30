@@ -2152,18 +2152,28 @@ fn evaluate(
                         "!=" => !equal,
                         _ => both_empty && matches!(op, "<=" | ">="),
                     };
+                    let path = if both_empty {
+                        Vec::new()
+                    } else {
+                        candidate.replacement_path()
+                    };
+                    let reset_metadata = path.is_empty();
                     if emit(Candidate {
                         source: None,
                         value: Rc::new(JVal::Bool(value)),
-                        path: candidate.replacement_path(),
+                        path,
                         key_node: None,
                         key_parsed: candidate.key_parsed,
                         key_quote: candidate.key_quote,
                         parsed_children: false,
                         missing: false,
                         root: false,
-                        document: if both_empty { None } else { candidate.document },
-                        origin: if both_empty { 0 } else { candidate.origin },
+                        document: if reset_metadata {
+                            None
+                        } else {
+                            candidate.document
+                        },
+                        origin: if reset_metadata { 0 } else { candidate.origin },
                         scalar_text: None,
                         style: None,
                     })?
@@ -2236,22 +2246,25 @@ fn evaluate(
                     } else {
                         arithmetic_style(first, second, op, &value)?
                     };
+                    let path = if comparison {
+                        first.replacement_path()
+                    } else {
+                        first.path.clone()
+                    };
+                    let reset_metadata = comparison && path.is_empty();
                     if emit(Candidate {
                         parsed_children: !matches!(value, JVal::Array(_) | JVal::Object(_))
                             && first.parsed_children,
                         source: None,
                         value: Rc::new(value),
-                        path: if comparison {
-                            first.replacement_path()
-                        } else {
-                            first.path.clone()
-                        },
+                        path,
                         key_node: if comparison { None } else { first.key_node },
                         missing: false,
                         style,
                         scalar_text: None,
                         root: false,
-                        origin: first.origin,
+                        document: if reset_metadata { None } else { first.document },
+                        origin: if reset_metadata { 0 } else { first.origin },
                         ..first.clone()
                     })?
                     .is_break()

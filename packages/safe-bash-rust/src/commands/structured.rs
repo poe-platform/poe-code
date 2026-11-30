@@ -6352,7 +6352,7 @@ fn parse_yq_input_docs_with_meta(
     file_index: usize,
     use_plus_xml: bool,
 ) -> Result<Vec<(String, YqDocMeta)>, String> {
-    let fname = filename.unwrap_or("");
+    let fname = filename.unwrap_or("-");
     let single_meta = || YqDocMeta {
         file_index,
         doc_index: 0,

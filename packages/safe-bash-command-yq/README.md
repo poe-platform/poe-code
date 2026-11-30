@@ -101,6 +101,8 @@ Computed object keys such as `{("x", "y"): .a}` produce one result per key;
 repeated keys replace the earlier value.
 Scalar literals do not inherit filenames, document indexes, or paths from selected
 nodes. `select(false) | 1` still produces `1` after the selection becomes empty.
+Comparisons reset this metadata for root or literal left operands; field operands
+retain it, including after arithmetic. Arithmetic alone preserves source metadata.
 Explicit `null` expressions print `null`; empty input documents retain their blank spelling.
 JSON output preserves numeric spellings such as `1.20`, `1e+03`, and `-0.0`
 from YAML input and expression literals. Arithmetic retains float types: `1.0 + 1`

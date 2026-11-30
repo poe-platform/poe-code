@@ -962,7 +962,7 @@ export class Evaluator {
             const equal = bothEmpty || nodeTag(candidate.node, yaml) === "!!null";
             const result = operator === "==" ? equal : operator === "!=" ? !equal : bothEmpty && (operator === "<=" || operator === ">=");
             const node = scalar(yaml, this.work, result);
-            if (bothEmpty) {
+            if (bothEmpty || !candidate.ancestry) {
               this.work.node();
               output.push({node, isDerived: true, document: {
                 doc: new yaml.Document(node), filename: "", fileIndex: 0, documentIndex: 0, format: "yaml",
@@ -974,6 +974,11 @@ export class Evaluator {
         for (const first of left) for (const second of right) {
           const node = await this.binary(operator, first, second);
           const result = this.child(node, first);
+          if (["==", "!=", "<", "<=", ">", ">="].includes(operator) && !result.ancestry) {
+            this.work.node();
+            result.document = { doc: new yaml.Document(node), filename: "", fileIndex: 0, documentIndex: 0, format: "yaml" };
+            result.outputOrigin = { fileIndex: 0, documentIndex: 0 };
+          }
           if (["+", "-", "*", "/", "%"].includes(operator) && first.keyNode !== undefined) {
             result.keyNode = first.keyNode;
             if (first.ancestry) result.ancestry = first.ancestry;

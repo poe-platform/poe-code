@@ -1,5 +1,29 @@
-use super::ZeroRegex;
+use super::{JVal, JqFault, ZeroRegex, split_jq_top};
 use mcp_protocol_rust::unicode::general_category;
+
+pub(super) fn evaluate(
+    args: &str,
+    input: &JVal,
+    evaluate: &mut dyn FnMut(&str) -> Result<Vec<String>, JqFault>,
+) -> Result<JVal, JqFault> {
+    let JVal::Str(text) = input else {
+        return Err("can only substitute strings".into());
+    };
+    let parts = split_jq_top(args, ';')
+        .or_else(|| split_jq_top(args, ','))
+        .filter(|parts| parts.len() == 2)
+        .ok_or("sub expects two arguments")?;
+    let pattern = evaluate(parts[0].trim())?
+        .into_iter()
+        .next()
+        .unwrap_or_default();
+    let replacement = evaluate(parts[1].trim())?
+        .into_iter()
+        .next()
+        .unwrap_or_default();
+    let rx = ZeroRegex::yq(&pattern)?;
+    Ok(JVal::Str(replace(text, &rx, &replacement)))
+}
 
 pub(super) fn replace(text: &str, rx: &ZeroRegex, replacement: &str) -> String {
     let mut out = String::new();

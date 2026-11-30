@@ -3481,7 +3481,7 @@ fn evaluate(
                 Some(expression[pos + 1..expression.len() - 1].trim()),
             )
         });
-    if matches!(name, "match" | "capture")
+    if matches!(name, "match" | "capture" | "sub")
         && let Some(argument) = argument
     {
         for input in inputs {
@@ -3508,29 +3508,45 @@ fn evaluate(
                         .collect(),
                 )
             };
-            if super::yq_regex::extract(
-                name,
-                argument,
-                &input.value,
-                vars,
-                &mut arguments,
-                &mut |value| {
-                    emit(Candidate {
-                        source: None,
-                        value: Rc::new(value),
-                        path: input.replacement_path(),
-                        key_node: None,
-                        parsed_children: false,
-                        style: None,
-                        scalar_text: None,
-                        missing: false,
-                        root: false,
-                        ..input.clone()
-                    })
-                },
-            )?
-            .is_break()
-            {
+            let mut output = |value: JVal| {
+                let style = if name == "sub" {
+                    input
+                        .style
+                        .as_ref()
+                        .and_then(|style| style.updated(&input.value, &value))
+                } else {
+                    None
+                };
+                emit(Candidate {
+                    source: None,
+                    value: Rc::new(value),
+                    path: input.replacement_path(),
+                    key_node: None,
+                    parsed_children: false,
+                    style,
+                    scalar_text: None,
+                    missing: false,
+                    root: false,
+                    ..input.clone()
+                })
+            };
+            let flow = if name == "sub" {
+                output(super::yq_sub::evaluate(
+                    argument,
+                    &input.value,
+                    &mut arguments,
+                )?)?
+            } else {
+                super::yq_regex::extract(
+                    name,
+                    argument,
+                    &input.value,
+                    vars,
+                    &mut arguments,
+                    &mut output,
+                )?
+            };
+            if flow.is_break() {
                 return Ok(ControlFlow::Break(()));
             }
         }

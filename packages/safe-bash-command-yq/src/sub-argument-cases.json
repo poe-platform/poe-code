@@ -130,5 +130,621 @@
     "exitCode": 0,
     "stdout": "\";, b\"\n",
     "stderr": ""
+  },
+  {
+    "args": [
+      "-ojson",
+      "-I0",
+      "sub(\"a\";1)"
+    ],
+    "input": "\"a\"\n",
+    "exitCode": 0,
+    "stdout": "\"1\"\n",
+    "stderr": ""
+  },
+  {
+    "args": [
+      "-ojson",
+      "-I0",
+      "sub(\"a\";true)"
+    ],
+    "input": "\"a\"\n",
+    "exitCode": 0,
+    "stdout": "\"true\"\n",
+    "stderr": ""
+  },
+  {
+    "args": [
+      "-ojson",
+      "-I0",
+      "sub(\"a\";null)"
+    ],
+    "input": "\"a\"\n",
+    "exitCode": 0,
+    "stdout": "\"null\"\n",
+    "stderr": ""
+  },
+  {
+    "args": [
+      "-ojson",
+      "-I0",
+      "sub(\"a\";[])"
+    ],
+    "input": "\"a\"\n",
+    "exitCode": 0,
+    "stdout": "\"\"\n",
+    "stderr": ""
+  },
+  {
+    "args": [
+      "-ojson",
+      "-I0",
+      "sub(\"a\";[\"a\"])"
+    ],
+    "input": "\"a\"\n",
+    "exitCode": 0,
+    "stdout": "\"\"\n",
+    "stderr": ""
+  },
+  {
+    "args": [
+      "-ojson",
+      "-I0",
+      "sub(\"a\";{})"
+    ],
+    "input": "\"a\"\n",
+    "exitCode": 0,
+    "stdout": "\"{}\"\n",
+    "stderr": ""
+  },
+  {
+    "args": [
+      "-ojson",
+      "-I0",
+      "sub(\"a\";{\"x\":1})"
+    ],
+    "input": "\"a\"\n",
+    "exitCode": 0,
+    "stdout": "\"\"\n",
+    "stderr": ""
+  },
+  {
+    "args": [
+      "-ojson",
+      "-I0",
+      "sub(\"a\";(\"X\",\"Y\"))"
+    ],
+    "input": "\"a\"\n",
+    "exitCode": 0,
+    "stdout": "\"X\"\n",
+    "stderr": ""
+  },
+  {
+    "args": [
+      "-ojson",
+      "-I0",
+      "sub(\"a\";select(false))"
+    ],
+    "input": "\"a\"\n",
+    "exitCode": 0,
+    "stdout": "\"\"\n",
+    "stderr": ""
+  },
+  {
+    "args": [
+      "-ojson",
+      "-I0",
+      "sub(\"a\";(select(false),\"Y\"))"
+    ],
+    "input": "\"a\"\n",
+    "exitCode": 0,
+    "stdout": "\"Y\"\n",
+    "stderr": ""
+  },
+  {
+    "args": [
+      "-ojson",
+      "-I0",
+      "sub([];\"X\")"
+    ],
+    "input": "\"a{}b\"\n",
+    "exitCode": 0,
+    "stdout": "\"XaX{X}XbX\"\n",
+    "stderr": ""
+  },
+  {
+    "args": [
+      "-ojson",
+      "-I0",
+      "sub([\"a\"];\"X\")"
+    ],
+    "input": "\"a{}b\"\n",
+    "exitCode": 0,
+    "stdout": "\"XaX{X}XbX\"\n",
+    "stderr": ""
+  },
+  {
+    "args": [
+      "-ojson",
+      "-I0",
+      "sub({};\"X\")"
+    ],
+    "input": "\"a{}b\"\n",
+    "exitCode": 0,
+    "stdout": "\"aXb\"\n",
+    "stderr": ""
+  },
+  {
+    "args": [
+      "-ojson",
+      "-I0",
+      "sub({\"x\":1};\"X\")"
+    ],
+    "input": "\"a{}b\"\n",
+    "exitCode": 0,
+    "stdout": "\"XaX{X}XbX\"\n",
+    "stderr": ""
+  },
+  {
+    "args": [
+      "-ojson",
+      "-I0",
+      "sub((\"a\",\"b\");\"X\")"
+    ],
+    "input": "\"a{}b\"\n",
+    "exitCode": 0,
+    "stdout": "\"X{}b\"\n",
+    "stderr": ""
+  },
+  {
+    "args": [
+      "-ojson",
+      "-I0",
+      "sub(select(false);\"X\")"
+    ],
+    "input": "\"a{}b\"\n",
+    "exitCode": 0,
+    "stdout": "\"XaX{X}XbX\"\n",
+    "stderr": ""
+  },
+  {
+    "args": [
+      "-ojson",
+      "-I0",
+      "sub(\"a\",1)"
+    ],
+    "input": "\"a\"\n",
+    "exitCode": 0,
+    "stdout": "\"1\"\n",
+    "stderr": ""
+  },
+  {
+    "args": [
+      "-ojson",
+      "-I0",
+      "sub(\"a\",true)"
+    ],
+    "input": "\"a\"\n",
+    "exitCode": 0,
+    "stdout": "\"true\"\n",
+    "stderr": ""
+  },
+  {
+    "args": [
+      "-ojson",
+      "-I0",
+      "sub(\"a\",null)"
+    ],
+    "input": "\"a\"\n",
+    "exitCode": 0,
+    "stdout": "\"null\"\n",
+    "stderr": ""
+  },
+  {
+    "args": [
+      "-ojson",
+      "-I0",
+      "sub(\"a\",[])"
+    ],
+    "input": "\"a\"\n",
+    "exitCode": 0,
+    "stdout": "\"\"\n",
+    "stderr": ""
+  },
+  {
+    "args": [
+      "-ojson",
+      "-I0",
+      "sub(\"a\",[\"a\"])"
+    ],
+    "input": "\"a\"\n",
+    "exitCode": 0,
+    "stdout": "\"\"\n",
+    "stderr": ""
+  },
+  {
+    "args": [
+      "-ojson",
+      "-I0",
+      "sub(\"a\",{})"
+    ],
+    "input": "\"a\"\n",
+    "exitCode": 0,
+    "stdout": "\"{}\"\n",
+    "stderr": ""
+  },
+  {
+    "args": [
+      "-ojson",
+      "-I0",
+      "sub(\"a\",{\"x\":1})"
+    ],
+    "input": "\"a\"\n",
+    "exitCode": 0,
+    "stdout": "\"\"\n",
+    "stderr": ""
+  },
+  {
+    "args": [
+      "-ojson",
+      "-I0",
+      "sub(\"a\",(\"X\",\"Y\"))"
+    ],
+    "input": "\"a\"\n",
+    "exitCode": 0,
+    "stdout": "\"X\"\n",
+    "stderr": ""
+  },
+  {
+    "args": [
+      "-ojson",
+      "-I0",
+      "sub(\"a\",select(false))"
+    ],
+    "input": "\"a\"\n",
+    "exitCode": 0,
+    "stdout": "\"\"\n",
+    "stderr": ""
+  },
+  {
+    "args": [
+      "-ojson",
+      "-I0",
+      "sub(\"a\",(select(false),\"Y\"))"
+    ],
+    "input": "\"a\"\n",
+    "exitCode": 0,
+    "stdout": "\"Y\"\n",
+    "stderr": ""
+  },
+  {
+    "args": [
+      "-ojson",
+      "-I0",
+      "sub([],\"X\")"
+    ],
+    "input": "\"a{}b\"\n",
+    "exitCode": 0,
+    "stdout": "\"XaX{X}XbX\"\n",
+    "stderr": ""
+  },
+  {
+    "args": [
+      "-ojson",
+      "-I0",
+      "sub([\"a\"],\"X\")"
+    ],
+    "input": "\"a{}b\"\n",
+    "exitCode": 0,
+    "stdout": "\"XaX{X}XbX\"\n",
+    "stderr": ""
+  },
+  {
+    "args": [
+      "-ojson",
+      "-I0",
+      "sub({},\"X\")"
+    ],
+    "input": "\"a{}b\"\n",
+    "exitCode": 0,
+    "stdout": "\"aXb\"\n",
+    "stderr": ""
+  },
+  {
+    "args": [
+      "-ojson",
+      "-I0",
+      "sub({\"x\":1},\"X\")"
+    ],
+    "input": "\"a{}b\"\n",
+    "exitCode": 0,
+    "stdout": "\"XaX{X}XbX\"\n",
+    "stderr": ""
+  },
+  {
+    "args": [
+      "-ojson",
+      "-I0",
+      "sub((\"a\",\"b\"),\"X\")"
+    ],
+    "input": "\"a{}b\"\n",
+    "exitCode": 0,
+    "stdout": "\"X{}b\"\n",
+    "stderr": ""
+  },
+  {
+    "args": [
+      "-ojson",
+      "-I0",
+      "sub(select(false),\"X\")"
+    ],
+    "input": "\"a{}b\"\n",
+    "exitCode": 0,
+    "stdout": "\"XaX{X}XbX\"\n",
+    "stderr": ""
+  },
+  {
+    "args": [
+      "-ojson",
+      "-I0",
+      ". as $r | .text | sub(\"a\"; $r.arg)"
+    ],
+    "input": "arg: 0x12\ntext: a\n",
+    "exitCode": 0,
+    "stdout": "\"0x12\"\n",
+    "stderr": ""
+  },
+  {
+    "args": [
+      "-ojson",
+      "-I0",
+      ". as $r | .text | sub($r.arg; \"X\")"
+    ],
+    "input": "arg: 0x12\ntext: \"0x12 1.00 True ~ 012 abc p\"\n",
+    "exitCode": 0,
+    "stdout": "\"X 1.00 True ~ 012 abc p\"\n",
+    "stderr": ""
+  },
+  {
+    "args": [
+      "-ojson",
+      "-I0",
+      ". as $r | .text | sub(\"a\"; $r.arg)"
+    ],
+    "input": "arg: 1.00\ntext: a\n",
+    "exitCode": 0,
+    "stdout": "\"1.00\"\n",
+    "stderr": ""
+  },
+  {
+    "args": [
+      "-ojson",
+      "-I0",
+      ". as $r | .text | sub($r.arg; \"X\")"
+    ],
+    "input": "arg: 1.00\ntext: \"0x12 1.00 True ~ 012 abc p\"\n",
+    "exitCode": 0,
+    "stdout": "\"0x12 X True ~ 012 abc p\"\n",
+    "stderr": ""
+  },
+  {
+    "args": [
+      "-ojson",
+      "-I0",
+      ". as $r | .text | sub(\"a\"; $r.arg)"
+    ],
+    "input": "arg: True\ntext: a\n",
+    "exitCode": 0,
+    "stdout": "\"True\"\n",
+    "stderr": ""
+  },
+  {
+    "args": [
+      "-ojson",
+      "-I0",
+      ". as $r | .text | sub($r.arg; \"X\")"
+    ],
+    "input": "arg: True\ntext: \"0x12 1.00 True ~ 012 abc p\"\n",
+    "exitCode": 0,
+    "stdout": "\"0x12 1.00 X ~ 012 abc p\"\n",
+    "stderr": ""
+  },
+  {
+    "args": [
+      "-ojson",
+      "-I0",
+      ". as $r | .text | sub(\"a\"; $r.arg)"
+    ],
+    "input": "arg: ~\ntext: a\n",
+    "exitCode": 0,
+    "stdout": "\"~\"\n",
+    "stderr": ""
+  },
+  {
+    "args": [
+      "-ojson",
+      "-I0",
+      ". as $r | .text | sub($r.arg; \"X\")"
+    ],
+    "input": "arg: ~\ntext: \"0x12 1.00 True ~ 012 abc p\"\n",
+    "exitCode": 0,
+    "stdout": "\"0x12 1.00 True X 012 abc p\"\n",
+    "stderr": ""
+  },
+  {
+    "args": [
+      "-ojson",
+      "-I0",
+      ". as $r | .text | sub(\"a\"; $r.arg)"
+    ],
+    "input": "arg: !!str 012\ntext: a\n",
+    "exitCode": 0,
+    "stdout": "\"012\"\n",
+    "stderr": ""
+  },
+  {
+    "args": [
+      "-ojson",
+      "-I0",
+      ". as $r | .text | sub($r.arg; \"X\")"
+    ],
+    "input": "arg: !!str 012\ntext: \"0x12 1.00 True ~ 012 abc p\"\n",
+    "exitCode": 0,
+    "stdout": "\"0x12 1.00 True ~ X abc p\"\n",
+    "stderr": ""
+  },
+  {
+    "args": [
+      "-ojson",
+      "-I0",
+      ". as $r | .text | sub(\"a\"; $r.arg)"
+    ],
+    "input": "arg: !!int \"012\"\ntext: a\n",
+    "exitCode": 0,
+    "stdout": "\"012\"\n",
+    "stderr": ""
+  },
+  {
+    "args": [
+      "-ojson",
+      "-I0",
+      ". as $r | .text | sub($r.arg; \"X\")"
+    ],
+    "input": "arg: !!int \"012\"\ntext: \"0x12 1.00 True ~ 012 abc p\"\n",
+    "exitCode": 0,
+    "stdout": "\"0x12 1.00 True ~ X abc p\"\n",
+    "stderr": ""
+  },
+  {
+    "args": [
+      "-ojson",
+      "-I0",
+      ". as $r | .text | sub(\"a\"; $r.arg)"
+    ],
+    "input": "arg: !custom abc\ntext: a\n",
+    "exitCode": 0,
+    "stdout": "\"abc\"\n",
+    "stderr": ""
+  },
+  {
+    "args": [
+      "-ojson",
+      "-I0",
+      ". as $r | .text | sub($r.arg; \"X\")"
+    ],
+    "input": "arg: !custom abc\ntext: \"0x12 1.00 True ~ 012 abc p\"\n",
+    "exitCode": 0,
+    "stdout": "\"0x12 1.00 True ~ 012 X p\"\n",
+    "stderr": ""
+  },
+  {
+    "args": [
+      "-ojson",
+      "-I0",
+      ". as $r | .text | sub(\"a\"; $r.arg)"
+    ],
+    "input": "arg: {}\ntext: a\n",
+    "exitCode": 0,
+    "stdout": "\"\"\n",
+    "stderr": ""
+  },
+  {
+    "args": [
+      "-ojson",
+      "-I0",
+      ". as $r | .text | sub($r.arg; \"X\")"
+    ],
+    "input": "arg: {}\ntext: \"0x12 1.00 True ~ 012 abc p\"\n",
+    "exitCode": 0,
+    "stdout": "\"X0XxX1X2X X1X.X0X0X XTXrXuXeX X~X X0X1X2X XaXbXcX XpX\"\n",
+    "stderr": ""
+  },
+  {
+    "args": [
+      "-ojson",
+      "-I0",
+      ". as $r | .text | sub(\"a\"; $r.arg)"
+    ],
+    "input": "arg: [a]\ntext: a\n",
+    "exitCode": 0,
+    "stdout": "\"\"\n",
+    "stderr": ""
+  },
+  {
+    "args": [
+      "-ojson",
+      "-I0",
+      ". as $r | .text | sub($r.arg; \"X\")"
+    ],
+    "input": "arg: [a]\ntext: \"0x12 1.00 True ~ 012 abc p\"\n",
+    "exitCode": 0,
+    "stdout": "\"X0XxX1X2X X1X.X0X0X XTXrXuXeX X~X X0X1X2X XaXbXcX XpX\"\n",
+    "stderr": ""
+  },
+  {
+    "args": [
+      "-ojson",
+      "-I0",
+      ". as $r | .text | sub(\"a\"; $r.ref)"
+    ],
+    "input": "arg: &p a\nref: *p\ntext: a\n",
+    "exitCode": 0,
+    "stdout": "\"p\"\n",
+    "stderr": ""
+  },
+  {
+    "args": [
+      "-ojson",
+      "-I0",
+      ". as $r | .text | sub($r.ref; \"X\")"
+    ],
+    "input": "arg: &p a\nref: *p\ntext: \"0x12 1.00 True ~ 012 abc p\"\n",
+    "exitCode": 0,
+    "stdout": "\"0x12 1.00 True ~ 012 abc X\"\n",
+    "stderr": ""
+  },
+  {
+    "args": [
+      "-ojson",
+      "-I0",
+      "{} as $r | sub(\"a\"; $r)"
+    ],
+    "input": "a\n",
+    "exitCode": 0,
+    "stdout": "\"{}\"\n",
+    "stderr": ""
+  },
+  {
+    "args": [
+      "-ojson",
+      "-I0",
+      "[{}] | .[0] as $r | \"a\" | sub(\"a\"; $r)"
+    ],
+    "input": "a\n",
+    "exitCode": 0,
+    "stdout": "\"{}\"\n",
+    "stderr": ""
+  },
+  {
+    "args": [
+      "-ojson",
+      "-I0",
+      "sub(\"a\"; (\"X\", error(\"later\")))"
+    ],
+    "input": "a\n",
+    "exitCode": 1,
+    "stdout": "",
+    "stderr": "Error: later\n"
+  },
+  {
+    "args": [
+      "-ojson",
+      "-I0",
+      "sub((\"a\", error(\"later\")); \"X\")"
+    ],
+    "input": "a\n",
+    "exitCode": 1,
+    "stdout": "",
+    "stderr": "Error: later\n"
   }
 ]

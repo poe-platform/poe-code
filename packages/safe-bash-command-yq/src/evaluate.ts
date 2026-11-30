@@ -1446,12 +1446,12 @@ export class Evaluator {
         }
         continue;
       }
+      const spelling = (candidate: Candidate | undefined) => !candidate ? "" : this.work.emptyMapLiterals.has(candidate.node) ? "{}" : yaml.isAlias(candidate.node) ? candidate.node.source : yaml.isScalar(candidate.node) ? scalarText(candidate.node, yaml) : "";
       let result: unknown;
       if (name === "match" || name === "capture") {
         if (nodeTag(base.node, yaml) !== "!!str") throw new MikeError(`cannot match with ${nodeTag(base.node, yaml)}, can only match strings. Hint: Most often you'll want to use '|=' over '=' for this operation`);
         const argument = (await next(expression.args[0]!, [input], false))[0];
         const flags = expression.args[1] && (await next(expression.args[1], [input], false))[0];
-        const spelling = (candidate: Candidate | undefined) => !candidate ? "" : this.work.emptyMapLiterals.has(candidate.node) ? "{}" : yaml.isAlias(candidate.node) ? candidate.node.source : yaml.isScalar(candidate.node) ? scalarText(candidate.node, yaml) : "";
         const params = spelling(flags);
         if (params.includes("i")) throw new MikeError("'i' is not a valid option for match. To ignore case, use an expression like match(\"(?i)cat\")");
         const remaining = params.split("g").join("");
@@ -1511,8 +1511,7 @@ export class Evaluator {
         const pattern = (await next(expression.args[0]!, [input], false))[0];
         const replacement = (await next(expression.args[1]!, [input], false))[0];
         const text = await this.substitute(String(value(base.node, yaml)),
-          pattern && yaml.isScalar(pattern.node) ? scalarText(pattern.node, yaml) : "",
-          replacement && yaml.isScalar(replacement.node) ? scalarText(replacement.node, yaml) : "");
+          spelling(pattern), spelling(replacement));
         const node = await cloneNode(base.node, yaml, this.work);
         if (yaml.isScalar(node)) { node.value = text; node.source = text; }
         output.push(this.child(node, input));

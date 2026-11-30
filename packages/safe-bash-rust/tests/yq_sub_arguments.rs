@@ -66,3 +66,15 @@ fn jq_sub_keeps_semicolon_arguments_and_quoted_commas() {
         (0, "\"a;b\"\n", "")
     );
 }
+
+#[test]
+fn jq_sub_and_gsub_keep_all_replacement_results() {
+    for (function, expected) in [("sub", "[\"Xa\",\"Ya\"]\n"), ("gsub", "[\"XX\",\"YY\"]\n")] {
+        let (mut shell, _) = Shell::with_memory_fs();
+        let result = shell
+            .exec(&format!(r#"jq -nc '["aa" | {function}("a"; ("X","Y"))]'"#))
+            .unwrap();
+        assert_eq!(result.exit_code, 0, "{}", result.stderr);
+        assert_eq!(result.stdout, expected);
+    }
+}

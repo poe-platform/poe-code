@@ -189,7 +189,7 @@ export async function replace(candidate: Candidate, incoming: Node, yaml: YamlMo
   if (candidate.parent) {
     if (yaml.isMap(candidate.parent)) (candidate.parent.items[candidate.slot!] as Pair).value = node;
     else candidate.parent.items[candidate.slot!] = node;
-  } else if (candidate.isDocumentRoot) candidate.document.doc.contents = node;
+  } else if (candidate.isDocumentRoot || previous === candidate.document.doc.contents) candidate.document.doc.contents = node;
   candidate.node = node;
 }
 

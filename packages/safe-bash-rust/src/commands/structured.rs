@@ -119,6 +119,7 @@ struct YqDocMeta {
     doc_index: usize,
     filename: String,
     head_comment: String,
+    document_start: bool,
     anchors: BTreeMap<String, String>,
     aliases: BTreeMap<String, String>,
     styles: BTreeMap<String, String>,
@@ -378,6 +379,7 @@ fn extract_yaml_doc_meta(
         doc_index,
         filename: filename.to_string(),
         head_comment: head_comments.join("\n"),
+        document_start: false,
         scalar_text: None,
         anchors,
         aliases,
@@ -5839,9 +5841,19 @@ fn cmd_yq(
         for (index, candidate) in candidates.iter().enumerate() {
             let v = &*candidate.value;
             let style = style_at(index);
-            let header = style.map_or_else(String::new, |style| {
-                style.document_header.clone() + if style.document_start && !no_doc { "---\n" } else { "" }
+            let meta = candidate.document.and_then(|document| doc_metas.get(document))
+                .filter(|_| candidate.root);
+            let mut header = meta.map_or_else(String::new, |meta| {
+                meta.head_comment.lines().map(|line| format!("# {line}\n")).collect()
             });
+            if let Some(style) = style {
+                header.push_str(&style.document_header);
+            }
+            let separator = index > 0 && candidates[index - 1].origin != candidate.origin;
+            if !no_doc && !separator && (style.is_some_and(|style| style.document_start)
+                || meta.is_some_and(|meta| meta.document_start)) {
+                header.push_str("---\n");
+            }
             if style.is_some_and(|style| style.empty_document) {
                 yaml_docs.push(if header.is_empty() { "\n".into() } else { header });
                 continue;
@@ -5878,12 +5890,7 @@ fn cmd_yq(
                 } else {
                     BTreeMap::new()
                 };
-                let head_comment: String = if candidate.root
-                    && let Some(meta) = candidate.document.and_then(|document| doc_metas.get(document))
-                {
-                    meta.head_comment.lines().map(|line| format!("# {line}\n")).collect()
-                } else { String::new() };
-                yaml_docs.push(header + &head_comment + &jval_to_yaml(
+                yaml_docs.push(header + &jval_to_yaml(
                     v,
                     0,
                     yaml_indent,
@@ -6568,7 +6575,8 @@ fn parse_yq_input_docs_with_meta(
     let mut docs = Vec::new();
     let mut current_doc = String::new();
     let mut started = false;
-    let finish = |doc: &mut String, docs: &mut Vec<_>| {
+    let mut document_start = false;
+    let finish = |doc: &mut String, docs: &mut Vec<_>, document_start: bool| {
         let unicode_breaks = doc.contains(['\u{85}', '\u{2028}', '\u{2029}']);
         let syntax = config_mutations_rust::yaml::document::scan_yq(
             &doc.encode_utf16().collect::<Vec<_>>(),
@@ -6585,6 +6593,7 @@ fn parse_yq_input_docs_with_meta(
             _ => None,
         };
         let mut meta = extract_yaml_doc_meta(doc, file_index, docs.len(), fname);
+        meta.document_start = document_start;
         // Line splitting cannot represent explicit or multiline scalar mapping keys.
         // Use the parser's decoded keys and scalar text for these documents.
         use config_mutations_rust::{value::Value, yaml::document::{self, Kind}};
@@ -6641,16 +6650,18 @@ fn parse_yq_input_docs_with_meta(
         };
         let content = if let Some(rest) = marker_tail("---") {
             if started {
-                finish(&mut current_doc, &mut docs)?;
+                finish(&mut current_doc, &mut docs, document_start)?;
             }
             started = true;
+            document_start = true;
             rest.trim_start()
         } else if marker_tail("...").is_some_and(|rest| {
             let rest = rest.trim_start();
             rest.is_empty() || rest.starts_with('#')
         }) {
-            finish(&mut current_doc, &mut docs)?;
+            finish(&mut current_doc, &mut docs, document_start)?;
             started = false;
+            document_start = false;
             continue;
         } else {
             line
@@ -6663,7 +6674,7 @@ fn parse_yq_input_docs_with_meta(
         }
     }
     if started || docs.is_empty() {
-        finish(&mut current_doc, &mut docs)?;
+        finish(&mut current_doc, &mut docs, document_start)?;
     }
     Ok(docs)
 }

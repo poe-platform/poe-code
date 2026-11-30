@@ -4113,7 +4113,7 @@ fn evaluate(
                 },
                 parsed_children: preserves_input && input.parsed_children,
                 document: input.document,
-                root: input.root && preserves_input,
+                root: input.root && (preserves_input || explodes_input),
                 origin: if default_origin { 0 } else { input.origin },
                 style,
                 scalar_text: if preserves_input || name == "del" {

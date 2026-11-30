@@ -326,7 +326,7 @@ impl Style {
     }
 
     pub fn exploded(&self) -> Option<Rc<Self>> {
-        Self::new(
+        let mut style = Self::new(
             self.quote.get(),
             self.key_quote.get(),
             None,
@@ -346,7 +346,17 @@ impl Style {
             self.scalar_text.clone(),
             self.line_comment.clone(),
             self.tagged.get(),
-        )
+        );
+        if self.document_start || !self.document_header.is_empty() || self.empty_document {
+            let presentation = Rc::make_mut(style.get_or_insert_with(Rc::default));
+            presentation.document_header = self.document_header.clone();
+            presentation.document_start = self.document_start;
+            presentation.empty_document = self.empty_document;
+            presentation.bytes = presentation
+                .bytes
+                .saturating_add(self.document_header.len());
+        }
+        style
     }
 
     // Merging a map into null creates block maps recursively, while sequences

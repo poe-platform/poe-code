@@ -1,3 +1,4 @@
+import "./yq-explode-document.wasm.test.mjs";
 import "./yq-shorthand-unicode.wasm.test.mjs";
 import "./yq-env-alias.wasm.test.mjs";
 import "./yq-security.wasm.test.mjs";

@@ -201,3 +201,18 @@ fn root_flow_spans_stop_at_the_closing_delimiter() {
         assert_eq!(doc.end, end);
     }
 }
+
+#[test]
+fn yq_flow_root_span_excludes_trailing_document_comments() {
+    use config_mutations_rust::yaml::document::{scan_yq, scan_yq_first};
+    for body in ["{x: 1}", "[1, {x: 2}]"] {
+        let source = text(&format!("# lead\n{body} # tail\n"));
+        let doc = scan_yq(&source).unwrap();
+        let root = &doc.nodes[doc.root];
+        assert_eq!(&source[root.start..root.end], text(body));
+        let first = scan_yq_first(&source).unwrap();
+        assert_eq!(first.end, source.len());
+        let config = scan(&source).unwrap();
+        assert_eq!(config.end, source.len());
+    }
+}

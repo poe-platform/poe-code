@@ -56,6 +56,15 @@ pub(super) fn extract(
         return Err(JqFault::Limit("maxMemoryBytes"));
     }
     let rx = ZeroRegex::yq(&pattern)?;
+    if name == "test" {
+        let mut matched = false;
+        rx.scan_bounded(text.as_bytes(), true, charge, |_, _, _| {
+            matched = true;
+            false
+        })
+        .ok_or(JqFault::Limit("maxSteps"))?;
+        return emit(JVal::Bool(matched));
+    }
     let mut previous_end = None;
     let mut remaining_bytes = vars.max_value_bytes;
     let mut flow = Ok(Continue(()));

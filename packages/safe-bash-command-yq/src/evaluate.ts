@@ -4,10 +4,6 @@ import type { Expression } from "./expression.js";
 import { cloneNode, decodeDocuments, dereference, hexIntegerError, nodeTag, replace, scalar, truth, type Candidate, type YamlModule } from "./nodes.js";
 import { customNumericTag, encodeNative, parseInteger, parseScalarFloat } from "./native-encoder.js";
 import { MikeError, type NativeWork } from "./native-work.js";
-import { EreLedger } from "safe-bash-regex-engine/ere/limits";
-import { EreSyntaxError, EreUnsupportedError, EreProfileLimitError } from "safe-bash-regex-engine/ere/errors";
-import { compileEre } from "safe-bash-regex-engine/ere/syntax";
-import { prepareUtf8EreSubject } from "safe-bash-regex-engine/ere/matcher";
 import { Pattern } from "safe-bash-regex-engine";
 import { Budget, ProgramError } from "safe-bash-regex-engine/text/budget";
 
@@ -39,7 +35,6 @@ function scalarText(node: Node, yaml: YamlModule): string {
 
 export class Evaluator {
   #warnedMerge = false;
-  #regex: EreLedger | undefined;
   constructor(readonly yaml: YamlModule, readonly work: NativeWork, readonly mergeSpec = false, readonly indent = 2, readonly compactSequence = false) {}
 
   async substitute(text: string, source: string, replacement: string): Promise<string> {
@@ -1458,7 +1453,7 @@ export class Evaluator {
       }
       const spelling = (candidate: Candidate | undefined) => !candidate ? "" : this.work.emptyMapLiterals.has(candidate.node) ? "{}" : yaml.isAlias(candidate.node) ? candidate.node.source : yaml.isScalar(candidate.node) ? scalarText(candidate.node, yaml) : "";
       let result: unknown;
-      if (name === "match" || name === "capture") {
+      if (name === "match" || name === "capture" || name === "test") {
         if (nodeTag(base.node, yaml) !== "!!str") throw new MikeError(`cannot match with ${nodeTag(base.node, yaml)}, can only match strings. Hint: Most often you'll want to use '|=' over '=' for this operation`);
         const argument = (await next(expression.args[0]!, [input], false))[0];
         const flags = expression.args[1] && (await next(expression.args[1], [input], false))[0];
@@ -1471,6 +1466,11 @@ export class Evaluator {
         const budget = new Budget({ ...this.work.context, signal: this.work.signal }, { maxSteps: this.work.limits.maxSteps });
         try {
           const pattern = new Pattern(source, true, false, "yq", "", { maxPatternInstructions: this.work.limits.maxSteps });
+          if (name === "test") {
+            const matched = await pattern.find(text, budget, 0);
+            output.push(this.child(scalar(yaml, this.work, matched !== undefined), input));
+            continue;
+          }
           const names = pattern.captureNames;
           let cursor = 0, previousEnd = -1, byteCursor = 0, byteOffset = 0;
           while (cursor <= text.length) {
@@ -1545,7 +1545,7 @@ export class Evaluator {
         output.push(this.child(scalar(yaml, this.work, parts.join(separator)), input));
         continue;
       }
-      if (name === "test" || name === "split") {
+      if (name === "split") {
         if (nodeTag(base.node, yaml) !== "!!str") throw new MikeError(`cannot ${name} ${nodeTag(base.node, yaml)}, can only ${name} strings`);
         const text = String(value(base.node, yaml));
         { const t = this.work.tick(text.length); if (t) await t; }
@@ -1554,42 +1554,20 @@ export class Evaluator {
             if (nodeTag(argument.node, yaml) !== "!!str") throw new MikeError(`${name} requires a string argument`);
             const pattern = String(value(argument.node, yaml));
             { const t = this.work.tick(pattern.length); if (t) await t; }
-            if (name === "split") {
-              const node = new yaml.YAMLSeq(); this.work.node();
-              if (!pattern) {
-                for (const part of text) { { const t = this.work.tick(); if (t) await t; } node.items.push(scalar(yaml, this.work, part)); }
-              } else {
-                let start = 0;
-                while (true) {
-                  { const t = this.work.tick(); if (t) await t; }
-                  const end = text.indexOf(pattern, start);
-                  node.items.push(scalar(yaml, this.work, text.slice(start, end < 0 ? text.length : end)));
-                  if (end < 0) break;
-                  start = end + pattern.length;
-                }
-              }
-              output.push(this.child(node, input));
+            const node = new yaml.YAMLSeq(); this.work.node();
+            if (!pattern) {
+              for (const part of text) { { const t = this.work.tick(); if (t) await t; } node.items.push(scalar(yaml, this.work, part)); }
             } else {
-              // The bounded grammar shares Go's ASCII ERE subset. Bracket
-              // escapes have different meanings in POSIX and Go; conservatively
-              // refuse patterns combining brackets and escapes.
-              if (pattern.includes("[") && pattern.includes("\\")) throw new MikeError("unsupported yq regex: brackets combined with escapes");
-              const ledger = this.#regex ??= new EreLedger({ maxExpansionBytes: this.work.limits.maxScalarBytes, maxExpansionFields: this.work.limits.maxNodes }, {
-                patternBytes: Infinity, subjectBytes: Infinity, work: this.work.limits.maxSteps,
-                states: Infinity, allocationUnits: Infinity,
-              });
-              const before = ledger.usage.work;
-              try {
-                const program = await compileEre(pattern, ledger, this.work.signal);
-                const subject = await prepareUtf8EreSubject(utf8Encoder.encode(text), ledger, this.work.signal, true);
-                const matched = await subject(program)(0);
-                output.push(this.child(scalar(yaml, this.work, matched !== undefined), input));
-              } catch (error) {
-                this.work.assertOpen();
-                if (error instanceof EreSyntaxError || error instanceof EreUnsupportedError || error instanceof EreProfileLimitError) throw new MikeError(error.message);
-                throw error;
-              } finally { { const t = this.work.tick(ledger.usage.work - before); if (t) await t; } }
+              let start = 0;
+              while (true) {
+                { const t = this.work.tick(); if (t) await t; }
+                const end = text.indexOf(pattern, start);
+                node.items.push(scalar(yaml, this.work, text.slice(start, end < 0 ? text.length : end)));
+                if (end < 0) break;
+                start = end + pattern.length;
+              }
             }
+            output.push(this.child(node, input));
           }
           continue;
         }

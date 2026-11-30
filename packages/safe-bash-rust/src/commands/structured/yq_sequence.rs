@@ -3481,7 +3481,7 @@ fn evaluate(
                 Some(expression[pos + 1..expression.len() - 1].trim()),
             )
         });
-    if matches!(name, "match" | "capture" | "sub")
+    if matches!(name, "match" | "capture" | "test" | "sub")
         && let Some(argument) = argument
     {
         for input in inputs {

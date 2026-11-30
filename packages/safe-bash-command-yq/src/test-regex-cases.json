@@ -1,0 +1,373 @@
+{
+  "native": "Mike yq 4.53.3 and 4.54.3 audit",
+  "cases": [
+    {
+      "name": "test(\"(?i)a\")",
+      "args": [
+        "-o=json",
+        "-I=0",
+        "test(\"(?i)a\")"
+      ],
+      "input": "\"A\u00e9 1\\na\"\n",
+      "exitCode": 0,
+      "stdout": "true\n",
+      "stderr": ""
+    },
+    {
+      "name": "test(\"\\\\d\")",
+      "args": [
+        "-o=json",
+        "-I=0",
+        "test(\"\\\\d\")"
+      ],
+      "input": "\"A\u00e9 1\\na\"\n",
+      "exitCode": 0,
+      "stdout": "true\n",
+      "stderr": ""
+    },
+    {
+      "name": "test(\"[\\\\d]\")",
+      "args": [
+        "-o=json",
+        "-I=0",
+        "test(\"[\\\\d]\")"
+      ],
+      "input": "\"A\u00e9 1\\na\"\n",
+      "exitCode": 0,
+      "stdout": "true\n",
+      "stderr": ""
+    },
+    {
+      "name": "test(\"\\\\p{L}\")",
+      "args": [
+        "-o=json",
+        "-I=0",
+        "test(\"\\\\p{L}\")"
+      ],
+      "input": "\"A\u00e9 1\\na\"\n",
+      "exitCode": 0,
+      "stdout": "true\n",
+      "stderr": ""
+    },
+    {
+      "name": "test(\"[\\\\pL]\")",
+      "args": [
+        "-o=json",
+        "-I=0",
+        "test(\"[\\\\pL]\")"
+      ],
+      "input": "\"A\u00e9 1\\na\"\n",
+      "exitCode": 0,
+      "stdout": "true\n",
+      "stderr": ""
+    },
+    {
+      "name": "test(\"\\\\Q.a\\\\E\")",
+      "args": [
+        "-o=json",
+        "-I=0",
+        "test(\"\\\\Q.a\\\\E\")"
+      ],
+      "input": "\"A\u00e9 1\\na\"\n",
+      "exitCode": 0,
+      "stdout": "false\n",
+      "stderr": ""
+    },
+    {
+      "name": "test(\"a{1001}\")",
+      "args": [
+        "-o=json",
+        "-I=0",
+        "test(\"a{1001}\")"
+      ],
+      "input": "\"A\u00e9 1\\na\"\n",
+      "exitCode": 1,
+      "stdout": ""
+    },
+    {
+      "name": "test(\"(?=a)\")",
+      "args": [
+        "-o=json",
+        "-I=0",
+        "test(\"(?=a)\")"
+      ],
+      "input": "\"A\u00e9 1\\na\"\n",
+      "exitCode": 1,
+      "stdout": ""
+    },
+    {
+      "name": "test(\"(a)\\\\1\")",
+      "args": [
+        "-o=json",
+        "-I=0",
+        "test(\"(a)\\\\1\")"
+      ],
+      "input": "\"A\u00e9 1\\na\"\n",
+      "exitCode": 1,
+      "stdout": ""
+    },
+    {
+      "name": "test(\"(?s).\")",
+      "args": [
+        "-o=json",
+        "-I=0",
+        "test(\"(?s).\")"
+      ],
+      "input": "\"A\u00e9 1\\na\"\n",
+      "exitCode": 0,
+      "stdout": "true\n",
+      "stderr": ""
+    },
+    {
+      "name": "test(\"(?m)^a\")",
+      "args": [
+        "-o=json",
+        "-I=0",
+        "test(\"(?m)^a\")"
+      ],
+      "input": "\"A\u00e9 1\\na\"\n",
+      "exitCode": 0,
+      "stdout": "true\n",
+      "stderr": ""
+    },
+    {
+      "name": "test(\"a\";\"i\")",
+      "args": [
+        "-o=json",
+        "-I=0",
+        "test(\"a\";\"i\")"
+      ],
+      "input": "\"A1\"\n",
+      "exitCode": 1,
+      "stdout": ""
+    },
+    {
+      "name": "test((\"x\",\"A\"))",
+      "args": [
+        "-o=json",
+        "-I=0",
+        "test((\"x\",\"A\"))"
+      ],
+      "input": "\"A1\"\n",
+      "exitCode": 0,
+      "stdout": "false\n",
+      "stderr": ""
+    },
+    {
+      "name": "test(1)",
+      "args": [
+        "-o=json",
+        "-I=0",
+        "test(1)"
+      ],
+      "input": "\"A1\"\n",
+      "exitCode": 0,
+      "stdout": "true\n",
+      "stderr": ""
+    },
+    {
+      "name": "test(null)",
+      "args": [
+        "-o=json",
+        "-I=0",
+        "test(null)"
+      ],
+      "input": "\"A1\"\n",
+      "exitCode": 0,
+      "stdout": "false\n",
+      "stderr": ""
+    },
+    {
+      "name": "test([])",
+      "args": [
+        "-o=json",
+        "-I=0",
+        "test([])"
+      ],
+      "input": "\"A1\"\n",
+      "exitCode": 0,
+      "stdout": "true\n",
+      "stderr": ""
+    },
+    {
+      "name": "test(select(false))",
+      "args": [
+        "-o=json",
+        "-I=0",
+        "test(select(false))"
+      ],
+      "input": "\"A1\"\n",
+      "exitCode": 0,
+      "stdout": "true\n",
+      "stderr": ""
+    },
+    {
+      "name": "test(\"a\";\"g\")",
+      "args": [
+        "-o=json",
+        "-I=0",
+        "test(\"a\";\"g\")"
+      ],
+      "input": "\"A1\"\n",
+      "exitCode": 0,
+      "stdout": "false\n",
+      "stderr": ""
+    },
+    {
+      "name": "literal map match",
+      "args": [
+        "-o=json",
+        "-I=0",
+        "[test({})]"
+      ],
+      "input": "abc{}12nulltrue\n",
+      "exitCode": 0,
+      "stdout": "[true]\n",
+      "stderr": ""
+    },
+    {
+      "name": "literal map flags",
+      "args": [
+        "-o=json",
+        "-I=0",
+        "[test(\"a\";{})]"
+      ],
+      "input": "aaa\n",
+      "exitCode": 1,
+      "stdout": "",
+      "stderr": "Error: unrecognised match params '{}', please see docs at https://mikefarah.gitbook.io/yq/operators/string-operators\n"
+    },
+    {
+      "name": "nonempty map match",
+      "args": [
+        "-o=json",
+        "-I=0",
+        "[test({\"x\":1})]"
+      ],
+      "input": "abc{}12nulltrue\n",
+      "exitCode": 0,
+      "stdout": "[true]\n",
+      "stderr": ""
+    },
+    {
+      "name": "empty array flags",
+      "args": [
+        "-o=json",
+        "-I=0",
+        "[test(\"a\";[])]"
+      ],
+      "input": "aaa\n",
+      "exitCode": 0,
+      "stdout": "[true]\n",
+      "stderr": ""
+    },
+    {
+      "name": "number flags",
+      "args": [
+        "-o=json",
+        "-I=0",
+        "[test(\"a\";12)]"
+      ],
+      "input": "aaa\n",
+      "exitCode": 1,
+      "stdout": "",
+      "stderr": "Error: unrecognised match params '12', please see docs at https://mikefarah.gitbook.io/yq/operators/string-operators\n"
+    },
+    {
+      "name": "boolean match",
+      "args": [
+        "-o=json",
+        "-I=0",
+        "[test(true)]"
+      ],
+      "input": "abc{}12nulltrue\n",
+      "exitCode": 0,
+      "stdout": "[true]\n",
+      "stderr": ""
+    },
+    {
+      "name": "alias pattern",
+      "args": [
+        "-o=json",
+        "-I=0",
+        ". as $r | .text | test($r.ref)"
+      ],
+      "input": "pattern: &p a\nref: *p\ntext: apple\n",
+      "exitCode": 0,
+      "stdout": "true\n",
+      "stderr": ""
+    },
+    {
+      "name": "alias flags",
+      "args": [
+        "-o=json",
+        "-I=0",
+        ". as $r | .text | [test(\"a\";$r.ref)]"
+      ],
+      "input": "flags: &g ignored\nref: *g\ntext: aaa\n",
+      "exitCode": 0,
+      "stdout": "[true]\n",
+      "stderr": ""
+    },
+    {
+      "name": "scalar spelling",
+      "args": [
+        "-o=json",
+        "-I=0",
+        ". as $r | .text | test($r.pattern)"
+      ],
+      "input": "pattern: 0x10\ntext: before0x10after\n",
+      "exitCode": 0,
+      "stdout": "true\n",
+      "stderr": ""
+    },
+    {
+      "name": "null spelling",
+      "args": [
+        "-o=json",
+        "-I=0",
+        ". as $r | .text | test($r.pattern)"
+      ],
+      "input": "pattern: NULL\ntext: beforeNULLafter\n",
+      "exitCode": 0,
+      "stdout": "true\n",
+      "stderr": ""
+    },
+    {
+      "name": "first literal map",
+      "args": [
+        "-o=json",
+        "-I=0",
+        "[test(({}, \"a\"))]"
+      ],
+      "input": "abc{}\n",
+      "exitCode": 0,
+      "stdout": "[true]\n",
+      "stderr": ""
+    },
+    {
+      "name": "first string",
+      "args": [
+        "-o=json",
+        "-I=0",
+        "[test((\"a\", {}))]"
+      ],
+      "input": "aaa\n",
+      "exitCode": 0,
+      "stdout": "[true]\n",
+      "stderr": ""
+    },
+    {
+      "name": "first flags literal map",
+      "args": [
+        "-o=json",
+        "-I=0",
+        "test(\"a\";({}, \"g\"))"
+      ],
+      "input": "aaa\n",
+      "exitCode": 1,
+      "stdout": "",
+      "stderr": "Error: unrecognised match params '{}', please see docs at https://mikefarah.gitbook.io/yq/operators/string-operators\n"
+    }
+  ]
+}

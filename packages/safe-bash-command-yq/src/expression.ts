@@ -211,7 +211,7 @@ export function compileExpression(source: string, security: { readonly disableEn
     else if (["true", "false", "null"].includes(token.text)) result = literal(JSON.parse(token.text) as boolean | null);
     else if (security.disableEnvOps && ["env", "strenv", "envsubst"].includes(token.text)) throw new MikeError("env operations have been disabled");
     else if (security.disableFileOps && ["load", "load_str", "load_xml", "load_props", "load_base64"].includes(token.text)) throw new MikeError("file operations have been disabled");
-    else if (token.text === "match" || token.text === "capture") {
+    else if (token.text === "match" || token.text === "capture" || token.text === "test") {
       expect("(");
       let body = parse(0, true);
       while (body.kind === "group") body = body.body;

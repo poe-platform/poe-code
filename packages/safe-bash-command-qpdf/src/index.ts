@@ -2666,7 +2666,7 @@ function* executeQpdfCli(
     }
   }
 
-  const outputEncryption = decrypt ? undefined : encryptConfig ?? (baseDoc.cos.encryption ? { encryption: baseDoc.cos.encryption } : undefined);
+  const outputEncryption = decrypt || (forceVersion && Number(forceVersion) < 2 && (baseDoc.cos.encryption?.revision ?? 0) >= 5) ? undefined : encryptConfig ?? (baseDoc.cos.encryption ? { encryption: baseDoc.cos.encryption } : undefined);
 
   const finalTarget = replaceInput ? inputFile : outputFile;
   if (!finalTarget) {
@@ -2698,6 +2698,11 @@ function* executeQpdfCli(
   const inputVersion = decrypt && workingDoc.cos.encryption ? "1.7" : workingDoc.version;
   const outputVersion = forceVersion ?? (minVersion && Number(minVersion) > Number(inputVersion) ? minVersion : inputVersion);
   workingDoc.setVersion(outputVersion);
+  if (forceVersion || Number(outputVersion) >= 2) {
+    const catalog = workingDoc.cos.resolveDict(workingDoc.cos.rootRef);
+    const extensions = workingDoc.cos.resolveDict(catalog && dictGet(catalog, "Extensions"));
+    if (extensions) dictDelete(extensions, "ADBE");
+  }
 
   // Split pages if requested (--split-pages[=n])
   if (splitPagesGroup !== undefined) {

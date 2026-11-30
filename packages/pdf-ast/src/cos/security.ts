@@ -712,7 +712,7 @@ export function* prepareEncryptedCosDocumentSteps(doc: ParsedCosDocument, option
     objects: encryptedObjects, rootRef: doc.rootRef, infoRef: doc.infoRef,
     encryptRef: cosRef(encryptObjNum),
     idArray: cosArray([cosHexString(idBytes), cosHexString(idBytes)]),
-    version: revision === 6 ? "2.0" : Number.parseFloat(doc.version) < 1.4 ? "1.4" : doc.version,
+    version: options.encryption ? doc.version : revision === 6 ? "2.0" : Number.parseFloat(doc.version) < 1.4 ? "1.4" : doc.version,
   };
 }
 export function* encryptCosDocumentSteps(doc: ParsedCosDocument, options: EncryptPdfOptions = {}): Generator<void, Uint8Array, void> {

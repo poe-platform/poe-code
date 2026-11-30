@@ -41,6 +41,7 @@ export interface SaveRetainedDocumentOptions {
   readonly removeStructure?: boolean;
   readonly removeAcroform?: boolean;
   readonly removePageLabels?: boolean;
+  readonly removeAdobeExtension?: boolean;
   readonly maxObjects?: number;
   readonly maxPages?: number;
   readonly maxOutputBytes?: number;
@@ -142,6 +143,10 @@ export async function* saveRetainedDocumentChunks(document: PdfRetainedDocument,
       if (options.removeStructure) { dictDelete(catalog, "StructTreeRoot"); dictDelete(catalog, "MarkInfo"); }
       if (options.removeAcroform) dictDelete(catalog, "AcroForm");
       if (options.removePageLabels) dictDelete(catalog, "PageLabels");
+      if (options.removeAdobeExtension) {
+        const extensions = await resolve(dictGet(catalog, "Extensions"));
+        if (extensions?.kind === "dict") dictSet(catalog, "Extensions", { ...extensions, entries: extensions.entries.filter(entry => entry.key.decoded !== "ADBE") });
+      }
     }
     let pagesRef: PdfCosRef | undefined, pagesDict: PdfCosDict | undefined;
     if (catalog?.kind === "dict") {

@@ -328,8 +328,10 @@ async function openPackage(bytes: Uint8Array | RangeSource, context: CapabilityC
       const id = attr(item, "Id"), type = attr(item, "Type"), target = attr(item, "Target");
       if (!id || !type || !target || ids.has(id)) invalid("invalid or duplicate relationship"); ids.add(id);
       const external = attr(item, "TargetMode") === "External";
-      result.push({ id, type: type.startsWith(strictRelationships + "/") ? relationships + type.slice(strictRelationships.length) : type,
-        target: external ? target : path(base, target), external });
+      const normalizedType = type.startsWith(strictRelationships + "/") ? relationships + type.slice(strictRelationships.length) : type;
+      // A hyperlink fragment navigates within the workbook; it is not a package-part path.
+      const fragment = normalizedType === relationships + "/hyperlink" && target.startsWith("#");
+      result.push({ id, type: normalizedType, target: external || fragment ? target : path(base, target), external });
     }
     return result;
   }
@@ -877,9 +879,10 @@ export async function readXlsx(bytes: Uint8Array | RangeSource, context: Capabil
         const bounds = range(attr(link, "ref"));
         const location = attr(link, "location"), tooltip = attr(link, "tooltip");
         const relationId = [...source.namespaces.values()].includes(relationships) ? attr(link, "id", relationships) : undefined;
-        const external = sheetRelations.find(part => part.id === relationId && part.external && part.type === relationships + "/hyperlink");
+        const relationship = sheetRelations.find(part => part.id === relationId && part.type === relationships + "/hyperlink");
         let target: string | undefined, type: string | undefined;
-        if (external) { const url = external.target.toLowerCase(); type = url.startsWith("mailto:") ? "GnmHLinkEMail" : url.startsWith("http:") || url.startsWith("https:") ? "GnmHLinkURL" : "GnmHLinkExternal"; target = external.target + (location === undefined ? "" : "#" + location); }
+        if (relationship?.external) { const url = relationship.target.toLowerCase(); type = url.startsWith("mailto:") ? "GnmHLinkEMail" : url.startsWith("http:") || url.startsWith("https:") ? "GnmHLinkURL" : "GnmHLinkExternal"; target = relationship.target + (location === undefined ? "" : "#" + location); }
+        else if (relationship?.target.startsWith("#")) { target = relationship.target.slice(1); type = "GnmHLinkCurWB"; }
         else if (location && relationId === undefined) { target = location; type = "GnmHLinkCurWB"; }
         if (!target || !type) { await context.diagnostic?.({ severity: "warning", code: "xlsx-hyperlink",
           message: `${name}!${formatA1(nextRow, cells.size ? (await cells.get(cells.size - 1))!.column + 1 : 0)} : Unknown type of hyperlink` }); continue; }

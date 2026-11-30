@@ -1,3 +1,4 @@
+import "./sqlite-numeric-date-shifts.wasm.test.mjs";
 import "./sqlite-calendar-normalization.wasm.test.mjs";
 import "./sqlite-numeric-dates.wasm.test.mjs";
 import "./sqlite-strftime.wasm.test.mjs";

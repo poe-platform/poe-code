@@ -1,0 +1,402 @@
+[
+  {
+    "name": "1 second",
+    "input": "SELECT datetime('2024-01-31 12:34:56','1 second'),datetime('2024-01-31 12:34:56','1 seconds');\n",
+    "stdout": "2024-01-31 12:34:57|2024-01-31 12:34:57\n"
+  },
+  {
+    "name": "-1 second",
+    "input": "SELECT datetime('2024-01-31 12:34:56','-1 second'),datetime('2024-01-31 12:34:56','-1 seconds');\n",
+    "stdout": "2024-01-31 12:34:55|2024-01-31 12:34:55\n"
+  },
+  {
+    "name": "0.5 second",
+    "input": "SELECT datetime('2024-01-31 12:34:56','0.5 second'),datetime('2024-01-31 12:34:56','0.5 seconds');\n",
+    "stdout": "2024-01-31 12:34:56|2024-01-31 12:34:56\n"
+  },
+  {
+    "name": "-0.5 second",
+    "input": "SELECT datetime('2024-01-31 12:34:56','-0.5 second'),datetime('2024-01-31 12:34:56','-0.5 seconds');\n",
+    "stdout": "2024-01-31 12:34:55|2024-01-31 12:34:55\n"
+  },
+  {
+    "name": "1.5 second",
+    "input": "SELECT datetime('2024-01-31 12:34:56','1.5 second'),datetime('2024-01-31 12:34:56','1.5 seconds');\n",
+    "stdout": "2024-01-31 12:34:57|2024-01-31 12:34:57\n"
+  },
+  {
+    "name": "-1.5 second",
+    "input": "SELECT datetime('2024-01-31 12:34:56','-1.5 second'),datetime('2024-01-31 12:34:56','-1.5 seconds');\n",
+    "stdout": "2024-01-31 12:34:54|2024-01-31 12:34:54\n"
+  },
+  {
+    "name": "1 minute",
+    "input": "SELECT datetime('2024-01-31 12:34:56','1 minute'),datetime('2024-01-31 12:34:56','1 minutes');\n",
+    "stdout": "2024-01-31 12:35:56|2024-01-31 12:35:56\n"
+  },
+  {
+    "name": "-1 minute",
+    "input": "SELECT datetime('2024-01-31 12:34:56','-1 minute'),datetime('2024-01-31 12:34:56','-1 minutes');\n",
+    "stdout": "2024-01-31 12:33:56|2024-01-31 12:33:56\n"
+  },
+  {
+    "name": "0.5 minute",
+    "input": "SELECT datetime('2024-01-31 12:34:56','0.5 minute'),datetime('2024-01-31 12:34:56','0.5 minutes');\n",
+    "stdout": "2024-01-31 12:35:26|2024-01-31 12:35:26\n"
+  },
+  {
+    "name": "-0.5 minute",
+    "input": "SELECT datetime('2024-01-31 12:34:56','-0.5 minute'),datetime('2024-01-31 12:34:56','-0.5 minutes');\n",
+    "stdout": "2024-01-31 12:34:26|2024-01-31 12:34:26\n"
+  },
+  {
+    "name": "1.5 minute",
+    "input": "SELECT datetime('2024-01-31 12:34:56','1.5 minute'),datetime('2024-01-31 12:34:56','1.5 minutes');\n",
+    "stdout": "2024-01-31 12:36:26|2024-01-31 12:36:26\n"
+  },
+  {
+    "name": "-1.5 minute",
+    "input": "SELECT datetime('2024-01-31 12:34:56','-1.5 minute'),datetime('2024-01-31 12:34:56','-1.5 minutes');\n",
+    "stdout": "2024-01-31 12:33:26|2024-01-31 12:33:26\n"
+  },
+  {
+    "name": "1 hour",
+    "input": "SELECT datetime('2024-01-31 12:34:56','1 hour'),datetime('2024-01-31 12:34:56','1 hours');\n",
+    "stdout": "2024-01-31 13:34:56|2024-01-31 13:34:56\n"
+  },
+  {
+    "name": "-1 hour",
+    "input": "SELECT datetime('2024-01-31 12:34:56','-1 hour'),datetime('2024-01-31 12:34:56','-1 hours');\n",
+    "stdout": "2024-01-31 11:34:56|2024-01-31 11:34:56\n"
+  },
+  {
+    "name": "0.5 hour",
+    "input": "SELECT datetime('2024-01-31 12:34:56','0.5 hour'),datetime('2024-01-31 12:34:56','0.5 hours');\n",
+    "stdout": "2024-01-31 13:04:56|2024-01-31 13:04:56\n"
+  },
+  {
+    "name": "-0.5 hour",
+    "input": "SELECT datetime('2024-01-31 12:34:56','-0.5 hour'),datetime('2024-01-31 12:34:56','-0.5 hours');\n",
+    "stdout": "2024-01-31 12:04:56|2024-01-31 12:04:56\n"
+  },
+  {
+    "name": "1.5 hour",
+    "input": "SELECT datetime('2024-01-31 12:34:56','1.5 hour'),datetime('2024-01-31 12:34:56','1.5 hours');\n",
+    "stdout": "2024-01-31 14:04:56|2024-01-31 14:04:56\n"
+  },
+  {
+    "name": "-1.5 hour",
+    "input": "SELECT datetime('2024-01-31 12:34:56','-1.5 hour'),datetime('2024-01-31 12:34:56','-1.5 hours');\n",
+    "stdout": "2024-01-31 11:04:56|2024-01-31 11:04:56\n"
+  },
+  {
+    "name": "1 day",
+    "input": "SELECT datetime('2024-01-31 12:34:56','1 day'),datetime('2024-01-31 12:34:56','1 days');\n",
+    "stdout": "2024-02-01 12:34:56|2024-02-01 12:34:56\n"
+  },
+  {
+    "name": "-1 day",
+    "input": "SELECT datetime('2024-01-31 12:34:56','-1 day'),datetime('2024-01-31 12:34:56','-1 days');\n",
+    "stdout": "2024-01-30 12:34:56|2024-01-30 12:34:56\n"
+  },
+  {
+    "name": "0.5 day",
+    "input": "SELECT datetime('2024-01-31 12:34:56','0.5 day'),datetime('2024-01-31 12:34:56','0.5 days');\n",
+    "stdout": "2024-02-01 00:34:56|2024-02-01 00:34:56\n"
+  },
+  {
+    "name": "-0.5 day",
+    "input": "SELECT datetime('2024-01-31 12:34:56','-0.5 day'),datetime('2024-01-31 12:34:56','-0.5 days');\n",
+    "stdout": "2024-01-31 00:34:56|2024-01-31 00:34:56\n"
+  },
+  {
+    "name": "1.5 day",
+    "input": "SELECT datetime('2024-01-31 12:34:56','1.5 day'),datetime('2024-01-31 12:34:56','1.5 days');\n",
+    "stdout": "2024-02-02 00:34:56|2024-02-02 00:34:56\n"
+  },
+  {
+    "name": "-1.5 day",
+    "input": "SELECT datetime('2024-01-31 12:34:56','-1.5 day'),datetime('2024-01-31 12:34:56','-1.5 days');\n",
+    "stdout": "2024-01-30 00:34:56|2024-01-30 00:34:56\n"
+  },
+  {
+    "name": "1 month",
+    "input": "SELECT datetime('2024-01-31 12:34:56','1 month'),datetime('2024-01-31 12:34:56','1 months');\n",
+    "stdout": "2024-03-02 12:34:56|2024-03-02 12:34:56\n"
+  },
+  {
+    "name": "-1 month",
+    "input": "SELECT datetime('2024-01-31 12:34:56','-1 month'),datetime('2024-01-31 12:34:56','-1 months');\n",
+    "stdout": "2023-12-31 12:34:56|2023-12-31 12:34:56\n"
+  },
+  {
+    "name": "0.5 month",
+    "input": "SELECT datetime('2024-01-31 12:34:56','0.5 month'),datetime('2024-01-31 12:34:56','0.5 months');\n",
+    "stdout": "2024-02-15 12:34:56|2024-02-15 12:34:56\n"
+  },
+  {
+    "name": "-0.5 month",
+    "input": "SELECT datetime('2024-01-31 12:34:56','-0.5 month'),datetime('2024-01-31 12:34:56','-0.5 months');\n",
+    "stdout": "2024-01-16 12:34:56|2024-01-16 12:34:56\n"
+  },
+  {
+    "name": "1.5 month",
+    "input": "SELECT datetime('2024-01-31 12:34:56','1.5 month'),datetime('2024-01-31 12:34:56','1.5 months');\n",
+    "stdout": "2024-03-17 12:34:56|2024-03-17 12:34:56\n"
+  },
+  {
+    "name": "-1.5 month",
+    "input": "SELECT datetime('2024-01-31 12:34:56','-1.5 month'),datetime('2024-01-31 12:34:56','-1.5 months');\n",
+    "stdout": "2023-12-16 12:34:56|2023-12-16 12:34:56\n"
+  },
+  {
+    "name": "1 year",
+    "input": "SELECT datetime('2024-01-31 12:34:56','1 year'),datetime('2024-01-31 12:34:56','1 years');\n",
+    "stdout": "2025-01-31 12:34:56|2025-01-31 12:34:56\n"
+  },
+  {
+    "name": "-1 year",
+    "input": "SELECT datetime('2024-01-31 12:34:56','-1 year'),datetime('2024-01-31 12:34:56','-1 years');\n",
+    "stdout": "2023-01-31 12:34:56|2023-01-31 12:34:56\n"
+  },
+  {
+    "name": "0.5 year",
+    "input": "SELECT datetime('2024-01-31 12:34:56','0.5 year'),datetime('2024-01-31 12:34:56','0.5 years');\n",
+    "stdout": "2024-08-01 00:34:56|2024-08-01 00:34:56\n"
+  },
+  {
+    "name": "-0.5 year",
+    "input": "SELECT datetime('2024-01-31 12:34:56','-0.5 year'),datetime('2024-01-31 12:34:56','-0.5 years');\n",
+    "stdout": "2023-08-02 00:34:56|2023-08-02 00:34:56\n"
+  },
+  {
+    "name": "1.5 year",
+    "input": "SELECT datetime('2024-01-31 12:34:56','1.5 year'),datetime('2024-01-31 12:34:56','1.5 years');\n",
+    "stdout": "2025-08-02 00:34:56|2025-08-02 00:34:56\n"
+  },
+  {
+    "name": "-1.5 year",
+    "input": "SELECT datetime('2024-01-31 12:34:56','-1.5 year'),datetime('2024-01-31 12:34:56','-1.5 years');\n",
+    "stdout": "2022-08-02 00:34:56|2022-08-02 00:34:56\n"
+  },
+  {
+    "name": "midnight",
+    "input": "SELECT datetime('2024-01-01 00:00:00','-1 second'),unixepoch('2024-01-01 00:00:00','-1 second');\n",
+    "stdout": "2023-12-31 23:59:59|1704067199\n"
+  },
+  {
+    "name": "year rollover",
+    "input": "SELECT datetime('2024-12-31 23:59:59','1 second'),unixepoch('2024-12-31 23:59:59','1 second');\n",
+    "stdout": "2025-01-01 00:00:00|1735689600\n"
+  },
+  {
+    "name": "positive timezone",
+    "input": "SELECT datetime('2024-01-01 00:30:00+02:00','0.5 hours'),unixepoch('2024-01-01 00:30:00+02:00','0.5 hours');\n",
+    "stdout": "2023-12-31 23:00:00|1704063600\n"
+  },
+  {
+    "name": "negative timezone",
+    "input": "SELECT datetime('2024-12-31 23:30:00-02:00','-0.5 hours'),unixepoch('2024-12-31 23:30:00-02:00','-0.5 hours');\n",
+    "stdout": "2025-01-01 01:00:00|1735693200\n"
+  },
+  {
+    "name": "positive chained fractions",
+    "input": "SELECT datetime('2024-01-01','0.0005 seconds','0.999 seconds'),unixepoch('2024-01-01','0.0005 seconds','0.999 seconds');\n",
+    "stdout": "2024-01-01 00:00:01|1704067201\n"
+  },
+  {
+    "name": "negative chained fractions",
+    "input": "SELECT datetime('2024-01-01','-0.0005 seconds','0.001 seconds'),unixepoch('2024-01-01','-0.0005 seconds','0.001 seconds');\n",
+    "stdout": "2024-01-01 00:00:00|1704067200\n"
+  },
+  {
+    "name": "below rounding boundary",
+    "input": "SELECT datetime('2024-01-01','-0.0004999 seconds'),unixepoch('2024-01-01','-0.0004999 seconds');\n",
+    "stdout": "2024-01-01 00:00:00|1704067200\n"
+  },
+  {
+    "name": "negative rounding boundary",
+    "input": "SELECT datetime('2024-01-01','-0.0005 seconds'),unixepoch('2024-01-01','-0.0005 seconds');\n",
+    "stdout": "2023-12-31 23:59:59|1704067199\n"
+  },
+  {
+    "name": "negative hour rounding",
+    "input": "SELECT datetime('2024-01-01','-0.00000014 hours'),unixepoch('2024-01-01','-0.00000014 hours');\n",
+    "stdout": "2023-12-31 23:59:59|1704067199\n"
+  },
+  {
+    "name": "positive minute rounding",
+    "input": "SELECT datetime('2024-01-01','0.000008334 minutes','0.999 seconds'),unixepoch('2024-01-01','0.000008334 minutes','0.999 seconds');\n",
+    "stdout": "2024-01-01 00:00:01|1704067201\n"
+  },
+  {
+    "name": "exponent",
+    "input": "SELECT datetime('2024-01-01','1e2 seconds'),unixepoch('2024-01-01','1e2 seconds');\n",
+    "stdout": "2024-01-01 00:01:40|1704067300\n"
+  },
+  {
+    "name": "fraction shorthand",
+    "input": "SELECT datetime('2024-01-01','.5 hours'),unixepoch('2024-01-01','.5 hours');\n",
+    "stdout": "|\n"
+  },
+  {
+    "name": "zero",
+    "input": "SELECT datetime('2024-01-01','-0 seconds'),unixepoch('2024-01-01','-0 seconds');\n",
+    "stdout": "2024-01-01 00:00:00|1704067200\n"
+  },
+  {
+    "name": "large valid shift",
+    "input": "SELECT datetime('2024-01-01','1000000 days'),unixepoch('2024-01-01','1000000 days');\n",
+    "stdout": "4761-11-28 00:00:00|88104067200\n"
+  },
+  {
+    "name": "upper overflow",
+    "input": "SELECT datetime('9999-12-31 23:59:59','1 second'),unixepoch('9999-12-31 23:59:59','1 second');\n",
+    "stdout": "|\n"
+  },
+  {
+    "name": "huge day",
+    "input": "SELECT datetime('2024-01-01','1e99 days'),unixepoch('2024-01-01','1e99 days');\n",
+    "stdout": "|\n"
+  },
+  {
+    "name": "huge hour",
+    "input": "SELECT datetime('2024-01-01','1e99 hours'),unixepoch('2024-01-01','1e99 hours');\n",
+    "stdout": "|\n"
+  },
+  {
+    "name": "huge minute",
+    "input": "SELECT datetime('2024-01-01','1e99 minutes'),unixepoch('2024-01-01','1e99 minutes');\n",
+    "stdout": "|\n"
+  },
+  {
+    "name": "huge second",
+    "input": "SELECT datetime('2024-01-01','1e99 seconds'),unixepoch('2024-01-01','1e99 seconds');\n",
+    "stdout": "|\n"
+  },
+  {
+    "name": "huge month",
+    "input": "SELECT datetime('2024-01-01','2147483647 months'),unixepoch('2024-01-01','2147483647 months');\n",
+    "stdout": "|\n"
+  },
+  {
+    "name": "huge year",
+    "input": "SELECT datetime('2024-01-01','2147483647 years'),unixepoch('2024-01-01','2147483647 years');\n",
+    "stdout": "|\n"
+  },
+  {
+    "name": "invalid amount",
+    "input": "SELECT datetime('2024-01-01','nope days'),unixepoch('2024-01-01','nope days');\n",
+    "stdout": "|\n"
+  },
+  {
+    "name": "infinite amount",
+    "input": "SELECT datetime('2024-01-01','inf seconds'),unixepoch('2024-01-01','inf seconds');\n",
+    "stdout": "|\n"
+  },
+  {
+    "name": "nan amount",
+    "input": "SELECT datetime('2024-01-01','nan seconds'),unixepoch('2024-01-01','nan seconds');\n",
+    "stdout": "|\n"
+  },
+  {
+    "name": "invalid input",
+    "input": "SELECT datetime('invalid','1 second'),unixepoch('invalid','1 second');\n",
+    "stdout": "|\n"
+  },
+  {
+    "name": "NULL input and modifiers",
+    "input": "SELECT datetime(NULL,'1 second'),datetime('2024-01-01',NULL),datetime('2024-01-01',NULL,'1 second');\n",
+    "stdout": "||\n"
+  },
+  {
+    "name": "column modifiers",
+    "input": "CREATE TABLE shifts(t TEXT, modifier TEXT); INSERT INTO shifts VALUES('2024-12-31 23:59:59','1 second'),('2024-01-01','-0.5 hours'),('2024-01-31','1.5 months'),('2024-01-01','invalid days'),(NULL,'1 second'),('2024-01-01',NULL); SELECT datetime(t,modifier),unixepoch(t,modifier) FROM shifts;\n",
+    "stdout": "2025-01-01 00:00:00|1735689600\n2023-12-31 23:30:00|1704065400\n2024-03-17 00:00:00|1710633600\n|\n|\n|\n"
+  },
+  {
+    "name": "fractional input carry",
+    "input": "SELECT datetime('2024-01-31 12:34:56.789','0.5 seconds'),unixepoch('2024-01-31 12:34:56.789','0.5 seconds');\n",
+    "stdout": "2024-01-31 12:34:57|1706704497\n"
+  },
+  {
+    "name": "fractional input borrow",
+    "input": "SELECT datetime('2024-01-01 00:00:00.125','-0.25 seconds'),unixepoch('2024-01-01 00:00:00.125','-0.25 seconds');\n",
+    "stdout": "2023-12-31 23:59:59|1704067199\n"
+  },
+  {
+    "name": "fractional input rounding",
+    "input": "SELECT datetime('2024-01-01 00:00:00.0005','0.999 seconds'),unixepoch('2024-01-01 00:00:00.0005','0.999 seconds');\n",
+    "stdout": "2024-01-01 00:00:01|1704067201\n"
+  },
+  {
+    "name": "fractional input timezone",
+    "input": "SELECT datetime('2024-01-01 00:00:00.789+02:00','0.5 seconds'),unixepoch('2024-01-01 00:00:00.789+02:00','0.5 seconds');\n",
+    "stdout": "2023-12-31 22:00:01|1704060001\n"
+  },
+  {
+    "name": "fractional epoch",
+    "input": "SELECT datetime(0.789,'unixepoch','0.5 seconds'),unixepoch(0.789,'unixepoch','0.5 seconds');\n",
+    "stdout": "1970-01-01 00:00:01|1\n"
+  },
+  {
+    "name": "negative fractional epoch",
+    "input": "SELECT datetime(-0.125,'unixepoch','-0.875 seconds'),unixepoch(-0.125,'unixepoch','-0.875 seconds');\n",
+    "stdout": "1969-12-31 23:59:59|-1\n"
+  },
+  {
+    "name": "UTC modifier",
+    "input": "SELECT datetime('2024-01-01','utc','0.5 hours'),unixepoch('2024-01-01','utc','0.5 hours');\n",
+    "stdout": "2024-01-01 00:30:00|1704069000\n"
+  },
+  {
+    "name": "large inverse seconds",
+    "input": "SELECT datetime('2024-01-01','1000000000000 seconds','-1000000000000 seconds');\n",
+    "stdout": "2024-01-01 00:00:00\n"
+  },
+  {
+    "name": "large inverse minutes",
+    "input": "SELECT datetime('2024-01-01','10000000000 minutes','-10000000000 minutes');\n",
+    "stdout": "2024-01-01 00:00:00\n"
+  },
+  {
+    "name": "large inverse hours",
+    "input": "SELECT datetime('2024-01-01','1000000000 hours','-1000000000 hours');\n",
+    "stdout": "2024-01-01 00:00:00\n"
+  },
+  {
+    "name": "large inverse days",
+    "input": "SELECT datetime('2024-01-01','3652500 days','-3652500 days');\n",
+    "stdout": "2024-01-01 00:00:00\n"
+  },
+  {
+    "name": "inverse beyond JavaScript Date",
+    "input": "SELECT datetime('2024-01-01','100000000000000 seconds','-100000000000000 seconds'),unixepoch('2024-01-01','100000000000000 seconds','-100000000000000 seconds');\n",
+    "stdout": "2024-01-01 00:00:00|1704067200\n"
+  },
+  {
+    "name": "inverse beyond float precision preserves milliseconds",
+    "input": "SELECT datetime('2024-01-01 00:00:00.789','100000000000000 seconds','-100000000000000 seconds','0.5 seconds'),unixepoch('2024-01-01 00:00:00.789','100000000000000 seconds','-100000000000000 seconds','0.5 seconds');\n",
+    "stdout": "2024-01-01 00:00:01|1704067201\n"
+  },
+  {
+    "name": "inverse with intervening floor",
+    "input": "SELECT datetime('2024-01-01','100000000000000 seconds','floor','-100000000000000 seconds'),unixepoch('2024-01-01','100000000000000 seconds','floor','-100000000000000 seconds');\n",
+    "stdout": "2024-01-01 00:00:00|1704067200\n"
+  },
+  {
+    "name": "inverse with intervening ceiling",
+    "input": "SELECT datetime('2024-01-01','100000000000000 seconds','ceiling','-100000000000000 seconds'),unixepoch('2024-01-01','100000000000000 seconds','ceiling','-100000000000000 seconds');\n",
+    "stdout": "2024-01-01 00:00:00|1704067200\n"
+  },
+  {
+    "name": "large rounding boundary",
+    "input": "SELECT datetime('2024-01-01','4503599627370.497 seconds','-4503599627370 seconds','0.502 seconds'),unixepoch('2024-01-01','4503599627370.497 seconds','-4503599627370 seconds','0.502 seconds');\n",
+    "stdout": "2024-01-01 00:00:01|1704067201\n"
+  },
+  {
+    "name": "negative large rounding boundary",
+    "input": "SELECT datetime('2024-01-01','-4503599627370.497 seconds','4503599627370 seconds','0.497 seconds'),unixepoch('2024-01-01','-4503599627370.497 seconds','4503599627370 seconds','0.497 seconds');\n",
+    "stdout": "2023-12-31 23:59:59|1704067199\n"
+  }
+]

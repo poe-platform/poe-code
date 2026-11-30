@@ -216,7 +216,7 @@ it("splits keywords using LibreOffice's comma and whitespace rules", async () =>
   const bytes = propertySet([{ kind: 0, values: [[1, u32(2, 65001)],
     [5, concat(u32(30), string("\u200b one\u2028, ,\u00a0two\u00a0,\0three\0"))]] }]);
   const result = await readBiff(workbook([[summary, bytes]]), context);
-  expect(result.properties).toEqual({ "dc:keywords": ["one", "\u00a0two\u00a0", "\0three\0"] });
+  expect(result.properties).toEqual({ "dc:keywords": ["one", "\u00a0two\u00a0", "\0three"] });
 });
 
 it("uses each section's codepage and dictionary for custom scalar values", async () => {

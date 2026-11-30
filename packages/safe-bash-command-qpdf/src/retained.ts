@@ -251,6 +251,16 @@ export async function executeRetainedQpdf(context: CommandContext, options: Reta
       }
       let version = document.crossReference.version;
       if (options.check) {
+        for await (const object of retainedCosObjects(document, storage, { signal })) {
+          if (!object.stream) continue;
+          try {
+            for await (const chunk of document.objects.decodeStream(object.objectNumber, object.generationNumber, { stopBeforeImageCodec: true })) void chunk;
+          } catch (error) {
+            signal.throwIfAborted();
+            if (!(error instanceof PdfError) || (error.code !== "E_PARSE" && error.code !== "E_CAPABILITY")) throw error;
+            return await diagnostic(`qpdf: ${inputName}: object ${object.objectNumber}: ${error.message}\n`);
+          }
+        }
         let node: PdfCosNode | undefined = document.crossReference.rootRef;
         for (const key of ["Extensions", "ADBE", "ExtensionLevel"]) {
           const resolved = await document.lookup(node);
@@ -446,6 +456,16 @@ export async function executeRetainedQpdf(context: CommandContext, options: Reta
         }
       }
       return await success();
+    }
+    for await (const object of retainedCosObjects(editedGraph?.document ?? document, storage, { signal })) {
+      if (!object.stream) continue;
+      try {
+        for await (const chunk of (editedGraph?.document ?? document).objects.decodeStream(object.objectNumber, object.generationNumber, { stopBeforeImageCodec: true })) void chunk;
+      } catch (error) {
+        signal.throwIfAborted();
+        if (!(error instanceof PdfError) || (error.code !== "E_PARSE" && error.code !== "E_CAPABILITY")) throw error;
+        onWarning(`object ${object.objectNumber}: ${error.message}; preserving encoded stream; resulting file may have problems`);
+      }
     }
     const producer = saveRetainedDocumentChunks(editedGraph?.document ?? document, storage, { ...(editedGraph ? {} : { removeInfo, removeMetadata, removeStructure, removeAcroform, removePageLabels, rotations: rotations() }), signal, normalizeContent, compressStreams: options.streamDataMode === "compress", qdf: options.qdf && !options.linearize, objectStreams: options.decrypt && document.encryption ? "preserve" : options.objectStreamsMode, maxOutputBytes: limits.maxOutputBytes, ...(options.decrypt && document.encryption ? { omitId: true } : {}), version: outputVersion, removeAdobeExtension: Boolean(options.forceVersion) || Number(outputVersion) >= 2 || Number(outputVersion) > Number(inputVersion) });
     try { output = await PdfFileSource.fromStream(context.fs, storage.directory, producer, { signal, maxInputBytes: limits.maxOutputBytes }); }

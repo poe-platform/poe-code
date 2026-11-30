@@ -40,6 +40,10 @@ import {
   encryptCosDocumentSteps,
   generateDocumentFormAppearancesSteps,
   decodePdfString,
+  decodePdfStreamChunks,
+  decodeStreamObject,
+  type ParsedCosDocument,
+  type PdfCosStream,
   cosDict,
   cosNumber,
   cosNull,
@@ -567,6 +571,21 @@ export async function runQpdfCli(
     while (!step.done) {
       await yieldTurn(signal);
       signal?.throwIfAborted();
+      if (step.value) {
+        const { cos, stream } = step.value;
+        try {
+          const resolveParameter = (node: PdfCosNode): PdfCosNode => {
+            const resolved = cos.resolve(node) ?? cosNull();
+            return resolved.kind === "dict" ? { ...resolved, entries: resolved.entries.map(entry => ({ ...entry, value: cos.resolve(entry.value) ?? cosNull() })) } : resolved;
+          };
+          const entries = [];
+          for (const key of ["Filter", "F", "DecodeParms", "DP"]) {
+            const value = cos.resolve(dictGet(stream.dict, key));
+            if (value) entries.push({ key: cosName(key), value: value.kind === "array" ? cosArray(value.items.map(resolveParameter)) : resolveParameter(value) });
+          }
+          for await (const chunk of decodePdfStreamChunks({ kind: "dict", entries }, async function* () { yield stream.rawBytes; }, { ...(signal ? { signal } : {}), maxDecodedBytes: cos.maxDecompressedBytes, stopBeforeImageCodec: true })) void chunk;
+        } catch (error) { step = steps.throw(error); continue; }
+      }
       step = steps.next();
     }
     const result = { ...step.value };
@@ -1125,7 +1144,14 @@ export function runQpdfCliSync(
   const steps = executeQpdfCli(parsed.options, files, warnings);
   try {
     let step = steps.next();
-    while (!step.done) step = steps.next();
+    while (!step.done) {
+      if (step.value) {
+        const { cos, stream } = step.value;
+        try { decodeStreamObject(stream, cos.maxDecompressedBytes, node => cos.resolve(node)); }
+        catch (error) { step = steps.throw(error); continue; }
+      }
+      step = steps.next();
+    }
     const result = { ...step.value };
     if (warnings.size) {
       if (!parsed.options.noWarn) {
@@ -1145,7 +1171,7 @@ function* executeQpdfCli(
   options: NonNullable<ReturnType<typeof parseQpdfArguments>["options"]>,
   files: Map<string, Uint8Array>,
   warnings: Set<string>
-): Generator<void, QpdfCliResult> {
+): Generator<void | { cos: ParsedCosDocument; stream: PdfCosStream }, QpdfCliResult> {
   const {
     check,
     showNpages,
@@ -1449,6 +1475,15 @@ function* executeQpdfCli(
   }
 
   if (check) {
+    for (const object of baseDoc.cos.objects.values()) {
+      yield;
+      if (object.value.kind !== "stream") continue;
+      try { yield { cos: baseDoc.cos, stream: object.value }; }
+      catch (error) {
+        if (!(error instanceof PdfError) || (error.code !== "E_PARSE" && error.code !== "E_CAPABILITY")) throw error;
+        return { exitCode: 2, stdout: "", stderr: `qpdf: ${inputFile}: object ${object.objectNumber}: ${error.message}\n` };
+      }
+    }
     const cos = baseDoc.cos;
     let isLin = false;
     for (const obj of cos.objects.values()) {
@@ -2703,6 +2738,16 @@ function* executeQpdfCli(
       stdout: "",
       stderr: "qpdf: output file may not be the same as the input file (use --replace-input)\n"
     };
+  }
+
+  for (const object of workingDoc.cos.objects.values()) {
+    yield;
+    if (object.value.kind !== "stream") continue;
+    try { yield { cos: workingDoc.cos, stream: object.value }; }
+    catch (error) {
+      if (!(error instanceof PdfError) || (error.code !== "E_PARSE" && error.code !== "E_CAPABILITY")) throw error;
+      onWarning(`object ${object.objectNumber}: ${error.message}; preserving encoded stream; resulting file may have problems`);
+    }
   }
 
   const shouldNormalizeContent =

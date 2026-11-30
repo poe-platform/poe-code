@@ -1954,6 +1954,7 @@ fn parse_rx_branches(
                 let kind = match &chars[idx..] {
                     ['?', flag, ..]
                         if (rg || jq || yq) && "ims-".contains(*flag)
+                            || yq && *flag == 'U'
                             || mdq
                                 && (flag.is_ascii_alphabetic() || *flag == '-')
                                 && *flag != 'P' =>
@@ -1978,7 +1979,7 @@ fn parse_rx_branches(
                                 'm' => mode.multiline = enabled,
                                 's' => mode.dotall = enabled,
                                 'x' if mdq => mode.extended = enabled,
-                                'U' if mdq => mode.ungreedy = enabled,
+                                'U' if mdq || yq => mode.ungreedy = enabled,
                                 'u' if mdq && enabled => {}
                                 'u' if mdq => {
                                     return Err(RxParseError::at(

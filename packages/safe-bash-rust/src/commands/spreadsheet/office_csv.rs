@@ -346,7 +346,7 @@ pub(in crate::commands) fn cell_text(
             *work = work.checked_sub(pattern.len().checked_mul(32)?.checked_add(512)?)?;
             if let Ok(sections) = dates::sections(pattern, true)
                 && let Some((section, _)) = dates::select(&sections, f64::from(value))
-                && let Ok(tokens) = dates::tokens(section, work)
+                && let Ok(tokens) = dates::tokens(&section.pattern, work)
                 && number_format::format_kind(&tokens, false) == number_format::FormatKind::Literal
             {
                 return Some((

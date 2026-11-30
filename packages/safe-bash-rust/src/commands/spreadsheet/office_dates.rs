@@ -52,6 +52,7 @@ pub(super) fn builtin(id: usize) -> Option<&'static str> {
 pub(super) struct Section {
     pub(super) pattern: String,
     pub(super) currency: bool,
+    pub(super) color: Option<String>,
     condition: Option<(&'static str, f64)>,
 }
 
@@ -101,12 +102,30 @@ pub(super) fn sections(pattern: &str, calc: bool) -> Result<Vec<Section>, String
             let color = lower
                 .strip_prefix("color")
                 .map(|n| crate::commands::js_number(n, 0.));
-            if matches!(
-                lower.as_str(),
-                "black" | "blue" | "cyan" | "green" | "magenta" | "red" | "white" | "yellow"
-            ) || color.is_some_and(|n| n.fract() == 0. && (calc || (1. ..=56.).contains(&n)))
+            let named = match lower.as_str() {
+                "black" => Some(1),
+                "white" => Some(2),
+                "red" => Some(3),
+                "green" => Some(4),
+                "blue" => Some(5),
+                "yellow" => Some(6),
+                "magenta" => Some(7),
+                "cyan" => Some(8),
+                _ => None,
+            };
+            if named.is_some()
+                || color.is_some_and(|n| n.fract() == 0. && (calc || (1. ..=56.).contains(&n)))
             {
-                continue;
+                // Format Color 1..56 corresponds to Excel palette slots 8..63.
+                section.color = named
+                    .or_else(|| {
+                        color
+                            .filter(|n| (1. ..=56.).contains(n))
+                            .map(|n| n as usize)
+                    })
+                    .map(|index| {
+                        format!("FF{}", &super::colors::get_indexed_color(index + 7)[1..])
+                    });
             } else if tag.starts_with(['<', '=', '>']) {
                 let op = ["<=", ">=", "<>", "<", ">", "="]
                     .into_iter()
@@ -153,7 +172,7 @@ pub(super) fn sections(pattern: &str, calc: bool) -> Result<Vec<Section>, String
     Ok(sections)
 }
 
-pub(super) fn select(sections: &[Section], value: f64) -> Option<(&str, bool)> {
+pub(super) fn select(sections: &[Section], value: f64) -> Option<(&Section, bool)> {
     if !sections.iter().any(|s| s.condition.is_some()) {
         let index = if value < 0. && sections.len() > 1 {
             1
@@ -162,7 +181,7 @@ pub(super) fn select(sections: &[Section], value: f64) -> Option<(&str, bool)> {
         } else {
             0
         };
-        return Some((&sections[index].pattern, index == 1));
+        return Some((&sections[index], index == 1));
     }
     let no_zero = sections.len() <= 2 || sections[2].condition.is_some();
     let negative_explicit = sections.get(1).is_some_and(|s| s.condition.is_some());
@@ -207,11 +226,11 @@ pub(super) fn select(sections: &[Section], value: f64) -> Option<(&str, bool)> {
             false_inhibits = true;
         }
         if matches {
-            return Some((&section.pattern, magnitude || true_inhibits));
+            return Some((section, magnitude || true_inhibits));
         }
         magnitude |= false_inhibits;
     }
-    last_implicit.map(|s| (s.pattern.as_str(), false))
+    last_implicit.map(|s| (s, false))
 }
 
 pub(super) struct Token<'a> {
@@ -336,6 +355,7 @@ pub(super) fn text(
         return Ok(None);
     };
     let value = if magnitude { value.abs() } else { value };
+    let pattern = pattern.pattern.as_str();
     let tokens = tokens(pattern, work)?;
     if !tokens.iter().any(|t| {
         !t.literal

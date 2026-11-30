@@ -270,3 +270,89 @@ fn cell_prefix_inherits_styles_and_recalculates_after_reopening() {
         assert_eq!(copy.display(0, 0, 3, LIMIT).unwrap(), "\"");
     }
 }
+
+#[test]
+fn cell_color_inspects_the_negative_number_format_independently_of_contents() {
+    // Google Sheets: https://support.google.com/docs/answer/3267071
+    // The documented example is #,##0_);[Red](#,##0).
+    let mut book = Spreadsheet::new();
+    book.edit(&[(0, 0, 1, "=CELL(\"color\",A1)")], LIMIT)
+        .unwrap();
+    for (format, expected) in [
+        ("General", "0"),
+        ("#,##0_);[Red](#,##0)", "1"),
+        ("[Red]0", "1"),
+        ("[Red]0;0", "0"),
+        ("0;[Blue]0", "0"),
+        ("0;[rEd]0;[Blue]0;@", "1"),
+        ("0;[Color3]0", "1"),
+        ("0;[Color4]0", "0"),
+        ("[Red][>=0]0;0", "0"),
+        ("[Red][<0]0;0", "1"),
+        (r#"0;"[Red]"0"#, "0"),
+        (r"0;\[Red\]0", "0"),
+        ("0;[Unknown]0", "0"),
+    ] {
+        for input in ["42", "-42", "0", "text", "TRUE", "=1/0", ""] {
+            book.edit(&[(0, 0, 0, input)], LIMIT).unwrap();
+            let mut cell = book.cell(0, 0, 0).unwrap().into_owned();
+            cell.format = Some(format.into());
+            book.replace_cells(vec![(0, 0, 0, Some(cell))], LIMIT)
+                .unwrap();
+            assert_eq!(
+                book.display(0, 0, 1, LIMIT).unwrap(),
+                expected,
+                "{format}, {input}"
+            );
+        }
+    }
+}
+
+#[test]
+fn cell_color_keeps_inferred_and_authored_formats_after_reopening() {
+    let mut book = Spreadsheet::new();
+    book.edit(
+        &[
+            (0, 0, 0, "=CELL(\"color\",C1)"),
+            (0, 0, 2, "=NPV(1,1)"),
+            (0, 1, 0, "=CELL(\"color\",A2)"),
+            (0, 2, 0, "=CELL({\"color\",\"type\"},C3)"),
+            (0, 2, 2, "=1/0"),
+            (0, 3, 0, "=CELL(\"color\",C4)"),
+            (0, 3, 2, "=-1"),
+        ],
+        LIMIT,
+    )
+    .unwrap();
+    for row in [1, 2] {
+        let column = if row == 1 { 0 } else { 2 };
+        let mut cell = book.cell(0, row, column).unwrap().into_owned();
+        cell.format = Some("0;[Red](0)".into());
+        book.replace_cells(vec![(0, row, column, Some(cell))], LIMIT)
+            .unwrap();
+    }
+    for mut copy in [
+        Spreadsheet::from_json(&book.to_json(), LIMIT).unwrap(),
+        Spreadsheet::import_xlsx(&book.export_xlsx(LIMIT).unwrap(), LIMIT).unwrap(),
+        book,
+    ] {
+        for row in 0..4 {
+            assert_eq!(
+                copy.display(0, row, 0, LIMIT).unwrap(),
+                if row == 3 { "0" } else { "1" }
+            );
+        }
+        assert_eq!(copy.display(0, 2, 1, LIMIT).unwrap(), "v");
+        let mut cell = copy.cell(0, 0, 2).unwrap().into_owned();
+        cell.format = Some("0.00".into());
+        let before = copy.to_json();
+        assert!(
+            copy.replace_cells(vec![(0, 0, 2, Some(cell.clone()))], 1)
+                .is_err()
+        );
+        assert_eq!(copy.to_json(), before);
+        copy.replace_cells(vec![(0, 0, 2, Some(cell))], LIMIT)
+            .unwrap();
+        assert_eq!(copy.display(0, 0, 0, LIMIT).unwrap(), "0");
+    }
+}

@@ -108,7 +108,7 @@ pub(super) fn calculate(
     let Some((selected, magnitude)) = dates::select(&sections, n) else {
         return Some(Value::Text("######".into()));
     };
-    let tokens = dates::tokens(selected, work).ok()?;
+    let tokens = dates::tokens(&selected.pattern, work).ok()?;
     let kind = number_format::format_kind(&tokens, false);
     let result = if matches!(
         kind,
@@ -125,7 +125,7 @@ pub(super) fn calculate(
             _ => return Some(Value::Error("#VALUE!")),
         }
     } else {
-        let general = selected.eq_ignore_ascii_case("General");
+        let general = selected.pattern.eq_ignore_ascii_case("General");
         let mut result = number_format::text(
             if general && magnitude { n.abs() } else { n },
             if general { "General" } else { &pattern },
@@ -135,7 +135,7 @@ pub(super) fn calculate(
         )?;
         if n < 0.
             && !magnitude
-            && !selected.eq_ignore_ascii_case("General")
+            && !selected.pattern.eq_ignore_ascii_case("General")
             && !tokens
                 .iter()
                 .any(|token| !token.escaped && matches!(token.text, "0" | "#" | "?" | "@"))

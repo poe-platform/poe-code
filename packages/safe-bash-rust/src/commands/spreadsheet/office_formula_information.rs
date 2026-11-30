@@ -63,6 +63,35 @@ impl Calculation<'_> {
                         self.work = self.work.checked_sub(name.len())?;
                         Value::Text(name.clone())
                     }
+                    "color" => {
+                        // Inspect formatting independently of the cell's value.
+                        // Calculate other cells only when their format is inferred.
+                        if coord != pos
+                            && !self.visiting.contains(&coord)
+                            && (self.automatic_formats.contains(&coord)
+                                || !self.formats.contains_key(&coord))
+                        {
+                            self.cell(coord, depth + 1)?;
+                        }
+                        let pattern = self
+                            .formats
+                            .get(&coord)
+                            .map(|f| f.pattern)
+                            .or_else(|| self.spill_formats.get(&coord).map(|f| f.0.as_ref()))
+                            .unwrap_or("General");
+                        self.work = self
+                            .work
+                            .checked_sub(pattern.len().checked_mul(32)?.checked_add(512)?)?;
+                        let red = super::super::dates::sections(pattern, true)
+                            .ok()
+                            .and_then(|sections| {
+                                super::super::dates::select(&sections, -1.).map(|(section, _)| {
+                                    section.color.as_deref() == Some("FFFF0000")
+                                })
+                            })
+                            .unwrap_or(false);
+                        Value::Number(f64::from(red))
+                    }
                     "prefix" => {
                         // Sheets describes the alignment of text, independent of
                         // its contents. Numeric, blank and error cells have none.

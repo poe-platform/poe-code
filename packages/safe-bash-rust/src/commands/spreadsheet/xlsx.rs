@@ -136,7 +136,7 @@ impl<S: AsRef<str>> TypedCell<S> {
         let Some((pattern, _)) = dates::select(&sections, number) else {
             return Ok(());
         };
-        let tokens = dates::tokens(pattern, work)?;
+        let tokens = dates::tokens(&pattern.pattern, work)?;
         if !matches!(
             format_kind(&tokens, sections[0].currency),
             FormatKind::Date | FormatKind::DateTime

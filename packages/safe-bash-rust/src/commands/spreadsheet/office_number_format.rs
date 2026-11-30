@@ -155,7 +155,9 @@ pub(in crate::commands) fn text(
         Err(_) => return Some(number(n, true)),
     };
     let (pattern, magnitude) = if filtering {
-        dates::select(&sections, n).unwrap_or(("", false))
+        dates::select(&sections, n)
+            .map(|(s, magnitude)| (s.pattern.as_str(), magnitude))
+            .unwrap_or(("", false))
     } else {
         (sections.first()?.pattern.as_str(), false)
     };
@@ -571,9 +573,9 @@ pub(super) fn precision_as_displayed(n: f64, format: &str, work: &mut usize) -> 
     let Some((pattern, _)) = dates::select(&sections, n) else {
         return Some(n);
     };
-    let tokens = dates::tokens(pattern, work).ok()?;
+    let tokens = dates::tokens(&pattern.pattern, work).ok()?;
     if format_kind(&tokens, sections.first()?.currency) != FormatKind::Number
-        || pattern.eq_ignore_ascii_case("General")
+        || pattern.pattern.eq_ignore_ascii_case("General")
     {
         return Some(n);
     }

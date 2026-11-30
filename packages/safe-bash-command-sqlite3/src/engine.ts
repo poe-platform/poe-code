@@ -24,8 +24,7 @@ export function serializeSqlJson(value: unknown, preserveRealType = true): strin
     if (number === Infinity) return "9.0e+999";
     if (number === -Infinity) return "-9.0e+999";
     if (!Number.isFinite(number)) return "null";
-    const text = String(number);
-    return preserveRealType && Number.isInteger(number) && !text.includes("e") ? `${text}.0` : text;
+    return preserveRealType ? formatReal(number, 15) : String(number);
   }
   if (Array.isArray(value)) return `[${value.map((item) => serializeSqlJson(item, preserveRealType)).join(",")}]`;
   if (value !== null && typeof value === "object") {

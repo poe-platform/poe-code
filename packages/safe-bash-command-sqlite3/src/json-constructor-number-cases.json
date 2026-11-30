@@ -1,0 +1,508 @@
+[
+  {
+    "args": [
+      "-quote",
+      ":memory:",
+      "SELECT json_array(9007199254740991),json_object('n',9007199254740991),json_set('{}','$.n',9007199254740991),json_insert('{}','$.n',9007199254740991),json_replace('{\"n\":0}','$.n',9007199254740991);"
+    ],
+    "input": "",
+    "stdout": "'[9007199254740991]','{\"n\":9007199254740991}','{\"n\":9007199254740991}','{\"n\":9007199254740991}','{\"n\":9007199254740991}'\n",
+    "stderr": "",
+    "exitCode": 0
+  },
+  {
+    "args": [
+      "-quote",
+      ":memory:",
+      "SELECT json_array(json_extract('9007199254740991','$')),json_object('n',json_extract('9007199254740991','$')),json_set('{}','$.n',json_extract('9007199254740991','$')),json_insert('{}','$.n',json_extract('9007199254740991','$')),json_replace('{\"n\":0}','$.n',json_extract('9007199254740991','$'));"
+    ],
+    "input": "",
+    "stdout": "'[9007199254740991]','{\"n\":9007199254740991}','{\"n\":9007199254740991}','{\"n\":9007199254740991}','{\"n\":9007199254740991}'\n",
+    "stderr": "",
+    "exitCode": 0
+  },
+  {
+    "args": [
+      "-quote",
+      ":memory:",
+      "CREATE TABLE numbers(n); INSERT INTO numbers VALUES(9007199254740991);SELECT json_array(n),json_object('n',n),json_set('{}','$.n',n),json_insert('{}','$.n',n),json_replace('{\"n\":0}','$.n',n) FROM numbers;"
+    ],
+    "input": "",
+    "stdout": "'[9007199254740991]','{\"n\":9007199254740991}','{\"n\":9007199254740991}','{\"n\":9007199254740991}','{\"n\":9007199254740991}'\n",
+    "stderr": "",
+    "exitCode": 0
+  },
+  {
+    "args": [
+      "-quote",
+      ":memory:",
+      "SELECT json_array(9007199254740992),json_object('n',9007199254740992),json_set('{}','$.n',9007199254740992),json_insert('{}','$.n',9007199254740992),json_replace('{\"n\":0}','$.n',9007199254740992);"
+    ],
+    "input": "",
+    "stdout": "'[9007199254740992]','{\"n\":9007199254740992}','{\"n\":9007199254740992}','{\"n\":9007199254740992}','{\"n\":9007199254740992}'\n",
+    "stderr": "",
+    "exitCode": 0
+  },
+  {
+    "args": [
+      "-quote",
+      ":memory:",
+      "SELECT json_array(json_extract('9007199254740992','$')),json_object('n',json_extract('9007199254740992','$')),json_set('{}','$.n',json_extract('9007199254740992','$')),json_insert('{}','$.n',json_extract('9007199254740992','$')),json_replace('{\"n\":0}','$.n',json_extract('9007199254740992','$'));"
+    ],
+    "input": "",
+    "stdout": "'[9007199254740992]','{\"n\":9007199254740992}','{\"n\":9007199254740992}','{\"n\":9007199254740992}','{\"n\":9007199254740992}'\n",
+    "stderr": "",
+    "exitCode": 0
+  },
+  {
+    "args": [
+      "-quote",
+      ":memory:",
+      "CREATE TABLE numbers(n); INSERT INTO numbers VALUES(9007199254740992);SELECT json_array(n),json_object('n',n),json_set('{}','$.n',n),json_insert('{}','$.n',n),json_replace('{\"n\":0}','$.n',n) FROM numbers;"
+    ],
+    "input": "",
+    "stdout": "'[9007199254740992]','{\"n\":9007199254740992}','{\"n\":9007199254740992}','{\"n\":9007199254740992}','{\"n\":9007199254740992}'\n",
+    "stderr": "",
+    "exitCode": 0
+  },
+  {
+    "args": [
+      "-quote",
+      ":memory:",
+      "SELECT json_array(9007199254740993),json_object('n',9007199254740993),json_set('{}','$.n',9007199254740993),json_insert('{}','$.n',9007199254740993),json_replace('{\"n\":0}','$.n',9007199254740993);"
+    ],
+    "input": "",
+    "stdout": "'[9007199254740993]','{\"n\":9007199254740993}','{\"n\":9007199254740993}','{\"n\":9007199254740993}','{\"n\":9007199254740993}'\n",
+    "stderr": "",
+    "exitCode": 0
+  },
+  {
+    "args": [
+      "-quote",
+      ":memory:",
+      "SELECT json_array(json_extract('9007199254740993','$')),json_object('n',json_extract('9007199254740993','$')),json_set('{}','$.n',json_extract('9007199254740993','$')),json_insert('{}','$.n',json_extract('9007199254740993','$')),json_replace('{\"n\":0}','$.n',json_extract('9007199254740993','$'));"
+    ],
+    "input": "",
+    "stdout": "'[9007199254740993]','{\"n\":9007199254740993}','{\"n\":9007199254740993}','{\"n\":9007199254740993}','{\"n\":9007199254740993}'\n",
+    "stderr": "",
+    "exitCode": 0
+  },
+  {
+    "args": [
+      "-quote",
+      ":memory:",
+      "CREATE TABLE numbers(n); INSERT INTO numbers VALUES(9007199254740993);SELECT json_array(n),json_object('n',n),json_set('{}','$.n',n),json_insert('{}','$.n',n),json_replace('{\"n\":0}','$.n',n) FROM numbers;"
+    ],
+    "input": "",
+    "stdout": "'[9007199254740993]','{\"n\":9007199254740993}','{\"n\":9007199254740993}','{\"n\":9007199254740993}','{\"n\":9007199254740993}'\n",
+    "stderr": "",
+    "exitCode": 0
+  },
+  {
+    "args": [
+      "-quote",
+      ":memory:",
+      "SELECT json_array(-9007199254740993),json_object('n',-9007199254740993),json_set('{}','$.n',-9007199254740993),json_insert('{}','$.n',-9007199254740993),json_replace('{\"n\":0}','$.n',-9007199254740993);"
+    ],
+    "input": "",
+    "stdout": "'[-9007199254740993]','{\"n\":-9007199254740993}','{\"n\":-9007199254740993}','{\"n\":-9007199254740993}','{\"n\":-9007199254740993}'\n",
+    "stderr": "",
+    "exitCode": 0
+  },
+  {
+    "args": [
+      "-quote",
+      ":memory:",
+      "SELECT json_array(json_extract('-9007199254740993','$')),json_object('n',json_extract('-9007199254740993','$')),json_set('{}','$.n',json_extract('-9007199254740993','$')),json_insert('{}','$.n',json_extract('-9007199254740993','$')),json_replace('{\"n\":0}','$.n',json_extract('-9007199254740993','$'));"
+    ],
+    "input": "",
+    "stdout": "'[-9007199254740993]','{\"n\":-9007199254740993}','{\"n\":-9007199254740993}','{\"n\":-9007199254740993}','{\"n\":-9007199254740993}'\n",
+    "stderr": "",
+    "exitCode": 0
+  },
+  {
+    "args": [
+      "-quote",
+      ":memory:",
+      "CREATE TABLE numbers(n); INSERT INTO numbers VALUES(-9007199254740993);SELECT json_array(n),json_object('n',n),json_set('{}','$.n',n),json_insert('{}','$.n',n),json_replace('{\"n\":0}','$.n',n) FROM numbers;"
+    ],
+    "input": "",
+    "stdout": "'[-9007199254740993]','{\"n\":-9007199254740993}','{\"n\":-9007199254740993}','{\"n\":-9007199254740993}','{\"n\":-9007199254740993}'\n",
+    "stderr": "",
+    "exitCode": 0
+  },
+  {
+    "args": [
+      "-quote",
+      ":memory:",
+      "SELECT json_array(9223372036854775807),json_object('n',9223372036854775807),json_set('{}','$.n',9223372036854775807),json_insert('{}','$.n',9223372036854775807),json_replace('{\"n\":0}','$.n',9223372036854775807);"
+    ],
+    "input": "",
+    "stdout": "'[9223372036854775807]','{\"n\":9223372036854775807}','{\"n\":9223372036854775807}','{\"n\":9223372036854775807}','{\"n\":9223372036854775807}'\n",
+    "stderr": "",
+    "exitCode": 0
+  },
+  {
+    "args": [
+      "-quote",
+      ":memory:",
+      "SELECT json_array(json_extract('9223372036854775807','$')),json_object('n',json_extract('9223372036854775807','$')),json_set('{}','$.n',json_extract('9223372036854775807','$')),json_insert('{}','$.n',json_extract('9223372036854775807','$')),json_replace('{\"n\":0}','$.n',json_extract('9223372036854775807','$'));"
+    ],
+    "input": "",
+    "stdout": "'[9223372036854775807]','{\"n\":9223372036854775807}','{\"n\":9223372036854775807}','{\"n\":9223372036854775807}','{\"n\":9223372036854775807}'\n",
+    "stderr": "",
+    "exitCode": 0
+  },
+  {
+    "args": [
+      "-quote",
+      ":memory:",
+      "CREATE TABLE numbers(n); INSERT INTO numbers VALUES(9223372036854775807);SELECT json_array(n),json_object('n',n),json_set('{}','$.n',n),json_insert('{}','$.n',n),json_replace('{\"n\":0}','$.n',n) FROM numbers;"
+    ],
+    "input": "",
+    "stdout": "'[9223372036854775807]','{\"n\":9223372036854775807}','{\"n\":9223372036854775807}','{\"n\":9223372036854775807}','{\"n\":9223372036854775807}'\n",
+    "stderr": "",
+    "exitCode": 0
+  },
+  {
+    "args": [
+      "-quote",
+      ":memory:",
+      "SELECT json_array(-9223372036854775808),json_object('n',-9223372036854775808),json_set('{}','$.n',-9223372036854775808),json_insert('{}','$.n',-9223372036854775808),json_replace('{\"n\":0}','$.n',-9223372036854775808);"
+    ],
+    "input": "",
+    "stdout": "'[-9223372036854775808]','{\"n\":-9223372036854775808}','{\"n\":-9223372036854775808}','{\"n\":-9223372036854775808}','{\"n\":-9223372036854775808}'\n",
+    "stderr": "",
+    "exitCode": 0
+  },
+  {
+    "args": [
+      "-quote",
+      ":memory:",
+      "SELECT json_array(json_extract('-9223372036854775808','$')),json_object('n',json_extract('-9223372036854775808','$')),json_set('{}','$.n',json_extract('-9223372036854775808','$')),json_insert('{}','$.n',json_extract('-9223372036854775808','$')),json_replace('{\"n\":0}','$.n',json_extract('-9223372036854775808','$'));"
+    ],
+    "input": "",
+    "stdout": "'[-9223372036854775808]','{\"n\":-9223372036854775808}','{\"n\":-9223372036854775808}','{\"n\":-9223372036854775808}','{\"n\":-9223372036854775808}'\n",
+    "stderr": "",
+    "exitCode": 0
+  },
+  {
+    "args": [
+      "-quote",
+      ":memory:",
+      "CREATE TABLE numbers(n); INSERT INTO numbers VALUES(-9223372036854775808);SELECT json_array(n),json_object('n',n),json_set('{}','$.n',n),json_insert('{}','$.n',n),json_replace('{\"n\":0}','$.n',n) FROM numbers;"
+    ],
+    "input": "",
+    "stdout": "'[-9223372036854775808]','{\"n\":-9223372036854775808}','{\"n\":-9223372036854775808}','{\"n\":-9223372036854775808}','{\"n\":-9223372036854775808}'\n",
+    "stderr": "",
+    "exitCode": 0
+  },
+  {
+    "args": [
+      "-quote",
+      ":memory:",
+      "SELECT json_array(1.0),json_object('n',1.0),json_set('{}','$.n',1.0),json_insert('{}','$.n',1.0),json_replace('{\"n\":0}','$.n',1.0);"
+    ],
+    "input": "",
+    "stdout": "'[1.0]','{\"n\":1.0}','{\"n\":1.0}','{\"n\":1.0}','{\"n\":1.0}'\n",
+    "stderr": "",
+    "exitCode": 0
+  },
+  {
+    "args": [
+      "-quote",
+      ":memory:",
+      "SELECT json_array(json_extract('1.0','$')),json_object('n',json_extract('1.0','$')),json_set('{}','$.n',json_extract('1.0','$')),json_insert('{}','$.n',json_extract('1.0','$')),json_replace('{\"n\":0}','$.n',json_extract('1.0','$'));"
+    ],
+    "input": "",
+    "stdout": "'[1.0]','{\"n\":1.0}','{\"n\":1.0}','{\"n\":1.0}','{\"n\":1.0}'\n",
+    "stderr": "",
+    "exitCode": 0
+  },
+  {
+    "args": [
+      "-quote",
+      ":memory:",
+      "CREATE TABLE numbers(n); INSERT INTO numbers VALUES(1.0);SELECT json_array(n),json_object('n',n),json_set('{}','$.n',n),json_insert('{}','$.n',n),json_replace('{\"n\":0}','$.n',n) FROM numbers;"
+    ],
+    "input": "",
+    "stdout": "'[1.0]','{\"n\":1.0}','{\"n\":1.0}','{\"n\":1.0}','{\"n\":1.0}'\n",
+    "stderr": "",
+    "exitCode": 0
+  },
+  {
+    "args": [
+      "-quote",
+      ":memory:",
+      "SELECT json_array(-0.0),json_object('n',-0.0),json_set('{}','$.n',-0.0),json_insert('{}','$.n',-0.0),json_replace('{\"n\":0}','$.n',-0.0);"
+    ],
+    "input": "",
+    "stdout": "'[0.0]','{\"n\":0.0}','{\"n\":0.0}','{\"n\":0.0}','{\"n\":0.0}'\n",
+    "stderr": "",
+    "exitCode": 0
+  },
+  {
+    "args": [
+      "-quote",
+      ":memory:",
+      "SELECT json_array(json_extract('-0.0','$')),json_object('n',json_extract('-0.0','$')),json_set('{}','$.n',json_extract('-0.0','$')),json_insert('{}','$.n',json_extract('-0.0','$')),json_replace('{\"n\":0}','$.n',json_extract('-0.0','$'));"
+    ],
+    "input": "",
+    "stdout": "'[0.0]','{\"n\":0.0}','{\"n\":0.0}','{\"n\":0.0}','{\"n\":0.0}'\n",
+    "stderr": "",
+    "exitCode": 0
+  },
+  {
+    "args": [
+      "-quote",
+      ":memory:",
+      "CREATE TABLE numbers(n); INSERT INTO numbers VALUES(-0.0);SELECT json_array(n),json_object('n',n),json_set('{}','$.n',n),json_insert('{}','$.n',n),json_replace('{\"n\":0}','$.n',n) FROM numbers;"
+    ],
+    "input": "",
+    "stdout": "'[0.0]','{\"n\":0.0}','{\"n\":0.0}','{\"n\":0.0}','{\"n\":0.0}'\n",
+    "stderr": "",
+    "exitCode": 0
+  },
+  {
+    "args": [
+      "-quote",
+      ":memory:",
+      "SELECT json_array(1e2),json_object('n',1e2),json_set('{}','$.n',1e2),json_insert('{}','$.n',1e2),json_replace('{\"n\":0}','$.n',1e2);"
+    ],
+    "input": "",
+    "stdout": "'[100.0]','{\"n\":100.0}','{\"n\":100.0}','{\"n\":100.0}','{\"n\":100.0}'\n",
+    "stderr": "",
+    "exitCode": 0
+  },
+  {
+    "args": [
+      "-quote",
+      ":memory:",
+      "SELECT json_array(json_extract('1e2','$')),json_object('n',json_extract('1e2','$')),json_set('{}','$.n',json_extract('1e2','$')),json_insert('{}','$.n',json_extract('1e2','$')),json_replace('{\"n\":0}','$.n',json_extract('1e2','$'));"
+    ],
+    "input": "",
+    "stdout": "'[100.0]','{\"n\":100.0}','{\"n\":100.0}','{\"n\":100.0}','{\"n\":100.0}'\n",
+    "stderr": "",
+    "exitCode": 0
+  },
+  {
+    "args": [
+      "-quote",
+      ":memory:",
+      "CREATE TABLE numbers(n); INSERT INTO numbers VALUES(1e2);SELECT json_array(n),json_object('n',n),json_set('{}','$.n',n),json_insert('{}','$.n',n),json_replace('{\"n\":0}','$.n',n) FROM numbers;"
+    ],
+    "input": "",
+    "stdout": "'[100.0]','{\"n\":100.0}','{\"n\":100.0}','{\"n\":100.0}','{\"n\":100.0}'\n",
+    "stderr": "",
+    "exitCode": 0
+  },
+  {
+    "args": [
+      "-quote",
+      ":memory:",
+      "SELECT json_array(1e20),json_object('n',1e20),json_set('{}','$.n',1e20),json_insert('{}','$.n',1e20),json_replace('{\"n\":0}','$.n',1e20);"
+    ],
+    "input": "",
+    "stdout": "'[1.0e+20]','{\"n\":1.0e+20}','{\"n\":1.0e+20}','{\"n\":1.0e+20}','{\"n\":1.0e+20}'\n",
+    "stderr": "",
+    "exitCode": 0
+  },
+  {
+    "args": [
+      "-quote",
+      ":memory:",
+      "SELECT json_array(json_extract('1e20','$')),json_object('n',json_extract('1e20','$')),json_set('{}','$.n',json_extract('1e20','$')),json_insert('{}','$.n',json_extract('1e20','$')),json_replace('{\"n\":0}','$.n',json_extract('1e20','$'));"
+    ],
+    "input": "",
+    "stdout": "'[1.0e+20]','{\"n\":1.0e+20}','{\"n\":1.0e+20}','{\"n\":1.0e+20}','{\"n\":1.0e+20}'\n",
+    "stderr": "",
+    "exitCode": 0
+  },
+  {
+    "args": [
+      "-quote",
+      ":memory:",
+      "CREATE TABLE numbers(n); INSERT INTO numbers VALUES(1e20);SELECT json_array(n),json_object('n',n),json_set('{}','$.n',n),json_insert('{}','$.n',n),json_replace('{\"n\":0}','$.n',n) FROM numbers;"
+    ],
+    "input": "",
+    "stdout": "'[1.0e+20]','{\"n\":1.0e+20}','{\"n\":1.0e+20}','{\"n\":1.0e+20}','{\"n\":1.0e+20}'\n",
+    "stderr": "",
+    "exitCode": 0
+  },
+  {
+    "args": [
+      "-quote",
+      ":memory:",
+      "SELECT json_array(1e-7),json_object('n',1e-7),json_set('{}','$.n',1e-7),json_insert('{}','$.n',1e-7),json_replace('{\"n\":0}','$.n',1e-7);"
+    ],
+    "input": "",
+    "stdout": "'[1.0e-07]','{\"n\":1.0e-07}','{\"n\":1.0e-07}','{\"n\":1.0e-07}','{\"n\":1.0e-07}'\n",
+    "stderr": "",
+    "exitCode": 0
+  },
+  {
+    "args": [
+      "-quote",
+      ":memory:",
+      "SELECT json_array(json_extract('1e-7','$')),json_object('n',json_extract('1e-7','$')),json_set('{}','$.n',json_extract('1e-7','$')),json_insert('{}','$.n',json_extract('1e-7','$')),json_replace('{\"n\":0}','$.n',json_extract('1e-7','$'));"
+    ],
+    "input": "",
+    "stdout": "'[1.0e-07]','{\"n\":1.0e-07}','{\"n\":1.0e-07}','{\"n\":1.0e-07}','{\"n\":1.0e-07}'\n",
+    "stderr": "",
+    "exitCode": 0
+  },
+  {
+    "args": [
+      "-quote",
+      ":memory:",
+      "CREATE TABLE numbers(n); INSERT INTO numbers VALUES(1e-7);SELECT json_array(n),json_object('n',n),json_set('{}','$.n',n),json_insert('{}','$.n',n),json_replace('{\"n\":0}','$.n',n) FROM numbers;"
+    ],
+    "input": "",
+    "stdout": "'[1.0e-07]','{\"n\":1.0e-07}','{\"n\":1.0e-07}','{\"n\":1.0e-07}','{\"n\":1.0e-07}'\n",
+    "stderr": "",
+    "exitCode": 0
+  },
+  {
+    "args": [
+      "-quote",
+      ":memory:",
+      "SELECT json_array(0.1),json_object('n',0.1),json_set('{}','$.n',0.1),json_insert('{}','$.n',0.1),json_replace('{\"n\":0}','$.n',0.1);"
+    ],
+    "input": "",
+    "stdout": "'[0.1]','{\"n\":0.1}','{\"n\":0.1}','{\"n\":0.1}','{\"n\":0.1}'\n",
+    "stderr": "",
+    "exitCode": 0
+  },
+  {
+    "args": [
+      "-quote",
+      ":memory:",
+      "SELECT json_array(json_extract('0.1','$')),json_object('n',json_extract('0.1','$')),json_set('{}','$.n',json_extract('0.1','$')),json_insert('{}','$.n',json_extract('0.1','$')),json_replace('{\"n\":0}','$.n',json_extract('0.1','$'));"
+    ],
+    "input": "",
+    "stdout": "'[0.1]','{\"n\":0.1}','{\"n\":0.1}','{\"n\":0.1}','{\"n\":0.1}'\n",
+    "stderr": "",
+    "exitCode": 0
+  },
+  {
+    "args": [
+      "-quote",
+      ":memory:",
+      "CREATE TABLE numbers(n); INSERT INTO numbers VALUES(0.1);SELECT json_array(n),json_object('n',n),json_set('{}','$.n',n),json_insert('{}','$.n',n),json_replace('{\"n\":0}','$.n',n) FROM numbers;"
+    ],
+    "input": "",
+    "stdout": "'[0.1]','{\"n\":0.1}','{\"n\":0.1}','{\"n\":0.1}','{\"n\":0.1}'\n",
+    "stderr": "",
+    "exitCode": 0
+  },
+  {
+    "args": [
+      "-quote",
+      ":memory:",
+      "SELECT json_array(1.2345678901234567),json_object('n',1.2345678901234567),json_set('{}','$.n',1.2345678901234567),json_insert('{}','$.n',1.2345678901234567),json_replace('{\"n\":0}','$.n',1.2345678901234567);"
+    ],
+    "input": "",
+    "stdout": "'[1.23456789012346]','{\"n\":1.23456789012346}','{\"n\":1.23456789012346}','{\"n\":1.23456789012346}','{\"n\":1.23456789012346}'\n",
+    "stderr": "",
+    "exitCode": 0
+  },
+  {
+    "args": [
+      "-quote",
+      ":memory:",
+      "SELECT json_array(json_extract('1.2345678901234567','$')),json_object('n',json_extract('1.2345678901234567','$')),json_set('{}','$.n',json_extract('1.2345678901234567','$')),json_insert('{}','$.n',json_extract('1.2345678901234567','$')),json_replace('{\"n\":0}','$.n',json_extract('1.2345678901234567','$'));"
+    ],
+    "input": "",
+    "stdout": "'[1.23456789012346]','{\"n\":1.23456789012346}','{\"n\":1.23456789012346}','{\"n\":1.23456789012346}','{\"n\":1.23456789012346}'\n",
+    "stderr": "",
+    "exitCode": 0
+  },
+  {
+    "args": [
+      "-quote",
+      ":memory:",
+      "CREATE TABLE numbers(n); INSERT INTO numbers VALUES(1.2345678901234567);SELECT json_array(n),json_object('n',n),json_set('{}','$.n',n),json_insert('{}','$.n',n),json_replace('{\"n\":0}','$.n',n) FROM numbers;"
+    ],
+    "input": "",
+    "stdout": "'[1.23456789012346]','{\"n\":1.23456789012346}','{\"n\":1.23456789012346}','{\"n\":1.23456789012346}','{\"n\":1.23456789012346}'\n",
+    "stderr": "",
+    "exitCode": 0
+  },
+  {
+    "args": [
+      "-quote",
+      ":memory:",
+      "SELECT json_array(json('[9007199254740993,9223372036854775807,-9223372036854775808,1.0,1e2]')),json_object('n',json('[9007199254740993,9223372036854775807,-9223372036854775808,1.0,1e2]')),json_set('{}','$.n',json('[9007199254740993,9223372036854775807,-9223372036854775808,1.0,1e2]')),json_insert('{}','$.n',json('[9007199254740993,9223372036854775807,-9223372036854775808,1.0,1e2]')),json_replace('{\"n\":0}','$.n',json('[9007199254740993,9223372036854775807,-9223372036854775808,1.0,1e2]'));"
+    ],
+    "input": "",
+    "stdout": "'[[9007199254740993,9223372036854775807,-9223372036854775808,1.0,1e2]]','{\"n\":[9007199254740993,9223372036854775807,-9223372036854775808,1.0,1e2]}','{\"n\":[9007199254740993,9223372036854775807,-9223372036854775808,1.0,1e2]}','{\"n\":[9007199254740993,9223372036854775807,-9223372036854775808,1.0,1e2]}','{\"n\":[9007199254740993,9223372036854775807,-9223372036854775808,1.0,1e2]}'\n",
+    "stderr": "",
+    "exitCode": 0
+  },
+  {
+    "args": [
+      "-quote",
+      ":memory:",
+      "SELECT json_array(json_extract('{\"n\":[9007199254740993,1.0]}','$.n')),json_object('n',json_extract('{\"n\":[9007199254740993,1.0]}','$.n')),json_set('{}','$.n',json_extract('{\"n\":[9007199254740993,1.0]}','$.n')),json_insert('{}','$.n',json_extract('{\"n\":[9007199254740993,1.0]}','$.n')),json_replace('{\"n\":0}','$.n',json_extract('{\"n\":[9007199254740993,1.0]}','$.n'));"
+    ],
+    "input": "",
+    "stdout": "'[[9007199254740993,1.0]]','{\"n\":[9007199254740993,1.0]}','{\"n\":[9007199254740993,1.0]}','{\"n\":[9007199254740993,1.0]}','{\"n\":[9007199254740993,1.0]}'\n",
+    "stderr": "",
+    "exitCode": 0
+  },
+  {
+    "args": [
+      "-quote",
+      ":memory:",
+      "SELECT json_array(json_array(9007199254740993,1.0)),json_object('n',json_array(9007199254740993,1.0)),json_set('{}','$.n',json_array(9007199254740993,1.0)),json_insert('{}','$.n',json_array(9007199254740993,1.0)),json_replace('{\"n\":0}','$.n',json_array(9007199254740993,1.0));"
+    ],
+    "input": "",
+    "stdout": "'[[9007199254740993,1.0]]','{\"n\":[9007199254740993,1.0]}','{\"n\":[9007199254740993,1.0]}','{\"n\":[9007199254740993,1.0]}','{\"n\":[9007199254740993,1.0]}'\n",
+    "stderr": "",
+    "exitCode": 0
+  },
+  {
+    "args": [
+      "-quote",
+      ":memory:",
+      "SELECT json_array(json_object('n',9223372036854775807)),json_object('n',json_object('n',9223372036854775807)),json_set('{}','$.n',json_object('n',9223372036854775807)),json_insert('{}','$.n',json_object('n',9223372036854775807)),json_replace('{\"n\":0}','$.n',json_object('n',9223372036854775807));"
+    ],
+    "input": "",
+    "stdout": "'[{\"n\":9223372036854775807}]','{\"n\":{\"n\":9223372036854775807}}','{\"n\":{\"n\":9223372036854775807}}','{\"n\":{\"n\":9223372036854775807}}','{\"n\":{\"n\":9223372036854775807}}'\n",
+    "stderr": "",
+    "exitCode": 0
+  },
+  {
+    "args": [
+      "-quote",
+      ":memory:",
+      "SELECT json_array('9007199254740993'),json_object('n','9007199254740993'),json_set('{}','$.n','9007199254740993'),json_insert('{}','$.n','9007199254740993'),json_replace('{\"n\":0}','$.n','9007199254740993');"
+    ],
+    "input": "",
+    "stdout": "'[\"9007199254740993\"]','{\"n\":\"9007199254740993\"}','{\"n\":\"9007199254740993\"}','{\"n\":\"9007199254740993\"}','{\"n\":\"9007199254740993\"}'\n",
+    "stderr": "",
+    "exitCode": 0
+  },
+  {
+    "args": [
+      "-quote",
+      ":memory:",
+      "SELECT json_array(NULL),json_object('n',NULL),json_set('{}','$.n',NULL),json_insert('{}','$.n',NULL),json_replace('{\"n\":0}','$.n',NULL);"
+    ],
+    "input": "",
+    "stdout": "'[null]','{\"n\":null}','{\"n\":null}','{\"n\":null}','{\"n\":null}'\n",
+    "stderr": "",
+    "exitCode": 0
+  },
+  {
+    "args": [
+      "-quote",
+      ":memory:",
+      "SELECT json_array(TRUE),json_object('n',TRUE),json_set('{}','$.n',TRUE),json_insert('{}','$.n',TRUE),json_replace('{\"n\":0}','$.n',TRUE);"
+    ],
+    "input": "",
+    "stdout": "'[1]','{\"n\":1}','{\"n\":1}','{\"n\":1}','{\"n\":1}'\n",
+    "stderr": "",
+    "exitCode": 0
+  }
+]

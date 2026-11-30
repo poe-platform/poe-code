@@ -1,3 +1,4 @@
+import "./sqlite-json-constructor-number.wasm.test.mjs";
 import "./yq-tostring.wasm.test.mjs";
 import "./yq-explicit-tag-style.wasm.test.mjs";
 import "./yq-merge-flags.wasm.test.mjs";

@@ -31307,7 +31307,19 @@ fn parse_sql_arg_to_jval(val_s: &str, raw_expr: &str, text_constructor: bool) ->
                 Some(std::sync::Arc::new(NumberText::Literal(token.into()))),
             );
         }
-        return JVal::Number(n, None);
+        let text = if let Ok(integer) = val_s.parse::<i64>() {
+            integer.to_string()
+        } else if n.is_finite() {
+            sqlite_real::format(n, 15)
+        } else {
+            return JVal::Number(n, None);
+        };
+        return JVal::Number(
+            n,
+            Some(std::sync::Arc::new(NumberText::Literal(
+                text.into_boxed_str(),
+            ))),
+        );
     }
     if (val_s.starts_with('{') || val_s.starts_with('['))
         && let Ok(mut p) = sqlite_json::parse(val_s)

@@ -2557,7 +2557,11 @@ fn evaluate(
                         std::slice::from_ref(input),
                         vars,
                         bindings,
-                        &mut |candidate| {
+                        &mut |mut candidate| {
+                            aliases::retain_source(
+                                &Candidate { source: None, ..candidate.clone() },
+                                &mut candidate,
+                            );
                             charge(&candidate.value, &mut remaining)?;
                             remaining = remaining
                                 .checked_sub(

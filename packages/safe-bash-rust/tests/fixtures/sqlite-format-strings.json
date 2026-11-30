@@ -2248,5 +2248,3325 @@
     "name": "format('%s',max(x))",
     "input": "SELECT hex(v),typeof(v) FROM (SELECT format('%s',max(x)) AS v FROM (SELECT '123' AS x));\n",
     "stdout": "313233|text\n"
+  },
+  {
+    "name": "printf('%q','é😀x')",
+    "input": "SELECT hex(printf('%q','é😀x')), typeof(printf('%q','é😀x'));\n",
+    "stdout": "C3A9F09F988078|text\n"
+  },
+  {
+    "name": "printf('%q','a''b')",
+    "input": "SELECT hex(printf('%q','a''b')), typeof(printf('%q','a''b'));\n",
+    "stdout": "61272762|text\n"
+  },
+  {
+    "name": "printf('%q','a\"b')",
+    "input": "SELECT hex(printf('%q','a\"b')), typeof(printf('%q','a\"b'));\n",
+    "stdout": "612262|text\n"
+  },
+  {
+    "name": "printf('%q',char(0)||'abc')",
+    "input": "SELECT hex(printf('%q',char(0)||'abc')), typeof(printf('%q',char(0)||'abc'));\n",
+    "stdout": "|text\n"
+  },
+  {
+    "name": "printf('%q','abc'||char(0)||'def')",
+    "input": "SELECT hex(printf('%q','abc'||char(0)||'def')), typeof(printf('%q','abc'||char(0)||'def'));\n",
+    "stdout": "616263|text\n"
+  },
+  {
+    "name": "printf('%q',CAST(x'ff6162' AS TEXT))",
+    "input": "SELECT hex(printf('%q',CAST(x'ff6162' AS TEXT))), typeof(printf('%q',CAST(x'ff6162' AS TEXT)));\n",
+    "stdout": "FF6162|text\n"
+  },
+  {
+    "name": "printf('%q',CAST(x'c0806162' AS TEXT))",
+    "input": "SELECT hex(printf('%q',CAST(x'c0806162' AS TEXT))), typeof(printf('%q',CAST(x'c0806162' AS TEXT)));\n",
+    "stdout": "C0806162|text\n"
+  },
+  {
+    "name": "printf('%q',CAST(x'80612722' AS TEXT))",
+    "input": "SELECT hex(printf('%q',CAST(x'80612722' AS TEXT))), typeof(printf('%q',CAST(x'80612722' AS TEXT)));\n",
+    "stdout": "8061272722|text\n"
+  },
+  {
+    "name": "printf('%q',NULL)",
+    "input": "SELECT hex(printf('%q',NULL)), typeof(printf('%q',NULL));\n",
+    "stdout": "284E554C4C29|text\n"
+  },
+  {
+    "name": "printf('%q','')",
+    "input": "SELECT hex(printf('%q','')), typeof(printf('%q',''));\n",
+    "stdout": "|text\n"
+  },
+  {
+    "name": "printf('%.0q','é😀x')",
+    "input": "SELECT hex(printf('%.0q','é😀x')), typeof(printf('%.0q','é😀x'));\n",
+    "stdout": "|text\n"
+  },
+  {
+    "name": "printf('%.0q','a''b')",
+    "input": "SELECT hex(printf('%.0q','a''b')), typeof(printf('%.0q','a''b'));\n",
+    "stdout": "|text\n"
+  },
+  {
+    "name": "printf('%.0q','a\"b')",
+    "input": "SELECT hex(printf('%.0q','a\"b')), typeof(printf('%.0q','a\"b'));\n",
+    "stdout": "|text\n"
+  },
+  {
+    "name": "printf('%.0q',char(0)||'abc')",
+    "input": "SELECT hex(printf('%.0q',char(0)||'abc')), typeof(printf('%.0q',char(0)||'abc'));\n",
+    "stdout": "|text\n"
+  },
+  {
+    "name": "printf('%.0q','abc'||char(0)||'def')",
+    "input": "SELECT hex(printf('%.0q','abc'||char(0)||'def')), typeof(printf('%.0q','abc'||char(0)||'def'));\n",
+    "stdout": "|text\n"
+  },
+  {
+    "name": "printf('%.0q',CAST(x'ff6162' AS TEXT))",
+    "input": "SELECT hex(printf('%.0q',CAST(x'ff6162' AS TEXT))), typeof(printf('%.0q',CAST(x'ff6162' AS TEXT)));\n",
+    "stdout": "|text\n"
+  },
+  {
+    "name": "printf('%.0q',CAST(x'c0806162' AS TEXT))",
+    "input": "SELECT hex(printf('%.0q',CAST(x'c0806162' AS TEXT))), typeof(printf('%.0q',CAST(x'c0806162' AS TEXT)));\n",
+    "stdout": "|text\n"
+  },
+  {
+    "name": "printf('%.0q',CAST(x'80612722' AS TEXT))",
+    "input": "SELECT hex(printf('%.0q',CAST(x'80612722' AS TEXT))), typeof(printf('%.0q',CAST(x'80612722' AS TEXT)));\n",
+    "stdout": "|text\n"
+  },
+  {
+    "name": "printf('%.0q',NULL)",
+    "input": "SELECT hex(printf('%.0q',NULL)), typeof(printf('%.0q',NULL));\n",
+    "stdout": "|text\n"
+  },
+  {
+    "name": "printf('%.0q','')",
+    "input": "SELECT hex(printf('%.0q','')), typeof(printf('%.0q',''));\n",
+    "stdout": "|text\n"
+  },
+  {
+    "name": "printf('%.1q','é😀x')",
+    "input": "SELECT hex(printf('%.1q','é😀x')), typeof(printf('%.1q','é😀x'));\n",
+    "stdout": "C3|text\n"
+  },
+  {
+    "name": "printf('%.1q','a''b')",
+    "input": "SELECT hex(printf('%.1q','a''b')), typeof(printf('%.1q','a''b'));\n",
+    "stdout": "61|text\n"
+  },
+  {
+    "name": "printf('%.1q','a\"b')",
+    "input": "SELECT hex(printf('%.1q','a\"b')), typeof(printf('%.1q','a\"b'));\n",
+    "stdout": "61|text\n"
+  },
+  {
+    "name": "printf('%.1q',char(0)||'abc')",
+    "input": "SELECT hex(printf('%.1q',char(0)||'abc')), typeof(printf('%.1q',char(0)||'abc'));\n",
+    "stdout": "|text\n"
+  },
+  {
+    "name": "printf('%.1q','abc'||char(0)||'def')",
+    "input": "SELECT hex(printf('%.1q','abc'||char(0)||'def')), typeof(printf('%.1q','abc'||char(0)||'def'));\n",
+    "stdout": "61|text\n"
+  },
+  {
+    "name": "printf('%.1q',CAST(x'ff6162' AS TEXT))",
+    "input": "SELECT hex(printf('%.1q',CAST(x'ff6162' AS TEXT))), typeof(printf('%.1q',CAST(x'ff6162' AS TEXT)));\n",
+    "stdout": "FF|text\n"
+  },
+  {
+    "name": "printf('%.1q',CAST(x'c0806162' AS TEXT))",
+    "input": "SELECT hex(printf('%.1q',CAST(x'c0806162' AS TEXT))), typeof(printf('%.1q',CAST(x'c0806162' AS TEXT)));\n",
+    "stdout": "C0|text\n"
+  },
+  {
+    "name": "printf('%.1q',CAST(x'80612722' AS TEXT))",
+    "input": "SELECT hex(printf('%.1q',CAST(x'80612722' AS TEXT))), typeof(printf('%.1q',CAST(x'80612722' AS TEXT)));\n",
+    "stdout": "80|text\n"
+  },
+  {
+    "name": "printf('%.1q',NULL)",
+    "input": "SELECT hex(printf('%.1q',NULL)), typeof(printf('%.1q',NULL));\n",
+    "stdout": "28|text\n"
+  },
+  {
+    "name": "printf('%.1q','')",
+    "input": "SELECT hex(printf('%.1q','')), typeof(printf('%.1q',''));\n",
+    "stdout": "|text\n"
+  },
+  {
+    "name": "printf('%.2q','é😀x')",
+    "input": "SELECT hex(printf('%.2q','é😀x')), typeof(printf('%.2q','é😀x'));\n",
+    "stdout": "C3A9|text\n"
+  },
+  {
+    "name": "printf('%.2q','a''b')",
+    "input": "SELECT hex(printf('%.2q','a''b')), typeof(printf('%.2q','a''b'));\n",
+    "stdout": "612727|text\n"
+  },
+  {
+    "name": "printf('%.2q','a\"b')",
+    "input": "SELECT hex(printf('%.2q','a\"b')), typeof(printf('%.2q','a\"b'));\n",
+    "stdout": "6122|text\n"
+  },
+  {
+    "name": "printf('%.2q',char(0)||'abc')",
+    "input": "SELECT hex(printf('%.2q',char(0)||'abc')), typeof(printf('%.2q',char(0)||'abc'));\n",
+    "stdout": "|text\n"
+  },
+  {
+    "name": "printf('%.2q','abc'||char(0)||'def')",
+    "input": "SELECT hex(printf('%.2q','abc'||char(0)||'def')), typeof(printf('%.2q','abc'||char(0)||'def'));\n",
+    "stdout": "6162|text\n"
+  },
+  {
+    "name": "printf('%.2q',CAST(x'ff6162' AS TEXT))",
+    "input": "SELECT hex(printf('%.2q',CAST(x'ff6162' AS TEXT))), typeof(printf('%.2q',CAST(x'ff6162' AS TEXT)));\n",
+    "stdout": "FF61|text\n"
+  },
+  {
+    "name": "printf('%.2q',CAST(x'c0806162' AS TEXT))",
+    "input": "SELECT hex(printf('%.2q',CAST(x'c0806162' AS TEXT))), typeof(printf('%.2q',CAST(x'c0806162' AS TEXT)));\n",
+    "stdout": "C080|text\n"
+  },
+  {
+    "name": "printf('%.2q',CAST(x'80612722' AS TEXT))",
+    "input": "SELECT hex(printf('%.2q',CAST(x'80612722' AS TEXT))), typeof(printf('%.2q',CAST(x'80612722' AS TEXT)));\n",
+    "stdout": "8061|text\n"
+  },
+  {
+    "name": "printf('%.2q',NULL)",
+    "input": "SELECT hex(printf('%.2q',NULL)), typeof(printf('%.2q',NULL));\n",
+    "stdout": "284E|text\n"
+  },
+  {
+    "name": "printf('%.2q','')",
+    "input": "SELECT hex(printf('%.2q','')), typeof(printf('%.2q',''));\n",
+    "stdout": "|text\n"
+  },
+  {
+    "name": "printf('%!.1q','é😀x')",
+    "input": "SELECT hex(printf('%!.1q','é😀x')), typeof(printf('%!.1q','é😀x'));\n",
+    "stdout": "C3A9|text\n"
+  },
+  {
+    "name": "printf('%!.1q','a''b')",
+    "input": "SELECT hex(printf('%!.1q','a''b')), typeof(printf('%!.1q','a''b'));\n",
+    "stdout": "61|text\n"
+  },
+  {
+    "name": "printf('%!.1q','a\"b')",
+    "input": "SELECT hex(printf('%!.1q','a\"b')), typeof(printf('%!.1q','a\"b'));\n",
+    "stdout": "61|text\n"
+  },
+  {
+    "name": "printf('%!.1q',char(0)||'abc')",
+    "input": "SELECT hex(printf('%!.1q',char(0)||'abc')), typeof(printf('%!.1q',char(0)||'abc'));\n",
+    "stdout": "|text\n"
+  },
+  {
+    "name": "printf('%!.1q','abc'||char(0)||'def')",
+    "input": "SELECT hex(printf('%!.1q','abc'||char(0)||'def')), typeof(printf('%!.1q','abc'||char(0)||'def'));\n",
+    "stdout": "61|text\n"
+  },
+  {
+    "name": "printf('%!.1q',CAST(x'ff6162' AS TEXT))",
+    "input": "SELECT hex(printf('%!.1q',CAST(x'ff6162' AS TEXT))), typeof(printf('%!.1q',CAST(x'ff6162' AS TEXT)));\n",
+    "stdout": "FF|text\n"
+  },
+  {
+    "name": "printf('%!.1q',CAST(x'c0806162' AS TEXT))",
+    "input": "SELECT hex(printf('%!.1q',CAST(x'c0806162' AS TEXT))), typeof(printf('%!.1q',CAST(x'c0806162' AS TEXT)));\n",
+    "stdout": "C080|text\n"
+  },
+  {
+    "name": "printf('%!.1q',CAST(x'80612722' AS TEXT))",
+    "input": "SELECT hex(printf('%!.1q',CAST(x'80612722' AS TEXT))), typeof(printf('%!.1q',CAST(x'80612722' AS TEXT)));\n",
+    "stdout": "80|text\n"
+  },
+  {
+    "name": "printf('%!.1q',NULL)",
+    "input": "SELECT hex(printf('%!.1q',NULL)), typeof(printf('%!.1q',NULL));\n",
+    "stdout": "28|text\n"
+  },
+  {
+    "name": "printf('%!.1q','')",
+    "input": "SELECT hex(printf('%!.1q','')), typeof(printf('%!.1q',''));\n",
+    "stdout": "|text\n"
+  },
+  {
+    "name": "printf('%!.2q','é😀x')",
+    "input": "SELECT hex(printf('%!.2q','é😀x')), typeof(printf('%!.2q','é😀x'));\n",
+    "stdout": "C3A9F09F9880|text\n"
+  },
+  {
+    "name": "printf('%!.2q','a''b')",
+    "input": "SELECT hex(printf('%!.2q','a''b')), typeof(printf('%!.2q','a''b'));\n",
+    "stdout": "612727|text\n"
+  },
+  {
+    "name": "printf('%!.2q','a\"b')",
+    "input": "SELECT hex(printf('%!.2q','a\"b')), typeof(printf('%!.2q','a\"b'));\n",
+    "stdout": "6122|text\n"
+  },
+  {
+    "name": "printf('%!.2q',char(0)||'abc')",
+    "input": "SELECT hex(printf('%!.2q',char(0)||'abc')), typeof(printf('%!.2q',char(0)||'abc'));\n",
+    "stdout": "|text\n"
+  },
+  {
+    "name": "printf('%!.2q','abc'||char(0)||'def')",
+    "input": "SELECT hex(printf('%!.2q','abc'||char(0)||'def')), typeof(printf('%!.2q','abc'||char(0)||'def'));\n",
+    "stdout": "6162|text\n"
+  },
+  {
+    "name": "printf('%!.2q',CAST(x'ff6162' AS TEXT))",
+    "input": "SELECT hex(printf('%!.2q',CAST(x'ff6162' AS TEXT))), typeof(printf('%!.2q',CAST(x'ff6162' AS TEXT)));\n",
+    "stdout": "FF61|text\n"
+  },
+  {
+    "name": "printf('%!.2q',CAST(x'c0806162' AS TEXT))",
+    "input": "SELECT hex(printf('%!.2q',CAST(x'c0806162' AS TEXT))), typeof(printf('%!.2q',CAST(x'c0806162' AS TEXT)));\n",
+    "stdout": "C08061|text\n"
+  },
+  {
+    "name": "printf('%!.2q',CAST(x'80612722' AS TEXT))",
+    "input": "SELECT hex(printf('%!.2q',CAST(x'80612722' AS TEXT))), typeof(printf('%!.2q',CAST(x'80612722' AS TEXT)));\n",
+    "stdout": "8061|text\n"
+  },
+  {
+    "name": "printf('%!.2q',NULL)",
+    "input": "SELECT hex(printf('%!.2q',NULL)), typeof(printf('%!.2q',NULL));\n",
+    "stdout": "284E|text\n"
+  },
+  {
+    "name": "printf('%!.2q','')",
+    "input": "SELECT hex(printf('%!.2q','')), typeof(printf('%!.2q',''));\n",
+    "stdout": "|text\n"
+  },
+  {
+    "name": "printf('%8.1q','é😀x')",
+    "input": "SELECT hex(printf('%8.1q','é😀x')), typeof(printf('%8.1q','é😀x'));\n",
+    "stdout": "20202020202020C3|text\n"
+  },
+  {
+    "name": "printf('%8.1q','a''b')",
+    "input": "SELECT hex(printf('%8.1q','a''b')), typeof(printf('%8.1q','a''b'));\n",
+    "stdout": "2020202020202061|text\n"
+  },
+  {
+    "name": "printf('%8.1q','a\"b')",
+    "input": "SELECT hex(printf('%8.1q','a\"b')), typeof(printf('%8.1q','a\"b'));\n",
+    "stdout": "2020202020202061|text\n"
+  },
+  {
+    "name": "printf('%8.1q',char(0)||'abc')",
+    "input": "SELECT hex(printf('%8.1q',char(0)||'abc')), typeof(printf('%8.1q',char(0)||'abc'));\n",
+    "stdout": "2020202020202020|text\n"
+  },
+  {
+    "name": "printf('%8.1q','abc'||char(0)||'def')",
+    "input": "SELECT hex(printf('%8.1q','abc'||char(0)||'def')), typeof(printf('%8.1q','abc'||char(0)||'def'));\n",
+    "stdout": "2020202020202061|text\n"
+  },
+  {
+    "name": "printf('%8.1q',CAST(x'ff6162' AS TEXT))",
+    "input": "SELECT hex(printf('%8.1q',CAST(x'ff6162' AS TEXT))), typeof(printf('%8.1q',CAST(x'ff6162' AS TEXT)));\n",
+    "stdout": "20202020202020FF|text\n"
+  },
+  {
+    "name": "printf('%8.1q',CAST(x'c0806162' AS TEXT))",
+    "input": "SELECT hex(printf('%8.1q',CAST(x'c0806162' AS TEXT))), typeof(printf('%8.1q',CAST(x'c0806162' AS TEXT)));\n",
+    "stdout": "20202020202020C0|text\n"
+  },
+  {
+    "name": "printf('%8.1q',CAST(x'80612722' AS TEXT))",
+    "input": "SELECT hex(printf('%8.1q',CAST(x'80612722' AS TEXT))), typeof(printf('%8.1q',CAST(x'80612722' AS TEXT)));\n",
+    "stdout": "2020202020202080|text\n"
+  },
+  {
+    "name": "printf('%8.1q',NULL)",
+    "input": "SELECT hex(printf('%8.1q',NULL)), typeof(printf('%8.1q',NULL));\n",
+    "stdout": "2020202020202028|text\n"
+  },
+  {
+    "name": "printf('%8.1q','')",
+    "input": "SELECT hex(printf('%8.1q','')), typeof(printf('%8.1q',''));\n",
+    "stdout": "2020202020202020|text\n"
+  },
+  {
+    "name": "printf('%-8.2q','é😀x')",
+    "input": "SELECT hex(printf('%-8.2q','é😀x')), typeof(printf('%-8.2q','é😀x'));\n",
+    "stdout": "C3A9202020202020|text\n"
+  },
+  {
+    "name": "printf('%-8.2q','a''b')",
+    "input": "SELECT hex(printf('%-8.2q','a''b')), typeof(printf('%-8.2q','a''b'));\n",
+    "stdout": "6127272020202020|text\n"
+  },
+  {
+    "name": "printf('%-8.2q','a\"b')",
+    "input": "SELECT hex(printf('%-8.2q','a\"b')), typeof(printf('%-8.2q','a\"b'));\n",
+    "stdout": "6122202020202020|text\n"
+  },
+  {
+    "name": "printf('%-8.2q',char(0)||'abc')",
+    "input": "SELECT hex(printf('%-8.2q',char(0)||'abc')), typeof(printf('%-8.2q',char(0)||'abc'));\n",
+    "stdout": "2020202020202020|text\n"
+  },
+  {
+    "name": "printf('%-8.2q','abc'||char(0)||'def')",
+    "input": "SELECT hex(printf('%-8.2q','abc'||char(0)||'def')), typeof(printf('%-8.2q','abc'||char(0)||'def'));\n",
+    "stdout": "6162202020202020|text\n"
+  },
+  {
+    "name": "printf('%-8.2q',CAST(x'ff6162' AS TEXT))",
+    "input": "SELECT hex(printf('%-8.2q',CAST(x'ff6162' AS TEXT))), typeof(printf('%-8.2q',CAST(x'ff6162' AS TEXT)));\n",
+    "stdout": "FF61202020202020|text\n"
+  },
+  {
+    "name": "printf('%-8.2q',CAST(x'c0806162' AS TEXT))",
+    "input": "SELECT hex(printf('%-8.2q',CAST(x'c0806162' AS TEXT))), typeof(printf('%-8.2q',CAST(x'c0806162' AS TEXT)));\n",
+    "stdout": "C080202020202020|text\n"
+  },
+  {
+    "name": "printf('%-8.2q',CAST(x'80612722' AS TEXT))",
+    "input": "SELECT hex(printf('%-8.2q',CAST(x'80612722' AS TEXT))), typeof(printf('%-8.2q',CAST(x'80612722' AS TEXT)));\n",
+    "stdout": "8061202020202020|text\n"
+  },
+  {
+    "name": "printf('%-8.2q',NULL)",
+    "input": "SELECT hex(printf('%-8.2q',NULL)), typeof(printf('%-8.2q',NULL));\n",
+    "stdout": "284E202020202020|text\n"
+  },
+  {
+    "name": "printf('%-8.2q','')",
+    "input": "SELECT hex(printf('%-8.2q','')), typeof(printf('%-8.2q',''));\n",
+    "stdout": "2020202020202020|text\n"
+  },
+  {
+    "name": "printf('%!8.1q','é😀x')",
+    "input": "SELECT hex(printf('%!8.1q','é😀x')), typeof(printf('%!8.1q','é😀x'));\n",
+    "stdout": "20202020202020C3A9|text\n"
+  },
+  {
+    "name": "printf('%!8.1q','a''b')",
+    "input": "SELECT hex(printf('%!8.1q','a''b')), typeof(printf('%!8.1q','a''b'));\n",
+    "stdout": "2020202020202061|text\n"
+  },
+  {
+    "name": "printf('%!8.1q','a\"b')",
+    "input": "SELECT hex(printf('%!8.1q','a\"b')), typeof(printf('%!8.1q','a\"b'));\n",
+    "stdout": "2020202020202061|text\n"
+  },
+  {
+    "name": "printf('%!8.1q',char(0)||'abc')",
+    "input": "SELECT hex(printf('%!8.1q',char(0)||'abc')), typeof(printf('%!8.1q',char(0)||'abc'));\n",
+    "stdout": "2020202020202020|text\n"
+  },
+  {
+    "name": "printf('%!8.1q','abc'||char(0)||'def')",
+    "input": "SELECT hex(printf('%!8.1q','abc'||char(0)||'def')), typeof(printf('%!8.1q','abc'||char(0)||'def'));\n",
+    "stdout": "2020202020202061|text\n"
+  },
+  {
+    "name": "printf('%!8.1q',CAST(x'ff6162' AS TEXT))",
+    "input": "SELECT hex(printf('%!8.1q',CAST(x'ff6162' AS TEXT))), typeof(printf('%!8.1q',CAST(x'ff6162' AS TEXT)));\n",
+    "stdout": "20202020202020FF|text\n"
+  },
+  {
+    "name": "printf('%!8.1q',CAST(x'c0806162' AS TEXT))",
+    "input": "SELECT hex(printf('%!8.1q',CAST(x'c0806162' AS TEXT))), typeof(printf('%!8.1q',CAST(x'c0806162' AS TEXT)));\n",
+    "stdout": "20202020202020C080|text\n"
+  },
+  {
+    "name": "printf('%!8.1q',CAST(x'80612722' AS TEXT))",
+    "input": "SELECT hex(printf('%!8.1q',CAST(x'80612722' AS TEXT))), typeof(printf('%!8.1q',CAST(x'80612722' AS TEXT)));\n",
+    "stdout": "202020202020202080|text\n"
+  },
+  {
+    "name": "printf('%!8.1q',NULL)",
+    "input": "SELECT hex(printf('%!8.1q',NULL)), typeof(printf('%!8.1q',NULL));\n",
+    "stdout": "2020202020202028|text\n"
+  },
+  {
+    "name": "printf('%!8.1q','')",
+    "input": "SELECT hex(printf('%!8.1q','')), typeof(printf('%!8.1q',''));\n",
+    "stdout": "2020202020202020|text\n"
+  },
+  {
+    "name": "printf('%-!8.2q','é😀x')",
+    "input": "SELECT hex(printf('%-!8.2q','é😀x')), typeof(printf('%-!8.2q','é😀x'));\n",
+    "stdout": "C3A9F09F9880202020202020|text\n"
+  },
+  {
+    "name": "printf('%-!8.2q','a''b')",
+    "input": "SELECT hex(printf('%-!8.2q','a''b')), typeof(printf('%-!8.2q','a''b'));\n",
+    "stdout": "6127272020202020|text\n"
+  },
+  {
+    "name": "printf('%-!8.2q','a\"b')",
+    "input": "SELECT hex(printf('%-!8.2q','a\"b')), typeof(printf('%-!8.2q','a\"b'));\n",
+    "stdout": "6122202020202020|text\n"
+  },
+  {
+    "name": "printf('%-!8.2q',char(0)||'abc')",
+    "input": "SELECT hex(printf('%-!8.2q',char(0)||'abc')), typeof(printf('%-!8.2q',char(0)||'abc'));\n",
+    "stdout": "2020202020202020|text\n"
+  },
+  {
+    "name": "printf('%-!8.2q','abc'||char(0)||'def')",
+    "input": "SELECT hex(printf('%-!8.2q','abc'||char(0)||'def')), typeof(printf('%-!8.2q','abc'||char(0)||'def'));\n",
+    "stdout": "6162202020202020|text\n"
+  },
+  {
+    "name": "printf('%-!8.2q',CAST(x'ff6162' AS TEXT))",
+    "input": "SELECT hex(printf('%-!8.2q',CAST(x'ff6162' AS TEXT))), typeof(printf('%-!8.2q',CAST(x'ff6162' AS TEXT)));\n",
+    "stdout": "FF61202020202020|text\n"
+  },
+  {
+    "name": "printf('%-!8.2q',CAST(x'c0806162' AS TEXT))",
+    "input": "SELECT hex(printf('%-!8.2q',CAST(x'c0806162' AS TEXT))), typeof(printf('%-!8.2q',CAST(x'c0806162' AS TEXT)));\n",
+    "stdout": "C08061202020202020|text\n"
+  },
+  {
+    "name": "printf('%-!8.2q',CAST(x'80612722' AS TEXT))",
+    "input": "SELECT hex(printf('%-!8.2q',CAST(x'80612722' AS TEXT))), typeof(printf('%-!8.2q',CAST(x'80612722' AS TEXT)));\n",
+    "stdout": "806120202020202020|text\n"
+  },
+  {
+    "name": "printf('%-!8.2q',NULL)",
+    "input": "SELECT hex(printf('%-!8.2q',NULL)), typeof(printf('%-!8.2q',NULL));\n",
+    "stdout": "284E202020202020|text\n"
+  },
+  {
+    "name": "printf('%-!8.2q','')",
+    "input": "SELECT hex(printf('%-!8.2q','')), typeof(printf('%-!8.2q',''));\n",
+    "stdout": "2020202020202020|text\n"
+  },
+  {
+    "name": "printf('%010q','é😀x')",
+    "input": "SELECT hex(printf('%010q','é😀x')), typeof(printf('%010q','é😀x'));\n",
+    "stdout": "202020C3A9F09F988078|text\n"
+  },
+  {
+    "name": "printf('%010q','a''b')",
+    "input": "SELECT hex(printf('%010q','a''b')), typeof(printf('%010q','a''b'));\n",
+    "stdout": "20202020202061272762|text\n"
+  },
+  {
+    "name": "printf('%010q','a\"b')",
+    "input": "SELECT hex(printf('%010q','a\"b')), typeof(printf('%010q','a\"b'));\n",
+    "stdout": "20202020202020612262|text\n"
+  },
+  {
+    "name": "printf('%010q',char(0)||'abc')",
+    "input": "SELECT hex(printf('%010q',char(0)||'abc')), typeof(printf('%010q',char(0)||'abc'));\n",
+    "stdout": "20202020202020202020|text\n"
+  },
+  {
+    "name": "printf('%010q','abc'||char(0)||'def')",
+    "input": "SELECT hex(printf('%010q','abc'||char(0)||'def')), typeof(printf('%010q','abc'||char(0)||'def'));\n",
+    "stdout": "20202020202020616263|text\n"
+  },
+  {
+    "name": "printf('%010q',CAST(x'ff6162' AS TEXT))",
+    "input": "SELECT hex(printf('%010q',CAST(x'ff6162' AS TEXT))), typeof(printf('%010q',CAST(x'ff6162' AS TEXT)));\n",
+    "stdout": "20202020202020FF6162|text\n"
+  },
+  {
+    "name": "printf('%010q',CAST(x'c0806162' AS TEXT))",
+    "input": "SELECT hex(printf('%010q',CAST(x'c0806162' AS TEXT))), typeof(printf('%010q',CAST(x'c0806162' AS TEXT)));\n",
+    "stdout": "202020202020C0806162|text\n"
+  },
+  {
+    "name": "printf('%010q',CAST(x'80612722' AS TEXT))",
+    "input": "SELECT hex(printf('%010q',CAST(x'80612722' AS TEXT))), typeof(printf('%010q',CAST(x'80612722' AS TEXT)));\n",
+    "stdout": "20202020208061272722|text\n"
+  },
+  {
+    "name": "printf('%010q',NULL)",
+    "input": "SELECT hex(printf('%010q',NULL)), typeof(printf('%010q',NULL));\n",
+    "stdout": "20202020284E554C4C29|text\n"
+  },
+  {
+    "name": "printf('%010q','')",
+    "input": "SELECT hex(printf('%010q','')), typeof(printf('%010q',''));\n",
+    "stdout": "20202020202020202020|text\n"
+  },
+  {
+    "name": "printf('%Q','é😀x')",
+    "input": "SELECT hex(printf('%Q','é😀x')), typeof(printf('%Q','é😀x'));\n",
+    "stdout": "27C3A9F09F98807827|text\n"
+  },
+  {
+    "name": "printf('%Q','a''b')",
+    "input": "SELECT hex(printf('%Q','a''b')), typeof(printf('%Q','a''b'));\n",
+    "stdout": "276127276227|text\n"
+  },
+  {
+    "name": "printf('%Q','a\"b')",
+    "input": "SELECT hex(printf('%Q','a\"b')), typeof(printf('%Q','a\"b'));\n",
+    "stdout": "2761226227|text\n"
+  },
+  {
+    "name": "printf('%Q',char(0)||'abc')",
+    "input": "SELECT hex(printf('%Q',char(0)||'abc')), typeof(printf('%Q',char(0)||'abc'));\n",
+    "stdout": "2727|text\n"
+  },
+  {
+    "name": "printf('%Q','abc'||char(0)||'def')",
+    "input": "SELECT hex(printf('%Q','abc'||char(0)||'def')), typeof(printf('%Q','abc'||char(0)||'def'));\n",
+    "stdout": "2761626327|text\n"
+  },
+  {
+    "name": "printf('%Q',CAST(x'ff6162' AS TEXT))",
+    "input": "SELECT hex(printf('%Q',CAST(x'ff6162' AS TEXT))), typeof(printf('%Q',CAST(x'ff6162' AS TEXT)));\n",
+    "stdout": "27FF616227|text\n"
+  },
+  {
+    "name": "printf('%Q',CAST(x'c0806162' AS TEXT))",
+    "input": "SELECT hex(printf('%Q',CAST(x'c0806162' AS TEXT))), typeof(printf('%Q',CAST(x'c0806162' AS TEXT)));\n",
+    "stdout": "27C080616227|text\n"
+  },
+  {
+    "name": "printf('%Q',CAST(x'80612722' AS TEXT))",
+    "input": "SELECT hex(printf('%Q',CAST(x'80612722' AS TEXT))), typeof(printf('%Q',CAST(x'80612722' AS TEXT)));\n",
+    "stdout": "27806127272227|text\n"
+  },
+  {
+    "name": "printf('%Q',NULL)",
+    "input": "SELECT hex(printf('%Q',NULL)), typeof(printf('%Q',NULL));\n",
+    "stdout": "4E554C4C|text\n"
+  },
+  {
+    "name": "printf('%Q','')",
+    "input": "SELECT hex(printf('%Q','')), typeof(printf('%Q',''));\n",
+    "stdout": "2727|text\n"
+  },
+  {
+    "name": "printf('%.0Q','é😀x')",
+    "input": "SELECT hex(printf('%.0Q','é😀x')), typeof(printf('%.0Q','é😀x'));\n",
+    "stdout": "2727|text\n"
+  },
+  {
+    "name": "printf('%.0Q','a''b')",
+    "input": "SELECT hex(printf('%.0Q','a''b')), typeof(printf('%.0Q','a''b'));\n",
+    "stdout": "2727|text\n"
+  },
+  {
+    "name": "printf('%.0Q','a\"b')",
+    "input": "SELECT hex(printf('%.0Q','a\"b')), typeof(printf('%.0Q','a\"b'));\n",
+    "stdout": "2727|text\n"
+  },
+  {
+    "name": "printf('%.0Q',char(0)||'abc')",
+    "input": "SELECT hex(printf('%.0Q',char(0)||'abc')), typeof(printf('%.0Q',char(0)||'abc'));\n",
+    "stdout": "2727|text\n"
+  },
+  {
+    "name": "printf('%.0Q','abc'||char(0)||'def')",
+    "input": "SELECT hex(printf('%.0Q','abc'||char(0)||'def')), typeof(printf('%.0Q','abc'||char(0)||'def'));\n",
+    "stdout": "2727|text\n"
+  },
+  {
+    "name": "printf('%.0Q',CAST(x'ff6162' AS TEXT))",
+    "input": "SELECT hex(printf('%.0Q',CAST(x'ff6162' AS TEXT))), typeof(printf('%.0Q',CAST(x'ff6162' AS TEXT)));\n",
+    "stdout": "2727|text\n"
+  },
+  {
+    "name": "printf('%.0Q',CAST(x'c0806162' AS TEXT))",
+    "input": "SELECT hex(printf('%.0Q',CAST(x'c0806162' AS TEXT))), typeof(printf('%.0Q',CAST(x'c0806162' AS TEXT)));\n",
+    "stdout": "2727|text\n"
+  },
+  {
+    "name": "printf('%.0Q',CAST(x'80612722' AS TEXT))",
+    "input": "SELECT hex(printf('%.0Q',CAST(x'80612722' AS TEXT))), typeof(printf('%.0Q',CAST(x'80612722' AS TEXT)));\n",
+    "stdout": "2727|text\n"
+  },
+  {
+    "name": "printf('%.0Q',NULL)",
+    "input": "SELECT hex(printf('%.0Q',NULL)), typeof(printf('%.0Q',NULL));\n",
+    "stdout": "|text\n"
+  },
+  {
+    "name": "printf('%.0Q','')",
+    "input": "SELECT hex(printf('%.0Q','')), typeof(printf('%.0Q',''));\n",
+    "stdout": "2727|text\n"
+  },
+  {
+    "name": "printf('%.1Q','é😀x')",
+    "input": "SELECT hex(printf('%.1Q','é😀x')), typeof(printf('%.1Q','é😀x'));\n",
+    "stdout": "27C327|text\n"
+  },
+  {
+    "name": "printf('%.1Q','a''b')",
+    "input": "SELECT hex(printf('%.1Q','a''b')), typeof(printf('%.1Q','a''b'));\n",
+    "stdout": "276127|text\n"
+  },
+  {
+    "name": "printf('%.1Q','a\"b')",
+    "input": "SELECT hex(printf('%.1Q','a\"b')), typeof(printf('%.1Q','a\"b'));\n",
+    "stdout": "276127|text\n"
+  },
+  {
+    "name": "printf('%.1Q',char(0)||'abc')",
+    "input": "SELECT hex(printf('%.1Q',char(0)||'abc')), typeof(printf('%.1Q',char(0)||'abc'));\n",
+    "stdout": "2727|text\n"
+  },
+  {
+    "name": "printf('%.1Q','abc'||char(0)||'def')",
+    "input": "SELECT hex(printf('%.1Q','abc'||char(0)||'def')), typeof(printf('%.1Q','abc'||char(0)||'def'));\n",
+    "stdout": "276127|text\n"
+  },
+  {
+    "name": "printf('%.1Q',CAST(x'ff6162' AS TEXT))",
+    "input": "SELECT hex(printf('%.1Q',CAST(x'ff6162' AS TEXT))), typeof(printf('%.1Q',CAST(x'ff6162' AS TEXT)));\n",
+    "stdout": "27FF27|text\n"
+  },
+  {
+    "name": "printf('%.1Q',CAST(x'c0806162' AS TEXT))",
+    "input": "SELECT hex(printf('%.1Q',CAST(x'c0806162' AS TEXT))), typeof(printf('%.1Q',CAST(x'c0806162' AS TEXT)));\n",
+    "stdout": "27C027|text\n"
+  },
+  {
+    "name": "printf('%.1Q',CAST(x'80612722' AS TEXT))",
+    "input": "SELECT hex(printf('%.1Q',CAST(x'80612722' AS TEXT))), typeof(printf('%.1Q',CAST(x'80612722' AS TEXT)));\n",
+    "stdout": "278027|text\n"
+  },
+  {
+    "name": "printf('%.1Q',NULL)",
+    "input": "SELECT hex(printf('%.1Q',NULL)), typeof(printf('%.1Q',NULL));\n",
+    "stdout": "4E|text\n"
+  },
+  {
+    "name": "printf('%.1Q','')",
+    "input": "SELECT hex(printf('%.1Q','')), typeof(printf('%.1Q',''));\n",
+    "stdout": "2727|text\n"
+  },
+  {
+    "name": "printf('%.2Q','é😀x')",
+    "input": "SELECT hex(printf('%.2Q','é😀x')), typeof(printf('%.2Q','é😀x'));\n",
+    "stdout": "27C3A927|text\n"
+  },
+  {
+    "name": "printf('%.2Q','a''b')",
+    "input": "SELECT hex(printf('%.2Q','a''b')), typeof(printf('%.2Q','a''b'));\n",
+    "stdout": "2761272727|text\n"
+  },
+  {
+    "name": "printf('%.2Q','a\"b')",
+    "input": "SELECT hex(printf('%.2Q','a\"b')), typeof(printf('%.2Q','a\"b'));\n",
+    "stdout": "27612227|text\n"
+  },
+  {
+    "name": "printf('%.2Q',char(0)||'abc')",
+    "input": "SELECT hex(printf('%.2Q',char(0)||'abc')), typeof(printf('%.2Q',char(0)||'abc'));\n",
+    "stdout": "2727|text\n"
+  },
+  {
+    "name": "printf('%.2Q','abc'||char(0)||'def')",
+    "input": "SELECT hex(printf('%.2Q','abc'||char(0)||'def')), typeof(printf('%.2Q','abc'||char(0)||'def'));\n",
+    "stdout": "27616227|text\n"
+  },
+  {
+    "name": "printf('%.2Q',CAST(x'ff6162' AS TEXT))",
+    "input": "SELECT hex(printf('%.2Q',CAST(x'ff6162' AS TEXT))), typeof(printf('%.2Q',CAST(x'ff6162' AS TEXT)));\n",
+    "stdout": "27FF6127|text\n"
+  },
+  {
+    "name": "printf('%.2Q',CAST(x'c0806162' AS TEXT))",
+    "input": "SELECT hex(printf('%.2Q',CAST(x'c0806162' AS TEXT))), typeof(printf('%.2Q',CAST(x'c0806162' AS TEXT)));\n",
+    "stdout": "27C08027|text\n"
+  },
+  {
+    "name": "printf('%.2Q',CAST(x'80612722' AS TEXT))",
+    "input": "SELECT hex(printf('%.2Q',CAST(x'80612722' AS TEXT))), typeof(printf('%.2Q',CAST(x'80612722' AS TEXT)));\n",
+    "stdout": "27806127|text\n"
+  },
+  {
+    "name": "printf('%.2Q',NULL)",
+    "input": "SELECT hex(printf('%.2Q',NULL)), typeof(printf('%.2Q',NULL));\n",
+    "stdout": "4E55|text\n"
+  },
+  {
+    "name": "printf('%.2Q','')",
+    "input": "SELECT hex(printf('%.2Q','')), typeof(printf('%.2Q',''));\n",
+    "stdout": "2727|text\n"
+  },
+  {
+    "name": "printf('%!.1Q','é😀x')",
+    "input": "SELECT hex(printf('%!.1Q','é😀x')), typeof(printf('%!.1Q','é😀x'));\n",
+    "stdout": "27C3A927|text\n"
+  },
+  {
+    "name": "printf('%!.1Q','a''b')",
+    "input": "SELECT hex(printf('%!.1Q','a''b')), typeof(printf('%!.1Q','a''b'));\n",
+    "stdout": "276127|text\n"
+  },
+  {
+    "name": "printf('%!.1Q','a\"b')",
+    "input": "SELECT hex(printf('%!.1Q','a\"b')), typeof(printf('%!.1Q','a\"b'));\n",
+    "stdout": "276127|text\n"
+  },
+  {
+    "name": "printf('%!.1Q',char(0)||'abc')",
+    "input": "SELECT hex(printf('%!.1Q',char(0)||'abc')), typeof(printf('%!.1Q',char(0)||'abc'));\n",
+    "stdout": "2727|text\n"
+  },
+  {
+    "name": "printf('%!.1Q','abc'||char(0)||'def')",
+    "input": "SELECT hex(printf('%!.1Q','abc'||char(0)||'def')), typeof(printf('%!.1Q','abc'||char(0)||'def'));\n",
+    "stdout": "276127|text\n"
+  },
+  {
+    "name": "printf('%!.1Q',CAST(x'ff6162' AS TEXT))",
+    "input": "SELECT hex(printf('%!.1Q',CAST(x'ff6162' AS TEXT))), typeof(printf('%!.1Q',CAST(x'ff6162' AS TEXT)));\n",
+    "stdout": "27FF27|text\n"
+  },
+  {
+    "name": "printf('%!.1Q',CAST(x'c0806162' AS TEXT))",
+    "input": "SELECT hex(printf('%!.1Q',CAST(x'c0806162' AS TEXT))), typeof(printf('%!.1Q',CAST(x'c0806162' AS TEXT)));\n",
+    "stdout": "27C08027|text\n"
+  },
+  {
+    "name": "printf('%!.1Q',CAST(x'80612722' AS TEXT))",
+    "input": "SELECT hex(printf('%!.1Q',CAST(x'80612722' AS TEXT))), typeof(printf('%!.1Q',CAST(x'80612722' AS TEXT)));\n",
+    "stdout": "278027|text\n"
+  },
+  {
+    "name": "printf('%!.1Q',NULL)",
+    "input": "SELECT hex(printf('%!.1Q',NULL)), typeof(printf('%!.1Q',NULL));\n",
+    "stdout": "4E|text\n"
+  },
+  {
+    "name": "printf('%!.1Q','')",
+    "input": "SELECT hex(printf('%!.1Q','')), typeof(printf('%!.1Q',''));\n",
+    "stdout": "2727|text\n"
+  },
+  {
+    "name": "printf('%!.2Q','é😀x')",
+    "input": "SELECT hex(printf('%!.2Q','é😀x')), typeof(printf('%!.2Q','é😀x'));\n",
+    "stdout": "27C3A9F09F988027|text\n"
+  },
+  {
+    "name": "printf('%!.2Q','a''b')",
+    "input": "SELECT hex(printf('%!.2Q','a''b')), typeof(printf('%!.2Q','a''b'));\n",
+    "stdout": "2761272727|text\n"
+  },
+  {
+    "name": "printf('%!.2Q','a\"b')",
+    "input": "SELECT hex(printf('%!.2Q','a\"b')), typeof(printf('%!.2Q','a\"b'));\n",
+    "stdout": "27612227|text\n"
+  },
+  {
+    "name": "printf('%!.2Q',char(0)||'abc')",
+    "input": "SELECT hex(printf('%!.2Q',char(0)||'abc')), typeof(printf('%!.2Q',char(0)||'abc'));\n",
+    "stdout": "2727|text\n"
+  },
+  {
+    "name": "printf('%!.2Q','abc'||char(0)||'def')",
+    "input": "SELECT hex(printf('%!.2Q','abc'||char(0)||'def')), typeof(printf('%!.2Q','abc'||char(0)||'def'));\n",
+    "stdout": "27616227|text\n"
+  },
+  {
+    "name": "printf('%!.2Q',CAST(x'ff6162' AS TEXT))",
+    "input": "SELECT hex(printf('%!.2Q',CAST(x'ff6162' AS TEXT))), typeof(printf('%!.2Q',CAST(x'ff6162' AS TEXT)));\n",
+    "stdout": "27FF6127|text\n"
+  },
+  {
+    "name": "printf('%!.2Q',CAST(x'c0806162' AS TEXT))",
+    "input": "SELECT hex(printf('%!.2Q',CAST(x'c0806162' AS TEXT))), typeof(printf('%!.2Q',CAST(x'c0806162' AS TEXT)));\n",
+    "stdout": "27C0806127|text\n"
+  },
+  {
+    "name": "printf('%!.2Q',CAST(x'80612722' AS TEXT))",
+    "input": "SELECT hex(printf('%!.2Q',CAST(x'80612722' AS TEXT))), typeof(printf('%!.2Q',CAST(x'80612722' AS TEXT)));\n",
+    "stdout": "27806127|text\n"
+  },
+  {
+    "name": "printf('%!.2Q',NULL)",
+    "input": "SELECT hex(printf('%!.2Q',NULL)), typeof(printf('%!.2Q',NULL));\n",
+    "stdout": "4E55|text\n"
+  },
+  {
+    "name": "printf('%!.2Q','')",
+    "input": "SELECT hex(printf('%!.2Q','')), typeof(printf('%!.2Q',''));\n",
+    "stdout": "2727|text\n"
+  },
+  {
+    "name": "printf('%8.1Q','é😀x')",
+    "input": "SELECT hex(printf('%8.1Q','é😀x')), typeof(printf('%8.1Q','é😀x'));\n",
+    "stdout": "202020202027C327|text\n"
+  },
+  {
+    "name": "printf('%8.1Q','a''b')",
+    "input": "SELECT hex(printf('%8.1Q','a''b')), typeof(printf('%8.1Q','a''b'));\n",
+    "stdout": "2020202020276127|text\n"
+  },
+  {
+    "name": "printf('%8.1Q','a\"b')",
+    "input": "SELECT hex(printf('%8.1Q','a\"b')), typeof(printf('%8.1Q','a\"b'));\n",
+    "stdout": "2020202020276127|text\n"
+  },
+  {
+    "name": "printf('%8.1Q',char(0)||'abc')",
+    "input": "SELECT hex(printf('%8.1Q',char(0)||'abc')), typeof(printf('%8.1Q',char(0)||'abc'));\n",
+    "stdout": "2020202020202727|text\n"
+  },
+  {
+    "name": "printf('%8.1Q','abc'||char(0)||'def')",
+    "input": "SELECT hex(printf('%8.1Q','abc'||char(0)||'def')), typeof(printf('%8.1Q','abc'||char(0)||'def'));\n",
+    "stdout": "2020202020276127|text\n"
+  },
+  {
+    "name": "printf('%8.1Q',CAST(x'ff6162' AS TEXT))",
+    "input": "SELECT hex(printf('%8.1Q',CAST(x'ff6162' AS TEXT))), typeof(printf('%8.1Q',CAST(x'ff6162' AS TEXT)));\n",
+    "stdout": "202020202027FF27|text\n"
+  },
+  {
+    "name": "printf('%8.1Q',CAST(x'c0806162' AS TEXT))",
+    "input": "SELECT hex(printf('%8.1Q',CAST(x'c0806162' AS TEXT))), typeof(printf('%8.1Q',CAST(x'c0806162' AS TEXT)));\n",
+    "stdout": "202020202027C027|text\n"
+  },
+  {
+    "name": "printf('%8.1Q',CAST(x'80612722' AS TEXT))",
+    "input": "SELECT hex(printf('%8.1Q',CAST(x'80612722' AS TEXT))), typeof(printf('%8.1Q',CAST(x'80612722' AS TEXT)));\n",
+    "stdout": "2020202020278027|text\n"
+  },
+  {
+    "name": "printf('%8.1Q',NULL)",
+    "input": "SELECT hex(printf('%8.1Q',NULL)), typeof(printf('%8.1Q',NULL));\n",
+    "stdout": "202020202020204E|text\n"
+  },
+  {
+    "name": "printf('%8.1Q','')",
+    "input": "SELECT hex(printf('%8.1Q','')), typeof(printf('%8.1Q',''));\n",
+    "stdout": "2020202020202727|text\n"
+  },
+  {
+    "name": "printf('%-8.2Q','é😀x')",
+    "input": "SELECT hex(printf('%-8.2Q','é😀x')), typeof(printf('%-8.2Q','é😀x'));\n",
+    "stdout": "27C3A92720202020|text\n"
+  },
+  {
+    "name": "printf('%-8.2Q','a''b')",
+    "input": "SELECT hex(printf('%-8.2Q','a''b')), typeof(printf('%-8.2Q','a''b'));\n",
+    "stdout": "2761272727202020|text\n"
+  },
+  {
+    "name": "printf('%-8.2Q','a\"b')",
+    "input": "SELECT hex(printf('%-8.2Q','a\"b')), typeof(printf('%-8.2Q','a\"b'));\n",
+    "stdout": "2761222720202020|text\n"
+  },
+  {
+    "name": "printf('%-8.2Q',char(0)||'abc')",
+    "input": "SELECT hex(printf('%-8.2Q',char(0)||'abc')), typeof(printf('%-8.2Q',char(0)||'abc'));\n",
+    "stdout": "2727202020202020|text\n"
+  },
+  {
+    "name": "printf('%-8.2Q','abc'||char(0)||'def')",
+    "input": "SELECT hex(printf('%-8.2Q','abc'||char(0)||'def')), typeof(printf('%-8.2Q','abc'||char(0)||'def'));\n",
+    "stdout": "2761622720202020|text\n"
+  },
+  {
+    "name": "printf('%-8.2Q',CAST(x'ff6162' AS TEXT))",
+    "input": "SELECT hex(printf('%-8.2Q',CAST(x'ff6162' AS TEXT))), typeof(printf('%-8.2Q',CAST(x'ff6162' AS TEXT)));\n",
+    "stdout": "27FF612720202020|text\n"
+  },
+  {
+    "name": "printf('%-8.2Q',CAST(x'c0806162' AS TEXT))",
+    "input": "SELECT hex(printf('%-8.2Q',CAST(x'c0806162' AS TEXT))), typeof(printf('%-8.2Q',CAST(x'c0806162' AS TEXT)));\n",
+    "stdout": "27C0802720202020|text\n"
+  },
+  {
+    "name": "printf('%-8.2Q',CAST(x'80612722' AS TEXT))",
+    "input": "SELECT hex(printf('%-8.2Q',CAST(x'80612722' AS TEXT))), typeof(printf('%-8.2Q',CAST(x'80612722' AS TEXT)));\n",
+    "stdout": "2780612720202020|text\n"
+  },
+  {
+    "name": "printf('%-8.2Q',NULL)",
+    "input": "SELECT hex(printf('%-8.2Q',NULL)), typeof(printf('%-8.2Q',NULL));\n",
+    "stdout": "4E55202020202020|text\n"
+  },
+  {
+    "name": "printf('%-8.2Q','')",
+    "input": "SELECT hex(printf('%-8.2Q','')), typeof(printf('%-8.2Q',''));\n",
+    "stdout": "2727202020202020|text\n"
+  },
+  {
+    "name": "printf('%!8.1Q','é😀x')",
+    "input": "SELECT hex(printf('%!8.1Q','é😀x')), typeof(printf('%!8.1Q','é😀x'));\n",
+    "stdout": "202020202027C3A927|text\n"
+  },
+  {
+    "name": "printf('%!8.1Q','a''b')",
+    "input": "SELECT hex(printf('%!8.1Q','a''b')), typeof(printf('%!8.1Q','a''b'));\n",
+    "stdout": "2020202020276127|text\n"
+  },
+  {
+    "name": "printf('%!8.1Q','a\"b')",
+    "input": "SELECT hex(printf('%!8.1Q','a\"b')), typeof(printf('%!8.1Q','a\"b'));\n",
+    "stdout": "2020202020276127|text\n"
+  },
+  {
+    "name": "printf('%!8.1Q',char(0)||'abc')",
+    "input": "SELECT hex(printf('%!8.1Q',char(0)||'abc')), typeof(printf('%!8.1Q',char(0)||'abc'));\n",
+    "stdout": "2020202020202727|text\n"
+  },
+  {
+    "name": "printf('%!8.1Q','abc'||char(0)||'def')",
+    "input": "SELECT hex(printf('%!8.1Q','abc'||char(0)||'def')), typeof(printf('%!8.1Q','abc'||char(0)||'def'));\n",
+    "stdout": "2020202020276127|text\n"
+  },
+  {
+    "name": "printf('%!8.1Q',CAST(x'ff6162' AS TEXT))",
+    "input": "SELECT hex(printf('%!8.1Q',CAST(x'ff6162' AS TEXT))), typeof(printf('%!8.1Q',CAST(x'ff6162' AS TEXT)));\n",
+    "stdout": "202020202027FF27|text\n"
+  },
+  {
+    "name": "printf('%!8.1Q',CAST(x'c0806162' AS TEXT))",
+    "input": "SELECT hex(printf('%!8.1Q',CAST(x'c0806162' AS TEXT))), typeof(printf('%!8.1Q',CAST(x'c0806162' AS TEXT)));\n",
+    "stdout": "202020202027C08027|text\n"
+  },
+  {
+    "name": "printf('%!8.1Q',CAST(x'80612722' AS TEXT))",
+    "input": "SELECT hex(printf('%!8.1Q',CAST(x'80612722' AS TEXT))), typeof(printf('%!8.1Q',CAST(x'80612722' AS TEXT)));\n",
+    "stdout": "202020202020278027|text\n"
+  },
+  {
+    "name": "printf('%!8.1Q',NULL)",
+    "input": "SELECT hex(printf('%!8.1Q',NULL)), typeof(printf('%!8.1Q',NULL));\n",
+    "stdout": "202020202020204E|text\n"
+  },
+  {
+    "name": "printf('%!8.1Q','')",
+    "input": "SELECT hex(printf('%!8.1Q','')), typeof(printf('%!8.1Q',''));\n",
+    "stdout": "2020202020202727|text\n"
+  },
+  {
+    "name": "printf('%-!8.2Q','é😀x')",
+    "input": "SELECT hex(printf('%-!8.2Q','é😀x')), typeof(printf('%-!8.2Q','é😀x'));\n",
+    "stdout": "27C3A9F09F98802720202020|text\n"
+  },
+  {
+    "name": "printf('%-!8.2Q','a''b')",
+    "input": "SELECT hex(printf('%-!8.2Q','a''b')), typeof(printf('%-!8.2Q','a''b'));\n",
+    "stdout": "2761272727202020|text\n"
+  },
+  {
+    "name": "printf('%-!8.2Q','a\"b')",
+    "input": "SELECT hex(printf('%-!8.2Q','a\"b')), typeof(printf('%-!8.2Q','a\"b'));\n",
+    "stdout": "2761222720202020|text\n"
+  },
+  {
+    "name": "printf('%-!8.2Q',char(0)||'abc')",
+    "input": "SELECT hex(printf('%-!8.2Q',char(0)||'abc')), typeof(printf('%-!8.2Q',char(0)||'abc'));\n",
+    "stdout": "2727202020202020|text\n"
+  },
+  {
+    "name": "printf('%-!8.2Q','abc'||char(0)||'def')",
+    "input": "SELECT hex(printf('%-!8.2Q','abc'||char(0)||'def')), typeof(printf('%-!8.2Q','abc'||char(0)||'def'));\n",
+    "stdout": "2761622720202020|text\n"
+  },
+  {
+    "name": "printf('%-!8.2Q',CAST(x'ff6162' AS TEXT))",
+    "input": "SELECT hex(printf('%-!8.2Q',CAST(x'ff6162' AS TEXT))), typeof(printf('%-!8.2Q',CAST(x'ff6162' AS TEXT)));\n",
+    "stdout": "27FF612720202020|text\n"
+  },
+  {
+    "name": "printf('%-!8.2Q',CAST(x'c0806162' AS TEXT))",
+    "input": "SELECT hex(printf('%-!8.2Q',CAST(x'c0806162' AS TEXT))), typeof(printf('%-!8.2Q',CAST(x'c0806162' AS TEXT)));\n",
+    "stdout": "27C080612720202020|text\n"
+  },
+  {
+    "name": "printf('%-!8.2Q',CAST(x'80612722' AS TEXT))",
+    "input": "SELECT hex(printf('%-!8.2Q',CAST(x'80612722' AS TEXT))), typeof(printf('%-!8.2Q',CAST(x'80612722' AS TEXT)));\n",
+    "stdout": "278061272020202020|text\n"
+  },
+  {
+    "name": "printf('%-!8.2Q',NULL)",
+    "input": "SELECT hex(printf('%-!8.2Q',NULL)), typeof(printf('%-!8.2Q',NULL));\n",
+    "stdout": "4E55202020202020|text\n"
+  },
+  {
+    "name": "printf('%-!8.2Q','')",
+    "input": "SELECT hex(printf('%-!8.2Q','')), typeof(printf('%-!8.2Q',''));\n",
+    "stdout": "2727202020202020|text\n"
+  },
+  {
+    "name": "printf('%010Q','é😀x')",
+    "input": "SELECT hex(printf('%010Q','é😀x')), typeof(printf('%010Q','é😀x'));\n",
+    "stdout": "2027C3A9F09F98807827|text\n"
+  },
+  {
+    "name": "printf('%010Q','a''b')",
+    "input": "SELECT hex(printf('%010Q','a''b')), typeof(printf('%010Q','a''b'));\n",
+    "stdout": "20202020276127276227|text\n"
+  },
+  {
+    "name": "printf('%010Q','a\"b')",
+    "input": "SELECT hex(printf('%010Q','a\"b')), typeof(printf('%010Q','a\"b'));\n",
+    "stdout": "20202020202761226227|text\n"
+  },
+  {
+    "name": "printf('%010Q',char(0)||'abc')",
+    "input": "SELECT hex(printf('%010Q',char(0)||'abc')), typeof(printf('%010Q',char(0)||'abc'));\n",
+    "stdout": "20202020202020202727|text\n"
+  },
+  {
+    "name": "printf('%010Q','abc'||char(0)||'def')",
+    "input": "SELECT hex(printf('%010Q','abc'||char(0)||'def')), typeof(printf('%010Q','abc'||char(0)||'def'));\n",
+    "stdout": "20202020202761626327|text\n"
+  },
+  {
+    "name": "printf('%010Q',CAST(x'ff6162' AS TEXT))",
+    "input": "SELECT hex(printf('%010Q',CAST(x'ff6162' AS TEXT))), typeof(printf('%010Q',CAST(x'ff6162' AS TEXT)));\n",
+    "stdout": "202020202027FF616227|text\n"
+  },
+  {
+    "name": "printf('%010Q',CAST(x'c0806162' AS TEXT))",
+    "input": "SELECT hex(printf('%010Q',CAST(x'c0806162' AS TEXT))), typeof(printf('%010Q',CAST(x'c0806162' AS TEXT)));\n",
+    "stdout": "2020202027C080616227|text\n"
+  },
+  {
+    "name": "printf('%010Q',CAST(x'80612722' AS TEXT))",
+    "input": "SELECT hex(printf('%010Q',CAST(x'80612722' AS TEXT))), typeof(printf('%010Q',CAST(x'80612722' AS TEXT)));\n",
+    "stdout": "20202027806127272227|text\n"
+  },
+  {
+    "name": "printf('%010Q',NULL)",
+    "input": "SELECT hex(printf('%010Q',NULL)), typeof(printf('%010Q',NULL));\n",
+    "stdout": "2020202020204E554C4C|text\n"
+  },
+  {
+    "name": "printf('%010Q','')",
+    "input": "SELECT hex(printf('%010Q','')), typeof(printf('%010Q',''));\n",
+    "stdout": "20202020202020202727|text\n"
+  },
+  {
+    "name": "printf('%w','é😀x')",
+    "input": "SELECT hex(printf('%w','é😀x')), typeof(printf('%w','é😀x'));\n",
+    "stdout": "C3A9F09F988078|text\n"
+  },
+  {
+    "name": "printf('%w','a''b')",
+    "input": "SELECT hex(printf('%w','a''b')), typeof(printf('%w','a''b'));\n",
+    "stdout": "612762|text\n"
+  },
+  {
+    "name": "printf('%w','a\"b')",
+    "input": "SELECT hex(printf('%w','a\"b')), typeof(printf('%w','a\"b'));\n",
+    "stdout": "61222262|text\n"
+  },
+  {
+    "name": "printf('%w',char(0)||'abc')",
+    "input": "SELECT hex(printf('%w',char(0)||'abc')), typeof(printf('%w',char(0)||'abc'));\n",
+    "stdout": "|text\n"
+  },
+  {
+    "name": "printf('%w','abc'||char(0)||'def')",
+    "input": "SELECT hex(printf('%w','abc'||char(0)||'def')), typeof(printf('%w','abc'||char(0)||'def'));\n",
+    "stdout": "616263|text\n"
+  },
+  {
+    "name": "printf('%w',CAST(x'ff6162' AS TEXT))",
+    "input": "SELECT hex(printf('%w',CAST(x'ff6162' AS TEXT))), typeof(printf('%w',CAST(x'ff6162' AS TEXT)));\n",
+    "stdout": "FF6162|text\n"
+  },
+  {
+    "name": "printf('%w',CAST(x'c0806162' AS TEXT))",
+    "input": "SELECT hex(printf('%w',CAST(x'c0806162' AS TEXT))), typeof(printf('%w',CAST(x'c0806162' AS TEXT)));\n",
+    "stdout": "C0806162|text\n"
+  },
+  {
+    "name": "printf('%w',CAST(x'80612722' AS TEXT))",
+    "input": "SELECT hex(printf('%w',CAST(x'80612722' AS TEXT))), typeof(printf('%w',CAST(x'80612722' AS TEXT)));\n",
+    "stdout": "8061272222|text\n"
+  },
+  {
+    "name": "printf('%w',NULL)",
+    "input": "SELECT hex(printf('%w',NULL)), typeof(printf('%w',NULL));\n",
+    "stdout": "284E554C4C29|text\n"
+  },
+  {
+    "name": "printf('%w','')",
+    "input": "SELECT hex(printf('%w','')), typeof(printf('%w',''));\n",
+    "stdout": "|text\n"
+  },
+  {
+    "name": "printf('%.0w','é😀x')",
+    "input": "SELECT hex(printf('%.0w','é😀x')), typeof(printf('%.0w','é😀x'));\n",
+    "stdout": "|text\n"
+  },
+  {
+    "name": "printf('%.0w','a''b')",
+    "input": "SELECT hex(printf('%.0w','a''b')), typeof(printf('%.0w','a''b'));\n",
+    "stdout": "|text\n"
+  },
+  {
+    "name": "printf('%.0w','a\"b')",
+    "input": "SELECT hex(printf('%.0w','a\"b')), typeof(printf('%.0w','a\"b'));\n",
+    "stdout": "|text\n"
+  },
+  {
+    "name": "printf('%.0w',char(0)||'abc')",
+    "input": "SELECT hex(printf('%.0w',char(0)||'abc')), typeof(printf('%.0w',char(0)||'abc'));\n",
+    "stdout": "|text\n"
+  },
+  {
+    "name": "printf('%.0w','abc'||char(0)||'def')",
+    "input": "SELECT hex(printf('%.0w','abc'||char(0)||'def')), typeof(printf('%.0w','abc'||char(0)||'def'));\n",
+    "stdout": "|text\n"
+  },
+  {
+    "name": "printf('%.0w',CAST(x'ff6162' AS TEXT))",
+    "input": "SELECT hex(printf('%.0w',CAST(x'ff6162' AS TEXT))), typeof(printf('%.0w',CAST(x'ff6162' AS TEXT)));\n",
+    "stdout": "|text\n"
+  },
+  {
+    "name": "printf('%.0w',CAST(x'c0806162' AS TEXT))",
+    "input": "SELECT hex(printf('%.0w',CAST(x'c0806162' AS TEXT))), typeof(printf('%.0w',CAST(x'c0806162' AS TEXT)));\n",
+    "stdout": "|text\n"
+  },
+  {
+    "name": "printf('%.0w',CAST(x'80612722' AS TEXT))",
+    "input": "SELECT hex(printf('%.0w',CAST(x'80612722' AS TEXT))), typeof(printf('%.0w',CAST(x'80612722' AS TEXT)));\n",
+    "stdout": "|text\n"
+  },
+  {
+    "name": "printf('%.0w',NULL)",
+    "input": "SELECT hex(printf('%.0w',NULL)), typeof(printf('%.0w',NULL));\n",
+    "stdout": "|text\n"
+  },
+  {
+    "name": "printf('%.0w','')",
+    "input": "SELECT hex(printf('%.0w','')), typeof(printf('%.0w',''));\n",
+    "stdout": "|text\n"
+  },
+  {
+    "name": "printf('%.1w','é😀x')",
+    "input": "SELECT hex(printf('%.1w','é😀x')), typeof(printf('%.1w','é😀x'));\n",
+    "stdout": "C3|text\n"
+  },
+  {
+    "name": "printf('%.1w','a''b')",
+    "input": "SELECT hex(printf('%.1w','a''b')), typeof(printf('%.1w','a''b'));\n",
+    "stdout": "61|text\n"
+  },
+  {
+    "name": "printf('%.1w','a\"b')",
+    "input": "SELECT hex(printf('%.1w','a\"b')), typeof(printf('%.1w','a\"b'));\n",
+    "stdout": "61|text\n"
+  },
+  {
+    "name": "printf('%.1w',char(0)||'abc')",
+    "input": "SELECT hex(printf('%.1w',char(0)||'abc')), typeof(printf('%.1w',char(0)||'abc'));\n",
+    "stdout": "|text\n"
+  },
+  {
+    "name": "printf('%.1w','abc'||char(0)||'def')",
+    "input": "SELECT hex(printf('%.1w','abc'||char(0)||'def')), typeof(printf('%.1w','abc'||char(0)||'def'));\n",
+    "stdout": "61|text\n"
+  },
+  {
+    "name": "printf('%.1w',CAST(x'ff6162' AS TEXT))",
+    "input": "SELECT hex(printf('%.1w',CAST(x'ff6162' AS TEXT))), typeof(printf('%.1w',CAST(x'ff6162' AS TEXT)));\n",
+    "stdout": "FF|text\n"
+  },
+  {
+    "name": "printf('%.1w',CAST(x'c0806162' AS TEXT))",
+    "input": "SELECT hex(printf('%.1w',CAST(x'c0806162' AS TEXT))), typeof(printf('%.1w',CAST(x'c0806162' AS TEXT)));\n",
+    "stdout": "C0|text\n"
+  },
+  {
+    "name": "printf('%.1w',CAST(x'80612722' AS TEXT))",
+    "input": "SELECT hex(printf('%.1w',CAST(x'80612722' AS TEXT))), typeof(printf('%.1w',CAST(x'80612722' AS TEXT)));\n",
+    "stdout": "80|text\n"
+  },
+  {
+    "name": "printf('%.1w',NULL)",
+    "input": "SELECT hex(printf('%.1w',NULL)), typeof(printf('%.1w',NULL));\n",
+    "stdout": "28|text\n"
+  },
+  {
+    "name": "printf('%.1w','')",
+    "input": "SELECT hex(printf('%.1w','')), typeof(printf('%.1w',''));\n",
+    "stdout": "|text\n"
+  },
+  {
+    "name": "printf('%.2w','é😀x')",
+    "input": "SELECT hex(printf('%.2w','é😀x')), typeof(printf('%.2w','é😀x'));\n",
+    "stdout": "C3A9|text\n"
+  },
+  {
+    "name": "printf('%.2w','a''b')",
+    "input": "SELECT hex(printf('%.2w','a''b')), typeof(printf('%.2w','a''b'));\n",
+    "stdout": "6127|text\n"
+  },
+  {
+    "name": "printf('%.2w','a\"b')",
+    "input": "SELECT hex(printf('%.2w','a\"b')), typeof(printf('%.2w','a\"b'));\n",
+    "stdout": "612222|text\n"
+  },
+  {
+    "name": "printf('%.2w',char(0)||'abc')",
+    "input": "SELECT hex(printf('%.2w',char(0)||'abc')), typeof(printf('%.2w',char(0)||'abc'));\n",
+    "stdout": "|text\n"
+  },
+  {
+    "name": "printf('%.2w','abc'||char(0)||'def')",
+    "input": "SELECT hex(printf('%.2w','abc'||char(0)||'def')), typeof(printf('%.2w','abc'||char(0)||'def'));\n",
+    "stdout": "6162|text\n"
+  },
+  {
+    "name": "printf('%.2w',CAST(x'ff6162' AS TEXT))",
+    "input": "SELECT hex(printf('%.2w',CAST(x'ff6162' AS TEXT))), typeof(printf('%.2w',CAST(x'ff6162' AS TEXT)));\n",
+    "stdout": "FF61|text\n"
+  },
+  {
+    "name": "printf('%.2w',CAST(x'c0806162' AS TEXT))",
+    "input": "SELECT hex(printf('%.2w',CAST(x'c0806162' AS TEXT))), typeof(printf('%.2w',CAST(x'c0806162' AS TEXT)));\n",
+    "stdout": "C080|text\n"
+  },
+  {
+    "name": "printf('%.2w',CAST(x'80612722' AS TEXT))",
+    "input": "SELECT hex(printf('%.2w',CAST(x'80612722' AS TEXT))), typeof(printf('%.2w',CAST(x'80612722' AS TEXT)));\n",
+    "stdout": "8061|text\n"
+  },
+  {
+    "name": "printf('%.2w',NULL)",
+    "input": "SELECT hex(printf('%.2w',NULL)), typeof(printf('%.2w',NULL));\n",
+    "stdout": "284E|text\n"
+  },
+  {
+    "name": "printf('%.2w','')",
+    "input": "SELECT hex(printf('%.2w','')), typeof(printf('%.2w',''));\n",
+    "stdout": "|text\n"
+  },
+  {
+    "name": "printf('%!.1w','é😀x')",
+    "input": "SELECT hex(printf('%!.1w','é😀x')), typeof(printf('%!.1w','é😀x'));\n",
+    "stdout": "C3A9|text\n"
+  },
+  {
+    "name": "printf('%!.1w','a''b')",
+    "input": "SELECT hex(printf('%!.1w','a''b')), typeof(printf('%!.1w','a''b'));\n",
+    "stdout": "61|text\n"
+  },
+  {
+    "name": "printf('%!.1w','a\"b')",
+    "input": "SELECT hex(printf('%!.1w','a\"b')), typeof(printf('%!.1w','a\"b'));\n",
+    "stdout": "61|text\n"
+  },
+  {
+    "name": "printf('%!.1w',char(0)||'abc')",
+    "input": "SELECT hex(printf('%!.1w',char(0)||'abc')), typeof(printf('%!.1w',char(0)||'abc'));\n",
+    "stdout": "|text\n"
+  },
+  {
+    "name": "printf('%!.1w','abc'||char(0)||'def')",
+    "input": "SELECT hex(printf('%!.1w','abc'||char(0)||'def')), typeof(printf('%!.1w','abc'||char(0)||'def'));\n",
+    "stdout": "61|text\n"
+  },
+  {
+    "name": "printf('%!.1w',CAST(x'ff6162' AS TEXT))",
+    "input": "SELECT hex(printf('%!.1w',CAST(x'ff6162' AS TEXT))), typeof(printf('%!.1w',CAST(x'ff6162' AS TEXT)));\n",
+    "stdout": "FF|text\n"
+  },
+  {
+    "name": "printf('%!.1w',CAST(x'c0806162' AS TEXT))",
+    "input": "SELECT hex(printf('%!.1w',CAST(x'c0806162' AS TEXT))), typeof(printf('%!.1w',CAST(x'c0806162' AS TEXT)));\n",
+    "stdout": "C080|text\n"
+  },
+  {
+    "name": "printf('%!.1w',CAST(x'80612722' AS TEXT))",
+    "input": "SELECT hex(printf('%!.1w',CAST(x'80612722' AS TEXT))), typeof(printf('%!.1w',CAST(x'80612722' AS TEXT)));\n",
+    "stdout": "80|text\n"
+  },
+  {
+    "name": "printf('%!.1w',NULL)",
+    "input": "SELECT hex(printf('%!.1w',NULL)), typeof(printf('%!.1w',NULL));\n",
+    "stdout": "28|text\n"
+  },
+  {
+    "name": "printf('%!.1w','')",
+    "input": "SELECT hex(printf('%!.1w','')), typeof(printf('%!.1w',''));\n",
+    "stdout": "|text\n"
+  },
+  {
+    "name": "printf('%!.2w','é😀x')",
+    "input": "SELECT hex(printf('%!.2w','é😀x')), typeof(printf('%!.2w','é😀x'));\n",
+    "stdout": "C3A9F09F9880|text\n"
+  },
+  {
+    "name": "printf('%!.2w','a''b')",
+    "input": "SELECT hex(printf('%!.2w','a''b')), typeof(printf('%!.2w','a''b'));\n",
+    "stdout": "6127|text\n"
+  },
+  {
+    "name": "printf('%!.2w','a\"b')",
+    "input": "SELECT hex(printf('%!.2w','a\"b')), typeof(printf('%!.2w','a\"b'));\n",
+    "stdout": "612222|text\n"
+  },
+  {
+    "name": "printf('%!.2w',char(0)||'abc')",
+    "input": "SELECT hex(printf('%!.2w',char(0)||'abc')), typeof(printf('%!.2w',char(0)||'abc'));\n",
+    "stdout": "|text\n"
+  },
+  {
+    "name": "printf('%!.2w','abc'||char(0)||'def')",
+    "input": "SELECT hex(printf('%!.2w','abc'||char(0)||'def')), typeof(printf('%!.2w','abc'||char(0)||'def'));\n",
+    "stdout": "6162|text\n"
+  },
+  {
+    "name": "printf('%!.2w',CAST(x'ff6162' AS TEXT))",
+    "input": "SELECT hex(printf('%!.2w',CAST(x'ff6162' AS TEXT))), typeof(printf('%!.2w',CAST(x'ff6162' AS TEXT)));\n",
+    "stdout": "FF61|text\n"
+  },
+  {
+    "name": "printf('%!.2w',CAST(x'c0806162' AS TEXT))",
+    "input": "SELECT hex(printf('%!.2w',CAST(x'c0806162' AS TEXT))), typeof(printf('%!.2w',CAST(x'c0806162' AS TEXT)));\n",
+    "stdout": "C08061|text\n"
+  },
+  {
+    "name": "printf('%!.2w',CAST(x'80612722' AS TEXT))",
+    "input": "SELECT hex(printf('%!.2w',CAST(x'80612722' AS TEXT))), typeof(printf('%!.2w',CAST(x'80612722' AS TEXT)));\n",
+    "stdout": "8061|text\n"
+  },
+  {
+    "name": "printf('%!.2w',NULL)",
+    "input": "SELECT hex(printf('%!.2w',NULL)), typeof(printf('%!.2w',NULL));\n",
+    "stdout": "284E|text\n"
+  },
+  {
+    "name": "printf('%!.2w','')",
+    "input": "SELECT hex(printf('%!.2w','')), typeof(printf('%!.2w',''));\n",
+    "stdout": "|text\n"
+  },
+  {
+    "name": "printf('%8.1w','é😀x')",
+    "input": "SELECT hex(printf('%8.1w','é😀x')), typeof(printf('%8.1w','é😀x'));\n",
+    "stdout": "20202020202020C3|text\n"
+  },
+  {
+    "name": "printf('%8.1w','a''b')",
+    "input": "SELECT hex(printf('%8.1w','a''b')), typeof(printf('%8.1w','a''b'));\n",
+    "stdout": "2020202020202061|text\n"
+  },
+  {
+    "name": "printf('%8.1w','a\"b')",
+    "input": "SELECT hex(printf('%8.1w','a\"b')), typeof(printf('%8.1w','a\"b'));\n",
+    "stdout": "2020202020202061|text\n"
+  },
+  {
+    "name": "printf('%8.1w',char(0)||'abc')",
+    "input": "SELECT hex(printf('%8.1w',char(0)||'abc')), typeof(printf('%8.1w',char(0)||'abc'));\n",
+    "stdout": "2020202020202020|text\n"
+  },
+  {
+    "name": "printf('%8.1w','abc'||char(0)||'def')",
+    "input": "SELECT hex(printf('%8.1w','abc'||char(0)||'def')), typeof(printf('%8.1w','abc'||char(0)||'def'));\n",
+    "stdout": "2020202020202061|text\n"
+  },
+  {
+    "name": "printf('%8.1w',CAST(x'ff6162' AS TEXT))",
+    "input": "SELECT hex(printf('%8.1w',CAST(x'ff6162' AS TEXT))), typeof(printf('%8.1w',CAST(x'ff6162' AS TEXT)));\n",
+    "stdout": "20202020202020FF|text\n"
+  },
+  {
+    "name": "printf('%8.1w',CAST(x'c0806162' AS TEXT))",
+    "input": "SELECT hex(printf('%8.1w',CAST(x'c0806162' AS TEXT))), typeof(printf('%8.1w',CAST(x'c0806162' AS TEXT)));\n",
+    "stdout": "20202020202020C0|text\n"
+  },
+  {
+    "name": "printf('%8.1w',CAST(x'80612722' AS TEXT))",
+    "input": "SELECT hex(printf('%8.1w',CAST(x'80612722' AS TEXT))), typeof(printf('%8.1w',CAST(x'80612722' AS TEXT)));\n",
+    "stdout": "2020202020202080|text\n"
+  },
+  {
+    "name": "printf('%8.1w',NULL)",
+    "input": "SELECT hex(printf('%8.1w',NULL)), typeof(printf('%8.1w',NULL));\n",
+    "stdout": "2020202020202028|text\n"
+  },
+  {
+    "name": "printf('%8.1w','')",
+    "input": "SELECT hex(printf('%8.1w','')), typeof(printf('%8.1w',''));\n",
+    "stdout": "2020202020202020|text\n"
+  },
+  {
+    "name": "printf('%-8.2w','é😀x')",
+    "input": "SELECT hex(printf('%-8.2w','é😀x')), typeof(printf('%-8.2w','é😀x'));\n",
+    "stdout": "C3A9202020202020|text\n"
+  },
+  {
+    "name": "printf('%-8.2w','a''b')",
+    "input": "SELECT hex(printf('%-8.2w','a''b')), typeof(printf('%-8.2w','a''b'));\n",
+    "stdout": "6127202020202020|text\n"
+  },
+  {
+    "name": "printf('%-8.2w','a\"b')",
+    "input": "SELECT hex(printf('%-8.2w','a\"b')), typeof(printf('%-8.2w','a\"b'));\n",
+    "stdout": "6122222020202020|text\n"
+  },
+  {
+    "name": "printf('%-8.2w',char(0)||'abc')",
+    "input": "SELECT hex(printf('%-8.2w',char(0)||'abc')), typeof(printf('%-8.2w',char(0)||'abc'));\n",
+    "stdout": "2020202020202020|text\n"
+  },
+  {
+    "name": "printf('%-8.2w','abc'||char(0)||'def')",
+    "input": "SELECT hex(printf('%-8.2w','abc'||char(0)||'def')), typeof(printf('%-8.2w','abc'||char(0)||'def'));\n",
+    "stdout": "6162202020202020|text\n"
+  },
+  {
+    "name": "printf('%-8.2w',CAST(x'ff6162' AS TEXT))",
+    "input": "SELECT hex(printf('%-8.2w',CAST(x'ff6162' AS TEXT))), typeof(printf('%-8.2w',CAST(x'ff6162' AS TEXT)));\n",
+    "stdout": "FF61202020202020|text\n"
+  },
+  {
+    "name": "printf('%-8.2w',CAST(x'c0806162' AS TEXT))",
+    "input": "SELECT hex(printf('%-8.2w',CAST(x'c0806162' AS TEXT))), typeof(printf('%-8.2w',CAST(x'c0806162' AS TEXT)));\n",
+    "stdout": "C080202020202020|text\n"
+  },
+  {
+    "name": "printf('%-8.2w',CAST(x'80612722' AS TEXT))",
+    "input": "SELECT hex(printf('%-8.2w',CAST(x'80612722' AS TEXT))), typeof(printf('%-8.2w',CAST(x'80612722' AS TEXT)));\n",
+    "stdout": "8061202020202020|text\n"
+  },
+  {
+    "name": "printf('%-8.2w',NULL)",
+    "input": "SELECT hex(printf('%-8.2w',NULL)), typeof(printf('%-8.2w',NULL));\n",
+    "stdout": "284E202020202020|text\n"
+  },
+  {
+    "name": "printf('%-8.2w','')",
+    "input": "SELECT hex(printf('%-8.2w','')), typeof(printf('%-8.2w',''));\n",
+    "stdout": "2020202020202020|text\n"
+  },
+  {
+    "name": "printf('%!8.1w','é😀x')",
+    "input": "SELECT hex(printf('%!8.1w','é😀x')), typeof(printf('%!8.1w','é😀x'));\n",
+    "stdout": "20202020202020C3A9|text\n"
+  },
+  {
+    "name": "printf('%!8.1w','a''b')",
+    "input": "SELECT hex(printf('%!8.1w','a''b')), typeof(printf('%!8.1w','a''b'));\n",
+    "stdout": "2020202020202061|text\n"
+  },
+  {
+    "name": "printf('%!8.1w','a\"b')",
+    "input": "SELECT hex(printf('%!8.1w','a\"b')), typeof(printf('%!8.1w','a\"b'));\n",
+    "stdout": "2020202020202061|text\n"
+  },
+  {
+    "name": "printf('%!8.1w',char(0)||'abc')",
+    "input": "SELECT hex(printf('%!8.1w',char(0)||'abc')), typeof(printf('%!8.1w',char(0)||'abc'));\n",
+    "stdout": "2020202020202020|text\n"
+  },
+  {
+    "name": "printf('%!8.1w','abc'||char(0)||'def')",
+    "input": "SELECT hex(printf('%!8.1w','abc'||char(0)||'def')), typeof(printf('%!8.1w','abc'||char(0)||'def'));\n",
+    "stdout": "2020202020202061|text\n"
+  },
+  {
+    "name": "printf('%!8.1w',CAST(x'ff6162' AS TEXT))",
+    "input": "SELECT hex(printf('%!8.1w',CAST(x'ff6162' AS TEXT))), typeof(printf('%!8.1w',CAST(x'ff6162' AS TEXT)));\n",
+    "stdout": "20202020202020FF|text\n"
+  },
+  {
+    "name": "printf('%!8.1w',CAST(x'c0806162' AS TEXT))",
+    "input": "SELECT hex(printf('%!8.1w',CAST(x'c0806162' AS TEXT))), typeof(printf('%!8.1w',CAST(x'c0806162' AS TEXT)));\n",
+    "stdout": "20202020202020C080|text\n"
+  },
+  {
+    "name": "printf('%!8.1w',CAST(x'80612722' AS TEXT))",
+    "input": "SELECT hex(printf('%!8.1w',CAST(x'80612722' AS TEXT))), typeof(printf('%!8.1w',CAST(x'80612722' AS TEXT)));\n",
+    "stdout": "202020202020202080|text\n"
+  },
+  {
+    "name": "printf('%!8.1w',NULL)",
+    "input": "SELECT hex(printf('%!8.1w',NULL)), typeof(printf('%!8.1w',NULL));\n",
+    "stdout": "2020202020202028|text\n"
+  },
+  {
+    "name": "printf('%!8.1w','')",
+    "input": "SELECT hex(printf('%!8.1w','')), typeof(printf('%!8.1w',''));\n",
+    "stdout": "2020202020202020|text\n"
+  },
+  {
+    "name": "printf('%-!8.2w','é😀x')",
+    "input": "SELECT hex(printf('%-!8.2w','é😀x')), typeof(printf('%-!8.2w','é😀x'));\n",
+    "stdout": "C3A9F09F9880202020202020|text\n"
+  },
+  {
+    "name": "printf('%-!8.2w','a''b')",
+    "input": "SELECT hex(printf('%-!8.2w','a''b')), typeof(printf('%-!8.2w','a''b'));\n",
+    "stdout": "6127202020202020|text\n"
+  },
+  {
+    "name": "printf('%-!8.2w','a\"b')",
+    "input": "SELECT hex(printf('%-!8.2w','a\"b')), typeof(printf('%-!8.2w','a\"b'));\n",
+    "stdout": "6122222020202020|text\n"
+  },
+  {
+    "name": "printf('%-!8.2w',char(0)||'abc')",
+    "input": "SELECT hex(printf('%-!8.2w',char(0)||'abc')), typeof(printf('%-!8.2w',char(0)||'abc'));\n",
+    "stdout": "2020202020202020|text\n"
+  },
+  {
+    "name": "printf('%-!8.2w','abc'||char(0)||'def')",
+    "input": "SELECT hex(printf('%-!8.2w','abc'||char(0)||'def')), typeof(printf('%-!8.2w','abc'||char(0)||'def'));\n",
+    "stdout": "6162202020202020|text\n"
+  },
+  {
+    "name": "printf('%-!8.2w',CAST(x'ff6162' AS TEXT))",
+    "input": "SELECT hex(printf('%-!8.2w',CAST(x'ff6162' AS TEXT))), typeof(printf('%-!8.2w',CAST(x'ff6162' AS TEXT)));\n",
+    "stdout": "FF61202020202020|text\n"
+  },
+  {
+    "name": "printf('%-!8.2w',CAST(x'c0806162' AS TEXT))",
+    "input": "SELECT hex(printf('%-!8.2w',CAST(x'c0806162' AS TEXT))), typeof(printf('%-!8.2w',CAST(x'c0806162' AS TEXT)));\n",
+    "stdout": "C08061202020202020|text\n"
+  },
+  {
+    "name": "printf('%-!8.2w',CAST(x'80612722' AS TEXT))",
+    "input": "SELECT hex(printf('%-!8.2w',CAST(x'80612722' AS TEXT))), typeof(printf('%-!8.2w',CAST(x'80612722' AS TEXT)));\n",
+    "stdout": "806120202020202020|text\n"
+  },
+  {
+    "name": "printf('%-!8.2w',NULL)",
+    "input": "SELECT hex(printf('%-!8.2w',NULL)), typeof(printf('%-!8.2w',NULL));\n",
+    "stdout": "284E202020202020|text\n"
+  },
+  {
+    "name": "printf('%-!8.2w','')",
+    "input": "SELECT hex(printf('%-!8.2w','')), typeof(printf('%-!8.2w',''));\n",
+    "stdout": "2020202020202020|text\n"
+  },
+  {
+    "name": "printf('%010w','é😀x')",
+    "input": "SELECT hex(printf('%010w','é😀x')), typeof(printf('%010w','é😀x'));\n",
+    "stdout": "202020C3A9F09F988078|text\n"
+  },
+  {
+    "name": "printf('%010w','a''b')",
+    "input": "SELECT hex(printf('%010w','a''b')), typeof(printf('%010w','a''b'));\n",
+    "stdout": "20202020202020612762|text\n"
+  },
+  {
+    "name": "printf('%010w','a\"b')",
+    "input": "SELECT hex(printf('%010w','a\"b')), typeof(printf('%010w','a\"b'));\n",
+    "stdout": "20202020202061222262|text\n"
+  },
+  {
+    "name": "printf('%010w',char(0)||'abc')",
+    "input": "SELECT hex(printf('%010w',char(0)||'abc')), typeof(printf('%010w',char(0)||'abc'));\n",
+    "stdout": "20202020202020202020|text\n"
+  },
+  {
+    "name": "printf('%010w','abc'||char(0)||'def')",
+    "input": "SELECT hex(printf('%010w','abc'||char(0)||'def')), typeof(printf('%010w','abc'||char(0)||'def'));\n",
+    "stdout": "20202020202020616263|text\n"
+  },
+  {
+    "name": "printf('%010w',CAST(x'ff6162' AS TEXT))",
+    "input": "SELECT hex(printf('%010w',CAST(x'ff6162' AS TEXT))), typeof(printf('%010w',CAST(x'ff6162' AS TEXT)));\n",
+    "stdout": "20202020202020FF6162|text\n"
+  },
+  {
+    "name": "printf('%010w',CAST(x'c0806162' AS TEXT))",
+    "input": "SELECT hex(printf('%010w',CAST(x'c0806162' AS TEXT))), typeof(printf('%010w',CAST(x'c0806162' AS TEXT)));\n",
+    "stdout": "202020202020C0806162|text\n"
+  },
+  {
+    "name": "printf('%010w',CAST(x'80612722' AS TEXT))",
+    "input": "SELECT hex(printf('%010w',CAST(x'80612722' AS TEXT))), typeof(printf('%010w',CAST(x'80612722' AS TEXT)));\n",
+    "stdout": "20202020208061272222|text\n"
+  },
+  {
+    "name": "printf('%010w',NULL)",
+    "input": "SELECT hex(printf('%010w',NULL)), typeof(printf('%010w',NULL));\n",
+    "stdout": "20202020284E554C4C29|text\n"
+  },
+  {
+    "name": "printf('%010w','')",
+    "input": "SELECT hex(printf('%010w','')), typeof(printf('%010w',''));\n",
+    "stdout": "20202020202020202020|text\n"
+  },
+  {
+    "name": "printf('%q|%Q|%w')",
+    "input": "SELECT hex(printf('%q|%Q|%w')), typeof(printf('%q|%Q|%w'));\n",
+    "stdout": "284E554C4C297C4E554C4C7C284E554C4C29|text\n"
+  },
+  {
+    "name": "printf('%q:%Q:%w',123,4.5,'x')",
+    "input": "SELECT hex(printf('%q:%Q:%w',123,4.5,'x')), typeof(printf('%q:%Q:%w',123,4.5,'x'));\n",
+    "stdout": "3132333A27342E35273A78|text\n"
+  },
+  {
+    "name": "format('%q','é😀x')",
+    "input": "SELECT hex(format('%q','é😀x')), typeof(format('%q','é😀x'));\n",
+    "stdout": "C3A9F09F988078|text\n"
+  },
+  {
+    "name": "format('%q','a''b')",
+    "input": "SELECT hex(format('%q','a''b')), typeof(format('%q','a''b'));\n",
+    "stdout": "61272762|text\n"
+  },
+  {
+    "name": "format('%q','a\"b')",
+    "input": "SELECT hex(format('%q','a\"b')), typeof(format('%q','a\"b'));\n",
+    "stdout": "612262|text\n"
+  },
+  {
+    "name": "format('%q',char(0)||'abc')",
+    "input": "SELECT hex(format('%q',char(0)||'abc')), typeof(format('%q',char(0)||'abc'));\n",
+    "stdout": "|text\n"
+  },
+  {
+    "name": "format('%q','abc'||char(0)||'def')",
+    "input": "SELECT hex(format('%q','abc'||char(0)||'def')), typeof(format('%q','abc'||char(0)||'def'));\n",
+    "stdout": "616263|text\n"
+  },
+  {
+    "name": "format('%q',CAST(x'ff6162' AS TEXT))",
+    "input": "SELECT hex(format('%q',CAST(x'ff6162' AS TEXT))), typeof(format('%q',CAST(x'ff6162' AS TEXT)));\n",
+    "stdout": "FF6162|text\n"
+  },
+  {
+    "name": "format('%q',CAST(x'c0806162' AS TEXT))",
+    "input": "SELECT hex(format('%q',CAST(x'c0806162' AS TEXT))), typeof(format('%q',CAST(x'c0806162' AS TEXT)));\n",
+    "stdout": "C0806162|text\n"
+  },
+  {
+    "name": "format('%q',CAST(x'80612722' AS TEXT))",
+    "input": "SELECT hex(format('%q',CAST(x'80612722' AS TEXT))), typeof(format('%q',CAST(x'80612722' AS TEXT)));\n",
+    "stdout": "8061272722|text\n"
+  },
+  {
+    "name": "format('%q',NULL)",
+    "input": "SELECT hex(format('%q',NULL)), typeof(format('%q',NULL));\n",
+    "stdout": "284E554C4C29|text\n"
+  },
+  {
+    "name": "format('%q','')",
+    "input": "SELECT hex(format('%q','')), typeof(format('%q',''));\n",
+    "stdout": "|text\n"
+  },
+  {
+    "name": "format('%.0q','é😀x')",
+    "input": "SELECT hex(format('%.0q','é😀x')), typeof(format('%.0q','é😀x'));\n",
+    "stdout": "|text\n"
+  },
+  {
+    "name": "format('%.0q','a''b')",
+    "input": "SELECT hex(format('%.0q','a''b')), typeof(format('%.0q','a''b'));\n",
+    "stdout": "|text\n"
+  },
+  {
+    "name": "format('%.0q','a\"b')",
+    "input": "SELECT hex(format('%.0q','a\"b')), typeof(format('%.0q','a\"b'));\n",
+    "stdout": "|text\n"
+  },
+  {
+    "name": "format('%.0q',char(0)||'abc')",
+    "input": "SELECT hex(format('%.0q',char(0)||'abc')), typeof(format('%.0q',char(0)||'abc'));\n",
+    "stdout": "|text\n"
+  },
+  {
+    "name": "format('%.0q','abc'||char(0)||'def')",
+    "input": "SELECT hex(format('%.0q','abc'||char(0)||'def')), typeof(format('%.0q','abc'||char(0)||'def'));\n",
+    "stdout": "|text\n"
+  },
+  {
+    "name": "format('%.0q',CAST(x'ff6162' AS TEXT))",
+    "input": "SELECT hex(format('%.0q',CAST(x'ff6162' AS TEXT))), typeof(format('%.0q',CAST(x'ff6162' AS TEXT)));\n",
+    "stdout": "|text\n"
+  },
+  {
+    "name": "format('%.0q',CAST(x'c0806162' AS TEXT))",
+    "input": "SELECT hex(format('%.0q',CAST(x'c0806162' AS TEXT))), typeof(format('%.0q',CAST(x'c0806162' AS TEXT)));\n",
+    "stdout": "|text\n"
+  },
+  {
+    "name": "format('%.0q',CAST(x'80612722' AS TEXT))",
+    "input": "SELECT hex(format('%.0q',CAST(x'80612722' AS TEXT))), typeof(format('%.0q',CAST(x'80612722' AS TEXT)));\n",
+    "stdout": "|text\n"
+  },
+  {
+    "name": "format('%.0q',NULL)",
+    "input": "SELECT hex(format('%.0q',NULL)), typeof(format('%.0q',NULL));\n",
+    "stdout": "|text\n"
+  },
+  {
+    "name": "format('%.0q','')",
+    "input": "SELECT hex(format('%.0q','')), typeof(format('%.0q',''));\n",
+    "stdout": "|text\n"
+  },
+  {
+    "name": "format('%.1q','é😀x')",
+    "input": "SELECT hex(format('%.1q','é😀x')), typeof(format('%.1q','é😀x'));\n",
+    "stdout": "C3|text\n"
+  },
+  {
+    "name": "format('%.1q','a''b')",
+    "input": "SELECT hex(format('%.1q','a''b')), typeof(format('%.1q','a''b'));\n",
+    "stdout": "61|text\n"
+  },
+  {
+    "name": "format('%.1q','a\"b')",
+    "input": "SELECT hex(format('%.1q','a\"b')), typeof(format('%.1q','a\"b'));\n",
+    "stdout": "61|text\n"
+  },
+  {
+    "name": "format('%.1q',char(0)||'abc')",
+    "input": "SELECT hex(format('%.1q',char(0)||'abc')), typeof(format('%.1q',char(0)||'abc'));\n",
+    "stdout": "|text\n"
+  },
+  {
+    "name": "format('%.1q','abc'||char(0)||'def')",
+    "input": "SELECT hex(format('%.1q','abc'||char(0)||'def')), typeof(format('%.1q','abc'||char(0)||'def'));\n",
+    "stdout": "61|text\n"
+  },
+  {
+    "name": "format('%.1q',CAST(x'ff6162' AS TEXT))",
+    "input": "SELECT hex(format('%.1q',CAST(x'ff6162' AS TEXT))), typeof(format('%.1q',CAST(x'ff6162' AS TEXT)));\n",
+    "stdout": "FF|text\n"
+  },
+  {
+    "name": "format('%.1q',CAST(x'c0806162' AS TEXT))",
+    "input": "SELECT hex(format('%.1q',CAST(x'c0806162' AS TEXT))), typeof(format('%.1q',CAST(x'c0806162' AS TEXT)));\n",
+    "stdout": "C0|text\n"
+  },
+  {
+    "name": "format('%.1q',CAST(x'80612722' AS TEXT))",
+    "input": "SELECT hex(format('%.1q',CAST(x'80612722' AS TEXT))), typeof(format('%.1q',CAST(x'80612722' AS TEXT)));\n",
+    "stdout": "80|text\n"
+  },
+  {
+    "name": "format('%.1q',NULL)",
+    "input": "SELECT hex(format('%.1q',NULL)), typeof(format('%.1q',NULL));\n",
+    "stdout": "28|text\n"
+  },
+  {
+    "name": "format('%.1q','')",
+    "input": "SELECT hex(format('%.1q','')), typeof(format('%.1q',''));\n",
+    "stdout": "|text\n"
+  },
+  {
+    "name": "format('%.2q','é😀x')",
+    "input": "SELECT hex(format('%.2q','é😀x')), typeof(format('%.2q','é😀x'));\n",
+    "stdout": "C3A9|text\n"
+  },
+  {
+    "name": "format('%.2q','a''b')",
+    "input": "SELECT hex(format('%.2q','a''b')), typeof(format('%.2q','a''b'));\n",
+    "stdout": "612727|text\n"
+  },
+  {
+    "name": "format('%.2q','a\"b')",
+    "input": "SELECT hex(format('%.2q','a\"b')), typeof(format('%.2q','a\"b'));\n",
+    "stdout": "6122|text\n"
+  },
+  {
+    "name": "format('%.2q',char(0)||'abc')",
+    "input": "SELECT hex(format('%.2q',char(0)||'abc')), typeof(format('%.2q',char(0)||'abc'));\n",
+    "stdout": "|text\n"
+  },
+  {
+    "name": "format('%.2q','abc'||char(0)||'def')",
+    "input": "SELECT hex(format('%.2q','abc'||char(0)||'def')), typeof(format('%.2q','abc'||char(0)||'def'));\n",
+    "stdout": "6162|text\n"
+  },
+  {
+    "name": "format('%.2q',CAST(x'ff6162' AS TEXT))",
+    "input": "SELECT hex(format('%.2q',CAST(x'ff6162' AS TEXT))), typeof(format('%.2q',CAST(x'ff6162' AS TEXT)));\n",
+    "stdout": "FF61|text\n"
+  },
+  {
+    "name": "format('%.2q',CAST(x'c0806162' AS TEXT))",
+    "input": "SELECT hex(format('%.2q',CAST(x'c0806162' AS TEXT))), typeof(format('%.2q',CAST(x'c0806162' AS TEXT)));\n",
+    "stdout": "C080|text\n"
+  },
+  {
+    "name": "format('%.2q',CAST(x'80612722' AS TEXT))",
+    "input": "SELECT hex(format('%.2q',CAST(x'80612722' AS TEXT))), typeof(format('%.2q',CAST(x'80612722' AS TEXT)));\n",
+    "stdout": "8061|text\n"
+  },
+  {
+    "name": "format('%.2q',NULL)",
+    "input": "SELECT hex(format('%.2q',NULL)), typeof(format('%.2q',NULL));\n",
+    "stdout": "284E|text\n"
+  },
+  {
+    "name": "format('%.2q','')",
+    "input": "SELECT hex(format('%.2q','')), typeof(format('%.2q',''));\n",
+    "stdout": "|text\n"
+  },
+  {
+    "name": "format('%!.1q','é😀x')",
+    "input": "SELECT hex(format('%!.1q','é😀x')), typeof(format('%!.1q','é😀x'));\n",
+    "stdout": "C3A9|text\n"
+  },
+  {
+    "name": "format('%!.1q','a''b')",
+    "input": "SELECT hex(format('%!.1q','a''b')), typeof(format('%!.1q','a''b'));\n",
+    "stdout": "61|text\n"
+  },
+  {
+    "name": "format('%!.1q','a\"b')",
+    "input": "SELECT hex(format('%!.1q','a\"b')), typeof(format('%!.1q','a\"b'));\n",
+    "stdout": "61|text\n"
+  },
+  {
+    "name": "format('%!.1q',char(0)||'abc')",
+    "input": "SELECT hex(format('%!.1q',char(0)||'abc')), typeof(format('%!.1q',char(0)||'abc'));\n",
+    "stdout": "|text\n"
+  },
+  {
+    "name": "format('%!.1q','abc'||char(0)||'def')",
+    "input": "SELECT hex(format('%!.1q','abc'||char(0)||'def')), typeof(format('%!.1q','abc'||char(0)||'def'));\n",
+    "stdout": "61|text\n"
+  },
+  {
+    "name": "format('%!.1q',CAST(x'ff6162' AS TEXT))",
+    "input": "SELECT hex(format('%!.1q',CAST(x'ff6162' AS TEXT))), typeof(format('%!.1q',CAST(x'ff6162' AS TEXT)));\n",
+    "stdout": "FF|text\n"
+  },
+  {
+    "name": "format('%!.1q',CAST(x'c0806162' AS TEXT))",
+    "input": "SELECT hex(format('%!.1q',CAST(x'c0806162' AS TEXT))), typeof(format('%!.1q',CAST(x'c0806162' AS TEXT)));\n",
+    "stdout": "C080|text\n"
+  },
+  {
+    "name": "format('%!.1q',CAST(x'80612722' AS TEXT))",
+    "input": "SELECT hex(format('%!.1q',CAST(x'80612722' AS TEXT))), typeof(format('%!.1q',CAST(x'80612722' AS TEXT)));\n",
+    "stdout": "80|text\n"
+  },
+  {
+    "name": "format('%!.1q',NULL)",
+    "input": "SELECT hex(format('%!.1q',NULL)), typeof(format('%!.1q',NULL));\n",
+    "stdout": "28|text\n"
+  },
+  {
+    "name": "format('%!.1q','')",
+    "input": "SELECT hex(format('%!.1q','')), typeof(format('%!.1q',''));\n",
+    "stdout": "|text\n"
+  },
+  {
+    "name": "format('%!.2q','é😀x')",
+    "input": "SELECT hex(format('%!.2q','é😀x')), typeof(format('%!.2q','é😀x'));\n",
+    "stdout": "C3A9F09F9880|text\n"
+  },
+  {
+    "name": "format('%!.2q','a''b')",
+    "input": "SELECT hex(format('%!.2q','a''b')), typeof(format('%!.2q','a''b'));\n",
+    "stdout": "612727|text\n"
+  },
+  {
+    "name": "format('%!.2q','a\"b')",
+    "input": "SELECT hex(format('%!.2q','a\"b')), typeof(format('%!.2q','a\"b'));\n",
+    "stdout": "6122|text\n"
+  },
+  {
+    "name": "format('%!.2q',char(0)||'abc')",
+    "input": "SELECT hex(format('%!.2q',char(0)||'abc')), typeof(format('%!.2q',char(0)||'abc'));\n",
+    "stdout": "|text\n"
+  },
+  {
+    "name": "format('%!.2q','abc'||char(0)||'def')",
+    "input": "SELECT hex(format('%!.2q','abc'||char(0)||'def')), typeof(format('%!.2q','abc'||char(0)||'def'));\n",
+    "stdout": "6162|text\n"
+  },
+  {
+    "name": "format('%!.2q',CAST(x'ff6162' AS TEXT))",
+    "input": "SELECT hex(format('%!.2q',CAST(x'ff6162' AS TEXT))), typeof(format('%!.2q',CAST(x'ff6162' AS TEXT)));\n",
+    "stdout": "FF61|text\n"
+  },
+  {
+    "name": "format('%!.2q',CAST(x'c0806162' AS TEXT))",
+    "input": "SELECT hex(format('%!.2q',CAST(x'c0806162' AS TEXT))), typeof(format('%!.2q',CAST(x'c0806162' AS TEXT)));\n",
+    "stdout": "C08061|text\n"
+  },
+  {
+    "name": "format('%!.2q',CAST(x'80612722' AS TEXT))",
+    "input": "SELECT hex(format('%!.2q',CAST(x'80612722' AS TEXT))), typeof(format('%!.2q',CAST(x'80612722' AS TEXT)));\n",
+    "stdout": "8061|text\n"
+  },
+  {
+    "name": "format('%!.2q',NULL)",
+    "input": "SELECT hex(format('%!.2q',NULL)), typeof(format('%!.2q',NULL));\n",
+    "stdout": "284E|text\n"
+  },
+  {
+    "name": "format('%!.2q','')",
+    "input": "SELECT hex(format('%!.2q','')), typeof(format('%!.2q',''));\n",
+    "stdout": "|text\n"
+  },
+  {
+    "name": "format('%8.1q','é😀x')",
+    "input": "SELECT hex(format('%8.1q','é😀x')), typeof(format('%8.1q','é😀x'));\n",
+    "stdout": "20202020202020C3|text\n"
+  },
+  {
+    "name": "format('%8.1q','a''b')",
+    "input": "SELECT hex(format('%8.1q','a''b')), typeof(format('%8.1q','a''b'));\n",
+    "stdout": "2020202020202061|text\n"
+  },
+  {
+    "name": "format('%8.1q','a\"b')",
+    "input": "SELECT hex(format('%8.1q','a\"b')), typeof(format('%8.1q','a\"b'));\n",
+    "stdout": "2020202020202061|text\n"
+  },
+  {
+    "name": "format('%8.1q',char(0)||'abc')",
+    "input": "SELECT hex(format('%8.1q',char(0)||'abc')), typeof(format('%8.1q',char(0)||'abc'));\n",
+    "stdout": "2020202020202020|text\n"
+  },
+  {
+    "name": "format('%8.1q','abc'||char(0)||'def')",
+    "input": "SELECT hex(format('%8.1q','abc'||char(0)||'def')), typeof(format('%8.1q','abc'||char(0)||'def'));\n",
+    "stdout": "2020202020202061|text\n"
+  },
+  {
+    "name": "format('%8.1q',CAST(x'ff6162' AS TEXT))",
+    "input": "SELECT hex(format('%8.1q',CAST(x'ff6162' AS TEXT))), typeof(format('%8.1q',CAST(x'ff6162' AS TEXT)));\n",
+    "stdout": "20202020202020FF|text\n"
+  },
+  {
+    "name": "format('%8.1q',CAST(x'c0806162' AS TEXT))",
+    "input": "SELECT hex(format('%8.1q',CAST(x'c0806162' AS TEXT))), typeof(format('%8.1q',CAST(x'c0806162' AS TEXT)));\n",
+    "stdout": "20202020202020C0|text\n"
+  },
+  {
+    "name": "format('%8.1q',CAST(x'80612722' AS TEXT))",
+    "input": "SELECT hex(format('%8.1q',CAST(x'80612722' AS TEXT))), typeof(format('%8.1q',CAST(x'80612722' AS TEXT)));\n",
+    "stdout": "2020202020202080|text\n"
+  },
+  {
+    "name": "format('%8.1q',NULL)",
+    "input": "SELECT hex(format('%8.1q',NULL)), typeof(format('%8.1q',NULL));\n",
+    "stdout": "2020202020202028|text\n"
+  },
+  {
+    "name": "format('%8.1q','')",
+    "input": "SELECT hex(format('%8.1q','')), typeof(format('%8.1q',''));\n",
+    "stdout": "2020202020202020|text\n"
+  },
+  {
+    "name": "format('%-8.2q','é😀x')",
+    "input": "SELECT hex(format('%-8.2q','é😀x')), typeof(format('%-8.2q','é😀x'));\n",
+    "stdout": "C3A9202020202020|text\n"
+  },
+  {
+    "name": "format('%-8.2q','a''b')",
+    "input": "SELECT hex(format('%-8.2q','a''b')), typeof(format('%-8.2q','a''b'));\n",
+    "stdout": "6127272020202020|text\n"
+  },
+  {
+    "name": "format('%-8.2q','a\"b')",
+    "input": "SELECT hex(format('%-8.2q','a\"b')), typeof(format('%-8.2q','a\"b'));\n",
+    "stdout": "6122202020202020|text\n"
+  },
+  {
+    "name": "format('%-8.2q',char(0)||'abc')",
+    "input": "SELECT hex(format('%-8.2q',char(0)||'abc')), typeof(format('%-8.2q',char(0)||'abc'));\n",
+    "stdout": "2020202020202020|text\n"
+  },
+  {
+    "name": "format('%-8.2q','abc'||char(0)||'def')",
+    "input": "SELECT hex(format('%-8.2q','abc'||char(0)||'def')), typeof(format('%-8.2q','abc'||char(0)||'def'));\n",
+    "stdout": "6162202020202020|text\n"
+  },
+  {
+    "name": "format('%-8.2q',CAST(x'ff6162' AS TEXT))",
+    "input": "SELECT hex(format('%-8.2q',CAST(x'ff6162' AS TEXT))), typeof(format('%-8.2q',CAST(x'ff6162' AS TEXT)));\n",
+    "stdout": "FF61202020202020|text\n"
+  },
+  {
+    "name": "format('%-8.2q',CAST(x'c0806162' AS TEXT))",
+    "input": "SELECT hex(format('%-8.2q',CAST(x'c0806162' AS TEXT))), typeof(format('%-8.2q',CAST(x'c0806162' AS TEXT)));\n",
+    "stdout": "C080202020202020|text\n"
+  },
+  {
+    "name": "format('%-8.2q',CAST(x'80612722' AS TEXT))",
+    "input": "SELECT hex(format('%-8.2q',CAST(x'80612722' AS TEXT))), typeof(format('%-8.2q',CAST(x'80612722' AS TEXT)));\n",
+    "stdout": "8061202020202020|text\n"
+  },
+  {
+    "name": "format('%-8.2q',NULL)",
+    "input": "SELECT hex(format('%-8.2q',NULL)), typeof(format('%-8.2q',NULL));\n",
+    "stdout": "284E202020202020|text\n"
+  },
+  {
+    "name": "format('%-8.2q','')",
+    "input": "SELECT hex(format('%-8.2q','')), typeof(format('%-8.2q',''));\n",
+    "stdout": "2020202020202020|text\n"
+  },
+  {
+    "name": "format('%!8.1q','é😀x')",
+    "input": "SELECT hex(format('%!8.1q','é😀x')), typeof(format('%!8.1q','é😀x'));\n",
+    "stdout": "20202020202020C3A9|text\n"
+  },
+  {
+    "name": "format('%!8.1q','a''b')",
+    "input": "SELECT hex(format('%!8.1q','a''b')), typeof(format('%!8.1q','a''b'));\n",
+    "stdout": "2020202020202061|text\n"
+  },
+  {
+    "name": "format('%!8.1q','a\"b')",
+    "input": "SELECT hex(format('%!8.1q','a\"b')), typeof(format('%!8.1q','a\"b'));\n",
+    "stdout": "2020202020202061|text\n"
+  },
+  {
+    "name": "format('%!8.1q',char(0)||'abc')",
+    "input": "SELECT hex(format('%!8.1q',char(0)||'abc')), typeof(format('%!8.1q',char(0)||'abc'));\n",
+    "stdout": "2020202020202020|text\n"
+  },
+  {
+    "name": "format('%!8.1q','abc'||char(0)||'def')",
+    "input": "SELECT hex(format('%!8.1q','abc'||char(0)||'def')), typeof(format('%!8.1q','abc'||char(0)||'def'));\n",
+    "stdout": "2020202020202061|text\n"
+  },
+  {
+    "name": "format('%!8.1q',CAST(x'ff6162' AS TEXT))",
+    "input": "SELECT hex(format('%!8.1q',CAST(x'ff6162' AS TEXT))), typeof(format('%!8.1q',CAST(x'ff6162' AS TEXT)));\n",
+    "stdout": "20202020202020FF|text\n"
+  },
+  {
+    "name": "format('%!8.1q',CAST(x'c0806162' AS TEXT))",
+    "input": "SELECT hex(format('%!8.1q',CAST(x'c0806162' AS TEXT))), typeof(format('%!8.1q',CAST(x'c0806162' AS TEXT)));\n",
+    "stdout": "20202020202020C080|text\n"
+  },
+  {
+    "name": "format('%!8.1q',CAST(x'80612722' AS TEXT))",
+    "input": "SELECT hex(format('%!8.1q',CAST(x'80612722' AS TEXT))), typeof(format('%!8.1q',CAST(x'80612722' AS TEXT)));\n",
+    "stdout": "202020202020202080|text\n"
+  },
+  {
+    "name": "format('%!8.1q',NULL)",
+    "input": "SELECT hex(format('%!8.1q',NULL)), typeof(format('%!8.1q',NULL));\n",
+    "stdout": "2020202020202028|text\n"
+  },
+  {
+    "name": "format('%!8.1q','')",
+    "input": "SELECT hex(format('%!8.1q','')), typeof(format('%!8.1q',''));\n",
+    "stdout": "2020202020202020|text\n"
+  },
+  {
+    "name": "format('%-!8.2q','é😀x')",
+    "input": "SELECT hex(format('%-!8.2q','é😀x')), typeof(format('%-!8.2q','é😀x'));\n",
+    "stdout": "C3A9F09F9880202020202020|text\n"
+  },
+  {
+    "name": "format('%-!8.2q','a''b')",
+    "input": "SELECT hex(format('%-!8.2q','a''b')), typeof(format('%-!8.2q','a''b'));\n",
+    "stdout": "6127272020202020|text\n"
+  },
+  {
+    "name": "format('%-!8.2q','a\"b')",
+    "input": "SELECT hex(format('%-!8.2q','a\"b')), typeof(format('%-!8.2q','a\"b'));\n",
+    "stdout": "6122202020202020|text\n"
+  },
+  {
+    "name": "format('%-!8.2q',char(0)||'abc')",
+    "input": "SELECT hex(format('%-!8.2q',char(0)||'abc')), typeof(format('%-!8.2q',char(0)||'abc'));\n",
+    "stdout": "2020202020202020|text\n"
+  },
+  {
+    "name": "format('%-!8.2q','abc'||char(0)||'def')",
+    "input": "SELECT hex(format('%-!8.2q','abc'||char(0)||'def')), typeof(format('%-!8.2q','abc'||char(0)||'def'));\n",
+    "stdout": "6162202020202020|text\n"
+  },
+  {
+    "name": "format('%-!8.2q',CAST(x'ff6162' AS TEXT))",
+    "input": "SELECT hex(format('%-!8.2q',CAST(x'ff6162' AS TEXT))), typeof(format('%-!8.2q',CAST(x'ff6162' AS TEXT)));\n",
+    "stdout": "FF61202020202020|text\n"
+  },
+  {
+    "name": "format('%-!8.2q',CAST(x'c0806162' AS TEXT))",
+    "input": "SELECT hex(format('%-!8.2q',CAST(x'c0806162' AS TEXT))), typeof(format('%-!8.2q',CAST(x'c0806162' AS TEXT)));\n",
+    "stdout": "C08061202020202020|text\n"
+  },
+  {
+    "name": "format('%-!8.2q',CAST(x'80612722' AS TEXT))",
+    "input": "SELECT hex(format('%-!8.2q',CAST(x'80612722' AS TEXT))), typeof(format('%-!8.2q',CAST(x'80612722' AS TEXT)));\n",
+    "stdout": "806120202020202020|text\n"
+  },
+  {
+    "name": "format('%-!8.2q',NULL)",
+    "input": "SELECT hex(format('%-!8.2q',NULL)), typeof(format('%-!8.2q',NULL));\n",
+    "stdout": "284E202020202020|text\n"
+  },
+  {
+    "name": "format('%-!8.2q','')",
+    "input": "SELECT hex(format('%-!8.2q','')), typeof(format('%-!8.2q',''));\n",
+    "stdout": "2020202020202020|text\n"
+  },
+  {
+    "name": "format('%010q','é😀x')",
+    "input": "SELECT hex(format('%010q','é😀x')), typeof(format('%010q','é😀x'));\n",
+    "stdout": "202020C3A9F09F988078|text\n"
+  },
+  {
+    "name": "format('%010q','a''b')",
+    "input": "SELECT hex(format('%010q','a''b')), typeof(format('%010q','a''b'));\n",
+    "stdout": "20202020202061272762|text\n"
+  },
+  {
+    "name": "format('%010q','a\"b')",
+    "input": "SELECT hex(format('%010q','a\"b')), typeof(format('%010q','a\"b'));\n",
+    "stdout": "20202020202020612262|text\n"
+  },
+  {
+    "name": "format('%010q',char(0)||'abc')",
+    "input": "SELECT hex(format('%010q',char(0)||'abc')), typeof(format('%010q',char(0)||'abc'));\n",
+    "stdout": "20202020202020202020|text\n"
+  },
+  {
+    "name": "format('%010q','abc'||char(0)||'def')",
+    "input": "SELECT hex(format('%010q','abc'||char(0)||'def')), typeof(format('%010q','abc'||char(0)||'def'));\n",
+    "stdout": "20202020202020616263|text\n"
+  },
+  {
+    "name": "format('%010q',CAST(x'ff6162' AS TEXT))",
+    "input": "SELECT hex(format('%010q',CAST(x'ff6162' AS TEXT))), typeof(format('%010q',CAST(x'ff6162' AS TEXT)));\n",
+    "stdout": "20202020202020FF6162|text\n"
+  },
+  {
+    "name": "format('%010q',CAST(x'c0806162' AS TEXT))",
+    "input": "SELECT hex(format('%010q',CAST(x'c0806162' AS TEXT))), typeof(format('%010q',CAST(x'c0806162' AS TEXT)));\n",
+    "stdout": "202020202020C0806162|text\n"
+  },
+  {
+    "name": "format('%010q',CAST(x'80612722' AS TEXT))",
+    "input": "SELECT hex(format('%010q',CAST(x'80612722' AS TEXT))), typeof(format('%010q',CAST(x'80612722' AS TEXT)));\n",
+    "stdout": "20202020208061272722|text\n"
+  },
+  {
+    "name": "format('%010q',NULL)",
+    "input": "SELECT hex(format('%010q',NULL)), typeof(format('%010q',NULL));\n",
+    "stdout": "20202020284E554C4C29|text\n"
+  },
+  {
+    "name": "format('%010q','')",
+    "input": "SELECT hex(format('%010q','')), typeof(format('%010q',''));\n",
+    "stdout": "20202020202020202020|text\n"
+  },
+  {
+    "name": "format('%Q','é😀x')",
+    "input": "SELECT hex(format('%Q','é😀x')), typeof(format('%Q','é😀x'));\n",
+    "stdout": "27C3A9F09F98807827|text\n"
+  },
+  {
+    "name": "format('%Q','a''b')",
+    "input": "SELECT hex(format('%Q','a''b')), typeof(format('%Q','a''b'));\n",
+    "stdout": "276127276227|text\n"
+  },
+  {
+    "name": "format('%Q','a\"b')",
+    "input": "SELECT hex(format('%Q','a\"b')), typeof(format('%Q','a\"b'));\n",
+    "stdout": "2761226227|text\n"
+  },
+  {
+    "name": "format('%Q',char(0)||'abc')",
+    "input": "SELECT hex(format('%Q',char(0)||'abc')), typeof(format('%Q',char(0)||'abc'));\n",
+    "stdout": "2727|text\n"
+  },
+  {
+    "name": "format('%Q','abc'||char(0)||'def')",
+    "input": "SELECT hex(format('%Q','abc'||char(0)||'def')), typeof(format('%Q','abc'||char(0)||'def'));\n",
+    "stdout": "2761626327|text\n"
+  },
+  {
+    "name": "format('%Q',CAST(x'ff6162' AS TEXT))",
+    "input": "SELECT hex(format('%Q',CAST(x'ff6162' AS TEXT))), typeof(format('%Q',CAST(x'ff6162' AS TEXT)));\n",
+    "stdout": "27FF616227|text\n"
+  },
+  {
+    "name": "format('%Q',CAST(x'c0806162' AS TEXT))",
+    "input": "SELECT hex(format('%Q',CAST(x'c0806162' AS TEXT))), typeof(format('%Q',CAST(x'c0806162' AS TEXT)));\n",
+    "stdout": "27C080616227|text\n"
+  },
+  {
+    "name": "format('%Q',CAST(x'80612722' AS TEXT))",
+    "input": "SELECT hex(format('%Q',CAST(x'80612722' AS TEXT))), typeof(format('%Q',CAST(x'80612722' AS TEXT)));\n",
+    "stdout": "27806127272227|text\n"
+  },
+  {
+    "name": "format('%Q',NULL)",
+    "input": "SELECT hex(format('%Q',NULL)), typeof(format('%Q',NULL));\n",
+    "stdout": "4E554C4C|text\n"
+  },
+  {
+    "name": "format('%Q','')",
+    "input": "SELECT hex(format('%Q','')), typeof(format('%Q',''));\n",
+    "stdout": "2727|text\n"
+  },
+  {
+    "name": "format('%.0Q','é😀x')",
+    "input": "SELECT hex(format('%.0Q','é😀x')), typeof(format('%.0Q','é😀x'));\n",
+    "stdout": "2727|text\n"
+  },
+  {
+    "name": "format('%.0Q','a''b')",
+    "input": "SELECT hex(format('%.0Q','a''b')), typeof(format('%.0Q','a''b'));\n",
+    "stdout": "2727|text\n"
+  },
+  {
+    "name": "format('%.0Q','a\"b')",
+    "input": "SELECT hex(format('%.0Q','a\"b')), typeof(format('%.0Q','a\"b'));\n",
+    "stdout": "2727|text\n"
+  },
+  {
+    "name": "format('%.0Q',char(0)||'abc')",
+    "input": "SELECT hex(format('%.0Q',char(0)||'abc')), typeof(format('%.0Q',char(0)||'abc'));\n",
+    "stdout": "2727|text\n"
+  },
+  {
+    "name": "format('%.0Q','abc'||char(0)||'def')",
+    "input": "SELECT hex(format('%.0Q','abc'||char(0)||'def')), typeof(format('%.0Q','abc'||char(0)||'def'));\n",
+    "stdout": "2727|text\n"
+  },
+  {
+    "name": "format('%.0Q',CAST(x'ff6162' AS TEXT))",
+    "input": "SELECT hex(format('%.0Q',CAST(x'ff6162' AS TEXT))), typeof(format('%.0Q',CAST(x'ff6162' AS TEXT)));\n",
+    "stdout": "2727|text\n"
+  },
+  {
+    "name": "format('%.0Q',CAST(x'c0806162' AS TEXT))",
+    "input": "SELECT hex(format('%.0Q',CAST(x'c0806162' AS TEXT))), typeof(format('%.0Q',CAST(x'c0806162' AS TEXT)));\n",
+    "stdout": "2727|text\n"
+  },
+  {
+    "name": "format('%.0Q',CAST(x'80612722' AS TEXT))",
+    "input": "SELECT hex(format('%.0Q',CAST(x'80612722' AS TEXT))), typeof(format('%.0Q',CAST(x'80612722' AS TEXT)));\n",
+    "stdout": "2727|text\n"
+  },
+  {
+    "name": "format('%.0Q',NULL)",
+    "input": "SELECT hex(format('%.0Q',NULL)), typeof(format('%.0Q',NULL));\n",
+    "stdout": "|text\n"
+  },
+  {
+    "name": "format('%.0Q','')",
+    "input": "SELECT hex(format('%.0Q','')), typeof(format('%.0Q',''));\n",
+    "stdout": "2727|text\n"
+  },
+  {
+    "name": "format('%.1Q','é😀x')",
+    "input": "SELECT hex(format('%.1Q','é😀x')), typeof(format('%.1Q','é😀x'));\n",
+    "stdout": "27C327|text\n"
+  },
+  {
+    "name": "format('%.1Q','a''b')",
+    "input": "SELECT hex(format('%.1Q','a''b')), typeof(format('%.1Q','a''b'));\n",
+    "stdout": "276127|text\n"
+  },
+  {
+    "name": "format('%.1Q','a\"b')",
+    "input": "SELECT hex(format('%.1Q','a\"b')), typeof(format('%.1Q','a\"b'));\n",
+    "stdout": "276127|text\n"
+  },
+  {
+    "name": "format('%.1Q',char(0)||'abc')",
+    "input": "SELECT hex(format('%.1Q',char(0)||'abc')), typeof(format('%.1Q',char(0)||'abc'));\n",
+    "stdout": "2727|text\n"
+  },
+  {
+    "name": "format('%.1Q','abc'||char(0)||'def')",
+    "input": "SELECT hex(format('%.1Q','abc'||char(0)||'def')), typeof(format('%.1Q','abc'||char(0)||'def'));\n",
+    "stdout": "276127|text\n"
+  },
+  {
+    "name": "format('%.1Q',CAST(x'ff6162' AS TEXT))",
+    "input": "SELECT hex(format('%.1Q',CAST(x'ff6162' AS TEXT))), typeof(format('%.1Q',CAST(x'ff6162' AS TEXT)));\n",
+    "stdout": "27FF27|text\n"
+  },
+  {
+    "name": "format('%.1Q',CAST(x'c0806162' AS TEXT))",
+    "input": "SELECT hex(format('%.1Q',CAST(x'c0806162' AS TEXT))), typeof(format('%.1Q',CAST(x'c0806162' AS TEXT)));\n",
+    "stdout": "27C027|text\n"
+  },
+  {
+    "name": "format('%.1Q',CAST(x'80612722' AS TEXT))",
+    "input": "SELECT hex(format('%.1Q',CAST(x'80612722' AS TEXT))), typeof(format('%.1Q',CAST(x'80612722' AS TEXT)));\n",
+    "stdout": "278027|text\n"
+  },
+  {
+    "name": "format('%.1Q',NULL)",
+    "input": "SELECT hex(format('%.1Q',NULL)), typeof(format('%.1Q',NULL));\n",
+    "stdout": "4E|text\n"
+  },
+  {
+    "name": "format('%.1Q','')",
+    "input": "SELECT hex(format('%.1Q','')), typeof(format('%.1Q',''));\n",
+    "stdout": "2727|text\n"
+  },
+  {
+    "name": "format('%.2Q','é😀x')",
+    "input": "SELECT hex(format('%.2Q','é😀x')), typeof(format('%.2Q','é😀x'));\n",
+    "stdout": "27C3A927|text\n"
+  },
+  {
+    "name": "format('%.2Q','a''b')",
+    "input": "SELECT hex(format('%.2Q','a''b')), typeof(format('%.2Q','a''b'));\n",
+    "stdout": "2761272727|text\n"
+  },
+  {
+    "name": "format('%.2Q','a\"b')",
+    "input": "SELECT hex(format('%.2Q','a\"b')), typeof(format('%.2Q','a\"b'));\n",
+    "stdout": "27612227|text\n"
+  },
+  {
+    "name": "format('%.2Q',char(0)||'abc')",
+    "input": "SELECT hex(format('%.2Q',char(0)||'abc')), typeof(format('%.2Q',char(0)||'abc'));\n",
+    "stdout": "2727|text\n"
+  },
+  {
+    "name": "format('%.2Q','abc'||char(0)||'def')",
+    "input": "SELECT hex(format('%.2Q','abc'||char(0)||'def')), typeof(format('%.2Q','abc'||char(0)||'def'));\n",
+    "stdout": "27616227|text\n"
+  },
+  {
+    "name": "format('%.2Q',CAST(x'ff6162' AS TEXT))",
+    "input": "SELECT hex(format('%.2Q',CAST(x'ff6162' AS TEXT))), typeof(format('%.2Q',CAST(x'ff6162' AS TEXT)));\n",
+    "stdout": "27FF6127|text\n"
+  },
+  {
+    "name": "format('%.2Q',CAST(x'c0806162' AS TEXT))",
+    "input": "SELECT hex(format('%.2Q',CAST(x'c0806162' AS TEXT))), typeof(format('%.2Q',CAST(x'c0806162' AS TEXT)));\n",
+    "stdout": "27C08027|text\n"
+  },
+  {
+    "name": "format('%.2Q',CAST(x'80612722' AS TEXT))",
+    "input": "SELECT hex(format('%.2Q',CAST(x'80612722' AS TEXT))), typeof(format('%.2Q',CAST(x'80612722' AS TEXT)));\n",
+    "stdout": "27806127|text\n"
+  },
+  {
+    "name": "format('%.2Q',NULL)",
+    "input": "SELECT hex(format('%.2Q',NULL)), typeof(format('%.2Q',NULL));\n",
+    "stdout": "4E55|text\n"
+  },
+  {
+    "name": "format('%.2Q','')",
+    "input": "SELECT hex(format('%.2Q','')), typeof(format('%.2Q',''));\n",
+    "stdout": "2727|text\n"
+  },
+  {
+    "name": "format('%!.1Q','é😀x')",
+    "input": "SELECT hex(format('%!.1Q','é😀x')), typeof(format('%!.1Q','é😀x'));\n",
+    "stdout": "27C3A927|text\n"
+  },
+  {
+    "name": "format('%!.1Q','a''b')",
+    "input": "SELECT hex(format('%!.1Q','a''b')), typeof(format('%!.1Q','a''b'));\n",
+    "stdout": "276127|text\n"
+  },
+  {
+    "name": "format('%!.1Q','a\"b')",
+    "input": "SELECT hex(format('%!.1Q','a\"b')), typeof(format('%!.1Q','a\"b'));\n",
+    "stdout": "276127|text\n"
+  },
+  {
+    "name": "format('%!.1Q',char(0)||'abc')",
+    "input": "SELECT hex(format('%!.1Q',char(0)||'abc')), typeof(format('%!.1Q',char(0)||'abc'));\n",
+    "stdout": "2727|text\n"
+  },
+  {
+    "name": "format('%!.1Q','abc'||char(0)||'def')",
+    "input": "SELECT hex(format('%!.1Q','abc'||char(0)||'def')), typeof(format('%!.1Q','abc'||char(0)||'def'));\n",
+    "stdout": "276127|text\n"
+  },
+  {
+    "name": "format('%!.1Q',CAST(x'ff6162' AS TEXT))",
+    "input": "SELECT hex(format('%!.1Q',CAST(x'ff6162' AS TEXT))), typeof(format('%!.1Q',CAST(x'ff6162' AS TEXT)));\n",
+    "stdout": "27FF27|text\n"
+  },
+  {
+    "name": "format('%!.1Q',CAST(x'c0806162' AS TEXT))",
+    "input": "SELECT hex(format('%!.1Q',CAST(x'c0806162' AS TEXT))), typeof(format('%!.1Q',CAST(x'c0806162' AS TEXT)));\n",
+    "stdout": "27C08027|text\n"
+  },
+  {
+    "name": "format('%!.1Q',CAST(x'80612722' AS TEXT))",
+    "input": "SELECT hex(format('%!.1Q',CAST(x'80612722' AS TEXT))), typeof(format('%!.1Q',CAST(x'80612722' AS TEXT)));\n",
+    "stdout": "278027|text\n"
+  },
+  {
+    "name": "format('%!.1Q',NULL)",
+    "input": "SELECT hex(format('%!.1Q',NULL)), typeof(format('%!.1Q',NULL));\n",
+    "stdout": "4E|text\n"
+  },
+  {
+    "name": "format('%!.1Q','')",
+    "input": "SELECT hex(format('%!.1Q','')), typeof(format('%!.1Q',''));\n",
+    "stdout": "2727|text\n"
+  },
+  {
+    "name": "format('%!.2Q','é😀x')",
+    "input": "SELECT hex(format('%!.2Q','é😀x')), typeof(format('%!.2Q','é😀x'));\n",
+    "stdout": "27C3A9F09F988027|text\n"
+  },
+  {
+    "name": "format('%!.2Q','a''b')",
+    "input": "SELECT hex(format('%!.2Q','a''b')), typeof(format('%!.2Q','a''b'));\n",
+    "stdout": "2761272727|text\n"
+  },
+  {
+    "name": "format('%!.2Q','a\"b')",
+    "input": "SELECT hex(format('%!.2Q','a\"b')), typeof(format('%!.2Q','a\"b'));\n",
+    "stdout": "27612227|text\n"
+  },
+  {
+    "name": "format('%!.2Q',char(0)||'abc')",
+    "input": "SELECT hex(format('%!.2Q',char(0)||'abc')), typeof(format('%!.2Q',char(0)||'abc'));\n",
+    "stdout": "2727|text\n"
+  },
+  {
+    "name": "format('%!.2Q','abc'||char(0)||'def')",
+    "input": "SELECT hex(format('%!.2Q','abc'||char(0)||'def')), typeof(format('%!.2Q','abc'||char(0)||'def'));\n",
+    "stdout": "27616227|text\n"
+  },
+  {
+    "name": "format('%!.2Q',CAST(x'ff6162' AS TEXT))",
+    "input": "SELECT hex(format('%!.2Q',CAST(x'ff6162' AS TEXT))), typeof(format('%!.2Q',CAST(x'ff6162' AS TEXT)));\n",
+    "stdout": "27FF6127|text\n"
+  },
+  {
+    "name": "format('%!.2Q',CAST(x'c0806162' AS TEXT))",
+    "input": "SELECT hex(format('%!.2Q',CAST(x'c0806162' AS TEXT))), typeof(format('%!.2Q',CAST(x'c0806162' AS TEXT)));\n",
+    "stdout": "27C0806127|text\n"
+  },
+  {
+    "name": "format('%!.2Q',CAST(x'80612722' AS TEXT))",
+    "input": "SELECT hex(format('%!.2Q',CAST(x'80612722' AS TEXT))), typeof(format('%!.2Q',CAST(x'80612722' AS TEXT)));\n",
+    "stdout": "27806127|text\n"
+  },
+  {
+    "name": "format('%!.2Q',NULL)",
+    "input": "SELECT hex(format('%!.2Q',NULL)), typeof(format('%!.2Q',NULL));\n",
+    "stdout": "4E55|text\n"
+  },
+  {
+    "name": "format('%!.2Q','')",
+    "input": "SELECT hex(format('%!.2Q','')), typeof(format('%!.2Q',''));\n",
+    "stdout": "2727|text\n"
+  },
+  {
+    "name": "format('%8.1Q','é😀x')",
+    "input": "SELECT hex(format('%8.1Q','é😀x')), typeof(format('%8.1Q','é😀x'));\n",
+    "stdout": "202020202027C327|text\n"
+  },
+  {
+    "name": "format('%8.1Q','a''b')",
+    "input": "SELECT hex(format('%8.1Q','a''b')), typeof(format('%8.1Q','a''b'));\n",
+    "stdout": "2020202020276127|text\n"
+  },
+  {
+    "name": "format('%8.1Q','a\"b')",
+    "input": "SELECT hex(format('%8.1Q','a\"b')), typeof(format('%8.1Q','a\"b'));\n",
+    "stdout": "2020202020276127|text\n"
+  },
+  {
+    "name": "format('%8.1Q',char(0)||'abc')",
+    "input": "SELECT hex(format('%8.1Q',char(0)||'abc')), typeof(format('%8.1Q',char(0)||'abc'));\n",
+    "stdout": "2020202020202727|text\n"
+  },
+  {
+    "name": "format('%8.1Q','abc'||char(0)||'def')",
+    "input": "SELECT hex(format('%8.1Q','abc'||char(0)||'def')), typeof(format('%8.1Q','abc'||char(0)||'def'));\n",
+    "stdout": "2020202020276127|text\n"
+  },
+  {
+    "name": "format('%8.1Q',CAST(x'ff6162' AS TEXT))",
+    "input": "SELECT hex(format('%8.1Q',CAST(x'ff6162' AS TEXT))), typeof(format('%8.1Q',CAST(x'ff6162' AS TEXT)));\n",
+    "stdout": "202020202027FF27|text\n"
+  },
+  {
+    "name": "format('%8.1Q',CAST(x'c0806162' AS TEXT))",
+    "input": "SELECT hex(format('%8.1Q',CAST(x'c0806162' AS TEXT))), typeof(format('%8.1Q',CAST(x'c0806162' AS TEXT)));\n",
+    "stdout": "202020202027C027|text\n"
+  },
+  {
+    "name": "format('%8.1Q',CAST(x'80612722' AS TEXT))",
+    "input": "SELECT hex(format('%8.1Q',CAST(x'80612722' AS TEXT))), typeof(format('%8.1Q',CAST(x'80612722' AS TEXT)));\n",
+    "stdout": "2020202020278027|text\n"
+  },
+  {
+    "name": "format('%8.1Q',NULL)",
+    "input": "SELECT hex(format('%8.1Q',NULL)), typeof(format('%8.1Q',NULL));\n",
+    "stdout": "202020202020204E|text\n"
+  },
+  {
+    "name": "format('%8.1Q','')",
+    "input": "SELECT hex(format('%8.1Q','')), typeof(format('%8.1Q',''));\n",
+    "stdout": "2020202020202727|text\n"
+  },
+  {
+    "name": "format('%-8.2Q','é😀x')",
+    "input": "SELECT hex(format('%-8.2Q','é😀x')), typeof(format('%-8.2Q','é😀x'));\n",
+    "stdout": "27C3A92720202020|text\n"
+  },
+  {
+    "name": "format('%-8.2Q','a''b')",
+    "input": "SELECT hex(format('%-8.2Q','a''b')), typeof(format('%-8.2Q','a''b'));\n",
+    "stdout": "2761272727202020|text\n"
+  },
+  {
+    "name": "format('%-8.2Q','a\"b')",
+    "input": "SELECT hex(format('%-8.2Q','a\"b')), typeof(format('%-8.2Q','a\"b'));\n",
+    "stdout": "2761222720202020|text\n"
+  },
+  {
+    "name": "format('%-8.2Q',char(0)||'abc')",
+    "input": "SELECT hex(format('%-8.2Q',char(0)||'abc')), typeof(format('%-8.2Q',char(0)||'abc'));\n",
+    "stdout": "2727202020202020|text\n"
+  },
+  {
+    "name": "format('%-8.2Q','abc'||char(0)||'def')",
+    "input": "SELECT hex(format('%-8.2Q','abc'||char(0)||'def')), typeof(format('%-8.2Q','abc'||char(0)||'def'));\n",
+    "stdout": "2761622720202020|text\n"
+  },
+  {
+    "name": "format('%-8.2Q',CAST(x'ff6162' AS TEXT))",
+    "input": "SELECT hex(format('%-8.2Q',CAST(x'ff6162' AS TEXT))), typeof(format('%-8.2Q',CAST(x'ff6162' AS TEXT)));\n",
+    "stdout": "27FF612720202020|text\n"
+  },
+  {
+    "name": "format('%-8.2Q',CAST(x'c0806162' AS TEXT))",
+    "input": "SELECT hex(format('%-8.2Q',CAST(x'c0806162' AS TEXT))), typeof(format('%-8.2Q',CAST(x'c0806162' AS TEXT)));\n",
+    "stdout": "27C0802720202020|text\n"
+  },
+  {
+    "name": "format('%-8.2Q',CAST(x'80612722' AS TEXT))",
+    "input": "SELECT hex(format('%-8.2Q',CAST(x'80612722' AS TEXT))), typeof(format('%-8.2Q',CAST(x'80612722' AS TEXT)));\n",
+    "stdout": "2780612720202020|text\n"
+  },
+  {
+    "name": "format('%-8.2Q',NULL)",
+    "input": "SELECT hex(format('%-8.2Q',NULL)), typeof(format('%-8.2Q',NULL));\n",
+    "stdout": "4E55202020202020|text\n"
+  },
+  {
+    "name": "format('%-8.2Q','')",
+    "input": "SELECT hex(format('%-8.2Q','')), typeof(format('%-8.2Q',''));\n",
+    "stdout": "2727202020202020|text\n"
+  },
+  {
+    "name": "format('%!8.1Q','é😀x')",
+    "input": "SELECT hex(format('%!8.1Q','é😀x')), typeof(format('%!8.1Q','é😀x'));\n",
+    "stdout": "202020202027C3A927|text\n"
+  },
+  {
+    "name": "format('%!8.1Q','a''b')",
+    "input": "SELECT hex(format('%!8.1Q','a''b')), typeof(format('%!8.1Q','a''b'));\n",
+    "stdout": "2020202020276127|text\n"
+  },
+  {
+    "name": "format('%!8.1Q','a\"b')",
+    "input": "SELECT hex(format('%!8.1Q','a\"b')), typeof(format('%!8.1Q','a\"b'));\n",
+    "stdout": "2020202020276127|text\n"
+  },
+  {
+    "name": "format('%!8.1Q',char(0)||'abc')",
+    "input": "SELECT hex(format('%!8.1Q',char(0)||'abc')), typeof(format('%!8.1Q',char(0)||'abc'));\n",
+    "stdout": "2020202020202727|text\n"
+  },
+  {
+    "name": "format('%!8.1Q','abc'||char(0)||'def')",
+    "input": "SELECT hex(format('%!8.1Q','abc'||char(0)||'def')), typeof(format('%!8.1Q','abc'||char(0)||'def'));\n",
+    "stdout": "2020202020276127|text\n"
+  },
+  {
+    "name": "format('%!8.1Q',CAST(x'ff6162' AS TEXT))",
+    "input": "SELECT hex(format('%!8.1Q',CAST(x'ff6162' AS TEXT))), typeof(format('%!8.1Q',CAST(x'ff6162' AS TEXT)));\n",
+    "stdout": "202020202027FF27|text\n"
+  },
+  {
+    "name": "format('%!8.1Q',CAST(x'c0806162' AS TEXT))",
+    "input": "SELECT hex(format('%!8.1Q',CAST(x'c0806162' AS TEXT))), typeof(format('%!8.1Q',CAST(x'c0806162' AS TEXT)));\n",
+    "stdout": "202020202027C08027|text\n"
+  },
+  {
+    "name": "format('%!8.1Q',CAST(x'80612722' AS TEXT))",
+    "input": "SELECT hex(format('%!8.1Q',CAST(x'80612722' AS TEXT))), typeof(format('%!8.1Q',CAST(x'80612722' AS TEXT)));\n",
+    "stdout": "202020202020278027|text\n"
+  },
+  {
+    "name": "format('%!8.1Q',NULL)",
+    "input": "SELECT hex(format('%!8.1Q',NULL)), typeof(format('%!8.1Q',NULL));\n",
+    "stdout": "202020202020204E|text\n"
+  },
+  {
+    "name": "format('%!8.1Q','')",
+    "input": "SELECT hex(format('%!8.1Q','')), typeof(format('%!8.1Q',''));\n",
+    "stdout": "2020202020202727|text\n"
+  },
+  {
+    "name": "format('%-!8.2Q','é😀x')",
+    "input": "SELECT hex(format('%-!8.2Q','é😀x')), typeof(format('%-!8.2Q','é😀x'));\n",
+    "stdout": "27C3A9F09F98802720202020|text\n"
+  },
+  {
+    "name": "format('%-!8.2Q','a''b')",
+    "input": "SELECT hex(format('%-!8.2Q','a''b')), typeof(format('%-!8.2Q','a''b'));\n",
+    "stdout": "2761272727202020|text\n"
+  },
+  {
+    "name": "format('%-!8.2Q','a\"b')",
+    "input": "SELECT hex(format('%-!8.2Q','a\"b')), typeof(format('%-!8.2Q','a\"b'));\n",
+    "stdout": "2761222720202020|text\n"
+  },
+  {
+    "name": "format('%-!8.2Q',char(0)||'abc')",
+    "input": "SELECT hex(format('%-!8.2Q',char(0)||'abc')), typeof(format('%-!8.2Q',char(0)||'abc'));\n",
+    "stdout": "2727202020202020|text\n"
+  },
+  {
+    "name": "format('%-!8.2Q','abc'||char(0)||'def')",
+    "input": "SELECT hex(format('%-!8.2Q','abc'||char(0)||'def')), typeof(format('%-!8.2Q','abc'||char(0)||'def'));\n",
+    "stdout": "2761622720202020|text\n"
+  },
+  {
+    "name": "format('%-!8.2Q',CAST(x'ff6162' AS TEXT))",
+    "input": "SELECT hex(format('%-!8.2Q',CAST(x'ff6162' AS TEXT))), typeof(format('%-!8.2Q',CAST(x'ff6162' AS TEXT)));\n",
+    "stdout": "27FF612720202020|text\n"
+  },
+  {
+    "name": "format('%-!8.2Q',CAST(x'c0806162' AS TEXT))",
+    "input": "SELECT hex(format('%-!8.2Q',CAST(x'c0806162' AS TEXT))), typeof(format('%-!8.2Q',CAST(x'c0806162' AS TEXT)));\n",
+    "stdout": "27C080612720202020|text\n"
+  },
+  {
+    "name": "format('%-!8.2Q',CAST(x'80612722' AS TEXT))",
+    "input": "SELECT hex(format('%-!8.2Q',CAST(x'80612722' AS TEXT))), typeof(format('%-!8.2Q',CAST(x'80612722' AS TEXT)));\n",
+    "stdout": "278061272020202020|text\n"
+  },
+  {
+    "name": "format('%-!8.2Q',NULL)",
+    "input": "SELECT hex(format('%-!8.2Q',NULL)), typeof(format('%-!8.2Q',NULL));\n",
+    "stdout": "4E55202020202020|text\n"
+  },
+  {
+    "name": "format('%-!8.2Q','')",
+    "input": "SELECT hex(format('%-!8.2Q','')), typeof(format('%-!8.2Q',''));\n",
+    "stdout": "2727202020202020|text\n"
+  },
+  {
+    "name": "format('%010Q','é😀x')",
+    "input": "SELECT hex(format('%010Q','é😀x')), typeof(format('%010Q','é😀x'));\n",
+    "stdout": "2027C3A9F09F98807827|text\n"
+  },
+  {
+    "name": "format('%010Q','a''b')",
+    "input": "SELECT hex(format('%010Q','a''b')), typeof(format('%010Q','a''b'));\n",
+    "stdout": "20202020276127276227|text\n"
+  },
+  {
+    "name": "format('%010Q','a\"b')",
+    "input": "SELECT hex(format('%010Q','a\"b')), typeof(format('%010Q','a\"b'));\n",
+    "stdout": "20202020202761226227|text\n"
+  },
+  {
+    "name": "format('%010Q',char(0)||'abc')",
+    "input": "SELECT hex(format('%010Q',char(0)||'abc')), typeof(format('%010Q',char(0)||'abc'));\n",
+    "stdout": "20202020202020202727|text\n"
+  },
+  {
+    "name": "format('%010Q','abc'||char(0)||'def')",
+    "input": "SELECT hex(format('%010Q','abc'||char(0)||'def')), typeof(format('%010Q','abc'||char(0)||'def'));\n",
+    "stdout": "20202020202761626327|text\n"
+  },
+  {
+    "name": "format('%010Q',CAST(x'ff6162' AS TEXT))",
+    "input": "SELECT hex(format('%010Q',CAST(x'ff6162' AS TEXT))), typeof(format('%010Q',CAST(x'ff6162' AS TEXT)));\n",
+    "stdout": "202020202027FF616227|text\n"
+  },
+  {
+    "name": "format('%010Q',CAST(x'c0806162' AS TEXT))",
+    "input": "SELECT hex(format('%010Q',CAST(x'c0806162' AS TEXT))), typeof(format('%010Q',CAST(x'c0806162' AS TEXT)));\n",
+    "stdout": "2020202027C080616227|text\n"
+  },
+  {
+    "name": "format('%010Q',CAST(x'80612722' AS TEXT))",
+    "input": "SELECT hex(format('%010Q',CAST(x'80612722' AS TEXT))), typeof(format('%010Q',CAST(x'80612722' AS TEXT)));\n",
+    "stdout": "20202027806127272227|text\n"
+  },
+  {
+    "name": "format('%010Q',NULL)",
+    "input": "SELECT hex(format('%010Q',NULL)), typeof(format('%010Q',NULL));\n",
+    "stdout": "2020202020204E554C4C|text\n"
+  },
+  {
+    "name": "format('%010Q','')",
+    "input": "SELECT hex(format('%010Q','')), typeof(format('%010Q',''));\n",
+    "stdout": "20202020202020202727|text\n"
+  },
+  {
+    "name": "format('%w','é😀x')",
+    "input": "SELECT hex(format('%w','é😀x')), typeof(format('%w','é😀x'));\n",
+    "stdout": "C3A9F09F988078|text\n"
+  },
+  {
+    "name": "format('%w','a''b')",
+    "input": "SELECT hex(format('%w','a''b')), typeof(format('%w','a''b'));\n",
+    "stdout": "612762|text\n"
+  },
+  {
+    "name": "format('%w','a\"b')",
+    "input": "SELECT hex(format('%w','a\"b')), typeof(format('%w','a\"b'));\n",
+    "stdout": "61222262|text\n"
+  },
+  {
+    "name": "format('%w',char(0)||'abc')",
+    "input": "SELECT hex(format('%w',char(0)||'abc')), typeof(format('%w',char(0)||'abc'));\n",
+    "stdout": "|text\n"
+  },
+  {
+    "name": "format('%w','abc'||char(0)||'def')",
+    "input": "SELECT hex(format('%w','abc'||char(0)||'def')), typeof(format('%w','abc'||char(0)||'def'));\n",
+    "stdout": "616263|text\n"
+  },
+  {
+    "name": "format('%w',CAST(x'ff6162' AS TEXT))",
+    "input": "SELECT hex(format('%w',CAST(x'ff6162' AS TEXT))), typeof(format('%w',CAST(x'ff6162' AS TEXT)));\n",
+    "stdout": "FF6162|text\n"
+  },
+  {
+    "name": "format('%w',CAST(x'c0806162' AS TEXT))",
+    "input": "SELECT hex(format('%w',CAST(x'c0806162' AS TEXT))), typeof(format('%w',CAST(x'c0806162' AS TEXT)));\n",
+    "stdout": "C0806162|text\n"
+  },
+  {
+    "name": "format('%w',CAST(x'80612722' AS TEXT))",
+    "input": "SELECT hex(format('%w',CAST(x'80612722' AS TEXT))), typeof(format('%w',CAST(x'80612722' AS TEXT)));\n",
+    "stdout": "8061272222|text\n"
+  },
+  {
+    "name": "format('%w',NULL)",
+    "input": "SELECT hex(format('%w',NULL)), typeof(format('%w',NULL));\n",
+    "stdout": "284E554C4C29|text\n"
+  },
+  {
+    "name": "format('%w','')",
+    "input": "SELECT hex(format('%w','')), typeof(format('%w',''));\n",
+    "stdout": "|text\n"
+  },
+  {
+    "name": "format('%.0w','é😀x')",
+    "input": "SELECT hex(format('%.0w','é😀x')), typeof(format('%.0w','é😀x'));\n",
+    "stdout": "|text\n"
+  },
+  {
+    "name": "format('%.0w','a''b')",
+    "input": "SELECT hex(format('%.0w','a''b')), typeof(format('%.0w','a''b'));\n",
+    "stdout": "|text\n"
+  },
+  {
+    "name": "format('%.0w','a\"b')",
+    "input": "SELECT hex(format('%.0w','a\"b')), typeof(format('%.0w','a\"b'));\n",
+    "stdout": "|text\n"
+  },
+  {
+    "name": "format('%.0w',char(0)||'abc')",
+    "input": "SELECT hex(format('%.0w',char(0)||'abc')), typeof(format('%.0w',char(0)||'abc'));\n",
+    "stdout": "|text\n"
+  },
+  {
+    "name": "format('%.0w','abc'||char(0)||'def')",
+    "input": "SELECT hex(format('%.0w','abc'||char(0)||'def')), typeof(format('%.0w','abc'||char(0)||'def'));\n",
+    "stdout": "|text\n"
+  },
+  {
+    "name": "format('%.0w',CAST(x'ff6162' AS TEXT))",
+    "input": "SELECT hex(format('%.0w',CAST(x'ff6162' AS TEXT))), typeof(format('%.0w',CAST(x'ff6162' AS TEXT)));\n",
+    "stdout": "|text\n"
+  },
+  {
+    "name": "format('%.0w',CAST(x'c0806162' AS TEXT))",
+    "input": "SELECT hex(format('%.0w',CAST(x'c0806162' AS TEXT))), typeof(format('%.0w',CAST(x'c0806162' AS TEXT)));\n",
+    "stdout": "|text\n"
+  },
+  {
+    "name": "format('%.0w',CAST(x'80612722' AS TEXT))",
+    "input": "SELECT hex(format('%.0w',CAST(x'80612722' AS TEXT))), typeof(format('%.0w',CAST(x'80612722' AS TEXT)));\n",
+    "stdout": "|text\n"
+  },
+  {
+    "name": "format('%.0w',NULL)",
+    "input": "SELECT hex(format('%.0w',NULL)), typeof(format('%.0w',NULL));\n",
+    "stdout": "|text\n"
+  },
+  {
+    "name": "format('%.0w','')",
+    "input": "SELECT hex(format('%.0w','')), typeof(format('%.0w',''));\n",
+    "stdout": "|text\n"
+  },
+  {
+    "name": "format('%.1w','é😀x')",
+    "input": "SELECT hex(format('%.1w','é😀x')), typeof(format('%.1w','é😀x'));\n",
+    "stdout": "C3|text\n"
+  },
+  {
+    "name": "format('%.1w','a''b')",
+    "input": "SELECT hex(format('%.1w','a''b')), typeof(format('%.1w','a''b'));\n",
+    "stdout": "61|text\n"
+  },
+  {
+    "name": "format('%.1w','a\"b')",
+    "input": "SELECT hex(format('%.1w','a\"b')), typeof(format('%.1w','a\"b'));\n",
+    "stdout": "61|text\n"
+  },
+  {
+    "name": "format('%.1w',char(0)||'abc')",
+    "input": "SELECT hex(format('%.1w',char(0)||'abc')), typeof(format('%.1w',char(0)||'abc'));\n",
+    "stdout": "|text\n"
+  },
+  {
+    "name": "format('%.1w','abc'||char(0)||'def')",
+    "input": "SELECT hex(format('%.1w','abc'||char(0)||'def')), typeof(format('%.1w','abc'||char(0)||'def'));\n",
+    "stdout": "61|text\n"
+  },
+  {
+    "name": "format('%.1w',CAST(x'ff6162' AS TEXT))",
+    "input": "SELECT hex(format('%.1w',CAST(x'ff6162' AS TEXT))), typeof(format('%.1w',CAST(x'ff6162' AS TEXT)));\n",
+    "stdout": "FF|text\n"
+  },
+  {
+    "name": "format('%.1w',CAST(x'c0806162' AS TEXT))",
+    "input": "SELECT hex(format('%.1w',CAST(x'c0806162' AS TEXT))), typeof(format('%.1w',CAST(x'c0806162' AS TEXT)));\n",
+    "stdout": "C0|text\n"
+  },
+  {
+    "name": "format('%.1w',CAST(x'80612722' AS TEXT))",
+    "input": "SELECT hex(format('%.1w',CAST(x'80612722' AS TEXT))), typeof(format('%.1w',CAST(x'80612722' AS TEXT)));\n",
+    "stdout": "80|text\n"
+  },
+  {
+    "name": "format('%.1w',NULL)",
+    "input": "SELECT hex(format('%.1w',NULL)), typeof(format('%.1w',NULL));\n",
+    "stdout": "28|text\n"
+  },
+  {
+    "name": "format('%.1w','')",
+    "input": "SELECT hex(format('%.1w','')), typeof(format('%.1w',''));\n",
+    "stdout": "|text\n"
+  },
+  {
+    "name": "format('%.2w','é😀x')",
+    "input": "SELECT hex(format('%.2w','é😀x')), typeof(format('%.2w','é😀x'));\n",
+    "stdout": "C3A9|text\n"
+  },
+  {
+    "name": "format('%.2w','a''b')",
+    "input": "SELECT hex(format('%.2w','a''b')), typeof(format('%.2w','a''b'));\n",
+    "stdout": "6127|text\n"
+  },
+  {
+    "name": "format('%.2w','a\"b')",
+    "input": "SELECT hex(format('%.2w','a\"b')), typeof(format('%.2w','a\"b'));\n",
+    "stdout": "612222|text\n"
+  },
+  {
+    "name": "format('%.2w',char(0)||'abc')",
+    "input": "SELECT hex(format('%.2w',char(0)||'abc')), typeof(format('%.2w',char(0)||'abc'));\n",
+    "stdout": "|text\n"
+  },
+  {
+    "name": "format('%.2w','abc'||char(0)||'def')",
+    "input": "SELECT hex(format('%.2w','abc'||char(0)||'def')), typeof(format('%.2w','abc'||char(0)||'def'));\n",
+    "stdout": "6162|text\n"
+  },
+  {
+    "name": "format('%.2w',CAST(x'ff6162' AS TEXT))",
+    "input": "SELECT hex(format('%.2w',CAST(x'ff6162' AS TEXT))), typeof(format('%.2w',CAST(x'ff6162' AS TEXT)));\n",
+    "stdout": "FF61|text\n"
+  },
+  {
+    "name": "format('%.2w',CAST(x'c0806162' AS TEXT))",
+    "input": "SELECT hex(format('%.2w',CAST(x'c0806162' AS TEXT))), typeof(format('%.2w',CAST(x'c0806162' AS TEXT)));\n",
+    "stdout": "C080|text\n"
+  },
+  {
+    "name": "format('%.2w',CAST(x'80612722' AS TEXT))",
+    "input": "SELECT hex(format('%.2w',CAST(x'80612722' AS TEXT))), typeof(format('%.2w',CAST(x'80612722' AS TEXT)));\n",
+    "stdout": "8061|text\n"
+  },
+  {
+    "name": "format('%.2w',NULL)",
+    "input": "SELECT hex(format('%.2w',NULL)), typeof(format('%.2w',NULL));\n",
+    "stdout": "284E|text\n"
+  },
+  {
+    "name": "format('%.2w','')",
+    "input": "SELECT hex(format('%.2w','')), typeof(format('%.2w',''));\n",
+    "stdout": "|text\n"
+  },
+  {
+    "name": "format('%!.1w','é😀x')",
+    "input": "SELECT hex(format('%!.1w','é😀x')), typeof(format('%!.1w','é😀x'));\n",
+    "stdout": "C3A9|text\n"
+  },
+  {
+    "name": "format('%!.1w','a''b')",
+    "input": "SELECT hex(format('%!.1w','a''b')), typeof(format('%!.1w','a''b'));\n",
+    "stdout": "61|text\n"
+  },
+  {
+    "name": "format('%!.1w','a\"b')",
+    "input": "SELECT hex(format('%!.1w','a\"b')), typeof(format('%!.1w','a\"b'));\n",
+    "stdout": "61|text\n"
+  },
+  {
+    "name": "format('%!.1w',char(0)||'abc')",
+    "input": "SELECT hex(format('%!.1w',char(0)||'abc')), typeof(format('%!.1w',char(0)||'abc'));\n",
+    "stdout": "|text\n"
+  },
+  {
+    "name": "format('%!.1w','abc'||char(0)||'def')",
+    "input": "SELECT hex(format('%!.1w','abc'||char(0)||'def')), typeof(format('%!.1w','abc'||char(0)||'def'));\n",
+    "stdout": "61|text\n"
+  },
+  {
+    "name": "format('%!.1w',CAST(x'ff6162' AS TEXT))",
+    "input": "SELECT hex(format('%!.1w',CAST(x'ff6162' AS TEXT))), typeof(format('%!.1w',CAST(x'ff6162' AS TEXT)));\n",
+    "stdout": "FF|text\n"
+  },
+  {
+    "name": "format('%!.1w',CAST(x'c0806162' AS TEXT))",
+    "input": "SELECT hex(format('%!.1w',CAST(x'c0806162' AS TEXT))), typeof(format('%!.1w',CAST(x'c0806162' AS TEXT)));\n",
+    "stdout": "C080|text\n"
+  },
+  {
+    "name": "format('%!.1w',CAST(x'80612722' AS TEXT))",
+    "input": "SELECT hex(format('%!.1w',CAST(x'80612722' AS TEXT))), typeof(format('%!.1w',CAST(x'80612722' AS TEXT)));\n",
+    "stdout": "80|text\n"
+  },
+  {
+    "name": "format('%!.1w',NULL)",
+    "input": "SELECT hex(format('%!.1w',NULL)), typeof(format('%!.1w',NULL));\n",
+    "stdout": "28|text\n"
+  },
+  {
+    "name": "format('%!.1w','')",
+    "input": "SELECT hex(format('%!.1w','')), typeof(format('%!.1w',''));\n",
+    "stdout": "|text\n"
+  },
+  {
+    "name": "format('%!.2w','é😀x')",
+    "input": "SELECT hex(format('%!.2w','é😀x')), typeof(format('%!.2w','é😀x'));\n",
+    "stdout": "C3A9F09F9880|text\n"
+  },
+  {
+    "name": "format('%!.2w','a''b')",
+    "input": "SELECT hex(format('%!.2w','a''b')), typeof(format('%!.2w','a''b'));\n",
+    "stdout": "6127|text\n"
+  },
+  {
+    "name": "format('%!.2w','a\"b')",
+    "input": "SELECT hex(format('%!.2w','a\"b')), typeof(format('%!.2w','a\"b'));\n",
+    "stdout": "612222|text\n"
+  },
+  {
+    "name": "format('%!.2w',char(0)||'abc')",
+    "input": "SELECT hex(format('%!.2w',char(0)||'abc')), typeof(format('%!.2w',char(0)||'abc'));\n",
+    "stdout": "|text\n"
+  },
+  {
+    "name": "format('%!.2w','abc'||char(0)||'def')",
+    "input": "SELECT hex(format('%!.2w','abc'||char(0)||'def')), typeof(format('%!.2w','abc'||char(0)||'def'));\n",
+    "stdout": "6162|text\n"
+  },
+  {
+    "name": "format('%!.2w',CAST(x'ff6162' AS TEXT))",
+    "input": "SELECT hex(format('%!.2w',CAST(x'ff6162' AS TEXT))), typeof(format('%!.2w',CAST(x'ff6162' AS TEXT)));\n",
+    "stdout": "FF61|text\n"
+  },
+  {
+    "name": "format('%!.2w',CAST(x'c0806162' AS TEXT))",
+    "input": "SELECT hex(format('%!.2w',CAST(x'c0806162' AS TEXT))), typeof(format('%!.2w',CAST(x'c0806162' AS TEXT)));\n",
+    "stdout": "C08061|text\n"
+  },
+  {
+    "name": "format('%!.2w',CAST(x'80612722' AS TEXT))",
+    "input": "SELECT hex(format('%!.2w',CAST(x'80612722' AS TEXT))), typeof(format('%!.2w',CAST(x'80612722' AS TEXT)));\n",
+    "stdout": "8061|text\n"
+  },
+  {
+    "name": "format('%!.2w',NULL)",
+    "input": "SELECT hex(format('%!.2w',NULL)), typeof(format('%!.2w',NULL));\n",
+    "stdout": "284E|text\n"
+  },
+  {
+    "name": "format('%!.2w','')",
+    "input": "SELECT hex(format('%!.2w','')), typeof(format('%!.2w',''));\n",
+    "stdout": "|text\n"
+  },
+  {
+    "name": "format('%8.1w','é😀x')",
+    "input": "SELECT hex(format('%8.1w','é😀x')), typeof(format('%8.1w','é😀x'));\n",
+    "stdout": "20202020202020C3|text\n"
+  },
+  {
+    "name": "format('%8.1w','a''b')",
+    "input": "SELECT hex(format('%8.1w','a''b')), typeof(format('%8.1w','a''b'));\n",
+    "stdout": "2020202020202061|text\n"
+  },
+  {
+    "name": "format('%8.1w','a\"b')",
+    "input": "SELECT hex(format('%8.1w','a\"b')), typeof(format('%8.1w','a\"b'));\n",
+    "stdout": "2020202020202061|text\n"
+  },
+  {
+    "name": "format('%8.1w',char(0)||'abc')",
+    "input": "SELECT hex(format('%8.1w',char(0)||'abc')), typeof(format('%8.1w',char(0)||'abc'));\n",
+    "stdout": "2020202020202020|text\n"
+  },
+  {
+    "name": "format('%8.1w','abc'||char(0)||'def')",
+    "input": "SELECT hex(format('%8.1w','abc'||char(0)||'def')), typeof(format('%8.1w','abc'||char(0)||'def'));\n",
+    "stdout": "2020202020202061|text\n"
+  },
+  {
+    "name": "format('%8.1w',CAST(x'ff6162' AS TEXT))",
+    "input": "SELECT hex(format('%8.1w',CAST(x'ff6162' AS TEXT))), typeof(format('%8.1w',CAST(x'ff6162' AS TEXT)));\n",
+    "stdout": "20202020202020FF|text\n"
+  },
+  {
+    "name": "format('%8.1w',CAST(x'c0806162' AS TEXT))",
+    "input": "SELECT hex(format('%8.1w',CAST(x'c0806162' AS TEXT))), typeof(format('%8.1w',CAST(x'c0806162' AS TEXT)));\n",
+    "stdout": "20202020202020C0|text\n"
+  },
+  {
+    "name": "format('%8.1w',CAST(x'80612722' AS TEXT))",
+    "input": "SELECT hex(format('%8.1w',CAST(x'80612722' AS TEXT))), typeof(format('%8.1w',CAST(x'80612722' AS TEXT)));\n",
+    "stdout": "2020202020202080|text\n"
+  },
+  {
+    "name": "format('%8.1w',NULL)",
+    "input": "SELECT hex(format('%8.1w',NULL)), typeof(format('%8.1w',NULL));\n",
+    "stdout": "2020202020202028|text\n"
+  },
+  {
+    "name": "format('%8.1w','')",
+    "input": "SELECT hex(format('%8.1w','')), typeof(format('%8.1w',''));\n",
+    "stdout": "2020202020202020|text\n"
+  },
+  {
+    "name": "format('%-8.2w','é😀x')",
+    "input": "SELECT hex(format('%-8.2w','é😀x')), typeof(format('%-8.2w','é😀x'));\n",
+    "stdout": "C3A9202020202020|text\n"
+  },
+  {
+    "name": "format('%-8.2w','a''b')",
+    "input": "SELECT hex(format('%-8.2w','a''b')), typeof(format('%-8.2w','a''b'));\n",
+    "stdout": "6127202020202020|text\n"
+  },
+  {
+    "name": "format('%-8.2w','a\"b')",
+    "input": "SELECT hex(format('%-8.2w','a\"b')), typeof(format('%-8.2w','a\"b'));\n",
+    "stdout": "6122222020202020|text\n"
+  },
+  {
+    "name": "format('%-8.2w',char(0)||'abc')",
+    "input": "SELECT hex(format('%-8.2w',char(0)||'abc')), typeof(format('%-8.2w',char(0)||'abc'));\n",
+    "stdout": "2020202020202020|text\n"
+  },
+  {
+    "name": "format('%-8.2w','abc'||char(0)||'def')",
+    "input": "SELECT hex(format('%-8.2w','abc'||char(0)||'def')), typeof(format('%-8.2w','abc'||char(0)||'def'));\n",
+    "stdout": "6162202020202020|text\n"
+  },
+  {
+    "name": "format('%-8.2w',CAST(x'ff6162' AS TEXT))",
+    "input": "SELECT hex(format('%-8.2w',CAST(x'ff6162' AS TEXT))), typeof(format('%-8.2w',CAST(x'ff6162' AS TEXT)));\n",
+    "stdout": "FF61202020202020|text\n"
+  },
+  {
+    "name": "format('%-8.2w',CAST(x'c0806162' AS TEXT))",
+    "input": "SELECT hex(format('%-8.2w',CAST(x'c0806162' AS TEXT))), typeof(format('%-8.2w',CAST(x'c0806162' AS TEXT)));\n",
+    "stdout": "C080202020202020|text\n"
+  },
+  {
+    "name": "format('%-8.2w',CAST(x'80612722' AS TEXT))",
+    "input": "SELECT hex(format('%-8.2w',CAST(x'80612722' AS TEXT))), typeof(format('%-8.2w',CAST(x'80612722' AS TEXT)));\n",
+    "stdout": "8061202020202020|text\n"
+  },
+  {
+    "name": "format('%-8.2w',NULL)",
+    "input": "SELECT hex(format('%-8.2w',NULL)), typeof(format('%-8.2w',NULL));\n",
+    "stdout": "284E202020202020|text\n"
+  },
+  {
+    "name": "format('%-8.2w','')",
+    "input": "SELECT hex(format('%-8.2w','')), typeof(format('%-8.2w',''));\n",
+    "stdout": "2020202020202020|text\n"
+  },
+  {
+    "name": "format('%!8.1w','é😀x')",
+    "input": "SELECT hex(format('%!8.1w','é😀x')), typeof(format('%!8.1w','é😀x'));\n",
+    "stdout": "20202020202020C3A9|text\n"
+  },
+  {
+    "name": "format('%!8.1w','a''b')",
+    "input": "SELECT hex(format('%!8.1w','a''b')), typeof(format('%!8.1w','a''b'));\n",
+    "stdout": "2020202020202061|text\n"
+  },
+  {
+    "name": "format('%!8.1w','a\"b')",
+    "input": "SELECT hex(format('%!8.1w','a\"b')), typeof(format('%!8.1w','a\"b'));\n",
+    "stdout": "2020202020202061|text\n"
+  },
+  {
+    "name": "format('%!8.1w',char(0)||'abc')",
+    "input": "SELECT hex(format('%!8.1w',char(0)||'abc')), typeof(format('%!8.1w',char(0)||'abc'));\n",
+    "stdout": "2020202020202020|text\n"
+  },
+  {
+    "name": "format('%!8.1w','abc'||char(0)||'def')",
+    "input": "SELECT hex(format('%!8.1w','abc'||char(0)||'def')), typeof(format('%!8.1w','abc'||char(0)||'def'));\n",
+    "stdout": "2020202020202061|text\n"
+  },
+  {
+    "name": "format('%!8.1w',CAST(x'ff6162' AS TEXT))",
+    "input": "SELECT hex(format('%!8.1w',CAST(x'ff6162' AS TEXT))), typeof(format('%!8.1w',CAST(x'ff6162' AS TEXT)));\n",
+    "stdout": "20202020202020FF|text\n"
+  },
+  {
+    "name": "format('%!8.1w',CAST(x'c0806162' AS TEXT))",
+    "input": "SELECT hex(format('%!8.1w',CAST(x'c0806162' AS TEXT))), typeof(format('%!8.1w',CAST(x'c0806162' AS TEXT)));\n",
+    "stdout": "20202020202020C080|text\n"
+  },
+  {
+    "name": "format('%!8.1w',CAST(x'80612722' AS TEXT))",
+    "input": "SELECT hex(format('%!8.1w',CAST(x'80612722' AS TEXT))), typeof(format('%!8.1w',CAST(x'80612722' AS TEXT)));\n",
+    "stdout": "202020202020202080|text\n"
+  },
+  {
+    "name": "format('%!8.1w',NULL)",
+    "input": "SELECT hex(format('%!8.1w',NULL)), typeof(format('%!8.1w',NULL));\n",
+    "stdout": "2020202020202028|text\n"
+  },
+  {
+    "name": "format('%!8.1w','')",
+    "input": "SELECT hex(format('%!8.1w','')), typeof(format('%!8.1w',''));\n",
+    "stdout": "2020202020202020|text\n"
+  },
+  {
+    "name": "format('%-!8.2w','é😀x')",
+    "input": "SELECT hex(format('%-!8.2w','é😀x')), typeof(format('%-!8.2w','é😀x'));\n",
+    "stdout": "C3A9F09F9880202020202020|text\n"
+  },
+  {
+    "name": "format('%-!8.2w','a''b')",
+    "input": "SELECT hex(format('%-!8.2w','a''b')), typeof(format('%-!8.2w','a''b'));\n",
+    "stdout": "6127202020202020|text\n"
+  },
+  {
+    "name": "format('%-!8.2w','a\"b')",
+    "input": "SELECT hex(format('%-!8.2w','a\"b')), typeof(format('%-!8.2w','a\"b'));\n",
+    "stdout": "6122222020202020|text\n"
+  },
+  {
+    "name": "format('%-!8.2w',char(0)||'abc')",
+    "input": "SELECT hex(format('%-!8.2w',char(0)||'abc')), typeof(format('%-!8.2w',char(0)||'abc'));\n",
+    "stdout": "2020202020202020|text\n"
+  },
+  {
+    "name": "format('%-!8.2w','abc'||char(0)||'def')",
+    "input": "SELECT hex(format('%-!8.2w','abc'||char(0)||'def')), typeof(format('%-!8.2w','abc'||char(0)||'def'));\n",
+    "stdout": "6162202020202020|text\n"
+  },
+  {
+    "name": "format('%-!8.2w',CAST(x'ff6162' AS TEXT))",
+    "input": "SELECT hex(format('%-!8.2w',CAST(x'ff6162' AS TEXT))), typeof(format('%-!8.2w',CAST(x'ff6162' AS TEXT)));\n",
+    "stdout": "FF61202020202020|text\n"
+  },
+  {
+    "name": "format('%-!8.2w',CAST(x'c0806162' AS TEXT))",
+    "input": "SELECT hex(format('%-!8.2w',CAST(x'c0806162' AS TEXT))), typeof(format('%-!8.2w',CAST(x'c0806162' AS TEXT)));\n",
+    "stdout": "C08061202020202020|text\n"
+  },
+  {
+    "name": "format('%-!8.2w',CAST(x'80612722' AS TEXT))",
+    "input": "SELECT hex(format('%-!8.2w',CAST(x'80612722' AS TEXT))), typeof(format('%-!8.2w',CAST(x'80612722' AS TEXT)));\n",
+    "stdout": "806120202020202020|text\n"
+  },
+  {
+    "name": "format('%-!8.2w',NULL)",
+    "input": "SELECT hex(format('%-!8.2w',NULL)), typeof(format('%-!8.2w',NULL));\n",
+    "stdout": "284E202020202020|text\n"
+  },
+  {
+    "name": "format('%-!8.2w','')",
+    "input": "SELECT hex(format('%-!8.2w','')), typeof(format('%-!8.2w',''));\n",
+    "stdout": "2020202020202020|text\n"
+  },
+  {
+    "name": "format('%010w','é😀x')",
+    "input": "SELECT hex(format('%010w','é😀x')), typeof(format('%010w','é😀x'));\n",
+    "stdout": "202020C3A9F09F988078|text\n"
+  },
+  {
+    "name": "format('%010w','a''b')",
+    "input": "SELECT hex(format('%010w','a''b')), typeof(format('%010w','a''b'));\n",
+    "stdout": "20202020202020612762|text\n"
+  },
+  {
+    "name": "format('%010w','a\"b')",
+    "input": "SELECT hex(format('%010w','a\"b')), typeof(format('%010w','a\"b'));\n",
+    "stdout": "20202020202061222262|text\n"
+  },
+  {
+    "name": "format('%010w',char(0)||'abc')",
+    "input": "SELECT hex(format('%010w',char(0)||'abc')), typeof(format('%010w',char(0)||'abc'));\n",
+    "stdout": "20202020202020202020|text\n"
+  },
+  {
+    "name": "format('%010w','abc'||char(0)||'def')",
+    "input": "SELECT hex(format('%010w','abc'||char(0)||'def')), typeof(format('%010w','abc'||char(0)||'def'));\n",
+    "stdout": "20202020202020616263|text\n"
+  },
+  {
+    "name": "format('%010w',CAST(x'ff6162' AS TEXT))",
+    "input": "SELECT hex(format('%010w',CAST(x'ff6162' AS TEXT))), typeof(format('%010w',CAST(x'ff6162' AS TEXT)));\n",
+    "stdout": "20202020202020FF6162|text\n"
+  },
+  {
+    "name": "format('%010w',CAST(x'c0806162' AS TEXT))",
+    "input": "SELECT hex(format('%010w',CAST(x'c0806162' AS TEXT))), typeof(format('%010w',CAST(x'c0806162' AS TEXT)));\n",
+    "stdout": "202020202020C0806162|text\n"
+  },
+  {
+    "name": "format('%010w',CAST(x'80612722' AS TEXT))",
+    "input": "SELECT hex(format('%010w',CAST(x'80612722' AS TEXT))), typeof(format('%010w',CAST(x'80612722' AS TEXT)));\n",
+    "stdout": "20202020208061272222|text\n"
+  },
+  {
+    "name": "format('%010w',NULL)",
+    "input": "SELECT hex(format('%010w',NULL)), typeof(format('%010w',NULL));\n",
+    "stdout": "20202020284E554C4C29|text\n"
+  },
+  {
+    "name": "format('%010w','')",
+    "input": "SELECT hex(format('%010w','')), typeof(format('%010w',''));\n",
+    "stdout": "20202020202020202020|text\n"
+  },
+  {
+    "name": "format('%q|%Q|%w')",
+    "input": "SELECT hex(format('%q|%Q|%w')), typeof(format('%q|%Q|%w'));\n",
+    "stdout": "284E554C4C297C4E554C4C7C284E554C4C29|text\n"
+  },
+  {
+    "name": "format('%q:%Q:%w',123,4.5,'x')",
+    "input": "SELECT hex(format('%q:%Q:%w',123,4.5,'x')), typeof(format('%q:%Q:%w',123,4.5,'x'));\n",
+    "stdout": "3132333A27342E35273A78|text\n"
   }
 ]

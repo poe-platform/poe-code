@@ -12,8 +12,8 @@ test("Rust sqlite format strings preserves bytes and type", async () => {
       assert.deepEqual([result.exitCode, result.stdout, result.stderr], [0, c.stdout, ""], c.name);
     }
     assert.equal(shell._companion, null);
-    await assert.rejects(shell.exec("sqlite3 :memory:", {
-      stdin: "SELECT printf('%1000000000s','x');",
+    for (const spec of ["s", "q", "Q", "w"]) await assert.rejects(shell.exec("sqlite3 :memory:", {
+      stdin: `SELECT printf('%1000000000${spec}','x');`,
       limits: {maxMemoryBytes: 4096},
     }), {name: "ShellLimitError", limit: "maxMemoryBytes"});
   } finally {

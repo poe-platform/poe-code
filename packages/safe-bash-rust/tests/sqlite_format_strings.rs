@@ -30,18 +30,22 @@ fn sqlite_format_strings_preserves_bytes_and_type() {
 
 #[test]
 fn sqlite_format_string_padding_obeys_memory_budget() {
-    let (mut shell, _) = Shell::with_memory_fs();
-    shell.set_limits(safe_bash_rust::ShellLimits {
-        max_memory_bytes: 4096,
-        ..Default::default()
-    });
-    let result = shell.exec("sqlite3 :memory: \"SELECT printf('%1000000000s','x');\"");
-    let error = match result {
-        Err(error) => error,
-        Ok(result) => {
-            assert_ne!(result.exit_code, 0);
-            result.stderr
-        }
-    };
-    assert!(error.contains("maxMemoryBytes"), "{error}");
+    for spec in ["s", "q", "Q", "w"] {
+        let (mut shell, _) = Shell::with_memory_fs();
+        shell.set_limits(safe_bash_rust::ShellLimits {
+            max_memory_bytes: 4096,
+            ..Default::default()
+        });
+        let result = shell.exec(&format!(
+            "sqlite3 :memory: \"SELECT printf('%1000000000{spec}','x');\""
+        ));
+        let error = match result {
+            Err(error) => error,
+            Ok(result) => {
+                assert_ne!(result.exit_code, 0);
+                result.stderr
+            }
+        };
+        assert!(error.contains("maxMemoryBytes"), "{error}");
+    }
 }

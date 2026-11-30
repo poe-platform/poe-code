@@ -5,6 +5,7 @@ import {createCommandArguments, toByteSource} from "safe-bash-contracts";
 import {createSqlite3Command, evalSyncSqlite3} from "./index.js";
 import cases from "../../safe-bash-rust/tests/fixtures/sqlite-format-strings.json" with {type: "json"};
 
+// Quoted conversions captured from Python SQLite and cross-checked against SQLite 3.50.4.
 // Expected bytes and TEXT types captured from SQLite 3.50.4 (cross-checked against native 3.43.2; empty results changed to TEXT).
 for (const item of cases) test(`async sqlite format strings: ${JSON.stringify(item.input)}`, async () => {
   let stdout = "", stderr = "";
@@ -22,11 +23,11 @@ for (const item of cases) test(`sync sqlite format strings: ${item.name}`, () =>
   assert.equal(evalSyncSqlite3(new TextEncoder().encode(item.input), [":memory:"]), item.stdout);
 });
 
-test("string formatting obeys the command output budget", async () => {
+for (const spec of ["s", "q", "Q", "w"]) test(`${spec} formatting obeys the command output budget`, async () => {
   let written = 0, stderr = "";
   const result = await createSqlite3Command({limits: {maxOutputBytes: 16}}).execute({
     command: "sqlite3", ...createCommandArguments([":memory:"]), cwd: "/", env: {},
-    fs: createMemoryFileSystem(), stdin: toByteSource("SELECT printf('%100s','x');"), signal: new AbortController().signal,
+    fs: createMemoryFileSystem(), stdin: toByteSource(`SELECT printf('%100${spec}','x');`), signal: new AbortController().signal,
     stdout: {async write(bytes) {written += bytes.length;}},
     stderr: {async write(bytes) {stderr += new TextDecoder().decode(bytes);}},
   });

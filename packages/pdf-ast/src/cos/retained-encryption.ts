@@ -59,7 +59,12 @@ export async function* encryptRetainedPdfChunks(source: PdfFileSource, storage: 
       finally { await payload.close().catch(error => { if (!streamFailed) throw error; }); }
     }
     const encryptRef = await objects.allocate(encryptDict), reference = document.crossReference;
-    yield* serializeLinearizedRetainedChunks(objects, storage, { rootRef: reference.rootRef, infoRef: reference.infoRef, encryptRef, idArray: cosArray([cosHexString(idBytes), cosHexString(idBytes)]), version: options.encryption ? reference.version : revision === 6 ? "2.0" : Number.parseFloat(reference.version) < 1.4 ? "1.4" : reference.version, signal, maxOutputBytes: options.maxOutputBytes }, () => objects.outputObjects());
+    const catalog = (await document.lookup(reference.rootRef))?.value;
+    const extensions = (await document.lookup(catalog?.kind === "dict" ? dictGet(catalog, "Extensions") : undefined))?.value;
+    const adobe = (await document.lookup(extensions?.kind === "dict" ? dictGet(extensions, "ADBE") : undefined))?.value;
+    const level = adobe?.kind === "dict" ? dictGet(adobe, "ExtensionLevel") : undefined;
+    const minimumVersion = revision === 6 ? (level?.kind === "number" && level.value >= 8 ? 1.7 : 2) : 1.4;
+    yield* serializeLinearizedRetainedChunks(objects, storage, { rootRef: reference.rootRef, infoRef: reference.infoRef, encryptRef, idArray: cosArray([cosHexString(idBytes), cosHexString(idBytes)]), version: options.encryption ? reference.version : Number(reference.version) < minimumVersion ? minimumVersion.toFixed(1) : reference.version, signal, maxOutputBytes: options.maxOutputBytes }, () => objects.outputObjects());
   } catch (error) { failed = true; throw error; }
   finally { const results = await Promise.allSettled([objects.close(), document.close()]); if (!failed) for (const result of results) if (result.status === "rejected") await Promise.reject(result.reason); }
 }

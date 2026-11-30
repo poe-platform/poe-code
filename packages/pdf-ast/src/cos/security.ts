@@ -708,11 +708,17 @@ export function* prepareEncryptedCosDocumentSteps(doc: ParsedCosDocument, option
     encryptedObjects.push({ objectNumber: obj.objectNumber, generationNumber: obj.generationNumber, value: transformed });
   }
   encryptedObjects.push({ objectNumber: encryptObjNum, generationNumber: 0, value: encryptDict });
+  const catalog = doc.resolveDict(doc.rootRef);
+  const extensions = doc.resolveDict(catalog && dictGet(catalog, "Extensions"));
+  const adobe = doc.resolveDict(extensions && dictGet(extensions, "ADBE"));
+  const level = adobe && dictGet(adobe, "ExtensionLevel");
+  // R6 is also supported by PDF 1.7 Adobe extension level 8.
+  const minimumVersion = revision === 6 ? (level?.kind === "number" && level.value >= 8 ? 1.7 : 2) : 1.4;
   return {
     objects: encryptedObjects, rootRef: doc.rootRef, infoRef: doc.infoRef,
     encryptRef: cosRef(encryptObjNum),
     idArray: cosArray([cosHexString(idBytes), cosHexString(idBytes)]),
-    version: options.encryption ? doc.version : revision === 6 ? "2.0" : Number.parseFloat(doc.version) < 1.4 ? "1.4" : doc.version,
+    version: options.encryption ? doc.version : Number(doc.version) < minimumVersion ? minimumVersion.toFixed(1) : doc.version,
   };
 }
 export function* encryptCosDocumentSteps(doc: ParsedCosDocument, options: EncryptPdfOptions = {}): Generator<void, Uint8Array, void> {

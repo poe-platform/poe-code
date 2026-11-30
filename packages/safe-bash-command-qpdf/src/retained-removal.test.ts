@@ -7,7 +7,7 @@ import { createQpdfCommand, runQpdfCli } from "./index.js";
 
 const allFlags = ["--remove-info", "--remove-metadata", "--remove-structure", "--remove-acroform", "--remove-page-labels"];
 for (const mode of ["plain", "encrypted", "encrypted-decrypt", "compressed", "moddate", "info-alias", "info-catalog", "info-page", "info-stream", "catalog-stream"]) for (const flags of [...allFlags.map(flag => [flag]), allFlags]) {
-  it(`removes retained ${mode} document entries with exact bytes: ${flags.join(" ")}`, async () => {
+  it(`removes retained ${mode} document entries with exact bytes: ${flags.join(" ")}`, async t => {
     const doc = PdfDocument.create(); doc.addPage().drawText("Retained removal", { x: 10, y: 20 });
     const catalog = doc.cos.resolveDict(doc.cos.rootRef)!, info = doc.cos.resolveDict(doc.cos.infoRef)!;
     dictSet(info, "Title", cosString("Private title"));
@@ -24,6 +24,12 @@ for (const mode of ["plain", "encrypted", "encrypted-decrypt", "compressed", "mo
       doc.cos.objects.set(ref.objectNumber, { ...original, value: cosStream(new Uint8Array([65]), { dict: original.value as ReturnType<typeof cosDict>, compress: false }) });
     }
     const input = mode.endsWith("stream") ? serializeCosDocument({ objects: [...doc.cos.objects.values()], rootRef: doc.cos.rootRef, infoRef: doc.cos.infoRef }) : doc.save(mode.startsWith("encrypted") ? { encrypt: { userPassword: "reader", ownerPassword: "owner" } } : mode === "compressed" ? { objectStreams: "generate" } : {});
+    // Both encrypted rewrites need the same IVs for a byte-for-byte comparison.
+    if (mode === "encrypted") t.mock.method(crypto, "getRandomValues", <T extends ArrayBufferView | null>(value: T): T => {
+      if (!value) throw new Error("Missing random target");
+      new Uint8Array(value.buffer, value.byteOffset, value.byteLength).fill(42);
+      return value;
+    });
     const args = [...flags, ...(mode === "encrypted-decrypt" ? ["--decrypt"] : []), ...(mode.startsWith("encrypted") ? ["--password=reader"] : []), "in.pdf", "out.pdf"], files = new Map([["in.pdf", input]]), expected = await runQpdfCli(args, files);
     // Compare rewritten objects without the buffered oracle's obsolete containers.
     if (mode === "compressed") {

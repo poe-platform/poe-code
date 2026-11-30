@@ -303,7 +303,9 @@ export async function executeRetainedQpdf(context: CommandContext, options: Reta
       }
       return await success();
     }
-    const outputEncryption = options.decrypt || (options.forceVersion && Number(options.forceVersion) < 2 && (document.encryption?.revision ?? 0) >= 5) ? undefined : options.encryptConfig ?? (document.encryption ? { encryption: document.encryption } : undefined);
+    let outputEncryption = options.decrypt ? undefined : options.encryptConfig ?? (document.encryption ? { encryption: document.encryption } : undefined);
+    const encryption = outputEncryption?.encryption;
+    if (options.forceVersion && encryption && Number(options.forceVersion) < (encryption.revision >= 5 ? 2 : encryption.version === 4 ? 1.6 : encryption.revision >= 3 ? 1.4 : 1.3)) outputEncryption = undefined;
     if (options.pageSpecs.length) {
       selectionGraph = await copyQpdfSelections(document, source, inputs, storage, options, signal);
       document = await selectionGraph.openDocument();
@@ -445,7 +447,7 @@ export async function executeRetainedQpdf(context: CommandContext, options: Reta
       }
       return await success();
     }
-    const producer = saveRetainedDocumentChunks(editedGraph?.document ?? document, storage, { ...(editedGraph ? {} : { removeInfo, removeMetadata, removeStructure, removeAcroform, removePageLabels, rotations: rotations() }), signal, normalizeContent, compressStreams: options.streamDataMode === "compress", qdf: options.qdf && !options.linearize, objectStreams: options.decrypt && document.encryption ? "preserve" : options.objectStreamsMode, maxOutputBytes: limits.maxOutputBytes, ...(options.decrypt && document.encryption ? { omitId: true } : {}), version: outputVersion, removeAdobeExtension: !!options.forceVersion || Number(outputVersion) >= 2 });
+    const producer = saveRetainedDocumentChunks(editedGraph?.document ?? document, storage, { ...(editedGraph ? {} : { removeInfo, removeMetadata, removeStructure, removeAcroform, removePageLabels, rotations: rotations() }), signal, normalizeContent, compressStreams: options.streamDataMode === "compress", qdf: options.qdf && !options.linearize, objectStreams: options.decrypt && document.encryption ? "preserve" : options.objectStreamsMode, maxOutputBytes: limits.maxOutputBytes, ...(options.decrypt && document.encryption ? { omitId: true } : {}), version: outputVersion, removeAdobeExtension: Boolean(options.forceVersion) || Number(outputVersion) >= 2 || Number(outputVersion) > Number(inputVersion) });
     try { output = await PdfFileSource.fromStream(context.fs, storage.directory, producer, { signal, maxInputBytes: limits.maxOutputBytes }); }
     finally { await producer.return(undefined); }
     if (outputEncryption) {

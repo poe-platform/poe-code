@@ -1,13 +1,18 @@
 import assert from "node:assert/strict";
 import { it } from "node:test";
+import { readFileSync } from "node:fs";
 import { createMemoryFileSystem } from "@poe-code/safe-fs";
-import { PdfDocument, encryptCosDocument, getPdfEncryptionInfo, parseCosDocument } from "@poe-code/pdf-ast";
+import { PdfDocument, dictGet, encryptCosDocument, getPdfEncryptionInfo, parseCosDocument } from "@poe-code/pdf-ast";
 import { createCommandArguments } from "safe-bash-contracts";
 import { createQpdfCommand, runQpdfCli, runQpdfCliSync } from "./index.js";
 
 const document = PdfDocument.create();
 document.setTitle("Confidential title");
 for (let i = 0; i < 3; i++) document.addPage().drawText(`Confidential page ${i + 1}`, { x: 20, y: 40 });
+
+// qpdf/qtest/qpdf/c-r6-in.pdf at 534fa9a3c02378ea4725d9361dde16bf3d3d3d32.
+// Upstream fixture, licensed under fixtures/qpdf-LICENSE.txt; passwords user4/owner4.
+const r6Input = new Uint8Array(readFileSync(new URL("./fixtures/c-r6-in.pdf", import.meta.url)));
 
 async function run(path: string, args: string[], input: Uint8Array) {
   const files = new Map([["in.pdf", input]]);
@@ -32,6 +37,47 @@ async function run(path: string, args: string[], input: Uint8Array) {
 }
 
 for (const path of ["buffered", "sync", "retained"]) {
+  for (const [flags, version, extensionLevel, encrypted] of [
+    [[], "1.7", 8, true],
+    [["--min-version=1.4"], "1.7", 8, true],
+    [["--min-version=1.7"], "1.7", 8, true],
+    [["--min-version=2.0"], "2.0", undefined, true],
+    [["--force-version=2.0"], "2.0", undefined, true],
+    [["--force-version=1.7"], "1.7", undefined, false],
+    [["--force-version=1.4"], "1.4", undefined, false],
+    [["--force-version=1.4", "--min-version=2.0"], "1.4", undefined, false]
+  ] as const) it(`${path}: preserves native R6 version behavior for ${flags.join(" ") || "ordinary rewrite"}`, async () => {
+    const files = await run(path, ["in.pdf", "out.pdf", "--password=user4", ...flags], r6Input);
+    const bytes = files.get("out.pdf")!;
+    assert.equal(Buffer.from(bytes).subarray(0, 8).toString(), `%PDF-${version}`);
+    for (const password of ["user4", "owner4"]) {
+      const output = PdfDocument.load(bytes, { password });
+      assert.equal(output.version, version);
+      const catalog = output.cos.resolveDict(output.cos.rootRef)!;
+      const extensions = output.cos.resolveDict(dictGet(catalog, "Extensions"));
+      const adobe = output.cos.resolveDict(extensions && dictGet(extensions, "ADBE"));
+      const level = adobe && dictGet(adobe, "ExtensionLevel");
+      assert.equal(level?.kind === "number" ? level.value : undefined, extensionLevel);
+      assert.equal(Boolean(output.cos.encryption), encrypted);
+      if (encrypted) {
+        assert.equal(output.cos.encryption!.revision, 6);
+        assert.equal(getPdfEncryptionInfo(output.cos.encryption!).permissionsMask, -2052);
+        assert.throws(() => PdfDocument.load(bytes));
+        assert.throws(() => PdfDocument.load(bytes, { password: "wrong" }));
+      }
+      assert.equal(output.getPageCount(), 30);
+      for (let i = 0; i < 30; i++) assert.equal(output.getPage(i).extractText().trim(), `Potato ${i}`);
+    }
+    assert.deepEqual(files.get("in.pdf"), r6Input);
+  });
+  it(`${path}: does not lower a PDF 2.0 encrypted input`, async () => {
+    const input = encryptCosDocument(parseCosDocument(document.save()), { userPassword: "reader", ownerPassword: "owner" });
+    assert.equal(PdfDocument.load(input, { password: "reader" }).version, "2.0");
+    const files = await run(path, ["in.pdf", "out.pdf", "--password=reader", "--min-version=1.7"], input);
+    const output = PdfDocument.load(files.get("out.pdf")!, { password: "reader" });
+    assert.equal(output.version, "2.0");
+    assert.equal(output.cos.encryption?.revision, 6);
+  });
   for (const revision of [3, 6] as const) {
     for (const mode of ["copy", "rotate", "linearize", "pages", "split", "owner-only"]) {
       it(`${path}: preserves revision ${revision} encryption and permissions for ${mode}`, async () => {

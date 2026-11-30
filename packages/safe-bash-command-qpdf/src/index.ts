@@ -2666,7 +2666,9 @@ function* executeQpdfCli(
     }
   }
 
-  const outputEncryption = decrypt || (forceVersion && Number(forceVersion) < 2 && (baseDoc.cos.encryption?.revision ?? 0) >= 5) ? undefined : encryptConfig ?? (baseDoc.cos.encryption ? { encryption: baseDoc.cos.encryption } : undefined);
+  let outputEncryption = decrypt ? undefined : encryptConfig ?? (baseDoc.cos.encryption ? { encryption: baseDoc.cos.encryption } : undefined);
+  const encryption = outputEncryption?.encryption;
+  if (forceVersion && encryption && Number(forceVersion) < (encryption.revision >= 5 ? 2 : encryption.version === 4 ? 1.6 : encryption.revision >= 3 ? 1.4 : 1.3)) outputEncryption = undefined;
 
   const finalTarget = replaceInput ? inputFile : outputFile;
   if (!finalTarget) {
@@ -2698,10 +2700,13 @@ function* executeQpdfCli(
   const inputVersion = decrypt && workingDoc.cos.encryption ? "1.7" : workingDoc.version;
   const outputVersion = forceVersion ?? (minVersion && Number(minVersion) > Number(inputVersion) ? minVersion : inputVersion);
   workingDoc.setVersion(outputVersion);
-  if (forceVersion || Number(outputVersion) >= 2) {
+  if (forceVersion || Number(outputVersion) >= 2 || Number(outputVersion) > Number(inputVersion)) {
     const catalog = workingDoc.cos.resolveDict(workingDoc.cos.rootRef);
     const extensions = workingDoc.cos.resolveDict(catalog && dictGet(catalog, "Extensions"));
-    if (extensions) dictDelete(extensions, "ADBE");
+    if (catalog && extensions) {
+      dictDelete(extensions, "ADBE");
+      if (!extensions.entries.length) dictDelete(catalog, "Extensions");
+    }
   }
 
   // Split pages if requested (--split-pages[=n])

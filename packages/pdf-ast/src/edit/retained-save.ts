@@ -33,6 +33,8 @@ export interface SaveRetainedDocumentOptions {
   readonly rotations?: Iterable<RetainedPageRotation> | AsyncIterable<RetainedPageRotation>;
   /** Defaults to the retained input version. */
   readonly version?: string;
+  /** Remove the Adobe extension declaration when explicitly changing PDF versions. */
+  readonly removeAdobeExtension?: boolean;
   /** Omit the original document identifier from the output trailer. */
   readonly omitId?: boolean;
   /** Remove document information except an existing modification date, and XMP. */
@@ -139,6 +141,14 @@ export async function* saveRetainedDocumentChunks(document: PdfRetainedDocument,
     const catalog = await resolve(document.crossReference.rootRef);
     const catalogObject = await document.lookup(document.crossReference.rootRef);
     if (catalog?.kind === "dict" && !catalogObject?.stream) {
+      if (options.removeAdobeExtension) {
+        const extensions = await resolve(dictGet(catalog, "Extensions"));
+        if (extensions?.kind === "dict") {
+          dictDelete(extensions, "ADBE");
+          if (extensions.entries.length) dictSet(catalog, "Extensions", extensions);
+          else dictDelete(catalog, "Extensions");
+        }
+      }
       if (options.removeInfo || options.removeMetadata) dictDelete(catalog, "Metadata");
       if (options.removeStructure) { dictDelete(catalog, "StructTreeRoot"); dictDelete(catalog, "MarkInfo"); }
       if (options.removeAcroform) dictDelete(catalog, "AcroForm");

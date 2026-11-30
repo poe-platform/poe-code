@@ -22,3 +22,29 @@ it("retains an explicit header while defaulting only the missing footer", () => 
   expect(print.children.find(child => child.name === "Header")?.attributes).toEqual({Left: "Report", Middle: "&[TAB]", Right: "&[PAGE]"});
   expect(print.children.find(child => child.name === "Footer")?.attributes).toEqual({Left: "", Middle: "", Right: ""});
 });
+
+it("separates header font controls, fields and literal ampersands", () => {
+  const records = readXlsxMetadata(node("worksheet", [node("headerFooter", [node("oddHeader", [],
+    '&L&"Times New Roman,Bold Italic"&12Left&C&&[PAGE] &&P &Q &0 &410&"Arial,Regular"&24&A&R&P&N&D&T&F&Z')])]));
+  const print = metadataNode(records.find(record => record.kind === "PrintInformation")!.data)!;
+  const header = print.children.find(child => child.name === "Header")!;
+  expect(header.attributes).toEqual({ Left: "Left", Middle: "&[PAGE] &P &Q &0 &410&[TAB]", Right: "&[PAGE]&[PAGES]&[DATE]&[TIME]&[FILE]&[PATH]" });
+  expect(header.children.map(run => [run.attributes, run.text])).toEqual([
+    [{ Section: "Left", Family: "Times New Roman", Bold: "1", Italic: "1", Size: "12" }, "Left"],
+    [{ Section: "Middle" }, "&[PAGE] &P &Q &0 &410"],
+    [{ Section: "Middle", Family: "Arial", Bold: "0", Italic: "0", Size: "24", Field: "TAB" }, ""],
+    ...["PAGE", "PAGES", "DATE", "TIME", "FILE", "PATH"].map(Field => [{ Section: "Right", Field }, ""])
+  ]);
+});
+
+it("retains incomplete font controls and resumes each section's formatting", () => {
+  const records = readXlsxMetadata(node("worksheet", [node("headerFooter", [node("oddHeader", [], '&L&12a&C&24b&Lc&Bd&Ie&Bf&"unfinished&')])]));
+  const print = metadataNode(records.find(record => record.kind === "PrintInformation")!.data)!;
+  const runs = print.children.find(child => child.name === "Header")!.children;
+  expect(runs.map(run => [run.text, run.attributes])).toEqual([
+    ["a", { Section: "Left", Size: "12" }], ["b", { Section: "Middle", Size: "24" }],
+    ["c", { Section: "Left", Size: "12" }], ["d", { Section: "Left", Size: "12", Bold: "1" }],
+    ["e", { Section: "Left", Size: "12", Bold: "1", Italic: "1" }],
+    ['f&"unfinished&', { Section: "Left", Size: "12", Bold: "0", Italic: "1" }]
+  ]);
+});

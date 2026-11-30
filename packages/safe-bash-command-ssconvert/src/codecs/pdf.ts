@@ -230,10 +230,10 @@ export async function writePdf(book: Workbook, options: readonly string[], conte
     }
     return selected;
   };
-  const text = async (page: PDFPage, value: string, x: number, y: number, size = 10, alignment: "left" | "center" | "right" = "left", cellBox?: { width: number; height: number; style: CellPrintStyle; richText?: Sheet["cells"][number]["richText"]; formattedNumber?: boolean; generalNumber?: number; zoom?: number; wrap?: boolean; fillString?: boolean; overflow?: (displayWidth: number) => {left: number; right: number} }) => {
+  const text = async (page: PDFPage, value: string, x: number, y: number, size = 10, alignment: "left" | "center" | "right" = "left", cellBox?: { width: number; height: number; style: CellPrintStyle; richText?: Sheet["cells"][number]["richText"]; formattedNumber?: boolean; generalNumber?: number; zoom?: number; wrap?: boolean; fillString?: boolean; overflow?: (displayWidth: number) => {left: number; right: number} }, fontStyle?: Pick<CellPrintStyle, "family" | "bold" | "italic">) => {
     tick(value.length);
     if (!value) return;
-    const bold = cellBox?.style.bold ?? false, italic = cellBox?.style.italic ?? false, family = cellBox?.style.family ?? "Sans";
+    const bold = cellBox?.style.bold ?? fontStyle?.bold ?? false, italic = cellBox?.style.italic ?? fontStyle?.italic ?? false, family = cellBox?.style.family ?? fontStyle?.family ?? "Sans";
     const selected = await selectFont(family, bold, italic);
     const {font, metrics, shear, supported, ascentRatio, descentRatio} = selected;
     const rotation = cellBox?.style.rotation ?? 0;
@@ -897,13 +897,38 @@ export async function writePdf(book: Workbook, options: readonly string[], conte
         tick();
         const page = pdf.addPage([layout.widthPoints, layout.heightPoints]);
         const headerInfo = { page: geometry.number, pages: pageCount, sheetName: sheet.name, filename: context.inputFilename ?? "", path: "", title: "" };
-        for (const [formats, y, enabled] of [[print.header, print.headerPoints, print.margins.top > print.headerPoints],
-          [print.footer, layout.heightPoints - print.footerPoints - 10, print.margins.bottom > print.footerPoints]] as const) {
+        for (const [formats, styled, y, enabled, footer] of [[print.header, print.headerRuns, print.headerPoints, print.margins.top > print.headerPoints, false],
+          [print.footer, print.footerRuns, layout.heightPoints - print.footerPoints - 10, print.margins.bottom > print.footerPoints, true]] as const) {
           if (!enabled) continue;
           for (const [key, x, alignment] of [["Left", print.margins.left, "left"],
             ["Middle", (print.margins.left + layout.widthPoints - print.margins.right) / 2, "center"],
-            ["Right", layout.widthPoints - print.margins.right, "right"]] as const)
-            await text(page, renderPrintHeaderFooter(formats[key], headerInfo, context), x, y, 10, alignment);
+            ["Right", layout.widthPoints - print.margins.right, "right"]] as const) {
+            const runs = styled[key];
+            if (!runs) {
+              await text(page, renderPrintHeaderFooter(formats[key], headerInfo, context), x, y, 10, alignment);
+              continue;
+            }
+            const measured: { run: typeof runs[number]; value: string; advance: number }[] = [];
+            let width = 0, height = 0;
+            for (const run of runs) {
+              tick();
+              const value = run.field ? renderPrintHeaderFooter(`&[${run.field}]`, headerInfo, context) : run.text;
+              const previous = measured.at(-1);
+              if (previous && previous.run.family === run.family && previous.run.size === run.size &&
+                previous.run.bold === run.bold && previous.run.italic === run.italic) previous.value += value;
+              else measured.push({ run, value, advance: 0 });
+            }
+            for (const item of measured) {
+              const selected = await selectFont(item.run.family, item.run.bold, item.run.italic);
+              item.advance = selected.font.widthOfTextAtSize(item.value, item.run.size);
+              width += item.advance; height = Math.max(height, item.run.size);
+            }
+            let left = x - (alignment === "left" ? 0 : width / (alignment === "center" ? 2 : 1));
+            for (const { run, value, advance } of measured) {
+              await text(page, value, left, y + (footer ? 10 : height) - run.size, run.size, "left", undefined, run);
+              left += advance;
+            }
+          }
         }
         page.pushOperators(pushGraphicsState(), concatTransformationMatrix(layout.scaleX, 0, 0, layout.scaleY,
           geometry.originX * (1 - layout.scaleX), (page.getHeight() - geometry.originY) * (1 - layout.scaleY)));

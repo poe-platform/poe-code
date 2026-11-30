@@ -6,7 +6,10 @@ import { calcFontData, calcFontCharacters } from "./calc-font-data.js";
 export const calcFonts: FontCapability = {
   async resolve({ family, bold, italic, maxBytes, signal }) {
     signal.throwIfAborted();
-    const face = calcFontData[family === "DejaVu Sans" ? "Unicode" : bold ? italic ? "BoldItalic" : "Bold" : italic ? "Italic" : "Regular"];
+    const style = bold ? italic ? "BoldItalic" : "Bold" : italic ? "Italic" : "Regular";
+    const serif = ["times new roman", "times", "liberation serif", "serif"].includes(family.toLowerCase());
+    const face = serif ? (await import("./calc-serif-font-data.js")).calcSerifFontData[style]
+      : calcFontData[family === "DejaVu Sans" ? "Unicode" : style];
     if (face.size > maxBytes) throw new RangeError("Calc font exceeds the input budget");
     return readZipArchiveEntries(Uint8Array.from(atob(face.zip), character => character.charCodeAt(0))).get("font.ttf")!;
   }

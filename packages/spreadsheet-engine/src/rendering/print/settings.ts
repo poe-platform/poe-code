@@ -10,6 +10,15 @@ interface PrintNode {
   children: PrintNode[];
 }
 
+interface HeaderRun {
+  readonly text: string;
+  readonly field: string | undefined;
+  readonly family: string;
+  readonly size: number;
+  readonly bold: boolean;
+  readonly italic: boolean;
+}
+
 /** Project retained Gnumeric print settings without consulting host preferences. */
 export function sheetPrintSettings(sheet: Sheet, context: CapabilityContext) {
   const tick = printWork(context);
@@ -48,6 +57,7 @@ export function sheetPrintSettings(sheet: Sheet, context: CapabilityContext) {
   let headings = false, grid = false;
   let centerHorizontally = false, centerVertically = false, acrossThenDown = false, doNotPrint = false;
   const header = { Left: "", Middle: "&[TAB]", Right: "" }, footer = { Left: "", Middle: "Page &[PAGE]", Right: "" };
+  const headerRuns: Partial<Record<keyof typeof header, HeaderRun[]>> = {}, footerRuns: typeof headerRuns = {};
   for (const retained of sheet.unsupportedRecords ?? []) {
     tick();
     if (retained.kind !== "PrintInformation") continue;
@@ -102,7 +112,22 @@ export function sheetPrintSettings(sheet: Sheet, context: CapabilityContext) {
       else if (node.name === "do_not_print") doNotPrint = number("value", 0) !== 0;
       else if (node.name === "Header" || node.name === "Footer") {
         const target = node.name === "Header" ? header : footer;
-        for (const key of ["Left", "Middle", "Right"] as const) if (a[key] !== undefined) target[key] = a[key];
+        const styled = node.name === "Header" ? headerRuns : footerRuns;
+        for (const key of ["Left", "Middle", "Right"] as const) {
+          if (a[key] !== undefined) target[key] = a[key];
+          const runs: HeaderRun[] = [];
+          for (const run of node.children) {
+            tick();
+            if (run.name !== "Run" || run.attributes.Section !== key) continue;
+            const size = Number(run.attributes.Size ?? 10);
+            if (!Number.isFinite(size) || size < 1 || size > 409) unsupported("header font size");
+            runs.push({ text: run.text, field: run.attributes.Field, family: run.attributes.Family ?? "Sans", size,
+              bold: run.attributes.Bold === "1", italic: run.attributes.Italic === "1" });
+          }
+          // An edited plain header supersedes its imported formatting runs.
+          if (runs.length && runs.map(run => run.field ? `&[${run.field}]` : run.text).join("") === target[key]) styled[key] = runs;
+          else delete styled[key];
+        }
       } else if (node.name === "titles") headings = number("value", 0) !== 0;
       else if (node.name === "grid") grid = number("value", 0) !== 0;
       else if (["monochrome", "even_if_only_styles", "draft"].includes(node.name)) {
@@ -140,5 +165,5 @@ export function sheetPrintSettings(sheet: Sheet, context: CapabilityContext) {
       } else if (!["PrintUnit", "print_range", "print-to-uri", "use_first_page_number"].includes(node.name)) unsupported(node.name);
     }
   }
-  return { headings, grid, firstPageNumber, rowBreaks, columnBreaks, margins, headerPoints, footerPoints, header, footer, paper, paperSize, orientation, scale, centerHorizontally, centerVertically, acrossThenDown, doNotPrint };
+  return { headings, grid, firstPageNumber, rowBreaks, columnBreaks, margins, headerPoints, footerPoints, header, footer, headerRuns, footerRuns, paper, paperSize, orientation, scale, centerHorizontally, centerVertically, acrossThenDown, doNotPrint };
 }

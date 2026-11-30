@@ -25,22 +25,56 @@ function numeric(source: string | undefined, fallback: number): number {
 export function gnode(name: string, attributes: Readonly<Record<string, string | number>> = {}, children: readonly ImportedValue[] = [], text = ""): ImportedValue {
   return { name, namespace: gnumericNamespace, attributes: Object.entries(attributes).map(([name, value]) => ({ name, namespace: "", value: String(value) })), children, text };
 }
-function header(source: string): Readonly<Record<string, string>> {
+function header(source: string) {
   const sections = { Left: "", Middle: "", Right: "" }; let current: keyof typeof sections = "Left";
+  const runs: ImportedValue[] = [];
+  const styles: Record<keyof typeof sections, Record<string, string | number>> = { Left: {}, Middle: {}, Right: {} };
   const fields: Readonly<Record<string, string>> = { P: "PAGE", N: "PAGES", D: "DATE", T: "TIME", A: "TAB", F: "FILE", Z: "PATH" };
+  let literal = "";
+  const flush = (field?: string) => {
+    if (literal) {
+      sections[current] += literal;
+      runs.push(gnode("Run", { Section: current, ...styles[current] }, [], literal));
+      literal = "";
+    }
+    if (field) {
+      sections[current] += `&[${field}]`;
+      runs.push(gnode("Run", { Section: current, ...styles[current], Field: field }));
+    }
+  };
   for (let at = 0; at < source.length; at++) {
     const c = source[at]!;
-    if (c !== "&") { sections[current] += c; continue; }
+    if (c !== "&") { literal += c; continue; }
     const next = source[++at];
-    if (next === "L") current = "Left";
-    else if (next === "C") current = "Middle";
-    else if (next === "R") current = "Right";
-    else if (next && fields[next]) sections[current] += `&[${fields[next]}]`;
-    else if (next === "&") sections[current] += "&";
-    else if (next !== undefined) sections[current] += "&" + next;
-    else sections[current] += "&";
+    if (next === "L" || next === "C" || next === "R") {
+      flush(); current = next === "L" ? "Left" : next === "C" ? "Middle" : "Right";
+    } else if (next && fields[next]) flush(fields[next]);
+    else if (next === "&") literal += "&";
+    else if (next === '"' && source.indexOf('"', at + 1) >= 0) {
+      const end = source.indexOf('"', at + 1), font = source.slice(at + 1, end), comma = font.indexOf(",");
+      const family = comma < 0 ? font : font.slice(0, comma), face = comma < 0 ? "" : font.slice(comma + 1).toLowerCase();
+      flush();
+      if (family && family !== "-") styles[current].Family = family;
+      if (face !== "-") {
+        styles[current].Bold = face.includes("bold") ? 1 : 0;
+        styles[current].Italic = face.includes("italic") ? 1 : 0;
+      }
+      at = end;
+    } else if (next && next >= "0" && next <= "9") {
+      let end = at + 1;
+      while (end < source.length && source[end]! >= "0" && source[end]! <= "9") end++;
+      const size = Number(source.slice(at, end));
+      if (size >= 1 && size <= 409) { flush(); styles[current].Size = size; }
+      else literal += "&" + source.slice(at, end);
+      at = end - 1;
+    } else if (next === "B" || next === "I") {
+      flush(); const key = next === "B" ? "Bold" : "Italic";
+      styles[current][key] = styles[current][key] ? 0 : 1;
+    } else if (next !== undefined) literal += "&" + next;
+    else literal += "&";
   }
-  return sections;
+  flush();
+  return { sections, runs };
 }
 /** Translate measured sheet metadata into the existing workbook codec model. */
 export function readXlsxMetadata(sheet: SourceNode): readonly UnsupportedRecord[] {
@@ -96,7 +130,8 @@ export function readXlsxMetadata(sheet: SourceNode): readonly UnsupportedRecord[
     }
     for (const [source, target] of [["oddHeader", "Header"], ["oddFooter", "Footer"]] as const) {
       const value = element(hf, source);
-      print.push(gnode(target, header(value ? decodeXlsxString(value.text) : "")));
+      const parsed = header(value ? decodeXlsxString(value.text) : "");
+      print.push(gnode(target, parsed.sections, parsed.runs));
     }
     for (const [source, name] of [[rowBreaks, "hPageBreaks"], [colBreaks, "vPageBreaks"]] as const) if (source) {
       const breaks = source.children.filter(c => nodeName(c) === "brk").map(node => gnode("break", {

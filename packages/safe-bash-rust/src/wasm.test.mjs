@@ -25805,10 +25805,5 @@ import "./zgrep-pattern-information.wasm.test.mjs";
 import "./sqlite-instr.wasm.test.mjs";
 
 import "./yq-sub-budget.wasm.test.mjs";
-<<<<<<< HEAD
 import "./sqlite-format-scientific.wasm.test.mjs";
-||||||| parent of ee8296b (fix(sqlite3): implement exact radix printf conversions)
-=======
-
 import "./sqlite-printf-radix.wasm.test.mjs";
->>>>>>> ee8296b (fix(sqlite3): implement exact radix printf conversions)

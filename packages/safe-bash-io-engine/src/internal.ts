@@ -119,7 +119,9 @@ export function options(
     }
     for (let offset = 1; offset < argument.length; offset++) {
       const key = argument[offset]!;
-      if (!specifications.has(key)) throw new UsageError(`invalid option -- '${key}'`);
+      if (!specifications.has(key)) {
+        throw new UsageError(`invalid option -- '${String.fromCodePoint(argument.codePointAt(offset)!)}'`);
+      }
       if (specifications.get(key)) {
         const value = argument.slice(offset + 1) || args[++index];
         if (value === undefined) throw new UsageError(`option requires an argument -- '${key}'`);

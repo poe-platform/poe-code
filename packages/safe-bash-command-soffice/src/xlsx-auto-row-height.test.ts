@@ -5,13 +5,13 @@ import { MemoryFileSystem } from "@poe-code/safe-fs/core";
 import { createCommandArguments, toByteSource } from "safe-bash-contracts";
 import { createSofficeCommand, createStoredZipArchive, runSofficeCli } from "./index.js";
 
-function workbook(height: string, count = 1, width = 17, size = 12, text = "Approximate Number Format Tests", style = 0, shared = false, merged = false): Uint8Array {
+function workbook(height: string, count = 1, width = 17, size = 12, text = "Approximate Number Format Tests", style = 0, shared = false, merged = false, vertical = "top"): Uint8Array {
   const entries = {
     "[Content_Types].xml": `<Types xmlns="http://schemas.openxmlformats.org/package/2006/content-types"><Override PartName="/xl/workbook.xml" ContentType="application/vnd.openxmlformats-officedocument.spreadsheetml.sheet.main+xml"/><Override PartName="/xl/styles.xml" ContentType="application/vnd.openxmlformats-officedocument.spreadsheetml.styles+xml"/><Override PartName="/xl/worksheets/sheet1.xml" ContentType="application/vnd.openxmlformats-officedocument.spreadsheetml.worksheet+xml"/></Types>`,
     "_rels/.rels": `<Relationships xmlns="http://schemas.openxmlformats.org/package/2006/relationships"><Relationship Id="rId1" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/officeDocument" Target="xl/workbook.xml"/></Relationships>`,
     "xl/workbook.xml": `<workbook xmlns="http://schemas.openxmlformats.org/spreadsheetml/2006/main" xmlns:r="http://schemas.openxmlformats.org/officeDocument/2006/relationships"><sheets><sheet name="Flags" sheetId="1" r:id="rId1"/></sheets></workbook>`,
     "xl/_rels/workbook.xml.rels": `<Relationships xmlns="http://schemas.openxmlformats.org/package/2006/relationships"><Relationship Id="rId1" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/worksheet" Target="worksheets/sheet1.xml"/><Relationship Id="rId2" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/styles" Target="styles.xml"/></Relationships>`,
-    "xl/styles.xml": `<styleSheet xmlns="http://schemas.openxmlformats.org/spreadsheetml/2006/main"><fonts count="1"><font><sz val="${size}"/><name val="Arial"/></font></fonts><cellXfs count="3"><xf fontId="0"><alignment vertical="top"${style < 0 ? "" : ' wrapText="1"'}/></xf><xf fontId="0"><alignment vertical="top"/></xf><xf fontId="0"><alignment vertical="top" wrapText="0"/></xf></cellXfs></styleSheet>`,
+    "xl/styles.xml": `<styleSheet xmlns="http://schemas.openxmlformats.org/spreadsheetml/2006/main"><fonts count="1"><font><sz val="${size}"/><name val="Arial"/></font></fonts><cellXfs count="3"><xf fontId="0"><alignment ${vertical ? `vertical="${vertical}"` : ""}${style < 0 ? "" : ' wrapText="1"'}/></xf><xf fontId="0"><alignment vertical="top"/></xf><xf fontId="0"><alignment vertical="top" wrapText="0"/></xf></cellXfs></styleSheet>`,
     "xl/worksheets/sheet1.xml": `<worksheet xmlns="http://schemas.openxmlformats.org/spreadsheetml/2006/main"><sheetViews><sheetView workbookViewId="0"/></sheetViews><sheetFormatPr defaultRowHeight="13" defaultColWidth="${width}"/><sheetData>${Array.from({length: count}, (_, i) =>
       `<row r="${2 * i + 1}" ${height}><c ${style < 0 ? "" : `s="${style}"`} t="${shared ? "s" : "inlineStr"}">${shared ? "<v>0</v>" : `<is><t>${text}</t></is>`}</c></row><row r="${2 * i + 2}"><c s="1" t="inlineStr"><is><t>Next</t></is></c></row>`).join("")}</sheetData>${merged ? '<mergeCells><mergeCell ref="A1:B1"/></mergeCells>' : ""}</worksheet>`
   };
@@ -149,4 +149,25 @@ for (const retained of [false, true]) for (const shared of [false, true]) {
       assert.ok(Math.abs(lines[0]!.baselineY - glyphs.find(glyph => glyph.unicode === "N")!.baselineY - 45) < 0.01);
     });
   }
+}
+
+for (const retained of [false, true]) for (const vertical of ["top", "center", "bottom", "", "justify", "distributed"]) {
+  it(`clips fixed-height multiline XLSX at its vertical alignment (retained=${retained}, ${vertical || "default"})`, async () => {
+    for (const height of [15, 45]) {
+      const pdf = await convert(workbook(`ht="${height}" customHeight="1"`, 1, 40, 11,
+        "Line1_x000D_\nLine2_x000D_\nLine3", 0, true, false, vertical), retained);
+      assert.equal(pdf.pageCount, 1);
+      const glyphs = pdf.getPage(0).evaluateDisplayList().glyphs;
+      const next = glyphs.findIndex(glyph => glyph.unicode === "N");
+      const text = glyphs.slice(0, next);
+      const visible = text.filter(glyph => !glyph.clipRect ||
+        (glyph.bbox[1] + glyph.bbox[3]) / 2 < glyph.clipRect[3] && (glyph.bbox[1] + glyph.bbox[3]) / 2 > glyph.clipRect[1]);
+      const expected = vertical === "top" || vertical === "justify" || vertical === "distributed" ? "Line1" : vertical === "center" ? "Line2" : "Line3";
+      assert.equal(visible.map(glyph => glyph.unicode).join(""), height === 15 ? expected : "Line1Line2Line3");
+      if (height === 15) {
+        const clip = text[0]!.clipRect!;
+        assert.equal(clip[3] - clip[1], 15, "fixed row must not expand");
+      }
+    }
+  });
 }

@@ -540,6 +540,6 @@ export const calcPdf: Codec = {
     }) }));
     const laidOutSheets: Sheet[] = [];
     for (const sheet of paintedSheets) laidOutSheets.push(await calcRowHeights(sheet, context));
-    return writePdf({ ...book, sheets: laidOutSheets }, options, context, { shrinkToFit: true });
+    return writePdf({ ...book, sheets: laidOutSheets }, options, context, { shrinkToFit: true, alignVerticalOverflow: true });
   }
 };

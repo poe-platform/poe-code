@@ -174,7 +174,7 @@ export async function pdfExportOptions(options: readonly string[], context: Capa
   return options;
 }
 export async function writePdf(book: Workbook, options: readonly string[], context: CapabilityContext,
-  rendering?: { readonly sheets?: readonly string[]; readonly shrinkToFit?: boolean }): Promise<Uint8Array> {
+  rendering?: { readonly sheets?: readonly string[]; readonly shrinkToFit?: boolean; readonly alignVerticalOverflow?: boolean }): Promise<Uint8Array> {
   let printDisplayScale = 72 / 96;
   const settings = optionsFor(book, options, context);
   const formatting = context.formatting ?? createFormattingCapability();
@@ -539,7 +539,12 @@ export async function writePdf(book: Workbook, options: readonly string[], conte
         x += 2.5 + (printDisplayScale - 1) * (cellBox.width / 2 + overflow.left);
       }
       // Native print layout removes the 1pt grid, then applies the scaled top margin.
-      const verticalSpace = Math.max(0, cellBox.height - 1 - height);
+      const remainingHeight = cellBox.height - 1 - height;
+      // Calc keeps center/bottom anchoring when a fixed row clips overflowing text.
+      // Justification must never compress line spacing, and Gnumeric retains its layout.
+      const verticalSpace = rendering?.alignVerticalOverflow &&
+        cellBox.style.verticalAlignment !== "justify" && cellBox.style.verticalAlignment !== "distributed" ?
+        remainingHeight : Math.max(0, remainingHeight);
       const verticalOffset = (cellBox.style.verticalAlignment === "top" || cellBox.style.verticalAlignment === "justify") ? 0 : verticalSpace / (cellBox.style.verticalAlignment === "center" || cellBox.style.verticalAlignment === "distributed" ? 2 : 1);
       baseline = page.getHeight() - y - printDisplayScale - verticalOffset - ascent;
       x -= alignment === "left" ? -indent : alignment === "center" ? width / 2 : width + indent;

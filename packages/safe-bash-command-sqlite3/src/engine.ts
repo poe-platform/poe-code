@@ -1506,6 +1506,8 @@ function likeEscape(value: SqlValue): string {
 }
 
 export function matchLike(str: string, pattern: string, caseInsensitive: boolean, escapeChar = ""): boolean {
+  str = str.split("\0", 1)[0]!;
+  pattern = pattern.split("\0", 1)[0]!;
   const characters = [...pattern];
   let regexStr = "^";
   for (let i = 0; i < characters.length; i += 1) {
@@ -1531,6 +1533,8 @@ export function matchLike(str: string, pattern: string, caseInsensitive: boolean
 }
 
 export function matchGlob(str: string, pattern: string): boolean {
+  str = str.split("\0", 1)[0]!;
+  pattern = pattern.split("\0", 1)[0]!;
   let regexStr = "^";
   for (let i = 0; i < pattern.length; i += 1) {
     const c = pattern[i]!;

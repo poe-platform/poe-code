@@ -34547,8 +34547,8 @@ fn eval_sql_scalar_expr(expr: &str) -> Result<String, String> {
 }
 
 fn sql_like_match(text: &str, pattern: &str, escape: Option<char>) -> bool {
-    let mut text = text.chars();
-    let mut pattern = pattern.chars();
+    let mut text = text.chars().take_while(|&c| c != '\0');
+    let mut pattern = pattern.chars().take_while(|&c| c != '\0');
     let mut retry = None;
     loop {
         let next = pattern.next();
@@ -34581,8 +34581,8 @@ fn sql_like_match(text: &str, pattern: &str, escape: Option<char>) -> bool {
 }
 
 fn sql_glob_match(text: &str, pattern: &str) -> bool {
-    let text: Vec<_> = text.chars().collect();
-    let pattern: Vec<_> = pattern.chars().collect();
+    let text: Vec<_> = text.chars().take_while(|&c| c != '\0').collect();
+    let pattern: Vec<_> = pattern.chars().take_while(|&c| c != '\0').collect();
     let (mut t, mut p) = (0, 0);
     let mut retry = None;
     loop {

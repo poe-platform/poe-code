@@ -1,0 +1,27 @@
+[
+  {
+    "name": "LIKE NUL predicates",
+    "input": "CREATE TABLE t(id, v); INSERT INTO t VALUES(1,'a'||char(0)||'b'),(2,'a'),(3,'ab'),(4,char(0)||'x'),(5,''),(6,NULL);\nSELECT id, hex(v) FROM t WHERE v LIKE 'a';\nSELECT id FROM t WHERE v NOT LIKE 'a';\nUPDATE t SET v='updated' WHERE v LIKE 'a'; SELECT id, hex(v) FROM t;\nDELETE FROM t WHERE v LIKE ''; SELECT id FROM t;\n",
+    "stdout": "1|610062\n2|61\n3\n4\n5\n1|75706461746564\n2|75706461746564\n3|6162\n4|0078\n5|\n6|\n1\n2\n3\n6\n"
+  },
+  {
+    "name": "GLOB NUL operators",
+    "input": "SELECT ('a'||char(0)||'b') GLOB 'a', ('a'||char(0)||'b') NOT GLOB 'a', 'a' GLOB ('a'||char(0)||'b'), 'a' NOT GLOB ('a'||char(0)||'b'), ('a'||char(0)||'b') GLOB ('a'||char(0)||'c'), ('a'||char(0)||'b') NOT GLOB ('a'||char(0)||'c'), (char(0)||'b') GLOB '', (char(0)||'b') NOT GLOB '', '' GLOB (char(0)||'b'), '' NOT GLOB (char(0)||'b'), ('a'||char(0)||'b') GLOB 'a?', ('a'||char(0)||'b') NOT GLOB 'a?', ('a'||char(0)||'b') GLOB 'a*', ('a'||char(0)||'b') NOT GLOB 'a*', ('a'||char(0)||'b') GLOB '*b', ('a'||char(0)||'b') NOT GLOB '*b', ('a'||char(0)||'b') GLOB '?', ('a'||char(0)||'b') NOT GLOB '?', NULL GLOB 'a', NULL NOT GLOB 'a', 'a' GLOB NULL, 'a' NOT GLOB NULL, ('a'||char(10)) GLOB 'a', ('a'||char(10)) NOT GLOB 'a', 'ab' GLOB 'a', 'ab' NOT GLOB 'a';\n",
+    "stdout": "1|0|1|0|1|0|1|0|1|0|0|1|1|0|0|1|1|0|||||0|1|0|1\n"
+  },
+  {
+    "name": "GLOB NUL functions",
+    "input": "SELECT glob('a', ('a'||char(0)||'b')), glob(('a'||char(0)||'b'), 'a'), glob(('a'||char(0)||'c'), ('a'||char(0)||'b')), glob('', (char(0)||'b')), glob((char(0)||'b'), ''), glob('a?', ('a'||char(0)||'b')), glob('a*', ('a'||char(0)||'b')), glob('*b', ('a'||char(0)||'b')), glob('?', ('a'||char(0)||'b')), glob('a', NULL), glob(NULL, 'a'), glob('a', ('a'||char(10))), glob('a', 'ab');\n",
+    "stdout": "1|1|1|1|1|0|1|0|1|||0|0\n"
+  },
+  {
+    "name": "GLOB NUL predicates",
+    "input": "CREATE TABLE t(id, v); INSERT INTO t VALUES(1,'a'||char(0)||'b'),(2,'a'),(3,'ab'),(4,char(0)||'x'),(5,''),(6,NULL);\nSELECT id, hex(v) FROM t WHERE v GLOB 'a';\nSELECT id FROM t WHERE v NOT GLOB 'a';\nUPDATE t SET v='updated' WHERE v GLOB 'a'; SELECT id, hex(v) FROM t;\nDELETE FROM t WHERE v GLOB ''; SELECT id FROM t;\n",
+    "stdout": "1|610062\n2|61\n3\n4\n5\n1|75706461746564\n2|75706461746564\n3|6162\n4|0078\n5|\n6|\n1\n2\n3\n6\n"
+  },
+  {
+    "name": "LIKE NUL pattern operands",
+    "input": "CREATE TABLE patterns(id, value, pattern);\nINSERT INTO patterns VALUES\n(1, 'a', 'a'||char(0)||'b'),\n(2, 'a'||char(0)||'b', 'a'||char(0)||'c'),\n(3, 'a'||char(0)||'b', '_'),\n(4, 'a'||char(0)||'b', 'a_'),\n(5, 'a'||char(0)||'b', 'a%'),\n(6, 'a'||char(0)||'b', '%b'),\n(7, char(0)||'b', ''),\n(8, '', char(0)||'b'),\n(9, NULL, 'a'),\n(10, 'a', NULL),\n(11, 'a%'||char(0)||'b', 'a!%'),\n(12, 'a%'||char(0)||'b', 'a!%'||char(0)||'!');\nSELECT id FROM patterns WHERE value LIKE pattern;\nSELECT id FROM patterns WHERE value NOT LIKE pattern;\nSELECT id FROM patterns WHERE value LIKE pattern ESCAPE '!';\n",
+    "stdout": "1\n2\n3\n5\n7\n8\n4\n6\n11\n12\n1\n2\n3\n5\n7\n8\n11\n12\n"
+  }
+]

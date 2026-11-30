@@ -384,7 +384,7 @@ export async function encodeNative(candidate: Candidate, options: EncodeOptions,
             return context.inFlow ? `? ${key} :${tail}` : `${key}\n${context.indent}:${tail}`;
           };
         }
-        else {
+        else if (yaml.isCollection(pair.value)) {
           const stringifyPair = pair.toString.bind(pair);
           pair.toString = (context, onComment, onChompKeep) => {
             if (!context || !yaml.isCollection(pair.value) || !multilineFlow.has(pair.value)

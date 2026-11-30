@@ -43,6 +43,7 @@ pub(super) fn builtin(id: usize) -> Option<&'static str> {
         45 => "mm:ss",
         46 => "[h]:mm:ss",
         47 => "mmss.0",
+        48 => "##0.0E+0",
         49 => "@",
         _ => return None,
     })
@@ -251,6 +252,11 @@ pub(super) fn tokens<'a>(pattern: &'a str, work: &mut usize) -> Result<Vec<Token
         } else if c == '\\' {
             let count = source[1..].chars().next().map_or(0, char::len_utf8);
             (&source[1..1 + count], 1 + count, true, true)
+        } else if source
+            .get(..7)
+            .is_some_and(|s| s.eq_ignore_ascii_case("General"))
+        {
+            (&source[..7], 7, true, false)
         } else if source
             .get(..5)
             .is_some_and(|s| s.eq_ignore_ascii_case("AM/PM"))

@@ -331,7 +331,14 @@ impl Spreadsheet {
                     } else if let Some(n) = decimal(trimmed) {
                         model::Value::Number(n)
                     } else if let Some(n) = trimmed.strip_suffix('%').and_then(decimal) {
-                        cell.format = Some("0.##########%".into());
+                        // An inferred format must not add the literal decimal
+                        // point required by an explicit optional-digit mask.
+                        let decimals = n.to_string().split_once('.').map_or(0, |(_, f)| f.len());
+                        cell.format = Some(if decimals == 0 {
+                            "0%".into()
+                        } else {
+                            format!("0.{}%", "0".repeat(decimals))
+                        });
                         model::Value::Number(n / 100.)
                     } else if let Some(n) = date_serial(trimmed) {
                         cell.format = Some("yyyy-mm-dd".into());

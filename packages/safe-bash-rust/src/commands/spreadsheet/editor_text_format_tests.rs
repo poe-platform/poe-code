@@ -556,3 +556,397 @@ fn time_rounding_calendar_limit_preserves_precision_error_types_and_both_epochs(
         }
     }
 }
+
+// Original non-ignored IronCalc f936620 formatter/test/{test_en_examples,
+// test_scientific}.rs cases (LICENSE.IronCalc). Locale construction is replaced
+// by the C-locale Rust formatter; input values and expectations are unchanged.
+fn format_mask(value: f64, format: &str) -> String {
+    let mut book = Spreadsheet::new();
+    book.edit(&[(0, 0, 0, &value.to_string())], LIMIT).unwrap();
+    book.sheets[0].cells.get_mut(&(0, 0)).unwrap().format = Some(format.into());
+    book.display(0, 0, 0, LIMIT).unwrap()
+}
+
+#[test]
+fn format_0() {
+    let r1 = format_mask(5.6, "0");
+    let r2 = format_mask(0.2, "0");
+    let r3 = format_mask(123.0, "0");
+
+    assert_eq!(r1, "6");
+    assert_eq!(r2, "0");
+    assert_eq!(r3, "123");
+}
+
+#[test]
+fn format_0_00() {
+    let r1 = format_mask(5.6, "0.00");
+    let r2 = format_mask(0.2, "0.00");
+    let r3 = format_mask(123.456, "0.00");
+
+    assert_eq!(r1, "5.60");
+    assert_eq!(r2, "0.20");
+    assert_eq!(r3, "123.46");
+}
+
+#[test]
+fn format_hash_group_0() {
+    let r1 = format_mask(1234.0, "#,##0");
+    let r2 = format_mask(12.0, "#,##0");
+    let r3 = format_mask(0.4, "#,##0");
+
+    assert_eq!(r1, "1,234");
+    assert_eq!(r2, "12");
+    assert_eq!(r3, "0");
+}
+
+#[test]
+fn format_hash_group_0_00() {
+    let r1 = format_mask(1234.5, "#,##0.00");
+    let r2 = format_mask(12.0, "#,##0.00");
+    let r3 = format_mask(0.456, "#,##0.00");
+
+    assert_eq!(r1, "1,234.50");
+    assert_eq!(r2, "12.00");
+    assert_eq!(r3, "0.46");
+}
+
+#[test]
+fn format_hash_group_0_hashhashhash() {
+    let r1 = format_mask(1234.5678, "#,##0.###");
+    let r2 = format_mask(12.3, "#,##0.###");
+    let r3 = format_mask(0.5, "#,##0.###");
+
+    assert_eq!(r1, "1,234.568");
+    assert_eq!(r2, "12.3");
+    assert_eq!(r3, "0.5");
+}
+
+#[test]
+fn format_0_percent() {
+    let r1 = format_mask(0.256, "0%");
+    let r2 = format_mask(1.0, "0%");
+    let r3 = format_mask(0.004, "0%");
+
+    assert_eq!(r1, "26%");
+    assert_eq!(r2, "100%");
+    assert_eq!(r3, "0%");
+}
+
+#[test]
+fn format_0_00_percent() {
+    let r1 = format_mask(0.256, "0.00%");
+    let r2 = format_mask(1.0, "0.00%");
+    let r3 = format_mask(0.004, "0.00%");
+
+    assert_eq!(r1, "25.60%");
+    assert_eq!(r2, "100.00%");
+    assert_eq!(r3, "0.40%");
+}
+
+#[test]
+fn format_thousands_scale() {
+    let r1 = format_mask(1_234_567.0, "#,##0,");
+    let r2 = format_mask(1_500.0, "#,##0,");
+    let r3 = format_mask(999.0, "#,##0,");
+
+    assert_eq!(r1, "1,235");
+    assert_eq!(r2, "2");
+    assert_eq!(r3, "1");
+}
+
+#[test]
+fn format_millions_scale_integer() {
+    let r1 = format_mask(1_234_567.0, "#,##0,,");
+    let r2 = format_mask(2_510_000.0, "#,##0,,");
+    let r3 = format_mask(12_345_678.0, "#,##0,,");
+
+    assert_eq!(r1, "1");
+    assert_eq!(r2, "3");
+    assert_eq!(r3, "12");
+}
+
+#[test]
+fn format_hash_only() {
+    let r1 = format_mask(0.0, "#");
+    let r2 = format_mask(12.0, "#");
+    let r3 = format_mask(0.6, "#");
+
+    assert_eq!(r1, ""); // blank for zero
+    assert_eq!(r2, "12");
+    assert_eq!(r3, "1");
+}
+
+#[test]
+fn format_aaa0() {
+    let r1 = format_mask(7.0, "###0");
+    let r2 = format_mask(0.4, "###0");
+    let r3 = format_mask(1234.0, "###0");
+
+    assert_eq!(r1, "7");
+    assert_eq!(r2, "0");
+    assert_eq!(r3, "1234");
+}
+
+#[test]
+fn format_0_hashhashhash() {
+    let r1 = format_mask(1.2346, "0.###");
+    let r2 = format_mask(1.2, "0.###");
+    let r3 = format_mask(0.05, "0.###");
+
+    assert_eq!(r1, "1.235");
+    assert_eq!(r2, "1.2");
+    assert_eq!(r3, "0.05");
+}
+
+#[test]
+fn format_hash_group_0_0hash() {
+    let r1 = format_mask(1234.567, "#,##0.0#");
+    let r2 = format_mask(1234.5, "#,##0.0#");
+    let r3 = format_mask(12.0, "#,##0.0#");
+
+    assert_eq!(r1, "1,234.57");
+    assert_eq!(r2, "1,234.5");
+    assert_eq!(r3, "12.0");
+}
+
+#[test]
+fn format_scientific() {
+    let r1 = format_mask(12_345.1, "0.###E+00");
+    let r2 = format_mask(0.0123, "0.###E+00");
+    let r3 = format_mask(1_000.0, "0.###E+00");
+
+    assert_eq!(r1, "1.235E+04");
+    assert_eq!(r2, "1.23E-02");
+    assert_eq!(r3, "1.E+03");
+}
+
+#[test]
+fn format_0_hashhash_percent() {
+    let r1 = format_mask(0.256, "0.##%");
+    let r2 = format_mask(1.0, "0.##%");
+    let r3 = format_mask(0.0043, "0.##%");
+
+    assert_eq!(r1, "25.6%");
+    assert_eq!(r2, "100.%");
+    assert_eq!(r3, "0.43%");
+}
+
+#[test]
+fn format_millions_scale_decimal() {
+    let r1 = format_mask(1_234_567.0, "#,##0,,.0#");
+    let r2 = format_mask(12_000_000.0, "#,##0,,.0#");
+    let r3 = format_mask(987_654_321.0, "#,##0,,.0#");
+
+    assert_eq!(r1, "1.23");
+    assert_eq!(r2, "12.0");
+    assert_eq!(r3, "987.65");
+}
+
+#[test]
+fn scientific_minus_negative() {
+    let b = format_mask(0.000002, "0.00E-00");
+    assert_eq!(b, "2.00E-06");
+}
+
+#[test]
+fn scientific_minus_positive() {
+    let b = format_mask(2_000_000.0, "0.00E-00");
+    assert_eq!(b, "2.00E06");
+}
+
+#[test]
+fn scientific_positive() {
+    let b = format_mask(2_000_000.0, "0.00E+00");
+    assert_eq!(b, "2.00E+06");
+}
+
+#[test]
+fn scientific_negative() {
+    let b = format_mask(0.000002, "0.00E+00");
+    assert_eq!(b, "2.00E-06");
+}
+
+#[test]
+fn inferred_percent_masks_keep_input_precision_without_stray_decimal_points() {
+    let mut book = Spreadsheet::new();
+    let inputs = ["25%", "-25%", "12.5%", "1.005%", "0.00000000001%", "0%"];
+    for (row, input) in inputs.iter().enumerate() {
+        book.edit(&[(0, row, 0, input)], LIMIT).unwrap();
+    }
+    for book in [
+        &book,
+        &Spreadsheet::from_json(&book.to_json(), LIMIT).unwrap(),
+        &Spreadsheet::import_xlsx(&book.export_xlsx(LIMIT).unwrap(), LIMIT).unwrap(),
+    ] {
+        for (row, expected) in inputs.iter().enumerate() {
+            assert_eq!(book.display(0, row, 0, LIMIT).unwrap(), *expected);
+        }
+    }
+}
+
+#[test]
+fn general_tokens_respect_literals_sections_conditions_and_signs() {
+    check_number_masks(&[
+        ("General;[Red]-General", -5., "-5"),
+        ("General;General", -5., "5"),
+        ("General\" units\"", 5., "5 units"),
+        ("General\" units\"", -5., "-5 units"),
+        ("\"€\"General", -5., "-€5"),
+        ("[<0](General);General", -5., "(5)"),
+        ("\"General\"0", 5., "General5"),
+        ("\\G\\e\\n\\e\\r\\a\\l", 5., "General"),
+        ("General;[Red](General);\"zero\"", -5., "(5)"),
+        ("General;[Red](General);\"zero\"", 0., "zero"),
+    ]);
+}
+
+#[test]
+fn trailing_commas_scale_numbers_but_keep_grouping_and_escaped_commas() {
+    check_number_masks(&[
+        ("#,##0,", 1234567., "1,235"),
+        ("#,##0,", -1234567., "-1,235"),
+        ("0.0,,\"M\"", 1234567., "1.2M"),
+        ("0.00,,\" million\"", 1234567., "1.23 million"),
+        ("0.0,", 999950., "1000.0"),
+        ("0.0,%", 1234., "123.4%"),
+        ("0\\,", 1234., "1234,"),
+        ("0\",\"", 1234., "1234,"),
+        ("0\"x\",", 1234., "1234x,"),
+        ("0,;[Red](0,);\"zero\"", -1234., "(1)"),
+        ("0,;[Red](0,);\"zero\"", 0., "zero"),
+    ]);
+}
+
+#[test]
+fn scientific_formats_use_integer_placeholder_count_and_exponent_sign_mask() {
+    check_number_masks(&[
+        ("##0.0E+0", 12345.67, "12.3E+3"),
+        ("000E+00", 12345.67, "012E+03"),
+        ("00.0E-00", 0.123, "12.3E-02"),
+        ("##0.0E-0", 12345.67, "12.3E3"),
+        ("0.00E-00", 12.34, "1.23E01"),
+        ("0.00E-00", 1.234, "1.23E00"),
+        ("0.00E-00", 0.1234, "1.23E-01"),
+        ("##0.0E+0", 999999.9, "1000.0E+3"),
+        ("0.00E+00", 9.995, "1.00E+01"),
+        ("0.00E+00", -2.155, "-2.16E+00"),
+        ("0.000E+000", 2.33e-321, "2.332E-321"),
+        ("0.0000E+00", 5e-324, "4.9407E-324"),
+        ("00.0E+00", 0., "00.0E+00"),
+        ("##0.0E+0", 1e-258, "1.0E-258"),
+        ("00.000E-00", 1e-272, "01.000E-272"),
+    ]);
+}
+
+#[test]
+fn optional_digits_preserve_padding_literals_and_placeholder_positions() {
+    check_number_masks(&[
+        ("0?", 0., "0 "),
+        ("0?", 1., "01"),
+        ("0??", 1., "0 1"),
+        ("0#0#", 0., "00"),
+        ("0#0#", 1., "001"),
+        ("0###", 1., "01"),
+        ("0.0?", 1.5, "1.5 "),
+        ("#.?00", 1., "1. 00"),
+        ("#.????0", -10.29, "-10.29  0"),
+        ("#.????0", 0.01, ".01  0"),
+        ("#.##0", 0., ".0"),
+        ("#.##0", 0.01, ".010"),
+        ("#.##0", 0.3, ".30"),
+        ("#.#x#0", 1., "1.x0"),
+        ("#.??x?0", 0.01, ".01x 0"),
+        ("#.#", 0., "."),
+        (".0", 1234., "1234.0"),
+        ("\" \".0", 1234., " 1234.0"),
+        ("???,???", 1234., "  1,234"),
+        ("000-00-0000", 123456789., "123-45-6789"),
+        ("0.00", 1.005, "1.01"),
+        ("0.00", -2.675, "-2.68"),
+        ("0.00", -0.001, "0.00"),
+        ("0.??", 1.999, "2.  "),
+        ("0\\/0", 12., "1/2"),
+        ("0,##0", 1., "0,1"),
+        ("0.00E+0#", 12., "1.20E+01"),
+        ("0.0E+??#", 10., "1.0E+  1"),
+        ("0.0E+0??", 10., "1.0E+0 1"),
+    ]);
+}
+
+#[test]
+fn fraction_masks_support_mixed_improper_fixed_and_hidden_fractions() {
+    check_number_masks(&[
+        ("# ?/?", 2.5, "2 1/2"),
+        ("/", 1., "/"),
+        ("0/", 1., "1/"),
+        ("/0", 1., "/1"),
+        ("# ?/?", 1., "1    "),
+        ("# ?/?", 0., "0    "),
+        ("# ?/?", 0.01, "0    "),
+        ("# ?/?", -0.01, "-0    "),
+        ("# ?/?", 0.3, " 2/7"),
+        ("# ?/?", 1.3, "1 1/3"),
+        ("# ?/?", 2.3, "2 2/7"),
+        ("# ?/?", 12.3, "12 1/3"),
+        ("# ??/??", -1.2, "-1  1/5 "),
+        ("# ??/??", 12.3, "12  3/10"),
+        ("# ???/???", 123.45, "123   9/20 "),
+        ("??/??", 2.5, " 5/2 "),
+        ("??/??", 0., " 0/1 "),
+        ("0/0", 1., "1/1"),
+        ("0/0", 0.01, "0/1"),
+        ("# 0/0", 1., "1 0/1"),
+        ("# 0/0", 0., " 0/1"),
+        ("# ?/10", 12.3, "12 3/10"),
+        ("# ??/16", 1.25, "1  4/16"),
+        ("# ?/2", 1.9, "1 2/2"),
+        ("# ?/?\" kg\"", 1., "1     kg"),
+        ("# #/#", 1., "1"),
+        ("# ?? / ?????????", 0.123251512342345, " 480894 / 3901729  "),
+        ("# ?/?;[Red](# ?/?)", -2.5, "(2 1/2)"),
+        ("# ?/?,", 2500., "2 1/2"),
+        ("# ?/?%", 0.025, "2 1/2%"),
+        // Tiny values round within the denominator mask instead of becoming 1/1.
+        ("# ?/?", 1e-20, "0    "),
+        ("?/16", 0., "0/16"),
+        ("?/16", 0.01, "0/16"),
+        ("0/000", 1., "1/001"),
+        ("?/?0", 2.5, "5/2 "),
+        ("# 0/??", 1., "1 0/1 "),
+        ("# #/?", 1., "1   "),
+        ("# ?/#", 1., "1   "),
+        ("?/?", 1e-20, "0/1"),
+        ("# ?/?", 5e-324, "0    "),
+        ("?/?", 1e20, "100000000000000000000/1"),
+    ]);
+}
+
+// Regression cases carried with the Rust Univer/numfmt formatter port. Keep
+// display, TEXT, editing precision, and Excel serialization on the same path.
+fn check_number_masks(cases: &[(&str, f64, &str)]) {
+    let mut book = Spreadsheet::new();
+    for (row, &(mask, value, _)) in cases.iter().enumerate() {
+        book.edit(&[(0, row, 0, &value.to_string())], LIMIT)
+            .unwrap();
+        book.sheets[0].cells.get_mut(&(row, 0)).unwrap().format = Some(mask.into());
+        let formula = format!("=TEXT(A{},\"{}\")", row + 1, mask.replace('"', "\"\""));
+        book.edit(&[(0, row, 1, &formula)], LIMIT).unwrap();
+    }
+    let restored = Spreadsheet::import_xlsx(&book.export_xlsx(LIMIT).unwrap(), LIMIT).unwrap();
+    for book in [&book, &restored] {
+        for (row, &(mask, value, expected)) in cases.iter().enumerate() {
+            for column in 0..2 {
+                assert_eq!(
+                    book.display(0, row, column, LIMIT).unwrap(),
+                    expected,
+                    "{mask}: {value}, column {column}"
+                );
+            }
+            assert!(
+                matches!(book.cell(0, row, 0).unwrap().value, Some(Value::Number(n)) if n == value)
+            );
+            assert_eq!(book.input(0, row, 0).parse::<f64>().unwrap(), value);
+        }
+    }
+}

@@ -78,6 +78,34 @@ pub(in crate::commands) fn number(n: f64, input_line: bool) -> String {
     }
 }
 
+// Scientific exponent grouping adapts Univer's decimal.ts (Apache-2.0,
+// derived from MIT numfmt 3.2.6). See LICENSE.Univer and LICENSE.Numfmt.
+fn scientific_number(scientific: &str, precision: usize, integer_digits: usize) -> (String, i32) {
+    let (mantissa, exponent) = scientific.split_once('e').unwrap();
+    let value: f64 = mantissa.parse().unwrap();
+    let mut mantissa = number(value, true);
+    let mut exponent: i32 = exponent.parse().unwrap();
+    if mantissa == "10" {
+        mantissa = "1".into();
+        exponent += 1;
+    }
+    let width = integer_digits.max(1) as i32;
+    let mut power = if value == 0. {
+        0
+    } else {
+        exponent.div_euclid(width) * width
+    };
+    if integer_digits == 0 && value != 0. {
+        power += 1;
+    }
+    let mut body = fixed_decimal(&mantissa, precision, exponent - power);
+    if integer_digits == 1 && body.starts_with("10") {
+        power += 1;
+        body = fixed_decimal(&mantissa, precision, exponent - power);
+    }
+    (body, power)
+}
+
 #[derive(Clone, Copy, PartialEq, Eq)]
 pub(super) enum FormatKind {
     Number,
@@ -155,9 +183,17 @@ pub(in crate::commands) fn text(
         Err(_) => return Some(number(n, true)),
     };
     let (pattern, magnitude) = if filtering {
-        dates::select(&sections, n)
-            .map(|(s, magnitude)| (s.pattern.as_str(), magnitude))
-            .unwrap_or(("", false))
+        let Some((section, magnitude)) = dates::select(&sections, n) else {
+            return Some(
+                if mode == Mode::ExcelDisplay {
+                    "######"
+                } else {
+                    ""
+                }
+                .into(),
+            );
+        };
+        (section.pattern.as_str(), magnitude)
     } else {
         (sections.first()?.pattern.as_str(), false)
     };
@@ -287,17 +323,39 @@ pub(in crate::commands) fn text(
         return Some(number(n, true));
     }
     let scaled = if percent { n * 100. } else { n };
+    if filtering
+        && tokens
+            .iter()
+            .any(|t| !t.escaped && t.text.eq_ignore_ascii_case("General"))
+    {
+        let value = if magnitude { scaled.abs() } else { scaled };
+        let mut shown = number(value.abs(), true);
+        if matches!(mode, Mode::Display | Mode::ExcelDisplay)
+            && let Some((body, exponent)) = shown.split_once("E-")
+        {
+            shown = format!("{body}E-{:02}", exponent.parse::<u32>().ok()?);
+        }
+        let mut result = if value < 0. {
+            "-".into()
+        } else {
+            String::new()
+        };
+        for token in &tokens {
+            result.push_str(
+                if !token.escaped && token.text.eq_ignore_ascii_case("General") {
+                    &shown
+                } else {
+                    token.text
+                },
+            );
+        }
+        return Some(result);
+    }
     if !filtering
-        || matches!(pattern, "General" | "@")
+        || pattern == "@"
         || mode == Mode::Filter && matches!(pattern, "0.00E+00" | "0%" | "0.00%")
     {
         let mut s = number(scaled, true);
-        if matches!(mode, Mode::Display | Mode::ExcelDisplay)
-            && pattern == "General"
-            && let Some((body, exponent)) = s.split_once("E-")
-        {
-            s = format!("{body}E-{:02}", exponent.parse::<u32>().ok()?);
-        }
         if percent && (n * 100.).is_finite() {
             s.push('%');
         }
@@ -309,124 +367,44 @@ pub(in crate::commands) fn text(
             parts.push((c, token.escaped));
         }
     }
+    if let Some(slash) = parts.iter().position(|p| *p == ('/', false))
+        && parts[..slash]
+            .iter()
+            .any(|&(c, e)| !e && matches!(c, '0' | '#' | '?'))
+        && parts[slash + 1..]
+            .iter()
+            .any(|&(c, e)| !e && (c.is_ascii_digit() || matches!(c, '#' | '?')))
+    {
+        return fraction_text(
+            &parts,
+            slash,
+            if magnitude { scaled.abs() } else { scaled },
+            work,
+        );
+    }
     let first = parts
         .iter()
         .position(|(c, literal)| !literal && matches!(c, '0' | '#' | '?'));
-    let Some(first) = first else {
+    let Some(mut first) = first else {
         return Some(parts.iter().map(|(c, _)| *c).collect());
     };
-    // A slash between numeric fields denotes a fraction, not an integer
-    // mask containing a separator. Quoted and escaped slashes stay literal.
-    if let Some(slash) = parts.iter().position(|part| *part == ('/', false)) {
-        let numerator_end = parts[..slash]
-            .iter()
-            .rposition(|(c, _)| *c != ' ')
-            .map_or(0, |i| i + 1);
-        let numerator_start = parts[..numerator_end]
-            .iter()
-            .rposition(|part| !placeholder(part))
-            .map_or(0, |i| i + 1);
-        let denominator_start = slash
-            + 1
-            + parts[slash + 1..]
-                .iter()
-                .take_while(|(c, _)| *c == ' ')
-                .count();
-        let denominator_end = denominator_start
-            + parts[denominator_start..]
-                .iter()
-                .take_while(|(c, escaped)| {
-                    !escaped && (c.is_ascii_digit() || matches!(c, '#' | '?'))
-                })
-                .count();
-        if numerator_start < numerator_end && denominator_start < denominator_end {
-            *work = work.checked_sub(parts.len().checked_mul(4)?.checked_add(512)?)?;
-            let numerator_mask = &parts[numerator_start..numerator_end];
-            let denominator_mask = &parts[denominator_start..denominator_end];
-            let whole_end = parts[..numerator_start]
-                .iter()
-                .rposition(placeholder)
-                .map(|i| i + 1);
-            let value = if magnitude { scaled.abs() } else { scaled };
-            let mut whole = value.abs().floor();
-            let remainder = value.abs() - whole;
-            let explicit = denominator_mask.iter().any(|(c, _)| matches!(c, '1'..='9'));
-            let (mut numerator, denominator) = if explicit {
-                let denominator: String = denominator_mask.iter().map(|(c, _)| *c).collect();
-                let denominator: f64 = denominator.parse().ok()?;
-                if !denominator.is_finite() || denominator == 0. {
-                    return Some(number(value, true));
-                }
-                ((remainder * denominator).round(), denominator)
-            } else {
-                // Continued fractions bound the work by the number of digits,
-                // rather than scanning every possible denominator.
-                let maximum = (10f64.powi(denominator_mask.len().min(15) as i32) - 1.).max(1.);
-                let (mut p0, mut q0, mut p1, mut q1) = (0., 1., 1., 0.);
-                let mut x = remainder;
-                loop {
-                    *work = work.checked_sub(1)?;
-                    let quotient = x.floor();
-                    let (p2, q2) = (quotient * p1 + p0, quotient * q1 + q0);
-                    if q2 > maximum || !q2.is_finite() {
-                        break;
-                    }
-                    (p0, q0, p1, q1) = (p1, q1, p2, q2);
-                    let rest = x - quotient;
-                    if rest <= f64::EPSILON {
-                        break;
-                    }
-                    x = 1. / rest;
-                }
-                (p1, q1)
-            };
-            if whole_end.is_some() && numerator == denominator {
-                whole += 1.;
-                numerator = 0.;
-            } else if whole_end.is_none() {
-                numerator += whole * denominator;
-            }
-            if !numerator.is_finite() {
-                return Some(number(value, true));
-            }
-            let blank =
-                whole_end.is_some() && numerator == 0. && !numerator_mask.contains(&('0', false));
-            let mut result = String::new();
-            if value < 0. && (whole != 0. || numerator != 0.) {
-                result.push('-');
-            }
-            result.extend(parts[..first].iter().map(|(c, _)| *c));
-            if let Some(end) = whole_end {
-                result.push_str(&fraction_digits(
-                    whole,
-                    &parts[first..end],
-                    whole == 0. && !blank,
-                ));
-                result.extend(parts[end..numerator_start].iter().map(|(c, _)| *c));
-            }
-            let mut fraction = fraction_digits(numerator, numerator_mask, false);
-            fraction.extend(
-                parts[numerator_end..denominator_start]
-                    .iter()
-                    .map(|(c, _)| *c),
-            );
-            if explicit {
-                fraction.extend(denominator_mask.iter().map(|(c, _)| *c));
-            } else {
-                fraction.push_str(&fraction_digits(denominator, denominator_mask, false));
-            }
-            if blank {
-                result.extend(std::iter::repeat_n(' ', fraction.chars().count()));
-            } else {
-                result.push_str(&fraction);
-            }
-            result.extend(parts[denominator_end..].iter().map(|(c, _)| *c));
-            return Some(result);
-        }
+    // A leading decimal point still has an implicit optional integer part.
+    if first > 0 && parts[first - 1] == ('.', false) {
+        first -= 1;
     }
     let last = parts
         .iter()
         .rposition(|(c, literal)| !literal && matches!(c, '0' | '#' | '?'))?;
+    // Only an unescaped comma run immediately following the final digit mask
+    // scales the value. Group separators and quoted/escaped commas are retained.
+    let scale_commas = parts[last + 1..]
+        .iter()
+        .take_while(|(c, literal)| !literal && *c == ',')
+        .count();
+    let mut scaled = scaled;
+    for _ in 0..scale_commas {
+        scaled /= 1000.;
+    }
     let numeric = &parts[first..=last];
     let exponent = numeric
         .iter()
@@ -444,12 +422,15 @@ pub(in crate::commands) fn text(
     // by thousands; only commas between whole-number placeholders group digits.
     let scaled = mantissa[whole_end..point]
         .iter()
-        .chain(&parts[last + 1..])
         .filter(|(c, escaped)| !escaped && *c == ',')
         .fold(scaled, |value, _| value / 1000.);
     let integers = mantissa[..point]
         .iter()
         .filter(|(c, l)| !l && *c == '0')
+        .count();
+    let integer_digits = mantissa[..point]
+        .iter()
+        .filter(|(c, l)| !l && matches!(c, '0' | '#' | '?'))
         .count();
     let fraction = if point < mantissa.len() {
         &mantissa[point + 1..]
@@ -460,7 +441,6 @@ pub(in crate::commands) fn text(
         .iter()
         .filter(|(c, l)| !l && matches!(c, '0' | '#' | '?'))
         .count();
-    let required = fraction.iter().filter(|(c, l)| !l && *c == '0').count();
     *work = work.checked_sub(
         integers
             .checked_add(precision)?
@@ -468,94 +448,56 @@ pub(in crate::commands) fn text(
             .checked_mul(4)?,
     )?;
     let value = if magnitude { scaled.abs() } else { scaled };
-    let mut number = if exponent.is_some() {
-        // Shortest round-trip strings have very few significant digits for
-        // subnormals (e.g. 1.5e-323). Preserve the mantissa before mask rounding.
-        format!("{:.16e}", value.abs())
-    } else {
-        fixed(value.abs(), precision)
-    };
-    let exp = if let Some(index) = exponent {
-        let (body, power) = number.split_once('e')?;
-        let mut power: i32 = power.parse().ok()?;
-        let mut body = fixed(body.parse().ok()?, precision);
-        if body.starts_with("10") {
-            power += 1;
-            body = fixed(1., precision);
-        }
-        let width = numeric[index + 1..]
-            .iter()
-            .filter(|(c, l)| !l && *c == '0')
-            .count();
+    let (number, exp) = if let Some(index) = exponent {
+        // Keep the existing full mantissa for subnormal custom scientific
+        // formats. General deliberately uses the shortest representation.
+        let (body, power) =
+            scientific_number(&format!("{:.16e}", value.abs()), precision, integer_digits);
+        let sign = numeric.get(index + 1);
+        let start = index + 1 + usize::from(matches!(sign, Some(('+', false) | ('-', false))));
         let suffix = format!(
-            "E{}{:0width$}",
-            if power < 0 { "-" } else { "+" },
-            power.unsigned_abs()
+            "E{}{}",
+            if power < 0 {
+                "-"
+            } else if sign == Some(&('-', false)) {
+                ""
+            } else {
+                "+"
+            },
+            integer_mask(&power.unsigned_abs().to_string(), &numeric[start..])
         );
-        number = body;
-        suffix
+        (body, suffix)
     } else {
-        String::new()
+        (fixed(value.abs(), precision), String::new())
     };
     let negative = value < 0. && number.bytes().any(|b| matches!(b, b'1'..=b'9'));
-    if let Some(point) = number.find('.') {
-        while number.len() > point + 1 + required && number.ends_with('0') {
-            number.pop();
+    let (whole, decimal) = number.split_once('.').unwrap_or((&number, ""));
+    let mut shown = if point == 0 {
+        if whole == "0" {
+            String::new()
+        } else {
+            whole.into()
         }
-        if number.ends_with('.') {
-            number.pop();
-        }
-    }
-    let count = number.find('.').unwrap_or(number.len());
-    if count < integers {
-        number.insert_str(0, &"0".repeat(integers - count));
-    }
-    if mantissa[..whole_end].iter().any(|(c, l)| !l && *c == ',') {
-        // Group the ASCII digits before inserting Unicode mask literals. A
-        // forward pass avoids shifting the buffer once for every separator.
-        let count = number.find('.').unwrap_or(number.len());
-        let size = number.len().checked_add(count.saturating_sub(1) / 3)?;
-        *work = work.checked_sub(size)?;
-        let mut grouped = String::with_capacity(size);
-        for (index, c) in number.char_indices() {
-            if index > 0 && index < count && (count - index) % 3 == 0 {
-                grouped.push(',');
-            }
-            grouped.push(c);
-        }
-        number = grouped;
-    }
-    // Integer masks can place literal separators between digit placeholders.
-    // Fill from the right while preserving every literal, including Unicode.
-    if exponent.is_none()
-        && point == mantissa.len()
-        && numeric
-            .iter()
-            .any(|(c, escaped)| *escaped || !matches!(c, '0' | '#' | '?' | ','))
-    {
-        let mut digits = number.chars().rev();
-        let mut reversed = String::new();
-        for (c, escaped) in numeric.iter().rev() {
-            if !escaped && matches!(c, '0' | '#' | '?') {
-                let mut digit = digits.next();
-                if digit == Some(',') {
-                    reversed.push(',');
-                    digit = digits.next();
+    } else {
+        integer_mask(if whole == "0" { "" } else { whole }, &mantissa[..point])
+    };
+    if point < mantissa.len() {
+        shown.push('.');
+        let mut digits = decimal.trim_end_matches('0').chars();
+        for &(c, literal) in fraction {
+            if !literal && matches!(c, '0' | '#' | '?') {
+                if let Some(digit) = digits.next().or_else(|| padding(c)) {
+                    shown.push(digit);
                 }
-                if let Some(digit) = digit {
-                    reversed.push(digit);
-                }
-            } else if *escaped || *c != ',' {
-                reversed.push(*c);
+            } else {
+                shown.push(c);
             }
         }
-        reversed.extend(digits);
-        number = reversed.chars().rev().collect();
     }
+    let number = shown;
     let prefix: String = parts[..first].iter().map(|(c, _)| *c).collect();
-    let suffix: String = parts[last + 1..]
+    let suffix: String = parts[last + 1 + scale_commas..]
         .iter()
-        .filter(|(c, escaped)| *escaped || *c != ',')
         .map(|(c, _)| *c)
         .collect();
     Some(format!(
@@ -564,18 +506,237 @@ pub(in crate::commands) fn text(
     ))
 }
 
+// Placeholder placement follows numfmt's positional padding (see LICENSE.Numfmt).
+fn padding(c: char) -> Option<char> {
+    match c {
+        '0' => Some('0'),
+        '?' => Some(' '),
+        _ => None,
+    }
+}
+
+fn integer_mask(digits: &str, mask: &[(char, bool)]) -> String {
+    let grouping = mask
+        .iter()
+        .rposition(|&(c, e)| !e && matches!(c, '0' | '#' | '?'))
+        .is_some_and(|end| mask[..end].contains(&(',', false)))
+        && mask
+            .iter()
+            .all(|&(c, escaped)| !escaped && matches!(c, '0' | '#' | '?' | ','));
+    let minimum = mask
+        .iter()
+        .rev()
+        .filter(|&&(c, e)| !e && matches!(c, '0' | '#' | '?'))
+        .enumerate()
+        .filter_map(|(i, &(c, _))| matches!(c, '0' | '?').then_some(i + 1))
+        .last()
+        .unwrap_or(0);
+    let width = digits.len().max(minimum);
+    let mut digits = digits.chars().rev();
+    let mut reversed = String::new();
+    let mut positions = 0;
+    for &(c, literal) in mask.iter().rev() {
+        if !literal && matches!(c, '0' | '#' | '?') {
+            let digit = digits.next().or_else(|| padding(c));
+            if grouping && positions < width && positions > 0 && positions % 3 == 0 {
+                reversed.push(if digit.is_some_and(|d| d != ' ') {
+                    ','
+                } else {
+                    ' '
+                });
+            }
+            if let Some(digit) = digit {
+                reversed.push(digit);
+            }
+            positions += 1;
+        } else if literal || c != ',' {
+            reversed.push(c);
+        }
+    }
+    for digit in digits {
+        if grouping && positions > 0 && positions % 3 == 0 {
+            reversed.push(',');
+        }
+        reversed.push(digit);
+        positions += 1;
+    }
+    reversed.chars().rev().collect()
+}
+
+fn fraction_text(
+    parts: &[(char, bool)],
+    slash: usize,
+    value: f64,
+    work: &mut usize,
+) -> Option<String> {
+    *work = work.checked_sub(parts.len().checked_mul(8)?.checked_add(2048)?)?;
+    let placeholder = |&(c, escaped): &(char, bool)| !escaped && matches!(c, '0' | '#' | '?');
+    let num_end = parts[..slash].iter().rposition(placeholder)? + 1;
+    let num_start = parts[..num_end]
+        .iter()
+        .rposition(|p| !placeholder(p))
+        .map_or(0, |i| i + 1);
+    let den_start = slash
+        + 1
+        + parts[slash + 1..]
+            .iter()
+            .position(|&(c, e)| !e && (c.is_ascii_digit() || matches!(c, '#' | '?')))?;
+    let den_end = den_start
+        + parts[den_start..]
+            .iter()
+            .take_while(|&&(c, e)| !e && (c.is_ascii_digit() || matches!(c, '#' | '?')))
+            .count();
+    let numerator_mask = &parts[num_start..num_end];
+    let mut denominator_mask = parts[den_start..den_end].to_vec();
+    let fixed_denominator: String = denominator_mask
+        .iter()
+        .filter_map(|&(c, _)| c.is_ascii_digit().then_some(c))
+        .collect();
+    let fixed_denominator = fixed_denominator
+        .parse::<f64>()
+        .ok()
+        .filter(|n| *n > 0. && n.is_finite());
+    let padded = numerator_mask.contains(&('?', false)) || denominator_mask.contains(&('?', false));
+    if padded {
+        for (c, _) in &mut denominator_mask {
+            if c.is_ascii_digit() {
+                *c = '?';
+            }
+        }
+    }
+    let forced = numerator_mask.contains(&('0', false)) || denominator_mask.contains(&('0', false));
+    let num_padding = numerator_mask.iter().any(|&(c, _)| matches!(c, '0' | '?'));
+    let den_padding = denominator_mask
+        .iter()
+        .any(|&(c, _)| matches!(c, '0' | '?'))
+        || padded && denominator_mask.last() == Some(&('#', false));
+    let integer_end = parts[..num_start]
+        .iter()
+        .rposition(placeholder)
+        .map(|i| i + 1);
+    let commas = parts[den_end..]
+        .iter()
+        .take_while(|p| **p == (',', false))
+        .count();
+    let mut value = value;
+    for _ in 0..commas {
+        value /= 1000.;
+    }
+    let absolute = value.abs();
+    let decimal = if integer_end.is_some() {
+        absolute.fract()
+    } else {
+        absolute
+    };
+    let (num, den) = if let Some(den) = fixed_denominator {
+        let product = decimal * den;
+        if !product.is_finite() {
+            return None;
+        }
+        (fixed(product, 0).parse::<f64>().ok()?, den)
+    } else {
+        fraction_parts(decimal, denominator_mask.len(), work)?
+    };
+    let show = forced || num != 0. || integer_end.is_none();
+    let numerator = if show && (num != 0. || integer_end.is_none()) {
+        fixed(num, 0)
+    } else {
+        String::new()
+    };
+    let denominator = if show { fixed(den, 0) } else { String::new() };
+    let mut result = if value < 0. {
+        "-".into()
+    } else {
+        String::new()
+    };
+    let literal = |slice: &[(char, bool)]| slice.iter().map(|p| p.0).collect::<String>();
+    if let Some(end) = integer_end {
+        let start = parts[..end].iter().position(placeholder)?;
+        result.push_str(&literal(&parts[..start]));
+        let whole = if absolute.trunc() != 0. || !show {
+            fixed(absolute.trunc(), 0)
+        } else {
+            String::new()
+        };
+        result.push_str(&integer_mask(&whole, &parts[start..end]));
+        if show && !whole.is_empty() {
+            result.push_str(&literal(&parts[end..num_start]));
+        } else if den_padding && (!whole.is_empty() || num_padding) {
+            result.extend(std::iter::repeat_n(' ', num_start - end));
+        }
+    } else {
+        result.push_str(&literal(&parts[..num_start]));
+    }
+    result.push_str(&integer_mask(&numerator, numerator_mask));
+    if show {
+        result.push_str(&literal(&parts[num_end..den_start]));
+    } else if num_padding || den_padding {
+        result.extend(std::iter::repeat_n(' ', den_start - num_end));
+    }
+    if !padded && fixed_denominator.is_none() {
+        // Mandatory denominator zeros pad on the left: 1/001 is still one.
+        result.push_str(&integer_mask(&denominator, &denominator_mask));
+    } else {
+        let mut digits = denominator.chars();
+        for &(c, _) in &denominator_mask {
+            if let Some(digit) = digits.next().or_else(|| {
+                if c.is_ascii_digit() && fixed_denominator.is_some() {
+                    Some(' ')
+                } else {
+                    padding(c)
+                }
+            }) {
+                result.push(digit);
+            }
+        }
+        result.extend(digits);
+    }
+    result.push_str(&literal(&parts[den_end + commas..]));
+    Some(result)
+}
+
+// Continued fractions, matching Univer/numfmt's denominator digit limit and
+// tolerance. Bound every iteration and avoid overflowing on imported masks.
+fn fraction_parts(value: f64, digits: usize, work: &mut usize) -> Option<(f64, f64)> {
+    if value.fract() == 0. {
+        return Some((value, 1.));
+    }
+    let limit = 10f64.powi(digits.min(308) as i32);
+    let mut z = value;
+    let mut previous_den = 0.;
+    let mut den = 1.;
+    let mut num = 0.;
+    for _ in 0..128 {
+        *work = work.checked_sub(64)?;
+        z = 1. / z.fract();
+        let next_den = den * z.floor() + previous_den;
+        let next_num = (value * next_den + 0.5).floor();
+        if next_den >= limit || !next_den.is_finite() || !next_num.is_finite() {
+            return Some((num, den));
+        }
+        previous_den = den;
+        den = next_den;
+        num = next_num;
+        if (value - num / den).abs() < 1e-13 || z.fract() == 0. {
+            break;
+        }
+    }
+    Some((num, den))
+}
+
 pub(super) fn precision_as_displayed(n: f64, format: &str, work: &mut usize) -> Option<f64> {
     use super::dates;
     *work = work.checked_sub(format.len().checked_mul(32)?.checked_add(512)?)?;
     let Ok(sections) = dates::sections(format, true) else {
         return Some(n);
     };
-    let Some((pattern, _)) = dates::select(&sections, n) else {
+    let Some((section, _)) = dates::select(&sections, n) else {
         return Some(n);
     };
-    let tokens = dates::tokens(&pattern.pattern, work).ok()?;
-    if format_kind(&tokens, sections.first()?.currency) != FormatKind::Number
-        || pattern.pattern.eq_ignore_ascii_case("General")
+    let pattern = &section.pattern;
+    let tokens = dates::tokens(pattern, work).ok()?;
+    if format_kind(&tokens, section.currency) != FormatKind::Number
+        || pattern.eq_ignore_ascii_case("General")
     {
         return Some(n);
     }
@@ -632,45 +793,18 @@ pub(super) fn precision_as_displayed(n: f64, format: &str, work: &mut usize) -> 
     })
 }
 
-fn placeholder((c, escaped): &(char, bool)) -> bool {
-    !escaped && matches!(c, '0' | '#' | '?')
-}
-
-fn fraction_digits(value: f64, mask: &[(char, bool)], blank_zero: bool) -> String {
-    let digits = if blank_zero {
-        String::new()
-    } else {
-        format!("{value:.0}")
-    };
-    let mut digits = digits.chars().rev();
-    let mut result = String::new();
-    for part in mask.iter().rev() {
-        if placeholder(part) {
-            if let Some(digit) = digits.next() {
-                result.push(digit);
-            } else if part.0 == '0' {
-                result.push('0');
-            } else if part.0 == '?' {
-                result.push(' ');
-            }
-        } else {
-            result.push(part.0);
-        }
-    }
-    result.extend(digits);
-    result.chars().rev().collect()
-}
-
 fn fixed(value: f64, precision: usize) -> String {
     // Round the native decimal input representation, not the slightly lower
     // binary value of numbers such as 1.005 and 2.675.
     let source = number(value, true);
+    fixed_decimal(&source, precision, 0)
+}
+
+fn fixed_decimal(source: &str, precision: usize, shift: i32) -> String {
     let (mantissa, exponent) = source
         .split_once('E')
-        .map_or((source.as_str(), 0), |(s, e)| {
-            (s, e.parse::<i32>().unwrap())
-        });
-    let point = mantissa.find('.').unwrap_or(mantissa.len()) as i32 + exponent;
+        .map_or((source, 0), |(s, e)| (s, e.parse::<i32>().unwrap()));
+    let point = mantissa.find('.').unwrap_or(mantissa.len()) as i32 + exponent + shift;
     let mut digits = mantissa.replace('.', "");
     let keep = i64::from(point) + precision as i64;
     if keep < 0 {
@@ -693,4 +827,31 @@ fn fixed(value: f64, precision: usize) -> String {
         digits.insert(digits.len() - precision, '.');
     }
     digits
+}
+
+#[cfg(test)]
+mod tests {
+    use super::{Mode, text};
+
+    #[test]
+    fn fractions_and_padding_are_bounded() {
+        for pattern in ["# ?/?", "# ??/16", "#.????0", "0.00E+??0"] {
+            assert!(text(1.2345, pattern, false, Mode::ExcelDisplay, &mut 1).is_none());
+            assert!(text(1.2345, pattern, false, Mode::ExcelDisplay, &mut 100_000).is_some());
+        }
+        let pattern = format!("# ?/{}", "?".repeat(10_000));
+        assert!(text(0.123456789, &pattern, false, Mode::ExcelDisplay, &mut 100).is_none());
+        let rendered = text(
+            0.123456789,
+            &pattern,
+            false,
+            Mode::ExcelDisplay,
+            &mut 1_000_000,
+        )
+        .unwrap();
+        assert!(rendered.len() < 11_000);
+        for n in [f64::MAX, 5e-324, 1e-20, -1e-20] {
+            assert!(text(n, "# ?/?", false, Mode::ExcelDisplay, &mut 100_000).is_some());
+        }
+    }
 }

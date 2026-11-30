@@ -152,9 +152,11 @@ pub(super) fn calculate(
         if n < 0.
             && !magnitude
             && !selected.pattern.eq_ignore_ascii_case("General")
-            && !tokens
-                .iter()
-                .any(|token| !token.escaped && matches!(token.text, "0" | "#" | "?" | "@"))
+            && !tokens.iter().any(|token| {
+                !token.escaped
+                    && (matches!(token.text, "0" | "#" | "?" | "@")
+                        || token.text.eq_ignore_ascii_case("General"))
+            })
         {
             result.insert(0, '-');
         }

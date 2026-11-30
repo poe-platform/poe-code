@@ -145,7 +145,7 @@ fn merge_empty_range_uses_anchor_style_and_clears_other_styles() {
         book.sheets[0]
             .cells
             .values()
-            .all(|c| c.format.as_deref() == Some("0.##########%"))
+            .all(|c| c.format.as_deref() == Some("0%"))
     );
 }
 

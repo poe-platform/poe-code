@@ -1,5 +1,7 @@
 # safe-bash-rust
 
+Spreadsheet number formats support mixed and fixed fractions, spacing placeholders, scaled thousands/millions, and engineering notation. Cell display and `TEXT()` preserve those formats through Excel export and reimport while retaining numeric values and editing precision. Typed percentages infer a format without adding a trailing decimal point.
+
 Calendar autofill recognizes monthly, quarterly and yearly date sequences, including month ends and leap years. It preserves time fractions and the workbook's 1900/1904 date system, supports reverse fills, and rejects dates outside the supported calendar. Detection has an explicit work budget; each generated date takes constant time and memory.
 
 Spreadsheet cell search supports compiled Unicode regular expressions and capture-based replacements, including numbered/named groups, whole matches and literal dollar signs. Compilation, matching and replacement output share explicit work limits. Empty cell-search matches advance by one Unicode character; formula regex functions retain their existing PCRE iteration.

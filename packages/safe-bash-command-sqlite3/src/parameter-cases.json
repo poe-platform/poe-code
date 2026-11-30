@@ -120,9 +120,29 @@
     "stdout": "3|3\n9\nnull\nnull\n"
   },
   {
-    "name": "parameter references in assignment are unbound",
-    "script": ".parameter set @x 7\n.parameter set @y @x\nSELECT @x,typeof(@y);\n",
-    "stdout": "7|null\n"
+    "name": "assignment bindings: named",
+    "script": ".parameter set @x 7\n.parameter set @y @x\nSELECT @x,@y,typeof(@y);\n",
+    "stdout": "7|7|integer\n"
+  },
+  {
+    "name": "assignment bindings: anonymous",
+    "script": ".parameter set ?1 7\n.parameter set @y ?\nSELECT @y,typeof(@y);\n",
+    "stdout": "7|integer\n"
+  },
+  {
+    "name": "assignment bindings: numbered aliases",
+    "script": ".parameter set ?01 8\n.parameter set ?1 7\n.parameter set @y \"?01+?1\"\nSELECT @y;\n",
+    "stdout": "16\n"
+  },
+  {
+    "name": "assignment bindings: self update",
+    "script": ".parameter set @x 7\n.parameter set @x \"@x+1\"\nSELECT @x;\n",
+    "stdout": "8\n"
+  },
+  {
+    "name": "assignment bindings: expression",
+    "script": ".parameter set @x 7\n.parameter set @y \"coalesce(@x,3)\"\nSELECT @x,@y;\n",
+    "stdout": "7|7\n"
   },
   {
     "name": "parameter names and quoted tokens",
@@ -148,5 +168,25 @@
     "name": "multiline scalar subquery",
     "script": ".parameter set @x \"(SELECT 'a\\nb')\"\nSELECT typeof(@x),hex(@x);\n",
     "stdout": "text|610A62\n"
+  },
+  {
+    "name": "assignment bindings: reversed numbered aliases",
+    "script": ".parameter set ?01 8\n.parameter set ?1 7\n.parameter set @y \"?1+?01\"\nSELECT ?01,@y;\n",
+    "stdout": "8|14\n"
+  },
+  {
+    "name": "assignment bindings: named and numbered aliases",
+    "script": ".parameter set @x 7\n.parameter set ?1 9\n.parameter set @y \"@x+?1\"\nSELECT @x,@y;\n",
+    "stdout": "7|14\n"
+  },
+  {
+    "name": "assignment bindings: fallback preserves other bindings",
+    "script": ".parameter set @x 7\n.parameter set @y \"@x+missing\"\nSELECT @x,@y,typeof(@y);\n",
+    "stdout": "7|@x+missing|text\n"
+  },
+  {
+    "name": "assignment bindings: missing references remain null",
+    "script": ".parameter set @x 7\n.parameter set @y @missing\nSELECT @x,@y,typeof(@y);\n",
+    "stdout": "7||null\n"
   }
 ]

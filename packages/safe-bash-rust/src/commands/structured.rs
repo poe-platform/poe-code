@@ -24000,10 +24000,12 @@ fn cmd_sqlite3(args: &[String], stdin: &str, cwd: &str, fs: &dyn SafeBashFs) -> 
             let parts = dot_parts.as_ref().unwrap();
             match parts.get(1).map(String::as_str) {
                 Some("set") if parts.len() == 4 => {
-                    tables.parameters.clear();
                     let value = sqlite_parameters::assignment_expression(&parts[3])
                         .and_then(|mut expression| {
-                            sqlite_parameters::bind(&mut expression, &tables.parameters)?;
+                            let (bindings, anonymous) =
+                                sqlite_parameters::bind(&mut expression, &params)?;
+                            tables.parameters = bindings;
+                            tables.parameter_names = anonymous;
                             eval_sql_row_value(&expression, &[], &[], &[], &tables)
                         });
                     match value {

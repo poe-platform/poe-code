@@ -1406,16 +1406,11 @@ export function createSqlite3Command(options: Sqlite3CommandsOptions = {}): Comm
           const key = parts[2] ?? "";
           const valRaw = parts[3] ?? "";
           let val: SqlValue = valRaw;
-          // Assignment expressions are prepared without binding existing parameters.
-          const parameters = new Map(db.parameters);
-          db.parameters?.clear();
           try {
             val = (await execSingleStmt(parameterExpression(valRaw)))?.rows[0]?.[0] ?? null;
           } catch (error) {
             context.signal.throwIfAborted();
             if (limitExceeded) throw error;
-          } finally {
-            for (const [name, value] of parameters) db.parameters?.set(name, value);
           }
           db.parameters?.set(key, val);
         } else if (sub === "unset") {
@@ -1969,14 +1964,10 @@ export function evalSyncSqlite3(
           const key = parts[2] ?? "";
           const valRaw = parts[3] ?? "";
           let val: SqlValue = valRaw;
-          const parameters = new Map(db.parameters);
-          db.parameters.clear();
           try {
             val = db.executeStatement(parameterExpression(valRaw))?.rows[0]?.[0] ?? null;
           } catch (error) {
             if (error instanceof RangeError) throw error;
-          } finally {
-            for (const [name, value] of parameters) db.parameters.set(name, value);
           }
           db.parameters?.set(key, val);
         } else if (sub === "unset") {

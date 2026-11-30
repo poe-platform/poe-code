@@ -21,9 +21,10 @@ Excel’s “Set precision as displayed” setting survives saves; recalculation
 the rounded cell values for dependent formulas.
 What-if data tables retain their row and column input bindings through XLSX saves
 and recalculate when scenario values change.
-XLSX export rejects imported worksheet drawings (including text boxes and charts),
-including embedded ODF chart frames,
-with an unsupported-feature error instead of saving a workbook that loses them.
+Embedded ODF column charts retain worksheet data bindings, hierarchical categories,
+titles, legends, gradient and bitmap fills when exported to XLSX.
+Other unsupported worksheet drawings fail with an unsupported-feature error instead
+of saving a workbook that loses them.
 Standard BIFF/XLS line-chart sheets retain their source ranges, titles, series markers,
 tab order and visibility through XLSX saves. Standalone XLSX line-chart sheets using
 absolute drawing anchors also survive saves. Other non-worksheet tabs and unsupported

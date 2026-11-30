@@ -1,3 +1,4 @@
+import { writeOdfCharts } from "./odf-chart.js";
 import { expandAxes } from "@poe-code/spreadsheet-ast";
 import { readXlsxPivots, createXlsxPivots, type PivotPart } from "./xlsx-pivots.js";
 import { readXlsxControls } from "./xlsx-controls.js";
@@ -1067,6 +1068,7 @@ export function createXlsxStreamWriter(edition: "2006" | "2008"): NonNullable<Co
         throw new SsconvertError("unsupported-feature", "Unsupported XLSX non-worksheet sheet: export would lose workbook tabs, including chart sheets");
     }
     if (book.sheets.length > context.limits.sheets) limit("sheets");
+    const odfCharts = book.sheets.map((sheet, index) => writeOdfCharts(book, sheet, index + 1, xml, charge, context));
     let admittedCells = 0;
     for (const sheet of book.sheets) {
       charge(); admittedCells += sheet.cells.length; if (admittedCells > context.limits.cells) limit("cells");
@@ -1074,17 +1076,6 @@ export function createXlsxStreamWriter(edition: "2006" | "2008"): NonNullable<Co
         charge();
         if (record.kind === "drawing" || record.kind === "wsDr")
           throw new SsconvertError("unsupported-feature", `Unsupported XLSX worksheet drawing in '${sheet.name}': export would lose shapes or charts`);
-        if (record.source === "Gnumeric_OpenCalc:openoffice" && record.data && typeof record.data === "object" && "xml" in record.data) {
-          const root = metadataNode(record.data.xml, charge);
-          const pending = root ? [root] : [];
-          while (pending.length) {
-            charge();
-            const node = pending.pop()!;
-            if (node.name === "frame" && ["urn:oasis:names:tc:opendocument:xmlns:drawing:1.0", "http://openoffice.org/2000/drawing"].includes(node.namespace))
-              throw new SsconvertError("unsupported-feature", `Unsupported ODF drawing in '${sheet.name}': XLSX export would lose shapes or charts`);
-            for (const child of node.children) pending.push(child);
-          }
-        }
         if (record.kind === "extLst") {
           const extensions = metadataNode(record.data, charge);
           if (extensions?.children.some(extension => extension.children.some(node =>
@@ -1133,14 +1124,14 @@ export function createXlsxStreamWriter(edition: "2006" | "2008"): NonNullable<Co
     let plainBytes = 0;
     const declaration = '<?xml version="1.0" encoding="UTF-8"?>\n';
     const modified = new Date(context.clock?.now() ?? Date.UTC(2000, 0, 1));
-    async function add(name: string, content: string | AsyncIterable<Uint8Array>, type?: string): Promise<void> {
+    async function add(name: string, content: string | Uint8Array | AsyncIterable<Uint8Array>, type?: string): Promise<void> {
       context.signal.throwIfAborted();
       if (members >= bounds.maxMembers) limit("members");
       const attributes = { modified, mode: 0o644, directory: false, symlink: false, compression: "deflate" as const };
       async function* text() {
         yield declaration;
         if (typeof content === "string") { charge(content.length); yield content; }
-        else {
+        else if (!(content instanceof Uint8Array)) {
           // Keep the existing UTF-16 work accounting while replaying staged UTF-8.
           const decoder = new TextDecoder();
           for await (const chunk of content) { charge(decoder.decode(chunk, { stream: true }).length); yield chunk; }
@@ -1149,6 +1140,11 @@ export function createXlsxStreamWriter(edition: "2006" | "2008"): NonNullable<Co
         yield "\n";
       }
       async function* bytes() {
+        if (content instanceof Uint8Array) {
+          charge(content.length);
+          if (content.length > context.limits.outputBytes - plainBytes) limit("output bytes");
+          plainBytes += content.length; yield content; return;
+        }
         for await (const chunk of encodeTextStream(text(), "UTF-8", false, context)) {
           if (chunk.length > context.limits.outputBytes - plainBytes) limit("output bytes");
           plainBytes += chunk.length; yield chunk;
@@ -1499,6 +1495,13 @@ export function createXlsxStreamWriter(edition: "2006" | "2008"): NonNullable<Co
       const sheetPivots = pivots.sheet(sheet, index + 1);
       for (const part of sheetPivots.parts) await addPivot(part);
       for (const ref of sheetPivots.references) rels.push({ id: ref.id, type: relationships + "/pivotTable", target: "../" + ref.name });
+      let drawing: string | undefined;
+      const charts = odfCharts[index];
+      if (charts) {
+        drawing = `rId${rels.length + 1}`;
+        rels.push({ id: drawing, type: relationships + "/drawing", target: "../" + charts.drawing });
+        for (const part of charts.parts) await add(part.name, part.content, part.type);
+      }
       let legacyDrawing: string | undefined;
       let tableParts = "";
       for (const part of metadata.parts) {
@@ -1530,6 +1533,7 @@ export function createXlsxStreamWriter(edition: "2006" | "2008"): NonNullable<Co
         yield metadata.rules;
         if (hyperlinks) yield xml("hyperlinks", {}, hyperlinks);
         yield metadata.print;
+        if (drawing) yield xml("drawing", { "r:id": drawing });
         if (legacyDrawing) yield xml("legacyDrawing", { "r:id": legacyDrawing });
         yield metadata.controls;
         if (tableParts) yield xml("tableParts", { count: metadata.parts.filter(part => part.relation === "table").length }, tableParts);

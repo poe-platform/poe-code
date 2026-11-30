@@ -514,3 +514,12 @@ from Mozilla PDF.js revision `9e2f31c8438ce32e38c4ef686c4698778315e708`
 `ac32f419e728d1fa96daa24172871f8d38cf7ad6a7f3076a2f86b76a6811517e`.
 Its opaque glyph names and absent ToUnicode map exercise XML 1.0 character
 filtering in `safe-bash-command-pdftotext/src/xml-characters.test.ts`.
+
+`ibooks-layout-baselines.pdf` is the unmodified iBooks Author 1.1 / Quartz PDF
+from openpreserve/format-corpus revision `366f068cec399d0cdfd61fa473de3ab6dc858098`:
+https://raw.githubusercontent.com/openpreserve/format-corpus/366f068cec399d0cdfd61fa473de3ab6dc858098/ebooks/iBooks%20Author%201.1%20%28190%29/lorem-ipsum-plus-image.pdf
+SHA-256: `90a0ffcfeff4fa3f94a265fd5e9fdc02441a7b35995b5ce0d2fffe735634089b`.
+The document declares CC0. Its page-four columns have baselines offset by 5.2pt
+at 16pt font size. `ibooks-layout-baselines.txt` is Poppler's page-four `-layout`
+output; the regression ignores absolute leading indentation while checking rows
+and inter-column spacing. Reduced controls retain the embedded Georgia font.

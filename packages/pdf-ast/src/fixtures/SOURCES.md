@@ -375,3 +375,22 @@ https://raw.githubusercontent.com/mozilla/pdf.js/9e2f31c8438ce32e38c4ef686c46987
 SHA256: `925853d98d67d5dae7473c635f932958e1695ce1029d23b2ecd2531cb65f1f14`.
 The TCPDF document covers DejaVuSans headings followed by Courier dotted leaders,
 internal page links and nested outlines in HTML/XML extraction.
+
+## Logical column bands
+
+`pdfbox-poems-beads-cropbox.pdf` is the unmodified Apache PDFBox fixture
+`pdfbox/src/test/resources/input/PDFBOX-3110-poems-beads-cropbox.pdf` at revision
+`289a0b2c5bb15f5657ec8caa12da34532bf72cb9` (Apache-2.0):
+https://raw.githubusercontent.com/apache/pdfbox/289a0b2c5bb15f5657ec8caa12da34532bf72cb9/pdfbox/src/test/resources/input/PDFBOX-3110-poems-beads-cropbox.pdf
+SHA-256: `bc24610183079923dcb7a292167b7eed96aecf3c6a8a91bd254a526b553ede50`.
+It covers paired multiline stanzas separated by blank horizontal bands, followed
+by full-width prose and a final stanza pair. Native Poppler reads each pair
+left-to-right before moving to the next band, including without article beads.
+
+`pdfjs-chrome-text-selection-markedContent.pdf` is the unmodified Mozilla PDF.js
+`test/pdfs/chrome-text-selection-markedContent.pdf` at revision
+`9e2f31c8438ce32e38c4ef686c4698778315e708` (Apache-2.0):
+https://raw.githubusercontent.com/mozilla/pdf.js/9e2f31c8438ce32e38c4ef686c4698778315e708/test/pdfs/chrome-text-selection-markedContent.pdf
+SHA-256: `256551a6dabf4ae27b603a820bc58a15fa082919b023c7a181b491b92ef05b44`.
+It covers two continuous prose columns with ordinary paragraph gaps and a
+financial table sidebar on an asymmetric report page.

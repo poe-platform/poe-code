@@ -14,7 +14,8 @@ export type LogicalOrderRequest =
 export type LogicalOrderReply = LogicalLine | LogicalColumn | undefined;
 
 /** Learn column edges from aligned lines and shared rows, then order only
- * regions containing actual multi-line text. Isolated headings separate regions. */
+ * regions containing actual multi-line text. Headings and wide blank bands
+ * separate regions. */
 export function* logicalTextOrder(count: number): Generator<LogicalOrderRequest, void, LogicalOrderReply> {
   let columns = 0, previousColumn = -1, previousBaseline = Infinity;
   for (let index = 0; index < count; index++) {
@@ -40,7 +41,7 @@ export function* logicalTextOrder(count: number): Generator<LogicalOrderRequest,
     yield { kind: 'write', index: match, column };
     previousColumn = match; previousBaseline = line.baseline;
   }
-  let region = 0, connected = false;
+  let region = 0, connected = false, flowBottom = Infinity;
   for (let index = 0; index < count; index++) {
     const line = (yield { kind: 'line', index }) as LogicalLine;
     let match = -1, left = -Infinity, leftmost = Infinity, rightmost = -Infinity;
@@ -59,8 +60,16 @@ export function* logicalTextOrder(count: number): Generator<LogicalOrderRequest,
       yield { kind: 'region', index: region++, connected };
       yield { kind: 'assign', index, region, column: 0 };
       yield { kind: 'region', index: region++, connected: false };
-      connected = false;
+      connected = false; flowBottom = Infinity;
     } else {
+      // A blank band beyond every preceding line's 2.5 em flow allowance
+      // separates stacked column blocks. Ordinary paragraph gaps, or a
+      // continuing adjacent column, keep the current region together.
+      if (flowBottom !== Infinity && line.bbox[3] < flowBottom) {
+        yield { kind: 'region', index: region++, connected };
+        connected = false; flowBottom = Infinity;
+      }
+      flowBottom = Math.min(flowBottom, line.bbox[1] - line.fontSize * 2.5);
       const column = (yield { kind: 'read', index: match }) as LogicalColumn;
       const gap = column[6] - line.baseline;
       if (column[5] === region && gap > 0 && gap <= column[7] * 1.5) connected = true;

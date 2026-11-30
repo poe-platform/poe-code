@@ -124,3 +124,149 @@ fn cell_rejects_invalid_info_types_and_non_references() {
         assert_eq!(book.display(0, 0, 0, LIMIT).unwrap(), expected, "{formula}");
     }
 }
+
+#[test]
+fn cell_prefix_reads_text_alignment_and_sheet_reads_names() {
+    use super::{Style, Value};
+    use std::sync::Arc;
+    // Google Sheets CELL contract: https://support.google.com/docs/answer/3267071
+    let mut book = Spreadsheet::new();
+    book.add_sheet("O'Brien").unwrap();
+    for (alignment, expected) in [
+        ("general", "'"),
+        ("left", "'"),
+        ("right", "\""),
+        ("center", "^"),
+        ("fill", ""),
+        ("justify", ""),
+        ("centerContinuous", ""),
+        ("distributed", ""),
+    ] {
+        book.edit(&[(1, 0, 0, "text")], LIMIT).unwrap();
+        let mut cell = book.cell(1, 0, 0).unwrap().into_owned();
+        cell.style = Some(Arc::new(Style {
+            attributes: vec![("HAlign", alignment.into())],
+            ..Default::default()
+        }));
+        book.replace_cells(vec![(1, 0, 0, Some(cell))], LIMIT)
+            .unwrap();
+        book.edit(
+            &[(0, 0, 0, "=CELL({\"prefix\",\"sheet\"},'O''Brien'!A1:B2)")],
+            LIMIT,
+        )
+        .unwrap();
+        assert_eq!(
+            book.display(0, 0, 0, LIMIT).unwrap(),
+            expected,
+            "{alignment}"
+        );
+        assert_eq!(book.display(0, 0, 1, LIMIT).unwrap(), "O'Brien");
+        assert!(matches!(
+            book.cell(0, 0, 0).unwrap().value,
+            Some(Value::Text(_))
+        ));
+    }
+    for alignment in ["general", "left", "center", "right"] {
+        for input in ["42", "TRUE", "=1/0", "", "=\"\""] {
+            book.edit(&[(1, 0, 0, input)], LIMIT).unwrap();
+            let mut cell = book.cell(1, 0, 0).unwrap().into_owned();
+            cell.style = Some(Arc::new(Style {
+                attributes: vec![("HAlign", alignment.into())],
+                ..Default::default()
+            }));
+            book.replace_cells(vec![(1, 0, 0, Some(cell))], LIMIT)
+                .unwrap();
+            let expected = if input == "=\"\"" {
+                match alignment {
+                    "right" => "\"",
+                    "center" => "^",
+                    _ => "'",
+                }
+            } else {
+                ""
+            };
+            assert_eq!(
+                book.display(0, 0, 0, LIMIT).unwrap(),
+                expected,
+                "{alignment}: {input}"
+            );
+        }
+    }
+    book.edit(
+        &[
+            (0, 2, 0, "=CELL(\"sheet\",A3)"),
+            (0, 3, 0, "=CELL(\"sheet\",#REF!)"),
+        ],
+        LIMIT,
+    )
+    .unwrap();
+    assert_eq!(book.display(0, 2, 0, LIMIT).unwrap(), "Sheet1");
+    assert_eq!(book.display(0, 3, 0, LIMIT).unwrap(), "#REF!");
+}
+
+#[test]
+fn cell_prefix_inherits_styles_and_recalculates_after_reopening() {
+    use super::{Style, model::Axis};
+    use std::sync::Arc;
+    let style = |align: &str| {
+        Arc::new(Style {
+            attributes: vec![("HAlign", align.into())],
+            ..Default::default()
+        })
+    };
+    let mut book = Spreadsheet::new();
+    book.options.default_style = Some(style("right"));
+    book.sheets[0].columns.insert(
+        0,
+        Axis {
+            style: Some(style("center")),
+            ..Default::default()
+        },
+    );
+    book.sheets[0].rows.insert(
+        1,
+        Axis {
+            style: Some(style("left")),
+            ..Default::default()
+        },
+    );
+    book.edit(
+        &[
+            (0, 0, 0, "text"),
+            (0, 1, 0, "text"),
+            (0, 2, 1, "text"),
+            (0, 0, 3, "=CELL(\"prefix\",A1)"),
+            (0, 1, 3, "=CELL(\"prefix\",A2)"),
+            (0, 2, 3, "=CELL(\"prefix\",B3)"),
+            (0, 3, 3, "=CELL(\"sheet\",A:A)"),
+        ],
+        LIMIT,
+    )
+    .unwrap();
+    for mut copy in [
+        Spreadsheet::from_json(&book.to_json(), LIMIT).unwrap(),
+        Spreadsheet::import_xlsx(&book.export_xlsx(LIMIT).unwrap(), LIMIT).unwrap(),
+        book,
+    ] {
+        for (row, expected) in ["^", "'", "\"", "Sheet1"].into_iter().enumerate() {
+            assert_eq!(
+                copy.display(0, row, 3, LIMIT).unwrap(),
+                expected,
+                "row {row}"
+            );
+        }
+        copy.rename_sheet(0, "Sales 2026", LIMIT).unwrap();
+        assert_eq!(copy.display(0, 3, 3, LIMIT).unwrap(), "Sales 2026");
+        let mut cell = copy.cell(0, 0, 0).unwrap().into_owned();
+        cell.style = Some(style("right"));
+        let before = copy.to_json();
+        assert!(
+            copy.replace_cells(vec![(0, 0, 0, Some(cell.clone()))], 1)
+                .is_err()
+        );
+        assert_eq!(copy.to_json(), before);
+        copy.replace_cells(vec![(0, 0, 0, Some(cell))], LIMIT)
+            .unwrap();
+        assert_eq!(copy.display(0, 0, 3, LIMIT).unwrap(), "\"");
+    }
+}

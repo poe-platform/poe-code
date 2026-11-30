@@ -58,6 +58,50 @@ impl Calculation<'_> {
                                 .table_a1(0, sheet),
                         )
                     }
+                    "sheet" => {
+                        let name = self.sheets.get(coord.0)?;
+                        self.work = self.work.checked_sub(name.len())?;
+                        Value::Text(name.clone())
+                    }
+                    "prefix" => {
+                        // Sheets describes the alignment of text, independent of
+                        // its contents. Numeric, blank and error cells have none.
+                        let prefix = if matches!(
+                            self.cell(coord, depth + 1)?,
+                            Value::Text(_) | Value::UninternedText(_)
+                        ) {
+                            let sheet = self.source_sheets.get(coord.0)?;
+                            let style = sheet
+                                .cells
+                                .get(&(coord.1, coord.2))
+                                .and_then(|c| c.style.as_deref())
+                                .or_else(|| {
+                                    sheet.rows.get(&coord.1).and_then(|a| a.style.as_deref())
+                                })
+                                .or_else(|| {
+                                    sheet.columns.get(&coord.2).and_then(|a| a.style.as_deref())
+                                })
+                                .or(self.book.default_style.as_deref());
+                            self.work = self
+                                .work
+                                .checked_sub(style.map_or(0, |s| s.attributes.len()))?;
+                            let alignment = style.and_then(|s| {
+                                s.attributes
+                                    .iter()
+                                    .find(|(key, _)| *key == "HAlign")
+                                    .map(|(_, value)| value.as_str())
+                            });
+                            match alignment.unwrap_or("general") {
+                                "general" | "left" => "'",
+                                "right" => "\"",
+                                "center" => "^",
+                                _ => "",
+                            }
+                        } else {
+                            ""
+                        };
+                        Value::Text(prefix.into())
+                    }
                     "row" => Value::Number((coord.1 + 1) as f64),
                     "col" => Value::Number((coord.2 + 1) as f64),
                     "contents" => match self.cell(coord, depth + 1)? {

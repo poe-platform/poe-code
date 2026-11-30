@@ -249,6 +249,7 @@ fn calculation<'a>(
 ) -> Option<(Calculation<'a>, BTreeSet<Coord>, bool)> {
     let sizes = vec![(1_048_576, 16_384); sheets.len()];
     let mut calc = Calculation::new(book, names, sizes, limit);
+    calc.source_sheets = sheets;
     if dynamic {
         let mut state = super::spill::Dynamic::default();
         for (index, sheet) in sheets.iter().enumerate() {

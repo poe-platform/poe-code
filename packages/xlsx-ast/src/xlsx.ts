@@ -1,4 +1,5 @@
 import { writeOdfCharts } from "./odf-chart.js";
+import { odfObject } from "@poe-code/spreadsheet-engine/codecs/odf-write-support";
 import { expandAxes } from "@poe-code/spreadsheet-ast";
 import { readXlsxPivots, createXlsxPivots, type PivotPart } from "./xlsx-pivots.js";
 import { readXlsxControls } from "./xlsx-controls.js";
@@ -1289,13 +1290,17 @@ export function createXlsxStreamWriter(edition: "2006" | "2008"): NonNullable<Co
       }
       const addresses = storage ? new IntegerTable(storage, 128) : new Map<bigint, bigint>();
       const coordinate = (row: number, column: number) => BigInt(row) << 14n | BigInt(column);
-      let inputCellCount = 0;
+      let inputCellCount = 0, usedRow = 0, usedColumn = 0;
+      for (const merge of sheet.merges ?? []) {
+        usedRow = Math.max(usedRow, merge.endRow); usedColumn = Math.max(usedColumn, merge.endColumn);
+      }
       for await (const cell of suppliedCells(sheet)) {
         context.signal.throwIfAborted();
         if (!Number.isSafeInteger(cell.row) || !Number.isSafeInteger(cell.column) || cell.row >= rows || cell.column >= columns || cell.row < 0 || cell.column < 0)
           throw new SsconvertError("unsupported-feature", "Unsupported ssconvert feature: XLSX cell outside writer sheet limits");
         if (sourceCounts && inputCellCount >= sourceCounts.get(sheet.id)!)
           throw new SsconvertError("invalid-request", "XLSX source coordinates changed during replay");
+        usedRow = Math.max(usedRow, cell.row); usedColumn = Math.max(usedColumn, cell.column);
         await addresses.set(coordinate(cell.row, cell.column), BigInt(inputCellCount++));
       }
       if (sourceCounts && inputCellCount !== sourceCounts.get(sheet.id))
@@ -1304,9 +1309,25 @@ export function createXlsxStreamWriter(edition: "2006" | "2008"): NonNullable<Co
       // are reconstructed from indexed coordinates during bounded traversal.
       const styled: Omit<Cell, "row" | "column">[] = [];
       let columnDefaultStyle = 0;
-      for (const record of sheet.unsupportedRecords ?? []) if (record.kind === "Styles") {
-        const source = metadataNode(record.data, charge);
-        for (const region of source?.children ?? []) {
+      for (const record of sheet.unsupportedRecords ?? []) {
+        charge();
+        let regions = record.kind === "Styles" ? metadataNode(record.data, charge)?.children ?? [] : [];
+        if (record.source === "Gnumeric_OpenCalc:openoffice" && record.kind === "table-cell" && record.disposition === "retained") {
+          const data = odfObject(record.data), style = odfObject(data?.style);
+          const node = metadataNode(style?.gnumeric, charge);
+          if (node && typeof data?.row === "number" && typeof data.column === "number" && typeof data.rows === "number" && typeof data.columns === "number") {
+            const endRow = data.row + data.rows - 1, endColumn = data.column + data.columns - 1;
+            // ODS fills unused sheet tails with repeated blanks. Reconstruct
+            // styles only inside the content extent, as for PDF rendering.
+            const lastRow = Math.min(endRow, usedRow);
+            const lastColumn = Math.min(endColumn, usedColumn);
+            if (data.row <= lastRow && data.column <= lastColumn) regions = [{
+              name: "StyleRegion", attributes: { startRow: String(data.row), endRow: String(lastRow),
+                startCol: String(data.column), endCol: String(lastColumn) }, children: [node], text: "", namespace: ""
+            }];
+          }
+        }
+        for (const region of regions) {
           const a = region.attributes, node = region.children.find(n => n.name === "Style"); if (!node) continue;
           const r = { startRow: Number(a.startRow), endRow: Number(a.endRow), startColumn: Number(a.startCol), endColumn: Number(a.endCol) };
           validateRange(r);

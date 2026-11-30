@@ -7,15 +7,65 @@ import { xlsxDisplayText } from "./xlsx-dates.js";
 import { RetainedSpans } from "./retained-spans.js";
 import type { RetainedOfficeBlocks } from "./retained-office-blocks.js";
 import { createZipCodec } from "@poe-code/office-package/zip";
-import { openRetainedXml, resolveOfficeResources, type RetainedXml, type XmlLexicalToken, type XmlRange } from "@poe-code/office-xml";
-import { IntegerTable, type PagedStorage } from "@poe-code/safe-fs/storage";
+import { openRetainedXml, openRetainedXmlDocument, resolveOfficeResources, type RetainedXmlDocument, type RetainedXmlNode, type RetainedXml, type XmlLexicalToken, type XmlRange } from "@poe-code/office-xml";
+import { IntegerTable, PagedStorage } from "@poe-code/safe-fs/storage";
 import { retainXmlText } from "./retained-xml-text.js";
 import type { RetainedSofficeContext, SofficeSnapshot } from "./retained-input.js";
 
 
 class Cursor {
   readonly tokens: AsyncGenerator<XmlLexicalToken>;
-  constructor(readonly xml: RetainedXml, private readonly storage: PagedStorage, private readonly signal: AbortSignal) { this.tokens = xml.tokens(); }
+  constructor(readonly xml: RetainedXml, private readonly storage: PagedStorage, private readonly signal: AbortSignal,
+    document: RetainedXmlDocument, namespace: string, context: RetainedSofficeContext) { this.tokens = this.namespacedTokens(document, namespace, context); }
+  private async *namespacedTokens(document: RetainedXmlDocument, namespace: string, context: RetainedSofficeContext): AsyncGenerator<XmlLexicalToken> {
+    // Keep parser allocations separate from the contiguous cell text being retained.
+    const stack = new PagedStorage(context), lengths = new IntegerTable(stack);
+    const elements = document.elements(document.root);
+    let depth = 0;
+    let attributes: ReturnType<RetainedXmlDocument["attributes"]> | undefined;
+    let attribute: RetainedXmlNode | undefined;
+    try {
+      for await (const token of this.xml.tokens()) {
+        this.signal.throwIfAborted();
+        if (token.kind === "start-name") {
+          const next = await elements.next();
+          if (next.done) throw new Error("Missing XLSX element");
+          attributes = document.attributes(next.value);
+          attribute = (await attributes.next()).value;
+          let uri = "";
+          for await (const bytes of document.namespace(next.value)) {
+            uri += new TextDecoder().decode(bytes);
+            if (uri.length > namespace.length) break;
+          }
+          // Namespace-free documents remain supported for existing callers.
+          const length = uri === "" || uri === namespace ? next.value.localName.length : 0;
+          await lengths.set(BigInt(depth++), BigInt(length));
+          yield { ...token, range: { start: token.range.start + token.range.length - length, length } };
+        } else if (token.kind === "attribute-name" && attribute && attribute.name.start === token.range.start) {
+          let uri = "";
+          const relationshipNamespace = "http://schemas.openxmlformats.org/officeDocument/2006/relationships";
+          for await (const bytes of document.namespace(attribute)) {
+            uri += new TextDecoder().decode(bytes);
+            if (uri.length > relationshipNamespace.length) break;
+          }
+          yield { ...token, range: uri === "" || uri === relationshipNamespace ? attribute.localName : token.range };
+          attribute = (await attributes!.next()).value;
+        } else if (token.kind === "end-name") {
+          const length = Number(await lengths.get(BigInt(--depth)));
+          yield { ...token, range: { start: token.range.start + token.range.length - length, length } };
+        } else {
+          if (token.kind === "start-end") {
+            await attributes?.return(undefined); attributes = undefined; attribute = undefined;
+            if (token.empty) depth--;
+          }
+          yield token;
+        }
+      }
+    } finally {
+      try { await attributes?.return(undefined); }
+      finally { try { await elements.return(undefined); } finally { await stack.close(); } }
+    }
+  }
   async name(range: XmlRange): Promise<string> {
     if (range.length > 16) return "";
     let text = "";
@@ -81,10 +131,16 @@ export async function retainXlsxText(storage: PagedStorage, source: SofficeSnaps
       signal.throwIfAborted(); yield new Uint8Array(await storage.read(snapshot.position + offset, Math.min(16384, snapshot.size - offset)));
     }
   })(), { signal, workingStorage: { fs: context.fs, directory: context.cwd } });
-  const parse = async (snapshot: SofficeSnapshot, run: (cursor: Cursor) => Promise<void>) => {
-    const xml = await open(snapshot), cursor = new Cursor(xml, storage, signal); let failed = true;
-    try { await run(cursor); failed = false; }
-    finally { try { await cursor.tokens.return(undefined); } finally { await xml.close().catch(error => { if (!failed) throw error; }); } }
+  const parse = async (snapshot: SofficeSnapshot, run: (cursor: Cursor) => Promise<void>,
+    namespace = "http://schemas.openxmlformats.org/spreadsheetml/2006/main") => {
+    const xml = await open(snapshot); let failed = true;
+    try {
+      const document = await openRetainedXmlDocument(xml.read({ start: 0, length: xml.byteLength }),
+        { signal, workingStorage: { fs: context.fs, directory: context.cwd } });
+      const cursor = new Cursor(xml, storage, signal, document, namespace, context);
+      try { await run(cursor); failed = false; }
+      finally { try { await cursor.tokens.return(undefined); } finally { await document.close(); } }
+    } finally { await xml.close().catch(error => { if (!failed) throw error; }); }
   };
   const formats = new IntegerTable(storage), styles = new IntegerTable(storage);
   let date1904 = false;
@@ -154,7 +210,7 @@ export async function retainXlsxText(storage: PagedStorage, source: SofficeSnaps
         });
         targets.set(id, resolvePath("/xl", target).slice(1));
       }
-    });
+    }, "http://schemas.openxmlformats.org/package/2006/relationships");
     await parse(workbookXml, async cursor => {
       for await (const token of cursor.tokens) if (token.kind === "start-name" && await cursor.name(token.range) === "sheet") {
         let name = "", id = "";

@@ -1,8 +1,9 @@
 import { readFileSync } from "node:fs";
-import { expect, it } from "vitest";
+import { expect, it, vi } from "vitest";
 import { createMemoryFileSystem } from "@poe-code/safe-fs";
 import { cosArray, cosDict, cosName, cosNumber, cosStream, dictGet, dictSet } from "../ast.js";
 import { PdfDocument } from "../document.js";
+import { PdfError } from "../errors.js";
 import { PdfRetainedDocument } from "../retained-document.js";
 import { PdfFileSource } from "../source.js";
 import { convertRetainedContentColor, resolveRetainedMaskParameters } from "../extract/retained-color.js";
@@ -34,9 +35,9 @@ it.each([
   expect(createIccColorTransform(bytes)).toBeUndefined();
 });
 
-it.each([false, true])("converts vector colors and preserves invalid-profile Alternate (invalid=%s)", async invalid => {
+it.each([false, true, "filter"])("converts vector colors and preserves invalid-profile Alternate (invalid=%s)", async invalid => {
   const doc = PdfDocument.create(), page = doc.addPage([2, 2]);
-  const icc = doc.cos.allocateObject(cosStream(cosDict({ N: cosNumber(3), Alternate: cosName("DeviceRGB") }), invalid ? new Uint8Array([1]) : profile));
+  const icc = doc.cos.allocateObject(cosStream(cosDict({ N: cosNumber(3), Alternate: cosName("DeviceRGB"), ...(invalid === "filter" ? { Filter: cosName("Unsupported") } : {}) }), invalid ? new Uint8Array([1]) : profile));
   const resources = cosDict({ ColorSpace: cosDict({ Profile: cosArray([cosName("ICCBased"), icc]) }) });
   dictSet(page.pageDict, "Resources", resources);
   page.setRawContentStream(new TextEncoder().encode("/Profile cs .8 .6 .2 scn 0 0 2 2 re f"));
@@ -55,6 +56,11 @@ it.each([false, true])("converts vector colors and preserves invalid-profile Alt
     const backdrop = parameters.backdrop!;
     [backdrop.r, backdrop.g, backdrop.b].forEach((value, index) => expect(Math.abs(Math.round(value * 255) - expected[index]!)).toBeLessThanOrEqual(1));
     await expect(convertRetainedContentColor(retained, undefined, "Profile", [.8, .6, .2], resources, storage, { maxWorkingBytes: 1 })).rejects.toThrow("limit");
+    for (const reason of [new PdfError("E_LIMIT", "profile byte limit"), { cancelled: true }]) {
+      const decode = vi.spyOn(retained.objects, "decodeStream").mockImplementation(async function* () { yield new Uint8Array([0]); throw reason; });
+      try { await expect(convertRetainedContentColor(retained, undefined, "Profile", [.8, .6, .2], resources, storage)).rejects.toBe(reason); }
+      finally { decode.mockRestore(); }
+    }
   } finally { await retained.close(); await source.close(); }
   expect(await fs.readdir("/scratch")).toEqual([]);
 });

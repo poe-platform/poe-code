@@ -330,7 +330,9 @@ function* runColorProgramSteps<T>(doc: ParsedCosDocument | undefined, work: Gene
       } else {
         if (!doc) throw new PdfError("E_CAPABILITY", "PDF resource color requires a source driver");
         if (request.kind === "decode") {
-          const bytes = doc.decodeStream(request.stream);
+          let bytes: Uint8Array;
+          try { bytes = doc.decodeStream(request.stream); }
+          catch (error) { step = work.throw(error); continue; }
           step = work.next(Number.isSafeInteger(request.start) && request.start >= 0 ? bytes.subarray(request.start, request.start + request.length) : new Uint8Array());
         }
         else if (request.kind === "calibrated") step = work.next(createCalibratedColorSpace(doc, request.family, request.parameters));
@@ -429,8 +431,14 @@ export function* convertContentColorSteps(
       const iccDict = iccNode?.kind === "stream" ? iccNode.dict : iccNode?.kind === "dict" ? iccNode : undefined;
       if (iccNode?.kind === "stream") {
         if (!iccTransforms.has(iccNode)) {
-          const bytes = (yield { kind: "decode", stream: iccNode, start: 0, length: Infinity }) as Uint8Array;
-          iccTransforms.set(iccNode, createIccColorTransform(bytes));
+          let transform: ReturnType<typeof createIccColorTransform>;
+          try {
+            const bytes = (yield { kind: "decode", stream: iccNode, start: 0, length: Infinity }) as Uint8Array;
+            transform = createIccColorTransform(bytes);
+          } catch (error) {
+            if (!(error instanceof PdfError) || (error.code !== "E_PARSE" && error.code !== "E_CAPABILITY")) throw error;
+          }
+          iccTransforms.set(iccNode, transform);
         }
         const transform = iccTransforms.get(iccNode);
         if (transform) return transform(comps);

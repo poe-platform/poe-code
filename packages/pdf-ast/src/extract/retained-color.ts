@@ -231,7 +231,13 @@ function createRetainedColorAccess(document: PdfRetainedReader, storage: PdfInde
         entries.push({ key: cosName(key), value: resolved ?? { kind: "null" } });
       }
       const selected: PdfCosDict = { kind: "dict", entries };
-      return cosArray([family, storedFunctions && profile?.kind === "stream" ? cosStream(selected, await decode(profile)) : selected]);
+      if (storedFunctions && profile?.kind === "stream") {
+        try { return cosArray([family, cosStream(selected, await decode(profile))]); }
+        catch (error) {
+          if (!(error instanceof PdfError) || (error.code !== "E_PARSE" && error.code !== "E_CAPABILITY")) throw error;
+        }
+      }
+      return cosArray([family, selected]);
     }
     if (family.decoded === "Indexed" && value.items.length >= 4) {
       const high = await resolve(value.items[2]);
@@ -363,7 +369,10 @@ async function runRetainedColorProgram<T>(document: PdfRetainedReader, storage: 
       }
       else if (request.kind === "resolve") result = await resolve(request.node, undefined, request.storeRootDictionary);
       else if (request.kind === "resource") result = await resource(request);
-      else if (request.kind === "decode") result = await decode(request.stream, request.length, request.start);
+      else if (request.kind === "decode") {
+        try { result = await decode(request.stream, request.length, request.start); }
+        catch (error) { step = work.throw(error); continue; }
+      }
       else if (request.kind === "calibrated") result = createCalibratedColorSpace(context, request.family, await snapshot(request.parameters));
       else if (request.kind === "transfer") {
         const transfer = await snapshotFunction(request.node);

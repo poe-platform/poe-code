@@ -9,7 +9,7 @@ import { evaluateContentStreamSteps } from "../content/evaluator.js";
 import { parseContentEvents } from "../content/parser.js";
 
 const numbers = (values: number[]) => cosArray(values.map(value => cosNumber(value)));
-async function fixture(type = 2, color = "icc", functionType = 2, override?: {payload: Uint8Array; coordinateBits?: number; componentBits?: number; flagBits?: number; rowVertices?: number}) {
+async function fixture(type = 2, color = "rgb", functionType = 2, override?: {payload: Uint8Array; coordinateBits?: number; componentBits?: number; flagBits?: number; rowVertices?: number}) {
   const original = PdfDocument.create();
   const unused = original.cos.allocateObject(cosStream(cosDict({ Filter: cosName("Unsupported"), N: cosNumber(3) }), new Uint8Array([1, 2, 3])));
   const baseFunction = original.cos.allocateObject(cosDict({ FunctionType: cosNumber(2), N: cosNumber(1), C0: numbers([1, 0, 0]), C1: numbers([0, 1, 1]), Unused: unused }));
@@ -19,6 +19,7 @@ async function fixture(type = 2, color = "icc", functionType = 2, override?: {pa
       functionType === 0 ? new Uint8Array([255, 0, 0, 0, 255, 255]) : new TextEncoder().encode("{ dup 1 exch sub 0 }")));
   const palette = original.cos.allocateObject(cosStream(new Uint8Array([255, 0, 0, 0, 127, 255])));
   const colors = {
+    rgb: cosName("DeviceRGB"),
     invalidindex: cosArray([cosName("Indexed"), unused, cosNumber(1), cosNumber(0)]),
     shorttint: cosArray([cosName("Separation"), cosName("Spot")]),
     icc: cosArray([cosName("ICCBased"), unused]),
@@ -52,16 +53,16 @@ async function fixture(type = 2, color = "icc", functionType = 2, override?: {pa
   } });
   const source = await PdfFileSource.open(guarded, "/input", { chunkBytes: 32, cacheBytes: 64 });
   const storage = { fs: guarded, directory: "/scratch" }; const document = await PdfRetainedDocument.open(source, storage);
-  return { document, storage, shading, palette, expected, whole, payload,
+  return { document, storage, shading, palette, expected, whole, payload, unused,
     async close() { await document.close(); await source.close(); expect(await fs.readdir("/scratch")).toEqual([]); } };
 }
 const settings = { matrix: [1, 0, 0, 1, 0, 0] as [number, number, number, number, number, number], bounds: [0, 0, 10, 10] as [number, number, number, number], alpha: 1, name: "Shading_S", clipRect: undefined, blendMode: undefined };
-it.each([1, 2, 3, 4, 5, 6, 7])("renders retained shading type %s without reading ICC or unrelated payloads", async type => {
-  const f = await fixture(type); const decode = vi.spyOn(f.document.objects, "decodeStream");
+it.each([1, 2, 3, 4, 5, 6, 7])("renders retained shading type %s with an unsupported ICC filter fallback", async type => {
+  const f = await fixture(type, "icc"); const decode = vi.spyOn(f.document.objects, "decodeStream");
   const image = await renderRetainedShading(f.document, f.shading, settings, f.storage);
   expect(f.expected.kind).toBe("image");
   if (f.expected.kind === "image") expect(image).toEqual(f.expected.value);
-  expect(decode.mock.calls.map(call => call[0])).toEqual(type >= 4 ? [f.shading.objectNumber] : []); expect(f.whole).not.toHaveBeenCalled(); await f.close();
+  expect(decode.mock.calls.map(call => call[0])).toEqual(type >= 4 ? [f.unused.objectNumber, f.shading.objectNumber] : [f.unused.objectNumber]); expect(f.whole).not.toHaveBeenCalled(); await f.close();
 });
 it("shares shading metadata and surface admission and preserves cancellation", async () => {
   const f = await fixture(); let admitted = 0;
@@ -138,7 +139,7 @@ it.each([4, 5])("preserves type %s mesh bits and borrowed fragments", async type
   }
   const payload = new Uint8Array(Math.ceil(bits.length / 8));
   bits.forEach((value, index) => {payload[index >> 3] = payload[index >> 3]! | (value << (7 - (index % 8)));});
-  const f = await fixture(type, "icc", 2, {payload, coordinateBits: 12, componentBits: 4, flagBits: 2});
+  const f = await fixture(type, "rgb", 2, {payload, coordinateBits: 12, componentBits: 4, flagBits: 2});
   vi.spyOn(f.document.objects, "decodeStream").mockImplementation(async function* () {
     const borrowed = new Uint8Array(1);
     for (const value of payload) {borrowed[0] = value; yield borrowed; borrowed[0] = 255;}
@@ -170,7 +171,7 @@ it.each([6, 7])("preserves type %s patch continuation and global bounds", async 
     for (let i = 0; i < count; i++) data.push((i * 53 + patch * 19) % 256, (i * 31 + patch * 43) % 256);
     for (let i = 0; i < (flag ? 6 : 12); i++) data.push((i * 71 + patch * 11) % 256);
   }
-  const payload = new Uint8Array(data), f = await fixture(type, "icc", 2, {payload});
+  const payload = new Uint8Array(data), f = await fixture(type, "rgb", 2, {payload});
   vi.spyOn(f.document.objects, "decodeStream").mockImplementation(async function* () {
     const borrowed = new Uint8Array(1);
     for (const value of payload) {borrowed[0] = value; yield borrowed; borrowed[0] = 255;}

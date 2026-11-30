@@ -1,0 +1,182 @@
+[
+  {
+    "name": "Julian input 0",
+    "input": "SELECT date(0),time(0),datetime(0),strftime('%Y-%m-%d %H:%M:%S',0),julianday(0),unixepoch(0),typeof(date(0)),typeof(time(0)),typeof(datetime(0)),typeof(strftime('%Y-%m-%d %H:%M:%S',0)),typeof(julianday(0)),typeof(unixepoch(0));\n",
+    "stdout": "-4713-11-24|12:00:00|-4713-11-24 12:00:00|-4713-11-24 12:00:00|0.0|-210866760000|text|text|text|text|real|integer\n"
+  },
+  {
+    "name": "Julian input 0.0",
+    "input": "SELECT date(0.0),time(0.0),datetime(0.0),strftime('%Y-%m-%d %H:%M:%S',0.0),julianday(0.0),unixepoch(0.0),typeof(date(0.0)),typeof(time(0.0)),typeof(datetime(0.0)),typeof(strftime('%Y-%m-%d %H:%M:%S',0.0)),typeof(julianday(0.0)),typeof(unixepoch(0.0));\n",
+    "stdout": "-4713-11-24|12:00:00|-4713-11-24 12:00:00|-4713-11-24 12:00:00|0.0|-210866760000|text|text|text|text|real|integer\n"
+  },
+  {
+    "name": "Julian input '0'",
+    "input": "SELECT date('0'),time('0'),datetime('0'),strftime('%Y-%m-%d %H:%M:%S','0'),julianday('0'),unixepoch('0'),typeof(date('0')),typeof(time('0')),typeof(datetime('0')),typeof(strftime('%Y-%m-%d %H:%M:%S','0')),typeof(julianday('0')),typeof(unixepoch('0'));\n",
+    "stdout": "-4713-11-24|12:00:00|-4713-11-24 12:00:00|-4713-11-24 12:00:00|0.0|-210866760000|text|text|text|text|real|integer\n"
+  },
+  {
+    "name": "Julian input 0.25",
+    "input": "SELECT date(0.25),time(0.25),datetime(0.25),strftime('%Y-%m-%d %H:%M:%S',0.25),julianday(0.25),unixepoch(0.25),typeof(date(0.25)),typeof(time(0.25)),typeof(datetime(0.25)),typeof(strftime('%Y-%m-%d %H:%M:%S',0.25)),typeof(julianday(0.25)),typeof(unixepoch(0.25));\n",
+    "stdout": "-4713-11-24|18:00:00|-4713-11-24 18:00:00|-4713-11-24 18:00:00|0.25|-210866738400|text|text|text|text|real|integer\n"
+  },
+  {
+    "name": "Julian input 0.5",
+    "input": "SELECT date(0.5),time(0.5),datetime(0.5),strftime('%Y-%m-%d %H:%M:%S',0.5),julianday(0.5),unixepoch(0.5),typeof(date(0.5)),typeof(time(0.5)),typeof(datetime(0.5)),typeof(strftime('%Y-%m-%d %H:%M:%S',0.5)),typeof(julianday(0.5)),typeof(unixepoch(0.5));\n",
+    "stdout": "-4713-11-25|00:00:00|-4713-11-25 00:00:00|-4713-11-25 00:00:00|0.5|-210866716800|text|text|text|text|real|integer\n"
+  },
+  {
+    "name": "Julian input 1",
+    "input": "SELECT date(1),time(1),datetime(1),strftime('%Y-%m-%d %H:%M:%S',1),julianday(1),unixepoch(1),typeof(date(1)),typeof(time(1)),typeof(datetime(1)),typeof(strftime('%Y-%m-%d %H:%M:%S',1)),typeof(julianday(1)),typeof(unixepoch(1));\n",
+    "stdout": "-4713-11-25|12:00:00|-4713-11-25 12:00:00|-4713-11-25 12:00:00|1.0|-210866673600|text|text|text|text|real|integer\n"
+  },
+  {
+    "name": "Julian input 1721059.5",
+    "input": "SELECT date(1721059.5),time(1721059.5),datetime(1721059.5),strftime('%Y-%m-%d %H:%M:%S',1721059.5),julianday(1721059.5),unixepoch(1721059.5),typeof(date(1721059.5)),typeof(time(1721059.5)),typeof(datetime(1721059.5)),typeof(strftime('%Y-%m-%d %H:%M:%S',1721059.5)),typeof(julianday(1721059.5)),typeof(unixepoch(1721059.5));\n",
+    "stdout": "0000-01-01|00:00:00|0000-01-01 00:00:00|0000-01-01 00:00:00|1721059.5|-62167219200|text|text|text|text|real|integer\n"
+  },
+  {
+    "name": "Julian input 1720694.5",
+    "input": "SELECT date(1720694.5),time(1720694.5),datetime(1720694.5),strftime('%Y-%m-%d %H:%M:%S',1720694.5),julianday(1720694.5),unixepoch(1720694.5),typeof(date(1720694.5)),typeof(time(1720694.5)),typeof(datetime(1720694.5)),typeof(strftime('%Y-%m-%d %H:%M:%S',1720694.5)),typeof(julianday(1720694.5)),typeof(unixepoch(1720694.5));\n",
+    "stdout": "-0001-01-01|00:00:00|-0001-01-01 00:00:00|-001-01-01 00:00:00|1720694.5|-62198755200|text|text|text|text|real|integer\n"
+  },
+  {
+    "name": "Julian input 2440587.5",
+    "input": "SELECT date(2440587.5),time(2440587.5),datetime(2440587.5),strftime('%Y-%m-%d %H:%M:%S',2440587.5),julianday(2440587.5),unixepoch(2440587.5),typeof(date(2440587.5)),typeof(time(2440587.5)),typeof(datetime(2440587.5)),typeof(strftime('%Y-%m-%d %H:%M:%S',2440587.5)),typeof(julianday(2440587.5)),typeof(unixepoch(2440587.5));\n",
+    "stdout": "1970-01-01|00:00:00|1970-01-01 00:00:00|1970-01-01 00:00:00|2440587.5|0|text|text|text|text|real|integer\n"
+  },
+  {
+    "name": "Julian input '2440587.75'",
+    "input": "SELECT date('2440587.75'),time('2440587.75'),datetime('2440587.75'),strftime('%Y-%m-%d %H:%M:%S','2440587.75'),julianday('2440587.75'),unixepoch('2440587.75'),typeof(date('2440587.75')),typeof(time('2440587.75')),typeof(datetime('2440587.75')),typeof(strftime('%Y-%m-%d %H:%M:%S','2440587.75')),typeof(julianday('2440587.75')),typeof(unixepoch('2440587.75'));\n",
+    "stdout": "1970-01-01|06:00:00|1970-01-01 06:00:00|1970-01-01 06:00:00|2440587.75|21600|text|text|text|text|real|integer\n"
+  },
+  {
+    "name": "Julian input 5373484",
+    "input": "SELECT date(5373484),time(5373484),datetime(5373484),strftime('%Y-%m-%d %H:%M:%S',5373484),julianday(5373484),unixepoch(5373484),typeof(date(5373484)),typeof(time(5373484)),typeof(datetime(5373484)),typeof(strftime('%Y-%m-%d %H:%M:%S',5373484)),typeof(julianday(5373484)),typeof(unixepoch(5373484));\n",
+    "stdout": "9999-12-31|12:00:00|9999-12-31 12:00:00|9999-12-31 12:00:00|5373484.0|253402257600|text|text|text|text|real|integer\n"
+  },
+  {
+    "name": "Julian input 5373484.49999",
+    "input": "SELECT date(5373484.49999),time(5373484.49999),datetime(5373484.49999),strftime('%Y-%m-%d %H:%M:%S',5373484.49999),julianday(5373484.49999),unixepoch(5373484.49999),typeof(date(5373484.49999)),typeof(time(5373484.49999)),typeof(datetime(5373484.49999)),typeof(strftime('%Y-%m-%d %H:%M:%S',5373484.49999)),typeof(julianday(5373484.49999)),typeof(unixepoch(5373484.49999));\n",
+    "stdout": "9999-12-31|23:59:59|9999-12-31 23:59:59|9999-12-31 23:59:59|5373484.49999|253402300799|text|text|text|text|real|integer\n"
+  },
+  {
+    "name": "Julian input 5373484.5",
+    "input": "SELECT date(5373484.5),time(5373484.5),datetime(5373484.5),strftime('%Y-%m-%d %H:%M:%S',5373484.5),julianday(5373484.5),unixepoch(5373484.5),typeof(date(5373484.5)),typeof(time(5373484.5)),typeof(datetime(5373484.5)),typeof(strftime('%Y-%m-%d %H:%M:%S',5373484.5)),typeof(julianday(5373484.5)),typeof(unixepoch(5373484.5));\n",
+    "stdout": "||||||null|null|null|null|null|null\n"
+  },
+  {
+    "name": "Julian input -0.00001",
+    "input": "SELECT date(-0.00001),time(-0.00001),datetime(-0.00001),strftime('%Y-%m-%d %H:%M:%S',-0.00001),julianday(-0.00001),unixepoch(-0.00001),typeof(date(-0.00001)),typeof(time(-0.00001)),typeof(datetime(-0.00001)),typeof(strftime('%Y-%m-%d %H:%M:%S',-0.00001)),typeof(julianday(-0.00001)),typeof(unixepoch(-0.00001));\n",
+    "stdout": "||||||null|null|null|null|null|null\n"
+  },
+  {
+    "name": "Julian input NULL",
+    "input": "SELECT date(NULL),time(NULL),datetime(NULL),strftime('%Y-%m-%d %H:%M:%S',NULL),julianday(NULL),unixepoch(NULL),typeof(date(NULL)),typeof(time(NULL)),typeof(datetime(NULL)),typeof(strftime('%Y-%m-%d %H:%M:%S',NULL)),typeof(julianday(NULL)),typeof(unixepoch(NULL));\n",
+    "stdout": "||||||null|null|null|null|null|null\n"
+  },
+  {
+    "name": "modifiers 0,'unixepoch'",
+    "input": "SELECT date(0,'unixepoch'),time(0,'unixepoch'),datetime(0,'unixepoch'),strftime('%Y-%m-%d %H:%M:%S',0,'unixepoch'),julianday(0,'unixepoch'),unixepoch(0,'unixepoch'),typeof(date(0,'unixepoch')),typeof(time(0,'unixepoch')),typeof(datetime(0,'unixepoch')),typeof(strftime('%Y-%m-%d %H:%M:%S',0,'unixepoch')),typeof(julianday(0,'unixepoch')),typeof(unixepoch(0,'unixepoch'));\n",
+    "stdout": "1970-01-01|00:00:00|1970-01-01 00:00:00|1970-01-01 00:00:00|2440587.5|0|text|text|text|text|real|integer\n"
+  },
+  {
+    "name": "modifiers 0,'auto'",
+    "input": "SELECT date(0,'auto'),time(0,'auto'),datetime(0,'auto'),strftime('%Y-%m-%d %H:%M:%S',0,'auto'),julianday(0,'auto'),unixepoch(0,'auto'),typeof(date(0,'auto')),typeof(time(0,'auto')),typeof(datetime(0,'auto')),typeof(strftime('%Y-%m-%d %H:%M:%S',0,'auto')),typeof(julianday(0,'auto')),typeof(unixepoch(0,'auto'));\n",
+    "stdout": "-4713-11-24|12:00:00|-4713-11-24 12:00:00|-4713-11-24 12:00:00|0.0|-210866760000|text|text|text|text|real|integer\n"
+  },
+  {
+    "name": "modifiers 1700000000,'auto'",
+    "input": "SELECT date(1700000000,'auto'),time(1700000000,'auto'),datetime(1700000000,'auto'),strftime('%Y-%m-%d %H:%M:%S',1700000000,'auto'),julianday(1700000000,'auto'),unixepoch(1700000000,'auto'),typeof(date(1700000000,'auto')),typeof(time(1700000000,'auto')),typeof(datetime(1700000000,'auto')),typeof(strftime('%Y-%m-%d %H:%M:%S',1700000000,'auto')),typeof(julianday(1700000000,'auto')),typeof(unixepoch(1700000000,'auto'));\n",
+    "stdout": "2023-11-14|22:13:20|2023-11-14 22:13:20|2023-11-14 22:13:20|2460263.42592593|1700000000|text|text|text|text|real|integer\n"
+  },
+  {
+    "name": "modifiers 1700000000,'unixepoch'",
+    "input": "SELECT date(1700000000,'unixepoch'),time(1700000000,'unixepoch'),datetime(1700000000,'unixepoch'),strftime('%Y-%m-%d %H:%M:%S',1700000000,'unixepoch'),julianday(1700000000,'unixepoch'),unixepoch(1700000000,'unixepoch'),typeof(date(1700000000,'unixepoch')),typeof(time(1700000000,'unixepoch')),typeof(datetime(1700000000,'unixepoch')),typeof(strftime('%Y-%m-%d %H:%M:%S',1700000000,'unixepoch')),typeof(julianday(1700000000,'unixepoch')),typeof(unixepoch(1700000000,'unixepoch'));\n",
+    "stdout": "2023-11-14|22:13:20|2023-11-14 22:13:20|2023-11-14 22:13:20|2460263.42592593|1700000000|text|text|text|text|real|integer\n"
+  },
+  {
+    "name": "modifiers -1,'auto'",
+    "input": "SELECT date(-1,'auto'),time(-1,'auto'),datetime(-1,'auto'),strftime('%Y-%m-%d %H:%M:%S',-1,'auto'),julianday(-1,'auto'),unixepoch(-1,'auto'),typeof(date(-1,'auto')),typeof(time(-1,'auto')),typeof(datetime(-1,'auto')),typeof(strftime('%Y-%m-%d %H:%M:%S',-1,'auto')),typeof(julianday(-1,'auto')),typeof(unixepoch(-1,'auto'));\n",
+    "stdout": "1969-12-31|23:59:59|1969-12-31 23:59:59|1969-12-31 23:59:59|2440587.49998843|-1|text|text|text|text|real|integer\n"
+  },
+  {
+    "name": "modifiers 2440587.5,'julianday'",
+    "input": "SELECT date(2440587.5,'julianday'),time(2440587.5,'julianday'),datetime(2440587.5,'julianday'),strftime('%Y-%m-%d %H:%M:%S',2440587.5,'julianday'),julianday(2440587.5,'julianday'),unixepoch(2440587.5,'julianday'),typeof(date(2440587.5,'julianday')),typeof(time(2440587.5,'julianday')),typeof(datetime(2440587.5,'julianday')),typeof(strftime('%Y-%m-%d %H:%M:%S',2440587.5,'julianday')),typeof(julianday(2440587.5,'julianday')),typeof(unixepoch(2440587.5,'julianday'));\n",
+    "stdout": "1970-01-01|00:00:00|1970-01-01 00:00:00|1970-01-01 00:00:00|2440587.5|0|text|text|text|text|real|integer\n"
+  },
+  {
+    "name": "modifiers 2440587.5,'+1 day'",
+    "input": "SELECT date(2440587.5,'+1 day'),time(2440587.5,'+1 day'),datetime(2440587.5,'+1 day'),strftime('%Y-%m-%d %H:%M:%S',2440587.5,'+1 day'),julianday(2440587.5,'+1 day'),unixepoch(2440587.5,'+1 day'),typeof(date(2440587.5,'+1 day')),typeof(time(2440587.5,'+1 day')),typeof(datetime(2440587.5,'+1 day')),typeof(strftime('%Y-%m-%d %H:%M:%S',2440587.5,'+1 day')),typeof(julianday(2440587.5,'+1 day')),typeof(unixepoch(2440587.5,'+1 day'));\n",
+    "stdout": "1970-01-02|00:00:00|1970-01-02 00:00:00|1970-01-02 00:00:00|2440588.5|86400|text|text|text|text|real|integer\n"
+  },
+  {
+    "name": "modifiers 0,'+1 day','unixepoch'",
+    "input": "SELECT date(0,'+1 day','unixepoch'),time(0,'+1 day','unixepoch'),datetime(0,'+1 day','unixepoch'),strftime('%Y-%m-%d %H:%M:%S',0,'+1 day','unixepoch'),julianday(0,'+1 day','unixepoch'),unixepoch(0,'+1 day','unixepoch'),typeof(date(0,'+1 day','unixepoch')),typeof(time(0,'+1 day','unixepoch')),typeof(datetime(0,'+1 day','unixepoch')),typeof(strftime('%Y-%m-%d %H:%M:%S',0,'+1 day','unixepoch')),typeof(julianday(0,'+1 day','unixepoch')),typeof(unixepoch(0,'+1 day','unixepoch'));\n",
+    "stdout": "||||||null|null|null|null|null|null\n"
+  },
+  {
+    "name": "modifiers 0,NULL",
+    "input": "SELECT date(0,NULL),time(0,NULL),datetime(0,NULL),strftime('%Y-%m-%d %H:%M:%S',0,NULL),julianday(0,NULL),unixepoch(0,NULL),typeof(date(0,NULL)),typeof(time(0,NULL)),typeof(datetime(0,NULL)),typeof(strftime('%Y-%m-%d %H:%M:%S',0,NULL)),typeof(julianday(0,NULL)),typeof(unixepoch(0,NULL));\n",
+    "stdout": "||||||null|null|null|null|null|null\n"
+  },
+  {
+    "name": "modifiers '2024-01-01','julianday'",
+    "input": "SELECT date('2024-01-01','julianday'),time('2024-01-01','julianday'),datetime('2024-01-01','julianday'),strftime('%Y-%m-%d %H:%M:%S','2024-01-01','julianday'),julianday('2024-01-01','julianday'),unixepoch('2024-01-01','julianday'),typeof(date('2024-01-01','julianday')),typeof(time('2024-01-01','julianday')),typeof(datetime('2024-01-01','julianday')),typeof(strftime('%Y-%m-%d %H:%M:%S','2024-01-01','julianday')),typeof(julianday('2024-01-01','julianday')),typeof(unixepoch('2024-01-01','julianday'));\n",
+    "stdout": "||||||null|null|null|null|null|null\n"
+  },
+  {
+    "name": "columns",
+    "input": "CREATE TABLE dates(value,modifier TEXT); INSERT INTO dates VALUES(0,'+1 day'),(2440587.75,'+1 day'),('1720694.5','+1 day'); SELECT date(value,modifier),time(value,modifier),datetime(value,modifier),strftime('%Y-%m-%d %H:%M:%S',value,modifier),julianday(value,modifier),unixepoch(value,modifier) FROM dates ORDER BY value;\n",
+    "stdout": "-4713-11-25|12:00:00|-4713-11-25 12:00:00|-4713-11-25 12:00:00|1.0|-210866673600\n1970-01-02|06:00:00|1970-01-02 06:00:00|1970-01-02 06:00:00|2440588.75|108000\n-0001-01-02|00:00:00|-0001-01-02 00:00:00|-001-01-02 00:00:00|1720695.5|-62198668800\n"
+  },
+  {
+    "name": "grouped columns",
+    "input": "CREATE TABLE dates(value,modifier TEXT); INSERT INTO dates VALUES(0,'+1 day'),(2440587.75,'+1 day'),('1720694.5','+1 day'); SELECT date(value,modifier),time(value,modifier),datetime(value,modifier),strftime('%Y-%m-%d %H:%M:%S',value,modifier),julianday(value,modifier),unixepoch(value,modifier) FROM dates GROUP BY value,modifier ORDER BY value;\n",
+    "stdout": "-4713-11-25|12:00:00|-4713-11-25 12:00:00|-4713-11-25 12:00:00|1.0|-210866673600\n1970-01-02|06:00:00|1970-01-02 06:00:00|1970-01-02 06:00:00|2440588.75|108000\n-0001-01-02|00:00:00|-0001-01-02 00:00:00|-001-01-02 00:00:00|1720695.5|-62198668800\n"
+  },
+  {
+    "name": "numeric parsing '  +2.4405875e6  '",
+    "input": "SELECT date('  +2.4405875e6  '),time('  +2.4405875e6  '),datetime('  +2.4405875e6  '),strftime('%Y-%m-%d %H:%M:%S','  +2.4405875e6  '),julianday('  +2.4405875e6  '),unixepoch('  +2.4405875e6  ');\n",
+    "stdout": "1970-01-01|00:00:00|1970-01-01 00:00:00|1970-01-01 00:00:00|2440587.5|0\n"
+  },
+  {
+    "name": "numeric parsing 5373484.499999999",
+    "input": "SELECT date(5373484.499999999),time(5373484.499999999),datetime(5373484.499999999),strftime('%Y-%m-%d %H:%M:%S',5373484.499999999),julianday(5373484.499999999),unixepoch(5373484.499999999);\n",
+    "stdout": "|||||\n"
+  },
+  {
+    "name": "numeric parsing 1700000000",
+    "input": "SELECT date(1700000000),time(1700000000),datetime(1700000000),strftime('%Y-%m-%d %H:%M:%S',1700000000),julianday(1700000000),unixepoch(1700000000);\n",
+    "stdout": "|||||\n"
+  },
+  {
+    "name": "numeric parsing 'Infinity'",
+    "input": "SELECT date('Infinity'),time('Infinity'),datetime('Infinity'),strftime('%Y-%m-%d %H:%M:%S','Infinity'),julianday('Infinity'),unixepoch('Infinity');\n",
+    "stdout": "|||||\n"
+  },
+  {
+    "name": "numeric parsing 'NaN'",
+    "input": "SELECT date('NaN'),time('NaN'),datetime('NaN'),strftime('%Y-%m-%d %H:%M:%S','NaN'),julianday('NaN'),unixepoch('NaN');\n",
+    "stdout": "|||||\n"
+  },
+  {
+    "name": "millisecond precision 0.000000006",
+    "input": "SELECT strftime('%f',0.000000006),julianday(0.000000006)=julianday(0.000000006,'auto'),datetime(0.000000006),unixepoch(0.000000006);\n",
+    "stdout": "00.001|1|-4713-11-24 12:00:00|-210866760000\n"
+  },
+  {
+    "name": "millisecond precision 2440587.500000006",
+    "input": "SELECT strftime('%f',2440587.500000006),julianday(2440587.500000006)=julianday(2440587.500000006,'auto'),datetime(2440587.500000006),unixepoch(2440587.500000006);\n",
+    "stdout": "00.001|1|1970-01-01 00:00:00|0\n"
+  },
+  {
+    "name": "millisecond precision 5373484.49999",
+    "input": "SELECT strftime('%f',5373484.49999),julianday(5373484.49999)=julianday(5373484.49999,'auto'),datetime(5373484.49999),unixepoch(5373484.49999);\n",
+    "stdout": "59.136|1|9999-12-31 23:59:59|253402300799\n"
+  },
+  {
+    "name": "aggregate arguments",
+    "input": "SELECT date(sum(column1)),time(sum(column1)),datetime(sum(column1)),strftime('%Y',sum(column1)),julianday(sum(column1)),unixepoch(sum(column1)) FROM (VALUES (2440587),(0.5));\n",
+    "stdout": "1970-01-01|00:00:00|1970-01-01 00:00:00|1970|2440587.5|0\n"
+  }
+]

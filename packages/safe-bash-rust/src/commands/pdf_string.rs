@@ -28,7 +28,7 @@ pub(super) fn decode(bytes: &[u8]) -> String {
         _ => None,
     };
     if let Some((rest, unit)) = units {
-        char::decode_utf16(rest.chunks_exact(2).map(|c| unit([c[0], c[1]])))
+        char::decode_utf16(rest.as_chunks::<2>().0.iter().map(|c| unit([c[0], c[1]])))
             .map(|c| c.unwrap_or('�'))
             .collect()
     } else {

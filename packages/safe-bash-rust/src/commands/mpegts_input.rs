@@ -127,7 +127,7 @@ fn streams(bytes: &[u8], budget: &mut usize) -> Result<Vec<(u8, Stream)>> {
                 .saturating_sub(4)
                 .min(s.len());
             if pid == 0 && s[0] == 0 {
-                for e in s[..end].get(8..).unwrap_or_default().chunks_exact(4) {
+                for e in s[..end].get(8..).unwrap_or_default().as_chunks::<4>().0 {
                     if e[..2] != [0, 0] {
                         pmt = u16::from_be_bytes([e[2] & 31, e[3]]);
                     }

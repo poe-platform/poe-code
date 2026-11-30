@@ -4,7 +4,7 @@ use super::{lrc::{Document, Packet}, text_subtitles::number};
 fn source(bytes: &[u8]) -> Cow<'_, [u8]> {
     if bytes.starts_with(b"\xff\xfe") || bytes.starts_with(b"\xfe\xff") {
         let little = bytes[0] == 255;
-        let text: String = char::decode_utf16(bytes[2..].chunks_exact(2).map(|p| if little { u16::from_le_bytes([p[0], p[1]]) } else { u16::from_be_bytes([p[0], p[1]]) })).map(|c| c.unwrap_or('\0')).collect();
+        let text: String = char::decode_utf16(bytes[2..].as_chunks::<2>().0.iter().map(|p| if little { u16::from_le_bytes([p[0], p[1]]) } else { u16::from_be_bytes([p[0], p[1]]) })).map(|c| c.unwrap_or('\0')).collect();
         Cow::Owned(text.into_bytes())
     } else { Cow::Borrowed(bytes.strip_prefix(b"\xef\xbb\xbf").unwrap_or(bytes)) }
 }

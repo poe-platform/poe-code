@@ -546,7 +546,7 @@ impl<'a> Track<'a> {
         };
         let h = child(mdia, b"hdlr");
         let chapter_track = atoms(movie(input)?).filter(|(k, _)| *k == b"trak")
-            .any(|(_, t)| child(child(t, b"tref"), b"chap").chunks_exact(4).any(|b| u32_at(b, 0) == id));
+            .any(|(_, t)| child(child(t, b"tref"), b"chap").as_chunks::<4>().0.iter().any(|b| u32_at(b, 0) == id));
         let kind = match h.get(8..12) {
             Some(kind) if chapter_track && kind != b"vide" => "data",
             Some(b"vide") | None => "video",
@@ -1047,7 +1047,7 @@ impl<'a> Track<'a> {
                 order.extend_from_slice(speakers);
             }
             if tag == 0 && u32_at(chan, 12) as usize >= channels {
-                order = chan[16..].chunks_exact(20).take(channels).map(|description| match u32_at(description, 0) {
+                order = chan[16..].as_chunks::<20>().0.iter().take(channels).map(|description| match u32_at(description, 0) {
                     label @ 1..=18 => label as u16 - 1,
                     35 => 31, 36 => 32, 37 => 35, 38 => 29, 39 => 30,
                     0 => u16::MAX, _ => 0x300,
@@ -1878,7 +1878,7 @@ fn read_chapters(input: &[u8], moov: &[u8], tracks: &[Track<'_>], duration: f64,
             let title = match title.get(..2) {
                 Some(b"\xfe\xff" | b"\xff\xfe") => {
                     let little = title[0] == 0xff;
-                    char::decode_utf16(data[4..(4 + len).min(data.len())].chunks_exact(2).map(|b| if little {u16::from_le_bytes([b[0], b[1]])} else {u16::from_be_bytes([b[0], b[1]])}))
+                    char::decode_utf16(data[4..(4 + len).min(data.len())].as_chunks::<2>().0.iter().map(|b| if little {u16::from_le_bytes([b[0], b[1]])} else {u16::from_be_bytes([b[0], b[1]])}))
                         .map(|c| c.unwrap_or(char::REPLACEMENT_CHARACTER)).take_while(|&c| c != '\0').collect()
                 }
                 _ => String::from_utf8_lossy(title.split(|&b| b == 0).next().unwrap_or_default()).into_owned(),

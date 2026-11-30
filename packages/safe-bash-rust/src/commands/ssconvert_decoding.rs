@@ -111,8 +111,7 @@ fn attempt(bytes: &[u8], name: &str) -> Option<String> {
         let little =
             name.ends_with("le") || name == "utf-32" && !bytes.starts_with(&[0, 0, 254, 255]);
         let mut out = String::new();
-        for (i, bytes) in bytes.chunks_exact(4).enumerate() {
-            let bytes = bytes.try_into().ok()?;
+        for (i, &bytes) in bytes.as_chunks::<4>().0.iter().enumerate() {
             let point = if little {
                 u32::from_le_bytes(bytes)
             } else {
@@ -140,7 +139,7 @@ fn attempt(bytes: &[u8], name: &str) -> Option<String> {
         "utf-16" | "utf-16le" | "utf-16be" | "ucs-2" | "ucs-2le" | "ucs-2be"
     ) {
         let big = name.ends_with("be") || name == "utf-16" && bytes.starts_with(&[254, 255]);
-        let units = bytes.chunks_exact(2).map(|bytes| {
+        let units = bytes.as_chunks::<2>().0.iter().map(|bytes| {
             let pair = [bytes[0], bytes[1]];
             if big {
                 u16::from_be_bytes(pair)
@@ -262,7 +261,9 @@ mod tests {
     fn bytes(value: &JVal) -> Vec<u8> {
         string(value)
             .as_bytes()
-            .chunks_exact(2)
+            .as_chunks::<2>()
+            .0
+            .iter()
             .map(|b| u8::from_str_radix(std::str::from_utf8(b).unwrap(), 16).unwrap())
             .collect()
     }

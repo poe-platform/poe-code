@@ -139,7 +139,7 @@ pub(super) fn format(b: &[u8]) -> Option<&'static str> {
     }
     let generic = matches!(major, b"mif1" | b"msf1");
     let (mut avif, mut heic, mut heif, mut mif) = (false, false, false, false);
-    for brand in compatible.chunks_exact(4) {
+    for brand in compatible.as_chunks::<4>().0 {
         match kind(brand) {
             Some("heic") => heic = true,
             Some("avif") => avif = true,
@@ -434,9 +434,9 @@ pub(super) fn decode(bytes: &[u8], limit: usize) -> Result<Raster, &'static str>
         && z.get(2 + n..6 + n) == Some(&adler32(&raw).to_be_bytes())
     {
         raw[..count * 4]
-            .chunks_exact(4)
-            .map(|v| v.try_into().unwrap())
-            .collect()
+            .as_chunks::<4>()
+            .0
+            .to_vec()
     } else {
         for i in 16..bytes.len().saturating_sub(4) {
             let data = &bytes[i..];

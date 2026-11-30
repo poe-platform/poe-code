@@ -234,7 +234,7 @@ impl<'a> Document<'a> {
             if doc.data.len() % packet_bytes != 0 {
                 return Err("Truncated QuickTime IMA packet");
             }
-            if doc.data.chunks_exact(34).any(|p| p[1] & 127 > 88) {
+            if doc.data.as_chunks::<34>().0.iter().any(|p| p[1] & 127 > 88) {
                 return Err("Invalid QuickTime IMA step index");
             }
         }

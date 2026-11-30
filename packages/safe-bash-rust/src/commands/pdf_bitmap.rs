@@ -522,7 +522,7 @@ impl Image {
                 if ranges.len() != 2 * components {
                     return None;
                 }
-                for (i, pair) in ranges.chunks_exact(2).enumerate() {
+                for (i, pair) in ranges.as_chunks::<2>().0.iter().enumerate() {
                     let (lo, hi) = (pair[0].number()?, pair[1].number()?);
                     if let Some(wide) = &mut rgb48 {
                         wide[i] = (lo, hi);

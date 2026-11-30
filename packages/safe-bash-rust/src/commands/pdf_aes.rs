@@ -8,7 +8,7 @@ use crate::commands::archive::{
 
 fn decrypt_blocks(key: &[u8], mut iv: [u8; 16], bytes: &mut [u8]) {
     let (rounds, n) = aes_expand_key(key);
-    for chunk in bytes.chunks_exact_mut(16) {
+    for chunk in bytes.as_chunks_mut::<16>().0 {
         let block: [u8; 16] = chunk[..].try_into().unwrap();
         let plain = aes_decrypt_block(&block, &rounds, n);
         for ((out, x), y) in chunk.iter_mut().zip(plain).zip(iv) {
@@ -90,7 +90,7 @@ pub(super) fn file_key(dict: &Value<'_>, password: &str, r: usize) -> Option<(Ve
 
 fn encrypt_blocks(key: &[u8], mut iv: [u8; 16], bytes: &mut [u8]) -> [u8; 16] {
     let (rounds, n) = aes_expand_key(key);
-    for block in bytes.chunks_exact_mut(16) {
+    for block in bytes.as_chunks_mut::<16>().0 {
         for (v, b) in iv.iter_mut().zip(block.iter()) {
             *v ^= *b;
         }

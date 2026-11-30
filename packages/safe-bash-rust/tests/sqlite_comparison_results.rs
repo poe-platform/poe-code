@@ -44,7 +44,7 @@ fn sqlite_comparison_results_match_native() {
         } else {
             0
         };
-        let stderr = item.get("stderr").map(&string).unwrap_or_default();
+        let stderr = item.get("stderr").map(string).unwrap_or_default();
         if result.exit_code != code || result.stderr != stderr || result.stdout != expected {
             failures.push(format!(
                 "{} on {:?}: {result:?}, expected {expected:?}",

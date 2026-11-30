@@ -367,7 +367,7 @@ pub(super) fn prepare<'a>(
                 PathSegment::CurveTo(p) => p,
                 PathSegment::Close => continue,
             };
-            for point in points.chunks_exact(2) {
+            for point in points.as_chunks::<2>().0 {
                 for axis in 0..2 {
                     geometry.bounds[axis] = geometry.bounds[axis].min(point[axis]);
                     geometry.bounds[axis + 2] = geometry.bounds[axis + 2].max(point[axis]);

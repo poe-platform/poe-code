@@ -58,8 +58,8 @@ impl Sum {
         // Match the x86_64 native oracle's eight SSE2 lanes on every target,
         // including Wasm. These lanes accumulate without a queued last term.
         let mut lanes = [Self::default(); 8];
-        let mut chunks = values.chunks_exact(8);
-        for chunk in &mut chunks {
+        let (chunks, remainder) = values.as_chunks::<8>();
+        for chunk in chunks {
             for (lane, (_, value, _)) in lanes.iter_mut().zip(chunk) {
                 lane.accumulate(*value);
             }
@@ -69,7 +69,7 @@ impl Sum {
             lanes[to].accumulate(lanes[from].error);
         }
         let mut sum = lanes[0];
-        for (_, value, _) in chunks.remainder() {
+        for (_, value, _) in remainder {
             sum.add(*value);
         }
         // Native sumArray finalizes its pending term while checking overflow;

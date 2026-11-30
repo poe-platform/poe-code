@@ -463,7 +463,7 @@ pub(super) fn parse(source: &str) -> Option<Rc<Style>> {
         let mut keys = Vec::new();
         match node.kind {
             Kind::Mapping => {
-                for pair in node.children.chunks_exact(2) {
+                for pair in node.children.as_chunks::<2>().0 {
                     let key = &doc.nodes[pair[0]];
                     if key.kind != Kind::Scalar {
                         continue;

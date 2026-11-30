@@ -82,7 +82,7 @@ fn hide_annotations_preserves_page_paint_without_appearance_artwork() {
             assert_eq!(out.exit_code, 0, "{}", out.stderr);
             let bytes = fs.read_file("/decoded.ppm").unwrap();
             let pixels = bytes.strip_prefix(b"P6\n100 100\n255\n").unwrap();
-            assert!(pixels.chunks_exact(3).all(|p| p
+            assert!(pixels.as_chunks::<3>().0.iter().all(|p| *p
                 == if page == 1 {
                     [255, 255, 255]
                 } else {

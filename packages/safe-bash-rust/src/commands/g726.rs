@@ -301,9 +301,9 @@ pub(super) fn encode(
     }
     let mut out = vec![0; size];
     let mut state = State::new();
-    for (i, bytes) in pcm.chunks_exact(2).enumerate() {
+    for (i, bytes) in pcm.as_chunks::<2>().0.iter().enumerate() {
         let difference =
-            i32::from(i16::from_le_bytes(bytes.try_into().unwrap())) / 4 - state.estimate;
+            i32::from(i16::from_le_bytes(*bytes)) / 4 - state.estimate;
         let magnitude = difference.abs();
         let exponent = if magnitude == 0 {
             0

@@ -250,7 +250,7 @@ pub(in crate::commands::archive) fn render_svg(
                 if p.len() % 2 != 0 {
                     return Err("Invalid SVG points".into());
                 }
-                for (i, xy) in p.chunks_exact(2).enumerate() {
+                for (i, xy) in p.as_chunks::<2>().0.iter().enumerate() {
                     path.push(op(xy, if i == 0 { "m" } else { "l" }));
                 }
                 if local_name == "polygon" {

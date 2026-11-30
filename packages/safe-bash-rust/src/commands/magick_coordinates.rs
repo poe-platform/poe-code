@@ -169,7 +169,9 @@ impl Raster {
             let first = (((y as f64 - top) * self.width as f64) * 4.) as usize;
             let start = y * width * 4 + (left * 4.) as usize;
             for (x, pixel) in output[start..start + self.width * 4]
-                .chunks_exact_mut(4)
+                .as_chunks_mut::<4>()
+                .0
+                .iter_mut()
                 .enumerate()
             {
                 let alpha = source.get(first + x * 4 + 3).copied().unwrap_or(0);

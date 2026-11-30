@@ -177,7 +177,7 @@ impl Bracket {
         self.combine();
         if insensitive {
             let has = |c| self.left.partition_point(|&edge| edge <= c as u32) % 2 == 1;
-            for range in lookup("Cased", false).unwrap().chunks_exact(2) {
+            for range in lookup("Cased", false).unwrap().as_chunks::<2>().0 {
                 for n in range[0]..range[1] {
                     let Some(c) = char::from_u32(n) else { continue };
                     let single = |mut it: std::char::ToUppercase| {
@@ -197,7 +197,7 @@ impl Bracket {
             }
             if !self.ranges.is_empty() {
                 self.ranges
-                    .extend(self.left.chunks_exact(2).map(|r| (r[0], r[1])));
+                    .extend(self.left.as_chunks::<2>().0.iter().map(|r| (r[0], r[1])));
                 self.left = union(&mut self.ranges);
             }
         }
@@ -238,7 +238,7 @@ pub(super) fn bracket(
             if let Some(parent) = stack.last_mut() {
                 parent
                     .ranges
-                    .extend(edges.chunks_exact(2).map(|r| (r[0], r[1])));
+                    .extend(edges.as_chunks::<2>().0.iter().map(|r| (r[0], r[1])));
                 parent.term = true;
                 continue;
             }
@@ -284,7 +284,7 @@ pub(super) fn bracket(
             }
             frame
                 .ranges
-                .extend(edges.chunks_exact(2).map(|r| (r[0], r[1])));
+                .extend(edges.as_chunks::<2>().0.iter().map(|r| (r[0], r[1])));
         } else if ch == '\\' {
             let c = *chars
                 .get(*at)
@@ -300,7 +300,7 @@ pub(super) fn bracket(
                 };
                 frame
                     .ranges
-                    .extend(edges.chunks_exact(2).map(|r| (r[0], r[1])));
+                    .extend(edges.as_chunks::<2>().0.iter().map(|r| (r[0], r[1])));
             } else {
                 scalar = Some(super::mdq_escaped(c, chars, at)?);
             }

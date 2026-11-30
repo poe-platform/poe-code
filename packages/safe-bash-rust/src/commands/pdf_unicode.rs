@@ -81,7 +81,9 @@ pub(super) fn read(
                             .checked_sub(bytes.len().checked_mul(2)?.checked_add(96)?)?;
                         let unicode = char::decode_utf16(
                             bytes
-                                .chunks_exact(2)
+                                .as_chunks::<2>()
+                                .0
+                                .iter()
                                 .map(|p| u16::from_be_bytes([p[0], p[1]])),
                         )
                         .collect::<Result<String, _>>()

@@ -95,11 +95,11 @@ pub(super) fn decode(mut bytes: Vec<u8>, name: &str, max_memory: usize) -> Resul
                 Encoding::Utf16 if !bytes.is_empty() => return Err(bad()),
                 _ => (0, matches!(encoding, Encoding::Utf16Be)),
             };
-            let pairs = bytes[start..].chunks_exact(2);
-            if !pairs.remainder().is_empty() {
+            let (pairs, remainder) = bytes[start..].as_chunks::<2>();
+            if !remainder.is_empty() {
                 return Err(bad());
             }
-            let units = pairs.map(|p| {
+            let units = pairs.iter().map(|p| {
                 if big {
                     u16::from_be_bytes([p[0], p[1]])
                 } else {

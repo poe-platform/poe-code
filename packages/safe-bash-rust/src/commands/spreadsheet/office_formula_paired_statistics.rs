@@ -209,7 +209,7 @@ impl Calculation<'_> {
             self.work = self.work.checked_sub(n.checked_mul(40)?)?;
             let y = normalize(&mut pairs, 0, 2, true);
             let x = normalize(&mut pairs, 1, 2, true);
-            let cross = sum(pairs.chunks_exact(2).map(|p| p[0] * p[1]));
+            let cross = sum(pairs.as_chunks::<2>().0.iter().map(|p| p[0] * p[1]));
             self.result_format = None;
             if covariance {
                 let factor = cross / (n - usize::from(name == "COVARIANCE.S")) as f64;
@@ -233,7 +233,7 @@ impl Calculation<'_> {
                 let r = (cross / x.norm / y.norm).clamp(-1., 1.);
                 return Some(Value::number(if name == "RSQ" { r * r } else { r }));
             }
-            let slope = cross / sum(pairs.chunks_exact(2).map(|p| p[1] * p[1]));
+            let slope = cross / sum(pairs.as_chunks::<2>().0.iter().map(|p| p[1] * p[1]));
             if let Some(mut output) = prediction.take() {
                 for row in &mut output {
                     for v in row {
@@ -254,7 +254,9 @@ impl Calculation<'_> {
                 "INTERCEPT" => predict(0., slope, x, y),
                 "STEYX" => {
                     let mut residual = pairs
-                        .chunks_exact(2)
+                        .as_chunks::<2>()
+                        .0
+                        .iter()
                         .fold(0_f64, |norm, p| norm.hypot(p[0] - slope * p[1]));
                     if residual <= 2. * f64::EPSILON * y.norm {
                         residual = 0.;

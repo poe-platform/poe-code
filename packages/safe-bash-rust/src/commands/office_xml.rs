@@ -29,7 +29,9 @@ pub(in crate::commands) fn decode(bytes: &[u8]) -> Result<String, String> {
         }
         let little = bytes.starts_with(&[255, 254]) || bytes.starts_with(&[60, 0]);
         let units: Vec<_> = bytes
-            .chunks_exact(2)
+            .as_chunks::<2>()
+            .0
+            .iter()
             .map(|b| {
                 if little {
                     u16::from_le_bytes([b[0], b[1]])

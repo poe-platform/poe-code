@@ -76,7 +76,7 @@ pub(super) fn decode(w: Wave<'_>, limit: usize) -> Result<Vec<u8>, &'static str>
     if w.tag == 32 {
         let mut predictors = [0i32; 2];
         let mut steps = [127i32; 2];
-        for (i, sample) in out.chunks_exact_mut(2).enumerate() {
+        for (i, sample) in out.as_chunks_mut::<2>().0.iter_mut().enumerate() {
             let ch = i % w.channels;
             let nibble = (w.data[i / 2] >> (i % 2 * 4)) & 15;
             let magnitude = usize::from(nibble & 7);
@@ -241,7 +241,7 @@ pub(super) fn encode(
                         opts.trellis,
                         opts.limit.saturating_sub(size),
                     )?;
-                    for (i, pair) in codes.chunks_exact(2).enumerate() {
+                    for (i, pair) in codes.as_chunks::<2>().0.iter().enumerate() {
                         packet[header + i / 4 * channels * 4 + ch * 4 + i % 4] =
                             pair[0] | pair[1] << 4;
                     }
@@ -922,8 +922,10 @@ mod tests {
         assert_eq!(out.len(), 500 * 2);
         assert!(
             out[4..]
-                .chunks_exact(2)
-                .all(|s| s == i16::MIN.to_le_bytes())
+                .as_chunks::<2>()
+                .0
+                .iter()
+                .all(|s| *s == i16::MIN.to_le_bytes())
         );
     }
 }

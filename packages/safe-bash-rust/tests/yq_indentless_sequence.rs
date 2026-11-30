@@ -141,7 +141,7 @@ fn yq_honors_yaml_indentation() {
         let Value::Array(args) = item.get("args").unwrap() else {
             panic!("args")
         };
-        let flags = args.iter().map(&text).collect::<Vec<_>>().join(" ");
+        let flags = args.iter().map(text).collect::<Vec<_>>().join(" ");
         let result = shell
             .exec_with_options(
                 &format!("yq {flags} ."),

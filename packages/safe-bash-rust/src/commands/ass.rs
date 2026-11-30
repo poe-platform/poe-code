@@ -45,7 +45,7 @@ impl Style {
 fn decode(bytes: &[u8]) -> Cow<'_, str> {
     if bytes.starts_with(b"\xff\xfe") || bytes.starts_with(b"\xfe\xff") {
         let little = bytes[0] == 255;
-        Cow::Owned(char::decode_utf16(bytes[2..].chunks_exact(2).map(|p| if little { u16::from_le_bytes([p[0], p[1]]) } else { u16::from_be_bytes([p[0], p[1]]) })).map(|c| c.unwrap_or(char::REPLACEMENT_CHARACTER)).collect())
+        Cow::Owned(char::decode_utf16(bytes[2..].as_chunks::<2>().0.iter().map(|p| if little { u16::from_le_bytes([p[0], p[1]]) } else { u16::from_be_bytes([p[0], p[1]]) })).map(|c| c.unwrap_or(char::REPLACEMENT_CHARACTER)).collect())
     } else { String::from_utf8_lossy(bytes.strip_prefix(b"\xef\xbb\xbf").unwrap_or(bytes)) }
 }
 

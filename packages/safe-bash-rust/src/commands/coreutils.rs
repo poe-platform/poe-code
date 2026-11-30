@@ -4372,14 +4372,14 @@ fn cmd_rev(
                         output.push(b'\n');
                     }
                 }
-                let mut blocks = output.chunks_exact(16384);
-                for block in &mut blocks {
+                let (blocks, remainder) = output.as_chunks::<16384>();
+                for block in blocks {
                     writable = write(1, &crate::vfs::bytes_to_stream_string(block), &mut out);
                     if !writable {
                         return false;
                     }
                 }
-                let rest = blocks.remainder().len();
+                let rest = remainder.len();
                 if rest < output.len() {
                     let start = output.len() - rest;
                     output.copy_within(start.., 0);

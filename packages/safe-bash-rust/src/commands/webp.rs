@@ -239,7 +239,7 @@ pub(super) fn decode(bytes: &[u8], limit: usize) -> Result<Raster, &'static str>
             && data.get(8 + end..12 + end)
                 == Some(&crate::commands::codecs::adler32(&raw).to_be_bytes())
         {
-            im.pixels = raw.chunks_exact(4).map(|p| p.try_into().unwrap()).collect();
+            im.pixels = raw.as_chunks::<4>().0.to_vec();
             return Ok(im);
         }
         im.pixels = lossless::decode(data, w, h, limit)?;

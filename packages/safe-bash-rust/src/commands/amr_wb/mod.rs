@@ -349,7 +349,7 @@ impl Decoder {
             );
             let mut low = [0.; 80];
             let mut integer = 0;
-            for chunk in low.chunks_exact_mut(5) {
+            for chunk in low.as_chunks_mut::<5>().0 {
                 chunk[0] = self.up[12 + integer];
                 for i in 0..4 {
                     chunk[i + 1] = dot(

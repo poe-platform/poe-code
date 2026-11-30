@@ -411,7 +411,7 @@ fn decode_quads_unsigned(
     // Table of dequantized samples for all possible quantized values.
     let iquant = [0.0, scale, 2.519_842_1 * scale];
 
-    for out in dst.chunks_exact_mut(4) {
+    for out in dst.as_chunks_mut::<4>().0 {
         let (a, b, c, d) = cb.read_quant(bs)?;
 
         if a != 0 {
@@ -440,7 +440,7 @@ fn decode_quads_signed(
     // Table of dequantized samples for all possible quantized values.
     let iquant = [-scale, 0.0, scale];
 
-    for out in dst.chunks_exact_mut(4) {
+    for out in dst.as_chunks_mut::<4>().0 {
         let (a, b, c, d) = cb.read_quant(bs)?;
 
         out[0] = iquant[a as usize];
@@ -457,7 +457,7 @@ fn decode_pairs_signed(
     scale: f32,
     dst: &mut [f32],
 ) -> Result<()> {
-    for out in dst.chunks_exact_mut(2) {
+    for out in dst.as_chunks_mut::<2>().0 {
         let (x, y) = cb.read_dequant(bs)?;
 
         out[0] = x * scale;
@@ -472,7 +472,7 @@ fn decode_pairs_unsigned(
     scale: f32,
     dst: &mut [f32],
 ) -> Result<()> {
-    for out in dst.chunks_exact_mut(2) {
+    for out in dst.as_chunks_mut::<2>().0 {
         let (x, y) = cb.read_dequant(bs)?;
 
         let sign_x = if x != 0.0 {
@@ -501,7 +501,7 @@ fn decode_pairs_unsigned_escape(
 ) -> Result<()> {
     let iquant: &[f32; 8192] = &POW43_TABLE;
 
-    for out in dst.chunks_exact_mut(2) {
+    for out in dst.as_chunks_mut::<2>().0 {
         let (a, b) = cb.read_quant(bs)?;
 
         // Read the signs of the dequantized samples.

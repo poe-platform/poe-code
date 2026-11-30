@@ -1219,7 +1219,7 @@ pub unsafe extern "C" fn safe_bash_chmod_conditional(
         if data.len() / 72 != paths.clone().count() + 2 || !data.len().is_multiple_of(72) {
             return Err("EINVAL: invalid chmod receipt".into());
         }
-        let mut stats = data.chunks_exact(72).map(memory_receipt);
+        let mut stats = data.as_chunks::<72>().0.iter().map(|bytes| memory_receipt(bytes));
         let ancestors = paths
             .map(|p| Ok::<_, String>((p, stats.next().unwrap()?)))
             .collect::<Result<Vec<_>, _>>()?;
@@ -1304,7 +1304,7 @@ pub unsafe extern "C" fn safe_bash_overlay_chmod(
             return Err("EINVAL: invalid ancestry".into());
         }
         let receipts = paths
-            .zip(data.chunks_exact(48))
+            .zip(data.as_chunks::<48>().0.iter())
             .map(|(p, row)| crate::vfs::OverlayChmodReceipt {
                 path: p.to_owned(),
                 stamp: std::array::from_fn(|i| {

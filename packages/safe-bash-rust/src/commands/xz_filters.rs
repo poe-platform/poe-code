@@ -48,7 +48,7 @@ impl Filter {
             }
             Self::X86(start) => x86(data, start),
             Self::PowerPc(start) => {
-                for (i, word) in data.chunks_exact_mut(4).enumerate() {
+                for (i, word) in data.as_chunks_mut::<4>().0.iter_mut().enumerate() {
                     let instr = u32::from_be_bytes((*word).try_into().unwrap());
                     if instr & 0xfc000003 == 0x48000001 {
                         let pc = start.wrapping_add((i as u32).wrapping_mul(4));
@@ -60,7 +60,7 @@ impl Filter {
             }
             Self::Arm(start) => {
                 let mut pc = start.wrapping_add(8);
-                for word in data.chunks_exact_mut(4) {
+                for word in data.as_chunks_mut::<4>().0 {
                     if word[3] == 0xeb {
                         let dest =
                             u32::from_le_bytes((*word).try_into().unwrap()).wrapping_sub(pc >> 2);
@@ -70,7 +70,7 @@ impl Filter {
                 }
             }
             Self::Sparc(start) => {
-                for (i, word) in data.chunks_exact_mut(4).enumerate() {
+                for (i, word) in data.as_chunks_mut::<4>().0.iter_mut().enumerate() {
                     let instr = u32::from_be_bytes((*word).try_into().unwrap());
                     if matches!(instr >> 22, 0x100 | 0x1ff) {
                         let dest = instr.wrapping_sub((start >> 2).wrapping_add(i as u32));
@@ -133,7 +133,7 @@ fn x86(data: &mut [u8], start: u32) {
 }
 
 fn arm64(data: &mut [u8], start: u32) {
-    for (i, word) in data.chunks_exact_mut(4).enumerate() {
+    for (i, word) in data.as_chunks_mut::<4>().0.iter_mut().enumerate() {
         let pc = start.wrapping_add((i as u32).wrapping_mul(4));
         let instr = u32::from_le_bytes((*word).try_into().unwrap());
         let result = if instr >> 26 == 0x25 {
@@ -173,7 +173,7 @@ fn thumb(data: &mut [u8], start: u32) {
 }
 
 fn ia64(data: &mut [u8], start: u32) {
-    for (i, bundle) in data.chunks_exact_mut(16).enumerate() {
+    for (i, bundle) in data.as_chunks_mut::<16>().0.iter_mut().enumerate() {
         // The template selects which of the three 41-bit instruction slots may contain branches.
         let first = match bundle[0] & 0x1f {
             16 | 17 | 24 | 25 | 28 | 29 => 2,

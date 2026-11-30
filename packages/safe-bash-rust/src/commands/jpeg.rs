@@ -102,7 +102,7 @@ fn coefficients(
         return [0; 64];
     }
     let mut temp = [[0.; 8]; 8];
-    for (row, src) in temp.iter_mut().zip(block.chunks_exact(8)) {
+    for (row, src) in temp.iter_mut().zip(block.as_chunks::<8>().0.iter()) {
         for (v, c) in row.iter_mut().zip(cos) {
             *v = src.iter().zip(c).map(|(s, t)| s * t).sum::<f64>() * 0.5;
         }
@@ -156,7 +156,7 @@ pub(super) fn encode(input: Input<'_>, limit: usize) -> Result<Vec<u8>, &'static
     }
     let mut out = vec![255, 216];
     let mut jfif = *b"JFIF\0\x01\x01\x01\x00\x48\x00\x48\x00\x00";
-    for (field, dpi) in jfif[8..12].chunks_exact_mut(2).zip(density) {
+    for (field, dpi) in jfif[8..12].as_chunks_mut::<2>().0.iter_mut().zip(density) {
         field.copy_from_slice(&(dpi.max(1) as u16).to_be_bytes());
     }
     segment(&mut out, 0xe0, &jfif);

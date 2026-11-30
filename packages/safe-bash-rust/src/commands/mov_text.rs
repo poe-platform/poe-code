@@ -35,7 +35,7 @@ pub(super) fn decode<'a>(
             let count = usize::from(u16_at(body, 0));
             if count <= (body.len() - 2) / 12 {
                 styles.clear();
-                for record in body[2..].chunks_exact(12).take(count) {
+                for record in body[2..].as_chunks::<12>().0.iter().take(count) {
                     let (start, end) = (usize::from(u16_at(record, 0)), usize::from(u16_at(record, 2)));
                     if end < start || styles.last().is_some_and(|s| start < s.end) {
                         styles.clear();

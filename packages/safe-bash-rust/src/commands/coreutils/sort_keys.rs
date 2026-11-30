@@ -351,8 +351,10 @@ impl<'a> View<'a> {
             *b = self.at(start + i)?.unwrap_or(0).to_ascii_uppercase();
         }
         Ok(b"JANFEBMARAPRMAYJUNJULAUGSEPOCTNOVDEC"
-            .chunks_exact(3)
-            .position(|m| m == letters)
+            .as_chunks::<3>()
+            .0
+            .iter()
+            .position(|m| *m == letters)
             .map_or(0, |n| n + 1))
     }
 

@@ -7,7 +7,9 @@ fn dump_exports_lua53_bytecode_with_optional_debug_information() {
     let hex = "1b4c7561530019930d0a1a0a0404040408785600000000000000287740000000000000000000000000020300000001000000260000012600800001000000132a0000000000000000000000000000000000000000000000";
     let expected: Vec<u8> = hex
         .as_bytes()
-        .chunks_exact(2)
+        .as_chunks::<2>()
+        .0
+        .iter()
         .map(|pair| u8::from_str_radix(std::str::from_utf8(pair).unwrap(), 16).unwrap())
         .collect();
     assert_eq!(values[0], Value::String(expected));
@@ -31,7 +33,9 @@ fn dump_retains_lexical_capture_descriptors() {
     let hex = "1b4c7561530019930d0a1a0a04040404087856000000000000002877400100000000000000000001000204000000450000004d00800066000001260080000000000001000000010100000000000000000000000000000000";
     let expected: Vec<u8> = hex
         .as_bytes()
-        .chunks_exact(2)
+        .as_chunks::<2>()
+        .0
+        .iter()
         .map(|pair| u8::from_str_radix(std::str::from_utf8(pair).unwrap(), 16).unwrap())
         .collect();
     assert_eq!(values, vec![Value::String(expected)]);

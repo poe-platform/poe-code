@@ -1271,7 +1271,7 @@ impl Track<'_> {
         let mut data = Vec::new();
         data.try_reserve_exact(pixels)
             .map_err(|_| "NUT frame exceeds memory budget")?;
-        for pixel in packet.chunks_exact(3) {
+        for pixel in packet.as_chunks::<3>().0 {
             data.push([
                 pixel[if bgr { 2 } else { 0 }],
                 pixel[1],

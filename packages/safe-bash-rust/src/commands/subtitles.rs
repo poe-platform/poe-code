@@ -263,7 +263,7 @@ pub(super) fn read(bytes: &[u8], webvtt: bool, remaining: &mut usize) -> Result<
     let utf16 = !webvtt && (bytes.starts_with(b"\xff\xfe") || bytes.starts_with(b"\xfe\xff"));
     let data = if utf16 {
         let little = bytes[0] == 255;
-        Cow::Owned(char::decode_utf16(bytes[2..].chunks_exact(2).map(|p| if little { u16::from_le_bytes([p[0], p[1]]) } else { u16::from_be_bytes([p[0], p[1]]) })).map(|c| c.unwrap_or('\0')).collect::<String>().into_bytes())
+        Cow::Owned(char::decode_utf16(bytes[2..].as_chunks::<2>().0.iter().map(|p| if little { u16::from_le_bytes([p[0], p[1]]) } else { u16::from_be_bytes([p[0], p[1]]) })).map(|c| c.unwrap_or('\0')).collect::<String>().into_bytes())
     } else { Cow::Borrowed(if webvtt { bytes } else { bytes.strip_prefix(b"\xef\xbb\xbf").unwrap_or(bytes) }) };
     let mut used = bytes.len().saturating_add(if utf16 { data.len() } else { 0 });
     if used > *remaining { return Err("subtitle text exceeds memory budget"); }

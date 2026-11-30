@@ -170,7 +170,7 @@ impl Calculation<'_> {
         }
         let frame = self.locals.len();
         let result = (|| {
-            for pair in args[..args.len() - 1].chunks_exact(2) {
+            for pair in args[..args.len() - 1].as_chunks::<2>().0 {
                 self.work = self.work.checked_sub(std::mem::size_of::<Value>() + 32)?;
                 self.result_format = None;
                 let value = self.eval(&pair[1], pos, depth + 1, true)?;

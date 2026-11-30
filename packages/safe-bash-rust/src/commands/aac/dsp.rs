@@ -77,8 +77,10 @@ impl Dsp {
             self.imdct_long.imdct(coeffs, &mut self.pcm_long);
         } else {
             for (ain, aout) in coeffs
-                .chunks_exact(128)
-                .zip(self.pcm_long.chunks_exact_mut(256))
+                .as_chunks::<128>()
+                .0
+                .iter()
+                .zip(self.pcm_long.as_chunks_mut::<256>().0.iter_mut())
             {
                 self.imdct_short.imdct(ain, aout);
             }
@@ -86,7 +88,7 @@ impl Dsp {
             // Zero the eight short sequence buffer.
             self.pcm_short.fill(0.0);
 
-            for (w, src) in self.pcm_long.chunks_exact(256).enumerate() {
+            for (w, src) in self.pcm_long.as_chunks::<256>().0.iter().enumerate() {
                 if w > 0 {
                     for i in 0..128 {
                         self.pcm_short[w * 128 + i] += src[i] * short_win[i];

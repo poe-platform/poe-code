@@ -134,7 +134,7 @@ fn pdftk_and_qpdf_keep_distinct_stamp_geometry() {
                 let header = format!("P6\n{pw} {ph}\n255\n");
                 let pixels = ppm.strip_prefix(header.as_bytes()).unwrap();
                 let mut bounds = (pw, ph, 0, 0);
-                for (i, pixel) in pixels.chunks_exact(3).enumerate() {
+                for (i, pixel) in pixels.as_chunks::<3>().0.iter().enumerate() {
                     if pixel[1] < 128 && pixel[0] > 200 {
                         bounds.0 = bounds.0.min(i % pw);
                         bounds.1 = bounds.1.min(i / pw);
@@ -239,7 +239,7 @@ fn qpdf_stamp_scales_relative_page_units_and_still_fits_the_destination() {
             let pixels = ppm.strip_prefix(b"P6\n400 400\n255\n").unwrap();
             let mut bounds = (400, 400, 0, 0);
             let mut count = 0;
-            for (i, pixel) in pixels.chunks_exact(3).enumerate() {
+            for (i, pixel) in pixels.as_chunks::<3>().0.iter().enumerate() {
                 if pixel[0] >= 160 && pixel[1] <= 60 && pixel[2] <= 60 {
                     count += 1;
                     bounds.0 = bounds.0.min(i % 400);

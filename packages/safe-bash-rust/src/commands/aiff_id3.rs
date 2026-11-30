@@ -64,7 +64,7 @@ fn text(bytes: &[u8], encoding: u8, limit: usize) -> Result<String, &'static str
             } else {
                 bytes
             };
-            let words = bytes.chunks_exact(2).map(|b| {
+            let words = bytes.as_chunks::<2>().0.iter().map(|b| {
                 if big {
                     u16::from_be_bytes([b[0], b[1]])
                 } else {

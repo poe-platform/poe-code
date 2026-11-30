@@ -21,11 +21,13 @@ fn check(controls: bool) {
             assert_eq!(result.exit_code, 0);
             let ppm = fs.read_file("/pixels.ppm").unwrap();
             let pixels = ppm.strip_prefix(b"P6\n400 200\n255\n").unwrap();
-            let red = pixels.chunks_exact(3).filter(|v| *v == [255, 0, 0]).count();
-            let blue = pixels.chunks_exact(3).filter(|v| *v == [0, 0, 255]).count();
+            let red = pixels.as_chunks::<3>().0.iter().filter(|v| **v == [255, 0, 0]).count();
+            let blue = pixels.as_chunks::<3>().0.iter().filter(|v| **v == [0, 0, 255]).count();
             let magenta = pixels
-                .chunks_exact(3)
-                .filter(|v| *v == [255, 0, 255])
+                .as_chunks::<3>()
+                .0
+                .iter()
+                .filter(|v| **v == [255, 0, 255])
                 .count();
             let ok = match page {
                 1 => red + blue == 0,
@@ -187,7 +189,7 @@ fn icon_geometry_and_standard_alignment() {
                 try_run_archive_command(command, &args, "", "/", &Default::default(), &fs).unwrap();
             assert_eq!(result.exit_code, 0, "{}", result.stderr);
             let p = pixels(&fs, "/page-1.png");
-            assert_eq!(p.chunks_exact(3).filter(|v| *v == [255, 0, 0]).count(), red);
+            assert_eq!(p.as_chunks::<3>().0.iter().filter(|v| **v == [255, 0, 0]).count(), red);
             if red > 0 {
                 assert_eq!(&p[(80 * 400 + 160) * 3..][..3], &[255, 0, 0]);
             }
@@ -209,7 +211,7 @@ fn icon_geometry_and_standard_alignment() {
         for i in 1..=3 {
             let p = pixels(&fs, &format!("/page-{i}.png"));
             for color in [[255, 0, 0], [0, 0, 255]] {
-                assert_eq!(p.chunks_exact(3).filter(|v| *v == color).count(), 6400);
+                assert_eq!(p.as_chunks::<3>().0.iter().filter(|v| **v == color).count(), 6400);
             }
         }
     }
@@ -321,7 +323,7 @@ fn legacy_icons_inherit_page_resources_and_allow_form_overrides() {
             assert_eq!(result.exit_code, 0, "{}", result.stderr);
             let p = pixels(&fs, "/page-1.png");
             for color in [[255, 0, 0], [0, 0, 255]] {
-                assert_eq!(p.chunks_exact(3).filter(|v| *v == color).count(), 1600, "{command}");
+                assert_eq!(p.as_chunks::<3>().0.iter().filter(|v| **v == color).count(), 1600, "{command}");
             }
             assert_eq!(fs.read_file("/input.pdf").unwrap(), pdf);
         }

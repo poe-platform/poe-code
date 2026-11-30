@@ -132,7 +132,7 @@ pub(super) fn draw<'a>(
             f64::NEG_INFINITY,
             f64::NEG_INFINITY,
         ];
-        for p in quads.chunks_exact(2) {
+        for p in quads.as_chunks::<2>().0 {
             bounds[0] = bounds[0].min(p[0]);
             bounds[1] = bounds[1].min(p[1]);
             bounds[2] = bounds[2].max(p[0]);
@@ -140,7 +140,7 @@ pub(super) fn draw<'a>(
         }
         color(&mut ops, &c, !highlight)?;
         op(&mut ops, b"w", &[1.]);
-        for q in quads.chunks_exact(8) {
+        for q in quads.as_chunks::<8>().0 {
             let left = [q[0], q[2], q[4], q[6]]
                 .into_iter()
                 .fold(f64::INFINITY, f64::min);
@@ -330,7 +330,7 @@ pub(super) fn draw<'a>(
                     continue;
                 }
                 op(&mut ops, b"m", &points[..2]);
-                for point in points.chunks_exact(2) {
+                for point in points.as_chunks::<2>().0 {
                     op(&mut ops, b"l", point);
                 }
                 op(&mut ops, b"S", &[]);

@@ -12,7 +12,7 @@ pub(super) fn dimensions(bytes: &[u8], limit: usize) -> Result<(usize, usize), &
     let count = word(dir.get(..2).ok_or(error)?, little) as usize;
     let entries = dir.get(2..2 + count * 12).ok_or(error)?;
     let mut size = (0, 0);
-    for entry in entries.chunks_exact(12) {
+    for entry in entries.as_chunks::<12>().0 {
         let tag = word(&entry[..2], little);
         if !matches!(tag, 256 | 257) { continue; }
         let stride = match word(&entry[2..4], little) { 3 => 2, 4 => 4, _ => 1 };
@@ -213,7 +213,7 @@ mod tests {
         ] {
             let bytes = super::super::hex_dec(encoded);
             let image = Tiff::parse(&bytes, 4096).unwrap().decode().unwrap();
-            for (y, row) in image.pixels.chunks_exact(19).enumerate() {
+            for (y, row) in image.pixels.as_chunks::<19>().0.iter().enumerate() {
                 for (x, &pixel) in row.iter().enumerate() {
                     let v = if y == 3 || y > 0 && (x+y)%7 < 3 {255} else {0};
                     assert_eq!(pixel, [v,v,v,255], "{x},{y}");

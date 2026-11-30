@@ -871,7 +871,9 @@ fn read_xml_operand(
                         if end >= 2 && (0xd800..=0xdbff).contains(&unit(&bytes[end - 2..end])) {
                             end -= 2;
                         }
-                        let text = char::decode_utf16(bytes[..end].chunks_exact(2).map(unit))
+                        let text = char::decode_utf16(
+                            bytes[..end].as_chunks::<2>().0.iter().map(|pair| unit(pair)),
+                        )
                             .collect::<Result<String, _>>()
                             .map_err(|_| invalid())?;
                         (end, std::borrow::Cow::Owned(text))
@@ -6590,14 +6592,14 @@ fn parse_yq_input_docs_with_meta(
         use config_mutations_rust::{value::Value, yaml::document::{self, Kind}};
         let value = if let Ok(doc) = &syntax
             && doc.nodes.iter().any(|node| node.kind == Kind::Mapping
-                && node.children.chunks_exact(2).any(|pair|
+                && node.children.as_chunks::<2>().0.iter().any(|pair|
                     doc.nodes[pair[0]].text.iter().any(|c| matches!(*c, 10 | 13 | 133 | 0x2028 | 0x2029))))
         {
             fn value(id: usize, doc: &document::Document, anchors: &mut BTreeMap<String, JVal>) -> JVal {
                 let node = &doc.nodes[id];
                 let text = String::from_utf16_lossy(&node.text);
                 let result = match node.kind {
-                    Kind::Mapping => JVal::Object(node.children.chunks_exact(2).map(|pair| {
+                    Kind::Mapping => JVal::Object(node.children.as_chunks::<2>().0.iter().map(|pair| {
                         (String::from_utf16_lossy(&doc.nodes[pair[0]].text), value(pair[1], doc, anchors))
                     }).collect()),
                     Kind::Sequence => JVal::Array(node.children.iter().map(|id| value(*id, doc, anchors)).collect()),
@@ -12495,7 +12497,7 @@ fn cmd_csvstat(args: &[String], stdin: &str, cwd: &str, fs: &dyn SafeBashFs) -> 
                         (
                             "value",
                             k.as_deref()
-                                .map_or_else(|| Report::Token("null".into()), &value),
+                                .map_or_else(|| Report::Token("null".into()), value),
                         ),
                         ("count", Report::Token(count.to_string())),
                     ])
@@ -17331,13 +17333,13 @@ fn cmd_xan(args: &[String], stdin: &str, cwd: &str, fs: &dyn SafeBashFs) -> Buil
                         .iter()
                         .cloned()
                         .reduce(f64::min)
-                        .map(&fmt_num)
+                        .map(fmt_num)
                         .unwrap_or_default();
                     let max_s = nums
                         .iter()
                         .cloned()
                         .reduce(f64::max)
-                        .map(&fmt_num)
+                        .map(fmt_num)
                         .unwrap_or_default();
                     (fmt_num(mean), fmt_num(var), fmt_num(std), min_s, max_s)
                 } else {

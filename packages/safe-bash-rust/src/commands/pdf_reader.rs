@@ -385,7 +385,9 @@ fn text(bytes: &[u8]) -> String {
     if let Some(utf16) = bytes.strip_prefix(&[0xfe, 0xff]) {
         return char::decode_utf16(
             utf16
-                .chunks_exact(2)
+                .as_chunks::<2>()
+                .0
+                .iter()
                 .map(|p| u16::from_be_bytes([p[0], p[1]])),
         )
         .map(|c| c.unwrap_or(char::REPLACEMENT_CHARACTER))
@@ -839,7 +841,9 @@ impl<'a> Objects<'a> {
         let ranges = match dict.get(b"Index") {
             None => vec![(0, size)],
             Some(Value::Array(v)) if v.len() % 2 == 0 => v
-                .chunks_exact(2)
+                .as_chunks::<2>()
+                .0
+                .iter()
                 .map(|p| Some((uint(p[0].word()?)?, uint(p[1].word()?)?)))
                 .collect::<Option<Vec<_>>>()?,
             _ => return None,

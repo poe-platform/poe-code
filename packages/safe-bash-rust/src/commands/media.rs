@@ -17704,7 +17704,7 @@ mod media_unit_tests {
         assert_eq!(r.exit_code, 0);
         let mut bytes = fs.read_file("/out.ts").unwrap();
         let mut stamps = [0u32, 22500, 8000].into_iter();
-        for p in bytes.chunks_exact_mut(188) {
+        for p in bytes.as_chunks_mut::<188>().0 {
             if p[1] & 0x5f == 0x41 && p[2] == 0 {
                 let n = stamps.next().unwrap();
                 let at = 4 + if p[3] & 32 != 0 {
@@ -17757,7 +17757,7 @@ mod media_unit_tests {
         assert_eq!(cmd_media_doc("ffmpeg", &args, "", "/", &fs).exit_code, 0);
         let ts = fs.read_file("/out.ts").unwrap();
         let mut m2ts = Vec::new();
-        for pkt in ts.chunks_exact(188) {
+        for pkt in ts.as_chunks::<188>().0 {
             m2ts.extend_from_slice(&[0; 4]);
             m2ts.extend_from_slice(pkt);
         }
@@ -26927,7 +26927,9 @@ mod media_unit_tests {
                 let bytes = fs.read_file("/out.tif").unwrap();
                 let ifd = u32::from_le_bytes(bytes[4..8].try_into().unwrap()) as usize;
                 let compression = bytes[ifd + 2..]
-                    .chunks_exact(12)
+                    .as_chunks::<12>()
+                    .0
+                    .iter()
                     .find(|e| e[..2] == 259u16.to_le_bytes())
                     .unwrap();
                 assert_eq!(
@@ -31153,11 +31155,13 @@ mod media_unit_tests {
             }
             if format == "s16le" {
                 let max = actual
-                    .chunks_exact(2)
-                    .zip(expected.chunks_exact(2))
+                    .as_chunks::<2>()
+                    .0
+                    .iter()
+                    .zip(expected.as_chunks::<2>().0.iter())
                     .map(|(a, b)| {
-                        (i32::from(i16::from_le_bytes(a.try_into().unwrap()))
-                            - i32::from(i16::from_le_bytes(b.try_into().unwrap())))
+                        (i32::from(i16::from_le_bytes(*a))
+                            - i32::from(i16::from_le_bytes(*b)))
                         .abs()
                     })
                     .max()
@@ -31171,11 +31175,13 @@ mod media_unit_tests {
                 assert_eq!(actual, expected, "{} native decoder rounding", text("name"));
             }
             let max = actual
-                .chunks_exact(4)
-                .zip(expected.chunks_exact(4))
+                .as_chunks::<4>()
+                .0
+                .iter()
+                .zip(expected.as_chunks::<4>().0.iter())
                 .map(|(a, b)| {
-                    let a = f32::from_le_bytes(a.try_into().unwrap());
-                    let b = f32::from_le_bytes(b.try_into().unwrap());
+                    let a = f32::from_le_bytes(*a);
+                    let b = f32::from_le_bytes(*b);
                     assert!(a.is_finite() && b.is_finite());
                     (a - b).abs()
                 })
@@ -31253,11 +31259,13 @@ mod media_unit_tests {
             }
             if format == "s16le" {
                 let max = actual
-                    .chunks_exact(2)
-                    .zip(expected.chunks_exact(2))
+                    .as_chunks::<2>()
+                    .0
+                    .iter()
+                    .zip(expected.as_chunks::<2>().0.iter())
                     .map(|(a, b)| {
-                        (i32::from(i16::from_le_bytes(a.try_into().unwrap()))
-                            - i32::from(i16::from_le_bytes(b.try_into().unwrap())))
+                        (i32::from(i16::from_le_bytes(*a))
+                            - i32::from(i16::from_le_bytes(*b)))
                         .abs()
                     })
                     .max()
@@ -31268,11 +31276,13 @@ mod media_unit_tests {
                 continue;
             }
             let max = actual
-                .chunks_exact(4)
-                .zip(expected.chunks_exact(4))
+                .as_chunks::<4>()
+                .0
+                .iter()
+                .zip(expected.as_chunks::<4>().0.iter())
                 .map(|(a, b)| {
-                    let a = f32::from_le_bytes(a.try_into().unwrap());
-                    let b = f32::from_le_bytes(b.try_into().unwrap());
+                    let a = f32::from_le_bytes(*a);
+                    let b = f32::from_le_bytes(*b);
                     assert!(a.is_finite() && b.is_finite());
                     (a - b).abs()
                 })
@@ -31500,13 +31510,17 @@ mod media_unit_tests {
                 continue;
             }
             let actual = pcm
-                .chunks_exact(4)
+                .as_chunks::<4>()
+                .0
+                .iter()
                 .skip(delay * channels as usize)
-                .map(|b| f64::from(f32::from_le_bytes(b.try_into().unwrap())));
+                .map(|b| f64::from(f32::from_le_bytes(*b)));
             let (mut signal, mut error) = (0., 0.);
             for (x, y) in expected
-                .chunks_exact(4)
-                .map(|b| f64::from(f32::from_le_bytes(b.try_into().unwrap())))
+                .as_chunks::<4>()
+                .0
+                .iter()
+                .map(|b| f64::from(f32::from_le_bytes(*b)))
                 .zip(actual)
             {
                 signal += x * x;
@@ -31626,9 +31640,9 @@ mod media_unit_tests {
             }
             let reference = hex_dec(text("pcm"));
             let (mut signal, mut error) = (0., 0.);
-            for (a, b) in pcm.chunks_exact(4).zip(reference.chunks_exact(4)) {
-                let a = f64::from(f32::from_le_bytes(a.try_into().unwrap()));
-                let b = f64::from(f32::from_le_bytes(b.try_into().unwrap()));
+            for (a, b) in pcm.as_chunks::<4>().0.iter().zip(reference.as_chunks::<4>().0.iter()) {
+                let a = f64::from(f32::from_le_bytes(*a));
+                let b = f64::from(f32::from_le_bytes(*b));
                 signal += b * b;
                 error += (a - b).powi(2);
             }
@@ -32012,9 +32026,9 @@ mod media_unit_tests {
                 continue;
             }
             let mut max = 0f32;
-            for (a, b) in actual.chunks_exact(4).zip(expected.chunks_exact(4)) {
-                let a = f32::from_le_bytes(a.try_into().unwrap());
-                let b = f32::from_le_bytes(b.try_into().unwrap());
+            for (a, b) in actual.as_chunks::<4>().0.iter().zip(expected.as_chunks::<4>().0.iter()) {
+                let a = f32::from_le_bytes(*a);
+                let b = f32::from_le_bytes(*b);
                 assert!(a.is_finite() && b.is_finite(), "{}", text("name"));
                 max = max.max((a - b).abs());
             }
@@ -32100,11 +32114,13 @@ mod media_unit_tests {
                 continue;
             }
             let max = actual
-                .chunks_exact(4)
-                .zip(expected.chunks_exact(4))
+                .as_chunks::<4>()
+                .0
+                .iter()
+                .zip(expected.as_chunks::<4>().0.iter())
                 .map(|(a, b)| {
-                    let a = f32::from_le_bytes(a.try_into().unwrap());
-                    let b = f32::from_le_bytes(b.try_into().unwrap());
+                    let a = f32::from_le_bytes(*a);
+                    let b = f32::from_le_bytes(*b);
                     assert!(
                         a.is_finite() && b.is_finite(),
                         "{}: nonfinite sample",
@@ -32837,8 +32853,8 @@ mod media_unit_tests {
                 if let Ok(pcm) = amr_wb::decode(std::iter::once(frame.as_slice()), 1024 * 1024) {
                     assert_eq!(pcm.len(), 1280);
                     assert!(
-                        pcm.chunks_exact(4)
-                            .all(|b| f32::from_le_bytes(b.try_into().unwrap()).is_finite())
+                        pcm.as_chunks::<4>().0.iter()
+                            .all(|b| f32::from_le_bytes(*b).is_finite())
                     );
                 }
             }
@@ -32910,8 +32926,8 @@ mod media_unit_tests {
                 if let Ok(pcm) = amr_nb::decode(std::iter::once(frame.as_slice()), 1024 * 1024) {
                     assert_eq!(pcm.len(), 640);
                     assert!(
-                        pcm.chunks_exact(4)
-                            .all(|b| f32::from_le_bytes(b.try_into().unwrap()).is_finite())
+                        pcm.as_chunks::<4>().0.iter()
+                            .all(|b| f32::from_le_bytes(*b).is_finite())
                     );
                 }
             }
@@ -33033,11 +33049,13 @@ mod media_unit_tests {
                     (actual.as_slice(), expected.as_slice())
                 };
                 let max = a
-                    .chunks_exact(2)
-                    .zip(b.chunks_exact(2))
+                    .as_chunks::<2>()
+                    .0
+                    .iter()
+                    .zip(b.as_chunks::<2>().0.iter())
                     .map(|(a, b)| {
-                        (i32::from(i16::from_le_bytes(a.try_into().unwrap()))
-                            - i32::from(i16::from_le_bytes(b.try_into().unwrap())))
+                        (i32::from(i16::from_le_bytes(*a))
+                            - i32::from(i16::from_le_bytes(*b)))
                         .abs()
                     })
                     .max()
@@ -33048,11 +33066,13 @@ mod media_unit_tests {
                 continue;
             }
             let max = actual
-                .chunks_exact(4)
-                .zip(expected.chunks_exact(4))
+                .as_chunks::<4>()
+                .0
+                .iter()
+                .zip(expected.as_chunks::<4>().0.iter())
                 .map(|(a, b)| {
-                    let a = f32::from_le_bytes(a.try_into().unwrap());
-                    let b = f32::from_le_bytes(b.try_into().unwrap());
+                    let a = f32::from_le_bytes(*a);
+                    let b = f32::from_le_bytes(*b);
                     assert!(
                         a.is_finite() && b.is_finite(),
                         "{} non-finite PCM",
@@ -33133,8 +33153,8 @@ mod media_unit_tests {
                 if let Ok((_, _, pcm)) = aac::decode_adts(&bytes, 0, 1024 * 1024) {
                     assert_eq!(pcm.len(), 4096);
                     assert!(
-                        pcm.chunks_exact(4)
-                            .all(|v| f32::from_le_bytes(v.try_into().unwrap()).is_finite())
+                        pcm.as_chunks::<4>().0.iter()
+                            .all(|v| f32::from_le_bytes(*v).is_finite())
                     );
                 }
             }
@@ -34170,11 +34190,13 @@ mod media_unit_tests {
                     let expected = hex_dec(expected);
                     actual.len() == expected.len()
                         && actual
-                            .chunks_exact(8)
-                            .zip(expected.chunks_exact(8))
+                            .as_chunks::<8>()
+                            .0
+                            .iter()
+                            .zip(expected.as_chunks::<8>().0.iter())
                             .all(|(a, b)| {
-                                (f64::from_le_bytes(a.try_into().unwrap())
-                                    - f64::from_le_bytes(b.try_into().unwrap()))
+                                (f64::from_le_bytes(*a)
+                                    - f64::from_le_bytes(*b))
                                 .abs()
                                     <= 1e-15
                             })
@@ -37431,14 +37453,14 @@ mod media_unit_tests {
             let bytes = fs.read_file("/out.wav").unwrap();
             let wave = ffmpeg_wave::Wave::read(&bytes).unwrap();
             assert_eq!(wave.data.len(), 2110);
-            for (i, sample) in wave.data.chunks_exact(2).enumerate() {
+            for (i, sample) in wave.data.as_chunks::<2>().0.iter().enumerate() {
                 let scalar = if filter == "anull" {
                     (1040..1055).contains(&i)
                 } else {
                     (16..31).contains(&i)
                 };
                 assert_eq!(
-                    i16::from_le_bytes(sample.try_into().unwrap()),
+                    i16::from_le_bytes(*sample),
                     if scalar { 0 } else { i16::MIN },
                     "{filter} frame {i}"
                 );

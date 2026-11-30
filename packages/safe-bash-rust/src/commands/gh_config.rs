@@ -15,7 +15,9 @@ pub(super) struct Config {
 fn entries(doc: &Document, node: usize) -> impl Iterator<Item = (String, usize)> + '_ {
     doc.nodes[node]
         .children
-        .chunks_exact(2)
+        .as_chunks::<2>()
+        .0
+        .iter()
         .filter_map(move |pair| {
             let key = &doc.nodes[pair[0]];
             (doc.nodes[node].kind == Kind::Mapping && key.kind == Kind::Scalar)
@@ -35,8 +37,8 @@ fn settings(doc: &Document, node: usize) -> BTreeMap<String, String> {
 
 fn decode_yaml(bytes: Vec<u8>) -> Option<String> {
     let text = if bytes.starts_with(&[0xff, 0xfe]) || bytes.starts_with(&[0xfe, 0xff]) {
-        let chunks = bytes[2..].chunks_exact(2);
-        if !chunks.remainder().is_empty() {
+        let (chunks, remainder) = bytes[2..].as_chunks::<2>();
+        if !remainder.is_empty() {
             return None;
         }
         let decode = if bytes[0] == 0xff {
@@ -44,7 +46,7 @@ fn decode_yaml(bytes: Vec<u8>) -> Option<String> {
         } else {
             u16::from_be_bytes
         };
-        let units: Vec<_> = chunks.map(|pair| decode([pair[0], pair[1]])).collect();
+        let units: Vec<_> = chunks.iter().map(|pair| decode([pair[0], pair[1]])).collect();
         String::from_utf16(&units).ok()?
     } else {
         let mut text = String::from_utf8(bytes).ok()?;
@@ -382,7 +384,9 @@ fn set_in(source: &[u16], doc: &Document, path: &[&str], value: &str) -> String 
     let name: Vec<_> = key.encode_utf16().collect();
     let found = root
         .children
-        .chunks_exact(2)
+        .as_chunks::<2>()
+        .0
+        .iter()
         .find(|p| doc.nodes[p[0]].kind == Kind::Scalar && doc.nodes[p[0]].text == name);
     let (colon, mut end) = mapping_slot(source, doc, id, &name);
     let flow = root.flow;

@@ -3542,9 +3542,11 @@ pub(super) fn encode_zip_members(
             // in the local header and drop any streaming descriptor on plain members.
             if record.offset64.is_some()
                 || record.local[18..26]
-                    .chunks_exact(4)
-                    .chain(record.central[20..28].chunks_exact(4))
-                    .any(|v| v == [255; 4])
+                    .as_chunks::<4>()
+                    .0
+                    .iter()
+                    .chain(record.central[20..28].as_chunks::<4>().0.iter())
+                    .any(|v| *v == [255; 4])
             {
                 out.extend_from_slice(record.descriptor);
                 wide_archive = true;
@@ -4190,9 +4192,9 @@ pub(super) fn zip_directory<'a>(
             (&mut central_offset, u32::MAX as usize),
         ]
         .into_iter()
-        .zip(wide[24..56].chunks_exact(8))
+        .zip(wide[24..56].as_chunks::<8>().0.iter())
         {
-            let value = usize::try_from(u64::from_le_bytes(bytes.try_into().unwrap()))
+            let value = usize::try_from(u64::from_le_bytes(*bytes))
                 .map_err(|_| "ZIP64 value exceeds address space")?;
             if *classic != sentinel && *classic != value {
                 return Err("ZIP inconsistent ZIP64 end record".into());

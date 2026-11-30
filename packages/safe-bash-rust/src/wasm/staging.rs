@@ -37,8 +37,10 @@ pub unsafe extern "C" fn safe_bash_owned_stage(
             return Err(invalid.into());
         }
         let stats = bytes
-            .chunks_exact(72)
-            .map(memory_receipt)
+            .as_chunks::<72>()
+            .0
+            .iter()
+            .map(|bytes| memory_receipt(bytes))
             .collect::<Result<Vec<_>, _>>()?;
         if op == 0 {
             let ([dir, name], [parent]) = (&paths[..], &stats[..]) else {

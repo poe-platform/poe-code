@@ -45,7 +45,7 @@ pub(super) fn read<'a>(
         .checked_sub(count * size_of::<Image>())
         .ok_or("image exceeds memory budget")?;
     let mut images = Vec::with_capacity(count);
-    for entry in bytes[6..directory].chunks_exact(16) {
+    for entry in bytes[6..directory].as_chunks::<16>().0 {
         let word = |i| u32::from_le_bytes(entry[i..i + 4].try_into().unwrap()) as u64;
         let (offset, length) = (word(12), word(8));
         if length < 8 || offset < directory as u64 || offset + length > bytes.len() as u64 {

@@ -173,7 +173,9 @@ fn channel(w: &mut Writer, spectrum: &[f64; 1024], bands: &[usize], offset: i32)
         }) {
             let table = &codebooks::SPECTRUM_TABLES[book - 1];
             costs[b][book] = q
-                .chunks_exact(2)
+                .as_chunks::<2>()
+                .0
+                .iter()
                 .map(|pair| {
                     usize::from(table.lens[pair_index(pair, book)])
                         + if book < 7 {
@@ -264,7 +266,7 @@ fn channel(w: &mut Writer, spectrum: &[f64; 1024], bands: &[usize], offset: i32)
         if books[b] == 0 {
             continue;
         }
-        for pair in quant[bands[b]..bands[b + 1]].chunks_exact(2) {
+        for pair in quant[bands[b]..bands[b + 1]].as_chunks::<2>().0 {
             let a = pair[0].unsigned_abs();
             let book = books[b];
             let table = &codebooks::SPECTRUM_TABLES[book - 1];
@@ -298,8 +300,10 @@ pub(in super::super) fn encode(
     }
     if pcm.len() % (channels as usize * 4) != 0
         || pcm
-            .chunks_exact(4)
-            .any(|b| !f32::from_le_bytes(b.try_into().unwrap()).is_finite())
+            .as_chunks::<4>()
+            .0
+            .iter()
+            .any(|b| !f32::from_le_bytes(*b).is_finite())
     {
         return Err("Invalid AAC PCM samples");
     }

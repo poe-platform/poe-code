@@ -166,7 +166,7 @@ fn qpdf_scales_centers_and_clips_the_effective_print_box() {
             let mut bounds = [200, 200, 0, 0];
             let mut red = 0;
             let mut blue = 0;
-            for (i, pixel) in pixels.chunks_exact(3).enumerate() {
+            for (i, pixel) in pixels.as_chunks::<3>().0.iter().enumerate() {
                 if pixel[0] >= 160 && pixel[1] <= 60 && pixel[2] <= 60 {
                     bounds[0] = bounds[0].min(i % 200);
                     bounds[1] = bounds[1].min(i / 200);

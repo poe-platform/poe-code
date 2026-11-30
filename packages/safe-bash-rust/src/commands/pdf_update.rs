@@ -103,7 +103,9 @@ impl Updates {
                         let units: Vec<_> = value.encode_utf16().collect();
                         edits.ids[usize::from(key == "PdfID1")] = Some(
                             units
-                                .chunks_exact(2)
+                                .as_chunks::<2>()
+                                .0
+                                .iter()
                                 .map(|p| {
                                     let s = String::from_utf16_lossy(p);
                                     let s = s.trim_start();

@@ -153,8 +153,10 @@ impl HostFs {
     fn parse_stat(data: &[u8]) -> Result<FileStat, String> {
         let (fixed, name) = data.split_at_checked(136).ok_or("EIO: invalid host stat")?;
         let numbers: Vec<_> = fixed
-            .chunks_exact(8)
-            .map(|b| f64::from_le_bytes(b.try_into().unwrap()))
+            .as_chunks::<8>()
+            .0
+            .iter()
+            .map(|b| f64::from_le_bytes(*b))
             .collect();
         let [
             mode,
@@ -344,7 +346,9 @@ impl crate::vfs::TrashBackend for HostFs {
             return Err("EIO: invalid trash listing".into());
         }
         Ok(fields
-            .chunks_exact(3)
+            .as_chunks::<3>()
+            .0
+            .iter()
             .map(|f| crate::vfs::TrashItem {
                 name: f[0].into(),
                 path: f[1].into(),

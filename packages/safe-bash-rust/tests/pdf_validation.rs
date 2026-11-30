@@ -62,7 +62,7 @@ fn rasterizers_accept_header_prefixes_and_ignore_unindexed_duplicates() {
     let ppm = fs.read_file("/page.ppm").unwrap();
     let pixels = ppm.strip_prefix(b"P6\n120 80\n255\n").unwrap();
     assert_eq!(pixels.len(), 120 * 80 * 3);
-    assert!(pixels.chunks_exact(3).all(|pixel| pixel == [255, 0, 0]));
+    assert!(pixels.as_chunks::<3>().0.iter().all(|pixel| *pixel == [255, 0, 0]));
 }
 
 fn pdf(objects: &[&str]) -> String {
@@ -188,7 +188,7 @@ fn valid_blank_and_vector_pages_still_render_after_xref_repair() {
             } else {
                 [255, 0, 0]
             };
-            assert!(pixels.chunks_exact(3).all(|pixel| pixel == expected));
+            assert!(pixels.as_chunks::<3>().0.iter().all(|pixel| *pixel == expected));
         }
     }
 }

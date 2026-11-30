@@ -525,10 +525,11 @@ fn decode_block(block: &[u8], limit: usize) -> Result<Vec<u64>, &'static str> {
         }
     }
     if let Some(history) = parts[4] {
-        let mut values = history.chunks_exact(2);
-        if !values.remainder().is_empty() {
+        let (values, remainder) = history.as_chunks::<2>();
+        if !remainder.is_empty() {
             return Err("Invalid WavPack history size");
         }
+        let mut values = values.iter();
         for pass in &mut passes {
             if values.len() == 0 {
                 break;
@@ -536,7 +537,7 @@ fn decode_block(block: &[u8], limit: usize) -> Result<Vec<u64>, &'static str> {
             let mut read = || {
                 let v = values.next().ok_or("Truncated WavPack history")?;
                 Ok::<_, &'static str>(
-                    exp2(i32::from(i16::from_le_bytes(v.try_into().unwrap())))? as i32
+                    exp2(i32::from(i16::from_le_bytes(*v)))? as i32
                 )
             };
             if pass.term > 8 {
@@ -1758,8 +1759,8 @@ mod tests {
             let doc=Document::read(&encoded,LIMIT).unwrap();
             assert_eq!(doc.bits,32);
             let pcm=doc.decode(LIMIT,Format::Float(64,false)).unwrap();
-            for (i,sample) in pcm.chunks_exact(8).enumerate() {
-                assert_eq!(f64::from_le_bytes(sample.try_into().unwrap()),f64::from(values[i%values.len()])/2147483648.);
+            for (i,sample) in pcm.as_chunks::<8>().0.iter().enumerate() {
+                assert_eq!(f64::from_le_bytes(*sample),f64::from(values[i%values.len()])/2147483648.);
             }
         }
     }
@@ -1880,9 +1881,9 @@ mod tests {
             let encoded = packets.concat();
             let doc = Document::read(&encoded, LIMIT).unwrap();
             let decoded = doc.decode(LIMIT,Format::Float(64,false)).unwrap();
-            for (i, sample) in decoded.chunks_exact(8).enumerate() {
+            for (i, sample) in decoded.as_chunks::<8>().0.iter().enumerate() {
                 assert_eq!(
-                    f64::from_le_bytes(sample.try_into().unwrap()),
+                    f64::from_le_bytes(*sample),
                     wave.format().sample(&bytes[i * usize::from(bits / 8)..])
                 );
             }
@@ -1945,7 +1946,7 @@ mod tests {
             );
             let pcm = doc.decode(LIMIT,Format::Float(64,false)).unwrap();
             assert_eq!(pcm.len(), frames as usize * channels as usize * 8);
-            for (i, sample) in pcm.chunks_exact(8).enumerate() {
+            for (i, sample) in pcm.as_chunks::<8>().0.iter().enumerate() {
                 let frame = i / channels as usize;
                 let channel = i % channels as usize;
                 let base = ((frame * 31337 + channel * 997) % 65536) as i64 - 32768;
@@ -1958,7 +1959,7 @@ mod tests {
                     expected = [-2147483648, 2147483647, -1, 0, 1, -2147483647][i];
                 }
                 assert_eq!(
-                    f64::from_le_bytes(sample.try_into().unwrap()),
+                    f64::from_le_bytes(*sample),
                     expected as f64 / 2f64.powi(bits as i32 - 1),
                     "{bits}-bit sample {i}"
                 );
@@ -1990,12 +1991,12 @@ mod tests {
                 (channels, 300, 3)
             );
             let pcm = doc.decode(LIMIT,Format::Float(64,false)).unwrap();
-            for (i, sample) in pcm.chunks_exact(8).enumerate() {
+            for (i, sample) in pcm.as_chunks::<8>().0.iter().enumerate() {
                 let value = ((i / channels as usize * 131 + i % channels as usize * 999) % 24000)
                     as i32
                     - 10000;
                 assert_eq!(
-                    f64::from_le_bytes(sample.try_into().unwrap()),
+                    f64::from_le_bytes(*sample),
                     f64::from(value) / 32768.
                 );
             }
@@ -2014,9 +2015,9 @@ mod tests {
             0x3f7fffff, 0x00800001, 0x40000001, 0xc0400000,
         ];
         assert_eq!(pcm.len(), bits.len() * 32 * 8);
-        for (i, sample) in pcm.chunks_exact(8).enumerate() {
+        for (i, sample) in pcm.as_chunks::<8>().0.iter().enumerate() {
             assert_eq!(
-                (f64::from_le_bytes(sample.try_into().unwrap()) as f32).to_bits(),
+                (f64::from_le_bytes(*sample) as f32).to_bits(),
                 bits[i % bits.len()]
             );
         }

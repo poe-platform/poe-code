@@ -5318,14 +5318,14 @@ pub(in super::super) fn remux(
     // An explicit MP4 output must not inherit QuickTime's file brand: it
     // changes how readers interpret ISO PCM entries and high sample rates.
     let brands = if opts.format == "mp4" && (brands.get(..4) == Some(b"qt  ")
-        || brands.get(8..).is_some_and(|b| b.chunks_exact(4).any(|tag| tag == b"qt  "))) {
+        || brands.get(8..).is_some_and(|b| b.as_chunks::<4>().0.iter().any(|tag| tag == b"qt  "))) {
         &[][..]
     } else { brands };
     let mov = opts.format == "mov"
         || brands.get(..4) == Some(b"qt  ")
         || brands
             .get(8..)
-            .is_some_and(|b| b.chunks_exact(4).any(|v| v == b"qt  "));
+            .is_some_and(|b| b.as_chunks::<4>().0.iter().any(|v| v == b"qt  "));
     let mut ftyp = Vec::new();
     ftyp.extend_from_slice(if mov {
         b"qt  "

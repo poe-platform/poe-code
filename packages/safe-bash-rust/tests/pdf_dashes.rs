@@ -44,7 +44,7 @@ fn attached_pdf_has_four_dashes_and_white_gaps() {
         let pixels = render(command, PDF);
         assert_eq!(&pixels[(50 * 100 + 25) * 3..][..3], &[255; 3], "{command}");
         assert_eq!(
-            pixels.chunks_exact(3).filter(|p| *p != [255; 3]).count(),
+            pixels.as_chunks::<3>().0.iter().filter(|p| **p != [255; 3]).count(),
             160,
             "{command}"
         );

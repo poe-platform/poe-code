@@ -84,7 +84,9 @@ fn cos(v: &J) -> Result<Value<'static>, String> {
             } else if let Some(h) = s.strip_prefix("b:") {
                 let chars: Vec<_> = h.trim().encode_utf16().collect();
                 let bytes = chars
-                    .chunks_exact(2)
+                    .as_chunks::<2>()
+                    .0
+                    .iter()
                     .map(|p| {
                         let s = String::from_utf16_lossy(p);
                         let s = s.trim_start();

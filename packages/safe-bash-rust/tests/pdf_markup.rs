@@ -209,7 +209,9 @@ fn review_annotations_without_appearances_are_visible_and_hideable() {
                 let ppm = fs.read_file("/decoded.ppm").unwrap();
                 let pixels = ppm.strip_prefix(b"P6\n100 100\n255\n").unwrap();
                 let colored = pixels
-                    .chunks_exact(3)
+                    .as_chunks::<3>()
+                    .0
+                    .iter()
                     .filter(|rgb| rgb.iter().any(|v| *v < 200))
                     .count();
                 if hide {

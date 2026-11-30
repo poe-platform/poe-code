@@ -23,15 +23,15 @@ export async function* orderedTextGlyphs(input:Iterable<PdfTextGlyph>|AsyncItera
       if(textDirection(glyph).diagonal&&(prefix===' '||prefix==='\t'))return;
       async function store(parts:AsyncIterable<string>){const position=backing.allocate(0);let byteLength=0;for await(const text of parts)for(let at=0;at<text.length;at+=2048){signal.throwIfAborted();const size=Math.min(2048,text.length-at),atByte=backing.allocate(size*2);for(let i=0;i<size;i++)view.setUint16(i*2,text.charCodeAt(at+i));await backing.write(atByte,buffer.subarray(0,size*2),{signal});byteLength+=size*2;}return {position,byteLength,storage:backing};}
       const storedUnicode=await store(glyphText(glyph,signal)),storedFontName=options.retainFontNames?await store(glyphFontName(glyph,signal)):undefined;
-      const value:PdfTextGlyph={unicode:prefix,charCode:glyph.charCode,bbox:[...glyph.bbox],baselineY:glyph.baselineY,advanceWidth:glyph.advanceWidth,matrix:[...glyph.matrix],fontSize:glyph.fontSize,...(glyph.type3FontSize!==undefined?{type3FontSize:glyph.type3FontSize,type3AdvanceWidth:glyph.type3AdvanceWidth}:{}),fontName:'',color:{...glyph.color},storedUnicode,...(storedFontName?{storedFontName}:{})};
+      const value:PdfTextGlyph={unicode:prefix,charCode:glyph.charCode,bbox:[...glyph.bbox],baselineY:glyph.baselineY,advanceWidth:glyph.advanceWidth,matrix:[...glyph.matrix],...(glyph.vertical?{vertical:true}:{}),fontSize:glyph.fontSize,...(glyph.type3FontSize!==undefined?{type3FontSize:glyph.type3FontSize,type3AdvanceWidth:glyph.type3AdvanceWidth}:{}),fontName:'',color:{...glyph.color},storedUnicode,...(storedFontName?{storedFontName}:{})};
       order.observe(value);
       type3 ||= value.type3FontSize!==undefined;
-      horizontal &&= value.matrix[0]>0&&value.matrix[1]===0;
+      horizontal &&= !value.vertical&&value.matrix[0]>0&&value.matrix[1]===0;
       lastRecord=await appendStoredRecord(backing,value,lastRecord,signal);if(firstRecord===-1)firstRecord=lastRecord;
       yield lastRecord;
     }
     for await(const original of input){signal.throwIfAborted();if(++work%64===0)await new Promise<void>(resolve=>setTimeout(resolve,0));
-      const glyph:PdfTextGlyph={unicode:original.unicode,renderMode:original.renderMode,charCode:original.charCode,bbox:[...original.bbox],baselineY:original.baselineY,advanceWidth:original.advanceWidth,matrix:[...original.matrix],fontSize:original.fontSize,...(original.type3FontSize!==undefined?{type3FontSize:original.type3FontSize,type3AdvanceWidth:original.type3AdvanceWidth}:{}),fontName:options.retainFontNames?original.fontName:'',color:{...original.color},
+      const glyph:PdfTextGlyph={unicode:original.unicode,renderMode:original.renderMode,charCode:original.charCode,bbox:[...original.bbox],baselineY:original.baselineY,advanceWidth:original.advanceWidth,matrix:[...original.matrix],...(original.vertical?{vertical:true}:{}),fontSize:original.fontSize,...(original.type3FontSize!==undefined?{type3FontSize:original.type3FontSize,type3AdvanceWidth:original.type3AdvanceWidth}:{}),fontName:options.retainFontNames?original.fontName:'',color:{...original.color},
         ...(options.retainFontNames&&original.storedFontName?{storedFontName:{...original.storedFontName}}:{}),
         ...(original.actualText!==undefined?{actualText:original.actualText}:{}),...(original.storedActualText?{storedActualText:{...original.storedActualText}}:{}),...(original.mcid!==undefined?{mcid:original.mcid}:{}),...(original.clipRect?{clipRect:[...original.clipRect]}:{})};
       if(pending&&pending.mcid===glyph.mcid&&await sameReplacement(pending,glyph,signal)){pending={...pending,bbox:mergeBBox(pending.bbox,glyph.bbox),advanceWidth:pending.advanceWidth+glyph.advanceWidth};continue;}

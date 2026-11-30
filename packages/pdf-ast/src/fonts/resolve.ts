@@ -71,6 +71,11 @@ export interface ResolvedPageFont {
   readonly storedEncoding?: StoredFontEncoding;
   readonly widths: Pick<ReadonlyMap<number, number>, "get" | "has"> | StoredFontWidths;
   readonly defaultWidth: number;
+  readonly verticalMetrics?: {
+    readonly originY: number;
+    readonly advance: number;
+    readonly widths?: readonly [ResolvedPageFont["widths"], ResolvedPageFont["widths"], ResolvedPageFont["widths"]];
+  };
   readonly ascent: number;
   readonly descent: number;
   readonly fontMatrix?: Matrix6 | undefined;
@@ -167,12 +172,24 @@ export function* resolvePageFontsSteps(rootRef: PdfCosRef | undefined, resources
             const result=yield {kind:"font-label",lookup:storedEncoding.glyphName,code};
             return result && "kind" in result && result.kind==="name" ? result.decoded : undefined;
         }
+        let encodingCMap:CMap|undefined;
+        let storedEncodingCMap:StoredCMap|undefined;
+        if(subtype==="Type0"&&encNode?.kind==="stream"){
+          const value=yield {kind:"decode",stream:encNode,purpose:"encoding-cmap"};
+          if(value instanceof Uint8Array)encodingCMap=parseCharacterCMap(value,allocationOptions);
+          else if(value&&"storedCMap" in value)storedEncodingCMap=value;
+          else if(value&&"lookup" in value)encodingCMap=value;
+          else throw new TypeError("Font decoder did not return an encoding CMap");
+        }
         const widths = options.resourceStorage ? new StoredFontWidths(options.resourceStorage,{...allocationOptions,...(options.signal?{signal:options.signal}:{})}) : new FontWidths(allocation);
-        function* setWidth(first:number,width:number,last=first):Generator<FontResolutionRequest,void,FontResolutionResult>{
-            if(widths instanceof StoredFontWidths)yield {kind:"font-width-set",widths,first,width,last};
-            else widths.set(first,width,last);
+        function* setWidth(first:number,width:number,last=first,table:FontWidths|StoredFontWidths=widths):Generator<FontResolutionRequest,void,FontResolutionResult>{
+            if(table instanceof StoredFontWidths)yield {kind:"font-width-set",widths:table,first,width,last};
+            else table.set(first,width,last);
         }
         let defaultWidth = 556;
+        let verticalMetrics: ResolvedPageFont["verticalMetrics"];
+        const vertical = subtype === "Type0" && (encNode?.kind === "name"
+            ? encNode.decoded.endsWith("-V") : (encodingCMap?.vertical ?? storedEncodingCMap?.vertical ?? false));
         let type3TextScale = 1, type3WidthPriority = 0;
         // ToUnicode labels codes; only the font's encoding determines their width.
         const isTwoByteCid = subtype === "Type0";
@@ -413,19 +430,49 @@ export function* resolvePageFontsSteps(rootRef: PdfCosRef | undefined, resources
                 }
             }
         }
+        if (vertical) {
+            let originY = 880, advance = -1000;
+            const defaults = cidDict ? yield* resolveArray(yield* field(cidDict, "DW2"), true) : undefined;
+            if (defaults) {
+                const cursor = arrayCursor(defaults);
+                const y = yield* resolve(yield* cursor.next()), w = yield* resolve(yield* cursor.next());
+                if (y?.kind === "number") originY = y.value;
+                if (w?.kind === "number") advance = w.value;
+            }
+            verticalMetrics = { originY, advance };
+            const entries = cidDict ? yield* resolveArray(yield* field(cidDict, "W2"), true) : undefined;
+            if (entries) {
+                const tables = [0, 1, 2].map(() => options.resourceStorage
+                    ? new StoredFontWidths(options.resourceStorage, {...allocationOptions, ...(options.signal ? {signal: options.signal} : {})})
+                    : new FontWidths(allocation)) as [FontWidths | StoredFontWidths, FontWidths | StoredFontWidths, FontWidths | StoredFontWidths];
+                const cursor = arrayCursor(entries);
+                while (cursor.remaining) {
+                    const first = yield* resolve(yield* cursor.next()), second = yield* resolve(yield* cursor.next(), true);
+                    if (first?.kind !== "number") continue;
+                    if (second?.kind === "array") {
+                        const nested = arrayCursor(second);
+                        for (let code = first.value; nested.remaining; code++) {
+                            for (let i = 0; i < 3; i++) {
+                                const value = yield* resolve(yield* nested.next());
+                                if (value?.kind === "number") yield* setWidth(code, value.value, code, tables[i]!);
+                            }
+                        }
+                    } else if (second?.kind === "number") {
+                        if (!Number.isSafeInteger(first.value) || !Number.isSafeInteger(second.value))
+                            throw new PdfError("E_LIMIT", "Unsafe PDF vertical font width range");
+                        for (let i = 0; i < 3; i++) {
+                            const value = yield* resolve(yield* cursor.next());
+                            if (value?.kind === "number") yield* setWidth(first.value, value.value, second.value, tables[i]!);
+                        }
+                    }
+                }
+                verticalMetrics = { originY, advance, widths: tables };
+            }
+        }
         const standardOutlines = !embeddedTrueType && !storedTrueType && !embeddedCff && subtype !== "Type3" ? getStandardFontOutlines(baseFont, options.onAllocation ? allocationOptions : {}) : undefined;
         for (const [code, unicode] of standardOutlines?.defaultUnicode ?? []) {
             if (!differences.has(code))
                 differences.set(code, unicode);
-        }
-        let encodingCMap:CMap|undefined;
-        let storedEncodingCMap:StoredCMap|undefined;
-        if(subtype==="Type0"&&encNode?.kind==="stream"){
-          const value=yield {kind:"decode",stream:encNode,purpose:"encoding-cmap"};
-          if(value instanceof Uint8Array)encodingCMap=parseCharacterCMap(value,allocationOptions);
-          else if(value&&"storedCMap" in value)storedEncodingCMap=value;
-          else if(value&&"lookup" in value)encodingCMap=value;
-          else throw new TypeError("Font decoder did not return an encoding CMap");
         }
         fonts.set(fName, {
             name: fName,
@@ -440,6 +487,7 @@ export function* resolvePageFontsSteps(rootRef: PdfCosRef | undefined, resources
             glyphNames,
             widths,
             defaultWidth,
+            ...(verticalMetrics ? { verticalMetrics } : {}),
             ascent: ascent?.kind === "number" && ascent.value !== 0 ? Math.abs(ascent.value) / 1000 : metrics.ascender / 1000,
             descent: descent?.kind === "number" && descent.value !== 0 ? -Math.abs(descent.value) / 1000 : metrics.descender / 1000,
             fontMatrix,

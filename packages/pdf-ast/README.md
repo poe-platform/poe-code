@@ -192,6 +192,8 @@ Keep the backing alive while using these tokens, arrays or events.
 `parseToUnicodeCMap(mapping).iterateBytes(bytes)` decode text characters lazily.
 Vertical CID text uses the encoding CMap writing mode, DW2/W2 advances and
 glyph origins, preserving columns in both buffered and retained extraction.
+Vertical CID text uses the encoding CMap writing mode, DW2/W2 advances and
+glyph origins, preserving columns in both buffered and retained extraction.
 They avoid token-sized string copies and glyph arrays; returning early stops
 reading the token. `readCMapCharacters` and `decodeBytes` remain buffered
 convenience APIs. The shared page evaluator uses lazy glyph decoding.

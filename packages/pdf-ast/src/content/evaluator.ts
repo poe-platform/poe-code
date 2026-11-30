@@ -1181,13 +1181,13 @@ export function* evaluateContentSteps(params: Omit<PdfContentEvaluationOptions, 
   }
 
 
-  function* fontWidth(font:ResolvedPageFont,code:number):EvaluationWork<number|undefined>{
-    if("storedWidths" in font.widths){
-      const reply=yield {kind:"font-width",widths:font.widths,code};
+  function* fontWidth(font:ResolvedPageFont,code:number,widths=font.widths):EvaluationWork<number|undefined>{
+    if("storedWidths" in widths){
+      const reply=yield {kind:"font-width",widths,code};
       if(!reply||!("kind" in reply)||reply.kind!=="resolved")throw new TypeError("Expected font width");
       return reply.node?.kind==="number"?reply.node.value:undefined;
     }
-    return font.widths.get(code);
+    return widths.get(code);
   }
 
   function* decodeTokenGlyphs(
@@ -2089,6 +2089,15 @@ export function* evaluateContentSteps(params: Omit<PdfContentEvaluationOptions, 
               const [px, py] = [totalMatrix[4], totalMatrix[5] + st.rise];
               const effectiveFontSize = st.fontSize * Math.hypot(totalMatrix[0], totalMatrix[1]);
               let advance1000 = item.advance1000;
+              const vertical = font?.verticalMetrics;
+              let verticalAdvance = vertical?.advance ?? 0, originX = 0, originY = 0;
+              if (vertical) {
+                const cid = item.cid ?? item.charCode;
+                const metrics = vertical.widths;
+                verticalAdvance = (metrics ? yield* fontWidth(font!, cid, metrics[0]) : undefined) ?? vertical.advance;
+                originX = -((metrics ? yield* fontWidth(font!, cid, metrics[1]) : undefined) ?? advance1000 / 2) * st.fontSize / 1000 * scaleH;
+                originY = -((metrics ? yield* fontWidth(font!, cid, metrics[2]) : undefined) ?? vertical.originY) * st.fontSize / 1000;
+              }
               let evaluatedType3 = false;
               let glyphPaint: PdfEvaluatedPath | undefined;
               if (font?.subtype === "Type3" && font.charProcs && depth < 8) {
@@ -2116,7 +2125,7 @@ export function* evaluateContentSteps(params: Omit<PdfContentEvaluationOptions, 
                   }
                   if (st.textRenderMode !== 3) {
                     const textSpaceMatrix = multiplyMatrices(
-                      [st.fontSize * scaleH, 0, 0, st.fontSize, 0, st.rise],
+                      [st.fontSize * scaleH, 0, 0, st.fontSize, originX, st.rise + originY],
                       totalMatrix
                     );
                     const glyphCtm = multiplyMatrices(fm, textSpaceMatrix);
@@ -2190,7 +2199,7 @@ export function* evaluateContentSteps(params: Omit<PdfContentEvaluationOptions, 
                 }
                 if (glyphOutline.length > 0 || storedGlyph?.count) {
                   const textSpaceMatrix = multiplyMatrices(
-                    [st.fontSize * scaleH, 0, 0, st.fontSize, 0, st.rise],
+                    [st.fontSize * scaleH, 0, 0, st.fontSize, originX, st.rise + originY],
                     totalMatrix
                   );
                   const transformedGlyphSegs: PdfPathSegment[] = [];
@@ -2251,15 +2260,23 @@ export function* evaluateContentSteps(params: Omit<PdfContentEvaluationOptions, 
                   evaluatedType3 = false;
                 }
               }
-              const advUser = ((advance1000 * st.fontSize) / 1000 + st.charSpace + (item.isSpace ? st.wordSpace : 0)) * scaleH;
-              // Ordinary word boundaries use the glyph width without spacing.
-              // Type 3 ordering needs the full advance to reconstruct font-space positions.
+              const spacing = st.charSpace + (item.isSpace ? st.wordSpace : 0);
+              const advUser = vertical ? verticalAdvance * st.fontSize / 1000 + spacing
+                : (advance1000 * st.fontSize / 1000 + spacing) * scaleH;
+              // Vertical advance is independent of DW and horizontal scaling.
               const [nextX, nextY] = transformPoint(totalMatrix,
                 font?.type3TextScale !== undefined ? advUser : advance1000 * st.fontSize / 1000 * scaleH, 0);
-              const glyphWidth = Math.max(
-                Math.hypot(nextX - px, nextY - py),
-                (advance1000 * effectiveFontSize) / 1000
-              );
+              const glyphWidth = vertical
+                ? Math.abs(verticalAdvance * st.fontSize / 1000) * Math.hypot(totalMatrix[2], totalMatrix[3])
+                : Math.max(Math.hypot(nextX - px, nextY - py), advance1000 * effectiveFontSize / 1000);
+              let bbox: [number, number, number, number] = [px, py + effectiveFontSize * (font?.descent ?? -0.2), px + glyphWidth, py + effectiveFontSize * (font?.ascent ?? 0.8)];
+              if (vertical) {
+                const x0 = originX, x1 = originX + advance1000 * st.fontSize / 1000 * scaleH;
+                const y0 = originY + st.rise + st.fontSize * (font?.descent ?? -0.2);
+                const y1 = originY + st.rise + st.fontSize * (font?.ascent ?? 0.8);
+                const corners = [[x0, y0], [x0, y1], [x1, y0], [x1, y1]].map(([x, y]) => transformPoint(totalMatrix, x!, y!));
+                bbox = [Math.min(...corners.map(p => p[0])), Math.min(...corners.map(p => p[1])), Math.max(...corners.map(p => p[0])), Math.max(...corners.map(p => p[1]))];
+              }
               yield* emit({ kind: "glyph", value: {
                 // Empty or separately painted glyphs must not use fallback outlines,
                 // but their PDF rendering mode still determines text visibility.
@@ -2269,7 +2286,8 @@ export function* evaluateContentSteps(params: Omit<PdfContentEvaluationOptions, 
                 fontName: font?.baseFont ?? st.fontName,
                 fontSize: effectiveFontSize,
                 ...(font?.type3TextScale !== undefined ? { type3FontSize: effectiveFontSize * font.type3TextScale, type3AdvanceWidth: ((advance1000 / 1000 * (font.type3WidthScale ?? 1) * st.fontSize) + st.charSpace + (item.isSpace ? st.wordSpace : 0)) * scaleH * Math.hypot(totalMatrix[0], totalMatrix[1]) } : {}),
-                bbox: [px, py + effectiveFontSize * (font?.descent ?? -0.2), px + glyphWidth, py + effectiveFontSize * (font?.ascent ?? 0.8)],
+                bbox,
+                ...(vertical ? { vertical: true } : {}),
                 baselineY: py,
                 advanceWidth: glyphWidth,
                 matrix: totalMatrix,
@@ -2280,7 +2298,7 @@ export function* evaluateContentSteps(params: Omit<PdfContentEvaluationOptions, 
                 mcid,
                 ...(typeof actualText === "string" ? { actualText } : actualText ? { storedActualText: actualText } : {}),
               } });
-              tm = multiplyMatrices([1, 0, 0, 1, advUser, 0], tm);
+              tm = multiplyMatrices([1, 0, 0, 1, vertical ? 0 : advUser, vertical ? advUser : 0], tm);
             }
           };
 
@@ -2338,8 +2356,10 @@ export function* evaluateContentSteps(params: Omit<PdfContentEvaluationOptions, 
                   if (part.kind === "string") {
                     yield* emitTokenBytes(part);
                   } else if (part.kind === "number") {
-                    const shiftUser = ((-part.value * st.fontSize) / 1000) * (st.horizScale / 100);
-                    tm = multiplyMatrices([1, 0, 0, 1, shiftUser, 0], tm);
+                    const font = yield* selectedFont(st.fontOverride ? [st.fontOverride] : activeFonts, st.fontName);
+                    const vertical = !!font?.verticalMetrics;
+                    const shiftUser = -part.value * st.fontSize / 1000 * (vertical ? 1 : st.horizScale / 100);
+                    tm = multiplyMatrices([1, 0, 0, 1, vertical ? 0 : shiftUser, vertical ? shiftUser : 0], tm);
                   }
                   item = items.next();
                 }

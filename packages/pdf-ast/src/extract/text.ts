@@ -49,7 +49,7 @@ export function extractPageFromDisplayList(
   }
 
   const lines: PdfTextLine[] = [];
-  const type3 = options.wordBreakThreshold === undefined && options.mode !== "raw" && glyphs.some(g => g.type3FontSize !== undefined) && glyphs.every(g => g.matrix[0] > 0 && g.matrix[1] === 0);
+  const type3 = options.wordBreakThreshold === undefined && options.mode !== "raw" && glyphs.some(g => g.type3FontSize !== undefined) && glyphs.every(g => !g.vertical && g.matrix[0] > 0 && g.matrix[1] === 0);
   if (type3) {
     const pool: Type3Word[] = [], words: PdfTextWord[] = [];
     let current: PdfPlacedGlyph[] = [], baseline = 0;

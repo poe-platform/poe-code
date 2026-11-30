@@ -251,6 +251,8 @@ export interface PdfSoftMask {
 }
 
 export interface PdfPlacedGlyph {
+  /** CID writing mode: advance down the text Y axis without rotating glyph outlines. */
+  readonly vertical?: boolean;
   /** Glyph paint geometry, kept separate from page drawings for extraction. */
   readonly outline?: PdfEvaluatedPath | undefined;
   readonly charCode: number;

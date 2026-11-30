@@ -23,6 +23,7 @@ function stringRamp(base:string,offset:number):string{
 
 export class StoredCMap {
   readonly storedCMap=true;
+  vertical=false;
   readonly mappings:RangeTree;
   readonly spaces:RangeTree[];
   constructor(readonly storage:PdfPixelStorage,readonly unicode:boolean,readonly signal?:AbortSignal){
@@ -71,7 +72,8 @@ export async function parseStoredCMap(nextToken:()=>Promise<CosToken|undefined>,
   try{while(!step.done){signal?.throwIfAborted();if(++requests%256===0){await new Promise<void>(resolve=>setTimeout(resolve,0));signal?.throwIfAborted();}
     const action=step.value;
     if(action.kind==="token"){step=program.next(await nextToken());continue;}
-    if(action.kind==="codespace")await map.spaces[action.length-1]!.assign(action.low,action.high,1);
+    if(action.kind==="writing-mode")map.vertical=action.vertical;
+    else if(action.kind==="codespace")await map.spaces[action.length-1]!.assign(action.low,action.high,1);
     else if(action.kind==="one")await map.mappings.assign(action.low,action.low,await map.descriptor(action.value,action.low));
     else if(action.kind==="range"){if(admitRange(action.high-action.low+1))await map.mappings.assign(action.low,action.high,await map.descriptor(action.value,action.low,true));}
     else if(action.kind==="array-start"){arrayHead=0;arrayTail=0;arrayCount=0;arrayLow=action.low;arrayHigh=action.high;}

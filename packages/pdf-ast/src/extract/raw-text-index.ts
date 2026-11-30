@@ -161,7 +161,7 @@ export class PdfRawTextIndex {
         const next = possibleSpace ? await text.next() : undefined;
         const direction = textDirection(glyph);
         if (line && (ordered ? (glyph as PdfOrderedTextGlyph).lineStart : !sameTextLine(direction.diagonal ? lastGlyph! : lineReference!, glyph, true))) await flushLine();
-        const geometry: PdfTextGeometry = { matrix: [...glyph.matrix], bbox: [...glyph.bbox], baselineY: glyph.baselineY, fontSize: glyph.fontSize, advanceWidth: glyph.advanceWidth };
+        const geometry: PdfTextGeometry = { matrix: [...glyph.matrix], ...(glyph.vertical ? {vertical:true} : {}), bbox: [...glyph.bbox], baselineY: glyph.baselineY, fontSize: glyph.fontSize, advanceWidth: glyph.advanceWidth };
         if (!line) { lineReference = geometry; lastGlyph = geometry; }
         line ??= { type3Size: ordered && (glyph as PdfOrderedTextGlyph).wordStart!==undefined ? glyph.type3FontSize : undefined, baseline: glyph.baselineY, firstWord: 0, lastWord: 0, count: 0, fontSize: 12, prefix: "", prefixStarted: false };
 
@@ -201,7 +201,7 @@ export class PdfRawTextIndex {
         // Paint captures/outlines are irrelevant to text grouping. Do not retain
         // them with ActualText's one pending normalized glyph.
         const projected: PdfRawTextGlyph = { charCode: glyph.charCode, unicode: glyph.unicode, renderMode: glyph.renderMode, bbox: [...glyph.bbox], baselineY: glyph.baselineY,
-          advanceWidth: glyph.advanceWidth, matrix: [...glyph.matrix], fontSize: glyph.fontSize, fontName: this.options.retainFontNames?glyph.fontName:"", color: { ...glyph.color },
+          advanceWidth: glyph.advanceWidth, matrix: [...glyph.matrix], ...(glyph.vertical ? {vertical:true} : {}), fontSize: glyph.fontSize, fontName: this.options.retainFontNames?glyph.fontName:"", color: { ...glyph.color },
           ...(this.options.retainFontNames&&glyph.storedFontName?{storedFontName:{...glyph.storedFontName}}:{}),
           ...(glyph.actualText !== undefined ? { actualText: glyph.actualText } : {}), ...(glyph.storedActualText ? { storedActualText: { ...glyph.storedActualText } } : {}), ...(glyph.mcid !== undefined ? { mcid: glyph.mcid } : {}),
           ...(glyph.clipRect ? { clipRect: [...glyph.clipRect] } : {}) };

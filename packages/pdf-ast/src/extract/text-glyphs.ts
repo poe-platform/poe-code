@@ -1,7 +1,7 @@
 import type { PdfPlacedGlyph } from "../ast.js";
 import type { ExtractTextOptions } from "./text.js";
 
-export type PdfTextGeometry = Pick<PdfPlacedGlyph, "matrix" | "bbox" | "baselineY" | "advanceWidth" | "fontSize">;
+export type PdfTextGeometry = Pick<PdfPlacedGlyph, "vertical" | "matrix" | "bbox" | "baselineY" | "advanceWidth" | "fontSize">;
 
 export function mergeBBox(
   a: readonly [number, number, number, number],
@@ -21,8 +21,8 @@ export function glyphDirection(g: PdfTextGeometry): {
   readonly along: number;
   readonly normal: number;
 } {
-  const a = g.matrix[0] ?? 1;
-  const b = g.matrix[1] ?? 0;
+  const a = g.vertical ? -g.matrix[2] : g.matrix[0] ?? 1;
+  const b = g.vertical ? -g.matrix[3] : g.matrix[1] ?? 0;
   const len = Math.hypot(a, b) || 1;
   const ux = a / len;
   const uy = b / len;
@@ -41,7 +41,8 @@ export function textDirection(g: PdfTextGeometry) {
   const direction = glyphDirection(g);
   const diagonal = Math.abs(direction.ux) > 0.1 && Math.abs(direction.uy) > 0.1;
   if (!diagonal) return { ...direction, diagonal, advance: g.advanceWidth };
-  const [a, b, c, d, x, y] = g.matrix;
+  const [ga, gb, gc, gd, x, y] = g.matrix;
+  const [a, b, c, d] = g.vertical ? [-gc, -gd, ga, gb] : [ga, gb, gc, gd];
   const horizontal = Math.abs(a * d) > Math.abs(b * c);
   const ux = horizontal ? (a > 0 || d < 0 ? 1 : -1) : 0;
   const uy = horizontal ? 0 : (c < 0 ? 1 : -1);
@@ -149,7 +150,13 @@ export function transformTextGlyph(glyph: PdfPlacedGlyph, transform: ExtractText
   const [a, b, c, d, e, f] = transform, [ga, gb, gc, gd, gx, gy] = glyph.matrix;
   const x = a * gx + c * gy + e, y = b * gx + d * gy + f;
   const dx = x - gx, dy = y - gy;
-  const bbox: [number, number, number, number] = [glyph.bbox[0] + dx, glyph.bbox[1] + dy, glyph.bbox[2] + dx, glyph.bbox[3] + dy];
+  let bbox: [number, number, number, number] = [glyph.bbox[0] + dx, glyph.bbox[1] + dy, glyph.bbox[2] + dx, glyph.bbox[3] + dy];
+  if (glyph.vertical) {
+    const [x0, y0, x1, y1] = glyph.bbox;
+    const xs = [a*x0+c*y0+e, a*x0+c*y1+e, a*x1+c*y0+e, a*x1+c*y1+e];
+    const ys = [b*x0+d*y0+f, b*x0+d*y1+f, b*x1+d*y0+f, b*x1+d*y1+f];
+    bbox = [Math.min(...xs), Math.min(...ys), Math.max(...xs), Math.max(...ys)];
+  }
   let clipRect = glyph.clipRect;
   if (clipRect) {
     const [x0, y0, x1, y1] = clipRect;

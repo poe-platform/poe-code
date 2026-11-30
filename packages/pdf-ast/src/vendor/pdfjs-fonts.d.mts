@@ -114,6 +114,7 @@ export interface Type1Program {
 }
 
 export class CMap {
+  vertical: boolean;
   constructor(builtInCMap?: boolean, onAllocation?: (bytes: number) => void);
   codespaceRanges: number[][];
   numCodespaceRanges: number;

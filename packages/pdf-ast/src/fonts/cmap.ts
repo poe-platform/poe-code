@@ -53,7 +53,7 @@ export function* parseToUnicodeCMapSteps(options:PdfFontAllocationOptions={}):Ge
   return unicodeMap(yield* parseCMapTokens(allocation),allocation);
 }
 
-export type CMapAction = {kind:"token"} | {kind:"codespace";length:number;low:number;high:number}
+export type CMapAction = {kind:"token"} | {kind:"writing-mode";vertical:boolean} | {kind:"codespace";length:number;low:number;high:number}
   | {kind:"one";low:number;value:number|string}
   | {kind:"range";low:number;high:number;value:number|string;numeric:boolean}
   | {kind:"array-start";low:number;high:number} | {kind:"array-item";value:number|string} | {kind:"array-end"};
@@ -63,6 +63,11 @@ export function* parseCMapActions():Generator<CMapAction,void,CosToken|undefined
   let inferredLength=1,section="",codespaces=0;
   while(true){
     const source=yield {kind:"token"};if(!source)break;
+    if(source.kind==="name"&&source.decoded==="WMode"){
+      const mode=yield {kind:"token"};
+      if(mode?.kind==="number")yield {kind:"writing-mode",vertical:mode.value===1};
+      continue;
+    }
     if(source.kind==="keyword"){if(source.value==="endcmap")break;section=source.value;continue;}
     if(!isString(source)||source.bytes.length<1||source.bytes.length>4)continue;
     if(!["begincodespacerange","beginbfchar","begincidchar","beginbfrange","begincidrange"].includes(section))continue;
@@ -95,7 +100,8 @@ function* parseCMapTokens(allocation:PdfFontAllocation):Generator<void,CMap,CosT
   let step=actions.next(),array:Array<number|string>=[],low=0,high=0;
   while(!step.done){const action=step.value;
     if(action.kind==="token"){step=actions.next(yield);continue;}
-    if(action.kind==="codespace")cmap.addCodespaceRange(action.length,action.low,action.high);
+    if(action.kind==="writing-mode")cmap.vertical=action.vertical;
+    else if(action.kind==="codespace")cmap.addCodespaceRange(action.length,action.low,action.high);
     else if(action.kind==="one")cmap.mapOne(action.low,action.value);
     else if(action.kind==="array-start"){array=[];low=action.low;high=action.high;}
     else if(action.kind==="array-item"){allocation.admit(8);array.push(action.value);}

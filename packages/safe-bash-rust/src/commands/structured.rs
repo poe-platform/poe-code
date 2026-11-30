@@ -33192,17 +33192,29 @@ fn eval_sql_row_value(
         if base == SQL_NULL {
             return Ok(SQL_NULL.to_string());
         }
-        let text = if let Some(bytes) = sql_blob_bytes(&base) {
-            String::from_utf8_lossy(&bytes).into_owned()
-        } else {
-            sql_value_text(&base).to_string()
-        };
-        return Ok(text
-            .chars()
-            .next()
-            .filter(|&c| c != '\0')
-            .map(|c| (c as u32).to_string())
-            .unwrap_or_else(|| SQL_NULL.to_string()));
+        let bytes = sql_text_bytes(&base);
+        let mut code = u32::from(bytes.first().copied().unwrap_or(0));
+        if code == 0 {
+            return Ok(SQL_NULL.to_string());
+        }
+        // SQLite consumes all continuation bytes, including malformed sequences.
+        if code >= 0xc0 {
+            code &= match code {
+                0xc0..=0xdf => 0x1f,
+                0xe0..=0xef => 0x0f,
+                0xf0..=0xf7 => 7,
+                0xf8..=0xfb => 3,
+                0xfc..=0xfd => 1,
+                _ => 0,
+            };
+            for &byte in bytes[1..].iter().take_while(|&&byte| byte & 0xc0 == 0x80) {
+                code = (code << 6).wrapping_add(u32::from(byte & 0x3f));
+            }
+            if code < 0x80 || code & 0xffff_f800 == 0xd800 || code & 0xffff_fffe == 0xfffe {
+                code = 0xfffd;
+            }
+        }
+        return Ok((code as i32).to_string());
     }
     if upper.starts_with("UNHEX(") && s.ends_with(')') {
         let args = split_top_level_comma(&s[6..s.len() - 1]);

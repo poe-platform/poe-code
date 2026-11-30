@@ -113,5 +113,245 @@
     "name": "literal marker name",
     "input": "SELECT unicode('BLOB:6100'),typeof(unicode('BLOB:6100')),unicode('BLOB:6100') IS NULL;\nCREATE TABLE operands(value); INSERT INTO operands VALUES('BLOB:6100');\nSELECT unicode(value),typeof(unicode(value)),unicode(value) IS NULL FROM operands;\n",
     "stdout": "66|integer|0\n66|integer|0\n"
+  },
+  {
+    "name": "blob UTF-8 bytes 80",
+    "input": "SELECT unicode(x'80'),typeof(unicode(x'80'));\nCREATE TABLE operands(value); INSERT INTO operands VALUES(x'80');\nSELECT unicode(value),typeof(unicode(value)) FROM operands;\n",
+    "stdout": "128|integer\n128|integer\n"
+  },
+  {
+    "name": "text UTF-8 bytes 80",
+    "input": "SELECT unicode(CAST(x'80' AS TEXT)),typeof(unicode(CAST(x'80' AS TEXT)));\nCREATE TABLE operands(value); INSERT INTO operands VALUES(CAST(x'80' AS TEXT));\nSELECT unicode(value),typeof(unicode(value)) FROM operands;\n",
+    "stdout": "128|integer\n128|integer\n"
+  },
+  {
+    "name": "blob UTF-8 bytes bf",
+    "input": "SELECT unicode(x'bf'),typeof(unicode(x'bf'));\nCREATE TABLE operands(value); INSERT INTO operands VALUES(x'bf');\nSELECT unicode(value),typeof(unicode(value)) FROM operands;\n",
+    "stdout": "191|integer\n191|integer\n"
+  },
+  {
+    "name": "text UTF-8 bytes bf",
+    "input": "SELECT unicode(CAST(x'bf' AS TEXT)),typeof(unicode(CAST(x'bf' AS TEXT)));\nCREATE TABLE operands(value); INSERT INTO operands VALUES(CAST(x'bf' AS TEXT));\nSELECT unicode(value),typeof(unicode(value)) FROM operands;\n",
+    "stdout": "191|integer\n191|integer\n"
+  },
+  {
+    "name": "blob UTF-8 bytes ff",
+    "input": "SELECT unicode(x'ff'),typeof(unicode(x'ff'));\nCREATE TABLE operands(value); INSERT INTO operands VALUES(x'ff');\nSELECT unicode(value),typeof(unicode(value)) FROM operands;\n",
+    "stdout": "65533|integer\n65533|integer\n"
+  },
+  {
+    "name": "text UTF-8 bytes ff",
+    "input": "SELECT unicode(CAST(x'ff' AS TEXT)),typeof(unicode(CAST(x'ff' AS TEXT)));\nCREATE TABLE operands(value); INSERT INTO operands VALUES(CAST(x'ff' AS TEXT));\nSELECT unicode(value),typeof(unicode(value)) FROM operands;\n",
+    "stdout": "65533|integer\n65533|integer\n"
+  },
+  {
+    "name": "blob UTF-8 bytes c0",
+    "input": "SELECT unicode(x'c0'),typeof(unicode(x'c0'));\nCREATE TABLE operands(value); INSERT INTO operands VALUES(x'c0');\nSELECT unicode(value),typeof(unicode(value)) FROM operands;\n",
+    "stdout": "65533|integer\n65533|integer\n"
+  },
+  {
+    "name": "text UTF-8 bytes c0",
+    "input": "SELECT unicode(CAST(x'c0' AS TEXT)),typeof(unicode(CAST(x'c0' AS TEXT)));\nCREATE TABLE operands(value); INSERT INTO operands VALUES(CAST(x'c0' AS TEXT));\nSELECT unicode(value),typeof(unicode(value)) FROM operands;\n",
+    "stdout": "65533|integer\n65533|integer\n"
+  },
+  {
+    "name": "blob UTF-8 bytes c1",
+    "input": "SELECT unicode(x'c1'),typeof(unicode(x'c1'));\nCREATE TABLE operands(value); INSERT INTO operands VALUES(x'c1');\nSELECT unicode(value),typeof(unicode(value)) FROM operands;\n",
+    "stdout": "65533|integer\n65533|integer\n"
+  },
+  {
+    "name": "text UTF-8 bytes c1",
+    "input": "SELECT unicode(CAST(x'c1' AS TEXT)),typeof(unicode(CAST(x'c1' AS TEXT)));\nCREATE TABLE operands(value); INSERT INTO operands VALUES(CAST(x'c1' AS TEXT));\nSELECT unicode(value),typeof(unicode(value)) FROM operands;\n",
+    "stdout": "65533|integer\n65533|integer\n"
+  },
+  {
+    "name": "blob UTF-8 bytes c080",
+    "input": "SELECT unicode(x'c080'),typeof(unicode(x'c080'));\nCREATE TABLE operands(value); INSERT INTO operands VALUES(x'c080');\nSELECT unicode(value),typeof(unicode(value)) FROM operands;\n",
+    "stdout": "65533|integer\n65533|integer\n"
+  },
+  {
+    "name": "text UTF-8 bytes c080",
+    "input": "SELECT unicode(CAST(x'c080' AS TEXT)),typeof(unicode(CAST(x'c080' AS TEXT)));\nCREATE TABLE operands(value); INSERT INTO operands VALUES(CAST(x'c080' AS TEXT));\nSELECT unicode(value),typeof(unicode(value)) FROM operands;\n",
+    "stdout": "65533|integer\n65533|integer\n"
+  },
+  {
+    "name": "blob UTF-8 bytes c180",
+    "input": "SELECT unicode(x'c180'),typeof(unicode(x'c180'));\nCREATE TABLE operands(value); INSERT INTO operands VALUES(x'c180');\nSELECT unicode(value),typeof(unicode(value)) FROM operands;\n",
+    "stdout": "65533|integer\n65533|integer\n"
+  },
+  {
+    "name": "text UTF-8 bytes c180",
+    "input": "SELECT unicode(CAST(x'c180' AS TEXT)),typeof(unicode(CAST(x'c180' AS TEXT)));\nCREATE TABLE operands(value); INSERT INTO operands VALUES(CAST(x'c180' AS TEXT));\nSELECT unicode(value),typeof(unicode(value)) FROM operands;\n",
+    "stdout": "65533|integer\n65533|integer\n"
+  },
+  {
+    "name": "blob UTF-8 bytes c2",
+    "input": "SELECT unicode(x'c2'),typeof(unicode(x'c2'));\nCREATE TABLE operands(value); INSERT INTO operands VALUES(x'c2');\nSELECT unicode(value),typeof(unicode(value)) FROM operands;\n",
+    "stdout": "65533|integer\n65533|integer\n"
+  },
+  {
+    "name": "text UTF-8 bytes c2",
+    "input": "SELECT unicode(CAST(x'c2' AS TEXT)),typeof(unicode(CAST(x'c2' AS TEXT)));\nCREATE TABLE operands(value); INSERT INTO operands VALUES(CAST(x'c2' AS TEXT));\nSELECT unicode(value),typeof(unicode(value)) FROM operands;\n",
+    "stdout": "65533|integer\n65533|integer\n"
+  },
+  {
+    "name": "blob UTF-8 bytes c280",
+    "input": "SELECT unicode(x'c280'),typeof(unicode(x'c280'));\nCREATE TABLE operands(value); INSERT INTO operands VALUES(x'c280');\nSELECT unicode(value),typeof(unicode(value)) FROM operands;\n",
+    "stdout": "128|integer\n128|integer\n"
+  },
+  {
+    "name": "text UTF-8 bytes c280",
+    "input": "SELECT unicode(CAST(x'c280' AS TEXT)),typeof(unicode(CAST(x'c280' AS TEXT)));\nCREATE TABLE operands(value); INSERT INTO operands VALUES(CAST(x'c280' AS TEXT));\nSELECT unicode(value),typeof(unicode(value)) FROM operands;\n",
+    "stdout": "128|integer\n128|integer\n"
+  },
+  {
+    "name": "blob UTF-8 bytes c2ff",
+    "input": "SELECT unicode(x'c2ff'),typeof(unicode(x'c2ff'));\nCREATE TABLE operands(value); INSERT INTO operands VALUES(x'c2ff');\nSELECT unicode(value),typeof(unicode(value)) FROM operands;\n",
+    "stdout": "65533|integer\n65533|integer\n"
+  },
+  {
+    "name": "text UTF-8 bytes c2ff",
+    "input": "SELECT unicode(CAST(x'c2ff' AS TEXT)),typeof(unicode(CAST(x'c2ff' AS TEXT)));\nCREATE TABLE operands(value); INSERT INTO operands VALUES(CAST(x'c2ff' AS TEXT));\nSELECT unicode(value),typeof(unicode(value)) FROM operands;\n",
+    "stdout": "65533|integer\n65533|integer\n"
+  },
+  {
+    "name": "blob UTF-8 bytes e08080",
+    "input": "SELECT unicode(x'e08080'),typeof(unicode(x'e08080'));\nCREATE TABLE operands(value); INSERT INTO operands VALUES(x'e08080');\nSELECT unicode(value),typeof(unicode(value)) FROM operands;\n",
+    "stdout": "65533|integer\n65533|integer\n"
+  },
+  {
+    "name": "text UTF-8 bytes e08080",
+    "input": "SELECT unicode(CAST(x'e08080' AS TEXT)),typeof(unicode(CAST(x'e08080' AS TEXT)));\nCREATE TABLE operands(value); INSERT INTO operands VALUES(CAST(x'e08080' AS TEXT));\nSELECT unicode(value),typeof(unicode(value)) FROM operands;\n",
+    "stdout": "65533|integer\n65533|integer\n"
+  },
+  {
+    "name": "blob UTF-8 bytes eda080",
+    "input": "SELECT unicode(x'eda080'),typeof(unicode(x'eda080'));\nCREATE TABLE operands(value); INSERT INTO operands VALUES(x'eda080');\nSELECT unicode(value),typeof(unicode(value)) FROM operands;\n",
+    "stdout": "65533|integer\n65533|integer\n"
+  },
+  {
+    "name": "text UTF-8 bytes eda080",
+    "input": "SELECT unicode(CAST(x'eda080' AS TEXT)),typeof(unicode(CAST(x'eda080' AS TEXT)));\nCREATE TABLE operands(value); INSERT INTO operands VALUES(CAST(x'eda080' AS TEXT));\nSELECT unicode(value),typeof(unicode(value)) FROM operands;\n",
+    "stdout": "65533|integer\n65533|integer\n"
+  },
+  {
+    "name": "blob UTF-8 bytes efbfbe",
+    "input": "SELECT unicode(x'efbfbe'),typeof(unicode(x'efbfbe'));\nCREATE TABLE operands(value); INSERT INTO operands VALUES(x'efbfbe');\nSELECT unicode(value),typeof(unicode(value)) FROM operands;\n",
+    "stdout": "65533|integer\n65533|integer\n"
+  },
+  {
+    "name": "text UTF-8 bytes efbfbe",
+    "input": "SELECT unicode(CAST(x'efbfbe' AS TEXT)),typeof(unicode(CAST(x'efbfbe' AS TEXT)));\nCREATE TABLE operands(value); INSERT INTO operands VALUES(CAST(x'efbfbe' AS TEXT));\nSELECT unicode(value),typeof(unicode(value)) FROM operands;\n",
+    "stdout": "65533|integer\n65533|integer\n"
+  },
+  {
+    "name": "blob UTF-8 bytes efbfbf",
+    "input": "SELECT unicode(x'efbfbf'),typeof(unicode(x'efbfbf'));\nCREATE TABLE operands(value); INSERT INTO operands VALUES(x'efbfbf');\nSELECT unicode(value),typeof(unicode(value)) FROM operands;\n",
+    "stdout": "65533|integer\n65533|integer\n"
+  },
+  {
+    "name": "text UTF-8 bytes efbfbf",
+    "input": "SELECT unicode(CAST(x'efbfbf' AS TEXT)),typeof(unicode(CAST(x'efbfbf' AS TEXT)));\nCREATE TABLE operands(value); INSERT INTO operands VALUES(CAST(x'efbfbf' AS TEXT));\nSELECT unicode(value),typeof(unicode(value)) FROM operands;\n",
+    "stdout": "65533|integer\n65533|integer\n"
+  },
+  {
+    "name": "blob UTF-8 bytes f0808080",
+    "input": "SELECT unicode(x'f0808080'),typeof(unicode(x'f0808080'));\nCREATE TABLE operands(value); INSERT INTO operands VALUES(x'f0808080');\nSELECT unicode(value),typeof(unicode(value)) FROM operands;\n",
+    "stdout": "65533|integer\n65533|integer\n"
+  },
+  {
+    "name": "text UTF-8 bytes f0808080",
+    "input": "SELECT unicode(CAST(x'f0808080' AS TEXT)),typeof(unicode(CAST(x'f0808080' AS TEXT)));\nCREATE TABLE operands(value); INSERT INTO operands VALUES(CAST(x'f0808080' AS TEXT));\nSELECT unicode(value),typeof(unicode(value)) FROM operands;\n",
+    "stdout": "65533|integer\n65533|integer\n"
+  },
+  {
+    "name": "blob UTF-8 bytes f4908080",
+    "input": "SELECT unicode(x'f4908080'),typeof(unicode(x'f4908080'));\nCREATE TABLE operands(value); INSERT INTO operands VALUES(x'f4908080');\nSELECT unicode(value),typeof(unicode(value)) FROM operands;\n",
+    "stdout": "1114112|integer\n1114112|integer\n"
+  },
+  {
+    "name": "text UTF-8 bytes f4908080",
+    "input": "SELECT unicode(CAST(x'f4908080' AS TEXT)),typeof(unicode(CAST(x'f4908080' AS TEXT)));\nCREATE TABLE operands(value); INSERT INTO operands VALUES(CAST(x'f4908080' AS TEXT));\nSELECT unicode(value),typeof(unicode(value)) FROM operands;\n",
+    "stdout": "1114112|integer\n1114112|integer\n"
+  },
+  {
+    "name": "blob UTF-8 bytes f5808080",
+    "input": "SELECT unicode(x'f5808080'),typeof(unicode(x'f5808080'));\nCREATE TABLE operands(value); INSERT INTO operands VALUES(x'f5808080');\nSELECT unicode(value),typeof(unicode(value)) FROM operands;\n",
+    "stdout": "1310720|integer\n1310720|integer\n"
+  },
+  {
+    "name": "text UTF-8 bytes f5808080",
+    "input": "SELECT unicode(CAST(x'f5808080' AS TEXT)),typeof(unicode(CAST(x'f5808080' AS TEXT)));\nCREATE TABLE operands(value); INSERT INTO operands VALUES(CAST(x'f5808080' AS TEXT));\nSELECT unicode(value),typeof(unicode(value)) FROM operands;\n",
+    "stdout": "1310720|integer\n1310720|integer\n"
+  },
+  {
+    "name": "blob UTF-8 bytes f888808080",
+    "input": "SELECT unicode(x'f888808080'),typeof(unicode(x'f888808080'));\nCREATE TABLE operands(value); INSERT INTO operands VALUES(x'f888808080');\nSELECT unicode(value),typeof(unicode(value)) FROM operands;\n",
+    "stdout": "2097152|integer\n2097152|integer\n"
+  },
+  {
+    "name": "text UTF-8 bytes f888808080",
+    "input": "SELECT unicode(CAST(x'f888808080' AS TEXT)),typeof(unicode(CAST(x'f888808080' AS TEXT)));\nCREATE TABLE operands(value); INSERT INTO operands VALUES(CAST(x'f888808080' AS TEXT));\nSELECT unicode(value),typeof(unicode(value)) FROM operands;\n",
+    "stdout": "2097152|integer\n2097152|integer\n"
+  },
+  {
+    "name": "blob UTF-8 bytes fc8480808080",
+    "input": "SELECT unicode(x'fc8480808080'),typeof(unicode(x'fc8480808080'));\nCREATE TABLE operands(value); INSERT INTO operands VALUES(x'fc8480808080');\nSELECT unicode(value),typeof(unicode(value)) FROM operands;\n",
+    "stdout": "67108864|integer\n67108864|integer\n"
+  },
+  {
+    "name": "text UTF-8 bytes fc8480808080",
+    "input": "SELECT unicode(CAST(x'fc8480808080' AS TEXT)),typeof(unicode(CAST(x'fc8480808080' AS TEXT)));\nCREATE TABLE operands(value); INSERT INTO operands VALUES(CAST(x'fc8480808080' AS TEXT));\nSELECT unicode(value),typeof(unicode(value)) FROM operands;\n",
+    "stdout": "67108864|integer\n67108864|integer\n"
+  },
+  {
+    "name": "blob UTF-8 bytes fe",
+    "input": "SELECT unicode(x'fe'),typeof(unicode(x'fe'));\nCREATE TABLE operands(value); INSERT INTO operands VALUES(x'fe');\nSELECT unicode(value),typeof(unicode(value)) FROM operands;\n",
+    "stdout": "65533|integer\n65533|integer\n"
+  },
+  {
+    "name": "text UTF-8 bytes fe",
+    "input": "SELECT unicode(CAST(x'fe' AS TEXT)),typeof(unicode(CAST(x'fe' AS TEXT)));\nCREATE TABLE operands(value); INSERT INTO operands VALUES(CAST(x'fe' AS TEXT));\nSELECT unicode(value),typeof(unicode(value)) FROM operands;\n",
+    "stdout": "65533|integer\n65533|integer\n"
+  },
+  {
+    "name": "blob UTF-8 bytes ff8080808080",
+    "input": "SELECT unicode(x'ff8080808080'),typeof(unicode(x'ff8080808080'));\nCREATE TABLE operands(value); INSERT INTO operands VALUES(x'ff8080808080');\nSELECT unicode(value),typeof(unicode(value)) FROM operands;\n",
+    "stdout": "65533|integer\n65533|integer\n"
+  },
+  {
+    "name": "text UTF-8 bytes ff8080808080",
+    "input": "SELECT unicode(CAST(x'ff8080808080' AS TEXT)),typeof(unicode(CAST(x'ff8080808080' AS TEXT)));\nCREATE TABLE operands(value); INSERT INTO operands VALUES(CAST(x'ff8080808080' AS TEXT));\nSELECT unicode(value),typeof(unicode(value)) FROM operands;\n",
+    "stdout": "65533|integer\n65533|integer\n"
+  },
+  {
+    "name": "blob UTF-8 bytes c28080",
+    "input": "SELECT unicode(x'c28080'),typeof(unicode(x'c28080'));\nCREATE TABLE operands(value); INSERT INTO operands VALUES(x'c28080');\nSELECT unicode(value),typeof(unicode(value)) FROM operands;\n",
+    "stdout": "8192|integer\n8192|integer\n"
+  },
+  {
+    "name": "text UTF-8 bytes c28080",
+    "input": "SELECT unicode(CAST(x'c28080' AS TEXT)),typeof(unicode(CAST(x'c28080' AS TEXT)));\nCREATE TABLE operands(value); INSERT INTO operands VALUES(CAST(x'c28080' AS TEXT));\nSELECT unicode(value),typeof(unicode(value)) FROM operands;\n",
+    "stdout": "8192|integer\n8192|integer\n"
+  },
+  {
+    "name": "blob UTF-8 bytes c2bfbfbfbfbfbfbfbfbf",
+    "input": "SELECT unicode(x'c2bfbfbfbfbfbfbfbfbf'),typeof(unicode(x'c2bfbfbfbfbfbfbfbfbf'));\nCREATE TABLE operands(value); INSERT INTO operands VALUES(x'c2bfbfbfbfbfbfbfbfbf');\nSELECT unicode(value),typeof(unicode(value)) FROM operands;\n",
+    "stdout": "-1|integer\n-1|integer\n"
+  },
+  {
+    "name": "text UTF-8 bytes c2bfbfbfbfbfbfbfbfbf",
+    "input": "SELECT unicode(CAST(x'c2bfbfbfbfbfbfbfbfbf' AS TEXT)),typeof(unicode(CAST(x'c2bfbfbfbfbfbfbfbfbf' AS TEXT)));\nCREATE TABLE operands(value); INSERT INTO operands VALUES(CAST(x'c2bfbfbfbfbfbfbfbfbf' AS TEXT));\nSELECT unicode(value),typeof(unicode(value)) FROM operands;\n",
+    "stdout": "-1|integer\n-1|integer\n"
+  },
+  {
+    "name": "blob UTF-8 bytes c1808080808080",
+    "input": "SELECT unicode(x'c1808080808080'),typeof(unicode(x'c1808080808080'));\nCREATE TABLE operands(value); INSERT INTO operands VALUES(x'c1808080808080');\nSELECT unicode(value),typeof(unicode(value)) FROM operands;\n",
+    "stdout": "65533|integer\n65533|integer\n"
+  },
+  {
+    "name": "text UTF-8 bytes c1808080808080",
+    "input": "SELECT unicode(CAST(x'c1808080808080' AS TEXT)),typeof(unicode(CAST(x'c1808080808080' AS TEXT)));\nCREATE TABLE operands(value); INSERT INTO operands VALUES(CAST(x'c1808080808080' AS TEXT));\nSELECT unicode(value),typeof(unicode(value)) FROM operands;\n",
+    "stdout": "65533|integer\n65533|integer\n"
   }
 ]

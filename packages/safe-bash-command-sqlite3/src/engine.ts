@@ -9228,11 +9228,25 @@ export class SqliteDatabase {
             return String.fromCodePoint(codePoint >= 0 && codePoint <= 0x10ffff ? codePoint : 0xfffd);
           })
           .join("");
-      case "UNICODE":
+      case "UNICODE": {
         if (a0 === null) {
           return null;
         }
-        return toSqlString(a0).codePointAt(0) || null;
+        const bytes = a0 instanceof Uint8Array ? a0 : encodeSqlText(toSqlString(a0));
+        let code = bytes[0] ?? 0;
+        if (code === 0) return null;
+        // SQLite consumes all continuation bytes, including malformed sequences.
+        if (code >= 0xc0) {
+          code &= code < 0xe0 ? 0x1f : code < 0xf0 ? 0x0f
+            : code < 0xf8 ? 7 : code < 0xfc ? 3 : code < 0xfe ? 1 : 0;
+          for (let i = 1; i < bytes.length && (bytes[i]! & 0xc0) === 0x80; i++) {
+            yield;
+            code = ((code << 6) + (bytes[i]! & 0x3f)) >>> 0;
+          }
+          if (code < 0x80 || (code & 0xfffff800) === 0xd800 || (code & 0xfffffffe) === 0xfffe) code = 0xfffd;
+        }
+        return code | 0;
+      }
       case "HEX": {
         if (a0 === null) {
           return "";

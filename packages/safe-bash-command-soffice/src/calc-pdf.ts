@@ -1,3 +1,4 @@
+import { xlsxConditionalSheets } from "./xlsx-conditional.js";
 import { calcCharts } from "./calc-charts.js";
 import type { Codec, ImportedValue, CellValue, Sheet, Cell } from "@poe-code/spreadsheet-engine";
 import { createOdfXml, odfAttributes, odfChildren, odfObject, odfNamespaces } from "@poe-code/spreadsheet-engine/codecs/odf-write-support";
@@ -93,7 +94,7 @@ export const calcPdf: Codec = {
       return value.kind === "boolean" ? value.value : value.kind === "number" && value.value !== 0;
     }
     const sheets: Sheet[] = [];
-    for (const sheet of book.sheets) {
+    for (const sheet of await xlsxConditionalSheets(book, context)) {
       if (!sheet.view?.odf) {
         sheets.push({ ...sheet, unsupportedRecords: [...(sheet.unsupportedRecords ?? []), ...(await calcCharts(book, sheet, context))] });
         continue;

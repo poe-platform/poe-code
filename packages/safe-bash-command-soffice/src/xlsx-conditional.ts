@@ -1,0 +1,97 @@
+import { formatA1, parseA1, type Cell, type Sheet, type Workbook } from "@poe-code/spreadsheet-engine";
+import type { CapabilityContext } from "@poe-code/spreadsheet-engine/contracts";
+import { metadataNode, type MetadataNode } from "@poe-code/spreadsheet-engine/codecs/xlsx-write-support";
+import { odfAttributes, odfChildren } from "@poe-code/spreadsheet-engine/codecs/odf-write-support";
+import { readXlsxDifferentialFill } from "@poe-code/spreadsheet-format-xlsx/xlsx-styles";
+import { parseExpression } from "@poe-code/spreadsheet-engine/formulas/parser";
+import { excelGrammar, gnumericGrammar } from "@poe-code/spreadsheet-engine/formulas/conventions";
+import { serializeExpression, serializeReference } from "@poe-code/spreadsheet-engine/formulas/serialization";
+import { recalculateWorkbook } from "@poe-code/spreadsheet-engine/formulas/recalculation";
+import { printWork } from "@poe-code/spreadsheet-engine/rendering/print/pagination";
+
+const main = "http://schemas.openxmlformats.org/spreadsheetml/2006/main";
+const extension = "http://schemas.microsoft.com/office/spreadsheetml/2009/9/main";
+const excel = "http://schemas.microsoft.com/office/excel/2006/main";
+
+/** Evaluate retained OOXML cell comparisons before painting, without changing source styles. */
+export async function xlsxConditionalSheets(book: Workbook, context: CapabilityContext): Promise<readonly Sheet[]> {
+  const tick = printWork(context);
+  const metadata = (book.unsupportedRecords ?? []).filter(record => ["theme", "dxfs"].includes(record.kind)).map(record => metadataNode(record.data, tick));
+  const theme = metadata.find(node => node?.name === "theme");
+  const dxfs = metadata.find(node => node?.name === "dxfs" && node.namespace === main)?.children;
+  let helper = "__Calc_xlsx_conditions";
+  while (book.sheets.some(sheet => sheet.name === helper || sheet.id === helper)) { tick(); helper += "_"; }
+  const evaluations: Cell[] = [];
+  const pending: { cell: Cell; rule: MetadataNode; fill: Readonly<Record<string, string | number>> }[] = [];
+  const operators: Record<string, string> = { equal: "=", notEqual: "<>", lessThan: "<", lessThanOrEqual: "<=", greaterThan: ">", greaterThanOrEqual: ">=" };
+  for (const sheet of book.sheets) {
+    const groups: MetadataNode[] = [];
+    for (const record of sheet.unsupportedRecords ?? []) {
+      tick();
+      if (!["conditionalFormatting", "extLst"].includes(record.kind)) continue;
+      const node = metadataNode(record.data, tick);
+      if (node?.name === "conditionalFormatting" && node.namespace === main) groups.push(node);
+      if (node?.name === "extLst" && node.namespace === main) for (const ext of node.children) {
+        for (const container of ext.children) if (container.name === "conditionalFormattings" && container.namespace === extension)
+          groups.push(...container.children.filter(child => child.name === "conditionalFormatting" && child.namespace === extension));
+      }
+    }
+    const rules = groups.flatMap(group => {
+      const sqref = group.attributes.sqref ?? group.children.find(node => node.name === "sqref" && node.namespace === excel)?.text ?? "";
+      const ranges = sqref.split(" ").filter(Boolean).map(range => {
+        tick();
+        const [first, last] = range.split(":");
+        return { first: parseA1(first!), last: parseA1(last ?? first!) };
+      });
+      return group.children.filter(rule => rule.name === "cfRule" && rule.namespace === group.namespace)
+        .map(rule => ({ rule, ranges }));
+    }).sort((a, b) => Number(a.rule.attributes.priority) - Number(b.rule.attributes.priority));
+    for (const { rule, ranges } of rules) {
+      tick();
+      const operator = operators[rule.attributes.operator ?? ""], type = rule.attributes.type;
+      if (type !== "cellIs" || !ranges.length || !operator && !["between", "notBetween"].includes(rule.attributes.operator ?? "")) continue;
+      const formulas = rule.children.filter(node => node.name === "formula" && node.namespace === main || node.name === "f" && node.namespace === excel);
+      if (!formulas[0]) continue;
+      const dxf = rule.children.find(node => node.name === "dxf" && node.namespace === extension) ?? dxfs?.[Number(rule.attributes.dxfId)];
+      const fill = dxf ? readXlsxDifferentialFill(dxf, theme) : {};
+      const base = ranges[0]!.first, address = formatA1(base.row, base.column);
+      const expression = operator ? `${address}${operator}(${formulas[0].text})` : formulas[1]
+        ? `${rule.attributes.operator === "notBetween" ? "NOT" : ""}(AND(${address}>=(${formulas[0].text}),${address}<=(${formulas[1].text})))` : undefined;
+      if (!expression) continue;
+      const parsed = parseExpression("=" + expression, { grammar: excelGrammar, workbook: book, position: { sheet: sheet.id, ...base },
+        signal: context.signal, onWork: tick, maximumDepth: context.limits.formulaDepth });
+      if (!parsed.ok) throw new Error("Invalid XLSX conditional formula");
+      for (const cell of sheet.cells) {
+        tick();
+        if (!ranges.some(range => cell.row >= range.first.row && cell.row <= range.last.row && cell.column >= range.first.column && cell.column <= range.last.column)) continue;
+        const position = { sheet: sheet.id, row: cell.row, column: cell.column };
+        const formula = serializeExpression({ ...parsed.document, position }, gnumericGrammar, false, false, {
+          reference: ref => serializeReference({ ...ref.first, sheetRelative: false, sheet: ref.first.sheet ?? sheet.name },
+            ref.last ? { ...ref.last, sheetRelative: false, sheet: ref.last.sheet ?? ref.first.sheet ?? sheet.name } : undefined, gnumericGrammar, position)
+        });
+        evaluations.push({ row: evaluations.length, column: 0, value: { kind: "blank" }, formula, formulaDirty: true });
+        pending.push({ cell, rule, fill });
+      }
+    }
+  }
+  if (!pending.length) return book.sheets;
+  const calculated = await recalculateWorkbook({ ...book, sheets: [...book.sheets.map(sheet => ({ id: sheet.id, name: sheet.name,
+    cells: sheet.cells.map(cell => ({ row: cell.row, column: cell.column, value: cell.cachedResult ?? cell.value })) })),
+    { id: helper, name: helper, cells: evaluations }] }, context);
+  const overlays = new Map<Cell, Record<string, string | number>>(), stopped = new Set<Cell>();
+  for (const result of calculated.sheets.at(-1)!.cells) {
+    tick();
+    const { cell, rule, fill } = pending[result.row]!;
+    if (stopped.has(cell) || result.value.kind !== "boolean" || !result.value.value) continue;
+    overlays.set(cell, { ...fill, ...overlays.get(cell) });
+    if (["1", "true"].includes(rule.attributes.stopIfTrue ?? "")) stopped.add(cell);
+  }
+  return book.sheets.map(sheet => ({ ...sheet, cells: sheet.cells.map(cell => {
+    const fill = overlays.get(cell);
+    if (!fill || !Object.keys(fill).length) return cell;
+    const canonical = cell.style?.gnumeric;
+    return { ...cell, style: { ...cell.style, gnumeric: { name: "Style", namespace: "http://www.gnumeric.org/v10.dtd", text: "",
+      attributes: Object.entries({ ...odfAttributes(canonical), ...fill }).map(([name, value]) => ({ name, namespace: "", value: String(value) })),
+      children: odfChildren(canonical) } } };
+  }) }));
+}

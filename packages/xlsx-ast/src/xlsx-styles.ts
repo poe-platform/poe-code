@@ -1,6 +1,7 @@
 import type { XmlElement } from "@poe-code/safe-fs/xml";
 import { SsconvertError, type CapabilityContext } from "@poe-code/spreadsheet-engine/contracts";
 import type { ImportedValue, RichTextRun } from "@poe-code/spreadsheet-ast";
+import type { MetadataNode } from "@poe-code/spreadsheet-engine/codecs/xlsx-write-support";
 import { xlsxNamespaces } from "./xlsx-schema.js";
 import { decodeXlsxString } from "@poe-code/spreadsheet-engine/codecs/xlsx-strings";
 
@@ -16,11 +17,19 @@ const patterns: Readonly<Record<string, number>> = { none: 0, solid: 1, darkGray
 const borderStyles: Readonly<Record<string, number>> = { none: 0, thin: 1, medium: 2, dashed: 3, dotted: 4, thick: 5, double: 6, hair: 7, mediumDashed: 8, dashDot: 9, mediumDashDot: 10, dashDotDot: 11, mediumDashDotDot: 12, slantDashDot: 13 };
 const underlines: Readonly<Record<string, number>> = { none: 0, single: 1, double: 2, singleAccounting: 3, doubleAccounting: 4 };
 interface Style { readonly format?: string; readonly style: Readonly<Record<string, ImportedValue>>; }
-function attribute(node: XmlElement | undefined, name: string): string | undefined { return node?.attributes.find(a => a.localName === name && !a.namespace)?.value; }
-function children(node: XmlElement | undefined, name: string): XmlElement[] {
-  return node?.children.filter(c => c.localName === name && (xlsxNamespaces.XL_NS_SS!.includes(c.namespace) || !knownNamespaces.has(c.namespace) && !c.name.includes(":"))) ?? [];
+type SourceNode = XmlElement | MetadataNode;
+function name(node: SourceNode): string { return "localName" in node ? node.localName : node.name; }
+function attribute(node: SourceNode | undefined, name: string): string | undefined {
+  return !node ? undefined : "localName" in node ? node.attributes.find(a => a.localName === name && !a.namespace)?.value : node.attributes[name];
 }
-function child(node: XmlElement | undefined, name: string): XmlElement | undefined { return children(node, name)[0]; }
+function children(node: XmlElement | undefined, localName: string): XmlElement[];
+function children(node: SourceNode | undefined, localName: string): SourceNode[];
+function children(node: SourceNode | undefined, localName: string): SourceNode[] {
+  return node?.children.filter(c => name(c) === localName && (xlsxNamespaces.XL_NS_SS!.includes(c.namespace) || !knownNamespaces.has(c.namespace) && !c.name.includes(":"))) ?? [];
+}
+function child(node: XmlElement | undefined, name: string): XmlElement | undefined;
+function child(node: SourceNode | undefined, name: string): SourceNode | undefined;
+function child(node: SourceNode | undefined, name: string): SourceNode | undefined { return children(node, name)[0]; }
 function boolean(value: string | undefined, fallback = false): boolean { return value === undefined ? fallback : ["1", "true", "TRUE", "on", "ON"].includes(value); }
 function number(value: string | undefined, fallback = 0): number {
   const result = value === undefined ? fallback : Number(value);
@@ -59,14 +68,14 @@ function tint(rgb: string, amount: number): string {
   };
   return [channel(hue + 80), channel(hue), channel(hue - 80)].map(hex).join("");
 }
-function themeColors(theme: XmlElement | undefined): readonly string[] {
-  const scheme = theme?.children.find(c => c.localName === "themeElements")?.children.find(c => c.localName === "clrScheme");
-  return ["lt1", "dk1", "lt2", "dk2", "accent1", "accent2", "accent3", "accent4", "accent5", "accent6", "hlink", "folHlink"].map(name => {
-    const c = scheme?.children.find(c => c.localName === name)?.children[0];
-    return attribute(c, c?.localName === "sysClr" ? "lastClr" : "val") ?? (name === "lt1" ? "FFFFFF" : "000000");
+function themeColors(theme: SourceNode | undefined): readonly string[] {
+  const scheme = theme?.children.find(c => name(c) === "themeElements")?.children.find(c => name(c) === "clrScheme");
+  return ["lt1", "dk1", "lt2", "dk2", "accent1", "accent2", "accent3", "accent4", "accent5", "accent6", "hlink", "folHlink"].map(key => {
+    const c = scheme?.children.find(c => name(c) === key)?.children[0];
+    return attribute(c, c && name(c) === "sysClr" ? "lastClr" : "val") ?? (key === "lt1" ? "FFFFFF" : "000000");
   });
 }
-function color(node: XmlElement | undefined, theme: readonly string[], rich = false): string | undefined {
+function color(node: SourceNode | undefined, theme: readonly string[], rich = false): string | undefined {
   if (!node) return undefined;
   const rgb = attribute(node, "rgb"), index = attribute(node, "indexed"), themed = attribute(node, "theme");
   let value: string | undefined;
@@ -79,6 +88,16 @@ function color(node: XmlElement | undefined, theme: readonly string[], rich = fa
   return value === undefined ? undefined : rich ? value : tint(value, number(attribute(node, "tint")));
 }
 function gnumericColor(value: string): string { return [0, 2, 4].map(i => (parseInt(value.slice(i, i + 2), 16) * 257).toString(16).toUpperCase()).join(":"); }
+
+/** Differential solid fills use bgColor, unlike ordinary cell fills. */
+export function readXlsxDifferentialFill(dxf: MetadataNode, theme: MetadataNode | undefined): Readonly<Record<string, string | number>> {
+  const pattern = child(child(dxf, "fill"), "patternFill");
+  if (!pattern) return {};
+  const colors = themeColors(theme), fg = color(child(pattern, "fgColor"), colors), bg = color(child(pattern, "bgColor"), colors);
+  const shade = patterns[attribute(pattern, "patternType") ?? "solid"] ?? 1, back = shade === 1 ? fg ?? bg : fg;
+  return { Shade: shade, ...(back ? { Back: gnumericColor(back) } : {}),
+    ...(shade !== 1 && bg ? { PatternColor: gnumericColor(bg) } : {}) };
+}
 
 export function readXlsxString(node: XmlElement | undefined, context: CapabilityContext): { value: string; richText?: readonly RichTextRun[] } {
   let value = "", offset = 0; const runs: RichTextRun[] = [];

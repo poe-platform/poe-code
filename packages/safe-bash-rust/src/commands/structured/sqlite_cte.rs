@@ -11,6 +11,7 @@ pub(super) fn parse(query: &str) -> Result<(BTreeMap<String, Binding>, &str), St
     let mut rest = query[4..].trim();
     if let Some((keyword, tail)) = sql_identifier(rest)
         && keyword.eq_ignore_ascii_case("RECURSIVE")
+        && !rest.starts_with(['"', '\'', '`', '['])
     {
         rest = tail.trim();
     }

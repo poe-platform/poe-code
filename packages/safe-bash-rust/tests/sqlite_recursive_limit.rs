@@ -94,3 +94,17 @@ fn recursive_limit_view_prepares_and_reopens() {
     assert_eq!(result.stdout, "4\n5\n");
     assert!(!result.used_typescript_bridge);
 }
+
+#[test]
+fn quoted_recursive_cte_name_is_not_a_keyword() {
+    for prefix in ["WITH", "WITH RECURSIVE"] {
+        let (mut shell, _) = Shell::with_memory_fs();
+        let result = shell.exec_with_options("sqlite3 :memory:", ExecOptions {
+            stdin: Some(format!("{prefix} \"recursive\"(n) AS (SELECT 1 UNION ALL SELECT n+1 FROM \"recursive\" LIMIT 2) SELECT n FROM \"recursive\";")),
+            ..Default::default()
+        }).unwrap();
+        assert_eq!((result.exit_code, result.stderr.as_str()), (0, ""));
+        assert_eq!(result.stdout, "1\n2\n");
+        assert!(!result.used_typescript_bridge);
+    }
+}

@@ -1,5 +1,6 @@
 import type { XmlElement } from "@poe-code/safe-fs/xml";
 import { formatA1, type ImportedValue, type UnsupportedRecord } from "@poe-code/spreadsheet-ast";
+import { SsconvertError } from "@poe-code/spreadsheet-engine/contracts";
 import { parseExpression } from "@poe-code/spreadsheet-engine/formulas/parser";
 import type { CapabilityContext } from "@poe-code/spreadsheet-engine/contracts";
 import { serializeExpression } from "@poe-code/spreadsheet-engine/formulas/serialization";
@@ -156,37 +157,43 @@ export async function odfSheetMetadata(sheet: XmlElement, charge: (n?: number) =
   const styles = containers.flatMap(c => c.children).filter(n => ns.style.includes(n.namespace));
   const tableStyle = styles.find(n => n.localName === "style" && attr(n, "name", "style") === styleName);
   const master = styles.find(n => n.localName === "master-page" && attr(n, "name", "style") === attr(tableStyle, "master-page-name", "style"));
-  function printText(node: XmlElement): string {
+  function headerText(node: XmlElement): string {
     charge();
     if (ns.text.includes(node.namespace)) {
-      const field = ({ "sheet-name": "TAB", "page-number": "PAGE", "page-count": "PAGES" } as Record<string, string>)[node.localName];
-      if (field) return `&[${field}]`;
+      const fields: Readonly<Record<string, string>> = { "sheet-name": "TAB", "page-number": "PAGE", "page-count": "PAGES" };
+      const field = fields[node.localName];
+      if (field) return "&[" + field + "]";
       if (node.localName === "s") {
-        const count = Number(attr(node, "c", "text") ?? 1);
-        if (!Number.isSafeInteger(count) || count < 1) return " ";
+        const count = Number(attr(node, "c", "text") ?? "1");
+        if (!Number.isSafeInteger(count) || count < 0) throw new SsconvertError("io", "E Invalid OpenDocument: invalid text space count");
         charge(count); return " ".repeat(count);
       }
-      if (node.localName === "tab") return "\t";
       if (node.localName === "line-break") return "\n";
+      if (["tab", "tab-stop"].includes(node.localName)) return "\t";
     }
-    return node.content.map(part => {
-      if (part.kind === "element") return printText(part);
-      if (part.kind !== "text") return "";
-      charge(part.text.length); return part.text;
-    }).join("");
+    let text = "";
+    for (const part of node.content) {
+      charge();
+      if (part.kind === "text" || part.kind === "cdata") { charge(part.text.length); text += part.text; }
+      else if (part.kind === "element" && ns.text.includes(part.namespace)) text += headerText(part);
+    }
+    return text;
   }
-  for (const [name, kind] of [["header", "Header"], ["footer", "Footer"]] as const) {
-    const content = master?.children.find(n => ns.style.includes(n.namespace) && n.localName === name);
-    if (!content) continue;
-    const values = { Left: "", Middle: "", Right: "" };
-    if (!["false", "0"].includes(attr(content, "display", "style") ?? "")) {
-      const paragraphs = (node: XmlElement) => node.children.filter(n => ns.text.includes(n.namespace) && n.localName === "p").map(printText).join("\n");
+  function paragraphs(node: XmlElement | undefined): string {
+    return (node?.children ?? []).filter(n => ns.text.includes(n.namespace) && n.localName === "p").map(headerText).join("\n");
+  }
+  for (const [kind, name] of [["header", "Header"], ["footer", "Footer"]] as const) {
+    const content = master?.children.find(n => ns.style.includes(n.namespace) && n.localName === kind);
+    const regions = { Left: "", Middle: "", Right: "" };
+    if (content && !["false", "0"].includes(attr(content, "display", "style") ?? "")) {
+      regions.Middle = paragraphs(content);
       for (const [key, region] of [["Left", "region-left"], ["Middle", "region-center"], ["Right", "region-right"]] as const) {
-        const section = content.children.find(n => ns.style.includes(n.namespace) && n.localName === region);
-        values[key] = section ? paragraphs(section) : key === "Middle" ? paragraphs(content) : "";
+        const node = content.children.find(n => ns.style.includes(n.namespace) && n.localName === region);
+        if (node) regions[key] = paragraphs(node);
       }
     }
-    print.push(gnode(kind, values));
+    // Explicit blank records prevent an exporter's default decorations from appearing.
+    print.push(gnode(name, regions));
   }
   const layout = styles.find(n => ["page-layout", "page-master"].includes(n.localName) && attr(n, "name", "style") === attr(master, "page-layout-name", "style"));
   for (const p of layout?.children ?? []) {

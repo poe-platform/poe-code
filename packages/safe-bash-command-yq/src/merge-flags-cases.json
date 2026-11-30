@@ -480,5 +480,1355 @@
     "stdout": "[]\n",
     "stderr": "",
     "exitCode": 0
+  },
+  {
+    "args": [
+      "-n",
+      "-ojson",
+      "-I0",
+      "--",
+      "{\"a\":[{\"x\":1},2],\"b\":2,\"nested\":{\"old\":1},\"nil\":null} *+ {\"a\":[{\"y\":2},3,4],\"c\":4,\"nested\":{\"old\":2,\"new\":3},\"nil\":5}"
+    ],
+    "input": "",
+    "exitCode": 0,
+    "stdout": "{\"a\":[{\"x\":1},2,{\"y\":2},3,4],\"b\":2,\"nested\":{\"old\":2,\"new\":3},\"nil\":5,\"c\":4}\n",
+    "stderr": ""
+  },
+  {
+    "args": [
+      "-n",
+      "-ojson",
+      "-I0",
+      "--",
+      "[{\"x\":1},2] *+ [{\"y\":2},3,4]"
+    ],
+    "input": "",
+    "exitCode": 0,
+    "stdout": "[{\"x\":1},2,{\"y\":2},3,4]\n",
+    "stderr": ""
+  },
+  {
+    "args": [
+      "-ojson",
+      "-I0",
+      "--",
+      ".a *+ .b"
+    ],
+    "input": "a:\n  x: [1, 2]\n  old: 1\nb:\n  x: [3]\n  new: 2\n",
+    "exitCode": 0,
+    "stdout": "{\"x\":[1,2,3],\"old\":1,\"new\":2}\n",
+    "stderr": ""
+  },
+  {
+    "args": [
+      "-n",
+      "-ojson",
+      "-I0",
+      "--",
+      "{\"a\":[{\"x\":1},2],\"b\":2,\"nested\":{\"old\":1},\"nil\":null} *d {\"a\":[{\"y\":2},3,4],\"c\":4,\"nested\":{\"old\":2,\"new\":3},\"nil\":5}"
+    ],
+    "input": "",
+    "exitCode": 0,
+    "stdout": "{\"a\":[{\"x\":1,\"y\":2},3,4],\"b\":2,\"nested\":{\"old\":2,\"new\":3},\"nil\":5,\"c\":4}\n",
+    "stderr": ""
+  },
+  {
+    "args": [
+      "-n",
+      "-ojson",
+      "-I0",
+      "--",
+      "[{\"x\":1},2] *d [{\"y\":2},3,4]"
+    ],
+    "input": "",
+    "exitCode": 0,
+    "stdout": "[{\"x\":1,\"y\":2},3,4]\n",
+    "stderr": ""
+  },
+  {
+    "args": [
+      "-ojson",
+      "-I0",
+      "--",
+      ".a *d .b"
+    ],
+    "input": "a:\n  x: [1, 2]\n  old: 1\nb:\n  x: [3]\n  new: 2\n",
+    "exitCode": 0,
+    "stdout": "{\"x\":[3,2],\"old\":1,\"new\":2}\n",
+    "stderr": ""
+  },
+  {
+    "args": [
+      "-n",
+      "-ojson",
+      "-I0",
+      "--",
+      "{\"a\":[{\"x\":1},2],\"b\":2,\"nested\":{\"old\":1},\"nil\":null} *? {\"a\":[{\"y\":2},3,4],\"c\":4,\"nested\":{\"old\":2,\"new\":3},\"nil\":5}"
+    ],
+    "input": "",
+    "exitCode": 0,
+    "stdout": "{\"a\":[{\"y\":2},3,4],\"b\":2,\"nested\":{\"old\":2},\"nil\":5}\n",
+    "stderr": ""
+  },
+  {
+    "args": [
+      "-n",
+      "-ojson",
+      "-I0",
+      "--",
+      "[{\"x\":1},2] *? [{\"y\":2},3,4]"
+    ],
+    "input": "",
+    "exitCode": 0,
+    "stdout": "[{\"y\":2},3,4]\n",
+    "stderr": ""
+  },
+  {
+    "args": [
+      "-ojson",
+      "-I0",
+      "--",
+      ".a *? .b"
+    ],
+    "input": "a:\n  x: [1, 2]\n  old: 1\nb:\n  x: [3]\n  new: 2\n",
+    "exitCode": 0,
+    "stdout": "{\"x\":[3],\"old\":1}\n",
+    "stderr": ""
+  },
+  {
+    "args": [
+      "-n",
+      "-ojson",
+      "-I0",
+      "--",
+      "{\"a\":[{\"x\":1},2],\"b\":2,\"nested\":{\"old\":1},\"nil\":null} *n {\"a\":[{\"y\":2},3,4],\"c\":4,\"nested\":{\"old\":2,\"new\":3},\"nil\":5}"
+    ],
+    "input": "",
+    "exitCode": 0,
+    "stdout": "{\"a\":[{\"x\":1},2],\"b\":2,\"nested\":{\"old\":1,\"new\":3},\"nil\":5,\"c\":4}\n",
+    "stderr": ""
+  },
+  {
+    "args": [
+      "-n",
+      "-ojson",
+      "-I0",
+      "--",
+      "[{\"x\":1},2] *n [{\"y\":2},3,4]"
+    ],
+    "input": "",
+    "exitCode": 0,
+    "stdout": "[{\"x\":1},2]\n",
+    "stderr": ""
+  },
+  {
+    "args": [
+      "-ojson",
+      "-I0",
+      "--",
+      ".a *n .b"
+    ],
+    "input": "a:\n  x: [1, 2]\n  old: 1\nb:\n  x: [3]\n  new: 2\n",
+    "exitCode": 0,
+    "stdout": "{\"x\":[1,2],\"old\":1,\"new\":2}\n",
+    "stderr": ""
+  },
+  {
+    "args": [
+      "-n",
+      "-ojson",
+      "-I0",
+      "--",
+      "{\"a\":[{\"x\":1},2],\"b\":2,\"nested\":{\"old\":1},\"nil\":null} *+d {\"a\":[{\"y\":2},3,4],\"c\":4,\"nested\":{\"old\":2,\"new\":3},\"nil\":5}"
+    ],
+    "input": "",
+    "exitCode": 0,
+    "stdout": "{\"a\":[{\"x\":1,\"y\":2},3,4,3,4],\"b\":2,\"nested\":{\"old\":2,\"new\":3},\"nil\":5,\"c\":4}\n",
+    "stderr": ""
+  },
+  {
+    "args": [
+      "-n",
+      "-ojson",
+      "-I0",
+      "--",
+      "[{\"x\":1},2] *+d [{\"y\":2},3,4]"
+    ],
+    "input": "",
+    "exitCode": 0,
+    "stdout": "[{\"x\":1,\"y\":2},3,4,3,4]\n",
+    "stderr": ""
+  },
+  {
+    "args": [
+      "-ojson",
+      "-I0",
+      "--",
+      ".a *+d .b"
+    ],
+    "input": "a:\n  x: [1, 2]\n  old: 1\nb:\n  x: [3]\n  new: 2\n",
+    "exitCode": 0,
+    "stdout": "{\"x\":[3,2,3],\"old\":1,\"new\":2}\n",
+    "stderr": ""
+  },
+  {
+    "args": [
+      "-n",
+      "-ojson",
+      "-I0",
+      "--",
+      "{\"a\":[{\"x\":1},2],\"b\":2,\"nested\":{\"old\":1},\"nil\":null} *d+ {\"a\":[{\"y\":2},3,4],\"c\":4,\"nested\":{\"old\":2,\"new\":3},\"nil\":5}"
+    ],
+    "input": "",
+    "exitCode": 0,
+    "stdout": "{\"a\":[{\"x\":1,\"y\":2},3,4,3,4],\"b\":2,\"nested\":{\"old\":2,\"new\":3},\"nil\":5,\"c\":4}\n",
+    "stderr": ""
+  },
+  {
+    "args": [
+      "-n",
+      "-ojson",
+      "-I0",
+      "--",
+      "[{\"x\":1},2] *d+ [{\"y\":2},3,4]"
+    ],
+    "input": "",
+    "exitCode": 0,
+    "stdout": "[{\"x\":1,\"y\":2},3,4,3,4]\n",
+    "stderr": ""
+  },
+  {
+    "args": [
+      "-ojson",
+      "-I0",
+      "--",
+      ".a *d+ .b"
+    ],
+    "input": "a:\n  x: [1, 2]\n  old: 1\nb:\n  x: [3]\n  new: 2\n",
+    "exitCode": 0,
+    "stdout": "{\"x\":[3,2,3],\"old\":1,\"new\":2}\n",
+    "stderr": ""
+  },
+  {
+    "args": [
+      "-n",
+      "-ojson",
+      "-I0",
+      "--",
+      "{\"a\":[{\"x\":1},2],\"b\":2,\"nested\":{\"old\":1},\"nil\":null} *+? {\"a\":[{\"y\":2},3,4],\"c\":4,\"nested\":{\"old\":2,\"new\":3},\"nil\":5}"
+    ],
+    "input": "",
+    "exitCode": 0,
+    "stdout": "{\"a\":[{\"x\":1},2,{\"y\":2},3,4],\"b\":2,\"nested\":{\"old\":2},\"nil\":5}\n",
+    "stderr": ""
+  },
+  {
+    "args": [
+      "-n",
+      "-ojson",
+      "-I0",
+      "--",
+      "[{\"x\":1},2] *+? [{\"y\":2},3,4]"
+    ],
+    "input": "",
+    "exitCode": 0,
+    "stdout": "[{\"x\":1},2,{\"y\":2},3,4]\n",
+    "stderr": ""
+  },
+  {
+    "args": [
+      "-ojson",
+      "-I0",
+      "--",
+      ".a *+? .b"
+    ],
+    "input": "a:\n  x: [1, 2]\n  old: 1\nb:\n  x: [3]\n  new: 2\n",
+    "exitCode": 0,
+    "stdout": "{\"x\":[1,2,3],\"old\":1}\n",
+    "stderr": ""
+  },
+  {
+    "args": [
+      "-n",
+      "-ojson",
+      "-I0",
+      "--",
+      "{\"a\":[{\"x\":1},2],\"b\":2,\"nested\":{\"old\":1},\"nil\":null} *?+ {\"a\":[{\"y\":2},3,4],\"c\":4,\"nested\":{\"old\":2,\"new\":3},\"nil\":5}"
+    ],
+    "input": "",
+    "exitCode": 0,
+    "stdout": "{\"a\":[{\"x\":1},2,{\"y\":2},3,4],\"b\":2,\"nested\":{\"old\":2},\"nil\":5}\n",
+    "stderr": ""
+  },
+  {
+    "args": [
+      "-n",
+      "-ojson",
+      "-I0",
+      "--",
+      "[{\"x\":1},2] *?+ [{\"y\":2},3,4]"
+    ],
+    "input": "",
+    "exitCode": 0,
+    "stdout": "[{\"x\":1},2,{\"y\":2},3,4]\n",
+    "stderr": ""
+  },
+  {
+    "args": [
+      "-ojson",
+      "-I0",
+      "--",
+      ".a *?+ .b"
+    ],
+    "input": "a:\n  x: [1, 2]\n  old: 1\nb:\n  x: [3]\n  new: 2\n",
+    "exitCode": 0,
+    "stdout": "{\"x\":[1,2,3],\"old\":1}\n",
+    "stderr": ""
+  },
+  {
+    "args": [
+      "-n",
+      "-ojson",
+      "-I0",
+      "--",
+      "{\"a\":[{\"x\":1},2],\"b\":2,\"nested\":{\"old\":1},\"nil\":null} *d? {\"a\":[{\"y\":2},3,4],\"c\":4,\"nested\":{\"old\":2,\"new\":3},\"nil\":5}"
+    ],
+    "input": "",
+    "exitCode": 0,
+    "stdout": "{\"a\":[{\"x\":1},3,4],\"b\":2,\"nested\":{\"old\":2},\"nil\":5}\n",
+    "stderr": ""
+  },
+  {
+    "args": [
+      "-n",
+      "-ojson",
+      "-I0",
+      "--",
+      "[{\"x\":1},2] *d? [{\"y\":2},3,4]"
+    ],
+    "input": "",
+    "exitCode": 0,
+    "stdout": "[{\"x\":1},3,4]\n",
+    "stderr": ""
+  },
+  {
+    "args": [
+      "-ojson",
+      "-I0",
+      "--",
+      ".a *d? .b"
+    ],
+    "input": "a:\n  x: [1, 2]\n  old: 1\nb:\n  x: [3]\n  new: 2\n",
+    "exitCode": 0,
+    "stdout": "{\"x\":[3,2],\"old\":1}\n",
+    "stderr": ""
+  },
+  {
+    "args": [
+      "-n",
+      "-ojson",
+      "-I0",
+      "--",
+      "{\"a\":[{\"x\":1},2],\"b\":2,\"nested\":{\"old\":1},\"nil\":null} *?d {\"a\":[{\"y\":2},3,4],\"c\":4,\"nested\":{\"old\":2,\"new\":3},\"nil\":5}"
+    ],
+    "input": "",
+    "exitCode": 0,
+    "stdout": "{\"a\":[{\"x\":1},3,4],\"b\":2,\"nested\":{\"old\":2},\"nil\":5}\n",
+    "stderr": ""
+  },
+  {
+    "args": [
+      "-n",
+      "-ojson",
+      "-I0",
+      "--",
+      "[{\"x\":1},2] *?d [{\"y\":2},3,4]"
+    ],
+    "input": "",
+    "exitCode": 0,
+    "stdout": "[{\"x\":1},3,4]\n",
+    "stderr": ""
+  },
+  {
+    "args": [
+      "-ojson",
+      "-I0",
+      "--",
+      ".a *?d .b"
+    ],
+    "input": "a:\n  x: [1, 2]\n  old: 1\nb:\n  x: [3]\n  new: 2\n",
+    "exitCode": 0,
+    "stdout": "{\"x\":[3,2],\"old\":1}\n",
+    "stderr": ""
+  },
+  {
+    "args": [
+      "-n",
+      "-ojson",
+      "-I0",
+      "--",
+      "{\"a\":[{\"x\":1},2],\"b\":2,\"nested\":{\"old\":1},\"nil\":null} *dn {\"a\":[{\"y\":2},3,4],\"c\":4,\"nested\":{\"old\":2,\"new\":3},\"nil\":5}"
+    ],
+    "input": "",
+    "exitCode": 0,
+    "stdout": "{\"a\":[{\"x\":1,\"y\":2},2,4],\"b\":2,\"nested\":{\"old\":1,\"new\":3},\"nil\":5,\"c\":4}\n",
+    "stderr": ""
+  },
+  {
+    "args": [
+      "-n",
+      "-ojson",
+      "-I0",
+      "--",
+      "[{\"x\":1},2] *dn [{\"y\":2},3,4]"
+    ],
+    "input": "",
+    "exitCode": 0,
+    "stdout": "[{\"x\":1,\"y\":2},2,4]\n",
+    "stderr": ""
+  },
+  {
+    "args": [
+      "-ojson",
+      "-I0",
+      "--",
+      ".a *dn .b"
+    ],
+    "input": "a:\n  x: [1, 2]\n  old: 1\nb:\n  x: [3]\n  new: 2\n",
+    "exitCode": 0,
+    "stdout": "{\"x\":[1,2],\"old\":1,\"new\":2}\n",
+    "stderr": ""
+  },
+  {
+    "args": [
+      "-n",
+      "-ojson",
+      "-I0",
+      "--",
+      "{\"a\":[{\"x\":1},2],\"b\":2,\"nested\":{\"old\":1},\"nil\":null} *nd {\"a\":[{\"y\":2},3,4],\"c\":4,\"nested\":{\"old\":2,\"new\":3},\"nil\":5}"
+    ],
+    "input": "",
+    "exitCode": 0,
+    "stdout": "{\"a\":[{\"x\":1,\"y\":2},2,4],\"b\":2,\"nested\":{\"old\":1,\"new\":3},\"nil\":5,\"c\":4}\n",
+    "stderr": ""
+  },
+  {
+    "args": [
+      "-n",
+      "-ojson",
+      "-I0",
+      "--",
+      "[{\"x\":1},2] *nd [{\"y\":2},3,4]"
+    ],
+    "input": "",
+    "exitCode": 0,
+    "stdout": "[{\"x\":1,\"y\":2},2,4]\n",
+    "stderr": ""
+  },
+  {
+    "args": [
+      "-ojson",
+      "-I0",
+      "--",
+      ".a *nd .b"
+    ],
+    "input": "a:\n  x: [1, 2]\n  old: 1\nb:\n  x: [3]\n  new: 2\n",
+    "exitCode": 0,
+    "stdout": "{\"x\":[1,2],\"old\":1,\"new\":2}\n",
+    "stderr": ""
+  },
+  {
+    "args": [
+      "-n",
+      "-ojson",
+      "-I0",
+      "--",
+      "{\"a\":[{\"x\":1},2],\"b\":2,\"nested\":{\"old\":1},\"nil\":null} *+n {\"a\":[{\"y\":2},3,4],\"c\":4,\"nested\":{\"old\":2,\"new\":3},\"nil\":5}"
+    ],
+    "input": "",
+    "exitCode": 0,
+    "stdout": "{\"a\":[{\"x\":1},2],\"b\":2,\"nested\":{\"old\":1,\"new\":3},\"nil\":5,\"c\":4}\n",
+    "stderr": ""
+  },
+  {
+    "args": [
+      "-n",
+      "-ojson",
+      "-I0",
+      "--",
+      "[{\"x\":1},2] *+n [{\"y\":2},3,4]"
+    ],
+    "input": "",
+    "exitCode": 0,
+    "stdout": "[{\"x\":1},2]\n",
+    "stderr": ""
+  },
+  {
+    "args": [
+      "-ojson",
+      "-I0",
+      "--",
+      ".a *+n .b"
+    ],
+    "input": "a:\n  x: [1, 2]\n  old: 1\nb:\n  x: [3]\n  new: 2\n",
+    "exitCode": 0,
+    "stdout": "{\"x\":[1,2],\"old\":1,\"new\":2}\n",
+    "stderr": ""
+  },
+  {
+    "args": [
+      "-n",
+      "-ojson",
+      "-I0",
+      "--",
+      "{\"a\":[{\"x\":1},2],\"b\":2,\"nested\":{\"old\":1},\"nil\":null} *n+ {\"a\":[{\"y\":2},3,4],\"c\":4,\"nested\":{\"old\":2,\"new\":3},\"nil\":5}"
+    ],
+    "input": "",
+    "exitCode": 0,
+    "stdout": "{\"a\":[{\"x\":1},2],\"b\":2,\"nested\":{\"old\":1,\"new\":3},\"nil\":5,\"c\":4}\n",
+    "stderr": ""
+  },
+  {
+    "args": [
+      "-n",
+      "-ojson",
+      "-I0",
+      "--",
+      "[{\"x\":1},2] *n+ [{\"y\":2},3,4]"
+    ],
+    "input": "",
+    "exitCode": 0,
+    "stdout": "[{\"x\":1},2]\n",
+    "stderr": ""
+  },
+  {
+    "args": [
+      "-ojson",
+      "-I0",
+      "--",
+      ".a *n+ .b"
+    ],
+    "input": "a:\n  x: [1, 2]\n  old: 1\nb:\n  x: [3]\n  new: 2\n",
+    "exitCode": 0,
+    "stdout": "{\"x\":[1,2],\"old\":1,\"new\":2}\n",
+    "stderr": ""
+  },
+  {
+    "args": [
+      "-n",
+      "-ojson",
+      "-I0",
+      "--",
+      "{\"a\":[{\"x\":1},2],\"b\":2,\"nested\":{\"old\":1},\"nil\":null} *?n {\"a\":[{\"y\":2},3,4],\"c\":4,\"nested\":{\"old\":2,\"new\":3},\"nil\":5}"
+    ],
+    "input": "",
+    "exitCode": 0,
+    "stdout": "{\"a\":[{\"x\":1},2],\"b\":2,\"nested\":{\"old\":1},\"nil\":5}\n",
+    "stderr": ""
+  },
+  {
+    "args": [
+      "-n",
+      "-ojson",
+      "-I0",
+      "--",
+      "[{\"x\":1},2] *?n [{\"y\":2},3,4]"
+    ],
+    "input": "",
+    "exitCode": 0,
+    "stdout": "[{\"x\":1},2]\n",
+    "stderr": ""
+  },
+  {
+    "args": [
+      "-ojson",
+      "-I0",
+      "--",
+      ".a *?n .b"
+    ],
+    "input": "a:\n  x: [1, 2]\n  old: 1\nb:\n  x: [3]\n  new: 2\n",
+    "exitCode": 0,
+    "stdout": "{\"x\":[1,2],\"old\":1}\n",
+    "stderr": ""
+  },
+  {
+    "args": [
+      "-n",
+      "-ojson",
+      "-I0",
+      "--",
+      "{\"a\":[{\"x\":1},2],\"b\":2,\"nested\":{\"old\":1},\"nil\":null} *n? {\"a\":[{\"y\":2},3,4],\"c\":4,\"nested\":{\"old\":2,\"new\":3},\"nil\":5}"
+    ],
+    "input": "",
+    "exitCode": 0,
+    "stdout": "{\"a\":[{\"x\":1},2],\"b\":2,\"nested\":{\"old\":1},\"nil\":5}\n",
+    "stderr": ""
+  },
+  {
+    "args": [
+      "-n",
+      "-ojson",
+      "-I0",
+      "--",
+      "[{\"x\":1},2] *n? [{\"y\":2},3,4]"
+    ],
+    "input": "",
+    "exitCode": 0,
+    "stdout": "[{\"x\":1},2]\n",
+    "stderr": ""
+  },
+  {
+    "args": [
+      "-ojson",
+      "-I0",
+      "--",
+      ".a *n? .b"
+    ],
+    "input": "a:\n  x: [1, 2]\n  old: 1\nb:\n  x: [3]\n  new: 2\n",
+    "exitCode": 0,
+    "stdout": "{\"x\":[1,2],\"old\":1}\n",
+    "stderr": ""
+  },
+  {
+    "args": [
+      "-n",
+      "-ojson",
+      "-I0",
+      "--",
+      "{\"a\":[{\"x\":1},2],\"b\":2,\"nested\":{\"old\":1},\"nil\":null} *+d? {\"a\":[{\"y\":2},3,4],\"c\":4,\"nested\":{\"old\":2,\"new\":3},\"nil\":5}"
+    ],
+    "input": "",
+    "exitCode": 0,
+    "stdout": "{\"a\":[{\"x\":1},3,4,3,4],\"b\":2,\"nested\":{\"old\":2},\"nil\":5}\n",
+    "stderr": ""
+  },
+  {
+    "args": [
+      "-n",
+      "-ojson",
+      "-I0",
+      "--",
+      "[{\"x\":1},2] *+d? [{\"y\":2},3,4]"
+    ],
+    "input": "",
+    "exitCode": 0,
+    "stdout": "[{\"x\":1},3,4,3,4]\n",
+    "stderr": ""
+  },
+  {
+    "args": [
+      "-ojson",
+      "-I0",
+      "--",
+      ".a *+d? .b"
+    ],
+    "input": "a:\n  x: [1, 2]\n  old: 1\nb:\n  x: [3]\n  new: 2\n",
+    "exitCode": 0,
+    "stdout": "{\"x\":[3,2,3],\"old\":1}\n",
+    "stderr": ""
+  },
+  {
+    "args": [
+      "-n",
+      "-ojson",
+      "-I0",
+      "--",
+      "{\"a\":[{\"x\":1},2],\"b\":2,\"nested\":{\"old\":1},\"nil\":null} *+dn {\"a\":[{\"y\":2},3,4],\"c\":4,\"nested\":{\"old\":2,\"new\":3},\"nil\":5}"
+    ],
+    "input": "",
+    "exitCode": 0,
+    "stdout": "{\"a\":[{\"x\":1,\"y\":2},2,4],\"b\":2,\"nested\":{\"old\":1,\"new\":3},\"nil\":5,\"c\":4}\n",
+    "stderr": ""
+  },
+  {
+    "args": [
+      "-n",
+      "-ojson",
+      "-I0",
+      "--",
+      "[{\"x\":1},2] *+dn [{\"y\":2},3,4]"
+    ],
+    "input": "",
+    "exitCode": 0,
+    "stdout": "[{\"x\":1,\"y\":2},2,4]\n",
+    "stderr": ""
+  },
+  {
+    "args": [
+      "-ojson",
+      "-I0",
+      "--",
+      ".a *+dn .b"
+    ],
+    "input": "a:\n  x: [1, 2]\n  old: 1\nb:\n  x: [3]\n  new: 2\n",
+    "exitCode": 0,
+    "stdout": "{\"x\":[1,2],\"old\":1,\"new\":2}\n",
+    "stderr": ""
+  },
+  {
+    "args": [
+      "-n",
+      "-ojson",
+      "-I0",
+      "--",
+      "{\"a\":[{\"x\":1},2],\"b\":2,\"nested\":{\"old\":1},\"nil\":null} *+d?n {\"a\":[{\"y\":2},3,4],\"c\":4,\"nested\":{\"old\":2,\"new\":3},\"nil\":5}"
+    ],
+    "input": "",
+    "exitCode": 0,
+    "stdout": "{\"a\":[{\"x\":1},2,4],\"b\":2,\"nested\":{\"old\":1},\"nil\":5}\n",
+    "stderr": ""
+  },
+  {
+    "args": [
+      "-n",
+      "-ojson",
+      "-I0",
+      "--",
+      "[{\"x\":1},2] *+d?n [{\"y\":2},3,4]"
+    ],
+    "input": "",
+    "exitCode": 0,
+    "stdout": "[{\"x\":1},2,4]\n",
+    "stderr": ""
+  },
+  {
+    "args": [
+      "-ojson",
+      "-I0",
+      "--",
+      ".a *+d?n .b"
+    ],
+    "input": "a:\n  x: [1, 2]\n  old: 1\nb:\n  x: [3]\n  new: 2\n",
+    "exitCode": 0,
+    "stdout": "{\"x\":[1,2],\"old\":1}\n",
+    "stderr": ""
+  },
+  {
+    "args": [
+      "-n",
+      "-ojson",
+      "-I0",
+      "--",
+      "null *+ [1]"
+    ],
+    "input": "",
+    "exitCode": 0,
+    "stdout": "[1]\n",
+    "stderr": ""
+  },
+  {
+    "args": [
+      "-n",
+      "-ojson",
+      "-I0",
+      "--",
+      "[1] *? [2,3]"
+    ],
+    "input": "",
+    "exitCode": 0,
+    "stdout": "[2,3]\n",
+    "stderr": ""
+  },
+  {
+    "args": [
+      "-n",
+      "-ojson",
+      "-I0",
+      "--",
+      "[1] *d? [2,3]"
+    ],
+    "input": "",
+    "exitCode": 0,
+    "stdout": "[2,3]\n",
+    "stderr": ""
+  },
+  {
+    "args": [
+      "-n",
+      "-ojson",
+      "-I0",
+      "--",
+      "[1] *dn [2,3]"
+    ],
+    "input": "",
+    "exitCode": 0,
+    "stdout": "[1,3]\n",
+    "stderr": ""
+  },
+  {
+    "args": [
+      "-n",
+      "-ojson",
+      "-I0",
+      "--",
+      "2 *+ 3 + 1"
+    ],
+    "input": "",
+    "exitCode": 0,
+    "stdout": "8\n",
+    "stderr": ""
+  },
+  {
+    "args": [
+      "-n",
+      "-ojson",
+      "-I0",
+      "--",
+      "2 + 3 *d 4"
+    ],
+    "input": "",
+    "exitCode": 0,
+    "stdout": "14\n",
+    "stderr": ""
+  },
+  {
+    "args": [
+      "-n",
+      "-ojson",
+      "-I0",
+      "--",
+      "2 *n 3 *+ 4"
+    ],
+    "input": "",
+    "exitCode": 0,
+    "stdout": "24\n",
+    "stderr": ""
+  },
+  {
+    "args": [
+      "-n",
+      "-ojson",
+      "-I0",
+      "--",
+      "(2 *+ 3) + 1"
+    ],
+    "input": "",
+    "exitCode": 0,
+    "stdout": "7\n",
+    "stderr": ""
+  },
+  {
+    "args": [
+      "-n",
+      "-ojson",
+      "-I0",
+      "--",
+      "2 *+ (3 + 1)"
+    ],
+    "input": "",
+    "exitCode": 0,
+    "stdout": "8\n",
+    "stderr": ""
+  },
+  {
+    "args": [
+      "-n",
+      "-ojson",
+      "-I0",
+      "--",
+      "\"ab\" *+ 2"
+    ],
+    "input": "",
+    "exitCode": 0,
+    "stdout": "\"abab\"\n",
+    "stderr": ""
+  },
+  {
+    "args": [
+      "-n",
+      "-ojson",
+      "-I0",
+      "--",
+      "2 *d \"ab\""
+    ],
+    "input": "",
+    "exitCode": 0,
+    "stdout": "\"abab\"\n",
+    "stderr": ""
+  },
+  {
+    "args": [
+      "-n",
+      "-ojson",
+      "-I0",
+      "--",
+      "{\"a\":1} *n null"
+    ],
+    "input": "",
+    "exitCode": 0,
+    "stdout": "{\"a\":1}\n",
+    "stderr": ""
+  },
+  {
+    "args": [
+      "-n",
+      "-ojson",
+      "-I0",
+      "--",
+      "null *+ 2"
+    ],
+    "input": "",
+    "exitCode": 1,
+    "stdout": "",
+    "stderr": "Error: cannot multiply !!null with !!int\n"
+  },
+  {
+    "args": [
+      "-n",
+      "-ojson",
+      "-I0",
+      "--",
+      "true *? 1"
+    ],
+    "input": "",
+    "exitCode": 1,
+    "stdout": "",
+    "stderr": "Error: cannot multiply !!bool with !!int\n"
+  },
+  {
+    "args": [
+      "-n",
+      "-ojson",
+      "-I0",
+      "--",
+      "[1] *+ {}"
+    ],
+    "input": "",
+    "exitCode": 1,
+    "stdout": "",
+    "stderr": "Error: cannot multiply !!seq with !!map\n"
+  },
+  {
+    "args": [
+      "-n",
+      "-ojson",
+      "-I0",
+      "--",
+      "{\"a\":1} *n {\"a\":null}"
+    ],
+    "input": "",
+    "exitCode": 0,
+    "stdout": "{\"a\":1}\n",
+    "stderr": ""
+  },
+  {
+    "args": [
+      "-n",
+      "-ojson",
+      "-I0",
+      "--",
+      "{\"a\":null} *n {\"a\":2}"
+    ],
+    "input": "",
+    "exitCode": 0,
+    "stdout": "{\"a\":2}\n",
+    "stderr": ""
+  },
+  {
+    "args": [
+      "-n",
+      "-ojson",
+      "-I0",
+      "--",
+      "{\"a\":1} *? {\"a\":{\"b\":2}}"
+    ],
+    "input": "",
+    "exitCode": 0,
+    "stdout": "{\"a\":{}}\n",
+    "stderr": ""
+  },
+  {
+    "args": [
+      "-n",
+      "-ojson",
+      "-I0",
+      "--",
+      "{\"a\":[]} *d? {\"a\":[1]}"
+    ],
+    "input": "",
+    "exitCode": 0,
+    "stdout": "{\"a\":[1]}\n",
+    "stderr": ""
+  },
+  {
+    "args": [
+      "-n",
+      "-ojson",
+      "-I0",
+      "--",
+      "{} *? {\"a\":{\"b\":2}}"
+    ],
+    "input": "",
+    "exitCode": 0,
+    "stdout": "{}\n",
+    "stderr": ""
+  },
+  {
+    "args": [
+      "-n",
+      "-ojson",
+      "-I0",
+      "--",
+      "{\"a\":null} *? {\"a\":{\"b\":2}}"
+    ],
+    "input": "",
+    "exitCode": 0,
+    "stdout": "{\"a\":{}}\n",
+    "stderr": ""
+  },
+  {
+    "args": [
+      "-n",
+      "-ojson",
+      "-I0",
+      "--",
+      "{\"a\":1} *n {\"a\":{\"b\":2}}"
+    ],
+    "input": "",
+    "exitCode": 0,
+    "stdout": "{\"a\":1}\n",
+    "stderr": ""
+  },
+  {
+    "args": [
+      "-oyaml",
+      "-I0",
+      "--",
+      ".a *+ .b"
+    ],
+    "input": "a: [1, 2]\nb: [3, 4, 5]\n",
+    "exitCode": 0,
+    "stdout": "[1, 2, 3, 4, 5]\n",
+    "stderr": ""
+  },
+  {
+    "args": [
+      "-oyaml",
+      "-I0",
+      "--",
+      ".a *+ .b"
+    ],
+    "input": "a:\n  - x: 1\n  - 2\nb:\n  - y: 2\n  - 3\n",
+    "exitCode": 0,
+    "stdout": "- x: 1\n- 2\n- y: 2\n- 3\n",
+    "stderr": ""
+  },
+  {
+    "args": [
+      "-oyaml",
+      "-I0",
+      "--",
+      ".a *d .b"
+    ],
+    "input": "a: [1, 2]\nb: [3, 4, 5]\n",
+    "exitCode": 0,
+    "stdout": "[3, 4, 5]\n",
+    "stderr": ""
+  },
+  {
+    "args": [
+      "-oyaml",
+      "-I0",
+      "--",
+      ".a *d .b"
+    ],
+    "input": "a:\n  - x: 1\n  - 2\nb:\n  - y: 2\n  - 3\n",
+    "exitCode": 0,
+    "stdout": "- x: 1\n  y: 2\n- 3\n",
+    "stderr": ""
+  },
+  {
+    "args": [
+      "-oyaml",
+      "-I0",
+      "--",
+      ".a *? .b"
+    ],
+    "input": "a: [1, 2]\nb: [3, 4, 5]\n",
+    "exitCode": 0,
+    "stdout": "[3, 4, 5]\n",
+    "stderr": ""
+  },
+  {
+    "args": [
+      "-oyaml",
+      "-I0",
+      "--",
+      ".a *? .b"
+    ],
+    "input": "a:\n  - x: 1\n  - 2\nb:\n  - y: 2\n  - 3\n",
+    "exitCode": 0,
+    "stdout": "- y: 2\n- 3\n",
+    "stderr": ""
+  },
+  {
+    "args": [
+      "-oyaml",
+      "-I0",
+      "--",
+      ".a *n .b"
+    ],
+    "input": "a: [1, 2]\nb: [3, 4, 5]\n",
+    "exitCode": 0,
+    "stdout": "[1, 2]\n",
+    "stderr": ""
+  },
+  {
+    "args": [
+      "-oyaml",
+      "-I0",
+      "--",
+      ".a *n .b"
+    ],
+    "input": "a:\n  - x: 1\n  - 2\nb:\n  - y: 2\n  - 3\n",
+    "exitCode": 0,
+    "stdout": "- x: 1\n- 2\n",
+    "stderr": ""
+  },
+  {
+    "args": [
+      "-oyaml",
+      "-I0",
+      "--",
+      ".a *+d .b"
+    ],
+    "input": "a: [1, 2]\nb: [3, 4, 5]\n",
+    "exitCode": 0,
+    "stdout": "[3, 4, 5, 4, 5]\n",
+    "stderr": ""
+  },
+  {
+    "args": [
+      "-oyaml",
+      "-I0",
+      "--",
+      ".a *+d .b"
+    ],
+    "input": "a:\n  - x: 1\n  - 2\nb:\n  - y: 2\n  - 3\n",
+    "exitCode": 0,
+    "stdout": "- x: 1\n  y: 2\n- 3\n- y: 2\n- 3\n",
+    "stderr": ""
+  },
+  {
+    "args": [
+      "-oyaml",
+      "-I0",
+      "--",
+      ".a *d? .b"
+    ],
+    "input": "a: [1, 2]\nb: [3, 4, 5]\n",
+    "exitCode": 0,
+    "stdout": "[3, 4, 5]\n",
+    "stderr": ""
+  },
+  {
+    "args": [
+      "-oyaml",
+      "-I0",
+      "--",
+      ".a *d? .b"
+    ],
+    "input": "a:\n  - x: 1\n  - 2\nb:\n  - y: 2\n  - 3\n",
+    "exitCode": 0,
+    "stdout": "- x: 1\n- 3\n",
+    "stderr": ""
+  },
+  {
+    "args": [
+      "-ojson",
+      "-I0",
+      "--",
+      ".b *+ .c"
+    ],
+    "input": "a: &a [1, 2]\nb: *a\nc: [3, 4]\n",
+    "exitCode": 1,
+    "stdout": "",
+    "stderr": "Error: cannot multiply  with !!seq\n"
+  },
+  {
+    "args": [
+      "-ojson",
+      "-I0",
+      "--",
+      ".c *+ .b"
+    ],
+    "input": "a: &a [1, 2]\nb: *a\nc: [3, 4]\n",
+    "exitCode": 1,
+    "stdout": "",
+    "stderr": "Error: cannot multiply !!seq with \n"
+  },
+  {
+    "args": [
+      "-ojson",
+      "-I0",
+      "--",
+      ".b *d .c"
+    ],
+    "input": "a: &a [1, 2]\nb: *a\nc: [3, 4]\n",
+    "exitCode": 1,
+    "stdout": "",
+    "stderr": "Error: cannot multiply  with !!seq\n"
+  },
+  {
+    "args": [
+      "-ojson",
+      "-I0",
+      "--",
+      ".c *d .b"
+    ],
+    "input": "a: &a [1, 2]\nb: *a\nc: [3, 4]\n",
+    "exitCode": 1,
+    "stdout": "",
+    "stderr": "Error: cannot multiply !!seq with \n"
+  },
+  {
+    "args": [
+      "-ojson",
+      "-I0",
+      "--",
+      ".b *? .c"
+    ],
+    "input": "a: &a [1, 2]\nb: *a\nc: [3, 4]\n",
+    "exitCode": 1,
+    "stdout": "",
+    "stderr": "Error: cannot multiply  with !!seq\n"
+  },
+  {
+    "args": [
+      "-ojson",
+      "-I0",
+      "--",
+      ".c *? .b"
+    ],
+    "input": "a: &a [1, 2]\nb: *a\nc: [3, 4]\n",
+    "exitCode": 1,
+    "stdout": "",
+    "stderr": "Error: cannot multiply !!seq with \n"
+  },
+  {
+    "args": [
+      "-ojson",
+      "-I0",
+      "--",
+      ".b *n .c"
+    ],
+    "input": "a: &a [1, 2]\nb: *a\nc: [3, 4]\n",
+    "exitCode": 1,
+    "stdout": "",
+    "stderr": "Error: cannot multiply  with !!seq\n"
+  },
+  {
+    "args": [
+      "-ojson",
+      "-I0",
+      "--",
+      ".c *n .b"
+    ],
+    "input": "a: &a [1, 2]\nb: *a\nc: [3, 4]\n",
+    "exitCode": 1,
+    "stdout": "",
+    "stderr": "Error: cannot multiply !!seq with \n"
+  },
+  {
+    "args": [
+      "-n",
+      "-ojson",
+      "-I0",
+      "--",
+      "[{\"a\":[1]} *+ {\"a\":[2]}, {\"a\":1} *n {\"a\":2,\"b\":3}]"
+    ],
+    "input": "",
+    "exitCode": 0,
+    "stdout": "[{\"a\":[1,2]},{\"a\":1,\"b\":3}]\n",
+    "stderr": ""
+  },
+  {
+    "args": [
+      "-n",
+      "-ojson",
+      "-I0",
+      "--",
+      "{\"a\":[1]} *+ {\"a\":[2]} *+ {\"a\":[3]}"
+    ],
+    "input": "",
+    "exitCode": 0,
+    "stdout": "{\"a\":[1,2,3]}\n",
+    "stderr": ""
+  },
+  {
+    "args": [
+      "-ojson",
+      "-I0",
+      "--",
+      ".a *+ .b, .a"
+    ],
+    "input": "a: [1]\nb: [2]\n",
+    "exitCode": 0,
+    "stdout": "[1,2]\n[1]\n",
+    "stderr": ""
+  },
+  {
+    "args": [
+      "-ojson",
+      "-I0",
+      "--",
+      "(.a *d .b) | .[0].y"
+    ],
+    "input": "a: [{x: 1}]\nb: [{y: 2}]\n",
+    "exitCode": 0,
+    "stdout": "2\n",
+    "stderr": ""
+  },
+  {
+    "args": [
+      "-n",
+      "-ojson",
+      "-I0",
+      "--",
+      "{\"*+\":2,\"n\":3} | .\"*+\" *n .n"
+    ],
+    "input": "",
+    "exitCode": 0,
+    "stdout": "6\n",
+    "stderr": ""
+  },
+  {
+    "args": [
+      "-n",
+      "-ojson",
+      "-I0",
+      "--",
+      "null *? [1,2]"
+    ],
+    "input": "",
+    "exitCode": 0,
+    "stdout": "[1,2]\n",
+    "stderr": ""
+  },
+  {
+    "args": [
+      "-n",
+      "-ojson",
+      "-I0",
+      "--",
+      "null *d null"
+    ],
+    "input": "",
+    "exitCode": 0,
+    "stdout": "null\n",
+    "stderr": ""
+  },
+  {
+    "args": [
+      "-n",
+      "-ojson",
+      "-I0",
+      "--",
+      "\"*d\" *+ 2"
+    ],
+    "input": "",
+    "exitCode": 0,
+    "stdout": "\"*d*d\"\n",
+    "stderr": ""
   }
 ]

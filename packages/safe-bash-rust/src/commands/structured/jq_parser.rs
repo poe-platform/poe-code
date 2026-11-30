@@ -708,7 +708,7 @@ pub(super) fn apply_literal_chain(
         let max_operands = max_value_bytes / std::mem::size_of::<(&str, &str)>();
         let mut operands = Vec::with_capacity((suffix.len() / 2).min(max_operands));
         loop {
-            let op = lexer.next()?;
+            let op = lexer.next_yq()?;
             if op.kind == Kind::End {
                 break;
             }

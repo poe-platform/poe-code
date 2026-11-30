@@ -1,4 +1,5 @@
 import "./yq-tostring.wasm.test.mjs";
+import "./yq-merge-flags.wasm.test.mjs";
 import "./yq-custom-tags.wasm.test.mjs";
 import "./yq-alias-multiply.wasm.test.mjs";
 import "./yq-slice-assignment.wasm.test.mjs";

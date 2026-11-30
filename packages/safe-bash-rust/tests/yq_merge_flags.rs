@@ -58,6 +58,87 @@ fn yq_merge_flags_match_native() {
 }
 
 #[test]
+fn merge_flags_preserve_saved_files_on_errors_and_limits() {
+    let (mut shell, _) = Shell::with_memory_fs();
+    let input = format!(
+        "{{\"a\":[{}],\"b\":[{}]}}\n",
+        vec!["1"; 40].join(","),
+        vec!["2"; 40].join(",")
+    );
+    let created = shell
+        .exec(&format!("printf '%s' '{}' > /data.json", input))
+        .unwrap();
+    assert_eq!(created.exit_code, 0);
+    for (expression, limits, diagnostic) in [
+        (
+            ".a = .a *+ true",
+            safe_bash_rust::ShellLimits::default(),
+            "cannot multiply",
+        ),
+        (
+            ".a = .a *d .b",
+            safe_bash_rust::ShellLimits {
+                max_loop_iterations: 30,
+                ..Default::default()
+            },
+            "maxSteps",
+        ),
+        (
+            ".a = .a *+ .b",
+            safe_bash_rust::ShellLimits {
+                max_memory_bytes: 4096,
+                ..Default::default()
+            },
+            "max",
+        ),
+    ] {
+        shell.set_limits(limits);
+        let result = shell
+            .exec(&format!("yq -i '{expression}' /data.json"))
+            .unwrap();
+        assert_ne!(result.exit_code, 0, "{result:?}");
+        assert!(result.stdout.is_empty(), "{result:?}");
+        assert!(result.stderr.contains(diagnostic), "{result:?}");
+        shell.set_limits(Default::default());
+        assert_eq!(shell.exec("cat /data.json").unwrap().stdout, input);
+    }
+    let merged = shell
+        .exec("yq -i -ojson -I0 '.a = .a *+ .b' /data.json")
+        .unwrap();
+    assert_eq!(merged.exit_code, 0, "{merged:?}");
+    assert_eq!(
+        shell.exec("yq '.a | length' /data.json").unwrap().stdout,
+        "80\n"
+    );
+}
+
+#[test]
+fn merge_flags_do_not_change_jq_multiplication() {
+    let (mut shell, _) = Shell::with_memory_fs();
+    for (expression, output) in [
+        ("2 * 3 + 1", "7\n"),
+        (
+            r#"{"a":{"b":1}} * {"a":{"c":2}}"#,
+            "{\"a\":{\"b\":1,\"c\":2}}\n",
+        ),
+    ] {
+        let result = shell.exec(&format!("jq -nc '{expression}'")).unwrap();
+        assert_eq!(
+            (
+                result.exit_code,
+                result.stdout.as_str(),
+                result.stderr.as_str()
+            ),
+            (0, output, "")
+        );
+    }
+    for operator in ["*+", "*d", "*?", "*n"] {
+        let result = shell.exec(&format!("jq -n '[1] {operator} [2]' ")).unwrap();
+        assert_ne!(result.exit_code, 0, "{result:?}");
+    }
+}
+
+#[test]
 fn yq_merge_flags_preserve_files_on_errors_and_bound_work() {
     let (mut shell, _) = Shell::with_memory_fs();
     shell

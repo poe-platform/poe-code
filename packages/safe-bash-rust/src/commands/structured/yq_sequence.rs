@@ -1074,6 +1074,7 @@ pub(super) fn arithmetic(
         result.extend_from_slice(members);
         return Ok(JVal::Array(result));
     }
+    let op = if op.starts_with('*') { "*" } else { op };
     let left_collection = matches!(left, JVal::Array(_) | JVal::Object(_));
     let right_collection = matches!(right, JVal::Array(_) | JVal::Object(_));
     if op == "+"
@@ -2628,12 +2629,15 @@ fn evaluate(
         {
             // Each literal yields once per root. Keep yq's right-associative
             // cross products instead of folding the single-byte arithmetic ops.
-            Some((left, &suffix[..1], &suffix[1..]))
+            let end = if let Some(flags) = suffix.strip_prefix('*') {
+                1 + flags.bytes().take_while(|b| matches!(b, b'+' | b'd' | b'?' | b'n')).count()
+            } else { 1 };
+            Some((left, &suffix[..end], &suffix[end..]))
         }
         _ => None,
     } && (op.starts_with('*') || matches!(
         op,
-        "+" | "-" | "*" | "/" | "%" | "==" | "!=" | "<" | "<=" | ">" | ">=" | "and" | "or" | "//"
+        "+" | "-" | "/" | "%" | "==" | "!=" | "<" | "<=" | ">" | ">=" | "and" | "or" | "//"
     )) {
         let width = if inputs.iter().all(|candidate| candidate.root) {
             inputs.len().max(1)
@@ -2831,6 +2835,12 @@ fn evaluate(
                         && let Some(alias) = first.multiply_alias(second, vars.max_value_bytes)?
                     {
                         if emit(alias)?.is_break() {
+                            return Ok(ControlFlow::Break(()));
+                        }
+                        continue;
+                    }
+                    if op.starts_with('*') && op.len() > 1 {
+                        if emit(merge::multiply(first, second, op, vars)?)?.is_break() {
                             return Ok(ControlFlow::Break(()));
                         }
                         continue;

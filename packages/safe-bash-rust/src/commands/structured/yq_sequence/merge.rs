@@ -1,73 +1,70 @@
-//! Flagged multiplication uses the same recursive merge rules for maps and arrays.
 use super::super::yq_style::Style;
-use super::*;
+use super::{Candidate, JVal, JqFault, JqScope, arithmetic, arithmetic_style, charge};
+use std::{collections::BTreeMap, rc::Rc};
 
 pub(super) fn multiply(
     left: &Candidate,
     right: &Candidate,
-    flags: &str,
+    operator: &str,
     vars: &JqScope<'_>,
 ) -> Result<Candidate, JqFault> {
-    let mut remaining = vars.max_value_bytes;
-    // Admit the largest possible result before cloning: append+deep can retain
-    // the RHS twice, once appended and once merged into the original indices.
-    for candidate in [left, right]
-        .into_iter()
-        .chain(flags.contains('+').then_some(right))
-    {
-        charge(&candidate.value, &mut remaining)?;
-        remaining = remaining
-            .checked_sub(candidate.style.as_ref().map_or(0, |s| s.bytes))
-            .ok_or(JqFault::Limit("maxMemoryBytes"))?;
+    if let Some(result) = super::aliases::multiply(left, right, vars.max_value_bytes)? {
+        return Ok(result);
     }
-    let (l, r) = (&*left.value, &*right.value);
-    let collection = matches!(
-        (l, r),
+    let collections = matches!(
+        (&*left.value, &*right.value),
         (JVal::Object(_), JVal::Object(_))
             | (JVal::Array(_), JVal::Array(_))
-            | (JVal::Null, JVal::Array(_) | JVal::Object(_))
+            | (JVal::Null, JVal::Object(_) | JVal::Array(_))
     );
-    if collection {
-        if left.style.as_ref().is_some_and(|s| s.alias.is_some())
-            || right.style.as_ref().is_some_and(|s| s.alias.is_some())
-        {
-            return Err(format!(
-                "cannot multiply {} with {}",
-                if left.style.as_ref().is_some_and(|s| s.alias.is_some()) {
-                    ""
-                } else {
-                    super::super::yq_tag(l)
-                },
-                if right.style.as_ref().is_some_and(|s| s.alias.is_some()) {
-                    ""
-                } else {
-                    super::super::yq_tag(r)
-                }
-            )
-            .into());
+    let result = if collections {
+        let mut remaining = vars.max_value_bytes;
+        merge(left, right, &operator[1..], vars, &mut remaining, 0)?
+    } else {
+        let value = arithmetic(
+            &left.value,
+            &right.value,
+            "*",
+            vars.max_value_bytes,
+            (&left.nice_path(), &right.nice_path()),
+            (left.scalar_spelling(), right.scalar_spelling()),
+        )?;
+        Candidate {
+            style: arithmetic_style(left, right, "*", &value)?,
+            value: Rc::new(value),
+            scalar_text: None,
+            ..left.clone()
         }
-        return merge(left, right, flags, vars, 0);
+    };
+    let mut remaining = vars.max_value_bytes;
+    charge(&result.value, &mut remaining)?;
+    if result.style.as_ref().is_some_and(|s| s.bytes > remaining) {
+        return Err(JqFault::Limit("maxMemoryBytes"));
     }
-    if let Some(alias) = left.multiply_alias(right, vars.max_value_bytes)? {
-        return Ok(alias);
-    }
-    let value = arithmetic(
-        left.arithmetic_value()?.as_ref(),
-        right.arithmetic_value()?.as_ref(),
-        "*",
-        vars.max_value_bytes,
-        (&left.nice_path(), &right.nice_path()),
-        (left.scalar_spelling(), right.scalar_spelling()),
-    )?;
-    let style = arithmetic_style(left, right, "*", &value)?;
     Ok(Candidate {
+        parsed_children: !matches!(&*result.value, JVal::Array(_) | JVal::Object(_))
+            && left.parsed_children,
+        value: result.value,
+        style: result.style,
+        scalar_text: result.scalar_text,
         source: None,
-        value: Rc::new(value),
-        style,
-        scalar_text: None,
         root: false,
+        missing: false,
         ..left.clone()
     })
+}
+
+fn child(parent: &Candidate, key: &str, value: &JVal) -> Candidate {
+    Candidate {
+        value: Rc::new(value.clone()),
+        style: parent
+            .style
+            .as_ref()
+            .and_then(|s| s.children.get(key).cloned()),
+        scalar_text: None,
+        source: None,
+        ..parent.clone()
+    }
 }
 
 fn merge(
@@ -75,9 +72,9 @@ fn merge(
     right: &Candidate,
     flags: &str,
     vars: &JqScope<'_>,
+    remaining: &mut usize,
     depth: usize,
 ) -> Result<Candidate, JqFault> {
-    vars.check_stack()?;
     if depth >= 128 {
         return Err(JqFault::Limit("maxDepth"));
     }
@@ -87,182 +84,196 @@ fn merge(
             .checked_sub(1)
             .ok_or(JqFault::Limit("maxSteps"))?,
     );
-    let (l, r) = (&*left.value, &*right.value);
-    let deep = flags.contains('d') && matches!((l, r), (JVal::Array(_), JVal::Array(_)));
+    let deep = flags.contains('d')
+        && matches!(
+            (&*left.value, &*right.value),
+            (JVal::Array(_), JVal::Array(_))
+        );
     if flags.contains('n')
-        && !matches!(l, JVal::Null)
-        && !matches!((l, r), (JVal::Object(_), JVal::Object(_)))
+        && !matches!(&*left.value, JVal::Null)
+        && !matches!(
+            (&*left.value, &*right.value),
+            (JVal::Object(_), JVal::Object(_))
+        )
         && !deep
     {
-        return Ok(Candidate {
-            source: None,
-            root: false,
-            ..left.clone()
-        });
+        return Ok(left.clone());
     }
-    let mut source = left;
-    let mut children = left
-        .style
-        .as_ref()
-        .map_or_else(BTreeMap::new, |s| s.children.clone());
-    let mut keys = left
-        .style
-        .as_ref()
-        .map_or_else(Vec::new, |s| s.keys.clone());
-    let value = if let JVal::Object(incoming) = r {
-        let mut output = if let JVal::Object(items) = l {
-            items.clone()
-        } else {
-            source = right;
-            children.clear();
-            keys.clear();
-            Vec::new()
-        };
-        for (index, (name, _)) in incoming.iter().enumerate() {
-            vars.remaining_loop_iterations.set(
-                vars.remaining_loop_iterations
-                    .get()
-                    .checked_sub(1)
-                    .ok_or(JqFault::Limit("maxSteps"))?,
-            );
-            let mut existing = None;
-            for (index, (key, _)) in output.iter().enumerate() {
-                vars.remaining_loop_iterations.set(
-                    vars.remaining_loop_iterations
-                        .get()
-                        .checked_sub(1)
-                        .ok_or(JqFault::Limit("maxSteps"))?,
-                );
-                if key == name {
-                    existing = Some(index);
-                    break;
-                }
-            }
-            let incoming = right.entry(index);
-            let child = if let Some(index) = existing {
-                let mut base = left.selected(output[index].1.clone(), name);
-                base.style = children.get(name).cloned();
-                merge(&base, &incoming, flags, vars, depth + 1)?
-            } else if flags.contains('?') {
-                continue;
-            } else if !matches!(l, JVal::Object(_)) && matches!(&*incoming.value, JVal::Object(_)) {
-                merge(left, &incoming, flags, vars, depth + 1)?
+    // Bound the copies at every level before allocating. Combined append/deep
+    // merges may copy an incoming subtree more than once.
+    for candidate in [left, right] {
+        charge(&candidate.value, remaining)?;
+        *remaining = remaining
+            .checked_sub(candidate.style.as_ref().map_or(0, |s| s.bytes))
+            .ok_or(JqFault::Limit("maxMemoryBytes"))?;
+    }
+    let (value, source, children, keys, flow) = match &*right.value {
+        JVal::Object(incoming) => {
+            let (mut entries, source) = if let JVal::Object(entries) = &*left.value {
+                (entries.clone(), left)
             } else {
-                incoming
+                (Vec::new(), right)
             };
-            if let Some(style) = child.style {
-                children.insert(name.clone(), style);
-            } else {
-                children.remove(name);
-            }
-            if let Some(index) = existing {
-                output[index].1 = (*child.value).clone();
-            } else {
-                if let Some(key) = child.key {
-                    keys.push(key);
-                }
-                output.push((name.clone(), (*child.value).clone()));
-            }
-        }
-        JVal::Object(output)
-    } else if let (JVal::Array(items), JVal::Array(incoming)) = (l, r)
-        && (flags.contains('+') || deep)
-    {
-        let mut output = items.clone();
-        if flags.contains('+') && !flags.contains('n') {
-            for (index, value) in incoming.iter().enumerate() {
-                vars.remaining_loop_iterations.set(
-                    vars.remaining_loop_iterations
-                        .get()
-                        .checked_sub(1)
-                        .ok_or(JqFault::Limit("maxSteps"))?,
-                );
-                if let Some(style) = right
-                    .style
+            let mut positions: BTreeMap<String, usize> = entries
+                .iter()
+                .enumerate()
+                .map(|(i, (key, _))| (key.clone(), i))
+                .collect();
+            let mut children = if matches!(&*left.value, JVal::Object(_)) {
+                left.style
                     .as_ref()
-                    .and_then(|s| s.children.get(&index.to_string()))
-                {
-                    children.insert(output.len().to_string(), style.clone());
-                }
-                output.push(value.clone());
-            }
-        }
-        if deep {
-            for (index, value) in incoming.iter().enumerate() {
+                    .map_or_else(BTreeMap::new, |s| s.children.clone())
+            } else {
+                BTreeMap::new()
+            };
+            let mut keys = if matches!(&*left.value, JVal::Object(_)) {
+                left.style
+                    .as_ref()
+                    .map_or_else(Vec::new, |s| s.keys.clone())
+            } else {
+                Vec::new()
+            };
+            for (index, (key, value)) in incoming.iter().enumerate() {
                 vars.remaining_loop_iterations.set(
                     vars.remaining_loop_iterations
                         .get()
                         .checked_sub(1)
                         .ok_or(JqFault::Limit("maxSteps"))?,
                 );
-                let key = index.to_string();
-                let incoming = right.selected(value.clone(), &key);
-                let child = if let Some(value) = output.get(index) {
-                    let mut base = left.selected(value.clone(), &key);
-                    base.style = children.get(&key).cloned();
-                    merge(&base, &incoming, flags, vars, depth + 1)?
+                let rhs = child(right, key, value);
+                let (position, merged) = if let Some(&position) = positions.get(key) {
+                    let lhs = child(left, key, &entries[position].1);
+                    (
+                        position,
+                        merge(&lhs, &rhs, flags, vars, remaining, depth + 1)?,
+                    )
                 } else {
-                    incoming
+                    if flags.contains('?') {
+                        continue;
+                    }
+                    let merged = if !matches!(&*left.value, JVal::Object(_))
+                        && matches!(value, JVal::Object(_))
+                    {
+                        merge(left, &rhs, flags, vars, remaining, depth + 1)?
+                    } else {
+                        rhs
+                    };
+                    let position = entries.len();
+                    positions.insert(key.clone(), position);
+                    entries.push((key.clone(), JVal::Null));
+                    if let Some(metadata) = right.style.as_ref().and_then(|s| s.keys.get(index)) {
+                        keys.push(metadata.clone());
+                    }
+                    (position, merged)
                 };
-                if let Some(style) = child.style {
-                    children.insert(key, style);
+                entries[position].1 = (*merged.value).clone();
+                if let Some(style) = merged.style {
+                    children.insert(key.clone(), style);
                 } else {
-                    children.remove(&key);
-                }
-                if index < output.len() {
-                    output[index] = (*child.value).clone();
-                } else {
-                    output.push((*child.value).clone());
+                    children.remove(key);
                 }
             }
+            let flow = matches!(&*left.value, JVal::Object(_))
+                && source.style.as_ref().is_some_and(|s| s.flow.get());
+            (JVal::Object(entries), source, children, keys, flow)
         }
-        JVal::Array(output)
-    } else {
-        return Ok(Candidate {
-            source: None,
-            root: false,
-            value: right.value.clone(),
-            scalar_text: None,
-            parsed_children: false,
-            style: if matches!((l, r), (JVal::Array(_), JVal::Array(_))) {
-                arithmetic_style(left, right, "*", r)?
-            } else {
-                right.style.clone()
-            },
-            ..left.clone()
-        });
+        JVal::Array(incoming)
+            if matches!(&*left.value, JVal::Array(_)) && (flags.contains('+') || deep) =>
+        {
+            let JVal::Array(existing) = &*left.value else {
+                unreachable!()
+            };
+            let mut items = existing.clone();
+            let mut children = left
+                .style
+                .as_ref()
+                .map_or_else(BTreeMap::new, |s| s.children.clone());
+            if flags.contains('+') && !flags.contains('n') {
+                for (index, value) in incoming.iter().enumerate() {
+                    vars.remaining_loop_iterations.set(
+                        vars.remaining_loop_iterations
+                            .get()
+                            .checked_sub(1)
+                            .ok_or(JqFault::Limit("maxSteps"))?,
+                    );
+                    if let Some(style) = right
+                        .style
+                        .as_ref()
+                        .and_then(|s| s.children.get(&index.to_string()))
+                    {
+                        children.insert(items.len().to_string(), style.clone());
+                    }
+                    items.push(value.clone());
+                }
+            }
+            if deep {
+                for (index, value) in incoming.iter().enumerate() {
+                    let key = index.to_string();
+                    let rhs = child(right, &key, value);
+                    let merged = if let Some(value) = items.get(index) {
+                        let lhs = Candidate {
+                            value: Rc::new(value.clone()),
+                            style: children.get(&key).cloned(),
+                            ..left.clone()
+                        };
+                        merge(&lhs, &rhs, flags, vars, remaining, depth + 1)?
+                    } else {
+                        rhs
+                    };
+                    if index < items.len() {
+                        items[index] = (*merged.value).clone();
+                    } else {
+                        items.push((*merged.value).clone());
+                    }
+                    if let Some(style) = merged.style {
+                        children.insert(key, style);
+                    } else {
+                        children.remove(&key);
+                    }
+                }
+            }
+            (
+                JVal::Array(items),
+                left,
+                children,
+                Vec::new(),
+                left.style.as_ref().is_some_and(|s| s.flow.get()),
+            )
+        }
+        _ => {
+            let mut result = right.clone();
+            if matches!(
+                (&*left.value, &*right.value),
+                (JVal::Array(_), JVal::Array(_))
+            ) {
+                result.style = arithmetic_style(left, right, "*", &right.value)?;
+            }
+            return Ok(result);
+        }
     };
-    let base = source.style.as_deref();
+    let s = source.style.as_deref();
     let style = Style::new(
-        None,
-        None,
-        None,
-        base.and_then(|s| s.anchor.clone()),
-        matches!(l, JVal::Array(_) | JVal::Object(_)) && base.is_some_and(|s| s.flow.get()),
+        s.and_then(|s| s.quote.get()),
+        s.and_then(|s| s.key_quote.get()),
+        s.and_then(|s| s.alias.clone()),
+        s.and_then(|s| s.anchor.clone()),
+        flow,
         children,
-        None,
-        None,
-        false,
-        None,
-        base.and_then(|s| s.custom_tagged.clone()),
-        None,
+        s.and_then(|s| s.float.clone()),
+        s.and_then(|s| s.null.clone()),
+        s.is_some_and(|s| s.string_tagged.get()),
+        s.and_then(|s| s.block.get()),
+        s.and_then(|s| s.custom_tag.clone()),
+        s.and_then(|s| s.typed.clone()),
         keys,
         None,
-        base.and_then(|s| s.line_comment.clone()),
-        base.is_some_and(|s| s.tagged.get()),
+        s.and_then(|s| s.line_comment.clone()),
+        s.is_some_and(|s| s.tagged.get()),
     );
-    let mut remaining = vars.max_value_bytes;
-    charge(&value, &mut remaining)?;
-    if style.as_ref().is_some_and(|s| s.bytes > remaining) {
-        return Err(JqFault::Limit("maxMemoryBytes"));
-    }
     Ok(Candidate {
-        source: None,
         value: Rc::new(value),
         style,
         scalar_text: None,
-        parsed_children: false,
-        root: false,
         ..left.clone()
     })
 }

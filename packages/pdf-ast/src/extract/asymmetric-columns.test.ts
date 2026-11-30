@@ -26,6 +26,19 @@ for (const retained of [false, true]) {
     return output;
   }
 
+  for (const headerX of [308, 392]) it(`keeps an inset heading in its column: x=${headerX} (retained=${retained})`, async () => {
+    const glyphs = [glyph("Left header", 142, 723, 70), glyph("Right header", headerX, 723, 70)];
+    for (let row = 0; row < 3; row++) glyphs.push(
+      glyph(`Left ${row}`, 58, 709 - row * 14, 70),
+      glyph(`Right ${row}`, 308, 709 - row * 14, 70),
+    );
+    glyphs.push(glyph("Table caption", 58, 667, 195));
+    expect((await extract(glyphs, 612)).split("\n").filter(Boolean)).toEqual([
+      "Left header", "Left 0", "Left 1", "Left 2", "Table caption",
+      "Right header", "Right 0", "Right 1", "Right 2",
+    ]);
+  });
+
   it(`keeps asymmetric prose columns and a financial sidebar separate (retained=${retained})`, async () => {
     const left = ["We reiterate our EUR 8.00 target price and Accumulate", "rating with returns supported by earnings", "thanks to earnings growth and the dividend."];
     const middle = ["pressures due to the guidance and outlook", "Our forecast for 2026-", "2027 increased after the report."];

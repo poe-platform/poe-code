@@ -112,7 +112,20 @@ export function* logicalTextOrder(count: number, colSpacing?: number): Generator
           if (dy > 4 && Math.min(line.bbox[2], next.bbox[2]) > Math.max(line.bbox[0], next.bbox[0])) { connected = true; break; }
         }
       }
-      if (connected) {
+      // A gutter separates columns only if their vertical ranges overlap.
+      // An inset heading above left-aligned body lines is one flow, even
+      // when the body alone contains connected horizontal extents.
+      let leftTop = -Infinity, leftBottom = Infinity, rightTop = -Infinity, rightBottom = Infinity;
+      if (connected) for (let index = first; index < area.end; index++) {
+        const line = (yield { kind: 'line', index }) as LogicalLine;
+        if (line.bbox[0] < area.left || line.bbox[0] >= area.right) continue;
+        if (line.bbox[0] < gapRight) {
+          leftTop = Math.max(leftTop, line.baseline); leftBottom = Math.min(leftBottom, line.baseline);
+        } else {
+          rightTop = Math.max(rightTop, line.baseline); rightBottom = Math.min(rightBottom, line.baseline);
+        }
+      }
+      if (connected && Math.max(leftBottom, rightBottom) <= Math.min(leftTop, rightTop) + 4) {
         pending.push({ ...area, left: gapRight }, { ...area, right: gapRight });
         continue;
       }

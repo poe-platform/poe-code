@@ -20,6 +20,14 @@ for (const retained of [false, true]) {
     return text;
   }
 
+  it(`keeps a centered right table header before its body (retained=${retained})`, async () => {
+    expect(await extract('verapdf-centered-table', 0)).toBe([
+      'THead-TR-TH', 'TBody-TR-TD', 'TBody-TR-TD', 'TFoot-TR-TD',
+      'Table 1: Example of Table structure types', '',
+      'THead-TR-TH', '', 'TBody-TR-TD', 'TBody-TR-TD', 'TFoot-TR-TD',
+    ].join('\n'));
+  });
+
   it(`keeps the web banner above articles and pagination above footer columns (retained=${retained})`, async () => {
     const text = await extract('opf-web-capture', 1);
     const banner = ['Join the Preservation Army', 'The OPF is fully supporting this November\'s "Just Solve the Problem",', 'get involved now!'].join('\n');

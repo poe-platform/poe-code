@@ -529,3 +529,11 @@ Incremental cross-reference warning regression (the prior revision omits its own
 | File | Source | SHA-256 |
 | --- | --- | --- |
 | verapdf-ua-incremental-xref.pdf | https://raw.githubusercontent.com/veraPDF/veraPDF-corpus/bb75f4f0073d9350dfd058c0162a367e6fadf25e/PDF_UA-1/7.2%20Text/7.2-t11-fail-a.pdf | b785fdf02882de8118332e05f64143ac2b6e37a801c6ceedb74ea88d0f5ab2dc |
+
+`verapdf-centered-table.pdf` is the unmodified veraPDF corpus fixture
+`PDF_UA-1/7.2 Text/7.2-t11-fail-a.pdf` at revision
+`bb75f4f0073d9350dfd058c0162a367e6fadf25e`:
+https://raw.githubusercontent.com/veraPDF/veraPDF-corpus/bb75f4f0073d9350dfd058c0162a367e6fadf25e/PDF_UA-1/7.2%20Text/7.2-t11-fail-a.pdf
+SHA-256: `b785fdf02882de8118332e05f64143ac2b6e37a801c6ceedb74ea88d0f5ab2dc`.
+It covers a centered table heading whose horizontal extent is disjoint from
+its column's body, and unchanged physical-layout extraction.

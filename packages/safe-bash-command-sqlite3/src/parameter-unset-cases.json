@@ -1,0 +1,68 @@
+[
+  {
+    "sql": ".parameter set @x 7\n.parameter unset @x\nSELECT @x,typeof(@x),'@x';\n",
+    "stdout": "|null|@x\n",
+    "stderr": "",
+    "exitCode": 0
+  },
+  {
+    "sql": ".parameter set @x 7\n.parameter set @other 9\n.parameter unset @x\nSELECT @x,@other;\n",
+    "stdout": "|9\n",
+    "stderr": "",
+    "exitCode": 0
+  },
+  {
+    "sql": ".parameter set :x 7\n.parameter set @other 9\n.parameter unset :x\nSELECT :x,@other;\n",
+    "stdout": "|9\n",
+    "stderr": "",
+    "exitCode": 0
+  },
+  {
+    "sql": ".parameter set $x 7\n.parameter set @other 9\n.parameter unset $x\nSELECT $x,@other;\n",
+    "stdout": "|9\n",
+    "stderr": "",
+    "exitCode": 0
+  },
+  {
+    "sql": ".parameter set ?1 7\n.parameter set @other 9\n.parameter unset ?1\nSELECT ?1,@other;\n",
+    "stdout": "|9\n",
+    "stderr": "",
+    "exitCode": 0
+  },
+  {
+    "sql": ".parameter set @a::b 7\n.parameter set @other 9\n.parameter unset @a::b\nSELECT @a::b,@other;\n",
+    "stdout": "|9\n",
+    "stderr": "",
+    "exitCode": 0
+  },
+  {
+    "sql": ".parameter set @x 7\n.param unset @x\nSELECT @x;\n",
+    "stdout": "\n",
+    "stderr": "",
+    "exitCode": 0
+  },
+  {
+    "sql": ".parameter set @x 7\n.parameter unset @missing\nSELECT @x;\n",
+    "stdout": "7\n",
+    "stderr": "",
+    "exitCode": 0
+  },
+  {
+    "sql": ".parameter set @x 7\n.parameter unset @x\n.parameter set @x 9\nSELECT @x;\n",
+    "stdout": "9\n",
+    "stderr": "",
+    "exitCode": 0
+  },
+  {
+    "sql": ".parameter set @x 7\n.parameter unset \"@x\"\nSELECT @x;\n",
+    "stdout": "\n",
+    "stderr": "",
+    "exitCode": 0
+  },
+  {
+    "sql": ".parameter set @x 7\n.parameter unset\t@x\nSELECT @x;\n",
+    "stdout": "\n",
+    "stderr": "",
+    "exitCode": 0
+  }
+]

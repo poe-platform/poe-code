@@ -25702,3 +25702,4 @@ import "./sqlite-parameter-unbound.wasm.test.mjs";
 
 import "./sqlite-parameter-number.wasm.test.mjs";
 import "./yq-merge-flags.wasm.test.mjs";
+import "./sqlite-parameter-unset.wasm.test.mjs";

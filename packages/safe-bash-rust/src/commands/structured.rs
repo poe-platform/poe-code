@@ -24032,6 +24032,10 @@ fn cmd_sqlite3(args: &[String], stdin: &str, cwd: &str, fs: &dyn SafeBashFs) -> 
                         v.trim().trim_matches('\'').trim_matches('"').to_string(),
                     );
                 }
+            } else if let Some([_, sub, key]) = dot_parts.as_deref()
+                && sub == "unset"
+            {
+                params.remove(key);
             } else if r.eq_ignore_ascii_case("clear") {
                 params.clear();
             }

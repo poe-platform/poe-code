@@ -1,6 +1,47 @@
 //! Table bindings in schema SQL: aliases and CTEs shadow outer table names.
 use std::collections::{BTreeMap, BTreeSet};
 
+pub(super) fn foreign_keys(tables: &mut super::SqlDatabase, old: &str, new: &str) {
+    let quoted = format!("\"{}\"", new.replace('"', "\"\""));
+    for (name, table) in &mut tables.tables {
+        if !table
+            .foreign_keys
+            .iter()
+            .any(|key| key.parent_table.eq_ignore_ascii_case(old))
+        {
+            continue;
+        }
+        let mut sql = super::synthesize_table_create_sql(name, table);
+        let tokens = super::sql_identifier_tokens(&sql);
+        let mut depth = 0;
+        let mut targets = Vec::new();
+        for (i, (start, end, _)) in tokens.iter().enumerate() {
+            match &sql[*start..*end] {
+                "(" => depth += 1,
+                ")" => depth -= 1,
+                word if depth == 1 && word.eq_ignore_ascii_case("REFERENCES") => {
+                    if let Some((start, end, _)) = tokens.get(i + 1)
+                        && super::sql_identifier(&sql[*start..*end])
+                            .is_some_and(|(name, _)| name.eq_ignore_ascii_case(old))
+                    {
+                        targets.push((*start, *end));
+                    }
+                }
+                _ => {}
+            }
+        }
+        for (start, end) in targets.into_iter().rev() {
+            sql.replace_range(start..end, &quoted);
+        }
+        table.create_sql = sql;
+        for key in &mut table.foreign_keys {
+            if key.parent_table.eq_ignore_ascii_case(old) {
+                new.clone_into(&mut key.parent_table);
+            }
+        }
+    }
+}
+
 struct Scope {
     parent: Option<usize>,
     bindings: BTreeMap<String, bool>,

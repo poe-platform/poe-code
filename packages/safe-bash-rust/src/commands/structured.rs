@@ -24847,6 +24847,7 @@ fn cmd_sqlite3(args: &[String], stdin: &str, cwd: &str, fs: &dyn SafeBashFs) -> 
                 for sql in views.values_mut() {
                     *sql = sqlite_rename_table::references(sql, &old_t, &new_t);
                 }
+                sqlite_rename_table::foreign_keys(&mut tables, &old_t, &new_t);
                 if let Some(mut tbl) = tables.tables.remove(&old_t) {
                     tbl.create_sql = synthesize_table_create_sql(&old_t, &tbl);
                     sqlite_rename::rename_schema_table(&mut tbl.create_sql, "TABLE", &new_t);
@@ -25688,23 +25689,12 @@ fn parse_sql_fk_clause(col_name: &str, clause: &str) -> Option<SqlForeignKey> {
     };
     let after_ref = clause[ref_pos + 12..].trim();
     let after_up = after_ref.to_ascii_uppercase();
-    let target_end = after_up.find(" ON ").unwrap_or(after_ref.len());
-    let target_part = after_ref[..target_end].trim();
-    let (parent_table, parent_col) = if let Some(open) = target_part.find('(') {
-        let pt = target_part[..open].trim().trim_matches('"').to_string();
-        let close = target_part.rfind(')').unwrap_or(target_part.len());
-        let pc = target_part[open + 1..close].trim().to_string();
-        (pt, pc)
+    let (parent_table, tail) = sql_identifier(after_ref)?;
+    let parent_col = if let Some(columns) = tail.trim_start().strip_prefix('(') {
+        let close = columns.rfind(')').unwrap_or(columns.len());
+        columns[..close].trim().to_string()
     } else {
-        (
-            target_part
-                .split_whitespace()
-                .next()
-                .unwrap_or("")
-                .trim_matches('"')
-                .to_string(),
-            String::new(),
-        )
+        String::new()
     };
     let extract_action = |kw: &str| -> String {
         if let Some(p) = after_up.find(kw) {

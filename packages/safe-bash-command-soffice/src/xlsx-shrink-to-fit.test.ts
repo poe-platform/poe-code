@@ -1,60 +1,90 @@
 import assert from "node:assert/strict";
 import { readFile } from "node:fs/promises";
-import { createHash } from "node:crypto";
 import { it } from "node:test";
 import { PdfDocument } from "@poe-code/pdf-ast";
 import { MemoryFileSystem } from "@poe-code/safe-fs/core";
 import { createCommandArguments, toByteSource } from "safe-bash-contracts";
 import { createSofficeCommand, createStoredZipArchive, readZipArchiveEntries, runSofficeCli } from "./index.js";
 
-// Apache POI, Apache-2.0, test-data/spreadsheet/ShrinkToFit.xlsx at
-// 52401ba0d834014c098a60873f24022ee401df3f.
-for (const route of ["buffered", "retained"]) it(`fits Calc text using column width and font metrics (${route})`, async () => {
-  const original = await readFile(new URL("./fixtures/ShrinkToFit.xlsx", import.meta.url));
-  assert.equal(createHash("sha256").update(original).digest("hex"), "a07b41551780d0a40755f74ea85bf21a327330e8e922504365283678e2d0038e");
-  const sizes: number[] = [];
-  for (const control of ["original", "disabled", "wide", "medium", "narrow-glyphs", "wide-glyphs"]) {
-    const entries = readZipArchiveEntries(original);
-    const change = (path: string, before: string, after: string) => {
-      const source = new TextDecoder().decode(entries.get(path)!);
-      assert.ok(source.includes(before));
-      entries.set(path, new TextEncoder().encode(source.replace(before, after)));
-    };
-    if (control === "disabled") change("xl/styles.xml", 'shrinkToFit="true"', 'shrinkToFit="false"');
-    if (control === "wide" || control === "medium") change("xl/worksheets/sheet1.xml", "<sheetData>", `<cols><col min="1" max="1" width="${control === "wide" ? 60 : 16}" customWidth="1"/></cols><sheetData>`);
-    const text = control === "narrow-glyphs" ? "i".repeat(20) : control === "wide-glyphs" ? "W".repeat(20) : "This text is too long for the cell and must be scaled.";
-    if (control.endsWith("glyphs")) change("xl/sharedStrings.xml", "This text is too long for the cell and must be scaled.", text);
-    const input = control === "original" ? original : createStoredZipArchive(Object.fromEntries(entries));
-    const args = ["--headless", "--convert-to", "pdf", "/input.xlsx"];
-    let output: Uint8Array;
-    if (route === "retained") {
-      const filesystem = new MemoryFileSystem();
-      await filesystem.writeFile("/input.xlsx", input);
-      let stderr = "";
-      const result = await createSofficeCommand().execute({ command: "soffice", cwd: "/", env: {}, fs: filesystem, ...createCommandArguments(args), signal: new AbortController().signal, stdin: toByteSource(""), stdout: { async write() {} }, stderr: { async write(bytes) { stderr += new TextDecoder().decode(bytes); } } });
-      assert.equal(result.exitCode, 0, stderr);
-      output = await filesystem.readFile("/input.pdf");
-    } else {
-      const files = new Map<string, Uint8Array>([["/input.xlsx", input]]);
-      const result = await runSofficeCli(args, files);
-      assert.equal(result.exitCode, 0, result.stderr);
-      output = files.get("/input.pdf")!;
+// Apache POI, Apache-2.0: test-data/spreadsheet/ShrinkToFit.xlsx at
+// 52401ba0d834014c098a60873f24022ee401df3f; SHA256
+// a07b41551780d0a40755f74ea85bf21a327330e8e922504365283678e2d0038e.
+const original = new Uint8Array(await readFile(new URL("./fixtures/ShrinkToFit.xlsx", import.meta.url)));
+const sentence = "This text is too long for the cell and must be scaled.";
+function control(width?: number, shrink = true, text = sentence): Uint8Array {
+  const parts = readZipArchiveEntries(original);
+  const change = (path: string, from: string, to: string) => {
+    const xml = new TextDecoder().decode(parts.get(path)!);
+    assert.ok(xml.includes(from));
+    parts.set(path, new TextEncoder().encode(xml.replace(from, to)));
+  };
+  if (!shrink) change("xl/styles.xml", 'shrinkToFit="true"', 'shrinkToFit="false"');
+  if (width !== undefined) change("xl/worksheets/sheet1.xml", "<sheetData>", `<cols><col min="1" max="1" width="${width}" customWidth="1"/></cols><sheetData>`);
+  if (text !== sentence) change("xl/sharedStrings.xml", sentence, text);
+  return createStoredZipArchive(Object.fromEntries(parts));
+}
+
+async function convert(input: Uint8Array, route: string) {
+  const args = ["--headless", "--convert-to", "pdf", "--outdir", "/out", "/input.xlsx"];
+  let output: Uint8Array;
+  if (route === "retained") {
+    const fs = new MemoryFileSystem();
+    await fs.writeFile("/input.xlsx", input);
+    let stderr = "";
+    const result = await createSofficeCommand().execute({ command: "soffice", cwd: "/", env: {}, fs,
+      ...createCommandArguments(args), signal: new AbortController().signal, stdin: toByteSource(""),
+      stdout: { async write() {} }, stderr: { async write(bytes) { stderr += new TextDecoder().decode(bytes); } } });
+    assert.equal(result.exitCode, 0, stderr);
+    assert.equal(stderr, "");
+    output = await fs.readFile("/out/input.pdf");
+    assert.deepEqual(await fs.readFile("/input.xlsx"), input);
+  } else {
+    const files = new Map([["/input.xlsx", input]]);
+    const result = await runSofficeCli(args, files);
+    assert.equal(result.exitCode, 0, result.stderr);
+    assert.equal(result.stderr, "");
+    output = files.get("/out/input.pdf")!;
+    assert.deepEqual(files.get("/input.xlsx"), input);
+  }
+  const pdf = PdfDocument.load(output);
+  assert.equal(pdf.pageCount, 1, "blank sheets remain omitted");
+  const glyphs = pdf.getPage(0).evaluateDisplayList().glyphs;
+  assert.ok(glyphs.length);
+  const sizes = [...new Set(glyphs.map(glyph => glyph.fontSize))];
+  assert.equal(sizes.length, 1);
+  return { pdf, size: sizes[0]!, width: Math.max(...glyphs.map(glyph => glyph.bbox[2])) - Math.min(...glyphs.map(glyph => glyph.bbox[0])) };
+}
+
+for (const route of ["buffered", "retained"]) {
+  it(`fits the pinned XLSX text to A1, preserving normal-size controls (${route})`, async () => {
+    const small = await convert(original, route);
+    const disabled = await convert(control(undefined, false), route);
+    const wider = await convert(control(16), route);
+    const wide = await convert(control(60), route);
+    for (const result of [small, disabled, wider, wide]) assert.equal(result.pdf.extractText().trim(), sentence);
+    assert.ok(small.width < 48, `A1 text width: ${small.width}`);
+    assert.ok(small.size < 3, `A1 font size: ${small.size}`);
+    assert.ok(wider.size > small.size && wider.size < 11);
+    assert.ok(wider.width > small.width && wider.width < 95);
+    assert.equal(disabled.size, 11);
+    assert.equal(wide.size, 11);
+    assert.equal(disabled.width, wide.width);
+  });
+
+  it(`uses shaped glyph widths rather than text length (${route})`, async () => {
+    const thin = await convert(control(undefined, true, "i".repeat(20)), route);
+    const broad = await convert(control(undefined, true, "W".repeat(20)), route);
+    assert.ok(thin.size > broad.size * 2);
+    for (const [result, text] of [[thin, "i".repeat(20)], [broad, "W".repeat(20)]] as const) {
+      assert.ok(result.width < 48);
+      assert.equal(result.pdf.extractText().trim(), text);
     }
-    const pdf = PdfDocument.load(output);
-    assert.equal(pdf.pageCount, 1);
-    assert.ok(pdf.extractText().includes(text));
-    const glyphs = pdf.getPage(0).evaluateDisplayList().glyphs;
-    const size = glyphs[0]!.fontSize;
-    sizes.push(size);
-    const width = Math.max(...glyphs.map(glyph => glyph.bbox[2])) - Math.min(...glyphs.map(glyph => glyph.bbox[0]));
-    if (control === "original") {
-      assert.ok(size < 3, `font size ${size} must shrink`);
-      assert.ok(width < 48, `text width ${width} must fit A1`);
-    } else if (control === "medium") {
-      assert.ok(size > sizes[0]! && size < 11, "wider columns need less shrinking");
-    } else if (control.endsWith("glyphs")) {
-      assert.ok(width < 48, "different glyph advances still fit the column");
-      if (control === "wide-glyphs") assert.ok(size < sizes[4]!, "wide glyphs require more shrinking than equally many narrow glyphs");
-    } else assert.equal(size, 11, `${control} keeps normal font size`);
+  });
+}
+
+it("keeps buffered and retained shrink-to-fit pages identical", async () => {
+  for (const input of [original, control(undefined, false), control(60)]) {
+    const buffered = await convert(input, "buffered"), retained = await convert(input, "retained");
+    assert.deepEqual(buffered.pdf.renderPageToPng(0), retained.pdf.renderPageToPng(0));
   }
 });

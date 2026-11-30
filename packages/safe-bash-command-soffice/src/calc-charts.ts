@@ -2,10 +2,12 @@ import { createFormattingCapability } from "@poe-code/spreadsheet-engine/formatt
 import { drainCooperativeSteps } from "safe-bash-contracts/yield";
 import { parseExpression } from "@poe-code/spreadsheet-engine/formulas/parser";
 import { odfGrammar, gnumericGrammar } from "@poe-code/spreadsheet-engine/formulas/conventions";
-import { PdfDocument, renderDisplayListToPngSteps, type PdfPathSegment, cosArray, cosDict, cosName, cosNumber, dictSet } from "@poe-code/pdf-ast";
+import { PdfDocument, measureStandard14TextWidth, renderDisplayListToPngSteps, type PdfPathSegment, cosArray, cosDict, cosName, cosNumber, dictSet } from "@poe-code/pdf-ast";
 import { type Workbook, type Sheet, type ImportedValue, type CapabilityContext } from "@poe-code/spreadsheet-engine";
 import { odfObject, odfChildren } from "@poe-code/spreadsheet-engine/codecs/odf-write-support";
 import { printWork } from "@poe-code/spreadsheet-engine/rendering/print/pagination";
+import { readOdfStyles } from "@poe-code/spreadsheet-format-ods/odf";
+import type { XmlElement } from "@poe-code/safe-fs/xml";
 
 const children = odfChildren;
 const child = (value: ImportedValue | undefined, name: string) => children(value).find(value => odfObject(value)?.name === name);
@@ -31,7 +33,7 @@ export async function calcCharts(book: Workbook, sheet: Sheet, context: Capabili
     tick();
     return [...(odfObject(value)?.name === name ? [value!] : []), ...children(value).flatMap(value => descendants(value, name))];
   }
-  async function values(reference: string | undefined, odf: boolean, includeHidden = false, formatted = false): Promise<string[]> {
+  function cells(reference: string | undefined, odf: boolean, includeHidden = false) {
     if (!reference) return [];
     const parsed = parseExpression(odf ? `=[${reference}]` : `=${reference}`, { grammar: odf ? odfGrammar : gnumericGrammar,
       position: { sheet: sheet.id, row: 0, column: 0 }, workbook: book, signal: context.signal, onWork: tick, maximumDepth: context.limits.formulaDepth });
@@ -44,11 +46,18 @@ export async function calcCharts(book: Workbook, sheet: Sheet, context: Capabili
     const cells = new Map(source.cells.map(cell => [`${cell.row}:${cell.column}`, cell]));
     const hiddenRows = new Set(source.rows?.filter(row => row.hidden).map(row => row.index));
     const hiddenColumns = new Set(source.columns?.filter(column => column.hidden).map(column => column.index));
-    const result: string[] = [];
+    const result: (Sheet["cells"][number] | undefined)[] = [];
     for (let row = start.row; row <= end.row; row++) for (let column = start.column; column <= end.column; column++) {
       tick();
       if (!includeHidden && (hiddenRows.has(row) || hiddenColumns.has(column))) continue;
-      const cell = cells.get(`${row}:${column}`), value = cell?.cachedResult ?? cell?.value;
+      result.push(cells.get(`${row}:${column}`));
+    }
+    return result;
+  }
+  async function values(reference: string | undefined, odf: boolean, includeHidden = false, formatted = false): Promise<string[]> {
+    const result: string[] = [];
+    for (const cell of cells(reference, odf, includeHidden)) {
+      const value = cell?.cachedResult ?? cell?.value;
       result.push(value && value.kind !== "blank" ? formatted
         ? await (context.formatting ?? createFormattingCapability()).format(value, cell?.format ?? "General", context, { dateSystem: book.dateSystem ?? "1900" })
         : String(value.value) : "");
@@ -95,17 +104,21 @@ export async function calcCharts(book: Workbook, sheet: Sheet, context: Capabili
     const allSeries = descendants(xml, odf ? "series" : "ser"), series = allSeries[0];
     const pie = odf ? attributes(xml).class === "chart:circle" : descendants(xml, "pieChart").length > 0;
     const line = odf && attributes(xml).class === "chart:line", bar = odf && attributes(xml).class === "chart:bar";
-    const cartesian = line || bar;
+    const scatter = odf && attributes(xml).class === "chart:scatter";
+    const cartesian = line || bar || scatter;
     if (!(pie || cartesian) || !series) throw new Error("Unsupported Calc chart type");
     const styles = new Map([...descendants(definitions, "style"), ...descendants(sourceDocument, "style")].map(style => [attributes(style).name, style]));
     const gradients = new Map([...descendants(definitions, "gradient"), ...descendants(sourceDocument, "gradient")].map(value => [attributes(value).name, attributes(value)]));
     const plotNode = descendants(xml, odf ? "plot-area" : "plotArea")[0];
     const includeHidden = attributes(child(styles.get(attributes(plotNode)["style-name"]), "chart-properties"))["include-hidden-cells"] === "true";
-    const data: { series: ImportedValue; numbers: number[]; label: string }[] = [];
+    const data: { series: ImportedValue; numbers: number[]; domain: number[]; label: string }[] = [];
     for (const current of cartesian ? allSeries : [series]) {
       const numbers = (await values(odf ? attributes(current)["values-cell-range-address"] : text(descendants(child(current, "val"), "f")[0]), odf, includeHidden)).map(Number);
       if (numbers.some(n => !Number.isFinite(n))) throw new Error("Invalid Calc chart data");
-      if (numbers.length) data.push({ series: current, numbers, label: cartesian ? (await values(attributes(current)["label-cell-address"], true, includeHidden, true)).filter(Boolean).join(" ") : "" });
+      const domain = scatter ? (await values(attributes(child(current, "domain"))["cell-range-address"], true, includeHidden)).map(Number) : [];
+      if (scatter && (domain.length !== numbers.length || domain.some(n => !Number.isFinite(n)))) throw new Error("Invalid Calc scatter domain");
+      if (scatter && attributes(current).class && attributes(current).class !== "chart:scatter") throw new Error("Unsupported Calc chart type");
+      if (numbers.length) data.push({ series: current, numbers, domain, label: cartesian ? (await values(attributes(current)["label-cell-address"], true, includeHidden, true)).filter(Boolean).join(" ") : "" });
     }
     const numbers = data[0]?.numbers ?? [];
     const categories = await values(odf ? attributes(descendants(xml, "categories")[0])["cell-range-address"] : text(descendants(child(series, "cat"), "f")[0]), odf, includeHidden, true);
@@ -172,7 +185,74 @@ export async function calcCharts(book: Workbook, sheet: Sheet, context: Capabili
     page.drawRect({ x: 0, y: 0, width, height, fill: { r: 1, g: 1, b: 1 } });
     const titleNode = descendants(xml, "title")[0], title = text(titleNode) || (!odf && titleNode ? "Chart Title" : "");
     if (title) page.drawText(title, { x: width / 2 - title.length * 3.5, y: height - 18, size: 14 });
-    if (cartesian) {
+    if (scatter) {
+      // Feed retained chart styles to the same ODF number-format reader as cells.
+      function styleXml(value: ImportedValue): XmlElement {
+        tick();
+        const source = odfObject(value)!;
+        return { kind: "element", name: String(source.name), localName: String(source.name), namespace: String(source.namespace),
+          text: String(source.text ?? ""), children: children(value).map(styleXml), content: [], namespaces: new Map(),
+          attributes: (Array.isArray(source.attributes) ? source.attributes : []).map(value => {
+            const a = odfObject(value)!;
+            return { name: String(a.name), localName: String(a.name), namespace: String(a.namespace), value: String(a.value) };
+          }) };
+      }
+      const formats = readOdfStyles([definitions, sourceDocument].filter((value): value is ImportedValue => value !== undefined)
+        .map(value => styleXml({ ...odfObject(value), children: children(value).filter(value => ["styles", "automatic-styles"].includes(String(odfObject(value)?.name))) })), tick);
+      const region = attributes(child(plotNode, "coordinate-region"));
+      const left = length(region.x, plotX + 35), bottom = height - length(region.y, plotY + 8) - length(region.height, plotHeight - 38);
+      const right = left + length(region.width, plotWidth - 43), top = height - length(region.y, plotY + 8);
+      if (!(right > left && top > bottom)) throw new Error("Invalid Calc scatter plot area");
+      const axes = children(plotNode).filter(value => odfObject(value)?.name === "axis");
+      const formatting = context.formatting ?? createFormattingCapability();
+      async function scale(dimension: "x" | "y", start: number, end: number) {
+        const axis = axes.find(value => attributes(value).dimension === dimension);
+        const style = styles.get(attributes(axis)["style-name"]), properties = attributes(child(style, "chart-properties"));
+        const size = length(attributes(child(style, "text-properties"))["font-size"], 8);
+        if (properties.logarithmic === "true") throw new Error("Unsupported Calc scatter logarithmic axis");
+        let minimum = Infinity, maximum = -Infinity;
+        for (const item of data) for (const value of dimension === "x" ? item.domain : item.numbers) {
+          tick(); minimum = Math.min(minimum, value); maximum = Math.max(maximum, value);
+        }
+        if (!data.length) { minimum = 0; maximum = 1; }
+        const padding = (maximum - minimum || Math.abs(maximum) || 1) * 0.1;
+        minimum = dimension === "y" && minimum >= 0 ? 0 : minimum - padding;
+        maximum = dimension === "y" && maximum <= 0 ? 0 : maximum + padding;
+        const step = 10 ** Math.floor(Math.log10((maximum - minimum) / 5));
+        const spacing = [1, 2, 5, 10].find(n => n * step >= (maximum - minimum) / 5)! * step;
+        minimum = Math.floor(minimum / spacing) * spacing; maximum = Math.ceil(maximum / spacing) * spacing;
+        const position = (value: number) => start + (value - minimum) / (maximum - minimum) * (end - start);
+        const reference = dimension === "x" ? attributes(child(series, "domain"))["cell-range-address"] : attributes(series)["values-cell-range-address"];
+        const format = properties["link-data-style-to-source"] === "true" ? cells(reference, true, includeHidden).find(cell => cell?.format)?.format ?? "General"
+          : formats.formats.get(attributes(style)["data-style-name"] ?? "") ?? "General";
+        const count = Math.round((maximum - minimum) / spacing);
+        if (!Number.isFinite(count) || count > 100 || !(maximum > minimum)) throw new Error("Invalid Calc scatter axis scale");
+        for (let index = 0; index <= count; index++) {
+          tick();
+          const value = minimum + index * spacing;
+          const at = position(value), label = await formatting.format({ kind: "number", value: Number(value.toPrecision(12)) }, format, context, { dateSystem: book.dateSystem ?? "1900" });
+          const labelWidth = measureStandard14TextWidth(label, "Helvetica", size);
+          if (dimension === "y") {
+            page.drawLine({ x1: left, y1: at, x2: right, y2: at, stroke: { r: 0.7, g: 0.7, b: 0.7 }, strokeWidth: 0.4 });
+            page.drawText(label, { x: left - labelWidth - 5, y: at - size * 0.3, size });
+          } else page.drawText(label, { x: at - labelWidth / 2, y: bottom - size - 5, size });
+        }
+        return position;
+      }
+      const horizontal = await scale("x", left, right), vertical = await scale("y", bottom, top);
+      page.drawRect({ x: left, y: bottom, width: right - left, height: top - bottom, stroke: { r: 0.7, g: 0.7, b: 0.7 }, strokeWidth: 0.5 });
+      for (const [index, item] of data.entries()) {
+        const properties = attributes(child(styles.get(attributes(item.series)["style-name"]), "chart-properties"));
+        if (properties["symbol-type"] !== "named-symbol" || properties["symbol-name"] !== "square" || paints[index]?.stroke !== "none")
+          throw new Error("Unsupported Calc scatter series style");
+        const markerWidth = length(properties["symbol-width"], 7), markerHeight = length(properties["symbol-height"], 7);
+        for (const [i, value] of item.numbers.entries()) {
+          tick();
+          page.drawRect({ x: horizontal(item.domain[i]!) - markerWidth / 2, y: vertical(value) - markerHeight / 2,
+            width: markerWidth, height: markerHeight, fill: colors[index]! });
+        }
+      }
+    } else if (cartesian) {
       const left = plotX + 35, bottom = height - plotY - plotHeight + 30;
       const right = plotX + plotWidth - 8, top = height - plotY - 8;
       if (!(right > left && top > bottom)) throw new Error("Invalid Calc line chart plot area");

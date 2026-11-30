@@ -1,0 +1,104 @@
+import assert from "node:assert/strict";
+import { readFileSync } from "node:fs";
+import { it } from "node:test";
+import { PdfDocument, PdfPage } from "@poe-code/pdf-ast";
+import { MemoryFileSystem } from "@poe-code/safe-fs/core";
+import { createStoredZipArchive, readZipArchiveEntries, runSofficeCli, runSofficeFileCli } from "./index.js";
+
+// LibreOffice core 8d2c7f9d472e7445b58f10df5fb1a365ebbb5573 (MPL-2.0),
+// chart2/qa/extras/data/ods/axis_number_format.ods.
+// SHA256: e212bd68734882c97d11375d6c2e4ed2253a019539d0fc2d1f98e05bb5bf8967.
+const original = readFileSync(new URL("./fixtures/axis_number_format.ods", import.meta.url));
+
+for (const route of ["bytes", "filesystem"]) for (const lastX of [3, 9]) {
+  it(`prints XY scatter domains, square markers and formatted axes (${route}, X=1,2,${lastX})`, async t => {
+    const entries = readZipArchiveEntries(original);
+    if (lastX !== 3) entries.set("content.xml", new TextEncoder().encode(new TextDecoder().decode(entries.get("content.xml")!)
+      .replace('office:value="3" calcext:value-type="float"', `office:value="${lastX}" calcext:value-type="float"`)));
+    const source = createStoredZipArchive(Object.fromEntries(entries));
+    const labels: string[] = [];
+    const drawText = PdfPage.prototype.drawText;
+    t.mock.method(PdfPage.prototype, "drawText", function (this: PdfPage, ...args: Parameters<typeof drawText>) {
+      if (this.width < 500) labels.push(args[0]);
+      return drawText.apply(this, args);
+    });
+    const files = new Map([["/chart.ods", source]]), filesystem = new MemoryFileSystem();
+    await filesystem.writeFile("/chart.ods", source);
+    let stderr = "";
+    const args = ["--headless", "--convert-to", "pdf", "/chart.ods"];
+    const result = route === "bytes" ? await runSofficeCli(args, files) : await runSofficeFileCli(args, {
+      filesystem, stdout: { async write() {} }, stderr: { async write(bytes) { stderr += new TextDecoder().decode(bytes); } }
+    });
+    assert.equal(result.exitCode, 0, "stderr" in result ? result.stderr : stderr);
+    const pdf = PdfDocument.load(route === "bytes" ? files.get("/chart.pdf")! : await filesystem.readFile("/chart.pdf"));
+    assert.equal(pdf.getPageCount(), 2, "stored chart placement must retain horizontal pagination");
+    for (let i = 0; i < 2; i++) assert.equal(pdf.getPage(i).evaluateDisplayList().images.length, 1);
+    assert.ok(labels.includes("2.00E+000"), "X axis uses its explicit scientific format");
+    assert.ok(labels.includes("$2") && labels.includes("$4"), "Y axis uses source-linked currency");
+    assert.ok(labels.includes("$0") && labels.includes("$5"), "automatic Y scale matches Calc");
+
+    const chart = pdf.getPage(0).evaluateDisplayList().images[0]!;
+    const pixels = chart.decodedRgba!, columns: number[] = [];
+    // The legend is outside the plot. Count blue pixels in each plot column:
+    // three separated square runs are required, with no connecting line.
+    for (let x = 0; x < chart.width * 0.9; x++) {
+      let count = 0;
+      for (let y = 0; y < chart.height; y++) {
+        const offset = (y * chart.width + x) * 4;
+        if (pixels[offset] === 0 && pixels[offset + 1] === 69 && pixels[offset + 2] === 134) count++;
+      }
+      columns.push(count);
+    }
+    const runs: { start: number; end: number; height: number }[] = [];
+    for (let x = 0; x < columns.length; x++) if (columns[x]) {
+      if (!columns[x - 1]) runs.push({ start: x, end: x, height: columns[x]! });
+      else runs[runs.length - 1]!.end = x;
+    }
+    assert.equal(runs.length, 3, "three disconnected square markers");
+    for (const run of runs) {
+      assert.ok(Math.abs(run.end - run.start + 1 - run.height) <= 1, "marker is square");
+      assert.ok(run.height >= 13 && run.height <= 15, "marker retains its 0.25cm size at 2x scale");
+    }
+    const centers = runs.map(run => (run.start + run.end) / 2);
+    const fraction = (centers[1]! - centers[0]!) / (centers[2]! - centers[0]!);
+    assert.ok(Math.abs(fraction - 1 / (lastX - 1)) < 0.01, "X positions follow numeric domains, not category indices");
+    for (const [index, run] of runs.entries()) {
+      const ys: number[] = [], x = Math.round((run.start + run.end) / 2);
+      for (let y = 0; y < chart.height; y++) {
+        const offset = (y * chart.width + x) * 4;
+        if (pixels[offset] === 0 && pixels[offset + 1] === 69 && pixels[offset + 2] === 134) ys.push(y);
+      }
+      const center = (ys[0]! + ys[ys.length - 1]!) / 2;
+      const expected = (0.379 + 7.794 * (1 - (index + 2) / 5)) * 72 / 2.54 * 2;
+      assert.ok(Math.abs(center - expected) < 2, "Y positions follow values 2, 3, 4 within the stored coordinate region");
+    }
+  });
+}
+
+it("takes linked Y formatting from source cells instead of the saved chart format", async t => {
+  const entries = readZipArchiveEntries(original);
+  entries.set("content.xml", new TextEncoder().encode(new TextDecoder().decode(entries.get("content.xml")!)
+    .replaceAll(">$</number:currency-symbol>", ">USD </number:currency-symbol>")));
+  const labels: string[] = [], drawText = PdfPage.prototype.drawText;
+  t.mock.method(PdfPage.prototype, "drawText", function (this: PdfPage, ...args: Parameters<typeof drawText>) {
+    if (this.width < 500) labels.push(args[0]);
+    return drawText.apply(this, args);
+  });
+  const files = new Map([["/chart.ods", createStoredZipArchive(Object.fromEntries(entries))]]);
+  const result = await runSofficeCli(["--convert-to", "pdf", "/chart.ods"], files);
+  assert.equal(result.exitCode, 0, result.stderr);
+  assert.ok(labels.includes("USD 2") && labels.includes("USD 4"));
+  assert.ok(!labels.includes("$2"));
+});
+
+it("keeps unsupported chart types explicit and preserves an existing PDF", async () => {
+  const entries = readZipArchiveEntries(original);
+  entries.set("Object 1/content.xml", new TextEncoder().encode(new TextDecoder().decode(entries.get("Object 1/content.xml")!)
+    .replaceAll("chart:scatter", "chart:bubble")));
+  const existing = new Uint8Array([1, 2, 3]);
+  const files = new Map([["/chart.ods", createStoredZipArchive(Object.fromEntries(entries))], ["/chart.pdf", existing]]);
+  const result = await runSofficeCli(["--convert-to", "pdf", "/chart.ods"], files);
+  assert.equal(result.exitCode, 1);
+  assert.ok(result.stderr.includes("Unsupported Calc chart type"));
+  assert.deepEqual(files.get("/chart.pdf"), existing);
+});

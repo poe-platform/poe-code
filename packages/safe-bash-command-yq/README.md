@@ -6,6 +6,9 @@ against the shell's virtual filesystem, using Web APIs in Workers without a glob
 YAML recognizes NEL, LS and PS line breaks with Go YAML folding and chomping semantics.
 Valid unquoted dates and timestamps have `!!timestamp` tags; quoted dates stay strings.
 In-place and split-file writes share the shell's configured output budget.
+`map_values(. + 10)` updates mapping values or sequence items while retaining YAML
+presentation. The first filter result replaces each value; no result removes that
+entry. Duplicate mapping keys select only their last entry, leaving earlier pairs intact.
 `del(.a)` removes every map entry with the selected key text, regardless of scalar type
 or tag. Sequence deletion removes only the selected positions.
 Split-file names use the first expression result's scalar spelling; an empty result

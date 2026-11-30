@@ -1546,6 +1546,34 @@ export class Evaluator {
         output.push(this.child(node, input)); continue;
       }
       if (name === "select") { if (!expression.args[0]) throw new MikeError("bad expression, please check expression syntax"); if ((await next(expression.args[0], [input], false)).some(candidate => truth(candidate.node, yaml))) output.push(input); continue; }
+      if (name === "map_values") {
+        if (yaml.isScalar(base.node) && nodeTag(base.node, yaml) === "!!null") {
+          this.work.node();
+          await replace(base, new yaml.YAMLSeq(), yaml, this.work);
+        }
+        const members = await next({ kind: "iterate" }, [input], false);
+        // Evaluate every child against the original parent, then apply the first
+        // result backwards so filtering cannot shift later sequence positions.
+        const replacements: (Candidate | undefined)[] = [];
+        for (const member of members) replacements.push((await next(expression.args[0]!, [member], false))[0]);
+        for (let index = members.length - 1; index >= 0; index--) {
+          { const t = this.work.tick(); if (t) await t; }
+          const member = members[index]!;
+          const replacement = replacements[index];
+          if (replacement) {
+            if (yaml.isScalar(member.node) && member.node.tag && !member.node.tag.startsWith("tag:yaml.org,2002:")
+              && await this.stringTag(member.node, scalarText(member.node, yaml)) !== (yaml.isScalar(replacement.node)
+                ? await this.stringTag(replacement.node, scalarText(replacement.node, yaml)) : nodeTag(replacement.node, yaml))) {
+              member.node.type = "PLAIN";
+            }
+            await replace(member, replacement.node, yaml, this.work);
+          }
+          else if (yaml.isCollection(input.node) && member.parent === input.node && member.slot !== undefined) {
+            input.node.items.splice(member.slot, 1);
+          }
+        }
+        output.push(input); continue;
+      }
       if (name === "map") {
         const members = await next({ kind: "iterate" }, [input], false);
         const node = new yaml.YAMLSeq(); this.work.node();

@@ -11,6 +11,7 @@ use std::{
 mod aliases;
 mod contains;
 mod explode;
+mod map_values;
 mod merge;
 mod properties;
 mod sort_keys;
@@ -421,6 +422,58 @@ impl Candidate {
             };
         }
         Ok(selected)
+    }
+
+    fn replace(
+        &self,
+        replacement: Self,
+        keep_target_style: bool,
+        clobber: bool,
+        vars: &JqScope<'_>,
+    ) -> Result<Self, JqFault> {
+        let mut target = self.current();
+        if keep_target_style
+            && target.assignment_tag() != replacement.assignment_tag()
+            && let Some(style) = &mut target.style
+        {
+            // Native yq takes source presentation when the inferred
+            // YAML type changes, including custom-tagged scalars.
+            let style = Rc::make_mut(style);
+            style.quote.set(None);
+            style.block.set(None);
+            style.flow.set(false);
+            style.tagged.set(false);
+            style.string_tagged.set(false);
+            style.float = None;
+            style.null = None;
+            style.typed = None;
+        }
+        if clobber
+            && let Some(style) = &mut target.style
+        {
+            // Replace the tag without mutating a shared source style.
+            Rc::make_mut(style).custom_tag = replacement
+                .style
+                .as_ref()
+                .and_then(|style| style.custom_tag.clone());
+            let style = Rc::make_mut(style);
+            if style.custom_tag.is_none() && style.tagged.get()
+                && matches!(super::yq_tag(&replacement.value), "!!bool" | "!!int")
+            {
+                style.typed = Some((super::yq_tag(&replacement.value), replacement.value.to_raw_string(true, false)));
+            }
+        }
+        if replacement.style.as_ref().is_none_or(|style| style.alias.is_none())
+            && let Some(style) = &mut target.style
+        {
+            Rc::make_mut(style).alias = None;
+        }
+        let mut replacement = replacement;
+        aliases::retain_source(&target, &mut replacement);
+        let assigned =
+            target.assign(&[], &replacement, keep_target_style)?;
+        assigned.commit(vars)?;
+        Ok(assigned)
     }
 
     fn assign(
@@ -3042,48 +3095,10 @@ fn evaluate(
                             ..old.clone()
                         }
                     };
-                    let mut target = updated.current().property_path(path, vars)?.current();
-                    if matches!(op, "=" | "=c" | "|=")
-                        && target.assignment_tag() != replacement.assignment_tag()
-                        && let Some(style) = &mut target.style
-                    {
-                        // Native yq takes source presentation when the inferred
-                        // YAML type changes, including custom-tagged scalars.
-                        let style = Rc::make_mut(style);
-                        style.quote.set(None);
-                        style.block.set(None);
-                        style.flow.set(false);
-                        style.tagged.set(false);
-                        style.string_tagged.set(false);
-                        style.float = None;
-                        style.null = None;
-                        style.typed = None;
-                    }
-                    if op == "=c"
-                        && let Some(style) = &mut target.style
-                    {
-                        // Replace the tag without mutating a shared source style.
-                        Rc::make_mut(style).custom_tag = replacement
-                            .style
-                            .as_ref()
-                            .and_then(|style| style.custom_tag.clone());
-                        let style = Rc::make_mut(style);
-                        if style.custom_tag.is_none() && style.tagged.get()
-                            && matches!(super::yq_tag(&replacement.value), "!!bool" | "!!int")
-                        {
-                            style.typed = Some((super::yq_tag(&replacement.value), replacement.value.to_raw_string(true, false)));
-                        }
-                    }
-                    if replacement.style.as_ref().is_none_or(|style| style.alias.is_none())
-                        && let Some(style) = &mut target.style
-                    {
-                        Rc::make_mut(style).alias = None;
-                    }
-                    let mut replacement = replacement;
-                    aliases::retain_source(&target, &mut replacement);
-                    let assigned =
-                        target.assign(&[], &replacement, matches!(op, "=" | "=c" | "|="))?;
-                    assigned.commit(vars)?;
+                    let target = updated.current().property_path(path, vars)?.current();
+                    let assigned = target.replace(
+                        replacement, matches!(op, "=" | "=c" | "|="), op == "=c", vars,
+                    )?;
                     if let Some(source) = updated.source_root()
                         && assigned.source_root().is_some_and(|target| !Rc::ptr_eq(&source, &target))
                     {
@@ -4188,6 +4203,18 @@ fn evaluate(
                 }
             };
             if emit(candidate)?.is_break() {
+                return Ok(ControlFlow::Break(()));
+            }
+        }
+        return Ok(ControlFlow::Continue(MatchingList::Fresh));
+    }
+    if name == "map_values" {
+        let Some(argument) = argument.filter(|argument| !argument.is_empty()) else {
+            return Err("'map_values' expects 1 arg but received none".into());
+        };
+        for input in inputs {
+            map_values::apply(input, argument, vars, bindings)?;
+            if emit(input.current())?.is_break() {
                 return Ok(ControlFlow::Break(()));
             }
         }

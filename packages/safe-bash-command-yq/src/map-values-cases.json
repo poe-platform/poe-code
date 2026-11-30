@@ -1,0 +1,614 @@
+[
+  {
+    "args": [
+      "-o=json",
+      "-I=0",
+      "map_values(. + 10)"
+    ],
+    "input": "{a: 1, a: 2, b: 3}",
+    "exitCode": 0,
+    "stdout": "{\"a\":1,\"a\":12,\"b\":13}\n",
+    "stderr": "",
+    "name": "reported mapping 1"
+  },
+  {
+    "args": [
+      "-o=json",
+      "-I=0",
+      "map_values(. + 10)"
+    ],
+    "input": "{\"a\":1,\"a\":2,\"b\":3}",
+    "exitCode": 0,
+    "stdout": "{\"a\":1,\"a\":12,\"b\":13}\n",
+    "stderr": "",
+    "name": "reported mapping 2"
+  },
+  {
+    "args": [
+      "-o=json",
+      "-I=0",
+      "map_values(. + 10)"
+    ],
+    "input": "a: 1\na: 2\nb: 3",
+    "exitCode": 0,
+    "stdout": "{\"a\":1,\"a\":12,\"b\":13}\n",
+    "stderr": "",
+    "name": "reported mapping 3"
+  },
+  {
+    "args": [
+      "-o=json",
+      "-I=0",
+      "map_values(. + 10)"
+    ],
+    "input": "{a: 1, b: 3}",
+    "exitCode": 0,
+    "stdout": "{\"a\":11,\"b\":13}\n",
+    "stderr": "",
+    "name": "reported mapping 4"
+  },
+  {
+    "name": "sequence",
+    "args": [
+      "-o=json",
+      "-I=0",
+      "map_values(. + 10)"
+    ],
+    "input": "[1, 2, 3]",
+    "exitCode": 0,
+    "stdout": "[11,12,13]\n",
+    "stderr": ""
+  },
+  {
+    "name": "scalar number",
+    "args": [
+      "-o=json",
+      "-I=0",
+      "map_values(. + 10)"
+    ],
+    "input": "1",
+    "exitCode": 0,
+    "stdout": "1\n",
+    "stderr": ""
+  },
+  {
+    "name": "scalar string",
+    "args": [
+      "-o=json",
+      "-I=0",
+      "map_values(error(\"unused\"))"
+    ],
+    "input": "hello",
+    "exitCode": 0,
+    "stdout": "\"hello\"\n",
+    "stderr": ""
+  },
+  {
+    "name": "scalar boolean",
+    "args": [
+      "-o=json",
+      "-I=0",
+      "map_values(.)"
+    ],
+    "input": "true",
+    "exitCode": 0,
+    "stdout": "true\n",
+    "stderr": ""
+  },
+  {
+    "name": "null",
+    "args": [
+      "-o=json",
+      "-I=0",
+      "map_values(.)"
+    ],
+    "input": "null",
+    "exitCode": 0,
+    "stdout": "[]\n",
+    "stderr": ""
+  },
+  {
+    "name": "empty map",
+    "args": [
+      "-o=json",
+      "-I=0",
+      "map_values(error(\"unused\"))"
+    ],
+    "input": "{}",
+    "exitCode": 0,
+    "stdout": "{}\n",
+    "stderr": ""
+  },
+  {
+    "name": "empty sequence",
+    "args": [
+      "-o=json",
+      "-I=0",
+      "map_values(error(\"unused\"))"
+    ],
+    "input": "[]",
+    "exitCode": 0,
+    "stdout": "[]\n",
+    "stderr": ""
+  },
+  {
+    "name": "filter map",
+    "args": [
+      "-o=json",
+      "-I=0",
+      "map_values(select(. > 1))"
+    ],
+    "input": "{a: 1, b: 2, c: 3}",
+    "exitCode": 0,
+    "stdout": "{\"b\":2,\"c\":3}\n",
+    "stderr": ""
+  },
+  {
+    "name": "filter sequence",
+    "args": [
+      "-o=json",
+      "-I=0",
+      "map_values(select(. > 2))"
+    ],
+    "input": "[1, 2, 3, 4]",
+    "exitCode": 0,
+    "stdout": "[3,4]\n",
+    "stderr": ""
+  },
+  {
+    "name": "filter duplicate",
+    "args": [
+      "-o=json",
+      "-I=0",
+      "map_values(select(. > 2))"
+    ],
+    "input": "{a: 1, a: 2, b: 3}",
+    "exitCode": 0,
+    "stdout": "{\"a\":1,\"b\":3}\n",
+    "stderr": ""
+  },
+  {
+    "name": "filter every duplicate",
+    "args": [
+      "-o=json",
+      "-I=0",
+      "map_values(select(false))"
+    ],
+    "input": "{a: 1, a: 2, b: 3}",
+    "exitCode": 0,
+    "stdout": "{\"a\":1}\n",
+    "stderr": ""
+  },
+  {
+    "name": "filter all",
+    "args": [
+      "-o=json",
+      "-I=0",
+      "map_values(select(false))"
+    ],
+    "input": "{a: 1, b: 2}",
+    "exitCode": 0,
+    "stdout": "{}\n",
+    "stderr": ""
+  },
+  {
+    "name": "multiple results",
+    "args": [
+      "-o=json",
+      "-I=0",
+      "map_values((. + 10, . + 20))"
+    ],
+    "input": "{a: 1, b: 2}",
+    "exitCode": 0,
+    "stdout": "{\"a\":11,\"b\":12}\n",
+    "stderr": ""
+  },
+  {
+    "name": "multiple sequence results",
+    "args": [
+      "-o=json",
+      "-I=0",
+      "map_values((. + 10, . + 20))"
+    ],
+    "input": "[1, 2]",
+    "exitCode": 0,
+    "stdout": "[11,12]\n",
+    "stderr": ""
+  },
+  {
+    "name": "evaluate later error",
+    "args": [
+      "-o=json",
+      "-I=0",
+      "map_values((., error(\"later\")))"
+    ],
+    "input": "[1]",
+    "exitCode": 1,
+    "stdout": "",
+    "stderr": "Error: later\n"
+  },
+  {
+    "name": "original parent",
+    "args": [
+      "-o=json",
+      "-I=0",
+      ". as $root | map_values($root | .[0] + .[1] + .[2])"
+    ],
+    "input": "[1, 2, 3]",
+    "exitCode": 0,
+    "stdout": "[6,6,6]\n",
+    "stderr": ""
+  },
+  {
+    "name": "original map parent",
+    "args": [
+      "-o=json",
+      "-I=0",
+      ". as $root | map_values($root | .a + .b)"
+    ],
+    "input": "{a: 1, b: 2}",
+    "exitCode": 0,
+    "stdout": "{\"a\":3,\"b\":3}\n",
+    "stderr": ""
+  },
+  {
+    "name": "nested maps",
+    "args": [
+      "-o=json",
+      "-I=0",
+      "map_values(map_values(. + 10))"
+    ],
+    "input": "{outer: {a: 1, b: 2}, other: {c: 3}}",
+    "exitCode": 0,
+    "stdout": "{\"outer\":{\"a\":11,\"b\":12},\"other\":{\"c\":13}}\n",
+    "stderr": ""
+  },
+  {
+    "name": "selected map",
+    "args": [
+      "-o=json",
+      "-I=0",
+      ".outer |= map_values(. + 10)"
+    ],
+    "input": "{outer: {a: 1, b: 2}, keep: 3}",
+    "exitCode": 0,
+    "stdout": "{\"outer\":{\"a\":11,\"b\":12},\"keep\":3}\n",
+    "stderr": ""
+  },
+  {
+    "name": "source mutations",
+    "args": [
+      "-o=json",
+      "-I=0",
+      "(.outer |= map_values(. + 10)) | ."
+    ],
+    "input": "{outer: {a: 1}, keep: 3}",
+    "exitCode": 0,
+    "stdout": "{\"outer\":{\"a\":11},\"keep\":3}\n",
+    "stderr": ""
+  },
+  {
+    "name": "paths",
+    "args": [
+      "-o=json",
+      "-I=0",
+      "map_values(path)"
+    ],
+    "input": "{a: 1, b: 2}",
+    "exitCode": 0,
+    "stdout": "{\"a\":[\"a\"],\"b\":[\"b\"]}\n",
+    "stderr": ""
+  },
+  {
+    "name": "keys",
+    "args": [
+      "-o=json",
+      "-I=0",
+      "map_values(key)"
+    ],
+    "input": "{a: 1, b: 2}",
+    "exitCode": 0,
+    "stdout": "{\"a\":\"a\",\"b\":\"b\"}\n",
+    "stderr": ""
+  },
+  {
+    "name": "null results",
+    "args": [
+      "-o=json",
+      "-I=0",
+      "map_values(null)"
+    ],
+    "input": "{a: 1, b: 2}",
+    "exitCode": 0,
+    "stdout": "{\"a\":null,\"b\":null}\n",
+    "stderr": ""
+  },
+  {
+    "name": "alias members",
+    "args": [
+      "-o=json",
+      "-I=0",
+      "map_values(. + 10)"
+    ],
+    "input": "a: &a 1\nb: *a\n",
+    "exitCode": 0,
+    "stdout": "{\"a\":11,\"b\":11}\n",
+    "stderr": ""
+  },
+  {
+    "name": "alias collection",
+    "args": [
+      "-o=json",
+      "-I=0",
+      ".b |= map_values(. + 10)"
+    ],
+    "input": "a: &a {x: 1, y: 2}\nb: *a\n",
+    "exitCode": 0,
+    "stdout": "{\"a\":{\"x\":11,\"y\":12},\"b\":{\"x\":11,\"y\":12}}\n",
+    "stderr": ""
+  },
+  {
+    "name": "alias selected",
+    "args": [
+      "-o=json",
+      "-I=0",
+      ".b | map_values(. + 10)"
+    ],
+    "input": "a: &a {x: 1, y: 2}\nb: *a\n",
+    "exitCode": 0,
+    "stdout": "{\"x\":11,\"y\":12}\n",
+    "stderr": ""
+  },
+  {
+    "name": "alias filtering",
+    "args": [
+      "-o=json",
+      "-I=0",
+      ".b |= map_values(select(. > 1))"
+    ],
+    "input": "a: &a [1, 2, 3]\nb: *a\n",
+    "exitCode": 0,
+    "stdout": "{\"a\":[1,2,3],\"b\":[1,2,3]}\n",
+    "stderr": ""
+  },
+  {
+    "name": "null member",
+    "args": [
+      "-o=json",
+      "-I=0",
+      "map_values(map_values(.))"
+    ],
+    "input": "{a: null}",
+    "exitCode": 0,
+    "stdout": "{\"a\":[]}\n",
+    "stderr": ""
+  },
+  {
+    "name": "missing argument",
+    "args": [
+      "-o=json",
+      "-I=0",
+      "map_values"
+    ],
+    "input": "{}",
+    "exitCode": 1,
+    "stdout": "",
+    "stderr": "Error: 'map_values' expects 1 arg but received none\n"
+  },
+  {
+    "name": "empty argument",
+    "args": [
+      "-o=json",
+      "-I=0",
+      "map_values()"
+    ],
+    "input": "{}",
+    "exitCode": 1,
+    "stdout": "",
+    "stderr": "Error: 'map_values' expects 1 arg but received none\n"
+  },
+  {
+    "name": "flow formatting",
+    "args": [
+      "map_values(. + 10)"
+    ],
+    "input": "{a: 1, a: 2, b: 3}",
+    "exitCode": 0,
+    "stdout": "{a: 1, a: 12, b: 13}\n",
+    "stderr": ""
+  },
+  {
+    "name": "block formatting",
+    "args": [
+      "map_values(. + 10)"
+    ],
+    "input": "# header\na: 1 # first\nb: 2 # second\n",
+    "exitCode": 0,
+    "stdout": "# header\na: 11 # first\nb: 12 # second\n",
+    "stderr": ""
+  },
+  {
+    "name": "quoted formatting",
+    "args": [
+      "map_values(. + \"!\")"
+    ],
+    "input": "a: \"one\" # comment\nb: 'two'\n",
+    "exitCode": 0,
+    "stdout": "a: \"one!\" # comment\nb: 'two!'\n",
+    "stderr": ""
+  },
+  {
+    "name": "sequence filtered styles",
+    "args": [
+      "map_values(select(. != \"one\"))"
+    ],
+    "input": "- \"one\" # first\n- 'two' # second\n- three # third\n",
+    "exitCode": 0,
+    "stdout": "- 'two' # second\n- three # third\n",
+    "stderr": ""
+  },
+  {
+    "name": "map filtered styles",
+    "args": [
+      "map_values(select(. != \"one\"))"
+    ],
+    "input": "a: \"one\" # first\nb: 'two' # second\n",
+    "exitCode": 0,
+    "stdout": "b: 'two' # second\n",
+    "stderr": ""
+  },
+  {
+    "name": "anchored formatting",
+    "args": [
+      "map_values(. + 10)"
+    ],
+    "input": "a: &a 1 # anchor\nb: *a\n",
+    "exitCode": 0,
+    "stdout": "a: &a 11 # anchor\nb: *a\n",
+    "stderr": ""
+  },
+  {
+    "name": "custom tag",
+    "args": [
+      "map_values(\"new\")"
+    ],
+    "input": "a: !custom \"one\"\nb: 2\n",
+    "exitCode": 0,
+    "stdout": "a: !custom \"new\"\nb: new\n",
+    "stderr": ""
+  },
+  {
+    "name": "alias formatting",
+    "args": [
+      ".b |= map_values(. + 10)"
+    ],
+    "input": "a: &a {x: 1, y: 2}\nb: *a\n",
+    "exitCode": 0,
+    "stdout": "a: &a {x: 11, y: 12}\nb: *a\n",
+    "stderr": ""
+  },
+  {
+    "name": "empty commented map",
+    "args": [
+      "map_values(select(false))"
+    ],
+    "input": "a: 1 # comment\n",
+    "exitCode": 0,
+    "stdout": "{}\n",
+    "stderr": ""
+  },
+  {
+    "name": "documents",
+    "args": [
+      "map_values(. + 10)"
+    ],
+    "input": "a: 1\n---\nb: 2\n",
+    "exitCode": 0,
+    "stdout": "a: 11\n---\nb: 12\n",
+    "stderr": ""
+  },
+  {
+    "name": "duplicate styles after removal",
+    "args": [
+      "map_values(select(. != \"last\"))"
+    ],
+    "input": "'a': 'first' # earlier\n\"a\": \"last\" # last\nb: three\n",
+    "exitCode": 0,
+    "stdout": "'a': 'first' # earlier\nb: three\n",
+    "stderr": ""
+  },
+  {
+    "name": "parent after deletion",
+    "args": [
+      ". as $root | map_values(select(. > 1) | $root | length)"
+    ],
+    "input": "{a: 1, b: 2, c: 3}",
+    "exitCode": 0,
+    "stdout": "{a: 3, b: 3, c: 3}\n",
+    "stderr": ""
+  },
+  {
+    "name": "alias null",
+    "args": [
+      ".b |= map_values(.)"
+    ],
+    "input": "a: &a null\nb: *a\n",
+    "exitCode": 0,
+    "stdout": "a: &a []\nb: *a\n",
+    "stderr": ""
+  },
+  {
+    "name": "merge alias",
+    "args": [
+      "--yaml-fix-merge-anchor-to-spec",
+      ".map |= map_values(. + 10)"
+    ],
+    "input": "base: &base {a: 1, b: 2}\nmap: {<<: *base, c: 3}\n",
+    "exitCode": 0,
+    "stdout": "base: &base {a: 11, b: 12}\nmap: {<<: *base, c: 13}\n",
+    "stderr": ""
+  },
+  {
+    "name": "collection alias values",
+    "args": [
+      "map_values(map_values(. + 10))"
+    ],
+    "input": "a: &a {x: 1}\nb: *a\n",
+    "exitCode": 0,
+    "stdout": "a: &a {x: 21}\nb: *a\n",
+    "stderr": ""
+  },
+  {
+    "name": "style type changes",
+    "args": [
+      "map_values(1)"
+    ],
+    "input": "a: \"one\"\nb: !custom \"two\"\n",
+    "exitCode": 0,
+    "stdout": "a: 1\nb: !custom 1\n",
+    "stderr": ""
+  },
+  {
+    "name": "map order duplicate",
+    "args": [
+      "map_values(key)"
+    ],
+    "input": "{a: 1, b: 2, a: 3, c: 4}",
+    "exitCode": 0,
+    "stdout": "{a: 1, b: b, a: a, c: c}\n",
+    "stderr": ""
+  },
+  {
+    "name": "filter merged values",
+    "args": [
+      "--yaml-fix-merge-anchor-to-spec",
+      ".map |= map_values(select(false))"
+    ],
+    "input": "base: &base {a: 1, b: 2}\nmap: {<<: *base, c: 3}\n",
+    "stdout": "base: &base {a: 1, b: 2}\nmap: {<<: *base}\n",
+    "stderr": "",
+    "exitCode": 0
+  },
+  {
+    "name": "merge override",
+    "args": [
+      "--yaml-fix-merge-anchor-to-spec",
+      ".map |= map_values(. + 10)"
+    ],
+    "input": "base: &base {a: 1, b: 2}\nmap: {a: 4, <<: *base, c: 3}\n",
+    "stdout": "base: &base {a: 1, b: 12}\nmap: {a: 14, <<: *base, c: 13}\n",
+    "stderr": "",
+    "exitCode": 0
+  },
+  {
+    "name": "merge sequence",
+    "args": [
+      "--yaml-fix-merge-anchor-to-spec",
+      ".map |= map_values(. + 10)"
+    ],
+    "input": "first: &first {a: 1, b: 2}\nsecond: &second {a: 3, c: 4}\nmap: {<<: [*first, *second], d: 5}\n",
+    "stdout": "first: &first {a: 11, b: 12}\nsecond: &second {a: 3, c: 14}\nmap: {<<: [*first, *second], d: 15}\n",
+    "stderr": "",
+    "exitCode": 0
+  }
+]

@@ -6,7 +6,7 @@ fn sqlite_text_nul_display_preserves_other_storage_classes() {
     for (mode, expected) in [
         ("list", "A|A\n"),
         ("csv", "A,A\r\n"),
-        ("json", "[{\"t\":\"A\",\"b\":\"A\\u0000B\"}]\n"),
+        ("json", "[{\"t\":\"A\",\"b\":\"\\u0041\\u0000\\u0042\"}]\n"),
         ("quote", "'A',X'410042'\n"),
         ("insert t", "INSERT INTO t VALUES('A',X'410042');\n"),
         ("line", "    t = A\n    b = A\n"),

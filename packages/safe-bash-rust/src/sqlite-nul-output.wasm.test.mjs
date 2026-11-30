@@ -13,14 +13,13 @@ for (const runtime of ["TypeScript", "Rust"]) test(`${runtime} sqlite3 truncates
     for (const [mode, expected] of [
       ["list", "A|A\n"],
       ["csv", "A,A\r\n"],
-      ["json", '[{"t":"A","b":"A\\u0000B"}]\n'],
+      ["json", '[{"t":"A","b":"\\u0041\\u0000\\u0042"}]\n'],
       ["quote", "'A',X'410042'\n"],
       ["insert t", "INSERT INTO t VALUES('A',X'410042');\n"],
     ]) {
       const result = await shell.exec(`sqlite3 :memory: <<'SQL'\n.mode ${mode}\nSELECT char(65,0,66) AS t,x'410042' AS b;\nSQL`);
       assert.deepEqual([result.exitCode, result.stderr], [0, ""], mode);
-      if (mode === "json") assert.deepEqual(JSON.parse(result.stdout), JSON.parse(expected));
-      else assert.equal(result.stdout, expected, mode);
+      assert.equal(result.stdout, expected, mode);
     }
     const result = await shell.exec("sqlite3 /nul.db <<'SQL'\nCREATE TABLE t(n);\nINSERT INTO t VALUES('a''z'||char(0)||'b'),(char(0)),('') RETURNING n;\nSELECT hex(n) FROM t;\nSQL");
     assert.deepEqual([result.exitCode, result.stdout, result.stderr], [0, "a'z\n\n\n61277A0062\n00\n\n", ""]);

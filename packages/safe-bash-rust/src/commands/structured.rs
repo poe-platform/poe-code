@@ -28161,7 +28161,7 @@ fn format_sql_result_rows(
         }
     }
     if mode == "json" {
-        let arr: Vec<JVal> = rows
+        let items: Vec<String> = rows
             .iter()
             .map(|pvals| {
                 let mut entries = Vec::new();
@@ -28169,9 +28169,19 @@ fn format_sql_result_rows(
                     let allow_num = proj_is_num
                         .and_then(|p| p.get(idx).copied())
                         .unwrap_or(true);
-                    let jv = if let Some(bytes) = sql_blob_bytes(val_s) {
-                        JVal::Str(String::from_utf8_lossy(&bytes).into_owned())
-                    } else if val_s == "\x00LIT_NULL" {
+                    let key = JVal::Str(cname.clone()).to_json_string(true, false, 0);
+                    if let Some(bytes) = sql_blob_bytes(val_s) {
+                        use std::fmt::Write;
+                        // SQLite's JSON BLOB renderer escapes every byte, even valid UTF-8.
+                        let mut value = String::from("\"");
+                        for byte in bytes {
+                            let _ = write!(value, "\\u00{byte:02x}");
+                        }
+                        value.push('"');
+                        entries.push(format!("{key}:{value}"));
+                        continue;
+                    }
+                    let jv = if val_s == "\x00LIT_NULL" {
                         JVal::Str("NULL".to_string())
                     } else if val_s == SQL_NULL {
                         JVal::Null
@@ -28190,14 +28200,10 @@ fn format_sql_result_rows(
                     } else {
                         JVal::Str(display_cell(val_s, nullvalue).into_owned())
                     };
-                    entries.push((cname.clone(), jv));
+                    entries.push(format!("{key}:{}", jv.to_json_string(true, false, 0)));
                 }
-                JVal::Object(entries)
+                format!("{{{}}}", entries.join(","))
             })
-            .collect();
-        let items: Vec<String> = arr
-            .into_iter()
-            .map(|v| v.to_json_string(true, false, 0))
             .collect();
         return format!("[{}]\n", items.join(",\n"));
     }

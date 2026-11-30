@@ -2,7 +2,7 @@ import { utf8ByteLength, utf8Encoder, compareBytes } from "safe-bash-query-engin
 import type { Node, Pair, YAMLMap, YAMLSeq } from "yaml";
 import type { Expression } from "./expression.js";
 import { cloneNode, decodeDocuments, dereference, hexIntegerError, nodeTag, replace, scalar, truth, type Candidate, type YamlModule } from "./nodes.js";
-import { customNumericTag, encodeNative, parseInteger } from "./native-encoder.js";
+import { customNumericTag, encodeNative, parseInteger, parseScalarFloat } from "./native-encoder.js";
 import { MikeError, type NativeWork } from "./native-work.js";
 import { EreLedger } from "safe-bash-regex-engine/ere/limits";
 import { EreSyntaxError, EreUnsupportedError, EreProfileLimitError } from "safe-bash-regex-engine/ere/errors";
@@ -716,16 +716,10 @@ export class Evaluator {
         return result;
       }
     }
-    if (operator === "/" || nodeTag(left, yaml) === "!!float" || nodeTag(right, yaml) === "!!float") {
-      for (const node of [left, right]) {
-        const text = scalarText(node, yaml);
-        const unsigned = text.startsWith("-") || text.startsWith("+") ? text.slice(1) : text;
-        if (unsigned.startsWith("0x") || unsigned.startsWith("0X") || [".inf", ".nan"].includes(unsigned.toLowerCase())) throw new MikeError(`strconv.ParseFloat: parsing ${JSON.stringify(text)}: invalid syntax`);
-      }
-    }
-    const firstNumber = Number(first);
-    const secondNumber = Number(second);
-    return scalar(yaml, this.work, operator === "+" ? firstNumber + secondNumber : operator === "-" ? firstNumber - secondNumber : operator === "*" ? firstNumber * secondNumber : operator === "/" ? firstNumber / secondNumber : firstNumber % secondNumber, operator === "/" || nodeTag(left, yaml) === "!!float" || nodeTag(right, yaml) === "!!float");
+    const float = operator === "/" || nodeTag(left, yaml) === "!!float" || nodeTag(right, yaml) === "!!float";
+    const firstNumber = float ? parseScalarFloat(scalarText(left, yaml)) : Number(first);
+    const secondNumber = float ? parseScalarFloat(scalarText(right, yaml)) : Number(second);
+    return scalar(yaml, this.work, operator === "+" ? firstNumber + secondNumber : operator === "-" ? firstNumber - secondNumber : operator === "*" ? firstNumber * secondNumber : operator === "/" ? firstNumber / secondNumber : firstNumber % secondNumber, float);
   }
 
   async run(expression: Expression, inputs: Candidate[], create = false, depth = 0, omitMissing = false, variables: ReadonlyMap<string, Candidate[]> = new Map()): Promise<Candidate[]> {

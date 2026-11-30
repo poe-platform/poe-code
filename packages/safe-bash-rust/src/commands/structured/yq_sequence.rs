@@ -230,6 +230,13 @@ impl Candidate {
                 });
             }
             Ok(std::borrow::Cow::Owned(value))
+        } else if let Some(float) = self.style.as_ref().and_then(|style| style.float.as_ref()) {
+            Ok(std::borrow::Cow::Owned(JVal::Number(
+                parse_scalar_float(&float.text)?,
+                Some(std::sync::Arc::new(super::NumberText::YqFloat(
+                    float.text.as_str().into(),
+                ))),
+            )))
         } else {
             Ok(std::borrow::Cow::Borrowed(&self.value))
         }
@@ -1237,19 +1244,10 @@ pub(super) fn arithmetic(
     if let (JVal::Number(a, a_text), JVal::Number(b, b_text)) = (left, right) {
         if op == "/" || super::yq_tag(left) == "!!float" || super::yq_tag(right) == "!!float" {
             for text in [a_text, b_text].into_iter().flatten() {
-                let source = match text.as_ref() {
-                    super::NumberText::YqHex { source, .. } => Some(source),
-                    super::NumberText::YqFloat(source) if source.parse::<f64>().is_err() => {
-                        Some(source)
-                    }
-                    _ => None,
-                };
-                if let Some(source) = source {
-                    return Err(format!(
-                        "strconv.ParseFloat: parsing \"{source}\": invalid syntax"
-                    )
-                    .into());
-                }
+                parse_scalar_float(match text.as_ref() {
+                    super::NumberText::YqHex { source, .. } => source,
+                    _ => text.text(),
+                })?;
             }
         } else if matches!(op, "+" | "-" | "*" | "%") {
             for text in [a_text, b_text].into_iter().flatten() {
@@ -1700,15 +1698,62 @@ fn integer(text: &str) -> Result<JVal, String> {
     ))
 }
 
+fn parse_scalar_float(text: &str) -> Result<f64, String> {
+    let special = text.to_ascii_lowercase();
+    match special.as_str() {
+        "nan" => return Ok(f64::NAN),
+        "inf" | "+inf" | "infinity" | "+infinity" => return Ok(f64::INFINITY),
+        "-inf" | "-infinity" => return Ok(f64::NEG_INFINITY),
+        _ => {}
+    }
+    let error = |reason: &str| format!(
+        "strconv.ParseFloat: parsing {}: {reason}",
+        JVal::Str(text.to_owned()).to_json_string(true, false, 0),
+    );
+    let clean = text.replace('_', "");
+    let hex = hex_float(&clean);
+    let exponent_at = text.find(['p', 'P']).unwrap_or(0);
+    let bytes = text.as_bytes();
+    for (index, byte) in bytes.iter().enumerate() {
+        if *byte != b'_' {
+            continue;
+        }
+        let digit = |byte: &u8| {
+            if hex.is_some() && index < exponent_at {
+                byte.is_ascii_hexdigit()
+            } else {
+                byte.is_ascii_digit()
+            }
+        };
+        let prefix = hex.is_some()
+            && matches!(
+                text[..index]
+                    .strip_prefix(['+', '-'])
+                    .unwrap_or(&text[..index]),
+                "0x" | "0X"
+            );
+        if (!prefix
+            && !index
+                .checked_sub(1)
+                .and_then(|index| bytes.get(index))
+                .is_some_and(digit))
+            || !bytes.get(index + 1).is_some_and(digit)
+        {
+            return Err(error("invalid syntax"));
+        }
+    }
+    let number = hex
+        .map(Ok)
+        .unwrap_or_else(|| clean.parse::<f64>())
+        .map_err(|_| error("invalid syntax"))?;
+    if !number.is_finite() {
+        return Err(error("value out of range"));
+    }
+    Ok(number)
+}
+
 fn scalar_json(text: &str, tag: &str, depth: usize, custom: bool) -> Result<JVal, String> {
     let mut value = JVal::Str(text.to_owned());
-    let error = |kind: &str, input: &str, reason: &str| {
-        format!(
-            "{}strconv.{kind}: parsing {}: {reason}",
-            "json: error calling MarshalJSON for type *yqlib.CandidateNode: ".repeat(depth + 1),
-            JVal::Str(input.to_owned()).to_json_string(true, false, 0),
-        )
-    };
     match tag {
         "!!null" => value = JVal::Null,
         // Truthiness is evaluated against the original custom tag.
@@ -1748,45 +1793,10 @@ fn scalar_json(text: &str, tag: &str, depth: usize, custom: bool) -> Result<JVal
                     }
                 ));
             }
-            let clean = text.replace('_', "");
-            let hex = hex_float(&clean);
-            let exponent_at = text.find(['p', 'P']).unwrap_or(0);
-            let bytes = text.as_bytes();
-            for (index, byte) in bytes.iter().enumerate() {
-                if *byte != b'_' {
-                    continue;
-                }
-                let digit = |byte: &u8| {
-                    if hex.is_some() && index < exponent_at {
-                        byte.is_ascii_hexdigit()
-                    } else {
-                        byte.is_ascii_digit()
-                    }
-                };
-                let prefix = hex.is_some()
-                    && matches!(
-                        text[..index]
-                            .strip_prefix(['+', '-'])
-                            .unwrap_or(&text[..index]),
-                        "0x" | "0X"
-                    );
-                if (!prefix
-                    && !index
-                        .checked_sub(1)
-                        .and_then(|index| bytes.get(index))
-                        .is_some_and(digit))
-                    || !bytes.get(index + 1).is_some_and(digit)
-                {
-                    return Err(error("ParseFloat", text, "invalid syntax"));
-                }
-            }
-            let number = hex
-                .map(Ok)
-                .unwrap_or_else(|| clean.parse::<f64>())
-                .map_err(|_| error("ParseFloat", text, "invalid syntax"))?;
-            if !number.is_finite() {
-                return Err(error("ParseFloat", text, "value out of range"));
-            }
+            let number = parse_scalar_float(text).map_err(|error| format!(
+                "{}{error}",
+                "json: error calling MarshalJSON for type *yqlib.CandidateNode: ".repeat(depth + 1),
+            ))?;
             let spelling = if text.contains(['.', 'e', 'E'])
                 && super::parse_single_json_strict(text).is_ok()
             {

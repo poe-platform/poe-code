@@ -6980,7 +6980,10 @@ fn jval_to_yaml(
             if tagged && text.is_empty() {
                 if flow { "!!str ''\n" } else { "!!str\n" }.into()
             } else {
-                format!("{}{text}\n", if tagged { "!!str " } else { "" })
+                let tag = if tagged { "!!str " }
+                    else if style.and_then(|style| style.float.as_ref()).is_some_and(|float| float.tagged.get()) { "!!float " }
+                    else { "" };
+                format!("{tag}{text}\n")
             }
         }
 

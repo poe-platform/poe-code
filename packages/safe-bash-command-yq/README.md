@@ -138,6 +138,9 @@ Explicit scalar tags also control JSON conversion: `!!int "12"` becomes `12`,
 while `-r` preserves the original scalar text, including trailing newlines.
 Use `.a |= . / 2` for division updates and `.a |= . // 2` for fallback updates;
 Mike yq rejects `/=` and `//=`.
+Explicitly tagged hexadecimal floats work in arithmetic and updates:
+`a: !!float "0x1p2"` with `.a + 1` produces `5.0` in JSON. Selection and raw
+output retain the original spelling; malformed values and overflow report errors.
 Computed floats use native exponent formatting: `1.0 * 1000000` produces `1e+06`;
 literal spellings remain intact.
 Scientific-notation expressions follow native yq: `1e3` and `1.0e3` are accepted,

@@ -476,7 +476,7 @@ impl Style {
             None
         };
         Self::new(
-            if super::yq_tag(before) != super::yq_tag(after) {
+            if !keeps_float && super::yq_tag(before) != super::yq_tag(after) {
                 None
             } else {
                 self.quote.get()

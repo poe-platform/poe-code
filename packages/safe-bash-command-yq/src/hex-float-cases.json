@@ -1,0 +1,1560 @@
+[
+  {
+    "input": "a: !!float \"0x1p2\"\n",
+    "args": [
+      "-ojson",
+      "-I0",
+      ".a + 1"
+    ],
+    "exitCode": 0,
+    "stdout": "5.0\n",
+    "stderr": ""
+  },
+  {
+    "input": "a: !!float \"0x1p2\"\n",
+    "args": [
+      "-ojson",
+      "-I0",
+      "1 + .a"
+    ],
+    "exitCode": 0,
+    "stdout": "5.0\n",
+    "stderr": ""
+  },
+  {
+    "input": "a: !!float \"0x1p2\"\n",
+    "args": [
+      "-ojson",
+      "-I0",
+      ".a - 1"
+    ],
+    "exitCode": 0,
+    "stdout": "3.0\n",
+    "stderr": ""
+  },
+  {
+    "input": "a: !!float \"0x1p2\"\n",
+    "args": [
+      "-ojson",
+      "-I0",
+      "10 - .a"
+    ],
+    "exitCode": 0,
+    "stdout": "6.0\n",
+    "stderr": ""
+  },
+  {
+    "input": "a: !!float \"0x1p2\"\n",
+    "args": [
+      "-ojson",
+      "-I0",
+      ".a * 2"
+    ],
+    "exitCode": 0,
+    "stdout": "8.0\n",
+    "stderr": ""
+  },
+  {
+    "input": "a: !!float \"0x1p2\"\n",
+    "args": [
+      "-ojson",
+      "-I0",
+      "2 * .a"
+    ],
+    "exitCode": 0,
+    "stdout": "8.0\n",
+    "stderr": ""
+  },
+  {
+    "input": "a: !!float \"0x1p2\"\n",
+    "args": [
+      "-ojson",
+      "-I0",
+      ".a / 2"
+    ],
+    "exitCode": 0,
+    "stdout": "2.0\n",
+    "stderr": ""
+  },
+  {
+    "input": "a: !!float \"0x1p2\"\n",
+    "args": [
+      "-ojson",
+      "-I0",
+      "8 / .a"
+    ],
+    "exitCode": 0,
+    "stdout": "2.0\n",
+    "stderr": ""
+  },
+  {
+    "input": "a: !!float \"0x1p2\"\n",
+    "args": [
+      "-ojson",
+      "-I0",
+      ".a += 1"
+    ],
+    "exitCode": 0,
+    "stdout": "{\"a\":5.0}\n",
+    "stderr": ""
+  },
+  {
+    "input": "a: !!float \"0x1p2\"\n",
+    "args": [
+      "-ojson",
+      "-I0",
+      ".a |= . + 1"
+    ],
+    "exitCode": 0,
+    "stdout": "{\"a\":5.0}\n",
+    "stderr": ""
+  },
+  {
+    "input": "a: !!float \"0x1p2\"\n",
+    "args": [
+      "-ojson",
+      "-I0",
+      ".a *= 2"
+    ],
+    "exitCode": 0,
+    "stdout": "{\"a\":8.0}\n",
+    "stderr": ""
+  },
+  {
+    "input": "a: !!float \"0x1p2\"\n",
+    "args": [
+      "-ojson",
+      "-I0",
+      ".a /= 2"
+    ],
+    "exitCode": 1,
+    "stdout": "",
+    "stderr": "Error: '/' expects 2 args but there is 1\n"
+  },
+  {
+    "input": "a: !!float \"0x1p2\"\n",
+    "args": [
+      "-ojson",
+      "-I0",
+      "[.a, (.a + 1), .a]"
+    ],
+    "exitCode": 0,
+    "stdout": "[4.0,5.0,4.0]\n",
+    "stderr": ""
+  },
+  {
+    "input": "a: !!float \"-0x1.8p+2\"\n",
+    "args": [
+      "-ojson",
+      "-I0",
+      ".a * 1"
+    ],
+    "exitCode": 0,
+    "stdout": "-6.0\n",
+    "stderr": ""
+  },
+  {
+    "input": "a: !!float \"-0x1.8p+2\"\n",
+    "args": [
+      "-ojson",
+      "-I0",
+      ".a += 1"
+    ],
+    "exitCode": 0,
+    "stdout": "{\"a\":-5.0}\n",
+    "stderr": ""
+  },
+  {
+    "input": "a: !!float \"-0x1.8p+2\"\n",
+    "args": [
+      "-oyaml",
+      ".a"
+    ],
+    "exitCode": 0,
+    "stdout": "-0x1.8p+2\n",
+    "stderr": ""
+  },
+  {
+    "input": "a: !!float \"-0x1.8p+2\"\n",
+    "args": [
+      "-ojson",
+      "-r",
+      ".a"
+    ],
+    "exitCode": 0,
+    "stdout": "-0x1.8p+2\n",
+    "stderr": ""
+  },
+  {
+    "input": "a: !!float \"+0X1.AP-1\"\n",
+    "args": [
+      "-ojson",
+      "-I0",
+      ".a * 1"
+    ],
+    "exitCode": 0,
+    "stdout": "0.8125\n",
+    "stderr": ""
+  },
+  {
+    "input": "a: !!float \"+0X1.AP-1\"\n",
+    "args": [
+      "-ojson",
+      "-I0",
+      ".a += 1"
+    ],
+    "exitCode": 0,
+    "stdout": "{\"a\":1.8125}\n",
+    "stderr": ""
+  },
+  {
+    "input": "a: !!float \"+0X1.AP-1\"\n",
+    "args": [
+      "-oyaml",
+      ".a"
+    ],
+    "exitCode": 0,
+    "stdout": "+0X1.AP-1\n",
+    "stderr": ""
+  },
+  {
+    "input": "a: !!float \"+0X1.AP-1\"\n",
+    "args": [
+      "-ojson",
+      "-r",
+      ".a"
+    ],
+    "exitCode": 0,
+    "stdout": "+0X1.AP-1\n",
+    "stderr": ""
+  },
+  {
+    "input": "a: !!float \"0x_1.fp1\"\n",
+    "args": [
+      "-ojson",
+      "-I0",
+      ".a * 1"
+    ],
+    "exitCode": 0,
+    "stdout": "3.875\n",
+    "stderr": ""
+  },
+  {
+    "input": "a: !!float \"0x_1.fp1\"\n",
+    "args": [
+      "-ojson",
+      "-I0",
+      ".a += 1"
+    ],
+    "exitCode": 0,
+    "stdout": "{\"a\":4.875}\n",
+    "stderr": ""
+  },
+  {
+    "input": "a: !!float \"0x_1.fp1\"\n",
+    "args": [
+      "-oyaml",
+      ".a"
+    ],
+    "exitCode": 0,
+    "stdout": "0x_1.fp1\n",
+    "stderr": ""
+  },
+  {
+    "input": "a: !!float \"0x_1.fp1\"\n",
+    "args": [
+      "-ojson",
+      "-r",
+      ".a"
+    ],
+    "exitCode": 0,
+    "stdout": "0x_1.fp1\n",
+    "stderr": ""
+  },
+  {
+    "input": "a: !!float \"0x1.fp1_0\"\n",
+    "args": [
+      "-ojson",
+      "-I0",
+      ".a * 1"
+    ],
+    "exitCode": 0,
+    "stdout": "1984.0\n",
+    "stderr": ""
+  },
+  {
+    "input": "a: !!float \"0x1.fp1_0\"\n",
+    "args": [
+      "-ojson",
+      "-I0",
+      ".a += 1"
+    ],
+    "exitCode": 0,
+    "stdout": "{\"a\":1985.0}\n",
+    "stderr": ""
+  },
+  {
+    "input": "a: !!float \"0x1.fp1_0\"\n",
+    "args": [
+      "-oyaml",
+      ".a"
+    ],
+    "exitCode": 0,
+    "stdout": "0x1.fp1_0\n",
+    "stderr": ""
+  },
+  {
+    "input": "a: !!float \"0x1.fp1_0\"\n",
+    "args": [
+      "-ojson",
+      "-r",
+      ".a"
+    ],
+    "exitCode": 0,
+    "stdout": "0x1.fp1_0\n",
+    "stderr": ""
+  },
+  {
+    "input": "a: !!float \"0x1.00000000000008p0\"\n",
+    "args": [
+      "-ojson",
+      "-I0",
+      ".a * 1"
+    ],
+    "exitCode": 0,
+    "stdout": "1.0\n",
+    "stderr": ""
+  },
+  {
+    "input": "a: !!float \"0x1.00000000000008p0\"\n",
+    "args": [
+      "-ojson",
+      "-I0",
+      ".a += 1"
+    ],
+    "exitCode": 0,
+    "stdout": "{\"a\":2.0}\n",
+    "stderr": ""
+  },
+  {
+    "input": "a: !!float \"0x1.00000000000008p0\"\n",
+    "args": [
+      "-oyaml",
+      ".a"
+    ],
+    "exitCode": 0,
+    "stdout": "0x1.00000000000008p0\n",
+    "stderr": ""
+  },
+  {
+    "input": "a: !!float \"0x1.00000000000008p0\"\n",
+    "args": [
+      "-ojson",
+      "-r",
+      ".a"
+    ],
+    "exitCode": 0,
+    "stdout": "0x1.00000000000008p0\n",
+    "stderr": ""
+  },
+  {
+    "input": "a: !!float \"0x1.00000000000008001p0\"\n",
+    "args": [
+      "-ojson",
+      "-I0",
+      ".a * 1"
+    ],
+    "exitCode": 0,
+    "stdout": "1.0000000000000002\n",
+    "stderr": ""
+  },
+  {
+    "input": "a: !!float \"0x1.00000000000008001p0\"\n",
+    "args": [
+      "-ojson",
+      "-I0",
+      ".a += 1"
+    ],
+    "exitCode": 0,
+    "stdout": "{\"a\":2.0}\n",
+    "stderr": ""
+  },
+  {
+    "input": "a: !!float \"0x1.00000000000008001p0\"\n",
+    "args": [
+      "-oyaml",
+      ".a"
+    ],
+    "exitCode": 0,
+    "stdout": "0x1.00000000000008001p0\n",
+    "stderr": ""
+  },
+  {
+    "input": "a: !!float \"0x1.00000000000008001p0\"\n",
+    "args": [
+      "-ojson",
+      "-r",
+      ".a"
+    ],
+    "exitCode": 0,
+    "stdout": "0x1.00000000000008001p0\n",
+    "stderr": ""
+  },
+  {
+    "input": "a: !!float \"0x1.00000000000018p0\"\n",
+    "args": [
+      "-ojson",
+      "-I0",
+      ".a * 1"
+    ],
+    "exitCode": 0,
+    "stdout": "1.0000000000000004\n",
+    "stderr": ""
+  },
+  {
+    "input": "a: !!float \"0x1.00000000000018p0\"\n",
+    "args": [
+      "-ojson",
+      "-I0",
+      ".a += 1"
+    ],
+    "exitCode": 0,
+    "stdout": "{\"a\":2.0000000000000004}\n",
+    "stderr": ""
+  },
+  {
+    "input": "a: !!float \"0x1.00000000000018p0\"\n",
+    "args": [
+      "-oyaml",
+      ".a"
+    ],
+    "exitCode": 0,
+    "stdout": "0x1.00000000000018p0\n",
+    "stderr": ""
+  },
+  {
+    "input": "a: !!float \"0x1.00000000000018p0\"\n",
+    "args": [
+      "-ojson",
+      "-r",
+      ".a"
+    ],
+    "exitCode": 0,
+    "stdout": "0x1.00000000000018p0\n",
+    "stderr": ""
+  },
+  {
+    "input": "a: !!float \"0x1p-1074\"\n",
+    "args": [
+      "-ojson",
+      "-I0",
+      ".a * 1"
+    ],
+    "exitCode": 0,
+    "stdout": "5e-324\n",
+    "stderr": ""
+  },
+  {
+    "input": "a: !!float \"0x1p-1074\"\n",
+    "args": [
+      "-ojson",
+      "-I0",
+      ".a += 1"
+    ],
+    "exitCode": 0,
+    "stdout": "{\"a\":1.0}\n",
+    "stderr": ""
+  },
+  {
+    "input": "a: !!float \"0x1p-1074\"\n",
+    "args": [
+      "-oyaml",
+      ".a"
+    ],
+    "exitCode": 0,
+    "stdout": "0x1p-1074\n",
+    "stderr": ""
+  },
+  {
+    "input": "a: !!float \"0x1p-1074\"\n",
+    "args": [
+      "-ojson",
+      "-r",
+      ".a"
+    ],
+    "exitCode": 0,
+    "stdout": "0x1p-1074\n",
+    "stderr": ""
+  },
+  {
+    "input": "a: !!float \"0x1p-1075\"\n",
+    "args": [
+      "-ojson",
+      "-I0",
+      ".a * 1"
+    ],
+    "exitCode": 0,
+    "stdout": "0.0\n",
+    "stderr": ""
+  },
+  {
+    "input": "a: !!float \"0x1p-1075\"\n",
+    "args": [
+      "-ojson",
+      "-I0",
+      ".a += 1"
+    ],
+    "exitCode": 0,
+    "stdout": "{\"a\":1.0}\n",
+    "stderr": ""
+  },
+  {
+    "input": "a: !!float \"0x1p-1075\"\n",
+    "args": [
+      "-oyaml",
+      ".a"
+    ],
+    "exitCode": 0,
+    "stdout": "0x1p-1075\n",
+    "stderr": ""
+  },
+  {
+    "input": "a: !!float \"0x1p-1075\"\n",
+    "args": [
+      "-ojson",
+      "-r",
+      ".a"
+    ],
+    "exitCode": 0,
+    "stdout": "0x1p-1075\n",
+    "stderr": ""
+  },
+  {
+    "input": "a: !!float \"0x1.00000000000001p-1075\"\n",
+    "args": [
+      "-ojson",
+      "-I0",
+      ".a * 1"
+    ],
+    "exitCode": 0,
+    "stdout": "5e-324\n",
+    "stderr": ""
+  },
+  {
+    "input": "a: !!float \"0x1.00000000000001p-1075\"\n",
+    "args": [
+      "-ojson",
+      "-I0",
+      ".a += 1"
+    ],
+    "exitCode": 0,
+    "stdout": "{\"a\":1.0}\n",
+    "stderr": ""
+  },
+  {
+    "input": "a: !!float \"0x1.00000000000001p-1075\"\n",
+    "args": [
+      "-oyaml",
+      ".a"
+    ],
+    "exitCode": 0,
+    "stdout": "0x1.00000000000001p-1075\n",
+    "stderr": ""
+  },
+  {
+    "input": "a: !!float \"0x1.00000000000001p-1075\"\n",
+    "args": [
+      "-ojson",
+      "-r",
+      ".a"
+    ],
+    "exitCode": 0,
+    "stdout": "0x1.00000000000001p-1075\n",
+    "stderr": ""
+  },
+  {
+    "input": "a: !!float \"-0x1p-20000\"\n",
+    "args": [
+      "-ojson",
+      "-I0",
+      ".a * 1"
+    ],
+    "exitCode": 0,
+    "stdout": "-0.0\n",
+    "stderr": ""
+  },
+  {
+    "input": "a: !!float \"-0x1p-20000\"\n",
+    "args": [
+      "-ojson",
+      "-I0",
+      ".a += 1"
+    ],
+    "exitCode": 0,
+    "stdout": "{\"a\":1.0}\n",
+    "stderr": ""
+  },
+  {
+    "input": "a: !!float \"-0x1p-20000\"\n",
+    "args": [
+      "-oyaml",
+      ".a"
+    ],
+    "exitCode": 0,
+    "stdout": "-0x1p-20000\n",
+    "stderr": ""
+  },
+  {
+    "input": "a: !!float \"-0x1p-20000\"\n",
+    "args": [
+      "-ojson",
+      "-r",
+      ".a"
+    ],
+    "exitCode": 0,
+    "stdout": "-0x1p-20000\n",
+    "stderr": ""
+  },
+  {
+    "input": "a: !!float \"0x0p999999999999999999999999\"\n",
+    "args": [
+      "-ojson",
+      "-I0",
+      ".a * 1"
+    ],
+    "exitCode": 0,
+    "stdout": "0.0\n",
+    "stderr": ""
+  },
+  {
+    "input": "a: !!float \"0x0p999999999999999999999999\"\n",
+    "args": [
+      "-ojson",
+      "-I0",
+      ".a += 1"
+    ],
+    "exitCode": 0,
+    "stdout": "{\"a\":1.0}\n",
+    "stderr": ""
+  },
+  {
+    "input": "a: !!float \"0x0p999999999999999999999999\"\n",
+    "args": [
+      "-oyaml",
+      ".a"
+    ],
+    "exitCode": 0,
+    "stdout": "0x0p999999999999999999999999\n",
+    "stderr": ""
+  },
+  {
+    "input": "a: !!float \"0x0p999999999999999999999999\"\n",
+    "args": [
+      "-ojson",
+      "-r",
+      ".a"
+    ],
+    "exitCode": 0,
+    "stdout": "0x0p999999999999999999999999\n",
+    "stderr": ""
+  },
+  {
+    "input": "a: !!float \"0x1p-99999999999999999999999\"\n",
+    "args": [
+      "-ojson",
+      "-I0",
+      ".a * 1"
+    ],
+    "exitCode": 0,
+    "stdout": "0.0\n",
+    "stderr": ""
+  },
+  {
+    "input": "a: !!float \"0x1p-99999999999999999999999\"\n",
+    "args": [
+      "-ojson",
+      "-I0",
+      ".a += 1"
+    ],
+    "exitCode": 0,
+    "stdout": "{\"a\":1.0}\n",
+    "stderr": ""
+  },
+  {
+    "input": "a: !!float \"0x1p-99999999999999999999999\"\n",
+    "args": [
+      "-oyaml",
+      ".a"
+    ],
+    "exitCode": 0,
+    "stdout": "0x1p-99999999999999999999999\n",
+    "stderr": ""
+  },
+  {
+    "input": "a: !!float \"0x1p-99999999999999999999999\"\n",
+    "args": [
+      "-ojson",
+      "-r",
+      ".a"
+    ],
+    "exitCode": 0,
+    "stdout": "0x1p-99999999999999999999999\n",
+    "stderr": ""
+  },
+  {
+    "input": "a: !!float \"0x1.fffffffffffffp1023\"\n",
+    "args": [
+      "-ojson",
+      "-I0",
+      ".a * 1"
+    ],
+    "exitCode": 0,
+    "stdout": "1.7976931348623157e+308\n",
+    "stderr": ""
+  },
+  {
+    "input": "a: !!float \"0x1.fffffffffffffp1023\"\n",
+    "args": [
+      "-ojson",
+      "-I0",
+      ".a += 1"
+    ],
+    "exitCode": 0,
+    "stdout": "{\"a\":1.7976931348623157e+308}\n",
+    "stderr": ""
+  },
+  {
+    "input": "a: !!float \"0x1.fffffffffffffp1023\"\n",
+    "args": [
+      "-oyaml",
+      ".a"
+    ],
+    "exitCode": 0,
+    "stdout": "0x1.fffffffffffffp1023\n",
+    "stderr": ""
+  },
+  {
+    "input": "a: !!float \"0x1.fffffffffffffp1023\"\n",
+    "args": [
+      "-ojson",
+      "-r",
+      ".a"
+    ],
+    "exitCode": 0,
+    "stdout": "0x1.fffffffffffffp1023\n",
+    "stderr": ""
+  },
+  {
+    "input": "a: !!float \"0x1.fffffffffffff8p1023\"\n",
+    "args": [
+      "-ojson",
+      "-I0",
+      ".a * 1"
+    ],
+    "exitCode": 1,
+    "stdout": "",
+    "stderr": "Error: strconv.ParseFloat: parsing \"0x1.fffffffffffff8p1023\": value out of range\n"
+  },
+  {
+    "input": "a: !!float \"0x1.fffffffffffff8p1023\"\n",
+    "args": [
+      "-ojson",
+      "-I0",
+      ".a += 1"
+    ],
+    "exitCode": 1,
+    "stdout": "",
+    "stderr": "Error: strconv.ParseFloat: parsing \"0x1.fffffffffffff8p1023\": value out of range\n"
+  },
+  {
+    "input": "a: !!float \"0x1.fffffffffffff8p1023\"\n",
+    "args": [
+      "-oyaml",
+      ".a"
+    ],
+    "exitCode": 0,
+    "stdout": "0x1.fffffffffffff8p1023\n",
+    "stderr": ""
+  },
+  {
+    "input": "a: !!float \"0x1.fffffffffffff8p1023\"\n",
+    "args": [
+      "-ojson",
+      "-r",
+      ".a"
+    ],
+    "exitCode": 0,
+    "stdout": "0x1.fffffffffffff8p1023\n",
+    "stderr": ""
+  },
+  {
+    "input": "a: !!float \"0x1p1024\"\n",
+    "args": [
+      "-ojson",
+      "-I0",
+      ".a * 1"
+    ],
+    "exitCode": 1,
+    "stdout": "",
+    "stderr": "Error: strconv.ParseFloat: parsing \"0x1p1024\": value out of range\n"
+  },
+  {
+    "input": "a: !!float \"0x1p1024\"\n",
+    "args": [
+      "-ojson",
+      "-I0",
+      ".a += 1"
+    ],
+    "exitCode": 1,
+    "stdout": "",
+    "stderr": "Error: strconv.ParseFloat: parsing \"0x1p1024\": value out of range\n"
+  },
+  {
+    "input": "a: !!float \"0x1p1024\"\n",
+    "args": [
+      "-oyaml",
+      ".a"
+    ],
+    "exitCode": 0,
+    "stdout": "0x1p1024\n",
+    "stderr": ""
+  },
+  {
+    "input": "a: !!float \"0x1p1024\"\n",
+    "args": [
+      "-ojson",
+      "-r",
+      ".a"
+    ],
+    "exitCode": 0,
+    "stdout": "0x1p1024\n",
+    "stderr": ""
+  },
+  {
+    "input": "a: !!float \"0x1p20000\"\n",
+    "args": [
+      "-ojson",
+      "-I0",
+      ".a * 1"
+    ],
+    "exitCode": 1,
+    "stdout": "",
+    "stderr": "Error: strconv.ParseFloat: parsing \"0x1p20000\": value out of range\n"
+  },
+  {
+    "input": "a: !!float \"0x1p20000\"\n",
+    "args": [
+      "-ojson",
+      "-I0",
+      ".a += 1"
+    ],
+    "exitCode": 1,
+    "stdout": "",
+    "stderr": "Error: strconv.ParseFloat: parsing \"0x1p20000\": value out of range\n"
+  },
+  {
+    "input": "a: !!float \"0x1p20000\"\n",
+    "args": [
+      "-oyaml",
+      ".a"
+    ],
+    "exitCode": 0,
+    "stdout": "0x1p20000\n",
+    "stderr": ""
+  },
+  {
+    "input": "a: !!float \"0x1p20000\"\n",
+    "args": [
+      "-ojson",
+      "-r",
+      ".a"
+    ],
+    "exitCode": 0,
+    "stdout": "0x1p20000\n",
+    "stderr": ""
+  },
+  {
+    "input": "a: !!float \"0x1p999999999999999999999999\"\n",
+    "args": [
+      "-ojson",
+      "-I0",
+      ".a * 1"
+    ],
+    "exitCode": 1,
+    "stdout": "",
+    "stderr": "Error: strconv.ParseFloat: parsing \"0x1p999999999999999999999999\": value out of range\n"
+  },
+  {
+    "input": "a: !!float \"0x1p999999999999999999999999\"\n",
+    "args": [
+      "-ojson",
+      "-I0",
+      ".a += 1"
+    ],
+    "exitCode": 1,
+    "stdout": "",
+    "stderr": "Error: strconv.ParseFloat: parsing \"0x1p999999999999999999999999\": value out of range\n"
+  },
+  {
+    "input": "a: !!float \"0x1p999999999999999999999999\"\n",
+    "args": [
+      "-oyaml",
+      ".a"
+    ],
+    "exitCode": 0,
+    "stdout": "0x1p999999999999999999999999\n",
+    "stderr": ""
+  },
+  {
+    "input": "a: !!float \"0x1p999999999999999999999999\"\n",
+    "args": [
+      "-ojson",
+      "-r",
+      ".a"
+    ],
+    "exitCode": 0,
+    "stdout": "0x1p999999999999999999999999\n",
+    "stderr": ""
+  },
+  {
+    "input": "a: !!float \"0x1\"\n",
+    "args": [
+      "-ojson",
+      "-I0",
+      ".a * 1"
+    ],
+    "exitCode": 1,
+    "stdout": "",
+    "stderr": "Error: strconv.ParseFloat: parsing \"0x1\": invalid syntax\n"
+  },
+  {
+    "input": "a: !!float \"0x1\"\n",
+    "args": [
+      "-ojson",
+      "-I0",
+      ".a += 1"
+    ],
+    "exitCode": 1,
+    "stdout": "",
+    "stderr": "Error: strconv.ParseFloat: parsing \"0x1\": invalid syntax\n"
+  },
+  {
+    "input": "a: !!float \"0x1\"\n",
+    "args": [
+      "-oyaml",
+      ".a"
+    ],
+    "exitCode": 0,
+    "stdout": "0x1\n",
+    "stderr": ""
+  },
+  {
+    "input": "a: !!float \"0x1\"\n",
+    "args": [
+      "-ojson",
+      "-r",
+      ".a"
+    ],
+    "exitCode": 0,
+    "stdout": "0x1\n",
+    "stderr": ""
+  },
+  {
+    "input": "a: !!float \"0x.p1\"\n",
+    "args": [
+      "-ojson",
+      "-I0",
+      ".a * 1"
+    ],
+    "exitCode": 1,
+    "stdout": "",
+    "stderr": "Error: strconv.ParseFloat: parsing \"0x.p1\": invalid syntax\n"
+  },
+  {
+    "input": "a: !!float \"0x.p1\"\n",
+    "args": [
+      "-ojson",
+      "-I0",
+      ".a += 1"
+    ],
+    "exitCode": 1,
+    "stdout": "",
+    "stderr": "Error: strconv.ParseFloat: parsing \"0x.p1\": invalid syntax\n"
+  },
+  {
+    "input": "a: !!float \"0x.p1\"\n",
+    "args": [
+      "-oyaml",
+      ".a"
+    ],
+    "exitCode": 0,
+    "stdout": "0x.p1\n",
+    "stderr": ""
+  },
+  {
+    "input": "a: !!float \"0x.p1\"\n",
+    "args": [
+      "-ojson",
+      "-r",
+      ".a"
+    ],
+    "exitCode": 0,
+    "stdout": "0x.p1\n",
+    "stderr": ""
+  },
+  {
+    "input": "a: !!float \"0x1.2.3p0\"\n",
+    "args": [
+      "-ojson",
+      "-I0",
+      ".a * 1"
+    ],
+    "exitCode": 1,
+    "stdout": "",
+    "stderr": "Error: strconv.ParseFloat: parsing \"0x1.2.3p0\": invalid syntax\n"
+  },
+  {
+    "input": "a: !!float \"0x1.2.3p0\"\n",
+    "args": [
+      "-ojson",
+      "-I0",
+      ".a += 1"
+    ],
+    "exitCode": 1,
+    "stdout": "",
+    "stderr": "Error: strconv.ParseFloat: parsing \"0x1.2.3p0\": invalid syntax\n"
+  },
+  {
+    "input": "a: !!float \"0x1.2.3p0\"\n",
+    "args": [
+      "-oyaml",
+      ".a"
+    ],
+    "exitCode": 0,
+    "stdout": "0x1.2.3p0\n",
+    "stderr": ""
+  },
+  {
+    "input": "a: !!float \"0x1.2.3p0\"\n",
+    "args": [
+      "-ojson",
+      "-r",
+      ".a"
+    ],
+    "exitCode": 0,
+    "stdout": "0x1.2.3p0\n",
+    "stderr": ""
+  },
+  {
+    "input": "a: !!float \"0x1p1p1\"\n",
+    "args": [
+      "-ojson",
+      "-I0",
+      ".a * 1"
+    ],
+    "exitCode": 1,
+    "stdout": "",
+    "stderr": "Error: strconv.ParseFloat: parsing \"0x1p1p1\": invalid syntax\n"
+  },
+  {
+    "input": "a: !!float \"0x1p1p1\"\n",
+    "args": [
+      "-ojson",
+      "-I0",
+      ".a += 1"
+    ],
+    "exitCode": 1,
+    "stdout": "",
+    "stderr": "Error: strconv.ParseFloat: parsing \"0x1p1p1\": invalid syntax\n"
+  },
+  {
+    "input": "a: !!float \"0x1p1p1\"\n",
+    "args": [
+      "-oyaml",
+      ".a"
+    ],
+    "exitCode": 0,
+    "stdout": "0x1p1p1\n",
+    "stderr": ""
+  },
+  {
+    "input": "a: !!float \"0x1p1p1\"\n",
+    "args": [
+      "-ojson",
+      "-r",
+      ".a"
+    ],
+    "exitCode": 0,
+    "stdout": "0x1p1p1\n",
+    "stderr": ""
+  },
+  {
+    "input": "a: !!float \"0x1_p0\"\n",
+    "args": [
+      "-ojson",
+      "-I0",
+      ".a * 1"
+    ],
+    "exitCode": 1,
+    "stdout": "",
+    "stderr": "Error: strconv.ParseFloat: parsing \"0x1_p0\": invalid syntax\n"
+  },
+  {
+    "input": "a: !!float \"0x1_p0\"\n",
+    "args": [
+      "-ojson",
+      "-I0",
+      ".a += 1"
+    ],
+    "exitCode": 1,
+    "stdout": "",
+    "stderr": "Error: strconv.ParseFloat: parsing \"0x1_p0\": invalid syntax\n"
+  },
+  {
+    "input": "a: !!float \"0x1_p0\"\n",
+    "args": [
+      "-oyaml",
+      ".a"
+    ],
+    "exitCode": 0,
+    "stdout": "0x1_p0\n",
+    "stderr": ""
+  },
+  {
+    "input": "a: !!float \"0x1_p0\"\n",
+    "args": [
+      "-ojson",
+      "-r",
+      ".a"
+    ],
+    "exitCode": 0,
+    "stdout": "0x1_p0\n",
+    "stderr": ""
+  },
+  {
+    "input": "a: !!float \"0x1p_0\"\n",
+    "args": [
+      "-ojson",
+      "-I0",
+      ".a * 1"
+    ],
+    "exitCode": 1,
+    "stdout": "",
+    "stderr": "Error: strconv.ParseFloat: parsing \"0x1p_0\": invalid syntax\n"
+  },
+  {
+    "input": "a: !!float \"0x1p_0\"\n",
+    "args": [
+      "-ojson",
+      "-I0",
+      ".a += 1"
+    ],
+    "exitCode": 1,
+    "stdout": "",
+    "stderr": "Error: strconv.ParseFloat: parsing \"0x1p_0\": invalid syntax\n"
+  },
+  {
+    "input": "a: !!float \"0x1p_0\"\n",
+    "args": [
+      "-oyaml",
+      ".a"
+    ],
+    "exitCode": 0,
+    "stdout": "0x1p_0\n",
+    "stderr": ""
+  },
+  {
+    "input": "a: !!float \"0x1p_0\"\n",
+    "args": [
+      "-ojson",
+      "-r",
+      ".a"
+    ],
+    "exitCode": 0,
+    "stdout": "0x1p_0\n",
+    "stderr": ""
+  },
+  {
+    "input": "a: !!float \"0x1.0_p0\"\n",
+    "args": [
+      "-ojson",
+      "-I0",
+      ".a * 1"
+    ],
+    "exitCode": 1,
+    "stdout": "",
+    "stderr": "Error: strconv.ParseFloat: parsing \"0x1.0_p0\": invalid syntax\n"
+  },
+  {
+    "input": "a: !!float \"0x1.0_p0\"\n",
+    "args": [
+      "-ojson",
+      "-I0",
+      ".a += 1"
+    ],
+    "exitCode": 1,
+    "stdout": "",
+    "stderr": "Error: strconv.ParseFloat: parsing \"0x1.0_p0\": invalid syntax\n"
+  },
+  {
+    "input": "a: !!float \"0x1.0_p0\"\n",
+    "args": [
+      "-oyaml",
+      ".a"
+    ],
+    "exitCode": 0,
+    "stdout": "0x1.0_p0\n",
+    "stderr": ""
+  },
+  {
+    "input": "a: !!float \"0x1.0_p0\"\n",
+    "args": [
+      "-ojson",
+      "-r",
+      ".a"
+    ],
+    "exitCode": 0,
+    "stdout": "0x1.0_p0\n",
+    "stderr": ""
+  },
+  {
+    "input": "a: !!float \"0x1p1__0\"\n",
+    "args": [
+      "-ojson",
+      "-I0",
+      ".a * 1"
+    ],
+    "exitCode": 1,
+    "stdout": "",
+    "stderr": "Error: strconv.ParseFloat: parsing \"0x1p1__0\": invalid syntax\n"
+  },
+  {
+    "input": "a: !!float \"0x1p1__0\"\n",
+    "args": [
+      "-ojson",
+      "-I0",
+      ".a += 1"
+    ],
+    "exitCode": 1,
+    "stdout": "",
+    "stderr": "Error: strconv.ParseFloat: parsing \"0x1p1__0\": invalid syntax\n"
+  },
+  {
+    "input": "a: !!float \"0x1p1__0\"\n",
+    "args": [
+      "-oyaml",
+      ".a"
+    ],
+    "exitCode": 0,
+    "stdout": "0x1p1__0\n",
+    "stderr": ""
+  },
+  {
+    "input": "a: !!float \"0x1p1__0\"\n",
+    "args": [
+      "-ojson",
+      "-r",
+      ".a"
+    ],
+    "exitCode": 0,
+    "stdout": "0x1p1__0\n",
+    "stderr": ""
+  },
+  {
+    "input": "a: !!float \" 0x1p2\"\n",
+    "args": [
+      "-ojson",
+      "-I0",
+      ".a * 1"
+    ],
+    "exitCode": 1,
+    "stdout": "",
+    "stderr": "Error: strconv.ParseFloat: parsing \" 0x1p2\": invalid syntax\n"
+  },
+  {
+    "input": "a: !!float \" 0x1p2\"\n",
+    "args": [
+      "-ojson",
+      "-I0",
+      ".a += 1"
+    ],
+    "exitCode": 1,
+    "stdout": "",
+    "stderr": "Error: strconv.ParseFloat: parsing \" 0x1p2\": invalid syntax\n"
+  },
+  {
+    "input": "a: !!float \" 0x1p2\"\n",
+    "args": [
+      "-oyaml",
+      ".a"
+    ],
+    "exitCode": 0,
+    "stdout": " 0x1p2\n",
+    "stderr": ""
+  },
+  {
+    "input": "a: !!float \" 0x1p2\"\n",
+    "args": [
+      "-ojson",
+      "-r",
+      ".a"
+    ],
+    "exitCode": 0,
+    "stdout": " 0x1p2\n",
+    "stderr": ""
+  },
+  {
+    "input": "a: !!float \"0x1p2\\n\"\n",
+    "args": [
+      "-ojson",
+      "-I0",
+      ".a * 1"
+    ],
+    "exitCode": 1,
+    "stdout": "",
+    "stderr": "Error: strconv.ParseFloat: parsing \"0x1p2\\n\": invalid syntax\n"
+  },
+  {
+    "input": "a: !!float \"0x1p2\\n\"\n",
+    "args": [
+      "-ojson",
+      "-I0",
+      ".a += 1"
+    ],
+    "exitCode": 1,
+    "stdout": "",
+    "stderr": "Error: strconv.ParseFloat: parsing \"0x1p2\\n\": invalid syntax\n"
+  },
+  {
+    "input": "a: !!float \"0x1p2\\n\"\n",
+    "args": [
+      "-oyaml",
+      ".a"
+    ],
+    "exitCode": 0,
+    "stdout": "0x1p2\n\n",
+    "stderr": ""
+  },
+  {
+    "input": "a: !!float \"0x1p2\\n\"\n",
+    "args": [
+      "-ojson",
+      "-r",
+      ".a"
+    ],
+    "exitCode": 0,
+    "stdout": "0x1p2\n\n",
+    "stderr": ""
+  },
+  {
+    "input": "a: !!float \"0x1p2\"\n",
+    "args": [
+      "-oyaml",
+      ".a + 1"
+    ],
+    "exitCode": 0,
+    "stdout": "5\n",
+    "stderr": ""
+  },
+  {
+    "input": "a: !!float \"0x1p2\"\n",
+    "args": [
+      "-oyaml",
+      ".a += 1"
+    ],
+    "exitCode": 0,
+    "stdout": "a: !!float \"5\"\n",
+    "stderr": ""
+  },
+  {
+    "input": "a: !!float \"0x1p2\"\n",
+    "args": [
+      "-oyaml",
+      "."
+    ],
+    "exitCode": 0,
+    "stdout": "a: !!float \"0x1p2\"\n",
+    "stderr": ""
+  },
+  {
+    "input": "a: !!float \"0x1p1024\"\n",
+    "args": [
+      "-oyaml",
+      ".a + 1"
+    ],
+    "exitCode": 1,
+    "stdout": "",
+    "stderr": "Error: strconv.ParseFloat: parsing \"0x1p1024\": value out of range\n"
+  },
+  {
+    "input": "a: !!float \"0x1p1024\"\n",
+    "args": [
+      "-oyaml",
+      ".a += 1"
+    ],
+    "exitCode": 1,
+    "stdout": "",
+    "stderr": "Error: strconv.ParseFloat: parsing \"0x1p1024\": value out of range\n"
+  },
+  {
+    "input": "a: !!float \"0x1p1024\"\n",
+    "args": [
+      "-oyaml",
+      "."
+    ],
+    "exitCode": 0,
+    "stdout": "a: !!float \"0x1p1024\"\n",
+    "stderr": ""
+  },
+  {
+    "input": "a: !!float \"0x1_p0\"\n",
+    "args": [
+      "-oyaml",
+      ".a + 1"
+    ],
+    "exitCode": 1,
+    "stdout": "",
+    "stderr": "Error: strconv.ParseFloat: parsing \"0x1_p0\": invalid syntax\n"
+  },
+  {
+    "input": "a: !!float \"0x1_p0\"\n",
+    "args": [
+      "-oyaml",
+      ".a += 1"
+    ],
+    "exitCode": 1,
+    "stdout": "",
+    "stderr": "Error: strconv.ParseFloat: parsing \"0x1_p0\": invalid syntax\n"
+  },
+  {
+    "input": "a: !!float \"0x1_p0\"\n",
+    "args": [
+      "-oyaml",
+      "."
+    ],
+    "exitCode": 0,
+    "stdout": "a: !!float \"0x1_p0\"\n",
+    "stderr": ""
+  },
+  {
+    "input": "a: \"0x1p2\"\n",
+    "args": [
+      "-ojson",
+      "-I0",
+      ".a"
+    ],
+    "exitCode": 0,
+    "stdout": "\"0x1p2\"\n",
+    "stderr": ""
+  },
+  {
+    "input": "a: \"0x1p2\"\n",
+    "args": [
+      "-ojson",
+      "-I0",
+      ".a + \"!\""
+    ],
+    "exitCode": 0,
+    "stdout": "\"0x1p2!\"\n",
+    "stderr": ""
+  },
+  {
+    "input": "a: !!str \"0x1p2\"\n",
+    "args": [
+      "-ojson",
+      "-I0",
+      ".a"
+    ],
+    "exitCode": 0,
+    "stdout": "\"0x1p2\"\n",
+    "stderr": ""
+  },
+  {
+    "input": "a: !!str \"0x1p2\"\n",
+    "args": [
+      "-ojson",
+      "-I0",
+      ".a + \"!\""
+    ],
+    "exitCode": 0,
+    "stdout": "\"0x1p2!\"\n",
+    "stderr": ""
+  },
+  {
+    "input": "a: !!float \"0x1p2\"\n",
+    "args": [
+      "-ojson",
+      "-I0",
+      ".a *+ 2"
+    ],
+    "exitCode": 0,
+    "stdout": "8.0\n",
+    "stderr": ""
+  },
+  {
+    "input": "a: !!float \"0x1p2\"\n",
+    "args": [
+      "-ojson",
+      "-I0",
+      ".a *d 2"
+    ],
+    "exitCode": 0,
+    "stdout": "8.0\n",
+    "stderr": ""
+  },
+  {
+    "input": "a: !!float \"0x1p2\"\n",
+    "args": [
+      "-ojson",
+      "-I0",
+      ".a *? 2"
+    ],
+    "exitCode": 0,
+    "stdout": "8.0\n",
+    "stderr": ""
+  },
+  {
+    "input": "a: &2 value\nb: *2\nc: !!float \"0x1p2\"\n",
+    "args": [
+      "-ojson",
+      "-I0",
+      ".b * .c"
+    ],
+    "exitCode": 0,
+    "stdout": "8\n",
+    "stderr": ""
+  },
+  {
+    "input": "a: &2 value\nb: *2\nc: !!float \"0x1p2\"\n",
+    "args": [
+      "-ojson",
+      "-I0",
+      ".c * .b"
+    ],
+    "exitCode": 0,
+    "stdout": "8.0\n",
+    "stderr": ""
+  },
+  {
+    "input": "a: &2 value\nb: *2\nc: !!float \"0x1p2\"\n",
+    "args": [
+      "-ojson",
+      "-I0",
+      ".b *+ .c"
+    ],
+    "exitCode": 0,
+    "stdout": "8\n",
+    "stderr": ""
+  },
+  {
+    "input": "a: &2 value\nb: *2\nc: !!float \"0x1p2\"\n",
+    "args": [
+      "-ojson",
+      "-I0",
+      ".c *+ .b"
+    ],
+    "exitCode": 0,
+    "stdout": "8.0\n",
+    "stderr": ""
+  }
+]

@@ -22,8 +22,8 @@ pub(super) fn multiply(
         merge(left, right, &operator[1..], vars, &mut remaining, 0)?
     } else {
         let value = arithmetic(
-            &left.value,
-            &right.value,
+            left.arithmetic_value()?.as_ref(),
+            right.arithmetic_value()?.as_ref(),
             "*",
             vars.max_value_bytes,
             (&left.nice_path(), &right.nice_path()),

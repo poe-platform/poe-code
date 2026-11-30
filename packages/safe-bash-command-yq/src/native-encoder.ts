@@ -72,6 +72,25 @@ function hexFloat(source: string): number | undefined {
   return negative ? -result : result;
 }
 
+export function parseScalarFloat(source: string): number {
+  const special = source.toLowerCase();
+  if (special === "nan") return NaN;
+  if (["inf", "+inf", "infinity", "+infinity"].includes(special)) return Infinity;
+  if (["-inf", "-infinity"].includes(special)) return -Infinity;
+  const clean = source.replaceAll("_", "");
+  const hex = hexFloat(clean);
+  let valid = hex !== undefined || /^[+-]?(?:[0-9]+(?:\.[0-9]*)?|\.[0-9]+)(?:[eE][+-]?[0-9]+)?$/u.test(clean);
+  const exponentAt = Math.max(source.indexOf("p"), source.indexOf("P"));
+  for (let i = 0; valid && i < source.length; i++) if (source[i] === "_") {
+    const digits = hex !== undefined && i < exponentAt ? "0123456789abcdefABCDEF" : "0123456789";
+    const prefix = hex !== undefined && (source.slice(0, i) === "0x" || source.slice(0, i) === "0X" || source.slice(1, i) === "0x" || source.slice(1, i) === "0X");
+    if ((!prefix && !digits.includes(source[i - 1] ?? " ")) || !digits.includes(source[i + 1] ?? " ")) valid = false;
+  }
+  const value = hex ?? Number(clean);
+  if (!valid || !Number.isFinite(value)) throw new MikeError(`strconv.ParseFloat: parsing ${JSON.stringify(source)}: ${valid ? "value out of range" : "invalid syntax"}`);
+  return value;
+}
+
 function quoteYamlString(value: string): string {
   let result = '"';
   for (const char of value) {
@@ -175,17 +194,12 @@ export async function encodeNative(candidate: Candidate, options: EncodeOptions,
             if (special === "nan" || ["inf", "+inf", "-inf", "infinity", "+infinity", "-infinity"].includes(special)) {
               throw new MikeError(`${"json: error calling MarshalJSON for type *yqlib.CandidateNode: ".repeat(depth + 1)}json: unsupported value: ${special === "nan" ? "NaN" : source.startsWith("-") ? "-Inf" : "+Inf"}`);
             }
-            const clean = source.replaceAll("_", "");
-            const hex = hexFloat(clean);
-            let valid = hex !== undefined || /^[+-]?(?:[0-9]+(?:\.[0-9]*)?|\.[0-9]+)(?:[eE][+-]?[0-9]+)?$/u.test(clean);
-            const exponentAt = Math.max(source.indexOf("p"), source.indexOf("P"));
-            for (let i = 0; valid && i < source.length; i++) if (source[i] === "_") {
-              const digits = hex !== undefined && i < exponentAt ? "0123456789abcdefABCDEF" : "0123456789";
-              const prefix = hex !== undefined && (source.slice(0, i) === "0x" || source.slice(0, i) === "0X" || source.slice(1, i) === "0x" || source.slice(1, i) === "0X");
-              if ((!prefix && !digits.includes(source[i - 1] ?? " ")) || !digits.includes(source[i + 1] ?? " ")) valid = false;
+            let value: number;
+            try { value = parseScalarFloat(source); }
+            catch (error) {
+              if (!(error instanceof MikeError)) throw error;
+              throw new MikeError(`${"json: error calling MarshalJSON for type *yqlib.CandidateNode: ".repeat(depth + 1)}${error.message}`);
             }
-            const value = hex ?? Number(clean);
-            if (!valid || !Number.isFinite(value)) throw new MikeError(`${"json: error calling MarshalJSON for type *yqlib.CandidateNode: ".repeat(depth + 1)}strconv.ParseFloat: parsing ${JSON.stringify(source)}: ${valid ? "value out of range" : "invalid syntax"}`);
             if (/[.eE]/u.test(source) && /^-?(?:0|[1-9][0-9]*)(?:\.[0-9]+)?(?:[eE][+-]?[0-9]+)?$/u.test(source)) { append(source); return; }
             let text = Object.is(value, -0) ? "-0" : String(value);
             if (text.includes("e")) {

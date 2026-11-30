@@ -75,6 +75,7 @@ import "./yq-unicode-block.wasm.test.mjs";
 import "./yq-explicit-blank-block.wasm.test.mjs";
 import "./yq-custom-scalar-json.wasm.test.mjs";
 import "./yq-core-tag-json.wasm.test.mjs";
+import "./yq-hex-float.wasm.test.mjs";
 import "./yq-integer-underscores.wasm.test.mjs";
 import "./yq-tag-truth.wasm.test.mjs";
 import "./yq-fallback-list.wasm.test.mjs";

@@ -3,8 +3,82 @@ import { readFileSync } from "node:fs";
 import { it } from "node:test";
 import { PdfDocument } from "@poe-code/pdf-ast";
 import { MemoryFileSystem } from "@poe-code/safe-fs/core";
+import { parseXml } from "@poe-code/safe-fs/xml";
 import { createCommandArguments, toByteSource } from "safe-bash-contracts";
 import { createSofficeCommand, createStoredZipArchive, readZipArchiveEntries, runSofficeCli } from "./index.js";
+
+it("paints XLSX chart-space fills through both APIs without covering the plot, series or labels", async () => {
+  // Unmodified LibreOffice normal_column_chart.ods; SHA256:
+  // 99fb5e2958e3427f2064778a5e72982a42b48bce84a1e33bda501d0d9596ede3
+  const files = new Map([["/input.ods", readFileSync(new URL("./fixtures/normal-column-chart.ods", import.meta.url)) as Uint8Array]]);
+  const exported = await runSofficeCli(["--convert-to", "xlsx", "/input.ods"], files);
+  assert.equal(exported.exitCode, 0, exported.stderr);
+  const original = readZipArchiveEntries(files.get("/input.xlsx")!);
+  const xml = new TextDecoder().decode(original.get("xl/charts/odf1-1.xml")!);
+  const shape = parseXml(xml).children.find(node => node.localName === "spPr")!;
+  assert.ok(shape.children.some(node => node.localName === "gradFill"));
+  const start = xml.lastIndexOf("<a:gradFill"), end = xml.indexOf("</a:gradFill>", start) + "</a:gradFill>".length;
+  assert.ok(start >= 0 && end > start);
+  const pictures = new Map<string, Uint8Array>();
+  for (const mode of ["gradient", "red", "blue", "none", "plot"]) {
+    const entries = new Map(original);
+    const replacement = mode === "none" ? "<a:noFill/>" : `<a:solidFill><a:srgbClr val="${mode === "blue" ? "0000FF" : "FF0000"}"/></a:solidFill>`;
+    let control = mode === "gradient" ? xml : xml.slice(0, start) + replacement + xml.slice(end);
+    if (mode === "plot") {
+      const plotStart = control.indexOf("<c:plotArea>"), plotEnd = control.indexOf("</c:plotArea>");
+      const plot = control.slice(plotStart, plotEnd);
+      const shapeStart = plot.lastIndexOf("<c:spPr>");
+      assert.ok(shapeStart >= 0);
+      const shape = plot.slice(shapeStart);
+      assert.ok(shape.includes("<a:noFill/>"));
+      control = control.slice(0, plotStart) + plot.slice(0, shapeStart) + shape.replace("<a:noFill/>", '<a:solidFill><a:srgbClr val="FFFF00"/></a:solidFill>') + control.slice(plotEnd);
+    }
+    entries.set("xl/charts/odf1-1.xml", new TextEncoder().encode(control));
+    const input = createStoredZipArchive(Object.fromEntries(entries));
+    let buffered: Uint8Array | undefined;
+    for (const route of ["buffered", "command"]) {
+      const files = new Map([["/input.xlsx", input]]), fs = new MemoryFileSystem();
+      await fs.writeFile("/input.xlsx", input);
+      const args = ["--convert-to", "pdf", "/input.xlsx"];
+      let stderr = "";
+      const result = route === "buffered" ? await runSofficeCli(args, files) : await createSofficeCommand().execute({
+        command: "soffice", cwd: "/", env: {}, fs, ...createCommandArguments(args), signal: new AbortController().signal,
+        stdin: toByteSource(""), stdout: { async write() {} }, stderr: { async write(bytes) { stderr += new TextDecoder().decode(bytes); } }
+      });
+      assert.equal(result.exitCode, 0, "stderr" in result ? result.stderr : stderr);
+      const bytes = route === "buffered" ? files.get("/input.pdf")! : await fs.readFile("/input.pdf");
+      if (route === "buffered") buffered = bytes;
+      else assert.deepEqual(bytes, buffered, `${mode}: command and buffered PDF agree`);
+      const pdf = PdfDocument.load(bytes);
+      assert.equal(pdf.pageCount, 2);
+      for (let page = 0; page < pdf.pageCount; page++) {
+        const image = pdf.getPage(page).evaluateDisplayList().images[0]!;
+        const rgba = image.decodedRgba!;
+        const pixel = (x: number, y: number) => [...rgba.slice((y * image.width + x) * 4, (y * image.width + x) * 4 + 3)];
+        const expected = mode === "blue" ? [0, 0, 255] : mode === "none" ? [255, 255, 255] : [255, 0, 0];
+        if (mode === "gradient") {
+          const first = pixel(2, 2), last = pixel(image.width - 3, image.height - 3);
+          for (const [actual, color] of [[first, [138, 226, 52]], [last, [78, 154, 6]]])
+            assert.ok(actual!.every((value, channel) => Math.abs(value - color![channel]!) <= 2), `gradient endpoint: ${actual}`);
+        } else assert.deepEqual(pixel(2, 2), expected, `${mode}: background on page ${page + 1}`);
+        if (page === 0 && route === "buffered") pictures.set(mode, rgba);
+      }
+    }
+  }
+  const red = pictures.get("red")!, blue = pictures.get("blue")!, none = pictures.get("none")!, plot = pictures.get("plot")!;
+  let background = 0, foreground = 0, plotFill = 0;
+  for (let i = 0; i < red.length; i += 4) {
+    if (red[i] === 255 && red[i + 1] === 0 && red[i + 2] === 0) {
+      background++;
+      assert.deepEqual([...blue.slice(i, i + 3)], [0, 0, 255]);
+      assert.deepEqual([...none.slice(i, i + 3)], [255, 255, 255]);
+      if (plot[i] === 255 && plot[i + 1] === 255 && plot[i + 2] === 0) plotFill++;
+    } else if ([0, 1, 2].every(c => red[i + c] === blue[i + c])) foreground++;
+  }
+  assert.ok(background > 10000, "canvas fill extends through transparent plot regions");
+  assert.ok(foreground > 1000, "opaque series, grid and label pixels remain above the canvas");
+  assert.ok(plotFill > 1000 && plotFill < background, `explicit plot fill covers only its own rectangle (${plotFill}/${background})`);
+});
 
 for (const native of [false, true]) it(`paints XLSX chart-space gradient and solid controls through both APIs (native export: ${native})`, async () => {
   const files = new Map<string, Uint8Array>([["/input.ods", readFileSync(new URL("./fixtures/normal-column-chart.ods", import.meta.url))]]);

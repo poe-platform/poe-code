@@ -107,3 +107,9 @@ test("argument limit is checked before invoking a command", async () => {
   assert.equal((await createStdbufCommand({ limits: { maxArgumentBytes: 4 } }).execute(context)).exitCode, 125);
   assert.equal(invoked, false);
 });
+
+for (const option of ["é", "😀", "𐐀"]) test(`invalid short option preserves ${option}`, async () => {
+  assert.deepEqual(await fixture([`-${option}suffix`, "echo", "hidden"]).run(), {
+    exitCode: 125, stdout: "", stderr: `stdbuf: invalid option -- '${option}'\n`, invoked: false,
+  });
+});

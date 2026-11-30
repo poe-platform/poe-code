@@ -81,7 +81,7 @@ export function createStdbufCommand(options: StdbufCommandsOptions = {}): Comman
           stream = name[0]!;
           mode = equals < 0 ? args[++offset] : arg.slice(equals + 1);
         } else {
-          stream = arg[1]!;
+          stream = String.fromCodePoint(arg.codePointAt(1)!);
           if (!["i", "o", "e"].includes(stream)) return fail(`invalid option -- '${stream}'`);
           mode = arg.length === 2 ? args[++offset] : arg.slice(2);
         }

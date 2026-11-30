@@ -40,6 +40,10 @@ for (const runtime of ["TypeScript", "Rust"]) {
         assert.equal(result.stderr, "");
         assert.equal(result.stdout.startsWith("Usage:"), "--help".startsWith(option));
       }
+      for (const option of ["é", "😀", "𐐀"]) {
+        const result = await shell.exec(`stdbuf '-${option}suffix' echo hidden`);
+        assert.deepEqual([result.exitCode, result.stdout, result.stderr], [125, "", `stdbuf: invalid option -- '${option}'\n`]);
+      }
       if (runtime === "Rust") assert.equal(shell._companion, null);
     } finally { await shell.dispose(); }
   });

@@ -240,6 +240,39 @@ fn precedence(op: &str, yq: bool) -> Option<u8> {
     })
 }
 
+pub(super) fn validate_yq_operations(
+    source: &str,
+    disable_env_ops: bool,
+    disable_file_ops: bool,
+) -> Result<(), String> {
+    if !disable_env_ops && !disable_file_ops {
+        return Ok(());
+    }
+    let mut lexer = Lexer::new(source);
+    let mut previous = "";
+    let mut before_previous = "";
+    loop {
+        let token = lexer.next_yq()?;
+        if token.kind == Kind::End {
+            return Ok(());
+        }
+        let raw_name = matches!(previous, "$" | ".")
+            || previous == "(" && matches!(before_previous, "env" | "strenv");
+        if token.kind == Kind::Name && !raw_name {
+            if disable_env_ops && matches!(token.text, "env" | "strenv" | "envsubst") {
+                return Err("env operations have been disabled".into());
+            }
+            if disable_file_ops
+                && matches!(token.text, "load" | "load_str" | "load_xml" | "load_props" | "load_base64")
+            {
+                return Err("file operations have been disabled".into());
+            }
+        }
+        before_previous = previous;
+        previous = token.text;
+    }
+}
+
 pub(super) fn prepare_yq(source: &str, depth: usize) -> Result<Cow<'_, str>, String> {
     if depth >= 128 {
         return Err("maxAstDepth limit exceeded".into());
@@ -273,6 +306,15 @@ pub(super) fn prepare_yq(source: &str, depth: usize) -> Result<Cow<'_, str>, Str
             } else {
                 "'/' expects 2 args but there is 1"
             });
+        }
+        if token.kind == Kind::Name
+            && matches!(token.text, "env" | "strenv")
+            && !matches!(prior, "$" | ".")
+            && !(prior == "(" && matches!(before_prior, "env" | "strenv"))
+            && !source[lexer.pos..].starts_with('(')
+            && source[lexer.pos..].trim_start().starts_with('(')
+        {
+            return Err(yq_lexer_error(source, token.at));
         }
         if token.kind == Kind::Name
             && !matches!(prior, "$" | ".")

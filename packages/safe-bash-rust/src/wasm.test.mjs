@@ -1,3 +1,4 @@
+import "./yq-security.wasm.test.mjs";
 import "./sqlite-parameter-limits.wasm.test.mjs";
 import "./sqlite-recursive-limit.wasm.test.mjs";
 import "./sqlite-parameters.wasm.test.mjs";

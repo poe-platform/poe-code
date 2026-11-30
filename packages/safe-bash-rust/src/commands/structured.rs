@@ -5503,21 +5503,12 @@ fn cmd_yq(
             }
         }
     }
-    if disable_env_ops
-        && (final_filter.contains("env(")
-            || final_filter.contains("strenv(")
-            || final_filter.contains("env."))
-    {
-        return err_out("Error: env operations are disabled\n", 1);
-    }
-    if disable_file_ops
-        && (final_filter.contains("load(")
-            || final_filter.contains("load_xml(")
-            || final_filter.contains("load_props(")
-            || final_filter.contains("load_base64(")
-            || final_filter.contains("load_str("))
-    {
-        return err_out("Error: file operations are disabled\n", 1);
+    for expression in std::iter::once(&final_filter).chain(split_exp.iter()) {
+        if let Err(error) =
+            jq_parser::validate_yq_operations(expression, disable_env_ops, disable_file_ops)
+        {
+            return err_out(&format!("Error: {error}\n"), 1);
+        }
     }
 
     let mut jq_args = extra_jq_args;

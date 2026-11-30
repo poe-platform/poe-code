@@ -1,0 +1,232 @@
+{
+  "cases": [
+    {
+      "name": "\\Q.a\\E",
+      "args": [
+        "-o=json",
+        "-I=0",
+        "match(\"\\\\Q.a\\\\E\";\"g\")"
+      ],
+      "input": "\"aAé\"\n",
+      "exitCode": 0,
+      "stdout": "",
+      "stderr": ""
+    },
+    {
+      "name": "\\Q.a\\E",
+      "args": [
+        "-o=json",
+        "-I=0",
+        "match(\"\\\\Q.a\\\\E\";\"g\")"
+      ],
+      "input": "\".a\"\n",
+      "exitCode": 0,
+      "stdout": "{\"string\":\".a\",\"offset\":0,\"length\":2,\"captures\":[]}\n",
+      "stderr": ""
+    },
+    {
+      "name": "\\Q.^$|?*+()[]{}-\\E",
+      "args": [
+        "-o=json",
+        "-I=0",
+        "match(\"\\\\Q.^$|?*+()[]{}-\\\\E\";\"g\")"
+      ],
+      "input": "\".^$|?*+()[]{}-\"\n",
+      "exitCode": 0,
+      "stdout": "{\"string\":\".^$|?*+()[]{}-\",\"offset\":0,\"length\":14,\"captures\":[]}\n",
+      "stderr": ""
+    },
+    {
+      "name": "\\Q.a",
+      "args": [
+        "-o=json",
+        "-I=0",
+        "match(\"\\\\Q.a\";\"g\")"
+      ],
+      "input": "\".a\"\n",
+      "exitCode": 0,
+      "stdout": "{\"string\":\".a\",\"offset\":0,\"length\":2,\"captures\":[]}\n",
+      "stderr": ""
+    },
+    {
+      "name": "\\Q.a\\E+",
+      "args": [
+        "-o=json",
+        "-I=0",
+        "match(\"\\\\Q.a\\\\E+\";\"g\")"
+      ],
+      "input": "\".aaa\"\n",
+      "exitCode": 0,
+      "stdout": "{\"string\":\".aaa\",\"offset\":0,\"length\":4,\"captures\":[]}\n",
+      "stderr": ""
+    },
+    {
+      "name": "\\Q.a+",
+      "args": [
+        "-o=json",
+        "-I=0",
+        "match(\"\\\\Q.a+\";\"g\")"
+      ],
+      "input": "\".a+\"\n",
+      "exitCode": 0,
+      "stdout": "{\"string\":\".a+\",\"offset\":0,\"length\":3,\"captures\":[]}\n",
+      "stderr": ""
+    },
+    {
+      "name": "\\\\Q.a\\\\E",
+      "args": [
+        "-o=json",
+        "-I=0",
+        "match(\"\\\\\\\\Q.a\\\\\\\\E\";\"g\")"
+      ],
+      "input": "\"\\\\Qxa\\\\E\"\n",
+      "exitCode": 0,
+      "stdout": "",
+      "stderr": ""
+    },
+    {
+      "name": "\\Q\\Q\\E",
+      "args": [
+        "-o=json",
+        "-I=0",
+        "match(\"\\\\Q\\\\Q\\\\E\";\"g\")"
+      ],
+      "input": "\"\\\\Q\"\n",
+      "exitCode": 0,
+      "stdout": "{\"string\":\"\\\\Q\",\"offset\":0,\"length\":2,\"captures\":[]}\n",
+      "stderr": ""
+    },
+    {
+      "name": "\\Q\\\\E",
+      "args": [
+        "-o=json",
+        "-I=0",
+        "match(\"\\\\Q\\\\\\\\E\";\"g\")"
+      ],
+      "input": "\"\\\\\"\n",
+      "exitCode": 0,
+      "stdout": "{\"string\":\"\",\"offset\":0,\"length\":0,\"captures\":[]}\n{\"string\":\"\",\"offset\":1,\"length\":0,\"captures\":[]}\n",
+      "stderr": ""
+    },
+    {
+      "name": "\\Q\\\\\\E",
+      "args": [
+        "-o=json",
+        "-I=0",
+        "match(\"\\\\Q\\\\\\\\\\\\E\";\"g\")"
+      ],
+      "input": "\"\\\\\\\\\"\n",
+      "exitCode": 0,
+      "stdout": "{\"string\":\"\\\\\",\"offset\":0,\"length\":1,\"captures\":[]}\n{\"string\":\"\\\\\",\"offset\":1,\"length\":1,\"captures\":[]}\n",
+      "stderr": ""
+    },
+    {
+      "name": "\\Q\\E",
+      "args": [
+        "-o=json",
+        "-I=0",
+        "match(\"\\\\Q\\\\E\";\"g\")"
+      ],
+      "input": "\"a\"\n",
+      "exitCode": 0,
+      "stdout": "{\"string\":\"\",\"offset\":0,\"length\":0,\"captures\":[]}\n{\"string\":\"\",\"offset\":1,\"length\":0,\"captures\":[]}\n",
+      "stderr": ""
+    },
+    {
+      "name": "a\\Q\\E*",
+      "args": [
+        "-o=json",
+        "-I=0",
+        "match(\"a\\\\Q\\\\E*\";\"g\")"
+      ],
+      "input": "\"aaa\"\n",
+      "exitCode": 0,
+      "stdout": "{\"string\":\"aaa\",\"offset\":0,\"length\":3,\"captures\":[]}\n",
+      "stderr": ""
+    },
+    {
+      "name": "\\Qé😀\\E",
+      "args": [
+        "-o=json",
+        "-I=0",
+        "match(\"\\\\Qé😀\\\\E\";\"g\")"
+      ],
+      "input": "\"é😀\"\n",
+      "exitCode": 0,
+      "stdout": "{\"string\":\"é😀\",\"offset\":0,\"length\":6,\"captures\":[]}\n",
+      "stderr": ""
+    },
+    {
+      "name": "(?i)\\QA.\\E",
+      "args": [
+        "-o=json",
+        "-I=0",
+        "match(\"(?i)\\\\QA.\\\\E\";\"g\")"
+      ],
+      "input": "\"a.\"\n",
+      "exitCode": 0,
+      "stdout": "{\"string\":\"a.\",\"offset\":0,\"length\":2,\"captures\":[]}\n",
+      "stderr": ""
+    },
+    {
+      "name": "\\Q(a|b)\\E|c",
+      "args": [
+        "-o=json",
+        "-I=0",
+        "match(\"\\\\Q(a|b)\\\\E|c\";\"g\")"
+      ],
+      "input": "\"(a|b)c\"\n",
+      "exitCode": 0,
+      "stdout": "{\"string\":\"(a|b)\",\"offset\":0,\"length\":5,\"captures\":[]}\n{\"string\":\"c\",\"offset\":5,\"length\":1,\"captures\":[]}\n",
+      "stderr": ""
+    },
+    {
+      "name": "(?P<value>\\Q.a\\E)",
+      "args": [
+        "-o=json",
+        "-I=0",
+        "match(\"(?P<value>\\\\Q.a\\\\E)\";\"g\")"
+      ],
+      "input": "\".a\"\n",
+      "exitCode": 0,
+      "stdout": "{\"string\":\".a\",\"offset\":0,\"length\":2,\"captures\":[{\"string\":\".a\",\"offset\":0,\"length\":2,\"name\":\"value\"}]}\n",
+      "stderr": ""
+    },
+    {
+      "name": "(?P<value>\\Q.a\\E)",
+      "args": [
+        "-o=json",
+        "-I=0",
+        "capture(\"(?P<value>\\\\Q.a\\\\E)\")"
+      ],
+      "input": "\".a\"\n",
+      "exitCode": 0,
+      "stdout": "{\"value\":\".a\"}\n",
+      "stderr": ""
+    },
+    {
+      "name": "\\Qfoo\\E\\Q.bar\\E",
+      "args": [
+        "-o=json",
+        "-I=0",
+        "match(\"\\\\Qfoo\\\\E\\\\Q.bar\\\\E\";\"g\")"
+      ],
+      "input": "\"foo.bar\"\n",
+      "exitCode": 0,
+      "stdout": "{\"string\":\"foo.bar\",\"offset\":0,\"length\":7,\"captures\":[]}\n",
+      "stderr": ""
+    },
+    {
+      "name": "\\Q)\\E",
+      "args": [
+        "-o=json",
+        "-I=0",
+        "match(\"\\\\Q)\\\\E\";\"g\")"
+      ],
+      "input": "\")\"\n",
+      "exitCode": 0,
+      "stdout": "{\"string\":\")\",\"offset\":0,\"length\":1,\"captures\":[]}\n",
+      "stderr": ""
+    }
+  ]
+}

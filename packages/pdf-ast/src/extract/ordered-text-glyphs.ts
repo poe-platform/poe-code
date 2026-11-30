@@ -1,4 +1,4 @@
-import { type3WordOrder, type Type3Word, type Type3OrderReply } from "./type3-word-order.js";
+import { TYPE3_WORD_BYTES, type3WordOrder, type Type3Word, type Type3OrderReply } from "./type3-word-order.js";
 import type {PdfPixelStorage} from '../ast.js';
 import type {PdfIndexStorage} from '../cos/object-index.js';
 import {appendStoredRecord,readStoredRecord} from '../content/stored-record.js';
@@ -47,18 +47,19 @@ export async function* orderedTextGlyphs(input:Iterable<PdfTextGlyph>|AsyncItera
   if(type3&&horizontal&&options.wordBreakThreshold===undefined){
     let failed=false;
     try{
-      const base=backing.allocate(0),buffer=new Uint8Array(72),view=new DataView(buffer.buffer);let count=0,work=0;
+      const base=backing.allocate(0),buffer=new Uint8Array(TYPE3_WORD_BYTES),view=new DataView(buffer.buffer);let count=0,work=0,lastYield=performance.now();
       const program=type3WordOrder(firstRecord,options.fixedPitch);let reply:Type3OrderReply;
       for(let step=program.next();!step.done;step=program.next(reply)){
-        signal.throwIfAborted();if(++work%64===0)await new Promise<void>(resolve=>setTimeout(resolve,0));
+        // The operation ceiling also yields on runtimes whose clock freezes between I/O.
+        signal.throwIfAborted();if(++work%64===0&&(work%1024===0||performance.now()-lastYield>=8)){await new Promise<void>(resolve=>setTimeout(resolve,0));signal.throwIfAborted();lastYield=performance.now();}
         const request=step.value;reply=undefined;
         if(request.kind==='glyph'){const record=await readStoredRecord<PdfTextGlyph>(backing,request.position,signal);reply={glyph:record.value,next:record.next};}
         else if(request.kind==='read'){
-          const bytes=await backing.read(base+request.index*72,72,{signal}),data=new DataView(bytes.buffer,bytes.byteOffset,72);
-          reply=Array.from({length:9},(_,i)=>data.getFloat64(i*8)) as Type3Word;
+          const bytes=await backing.read(base+request.index*TYPE3_WORD_BYTES,TYPE3_WORD_BYTES,{signal}),data=new DataView(bytes.buffer,bytes.byteOffset,TYPE3_WORD_BYTES);
+          reply=Array.from({length:TYPE3_WORD_BYTES/8},(_,i)=>data.getFloat64(i*8)) as Type3Word;
         }else if(request.kind==='write'){
-          if(request.index===count){backing.allocate(72);count++;}
-          request.word.forEach((value,i)=>view.setFloat64(i*8,value));await backing.write(base+request.index*72,buffer,{signal});
+          if(request.index===count){backing.allocate(TYPE3_WORD_BYTES);count++;}
+          request.word.forEach((value,i)=>view.setFloat64(i*8,value));await backing.write(base+request.index*TYPE3_WORD_BYTES,buffer,{signal});
         }else{
           let first=true;
           for(let position=request.first;position!==request.end;){

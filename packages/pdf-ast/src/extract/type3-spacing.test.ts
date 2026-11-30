@@ -1,5 +1,8 @@
 import { readFileSync } from 'node:fs';
-import { expect, it } from 'vitest';
+import { expect, it, vi } from 'vitest';
+import { PagedStorage } from '@poe-code/safe-fs/storage';
+import { orderedTextGlyphs } from './ordered-text-glyphs.js';
+import { TYPE3_WORD_BYTES } from './type3-word-order.js';
 import { createMemoryFileSystem } from '@poe-code/safe-fs';
 import { PdfDocument } from '../document.js';
 import { extractPageFromDisplayList, formatExtractedPageText } from './text.js';
@@ -47,5 +50,33 @@ it('releases Type 3 storage on limits and cancellation', async () => {
   const controller = new AbortController();
   const input = (async function* () { yield* glyphs; controller.abort(); })();
   await expect(PdfRawTextIndex.create(input, storage, { mode: 'logical', signal: controller.signal })).rejects.toThrow();
+  expect(await fs.readdir('/scratch')).toEqual([]);
+});
+
+for (const frozen of [false, true]) it(`cancels indexed Type 3 selection and closes sort storage (frozen clock=${frozen})`, async () => {
+  const fs = createMemoryFileSystem(); await fs.mkdir('/scratch');
+  const controller = new AbortController();
+  const backing = new PagedStorage({ fs, cwd: '/scratch', env: {}, signal: controller.signal }, 4);
+  const template = PdfDocument.load(bytes).getPage(0).evaluateDisplayList().glyphs[0]!;
+  const glyphs = Array.from({ length: 128 }, (_, i) => ({ ...template, unicode: 'a', baselineY: i * 12 }));
+  let reads = 0, clock = 0;
+  const now = vi.spyOn(performance, 'now').mockImplementation(() => frozen ? 0 : clock += 9);
+  const abort = new Error('cancel word selection');
+  let timer: ReturnType<typeof setTimeout> | undefined;
+  const input = orderedTextGlyphs(glyphs, {
+    allocate: length => backing.allocate(length),
+    write: (position, value) => backing.write(position, value),
+    async read(position, length) {
+      if (length === TYPE3_WORD_BYTES && ++reads === 1) timer = setTimeout(() => controller.abort(abort), 0);
+      return backing.read(position, length);
+    },
+  }, { fs, directory: '/scratch' }, { signal: controller.signal });
+  try {
+    await expect(input.next()).rejects.toBe(abort);
+    expect(reads).toBeGreaterThan(0);
+    expect(reads).toBeLessThanOrEqual(frozen ? 1024 : 64);
+  } finally {
+    clearTimeout(timer); now.mockRestore(); await input.return(); await backing.close();
+  }
   expect(await fs.readdir('/scratch')).toEqual([]);
 });

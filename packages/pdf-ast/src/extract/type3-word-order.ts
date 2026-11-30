@@ -3,7 +3,10 @@ import type { PdfPlacedGlyph } from '../ast.js';
 // Word geometry stays on the driver's storage. The same program serves the
 // buffered SDK and the bounded-memory text index.
 export type Type3Word = [first: number, end: number, left: number, right: number,
-  baseline: number, size: number, used: number, next: number, line: number];
+  baseline: number, size: number, used: number, next: number, line: number,
+  low: number, high: number, leftmost: number, nextWord: number, top: number, firstLine: number,
+  minBaseline: number, maxBaseline: number];
+export const TYPE3_WORD_BYTES = 17 * 8;
 export type Type3OrderRequest =
   | { kind: 'glyph'; position: number }
   | { kind: 'read'; index: number }
@@ -31,54 +34,127 @@ export function* type3WordOrder(first: number, fixedPitch?: number): Generator<T
       yield { kind: 'write', index: count++, word }; word = undefined;
     }
     if (!space) {
-      word ??= [position, next, x, x, glyph.baselineY, size, 0, -1, -1];
+      word ??= [position, next, x, x, glyph.baselineY, size, 0, -1, -1, -1, -1, -1, -1, -1, -1, 0, 0];
       word[1] = next; word[3] = right;
     }
     previous = space ? undefined : glyph; position = next;
   }
   if (word) yield { kind: 'write', index: count++, word };
-  let remaining = count;
-  while (remaining) {
-    let bucket = Infinity;
-    for (let i = 0; i < count; i++) { const w = yield* read(i); if (!w[6]) bucket = Math.min(bucket, Math.floor(-w[4] / 4)); }
-    let start = -1, left = Infinity;
-    for (let i = 0; i < count; i++) {
-      const w = yield* read(i);
-      if (!w[6] && Math.floor(-w[4] / 4) < bucket + 4 && w[2] < left) { start = i; left = w[2]; }
+  if (!count) return;
+  // Bottom-up linked merge sort needs only scalar cursors. Reuse the low-child
+  // field until the baseline-sorted list is turned into a balanced search tree.
+  for (let i = 0; i < count; i++) {
+    const w = yield* read(i); w[9] = i + 1 < count ? i + 1 : -1;
+    yield { kind: 'write', index: i, word: w };
+  }
+  let head = 0;
+  for (let width = 1; width < count; width *= 2) {
+    let at = head, tail = -1; head = -1;
+    while (at !== -1) {
+      let a = at, b = at, na = 0;
+      for (; na < width && b !== -1; na++) b = (yield* read(b))[9];
+      let nb = width;
+      while (na || (nb && b !== -1)) {
+        const wa = na ? yield* read(a) : undefined;
+        const wb = nb && b !== -1 ? yield* read(b) : undefined;
+        let chosen: number;
+        if (wa && (!wb || wa[4] < wb[4] || (wa[4] === wb[4] && a < b))) {
+          chosen = a; a = wa[9]; na--;
+        } else { chosen = b; b = wb![9]; nb--; }
+        if (tail === -1) head = chosen;
+        else { const w = yield* read(tail); w[9] = chosen; yield { kind: 'write', index: tail, word: w }; }
+        tail = chosen;
+      }
+      at = b;
     }
+    const w = yield* read(tail); w[9] = -1; yield { kind: 'write', index: tail, word: w };
+  }
+  type Program<T> = Generator<Type3OrderRequest, T, Type3OrderReply>;
+  // Each summary stores an identity, with the original source index breaking
+  // exact ties. Start selection and line extension intentionally differ on ties.
+  function better(a: number, wa: Type3Word, b: number, wb: Type3Word, slot: number) {
+    if (slot >= 13 && wa[4] !== wb[4]) return wa[4] > wb[4];
+    if (wa[2] !== wb[2]) return wa[2] < wb[2];
+    if (slot === 12 && wa[4] !== wb[4]) return wa[4] > wb[4];
+    return a < b;
+  }
+  function* refresh(index: number, w: Type3Word): Program<void> {
+    const low = w[9] === -1 ? undefined : yield* read(w[9]);
+    const high = w[10] === -1 ? undefined : yield* read(w[10]);
+    // At most nine records, independent of page size; avoid re-reading an
+    // identical winner for the four summaries at this node.
+    const cache = new Map<number, Type3Word>([[index, w]]);
+    for (const slot of [11, 12, 13, 14] as const) {
+      let best = slot === 14 ? (w[8] === index ? index : -1) : (!w[6] ? index : -1);
+      for (const child of [low, high]) {
+        const candidate = child?.[slot] ?? -1;
+        if (candidate === -1) continue;
+        if (!cache.has(candidate)) cache.set(candidate, yield* read(candidate));
+        if (best === -1 || better(candidate, cache.get(candidate)!, best, cache.get(best)!, slot)) best = candidate;
+      }
+      w[slot] = best;
+    }
+    w[15] = low ? low[15] : w[4]; w[16] = high ? high[16] : w[4];
+    yield { kind: 'write', index, word: w };
+  }
+  // Static balance bounds updates and baseline-range minima to O(log words).
+  // Records remain on backing storage; recursion retains only a logarithmic path.
+  let cursor = head;
+  function* build(length: number): Program<number> {
+    if (!length) return -1;
+    const half = Math.floor(length / 2), low = yield* build(half);
+    const index = cursor, w = yield* read(index); cursor = w[9];
+    w[9] = low; w[10] = yield* build(length - half - 1);
+    yield* refresh(index, w); return index;
+  }
+  const root = yield* build(count);
+  function* update(node: number, index: number, value: Type3Word): Program<void> {
+    if (node === index) { yield* refresh(index, value); return; }
+    const w = yield* read(node);
+    yield* update(value[4] < w[4] || (value[4] === w[4] && index < node) ? w[9] : w[10], index, value);
+    yield* refresh(node, w);
+  }
+  function* select(node: number, min: number, max: number, slot: 11 | 12, exclusive = false): Program<number> {
+    if (node === -1) return -1;
+    const w = yield* read(node);
+    if (w[slot] === -1 || w[15] > max || (exclusive ? w[16] <= min : w[16] < min)) return -1;
+    if ((exclusive ? w[15] > min : w[15] >= min) && w[16] <= max) return w[slot];
+    let best = !w[6] && (exclusive ? w[4] > min : w[4] >= min) && w[4] <= max ? node : -1;
+    for (const child of [w[9], w[10]]) {
+      const candidate = yield* select(child, min, max, slot, exclusive);
+      if (candidate !== -1 && (best === -1 || better(candidate, yield* read(candidate), best, yield* read(best), slot))) best = candidate;
+    }
+    return best;
+  }
+  for (let remaining = count; remaining;) {
+    const top = (yield* read(root))[13];
+    const bucket = Math.floor(-(yield* read(top))[4] / 4);
+    const start = yield* select(root, -4 * (bucket + 4), Infinity, 11, true);
     const initial = yield* read(start); let last = start;
     initial[6] = 1; initial[8] = start; remaining--;
-    yield { kind: 'write', index: start, word: initial };
+    yield* update(root, start, initial);
     while (true) {
-      const tail = yield* read(last); let best = -1, bestLeft = Infinity, overlap = false;
-      for (let i = 0; i < count; i++) {
-        const w = yield* read(i);
-        if (w[6] || Math.abs(w[4] - initial[4]) > initial[5] * 0.5) continue;
-        const gap = w[2] - tail[3];
-        if (gap < -initial[5] * 0.5) { overlap = true; break; }
-        if (gap < (fixedPitch ?? initial[5] * 1.5) && (w[2] < bestLeft || (w[2] === bestLeft && best !== -1 && w[4] > (yield* read(best))[4]))) { best = i; bestLeft = w[2]; }
-      }
-      if (overlap || best === -1) break;
+      const tail = yield* read(last);
+      const best = yield* select(root, initial[4] - initial[5] * 0.5, initial[4] + initial[5] * 0.5, 12);
+      if (best === -1) break;
+      const w = yield* read(best), gap = w[2] - tail[3];
+      // The leftmost eligible word also detects any overlap in the range.
+      if (gap < -initial[5] * 0.5 || gap >= (fixedPitch ?? initial[5] * 1.5)) break;
       tail[7] = best; yield { kind: 'write', index: last, word: tail };
-      const w = yield* read(best); w[6] = 1; remaining--;
-      yield { kind: 'write', index: best, word: w }; last = best;
+      w[6] = 1; remaining--; yield* update(root, best, w); last = best;
     }
   }
   // Line construction can start with a subscript; emit in baseline/left order.
   while (true) {
-    let start = -1, top = -Infinity, left = Infinity;
-    for (let i = 0; i < count; i++) {
-      const w = yield* read(i);
-      if (w[8] === i && (w[4] > top || (w[4] === top && w[2] < left))) { start = i; top = w[4]; left = w[2]; }
-    }
+    const start = (yield* read(root))[14];
     if (start === -1) break;
     let previousRight = 0, lineStart = true;
     const initial = yield* read(start);
     for (let i = start; i !== -1;) {
       const w = yield* read(i);
       yield { kind: 'emit', first: w[0], end: w[1], lineStart, wordStart: lineStart || w[2] - previousRight >= initial[5] * 0.03 };
-      previousRight = w[3]; lineStart = false; w[8] = -1;
-      yield { kind: 'write', index: i, word: w }; i = w[7];
+      previousRight = w[3]; lineStart = false; i = w[7];
     }
+    initial[8] = -1; yield* update(root, start, initial);
   }
 }

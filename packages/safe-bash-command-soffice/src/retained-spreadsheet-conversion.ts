@@ -1,7 +1,7 @@
 import { xlsxHtmlIndex } from "./xlsx-sheets.js";
 import { starCalcCsvOptions, starCalcCsvEncoder } from "./spreadsheet.js";
 import { csvFormulaCell, calculateCsvFormulas } from "./csv-formulas.js";
-import type { Cell } from "@poe-code/spreadsheet-engine";
+import { formatA1, type Cell } from "@poe-code/spreadsheet-engine";
 import { yieldTurn } from "safe-bash-contracts/yield";
 import type { PagedStorage } from "@poe-code/safe-fs/storage";
 import { RetainedOfficeBlocks } from "./retained-office-blocks.js";
@@ -23,10 +23,11 @@ export async function retainSpreadsheetConversion(storage: PagedStorage, source:
   const { separator, quote, quoteAll, charset, saveAsShown, exportFormulas } = starCalcCsvOptions(filter);
   const sheetName = input === "csv" || input === "text" ? title : "Sheet1";
   let hasFormulas = false;
+  const htmlLinks = input === "xlsx" && format === "html" ? [] as Map<string, string>[] : undefined;
   const sheetNames = input === "xlsx" && (format === "html" || format === "pdf") ? [] as string[] : undefined;
   if (input === "text" || input === "markdown") await retainTextTable(storage, source, blocks, signal, input === "markdown");
   else if (input === "csv") hasFormulas = await retainCsv(storage, source, blocks, signal);
-  else await retainXlsxText(storage, source, context, blocks, format === "csv" ? saveAsShown || "standard" : format === "html" || format === "pdf", format === "csv" && exportFormulas, sheetNames, format === "csv");
+  else await retainXlsxText(storage, source, context, blocks, format === "csv" ? saveAsShown || "standard" : format === "html" || format === "pdf", format === "csv" && exportFormulas, sheetNames, format === "csv", htmlLinks);
   const snapshot = blocks.snapshot();
   let table = (await blocks.table(snapshot, 0))!;
   const escapeXml = (value: string) => value.replaceAll("&", "&amp;").replaceAll("<", "&lt;").replaceAll(">", "&gt;");
@@ -84,7 +85,8 @@ export async function retainSpreadsheetConversion(storage: PagedStorage, source:
             yield* cellText(row, cell);
           } else {
             const numeric = input === "csv" && format === "xlsx" && await table.isNumeric?.(row, cell);
-            if (format === "html") yield "<td>";
+            const href = htmlLinks?.[index]?.get(formatA1(row, cell));
+            if (format === "html") yield href === undefined ? "<td>" : `<td><a href="${escapeHtmlText(href)}">`;
             else if (format === "docx") yield "<w:tc><w:p><w:r><w:t>";
             else {
               let letters = "";
@@ -110,6 +112,7 @@ export async function retainSpreadsheetConversion(storage: PagedStorage, source:
               yield `<c r="${letters}${row + 1}" t="${numeric ? 'n"><v>' : 'inlineStr"><is><t>'}`;
             }
             for await (const text of cellText(row, cell)) yield format === "html" ? escapeHtmlText(text) : escapeXml(text);
+            if (href !== undefined) yield "</a>";
             yield format === "html" ? "</td>" : format === "docx" ? "</w:t></w:r></w:p></w:tc>" : numeric ? "</v></c>" : "</t></is></c>";
           }
         }

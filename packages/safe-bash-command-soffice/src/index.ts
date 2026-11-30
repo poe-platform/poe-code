@@ -8,7 +8,7 @@ import { decodeJpegImage } from "@poe-code/image-ast";
 import { csvFormulaCell, calculateCsvFormulas } from "./csv-formulas.js";
 import { isCsvNumber } from "./csv-number.js";
 import { parseXml, type XmlElement } from "@poe-code/safe-fs/xml";
-import { xlsxSheets, xlsxHtmlIndex } from "./xlsx-sheets.js";
+import { xlsxSheets, xlsxHtmlIndex, xlsxHtmlRows } from "./xlsx-sheets.js";
 import { xlsxDisplayText, xlsxDateSerial } from "./xlsx-dates.js";
 import { xlsxMetadata, xlsxDocumentPrefix, xlsxDocumentSuffix } from "./xlsx-parts.js";
 import { docxMetadata, docxDocumentPrefix, docxDocumentSuffix } from "./docx-parts.js";
@@ -1145,7 +1145,7 @@ function* runSofficeSteps(
             blocks.push({ kind: "table", rows });
           } else {
             html += `<h1 id="sheet-${index + 1}">Sheet ${index + 1}: <em>${escapeHtmlText(sheet.name)}</em></h1>\n<table>\n`;
-            for (const row of rows) html += "  <tr>" + row.map(value => `<td>${escapeHtmlText(value)}</td>`).join("") + "</tr>\n";
+            for (const row of xlsxHtmlRows(rows, sheet.path, entries)) html += row;
             html += "</table>\n";
           }
         }

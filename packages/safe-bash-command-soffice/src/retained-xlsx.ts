@@ -36,21 +36,24 @@ async function elementName(xml: RetainedXmlDocument, node: RetainedXmlNode, rela
 }
 
 /** XLSX cat keeps shared strings, cells and output spans in caller-owned storage. */
-export async function retainXlsxText(storage: PagedStorage, source: SofficeSnapshot, context: RetainedSofficeContext, document?: RetainedOfficeBlocks, displayFormats: boolean | "standard" = false, exportFormulas = false, sheetNames?: string[], contentExtent = false): Promise<SofficeSnapshot> {
+export async function retainXlsxText(storage: PagedStorage, source: SofficeSnapshot, context: RetainedSofficeContext, document?: RetainedOfficeBlocks, displayFormats: boolean | "standard" = false, exportFormulas = false, sheetNames?: string[], contentExtent = false, htmlLinks?: Map<string, string>[]): Promise<SofficeSnapshot> {
   const { signal } = context, codec = createZipCodec(), limits = resolveOfficeResources({ archiveLimits: { chunkSize: 16384 } }).archiveLimits;
   let shared: SofficeSnapshot | undefined, sheet: SofficeSnapshot | undefined, fallback: SofficeSnapshot | undefined, fallbackName: string | undefined;
   let stylesXml: SofficeSnapshot | undefined, workbookXml: SofficeSnapshot | undefined, relationshipsXml: SofficeSnapshot | undefined;
   const worksheets = new Map<string, SofficeSnapshot>();
+  const sheetRelationships = new Map<string, SofficeSnapshot>();
   const formulaEntries = new Map<string, SofficeSnapshot>();
   await codec.readZipArchive({ size: source.size, read: (offset, maximum) => storage.read(source.position + offset, Math.min(16384, maximum, source.size - offset)) }, limits, signal, {
     storage, async onEntry(entry) {
       if (fallbackName === undefined && entry.name.startsWith("xl/worksheets/sheet")) fallbackName = entry.name;
       const formulaEntry = ["xl/workbook.xml", "xl/_rels/workbook.xml.rels", "xl/sharedStrings.xml"].includes(entry.name) || entry.name.startsWith("xl/worksheets/") && entry.name.endsWith(".xml");
-      const selected = formulaEntry || displayFormats && entry.name === "xl/styles.xml";
+      const linkEntry = htmlLinks && entry.name.startsWith("xl/worksheets/") && entry.name.endsWith(".rels");
+      const selected = linkEntry || formulaEntry || displayFormats && entry.name === "xl/styles.xml";
       const position = storage.allocate(0); let size = 0;
       for await (const bytes of codec.decodeZipEntry(entry, limits, signal)) {
         signal.throwIfAborted(); if (selected) { await storage.append(bytes); size += bytes.length; }
       }
+      if (linkEntry) sheetRelationships.set(entry.name, { position, size });
       if (formulaEntry) formulaEntries.set(entry.name, { position, size });
       if (sheetNames && entry.name.startsWith("xl/worksheets/") && entry.name.endsWith(".xml")) worksheets.set(entry.name, { position, size });
       if (entry.name === "xl/_rels/workbook.xml.rels") relationshipsXml = { position, size };
@@ -122,17 +125,17 @@ export async function retainXlsxText(storage: PagedStorage, source: SofficeSnaps
       await strings.set(BigInt(stringCount * 2), BigInt(value.position)); await strings.set(BigInt(stringCount * 2 + 1), BigInt(value.size)); stringCount++;
     }
   });
+  const attributeText = async (xml: RetainedXmlDocument, node: RetainedXmlNode) => {
+    let text = "";
+    const decoder = new TextDecoder();
+    for await (const bytes of xml.text(node)) {
+      signal.throwIfAborted(); text += decoder.decode(bytes, { stream: true });
+    }
+    return text + decoder.decode();
+  };
   const selectedSheets: { name: string; source: SofficeSnapshot }[] = [];
   if (sheetNames && workbookXml && relationshipsXml) {
     const targets = new Map<string, string>();
-    const attributeText = async (xml: RetainedXmlDocument, node: RetainedXmlNode) => {
-      let text = "";
-      const decoder = new TextDecoder();
-      for await (const bytes of xml.text(node)) {
-        signal.throwIfAborted(); text += decoder.decode(bytes, { stream: true });
-      }
-      return text + decoder.decode();
-    };
     await parse(relationshipsXml, async xml => {
       for await (const node of xml.elements(xml.root)) if (await elementName(xml, node, true) === "Relationship") {
         let id = "", target = "";
@@ -164,6 +167,33 @@ export async function retainXlsxText(storage: PagedStorage, source: SofficeSnaps
   const output = new RetainedSpans(storage, signal, !document), tab = { position: await storage.append(Uint8Array.of(9)), size: 1 }, newline = { position: await storage.append(Uint8Array.of(10)), size: 1 };
   let formulaXml: Map<string, string> | undefined;
   for (const [index, selected] of selectedSheets.entries()) {
+    if (htmlLinks) {
+      const links = new Map<string, string>();
+      htmlLinks.push(links);
+      const path = [...worksheets].find(([, source]) => source === selected.source)?.[0];
+      const slash = path?.lastIndexOf("/") ?? -1;
+      const relationships = path && sheetRelationships.get(`${path.slice(0, slash)}/_rels/${path.slice(slash + 1)}.rels`);
+      const targets = new Map<string, string>();
+      if (relationships) await parse(relationships, async xml => {
+        for await (const node of xml.elements(xml.root)) if (await elementName(xml, node, true) === "Relationship") {
+          const attributes: Record<string, string> = {};
+          for await (const attribute of xml.attributes(node))
+            attributes[await shortText(xml.raw(attribute.localName))] = await attributeText(xml, attribute);
+          if (attributes.Type?.endsWith("/hyperlink") && attributes.Id && attributes.Target)
+            targets.set(attributes.Id, attributes.Target);
+        }
+      });
+      await parse(selected.source, async xml => {
+        for await (const node of xml.elements(xml.root)) if (await elementName(xml, node) === "hyperlink") {
+          const attributes: Record<string, string> = {};
+          for await (const attribute of xml.attributes(node))
+            attributes[await shortText(xml.raw(attribute.localName))] = await attributeText(xml, attribute);
+          const target = attributes.id ? targets.get(attributes.id) : "";
+          if (target !== undefined && attributes.ref && (target || attributes.location))
+            links.set(attributes.ref, target + (attributes.location ? `#${attributes.location}` : ""));
+        }
+      });
+    }
     await parse(selected.source, async xml => {
       let calculated = new Map<string, CellValue>();
       let hasFormulas = false;

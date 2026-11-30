@@ -4,6 +4,7 @@ import { metadataNode, type MetadataNode } from "@poe-code/spreadsheet-engine/co
 import { odfAttributes, odfChildren } from "@poe-code/spreadsheet-engine/codecs/odf-write-support";
 import { readXlsxDifferentialFill } from "@poe-code/spreadsheet-format-xlsx/xlsx-styles";
 import { parseExpression } from "@poe-code/spreadsheet-engine/formulas/parser";
+import type { FormulaNode } from "@poe-code/spreadsheet-engine/formulas/ast";
 import { excelGrammar, gnumericGrammar } from "@poe-code/spreadsheet-engine/formulas/conventions";
 import { serializeExpression, serializeReference } from "@poe-code/spreadsheet-engine/formulas/serialization";
 import { recalculateWorkbook } from "@poe-code/spreadsheet-engine/formulas/recalculation";
@@ -12,6 +13,19 @@ import { printWork } from "@poe-code/spreadsheet-engine/rendering/print/paginati
 const main = "http://schemas.openxmlformats.org/spreadsheetml/2006/main";
 const extension = "http://schemas.microsoft.com/office/spreadsheetml/2009/9/main";
 const excel = "http://schemas.microsoft.com/office/excel/2006/main";
+
+/** Keep implicit coordinates attached to the target when moving to the helper sheet. */
+function bindCoordinates(node: FormulaNode, tick: () => void): FormulaNode {
+  tick();
+  if (node.kind === "call") return { ...node, args: !node.args.length && ["ROW", "COLUMN"].includes(node.name)
+    ? [{ kind: "reference", start: node.start, end: node.end,
+      first: { row: { relative: true, value: 0 }, column: { relative: true, value: 0 } } }]
+    : node.args.map(child => bindCoordinates(child, tick)) };
+  if (node.kind === "unary" || node.kind === "parentheses") return { ...node, child: bindCoordinates(node.child, tick) };
+  if (node.kind === "binary") return { ...node, left: bindCoordinates(node.left, tick), right: bindCoordinates(node.right, tick) };
+  if (node.kind === "array") return { ...node, rows: node.rows.map(row => row.map(child => bindCoordinates(child, tick))) };
+  return node;
+}
 
 /** Evaluate retained OOXML conditional formulas before painting, without changing source styles. */
 export async function xlsxConditionalSheets(book: Workbook, context: CapabilityContext): Promise<readonly Sheet[]> {
@@ -49,24 +63,25 @@ export async function xlsxConditionalSheets(book: Workbook, context: CapabilityC
     for (const { rule, ranges } of rules) {
       tick();
       const operator = operators[rule.attributes.operator ?? ""], type = rule.attributes.type;
-      if (!ranges.length || type !== "containsText" && (type !== "cellIs" || !operator && !["between", "notBetween"].includes(rule.attributes.operator ?? ""))) continue;
+      if (!ranges.length || type !== "expression" && type !== "containsText" && (type !== "cellIs" || !operator && !["between", "notBetween"].includes(rule.attributes.operator ?? ""))) continue;
       const formulas = rule.children.filter(node => node.name === "formula" && node.namespace === main || node.name === "f" && node.namespace === excel);
       if (!formulas[0]) continue;
       const dxf = rule.children.find(node => node.name === "dxf" && node.namespace === extension) ?? dxfs?.[Number(rule.attributes.dxfId)];
       const fill = dxf ? readXlsxDifferentialFill(dxf, theme) : {};
       const format = dxf?.children.find(node => node.name === "numFmt" && node.namespace === main)?.attributes.formatCode;
       const base = ranges[0]!.first, address = formatA1(base.row, base.column);
-      const expression = type === "containsText" ? formulas[0].text : operator ? `${address}${operator}(${formulas[0].text})` : formulas[1]
+      const expression = type === "expression" || type === "containsText" ? formulas[0].text : operator ? `${address}${operator}(${formulas[0].text})` : formulas[1]
         ? `${rule.attributes.operator === "notBetween" ? "NOT" : ""}(AND(${address}>=(${formulas[0].text}),${address}<=(${formulas[1].text})))` : undefined;
       if (!expression) continue;
       const parsed = parseExpression("=" + expression, { grammar: excelGrammar, workbook: book, position: { sheet: sheet.id, ...base },
         signal: context.signal, onWork: tick, maximumDepth: context.limits.formulaDepth });
       if (!parsed.ok) throw new Error("Invalid XLSX conditional formula");
+      const document = { ...parsed.document, root: bindCoordinates(parsed.document.root, tick) };
       for (const cell of sheet.cells) {
         tick();
         if (!ranges.some(range => cell.row >= range.first.row && cell.row <= range.last.row && cell.column >= range.first.column && cell.column <= range.last.column)) continue;
         const position = { sheet: sheet.id, row: cell.row, column: cell.column };
-        const formula = serializeExpression({ ...parsed.document, position }, gnumericGrammar, false, false, {
+        const formula = serializeExpression({ ...document, position }, gnumericGrammar, false, false, {
           reference: ref => serializeReference({ ...ref.first, sheetRelative: false, sheet: ref.first.sheet ?? sheet.name },
             ref.last ? { ...ref.last, sheetRelative: false, sheet: ref.last.sheet ?? ref.first.sheet ?? sheet.name } : undefined, gnumericGrammar, position)
         });

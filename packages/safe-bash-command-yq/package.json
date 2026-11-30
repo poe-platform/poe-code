@@ -100,6 +100,10 @@
       "workerd": "./dist/sync.js",
       "browser": "./dist/sync.js",
       "import": "./dist/sync.js"
+    },
+    "./unicode-breaks": {
+      "types": "./dist/unicode-breaks.d.ts",
+      "import": "./dist/unicode-breaks.js"
     }
   },
   "files": [

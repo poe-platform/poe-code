@@ -1023,7 +1023,8 @@
             "./arguments": "./dist/commands/yq/arguments.js",
             "./mike": "./dist/commands/yq/mike.js",
             "./formats": "./dist/commands/yq/formats.js",
-            "./native-encoder": "./dist/commands/yq/native-encoder.js"
+            "./native-encoder": "./dist/commands/yq/native-encoder.js",
+            "./unicode-breaks": "./dist/commands/yq/unicode-breaks.js"
           },
           "portable": true
         },

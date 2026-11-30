@@ -1,0 +1,62 @@
+[
+  {
+    "args": [
+      "-n",
+      "env(YQ_PARITY_VALUE)"
+    ],
+    "env": {
+      "YQ_PARITY_VALUE": "# before\n---\n# after\nx: 1\n"
+    },
+    "stdout": "# before\n---\n# after\nx: 1\n",
+    "stderr": "",
+    "exitCode": 0
+  },
+  {
+    "args": [
+      "-n",
+      ".x = env(YQ_PARITY_VALUE)"
+    ],
+    "env": {
+      "YQ_PARITY_VALUE": "# before\n---\n# after\nx: 1\n"
+    },
+    "stdout": "x:\n  x: 1\n",
+    "stderr": "",
+    "exitCode": 0
+  },
+  {
+    "args": [
+      "-n",
+      "env(YQ_PARITY_VALUE)"
+    ],
+    "env": {
+      "YQ_PARITY_VALUE": "# lead\n- # child\n  1\n"
+    },
+    "stdout": "# lead\n# child\n- 1\n",
+    "stderr": "",
+    "exitCode": 0
+  },
+  {
+    "args": [
+      "-n",
+      ".x = env(YQ_PARITY_VALUE)"
+    ],
+    "env": {
+      "YQ_PARITY_VALUE": "# lead\n- # child\n  1\n"
+    },
+    "stdout": "x:\n  # child\n  - 1\n",
+    "stderr": "",
+    "exitCode": 0
+  },
+  {
+    "args": [
+      "-n",
+      "env(YQ_PARITY_VALUE) | from_yaml"
+    ],
+    "env": {
+      "YQ_PARITY_VALUE": "# lead\n'x: 1'\n"
+    },
+    "stdout": "x: 1\n",
+    "stderr": "",
+    "exitCode": 0
+  }
+]

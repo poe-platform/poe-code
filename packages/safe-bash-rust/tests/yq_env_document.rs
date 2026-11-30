@@ -3,13 +3,21 @@ use safe_bash_rust::Shell;
 
 #[test]
 fn environment_decodes_first_yaml_document() {
-    let Value::Array(cases) = json::parse(
+    let Value::Array(mut cases) = json::parse(
         include_bytes!("../../safe-bash-command-yq/src/env-document-cases.json"),
         Default::default(),
     )
     .unwrap() else {
         panic!("cases")
     };
+    let Value::Array(headers) = json::parse(
+        include_bytes!("../../safe-bash-command-yq/src/env-header-cases.json"),
+        Default::default(),
+    )
+    .unwrap() else {
+        panic!("headers")
+    };
+    cases.extend(headers);
     let text = |value: &Value| {
         let Value::String(s) = value else {
             panic!("string")

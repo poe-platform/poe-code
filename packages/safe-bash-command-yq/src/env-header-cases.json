@@ -1,0 +1,218 @@
+[
+  {
+    "args": [
+      "-n",
+      ".x = env(YQ_PARITY_VALUE)"
+    ],
+    "env": {
+      "YQ_PARITY_VALUE": "# lead\n{x: 1} # tail\n"
+    },
+    "stdout": "x: {x: 1} # tail\n",
+    "stderr": "",
+    "exitCode": 0
+  },
+  {
+    "args": [
+      "-n",
+      "[env(YQ_PARITY_VALUE)]"
+    ],
+    "env": {
+      "YQ_PARITY_VALUE": "# lead\n{x: 1} # tail\n"
+    },
+    "stdout": "- {x: 1} # tail\n",
+    "stderr": "",
+    "exitCode": 0
+  },
+  {
+    "args": [
+      "-n",
+      "{\"x\": env(YQ_PARITY_VALUE)}"
+    ],
+    "env": {
+      "YQ_PARITY_VALUE": "# lead\n{x: 1} # tail\n"
+    },
+    "stdout": "x: {x: 1} # tail\n",
+    "stderr": "",
+    "exitCode": 0
+  },
+  {
+    "args": [
+      "-n",
+      "env(YQ_PARITY_VALUE) | {\"x\": .}"
+    ],
+    "env": {
+      "YQ_PARITY_VALUE": "# lead\n{x: 1} # tail\n"
+    },
+    "stdout": "x: {x: 1} # tail\n",
+    "stderr": "",
+    "exitCode": 0
+  },
+  {
+    "args": [
+      "-n",
+      "[env(YQ_PARITY_VALUE), env(YQ_PARITY_VALUE)]"
+    ],
+    "env": {
+      "YQ_PARITY_VALUE": "# lead\n{x: 1} # tail\n"
+    },
+    "stdout": "- {x: 1} # tail\n- {x: 1} # tail\n",
+    "stderr": "",
+    "exitCode": 0
+  },
+  {
+    "args": [
+      "-n",
+      ".x = env(YQ_PARITY_VALUE) | .x"
+    ],
+    "env": {
+      "YQ_PARITY_VALUE": "# lead\n{x: 1} # tail\n"
+    },
+    "stdout": "{x: 1} # tail\n",
+    "stderr": "",
+    "exitCode": 0
+  },
+  {
+    "args": [
+      "-n",
+      "env(YQ_PARITY_VALUE)"
+    ],
+    "env": {
+      "YQ_PARITY_VALUE": "# lead\n{x: 1} # tail\n"
+    },
+    "stdout": "# lead\n{x: 1} # tail\n",
+    "stderr": "",
+    "exitCode": 0
+  },
+  {
+    "args": [
+      "-n",
+      "env(YQ_PARITY_VALUE) | select(.)"
+    ],
+    "env": {
+      "YQ_PARITY_VALUE": "# lead\n{x: 1} # tail\n"
+    },
+    "stdout": "# lead\n{x: 1} # tail\n",
+    "stderr": "",
+    "exitCode": 0
+  },
+  {
+    "args": [
+      "-n",
+      "env(YQ_PARITY_VALUE)"
+    ],
+    "env": {
+      "YQ_PARITY_VALUE": "# lead\n---\n{x: 1} # tail\n"
+    },
+    "stdout": "# lead\n---\n{x: 1} # tail\n",
+    "stderr": "",
+    "exitCode": 0
+  },
+  {
+    "args": [
+      "-n",
+      ".x = env(YQ_PARITY_VALUE)"
+    ],
+    "env": {
+      "YQ_PARITY_VALUE": "# lead\n---\n{x: 1} # tail\n"
+    },
+    "stdout": "x: {x: 1} # tail\n",
+    "stderr": "",
+    "exitCode": 0
+  },
+  {
+    "args": [
+      "-n",
+      ".x = env(YQ_PARITY_VALUE)"
+    ],
+    "env": {
+      "YQ_PARITY_VALUE": "# lead\nx: 1 # tail\n"
+    },
+    "stdout": "x:\n  x: 1 # tail\n",
+    "stderr": "",
+    "exitCode": 0
+  },
+  {
+    "args": [
+      "-n",
+      "[env(YQ_PARITY_VALUE)]"
+    ],
+    "env": {
+      "YQ_PARITY_VALUE": "# lead\n[1, 2] # tail\n"
+    },
+    "stdout": "- [1, 2] # tail\n",
+    "stderr": "",
+    "exitCode": 0
+  },
+  {
+    "args": [
+      "-n",
+      ".x = env(YQ_PARITY_VALUE)"
+    ],
+    "env": {
+      "YQ_PARITY_VALUE": "# lead\n42 # tail\n"
+    },
+    "stdout": "x: 42 # tail\n",
+    "stderr": "",
+    "exitCode": 0
+  },
+  {
+    "args": [
+      "-n",
+      "env(YQ_PARITY_VALUE)"
+    ],
+    "env": {
+      "YQ_PARITY_VALUE": "# lead\n42 # tail\n"
+    },
+    "stdout": "# lead\n42\n",
+    "stderr": "",
+    "exitCode": 0
+  },
+  {
+    "args": [
+      "-n",
+      "env(YQ_PARITY_VALUE)"
+    ],
+    "env": {
+      "YQ_PARITY_VALUE": "# lead\nx: 1 # tail\n"
+    },
+    "stdout": "# lead\nx: 1 # tail\n",
+    "stderr": "",
+    "exitCode": 0
+  },
+  {
+    "args": [
+      "-n",
+      "env(YQ_PARITY_VALUE) | .x"
+    ],
+    "env": {
+      "YQ_PARITY_VALUE": "# lead\n{x: 1} # tail\n"
+    },
+    "stdout": "1\n",
+    "stderr": "",
+    "exitCode": 0
+  },
+  {
+    "args": [
+      "-n",
+      "env(YQ_PARITY_VALUE)"
+    ],
+    "env": {
+      "YQ_PARITY_VALUE": "# lead\n- one\n- two\n"
+    },
+    "stdout": "# lead\n- one\n- two\n",
+    "stderr": "",
+    "exitCode": 0
+  },
+  {
+    "args": [
+      "-n",
+      ".x = env(YQ_PARITY_VALUE)"
+    ],
+    "env": {
+      "YQ_PARITY_VALUE": "# lead\n- one\n- two\n"
+    },
+    "stdout": "x:\n  - one\n  - two\n",
+    "stderr": "",
+    "exitCode": 0
+  }
+]

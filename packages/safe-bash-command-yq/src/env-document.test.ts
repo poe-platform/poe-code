@@ -4,9 +4,11 @@ import {createMemoryFileSystem} from "@poe-code/safe-fs/core";
 import {createCommandArguments, toByteSource} from "safe-bash-contracts";
 import {createYqCommand} from "./index.js";
 import cases from "./env-document-cases.json" with {type: "json"};
+import headerCases from "./env-header-cases.json" with {type: "json"};
+import nodeCases from "./env-header-node-cases.json" with {type: "json"};
 
 // Includes reference output captured from Mike yq 4.54.3.
-for (const item of cases) test(`yq environment document: ${item.args.at(-1)} on ${JSON.stringify(item.env)}`, async () => {
+for (const item of [...cases, ...headerCases, ...nodeCases]) test(`yq environment document: ${item.args.at(-1)} on ${JSON.stringify(item.env)}`, async () => {
   let stdout = "", stderr = "";
   const result = await createYqCommand().execute({
     command: "yq", ...createCommandArguments(item.args),
@@ -30,4 +32,17 @@ for (const limits of [{maxSteps: 8}, {maxDocumentBytes: 16}, {maxParserNodes: 4}
   });
   assert.notEqual(result.exitCode, 0);
   assert.ok(stderr.includes("limit"), stderr);
+});
+
+for (const fromEnv of [false, true]) test(`yq preserves nested node comments from ${fromEnv ? "env" : "stdin"}`, async () => {
+  const input = "outer:\n  # child\n  {x: 1} # tail\n";
+  let stdout = "", stderr = "";
+  const result = await createYqCommand().execute({
+    command: "yq", ...createCommandArguments(fromEnv ? ["-n", "env(VALUE) | .outer"] : [".outer"]),
+    cwd: "/", env: fromEnv ? {VALUE: input} : {}, fs: createMemoryFileSystem(),
+    stdin: toByteSource(fromEnv ? "" : input), signal: new AbortController().signal,
+    stdout: {async write(bytes) {stdout += new TextDecoder().decode(bytes);}},
+    stderr: {async write(bytes) {stderr += new TextDecoder().decode(bytes);}},
+  });
+  assert.deepEqual([result.exitCode, stdout, stderr], [0, "# child\n{x: 1} # tail\n", ""]);
 });

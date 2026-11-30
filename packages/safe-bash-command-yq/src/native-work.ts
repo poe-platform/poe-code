@@ -1,4 +1,4 @@
-import type { Node, YAMLMap, YAMLSeq } from "yaml";
+import type { Document, Node, YAMLMap, YAMLSeq } from "yaml";
 import { createOutputOperation, type ByteSource, type CommandContext, type InvocationCleanup } from "safe-bash-contracts";
 import { openFileOutput } from "safe-bash-contracts/filesystem-output";
 import { filesystemOutputBudgets } from "safe-bash-contracts/filesystem-output-budget";
@@ -37,6 +37,7 @@ export class NativeWork {
   readonly implicitTags = new WeakSet<object>();
   readonly emptyMapLiterals = new WeakSet<object>();
   readonly headComments = new WeakMap<object, string>();
+  readonly documentContentComments = new WeakMap<Document<Node>, string>();
   readonly controller = new AbortController();
   readonly signal: AbortSignal = this.controller.signal;
   readonly #cleanup = new Set<InvocationCleanup>();

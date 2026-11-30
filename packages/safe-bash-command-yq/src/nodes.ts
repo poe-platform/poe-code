@@ -484,6 +484,22 @@ export async function decodeDocuments(input: string | AsyncIterable<string>, fil
     await inspectNode(doc.contents, yaml, work, true);
     const source = sources.shift();
     if (format === "yaml") await recordHeadComments(doc.contents, source ? [...source.prefix, ...source.token.start] : [], documentCount === 0 ? text : undefined, yaml, work);
+    if (firstOnly) {
+      // Env headers belong to the document. The YAML library may put them on
+      // the root, the first mapping key, or the first sequence item.
+      let leading: unknown = doc.contents;
+      let header = doc.contents.commentBefore;
+      if (header == null && doc.commentBefore == null && yaml.isCollection(doc.contents) && !doc.contents.flow) {
+        leading = yaml.isMap(doc.contents) ? doc.contents.items[0]?.key : doc.contents.items[0];
+        const comments = source?.prefix.flatMap(token => token.type === "comment" ? [token.source.slice(1)] : []);
+        header = comments?.length ? comments.join("\n") : undefined;
+      }
+      if (header != null && yaml.isNode(leading) && leading.commentBefore?.startsWith(header)) {
+        work.documentContentComments.set(doc, header);
+        const rest = leading.commentBefore.slice(header.length);
+        leading.commentBefore = rest.startsWith("\n") ? rest.slice(1) : null;
+      }
+    }
     const anchors = new Map<string, Node>();
     const pending: Node[] = [doc.contents];
     const emptyEntryComments: string[] = [];

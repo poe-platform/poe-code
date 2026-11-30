@@ -146,9 +146,11 @@ export async function encodeNative(candidate: Candidate, options: EncodeOptions,
   };
   const root = candidate.node === candidate.document.doc.contents;
   const document = candidate.document.doc;
+  const contentCommentBefore = work.documentContentComments.get(document);
   const header = options.format === "yaml" && root
     ? (document.commentBefore?.split("\n").map(line => `#${line}\n`).join("") ?? "")
       + (options.preserveDocumentStart && document.directives?.docStart ? "---\n" : "")
+      + (contentCommentBefore?.split("\n").map(line => `#${line}\n`).join("") ?? "")
     : "";
   if (options.format === "yaml" && yaml.isScalar(candidate.node) && candidate.node.value === null && candidate.node.source === ""
     && (options.unwrap || !candidate.node.anchor && !candidate.node.tag)) {
@@ -459,6 +461,7 @@ export async function encodeNative(candidate: Candidate, options: EncodeOptions,
     }
   }
   if (candidate.node === candidate.document.doc.contents) {
+    if (contentCommentBefore !== undefined) doc.contents.commentBefore = contentCommentBefore;
     if (options.preserveDocumentStart && doc.directives) doc.directives.docStart = candidate.document.doc.directives?.docStart ?? null;
     if (candidate.document.doc.commentBefore != null
       && (candidate.document.doc.directives?.docStart ? !options.preserveDocumentStart : yaml.isCollection(doc.contents) && doc.contents.flow)) {

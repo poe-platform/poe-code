@@ -2,6 +2,7 @@ import assert from "node:assert/strict";
 import test from "node:test";
 import {RustWasmBash} from "./index.js";
 import cases from "../../safe-bash-command-yq/src/env-document-cases.json" with {type: "json"};
+import headerCases from "../../safe-bash-command-yq/src/env-header-cases.json" with {type: "json"};
 
 for (const runtime of ["TypeScript", "Rust"]) test(`${runtime} yq retains the first environment YAML document`, async () => {
   let shell;
@@ -11,7 +12,7 @@ for (const runtime of ["TypeScript", "Rust"]) test(`${runtime} yq retains the fi
     shell = new Shell({fs: createMemoryFileSystem()}).use(agentCommands());
   }
   try {
-    for (const item of cases) {
+    for (const item of [...cases, ...headerCases]) {
       const args = item.args.map(arg => `'${arg.replaceAll("'", "'\\''")}'`).join(" ");
       const result = await shell.exec(`yq ${args}`, {env: item.env});
       const label = `${args} with ${JSON.stringify(item.env)}`;

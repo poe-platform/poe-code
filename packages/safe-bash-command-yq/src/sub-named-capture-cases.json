@@ -1,0 +1,198 @@
+[
+  {
+    "name": "numeric-name",
+    "expression": "sub(\"(?P<1>a)\";\"$1\")",
+    "input": "\"a\"\n",
+    "exitCode": 0,
+    "stdout": "\"a\"\n"
+  },
+  {
+    "name": "numeric-leading-zero",
+    "expression": "sub(\"(?P<01>a)\";\"$01\")",
+    "input": "\"a\"\n",
+    "exitCode": 0,
+    "stdout": "\"a\"\n"
+  },
+  {
+    "name": "numeric-zero",
+    "expression": "sub(\"(?P<0>a)\";\"$0\")",
+    "input": "\"ab\"\n",
+    "exitCode": 0,
+    "stdout": "\"ab\"\n"
+  },
+  {
+    "name": "numeric-index-priority",
+    "expression": "sub(\"(b)(?P<1>a)\";\"$1\")",
+    "input": "\"ba\"\n",
+    "exitCode": 0,
+    "stdout": "\"b\"\n"
+  },
+  {
+    "name": "duplicate-both",
+    "expression": "sub(\"(?P<x>a)(?P<x>b)\";\"$x\")",
+    "input": "\"ab\"\n",
+    "exitCode": 0,
+    "stdout": "\"a\"\n"
+  },
+  {
+    "name": "duplicate-numeric",
+    "expression": "sub(\"(?P<x>a)(?P<x>b)\";\"$1-$2\")",
+    "input": "\"ab\"\n",
+    "exitCode": 0,
+    "stdout": "\"a-b\"\n"
+  },
+  {
+    "name": "duplicate-first-unmatched",
+    "expression": "sub(\"(?P<x>a)|(?P<x>b)\";\"$x\")",
+    "input": "\"b\"\n",
+    "exitCode": 0,
+    "stdout": "\"b\"\n"
+  },
+  {
+    "name": "duplicate-second-unmatched",
+    "expression": "sub(\"(?P<x>a)|(?P<x>b)\";\"$x\")",
+    "input": "\"a\"\n",
+    "exitCode": 0,
+    "stdout": "\"a\"\n"
+  },
+  {
+    "name": "duplicate-global",
+    "expression": "sub(\"(?P<x>a)|(?P<x>b)\";\"$x!\")",
+    "input": "\"ab\"\n",
+    "exitCode": 0,
+    "stdout": "\"a!b!\"\n"
+  },
+  {
+    "name": "duplicate-empty-first",
+    "expression": "sub(\"(?P<x>)(?P<x>b)\";\"$x\")",
+    "input": "\"b\"\n",
+    "exitCode": 0,
+    "stdout": "\"\"\n"
+  },
+  {
+    "name": "duplicate-nested",
+    "expression": "sub(\"(?P<x>a(?P<x>b))\";\"$x\")",
+    "input": "\"ab\"\n",
+    "exitCode": 0,
+    "stdout": "\"ab\"\n"
+  },
+  {
+    "name": "underscore",
+    "expression": "sub(\"(?P<_>a)\";\"${_}x\")",
+    "input": "\"a\"\n",
+    "exitCode": 0,
+    "stdout": "\"ax\"\n"
+  },
+  {
+    "name": "digits-and-underscore",
+    "expression": "sub(\"(?P<1_>a)\";\"${1_}\")",
+    "input": "\"a\"\n",
+    "exitCode": 0,
+    "stdout": "\"a\"\n"
+  },
+  {
+    "name": "unicode-name",
+    "expression": "sub(\"(?P<é>a)\";\"$é\")",
+    "input": "\"a\"\n",
+    "exitCode": 1,
+    "stdout": ""
+  },
+  {
+    "name": "punctuation-name",
+    "expression": "sub(\"(?P<a.b>a)\";\"${a.b}\")",
+    "input": "\"a\"\n",
+    "exitCode": 1,
+    "stdout": ""
+  },
+  {
+    "name": "duplicate-braced",
+    "expression": "sub(\"(?P<x>a)(?P<x>b)\";\"${x}!\")",
+    "input": "\"ab\"\n",
+    "exitCode": 0,
+    "stdout": "\"a!\"\n"
+  },
+  {
+    "name": "duplicate-dollar",
+    "expression": "sub(\"(?P<x>a)(?P<x>b)\";\"$$x:${x}-$0\")",
+    "input": "\"ab\"\n",
+    "exitCode": 0,
+    "stdout": "\"$x:a-ab\"\n"
+  },
+  {
+    "name": "missing-name",
+    "expression": "sub(\"(?P<x>a)\";\"$missing\")",
+    "input": "\"a\"\n",
+    "exitCode": 0,
+    "stdout": "\"\"\n"
+  },
+  {
+    "name": "nonparticipating-name",
+    "expression": "sub(\"(?P<x>a)?b\";\"${x}!\")",
+    "input": "\"b\"\n",
+    "exitCode": 0,
+    "stdout": "\"!\"\n"
+  },
+  {
+    "name": "named-utf8",
+    "expression": "sub(\"(?P<x>é)(?P<x>😀)\";\"$x\")",
+    "input": "\"é😀\"\n",
+    "exitCode": 0,
+    "stdout": "\"é\"\n"
+  },
+  {
+    "name": "alternate-name-form",
+    "expression": "sub(\"(?<01>a)\";\"$01\")",
+    "input": "\"a\"\n",
+    "exitCode": 0,
+    "stdout": "\"a\"\n"
+  },
+  {
+    "name": "duplicate-alternate-form",
+    "expression": "sub(\"(?<x>a)(?<x>b)\";\"$x\")",
+    "input": "\"ab\"\n",
+    "exitCode": 0,
+    "stdout": "\"a\"\n"
+  },
+  {
+    "name": "match-control",
+    "expression": "sub(\"(?P<x>a)\";\"${x}\")",
+    "input": "\"a\"\n",
+    "exitCode": 0,
+    "stdout": "\"a\"\n"
+  },
+  {
+    "name": "numeric-boundary-99999999",
+    "expression": "sub(\"(?P<99999999>a)\";\"$99999999\")",
+    "input": "\"a\"\n",
+    "exitCode": 0,
+    "stdout": "\"\"\n"
+  },
+  {
+    "name": "numeric-boundary-100000000",
+    "expression": "sub(\"(?P<100000000>a)\";\"$100000000\")",
+    "input": "\"a\"\n",
+    "exitCode": 0,
+    "stdout": "\"\"\n"
+  },
+  {
+    "name": "numeric-boundary-999999999",
+    "expression": "sub(\"(?P<999999999>a)\";\"$999999999\")",
+    "input": "\"a\"\n",
+    "exitCode": 0,
+    "stdout": "\"\"\n"
+  },
+  {
+    "name": "numeric-boundary-1000000000",
+    "expression": "sub(\"(?P<1000000000>a)\";\"$1000000000\")",
+    "input": "\"a\"\n",
+    "exitCode": 0,
+    "stdout": "\"a\"\n"
+  },
+  {
+    "name": "numeric-boundary-12345678901234567890",
+    "expression": "sub(\"(?P<12345678901234567890>a)\";\"$12345678901234567890\")",
+    "input": "\"a\"\n",
+    "exitCode": 0,
+    "stdout": "\"a\"\n"
+  }
+]

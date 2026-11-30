@@ -36,7 +36,9 @@ pub(super) fn replace(text: &str, rx: &ZeroRegex, replacement: &str) -> String {
                 let number = if name.len() > 1 && name.starts_with('0') {
                     None
                 } else {
-                    name.parse::<usize>().ok()
+                    name.parse::<usize>()
+                        .ok()
+                        .filter(|&index| index < 1_000_000_000)
                 };
                 let span = match number {
                     Some(0) => Some((start, end)),

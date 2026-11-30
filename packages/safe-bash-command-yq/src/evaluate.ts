@@ -47,7 +47,7 @@ export class Evaluator {
       maxSteps: this.work.limits.maxSteps,
     });
     try {
-      const pattern = new Pattern(source, true, false, "rust", "", { maxPatternInstructions: this.work.limits.maxSteps });
+      const pattern = new Pattern(source, true, false, "yq", "", { maxPatternInstructions: this.work.limits.maxSteps });
       const parts: string[] = [];
       let bytes = 0, copied = 0, cursor = 0, previousEnd = -1;
       const append = (part: string) => {
@@ -76,7 +76,13 @@ export class Evaluator {
               if (end === start || braced && replacement[end] !== "}") append("$");
               else {
                 const name = replacement.slice(start, end);
-                const group = /^(?:0|[1-9][0-9]*)$/u.test(name) ? Number(name) : pattern.groupNames.get(name);
+                // Go treats longer decimal keys as names, and duplicate names
+                // expand to the first participating capture (including empty).
+                let group = name.length <= 9 && /^(?:0|[1-9][0-9]*)$/u.test(name) ? Number(name) : undefined;
+                if (group === undefined) for (const [captureIndex, captureName] of pattern.captureNames) {
+                  budget.step();
+                  if (captureName === name && match.groups[captureIndex] != null) { group = captureIndex; break; }
+                }
                 append(group === undefined ? "" : match.groups[group] ?? "");
                 index = braced ? end : end - 1;
               }

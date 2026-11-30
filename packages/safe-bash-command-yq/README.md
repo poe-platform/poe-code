@@ -186,7 +186,8 @@ Use `.a |= sub("o", "0")` to replace every regex match in a string while preserv
 its YAML style and comments. Separate the arguments with a comma or a semicolon.
 Replacements support `$1`, `${name}`, and `$$` for a
 literal dollar sign, using the shared bounded regex engine and configured work
-and scalar-byte limits.
+and scalar-byte limits. Go-style capture names may start with digits or repeat;
+a repeated name expands to its first participating capture.
 Clean surrounding whitespace with `.a |= trim`. Extract regex matches with
 `.a | match("b.")`, including UTF-8 byte offsets and capture metadata, or use
 `.a | capture("(?P<name>[a-z]+)")` to return captured groups as a map. Both

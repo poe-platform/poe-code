@@ -260,7 +260,11 @@ pub(super) fn render(
                 .map(|column| identifier(column))
                 .collect::<Vec<_>>()
                 .join(",");
-            sql.push_str(&format!("\n/* {}({columns}) */", identifier(name.strip_prefix(SQL_TEMP_PREFIX).unwrap_or(name))));
+            sql.push_str(&format!(
+                "\n/* {}{}({columns}) */",
+                if name.starts_with(SQL_TEMP_PREFIX) { "temp." } else { "" },
+                identifier(name.strip_prefix(SQL_TEMP_PREFIX).unwrap_or(name))
+            ));
         }
         entries.push((name.starts_with(SQL_TEMP_PREFIX), "view", name.clone(), name.clone(), sql));
     }

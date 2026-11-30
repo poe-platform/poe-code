@@ -1016,7 +1016,7 @@ export function createSqlite3Command(options: Sqlite3CommandsOptions = {}): Comm
                 const columns = db instanceof SqliteDatabase
                   ? await runCooperatively(db.viewColumns(name, schema), context.signal)
                   : (await execSingleStmt(`PRAGMA "${schema}".table_info("${name.replaceAll('"', '""')}");`))?.rows.map(row => String(row[1]));
-                if (columns?.length) sql += `\n/* ${schemaIdentifier(name)}(${columns.map(schemaIdentifier).join(",")}) */`;
+                if (columns?.length) sql += `\n/* ${schema === "temp" ? "temp." : ""}${schemaIdentifier(name)}(${columns.map(schemaIdentifier).join(",")}) */`;
               } catch (error) { context.signal.throwIfAborted(); if (limitExceeded) throw error; }
             }
             lines.push(schemaLine(sql, selection.indent, schema === "temp"));
@@ -1916,7 +1916,7 @@ export function evalSyncSqlite3(
             if (type === "view") {
               try {
                 const columns = runSynchronously(db.viewColumns(name, schema));
-                if (columns?.length) sql += `\n/* ${schemaIdentifier(name)}(${columns.map(schemaIdentifier).join(",")}) */`;
+                if (columns?.length) sql += `\n/* ${schema === "temp" ? "temp." : ""}${schemaIdentifier(name)}(${columns.map(schemaIdentifier).join(",")}) */`;
               } catch { /* Invalid views still expose their stored SQL. */ }
             }
             emitOutput(schemaLine(sql, selection.indent, schema === "temp"));

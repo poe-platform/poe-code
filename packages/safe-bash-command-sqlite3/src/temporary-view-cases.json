@@ -140,6 +140,13 @@
     "error": "view v already exists"
   },
   {
+    "name": "schema rendering",
+    "sql": "CREATE VIEW v AS SELECT 1 AS permanent; CREATE TEMP VIEW v AS SELECT 2 AS transient;\n.schema\n",
+    "stdout": "CREATE VIEW v AS SELECT 1 AS permanent\n/* v(permanent) */;\nCREATE VIEW temp.v AS SELECT 2 AS transient\n/* temp.v(transient) */;\n",
+    "exitCode": 0,
+    "error": ""
+  },
+  {
     "name": "main table drop under a temporary view with foreign keys",
     "sql": "PRAGMA foreign_keys=ON; CREATE TABLE t(n); INSERT INTO t VALUES(1); CREATE TEMP VIEW t AS SELECT 2 AS n; DROP TABLE main.t; SELECT * FROM t; SELECT count(*) FROM main.sqlite_schema;",
     "stdout": "2\n0\n",

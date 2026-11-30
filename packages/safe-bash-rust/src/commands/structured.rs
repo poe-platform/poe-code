@@ -32632,14 +32632,18 @@ fn eval_sql_row_value(
         }
     }
     if upper.starts_with("LENGTH(") && s.ends_with(')') {
-        let inner = eval_sql_row_expr(&s[7..s.len() - 1], cols, metadata, row, tables)?;
+        let inner = eval_sql_row_value(&s[7..s.len() - 1], cols, metadata, row, tables)?;
         if inner == SQL_NULL {
             return Ok(SQL_NULL.to_string());
         }
         if let Some(hex) = inner.strip_prefix(SQL_BLOB_PREFIX) {
             return Ok((hex.len() / 2).to_string());
         }
-        return Ok(inner.chars().count().to_string());
+        return Ok(sql_value_text(&inner)
+            .chars()
+            .take_while(|&c| c != '\0')
+            .count()
+            .to_string());
     }
     if upper.starts_with("OCTET_LENGTH(") && s.ends_with(')') {
         let inner = eval_sql_row_expr(&s[13..s.len() - 1], cols, metadata, row, tables)?;
@@ -34524,7 +34528,7 @@ fn eval_sql_scalar_expr(expr: &str) -> Result<String, String> {
     }
     if upper.starts_with("LENGTH(") && s.ends_with(')') {
         let inner = eval_sql_scalar_expr(&s[7..s.len() - 1])?;
-        return Ok(inner.chars().count().to_string());
+        return Ok(inner.chars().take_while(|&c| c != '\0').count().to_string());
     }
     if upper.starts_with("SUBSTR(") && s.ends_with(')') {
         let parts = split_top_level_comma(&s[7..s.len() - 1]);

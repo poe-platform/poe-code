@@ -1,0 +1,27 @@
+[
+  {
+    "name": "scalar text and binary lengths",
+    "input": "SELECT length('a'||char(0)||'b'), length(char(0)||'b'), length('\ud83d\ude00'||char(0)||'b'), length('a'||char(0)), length(char(0)), length(''), length(NULL), length(x'610062'), length(x''), length('\ud83d\ude00\u00e9'), octet_length('a'||char(0)||'b');\n",
+    "stdout": "1|0|1|1|0|0||3|0|2|3\n"
+  },
+  {
+    "name": "column values",
+    "input": "CREATE TABLE t(id, v); INSERT INTO t VALUES(1,'a'||char(0)||'b'),(2,char(0)||'b'),(3,'\ud83d\ude00'||char(0)||'b'),(4,NULL),(5,x'610062'),(6,''),(7,123); SELECT id, typeof(v), length(v), hex(v) FROM t; SELECT id FROM t WHERE length(v)=1;\n",
+    "stdout": "1|text|1|610062\n2|text|0|0062\n3|text|1|F09F98800062\n4|null||\n5|blob|3|610062\n6|text|0|\n7|integer|3|313233\n1\n3\n"
+  },
+  {
+    "name": "default expression",
+    "input": "CREATE TABLE t(v DEFAULT (length('a'||char(0)||'b'))); INSERT INTO t DEFAULT VALUES; SELECT v FROM t;\n",
+    "stdout": "1\n"
+  },
+  {
+    "name": "constraint expression",
+    "input": "CREATE TABLE t(v CHECK(length(v)=1)); INSERT INTO t VALUES('a'||char(0)||'b'); SELECT hex(v) FROM t;\n",
+    "stdout": "610062\n"
+  },
+  {
+    "name": "leading NUL text keeps its storage type",
+    "input": "SELECT length(char(0)||'SQL_NULL'), length(char(0)||'BLOB:6100'), length(char(0)||'TEXT:123');\nCREATE TABLE t(v); INSERT INTO t VALUES(char(0)||'SQL_NULL'),(char(0)||'BLOB:6100'),(char(0)||'TEXT:123'); SELECT typeof(v), length(v) FROM t;\n",
+    "stdout": "0|0|0\ntext|0\ntext|0\ntext|0\n"
+  }
+]

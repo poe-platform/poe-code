@@ -60,7 +60,12 @@ fn cache_format(node: Option<&Element>) -> String {
         .map(text)
         .unwrap_or_else(|| "General".into())
 }
-fn formatted(value: f64, format: &str, date1904: bool, work: &mut usize) -> Result<String, String> {
+pub(super) fn formatted(
+    value: f64,
+    format: &str,
+    date1904: bool,
+    work: &mut usize,
+) -> Result<String, String> {
     number_format::text(
         value,
         format,

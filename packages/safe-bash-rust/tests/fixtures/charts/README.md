@@ -39,3 +39,8 @@ Series-color regressions use the unchanged `chart_format02`, `03`, `07`, `09`,
 `17`, `21`, `chart_points01`, `03`–`06`, and `chart_gradient01` XLSX cases from
 the same revision. Tests retain authored point/marker styling and verify colors
 in native charts and legends. Gradient rendering remains incomplete.
+
+Combined-chart regressions retain all eleven original `chart_combined01.xlsx`–
+`11` workbooks. They exercise shared and secondary axes, column/line, bar/line,
+area/column, column/scatter and overlaid doughnut/pie plots. Series geometry is
+checked after live edits, JSON reopening and Excel export/reimport.

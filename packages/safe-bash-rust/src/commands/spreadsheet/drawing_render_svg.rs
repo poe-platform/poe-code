@@ -143,6 +143,7 @@ fn color(node: Option<&Element>, colors: &[String], fallback: &str) -> String {
     fallback.into()
 }
 struct Series<'a> {
+    index: usize,
     node: &'a Element,
     name: String,
     values: Vec<f64>,
@@ -210,79 +211,110 @@ pub(in crate::commands::spreadsheet) fn render(
             _ => None,
         })
         .collect();
-    let [group] = groups.as_slice() else {
-        return Err("Combined chart rendering is not available yet".into());
-    };
-    let kind = match local(group) {
-        "barChart" => {
-            if val(group, "barDir") == Some("bar") {
-                "bar"
-            } else {
-                "column"
-            }
-        }
-        "lineChart" => "line",
-        "areaChart" => "area",
-        "pieChart" => "pie",
-        "doughnutChart" => "doughnut",
-        "scatterChart" => "scatter",
-        other => return Err(format!("Chart rendering is not available for {other}")),
-    };
+    if groups.is_empty() {
+        return Err("The chart has no plots".into());
+    }
     let colors = palette(theme, work)?;
-    let mut series = Vec::new();
-    for (i, node) in children(group, "ser").enumerate() {
-        let tx = child(node, "tx");
-        let name = points(tx, work)?
-            .into_iter()
-            .flatten()
-            .next()
-            .or_else(|| tx.and_then(|t| child(t, "v")).map(text))
-            .unwrap_or_else(|| format!("Series {}", i + 1));
-        let values = numeric(points(
-            child(node, if kind == "scatter" { "yVal" } else { "val" }),
-            work,
-        )?);
-        let x = if kind == "scatter" && child(node, "xVal").is_none() {
-            // OOXML permits an omitted X source; use implicit point indices.
-            (1..=values.len()).map(|i| i as f64).collect()
-        } else {
-            numeric(points(child(node, "xVal"), work)?)
+    let mut plots = Vec::new();
+    let mut series_index = 0;
+    for group in groups {
+        let kind = match local(group) {
+            "barChart" => {
+                if val(group, "barDir") == Some("bar") {
+                    "bar"
+                } else {
+                    "column"
+                }
+            }
+            "lineChart" => "line",
+            "areaChart" => "area",
+            "pieChart" => "pie",
+            "doughnutChart" => "doughnut",
+            "scatterChart" => "scatter",
+            other => return Err(format!("Chart rendering is not available for {other}")),
         };
-        let categories = points(child(node, "cat"), work)?;
-        let shape = child(node, "spPr");
-        let fallback = &colors[i % colors.len()];
-        let paint = if matches!(kind, "line" | "scatter") {
-            let line = color(shape.and_then(|p| main_child(p, "ln")), &colors, fallback);
-            // A hidden line does not hide automatic markers or their legend key.
-            if line == "none" {
-                fallback.clone()
+        let mut series = Vec::new();
+        for node in children(group, "ser") {
+            let i = series_index;
+            series_index += 1;
+            let tx = child(node, "tx");
+            let name = points(tx, work)?
+                .into_iter()
+                .flatten()
+                .next()
+                .or_else(|| tx.and_then(|t| child(t, "v")).map(text))
+                .unwrap_or_else(|| format!("Series {}", i + 1));
+            let values = numeric(points(
+                child(node, if kind == "scatter" { "yVal" } else { "val" }),
+                work,
+            )?);
+            let x = if kind == "scatter" && child(node, "xVal").is_none() {
+                // OOXML permits an omitted X source; use implicit point indices.
+                (1..=values.len()).map(|i| i as f64).collect()
             } else {
-                line
+                numeric(points(child(node, "xVal"), work)?)
+            };
+            let categories = points(child(node, "cat"), work)?;
+            let shape = child(node, "spPr");
+            let fallback = &colors[i % colors.len()];
+            let paint = if matches!(kind, "line" | "scatter") {
+                let line = color(shape.and_then(|p| main_child(p, "ln")), &colors, fallback);
+                // A hidden line does not hide automatic markers or their legend key.
+                if line == "none" {
+                    fallback.clone()
+                } else {
+                    line
+                }
+            } else {
+                color(shape, &colors, fallback)
+            };
+            let mut point_styles = BTreeMap::new();
+            for point in children(node, "dPt") {
+                pay(work, 64)?;
+                if let Some(index) = val(point, "idx").and_then(|s| s.parse::<usize>().ok()) {
+                    point_styles.entry(index).or_insert(point);
+                }
             }
-        } else {
-            color(shape, &colors, fallback)
-        };
-        let mut point_styles = BTreeMap::new();
-        for point in children(node, "dPt") {
-            pay(work, 64)?;
-            if let Some(index) = val(point, "idx").and_then(|s| s.parse::<usize>().ok()) {
-                point_styles.entry(index).or_insert(point);
-            }
+            series.push(Series {
+                index: i,
+                node,
+                name,
+                values,
+                x,
+                categories,
+                color: paint,
+                points: point_styles,
+            });
         }
-        series.push(Series {
-            node,
-            name,
-            values,
-            x,
-            categories,
-            color: paint,
-            points: point_styles,
+        if series.is_empty() {
+            return Err("The chart has no series".into());
+        }
+        let (category_axis, value_axis) = plot_axes(group, plot, kind == "scatter")?;
+        let (totals, bounds) = domain(&series, group, work)?;
+        plots.push(Plot {
+            node: group,
+            kind,
+            series,
+            category_axis,
+            value_axis,
+            totals,
+            bounds,
         });
     }
-    if series.is_empty() {
-        return Err("The chart has no series".into());
+    let first = &plots[0];
+    let circular = matches!(first.kind, "pie" | "doughnut");
+    if plots
+        .iter()
+        .any(|p| matches!(p.kind, "pie" | "doughnut") != circular)
+    {
+        return Err("Circular and Cartesian plots cannot share a chart".into());
     }
-    let circular = matches!(kind, "pie" | "doughnut");
+    let kind = if plots.len() == 1 {
+        first.kind
+    } else {
+        "combined"
+    };
+    let series = &first.series;
     let title = child(chart, "title").map(rich).unwrap_or_default();
     let legend = child(chart, "legend");
     let legend_position = legend
@@ -309,7 +341,16 @@ pub(in crate::commands::spreadsheet) fn render(
         } else {
             0.
         };
+    let right_axis = plots.iter().any(|p| {
+        p.value_axis
+            .is_some_and(|a| val(a, "axPos") == Some("r") && axis_visible(a))
+    });
+    let top_axis = plots.iter().any(|p| {
+        p.category_axis
+            .is_some_and(|a| val(a, "axPos") == Some("t") && axis_visible(a))
+    });
     let top = title_height
+        + if top_axis { 24. } else { 0. }
         + if legend_position == "t" {
             reserved_height
         } else {
@@ -317,7 +358,7 @@ pub(in crate::commands::spreadsheet) fn render(
         };
     let pw = (width
         - left
-        - 18.
+        - if right_axis { 56. } else { 18. }
         - if legend_position != "l" {
             reserved_width
         } else {
@@ -344,95 +385,108 @@ pub(in crate::commands::spreadsheet) fn render(
     }
     let mut data_labels = String::new();
     if circular {
-        let count = if kind == "pie" { 1 } else { series.len() };
-        let radius = pw.min(ph) / 2.;
-        let hole = if kind == "doughnut" {
-            number(group, "holeSize").unwrap_or(50.).clamp(10., 90.) / 100.
-        } else {
-            0.
-        };
-        let ring = radius * (1. - hole) / count as f64;
-        for (i, series) in series.iter().take(count).enumerate() {
-            write!(out, r#"<g data-series="{i}">"#).unwrap();
-            let labels = Labels::new(group, series, work)?;
-            let request = PieRequest {
-                values: &series.values,
-                negative_mode: NegativeMode::Absolute,
-                center: [left + pw / 2., top + ph / 2.],
-                radius: radius - ring * i as f64,
-                inner_radius: if hole == 0. {
-                    0.
-                } else {
-                    radius - ring * (i + 1) as f64
-                },
-                initial_angle: number(group, "firstSliceAng").unwrap_or(0.),
-                span: 100.,
-                separation: number(series.node, "explosion").unwrap_or(0.) / 100.,
-                element_separation: None,
+        for plot in &plots {
+            let group = plot.node;
+            let kind = plot.kind;
+            let series = &plot.series;
+            let count = if kind == "pie" { 1 } else { series.len() };
+            let radius = pw.min(ph) / 2.;
+            let hole = if kind == "doughnut" {
+                number(group, "holeSize").unwrap_or(50.).clamp(10., 90.) / 100.
+            } else {
+                0.
             };
-            pay(work, series.values.len().checked_mul(128).ok_or(LIMIT)?)?;
-            let wedges = chart::pie_wedges(&request, work)?.collect::<Result<Vec<_>, _>>()?;
-            for wedge in wedges {
-                let [cx, cy] = wedge.center;
-                let r = wedge.radius;
-                let inner = wedge.inner_radius;
-                let start = wedge.start_angle;
-                let end = wedge.end_angle;
-                let mid = (start + end) / 2.;
-                let [x1, y1] = [cx + r * start.cos(), cy + r * start.sin()];
-                let [xm, ym] = [cx + r * mid.cos(), cy + r * mid.sin()];
-                let [x2, y2] = [cx + r * end.cos(), cy + r * end.sin()];
-                let mut path = format!(
-                    "M{x1:.3} {y1:.3}A{r:.3} {r:.3} 0 0 1 {xm:.3} {ym:.3}A{r:.3} {r:.3} 0 0 1 {x2:.3} {y2:.3}"
-                );
-                if inner > 0. {
-                    write!(path,"L{:.3} {:.3}A{inner:.3} {inner:.3} 0 0 0 {:.3} {:.3}A{inner:.3} {inner:.3} 0 0 0 {:.3} {:.3}Z",cx+inner*end.cos(),cy+inner*end.sin(),cx+inner*mid.cos(),cy+inner*mid.sin(),cx+inner*start.cos(),cy+inner*start.sin()).unwrap();
-                } else {
-                    write!(path, "L{cx:.3} {cy:.3}Z").unwrap();
-                }
-                let paint =
-                    series.point_color(wedge.index, &colors, &colors[wedge.index % colors.len()]);
-                let name = series
-                    .categories
-                    .get(wedge.index)
-                    .and_then(|v| v.as_deref())
-                    .unwrap_or(&series.name);
-                write!(out,r#"<path d="{path}" fill="{}" stroke="var(--chart-paper)"><title>{}: {}</title></path>"#,paint,escape(name),series.values[wedge.index]).unwrap();
-                labels.render(
-                    &mut data_labels,
-                    series,
-                    wedge.index,
-                    Position::Pie {
-                        center: [cx, cy],
-                        radius: r,
-                        inner,
-                        angle: mid,
+            let ring = radius * (1. - hole) / count as f64;
+            for (i, series) in series.iter().take(count).enumerate() {
+                write!(out, r#"<g data-series="{}">"#, series.index).unwrap();
+                let labels = Labels::new(group, series, work)?;
+                let request = PieRequest {
+                    values: &series.values,
+                    negative_mode: NegativeMode::Absolute,
+                    center: [left + pw / 2., top + ph / 2.],
+                    radius: radius - ring * i as f64,
+                    inner_radius: if hole == 0. {
+                        0.
+                    } else {
+                        radius - ring * (i + 1) as f64
                     },
-                    &colors,
-                    &paint,
-                    date1904,
-                    [width, height],
-                    work,
-                )?;
+                    initial_angle: number(group, "firstSliceAng").unwrap_or(0.),
+                    span: 100.,
+                    separation: number(series.node, "explosion").unwrap_or(0.) / 100.,
+                    element_separation: None,
+                };
+                pay(work, series.values.len().checked_mul(128).ok_or(LIMIT)?)?;
+                let wedges = chart::pie_wedges(&request, work)?.collect::<Result<Vec<_>, _>>()?;
+                for wedge in wedges {
+                    let [cx, cy] = wedge.center;
+                    let r = wedge.radius;
+                    let inner = wedge.inner_radius;
+                    let start = wedge.start_angle;
+                    let end = wedge.end_angle;
+                    let mid = (start + end) / 2.;
+                    let [x1, y1] = [cx + r * start.cos(), cy + r * start.sin()];
+                    let [xm, ym] = [cx + r * mid.cos(), cy + r * mid.sin()];
+                    let [x2, y2] = [cx + r * end.cos(), cy + r * end.sin()];
+                    let mut path = format!(
+                        "M{x1:.3} {y1:.3}A{r:.3} {r:.3} 0 0 1 {xm:.3} {ym:.3}A{r:.3} {r:.3} 0 0 1 {x2:.3} {y2:.3}"
+                    );
+                    if inner > 0. {
+                        write!(path,"L{:.3} {:.3}A{inner:.3} {inner:.3} 0 0 0 {:.3} {:.3}A{inner:.3} {inner:.3} 0 0 0 {:.3} {:.3}Z",cx+inner*end.cos(),cy+inner*end.sin(),cx+inner*mid.cos(),cy+inner*mid.sin(),cx+inner*start.cos(),cy+inner*start.sin()).unwrap();
+                    } else {
+                        write!(path, "L{cx:.3} {cy:.3}Z").unwrap();
+                    }
+                    let paint = series.point_color(
+                        wedge.index,
+                        &colors,
+                        &colors[wedge.index % colors.len()],
+                    );
+                    let name = series
+                        .categories
+                        .get(wedge.index)
+                        .and_then(|v| v.as_deref())
+                        .unwrap_or(&series.name);
+                    write!(out,r#"<path d="{path}" fill="{}" stroke="var(--chart-paper)"><title>{}: {}</title></path>"#,paint,escape(name),series.values[wedge.index]).unwrap();
+                    labels.render(
+                        &mut data_labels,
+                        series,
+                        wedge.index,
+                        Position::Pie {
+                            center: [cx, cy],
+                            radius: r,
+                            inner,
+                            angle: mid,
+                        },
+                        &colors,
+                        &paint,
+                        date1904,
+                        [width, height],
+                        work,
+                    )?;
+                }
+                out.push_str("</g>");
             }
-            out.push_str("</g>");
         }
     } else {
-        cartesian(
-            &mut out,
-            &series,
-            group,
-            plot,
-            chart,
-            kind,
-            [left, top, pw, ph],
-            id,
-            &colors,
-            date1904,
-            &mut data_labels,
-            [width, height],
-            work,
-        )?;
+        for index in 0..plots.len() {
+            let clip = if plots.len() == 1 {
+                id.to_owned()
+            } else {
+                format!("{id}-{index}")
+            };
+            cartesian(
+                &mut out,
+                &plots,
+                index,
+                chart,
+                [left, top, pw, ph],
+                &clip,
+                &colors,
+                date1904,
+                &mut data_labels,
+                [width, height],
+                work,
+            )?;
+        }
     }
     out.push_str(&data_labels);
     if legend.is_some() {
@@ -455,8 +509,9 @@ pub(in crate::commands::spreadsheet) fn render(
                 })
                 .collect()
         } else {
-            series
+            plots
                 .iter()
+                .flat_map(|p| &p.series)
                 .map(|s| (s.name.clone(), s.color.clone()))
                 .collect()
         };
@@ -513,26 +568,60 @@ pub(in crate::commands::spreadsheet) fn render(
     Ok(out)
 }
 
-#[allow(clippy::too_many_arguments)]
-fn cartesian(
-    out: &mut String,
+struct Plot<'a> {
+    node: &'a Element,
+    kind: &'static str,
+    series: Vec<Series<'a>>,
+    category_axis: Option<&'a Element>,
+    value_axis: Option<&'a Element>,
+    totals: Vec<f64>,
+    bounds: [f64; 2],
+}
+fn axis_visible(axis: &Element) -> bool {
+    !matches!(val(axis, "delete"), Some("1" | "true")) && val(axis, "tickLblPos") != Some("none")
+}
+fn same_axis(a: Option<&Element>, b: Option<&Element>) -> bool {
+    a.and_then(|a| val(a, "axId")) == b.and_then(|b| val(b, "axId"))
+}
+fn plot_axes<'a>(
+    group: &Element,
+    area: &'a Element,
+    scatter: bool,
+) -> Result<(Option<&'a Element>, Option<&'a Element>), String> {
+    let ids: Vec<_> = children(group, "axId")
+        .filter_map(|e| attribute(e, "val"))
+        .collect();
+    if ids.is_empty() {
+        return Ok((
+            children(area, if scatter { "valAx" } else { "catAx" }).next(),
+            children(area, "valAx").last(),
+        ));
+    }
+    let [x, y] = ids.as_slice() else {
+        return Err("Invalid chart axis references".into());
+    };
+    let find = |id: &str| {
+        area.children.iter().find_map(|n| match n {
+            Node::Element(e)
+                if e.namespace == CHART
+                    && matches!(local(e), "catAx" | "valAx" | "dateAx")
+                    && val(e, "axId") == Some(id) =>
+            {
+                Some(e)
+            }
+            _ => None,
+        })
+    };
+    Ok((
+        Some(find(x).ok_or("Missing chart category axis")?),
+        Some(find(y).ok_or("Missing chart value axis")?),
+    ))
+}
+fn domain(
     series: &[Series<'_>],
     group: &Element,
-    plot: &Element,
-    chart: &Element,
-    kind: &str,
-    [left, top, pw, ph]: [f64; 4],
-    id: &str,
-    colors: &[String],
-    date1904: bool,
-    data_labels: &mut String,
-    canvas: [f64; 2],
     work: &mut usize,
-) -> Result<(), String> {
-    let horizontal = kind == "bar";
-    let scatter = kind == "scatter";
-    let stacked = matches!(val(group, "grouping"), Some("stacked" | "percentStacked"));
-    let percent = val(group, "grouping") == Some("percentStacked");
+) -> Result<(Vec<f64>, [f64; 2]), String> {
     let count = series
         .iter()
         .map(|s| s.values.len())
@@ -543,49 +632,108 @@ fn cartesian(
     let mut positive = vec![0.; count];
     let mut negative = vec![0.; count];
     let mut totals = vec![0.; count];
+    let mut bounds = [0_f64; 2];
     for s in series {
-        for (i, v) in s.values.iter().enumerate() {
+        for (i, &v) in s.values.iter().enumerate() {
             pay(work, 1)?;
             if v.is_finite() {
                 totals[i] += v.abs();
-                if *v >= 0. {
+                if v >= 0. {
                     positive[i] += v;
                 } else {
                     negative[i] += v;
                 }
+                bounds[0] = bounds[0].min(v);
+                bounds[1] = bounds[1].max(v);
             }
         }
     }
-    let domain: Vec<_> = if stacked {
-        positive
-            .iter()
-            .chain(&negative)
-            .enumerate()
-            .map(|(i, v)| {
-                if percent {
-                    *v / totals[i % count].max(f64::MIN_POSITIVE)
-                } else {
-                    *v
-                }
-            })
-            .collect()
-    } else {
-        series
-            .iter()
-            .flat_map(|s| s.values.iter().copied())
-            .filter(|v| v.is_finite())
-            .collect()
-    };
-    let (low, high, step) = ticks(
-        domain.iter().copied().fold(0., f64::min),
-        domain.iter().copied().fold(0., f64::max),
-    );
-    let (low, high) = if percent {
+    if matches!(val(group, "grouping"), Some("stacked" | "percentStacked")) {
+        bounds = [0.; 2];
+        for i in 0..count {
+            let scale = if val(group, "grouping") == Some("percentStacked") {
+                totals[i].max(f64::MIN_POSITIVE)
+            } else {
+                1.
+            };
+            bounds[0] = bounds[0].min(negative[i] / scale);
+            bounds[1] = bounds[1].max(positive[i] / scale);
+        }
+    }
+    Ok((totals, bounds))
+}
+
+#[allow(clippy::too_many_arguments)]
+fn cartesian(
+    out: &mut String,
+    plots: &[Plot<'_>],
+    index: usize,
+    chart: &Element,
+    [left, top, pw, ph]: [f64; 4],
+    id: &str,
+    colors: &[String],
+    date1904: bool,
+    data_labels: &mut String,
+    canvas: [f64; 2],
+    work: &mut usize,
+) -> Result<(), String> {
+    // Each plot consults the other groups to resolve its shared axis domains.
+    pay(work, plots.len().checked_mul(16).ok_or(LIMIT)?)?;
+    let active = &plots[index];
+    let series = &active.series;
+    let group = active.node;
+    let kind = active.kind;
+    let horizontal = kind == "bar";
+    let scatter = kind == "scatter";
+    let stacked = matches!(val(group, "grouping"), Some("stacked" | "percentStacked"));
+    let percent = val(group, "grouping") == Some("percentStacked");
+    let value_axis = active.value_axis;
+    let category_axis = active.category_axis;
+    let shared_value = |p: &&Plot<'_>| same_axis(p.value_axis, value_axis);
+    let shared_category = |p: &&Plot<'_>| same_axis(p.category_axis, category_axis);
+    let count = plots
+        .iter()
+        .filter(shared_category)
+        .map(|p| p.totals.len())
+        .max()
+        .unwrap_or(1);
+    let totals = &active.totals;
+    let mut positive = vec![0.; totals.len()];
+    let mut negative = vec![0.; totals.len()];
+    let low = plots
+        .iter()
+        .filter(shared_value)
+        .map(|p| p.bounds[0])
+        .fold(0., f64::min);
+    let high = plots
+        .iter()
+        .filter(shared_value)
+        .map(|p| p.bounds[1])
+        .fold(0., f64::max);
+    let (low, high, step) = ticks(low, high);
+    let (low, high) = if plots
+        .iter()
+        .filter(shared_value)
+        .all(|p| val(p.node, "grouping") == Some("percentStacked"))
+    {
         (low.max(-1.), high.min(1.))
     } else {
         (low, high)
     };
-    let value_axis = children(plot, "valAx").last();
+    let draw_value = !plots[..index]
+        .iter()
+        .any(|p| same_axis(p.value_axis, value_axis))
+        && value_axis.is_none_or(axis_visible);
+    let draw_category = !plots[..index]
+        .iter()
+        .any(|p| same_axis(p.category_axis, category_axis))
+        && category_axis.is_none_or(axis_visible);
+    let value_format = value_axis
+        .and_then(|a| child(a, "numFmt"))
+        .and_then(|a| attribute(a, "formatCode"));
+    let category_format = category_axis
+        .and_then(|a| child(a, "numFmt"))
+        .and_then(|a| attribute(a, "formatCode"));
     let scaling = value_axis.and_then(|a| child(a, "scaling"));
     let low = scaling.and_then(|s| number(s, "min")).unwrap_or(low);
     let high = scaling.and_then(|s| number(s, "max")).unwrap_or(high);
@@ -603,14 +751,16 @@ fn cartesian(
         if horizontal { pw } else { ph },
         if horizontal { reversed } else { !reversed },
     );
-    let category_axis = children(plot, if scatter { "valAx" } else { "catAx" }).next();
     let category_scaling = category_axis.and_then(|a| child(a, "scaling"));
     let reverse_category = category_scaling.and_then(|a| val(a, "orientation")) == Some("maxMin");
-    let (xmin, xmax, xstep) = if scatter {
+    let numeric_category =
+        category_axis.is_some_and(|a| local(a) == "valAx") || category_axis.is_none() && scatter;
+    let (xmin, xmax, xstep) = if numeric_category {
         let mut min = f64::INFINITY;
         let mut max = f64::NEG_INFINITY;
-        for s in series {
+        for s in plots.iter().filter(shared_category).flat_map(|p| &p.series) {
             for x in &s.x {
+                pay(work, 1)?;
                 if x.is_finite() {
                     min = min.min(*x);
                     max = max.max(*x);
@@ -630,7 +780,7 @@ fn cartesian(
         (0.5, count as f64 + 0.5, 1.)
     };
     let categories = axis(
-        if scatter {
+        if numeric_category {
             AxisScale::Linear
         } else {
             AxisScale::Category
@@ -658,86 +808,144 @@ fn cartesian(
         .and_then(|a| number(a, "majorUnit"))
         .filter(|n| *n > 0.)
         .unwrap_or(step);
-    for i in 0..=100 {
-        let v = if log {
-            10_f64.powf((low.max(0.1).log10()).ceil() + i as f64)
-        } else {
-            low + i as f64 * increment
-        };
-        if v > high + increment * 0.00001 {
-            break;
-        }
-        let p = value.map(v);
-        if !p.is_finite() {
-            continue;
-        }
-        if horizontal {
-            write!(
-                out,
-                r#"<path d="M{p:.3} {top:.3}v{ph:.3}" stroke="var(--chart-line)"/>"#
-            )
-            .unwrap();
-            label(out, p, top + ph + 19., &tick(v, percent), "middle", 11);
-        } else {
-            write!(
-                out,
-                r#"<path d="M{left:.3} {p:.3}h{pw:.3}" stroke="var(--chart-line)"/>"#
-            )
-            .unwrap();
-            label(out, left - 8., p + 4., &tick(v, percent), "end", 11);
-        }
-    }
-    let max_labels = ((if horizontal { ph / 20. } else { pw / 55. }).floor() as usize).max(1);
-    if scatter {
-        let stride = (((xmax - xmin) / xstep / max_labels as f64).ceil()).max(1.);
-        for i in 0..=max_labels.min(100) {
-            let v = (xmin / xstep).ceil() * xstep + i as f64 * xstep * stride;
-            if v > xmax + xstep * 0.00001 {
+    if draw_value {
+        for i in 0..=100 {
+            let v = if log {
+                10_f64.powf((low.max(0.1).log10()).ceil() + i as f64)
+            } else {
+                low + i as f64 * increment
+            };
+            if v > high + increment * 0.00001 {
                 break;
             }
-            label(
-                out,
-                categories.map(v),
-                top + ph + 19.,
-                &tick(v, false),
-                "middle",
-                11,
-            );
-        }
-    } else {
-        for i in (0..count).step_by(count.div_ceil(max_labels)) {
-            let fallback = (i + 1).to_string();
-            let name = series
-                .iter()
-                .find_map(|s| s.categories.get(i).and_then(|s| s.as_deref()))
-                .unwrap_or(&fallback);
-            let p = categories.map(i as f64 + 1.);
-            if horizontal {
-                label(
-                    out,
-                    left - 8.,
-                    p + 4.,
-                    &name.chars().take(20).collect::<String>(),
-                    "end",
-                    11,
-                );
+            let p = value.map(v);
+            if !p.is_finite() {
+                continue;
+            }
+            let text = if let Some(format) = value_format {
+                labels::formatted(v, format, date1904, work)?
             } else {
+                tick(v, percent)
+            };
+            let grid =
+                index == 0 || value_axis.is_some_and(|a| child(a, "majorGridlines").is_some());
+            if horizontal {
+                if grid {
+                    write!(
+                        out,
+                        r#"<path d="M{p:.3} {top:.3}v{ph:.3}" stroke="var(--chart-line)"/>"#
+                    )
+                    .unwrap();
+                }
                 label(
                     out,
                     p,
-                    top + ph + 19.,
-                    &name.chars().take(20).collect::<String>(),
+                    if value_axis.and_then(|a| val(a, "axPos")) == Some("t") {
+                        top - 8.
+                    } else {
+                        top + ph + 19.
+                    },
+                    &text,
+                    "middle",
+                    11,
+                );
+            } else {
+                if grid {
+                    write!(
+                        out,
+                        r#"<path d="M{left:.3} {p:.3}h{pw:.3}" stroke="var(--chart-line)"/>"#
+                    )
+                    .unwrap();
+                }
+                let right = value_axis.and_then(|a| val(a, "axPos")) == Some("r");
+                label(
+                    out,
+                    if right { left + pw + 8. } else { left - 8. },
+                    p + 4.,
+                    &text,
+                    if right { "start" } else { "end" },
+                    11,
+                );
+            }
+        }
+    }
+    let max_labels = ((if horizontal { ph / 20. } else { pw / 55. }).floor() as usize).max(1);
+    let category_top = category_axis.and_then(|a| val(a, "axPos")) == Some("t");
+    let category_right = category_axis.and_then(|a| val(a, "axPos")) == Some("r");
+    if draw_category {
+        if numeric_category {
+            let stride = (((xmax - xmin) / xstep / max_labels as f64).ceil()).max(1.);
+            for i in 0..=max_labels.min(100) {
+                let v = (xmin / xstep).ceil() * xstep + i as f64 * xstep * stride;
+                if v > xmax + xstep * 0.00001 {
+                    break;
+                }
+                let text = if let Some(format) = category_format {
+                    labels::formatted(v, format, date1904, work)?
+                } else {
+                    tick(v, false)
+                };
+                label(
+                    out,
+                    categories.map(v),
+                    if category_top {
+                        top - 8.
+                    } else {
+                        top + ph + 19.
+                    },
+                    &text,
                     "middle",
                     11,
                 );
             }
+        } else {
+            for i in (0..count).step_by(count.div_ceil(max_labels)) {
+                let fallback = (i + 1).to_string();
+                let name = plots
+                    .iter()
+                    .filter(shared_category)
+                    .flat_map(|p| &p.series)
+                    .find_map(|s| s.categories.get(i).and_then(|s| s.as_deref()))
+                    .unwrap_or(&fallback);
+                let p = categories.map(i as f64 + 1.);
+                if horizontal {
+                    label(
+                        out,
+                        if category_right {
+                            left + pw + 8.
+                        } else {
+                            left - 8.
+                        },
+                        p + 4.,
+                        &name.chars().take(20).collect::<String>(),
+                        if category_right { "start" } else { "end" },
+                        11,
+                    );
+                } else {
+                    label(
+                        out,
+                        p,
+                        if category_top {
+                            top - 8.
+                        } else {
+                            top + ph + 19.
+                        },
+                        &name.chars().take(20).collect::<String>(),
+                        "middle",
+                        11,
+                    );
+                }
+            }
         }
     }
-    positive.fill(0.);
-    negative.fill(0.);
     for (si, s) in series.iter().enumerate() {
         let labels = Labels::new(group, s, work)?;
-        write!(out, r#"<g data-series="{si}" clip-path="url(#{id})">"#).unwrap();
+        write!(
+            out,
+            r#"<g data-series="{}" clip-path="url(#{id})">"#,
+            s.index
+        )
+        .unwrap();
         let mut ys = Vec::with_capacity(s.values.len());
         let mut bases = Vec::with_capacity(s.values.len());
         for (i, &n) in s.values.iter().enumerate() {
@@ -902,7 +1110,7 @@ fn cartesian(
                         "triangle" => "triangle-up",
                         "plus" => "cross",
                         "star" => "asterisk",
-                        "auto" => ["square", "diamond", "triangle-up", "x", "circle"][si % 5],
+                        "auto" => ["square", "diamond", "triangle-up", "x", "circle"][s.index % 5],
                         other => other,
                     };
                     let size = point_marker

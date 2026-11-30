@@ -39,10 +39,14 @@ export function xlsxDisplayText(raw: string, format: string | number | undefined
     const time = tokens.some(token => token === "h" || token === "s");
     const date = tokens.some(token => token === "y" || token === "d") || !time && tokens.includes("m");
     if (!date && !time) return xlsxGeneralNumber(value);
-    const iso = section.pattern.toLowerCase().startsWith("yyyy-mm-dd");
+    const iso = scanFormat(section.pattern, host).map(token => token.text.toLowerCase()).join("").startsWith("yyyy-mm-dd");
     pattern = date ? iso ? "yyyy-mm-dd" : "mm/dd/yyyy" : "hh:mm:ss AM/PM";
     if (date && (time || !Number.isInteger(value))) pattern += " hh:mm:ss";
     if (!date && (tokens.includes("[") || value < 0 || value >= 1)) pattern = "[hh]:mm:ss";
+    // Calc's standard time format retains hundredths when seconds are fractional.
+    const seconds = Math.abs(value % 1) * 86400;
+    if (time && Math.abs(seconds - Math.round(seconds)) > 0.00001)
+      pattern = date ? pattern + ".00" : (tokens.includes("[") || value < 0 || value >= 1 ? "[hh]" : "hh") + ":mm:ss.00";
   }
   const result = formatText({ kind: "number", value }, pattern, host);
   return result.kind === "string" ? result.value : raw;

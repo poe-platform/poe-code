@@ -4,7 +4,7 @@ import { csvFormat } from "@poe-code/spreadsheet-format-csv";
 import { odsFormat } from "@poe-code/spreadsheet-format-ods";
 import { xlsxFormat } from "@poe-code/spreadsheet-format-xlsx";
 import type { ByteSink } from "safe-bash-contracts/io";
-import { starCalcCsvOptions, starCalcCsvEncoder } from "./spreadsheet.js";
+import { starCalcCsvOptions, starCalcCsvEncoder, standardCsvFormatting } from "./spreadsheet.js";
 
 /** Route each worksheet's CSV stream to its own output without buffering cells. */
 export async function convertCsvSheets(input: Input, filter: string | undefined, signal: AbortSignal,
@@ -34,7 +34,7 @@ export async function convertCsvSheets(input: Input, filter: string | undefined,
         yield* book.sheets.find(sheet => sheet.id === id)!.cells;
       } }, options, context);
     }
-  }] }], workingFiles });
+  }] }], workingFiles, ...(!csv.saveAsShown ? { formatting: standardCsvFormatting } : {}) });
   const quoted = (value: string) => "'" + value.replaceAll("\\", "\\\\").replaceAll("'", "\\'") + "'";
   let failed = true;
   try {

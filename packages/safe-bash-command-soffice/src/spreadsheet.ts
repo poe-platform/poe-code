@@ -1,9 +1,19 @@
+import { createFormattingCapability, type FormattingCapability } from "@poe-code/spreadsheet-engine/formatting";
+import { xlsxDisplayText } from "./xlsx-dates.js";
 import { singleByteTables } from "@poe-code/spreadsheet-engine/encoding/tables";
 import { createEngine, type Input, type Destination, type WorkingFiles } from "@poe-code/spreadsheet-engine";
 import { csvFormat } from "@poe-code/spreadsheet-format-csv";
 import { odsFormat } from "@poe-code/spreadsheet-format-ods";
 import { xlsFormat } from "@poe-code/spreadsheet-format-xls";
 import { xlsxFormat } from "@poe-code/spreadsheet-format-xlsx";
+
+/** Keep cells typed for CSV quoting while applying Calc's standard numeric formats. */
+export const standardCsvFormatting: FormattingCapability = {
+  async format(value, pattern, context, options) {
+    if (value.kind === "number") return xlsxDisplayText(String(value.value), pattern, options?.dateSystem === "1904", false);
+    return createFormattingCapability().format(value, pattern, context, options);
+  }
+};
 
 export function starCalcCsvOptions(filterOptions?: string): { separator: string; quote: string; quoteAll: boolean; exportFormulas: boolean; saveAsShown: boolean; charset: string; sheet: number } {
   const parts = filterOptions?.split(",") ?? [];
@@ -62,12 +72,13 @@ export async function convertSpreadsheet(
 /** Share import/export semantics while file callers supply ranges, sinks and backing storage. */
 export async function convertSpreadsheetStream(input: Input, destination: Extract<Destination, { kind: "stream" }>, target: "csv" | "xlsx",
   filterOptions: string | undefined, signal: AbortSignal, workingFiles?: WorkingFiles): Promise<void> {
+  const csv = starCalcCsvOptions(filterOptions);
   const engine = createEngine({ formats: [odsFormat, xlsxFormat, xlsFormat, csvFormat],
-    ...(workingFiles ? { workingFiles } : {}) });
+    ...(workingFiles ? { workingFiles } : {}),
+    ...(target === "csv" && !csv.saveAsShown ? { formatting: standardCsvFormatting } : {}) });
   const operation = { signal };
   let failed = true;
   try {
-    const csv = starCalcCsvOptions(filterOptions);
     const quotedOption = (value: string) => "'" + value.split("\\").join("\\\\").split("'").join("\\'") + "'";
     const encoder = starCalcCsvEncoder(csv.charset), decoder = new TextDecoder("utf-8", { ignoreBOM: true });
     const transcodeCsv = target === "csv" && ["1", "12", "65535"].includes(csv.charset);

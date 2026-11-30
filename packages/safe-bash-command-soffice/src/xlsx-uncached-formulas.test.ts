@@ -109,3 +109,31 @@ for (const route of ["sync", "async", "file"]) for (const format of ["html", "pd
     for (const value of ["23", "46"]) assert.ok(text.includes(value), text);
   });
 }
+
+for (const route of ["sync", "async", "file"]) for (const cachedMaster of [false, true]) {
+  it(`calculates shared XLSX dependents (${route}, cached master=${cachedMaster})`, async () => {
+    const bytes = createStoredZipArchive({
+      ...Object.fromEntries(Object.entries(xlsxMetadata("Sheet1")).map(([path, xml]) => [path, encode(xml)])),
+      "xl/worksheets/sheet1.xml": encode(`<worksheet><sheetData>
+        <row r="1"><c r="A1"><f t="shared" ref="A1:D2" si="0">A4+$A4+A$4+$A$4</f>${cachedMaster ? '<v>99</v>' : ''}</c><c r="B1"><f t="shared" si="0"/></c><c r="C1"><f t="shared" si="0"/><v>77</v></c><c r="D1" t="str"><f t="shared" si="0"/><v/></c></row>
+        <row r="2"><c r="A2"><f t="shared" si="0"/></c><c r="B2"><f t="shared" si="0"/><v/></c></row>
+        <row r="4"><c r="A4"><v>2</v></c><c r="B4"><v>3</v></c></row>
+        <row r="5"><c r="A5"><v>5</v></c><c r="B5"><v>7</v></c></row>
+      </sheetData></worksheet>`)
+    });
+    const args = ["--convert-to", "csv", "/shared.xlsx"];
+    let output: Uint8Array;
+    if (route === "file") {
+      const filesystem = new MemoryFileSystem(); await filesystem.writeFile("/shared.xlsx", bytes);
+      const result = await runSofficeFileCli(args, { filesystem, stdout: { async write() {} }, stderr: { async write() {} } });
+      assert.equal(result.exitCode, 0);
+      output = await filesystem.readFile("/shared.csv");
+    } else {
+      const files = new Map([["/shared.xlsx", bytes]]);
+      const result = await (route === "sync" ? runSofficeCliSync : runSofficeCli)(args, files);
+      assert.equal(result.exitCode, 0, result.stderr);
+      output = files.get("/shared.csv")!;
+    }
+    assert.equal(new TextDecoder().decode(output), `${cachedMaster ? 99 : 8},10,77,\n14,17,,\n,,,\n2,3,,\n5,7,,\n`);
+  });
+}

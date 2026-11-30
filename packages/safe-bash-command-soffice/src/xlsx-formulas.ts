@@ -1,6 +1,8 @@
 import { decodeXlsxString } from "@poe-code/spreadsheet-engine/codecs/xlsx-strings";
 import { defaultSsconvertLimits, parseA1, type Cell, type CellValue, type Sheet } from "@poe-code/spreadsheet-engine";
 import { recalculateWorkbookSteps } from "@poe-code/spreadsheet-engine/formulas/evaluator";
+import { parseExpression } from "@poe-code/spreadsheet-engine/formulas/parser";
+import { rewriteReferences } from "@poe-code/spreadsheet-engine/formulas/rewriting";
 import { parseXml, type XmlElement } from "@poe-code/safe-fs/xml";
 
 /** Fill missing caches only; existing cached formula results remain workbook inputs. */
@@ -9,10 +11,10 @@ export function* calculateMissingXlsxFormulas(entries: ReadonlyMap<string, strin
   const attribute = (node: XmlElement, name: string) => node.attributes.find(item => item.localName === name)?.value;
   const child = (node: XmlElement, name: string) => node.children.find(item => item.localName === name);
   const text = (node: XmlElement): string => node.localName === "t" ? node.text : node.children.map(text).join("");
-  const uncached = (node: XmlElement): string | undefined => {
-    const expression = child(node, "f")?.text, value = child(node, "v");
+  const uncached = (node: XmlElement): boolean => {
+    const formula = child(node, "f"), value = child(node, "v");
     // An empty string cache is a valid result. Empty numeric <v/> is not.
-    return expression && !value?.text && (attribute(node, "t") !== "str" || !value) ? "=" + expression : undefined;
+    return !!formula && !value?.text && (attribute(node, "t") !== "str" || !value);
   };
   const selectedSheet = parseXml(entries.get(selected)!);
   if (!child(selectedSheet, "sheetData")?.children.some(row => row.children.some(cell => cell.localName === "c" && uncached(cell)))) return new Map();
@@ -35,6 +37,17 @@ export function* calculateMissingXlsxFormulas(entries: ReadonlyMap<string, strin
     const metadata = relation ? sheetNames.find(node => attribute(node, "id") === attribute(relation, "Id")) : sheetNames[sheets.length];
     const name = metadata ? attribute(metadata, "name") ?? "Sheet1" : `Sheet${sheets.length + 1}`;
     const rows = child(path === selected ? selectedSheet : parseXml(xml), "sheetData")?.children.filter(node => node.localName === "row") ?? [];
+    const shared = new Map<string, { expression: string; row: number; column: number }>();
+    for (const row of rows) {
+      signal.throwIfAborted();
+      for (const node of row.children) {
+        const formula = child(node, "f"), reference = attribute(node, "r");
+        if (formula?.text && attribute(formula, "t") === "shared" && reference) {
+          shared.set(attribute(formula, "si")!, { expression: "=" + formula.text, ...parseA1(reference) });
+        }
+      }
+      yield;
+    }
     for (let r = 0; r < rows.length; r++) {
       const row = rows[r]!;
       let column = 0;
@@ -44,7 +57,21 @@ export function* calculateMissingXlsxFormulas(entries: ReadonlyMap<string, strin
         const position = reference ? parseA1(reference) : { row: Number(attribute(row, "r") ?? r + 1) - 1, column };
         column = position.column + 1;
         const type = attribute(node, "t"), raw = child(node, "v")?.text ?? "";
-        const formula = uncached(node);
+        let formula: string | undefined;
+        if (uncached(node)) {
+          const source = child(node, "f")!;
+          if (source.text) formula = "=" + source.text;
+          else if (attribute(source, "t") === "shared") {
+            const master = shared.get(attribute(source, "si")!);
+            if (!master) throw new Error("Missing XLSX shared formula master");
+            const parsed = parseExpression(master.expression, {
+              maximumDepth: defaultSsconvertLimits.formulaDepth,
+              position: { sheet: path, row: master.row, column: master.column }, signal
+            });
+            if (!parsed.ok) throw new Error("Unsupported XLSX shared formula syntax");
+            formula = rewriteReferences(parsed.document, { position: { sheet: path, ...position }, translation: "copy", signal });
+          }
+        }
         const value: CellValue = type === "inlineStr" ? { kind: "string", value: decodeXlsxString(text(node)) }
           : type === "s" ? { kind: "string", value: strings[Number(raw)] ?? "" }
           : type === "str" ? { kind: "string", value: decodeXlsxString(raw) }

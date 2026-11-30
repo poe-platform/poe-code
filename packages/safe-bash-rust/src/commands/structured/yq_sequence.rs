@@ -2572,49 +2572,16 @@ fn evaluate(
                             .checked_sub(1)
                             .ok_or(JqFault::Limit("maxSteps"))?,
                     );
-                    let old = updated.at_path(path)?;
-                    let replacement = if op == "|=" {
-                        let mut first = None;
-                        let _ = evaluate(
-                            right,
-                            std::slice::from_ref(&old),
-                            vars,
-                            bindings,
-                            &mut |candidate| {
-                                first = Some(candidate);
-                                Ok(ControlFlow::Break(()))
-                            },
-                        )?;
-                        first.unwrap_or_else(|| old.clone())
-                    } else if let Some(rhs) = rhs {
-                        if op == "=" {
-                            rhs.clone()
-                        } else if op == "+="
-                            && let Some(result) = alias_addition(&old, rhs, vars.max_value_bytes)?
-                        {
-                            result
-                        } else if op == "*="
-                            && let Some(alias) = old.multiply_alias(rhs, vars.max_value_bytes)?
-                        {
-                            alias
-                        } else {
-                            let value = arithmetic(
-                                old.arithmetic_value()?.as_ref(),
-                                rhs.arithmetic_value()?.as_ref(),
-                                &op[..1],
-                                vars.max_value_bytes,
-                                (&old.nice_path(), &rhs.nice_path()),
-                                (old.scalar_spelling(), rhs.scalar_spelling()),
-                            )?;
-                            let style = arithmetic_style(&old, rhs, &op[..1], &value)?;
-                            Candidate {
-                                source: None,
-                                value: Rc::new(value),
-                                style,
-                                scalar_text: None,
-                                ..old.clone()
-                            }
-                        }
+                    let replacement = if matches!(op, "=" | "=c" | "|=") {
+                        rhs
+                    } else if op == "+="
+                        && let Some(result) = alias_addition(&old, &rhs, vars.max_value_bytes)?
+                    {
+                        result
+                    } else if op == "*="
+                        && let Some(result) = old.multiply_alias(&rhs, vars.max_value_bytes)?
+                    {
+                        result
                     } else {
                         // Compound RHS results all use the original target value.
                         let value = arithmetic(

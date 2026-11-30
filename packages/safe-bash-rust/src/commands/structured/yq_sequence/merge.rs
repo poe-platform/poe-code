@@ -8,7 +8,7 @@ pub(super) fn multiply(
     operator: &str,
     vars: &JqScope<'_>,
 ) -> Result<Candidate, JqFault> {
-    if let Some(result) = super::aliases::multiply(left, right, vars.max_value_bytes)? {
+    if let Some(result) = left.multiply_alias(right, vars.max_value_bytes)? {
         return Ok(result);
     }
     let collections = matches!(

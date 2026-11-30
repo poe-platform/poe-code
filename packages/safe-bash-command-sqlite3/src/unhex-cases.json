@@ -1,0 +1,122 @@
+[
+  {
+    "name": "unhex('6162')",
+    "input": "SELECT typeof(unhex('6162')),hex(unhex('6162'));",
+    "stdout": "blob|6162\n"
+  },
+  {
+    "name": "unhex('00FF80')",
+    "input": "SELECT typeof(unhex('00FF80')),hex(unhex('00FF80'));",
+    "stdout": "blob|00FF80\n"
+  },
+  {
+    "name": "unhex('')",
+    "input": "SELECT typeof(unhex('')),hex(unhex(''));",
+    "stdout": "blob|\n"
+  },
+  {
+    "name": "unhex('61 62')",
+    "input": "SELECT typeof(unhex('61 62')),hex(unhex('61 62'));",
+    "stdout": "null|\n"
+  },
+  {
+    "name": "unhex('61-62','-')",
+    "input": "SELECT typeof(unhex('61-62','-')),hex(unhex('61-62','-'));",
+    "stdout": "blob|6162\n"
+  },
+  {
+    "name": "unhex('61 62',' ')",
+    "input": "SELECT typeof(unhex('61 62',' ')),hex(unhex('61 62',' '));",
+    "stdout": "blob|6162\n"
+  },
+  {
+    "name": "unhex('61','x')",
+    "input": "SELECT typeof(unhex('61','x')),hex(unhex('61','x'));",
+    "stdout": "blob|61\n"
+  },
+  {
+    "name": "unhex('61',NULL)",
+    "input": "SELECT typeof(unhex('61',NULL)),hex(unhex('61',NULL));",
+    "stdout": "null|\n"
+  },
+  {
+    "name": "unhex(NULL)",
+    "input": "SELECT typeof(unhex(NULL)),hex(unhex(NULL));",
+    "stdout": "null|\n"
+  },
+  {
+    "name": "unhex(NULL,'-')",
+    "input": "SELECT typeof(unhex(NULL,'-')),hex(unhex(NULL,'-'));",
+    "stdout": "null|\n"
+  },
+  {
+    "name": "unhex('6')",
+    "input": "SELECT typeof(unhex('6')),hex(unhex('6'));",
+    "stdout": "null|\n"
+  },
+  {
+    "name": "unhex('61gg')",
+    "input": "SELECT typeof(unhex('61gg')),hex(unhex('61gg'));",
+    "stdout": "null|\n"
+  },
+  {
+    "name": "unhex('6-1','-')",
+    "input": "SELECT typeof(unhex('6-1','-')),hex(unhex('6-1','-'));",
+    "stdout": "null|\n"
+  },
+  {
+    "name": "unhex('--61 :62--','- :')",
+    "input": "SELECT typeof(unhex('--61 :62--','- :')),hex(unhex('--61 :62--','- :'));",
+    "stdout": "blob|6162\n"
+  },
+  {
+    "name": "unhex('--','-')",
+    "input": "SELECT typeof(unhex('--','-')),hex(unhex('--','-'));",
+    "stdout": "blob|\n"
+  },
+  {
+    "name": "unhex('6162','16')",
+    "input": "SELECT typeof(unhex('6162','16')),hex(unhex('6162','16'));",
+    "stdout": "blob|6162\n"
+  },
+  {
+    "name": "unhex('61-62',' ')",
+    "input": "SELECT typeof(unhex('61-62',' ')),hex(unhex('61-62',' '));",
+    "stdout": "null|\n"
+  },
+  {
+    "name": "unhex(6162)",
+    "input": "SELECT typeof(unhex(6162)),hex(unhex(6162));",
+    "stdout": "blob|6162\n"
+  },
+  {
+    "name": "unhex(61.0)",
+    "input": "SELECT typeof(unhex(61.0)),hex(unhex(61.0));",
+    "stdout": "null|\n"
+  },
+  {
+    "name": "unhex(X'36313632')",
+    "input": "SELECT typeof(unhex(X'36313632')),hex(unhex(X'36313632'));",
+    "stdout": "blob|6162\n"
+  },
+  {
+    "name": "unhex('61-62',X'2D')",
+    "input": "SELECT typeof(unhex('61-62',X'2D')),hex(unhex('61-62',X'2D'));",
+    "stdout": "blob|6162\n"
+  },
+  {
+    "name": "unhex('61',123)",
+    "input": "SELECT typeof(unhex('61',123)),hex(unhex('61',123));",
+    "stdout": "blob|61\n"
+  },
+  {
+    "name": "unhex('61\u00e962','\u00e9')",
+    "input": "SELECT typeof(unhex('61\u00e962','\u00e9')),hex(unhex('61\u00e962','\u00e9'));",
+    "stdout": "blob|6162\n"
+  },
+  {
+    "name": "column values and separators",
+    "input": "CREATE TABLE t(value, ignored); INSERT INTO t VALUES('00FF','-'),('61-62','-'),(6162,''),(X'36313632',''),(NULL,''),('61',NULL); SELECT typeof(unhex(value,ignored)),hex(unhex(value,ignored)) FROM t;",
+    "stdout": "blob|00FF\nblob|6162\nblob|6162\nblob|6162\nnull|\nnull|\n"
+  }
+]

@@ -33203,22 +33203,38 @@ fn eval_sql_row_value(
             .unwrap_or_else(|| SQL_NULL.to_string()));
     }
     if upper.starts_with("UNHEX(") && s.ends_with(')') {
-        let h: String = eval_sql_row_expr(&s[6..s.len() - 1], cols, metadata, row, tables)?
-            .chars()
-            .filter(|c| !c.is_whitespace())
-            .collect();
-        if h.len() % 2 != 0 || !h.chars().all(|c| c.is_ascii_hexdigit()) {
+        let args = split_top_level_comma(&s[6..s.len() - 1]);
+        if !(1..=2).contains(&args.len()) || args[0].trim().is_empty() {
+            return Err("wrong number of arguments to function unhex()".to_string());
+        }
+        let mut values = Vec::with_capacity(args.len());
+        for arg in args {
+            let value = eval_sql_row_value(arg, cols, metadata, row, tables)?;
+            if value == SQL_NULL {
+                return Ok(SQL_NULL.to_string());
+            }
+            values.push(
+                sql_blob_bytes(&value).unwrap_or_else(|| sql_value_text(&value).as_bytes().to_vec()),
+            );
+        }
+        let ignored = values.get(1).map(Vec::as_slice).unwrap_or_default();
+        let mut bytes = Vec::with_capacity(values[0].len() / 2);
+        let mut high = None;
+        for &byte in &values[0] {
+            if let Some(digit) = (byte as char).to_digit(16) {
+                if let Some(hi) = high.take() {
+                    bytes.push((hi * 16 + digit) as u8);
+                } else {
+                    high = Some(digit);
+                }
+            } else if high.is_some() || !ignored.contains(&byte) {
+                return Ok(SQL_NULL.to_string());
+            }
+        }
+        if high.is_some() {
             return Ok(SQL_NULL.to_string());
         }
-        let mut bytes = Vec::with_capacity(h.len() / 2);
-        let mut i = 0usize;
-        while i + 2 <= h.len() {
-            if let Ok(b) = u8::from_str_radix(&h[i..i + 2], 16) {
-                bytes.push(b);
-            }
-            i += 2;
-        }
-        return Ok(String::from_utf8_lossy(&bytes).to_string());
+        return Ok(sql_blob_value(&bytes));
     }
     if upper.starts_with("SIGN(") && s.ends_with(')') {
         let v = eval_sql_row_expr(&s[5..s.len() - 1], cols, metadata, row, tables)?;
@@ -50379,6 +50395,39 @@ mod tests {
                 assert_eq!(result.stderr, message);
                 assert_eq!(fs.read_file("/result").unwrap(), b"existing output");
             }
+        }
+    }
+
+    #[test]
+    fn sqlite_unhex_native_semantics() {
+        let data = parse_json_stream(include_str!(
+            "../../../safe-bash-command-sqlite3/src/unhex-cases.json"
+        ))
+        .unwrap();
+        let JVal::Array(cases) = &data[0] else {
+            panic!("fixture cases")
+        };
+        for item in cases {
+            let JVal::Object(fields) = item else {
+                panic!("fixture fields")
+            };
+            let text = |key: &str| match &fields.iter().find(|(name, _)| name == key).unwrap().1 {
+                JVal::Str(value) => value.as_str(),
+                _ => panic!("fixture string"),
+            };
+            let result = cmd_sqlite3(&args(&[":memory:"]), text("input"), "/", &MemoryVfs::new());
+            assert_eq!(result.exit_code, 0, "{}: {}", text("name"), result.stderr);
+            assert_eq!(result.stdout, text("stdout"), "{}", text("name"));
+        }
+        for expression in ["unhex()", "unhex('61','','')", "unhex(NULL,'','')"] {
+            let result = cmd_sqlite3(
+                &args(&[":memory:", &format!("SELECT {expression};")]),
+                "",
+                "/",
+                &MemoryVfs::new(),
+            );
+            assert_ne!(result.exit_code, 0, "{expression}");
+            assert!(result.stderr.contains("wrong number of arguments to function unhex()"));
         }
     }
 

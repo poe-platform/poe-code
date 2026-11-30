@@ -1,6 +1,9 @@
 // Array shape operations adapted from IronCalc lookup_and_reference/
 // {drop_take,tocol_torow,hstack_vstack,choosecols_chooserows}.rs.
 // MIT, LICENSE.IronCalc, f93662006b8fb1c401dc870bbda26c5d60ac6037.
+// FLATTEN/ARRAY_CONSTRAIN adapted from Univer array/{flatten,array-constrain},
+// 4767b3b309467c283bbd52b725536ca73861e0fc. Copyright 2023-present DreamNum Co., Ltd.
+// Apache-2.0, LICENSE.Univer.
 use super::{Calculation, Coord, Expr, Value, lookup};
 use std::collections::BTreeMap;
 
@@ -14,10 +17,57 @@ impl Calculation<'_> {
     ) -> Option<Value> {
         let stack = matches!(name, "HSTACK" | "VSTACK");
         let flatten = matches!(name, "TOCOL" | "TOROW");
-        let slice = matches!(name, "TAKE" | "DROP");
-        if args.len() < if stack || flatten { 1 } else { 2 } || (flatten || slice) && args.len() > 3
+        let constrain = name == "ARRAY_CONSTRAIN";
+        let slice = matches!(name, "TAKE" | "DROP") || constrain;
+        let sheets_flatten = name == "FLATTEN";
+        if args.len()
+            < if stack || flatten || sheets_flatten {
+                1
+            } else {
+                2
+            }
+            || (flatten || slice) && args.len() > 3
+            || constrain && args.len() != 3
+            || sheets_flatten && args.len() > 255
         {
             return Some(Value::Error("#ERROR!"));
+        }
+        if sheets_flatten {
+            let mut output = Vec::new();
+            let mut formats = BTreeMap::new();
+            for arg in args {
+                let value = self.eval(arg, pos, depth + 1, true)?;
+                let (rows, source_formats) = match value {
+                    Value::Matrix(rows, formats) => (rows, formats),
+                    value => (self.matrix(value, depth + 1)?, BTreeMap::new()),
+                };
+                let width = rows.first().map_or(0, Vec::len);
+                let count = rows.len().checked_mul(width)?;
+                self.work = self.work.checked_sub(
+                    count
+                        .checked_mul(
+                            std::mem::size_of::<Value>() + std::mem::size_of::<Vec<Value>>(),
+                        )?
+                        .checked_add(source_formats.len().checked_mul(96)?)?,
+                )?;
+                for ((r, c), format) in source_formats {
+                    formats.insert(
+                        (
+                            output
+                                .len()
+                                .checked_add(r.checked_mul(width)?)?
+                                .checked_add(c)?,
+                            0,
+                        ),
+                        format,
+                    );
+                }
+                for value in rows.into_iter().flatten() {
+                    self.tick(depth)?;
+                    output.push(vec![value]);
+                }
+            }
+            return Some(Value::Matrix(output, formats));
         }
         if stack {
             let mut arrays = Vec::new();
@@ -105,23 +155,35 @@ impl Calculation<'_> {
         };
         if slice {
             let mut ranges = [0..height, 0..width];
+            let mut counts = [0.; 2];
             for (axis, arg) in args[1..].iter().enumerate() {
                 let value = self.eval(arg, pos, depth + 1, true)?;
                 let value = self.scalar(value, pos, depth + 1)?;
                 if let Value::Error(e) | Value::LiteralError(e) = value {
                     return Some(Value::Error(e));
                 }
-                let Some(n) = value.numeric().filter(|n| n.is_finite()).map(f64::trunc) else {
+                let Some(n) = value.numeric().filter(|n| n.is_finite()) else {
                     return Some(Value::Error("#VALUE!"));
                 };
+                let n = if constrain { n.floor() } else { n.trunc() };
+                counts[axis] = n;
                 let size = if axis == 0 { height } else { width };
                 let count = (n.abs() as usize).min(size);
                 ranges[axis] = match (name, n >= 0.) {
                     ("TAKE", true) => 0..count,
                     ("TAKE", false) => size - count..size,
+                    ("ARRAY_CONSTRAIN", _) => 0..count,
                     (_, true) => count..size,
                     (_, false) => 0..size - count,
                 };
+            }
+            if constrain {
+                if counts.iter().any(|n| *n < 0.) {
+                    return Some(Value::Error("#NUM!"));
+                }
+                if counts.contains(&0.) {
+                    return Some(Value::Error("#REF!"));
+                }
             }
             let [rr, cc] = ranges;
             if rr.is_empty() || cc.is_empty() {

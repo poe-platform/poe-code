@@ -274,6 +274,8 @@ impl Expr {
                             | "RANDARRAY"
                             | "FILTER"
                             | "QUERY"
+                            | "FLATTEN"
+                            | "ARRAY_CONSTRAIN"
                             | "SORT"
                             | "SORTBY"
                             | "UNIQUE"
@@ -2782,7 +2784,7 @@ impl<'a> Calculation<'a> {
         }
         if matches!(
             name,
-            "TAKE" | "DROP" | "TOCOL" | "TOROW" | "HSTACK" | "VSTACK" | "CHOOSECOLS" | "CHOOSEROWS"
+            "TAKE" | "DROP" | "TOCOL" | "TOROW" | "HSTACK" | "VSTACK" | "CHOOSECOLS" | "CHOOSEROWS" | "FLATTEN" | "ARRAY_CONSTRAIN"
         ) {
             return self.shape_function(name, args, pos, depth);
         }

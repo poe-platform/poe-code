@@ -655,3 +655,7 @@ mod editor_page_number_tests;
 #[cfg(test)]
 #[path = "spreadsheet/editor_precision_tests.rs"]
 mod editor_precision_tests;
+
+#[cfg(test)]
+#[path = "spreadsheet/editor_sheets_array_tests.rs"]
+mod editor_sheets_array_tests;

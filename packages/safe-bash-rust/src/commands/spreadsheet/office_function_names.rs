@@ -3,7 +3,7 @@
 // Recognition is independent of the evaluator's implemented functions.
 pub(in crate::commands) fn name(name: &str, excel: bool) -> Option<&str> {
     let exported = match name {
-        "ABS" | "ACCRINT" | "ACCRINTM" | "ACOS" | "ACOSH" | "ADDRESS" | "AMORDEGRC"
+        "FLATTEN" | "ARRAY_CONSTRAIN" | "ABS" | "ACCRINT" | "ACCRINTM" | "ACOS" | "ACOSH" | "ADDRESS" | "AMORDEGRC"
         | "AMORLINC" | "AND" | "AREAS" | "ASC" | "ASIN" | "ASINH" | "ATAN" | "ATAN2" | "ATANH"
         | "AVEDEV" | "AVERAGE" | "AVERAGEA" | "AVERAGEIF" | "AVERAGEIFS" | "B" | "BESSELI"
         | "BESSELJ" | "BESSELK" | "BESSELY" | "BETADIST" | "BETAINV" | "BIN2DEC" | "BIN2HEX"

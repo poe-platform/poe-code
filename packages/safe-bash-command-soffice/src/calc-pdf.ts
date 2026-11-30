@@ -501,19 +501,16 @@ export const calcPdf: Codec = {
         { source: "Gnumeric_XmlIO:sax", kind: "PrintInformation", disposition: "retained" as const, data: print }, ...(await calcCharts(book, sheet, context)), ...(await calcShapes(book, sheet, context))] });
     }
     const firstVisible = sheets.find(sheet => !sheet.visibility || sheet.visibility === "visible");
-    // In an empty ODS workbook, paint and print ranges do not choose the tab:
-    // Calc prints the first visible sheet, including that sheet's own paint.
-    const emptyOds = firstVisible?.view?.odf && !sheets.some(sheet => {
+    const printableSheets = sheets.filter(sheet => {
       tick();
       if (sheet.visibility && sheet.visibility !== "visible") return false;
-      return sheet.cells.some(cell => {
+      // ODS paint and ranges affect rendering, but only cell content or drawings
+      // select a sheet. The first-visible fallback below retains its own paint.
+      if (sheet.view?.odf) return sheet.cells.some(cell => {
         tick(); return cell.value.kind !== "blank" || !!cell.formula;
       }) || sheet.unsupportedRecords?.some(record => {
         tick(); return ["drawing", "wsDr", "Objects"].includes(record.kind);
       });
-    });
-    const printableSheets = sheets.filter(sheet => {
-      if (emptyOds) return sheet === firstVisible;
       // Calc skips unused tabs, but blank cells can still carry printable ink.
       // Keep drawings and print ranges even when the sheet has no cell values.
       const paintedStyle = (style: Cell["style"]) => {
@@ -534,11 +531,6 @@ export const calcPdf: Codec = {
         })
         || sheet.unsupportedRecords?.some(record => {
           tick();
-          // ODS stores styled blank cells as compact runs, outside sheet.cells.
-          if (record.source === "Gnumeric_OpenCalc:openoffice" && record.kind === "table-cell") {
-            const style = odfObject(odfObject(record.data)?.style);
-            return paintedStyle(styles.resolve(odfAttributes(style?.odf, odfNamespaces.style).name)?.style);
-          }
           // Conditional-format definitions alone do not put ink on the page.
           if (record.kind === "Styles") return odfChildren(record.data).some(region => {
             tick(); return odfChildren(region).some(style => { tick(); return paintedStyle({ gnumeric: style }); });

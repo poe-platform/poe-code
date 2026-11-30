@@ -68,7 +68,7 @@ for (const variant of ["fill", "range", "fill-only", "colored"]) {
   });
 }
 
-it("retains ODS blank fills, borders, drawings and print ranges while skipping hidden and unused sheets", async () => {
+for (const populated of [false, true]) it(`selects ODS content and drawings without selecting blank paint or ranges (populated=${populated})`, async () => {
   const ns = 'xmlns:office="urn:oasis:names:tc:opendocument:xmlns:office:1.0" xmlns:table="urn:oasis:names:tc:opendocument:xmlns:table:1.0" xmlns:text="urn:oasis:names:tc:opendocument:xmlns:text:1.0" xmlns:style="urn:oasis:names:tc:opendocument:xmlns:style:1.0" xmlns:fo="urn:oasis:names:tc:opendocument:xmlns:xsl-fo-compatible:1.0" xmlns:draw="urn:oasis:names:tc:opendocument:xmlns:drawing:1.0" xmlns:svg="urn:oasis:names:tc:opendocument:xmlns:svg-compatible:1.0"';
   const encode = (text: string) => new TextEncoder().encode(text);
   const input = createStoredZipArchive({
@@ -83,20 +83,23 @@ it("retains ODS blank fills, borders, drawings and print ranges while skipping h
     </office:automatic-styles><office:body><office:spreadsheet>
       <table:table table:name="Unused" table:style-name="sheet"><table:table-row><table:table-cell/></table:table-row></table:table>
       <table:table table:name="Hidden" table:style-name="hidden"><table:table-row><table:table-cell office:value-type="string"><text:p>SECRET</text:p></table:table-cell></table:table-row></table:table>
-      ${["fill", "border"].map(style => `<table:table table:name="${style}" table:style-name="sheet"><table:table-row><table:table-cell table:style-name="${style}"/></table:table-row></table:table>`).join("")}
-      <table:table table:name="Drawing" table:style-name="sheet"><table:shapes><draw:ellipse draw:style-name="shape" svg:width="60pt" svg:height="50pt" svg:x="0pt" svg:y="0pt"/></table:shapes></table:table>
+      ${["fill", "border"].map(style => `<table:table table:name="${style}" table:style-name="sheet"><table:table-row><table:table-cell table:style-name="${style}"${populated ? ' office:value-type="string"' : ""}>${populated ? "<text:p>SECOND</text:p>" : ""}</table:table-cell></table:table-row></table:table>`).join("")}
+      <table:table table:name="Shape" table:style-name="sheet"><table:shapes><draw:ellipse draw:style-name="shape" svg:width="60pt" svg:height="50pt" svg:x="0pt" svg:y="60pt"/></table:shapes></table:table>
       <table:table table:name="Range" table:style-name="sheet" table:print-ranges="Range.A1:Range.B2"><table:table-row><table:table-cell/></table:table-row></table:table>
+      <table:table table:name="Visible" table:style-name="sheet"><table:table-row><table:table-cell office:value-type="string"><text:p>VISIBLE</text:p></table:table-cell></table:table-row></table:table>
       <table:table table:name="UnusedLast" table:style-name="sheet"/>
     </office:spreadsheet></office:body></office:document-content>`)
   });
   const bytes = await convert(input, "buffered");
   assert.deepEqual(await convert(input, "command"), bytes);
   const pdf = PdfDocument.load(bytes);
-  assert.equal(pdf.pageCount, 4);
-  for (const [index, name] of ["fill", "border", "Drawing", "Range"].entries())
+  assert.equal(pdf.pageCount, populated ? 4 : 2);
+  for (const [index, name] of (populated ? ["fill", "border", "Shape", "Visible"] : ["Shape", "Visible"]).entries())
     assert.ok(pdf.getPage(index).extractText().includes(`${name} ${index + 1}`), pdf.extractText());
   assert.ok(!pdf.extractText().includes("SECRET"));
-  assert.ok(pdf.getPage(0).evaluateDisplayList().paths.some(path => path.fillColor?.g === 1));
-  assert.ok(pdf.getPage(1).evaluateDisplayList().paths.some(path => path.strokeColor));
-  assert.equal(pdf.getPage(2).evaluateDisplayList().images.length, 1);
+  if (populated) {
+    assert.ok(pdf.getPage(0).evaluateDisplayList().paths.some(path => path.fillColor?.g === 1));
+    assert.ok(pdf.getPage(1).evaluateDisplayList().paths.some(path => path.strokeColor));
+  }
+  assert.equal(pdf.getPage(populated ? 2 : 0).evaluateDisplayList().images.length, 1);
 });

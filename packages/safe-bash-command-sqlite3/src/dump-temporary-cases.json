@@ -1,0 +1,32 @@
+[
+  {
+    "name": ".dump",
+    "sql": "CREATE TABLE keep(v);\nCREATE TEMP TABLE transient(v);\nCREATE INDEX temp.temp_idx ON transient(v);\nCREATE TEMP TRIGGER temp_on_keep AFTER INSERT ON keep BEGIN INSERT INTO transient VALUES(new.v); END;\nCREATE TEMP TABLE temp_seq(id INTEGER PRIMARY KEY AUTOINCREMENT);\nINSERT INTO keep VALUES(7);\nINSERT INTO temp_seq DEFAULT VALUES;\n.parameter set @hidden 42\n.dump\n",
+    "stdout": "PRAGMA foreign_keys=OFF;\nBEGIN TRANSACTION;\nCREATE TABLE keep(v);\nINSERT INTO keep VALUES(7);\nCOMMIT;\n"
+  },
+  {
+    "name": ".dump --data-only",
+    "sql": "CREATE TABLE keep(v);\nCREATE TEMP TABLE transient(v);\nCREATE INDEX temp.temp_idx ON transient(v);\nCREATE TEMP TRIGGER temp_on_keep AFTER INSERT ON keep BEGIN INSERT INTO transient VALUES(new.v); END;\nCREATE TEMP TABLE temp_seq(id INTEGER PRIMARY KEY AUTOINCREMENT);\nINSERT INTO keep VALUES(7);\nINSERT INTO temp_seq DEFAULT VALUES;\n.parameter set @hidden 42\n.dump --data-only\n",
+    "stdout": "INSERT INTO keep VALUES(7);\n"
+  },
+  {
+    "name": ".dump --preserve-rowids",
+    "sql": "CREATE TABLE keep(v);\nCREATE TEMP TABLE transient(v);\nCREATE INDEX temp.temp_idx ON transient(v);\nCREATE TEMP TRIGGER temp_on_keep AFTER INSERT ON keep BEGIN INSERT INTO transient VALUES(new.v); END;\nCREATE TEMP TABLE temp_seq(id INTEGER PRIMARY KEY AUTOINCREMENT);\nINSERT INTO keep VALUES(7);\nINSERT INTO temp_seq DEFAULT VALUES;\n.parameter set @hidden 42\n.dump --preserve-rowids\n",
+    "stdout": "PRAGMA foreign_keys=OFF;\nBEGIN TRANSACTION;\nCREATE TABLE keep(v);\nINSERT INTO keep(rowid,v) VALUES(1,7);\nCOMMIT;\n"
+  },
+  {
+    "name": ".dump transient",
+    "sql": "CREATE TABLE keep(v);\nCREATE TEMP TABLE transient(v);\nCREATE INDEX temp.temp_idx ON transient(v);\nCREATE TEMP TRIGGER temp_on_keep AFTER INSERT ON keep BEGIN INSERT INTO transient VALUES(new.v); END;\nCREATE TEMP TABLE temp_seq(id INTEGER PRIMARY KEY AUTOINCREMENT);\nINSERT INTO keep VALUES(7);\nINSERT INTO temp_seq DEFAULT VALUES;\n.parameter set @hidden 42\n.dump transient\n",
+    "stdout": "PRAGMA foreign_keys=OFF;\nBEGIN TRANSACTION;\nCOMMIT;\n"
+  },
+  {
+    "name": ".dump sqlite_parameters",
+    "sql": "CREATE TABLE keep(v);\nCREATE TEMP TABLE transient(v);\nCREATE INDEX temp.temp_idx ON transient(v);\nCREATE TEMP TRIGGER temp_on_keep AFTER INSERT ON keep BEGIN INSERT INTO transient VALUES(new.v); END;\nCREATE TEMP TABLE temp_seq(id INTEGER PRIMARY KEY AUTOINCREMENT);\nINSERT INTO keep VALUES(7);\nINSERT INTO temp_seq DEFAULT VALUES;\n.parameter set @hidden 42\n.dump sqlite_parameters\n",
+    "stdout": "PRAGMA foreign_keys=OFF;\nBEGIN TRANSACTION;\nCOMMIT;\n"
+  },
+  {
+    "name": ".dump --nosys",
+    "sql": "CREATE TABLE keep(v);\nCREATE TEMP TABLE transient(v);\nCREATE INDEX temp.temp_idx ON transient(v);\nCREATE TEMP TRIGGER temp_on_keep AFTER INSERT ON keep BEGIN INSERT INTO transient VALUES(new.v); END;\nCREATE TEMP TABLE temp_seq(id INTEGER PRIMARY KEY AUTOINCREMENT);\nINSERT INTO keep VALUES(7);\nINSERT INTO temp_seq DEFAULT VALUES;\n.parameter set @hidden 42\n.dump --nosys\n",
+    "stdout": "PRAGMA foreign_keys=OFF;\nBEGIN TRANSACTION;\nCREATE TABLE keep(v);\nINSERT INTO keep VALUES(7);\nCOMMIT;\n"
+  }
+]

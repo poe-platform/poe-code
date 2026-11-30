@@ -24165,7 +24165,7 @@ fn cmd_sqlite3(args: &[String], stdin: &str, cwd: &str, fs: &dyn SafeBashFs) -> 
                 dump_s.push_str(";\n");
             }
             for trigger in &tables.triggers {
-                if !trigger.table.starts_with(SQL_TEMP_PREFIX) {
+                if !trigger.temporary && !trigger.table.starts_with(SQL_TEMP_PREFIX) {
                     dump_s.push_str(&sql_trigger_create_statement(trigger));
                     dump_s.push_str(";\n");
                 }

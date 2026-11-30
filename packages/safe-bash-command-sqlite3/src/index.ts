@@ -114,15 +114,15 @@ export interface SqliteEngineInstance {
   exec?(sql: string, positionalParams?: SqlValue[]): Promise<QueryResultSet[]> | QueryResultSet[];
   loadFromBytes?(bytes: Uint8Array): Promise<void> | void;
   serializeToBytes?(): Promise<Uint8Array> | Uint8Array;
-  readonly tables?: Map<string, { name: string; sql: string; columns: { name: string; generatedExpr?: string | undefined }[]; rows: { data: Record<string, SqlValue>; rowid?: number }[] }> | undefined;
+  readonly tables?: Map<string, { name: string; sql: string; temporary?: boolean; columns: { name: string; generatedExpr?: string | undefined }[]; rows: { data: Record<string, SqlValue>; rowid?: number }[] }> | undefined;
   readonly indexes?: Map<string, { name: string; tableName: string; sql: string }> | undefined;
   readonly views?: Map<string, { name: string; sql: string }> | undefined;
-  readonly triggers?: Map<string, { name: string; tableName: string; sql: string }> | undefined;
+  readonly triggers?: Map<string, { name: string; tableName: string; sql: string; temporary?: boolean }> | undefined;
   readonly parameters?: Map<string, SqlValue> | undefined;
   readonly inTransaction?: boolean | undefined;
   readonly lastChanges?: number | undefined;
   readonly totalChanges?: number | undefined;
-  findTable?(name: string): { name: string; sql: string; columns: { name: string; generatedExpr?: string | undefined }[]; rows: { data: Record<string, SqlValue>; rowid?: number }[] } | undefined;
+  findTable?(name: string): { name: string; sql: string; temporary?: boolean; columns: { name: string; generatedExpr?: string | undefined }[]; rows: { data: Record<string, SqlValue>; rowid?: number }[] } | undefined;
 }
 
 export interface CloudflareSqlStorageCursor {
@@ -1063,7 +1063,7 @@ export function createSqlite3Command(options: Sqlite3CommandsOptions = {}): Comm
               if (!options.dataOnly && selected(name)) yield schema;
             }
             for (const tbl of db.tables.values()) {
-              if (virtualTables.has(tbl.name)) continue;
+              if (tbl.temporary || virtualTables.has(tbl.name)) continue;
               if (!selected(tbl.name)) {
                 continue;
               }
@@ -1086,12 +1086,13 @@ export function createSqlite3Command(options: Sqlite3CommandsOptions = {}): Comm
             }
             if (options.all && !options.noSys && db instanceof SqliteDatabase) {
               for (const tbl of db.tables.values()) {
-                if (!tbl.columns.some(column => column.autoIncrement)) continue;
+                if (tbl.temporary || !tbl.columns.some(column => column.autoIncrement)) continue;
                 yield `DELETE FROM sqlite_sequence WHERE name=${formatSqlQuote(tbl.name)};\n`;
                 if (tbl.maxAutoInc > 0) yield `INSERT INTO sqlite_sequence VALUES(${formatSqlQuote(tbl.name)},${tbl.maxAutoInc});\n`;
               }
             }
             for (const idx of db.indexes?.values() ?? []) {
+              if (db.findTable?.(idx.tableName)?.temporary) continue;
               if (!options.dataOnly && selected(idx.name)) {
                 yield `${idx.sql.replace(/;*\s*$/, "")};` + "\n";
               }
@@ -1102,6 +1103,7 @@ export function createSqlite3Command(options: Sqlite3CommandsOptions = {}): Comm
               }
             }
             for (const tr of db.triggers?.values() ?? []) {
+              if (tr.temporary) continue;
               if (!options.dataOnly && selected(tr.name)) {
                 yield `${tr.sql.replace(/;*\s*$/, "")};` + "\n";
               }
@@ -1936,7 +1938,7 @@ export function evalSyncSqlite3(
           if (!options.dataOnly && selected(name)) dumpLines.push(schema.trimEnd());
         }
         for (const tbl of db.tables.values()) {
-          if (virtualTables.has(tbl.name)) continue;
+          if (tbl.temporary || virtualTables.has(tbl.name)) continue;
           if (!selected(tbl.name)) continue;
           if (!options.dataOnly) dumpLines.push(tbl.name === "sqlite_stat1" ? "ANALYZE sqlite_schema;" : `${tbl.sql.replace(/;*\s*$/, "")};`);
           const columns = tbl.columns.filter(column => !column.generatedExpr);
@@ -1949,18 +1951,20 @@ export function evalSyncSqlite3(
         }
         if (options.all && !options.noSys) {
           for (const tbl of db.tables.values()) {
-            if (!tbl.columns.some(column => column.autoIncrement)) continue;
+            if (tbl.temporary || !tbl.columns.some(column => column.autoIncrement)) continue;
             dumpLines.push(`DELETE FROM sqlite_sequence WHERE name=${formatSqlQuote(tbl.name)};`);
             if (tbl.maxAutoInc > 0) dumpLines.push(`INSERT INTO sqlite_sequence VALUES(${formatSqlQuote(tbl.name)},${tbl.maxAutoInc});`);
           }
         }
         for (const idx of db.indexes.values()) {
+          if (db.findTable?.(idx.tableName)?.temporary) continue;
           if (!options.dataOnly && selected(idx.name)) dumpLines.push(`${idx.sql.replace(/;*\s*$/, "")};`);
         }
         for (const v of db.views.values()) {
           if (!options.dataOnly && selected(v.name)) dumpLines.push(`${v.sql.replace(/;*\s*$/, "")};`);
         }
         for (const tr of db.triggers.values()) {
+          if (tr.temporary) continue;
           if (!options.dataOnly && selected(tr.name)) dumpLines.push(`${tr.sql.replace(/;*\s*$/, "")};`);
         }
         if (!options.dataOnly) dumpLines.push("COMMIT;");

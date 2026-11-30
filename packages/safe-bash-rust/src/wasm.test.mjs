@@ -25745,3 +25745,4 @@ import "./zgrep-binary.wasm.test.mjs";
 import "./sqlite-parameter-usage.wasm.test.mjs";
 
 import "./sqlite-parameter-table.wasm.test.mjs";
+import "./sqlite-dump-temporary.wasm.test.mjs";

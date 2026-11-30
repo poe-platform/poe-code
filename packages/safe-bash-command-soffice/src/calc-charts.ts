@@ -212,7 +212,7 @@ export async function calcCharts(book: Workbook, sheet: Sheet, context: Capabili
         drawFill(0, 0, width, height, paint, rgb(paint["fill-color"] ?? "#ffffff"));
       }
     }
-    const titleNode = descendants(xml, "title")[0], title = text(titleNode) || (!odf && titleNode ? "Chart Title" : "");
+    const titleNode = child(odf ? xml : child(xml, "chart"), "title"), title = text(titleNode) || (!odf && titleNode ? "Chart Title" : "");
     if (title) page.drawText(title, { x: width / 2 - title.length * 3.5, y: height - 18, size: 14 });
     if (scatter) {
       // Feed retained chart styles to the same ODF number-format reader as cells.
@@ -358,6 +358,18 @@ export async function calcCharts(book: Workbook, sheet: Sheet, context: Capabili
         for (let index = numbers.length - 2; index < numbers.length; index++) { const h = Math.abs(numbers[index]!) / sum * barHeight; page.drawRect({ x: left, y: bottom, width: barWidth, height: h, fill: colors[index]! }); bottom += h; }
         for (const sign of [-1, 1]) page.drawLine({ x1: cx + radius * 0.7, y1: cy + sign * radius * 0.7, x2: left, y2: cy + sign * barHeight / 2, strokeWidth: 0.5 });
       }
+    }
+    if (cartesian) for (const axis of children(plotNode).filter(value => odfObject(value)?.name === "axis")) {
+      const title = child(axis, "title"), label = text(title);
+      if (!label) continue;
+      tick();
+      const a = attributes(title), style = styles.get(a["style-name"]);
+      const size = length(attributes(child(style, "text-properties"))["font-size"], 9);
+      const angle = Number(attributes(child(style, "chart-properties"))["rotation-angle"] ?? 0) * Math.PI / 180;
+      if (!Number.isFinite(angle)) throw new Error("Invalid Calc axis title rotation");
+      // ODF anchors the title's text box; PDF text positions its baseline.
+      page.drawText(label, { x: length(a.x) + Math.sin(angle) * size,
+        y: height - length(a.y) - Math.cos(angle) * size, size, rotateRadians: angle });
     }
     if (legend) {
       const a = attributes(legend), left = odf ? length(a.x, width - 40) : 12, top = odf ? length(a.y, 20) : height - colors.length * 12 - 8;

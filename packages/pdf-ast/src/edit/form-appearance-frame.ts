@@ -22,9 +22,17 @@ function color(values: number[], stroke = false): string {
   return `${values.join(" ")} ${stroke ? operator.toUpperCase() : operator}`;
 }
 
-/** Resolve widget decoration for both buffered and retained appearance writers. */
-export function* formAppearanceFrameSteps(widget: PdfCosDict, width: number, height: number): FrameWork<string> {
+/** Resolve widget geometry and decoration for both appearance writers. */
+export function* formAppearanceFrameSteps(widget: PdfCosDict, width: number, height: number): FrameWork<{ width: number; height: number; matrix: number[]; content: string }> {
   const mk = yield dictGet(widget, "MK"), bs = yield dictGet(widget, "BS");
+  const rotationNode = yield mk?.kind === "dict" ? dictGet(mk, "R") : undefined;
+  const rotation = rotationNode?.kind === "number" ? ((rotationNode.value % 360) + 360) % 360 : 0;
+  // Lay out text and decorations in the unrotated box, then map that box into
+  // the widget rectangle using the appearance XObject's matrix.
+  const matrix = rotation === 90 ? [0, 1, -1, 0, width, 0]
+    : rotation === 180 ? [-1, 0, 0, -1, width, height]
+    : rotation === 270 ? [0, -1, 1, 0, 0, height] : [1, 0, 0, 1, 0, 0];
+  if (rotation === 90 || rotation === 270) [width, height] = [height, width];
   const background = yield* numbers(mk?.kind === "dict" ? dictGet(mk, "BG") : undefined, 4);
   const borderColor = yield* numbers(mk?.kind === "dict" ? dictGet(mk, "BC") : undefined, 4);
   let output = background.length ? `${color(background)} 0 0 ${width} ${height} re f ` : "";
@@ -52,5 +60,5 @@ export function* formAppearanceFrameSteps(widget: PdfCosDict, width: number, hei
     }
   }
   // Keep decoration colors, stroke width and dash isolated from text graphics state.
-  return output ? `q ${output}Q\n` : "";
+  return { width, height, matrix, content: output ? `q ${output}Q\n` : "" };
 }

@@ -320,6 +320,10 @@ function synthesizeTextAppearanceStream(
       height = Math.max(10, Math.abs(r3.value - r1.value));
     }
   }
+  const frame = formAppearanceFrameSteps(targetDict, width, height);
+  let step = frame.next();
+  while (!step.done) step = frame.next(doc.resolve(step.value));
+  ({ width, height } = step.value);
   const parentDict = doc.resolveDict(dictGet(targetDict, "Parent"));
   const catalog = doc.resolveDict(doc.rootRef);
   const acroFormDict = catalog ? doc.resolveDict(dictGet(catalog, "AcroForm")) : undefined;
@@ -371,16 +375,14 @@ function synthesizeTextAppearanceStream(
       .join(" ");
   }
   const colorPrefix = da.colorOp ? `${da.colorOp} ` : "";
-  const frame = formAppearanceFrameSteps(targetDict, width, height);
-  let step = frame.next();
-  while (!step.done) step = frame.next(doc.resolve(step.value));
-  const contentStr = `${step.value}/Tx BMC q BT ${colorPrefix}/F1 ${da.fontSize} Tf ${tjOps} ET Q EMC\n`;
+  const contentStr = `${step.value.content}/Tx BMC q BT ${colorPrefix}/F1 ${da.fontSize} Tf ${tjOps} ET Q EMC\n`;
   const formStream = cosStream(new TextEncoder().encode(contentStr), {
     dict: cosDict({
       Type: cosName("XObject"),
       Subtype: cosName("Form"),
       FormType: cosNumber(1),
       BBox: cosArray([cosNumber(0), cosNumber(0), cosNumber(width), cosNumber(height)]),
+      Matrix: cosArray(step.value.matrix.map(v => cosNumber(v))),
       Resources: cosDict({
         Font: cosDict({ F1: helvRef }),
       }),

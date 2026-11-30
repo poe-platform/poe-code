@@ -3358,6 +3358,7 @@ impl<'a> Calculation<'a> {
                     && !bessel_function
                     && !random_between
                     && !multiple_rounding
+                    && !(mathematical_function && self.dynamic.is_some())
                     && !unit_conversion
                 {
                     match value {

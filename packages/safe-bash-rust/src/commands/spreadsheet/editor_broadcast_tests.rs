@@ -134,3 +134,51 @@ fn broadcast_coordinate_reductions_keep_missing_values_and_operand_order() {
         }
     }
 }
+
+// IronCalc test_arrays_and_errors::power, extended across the shared
+// mathematical argument path and to literal errors and transactional limits.
+#[test]
+fn broadcast_mathematical_errors_retain_array_shapes_and_element_order() {
+    for function in ["POWER", "ATAN2", "QUOTIENT", "LOG", "MROUND"] {
+        for (arguments, want) in [
+            ("A1:C1,1/0", ["#DIV/0!", "#DIV/0!", "#DIV/0!"]),
+            ("NA(),A1:C1", ["#N/A", "#N/A", "#N/A"]),
+            ("{1,#NUM!,3},1/0", ["#DIV/0!", "#NUM!", "#DIV/0!"]),
+            ("{1,2,3},#N/A", ["#N/A", "#N/A", "#N/A"]),
+        ] {
+            let formula = format!("={function}({arguments})");
+            let mut book = Spreadsheet::new();
+            book.edit(
+                &[
+                    (0, 0, 0, "1"),
+                    (0, 0, 1, "2"),
+                    (0, 0, 2, "3"),
+                    (0, 4, 0, &formula),
+                ],
+                LIMIT,
+            )
+            .unwrap();
+            for (column, want) in want.iter().enumerate() {
+                assert_eq!(
+                    book.display(0, 4, column, LIMIT).unwrap(),
+                    *want,
+                    "{formula}: {column}"
+                );
+            }
+            assert_eq!(book.display(0, 4, 3, LIMIT).unwrap(), "");
+        }
+    }
+    let mut book = Spreadsheet::new();
+    book.edit(&[(0, 0, 0, "=LAMBDA(x,POWER(x,NA()))({1;2})")], LIMIT)
+        .unwrap();
+    let json = book.to_json();
+    assert!(book.edit(&[(0, 5, 3, "=POWER(NA(),A:C)")], 20_000).is_err());
+    assert_eq!(book.to_json(), json);
+    let json = Spreadsheet::from_json(&json, LIMIT).unwrap();
+    let xlsx = Spreadsheet::import_xlsx(&book.export_xlsx(LIMIT).unwrap(), LIMIT).unwrap();
+    for restored in [book, json, xlsx] {
+        assert_eq!(restored.display(0, 0, 0, LIMIT).unwrap(), "#N/A");
+        assert_eq!(restored.display(0, 1, 0, LIMIT).unwrap(), "#N/A");
+        assert_eq!(restored.display(0, 2, 0, LIMIT).unwrap(), "");
+    }
+}

@@ -2491,7 +2491,11 @@ fn evaluate(
             let yq = vars.yq.unwrap();
             yq.next
                 .set(input.document.map_or(yq.docs.len() + 1, |index| index + 1));
-            let paths = super::resolve_jq_lhs_paths(left, &input.value, vars)?;
+            let style_target = matches!(op, "=" | "|=")
+                .then(|| jq_parser::yq_style_target(left))
+                .flatten();
+            let paths =
+                super::resolve_jq_lhs_paths(style_target.unwrap_or(left), &input.value, vars)?;
             // Plain assignment evaluates its RHS before changing any target.
             let values = if op == "=" {
                 Some(collect(right, std::slice::from_ref(input), vars, bindings)?.0)

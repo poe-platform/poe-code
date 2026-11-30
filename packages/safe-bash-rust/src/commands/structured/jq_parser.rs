@@ -603,6 +603,36 @@ pub(super) enum Binary<'a> {
     LiteralChain { left: &'a str, suffix: &'a str },
 }
 
+// A trailing style operator selects presentation; a field named .style does not.
+pub(super) fn yq_style_target(mut source: &str) -> Option<&str> {
+    source = source.trim();
+    while super::is_matching_outer_delim(source, '(', ')') {
+        source = source[1..source.len() - 1].trim();
+    }
+    let mut lexer = Lexer::new(source);
+    let mut previous = "";
+    let mut end = 0;
+    loop {
+        let token = lexer.next().ok()?;
+        if token.kind == Kind::End {
+            return None;
+        }
+        if token.kind == Kind::Name
+            && token.text == "style"
+            && !(matches!(previous, "." | "$") && end == token.at)
+            && lexer.pos == source.len()
+        {
+            let target = source[..token.at].trim_end();
+            if target.ends_with('|') {
+                return None;
+            }
+            return Some(if target.is_empty() { "." } else { target });
+        }
+        previous = token.text;
+        end = token.at + token.text.len();
+    }
+}
+
 pub(super) fn binary(source: &str, yq: bool) -> Option<Binary<'_>> {
     let mut lexer = Lexer::new(source);
     let mut lowest = u8::MAX;

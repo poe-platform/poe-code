@@ -36,3 +36,11 @@ it("skips hidden axes without allocating grid edges for them", () => {
     column: index => ({start: 0, size: index === 0 ? 0 : 40})}, tick);
   expect(lines).toHaveLength(4);
 });
+
+it.each(["Bottom", "Right"] as const)("does not import next-page %s borders when a label overflows the final printed column", side => {
+  const border: CellPrintBorder = {side, style: 1, color: [0, 0, 0], alpha: 1};
+  const bordered = {...options, borders: () => [border]};
+  const expected = printSharedBorders(area, bordered, tick);
+  const spans = new Map([[0, [{left: 40, right: 160}]]]);
+  expect(printSharedBorders(area, {...bordered, spans}, tick)).toEqual(expected);
+});

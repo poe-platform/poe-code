@@ -15,17 +15,8 @@ export function printSharedBorders(area: Range, options: {
   merges: readonly Range[];
   spans: ReadonlyMap<number, readonly {left: number; right: number}[]>;
 }, tick: () => void) {
-  // Native print ranges include the columns occupied by displayed spans.
-  // Text may reach past the last allocated cell without adding workbook cells.
-  let endColumn = area.endColumn;
-  for (const [row, spans] of options.spans) {
-    tick();
-    if (row < area.startRow || row > area.endRow) continue;
-    for (const span of spans) {
-      while (options.column(endColumn).start + options.column(endColumn).size < span.right) {tick(); endColumn++;}
-    }
-  }
-  area = {...area, endColumn};
+  // Text overflow suppresses intersecting edges but does not extend the
+  // printed cell range into neighboring pages.
   let first = area.startColumn;
   while (first <= area.endColumn && options.hiddenColumns.has(first)) {tick(); first++;}
   if (first > area.endColumn) return [];

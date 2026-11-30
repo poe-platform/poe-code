@@ -79,18 +79,39 @@ impl Calculation<'_> {
             return Some(Value::Error("#DIV/0!"));
         }
         self.work = self.work.checked_sub(pairs.len().checked_mul(64)?)?;
+        self.result_format = None;
+        let minimum = pairs.iter().map(|p| p.0).fold(f64::INFINITY, f64::min);
+        let maximum = pairs.iter().map(|p| p.0).fold(f64::NEG_INFINITY, f64::max);
+        if minimum == maximum {
+            return Some(Value::Number(minimum));
+        }
+        let scale = minimum.abs().max(maximum.abs());
+        // Scale subnormal values up before multiplication to retain their bits.
+        let scale = if scale < f64::MIN_POSITIVE { scale } else { 1. };
         let weights = sum(pairs.iter().map(|(_, w)| w / maximum_weight));
-        let total = sum(pairs.iter().map(|(v, w)| scaled(*v, *w, maximum_weight)));
+        let term = |&(value, weight): &(f64, f64)| {
+            let value = value / scale;
+            let ratio = weight / maximum_weight;
+            if ratio.is_normal() {
+                value * ratio
+            } else {
+                scaled(value, weight, maximum_weight)
+            }
+        };
+        let total = sum(pairs.iter().map(term));
         // Divide before summing only if the intermediate total overflows.
         // Otherwise retain tiny terms that premature division would underflow.
         let average = if total.is_finite() {
             total / weights
         } else {
-            sum(pairs
-                .iter()
-                .map(|(v, w)| scaled(*v, *w, maximum_weight) / weights))
+            let mean = sum(pairs.iter().map(|p| term(p) / weights));
+            if mean.is_finite() {
+                mean
+            } else {
+                // Leave headroom for rounding when the finite mean is near MAX.
+                sum(pairs.iter().map(|p| term(p) / weights / 2.)) * 2.
+            }
         };
-        self.result_format = None;
-        Some(Value::number(average))
+        Some(Value::number((average * scale).clamp(minimum, maximum)))
     }
 }

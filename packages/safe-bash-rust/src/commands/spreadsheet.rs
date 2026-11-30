@@ -693,3 +693,7 @@ mod editor_sheets_split_tests;
 #[cfg(test)]
 #[path = "spreadsheet/editor_google_formula_tests.rs"]
 mod editor_google_formula_tests;
+
+#[cfg(test)]
+#[path = "spreadsheet/editor_weighted_average_compat_tests.rs"]
+mod editor_weighted_average_compat_tests;

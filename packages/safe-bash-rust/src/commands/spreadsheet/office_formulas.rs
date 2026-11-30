@@ -4672,6 +4672,9 @@ mod tests {
             ("IF()", "Err:511"),
             ("IF(1,2,3,4)", "Err:504"),
             ("HYPGEOMDIST()", "Err:511"),
+            ("OFFSET()", "Err:511"),
+            ("OFFSET(A1,1)", "Err:511"),
+            ("OFFSET(A1,1,0,1,1,1)", "Err:504"),
             ("_xlfn.HYPGEOM.DIST(1,4,12,20)", "Err:511"),
             ("_xlfn.HYPGEOM.DIST(1,4,12,20,1,0)", "Err:504"),
             ("TYPE()", "Err:511"),
@@ -4723,6 +4726,8 @@ mod tests {
         .chain([
             ("_xlfn.HYPGEOM.DIST(5,4,12,20,1)", "Err:502", "#NUM!"),
             ("ROW(3)", "Err:504", "#VALUE!"),
+            ("OFFSET(3,0,0)", "Err:504", "#VALUE!"),
+            ("OFFSET({1;2},0,0)", "Err:504", "#VALUE!"),
             (r#"COLUMN("C")"#, "Err:504", "#VALUE!"),
         ]) {
             for editor in [false, true] {

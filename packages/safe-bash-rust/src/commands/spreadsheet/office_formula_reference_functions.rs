@@ -485,7 +485,11 @@ impl Calculation<'_> {
             let (a, b) = match get(0) {
                 Some(Value::Single(a)) => (a, a),
                 Some(Value::Range(a, b)) => (a, b),
-                _ => return Some(Value::Error("Err:504")),
+                _ => return Some(Value::Error(if self.dynamic.is_some() {
+                    "#VALUE!"
+                } else {
+                    "Err:504"
+                })),
             };
             let row = a.1.min(b.1) as f64 + number(1, 0.);
             let column = a.2.min(b.2) as f64 + number(2, 0.);

@@ -204,3 +204,128 @@ fn pivot_source_batches_resolve_exact_identities_without_name_shadowing() {
     );
     assert_eq!(book.to_json(), before);
 }
+
+// FILTER's value/reference distinction follows IronCalc f9366200
+// test_spill_functions::filter_if_empty_range_is_its_values (LICENSE.IronCalc).
+#[test]
+fn offset_rejects_values_with_catchable_errors_after_reopening() {
+    let cases = [
+        ("OFFSET()", "#ERROR!"),
+        ("OFFSET(D1,1)", "#ERROR!"),
+        ("OFFSET(D1,1,0,1,1,1)", "#ERROR!"),
+        ("OFFSET(1/0,1)", "#ERROR!"),
+        ("OFFSET(1,0,0)", "#VALUE!"),
+        ("OFFSET(\"D1\",0,0)", "#VALUE!"),
+        ("OFFSET({10;20},1,0)", "#VALUE!"),
+        ("OFFSET(FILTER(A1:A1,B1:B1,D1:D2),1,0)", "#VALUE!"),
+        ("OFFSET(FILTER(D1:D2,D1:D2>0),1,0)", "#VALUE!"),
+        ("OFFSET(FILTER(A1:A1,B1:B1,D1),0,0)", "#VALUE!"),
+        ("OFFSET(1/0,0,0)", "#DIV/0!"),
+        ("OFFSET(#REF!,0,0)", "#REF!"),
+        ("OFFSET(D1,-1,0)", "#REF!"),
+        ("OFFSET(D1,0,0,0)", "#VALUE!"),
+    ];
+    let mut book = Spreadsheet::new();
+    book.edit(
+        &[
+            (0, 0, 0, "x"),
+            (0, 0, 1, "FALSE"),
+            (0, 0, 3, "10"),
+            (0, 1, 3, "20"),
+        ],
+        LIMIT,
+    )
+    .unwrap();
+    let formulas: Vec<_> = cases
+        .iter()
+        .map(|(formula, _)| {
+            [
+                format!("={formula}"),
+                format!("=IFERROR({formula},42)"),
+                format!("=ISERROR({formula})"),
+                format!("=IF(FALSE,{formula},7)"),
+            ]
+        })
+        .collect();
+    let edits: Vec<_> = formulas
+        .iter()
+        .enumerate()
+        .flat_map(|(row, values)| {
+            values
+                .iter()
+                .enumerate()
+                .map(move |(column, value)| (0, row, column + 5, value.as_str()))
+        })
+        .collect();
+    book.edit(&edits, LIMIT).unwrap();
+    for mut restored in [
+        Spreadsheet::from_json(&book.to_json(), LIMIT).unwrap(),
+        Spreadsheet::import_xlsx(&book.export_xlsx(LIMIT).unwrap(), LIMIT).unwrap(),
+        book,
+    ] {
+        restored.edit(&[(0, 0, 3, "11")], LIMIT).unwrap();
+        let mut failures = Vec::new();
+        for (row, (formula, error)) in cases.iter().enumerate() {
+            for (column, expected) in [*error, "42", "TRUE", "7"].iter().enumerate() {
+                let value = restored.display(0, row, column + 5, LIMIT).unwrap();
+                if value != *expected {
+                    failures.push(format!("{formula} column {column}: {value} != {expected}"));
+                }
+            }
+        }
+        assert!(failures.is_empty(), "{}", failures.join("\n"));
+    }
+}
+
+#[test]
+fn filter_fallbacks_are_values_while_offset_preserves_real_references() {
+    let mut book = Spreadsheet::new();
+    book.edit(
+        &[
+            (0, 0, 0, "x"),
+            (0, 0, 1, "FALSE"),
+            (0, 0, 3, "10"),
+            (0, 1, 3, "20"),
+            (0, 0, 5, "=FILTER(A1:A1,B1:B1,D1:D2)"),
+        ],
+        LIMIT,
+    )
+    .unwrap();
+    let cases = [
+        ("=SUM(FILTER(A1:A1,B1:B1,D1:D2))", "30"),
+        ("=ROW(FILTER(A1:A1,B1:B1,D1:D2))", "#VALUE!"),
+        ("=ISREF(FILTER(A1:A1,B1:B1,D1:D2))", "FALSE"),
+        ("=FILTER(A1:A1,B1:B1,D1)+1", "11"),
+        ("=OFFSET(D1,1,0)", "20"),
+        ("=SUM(OFFSET(D1,0,0,2))", "30"),
+        ("=OFFSET(INDEX(D1:D2,1),1,0)", "20"),
+        ("=ROW(OFFSET(D1,1,0))", "2"),
+        ("=ISREF(OFFSET(D1,0,0,2))", "TRUE"),
+    ];
+    let edits: Vec<_> = cases
+        .iter()
+        .enumerate()
+        .map(|(row, (formula, _))| (0, row, 7, *formula))
+        .collect();
+    book.edit(&edits, LIMIT).unwrap();
+    for mut restored in [
+        Spreadsheet::from_json(&book.to_json(), LIMIT).unwrap(),
+        Spreadsheet::import_xlsx(&book.export_xlsx(LIMIT).unwrap(), LIMIT).unwrap(),
+        book,
+    ] {
+        restored.edit(&[(0, 0, 10, "Recalculate")], LIMIT).unwrap();
+        for (row, (formula, expected)) in cases.iter().enumerate() {
+            assert_eq!(
+                restored.display(0, row, 7, LIMIT).unwrap(),
+                *expected,
+                "{formula}"
+            );
+        }
+        assert_eq!(restored.display(0, 0, 5, LIMIT).unwrap(), "10");
+        assert_eq!(restored.display(0, 1, 5, LIMIT).unwrap(), "20");
+        restored.edit(&[(0, 1, 3, "25")], LIMIT).unwrap();
+        assert_eq!(restored.display(0, 1, 5, LIMIT).unwrap(), "25");
+        assert_eq!(restored.display(0, 0, 7, LIMIT).unwrap(), "35");
+        assert_eq!(restored.display(0, 4, 7, LIMIT).unwrap(), "25");
+    }
+}

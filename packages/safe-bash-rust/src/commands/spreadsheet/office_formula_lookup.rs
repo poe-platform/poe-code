@@ -81,7 +81,7 @@ impl Calculation<'_> {
             _ => return None,
         };
         if nodes.len() < minimum || nodes.len() > types.len() {
-            if matches!(name, "ADDRESS" | "XMATCH" | "XLOOKUP" | "ROW" | "COLUMN" | "TRANSPOSE")
+            if matches!(name, "ADDRESS" | "XMATCH" | "XLOOKUP" | "ROW" | "COLUMN" | "TRANSPOSE" | "OFFSET")
                 && self.dynamic.is_some()
             {
                 return Some(Value::Error("#ERROR!"));
@@ -181,7 +181,7 @@ impl Calculation<'_> {
                         Value::Single(_) | Value::Range(..) | Value::Matrix(..)
                     )
                 {
-                    return Some(Value::Error(if name == "OFFSET" {
+                    return Some(Value::Error(if name == "OFFSET" && self.dynamic.is_none() {
                         "Err:504"
                     } else {
                         "#VALUE!"

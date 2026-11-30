@@ -2,6 +2,7 @@ import assert from "node:assert/strict";
 import { it } from "node:test";
 import * as XLSX from "@e965/xlsx";
 import { MemoryFileSystem } from "@poe-code/safe-fs/core";
+import { xlsxDisplayText } from "./xlsx-dates.js";
 import { runSofficeCli, runSofficeCliSync, runSofficeFileCli } from "./index.js";
 
 for (const date1904 of [false, true]) for (const format of ["csv", "html"]) {
@@ -81,4 +82,20 @@ for (const route of ["sync", "async", "file"]) for (const date1904 of [false, tr
       else assert.ok(text.includes(`<tr>${values.map(value => `<td>${value}</td>`).join("")}</tr>`), text);
     });
   }
+}
+
+for (const [value, format, expected] of [
+  [0.23400499999999999, "h:mm:ss;@", "05:36:58.032"],
+  [0.65400539999999996, "h:mm:ss;@", "15:41:46.06656"],
+  [20191.1234567 / 86400, "h:mm:ss", "05:36:31.1234567"],
+  [20191.9876543 / 86400, "h:mm:ss", "05:36:31.9876543"],
+  [1 + 20191.06656 / 86400, "[h]:mm:ss", "29:36:31.06656"],
+  [-20191.06656 / 86400, "[h]:mm:ss", "-05:36:31.06656"],
+  [45306 + 20191.06656 / 86400, "yyyy-mm-dd hh:mm:ss", "2024-01-15 05:36:31.06656"],
+  [20191.2 / 86400, "h:mm:ss", "05:36:31.20"],
+  [20191 / 86400, "h:mm:ss", "05:36:31 AM"]
+] as const) {
+  it(`preserves standard CSV time precision for ${value} (${format})`, () => {
+    assert.equal(xlsxDisplayText(String(value), format, false, false), expected);
+  });
 }

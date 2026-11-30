@@ -3,6 +3,7 @@ import type { ImageMetadata, OutputEncodeOptions, SharpInputOptions } from "../a
 import { checkLimitInputPixels } from "../limits.js";
 import { SourceBytes } from "./storage-source.js";
 import { exifMetadataSteps } from "./exif-metadata.js";
+import { composeHeifOrientation } from "./heif-orientation.js";
 import { decodeJpegToStorage } from "./jpeg-input-storage.js";
 import {
   decodePngToStorage,
@@ -119,6 +120,7 @@ class HeifSource {
   }
 }
 
+/** Dimensions describe stored pixels; orientation composes the primary item's irot/imir properties. */
 export async function readHeifMetadataFromSource(
   source: ImageByteSource,
   signal: AbortSignal
@@ -176,9 +178,8 @@ export async function readHeifMetadataFromSource(
       channels = n >= 4 ? 4 : n === 3 ? 3 : n === 2 ? 2 : 1;
       depth = (await reader.uint(box.start + 13, 1)) > 8 ? "ushort" : "uchar";
       if (channels === 4 || channels === 2) hasAlpha = true;
-    } else if (box.type === "irot" && size >= 9) {
-      const code = (await reader.uint(box.start + 8, 1)) & 3;
-      if (code) orientation = [1, 8, 3, 6][code];
+    } else if ((box.type === "irot" || box.type === "imir") && size >= 9) {
+      orientation = composeHeifOrientation(orientation, box.type, await reader.uint(box.start + 8, 1));
     } else if (box.type === "auxC" && size > 12) {
       let tail = "",
         alpha = false;
@@ -203,6 +204,7 @@ export async function readHeifMetadataFromSource(
     height = fallbackHeight;
   }
   // Iterate items and extents without materializing maps or arbitrary metadata payloads.
+  const hasItemTransform = orientation !== undefined;
   for await (const box of reader.meta())
     if (box.type === "iinf" && box.end - box.start >= 14) {
       const version = await reader.uint(box.start + 8, 1);
@@ -257,7 +259,7 @@ export async function readHeifMetadataFromSource(
                   while (!next.done)
                     next = steps.next(await reader.range(next.value.position, next.value.length));
                   if (next.value.density !== undefined) density = next.value.density;
-                  if (next.value.orientation !== undefined) orientation = next.value.orientation;
+                  if (!hasItemTransform && next.value.orientation !== undefined) orientation = next.value.orientation;
                 }
               }
             }

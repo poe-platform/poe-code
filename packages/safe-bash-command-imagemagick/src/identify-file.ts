@@ -38,6 +38,12 @@ export type IdentifyFileReader = (path: string, page: number | undefined, verbos
 class ReadFailure extends Error {
     constructor(readonly reason: unknown) { super("Image read failed"); }
 }
+/** Native HEIF readers present the transformed extent with a normalized orientation. */
+export function identifyDisplayMetadata(metadata: ImageMetadata): ImageMetadata {
+    if (!["heic", "heif", "avif"].includes(metadata.format)) return metadata;
+    const swap = metadata.orientation !== undefined && metadata.orientation >= 5 && metadata.orientation <= 8;
+    return { ...metadata, width: swap ? metadata.height : metadata.width, height: swap ? metadata.width : metadata.height, orientation: 1 };
+}
 export async function withIdentifyFiles<T>(input: IdentifyFileInput, stdinBytes: Uint8Array | undefined, signal: AbortSignal, run: (reader: IdentifyFileReader, load: ImageInputReader) => Promise<T>): Promise<T> {
     const { filesystem: fs, cwd } = input, io = { signal };
     return withImageInputs(input, stdinBytes, signal, async (load) => {
@@ -72,7 +78,7 @@ export async function withIdentifyFiles<T>(input: IdentifyFileInput, stdinBytes:
                                 let metadata: ImageMetadata;
                                 try {
                                     const { storedDelay: ignoredDelay, ...result } = await readImageMetadataFromSource(checked, signal, options, storage);
-                                    metadata = result;
+                                    metadata = identifyDisplayMetadata(result);
                                     if (page && ["pbm", "pgm", "ppm", "pam"].includes(metadata.format))
                                         metadata = { ...metadata, format: (await readImageMetadataFromSource(checked, signal, { page: 0 }, storage)).format };
                                 }
@@ -111,7 +117,7 @@ export async function withIdentifyFiles<T>(input: IdentifyFileInput, stdinBytes:
                             signal.throwIfAborted();
                             bytes.set(await checked.read(position, Math.min(16384, source.size - position), io), position);
                         }
-                        const metadata = readImageMetadata(bytes, options), stats = verbose && !transform ? await drainCooperativeSteps(computeImageStatsSteps(decodeImage(bytes, options)), signal) : undefined;
+                        const metadata = identifyDisplayMetadata(readImageMetadata(bytes, options)), stats = verbose && !transform ? await drainCooperativeSteps(computeImageStatsSteps(decodeImage(bytes, options)), signal) : undefined;
                         return { metadata: dates ? { ...metadata, properties: { ...dates, ...metadata.properties } } : metadata, size, bytes, ...(stats ? { stats } : {}) };
                     }
                     catch (error) {

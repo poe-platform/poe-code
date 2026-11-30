@@ -3,6 +3,7 @@ import type { ColorSpace, ImageMetadata, RgbaImage } from "../ast.js";
 import { parseExifBuffer } from "./exif.js";
 import { decodeJpegImage, isJpegBytes } from "./jpeg.js";
 import { decodePngImage, isPngBytes } from "./png.js";
+import { composeHeifOrientation } from "./heif-orientation.js";
 
 import {detectHeifFormat} from "./heif-format.js";
 export {detectHeifFormat} from "./heif-format.js";
@@ -30,18 +31,11 @@ interface IsoProp {
   readonly height?: number;
   readonly channels?: 1 | 2 | 3 | 4;
   readonly depth?: "uchar" | "ushort";
-  readonly irotAngle?: number;
+  readonly transformValue?: number;
   readonly isAlphaAux?: boolean;
 }
 
-function irotAngleToExifOrientation(angleCcw: number): number {
-  const norm = ((angleCcw % 360) + 360) % 360;
-  if (norm === 90) return 8; // 90 CCW = 270 CW
-  if (norm === 180) return 3;
-  if (norm === 270) return 6; // 270 CCW = 90 CW
-  return 1;
-}
-
+/** Dimensions describe stored pixels; orientation composes the primary item's irot/imir properties. */
 export function readHeifMetadata(bytes: Uint8Array): ImageMetadata {
   const fmt = detectHeifFormat(bytes);
   if (!fmt) {
@@ -135,9 +129,8 @@ export function readHeifMetadata(bytes: Uint8Array): ImageMetadata {
                     channels: ch,
                     depth: bpc > 8 ? "ushort" : "uchar"
                   });
-                } else if (ctype === "irot" && csize >= 9) {
-                  const angle = (bytes[coff + 8]! & 0x03) * 90;
-                  props.push({ type: "irot", irotAngle: angle });
+                } else if ((ctype === "irot" || ctype === "imir") && csize >= 9) {
+                  props.push({ type: ctype, transformValue: bytes[coff + 8]! });
                 } else if (ctype === "auxC" && csize > 12) {
                   const auxUrn = readAscii(bytes, coff + 12, csize - 12);
                   const isAlpha = auxUrn.includes("alpha") || auxUrn.includes("auxid:1");
@@ -266,9 +259,8 @@ export function readHeifMetadata(bytes: Uint8Array): ImageMetadata {
       if (p.channels) channels = p.channels;
       if (p.depth) depth = p.depth;
       if (p.channels === 4 || p.channels === 2) hasAlpha = true;
-    } else if (p.type === "irot" && p.irotAngle !== undefined) {
-      const mapped = irotAngleToExifOrientation(p.irotAngle);
-      if (mapped !== 1) orientation = mapped;
+    } else if ((p.type === "irot" || p.type === "imir") && p.transformValue !== undefined) {
+      orientation = composeHeifOrientation(orientation, p.type, p.transformValue);
     } else if (p.type === "auxC" && p.isAlphaAux) {
       hasAlpha = true;
       if (channels === 3) channels = 4;
@@ -293,6 +285,7 @@ export function readHeifMetadata(bytes: Uint8Array): ImageMetadata {
 
   // Check Exif item via iinf + iloc
   let density = 72;
+  const hasItemTransform = orientation !== undefined;
   for (const [itemId, itemType] of itemTypes.entries()) {
     if (itemType === "Exif") {
       const ext = itemExtents.get(itemId);
@@ -311,7 +304,7 @@ export function readHeifMetadata(bytes: Uint8Array): ImageMetadata {
               : exifItem.subarray(4);
           const parsedExif = parseExifBuffer(exifSlice);
           if (parsedExif.density !== undefined) density = parsedExif.density;
-          if (parsedExif.orientation !== undefined) orientation = parsedExif.orientation;
+          if (!hasItemTransform && parsedExif.orientation !== undefined) orientation = parsedExif.orientation;
         }
       }
     }

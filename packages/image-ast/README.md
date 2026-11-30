@@ -88,7 +88,7 @@ scratch storage. Set `tiffAlpha` to `associated`, `unassociated` (default), or `
 and the caller's injected safe-fs. Format admission scans compatible brands in
 bounded ranges, including brands beyond the initial header. Legacy private
 pixel payloads and embedded previews remain readable; native HEVC/AV1 pixel
-encoding and decoding are unavailable. HEIC/HEIF/AVIF output fails with a
+encoding and decoding are unavailable. HEIC/HEIF/AVIF metadata keeps stored pixel dimensions and combines primary-item rotation and mirror properties, in association order, into EXIF-style `orientation`. HEIC/HEIF/AVIF output fails with a
 "no HEVC/AV1 encode delegate" error without replacing the destination.
 
 `encodePngFromStorage(image, storage, signal)` produces bounded PNG chunks

@@ -146,7 +146,7 @@ export type {CompareFileInput} from "./compare-file.js";
 export interface ConvertFileInput extends CompareFileInput { readonly stderr?: ByteSink; }
 import { compareOperatorPixelSteps } from "./compare-operator.js";
 import {compareImageSteps,formatMetricNum,formatSignificantMetric} from "./compare-kernel.js";
-import {withIdentifyFiles,type IdentifyFileInput,type IdentifyFileReader,type IdentifyInspection,type IdentifyRaster} from "./identify-file.js";
+import {withIdentifyFiles,identifyDisplayMetadata,type IdentifyFileInput,type IdentifyFileReader,type IdentifyInspection,type IdentifyRaster} from "./identify-file.js";
 export type {IdentifyFileInput} from "./identify-file.js";
 import { FsError } from "safe-bash-contracts/errors";
 import { resolvePath } from "safe-bash-contracts/path";
@@ -9877,7 +9877,7 @@ function* runIdentifyCliSteps(argv: readonly string[], files: Map<string, Uint8A
             const inputOptions = { coalesce: false, ...(pageIdx !== undefined && !rawInput ? { page: pageIdx } : {}) };
             if(inspected&&"error" in inspected)throw inspected.error;
             const size = inlineImage ? 0 : inspected?.size??byteLength!;
-            let meta: ImageMetadata = inlineImage??inspected?.metadata??readImageMetadata(bytes!, inputOptions);
+            let meta: ImageMetadata = inlineImage??inspected?.metadata??identifyDisplayMetadata(readImageMetadata(bytes!, inputOptions));
             if (!inspected && pageIdx && ["pbm", "pgm", "ppm", "pam"].includes(meta.format))
                 meta = { ...meta, format: readImageMetadata(bytes!, { page: 0 }).format };
             if (inlineGeom !== undefined && (!inspected || inspected.bytes)) {

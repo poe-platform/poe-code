@@ -5,6 +5,8 @@ import {printBorderRow} from "./border-junctions.js";
 type Borders = (CellPrintBorder | undefined)[];
 /** Resolve shared edges before applying native junction offsets. */
 export function printSharedBorders(area: Range, options: {
+  /** Unfilled cells eligible for printed gridlines. Explicit borders win. */
+  grid?(row: number, column: number): boolean;
   borders(row: number, column: number): readonly CellPrintBorder[];
   column(index: number): {start: number; size: number};
   row(index: number): {start: number; size: number};
@@ -45,6 +47,26 @@ export function printSharedBorders(area: Range, options: {
       vertical[index + 1] = sides.get("Right");
     }
     rows.push({index: row, top, bottom, vertical});
+  }
+  if (options.grid) {
+    const grid: CellPrintBorder = {side: "Top", style: 1, color: [0.75, 0.75, 0.75], alpha: 1};
+    const columns: number[] = [];
+    for (let column = first; column <= area.endColumn; column++) {
+      tick(); if (!options.hiddenColumns.has(column)) columns.push(column);
+    }
+    for (const [index, row] of rows.entries()) {
+      for (const [offset, column] of columns.entries()) {
+        tick();
+        if (!options.grid(row.index, column)) continue;
+        const previousRow = rows[index - 1], nextRow = rows[index + 1];
+        const previousColumn = columns[offset - 1], nextColumn = columns[offset + 1];
+        const at = column - first;
+        if (!previousRow || options.grid(previousRow.index, column)) row.top[at] ??= grid;
+        if (!nextRow || options.grid(nextRow.index, column)) row.bottom[at] ??= grid;
+        if (previousColumn === undefined || options.grid(row.index, previousColumn)) row.vertical[at] ??= grid;
+        if (nextColumn === undefined || options.grid(row.index, nextColumn)) row.vertical[at + 1] ??= grid;
+      }
+    }
   }
   for (const row of rows) {
     tick();

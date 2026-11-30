@@ -875,7 +875,7 @@ export async function writePdf(book: Workbook, options: readonly string[], conte
         defaultColumnPoints: typeof sheet.view?.defaultColumnWidth === "number" ? sheet.view.defaultColumnWidth : 48,
         ...(sheet.rows ? { rows: sheet.rows } : {}), ...(effectiveColumns(sheet) ? { columns: effectiveColumns(sheet)! } : {}),
         paper: { widthPoints: paper[0], heightPoints: paper[1] }, margins: print.margins, displayFormulas: sheetViewFlag(sheet, "displayFormulas"),
-        rowBreaks: print.rowBreaks, columnBreaks: print.columnBreaks,
+        headings: print.headings, rowBreaks: print.rowBreaks, columnBreaks: print.columnBreaks,
         orientation: settings.orientation ?? print.orientation, scale: settings.scale ?? print.scale, centerHorizontally: print.centerHorizontally,
         centerVertically: print.centerVertically, acrossThenDown: print.acrossThenDown }, context);
       tick(layout.pages.length);
@@ -892,7 +892,8 @@ export async function writePdf(book: Workbook, options: readonly string[], conte
       for (const cell of sheet.cells) {tick(); indexedCells.set(`${cell.row}:${cell.column}`, cell);}
       const textSpan = createPrintSpans({...sheet, cells}, positions.column, tick);
       const showFormulas = sheetViewFlag(sheet, "displayFormulas"), hideZero = sheetViewFlag(sheet, "hideZero");
-      for (const geometry of layout.pages) {
+      for (const pageGeometry of layout.pages) {
+        let geometry = pageGeometry;
         tick();
         const page = pdf.addPage([layout.widthPoints, layout.heightPoints]);
         const headerInfo = { page: geometry.number, pages: pageCount, sheetName: sheet.name, filename: context.inputFilename ?? "", path: "", title: "" };
@@ -908,6 +909,25 @@ export async function writePdf(book: Workbook, options: readonly string[], conte
           geometry.originX * (1 - layout.scaleX), (page.getHeight() - geometry.originY) * (1 - layout.scaleY)));
         const pageColumn = positions.column(geometry.area.startColumn), pageLastColumn = positions.column(geometry.area.endColumn);
         const pageRow = positions.row(geometry.area.startRow), pageLastRow = positions.row(geometry.area.endRow);
+        if (print.headings) {
+          const rowHeadingWidth = typeof sheet.view?.defaultColumnWidth === "number" ? sheet.view.defaultColumnWidth : 48;
+          const columnHeadingHeight = typeof sheet.view?.defaultRowHeight === "number" ? sheet.view.defaultRowHeight : 12.75;
+          geometry = {...geometry, originX: geometry.originX + rowHeadingWidth, originY: geometry.originY + columnHeadingHeight};
+          for (let column = geometry.area.startColumn; column <= geometry.area.endColumn; column++) {
+            tick(); if (hiddenColumns.has(column)) continue;
+            const position = positions.column(column);
+            let label = "";
+            for (let index = column + 1; index > 0; index = Math.floor((index - 1) / 26)) label = String.fromCharCode(65 + (index - 1) % 26) + label;
+            await text(page, label, geometry.originX + 2 + position.start - pageColumn.start + position.size / 2,
+              pageGeometry.originY, Math.min(10, columnHeadingHeight * 0.75), "center");
+          }
+          for (let row = geometry.area.startRow; row <= geometry.area.endRow; row++) {
+            tick(); if (hiddenRows.has(row)) continue;
+            const position = positions.row(row);
+            await text(page, String(row + 1), pageGeometry.originX + rowHeadingWidth / 2,
+              geometry.originY + position.start - pageRow.start, Math.min(10, position.size * 0.75), "center");
+          }
+        }
         const mergedClip = [pushGraphicsState(), pdfRectangle(geometry.originX + 2,
           page.getHeight() - geometry.originY - (pageLastRow.start + pageLastRow.size - pageRow.start),
           pageLastColumn.start + pageLastColumn.size - pageColumn.start + 0.2,
@@ -993,6 +1013,10 @@ export async function writePdf(book: Workbook, options: readonly string[], conte
           page.pushOperators(popGraphicsState());
         }
         for (const line of printSharedBorders(geometry.area, {
+          ...(print.grid ? {grid(row: number, column: number) {
+            tick(); const cell = indexedCells.get(`${row}:${column}`);
+            return column <= geometry.area.endColumn && !cellPrintStyle(cell ? normalizePdfCellStyle(cell) : blankCells.styleAt(row, column), tick).background;
+          }} : {}),
           borders(row, column) {
             tick(); const cell = indexedCells.get(`${row}:${column}`);
             return cellPrintStyle(cell ? normalizePdfCellStyle(cell) : blankCells.styleAt(row, column), tick).borders ?? [];

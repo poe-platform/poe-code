@@ -20,6 +20,6 @@ it("uses persisted top and bottom margins when paginating", async () => {
 });
 
 it("preserves explicit rejection of enabled print features without a painter", async () => {
-  const book = await readGnumeric(fixture('<g:grid value="1"/>'), context);
+  const book = await readGnumeric(fixture('<g:draft value="1"/>'), context);
   await expect(writePdf(book, [], context)).rejects.toMatchObject({ code: "unsupported-feature", exitCode: 1 });
 });

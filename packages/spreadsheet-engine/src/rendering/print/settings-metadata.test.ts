@@ -32,3 +32,14 @@ it("treats the native automatic first-page sentinel as automatic numbering", () 
 it("rejects an automatic sentinel combined with explicit manual numbering", () => {
   expect(() => sheetPrintSettings(sheet([node("first_page_number", -1), node("use_first_page_number", 1)]), context)).toThrow("first page number");
 });
+
+it.each([0, 1])("projects headings and grid independently (%s)", enabled => {
+  expect(sheetPrintSettings(sheet([node("titles", enabled), node("grid", 1 - enabled)]), context))
+    .toMatchObject({headings: Boolean(enabled), grid: !enabled});
+});
+
+it("does not mistake repeated print ranges for row and column headings", () => {
+  const repeat: ImportedValue = {name: "repeat_top", namespace: "http://www.gnumeric.org/v10.dtd",
+    attributes: [{name: "value", namespace: "", value: "A1:B2"}], text: "", children: []};
+  expect(() => sheetPrintSettings(sheet([node("titles", 1), repeat]), context)).toThrow("repeat_top");
+});

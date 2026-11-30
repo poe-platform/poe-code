@@ -139,7 +139,7 @@ it("preserves pre-aborted reason identity before planning or painting", async ()
   } finally { draw.mockRestore(); }
 });
 
-it.each(["titles", "grid", "draft", "monochrome"])("refuses enabled %s without a supported painter", async name => {
+it.each(["draft", "monochrome"])("refuses enabled %s without a supported painter", async name => {
   const ctx = context();
   await expect(writePdf(await fixture(`<g:${name} value="1"/>`, ctx), [], ctx)).rejects.toMatchObject({ code: "unsupported-feature", exitCode: 1 });
 });

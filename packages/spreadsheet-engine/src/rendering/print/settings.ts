@@ -45,6 +45,7 @@ export function sheetPrintSettings(sheet: Sheet, context: CapabilityContext) {
   let orientation: PrintLayoutRequest["orientation"] = "portrait";
   let scale: PrintLayoutRequest["scale"] = { kind: "percentage", x: 100, y: 100 };
   let rowBreaks: PrintBreak[] = [], columnBreaks: PrintBreak[] = [];
+  let headings = false, grid = false;
   let centerHorizontally = false, centerVertically = false, acrossThenDown = false, doNotPrint = false;
   const header = { Left: "", Middle: "&[TAB]", Right: "" }, footer = { Left: "", Middle: "Page &[PAGE]", Right: "" };
   for (const retained of sheet.unsupportedRecords ?? []) {
@@ -102,7 +103,9 @@ export function sheetPrintSettings(sheet: Sheet, context: CapabilityContext) {
       else if (node.name === "Header" || node.name === "Footer") {
         const target = node.name === "Header" ? header : footer;
         for (const key of ["Left", "Middle", "Right"] as const) if (a[key] !== undefined) target[key] = a[key];
-      } else if (["grid", "titles", "monochrome", "even_if_only_styles", "draft"].includes(node.name)) {
+      } else if (node.name === "titles") headings = number("value", 0) !== 0;
+      else if (node.name === "grid") grid = number("value", 0) !== 0;
+      else if (["monochrome", "even_if_only_styles", "draft"].includes(node.name)) {
         if (number("value", 0)) unsupported(node.name);
       } else if (node.name === "repeat_top" || node.name === "repeat_left") {
         if (a.value) unsupported(node.name);
@@ -137,5 +140,5 @@ export function sheetPrintSettings(sheet: Sheet, context: CapabilityContext) {
       } else if (!["PrintUnit", "print_range", "print-to-uri", "use_first_page_number"].includes(node.name)) unsupported(node.name);
     }
   }
-  return { firstPageNumber, rowBreaks, columnBreaks, margins, headerPoints, footerPoints, header, footer, paper, paperSize, orientation, scale, centerHorizontally, centerVertically, acrossThenDown, doNotPrint };
+  return { headings, grid, firstPageNumber, rowBreaks, columnBreaks, margins, headerPoints, footerPoints, header, footer, paper, paperSize, orientation, scale, centerHorizontally, centerVertically, acrossThenDown, doNotPrint };
 }

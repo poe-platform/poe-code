@@ -2085,41 +2085,38 @@ function sqlPrintf(format: string, args: SqlValue[]): string {
       const precisionIndex = flags.indexOf(".");
       const precision = precisionIndex < 0 ? 6 : Number(flags.slice(precisionIndex + 1));
       const general = spec === "g" || spec === "G";
-      const digits = general ? Math.max(1, precision) - 1 : precision;
+      const significant = general ? Math.max(1, precision) : precision + 1;
       const value = toSqlNumber(raw);
-      if (!Number.isFinite(value)) {
-        out = Number.isNaN(value) ? "NaN" : value < 0 ? "-Inf" : "Inf";
+      const zeroPad = modifiers.includes("0");
+      const alternate = modifiers.includes("#");
+      const sign = value < 0 ? "-" : modifiers.includes("+") ? "+" : modifiers.includes(" ") ? " " : "";
+      if (!Number.isFinite(value) && !zeroPad) {
+        out = Number.isNaN(value) ? "NaN" : "Inf";
       } else {
-        // Alternate-form-2 raises SQLite's significant-digit limit from 16 to 26.
-        const maxDigits = alternateFloat ? 25 : 15;
-        const [coefficient = "", power = "0"] = value.toExponential(Math.min(digits, maxDigits)).split("e");
-        const exponent = Number(power);
-        // General format selects notation after rounding to significant digits.
-        const scientific = !general || exponent < -4 || exponent > digits;
-        out = coefficient;
-        if (!scientific) {
-          const negative = coefficient.startsWith("-");
-          const significand = (negative ? coefficient.slice(1) : coefficient).replace(".", "");
-          const point = exponent + 1;
-          out = point <= 0
-            ? `0.${"0".repeat(-point)}${significand}`
-            : point >= significand.length
-              ? significand.padEnd(point, "0")
-              : `${significand.slice(0, point)}.${significand.slice(point)}`;
-          if (negative) out = `-${out}`;
+        const magnitude = Number.isFinite(value) ? Math.abs(value) : Number.isNaN(value) ? 0 : 9;
+        const decoded = formatReal(magnitude, Math.min(significant, alternateFloat ? 26 : 16));
+        const [coefficient = "", power = "0"] = decoded.split("e");
+        let exponent = Number(power) + (coefficient.includes(".") ? coefficient.indexOf(".") : coefficient.length) - 1;
+        let digits = coefficient.replace(".", "");
+        while (digits.length > 1 && digits.startsWith("0")) { digits = digits.slice(1); exponent--; }
+        if (magnitude === 0) exponent = 0;
+        while (digits.length > 1 && digits.endsWith("0")) digits = digits.slice(0, -1);
+        if (!Number.isFinite(value) && !Number.isNaN(value)) exponent = 999;
+        const scientific = !general || exponent < -4 || exponent >= significant;
+        if ((!general && !alternateFloat) || (general && alternate)) digits = digits.padEnd(significant, "0");
+        const point = scientific ? 1 : exponent + 1;
+        out = point <= 0 ? `0.${"0".repeat(-point)}${digits}`
+          : point >= digits.length ? digits.padEnd(point, "0")
+          : `${digits.slice(0, point)}.${digits.slice(point)}`;
+        if (!out.includes(".")) {
+          if (alternateFloat) out += ".0";
+          else if (alternate) out += ".";
         }
-        if ((general || alternateFloat) && out.includes(".")) {
-          while (out.endsWith("0")) out = out.slice(0, -1);
-          if (out.endsWith(".")) out = out.slice(0, -1);
-        } else if (!general && !alternateFloat && digits > maxDigits) {
-          out += "0".repeat(digits - maxDigits);
-        }
-        if (alternateFloat && !out.includes(".")) out += ".0";
-        if (scientific) {
-          const marker = spec === "E" || spec === "G" ? "E" : "e";
-          out += `${marker}${exponent < 0 ? "-" : "+"}${String(Math.abs(exponent)).padStart(2, "0")}`;
-        }
+        if (scientific) out += `${spec === "E" || spec === "G" ? "E" : "e"}${exponent < 0 ? "-" : "+"}${String(Math.abs(exponent)).padStart(2, "0")}`;
       }
+      const padding = Math.max(0, width - sign.length - out.length);
+      return modifiers.includes("-") ? sign + out + " ".repeat(padding)
+        : zeroPad ? sign + "0".repeat(padding) + out : " ".repeat(padding) + sign + out;
     }
     if (out.length < width) {
       const leftAlign = modifiers.includes("-");

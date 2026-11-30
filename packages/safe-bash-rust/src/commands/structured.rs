@@ -31720,10 +31720,16 @@ fn eval_sql_printf(fmt: &str, args: &[String], tables: &SqlDatabase<'_>) -> Resu
         let mut left_align = false;
         let mut zero_pad = false;
         let mut characters = false;
+        let mut plus = false;
+        let mut space = false;
+        let mut alternate = false;
         while i < chs.len() && "-+ #0!,".contains(chs[i]) {
             left_align |= chs[i] == '-';
             zero_pad |= chs[i] == '0';
             characters |= chs[i] == '!';
+            plus |= chs[i] == '+';
+            space |= chs[i] == ' ';
+            alternate |= chs[i] == '#';
             i += 1;
         }
         let mut width_s = String::new();
@@ -31802,8 +31808,44 @@ fn eval_sql_printf(fmt: &str, args: &[String], tables: &SqlDatabase<'_>) -> Resu
             continue;
         }
         let formatted = match spec {
+            'e' | 'E' | 'g' | 'G' => {
+                let precision = prec.unwrap_or(6);
+                // Include coefficient, exponent, sign and existing output before allocating.
+                out.len()
+                    .checked_add(width.max(precision))
+                    .and_then(|size| size.checked_add(32))
+                    .filter(|&size| size <= budget.limits.max_memory_bytes)
+                    .ok_or_else(|| {
+                        budget.record_exceeded(crate::ShellLimits::limit_error(
+                            "maxMemoryBytes",
+                            budget.limits.max_memory_bytes,
+                        ))
+                    })?;
+                let n = raw_arg
+                    .parse::<f64>()
+                    .unwrap_or_else(|_| sqlite_real::parse_prefix(sql_value_text(raw_arg)));
+                let sign = if n < 0.0 {
+                    "-"
+                } else if plus {
+                    "+"
+                } else if space {
+                    " "
+                } else {
+                    ""
+                };
+                let number =
+                    sqlite_real::scientific(n, spec, precision, alternate, characters, zero_pad);
+                let padding = width.saturating_sub(sign.len() + number.len());
+                if left_align {
+                    format!("{sign}{number}{}", " ".repeat(padding))
+                } else if zero_pad {
+                    format!("{sign}{}{number}", "0".repeat(padding))
+                } else {
+                    format!("{}{sign}{number}", " ".repeat(padding))
+                }
+            }
             'd' | 'i' => {
-                let n = raw_arg.parse::<f64>().unwrap_or(0.0) as i64;
+                let n = sql_value_text(raw_arg).parse::<f64>().unwrap_or(0.0) as i64;
                 let s = n.to_string();
                 if width > s.len() {
                     let pad = width - s.len();
@@ -31819,7 +31861,7 @@ fn eval_sql_printf(fmt: &str, args: &[String], tables: &SqlDatabase<'_>) -> Resu
                 }
             }
             'f' => {
-                let n = raw_arg.parse::<f64>().unwrap_or(0.0);
+                let n = sql_value_text(raw_arg).parse::<f64>().unwrap_or(0.0);
                 let p = prec.unwrap_or(6);
                 format!("{n:.p$}")
             }
@@ -31828,10 +31870,10 @@ fn eval_sql_printf(fmt: &str, args: &[String], tables: &SqlDatabase<'_>) -> Resu
                     if arg.is_none() || raw_arg == SQL_NULL {
                         "NULL".to_string()
                     } else {
-                        format!("'{}'", raw_arg.replace('\'', "''"))
+                        format!("'{}'", sql_value_text(raw_arg).replace('\'', "''"))
                     }
                 } else {
-                    raw_arg.to_string()
+                    sql_value_text(raw_arg).to_string()
                 };
                 if width > s.len() {
                     let pad = width - s.len();
@@ -33154,7 +33196,7 @@ fn eval_sql_row_value(
             let fmt_s = eval_sql_row_expr(fmt_raw, cols, metadata, row, tables)?;
             let eval_args: Vec<String> = args[1..]
                 .iter()
-                .map(|a| eval_sql_row_expr(a, cols, metadata, row, tables))
+                .map(|a| eval_sql_row_value(a, cols, metadata, row, tables))
                 .collect::<Result<_, String>>()?;
             return eval_sql_printf(&fmt_s, &eval_args, tables);
         }

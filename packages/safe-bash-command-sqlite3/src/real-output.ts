@@ -1,7 +1,7 @@
 /** SQLite 3.43.2 sqlite3FpDecode's double-double path and %!g rendering.
  * Text uses 15 significant digits; the CLI's JSON mode requests 20.
  */
-export function formatReal(value: number, precision: 15 | 20): string {
+export function formatReal(value: number, precision: number): string {
   if (!Number.isFinite(value)) return Number.isNaN(value) ? 'NaN' : value < 0 ? '-Inf' : 'Inf';
   if (value === 0) return '0.0';
   let high = Math.abs(value), low = 0, exponent = 0;

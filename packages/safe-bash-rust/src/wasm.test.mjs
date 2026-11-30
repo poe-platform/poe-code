@@ -5,6 +5,7 @@ import "./yq-sub-named-captures.wasm.test.mjs";
 import "./yq-regex-flags.wasm.test.mjs";
 import "./yq-named-regex.wasm.test.mjs";
 import "./yq-regex-repeats.wasm.test.mjs";
+import "./yq-regex-quotes.wasm.test.mjs";
 import "./sqlite-unhex.wasm.test.mjs";
 import "./sqlite-unhex-nul.wasm.test.mjs";
 import "./sqlite-char.wasm.test.mjs";
@@ -25795,3 +25796,4 @@ import "./zgrep-pattern-information.wasm.test.mjs";
 import "./sqlite-instr.wasm.test.mjs";
 
 import "./yq-sub-budget.wasm.test.mjs";
+import "./sqlite-format-scientific.wasm.test.mjs";

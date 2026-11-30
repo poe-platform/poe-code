@@ -1,6 +1,6 @@
 use std::collections::{BTreeMap, BTreeSet};
 
-use super::sql_identifier_tokens;
+use super::{split_sql_stmts, sql_identifier_tokens, strip_sql_comments};
 
 // Sparse slots use SQLite's signed 32-bit ceiling, independent of build-specific limits.
 const MAX_PARAMETER_INDEX: usize = i32::MAX as usize;
@@ -82,4 +82,33 @@ pub(super) fn label(expression: &str, anonymous: &BTreeSet<String>) -> String {
         }
     }
     label
+}
+
+// Match the VALUES(key, value) boundary used by SQLite parameter assignment,
+// without executing SQL tails or modifying user tables.
+pub(super) fn assignment_expression(value: &str) -> Result<String, String> {
+    let wrapped = format!("({value})");
+    let (statements, _) = split_sql_stmts(&wrapped);
+    let statement = statements
+        .first()
+        .ok_or("invalid parameter assignment expression")?;
+    let tokens = sql_identifier_tokens(statement);
+    let mut depth = 0;
+    for (index, (start, end, _)) in tokens.iter().enumerate() {
+        match &statement[*start..*end] {
+            "(" => depth += 1,
+            ")" => {
+                depth -= 1;
+                if depth == 0 && index == tokens.len() - 1 {
+                    return Ok(strip_sql_comments(&statement[1..*start]));
+                }
+                if depth <= 0 {
+                    break;
+                }
+            }
+            "," if depth == 1 => break,
+            _ => {}
+        }
+    }
+    Err("invalid parameter assignment expression".into())
 }

@@ -1,0 +1,128 @@
+[
+  {
+    "name": "1,2",
+    "sql": "CREATE TABLE preserved(x);\n.parameter set @x \"1,2\"\nSELECT @x,typeof(@x);\nSELECT name FROM sqlite_schema WHERE type='table' ORDER BY name;\n",
+    "stdout": "1,2|text\npreserved\n",
+    "stderr": "",
+    "exitCode": 0
+  },
+  {
+    "name": "1 AS x",
+    "sql": "CREATE TABLE preserved(x);\n.parameter set @x \"1 AS x\"\nSELECT @x,typeof(@x);\nSELECT name FROM sqlite_schema WHERE type='table' ORDER BY name;\n",
+    "stdout": "1 AS x|text\npreserved\n",
+    "stderr": "",
+    "exitCode": 0
+  },
+  {
+    "name": "SELECT 7",
+    "sql": "CREATE TABLE preserved(x);\n.parameter set @x \"SELECT 7\"\nSELECT @x,typeof(@x);\nSELECT name FROM sqlite_schema WHERE type='table' ORDER BY name;\n",
+    "stdout": "SELECT 7|text\npreserved\n",
+    "stderr": "",
+    "exitCode": 0
+  },
+  {
+    "name": "1); SELECT 9; --",
+    "sql": "CREATE TABLE preserved(x);\n.parameter set @x \"1); SELECT 9; --\"\nSELECT @x,typeof(@x);\nSELECT name FROM sqlite_schema WHERE type='table' ORDER BY name;\n",
+    "stdout": "1|integer\npreserved\n",
+    "stderr": "",
+    "exitCode": 0
+  },
+  {
+    "name": "1); CREATE TABLE unexpected(x); --",
+    "sql": "CREATE TABLE preserved(x);\n.parameter set @x \"1); CREATE TABLE unexpected(x); --\"\nSELECT @x,typeof(@x);\nSELECT name FROM sqlite_schema WHERE type='table' ORDER BY name;\n",
+    "stdout": "1|integer\npreserved\n",
+    "stderr": "",
+    "exitCode": 0
+  },
+  {
+    "name": "1); DROP TABLE preserved; --",
+    "sql": "CREATE TABLE preserved(x);\n.parameter set @x \"1); DROP TABLE preserved; --\"\nSELECT @x,typeof(@x);\nSELECT name FROM sqlite_schema WHERE type='table' ORDER BY name;\n",
+    "stdout": "1|integer\npreserved\n",
+    "stderr": "",
+    "exitCode": 0
+  },
+  {
+    "name": "(SELECT 7)",
+    "sql": "CREATE TABLE preserved(x);\n.parameter set @x \"(SELECT 7)\"\nSELECT @x,typeof(@x);\nSELECT name FROM sqlite_schema WHERE type='table' ORDER BY name;\n",
+    "stdout": "7|integer\npreserved\n",
+    "stderr": "",
+    "exitCode": 0
+  },
+  {
+    "name": "(SELECT 7 UNION ALL SELECT 8)",
+    "sql": "CREATE TABLE preserved(x);\n.parameter set @x \"(SELECT 7 UNION ALL SELECT 8)\"\nSELECT @x,typeof(@x);\nSELECT name FROM sqlite_schema WHERE type='table' ORDER BY name;\n",
+    "stdout": "7|integer\npreserved\n",
+    "stderr": "",
+    "exitCode": 0
+  },
+  {
+    "name": "NULL",
+    "sql": "CREATE TABLE preserved(x);\n.parameter set @x \"NULL\"\nSELECT @x,typeof(@x);\nSELECT name FROM sqlite_schema WHERE type='table' ORDER BY name;\n",
+    "stdout": "|null\npreserved\n",
+    "stderr": "",
+    "exitCode": 0
+  },
+  {
+    "name": "not valid sql",
+    "sql": "CREATE TABLE preserved(x);\n.parameter set @x \"not valid sql\"\nSELECT @x,typeof(@x);\nSELECT name FROM sqlite_schema WHERE type='table' ORDER BY name;\n",
+    "stdout": "not valid sql|text\npreserved\n",
+    "stderr": "",
+    "exitCode": 0
+  },
+  {
+    "name": "?0",
+    "sql": "CREATE TABLE preserved(x);\n.parameter set @x \"?0\"\nSELECT @x,typeof(@x);\nSELECT name FROM sqlite_schema WHERE type='table' ORDER BY name;\n",
+    "stdout": "?0|text\npreserved\n",
+    "stderr": "",
+    "exitCode": 0
+  },
+  {
+    "name": "?32767",
+    "sql": "CREATE TABLE preserved(x);\n.parameter set @x \"?32767\"\nSELECT @x,typeof(@x);\nSELECT name FROM sqlite_schema WHERE type='table' ORDER BY name;\n",
+    "stdout": "|null\npreserved\n",
+    "stderr": "",
+    "exitCode": 0
+  },
+  {
+    "name": "1 /* comment */",
+    "sql": "CREATE TABLE preserved(x);\n.parameter set @x \"1 /* comment */\"\nSELECT @x,typeof(@x);\nSELECT name FROM sqlite_schema WHERE type='table' ORDER BY name;\n",
+    "stdout": "1|integer\npreserved\n",
+    "stderr": "",
+    "exitCode": 0
+  },
+  {
+    "name": "1 -- comment",
+    "sql": "CREATE TABLE preserved(x);\n.parameter set @x \"1 -- comment\"\nSELECT @x,typeof(@x);\nSELECT name FROM sqlite_schema WHERE type='table' ORDER BY name;\n",
+    "stdout": "1 -- comment|text\npreserved\n",
+    "stderr": "",
+    "exitCode": 0
+  },
+  {
+    "name": "1; SELECT 9",
+    "sql": "CREATE TABLE preserved(x);\n.parameter set @x \"1; SELECT 9\"\nSELECT @x,typeof(@x);\nSELECT name FROM sqlite_schema WHERE type='table' ORDER BY name;\n",
+    "stdout": "1; SELECT 9|text\npreserved\n",
+    "stderr": "",
+    "exitCode": 0
+  },
+  {
+    "name": "'a; b'",
+    "sql": "CREATE TABLE preserved(x);\n.parameter set @x \"'a; b'\"\nSELECT @x,typeof(@x);\nSELECT name FROM sqlite_schema WHERE type='table' ORDER BY name;\n",
+    "stdout": "a; b|text\npreserved\n",
+    "stderr": "",
+    "exitCode": 0
+  },
+  {
+    "name": "1) -- comment",
+    "sql": "CREATE TABLE preserved(x);\n.parameter set @x \"1) -- comment\"\nSELECT @x,typeof(@x);\nSELECT name FROM sqlite_schema WHERE type='table' ORDER BY name;\n",
+    "stdout": "1|integer\npreserved\n",
+    "stderr": "",
+    "exitCode": 0
+  },
+  {
+    "name": "1) + (2",
+    "sql": "CREATE TABLE preserved(x);\n.parameter set @x \"1) + (2\"\nSELECT @x,typeof(@x);\nSELECT name FROM sqlite_schema WHERE type='table' ORDER BY name;\n",
+    "stdout": "1) + (2|text\npreserved\n",
+    "stderr": "",
+    "exitCode": 0
+  }
+]

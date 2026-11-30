@@ -27,6 +27,28 @@ import {
   type SqlValue
 } from "./engine.js";
 
+// SQLite prepares VALUES(key, value), stopping at the first statement. Validate
+// that tuple boundary before evaluating the value without modifying user tables.
+function parameterExpression(value: string): string {
+  const statement = splitSqlStatements(`(${value})`)[0] ?? "";
+  const tokens = tokenizeSql(statement);
+  let depth = 0;
+  for (let index = 0; index < tokens.length; index += 1) {
+    const token = tokens[index]!;
+    if (token.raw === "(") depth += 1;
+    else if (token.raw === ")") {
+      depth -= 1;
+      if (depth === 0 && index === tokens.length - 1) {
+        const expression = tokens.slice(1, index);
+        if (expression[0]?.type === "word" && ["SELECT", "WITH", "VALUES"].includes(expression[0].value.toUpperCase())) break;
+        return `SELECT (${expression.map(token => token.raw).join(" ")})`;
+      }
+      if (depth <= 0) break;
+    } else if (depth === 1 && token.raw === ",") break;
+  }
+  throw new Error("invalid parameter assignment expression");
+}
+
 function parseDumpOptions(parts: string[]) {
   const options = new Set<string>();
   const patterns: string[] = [];
@@ -1388,7 +1410,7 @@ export function createSqlite3Command(options: Sqlite3CommandsOptions = {}): Comm
           const parameters = new Map(db.parameters);
           db.parameters?.clear();
           try {
-            val = (await execSingleStmt(`SELECT (${valRaw})`))?.rows[0]?.[0] ?? null;
+            val = (await execSingleStmt(parameterExpression(valRaw)))?.rows[0]?.[0] ?? null;
           } catch (error) {
             context.signal.throwIfAborted();
             if (limitExceeded) throw error;
@@ -1950,7 +1972,7 @@ export function evalSyncSqlite3(
           const parameters = new Map(db.parameters);
           db.parameters.clear();
           try {
-            val = db.executeStatement(`SELECT (${valRaw})`)?.rows[0]?.[0] ?? null;
+            val = db.executeStatement(parameterExpression(valRaw))?.rows[0]?.[0] ?? null;
           } catch (error) {
             if (error instanceof RangeError) throw error;
           } finally {

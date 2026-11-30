@@ -24001,9 +24001,11 @@ fn cmd_sqlite3(args: &[String], stdin: &str, cwd: &str, fs: &dyn SafeBashFs) -> 
             match parts.get(1).map(String::as_str) {
                 Some("set") if parts.len() == 4 => {
                     tables.parameters.clear();
-                    let mut expression = parts[3].clone();
-                    let value = sqlite_parameters::bind(&mut expression, &tables.parameters)
-                        .and_then(|_| eval_sql_row_value(&expression, &[], &[], &[], &tables));
+                    let value = sqlite_parameters::assignment_expression(&parts[3])
+                        .and_then(|mut expression| {
+                            sqlite_parameters::bind(&mut expression, &tables.parameters)?;
+                            eval_sql_row_value(&expression, &[], &[], &[], &tables)
+                        });
                     match value {
                         Ok(value) => {
                             params.insert(parts[2].clone(), value);

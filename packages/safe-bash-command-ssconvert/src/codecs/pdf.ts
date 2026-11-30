@@ -961,7 +961,13 @@ export async function writePdf(book: Workbook, options: readonly string[], conte
             ["Right", layout.widthPoints - print.margins.right, "right"]] as const) {
             const runs = styled[key];
             if (!runs) {
-              await text(page, renderPrintHeaderFooter(formats[key], headerInfo, context), x, y, 10, alignment);
+              const value = renderPrintHeaderFooter(formats[key], headerInfo, context);
+              if (!value) continue;
+              const lines = splitPrintLines(value, tick);
+              const font = await selectFont("Sans", false, false);
+              const lineHeight = 10 * (font.ascentRatio + font.descentRatio);
+              for (const [index, line] of lines.entries())
+                await text(page, line.text, x, y + (index - (footer ? lines.length - 1 : 0)) * lineHeight, 10, alignment);
               continue;
             }
             const measured: { run: typeof runs[number]; value: string; advance: number }[] = [];

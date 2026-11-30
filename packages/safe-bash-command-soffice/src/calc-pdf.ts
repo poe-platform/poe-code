@@ -395,13 +395,32 @@ export const calcPdf: Codec = {
         const settings = odfChildren(style).find(child => odfObject(child)?.name === "header-footer-properties");
         const attributes = odfAttributes(settings, odfNamespaces.fo);
         const enabled = content && odfAttributes(content, odfNamespaces.style).display !== "false";
+        let pendingSpace = false, lineStart = true;
+        function literal(value: string, explicit = false): string {
+          tick(value.length);
+          if (explicit) {
+            const result = (pendingSpace ? " " : "") + value;
+            pendingSpace = false;
+            if (value) lineStart = false;
+            return result;
+          }
+          let result = "";
+          for (const character of value) {
+            if (character === " " || character === "\t" || character === "\r" || character === "\n") pendingSpace = !lineStart;
+            else {
+              result += (pendingSpace ? " " : "") + character;
+              pendingSpace = false; lineStart = false;
+            }
+          }
+          return result;
+        }
         function text(value: ImportedValue | undefined): string {
           tick();
           const element = odfObject(value);
           if (!element) return "";
-          if (element.name === "sheet-name") return "&[TAB]";
-          if (element.name === "page-number") return "&[PAGE]";
-          if (element.name === "page-count") return "&[PAGES]";
+          if (element.name === "sheet-name") return literal("&[TAB]", true);
+          if (element.name === "page-number") return literal("&[PAGE]", true);
+          if (element.name === "page-count") return literal("&[PAGES]", true);
           if ((element.name === "date" || element.name === "time") && !["true", "1"].includes(odfAttributes(value, odfNamespaces.text).fixed ?? "")) {
             const parts = new Intl.DateTimeFormat("en-US", { timeZone: context.environment.timezone, year: "numeric", month: "numeric", day: "numeric",
               hour: "numeric", minute: "numeric", second: "numeric", hourCycle: "h23" }).formatToParts(printTime);
@@ -410,21 +429,41 @@ export const calcPdf: Codec = {
             const pattern = styles.formats.get(odfAttributes(value, odfNamespaces.style)["data-style-name"] ?? "")
               ?? (element.name === "date" ? "mm/dd/yyyy" : "hh:mm:ss");
             const formatted = formatText({ kind: "number", value: dateSerial(date, { book }) }, pattern, { book, context, tick });
-            return formatted.kind === "string" ? formatted.value : "";
+            return formatted.kind === "string" ? literal(formatted.value, true) : "";
           }
-          if (element.name === "s") return " ";
+          if (element.name === "s") {
+            const count = Number(odfAttributes(value, odfNamespaces.text).c ?? "1");
+            if (!Number.isSafeInteger(count) || count < 0) throw new SsconvertError("io", "E Invalid OpenDocument: invalid text space count");
+            tick(count);
+            return literal(" ".repeat(count), true);
+          }
+          if (element.name === "line-break") {
+            pendingSpace = false; lineStart = true;
+            return "\n";
+          }
           if (Array.isArray(element.content)) return element.content.map(part => {
             const item = odfObject(part);
-            return item?.kind === "text" ? String(item.text ?? "") : text(odfChildren(value)[Number(item?.index)]);
+            return item?.kind === "text" ? literal(String(item.text ?? "")) : text(odfChildren(value)[Number(item?.index)]);
           }).join("");
-          return String(element.text ?? "") + odfChildren(value).map(text).join("");
+          return literal(String(element.text ?? "")) + odfChildren(value).map(text).join("");
+        }
+        function paragraphs(value: ImportedValue | undefined): string {
+          // Only paragraphs contain printable text; container whitespace is XML formatting.
+          return odfChildren(value).filter(child => {
+            tick();
+            const element = odfObject(child);
+            return element?.namespace === odfNamespaces.text && element?.name === "p";
+          }).map(paragraph => {
+            pendingSpace = false; lineStart = true;
+            return text(paragraph);
+          }).join("\n");
         }
         const regions = { Left: "", Middle: "", Right: "" };
         if (enabled) {
           const children = odfChildren(content);
           for (const [key, region] of [["Left", "region-left"], ["Middle", "region-center"], ["Right", "region-right"]] as const)
-            regions[key] = text(children.find(child => odfObject(child)?.name === region));
-          if (!children.some(child => String(odfObject(child)?.name).startsWith("region-"))) regions.Middle = text(content);
+            regions[key] = paragraphs(children.find(child => odfObject(child)?.name === region));
+          if (!children.some(child => String(odfObject(child)?.name).startsWith("region-"))) regions.Middle = paragraphs(content);
         }
         return { regions, height: enabled ? length(attributes["min-height"], 21.3) : 0 };
       };

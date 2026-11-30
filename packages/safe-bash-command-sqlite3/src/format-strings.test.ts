@@ -1,0 +1,36 @@
+import assert from "node:assert/strict";
+import test from "node:test";
+import {createMemoryFileSystem} from "@poe-code/safe-fs/core";
+import {createCommandArguments, toByteSource} from "safe-bash-contracts";
+import {createSqlite3Command, evalSyncSqlite3} from "./index.js";
+import cases from "../../safe-bash-rust/tests/fixtures/sqlite-format-strings.json" with {type: "json"};
+
+// Expected bytes and TEXT types captured from SQLite 3.50.4 (cross-checked against native 3.43.2; empty results changed to TEXT).
+for (const item of cases) test(`async sqlite format strings: ${JSON.stringify(item.input)}`, async () => {
+  let stdout = "", stderr = "";
+  const result = await createSqlite3Command().execute({
+    command: "sqlite3", ...createCommandArguments([":memory:"]), cwd: "/", env: {},
+    fs: createMemoryFileSystem(), stdin: toByteSource(item.input), signal: new AbortController().signal,
+    stdout: {async write(bytes) {stdout += new TextDecoder().decode(bytes);}},
+    stderr: {async write(bytes) {stderr += new TextDecoder().decode(bytes);}},
+  });
+  assert.deepEqual({exitCode: result.exitCode, stdout, stderr}, {exitCode: 0, stdout: item.stdout, stderr: ""});
+
+});
+
+for (const item of cases) test(`sync sqlite format strings: ${item.name}`, () => {
+  assert.equal(evalSyncSqlite3(new TextEncoder().encode(item.input), [":memory:"]), item.stdout);
+});
+
+test("string formatting obeys the command output budget", async () => {
+  let written = 0, stderr = "";
+  const result = await createSqlite3Command({limits: {maxOutputBytes: 16}}).execute({
+    command: "sqlite3", ...createCommandArguments([":memory:"]), cwd: "/", env: {},
+    fs: createMemoryFileSystem(), stdin: toByteSource("SELECT printf('%100s','x');"), signal: new AbortController().signal,
+    stdout: {async write(bytes) {written += bytes.length;}},
+    stderr: {async write(bytes) {stderr += new TextDecoder().decode(bytes);}},
+  });
+  assert.equal(result.exitCode, 1);
+  assert.ok(stderr.includes("maxOutputBytes"), stderr);
+  assert.ok(written <= 16);
+});

@@ -1,3 +1,4 @@
+import "./sqlite-format-strings.wasm.test.mjs";
 import "./sqlite-raw-text.wasm.test.mjs";
 import "./yq-hex-escapes.wasm.test.mjs";
 import "./yq-sub-named-captures.wasm.test.mjs";

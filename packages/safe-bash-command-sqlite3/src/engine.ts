@@ -1996,7 +1996,7 @@ function jsonValueToSql(v: unknown, unquoteScalar: boolean): SqlValue {
 
 function sqlPrintf(format: string, args: SqlValue[]): string {
   let argIdx = 0;
-  return format.replace(/%([-+ #0!,]*\d*(?:\.\d+)?)(?:ll|l)?([sdiufeEgGoxXpcqQw%])/g, (full, flags: string, spec: string) => {
+  return format.replace(/%([-+ #0!,]*\d*(?:\.\d+)?)(?:ll|l)?([szdiufeEgGoxXpcqQw%])/g, (full, flags: string, spec: string) => {
     if (spec === "%") {
       return "%";
     }
@@ -2007,22 +2007,24 @@ function sqlPrintf(format: string, args: SqlValue[]): string {
     const alternateFloat = modifiers.includes("!");
     const width = Number(flags.slice(flagEnd).split(".")[0]);
     let out = "";
-    if (spec === "s") {
-      out = raw === null || raw === undefined ? "" : toSqlString(raw);
+    if (spec === "s" || spec === "z") {
+      const bytes = encodeSqlText(toSqlString(raw).split("\0")[0]!);
       const precisionIndex = flags.indexOf(".");
       const precision = precisionIndex < 0 ? undefined : Number(flags.slice(precisionIndex + 1));
-      if (precision === undefined && width === 0) return out;
-      let length: number;
-      // SQLite measures strings in UTF-8 bytes unless ! requests characters.
-      if (modifiers.includes("!")) {
-        const characters = Array.from(out);
-        out = characters.slice(0, precision).join("");
-        length = Math.min(characters.length, precision ?? characters.length);
-      } else {
-        const bytes = new TextEncoder().encode(out).subarray(0, precision);
-        out = new TextDecoder("utf-8", { ignoreBOM: true }).decode(bytes);
-        length = bytes.length;
+      let end = Math.min(bytes.length, precision ?? bytes.length);
+      let length = end;
+      // SQLite counts byte sequences, including malformed UTF-8, with !.
+      if (alternateFloat) {
+        end = 0;
+        length = 0;
+        while (end < bytes.length && length < (precision ?? Infinity)) {
+          end = nextSqlTextOffset(bytes, end);
+          length++;
+        }
+        // Width ignores continuation bytes, even when they stand alone.
+        length = bytes.subarray(0, end).reduce((count, byte) => count + ((byte & 0xc0) === 0x80 ? 0 : 1), 0);
       }
+      out = decodeSqlText(bytes.subarray(0, end));
       const padding = " ".repeat(Math.max(0, width - length));
       return modifiers.includes("-") ? out + padding : padding + out;
     } else if (spec === "q") {

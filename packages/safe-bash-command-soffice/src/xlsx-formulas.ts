@@ -26,15 +26,20 @@ export function* calculateMissingXlsxFormulas(entries: ReadonlyMap<string, strin
   const sheetNames = workbook ? child(workbook, "sheets")?.children ?? [] : [];
   const relationshipsXml = entries.get("xl/_rels/workbook.xml.rels");
   const relationships = relationshipsXml ? parseXml(relationshipsXml).children : [];
-  for (const [path, xml] of entries) {
+  const metadataByPath = new Map<string, XmlElement>();
+  for (const metadata of sheetNames) {
+    const relation = relationships.find(node => attribute(node, "Id") === attribute(metadata, "id"));
+    const target = relation && attribute(relation, "Target");
+    if (target) metadataByPath.set(target.startsWith("/") ? target.slice(1) : "xl/" + target, metadata);
+  }
+  // Workbook relationships define sheet order; ZIP member order has no spreadsheet meaning.
+  for (const path of new Set([...metadataByPath.keys(), ...entries.keys()])) {
     if (!path.startsWith("xl/worksheets/") || !path.endsWith(".xml")) continue;
+    const xml = entries.get(path);
+    if (xml === undefined) continue;
     signal.throwIfAborted();
     const cells: Cell[] = [];
-    const relation = relationships.find(node => {
-      const target = attribute(node, "Target") ?? "";
-      return (target.startsWith("/") ? target.slice(1) : "xl/" + target) === path;
-    });
-    const metadata = relation ? sheetNames.find(node => attribute(node, "id") === attribute(relation, "Id")) : sheetNames[sheets.length];
+    const metadata = metadataByPath.get(path) ?? sheetNames[sheets.length];
     const name = metadata ? attribute(metadata, "name") ?? "Sheet1" : `Sheet${sheets.length + 1}`;
     const rows = child(path === selected ? selectedSheet : parseXml(xml), "sheetData")?.children.filter(node => node.localName === "row") ?? [];
     const shared = new Map<string, { expression: string; row: number; column: number }>();

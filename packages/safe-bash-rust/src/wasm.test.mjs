@@ -25763,3 +25763,4 @@ import "./sqlite-dump-temporary-state.wasm.test.mjs";
 
 import "./sqlite-dump-options.wasm.test.mjs";
 import "./sqlite-tables-temporary.wasm.test.mjs";
+import "./zgrep-pattern-information.wasm.test.mjs";

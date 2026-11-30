@@ -5,7 +5,7 @@ import { createMemoryFileSystem } from "@poe-code/safe-fs";
 import { createCommandArguments, toByteSource } from "safe-bash-contracts";
 import { createZgrepCommand } from "./index.js";
 
-for (const args of [["--version"], ["--v"], ["--ver"], ["-V"], ["-iV"], ["--version", "/missing.gz"], ["-f", "-", "--version"]]) {
+for (const args of [["--version"], ["--v"], ["--ver"], ["-V"], ["-iV"], ["--version", "/missing.gz"], ["--version", "-f", "-"]]) {
   test(`zgrep ${args.join(" ")} reports its implementation without reading input`, async () => {
     const values = createCommandArguments(args);
     let stdout = "", stderr = "";

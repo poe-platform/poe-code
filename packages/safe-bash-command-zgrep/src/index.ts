@@ -1,5 +1,5 @@
 import { commandRuntimeIdentity, getCommandArguments, toByteSource, withInputByteBudget, type CommandDefinition, type VirtualShellPlugin } from "safe-bash-contracts";
-import { collect, define, input, output } from "safe-bash-io-engine/internal";
+import { collect, define, input, output, pathOf } from "safe-bash-io-engine/internal";
 import { type GzipHelperOptions } from "safe-bash-compression-engine/decoded-input";
 import { createGrepCommand, type GrepCommandsOptions } from "safe-bash-command-grep";
 import { GREP_SHORT_OPTIONS, GREP_LONG_OPTIONS } from "safe-bash-command-grep/grep";
@@ -9,8 +9,8 @@ import { options as parseOptions, diagnostic, UsageError } from "safe-bash-io-en
 export interface ZgrepLimits { readonly maxDecodedBytes: number; }
 export interface ZgrepCommandsOptions extends GzipHelperOptions, GrepCommandsOptions {}
 
-// gzip's wrapper handles information before grep validates deferred options.
-function informationOption(args: readonly string[]): "--help" | "--version" | undefined {
+// gzip checks pattern sources in order, deferring regular files and regexes to grep.
+async function informationOption(args: readonly string[], patternFile: (file: string) => Promise<void>): Promise<"--help" | "--version" | undefined> {
   for (let index = 0; index < args.length; index++) {
     const arg = args[index]!;
     if (arg === "--") break;
@@ -19,12 +19,18 @@ function informationOption(args: readonly string[]): "--help" | "--version" | un
       if (name && "help".startsWith(name)) return "--help";
       if (name && "version".startsWith(name)) return "--version";
       if (name.startsWith("di") || name.startsWith("rec") || name.startsWith("exc") || name.startsWith("inc") || name.startsWith("nu")) throw new UsageError(`option ${arg} is not supported by zgrep`);
+      if (name.startsWith("file=")) await patternFile(name.slice(5));
+      if (name === "file" && args[index + 1] !== undefined) await patternFile(args[index + 1]!);
       if (!name.includes("=") && (name.startsWith("binary-") || name === "file" || name.startsWith("la") || name.startsWith("ma") || name.startsWith("reg"))) index++;
     } else if (arg.startsWith("-")) {
       for (let offset = 1; offset < arg.length; offset++) {
         const flag = arg[offset]!;
         if (flag === "r" || flag === "R" || flag === "d" || flag === "z" || flag === "Z") throw new UsageError(`option -${flag} is not supported by zgrep`);
         if (flag === "V") return "--version";
+        if (flag === "f") {
+          const file = arg.slice(offset + 1) || args[index + 1];
+          if (file !== undefined) await patternFile(file);
+        }
         if ("ABCDXdefm".includes(flag)) {
           if (offset === arg.length - 1) index++;
           break;
@@ -40,7 +46,16 @@ export function createZgrepCommand(options: ZgrepCommandsOptions = {}): CommandD
   const grep = createGrepCommand(options);
   const command = define("zgrep", async context => {
     const carrier = getCommandArguments(context);
-    const information = informationOption(context.args);
+    let stdinPatterns: Uint8Array | undefined;
+    const information = await informationOption(context.args, async file => {
+      if (file === "-") {
+        stdinPatterns ??= await collect(input(context), context.signal, options.maxPatternBytes);
+      } else if ((await context.fs.stat(pathOf(context, file), {signal: context.signal})).type !== "file") {
+        await collect(input(context, file), context.signal, options.maxPatternBytes);
+      }
+    });
+    // GNU zgrep's temporary-pattern cleanup exits with 2 after information.
+    const informationExitCode = stdinPatterns === undefined ? 0 : 2;
     if (information === "--help") {
       await output(context, `Usage: zgrep [OPTION]... PATTERN [FILE]...
 Search gzip-compressed or plain files for lines matching PATTERN.
@@ -75,11 +90,12 @@ Include/exclude filters and NUL delimiters (-z/-Z) are also unsupported.
 Exit status: 0 when a line is selected, 1 when none is selected, 2 on error.
 Regular expression support depends on the configured regex executor.
 `);
-      return {exitCode: 0};
+      return {exitCode: informationExitCode};
     }
     if (information) {
       const args = carrier.withValues([information]);
-      return grep.execute({...context, args: args.args, argumentValues: args});
+      const result = await grep.execute({...context, args: args.args, argumentValues: args});
+      return {...result, exitCode: result.exitCode || informationExitCode};
     }
     const operands: number[] = [];
     const parsed = parseOptions(context.args, GREP_SHORT_OPTIONS, GREP_LONG_OPTIONS, false, index => operands.push(index));
@@ -94,7 +110,7 @@ Regular expression support depends on the configured regex executor.
     const files = operands.length ? operands.map(index => context.args[index]!) : ["-"];
     const hasStdinPatterns = parsed.values.get("f")?.includes("-") ?? false;
     const searchCommand = hasStdinPatterns
-      ? createGrepCommand(options, toByteSource(await collect(input(context), context.signal, options.maxPatternBytes)))
+      ? createGrepCommand(options, toByteSource(stdinPatterns ?? await collect(input(context), context.signal, options.maxPatternBytes)))
       : grep;
     const decode = decodedInput(context, options);
     const zeroCount = Number(parsed.values.get("m")?.at(-1)) === 0;

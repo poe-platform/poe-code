@@ -16,5 +16,8 @@ Listing options take precedence over `-q`, and `-l` takes precedence over `-L`.
 At `-m0`, unused regular expressions are not compiled; pattern files are still read.
 
 The first `--help` or `--version` request takes effect before deferred grep
-option validation. Options that consume values and the `--` terminator keep
+option validation. Earlier missing or directory pattern sources still fail.
+Earlier `-f -` sources are read within input limits; as in GNU zgrep, information
+is then printed with exit status 2. Regular pattern files are deferred.
+Options that consume values and the `--` terminator keep
 help-like patterns from being interpreted as information requests.

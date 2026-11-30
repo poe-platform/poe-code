@@ -3762,8 +3762,43 @@ fn cmd_grep(
         stderr: format!("{invoked_as}: {message}\n"),
         exit_code: 2,
     };
+    let mut zgrep_stdin_patterns = None;
     let information_args = if invoked_as == "zgrep" {
-        match zgrep::information_option(args) {
+        match zgrep::information_option(args, |file| {
+            if file == "-" {
+                if zgrep_stdin_patterns.is_none() {
+                    let mut bytes = Vec::new();
+                    let limits = fs.shell_limits();
+                    let mut exceeded = None;
+                    stdin.read_stdin(|chunk| {
+                        for (name, limit) in [
+                            ("maxInputBytes", limits.max_input_bytes),
+                            ("maxMemoryBytes", limits.max_memory_bytes),
+                        ] {
+                            if chunk.len() > limit.saturating_sub(bytes.len()) {
+                                exceeded = Some(fs.limit_error(name, limit));
+                                return false;
+                            }
+                        }
+                        bytes.extend_from_slice(chunk);
+                        true
+                    })?;
+                    if let Some(error) = exceeded {
+                        return Err(error);
+                    }
+                    zgrep_stdin_patterns = Some(bytes);
+                }
+            } else {
+                let path = search_path(cwd, file);
+                let stat = fs
+                    .stat(&path)
+                    .map_err(|e| search_fs_error(&e, "stat", &path))?;
+                if stat.kind != VfsEntryKind::File {
+                    read_search_file(fs, &path, "readStream")?;
+                }
+            }
+            Ok(())
+        }) {
             Ok(information) => information.map(|flag| vec![flag.to_string()]),
             Err(message) => return error(message),
         }
@@ -3983,13 +4018,21 @@ fn cmd_grep(
         }
     }
 
+    // GNU zgrep's temporary-pattern cleanup exits with 2 after information.
+    let information_exit_code = if zgrep_stdin_patterns.is_some() { 2 } else { 0 };
     if version_requested {
-        return ok_out(&format!("{invoked_as} (safe-bash)\n"));
+        return BuiltinOutcome {
+            exit_code: information_exit_code,
+            ..ok_out(&format!("{invoked_as} (safe-bash)\n"))
+        };
     }
     if help_requested && invoked_as == "zgrep" {
-        return ok_out(
-            "Usage: zgrep [OPTION]... PATTERN [FILE]...\nSearch gzip-compressed or plain files for lines matching PATTERN.\nWith no FILE, or FILE -, read standard input.\n\n  -E, --extended-regexp     Use extended regular expressions\n  -F, --fixed-strings       Use fixed strings\n  -e, --regexp=PATTERN      Add a pattern (repeatable)\n  -f, --file=FILE           Read patterns from FILE\n  -i, --ignore-case         Ignore case distinctions\n  -v, --invert-match        Select nonmatching lines\n  -w, --word-regexp         Match whole words\n  -x, --line-regexp         Match whole lines\n  -n, --line-number         Print line numbers\n  -H, --with-filename       Print filenames\n  -h, --no-filename         Suppress filenames\n  -o, --only-matching       Print only matching parts\n  -c, --count               Print matching line counts\n  -l, --files-with-matches  Print filenames with matches\n  -L, --files-without-match Print filenames without matches\n  -q, --quiet, --silent     Suppress normal output\n  -m, --max-count=NUM       Stop after NUM selected lines per file\n  -A, --after-context=NUM   Print NUM lines after selected lines\n  -B, --before-context=NUM  Print NUM lines before selected lines\n  -C, --context=NUM         Print NUM lines before and after selected lines\n      --help                Display this help and exit\n  -V, --version             Display implementation information and exit\n      --                    End options\n\nRecursive, directory and device traversal are not supported.\nInclude/exclude filters and NUL delimiters (-z/-Z) are also unsupported.\nExit status: 0 when a line is selected, 1 when none is selected, 2 on error.\nRegular expression support depends on the configured regex executor.\n",
-        );
+        return BuiltinOutcome {
+            exit_code: information_exit_code,
+            ..ok_out(
+                "Usage: zgrep [OPTION]... PATTERN [FILE]...\nSearch gzip-compressed or plain files for lines matching PATTERN.\nWith no FILE, or FILE -, read standard input.\n\n  -E, --extended-regexp     Use extended regular expressions\n  -F, --fixed-strings       Use fixed strings\n  -e, --regexp=PATTERN      Add a pattern (repeatable)\n  -f, --file=FILE           Read patterns from FILE\n  -i, --ignore-case         Ignore case distinctions\n  -v, --invert-match        Select nonmatching lines\n  -w, --word-regexp         Match whole words\n  -x, --line-regexp         Match whole lines\n  -n, --line-number         Print line numbers\n  -H, --with-filename       Print filenames\n  -h, --no-filename         Suppress filenames\n  -o, --only-matching       Print only matching parts\n  -c, --count               Print matching line counts\n  -l, --files-with-matches  Print filenames with matches\n  -L, --files-without-match Print filenames without matches\n  -q, --quiet, --silent     Suppress normal output\n  -m, --max-count=NUM       Stop after NUM selected lines per file\n  -A, --after-context=NUM   Print NUM lines after selected lines\n  -B, --before-context=NUM  Print NUM lines before selected lines\n  -C, --context=NUM         Print NUM lines before and after selected lines\n      --help                Display this help and exit\n  -V, --version             Display implementation information and exit\n      --                    End options\n\nRecursive, directory and device traversal are not supported.\nInclude/exclude filters and NUL delimiters (-z/-Z) are also unsupported.\nExit status: 0 when a line is selected, 1 when none is selected, 2 on error.\nRegular expression support depends on the configured regex executor.\n",
+            )
+        };
     }
     if help_requested {
         return ok_out(
@@ -4024,7 +4067,9 @@ fn cmd_grep(
         .flat_map(|arg| arg.split('\n').map(stream_string_to_bytes))
         .collect();
     for file in pattern_files {
-        let bytes = if file == "-" {
+        let bytes = if file == "-" && invoked_as == "zgrep" {
+            zgrep_stdin_patterns.take().unwrap_or_default()
+        } else if file == "-" {
             let mut bytes = Vec::new();
             if let Err(e) = stdin.read_stdin(|chunk| {
                 bytes.extend_from_slice(chunk);

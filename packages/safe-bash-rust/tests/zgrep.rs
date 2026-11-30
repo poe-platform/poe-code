@@ -16,15 +16,18 @@ fn grep_family_version_options_preserve_patterns_and_skip_inputs() {
             "-f - --version",
         ] {
             let result = shell.exec(&format!("{name} {args}")).unwrap();
-            assert_eq!(result.exit_code, 0, "{name} {args}: {result:?}");
+            let expected_code = if name == "zgrep" && args == "-f - --version" {
+                2
+            } else {
+                0
+            };
+            assert_eq!(result.exit_code, expected_code, "{name} {args}: {result:?}");
             assert_eq!(result.stdout, format!("{name} (safe-bash)\n"));
             assert_eq!(result.stderr, "");
             assert!(!result.used_typescript_bridge);
         }
         for args in ["-e --version", "-- --version"] {
-            let result = shell
-                .exec(&format!("{name} {args} /patterns"))
-                .unwrap();
+            let result = shell.exec(&format!("{name} {args} /patterns")).unwrap();
             assert_eq!(result.exit_code, 0, "{name} {args}: {result:?}");
             assert_eq!(result.stdout, "--version\n");
             assert_eq!(result.stderr, "");

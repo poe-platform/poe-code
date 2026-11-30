@@ -11,6 +11,20 @@ pub(super) fn multiply(
     if let Some(result) = left.multiply_alias(right, vars.max_value_bytes)? {
         return Ok(result);
     }
+    let tags = [left, right].map(|candidate| {
+        if candidate
+            .style
+            .as_ref()
+            .is_some_and(|style| style.alias.is_some())
+        {
+            ""
+        } else {
+            super::super::yq_tag(&candidate.value)
+        }
+    });
+    if tags.contains(&"") {
+        return Err(format!("cannot multiply {} with {}", tags[0], tags[1]).into());
+    }
     let collections = matches!(
         (&*left.value, &*right.value),
         (JVal::Object(_), JVal::Object(_))

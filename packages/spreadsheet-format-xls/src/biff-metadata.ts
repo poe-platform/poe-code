@@ -49,12 +49,16 @@ export async function readBiffMetadataSource(records: BiffRecordSequence, revisi
 }
 function* metadataSteps(length: number, revision: number, codepage: number, context: CapabilityContext): Generator<number, BiffMetadata, BiffRecord | undefined> {
   const print: Record<string, ImportedValue> = { vcenter: 0, hcenter: 0, grid: 0, titles: 0, monochrome: 0, draft: 0 };
-  const margins: Record<string, number> = { top: 120, bottom: 120, left: 72, right: 72, header: 72, footer: 72 };
-  let scale: Record<string, ImportedValue> = { type: "percentage", percentage: 100 }, orientation = "portrait", paper = "iso_a4", order = "d_then_r";
+  // Excel import defaults (LibreOffice xlpage.hxx EXC_MARGIN_DEFAULT_*), in mm.
+  // Paper and orientation belong to the printer when SETUP leaves them unset.
+  const margins: Record<string, number> = { top: 25 * 72 / 25.4, bottom: 25 * 72 / 25.4,
+    left: 19 * 72 / 25.4, right: 19 * 72 / 25.4, header: 13 * 72 / 25.4, footer: 13 * 72 / 25.4 };
+  let scale: Record<string, ImportedValue> | undefined, orientation: string | undefined, paper: string | undefined;
+  let order = "d_then_r";
   let fitToPage = false, fitColumns = 1, fitRows = 1;
-  let headerText = "&C&A", footerText = "&CPage &P", commentPlacement = "GNM_PRINT_COMMENTS_NONE", errorDisplay = "GNM_PRINT_ERRORS_AS_DISPLAYED";
+  let headerText = "", footerText = "", commentPlacement = "GNM_PRINT_COMMENTS_NONE", errorDisplay = "GNM_PRINT_ERRORS_AS_DISPLAYED";
   const objects: ImportedValue[] = [], breaks: ImportedValue[] = [], view: Record<string, ImportedValue> = {};
-  let active = false, hasPrint = false;
+  let active = false;
   let window: { row: number; column: number; frozen: boolean } | undefined;
   let pane: { x: number; y: number; row: number; column: number } | undefined;
   const comments = new Map<number, string>(); let lastObject: number | undefined;
@@ -111,24 +115,27 @@ function* metadataSteps(length: number, revision: number, codepage: number, cont
         Author: author, Text: text }));
     } else if (opcode >= 0x26 && opcode <= 0x29) {
       const value = data.f64(0) * 72; if (!Number.isFinite(value)) invalidBiff("invalid print margin");
-      margins[["left", "right", "top", "bottom"][opcode - 0x26]!] = value; hasPrint = true;
+      margins[["left", "right", "top", "bottom"][opcode - 0x26]!] = value;
     } else if (opcode === 0x14 || opcode === 0x15) {
-      if (!data.bytes.length) continue;
-      const offset = revision >= 8 ? 2 : 1, length = revision >= 8 ? data.u16(0) : data.u8(0);
-      const cursor = new BiffStrings([new Binary(data.slice(offset, data.bytes.length - offset))], context, codepage);
-      const text = length ? revision >= 8 ? cursor.unicode(length).text : cursor.legacy(length) : "";
+      let text = "";
+      if (data.bytes.length) {
+        const offset = revision >= 8 ? 2 : 1, length = revision >= 8 ? data.u16(0) : data.u8(0);
+        const cursor = new BiffStrings([new Binary(data.slice(offset, data.bytes.length - offset))], context, codepage);
+        text = length ? revision >= 8 ? cursor.unicode(length).text : cursor.legacy(length) : "";
+      }
       accountText(text);
-      if (opcode === 0x14) headerText = text; else footerText = text; hasPrint = true;
+      if (opcode === 0x14) headerText = text; else footerText = text;
     } else if (opcode === 0x2a || opcode === 0x2b || opcode === 0x83 || opcode === 0x84) {
-      print[opcode === 0x2a ? "titles" : opcode === 0x2b ? "grid" : opcode === 0x83 ? "hcenter" : "vcenter"] = data.u16(0) === 1 ? 1 : 0; hasPrint = true;
+      print[opcode === 0x2a ? "titles" : opcode === 0x2b ? "grid" : opcode === 0x83 ? "hcenter" : "vcenter"] = data.u16(0) === 1 ? 1 : 0;
     } else if (opcode === 0xa1) {
       data.check(0, revision > 4 ? 34 : 12); const flags = data.u16(10);
       fitColumns = data.u16(6); fitRows = data.u16(8);
       print.monochrome = flags & 8 ? 1 : 0; print.draft = flags & 16 ? 1 : 0;
-      orientation = flags & 2 ? "portrait" : "landscape"; order = flags & 1 ? "r_then_d" : "d_then_r";
+      order = flags & 1 ? "r_then_d" : "d_then_r";
       commentPlacement = flags & 0x20 ? revision >= 8 && flags & 0x200 ? "GNM_PRINT_COMMENTS_AT_END" : "GNM_PRINT_COMMENTS_IN_PLACE" : "GNM_PRINT_COMMENTS_NONE";
       errorDisplay = ["GNM_PRINT_ERRORS_AS_DISPLAYED", "GNM_PRINT_ERRORS_AS_BLANK", "GNM_PRINT_ERRORS_AS_DASHES", "GNM_PRINT_ERRORS_AS_NA"][revision >= 8 ? flags >> 10 & 3 : 0]!;
       if (!(flags & 4)) {
+        orientation = flags & 2 ? "portrait" : "landscape";
         paper = ({ 1: "na_letter", 5: "na_legal", 8: "iso_a3", 9: "iso_a4", 11: "iso_a5" } as Record<number, string>)[data.u16(0)] ?? `biff-paper-${data.u16(0)}`;
         print.first_page_number = data.u16(4);
         print.use_first_page_number = revision <= 4 || flags & 0x80 ? 1 : 0;
@@ -137,7 +144,6 @@ function* metadataSteps(length: number, revision: number, codepage: number, cont
       if (revision > 4) { if (!(flags & 4)) print.copies = data.u16(32);
         margins.header = data.f64(16) * 72; margins.footer = data.f64(24) * 72;
         if (!Number.isFinite(margins.header) || !Number.isFinite(margins.footer)) invalidBiff("invalid print margin"); }
-      hasPrint = true;
     } else if (opcode === 0x81) {
       const flags = data.u16(0); view.gnumeric = { ...(view.gnumeric as Record<string, ImportedValue> | undefined), OutlineSymbolsBelow: flags & 0x40 ? "1" : "0", OutlineSymbolsRight: flags & 0x80 ? "1" : "0" };
       fitToPage = !!(flags & 0x100);
@@ -156,7 +162,7 @@ function* metadataSteps(length: number, revision: number, codepage: number, cont
     else if (opcode === 0x1a || opcode === 0x1b) {
       const count = data.u16(0), width = revision >= 8 ? 6 : 2; data.check(2, count * width);
       breaks.push(biffNode(opcode === 0x1b ? "hPageBreaks" : "vPageBreaks", { count }, "",
-        Array.from({ length: count }, (_, i) => biffNode("break", { pos: data.u16(2 + i * width), type: "manual" })))); hasPrint = true;
+        Array.from({ length: count }, (_, i) => biffNode("break", { pos: data.u16(2 + i * width), type: "manual" }))));
     }
   }
   const result: UnsupportedRecord[] = [];
@@ -171,11 +177,11 @@ function* metadataSteps(length: number, revision: number, codepage: number, cont
           UnfrozenTopLeft: formatA1(frozen.y ? window.row + frozen.y : 0, frozen.x ? window.column + frozen.x : 0) })
       ] : []) });
   }
-  if (hasPrint) result.push({ source: "Gnumeric_XmlIO:sax", kind: "PrintInformation", disposition: "retained",
+  result.push({ source: "Gnumeric_XmlIO:sax", kind: "PrintInformation", disposition: "retained",
     data: biffNode("PrintInformation", {}, "", [biffNode("Margins", {}, "", Object.entries(margins).map(([name, Points]) => biffNode(name, { Points, PrefUnit: "mm" }))),
-      biffNode("Scale", fitToPage ? { type: "fit", cols: fitColumns, rows: fitRows } : scale), ...Object.entries(print).map(([name, value]) => biffNode(name, { value })), biffNode("order", {}, order),
-      biffNode("orientation", {}, orientation), biffNode("Header", biffHeaderParts(headerText)), biffNode("Footer", biffHeaderParts(footerText)),
-      biffNode("paper", {}, paper), biffNode("comments", { placement: commentPlacement }), biffNode("errors", { PrintErrorsAs: errorDisplay }), ...breaks]) });
+      ...(fitToPage || scale ? [biffNode("Scale", fitToPage ? { type: "fit", cols: fitColumns, rows: fitRows } : scale!)] : []), ...Object.entries(print).map(([name, value]) => biffNode(name, { value })), biffNode("order", {}, order),
+      ...(orientation ? [biffNode("orientation", {}, orientation)] : []), biffNode("Header", biffHeaderParts(headerText)), biffNode("Footer", biffHeaderParts(footerText)),
+      ...(paper ? [biffNode("paper", {}, paper)] : []), biffNode("comments", { placement: commentPlacement }), biffNode("errors", { PrintErrorsAs: errorDisplay }), ...breaks]) });
   if (objects.length) result.push({ source: "Gnumeric_XmlIO:sax", kind: "Objects", disposition: "retained", data: biffNode("Objects", {}, "", objects) });
   return { records: result, view, active };
 }

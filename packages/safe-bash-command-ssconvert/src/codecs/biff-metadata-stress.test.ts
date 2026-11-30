@@ -66,7 +66,7 @@ it("retains unknown shape/chart bytes and orders their warnings without inventin
   const warnings: string[] = [];
   const book = await readBiff(fixture(record(0x809, [0, 6, 16, 0]), record(0xec, [17, 34]), record(0x1002, [51, 68]), record(10)),
     { ...context, async diagnostic(diagnostic) { warnings.push(diagnostic.message); } });
-  expect(book.sheets[0]!.unsupportedRecords?.map(record => (record.data as { bytes: string }).bytes)).toEqual(["1122", "3344"]);
+  expect(book.sheets[0]!.unsupportedRecords?.filter(record => record.source === "biff").map(record => (record.data as { bytes: string }).bytes)).toEqual(["1122", "3344"]);
   expect(warnings).toHaveLength(2);
   expect(book.sheets[0]!.unsupportedRecords?.some(record => record.kind === "Objects")).toBe(false);
 });

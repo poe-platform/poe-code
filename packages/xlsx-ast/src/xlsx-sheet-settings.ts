@@ -108,8 +108,9 @@ export async function writeXlsxSheetSettings(sheet: Sheet,
         copies, blackAndWhite: Number(child(pi, "monochrome")?.attributes.value ?? 0), cellComments: comments[child(pi, "comments")?.attributes.placement ?? ""] ?? "asDisplayed",
         draft: Number(child(pi, "draft")?.attributes.value ?? 0), errors: errors[child(pi, "errors")?.attributes.PrintErrorsAs ?? ""] ?? "displayed",
         fitToHeight: fitToPage ? Number(scale?.attributes.rows ?? 0) : 0, fitToWidth: fitToPage ? Number(scale?.attributes.cols ?? 0) : 0,
-        orientation: child(pi, "orientation")?.text ?? "portrait", pageOrder: child(pi, "order")?.text === "r_then_d" ? "overThenDown" : "downThenOver",
-        paperSize: child(pi, "paper")?.text === "na_letter" ? 1 : 9, scale: Number(scale?.attributes.percentage ?? 100), firstPageNumber: Number(firstPage) < 0 ? undefined : firstPage, useFirstPageNumber: useFirstPage ? 1 : 0
+        orientation: child(pi, "orientation")?.text, pageOrder: child(pi, "order")?.text === "r_then_d" ? "overThenDown" : "downThenOver",
+        paperSize: child(pi, "paper") ? child(pi, "paper")!.text === "na_letter" ? 1 : 9 : undefined,
+        scale: scale ? Number(scale.attributes.percentage ?? 100) : undefined, firstPageNumber: Number(firstPage) < 0 ? undefined : firstPage, useFirstPageNumber: useFirstPage ? 1 : 0
       }), node("headerFooter", {}, [node("oddHeader", {}, [], encodeXlsxString(header(child(pi, "Header"), "&C&A", charge))), node("oddFooter", {}, [], encodeXlsxString(header(child(pi, "Footer"), "&CPage &P", charge)))])];
     return values;
   }

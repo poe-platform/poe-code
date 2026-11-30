@@ -48,6 +48,19 @@ impl<'a> Lexer<'a> {
             comments: Vec::new(),
         }
     }
+    fn next_yq(&mut self) -> Result<Token<'a>, String> {
+        let mut token = self.next()?;
+        if token.text == "*" {
+            while matches!(
+                self.source.as_bytes().get(self.pos),
+                Some(b'+' | b'd' | b'?' | b'n')
+            ) {
+                self.pos += 1;
+            }
+            token.text = &self.source[token.at..self.pos];
+        }
+        Ok(token)
+    }
     fn next(&mut self) -> Result<Token<'a>, String> {
         let bytes = self.source.as_bytes();
         loop {
@@ -217,6 +230,7 @@ fn precedence(op: &str, yq: bool) -> Option<u8> {
         "<" | ">" | "<=" | ">=" => 8,
         "+" | "-" => 9,
         "*" | "/" | "%" => if yq { 9 } else { 10 },
+        _ if yq && op.starts_with('*') => 9,
         _ => return None,
     })
 }
@@ -237,7 +251,7 @@ pub(super) fn prepare_yq(source: &str, depth: usize) -> Result<Cow<'_, str>, Str
     let mut before_previous = "";
     let mut lexical_error = None;
     loop {
-        let next = lexer.next();
+        let next = lexer.next_yq();
         for comment in &lexer.comments[comments..] {
             prepared.push_str(&source[copied..comment.start]);
             copied = comment.end;
@@ -600,8 +614,10 @@ pub(super) fn binary(source: &str, yq: bool) -> Option<Binary<'_>> {
     let mut can_end = false;
     let mut previous = "";
     let mut end = 0;
+    let mut flagged = false;
     loop {
-        let t = lexer.next().ok()?;
+        let t = if yq { lexer.next_yq() } else { lexer.next() }.ok()?;
+        flagged |= yq && t.text.starts_with('*') && t.text.len() > 1;
         match t.kind {
             Kind::End => break,
             Kind::Quote => {
@@ -661,6 +677,7 @@ pub(super) fn binary(source: &str, yq: bool) -> Option<Binary<'_>> {
     let root = root.filter(|_| lowest >= 3)?;
     let right = &source[root.at + root.text.len()..];
     if let Some(start) = chain
+        && !flagged
         && single_number(right, previous)
         && (!yq || first_root.is_some_and(|first| first.at == start))
     {

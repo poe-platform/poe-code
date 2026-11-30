@@ -9,6 +9,7 @@ use std::{
 };
 
 mod aliases;
+mod merge;
 
 pub(super) const PRETTY_PRINT: &str = r#"(... | (select(tag != "!!str"), select(tag == "!!str") | select(test("^([yY]|[yY][eE][sS]|[nN]|[nN][oO]|[oO][nN]|[oO][fF][fF])$") | not))) style = """#;
 
@@ -2611,10 +2612,10 @@ fn evaluate(
             Some((left, &suffix[..1], &suffix[1..]))
         }
         _ => None,
-    } && matches!(
+    } && (op.starts_with('*') || matches!(
         op,
         "+" | "-" | "*" | "/" | "%" | "==" | "!=" | "<" | "<=" | ">" | ">=" | "and" | "or" | "//"
-    ) {
+    )) {
         let width = if inputs.iter().all(|candidate| candidate.root) {
             inputs.len().max(1)
         } else {
@@ -2797,6 +2798,13 @@ fn evaluate(
                         && let Some(alias) = first.add_node(second, vars.max_value_bytes)?
                     {
                         if emit(alias)?.is_break() {
+                            return Ok(ControlFlow::Break(()));
+                        }
+                        continue;
+                    }
+                    if op.starts_with('*') && op.len() > 1 {
+                        let merged = merge::multiply(first, second, &op[1..], vars)?;
+                        if emit(merged)?.is_break() {
                             return Ok(ControlFlow::Break(()));
                         }
                         continue;

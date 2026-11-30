@@ -1539,10 +1539,11 @@ export function *renderDisplayListWindowSteps(displayList: PdfDisplayList, windo
 }
 
 function rasterWindowScale(page: Pick<PdfDisplayList, "width" | "height">, window: PdfCropRect, options: PdfRasterWindowOptions): number {
-  const scale = options.dpiX !== undefined ? options.dpiX / 72 : options.scale ?? (options.dpi ? options.dpi / 72 : 1.5);
   const dpi = options.dpiX ?? (options.scale === undefined ? options.dpi : undefined);
-  const extent = (points: number) => Math.ceil(dpi === undefined ? points * scale : points * dpi / 72);
-  const width = Math.max(1, extent(page.width)), height = Math.max(1, extent(page.height));
+  const scale = options.dpiX !== undefined ? options.dpiX / 72 : options.scale ?? (options.dpi ? options.dpi / 72 : 1.5);
+  // Match the page driver's DPI arithmetic, including fractional scaling DPI.
+  const extent = (points: number) => Math.max(1, Math.ceil(dpi === undefined ? points * scale : points * dpi / 72));
+  const width = extent(page.width), height = extent(page.height);
   if (!Number.isFinite(scale) || scale <= 0 || ![width, height, window.x, window.y, window.width, window.height, window.x + window.width, window.y + window.height, window.width * window.height * 4].every(Number.isSafeInteger)
     || window.x < 0 || window.y < 0 || window.width <= 0 || window.height <= 0 || window.x + window.width > width || window.y + window.height > height) throw new RangeError("Invalid PDF raster window");
   return scale;

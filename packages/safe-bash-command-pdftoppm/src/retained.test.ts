@@ -68,6 +68,32 @@ test.each([
   assert.deepEqual(decodePng(files.get("page.png")!), bitmap);
   await f.clean();
 });
+test.each([
+  { flags: ["-scale-to", "800"], size: [619, 800], cairoSize: [619, 801] },
+  { flags: ["-scale-to", "600"], size: [464, 600], cairoSize: [464, 600] },
+  { flags: [], size: [1275, 1650], cairoSize: [1275, 1650] },
+  { flags: ["-r", "72"], size: [612, 792], cairoSize: [612, 792] },
+])("renders every Letter page tile with $flags", async ({ flags, size, cairoSize }) => {
+  const doc = PdfDocument.create(), page = doc.addPage([612, 792]);
+  page.drawRect({ x: 0, y: 0, width: 612, height: 12, fill: { r: 1, g: 0, b: 0 } });
+  const input = doc.save();
+  for (const [cli, command, expected] of [
+    [runPdftoppmCli, createPdftoppmCommand(), size],
+    [runPdftocairoCli, createPdftocairoCommand(), cairoSize],
+  ] as const) {
+    const args = ["-png", "-singlefile", ...flags, "in.pdf", "out"];
+    const f = await fixture(input, args), files = new Map([["in.pdf", input]]);
+    assert.equal((await command.execute(f.context)).exitCode, 0);
+    assert.equal((await cli(args, files)).exitCode, 0);
+    for (const bytes of [await f.fs.readFile("/out.png"), files.get("out.png")!]) {
+      const image = decodePng(bytes);
+      assert.deepEqual([image.width, image.height], expected);
+      const at = ((image.height - 2) * image.width + Math.floor(image.width / 2)) * 4;
+      assert.deepEqual(Array.from(image.data.subarray(at, at + 4)), [255, 0, 0, 255]);
+    }
+    await f.clean();
+  }
+});
 test("Poppler resolves general and per-axis DPI after parsing every flag", async () => {
   const doc = PdfDocument.create();
   doc.addPage([288, 144]);

@@ -103,3 +103,20 @@ for (const height of [792, 841.89]) test(`DPI windows admit the final row at ${h
  expect((await raster.renderOperationStreamWindow(list, async function* () {}, window, options)).data).toEqual(new Uint8Array([255, 255, 255, 255]));
  expect(() => drain(raster.renderDisplayListWindowSteps(list, { ...window, y: 801 }, options))).toThrow("Invalid PDF raster window");
 });
+
+test.each([
+ { options: { dpi: 800 * 72 / 792 }, height: 801 },
+ { options: { dpiX: 800 * 72 / 792 }, height: 801 },
+ { options: { dpi: 150 }, height: 1650 },
+ { options: { dpi: 72 }, height: 792 },
+ { options: { dpi: 150, scale: 1 }, height: 792 },
+])('admits the last DPI row and rejects rows beyond the page: $options', async ({ options, height }) => {
+ const doc = PdfDocument.create(), list = doc.addPage([612, 792]).evaluateDisplayList();
+ const operations = async function* () {};
+ const last = { x: 0, y: height - 1, width: 1, height: 1 };
+ expect(drain(raster.renderDisplayListWindowSteps(list, last, options)).data).toEqual(Uint8Array.of(255, 255, 255, 255));
+ expect((await raster.renderOperationStreamWindow(list, operations, last, options)).data).toEqual(Uint8Array.of(255, 255, 255, 255));
+ const outside = { ...last, y: height };
+ expect(() => drain(raster.renderDisplayListWindowSteps(list, outside, options))).toThrow('Invalid PDF raster window');
+ await expect(raster.renderOperationStreamWindow(list, operations, outside, options)).rejects.toThrow('Invalid PDF raster window');
+});

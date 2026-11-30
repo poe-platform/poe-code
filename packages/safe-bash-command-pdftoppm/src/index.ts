@@ -114,14 +114,14 @@ function* runPdftoppmCliSteps(argv: readonly string[], files: Map<string, Uint8A
         const scaleToY = swapTargets ? requestedX : requestedY;
         let effDpiX = dpiX;
         let effDpiY = dpiY;
+        // Cairo keeps the DPI round-trip rounding; Splash snaps exact pixel targets.
+        const rounding = cairo ? 1 : 1 - Number.EPSILON;
         if (scaleTo > 0) {
-            const factor = (scaleTo * 72) / (Math.max(ptW, ptH) || 1) * (cairo ? 1 : 1 - Number.EPSILON);
+            const factor = (scaleTo * 72) / (Math.max(ptW, ptH) || 1) * rounding;
             effDpiX = factor;
             effDpiY = factor;
         }
         else {
-            // Cairo keeps the DPI round-trip rounding; Splash snaps exact pixel targets.
-            const rounding = cairo ? 1 : 1 - Number.EPSILON;
             if (scaleToX > 0) {
                 effDpiX = (scaleToX * 72) / (ptW || 1) * rounding;
                 if (scaleToY < 0)

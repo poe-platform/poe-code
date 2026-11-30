@@ -89,6 +89,11 @@ function color(node: SourceNode | undefined, theme: readonly string[], rich = fa
 }
 function gnumericColor(value: string): string { return [0, 2, 4].map(i => (parseInt(value.slice(i, i + 2), 16) * 257).toString(16).toUpperCase()).join(":"); }
 
+export function readXlsxDifferentialFontColor(dxf: MetadataNode, theme: MetadataNode | undefined): string | undefined {
+  const rgb = color(child(child(dxf, "font"), "color"), themeColors(theme));
+  return rgb === undefined ? undefined : gnumericColor(rgb);
+}
+
 /** Differential solid fills use bgColor, unlike ordinary cell fills. */
 export function readXlsxDifferentialFill(dxf: MetadataNode, theme: MetadataNode | undefined): Readonly<Record<string, string | number>> {
   const pattern = child(child(dxf, "fill"), "patternFill");

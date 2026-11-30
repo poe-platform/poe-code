@@ -2,7 +2,7 @@ import { formatA1, parseA1, type Cell, type Sheet, type Workbook } from "@poe-co
 import type { CapabilityContext } from "@poe-code/spreadsheet-engine/contracts";
 import { metadataNode, type MetadataNode } from "@poe-code/spreadsheet-engine/codecs/xlsx-write-support";
 import { odfAttributes, odfChildren, odfObject } from "@poe-code/spreadsheet-engine/codecs/odf-write-support";
-import { readXlsxDifferentialFill } from "@poe-code/spreadsheet-format-xlsx/xlsx-styles";
+import { readXlsxDifferentialFill, readXlsxDifferentialFontColor } from "@poe-code/spreadsheet-format-xlsx/xlsx-styles";
 import { parseExpression } from "@poe-code/spreadsheet-engine/formulas/parser";
 import type { FormulaNode } from "@poe-code/spreadsheet-engine/formulas/ast";
 import { excelGrammar, gnumericGrammar } from "@poe-code/spreadsheet-engine/formulas/conventions";
@@ -36,7 +36,7 @@ export async function xlsxConditionalSheets(book: Workbook, context: CapabilityC
   let helper = "__Calc_xlsx_conditions";
   while (book.sheets.some(sheet => sheet.name === helper || sheet.id === helper)) { tick(); helper += "_"; }
   const evaluations: Cell[] = [];
-  const pending: { cell: Cell; rule: MetadataNode; fill: Readonly<Record<string, string | number>>; format: string | undefined; font: MetadataNode | undefined }[] = [];
+  const pending: { cell: Cell; rule: MetadataNode; overlay: Readonly<Record<string, string | number>>; format: string | undefined; font: MetadataNode | undefined }[] = [];
   const operators: Record<string, string> = { equal: "=", notEqual: "<>", lessThan: "<", lessThanOrEqual: "<=", greaterThan: ">", greaterThanOrEqual: ">=" };
   for (const sheet of book.sheets) {
     const groups: MetadataNode[] = [];
@@ -67,7 +67,8 @@ export async function xlsxConditionalSheets(book: Workbook, context: CapabilityC
       const formulas = rule.children.filter(node => node.name === "formula" && node.namespace === main || node.name === "f" && node.namespace === excel);
       if (!formulas[0]) continue;
       const dxf = rule.children.find(node => node.name === "dxf" && node.namespace === extension) ?? dxfs?.[Number(rule.attributes.dxfId)];
-      const fill = dxf ? readXlsxDifferentialFill(dxf, theme) : {};
+      const foreground = dxf ? readXlsxDifferentialFontColor(dxf, theme) : undefined;
+      const overlay = { ...(dxf ? readXlsxDifferentialFill(dxf, theme) : {}), ...(foreground === undefined ? {} : { Fore: foreground }) };
       const format = dxf?.children.find(node => node.name === "numFmt" && node.namespace === main)?.attributes.formatCode;
       const base = ranges[0]!.first, address = formatA1(base.row, base.column);
       const expression = type === "expression" || type === "containsText" ? formulas[0].text : operator ? `${address}${operator}(${formulas[0].text})` : formulas[1]
@@ -86,7 +87,7 @@ export async function xlsxConditionalSheets(book: Workbook, context: CapabilityC
             ref.last ? { ...ref.last, sheetRelative: false, sheet: ref.last.sheet ?? ref.first.sheet ?? sheet.name } : undefined, gnumericGrammar, position)
         });
         evaluations.push({ row: evaluations.length, column: 0, value: { kind: "blank" }, formula, formulaDirty: true });
-        pending.push({ cell, rule, fill, format, font: dxf?.children.find(node => node.name === "font" && node.namespace === main) });
+        pending.push({ cell, rule, overlay, format, font: dxf?.children.find(node => node.name === "font" && node.namespace === main) });
       }
     }
   }
@@ -99,9 +100,9 @@ export async function xlsxConditionalSheets(book: Workbook, context: CapabilityC
   const fonts = new Map<Cell, Record<string, string | number>>();
   for (const result of calculated.sheets.at(-1)!.cells) {
     tick();
-    const { cell, rule, fill, format, font } = pending[result.row]!;
+    const { cell, rule, overlay, format, font } = pending[result.row]!;
     if (stopped.has(cell) || result.value.kind !== "boolean" || !result.value.value) continue;
-    overlays.set(cell, { ...fill, ...overlays.get(cell) });
+    overlays.set(cell, { ...overlay, ...overlays.get(cell) });
     const properties: Record<string, string | number> = {};
     for (const field of font?.children ?? []) {
       tick(); if (field.namespace !== main) continue;
@@ -114,15 +115,15 @@ export async function xlsxConditionalSheets(book: Workbook, context: CapabilityC
     if (["1", "true"].includes(rule.attributes.stopIfTrue ?? "")) stopped.add(cell);
   }
   return book.sheets.map(sheet => ({ ...sheet, cells: sheet.cells.map(cell => {
-    const fill = overlays.get(cell), font = fonts.get(cell);
+    const overlay = overlays.get(cell), font = fonts.get(cell);
     if (formats.has(cell)) cell = { ...cell, format: formats.get(cell)! };
-    if ((!fill || !Object.keys(fill).length) && !font) return cell;
+    if ((!overlay || !Object.keys(overlay).length) && !font) return cell;
     const canonical = cell.style?.gnumeric;
     const children = odfChildren(canonical), originalFont = children.find(node => odfObject(node)?.name === "Font");
     const fontNode = font ? { name: "Font", namespace: "http://www.gnumeric.org/v10.dtd", text: String(odfObject(originalFont)?.text ?? ""), children: [],
       attributes: Object.entries({ ...odfAttributes(originalFont), ...font }).map(([name, value]) => ({ name, namespace: "", value: String(value) })) } : undefined;
     return { ...cell, style: { ...cell.style, gnumeric: { name: "Style", namespace: "http://www.gnumeric.org/v10.dtd", text: "",
-      attributes: Object.entries({ ...odfAttributes(canonical), ...fill }).map(([name, value]) => ({ name, namespace: "", value: String(value) })),
+      attributes: Object.entries({ ...odfAttributes(canonical), ...overlay }).map(([name, value]) => ({ name, namespace: "", value: String(value) })),
       children: fontNode ? [...children.filter(node => odfObject(node)?.name !== "Font"), fontNode] : children } } };
   }) }));
 }

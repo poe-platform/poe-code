@@ -2,7 +2,7 @@ import { expect, it } from "vitest";
 import { parseXml, type XmlElement } from "@poe-code/safe-fs/xml";
 import type { CapabilityContext } from "@poe-code/spreadsheet-engine/contracts";
 import { metadataNode, type MetadataNode } from "@poe-code/spreadsheet-engine/codecs/xlsx-write-support";
-import { readXlsxDifferentialFill, readXlsxStyles } from "./xlsx-styles.js";
+import { readXlsxDifferentialFill, readXlsxDifferentialFontColor, readXlsxStyles } from "./xlsx-styles.js";
 
 const ns = "http://schemas.openxmlformats.org/spreadsheetml/2006/main";
 const context: CapabilityContext = { signal: new AbortController().signal, own() {}, environment: { env: {}, locale: "C", timezone: "UTC" },
@@ -21,7 +21,8 @@ async function colors(attributes: string, theme?: XmlElement): Promise<number[][
   const style = metadataNode(styles[0]!.style.gnumeric)!;
   const border = style.children.find(n => n.name === "StyleBorder")!.children[0]!;
   const differential = readXlsxDifferentialFill(metadata(parseXml(`<dxf xmlns="${ns}"><fill><patternFill><bgColor ${attributes}/></patternFill></fill></dxf>`)), theme && metadata(theme));
-  return [style.attributes.Fore!, style.attributes.Back!, style.attributes.PatternColor!, border.attributes.Color!, String(differential.Back)].map(rgb);
+  const foreground = readXlsxDifferentialFontColor(metadata(parseXml(`<dxf xmlns="${ns}"><font><color ${attributes}/></font></dxf>`)), theme && metadata(theme));
+  return [foreground!, style.attributes.Fore!, style.attributes.Back!, style.attributes.PatternColor!, border.attributes.Color!, String(differential.Back)].map(rgb);
 }
 
 // Midpoints of all six hue sectors exercise rising and falling RGB channels.

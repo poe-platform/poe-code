@@ -8931,7 +8931,9 @@ function inferMaxDecodeDimensionFromUpcomingTokens(
     for (let k = startIdx; k < tokens.length; k++) {
         const tok = tokens[k]!;
         if (coordDependentOps.has(tok)) return undefined;
-        if (tok === "-filter" && tokens[k + 1] !== undefined && ["point", "nearest"].includes(normalizeMagickKeyword(tokens[k + 1]!))) return undefined;
+        const filter = tok === "-filter" ? tokens[k + 1]
+            : tok === "-set" && tokens[k + 1]?.toLowerCase() === "option:filter" ? tokens[k + 2] : undefined;
+        if (filter !== undefined && ["point", "nearest"].includes(normalizeMagickKeyword(filter))) return undefined;
         if (tok === "-resize" || tok === "-thumbnail" || tok === "-scale" || tok === "-sample") {
             const geomStr = tokens[k + 1];
             if (!geomStr) return undefined;

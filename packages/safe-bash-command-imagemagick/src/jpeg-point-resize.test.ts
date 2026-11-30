@@ -5,7 +5,7 @@ import { createCommandArguments } from "safe-bash-contracts/command";
 import { createMagickCommand, runMagickCli, runMagickCliSync } from "./index.js";
 
 for (const mode of ["sync", "async", "filesystem", "command"]) {
-  it(`${mode}: JPEG Point resize samples full-resolution pixels regardless of filter position or repage`, async () => {
+  it.each([["-filter", "Point"], ["-set", "option:filter", "Point"]])(`${mode}: JPEG Point resize with %j samples full-resolution pixels regardless of filter position or repage`, async (...filter) => {
     const data = new Uint8Array(128 * 96 * 4);
     for (let y = 0; y < 96; y++) for (let x = 0; x < 128; x++) {
       data.set([(x * 71 + y * 13) % 256, (x * 17 + y * 83) % 256, (x * 43 + y * 29) % 256, 255], (y * 128 + x) * 4);
@@ -22,7 +22,6 @@ for (const mode of ["sync", "async", "filesystem", "command"]) {
     for (const input of ["/input.png", "/input.jpg"]) for (const before of [false, true]) for (const repage of [false, true]) for (const inline of before ? [false, true] : [false]) {
       const files = new Map([["/input.jpg", jpeg], ["/input.png", png]]), filesystem = new MemoryFileSystem();
       for (const [path, bytes] of files) await filesystem.writeFile(path, bytes);
-      const filter = ["-filter", "Point"];
       const args = [...(before ? filter : []), input + (inline ? "[32x24!]" : ""), ...(repage ? ["+repage"] : []),
         ...(!before ? filter : []), ...(inline ? [] : ["-resize", "32x24!"]), "/output.png"];
       let stderr = "";

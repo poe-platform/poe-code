@@ -34287,14 +34287,14 @@ fn sql_datetime_value(name: &str, args: &[String]) -> String {
         }
         "UNIXEPOCH" => {
             let epoch = days * 86400 + i64::from(hh * 3600 + mm * 60) + ss as i64;
-            if subsec { format!("{:.3}", epoch as f64 + ss.fract()) } else { epoch.to_string() }
+            if subsec { format!("{:.3}", epoch as f64 + (ss * 1000.0 + 0.5).floor().rem_euclid(1000.0) / 1000.0) } else { epoch.to_string() }
         },
         "STRFTIME" => sql_strftime(&args[0], datetime)
             .map(|value| sql_text_value(&value)).unwrap_or_else(|| SQL_NULL.to_string()),
         _ => {
             let date = format!("{}{:04}-{m:02}-{d:02}", if y < 0 { "-" } else { "" }, y.abs());
             let time = if subsec {
-                format!("{hh:02}:{mm:02}:{ss:06.3}")
+                format!("{hh:02}:{mm:02}:{:02}.{:03}", ss as i32, (ss * 1000.0 + 0.5) as i32 % 1000)
             } else {
                 format!("{hh:02}:{mm:02}:{:02}", ss as i32)
             };
@@ -34630,7 +34630,7 @@ fn sql_strftime(
             '%' => "%".to_string(),
             'd' => format!("{d:02}"),
             'e' => format!("{d:2}"),
-            'f' => format!("{ss:06.3}"),
+            'f' => format!("{:02}.{:03}", ss as i32, (ss * 1000.0 + 0.5) as i32 % 1000),
             'F' => format!("{y:04}-{m:02}-{d:02}"),
             'G' => format!("{iso_year:04}"),
             'g' => format!("{:02}", iso_year % 100),

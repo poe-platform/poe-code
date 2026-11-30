@@ -32311,6 +32311,8 @@ fn sql_arithmetic(left: &str, op: &str, right: &str) -> String {
     if left == SQL_NULL || right == SQL_NULL {
         return SQL_NULL.to_string();
     }
+    let left = if left.is_empty() { "0" } else { left };
+    let right = if right.is_empty() { "0" } else { right };
     if let (Ok(left), Ok(right)) = (left.parse::<i64>(), right.parse::<i64>()) {
         let exact = match op {
             "+" => left.checked_add(right),

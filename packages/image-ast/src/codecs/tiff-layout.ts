@@ -13,15 +13,16 @@ export function createTiffLayout(
   const alignment = big ? 8 : 2, offsetBytes = big ? 8 : 4;
   const countBytes = big ? 8 : 2, entryBytes = big ? 20 : 12;
   const littleEndian = options?.tiffEndian !== "msb";
-  const bits = options?.tiffFloatDepth ?? options?.tiffIntegerDepth ?? 8, sampleBytes = bits / 8;
+  const group4 = options?.tiffCompression === "ccittfax4";
+  const bits = group4 ? 1 : options?.tiffFloatDepth ?? options?.tiffIntegerDepth ?? 8, sampleBytes = bits / 8;
   const predictor = tiffPredictor(options);
   const jpeg = options?.tiffCompression === "jpeg";
   if (jpeg && img.space === "cmyk") throw new Error("CMYK TIFF does not support JPEG compression");
   if (jpeg && options?.tiffFloatDepth) throw new Error("Floating-point TIFF does not support JPEG compression");
   if (jpeg && (bits !== 8 || options?.tiffSigned)) throw new Error("Integer TIFF with JPEG compression requires unsigned 8-bit samples");
   if (jpeg && options?.tiffPlanar) throw new Error("Planar TIFF does not support JPEG compression");
-  const metaCount = jpeg ? 0 : (img.metaChannels ?? img.storedMetaChannels)?.length ?? 0;
-  const channels = jpeg ? 3 : tiffChannels(img) + metaCount, hasAlpha = !jpeg && img.hasAlpha;
+  const metaCount = jpeg || group4 ? 0 : (img.metaChannels ?? img.storedMetaChannels)?.length ?? 0;
+  const channels = group4 ? 1 : jpeg ? 3 : tiffChannels(img) + metaCount, hasAlpha = !group4 && !jpeg && img.hasAlpha;
   const extras = (hasAlpha ? 1 : 0) + metaCount;
   const bpsSize = Math.ceil(Math.max(8, channels * 2) / alignment) * alignment;
   const extrasSize = extras * 2 > offsetBytes ? Math.ceil(extras * 2 / alignment) * alignment : 0;
@@ -33,7 +34,7 @@ export function createTiffLayout(
   const stripCount = stripsPerPlane * (options?.tiffPlanar ? channels : 1);
   const chunkChannels = options?.tiffPlanar ? 1 : channels;
   const stripArraySize = stripCount > 1 ? stripCount * offsetBytes * 2 : 0;
-  const pixelBytes = stripSizes?.reduce((sum, size) => sum + size, 0) ?? (tile ? stripCount * tile.width * tile.height * chunkChannels : width * height * channels) * sampleBytes;
+  const pixelBytes = stripSizes?.reduce((sum, size) => sum + size, 0) ?? (group4 ? Math.ceil((tile?.width ?? width) / 8) * (tile ? stripCount * tile.height : height) : (tile ? stripCount * tile.width * tile.height * chunkChannels : width * height * channels) * sampleBytes);
   const density = Math.max(1, Math.round(options?.density ?? img.density ?? 72));
   const resolution = options?.density === undefined ? img.resolution : undefined;
   const hasResolution = resolution !== undefined || options?.density !== undefined;
@@ -49,7 +50,7 @@ export function createTiffLayout(
   const padding = (alignment - pixelBytes % alignment) % alignment;
   const comment = img.properties?.comment === undefined ? undefined : new TextEncoder().encode(img.properties.comment + "\0");
   const commentSize = comment ? Math.ceil(comment.length / alignment) * alignment : 0;
-  const numEntries = (predictor ? 1 : 0) + (options?.tiffFillOrder === "lsb" ? 1 : 0) + (extras ? 16 : 15) - (hasResolution ? 0 : 3) + (positions ? 2 : 0) + (comment ? 1 : 0) + (jpeg ? 1 : 0) + (tile ? 1 : 0) + (options?.tiffFloatDepth || options?.tiffIntegerDepth || options?.tiffSigned ? 1 : 0);
+  const numEntries = (predictor ? 1 : 0) + (options?.tiffFillOrder === "lsb" ? 1 : 0) + (extras ? 16 : 15) - (hasResolution ? 0 : 3) + (positions ? 2 : 0) + (comment ? 1 : 0) + (jpeg ? 1 : 0) + (tile ? 1 : 0) + (!group4 && (options?.tiffFloatDepth || options?.tiffIntegerDepth || options?.tiffSigned) ? 1 : 0);
   const tableSize = Math.ceil((countBytes + numEntries * entryBytes + offsetBytes) / alignment) * alignment;
   const directorySize = tableSize + bpsSize + extrasSize + 16 + commentSize + stripArraySize + positionSize;
   const pixelOffset = offset === 0 ? (big ? 16 : 8) : offset + directorySize;
@@ -80,8 +81,8 @@ export function createTiffLayout(
   entries.push([256, 4, 1, width]); // ImageWidth
   entries.push([257, 4, 1, height]); // ImageLength
   entries.push([258, 3, channels, channels === 1 ? bits : channels === 2 ? bits * 0x10001 : bpsOffset]); // BitsPerSample
-  entries.push([259, 3, 1, ({ none: 1, lzw: 5, deflate: 8, packbits: 32773, jpeg: 7 })[options?.tiffCompression ?? "none"]]);
-  entries.push([262, 3, 1, jpeg ? 6 : img.space === "cmyk" ? 5 : tiffChannels(img) < 3 ? 1 : 2]); // YCbCr, separated CMYK, BlackIsZero or RGB
+  entries.push([259, 3, 1, ({ none: 1, lzw: 5, deflate: 8, packbits: 32773, jpeg: 7, ccittfax4: 4 })[options?.tiffCompression ?? "none"]]);
+  entries.push([262, 3, 1, group4 ? 0 : jpeg ? 6 : img.space === "cmyk" ? 5 : tiffChannels(img) < 3 ? 1 : 2]); // YCbCr, separated CMYK, BlackIsZero or RGB
   if (options?.tiffFillOrder === "lsb") entries.push([266, 3, 1, 2]); // FillOrder
   if (!tile) entries.push([273, big ? 16 : 4, stripCount, stripCount === 1 ? pixelOffset : yResOffset + 8 + commentSize]); // StripOffsets
   entries.push([274, 3, 1, orientation]); // Orientation
@@ -105,8 +106,8 @@ export function createTiffLayout(
     entries.push([325, big ? 16 : 4, stripCount, stripCount === 1 ? pixelBytes : yResOffset + 8 + commentSize + stripCount * offsetBytes]);
   }
   if (jpeg) entries.push([530, 3, 2, 0x00010001]); // YCbCrSubSampling
-  if (options?.tiffFloatDepth) entries.push([339, 3, 1, 3]); // IEEE floating point
-  else if (options?.tiffIntegerDepth || options?.tiffSigned) entries.push([339, 3, 1, options?.tiffSigned ? 2 : 1]);
+  if (!group4 && options?.tiffFloatDepth) entries.push([339, 3, 1, 3]); // IEEE floating point
+  else if (!group4 && (options?.tiffIntegerDepth || options?.tiffSigned)) entries.push([339, 3, 1, options?.tiffSigned ? 2 : 1]);
   if (extras) entries.push([338, 3, extras, extrasOffset]); // ExtraSamples
   if (comment) {
     entries.push([270, 2, comment.length, comment.length <= offsetBytes ? 0 : yResOffset + 8]);

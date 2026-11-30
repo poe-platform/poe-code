@@ -721,7 +721,7 @@ interface MagickState {
   tgaCompression?: "rle" | "none";
   bmpCompression?: "rle" | "none";
   tiffTile?: { width: number; height: number };
-  tiffCompression?: "none" | "lzw" | "deflate" | "packbits" | "jpeg";
+  tiffCompression?: "none" | "lzw" | "deflate" | "packbits" | "jpeg" | "ccittfax4";
   interlace?: string;
   compression?: string;
   pngInterlace?: boolean;
@@ -14021,9 +14021,9 @@ if (t === "-intent" || t === "+intent") {
         else if (t === "+interlace") { state.interlace = "Undefined"; delete state.rawInterlace; state.jpegProgressive = true; delete state.tiffPlanar; state.pngInterlace = true; state.gifInterlace = true; }
         else if (t === "-compress") {
             const compression = (tokens[++i] ?? "").toLowerCase();
-            const method = ({ none: "none", lzw: "lzw", zip: "deflate", rle: "packbits", jpeg: "jpeg", bzip: "none" } as const)[compression as "none" | "lzw" | "zip" | "rle" | "jpeg" | "bzip"];
+            const method = ({ none: "none", lzw: "lzw", zip: "deflate", rle: "packbits", jpeg: "jpeg", bzip: "none", group4: "ccittfax4" } as const)[compression as "none" | "lzw" | "zip" | "rle" | "jpeg" | "bzip" | "group4"];
             if (method === undefined) throw new Error(`unsupported compression '${compression}'`);
-            state.compression = ({ none: "None", lzw: "LZW", zip: "Zip", rle: "RLE", jpeg: "JPEG", bzip: "BZip" } as const)[compression as "none" | "lzw" | "zip" | "rle" | "jpeg" | "bzip"];
+            state.compression = ({ none: "None", lzw: "LZW", zip: "Zip", rle: "RLE", jpeg: "JPEG", bzip: "BZip", group4: "Group4" } as const)[compression as "none" | "lzw" | "zip" | "rle" | "jpeg" | "bzip" | "group4"];
             state.tiffCompression = method;
             state.miffCompression = compression === "zip" || compression === "rle" || compression === "bzip" ? compression : "none";
             state.tgaCompression = compression === "rle" ? "rle" : "none";

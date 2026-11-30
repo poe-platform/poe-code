@@ -588,7 +588,7 @@ export interface OutputEncodeOptions {
   readonly tiffPredictor?: 1 | 2;
   readonly tiffRowsPerStrip?: number;
   readonly tiffTile?: { readonly width: number; readonly height: number };
-  readonly tiffCompression?: "none" | "lzw" | "deflate" | "packbits" | "jpeg";
+  readonly tiffCompression?: "none" | "lzw" | "deflate" | "packbits" | "jpeg" | "ccittfax4";
   readonly quality?: number;
   readonly samplingFactor?: string;
   readonly jpegProgressive?: boolean;

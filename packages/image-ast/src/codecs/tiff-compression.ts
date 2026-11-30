@@ -1,3 +1,4 @@
+import { createGroup4Compressor } from "./tiff-group4.js";
 import { createByteCodec } from "@poe-code/compression";
 import type { OutputEncodeOptions } from "../ast.js";
 
@@ -17,6 +18,7 @@ export function tiffPredictor(options?: TiffCompressionOptions): 1 | 2 | undefin
 }
 
 export function createTiffCompressor(options: TiffCompressionOptions | undefined, columns: number, channels: number) {
+  if (options?.tiffCompression === "ccittfax4") return createGroup4Compressor(columns);
   const method = options?.tiffCompression, sampleBytes = (options?.tiffFloatDepth ?? options?.tiffIntegerDepth ?? 8) / 8;
   const rowBytes = columns * channels * sampleBytes, little = options?.tiffEndian !== "msb";
   const previous = tiffPredictor(options) === 2 ? new Uint32Array(channels) : undefined;

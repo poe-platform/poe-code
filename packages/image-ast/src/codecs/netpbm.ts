@@ -439,7 +439,8 @@ export function encodeTiffImage(img:RgbaImage,options?:Parameters<typeof createT
   if(page.space === "cmyk" && page.hueSamples?.length !== page.width*page.height*4) throw new Error("Invalid TIFF CMYK samples");
   const pageOptions={...options,...(options?.tiffIntegerDepth === undefined && options?.tiffCompression !== "jpeg" && page.space !== "cmyk" && (page.bitsPerSample === 16 || page.depth === "ushort") ? {tiffIntegerDepth:16 as const} : {})};
   const channels=createTiffLayout(page,pageOptions).channels,chunks:Uint8Array[]=[];
-  const highDepth=page.space !== "cmyk" && !pageOptions.tiffFloatDepth && (pageOptions.tiffIntegerDepth ?? 8) > 8 && !!page.data16;
+  const group4=pageOptions.tiffCompression === "ccittfax4";
+  const highDepth=!group4 && page.space !== "cmyk" && !pageOptions.tiffFloatDepth && (pageOptions.tiffIntegerDepth ?? 8) > 8 && !!page.data16;
   const rows=pageOptions.tiffTile?.height ?? pageOptions.tiffRowsPerStrip ?? page.height,columns=pageOptions.tiffTile?.width ?? page.width,stripSizes:number[]=[];
   for(let plane=0;plane<(pageOptions.tiffPlanar ? channels : 1);plane++) {
   for(let row=0;row<page.height;row+=rows) {
@@ -463,6 +464,7 @@ export function encodeTiffImage(img:RgbaImage,options?:Parameters<typeof createT
       const pixel=src/4,x=left+pixel%columns,y=row+Math.floor(pixel/columns),at=(y*page.width+x)*4;
       const valid=x<page.width && y<page.height;
       const samples=highDepth ? page.data16! : page.data;
+      if(group4) { raw[dst++]=valid ? Math.round(0.2126*page.data[at]!+0.7152*page.data[at+1]!+0.0722*page.data[at+2]!) : 0; continue; }
       if(page.space === "cmyk") {
        for(let channel=0;channel<4;channel++) raw[dst++]=valid ? Math.round(Math.max(0,Math.min(1,page.hueSamples![at+channel]!))*255) : 0;
       } else {
@@ -472,9 +474,9 @@ export function encodeTiffImage(img:RgbaImage,options?:Parameters<typeof createT
       if(page.hasAlpha) raw[dst++]=valid ? samples[at+3]! : 0;
       for(const meta of page.metaChannels ?? []) raw[dst++]=valid ? highDepth ? meta.data16?.[at] ?? meta.data[at]!*257 : meta.data[at]! : 0;
      }
-     if (page.hasAlpha && pageOptions.tiffAlpha === "associated") associateTiffSamples(raw, channels, tiffChannels(page) - 1);
+     if (!group4 && page.hasAlpha && pageOptions.tiffAlpha === "associated") associateTiffSamples(raw, channels, tiffChannels(page) - 1);
      const samples=pageOptions.tiffPlanar ? tiffSamplePlane(raw,channels,plane) : raw;
-     chunks.push(...compressor.push(pageOptions.tiffFloatDepth ? encodeTiffFloatSamples(samples,pageOptions.tiffFloatDepth,pageOptions.tiffEndian !== "msb") : encodeTiffIntegerSamples(samples,pageOptions.tiffIntegerDepth,pageOptions.tiffEndian !== "msb")));
+     chunks.push(...compressor.push(group4 ? new Uint8Array(samples) : pageOptions.tiffFloatDepth ? encodeTiffFloatSamples(samples,pageOptions.tiffFloatDepth,pageOptions.tiffEndian !== "msb") : encodeTiffIntegerSamples(samples,pageOptions.tiffIntegerDepth,pageOptions.tiffEndian !== "msb")));
     }
     chunks.push(...compressor.push(new Uint8Array(),true));
    } finally {compressor.close();}

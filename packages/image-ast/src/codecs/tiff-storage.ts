@@ -20,7 +20,8 @@ export async function* encodeTiffFromStorage(image:StoredRgbaImage,storage:Image
  const {width,height,position}=page,length=width*height*4;
  if(!Number.isSafeInteger(width)||width<=0||!Number.isSafeInteger(height)||height<=0||!Number.isSafeInteger(length)||!Number.isSafeInteger(position)||position<0||!Number.isSafeInteger(position+length)) throw new RangeError("Invalid TIFF backing dimensions");
  const pageOptions={...options,...(options?.tiffIntegerDepth === undefined && options?.tiffCompression !== "jpeg" && page.space !== "cmyk" && (page.bitsPerSample === 16 || page.depth === "ushort") ? {tiffIntegerDepth:16 as const} : {})};
- const highDepth=page.space !== "cmyk" && !pageOptions.tiffFloatDepth && (pageOptions.tiffIntegerDepth ?? 8) > 8 && !!page.storedData16;
+ const group4=pageOptions.tiffCompression === "ccittfax4";
+ const highDepth=!group4 && page.space !== "cmyk" && !pageOptions.tiffFloatDepth && (pageOptions.tiffIntegerDepth ?? 8) > 8 && !!page.storedData16;
  const channels=createTiffLayout(page,pageOptions).channels;
  async function* pixels(start=0,end=length) {
  const chunkSize=highDepth ? 2048 : 4096;
@@ -32,7 +33,7 @@ export async function* encodeTiffFromStorage(image:StoredRgbaImage,storage:Image
   const output=highDepth ? new Uint16Array(size/4*channels) : new Uint8Array(size/4*channels);
   const baseChannels = pageOptions.tiffCompression === "jpeg" ? 3 : tiffChannels(page);
   let inks: Float64Array | undefined;
-  if(page.space === "cmyk") {
+  if(!group4 && page.space === "cmyk") {
    if(page.storedHueSamples === undefined) throw new Error("Invalid TIFF CMYK samples");
    const samples=await storage.read(page.storedHueSamples+offset*8,size*8,{signal});
    signal.throwIfAborted();
@@ -40,6 +41,7 @@ export async function* encodeTiffFromStorage(image:StoredRgbaImage,storage:Image
    inks=new Float64Array(new Uint8Array(samples).buffer);
   }
   for(let src=0,dst=0;src<size;src+=4) {
+   if(group4) { output[src/4]=Math.round(0.2126*bytes[src]!+0.7152*bytes[src+1]!+0.0722*bytes[src+2]!); continue; }
    if(inks) {
     for(let channel=0;channel<4;channel++) output[dst++]=Math.round(Math.max(0,Math.min(1,inks[src+channel]!))*255);
     if(page.hasAlpha) output[dst]=bytes[src+3]!;
@@ -50,7 +52,7 @@ export async function* encodeTiffFromStorage(image:StoredRgbaImage,storage:Image
    }
    dst=(src/4+1)*channels;
   }
-  for (const [channel, meta] of (page.storedMetaChannels ?? []).entries()) {
+  for (const [channel, meta] of (group4 ? [] : page.storedMetaChannels ?? []).entries()) {
    if (baseChannels + channel >= channels) break;
    const wide=highDepth && meta.storedData16;
    const bytes=await storage.read(wide ? wide.position+offset*2 : meta.position+offset,wide ? size*2 : size,{signal});
@@ -59,7 +61,7 @@ export async function* encodeTiffFromStorage(image:StoredRgbaImage,storage:Image
    if(samples.length!==size) throw new Error("Truncated TIFF backing storage");
    for(let src=0;src<size;src+=4) output[src/4*channels+baseChannels+channel]=samples[src]! * (highDepth && !wide ? 257 : 1);
   }
-  if (page.hasAlpha && pageOptions.tiffAlpha === "associated" && pageOptions.tiffCompression !== "jpeg") associateTiffSamples(output, channels, baseChannels - 1);
+  if (!group4 && page.hasAlpha && pageOptions.tiffAlpha === "associated" && pageOptions.tiffCompression !== "jpeg") associateTiffSamples(output, channels, baseChannels - 1);
   yield output;
  }
  }
@@ -112,7 +114,7 @@ export async function* encodeTiffFromStorage(image:StoredRgbaImage,storage:Image
    try {
     for await(const raw of blockPixels()) {
      const samples=pageOptions.tiffPlanar ? tiffSamplePlane(raw,channels,plane) : raw;
-     yield* compressor.push(pageOptions.tiffFloatDepth ? encodeTiffFloatSamples(samples,pageOptions.tiffFloatDepth,pageOptions.tiffEndian !== "msb") : encodeTiffIntegerSamples(samples,pageOptions.tiffIntegerDepth,pageOptions.tiffEndian !== "msb"));
+     yield* compressor.push(group4 ? new Uint8Array(samples) : pageOptions.tiffFloatDepth ? encodeTiffFloatSamples(samples,pageOptions.tiffFloatDepth,pageOptions.tiffEndian !== "msb") : encodeTiffIntegerSamples(samples,pageOptions.tiffIntegerDepth,pageOptions.tiffEndian !== "msb"));
     }
     yield* compressor.push(new Uint8Array(),true);
    } finally {compressor.close();}

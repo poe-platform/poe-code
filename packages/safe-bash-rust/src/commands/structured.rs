@@ -2140,7 +2140,13 @@ fn resolve_jq_lhs_paths(
                 paths = next_paths;
             } else if let Ok(idx_num) = inside_trim.parse::<isize>() {
                 for p in &mut paths {
-                    p.push(JVal::Number(idx_num as f64, None));
+                    let index = JVal::Number(idx_num as f64, None);
+                    let index = if vars.yq.is_some() {
+                        yq_sequence::index_key(&get_jq_jval_path(input, p), &index)?.into_owned()
+                    } else {
+                        index
+                    };
+                    p.push(index);
                 }
             } else {
                 let idx_vals = eval_jq(inside_trim, input, vars)?;
@@ -5618,6 +5624,12 @@ fn cmd_yq(
         doc_metas.push(YqDocMeta { scalar_text: Some(String::new()), ..Default::default() });
     }
 
+    // Legacy reductions receive the slurped array, not one original YAML document.
+    if legacy_reduce {
+        for meta in &mut doc_metas {
+            meta.value = None;
+        }
+    }
     let yq = YqDocuments {
         docs: &doc_metas,
         next: Cell::new(0),
@@ -6716,6 +6728,34 @@ fn yq_block_string(
     Some(out)
 }
 
+fn yq_yaml_key(key: &str, index: usize, style: Option<&yq_style::Style>, flow: bool) -> String {
+    if let Some(key) = style.and_then(|style| style.keys.get(index)) {
+        let flow = flow || matches!(&key.value, JVal::Str(value) if value.is_empty());
+        return jval_to_yaml(
+            &key.value,
+            0,
+            2,
+            None,
+            &[],
+            &BTreeMap::new(),
+            "",
+            key.style.as_deref(),
+            flow,
+            false,
+            0,
+        )
+        .trim_end()
+        .to_string();
+    }
+    yq_yaml_string(
+        key,
+        style
+            .and_then(|style| style.children.get(key))
+            .and_then(|style| style.key_quote.get()),
+        flow,
+    )
+}
+
 #[allow(clippy::too_many_arguments)]
 fn jval_to_yaml(
     val: &JVal,
@@ -6842,7 +6882,8 @@ fn jval_to_yaml(
         JVal::Object(entries) if flow => {
             let values = entries
                 .iter()
-                .map(|(key, value)| {
+                .enumerate()
+                .map(|(index, (key, value))| {
                     let child_style = style
                         .and_then(|style| style.children.get(key))
                         .map(Rc::as_ref);
@@ -6863,7 +6904,7 @@ fn jval_to_yaml(
                     );
                     format!(
                         "{}: {}",
-                        yq_yaml_string(key, child_style.and_then(|style| style.key_quote.get()), true),
+                        yq_yaml_key(key, index, style, true),
                         value.trim_end()
                     )
                 })
@@ -6897,11 +6938,11 @@ fn jval_to_yaml(
         }
         JVal::Object(entries) => {
             let mut out = String::new();
-            for (k, v) in entries {
+            for (index, (k, v)) in entries.iter().enumerate() {
                 let mut child_tag_path = tag_path.to_vec();
                 child_tag_path.push(k.clone());
                 let child_style = style.and_then(|s| s.children.get(k)).map(Rc::as_ref);
-                let k_fmt = yq_yaml_string(k, child_style.and_then(|style| style.key_quote.get()), false);
+                let k_fmt = yq_yaml_key(k, index, style, false);
                 let child_path = format!("{path}.{k}");
                 let child = jval_to_yaml(
                     v,
@@ -7725,7 +7766,7 @@ fn parse_yaml_scalar(raw: &str, anchors: &mut BTreeMap<String, JVal>) -> JVal {
 
 fn parse_yaml_key(raw: &str) -> String {
     let key = raw.trim();
-    if key.starts_with(['"', '\''])
+    if key.starts_with(['"', '\'', '!'])
         && let JVal::Str(value) = parse_yaml_scalar(key, &mut BTreeMap::new())
     {
         return value;

@@ -77,7 +77,8 @@ original document. Use `.a | (upcase, length)` to apply both operations to `.a`.
 Comma appends a shared result list only once: `[.,.]` collects one copy, while
 `[.a,.a]` and `[1,1]` keep both separately evaluated results.
 Use `path` for a selected node's path components and `key` for its map key or
-array index. Alias traversal follows the anchor's path; `map(...)` creates a new
+array index. YAML mapping keys keep their scalar types in `keys`, `key`, and saved YAML;
+JSON output uses string property names. Alias traversal follows the anchor's path; `map(...)` creates a new
 root array. Use `parent` or `parent(n)` to select a containing node or an ancestor
 `n` levels up.
 Check array values with `any` and `all`, or apply a condition with `any_c(. > 3)`

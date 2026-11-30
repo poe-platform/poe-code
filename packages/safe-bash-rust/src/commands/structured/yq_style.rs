@@ -15,6 +15,12 @@ pub(super) struct ScalarStyle {
     pub text: String,
 }
 
+#[derive(Clone)]
+pub(super) struct Key {
+    pub value: JVal,
+    pub style: Option<Rc<Style>>,
+}
+
 pub(super) struct Style {
     pub quote: Cell<Option<Quote>>,
     pub block: Cell<Option<char>>,
@@ -29,6 +35,8 @@ pub(super) struct Style {
     pub typed: Option<(&'static str, String)>,
     pub children: BTreeMap<String, Rc<Style>>,
     pub bytes: usize,
+    // Entry order preserves distinct YAML keys with the same JSON spelling.
+    pub keys: Vec<Key>,
 }
 
 impl Style {
@@ -89,6 +97,7 @@ impl Style {
                     .filter(|(tag, _)| *tag == super::yq_tag(value))
                     .map(|(tag, _)| (*tag, value.to_raw_string(true, false)))
             }),
+            source.map_or_else(Vec::new, |style| style.keys.clone()),
         )
     }
 
@@ -105,6 +114,7 @@ impl Style {
         block: Option<char>,
         custom_tagged: bool,
         typed: Option<(&'static str, String)>,
+        keys: Vec<Key>,
     ) -> Option<Rc<Self>> {
         if quote.is_none()
             && key_quote.is_none()
@@ -118,6 +128,7 @@ impl Style {
             && block.is_none()
             && !custom_tagged
             && typed.is_none()
+            && keys.is_empty()
         {
             return None;
         }
@@ -148,6 +159,16 @@ impl Style {
         let bytes = bytes.saturating_add(float.as_ref().map_or(0, |float| float.text.len()));
         let bytes = bytes.saturating_add(null.as_ref().map_or(0, |null| null.text.len()));
         let bytes = bytes.saturating_add(typed.as_ref().map_or(0, |(_, text)| text.len()));
+        let bytes = keys.iter().fold(bytes, |bytes, key| {
+            bytes
+                .saturating_add(size_of::<Key>())
+                .saturating_add(match &key.value {
+                    JVal::Str(value) => value.len(),
+                    JVal::Number(_, Some(text)) => text.text().len(),
+                    _ => 0,
+                })
+                .saturating_add(key.style.as_ref().map_or(0, |style| style.bytes))
+        });
         Some(Rc::new(Self {
             quote: Cell::new(quote),
             block: Cell::new(block),
@@ -162,6 +183,7 @@ impl Style {
             typed,
             children,
             bytes,
+            keys,
         }))
     }
 
@@ -182,6 +204,7 @@ impl Style {
             self.block.get(),
             self.custom_tagged,
             self.typed.clone(),
+            self.keys.clone(),
         )
     }
 
@@ -212,6 +235,7 @@ impl Style {
             None,
             self.custom_tagged,
             self.typed.clone(),
+            self.keys.clone(),
         )
     }
 
@@ -231,6 +255,11 @@ impl Style {
         self.block.set(None);
         self.flow.set(false);
         self.string_tagged.set(false);
+        for key in &self.keys {
+            if let Some(style) = &key.style {
+                style.clear(&key.value, pretty);
+            }
+        }
         if let Some(float) = &self.float {
             float.tagged.set(false);
         }
@@ -302,6 +331,27 @@ impl Style {
         {
             return Some(self.clone());
         }
+        let keys = match (before, after) {
+            (JVal::Object(before), JVal::Object(after)) => {
+                let mut keys: BTreeMap<_, std::collections::VecDeque<_>> = BTreeMap::new();
+                for ((name, _), key) in before.iter().zip(&self.keys) {
+                    keys.entry(name).or_default().push_back(key);
+                }
+                after
+                    .iter()
+                    .map(|(name, _)| {
+                        keys.get_mut(name)
+                            .and_then(|keys| keys.pop_front())
+                            .cloned()
+                            .unwrap_or_else(|| Key {
+                                value: JVal::Str(name.clone()),
+                                style: None,
+                            })
+                    })
+                    .collect()
+            }
+            _ => Vec::new(),
+        };
         // A replaced alias is now an ordinary value, even if its source node
         // survives elsewhere in the output tree.
         let keeps_float = self.float.is_some() && super::yq_tag(after) == "!!float";
@@ -354,6 +404,7 @@ impl Style {
                         },
                     )
                 }),
+            keys,
         )
     }
 }
@@ -388,6 +439,7 @@ pub(super) fn parse(source: &str) -> Option<Rc<Style>> {
             anchors.insert(name.clone(), (id, path.clone(), None));
         }
         let mut children = BTreeMap::new();
+        let mut keys = Vec::new();
         match node.kind {
             Kind::Mapping => {
                 for pair in node.children.chunks_exact(2) {
@@ -395,7 +447,27 @@ pub(super) fn parse(source: &str) -> Option<Rc<Style>> {
                     if key.kind != Kind::Scalar {
                         continue;
                     }
-                    path.push(JVal::Str(String::from_utf16_lossy(&key.text)));
+                    let text = String::from_utf16_lossy(&key.text);
+                    let value = match &key.scalar {
+                        Some(config_mutations_rust::value::Value::Null) => JVal::Null,
+                        Some(config_mutations_rust::value::Value::Bool(value)) => {
+                            JVal::Bool(*value)
+                        }
+                        Some(config_mutations_rust::value::Value::Number(number)) => {
+                            let value = super::parse_yaml_scalar(&text, &mut BTreeMap::new());
+                            if matches!(value, JVal::Number(_, _)) {
+                                value
+                            } else {
+                                JVal::Number(*number, None)
+                            }
+                        }
+                        _ => JVal::Str(text.clone()),
+                    };
+                    keys.push(Key {
+                        value,
+                        style: build(pair[0], doc, quoted, anchors, path),
+                    });
+                    path.push(JVal::Str(text));
                     let value = build(pair[1], doc, quoted, anchors, path);
                     path.pop();
                     let key_quote = quoted(pair[0]);
@@ -415,6 +487,9 @@ pub(super) fn parse(source: &str) -> Option<Rc<Style>> {
                             value.as_ref().and_then(|v| v.block.get()),
                             value.as_ref().is_some_and(|v| v.custom_tagged),
                             value.as_ref().and_then(|v| v.typed.clone()),
+                            value
+                                .as_ref()
+                                .map_or_else(Vec::new, |style| style.keys.clone()),
                         )
                     } else {
                         value
@@ -454,6 +529,7 @@ pub(super) fn parse(source: &str) -> Option<Rc<Style>> {
                     target.and_then(|style| style.block.get()),
                     target.is_some_and(|style| style.custom_tagged),
                     target.and_then(|style| style.typed.clone()),
+                    target.map_or_else(Vec::new, |style| style.keys.clone()),
                 );
             }
             Kind::Scalar => {}
@@ -519,6 +595,7 @@ pub(super) fn parse(source: &str) -> Option<Rc<Style>> {
                         String::from_utf16_lossy(&node.text),
                     )
                 }),
+            keys,
         );
         if let Some(name) = anchor
             && let Some((owner, _, stored)) = anchors.get_mut(&name)

@@ -11,6 +11,11 @@ use std::{
 pub(super) const PRETTY_PRINT: &str = r#"(... | (select(tag != "!!str"), select(tag == "!!str") | select(test("^([yY]|[yY][eE][sS]|[nN]|[nN][oO]|[oO][nN]|[oO][fF][fF])$") | not))) style = """#;
 
 pub(super) fn index_key<'a>(base: &JVal, key: &'a JVal) -> Result<Cow<'a, JVal>, JqFault> {
+    if matches!(base, JVal::Object(_))
+        && matches!(key, JVal::Null | JVal::Bool(_) | JVal::Number(_, _))
+    {
+        return Ok(Cow::Owned(JVal::Str(key.to_raw_string(true, false))));
+    }
     let (JVal::Array(items), JVal::Str(text)) = (base, key) else {
         return Ok(Cow::Borrowed(key));
     };
@@ -50,6 +55,7 @@ pub(super) struct Candidate {
     key_node: Option<bool>,
     key_parsed: bool,
     key_quote: Option<super::yq_style::Quote>,
+    key: Option<super::yq_style::Key>,
     parsed_children: bool,
     missing: bool,
     pub(super) document: Option<usize>,
@@ -270,6 +276,9 @@ impl Candidate {
                 None,
                 false,
                 None,
+                style
+                    .as_ref()
+                    .map_or_else(Vec::new, |style| style.keys.clone()),
             ),
             value: Rc::new(value),
             ..self.clone()
@@ -343,6 +352,7 @@ impl Candidate {
             path,
             key_node: None,
             key_parsed: self.parsed_children || matches!(&*self.value, JVal::Object(_)),
+            key: None,
             key_quote: self
                 .style
                 .as_ref()
@@ -374,7 +384,32 @@ impl Candidate {
         selected
     }
 
+    fn entry(&self, index: usize) -> Self {
+        let JVal::Object(entries) = &*self.value else {
+            unreachable!()
+        };
+        let (name, value) = &entries[index];
+        let mut selected = self.selected(value.clone(), name);
+        selected.key = self
+            .style
+            .as_ref()
+            .and_then(|style| style.keys.get(index))
+            .cloned();
+        selected
+    }
+
     fn indexed(&self, index: &JVal) -> Result<Self, JqFault> {
+        if let JVal::Object(entries) = &*self.value {
+            let name = index.to_raw_string(true, false);
+            let found = entries.iter().rposition(|(key, _)| key == &name);
+            return Ok(if let Some(position) = found {
+                self.entry(position)
+            } else {
+                let mut selected = self.selected(JVal::Null, &index.to_raw_string(true, false));
+                selected.missing = true;
+                selected
+            });
+        }
         let index = index_key(&self.value, index)?;
         let value = super::jq_index::index_value(&self.value, &index)?.clone();
         let key = match (index.as_ref(), &*self.value) {
@@ -459,6 +494,7 @@ impl Candidate {
                         None,
                         false,
                         None,
+                        Vec::new(),
                     )
                 } else {
                     values.push(value.clone());
@@ -484,6 +520,7 @@ impl Candidate {
                     None,
                     false,
                     Some((if alias { "" } else { "!!map" }, String::new())),
+                    Vec::new(),
                 ),
                 parsed_children: false,
                 scalar_text: None,
@@ -524,6 +561,7 @@ impl Candidate {
                 None,
                 false,
                 style.typed.clone(),
+                Vec::new(),
             )
         } else {
             self.style.clone()
@@ -643,6 +681,7 @@ fn arithmetic_style(
             None,
             false,
             None,
+            Vec::new(),
         ));
     }
     if op == "+"
@@ -672,6 +711,7 @@ fn arithmetic_style(
             source.and_then(|style| style.block.get()),
             false,
             None,
+            Vec::new(),
         ));
     }
     let source = if matches!(op, "+" | "-") && matches!(&*left.value, JVal::Null)
@@ -905,12 +945,10 @@ pub(super) fn visit(
     for (index, value) in documents.iter().enumerate() {
         let document = first_document + index;
         // YAML tags can carry numeric type information absent from the JSON input.
-        // A slurped legacy reduction receives an aggregate rather than one source document.
         let value = yq
             .docs
             .get(document)
             .and_then(|meta| meta.value.as_ref())
-            .filter(|source| source.as_ref() == value)
             .cloned()
             .unwrap_or_else(|| Rc::new(value.clone()));
         charge(&value, &mut remaining)?;
@@ -928,6 +966,7 @@ pub(super) fn visit(
             key_node: None,
             key_parsed: false,
             key_quote: None,
+            key: None,
             missing: false,
             document: Some(document),
             root: true,
@@ -1031,6 +1070,7 @@ pub(super) fn split_name(
         key_node: None,
         key_parsed: false,
         key_quote: None,
+        key: None,
         parsed_children: false,
         missing: false,
         document: None,
@@ -1727,6 +1767,7 @@ fn evaluate(
                 key_node: None,
                 key_parsed: false,
                 key_quote: None,
+                key: None,
                 parsed_children: false,
                 missing: false,
                 document: None,
@@ -1777,11 +1818,24 @@ fn evaluate(
                 key_node: None,
                 key_parsed: group[0].key_parsed,
                 key_quote: group[0].key_quote,
+                key: group[0].key.clone(),
                 parsed_children: false,
                 missing: false,
                 scalar_text: None,
                 style: super::yq_style::Style::new(
-                    None, None, None, None, false, styles, None, None, false, None, false, None,
+                    None,
+                    None,
+                    None,
+                    None,
+                    false,
+                    styles,
+                    None,
+                    None,
+                    false,
+                    None,
+                    false,
+                    None,
+                    Vec::new(),
                 ),
                 root: false,
                 origin: if together { 0 } else { group[0].origin },
@@ -1807,6 +1861,7 @@ fn evaluate(
             key_node: None,
             key_parsed: false,
             key_quote: None,
+            key: None,
             parsed_children: false,
             missing: false,
             document: None,
@@ -1835,6 +1890,7 @@ fn evaluate(
                 key_node: None,
                 key_parsed: false,
                 key_quote: None,
+                key: None,
                 parsed_children: false,
                 missing: false,
                 root: false,
@@ -2088,6 +2144,7 @@ fn evaluate(
                         key_node: None,
                         key_parsed: false,
                         key_quote: None,
+                        key: None,
                         parsed_children: false,
                         missing: false,
                         document: None,
@@ -2165,6 +2222,7 @@ fn evaluate(
                         key_node: None,
                         key_parsed: candidate.key_parsed,
                         key_quote: candidate.key_quote,
+                        key: candidate.key.clone(),
                         parsed_children: false,
                         missing: false,
                         root: false,
@@ -2293,6 +2351,7 @@ fn evaluate(
                 key_node: None,
                 key_parsed: false,
                 key_quote: None,
+                key: None,
                 parsed_children: false,
                 missing: false,
                 document: None,
@@ -2317,6 +2376,65 @@ fn evaluate(
                 Some(expression[pos + 1..expression.len() - 1].trim()),
             )
         });
+    if matches!(name, "keys" | "keys_unsorted") && argument.is_none() {
+        for input in inputs {
+            if let JVal::Object(entries) = &*input.value {
+                let mut children = BTreeMap::new();
+                let values = entries
+                    .iter()
+                    .enumerate()
+                    .map(|(index, (name, _))| {
+                        let key = input.style.as_ref().and_then(|style| style.keys.get(index));
+                        if let Some(style) = key.and_then(|key| key.style.clone()) {
+                            children.insert(index.to_string(), style);
+                        }
+                        key.map_or_else(|| JVal::Str(name.clone()), |key| key.value.clone())
+                    })
+                    .collect();
+                if emit(Candidate {
+                    source: None,
+                    value: Rc::new(JVal::Array(values)),
+                    style: super::yq_style::Style::new(
+                        None,
+                        None,
+                        None,
+                        None,
+                        false,
+                        children,
+                        None,
+                        None,
+                        false,
+                        None,
+                        false,
+                        None,
+                        Vec::new(),
+                    ),
+                    key: None,
+                    scalar_text: None,
+                    root: false,
+                    ..input.clone()
+                })?
+                .is_break()
+                {
+                    return Ok(ControlFlow::Break(()));
+                }
+            } else if visit_jq(expression, &input.value, vars, &mut |value| {
+                emit(Candidate {
+                    source: None,
+                    value: Rc::new(value),
+                    style: None,
+                    scalar_text: None,
+                    root: false,
+                    ..input.clone()
+                })
+            })?
+            .is_break()
+            {
+                return Ok(ControlFlow::Break(()));
+            }
+        }
+        return Ok(ControlFlow::Continue(MatchingList::Fresh));
+    }
     if matches!(name, "path" | "key") && argument.is_none() {
         for input in inputs {
             let candidate = if name == "path" {
@@ -2342,22 +2460,34 @@ fn evaluate(
                 };
                 Candidate {
                     source: None,
-                    value: Rc::new(key.clone()),
-                    key_node: Some(input.key_parsed),
-                    style: super::yq_style::Style::new(
-                        input.key_quote,
-                        None,
-                        None,
-                        None,
-                        false,
-                        BTreeMap::new(),
-                        None,
-                        None,
-                        false,
-                        None,
-                        false,
-                        None,
+                    value: Rc::new(
+                        input
+                            .key
+                            .as_ref()
+                            .map_or_else(|| key.clone(), |key| key.value.clone()),
                     ),
+                    key_node: Some(input.key_parsed),
+                    style: input
+                        .key
+                        .as_ref()
+                        .and_then(|key| key.style.clone())
+                        .or_else(|| {
+                            super::yq_style::Style::new(
+                                input.key_quote,
+                                None,
+                                None,
+                                None,
+                                false,
+                                BTreeMap::new(),
+                                None,
+                                None,
+                                false,
+                                None,
+                                false,
+                                None,
+                                Vec::new(),
+                            )
+                        }),
                     scalar_text: None,
                     root: false,
                     missing: false,
@@ -2384,6 +2514,7 @@ fn evaluate(
                         path: Vec::new(),
                         key_parsed: false,
                         key_quote: None,
+                        key: None,
                         ..candidate
                     })
                 },
@@ -2586,8 +2717,16 @@ fn evaluate(
                                 }
                             }
                             JVal::Object(items) => {
-                                for (key, value) in items {
-                                    if emit(candidate.selected(value.clone(), key))?.is_break() {
+                                let last: BTreeMap<_, _> = items
+                                    .iter()
+                                    .enumerate()
+                                    .map(|(index, (name, _))| (name, index))
+                                    .collect();
+                                for (index, (name, _)) in items.iter().enumerate() {
+                                    if last.get(name) != Some(&index) {
+                                        continue;
+                                    }
+                                    if emit(candidate.entry(index))?.is_break() {
                                         return Ok(ControlFlow::Break(()));
                                     }
                                 }
@@ -2823,6 +2962,11 @@ fn evaluate(
                     None
                 },
                 key_parsed: !default_origin && input.key_parsed,
+                key: if default_origin {
+                    None
+                } else {
+                    input.key.clone()
+                },
                 key_quote: if default_origin {
                     None
                 } else {

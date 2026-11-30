@@ -5,7 +5,7 @@ pub(in crate::commands) fn name(name: &str, excel: bool) -> Option<&str> {
     let exported = match name {
         "ADD" | "MINUS" | "DIVIDE" | "MULTIPLY" | "POW" | "EQ" | "NE" | "GT"
         | "GTE" | "LT" | "LTE" | "UMINUS" | "UPLUS" | "UNARY_PERCENT"
-        | "ISBETWEEN" | "ARRAYFORMULA" | "EPOCHTODATE" | "TO_DATE" | "ISDATE" | "ISEMAIL" | "ISURL" => name,
+        | "ISBETWEEN" | "ARRAYFORMULA" | "EPOCHTODATE" | "TO_DATE" | "ISDATE" | "ISEMAIL" | "ISURL" | "COUNTUNIQUE" | "COUNTUNIQUEIFS" => name,
         "FLATTEN" | "ARRAY_CONSTRAIN" | "ABS" | "ACCRINT" | "ACCRINTM" | "ACOS" | "ACOSH" | "ADDRESS" | "AMORDEGRC"
         | "AMORLINC" | "AND" | "AREAS" | "ASC" | "ASIN" | "ASINH" | "ATAN" | "ATAN2" | "ATANH"
         | "AVEDEV" | "AVERAGE" | "AVERAGEA" | "AVERAGEIF" | "AVERAGEIFS" | "B" | "BESSELI"

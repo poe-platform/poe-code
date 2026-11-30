@@ -1138,6 +1138,7 @@ where
                         if fixed.is_some_and(|count| args.len() >= count) {
                             self.error.get_or_insert("Err:508");
                         } else if args.len() >= 255
+                            && name != "COUNTUNIQUE"
                             && !(self.editor
                                 && (descriptive::minimum(name).is_some() || matches!(
                                     name,
@@ -2868,6 +2869,9 @@ impl<'a> Calculation<'a> {
                 Value::Omitted
             )));
         }
+        if name == "COUNTUNIQUE" {
+            return self.aggregate_excel(name, args, pos, depth);
+        }
         if name == "SUMPRODUCT" {
             return self.sumproduct(args, pos, depth);
         }
@@ -2956,6 +2960,7 @@ impl<'a> Calculation<'a> {
                 | "SUMIFS"
                 | "COUNTIF"
                 | "COUNTIFS"
+                | "COUNTUNIQUEIFS"
                 | "AVERAGEIF"
                 | "AVERAGEIFS"
                 | "MINIFS"

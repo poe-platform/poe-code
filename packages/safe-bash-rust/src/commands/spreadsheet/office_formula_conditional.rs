@@ -262,6 +262,8 @@ impl Calculation<'_> {
         depth: usize,
     ) -> Option<Value> {
         let counts = matches!(name, "COUNTIF" | "COUNTIFS");
+        let unique = name == "COUNTUNIQUEIFS";
+        let mut distinct = BTreeSet::new();
         let average = matches!(name, "AVERAGEIF" | "AVERAGEIFS");
         let mut count = 0u64;
         let mut sum = Sum::default();
@@ -279,6 +281,9 @@ impl Calculation<'_> {
             let mut matched = true;
             for (&(start, _), criterion) in ranges.iter().zip(criteria) {
                 let value = self.cell((start.0, start.1 + row, start.2 + col), depth + 1)?;
+                if unique && matches!(value, Value::Error("#CIRC!" | "Err:522")) {
+                    return Some(value);
+                }
                 if !criterion.matches(&value, &mut self.work)? {
                     matched = false;
                     break;
@@ -292,6 +297,13 @@ impl Calculation<'_> {
                 continue;
             }
             let value = self.cell((target.0, target.1 + row, target.2 + col), depth + 1)?;
+            if unique {
+                if matches!(value, Value::Error("#CIRC!" | "Err:522")) {
+                    return Some(value);
+                }
+                super::aggregate::UniqueValue::insert(&mut distinct, value, &mut self.work)?;
+                continue;
+            }
             let n = match value {
                 Value::Number(n) => n,
                 Value::Error(e) | Value::LiteralError(e) => return Some(Value::Error(e)),
@@ -302,7 +314,9 @@ impl Calculation<'_> {
             minimum = minimum.min(n);
             maximum = maximum.max(n);
         }
-        Some(if counts {
+        Some(if unique {
+            Value::Number(distinct.len() as f64)
+        } else if counts {
             Value::Number(count as f64)
         } else if average && count == 0 {
             Value::Error("#DIV/0!")

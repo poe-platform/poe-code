@@ -8,6 +8,36 @@ use super::{
 };
 use std::collections::BTreeSet;
 
+// Typed uniqueness follows Formula.js COUNTUNIQUE/UNIQUE, f52b7efd (MIT,
+// LICENSE.FormulaJS). A tree avoids the upstream quadratic scan. Missing cells
+// are excluded; an empty string, error, Boolean or numeric text retains its type.
+#[derive(Eq, PartialEq, Ord, PartialOrd)]
+pub(super) enum UniqueValue {
+    Number(u64),
+    Bool(bool),
+    Text(String),
+    Error(&'static str),
+}
+impl UniqueValue {
+    pub(super) fn insert(set: &mut BTreeSet<Self>, value: Value, work: &mut usize) -> Option<()> {
+        let value = match value {
+            Value::Number(n) => Self::Number(if n == 0. { 0 } else { n.to_bits() }),
+            Value::Bool(b) => Self::Bool(b),
+            Value::Text(s) | Value::UninternedText(s) => Self::Text(s),
+            Value::Error(e) | Value::LiteralError(e) => Self::Error(e),
+            _ => return Some(()),
+        };
+        let text = match &value {
+            Self::Text(s) => s.len(),
+            _ => 0,
+        };
+        let comparisons = (set.len().max(1).ilog2() as usize + 1).checked_mul(2)?;
+        *work = work.checked_sub(text.checked_mul(comparisons)?.checked_add(96)?)?;
+        set.insert(value);
+        Some(())
+    }
+}
+
 impl Calculation<'_> {
     // Unary mathematical arrays can be consumed as runs. Keep the same scalar
     // functions and row-major reduction order, including transformed blanks.
@@ -154,6 +184,8 @@ impl Calculation<'_> {
         pos: Coord,
         depth: usize,
     ) -> Option<Value> {
+        let unique = name == "COUNTUNIQUE";
+        let mut distinct = BTreeSet::new();
         let descriptive = descriptive::minimum(name).is_some();
         let multinomial = name == "MULTINOMIAL";
         let integer = matches!(name, "GCD" | "LCM");
@@ -161,7 +193,7 @@ impl Calculation<'_> {
         let mut logical_result = name == "AND";
         let mut integer_result = if name == "LCM" { 1_u64 } else { 0 };
         let mut collection = false;
-        if args.is_empty() || args.len() > 255 {
+        if !unique && (args.is_empty() || args.len() > 255) {
             return Some(Value::Error(
                 if self.dynamic.is_some() || descriptive || multinomial || integer || logical {
                     "#ERROR!"
@@ -297,6 +329,13 @@ impl Calculation<'_> {
                     }
                     _ => {}
                 }
+                if unique {
+                    if matches!(value, Value::Error("#CIRC!" | "Err:522")) {
+                        return Some(value);
+                    }
+                    UniqueValue::insert(&mut distinct, value, &mut self.work)?;
+                    continue;
+                }
                 if multinomial && repeat > 1 {
                     self.charge_value(&value)?;
                     pending.push((value.clone(), reference, repeat - 1));
@@ -430,8 +469,11 @@ impl Calculation<'_> {
                 {
                     // XLSX stores derived QUERY display patterns as cell styles.
                     // They must not become new authored formats for dependent formulas.
-                    argument_format = Some(position.filter(|c| !self.spill_formats.contains_key(c))
-                        .and_then(|c| self.formats.get(&c).cloned()));
+                    argument_format = Some(
+                        position
+                            .filter(|c| !self.spill_formats.contains_key(c))
+                            .and_then(|c| self.formats.get(&c).cloned()),
+                    );
                     format_position = position;
                 }
                 count += repeat as u64;
@@ -498,6 +540,7 @@ impl Calculation<'_> {
             .and_then(Format::aggregate)
             .filter(|f| f.kind != FormatKind::Logical);
         Some(match name {
+            "COUNTUNIQUE" => Value::Number(distinct.len() as f64),
             "AVERAGE" | "AVERAGEA" if count == 0 => Value::Error("#DIV/0!"),
             "AVERAGE" | "AVERAGEA" => Value::number(sum.total() / count as f64),
             "MIN" | "MINA" => Value::number(if count == 0 { 0. } else { minimum }),

@@ -1,0 +1,5 @@
+{
+  "setup": "CREATE TABLE kept(id INTEGER PRIMARY KEY, value TEXT);\nINSERT INTO kept VALUES(7,'saved');\nCREATE INDEX kept_idx ON kept(value);\nCREATE TRIGGER kept_tr AFTER INSERT ON kept BEGIN SELECT 1; END;\nCREATE TEMP TABLE Hidden_Temp(id INTEGER PRIMARY KEY AUTOINCREMENT, value TEXT);\nINSERT INTO Hidden_Temp VALUES(99,'private');\nCREATE INDEX hidden_idx ON Hidden_Temp(value);\nCREATE TEMP TRIGGER hidden_tr AFTER INSERT ON kept BEGIN SELECT 2; END;\nCREATE TEMP TRIGGER hidden_temp_tr AFTER INSERT ON Hidden_Temp BEGIN SELECT 3; END;\n.parameter set @hidden 42\n",
+  "query": "SELECT id,value FROM kept; SELECT name FROM sqlite_schema WHERE type IN ('index','trigger') ORDER BY name; PRAGMA integrity_check;",
+  "stdout": "7|saved\nkept_idx\nkept_tr\nok\n"
+}

@@ -1,0 +1,41 @@
+use mcp_protocol_rust::json::{self, Value};
+use safe_bash_rust::{ExecOptions, Shell};
+
+#[test]
+fn yq_plain_colons_match_native() {
+    let Value::Array(cases) = json::parse(
+        include_bytes!("../../safe-bash-command-yq/src/plain-colon-cases.json"),
+        Default::default(),
+    )
+    .unwrap() else {
+        panic!("array")
+    };
+    let string = |value: &Value| {
+        let Value::String(value) = value else {
+            panic!("string")
+        };
+        String::from_utf16(value).unwrap()
+    };
+    let mut failures = Vec::new();
+    for case in cases {
+        let input = string(case.get("input").unwrap());
+        let (mut shell, _) = Shell::with_memory_fs();
+        let result = shell
+            .exec_with_options(
+                "yq -o=json -I=0 '.'",
+                ExecOptions {
+                    stdin: Some(input.clone()),
+                    ..Default::default()
+                },
+            )
+            .unwrap();
+        if result.exit_code != 0
+            || !result.stderr.is_empty()
+            || result.stdout != string(case.get("stdout").unwrap())
+        {
+            failures.push(format!("{input:?}: {result:?}"));
+        }
+        assert!(!result.used_typescript_bridge);
+    }
+    assert!(failures.is_empty(), "{}", failures.join("\n"));
+}

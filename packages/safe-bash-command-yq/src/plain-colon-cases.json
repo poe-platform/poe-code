@@ -1,0 +1,86 @@
+[
+  {
+    "input": "http://example.com/path\n",
+    "stdout": "\"http://example.com/path\"\n"
+  },
+  {
+    "input": "x:y\n",
+    "stdout": "\"x:y\"\n"
+  },
+  {
+    "input": "a-1truenull{}:b\n",
+    "stdout": "\"a-1truenull{}:b\"\n"
+  },
+  {
+    "input": "urn:example:a:b\n",
+    "stdout": "\"urn:example:a:b\"\n"
+  },
+  {
+    "input": "http://example.com/path # comment\n",
+    "stdout": "\"http://example.com/path\"\n"
+  },
+  {
+    "input": "x:y#fragment\n",
+    "stdout": "\"x:y#fragment\"\n"
+  },
+  {
+    "input": "x:y # comment: ignored\n",
+    "stdout": "\"x:y\"\n"
+  },
+  {
+    "input": "x: y\n",
+    "stdout": "{\"x\":\"y\"}\n"
+  },
+  {
+    "input": "x:\n",
+    "stdout": "{\"x\":null}\n"
+  },
+  {
+    "input": "x:\ty\n",
+    "stdout": "{\"x\":\"y\"}\n"
+  },
+  {
+    "input": "http://example.com: value\n",
+    "stdout": "{\"http://example.com\":\"value\"}\n"
+  },
+  {
+    "input": "\"x:y\": value\n",
+    "stdout": "{\"x:y\":\"value\"}\n"
+  },
+  {
+    "input": "'it''s:x': value\n",
+    "stdout": "{\"it's:x\":\"value\"}\n"
+  },
+  {
+    "input": "\"x:y\"\n",
+    "stdout": "\"x:y\"\n"
+  },
+  {
+    "input": "'x:y'\n",
+    "stdout": "\"x:y\"\n"
+  },
+  {
+    "input": "value: http://example.com/path\n",
+    "stdout": "{\"value\":\"http://example.com/path\"}\n"
+  },
+  {
+    "input": "- x:y\n",
+    "stdout": "[\"x:y\"]\n"
+  },
+  {
+    "input": "[http://example.com/path, x:y]\n",
+    "stdout": "[\"http://example.com/path\",\"x:y\"]\n"
+  },
+  {
+    "input": "{\"x\":\"y\"}\n",
+    "stdout": "{\"x\":\"y\"}\n"
+  },
+  {
+    "input": "{'x':'y'}\n",
+    "stdout": "{\"x\":\"y\"}\n"
+  },
+  {
+    "input": "{x: y, nested: {\"a\":\"b\"}}\n",
+    "stdout": "{\"x\":\"y\",\"nested\":{\"a\":\"b\"}}\n"
+  }
+]

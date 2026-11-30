@@ -336,7 +336,7 @@ fn extract_yaml_doc_meta(
             path_stack.pop();
         }
         if !stripped.starts_with('-')
-            && let Some((k, v)) = split_yaml_mapping_entry(stripped)
+            && let Some((k, v)) = split_yaml_mapping_entry(stripped, false)
         {
             let key = k.trim().trim_matches('"').trim_matches('\'').to_string();
             let mut full_path = String::new();
@@ -7565,12 +7565,19 @@ fn split_top_level_comma(s: &str) -> Vec<&str> {
     out
 }
 
-fn split_yaml_mapping_entry(text: &str) -> Option<(&str, &str)> {
+fn split_yaml_mapping_entry(text: &str, flow: bool) -> Option<(&str, &str)> {
     let text = text.trim_start();
     let mut chars = text.char_indices().peekable();
     let (_, quote) = chars.next()?;
     if quote != '"' && quote != '\'' {
-        return text.split_once(':');
+        // Plain block keys require separation after the colon. Flow maps also
+        // accept compact entries, and quoted keys are handled below.
+        let index = text.char_indices().find_map(|(index, ch)| {
+            (ch == ':'
+                && (flow || text[index + 1..].starts_with([' ', '\t']) || index + 1 == text.len()))
+                .then_some(index)
+        })?;
+        return Some((&text[..index], &text[index + 1..]));
     }
     while let Some((index, ch)) = chars.next() {
         if quote == '"' && ch == '\\' {
@@ -7668,7 +7675,7 @@ fn parse_nested_yaml(input: &str) -> JVal {
             text = rest;
         }
         let value = text.strip_prefix("- ").unwrap_or(text);
-        let value = split_yaml_mapping_entry(value).map_or(value, |(_, value)| value.trim());
+        let value = split_yaml_mapping_entry(value, false).map_or(value, |(_, value)| value.trim());
         if yaml_block_scalar_header(strip_yaml_comment(value)).is_some() {
             scalar_parent_indent = Some(indent);
         }
@@ -7756,7 +7763,7 @@ fn parse_nested_yaml(input: &str) -> JVal {
             .and_then(|rest| rest.split_once(char::is_whitespace))
             .map_or(only, |(_, value)| value.trim_start());
         if value.starts_with(['[', '{'])
-            || (only != "-" && !only.starts_with("- ") && split_yaml_mapping_entry(only).is_none())
+            || (only != "-" && !only.starts_with("- ") && split_yaml_mapping_entry(only, false).is_none())
         {
             return parse_yaml_scalar(only, &mut anchors);
         }
@@ -7841,7 +7848,7 @@ fn parse_yaml_scalar(raw: &str, anchors: &mut BTreeMap<String, JVal>) -> JVal {
     } else if let Some(inner) = s.strip_prefix('{').and_then(|v| v.strip_suffix('}')) {
         let mut entries = Vec::new();
         for part in split_top_level_comma(inner) {
-            if let Some((k, v)) = split_yaml_mapping_entry(part) {
+            if let Some((k, v)) = split_yaml_mapping_entry(part, true) {
                 let key = parse_yaml_key(k);
                 entries.push((key, parse_yaml_scalar(v.trim(), anchors)));
             }
@@ -7971,7 +7978,7 @@ fn parse_yaml_block(
                     }
                 } else if !after_dash.starts_with('{')
                     && !after_dash.starts_with('[')
-                    && let Some((k, v)) = split_yaml_mapping_entry(after_dash)
+                    && let Some((k, v)) = split_yaml_mapping_entry(after_dash, false)
                     && (v.is_empty() || v.starts_with([' ', '\t']))
                     && {
                         let kt = k.trim();
@@ -8015,7 +8022,7 @@ fn parse_yaml_block(
         if indent < min_indent || text == "-" || text.starts_with("- ") {
             break;
         }
-        if let Some((k, v)) = split_yaml_mapping_entry(text) {
+        if let Some((k, v)) = split_yaml_mapping_entry(text, false) {
             let key = parse_yaml_key(k);
             let val_s = v.trim();
             *idx += 1;

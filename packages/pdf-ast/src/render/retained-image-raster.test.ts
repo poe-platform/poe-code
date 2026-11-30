@@ -56,3 +56,15 @@ test.each(["read","write"] as const)("preserves retained pixel %s failures despi
  const operations=async function*(){try{yield {kind:"image" as const,value};}finally{await Promise.reject(cleanup);}};
  await expect(renderOperationStreamWindow({width:1,height:1},operations,{x:0,y:0,width:1,height:1},{scale:1,transparent:true})).rejects.toBe(failure);
 });
+
+
+test("Splash reduction reads bounded borrowed ranges without allocating reduction levels",async()=>{
+ const data=Uint8Array.from({length:257*129*4},(_,i)=>i*31%256),borrowed=new Uint8Array(4096);
+ const storage={allocate(){throw Error("unexpected reduction allocation");},async write(){throw Error("unexpected reduction write");},
+  async read(position:number,length:number){expect(length).toBeLessThanOrEqual(4096);borrowed.set(data.subarray(position,position+length));return borrowed.subarray(0,length);}};
+ const image={name:"test",width:257,height:129,bitsPerComponent:8,colorSpace:"DeviceRGB",matrix:[25,0,0,31,1,2] as const,decodedRgba:data};
+ const list={pageIndex:0,width:29,height:37,rotation:0 as const,glyphs:[],paths:[],images:[image],annotations:[]};
+ const expected=renderDisplayListToBitmap(list,{scale:1,splashImageSampling:true});
+ const operations=async function*(){yield {kind:"image" as const,value:{...image,decodedRgba:undefined,storedRgba:{storage,position:0}}};};
+ expect(await renderOperationStreamWindow(list,operations,{x:0,y:0,width:29,height:37},{scale:1,splashImageSampling:true})).toEqual(expected);
+});

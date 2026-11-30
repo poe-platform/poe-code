@@ -1,5 +1,5 @@
 import type {PdfEvaluatedImage} from "../ast.js";
-import {sampleImageLinear, sampleSplashImage} from "./image-sampling.js";
+import {sampleImageLinear, sampleSplashImage, finishSplashAverage, type SplashImageArea} from "./image-sampling.js";
 
 /** Fixed range cache and caller-backed reduction levels. The source owner retains
  * all storage; borrowed reads are copied before another read can recycle them. */
@@ -49,8 +49,18 @@ export async function prepareRetainedImageSampler(image: PdfEvaluatedImage, widt
     width = nextWidth; height = nextHeight; position = nextPosition; cache.clear();
   }
   return {
-    async sample(u:number,v:number,smooth:boolean | "splash",out:Float64Array):Promise<void> {
-      if (smooth === "splash") await linear(u,v,out,true);
+    async sample(u:number,v:number,smooth:boolean | "splash" | SplashImageArea,out:Float64Array):Promise<void> {
+      if (typeof smooth === "object") {
+        const [x0, y0, x1, y1] = smooth;
+        out.fill(0);
+        let work = 0;
+        for (let y = y0; y < y1; y++) for (let x = x0; x < x1; x++) {
+          if (++work % 16384 === 0) await new Promise<void>(resolve => setTimeout(resolve, 0));
+          await pixel(x, y, block.data, 0);
+          for (let c = 0; c < 4; c++) out[c] = out[c]! + block.data[c]!;
+        }
+        finishSplashAverage(out, (x1 - x0) * (y1 - y0));
+      } else if (smooth === "splash") await linear(u,v,out,true);
       else if (smooth) await linear(u * width - 0.5, (1 - v) * height - 0.5, out);
       else {
         await pixel(Math.min(width - 1, Math.max(0, Math.floor(u * width))), Math.min(height - 1, Math.max(0, Math.floor((1 - v) * height))), block.data, 0);

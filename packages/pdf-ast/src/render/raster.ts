@@ -26,7 +26,7 @@ import { dictGet, type PdfCosDict, type PdfCosNode, type PdfCosRef } from "../as
 import type { PdfStoredOperations, PdfStoredClipPaths, PdfStoredPath, PdfClipPath, PdfDisplayList, PdfPaintGroup, PdfPaintOperation, PdfPathSegment, PdfRgbColor, PdfPlacedGlyph, PdfEvaluatedPath, PdfEvaluatedImage, PdfSoftMask } from "../ast.js";
 import { applyPredictor, decodeFlate, encodeFlate, encodeLzw } from "../cos/filters.js";
 import { flattenCubicPoints } from "./cubic.js";
-import { downscaleImage, sampleImageLinear, sampleSplashImage } from "./image-sampling.js";
+import { downscaleImage, sampleImageLinear, sampleSplashImage, sampleSplashAreaSteps, splashImageRange, type SplashImageArea } from "./image-sampling.js";
 import { appendStrokePoint, strokePointAt, strokeOutlinePoints, type StrokePoint, type StrokeSubpath } from "./stroke.js";
 
 export interface RgbaBitmap {
@@ -1191,7 +1191,7 @@ type RetainedImageSampler = Awaited<ReturnType<typeof prepareRetainedImageSample
 interface RasterImageInput {
   signal?: AbortSignal | undefined;
   pathRequest?: (() => Promise<void>) | undefined;
-  request?: {kind:"prepare";image:PdfEvaluatedImage;widthScale:number;heightScale:number} | {kind:"sample";sampler:RetainedImageSampler;u:number;v:number;smooth:boolean | "splash";out:Float64Array} | undefined;
+  request?: {kind:"prepare";image:PdfEvaluatedImage;widthScale:number;heightScale:number} | {kind:"sample";sampler:RetainedImageSampler;u:number;v:number;smooth:boolean | "splash" | SplashImageArea;out:Float64Array} | undefined;
   sampler?: RetainedImageSampler | undefined;
 }
 interface RasterOperationInput {
@@ -1435,8 +1435,9 @@ function *renderDisplayListLayerSteps(
       const left = Math.floor(cornersPx[0]!), top = Math.floor(cornersPy[3]!);
       const right = Math.floor(cornersPx[1]!), bottom = Math.floor(cornersPy[0]!);
       const dx = img.width / (right - left + 1), dy = img.height / (bottom - top + 1);
-      const splash = options.splashImageSampling && original.kind === "image" && a > 0 && d > 0 && b === 0 && c === 0
-        && dx <= 1 && dy <= 1 && dx > 0.25 && dy > 0.25;
+      const splashAxis = options.splashImageSampling && original.kind === "image" && a > 0 && d > 0 && b === 0 && c === 0;
+      const splash = splashAxis && dx <= 1 && dy <= 1 && dx > 0.25 && dy > 0.25;
+      const splashDown = splashAxis && (dx > 1 || dy > 1);
       const minPx = Math.max(0, clipMinPx, Math.floor(Math.min(...cornersPx)));
       const maxPx = Math.min(width - 1, clipMaxPx, axisAligned ? Math.floor(Math.max(...cornersPx)) : Math.ceil(Math.max(...cornersPx)) - 1);
       const minPy = Math.max(0, clipMinPy, Math.floor(Math.min(...cornersPy)));
@@ -1448,10 +1449,10 @@ function *renderDisplayListLayerSteps(
       const widthScale = Math.hypot(d, c) * img.width / Math.abs(det * scale), heightScale = Math.hypot(b, a) * img.height / Math.abs(det * scale);
       let sampler: RetainedImageSampler | undefined;
       if (img.storedRgba) {
-        images!.request = {kind:"prepare",image:img,widthScale,heightScale}; yield;
+        images!.request = {kind:"prepare",image:img,widthScale:splashDown ? 1 : widthScale,heightScale:splashDown ? 1 : heightScale}; yield;
         sampler = images!.sampler; images!.sampler = undefined;
       }
-      const source = sampler ? undefined : downscaleImage({width:img.width,height:img.height,data:img.decodedRgba!},widthScale,heightScale);
+      const source = sampler ? undefined : downscaleImage({width:img.width,height:img.height,data:img.decodedRgba!},splashDown ? 1 : widthScale,splashDown ? 1 : heightScale);
       // As in PDF.js getImageSmoothingEnabled, smooth downscaling even when
       // Interpolate is absent. The largest singular value detects enlargement
       // under skew as well as ordinary axis-aligned scaling.
@@ -1477,8 +1478,16 @@ function *renderDisplayListLayerSteps(
             u = Math.max(0, Math.min(1, u));
             v = Math.max(0, Math.min(1, v));
           } else if (u < 0 || u > 1 || v < 0 || v > 1) continue;
+          let area: SplashImageArea | undefined;
+          if (splashDown) {
+            const [x0, x1] = splashImageRange(px - left, img.width, right - left + 1);
+            const [y0, y1] = splashImageRange(py - top, img.height, bottom - top + 1);
+            area = [x0, y0, x1, y1];
+          }
           if (sampler) {
-            images!.request = {kind:"sample",sampler,u:splash ? sx : u,v:splash ? sy : v,smooth:splash ? "splash" : smooth,out:sample}; yield;
+            images!.request = {kind:"sample",sampler,u:splash ? sx : u,v:splash ? sy : v,smooth:area ?? (splash ? "splash" : smooth),out:sample}; yield;
+          } else if (area) {
+            yield* sampleSplashAreaSteps(source!, area, sample);
           } else if (splash) {
             sampleSplashImage(source!, sx, sy, sample);
           } else if (smooth) {
@@ -1548,7 +1557,7 @@ function *renderDisplayListLayerSteps(
   return { width, height, data: rgba };
 }
 
-export type PdfRasterWindowOptions = Pick<RenderToPngOptions, "scale" | "dpi" | "dpiX" | "background" | "transparent" | "antialiasText" | "antialiasVector" | "thinLineMode">;
+export type PdfRasterWindowOptions = Pick<RenderToPngOptions, "splashImageSampling" | "scale" | "dpi" | "dpiX" | "background" | "transparent" | "antialiasText" | "antialiasVector" | "thinLineMode">;
 
 /** Rasterize a window in the unrotated, scaled media-box pixel grid. Surface and
  * mask dimensions follow the window; evaluated operations/resources remain owned

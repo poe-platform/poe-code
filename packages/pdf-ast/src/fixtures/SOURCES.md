@@ -482,3 +482,11 @@ https://raw.githubusercontent.com/openpreserve/format-corpus/366f068cec399d0cdfd
 SHA-256: `31047b45155c889bb65d618e919b5071859f5eba90fc7e4cdfb8c364afaf4b91`.
 Page 3 covers a left column wrapping an image and a right column with paragraph
 gaps. The entire left body must precede the right column.
+
+# PDF.js blend-mode image sampling fixture
+
+`pdfjs-blendmode.pdf` is the unchanged `test/pdfs/blendmode.pdf` from Mozilla
+PDF.js revision `9e2f31c8438ce32e38c4ef686c4698778315e708` (Apache-2.0).
+SHA-256: `39ce34c2d32738c7c94970fd76559ecb9efd671f5ab99e515a853674e7a824ce`.
+The pdftoppm image-downsampling tests compare its soft-masked Normal panel
+against Poppler 26.09.0 at 1000px and 2000px.

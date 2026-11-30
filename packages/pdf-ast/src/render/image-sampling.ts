@@ -65,3 +65,31 @@ export function downscaleImage(image: RgbaBitmap, widthScale: number, heightScal
   }
   return image;
 }
+
+export type SplashImageArea = readonly [number, number, number, number];
+
+/** Whole-pixel groups when shrinking; Bresenham repetitions on an enlarged axis. */
+export function splashImageRange(pixel: number, source: number, target: number): [number, number] {
+  if (source > target) return [Math.floor(pixel * source / target), Math.floor((pixel + 1) * source / target)];
+  const start = Math.ceil((pixel + 1) * source / target) - 1;
+  return [start, start + 1];
+}
+
+/** Splash uses a 23-bit reciprocal, including for the independent alpha plane. */
+export function finishSplashAverage(out: Float64Array, count: number): void {
+  const opaque = out[3] === 255 * count;
+  const reciprocal = Math.floor(8388608 / count);
+  for (let c = 0; c < 4; c++) out[c] = Math.floor(out[c]! * reciprocal / 8388608);
+  if (opaque) out[3] = 255;
+}
+
+export function* sampleSplashAreaSteps(image: RgbaBitmap, [x0, y0, x1, y1]: SplashImageArea, out: Float64Array): Generator<void, void, void> {
+  out.fill(0);
+  let work = 0;
+  for (let y = y0; y < y1; y++) for (let x = x0; x < x1; x++) {
+    if (++work % 16384 === 0) yield;
+    const offset = (y * image.width + x) * 4;
+    for (let c = 0; c < 4; c++) out[c] = out[c]! + image.data[offset + c]!;
+  }
+  finishSplashAverage(out, (x1 - x0) * (y1 - y0));
+}

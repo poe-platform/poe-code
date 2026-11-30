@@ -1023,7 +1023,9 @@ indexed palettes and spot colors with a CMYK alternate space.
 CalGray, CalRGB, and Lab use PDF.js's calibrated color conversion for paths,
 gradients, images, indexed palettes, and spot-color alternate spaces.
 ICCBased vector colors, shading and mask backdrops honor RGB/gray matrix/TRC
-profiles, including Adobe RGB, in buffered and retained rendering. Unsupported
+profiles, including Adobe RGB, and 16-bit ICC LUT profiles with XYZ or Lab PCS,
+including CMYK spot-color alternates, in buffered and retained rendering. LUT
+profiles use the perceptual A2B transform. Unsupported
 or malformed profiles use their PDF Alternate color space or component fallback.
 Bitmap strokes preserve joins, miter limits, caps and dash continuity, and apply
 opacity once across overlapping segments of the same stroke.

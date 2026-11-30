@@ -444,3 +444,12 @@ SHA-256: `3f200c455962d0d3de8d11ff863c54157886ff6e0387a129bc5b1d1c49267f33`.
 The extraction regression checks its original abstract and an isolated line
 using its embedded font, distinguishing 0.204–0.215em word gaps from 0.011em
 intraword kerning. The article retains its original copyright notices.
+
+`libreoffice-pattern-fill.pdf` is the unmodified LibreOffice regression fixture
+`sd/qa/unit/data/pdf/pattern-fill.pdf` at revision
+`8d2c7f9d472e7445b58f10df5fb1a365ebbb5573`:
+https://raw.githubusercontent.com/LibreOffice/core/8d2c7f9d472e7445b58f10df5fb1a365ebbb5573/sd/qa/unit/data/pdf/pattern-fill.pdf
+SHA-256: `5942f1d91f51c41671bf11c6d513a53e7bf18657f1ae5fd0b26328b4a1314b5d`.
+It covers a Separation spot color with a CMYK/Lab lut16 ICC alternate in four
+pattern tiles. References use color-managed Poppler and LittleCMS 2 perceptual
+conversion; the DeviceCMYK control changes only the ICCBased color-space array.

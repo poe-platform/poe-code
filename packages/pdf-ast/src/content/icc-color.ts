@@ -1,19 +1,23 @@
-/** ICC matrix/TRC profiles use D50 XYZ as their profile connection space. */
+/** Convert supported ICC matrix/TRC and LUT profiles to sRGB. */
 export function createIccColorTransform(bytes: Uint8Array): ((components: readonly number[]) => [number, number, number]) | undefined {
   if (bytes.length < 132) return;
   const view = new DataView(bytes.buffer, bytes.byteOffset, bytes.byteLength);
   const size = view.getUint32(0), count = view.getUint32(128);
-  if (size < 132 || size > bytes.length || view.getUint32(36) !== 0x61637370 || view.getUint32(20) !== 0x58595a20 || count > (size - 132) / 12) return;
+  if (size < 132 || size > bytes.length || view.getUint32(36) !== 0x61637370 || count > (size - 132) / 12) return;
   const space = view.getUint32(16);
-  if (space !== 0x52474220 && space !== 0x47524159) return;
+  const pcs = view.getUint32(20);
+  if (pcs !== 0x58595a20 && pcs !== 0x4c616220) return;
   const tags = new Map<number, DataView>();
   for (let index = 0; index < count; index++) {
     const at = 132 + index * 12, offset = view.getUint32(at + 4), length = view.getUint32(at + 8);
     if (offset < 132 + count * 12 || length < 8 || offset > size - length) return;
     tags.set(view.getUint32(at), new DataView(bytes.buffer, bytes.byteOffset + offset, length));
   }
-  // LUT profiles need their LUT transform, not the optional matrix approximation.
-  if (tags.has(0x41324230) || tags.has(0x41324231) || tags.has(0x41324232)) return;
+  // Prefer the perceptual LUT, matching the default color-managed PDF rendering.
+  // Never substitute an optional matrix approximation for an unsupported LUT.
+  const lut = tags.get(0x41324230) ?? tags.get(0x41324231) ?? tags.get(0x41324232);
+  if (lut) return createLutTransform(lut, space, pcs);
+  if (pcs !== 0x58595a20 || (space !== 0x52474220 && space !== 0x47524159)) return;
   const curve = (signature: number): ((value: number) => number) | undefined => {
     const tag = tags.get(signature);
     if (!tag || tag.byteLength < 12) return;
@@ -49,16 +53,59 @@ export function createIccColorTransform(bytes: Uint8Array): ((components: readon
   const curves = gray ? [curve(0x6b545243)] : [curve(0x72545243), curve(0x67545243), curve(0x62545243)];
   const columns = gray ? [[0.9642, 1, 0.8249]] : [xyz(0x7258595a), xyz(0x6758595a), xyz(0x6258595a)];
   if (curves.some(value => !value) || columns.some(value => !value)) return;
-  const encode = (linear: number) => Math.max(0, Math.min(1, linear <= 0.0031308 ? 12.92 * linear : 1.055 * linear ** (1 / 2.4) - 0.055));
   return components => {
     let x = 0, y = 0, z = 0;
     for (let index = 0; index < curves.length; index++) {
       const linear = curves[index]!(Math.max(0, Math.min(1, components[index] ?? 0))), column = columns[index]!;
       x += column[0]! * linear; y += column[1]! * linear; z += column[2]! * linear;
     }
-    // Bradford-adapted D50 XYZ to linear sRGB, followed by the sRGB transfer curve.
-    return [encode(3.1338561 * x - 1.6168667 * y - 0.4906146 * z),
-      encode(-0.9787684 * x + 1.9161415 * y + 0.033454 * z),
-      encode(0.0719453 * x - 0.2289914 * y + 1.4052427 * z)];
+    return xyzToRgb(x, y, z);
+  };
+}
+
+function xyzToRgb(x: number, y: number, z: number): [number, number, number] {
+  const encode = (linear: number) => Math.max(0, Math.min(1, linear <= 0.0031308 ? 12.92 * linear : 1.055 * linear ** (1 / 2.4) - 0.055));
+  // Bradford-adapted D50 XYZ to linear sRGB, then the sRGB transfer curve.
+  return [encode(3.1338561 * x - 1.6168667 * y - 0.4906146 * z),
+    encode(-0.9787684 * x + 1.9161415 * y + 0.033454 * z),
+    encode(0.0719453 * x - 0.2289914 * y + 1.4052427 * z)];
+}
+
+function createLutTransform(tag: DataView, space: number, pcs: number): ((components: readonly number[]) => [number, number, number]) | undefined {
+  // lut16Type: input tables, a multidimensional CLUT, then output tables.
+  // The matrix applies only to XYZ input, which is not accepted here.
+  const channels = space === 0x434d594b ? 4 : space === 0x52474220 ? 3 : space === 0x47524159 ? 1 : 0;
+  if (!channels || tag.byteLength < 52 || tag.getUint32(0) !== 0x6d667432 || tag.getUint8(8) !== channels || tag.getUint8(9) !== 3) return;
+  const grid = tag.getUint8(10), inputs = tag.getUint16(48), outputs = tag.getUint16(50);
+  if (grid < 2 || inputs < 2 || outputs < 2) return;
+  const clut = 52 + channels * inputs * 2, output = clut + grid ** channels * 3 * 2;
+  if (output + 3 * outputs * 2 > tag.byteLength) return;
+  const table = (offset: number, entries: number, value: number) => {
+    const position = Math.max(0, Math.min(1, value)) * (entries - 1), lower = Math.floor(position);
+    const a = tag.getUint16(offset + lower * 2), b = tag.getUint16(offset + Math.min(lower + 1, entries - 1) * 2);
+    return (a + (b - a) * (position - lower)) / 65535;
+  };
+  return components => {
+    const positions = Array.from({ length: channels }, (_, channel) => table(52 + channel * inputs * 2, inputs, components[channel] ?? 0) * (grid - 1));
+    const result = [0, 0, 0];
+    // At most sixteen corners, independent of the profile's CLUT dimensions.
+    for (let corner = 0; corner < 1 << channels; corner++) {
+      let weight = 1, index = 0;
+      for (let channel = 0; channel < channels; channel++) {
+        const position = positions[channel]!, lower = Math.floor(position), fraction = position - lower;
+        const upper = (corner & (1 << channel)) !== 0;
+        weight *= upper ? fraction : 1 - fraction;
+        index = index * grid + Math.min(lower + (upper ? 1 : 0), grid - 1);
+      }
+      for (let channel = 0; channel < 3; channel++) result[channel]! += weight * tag.getUint16(clut + (index * 3 + channel) * 2) / 65535;
+    }
+    const values = result.map((value, channel) => table(output + channel * outputs * 2, outputs, value));
+    if (pcs === 0x58595a20) return xyzToRgb(values[0]! * 65535 / 32768, values[1]! * 65535 / 32768, values[2]! * 65535 / 32768);
+    // lut16Type uses the legacy 0xff00 Lab encoding, including in v4 profiles.
+    const l = values[0]! * 65535 / 65280 * 100;
+    const a = values[1]! * 65535 / 256 - 128, b = values[2]! * 65535 / 256 - 128;
+    const y = (l + 16) / 116;
+    const inverse = (value: number) => value > 6 / 29 ? value ** 3 : 3 * (6 / 29) ** 2 * (value - 4 / 29);
+    return xyzToRgb(0.9642 * inverse(y + a / 500), inverse(y), 0.8249 * inverse(y - b / 200));
   };
 }

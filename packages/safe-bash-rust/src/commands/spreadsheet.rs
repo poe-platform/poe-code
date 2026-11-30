@@ -3,7 +3,7 @@
 #![allow(clippy::excessive_precision)]
 mod package;
 mod drawing_package;
-pub use drawing_package::Drawing;
+pub use drawing_package::{Drawing, DrawingTextBox};
 pub use package::XlsxPackage;
 #[path = "spreadsheet/chart.rs"]
 pub mod chart;

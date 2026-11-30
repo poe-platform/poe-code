@@ -16,6 +16,10 @@ mod render;
 #[path = "drawing_package_edit.rs"]
 mod edit;
 
+#[path = "drawing_package_text.rs"]
+mod text;
+pub use text::DrawingTextBox;
+
 #[derive(Clone)]
 pub struct Drawing {
     root: String,

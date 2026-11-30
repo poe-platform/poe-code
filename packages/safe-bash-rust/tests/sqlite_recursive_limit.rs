@@ -47,6 +47,10 @@ fn recursive_cte_limits_match_sqlite() {
 fn recursive_limits_preserve_schema_validation_and_iteration_bound() {
     for (query, error) in [
         (
+            "WITH RECURSIVE t(n) AS (SELECT 1 UNION ALL SELECT missing FROM t LIMIT 0) SELECT n FROM t",
+            "no such column",
+        ),
+        (
             "WITH RECURSIVE t(n) AS (SELECT 1 UNION ALL SELECT n,n FROM t LIMIT 0) SELECT n FROM t",
             "same number of result columns",
         ),

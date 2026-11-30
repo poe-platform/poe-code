@@ -27,3 +27,10 @@ for (const prefix of ["WITH", "WITH RECURSIVE"]) {
     assert.equal(evalSyncSqlite3(undefined, [":memory:", query]), "1\n2\n");
   });
 }
+
+
+import {SqliteDatabase} from "./engine.js";
+
+test("zero recursive LIMIT still validates referenced columns", () => {
+  assert.throws(() => new SqliteDatabase().exec("WITH RECURSIVE t(n) AS (SELECT 1 UNION ALL SELECT missing FROM t LIMIT 0) SELECT n FROM t"), /no such column/);
+});

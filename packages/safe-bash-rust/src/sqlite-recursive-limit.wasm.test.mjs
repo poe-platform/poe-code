@@ -19,6 +19,9 @@ for (const runtime of ["TypeScript", "Rust"]) test(`${runtime} SQLite recursive 
     assert.deepEqual([created.exitCode, created.stdout, created.stderr], [0, "4\n5\n4\n5\n", ""]);
     const reopened = await shell.exec("sqlite3 /db 'SELECT * FROM v;'");
     assert.deepEqual([reopened.exitCode, reopened.stdout, reopened.stderr], [0, "4\n5\n", ""]);
+    const invalid = await shell.exec("sqlite3 :memory:", {stdin: "WITH RECURSIVE t(n) AS (SELECT 1 UNION ALL SELECT missing FROM t LIMIT 0) SELECT n FROM t;"});
+    assert.equal(invalid.exitCode, 1);
+    assert.match(invalid.stderr, /no such column/);
     if (runtime === "Rust") assert.equal(shell._companion, null);
   } finally {await shell.dispose();}
 });

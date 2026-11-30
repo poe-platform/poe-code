@@ -15,6 +15,7 @@ function* heifFormatSteps(size:number):Generator<{position:number;length:number}
  if(end===0||end>size)end=Math.min(size,64);
  if(end<16)return undefined;
  const major=brandAt(header,8);
+ if(major==="mif3")return avifBrands.has(brandAt(header,12))?"avif":"heif";
  if(avifBrands.has(major))return "avif";
  if(heicBrands.has(major))return "heic";
  if(major==="heif")return "heif";

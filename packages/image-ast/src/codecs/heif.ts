@@ -1,5 +1,6 @@
 import { transformBytes } from "@poe-code/compression";
 import type { ColorSpace, ImageMetadata, RgbaImage } from "../ast.js";
+import { heifMiniMetadataSteps } from "./heif-mini.js";
 import { heifMetadataItemSteps } from "./heif-metadata-items.js";
 import { decodeJpegImage, isJpegBytes } from "./jpeg.js";
 import { decodePngImage, isPngBytes } from "./png.js";
@@ -43,6 +44,10 @@ export function readHeifMetadata(bytes: Uint8Array): ImageMetadata {
   if (!fmt) {
     throw new Error("Invalid HEIF/HEIC/AVIF header");
   }
+  const miniSteps = heifMiniMetadataSteps(bytes.length, fmt);
+  let mini = miniSteps.next();
+  while (!mini.done) mini = miniSteps.next(bytes.subarray(mini.value.position, mini.value.position + mini.value.length));
+  if (mini.value) return mini.value;
   const view = new DataView(bytes.buffer, bytes.byteOffset, bytes.byteLength);
 
   let pitmId: number | undefined;

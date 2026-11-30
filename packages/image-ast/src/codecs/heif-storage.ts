@@ -2,6 +2,7 @@ import { createByteCodec, defaultRuntime, ByteCodecError } from "@poe-code/compr
 import type { ImageMetadata, OutputEncodeOptions, SharpInputOptions } from "../ast.js";
 import { checkLimitInputPixels } from "../limits.js";
 import { SourceBytes } from "./storage-source.js";
+import { heifMiniMetadataSteps } from "./heif-mini.js";
 import { heifMetadataItemSteps } from "./heif-metadata-items.js";
 import { composeHeifOrientation } from "./heif-orientation.js";
 import { decodeJpegToStorage } from "./jpeg-input-storage.js";
@@ -127,6 +128,10 @@ export async function readHeifMetadataFromSource(
   const reader = new HeifSource(source, signal),
     format = await detectHeifFormatFromSource(source,signal);
   if (!format) throw new Error("Invalid HEIF/HEIC/AVIF header");
+  const miniSteps = heifMiniMetadataSteps(source.size, format);
+  let mini = miniSteps.next();
+  while (!mini.done) mini = miniSteps.next(await reader.range(mini.value.position, mini.value.length));
+  if (mini.value) return mini.value;
   let primary: number | undefined,
     compression: "hevc" | "av1" = format === "avif" ? "av1" : "hevc";
   for await (const box of reader.meta())

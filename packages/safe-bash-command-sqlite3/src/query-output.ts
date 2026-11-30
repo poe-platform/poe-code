@@ -1,4 +1,5 @@
 import {JsonText, toSqlString, type QueryResultSet, type SqlValue} from './engine.js';
+import {decodeSqlText} from './text-bytes.js';
 import {sqlQuoteParts} from './stream-output.js';
 import {formatReal} from './real-output.js';
 import {sqliteDisplayWidth} from './display-width.js';
@@ -19,7 +20,7 @@ const sqlKeywords = new Set((
 ).split(' '));
 
 export interface QueryOutputOptions {
-  mode: 'list' | 'csv' | 'column' | 'line' | 'json' | 'tabs' | 'html' | 'markdown' | 'box' | 'table' | 'quote' | 'ascii' | 'insert';
+  mode: 'list' | 'csv' | 'column' | 'line' | 'json' | 'tabs' | 'html' | 'markdown' | 'box' | 'table' | 'quote' | 'ascii' | 'insert' | 'tcl';
   insertTable: string;
   showHeaders: boolean;
   colSeparator: string;
@@ -105,6 +106,47 @@ function* csvParts(value: SqlValue, state: QueryOutputOptions): Generator<string
   if (quoted) yield '"';
   for (const part of cellParts(value, state.nullValue)) yield quoted ? part.replaceAll('"', '""') : part;
   if (quoted) yield '"';
+}
+
+function* tclParts(value: SqlValue, nullValue: string): Generator<string> {
+  yield '"';
+  // Decode bounded BLOB chunks without splitting valid UTF-8 sequences.
+  const parts = value instanceof Uint8Array ? blobParts(value)
+    : textParts(value == null ? nullValue : toSqlString(value));
+  for (const part of parts) {
+    let escaped = '';
+    for (const character of part) {
+      const code = character.codePointAt(0)!;
+      if (code === 0) { if (escaped) yield escaped; yield '"'; return; }
+      if (character === '\n') escaped += '\\n';
+      else if (character === '\t') escaped += '\\t';
+      else if (character === '\r') escaped += '\\r';
+      else if (character === '\f') escaped += '\\f';
+      else if (character === '"' || character === '\\') escaped += '\\' + character;
+      else if (code < 32 || code === 127 || (code >= 0xdc80 && code <= 0xdcff))
+        escaped += '\\' + (code >= 0xdc80 ? code - 0xdc00 : code).toString(8).padStart(3, '0');
+      else escaped += character;
+      if (escaped.length >= 4096) { yield escaped; escaped = ''; }
+    }
+    if (escaped) yield escaped;
+  }
+  yield '"';
+}
+
+function* blobParts(bytes: Uint8Array): Generator<string> {
+  for (let offset = 0; offset < bytes.length;) {
+    let end = Math.min(bytes.length, offset + 4096);
+    if (end < bytes.length) {
+      // At most three continuation bytes can belong to the preceding character.
+      let start = end;
+      while (start > end - 3 && bytes[start]! >= 0x80 && bytes[start]! <= 0xbf) start--;
+      const lead = bytes[start]!;
+      const width = lead >= 0xc2 && lead <= 0xdf ? 2 : lead >= 0xe0 && lead <= 0xef ? 3 : lead >= 0xf0 && lead <= 0xf4 ? 4 : 0;
+      if (start < end && start + width > end) end = start;
+    }
+    yield decodeSqlText(bytes.subarray(offset, end));
+    offset = end;
+  }
 }
 
 function* htmlParts(value: SqlValue, nullValue: string): Generator<string> {
@@ -282,6 +324,7 @@ export function* formatQueryParts({columns, rows}: QueryResultSet, state: QueryO
     for (let col = 0; col < row.length; col++) {
       if (col && mode !== 'html') yield* textParts(mode === 'quote' || mode === 'insert' ? ',' : state.colSeparator);
       if (mode === 'quote' || mode === 'insert') yield* sqlQuoteParts(row[col]!);
+      else if (mode === 'tcl') yield* tclParts(row[col]!, state.nullValue);
       else if (mode === 'csv') yield* csvParts(row[col]!, state);
       else if (mode === 'html') {
         yield header ? '<TH>' : '<TD>'; yield* htmlParts(row[col]!, state.nullValue); yield header ? '</TH>\n' : '</TD>\n';

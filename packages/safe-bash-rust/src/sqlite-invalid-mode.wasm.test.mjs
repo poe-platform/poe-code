@@ -14,7 +14,7 @@ for (const runtime of ["TypeScript", "Rust"]) test(`${runtime} sqlite rejects un
       for (const bail of [false, true]) {
         const input = `${setup}${bail ? ".bail on\n" : ""}.mode nonsense\nSELECT 1 AS a, 2 AS b;\n`;
         const result = await shell.exec("sqlite3 :memory:", {stdin: input});
-        assert.deepEqual([result.exitCode, result.stdout, result.stderr], [1, bail ? "" : expected, "Error: mode should be one of: ascii box column csv html insert json line list markdown quote table tabs\n"]);
+        assert.deepEqual([result.exitCode, result.stdout, result.stderr], [1, bail ? "" : expected, "Error: mode should be one of: ascii box column csv html insert json line list markdown quote table tabs tcl\n"]);
       }
     }
     if (runtime === "Rust") assert.equal(shell._companion, null);

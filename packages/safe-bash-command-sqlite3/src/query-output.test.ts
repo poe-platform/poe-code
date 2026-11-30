@@ -5,6 +5,7 @@ import {JsonText} from './engine.js';
 
 const options: QueryOutputOptions = {mode:'list',insertTable:'items',showHeaders:true,colSeparator:'|',rowSeparator:'\n',nullValue:'N',widths:[]};
 const expected = {
+ tcl:'"v"\n"ab"\n"N"\n',
  list:'v\nab\nN\n', tabs:'v\nab\nN\n', ascii:'v\nab\nN\n',
  csv:'v\nab\nN\n', json:'[{"v":"ab"},\n{"v":null}]\n',
  line:'    v = ab\n\n    v = N\n', html:'<TR><TH>v</TH>\n</TR>\n<TR><TD>ab</TD>\n</TR>\n<TR><TD>N</TD>\n</TR>\n',
@@ -93,5 +94,14 @@ test('CSV quotes ASCII controls and spaces',()=>{
  for (let code = 1; code <= 32; code++) {
   const value = String.fromCharCode(code);
   assert.equal([...formatQueryParts({columns:['x'],rows:[[value]]},{...options,mode:'csv',showHeaders:false,colSeparator:','})].join(''),'"'+value+'"\n');
+ }
+});
+
+test('Tcl preserves UTF-8 across BLOB chunk boundaries and escapes invalid bytes', () => {
+ for (const length of [4093,4094,4095,4096]) {
+  const text = 'a'.repeat(length) + '😀é\ufeff';
+  const bytes = new Uint8Array([...new TextEncoder().encode(text), 255, 0, 254]);
+  const output = [...formatQueryParts({columns:['v'],rows:[[bytes]]},{...options,mode:'tcl',showHeaders:false})].join('');
+  assert.equal(output, '"' + text + '\\377"\n');
  }
 });

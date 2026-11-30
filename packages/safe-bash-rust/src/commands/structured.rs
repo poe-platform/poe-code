@@ -24027,8 +24027,9 @@ fn cmd_sqlite3(args: &[String], stdin: &str, cwd: &str, fs: &dyn SafeBashFs) -> 
                     | "quote"
                     | "table"
                     | "tabs"
+                    | "tcl"
             ) {
-                errors.push_str("Error: mode should be one of: ascii box column csv html insert json line list markdown quote table tabs\n");
+                errors.push_str("Error: mode should be one of: ascii box column csv html insert json line list markdown quote table tabs tcl\n");
                 if bail {
                     break;
                 }
@@ -24040,13 +24041,17 @@ fn cmd_sqlite3(args: &[String], stdin: &str, cwd: &str, fs: &dyn SafeBashFs) -> 
             json_mode = false;
             insert_table = None;
             match m_name.as_str() {
+                "tcl" => {
+                    sep = " ".to_string();
+                    row_sep = "\n".to_string();
+                }
                 "csv" => {
                     csv_mode = true;
                     sep = ",".to_string();
                     row_sep = "\r\n".to_string();
                 }
                 "list" => {
-                    if sep == "," || sep == "\t" || sep == "\x1f" {
+                    if sep == "," || sep == "\t" || sep == "\x1f" || sep == " " {
                         sep = "|".to_string();
                     }
                     row_sep = "\n".to_string();
@@ -29625,6 +29630,55 @@ fn format_sql_result_rows(
                 .map(|v| sqlite_quote_value(v))
                 .collect();
             out.push_str(&format!("{}\n", quoted.join(",")));
+        }
+        return out;
+    }
+    if mode == "tcl" {
+        use std::fmt::Write;
+        let mut out = String::new();
+        let mut append_row = |values: &[String], header: bool| {
+            for (index, value) in values.iter().enumerate() {
+                if index > 0 {
+                    out.push_str(sep);
+                }
+                out.push('"');
+                let cell = if header {
+                    value.as_str().into()
+                } else {
+                    display_cell(value, nullvalue)
+                };
+                let bytes = crate::vfs::stream_string_to_bytes(&cell);
+                let end = bytes.iter().position(|&b| b == 0).unwrap_or(bytes.len());
+                for chunk in bytes[..end].utf8_chunks() {
+                    for c in chunk.valid().chars() {
+                        match c {
+                            '\n' => out.push_str("\\n"),
+                            '\t' => out.push_str("\\t"),
+                            '\r' => out.push_str("\\r"),
+                            '\u{c}' => out.push_str("\\f"),
+                            '"' | '\\' => {
+                                out.push('\\');
+                                out.push(c);
+                            }
+                            '\0'..='\u{1f}' | '\u{7f}' => {
+                                let _ = write!(out, "\\{:03o}", c as u32);
+                            }
+                            _ => out.push_str(&crate::vfs::shell_text(c.encode_utf8(&mut [0; 4]))),
+                        }
+                    }
+                    for byte in chunk.invalid() {
+                        let _ = write!(out, "\\{byte:03o}");
+                    }
+                }
+                out.push('"');
+            }
+            out.push_str(row_sep);
+        };
+        if header_mode {
+            append_row(headers, true);
+        }
+        for values in rows {
+            append_row(values, false);
         }
         return out;
     }

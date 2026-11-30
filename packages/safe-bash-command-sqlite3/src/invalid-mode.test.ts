@@ -21,5 +21,5 @@ for (const [setup, expected] of [
   });
   assert.equal(result.exitCode, 1);
   assert.equal(stdout, bail ? "" : expected);
-  assert.equal(stderr, "Error: mode should be one of: ascii box column csv html insert json line list markdown quote table tabs\n");
+  assert.equal(stderr, "Error: mode should be one of: ascii box column csv html insert json line list markdown quote table tabs tcl\n");
 });

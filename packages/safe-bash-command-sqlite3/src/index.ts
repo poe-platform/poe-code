@@ -201,13 +201,17 @@ interface CliSessionState extends QueryOutputOptions {
 }
 
 function setOutputMode(state: CliSessionState, mode: string, argument?: string): void {
-  if (!["list", "csv", "column", "line", "json", "tabs", "html", "markdown", "box", "table", "quote", "ascii", "insert"].includes(mode)) {
-    throw new Error("mode should be one of: ascii box column csv html insert json line list markdown quote table tabs");
+  if (!["list", "csv", "column", "line", "json", "tabs", "html", "markdown", "box", "table", "quote", "ascii", "insert", "tcl"].includes(mode)) {
+    throw new Error("mode should be one of: ascii box column csv html insert json line list markdown quote table tabs tcl");
   }
   state.mode = mode as OutputMode;
   switch (mode) {
     case "list":
       state.colSeparator = "|";
+      state.rowSeparator = "\n";
+      break;
+    case "tcl":
+      state.colSeparator = " ";
       state.rowSeparator = "\n";
       break;
     case "csv":

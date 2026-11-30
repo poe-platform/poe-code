@@ -20,7 +20,7 @@ fn sqlite_invalid_modes_preserve_settings_and_respect_bail() {
             assert_eq!(result.stdout, if bail { "" } else { expected });
             assert_eq!(
                 result.stderr,
-                "Error: mode should be one of: ascii box column csv html insert json line list markdown quote table tabs\n"
+                "Error: mode should be one of: ascii box column csv html insert json line list markdown quote table tabs tcl\n"
             );
             assert!(!result.used_typescript_bridge);
         }

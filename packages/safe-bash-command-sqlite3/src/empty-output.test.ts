@@ -11,7 +11,7 @@ const setup = `CREATE TABLE a(dep TEXT,leftpos INTEGER);
   INSERT INTO b VALUES ('safe-bash-contracts',1),('safe-bash-regex-engine',2),('@poe-code/safe-fs',3);`;
 const query = "SELECT * FROM a NATURAL JOIN (SELECT dep AS dep,rightpos AS leftpos FROM b) q ORDER BY dep;";
 
-for (const mode of ["list", "csv", "column", "line", "json", "tabs", "html", "markdown", "box", "table", "quote", "ascii", "insert"]) {
+for (const mode of ["list", "csv", "column", "line", "json", "tabs", "html", "markdown", "box", "table", "quote", "ascii", "insert", "tcl"]) {
   for (const suffix of ["", "SELECT 1 AS present;"]) {
     test(`empty join emits no ${mode} output before ${suffix || "end of input"}`, async () => {
       const args = ["-header", "-nullvalue", "NULL", "-cmd", `.mode ${mode}`, ":memory:", setup, query + suffix];

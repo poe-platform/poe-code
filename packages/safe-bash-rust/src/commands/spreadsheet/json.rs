@@ -341,6 +341,30 @@ structure!(super::DataValidation {
     formula,
     formula2
 });
+structure!(super::Sparkline {
+    row,
+    column,
+    formula
+});
+structure!(super::SparklineGroup {
+    uid,
+    attributes,
+    colors,
+    formula,
+    sparklines
+});
+impl super::SparklineGroup {
+    pub fn to_json(&self) -> Json {
+        self.json()
+    }
+    pub fn from_json(value: &Json) -> Result<Self> {
+        let group = Self::read(value)?;
+        if !group.valid() {
+            return Err("Invalid sparkline group".into());
+        }
+        Ok(group)
+    }
+}
 structure!(TextRun { text, attributes });
 structure!(PhoneticRun { start, end, text });
 structure!(Phonetics {

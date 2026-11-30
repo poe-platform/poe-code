@@ -9,6 +9,7 @@ fn setup(values: &[&str], kind: &str) -> (Spreadsheet, SparklineGroup) {
         .collect();
     book.edit(&edits, 1_000_000).unwrap();
     let group = SparklineGroup {
+        uid: None,
         attributes: [("type".into(), kind.into())].into(),
         colors: BTreeMap::new(),
         formula: None,
@@ -232,4 +233,37 @@ fn custom_line_bounds_clip_segments_at_their_actual_intersections() {
     }
     let svg = render(&book, &group);
     assert!(svg.contains("M45.300 37.000L54.700 3.000"), "{svg}");
+}
+
+#[test]
+fn imported_group_identity_is_preserved_without_changing_rendering() {
+    let (book, mut group) = setup(&["1", "2", "3"], "line");
+    let before = render(&book, &group);
+    group.uid = Some("{1C5C5DE0-3C09-4CB3-A3EC-9E763301EC82}".into());
+    let copied = group.clone();
+    assert_eq!(copied.uid, group.uid);
+    assert_eq!(render(&book, &copied), before);
+    for invalid in [String::new(), "x".repeat(257), "group\n1".into()] {
+        group.uid = Some(invalid);
+        assert!(
+            book.render_sparklines(0, &group, &[(0, [100., 40.])], 1_000_000)
+                .is_err()
+        );
+    }
+}
+
+#[test]
+fn sparkline_group_json_keeps_identity_and_accepts_legacy_missing_ids() {
+    let (_, mut group) = setup(&["1", "2"], "line");
+    group.uid = Some("{1C5C5DE0-3C09-4CB3-A3EC-9E763301EC82}".into());
+    let reopened = SparklineGroup::from_json(&group.to_json()).unwrap();
+    assert!(reopened == group);
+    let mut legacy = group.to_json();
+    let mcp_protocol_rust::json::Value::Object(fields) = &mut legacy else {
+        panic!()
+    };
+    fields.retain(|(key, _)| !key.iter().copied().eq("uid".encode_utf16()));
+    assert_eq!(SparklineGroup::from_json(&legacy).unwrap().uid, None);
+    group.uid = Some(String::new());
+    assert!(SparklineGroup::from_json(&group.to_json()).is_err());
 }

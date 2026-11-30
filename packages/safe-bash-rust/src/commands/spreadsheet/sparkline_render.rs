@@ -11,6 +11,8 @@ pub struct Sparkline {
 
 #[derive(Clone, PartialEq)]
 pub struct SparklineGroup {
+    /// Stable group identity retained by editors and SpreadsheetML import.
+    pub uid: Option<String>,
     /// Authored SpreadsheetML attributes, including omitted/default distinctions.
     pub attributes: BTreeMap<String, String>,
     /// Resolved ARGB, matching the native model's regular and conditional colors.
@@ -33,7 +35,9 @@ pub(super) const COLORS: [&str; 8] = [
 
 impl SparklineGroup {
     pub(super) fn valid(&self) -> bool {
-        !self.sparklines.is_empty()
+        self.uid.as_ref().is_none_or(|uid| {
+            !uid.is_empty() && uid.len() <= 256 && !uid.chars().any(char::is_control)
+        }) && !self.sparklines.is_empty()
             && self
                 .sparklines
                 .iter()

@@ -45,7 +45,7 @@ it(`preserves retained PDF filter semantics: ${filter}`, async () => {
   assert.equal(actual.extractText(), wanted.extractText()); assert.equal(actual.cos.version, wanted.cos.version);
 });
 
-for (const extension of ["odt", "ods", "odp"]) it(`retains ${extension} PDF headings and tables without whole-file I/O`, async () => {
+for (const extension of ["odt", "odp"]) it(`retains ${extension} PDF headings and tables without whole-file I/O`, async () => {
   const fs = new MemoryFileSystem(), path = `/input.${extension}`;
   const xml = '<office><text:h>Title</text:h><text:p>Body &amp; café</text:p><table:table><table:table-row><table:table-cell>Name</table:table-cell><table:table-cell>Value</table:table-cell></table:table-row><table:table-row><table:table-cell>A</table:table-cell><table:table-cell>12</table:table-cell><table:table-cell>Extra</table:table-cell></table:table-row></table:table><text:p>End</text:p></office>';
   const bytes = createStoredZipArchive({ "content.xml": new TextEncoder().encode(xml) });

@@ -497,7 +497,7 @@ export async function readOdf(bytes: Uint8Array | RangeSource, context: Capabili
     const calculation = children(spreadsheet, "calculation-settings")[0];
     const dateSystem = attr(children(calculation, "null-date")[0], "date-value")?.startsWith("1904") ? "1904" : "1900";
     const unsupportedRecords: UnsupportedRecord[] = [];
-    const styles = readStyles(styleRoots, pkg.charge);
+    const styles = readOdfStyles(styleRoots, pkg.charge);
     const readText = createOdfTextReader(styleRoots, pkg.charge);
     for (const r of styleRoots) for (const node of r.children) if (["styles", "automatic-styles", "master-styles", "font-face-decls", "font-decls"].includes(node.localName))
       unsupportedRecords.push(record(node, { packagePart: r === preparseRoot ? "content.xml" : "styles.xml" }));
@@ -819,7 +819,7 @@ export async function readOdf(bytes: Uint8Array | RangeSource, context: Capabili
 }
 
 interface OdfStyle { readonly format?: string; readonly style: Readonly<Record<string, ImportedValue>>; readonly display?: string; }
-function readStyles(roots: readonly XmlElement[], charge: (n?: number) => void) {
+export function readOdfStyles(roots: readonly XmlElement[], charge: (n?: number) => void) {
   const nodes = new Map<string, XmlElement>(), formatNodes = new Map<string, XmlElement>(), formats = new Map<string, string>(); let defaultNode: XmlElement | undefined;
   for (const root of roots) for (const container of root.children) if (["styles", "automatic-styles"].includes(container.localName)) for (const n of container.children) {
     charge();

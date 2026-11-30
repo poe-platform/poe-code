@@ -1,3 +1,4 @@
+import { odsPdf } from "./ods-pdf.js";
 import { createFormattingCapability, type FormattingCapability } from "@poe-code/spreadsheet-engine/formatting";
 import { xlsxDisplayText } from "./xlsx-dates.js";
 import { singleByteTables } from "@poe-code/spreadsheet-engine/encoding/tables";
@@ -56,7 +57,7 @@ export function starCalcCsvEncoder(charset: string): { encode(text: string): Uin
 export async function convertSpreadsheet(
   bytes: Uint8Array,
   filename: string,
-  target: "csv" | "xlsx",
+  target: "csv" | "xlsx" | "pdf",
   filterOptions: string | undefined,
   signal: AbortSignal
 ): Promise<Uint8Array> {
@@ -70,10 +71,12 @@ export async function convertSpreadsheet(
 }
 
 /** Share import/export semantics while file callers supply ranges, sinks and backing storage. */
-export async function convertSpreadsheetStream(input: Input, destination: Extract<Destination, { kind: "stream" }>, target: "csv" | "xlsx",
+export async function convertSpreadsheetStream(input: Input, destination: Extract<Destination, { kind: "stream" }>, target: "csv" | "xlsx" | "pdf",
   filterOptions: string | undefined, signal: AbortSignal, workingFiles?: WorkingFiles): Promise<void> {
   const csv = starCalcCsvOptions(filterOptions);
   const engine = createEngine({ formats: [odsFormat, xlsxFormat, xlsFormat, csvFormat],
+    codecs: target === "pdf" ? [odsPdf] : [],
+    ...(target === "pdf" ? { fonts: (await import("./calc-fonts.js")).calcFonts } : {}),
     ...(workingFiles ? { workingFiles } : {}),
     ...(target === "csv" && !csv.saveAsShown ? { formatting: standardCsvFormatting } : {}) });
   const operation = { signal };
@@ -82,12 +85,12 @@ export async function convertSpreadsheetStream(input: Input, destination: Extrac
     const quotedOption = (value: string) => "'" + value.split("\\").join("\\\\").split("'").join("\\'") + "'";
     const encoder = starCalcCsvEncoder(csv.charset), decoder = new TextDecoder("utf-8", { ignoreBOM: true });
     const transcodeCsv = target === "csv" && ["1", "12", "65535"].includes(csv.charset);
-    await engine.transcode({ input,
+    await (target === "pdf" ? engine.convert : engine.transcode)({ input,
       ...("filename" in input && input.filename?.toLowerCase().endsWith(".xls") ? { importType: "Gnumeric_Excel:excel" } : {}),
       destination: transcodeCsv ? { kind: "stream", sink: {
       async write(bytes) { await destination.sink.write(encoder.encode(decoder.decode(bytes, { stream: true }))); }
     } } : destination,
-      exportType: target === "csv" ? "Gnumeric_stf:stf_assistant" : "Gnumeric_Excel:xlsx2",
+      exportType: target === "csv" ? "Gnumeric_stf:stf_assistant" : target === "pdf" ? "soffice:ods-pdf" : "Gnumeric_Excel:xlsx2",
       ...(target === "csv" ? { exportOptions: [
         "separator=" + quotedOption(csv.separator), "quote=" + quotedOption(csv.quote),
         "quoting-mode=" + (csv.quoteAll ? "text" : "auto"), "eol=unix", "format=preserve", "quoting-on-whitespace=false", "active-sheet="

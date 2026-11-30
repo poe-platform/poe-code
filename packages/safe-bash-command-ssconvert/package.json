@@ -54,6 +54,12 @@
       "workerd": "./dist/commands.js",
       "browser": "./dist/commands.js",
       "import": "./dist/commands.js"
+    },
+    "./codecs/pdf": {
+      "types": "./dist/codecs/pdf.d.ts",
+      "workerd": "./dist/codecs/pdf.js",
+      "browser": "./dist/codecs/pdf.js",
+      "import": "./dist/codecs/pdf.js"
     }
   },
   "files": [

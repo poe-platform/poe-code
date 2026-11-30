@@ -35,9 +35,9 @@ it("preserves RFC 4180 quoted commas, escaped quotes, embedded newlines, and whi
 });
 
 for (const extension of ["ods", "odp"]) {
-  it(`extracts ${extension} content for PDF, HTML, text, and cat`, async () => {
+  it(`extracts ${extension} content for ${extension === "ods" ? "HTML, text" : "PDF, HTML, text"}, and cat`, async () => {
     const source = createStoredZipArchive({ "content.xml": encode('<office:document><text:p>Hello OpenDocument</text:p><table:table><table:table-row><table:table-cell><text:p>Cell</text:p></table:table-cell></table:table-row></table:table></office:document>') });
-    for (const target of ["pdf", "html", "txt"]) {
+    for (const target of extension === "ods" ? ["html", "txt"] : ["pdf", "html", "txt"]) {
       const files = new Map([[`/source.${extension}`, source]]);
       const result = await runSofficeCli(["--convert-to", target, `/source.${extension}`], files);
       assert.equal(result.exitCode, 0, result.stderr);

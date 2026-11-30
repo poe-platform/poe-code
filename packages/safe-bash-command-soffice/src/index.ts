@@ -1,3 +1,4 @@
+import { applyPdfFilter } from "./pdf-filter.js";
 import { decodeXlsxString } from "@poe-code/spreadsheet-engine/codecs/xlsx-strings";
 import type { CellValue } from "@poe-code/spreadsheet-engine";
 import { calculateMissingXlsxFormulas } from "./xlsx-formulas.js";
@@ -1099,7 +1100,7 @@ function* runSofficeSteps(
         }
         continue;
       }
-      if ((lowerIn.endsWith(".ods") && (targetExt === "csv" || targetExt === "xlsx")) || (lowerIn.endsWith(".xlsx") && targetExt === "xlsx")) {
+      if ((lowerIn.endsWith(".ods") && (targetExt === "csv" || targetExt === "xlsx" || targetExt === "pdf")) || (lowerIn.endsWith(".xlsx") && targetExt === "xlsx")) {
         outBytes = (yield () => convertSpreadsheet(inputBytes!, lowerIn, targetExt, filterOpts, signal))!;
       } else if ([".docx", ".odt", ".ods", ".odp", ".rtf"].some(ext => lowerIn.endsWith(ext))) {
         const docx = lowerIn.endsWith(".docx") ? parseDocxBlocks(inputBytes, targetExt === "pdf") : undefined;
@@ -1255,39 +1256,7 @@ function* runSofficeSteps(
         outBytes = encoded;
       }
 
-      if (targetExt === "pdf" && filterOpts && filterOpts.trim().startsWith("{")) {
-        try {
-          const parsedFilter = JSON.parse(filterOpts) as Record<string, { value?: unknown } | unknown>;
-          const unwrap = (k: string) => {
-            const v = parsedFilter[k];
-            return v && typeof v === "object" && "value" in v ? (v as { value: unknown }).value : v;
-          };
-          let pdfDoc = PdfDocument.load(outBytes);
-          const pageRangeVal = unwrap("PageRange");
-          if (typeof pageRangeVal === "string" && pageRangeVal.trim().length > 0) {
-            const [startStr, endStr] = pageRangeVal.trim().split("-");
-            const startPage = Math.max(1, Number(startStr) || 1);
-            const endPage = Math.min(pdfDoc.pageCount, Number(endStr ?? startStr) || startPage);
-            const indices: number[] = [];
-            for (let p = startPage; p <= endPage; p++) indices.push(p - 1);
-            if (indices.length > 0 && indices.length < pdfDoc.pageCount) {
-              const filteredDoc = PdfDocument.create();
-              filteredDoc.copyPagesFrom(pdfDoc, indices);
-              pdfDoc = filteredDoc;
-            }
-          }
-          const verVal = unwrap("SelectPdfVersion");
-          if (typeof verVal === "number") {
-            if (verVal === 15) pdfDoc.setVersion("1.5");
-            else if (verVal === 16) pdfDoc.setVersion("1.6");
-            else if (verVal === 17) pdfDoc.setVersion("1.7");
-            else if (verVal === 20) pdfDoc.setVersion("2.0");
-          }
-          outBytes = pdfDoc.save();
-        } catch {
-          // Ignore invalid JSON FilterData per LibreOffice fallback profile
-        }
-      }
+      if (targetExt === "pdf") outBytes = applyPdfFilter(outBytes, filterOpts);
 
       signal.throwIfAborted();
       files.set(outPath, outBytes);

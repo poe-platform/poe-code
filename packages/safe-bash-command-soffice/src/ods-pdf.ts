@@ -1,0 +1,179 @@
+import type { Codec, ImportedValue, CellValue, Sheet, Cell } from "@poe-code/spreadsheet-engine";
+import { createOdfXml, odfAttributes, odfChildren, odfObject, odfNamespaces } from "@poe-code/spreadsheet-engine/codecs/odf-write-support";
+import { parseXml } from "@poe-code/safe-fs/xml";
+import { printWork } from "@poe-code/spreadsheet-engine/rendering/print/pagination";
+import { parseFormatSections, selectFormatSection } from "@poe-code/spreadsheet-engine/formatting/sections";
+import { scanFormat } from "@poe-code/spreadsheet-engine/formatting/numeric";
+import { parseExpression } from "@poe-code/spreadsheet-engine/formulas/parser";
+import { serializeExpression, serializeReference } from "@poe-code/spreadsheet-engine/formulas/serialization";
+import { odfGrammar, gnumericGrammar } from "@poe-code/spreadsheet-engine/formulas/conventions";
+import { recalculateWorkbook } from "@poe-code/spreadsheet-engine/formulas/recalculation";
+import { writePdf } from "safe-bash-command-ssconvert/codecs/pdf";
+
+function length(value: string | undefined, fallback: number): number {
+  if (!value) return fallback;
+  const factor = { cm: 72 / 2.54, mm: 72 / 25.4, in: 72, pt: 1, pc: 12 }[value.slice(-2)];
+  const result = Number(value.slice(0, -2)) * (factor ?? NaN);
+  return Number.isFinite(result) && result >= 0 ? result : fallback;
+}
+
+function matches(condition: string, value: CellValue): boolean {
+  if (value.kind !== "number") return false;
+  const between = ["cell-content-is-between(", "cell-content-is-not-between("].find(prefix => condition.startsWith(prefix));
+  if (between && condition.endsWith(")")) {
+    const [low, high] = condition.slice(between.length, -1).split(",").map(Number);
+    if (low === undefined || high === undefined || !Number.isFinite(low) || !Number.isFinite(high)) return false;
+    const inside = value.value >= low && value.value <= high;
+    return between === "cell-content-is-between(" ? inside : !inside;
+  }
+  if (!condition.startsWith("cell-content()")) return false;
+  const comparison = condition.slice(14).trim();
+  const operator = ["<=", ">=", "!=", "<>", "=", "<", ">"].find(op => comparison.startsWith(op));
+  if (!operator) return false;
+  const other = Number(comparison.slice(operator.length));
+  if (!Number.isFinite(other)) return false;
+  switch (operator) {
+    case "<=": return value.value <= other;
+    case ">=": return value.value >= other;
+    case "!=": case "<>": return value.value !== other;
+    case "=": return value.value === other;
+    case "<": return value.value < other;
+    default: return value.value > other;
+  }
+}
+
+const node = (name: string, attributes: Record<string, string | number> = {}, children: ImportedValue[] = [], text = ""): ImportedValue => ({
+  name, namespace: "http://www.gnumeric.org/v10.dtd", text, children,
+  attributes: Object.entries(attributes).map(([name, value]) => ({ name, namespace: "", value: String(value) }))
+});
+
+/** Project Calc's retained ODF presentation onto the shared spreadsheet PDF painter. */
+export const odsPdf: Codec = {
+  id: "soffice:ods-pdf", description: "Calc PDF export", extensions: ["pdf"],
+  async write(book, options, context) {
+    const { readOdfStyles } = await import("@poe-code/spreadsheet-format-ods/odf");
+    const tick = printWork(context), xml = createOdfXml(context, true);
+    const definitions = (book.unsupportedRecords ?? []).flatMap(record => {
+      tick();
+      return ["styles", "automatic-styles", "master-styles"].includes(record.kind) ? [odfObject(record.data)?.xml] : [];
+    });
+    const styles = readOdfStyles([parseXml(xml.document("office:document-styles", definitions.map(value => xml.retained(value)).join("")))], tick);
+    const named = new Map<string, ImportedValue>();
+    for (const container of definitions) for (const child of odfChildren(container)) {
+      tick();
+      const name = odfAttributes(child, odfNamespaces.style).name;
+      if (name) named.set(odfObject(child)?.name + ":" + name, child);
+    }
+    // Conditional formulas read the already-calculated values, without copying
+    // print styles and the potentially million-entry row/column metadata.
+    const calculation = { ...book, sheets: book.sheets.map(sheet => ({ id: sheet.id, name: sheet.name, cells: sheet.cells.map(cell =>
+      ({ row: cell.row, column: cell.column, value: cell.cachedResult ?? cell.value })) })) };
+    let helper = "__Calc_condition";
+    while (book.sheets.some(sheet => sheet.id === helper || sheet.name === helper)) { tick(); helper += "_"; }
+    async function condition(properties: Record<string, string>, sheet: Sheet, cell: Cell): Promise<boolean> {
+      const expression = properties.condition ?? "";
+      if (!expression.startsWith("is-true-formula(") || !expression.endsWith(")")) return matches(expression, cell.cachedResult ?? cell.value);
+      const position = { sheet: sheet.id, row: cell.row, column: cell.column };
+      const base = properties["base-cell-address"] ? parseExpression("=[" + properties["base-cell-address"] + "]", {
+        grammar: odfGrammar, position: { sheet: sheet.id, row: 0, column: 0 }, workbook: calculation, signal: context.signal, onWork: tick
+      }) : undefined;
+      const reference = base?.ok && base.document.root.kind === "reference" ? base.document.root.first : undefined;
+      const parsed = parseExpression("=" + expression.slice(16, -1), { grammar: odfGrammar, workbook: calculation,
+        position: { sheet: sheet.id, row: reference?.row?.value ?? cell.row, column: reference?.column?.value ?? cell.column },
+        signal: context.signal, onWork: tick, maximumDepth: context.limits.formulaDepth });
+      if (!parsed.ok) throw new Error("Invalid Calc conditional formula");
+      const formula = serializeExpression({ ...parsed.document, position }, gnumericGrammar, false, false, {
+        reference: ref => serializeReference({ ...ref.first, sheetRelative: false, sheet: ref.first.sheet ?? sheet.name },
+          ref.last ? { ...ref.last, sheetRelative: false, sheet: ref.last.sheet ?? ref.first.sheet ?? sheet.name } : undefined, gnumericGrammar, position)
+      });
+      const result = await recalculateWorkbook({ ...calculation, sheets: [...calculation.sheets,
+        { id: helper, name: helper, cells: [{ row: cell.row, column: cell.column, value: { kind: "blank" }, formula, formulaDirty: true }] }] }, context);
+      const value = result.sheets.at(-1)!.cells[0]!.value;
+      return value.kind === "boolean" ? value.value : value.kind === "number" && value.value !== 0;
+    }
+    const sheets: Sheet[] = [];
+    for (const sheet of book.sheets) {
+      const cells: Cell[] = [];
+      for (const cell of sheet.cells) {
+        tick();
+        let display = styles.resolve(odfAttributes(cell.style?.odf, odfNamespaces.style).name);
+        for (const map of odfChildren(cell.style?.odf)) {
+          const properties = odfAttributes(map, odfNamespaces.style);
+          if (odfObject(map)?.name === "map" && await condition(properties, sheet, cell)) {
+            display = styles.resolve(properties["apply-style-name"]) ?? display;
+            break;
+          }
+        }
+        if (!display) { cells.push(cell); continue; }
+        const format = display.format ?? cell.format;
+        let value = cell.cachedResult ?? cell.value;
+        let style = display.style;
+        if (value.kind === "number" && format) {
+          const host = { book, context, tick };
+          const section = selectFormatSection(parseFormatSections(format, host), value.value).section;
+          const colors: Record<string, string> = { black: "0:0:0", blue: "0:0:FFFF", cyan: "0:FFFF:FFFF", green: "0:FFFF:0",
+            magenta: "FFFF:0:FFFF", red: "FFFF:0:0", white: "FFFF:FFFF:FFFF", yellow: "FFFF:FFFF:0" };
+          const color = colors[section.color?.toLowerCase() ?? ""];
+          if (color) {
+            const canonical = odfObject(style.gnumeric)!;
+            const attributes = odfAttributes(canonical);
+            style = { ...style, gnumeric: node("Style", { ...attributes, Fore: color }, [...odfChildren(canonical)]) };
+          }
+          // Calc's numeric dates start at 1899-12-30; typed dates were already
+          // normalized by the importer to the engine's Excel serial system.
+          if (book.dateSystem !== "1904" && !value.format && value.value < 61 && scanFormat(section.pattern, host).some(token =>
+            !token.literal && (token.text.toLowerCase().includes("d") || token.text.toLowerCase().includes("y"))))
+            value = { ...value, value: value.value - 1 };
+        }
+        cells.push({ ...cell, value, ...(format ? { format } : {}), style });
+      }
+      const master = named.get("master-page:" + odfAttributes(sheet.view?.odf, odfNamespaces.style)["master-page-name"]);
+      const layout = named.get("page-layout:" + odfAttributes(master, odfNamespaces.style)["page-layout-name"]);
+      const properties = odfChildren(layout).find(child => odfObject(child)?.name === "page-layout-properties");
+      const fo = odfAttributes(properties, odfNamespaces.fo);
+      const margin = (side: string) => length(fo["margin-" + side] ?? fo.margin, 72 * 2 / 2.54);
+      const headerFooter = (kind: "header" | "footer") => {
+        const content = odfChildren(master).find(child => odfObject(child)?.name === kind);
+        const style = odfChildren(layout).find(child => odfObject(child)?.name === kind + "-style");
+        const settings = odfChildren(style).find(child => odfObject(child)?.name === "header-footer-properties");
+        const attributes = odfAttributes(settings, odfNamespaces.fo);
+        const enabled = content && odfAttributes(content, odfNamespaces.style).display !== "false";
+        function text(value: ImportedValue | undefined): string {
+          tick();
+          const element = odfObject(value);
+          if (!element) return "";
+          if (element.name === "sheet-name") return "&[TAB]";
+          if (element.name === "page-number") return "&[PAGE]";
+          if (element.name === "page-count") return "&[PAGES]";
+          if (element.name === "s") return " ";
+          if (Array.isArray(element.content)) return element.content.map(part => {
+            const item = odfObject(part);
+            return item?.kind === "text" ? String(item.text ?? "") : text(odfChildren(value)[Number(item?.index)]);
+          }).join("");
+          return String(element.text ?? "") + odfChildren(value).map(text).join("");
+        }
+        const regions = { Left: "", Middle: "", Right: "" };
+        if (enabled) {
+          const children = odfChildren(content);
+          for (const [key, region] of [["Left", "region-left"], ["Middle", "region-center"], ["Right", "region-right"]] as const)
+            regions[key] = text(children.find(child => odfObject(child)?.name === region));
+          if (!children.some(child => String(odfObject(child)?.name).startsWith("region-"))) regions.Middle = text(content);
+        }
+        return { regions, height: enabled ? length(attributes["min-height"], 21.3) : 0 };
+      };
+      const header = headerFooter("header"), footer = headerFooter("footer");
+      const margins = { left: margin("left"), right: margin("right"), top: margin("top") + header.height,
+        bottom: margin("bottom") + footer.height, header: margin("top"), footer: margin("bottom") };
+      const pageProperties = odfAttributes(properties, odfNamespaces.style);
+      const width = length(fo["page-width"], 595.2755905511812), height = length(fo["page-height"], 841.8897637795276);
+      // ODF dimensions are already oriented; the shared paginator applies orientation.
+      const landscape = pageProperties["print-orientation"] === "landscape";
+      const print = node("PrintInformation", {}, [node("Margins", {}, Object.entries(margins).map(([name, Points]) => node(name, { Points }))),
+        node("Header", header.regions), node("Footer", footer.regions),
+        node("paper", { width: landscape ? height : width, height: landscape ? width : height })]);
+      sheets.push({ ...sheet, cells, unsupportedRecords: [...(sheet.unsupportedRecords ?? []),
+        { source: "Gnumeric_XmlIO:sax", kind: "PrintInformation", disposition: "retained" as const, data: print }] });
+    }
+    return writePdf({ ...book, sheets }, options, context);
+  }
+};

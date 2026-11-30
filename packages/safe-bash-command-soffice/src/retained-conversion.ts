@@ -1,3 +1,4 @@
+import { applyPdfFilter } from "./pdf-filter.js";
 import { retainPptxText } from "./retained-pptx.js";
 import { retainDocxText } from "./retained-docx-text.js";
 import { retainSpreadsheetConversion } from "./retained-spreadsheet-conversion.js";
@@ -37,9 +38,9 @@ export async function tryRetainedTextConversion(args: { readonly inputs: readonl
   const docxConversion = (input: string) => input.toLowerCase().endsWith(".docx");
   const plainTableConversion = (input: string) => ![...structured, ".rtf"].some(extension => input.toLowerCase().endsWith(extension)) && ["csv", "xlsx"].includes(format);
   const openDocumentConversion = (input: string) => [".odt", ".ods", ".odp"].some(extension => input.toLowerCase().endsWith(extension)) &&
-    !(input.toLowerCase().endsWith(".ods") && ["csv", "xlsx"].includes(format));
+    !(input.toLowerCase().endsWith(".ods") && ["csv", "xlsx", "pdf"].includes(format));
   const spreadsheetTextConversion = (input: string) => input.toLowerCase().endsWith(".xlsx") && !["pdf", "html", "docx", "xlsx", "csv"].includes(format);
-  if (!inputs.every(input => pptxConversion(input) || docxConversion(input) || plainTableConversion(input) || openDocumentConversion(input) || [".xlsx", ".csv"].some(extension => input.toLowerCase().endsWith(extension)) ? true : input.toLowerCase().endsWith(".ods") && (format === "csv" || format === "xlsx") ? true :
+  if (!inputs.every(input => pptxConversion(input) || docxConversion(input) || plainTableConversion(input) || openDocumentConversion(input) || [".xlsx", ".csv"].some(extension => input.toLowerCase().endsWith(extension)) ? true : input.toLowerCase().endsWith(".ods") && (format === "csv" || format === "xlsx" || format === "pdf") ? true :
     input.toLowerCase().endsWith(".rtf") ? true :
     !structured.some(extension => input.toLowerCase().endsWith(extension)) && !["xlsx", "csv"].includes(format))) return undefined;
   return withSofficeInputs(inputs, context, limits, async (storage, sources) => {
@@ -134,7 +135,7 @@ export async function tryRetainedTextConversion(args: { readonly inputs: readonl
           await storage.write(position + prefix.length + text.size, Uint8Array.of(10));
           output = { position, size: prefix.length + text.size + 1 };
         }
-      } else if ((input.toLowerCase().endsWith(".ods") && (format === "csv" || format === "xlsx")) || (input.toLowerCase().endsWith(".xlsx") && format === "xlsx")) {
+      } else if ((input.toLowerCase().endsWith(".ods") && (format === "csv" || format === "xlsx" || format === "pdf")) || (input.toLowerCase().endsWith(".xlsx") && format === "xlsx")) {
         const position = storage.allocate(0);
         let size = 0;
         try {
@@ -159,6 +160,10 @@ export async function tryRetainedTextConversion(args: { readonly inputs: readonl
           break;
         }
         output = { position, size };
+        if (format === "pdf" && filterOptions) {
+          const bytes = applyPdfFilter(new Uint8Array(await storage.read(position, size)), filterOptions);
+          output = { position: await storage.append(bytes), size: bytes.length };
+        }
       } else if (input.toLowerCase().endsWith(".rtf") || input.toLowerCase().endsWith(".md") || format === "html" || format === "docx" || format === "pdf") {
         const rich = input.toLowerCase().endsWith(".rtf"), text = rich ? rtf : plain, parsed = rich ? parsedRtf : parsedPlain;
         let retained = parsed.get(source);

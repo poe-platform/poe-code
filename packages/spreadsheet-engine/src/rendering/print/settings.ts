@@ -40,6 +40,7 @@ export function sheetPrintSettings(sheet: Sheet, context: CapabilityContext) {
   };
   const margins = { top: 120, bottom: 120, left: 72, right: 72 };
   let firstPageNumber: number | undefined;
+  let paperSize: readonly [number, number] | undefined;
   let headerPoints = 72, footerPoints = 72, paper: string | undefined;
   let orientation: PrintLayoutRequest["orientation"] = "portrait";
   let scale: PrintLayoutRequest["scale"] = { kind: "percentage", x: 100, y: 100 };
@@ -82,7 +83,14 @@ export function sheetPrintSettings(sheet: Sheet, context: CapabilityContext) {
         if (value === -1 && manualStart === undefined) { firstPageNumber = undefined; continue; }
         if (!Number.isInteger(value) || value < 0 || value > 0xffffffff) unsupported("invalid first page number");
         firstPageNumber = value;
-      } else if (node.name === "paper") paper = node.text;
+      } else if (node.name === "paper") {
+        paper = node.text || undefined;
+        if (a.width !== undefined || a.height !== undefined) {
+          const width = number("width", 0), height = number("height", 0);
+          if (width <= 0 || height <= 0) unsupported("invalid paper dimensions");
+          paperSize = [width, height];
+        }
+      }
       else if (node.name === "orientation") orientation = node.text === "landscape" ? "landscape" : "portrait";
       else if (node.name === "Scale") {
         if (a.type === "percentage") { const value = number("percentage", 100); scale = { kind: "percentage", x: value, y: value }; }
@@ -129,5 +137,5 @@ export function sheetPrintSettings(sheet: Sheet, context: CapabilityContext) {
       } else if (!["PrintUnit", "print_range", "print-to-uri", "use_first_page_number"].includes(node.name)) unsupported(node.name);
     }
   }
-  return { firstPageNumber, rowBreaks, columnBreaks, margins, headerPoints, footerPoints, header, footer, paper, orientation, scale, centerHorizontally, centerVertically, acrossThenDown, doNotPrint };
+  return { firstPageNumber, rowBreaks, columnBreaks, margins, headerPoints, footerPoints, header, footer, paper, paperSize, orientation, scale, centerHorizontally, centerVertically, acrossThenDown, doNotPrint };
 }

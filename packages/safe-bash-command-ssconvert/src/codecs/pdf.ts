@@ -30,8 +30,6 @@ import { sheetPrintSettings } from "../rendering/print/settings.js";
 import { normalizeFontText } from "../rendering/print/font-normalization.js";
 import { createFontShaper } from "../rendering/print/font-shaping.js";
 
-// Native default display DPI for the admitted materialized Gnumeric style profile.
-const printDisplayScale = 72 / 96;
 function sheetViewFlag(sheet: Sheet, name: "displayFormulas" | "hideZero"): boolean {
   const retained = sheet.view?.gnumeric;
   return Boolean(Number(sheet.view?.[name] ?? (retained && typeof retained === "object" && !Array.isArray(retained)
@@ -40,6 +38,7 @@ function sheetViewFlag(sheet: Sheet, name: "displayFormulas" | "hideZero"): bool
 function normalizePdfCellStyle(cell: Workbook["sheets"][number]["cells"][number]): NonNullable<Workbook["sheets"][number]["cells"][number]["style"]> | undefined {
   const style = cell.style;
   if (!style) return undefined;
+  if (style.odf && style.gnumeric) return { gnumeric: style.gnumeric };
   const g = style.gnumeric as Record<string, any> | undefined;
   if (
     Object.keys(style).length === 1 &&
@@ -173,6 +172,7 @@ export async function pdfExportOptions(options: readonly string[], context: Capa
 }
 export async function writePdf(book: Workbook, options: readonly string[], context: CapabilityContext,
   selection?: { readonly sheets: readonly string[] }): Promise<Uint8Array> {
+  let printDisplayScale = 72 / 96;
   const settings = optionsFor(book, options, context);
   const formatting = context.formatting ?? createFormattingCapability();
   let work = 0;
@@ -230,7 +230,7 @@ export async function writePdf(book: Workbook, options: readonly string[], conte
     }
     return selected;
   };
-  const text = async (page: PDFPage, value: string, x: number, y: number, size = 10, alignment: "left" | "center" | "right" = "left", cellBox?: { width: number; height: number; style: CellPrintStyle; formattedNumber?: boolean; generalNumber?: number; zoom?: number; wrap?: boolean; fillString?: boolean; overflow?: (displayWidth: number) => {left: number; right: number} }) => {
+  const text = async (page: PDFPage, value: string, x: number, y: number, size = 10, alignment: "left" | "center" | "right" = "left", cellBox?: { width: number; height: number; style: CellPrintStyle; richText?: Sheet["cells"][number]["richText"]; formattedNumber?: boolean; generalNumber?: number; zoom?: number; wrap?: boolean; fillString?: boolean; overflow?: (displayWidth: number) => {left: number; right: number} }) => {
     tick(value.length);
     if (!value) return;
     const bold = cellBox?.style.bold ?? false, italic = cellBox?.style.italic ?? false, family = cellBox?.style.family ?? "Sans";
@@ -537,6 +537,7 @@ export async function writePdf(book: Workbook, options: readonly string[], conte
         pdfRectangle(clipLeft, page.getHeight() - y - cellBox.height, clipWidth, cellBox.height), clip(), endPath());
       if (!wraps && !rotation && !vectorFill) page.pushOperators(PDFOperator.of(PDFOperatorNames.BeginMarkedContentSequence,
         [PDFName.of("Span"), pdf.context.obj({ActualText: PDFHexString.fromText(value)}).toString()]));
+      let textOffset = 0;
       for (const [lineIndex, line] of lines.entries()) {
         const {run, glyphs, shapedValue} = line;
         if (!run && !line.markers.length) continue;
@@ -565,6 +566,9 @@ export async function writePdf(book: Workbook, options: readonly string[], conte
         } finally { metrics.layout = layout; }
         if (encoded.length !== glyphs.length * 4) unsupported("supplied font glyph mapping");
         page.pushOperators(beginText(), setFontAndSize(resource, size), setFillingRgbColor(...cellBox.style.foreground));
+        let glyphOffset = value.indexOf(line.logicalText, textOffset);
+        if (glyphOffset < 0) glyphOffset = textOffset;
+        textOffset = glyphOffset + line.logicalText.length;
         for (const [index, glyph] of glyphs.entries()) {
           tick();
           const points = run!.glyphs[index]!.codePoints;
@@ -578,6 +582,16 @@ export async function writePdf(book: Workbook, options: readonly string[], conte
           }
           if (vectorFill && points.length > 0 && points.every(point => point === 0x200b) && run!.positions[index]!.xAdvance === 0) continue;
           page.pushOperators(setTextMatrix(1, 0, shear, 1, x + glyph.x, baseline + glyph.y), showText(PDFHexString.of(encoded.slice(index * 4, index * 4 + 4))));
+          const decorated = cellBox.richText?.some(span => span.start <= glyphOffset && span.end > glyphOffset && span.attributes.underline !== "none");
+          glyphOffset += String.fromCodePoint(...points).length;
+          if (decorated) {
+            const advance = run!.positions[index]!.xAdvance * size / metrics.unitsPerEm;
+            const underlineY = baseline + (metrics.underlinePosition ?? -100) * size / metrics.unitsPerEm;
+            page.pushOperators(endText());
+            page.drawLine({ start: { x: x + glyph.x, y: underlineY }, end: { x: x + glyph.x + advance, y: underlineY },
+              thickness: Math.max(0.5, (metrics.underlineThickness ?? 50) * size / metrics.unitsPerEm), color: rgb(...cellBox.style.foreground) });
+            page.pushOperators(beginText(), setFontAndSize(resource, size), setFillingRgbColor(...cellBox.style.foreground));
+          }
         }
         page.pushOperators(endText());
         if ((wraps || rotation) && line.marked && !vectorFill) page.pushOperators(PDFOperator.of(PDFOperatorNames.EndMarkedContent));
@@ -784,7 +798,7 @@ export async function writePdf(book: Workbook, options: readonly string[], conte
       if (chosen && !chosen.includes(sheet.id) || sheet.visibility && sheet.visibility !== "visible") continue;
       const print = sheetPrintSettings(sheet, context);
       if (!chosen && print.doNotPrint) continue;
-      if (sheet.cells.some(cell => cell.richText)) unsupported("styled or merged cells");
+      if (sheet.cells.some(cell => cell.richText?.some(run => Object.keys(run.attributes).some(key => key !== "underline")))) unsupported("styled or merged cells");
       const mergeRows = createPrintMerges(sheet.merges ?? [], tick);
       const mergedCells = new Map<Sheet["cells"][number], Range>();
       const blankCells = createPrintBlankStyles(sheet, mergeRows, tick);
@@ -817,7 +831,7 @@ export async function writePdf(book: Workbook, options: readonly string[], conte
           cellPrintStyle(normalizedStyle, tick);
         }
       }
-      const storedPaper = print.paper === undefined ? undefined : papers[paperName(print.paper)];
+      const storedPaper = print.paperSize ?? (print.paper === undefined ? undefined : papers[paperName(print.paper)]);
       if (settings.paper === undefined && print.paper !== undefined && storedPaper === undefined) unsupported("persisted paper size");
       const positions = metrics(sheet), paper = settings.paper ?? storedPaper ?? papers.iso_a4!;
       const objects = sheetObjects(sheet, context).map(object => ({ object, rectangle: rectangleFor(sheet, object) }));
@@ -849,6 +863,7 @@ export async function writePdf(book: Workbook, options: readonly string[], conte
         const endRow = last("row", rectangle.y + rectangle.height), endColumn = last("column", rectangle.x + rectangle.width);
         area = { startRow: 0, startColumn: 0, endRow: Math.max(area.endRow, endRow), endColumn: Math.max(area.endColumn, endColumn) };
       }
+      if (sheet.view?.odf) area = { ...area, startRow: 0, startColumn: 0 };
       const emptyArea = area.endRow < area.startRow || area.endColumn < area.startColumn;
       if (emptyArea)
         area = {startRow: 0, startColumn: 0, endRow: 0, endColumn: 0};
@@ -867,6 +882,7 @@ export async function writePdf(book: Workbook, options: readonly string[], conte
       printedSheets.push({ sheet, print, positions, objects, layout, hiddenRows, hiddenColumns, cells: emptyArea ? cells.filter(cell => {tick(); return !hiddenRows.has(cell.row);}) : cells, mergedCells, blankCells });
     }
     for (const { sheet, print, positions, objects, layout, hiddenRows, hiddenColumns, cells, mergedCells, blankCells } of printedSheets) {
+      printDisplayScale = sheet.view?.odf ? 1 : 72 / 96;
       const indexedCells = new Map<string, Sheet["cells"][number]>();
       for (const cell of sheet.cells) {tick(); indexedCells.set(`${cell.row}:${cell.column}`, cell);}
       const textSpan = createPrintSpans({...sheet, cells}, positions.column, tick);
@@ -960,7 +976,7 @@ export async function writePdf(book: Workbook, options: readonly string[], conte
           } : undefined;
           if (merge) page.pushOperators(...mergedClip);
           await text(page, value, x, y, style.size * printDisplayScale, alignment,
-            {width, height, style, wrap, formattedNumber: !formula && cell.value.kind === "number" && generalNumber === undefined, fillString: !formula && cell.value.kind === "string",
+            {width, height, style, wrap, ...(cell.richText ? {richText: cell.richText} : {}), formattedNumber: !formula && cell.value.kind === "number" && generalNumber === undefined, fillString: !formula && cell.value.kind === "string",
               ...(generalNumber === undefined ? {} : {generalNumber, zoom: Number(sheet.view?.zoom ?? 1)}),
               ...(merge ? {overflow: () => ({left: 0, right: 0})} : overflow === undefined ? {} : {overflow})});
           if (merge) page.pushOperators(popGraphicsState());

@@ -1330,18 +1330,26 @@ pub(super) fn run_base_cmd(
     let mut encoding = if name == "basenc" { "" } else { name };
     let mut decode = false;
     let mut ignore_garbage = false;
-    let mut wrap_cols: usize = 76;
+    let mut wrap_cols: u64 = 76;
     let mut files = Vec::new();
     let mut ended = false;
     let mut i = 0usize;
-    let parse_wrap = |v: &str| -> Result<usize, String> {
-        let digits = v.strip_prefix('+').unwrap_or(v);
-        if digits.is_empty() || !digits.chars().all(|c| c.is_ascii_digit()) {
+    let parse_wrap = |v: &str| -> Result<u64, String> {
+        let trimmed = v.trim_start_matches([' ', '\t', '\n', '\r', '\u{b}', '\u{c}']);
+        let negative = trimmed.starts_with('-');
+        let digits = trimmed.strip_prefix(['+', '-']).unwrap_or(trimmed);
+        if digits.is_empty()
+            || !digits.bytes().all(|c| c.is_ascii_digit())
+            || (negative && digits.bytes().any(|c| c != b'0'))
+        {
             return Err(format!("{name}: invalid number '{v}'\n"));
         }
-        digits
-            .parse::<usize>()
-            .map_err(|_| format!("{name}: invalid number '{v}'\n"))
+        // GNU treats positive intmax_t overflow as disabled wrapping.
+        Ok(digits
+            .parse::<u64>()
+            .ok()
+            .filter(|&width| width <= i64::MAX as u64)
+            .unwrap_or(0))
     };
     while i < args.len() {
         let a = args[i].as_str();
@@ -1507,7 +1515,7 @@ pub(super) fn run_base_cmd(
     let mut result = ok_out("");
     let mut bytes = Vec::new();
     let mut decoder = base_decoder(alphabet, a_bits, a_quantum, lengths, ignore_garbage);
-    let (mut bits, mut carry, mut symbols, mut column) = (0u32, 0u32, 0usize, 0usize);
+    let (mut bits, mut carry, mut symbols, mut column) = (0u32, 0u32, 0usize, 0u64);
     let mask = (1 << a_bits) - 1;
     let mut valid = true;
     let mut writable = true;
@@ -1586,7 +1594,7 @@ pub(super) fn run_base_cmd(
                 }
             }
         } else {
-            let emit = |byte, bytes: &mut Vec<u8>, symbols: &mut usize, column: &mut usize| {
+            let emit = |byte, bytes: &mut Vec<u8>, symbols: &mut usize, column: &mut u64| {
                 bytes.push(byte);
                 *symbols = (*symbols + 1) % a_quantum;
                 *column += 1;

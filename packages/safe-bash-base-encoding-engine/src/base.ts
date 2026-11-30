@@ -1,6 +1,6 @@
 import { PublicDiagnostic } from "safe-bash-contracts/diagnostics";
 import type { CommandContext, CommandDefinition } from "safe-bash-contracts";
-import { define, integer, options, output, requireOperands } from "safe-bash-io-engine/internal";
+import { define, options, output, requireOperands, UsageError } from "safe-bash-io-engine/internal";
 import { sources, validatedOption } from "./shared.js";
 
 import { z85 } from "./z85.js";
@@ -147,6 +147,24 @@ async function decode(context: CommandContext, files: readonly string[], alphabe
   }
 }
 
+function wrapWidth(text: string): number {
+  let start = 0;
+  while (start < text.length && " \t\n\r\v\f".includes(text[start]!)) start++;
+  const negative = text[start] === "-";
+  if (negative || text[start] === "+") start++;
+  if (start === text.length) throw new UsageError(`invalid number '${text}'`);
+  for (let index = start; index < text.length; index++) {
+    if (text[index]! < "0" || text[index]! > "9" || (negative && text[index] !== "0")) {
+      throw new UsageError(`invalid number '${text}'`);
+    }
+  }
+  while (text[start] === "0") start++;
+  const digits = text.slice(start);
+  // GNU treats positive intmax_t overflow as disabled wrapping.
+  if (digits.length > 19 || (digits.length === 19 && digits > "9223372036854775807")) return 0;
+  return Number(digits);
+}
+
 export function createBaseCommand(name: "base64" | "base32" | "basenc", maxInputBytes: number): CommandDefinition {
   return define(name, async context => {
     let encoding = name === "basenc" ? "" : name;
@@ -156,7 +174,7 @@ export function createBaseCommand(name: "base64" | "base32" | "basenc", maxInput
     });
     if (!encoding) throw new PublicDiagnostic("missing encoding type");
     requireOperands(parsed.operands, 0, 1);
-    const wrap = validatedOption(parsed, "w", integer, 76);
+    const wrap = validatedOption(parsed, "w", wrapWidth, 76);
     if (encoding === "z85") await z85(context, parsed.operands, parsed.flags.has("d"), parsed.flags.has("i"), wrap, maxInputBytes);
     else if (parsed.flags.has("d")) await decode(context, parsed.operands, alphabets[encoding]!, parsed.flags.has("i"), maxInputBytes);
     else await encode(context, parsed.operands, alphabets[encoding]!, wrap, maxInputBytes);
@@ -196,7 +214,7 @@ export function evalSyncBase32(
     if (!ended && a.startsWith("-") && a !== "-") return undefined;
     operands.push(a);
   }
-  if (operands.length > 1) return undefined;
+  if (operands.length > 1 || !Number.isSafeInteger(wrap)) return undefined;
   let sourceBytes = inBytes;
   if (operands.length === 1 && operands[0] !== "-") {
     if (!readFileSync) return undefined;

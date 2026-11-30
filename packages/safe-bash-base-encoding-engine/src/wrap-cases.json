@@ -1,0 +1,480 @@
+[
+  {
+    "value": "0",
+    "exitCode": 0,
+    "outputs": {
+      "base64": "YWJjZA==",
+      "base64url": "YWJjZA==",
+      "base32": "MFRGGZA=",
+      "base32hex": "C5H66P0=",
+      "base16": "61626364",
+      "base2msbf": "01100001011000100110001101100100",
+      "base2lsbf": "10000110010001101100011000100110",
+      "z85": "vpA.S"
+    }
+  },
+  {
+    "value": "1",
+    "exitCode": 0,
+    "outputs": {
+      "base64": "Y\nW\nJ\nj\nZ\nA\n=\n=\n",
+      "base64url": "Y\nW\nJ\nj\nZ\nA\n=\n=\n",
+      "base32": "M\nF\nR\nG\nG\nZ\nA\n=\n",
+      "base32hex": "C\n5\nH\n6\n6\nP\n0\n=\n",
+      "base16": "6\n1\n6\n2\n6\n3\n6\n4\n",
+      "base2msbf": "0\n1\n1\n0\n0\n0\n0\n1\n0\n1\n1\n0\n0\n0\n1\n0\n0\n1\n1\n0\n0\n0\n1\n1\n0\n1\n1\n0\n0\n1\n0\n0\n",
+      "base2lsbf": "1\n0\n0\n0\n0\n1\n1\n0\n0\n1\n0\n0\n0\n1\n1\n0\n1\n1\n0\n0\n0\n1\n1\n0\n0\n0\n1\n0\n0\n1\n1\n0\n",
+      "z85": "v\np\nA\n.\nS\n"
+    }
+  },
+  {
+    "value": "4",
+    "exitCode": 0,
+    "outputs": {
+      "base64": "YWJj\nZA==\n",
+      "base64url": "YWJj\nZA==\n",
+      "base32": "MFRG\nGZA=\n",
+      "base32hex": "C5H6\n6P0=\n",
+      "base16": "6162\n6364\n",
+      "base2msbf": "0110\n0001\n0110\n0010\n0110\n0011\n0110\n0100\n",
+      "base2lsbf": "1000\n0110\n0100\n0110\n1100\n0110\n0010\n0110\n",
+      "z85": "vpA.\nS\n"
+    }
+  },
+  {
+    "value": "76",
+    "exitCode": 0,
+    "outputs": {
+      "base64": "YWJjZA==\n",
+      "base64url": "YWJjZA==\n",
+      "base32": "MFRGGZA=\n",
+      "base32hex": "C5H66P0=\n",
+      "base16": "61626364\n",
+      "base2msbf": "01100001011000100110001101100100\n",
+      "base2lsbf": "10000110010001101100011000100110\n",
+      "z85": "vpA.S\n"
+    }
+  },
+  {
+    "value": "+1",
+    "exitCode": 0,
+    "outputs": {
+      "base64": "Y\nW\nJ\nj\nZ\nA\n=\n=\n",
+      "base64url": "Y\nW\nJ\nj\nZ\nA\n=\n=\n",
+      "base32": "M\nF\nR\nG\nG\nZ\nA\n=\n",
+      "base32hex": "C\n5\nH\n6\n6\nP\n0\n=\n",
+      "base16": "6\n1\n6\n2\n6\n3\n6\n4\n",
+      "base2msbf": "0\n1\n1\n0\n0\n0\n0\n1\n0\n1\n1\n0\n0\n0\n1\n0\n0\n1\n1\n0\n0\n0\n1\n1\n0\n1\n1\n0\n0\n1\n0\n0\n",
+      "base2lsbf": "1\n0\n0\n0\n0\n1\n1\n0\n0\n1\n0\n0\n0\n1\n1\n0\n1\n1\n0\n0\n0\n1\n1\n0\n0\n0\n1\n0\n0\n1\n1\n0\n",
+      "z85": "v\np\nA\n.\nS\n"
+    }
+  },
+  {
+    "value": "01",
+    "exitCode": 0,
+    "outputs": {
+      "base64": "Y\nW\nJ\nj\nZ\nA\n=\n=\n",
+      "base64url": "Y\nW\nJ\nj\nZ\nA\n=\n=\n",
+      "base32": "M\nF\nR\nG\nG\nZ\nA\n=\n",
+      "base32hex": "C\n5\nH\n6\n6\nP\n0\n=\n",
+      "base16": "6\n1\n6\n2\n6\n3\n6\n4\n",
+      "base2msbf": "0\n1\n1\n0\n0\n0\n0\n1\n0\n1\n1\n0\n0\n0\n1\n0\n0\n1\n1\n0\n0\n0\n1\n1\n0\n1\n1\n0\n0\n1\n0\n0\n",
+      "base2lsbf": "1\n0\n0\n0\n0\n1\n1\n0\n0\n1\n0\n0\n0\n1\n1\n0\n1\n1\n0\n0\n0\n1\n1\n0\n0\n0\n1\n0\n0\n1\n1\n0\n",
+      "z85": "v\np\nA\n.\nS\n"
+    }
+  },
+  {
+    "value": "-0",
+    "exitCode": 0,
+    "outputs": {
+      "base64": "YWJjZA==",
+      "base64url": "YWJjZA==",
+      "base32": "MFRGGZA=",
+      "base32hex": "C5H66P0=",
+      "base16": "61626364",
+      "base2msbf": "01100001011000100110001101100100",
+      "base2lsbf": "10000110010001101100011000100110",
+      "z85": "vpA.S"
+    }
+  },
+  {
+    "value": "-00",
+    "exitCode": 0,
+    "outputs": {
+      "base64": "YWJjZA==",
+      "base64url": "YWJjZA==",
+      "base32": "MFRGGZA=",
+      "base32hex": "C5H66P0=",
+      "base16": "61626364",
+      "base2msbf": "01100001011000100110001101100100",
+      "base2lsbf": "10000110010001101100011000100110",
+      "z85": "vpA.S"
+    }
+  },
+  {
+    "value": " +1",
+    "exitCode": 0,
+    "outputs": {
+      "base64": "Y\nW\nJ\nj\nZ\nA\n=\n=\n",
+      "base64url": "Y\nW\nJ\nj\nZ\nA\n=\n=\n",
+      "base32": "M\nF\nR\nG\nG\nZ\nA\n=\n",
+      "base32hex": "C\n5\nH\n6\n6\nP\n0\n=\n",
+      "base16": "6\n1\n6\n2\n6\n3\n6\n4\n",
+      "base2msbf": "0\n1\n1\n0\n0\n0\n0\n1\n0\n1\n1\n0\n0\n0\n1\n0\n0\n1\n1\n0\n0\n0\n1\n1\n0\n1\n1\n0\n0\n1\n0\n0\n",
+      "base2lsbf": "1\n0\n0\n0\n0\n1\n1\n0\n0\n1\n0\n0\n0\n1\n1\n0\n1\n1\n0\n0\n0\n1\n1\n0\n0\n0\n1\n0\n0\n1\n1\n0\n",
+      "z85": "v\np\nA\n.\nS\n"
+    }
+  },
+  {
+    "value": "\t1",
+    "exitCode": 0,
+    "outputs": {
+      "base64": "Y\nW\nJ\nj\nZ\nA\n=\n=\n",
+      "base64url": "Y\nW\nJ\nj\nZ\nA\n=\n=\n",
+      "base32": "M\nF\nR\nG\nG\nZ\nA\n=\n",
+      "base32hex": "C\n5\nH\n6\n6\nP\n0\n=\n",
+      "base16": "6\n1\n6\n2\n6\n3\n6\n4\n",
+      "base2msbf": "0\n1\n1\n0\n0\n0\n0\n1\n0\n1\n1\n0\n0\n0\n1\n0\n0\n1\n1\n0\n0\n0\n1\n1\n0\n1\n1\n0\n0\n1\n0\n0\n",
+      "base2lsbf": "1\n0\n0\n0\n0\n1\n1\n0\n0\n1\n0\n0\n0\n1\n1\n0\n1\n1\n0\n0\n0\n1\n1\n0\n0\n0\n1\n0\n0\n1\n1\n0\n",
+      "z85": "v\np\nA\n.\nS\n"
+    }
+  },
+  {
+    "value": "\n1",
+    "exitCode": 0,
+    "outputs": {
+      "base64": "Y\nW\nJ\nj\nZ\nA\n=\n=\n",
+      "base64url": "Y\nW\nJ\nj\nZ\nA\n=\n=\n",
+      "base32": "M\nF\nR\nG\nG\nZ\nA\n=\n",
+      "base32hex": "C\n5\nH\n6\n6\nP\n0\n=\n",
+      "base16": "6\n1\n6\n2\n6\n3\n6\n4\n",
+      "base2msbf": "0\n1\n1\n0\n0\n0\n0\n1\n0\n1\n1\n0\n0\n0\n1\n0\n0\n1\n1\n0\n0\n0\n1\n1\n0\n1\n1\n0\n0\n1\n0\n0\n",
+      "base2lsbf": "1\n0\n0\n0\n0\n1\n1\n0\n0\n1\n0\n0\n0\n1\n1\n0\n1\n1\n0\n0\n0\n1\n1\n0\n0\n0\n1\n0\n0\n1\n1\n0\n",
+      "z85": "v\np\nA\n.\nS\n"
+    }
+  },
+  {
+    "value": "\r1",
+    "exitCode": 0,
+    "outputs": {
+      "base64": "Y\nW\nJ\nj\nZ\nA\n=\n=\n",
+      "base64url": "Y\nW\nJ\nj\nZ\nA\n=\n=\n",
+      "base32": "M\nF\nR\nG\nG\nZ\nA\n=\n",
+      "base32hex": "C\n5\nH\n6\n6\nP\n0\n=\n",
+      "base16": "6\n1\n6\n2\n6\n3\n6\n4\n",
+      "base2msbf": "0\n1\n1\n0\n0\n0\n0\n1\n0\n1\n1\n0\n0\n0\n1\n0\n0\n1\n1\n0\n0\n0\n1\n1\n0\n1\n1\n0\n0\n1\n0\n0\n",
+      "base2lsbf": "1\n0\n0\n0\n0\n1\n1\n0\n0\n1\n0\n0\n0\n1\n1\n0\n1\n1\n0\n0\n0\n1\n1\n0\n0\n0\n1\n0\n0\n1\n1\n0\n",
+      "z85": "v\np\nA\n.\nS\n"
+    }
+  },
+  {
+    "value": "\u000b1",
+    "exitCode": 0,
+    "outputs": {
+      "base64": "Y\nW\nJ\nj\nZ\nA\n=\n=\n",
+      "base64url": "Y\nW\nJ\nj\nZ\nA\n=\n=\n",
+      "base32": "M\nF\nR\nG\nG\nZ\nA\n=\n",
+      "base32hex": "C\n5\nH\n6\n6\nP\n0\n=\n",
+      "base16": "6\n1\n6\n2\n6\n3\n6\n4\n",
+      "base2msbf": "0\n1\n1\n0\n0\n0\n0\n1\n0\n1\n1\n0\n0\n0\n1\n0\n0\n1\n1\n0\n0\n0\n1\n1\n0\n1\n1\n0\n0\n1\n0\n0\n",
+      "base2lsbf": "1\n0\n0\n0\n0\n1\n1\n0\n0\n1\n0\n0\n0\n1\n1\n0\n1\n1\n0\n0\n0\n1\n1\n0\n0\n0\n1\n0\n0\n1\n1\n0\n",
+      "z85": "v\np\nA\n.\nS\n"
+    }
+  },
+  {
+    "value": "\f1",
+    "exitCode": 0,
+    "outputs": {
+      "base64": "Y\nW\nJ\nj\nZ\nA\n=\n=\n",
+      "base64url": "Y\nW\nJ\nj\nZ\nA\n=\n=\n",
+      "base32": "M\nF\nR\nG\nG\nZ\nA\n=\n",
+      "base32hex": "C\n5\nH\n6\n6\nP\n0\n=\n",
+      "base16": "6\n1\n6\n2\n6\n3\n6\n4\n",
+      "base2msbf": "0\n1\n1\n0\n0\n0\n0\n1\n0\n1\n1\n0\n0\n0\n1\n0\n0\n1\n1\n0\n0\n0\n1\n1\n0\n1\n1\n0\n0\n1\n0\n0\n",
+      "base2lsbf": "1\n0\n0\n0\n0\n1\n1\n0\n0\n1\n0\n0\n0\n1\n1\n0\n1\n1\n0\n0\n0\n1\n1\n0\n0\n0\n1\n0\n0\n1\n1\n0\n",
+      "z85": "v\np\nA\n.\nS\n"
+    }
+  },
+  {
+    "value": " \t+1",
+    "exitCode": 0,
+    "outputs": {
+      "base64": "Y\nW\nJ\nj\nZ\nA\n=\n=\n",
+      "base64url": "Y\nW\nJ\nj\nZ\nA\n=\n=\n",
+      "base32": "M\nF\nR\nG\nG\nZ\nA\n=\n",
+      "base32hex": "C\n5\nH\n6\n6\nP\n0\n=\n",
+      "base16": "6\n1\n6\n2\n6\n3\n6\n4\n",
+      "base2msbf": "0\n1\n1\n0\n0\n0\n0\n1\n0\n1\n1\n0\n0\n0\n1\n0\n0\n1\n1\n0\n0\n0\n1\n1\n0\n1\n1\n0\n0\n1\n0\n0\n",
+      "base2lsbf": "1\n0\n0\n0\n0\n1\n1\n0\n0\n1\n0\n0\n0\n1\n1\n0\n1\n1\n0\n0\n0\n1\n1\n0\n0\n0\n1\n0\n0\n1\n1\n0\n",
+      "z85": "v\np\nA\n.\nS\n"
+    }
+  },
+  {
+    "value": "\u00a01",
+    "exitCode": 1,
+    "outputs": {}
+  },
+  {
+    "value": "\u00851",
+    "exitCode": 1,
+    "outputs": {}
+  },
+  {
+    "value": "\u20031",
+    "exitCode": 1,
+    "outputs": {}
+  },
+  {
+    "value": "\ufeff1",
+    "exitCode": 1,
+    "outputs": {}
+  },
+  {
+    "value": "1 ",
+    "exitCode": 1,
+    "outputs": {}
+  },
+  {
+    "value": "1\n",
+    "exitCode": 1,
+    "outputs": {}
+  },
+  {
+    "value": "+ 1",
+    "exitCode": 1,
+    "outputs": {}
+  },
+  {
+    "value": "-1",
+    "exitCode": 1,
+    "outputs": {}
+  },
+  {
+    "value": " -1",
+    "exitCode": 1,
+    "outputs": {}
+  },
+  {
+    "value": "0x1",
+    "exitCode": 1,
+    "outputs": {}
+  },
+  {
+    "value": "1K",
+    "exitCode": 1,
+    "outputs": {}
+  },
+  {
+    "value": "",
+    "exitCode": 1,
+    "outputs": {}
+  },
+  {
+    "value": " ",
+    "exitCode": 1,
+    "outputs": {}
+  },
+  {
+    "value": "+",
+    "exitCode": 1,
+    "outputs": {}
+  },
+  {
+    "value": "-",
+    "exitCode": 1,
+    "outputs": {}
+  },
+  {
+    "value": "++1",
+    "exitCode": 1,
+    "outputs": {}
+  },
+  {
+    "value": "+-1",
+    "exitCode": 1,
+    "outputs": {}
+  },
+  {
+    "value": "--0",
+    "exitCode": 1,
+    "outputs": {}
+  },
+  {
+    "value": "4294967295",
+    "exitCode": 0,
+    "outputs": {
+      "base64": "YWJjZA==\n",
+      "base64url": "YWJjZA==\n",
+      "base32": "MFRGGZA=\n",
+      "base32hex": "C5H66P0=\n",
+      "base16": "61626364\n",
+      "base2msbf": "01100001011000100110001101100100\n",
+      "base2lsbf": "10000110010001101100011000100110\n",
+      "z85": "vpA.S\n"
+    }
+  },
+  {
+    "value": "4294967296",
+    "exitCode": 0,
+    "outputs": {
+      "base64": "YWJjZA==\n",
+      "base64url": "YWJjZA==\n",
+      "base32": "MFRGGZA=\n",
+      "base32hex": "C5H66P0=\n",
+      "base16": "61626364\n",
+      "base2msbf": "01100001011000100110001101100100\n",
+      "base2lsbf": "10000110010001101100011000100110\n",
+      "z85": "vpA.S\n"
+    }
+  },
+  {
+    "value": "9007199254740991",
+    "exitCode": 0,
+    "outputs": {
+      "base64": "YWJjZA==\n",
+      "base64url": "YWJjZA==\n",
+      "base32": "MFRGGZA=\n",
+      "base32hex": "C5H66P0=\n",
+      "base16": "61626364\n",
+      "base2msbf": "01100001011000100110001101100100\n",
+      "base2lsbf": "10000110010001101100011000100110\n",
+      "z85": "vpA.S\n"
+    }
+  },
+  {
+    "value": "9007199254740992",
+    "exitCode": 0,
+    "outputs": {
+      "base64": "YWJjZA==\n",
+      "base64url": "YWJjZA==\n",
+      "base32": "MFRGGZA=\n",
+      "base32hex": "C5H66P0=\n",
+      "base16": "61626364\n",
+      "base2msbf": "01100001011000100110001101100100\n",
+      "base2lsbf": "10000110010001101100011000100110\n",
+      "z85": "vpA.S\n"
+    }
+  },
+  {
+    "value": "9223372036854775806",
+    "exitCode": 0,
+    "outputs": {
+      "base64": "YWJjZA==\n",
+      "base64url": "YWJjZA==\n",
+      "base32": "MFRGGZA=\n",
+      "base32hex": "C5H66P0=\n",
+      "base16": "61626364\n",
+      "base2msbf": "01100001011000100110001101100100\n",
+      "base2lsbf": "10000110010001101100011000100110\n",
+      "z85": "vpA.S\n"
+    }
+  },
+  {
+    "value": "9223372036854775807",
+    "exitCode": 0,
+    "outputs": {
+      "base64": "YWJjZA==\n",
+      "base64url": "YWJjZA==\n",
+      "base32": "MFRGGZA=\n",
+      "base32hex": "C5H66P0=\n",
+      "base16": "61626364\n",
+      "base2msbf": "01100001011000100110001101100100\n",
+      "base2lsbf": "10000110010001101100011000100110\n",
+      "z85": "vpA.S\n"
+    }
+  },
+  {
+    "value": "9223372036854775808",
+    "exitCode": 0,
+    "outputs": {
+      "base64": "YWJjZA==",
+      "base64url": "YWJjZA==",
+      "base32": "MFRGGZA=",
+      "base32hex": "C5H66P0=",
+      "base16": "61626364",
+      "base2msbf": "01100001011000100110001101100100",
+      "base2lsbf": "10000110010001101100011000100110",
+      "z85": "vpA.S"
+    }
+  },
+  {
+    "value": "18446744073709551615",
+    "exitCode": 0,
+    "outputs": {
+      "base64": "YWJjZA==",
+      "base64url": "YWJjZA==",
+      "base32": "MFRGGZA=",
+      "base32hex": "C5H66P0=",
+      "base16": "61626364",
+      "base2msbf": "01100001011000100110001101100100",
+      "base2lsbf": "10000110010001101100011000100110",
+      "z85": "vpA.S"
+    }
+  },
+  {
+    "value": "18446744073709551616",
+    "exitCode": 0,
+    "outputs": {
+      "base64": "YWJjZA==",
+      "base64url": "YWJjZA==",
+      "base32": "MFRGGZA=",
+      "base32hex": "C5H66P0=",
+      "base16": "61626364",
+      "base2msbf": "01100001011000100110001101100100",
+      "base2lsbf": "10000110010001101100011000100110",
+      "z85": "vpA.S"
+    }
+  },
+  {
+    "value": "9999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999",
+    "exitCode": 0,
+    "outputs": {
+      "base64": "YWJjZA==",
+      "base64url": "YWJjZA==",
+      "base32": "MFRGGZA=",
+      "base32hex": "C5H66P0=",
+      "base16": "61626364",
+      "base2msbf": "01100001011000100110001101100100",
+      "base2lsbf": "10000110010001101100011000100110",
+      "z85": "vpA.S"
+    }
+  },
+  {
+    "value": "9999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999x",
+    "exitCode": 1,
+    "outputs": {}
+  },
+  {
+    "value": "-9999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999",
+    "exitCode": 1,
+    "outputs": {}
+  },
+  {
+    "value": "00000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000001",
+    "exitCode": 0,
+    "outputs": {
+      "base64": "Y\nW\nJ\nj\nZ\nA\n=\n=\n",
+      "base64url": "Y\nW\nJ\nj\nZ\nA\n=\n=\n",
+      "base32": "M\nF\nR\nG\nG\nZ\nA\n=\n",
+      "base32hex": "C\n5\nH\n6\n6\nP\n0\n=\n",
+      "base16": "6\n1\n6\n2\n6\n3\n6\n4\n",
+      "base2msbf": "0\n1\n1\n0\n0\n0\n0\n1\n0\n1\n1\n0\n0\n0\n1\n0\n0\n1\n1\n0\n0\n0\n1\n1\n0\n1\n1\n0\n0\n1\n0\n0\n",
+      "base2lsbf": "1\n0\n0\n0\n0\n1\n1\n0\n0\n1\n0\n0\n0\n1\n1\n0\n1\n1\n0\n0\n0\n1\n1\n0\n0\n0\n1\n0\n0\n1\n1\n0\n",
+      "z85": "v\np\nA\n.\nS\n"
+    }
+  },
+  {
+    "value": "00000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000009223372036854775808",
+    "exitCode": 0,
+    "outputs": {
+      "base64": "YWJjZA==",
+      "base64url": "YWJjZA==",
+      "base32": "MFRGGZA=",
+      "base32hex": "C5H66P0=",
+      "base16": "61626364",
+      "base2msbf": "01100001011000100110001101100100",
+      "base2lsbf": "10000110010001101100011000100110",
+      "z85": "vpA.S"
+    }
+  }
+]

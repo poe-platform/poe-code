@@ -354,6 +354,50 @@ export async function calcCharts(book: Workbook, sheet: Sheet, context: Capabili
         if (!["none", "solid", "gradient", "hatch"].includes(paint.fill)) throw new Error("Unsupported Calc chart background fill");
         drawFill(0, 0, width, height, paint, rgb(paint["fill-color"] ?? "#ffffff"));
       }
+    } else {
+      const shape = child(xml, "spPr"), solid = chartColor(child(shape, "solidFill"), book, tick);
+      if (solid) page.drawRect({ x: 0, y: 0, width, height, fill: rgb(`#${solid}`) });
+      const gradient = child(shape, "gradFill");
+      if (gradient) {
+        const linear = child(gradient, "lin");
+        if (!linear) throw new Error("Unsupported Calc chart background gradient");
+        const angle = Number(attributes(linear).ang ?? 0) * Math.PI / 10800000;
+        if (!Number.isFinite(angle)) throw new Error("Invalid Calc chart gradient angle");
+        const stops = children(child(gradient, "gsLst")).map(stop => {
+          tick();
+          const position = Number(attributes(stop).pos) / 100000, color = chartColor(stop, book, tick);
+          if (!(position >= 0 && position <= 1) || !color) throw new Error("Invalid Calc chart gradient stop");
+          return { position, color: rgb(`#${color}`) };
+        });
+        if (stops.length < 2 || stops.some((stop, i) => i > 0 && stop.position <= stops[i - 1]!.position))
+          throw new Error("Unsupported Calc chart gradient stops");
+        const numbers = (values: number[]) => cosArray(values.map(value => cosNumber(value)));
+        // DrawingML angles run clockwise from the right; PDF y runs upwards.
+        let dx = Math.cos(angle), dy = -Math.sin(angle);
+        if (["1", "true"].includes(attributes(linear).scaled ?? "1")) {
+          dx *= width; dy *= height;
+          const magnitude = Math.hypot(dx, dy);
+          dx /= magnitude; dy /= magnitude;
+        }
+        const span = Math.abs(dx) * width + Math.abs(dy) * height;
+        const first = stops[0]!, last = stops[stops.length - 1]!;
+        const functions = stops.slice(1).map((stop, i) => cosDict({
+          FunctionType: cosNumber(2), Domain: numbers([0, 1]), N: cosNumber(1),
+          C0: numbers(Object.values(stops[i]!.color)), C1: numbers(Object.values(stop.color))
+        }));
+        dictSet(shadingResources, "ChartBackground", cosDict({ ShadingType: cosNumber(2), ColorSpace: cosName("DeviceRGB"),
+          Coords: numbers([width / 2 + dx * span * (first.position - 0.5), height / 2 + dy * span * (first.position - 0.5),
+            width / 2 + dx * span * (last.position - 0.5), height / 2 + dy * span * (last.position - 0.5)]),
+          Function: functions.length === 1 ? functions[0]! : cosDict({ FunctionType: cosNumber(3), Domain: numbers([0, 1]),
+            Functions: cosArray(functions), Bounds: numbers(stops.slice(1, -1).map(stop => (stop.position - first.position) / (last.position - first.position))),
+            Encode: numbers(functions.flatMap(() => [0, 1])) }),
+          Extend: cosArray([{ kind: "boolean", value: true }, { kind: "boolean", value: true }]) }));
+        dictSet(page.getResourcesDict(), "Shading", shadingResources);
+        const existing = page.getRawContentStream(), drawing = new TextEncoder().encode(`\nq 0 0 ${width} ${height} re W n /ChartBackground sh Q\n`);
+        const content = new Uint8Array(existing.length + drawing.length);
+        content.set(existing); content.set(drawing, existing.length);
+        page.setRawContentStream(content);
+      }
     }
     const titleNode = child(odf ? xml : child(xml, "chart"), "title");
     const titleReference = !odf && child(child(titleNode, "tx"), "strRef");

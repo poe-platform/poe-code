@@ -2463,7 +2463,10 @@ impl<'a> Calculation<'a> {
                                 b
                             } else if b == 1 {
                                 a
-                            } else if matches!(*op, "=" | "<>" | "<" | ">" | "<=" | ">=") {
+                            } else if self.dynamic.is_some()
+                                || self.sheets_array
+                                || matches!(*op, "=" | "<>" | "<" | ">" | "<=" | ">=")
+                            {
                                 a.max(b)
                             } else {
                                 a.min(b)
@@ -2476,6 +2479,13 @@ impl<'a> Calculation<'a> {
                                 .checked_mul(width)?
                                 .checked_mul(std::mem::size_of::<Value>())?,
                         )?;
+                        // Modern arrays retain unmatched positions; Calc's legacy
+                        // array formulas keep their existing padding and dimensions.
+                        let missing = Value::Error(if self.dynamic.is_some() || self.sheets_array {
+                            "#N/A"
+                        } else {
+                            "#VALUE!"
+                        });
                         let mut rows = Vec::new();
                         for r in 0..height {
                             let mut row = Vec::new();
@@ -2483,11 +2493,11 @@ impl<'a> Calculation<'a> {
                                 let a = a
                                     .get(if a.len() == 1 { 0 } else { r })
                                     .and_then(|row| row.get(if row.len() == 1 { 0 } else { c }))
-                                    .unwrap_or(&Value::Error("#VALUE!"));
+                                    .unwrap_or(&missing);
                                 let b = b
                                     .get(if b.len() == 1 { 0 } else { r })
                                     .and_then(|row| row.get(if row.len() == 1 { 0 } else { c }))
-                                    .unwrap_or(&Value::Error("#VALUE!"));
+                                    .unwrap_or(&missing);
                                 self.charge_value(a)?;
                                 self.charge_value(b)?;
                                 row.push(match self.binary(op, a.clone(), b.clone())? {

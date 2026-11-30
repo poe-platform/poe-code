@@ -663,3 +663,7 @@ mod editor_sheets_array_tests;
 #[cfg(test)]
 #[path = "spreadsheet/editor_sheets_operator_tests.rs"]
 mod editor_sheets_operator_tests;
+
+#[cfg(test)]
+#[path = "spreadsheet/editor_broadcast_tests.rs"]
+mod editor_broadcast_tests;

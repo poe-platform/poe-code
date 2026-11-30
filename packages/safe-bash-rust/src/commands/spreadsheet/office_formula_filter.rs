@@ -5,7 +5,7 @@ use std::collections::BTreeSet;
 use std::ops::Range;
 
 // A FILTER predicate keeps references and operations until an output position
-// is needed. Each operation retains its own broadcast/truncation dimensions.
+// is needed. Each operation retains its own broadcast dimensions.
 enum Mask {
     Input(Value),
     Binary(&'static str, Box<[Mask; 2]>, (usize, usize)),
@@ -29,7 +29,8 @@ impl Mask {
 
 // Recognize coordinate reductions in the AST, never by formula text. Limit
 // the reference argument to direct references or already-evaluated local values.
-pub(super) fn coordinate_product(expr: &Expr) -> Option<(&Expr, bool, Option<&Expr>)> {
+// A mask also records whether the coordinate was the left operand.
+pub(super) fn coordinate_product(expr: &Expr) -> Option<(&Expr, bool, Option<(&Expr, bool)>)> {
     fn group(mut expr: &Expr) -> &Expr {
         while let Expr::Group(inner) = expr {
             expr = inner;
@@ -58,10 +59,10 @@ pub(super) fn coordinate_product(expr: &Expr) -> Option<(&Expr, bool, Option<&Ex
     }
     if let Expr::Binary("*", left, right) = expr {
         if let Some((source, vertical)) = coordinate(left) {
-            return Some((source, vertical, Some(right)));
+            return Some((source, vertical, Some((right, true))));
         }
         if let Some((source, vertical)) = coordinate(right) {
-            return Some((source, vertical, Some(left)));
+            return Some((source, vertical, Some((left, false))));
         }
     }
     None
@@ -195,10 +196,8 @@ impl Calculation<'_> {
                         b
                     } else if b == 1 {
                         a
-                    } else if matches!(op, "EXACT" | "=" | "<>" | "<" | ">" | "<=" | ">=") {
-                        a.max(b)
                     } else {
-                        a.min(b)
+                        a.max(b)
                     }
                 };
                 self.work = self.work.checked_sub(2 * std::mem::size_of::<Mask>())?;
@@ -257,7 +256,7 @@ impl Calculation<'_> {
         let MaskEvaluation { pending, values } = evaluation;
         pending.clear();
         values.clear();
-        pending.push((mask, position, false, "#VALUE!"));
+        pending.push((mask, position, false, "#N/A"));
         while let Some((mask, mut position, finish, padding)) = pending.pop() {
             self.tick(depth)?;
             if finish {
@@ -294,8 +293,8 @@ impl Calculation<'_> {
                         self.filter_entry(value, r, c, pos, depth + 1)?
                     });
                 }
-                Mask::Binary(op, children, _) => {
-                    let padding = if *op == "EXACT" { "#N/A" } else { "#VALUE!" };
+                Mask::Binary(_, children, _) => {
+                    let padding = "#N/A";
                     pending.push((mask, position, true, padding));
                     pending.push((&children[1], position, false, padding));
                     pending.push((&children[0], position, false, padding));
@@ -360,7 +359,7 @@ impl Calculation<'_> {
         original: &Expr,
         source: &Expr,
         vertical: bool,
-        mask: Option<&Expr>,
+        mask: Option<(&Expr, bool)>,
         maximum: bool,
         pos: Coord,
         depth: usize,
@@ -375,7 +374,7 @@ impl Calculation<'_> {
         } else {
             (a.2.min(b.2) + 1, a.2.abs_diff(b.2) + 1)
         };
-        let Some(mask) = mask else {
+        let Some((mask, coordinate_first)) = mask else {
             return Some(Value::Number(
                 (if maximum { first + count - 1 } else { first }) as f64,
             ));
@@ -397,7 +396,7 @@ impl Calculation<'_> {
             } else if b == 1 {
                 a
             } else {
-                a.min(b)
+                a.max(b)
             }
         };
         let output = (dimension(shape.0, size.0), dimension(shape.1, size.1));
@@ -420,7 +419,18 @@ impl Calculation<'_> {
             } else {
                 index % output.1
             };
-            Value::Number((first + offset) as f64)
+            if offset < count {
+                Value::Number((first + offset) as f64)
+            } else {
+                Value::Error("#N/A")
+            }
+        };
+        let operands = |mask: Value, index: usize| {
+            if coordinate_first {
+                (coordinate(index), mask)
+            } else {
+                (mask, coordinate(index))
+            }
         };
         let mut reduce = |value: Value| match value {
             Value::Number(n) => {
@@ -447,9 +457,8 @@ impl Calculation<'_> {
                 // With referenced blanks fixed, mask * ROW/COLUMN is linear.
                 // Its endpoints contain both extrema, even for negative masks.
                 for endpoint in [next, index - 1] {
-                    if let Err(error) =
-                        reduce(self.binary("*", default.as_ref()?.clone(), coordinate(endpoint))?)
-                    {
+                    let (left, right) = operands(default.as_ref()?.clone(), endpoint);
+                    if let Err(error) = reduce(self.binary("*", left, right)?) {
                         return Some(error);
                     }
                 }
@@ -461,16 +470,16 @@ impl Calculation<'_> {
                 pos,
                 depth + 1,
             )?;
-            if let Err(error) = reduce(self.binary("*", value, coordinate(index))?) {
+            let (left, right) = operands(value, index);
+            if let Err(error) = reduce(self.binary("*", left, right)?) {
                 return Some(error);
             }
             next = index + 1;
         }
         if next < length {
             for endpoint in [next, length - 1] {
-                if let Err(error) =
-                    reduce(self.binary("*", default.as_ref()?.clone(), coordinate(endpoint))?)
-                {
+                let (left, right) = operands(default.as_ref()?.clone(), endpoint);
+                if let Err(error) = reduce(self.binary("*", left, right)?) {
                     return Some(error);
                 }
             }

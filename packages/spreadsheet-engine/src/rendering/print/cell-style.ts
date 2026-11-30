@@ -13,7 +13,7 @@ function colorChannels(value: string): readonly [number, number, number, number]
   const parts = value.split(":").map(part => (Number.parseInt(part, 16) >>> 8) / 255);
   return [parts[0]!, parts[1]!, parts[2]!, parts[3] ?? 1];
 }
-// Native transports ShrinkToFit but does not apply it when rendering cells.
+// Gnumeric transports ShrinkToFit; Calc also applies it when rendering cells.
 const styleDefaults: Readonly<Record<string, AttributeRule>> = {
   HAlign: Object.keys(alignments), VAlign: Object.keys(verticalAlignments), WrapText: ["0", "1"], ShrinkToFit: ["0", "1"],
   Rotation: value => value.trim() !== "" && Number.isInteger(Number(value)) && Math.abs(Number(value)) <= 90, Shade: ["0", "1"], Indent: value => value.trim() !== "" && Number.isInteger(Number(value)) && Number(value) >= 0 && Number(value) <= 2147483647, Locked: ["0", "1"], Hidden: ["0", "1"], Fore: validColor,
@@ -33,6 +33,7 @@ export interface CellPrintStyle {
   readonly verticalAlignment: "top" | "bottom" | "center" | "justify" | "distributed";
   readonly family: string;
   readonly wrap?: boolean;
+  readonly shrinkToFit?: boolean;
   readonly rotation?: number;
   readonly bold: boolean;
   readonly italic: boolean;
@@ -145,7 +146,7 @@ export function cellPrintStyle(style: Readonly<Record<string, ImportedValue>> | 
     selected = attributes(font, fontDefaults, biff ? {} : fontValues);
   } else if (biff) fail();
   const foreground = colorChannels(effects.Fore!), background = colorChannels(effects.Back!);
-  return {...(Number(effects.Rotation) ? {rotation: Number(effects.Rotation)} : {}), ...(borders.length ? {borders} : {}), ...(effects.WrapText === "1" ? {wrap: true} : {}), alignment: alignments[effects.HAlign as keyof typeof alignments], verticalAlignment: verticalAlignments[effects.VAlign as keyof typeof verticalAlignments], family, bold: selected.Bold === "1", italic: selected.Italic === "1", size: Number(selected.Unit), underline: Number(selected.Underline), indent: Number(effects.Indent), strikeThrough: selected.StrikeThrough === "1",
+  return {...(effects.ShrinkToFit === "1" ? {shrinkToFit: true} : {}), ...(Number(effects.Rotation) ? {rotation: Number(effects.Rotation)} : {}), ...(borders.length ? {borders} : {}), ...(effects.WrapText === "1" ? {wrap: true} : {}), alignment: alignments[effects.HAlign as keyof typeof alignments], verticalAlignment: verticalAlignments[effects.VAlign as keyof typeof verticalAlignments], family, bold: selected.Bold === "1", italic: selected.Italic === "1", size: Number(selected.Unit), underline: Number(selected.Underline), indent: Number(effects.Indent), strikeThrough: selected.StrikeThrough === "1",
     foreground: [foreground[0], foreground[1], foreground[2]], foregroundAlpha: foreground[3],
     ...(effects.Shade === "1" ? {background: [background[0], background[1], background[2]] as const, backgroundAlpha: background[3]} : {})};
 }

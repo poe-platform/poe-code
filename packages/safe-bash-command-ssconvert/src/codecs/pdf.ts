@@ -174,7 +174,7 @@ export async function pdfExportOptions(options: readonly string[], context: Capa
   return options;
 }
 export async function writePdf(book: Workbook, options: readonly string[], context: CapabilityContext,
-  selection?: { readonly sheets: readonly string[] }): Promise<Uint8Array> {
+  rendering?: { readonly sheets?: readonly string[]; readonly shrinkToFit?: boolean }): Promise<Uint8Array> {
   let printDisplayScale = 72 / 96;
   const settings = optionsFor(book, options, context);
   const formatting = context.formatting ?? createFormattingCapability();
@@ -240,11 +240,12 @@ export async function writePdf(book: Workbook, options: readonly string[], conte
     const selected = await selectFont(family, bold, italic);
     const {font, metrics, shear, supported, ascentRatio, descentRatio} = selected;
     const rotation = cellBox?.style.rotation ?? 0;
+    const shrink = rendering?.shrinkToFit && cellBox?.style.shrinkToFit && !cellBox.wrap && !rotation && cellBox.style.alignment !== "fill";
     // Glyph positions are rounded on the display grid, then converted to points.
     // Derive their size from the painted font so XLSX point sizes are not shrunk.
     const pixelFontSize = size / printDisplayScale;
     const cellX = x, cellY = y;
-    if (cellBox?.generalNumber !== undefined && !rotation) {
+    if (cellBox?.generalNumber !== undefined && !rotation && !shrink) {
       const defaultFont = await selectFont("Sans", false, false);
       // Screen row height is rounded ascent + descent, plus the one-pixel grid.
       const pixelScale = (Math.ceil(defaultFont.ascentRatio * 10 / printDisplayScale) +
@@ -477,7 +478,7 @@ export async function writePdf(book: Workbook, options: readonly string[], conte
       }
       const wraps = cellBox.wrap === true && (!rotation || bordered);
       const wrapWidth = rotation ? Math.max(0, cellBox.width - 5 - indent) * Math.cos(rotation * Math.PI / 180) + (cellBox.height - 1) * Math.abs(Math.sin(rotation * Math.PI / 180)) : Math.max(0, cellBox.width - 5 - indent);
-      if (cellBox.formattedNumber && !rotation && !fill && !wraps && shapedLines.some(line => shapeLine(line).width > wrapWidth)) {
+      if (cellBox.formattedNumber && !shrink && !rotation && !fill && !wraps && shapedLines.some(line => shapeLine(line).width > wrapWidth)) {
         // Never print a clipped number: missing leading digits can change its meaning.
         if (!supported.has(35)) unsupported("font coverage");
         const hashWidth = shapeLine("#").width;
@@ -501,6 +502,24 @@ export async function writePdf(book: Workbook, options: readonly string[], conte
           }
           return {...result, logicalText, marked: line.hyphen || shaped !== logicalText};
         });
+      // Calc scales the shaped advances and font together; Gnumeric keeps its native overflow.
+      if (shrink) {
+        let naturalWidth = 0;
+        for (const line of lines) { tick(); naturalWidth = Math.max(naturalWidth, line.width); }
+        const available = Math.max(0, cellBox.width - 5 - indent);
+        if (naturalWidth > available && available > 0) {
+          const scale = available / naturalWidth;
+          size *= scale;
+          ascent *= scale;
+          lineHeight *= scale;
+          for (const line of lines) {
+            tick();
+            line.width *= scale;
+            line.displayWidth *= scale;
+            for (const glyph of line.glyphs) { tick(); glyph.x *= scale; glyph.y *= scale; }
+          }
+        }
+      }
       const height = lineHeight * lines.length;
       let displayWidth = 0;
       for (const line of lines) {
@@ -785,7 +804,7 @@ export async function writePdf(book: Workbook, options: readonly string[], conte
     const page = pdf.addPage([paper[0]!, paper[1]!]);
     await drawObject(page, first.object, fit ? 0 : 72, fit ? 0 : 72, Math.abs(rectangle.width), Math.abs(rectangle.height));
   } else {
-    const chosen = settings.sheets.length ? settings.sheets : selection?.sheets;
+    const chosen = settings.sheets.length ? settings.sheets : rendering?.sheets;
     const printedSheets: {
       sheet: Sheet;
       print: ReturnType<typeof sheetPrintSettings>;

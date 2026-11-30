@@ -839,6 +839,22 @@ function *applyStencilFillColorSteps(
   }
 }
 
+function *expandMaskedImageSteps(rgba: Uint8Array, width: number, height: number, maskWidth: number, maskHeight: number, limit: number): Generator<void, { rgba: Uint8Array; width: number; height: number }, void> {
+  const outputWidth = Math.max(width, maskWidth), outputHeight = Math.max(height, maskHeight);
+  if (outputWidth === width && outputHeight === height) return { rgba, width, height };
+  assertDecodedByteBudget(outputWidth * outputHeight * 4, limit);
+  const output = new Uint8Array(outputWidth * outputHeight * 4);
+  for (let y = 0; y < outputHeight; y++) {
+    const sourceY = Math.floor(y * height / outputHeight);
+    for (let x = 0; x < outputWidth; x++) {
+      if (x % 16384 === 0) yield;
+      const source = (sourceY * width + Math.floor(x * width / outputWidth)) * 4;
+      output.set(rgba.subarray(source, source + 4), (y * outputWidth + x) * 4);
+    }
+  }
+  return { rgba: output, width: outputWidth, height: outputHeight };
+}
+
 function *applySmaskStreamToRgbaSteps(
   doc: ParsedCosDocument,
   smaskStream: PdfCosStream,
@@ -846,9 +862,10 @@ function *applySmaskStreamToRgbaSteps(
   width: number,
   height: number,
   activeRes: PdfCosDict | undefined
-): Generator<void, void, void> {
+): Generator<void, { rgba: Uint8Array; width: number; height: number }, void> {
   let work = 0;
   const smaskDecoded = (yield* decodeXObjectImageToRgbaSteps(doc, smaskStream, activeRes));
+  ({ rgba, width, height } = yield* expandMaskedImageSteps(rgba, width, height, smaskDecoded.width, smaskDecoded.height, doc.maxDecompressedBytes));
   const sw = smaskDecoded.width;
   const sh = smaskDecoded.height;
   const matteArr = doc.resolveArray(dictGet(smaskStream.dict, "Matte"));
@@ -887,6 +904,7 @@ function *applySmaskStreamToRgbaSteps(
       applyImageMaskPixel(rgba, dstIdx, aByte, "soft", matteRgb);
     }
   }
+  return { rgba, width, height };
 }
 
 function *applyExplicitMaskStreamToRgbaSteps(
@@ -896,9 +914,10 @@ function *applyExplicitMaskStreamToRgbaSteps(
   width: number,
   height: number,
   activeRes: PdfCosDict | undefined
-): Generator<void, void, void> {
+): Generator<void, { rgba: Uint8Array; width: number; height: number }, void> {
   let work = 0;
   const maskDecoded = (yield* decodeXObjectImageToRgbaSteps(doc, maskStream, activeRes));
+  ({ rgba, width, height } = yield* expandMaskedImageSteps(rgba, width, height, maskDecoded.width, maskDecoded.height, doc.maxDecompressedBytes));
   const mw = maskDecoded.width;
   const mh = maskDecoded.height;
   for (let y = 0; y < height; y++) {
@@ -911,6 +930,7 @@ function *applyExplicitMaskStreamToRgbaSteps(
       applyImageMaskPixel(rgba, (y * width + x) * 4, maskLuma, "explicit");
     }
   }
+  return { rgba, width, height };
 }
 
 export function *decodeXObjectImageToRgbaSteps(
@@ -945,28 +965,7 @@ export function *decodeXObjectImageToRgbaSteps(
   // Extracted stencil bitmaps use one for black, independently of /Decode.
   const bitmapDecode = isMask && stencilAsBitmap ? [[1, 0] as const] : undefined;
 
-  let alphaSamples: Uint8Array | undefined;
   const smaskNode = doc.resolve(dictGet(dict, "SMask"));
-  if (smaskNode?.kind === "stream") {
-    const smaskFilters = (yield* extractStreamFilterListSteps(doc, smaskNode.dict));
-    const smaskEncoding = (yield* resolveEncodingKindSteps(smaskFilters));
-    if (smaskEncoding === "jpeg") {
-      const smaskJpeg = (yield* extractRawJpegFromStreamSteps(doc, smaskNode, smaskFilters));
-      const smaskRgba = (yield* decodeJpegToRgbaSteps(smaskJpeg, width, height, doc.maxDecompressedBytes)).data;
-      alphaSamples = new Uint8Array(width * height);
-      for (let p = 0; p < width * height; p++) {
-    if (++work % 16384 === 0) yield;
-        alphaSamples[p] = smaskRgba[p * 4]!;
-      }
-    } else {
-      try {
-        alphaSamples = doc.decodeStream(smaskNode);
-      } catch (error) {
-        if (error instanceof PdfError && error.code === "E_LIMIT") throw error;
-        alphaSamples = undefined;
-      }
-    }
-  }
 
   let rgba: Uint8Array;
   if (encoding === "jpeg" || encoding === "jbig2" || encoding === "jpx") {
@@ -1024,21 +1023,6 @@ export function *decodeXObjectImageToRgbaSteps(
         }
       }
     }
-    if (!(preserveCmyk && csInfo.colorSpace === "cmyk") && smaskNode?.kind === "stream") {
-      (yield* applySmaskStreamToRgbaSteps(doc, smaskNode, rgba, width, height, activeRes));
-    }
-    const maskResolvedJpg = doc.resolve(dictGet(dict, "Mask"));
-    if (!(preserveCmyk && csInfo.colorSpace === "cmyk") && maskResolvedJpg?.kind === "stream") {
-      (yield* applyExplicitMaskStreamToRgbaSteps(doc, maskResolvedJpg, rgba, width, height, activeRes));
-    }
-    if (isMask && fillColor) {
-      yield* applyStencilFillColorSteps(rgba, width, height, fillColor);
-    } else if (fillColor && fillColor.alpha < 1) {
-      for (let p = 0; p < width * height; p++) {
-    if (++work % 16384 === 0) yield;
-        rgba[p * 4 + 3] = Math.round(rgba[p * 4 + 3]! * fillColor.alpha);
-      }
-    }
   } else {
     let decodedSamples: Uint8Array;
     try {
@@ -1048,18 +1032,8 @@ export function *decodeXObjectImageToRgbaSteps(
       decodedSamples = xobjStream.rawBytes;
     }
     const decodePairs = bitmapDecode ?? (yield* parseDecodePairsSteps(doc, dict));
-    rgba = (yield* decodeSamplesToRgbaSteps(decodedSamples, width, height, bitsPerComponent, csInfo, alphaSamples, decodePairs, preserveCmyk));
-    if (!(preserveCmyk && csInfo.colorSpace === "cmyk") && smaskNode?.kind === "stream") {
-      (yield* applySmaskStreamToRgbaSteps(doc, smaskNode, rgba, width, height, activeRes));
-    }
-
-    if (isMask && fillColor) {
-      (yield* applyStencilFillColorSteps(rgba, width, height, fillColor));
-    } else if (!(preserveCmyk && csInfo.colorSpace === "cmyk")) {
-      const maskResolved = doc.resolve(dictGet(dict, "Mask"));
-      if (maskResolved?.kind === "stream") {
-        (yield* applyExplicitMaskStreamToRgbaSteps(doc, maskResolved, rgba, width, height, activeRes));
-      }
+    rgba = (yield* decodeSamplesToRgbaSteps(decodedSamples, width, height, bitsPerComponent, csInfo, undefined, decodePairs, preserveCmyk));
+    if (!(isMask && fillColor) && !(preserveCmyk && csInfo.colorSpace === "cmyk")) {
       const maskArr = doc.resolveArray(dictGet(dict, "Mask"));
       if (maskArr && maskArr.items.length >= 2) {
         const bounds = maskArr.items.map(it => {
@@ -1094,11 +1068,21 @@ export function *decodeXObjectImageToRgbaSteps(
           }
         }
       }
-      if (fillColor && fillColor.alpha < 1) {
-        for (let p = 0; p < width * height; p++) {
-    if (++work % 16384 === 0) yield;
-          rgba[p * 4 + 3] = Math.round(rgba[p * 4 + 3]! * fillColor.alpha);
-        }
+    }
+  }
+  if (!(preserveCmyk && csInfo.colorSpace === "cmyk")) {
+    if (smaskNode?.kind === "stream") {
+      ({ rgba, width, height } = yield* applySmaskStreamToRgbaSteps(doc, smaskNode, rgba, width, height, activeRes));
+    }
+    const mask = doc.resolve(dictGet(dict, "Mask"));
+    if (!(isMask && fillColor) && mask?.kind === "stream") {
+      ({ rgba, width, height } = yield* applyExplicitMaskStreamToRgbaSteps(doc, mask, rgba, width, height, activeRes));
+    }
+    if (isMask && fillColor) yield* applyStencilFillColorSteps(rgba, width, height, fillColor);
+    else if (fillColor && fillColor.alpha < 1) {
+      for (let p = 0; p < width * height; p++) {
+        if (++work % 16384 === 0) yield;
+        rgba[p * 4 + 3] = Math.round(rgba[p * 4 + 3]! * fillColor.alpha);
       }
     }
   }

@@ -227,7 +227,13 @@ export class PdfRetainedDecodedImage {
       if (codec) { if (encoding !== "jpeg") { width = codec.width; height = codec.height; } bitsPerComponent = encoding === "jbig2" ? bitsPerComponent : 8;
         if (encoding === "jpx" && !colorNode) { const components = (codec as PdfRetainedJpx).components; color = { colorSpace: components === 1 ? "gray" : components === 4 ? "cmyk" : "rgb", components }; } }
       admitOutput();
-      const maskScratch = masks.reduce((sum, mask) => sum + width * 8 + mask.width * 4 + Math.min(chunkBytes, mask.width * 4), 0);
+      // Compose at the largest resolution on each axis; shrinking the mask first
+      // can erase an entire text-shaped mask over a constant-color image.
+      const outputWidth = options.preserveCmyk && color.colorSpace === "cmyk" ? width : masks.reduce((size, mask) => Math.max(size, mask.width), width);
+      const outputHeight = options.preserveCmyk && color.colorSpace === "cmyk" ? height : masks.reduce((size, mask) => Math.max(size, mask.height), height);
+      if (!Number.isSafeInteger(outputWidth * outputHeight) || outputWidth * outputHeight > Math.floor(outputLimit / 4)) throw new PdfError("E_LIMIT", "PDF image output byte limit exceeded");
+      if (outputWidth !== width || outputHeight !== height) charge(outputWidth * 4 + width * 4);
+      const maskScratch = masks.reduce((sum, mask) => sum + outputWidth * 8 + mask.width * 4 + Math.min(chunkBytes, mask.width * 4), 0);
       const pixelScratch = codec ? width * 12 + 32 : width * (color.components * 2 + 4) + chunkBytes + color.components * 8;
       charge(maskScratch + pixelScratch + (color.colorSpace === "index" ? width : 0));
       let bounds: number[] | undefined; const key = options.applyMasks === false ? undefined : await prefix(await readPdfDictionaryValue(dict, "Mask", signal, {preserveDeferred:true}), 6);
@@ -269,9 +275,9 @@ export class PdfRetainedDecodedImage {
         }
       }
       async function* produce(): AsyncGenerator<Uint8Array> {
-        let rows: AsyncIterable<Uint8Array> = currentCodec ? encoding === "jbig2" && decode ? jbig2Rows() : encoding === "jpeg" && (width !== currentCodec.width || height !== currentCodec.height) ? jpegRows() : currentCodec instanceof PdfRetainedJpx ? currentCodec.rows(options.preserveCmyk) : currentCodec.rows() : decodeRetainedSampleRows(samples, width, height, bitsPerComponent, color, { preserveCmyk: options.preserveCmyk ?? false, maxWorkingBytes: pixelScratch, maxOutputBytes: outputLimit, ...(decode ? { decode } : {}), ...(signal ? { signal } : {}) });
+        const rows: AsyncIterable<Uint8Array> = currentCodec ? encoding === "jbig2" && decode ? jbig2Rows() : encoding === "jpeg" && (width !== currentCodec.width || height !== currentCodec.height) ? jpegRows() : currentCodec instanceof PdfRetainedJpx ? currentCodec.rows(options.preserveCmyk) : currentCodec.rows() : decodeRetainedSampleRows(samples, width, height, bitsPerComponent, color, { preserveCmyk: options.preserveCmyk ?? false, maxWorkingBytes: pixelScratch, maxOutputBytes: outputLimit, ...(decode ? { decode } : {}), ...(signal ? { signal } : {}) });
         if (options.preserveCmyk && color.colorSpace === "cmyk") { yield* rows; return; }
-        for (const mask of masks) rows = applyRetainedImageMask(rows, width, height, mask, { mode: mask.mode, ...(mask.matte ? { matte: mask.matte } : {}), maxWorkingBytes: maskScratch, maxOutputBytes: outputLimit, ...(signal ? { signal } : {}) });
+
         let y = 0;
         for await (const row of rows) {
           signal?.throwIfAborted();
@@ -294,13 +300,44 @@ export class PdfRetainedDecodedImage {
                 const match = color.colorSpace === "rgb" && bounds.length >= 6 ? row[at]! >= bounds[0]! && row[at]! <= bounds[1]! && row[at + 1]! >= bounds[2]! && row[at + 1]! <= bounds[3]! && row[at + 2]! >= bounds[4]! && row[at + 2]! <= bounds[5]! : sample >= bounds[0]! && sample <= bounds[1]!;
                 if (match) row[at + 3] = 0;
               }
-              if (fill && fill.alpha < 1) row[at + 3] = Math.round(row[at + 3]! * fill.alpha);
             }
           }
           y++; yield row;
         }
       }
-      return new PdfRetainedDecodedImage(width, height, bitsPerComponent, color, encoding, produce, cleanup, nativeSource, globals);
+      async function* expandedRows(): AsyncGenerator<Uint8Array> {
+        let sourceY = 0, outputY = 0;
+        for await (const row of produce()) {
+          signal?.throwIfAborted();
+          while (outputY < outputHeight && Math.floor(outputY * height / outputHeight) === sourceY) {
+            const output = new Uint8Array(outputWidth * 4);
+            for (let x = 0; x < outputWidth; x++) {
+              if (x > 0 && x % 16384 === 0) { await new Promise<void>(resolve => setTimeout(resolve, 0)); signal?.throwIfAborted(); }
+              const at = Math.floor(x * width / outputWidth) * 4;
+              output.set(row.subarray(at, at + 4), x * 4);
+            }
+            outputY++; yield output;
+          }
+          sourceY++;
+        }
+      }
+      async function* maskedRows(): AsyncGenerator<Uint8Array> {
+        let rows: AsyncIterable<Uint8Array> = outputWidth === width && outputHeight === height ? produce() : expandedRows();
+        if (!(options.preserveCmyk && color.colorSpace === "cmyk")) {
+          for (const mask of masks) rows = applyRetainedImageMask(rows, outputWidth, outputHeight, mask, { mode: mask.mode, ...(mask.matte ? { matte: mask.matte } : {}), maxWorkingBytes: maskScratch, maxOutputBytes: outputLimit, ...(signal ? { signal } : {}) });
+        }
+        for await (const row of rows) {
+          const fill = options.fillColor;
+          if (!(options.preserveCmyk && color.colorSpace === "cmyk") && !stencil && fill && fill.alpha < 1) {
+            for (let at = 3; at < row.length; at += 4) {
+              if (at > 3 && (at - 3) % 65536 === 0) { await new Promise<void>(resolve => setTimeout(resolve, 0)); signal?.throwIfAborted(); }
+              row[at] = Math.round(row[at]! * fill.alpha);
+            }
+          }
+          yield row;
+        }
+      }
+      return new PdfRetainedDecodedImage(outputWidth, outputHeight, bitsPerComponent, color, encoding, maskedRows, cleanup, nativeSource, globals);
     } catch (error) { try { await cleanup(); } catch { /* Preserve the primary failure. */ } throw error; }
   }
   rows(): AsyncGenerator<Uint8Array, void, void> {

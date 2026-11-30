@@ -496,3 +496,27 @@ for (const rotation of [0, 90]) for (const flags of [[], ["-r", "300"]]) test(`C
   assert.ok(new TextDecoder().decode(await f.fs.readFile("/out.svg")).includes(header));
   assert.deepEqual(f.counts(), { reads: 0, writes: 0, published: 1 }); await f.clean();
 });
+
+test.each([false, true])("renders a detailed soft mask over a constant-color image (Interpolate=%s)", async interpolate => {
+  function maskedPdf(width: number, height: number) {
+    const doc = PdfDocument.create(), page = doc.addPage([4, 3]);
+    const alpha = [0, 255, 0, 255, 255, 0, 255, 0, 0, 255, 255, 0];
+    const mask = doc.cos.allocateObject(cosStream(cosDict({ Width: cosNumber(4), Height: cosNumber(3), BitsPerComponent: cosNumber(8), ColorSpace: cosName("DeviceGray") }), new Uint8Array(alpha)));
+    const colors = new Uint8Array(width * height * 3);
+    for (let at = 0; at < colors.length; at += 3) colors.set([20, 60, 100], at);
+    const image = doc.cos.allocateObject(cosStream(cosDict({ Type: cosName("XObject"), Subtype: cosName("Image"), Width: cosNumber(width), Height: cosNumber(height), BitsPerComponent: cosNumber(8), ColorSpace: cosName("DeviceRGB"), SMask: mask, Interpolate: { kind: "boolean", value: interpolate } }), colors));
+    dictSet(page.pageDict, "Resources", cosDict({ XObject: cosDict({ I: image }) }));
+    dictSet(page.pageDict, "Contents", doc.cos.allocateObject(cosStream(new TextEncoder().encode("4 0 0 3 0 0 cm /I Do"))));
+    return doc.save();
+  }
+  const args = ["-png", "-singlefile", "-r", "72", "in.pdf", "out"];
+  const reference = new Map([["in.pdf", maskedPdf(4, 3)]]);
+  assert.equal((await runPdftoppmCli(args, reference)).exitCode, 0);
+  const expected = decodePng(reference.get("out.png")!);
+  assert.ok(expected.data.some((value, i) => i % 4 !== 3 && value < 255));
+  const input = maskedPdf(1, 1), files = new Map([["in.pdf", input]]), f = await fixture(input, args);
+  assert.equal((await runPdftoppmCli(args, files)).exitCode, 0);
+  assert.equal((await createPdftoppmCommand().execute(f.context)).exitCode, 0);
+  for (const bytes of [files.get("out.png")!, await f.fs.readFile("/out.png")]) assert.deepEqual(decodePng(bytes), expected);
+  await f.clean();
+});

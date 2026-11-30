@@ -339,3 +339,46 @@ for (const name of ["jbig2-generic-stream.bin", "jbig2-mmr-stream.bin", "jbig2-s
     } finally { await image.close(); await f.close(); }
   });
 }
+
+it.each(["SMask", "Mask"])("preserves a higher-resolution %s in both decoders", async key => {
+  const alpha = [0, 255, 0, 255, 255, 0, 255, 0, 0, 255, 255, 0];
+  const f = await open(new Uint8Array([20, 60, 100]), cosDict({ Width: cosNumber(1), Height: cosNumber(1) }), (doc, dict) => {
+    dictSet(dict, key, doc.cos.allocateObject(cosStream(cosDict({ Width: cosNumber(4), Height: cosNumber(3), BitsPerComponent: cosNumber(8), ColorSpace: cosName("DeviceGray") }), new Uint8Array(alpha))));
+  });
+  const expected = new Uint8Array(alpha.flatMap(a => [20, 60, 100, key === "Mask" ? 255 - a : a]));
+  const image = await PdfRetainedDecodedImage.open(f.document, f.image, f.storage);
+  try {
+    expect([image.width, image.height]).toEqual([4, 3]);
+    expect(await collect(image.rows())).toEqual(expected);
+    expect([f.expected.width, f.expected.height]).toEqual([4, 3]);
+    expect(f.expected.rgba).toEqual(expected);
+  } finally { await image.close(); await f.close(); }
+});
+
+it.each([[1, 1], [4, 3], [4, 1], [1, 3]])("unmattes expanded and equal-size soft masks over %sx%s color samples", async (width, height) => {
+  const alpha = [0, 128, 255, 128, 255, 0, 128, 255, 0, 128, 255, 0];
+  const f = await open(new Uint8Array(width * height * 3).fill(192), cosDict({ Width: cosNumber(width), Height: cosNumber(height) }), (doc, dict) => {
+    dictSet(dict, "SMask", doc.cos.allocateObject(cosStream(cosDict({ Width: cosNumber(4), Height: cosNumber(3), BitsPerComponent: cosNumber(8), ColorSpace: cosName("DeviceGray"), Matte: cosArray([1, 1, 1].map(value => cosNumber(value))) }), new Uint8Array(alpha))));
+  });
+  const expected = new Uint8Array(alpha.flatMap(a => { const c = a === 128 ? 129 : 192; return [c, c, c, a]; }));
+  const image = await PdfRetainedDecodedImage.open(f.document, f.image, f.storage);
+  try {
+    expect([image.width, image.height]).toEqual([4, 3]);
+    expect(await collect(image.rows())).toEqual(expected);
+    expect(f.expected.rgba).toEqual(expected);
+  } finally { await image.close(); await f.close(); }
+});
+
+it("admits the combined mask dimensions before allocating output and cleans staging on rejection", async () => {
+  const f = await open(new Uint8Array(12).fill(60), cosDict({ Width: cosNumber(4), Height: cosNumber(1) }), (doc, dict) => {
+    dictSet(dict, "SMask", doc.cos.allocateObject(cosStream(cosDict({ Width: cosNumber(1), Height: cosNumber(4), BitsPerComponent: cosNumber(8), ColorSpace: cosName("DeviceGray") }), new Uint8Array([0, 128, 255, 0]))));
+  });
+  const baseline = await f.storage.fs.readdir("/scratch");
+  try {
+    await expect(PdfRetainedDecodedImage.open(f.document, f.image, f.storage, { maxOutputBytes: 63 })).rejects.toThrow("output byte limit");
+    expect(await f.storage.fs.readdir("/scratch")).toEqual(baseline);
+    const image = await PdfRetainedDecodedImage.open(f.document, f.image, f.storage, { applyMasks: false, maxOutputBytes: 16 });
+    try { expect([image.width, image.height]).toEqual([4, 1]); expect((await collect(image.rows())).length).toBe(16); }
+    finally { await image.close(); }
+  } finally { await f.close(); }
+});

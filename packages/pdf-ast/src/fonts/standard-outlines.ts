@@ -55,6 +55,8 @@ export function getStandardFontOutlines(name: string, options: Pick<PdfFontAlloc
       if ([...normalized].length === 1) aliases.set(normalized.codePointAt(0)!, gid);
       // Adobe names use the mathematical increment character for Greek Delta.
       if (glyphName === "Delta") aliases.set(0x0394, gid);
+      // An explicit PDF soft-hyphen glyph is visible, unlike a layout break hint.
+      if (glyphName === "hyphen") aliases.set(0x00ad, gid);
     }
   });
   for (const [codePoint, gid] of aliases) {

@@ -537,3 +537,10 @@ https://raw.githubusercontent.com/veraPDF/veraPDF-corpus/bb75f4f0073d9350dfd058c
 SHA-256: `b785fdf02882de8118332e05f64143ac2b6e37a801c6ceedb74ea88d0f5ab2dc`.
 It covers a centered table heading whose horizontal extent is disjoint from
 its column's body, and unchanged physical-layout extraction.
+
+`pdfjs-issue9084.pdf` is the unmodified Mozilla PDF.js regression fixture at
+revision `9e2f31c8438ce32e38c4ef686c4698778315e708`:
+https://raw.githubusercontent.com/mozilla/pdf.js/9e2f31c8438ce32e38c4ef686c4698778315e708/test/pdfs/issue9084.pdf
+SHA-256: `386a9969ea8387b99ee328e9a646d36f0037057318870b181f6b2120b2e6d4e8`.
+It covers visible soft hyphens in a nonembedded ArialMT CID font, while preserving
+U+00AD text extraction. The ASCII control changes only the final CMap mapping.

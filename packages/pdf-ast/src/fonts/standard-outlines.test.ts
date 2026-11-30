@@ -1,6 +1,14 @@
 import { expect, it } from "vitest";
 import { getStandardFontOutlines } from "./standard-outlines.js";
 
+it.each(["ArialMT", "Helvetica", "Times-Roman", "Courier"])("paints explicit soft hyphens with the %s fallback hyphen", name => {
+  const font = getStandardFontOutlines(name);
+  const hyphen = font.getGlyphOutline(0x2d);
+  expect(hyphen.length).toBeGreaterThan(0);
+  expect(font.getGlyphOutline(0xad)).toEqual(hyphen);
+  expect(font.getGlyphOutline(0x20)).toEqual([]);
+});
+
 it("supports canonical Unicode equivalents of Adobe glyph names", () => {
   const font = getStandardFontOutlines("Symbol");
   expect(font.getGlyphOutline(0x03a9)).toEqual(font.getGlyphOutline(0x2126));

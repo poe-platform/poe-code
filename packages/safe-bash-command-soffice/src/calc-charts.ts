@@ -578,14 +578,9 @@ export async function calcCharts(book: Workbook, sheet: Sheet, context: Capabili
         page.drawText(label, { x: horizontal(index) - measureStandard14TextWidth(label, "Helvetica", 8) / 2, y: bottom - 14, size: 8 });
       }
     } else if (cartesian) {
-      const left = plotX + 35, bottom = height - plotY - plotHeight + 30;
+      let left = plotX + 35;
+      const bottom = height - plotY - plotHeight + 30;
       const right = plotX + plotWidth - 8, top = height - plotY - 8;
-      if (!(right > left && top > bottom)) throw new Error("Invalid Calc line chart plot area");
-      if (!odf) {
-        const fill = child(child(plotNode, "spPr"), "solidFill");
-        const color = attributes(child(fill, "srgbClr")).val;
-        if (color) page.drawRect({ x: left, y: bottom, width: right - left, height: top - bottom, fill: rgb(`#${color}`) });
-      }
       let minimum = Infinity, maximum = -Infinity;
       for (const item of data) for (const value of item.numbers) { tick(); if (!Number.isFinite(value)) continue; minimum = Math.min(minimum, value); maximum = Math.max(maximum, value); }
       if (!Number.isFinite(minimum)) { minimum = 0; maximum = 1; }
@@ -604,11 +599,24 @@ export async function calcCharts(book: Workbook, sheet: Sheet, context: Capabili
       const reference = odf ? attributes(series)["values-cell-range-address"] : text(child(child(child(series, "val"), "numRef"), "f"));
       const format = (linked ? cells(reference, odf, includeHidden).find(({ cell }) => cell?.format)?.cell?.format : undefined)
         ?? explicitFormat ?? "General";
+      const ticks = [];
       for (let value = minimum; value <= maximum; value += spacing) {
+        tick();
+        const label = await formatting.format({ kind: "number", value: Number(value.toPrecision(8)) }, format, context, { dateSystem: book.dateSystem ?? "1900" });
+        const width = measureStandard14TextWidth(label, "Helvetica", 8);
+        ticks.push({ value, label, width });
+        left = Math.max(left, plotX + width + 5);
+      }
+      if (!(right > left && top > bottom)) throw new Error("Invalid Calc line chart plot area");
+      if (!odf) {
+        const fill = child(child(plotNode, "spPr"), "solidFill");
+        const color = attributes(child(fill, "srgbClr")).val;
+        if (color) page.drawRect({ x: left, y: bottom, width: right - left, height: top - bottom, fill: rgb(`#${color}`) });
+      }
+      for (const { value, label, width } of ticks) {
         tick(); const at = vertical(value);
         page.drawLine({ x1: left, y1: at, x2: right, y2: at, stroke: { r: 0.8, g: 0.8, b: 0.8 }, strokeWidth: 0.4 });
-        const label = await formatting.format({ kind: "number", value: Number(value.toPrecision(8)) }, format, context, { dateSystem: book.dateSystem ?? "1900" });
-        page.drawText(label, { x: left - measureStandard14TextWidth(label, "Helvetica", 8) - 5, y: at - 3, size: 8 });
+        page.drawText(label, { x: left - width - 5, y: at - 3, size: 8 });
       }
       page.drawLine({ x1: left, y1: bottom, x2: left, y2: top, strokeWidth: 0.5 });
       const count = Math.max(categories.length, ...data.map(item => item.numbers.length), 1);

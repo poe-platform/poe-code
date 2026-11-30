@@ -64,6 +64,12 @@ for (const exporter of ["ods", "xlsx", "libreoffice"]) for (const type of export
     const labels = drawText.mock.calls.map(call => String(call.arguments[0]).trim());
     assert.ok(labels.includes(currency ? "2,000,000 Ft" : "2000000"), JSON.stringify(labels));
     assert.ok(labels.includes(currency ? "- Ft" : "0"), JSON.stringify(labels));
+    for (const value of [0, 2000000, 4000000, 6000000, 8000000, 10000000]) {
+      const label = currency ? value === 0 ? "- Ft" : `${value.toLocaleString("en-US")} Ft` : String(value);
+      const call = drawText.mock.calls.find(call => String(call.arguments[0]).trim() === label);
+      assert.ok(call, `axis contains ${label}`);
+      assert.ok(call.arguments[1]!.x! >= 0, `${label} must fit inside the chart, x=${call.arguments[1]!.x}`);
+    }
     const output = route === "bytes" ? files.get("/chart.pdf")! : await filesystem.readFile("/chart.pdf");
     assert.ok(PdfDocument.load(output).extractText().includes("4,399,120 Ft"), "table cells retain their currency format");
     if (reference) assert.deepEqual(output, reference);

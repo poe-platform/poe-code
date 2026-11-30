@@ -183,7 +183,7 @@ export class Evaluator {
     return result;
   }
 
-  async sort(input: Candidate, expression: Expression, depth: number, variables: ReadonlyMap<string, Candidate>): Promise<YAMLSeq | YAMLMap> {
+  async sort(input: Candidate, expression: Expression, depth: number, variables: ReadonlyMap<string, Candidate[]>): Promise<YAMLSeq | YAMLMap> {
     const yaml = this.yaml;
     const base = dereference(input, yaml, this.work);
     if (!yaml.isCollection(base.node)) throw new MikeError(`cannot sort ${nodeTag(base.node, yaml)}, can only sort arrays or maps`);
@@ -657,16 +657,16 @@ export class Evaluator {
     return scalar(yaml, this.work, operator === "+" ? firstNumber + secondNumber : operator === "-" ? firstNumber - secondNumber : operator === "*" ? firstNumber * secondNumber : operator === "/" ? firstNumber / secondNumber : firstNumber % secondNumber, operator === "/" || nodeTag(left, yaml) === "!!float" || nodeTag(right, yaml) === "!!float");
   }
 
-  async run(expression: Expression, inputs: Candidate[], create = false, depth = 0, omitMissing = false, variables: ReadonlyMap<string, Candidate> = new Map()): Promise<Candidate[]> {
+  async run(expression: Expression, inputs: Candidate[], create = false, depth = 0, omitMissing = false, variables: ReadonlyMap<string, Candidate[]> = new Map()): Promise<Candidate[]> {
     this.work.depth(depth);
     { const t = this.work.tick(); if (t) await t; }
     const next = (body: Expression, values = inputs, writable = create, readOnly = omitMissing) => this.run(body, values, writable, depth + 1, readOnly, variables);
     const yaml = this.yaml;
     if (expression.kind === "variable") {
       const bound = variables.get(expression.name);
-      if (!bound || omitMissing && bound.missing) return [];
+      if (!bound || omitMissing && bound[0]!.missing) return [];
       this.work.node();
-      return [{ ...bound, copiedChildren: true }];
+      return bound;
     }
     if (expression.kind === "bind" || expression.kind === "reduce") {
       const output: Candidate[] = [];
@@ -676,7 +676,7 @@ export class Evaluator {
         const items = await next(expression.source, inputs, false);
         let accumulator = await next(expression.initial, inputs.slice(0, 1), false);
         for (const item of items) {
-          scoped.set(expression.name, item);
+          scoped.set(expression.name, [{ ...item, copiedChildren: true }]);
           accumulator = await this.run(expression.body, accumulator, create, depth + 1, omitMissing, scoped);
         }
         return accumulator;
@@ -684,7 +684,7 @@ export class Evaluator {
       const groups = inputs.every(input => input.isDocumentRoot) ? [inputs] : inputs.map(input => [input]);
       for (const group of groups) {
         for (const item of await next(expression.source, group, false)) {
-          scoped.set(expression.name, item);
+          scoped.set(expression.name, [{ ...item, copiedChildren: true }]);
           output.push(...await this.run(expression.body, group, create, depth + 1, omitMissing, scoped));
         }
       }
@@ -861,8 +861,10 @@ export class Evaluator {
       if (operator === ",") {
         const left = await next(expression.left);
         const right = await next(expression.right);
-        this.work.node(left.length + right.length);
-        return [...left, ...right];
+        // Native comma appends a shared result list only once, but always creates
+        // a new list. Separate selections and equal values remain separate.
+        this.work.node(left.length + (left === right ? 0 : right.length));
+        return left === right ? [...left] : [...left, ...right];
       }
       if (["=", "=c", "|=", "+=", "-=", "*="].includes(operator)) {
         const attribute = expression.left.kind === "pipe" && expression.left.right.kind === "call" && ["tag", "style"].includes(expression.left.right.name) ? expression.left.right.name : undefined;

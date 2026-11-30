@@ -1,0 +1,602 @@
+[
+  {
+    "args": [
+      "eval",
+      "-ojson",
+      "-I0",
+      "(.a,.b) | [.,.]"
+    ],
+    "input": "a: 1\nb: 10\n---\na: 2\nb: 20\n",
+    "exitCode": 0,
+    "stdout": "[1]\n[10]\n[2]\n[20]\n",
+    "stderr": ""
+  },
+  {
+    "args": [
+      "eval",
+      "-ojson",
+      "-I0",
+      "[.,.]"
+    ],
+    "input": "a: 1\nb: 10\n---\na: 2\nb: 20\n",
+    "exitCode": 0,
+    "stdout": "[{\"a\":1,\"b\":10}]\n[{\"a\":2,\"b\":20}]\n",
+    "stderr": ""
+  },
+  {
+    "args": [
+      "eval",
+      "-ojson",
+      "-I0",
+      "[.a,.a]"
+    ],
+    "input": "a: 1\nb: 10\n---\na: 2\nb: 20\n",
+    "exitCode": 0,
+    "stdout": "[1,1]\n[2,2]\n",
+    "stderr": ""
+  },
+  {
+    "args": [
+      "eval",
+      "-ojson",
+      "-I0",
+      "[.a,.b]"
+    ],
+    "input": "a: 1\nb: 10\n---\na: 2\nb: 20\n",
+    "exitCode": 0,
+    "stdout": "[1,10]\n[2,20]\n",
+    "stderr": ""
+  },
+  {
+    "args": [
+      "eval",
+      "-ojson",
+      "-I0",
+      "[.a | (.,.)]"
+    ],
+    "input": "a: 1\nb: 10\n---\na: 2\nb: 20\n",
+    "exitCode": 0,
+    "stdout": "[1]\n[2]\n",
+    "stderr": ""
+  },
+  {
+    "args": [
+      "eval",
+      "-ojson",
+      "-I0",
+      "[.a | (.,.,.)]"
+    ],
+    "input": "a: 1\nb: 10\n---\na: 2\nb: 20\n",
+    "exitCode": 0,
+    "stdout": "[1,1]\n[2,2]\n",
+    "stderr": ""
+  },
+  {
+    "args": [
+      "eval",
+      "-ojson",
+      "-I0",
+      "[(.,.) | .a]"
+    ],
+    "input": "a: 1\nb: 10\n---\na: 2\nb: 20\n",
+    "exitCode": 0,
+    "stdout": "[1]\n[2]\n",
+    "stderr": ""
+  },
+  {
+    "args": [
+      "eval",
+      "-ojson",
+      "-I0",
+      "[(.a,.b) | [.,.]]"
+    ],
+    "input": "a: 1\nb: 10\n---\na: 2\nb: 20\n",
+    "exitCode": 0,
+    "stdout": "[[1],[10]]\n[[2],[20]]\n",
+    "stderr": ""
+  },
+  {
+    "args": [
+      "eval",
+      "-ojson",
+      "-I0",
+      ".,."
+    ],
+    "input": "a: 1\nb: 10\n---\na: 2\nb: 20\n",
+    "exitCode": 0,
+    "stdout": "{\"a\":1,\"b\":10}\n{\"a\":2,\"b\":20}\n",
+    "stderr": ""
+  },
+  {
+    "args": [
+      "eval",
+      "-ojson",
+      "-I0",
+      "[.a | (.,select(true))]"
+    ],
+    "input": "a: 1\nb: 10\n---\na: 2\nb: 20\n",
+    "exitCode": 0,
+    "stdout": "[1,1]\n[2,2]\n",
+    "stderr": ""
+  },
+  {
+    "args": [
+      "eval",
+      "-ojson",
+      "-I0",
+      "[.a | (select(true),select(true))]"
+    ],
+    "input": "a: 1\nb: 10\n---\na: 2\nb: 20\n",
+    "exitCode": 0,
+    "stdout": "[1,1]\n[2,2]\n",
+    "stderr": ""
+  },
+  {
+    "args": [
+      "eval",
+      "-ojson",
+      "-I0",
+      ".a as $x | [$x,$x]"
+    ],
+    "input": "a: 1\nb: 10\n---\na: 2\nb: 20\n",
+    "exitCode": 0,
+    "stdout": "[1]\n[2]\n",
+    "stderr": ""
+  },
+  {
+    "args": [
+      "eval",
+      "-ojson",
+      "-I0",
+      ".a | . as $x | [.,$x]"
+    ],
+    "input": "a: 1\nb: 10\n---\na: 2\nb: 20\n",
+    "exitCode": 0,
+    "stdout": "[1,1]\n[2,2]\n",
+    "stderr": ""
+  },
+  {
+    "args": [
+      "eval",
+      "-ojson",
+      "-I0",
+      ".a as $x | [$x | ., $x]"
+    ],
+    "input": "a: 1\nb: 10\n---\na: 2\nb: 20\n",
+    "exitCode": 0,
+    "stdout": "[1]\n[2]\n",
+    "stderr": ""
+  },
+  {
+    "args": [
+      "eval",
+      "-ojson",
+      "-I0",
+      "[. | ., . | .]"
+    ],
+    "input": "a: 1\nb: 10\n---\na: 2\nb: 20\n",
+    "exitCode": 0,
+    "stdout": "[{\"a\":1,\"b\":10}]\n[{\"a\":2,\"b\":20}]\n",
+    "stderr": ""
+  },
+  {
+    "args": [
+      "eval",
+      "-ojson",
+      "-I0",
+      "[(.,.),(.,.)]"
+    ],
+    "input": "a: 1\nb: 10\n---\na: 2\nb: 20\n",
+    "exitCode": 0,
+    "stdout": "[{\"a\":1,\"b\":10},{\"a\":1,\"b\":10}]\n[{\"a\":2,\"b\":20},{\"a\":2,\"b\":20}]\n",
+    "stderr": ""
+  },
+  {
+    "args": [
+      "eval-all",
+      "-ojson",
+      "-I0",
+      "(.a,.b) | [.,.]"
+    ],
+    "input": "a: 1\nb: 10\n---\na: 2\nb: 20\n",
+    "exitCode": 0,
+    "stdout": "[1]\n[2]\n[10]\n[20]\n",
+    "stderr": ""
+  },
+  {
+    "args": [
+      "eval-all",
+      "-ojson",
+      "-I0",
+      "[.,.]"
+    ],
+    "input": "a: 1\nb: 10\n---\na: 2\nb: 20\n",
+    "exitCode": 0,
+    "stdout": "[{\"a\":1,\"b\":10},{\"a\":2,\"b\":20}]\n",
+    "stderr": ""
+  },
+  {
+    "args": [
+      "eval-all",
+      "-ojson",
+      "-I0",
+      "[.a,.a]"
+    ],
+    "input": "a: 1\nb: 10\n---\na: 2\nb: 20\n",
+    "exitCode": 0,
+    "stdout": "[1,1,2,2]\n",
+    "stderr": ""
+  },
+  {
+    "args": [
+      "eval-all",
+      "-ojson",
+      "-I0",
+      "[.a,.b]"
+    ],
+    "input": "a: 1\nb: 10\n---\na: 2\nb: 20\n",
+    "exitCode": 0,
+    "stdout": "[1,10,2,20]\n",
+    "stderr": ""
+  },
+  {
+    "args": [
+      "eval-all",
+      "-ojson",
+      "-I0",
+      "[.a | (.,.)]"
+    ],
+    "input": "a: 1\nb: 10\n---\na: 2\nb: 20\n",
+    "exitCode": 0,
+    "stdout": "[1,2]\n",
+    "stderr": ""
+  },
+  {
+    "args": [
+      "eval-all",
+      "-ojson",
+      "-I0",
+      "[.a | (.,.,.)]"
+    ],
+    "input": "a: 1\nb: 10\n---\na: 2\nb: 20\n",
+    "exitCode": 0,
+    "stdout": "[1,1,2,2]\n",
+    "stderr": ""
+  },
+  {
+    "args": [
+      "eval-all",
+      "-ojson",
+      "-I0",
+      "[(.,.) | .a]"
+    ],
+    "input": "a: 1\nb: 10\n---\na: 2\nb: 20\n",
+    "exitCode": 0,
+    "stdout": "[1,2]\n",
+    "stderr": ""
+  },
+  {
+    "args": [
+      "eval-all",
+      "-ojson",
+      "-I0",
+      "[(.a,.b) | [.,.]]"
+    ],
+    "input": "a: 1\nb: 10\n---\na: 2\nb: 20\n",
+    "exitCode": 0,
+    "stdout": "[[1],[10],[2],[20]]\n",
+    "stderr": ""
+  },
+  {
+    "args": [
+      "eval-all",
+      "-ojson",
+      "-I0",
+      ".,."
+    ],
+    "input": "a: 1\nb: 10\n---\na: 2\nb: 20\n",
+    "exitCode": 0,
+    "stdout": "{\"a\":1,\"b\":10}\n{\"a\":2,\"b\":20}\n",
+    "stderr": ""
+  },
+  {
+    "args": [
+      "eval-all",
+      "-ojson",
+      "-I0",
+      "[.a | (.,select(true))]"
+    ],
+    "input": "a: 1\nb: 10\n---\na: 2\nb: 20\n",
+    "exitCode": 0,
+    "stdout": "[1,1,2,2]\n",
+    "stderr": ""
+  },
+  {
+    "args": [
+      "eval-all",
+      "-ojson",
+      "-I0",
+      "[.a | (select(true),select(true))]"
+    ],
+    "input": "a: 1\nb: 10\n---\na: 2\nb: 20\n",
+    "exitCode": 0,
+    "stdout": "[1,1,2,2]\n",
+    "stderr": ""
+  },
+  {
+    "args": [
+      "eval-all",
+      "-ojson",
+      "-I0",
+      ".a as $x | [$x,$x]"
+    ],
+    "input": "a: 1\nb: 10\n---\na: 2\nb: 20\n",
+    "exitCode": 0,
+    "stdout": "[1,1]\n[2,2]\n",
+    "stderr": ""
+  },
+  {
+    "args": [
+      "eval-all",
+      "-ojson",
+      "-I0",
+      ".a | . as $x | [.,$x]"
+    ],
+    "input": "a: 1\nb: 10\n---\na: 2\nb: 20\n",
+    "exitCode": 0,
+    "stdout": "[1,1]\n[2,2]\n",
+    "stderr": ""
+  },
+  {
+    "args": [
+      "eval-all",
+      "-ojson",
+      "-I0",
+      ".a as $x | [$x | ., $x]"
+    ],
+    "input": "a: 1\nb: 10\n---\na: 2\nb: 20\n",
+    "exitCode": 0,
+    "stdout": "[1,1]\n[2,2]\n",
+    "stderr": ""
+  },
+  {
+    "args": [
+      "eval-all",
+      "-ojson",
+      "-I0",
+      "[. | ., . | .]"
+    ],
+    "input": "a: 1\nb: 10\n---\na: 2\nb: 20\n",
+    "exitCode": 0,
+    "stdout": "[{\"a\":1,\"b\":10},{\"a\":2,\"b\":20}]\n",
+    "stderr": ""
+  },
+  {
+    "args": [
+      "eval-all",
+      "-ojson",
+      "-I0",
+      "[(.,.),(.,.)]"
+    ],
+    "input": "a: 1\nb: 10\n---\na: 2\nb: 20\n",
+    "exitCode": 0,
+    "stdout": "[{\"a\":1,\"b\":10},{\"a\":1,\"b\":10},{\"a\":2,\"b\":20},{\"a\":2,\"b\":20}]\n",
+    "stderr": ""
+  },
+  {
+    "args": [
+      "eval",
+      "-ojson",
+      "-I0",
+      "[1,1]"
+    ],
+    "input": "a: 1\nb: 1\n",
+    "exitCode": 0,
+    "stdout": "[1,1]\n",
+    "stderr": ""
+  },
+  {
+    "args": [
+      "eval",
+      "-ojson",
+      "-I0",
+      "[.a,.b]"
+    ],
+    "input": "a: 1\nb: 1\n",
+    "exitCode": 0,
+    "stdout": "[1,1]\n",
+    "stderr": ""
+  },
+  {
+    "args": [
+      "eval",
+      "-ojson",
+      "-I0",
+      "[.a,.a]"
+    ],
+    "input": "a: 1\nb: 1\n",
+    "exitCode": 0,
+    "stdout": "[1,1]\n",
+    "stderr": ""
+  },
+  {
+    "args": [
+      "eval",
+      "-ojson",
+      "-I0",
+      "[.[] | (.,.)]"
+    ],
+    "input": "a: 1\nb: 1\n",
+    "exitCode": 0,
+    "stdout": "[1,1]\n",
+    "stderr": ""
+  },
+  {
+    "args": [
+      "eval",
+      "-ojson",
+      "-I0",
+      "[.a + 0,.a + 0]"
+    ],
+    "input": "a: 1\nb: 1\n",
+    "exitCode": 0,
+    "stdout": "[1,1]\n",
+    "stderr": ""
+  },
+  {
+    "args": [
+      "eval-all",
+      "-ojson",
+      "-I0",
+      "[1,1]"
+    ],
+    "input": "a: 1\nb: 1\n",
+    "exitCode": 0,
+    "stdout": "[1,1]\n",
+    "stderr": ""
+  },
+  {
+    "args": [
+      "eval-all",
+      "-ojson",
+      "-I0",
+      "[.a,.b]"
+    ],
+    "input": "a: 1\nb: 1\n",
+    "exitCode": 0,
+    "stdout": "[1,1]\n",
+    "stderr": ""
+  },
+  {
+    "args": [
+      "eval-all",
+      "-ojson",
+      "-I0",
+      "[.a,.a]"
+    ],
+    "input": "a: 1\nb: 1\n",
+    "exitCode": 0,
+    "stdout": "[1,1]\n",
+    "stderr": ""
+  },
+  {
+    "args": [
+      "eval-all",
+      "-ojson",
+      "-I0",
+      "[.[] | (.,.)]"
+    ],
+    "input": "a: 1\nb: 1\n",
+    "exitCode": 0,
+    "stdout": "[1,1]\n",
+    "stderr": ""
+  },
+  {
+    "args": [
+      "eval-all",
+      "-ojson",
+      "-I0",
+      "[.a + 0,.a + 0]"
+    ],
+    "input": "a: 1\nb: 1\n",
+    "exitCode": 0,
+    "stdout": "[1,1]\n",
+    "stderr": ""
+  },
+  {
+    "args": [
+      "eval",
+      "-ojson",
+      "-I0",
+      "[.,.]"
+    ],
+    "input": "1\n---\n1\n",
+    "exitCode": 0,
+    "stdout": "[1]\n[1]\n",
+    "stderr": ""
+  },
+  {
+    "args": [
+      "eval",
+      "-ojson",
+      "-I0",
+      "[.]"
+    ],
+    "input": "1\n---\n1\n",
+    "exitCode": 0,
+    "stdout": "[1]\n[1]\n",
+    "stderr": ""
+  },
+  {
+    "args": [
+      "eval-all",
+      "-ojson",
+      "-I0",
+      "[.,.]"
+    ],
+    "input": "1\n---\n1\n",
+    "exitCode": 0,
+    "stdout": "[1,1]\n",
+    "stderr": ""
+  },
+  {
+    "args": [
+      "eval-all",
+      "-ojson",
+      "-I0",
+      "[.]"
+    ],
+    "input": "1\n---\n1\n",
+    "exitCode": 0,
+    "stdout": "[1,1]\n",
+    "stderr": ""
+  },
+  {
+    "args": [
+      "eval",
+      "-ojson",
+      "-I0",
+      "[.a[] | (.,.)]"
+    ],
+    "input": "a: [1, 1]\n",
+    "exitCode": 0,
+    "stdout": "[1,1]\n",
+    "stderr": ""
+  },
+  {
+    "args": [
+      "eval",
+      "-ojson",
+      "-I0",
+      "[.a | (.,.)]"
+    ],
+    "input": "a: [1, 1]\n",
+    "exitCode": 0,
+    "stdout": "[[1,1]]\n",
+    "stderr": ""
+  },
+  {
+    "args": [
+      "eval-all",
+      "-ojson",
+      "-I0",
+      "[.a[] | (.,.)]"
+    ],
+    "input": "a: [1, 1]\n",
+    "exitCode": 0,
+    "stdout": "[1,1]\n",
+    "stderr": ""
+  },
+  {
+    "args": [
+      "eval-all",
+      "-ojson",
+      "-I0",
+      "[.a | (.,.)]"
+    ],
+    "input": "a: [1, 1]\n",
+    "exitCode": 0,
+    "stdout": "[[1,1]]\n",
+    "stderr": ""
+  }
+]

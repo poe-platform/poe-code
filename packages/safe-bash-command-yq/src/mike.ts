@@ -126,7 +126,7 @@ async function runCommand(context: CommandContext, limits: MikeLimits, work: Nat
         work.output(utf8ByteLength(text));
         if (splitProgram) {
           const [index] = await evaluator.run({kind: "literal", value: BigInt(splitIndex++)}, []);
-          const names = await evaluator.run(splitProgram, [candidate], false, 0, false, new Map([["index", index!]]));
+          const names = await evaluator.run(splitProgram, [candidate], false, 0, false, new Map([["index", [{ ...index!, copiedChildren: true }]]]));
           const first = names[0] && dereference(names[0], yaml, work);
           const name = first && work.emptyMapLiterals.has(first.node) ? "{}" : first && yaml.isScalar(first.node) ? first.node.source ?? String(first.node.value) : "";
           const path = pathOf(context, `${name}.${output === "yaml" ? "yml" : output}`);

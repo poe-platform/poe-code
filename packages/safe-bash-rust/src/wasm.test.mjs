@@ -10,6 +10,7 @@ import "./yq-dot-paths.wasm.test.mjs";
 import "./yq-empty-binary-context.wasm.test.mjs";
 import "./yq-empty-filtered-collection.wasm.test.mjs";
 import "./yq-eval-all.wasm.test.mjs";
+import "./yq-collection-identity.wasm.test.mjs";
 import "./yq-expression-escapes.wasm.test.mjs";
 import "./yq-float-tags.wasm.test.mjs";
 import "./yq-indent.wasm.test.mjs";

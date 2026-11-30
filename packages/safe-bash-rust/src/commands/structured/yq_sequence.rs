@@ -441,6 +441,17 @@ impl Candidate {
 type Flow = Result<ControlFlow<()>, JqFault>;
 type Emit<'a> = dyn FnMut(Candidate) -> Flow + 'a;
 
+// Native comma compares matching-list identity, not candidate values. Identity
+// and variables reuse lists; selectors and comma itself produce fresh lists.
+#[derive(PartialEq)]
+enum MatchingList {
+    Input,
+    Variable(String),
+    Fresh,
+}
+
+type Evaluation = Result<ControlFlow<(), MatchingList>, JqFault>;
+
 pub(super) fn number(text: &str) -> Option<JVal> {
     if let Some(digits) = text.strip_prefix("0x").or_else(|| text.strip_prefix("0X")) {
         if digits.is_empty() || !digits.bytes().all(|byte| byte.is_ascii_hexdigit()) {
@@ -551,7 +562,10 @@ fn arithmetic_style(
                 style.string_tagged.get()
                     || style.custom_tagged
                     || style.typed.is_some()
-                    || style.float.as_ref().is_some_and(|scalar| scalar.tagged.get())
+                    || style
+                        .float
+                        .as_ref()
+                        .is_some_and(|scalar| scalar.tagged.get())
             }),
             source.and_then(|style| style.block.get()),
             false,
@@ -594,8 +608,12 @@ pub(super) fn arithmetic(
                 | (JVal::Number(_, _) | JVal::Bool(_), JVal::Str(_))
         )
     {
-        let left = spelling.0.map_or_else(|| left.to_raw_string(true, false), str::to_owned);
-        let right = spelling.1.map_or_else(|| right.to_raw_string(true, false), str::to_owned);
+        let left = spelling
+            .0
+            .map_or_else(|| left.to_raw_string(true, false), str::to_owned);
+        let right = spelling
+            .1
+            .map_or_else(|| right.to_raw_string(true, false), str::to_owned);
         if left
             .len()
             .checked_add(right.len())
@@ -892,7 +910,7 @@ pub(super) fn visit(
         },
     );
     yq.next.set(next_document);
-    result
+    result.map(|flow| flow.map_continue(|_| ()))
 }
 
 pub(super) fn split_name(
@@ -920,7 +938,8 @@ pub(super) fn split_name(
         std::slice::from_ref(input),
         vars,
         &BTreeMap::from([("index".into(), index)]),
-    )?;
+    )?
+    .0;
     Ok(candidates
         .first()
         .map_or_else(String::new, |candidate| match &*candidate.value {
@@ -1456,10 +1475,10 @@ fn collect(
     inputs: &[Candidate],
     vars: &JqScope<'_>,
     bindings: &BTreeMap<String, Candidate>,
-) -> Result<Vec<Candidate>, JqFault> {
+) -> Result<(Vec<Candidate>, MatchingList), JqFault> {
     let mut output = Vec::new();
     let mut remaining = vars.max_value_bytes;
-    let _ = evaluate(expression, inputs, vars, bindings, &mut |candidate| {
+    let flow = evaluate(expression, inputs, vars, bindings, &mut |candidate| {
         charge(&candidate.value, &mut remaining)?;
         for key in &candidate.path {
             charge(key, &mut remaining)?;
@@ -1473,7 +1492,7 @@ fn collect(
         output.push(candidate);
         Ok(ControlFlow::Continue(()))
     })?;
-    Ok(output)
+    Ok((output, flow.continue_value().unwrap_or(MatchingList::Fresh)))
 }
 
 fn evaluate(
@@ -1482,7 +1501,7 @@ fn evaluate(
     vars: &JqScope<'_>,
     bindings: &BTreeMap<String, Candidate>,
     emit: &mut Emit<'_>,
-) -> Flow {
+) -> Evaluation {
     vars.check_stack()?;
     vars.remaining_loop_iterations.set(
         vars.remaining_loop_iterations
@@ -1493,18 +1512,28 @@ fn evaluate(
     let expression = expression.trim();
     // Mike yq's comma has lower precedence than its pipeline operator.
     if let Some(branches) = split_jq_top(expression, ',') {
-        for branch in branches {
-            if evaluate(&branch, inputs, vars, bindings, emit)?.is_break() {
-                return Ok(ControlFlow::Break(()));
+        let mut previous = MatchingList::Fresh;
+        for (index, branch) in branches.iter().enumerate() {
+            let (candidates, matching) = collect(branch, inputs, vars, bindings)?;
+            // The first comma always creates a new list. Later commas must append
+            // even when their RHS returns the original input or variable list.
+            if index != 1 || matching == MatchingList::Fresh || matching != previous {
+                for candidate in candidates {
+                    if emit(candidate)?.is_break() {
+                        return Ok(ControlFlow::Break(()));
+                    }
+                }
             }
+            previous = matching;
         }
-        return Ok(ControlFlow::Continue(()));
+        return Ok(ControlFlow::Continue(MatchingList::Fresh));
     }
     if let Some(stages) = split_jq_top(expression, '|')
         // Path metadata still needs the expression before the pipe.
         && !(stages.len() == 2 && matches!(stages[1].as_str(), "anchor" | "alias" | "style"))
     {
         let mut current = inputs.to_vec();
+        let mut matching = MatchingList::Input;
         for (index, stage) in stages[..stages.len() - 1].iter().enumerate() {
             if let Some((source, target)) = super::split_jq_binary_right(stage, " as ")
                 && let Some(name) = target.trim().strip_prefix('$')
@@ -1519,7 +1548,7 @@ fn evaluate(
                     current.chunks(1).collect()
                 };
                 for group in groups {
-                    for mut candidate in collect(&source, group, vars, bindings)? {
+                    for mut candidate in collect(&source, group, vars, bindings)?.0 {
                         candidate.parsed_children = false;
                         let mut scoped = bindings.clone();
                         let mut bound_vars = vars.clone();
@@ -1532,11 +1561,23 @@ fn evaluate(
                         }
                     }
                 }
-                return Ok(ControlFlow::Continue(()));
+                return Ok(ControlFlow::Continue(MatchingList::Fresh));
             }
-            current = collect(stage, &current, vars, bindings)?;
+            let (values, stage_matching) = collect(stage, &current, vars, bindings)?;
+            current = values;
+            if stage_matching != MatchingList::Input {
+                matching = stage_matching;
+            }
         }
-        return evaluate(stages.last().unwrap(), &current, vars, bindings, emit);
+        return evaluate(stages.last().unwrap(), &current, vars, bindings, emit).map(|flow| {
+            flow.map_continue(|last| {
+                if last == MatchingList::Input {
+                    matching
+                } else {
+                    last
+                }
+            })
+        });
     }
     if is_matching_outer_delim(expression, '(', ')') {
         return evaluate(
@@ -1546,6 +1587,14 @@ fn evaluate(
             bindings,
             emit,
         );
+    }
+    if expression == "." {
+        for input in inputs {
+            if emit(input.clone())?.is_break() {
+                return Ok(ControlFlow::Break(()));
+            }
+        }
+        return Ok(ControlFlow::Continue(MatchingList::Input));
     }
     if expression == "... style = \"\"" || expression == PRETTY_PRINT {
         for input in inputs {
@@ -1557,7 +1606,7 @@ fn evaluate(
                 return Ok(ControlFlow::Break(()));
             }
         }
-        return Ok(ControlFlow::Continue(()));
+        return Ok(ControlFlow::Continue(MatchingList::Fresh));
     }
     if is_matching_outer_delim(expression, '[', ']') {
         if inputs.is_empty() {
@@ -1574,7 +1623,8 @@ fn evaluate(
                 origin: 0,
                 scalar_text: None,
                 style: None,
-            });
+            })
+            .map(|flow| flow.map_continue(|()| MatchingList::Fresh));
         }
         let body = expression[1..expression.len() - 1].trim();
         let together = inputs.iter().all(|candidate| candidate.root);
@@ -1629,7 +1679,7 @@ fn evaluate(
                 return Ok(ControlFlow::Break(()));
             }
         }
-        return Ok(ControlFlow::Continue(()));
+        return Ok(ControlFlow::Continue(MatchingList::Fresh));
     }
     if is_matching_outer_delim(expression, '{', '}') {
         let body = expression[1..expression.len() - 1].trim();
@@ -1657,7 +1707,8 @@ fn evaluate(
                 value: Rc::new(JVal::Object(Vec::new())),
                 scalar_text: Some(Rc::from("{}")),
                 ..empty
-            });
+            })
+            .map(|flow| flow.map_continue(|()| MatchingList::Fresh));
         }
         for group in inputs.chunks(1).chain(inputs.is_empty().then_some(inputs)) {
             let input = group.first().unwrap_or(&empty);
@@ -1695,6 +1746,7 @@ fn evaluate(
                     vec![JVal::Str(key)]
                 } else {
                     collect(key, group, vars, bindings)?
+                        .0
                         .into_iter()
                         .map(|candidate| Rc::unwrap_or_clone(candidate.value))
                         .collect()
@@ -1716,7 +1768,7 @@ fn evaluate(
                             } else {
                                 filter.to_owned()
                             };
-                            collect(&expression, group, vars, bindings)?
+                            collect(&expression, group, vars, bindings)?.0
                         } else {
                             vec![input.indexed(key)?]
                         };
@@ -1738,7 +1790,7 @@ fn evaluate(
                 }
             }
         }
-        return Ok(ControlFlow::Continue(()));
+        return Ok(ControlFlow::Continue(MatchingList::Fresh));
     }
     if let Some(jq_parser::Binary::Pair(left, op, right)) = jq_parser::binary(expression, true)
         && matches!(op, "=" | "|=" | "+=" | "-=" | "*=" | "%=")
@@ -1833,7 +1885,7 @@ fn evaluate(
                 }
             }
         }
-        return Ok(ControlFlow::Continue(()));
+        return Ok(ControlFlow::Continue(MatchingList::Fresh));
     }
     if let Some(jq_parser::Binary::Pair(left, op, right)) = jq_parser::binary(expression, true)
         && matches!(
@@ -1864,7 +1916,7 @@ fn evaluate(
             .chunks(width)
             .chain(inputs.is_empty().then_some(inputs))
         {
-            let mut left = collect(left, group, vars, bindings)?;
+            let mut left = collect(left, group, vars, bindings)?.0;
             if op == "+" {
                 left.retain(|candidate| !candidate.missing);
             }
@@ -1882,7 +1934,7 @@ fn evaluate(
                     let mut values = if candidate.is_some_and(Candidate::truthy) {
                         vec![candidate.unwrap().clone()]
                     } else {
-                        collect(right, group, vars, bindings)?
+                        collect(right, group, vars, bindings)?.0
                     };
                     if values.is_empty()
                         && let Some(candidate) = candidate
@@ -1938,7 +1990,7 @@ fn evaluate(
                         }
                         continue;
                     }
-                    let right = collect(right, group, vars, bindings)?;
+                    let right = collect(right, group, vars, bindings)?.0;
                     if right.is_empty() && emit_bool(false)?.is_break() {
                         return Ok(ControlFlow::Break(()));
                     }
@@ -1950,7 +2002,7 @@ fn evaluate(
                 }
                 continue;
             }
-            let mut right = collect(right, group, vars, bindings)?;
+            let mut right = collect(right, group, vars, bindings)?.0;
             if op == "+" {
                 right.retain(|candidate| !candidate.missing);
             }
@@ -2097,7 +2149,7 @@ fn evaluate(
                 return Ok(ControlFlow::Break(()));
             }
         }
-        return Ok(ControlFlow::Continue(()));
+        return Ok(ControlFlow::Continue(MatchingList::Fresh));
     }
     if let Some(value) =
         number(expression).or_else(|| super::parse_single_json_strict(expression).ok())
@@ -2123,7 +2175,7 @@ fn evaluate(
                 return Ok(ControlFlow::Break(()));
             }
         }
-        return Ok(ControlFlow::Continue(()));
+        return Ok(ControlFlow::Continue(MatchingList::Fresh));
     }
     let (name, argument) = expression
         .find('(')
@@ -2183,7 +2235,7 @@ fn evaluate(
                 return Ok(ControlFlow::Break(()));
             }
         }
-        return Ok(ControlFlow::Continue(()));
+        return Ok(ControlFlow::Continue(MatchingList::Fresh));
     }
     if name == "map"
         && let Some(argument) = argument
@@ -2208,7 +2260,7 @@ fn evaluate(
                 return Ok(ControlFlow::Break(()));
             }
         }
-        return Ok(ControlFlow::Continue(()));
+        return Ok(ControlFlow::Continue(MatchingList::Fresh));
     }
     if name == "select"
         && let Some(argument) = argument.filter(|argument| !argument.is_empty())
@@ -2232,7 +2284,7 @@ fn evaluate(
                 return Ok(ControlFlow::Break(()));
             }
         }
-        return Ok(ControlFlow::Continue(()));
+        return Ok(ControlFlow::Continue(MatchingList::Fresh));
     }
     if name == "not" && argument.is_none()
         || matches!(name, "any" | "all") && argument.is_none()
@@ -2261,7 +2313,7 @@ fn evaluate(
                     );
                     let member = input.selected(value.clone(), &index.to_string());
                     let values = if let Some(argument) = argument {
-                        collect(argument, std::slice::from_ref(&member), vars, bindings)?
+                        collect(argument, std::slice::from_ref(&member), vars, bindings)?.0
                     } else {
                         vec![member]
                     };
@@ -2291,13 +2343,13 @@ fn evaluate(
                 return Ok(ControlFlow::Break(()));
             }
         }
-        return Ok(ControlFlow::Continue(()));
+        return Ok(ControlFlow::Continue(MatchingList::Fresh));
     }
     if name == "error" {
         let Some(argument) = argument.filter(|argument| !argument.is_empty()) else {
             return Err("'error' expects 1 arg but received none".into());
         };
-        let candidates = collect(argument, inputs, vars, bindings)?;
+        let candidates = collect(argument, inputs, vars, bindings)?.0;
         let Some(candidate) = candidates.first() else {
             return Err("aborted".into());
         };
@@ -2318,7 +2370,9 @@ fn evaluate(
         if let Some(candidate) = bindings.get(&variable[..end]) {
             let suffix = &variable[end..];
             if suffix.is_empty() {
-                return emit(candidate.clone());
+                return emit(candidate.clone()).map(|flow| {
+                    flow.map_continue(|()| MatchingList::Variable(variable[..end].into()))
+                });
             }
             if suffix.starts_with(['.', '[']) {
                 let path = if suffix.starts_with('[') {
@@ -2354,7 +2408,7 @@ fn evaluate(
             Err(JqFault::Error(5, _) | JqFault::Input(_, _))
                 if vars.inputs.borrow().file_error.is_none() =>
             {
-                Ok(ControlFlow::Continue(()))
+                Ok(ControlFlow::Continue(MatchingList::Fresh))
             }
             result => result,
         };
@@ -2468,6 +2522,7 @@ fn evaluate(
                                 emit(selected)
                             },
                         )
+                        .map(|flow| flow.map_continue(|_| ()))
                     },
                 ),
                 Subscript::Slice(start, end) => evaluate(
@@ -2485,7 +2540,8 @@ fn evaluate(
                                 std::slice::from_ref(&candidate),
                                 vars,
                                 bindings,
-                            )?;
+                            )?
+                            .0;
                             if matches.len() != 1 {
                                 return Err(format!(
                                     "expected to find 1 number, got {} instead",
@@ -2544,7 +2600,7 @@ fn evaluate(
                 return Ok(flow);
             }
         }
-        return Ok(ControlFlow::Continue(()));
+        return Ok(ControlFlow::Continue(MatchingList::Fresh));
     }
     for input in inputs {
         let yq = vars.yq.unwrap();
@@ -2648,5 +2704,5 @@ fn evaluate(
             return Ok(ControlFlow::Break(()));
         }
     }
-    Ok(ControlFlow::Continue(()))
+    Ok(ControlFlow::Continue(MatchingList::Fresh))
 }

@@ -279,11 +279,14 @@ export const calcPdf: Codec = {
       const margins = { left: margin("left"), right: margin("right"), top: margin("top") + header.height,
         bottom: margin("bottom") + footer.height, header: margin("top"), footer: margin("bottom") };
       const pageProperties = odfAttributes(properties, odfNamespaces.style);
+      const firstPageNumber = pageProperties["first-page-number"];
       const width = length(fo["page-width"], 595.2755905511812), height = length(fo["page-height"], 841.8897637795276);
       // ODF dimensions are already oriented; the shared paginator applies orientation.
       const landscape = pageProperties["print-orientation"] === "landscape";
       const print = node("PrintInformation", {}, [node("Margins", {}, Object.entries(margins).map(([name, Points]) => node(name, { Points }))),
         node("Header", header.regions), node("Footer", footer.regions),
+        ...(firstPageNumber !== undefined && firstPageNumber !== "continue"
+          ? [node("first_page_number", { value: firstPageNumber }), node("use_first_page_number", { value: 1 })] : []),
         printerPaper && !fo["page-width"] && !fo["page-height"] ? node("paper", {}, [], printerPaper)
           : node("paper", { width: landscape ? height : width, height: landscape ? width : height })]);
       sheets.push({ ...sheet, cells, unsupportedRecords: [...(sheet.unsupportedRecords ?? []),

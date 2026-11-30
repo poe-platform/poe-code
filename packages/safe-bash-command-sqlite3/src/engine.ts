@@ -402,10 +402,23 @@ export function tokenizeSql(sql: string): Token[] {
       i = j + 1;
       continue;
     }
-    if (ch === "?" || ((ch === ":" || ch === "@" || ch === "$") && /[A-Za-z0-9_]/.test(sql[i + 1] ?? ""))) {
+    if (ch === "?" || ch === ":" || ch === "@" || ch === "$") {
       let j = i + 1;
-      while (j < sql.length && /[A-Za-z0-9_]/.test(sql[j]!)) {
-        j += 1;
+      while (j < sql.length) {
+        const next = sql[j]!;
+        if (/[0-9]/.test(next) || (ch !== "?" && (/[A-Za-z_$]/.test(next) || next.charCodeAt(0) >= 128))) {
+          j += 1;
+        } else if (ch !== "?" && next === ":" && sql[j + 1] === ":") {
+          j += 2;
+        } else if (ch !== "?" && next === "(" && j > i + 1) {
+          j += 1;
+          while (j < sql.length && !/[\t\n\v\f\r ]/.test(sql[j]!)) {
+            if (sql[j++] === ")") break;
+          }
+          break;
+        } else {
+          break;
+        }
       }
       appendToken({ type: "param", value: sql.slice(i, j), raw: sql.slice(i, j) });
       i = j;

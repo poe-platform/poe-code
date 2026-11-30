@@ -34,5 +34,65 @@
     "stdout": "7|?1\n",
     "stderr": "",
     "exitCode": 0
+  },
+  {
+    "sql": ".parameter set @a(sfx) 7\nSELECT @a(sfx),'@a(sfx)';\n",
+    "stdout": "7|@a(sfx)\n",
+    "stderr": "",
+    "exitCode": 0
+  },
+  {
+    "sql": ".parameter set :a(sfx) 7\nSELECT :a(sfx),':a(sfx)';\n",
+    "stdout": "7|:a(sfx)\n",
+    "stderr": "",
+    "exitCode": 0
+  },
+  {
+    "sql": ".parameter set $a(sfx) 7\nSELECT $a(sfx),'$a(sfx)';\n",
+    "stdout": "7|$a(sfx)\n",
+    "stderr": "",
+    "exitCode": 0
+  },
+  {
+    "sql": ".parameter set @::a 7\nSELECT @::a,'@::a';\n",
+    "stdout": "7|@::a\n",
+    "stderr": "",
+    "exitCode": 0
+  },
+  {
+    "sql": ".parameter set $::a 7\nSELECT $::a,'$::a';\n",
+    "stdout": "7|$::a\n",
+    "stderr": "",
+    "exitCode": 0
+  },
+  {
+    "sql": ".parameter set @a:: 7\nSELECT @a::,'@a::';\n",
+    "stdout": "7|@a::\n",
+    "stderr": "",
+    "exitCode": 0
+  },
+  {
+    "sql": ".parameter set @a() 7\nSELECT @a(),'@a()';\n",
+    "stdout": "7|@a()\n",
+    "stderr": "",
+    "exitCode": 0
+  },
+  {
+    "sql": ".parameter set @a(b(c) 7\nSELECT @a(b(c),'@a(b(c)';\n",
+    "stdout": "7|@a(b(c)\n",
+    "stderr": "",
+    "exitCode": 0
+  },
+  {
+    "sql": ".parameter set @$ 7\nSELECT @$,'@$';\n",
+    "stdout": "7|@$\n",
+    "stderr": "",
+    "exitCode": 0
+  },
+  {
+    "sql": ".parameter set @💡 7\nSELECT @💡,'@💡';\n",
+    "stdout": "7|@💡\n",
+    "stderr": "",
+    "exitCode": 0
   }
 ]

@@ -1,10 +1,18 @@
-import { decodeImage, type RgbaImage, decodeImageToStorage, tryPdfDecode, UnsupportedStoredResource, UnsupportedImageFormat, type ImageByteSource, type ImageByteStorage, type SharpInputOptions, type StoredRgbaImage } from "@poe-code/image-ast/portable";
+import { decodeImage, type RgbaImage, type ImageMetadata, decodeImageToStorage, tryPdfDecode, UnsupportedStoredResource, UnsupportedImageFormat, type ImageByteSource, type ImageByteStorage, type SharpInputOptions, type StoredRgbaImage } from "@poe-code/image-ast/portable";
 import type { FileSystem } from "@poe-code/safe-fs/contracts";
+
+/** Native JPEG reads retain all 256 gray entries, including unused shades. */
+export function jpegPalette<T extends Pick<ImageMetadata, "format" | "channels">>(image: T): T {
+    return image.format === "jpeg" && image.channels === 1
+        ? { ...image, isPalette: true, paletteSize: 256,
+            indexedColors: Array.from({ length: 256 }, (_, gray) => 0xff000000 + gray * 0x010101) }
+        : image;
+}
 
 /** Raster file adapters keep PDF indexes and pixels in the caller's storage. */
 export async function decodeFileImage(source: ImageByteSource, storage: ImageByteStorage, filesystem: FileSystem, cwd: string, signal: AbortSignal, options: SharpInputOptions): Promise<StoredRgbaImage> {
     try {
-        const image = await decodeImageToStorage(source, storage, signal, { ...options, hdrPreserveScanlineOrder: true });
+        const image = jpegPalette(await decodeImageToStorage(source, storage, signal, { ...options, hdrPreserveScanlineOrder: true }));
         // Native WBMP admission compares each dimension with the entire file size.
         if (image.format === "wbmp" && (image.width > source.size || image.height > source.size)) throw new Error("insufficient image data in file");
         // ImageMagick imports WebP milliseconds as centisecond ticks.
@@ -49,7 +57,7 @@ function roundExrSamples(samples: Float32Array, data: Uint8Array, data16?: Uint1
 }
 
 export function decodeMagickImage(bytes: Uint8Array, options?: SharpInputOptions): RgbaImage {
-    const image = decodeImage(bytes, options);
+    const image = jpegPalette(decodeImage(bytes, options));
     // Native WBMP admission compares each dimension with the entire file size.
     if (image.format === "wbmp" && (image.width > bytes.length || image.height > bytes.length)) throw new Error("insufficient image data in file");
     if (image.format === "webp" && image.delay) return { ...image, delay: image.delay.map(delay => Math.round(delay / 10) * 10) };

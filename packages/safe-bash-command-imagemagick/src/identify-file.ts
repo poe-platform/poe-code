@@ -3,7 +3,7 @@ import { storedHistogram, identifyHistogramColorLimit } from "./text-output.js";
 import { identifyStoredStatistics } from "./identify-statistics.js";
 import { identifyStoredHull } from "./identify-hull.js";
 import { identifyStoredMoments } from "./identify-moments.js";
-import { decodeFileImage } from "./image-raster.js";
+import { decodeFileImage, jpegPalette } from "./image-raster.js";
 import { withImageInputs, type ImageFileInput, type ImageInputReader } from "./image-input.js";
 import { readImageMetadataFromSource, tryPdfMetadata, readImageMetadata, UnsupportedStoredResource, UnsupportedImageFormat, type ImageMetadata, type ImageByteSource, type StoredRgbaImage, type ImageByteStorage } from "@poe-code/image-ast/portable";
 import { PagedStorage } from "@poe-code/safe-fs/storage";
@@ -35,9 +35,9 @@ export type IdentifyFileReader = (path: string, page: number | undefined, verbos
 class ReadFailure extends Error {
     constructor(readonly reason: unknown) { super("Image read failed"); }
 }
-/** Native HEIF readers present the transformed extent with a normalized orientation. */
+/** Native readers expose JPEG palettes and normalized HEIF orientation. */
 export function identifyDisplayMetadata(metadata: ImageMetadata): ImageMetadata {
-    if (!["heic", "heif", "avif"].includes(metadata.format)) return metadata;
+    if (!["heic", "heif", "avif"].includes(metadata.format)) return jpegPalette(metadata);
     const swap = metadata.orientation !== undefined && metadata.orientation >= 5 && metadata.orientation <= 8;
     return { ...metadata, width: swap ? metadata.height : metadata.width, height: swap ? metadata.width : metadata.height, orientation: 1 };
 }

@@ -21,7 +21,8 @@ OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
 SOFTWARE.
 
 Fish2x rules in src/magnify-kernel.ts and HQ2x rules in src/hq2x-kernel.ts
-are adapted from ImageMagick:
+are adapted from ImageMagick. The objects.jpg fixture in
+src/fixtures/jpeg-palette/ is from ImageMagick Studio LLC and uses the same license:
 
                          ImageMagick License
              https://imagemagick.org/license/

@@ -21867,6 +21867,40 @@ fn sql_identifier_tokens(query: &str) -> Vec<(usize, usize, String)> {
             if ch == '\'' {
                 name.clear();
             }
+        } else if matches!(ch, '@' | ':' | '$' | '?') {
+            name.push(ch);
+            while let Some((_, next)) = chars.peek().copied() {
+                if next.is_ascii_digit()
+                    || ch != '?'
+                        && (next.is_alphanumeric() || matches!(next, '_' | '$') || !next.is_ascii())
+                {
+                    name.push(next);
+                    chars.next();
+                } else if ch != '?'
+                    && next == ':'
+                    && chars.clone().nth(1).is_some_and(|(_, c)| c == ':')
+                {
+                    name.push_str("::");
+                    chars.next();
+                    chars.next();
+                } else if ch != '?' && next == '(' && name.len() > 1 {
+                    name.push(next);
+                    chars.next();
+                    while let Some((_, next)) = chars.peek().copied() {
+                        if next.is_ascii_whitespace() {
+                            break;
+                        }
+                        name.push(next);
+                        chars.next();
+                        if next == ')' {
+                            break;
+                        }
+                    }
+                    break;
+                } else {
+                    break;
+                }
+            }
         } else {
             name.push(ch);
             if ch.is_alphanumeric() || ch == '_' {
@@ -23540,9 +23574,14 @@ fn cmd_sqlite3(args: &[String], stdin: &str, cwd: &str, fs: &dyn SafeBashFs) -> 
         if stmt_owned.is_empty() {
             continue;
         }
-        if !stmt_owned.starts_with('.') {
-            for (pk, pv) in &params {
-                stmt_owned = stmt_owned.replace(pk, &format!("'{}'", pv.replace('\'', "''")));
+        if !params.is_empty() && !stmt_owned.starts_with('.') {
+            for (start, end, _) in sql_identifier_tokens(&stmt_owned).into_iter().rev() {
+                let token = &stmt_owned[start..end];
+                if token.starts_with(['@', ':', '$', '?'])
+                    && let Some(value) = params.get(token)
+                {
+                    stmt_owned.replace_range(start..end, &format!("'{}'", value.replace('\'', "''")));
+                }
             }
         }
         let stmt = stmt_owned.as_str();

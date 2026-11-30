@@ -1,0 +1,92 @@
+[
+  {
+    "sql": ".parameter set @x 7\nSELECT '@x',@x;\n",
+    "stdout": "@x|7\n",
+    "stderr": "",
+    "exitCode": 0
+  },
+  {
+    "sql": ".parameter set @x 7\nSELECT 'a''@x',@x;\n",
+    "stdout": "a'@x|7\n",
+    "stderr": "",
+    "exitCode": 0
+  },
+  {
+    "sql": "CREATE TABLE t(\"@x\"); INSERT INTO t VALUES(20);\n.parameter set @x 7\nSELECT \"@x\",@x FROM t;\n",
+    "stdout": "20|7\n",
+    "stderr": "",
+    "exitCode": 0
+  },
+  {
+    "sql": "CREATE TABLE t(\"@x\"); INSERT INTO t VALUES(20);\n.parameter set @x 7\nSELECT [@x],@x FROM t;\n",
+    "stdout": "20|7\n",
+    "stderr": "",
+    "exitCode": 0
+  },
+  {
+    "sql": "CREATE TABLE t(\"@x\"); INSERT INTO t VALUES(20);\n.parameter set @x 7\nSELECT `@x`,@x FROM t;\n",
+    "stdout": "20|7\n",
+    "stderr": "",
+    "exitCode": 0
+  },
+  {
+    "sql": ".parameter set @x 7\n.parameter set @xy 9\nSELECT @xy,@x;\n",
+    "stdout": "9|7\n",
+    "stderr": "",
+    "exitCode": 0
+  },
+  {
+    "sql": ".parameter set @xy 9\n.parameter set @x 7\nSELECT @x,@xy,@x;\n",
+    "stdout": "7|9|7\n",
+    "stderr": "",
+    "exitCode": 0
+  },
+  {
+    "sql": ".parameter set abc 7\nSELECT 'abc','data';\n",
+    "stdout": "abc|data\n",
+    "stderr": "",
+    "exitCode": 0
+  },
+  {
+    "sql": ".parameter set @x \"it's\"\nSELECT @x,'@x';\n",
+    "stdout": "it's|@x\n",
+    "stderr": "",
+    "exitCode": 0
+  },
+  {
+    "sql": ".parameter set @x hello@y\n.parameter set @y 9\nSELECT @x,@y;\n",
+    "stdout": "hello@y|9\n",
+    "stderr": "",
+    "exitCode": 0
+  },
+  {
+    "sql": ".parameter set @x 7\nSELECT @x /* @x */,'@x';\n",
+    "stdout": "7|@x\n",
+    "stderr": "",
+    "exitCode": 0
+  },
+  {
+    "sql": ".parameter set @x 7\nSELECT '@x -- @x',@x -- @x\n;\n",
+    "stdout": "@x -- @x|7\n",
+    "stderr": "",
+    "exitCode": 0
+  },
+  {
+    "sql": ".parameter set :x 3\n.parameter set $x 4\n.parameter set @x 5\nSELECT :x,$x,@x,':x $x @x';\n",
+    "stdout": "3|4|5|:x $x @x\n",
+    "stderr": "",
+    "exitCode": 0
+  },
+  {
+    "sql": ".parameter set @x 7\nCREATE TABLE t(v); INSERT INTO t VALUES('@x'); SELECT v,@x FROM t;\n",
+    "stdout": "@x|7\n",
+    "stderr": "",
+    "exitCode": 0
+  },
+  {
+    "sql": ".parameter set @x 7\nSELECT @x,@x;\n",
+    "stdout": "7|7\n",
+    "stderr": "",
+    "exitCode": 0
+  }
+]

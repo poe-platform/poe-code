@@ -1,0 +1,38 @@
+[
+  {
+    "sql": ".parameter set @a::b 7\nSELECT @a::b,'@a::b';\n",
+    "stdout": "7|@a::b\n",
+    "stderr": "",
+    "exitCode": 0
+  },
+  {
+    "sql": ".parameter set :a::b 7\nSELECT :a::b,':a::b';\n",
+    "stdout": "7|:a::b\n",
+    "stderr": "",
+    "exitCode": 0
+  },
+  {
+    "sql": ".parameter set $a::b(sfx) 7\nSELECT $a::b(sfx),'$a::b(sfx)';\n",
+    "stdout": "7|$a::b(sfx)\n",
+    "stderr": "",
+    "exitCode": 0
+  },
+  {
+    "sql": ".parameter set @a$b 7\nSELECT @a$b,'@a$b';\n",
+    "stdout": "7|@a$b\n",
+    "stderr": "",
+    "exitCode": 0
+  },
+  {
+    "sql": ".parameter set @é 7\nSELECT @é,'@é';\n",
+    "stdout": "7|@é\n",
+    "stderr": "",
+    "exitCode": 0
+  },
+  {
+    "sql": ".parameter set ?1 7\nSELECT ?1,'?1';\n",
+    "stdout": "7|?1\n",
+    "stderr": "",
+    "exitCode": 0
+  }
+]

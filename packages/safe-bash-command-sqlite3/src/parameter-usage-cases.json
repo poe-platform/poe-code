@@ -1,0 +1,135 @@
+[
+  {
+    "name": ".parameter",
+    "sql": ".parameter set @x 7\n.parameter\nSELECT @x,typeof(@x);\n",
+    "stdout": ".parameter CMD ...       Manage SQL parameter bindings\n   clear                   Erase all bindings\n   init                    Initialize the TEMP table that holds bindings\n   list                    List the current parameter bindings\n   set PARAMETER VALUE     Given SQL parameter PARAMETER a value of VALUE\n                           PARAMETER should start with one of: $ : @ ?\n   unset PARAMETER         Remove PARAMETER from the binding table\n7|integer\n",
+    "stderr": "",
+    "exitCode": 0
+  },
+  {
+    "name": ".parameter set",
+    "sql": ".parameter set @x 7\n.parameter set\nSELECT @x,typeof(@x);\n",
+    "stdout": ".parameter CMD ...       Manage SQL parameter bindings\n   clear                   Erase all bindings\n   init                    Initialize the TEMP table that holds bindings\n   list                    List the current parameter bindings\n   set PARAMETER VALUE     Given SQL parameter PARAMETER a value of VALUE\n                           PARAMETER should start with one of: $ : @ ?\n   unset PARAMETER         Remove PARAMETER from the binding table\n7|integer\n",
+    "stderr": "",
+    "exitCode": 0
+  },
+  {
+    "name": ".parameter set @x",
+    "sql": ".parameter set @x 7\n.parameter set @x\nSELECT @x,typeof(@x);\n",
+    "stdout": ".parameter CMD ...       Manage SQL parameter bindings\n   clear                   Erase all bindings\n   init                    Initialize the TEMP table that holds bindings\n   list                    List the current parameter bindings\n   set PARAMETER VALUE     Given SQL parameter PARAMETER a value of VALUE\n                           PARAMETER should start with one of: $ : @ ?\n   unset PARAMETER         Remove PARAMETER from the binding table\n7|integer\n",
+    "stderr": "",
+    "exitCode": 0
+  },
+  {
+    "name": ".parameter set @x 1 2",
+    "sql": ".parameter set @x 7\n.parameter set @x 1 2\nSELECT @x,typeof(@x);\n",
+    "stdout": ".parameter CMD ...       Manage SQL parameter bindings\n   clear                   Erase all bindings\n   init                    Initialize the TEMP table that holds bindings\n   list                    List the current parameter bindings\n   set PARAMETER VALUE     Given SQL parameter PARAMETER a value of VALUE\n                           PARAMETER should start with one of: $ : @ ?\n   unset PARAMETER         Remove PARAMETER from the binding table\n7|integer\n",
+    "stderr": "",
+    "exitCode": 0
+  },
+  {
+    "name": ".parameter unset",
+    "sql": ".parameter set @x 7\n.parameter unset\nSELECT @x,typeof(@x);\n",
+    "stdout": ".parameter CMD ...       Manage SQL parameter bindings\n   clear                   Erase all bindings\n   init                    Initialize the TEMP table that holds bindings\n   list                    List the current parameter bindings\n   set PARAMETER VALUE     Given SQL parameter PARAMETER a value of VALUE\n                           PARAMETER should start with one of: $ : @ ?\n   unset PARAMETER         Remove PARAMETER from the binding table\n7|integer\n",
+    "stderr": "",
+    "exitCode": 0
+  },
+  {
+    "name": ".parameter unset @x extra",
+    "sql": ".parameter set @x 7\n.parameter unset @x extra\nSELECT @x,typeof(@x);\n",
+    "stdout": ".parameter CMD ...       Manage SQL parameter bindings\n   clear                   Erase all bindings\n   init                    Initialize the TEMP table that holds bindings\n   list                    List the current parameter bindings\n   set PARAMETER VALUE     Given SQL parameter PARAMETER a value of VALUE\n                           PARAMETER should start with one of: $ : @ ?\n   unset PARAMETER         Remove PARAMETER from the binding table\n7|integer\n",
+    "stderr": "",
+    "exitCode": 0
+  },
+  {
+    "name": ".parameter list extra",
+    "sql": ".parameter set @x 7\n.parameter list extra\nSELECT @x,typeof(@x);\n",
+    "stdout": ".parameter CMD ...       Manage SQL parameter bindings\n   clear                   Erase all bindings\n   init                    Initialize the TEMP table that holds bindings\n   list                    List the current parameter bindings\n   set PARAMETER VALUE     Given SQL parameter PARAMETER a value of VALUE\n                           PARAMETER should start with one of: $ : @ ?\n   unset PARAMETER         Remove PARAMETER from the binding table\n7|integer\n",
+    "stderr": "",
+    "exitCode": 0
+  },
+  {
+    "name": ".parameter clear extra",
+    "sql": ".parameter set @x 7\n.parameter clear extra\nSELECT @x,typeof(@x);\n",
+    "stdout": ".parameter CMD ...       Manage SQL parameter bindings\n   clear                   Erase all bindings\n   init                    Initialize the TEMP table that holds bindings\n   list                    List the current parameter bindings\n   set PARAMETER VALUE     Given SQL parameter PARAMETER a value of VALUE\n                           PARAMETER should start with one of: $ : @ ?\n   unset PARAMETER         Remove PARAMETER from the binding table\n7|integer\n",
+    "stderr": "",
+    "exitCode": 0
+  },
+  {
+    "name": ".parameter init extra",
+    "sql": ".parameter set @x 7\n.parameter init extra\nSELECT @x,typeof(@x);\n",
+    "stdout": ".parameter CMD ...       Manage SQL parameter bindings\n   clear                   Erase all bindings\n   init                    Initialize the TEMP table that holds bindings\n   list                    List the current parameter bindings\n   set PARAMETER VALUE     Given SQL parameter PARAMETER a value of VALUE\n                           PARAMETER should start with one of: $ : @ ?\n   unset PARAMETER         Remove PARAMETER from the binding table\n7|integer\n",
+    "stderr": "",
+    "exitCode": 0
+  },
+  {
+    "name": ".parameter nope",
+    "sql": ".parameter set @x 7\n.parameter nope\nSELECT @x,typeof(@x);\n",
+    "stdout": ".parameter CMD ...       Manage SQL parameter bindings\n   clear                   Erase all bindings\n   init                    Initialize the TEMP table that holds bindings\n   list                    List the current parameter bindings\n   set PARAMETER VALUE     Given SQL parameter PARAMETER a value of VALUE\n                           PARAMETER should start with one of: $ : @ ?\n   unset PARAMETER         Remove PARAMETER from the binding table\n7|integer\n",
+    "stderr": "",
+    "exitCode": 0
+  },
+  {
+    "name": ".parameter SET @x 1",
+    "sql": ".parameter set @x 7\n.parameter SET @x 1\nSELECT @x,typeof(@x);\n",
+    "stdout": ".parameter CMD ...       Manage SQL parameter bindings\n   clear                   Erase all bindings\n   init                    Initialize the TEMP table that holds bindings\n   list                    List the current parameter bindings\n   set PARAMETER VALUE     Given SQL parameter PARAMETER a value of VALUE\n                           PARAMETER should start with one of: $ : @ ?\n   unset PARAMETER         Remove PARAMETER from the binding table\n7|integer\n",
+    "stderr": "",
+    "exitCode": 0
+  },
+  {
+    "name": ".parameter se @x 1",
+    "sql": ".parameter set @x 7\n.parameter se @x 1\nSELECT @x,typeof(@x);\n",
+    "stdout": ".parameter CMD ...       Manage SQL parameter bindings\n   clear                   Erase all bindings\n   init                    Initialize the TEMP table that holds bindings\n   list                    List the current parameter bindings\n   set PARAMETER VALUE     Given SQL parameter PARAMETER a value of VALUE\n                           PARAMETER should start with one of: $ : @ ?\n   unset PARAMETER         Remove PARAMETER from the binding table\n7|integer\n",
+    "stderr": "",
+    "exitCode": 0
+  },
+  {
+    "name": ".parameter l",
+    "sql": ".parameter set @x 7\n.parameter l\nSELECT @x,typeof(@x);\n",
+    "stdout": ".parameter CMD ...       Manage SQL parameter bindings\n   clear                   Erase all bindings\n   init                    Initialize the TEMP table that holds bindings\n   list                    List the current parameter bindings\n   set PARAMETER VALUE     Given SQL parameter PARAMETER a value of VALUE\n                           PARAMETER should start with one of: $ : @ ?\n   unset PARAMETER         Remove PARAMETER from the binding table\n7|integer\n",
+    "stderr": "",
+    "exitCode": 0
+  },
+  {
+    "name": ".parameter clear",
+    "sql": ".parameter set @x 7\n.parameter clear\nSELECT @x,typeof(@x);\n",
+    "stdout": "|null\n",
+    "stderr": "",
+    "exitCode": 0
+  },
+  {
+    "name": ".parameter unset @x",
+    "sql": ".parameter set @x 7\n.parameter unset @x\nSELECT @x,typeof(@x);\n",
+    "stdout": "|null\n",
+    "stderr": "",
+    "exitCode": 0
+  },
+  {
+    "name": ".parameter set @x 1",
+    "sql": ".parameter set @x 7\n.parameter set @x 1\nSELECT @x,typeof(@x);\n",
+    "stdout": "1|integer\n",
+    "stderr": "",
+    "exitCode": 0
+  },
+  {
+    "name": ".parameter list",
+    "sql": ".parameter set @x 7\n.parameter list\nSELECT @x,typeof(@x);\n",
+    "stdout": "@x 7\n7|integer\n",
+    "stderr": "",
+    "exitCode": 0
+  },
+  {
+    "name": ".parameter init",
+    "sql": ".parameter set @x 7\n.parameter init\nSELECT @x,typeof(@x);\n",
+    "stdout": "7|integer\n",
+    "stderr": "",
+    "exitCode": 0
+  },
+  {
+    "name": ".param set @x 2",
+    "sql": ".parameter set @x 7\n.param set @x 2\nSELECT @x,typeof(@x);\n",
+    "stdout": "2|integer\n",
+    "stderr": "",
+    "exitCode": 0
+  }
+]

@@ -27,6 +27,8 @@ import {
   type SqlValue
 } from "./engine.js";
 
+const parameterUsage = ".parameter CMD ...       Manage SQL parameter bindings\n   clear                   Erase all bindings\n   init                    Initialize the TEMP table that holds bindings\n   list                    List the current parameter bindings\n   set PARAMETER VALUE     Given SQL parameter PARAMETER a value of VALUE\n                           PARAMETER should start with one of: $ : @ ?\n   unset PARAMETER         Remove PARAMETER from the binding table\n";
+
 // SQLite prepares VALUES(key, value), stopping at the first statement. Validate
 // that tuple boundary before evaluating the value without modifying user tables.
 function parameterExpression(value: string): string {
@@ -1401,10 +1403,10 @@ export function createSqlite3Command(options: Sqlite3CommandsOptions = {}): Comm
       }
 
       if (cmd === ".parameter" || cmd === ".param") {
-        const sub = (parts[1] ?? "").toLowerCase();
-        if (sub === "set") {
-          const key = parts[2] ?? "";
-          const valRaw = parts[3] ?? "";
+        const sub = parts[1];
+        if (sub === "set" && parts.length === 4) {
+          const key = parts[2]!;
+          const valRaw = parts[3]!;
           let val: SqlValue = valRaw;
           try {
             val = (await execSingleStmt(parameterExpression(valRaw)))?.rows[0]?.[0] ?? null;
@@ -1413,14 +1415,16 @@ export function createSqlite3Command(options: Sqlite3CommandsOptions = {}): Comm
             if (limitExceeded) throw error;
           }
           db.parameters?.set(key, val);
-        } else if (sub === "unset") {
-          db.parameters?.delete(parts[2] ?? "");
-        } else if (sub === "clear") {
+        } else if (sub === "unset" && parts.length === 3) {
+          db.parameters?.delete(parts[2]!);
+        } else if (sub === "clear" && parts.length === 2) {
           db.parameters?.clear();
-        } else if (sub === "list") {
+        } else if (sub === "list" && parts.length === 2) {
           for (const line of parameterList(db.parameters)) {
             await emitOutput(line);
           }
+        } else if (sub !== "init" || parts.length !== 2) {
+          await emitOutput(parameterUsage);
         }
         return;
       }
@@ -1959,10 +1963,10 @@ export function evalSyncSqlite3(
         return true;
       }
       if (cmd === ".parameter" || cmd === ".param") {
-        const sub = (parts[1] ?? "").toLowerCase();
-        if (sub === "set") {
-          const key = parts[2] ?? "";
-          const valRaw = parts[3] ?? "";
+        const sub = parts[1];
+        if (sub === "set" && parts.length === 4) {
+          const key = parts[2]!;
+          const valRaw = parts[3]!;
           let val: SqlValue = valRaw;
           try {
             val = db.executeStatement(parameterExpression(valRaw))?.rows[0]?.[0] ?? null;
@@ -1970,14 +1974,16 @@ export function evalSyncSqlite3(
             if (error instanceof RangeError) throw error;
           }
           db.parameters?.set(key, val);
-        } else if (sub === "unset") {
-          db.parameters?.delete(parts[2] ?? "");
-        } else if (sub === "clear") {
+        } else if (sub === "unset" && parts.length === 3) {
+          db.parameters?.delete(parts[2]!);
+        } else if (sub === "clear" && parts.length === 2) {
           db.parameters?.clear();
-        } else if (sub === "list") {
+        } else if (sub === "list" && parts.length === 2) {
           for (const line of parameterList(db.parameters)) {
             emitOutput(line);
           }
+        } else if (sub !== "init" || parts.length !== 2) {
+          emitOutput(parameterUsage);
         }
         return true;
       }

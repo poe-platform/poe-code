@@ -24024,8 +24024,8 @@ fn cmd_sqlite3(args: &[String], stdin: &str, cwd: &str, fs: &dyn SafeBashFs) -> 
                 Some("unset") if parts.len() == 3 => {
                     params.remove(&parts[2]);
                 }
-                Some("clear") => params.clear(),
-                Some("list") => {
+                Some("clear") if parts.len() == 2 => params.clear(),
+                Some("list") if parts.len() == 2 => {
                     let width = params
                         .keys()
                         .map(|key| key.chars().count())
@@ -24041,7 +24041,12 @@ fn cmd_sqlite3(args: &[String], stdin: &str, cwd: &str, fs: &dyn SafeBashFs) -> 
                         );
                     }
                 }
-                _ => {}
+                Some("init") if parts.len() == 2 => {}
+                _ => emit_chunk(
+                    ".parameter CMD ...       Manage SQL parameter bindings\n   clear                   Erase all bindings\n   init                    Initialize the TEMP table that holds bindings\n   list                    List the current parameter bindings\n   set PARAMETER VALUE     Given SQL parameter PARAMETER a value of VALUE\n                           PARAMETER should start with one of: $ : @ ?\n   unset PARAMETER         Remove PARAMETER from the binding table\n".to_string(),
+                    &output_path,
+                    &mut out,
+                ),
             }
             continue;
         }

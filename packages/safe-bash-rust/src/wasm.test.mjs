@@ -25737,3 +25737,5 @@ import "./yq-anchor-assignment.wasm.test.mjs";
 import "./sqlite-json5.wasm.test.mjs";
 
 import "./zgrep-binary.wasm.test.mjs";
+
+import "./sqlite-parameter-usage.wasm.test.mjs";

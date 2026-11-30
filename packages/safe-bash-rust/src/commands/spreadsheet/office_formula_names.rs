@@ -1,7 +1,7 @@
 use super::{Expr, Parser};
 use crate::commands::spreadsheet::model::{NamedExpression, Table};
 
-// Capture resolved name tokens in the existing AST parser. LET/LAMBDA locals,
+// Capture name tokens and their optional resolutions in the existing AST parser. LET/LAMBDA locals,
 // strings, function names and structured references use their own AST nodes.
 pub(in crate::commands::spreadsheet) fn name_references(
     source: &str,

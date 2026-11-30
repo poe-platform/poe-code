@@ -313,8 +313,12 @@ where
                     })
                     .flatten()
             });
-        if let (Some(tokens), Some(index)) = (&mut self.name_tokens, index) {
-            tokens.push((self.source.len() + name.len(), name.len(), Some(index)));
+        // Function-call probing also passes through here. Unknown call names
+        // belong to function_expression; only bare identifiers are name tokens.
+        if let Some(tokens) = &mut self.name_tokens
+            && (index.is_some() || !self.source.trim_start().starts_with('('))
+        {
+            tokens.push((self.source.len() + name.len(), name.len(), index));
         }
         index.map_or(Expr::Value(Value::Error("#NAME?")), Expr::Name)
     }

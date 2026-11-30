@@ -1,4 +1,5 @@
 use super::*;
+use crate::commands::spreadsheet::NamedExpression;
 
 fn setup(values: &[&str], kind: &str) -> (Spreadsheet, SparklineGroup) {
     let mut book = Spreadsheet::new();
@@ -266,4 +267,111 @@ fn sparkline_group_json_keeps_identity_and_accepts_legacy_missing_ids() {
     assert_eq!(SparklineGroup::from_json(&legacy).unwrap().uid, None);
     group.uid = Some(String::new());
     assert!(SparklineGroup::from_json(&group.to_json()).is_err());
+}
+
+#[test]
+fn clipboard_qualification_keeps_ranges_on_their_source_sheet() {
+    let (book, _) = setup(&["1", "2"], "line");
+    let mut work = 1_000_000;
+    assert_eq!(
+        book.qualify_formula("A1:$B$2", (0, 0, 0), &mut work)
+            .unwrap(),
+        "Sheet1!A1:$B$2"
+    );
+    assert_eq!(
+        book.qualify_formula("SUM(A:A,1:3)", (0, 0, 0), &mut work)
+            .unwrap(),
+        "SUM(Sheet1!A:A,Sheet1!1:3)"
+    );
+    assert_eq!(
+        book.qualify_formula("IFERROR(MissingName,\"A1\")", (0, 0, 0), &mut work)
+            .unwrap(),
+        "IFERROR(Sheet1!MissingName,\"A1\")"
+    );
+    assert_eq!(
+        book.qualify_formula("#REF!", (0, 0, 0), &mut work).unwrap(),
+        "#REF!"
+    );
+    assert!(book.qualify_formula("A1", (0, 0, 0), &mut 0).is_err());
+}
+
+#[test]
+fn clipboard_qualification_preserves_named_scopes_and_lambda_locals() {
+    let mut book = Spreadsheet::new();
+    book.rename_sheet(0, "O'Brien Data", 1_000_000).unwrap();
+    book.add_sheet("Other").unwrap();
+    for (name, scope) in [
+        ("Totals", None),
+        ("LocalValues", Some(0)),
+        ("Totals", Some(1)),
+    ] {
+        book.set_named_expression(
+            None,
+            NamedExpression {
+                name: name.into(),
+                sheet: scope,
+                expression: "$A$1:$B$2".into(),
+                openformula: None,
+                position: (scope.unwrap_or(0), 0, 0),
+                compiled: None,
+            },
+            1_000_000,
+        )
+        .unwrap();
+    }
+    for (source, expected) in [
+        (
+            "Totals+LocalValues",
+            "[0]!Totals+'O''Brien Data'!LocalValues",
+        ),
+        (
+            "LET(LocalValues,7,LocalValues+SUM(A1:B1))",
+            "LET(LocalValues,7,LocalValues+SUM('O''Brien Data'!A1:B1))",
+        ),
+        (
+            "LAMBDA(x,x+SUM(A1:B1))(1)",
+            "LAMBDA(x,x+SUM('O''Brien Data'!A1:B1))(1)",
+        ),
+        ("'O''Brien Data'!A1", "'O''Brien Data'!A1"),
+        ("Missing!A1", "Missing!A1"),
+        ("[0]!Totals", "[0]!Totals"),
+    ] {
+        assert_eq!(
+            book.qualify_formula(source, (0, 0, 0), &mut 1_000_000)
+                .unwrap(),
+            expected,
+            "{source}"
+        );
+    }
+}
+
+#[test]
+fn renaming_a_name_cannot_capture_an_unresolved_identifier() {
+    let mut book = Spreadsheet::new();
+    let mut name = NamedExpression {
+        name: "Original".into(),
+        sheet: None,
+        expression: "7".into(),
+        openformula: None,
+        position: (0, 0, 0),
+        compiled: None,
+    };
+    book.set_named_expression(None, name.clone(), 1_000_000)
+        .unwrap();
+    book.edit(&[(0, 0, 0, "=Original+Missing")], 1_000_000)
+        .unwrap();
+    let before = book.to_json();
+    name.name = "Missing".into();
+    assert!(
+        book.set_named_expression(Some(0), name.clone(), 1_000_000)
+            .is_err()
+    );
+    assert_eq!(book.to_json(), before);
+    name.name = "Renamed".into();
+    book.set_named_expression(Some(0), name, 1_000_000).unwrap();
+    assert_eq!(
+        book.qualify_formula("Renamed+Missing", (0, 0, 0), &mut 1_000_000)
+            .unwrap(),
+        "[0]!Renamed+Sheet1!Missing"
+    );
 }

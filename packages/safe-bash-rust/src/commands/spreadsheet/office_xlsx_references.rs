@@ -411,8 +411,16 @@ pub fn map_grid_references(
     work: &mut usize,
     mut visit: impl FnMut(GridReference, &mut usize) -> Result<Option<[usize; 4]>, String>,
 ) -> Result<String, String> {
-    map_grid_references_in_scope(source, sheets, scope, None, work, |reference, work| {
+    map_grid_references_in_scope(source, sheets, scope, None, false, work, |reference, work| {
         Ok(visit(reference, work)?.map(|area| (reference.sheets, area)))
+    })
+}
+
+pub(super) fn qualify_formula_references(
+    source: &str, sheets: &[String], scope: usize, work: &mut usize,
+) -> Result<String, String> {
+    map_grid_references_in_scope(source, sheets, scope, Some(scope), true, work, |reference, _| {
+        Ok(Some((reference.sheets, reference.area)))
     })
 }
 
@@ -421,6 +429,7 @@ fn map_grid_references_in_scope(
     sheets: &[String],
     scope: usize,
     destination_scope: Option<usize>,
+    qualify: bool,
     work: &mut usize,
     mut visit: impl FnMut(GridReference, &mut usize) -> Result<Option<([usize; 2], [usize; 4])>, String>,
 ) -> Result<String, String> {
@@ -439,7 +448,7 @@ fn map_grid_references_in_scope(
         if let Some(length) = opaque_token(source) {
             end = length;
         } else if let Some((length, prefix, target, rows, a, b)) =
-            whole_axis(source, sheets, destination_scope.is_some())
+            whole_axis(source, sheets, destination_scope.is_some() || qualify)
         {
             end = length;
             let reference = GridReference {
@@ -473,7 +482,7 @@ fn map_grid_references_in_scope(
                 Some((targets, area))
                     if area != reference.area
                         || targets != reference.sheets
-                        || scope != next_scope && prefix == 0 =>
+                        || (qualify || scope != next_scope) && prefix == 0 =>
                 {
                     validate_area(area)?;
                     if targets[0] != targets[1] || targets[0] >= sheets.len() {
@@ -496,9 +505,9 @@ fn map_grid_references_in_scope(
                         )
                     };
                     let qualifier =
-                        if targets == reference.sheets && (prefix > 0 || scope == next_scope) {
+                        if targets == reference.sheets && (prefix > 0 || !qualify && scope == next_scope) {
                             source[..prefix].to_owned()
-                        } else if targets == [next_scope; 2] && prefix == 0 {
+                        } else if !qualify && targets == [next_scope; 2] && prefix == 0 {
                             String::new()
                         } else {
                             format!("{}!", quote_sheet(&sheets[targets[0]]))
@@ -548,7 +557,7 @@ fn map_grid_references_in_scope(
                     Some((targets, area))
                         if area != reference.area
                             || targets != reference.sheets
-                            || scope != next_scope && parsed.first.sheet.is_none() =>
+                            || (qualify || scope != next_scope) && parsed.first.sheet.is_none() =>
                     {
                         validate_area(area)?;
                         if targets.iter().any(|&target| target >= sheets.len()) {
@@ -558,8 +567,8 @@ fn map_grid_references_in_scope(
                         parsed.first.column.0 = area[1];
                         parsed.last.row.0 = area[2];
                         parsed.last.column.0 = area[3];
-                        if destination_scope.is_some() {
-                            let qualified = parsed.first.sheet.is_some()
+                        if destination_scope.is_some() || qualify {
+                            let qualified = qualify || parsed.first.sheet.is_some()
                                 || targets[0] != next_scope
                                 || targets[0] != targets[1];
                             parsed.first.sheet = qualified.then_some(targets[0]);
@@ -657,6 +666,7 @@ pub fn move_formula_references(
         sheets,
         scope.0,
         Some(scope.1),
+        false,
         work,
         |reference, _| {
             let original = Some((reference.sheets, reference.area));

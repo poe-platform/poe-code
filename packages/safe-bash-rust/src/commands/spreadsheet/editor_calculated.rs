@@ -3,6 +3,59 @@ use super::{Spreadsheet, formula_arguments::Syntax, model};
 use std::collections::BTreeSet;
 
 impl Spreadsheet {
+    /// Keep source worksheet and named-range bindings when copying metadata.
+    /// Cell coordinates and their absolute markers are left unchanged.
+    pub fn qualify_formula(
+        &self,
+        source: &str,
+        origin: (usize, usize, usize),
+        work: &mut usize,
+    ) -> Result<String, String> {
+        let (sheet, row, column) = origin;
+        if sheet >= self.sheets.len() || row >= 1_048_576 || column >= 16_384 {
+            return Err("Unknown formula origin".into());
+        }
+        for sheet in &self.sheets {
+            *work = work
+                .checked_sub(sheet.name.len() + 32)
+                .ok_or("Formula references exceed their work limit")?;
+        }
+        let sheets = self
+            .sheets
+            .iter()
+            .map(|s| s.name.clone())
+            .collect::<Vec<_>>();
+        let (tokens, valid) = super::formulas::name_references(
+            source,
+            &sheets,
+            &self.options.names,
+            &self.options.tables,
+            (sheet, row as i64, column as i64),
+            Some(sheet),
+            None,
+            work,
+        )?;
+        let mut formula = source.to_owned();
+        if valid {
+            for (start, length, index) in tokens.into_iter().rev() {
+                let raw = &source[start..start + length];
+                if source[..start].trim_end().ends_with('!') {
+                    continue;
+                }
+                let scope = match index.map(|i| self.options.names[i].sheet) {
+                    Some(None) => "[0]".into(),
+                    Some(Some(s)) => super::sheet_name::quote_sheet(&sheets[s]),
+                    None => super::sheet_name::quote_sheet(&sheets[sheet]),
+                };
+                *work = work
+                    .checked_sub(formula.len().saturating_add(scope.len() + raw.len() + 1))
+                    .ok_or("Formula references exceed their work limit")?;
+                formula.replace_range(start..start + length, &format!("{scope}!{raw}"));
+            }
+        }
+        super::xlsx_references::qualify_formula_references(&formula, &sheets, sheet, work)
+    }
+
     /// Rebase an editor formula without evaluating it or creating worksheet
     /// cells. Uses the Excel import walker, including external references and
     /// LET/LAMBDA local names, and returns readable editor function names.

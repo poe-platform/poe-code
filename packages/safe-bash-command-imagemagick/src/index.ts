@@ -1586,7 +1586,11 @@ function* formatVerboseIdentifySteps(image: MagickImage, scene: number | undefin
     let next = steps.next();
     while (!next.done) {
         yield;
-        next = next.value ? steps.next((image.data16 ?? image.data).subarray(next.value.position, next.value.position + next.value.length)) : steps.next();
+        next = next.value ? steps.next({
+            data: image.data.subarray(next.value.position, next.value.position + next.value.length),
+            data16: image.data16?.subarray(next.value.position, next.value.position + next.value.length),
+            hueSamples: image.hueSamples?.subarray(next.value.position, next.value.position + next.value.length)
+        }) : steps.next();
     }
     return (text + next.value).trimEnd();
 }
@@ -9954,7 +9958,11 @@ function* runIdentifyCliSteps(argv: readonly string[], files: Map<string, Uint8A
                     let next = steps.next();
                     while (!next.done) {
                         yield;
-                        next = next.value ? steps.next((image.data16 ?? image.data).subarray(next.value.position, next.value.position + next.value.length)) : steps.next();
+                        next = next.value ? steps.next({
+                            data: image.data.subarray(next.value.position, next.value.position + next.value.length),
+                            data16: image.data16?.subarray(next.value.position, next.value.position + next.value.length),
+                            hueSamples: image.hueSamples?.subarray(next.value.position, next.value.position + next.value.length)
+                        }) : steps.next();
                     }
                     outParts.push(next.value);
                 }

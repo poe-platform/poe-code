@@ -1,0 +1,51 @@
+{
+  "jpeg": {
+    "statistics": "  Channel statistics:\n    Pixels: 98441\n    Cyan:\n      min: 0  (0)\n      max: 255 (1)\n      mean: 26.019 (0.102035)\n      median: 0 (0)\n      standard deviation: 75.4954 (0.296061)\n      kurtosis: 5.13968\n      skewness: 2.66965\n      entropy: 0.34838\n    Magenta:\n      min: 0  (0)\n      max: 255 (1)\n      mean: 31.0322 (0.121695)\n      median: 0 (0)\n      standard deviation: 76.7507 (0.300983)\n      kurtosis: 3.71295\n      skewness: 2.31474\n      entropy: 0.365869\n    Yellow:\n      min: 0  (0)\n      max: 255 (1)\n      mean: 35.5038 (0.139231)\n      median: 0 (0)\n      standard deviation: 75.3861 (0.295632)\n      kurtosis: 2.84191\n      skewness: 2.04882\n      entropy: 0.390797\n    Black:\n      min: 0  (0)\n      max: 255 (1)\n      mean: 102.217 (0.400852)\n      median: 63 (0.247059)\n      standard deviation: 110.058 (0.4316)\n      kurtosis: -1.57956\n      skewness: 0.407224\n      entropy: 0.570564\n  Image statistics:\n    Overall:\n      min: 0  (0)\n      max: 255 (1)\n      mean: 48.693 (0.190953)\n      median: 15.75 (0.0617647)\n      standard deviation: 84.4226 (0.331069)\n      kurtosis: 2.52874\n      skewness: 1.86011\n      entropy: 0.418903\n",
+    "metrics": "12514.1 21696.6 90ed1453db64a63bfd5df91f60879a653b82543685bc98d6b85c184517476247",
+    "rgbSignature": "b00631769dc394202ed5029221fc51d6986ba5f33a34898a918c47e9271ea0c3",
+    "rgbPixelsSha256": "5669ebcbb9f1b30f2c9668c24ae4975f596af1904550efa6334e408971abd64f",
+    "resizedPixelsSha256": "bb9321c2d9a0f1738c09fb2ddba568d727c9ca9016fa3c3842c8aadeab68ec0c"
+  },
+  "alpha": {
+    "pixels": [
+      10,
+      20,
+      30,
+      40,
+      50,
+      200,
+      150,
+      100,
+      60,
+      250
+    ],
+    "statistics": "  Channel statistics:\n    Pixels: 2\n    Cyan:\n      min: 10  (0.0392157)\n      max: 200 (0.784314)\n      mean: 105 (0.411765)\n      median: 10 (0.0392157)\n      standard deviation: 134.35 (0.526864)\n      kurtosis: -2.75\n      skewness: 0\n      entropy: 1\n    Magenta:\n      min: 20  (0.0784314)\n      max: 150 (0.588235)\n      mean: 85 (0.333333)\n      median: 20 (0.0784314)\n      standard deviation: 91.9239 (0.360486)\n      kurtosis: -2.75\n      skewness: 0\n      entropy: 1\n    Yellow:\n      min: 30  (0.117647)\n      max: 100 (0.392157)\n      mean: 65 (0.254902)\n      median: 30 (0.117647)\n      standard deviation: 49.4975 (0.194108)\n      kurtosis: -2.75\n      skewness: 0\n      entropy: 1\n    Black:\n      min: 40  (0.156863)\n      max: 60 (0.235294)\n      mean: 50 (0.196078)\n      median: 40 (0.156863)\n      standard deviation: 14.1421 (0.0554594)\n      kurtosis: -2.75\n      skewness: 0\n      entropy: 1\n    Alpha:\n      min: 50  (0.196078)\n      max: 250 (0.980392)\n      mean: 150 (0.588235)\n      median: 50 (0.196078)\n      standard deviation: 141.421 (0.554594)\n      kurtosis: -2.75\n      skewness: 0\n      entropy: 1\n  Image statistics:\n    Overall:\n      min: 10  (0.0392157)\n      max: 250 (0.980392)\n      mean: 91 (0.356863)\n      median: 30 (0.117647)\n      standard deviation: 86.267 (0.338302)\n      kurtosis: -2.75\n      skewness: 0\n      entropy: 1\n",
+    "signature": "466892c2b5115563accda8e7db1b4b0d4d97355af3542c182e56cac44e5abd9a"
+  },
+  "alpha16": {
+    "pixels": [
+      123,
+      0,
+      0,
+      4,
+      248,
+      42,
+      0,
+      125,
+      232,
+      253,
+      152,
+      255,
+      208,
+      132,
+      8,
+      82,
+      208,
+      7,
+      48,
+      117
+    ],
+    "statistics": "  Channel statistics:\n    Pixels: 2\n    Cyan:\n      min: 123  (0.00187686)\n      max: 65432 (0.998428)\n      mean: 32777.5 (0.500153)\n      median: 123 (0.00187686)\n      standard deviation: 46180.4 (0.704668)\n      kurtosis: -2.75\n      skewness: 0\n      entropy: 1\n    Magenta:\n      min: 1024  (0.0156252)\n      max: 34000 (0.518807)\n      mean: 17512 (0.267216)\n      median: 1024 (0.0156252)\n      standard deviation: 23317.6 (0.355803)\n      kurtosis: -2.75\n      skewness: 0\n      entropy: 1\n    Yellow:\n      min: 11000  (0.167849)\n      max: 21000 (0.320439)\n      mean: 16000 (0.244144)\n      median: 11000 (0.167849)\n      standard deviation: 7071.07 (0.107898)\n      kurtosis: -2.75\n      skewness: 0\n      entropy: 1\n    Black:\n      min: 2000  (0.030518)\n      max: 32000 (0.488289)\n      mean: 17000 (0.259403)\n      median: 2000 (0.030518)\n      standard deviation: 21213.2 (0.323693)\n      kurtosis: -2.75\n      skewness: 0\n      entropy: 1\n    Alpha:\n      min: 30000  (0.457771)\n      max: 65000 (0.991836)\n      mean: 47500 (0.724804)\n      median: 30000 (0.457771)\n      standard deviation: 24748.7 (0.377642)\n      kurtosis: -2.75\n      skewness: 0\n      entropy: 1\n  Image statistics:\n    Overall:\n      min: 123  (0.00187686)\n      max: 65432 (0.998428)\n      mean: 26157.9 (0.399144)\n      median: 8829.4 (0.134728)\n      standard deviation: 24506.2 (0.373941)\n      kurtosis: -2.75\n      skewness: 0\n      entropy: 1\n",
+    "signature": "30f261ccd3c848b370c2110bcbb49a978d1d071f4612932469b0b3887d0444cf"
+  }
+}

@@ -1480,35 +1480,6 @@ fn yq_class_ranges(mut edges: Vec<u32>, invert: bool) -> Vec<(u32, u32)> {
         .collect()
 }
 
-fn yq_escape(chars: &[char], at: &mut usize) -> Result<Option<char>, RxParseError> {
-    let c = chars[*at - 1];
-    let invalid = || {
-        RxParseError::from(format!(
-            "error parsing regexp: invalid escape sequence: `\\{c}`"
-        ))
-    };
-    if "uUCkg".contains(c) {
-        return Err(invalid());
-    }
-    if c.is_ascii_digit() {
-        let mut value = c.to_digit(8).ok_or_else(invalid)?;
-        let mut count = 1;
-        while count < 3 {
-            let Some(digit) = chars.get(*at).and_then(|c| c.to_digit(8)) else {
-                break;
-            };
-            value = value * 8 + digit;
-            count += 1;
-            *at += 1;
-        }
-        if c != '0' && count == 1 {
-            return Err(invalid());
-        }
-        return Ok(char::from_u32(value));
-    }
-    Ok(None)
-}
-
 fn mdq_escaped(c: char, chars: &[char], at: &mut usize) -> Result<char, RxParseError> {
     Ok(match c {
         'a' => '\x07',
@@ -1558,6 +1529,45 @@ fn mdq_escaped(c: char, chars: &[char], at: &mut usize) -> Result<char, RxParseE
         }
         _ => c,
     })
+}
+
+fn yq_escape(
+    escaped: char,
+    chars: &[char],
+    idx: &mut usize,
+    in_class: bool,
+) -> Result<Option<char>, RxParseError> {
+    let invalid = || {
+        RxParseError::from(format!(
+            "error parsing regexp: invalid escape sequence: `\\{escaped}`"
+        ))
+    };
+    if escaped.is_ascii_digit() {
+        let Some(mut value) = escaped.to_digit(8) else {
+            return Err(invalid());
+        };
+        let start = *idx;
+        while *idx < start + 2 {
+            let Some(digit) = chars.get(*idx).and_then(|c| c.to_digit(8)) else {
+                break;
+            };
+            value = value * 8 + digit;
+            *idx += 1;
+        }
+        if escaped != '0' && *idx == start {
+            return Err(invalid());
+        }
+        return Ok(char::from_u32(value));
+    }
+    let allowed = if in_class {
+        "afnrtvdDsSwWpPx"
+    } else {
+        "afnrtvdDsSwWpPxAbBzQ"
+    };
+    if escaped.is_ascii_alphabetic() && !allowed.contains(escaped) {
+        return Err(invalid());
+    }
+    Ok(None)
 }
 
 fn parse_rx_branches(
@@ -1715,7 +1725,7 @@ fn parse_rx_branches(
                     let (edges, invert) = yq_unicode_class(&chars, &mut idx, mode.icase)?;
                     parsed.cross_line = true;
                     RxAtom::MdqClass(edges.into(), invert)
-                } else if yq && let Some(c) = yq_escape(&chars, &mut idx)? {
+                } else if yq && let Some(c) = yq_escape(nc, &chars, &mut idx, false)? {
                     RxAtom::Char(c)
                 } else if mdq
                     && let Some((edges, invert)) =
@@ -1915,8 +1925,8 @@ fn parse_rx_branches(
                         return Ok('\\');
                     }
                     *idx += 1;
-                    if yq && let Some(c) = yq_escape(&chars, idx)? {
-                        return Ok(c);
+                    if yq && let Some(value) = yq_escape(esc, &chars, idx, true)? {
+                        return Ok(value);
                     }
                     if esc == 'n' && !allow_newline {
                         return Err("unsupported ERE '\\n' escape without --multiline (-U)".into());
@@ -2149,6 +2159,24 @@ fn parse_rx_branches(
                 idx += 1;
                 let outer_mode = mode;
                 let kind = match &chars[idx..] {
+                    ['?', '=' | '!', ..] | ['?', 'P', '=', ..] if yq => {
+                        return Err(format!(
+                            "error parsing regexp: invalid or unsupported Perl syntax: `({}`",
+                            chars[idx..idx + 2].iter().collect::<String>()
+                        )
+                        .into());
+                    }
+                    ['?', '<', '=' | '!', ..] if yq => {
+                        let end = chars[idx..]
+                            .iter()
+                            .position(|c| *c == '>')
+                            .map_or(chars.len(), |end| idx + end + 1);
+                        return Err(format!(
+                            "error parsing regexp: invalid named capture: `{}`",
+                            chars[idx - 1..end].iter().collect::<String>()
+                        )
+                        .into());
+                    }
                     ['?', flag, ..]
                         if (rg || jq || yq) && "ims-".contains(*flag)
                             || yq && *flag == 'U'
@@ -2223,29 +2251,6 @@ fn parse_rx_branches(
                     ['?', ':', ..] => {
                         idx += 2;
                         RxGroup::Plain
-                    }
-                    ['?', 'P', '=', ..] if yq => {
-                        return Err(
-                            "error parsing regexp: invalid or unsupported Perl syntax: `(?P`"
-                                .into(),
-                        );
-                    }
-                    ['?', c @ ('=' | '!'), ..] if yq => {
-                        return Err(format!(
-                            "error parsing regexp: invalid or unsupported Perl syntax: `(?{c}`"
-                        )
-                        .into());
-                    }
-                    ['?', '<', '=' | '!', ..] if yq => {
-                        let end = chars[idx..]
-                            .iter()
-                            .position(|c| *c == '>')
-                            .map_or(chars.len(), |end| idx + end + 1);
-                        let capture: String = chars[idx - 1..end].iter().collect();
-                        return Err(format!(
-                            "error parsing regexp: invalid named capture: `{capture}`"
-                        )
-                        .into());
                     }
                     ['?', '=' | '!', ..] | ['?', '<', '=' | '!', ..] if rg => {
                         return Err("unsupported ERE lookaround".into());

@@ -6,7 +6,8 @@ const namedCases = JSON.parse(await readFile(new URL("../../safe-bash-command-yq
 
 const {cases: argumentCases} = JSON.parse(await readFile(new URL("../../safe-bash-command-yq/src/regex-argument-cases.json", import.meta.url), "utf8"));
 const classCases = JSON.parse(await readFile(new URL("../../safe-bash-command-yq/src/character-class-cases.json", import.meta.url), "utf8"));
-const cases = [...namedCases, ...argumentCases, ...classCases];
+const {cases: syntaxCases} = JSON.parse(await readFile(new URL("../../safe-bash-command-yq/src/regex-syntax-cases.json", import.meta.url), "utf8"));
+const cases = [...namedCases, ...argumentCases, ...classCases, ...syntaxCases];
 
 for (const runtime of ["TypeScript", "Rust"]) test(`${runtime} yq matches native named regex groups`, async () => {
   let shell;
@@ -53,6 +54,10 @@ test("Rust yq named regex budgets and jq compatibility", async () => {
       assert.equal(result.exitCode, 5, result.stderr);
       assert.equal(result.stdout, "");
       assert.match(result.stderr, /string/u);
+    }
+    for (const [pattern, expected] of [["a(?=a)", "a"], ["(?<=a)a", "a"], [String.raw`(a)\1`, "aa"]]) {
+      const result = await shell.exec(`jq -nc '"aa" | match(${JSON.stringify(pattern)}) | .string'`);
+      assert.deepEqual([result.exitCode, result.stdout, result.stderr], [0, JSON.stringify(expected) + "\n", ""]);
     }
     const jq = await shell.exec(`jq -nc '"é😀" | match("(?<x>😀)")'`);
     assert.equal(jq.exitCode, 0, jq.stderr);

@@ -87,17 +87,22 @@ export function parseRustPattern(source: string, ignoreCase: boolean, maximumDep
       : unicode ? (value: string) => /^\p{White_Space}$/u.test(value) : (value: string) => " \t\n\r\f\v".includes(value);
     return char === lower ? accepts : value => !accepts(value);
   };
+  const yqEscape = (inClass: boolean): string | undefined => {
+    if (dialect !== "yq") return;
+    const char = source[at];
+    if (char === undefined) return;
+    const invalid = (): never => fail(`error parsing regexp: invalid escape sequence: \`\\${char}\``, at - 1);
+    if (char >= "0" && char <= "9") {
+      const start = at;
+      while (at < start + 3 && source[at] !== undefined && "01234567".includes(source[at]!)) at++;
+      if (at === start || char !== "0" && at === start + 1) invalid();
+      return String.fromCodePoint(Number.parseInt(source.slice(start, at), 8));
+    }
+    if ((char >= "A" && char <= "Z" || char >= "a" && char <= "z")
+      && !(inClass ? "afnrtvdDsSwWpPx" : "afnrtvdDsSwWpPxAbBzQ").includes(char)) invalid();
+  };
   const escaped = (): string => {
     const char = scalar();
-    if (dialect === "yq") {
-      if ("uUCkg".includes(char)) fail(`error parsing regexp: invalid escape sequence: \`\\${char}\``);
-      if (char >= "0" && char <= "9") {
-        let octal = char;
-        while (octal.length < 3 && source[at] !== undefined && source[at]! >= "0" && source[at]! <= "7") octal += source[at++]!;
-        if (char > "7" || char !== "0" && octal.length === 1) fail(`error parsing regexp: invalid escape sequence: \`\\${char}\``);
-        return String.fromCodePoint(Number.parseInt(octal, 8));
-      }
-    }
     const controls: Record<string, string> = { a: "\x07", b: "\b", f: "\f", n: "\n", r: "\r", t: "\t", v: "\v", e: "\x1b" };
     if (controls[char] !== undefined) return controls[char];
     if (char === "x" || char === "u" || char === "U") {
@@ -136,8 +141,12 @@ export function parseRustPattern(source: string, ignoreCase: boolean, maximumDep
       }
       let char: string;
       if (source[at] === "\\") {
-        at++; const accepts = classEscape(); if (accepts) return { accepts };
-        char = escaped();
+        at++; const octal = yqEscape(true);
+        if (octal !== undefined) char = octal;
+        else {
+          const accepts = classEscape(); if (accepts) return { accepts };
+          char = escaped();
+        }
       } else char = scalar();
       return { accepts: candidate => candidate === char, scalar: char };
     };
@@ -214,10 +223,14 @@ export function parseRustPattern(source: string, ignoreCase: boolean, maximumDep
       let capturing = true, atomic = false, name: string | undefined, assertion: { positive: boolean; behind: boolean } | undefined;
       if (source[at] === "?") {
         at++; const kind = source[at];
-        if (dialect === "yq" && (kind === "=" || kind === "!")) fail(`error parsing regexp: invalid or unsupported Perl syntax: \`(?${kind}\``);
-        if (dialect === "yq" && kind === "<" && "=!".includes(source[at + 1] ?? "\0")) {
-          const end = source.indexOf(">", at);
-          fail(`error parsing regexp: invalid named capture: \`${source.slice(atomStart, end < 0 ? source.length : end + 1)}\``);
+        if (dialect === "yq") {
+          if (kind === "=" || kind === "!" || source.startsWith("P=", at)) {
+            fail(`error parsing regexp: invalid or unsupported Perl syntax: \`${source.slice(atomStart, at + 1)}\``, atomStart);
+          }
+          if (kind === "<" && "=!".includes(source[at + 1] ?? "\0")) {
+            const end = source.indexOf(">", at);
+            fail(`error parsing regexp: invalid named capture: \`${source.slice(atomStart, end < 0 ? source.length : end + 1)}\``, atomStart);
+          }
         }
         if (kind === "#") {
           const close = source.indexOf(")", ++at);
@@ -225,7 +238,6 @@ export function parseRustPattern(source: string, ignoreCase: boolean, maximumDep
           at = close + 1; depth--; return { type: "empty" };
         }
         if (source.startsWith("P=", at)) {
-          if (dialect === "yq") fail("error parsing regexp: invalid or unsupported Perl syntax: `(?P`");
           at += 2; const end = source.indexOf(")", at), name = source.slice(at, end), index = groupNames.get(name);
           if (end < 0) fail("Could not parse group name", at);
           if (index === undefined) fail("Invalid group name in back reference: " + name, at);
@@ -280,9 +292,9 @@ export function parseRustPattern(source: string, ignoreCase: boolean, maximumDep
     }
     if (char === "[") return bracket();
     if (char === "\\") {
+      const octal = yqEscape(false); if (octal !== undefined) return literal(octal);
       const accepts = classEscape(); if (accepts) return { type: "character", accepts };
       const escapedChar = source[at];
-      if (dialect === "yq" && escapedChar && ("uUCkg".includes(escapedChar) || escapedChar >= "0" && escapedChar <= "9")) return literal(escaped());
       if (escapedChar === "b" || escapedChar === "B" || escapedChar === "<" || escapedChar === ">") { at++; return { type: "boundary", accepts: word, positive: escapedChar !== "B", ...(escapedChar === "<" ? { edge: "start" } : escapedChar === ">" ? { edge: "end" } : {}) }; }
       if (escapedChar === "A" || escapedChar === "z" || escapedChar === "Z") { at++; return { type: escapedChar === "A" ? "begin" : "end", strict: true, ...(escapedChar === "Z" ? { trailingNewlines: true } : {}) }; }
       if (escapedChar === "G" || escapedChar === "K") { at++; return { type: escapedChar === "G" ? "continue" : "reset" }; }

@@ -1,0 +1,653 @@
+{
+  "native": "yq 4.54.3",
+  "cases": [
+    {
+      "name": "match positive lookahead",
+      "args": [
+        "-o=json",
+        "-I=0",
+        "match(\"(?=a)\";\"g\")"
+      ],
+      "input": "\"aAé\"\n",
+      "exitCode": 1,
+      "stdout": "",
+      "stderr": "Error: error parsing regexp: invalid or unsupported Perl syntax: `(?=`\n"
+    },
+    {
+      "name": "match negative lookahead",
+      "args": [
+        "-o=json",
+        "-I=0",
+        "match(\"(?!a)\";\"g\")"
+      ],
+      "input": "\"aAé\"\n",
+      "exitCode": 1,
+      "stdout": "",
+      "stderr": "Error: error parsing regexp: invalid or unsupported Perl syntax: `(?!`\n"
+    },
+    {
+      "name": "match positive lookbehind",
+      "args": [
+        "-o=json",
+        "-I=0",
+        "match(\"(?<=a)\";\"g\")"
+      ],
+      "input": "\"aAé\"\n",
+      "exitCode": 1,
+      "stdout": "",
+      "stderr": "Error: error parsing regexp: invalid named capture: `(?<=a)`\n"
+    },
+    {
+      "name": "match negative lookbehind",
+      "args": [
+        "-o=json",
+        "-I=0",
+        "match(\"(?<!a)\";\"g\")"
+      ],
+      "input": "\"aAé\"\n",
+      "exitCode": 1,
+      "stdout": "",
+      "stderr": "Error: error parsing regexp: invalid named capture: `(?<!a)`\n"
+    },
+    {
+      "name": "match numbered backreference",
+      "args": [
+        "-o=json",
+        "-I=0",
+        "match(\"(a)\\\\1\";\"g\")"
+      ],
+      "input": "\"aAé\"\n",
+      "exitCode": 1,
+      "stdout": "",
+      "stderr": "Error: error parsing regexp: invalid escape sequence: `\\1`\n"
+    },
+    {
+      "name": "match unicode escape",
+      "args": [
+        "-o=json",
+        "-I=0",
+        "match(\"\\\\u00e9\";\"g\")"
+      ],
+      "input": "\"aAé\"\n",
+      "exitCode": 1,
+      "stdout": "",
+      "stderr": "Error: error parsing regexp: invalid escape sequence: `\\u`\n"
+    },
+    {
+      "name": "match long unicode escape",
+      "args": [
+        "-o=json",
+        "-I=0",
+        "match(\"\\\\U000000e9\";\"g\")"
+      ],
+      "input": "\"aAé\"\n",
+      "exitCode": 1,
+      "stdout": "",
+      "stderr": "Error: error parsing regexp: invalid escape sequence: `\\U`\n"
+    },
+    {
+      "name": "match unknown escape",
+      "args": [
+        "-o=json",
+        "-I=0",
+        "match(\"\\\\C\";\"g\")"
+      ],
+      "input": "\"aAé\"\n",
+      "exitCode": 1,
+      "stdout": "",
+      "stderr": "Error: error parsing regexp: invalid escape sequence: `\\C`\n"
+    },
+    {
+      "name": "match bracket backreference",
+      "args": [
+        "-o=json",
+        "-I=0",
+        "match(\"[\\\\1]\";\"g\")"
+      ],
+      "input": "\"aAé\"\n",
+      "exitCode": 1,
+      "stdout": "",
+      "stderr": "Error: error parsing regexp: invalid escape sequence: `\\1`\n"
+    },
+    {
+      "name": "match bracket unicode escape",
+      "args": [
+        "-o=json",
+        "-I=0",
+        "match(\"[\\\\u00e9]\";\"g\")"
+      ],
+      "input": "\"aAé\"\n",
+      "exitCode": 1,
+      "stdout": "",
+      "stderr": "Error: error parsing regexp: invalid escape sequence: `\\u`\n"
+    },
+    {
+      "name": "match bracket unknown escape",
+      "args": [
+        "-o=json",
+        "-I=0",
+        "match(\"[\\\\C]\";\"g\")"
+      ],
+      "input": "\"aAé\"\n",
+      "exitCode": 1,
+      "stdout": "",
+      "stderr": "Error: error parsing regexp: invalid escape sequence: `\\C`\n"
+    },
+    {
+      "name": "match named backreference",
+      "args": [
+        "-o=json",
+        "-I=0",
+        "match(\"(?P<x>a)\\\\k<x>\";\"g\")"
+      ],
+      "input": "\"aAé\"\n",
+      "exitCode": 1,
+      "stdout": "",
+      "stderr": "Error: error parsing regexp: invalid escape sequence: `\\k`\n"
+    },
+    {
+      "name": "match escaped backreference",
+      "args": [
+        "-o=json",
+        "-I=0",
+        ". as $d | .text | match($d.pattern;\"g\")"
+      ],
+      "input": "{\"pattern\": \"\\\\\\\\1\", \"text\": \"\\\\1\"}\n",
+      "exitCode": 0,
+      "stdout": "{\"string\":\"\\\\1\",\"offset\":0,\"length\":2,\"captures\":[]}\n",
+      "stderr": ""
+    },
+    {
+      "name": "match escaped unicode",
+      "args": [
+        "-o=json",
+        "-I=0",
+        ". as $d | .text | match($d.pattern;\"g\")"
+      ],
+      "input": "{\"pattern\": \"\\\\\\\\u00e9\", \"text\": \"\\\\u00e9\"}\n",
+      "exitCode": 0,
+      "stdout": "{\"string\":\"\\\\u00e9\",\"offset\":0,\"length\":6,\"captures\":[]}\n",
+      "stderr": ""
+    },
+    {
+      "name": "match escaped unknown",
+      "args": [
+        "-o=json",
+        "-I=0",
+        ". as $d | .text | match($d.pattern;\"g\")"
+      ],
+      "input": "{\"pattern\": \"\\\\\\\\C\", \"text\": \"\\\\C\"}\n",
+      "exitCode": 0,
+      "stdout": "{\"string\":\"\\\\C\",\"offset\":0,\"length\":2,\"captures\":[]}\n",
+      "stderr": ""
+    },
+    {
+      "name": "match literal lookahead",
+      "args": [
+        "-o=json",
+        "-I=0",
+        ". as $d | .text | match($d.pattern;\"g\")"
+      ],
+      "input": "{\"pattern\": \"\\\\(\\\\?=a\\\\)\", \"text\": \"(?=a)\"}\n",
+      "exitCode": 0,
+      "stdout": "{\"string\":\"(?=a)\",\"offset\":0,\"length\":5,\"captures\":[]}\n",
+      "stderr": ""
+    },
+    {
+      "name": "match bracket lookahead",
+      "args": [
+        "-o=json",
+        "-I=0",
+        ". as $d | .text | match($d.pattern;\"g\")"
+      ],
+      "input": "{\"pattern\": \"[(?=a)]\", \"text\": \"?\"}\n",
+      "exitCode": 0,
+      "stdout": "{\"string\":\"?\",\"offset\":0,\"length\":1,\"captures\":[]}\n",
+      "stderr": ""
+    },
+    {
+      "name": "match bracket lookbehind",
+      "args": [
+        "-o=json",
+        "-I=0",
+        ". as $d | .text | match($d.pattern;\"g\")"
+      ],
+      "input": "{\"pattern\": \"[(?<=a)]\", \"text\": \"<\"}\n",
+      "exitCode": 0,
+      "stdout": "{\"string\":\"<\",\"offset\":0,\"length\":1,\"captures\":[]}\n",
+      "stderr": ""
+    },
+    {
+      "name": "match bracket escaped unicode",
+      "args": [
+        "-o=json",
+        "-I=0",
+        ". as $d | .text | match($d.pattern;\"g\")"
+      ],
+      "input": "{\"pattern\": \"[\\\\\\\\u]\", \"text\": \"u\"}\n",
+      "exitCode": 0,
+      "stdout": "{\"string\":\"u\",\"offset\":0,\"length\":1,\"captures\":[]}\n",
+      "stderr": ""
+    },
+    {
+      "name": "match bracket escaped digit",
+      "args": [
+        "-o=json",
+        "-I=0",
+        ". as $d | .text | match($d.pattern;\"g\")"
+      ],
+      "input": "{\"pattern\": \"[\\\\\\\\1]\", \"text\": \"1\"}\n",
+      "exitCode": 0,
+      "stdout": "{\"string\":\"1\",\"offset\":0,\"length\":1,\"captures\":[]}\n",
+      "stderr": ""
+    },
+    {
+      "name": "match octal escape",
+      "args": [
+        "-o=json",
+        "-I=0",
+        ". as $d | .text | match($d.pattern;\"g\")"
+      ],
+      "input": "{\"pattern\": \"\\\\141\", \"text\": \"a\"}\n",
+      "exitCode": 0,
+      "stdout": "{\"string\":\"a\",\"offset\":0,\"length\":1,\"captures\":[]}\n",
+      "stderr": ""
+    },
+    {
+      "name": "match bracket octal escape",
+      "args": [
+        "-o=json",
+        "-I=0",
+        ". as $d | .text | match($d.pattern;\"g\")"
+      ],
+      "input": "{\"pattern\": \"[\\\\141]\", \"text\": \"a\"}\n",
+      "exitCode": 0,
+      "stdout": "{\"string\":\"a\",\"offset\":0,\"length\":1,\"captures\":[]}\n",
+      "stderr": ""
+    },
+    {
+      "name": "capture positive lookahead",
+      "args": [
+        "-o=json",
+        "-I=0",
+        "capture(\"(?=a)\";\"g\")"
+      ],
+      "input": "\"aAé\"\n",
+      "exitCode": 1,
+      "stdout": "",
+      "stderr": "Error: error parsing regexp: invalid or unsupported Perl syntax: `(?=`\n"
+    },
+    {
+      "name": "capture negative lookahead",
+      "args": [
+        "-o=json",
+        "-I=0",
+        "capture(\"(?!a)\";\"g\")"
+      ],
+      "input": "\"aAé\"\n",
+      "exitCode": 1,
+      "stdout": "",
+      "stderr": "Error: error parsing regexp: invalid or unsupported Perl syntax: `(?!`\n"
+    },
+    {
+      "name": "capture positive lookbehind",
+      "args": [
+        "-o=json",
+        "-I=0",
+        "capture(\"(?<=a)\";\"g\")"
+      ],
+      "input": "\"aAé\"\n",
+      "exitCode": 1,
+      "stdout": "",
+      "stderr": "Error: error parsing regexp: invalid named capture: `(?<=a)`\n"
+    },
+    {
+      "name": "capture negative lookbehind",
+      "args": [
+        "-o=json",
+        "-I=0",
+        "capture(\"(?<!a)\";\"g\")"
+      ],
+      "input": "\"aAé\"\n",
+      "exitCode": 1,
+      "stdout": "",
+      "stderr": "Error: error parsing regexp: invalid named capture: `(?<!a)`\n"
+    },
+    {
+      "name": "capture numbered backreference",
+      "args": [
+        "-o=json",
+        "-I=0",
+        "capture(\"(a)\\\\1\";\"g\")"
+      ],
+      "input": "\"aAé\"\n",
+      "exitCode": 1,
+      "stdout": "",
+      "stderr": "Error: error parsing regexp: invalid escape sequence: `\\1`\n"
+    },
+    {
+      "name": "capture unicode escape",
+      "args": [
+        "-o=json",
+        "-I=0",
+        "capture(\"\\\\u00e9\";\"g\")"
+      ],
+      "input": "\"aAé\"\n",
+      "exitCode": 1,
+      "stdout": "",
+      "stderr": "Error: error parsing regexp: invalid escape sequence: `\\u`\n"
+    },
+    {
+      "name": "capture long unicode escape",
+      "args": [
+        "-o=json",
+        "-I=0",
+        "capture(\"\\\\U000000e9\";\"g\")"
+      ],
+      "input": "\"aAé\"\n",
+      "exitCode": 1,
+      "stdout": "",
+      "stderr": "Error: error parsing regexp: invalid escape sequence: `\\U`\n"
+    },
+    {
+      "name": "capture unknown escape",
+      "args": [
+        "-o=json",
+        "-I=0",
+        "capture(\"\\\\C\";\"g\")"
+      ],
+      "input": "\"aAé\"\n",
+      "exitCode": 1,
+      "stdout": "",
+      "stderr": "Error: error parsing regexp: invalid escape sequence: `\\C`\n"
+    },
+    {
+      "name": "capture bracket backreference",
+      "args": [
+        "-o=json",
+        "-I=0",
+        "capture(\"[\\\\1]\";\"g\")"
+      ],
+      "input": "\"aAé\"\n",
+      "exitCode": 1,
+      "stdout": "",
+      "stderr": "Error: error parsing regexp: invalid escape sequence: `\\1`\n"
+    },
+    {
+      "name": "capture bracket unicode escape",
+      "args": [
+        "-o=json",
+        "-I=0",
+        "capture(\"[\\\\u00e9]\";\"g\")"
+      ],
+      "input": "\"aAé\"\n",
+      "exitCode": 1,
+      "stdout": "",
+      "stderr": "Error: error parsing regexp: invalid escape sequence: `\\u`\n"
+    },
+    {
+      "name": "capture bracket unknown escape",
+      "args": [
+        "-o=json",
+        "-I=0",
+        "capture(\"[\\\\C]\";\"g\")"
+      ],
+      "input": "\"aAé\"\n",
+      "exitCode": 1,
+      "stdout": "",
+      "stderr": "Error: error parsing regexp: invalid escape sequence: `\\C`\n"
+    },
+    {
+      "name": "capture named backreference",
+      "args": [
+        "-o=json",
+        "-I=0",
+        "capture(\"(?P<x>a)\\\\k<x>\";\"g\")"
+      ],
+      "input": "\"aAé\"\n",
+      "exitCode": 1,
+      "stdout": "",
+      "stderr": "Error: error parsing regexp: invalid escape sequence: `\\k`\n"
+    },
+    {
+      "name": "capture escaped backreference",
+      "args": [
+        "-o=json",
+        "-I=0",
+        ". as $d | .text | capture($d.pattern;\"g\")"
+      ],
+      "input": "{\"pattern\": \"\\\\\\\\1\", \"text\": \"\\\\1\"}\n",
+      "exitCode": 0,
+      "stdout": "{}\n",
+      "stderr": ""
+    },
+    {
+      "name": "capture escaped unicode",
+      "args": [
+        "-o=json",
+        "-I=0",
+        ". as $d | .text | capture($d.pattern;\"g\")"
+      ],
+      "input": "{\"pattern\": \"\\\\\\\\u00e9\", \"text\": \"\\\\u00e9\"}\n",
+      "exitCode": 0,
+      "stdout": "{}\n",
+      "stderr": ""
+    },
+    {
+      "name": "capture escaped unknown",
+      "args": [
+        "-o=json",
+        "-I=0",
+        ". as $d | .text | capture($d.pattern;\"g\")"
+      ],
+      "input": "{\"pattern\": \"\\\\\\\\C\", \"text\": \"\\\\C\"}\n",
+      "exitCode": 0,
+      "stdout": "{}\n",
+      "stderr": ""
+    },
+    {
+      "name": "capture literal lookahead",
+      "args": [
+        "-o=json",
+        "-I=0",
+        ". as $d | .text | capture($d.pattern;\"g\")"
+      ],
+      "input": "{\"pattern\": \"\\\\(\\\\?=a\\\\)\", \"text\": \"(?=a)\"}\n",
+      "exitCode": 0,
+      "stdout": "{}\n",
+      "stderr": ""
+    },
+    {
+      "name": "capture bracket lookahead",
+      "args": [
+        "-o=json",
+        "-I=0",
+        ". as $d | .text | capture($d.pattern;\"g\")"
+      ],
+      "input": "{\"pattern\": \"[(?=a)]\", \"text\": \"?\"}\n",
+      "exitCode": 0,
+      "stdout": "{}\n",
+      "stderr": ""
+    },
+    {
+      "name": "capture bracket lookbehind",
+      "args": [
+        "-o=json",
+        "-I=0",
+        ". as $d | .text | capture($d.pattern;\"g\")"
+      ],
+      "input": "{\"pattern\": \"[(?<=a)]\", \"text\": \"<\"}\n",
+      "exitCode": 0,
+      "stdout": "{}\n",
+      "stderr": ""
+    },
+    {
+      "name": "capture bracket escaped unicode",
+      "args": [
+        "-o=json",
+        "-I=0",
+        ". as $d | .text | capture($d.pattern;\"g\")"
+      ],
+      "input": "{\"pattern\": \"[\\\\\\\\u]\", \"text\": \"u\"}\n",
+      "exitCode": 0,
+      "stdout": "{}\n",
+      "stderr": ""
+    },
+    {
+      "name": "capture bracket escaped digit",
+      "args": [
+        "-o=json",
+        "-I=0",
+        ". as $d | .text | capture($d.pattern;\"g\")"
+      ],
+      "input": "{\"pattern\": \"[\\\\\\\\1]\", \"text\": \"1\"}\n",
+      "exitCode": 0,
+      "stdout": "{}\n",
+      "stderr": ""
+    },
+    {
+      "name": "capture octal escape",
+      "args": [
+        "-o=json",
+        "-I=0",
+        ". as $d | .text | capture($d.pattern;\"g\")"
+      ],
+      "input": "{\"pattern\": \"\\\\141\", \"text\": \"a\"}\n",
+      "exitCode": 0,
+      "stdout": "{}\n",
+      "stderr": ""
+    },
+    {
+      "name": "capture bracket octal escape",
+      "args": [
+        "-o=json",
+        "-I=0",
+        ". as $d | .text | capture($d.pattern;\"g\")"
+      ],
+      "input": "{\"pattern\": \"[\\\\141]\", \"text\": \"a\"}\n",
+      "exitCode": 0,
+      "stdout": "{}\n",
+      "stderr": ""
+    },
+    {
+      "name": "match group backreference",
+      "args": [
+        "-o=json",
+        "-I=0",
+        ". as $d | .text | match($d.pattern;\"g\")"
+      ],
+      "input": "{\"pattern\": \"(?P<x>a)(?P=x)\", \"text\": \"aa\"}\n",
+      "exitCode": 1,
+      "stdout": "",
+      "stderr": "Error: error parsing regexp: invalid or unsupported Perl syntax: `(?P`\n"
+    },
+    {
+      "name": "match two-digit octal",
+      "args": [
+        "-o=json",
+        "-I=0",
+        ". as $d | .text | match($d.pattern;\"g\")"
+      ],
+      "input": "{\"pattern\": \"\\\\12\", \"text\": \"\\n\"}\n",
+      "exitCode": 0,
+      "stdout": "{\"string\":\"\\n\",\"offset\":0,\"length\":1,\"captures\":[]}\n",
+      "stderr": ""
+    },
+    {
+      "name": "match zero octal",
+      "args": [
+        "-o=json",
+        "-I=0",
+        ". as $d | .text | match($d.pattern;\"g\")"
+      ],
+      "input": "{\"pattern\": \"\\\\0\", \"text\": \"\\u0000\"}\n",
+      "exitCode": 0,
+      "stdout": "{\"string\":\"\\u0000\",\"offset\":0,\"length\":1,\"captures\":[]}\n",
+      "stderr": ""
+    },
+    {
+      "name": "match invalid octal",
+      "args": [
+        "-o=json",
+        "-I=0",
+        ". as $d | .text | match($d.pattern;\"g\")"
+      ],
+      "input": "{\"pattern\": \"\\\\8\", \"text\": \"8\"}\n",
+      "exitCode": 1,
+      "stdout": "",
+      "stderr": "Error: error parsing regexp: invalid escape sequence: `\\8`\n"
+    },
+    {
+      "name": "match literal slash before invalid escape",
+      "args": [
+        "-o=json",
+        "-I=0",
+        ". as $d | .text | match($d.pattern;\"g\")"
+      ],
+      "input": "{\"pattern\": \"\\\\\\\\\\\\u00e9\", \"text\": \"\\\\\\u00e9\"}\n",
+      "exitCode": 1,
+      "stdout": "",
+      "stderr": "Error: error parsing regexp: invalid escape sequence: `\\u`\n"
+    },
+    {
+      "name": "capture group backreference",
+      "args": [
+        "-o=json",
+        "-I=0",
+        ". as $d | .text | capture($d.pattern;\"g\")"
+      ],
+      "input": "{\"pattern\": \"(?P<x>a)(?P=x)\", \"text\": \"aa\"}\n",
+      "exitCode": 1,
+      "stdout": "",
+      "stderr": "Error: error parsing regexp: invalid or unsupported Perl syntax: `(?P`\n"
+    },
+    {
+      "name": "capture two-digit octal",
+      "args": [
+        "-o=json",
+        "-I=0",
+        ". as $d | .text | capture($d.pattern;\"g\")"
+      ],
+      "input": "{\"pattern\": \"\\\\12\", \"text\": \"\\n\"}\n",
+      "exitCode": 0,
+      "stdout": "{}\n",
+      "stderr": ""
+    },
+    {
+      "name": "capture zero octal",
+      "args": [
+        "-o=json",
+        "-I=0",
+        ". as $d | .text | capture($d.pattern;\"g\")"
+      ],
+      "input": "{\"pattern\": \"\\\\0\", \"text\": \"\\u0000\"}\n",
+      "exitCode": 0,
+      "stdout": "{}\n",
+      "stderr": ""
+    },
+    {
+      "name": "capture invalid octal",
+      "args": [
+        "-o=json",
+        "-I=0",
+        ". as $d | .text | capture($d.pattern;\"g\")"
+      ],
+      "input": "{\"pattern\": \"\\\\8\", \"text\": \"8\"}\n",
+      "exitCode": 1,
+      "stdout": "",
+      "stderr": "Error: error parsing regexp: invalid escape sequence: `\\8`\n"
+    },
+    {
+      "name": "capture literal slash before invalid escape",
+      "args": [
+        "-o=json",
+        "-I=0",
+        ". as $d | .text | capture($d.pattern;\"g\")"
+      ],
+      "input": "{\"pattern\": \"\\\\\\\\\\\\u00e9\", \"text\": \"\\\\\\u00e9\"}\n",
+      "exitCode": 1,
+      "stdout": "",
+      "stderr": "Error: error parsing regexp: invalid escape sequence: `\\u`\n"
+    }
+  ]
+}

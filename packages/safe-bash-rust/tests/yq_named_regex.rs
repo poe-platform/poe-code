@@ -27,6 +27,15 @@ fn yq_named_regex_matches_native() {
         panic!("class cases")
     };
     cases.extend(class_cases);
+    let syntax = json::parse(
+        include_bytes!("../../safe-bash-command-yq/src/regex-syntax-cases.json"),
+        Default::default(),
+    )
+    .unwrap();
+    let Value::Array(syntax_cases) = syntax.get("cases").unwrap() else {
+        panic!("cases")
+    };
+    cases.extend(syntax_cases.clone());
     let string = |value: &Value| {
         let Value::String(value) = value else {
             panic!("string")
@@ -141,6 +150,16 @@ fn yq_named_regex_bounds_search_and_output() {
 #[test]
 fn jq_named_regex_keeps_its_syntax_and_offsets() {
     let (mut shell, _) = Shell::with_memory_fs();
+    for (pattern, expected) in [("a(?=a)", "a"), ("(?<=a)a", "a"), (r"(a)\\1", "aa")] {
+        let result = shell
+            .exec(&format!(r#"jq -nc '"aa" | match("{pattern}") | .string'"#))
+            .unwrap();
+        assert_eq!(result.exit_code, 0, "{result:?}");
+        assert_eq!(result.stdout, format!("\"{expected}\"\n"));
+        assert!(result.stderr.is_empty(), "{result:?}");
+        assert!(!result.used_typescript_bridge);
+    }
+
     for function in ["match", "capture"] {
         for argument in ["{}", "12", "null"] {
             let result = shell

@@ -2,6 +2,106 @@
 // commit 4767b3b309467c283bbd52b725536ca73861e0fc. See LICENSE.Univer.
 use crate::commands::spreadsheet::Spreadsheet;
 
+// Argument-count cases from IronCalc's math/trigonometry tests at f9366200
+// (LICENSE.IronCalc), extended with recovery and persistence regressions.
+#[test]
+fn math_argument_errors_are_catchable_after_json_and_excel_reopening() {
+    let formulas = [
+        "DEGREES()",
+        "RADIANS(180,2)",
+        "PI(1)",
+        "SIN()",
+        "COS(1,2)",
+        "TAN()",
+        "ASIN()",
+        "ACOS()",
+        "ATAN()",
+        "SINH()",
+        "COSH()",
+        "TANH()",
+        "ASINH()",
+        "ACOSH()",
+        "ATANH()",
+        "ATAN2(1)",
+        "ATAN2(1,1,1)",
+        "ACOT()",
+        "ACOTH()",
+        "COT()",
+        "COTH()",
+        "CSC()",
+        "CSCH()",
+        "SEC()",
+        "SECH()",
+        "EXP()",
+        "SIGN()",
+        "EVEN()",
+        "ODD()",
+        "FACTDOUBLE()",
+        "SQRTPI()",
+        "LN()",
+        "LOG10()",
+        "LOG()",
+        "LOG(10,2,3)",
+        "POWER(2)",
+        "QUOTIENT(4)",
+        "MROUND(2)",
+        "FLOOR(1)",
+        "FLOOR(1,2,3)",
+        "CEILING()",
+        "CEILING(1,2,3)",
+        "FLOOR.PRECISE()",
+        "CEILING.PRECISE(1,2,3)",
+        "ISO.CEILING()",
+        "FLOOR.MATH()",
+        "CEILING.MATH(1,2,3,4)",
+    ];
+    let values: Vec<_> = formulas
+        .iter()
+        .map(|formula| {
+            [
+                format!("={formula}"),
+                format!("=IFERROR({formula},42)"),
+                format!("=ISERROR({formula})"),
+                format!("=IF(FALSE,{formula},7)"),
+            ]
+        })
+        .collect();
+    let edits: Vec<_> = values
+        .iter()
+        .enumerate()
+        .flat_map(|(row, values)| {
+            values
+                .iter()
+                .enumerate()
+                .map(move |(column, value)| (0, row, column, value.as_str()))
+        })
+        .collect();
+    let mut book = Spreadsheet::new();
+    book.edit(&edits, 10_000_000).unwrap();
+    for mut restored in [
+        Spreadsheet::from_json(&book.to_json(), 10_000_000).unwrap(),
+        Spreadsheet::import_xlsx(&book.export_xlsx(10_000_000).unwrap(), 10_000_000).unwrap(),
+        book,
+    ] {
+        restored
+            .edit(&[(0, 0, 5, "Recalculate")], 10_000_000)
+            .unwrap();
+        for (row, formula) in formulas.iter().enumerate() {
+            for (column, expected) in ["#ERROR!", "42", "TRUE", "7"].iter().enumerate() {
+                assert_eq!(
+                    restored.display(0, row, column, 100_000).unwrap(),
+                    *expected,
+                    "{formula}, column {column}"
+                );
+            }
+        }
+        restored
+            .edit(&[(0, 0, 0, "=DEGREES(PI())")], 10_000_000)
+            .unwrap();
+        assert_eq!(restored.display(0, 0, 0, 100_000).unwrap(), "180");
+    }
+}
+
 // Aggregate coercion cases from IronCalc's test_fn_sum.rs,
 // test_fn_average.rs and test_fn_product.rs (LICENSE.IronCalc).
 // Cases from Univer countif/__tests__/index.spec.ts (LICENSE.Univer).
@@ -1289,8 +1389,8 @@ fn rounding_functions_preserve_precision_signs_and_excel_roundtrips() {
         ("=FLOOR.MATH(-2.5,2,1)", "-2"),
         ("=FLOOR.PRECISE(7.1,-0.1)", "7.1"),
         ("=ISO.CEILING(-2.5,-2)", "-2"),
-        ("=FLOOR(1)", "Err:511"),
-        ("=FLOOR(1,2,3)", "Err:504"),
+        ("=FLOOR(1)", "#ERROR!"),
+        ("=FLOOR(1,2,3)", "#ERROR!"),
     ];
     let mut book = Spreadsheet::new();
     let edits: Vec<_> = cases

@@ -1092,7 +1092,7 @@ where
         } else {
             let fixed = match name {
                 "NORMSDIST" | "NORMSINV" | "GAMMA" | "GAMMALN" | "GAMMALN.PRECISE" | "INT"
-                | "LEN" | "TRIM" | "FORMULA" | "RAND" | "NOT" | "TODAY" | "NOW" | "FACT"
+                | "LEN" | "TRIM" | "FORMULA" | "RAND" | "NOT" | "TODAY" | "NOW" | "FACT" | "PI"
                     if self.editor =>
                 {
                     None
@@ -2978,6 +2978,12 @@ impl<'a> Calculation<'a> {
             mathematics::arguments(name)
         };
         let mathematical_function = mathematical_arguments.is_some();
+        if self.dynamic.is_some()
+            && let Some((minimum, maximum)) = mathematical_arguments
+            && !(minimum..=maximum).contains(&args.len())
+        {
+            return Some(Value::Error("#ERROR!"));
+        }
         let multiple_rounding = self.dynamic.is_some()
             && (name.starts_with("FLOOR") || name.starts_with("CEILING") || name == "ISO.CEILING");
         let threshold_function = matches!(name, "DELTA" | "GESTEP");
@@ -4643,6 +4649,44 @@ mod tests {
                 calculate(&rows, &BTreeSet::new(), "Sheet1", 65536).is_some(),
                 "{formula}"
             );
+        }
+    }
+
+    #[test]
+    fn math_argument_errors_preserve_converter_semantics() {
+        let book = Workbook::default();
+        let sheets = vec!["Sheet1".to_owned()];
+        for (formula, native) in [
+            ("DEGREES()", "Err:511"),
+            ("RADIANS(180,2)", "Err:504"),
+            ("FLOOR(1)", "Err:511"),
+            ("FLOOR(1,2,3)", "Err:504"),
+            ("PI(1)", "Err:508"),
+        ] {
+            for editor in [false, true] {
+                let expr = parse(
+                    &format!("msoxl:={formula}"),
+                    &sheets,
+                    &book,
+                    (0, 0, 0),
+                    None,
+                    false,
+                    None,
+                    65536,
+                    editor,
+                )
+                .unwrap()
+                .unwrap();
+                let mut calc = Calculation::new(&book, &sheets, vec![(1, 1)], 65536);
+                if editor {
+                    calc.dynamic = Some(spill::Dynamic::default());
+                }
+                assert_eq!(
+                    calc.eval(&expr, (0, 0, 0), 0, true).unwrap().text(),
+                    if editor { "#ERROR!" } else { native },
+                    "{formula}, editor={editor}"
+                );
+            }
         }
     }
 

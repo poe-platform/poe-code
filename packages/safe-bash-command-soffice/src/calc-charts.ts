@@ -81,7 +81,7 @@ export async function calcCharts(book: Workbook, sheet: Sheet, context: Capabili
     for (const entry of (kind === "row" ? sheet.rows : sheet.columns) ?? []) { tick(); if (entry.index < index) result += Math.min(index - entry.index, entry.repetitions ?? 1) * ((entry.hidden ? 0 : entry.sizePoints ?? fallback) - fallback); }
     return result;
   };
-  const charts: { xml: ImportedValue; x: number; y: number; width: number; height: number; odf: boolean; base?: string; document: ImportedValue; definitions?: ImportedValue | undefined }[] = [];
+  const charts: { xml: ImportedValue; x: number; y: number; width: number; height: number; odf: boolean; images?: ImportedValue | undefined; base?: string; document: ImportedValue; definitions?: ImportedValue | undefined }[] = [];
   for (const record of sheet.unsupportedRecords ?? []) {
     // Cell children are also retained inside whole-cell and print-range records.
     if (record.source === "Gnumeric_OpenCalc:openoffice" && !["table", "table-cell"].includes(record.kind)) for (const frame of descendants(odfObject(record.data)?.xml, "frame")) {
@@ -117,10 +117,10 @@ export async function calcCharts(book: Workbook, sheet: Sheet, context: Capabili
       const start = endpoint("from"), end = endpoint("to"), extent = attributes(child(anchor, "ext"));
       const oneCell = odfObject(anchor)?.name === "oneCellAnchor";
       charts.push({ xml, ...start, width: oneCell ? Number(extent.cx) / 12700 : end.x - start.x,
-        height: oneCell ? Number(extent.cy) / 12700 : end.y - start.y, odf: false, document: xml });
+        height: oneCell ? Number(extent.cy) / 12700 : end.y - start.y, odf: false, document: xml, images: odfObject(chart?.data)?.images });
     }
   }
-  for (const { xml, x, y, width, height, odf, base, document: sourceDocument, definitions } of charts) {
+  for (const { xml, x, y, width, height, odf, base, images, document: sourceDocument, definitions } of charts) {
     if (!(Number.isFinite(width) && Number.isFinite(height) && width > 0 && height > 0)) throw new Error("Invalid Calc chart dimensions");
     tick(Math.ceil(width * height * 16));
     const allSeries = descendants(xml, odf ? "series" : "ser");
@@ -201,6 +201,22 @@ export async function calcCharts(book: Workbook, sheet: Sheet, context: Capabili
       return { "symbol-type": "named-symbol", "symbol-name": mode === "line" ? "none" : symbol, "symbol-width": `${size}pt`, "symbol-height": `${size}pt` };
     });
     const paints = data.map(item => {
+      if (!odf && bar) {
+        const fill = child(child(item.series, "spPr"), "blipFill");
+        if (!fill) return {};
+        const blip = child(fill, "blip"), namespaces = odfObject(odfObject(blip)?.attributeNamespaces);
+        const id = Object.entries(attributes(blip)).find(([name]) => name.slice(name.indexOf(":") + 1) === "embed"
+          && namespaces?.[name] === "http://schemas.openxmlformats.org/officeDocument/2006/relationships")?.[1];
+        const bytes = id && odfObject(images)?.[id];
+        if (typeof bytes !== "string") throw new Error("Missing Calc chart bitmap resource");
+        const tile = child(fill, "tile"), a = attributes(tile);
+        if (!tile || children(fill).some(value => !["blip", "tile"].includes(String(odfObject(value)?.name)))
+          || children(blip).length || ![undefined, "0"].includes(attributes(fill).dpi)
+          || Object.entries(a).some(([name, value]) => !({ tx: ["0"], ty: ["0"], sx: ["100000"], sy: ["100000"], algn: ["ctr"], flip: ["none"] } as Record<string, string[]>)[name]?.includes(value)))
+          throw new Error("Unsupported Calc chart bitmap tile");
+        bitmaps.set(id!, { bytes });
+        return { fill: "bitmap", "fill-image-name": id!, "fill-image-ref-point": a.algn === undefined ? "top-left" : "center" };
+      }
       if (odf || !(scatter || line)) return attributes(child(styles.get(attributes(item.series)["style-name"]), "graphic-properties"));
       const stroke = child(child(item.series, "spPr"), "ln");
       if (child(stroke, "prstDash") && attributes(child(stroke, "prstDash")).val !== "solid") throw new Error("Unsupported Calc chart stroke");
@@ -298,19 +314,22 @@ export async function calcCharts(book: Workbook, sheet: Sheet, context: Capabili
       if (paint.fill === "bitmap") {
         const definition = bitmaps.get(paint["fill-image-name"] ?? "");
         const href = definition?.href;
-        if (!href || !base) throw new Error("Missing Calc chart bitmap definition");
-        const decoded = decodeURIComponent(href);
-        if (decoded.includes(":") || decoded.includes("\\") || decoded.startsWith("/")) throw new Error("Unsupported Calc chart bitmap URI");
-        const parts = base.split("/").filter(Boolean);
-        for (const part of decoded.split("/")) {
-          if (part === "..") {
-            if (!parts.length) throw new Error("Invalid Calc chart bitmap path");
-            parts.pop();
-          } else if (part && part !== ".") parts.push(part);
+        let hex = definition?.bytes;
+        if (hex === undefined) {
+          if (!href || !base) throw new Error("Missing Calc chart bitmap definition");
+          const decoded = decodeURIComponent(href);
+          if (decoded.includes(":") || decoded.includes("\\") || decoded.startsWith("/")) throw new Error("Unsupported Calc chart bitmap URI");
+          const parts = base.split("/").filter(Boolean);
+          for (const part of decoded.split("/")) {
+            if (part === "..") {
+              if (!parts.length) throw new Error("Invalid Calc chart bitmap path");
+              parts.pop();
+            } else if (part && part !== ".") parts.push(part);
+          }
+          const resource = odfObject(book.unsupportedRecords?.find(record => record.kind === "embedded-resource" && odfObject(record.data)?.path === parts.join("/"))?.data);
+          if (resource?.encoding !== "hex" || typeof resource.bytes !== "string") throw new Error("Missing Calc chart bitmap resource");
+          hex = resource.bytes;
         }
-        const resource = odfObject(book.unsupportedRecords?.find(record => record.kind === "embedded-resource" && odfObject(record.data)?.path === parts.join("/"))?.data);
-        if (resource?.encoding !== "hex" || typeof resource.bytes !== "string") throw new Error("Missing Calc chart bitmap resource");
-        const hex = resource.bytes;
         tick(hex.length);
         const bytes = Uint8Array.from({ length: hex.length / 2 }, (_, i) => Number.parseInt(hex.slice(i * 2, i * 2 + 2), 16));
         const image = bytes[0] === 137 ? document.embedPng(bytes) : bytes[0] === 255 ? document.embedJpg(bytes) : undefined;

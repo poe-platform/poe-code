@@ -335,7 +335,18 @@ async function openPackage(bytes: Uint8Array | RangeSource, context: CapabilityC
     }
     return result;
   }
-  return { entries, document, relations, charge, close };
+  async function image(name: string): Promise<string> {
+    const entry = await entries.get(name); if (!entry) return invalid(`missing part '${name}'`);
+    let hex = "";
+    for await (const bytes of zip.decodeZipEntry(entry, bounds, context.signal)) {
+      if (bytes.length > bounds.maxTotalBytes - decodedBytes) limit("decoded bytes");
+      decodedBytes += bytes.length;
+      charge(bytes.length * 2);
+      for (const byte of bytes) hex += byte.toString(16).padStart(2, "0");
+    }
+    return hex;
+  }
+  return { entries, document, relations, image, charge, close };
 }
 function translateFailure(error: unknown, context: CapabilityContext): never {
   context.signal.throwIfAborted();
@@ -937,8 +948,12 @@ export async function readXlsx(bytes: Uint8Array | RangeSource, context: Capabil
           if (part.type === relationships + "/drawing") for (const related of await opc.relations(part.target)) {
             if (related.external || related.type !== relationships + "/chart") continue;
             const chart = await opc.document(related.target);
+            const images: Record<string, ImportedValue> = {};
+            for (const image of await opc.relations(related.target)) {
+              if (!image.external && image.type === relationships + "/image") images[image.id] = await opc.image(image.target);
+            }
             records.push({ source: related.target, kind: "chart", disposition: "retained", data: {
-              drawing: part.target, id: related.id, xml: record(chart, related.target).data!
+              drawing: part.target, id: related.id, xml: record(chart, related.target).data!, images
             } });
           }
           if (part.type === relationships + "/vmlDrawing" && children(source, "legacyDrawing").some(node => attr(node, "id", relationships) === part.id)) noteDrawings.push(document);

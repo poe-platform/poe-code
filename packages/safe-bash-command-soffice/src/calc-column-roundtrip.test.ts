@@ -53,7 +53,7 @@ for (const anchor of ["oneCellAnchor", "twoCellAnchor"]) it(`prints exported clu
       for (const label of ["Annaul Revenue", "Inkjet", "Leser", "Multifunction", "Picture", "1. quarter", "2. quarter", "3. quarter"]) assert.ok(labels.includes(label), label);
       assert.equal(labels.filter(label => label.endsWith(". quarter")).length, 3);
       const bars = rectangles.mock.calls.map(call => call.arguments[0]).filter(rect => rect.width > 10 && rect.width < 80 && rect.height > 10);
-      assert.equal(bars.length, 12, "four live series with three categories");
+      assert.equal(bars.length, 3, "the solid series retains three live bars; bitmap series use pattern fills");
       if (!changed) originalHeight = bars[0]!.height;
       else assert.ok(Math.abs(bars[0]!.height / originalHeight - 2000000 / 4399120) < 0.001, "E11 changes the first bar height");
       if (reference) assert.deepEqual(output, reference);

@@ -1686,6 +1686,38 @@ fn parse_rx_branches(
             break;
         }
         let mut atom = match chars[idx] {
+            '\\' if yq && chars.get(idx + 1) == Some(&'Q') => {
+                let previous = out.len();
+                idx += 2;
+                while idx < chars.len() && !chars[idx..].starts_with(&['\\', 'E']) {
+                    out.push(RxToken {
+                        atom: RxAtom::Char(chars[idx]),
+                        case: if mode.icase {
+                            RxCase::Unicode
+                        } else {
+                            RxCase::Sensitive
+                        },
+                        min: 1,
+                        max: Some(1),
+                        lazy: false,
+                    });
+                    idx += 1;
+                }
+                if idx < chars.len() {
+                    idx += 2;
+                }
+                if !matches!(chars.get(idx), Some('*' | '+' | '?' | '{')) {
+                    continue;
+                }
+                // A quote contributes individual atoms; only its final scalar
+                // (or the previous atom for an empty quote) can be repeated.
+                let Some(last) = out.pop() else { continue };
+                if out.len() >= previous {
+                    last.atom
+                } else {
+                    parsed.close_group(vec![vec![last]], RxGroup::Plain)
+                }
+            }
             '^' if (mdq || rg || jq || yq) && mode.multiline => {
                 idx += 1;
                 RxAtom::LineBegin

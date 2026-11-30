@@ -328,8 +328,8 @@ export function parseRustPattern(source: string, ignoreCase: boolean, maximumDep
     if ("*+?".includes(char)) fail("Target of repeat operator is invalid", atomStart);
     return literal(char);
   };
-  const repeated = (): Node => {
-    let node = atom(); skip(); const quantifier = source[at], quantifierStart = at;
+  const repeated = (node: Node = atom()): Node => {
+    skip(); const quantifier = source[at], quantifierStart = at;
     if (quantifier === "*" || quantifier === "+" || quantifier === "?") {
       if (node.type === "empty") fail("Target of repeat operator is invalid", at);
       at++; node = { type: "repeat", node, minimum: quantifier === "+" ? 1 : 0, maximum: quantifier === "?" ? 1 : Infinity };
@@ -368,7 +368,20 @@ export function parseRustPattern(source: string, ignoreCase: boolean, maximumDep
   };
   const sequence = (): Node => {
     const nodes: Node[] = [];
-    while (at < source.length) { skip(); if (at === source.length || source[at] === ")" || source[at] === "|") break; nodes.push(repeated()); }
+    while (at < source.length) {
+      skip();
+      if (at === source.length || source[at] === ")" || source[at] === "|") break;
+      if (dialect === "yq" && source.startsWith("\\Q", at)) {
+        at += 2;
+        while (at < source.length && !source.startsWith("\\E", at)) nodes.push(literal(scalar()));
+        if (at < source.length) at += 2;
+        // Quoting adds literal atoms, not a group: a following repeat applies
+        // to the last scalar (or the preceding atom when the quote is empty).
+        if (nodes.length && source[at] && "*+?{".includes(source[at]!)) {
+          nodes.push(repeated(nodes.pop()!));
+        }
+      } else nodes.push(repeated());
+    }
     return nodes.length ? { type: "sequence", nodes } : { type: "empty" };
   };
   const alternate = (): Node => {

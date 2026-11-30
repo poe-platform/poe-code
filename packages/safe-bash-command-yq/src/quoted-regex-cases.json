@@ -1,0 +1,315 @@
+{
+  "oracle": "mikefarah/yq v4.54.3",
+  "cases": [
+    {
+      "name": "reported no match",
+      "args": [
+        "-o=json",
+        "-I=0",
+        "match(\"\\\\Q.a\\\\E\";\"g\")"
+      ],
+      "input": "\"aAé\"\n",
+      "exitCode": 0,
+      "stdout": "",
+      "stderr": ""
+    },
+    {
+      "name": "literal dot",
+      "args": [
+        "-o=json",
+        "-I=0",
+        "match(\"\\\\Q.a\\\\E\";\"g\")"
+      ],
+      "input": "\".a\"\n",
+      "exitCode": 0,
+      "stdout": "{\"string\":\".a\",\"offset\":0,\"length\":2,\"captures\":[]}\n",
+      "stderr": ""
+    },
+    {
+      "name": "dot is not wildcard",
+      "args": [
+        "-o=json",
+        "-I=0",
+        "match(\"\\\\Q.a\\\\E\";\"g\")"
+      ],
+      "input": "\"xa\"\n",
+      "exitCode": 0,
+      "stdout": "",
+      "stderr": ""
+    },
+    {
+      "name": "punctuation",
+      "args": [
+        "-o=json",
+        "-I=0",
+        ". as $r | .text | match($r.pattern;\"g\")"
+      ],
+      "input": "{\"text\": \".^$*+?()[]{}|#-\", \"pattern\": \"\\\\Q.^$*+?()[]{}|#-\\\\E\"}\n",
+      "exitCode": 0,
+      "stdout": "{\"string\":\".^$*+?()[]{}|#-\",\"offset\":0,\"length\":15,\"captures\":[]}\n",
+      "stderr": ""
+    },
+    {
+      "name": "quote to end",
+      "args": [
+        "-o=json",
+        "-I=0",
+        ". as $r | .text | match($r.pattern;\"g\")"
+      ],
+      "input": "{\"text\": \".a|b)\", \"pattern\": \"\\\\Q.a|b)\"}\n",
+      "exitCode": 0,
+      "stdout": "{\"string\":\".a|b)\",\"offset\":0,\"length\":5,\"captures\":[]}\n",
+      "stderr": ""
+    },
+    {
+      "name": "quoted capture",
+      "args": [
+        "-o=json",
+        "-I=0",
+        ". as $r | .text | capture($r.pattern;\"g\")"
+      ],
+      "input": "{\"text\": \"é.a[]😀.a[]\", \"pattern\": \"(?P<literal>\\\\Q.a[]\\\\E)\"}\n",
+      "exitCode": 0,
+      "stdout": "{\"literal\":\".a[]\"}\n{\"literal\":\".a[]\"}\n",
+      "stderr": ""
+    },
+    {
+      "name": "quoted match capture",
+      "args": [
+        "-o=json",
+        "-I=0",
+        ". as $r | .text | match($r.pattern;\"g\")"
+      ],
+      "input": "{\"text\": \"é.a[]😀.a[]\", \"pattern\": \"(?P<literal>\\\\Q.a[]\\\\E)\"}\n",
+      "exitCode": 0,
+      "stdout": "{\"string\":\".a[]\",\"offset\":2,\"length\":4,\"captures\":[{\"string\":\".a[]\",\"offset\":2,\"length\":4,\"name\":\"literal\"}]}\n{\"string\":\".a[]\",\"offset\":10,\"length\":4,\"captures\":[{\"string\":\".a[]\",\"offset\":10,\"length\":4,\"name\":\"literal\"}]}\n",
+      "stderr": ""
+    },
+    {
+      "name": "case folded quote",
+      "args": [
+        "-o=json",
+        "-I=0",
+        ". as $r | .text | match($r.pattern;\"g\")"
+      ],
+      "input": "{\"text\": \".A\", \"pattern\": \"(?i)\\\\Q.a\\\\E\"}\n",
+      "exitCode": 0,
+      "stdout": "{\"string\":\".A\",\"offset\":0,\"length\":2,\"captures\":[]}\n",
+      "stderr": ""
+    },
+    {
+      "name": "final scalar repetition",
+      "args": [
+        "-o=json",
+        "-I=0",
+        ". as $r | .text | match($r.pattern;\"g\")"
+      ],
+      "input": "{\"text\": \"abbb ab\", \"pattern\": \"\\\\Qab\\\\E+\"}\n",
+      "exitCode": 0,
+      "stdout": "{\"string\":\"abbb\",\"offset\":0,\"length\":4,\"captures\":[]}\n{\"string\":\"ab\",\"offset\":5,\"length\":2,\"captures\":[]}\n",
+      "stderr": ""
+    },
+    {
+      "name": "empty quote after atom",
+      "args": [
+        "-o=json",
+        "-I=0",
+        ". as $r | .text | match($r.pattern;\"g\")"
+      ],
+      "input": "{\"text\": \"aaa\", \"pattern\": \"a\\\\Q\\\\E+\"}\n",
+      "exitCode": 0,
+      "stdout": "{\"string\":\"aaa\",\"offset\":0,\"length\":3,\"captures\":[]}\n",
+      "stderr": ""
+    },
+    {
+      "name": "empty quote after repeat",
+      "args": [
+        "-o=json",
+        "-I=0",
+        ". as $r | .text | match($r.pattern;\"g\")"
+      ],
+      "input": "{\"text\": \"aaa\", \"pattern\": \"a+\\\\Q\\\\E+\"}\n",
+      "exitCode": 0,
+      "stdout": "{\"string\":\"aaa\",\"offset\":0,\"length\":3,\"captures\":[]}\n",
+      "stderr": ""
+    },
+    {
+      "name": "empty quote",
+      "args": [
+        "-o=json",
+        "-I=0",
+        ". as $r | .text | match($r.pattern;\"g\")"
+      ],
+      "input": "{\"text\": \"é😀\", \"pattern\": \"\\\\Q\\\\E\"}\n",
+      "exitCode": 0,
+      "stdout": "{\"string\":\"\",\"offset\":0,\"length\":0,\"captures\":[]}\n{\"string\":\"\",\"offset\":2,\"length\":0,\"captures\":[]}\n{\"string\":\"\",\"offset\":6,\"length\":0,\"captures\":[]}\n",
+      "stderr": ""
+    },
+    {
+      "name": "empty unterminated quote",
+      "args": [
+        "-o=json",
+        "-I=0",
+        ". as $r | .text | match($r.pattern;\"g\")"
+      ],
+      "input": "{\"text\": \"\", \"pattern\": \"\\\\Q\"}\n",
+      "exitCode": 0,
+      "stdout": "{\"string\":\"\",\"offset\":0,\"length\":0,\"captures\":[]}\n",
+      "stderr": ""
+    },
+    {
+      "name": "adjacent quotes",
+      "args": [
+        "-o=json",
+        "-I=0",
+        ". as $r | .text | match($r.pattern;\"g\")"
+      ],
+      "input": "{\"text\": \".a[b]\", \"pattern\": \"\\\\Q.a\\\\E\\\\Q[b]\\\\E\"}\n",
+      "exitCode": 0,
+      "stdout": "{\"string\":\".a[b]\",\"offset\":0,\"length\":5,\"captures\":[]}\n",
+      "stderr": ""
+    },
+    {
+      "name": "literal backslash in quote",
+      "args": [
+        "-o=json",
+        "-I=0",
+        ". as $r | .text | match($r.pattern;\"g\")"
+      ],
+      "input": "{\"text\": \"\\\\d.\", \"pattern\": \"\\\\Q\\\\d.\\\\E\"}\n",
+      "exitCode": 0,
+      "stdout": "{\"string\":\"\\\\d.\",\"offset\":0,\"length\":3,\"captures\":[]}\n",
+      "stderr": ""
+    },
+    {
+      "name": "literal opening delimiter in quote",
+      "args": [
+        "-o=json",
+        "-I=0",
+        ". as $r | .text | match($r.pattern;\"g\")"
+      ],
+      "input": "{\"text\": \"\\\\Q.a\", \"pattern\": \"\\\\Q\\\\Q.a\\\\E\"}\n",
+      "exitCode": 0,
+      "stdout": "{\"string\":\"\\\\Q.a\",\"offset\":0,\"length\":4,\"captures\":[]}\n",
+      "stderr": ""
+    },
+    {
+      "name": "escaped opening delimiter",
+      "args": [
+        "-o=json",
+        "-I=0",
+        ". as $r | .text | match($r.pattern;\"g\")"
+      ],
+      "input": "{\"text\": \"\\\\Qxa\", \"pattern\": \"\\\\\\\\Q.a\"}\n",
+      "exitCode": 0,
+      "stdout": "{\"string\":\"\\\\Qxa\",\"offset\":0,\"length\":4,\"captures\":[]}\n",
+      "stderr": ""
+    },
+    {
+      "name": "escaped closing delimiter",
+      "args": [
+        "-o=json",
+        "-I=0",
+        ". as $r | .text | match($r.pattern;\"g\")"
+      ],
+      "input": "{\"text\": \"\\\\E\", \"pattern\": \"\\\\\\\\E\"}\n",
+      "exitCode": 0,
+      "stdout": "{\"string\":\"\\\\E\",\"offset\":0,\"length\":2,\"captures\":[]}\n",
+      "stderr": ""
+    },
+    {
+      "name": "backslash before quote close",
+      "args": [
+        "-o=json",
+        "-I=0",
+        ". as $r | .text | match($r.pattern;\"g\")"
+      ],
+      "input": "{\"text\": \"\\\\\", \"pattern\": \"\\\\Q\\\\\\\\E\"}\n",
+      "exitCode": 0,
+      "stdout": "{\"string\":\"\\\\\",\"offset\":0,\"length\":1,\"captures\":[]}\n",
+      "stderr": ""
+    },
+    {
+      "name": "literal closing delimiter after quote",
+      "args": [
+        "-o=json",
+        "-I=0",
+        ". as $r | .text | match($r.pattern;\"g\")"
+      ],
+      "input": "{\"text\": \".a\\\\E\", \"pattern\": \"\\\\Q.a\\\\E\\\\\\\\E\"}\n",
+      "exitCode": 0,
+      "stdout": "{\"string\":\".a\\\\E\",\"offset\":0,\"length\":4,\"captures\":[]}\n",
+      "stderr": ""
+    },
+    {
+      "name": "quoted bracket delimiters",
+      "args": [
+        "-o=json",
+        "-I=0",
+        ". as $r | .text | match($r.pattern;\"g\")"
+      ],
+      "input": "{\"text\": \"[|)]\", \"pattern\": \"\\\\Q[|)]\\\\E\"}\n",
+      "exitCode": 0,
+      "stdout": "{\"string\":\"[|)]\",\"offset\":0,\"length\":4,\"captures\":[]}\n",
+      "stderr": ""
+    },
+    {
+      "name": "bare closing delimiter",
+      "args": [
+        "-o=json",
+        "-I=0",
+        ". as $r | .text | match($r.pattern;\"g\")"
+      ],
+      "input": "{\"text\": \"E\", \"pattern\": \"\\\\E\"}\n",
+      "exitCode": 1,
+      "stdout": ""
+    },
+    {
+      "name": "quote inside character class",
+      "args": [
+        "-o=json",
+        "-I=0",
+        ". as $r | .text | match($r.pattern;\"g\")"
+      ],
+      "input": "{\"text\": \".\", \"pattern\": \"[\\\\Q.a\\\\E]\"}\n",
+      "exitCode": 1,
+      "stdout": ""
+    },
+    {
+      "name": "escaped delimiter in character class",
+      "args": [
+        "-o=json",
+        "-I=0",
+        ". as $r | .text | match($r.pattern;\"g\")"
+      ],
+      "input": "{\"text\": \"\\\\QE\", \"pattern\": \"[\\\\\\\\QE]+\"}\n",
+      "exitCode": 0,
+      "stdout": "{\"string\":\"\\\\QE\",\"offset\":0,\"length\":3,\"captures\":[]}\n",
+      "stderr": ""
+    },
+    {
+      "name": "quoted unicode",
+      "args": [
+        "-o=json",
+        "-I=0",
+        ". as $r | .text | match($r.pattern;\"g\")"
+      ],
+      "input": "{\"pattern\": \"\\\\Q😀é.\\\\E\", \"text\": \"a😀é.b\"}\n",
+      "exitCode": 0,
+      "stdout": "{\"string\":\"😀é.\",\"offset\":1,\"length\":7,\"captures\":[]}\n",
+      "stderr": ""
+    },
+    {
+      "name": "quoted whitespace",
+      "args": [
+        "-o=json",
+        "-I=0",
+        ". as $r | .text | match($r.pattern;\"g\")"
+      ],
+      "input": "{\"pattern\": \"\\\\Q\\n #\\t\\\\E\", \"text\": \"x\\n #\\ty\"}\n",
+      "exitCode": 0,
+      "stdout": "{\"string\":\"\\n #\\t\",\"offset\":1,\"length\":4,\"captures\":[]}\n",
+      "stderr": ""
+    }
+  ]
+}

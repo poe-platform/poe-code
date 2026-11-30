@@ -6,6 +6,8 @@ Calendar autofill recognizes monthly, quarterly and yearly date sequences, inclu
 
 Spreadsheet cell search supports compiled Unicode regular expressions and capture-based replacements, including numbered/named groups, whole matches and literal dollar signs. Compilation, matching and replacement output share explicit work limits. Empty cell-search matches advance by one Unicode character; formula regex functions retain their existing PCRE iteration.
 
+Google-generated Excel fallback wrappers recover their original formulas on import. Generated spill markers yield to recalculated arrays; orphaned cached results and authored neighbors are retained.
+
 `SPLIT` divides one text value into a row using individual delimiter characters or a complete delimiter string, with optional empty fragments. Decimal and scientific fragments become numbers; Excel `TEXTSPLIT` retains text fragments.
 
 `COUNTUNIQUE` counts distinct typed values across arguments and ranges; `COUNTUNIQUEIFS` counts only values whose corresponding cells match all criteria. Both skip missing cells and support sparse whole-column references.

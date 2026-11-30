@@ -25,6 +25,8 @@ mod width;
 pub(super) use let_bindings::{lexical_tokens, xlsx_variables};
 #[path = "office_formula_xlsx.rs"]
 mod xlsx_formulas;
+#[path = "office_formula_google.rs"]
+pub(super) mod google;
 #[path = "office_formula_array_shape.rs"]
 mod array_shape;
 #[path = "office_formula_sheets_operators.rs"]
@@ -1732,6 +1734,9 @@ impl<'a> Calculation<'a> {
     }
     fn cell(&mut self, coord: Coord, depth: usize) -> Option<Value> {
         self.tick(depth)?;
+        if self.dynamic.as_ref().is_some_and(|state| state.computed.contains(&coord)) {
+            self.read_spill_range(coord, coord)?;
+        }
         if !self.table_inputs.is_empty() {
             return self.scenario_cell(coord, depth);
         }

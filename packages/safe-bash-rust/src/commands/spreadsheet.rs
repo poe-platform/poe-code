@@ -686,3 +686,7 @@ mod editor_sheets_counts_tests;
 #[cfg(test)]
 #[path = "spreadsheet/editor_sheets_split_tests.rs"]
 mod editor_sheets_split_tests;
+
+#[cfg(test)]
+#[path = "spreadsheet/editor_google_formula_tests.rs"]
+mod editor_google_formula_tests;

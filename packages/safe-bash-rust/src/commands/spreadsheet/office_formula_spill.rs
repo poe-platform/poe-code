@@ -36,6 +36,7 @@ impl Default for SpillCache {
 pub(super) struct Dynamic {
     pub root: Option<Coord>,
     pub occupied: BTreeSet<Coord>,
+    pub computed: BTreeSet<Coord>,
     pub blocked: Vec<(usize, [usize; 4])>,
     pub cells: BTreeSet<Coord>,
     pub ranges: BTreeMap<Coord, [usize; 2]>,
@@ -198,6 +199,13 @@ impl Calculation<'_> {
                     self.work = self.work.checked_sub(160)?;
                     let coord = (anchor.0, anchor.1 + r, anchor.2 + c);
                     dynamic.cells.insert(coord);
+                    if dynamic.computed.contains(&coord) {
+                        self.work = self.work.checked_sub(64 + match &value {
+                            Value::Text(s) | Value::UninternedText(s) => s.len(),
+                            _ => 0,
+                        })?;
+                        self.results.insert(coord, value.clone());
+                    }
                     self.values.insert(coord, value);
                 }
             }

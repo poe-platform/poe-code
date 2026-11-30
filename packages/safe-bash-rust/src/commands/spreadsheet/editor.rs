@@ -647,7 +647,9 @@ impl Spreadsheet {
     }
 
     pub fn import_xlsx(bytes: &[u8], limit: usize) -> Result<Self, String> {
-        let (mut sheets, options) = super::xlsx_import::workbook(bytes, limit)?;
+        let (mut sheets, mut options) = super::xlsx_import::workbook(bytes, limit)?;
+        formulas::google::restore(&mut sheets, &mut options, &mut { limit / 2 })
+            .ok_or("Imported Google formulas exceed their limit")?;
         // Excel may omit sheetFormatPr or its column width. Resolve its standard
         // 20px rows and 64px columns before handing the editable book to a renderer.
         for sheet in &mut sheets {

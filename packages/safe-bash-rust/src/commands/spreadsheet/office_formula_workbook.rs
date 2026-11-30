@@ -376,7 +376,15 @@ fn calculation<'a>(
                 if expression.is_none() {
                     unsupported = true;
                 }
-                let expression = expression.unwrap_or(Expr::Value(Value::Blank));
+                let mut expression = expression.unwrap_or(Expr::Value(Value::Blank));
+                if dynamic && let Some(value) = super::google::computed(&expression) {
+                    calc.charge_value(&value)?;
+                    calc.work = calc.work.checked_sub(64)?;
+                    let state = calc.dynamic.as_mut()?;
+                    state.occupied.remove(&position);
+                    state.computed.insert(position);
+                    expression = Expr::Value(value);
+                }
                 if dynamic
                     && cell.legacy_formula
                     && !expression.dynamic_arrays(&calc.names, &mut calc.work)?
@@ -582,7 +590,9 @@ pub(in crate::commands) fn cache(
         formats: calc.spill_formats,
         ..Default::default()
     };
+    let mut computed = BTreeSet::new();
     if let Some(state) = calc.dynamic {
+        computed = state.computed;
         for coord in state.cells {
             let value = super::spill::cell_value(calc.values.remove(&coord)?)?;
             spills.values.insert(coord, value);
@@ -689,6 +699,20 @@ pub(in crate::commands) fn cache(
             Value::Error(e) => Some(CellValue::Error(e.into())),
             _ => None,
         };
+    }
+    // Only a successfully recalculated spill replaces a generated marker.
+    // Orphaned markers and authored neighbors retain their original content.
+    for (s, r, c) in computed {
+        if spills.values.contains_key(&(s,r,c)) {
+            let cell = sheets[s].cells.get_mut(&(r,c))?;
+            cell.value = None;
+            cell.formula = None;
+            cell.openformula = None;
+            cell.formula_display = None;
+            cell.value_format = None;
+            cell.rich_text = None;
+            cell.phonetics = None;
+        }
     }
     Some(spills)
 }

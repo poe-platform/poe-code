@@ -140,10 +140,10 @@ export async function readXlsxStyles(root: XmlElement | undefined, theme: XmlEle
   }
   const fonts = children(child(root, "fonts"), "font"), fills = children(child(root, "fills"), "fill"), borders = children(child(root, "borders"), "border");
   const parentXfs = children(child(root, "cellStyleXfs"), "xf");
-  type Materialized = { attributes: Record<string, string | number>; font: Record<string, string | number>; family: string; border: ImportedValue[]; format: string };
+  type Materialized = { attributes: Record<string, string | number>; font: Record<string, string | number>; family: string; border: ImportedValue[]; borderSource: XmlElement | undefined; readingOrder: number; format: string };
   function materialize(xf: XmlElement, parent?: Materialized): Materialized {
     context.signal.throwIfAborted();
-    const result: Materialized = { attributes: { HAlign: "GNM_HALIGN_GENERAL", VAlign: "GNM_VALIGN_BOTTOM", WrapText: 0, ShrinkToFit: 0, Rotation: 0, Shade: 0, Indent: 0, Locked: 1, Hidden: 0, Fore: "0:0:0", Back: "FFFF:FFFF:FFFF", PatternColor: "0:0:0", ...parent?.attributes }, font: { Unit: 10, Bold: 0, Italic: 0, Underline: 0, StrikeThrough: 0, Script: 0, ...parent?.font }, family: parent?.family ?? "Sans", border: [...parent?.border ?? []], format: (attribute(xf, "numFmtId") === undefined ? undefined : formats.get(number(attribute(xf, "numFmtId")))) ?? parent?.format ?? "General" };
+    const result: Materialized = { attributes: { HAlign: "GNM_HALIGN_GENERAL", VAlign: "GNM_VALIGN_BOTTOM", WrapText: 0, ShrinkToFit: 0, Rotation: 0, Shade: 0, Indent: 0, Locked: 1, Hidden: 0, Fore: "0:0:0", Back: "FFFF:FFFF:FFFF", PatternColor: "0:0:0", ...parent?.attributes }, font: { Unit: 10, Bold: 0, Italic: 0, Underline: 0, StrikeThrough: 0, Script: 0, ...parent?.font }, family: parent?.family ?? "Sans", border: [], borderSource: parent?.borderSource, readingOrder: number(attribute(child(xf, "alignment"), "readingOrder"), parent?.readingOrder ?? 0), format: (attribute(xf, "numFmtId") === undefined ? undefined : formats.get(number(attribute(xf, "numFmtId")))) ?? parent?.format ?? "General" };
     const fontId = attribute(xf, "fontId"), font = fontId === undefined ? undefined : fonts[number(fontId)];
     for (const p of font?.children ?? []) {
       const val = attribute(p, "val");
@@ -162,11 +162,14 @@ export async function readXlsxStyles(root: XmlElement | undefined, theme: XmlEle
       const fg = color(child(pattern, "fgColor"), colors), bg = color(child(pattern, "bgColor"), colors);
       if (fg) result.attributes.Back = gnumericColor(fg); if (bg) result.attributes.PatternColor = gnumericColor(bg);
     }
-    const borderId = attribute(xf, "borderId"), border = borderId === undefined ? undefined : borders[number(borderId)];
+    const borderId = attribute(xf, "borderId"), border = borderId === undefined ? parent?.borderSource : borders[number(borderId)];
+    result.borderSource = border;
     if (border) {
-      result.border = [];
-      for (const [source, target] of [["top", "Top"], ["bottom", "Bottom"], ["left", "Left"], ["right", "Right"]] as const) {
-        const edge = child(border, source), style = borderStyles[attribute(edge, "style") ?? "none"] ?? 0;
+      // Logical edges override physical edges, even when explicitly empty/none.
+      // Only logical edges follow the cell reading order; left/right stay physical.
+      const rtl = result.readingOrder === 2;
+      for (const [source, target, logical] of [["top", "Top"], ["bottom", "Bottom"], ["left", "Left", rtl ? "end" : "start"], ["right", "Right", rtl ? "start" : "end"]] as const) {
+        const edge = (logical ? child(border, logical) : undefined) ?? child(border, source), style = borderStyles[attribute(edge, "style") ?? "none"] ?? 0;
         if (style) result.border.push(record(target, { Style: style, Color: gnumericColor(color(child(edge, "color"), colors) ?? "000000") }));
       }
     }

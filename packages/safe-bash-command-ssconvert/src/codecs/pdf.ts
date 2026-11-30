@@ -1051,8 +1051,8 @@ export async function writePdf(book: Workbook, options: readonly string[], conte
           });
         });
         // Calc omits empty members of mixed selections, before numbering pages.
-        // Keep the existing blank-selection fallback when no member has content.
-        if (populated.length) selectedAreas = populated;
+        // When all members are empty, retain only the first as the blank fallback.
+        selectedAreas = populated.length ? populated : printAreas.slice(0, 1);
       }
       let startPage = print.firstPageNumber ?? nextPageNumber;
       for (const printArea of selectedAreas) {

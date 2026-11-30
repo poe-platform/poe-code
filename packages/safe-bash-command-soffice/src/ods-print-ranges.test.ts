@@ -102,6 +102,25 @@ for (const sheetName of ["Sayfa1", "O'Brien. Sheet"]) for (const reverse of [fal
   });
 }
 
+// Native LibreOffice 26.8 emits one fallback page when every member is empty.
+for (const sheetName of ["Sayfa1", "O'Brien. Sheet"]) for (const reverse of [false, true]) {
+  it(`keeps one blank ODS fallback page with API parity (${sheetName}, reverse=${reverse})`, async () => {
+    const prefix = sheetName === "Sayfa1" ? "Sayfa1." : "$'O''Brien. Sheet'.";
+    const ranges = [`${prefix}$D$8:.$D$8`, `${prefix}$E$9:.$E$9`];
+    if (reverse) ranges.reverse();
+    const input = fixture(ranges.join("  "), sheetName);
+    const bytes = await convert(input, "buffered");
+    assert.deepEqual(await convert(input, "command"), bytes);
+    const pdf = PdfDocument.load(bytes);
+    assert.equal(pdf.pageCount, 1);
+    const text = pdf.extractText();
+    assert.ok(text.includes("HEADER 1"), text);
+    assert.ok(text.includes("FOOTER 1"), text);
+    assert.ok(!text.includes("EXCLUDED"), text);
+    assert.ok(!text.includes("SELECTED"), text);
+  });
+}
+
 const context: CapabilityContext = { signal: new AbortController().signal, own() {},
   environment: { env: {}, locale: "C", timezone: "UTC" }, limits: defaultSsconvertLimits };
 

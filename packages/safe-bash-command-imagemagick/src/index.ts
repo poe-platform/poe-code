@@ -8911,8 +8911,11 @@ function* applyInlineReadModifierSteps(img: RgbaImage, inlineGeom: string, filen
 function inferMaxDecodeDimensionFromUpcomingTokens(
     tokens: readonly string[],
     startIdx: number,
+    kernel: ResizeKernel | undefined,
     inlineGeom?: string
 ): number | undefined {
+    // Point sampling requires the original pixels, not reduced JPEG IDCT averages.
+    if (kernel === "nearest") return undefined;
     if (inlineGeom) {
         const g = parseMagickGeometry(inlineGeom);
         if (!g.hasOffset && !g.isPercent && g.areaLimit === undefined && (g.width !== undefined || g.height !== undefined)) {
@@ -8928,6 +8931,7 @@ function inferMaxDecodeDimensionFromUpcomingTokens(
     for (let k = startIdx; k < tokens.length; k++) {
         const tok = tokens[k]!;
         if (coordDependentOps.has(tok)) return undefined;
+        if (tok === "-filter" && tokens[k + 1] !== undefined && ["point", "nearest"].includes(normalizeMagickKeyword(tokens[k + 1]!))) return undefined;
         if (tok === "-resize" || tok === "-thumbnail" || tok === "-scale" || tok === "-sample") {
             const geomStr = tokens[k + 1];
             if (!geomStr) return undefined;
@@ -9358,7 +9362,7 @@ function* parseInputOperandsSteps(token: string, files: Map<string, Uint8Array>,
     }
     validateTgaFilenameFormat(baseToken, inputMeta);
     const pageIndices:number[]=[];for(const page of selectedInputPages(pageSpec,totalPages,onInvalidIndex,inputMeta?.format)){if(++work%16384===0)yield;pageIndices.push(page);}
-    const effectiveMaxDecodeDim = inferMaxDecodeDimensionFromUpcomingTokens([], 0, inlineGeom) ?? maxDecodeDimension;
+    const effectiveMaxDecodeDim = inferMaxDecodeDimensionFromUpcomingTokens([], 0, state.kernel, inlineGeom) ?? maxDecodeDimension;
     const results: RgbaImage[] = [];
     for (const pageIdx of pageIndices) {
         if (++work % 16384 === 0)
@@ -17429,7 +17433,7 @@ function* evaluatePipelineTokensSteps(tokens: readonly string[], files: Map<stri
                 const { baseToken } = parseInputToken(inputName);
                 for (const filename of yield* mogrifyTargets(baseToken, files.keys())) {
                     const name = filename + inputName.slice(baseToken.length);
-                    const maxDecodeDim = inferMaxDecodeDimensionFromUpcomingTokens(tokens, i + 1);
+                    const maxDecodeDim = inferMaxDecodeDimensionFromUpcomingTokens(tokens, i + 1, state.kernel);
                     const loaded = (yield* parseInputOperandsSteps(name, files, state, stdinBytes, maxDecodeDim, state.extract, registers, analysis));
                     if (!loaded) throw new Error(`unable to open image '${name}'`);
                     for (const warning of loaded[0]?.decodeWarnings ?? []) analysis.warnings += `magick: ${warning}\n`;
@@ -21638,7 +21642,7 @@ async function tryConvertFilesResult(argv: readonly string[], input: ConvertFile
             }
             if (!operandsOnly && (token === "(" || token === ")")) continue;
             const operand = !operandsOnly && token === "-read" ? tokens[++i] : token;
-            const captured = { ...state }, maxDecodeDimension = inferMaxDecodeDimensionFromUpcomingTokens(tokens, i + 1);
+            const captured = { ...state }, maxDecodeDimension = inferMaxDecodeDimensionFromUpcomingTokens(tokens, i + 1, state.kernel);
             stackStep(async (stack, backend) => {
                 if (operand === undefined) throw new Error("missing argument '-read'");
                 let names: string[];
@@ -22759,10 +22763,10 @@ async function parseStoredCompareInput(token:string,state:MagickState,backend:Co
    }
    let path=baseToken;const colon=path.indexOf(":");if(colon>0&&extToImageFormat(path.slice(0,colon)))path=path.slice(colon+1);
    if(readOptions.visit){
-    await backend.load(path,function*(metadata){validateTgaFilenameFormat(baseToken, metadata);const total=metadata?.pages&&metadata.pages>1?metadata.pages:1;const maxDecodeDimension=inferMaxDecodeDimensionFromUpcomingTokens([],0,inlineGeom)??readOptions.maxDecodeDimension;for(const page of selectedInputPages(pageSpec,total,readOptions.onInvalidIndex,metadata?.format))yield {coalesce:false,density:state.density,...(total>1||pageSpec!==undefined?{page}:{}),...(maxDecodeDimension===undefined?{}:{maxDecodeDimension})};},async(frame)=>{image=await finish(frame);await readOptions.visit!(image);},readOptions.source);
+    await backend.load(path,function*(metadata){validateTgaFilenameFormat(baseToken, metadata);const total=metadata?.pages&&metadata.pages>1?metadata.pages:1;const maxDecodeDimension=inferMaxDecodeDimensionFromUpcomingTokens([],0,state.kernel,inlineGeom)??readOptions.maxDecodeDimension;for(const page of selectedInputPages(pageSpec,total,readOptions.onInvalidIndex,metadata?.format))yield {coalesce:false,density:state.density,...(total>1||pageSpec!==undefined?{page}:{}),...(maxDecodeDimension===undefined?{}:{maxDecodeDimension})};},async(frame)=>{image=await finish(frame);await readOptions.visit!(image);},readOptions.source);
     return image;
    }
-   image=await backend.load(path,metadata=>{validateTgaFilenameFormat(baseToken, metadata);const total=metadata?.pages&&metadata.pages>1?metadata.pages:1,pages=selectedInputPages(pageSpec,total,readOptions.onInvalidIndex,metadata?.format);let page=pages.next().value??0;if(readOptions.lastPage){for(const selected of pages)page=selected;}pages.return(undefined);const maxDecodeDimension=inferMaxDecodeDimensionFromUpcomingTokens([],0,inlineGeom)??readOptions.maxDecodeDimension;return {coalesce:false,density:state.density,...(total>1||pageSpec!==undefined?{page}:{}),...(maxDecodeDimension===undefined?{}:{maxDecodeDimension})};},undefined,readOptions.source);
+   image=await backend.load(path,metadata=>{validateTgaFilenameFormat(baseToken, metadata);const total=metadata?.pages&&metadata.pages>1?metadata.pages:1,pages=selectedInputPages(pageSpec,total,readOptions.onInvalidIndex,metadata?.format);let page=pages.next().value??0;if(readOptions.lastPage){for(const selected of pages)page=selected;}pages.return(undefined);const maxDecodeDimension=inferMaxDecodeDimensionFromUpcomingTokens([],0,state.kernel,inlineGeom)??readOptions.maxDecodeDimension;return {coalesce:false,density:state.density,...(total>1||pageSpec!==undefined?{page}:{}),...(maxDecodeDimension===undefined?{}:{maxDecodeDimension})};},undefined,readOptions.source);
   }
  }
  if(image){image=await finish(image);await readOptions.visit?.(image);}

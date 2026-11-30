@@ -66,9 +66,9 @@ impl Event {
 }
 
 #[derive(Debug)]
-pub struct Parser<T> {
+pub struct Parser<T, const UNICODE: bool = false> {
     pub(in crate::yaml) version: (u32, u32),
-    scanner: Scanner<T>,
+    scanner: Scanner<T, UNICODE>,
     states: Vec<State>,
     state: State,
     token: Option<Token>,
@@ -82,8 +82,8 @@ pub struct Parser<T> {
 
 pub type ParseResult = Result<(Event, Marker), ScanError>;
 
-impl<T: Iterator<Item = u16>> Parser<T> {
-    pub fn new(src: T) -> Parser<T> {
+impl<T: Iterator<Item = u16>, const UNICODE: bool> Parser<T, UNICODE> {
+    pub fn new(src: T) -> Parser<T, UNICODE> {
         Parser {
             version: (1, 2),
             scanner: Scanner::new(src),

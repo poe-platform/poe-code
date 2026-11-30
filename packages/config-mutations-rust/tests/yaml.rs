@@ -7,7 +7,9 @@ fn syntax_nodes_retain_explicit_tags_and_scalar_positions() {
     let doc = yaml::document::scan(&source).unwrap();
     let values: Vec<_> = doc.nodes[doc.root]
         .children
-        .chunks_exact(2)
+        .as_chunks::<2>()
+        .0
+        .iter()
         .map(|pair| &doc.nodes[pair[1]])
         .collect();
     assert_eq!(

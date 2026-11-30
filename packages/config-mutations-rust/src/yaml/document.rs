@@ -36,14 +36,23 @@ pub struct Document {
     pub root: usize,
     pub nodes: Vec<Node>,
 }
-fn line_start(source: &[u16], offset: usize) -> usize {
+fn line_start<const UNICODE: bool>(source: &[u16], offset: usize) -> usize {
     source[..offset.min(source.len())]
         .iter()
-        .rposition(|u| *u == 10)
+        .rposition(|u| *u == 10 || UNICODE && matches!(*u, 133 | 0x2028 | 0x2029))
         .map_or(0, |i| i + 1)
 }
 pub fn scan(source: &[u16]) -> Result<Document, Error> {
-    let mut parser = Parser::new(source.iter().copied());
+    scan_impl::<false>(source)
+}
+
+/// Scan Go YAML input without changing configuration YAML semantics.
+pub fn scan_yq(source: &[u16]) -> Result<Document, Error> {
+    scan_impl::<true>(source)
+}
+
+fn scan_impl<const UNICODE: bool>(source: &[u16]) -> Result<Document, Error> {
+    let mut parser = Parser::<_, UNICODE>::new(source.iter().copied());
     let mut nodes: Vec<Node> = vec![];
     let mut stack: Vec<usize> = vec![];
     let mut root = None;
@@ -84,7 +93,7 @@ pub fn scan(source: &[u16]) -> Result<Document, Error> {
                 } else if start == source.len() {
                     source.len()
                 } else {
-                    line_start(source, start)
+                    line_start::<UNICODE>(source, start)
                 };
             }
             Event::Scalar(_, _, _, _)
@@ -236,7 +245,7 @@ pub fn mapping_slot(
 ) -> (Option<usize>, usize) {
     use super::syntax::scanner::{Scanner, TokenType as T};
     let root = &doc.nodes[id];
-    let pair = root.children.chunks_exact(2).position(|p| {
+    let pair = root.children.as_chunks::<2>().0.iter().position(|p| {
         let key = &doc.nodes[p[0]];
         key.kind == Kind::Scalar && key.text == name
     });
@@ -247,7 +256,7 @@ pub fn mapping_slot(
     let mut colon = None;
     let mut depth = 0;
     let mut end = root.end;
-    for token in Scanner::new(source.iter().copied()) {
+    for token in Scanner::<_>::new(source.iter().copied()) {
         let at = token.0.index().min(source.len());
         if at < root.start {
             continue;
@@ -256,7 +265,7 @@ pub fn mapping_slot(
             break;
         }
         if !root.flow && next.is_some_and(|n| at >= n) {
-            end = line_start(source, at);
+            end = line_start::<false>(source, at);
             break;
         }
         match token.1 {

@@ -458,7 +458,7 @@ impl Style {
 
 pub(super) fn parse(source: &str) -> Option<Rc<Style>> {
     let source: Vec<_> = source.encode_utf16().collect();
-    let doc = document::scan(&source).ok()?;
+    let doc = document::scan_yq(&source).ok()?;
     let quoted = |id: usize| {
         let node = &doc.nodes[id];
         if !node.quoted {

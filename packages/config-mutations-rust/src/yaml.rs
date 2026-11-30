@@ -147,7 +147,7 @@ pub fn parse_with_options(
             symbol_ids: vec![],
         });
     }
-    let mut parser = Parser::new(source.iter().copied());
+    let mut parser = Parser::<_>::new(source.iter().copied());
     let mut nodes: Vec<Entry> = vec![];
     let mut parents: Vec<usize> = vec![];
     let mut anchors = HashMap::new();

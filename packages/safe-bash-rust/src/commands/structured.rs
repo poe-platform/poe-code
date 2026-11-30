@@ -6573,7 +6573,8 @@ fn parse_yq_input_docs_with_meta(
     let mut current_doc = String::new();
     let mut started = false;
     let finish = |doc: &mut String, docs: &mut Vec<_>| {
-        let syntax = config_mutations_rust::yaml::document::scan(
+        let unicode_breaks = doc.contains(['\u{85}', '\u{2028}', '\u{2029}']);
+        let syntax = config_mutations_rust::yaml::document::scan_yq(
             &doc.encode_utf16().collect::<Vec<_>>(),
         );
         let scalar_text = match &syntax {
@@ -6592,9 +6593,9 @@ fn parse_yq_input_docs_with_meta(
         // Use the parser's decoded keys and scalar text for these documents.
         use config_mutations_rust::{value::Value, yaml::document::{self, Kind}};
         let value = if let Ok(doc) = &syntax
-            && doc.nodes.iter().any(|node| node.kind == Kind::Mapping
+            && (unicode_breaks || doc.nodes.iter().any(|node| node.kind == Kind::Mapping
                 && node.children.as_chunks::<2>().0.iter().any(|pair|
-                    doc.nodes[pair[0]].text.iter().any(|c| matches!(*c, 10 | 13 | 133 | 0x2028 | 0x2029))))
+                    doc.nodes[pair[0]].text.iter().any(|c| matches!(*c, 10 | 13 | 133 | 0x2028 | 0x2029)))))
         {
             fn value(id: usize, doc: &document::Document, anchors: &mut BTreeMap<String, JVal>) -> JVal {
                 let node = &doc.nodes[id];
@@ -6636,8 +6637,8 @@ fn parse_yq_input_docs_with_meta(
         doc.clear();
         Ok(())
     };
-    for raw_line in input.split_inclusive('\n') {
-        let line = raw_line.trim_end_matches(['\r', '\n']);
+    for raw_line in input.split_inclusive(['\n', '\u{85}', '\u{2028}', '\u{2029}']) {
+        let line = raw_line.trim_end_matches(['\r', '\n', '\u{85}', '\u{2028}', '\u{2029}']);
         let marker_tail = |prefix| {
             line.strip_prefix(prefix)
                 .filter(|rest| rest.is_empty() || rest.starts_with([' ', '\t']))
@@ -6661,8 +6662,8 @@ fn parse_yq_input_docs_with_meta(
         let trimmed = content.trim();
         started |= !trimmed.is_empty() && !trimmed.starts_with('#');
         current_doc.push_str(content);
-        if raw_line.ends_with('\n') {
-            current_doc.push('\n');
+        if let Some(line_break) = raw_line.chars().next_back().filter(|c| matches!(c, '\n' | '\u{85}' | '\u{2028}' | '\u{2029}')) {
+            current_doc.push(line_break);
         }
     }
     if started || docs.is_empty() {

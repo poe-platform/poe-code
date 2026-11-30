@@ -2,6 +2,7 @@ import { utf8ByteLength, utf8Encoder, utf8Decoder } from "safe-bash-query-engine
 import type { Document, Node, Pair, YAMLMap, YAMLSeq } from "yaml";
 import { MikeError, type NativeWork } from "./native-work.js";
 import { recordHeadComments } from "./comments.js";
+import { unicodeBreak, unicodeBlockValue, unicodeFlowSource } from "./unicode-breaks.js";
 
 export type YamlModule = typeof import("yaml");
 export interface NativeDocument {
@@ -437,7 +438,11 @@ export async function decodeDocuments(input: string | AsyncIterable<string>, fil
   const position = (offset: number) => {
     const index = originalOffset(offset);
     const prefix = originalText.slice(0, index);
-    return { line: prefix.split("\n").length, column: index - prefix.lastIndexOf("\n") };
+    let line = 1, start = 0;
+    for (let cursor = 0; cursor < prefix.length; cursor++) {
+      if (prefix[cursor] === "\n" || unicodeBreak(prefix[cursor]!)) { line++; start = cursor + 1; }
+    }
+    return { line, column: index - start + 1 };
   };
   const accept = async (doc: Document<Node>, implicit = false) => {
     work.assertOpen();
@@ -548,6 +553,24 @@ export async function decodeDocuments(input: string | AsyncIterable<string>, fil
         node.value = value;
         node.source = value;
       }
+      if (format === "yaml" && yaml.isScalar(node) && typeof node.value === "string" && node.srcToken) {
+        const token = node.srcToken;
+        if (!("source" in token)) continue;
+        const start = token.type === "block-scalar" ? token.offset + token.props.reduce((sum, prop) => sum + ("source" in prop ? prop.source.length : 0), 0) : token.offset;
+        const end = token.type === "block-scalar" && node.range?.[1] === finalLineStart && indentedEof ? text.length : start + token.source.length;
+        const source = originalText.slice(originalOffset(start), originalOffset(end));
+        if (source.includes("\u0085") || source.includes("\u2028") || source.includes("\u2029")) {
+          { const t = work.tick(source.length); if (t) await t; }
+          let value = node.value;
+          if (token.type === "block-scalar") value = unicodeBlockValue(token, source);
+          else if (token.type === "double-quoted-scalar") value = yaml.CST.resolveAsScalar({ ...token, source: unicodeFlowSource(source, true) }).value;
+          else if (token.type === "single-quoted-scalar") value = unicodeFlowSource(source.slice(1, -1), false).replaceAll("''", "'");
+          else if (token.type === "scalar") value = unicodeFlowSource(source, false);
+          node.value = value;
+          node.source = value;
+          if (utf8ByteLength(value) > work.limits.maxScalarBytes) throw new MikeError("yq limit exceeded: maxScalarBytes");
+        }
+      }
       if (format === "yaml" && yaml.isScalar(node) && node.type === "PLAIN" && !node.tag && node.source) {
         const unsigned = node.source.startsWith("-") || node.source.startsWith("+") ? node.source.slice(1) : node.source;
         if (unsigned.startsWith("0x") || unsigned.startsWith("0X")) {
@@ -612,11 +635,14 @@ export async function decodeDocuments(input: string | AsyncIterable<string>, fil
   const admitText = async (input: string) => {
     let documentBytes = 0;
     for (let offset = 0; offset < input.length;) {
-      const newline = input.indexOf("\n", offset);
+      let newline = offset;
+      while (newline < input.length && input[newline] !== "\n" && !unicodeBreak(input[newline]!)) newline++;
+      if (newline === input.length) newline = -1;
       const end = newline < 0 ? input.length : newline + 1;
       if (end - offset > work.limits.maxScalarBytes) throw new MikeError("yq limit exceeded: maxScalarBytes");
       const line = input.slice(offset, end);
-      if (/^(?:---|\.\.\.)(?:[ \t\r\n]|$)/u.test(line)) documentBytes = 0;
+      if ((line.startsWith("---") || line.startsWith("..."))
+        && (line.length === 3 || " \t\r\n".includes(line[3]!) || unicodeBreak(line[3]!))) documentBytes = 0;
       documentBytes += utf8ByteLength(line);
       if (documentBytes > work.limits.maxDocumentBytes) throw new MikeError("yq limit exceeded: maxDocumentBytes");
       let tailSteps = 0;
@@ -633,6 +659,14 @@ export async function decodeDocuments(input: string | AsyncIterable<string>, fil
     }
   };
   await admitText(text);
+  const chunks: string[] = [];
+  let copied = 0;
+  const hasUnicodeBreaks = text.includes("\u0085") || text.includes("\u2028") || text.includes("\u2029");
+  for (let index = 0; hasUnicodeBreaks && index < text.length; index++) {
+    if ((index & 255) === 0) { const t = work.tick(Math.min(256, text.length - index)); if (t) await t; }
+    if (unicodeBreak(text[index]!)) { chunks.push(text.slice(copied, index), "\n"); copied = index + 1; }
+  }
+  if (copied) { chunks.push(text.slice(copied)); text = chunks.join(""); await admitText(text); }
   const adapted = await adaptQuotedIndent(text, filename, yaml, work);
   quotedFailures = adapted.failures;
   if (adapted.text !== text) { await admitText(adapted.text); text = adapted.text; insertions = adapted.insertions; }

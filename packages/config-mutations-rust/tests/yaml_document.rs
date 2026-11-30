@@ -130,3 +130,26 @@ fn nested_mapping_slots_stop_before_the_sibling_host() {
     let (_, end) = mapping_slot(&source, &doc, host, &text("editor"));
     assert_eq!(&source[end..], text("other: untouched\n"));
 }
+
+#[test]
+fn unicode_breaks_are_opt_in_and_keep_error_positions() {
+    use config_mutations_rust::yaml::document::scan_yq;
+    for line_break in ['\u{85}', '\u{2028}', '\u{2029}'] {
+        let source = text(&format!("|\n  one{line_break}  two\n"));
+        let config = scan(&source).unwrap();
+        assert_eq!(
+            config.nodes[config.root].text,
+            text(&format!("one{line_break}  two\n"))
+        );
+        let yq = scan_yq(&source).unwrap();
+        let retained = if line_break == '\u{85}' {
+            '\n'
+        } else {
+            line_break
+        };
+        assert_eq!(yq.nodes[yq.root].text, text(&format!("one{retained}two\n")));
+        let error = scan_yq(&text(&format!("a: 1{line_break}b: *absent"))).unwrap_err();
+        assert_eq!(error.line, 2);
+        assert_eq!(error.column, 4);
+    }
+}

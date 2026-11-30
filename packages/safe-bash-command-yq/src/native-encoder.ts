@@ -272,15 +272,15 @@ export async function encodeNative(candidate: Candidate, options: EncodeOptions,
       if (yaml.isScalar(node) && Object.is(node.value, -0)) return "-0";
       if (yaml.isScalar(node) && typeof node.value === "string") {
         if (node.type?.startsWith("BLOCK_") && !node.value) return '""';
-        // Go's YAML emitter requires quotes for these characters even when the
-        // source used a plain or block scalar. NEL must never be written literally.
+        // Keep control characters escaped. The YAML 1.2 emitter cannot indent
+        // LS/PS as YAML 1.1 breaks, so quote them to preserve round trips.
         let forceQuotes = false;
         let blankBlock = node.type?.startsWith("BLOCK_") === true;
         for (const char of node.value) {
           if (char !== " " && char !== "\n") blankBlock = false;
           const code = char.codePointAt(0)!;
           if (code < 0x20 && code !== 0x0a && (code !== 0x09 || !node.type?.startsWith("BLOCK_"))
-            || code >= 0x7f && code <= 0x9f || code === 0xfeff || code >= 0xfffe) {
+            || code >= 0x7f && code <= 0x9f || code === 0x2028 || code === 0x2029 || code === 0xfeff || code >= 0xfffe) {
             forceQuotes = true;
             break;
           }

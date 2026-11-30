@@ -8,9 +8,22 @@ use super::super::units;
 use std::{char, collections::VecDeque, error::Error, fmt};
 
 use super::char_traits::{
-    as_hex, is_alpha, is_anchor_char, is_blank, is_blank_or_breakz, is_break, is_breakz, is_digit,
-    is_flow, is_hex, is_tag_char, is_uri_char, is_z,
+    as_hex, is_alpha, is_blank, is_digit, is_flow, is_hex, is_tag_char, is_uri_char, is_z,
 };
+
+// Go YAML recognizes the YAML 1.1 Unicode breaks; configuration YAML stays 1.2.
+fn is_break<const UNICODE: bool>(c: u16) -> bool {
+    matches!(c, 10 | 13) || UNICODE && matches!(c, 133 | 0x2028 | 0x2029)
+}
+fn is_breakz<const UNICODE: bool>(c: u16) -> bool {
+    c == 0 || is_break::<UNICODE>(c)
+}
+fn is_blank_or_breakz<const UNICODE: bool>(c: u16) -> bool {
+    is_blank(c) || is_breakz::<UNICODE>(c)
+}
+fn is_anchor_char<const UNICODE: bool>(c: u16) -> bool {
+    super::char_traits::is_anchor_char(c) && !is_break::<UNICODE>(c)
+}
 
 #[derive(Clone, Copy, PartialEq, Debug, Eq)]
 pub enum TEncoding {
@@ -167,7 +180,7 @@ const BUFFER_LEN: usize = 16;
 
 #[derive(Debug)]
 #[allow(clippy::struct_excessive_bools)]
-pub struct Scanner<T> {
+pub struct Scanner<T, const UNICODE: bool = false> {
     rdr: T,
     mark: Marker,
     tokens: VecDeque<Token>,
@@ -189,7 +202,7 @@ pub struct Scanner<T> {
     implicit_flow_mapping: bool,
 }
 
-impl<T: Iterator<Item = u16>> Iterator for Scanner<T> {
+impl<T: Iterator<Item = u16>, const UNICODE: bool> Iterator for Scanner<T, UNICODE> {
     type Item = Token;
     fn next(&mut self) -> Option<Token> {
         if self.error.is_some() {
@@ -215,8 +228,8 @@ impl<T: Iterator<Item = u16>> Iterator for Scanner<T> {
 
 pub type ScanResult = Result<(), ScanError>;
 
-impl<T: Iterator<Item = u16>> Scanner<T> {
-    pub fn new(rdr: T) -> Scanner<T> {
+impl<T: Iterator<Item = u16>, const UNICODE: bool> Scanner<T, UNICODE> {
+    pub fn new(rdr: T) -> Scanner<T, UNICODE> {
         Scanner {
             rdr,
             buffer: VecDeque::with_capacity(BUFFER_LEN),
@@ -298,7 +311,7 @@ impl<T: Iterator<Item = u16>> Scanner<T> {
             // will be reset by `skip_nl`.
             self.skip_blank();
             self.skip_nl();
-        } else if is_break(self.buffer[0]) {
+        } else if is_break::<UNICODE>(self.buffer[0]) {
             self.skip_nl();
         }
     }
@@ -350,13 +363,17 @@ impl<T: Iterator<Item = u16>> Scanner<T> {
     fn read_break(&mut self, s: &mut Text) {
         let c = self.buffer[0];
         let nc = self.buffer[1];
-        debug_assert!(is_break(c));
+        debug_assert!(is_break::<UNICODE>(c));
         if c == 13 && nc == 10 {
             self.skip_blank();
         }
         self.skip_nl();
 
-        s.push(10);
+        s.push(if UNICODE && matches!(c, 0x2028 | 0x2029) {
+            c
+        } else {
+            10
+        });
     }
 
     fn next_is_document_end(&self) -> bool {
@@ -364,7 +381,7 @@ impl<T: Iterator<Item = u16>> Scanner<T> {
         self.buffer[0] == 46
             && self.buffer[1] == 46
             && self.buffer[2] == 46
-            && is_blank_or_breakz(self.buffer[3])
+            && is_blank_or_breakz::<UNICODE>(self.buffer[3])
     }
 
     #[inline]
@@ -373,7 +390,7 @@ impl<T: Iterator<Item = u16>> Scanner<T> {
         self.mark.col == 0
             && (((self.buffer[0] == 45) && (self.buffer[1] == 45) && (self.buffer[2] == 45))
                 || ((self.buffer[0] == 46) && (self.buffer[1] == 46) && (self.buffer[2] == 46)))
-            && is_blank_or_breakz(self.buffer[3])
+            && is_blank_or_breakz::<UNICODE>(self.buffer[3])
     }
 
     fn insert_token(&mut self, pos: usize, tok: Token) {
@@ -427,7 +444,7 @@ impl<T: Iterator<Item = u16>> Scanner<T> {
             && self.buffer[0] == 45
             && self.buffer[1] == 45
             && self.buffer[2] == 45
-            && is_blank_or_breakz(self.buffer[3])
+            && is_blank_or_breakz::<UNICODE>(self.buffer[3])
         {
             self.fetch_document_indicator(TokenType::DocumentStart)?;
             return Ok(());
@@ -437,11 +454,11 @@ impl<T: Iterator<Item = u16>> Scanner<T> {
             && self.buffer[0] == 46
             && self.buffer[1] == 46
             && self.buffer[2] == 46
-            && is_blank_or_breakz(self.buffer[3])
+            && is_blank_or_breakz::<UNICODE>(self.buffer[3])
         {
             self.fetch_document_indicator(TokenType::DocumentEnd)?;
             self.skip_ws_to_eol(SkipTabs::Yes)?;
-            if !is_breakz(self.ch()) {
+            if !is_breakz::<UNICODE>(self.ch()) {
                 return Err(ScanError::new(
                     self.mark,
                     "invalid content after document end marker",
@@ -462,9 +479,9 @@ impl<T: Iterator<Item = u16>> Scanner<T> {
             93 => self.fetch_flow_collection_end(TokenType::FlowSequenceEnd),
             125 => self.fetch_flow_collection_end(TokenType::FlowMappingEnd),
             44 => self.fetch_flow_entry(),
-            45 if is_blank_or_breakz(nc) => self.fetch_block_entry(),
-            63 if is_blank_or_breakz(nc) => self.fetch_key(),
-            58 if is_blank_or_breakz(nc)
+            45 if is_blank_or_breakz::<UNICODE>(nc) => self.fetch_block_entry(),
+            63 if is_blank_or_breakz::<UNICODE>(nc) => self.fetch_key(),
+            58 if is_blank_or_breakz::<UNICODE>(nc)
                 || (self.flow_level > 0
                     && (is_flow(nc) || self.mark.index == self.adjacent_value_allowed_at)) =>
             {
@@ -482,8 +499,10 @@ impl<T: Iterator<Item = u16>> Scanner<T> {
             39 => self.fetch_flow_scalar(true),
             34 => self.fetch_flow_scalar(false),
             // plain scalar
-            45 if !is_blank_or_breakz(nc) => self.fetch_plain_scalar(),
-            58 | 63 if !is_blank_or_breakz(nc) && self.flow_level == 0 => self.fetch_plain_scalar(),
+            45 if !is_blank_or_breakz::<UNICODE>(nc) => self.fetch_plain_scalar(),
+            58 | 63 if !is_blank_or_breakz::<UNICODE>(nc) && self.flow_level == 0 => {
+                self.fetch_plain_scalar()
+            }
             37 | 64 | 96 => Err(ScanError::new(
                 self.mark,
                 &format!("unexpected character: `{c}'"),
@@ -575,7 +594,7 @@ impl<T: Iterator<Item = u16>> Scanner<T> {
                 {
                     self.skip_ws_to_eol(SkipTabs::Yes)?;
                     // If we have content on that line with a tab, return an error.
-                    if !is_breakz(self.ch()) {
+                    if !is_breakz::<UNICODE>(self.ch()) {
                         return Err(ScanError::new(
                             self.mark,
                             "tabs disallowed within this context (block indentation)",
@@ -583,7 +602,7 @@ impl<T: Iterator<Item = u16>> Scanner<T> {
                     }
                 }
                 9 | 32 => self.skip_blank(),
-                10 | 13 => {
+                c if is_break::<UNICODE>(c) => {
                     self.lookahead(2);
                     self.skip_linebreak();
                     if self.flow_level == 0 {
@@ -591,7 +610,7 @@ impl<T: Iterator<Item = u16>> Scanner<T> {
                     }
                 }
                 35 => {
-                    while !is_breakz(self.look_ch()) {
+                    while !is_breakz::<UNICODE>(self.look_ch()) {
                         self.skip_non_blank();
                     }
                 }
@@ -610,7 +629,7 @@ impl<T: Iterator<Item = u16>> Scanner<T> {
 
                     need_whitespace = false;
                 }
-                10 | 13 => {
+                c if is_break::<UNICODE>(c) => {
                     self.lookahead(2);
                     self.skip_linebreak();
                     if self.flow_level == 0 {
@@ -619,7 +638,7 @@ impl<T: Iterator<Item = u16>> Scanner<T> {
                     need_whitespace = false;
                 }
                 35 => {
-                    while !is_breakz(self.look_ch()) {
+                    while !is_breakz::<UNICODE>(self.look_ch()) {
                         self.skip_non_blank();
                     }
                 }
@@ -655,7 +674,7 @@ impl<T: Iterator<Item = u16>> Scanner<T> {
                     ));
                 }
                 35 => {
-                    while !is_breakz(self.look_ch()) {
+                    while !is_breakz::<UNICODE>(self.look_ch()) {
                         self.skip_non_blank();
                     }
                 }
@@ -724,7 +743,7 @@ impl<T: Iterator<Item = u16>> Scanner<T> {
             // XXX This should be a warning instead of an error
             _ => {
                 // skip current line
-                while !is_breakz(self.look_ch()) {
+                while !is_breakz::<UNICODE>(self.look_ch()) {
                     self.skip_non_blank();
                 }
                 // XXX return an empty TagDirective token
@@ -739,7 +758,7 @@ impl<T: Iterator<Item = u16>> Scanner<T> {
 
         self.skip_ws_to_eol(SkipTabs::Yes)?;
 
-        if is_breakz(self.ch()) {
+        if is_breakz::<UNICODE>(self.ch()) {
             self.lookahead(2);
             self.skip_linebreak();
             Ok(tok)
@@ -786,7 +805,7 @@ impl<T: Iterator<Item = u16>> Scanner<T> {
             ));
         }
 
-        if !is_blank_or_breakz(self.ch()) {
+        if !is_blank_or_breakz::<UNICODE>(self.ch()) {
             return Err(ScanError::new(
                 start_mark,
                 "while scanning a directive, found unexpected non-alphabetical character",
@@ -839,7 +858,7 @@ impl<T: Iterator<Item = u16>> Scanner<T> {
 
         self.lookahead(1);
 
-        if is_blank_or_breakz(self.ch()) {
+        if is_blank_or_breakz::<UNICODE>(self.ch()) {
             Ok(Token(*mark, TokenType::TagDirective(handle, prefix)))
         } else {
             Err(ScanError::new(
@@ -893,7 +912,9 @@ impl<T: Iterator<Item = u16>> Scanner<T> {
             }
         }
 
-        if is_blank_or_breakz(self.look_ch()) || (self.flow_level > 0 && is_flow(self.ch())) {
+        if is_blank_or_breakz::<UNICODE>(self.look_ch())
+            || (self.flow_level > 0 && is_flow(self.ch()))
+        {
             // XXX: ex 7.2, an empty scalar can follow a secondary tag
             Ok(Token(start_mark, TokenType::Tag(handle, suffix)))
         } else {
@@ -1039,7 +1060,7 @@ impl<T: Iterator<Item = u16>> Scanner<T> {
         let start_mark = self.mark;
 
         self.skip_non_blank();
-        while is_anchor_char(self.look_ch()) {
+        while is_anchor_char::<UNICODE>(self.look_ch()) {
             string.push(self.ch());
             self.skip_non_blank();
         }
@@ -1169,7 +1190,7 @@ impl<T: Iterator<Item = u16>> Scanner<T> {
         self.roll_indent(mark.col, None, TokenType::BlockSequenceStart, mark);
         let found_tabs = self.skip_ws_to_eol(SkipTabs::Yes)?.found_tabs();
         self.lookahead(2);
-        if found_tabs && self.buffer[0] == 45 && is_blank_or_breakz(self.buffer[1]) {
+        if found_tabs && self.buffer[0] == 45 && is_blank_or_breakz::<UNICODE>(self.buffer[1]) {
             return Err(ScanError::new(
                 self.mark,
                 "'-' must be followed by a valid YAML whitespace",
@@ -1177,7 +1198,7 @@ impl<T: Iterator<Item = u16>> Scanner<T> {
         }
 
         self.skip_ws_to_eol(SkipTabs::No)?;
-        if is_break(self.look_ch()) || is_flow(self.ch()) {
+        if is_break::<UNICODE>(self.look_ch()) || is_flow(self.ch()) {
             self.roll_one_col_indent();
         }
 
@@ -1276,14 +1297,14 @@ impl<T: Iterator<Item = u16>> Scanner<T> {
         self.skip_ws_to_eol(SkipTabs::Yes)?;
 
         // Check if we are at the end of the line.
-        if !is_breakz(self.look_ch()) {
+        if !is_breakz::<UNICODE>(self.look_ch()) {
             return Err(ScanError::new(
                 start_mark,
                 "while scanning a block scalar, did not find expected comment or line break",
             ));
         }
 
-        if is_break(self.ch()) {
+        if is_break::<UNICODE>(self.ch()) {
             self.lookahead(2);
             self.read_break(&mut chomping_break);
         }
@@ -1346,7 +1367,7 @@ impl<T: Iterator<Item = u16>> Scanner<T> {
 
             // We are at the first content character of a content line.
             trailing_blank = is_blank(self.ch());
-            if !literal && !leading_break.is_empty() && !leading_blank && !trailing_blank {
+            if !literal && leading_break == [10] && !leading_blank && !trailing_blank {
                 string.extend_from_slice(&trailing_breaks);
                 if trailing_breaks.is_empty() {
                     string.push(32);
@@ -1361,10 +1382,14 @@ impl<T: Iterator<Item = u16>> Scanner<T> {
 
             leading_blank = is_blank(self.ch());
 
+            let line_start = string.len();
             self.scan_block_scalar_content_line(&mut string, &mut line_buffer);
 
-            // break on EOF
+            // Go retains the break of a final indentation-only line.
             if is_z(self.ch()) {
+                if UNICODE && string[line_start..].iter().all(|c| is_blank(*c)) {
+                    leading_break.push(10);
+                }
                 break;
             }
 
@@ -1381,12 +1406,15 @@ impl<T: Iterator<Item = u16>> Scanner<T> {
             // If we had reached an eof but the last character wasn't an end-of-line, check if the
             // last line was indented at least as the rest of the scalar, then we need to consider
             // there is a newline.
-            if is_z(self.ch()) && self.mark.col >= indent.max(1) {
+            if !UNICODE && is_z(self.ch()) && self.mark.col >= indent.max(1) {
                 string.push(10);
             }
         }
 
         if chomping == Chomping::Keep {
+            if UNICODE && is_z(self.ch()) && self.mark.col > 0 && self.mark.col <= indent {
+                trailing_breaks.push(10);
+            }
             string.extend_from_slice(&trailing_breaks);
         }
 
@@ -1395,7 +1423,7 @@ impl<T: Iterator<Item = u16>> Scanner<T> {
 
     fn scan_block_scalar_content_line(&mut self, string: &mut Text, line_buffer: &mut Text) {
         // Start by evaluating characters in the buffer.
-        while !self.buffer.is_empty() && !is_breakz(self.ch()) {
+        while !self.buffer.is_empty() && !is_breakz::<UNICODE>(self.ch()) {
             string.push(self.ch());
             // We may technically skip non-blank characters. However, the only distinction is
             // to determine what is leading whitespace and what is not. Here, we read the
@@ -1414,7 +1442,7 @@ impl<T: Iterator<Item = u16>> Scanner<T> {
             // UTF-8). We can then use the internal `line_buffer` `Vec` to push data into `string`
             // (using `Text::push_str`).
             let mut c = self.raw_read_ch();
-            while !is_breakz(c) {
+            while !is_breakz::<UNICODE>(c) {
                 line_buffer.push(c);
                 c = self.raw_read_ch();
             }
@@ -1461,7 +1489,7 @@ impl<T: Iterator<Item = u16>> Scanner<T> {
             }
 
             // If our current line is empty, skip over the break and continue looping.
-            if is_break(self.ch()) {
+            if is_break::<UNICODE>(self.ch()) {
                 self.read_break(breaks);
             } else {
                 // Otherwise, we have a content line. Return control.
@@ -1482,7 +1510,7 @@ impl<T: Iterator<Item = u16>> Scanner<T> {
                 max_indent = self.mark.col;
             }
 
-            if is_break(self.ch()) {
+            if is_break::<UNICODE>(self.ch()) {
                 // If our current line is empty, skip over the break and continue looping.
                 self.lookahead(2);
                 self.read_break(breaks);
@@ -1541,7 +1569,7 @@ impl<T: Iterator<Item = u16>> Scanner<T> {
             if self.mark.col == 0
                 && (((self.buffer[0] == 45) && (self.buffer[1] == 45) && (self.buffer[2] == 45))
                     || ((self.buffer[0] == 46) && (self.buffer[1] == 46) && (self.buffer[2] == 46)))
-                && is_blank_or_breakz(self.buffer[3])
+                && is_blank_or_breakz::<UNICODE>(self.buffer[3])
             {
                 return Err(ScanError::new(
                     start_mark,
@@ -1578,7 +1606,7 @@ impl<T: Iterator<Item = u16>> Scanner<T> {
             }
 
             // Consume blank characters.
-            while is_blank(self.ch()) || is_break(self.ch()) {
+            while is_blank(self.ch()) || is_break::<UNICODE>(self.ch()) {
                 if is_blank(self.ch()) {
                     // Consume a space or a tab character.
                     if leading_blanks {
@@ -1609,7 +1637,7 @@ impl<T: Iterator<Item = u16>> Scanner<T> {
 
             // Join the whitespaces or fold line breaks.
             if leading_blanks {
-                if leading_break.is_empty() {
+                if leading_break != [10] {
                     string.extend_from_slice(&leading_break);
                     string.extend_from_slice(&trailing_breaks);
                     trailing_breaks.clear();
@@ -1637,7 +1665,7 @@ impl<T: Iterator<Item = u16>> Scanner<T> {
             // These can be encountered in flow sequences or mappings.
             44 | 125 | 93 if self.flow_level > 0 => {}
             // An end-of-line / end-of-stream is fine. No trailing content.
-            c if is_breakz(c) => {}
+            c if is_breakz::<UNICODE>(c) => {}
             // ':' can be encountered if our scalar is a key.
             // Outside of flow contexts, keys cannot span multiple lines
             58 if self.flow_level == 0 && start_mark.line == self.mark.line => {}
@@ -1667,7 +1695,7 @@ impl<T: Iterator<Item = u16>> Scanner<T> {
         start_mark: &Marker,
     ) -> Result<(), ScanError> {
         self.lookahead(2);
-        while !is_blank_or_breakz(self.ch()) {
+        while !is_blank_or_breakz::<UNICODE>(self.ch()) {
             match self.ch() {
                 // Check for an escaped single quote.
                 39 if self.buffer[1] == 39 && single => {
@@ -1678,7 +1706,7 @@ impl<T: Iterator<Item = u16>> Scanner<T> {
                 39 if single => break,
                 34 if !single => break,
                 // Check for an escaped line break.
-                92 if !single && is_break(self.buffer[1]) => {
+                92 if !single && is_break::<UNICODE>(self.buffer[1]) => {
                     self.lookahead(3);
                     self.skip_non_blank();
                     self.skip_linebreak();
@@ -1811,9 +1839,9 @@ impl<T: Iterator<Item = u16>> Scanner<T> {
                 ));
             }
 
-            if !is_blank_or_breakz(self.ch()) && self.next_can_be_plain_scalar() {
+            if !is_blank_or_breakz::<UNICODE>(self.ch()) && self.next_can_be_plain_scalar() {
                 if self.leading_whitespace {
-                    if leading_break.is_empty() {
+                    if leading_break != [10] {
                         string.extend_from_slice(&leading_break);
                         string.extend_from_slice(&trailing_breaks);
                         trailing_breaks.clear();
@@ -1839,7 +1867,7 @@ impl<T: Iterator<Item = u16>> Scanner<T> {
                 self.lookahead(2);
 
                 // Add content non-blank characters to the scalar.
-                while !is_blank_or_breakz(self.ch()) {
+                while !is_blank_or_breakz::<UNICODE>(self.ch()) {
                     if !self.next_can_be_plain_scalar() {
                         break;
                     }
@@ -1854,12 +1882,12 @@ impl<T: Iterator<Item = u16>> Scanner<T> {
             //  - We reach eof
             //  - We reach ": "
             //  - We find a flow character in a flow context
-            if !(is_blank(self.ch()) || is_break(self.ch())) {
+            if !(is_blank(self.ch()) || is_break::<UNICODE>(self.ch())) {
                 break;
             }
 
             // Process blank characters.
-            while is_blank(self.look_ch()) || is_break(self.ch()) {
+            while is_blank(self.look_ch()) || is_break::<UNICODE>(self.ch()) {
                 if is_blank(self.ch()) {
                     if !self.leading_whitespace {
                         whitespaces.push(self.ch());
@@ -1868,7 +1896,7 @@ impl<T: Iterator<Item = u16>> Scanner<T> {
                         // Tabs in an indentation columns are allowed if and only if the line is
                         // empty. Skip to the end of the line.
                         self.skip_ws_to_eol(SkipTabs::Yes)?;
-                        if !is_breakz(self.ch()) {
+                        if !is_breakz::<UNICODE>(self.ch()) {
                             return Err(ScanError::new(
                                 start_mark,
                                 "while scanning a plain scalar, found a tab",
@@ -2125,7 +2153,7 @@ impl<T: Iterator<Item = u16>> Scanner<T> {
     fn next_can_be_plain_scalar(&self) -> bool {
         match self.ch() {
             // indicators can end a plain scalar, see 7.3.3. Plain Style
-            58 if is_blank_or_breakz(self.buffer[1])
+            58 if is_blank_or_breakz::<UNICODE>(self.buffer[1])
                 || (self.flow_level > 0 && is_flow(self.buffer[1])) =>
             {
                 false

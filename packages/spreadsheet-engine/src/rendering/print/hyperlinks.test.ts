@@ -17,7 +17,9 @@ for (const [type, target] of [
     const plain = { gnumeric: node("Style", { Fore: "0:0:FFFF" }, children) };
     const linked = { gnumeric: node("Style", { Fore: "0:0:FFFF" }, [node("HyperLink", { type: type!, target: target!, tip: "Open target" }), ...children]) };
     const original = structuredClone(linked);
-    expect(cellPrintStyle(linked, () => {})).toEqual(cellPrintStyle(plain, () => {}));
+    const {uri, ...paint} = cellPrintStyle(linked, () => {});
+    expect(paint).toEqual(cellPrintStyle(plain, () => {}));
+    expect(uri).toBe(type === "GnmHLinkURL" || type === "GnmHLinkEMail" ? target : undefined);
     expect(linked).toEqual(original);
   });
 }

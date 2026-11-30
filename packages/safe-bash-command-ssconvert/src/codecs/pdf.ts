@@ -9,7 +9,7 @@ import {printDiagonalBorders} from "@poe-code/spreadsheet-engine/rendering/print
 import {createPrintMerges} from "@poe-code/spreadsheet-engine/rendering/print/merges";
 import {justifyPrintLine} from "@poe-code/spreadsheet-engine/rendering/print/justify-line";
 import {wrapPrintLine} from "@poe-code/spreadsheet-engine/rendering/print/wrap-lines";
-import { PDFDocument, PDFHexString, PDFName, PDFOperator, PDFOperatorNames, rgb, moveTo, lineTo, closePath, fill as fillPath, pushGraphicsState, popGraphicsState, concatTransformationMatrix, rectangle as pdfRectangle, clip, endPath, drawObject as drawPdfObject, beginText, endText, setFontAndSize, setTextMatrix, showText, setFillingRgbColor, setGraphicsState, type PDFPage, type PDFFont } from "pdf-lib";
+import { PDFDocument, PDFHexString, PDFString, PDFName, PDFOperator, PDFOperatorNames, rgb, moveTo, lineTo, closePath, fill as fillPath, pushGraphicsState, popGraphicsState, concatTransformationMatrix, rectangle as pdfRectangle, clip, endPath, drawObject as drawPdfObject, beginText, endText, setFontAndSize, setTextMatrix, showText, setFillingRgbColor, setGraphicsState, type PDFPage, type PDFFont } from "pdf-lib";
 import fontkit, {type Font} from "@pdf-lib/fontkit";
 import { admitTrueTypeFont, suppliedDefaultFont, serializePdf, decodePng, PdfError } from "safe-bash-pdf-engine";
 import { SsconvertError, type CapabilityContext } from "../contracts.js";
@@ -1245,6 +1245,24 @@ export async function writePdf(book: Workbook, options: readonly string[], conte
               ...(generalNumber === undefined ? {} : {generalNumber, zoom: Number(sheet.view?.zoom ?? 1)}),
               ...(merge ? {overflow: () => ({left: 0, right: 0})} : overflow === undefined ? {} : {overflow})});
           if (merge) page.pushOperators(popGraphicsState());
+          if (style.uri && value) {
+            // Annotations use page coordinates, outside the content stream's transform.
+            const left = Math.max(x + 2, geometry.originX + 2);
+            const right = Math.min(x + 2 + width, geometry.originX + 2 + pageLastColumn.start + pageLastColumn.size - pageColumn.start);
+            const top = Math.max(y, geometry.originY);
+            const bottom = Math.min(y + height, geometry.originY + pageLastRow.start + pageLastRow.size - pageRow.start);
+            if (right > left && bottom > top) {
+              tick(style.uri.length);
+              const translateX = pageGeometry.originX * (1 - layout.scaleX);
+              const translateY = (page.getHeight() - pageGeometry.originY) * (1 - layout.scaleY);
+              page.node.addAnnot(pdf.context.register(pdf.context.obj({
+                Type: "Annot", Subtype: "Link", Border: [0, 0, 0],
+                Rect: [left * layout.scaleX + translateX, (page.getHeight() - bottom) * layout.scaleY + translateY,
+                  right * layout.scaleX + translateX, (page.getHeight() - top) * layout.scaleY + translateY],
+                A: {S: "URI", URI: PDFString.of(style.uri)}
+              })));
+            }
+          }
         }
         // Native merged diagonals are painted after the corner text.
         for (const painted of paintedCells) if (painted.merge) {

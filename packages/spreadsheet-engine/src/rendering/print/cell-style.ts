@@ -28,6 +28,7 @@ export interface CellPrintBorder {
   readonly alpha: number;
 }
 export interface CellPrintStyle {
+  readonly uri?: string;
   readonly borders?: readonly CellPrintBorder[];
   readonly alignment: "general" | "left" | "right" | "center" | "fill" | "justify" | "distributed";
   readonly verticalAlignment: "top" | "bottom" | "center" | "justify" | "distributed";
@@ -103,13 +104,15 @@ export function cellPrintStyle(style: Readonly<Record<string, ImportedValue>> | 
   let child: ImportedValue | undefined;
   const borders: CellPrintBorder[] = [];
   let seenBorder = false, seenHyperlink = false;
+  let uri: string | undefined;
   for (const item of node.children as readonly ImportedValue[]) {
     const entry = record(item);
     if (entry.name === "HyperLink") {
       if (seenHyperlink || entry.namespace !== node.namespace || typeof entry.text !== "string" || (entry.text as string).trim() !== "" || !Array.isArray(entry.children) || entry.children.length) fail();
       tick((entry.text as string).length);
-      attributes(entry, {type: ["GnmHLinkCurWB", "GnmHLinkURL", "GnmHLinkEMail", "GnmHLinkExternal"], target: () => true, tip: () => true}, {target: "", tip: ""});
-      // Hyperlinks describe navigation, not paint. Keep the source metadata intact.
+      const link = attributes(entry, {type: ["GnmHLinkCurWB", "GnmHLinkURL", "GnmHLinkEMail", "GnmHLinkExternal"], target: () => true, tip: () => true}, {target: "", tip: ""});
+      // Workbook destinations need page resolution; URL actions preserve their exact target.
+      if ((link.type === "GnmHLinkURL" || link.type === "GnmHLinkEMail") && link.target) uri = link.target;
       seenHyperlink = true;
       continue;
     }
@@ -146,7 +149,7 @@ export function cellPrintStyle(style: Readonly<Record<string, ImportedValue>> | 
     selected = attributes(font, fontDefaults, biff ? {} : fontValues);
   } else if (biff) fail();
   const foreground = colorChannels(effects.Fore!), background = colorChannels(effects.Back!);
-  return {...(effects.ShrinkToFit === "1" ? {shrinkToFit: true} : {}), ...(Number(effects.Rotation) ? {rotation: Number(effects.Rotation)} : {}), ...(borders.length ? {borders} : {}), ...(effects.WrapText === "1" ? {wrap: true} : {}), alignment: alignments[effects.HAlign as keyof typeof alignments], verticalAlignment: verticalAlignments[effects.VAlign as keyof typeof verticalAlignments], family, bold: selected.Bold === "1", italic: selected.Italic === "1", size: Number(selected.Unit), underline: Number(selected.Underline), indent: Number(effects.Indent), strikeThrough: selected.StrikeThrough === "1",
+  return {...(uri === undefined ? {} : {uri}), ...(effects.ShrinkToFit === "1" ? {shrinkToFit: true} : {}), ...(Number(effects.Rotation) ? {rotation: Number(effects.Rotation)} : {}), ...(borders.length ? {borders} : {}), ...(effects.WrapText === "1" ? {wrap: true} : {}), alignment: alignments[effects.HAlign as keyof typeof alignments], verticalAlignment: verticalAlignments[effects.VAlign as keyof typeof verticalAlignments], family, bold: selected.Bold === "1", italic: selected.Italic === "1", size: Number(selected.Unit), underline: Number(selected.Underline), indent: Number(effects.Indent), strikeThrough: selected.StrikeThrough === "1",
     foreground: [foreground[0], foreground[1], foreground[2]], foregroundAlpha: foreground[3],
     ...(effects.Shade === "1" ? {background: [background[0], background[1], background[2]] as const, backgroundAlpha: background[3]} : {})};
 }

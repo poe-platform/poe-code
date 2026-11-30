@@ -3033,6 +3033,11 @@ fn evaluate(
                             style.typed = Some((super::yq_tag(&replacement.value), replacement.value.to_raw_string(true, false)));
                         }
                     }
+                    if replacement.style.as_ref().is_none_or(|style| style.alias.is_none())
+                        && let Some(style) = &mut target.style
+                    {
+                        Rc::make_mut(style).alias = None;
+                    }
                     let mut replacement = replacement;
                     aliases::retain_source(&target, &mut replacement);
                     let assigned =
@@ -3517,6 +3522,75 @@ fn evaluate(
                 Some(expression[pos + 1..expression.len() - 1].trim()),
             )
         });
+    if matches!(name, "trim" | "upcase" | "downcase") && argument.is_none() {
+        for input in inputs {
+            let input = input.current();
+            let alias = input.style.as_ref().and_then(|style| style.alias.as_ref());
+            let tag = if alias.is_some() {
+                ""
+            } else {
+                input
+                    .style
+                    .as_ref()
+                    .and_then(|style| {
+                        style
+                            .custom_tag
+                            .as_deref()
+                            .or_else(|| style.typed.as_ref().map(|(tag, _)| *tag))
+                    })
+                    .unwrap_or_else(|| super::yq_tag(&input.value))
+            };
+            let text = alias
+                .map(|alias| alias.name.as_str())
+                .or_else(|| input.scalar_spelling())
+                .or_else(|| match &*input.value {
+                    JVal::Str(text) => Some(text.as_str()),
+                    _ => None,
+                })
+                .unwrap_or("");
+            vars.remaining_loop_iterations.set(
+                vars.remaining_loop_iterations
+                    .get()
+                    .checked_sub(text.len().max(1))
+                    .ok_or(JqFault::Limit("maxSteps"))?,
+            );
+            if !input.string_input(text, tag) {
+                let verb = if name == "trim" {
+                    "trim"
+                } else {
+                    "change case with"
+                };
+                return Err(format!("cannot {verb} {tag}, can only operate on strings. ").into());
+            }
+            let value = JVal::Str(if name == "trim" {
+                text.trim().to_owned()
+            } else {
+                super::yq_case::convert(text, name == "upcase")
+            });
+            let style = input
+                .style
+                .as_ref()
+                .filter(|style| style.alias.is_none())
+                .and_then(|style| style.updated(&input.value, &value));
+            if emit(Candidate {
+                source: None,
+                value: Rc::new(value),
+                path: input.replacement_path(),
+                key_node: None,
+                parsed_children: false,
+                style,
+                scalar_text: None,
+                missing: false,
+                root: false,
+                ..input.clone()
+            })?
+            .is_break()
+            {
+                return Ok(ControlFlow::Break(()));
+            }
+        }
+        return Ok(ControlFlow::Continue(MatchingList::Fresh));
+    }
     if matches!(name, "match" | "capture" | "test" | "sub")
         && let Some(argument) = argument
     {

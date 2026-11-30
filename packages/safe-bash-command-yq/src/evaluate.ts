@@ -1490,17 +1490,17 @@ export class Evaluator {
         continue;
       }
       if (name === "trim") {
-        if (nodeTag(base.node, yaml) !== "!!str") throw new MikeError(`cannot trim ${nodeTag(base.node, yaml)}, can only operate on strings. `);
-        const text = String(value(base.node, yaml));
+        const text = yaml.isAlias(input.node) ? input.node.source : yaml.isScalar(input.node) ? scalarText(input.node, yaml) : "";
+        if (await this.stringTag(input.node, text) !== "!!str") throw new MikeError(`cannot trim ${nodeTag(input.node, yaml)}, can only operate on strings. `);
         { const t = this.work.tick(text.length); if (t) await t; }
         const trimmed = text.replace(/^\p{White_Space}+|\p{White_Space}+$/gu, "");
-        const node = await cloneNode(base.node, yaml, this.work);
+        const node = yaml.isAlias(input.node) ? scalar(yaml, this.work, trimmed) : await cloneNode(input.node, yaml, this.work);
         if (yaml.isScalar(node)) { node.value = trimmed; node.source = trimmed; }
         output.push(this.child(node, input)); continue;
       }
       if (name === "upcase" || name === "downcase") {
-        const text = value(base.node, yaml);
-        if (typeof text !== "string") throw new MikeError(`${name} only supports strings`);
+        const text = yaml.isAlias(input.node) ? input.node.source : yaml.isScalar(input.node) ? scalarText(input.node, yaml) : "";
+        if (await this.stringTag(input.node, text) !== "!!str") throw new MikeError(`cannot change case with ${nodeTag(input.node, yaml)}, can only operate on strings. `);
         { const t = this.work.tick(text.length); if (t) await t; }
         const characters: string[] = [];
         for (const character of text) {
@@ -1519,7 +1519,7 @@ export class Evaluator {
           characters.push([...converted].length === 1 ? converted : character);
         }
         const upper = characters.join("");
-        const node = await cloneNode(base.node, yaml, this.work);
+        const node = yaml.isAlias(input.node) ? scalar(yaml, this.work, upper) : await cloneNode(input.node, yaml, this.work);
         if (utf8ByteLength(upper) > this.work.limits.maxScalarBytes) throw new MikeError("yq limit exceeded: maxScalarBytes");
         if (yaml.isScalar(node)) { node.value = upper; node.source = upper; }
         output.push(this.child(node, input)); continue;

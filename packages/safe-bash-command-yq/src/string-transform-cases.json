@@ -1,0 +1,2840 @@
+[
+  {
+    "args": [
+      "-o=json",
+      "-I=0",
+      "trim"
+    ],
+    "input": "!custom abc\n",
+    "exitCode": 0,
+    "stdout": "\"abc\"\n",
+    "stderr": ""
+  },
+  {
+    "args": [
+      "-o=yaml",
+      "-I=2",
+      "trim"
+    ],
+    "input": "!custom abc\n",
+    "exitCode": 0,
+    "stdout": "abc\n",
+    "stderr": ""
+  },
+  {
+    "args": [
+      "-o=json",
+      "-I=0",
+      "trim"
+    ],
+    "input": "!custom 123\n",
+    "exitCode": 1,
+    "stdout": "",
+    "stderr": "Error: cannot trim !custom, can only operate on strings. \n"
+  },
+  {
+    "args": [
+      "-o=yaml",
+      "-I=2",
+      "trim"
+    ],
+    "input": "!custom 123\n",
+    "exitCode": 1,
+    "stdout": "",
+    "stderr": "Error: cannot trim !custom, can only operate on strings. \n"
+  },
+  {
+    "args": [
+      "-o=json",
+      "-I=0",
+      "trim"
+    ],
+    "input": "!custom true\n",
+    "exitCode": 1,
+    "stdout": "",
+    "stderr": "Error: cannot trim !custom, can only operate on strings. \n"
+  },
+  {
+    "args": [
+      "-o=yaml",
+      "-I=2",
+      "trim"
+    ],
+    "input": "!custom true\n",
+    "exitCode": 1,
+    "stdout": "",
+    "stderr": "Error: cannot trim !custom, can only operate on strings. \n"
+  },
+  {
+    "args": [
+      "-o=json",
+      "-I=0",
+      "trim"
+    ],
+    "input": "!custom null\n",
+    "exitCode": 1,
+    "stdout": "",
+    "stderr": "Error: cannot trim !custom, can only operate on strings. \n"
+  },
+  {
+    "args": [
+      "-o=yaml",
+      "-I=2",
+      "trim"
+    ],
+    "input": "!custom null\n",
+    "exitCode": 1,
+    "stdout": "",
+    "stderr": "Error: cannot trim !custom, can only operate on strings. \n"
+  },
+  {
+    "args": [
+      "-o=json",
+      "-I=0",
+      "trim"
+    ],
+    "input": "!custom 2024-02-29\n",
+    "exitCode": 1,
+    "stdout": "",
+    "stderr": "Error: cannot trim !custom, can only operate on strings. \n"
+  },
+  {
+    "args": [
+      "-o=yaml",
+      "-I=2",
+      "trim"
+    ],
+    "input": "!custom 2024-02-29\n",
+    "exitCode": 1,
+    "stdout": "",
+    "stderr": "Error: cannot trim !custom, can only operate on strings. \n"
+  },
+  {
+    "args": [
+      "-o=json",
+      "-I=0",
+      "trim"
+    ],
+    "input": "!custom 2025-02-30\n",
+    "exitCode": 0,
+    "stdout": "\"2025-02-30\"\n",
+    "stderr": ""
+  },
+  {
+    "args": [
+      "-o=yaml",
+      "-I=2",
+      "trim"
+    ],
+    "input": "!custom 2025-02-30\n",
+    "exitCode": 0,
+    "stdout": "2025-02-30\n",
+    "stderr": ""
+  },
+  {
+    "args": [
+      "-o=json",
+      "-I=0",
+      "trim"
+    ],
+    "input": "!!binary YWJj\n",
+    "exitCode": 1,
+    "stdout": "",
+    "stderr": "Error: cannot trim !!binary, can only operate on strings. \n"
+  },
+  {
+    "args": [
+      "-o=yaml",
+      "-I=2",
+      "trim"
+    ],
+    "input": "!!binary YWJj\n",
+    "exitCode": 1,
+    "stdout": "",
+    "stderr": "Error: cannot trim !!binary, can only operate on strings. \n"
+  },
+  {
+    "args": [
+      "-o=json",
+      "-I=0",
+      "trim"
+    ],
+    "input": "!!timestamp 2024-02-29\n",
+    "exitCode": 1,
+    "stdout": "",
+    "stderr": "Error: cannot trim !!timestamp, can only operate on strings. \n"
+  },
+  {
+    "args": [
+      "-o=yaml",
+      "-I=2",
+      "trim"
+    ],
+    "input": "!!timestamp 2024-02-29\n",
+    "exitCode": 1,
+    "stdout": "",
+    "stderr": "Error: cannot trim !!timestamp, can only operate on strings. \n"
+  },
+  {
+    "args": [
+      "-o=json",
+      "-I=0",
+      "trim"
+    ],
+    "input": "null\n",
+    "exitCode": 1,
+    "stdout": "",
+    "stderr": "Error: cannot trim !!null, can only operate on strings. \n"
+  },
+  {
+    "args": [
+      "-o=yaml",
+      "-I=2",
+      "trim"
+    ],
+    "input": "null\n",
+    "exitCode": 1,
+    "stdout": "",
+    "stderr": "Error: cannot trim !!null, can only operate on strings. \n"
+  },
+  {
+    "args": [
+      "-o=json",
+      "-I=0",
+      "trim"
+    ],
+    "input": "true\n",
+    "exitCode": 1,
+    "stdout": "",
+    "stderr": "Error: cannot trim !!bool, can only operate on strings. \n"
+  },
+  {
+    "args": [
+      "-o=yaml",
+      "-I=2",
+      "trim"
+    ],
+    "input": "true\n",
+    "exitCode": 1,
+    "stdout": "",
+    "stderr": "Error: cannot trim !!bool, can only operate on strings. \n"
+  },
+  {
+    "args": [
+      "-o=json",
+      "-I=0",
+      "trim"
+    ],
+    "input": "123\n",
+    "exitCode": 1,
+    "stdout": "",
+    "stderr": "Error: cannot trim !!int, can only operate on strings. \n"
+  },
+  {
+    "args": [
+      "-o=yaml",
+      "-I=2",
+      "trim"
+    ],
+    "input": "123\n",
+    "exitCode": 1,
+    "stdout": "",
+    "stderr": "Error: cannot trim !!int, can only operate on strings. \n"
+  },
+  {
+    "args": [
+      "-o=json",
+      "-I=0",
+      "trim"
+    ],
+    "input": "[abc]\n",
+    "exitCode": 1,
+    "stdout": "",
+    "stderr": "Error: cannot trim !!seq, can only operate on strings. \n"
+  },
+  {
+    "args": [
+      "-o=yaml",
+      "-I=2",
+      "trim"
+    ],
+    "input": "[abc]\n",
+    "exitCode": 1,
+    "stdout": "",
+    "stderr": "Error: cannot trim !!seq, can only operate on strings. \n"
+  },
+  {
+    "args": [
+      "-o=json",
+      "-I=0",
+      "trim"
+    ],
+    "input": "{a: abc}\n",
+    "exitCode": 1,
+    "stdout": "",
+    "stderr": "Error: cannot trim !!map, can only operate on strings. \n"
+  },
+  {
+    "args": [
+      "-o=yaml",
+      "-I=2",
+      "trim"
+    ],
+    "input": "{a: abc}\n",
+    "exitCode": 1,
+    "stdout": "",
+    "stderr": "Error: cannot trim !!map, can only operate on strings. \n"
+  },
+  {
+    "args": [
+      "-o=json",
+      "-I=0",
+      "trim"
+    ],
+    "input": "\"  AbC  \"\n",
+    "exitCode": 0,
+    "stdout": "\"AbC\"\n",
+    "stderr": ""
+  },
+  {
+    "args": [
+      "-o=yaml",
+      "-I=2",
+      "trim"
+    ],
+    "input": "\"  AbC  \"\n",
+    "exitCode": 0,
+    "stdout": "AbC\n",
+    "stderr": ""
+  },
+  {
+    "args": [
+      "-o=json",
+      "-I=0",
+      "trim"
+    ],
+    "input": "\"\\u0085abc\\u00a0\"\n",
+    "exitCode": 0,
+    "stdout": "\"abc\"\n",
+    "stderr": ""
+  },
+  {
+    "args": [
+      "-o=yaml",
+      "-I=2",
+      "trim"
+    ],
+    "input": "\"\\u0085abc\\u00a0\"\n",
+    "exitCode": 0,
+    "stdout": "abc\n",
+    "stderr": ""
+  },
+  {
+    "args": [
+      "-o=json",
+      "-I=0",
+      ".r | trim"
+    ],
+    "input": "a: &abc xxx\nr: *abc\n",
+    "exitCode": 0,
+    "stdout": "\"abc\"\n",
+    "stderr": ""
+  },
+  {
+    "args": [
+      "-o=yaml",
+      "-I=2",
+      ".r | trim"
+    ],
+    "input": "a: &abc xxx\nr: *abc\n",
+    "exitCode": 0,
+    "stdout": "abc\n",
+    "stderr": ""
+  },
+  {
+    "args": [
+      "-o=json",
+      "-I=0",
+      ".r |= trim"
+    ],
+    "input": "a: &abc xxx\nr: *abc\n",
+    "exitCode": 0,
+    "stdout": "{\"a\":\"xxx\",\"r\":\"abc\"}\n",
+    "stderr": ""
+  },
+  {
+    "args": [
+      "-o=yaml",
+      "-I=2",
+      ".r |= trim"
+    ],
+    "input": "a: &abc xxx\nr: *abc\n",
+    "exitCode": 0,
+    "stdout": "a: &abc xxx\nr: abc\n",
+    "stderr": ""
+  },
+  {
+    "args": [
+      "-o=json",
+      "-I=0",
+      ".r | trim"
+    ],
+    "input": "a: &abc 123\nr: *abc\n",
+    "exitCode": 0,
+    "stdout": "\"abc\"\n",
+    "stderr": ""
+  },
+  {
+    "args": [
+      "-o=yaml",
+      "-I=2",
+      ".r | trim"
+    ],
+    "input": "a: &abc 123\nr: *abc\n",
+    "exitCode": 0,
+    "stdout": "abc\n",
+    "stderr": ""
+  },
+  {
+    "args": [
+      "-o=json",
+      "-I=0",
+      ".r |= trim"
+    ],
+    "input": "a: &abc 123\nr: *abc\n",
+    "exitCode": 0,
+    "stdout": "{\"a\":123,\"r\":\"abc\"}\n",
+    "stderr": ""
+  },
+  {
+    "args": [
+      "-o=yaml",
+      "-I=2",
+      ".r |= trim"
+    ],
+    "input": "a: &abc 123\nr: *abc\n",
+    "exitCode": 0,
+    "stdout": "a: &abc 123\nr: abc\n",
+    "stderr": ""
+  },
+  {
+    "args": [
+      "-o=json",
+      "-I=0",
+      ".r | trim"
+    ],
+    "input": "a: &abc [xxx]\nr: *abc\n",
+    "exitCode": 0,
+    "stdout": "\"abc\"\n",
+    "stderr": ""
+  },
+  {
+    "args": [
+      "-o=yaml",
+      "-I=2",
+      ".r | trim"
+    ],
+    "input": "a: &abc [xxx]\nr: *abc\n",
+    "exitCode": 0,
+    "stdout": "abc\n",
+    "stderr": ""
+  },
+  {
+    "args": [
+      "-o=json",
+      "-I=0",
+      ".r |= trim"
+    ],
+    "input": "a: &abc [xxx]\nr: *abc\n",
+    "exitCode": 0,
+    "stdout": "{\"a\":[\"xxx\"],\"r\":\"abc\"}\n",
+    "stderr": ""
+  },
+  {
+    "args": [
+      "-o=yaml",
+      "-I=2",
+      ".r |= trim"
+    ],
+    "input": "a: &abc [xxx]\nr: *abc\n",
+    "exitCode": 0,
+    "stdout": "a: &abc [xxx]\nr: abc\n",
+    "stderr": ""
+  },
+  {
+    "args": [
+      "-o=json",
+      "-I=0",
+      ".r | trim"
+    ],
+    "input": "a: &abc {x: y}\nr: *abc\n",
+    "exitCode": 0,
+    "stdout": "\"abc\"\n",
+    "stderr": ""
+  },
+  {
+    "args": [
+      "-o=yaml",
+      "-I=2",
+      ".r | trim"
+    ],
+    "input": "a: &abc {x: y}\nr: *abc\n",
+    "exitCode": 0,
+    "stdout": "abc\n",
+    "stderr": ""
+  },
+  {
+    "args": [
+      "-o=json",
+      "-I=0",
+      ".r |= trim"
+    ],
+    "input": "a: &abc {x: y}\nr: *abc\n",
+    "exitCode": 0,
+    "stdout": "{\"a\":{\"x\":\"y\"},\"r\":\"abc\"}\n",
+    "stderr": ""
+  },
+  {
+    "args": [
+      "-o=yaml",
+      "-I=2",
+      ".r |= trim"
+    ],
+    "input": "a: &abc {x: y}\nr: *abc\n",
+    "exitCode": 0,
+    "stdout": "a: &abc {x: y}\nr: abc\n",
+    "stderr": ""
+  },
+  {
+    "args": [
+      "-o=json",
+      "-I=0",
+      ".r | trim"
+    ],
+    "input": "a: &ABC xxx\nr: *ABC\n",
+    "exitCode": 0,
+    "stdout": "\"ABC\"\n",
+    "stderr": ""
+  },
+  {
+    "args": [
+      "-o=yaml",
+      "-I=2",
+      ".r | trim"
+    ],
+    "input": "a: &ABC xxx\nr: *ABC\n",
+    "exitCode": 0,
+    "stdout": "ABC\n",
+    "stderr": ""
+  },
+  {
+    "args": [
+      "-o=json",
+      "-I=0",
+      ".r |= trim"
+    ],
+    "input": "a: &ABC xxx\nr: *ABC\n",
+    "exitCode": 0,
+    "stdout": "{\"a\":\"xxx\",\"r\":\"ABC\"}\n",
+    "stderr": ""
+  },
+  {
+    "args": [
+      "-o=yaml",
+      "-I=2",
+      ".r |= trim"
+    ],
+    "input": "a: &ABC xxx\nr: *ABC\n",
+    "exitCode": 0,
+    "stdout": "a: &ABC xxx\nr: ABC\n",
+    "stderr": ""
+  },
+  {
+    "args": [
+      "-o=json",
+      "-I=0",
+      ".r | trim"
+    ],
+    "input": "a: &ABC 123\nr: *ABC\n",
+    "exitCode": 0,
+    "stdout": "\"ABC\"\n",
+    "stderr": ""
+  },
+  {
+    "args": [
+      "-o=yaml",
+      "-I=2",
+      ".r | trim"
+    ],
+    "input": "a: &ABC 123\nr: *ABC\n",
+    "exitCode": 0,
+    "stdout": "ABC\n",
+    "stderr": ""
+  },
+  {
+    "args": [
+      "-o=json",
+      "-I=0",
+      ".r |= trim"
+    ],
+    "input": "a: &ABC 123\nr: *ABC\n",
+    "exitCode": 0,
+    "stdout": "{\"a\":123,\"r\":\"ABC\"}\n",
+    "stderr": ""
+  },
+  {
+    "args": [
+      "-o=yaml",
+      "-I=2",
+      ".r |= trim"
+    ],
+    "input": "a: &ABC 123\nr: *ABC\n",
+    "exitCode": 0,
+    "stdout": "a: &ABC 123\nr: ABC\n",
+    "stderr": ""
+  },
+  {
+    "args": [
+      "-o=json",
+      "-I=0",
+      ".r | trim"
+    ],
+    "input": "a: &ABC [xxx]\nr: *ABC\n",
+    "exitCode": 0,
+    "stdout": "\"ABC\"\n",
+    "stderr": ""
+  },
+  {
+    "args": [
+      "-o=yaml",
+      "-I=2",
+      ".r | trim"
+    ],
+    "input": "a: &ABC [xxx]\nr: *ABC\n",
+    "exitCode": 0,
+    "stdout": "ABC\n",
+    "stderr": ""
+  },
+  {
+    "args": [
+      "-o=json",
+      "-I=0",
+      ".r |= trim"
+    ],
+    "input": "a: &ABC [xxx]\nr: *ABC\n",
+    "exitCode": 0,
+    "stdout": "{\"a\":[\"xxx\"],\"r\":\"ABC\"}\n",
+    "stderr": ""
+  },
+  {
+    "args": [
+      "-o=yaml",
+      "-I=2",
+      ".r |= trim"
+    ],
+    "input": "a: &ABC [xxx]\nr: *ABC\n",
+    "exitCode": 0,
+    "stdout": "a: &ABC [xxx]\nr: ABC\n",
+    "stderr": ""
+  },
+  {
+    "args": [
+      "-o=json",
+      "-I=0",
+      ".r | trim"
+    ],
+    "input": "a: &ABC {x: y}\nr: *ABC\n",
+    "exitCode": 0,
+    "stdout": "\"ABC\"\n",
+    "stderr": ""
+  },
+  {
+    "args": [
+      "-o=yaml",
+      "-I=2",
+      ".r | trim"
+    ],
+    "input": "a: &ABC {x: y}\nr: *ABC\n",
+    "exitCode": 0,
+    "stdout": "ABC\n",
+    "stderr": ""
+  },
+  {
+    "args": [
+      "-o=json",
+      "-I=0",
+      ".r |= trim"
+    ],
+    "input": "a: &ABC {x: y}\nr: *ABC\n",
+    "exitCode": 0,
+    "stdout": "{\"a\":{\"x\":\"y\"},\"r\":\"ABC\"}\n",
+    "stderr": ""
+  },
+  {
+    "args": [
+      "-o=yaml",
+      "-I=2",
+      ".r |= trim"
+    ],
+    "input": "a: &ABC {x: y}\nr: *ABC\n",
+    "exitCode": 0,
+    "stdout": "a: &ABC {x: y}\nr: ABC\n",
+    "stderr": ""
+  },
+  {
+    "args": [
+      "-o=json",
+      "-I=0",
+      ".r | trim"
+    ],
+    "input": "a: &123 xxx\nr: *123\n",
+    "exitCode": 1,
+    "stdout": "",
+    "stderr": "Error: cannot trim , can only operate on strings. \n"
+  },
+  {
+    "args": [
+      "-o=yaml",
+      "-I=2",
+      ".r | trim"
+    ],
+    "input": "a: &123 xxx\nr: *123\n",
+    "exitCode": 1,
+    "stdout": "",
+    "stderr": "Error: cannot trim , can only operate on strings. \n"
+  },
+  {
+    "args": [
+      "-o=json",
+      "-I=0",
+      ".r |= trim"
+    ],
+    "input": "a: &123 xxx\nr: *123\n",
+    "exitCode": 1,
+    "stdout": "",
+    "stderr": "Error: cannot trim , can only operate on strings. \n"
+  },
+  {
+    "args": [
+      "-o=yaml",
+      "-I=2",
+      ".r |= trim"
+    ],
+    "input": "a: &123 xxx\nr: *123\n",
+    "exitCode": 1,
+    "stdout": "",
+    "stderr": "Error: cannot trim , can only operate on strings. \n"
+  },
+  {
+    "args": [
+      "-o=json",
+      "-I=0",
+      ".r | trim"
+    ],
+    "input": "a: &123 123\nr: *123\n",
+    "exitCode": 1,
+    "stdout": "",
+    "stderr": "Error: cannot trim , can only operate on strings. \n"
+  },
+  {
+    "args": [
+      "-o=yaml",
+      "-I=2",
+      ".r | trim"
+    ],
+    "input": "a: &123 123\nr: *123\n",
+    "exitCode": 1,
+    "stdout": "",
+    "stderr": "Error: cannot trim , can only operate on strings. \n"
+  },
+  {
+    "args": [
+      "-o=json",
+      "-I=0",
+      ".r |= trim"
+    ],
+    "input": "a: &123 123\nr: *123\n",
+    "exitCode": 1,
+    "stdout": "",
+    "stderr": "Error: cannot trim , can only operate on strings. \n"
+  },
+  {
+    "args": [
+      "-o=yaml",
+      "-I=2",
+      ".r |= trim"
+    ],
+    "input": "a: &123 123\nr: *123\n",
+    "exitCode": 1,
+    "stdout": "",
+    "stderr": "Error: cannot trim , can only operate on strings. \n"
+  },
+  {
+    "args": [
+      "-o=json",
+      "-I=0",
+      ".r | trim"
+    ],
+    "input": "a: &123 [xxx]\nr: *123\n",
+    "exitCode": 1,
+    "stdout": "",
+    "stderr": "Error: cannot trim , can only operate on strings. \n"
+  },
+  {
+    "args": [
+      "-o=yaml",
+      "-I=2",
+      ".r | trim"
+    ],
+    "input": "a: &123 [xxx]\nr: *123\n",
+    "exitCode": 1,
+    "stdout": "",
+    "stderr": "Error: cannot trim , can only operate on strings. \n"
+  },
+  {
+    "args": [
+      "-o=json",
+      "-I=0",
+      ".r |= trim"
+    ],
+    "input": "a: &123 [xxx]\nr: *123\n",
+    "exitCode": 1,
+    "stdout": "",
+    "stderr": "Error: cannot trim , can only operate on strings. \n"
+  },
+  {
+    "args": [
+      "-o=yaml",
+      "-I=2",
+      ".r |= trim"
+    ],
+    "input": "a: &123 [xxx]\nr: *123\n",
+    "exitCode": 1,
+    "stdout": "",
+    "stderr": "Error: cannot trim , can only operate on strings. \n"
+  },
+  {
+    "args": [
+      "-o=json",
+      "-I=0",
+      ".r | trim"
+    ],
+    "input": "a: &123 {x: y}\nr: *123\n",
+    "exitCode": 1,
+    "stdout": "",
+    "stderr": "Error: cannot trim , can only operate on strings. \n"
+  },
+  {
+    "args": [
+      "-o=yaml",
+      "-I=2",
+      ".r | trim"
+    ],
+    "input": "a: &123 {x: y}\nr: *123\n",
+    "exitCode": 1,
+    "stdout": "",
+    "stderr": "Error: cannot trim , can only operate on strings. \n"
+  },
+  {
+    "args": [
+      "-o=json",
+      "-I=0",
+      ".r |= trim"
+    ],
+    "input": "a: &123 {x: y}\nr: *123\n",
+    "exitCode": 1,
+    "stdout": "",
+    "stderr": "Error: cannot trim , can only operate on strings. \n"
+  },
+  {
+    "args": [
+      "-o=yaml",
+      "-I=2",
+      ".r |= trim"
+    ],
+    "input": "a: &123 {x: y}\nr: *123\n",
+    "exitCode": 1,
+    "stdout": "",
+    "stderr": "Error: cannot trim , can only operate on strings. \n"
+  },
+  {
+    "args": [
+      "-o=json",
+      "-I=0",
+      "upcase"
+    ],
+    "input": "!custom abc\n",
+    "exitCode": 0,
+    "stdout": "\"ABC\"\n",
+    "stderr": ""
+  },
+  {
+    "args": [
+      "-o=yaml",
+      "-I=2",
+      "upcase"
+    ],
+    "input": "!custom abc\n",
+    "exitCode": 0,
+    "stdout": "ABC\n",
+    "stderr": ""
+  },
+  {
+    "args": [
+      "-o=json",
+      "-I=0",
+      "upcase"
+    ],
+    "input": "!custom 123\n",
+    "exitCode": 1,
+    "stdout": "",
+    "stderr": "Error: cannot change case with !custom, can only operate on strings. \n"
+  },
+  {
+    "args": [
+      "-o=yaml",
+      "-I=2",
+      "upcase"
+    ],
+    "input": "!custom 123\n",
+    "exitCode": 1,
+    "stdout": "",
+    "stderr": "Error: cannot change case with !custom, can only operate on strings. \n"
+  },
+  {
+    "args": [
+      "-o=json",
+      "-I=0",
+      "upcase"
+    ],
+    "input": "!custom true\n",
+    "exitCode": 1,
+    "stdout": "",
+    "stderr": "Error: cannot change case with !custom, can only operate on strings. \n"
+  },
+  {
+    "args": [
+      "-o=yaml",
+      "-I=2",
+      "upcase"
+    ],
+    "input": "!custom true\n",
+    "exitCode": 1,
+    "stdout": "",
+    "stderr": "Error: cannot change case with !custom, can only operate on strings. \n"
+  },
+  {
+    "args": [
+      "-o=json",
+      "-I=0",
+      "upcase"
+    ],
+    "input": "!custom null\n",
+    "exitCode": 1,
+    "stdout": "",
+    "stderr": "Error: cannot change case with !custom, can only operate on strings. \n"
+  },
+  {
+    "args": [
+      "-o=yaml",
+      "-I=2",
+      "upcase"
+    ],
+    "input": "!custom null\n",
+    "exitCode": 1,
+    "stdout": "",
+    "stderr": "Error: cannot change case with !custom, can only operate on strings. \n"
+  },
+  {
+    "args": [
+      "-o=json",
+      "-I=0",
+      "upcase"
+    ],
+    "input": "!custom 2024-02-29\n",
+    "exitCode": 1,
+    "stdout": "",
+    "stderr": "Error: cannot change case with !custom, can only operate on strings. \n"
+  },
+  {
+    "args": [
+      "-o=yaml",
+      "-I=2",
+      "upcase"
+    ],
+    "input": "!custom 2024-02-29\n",
+    "exitCode": 1,
+    "stdout": "",
+    "stderr": "Error: cannot change case with !custom, can only operate on strings. \n"
+  },
+  {
+    "args": [
+      "-o=json",
+      "-I=0",
+      "upcase"
+    ],
+    "input": "!custom 2025-02-30\n",
+    "exitCode": 0,
+    "stdout": "\"2025-02-30\"\n",
+    "stderr": ""
+  },
+  {
+    "args": [
+      "-o=yaml",
+      "-I=2",
+      "upcase"
+    ],
+    "input": "!custom 2025-02-30\n",
+    "exitCode": 0,
+    "stdout": "2025-02-30\n",
+    "stderr": ""
+  },
+  {
+    "args": [
+      "-o=json",
+      "-I=0",
+      "upcase"
+    ],
+    "input": "!!binary YWJj\n",
+    "exitCode": 1,
+    "stdout": "",
+    "stderr": "Error: cannot change case with !!binary, can only operate on strings. \n"
+  },
+  {
+    "args": [
+      "-o=yaml",
+      "-I=2",
+      "upcase"
+    ],
+    "input": "!!binary YWJj\n",
+    "exitCode": 1,
+    "stdout": "",
+    "stderr": "Error: cannot change case with !!binary, can only operate on strings. \n"
+  },
+  {
+    "args": [
+      "-o=json",
+      "-I=0",
+      "upcase"
+    ],
+    "input": "!!timestamp 2024-02-29\n",
+    "exitCode": 1,
+    "stdout": "",
+    "stderr": "Error: cannot change case with !!timestamp, can only operate on strings. \n"
+  },
+  {
+    "args": [
+      "-o=yaml",
+      "-I=2",
+      "upcase"
+    ],
+    "input": "!!timestamp 2024-02-29\n",
+    "exitCode": 1,
+    "stdout": "",
+    "stderr": "Error: cannot change case with !!timestamp, can only operate on strings. \n"
+  },
+  {
+    "args": [
+      "-o=json",
+      "-I=0",
+      "upcase"
+    ],
+    "input": "null\n",
+    "exitCode": 1,
+    "stdout": "",
+    "stderr": "Error: cannot change case with !!null, can only operate on strings. \n"
+  },
+  {
+    "args": [
+      "-o=yaml",
+      "-I=2",
+      "upcase"
+    ],
+    "input": "null\n",
+    "exitCode": 1,
+    "stdout": "",
+    "stderr": "Error: cannot change case with !!null, can only operate on strings. \n"
+  },
+  {
+    "args": [
+      "-o=json",
+      "-I=0",
+      "upcase"
+    ],
+    "input": "true\n",
+    "exitCode": 1,
+    "stdout": "",
+    "stderr": "Error: cannot change case with !!bool, can only operate on strings. \n"
+  },
+  {
+    "args": [
+      "-o=yaml",
+      "-I=2",
+      "upcase"
+    ],
+    "input": "true\n",
+    "exitCode": 1,
+    "stdout": "",
+    "stderr": "Error: cannot change case with !!bool, can only operate on strings. \n"
+  },
+  {
+    "args": [
+      "-o=json",
+      "-I=0",
+      "upcase"
+    ],
+    "input": "123\n",
+    "exitCode": 1,
+    "stdout": "",
+    "stderr": "Error: cannot change case with !!int, can only operate on strings. \n"
+  },
+  {
+    "args": [
+      "-o=yaml",
+      "-I=2",
+      "upcase"
+    ],
+    "input": "123\n",
+    "exitCode": 1,
+    "stdout": "",
+    "stderr": "Error: cannot change case with !!int, can only operate on strings. \n"
+  },
+  {
+    "args": [
+      "-o=json",
+      "-I=0",
+      "upcase"
+    ],
+    "input": "[abc]\n",
+    "exitCode": 1,
+    "stdout": "",
+    "stderr": "Error: cannot change case with !!seq, can only operate on strings. \n"
+  },
+  {
+    "args": [
+      "-o=yaml",
+      "-I=2",
+      "upcase"
+    ],
+    "input": "[abc]\n",
+    "exitCode": 1,
+    "stdout": "",
+    "stderr": "Error: cannot change case with !!seq, can only operate on strings. \n"
+  },
+  {
+    "args": [
+      "-o=json",
+      "-I=0",
+      "upcase"
+    ],
+    "input": "{a: abc}\n",
+    "exitCode": 1,
+    "stdout": "",
+    "stderr": "Error: cannot change case with !!map, can only operate on strings. \n"
+  },
+  {
+    "args": [
+      "-o=yaml",
+      "-I=2",
+      "upcase"
+    ],
+    "input": "{a: abc}\n",
+    "exitCode": 1,
+    "stdout": "",
+    "stderr": "Error: cannot change case with !!map, can only operate on strings. \n"
+  },
+  {
+    "args": [
+      "-o=json",
+      "-I=0",
+      "upcase"
+    ],
+    "input": "\"  AbC  \"\n",
+    "exitCode": 0,
+    "stdout": "\"  ABC  \"\n",
+    "stderr": ""
+  },
+  {
+    "args": [
+      "-o=yaml",
+      "-I=2",
+      "upcase"
+    ],
+    "input": "\"  AbC  \"\n",
+    "exitCode": 0,
+    "stdout": "  ABC  \n",
+    "stderr": ""
+  },
+  {
+    "args": [
+      "-o=json",
+      "-I=0",
+      "upcase"
+    ],
+    "input": "\"\\u0085abc\\u00a0\"\n",
+    "exitCode": 0,
+    "stdout": "\"ABC \"\n",
+    "stderr": ""
+  },
+  {
+    "args": [
+      "-o=yaml",
+      "-I=2",
+      "upcase"
+    ],
+    "input": "\"\\u0085abc\\u00a0\"\n",
+    "exitCode": 0,
+    "stdout": "ABC \n",
+    "stderr": ""
+  },
+  {
+    "args": [
+      "-o=json",
+      "-I=0",
+      ".r | upcase"
+    ],
+    "input": "a: &abc xxx\nr: *abc\n",
+    "exitCode": 0,
+    "stdout": "\"ABC\"\n",
+    "stderr": ""
+  },
+  {
+    "args": [
+      "-o=yaml",
+      "-I=2",
+      ".r | upcase"
+    ],
+    "input": "a: &abc xxx\nr: *abc\n",
+    "exitCode": 0,
+    "stdout": "ABC\n",
+    "stderr": ""
+  },
+  {
+    "args": [
+      "-o=json",
+      "-I=0",
+      ".r |= upcase"
+    ],
+    "input": "a: &abc xxx\nr: *abc\n",
+    "exitCode": 0,
+    "stdout": "{\"a\":\"xxx\",\"r\":\"ABC\"}\n",
+    "stderr": ""
+  },
+  {
+    "args": [
+      "-o=yaml",
+      "-I=2",
+      ".r |= upcase"
+    ],
+    "input": "a: &abc xxx\nr: *abc\n",
+    "exitCode": 0,
+    "stdout": "a: &abc xxx\nr: ABC\n",
+    "stderr": ""
+  },
+  {
+    "args": [
+      "-o=json",
+      "-I=0",
+      ".r | upcase"
+    ],
+    "input": "a: &abc 123\nr: *abc\n",
+    "exitCode": 0,
+    "stdout": "\"ABC\"\n",
+    "stderr": ""
+  },
+  {
+    "args": [
+      "-o=yaml",
+      "-I=2",
+      ".r | upcase"
+    ],
+    "input": "a: &abc 123\nr: *abc\n",
+    "exitCode": 0,
+    "stdout": "ABC\n",
+    "stderr": ""
+  },
+  {
+    "args": [
+      "-o=json",
+      "-I=0",
+      ".r |= upcase"
+    ],
+    "input": "a: &abc 123\nr: *abc\n",
+    "exitCode": 0,
+    "stdout": "{\"a\":123,\"r\":\"ABC\"}\n",
+    "stderr": ""
+  },
+  {
+    "args": [
+      "-o=yaml",
+      "-I=2",
+      ".r |= upcase"
+    ],
+    "input": "a: &abc 123\nr: *abc\n",
+    "exitCode": 0,
+    "stdout": "a: &abc 123\nr: ABC\n",
+    "stderr": ""
+  },
+  {
+    "args": [
+      "-o=json",
+      "-I=0",
+      ".r | upcase"
+    ],
+    "input": "a: &abc [xxx]\nr: *abc\n",
+    "exitCode": 0,
+    "stdout": "\"ABC\"\n",
+    "stderr": ""
+  },
+  {
+    "args": [
+      "-o=yaml",
+      "-I=2",
+      ".r | upcase"
+    ],
+    "input": "a: &abc [xxx]\nr: *abc\n",
+    "exitCode": 0,
+    "stdout": "ABC\n",
+    "stderr": ""
+  },
+  {
+    "args": [
+      "-o=json",
+      "-I=0",
+      ".r |= upcase"
+    ],
+    "input": "a: &abc [xxx]\nr: *abc\n",
+    "exitCode": 0,
+    "stdout": "{\"a\":[\"xxx\"],\"r\":\"ABC\"}\n",
+    "stderr": ""
+  },
+  {
+    "args": [
+      "-o=yaml",
+      "-I=2",
+      ".r |= upcase"
+    ],
+    "input": "a: &abc [xxx]\nr: *abc\n",
+    "exitCode": 0,
+    "stdout": "a: &abc [xxx]\nr: ABC\n",
+    "stderr": ""
+  },
+  {
+    "args": [
+      "-o=json",
+      "-I=0",
+      ".r | upcase"
+    ],
+    "input": "a: &abc {x: y}\nr: *abc\n",
+    "exitCode": 0,
+    "stdout": "\"ABC\"\n",
+    "stderr": ""
+  },
+  {
+    "args": [
+      "-o=yaml",
+      "-I=2",
+      ".r | upcase"
+    ],
+    "input": "a: &abc {x: y}\nr: *abc\n",
+    "exitCode": 0,
+    "stdout": "ABC\n",
+    "stderr": ""
+  },
+  {
+    "args": [
+      "-o=json",
+      "-I=0",
+      ".r |= upcase"
+    ],
+    "input": "a: &abc {x: y}\nr: *abc\n",
+    "exitCode": 0,
+    "stdout": "{\"a\":{\"x\":\"y\"},\"r\":\"ABC\"}\n",
+    "stderr": ""
+  },
+  {
+    "args": [
+      "-o=yaml",
+      "-I=2",
+      ".r |= upcase"
+    ],
+    "input": "a: &abc {x: y}\nr: *abc\n",
+    "exitCode": 0,
+    "stdout": "a: &abc {x: y}\nr: ABC\n",
+    "stderr": ""
+  },
+  {
+    "args": [
+      "-o=json",
+      "-I=0",
+      ".r | upcase"
+    ],
+    "input": "a: &ABC xxx\nr: *ABC\n",
+    "exitCode": 0,
+    "stdout": "\"ABC\"\n",
+    "stderr": ""
+  },
+  {
+    "args": [
+      "-o=yaml",
+      "-I=2",
+      ".r | upcase"
+    ],
+    "input": "a: &ABC xxx\nr: *ABC\n",
+    "exitCode": 0,
+    "stdout": "ABC\n",
+    "stderr": ""
+  },
+  {
+    "args": [
+      "-o=json",
+      "-I=0",
+      ".r |= upcase"
+    ],
+    "input": "a: &ABC xxx\nr: *ABC\n",
+    "exitCode": 0,
+    "stdout": "{\"a\":\"xxx\",\"r\":\"ABC\"}\n",
+    "stderr": ""
+  },
+  {
+    "args": [
+      "-o=yaml",
+      "-I=2",
+      ".r |= upcase"
+    ],
+    "input": "a: &ABC xxx\nr: *ABC\n",
+    "exitCode": 0,
+    "stdout": "a: &ABC xxx\nr: ABC\n",
+    "stderr": ""
+  },
+  {
+    "args": [
+      "-o=json",
+      "-I=0",
+      ".r | upcase"
+    ],
+    "input": "a: &ABC 123\nr: *ABC\n",
+    "exitCode": 0,
+    "stdout": "\"ABC\"\n",
+    "stderr": ""
+  },
+  {
+    "args": [
+      "-o=yaml",
+      "-I=2",
+      ".r | upcase"
+    ],
+    "input": "a: &ABC 123\nr: *ABC\n",
+    "exitCode": 0,
+    "stdout": "ABC\n",
+    "stderr": ""
+  },
+  {
+    "args": [
+      "-o=json",
+      "-I=0",
+      ".r |= upcase"
+    ],
+    "input": "a: &ABC 123\nr: *ABC\n",
+    "exitCode": 0,
+    "stdout": "{\"a\":123,\"r\":\"ABC\"}\n",
+    "stderr": ""
+  },
+  {
+    "args": [
+      "-o=yaml",
+      "-I=2",
+      ".r |= upcase"
+    ],
+    "input": "a: &ABC 123\nr: *ABC\n",
+    "exitCode": 0,
+    "stdout": "a: &ABC 123\nr: ABC\n",
+    "stderr": ""
+  },
+  {
+    "args": [
+      "-o=json",
+      "-I=0",
+      ".r | upcase"
+    ],
+    "input": "a: &ABC [xxx]\nr: *ABC\n",
+    "exitCode": 0,
+    "stdout": "\"ABC\"\n",
+    "stderr": ""
+  },
+  {
+    "args": [
+      "-o=yaml",
+      "-I=2",
+      ".r | upcase"
+    ],
+    "input": "a: &ABC [xxx]\nr: *ABC\n",
+    "exitCode": 0,
+    "stdout": "ABC\n",
+    "stderr": ""
+  },
+  {
+    "args": [
+      "-o=json",
+      "-I=0",
+      ".r |= upcase"
+    ],
+    "input": "a: &ABC [xxx]\nr: *ABC\n",
+    "exitCode": 0,
+    "stdout": "{\"a\":[\"xxx\"],\"r\":\"ABC\"}\n",
+    "stderr": ""
+  },
+  {
+    "args": [
+      "-o=yaml",
+      "-I=2",
+      ".r |= upcase"
+    ],
+    "input": "a: &ABC [xxx]\nr: *ABC\n",
+    "exitCode": 0,
+    "stdout": "a: &ABC [xxx]\nr: ABC\n",
+    "stderr": ""
+  },
+  {
+    "args": [
+      "-o=json",
+      "-I=0",
+      ".r | upcase"
+    ],
+    "input": "a: &ABC {x: y}\nr: *ABC\n",
+    "exitCode": 0,
+    "stdout": "\"ABC\"\n",
+    "stderr": ""
+  },
+  {
+    "args": [
+      "-o=yaml",
+      "-I=2",
+      ".r | upcase"
+    ],
+    "input": "a: &ABC {x: y}\nr: *ABC\n",
+    "exitCode": 0,
+    "stdout": "ABC\n",
+    "stderr": ""
+  },
+  {
+    "args": [
+      "-o=json",
+      "-I=0",
+      ".r |= upcase"
+    ],
+    "input": "a: &ABC {x: y}\nr: *ABC\n",
+    "exitCode": 0,
+    "stdout": "{\"a\":{\"x\":\"y\"},\"r\":\"ABC\"}\n",
+    "stderr": ""
+  },
+  {
+    "args": [
+      "-o=yaml",
+      "-I=2",
+      ".r |= upcase"
+    ],
+    "input": "a: &ABC {x: y}\nr: *ABC\n",
+    "exitCode": 0,
+    "stdout": "a: &ABC {x: y}\nr: ABC\n",
+    "stderr": ""
+  },
+  {
+    "args": [
+      "-o=json",
+      "-I=0",
+      ".r | upcase"
+    ],
+    "input": "a: &123 xxx\nr: *123\n",
+    "exitCode": 1,
+    "stdout": "",
+    "stderr": "Error: cannot change case with , can only operate on strings. \n"
+  },
+  {
+    "args": [
+      "-o=yaml",
+      "-I=2",
+      ".r | upcase"
+    ],
+    "input": "a: &123 xxx\nr: *123\n",
+    "exitCode": 1,
+    "stdout": "",
+    "stderr": "Error: cannot change case with , can only operate on strings. \n"
+  },
+  {
+    "args": [
+      "-o=json",
+      "-I=0",
+      ".r |= upcase"
+    ],
+    "input": "a: &123 xxx\nr: *123\n",
+    "exitCode": 1,
+    "stdout": "",
+    "stderr": "Error: cannot change case with , can only operate on strings. \n"
+  },
+  {
+    "args": [
+      "-o=yaml",
+      "-I=2",
+      ".r |= upcase"
+    ],
+    "input": "a: &123 xxx\nr: *123\n",
+    "exitCode": 1,
+    "stdout": "",
+    "stderr": "Error: cannot change case with , can only operate on strings. \n"
+  },
+  {
+    "args": [
+      "-o=json",
+      "-I=0",
+      ".r | upcase"
+    ],
+    "input": "a: &123 123\nr: *123\n",
+    "exitCode": 1,
+    "stdout": "",
+    "stderr": "Error: cannot change case with , can only operate on strings. \n"
+  },
+  {
+    "args": [
+      "-o=yaml",
+      "-I=2",
+      ".r | upcase"
+    ],
+    "input": "a: &123 123\nr: *123\n",
+    "exitCode": 1,
+    "stdout": "",
+    "stderr": "Error: cannot change case with , can only operate on strings. \n"
+  },
+  {
+    "args": [
+      "-o=json",
+      "-I=0",
+      ".r |= upcase"
+    ],
+    "input": "a: &123 123\nr: *123\n",
+    "exitCode": 1,
+    "stdout": "",
+    "stderr": "Error: cannot change case with , can only operate on strings. \n"
+  },
+  {
+    "args": [
+      "-o=yaml",
+      "-I=2",
+      ".r |= upcase"
+    ],
+    "input": "a: &123 123\nr: *123\n",
+    "exitCode": 1,
+    "stdout": "",
+    "stderr": "Error: cannot change case with , can only operate on strings. \n"
+  },
+  {
+    "args": [
+      "-o=json",
+      "-I=0",
+      ".r | upcase"
+    ],
+    "input": "a: &123 [xxx]\nr: *123\n",
+    "exitCode": 1,
+    "stdout": "",
+    "stderr": "Error: cannot change case with , can only operate on strings. \n"
+  },
+  {
+    "args": [
+      "-o=yaml",
+      "-I=2",
+      ".r | upcase"
+    ],
+    "input": "a: &123 [xxx]\nr: *123\n",
+    "exitCode": 1,
+    "stdout": "",
+    "stderr": "Error: cannot change case with , can only operate on strings. \n"
+  },
+  {
+    "args": [
+      "-o=json",
+      "-I=0",
+      ".r |= upcase"
+    ],
+    "input": "a: &123 [xxx]\nr: *123\n",
+    "exitCode": 1,
+    "stdout": "",
+    "stderr": "Error: cannot change case with , can only operate on strings. \n"
+  },
+  {
+    "args": [
+      "-o=yaml",
+      "-I=2",
+      ".r |= upcase"
+    ],
+    "input": "a: &123 [xxx]\nr: *123\n",
+    "exitCode": 1,
+    "stdout": "",
+    "stderr": "Error: cannot change case with , can only operate on strings. \n"
+  },
+  {
+    "args": [
+      "-o=json",
+      "-I=0",
+      ".r | upcase"
+    ],
+    "input": "a: &123 {x: y}\nr: *123\n",
+    "exitCode": 1,
+    "stdout": "",
+    "stderr": "Error: cannot change case with , can only operate on strings. \n"
+  },
+  {
+    "args": [
+      "-o=yaml",
+      "-I=2",
+      ".r | upcase"
+    ],
+    "input": "a: &123 {x: y}\nr: *123\n",
+    "exitCode": 1,
+    "stdout": "",
+    "stderr": "Error: cannot change case with , can only operate on strings. \n"
+  },
+  {
+    "args": [
+      "-o=json",
+      "-I=0",
+      ".r |= upcase"
+    ],
+    "input": "a: &123 {x: y}\nr: *123\n",
+    "exitCode": 1,
+    "stdout": "",
+    "stderr": "Error: cannot change case with , can only operate on strings. \n"
+  },
+  {
+    "args": [
+      "-o=yaml",
+      "-I=2",
+      ".r |= upcase"
+    ],
+    "input": "a: &123 {x: y}\nr: *123\n",
+    "exitCode": 1,
+    "stdout": "",
+    "stderr": "Error: cannot change case with , can only operate on strings. \n"
+  },
+  {
+    "args": [
+      "-o=json",
+      "-I=0",
+      "downcase"
+    ],
+    "input": "!custom abc\n",
+    "exitCode": 0,
+    "stdout": "\"abc\"\n",
+    "stderr": ""
+  },
+  {
+    "args": [
+      "-o=yaml",
+      "-I=2",
+      "downcase"
+    ],
+    "input": "!custom abc\n",
+    "exitCode": 0,
+    "stdout": "abc\n",
+    "stderr": ""
+  },
+  {
+    "args": [
+      "-o=json",
+      "-I=0",
+      "downcase"
+    ],
+    "input": "!custom 123\n",
+    "exitCode": 1,
+    "stdout": "",
+    "stderr": "Error: cannot change case with !custom, can only operate on strings. \n"
+  },
+  {
+    "args": [
+      "-o=yaml",
+      "-I=2",
+      "downcase"
+    ],
+    "input": "!custom 123\n",
+    "exitCode": 1,
+    "stdout": "",
+    "stderr": "Error: cannot change case with !custom, can only operate on strings. \n"
+  },
+  {
+    "args": [
+      "-o=json",
+      "-I=0",
+      "downcase"
+    ],
+    "input": "!custom true\n",
+    "exitCode": 1,
+    "stdout": "",
+    "stderr": "Error: cannot change case with !custom, can only operate on strings. \n"
+  },
+  {
+    "args": [
+      "-o=yaml",
+      "-I=2",
+      "downcase"
+    ],
+    "input": "!custom true\n",
+    "exitCode": 1,
+    "stdout": "",
+    "stderr": "Error: cannot change case with !custom, can only operate on strings. \n"
+  },
+  {
+    "args": [
+      "-o=json",
+      "-I=0",
+      "downcase"
+    ],
+    "input": "!custom null\n",
+    "exitCode": 1,
+    "stdout": "",
+    "stderr": "Error: cannot change case with !custom, can only operate on strings. \n"
+  },
+  {
+    "args": [
+      "-o=yaml",
+      "-I=2",
+      "downcase"
+    ],
+    "input": "!custom null\n",
+    "exitCode": 1,
+    "stdout": "",
+    "stderr": "Error: cannot change case with !custom, can only operate on strings. \n"
+  },
+  {
+    "args": [
+      "-o=json",
+      "-I=0",
+      "downcase"
+    ],
+    "input": "!custom 2024-02-29\n",
+    "exitCode": 1,
+    "stdout": "",
+    "stderr": "Error: cannot change case with !custom, can only operate on strings. \n"
+  },
+  {
+    "args": [
+      "-o=yaml",
+      "-I=2",
+      "downcase"
+    ],
+    "input": "!custom 2024-02-29\n",
+    "exitCode": 1,
+    "stdout": "",
+    "stderr": "Error: cannot change case with !custom, can only operate on strings. \n"
+  },
+  {
+    "args": [
+      "-o=json",
+      "-I=0",
+      "downcase"
+    ],
+    "input": "!custom 2025-02-30\n",
+    "exitCode": 0,
+    "stdout": "\"2025-02-30\"\n",
+    "stderr": ""
+  },
+  {
+    "args": [
+      "-o=yaml",
+      "-I=2",
+      "downcase"
+    ],
+    "input": "!custom 2025-02-30\n",
+    "exitCode": 0,
+    "stdout": "2025-02-30\n",
+    "stderr": ""
+  },
+  {
+    "args": [
+      "-o=json",
+      "-I=0",
+      "downcase"
+    ],
+    "input": "!!binary YWJj\n",
+    "exitCode": 1,
+    "stdout": "",
+    "stderr": "Error: cannot change case with !!binary, can only operate on strings. \n"
+  },
+  {
+    "args": [
+      "-o=yaml",
+      "-I=2",
+      "downcase"
+    ],
+    "input": "!!binary YWJj\n",
+    "exitCode": 1,
+    "stdout": "",
+    "stderr": "Error: cannot change case with !!binary, can only operate on strings. \n"
+  },
+  {
+    "args": [
+      "-o=json",
+      "-I=0",
+      "downcase"
+    ],
+    "input": "!!timestamp 2024-02-29\n",
+    "exitCode": 1,
+    "stdout": "",
+    "stderr": "Error: cannot change case with !!timestamp, can only operate on strings. \n"
+  },
+  {
+    "args": [
+      "-o=yaml",
+      "-I=2",
+      "downcase"
+    ],
+    "input": "!!timestamp 2024-02-29\n",
+    "exitCode": 1,
+    "stdout": "",
+    "stderr": "Error: cannot change case with !!timestamp, can only operate on strings. \n"
+  },
+  {
+    "args": [
+      "-o=json",
+      "-I=0",
+      "downcase"
+    ],
+    "input": "null\n",
+    "exitCode": 1,
+    "stdout": "",
+    "stderr": "Error: cannot change case with !!null, can only operate on strings. \n"
+  },
+  {
+    "args": [
+      "-o=yaml",
+      "-I=2",
+      "downcase"
+    ],
+    "input": "null\n",
+    "exitCode": 1,
+    "stdout": "",
+    "stderr": "Error: cannot change case with !!null, can only operate on strings. \n"
+  },
+  {
+    "args": [
+      "-o=json",
+      "-I=0",
+      "downcase"
+    ],
+    "input": "true\n",
+    "exitCode": 1,
+    "stdout": "",
+    "stderr": "Error: cannot change case with !!bool, can only operate on strings. \n"
+  },
+  {
+    "args": [
+      "-o=yaml",
+      "-I=2",
+      "downcase"
+    ],
+    "input": "true\n",
+    "exitCode": 1,
+    "stdout": "",
+    "stderr": "Error: cannot change case with !!bool, can only operate on strings. \n"
+  },
+  {
+    "args": [
+      "-o=json",
+      "-I=0",
+      "downcase"
+    ],
+    "input": "123\n",
+    "exitCode": 1,
+    "stdout": "",
+    "stderr": "Error: cannot change case with !!int, can only operate on strings. \n"
+  },
+  {
+    "args": [
+      "-o=yaml",
+      "-I=2",
+      "downcase"
+    ],
+    "input": "123\n",
+    "exitCode": 1,
+    "stdout": "",
+    "stderr": "Error: cannot change case with !!int, can only operate on strings. \n"
+  },
+  {
+    "args": [
+      "-o=json",
+      "-I=0",
+      "downcase"
+    ],
+    "input": "[abc]\n",
+    "exitCode": 1,
+    "stdout": "",
+    "stderr": "Error: cannot change case with !!seq, can only operate on strings. \n"
+  },
+  {
+    "args": [
+      "-o=yaml",
+      "-I=2",
+      "downcase"
+    ],
+    "input": "[abc]\n",
+    "exitCode": 1,
+    "stdout": "",
+    "stderr": "Error: cannot change case with !!seq, can only operate on strings. \n"
+  },
+  {
+    "args": [
+      "-o=json",
+      "-I=0",
+      "downcase"
+    ],
+    "input": "{a: abc}\n",
+    "exitCode": 1,
+    "stdout": "",
+    "stderr": "Error: cannot change case with !!map, can only operate on strings. \n"
+  },
+  {
+    "args": [
+      "-o=yaml",
+      "-I=2",
+      "downcase"
+    ],
+    "input": "{a: abc}\n",
+    "exitCode": 1,
+    "stdout": "",
+    "stderr": "Error: cannot change case with !!map, can only operate on strings. \n"
+  },
+  {
+    "args": [
+      "-o=json",
+      "-I=0",
+      "downcase"
+    ],
+    "input": "\"  AbC  \"\n",
+    "exitCode": 0,
+    "stdout": "\"  abc  \"\n",
+    "stderr": ""
+  },
+  {
+    "args": [
+      "-o=yaml",
+      "-I=2",
+      "downcase"
+    ],
+    "input": "\"  AbC  \"\n",
+    "exitCode": 0,
+    "stdout": "  abc  \n",
+    "stderr": ""
+  },
+  {
+    "args": [
+      "-o=json",
+      "-I=0",
+      "downcase"
+    ],
+    "input": "\"\\u0085abc\\u00a0\"\n",
+    "exitCode": 0,
+    "stdout": "\"abc \"\n",
+    "stderr": ""
+  },
+  {
+    "args": [
+      "-o=yaml",
+      "-I=2",
+      "downcase"
+    ],
+    "input": "\"\\u0085abc\\u00a0\"\n",
+    "exitCode": 0,
+    "stdout": "abc \n",
+    "stderr": ""
+  },
+  {
+    "args": [
+      "-o=json",
+      "-I=0",
+      ".r | downcase"
+    ],
+    "input": "a: &abc xxx\nr: *abc\n",
+    "exitCode": 0,
+    "stdout": "\"abc\"\n",
+    "stderr": ""
+  },
+  {
+    "args": [
+      "-o=yaml",
+      "-I=2",
+      ".r | downcase"
+    ],
+    "input": "a: &abc xxx\nr: *abc\n",
+    "exitCode": 0,
+    "stdout": "abc\n",
+    "stderr": ""
+  },
+  {
+    "args": [
+      "-o=json",
+      "-I=0",
+      ".r |= downcase"
+    ],
+    "input": "a: &abc xxx\nr: *abc\n",
+    "exitCode": 0,
+    "stdout": "{\"a\":\"xxx\",\"r\":\"abc\"}\n",
+    "stderr": ""
+  },
+  {
+    "args": [
+      "-o=yaml",
+      "-I=2",
+      ".r |= downcase"
+    ],
+    "input": "a: &abc xxx\nr: *abc\n",
+    "exitCode": 0,
+    "stdout": "a: &abc xxx\nr: abc\n",
+    "stderr": ""
+  },
+  {
+    "args": [
+      "-o=json",
+      "-I=0",
+      ".r | downcase"
+    ],
+    "input": "a: &abc 123\nr: *abc\n",
+    "exitCode": 0,
+    "stdout": "\"abc\"\n",
+    "stderr": ""
+  },
+  {
+    "args": [
+      "-o=yaml",
+      "-I=2",
+      ".r | downcase"
+    ],
+    "input": "a: &abc 123\nr: *abc\n",
+    "exitCode": 0,
+    "stdout": "abc\n",
+    "stderr": ""
+  },
+  {
+    "args": [
+      "-o=json",
+      "-I=0",
+      ".r |= downcase"
+    ],
+    "input": "a: &abc 123\nr: *abc\n",
+    "exitCode": 0,
+    "stdout": "{\"a\":123,\"r\":\"abc\"}\n",
+    "stderr": ""
+  },
+  {
+    "args": [
+      "-o=yaml",
+      "-I=2",
+      ".r |= downcase"
+    ],
+    "input": "a: &abc 123\nr: *abc\n",
+    "exitCode": 0,
+    "stdout": "a: &abc 123\nr: abc\n",
+    "stderr": ""
+  },
+  {
+    "args": [
+      "-o=json",
+      "-I=0",
+      ".r | downcase"
+    ],
+    "input": "a: &abc [xxx]\nr: *abc\n",
+    "exitCode": 0,
+    "stdout": "\"abc\"\n",
+    "stderr": ""
+  },
+  {
+    "args": [
+      "-o=yaml",
+      "-I=2",
+      ".r | downcase"
+    ],
+    "input": "a: &abc [xxx]\nr: *abc\n",
+    "exitCode": 0,
+    "stdout": "abc\n",
+    "stderr": ""
+  },
+  {
+    "args": [
+      "-o=json",
+      "-I=0",
+      ".r |= downcase"
+    ],
+    "input": "a: &abc [xxx]\nr: *abc\n",
+    "exitCode": 0,
+    "stdout": "{\"a\":[\"xxx\"],\"r\":\"abc\"}\n",
+    "stderr": ""
+  },
+  {
+    "args": [
+      "-o=yaml",
+      "-I=2",
+      ".r |= downcase"
+    ],
+    "input": "a: &abc [xxx]\nr: *abc\n",
+    "exitCode": 0,
+    "stdout": "a: &abc [xxx]\nr: abc\n",
+    "stderr": ""
+  },
+  {
+    "args": [
+      "-o=json",
+      "-I=0",
+      ".r | downcase"
+    ],
+    "input": "a: &abc {x: y}\nr: *abc\n",
+    "exitCode": 0,
+    "stdout": "\"abc\"\n",
+    "stderr": ""
+  },
+  {
+    "args": [
+      "-o=yaml",
+      "-I=2",
+      ".r | downcase"
+    ],
+    "input": "a: &abc {x: y}\nr: *abc\n",
+    "exitCode": 0,
+    "stdout": "abc\n",
+    "stderr": ""
+  },
+  {
+    "args": [
+      "-o=json",
+      "-I=0",
+      ".r |= downcase"
+    ],
+    "input": "a: &abc {x: y}\nr: *abc\n",
+    "exitCode": 0,
+    "stdout": "{\"a\":{\"x\":\"y\"},\"r\":\"abc\"}\n",
+    "stderr": ""
+  },
+  {
+    "args": [
+      "-o=yaml",
+      "-I=2",
+      ".r |= downcase"
+    ],
+    "input": "a: &abc {x: y}\nr: *abc\n",
+    "exitCode": 0,
+    "stdout": "a: &abc {x: y}\nr: abc\n",
+    "stderr": ""
+  },
+  {
+    "args": [
+      "-o=json",
+      "-I=0",
+      ".r | downcase"
+    ],
+    "input": "a: &ABC xxx\nr: *ABC\n",
+    "exitCode": 0,
+    "stdout": "\"abc\"\n",
+    "stderr": ""
+  },
+  {
+    "args": [
+      "-o=yaml",
+      "-I=2",
+      ".r | downcase"
+    ],
+    "input": "a: &ABC xxx\nr: *ABC\n",
+    "exitCode": 0,
+    "stdout": "abc\n",
+    "stderr": ""
+  },
+  {
+    "args": [
+      "-o=json",
+      "-I=0",
+      ".r |= downcase"
+    ],
+    "input": "a: &ABC xxx\nr: *ABC\n",
+    "exitCode": 0,
+    "stdout": "{\"a\":\"xxx\",\"r\":\"abc\"}\n",
+    "stderr": ""
+  },
+  {
+    "args": [
+      "-o=yaml",
+      "-I=2",
+      ".r |= downcase"
+    ],
+    "input": "a: &ABC xxx\nr: *ABC\n",
+    "exitCode": 0,
+    "stdout": "a: &ABC xxx\nr: abc\n",
+    "stderr": ""
+  },
+  {
+    "args": [
+      "-o=json",
+      "-I=0",
+      ".r | downcase"
+    ],
+    "input": "a: &ABC 123\nr: *ABC\n",
+    "exitCode": 0,
+    "stdout": "\"abc\"\n",
+    "stderr": ""
+  },
+  {
+    "args": [
+      "-o=yaml",
+      "-I=2",
+      ".r | downcase"
+    ],
+    "input": "a: &ABC 123\nr: *ABC\n",
+    "exitCode": 0,
+    "stdout": "abc\n",
+    "stderr": ""
+  },
+  {
+    "args": [
+      "-o=json",
+      "-I=0",
+      ".r |= downcase"
+    ],
+    "input": "a: &ABC 123\nr: *ABC\n",
+    "exitCode": 0,
+    "stdout": "{\"a\":123,\"r\":\"abc\"}\n",
+    "stderr": ""
+  },
+  {
+    "args": [
+      "-o=yaml",
+      "-I=2",
+      ".r |= downcase"
+    ],
+    "input": "a: &ABC 123\nr: *ABC\n",
+    "exitCode": 0,
+    "stdout": "a: &ABC 123\nr: abc\n",
+    "stderr": ""
+  },
+  {
+    "args": [
+      "-o=json",
+      "-I=0",
+      ".r | downcase"
+    ],
+    "input": "a: &ABC [xxx]\nr: *ABC\n",
+    "exitCode": 0,
+    "stdout": "\"abc\"\n",
+    "stderr": ""
+  },
+  {
+    "args": [
+      "-o=yaml",
+      "-I=2",
+      ".r | downcase"
+    ],
+    "input": "a: &ABC [xxx]\nr: *ABC\n",
+    "exitCode": 0,
+    "stdout": "abc\n",
+    "stderr": ""
+  },
+  {
+    "args": [
+      "-o=json",
+      "-I=0",
+      ".r |= downcase"
+    ],
+    "input": "a: &ABC [xxx]\nr: *ABC\n",
+    "exitCode": 0,
+    "stdout": "{\"a\":[\"xxx\"],\"r\":\"abc\"}\n",
+    "stderr": ""
+  },
+  {
+    "args": [
+      "-o=yaml",
+      "-I=2",
+      ".r |= downcase"
+    ],
+    "input": "a: &ABC [xxx]\nr: *ABC\n",
+    "exitCode": 0,
+    "stdout": "a: &ABC [xxx]\nr: abc\n",
+    "stderr": ""
+  },
+  {
+    "args": [
+      "-o=json",
+      "-I=0",
+      ".r | downcase"
+    ],
+    "input": "a: &ABC {x: y}\nr: *ABC\n",
+    "exitCode": 0,
+    "stdout": "\"abc\"\n",
+    "stderr": ""
+  },
+  {
+    "args": [
+      "-o=yaml",
+      "-I=2",
+      ".r | downcase"
+    ],
+    "input": "a: &ABC {x: y}\nr: *ABC\n",
+    "exitCode": 0,
+    "stdout": "abc\n",
+    "stderr": ""
+  },
+  {
+    "args": [
+      "-o=json",
+      "-I=0",
+      ".r |= downcase"
+    ],
+    "input": "a: &ABC {x: y}\nr: *ABC\n",
+    "exitCode": 0,
+    "stdout": "{\"a\":{\"x\":\"y\"},\"r\":\"abc\"}\n",
+    "stderr": ""
+  },
+  {
+    "args": [
+      "-o=yaml",
+      "-I=2",
+      ".r |= downcase"
+    ],
+    "input": "a: &ABC {x: y}\nr: *ABC\n",
+    "exitCode": 0,
+    "stdout": "a: &ABC {x: y}\nr: abc\n",
+    "stderr": ""
+  },
+  {
+    "args": [
+      "-o=json",
+      "-I=0",
+      ".r | downcase"
+    ],
+    "input": "a: &123 xxx\nr: *123\n",
+    "exitCode": 1,
+    "stdout": "",
+    "stderr": "Error: cannot change case with , can only operate on strings. \n"
+  },
+  {
+    "args": [
+      "-o=yaml",
+      "-I=2",
+      ".r | downcase"
+    ],
+    "input": "a: &123 xxx\nr: *123\n",
+    "exitCode": 1,
+    "stdout": "",
+    "stderr": "Error: cannot change case with , can only operate on strings. \n"
+  },
+  {
+    "args": [
+      "-o=json",
+      "-I=0",
+      ".r |= downcase"
+    ],
+    "input": "a: &123 xxx\nr: *123\n",
+    "exitCode": 1,
+    "stdout": "",
+    "stderr": "Error: cannot change case with , can only operate on strings. \n"
+  },
+  {
+    "args": [
+      "-o=yaml",
+      "-I=2",
+      ".r |= downcase"
+    ],
+    "input": "a: &123 xxx\nr: *123\n",
+    "exitCode": 1,
+    "stdout": "",
+    "stderr": "Error: cannot change case with , can only operate on strings. \n"
+  },
+  {
+    "args": [
+      "-o=json",
+      "-I=0",
+      ".r | downcase"
+    ],
+    "input": "a: &123 123\nr: *123\n",
+    "exitCode": 1,
+    "stdout": "",
+    "stderr": "Error: cannot change case with , can only operate on strings. \n"
+  },
+  {
+    "args": [
+      "-o=yaml",
+      "-I=2",
+      ".r | downcase"
+    ],
+    "input": "a: &123 123\nr: *123\n",
+    "exitCode": 1,
+    "stdout": "",
+    "stderr": "Error: cannot change case with , can only operate on strings. \n"
+  },
+  {
+    "args": [
+      "-o=json",
+      "-I=0",
+      ".r |= downcase"
+    ],
+    "input": "a: &123 123\nr: *123\n",
+    "exitCode": 1,
+    "stdout": "",
+    "stderr": "Error: cannot change case with , can only operate on strings. \n"
+  },
+  {
+    "args": [
+      "-o=yaml",
+      "-I=2",
+      ".r |= downcase"
+    ],
+    "input": "a: &123 123\nr: *123\n",
+    "exitCode": 1,
+    "stdout": "",
+    "stderr": "Error: cannot change case with , can only operate on strings. \n"
+  },
+  {
+    "args": [
+      "-o=json",
+      "-I=0",
+      ".r | downcase"
+    ],
+    "input": "a: &123 [xxx]\nr: *123\n",
+    "exitCode": 1,
+    "stdout": "",
+    "stderr": "Error: cannot change case with , can only operate on strings. \n"
+  },
+  {
+    "args": [
+      "-o=yaml",
+      "-I=2",
+      ".r | downcase"
+    ],
+    "input": "a: &123 [xxx]\nr: *123\n",
+    "exitCode": 1,
+    "stdout": "",
+    "stderr": "Error: cannot change case with , can only operate on strings. \n"
+  },
+  {
+    "args": [
+      "-o=json",
+      "-I=0",
+      ".r |= downcase"
+    ],
+    "input": "a: &123 [xxx]\nr: *123\n",
+    "exitCode": 1,
+    "stdout": "",
+    "stderr": "Error: cannot change case with , can only operate on strings. \n"
+  },
+  {
+    "args": [
+      "-o=yaml",
+      "-I=2",
+      ".r |= downcase"
+    ],
+    "input": "a: &123 [xxx]\nr: *123\n",
+    "exitCode": 1,
+    "stdout": "",
+    "stderr": "Error: cannot change case with , can only operate on strings. \n"
+  },
+  {
+    "args": [
+      "-o=json",
+      "-I=0",
+      ".r | downcase"
+    ],
+    "input": "a: &123 {x: y}\nr: *123\n",
+    "exitCode": 1,
+    "stdout": "",
+    "stderr": "Error: cannot change case with , can only operate on strings. \n"
+  },
+  {
+    "args": [
+      "-o=yaml",
+      "-I=2",
+      ".r | downcase"
+    ],
+    "input": "a: &123 {x: y}\nr: *123\n",
+    "exitCode": 1,
+    "stdout": "",
+    "stderr": "Error: cannot change case with , can only operate on strings. \n"
+  },
+  {
+    "args": [
+      "-o=json",
+      "-I=0",
+      ".r |= downcase"
+    ],
+    "input": "a: &123 {x: y}\nr: *123\n",
+    "exitCode": 1,
+    "stdout": "",
+    "stderr": "Error: cannot change case with , can only operate on strings. \n"
+  },
+  {
+    "args": [
+      "-o=yaml",
+      "-I=2",
+      ".r |= downcase"
+    ],
+    "input": "a: &123 {x: y}\nr: *123\n",
+    "exitCode": 1,
+    "stdout": "",
+    "stderr": "Error: cannot change case with , can only operate on strings. \n"
+  },
+  {
+    "args": [
+      "-o=json",
+      "-I=0",
+      ".r | trim"
+    ],
+    "input": "a: &abc abc\nr: *abc\n",
+    "exitCode": 0,
+    "stdout": "\"abc\"\n",
+    "stderr": ""
+  },
+  {
+    "args": [
+      "-o=yaml",
+      "-I=2",
+      ".r | trim"
+    ],
+    "input": "a: &abc abc\nr: *abc\n",
+    "exitCode": 0,
+    "stdout": "abc\n",
+    "stderr": ""
+  },
+  {
+    "args": [
+      "-o=json",
+      "-I=0",
+      ".r |= trim"
+    ],
+    "input": "a: &abc abc\nr: *abc\n",
+    "exitCode": 0,
+    "stdout": "{\"a\":\"abc\",\"r\":\"abc\"}\n",
+    "stderr": ""
+  },
+  {
+    "args": [
+      "-o=yaml",
+      "-I=2",
+      ".r |= trim"
+    ],
+    "input": "a: &abc abc\nr: *abc\n",
+    "exitCode": 0,
+    "stdout": "a: &abc abc\nr: abc\n",
+    "stderr": ""
+  },
+  {
+    "args": [
+      "-o=json",
+      "-I=0",
+      ".r | trim"
+    ],
+    "input": "a: &ABC ABC\nr: *ABC\n",
+    "exitCode": 0,
+    "stdout": "\"ABC\"\n",
+    "stderr": ""
+  },
+  {
+    "args": [
+      "-o=yaml",
+      "-I=2",
+      ".r | trim"
+    ],
+    "input": "a: &ABC ABC\nr: *ABC\n",
+    "exitCode": 0,
+    "stdout": "ABC\n",
+    "stderr": ""
+  },
+  {
+    "args": [
+      "-o=json",
+      "-I=0",
+      ".r |= trim"
+    ],
+    "input": "a: &ABC ABC\nr: *ABC\n",
+    "exitCode": 0,
+    "stdout": "{\"a\":\"ABC\",\"r\":\"ABC\"}\n",
+    "stderr": ""
+  },
+  {
+    "args": [
+      "-o=yaml",
+      "-I=2",
+      ".r |= trim"
+    ],
+    "input": "a: &ABC ABC\nr: *ABC\n",
+    "exitCode": 0,
+    "stdout": "a: &ABC ABC\nr: ABC\n",
+    "stderr": ""
+  },
+  {
+    "args": [
+      "-o=json",
+      "-I=0",
+      ".r | upcase"
+    ],
+    "input": "a: &abc abc\nr: *abc\n",
+    "exitCode": 0,
+    "stdout": "\"ABC\"\n",
+    "stderr": ""
+  },
+  {
+    "args": [
+      "-o=yaml",
+      "-I=2",
+      ".r | upcase"
+    ],
+    "input": "a: &abc abc\nr: *abc\n",
+    "exitCode": 0,
+    "stdout": "ABC\n",
+    "stderr": ""
+  },
+  {
+    "args": [
+      "-o=json",
+      "-I=0",
+      ".r |= upcase"
+    ],
+    "input": "a: &abc abc\nr: *abc\n",
+    "exitCode": 0,
+    "stdout": "{\"a\":\"abc\",\"r\":\"ABC\"}\n",
+    "stderr": ""
+  },
+  {
+    "args": [
+      "-o=yaml",
+      "-I=2",
+      ".r |= upcase"
+    ],
+    "input": "a: &abc abc\nr: *abc\n",
+    "exitCode": 0,
+    "stdout": "a: &abc abc\nr: ABC\n",
+    "stderr": ""
+  },
+  {
+    "args": [
+      "-o=json",
+      "-I=0",
+      ".r | upcase"
+    ],
+    "input": "a: &ABC ABC\nr: *ABC\n",
+    "exitCode": 0,
+    "stdout": "\"ABC\"\n",
+    "stderr": ""
+  },
+  {
+    "args": [
+      "-o=yaml",
+      "-I=2",
+      ".r | upcase"
+    ],
+    "input": "a: &ABC ABC\nr: *ABC\n",
+    "exitCode": 0,
+    "stdout": "ABC\n",
+    "stderr": ""
+  },
+  {
+    "args": [
+      "-o=json",
+      "-I=0",
+      ".r |= upcase"
+    ],
+    "input": "a: &ABC ABC\nr: *ABC\n",
+    "exitCode": 0,
+    "stdout": "{\"a\":\"ABC\",\"r\":\"ABC\"}\n",
+    "stderr": ""
+  },
+  {
+    "args": [
+      "-o=yaml",
+      "-I=2",
+      ".r |= upcase"
+    ],
+    "input": "a: &ABC ABC\nr: *ABC\n",
+    "exitCode": 0,
+    "stdout": "a: &ABC ABC\nr: ABC\n",
+    "stderr": ""
+  },
+  {
+    "args": [
+      "-o=json",
+      "-I=0",
+      ".r | downcase"
+    ],
+    "input": "a: &abc abc\nr: *abc\n",
+    "exitCode": 0,
+    "stdout": "\"abc\"\n",
+    "stderr": ""
+  },
+  {
+    "args": [
+      "-o=yaml",
+      "-I=2",
+      ".r | downcase"
+    ],
+    "input": "a: &abc abc\nr: *abc\n",
+    "exitCode": 0,
+    "stdout": "abc\n",
+    "stderr": ""
+  },
+  {
+    "args": [
+      "-o=json",
+      "-I=0",
+      ".r |= downcase"
+    ],
+    "input": "a: &abc abc\nr: *abc\n",
+    "exitCode": 0,
+    "stdout": "{\"a\":\"abc\",\"r\":\"abc\"}\n",
+    "stderr": ""
+  },
+  {
+    "args": [
+      "-o=yaml",
+      "-I=2",
+      ".r |= downcase"
+    ],
+    "input": "a: &abc abc\nr: *abc\n",
+    "exitCode": 0,
+    "stdout": "a: &abc abc\nr: abc\n",
+    "stderr": ""
+  },
+  {
+    "args": [
+      "-o=json",
+      "-I=0",
+      ".r | downcase"
+    ],
+    "input": "a: &ABC ABC\nr: *ABC\n",
+    "exitCode": 0,
+    "stdout": "\"abc\"\n",
+    "stderr": ""
+  },
+  {
+    "args": [
+      "-o=yaml",
+      "-I=2",
+      ".r | downcase"
+    ],
+    "input": "a: &ABC ABC\nr: *ABC\n",
+    "exitCode": 0,
+    "stdout": "abc\n",
+    "stderr": ""
+  },
+  {
+    "args": [
+      "-o=json",
+      "-I=0",
+      ".r |= downcase"
+    ],
+    "input": "a: &ABC ABC\nr: *ABC\n",
+    "exitCode": 0,
+    "stdout": "{\"a\":\"ABC\",\"r\":\"abc\"}\n",
+    "stderr": ""
+  },
+  {
+    "args": [
+      "-o=yaml",
+      "-I=2",
+      ".r |= downcase"
+    ],
+    "input": "a: &ABC ABC\nr: *ABC\n",
+    "exitCode": 0,
+    "stdout": "a: &ABC ABC\nr: abc\n",
+    "stderr": ""
+  }
+]

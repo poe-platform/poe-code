@@ -200,7 +200,7 @@ export type PdfClipPath = readonly PdfPathSegment[] | {
 };
 
 export type PdfContentNode =
-  | { readonly kind: "graphics-group"; readonly ops: PdfContentNode[] }
+  | { readonly kind: "graphics-group"; readonly resources?: PdfCosDict; readonly ops: PdfContentNode[] }
   | {
       readonly kind: "marked-content";
       readonly tag: string;

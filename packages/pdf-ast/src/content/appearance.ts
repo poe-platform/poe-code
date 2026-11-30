@@ -11,7 +11,7 @@ export type PdfAppearanceRequest = PdfDictionaryEntryRequest | { readonly kind: 
   | { readonly kind: "array-item"; readonly items: import("../ast.js").PdfStoredItems; readonly position: number }
   | { readonly kind: "catalog" }
   | { readonly kind: "appearance-content"; readonly stream: PdfCosStream }
-  | { readonly kind: "appearance"; readonly stream?: PdfCosStream; readonly nodes: readonly PdfContentNode[] };
+  | { readonly kind: "appearance"; readonly stream?: PdfCosStream; readonly resources?: PdfCosDict; readonly nodes: readonly PdfContentNode[] };
 export type PdfAppearanceResult = PdfCosNode | boolean | undefined;
 type AppearanceWork<T = void> = Generator<PdfAppearanceRequest, T, PdfAppearanceResult>;
 function* resolveNode(node: PdfCosNode | undefined, arrayPathPrefix?: readonly string[]): AppearanceWork<PdfCosNode | undefined> {
@@ -584,29 +584,6 @@ export function* preparePageAppearanceSteps(pageDict: PdfCosDict, pageRes: PdfCo
         if (hasContent === true) {
           onAllocation?.(2048);
           const apRes = (yield* resolveDict(dictGet(apN.dict, "Resources"), ["Resources"]));
-          if (apRes) {
-            for (const subKey of ["Font", "XObject", "ExtGState", "ColorSpace", "Pattern", "Shading"]) {
-              const srcSub = (yield* resolveDict(yield* field(apRes, subKey), ["Resources", subKey]));
-              if (!srcSub) continue;
-              let dstSub = (yield* resolveDict(dictGet(evalResourcesDict, subKey), ["Resources", subKey]));
-              if (!dstSub) {
-                onAllocation?.(64);
-                dstSub = cosDict({});
-                dictSet(evalResourcesDict, subKey, dstSub);
-              }
-              if (srcSub.storedEntries || dstSub.storedEntries) {
-                const merged = (yield {kind: "dictionary-merge", destination: dstSub, source: srcSub}) as PdfCosDict;
-                dictSet(evalResourcesDict, subKey, merged);
-                continue;
-              }
-              for (const se of srcSub.entries) {
-                if (!dictGet(dstSub, se.key.decoded)) {
-                  onAllocation?.(64);
-                  dictSet(dstSub, se.key.decoded, se.value);
-                }
-              }
-            }
-          }
 
           const r2Node = rectItems[2] ? (yield* resolveNode(rectItems[2])) : undefined;
           const r3Node = rectItems[3] ? (yield* resolveNode(rectItems[3])) : undefined;
@@ -681,7 +658,7 @@ export function* preparePageAppearanceSteps(pageDict: PdfCosDict, pageRes: PdfCo
             });
           }
           ops.push({ kind: "path-op", segments: [{ kind: "rect", x: bx0, y: by0, width: bw, height: bh }], paint: "n", clip: "W" });
-          yield { kind: "appearance", stream: apN, nodes: ops };
+          yield { kind: "appearance", stream: apN, ...(apRes ? { resources: apRes } : {}), nodes: ops };
         }
       }
 

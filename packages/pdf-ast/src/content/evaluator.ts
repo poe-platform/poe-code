@@ -1103,7 +1103,7 @@ export function transformPathSegment(seg: PdfPathSegment, matrix: Matrix6): PdfP
   return transformedSegments;
 }
 
-interface EvaluationFrame {pushed:boolean;hidden:boolean;mcid:number|undefined;actualText:string|PdfStoredBytes|undefined;savedState?:GraphicsState}
+interface EvaluationFrame {pushed:boolean;hidden:boolean;mcid:number|undefined;actualText:string|PdfStoredBytes|undefined;savedState?:GraphicsState;resourceScope?:boolean}
 
 export type PdfEvaluationRequest = { readonly kind: "dictionary-value"; readonly dict: PdfCosDict; readonly key: string; readonly preserveDeferred?: boolean } | { readonly kind: "array-reference"; readonly items: import("../ast.js").PdfStoredItems; readonly objectNumber: number } | { readonly kind: "dash-array"; readonly array: import("../ast.js").PdfCosArray; readonly storage: PdfPixelStorage; readonly resolveReferences?: boolean } | { readonly kind: "array-item"; readonly items: import("../ast.js").PdfStoredItems; readonly position: number } | { readonly kind: "string-bytes"; readonly value: import("../ast.js").PdfStoredBytes; readonly offset: number; readonly length: number } | {readonly kind:"font-width";readonly widths:import("../fonts/stored-widths.js").StoredFontWidths;readonly code:number}
   | {readonly kind:"font-unicode";readonly lookup:(code:number)=>Promise<string|undefined>;readonly code:number}
@@ -1888,6 +1888,7 @@ export function* evaluateContentSteps(params: Omit<PdfContentEvaluationOptions, 
     initialNode?: PdfContentEvent
   ): EvaluationWork {
     const graphics: EvaluationFrame[] = [], marked: EvaluationFrame[] = [];
+    const resourceScopes: Array<{ resources: PdfCosDict | undefined; fonts: FontScope }> = [];
     const storedGraphics = params.geometryStorage ? new StoredMetadataStack<EvaluationFrame>(params.geometryStorage,params.geometrySignal) : undefined;
     const storedMarked = params.geometryStorage ? new StoredMetadataStack<EvaluationFrame>(params.geometryStorage,params.geometrySignal) : undefined;
     function* popGroup(groups: EvaluationFrame[], storedGroups: StoredMetadataStack<EvaluationFrame> | undefined):EvaluationWork<EvaluationFrame|undefined>{
@@ -1897,6 +1898,10 @@ export function* evaluateContentSteps(params: Omit<PdfContentEvaluationOptions, 
       return reply.value;
     }
     function restoreGroup(parent:EvaluationFrame):void{
+      if (parent.resourceScope) {
+        const scope = resourceScopes.pop()!;
+        activeResources = scope.resources; activeFonts = scope.fonts;
+      }
       if(parent.savedState)stateStack[stateStack.length-1]=parent.savedState;
       else if(parent.pushed)stateStack.pop();
     }
@@ -1927,6 +1932,12 @@ export function* evaluateContentSteps(params: Omit<PdfContentEvaluationOptions, 
         const groups = pushed ? graphics : marked;
         const storedGroups = pushed ? storedGraphics : storedMarked;
         const frame:EvaluationFrame={pushed,hidden,mcid,actualText,...(storedGroups&&pushed?{savedState:curState()}: {})};
+        if (node.group.kind === "graphics-group" && node.group.resources) {
+          frame.resourceScope = true;
+          resourceScopes.push({ resources: activeResources, fonts: activeFonts });
+          activeResources = node.group.resources;
+          activeFonts = [activeResources];
+        }
         if(storedGroups)yield {kind:"frame-push",stack:storedGroups,frame};else groups.push(frame);
         if (pushed) {
           const next={...curState(),ctm:[...curState().ctm] as Matrix6};
@@ -1943,7 +1954,7 @@ export function* evaluateContentSteps(params: Omit<PdfContentEvaluationOptions, 
       switch (node.kind) {
         case "graphics-group":
           stateStack.push({ ...curState(), ctm: [...curState().ctm] as Matrix6 });
-          yield* walkNodes(node.ops, mcid, actualText, activeResources, activeFonts, depth);
+          yield* walkNodes(node.ops, mcid, actualText, node.resources ?? activeResources, node.resources ? [node.resources] : activeFonts, depth);
           if (stateStack.length > 1) stateStack.pop();
           break;
 

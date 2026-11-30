@@ -29,7 +29,7 @@ it.each([false, true])("preserves transformed appearances, resource precedence a
     else if (request.kind === "dictionary-entry" || request.kind === "dictionary-value" || request.kind === "dictionary-merge" || request.kind === "array-reference" || request.kind === "array-item") throw new TypeError("Stored visibility requires asynchronous evaluation");
       else if (request.kind === "appearance-content") { appearance = parseContentStream(doc.cos.decodeStream(request.stream)); step = work.next(appearance.length > 0); }
     else {
-      nodes.push(request.stream ? { kind: "graphics-group", ops: [...request.nodes, ...appearance] } : request.nodes[0]!);
+      nodes.push(request.stream ? { kind: "graphics-group", ...(request.resources ? { resources: request.resources } : {}), ops: [...request.nodes, ...appearance] } : request.nodes[0]!);
       step = work.next();
     }
   }

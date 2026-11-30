@@ -14,7 +14,7 @@ export interface PdfRetainedPageEvaluationOptions extends PdfRetainedEvaluationO
   readonly hideAnnotations?: boolean;
 }
 
-/** Resources from all nonempty appearances precede base-page evaluation, just
+/** Generated widget resources precede base-page evaluation, just
  * as in the buffered API. A prepass avoids retaining an appearance plan or its
  * content: each cursor closes before the next annotation. */
 export async function prepareRetainedPageContent(document: PdfRetainedReader, page: PdfRetainedPage,
@@ -68,7 +68,7 @@ export async function prepareRetainedPageContent(document: PdfRetainedReader, pa
           if (!emit || first.done) { await content.return(); content = undefined; }
         } else if (emit) {
           if (request.stream) {
-            yield { kind: "begin-group", group: { kind: "graphics-group", ops: [] } };
+            yield { kind: "begin-group", group: { kind: "graphics-group", ...(request.resources ? { resources: request.resources } : {}), ops: [] } };
             yield* request.nodes;
             if (first && !first.done) yield first.value;
             if (content) { yield* content; content = undefined; }
@@ -90,8 +90,7 @@ export async function prepareRetainedPageContent(document: PdfRetainedReader, pa
     yield { kind: "begin-group", group: { kind: "graphics-group", ops: [] } };
     yield* parseContentStreamEvents(page.streamContents(), storage, { ...options, ...(options.imageStorage ? {pathStorage:options.imageStorage} : {}) });
     yield { kind: "end-group", groupKind: "graphics-group" };
-    // Keep the prepass resources intact: an earlier appearance may use a resource
-    // introduced by a later one, matching the buffered merged-resource behavior.
+    // Keep generated widget resources from the prepass intact.
     options.onAllocation?.(64);
     yield* appearances(cosDict(), true);
   }

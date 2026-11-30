@@ -770,7 +770,7 @@ export class PdfPage {
         appearance = parseContentStream(this.cosDoc.decodeStream(request.stream));
         step = work.next(appearance.length > 0);
       } else {
-        baseNodes.push(request.stream ? { kind: "graphics-group", ops: [...request.nodes, ...appearance] } : request.nodes[0]!);
+        baseNodes.push(request.stream ? { kind: "graphics-group", ...(request.resources ? { resources: request.resources } : {}), ops: [...request.nodes, ...appearance] } : request.nodes[0]!);
         step = work.next();
       }
     }

@@ -1,0 +1,41 @@
+import assert from "node:assert/strict";
+import test from "node:test";
+import { createMemoryFileSystem } from "@poe-code/safe-fs/core";
+import { createCommandArguments, toByteSource } from "safe-bash-contracts";
+import { createSqlite3Command, evalSyncSqlite3 } from "./index.js";
+import fixture from "../../safe-bash-rust/tests/fixtures/sqlite-real-coercion.json" with { type: "json" };
+
+// Expected output and TEXT types captured from native SQLite 3.51.0.
+for (const item of fixture.cases)
+  test(`async sqlite REAL text coercion: ${JSON.stringify(item.input)}`, async () => {
+    let stdout = "",
+      stderr = "";
+    const result = await createSqlite3Command().execute({
+      command: "sqlite3",
+      ...createCommandArguments([":memory:"]),
+      cwd: "/",
+      env: {},
+      fs: createMemoryFileSystem(),
+      stdin: toByteSource(item.input),
+      signal: new AbortController().signal,
+      stdout: {
+        async write(bytes) {
+          stdout += new TextDecoder().decode(bytes);
+        }
+      },
+      stderr: {
+        async write(bytes) {
+          stderr += new TextDecoder().decode(bytes);
+        }
+      }
+    });
+    assert.deepEqual(
+      { exitCode: result.exitCode, stdout, stderr },
+      { exitCode: 0, stdout: item.stdout, stderr: "" }
+    );
+  });
+
+for (const item of fixture.cases)
+  test(`sync sqlite REAL text coercion: ${item.name}`, () => {
+    assert.equal(evalSyncSqlite3(new TextEncoder().encode(item.input), [":memory:"]), item.stdout);
+  });

@@ -1,0 +1,350 @@
+{
+  "sqliteVersion": "3.51.0",
+  "cases": [
+    {
+      "name": "SELECT unicode(-0.0),typeof(unicode(-0.0));",
+      "input": "SELECT unicode(-0.0),typeof(unicode(-0.0));\n",
+      "stdout": "48|integer\n"
+    },
+    {
+      "name": "column SELECT unicode(-0.0),typeof(unicode(-0.0));",
+      "input": "CREATE TABLE t(v); INSERT INTO t VALUES(-0.0); SELECT unicode(v),typeof(unicode(v)) FROM t; DROP TABLE t;\n",
+      "stdout": "48|integer\n"
+    },
+    {
+      "name": "SELECT hex(-0.0),typeof(hex(-0.0));",
+      "input": "SELECT hex(-0.0),typeof(hex(-0.0));\n",
+      "stdout": "302E30|text\n"
+    },
+    {
+      "name": "column SELECT hex(-0.0),typeof(hex(-0.0));",
+      "input": "CREATE TABLE t(v); INSERT INTO t VALUES(-0.0); SELECT hex(v),typeof(hex(v)) FROM t; DROP TABLE t;\n",
+      "stdout": "302E30|text\n"
+    },
+    {
+      "name": "SELECT length(-0.0),typeof(length(-0.0));",
+      "input": "SELECT length(-0.0),typeof(length(-0.0));\n",
+      "stdout": "3|integer\n"
+    },
+    {
+      "name": "column SELECT length(-0.0),typeof(length(-0.0));",
+      "input": "CREATE TABLE t(v); INSERT INTO t VALUES(-0.0); SELECT length(v),typeof(length(v)) FROM t; DROP TABLE t;\n",
+      "stdout": "3|integer\n"
+    },
+    {
+      "name": "SELECT octet_length(-0.0),typeof(octet_length(-0.0));",
+      "input": "SELECT octet_length(-0.0),typeof(octet_length(-0.0));\n",
+      "stdout": "3|integer\n"
+    },
+    {
+      "name": "column SELECT octet_length(-0.0),typeof(octet_length(-0.0));",
+      "input": "CREATE TABLE t(v); INSERT INTO t VALUES(-0.0); SELECT octet_length(v),typeof(octet_length(v)) FROM t; DROP TABLE t;\n",
+      "stdout": "3|integer\n"
+    },
+    {
+      "name": "SELECT CAST(-0.0 AS TEXT),typeof(CAST(-0.0 AS TEXT));",
+      "input": "SELECT CAST(-0.0 AS TEXT),typeof(CAST(-0.0 AS TEXT));\n",
+      "stdout": "0.0|text\n"
+    },
+    {
+      "name": "column SELECT CAST(-0.0 AS TEXT),typeof(CAST(-0.0 AS TEXT));",
+      "input": "CREATE TABLE t(v); INSERT INTO t VALUES(-0.0); SELECT CAST(v AS TEXT),typeof(CAST(v AS TEXT)) FROM t; DROP TABLE t;\n",
+      "stdout": "0.0|text\n"
+    },
+    {
+      "name": "SELECT substr(-0.0,1,6),typeof(substr(-0.0,1,6));",
+      "input": "SELECT substr(-0.0,1,6),typeof(substr(-0.0,1,6));\n",
+      "stdout": "0.0|text\n"
+    },
+    {
+      "name": "column SELECT substr(-0.0,1,6),typeof(substr(-0.0,1,6));",
+      "input": "CREATE TABLE t(v); INSERT INTO t VALUES(-0.0); SELECT substr(v,1,6),typeof(substr(v,1,6)) FROM t; DROP TABLE t;\n",
+      "stdout": "0.0|text\n"
+    },
+    {
+      "name": "SELECT unicode(1e999),typeof(unicode(1e999));",
+      "input": "SELECT unicode(1e999),typeof(unicode(1e999));\n",
+      "stdout": "73|integer\n"
+    },
+    {
+      "name": "column SELECT unicode(1e999),typeof(unicode(1e999));",
+      "input": "CREATE TABLE t(v); INSERT INTO t VALUES(1e999); SELECT unicode(v),typeof(unicode(v)) FROM t; DROP TABLE t;\n",
+      "stdout": "73|integer\n"
+    },
+    {
+      "name": "SELECT hex(1e999),typeof(hex(1e999));",
+      "input": "SELECT hex(1e999),typeof(hex(1e999));\n",
+      "stdout": "496E66|text\n"
+    },
+    {
+      "name": "column SELECT hex(1e999),typeof(hex(1e999));",
+      "input": "CREATE TABLE t(v); INSERT INTO t VALUES(1e999); SELECT hex(v),typeof(hex(v)) FROM t; DROP TABLE t;\n",
+      "stdout": "496E66|text\n"
+    },
+    {
+      "name": "SELECT CAST(1e999 AS TEXT),typeof(CAST(1e999 AS TEXT));",
+      "input": "SELECT CAST(1e999 AS TEXT),typeof(CAST(1e999 AS TEXT));\n",
+      "stdout": "Inf|text\n"
+    },
+    {
+      "name": "column SELECT CAST(1e999 AS TEXT),typeof(CAST(1e999 AS TEXT));",
+      "input": "CREATE TABLE t(v); INSERT INTO t VALUES(1e999); SELECT CAST(v AS TEXT),typeof(CAST(v AS TEXT)) FROM t; DROP TABLE t;\n",
+      "stdout": "Inf|text\n"
+    },
+    {
+      "name": "SELECT substr(1e999,1,6),typeof(substr(1e999,1,6));",
+      "input": "SELECT substr(1e999,1,6),typeof(substr(1e999,1,6));\n",
+      "stdout": "Inf|text\n"
+    },
+    {
+      "name": "column SELECT substr(1e999,1,6),typeof(substr(1e999,1,6));",
+      "input": "CREATE TABLE t(v); INSERT INTO t VALUES(1e999); SELECT substr(v,1,6),typeof(substr(v,1,6)) FROM t; DROP TABLE t;\n",
+      "stdout": "Inf|text\n"
+    },
+    {
+      "name": "SELECT hex(-1e999),typeof(hex(-1e999));",
+      "input": "SELECT hex(-1e999),typeof(hex(-1e999));\n",
+      "stdout": "2D496E66|text\n"
+    },
+    {
+      "name": "column SELECT hex(-1e999),typeof(hex(-1e999));",
+      "input": "CREATE TABLE t(v); INSERT INTO t VALUES(-1e999); SELECT hex(v),typeof(hex(v)) FROM t; DROP TABLE t;\n",
+      "stdout": "2D496E66|text\n"
+    },
+    {
+      "name": "SELECT CAST(-1e999 AS TEXT),typeof(CAST(-1e999 AS TEXT));",
+      "input": "SELECT CAST(-1e999 AS TEXT),typeof(CAST(-1e999 AS TEXT));\n",
+      "stdout": "-Inf|text\n"
+    },
+    {
+      "name": "column SELECT CAST(-1e999 AS TEXT),typeof(CAST(-1e999 AS TEXT));",
+      "input": "CREATE TABLE t(v); INSERT INTO t VALUES(-1e999); SELECT CAST(v AS TEXT),typeof(CAST(v AS TEXT)) FROM t; DROP TABLE t;\n",
+      "stdout": "-Inf|text\n"
+    },
+    {
+      "name": "SELECT substr(-1e999,1,6),typeof(substr(-1e999,1,6));",
+      "input": "SELECT substr(-1e999,1,6),typeof(substr(-1e999,1,6));\n",
+      "stdout": "-Inf|text\n"
+    },
+    {
+      "name": "column SELECT substr(-1e999,1,6),typeof(substr(-1e999,1,6));",
+      "input": "CREATE TABLE t(v); INSERT INTO t VALUES(-1e999); SELECT substr(v,1,6),typeof(substr(v,1,6)) FROM t; DROP TABLE t;\n",
+      "stdout": "-Inf|text\n"
+    },
+    {
+      "name": "SELECT unicode(0.1e-322),typeof(unicode(0.1e-322));",
+      "input": "SELECT unicode(0.1e-322),typeof(unicode(0.1e-322));\n",
+      "stdout": "57|integer\n"
+    },
+    {
+      "name": "column SELECT unicode(0.1e-322),typeof(unicode(0.1e-322));",
+      "input": "CREATE TABLE t(v); INSERT INTO t VALUES(0.1e-322); SELECT unicode(v),typeof(unicode(v)) FROM t; DROP TABLE t;\n",
+      "stdout": "57|integer\n"
+    },
+    {
+      "name": "SELECT hex(0.1e-322),typeof(hex(0.1e-322));",
+      "input": "SELECT hex(0.1e-322),typeof(hex(0.1e-322));\n",
+      "stdout": "392E3838313331323931363832343933652D333234|text\n"
+    },
+    {
+      "name": "column SELECT hex(0.1e-322),typeof(hex(0.1e-322));",
+      "input": "CREATE TABLE t(v); INSERT INTO t VALUES(0.1e-322); SELECT hex(v),typeof(hex(v)) FROM t; DROP TABLE t;\n",
+      "stdout": "392E3838313331323931363832343933652D333234|text\n"
+    },
+    {
+      "name": "SELECT length(0.1e-322),typeof(length(0.1e-322));",
+      "input": "SELECT length(0.1e-322),typeof(length(0.1e-322));\n",
+      "stdout": "21|integer\n"
+    },
+    {
+      "name": "column SELECT length(0.1e-322),typeof(length(0.1e-322));",
+      "input": "CREATE TABLE t(v); INSERT INTO t VALUES(0.1e-322); SELECT length(v),typeof(length(v)) FROM t; DROP TABLE t;\n",
+      "stdout": "21|integer\n"
+    },
+    {
+      "name": "SELECT octet_length(0.1e-322),typeof(octet_length(0.1e-322));",
+      "input": "SELECT octet_length(0.1e-322),typeof(octet_length(0.1e-322));\n",
+      "stdout": "21|integer\n"
+    },
+    {
+      "name": "column SELECT octet_length(0.1e-322),typeof(octet_length(0.1e-322));",
+      "input": "CREATE TABLE t(v); INSERT INTO t VALUES(0.1e-322); SELECT octet_length(v),typeof(octet_length(v)) FROM t; DROP TABLE t;\n",
+      "stdout": "21|integer\n"
+    },
+    {
+      "name": "SELECT CAST(0.1e-322 AS TEXT),typeof(CAST(0.1e-322 AS TEXT));",
+      "input": "SELECT CAST(0.1e-322 AS TEXT),typeof(CAST(0.1e-322 AS TEXT));\n",
+      "stdout": "9.88131291682493e-324|text\n"
+    },
+    {
+      "name": "column SELECT CAST(0.1e-322 AS TEXT),typeof(CAST(0.1e-322 AS TEXT));",
+      "input": "CREATE TABLE t(v); INSERT INTO t VALUES(0.1e-322); SELECT CAST(v AS TEXT),typeof(CAST(v AS TEXT)) FROM t; DROP TABLE t;\n",
+      "stdout": "9.88131291682493e-324|text\n"
+    },
+    {
+      "name": "SELECT substr(0.1e-322,1,6),typeof(substr(0.1e-322,1,6));",
+      "input": "SELECT substr(0.1e-322,1,6),typeof(substr(0.1e-322,1,6));\n",
+      "stdout": "9.8813|text\n"
+    },
+    {
+      "name": "column SELECT substr(0.1e-322,1,6),typeof(substr(0.1e-322,1,6));",
+      "input": "CREATE TABLE t(v); INSERT INTO t VALUES(0.1e-322); SELECT substr(v,1,6),typeof(substr(v,1,6)) FROM t; DROP TABLE t;\n",
+      "stdout": "9.8813|text\n"
+    },
+    {
+      "name": "SELECT hex(1e-9),typeof(hex(1e-9));",
+      "input": "SELECT hex(1e-9),typeof(hex(1e-9));\n",
+      "stdout": "312E30652D3039|text\n"
+    },
+    {
+      "name": "column SELECT hex(1e-9),typeof(hex(1e-9));",
+      "input": "CREATE TABLE t(v); INSERT INTO t VALUES(1e-9); SELECT hex(v),typeof(hex(v)) FROM t; DROP TABLE t;\n",
+      "stdout": "312E30652D3039|text\n"
+    },
+    {
+      "name": "SELECT length(1e-9),typeof(length(1e-9));",
+      "input": "SELECT length(1e-9),typeof(length(1e-9));\n",
+      "stdout": "7|integer\n"
+    },
+    {
+      "name": "column SELECT length(1e-9),typeof(length(1e-9));",
+      "input": "CREATE TABLE t(v); INSERT INTO t VALUES(1e-9); SELECT length(v),typeof(length(v)) FROM t; DROP TABLE t;\n",
+      "stdout": "7|integer\n"
+    },
+    {
+      "name": "SELECT octet_length(1e-9),typeof(octet_length(1e-9));",
+      "input": "SELECT octet_length(1e-9),typeof(octet_length(1e-9));\n",
+      "stdout": "7|integer\n"
+    },
+    {
+      "name": "column SELECT octet_length(1e-9),typeof(octet_length(1e-9));",
+      "input": "CREATE TABLE t(v); INSERT INTO t VALUES(1e-9); SELECT octet_length(v),typeof(octet_length(v)) FROM t; DROP TABLE t;\n",
+      "stdout": "7|integer\n"
+    },
+    {
+      "name": "SELECT CAST(1e-9 AS TEXT),typeof(CAST(1e-9 AS TEXT));",
+      "input": "SELECT CAST(1e-9 AS TEXT),typeof(CAST(1e-9 AS TEXT));\n",
+      "stdout": "1.0e-09|text\n"
+    },
+    {
+      "name": "column SELECT CAST(1e-9 AS TEXT),typeof(CAST(1e-9 AS TEXT));",
+      "input": "CREATE TABLE t(v); INSERT INTO t VALUES(1e-9); SELECT CAST(v AS TEXT),typeof(CAST(v AS TEXT)) FROM t; DROP TABLE t;\n",
+      "stdout": "1.0e-09|text\n"
+    },
+    {
+      "name": "SELECT substr(1e-9,1,6),typeof(substr(1e-9,1,6));",
+      "input": "SELECT substr(1e-9,1,6),typeof(substr(1e-9,1,6));\n",
+      "stdout": "1.0e-0|text\n"
+    },
+    {
+      "name": "column SELECT substr(1e-9,1,6),typeof(substr(1e-9,1,6));",
+      "input": "CREATE TABLE t(v); INSERT INTO t VALUES(1e-9); SELECT substr(v,1,6),typeof(substr(v,1,6)) FROM t; DROP TABLE t;\n",
+      "stdout": "1.0e-0|text\n"
+    },
+    {
+      "name": "SELECT hex(1e20),typeof(hex(1e20));",
+      "input": "SELECT hex(1e20),typeof(hex(1e20));\n",
+      "stdout": "312E30652B3230|text\n"
+    },
+    {
+      "name": "column SELECT hex(1e20),typeof(hex(1e20));",
+      "input": "CREATE TABLE t(v); INSERT INTO t VALUES(1e20); SELECT hex(v),typeof(hex(v)) FROM t; DROP TABLE t;\n",
+      "stdout": "312E30652B3230|text\n"
+    },
+    {
+      "name": "SELECT length(1e20),typeof(length(1e20));",
+      "input": "SELECT length(1e20),typeof(length(1e20));\n",
+      "stdout": "7|integer\n"
+    },
+    {
+      "name": "column SELECT length(1e20),typeof(length(1e20));",
+      "input": "CREATE TABLE t(v); INSERT INTO t VALUES(1e20); SELECT length(v),typeof(length(v)) FROM t; DROP TABLE t;\n",
+      "stdout": "7|integer\n"
+    },
+    {
+      "name": "SELECT octet_length(1e20),typeof(octet_length(1e20));",
+      "input": "SELECT octet_length(1e20),typeof(octet_length(1e20));\n",
+      "stdout": "7|integer\n"
+    },
+    {
+      "name": "column SELECT octet_length(1e20),typeof(octet_length(1e20));",
+      "input": "CREATE TABLE t(v); INSERT INTO t VALUES(1e20); SELECT octet_length(v),typeof(octet_length(v)) FROM t; DROP TABLE t;\n",
+      "stdout": "7|integer\n"
+    },
+    {
+      "name": "SELECT CAST(1e20 AS TEXT),typeof(CAST(1e20 AS TEXT));",
+      "input": "SELECT CAST(1e20 AS TEXT),typeof(CAST(1e20 AS TEXT));\n",
+      "stdout": "1.0e+20|text\n"
+    },
+    {
+      "name": "column SELECT CAST(1e20 AS TEXT),typeof(CAST(1e20 AS TEXT));",
+      "input": "CREATE TABLE t(v); INSERT INTO t VALUES(1e20); SELECT CAST(v AS TEXT),typeof(CAST(v AS TEXT)) FROM t; DROP TABLE t;\n",
+      "stdout": "1.0e+20|text\n"
+    },
+    {
+      "name": "SELECT substr(1e20,1,6),typeof(substr(1e20,1,6));",
+      "input": "SELECT substr(1e20,1,6),typeof(substr(1e20,1,6));\n",
+      "stdout": "1.0e+2|text\n"
+    },
+    {
+      "name": "column SELECT substr(1e20,1,6),typeof(substr(1e20,1,6));",
+      "input": "CREATE TABLE t(v); INSERT INTO t VALUES(1e20); SELECT substr(v,1,6),typeof(substr(v,1,6)) FROM t; DROP TABLE t;\n",
+      "stdout": "1.0e+2|text\n"
+    },
+    {
+      "name": "SELECT hex(1.234567890123456),typeof(hex(1.234567890123456));",
+      "input": "SELECT hex(1.234567890123456),typeof(hex(1.234567890123456));\n",
+      "stdout": "312E3233343536373839303132333436|text\n"
+    },
+    {
+      "name": "column SELECT hex(1.234567890123456),typeof(hex(1.234567890123456));",
+      "input": "CREATE TABLE t(v); INSERT INTO t VALUES(1.234567890123456); SELECT hex(v),typeof(hex(v)) FROM t; DROP TABLE t;\n",
+      "stdout": "312E3233343536373839303132333436|text\n"
+    },
+    {
+      "name": "SELECT length(1.234567890123456),typeof(length(1.234567890123456));",
+      "input": "SELECT length(1.234567890123456),typeof(length(1.234567890123456));\n",
+      "stdout": "16|integer\n"
+    },
+    {
+      "name": "column SELECT length(1.234567890123456),typeof(length(1.234567890123456));",
+      "input": "CREATE TABLE t(v); INSERT INTO t VALUES(1.234567890123456); SELECT length(v),typeof(length(v)) FROM t; DROP TABLE t;\n",
+      "stdout": "16|integer\n"
+    },
+    {
+      "name": "SELECT octet_length(1.234567890123456),typeof(octet_length(1.234567890123456));",
+      "input": "SELECT octet_length(1.234567890123456),typeof(octet_length(1.234567890123456));\n",
+      "stdout": "16|integer\n"
+    },
+    {
+      "name": "column SELECT octet_length(1.234567890123456),typeof(octet_length(1.234567890123456));",
+      "input": "CREATE TABLE t(v); INSERT INTO t VALUES(1.234567890123456); SELECT octet_length(v),typeof(octet_length(v)) FROM t; DROP TABLE t;\n",
+      "stdout": "16|integer\n"
+    },
+    {
+      "name": "SELECT CAST(1.234567890123456 AS TEXT),typeof(CAST(1.234567890123456 AS TEXT));",
+      "input": "SELECT CAST(1.234567890123456 AS TEXT),typeof(CAST(1.234567890123456 AS TEXT));\n",
+      "stdout": "1.23456789012346|text\n"
+    },
+    {
+      "name": "column SELECT CAST(1.234567890123456 AS TEXT),typeof(CAST(1.234567890123456 AS TEXT));",
+      "input": "CREATE TABLE t(v); INSERT INTO t VALUES(1.234567890123456); SELECT CAST(v AS TEXT),typeof(CAST(v AS TEXT)) FROM t; DROP TABLE t;\n",
+      "stdout": "1.23456789012346|text\n"
+    },
+    {
+      "name": "integer text and blob bytes",
+      "input": "SELECT CAST(9223372036854775807 AS TEXT),CAST(-9223372036854775808 AS TEXT),CAST('1e-9' AS TEXT),hex('1e-9'),hex(X'FF00'),length(NULL);\n",
+      "stdout": "9223372036854775807|-9223372036854775808|1e-9|31652D39|FF00|\n"
+    },
+    {
+      "name": "column integer text and blob bytes",
+      "input": "CREATE TABLE t(i,j,t,b); INSERT INTO t VALUES(9223372036854775807,-9223372036854775808,'1e-9',X'FF00'); SELECT CAST(i AS TEXT),CAST(j AS TEXT),CAST(t AS TEXT),hex(t),hex(b),typeof(i),typeof(t),typeof(b) FROM t;\n",
+      "stdout": "9223372036854775807|-9223372036854775808|1e-9|31652D39|FF00|integer|text|blob\n"
+    },
+    {
+      "name": "text functions share REAL coercion",
+      "input": "SELECT instr(1e-9,'e-0'),replace(1e-9,'e','E'),trim(1e-9,'19'),hex(CAST(1e-9 AS BLOB));\n",
+      "stdout": "4|1.0E-09|.0e-0|312E30652D3039\n"
+    }
+  ]
+}

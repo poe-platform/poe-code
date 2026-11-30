@@ -19508,7 +19508,12 @@ fn sql_value_text(value: &str) -> &str {
 
 // Text functions coerce BLOBs to text without decoding malformed UTF-8 lossily.
 fn sql_text_bytes(value: &str) -> Vec<u8> {
-    sql_blob_bytes(value).unwrap_or_else(|| crate::vfs::stream_string_to_bytes(sql_value_text(value)))
+    if is_sql_numeric_text(value) && value.parse::<i64>().is_err() {
+        sqlite_real::format(value.parse().unwrap(), 15).into_bytes()
+    } else {
+        sql_blob_bytes(value)
+            .unwrap_or_else(|| crate::vfs::stream_string_to_bytes(sql_value_text(value)))
+    }
 }
 
 fn sql_concat_operator(left: &str, right: &str) -> String {
@@ -19517,11 +19522,7 @@ fn sql_concat_operator(left: &str, right: &str) -> String {
     }
     let mut bytes = Vec::new();
     for value in [left, right] {
-        if is_sql_numeric_text(value) && value.parse::<i64>().is_err() {
-            bytes.extend_from_slice(sqlite_real::format(value.parse().unwrap(), 15).as_bytes());
-        } else {
-            bytes.extend(sql_text_bytes(value));
-        }
+        bytes.extend(sql_text_bytes(value));
     }
     sql_text_value(&crate::vfs::bytes_to_stream_string(&bytes))
 }
@@ -32804,7 +32805,7 @@ fn eval_sql_row_value(
             return Ok(sql_text_value(hex));
         }
         let mut hex = String::new();
-        for b in crate::vfs::stream_string_to_bytes(sql_value_text(&inner)) {
+        for b in sql_text_bytes(&inner) {
             hex.push_str(&format!("{b:02X}"));
         }
         return Ok(sql_text_value(&hex));
@@ -32953,7 +32954,7 @@ fn eval_sql_row_value(
                 if let Some(bytes) = sql_blob_bytes(value) {
                     String::from_utf8_lossy(&bytes).into_owned()
                 } else {
-                    sql_value_text(value).to_string()
+                    crate::vfs::bytes_to_stream_string(&sql_text_bytes(value))
                 }
             };
             let base = text(&base);
@@ -32987,26 +32988,19 @@ fn eval_sql_row_value(
             .iter()
             .map(|arg| eval_sql_row_value(arg, cols, metadata, row, tables))
             .collect::<Result<Vec<_>, _>>()?;
-        let text_bytes = |value: &str| {
-            if is_sql_numeric_text(value) && value.parse::<i64>().is_err() {
-                sqlite_real::format(value.parse().unwrap(), 15).into_bytes()
-            } else {
-                sql_text_bytes(value)
-            }
-        };
         let mut values = values.into_iter();
         let separator = if with_separator {
             let value = values.next().unwrap_or_else(|| SQL_NULL.to_string());
             if value == SQL_NULL {
                 return Ok(SQL_NULL.to_string());
             }
-            text_bytes(&value)
+            sql_text_bytes(&value)
         } else {
             Vec::new()
         };
         let parts: Vec<_> = values
             .filter(|value| value != SQL_NULL)
-            .map(|value| text_bytes(&value))
+            .map(|value| sql_text_bytes(&value))
             .collect();
         let bytes = parts.join(separator.as_slice());
         return Ok(sql_text_value(&crate::vfs::bytes_to_stream_string(&bytes)));

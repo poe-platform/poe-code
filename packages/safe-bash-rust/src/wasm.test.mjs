@@ -25824,3 +25824,5 @@ import "./sqlite-datetime-subsec.wasm.test.mjs";
 import "./sqlite-date-arguments.wasm.test.mjs";
 
 import "./sqlite-quote-real.wasm.test.mjs";
+
+import "./sqlite-real-coercion.wasm.test.mjs";

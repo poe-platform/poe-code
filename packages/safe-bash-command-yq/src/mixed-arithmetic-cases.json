@@ -1,0 +1,2588 @@
+[
+  {
+    "args": [
+      "--",
+      ".a + .b"
+    ],
+    "input": "a: false\nb: false\n",
+    "exitCode": 1,
+    "stdout": "",
+    "stderr": "Error: !!bool cannot be added to !!bool\n"
+  },
+  {
+    "args": [
+      "--",
+      ".a += .b"
+    ],
+    "input": "a: false\nb: false\n",
+    "exitCode": 1,
+    "stdout": "",
+    "stderr": "Error: !!bool cannot be added to !!bool\n"
+  },
+  {
+    "args": [
+      "--",
+      ".a - .b"
+    ],
+    "input": "a: false\nb: false\n",
+    "exitCode": 1,
+    "stdout": "",
+    "stderr": "Error: !!bool cannot be added to !!bool\n"
+  },
+  {
+    "args": [
+      "--",
+      ".a -= .b"
+    ],
+    "input": "a: false\nb: false\n",
+    "exitCode": 1,
+    "stdout": "",
+    "stderr": "Error: !!bool cannot be added to !!bool\n"
+  },
+  {
+    "args": [
+      "--",
+      ".a * .b"
+    ],
+    "input": "a: false\nb: false\n",
+    "exitCode": 1,
+    "stdout": "",
+    "stderr": "Error: cannot multiply !!bool with !!bool\n"
+  },
+  {
+    "args": [
+      "--",
+      ".a *= .b"
+    ],
+    "input": "a: false\nb: false\n",
+    "exitCode": 1,
+    "stdout": "",
+    "stderr": "Error: cannot multiply !!bool with !!bool\n"
+  },
+  {
+    "args": [
+      "--",
+      ".a + .b"
+    ],
+    "input": "a: false\nb: 3\n",
+    "exitCode": 1,
+    "stdout": "",
+    "stderr": "Error: !!bool cannot be added to !!int\n"
+  },
+  {
+    "args": [
+      "--",
+      ".a += .b"
+    ],
+    "input": "a: false\nb: 3\n",
+    "exitCode": 1,
+    "stdout": "",
+    "stderr": "Error: !!bool cannot be added to !!int\n"
+  },
+  {
+    "args": [
+      "--",
+      ".a - .b"
+    ],
+    "input": "a: false\nb: 3\n",
+    "exitCode": 1,
+    "stdout": "",
+    "stderr": "Error: !!bool cannot be added to !!int\n"
+  },
+  {
+    "args": [
+      "--",
+      ".a -= .b"
+    ],
+    "input": "a: false\nb: 3\n",
+    "exitCode": 1,
+    "stdout": "",
+    "stderr": "Error: !!bool cannot be added to !!int\n"
+  },
+  {
+    "args": [
+      "--",
+      ".a * .b"
+    ],
+    "input": "a: false\nb: 3\n",
+    "exitCode": 1,
+    "stdout": "",
+    "stderr": "Error: cannot multiply !!bool with !!int\n"
+  },
+  {
+    "args": [
+      "--",
+      ".a *= .b"
+    ],
+    "input": "a: false\nb: 3\n",
+    "exitCode": 1,
+    "stdout": "",
+    "stderr": "Error: cannot multiply !!bool with !!int\n"
+  },
+  {
+    "args": [
+      "--",
+      ".a + .b"
+    ],
+    "input": "a: false\nb: 1.5\n",
+    "exitCode": 1,
+    "stdout": "",
+    "stderr": "Error: !!bool cannot be added to !!float\n"
+  },
+  {
+    "args": [
+      "--",
+      ".a += .b"
+    ],
+    "input": "a: false\nb: 1.5\n",
+    "exitCode": 1,
+    "stdout": "",
+    "stderr": "Error: !!bool cannot be added to !!float\n"
+  },
+  {
+    "args": [
+      "--",
+      ".a - .b"
+    ],
+    "input": "a: false\nb: 1.5\n",
+    "exitCode": 1,
+    "stdout": "",
+    "stderr": "Error: !!bool cannot be added to !!float\n"
+  },
+  {
+    "args": [
+      "--",
+      ".a -= .b"
+    ],
+    "input": "a: false\nb: 1.5\n",
+    "exitCode": 1,
+    "stdout": "",
+    "stderr": "Error: !!bool cannot be added to !!float\n"
+  },
+  {
+    "args": [
+      "--",
+      ".a * .b"
+    ],
+    "input": "a: false\nb: 1.5\n",
+    "exitCode": 1,
+    "stdout": "",
+    "stderr": "Error: cannot multiply !!bool with !!float\n"
+  },
+  {
+    "args": [
+      "--",
+      ".a *= .b"
+    ],
+    "input": "a: false\nb: 1.5\n",
+    "exitCode": 1,
+    "stdout": "",
+    "stderr": "Error: cannot multiply !!bool with !!float\n"
+  },
+  {
+    "args": [
+      "--",
+      ".a - .b"
+    ],
+    "input": "a: false\nb: \"x\"\n",
+    "exitCode": 1,
+    "stdout": "",
+    "stderr": "Error: !!bool cannot be added to !!str\n"
+  },
+  {
+    "args": [
+      "--",
+      ".a -= .b"
+    ],
+    "input": "a: false\nb: \"x\"\n",
+    "exitCode": 1,
+    "stdout": "",
+    "stderr": "Error: !!bool cannot be added to !!str\n"
+  },
+  {
+    "args": [
+      "--",
+      ".a * .b"
+    ],
+    "input": "a: false\nb: \"x\"\n",
+    "exitCode": 1,
+    "stdout": "",
+    "stderr": "Error: cannot multiply !!bool with !!str\n"
+  },
+  {
+    "args": [
+      "--",
+      ".a *= .b"
+    ],
+    "input": "a: false\nb: \"x\"\n",
+    "exitCode": 1,
+    "stdout": "",
+    "stderr": "Error: cannot multiply !!bool with !!str\n"
+  },
+  {
+    "args": [
+      "--",
+      ".a + .b"
+    ],
+    "input": "a: false\nb: []\n",
+    "exitCode": 1,
+    "stdout": "",
+    "stderr": "Error: !!seq (b) cannot be added to a !!bool (a)\n"
+  },
+  {
+    "args": [
+      "--",
+      ".a += .b"
+    ],
+    "input": "a: false\nb: []\n",
+    "exitCode": 1,
+    "stdout": "",
+    "stderr": "Error: !!seq (b) cannot be added to a !!bool (a)\n"
+  },
+  {
+    "args": [
+      "--",
+      ".a - .b"
+    ],
+    "input": "a: false\nb: []\n",
+    "exitCode": 1,
+    "stdout": "",
+    "stderr": "Error: !!seq (b) cannot be subtracted from !!bool\n"
+  },
+  {
+    "args": [
+      "--",
+      ".a -= .b"
+    ],
+    "input": "a: false\nb: []\n",
+    "exitCode": 1,
+    "stdout": "",
+    "stderr": "Error: !!seq (b) cannot be subtracted from !!bool\n"
+  },
+  {
+    "args": [
+      "--",
+      ".a * .b"
+    ],
+    "input": "a: false\nb: []\n",
+    "exitCode": 1,
+    "stdout": "",
+    "stderr": "Error: cannot multiply !!bool with !!seq\n"
+  },
+  {
+    "args": [
+      "--",
+      ".a *= .b"
+    ],
+    "input": "a: false\nb: []\n",
+    "exitCode": 1,
+    "stdout": "",
+    "stderr": "Error: cannot multiply !!bool with !!seq\n"
+  },
+  {
+    "args": [
+      "--",
+      ".a + .b"
+    ],
+    "input": "a: false\nb: {}\n",
+    "exitCode": 1,
+    "stdout": "",
+    "stderr": "Error: !!map (b) cannot be added to a !!bool (a)\n"
+  },
+  {
+    "args": [
+      "--",
+      ".a += .b"
+    ],
+    "input": "a: false\nb: {}\n",
+    "exitCode": 1,
+    "stdout": "",
+    "stderr": "Error: !!map (b) cannot be added to a !!bool (a)\n"
+  },
+  {
+    "args": [
+      "--",
+      ".a - .b"
+    ],
+    "input": "a: false\nb: {}\n",
+    "exitCode": 1,
+    "stdout": "",
+    "stderr": "Error: !!map (b) cannot be subtracted from !!bool\n"
+  },
+  {
+    "args": [
+      "--",
+      ".a -= .b"
+    ],
+    "input": "a: false\nb: {}\n",
+    "exitCode": 1,
+    "stdout": "",
+    "stderr": "Error: !!map (b) cannot be subtracted from !!bool\n"
+  },
+  {
+    "args": [
+      "--",
+      ".a * .b"
+    ],
+    "input": "a: false\nb: {}\n",
+    "exitCode": 1,
+    "stdout": "",
+    "stderr": "Error: cannot multiply !!bool with !!map\n"
+  },
+  {
+    "args": [
+      "--",
+      ".a *= .b"
+    ],
+    "input": "a: false\nb: {}\n",
+    "exitCode": 1,
+    "stdout": "",
+    "stderr": "Error: cannot multiply !!bool with !!map\n"
+  },
+  {
+    "args": [
+      "--",
+      ".a + .b"
+    ],
+    "input": "a: false\nb: null\n",
+    "exitCode": 1,
+    "stdout": "",
+    "stderr": "Error: !!bool cannot be added to !!null\n"
+  },
+  {
+    "args": [
+      "--",
+      ".a += .b"
+    ],
+    "input": "a: false\nb: null\n",
+    "exitCode": 1,
+    "stdout": "",
+    "stderr": "Error: !!bool cannot be added to !!null\n"
+  },
+  {
+    "args": [
+      "--",
+      ".a - .b"
+    ],
+    "input": "a: false\nb: null\n",
+    "exitCode": 1,
+    "stdout": "",
+    "stderr": "Error: !!bool cannot be added to !!null\n"
+  },
+  {
+    "args": [
+      "--",
+      ".a -= .b"
+    ],
+    "input": "a: false\nb: null\n",
+    "exitCode": 1,
+    "stdout": "",
+    "stderr": "Error: !!bool cannot be added to !!null\n"
+  },
+  {
+    "args": [
+      "--",
+      ".a + .b"
+    ],
+    "input": "a: 3\nb: false\n",
+    "exitCode": 1,
+    "stdout": "",
+    "stderr": "Error: !!int cannot be added to !!bool\n"
+  },
+  {
+    "args": [
+      "--",
+      ".a += .b"
+    ],
+    "input": "a: 3\nb: false\n",
+    "exitCode": 1,
+    "stdout": "",
+    "stderr": "Error: !!int cannot be added to !!bool\n"
+  },
+  {
+    "args": [
+      "--",
+      ".a - .b"
+    ],
+    "input": "a: 3\nb: false\n",
+    "exitCode": 1,
+    "stdout": "",
+    "stderr": "Error: !!int cannot be added to !!bool\n"
+  },
+  {
+    "args": [
+      "--",
+      ".a -= .b"
+    ],
+    "input": "a: 3\nb: false\n",
+    "exitCode": 1,
+    "stdout": "",
+    "stderr": "Error: !!int cannot be added to !!bool\n"
+  },
+  {
+    "args": [
+      "--",
+      ".a * .b"
+    ],
+    "input": "a: 3\nb: false\n",
+    "exitCode": 1,
+    "stdout": "",
+    "stderr": "Error: cannot multiply !!int with !!bool\n"
+  },
+  {
+    "args": [
+      "--",
+      ".a *= .b"
+    ],
+    "input": "a: 3\nb: false\n",
+    "exitCode": 1,
+    "stdout": "",
+    "stderr": "Error: cannot multiply !!int with !!bool\n"
+  },
+  {
+    "args": [
+      "--",
+      ".a - .b"
+    ],
+    "input": "a: 3\nb: \"x\"\n",
+    "exitCode": 1,
+    "stdout": "",
+    "stderr": "Error: !!int cannot be added to !!str\n"
+  },
+  {
+    "args": [
+      "--",
+      ".a -= .b"
+    ],
+    "input": "a: 3\nb: \"x\"\n",
+    "exitCode": 1,
+    "stdout": "",
+    "stderr": "Error: !!int cannot be added to !!str\n"
+  },
+  {
+    "args": [
+      "--",
+      ".a + .b"
+    ],
+    "input": "a: 3\nb: []\n",
+    "exitCode": 1,
+    "stdout": "",
+    "stderr": "Error: !!seq (b) cannot be added to a !!int (a)\n"
+  },
+  {
+    "args": [
+      "--",
+      ".a += .b"
+    ],
+    "input": "a: 3\nb: []\n",
+    "exitCode": 1,
+    "stdout": "",
+    "stderr": "Error: !!seq (b) cannot be added to a !!int (a)\n"
+  },
+  {
+    "args": [
+      "--",
+      ".a - .b"
+    ],
+    "input": "a: 3\nb: []\n",
+    "exitCode": 1,
+    "stdout": "",
+    "stderr": "Error: !!seq (b) cannot be subtracted from !!int\n"
+  },
+  {
+    "args": [
+      "--",
+      ".a -= .b"
+    ],
+    "input": "a: 3\nb: []\n",
+    "exitCode": 1,
+    "stdout": "",
+    "stderr": "Error: !!seq (b) cannot be subtracted from !!int\n"
+  },
+  {
+    "args": [
+      "--",
+      ".a * .b"
+    ],
+    "input": "a: 3\nb: []\n",
+    "exitCode": 1,
+    "stdout": "",
+    "stderr": "Error: cannot multiply !!int with !!seq\n"
+  },
+  {
+    "args": [
+      "--",
+      ".a *= .b"
+    ],
+    "input": "a: 3\nb: []\n",
+    "exitCode": 1,
+    "stdout": "",
+    "stderr": "Error: cannot multiply !!int with !!seq\n"
+  },
+  {
+    "args": [
+      "--",
+      ".a + .b"
+    ],
+    "input": "a: 3\nb: {}\n",
+    "exitCode": 1,
+    "stdout": "",
+    "stderr": "Error: !!map (b) cannot be added to a !!int (a)\n"
+  },
+  {
+    "args": [
+      "--",
+      ".a += .b"
+    ],
+    "input": "a: 3\nb: {}\n",
+    "exitCode": 1,
+    "stdout": "",
+    "stderr": "Error: !!map (b) cannot be added to a !!int (a)\n"
+  },
+  {
+    "args": [
+      "--",
+      ".a - .b"
+    ],
+    "input": "a: 3\nb: {}\n",
+    "exitCode": 1,
+    "stdout": "",
+    "stderr": "Error: !!map (b) cannot be subtracted from !!int\n"
+  },
+  {
+    "args": [
+      "--",
+      ".a -= .b"
+    ],
+    "input": "a: 3\nb: {}\n",
+    "exitCode": 1,
+    "stdout": "",
+    "stderr": "Error: !!map (b) cannot be subtracted from !!int\n"
+  },
+  {
+    "args": [
+      "--",
+      ".a * .b"
+    ],
+    "input": "a: 3\nb: {}\n",
+    "exitCode": 1,
+    "stdout": "",
+    "stderr": "Error: cannot multiply !!int with !!map\n"
+  },
+  {
+    "args": [
+      "--",
+      ".a *= .b"
+    ],
+    "input": "a: 3\nb: {}\n",
+    "exitCode": 1,
+    "stdout": "",
+    "stderr": "Error: cannot multiply !!int with !!map\n"
+  },
+  {
+    "args": [
+      "--",
+      ".a + .b"
+    ],
+    "input": "a: 3\nb: null\n",
+    "exitCode": 1,
+    "stdout": "",
+    "stderr": "Error: !!int cannot be added to !!null\n"
+  },
+  {
+    "args": [
+      "--",
+      ".a += .b"
+    ],
+    "input": "a: 3\nb: null\n",
+    "exitCode": 1,
+    "stdout": "",
+    "stderr": "Error: !!int cannot be added to !!null\n"
+  },
+  {
+    "args": [
+      "--",
+      ".a - .b"
+    ],
+    "input": "a: 3\nb: null\n",
+    "exitCode": 1,
+    "stdout": "",
+    "stderr": "Error: !!int cannot be added to !!null\n"
+  },
+  {
+    "args": [
+      "--",
+      ".a -= .b"
+    ],
+    "input": "a: 3\nb: null\n",
+    "exitCode": 1,
+    "stdout": "",
+    "stderr": "Error: !!int cannot be added to !!null\n"
+  },
+  {
+    "args": [
+      "--",
+      ".a + .b"
+    ],
+    "input": "a: 1.5\nb: false\n",
+    "exitCode": 1,
+    "stdout": "",
+    "stderr": "Error: !!float cannot be added to !!bool\n"
+  },
+  {
+    "args": [
+      "--",
+      ".a += .b"
+    ],
+    "input": "a: 1.5\nb: false\n",
+    "exitCode": 1,
+    "stdout": "",
+    "stderr": "Error: !!float cannot be added to !!bool\n"
+  },
+  {
+    "args": [
+      "--",
+      ".a - .b"
+    ],
+    "input": "a: 1.5\nb: false\n",
+    "exitCode": 1,
+    "stdout": "",
+    "stderr": "Error: !!float cannot be added to !!bool\n"
+  },
+  {
+    "args": [
+      "--",
+      ".a -= .b"
+    ],
+    "input": "a: 1.5\nb: false\n",
+    "exitCode": 1,
+    "stdout": "",
+    "stderr": "Error: !!float cannot be added to !!bool\n"
+  },
+  {
+    "args": [
+      "--",
+      ".a * .b"
+    ],
+    "input": "a: 1.5\nb: false\n",
+    "exitCode": 1,
+    "stdout": "",
+    "stderr": "Error: cannot multiply !!float with !!bool\n"
+  },
+  {
+    "args": [
+      "--",
+      ".a *= .b"
+    ],
+    "input": "a: 1.5\nb: false\n",
+    "exitCode": 1,
+    "stdout": "",
+    "stderr": "Error: cannot multiply !!float with !!bool\n"
+  },
+  {
+    "args": [
+      "--",
+      ".a - .b"
+    ],
+    "input": "a: 1.5\nb: \"x\"\n",
+    "exitCode": 1,
+    "stdout": "",
+    "stderr": "Error: !!float cannot be added to !!str\n"
+  },
+  {
+    "args": [
+      "--",
+      ".a -= .b"
+    ],
+    "input": "a: 1.5\nb: \"x\"\n",
+    "exitCode": 1,
+    "stdout": "",
+    "stderr": "Error: !!float cannot be added to !!str\n"
+  },
+  {
+    "args": [
+      "--",
+      ".a * .b"
+    ],
+    "input": "a: 1.5\nb: \"x\"\n",
+    "exitCode": 1,
+    "stdout": "",
+    "stderr": "Error: cannot multiply !!float with !!str\n"
+  },
+  {
+    "args": [
+      "--",
+      ".a *= .b"
+    ],
+    "input": "a: 1.5\nb: \"x\"\n",
+    "exitCode": 1,
+    "stdout": "",
+    "stderr": "Error: cannot multiply !!float with !!str\n"
+  },
+  {
+    "args": [
+      "--",
+      ".a + .b"
+    ],
+    "input": "a: 1.5\nb: []\n",
+    "exitCode": 1,
+    "stdout": "",
+    "stderr": "Error: !!seq (b) cannot be added to a !!float (a)\n"
+  },
+  {
+    "args": [
+      "--",
+      ".a += .b"
+    ],
+    "input": "a: 1.5\nb: []\n",
+    "exitCode": 1,
+    "stdout": "",
+    "stderr": "Error: !!seq (b) cannot be added to a !!float (a)\n"
+  },
+  {
+    "args": [
+      "--",
+      ".a - .b"
+    ],
+    "input": "a: 1.5\nb: []\n",
+    "exitCode": 1,
+    "stdout": "",
+    "stderr": "Error: !!seq (b) cannot be subtracted from !!float\n"
+  },
+  {
+    "args": [
+      "--",
+      ".a -= .b"
+    ],
+    "input": "a: 1.5\nb: []\n",
+    "exitCode": 1,
+    "stdout": "",
+    "stderr": "Error: !!seq (b) cannot be subtracted from !!float\n"
+  },
+  {
+    "args": [
+      "--",
+      ".a * .b"
+    ],
+    "input": "a: 1.5\nb: []\n",
+    "exitCode": 1,
+    "stdout": "",
+    "stderr": "Error: cannot multiply !!float with !!seq\n"
+  },
+  {
+    "args": [
+      "--",
+      ".a *= .b"
+    ],
+    "input": "a: 1.5\nb: []\n",
+    "exitCode": 1,
+    "stdout": "",
+    "stderr": "Error: cannot multiply !!float with !!seq\n"
+  },
+  {
+    "args": [
+      "--",
+      ".a + .b"
+    ],
+    "input": "a: 1.5\nb: {}\n",
+    "exitCode": 1,
+    "stdout": "",
+    "stderr": "Error: !!map (b) cannot be added to a !!float (a)\n"
+  },
+  {
+    "args": [
+      "--",
+      ".a += .b"
+    ],
+    "input": "a: 1.5\nb: {}\n",
+    "exitCode": 1,
+    "stdout": "",
+    "stderr": "Error: !!map (b) cannot be added to a !!float (a)\n"
+  },
+  {
+    "args": [
+      "--",
+      ".a - .b"
+    ],
+    "input": "a: 1.5\nb: {}\n",
+    "exitCode": 1,
+    "stdout": "",
+    "stderr": "Error: !!map (b) cannot be subtracted from !!float\n"
+  },
+  {
+    "args": [
+      "--",
+      ".a -= .b"
+    ],
+    "input": "a: 1.5\nb: {}\n",
+    "exitCode": 1,
+    "stdout": "",
+    "stderr": "Error: !!map (b) cannot be subtracted from !!float\n"
+  },
+  {
+    "args": [
+      "--",
+      ".a * .b"
+    ],
+    "input": "a: 1.5\nb: {}\n",
+    "exitCode": 1,
+    "stdout": "",
+    "stderr": "Error: cannot multiply !!float with !!map\n"
+  },
+  {
+    "args": [
+      "--",
+      ".a *= .b"
+    ],
+    "input": "a: 1.5\nb: {}\n",
+    "exitCode": 1,
+    "stdout": "",
+    "stderr": "Error: cannot multiply !!float with !!map\n"
+  },
+  {
+    "args": [
+      "--",
+      ".a + .b"
+    ],
+    "input": "a: 1.5\nb: null\n",
+    "exitCode": 1,
+    "stdout": "",
+    "stderr": "Error: !!float cannot be added to !!null\n"
+  },
+  {
+    "args": [
+      "--",
+      ".a += .b"
+    ],
+    "input": "a: 1.5\nb: null\n",
+    "exitCode": 1,
+    "stdout": "",
+    "stderr": "Error: !!float cannot be added to !!null\n"
+  },
+  {
+    "args": [
+      "--",
+      ".a - .b"
+    ],
+    "input": "a: 1.5\nb: null\n",
+    "exitCode": 1,
+    "stdout": "",
+    "stderr": "Error: !!float cannot be added to !!null\n"
+  },
+  {
+    "args": [
+      "--",
+      ".a -= .b"
+    ],
+    "input": "a: 1.5\nb: null\n",
+    "exitCode": 1,
+    "stdout": "",
+    "stderr": "Error: !!float cannot be added to !!null\n"
+  },
+  {
+    "args": [
+      "--",
+      ".a - .b"
+    ],
+    "input": "a: \"x\"\nb: false\n",
+    "exitCode": 1,
+    "stdout": "",
+    "stderr": "Error: strings cannot be subtracted\n"
+  },
+  {
+    "args": [
+      "--",
+      ".a -= .b"
+    ],
+    "input": "a: \"x\"\nb: false\n",
+    "exitCode": 1,
+    "stdout": "",
+    "stderr": "Error: strings cannot be subtracted\n"
+  },
+  {
+    "args": [
+      "--",
+      ".a * .b"
+    ],
+    "input": "a: \"x\"\nb: false\n",
+    "exitCode": 1,
+    "stdout": "",
+    "stderr": "Error: cannot multiply !!str with !!bool\n"
+  },
+  {
+    "args": [
+      "--",
+      ".a *= .b"
+    ],
+    "input": "a: \"x\"\nb: false\n",
+    "exitCode": 1,
+    "stdout": "",
+    "stderr": "Error: cannot multiply !!str with !!bool\n"
+  },
+  {
+    "args": [
+      "--",
+      ".a - .b"
+    ],
+    "input": "a: \"x\"\nb: 3\n",
+    "exitCode": 1,
+    "stdout": "",
+    "stderr": "Error: strings cannot be subtracted\n"
+  },
+  {
+    "args": [
+      "--",
+      ".a -= .b"
+    ],
+    "input": "a: \"x\"\nb: 3\n",
+    "exitCode": 1,
+    "stdout": "",
+    "stderr": "Error: strings cannot be subtracted\n"
+  },
+  {
+    "args": [
+      "--",
+      ".a - .b"
+    ],
+    "input": "a: \"x\"\nb: 1.5\n",
+    "exitCode": 1,
+    "stdout": "",
+    "stderr": "Error: strings cannot be subtracted\n"
+  },
+  {
+    "args": [
+      "--",
+      ".a -= .b"
+    ],
+    "input": "a: \"x\"\nb: 1.5\n",
+    "exitCode": 1,
+    "stdout": "",
+    "stderr": "Error: strings cannot be subtracted\n"
+  },
+  {
+    "args": [
+      "--",
+      ".a * .b"
+    ],
+    "input": "a: \"x\"\nb: 1.5\n",
+    "exitCode": 1,
+    "stdout": "",
+    "stderr": "Error: cannot multiply !!str with !!float\n"
+  },
+  {
+    "args": [
+      "--",
+      ".a *= .b"
+    ],
+    "input": "a: \"x\"\nb: 1.5\n",
+    "exitCode": 1,
+    "stdout": "",
+    "stderr": "Error: cannot multiply !!str with !!float\n"
+  },
+  {
+    "args": [
+      "--",
+      ".a - .b"
+    ],
+    "input": "a: \"x\"\nb: \"x\"\n",
+    "exitCode": 1,
+    "stdout": "",
+    "stderr": "Error: strings cannot be subtracted\n"
+  },
+  {
+    "args": [
+      "--",
+      ".a -= .b"
+    ],
+    "input": "a: \"x\"\nb: \"x\"\n",
+    "exitCode": 1,
+    "stdout": "",
+    "stderr": "Error: strings cannot be subtracted\n"
+  },
+  {
+    "args": [
+      "--",
+      ".a * .b"
+    ],
+    "input": "a: \"x\"\nb: \"x\"\n",
+    "exitCode": 1,
+    "stdout": "",
+    "stderr": "Error: cannot multiply !!str with !!str\n"
+  },
+  {
+    "args": [
+      "--",
+      ".a *= .b"
+    ],
+    "input": "a: \"x\"\nb: \"x\"\n",
+    "exitCode": 1,
+    "stdout": "",
+    "stderr": "Error: cannot multiply !!str with !!str\n"
+  },
+  {
+    "args": [
+      "--",
+      ".a + .b"
+    ],
+    "input": "a: \"x\"\nb: []\n",
+    "exitCode": 1,
+    "stdout": "",
+    "stderr": "Error: !!seq (b) cannot be added to a !!str (a)\n"
+  },
+  {
+    "args": [
+      "--",
+      ".a += .b"
+    ],
+    "input": "a: \"x\"\nb: []\n",
+    "exitCode": 1,
+    "stdout": "",
+    "stderr": "Error: !!seq (b) cannot be added to a !!str (a)\n"
+  },
+  {
+    "args": [
+      "--",
+      ".a - .b"
+    ],
+    "input": "a: \"x\"\nb: []\n",
+    "exitCode": 1,
+    "stdout": "",
+    "stderr": "Error: !!seq (b) cannot be subtracted from !!str\n"
+  },
+  {
+    "args": [
+      "--",
+      ".a -= .b"
+    ],
+    "input": "a: \"x\"\nb: []\n",
+    "exitCode": 1,
+    "stdout": "",
+    "stderr": "Error: !!seq (b) cannot be subtracted from !!str\n"
+  },
+  {
+    "args": [
+      "--",
+      ".a * .b"
+    ],
+    "input": "a: \"x\"\nb: []\n",
+    "exitCode": 1,
+    "stdout": "",
+    "stderr": "Error: cannot multiply !!str with !!seq\n"
+  },
+  {
+    "args": [
+      "--",
+      ".a *= .b"
+    ],
+    "input": "a: \"x\"\nb: []\n",
+    "exitCode": 1,
+    "stdout": "",
+    "stderr": "Error: cannot multiply !!str with !!seq\n"
+  },
+  {
+    "args": [
+      "--",
+      ".a + .b"
+    ],
+    "input": "a: \"x\"\nb: {}\n",
+    "exitCode": 1,
+    "stdout": "",
+    "stderr": "Error: !!map (b) cannot be added to a !!str (a)\n"
+  },
+  {
+    "args": [
+      "--",
+      ".a += .b"
+    ],
+    "input": "a: \"x\"\nb: {}\n",
+    "exitCode": 1,
+    "stdout": "",
+    "stderr": "Error: !!map (b) cannot be added to a !!str (a)\n"
+  },
+  {
+    "args": [
+      "--",
+      ".a - .b"
+    ],
+    "input": "a: \"x\"\nb: {}\n",
+    "exitCode": 1,
+    "stdout": "",
+    "stderr": "Error: !!map (b) cannot be subtracted from !!str\n"
+  },
+  {
+    "args": [
+      "--",
+      ".a -= .b"
+    ],
+    "input": "a: \"x\"\nb: {}\n",
+    "exitCode": 1,
+    "stdout": "",
+    "stderr": "Error: !!map (b) cannot be subtracted from !!str\n"
+  },
+  {
+    "args": [
+      "--",
+      ".a * .b"
+    ],
+    "input": "a: \"x\"\nb: {}\n",
+    "exitCode": 1,
+    "stdout": "",
+    "stderr": "Error: cannot multiply !!str with !!map\n"
+  },
+  {
+    "args": [
+      "--",
+      ".a *= .b"
+    ],
+    "input": "a: \"x\"\nb: {}\n",
+    "exitCode": 1,
+    "stdout": "",
+    "stderr": "Error: cannot multiply !!str with !!map\n"
+  },
+  {
+    "args": [
+      "--",
+      ".a - .b"
+    ],
+    "input": "a: \"x\"\nb: null\n",
+    "exitCode": 1,
+    "stdout": "",
+    "stderr": "Error: strings cannot be subtracted\n"
+  },
+  {
+    "args": [
+      "--",
+      ".a -= .b"
+    ],
+    "input": "a: \"x\"\nb: null\n",
+    "exitCode": 1,
+    "stdout": "",
+    "stderr": "Error: strings cannot be subtracted\n"
+  },
+  {
+    "args": [
+      "--",
+      ".a - .b"
+    ],
+    "input": "a: []\nb: false\n",
+    "exitCode": 1,
+    "stdout": "",
+    "stderr": "Error: !!bool (b) cannot be subtracted from !!seq\n"
+  },
+  {
+    "args": [
+      "--",
+      ".a -= .b"
+    ],
+    "input": "a: []\nb: false\n",
+    "exitCode": 1,
+    "stdout": "",
+    "stderr": "Error: !!bool (b) cannot be subtracted from !!seq\n"
+  },
+  {
+    "args": [
+      "--",
+      ".a * .b"
+    ],
+    "input": "a: []\nb: false\n",
+    "exitCode": 1,
+    "stdout": "",
+    "stderr": "Error: cannot multiply !!seq with !!bool\n"
+  },
+  {
+    "args": [
+      "--",
+      ".a *= .b"
+    ],
+    "input": "a: []\nb: false\n",
+    "exitCode": 1,
+    "stdout": "",
+    "stderr": "Error: cannot multiply !!seq with !!bool\n"
+  },
+  {
+    "args": [
+      "--",
+      ".a - .b"
+    ],
+    "input": "a: []\nb: 3\n",
+    "exitCode": 1,
+    "stdout": "",
+    "stderr": "Error: !!int (b) cannot be subtracted from !!seq\n"
+  },
+  {
+    "args": [
+      "--",
+      ".a -= .b"
+    ],
+    "input": "a: []\nb: 3\n",
+    "exitCode": 1,
+    "stdout": "",
+    "stderr": "Error: !!int (b) cannot be subtracted from !!seq\n"
+  },
+  {
+    "args": [
+      "--",
+      ".a * .b"
+    ],
+    "input": "a: []\nb: 3\n",
+    "exitCode": 1,
+    "stdout": "",
+    "stderr": "Error: cannot multiply !!seq with !!int\n"
+  },
+  {
+    "args": [
+      "--",
+      ".a *= .b"
+    ],
+    "input": "a: []\nb: 3\n",
+    "exitCode": 1,
+    "stdout": "",
+    "stderr": "Error: cannot multiply !!seq with !!int\n"
+  },
+  {
+    "args": [
+      "--",
+      ".a - .b"
+    ],
+    "input": "a: []\nb: 1.5\n",
+    "exitCode": 1,
+    "stdout": "",
+    "stderr": "Error: !!float (b) cannot be subtracted from !!seq\n"
+  },
+  {
+    "args": [
+      "--",
+      ".a -= .b"
+    ],
+    "input": "a: []\nb: 1.5\n",
+    "exitCode": 1,
+    "stdout": "",
+    "stderr": "Error: !!float (b) cannot be subtracted from !!seq\n"
+  },
+  {
+    "args": [
+      "--",
+      ".a * .b"
+    ],
+    "input": "a: []\nb: 1.5\n",
+    "exitCode": 1,
+    "stdout": "",
+    "stderr": "Error: cannot multiply !!seq with !!float\n"
+  },
+  {
+    "args": [
+      "--",
+      ".a *= .b"
+    ],
+    "input": "a: []\nb: 1.5\n",
+    "exitCode": 1,
+    "stdout": "",
+    "stderr": "Error: cannot multiply !!seq with !!float\n"
+  },
+  {
+    "args": [
+      "--",
+      ".a - .b"
+    ],
+    "input": "a: []\nb: \"x\"\n",
+    "exitCode": 1,
+    "stdout": "",
+    "stderr": "Error: !!str (b) cannot be subtracted from !!seq\n"
+  },
+  {
+    "args": [
+      "--",
+      ".a -= .b"
+    ],
+    "input": "a: []\nb: \"x\"\n",
+    "exitCode": 1,
+    "stdout": "",
+    "stderr": "Error: !!str (b) cannot be subtracted from !!seq\n"
+  },
+  {
+    "args": [
+      "--",
+      ".a * .b"
+    ],
+    "input": "a: []\nb: \"x\"\n",
+    "exitCode": 1,
+    "stdout": "",
+    "stderr": "Error: cannot multiply !!seq with !!str\n"
+  },
+  {
+    "args": [
+      "--",
+      ".a *= .b"
+    ],
+    "input": "a: []\nb: \"x\"\n",
+    "exitCode": 1,
+    "stdout": "",
+    "stderr": "Error: cannot multiply !!seq with !!str\n"
+  },
+  {
+    "args": [
+      "--",
+      ".a - .b"
+    ],
+    "input": "a: []\nb: {}\n",
+    "exitCode": 1,
+    "stdout": "",
+    "stderr": "Error: !!map (b) cannot be subtracted from !!seq\n"
+  },
+  {
+    "args": [
+      "--",
+      ".a -= .b"
+    ],
+    "input": "a: []\nb: {}\n",
+    "exitCode": 1,
+    "stdout": "",
+    "stderr": "Error: !!map (b) cannot be subtracted from !!seq\n"
+  },
+  {
+    "args": [
+      "--",
+      ".a * .b"
+    ],
+    "input": "a: []\nb: {}\n",
+    "exitCode": 1,
+    "stdout": "",
+    "stderr": "Error: cannot multiply !!seq with !!map\n"
+  },
+  {
+    "args": [
+      "--",
+      ".a *= .b"
+    ],
+    "input": "a: []\nb: {}\n",
+    "exitCode": 1,
+    "stdout": "",
+    "stderr": "Error: cannot multiply !!seq with !!map\n"
+  },
+  {
+    "args": [
+      "--",
+      ".a - .b"
+    ],
+    "input": "a: []\nb: null\n",
+    "exitCode": 1,
+    "stdout": "",
+    "stderr": "Error: !!null (b) cannot be subtracted from !!seq\n"
+  },
+  {
+    "args": [
+      "--",
+      ".a -= .b"
+    ],
+    "input": "a: []\nb: null\n",
+    "exitCode": 1,
+    "stdout": "",
+    "stderr": "Error: !!null (b) cannot be subtracted from !!seq\n"
+  },
+  {
+    "args": [
+      "--",
+      ".a + .b"
+    ],
+    "input": "a: {}\nb: false\n",
+    "exitCode": 1,
+    "stdout": "",
+    "stderr": "Error: !!bool (b) cannot be added to a !!map (a)\n"
+  },
+  {
+    "args": [
+      "--",
+      ".a += .b"
+    ],
+    "input": "a: {}\nb: false\n",
+    "exitCode": 1,
+    "stdout": "",
+    "stderr": "Error: !!bool (b) cannot be added to a !!map (a)\n"
+  },
+  {
+    "args": [
+      "--",
+      ".a * .b"
+    ],
+    "input": "a: {}\nb: false\n",
+    "exitCode": 1,
+    "stdout": "",
+    "stderr": "Error: cannot multiply !!map with !!bool\n"
+  },
+  {
+    "args": [
+      "--",
+      ".a *= .b"
+    ],
+    "input": "a: {}\nb: false\n",
+    "exitCode": 1,
+    "stdout": "",
+    "stderr": "Error: cannot multiply !!map with !!bool\n"
+  },
+  {
+    "args": [
+      "--",
+      ".a + .b"
+    ],
+    "input": "a: {}\nb: 3\n",
+    "exitCode": 1,
+    "stdout": "",
+    "stderr": "Error: !!int (b) cannot be added to a !!map (a)\n"
+  },
+  {
+    "args": [
+      "--",
+      ".a += .b"
+    ],
+    "input": "a: {}\nb: 3\n",
+    "exitCode": 1,
+    "stdout": "",
+    "stderr": "Error: !!int (b) cannot be added to a !!map (a)\n"
+  },
+  {
+    "args": [
+      "--",
+      ".a * .b"
+    ],
+    "input": "a: {}\nb: 3\n",
+    "exitCode": 1,
+    "stdout": "",
+    "stderr": "Error: cannot multiply !!map with !!int\n"
+  },
+  {
+    "args": [
+      "--",
+      ".a *= .b"
+    ],
+    "input": "a: {}\nb: 3\n",
+    "exitCode": 1,
+    "stdout": "",
+    "stderr": "Error: cannot multiply !!map with !!int\n"
+  },
+  {
+    "args": [
+      "--",
+      ".a + .b"
+    ],
+    "input": "a: {}\nb: 1.5\n",
+    "exitCode": 1,
+    "stdout": "",
+    "stderr": "Error: !!float (b) cannot be added to a !!map (a)\n"
+  },
+  {
+    "args": [
+      "--",
+      ".a += .b"
+    ],
+    "input": "a: {}\nb: 1.5\n",
+    "exitCode": 1,
+    "stdout": "",
+    "stderr": "Error: !!float (b) cannot be added to a !!map (a)\n"
+  },
+  {
+    "args": [
+      "--",
+      ".a * .b"
+    ],
+    "input": "a: {}\nb: 1.5\n",
+    "exitCode": 1,
+    "stdout": "",
+    "stderr": "Error: cannot multiply !!map with !!float\n"
+  },
+  {
+    "args": [
+      "--",
+      ".a *= .b"
+    ],
+    "input": "a: {}\nb: 1.5\n",
+    "exitCode": 1,
+    "stdout": "",
+    "stderr": "Error: cannot multiply !!map with !!float\n"
+  },
+  {
+    "args": [
+      "--",
+      ".a + .b"
+    ],
+    "input": "a: {}\nb: \"x\"\n",
+    "exitCode": 1,
+    "stdout": "",
+    "stderr": "Error: !!str (b) cannot be added to a !!map (a)\n"
+  },
+  {
+    "args": [
+      "--",
+      ".a += .b"
+    ],
+    "input": "a: {}\nb: \"x\"\n",
+    "exitCode": 1,
+    "stdout": "",
+    "stderr": "Error: !!str (b) cannot be added to a !!map (a)\n"
+  },
+  {
+    "args": [
+      "--",
+      ".a * .b"
+    ],
+    "input": "a: {}\nb: \"x\"\n",
+    "exitCode": 1,
+    "stdout": "",
+    "stderr": "Error: cannot multiply !!map with !!str\n"
+  },
+  {
+    "args": [
+      "--",
+      ".a *= .b"
+    ],
+    "input": "a: {}\nb: \"x\"\n",
+    "exitCode": 1,
+    "stdout": "",
+    "stderr": "Error: cannot multiply !!map with !!str\n"
+  },
+  {
+    "args": [
+      "--",
+      ".a + .b"
+    ],
+    "input": "a: {}\nb: []\n",
+    "exitCode": 1,
+    "stdout": "",
+    "stderr": "Error: !!seq (b) cannot be added to a !!map (a)\n"
+  },
+  {
+    "args": [
+      "--",
+      ".a += .b"
+    ],
+    "input": "a: {}\nb: []\n",
+    "exitCode": 1,
+    "stdout": "",
+    "stderr": "Error: !!seq (b) cannot be added to a !!map (a)\n"
+  },
+  {
+    "args": [
+      "--",
+      ".a * .b"
+    ],
+    "input": "a: {}\nb: []\n",
+    "exitCode": 1,
+    "stdout": "",
+    "stderr": "Error: cannot multiply !!map with !!seq\n"
+  },
+  {
+    "args": [
+      "--",
+      ".a *= .b"
+    ],
+    "input": "a: {}\nb: []\n",
+    "exitCode": 1,
+    "stdout": "",
+    "stderr": "Error: cannot multiply !!map with !!seq\n"
+  },
+  {
+    "args": [
+      "--",
+      ".a + .b"
+    ],
+    "input": "a: {}\nb: null\n",
+    "exitCode": 1,
+    "stdout": "",
+    "stderr": "Error: !!null (b) cannot be added to a !!map (a)\n"
+  },
+  {
+    "args": [
+      "--",
+      ".a += .b"
+    ],
+    "input": "a: {}\nb: null\n",
+    "exitCode": 1,
+    "stdout": "",
+    "stderr": "Error: !!null (b) cannot be added to a !!map (a)\n"
+  },
+  {
+    "args": [
+      "--",
+      ".a * .b"
+    ],
+    "input": "a: null\nb: false\n",
+    "exitCode": 1,
+    "stdout": "",
+    "stderr": "Error: cannot multiply !!null with !!bool\n"
+  },
+  {
+    "args": [
+      "--",
+      ".a *= .b"
+    ],
+    "input": "a: null\nb: false\n",
+    "exitCode": 1,
+    "stdout": "",
+    "stderr": "Error: cannot multiply !!null with !!bool\n"
+  },
+  {
+    "args": [
+      "--",
+      ".a * .b"
+    ],
+    "input": "a: null\nb: 3\n",
+    "exitCode": 1,
+    "stdout": "",
+    "stderr": "Error: cannot multiply !!null with !!int\n"
+  },
+  {
+    "args": [
+      "--",
+      ".a *= .b"
+    ],
+    "input": "a: null\nb: 3\n",
+    "exitCode": 1,
+    "stdout": "",
+    "stderr": "Error: cannot multiply !!null with !!int\n"
+  },
+  {
+    "args": [
+      "--",
+      ".a * .b"
+    ],
+    "input": "a: null\nb: 1.5\n",
+    "exitCode": 1,
+    "stdout": "",
+    "stderr": "Error: cannot multiply !!null with !!float\n"
+  },
+  {
+    "args": [
+      "--",
+      ".a *= .b"
+    ],
+    "input": "a: null\nb: 1.5\n",
+    "exitCode": 1,
+    "stdout": "",
+    "stderr": "Error: cannot multiply !!null with !!float\n"
+  },
+  {
+    "args": [
+      "--",
+      ".a * .b"
+    ],
+    "input": "a: null\nb: \"x\"\n",
+    "exitCode": 1,
+    "stdout": "",
+    "stderr": "Error: cannot multiply !!null with !!str\n"
+  },
+  {
+    "args": [
+      "--",
+      ".a *= .b"
+    ],
+    "input": "a: null\nb: \"x\"\n",
+    "exitCode": 1,
+    "stdout": "",
+    "stderr": "Error: cannot multiply !!null with !!str\n"
+  },
+  {
+    "args": [
+      "--",
+      ".a + .b"
+    ],
+    "input": "a: !!float 3\nb: false\n",
+    "exitCode": 1,
+    "stdout": "",
+    "stderr": "Error: !!float cannot be added to !!bool\n"
+  },
+  {
+    "args": [
+      "--",
+      ".a += .b"
+    ],
+    "input": "a: !!float 3\nb: false\n",
+    "exitCode": 1,
+    "stdout": "",
+    "stderr": "Error: !!float cannot be added to !!bool\n"
+  },
+  {
+    "args": [
+      "--",
+      ".a - .b"
+    ],
+    "input": "a: !!float 3\nb: false\n",
+    "exitCode": 1,
+    "stdout": "",
+    "stderr": "Error: !!float cannot be added to !!bool\n"
+  },
+  {
+    "args": [
+      "--",
+      ".a -= .b"
+    ],
+    "input": "a: !!float 3\nb: false\n",
+    "exitCode": 1,
+    "stdout": "",
+    "stderr": "Error: !!float cannot be added to !!bool\n"
+  },
+  {
+    "args": [
+      "--",
+      ".a * .b"
+    ],
+    "input": "a: !!float 3\nb: false\n",
+    "exitCode": 1,
+    "stdout": "",
+    "stderr": "Error: cannot multiply !!float with !!bool\n"
+  },
+  {
+    "args": [
+      "--",
+      ".a *= .b"
+    ],
+    "input": "a: !!float 3\nb: false\n",
+    "exitCode": 1,
+    "stdout": "",
+    "stderr": "Error: cannot multiply !!float with !!bool\n"
+  },
+  {
+    "args": [
+      "--",
+      ".a - .b"
+    ],
+    "input": "a: !!float 3\nb: \"x\"\n",
+    "exitCode": 1,
+    "stdout": "",
+    "stderr": "Error: !!float cannot be added to !!str\n"
+  },
+  {
+    "args": [
+      "--",
+      ".a -= .b"
+    ],
+    "input": "a: !!float 3\nb: \"x\"\n",
+    "exitCode": 1,
+    "stdout": "",
+    "stderr": "Error: !!float cannot be added to !!str\n"
+  },
+  {
+    "args": [
+      "--",
+      ".a * .b"
+    ],
+    "input": "a: !!float 3\nb: \"x\"\n",
+    "exitCode": 1,
+    "stdout": "",
+    "stderr": "Error: cannot multiply !!float with !!str\n"
+  },
+  {
+    "args": [
+      "--",
+      ".a *= .b"
+    ],
+    "input": "a: !!float 3\nb: \"x\"\n",
+    "exitCode": 1,
+    "stdout": "",
+    "stderr": "Error: cannot multiply !!float with !!str\n"
+  },
+  {
+    "args": [
+      "--",
+      ".a + .b"
+    ],
+    "input": "a: !!float 3\nb: []\n",
+    "exitCode": 1,
+    "stdout": "",
+    "stderr": "Error: !!seq (b) cannot be added to a !!float (a)\n"
+  },
+  {
+    "args": [
+      "--",
+      ".a += .b"
+    ],
+    "input": "a: !!float 3\nb: []\n",
+    "exitCode": 1,
+    "stdout": "",
+    "stderr": "Error: !!seq (b) cannot be added to a !!float (a)\n"
+  },
+  {
+    "args": [
+      "--",
+      ".a - .b"
+    ],
+    "input": "a: !!float 3\nb: []\n",
+    "exitCode": 1,
+    "stdout": "",
+    "stderr": "Error: !!seq (b) cannot be subtracted from !!float\n"
+  },
+  {
+    "args": [
+      "--",
+      ".a -= .b"
+    ],
+    "input": "a: !!float 3\nb: []\n",
+    "exitCode": 1,
+    "stdout": "",
+    "stderr": "Error: !!seq (b) cannot be subtracted from !!float\n"
+  },
+  {
+    "args": [
+      "--",
+      ".a * .b"
+    ],
+    "input": "a: !!float 3\nb: []\n",
+    "exitCode": 1,
+    "stdout": "",
+    "stderr": "Error: cannot multiply !!float with !!seq\n"
+  },
+  {
+    "args": [
+      "--",
+      ".a *= .b"
+    ],
+    "input": "a: !!float 3\nb: []\n",
+    "exitCode": 1,
+    "stdout": "",
+    "stderr": "Error: cannot multiply !!float with !!seq\n"
+  },
+  {
+    "args": [
+      "--",
+      ".a + .b"
+    ],
+    "input": "a: !!float 3\nb: {}\n",
+    "exitCode": 1,
+    "stdout": "",
+    "stderr": "Error: !!map (b) cannot be added to a !!float (a)\n"
+  },
+  {
+    "args": [
+      "--",
+      ".a += .b"
+    ],
+    "input": "a: !!float 3\nb: {}\n",
+    "exitCode": 1,
+    "stdout": "",
+    "stderr": "Error: !!map (b) cannot be added to a !!float (a)\n"
+  },
+  {
+    "args": [
+      "--",
+      ".a - .b"
+    ],
+    "input": "a: !!float 3\nb: {}\n",
+    "exitCode": 1,
+    "stdout": "",
+    "stderr": "Error: !!map (b) cannot be subtracted from !!float\n"
+  },
+  {
+    "args": [
+      "--",
+      ".a -= .b"
+    ],
+    "input": "a: !!float 3\nb: {}\n",
+    "exitCode": 1,
+    "stdout": "",
+    "stderr": "Error: !!map (b) cannot be subtracted from !!float\n"
+  },
+  {
+    "args": [
+      "--",
+      ".a * .b"
+    ],
+    "input": "a: !!float 3\nb: {}\n",
+    "exitCode": 1,
+    "stdout": "",
+    "stderr": "Error: cannot multiply !!float with !!map\n"
+  },
+  {
+    "args": [
+      "--",
+      ".a *= .b"
+    ],
+    "input": "a: !!float 3\nb: {}\n",
+    "exitCode": 1,
+    "stdout": "",
+    "stderr": "Error: cannot multiply !!float with !!map\n"
+  },
+  {
+    "args": [
+      "--",
+      ".a + .b"
+    ],
+    "input": "a: !!float 3\nb: null\n",
+    "exitCode": 1,
+    "stdout": "",
+    "stderr": "Error: !!float cannot be added to !!null\n"
+  },
+  {
+    "args": [
+      "--",
+      ".a += .b"
+    ],
+    "input": "a: !!float 3\nb: null\n",
+    "exitCode": 1,
+    "stdout": "",
+    "stderr": "Error: !!float cannot be added to !!null\n"
+  },
+  {
+    "args": [
+      "--",
+      ".a - .b"
+    ],
+    "input": "a: !!float 3\nb: null\n",
+    "exitCode": 1,
+    "stdout": "",
+    "stderr": "Error: !!float cannot be added to !!null\n"
+  },
+  {
+    "args": [
+      "--",
+      ".a -= .b"
+    ],
+    "input": "a: !!float 3\nb: null\n",
+    "exitCode": 1,
+    "stdout": "",
+    "stderr": "Error: !!float cannot be added to !!null\n"
+  },
+  {
+    "args": [
+      "--",
+      ".a[0] + .b.c"
+    ],
+    "input": "a: [!!bool false]\nb: {c: !!int 3}\n",
+    "exitCode": 1,
+    "stdout": "",
+    "stderr": "Error: !!bool cannot be added to !!int\n"
+  },
+  {
+    "args": [
+      "--",
+      ".a[0] - .b.c"
+    ],
+    "input": "a: [!!bool false]\nb: {c: !!int 3}\n",
+    "exitCode": 1,
+    "stdout": "",
+    "stderr": "Error: !!bool cannot be added to !!int\n"
+  },
+  {
+    "args": [
+      "--",
+      ".a[0] * .b.c"
+    ],
+    "input": "a: [!!bool false]\nb: {c: !!int 3}\n",
+    "exitCode": 1,
+    "stdout": "",
+    "stderr": "Error: cannot multiply !!bool with !!int\n"
+  },
+  {
+    "args": [
+      "--",
+      ".a[0] += .b.c"
+    ],
+    "input": "a: [!!bool false]\nb: {c: !!int 3}\n",
+    "exitCode": 1,
+    "stdout": "",
+    "stderr": "Error: !!bool cannot be added to !!int\n"
+  },
+  {
+    "args": [
+      "--",
+      ".a[0] -= .b.c"
+    ],
+    "input": "a: [!!bool false]\nb: {c: !!int 3}\n",
+    "exitCode": 1,
+    "stdout": "",
+    "stderr": "Error: !!bool cannot be added to !!int\n"
+  },
+  {
+    "args": [
+      "--",
+      ".a[0] *= .b.c"
+    ],
+    "input": "a: [!!bool false]\nb: {c: !!int 3}\n",
+    "exitCode": 1,
+    "stdout": "",
+    "stderr": "Error: cannot multiply !!bool with !!int\n"
+  },
+  {
+    "args": [
+      "--",
+      ".a[0] + .b.c"
+    ],
+    "input": "a: [!!str x]\nb: {c: !!seq []}\n",
+    "exitCode": 1,
+    "stdout": "",
+    "stderr": "Error: !!seq (b.c) cannot be added to a !!str (a[0])\n"
+  },
+  {
+    "args": [
+      "--",
+      ".a[0] - .b.c"
+    ],
+    "input": "a: [!!str x]\nb: {c: !!seq []}\n",
+    "exitCode": 1,
+    "stdout": "",
+    "stderr": "Error: !!seq (b.c) cannot be subtracted from !!str\n"
+  },
+  {
+    "args": [
+      "--",
+      ".a[0] * .b.c"
+    ],
+    "input": "a: [!!str x]\nb: {c: !!seq []}\n",
+    "exitCode": 1,
+    "stdout": "",
+    "stderr": "Error: cannot multiply !!str with !!seq\n"
+  },
+  {
+    "args": [
+      "--",
+      ".a[0] += .b.c"
+    ],
+    "input": "a: [!!str x]\nb: {c: !!seq []}\n",
+    "exitCode": 1,
+    "stdout": "",
+    "stderr": "Error: !!seq (b.c) cannot be added to a !!str (a[0])\n"
+  },
+  {
+    "args": [
+      "--",
+      ".a[0] -= .b.c"
+    ],
+    "input": "a: [!!str x]\nb: {c: !!seq []}\n",
+    "exitCode": 1,
+    "stdout": "",
+    "stderr": "Error: !!seq (b.c) cannot be subtracted from !!str\n"
+  },
+  {
+    "args": [
+      "--",
+      ".a[0] *= .b.c"
+    ],
+    "input": "a: [!!str x]\nb: {c: !!seq []}\n",
+    "exitCode": 1,
+    "stdout": "",
+    "stderr": "Error: cannot multiply !!str with !!seq\n"
+  },
+  {
+    "args": [
+      "--",
+      ".a[0] + .b.c"
+    ],
+    "input": "a: [!!map {}]\nb: {c: !!float 3}\n",
+    "exitCode": 1,
+    "stdout": "",
+    "stderr": "Error: !!float (b.c) cannot be added to a !!map (a[0])\n"
+  },
+  {
+    "args": [
+      "--",
+      ".a[0] - .b.c"
+    ],
+    "input": "a: [!!map {}]\nb: {c: !!float 3}\n",
+    "exitCode": 1,
+    "stdout": "",
+    "stderr": "Error: maps not yet supported for subtraction\n"
+  },
+  {
+    "args": [
+      "--",
+      ".a[0] * .b.c"
+    ],
+    "input": "a: [!!map {}]\nb: {c: !!float 3}\n",
+    "exitCode": 1,
+    "stdout": "",
+    "stderr": "Error: cannot multiply !!map with !!float\n"
+  },
+  {
+    "args": [
+      "--",
+      ".a[0] += .b.c"
+    ],
+    "input": "a: [!!map {}]\nb: {c: !!float 3}\n",
+    "exitCode": 1,
+    "stdout": "",
+    "stderr": "Error: !!float (b.c) cannot be added to a !!map (a[0])\n"
+  },
+  {
+    "args": [
+      "--",
+      ".a[0] -= .b.c"
+    ],
+    "input": "a: [!!map {}]\nb: {c: !!float 3}\n",
+    "exitCode": 1,
+    "stdout": "",
+    "stderr": "Error: maps not yet supported for subtraction\n"
+  },
+  {
+    "args": [
+      "--",
+      ".a[0] *= .b.c"
+    ],
+    "input": "a: [!!map {}]\nb: {c: !!float 3}\n",
+    "exitCode": 1,
+    "stdout": "",
+    "stderr": "Error: cannot multiply !!map with !!float\n"
+  },
+  {
+    "args": [
+      "--",
+      ".a[0] + .b.c"
+    ],
+    "input": "a: [!!int 3]\nb: {c: !!bool false}\n",
+    "exitCode": 1,
+    "stdout": "",
+    "stderr": "Error: !!int cannot be added to !!bool\n"
+  },
+  {
+    "args": [
+      "--",
+      ".a[0] - .b.c"
+    ],
+    "input": "a: [!!int 3]\nb: {c: !!bool false}\n",
+    "exitCode": 1,
+    "stdout": "",
+    "stderr": "Error: !!int cannot be added to !!bool\n"
+  },
+  {
+    "args": [
+      "--",
+      ".a[0] * .b.c"
+    ],
+    "input": "a: [!!int 3]\nb: {c: !!bool false}\n",
+    "exitCode": 1,
+    "stdout": "",
+    "stderr": "Error: cannot multiply !!int with !!bool\n"
+  },
+  {
+    "args": [
+      "--",
+      ".a[0] += .b.c"
+    ],
+    "input": "a: [!!int 3]\nb: {c: !!bool false}\n",
+    "exitCode": 1,
+    "stdout": "",
+    "stderr": "Error: !!int cannot be added to !!bool\n"
+  },
+  {
+    "args": [
+      "--",
+      ".a[0] -= .b.c"
+    ],
+    "input": "a: [!!int 3]\nb: {c: !!bool false}\n",
+    "exitCode": 1,
+    "stdout": "",
+    "stderr": "Error: !!int cannot be added to !!bool\n"
+  },
+  {
+    "args": [
+      "--",
+      ".a[0] *= .b.c"
+    ],
+    "input": "a: [!!int 3]\nb: {c: !!bool false}\n",
+    "exitCode": 1,
+    "stdout": "",
+    "stderr": "Error: cannot multiply !!int with !!bool\n"
+  },
+  {
+    "args": [
+      "-n",
+      "--",
+      "false + 3"
+    ],
+    "input": "",
+    "exitCode": 1,
+    "stdout": "",
+    "stderr": "Error: !!bool cannot be added to !!int\n"
+  },
+  {
+    "args": [
+      "-n",
+      "--",
+      "false - 3"
+    ],
+    "input": "",
+    "exitCode": 1,
+    "stdout": "",
+    "stderr": "Error: !!bool cannot be added to !!int\n"
+  },
+  {
+    "args": [
+      "-n",
+      "--",
+      "false * 3"
+    ],
+    "input": "",
+    "exitCode": 1,
+    "stdout": "",
+    "stderr": "Error: cannot multiply !!bool with !!int\n"
+  },
+  {
+    "args": [
+      "-n",
+      "--",
+      "null * 3"
+    ],
+    "input": "",
+    "exitCode": 1,
+    "stdout": "",
+    "stderr": "Error: cannot multiply !!null with !!int\n"
+  },
+  {
+    "args": [
+      "-n",
+      "--",
+      "{} - 3"
+    ],
+    "input": "",
+    "exitCode": 1,
+    "stdout": "",
+    "stderr": "Error: maps not yet supported for subtraction\n"
+  },
+  {
+    "args": [
+      "-n",
+      "--",
+      "{} - {}"
+    ],
+    "input": "",
+    "exitCode": 1,
+    "stdout": "",
+    "stderr": "Error: maps not yet supported for subtraction\n"
+  },
+  {
+    "args": [
+      "--",
+      ".a - .b"
+    ],
+    "input": "a: {}\nb: []\n",
+    "exitCode": 1,
+    "stdout": "",
+    "stderr": "Error: maps not yet supported for subtraction\n"
+  },
+  {
+    "args": [
+      "--",
+      ".a -= .b"
+    ],
+    "input": "a: {}\nb: []\n",
+    "exitCode": 1,
+    "stdout": "",
+    "stderr": "Error: maps not yet supported for subtraction\n"
+  },
+  {
+    "args": [
+      "--",
+      ".a - .b"
+    ],
+    "input": "a: {}\nb: false\n",
+    "exitCode": 1,
+    "stdout": "",
+    "stderr": "Error: maps not yet supported for subtraction\n"
+  },
+  {
+    "args": [
+      "--",
+      ".a -= .b"
+    ],
+    "input": "a: {}\nb: false\n",
+    "exitCode": 1,
+    "stdout": "",
+    "stderr": "Error: maps not yet supported for subtraction\n"
+  },
+  {
+    "args": [
+      "--",
+      ".a + .b"
+    ],
+    "input": "a: {}\nb: {}\n",
+    "exitCode": 0,
+    "stdout": "{}\n",
+    "stderr": ""
+  },
+  {
+    "args": [
+      "--",
+      ".a - .b"
+    ],
+    "input": "a: {}\nb: {}\n",
+    "exitCode": 1,
+    "stdout": "",
+    "stderr": "Error: maps not yet supported for subtraction\n"
+  },
+  {
+    "args": [
+      "--",
+      ".a * .b"
+    ],
+    "input": "a: {}\nb: {}\n",
+    "exitCode": 0,
+    "stdout": "{}\n",
+    "stderr": ""
+  },
+  {
+    "args": [
+      "--",
+      ".a += .b"
+    ],
+    "input": "a: {}\nb: {}\n",
+    "exitCode": 0,
+    "stdout": "a: {}\nb: {}\n",
+    "stderr": ""
+  },
+  {
+    "args": [
+      "--",
+      ".a -= .b"
+    ],
+    "input": "a: {}\nb: {}\n",
+    "exitCode": 1,
+    "stdout": "",
+    "stderr": "Error: maps not yet supported for subtraction\n"
+  },
+  {
+    "args": [
+      "--",
+      ".a *= .b"
+    ],
+    "input": "a: {}\nb: {}\n",
+    "exitCode": 0,
+    "stdout": "a: {}\nb: {}\n",
+    "stderr": ""
+  },
+  {
+    "args": [
+      "--",
+      ".a + .b"
+    ],
+    "input": "a: 3\nb: 4\n",
+    "exitCode": 0,
+    "stdout": "7\n",
+    "stderr": ""
+  },
+  {
+    "args": [
+      "--",
+      ".a - .b"
+    ],
+    "input": "a: 3\nb: 4\n",
+    "exitCode": 0,
+    "stdout": "-1\n",
+    "stderr": ""
+  },
+  {
+    "args": [
+      "--",
+      ".a * .b"
+    ],
+    "input": "a: 3\nb: 4\n",
+    "exitCode": 0,
+    "stdout": "12\n",
+    "stderr": ""
+  },
+  {
+    "args": [
+      "--",
+      ".a += .b"
+    ],
+    "input": "a: 3\nb: 4\n",
+    "exitCode": 0,
+    "stdout": "a: 7\nb: 4\n",
+    "stderr": ""
+  },
+  {
+    "args": [
+      "--",
+      ".a -= .b"
+    ],
+    "input": "a: 3\nb: 4\n",
+    "exitCode": 0,
+    "stdout": "a: -1\nb: 4\n",
+    "stderr": ""
+  },
+  {
+    "args": [
+      "--",
+      ".a *= .b"
+    ],
+    "input": "a: 3\nb: 4\n",
+    "exitCode": 0,
+    "stdout": "a: 12\nb: 4\n",
+    "stderr": ""
+  },
+  {
+    "args": [
+      "--",
+      ".a + .b"
+    ],
+    "input": "a: \"a\"\nb: \"b\"\n",
+    "exitCode": 0,
+    "stdout": "ab\n",
+    "stderr": ""
+  },
+  {
+    "args": [
+      "--",
+      ".a - .b"
+    ],
+    "input": "a: \"a\"\nb: \"b\"\n",
+    "exitCode": 1,
+    "stdout": "",
+    "stderr": "Error: strings cannot be subtracted\n"
+  },
+  {
+    "args": [
+      "--",
+      ".a * .b"
+    ],
+    "input": "a: \"a\"\nb: \"b\"\n",
+    "exitCode": 1,
+    "stdout": "",
+    "stderr": "Error: cannot multiply !!str with !!str\n"
+  },
+  {
+    "args": [
+      "--",
+      ".a += .b"
+    ],
+    "input": "a: \"a\"\nb: \"b\"\n",
+    "exitCode": 0,
+    "stdout": "a: \"ab\"\nb: \"b\"\n",
+    "stderr": ""
+  },
+  {
+    "args": [
+      "--",
+      ".a -= .b"
+    ],
+    "input": "a: \"a\"\nb: \"b\"\n",
+    "exitCode": 1,
+    "stdout": "",
+    "stderr": "Error: strings cannot be subtracted\n"
+  },
+  {
+    "args": [
+      "--",
+      ".a *= .b"
+    ],
+    "input": "a: \"a\"\nb: \"b\"\n",
+    "exitCode": 1,
+    "stdout": "",
+    "stderr": "Error: cannot multiply !!str with !!str\n"
+  },
+  {
+    "args": [
+      "--",
+      ".a + .b"
+    ],
+    "input": "a: []\nb: []\n",
+    "exitCode": 0,
+    "stdout": "[]\n",
+    "stderr": ""
+  },
+  {
+    "args": [
+      "--",
+      ".a - .b"
+    ],
+    "input": "a: []\nb: []\n",
+    "exitCode": 0,
+    "stdout": "[]\n",
+    "stderr": ""
+  },
+  {
+    "args": [
+      "--",
+      ".a * .b"
+    ],
+    "input": "a: []\nb: []\n",
+    "exitCode": 0,
+    "stdout": "[]\n",
+    "stderr": ""
+  },
+  {
+    "args": [
+      "--",
+      ".a += .b"
+    ],
+    "input": "a: []\nb: []\n",
+    "exitCode": 0,
+    "stdout": "a: []\nb: []\n",
+    "stderr": ""
+  },
+  {
+    "args": [
+      "--",
+      ".a -= .b"
+    ],
+    "input": "a: []\nb: []\n",
+    "exitCode": 0,
+    "stdout": "a: []\nb: []\n",
+    "stderr": ""
+  },
+  {
+    "args": [
+      "--",
+      ".a *= .b"
+    ],
+    "input": "a: []\nb: []\n",
+    "exitCode": 0,
+    "stdout": "a: []\nb: []\n",
+    "stderr": ""
+  },
+  {
+    "args": [
+      "--",
+      ".a.b + .x[0]"
+    ],
+    "input": "a: {b: false}\nx: [{}]\n",
+    "exitCode": 1,
+    "stdout": "",
+    "stderr": "Error: !!map (x[0]) cannot be added to a !!bool (a.b)\n"
+  },
+  {
+    "args": [
+      "--",
+      ".a.b - .x[0]"
+    ],
+    "input": "a: {b: false}\nx: [{}]\n",
+    "exitCode": 1,
+    "stdout": "",
+    "stderr": "Error: !!map (x[0]) cannot be subtracted from !!bool\n"
+  },
+  {
+    "args": [
+      "--",
+      ".a.b * .x[0]"
+    ],
+    "input": "a: {b: false}\nx: [{}]\n",
+    "exitCode": 1,
+    "stdout": "",
+    "stderr": "Error: cannot multiply !!bool with !!map\n"
+  },
+  {
+    "args": [
+      "--",
+      ".a.b += .x[0]"
+    ],
+    "input": "a: {b: false}\nx: [{}]\n",
+    "exitCode": 1,
+    "stdout": "",
+    "stderr": "Error: !!map (x[0]) cannot be added to a !!bool (a.b)\n"
+  },
+  {
+    "args": [
+      "--",
+      ".a.b -= .x[0]"
+    ],
+    "input": "a: {b: false}\nx: [{}]\n",
+    "exitCode": 1,
+    "stdout": "",
+    "stderr": "Error: !!map (x[0]) cannot be subtracted from !!bool\n"
+  },
+  {
+    "args": [
+      "--",
+      ".a.b *= .x[0]"
+    ],
+    "input": "a: {b: false}\nx: [{}]\n",
+    "exitCode": 1,
+    "stdout": "",
+    "stderr": "Error: cannot multiply !!bool with !!map\n"
+  }
+]

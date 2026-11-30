@@ -7737,6 +7737,12 @@ fn parse_yaml_scalar(raw: &str, anchors: &mut BTreeMap<String, JVal>) -> JVal {
     if let Some(alias) = s.strip_prefix('*') {
         return anchors.get(alias.trim()).cloned().unwrap_or(JVal::Null);
     }
+    if let Some((tag, value)) = s.split_once(char::is_whitespace)
+        && (matches!(tag, "!!seq" | "!<tag:yaml.org,2002:seq>") && value.trim_start().starts_with('[')
+            || matches!(tag, "!!map" | "!<tag:yaml.org,2002:map>") && value.trim_start().starts_with('{'))
+    {
+        s = value.trim_start();
+    }
     let null_tag = s.strip_prefix("!!null")
         .or_else(|| s.strip_prefix("!<tag:yaml.org,2002:null>"))
         .filter(|rest| rest.is_empty() || rest.starts_with(char::is_whitespace));

@@ -813,6 +813,81 @@ pub(super) fn arithmetic(
     paths: (&str, &str),
     spelling: (Option<&str>, Option<&str>),
 ) -> Result<JVal, JqFault> {
+    let left_collection = matches!(left, JVal::Array(_) | JVal::Object(_));
+    let right_collection = matches!(right, JVal::Array(_) | JVal::Object(_));
+    if op == "+"
+        && !matches!(left, JVal::Null | JVal::Array(_))
+        && (left_collection || right_collection)
+        && !matches!((left, right), (JVal::Object(_), JVal::Object(_)))
+    {
+        return Err(format!(
+            "{} ({}) cannot be added to a {} ({})",
+            super::yq_tag(right),
+            paths.1,
+            super::yq_tag(left),
+            paths.0
+        )
+        .into());
+    }
+    if op == "-" && !matches!(left, JVal::Null) {
+        if matches!(left, JVal::Object(_)) {
+            return Err("maps not yet supported for subtraction".into());
+        }
+        if (left_collection || right_collection)
+            && !matches!((left, right), (JVal::Array(_), JVal::Array(_)))
+        {
+            return Err(format!(
+                "{} ({}) cannot be subtracted from {}",
+                super::yq_tag(right),
+                paths.1,
+                super::yq_tag(left)
+            )
+            .into());
+        }
+        if matches!(left, JVal::Str(_)) {
+            return Err("strings cannot be subtracted".into());
+        }
+        if !left_collection && !matches!((left, right), (JVal::Number(_, _), JVal::Number(_, _))) {
+            return Err(format!(
+                "{} cannot be added to {}",
+                super::yq_tag(left),
+                super::yq_tag(right)
+            )
+            .into());
+        }
+    }
+    if op == "+"
+        && matches!(
+            (left, right),
+            (JVal::Bool(_), JVal::Bool(_) | JVal::Number(_, _))
+                | (JVal::Number(_, _), JVal::Bool(_))
+        )
+    {
+        return Err(format!(
+            "{} cannot be added to {}",
+            super::yq_tag(left),
+            super::yq_tag(right)
+        )
+        .into());
+    }
+    if op == "*"
+        && !matches!(right, JVal::Null)
+        && !matches!(
+            (left, right),
+            (JVal::Number(_, _), JVal::Number(_, _) | JVal::Str(_))
+                | (JVal::Str(_), JVal::Number(_, _))
+                | (JVal::Array(_), JVal::Array(_))
+                | (JVal::Object(_), JVal::Object(_))
+                | (JVal::Null, JVal::Array(_) | JVal::Object(_))
+        )
+    {
+        return Err(format!(
+            "cannot multiply {} with {}",
+            super::yq_tag(left),
+            super::yq_tag(right)
+        )
+        .into());
+    }
     if op == "+"
         && matches!(
             (left, right),

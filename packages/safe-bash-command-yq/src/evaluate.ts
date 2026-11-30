@@ -592,6 +592,19 @@ export class Evaluator {
       }
       return scalar(yaml, this.work, operator === "==" ? equal : !equal);
     }
+    if (operator === "+" && (yaml.isCollection(left) || yaml.isCollection(right))) {
+      throw new MikeError(`${nodeTag(right, yaml)} (${await path(secondCandidate)}) cannot be added to a ${nodeTag(left, yaml)} (${await path(firstCandidate)})`);
+    }
+    if (operator === "-") {
+      if (yaml.isMap(left)) throw new MikeError("maps not yet supported for subtraction");
+      if (yaml.isCollection(left) || yaml.isCollection(right)) {
+        throw new MikeError(`${nodeTag(right, yaml)} (${await path(secondCandidate)}) cannot be subtracted from ${nodeTag(left, yaml)}`);
+      }
+      if (nodeTag(left, yaml) === "!!str") throw new MikeError("strings cannot be subtracted");
+    }
+    if (operator === "*" && (yaml.isCollection(left) || yaml.isCollection(right))) {
+      throw new MikeError(`cannot multiply ${nodeTag(left, yaml)} with ${nodeTag(right, yaml)}`);
+    }
     const first = value(left, yaml);
     const second = value(right, yaml);
     if (operator === "*" && (typeof first === "string" && (typeof second === "bigint" || typeof second === "number")
@@ -630,7 +643,10 @@ export class Evaluator {
       if (first === null || second === null) return scalar(yaml, this.work, false);
       return scalar(yaml, this.work, operator === ">" ? first > second : operator === "<" ? first < second : operator === ">=" ? first >= second : first <= second);
     }
-    if ((typeof first !== "number" && typeof first !== "bigint") || (typeof second !== "number" && typeof second !== "bigint")) throw new MikeError(`cannot ${operator} ${nodeTag(left, yaml)} with ${nodeTag(right, yaml)}`);
+    if ((typeof first !== "number" && typeof first !== "bigint") || (typeof second !== "number" && typeof second !== "bigint")) {
+      if (operator === "+" || operator === "-") throw new MikeError(`${nodeTag(left, yaml)} cannot be added to ${nodeTag(right, yaml)}`);
+      throw new MikeError(`cannot ${operator === "*" ? "multiply" : operator} ${nodeTag(left, yaml)} with ${nodeTag(right, yaml)}`);
+    }
     if (typeof first === "bigint" && typeof second === "bigint" && operator !== "/") {
       const error = hexIntegerError(left, yaml) ?? hexIntegerError(right, yaml);
       if (error) throw new MikeError(error);

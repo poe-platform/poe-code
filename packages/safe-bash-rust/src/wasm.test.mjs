@@ -1,6 +1,7 @@
 import "./sqlite-unhex.wasm.test.mjs";
 import "./sqlite-unhex-nul.wasm.test.mjs";
 import "./sqlite-char.wasm.test.mjs";
+import "./yq-match-arguments.wasm.test.mjs";
 import "./sqlite-unicode.wasm.test.mjs";
 import "./sqlite-replace.wasm.test.mjs";
 import "./sqlite-trim.wasm.test.mjs";

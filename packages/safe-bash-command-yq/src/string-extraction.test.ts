@@ -36,10 +36,10 @@ for (const [expression, input, stdout] of [
   ['capture("(a)(b)")', 'ab\n', "\"\": a\n\"\": b\n"],
   ['match("(?P<x>😀)(a)?")', 'é😀\n', 'string: "\\U0001F600"\noffset: 2\nlength: 4\ncaptures:\n  - string: "\\U0001F600"\n    offset: 2\n    length: 4\n    name: x\n  - string: null\n    offset: -1\n    length: 0\n'],
   ['match("(a)(a)") | .captures[].offset', 'aaa\n', '0\n1\n'],
-  ['[match("a", "g") | .offset]', 'éa😀a\n', '- 2\n- 7\n'],
-  ['[match("a*", "g") | .offset]', 'aab\n', '- 0\n- 3\n'],
-  ['[match("", "g") | .offset]', 'é😀\n', '- 0\n- 2\n- 6\n'],
-  ['[capture("(?P<x>a)", "g")]', 'aba\n', '- x: a\n- x: a\n'],
+  ['[match("a"; "g") | .offset]', 'éa😀a\n', '- 2\n- 7\n'],
+  ['[match("a*"; "g") | .offset]', 'aab\n', '- 0\n- 3\n'],
+  ['[match(""; "g") | .offset]', 'é😀\n', '- 0\n- 2\n- 6\n'],
+  ['[capture("(?P<x>a)"; "g")]', 'aba\n', '- x: a\n- x: a\n'],
   ['match(("a", "b")) | .string', 'abc\n', 'a\n'],
 ] as const) test(`yq string extraction ${expression} on ${JSON.stringify(input)}`, async () => {
   assert.deepEqual(await run(expression, input), { exitCode: 0, stdout, stderr: "" });
@@ -54,7 +54,7 @@ for (const expression of ['trim', 'match("a")', 'capture("a")']) {
   });
 }
 
-for (const expression of ['match()', 'capture()', 'match("[")', 'capture("[")', 'match("a", "i")', 'capture("a", "z")']) {
+for (const expression of ['match()', 'capture()', 'match("[")', 'capture("[")', 'match("a"; "i")', 'capture("a"; "z")']) {
   test(`yq rejects invalid extraction ${expression}`, async () => {
     const result = await run(expression, 'abc\n');
     assert.equal(result.exitCode, 1);
@@ -64,10 +64,10 @@ for (const expression of ['match()', 'capture()', 'match("[")', 'capture("[")', 
 }
 
 test('yq regex extraction enforces work and node budgets', async () => {
-  const bounded = await run('match("a", "g")', 'a'.repeat(1000), { maxSteps: 5000 });
+  const bounded = await run('match("a"; "g")', 'a'.repeat(1000), { maxSteps: 5000 });
   assert.equal(bounded.exitCode, 1);
   assert.match(bounded.stderr, /maxSteps/u);
-  const nodes = await run('match("a", "g")', 'a'.repeat(100), { maxNodes: 30 });
+  const nodes = await run('match("a"; "g")', 'a'.repeat(100), { maxNodes: 30 });
   assert.equal(nodes.exitCode, 1);
   assert.match(nodes.stderr, /maxNodes/u);
 });

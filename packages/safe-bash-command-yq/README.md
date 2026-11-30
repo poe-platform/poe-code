@@ -190,8 +190,9 @@ and scalar-byte limits.
 Clean surrounding whitespace with `.a |= trim`. Extract regex matches with
 `.a | match("b.")`, including UTF-8 byte offsets and capture metadata, or use
 `.a | capture("(?P<name>[a-z]+)")` to return captured groups as a map. Both
-extraction operators accept `"g"` as a second argument for all matches and use
-inline flags such as `(?i)` for case-insensitive patterns.
+extraction operators accept `"g"` after a semicolon for all matches, as in
+`match("a"; "g")`, and use inline flags such as `(?i)` for case-insensitive patterns.
+A comma keeps values in the first argument; only its first result supplies the pattern.
 The package and command entrypoints also export `createMikeYqCommand`,
 `createMikeYqCommands`, and `mikeYqCommands` explicitly.
 `@poe-platform/safe-bash/yq` exports the same Mike-yq profile. Register one profile

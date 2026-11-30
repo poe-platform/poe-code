@@ -943,6 +943,7 @@ export class Evaluator {
     }
     if (expression.kind === "binary") {
       const operator = expression.operator;
+      if (operator === ";") return [];
       if (operator === ",") {
         const left = await next(expression.left);
         const right = await next(expression.right);

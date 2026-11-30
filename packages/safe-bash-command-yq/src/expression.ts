@@ -179,7 +179,7 @@ export function compileExpression(source: string, security: { readonly disableEn
     parts.push(body);
     return parts.length === 1 ? literal(body) : { kind: "interpolate", parts };
   };
-  const parse = (minimum = 0): Expression => {
+  const parse = (minimum = 0, parameters = false): Expression => {
     if (++nesting > (security.maxExpressionDepth ?? Infinity)) throw new MikeError("yq limit exceeded: expression depth");
     const token = take();
     let result: Expression;
@@ -191,7 +191,7 @@ export function compileExpression(source: string, security: { readonly disableEn
       if (name.kind !== "name" || name.offset !== token.offset + 1) throw new MikeError("bad expression, please check expression syntax");
       result = { kind: "variable", name: name.text };
     } else if (token.text === ".." || token.text === "...") result = { kind: "recursive", includeKeys: token.text === "..." };
-    else if (token.text === "(") { result = { kind: "group", body: parse() }; expect(")"); }
+    else if (token.text === "(") { result = { kind: "group", body: parse(0, parameters) }; expect(")"); }
     else if (token.text === "[") { result = peek().text === "]" ? { kind: "array" } : { kind: "array", body: parse() }; expect("]"); }
     else if (token.text === "{") {
       const fields: { key: Expression; value?: Expression }[] = [];
@@ -213,8 +213,9 @@ export function compileExpression(source: string, security: { readonly disableEn
     else if (security.disableFileOps && ["load", "load_str", "load_xml", "load_props", "load_base64"].includes(token.text)) throw new MikeError("file operations have been disabled");
     else if (token.text === "match" || token.text === "capture") {
       expect("(");
-      const args = [parse(3)];
-      if (peek().text === ",") { take(); args.push(parse(3)); }
+      let body = parse(0, true);
+      while (body.kind === "group") body = body.body;
+      const args = body.kind === "binary" && body.operator === ";" ? [body.left, body.right] : [body];
       expect(")");
       result = { kind: "call", name: token.text, args };
     }
@@ -300,11 +301,11 @@ export function compileExpression(source: string, security: { readonly disableEn
         continue;
       }
       const operator = peek().text;
-      const priority = priorities[operator] ?? (operator.startsWith("*") ? priorities["*"] : undefined);
+      const priority = parameters && operator === ";" ? 1 : priorities[operator] ?? (operator.startsWith("*") ? priorities["*"] : undefined);
       if (priority === undefined || priority < minimum) break;
       take();
       if ((operator === "/" || operator === "//") && peek().text === "=") throw new MikeError(`'${operator}' expects 2 args but there is 1`);
-      result = { kind: operator === "|" ? "pipe" : "binary", operator, left: result, right: parse(priority + (priority === 3 || priority >= 8 ? 0 : 1)) };
+      result = { kind: operator === "|" ? "pipe" : "binary", operator, left: result, right: parse(priority + (priority === 3 || priority >= 8 || parameters && priority === 1 ? 0 : 1), parameters) };
     }
     nesting--;
     return result;

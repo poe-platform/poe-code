@@ -1,0 +1,211 @@
+[
+  {
+    "args": [
+      "-ojson",
+      "-I0",
+      "[match(\"a\", \"g\") | .offset]"
+    ],
+    "input": "aaa\n",
+    "exitCode": 0,
+    "stdout": "[0]\n",
+    "stderr": ""
+  },
+  {
+    "args": [
+      "-ojson",
+      "-I0",
+      "[match(\"a\"; \"g\") | .offset]"
+    ],
+    "input": "aaa\n",
+    "exitCode": 0,
+    "stdout": "[0,1,2]\n",
+    "stderr": ""
+  },
+  {
+    "args": [
+      "-ojson",
+      "-I0",
+      "[match(\"a\", \"i\") | .offset]"
+    ],
+    "input": "aaa\n",
+    "exitCode": 0,
+    "stdout": "[0]\n",
+    "stderr": ""
+  },
+  {
+    "args": [
+      "-ojson",
+      "-I0",
+      "[match(\"a\") | .offset]"
+    ],
+    "input": "aaa\n",
+    "exitCode": 0,
+    "stdout": "[0]\n",
+    "stderr": ""
+  },
+  {
+    "args": [
+      "-ojson",
+      "-I0",
+      "[match(\"a\",null) | .offset]"
+    ],
+    "input": "aaa\n",
+    "exitCode": 0,
+    "stdout": "[0]\n",
+    "stderr": ""
+  },
+  {
+    "args": [
+      "-ojson",
+      "-I0",
+      "[match(\"a\",1) | .offset]"
+    ],
+    "input": "aaa\n",
+    "exitCode": 0,
+    "stdout": "[0]\n",
+    "stderr": ""
+  },
+  {
+    "args": [
+      "-ojson",
+      "-I0",
+      "[capture(\"a\", \"g\")]"
+    ],
+    "input": "aaa\n",
+    "exitCode": 0,
+    "stdout": "[{}]\n",
+    "stderr": ""
+  },
+  {
+    "args": [
+      "-ojson",
+      "-I0",
+      "[capture(\"a\"; \"g\")]"
+    ],
+    "input": "aaa\n",
+    "exitCode": 0,
+    "stdout": "[{},{},{}]\n",
+    "stderr": ""
+  },
+  {
+    "args": [
+      "-ojson",
+      "-I0",
+      "[capture(\"a\", \"i\")]"
+    ],
+    "input": "aaa\n",
+    "exitCode": 0,
+    "stdout": "[{}]\n",
+    "stderr": ""
+  },
+  {
+    "args": [
+      "-ojson",
+      "-I0",
+      "[capture(\"a\")]"
+    ],
+    "input": "aaa\n",
+    "exitCode": 0,
+    "stdout": "[{}]\n",
+    "stderr": ""
+  },
+  {
+    "args": [
+      "-ojson",
+      "-I0",
+      "[match((\"a\",\"b\");\"g\") | .offset]"
+    ],
+    "input": "aba\n",
+    "exitCode": 0,
+    "stdout": "[0,2]\n",
+    "stderr": ""
+  },
+  {
+    "args": [
+      "-ojson",
+      "-I0",
+      "[match(\"a\",\"b\";\"g\") | .offset]"
+    ],
+    "input": "aba\n",
+    "exitCode": 0,
+    "stdout": "[0]\n",
+    "stderr": ""
+  },
+  {
+    "args": [
+      "-ojson",
+      "-I0",
+      "[match(\"a\";(\"g\",\"i\")) | .offset]"
+    ],
+    "input": "aba\n",
+    "exitCode": 0,
+    "stdout": "[0,2]\n",
+    "stderr": ""
+  },
+  {
+    "args": [
+      "-ojson",
+      "-I0",
+      "[capture((\"a\",\"b\");\"g\")]"
+    ],
+    "input": "aba\n",
+    "exitCode": 0,
+    "stdout": "[{},{}]\n",
+    "stderr": ""
+  },
+  {
+    "args": [
+      "-ojson",
+      "-I0",
+      "[match(select(false)) | .offset]"
+    ],
+    "input": "aba\n",
+    "exitCode": 0,
+    "stdout": "[0]\n",
+    "stderr": ""
+  },
+  {
+    "args": [
+      "-ojson",
+      "-I0",
+      "[match((\"a\";\"g\")) | .offset]"
+    ],
+    "input": "aba\n",
+    "exitCode": 0,
+    "stdout": "[0,2]\n",
+    "stderr": ""
+  },
+  {
+    "args": [
+      "-ojson",
+      "-I0",
+      "[match(\"a\";\"g\";\"x\") | .offset]"
+    ],
+    "input": "aba\n",
+    "exitCode": 0,
+    "stdout": "[0]\n",
+    "stderr": ""
+  },
+  {
+    "args": [
+      "-ojson",
+      "-I0",
+      "[match(\"a\",\"b\";error(\"unused\")) | .offset]"
+    ],
+    "input": "aba\n",
+    "exitCode": 0,
+    "stdout": "[0]\n",
+    "stderr": ""
+  },
+  {
+    "args": [
+      "-ojson",
+      "-I0",
+      "[capture(\"a\";(\"g\";\"x\"))]"
+    ],
+    "input": "aba\n",
+    "exitCode": 0,
+    "stdout": "[{}]\n",
+    "stderr": ""
+  }
+]

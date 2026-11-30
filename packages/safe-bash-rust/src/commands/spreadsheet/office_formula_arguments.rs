@@ -29,6 +29,7 @@ enum Rule {
     Database,
     Accrint,
     Accrintm,
+    SortDirection,
 }
 
 struct Call {
@@ -261,6 +262,15 @@ pub(in crate::commands) fn rewrite<'a>(
             };
             let rule = match canonical {
                 "HYPGEOMDIST" if syntax == Syntax::Editor => Rule::Hypergeometric,
+                // Only unqualified, three-argument editor calls accept Sheets'
+                // Boolean direction. Imported Excel and four-argument calls
+                // retain Excel's numeric order and by-column semantics.
+                "SORT"
+                    if syntax == Syntax::Editor
+                        && argument_count(&source[i..], in_array, work)? == 3 =>
+                {
+                    Rule::SortDirection
+                }
                 _ if matches!(syntax, Syntax::Editor | Syntax::EditorDisplay) => Rule::None,
                 "WEEKNUM"
                     if matches!(syntax, Syntax::Xlsx | Syntax::XlsxImport | Syntax::XlsxCode) =>
@@ -410,6 +420,9 @@ pub(in crate::commands) fn rewrite<'a>(
                     let end = start + trimmed.len();
                     edits.push((start, end, Cow::Borrowed(text)));
                 }
+                if matches!(call.rule, Rule::SortDirection) && call.index == 2 {
+                    sort_direction(source, call.argument, i, &mut edits, work)?;
+                }
                 if c == ')' {
                     let suffix = match call.rule {
                         Rule::If if call.index == 0 => ",TRUE()",
@@ -457,6 +470,14 @@ pub(in crate::commands) fn rewrite<'a>(
         }
         word = None;
     }
+    // The editor may supply one missing final parenthesis after normalization.
+    // Normalize that last argument too, without repairing its source syntax.
+    if let [call] = stack.as_slice()
+        && matches!(call.rule, Rule::SortDirection)
+        && call.index == 2
+    {
+        sort_direction(source, call.argument, source.len(), &mut edits, work)?;
+    }
     if edits.is_empty() {
         return Some(Cow::Borrowed(source));
     }
@@ -477,4 +498,41 @@ pub(in crate::commands) fn rewrite<'a>(
     }
     output.push_str(&source[last..]);
     Some(Cow::Owned(output))
+}
+
+// Evaluate a direction expression once. LET's value is outside the new local's
+// scope, so an enclosing variable with the same name keeps its meaning.
+fn sort_direction<'a>(
+    source: &'a str,
+    start: usize,
+    end: usize,
+    edits: &mut Vec<(usize, usize, Cow<'a, str>)>,
+    work: &mut usize,
+) -> Option<()> {
+    let argument = source[start..end].trim();
+    if argument.is_empty() || argument.parse::<f64>().is_ok() {
+        return Some(());
+    }
+    let literal = if argument.eq_ignore_ascii_case("FALSE") {
+        Some("-1")
+    } else if argument.eq_ignore_ascii_case("TRUE") {
+        Some("1")
+    } else {
+        None
+    };
+    if let Some(number) = literal {
+        *work =
+            work.checked_sub(std::mem::size_of::<(usize, usize, Cow<'_, str>)>() + number.len())?;
+        edits.push((start, end, Cow::Borrowed(number)));
+    } else {
+        let prefix = "_xlfn.LET(_xlpm._sort_order,";
+        let suffix =
+            ",IF(ISLOGICAL(_xlpm._sort_order),IF(_xlpm._sort_order,1,-1),_xlpm._sort_order))";
+        *work = work.checked_sub(
+            2 * std::mem::size_of::<(usize, usize, Cow<'_, str>)>() + prefix.len() + suffix.len(),
+        )?;
+        edits.push((start, start, Cow::Borrowed(prefix)));
+        edits.push((end, end, Cow::Borrowed(suffix)));
+    }
+    Some(())
 }

@@ -537,3 +537,75 @@ fn sort_and_sortby_order_errors_and_keep_equal_records_stable() {
         }
     }
 }
+
+// Sheets SORT ascending flags: https://support.google.com/docs/answer/3093150.
+#[test]
+fn sheets_sort_boolean_direction_recalculates_and_exports_as_excel() {
+    let mut book = Spreadsheet::new();
+    book.edit(
+        &[
+            (0, 0, 0, "2"),
+            (0, 1, 0, "1"),
+            (0, 0, 1, "FALSE"),
+            (0, 0, 3, "=SORT(A1:A2,1,B1)"),
+            (0, 0, 5, "=SORT({1;2},1,FALSE)"),
+            (0, 0, 7, "=SORT({2;1},1,TRUE())"),
+        ],
+        LIMIT,
+    )
+    .unwrap();
+    assert_eq!(book.display(0, 0, 3, LIMIT).unwrap(), "2");
+    assert_eq!(book.display(0, 1, 3, LIMIT).unwrap(), "1");
+    assert_eq!(book.display(0, 0, 5, LIMIT).unwrap(), "2");
+    assert_eq!(book.display(0, 0, 7, LIMIT).unwrap(), "1");
+    assert_eq!(book.input(0, 0, 3), "=SORT(A1:A2,1,B1)");
+    for mut reopened in [
+        Spreadsheet::from_json(&book.to_json(), LIMIT).unwrap(),
+        Spreadsheet::import_xlsx(&book.export_xlsx(LIMIT).unwrap(), LIMIT).unwrap(),
+    ] {
+        assert_eq!(reopened.display(0, 0, 3, LIMIT).unwrap(), "2");
+        for (direction, expected) in [
+            ("TRUE", "1"),
+            ("FALSE", "2"),
+            ("-1", "2"),
+            ("1", "1"),
+            ("0", "#VALUE!"),
+            ("=NA()", "#N/A"),
+        ] {
+            reopened.edit(&[(0, 0, 1, direction)], LIMIT).unwrap();
+            assert_eq!(
+                reopened.display(0, 0, 3, LIMIT).unwrap(),
+                expected,
+                "{direction}"
+            );
+        }
+    }
+}
+
+#[test]
+fn sheets_sort_direction_normalization_keeps_excel_calls_and_lexical_scopes() {
+    let mut book = Spreadsheet::new();
+    for (formula, expected) in [
+        ("=SORT({1;2},1,FALSE)", "2"),
+        ("=sort({1;2},1,false())", "2"),
+        ("=sort({2;1},1,true ())", "1"),
+        ("=SORT({1;2},1,FALSE", "2"),
+        ("=_xlfn._xlws.SORT({1;2},1,FALSE)", "#VALUE!"),
+        ("=SORT({1;2},1,FALSE,TRUE)", "#VALUE!"),
+        ("=SORT({1;2},1,-1)", "2"),
+        ("=SORT({1;2},1,0)", "#VALUE!"),
+        ("=SORT({1;2},1,NA())", "#N/A"),
+        ("=LET(_sort_order,FALSE,SORT({1;2},1,_sort_order))", "2"),
+        ("=LET(SORT,LAMBDA(a,b,c,c),SORT(1,2,FALSE))", "FALSE"),
+        ("=SORT(SORT({1;2},1,FALSE),1,TRUE)", "1"),
+    ] {
+        book.edit(&[(0, 0, 3, formula)], LIMIT).unwrap();
+        assert_eq!(book.display(0, 0, 3, LIMIT).unwrap(), expected, "{formula}");
+        let reopened = Spreadsheet::import_xlsx(&book.export_xlsx(LIMIT).unwrap(), LIMIT).unwrap();
+        assert_eq!(
+            reopened.display(0, 0, 3, LIMIT).unwrap(),
+            expected,
+            "reopened {formula}"
+        );
+    }
+}

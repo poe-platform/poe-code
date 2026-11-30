@@ -36,8 +36,11 @@ impl DateSeries {
         let (y2, m2, d2) = calendar(values[1].floor() as i64, date1904);
         let month = y * 12 + i64::from(m) - 1;
         let step = (y2 - y) * 12 + i64::from(m2) - i64::from(m);
-        let end_of_month =
-            day == days_in_month(y, m, date1904) && d2 == days_in_month(y2, m2, date1904);
+        // Equal month/day seeds are anniversaries, even when both happen to be
+        // month ends. February 28 in two ordinary years must stay February 28.
+        let end_of_month = (m != m2 || day != d2)
+            && day == days_in_month(y, m, date1904)
+            && d2 == days_in_month(y2, m2, date1904);
         if step == 0 || day == 0 || day != d2 && !end_of_month {
             return Ok(None);
         }
@@ -148,6 +151,15 @@ mod tests {
             assert_eq!(
                 calendar(dates.value(5).unwrap() as i64, epoch),
                 (2028, 2, 29)
+            );
+            let dates = series(&[(2022, 2, 28), (2023, 2, 28)], epoch);
+            assert_eq!(
+                calendar(dates.value(2).unwrap() as i64, epoch),
+                (2024, 2, 28)
+            );
+            assert_eq!(
+                calendar(dates.value(-2).unwrap() as i64, epoch),
+                (2020, 2, 28)
             );
             let dates = series(&[(2024, 3, 31), (2024, 2, 29)], epoch);
             assert_eq!(

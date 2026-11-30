@@ -1,0 +1,20 @@
+[
+  {"input": [0],"ignore": false,"stdout": [],"stderr": "basenc: invalid input\n","exitCode": 1},
+  {"input": [0],"ignore": true,"stdout": [],"stderr": "basenc: invalid input\n","exitCode": 1},
+  {"input": [48,0],"ignore": false,"stdout": [],"stderr": "basenc: invalid input\n","exitCode": 1},
+  {"input": [48,0],"ignore": true,"stdout": [],"stderr": "basenc: invalid input\n","exitCode": 1},
+  {"input": [103,0,60,94,55,67],"ignore": false,"stdout": [],"stderr": "basenc: invalid input\n","exitCode": 1},
+  {"input": [103,0,60,94,55,67],"ignore": true,"stdout": [],"stderr": "basenc: invalid input\n","exitCode": 1},
+  {"input": [48,48,48,48,48,0],"ignore": false,"stdout": [0,0,0,0],"stderr": "basenc: invalid input\n","exitCode": 1},
+  {"input": [48,48,48,48,48,0],"ignore": true,"stdout": [0,0,0,0],"stderr": "basenc: invalid input\n","exitCode": 1},
+  {"input": [48,48,48,48,48,0,48,48,48,48,48],"ignore": false,"stdout": [0,0,0,0],"stderr": "basenc: invalid input\n","exitCode": 1},
+  {"input": [48,48,48,48,48,0,48,48,48,48,48],"ignore": true,"stdout": [0,0,0,0],"stderr": "basenc: invalid input\n","exitCode": 1},
+  {"input": [48,48,48,48,48,126,48,48,48,48,48],"ignore": false,"stdout": [0,0,0,0],"stderr": "basenc: invalid input\n","exitCode": 1},
+  {"input": [48,48,48,48,48,126,48,48,48,48,48],"ignore": true,"stdout": [0,0,0,0,0,0,0,0],"stderr": "","exitCode": 0},
+  {"input": [48,48,48,48,48,10,48,48,48,48,48],"ignore": false,"stdout": [0,0,0,0,0,0,0,0],"stderr": "","exitCode": 0},
+  {"input": [48,48,48,48,48,10,48,48,48,48,48],"ignore": true,"stdout": [0,0,0,0,0,0,0,0],"stderr": "","exitCode": 0},
+  {"input": [48,48,48,48,48,13,48,48,48,48,48],"ignore": false,"stdout": [0,0,0,0],"stderr": "basenc: invalid input\n","exitCode": 1},
+  {"input": [48,48,48,48,48,13,48,48,48,48,48],"ignore": true,"stdout": [0,0,0,0,0,0,0,0],"stderr": "","exitCode": 0},
+  {"input": [48,48,48,48,48,255,48,48,48,48,48],"ignore": false,"stdout": [0,0,0,0],"stderr": "basenc: invalid input\n","exitCode": 1},
+  {"input": [48,48,48,48,48,255,48,48,48,48,48],"ignore": true,"stdout": [0,0,0,0,0,0,0,0],"stderr": "","exitCode": 0}
+]

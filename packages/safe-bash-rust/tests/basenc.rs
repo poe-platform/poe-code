@@ -126,3 +126,55 @@ fn basenc_files_information_and_limits() {
         assert!(result.unwrap_err().contains("maxInputBytes"), "{encoding}");
     }
 }
+
+#[test]
+fn z85_decode_rejects_nul_even_when_ignoring_garbage() {
+    use mcp_protocol_rust::json::{self, Value};
+    let Value::Array(cases) = json::parse(
+        include_bytes!("../../safe-bash-base-encoding-engine/src/z85-decode-cases.json"),
+        Default::default(),
+    )
+    .unwrap() else {
+        panic!("cases")
+    };
+    let bytes = |value: &Value| {
+        let Value::Array(values) = value else {
+            panic!("bytes")
+        };
+        values
+            .iter()
+            .map(|value| {
+                let Value::Number(value) = value else {
+                    panic!("byte")
+                };
+                value.to_string().parse::<u8>().unwrap()
+            })
+            .collect::<Vec<_>>()
+    };
+    let (mut shell, fs) = Shell::with_memory_fs();
+    for case in cases {
+        let input = bytes(case.get("input").unwrap());
+        fs.write_file("/encoded", &input).unwrap();
+        let flags = if case.get("ignore") == Some(&Value::Bool(true)) {
+            "-di"
+        } else {
+            "-d"
+        };
+        let result = shell
+            .exec(&format!("basenc --z85 {flags} /encoded"))
+            .unwrap();
+        let expected = bytes(case.get("stdout").unwrap());
+        let Value::String(stderr) = case.get("stderr").unwrap() else {
+            panic!("stderr")
+        };
+        let stderr = String::from_utf16(stderr).unwrap();
+        assert_eq!(
+            result.exit_code,
+            if stderr.is_empty() { 0 } else { 1 },
+            "{input:?}, {flags}"
+        );
+        assert_eq!(result.stdout.as_bytes(), expected, "{input:?}, {flags}");
+        assert_eq!(result.stderr, stderr, "{input:?}, {flags}");
+        assert!(!result.used_typescript_bridge);
+    }
+}

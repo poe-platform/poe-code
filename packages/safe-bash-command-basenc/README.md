@@ -13,4 +13,4 @@ const result = await shell.exec("printf hello | basenc --base64url");
 
 The module also exports `createBasencCommand`, its command-list factory, and typed options and limits.
 
-Select `--base64`, `--base64url`, `--base32`, `--base32hex`, `--base16`, `--base2msbf`, `--base2lsbf`, or `--z85`. Use `-d` to decode, `-i` to ignore non-alphabet characters, and `-w0` to disable the default 76-column wrapping. Base16 decoding accepts uppercase and lowercase hexadecimal digits. Decoding accepts line feeds; carriage returns require `-i`. Z85 encoding requires a multiple of four input bytes. Set `limits.maxInputBytes` to bound input consumption.
+Select `--base64`, `--base64url`, `--base32`, `--base32hex`, `--base16`, `--base2msbf`, `--base2lsbf`, or `--z85`. Use `-d` to decode, `-i` to ignore non-alphabet characters, and `-w0` to disable the default 76-column wrapping. Base16 decoding accepts uppercase and lowercase hexadecimal digits. Decoding accepts line feeds; carriage returns require `-i`. Z85 encoding requires a multiple of four input bytes. Z85 decoding rejects NUL bytes even with `-i`, matching GNU basenc. Set `limits.maxInputBytes` to bound input consumption.

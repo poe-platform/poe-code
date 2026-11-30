@@ -25,7 +25,7 @@ export async function z85(context: CommandContext, files: readonly string[], dec
         if (byte === 10) continue;
         const digit = symbols.indexOf(String.fromCharCode(byte));
         if (digit < 0) {
-          if (ignore) continue;
+          if (ignore && byte !== 0) continue;
           if (length) await output(context, buffer.slice(0, length));
           throw new PublicDiagnostic("invalid input");
         }

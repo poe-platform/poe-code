@@ -1,6 +1,7 @@
 import assert from "node:assert/strict";
 import test from "node:test";
 import {RustWasmBash} from "./index.js";
+import decodeCases from "../../safe-bash-base-encoding-engine/src/z85-decode-cases.json" with {type: "json"};
 
 test("Rust basenc encodes binary data and accepts lowercase hex without a bridge", async () => {
   const shell = new RustWasmBash({cwd: "/", forceNative: true});
@@ -21,5 +22,21 @@ test("Rust basenc encodes binary data and accepts lowercase hex without a bridge
     const incomplete = await shell.exec("printf hello | basenc --z85 -w0");
     assert.deepEqual([incomplete.exitCode, incomplete.stdout, incomplete.stderr], [1, "", "basenc: invalid input (length must be multiple of 4 characters)\n"]);
     assert.equal(shell._companion, null);
+  } finally {await shell.dispose();}
+});
+
+for (const runtime of ["TypeScript", "Rust"]) test(`${runtime} Z85 rejects NUL even with ignore-garbage`, async () => {
+  let shell;
+  if (runtime === "Rust") shell = new RustWasmBash({cwd: "/", forceNative: true});
+  else {
+    const {Shell, agentCommands, createMemoryFileSystem} = await import("@poe-platform/safe-bash");
+    shell = new Shell({fs: createMemoryFileSystem()}).use(agentCommands());
+  }
+  try {
+    for (const item of decodeCases) {
+      const result = await shell.exec(`basenc --z85 ${item.ignore ? "-di" : "-d"}`, {stdin: Uint8Array.from(item.input)});
+      assert.deepEqual([result.exitCode, [...result.stdoutBytes], result.stderr], [item.exitCode, item.stdout, item.stderr], JSON.stringify(item));
+    }
+    if (runtime === "Rust") assert.equal(shell._companion, null);
   } finally {await shell.dispose();}
 });

@@ -1485,7 +1485,7 @@ pub(super) fn run_base_cmd(
                         continue;
                     }
                     let Some(digit) = alphabet.iter().position(|&symbol| symbol == byte) else {
-                        if ignore_garbage {
+                        if ignore_garbage && byte != 0 {
                             continue;
                         }
                         valid = false;

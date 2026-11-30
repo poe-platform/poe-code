@@ -21,6 +21,7 @@ exports[`preserves PNG metadata 1/0/false 1`] = `
     "png:IHDR.color_type": "0 (Grayscale)",
     "png:IHDR.interlace_method": "1 (Adam7 method)",
     "png:IHDR.width,height": "17, 19",
+    "png:pHYs": "x_res=5669, y_res=0, units=1",
   },
   "resolution": {
     "unit": "inch",
@@ -57,6 +58,7 @@ exports[`preserves PNG metadata 1/0/true 1`] = `
     "png:IHDR.color_type": "0 (Grayscale)",
     "png:IHDR.interlace_method": "1 (Adam7 method)",
     "png:IHDR.width,height": "17, 19",
+    "png:pHYs": "x_res=5669, y_res=0, units=1",
   },
   "resolution": {
     "unit": "inch",
@@ -88,6 +90,7 @@ exports[`preserves PNG metadata 1/2/false 1`] = `
     "png:IHDR.color_type": "2 (Truecolor)",
     "png:IHDR.interlace_method": "1 (Adam7 method)",
     "png:IHDR.width,height": "17, 19",
+    "png:pHYs": "x_res=5669, y_res=0, units=1",
   },
   "resolution": {
     "unit": "inch",
@@ -122,6 +125,7 @@ exports[`preserves PNG metadata 1/2/true 1`] = `
     "png:IHDR.color_type": "2 (Truecolor)",
     "png:IHDR.interlace_method": "1 (Adam7 method)",
     "png:IHDR.width,height": "17, 19",
+    "png:pHYs": "x_res=5669, y_res=0, units=1",
   },
   "resolution": {
     "unit": "inch",
@@ -156,6 +160,7 @@ exports[`preserves PNG metadata 1/3/false 1`] = `
     "png:IHDR.interlace_method": "1 (Adam7 method)",
     "png:IHDR.width,height": "17, 19",
     "png:PLTE.number_colors": "1",
+    "png:pHYs": "x_res=5669, y_res=0, units=1",
   },
   "resolution": {
     "unit": "inch",
@@ -193,6 +198,7 @@ exports[`preserves PNG metadata 1/3/true 1`] = `
     "png:IHDR.interlace_method": "1 (Adam7 method)",
     "png:IHDR.width,height": "17, 19",
     "png:PLTE.number_colors": "1",
+    "png:pHYs": "x_res=5669, y_res=0, units=1",
   },
   "resolution": {
     "unit": "inch",
@@ -224,6 +230,7 @@ exports[`preserves PNG metadata 1/4/false 1`] = `
     "png:IHDR.color_type": "4 (GrayAlpha)",
     "png:IHDR.interlace_method": "1 (Adam7 method)",
     "png:IHDR.width,height": "17, 19",
+    "png:pHYs": "x_res=5669, y_res=0, units=1",
   },
   "resolution": {
     "unit": "inch",
@@ -258,6 +265,7 @@ exports[`preserves PNG metadata 1/4/true 1`] = `
     "png:IHDR.color_type": "4 (GrayAlpha)",
     "png:IHDR.interlace_method": "1 (Adam7 method)",
     "png:IHDR.width,height": "17, 19",
+    "png:pHYs": "x_res=5669, y_res=0, units=1",
   },
   "resolution": {
     "unit": "inch",
@@ -289,6 +297,7 @@ exports[`preserves PNG metadata 1/6/false 1`] = `
     "png:IHDR.color_type": "6 (RGBA)",
     "png:IHDR.interlace_method": "1 (Adam7 method)",
     "png:IHDR.width,height": "17, 19",
+    "png:pHYs": "x_res=5669, y_res=0, units=1",
   },
   "resolution": {
     "unit": "inch",
@@ -323,6 +332,7 @@ exports[`preserves PNG metadata 1/6/true 1`] = `
     "png:IHDR.color_type": "6 (RGBA)",
     "png:IHDR.interlace_method": "1 (Adam7 method)",
     "png:IHDR.width,height": "17, 19",
+    "png:pHYs": "x_res=5669, y_res=0, units=1",
   },
   "resolution": {
     "unit": "inch",
@@ -356,6 +366,7 @@ exports[`preserves PNG metadata 2/0/false 1`] = `
     "png:IHDR.color_type": "0 (Grayscale)",
     "png:IHDR.interlace_method": "0 (Not interlaced)",
     "png:IHDR.width,height": "17, 19",
+    "png:pHYs": "x_res=5669, y_res=0, units=1",
   },
   "resolution": {
     "unit": "inch",
@@ -392,6 +403,7 @@ exports[`preserves PNG metadata 2/0/true 1`] = `
     "png:IHDR.color_type": "0 (Grayscale)",
     "png:IHDR.interlace_method": "0 (Not interlaced)",
     "png:IHDR.width,height": "17, 19",
+    "png:pHYs": "x_res=5669, y_res=0, units=1",
   },
   "resolution": {
     "unit": "inch",
@@ -423,6 +435,7 @@ exports[`preserves PNG metadata 2/2/false 1`] = `
     "png:IHDR.color_type": "2 (Truecolor)",
     "png:IHDR.interlace_method": "0 (Not interlaced)",
     "png:IHDR.width,height": "17, 19",
+    "png:pHYs": "x_res=5669, y_res=0, units=1",
   },
   "resolution": {
     "unit": "inch",
@@ -457,6 +470,7 @@ exports[`preserves PNG metadata 2/2/true 1`] = `
     "png:IHDR.color_type": "2 (Truecolor)",
     "png:IHDR.interlace_method": "0 (Not interlaced)",
     "png:IHDR.width,height": "17, 19",
+    "png:pHYs": "x_res=5669, y_res=0, units=1",
   },
   "resolution": {
     "unit": "inch",
@@ -491,6 +505,7 @@ exports[`preserves PNG metadata 2/3/false 1`] = `
     "png:IHDR.interlace_method": "0 (Not interlaced)",
     "png:IHDR.width,height": "17, 19",
     "png:PLTE.number_colors": "1",
+    "png:pHYs": "x_res=5669, y_res=0, units=1",
   },
   "resolution": {
     "unit": "inch",
@@ -528,6 +543,7 @@ exports[`preserves PNG metadata 2/3/true 1`] = `
     "png:IHDR.interlace_method": "0 (Not interlaced)",
     "png:IHDR.width,height": "17, 19",
     "png:PLTE.number_colors": "1",
+    "png:pHYs": "x_res=5669, y_res=0, units=1",
   },
   "resolution": {
     "unit": "inch",
@@ -559,6 +575,7 @@ exports[`preserves PNG metadata 2/4/false 1`] = `
     "png:IHDR.color_type": "4 (GrayAlpha)",
     "png:IHDR.interlace_method": "0 (Not interlaced)",
     "png:IHDR.width,height": "17, 19",
+    "png:pHYs": "x_res=5669, y_res=0, units=1",
   },
   "resolution": {
     "unit": "inch",
@@ -593,6 +610,7 @@ exports[`preserves PNG metadata 2/4/true 1`] = `
     "png:IHDR.color_type": "4 (GrayAlpha)",
     "png:IHDR.interlace_method": "0 (Not interlaced)",
     "png:IHDR.width,height": "17, 19",
+    "png:pHYs": "x_res=5669, y_res=0, units=1",
   },
   "resolution": {
     "unit": "inch",
@@ -624,6 +642,7 @@ exports[`preserves PNG metadata 2/6/false 1`] = `
     "png:IHDR.color_type": "6 (RGBA)",
     "png:IHDR.interlace_method": "0 (Not interlaced)",
     "png:IHDR.width,height": "17, 19",
+    "png:pHYs": "x_res=5669, y_res=0, units=1",
   },
   "resolution": {
     "unit": "inch",
@@ -658,6 +677,7 @@ exports[`preserves PNG metadata 2/6/true 1`] = `
     "png:IHDR.color_type": "6 (RGBA)",
     "png:IHDR.interlace_method": "0 (Not interlaced)",
     "png:IHDR.width,height": "17, 19",
+    "png:pHYs": "x_res=5669, y_res=0, units=1",
   },
   "resolution": {
     "unit": "inch",
@@ -691,6 +711,7 @@ exports[`preserves PNG metadata 4/0/false 1`] = `
     "png:IHDR.color_type": "0 (Grayscale)",
     "png:IHDR.interlace_method": "0 (Not interlaced)",
     "png:IHDR.width,height": "17, 19",
+    "png:pHYs": "x_res=5669, y_res=0, units=1",
   },
   "resolution": {
     "unit": "inch",
@@ -727,6 +748,7 @@ exports[`preserves PNG metadata 4/0/true 1`] = `
     "png:IHDR.color_type": "0 (Grayscale)",
     "png:IHDR.interlace_method": "0 (Not interlaced)",
     "png:IHDR.width,height": "17, 19",
+    "png:pHYs": "x_res=5669, y_res=0, units=1",
   },
   "resolution": {
     "unit": "inch",
@@ -758,6 +780,7 @@ exports[`preserves PNG metadata 4/2/false 1`] = `
     "png:IHDR.color_type": "2 (Truecolor)",
     "png:IHDR.interlace_method": "0 (Not interlaced)",
     "png:IHDR.width,height": "17, 19",
+    "png:pHYs": "x_res=5669, y_res=0, units=1",
   },
   "resolution": {
     "unit": "inch",
@@ -792,6 +815,7 @@ exports[`preserves PNG metadata 4/2/true 1`] = `
     "png:IHDR.color_type": "2 (Truecolor)",
     "png:IHDR.interlace_method": "0 (Not interlaced)",
     "png:IHDR.width,height": "17, 19",
+    "png:pHYs": "x_res=5669, y_res=0, units=1",
   },
   "resolution": {
     "unit": "inch",
@@ -826,6 +850,7 @@ exports[`preserves PNG metadata 4/3/false 1`] = `
     "png:IHDR.interlace_method": "0 (Not interlaced)",
     "png:IHDR.width,height": "17, 19",
     "png:PLTE.number_colors": "1",
+    "png:pHYs": "x_res=5669, y_res=0, units=1",
   },
   "resolution": {
     "unit": "inch",
@@ -863,6 +888,7 @@ exports[`preserves PNG metadata 4/3/true 1`] = `
     "png:IHDR.interlace_method": "0 (Not interlaced)",
     "png:IHDR.width,height": "17, 19",
     "png:PLTE.number_colors": "1",
+    "png:pHYs": "x_res=5669, y_res=0, units=1",
   },
   "resolution": {
     "unit": "inch",
@@ -894,6 +920,7 @@ exports[`preserves PNG metadata 4/4/false 1`] = `
     "png:IHDR.color_type": "4 (GrayAlpha)",
     "png:IHDR.interlace_method": "0 (Not interlaced)",
     "png:IHDR.width,height": "17, 19",
+    "png:pHYs": "x_res=5669, y_res=0, units=1",
   },
   "resolution": {
     "unit": "inch",
@@ -928,6 +955,7 @@ exports[`preserves PNG metadata 4/4/true 1`] = `
     "png:IHDR.color_type": "4 (GrayAlpha)",
     "png:IHDR.interlace_method": "0 (Not interlaced)",
     "png:IHDR.width,height": "17, 19",
+    "png:pHYs": "x_res=5669, y_res=0, units=1",
   },
   "resolution": {
     "unit": "inch",
@@ -959,6 +987,7 @@ exports[`preserves PNG metadata 4/6/false 1`] = `
     "png:IHDR.color_type": "6 (RGBA)",
     "png:IHDR.interlace_method": "0 (Not interlaced)",
     "png:IHDR.width,height": "17, 19",
+    "png:pHYs": "x_res=5669, y_res=0, units=1",
   },
   "resolution": {
     "unit": "inch",
@@ -993,6 +1022,7 @@ exports[`preserves PNG metadata 4/6/true 1`] = `
     "png:IHDR.color_type": "6 (RGBA)",
     "png:IHDR.interlace_method": "0 (Not interlaced)",
     "png:IHDR.width,height": "17, 19",
+    "png:pHYs": "x_res=5669, y_res=0, units=1",
   },
   "resolution": {
     "unit": "inch",
@@ -1026,6 +1056,7 @@ exports[`preserves PNG metadata 8/0/false 1`] = `
     "png:IHDR.color_type": "0 (Grayscale)",
     "png:IHDR.interlace_method": "0 (Not interlaced)",
     "png:IHDR.width,height": "17, 19",
+    "png:pHYs": "x_res=5669, y_res=0, units=1",
   },
   "resolution": {
     "unit": "inch",
@@ -1062,6 +1093,7 @@ exports[`preserves PNG metadata 8/0/true 1`] = `
     "png:IHDR.color_type": "0 (Grayscale)",
     "png:IHDR.interlace_method": "0 (Not interlaced)",
     "png:IHDR.width,height": "17, 19",
+    "png:pHYs": "x_res=5669, y_res=0, units=1",
   },
   "resolution": {
     "unit": "inch",
@@ -1093,6 +1125,7 @@ exports[`preserves PNG metadata 8/2/false 1`] = `
     "png:IHDR.color_type": "2 (Truecolor)",
     "png:IHDR.interlace_method": "0 (Not interlaced)",
     "png:IHDR.width,height": "17, 19",
+    "png:pHYs": "x_res=5669, y_res=0, units=1",
   },
   "resolution": {
     "unit": "inch",
@@ -1127,6 +1160,7 @@ exports[`preserves PNG metadata 8/2/true 1`] = `
     "png:IHDR.color_type": "2 (Truecolor)",
     "png:IHDR.interlace_method": "0 (Not interlaced)",
     "png:IHDR.width,height": "17, 19",
+    "png:pHYs": "x_res=5669, y_res=0, units=1",
   },
   "resolution": {
     "unit": "inch",
@@ -1161,6 +1195,7 @@ exports[`preserves PNG metadata 8/3/false 1`] = `
     "png:IHDR.interlace_method": "0 (Not interlaced)",
     "png:IHDR.width,height": "17, 19",
     "png:PLTE.number_colors": "1",
+    "png:pHYs": "x_res=5669, y_res=0, units=1",
   },
   "resolution": {
     "unit": "inch",
@@ -1198,6 +1233,7 @@ exports[`preserves PNG metadata 8/3/true 1`] = `
     "png:IHDR.interlace_method": "0 (Not interlaced)",
     "png:IHDR.width,height": "17, 19",
     "png:PLTE.number_colors": "1",
+    "png:pHYs": "x_res=5669, y_res=0, units=1",
   },
   "resolution": {
     "unit": "inch",
@@ -1229,6 +1265,7 @@ exports[`preserves PNG metadata 8/4/false 1`] = `
     "png:IHDR.color_type": "4 (GrayAlpha)",
     "png:IHDR.interlace_method": "0 (Not interlaced)",
     "png:IHDR.width,height": "17, 19",
+    "png:pHYs": "x_res=5669, y_res=0, units=1",
   },
   "resolution": {
     "unit": "inch",
@@ -1263,6 +1300,7 @@ exports[`preserves PNG metadata 8/4/true 1`] = `
     "png:IHDR.color_type": "4 (GrayAlpha)",
     "png:IHDR.interlace_method": "0 (Not interlaced)",
     "png:IHDR.width,height": "17, 19",
+    "png:pHYs": "x_res=5669, y_res=0, units=1",
   },
   "resolution": {
     "unit": "inch",
@@ -1294,6 +1332,7 @@ exports[`preserves PNG metadata 8/6/false 1`] = `
     "png:IHDR.color_type": "6 (RGBA)",
     "png:IHDR.interlace_method": "0 (Not interlaced)",
     "png:IHDR.width,height": "17, 19",
+    "png:pHYs": "x_res=5669, y_res=0, units=1",
   },
   "resolution": {
     "unit": "inch",
@@ -1328,6 +1367,7 @@ exports[`preserves PNG metadata 8/6/true 1`] = `
     "png:IHDR.color_type": "6 (RGBA)",
     "png:IHDR.interlace_method": "0 (Not interlaced)",
     "png:IHDR.width,height": "17, 19",
+    "png:pHYs": "x_res=5669, y_res=0, units=1",
   },
   "resolution": {
     "unit": "inch",
@@ -1359,6 +1399,7 @@ exports[`preserves PNG metadata 16/0/false 1`] = `
     "png:IHDR.color_type": "0 (Grayscale)",
     "png:IHDR.interlace_method": "0 (Not interlaced)",
     "png:IHDR.width,height": "17, 19",
+    "png:pHYs": "x_res=5669, y_res=0, units=1",
   },
   "resolution": {
     "unit": "inch",
@@ -1393,6 +1434,7 @@ exports[`preserves PNG metadata 16/0/true 1`] = `
     "png:IHDR.color_type": "0 (Grayscale)",
     "png:IHDR.interlace_method": "0 (Not interlaced)",
     "png:IHDR.width,height": "17, 19",
+    "png:pHYs": "x_res=5669, y_res=0, units=1",
   },
   "resolution": {
     "unit": "inch",
@@ -1424,6 +1466,7 @@ exports[`preserves PNG metadata 16/2/false 1`] = `
     "png:IHDR.color_type": "2 (Truecolor)",
     "png:IHDR.interlace_method": "0 (Not interlaced)",
     "png:IHDR.width,height": "17, 19",
+    "png:pHYs": "x_res=5669, y_res=0, units=1",
   },
   "resolution": {
     "unit": "inch",
@@ -1458,6 +1501,7 @@ exports[`preserves PNG metadata 16/2/true 1`] = `
     "png:IHDR.color_type": "2 (Truecolor)",
     "png:IHDR.interlace_method": "0 (Not interlaced)",
     "png:IHDR.width,height": "17, 19",
+    "png:pHYs": "x_res=5669, y_res=0, units=1",
   },
   "resolution": {
     "unit": "inch",
@@ -1492,6 +1536,7 @@ exports[`preserves PNG metadata 16/3/false 1`] = `
     "png:IHDR.interlace_method": "0 (Not interlaced)",
     "png:IHDR.width,height": "17, 19",
     "png:PLTE.number_colors": "1",
+    "png:pHYs": "x_res=5669, y_res=0, units=1",
   },
   "resolution": {
     "unit": "inch",
@@ -1529,6 +1574,7 @@ exports[`preserves PNG metadata 16/3/true 1`] = `
     "png:IHDR.interlace_method": "0 (Not interlaced)",
     "png:IHDR.width,height": "17, 19",
     "png:PLTE.number_colors": "1",
+    "png:pHYs": "x_res=5669, y_res=0, units=1",
   },
   "resolution": {
     "unit": "inch",
@@ -1560,6 +1606,7 @@ exports[`preserves PNG metadata 16/4/false 1`] = `
     "png:IHDR.color_type": "4 (GrayAlpha)",
     "png:IHDR.interlace_method": "0 (Not interlaced)",
     "png:IHDR.width,height": "17, 19",
+    "png:pHYs": "x_res=5669, y_res=0, units=1",
   },
   "resolution": {
     "unit": "inch",
@@ -1594,6 +1641,7 @@ exports[`preserves PNG metadata 16/4/true 1`] = `
     "png:IHDR.color_type": "4 (GrayAlpha)",
     "png:IHDR.interlace_method": "0 (Not interlaced)",
     "png:IHDR.width,height": "17, 19",
+    "png:pHYs": "x_res=5669, y_res=0, units=1",
   },
   "resolution": {
     "unit": "inch",
@@ -1625,6 +1673,7 @@ exports[`preserves PNG metadata 16/6/false 1`] = `
     "png:IHDR.color_type": "6 (RGBA)",
     "png:IHDR.interlace_method": "0 (Not interlaced)",
     "png:IHDR.width,height": "17, 19",
+    "png:pHYs": "x_res=5669, y_res=0, units=1",
   },
   "resolution": {
     "unit": "inch",
@@ -1659,6 +1708,7 @@ exports[`preserves PNG metadata 16/6/true 1`] = `
     "png:IHDR.color_type": "6 (RGBA)",
     "png:IHDR.interlace_method": "0 (Not interlaced)",
     "png:IHDR.width,height": "17, 19",
+    "png:pHYs": "x_res=5669, y_res=0, units=1",
   },
   "resolution": {
     "unit": "inch",

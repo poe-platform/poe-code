@@ -26,6 +26,15 @@ test("stdbuf preserves command arguments and child exit status", async t => {
   assert.equal((await shell.exec("myfn() { echo function; }; stdbuf -o0 myfn")).exitCode, 127);
 });
 
+for (const character of ["é", "😀", "𐐀"]) test(`stdbuf preserves ${character} in invalid-option diagnostics`, async t => {
+  const shell = new Shell({ fs: createMemoryFileSystem() }).use(agentCommands());
+  t.after(() => shell.dispose());
+  const result = await shell.exec(`stdbuf -${character}rest echo hidden`);
+  assert.equal(result.exitCode, 125);
+  assert.equal(result.stdout, "");
+  assert.equal(result.stderr, `stdbuf: invalid option -- '${character}'\n`);
+});
+
 test("configured stdbuf limits are applied by agentCommands", async t => {
   const shell = new Shell({ fs: createMemoryFileSystem() }).use(agentCommands({ stdbuf: { limits: { maxArgumentBytes: 6 } } }));
   t.after(() => shell.dispose());

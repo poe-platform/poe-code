@@ -53,6 +53,19 @@ for (const args of [
   assert.ok(result.stderr.startsWith("stdbuf: "));
 });
 
+for (const [option, message] of [
+  ["-érest", "invalid option -- 'é'"],
+  ["-😀rest", "invalid option -- '😀'"],
+  ["-𐐀rest", "invalid option -- '𐐀'"],
+  ["-o😀", "invalid mode '😀'"],
+  ["--😀", "unrecognized option '--😀'"],
+] as const) test(`preserves Unicode in diagnostics for ${option} without running a child`, async () => {
+  const result = await fixture([option, "echo", "hidden"]).run();
+  assert.deepEqual(result, {
+    exitCode: 125, stdout: "", stderr: `stdbuf: ${message}\n`, invoked: false,
+  });
+});
+
 test("forwards owned byte arguments, streams, signal, and child status", async () => {
   const argumentValues = createCommandArguments(["-oL", "probe", shellValueFromBytes(Uint8Array.of(255, 254)), "--help", "a; echo injected"]);
   const invocation = fixture([], { args: argumentValues.args, argumentValues, stdinIsDefault: false });

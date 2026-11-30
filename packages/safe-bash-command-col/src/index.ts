@@ -20,7 +20,9 @@ export function createColCommand(options: ColCommandsOptions = {}): CommandDefin
     }, false, undefined, undefined, (flag, value) => {
       if (flag === "h" || flag === "x") tabs = flag === "h";
       if (flag === "l") {
-        const trimmed = value!.trimStart();
+        let start = 0;
+        while (start < value!.length && " \t\n\r\v\f".includes(value![start]!)) start++;
+        const trimmed = value!.slice(start);
         const digits = trimmed.startsWith("+") ? trimmed.slice(1) : trimmed;
         bufferLines = Number(digits);
         if (!digits || [...digits].some(char => char < "0" || char > "9") || !Number.isInteger(bufferLines) || bufferLines > 0xffffffff) {

@@ -185,7 +185,7 @@ pub(super) fn run(
                     let Some(value) = value else {
                         return fail("option requires an argument -- 'l'");
                     };
-                    let trimmed = value.trim_start();
+                    let trimmed = value.trim_start_matches([' ', '\t', '\n', '\r', '\u{b}', '\u{c}']);
                     let digits = trimmed.strip_prefix('+').unwrap_or(trimmed);
                     let Ok(lines) = digits.parse::<u32>() else {
                         return fail("bad -l argument");

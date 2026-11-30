@@ -4,6 +4,7 @@ import { createMemoryFileSystem } from "@poe-code/safe-fs";
 import { toByteSource, type ByteSource } from "safe-bash-contracts";
 import { createColCommand, type ColCommandsOptions } from "./index.js";
 import cases from "./lines-cases.json" with { type: "json" };
+import whitespaceCases from "./line-whitespace-cases.json" with { type: "json" };
 
 async function run(args: string[], input: string | ByteSource, options: ColCommandsOptions = {}) {
   const stdout: Uint8Array[] = [], stderr: Uint8Array[] = [];
@@ -29,6 +30,19 @@ for (const c of cases) test(`col line buffer: ${c.name}`, async () => {
 test("col validates every line count", async () => {
   for (const args of [["-l"], ["--lines"], ["--lines="], ["-l-1"], ["-l1.5"], ["-lno"], ["-l4294967296"], ["-l", "1 "], ["-lbad", "-l1"]]) {
     assert.equal((await run(args, "ab\bc\n")).exitCode, 1, args.join(" "));
+  }
+});
+
+// Native BSD col rejects non-ASCII whitespace in its integer argument.
+for (const item of whitespaceCases) test(`col line-count whitespace: ${item.name}`, async () => {
+  for (const args of [["-l", item.value], [`-l${item.value}`], [`--lines=${item.value}`]]) {
+    const input: ByteSource = item.exitCode === 0 ? toByteSource("x\n") : {
+      [Symbol.asyncIterator]() { assert.fail("invalid arguments must not consume input"); },
+    };
+    const result = await run(args, input);
+    assert.deepEqual([result.exitCode, result.stdout], [item.exitCode, item.stdout]);
+    if (item.exitCode === 0) assert.equal(result.stderr, "");
+    else assert.ok(result.stderr.startsWith("col: bad -l argument"));
   }
 });
 

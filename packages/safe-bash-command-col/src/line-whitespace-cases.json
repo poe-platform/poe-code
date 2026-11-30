@@ -1,0 +1,182 @@
+[
+  {
+    "name": "U+0020",
+    "value": " 1",
+    "exitCode": 0,
+    "stdout": "x\n"
+  },
+  {
+    "name": "U+0009",
+    "value": "\t1",
+    "exitCode": 0,
+    "stdout": "x\n"
+  },
+  {
+    "name": "U+000A",
+    "value": "\n1",
+    "exitCode": 0,
+    "stdout": "x\n"
+  },
+  {
+    "name": "U+000B",
+    "value": "\u000b1",
+    "exitCode": 0,
+    "stdout": "x\n"
+  },
+  {
+    "name": "U+000C",
+    "value": "\f1",
+    "exitCode": 0,
+    "stdout": "x\n"
+  },
+  {
+    "name": "U+000D",
+    "value": "\r1",
+    "exitCode": 0,
+    "stdout": "x\n"
+  },
+  {
+    "name": "U+0085",
+    "value": "\u00851",
+    "exitCode": 1,
+    "stdout": ""
+  },
+  {
+    "name": "U+00A0",
+    "value": "\u00a01",
+    "exitCode": 1,
+    "stdout": ""
+  },
+  {
+    "name": "U+1680",
+    "value": "\u16801",
+    "exitCode": 1,
+    "stdout": ""
+  },
+  {
+    "name": "U+2000",
+    "value": "\u20001",
+    "exitCode": 1,
+    "stdout": ""
+  },
+  {
+    "name": "U+2001",
+    "value": "\u20011",
+    "exitCode": 1,
+    "stdout": ""
+  },
+  {
+    "name": "U+2002",
+    "value": "\u20021",
+    "exitCode": 1,
+    "stdout": ""
+  },
+  {
+    "name": "U+2003",
+    "value": "\u20031",
+    "exitCode": 1,
+    "stdout": ""
+  },
+  {
+    "name": "U+2004",
+    "value": "\u20041",
+    "exitCode": 1,
+    "stdout": ""
+  },
+  {
+    "name": "U+2005",
+    "value": "\u20051",
+    "exitCode": 1,
+    "stdout": ""
+  },
+  {
+    "name": "U+2006",
+    "value": "\u20061",
+    "exitCode": 1,
+    "stdout": ""
+  },
+  {
+    "name": "U+2007",
+    "value": "\u20071",
+    "exitCode": 1,
+    "stdout": ""
+  },
+  {
+    "name": "U+2008",
+    "value": "\u20081",
+    "exitCode": 1,
+    "stdout": ""
+  },
+  {
+    "name": "U+2009",
+    "value": "\u20091",
+    "exitCode": 1,
+    "stdout": ""
+  },
+  {
+    "name": "U+200A",
+    "value": "\u200a1",
+    "exitCode": 1,
+    "stdout": ""
+  },
+  {
+    "name": "U+2028",
+    "value": "\u20281",
+    "exitCode": 1,
+    "stdout": ""
+  },
+  {
+    "name": "U+2029",
+    "value": "\u20291",
+    "exitCode": 1,
+    "stdout": ""
+  },
+  {
+    "name": "U+202F",
+    "value": "\u202f1",
+    "exitCode": 1,
+    "stdout": ""
+  },
+  {
+    "name": "U+205F",
+    "value": "\u205f1",
+    "exitCode": 1,
+    "stdout": ""
+  },
+  {
+    "name": "U+3000",
+    "value": "\u30001",
+    "exitCode": 1,
+    "stdout": ""
+  },
+  {
+    "name": "U+FEFF",
+    "value": "\ufeff1",
+    "exitCode": 1,
+    "stdout": ""
+  },
+  {
+    "name": "' \\t\\n+001'",
+    "value": " \t\n+001",
+    "exitCode": 0,
+    "stdout": "x\n"
+  },
+  {
+    "name": "' \\xa0+1'",
+    "value": " \u00a0+1",
+    "exitCode": 1,
+    "stdout": ""
+  },
+  {
+    "name": "'1\\xa0'",
+    "value": "1\u00a0",
+    "exitCode": 1,
+    "stdout": ""
+  },
+  {
+    "name": "'+\\t1'",
+    "value": "+\t1",
+    "exitCode": 1,
+    "stdout": ""
+  }
+]

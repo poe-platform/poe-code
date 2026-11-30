@@ -160,6 +160,41 @@ export function parseRustPattern(source: string, ignoreCase: boolean, maximumDep
       return negate ? !found : found;
     } };
   };
+  const yqInterval = (start: number): { minimum: number; maximum: number; end: number } | undefined => {
+    let end = start + 1;
+    const count = (): number | undefined => {
+      const begin = end;
+      while (source[end] && source[end]! >= "0" && source[end]! <= "9") end++;
+      if (begin === end || source[begin] === "0" && end > begin + 1) return;
+      return Math.min(1001, Number(source.slice(begin, end)));
+    };
+    const minimum = count();
+    if (minimum === undefined) return;
+    let maximum: number | undefined = minimum;
+    if (source[end] === ",") { end++; maximum = source[end] === "}" ? Infinity : count(); }
+    if (maximum === undefined || source[end] !== "}") return;
+    end++;
+    if (minimum > 1000 || maximum !== Infinity && maximum > 1000 || maximum < minimum) {
+      fail(`error parsing regexp: invalid repeat count: \`${source.slice(start, end)}\``, start);
+    }
+    return { minimum, maximum, end };
+  };
+  const yqRepeatValid = (node: Node): boolean => {
+    const pending: [Node, number][] = [[node, 1000]];
+    while (pending.length) {
+      const [current, limit] = pending.pop()!;
+      if (current.type === "repeat") {
+        const count = current.maximum === Infinity ? current.minimum : current.maximum;
+        if (current.maximum === 0) continue;
+        if (count > limit) return false;
+        pending.push([current.node, count > 0 ? Math.floor(limit / count) : limit]);
+      } else if (current.type === "group") pending.push([current.node, limit]);
+      else if (current.type === "sequence" || current.type === "alternate") {
+        for (const child of current.nodes) pending.push([child, limit]);
+      }
+    }
+    return true;
+  };
   const atom = (): Node => {
     skip(); const atomStart = at, char = scalar();
     if (char === "(") {
@@ -254,6 +289,11 @@ export function parseRustPattern(source: string, ignoreCase: boolean, maximumDep
     }
     if (char === ".") { const all = flags.has("s"); return { type: "character", accepts: value => all || value !== "\n" }; }
     if (char === "^" || char === "$") return { type: char === "^" ? "begin" : "end", multiline: flags.has("m"), strict: true };
+    if (dialect === "yq" && ("*+?".includes(char) || char === "{" && yqInterval(atomStart))) {
+      let end = char === "{" ? yqInterval(atomStart)!.end : at;
+      if (source[end] === "?") end++;
+      fail(`error parsing regexp: missing argument to repetition operator: \`${source.slice(atomStart, end)}\``, atomStart);
+    }
     if ("*+?".includes(char)) fail("Target of repeat operator is invalid", atomStart);
     return literal(char);
   };
@@ -262,6 +302,11 @@ export function parseRustPattern(source: string, ignoreCase: boolean, maximumDep
     if (quantifier === "*" || quantifier === "+" || quantifier === "?") {
       if (node.type === "empty") fail("Target of repeat operator is invalid", at);
       at++; node = { type: "repeat", node, minimum: quantifier === "+" ? 1 : 0, maximum: quantifier === "?" ? 1 : Infinity };
+    } else if (quantifier === "{" && dialect === "yq") {
+      const interval = yqInterval(at);
+      if (!interval) return node;
+      at = interval.end;
+      node = { type: "repeat", node, minimum: interval.minimum, maximum: interval.maximum };
     } else if (quantifier === "{") {
       at++; const begin = at; while (source[at] && source[at]! >= "0" && source[at]! <= "9") at++;
       const hasMinimum = begin !== at, minimum = Number(source.slice(begin, at)); let maximum = minimum;
@@ -275,7 +320,17 @@ export function parseRustPattern(source: string, ignoreCase: boolean, maximumDep
     if (node.type === "repeat") {
       node.lazy = flags.has("U");
       if (source[at] === "?") { node.lazy = !node.lazy; at++; }
-      else if (source[at] === "+") { node = { type: "atomic", node }; at++; }
+      else if (source[at] === "+" && dialect !== "yq") { node = { type: "atomic", node }; at++; }
+      if (dialect === "yq" && quantifier === "{" && node.type === "repeat" && (node.minimum >= 2 || node.maximum !== Infinity && node.maximum >= 2) && !yqRepeatValid(node)) {
+        fail(`error parsing regexp: invalid repeat count: \`${source.slice(quantifierStart, at)}\``, quantifierStart);
+      }
+    }
+    if (dialect === "yq" && at !== quantifierStart) {
+      let end = source[at] === "{" ? yqInterval(at)?.end : source[at] && "*+?".includes(source[at]!) ? at + 1 : undefined;
+      if (end !== undefined) {
+        if (source[end] === "?") end++;
+        fail(`error parsing regexp: invalid nested repetition operator: \`${source.slice(quantifierStart, end)}\``, quantifierStart);
+      }
     }
     if (source[at] && "*+?".includes(source[at]!)) fail("Target of repeat operator is invalid", at);
     return node;

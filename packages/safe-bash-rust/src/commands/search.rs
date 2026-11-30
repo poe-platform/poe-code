@@ -1700,10 +1700,25 @@ fn parse_rx_branches(
             }
             '\\' if strict_ere => return Err("trailing backslash in regular expression".into()),
             c @ ('{' | '}')
-                if yq && (c == '}' || parse_quantifier(&chars[idx..]).is_none()) =>
+                if yq && (c == '}' || parse_yq_quantifier(&chars[idx..])?.is_none()) =>
             {
                 idx += 1;
                 RxAtom::Char(c)
+            }
+            '*' | '+' | '?' | '{' if yq => {
+                let mut end = if chars[idx] == '{' {
+                    idx + parse_yq_quantifier(&chars[idx..])?.unwrap().2
+                } else {
+                    idx + 1
+                };
+                if chars.get(end) == Some(&'?') {
+                    end += 1;
+                }
+                let operator: String = chars[idx..end].iter().collect();
+                return Err(format!(
+                    "error parsing regexp: missing argument to repetition operator: `{operator}`"
+                )
+                .into());
             }
             '*' | '+' | '?' | '{' | '}' if strict_ere => {
                 return Err("quantifier without an expression".into());
@@ -2237,7 +2252,13 @@ fn parse_rx_branches(
                     idx += 1;
                 }
                 '{' => {
-                    if mdq {
+                    if yq {
+                        if let Some((low, high, consumed)) = parse_yq_quantifier(&chars[idx..])? {
+                            min = low;
+                            max = high;
+                            idx += consumed;
+                        }
+                    } else if mdq {
                         let mut at = idx + 1;
                         let count = |at: &mut usize| {
                             let begin = *at;
@@ -2355,10 +2376,36 @@ fn parse_rx_branches(
                     "Target of repeat operator is invalid",
                 ));
             }
-            if strict_ere
-                && matches!(chars.get(idx), Some('*' | '+' | '?' | '{'))
-                && (!yq || chars[idx] != '{' || parse_quantifier(&chars[idx..]).is_some())
-            {
+            if yq && idx != before_quantifier {
+                if chars[before_quantifier] == '{'
+                    && (min >= 2 || max.is_some_and(|n| n >= 2))
+                    && !yq_repeat_valid(&atom, max.unwrap_or(min), &parsed.groups)
+                {
+                    let operator: String = chars[before_quantifier..idx].iter().collect();
+                    return Err(format!(
+                        "error parsing regexp: invalid repeat count: `{operator}`"
+                    )
+                    .into());
+                }
+                let next = match chars.get(idx) {
+                    Some('*' | '+' | '?') => Some(idx + 1),
+                    Some('{') => {
+                        parse_yq_quantifier(&chars[idx..])?.map(|(_, _, consumed)| idx + consumed)
+                    }
+                    _ => None,
+                };
+                if let Some(mut end) = next {
+                    if chars.get(end) == Some(&'?') {
+                        end += 1;
+                    }
+                    let operator: String = chars[before_quantifier..end].iter().collect();
+                    return Err(format!(
+                        "error parsing regexp: invalid nested repetition operator: `{operator}`"
+                    )
+                    .into());
+                }
+            }
+            if strict_ere && !yq && matches!(chars.get(idx), Some('*' | '+' | '?' | '{')) {
                 return Err("nested quantifier is not supported".into());
             }
             let stacked = rg
@@ -2438,6 +2485,70 @@ fn parse_rx_branches(
     alts.push(out);
     parsed.root = alts;
     Ok(parsed)
+}
+
+// Go treats malformed intervals (including leading zeroes) as literal braces.
+fn parse_yq_quantifier(
+    chars: &[char],
+) -> Result<Option<(usize, Option<usize>, usize)>, RxParseError> {
+    let mut at = 1;
+    let count = |at: &mut usize| {
+        let start = *at;
+        let mut value = 0usize;
+        while let Some(c) = chars.get(*at).filter(|c| c.is_ascii_digit()) {
+            value = value
+                .saturating_mul(10)
+                .saturating_add(*c as usize - '0' as usize);
+            *at += 1;
+        }
+        (start != *at && (chars[start] != '0' || *at == start + 1)).then_some(value)
+    };
+    let Some(min) = count(&mut at) else {
+        return Ok(None);
+    };
+    let max = if chars.get(at) == Some(&',') {
+        at += 1;
+        if chars.get(at) == Some(&'}') {
+            None
+        } else if let Some(max) = count(&mut at) {
+            Some(max)
+        } else {
+            return Ok(None);
+        }
+    } else {
+        Some(min)
+    };
+    if chars.get(at) != Some(&'}') {
+        return Ok(None);
+    }
+    at += 1;
+    if min > 1000 || max.is_some_and(|max| max > 1000 || max < min) {
+        let operator: String = chars[..at].iter().collect();
+        return Err(format!("error parsing regexp: invalid repeat count: `{operator}`").into());
+    }
+    Ok(Some((min, max, at)))
+}
+
+fn yq_repeat_valid(atom: &RxAtom, count: usize, groups: &[RxBranches]) -> bool {
+    if count == 0 {
+        return true;
+    }
+    let mut pending = vec![(atom, 1000 / count)];
+    while let Some((atom, limit)) = pending.pop() {
+        if let RxAtom::Group { index, .. } = atom {
+            for token in groups[*index].iter().flatten() {
+                if token.max == Some(0) {
+                    continue;
+                }
+                let count = token.max.unwrap_or(token.min);
+                if count > limit {
+                    return false;
+                }
+                pending.push((&token.atom, if count > 0 { limit / count } else { limit }));
+            }
+        }
+    }
+    true
 }
 
 fn parse_quantifier(chars: &[char]) -> Option<(usize, Option<usize>, usize)> {

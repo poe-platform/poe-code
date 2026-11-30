@@ -1,0 +1,1565 @@
+{
+  "native": "Mike yq 4.54.3",
+  "cases": [
+    {
+      "name": "match a{1000} on \"aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa\"",
+      "args": [
+        "-o=json",
+        "-I=0",
+        "match(\"a{1000}\";\"g\")"
+      ],
+      "input": "\"aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa\"\n",
+      "exitCode": 0,
+      "stdout": "{\"string\":\"aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa\",\"offset\":0,\"length\":1000,\"captures\":[]}\n",
+      "stderr": ""
+    },
+    {
+      "name": "capture a{1000} on \"aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa\"",
+      "args": [
+        "-o=json",
+        "-I=0",
+        "capture(\"(?P<value>a{1000})\")"
+      ],
+      "input": "\"aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa\"\n",
+      "exitCode": 0,
+      "stdout": "{\"value\":\"aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa\"}\n",
+      "stderr": ""
+    },
+    {
+      "name": "match (a{10}){100} on \"aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa\"",
+      "args": [
+        "-o=json",
+        "-I=0",
+        "match(\"(a{10}){100}\";\"g\")"
+      ],
+      "input": "\"aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa\"\n",
+      "exitCode": 0,
+      "stdout": "{\"string\":\"aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa\",\"offset\":0,\"length\":1000,\"captures\":[{\"string\":\"aaaaaaaaaa\",\"offset\":990,\"length\":10}]}\n",
+      "stderr": ""
+    },
+    {
+      "name": "capture (a{10}){100} on \"aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa\"",
+      "args": [
+        "-o=json",
+        "-I=0",
+        "capture(\"(?P<value>(a{10}){100})\")"
+      ],
+      "input": "\"aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa\"\n",
+      "exitCode": 0,
+      "stdout": "{\"value\":\"aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa\",\"\":\"aaaaaaaaaa\"}\n",
+      "stderr": ""
+    },
+    {
+      "name": "match a{1001}? on \"a\"",
+      "args": [
+        "-o=json",
+        "-I=0",
+        "match(\"a{1001}?\";\"g\")"
+      ],
+      "input": "\"a\"\n",
+      "exitCode": 1,
+      "stdout": "",
+      "stderr": "Error: error parsing regexp: invalid repeat count: `{1001}`\n"
+    },
+    {
+      "name": "capture a{1001}? on \"a\"",
+      "args": [
+        "-o=json",
+        "-I=0",
+        "capture(\"(?P<value>a{1001}?)\")"
+      ],
+      "input": "\"a\"\n",
+      "exitCode": 1,
+      "stdout": "",
+      "stderr": "Error: error parsing regexp: invalid repeat count: `{1001}`\n"
+    },
+    {
+      "name": "match a{0,99999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999} on \"a\"",
+      "args": [
+        "-o=json",
+        "-I=0",
+        "match(\"a{0,99999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999}\";\"g\")"
+      ],
+      "input": "\"a\"\n",
+      "exitCode": 1,
+      "stdout": "",
+      "stderr": "Error: error parsing regexp: invalid repeat count: `{0,99999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999}`\n"
+    },
+    {
+      "name": "capture a{0,99999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999} on \"a\"",
+      "args": [
+        "-o=json",
+        "-I=0",
+        "capture(\"(?P<value>a{0,99999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999})\")"
+      ],
+      "input": "\"a\"\n",
+      "exitCode": 1,
+      "stdout": "",
+      "stderr": "Error: error parsing regexp: invalid repeat count: `{0,99999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999}`\n"
+    },
+    {
+      "name": "match a{0,1} on \"a\"",
+      "args": [
+        "-o=json",
+        "-I=0",
+        "match(\"a{0,1}\";\"g\")"
+      ],
+      "input": "\"a\"\n",
+      "exitCode": 0,
+      "stdout": "{\"string\":\"a\",\"offset\":0,\"length\":1,\"captures\":[]}\n",
+      "stderr": ""
+    },
+    {
+      "name": "capture a{0,1} on \"a\"",
+      "args": [
+        "-o=json",
+        "-I=0",
+        "capture(\"(?P<value>a{0,1})\")"
+      ],
+      "input": "\"a\"\n",
+      "exitCode": 0,
+      "stdout": "{\"value\":\"a\"}\n",
+      "stderr": ""
+    },
+    {
+      "name": "match (a{1000}){0,1} on \"a\"",
+      "args": [
+        "-o=json",
+        "-I=0",
+        "match(\"(a{1000}){0,1}\";\"g\")"
+      ],
+      "input": "\"a\"\n",
+      "exitCode": 0,
+      "stdout": "{\"string\":\"\",\"offset\":0,\"length\":0,\"captures\":[{\"string\":null,\"offset\":-1,\"length\":0}]}\n{\"string\":\"\",\"offset\":1,\"length\":0,\"captures\":[{\"string\":null,\"offset\":-1,\"length\":0}]}\n",
+      "stderr": ""
+    },
+    {
+      "name": "capture (a{1000}){0,1} on \"a\"",
+      "args": [
+        "-o=json",
+        "-I=0",
+        "capture(\"(?P<value>(a{1000}){0,1})\")"
+      ],
+      "input": "\"a\"\n",
+      "exitCode": 0,
+      "stdout": "{\"value\":\"\",\"\":null}\n",
+      "stderr": ""
+    },
+    {
+      "name": "match a{2}* on \"a\"",
+      "args": [
+        "-o=json",
+        "-I=0",
+        "match(\"a{2}*\";\"g\")"
+      ],
+      "input": "\"a\"\n",
+      "exitCode": 1,
+      "stdout": "",
+      "stderr": "Error: error parsing regexp: invalid nested repetition operator: `{2}*`\n"
+    },
+    {
+      "name": "capture a{2}* on \"a\"",
+      "args": [
+        "-o=json",
+        "-I=0",
+        "capture(\"(?P<value>a{2}*)\")"
+      ],
+      "input": "\"a\"\n",
+      "exitCode": 1,
+      "stdout": "",
+      "stderr": "Error: error parsing regexp: invalid nested repetition operator: `{2}*`\n"
+    },
+    {
+      "name": "match a{2}+ on \"a\"",
+      "args": [
+        "-o=json",
+        "-I=0",
+        "match(\"a{2}+\";\"g\")"
+      ],
+      "input": "\"a\"\n",
+      "exitCode": 1,
+      "stdout": "",
+      "stderr": "Error: error parsing regexp: invalid nested repetition operator: `{2}+`\n"
+    },
+    {
+      "name": "capture a{2}+ on \"a\"",
+      "args": [
+        "-o=json",
+        "-I=0",
+        "capture(\"(?P<value>a{2}+)\")"
+      ],
+      "input": "\"a\"\n",
+      "exitCode": 1,
+      "stdout": "",
+      "stderr": "Error: error parsing regexp: invalid nested repetition operator: `{2}+`\n"
+    },
+    {
+      "name": "match a{2}?+ on \"a\"",
+      "args": [
+        "-o=json",
+        "-I=0",
+        "match(\"a{2}?+\";\"g\")"
+      ],
+      "input": "\"a\"\n",
+      "exitCode": 1,
+      "stdout": "",
+      "stderr": "Error: error parsing regexp: invalid nested repetition operator: `{2}?+`\n"
+    },
+    {
+      "name": "capture a{2}?+ on \"a\"",
+      "args": [
+        "-o=json",
+        "-I=0",
+        "capture(\"(?P<value>a{2}?+)\")"
+      ],
+      "input": "\"a\"\n",
+      "exitCode": 1,
+      "stdout": "",
+      "stderr": "Error: error parsing regexp: invalid nested repetition operator: `{2}?+`\n"
+    },
+    {
+      "name": "match ((a{1000}){0,}){1000} on \"a\"",
+      "args": [
+        "-o=json",
+        "-I=0",
+        "match(\"((a{1000}){0,}){1000}\";\"g\")"
+      ],
+      "input": "\"a\"\n",
+      "exitCode": 1,
+      "stdout": "",
+      "stderr": "Error: error parsing regexp: invalid repeat count: `{1000}`\n"
+    },
+    {
+      "name": "capture ((a{1000}){0,}){1000} on \"a\"",
+      "args": [
+        "-o=json",
+        "-I=0",
+        "capture(\"(?P<value>((a{1000}){0,}){1000})\")"
+      ],
+      "input": "\"a\"\n",
+      "exitCode": 1,
+      "stdout": "",
+      "stderr": "Error: error parsing regexp: invalid repeat count: `{1000}`\n"
+    },
+    {
+      "name": "match (a{1000})? on \"a\"",
+      "args": [
+        "-o=json",
+        "-I=0",
+        "match(\"(a{1000})?\";\"g\")"
+      ],
+      "input": "\"a\"\n",
+      "exitCode": 0,
+      "stdout": "{\"string\":\"\",\"offset\":0,\"length\":0,\"captures\":[{\"string\":null,\"offset\":-1,\"length\":0}]}\n{\"string\":\"\",\"offset\":1,\"length\":0,\"captures\":[{\"string\":null,\"offset\":-1,\"length\":0}]}\n",
+      "stderr": ""
+    },
+    {
+      "name": "capture (a{1000})? on \"a\"",
+      "args": [
+        "-o=json",
+        "-I=0",
+        "capture(\"(?P<value>(a{1000})?)\")"
+      ],
+      "input": "\"a\"\n",
+      "exitCode": 0,
+      "stdout": "{\"value\":\"\",\"\":null}\n",
+      "stderr": ""
+    },
+    {
+      "name": "match a{1001} on \"aAé\"",
+      "args": [
+        "-o=json",
+        "-I=0",
+        "match(\"a{1001}\";\"g\")"
+      ],
+      "input": "\"aAé\"\n",
+      "exitCode": 1,
+      "stdout": "",
+      "stderr": "Error: error parsing regexp: invalid repeat count: `{1001}`\n"
+    },
+    {
+      "name": "capture a{1001} on \"aAé\"",
+      "args": [
+        "-o=json",
+        "-I=0",
+        "capture(\"(?P<value>a{1001})\")"
+      ],
+      "input": "\"aAé\"\n",
+      "exitCode": 1,
+      "stdout": "",
+      "stderr": "Error: error parsing regexp: invalid repeat count: `{1001}`\n"
+    },
+    {
+      "name": "match a{0,1001} on \"aAé\"",
+      "args": [
+        "-o=json",
+        "-I=0",
+        "match(\"a{0,1001}\";\"g\")"
+      ],
+      "input": "\"aAé\"\n",
+      "exitCode": 1,
+      "stdout": "",
+      "stderr": "Error: error parsing regexp: invalid repeat count: `{0,1001}`\n"
+    },
+    {
+      "name": "capture a{0,1001} on \"aAé\"",
+      "args": [
+        "-o=json",
+        "-I=0",
+        "capture(\"(?P<value>a{0,1001})\")"
+      ],
+      "input": "\"aAé\"\n",
+      "exitCode": 1,
+      "stdout": "",
+      "stderr": "Error: error parsing regexp: invalid repeat count: `{0,1001}`\n"
+    },
+    {
+      "name": "match a{1001,} on \"aAé\"",
+      "args": [
+        "-o=json",
+        "-I=0",
+        "match(\"a{1001,}\";\"g\")"
+      ],
+      "input": "\"aAé\"\n",
+      "exitCode": 1,
+      "stdout": "",
+      "stderr": "Error: error parsing regexp: invalid repeat count: `{1001,}`\n"
+    },
+    {
+      "name": "capture a{1001,} on \"aAé\"",
+      "args": [
+        "-o=json",
+        "-I=0",
+        "capture(\"(?P<value>a{1001,})\")"
+      ],
+      "input": "\"aAé\"\n",
+      "exitCode": 1,
+      "stdout": "",
+      "stderr": "Error: error parsing regexp: invalid repeat count: `{1001,}`\n"
+    },
+    {
+      "name": "match a{2,1} on \"aAé\"",
+      "args": [
+        "-o=json",
+        "-I=0",
+        "match(\"a{2,1}\";\"g\")"
+      ],
+      "input": "\"aAé\"\n",
+      "exitCode": 1,
+      "stdout": "",
+      "stderr": "Error: error parsing regexp: invalid repeat count: `{2,1}`\n"
+    },
+    {
+      "name": "capture a{2,1} on \"aAé\"",
+      "args": [
+        "-o=json",
+        "-I=0",
+        "capture(\"(?P<value>a{2,1})\")"
+      ],
+      "input": "\"aAé\"\n",
+      "exitCode": 1,
+      "stdout": "",
+      "stderr": "Error: error parsing regexp: invalid repeat count: `{2,1}`\n"
+    },
+    {
+      "name": "match a{999999999999999999999999999999} on \"aAé\"",
+      "args": [
+        "-o=json",
+        "-I=0",
+        "match(\"a{999999999999999999999999999999}\";\"g\")"
+      ],
+      "input": "\"aAé\"\n",
+      "exitCode": 1,
+      "stdout": "",
+      "stderr": "Error: error parsing regexp: invalid repeat count: `{999999999999999999999999999999}`\n"
+    },
+    {
+      "name": "capture a{999999999999999999999999999999} on \"aAé\"",
+      "args": [
+        "-o=json",
+        "-I=0",
+        "capture(\"(?P<value>a{999999999999999999999999999999})\")"
+      ],
+      "input": "\"aAé\"\n",
+      "exitCode": 1,
+      "stdout": "",
+      "stderr": "Error: error parsing regexp: invalid repeat count: `{999999999999999999999999999999}`\n"
+    },
+    {
+      "name": "match a{0,999999999999999999999999999999} on \"aAé\"",
+      "args": [
+        "-o=json",
+        "-I=0",
+        "match(\"a{0,999999999999999999999999999999}\";\"g\")"
+      ],
+      "input": "\"aAé\"\n",
+      "exitCode": 1,
+      "stdout": "",
+      "stderr": "Error: error parsing regexp: invalid repeat count: `{0,999999999999999999999999999999}`\n"
+    },
+    {
+      "name": "capture a{0,999999999999999999999999999999} on \"aAé\"",
+      "args": [
+        "-o=json",
+        "-I=0",
+        "capture(\"(?P<value>a{0,999999999999999999999999999999})\")"
+      ],
+      "input": "\"aAé\"\n",
+      "exitCode": 1,
+      "stdout": "",
+      "stderr": "Error: error parsing regexp: invalid repeat count: `{0,999999999999999999999999999999}`\n"
+    },
+    {
+      "name": "match a{0} on \"aAé\"",
+      "args": [
+        "-o=json",
+        "-I=0",
+        "match(\"a{0}\";\"g\")"
+      ],
+      "input": "\"aAé\"\n",
+      "exitCode": 0,
+      "stdout": "{\"string\":\"\",\"offset\":0,\"length\":0,\"captures\":[]}\n{\"string\":\"\",\"offset\":1,\"length\":0,\"captures\":[]}\n{\"string\":\"\",\"offset\":2,\"length\":0,\"captures\":[]}\n{\"string\":\"\",\"offset\":4,\"length\":0,\"captures\":[]}\n",
+      "stderr": ""
+    },
+    {
+      "name": "capture a{0} on \"aAé\"",
+      "args": [
+        "-o=json",
+        "-I=0",
+        "capture(\"(?P<value>a{0})\")"
+      ],
+      "input": "\"aAé\"\n",
+      "exitCode": 0,
+      "stdout": "{\"value\":\"\"}\n",
+      "stderr": ""
+    },
+    {
+      "name": "match a{1000} on \"aAé\"",
+      "args": [
+        "-o=json",
+        "-I=0",
+        "match(\"a{1000}\";\"g\")"
+      ],
+      "input": "\"aAé\"\n",
+      "exitCode": 0,
+      "stdout": "",
+      "stderr": ""
+    },
+    {
+      "name": "capture a{1000} on \"aAé\"",
+      "args": [
+        "-o=json",
+        "-I=0",
+        "capture(\"(?P<value>a{1000})\")"
+      ],
+      "input": "\"aAé\"\n",
+      "exitCode": 0,
+      "stdout": "",
+      "stderr": ""
+    },
+    {
+      "name": "match a{1000,} on \"aAé\"",
+      "args": [
+        "-o=json",
+        "-I=0",
+        "match(\"a{1000,}\";\"g\")"
+      ],
+      "input": "\"aAé\"\n",
+      "exitCode": 0,
+      "stdout": "",
+      "stderr": ""
+    },
+    {
+      "name": "capture a{1000,} on \"aAé\"",
+      "args": [
+        "-o=json",
+        "-I=0",
+        "capture(\"(?P<value>a{1000,})\")"
+      ],
+      "input": "\"aAé\"\n",
+      "exitCode": 0,
+      "stdout": "",
+      "stderr": ""
+    },
+    {
+      "name": "match a{0,1000} on \"a\"",
+      "args": [
+        "-o=json",
+        "-I=0",
+        "match(\"a{0,1000}\";\"g\")"
+      ],
+      "input": "\"a\"\n",
+      "exitCode": 0,
+      "stdout": "{\"string\":\"a\",\"offset\":0,\"length\":1,\"captures\":[]}\n",
+      "stderr": ""
+    },
+    {
+      "name": "capture a{0,1000} on \"a\"",
+      "args": [
+        "-o=json",
+        "-I=0",
+        "capture(\"(?P<value>a{0,1000})\")"
+      ],
+      "input": "\"a\"\n",
+      "exitCode": 0,
+      "stdout": "{\"value\":\"a\"}\n",
+      "stderr": ""
+    },
+    {
+      "name": "match a{1,1000}? on \"aaa\"",
+      "args": [
+        "-o=json",
+        "-I=0",
+        "match(\"a{1,1000}?\";\"g\")"
+      ],
+      "input": "\"aaa\"\n",
+      "exitCode": 0,
+      "stdout": "{\"string\":\"a\",\"offset\":0,\"length\":1,\"captures\":[]}\n{\"string\":\"a\",\"offset\":1,\"length\":1,\"captures\":[]}\n{\"string\":\"a\",\"offset\":2,\"length\":1,\"captures\":[]}\n",
+      "stderr": ""
+    },
+    {
+      "name": "capture a{1,1000}? on \"aaa\"",
+      "args": [
+        "-o=json",
+        "-I=0",
+        "capture(\"(?P<value>a{1,1000}?)\")"
+      ],
+      "input": "\"aaa\"\n",
+      "exitCode": 0,
+      "stdout": "{\"value\":\"a\"}\n",
+      "stderr": ""
+    },
+    {
+      "name": "match a{,2} on \"a{,2}\"",
+      "args": [
+        "-o=json",
+        "-I=0",
+        "match(\"a{,2}\";\"g\")"
+      ],
+      "input": "\"a{,2}\"\n",
+      "exitCode": 0,
+      "stdout": "{\"string\":\"a{,2}\",\"offset\":0,\"length\":5,\"captures\":[]}\n",
+      "stderr": ""
+    },
+    {
+      "name": "capture a{,2} on \"a{,2}\"",
+      "args": [
+        "-o=json",
+        "-I=0",
+        "capture(\"(?P<value>a{,2})\")"
+      ],
+      "input": "\"a{,2}\"\n",
+      "exitCode": 0,
+      "stdout": "{\"value\":\"a{,2}\"}\n",
+      "stderr": ""
+    },
+    {
+      "name": "match a{,2} on \"aAé\"",
+      "args": [
+        "-o=json",
+        "-I=0",
+        "match(\"a{,2}\";\"g\")"
+      ],
+      "input": "\"aAé\"\n",
+      "exitCode": 0,
+      "stdout": "",
+      "stderr": ""
+    },
+    {
+      "name": "capture a{,2} on \"aAé\"",
+      "args": [
+        "-o=json",
+        "-I=0",
+        "capture(\"(?P<value>a{,2})\")"
+      ],
+      "input": "\"aAé\"\n",
+      "exitCode": 0,
+      "stdout": "",
+      "stderr": ""
+    },
+    {
+      "name": "match a{,} on \"a{,}\"",
+      "args": [
+        "-o=json",
+        "-I=0",
+        "match(\"a{,}\";\"g\")"
+      ],
+      "input": "\"a{,}\"\n",
+      "exitCode": 0,
+      "stdout": "{\"string\":\"a{,}\",\"offset\":0,\"length\":4,\"captures\":[]}\n",
+      "stderr": ""
+    },
+    {
+      "name": "capture a{,} on \"a{,}\"",
+      "args": [
+        "-o=json",
+        "-I=0",
+        "capture(\"(?P<value>a{,})\")"
+      ],
+      "input": "\"a{,}\"\n",
+      "exitCode": 0,
+      "stdout": "{\"value\":\"a{,}\"}\n",
+      "stderr": ""
+    },
+    {
+      "name": "match a{} on \"a{}\"",
+      "args": [
+        "-o=json",
+        "-I=0",
+        "match(\"a{}\";\"g\")"
+      ],
+      "input": "\"a{}\"\n",
+      "exitCode": 0,
+      "stdout": "{\"string\":\"a{}\",\"offset\":0,\"length\":3,\"captures\":[]}\n",
+      "stderr": ""
+    },
+    {
+      "name": "capture a{} on \"a{}\"",
+      "args": [
+        "-o=json",
+        "-I=0",
+        "capture(\"(?P<value>a{})\")"
+      ],
+      "input": "\"a{}\"\n",
+      "exitCode": 0,
+      "stdout": "{\"value\":\"a{}\"}\n",
+      "stderr": ""
+    },
+    {
+      "name": "match a{2 on \"a{2\"",
+      "args": [
+        "-o=json",
+        "-I=0",
+        "match(\"a{2\";\"g\")"
+      ],
+      "input": "\"a{2\"\n",
+      "exitCode": 0,
+      "stdout": "{\"string\":\"a{2\",\"offset\":0,\"length\":3,\"captures\":[]}\n",
+      "stderr": ""
+    },
+    {
+      "name": "capture a{2 on \"a{2\"",
+      "args": [
+        "-o=json",
+        "-I=0",
+        "capture(\"(?P<value>a{2)\")"
+      ],
+      "input": "\"a{2\"\n",
+      "exitCode": 0,
+      "stdout": "{\"value\":\"a{2\"}\n",
+      "stderr": ""
+    },
+    {
+      "name": "match a{01} on \"a{01}\"",
+      "args": [
+        "-o=json",
+        "-I=0",
+        "match(\"a{01}\";\"g\")"
+      ],
+      "input": "\"a{01}\"\n",
+      "exitCode": 0,
+      "stdout": "{\"string\":\"a{01}\",\"offset\":0,\"length\":5,\"captures\":[]}\n",
+      "stderr": ""
+    },
+    {
+      "name": "capture a{01} on \"a{01}\"",
+      "args": [
+        "-o=json",
+        "-I=0",
+        "capture(\"(?P<value>a{01})\")"
+      ],
+      "input": "\"a{01}\"\n",
+      "exitCode": 0,
+      "stdout": "{\"value\":\"a{01}\"}\n",
+      "stderr": ""
+    },
+    {
+      "name": "match a{0,02} on \"a{0,02}\"",
+      "args": [
+        "-o=json",
+        "-I=0",
+        "match(\"a{0,02}\";\"g\")"
+      ],
+      "input": "\"a{0,02}\"\n",
+      "exitCode": 0,
+      "stdout": "{\"string\":\"a{0,02}\",\"offset\":0,\"length\":7,\"captures\":[]}\n",
+      "stderr": ""
+    },
+    {
+      "name": "capture a{0,02} on \"a{0,02}\"",
+      "args": [
+        "-o=json",
+        "-I=0",
+        "capture(\"(?P<value>a{0,02})\")"
+      ],
+      "input": "\"a{0,02}\"\n",
+      "exitCode": 0,
+      "stdout": "{\"value\":\"a{0,02}\"}\n",
+      "stderr": ""
+    },
+    {
+      "name": "match a{ 2} on \"a{ 2}\"",
+      "args": [
+        "-o=json",
+        "-I=0",
+        "match(\"a{ 2}\";\"g\")"
+      ],
+      "input": "\"a{ 2}\"\n",
+      "exitCode": 0,
+      "stdout": "{\"string\":\"a{ 2}\",\"offset\":0,\"length\":5,\"captures\":[]}\n",
+      "stderr": ""
+    },
+    {
+      "name": "capture a{ 2} on \"a{ 2}\"",
+      "args": [
+        "-o=json",
+        "-I=0",
+        "capture(\"(?P<value>a{ 2})\")"
+      ],
+      "input": "\"a{ 2}\"\n",
+      "exitCode": 0,
+      "stdout": "{\"value\":\"a{ 2}\"}\n",
+      "stderr": ""
+    },
+    {
+      "name": "match a{2, 3} on \"a{2, 3}\"",
+      "args": [
+        "-o=json",
+        "-I=0",
+        "match(\"a{2, 3}\";\"g\")"
+      ],
+      "input": "\"a{2, 3}\"\n",
+      "exitCode": 0,
+      "stdout": "{\"string\":\"a{2, 3}\",\"offset\":0,\"length\":7,\"captures\":[]}\n",
+      "stderr": ""
+    },
+    {
+      "name": "capture a{2, 3} on \"a{2, 3}\"",
+      "args": [
+        "-o=json",
+        "-I=0",
+        "capture(\"(?P<value>a{2, 3})\")"
+      ],
+      "input": "\"a{2, 3}\"\n",
+      "exitCode": 0,
+      "stdout": "{\"value\":\"a{2, 3}\"}\n",
+      "stderr": ""
+    },
+    {
+      "name": "match a{+2} on \"a{+2}\"",
+      "args": [
+        "-o=json",
+        "-I=0",
+        "match(\"a{+2}\";\"g\")"
+      ],
+      "input": "\"a{+2}\"\n",
+      "exitCode": 0,
+      "stdout": "",
+      "stderr": ""
+    },
+    {
+      "name": "capture a{+2} on \"a{+2}\"",
+      "args": [
+        "-o=json",
+        "-I=0",
+        "capture(\"(?P<value>a{+2})\")"
+      ],
+      "input": "\"a{+2}\"\n",
+      "exitCode": 0,
+      "stdout": "",
+      "stderr": ""
+    },
+    {
+      "name": "match a{2,x} on \"a{2,x}\"",
+      "args": [
+        "-o=json",
+        "-I=0",
+        "match(\"a{2,x}\";\"g\")"
+      ],
+      "input": "\"a{2,x}\"\n",
+      "exitCode": 0,
+      "stdout": "{\"string\":\"a{2,x}\",\"offset\":0,\"length\":6,\"captures\":[]}\n",
+      "stderr": ""
+    },
+    {
+      "name": "capture a{2,x} on \"a{2,x}\"",
+      "args": [
+        "-o=json",
+        "-I=0",
+        "capture(\"(?P<value>a{2,x})\")"
+      ],
+      "input": "\"a{2,x}\"\n",
+      "exitCode": 0,
+      "stdout": "{\"value\":\"a{2,x}\"}\n",
+      "stderr": ""
+    },
+    {
+      "name": "match a} on \"a}\"",
+      "args": [
+        "-o=json",
+        "-I=0",
+        "match(\"a}\";\"g\")"
+      ],
+      "input": "\"a}\"\n",
+      "exitCode": 0,
+      "stdout": "{\"string\":\"a}\",\"offset\":0,\"length\":2,\"captures\":[]}\n",
+      "stderr": ""
+    },
+    {
+      "name": "capture a} on \"a}\"",
+      "args": [
+        "-o=json",
+        "-I=0",
+        "capture(\"(?P<value>a})\")"
+      ],
+      "input": "\"a}\"\n",
+      "exitCode": 0,
+      "stdout": "{\"value\":\"a}\"}\n",
+      "stderr": ""
+    },
+    {
+      "name": "match a\\{2\\} on \"a{2}\"",
+      "args": [
+        "-o=json",
+        "-I=0",
+        "match(\"a\\\\{2\\\\}\";\"g\")"
+      ],
+      "input": "\"a{2}\"\n",
+      "exitCode": 0,
+      "stdout": "{\"string\":\"a{2}\",\"offset\":0,\"length\":4,\"captures\":[]}\n",
+      "stderr": ""
+    },
+    {
+      "name": "capture a\\{2\\} on \"a{2}\"",
+      "args": [
+        "-o=json",
+        "-I=0",
+        "capture(\"(?P<value>a\\\\{2\\\\})\")"
+      ],
+      "input": "\"a{2}\"\n",
+      "exitCode": 0,
+      "stdout": "{\"value\":\"a{2}\"}\n",
+      "stderr": ""
+    },
+    {
+      "name": "match [{,2}]+ on \"{,2}\"",
+      "args": [
+        "-o=json",
+        "-I=0",
+        "match(\"[{,2}]+\";\"g\")"
+      ],
+      "input": "\"{,2}\"\n",
+      "exitCode": 0,
+      "stdout": "{\"string\":\"{,2}\",\"offset\":0,\"length\":4,\"captures\":[]}\n",
+      "stderr": ""
+    },
+    {
+      "name": "capture [{,2}]+ on \"{,2}\"",
+      "args": [
+        "-o=json",
+        "-I=0",
+        "capture(\"(?P<value>[{,2}]+)\")"
+      ],
+      "input": "\"{,2}\"\n",
+      "exitCode": 0,
+      "stdout": "{\"value\":\"{,2}\"}\n",
+      "stderr": ""
+    },
+    {
+      "name": "match a++ on \"aAé\"",
+      "args": [
+        "-o=json",
+        "-I=0",
+        "match(\"a++\";\"g\")"
+      ],
+      "input": "\"aAé\"\n",
+      "exitCode": 1,
+      "stdout": "",
+      "stderr": "Error: error parsing regexp: invalid nested repetition operator: `++`\n"
+    },
+    {
+      "name": "capture a++ on \"aAé\"",
+      "args": [
+        "-o=json",
+        "-I=0",
+        "capture(\"(?P<value>a++)\")"
+      ],
+      "input": "\"aAé\"\n",
+      "exitCode": 1,
+      "stdout": "",
+      "stderr": "Error: error parsing regexp: invalid nested repetition operator: `++`\n"
+    },
+    {
+      "name": "match a*+ on \"aAé\"",
+      "args": [
+        "-o=json",
+        "-I=0",
+        "match(\"a*+\";\"g\")"
+      ],
+      "input": "\"aAé\"\n",
+      "exitCode": 1,
+      "stdout": "",
+      "stderr": "Error: error parsing regexp: invalid nested repetition operator: `*+`\n"
+    },
+    {
+      "name": "capture a*+ on \"aAé\"",
+      "args": [
+        "-o=json",
+        "-I=0",
+        "capture(\"(?P<value>a*+)\")"
+      ],
+      "input": "\"aAé\"\n",
+      "exitCode": 1,
+      "stdout": "",
+      "stderr": "Error: error parsing regexp: invalid nested repetition operator: `*+`\n"
+    },
+    {
+      "name": "match a?+ on \"aAé\"",
+      "args": [
+        "-o=json",
+        "-I=0",
+        "match(\"a?+\";\"g\")"
+      ],
+      "input": "\"aAé\"\n",
+      "exitCode": 1,
+      "stdout": "",
+      "stderr": "Error: error parsing regexp: invalid nested repetition operator: `?+`\n"
+    },
+    {
+      "name": "capture a?+ on \"aAé\"",
+      "args": [
+        "-o=json",
+        "-I=0",
+        "capture(\"(?P<value>a?+)\")"
+      ],
+      "input": "\"aAé\"\n",
+      "exitCode": 1,
+      "stdout": "",
+      "stderr": "Error: error parsing regexp: invalid nested repetition operator: `?+`\n"
+    },
+    {
+      "name": "match a** on \"aAé\"",
+      "args": [
+        "-o=json",
+        "-I=0",
+        "match(\"a**\";\"g\")"
+      ],
+      "input": "\"aAé\"\n",
+      "exitCode": 1,
+      "stdout": "",
+      "stderr": "Error: error parsing regexp: invalid nested repetition operator: `**`\n"
+    },
+    {
+      "name": "capture a** on \"aAé\"",
+      "args": [
+        "-o=json",
+        "-I=0",
+        "capture(\"(?P<value>a**)\")"
+      ],
+      "input": "\"aAé\"\n",
+      "exitCode": 1,
+      "stdout": "",
+      "stderr": "Error: error parsing regexp: invalid nested repetition operator: `**`\n"
+    },
+    {
+      "name": "match a+?? on \"aAé\"",
+      "args": [
+        "-o=json",
+        "-I=0",
+        "match(\"a+??\";\"g\")"
+      ],
+      "input": "\"aAé\"\n",
+      "exitCode": 1,
+      "stdout": "",
+      "stderr": "Error: error parsing regexp: invalid nested repetition operator: `+??`\n"
+    },
+    {
+      "name": "capture a+?? on \"aAé\"",
+      "args": [
+        "-o=json",
+        "-I=0",
+        "capture(\"(?P<value>a+??)\")"
+      ],
+      "input": "\"aAé\"\n",
+      "exitCode": 1,
+      "stdout": "",
+      "stderr": "Error: error parsing regexp: invalid nested repetition operator: `+??`\n"
+    },
+    {
+      "name": "match a++? on \"aAé\"",
+      "args": [
+        "-o=json",
+        "-I=0",
+        "match(\"a++?\";\"g\")"
+      ],
+      "input": "\"aAé\"\n",
+      "exitCode": 1,
+      "stdout": "",
+      "stderr": "Error: error parsing regexp: invalid nested repetition operator: `++?`\n"
+    },
+    {
+      "name": "capture a++? on \"aAé\"",
+      "args": [
+        "-o=json",
+        "-I=0",
+        "capture(\"(?P<value>a++?)\")"
+      ],
+      "input": "\"aAé\"\n",
+      "exitCode": 1,
+      "stdout": "",
+      "stderr": "Error: error parsing regexp: invalid nested repetition operator: `++?`\n"
+    },
+    {
+      "name": "match a{2}{3} on \"aaaaaa\"",
+      "args": [
+        "-o=json",
+        "-I=0",
+        "match(\"a{2}{3}\";\"g\")"
+      ],
+      "input": "\"aaaaaa\"\n",
+      "exitCode": 1,
+      "stdout": "",
+      "stderr": "Error: error parsing regexp: invalid nested repetition operator: `{2}{3}`\n"
+    },
+    {
+      "name": "capture a{2}{3} on \"aaaaaa\"",
+      "args": [
+        "-o=json",
+        "-I=0",
+        "capture(\"(?P<value>a{2}{3})\")"
+      ],
+      "input": "\"aaaaaa\"\n",
+      "exitCode": 1,
+      "stdout": "",
+      "stderr": "Error: error parsing regexp: invalid nested repetition operator: `{2}{3}`\n"
+    },
+    {
+      "name": "match a{2}?{3}? on \"aaaaaa\"",
+      "args": [
+        "-o=json",
+        "-I=0",
+        "match(\"a{2}?{3}?\";\"g\")"
+      ],
+      "input": "\"aaaaaa\"\n",
+      "exitCode": 1,
+      "stdout": "",
+      "stderr": "Error: error parsing regexp: invalid nested repetition operator: `{2}?{3}?`\n"
+    },
+    {
+      "name": "capture a{2}?{3}? on \"aaaaaa\"",
+      "args": [
+        "-o=json",
+        "-I=0",
+        "capture(\"(?P<value>a{2}?{3}?)\")"
+      ],
+      "input": "\"aaaaaa\"\n",
+      "exitCode": 1,
+      "stdout": "",
+      "stderr": "Error: error parsing regexp: invalid nested repetition operator: `{2}?{3}?`\n"
+    },
+    {
+      "name": "match a*{1001} on \"aAé\"",
+      "args": [
+        "-o=json",
+        "-I=0",
+        "match(\"a*{1001}\";\"g\")"
+      ],
+      "input": "\"aAé\"\n",
+      "exitCode": 1,
+      "stdout": "",
+      "stderr": "Error: error parsing regexp: invalid repeat count: `{1001}`\n"
+    },
+    {
+      "name": "capture a*{1001} on \"aAé\"",
+      "args": [
+        "-o=json",
+        "-I=0",
+        "capture(\"(?P<value>a*{1001})\")"
+      ],
+      "input": "\"aAé\"\n",
+      "exitCode": 1,
+      "stdout": "",
+      "stderr": "Error: error parsing regexp: invalid repeat count: `{1001}`\n"
+    },
+    {
+      "name": "match a*{,2} on \"aaa{,2}\"",
+      "args": [
+        "-o=json",
+        "-I=0",
+        "match(\"a*{,2}\";\"g\")"
+      ],
+      "input": "\"aaa{,2}\"\n",
+      "exitCode": 0,
+      "stdout": "{\"string\":\"aaa{,2}\",\"offset\":0,\"length\":7,\"captures\":[]}\n",
+      "stderr": ""
+    },
+    {
+      "name": "capture a*{,2} on \"aaa{,2}\"",
+      "args": [
+        "-o=json",
+        "-I=0",
+        "capture(\"(?P<value>a*{,2})\")"
+      ],
+      "input": "\"aaa{,2}\"\n",
+      "exitCode": 0,
+      "stdout": "{\"value\":\"aaa{,2}\"}\n",
+      "stderr": ""
+    },
+    {
+      "name": "match a+? on \"aaa\"",
+      "args": [
+        "-o=json",
+        "-I=0",
+        "match(\"a+?\";\"g\")"
+      ],
+      "input": "\"aaa\"\n",
+      "exitCode": 0,
+      "stdout": "{\"string\":\"a\",\"offset\":0,\"length\":1,\"captures\":[]}\n{\"string\":\"a\",\"offset\":1,\"length\":1,\"captures\":[]}\n{\"string\":\"a\",\"offset\":2,\"length\":1,\"captures\":[]}\n",
+      "stderr": ""
+    },
+    {
+      "name": "capture a+? on \"aaa\"",
+      "args": [
+        "-o=json",
+        "-I=0",
+        "capture(\"(?P<value>a+?)\")"
+      ],
+      "input": "\"aaa\"\n",
+      "exitCode": 0,
+      "stdout": "{\"value\":\"a\"}\n",
+      "stderr": ""
+    },
+    {
+      "name": "match a*? on \"aaa\"",
+      "args": [
+        "-o=json",
+        "-I=0",
+        "match(\"a*?\";\"g\")"
+      ],
+      "input": "\"aaa\"\n",
+      "exitCode": 0,
+      "stdout": "{\"string\":\"\",\"offset\":0,\"length\":0,\"captures\":[]}\n{\"string\":\"\",\"offset\":1,\"length\":0,\"captures\":[]}\n{\"string\":\"\",\"offset\":2,\"length\":0,\"captures\":[]}\n{\"string\":\"\",\"offset\":3,\"length\":0,\"captures\":[]}\n",
+      "stderr": ""
+    },
+    {
+      "name": "capture a*? on \"aaa\"",
+      "args": [
+        "-o=json",
+        "-I=0",
+        "capture(\"(?P<value>a*?)\")"
+      ],
+      "input": "\"aaa\"\n",
+      "exitCode": 0,
+      "stdout": "{\"value\":\"\"}\n",
+      "stderr": ""
+    },
+    {
+      "name": "match a?? on \"a\"",
+      "args": [
+        "-o=json",
+        "-I=0",
+        "match(\"a??\";\"g\")"
+      ],
+      "input": "\"a\"\n",
+      "exitCode": 0,
+      "stdout": "{\"string\":\"\",\"offset\":0,\"length\":0,\"captures\":[]}\n{\"string\":\"\",\"offset\":1,\"length\":0,\"captures\":[]}\n",
+      "stderr": ""
+    },
+    {
+      "name": "capture a?? on \"a\"",
+      "args": [
+        "-o=json",
+        "-I=0",
+        "capture(\"(?P<value>a??)\")"
+      ],
+      "input": "\"a\"\n",
+      "exitCode": 0,
+      "stdout": "{\"value\":\"\"}\n",
+      "stderr": ""
+    },
+    {
+      "name": "match a{1,2}? on \"aaa\"",
+      "args": [
+        "-o=json",
+        "-I=0",
+        "match(\"a{1,2}?\";\"g\")"
+      ],
+      "input": "\"aaa\"\n",
+      "exitCode": 0,
+      "stdout": "{\"string\":\"a\",\"offset\":0,\"length\":1,\"captures\":[]}\n{\"string\":\"a\",\"offset\":1,\"length\":1,\"captures\":[]}\n{\"string\":\"a\",\"offset\":2,\"length\":1,\"captures\":[]}\n",
+      "stderr": ""
+    },
+    {
+      "name": "capture a{1,2}? on \"aaa\"",
+      "args": [
+        "-o=json",
+        "-I=0",
+        "capture(\"(?P<value>a{1,2}?)\")"
+      ],
+      "input": "\"aaa\"\n",
+      "exitCode": 0,
+      "stdout": "{\"value\":\"a\"}\n",
+      "stderr": ""
+    },
+    {
+      "name": "match (a{10}){100} on \"aAé\"",
+      "args": [
+        "-o=json",
+        "-I=0",
+        "match(\"(a{10}){100}\";\"g\")"
+      ],
+      "input": "\"aAé\"\n",
+      "exitCode": 0,
+      "stdout": "",
+      "stderr": ""
+    },
+    {
+      "name": "capture (a{10}){100} on \"aAé\"",
+      "args": [
+        "-o=json",
+        "-I=0",
+        "capture(\"(?P<value>(a{10}){100})\")"
+      ],
+      "input": "\"aAé\"\n",
+      "exitCode": 0,
+      "stdout": "",
+      "stderr": ""
+    },
+    {
+      "name": "match (a{10}){101} on \"aAé\"",
+      "args": [
+        "-o=json",
+        "-I=0",
+        "match(\"(a{10}){101}\";\"g\")"
+      ],
+      "input": "\"aAé\"\n",
+      "exitCode": 1,
+      "stdout": "",
+      "stderr": "Error: error parsing regexp: invalid repeat count: `{101}`\n"
+    },
+    {
+      "name": "capture (a{10}){101} on \"aAé\"",
+      "args": [
+        "-o=json",
+        "-I=0",
+        "capture(\"(?P<value>(a{10}){101})\")"
+      ],
+      "input": "\"aAé\"\n",
+      "exitCode": 1,
+      "stdout": "",
+      "stderr": "Error: error parsing regexp: invalid repeat count: `{101}`\n"
+    },
+    {
+      "name": "match (a{10}){101}? on \"aAé\"",
+      "args": [
+        "-o=json",
+        "-I=0",
+        "match(\"(a{10}){101}?\";\"g\")"
+      ],
+      "input": "\"aAé\"\n",
+      "exitCode": 1,
+      "stdout": "",
+      "stderr": "Error: error parsing regexp: invalid repeat count: `{101}?`\n"
+    },
+    {
+      "name": "capture (a{10}){101}? on \"aAé\"",
+      "args": [
+        "-o=json",
+        "-I=0",
+        "capture(\"(?P<value>(a{10}){101}?)\")"
+      ],
+      "input": "\"aAé\"\n",
+      "exitCode": 1,
+      "stdout": "",
+      "stderr": "Error: error parsing regexp: invalid repeat count: `{101}?`\n"
+    },
+    {
+      "name": "match ((a{10}){10}){11} on \"aAé\"",
+      "args": [
+        "-o=json",
+        "-I=0",
+        "match(\"((a{10}){10}){11}\";\"g\")"
+      ],
+      "input": "\"aAé\"\n",
+      "exitCode": 1,
+      "stdout": "",
+      "stderr": "Error: error parsing regexp: invalid repeat count: `{11}`\n"
+    },
+    {
+      "name": "capture ((a{10}){10}){11} on \"aAé\"",
+      "args": [
+        "-o=json",
+        "-I=0",
+        "capture(\"(?P<value>((a{10}){10}){11})\")"
+      ],
+      "input": "\"aAé\"\n",
+      "exitCode": 1,
+      "stdout": "",
+      "stderr": "Error: error parsing regexp: invalid repeat count: `{11}`\n"
+    },
+    {
+      "name": "match (?:a{20}|b{10}){51} on \"aAé\"",
+      "args": [
+        "-o=json",
+        "-I=0",
+        "match(\"(?:a{20}|b{10}){51}\";\"g\")"
+      ],
+      "input": "\"aAé\"\n",
+      "exitCode": 1,
+      "stdout": "",
+      "stderr": "Error: error parsing regexp: invalid repeat count: `{51}`\n"
+    },
+    {
+      "name": "capture (?:a{20}|b{10}){51} on \"aAé\"",
+      "args": [
+        "-o=json",
+        "-I=0",
+        "capture(\"(?P<value>(?:a{20}|b{10}){51})\")"
+      ],
+      "input": "\"aAé\"\n",
+      "exitCode": 1,
+      "stdout": "",
+      "stderr": "Error: error parsing regexp: invalid repeat count: `{51}`\n"
+    },
+    {
+      "name": "match (a{1000})+ on \"aAé\"",
+      "args": [
+        "-o=json",
+        "-I=0",
+        "match(\"(a{1000})+\";\"g\")"
+      ],
+      "input": "\"aAé\"\n",
+      "exitCode": 0,
+      "stdout": "",
+      "stderr": ""
+    },
+    {
+      "name": "capture (a{1000})+ on \"aAé\"",
+      "args": [
+        "-o=json",
+        "-I=0",
+        "capture(\"(?P<value>(a{1000})+)\")"
+      ],
+      "input": "\"aAé\"\n",
+      "exitCode": 0,
+      "stdout": "",
+      "stderr": ""
+    },
+    {
+      "name": "match (a+){1000} on \"aAé\"",
+      "args": [
+        "-o=json",
+        "-I=0",
+        "match(\"(a+){1000}\";\"g\")"
+      ],
+      "input": "\"aAé\"\n",
+      "exitCode": 0,
+      "stdout": "",
+      "stderr": ""
+    },
+    {
+      "name": "capture (a+){1000} on \"aAé\"",
+      "args": [
+        "-o=json",
+        "-I=0",
+        "capture(\"(?P<value>(a+){1000})\")"
+      ],
+      "input": "\"aAé\"\n",
+      "exitCode": 0,
+      "stdout": "",
+      "stderr": ""
+    },
+    {
+      "name": "match (a{1000}){0} on \"aAé\"",
+      "args": [
+        "-o=json",
+        "-I=0",
+        "match(\"(a{1000}){0}\";\"g\")"
+      ],
+      "input": "\"aAé\"\n",
+      "exitCode": 0,
+      "stdout": "{\"string\":\"\",\"offset\":0,\"length\":0,\"captures\":[{\"string\":null,\"offset\":-1,\"length\":0}]}\n{\"string\":\"\",\"offset\":1,\"length\":0,\"captures\":[{\"string\":null,\"offset\":-1,\"length\":0}]}\n{\"string\":\"\",\"offset\":2,\"length\":0,\"captures\":[{\"string\":null,\"offset\":-1,\"length\":0}]}\n{\"string\":\"\",\"offset\":4,\"length\":0,\"captures\":[{\"string\":null,\"offset\":-1,\"length\":0}]}\n",
+      "stderr": ""
+    },
+    {
+      "name": "capture (a{1000}){0} on \"aAé\"",
+      "args": [
+        "-o=json",
+        "-I=0",
+        "capture(\"(?P<value>(a{1000}){0})\")"
+      ],
+      "input": "\"aAé\"\n",
+      "exitCode": 0,
+      "stdout": "{\"value\":\"\",\"\":null}\n",
+      "stderr": ""
+    },
+    {
+      "name": "match ((a{1000}){0}){1000} on \"aAé\"",
+      "args": [
+        "-o=json",
+        "-I=0",
+        "match(\"((a{1000}){0}){1000}\";\"g\")"
+      ],
+      "input": "\"aAé\"\n",
+      "exitCode": 0,
+      "stdout": "{\"string\":\"\",\"offset\":0,\"length\":0,\"captures\":[{\"string\":\"\",\"offset\":0,\"length\":0},{\"string\":null,\"offset\":-1,\"length\":0}]}\n{\"string\":\"\",\"offset\":1,\"length\":0,\"captures\":[{\"string\":\"\",\"offset\":1,\"length\":0},{\"string\":null,\"offset\":-1,\"length\":0}]}\n{\"string\":\"\",\"offset\":2,\"length\":0,\"captures\":[{\"string\":\"\",\"offset\":2,\"length\":0},{\"string\":null,\"offset\":-1,\"length\":0}]}\n{\"string\":\"\",\"offset\":4,\"length\":0,\"captures\":[{\"string\":\"\",\"offset\":4,\"length\":0},{\"string\":null,\"offset\":-1,\"length\":0}]}\n",
+      "stderr": ""
+    },
+    {
+      "name": "capture ((a{1000}){0}){1000} on \"aAé\"",
+      "args": [
+        "-o=json",
+        "-I=0",
+        "capture(\"(?P<value>((a{1000}){0}){1000})\")"
+      ],
+      "input": "\"aAé\"\n",
+      "exitCode": 0,
+      "stdout": "{\"value\":\"\",\"\":\"\",\"\":null}\n",
+      "stderr": ""
+    },
+    {
+      "name": "match (a{1000}){1,} on \"aAé\"",
+      "args": [
+        "-o=json",
+        "-I=0",
+        "match(\"(a{1000}){1,}\";\"g\")"
+      ],
+      "input": "\"aAé\"\n",
+      "exitCode": 0,
+      "stdout": "",
+      "stderr": ""
+    },
+    {
+      "name": "capture (a{1000}){1,} on \"aAé\"",
+      "args": [
+        "-o=json",
+        "-I=0",
+        "capture(\"(?P<value>(a{1000}){1,})\")"
+      ],
+      "input": "\"aAé\"\n",
+      "exitCode": 0,
+      "stdout": "",
+      "stderr": ""
+    },
+    {
+      "name": "match (a{1000}){2,} on \"aAé\"",
+      "args": [
+        "-o=json",
+        "-I=0",
+        "match(\"(a{1000}){2,}\";\"g\")"
+      ],
+      "input": "\"aAé\"\n",
+      "exitCode": 1,
+      "stdout": "",
+      "stderr": "Error: error parsing regexp: invalid repeat count: `{2,}`\n"
+    },
+    {
+      "name": "capture (a{1000}){2,} on \"aAé\"",
+      "args": [
+        "-o=json",
+        "-I=0",
+        "capture(\"(?P<value>(a{1000}){2,})\")"
+      ],
+      "input": "\"aAé\"\n",
+      "exitCode": 1,
+      "stdout": "",
+      "stderr": "Error: error parsing regexp: invalid repeat count: `{2,}`\n"
+    },
+    {
+      "name": "match (a{0,}){1000} on \"aAé\"",
+      "args": [
+        "-o=json",
+        "-I=0",
+        "match(\"(a{0,}){1000}\";\"g\")"
+      ],
+      "input": "\"aAé\"\n",
+      "exitCode": 0,
+      "stdout": "{\"string\":\"a\",\"offset\":0,\"length\":1,\"captures\":[{\"string\":\"\",\"offset\":1,\"length\":0}]}\n{\"string\":\"\",\"offset\":2,\"length\":0,\"captures\":[{\"string\":\"\",\"offset\":2,\"length\":0}]}\n{\"string\":\"\",\"offset\":4,\"length\":0,\"captures\":[{\"string\":\"\",\"offset\":4,\"length\":0}]}\n",
+      "stderr": ""
+    },
+    {
+      "name": "capture (a{0,}){1000} on \"aAé\"",
+      "args": [
+        "-o=json",
+        "-I=0",
+        "capture(\"(?P<value>(a{0,}){1000})\")"
+      ],
+      "input": "\"aAé\"\n",
+      "exitCode": 0,
+      "stdout": "{\"value\":\"a\",\"\":\"\"}\n",
+      "stderr": ""
+    },
+    {
+      "name": "match {,2} on \"{,2}\"",
+      "args": [
+        "-o=json",
+        "-I=0",
+        "match(\"{,2}\";\"g\")"
+      ],
+      "input": "\"{,2}\"\n",
+      "exitCode": 0,
+      "stdout": "{\"string\":\"{,2}\",\"offset\":0,\"length\":4,\"captures\":[]}\n",
+      "stderr": ""
+    },
+    {
+      "name": "capture {,2} on \"{,2}\"",
+      "args": [
+        "-o=json",
+        "-I=0",
+        "capture(\"(?P<value>{,2})\")"
+      ],
+      "input": "\"{,2}\"\n",
+      "exitCode": 0,
+      "stdout": "{\"value\":\"{,2}\"}\n",
+      "stderr": ""
+    },
+    {
+      "name": "match {2} on \"a\"",
+      "args": [
+        "-o=json",
+        "-I=0",
+        "match(\"{2}\";\"g\")"
+      ],
+      "input": "\"a\"\n",
+      "exitCode": 1,
+      "stdout": "",
+      "stderr": "Error: error parsing regexp: missing argument to repetition operator: `{2}`\n"
+    },
+    {
+      "name": "capture {2} on \"a\"",
+      "args": [
+        "-o=json",
+        "-I=0",
+        "capture(\"(?P<value>{2})\")"
+      ],
+      "input": "\"a\"\n",
+      "exitCode": 1,
+      "stdout": "",
+      "stderr": "Error: error parsing regexp: missing argument to repetition operator: `{2}`\n"
+    },
+    {
+      "name": "match {1001} on \"a\"",
+      "args": [
+        "-o=json",
+        "-I=0",
+        "match(\"{1001}\";\"g\")"
+      ],
+      "input": "\"a\"\n",
+      "exitCode": 1,
+      "stdout": "",
+      "stderr": "Error: error parsing regexp: invalid repeat count: `{1001}`\n"
+    },
+    {
+      "name": "capture {1001} on \"a\"",
+      "args": [
+        "-o=json",
+        "-I=0",
+        "capture(\"(?P<value>{1001})\")"
+      ],
+      "input": "\"a\"\n",
+      "exitCode": 1,
+      "stdout": "",
+      "stderr": "Error: error parsing regexp: invalid repeat count: `{1001}`\n"
+    }
+  ]
+}

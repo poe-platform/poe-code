@@ -11,10 +11,10 @@ const context: CapabilityContext = { signal: new AbortController().signal, own()
 for (const profile of ["strict", "extended"] as const) it.each([
   { format: '#,##0.00_);[Red](#,##0.00)', expected: ["1,234.50 ", "(2.25)", "0.00 ", "label"] },
   { format: '0.00;[Red]-0.00', expected: ["1234.50", "-2.25", "0.00", "label"] },
-  { format: '0.00;-0.00;"zero"', expected: ["1234.50", "-2.25", "0zero", "label"] },
-  { format: '_($* #,##0.00_);_($* (#,##0.00);_($* "-"??_);_(@_)', expected: [" $1,234.50 ", " $(2.25)", " $-0 ", " label "] },
+  { format: '0.00;-0.00;"zero"', expected: ["1234.50", "-2.25", "zero", "label"] },
+  { format: '_($* #,##0.00_);_($* (#,##0.00);_($* "-"??_);_(@_)', expected: [" $1,234.50 ", " $(2.25)", " $- ", " label "] },
   { format: '0.00;(0.00);;"text: "@', expected: ["1234.50", "(2.25)", "", "text: label"] },
-  { format: '0.00;[Red](0.00);"zero;value";@', expected: ["1234.50", "(2.25)", "0zero;value", "label"] }
+  { format: '0.00;[Red](0.00);"zero;value";@', expected: ["1234.50", "(2.25)", "zero;value", "label"] }
 ])(`writes multi-section formats in ${profile}: $format`, async ({ format, expected }) => {
   const values = [1234.5, -2.25, 0, "label"];
   const cells = values.map((value, row) => ({ row, column: 0, format,

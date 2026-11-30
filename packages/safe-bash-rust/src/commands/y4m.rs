@@ -101,6 +101,7 @@ impl<'a> Stream<'a> {
 
 fn raster(width: usize, height: usize, pixels: Vec<[u8; 4]>) -> Raster {
     Raster {
+        quantum: None,
         width,
         height,
         pixels,

@@ -153,6 +153,7 @@ impl<'a> Netpbm<'a> {
             })
             .collect();
         Raster {
+            quantum: None,
             width: self.width,
             height: self.height,
             alpha: false,

@@ -212,6 +212,7 @@ pub(super) fn decode(bytes: &[u8], limit: usize) -> Result<Raster, &'static str>
         .filter(|&n| n <= limit / 4)
         .ok_or("image exceeds memory budget")?;
     let mut im = Raster {
+        quantum: None,
         width: w,
         height: h,
         alpha: hdr.alpha,

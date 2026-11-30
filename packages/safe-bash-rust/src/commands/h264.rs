@@ -535,6 +535,7 @@ impl Pcm {
             ));
         }
         Ok(Raster {
+            quantum: None,
             width: w,
             height: h,
             pixels,

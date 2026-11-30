@@ -1280,6 +1280,7 @@ impl Track<'_> {
             ]);
         }
         Ok(super::png_pixels::Raster {
+            quantum: None,
             width: self.width,
             height: self.height,
             alpha: false,

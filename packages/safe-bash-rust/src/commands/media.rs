@@ -198,6 +198,8 @@ mod magick_draw;
 mod magick_filter;
 #[path = "magick_histogram.rs"]
 mod magick_histogram;
+#[path = "magick_clahe.rs"]
+mod magick_clahe;
 #[path = "magick_morphology.rs"]
 mod magick_morphology;
 #[path = "magick_resize.rs"]
@@ -12540,6 +12542,9 @@ fn cmd_magick(
     let mut fuzz = 10.;
     let mut quality = 92.;
     let mut adjoin = true;
+    let mut output_depth = 8;
+    let mut output_msb = true;
+    let mut info_format: Option<&str> = None;
     let (mut delay, mut repeat) = (None, None);
     enum PixelOp<'a> {
         Draw(Vec<magick_draw::Primitive>, [u8; 4]),
@@ -12549,6 +12554,9 @@ fn cmd_magick(
         Linear(f64, f64),
         Sigmoid(&'a str),
         Level(&'a str, bool),
+        Clahe(magick_clahe::Geometry),
+        Cycle(i64),
+        Type(&'a str),
         Histogram(magick_histogram::Adjustment<'a>),
         Sepia(f64),
         Solarize(f64),
@@ -12601,6 +12609,7 @@ fn cmd_magick(
     let mut canvas = None;
     let mut has_pseudo_input = false;
     let mut pos_files: Vec<String> = Vec::new();
+    let mut unsupported_option = None;
     let mut i = 0usize;
     while i < args.len() {
         let arg = &args[i];
@@ -13184,7 +13193,40 @@ fn cmd_magick(
                 ops.push(PixelOp::Draw(primitives, fill));
                 i += 2;
             }
-            "-depth" | "-density" | "-pointsize" | "-font" | "-stroke" | "-strokewidth"
+            "-clahe" | "-cycle" | "-type" | "-endian" | "-depth" | "-format" if !is_mogrify || arg != "-format" => {
+                if i + 1 >= args.len() - usize::from(!is_mogrify) {
+                    return err_out(&format!("magick: missing argument for '{arg}'\n"), 1);
+                }
+                let value = args[i + 1].as_str();
+                match arg.as_str() {
+                    "-clahe" => match magick_clahe::Geometry::parse(value) {
+                        Ok(g) => ops.push(PixelOp::Clahe(g)),
+                        Err(e) => return err_out(&format!("magick: {e}\n"), 1),
+                    },
+                    "-cycle" => match value.parse::<i64>() {
+                        Ok(n) => ops.push(PixelOp::Cycle(n)),
+                        Err(_) => return err_out("magick: cycle requires an integer\n", 1),
+                    },
+                    "-type" => {
+                        if !matches!(value.to_ascii_lowercase().as_str(), "palettealpha" | "truecoloralpha") {
+                            return err_out("magick: unsupported image type\n", 1);
+                        }
+                        ops.push(PixelOp::Type(value));
+                    }
+                    "-endian" => match value.to_ascii_lowercase().as_str() {
+                        "msb" => output_msb = true,
+                        "lsb" => output_msb = false,
+                        _ => return err_out("magick: unsupported endian\n", 1),
+                    },
+                    "-depth" => match value.parse::<u8>() {
+                        Ok(n @ (8 | 16)) => output_depth = n,
+                        _ => return err_out("magick: unsupported output depth\n", 1),
+                    },
+                    _ => info_format = Some(value),
+                }
+                i += 2;
+            }
+            "-density" | "-pointsize" | "-font" | "-stroke" | "-strokewidth"
             | "-annotate" | "-define"
                 if i + 1 < args.len() =>
             {
@@ -13212,9 +13254,18 @@ fn cmd_magick(
                 i += 1;
             }
             _ => {
+                unsupported_option.get_or_insert(arg.as_str());
                 i += 1;
             }
         }
+    }
+    if ops.iter().any(|op| matches!(op, PixelOp::Clahe(..) | PixelOp::Cycle(..)))
+        && let Some(option) = unsupported_option {
+        return err_out(&format!("magick: unsupported option '{option}'\n"), 1);
+    }
+    if let Some(first) = ops.iter().position(|op| matches!(op, PixelOp::Clahe(..) | PixelOp::Cycle(..)))
+        && stack_steps.iter().any(|(at, _)| *at > first) {
+        return err_out("magick: image-list operator after quantum processing is unsupported\n", 1);
     }
     let has_writes = stack_steps
         .iter()
@@ -13272,7 +13323,22 @@ fn cmd_magick(
                         _ => return Err("Invalid stored image dimensions"),
                     }
                 }
+                if image.quantum.is_some() && !matches!(op, PixelOp::Clahe(..) | PixelOp::Cycle(..) | PixelOp::Type(..)) {
+                    return Err("operator does not support retained quantum samples");
+                }
                 match op {
+                    PixelOp::Clahe(g) => magick_clahe::apply(image, g, fs.max_input_bytes())?,
+                    PixelOp::Cycle(n) => magick_clahe::cycle(image, *n, fs.max_input_bytes())?,
+                    PixelOp::Type(kind) => {
+                        if kind.eq_ignore_ascii_case("PaletteAlpha") {
+                            let mut colors = std::collections::HashSet::new();
+                            for pixel in &image.pixels {
+                                colors.insert(*pixel);
+                                if colors.len() > 256 { return Err("PaletteAlpha requires at most 256 colors"); }
+                            }
+                        }
+                        image.alpha = true;
+                    }
                     PixelOp::Draw(primitives, fill) => {
                         magick_draw::draw(image, primitives, *fill, fs.max_input_bytes())?;
                         channels = (if image.gray { 1 } else { 3 }) + u8::from(image.alpha);
@@ -13421,8 +13487,8 @@ fn cmd_magick(
             Ok(matches!(channels, 2 | 4))
         };
     let raster_output = |input: &str, bytes: &[u8], dest: &str| -> Option<BuiltinOutcome> {
-        let info = matches!(dest.to_ascii_lowercase().as_str(), "info:" | "info:-");
-        let dest = png_pixels::destination(dest)
+        let info = dest.get(..5).is_some_and(|s| s.eq_ignore_ascii_case("info:"));
+        let dest = if info { Some(("info", &dest[5..])) } else { png_pixels::destination(dest) }
             .or_else(|| (has_writes || discard_output).then_some(("png", dest)))?;
         let fail = |e: &str| {
             if e == "internal error" {
@@ -13525,18 +13591,21 @@ fn cmd_magick(
             if discard_output {
                 return Some(snapshots.publish(cwd, fs));
             }
-            if info {
-                let text = images
-                    .frames
-                    .iter()
-                    .map(|s| format!("{}x{} sRGB 8-bit\n", s.image.width, s.image.height))
-                    .collect::<String>();
+            if split && images.frames.len() > 1 && matches!(dest.0, "rgb" | "rgba") && output_depth == 16 {
+                return Some(fail("16-bit split raw output is unsupported"));
+            }
+            if info || matches!(dest.0, "rgb" | "rgba") && !(split && images.frames.len() > 1) {
+                let mut output = Vec::new();
+                for scene in &images.frames {
+                    match magick_clahe::output(&scene.image, dest.0, output_depth, output_msb, info_format, limit.saturating_sub(output.len())) {
+                        Ok(bytes) => output.extend(bytes),
+                        Err(e) => return Some(fail(e)),
+                    }
+                }
                 let saved = snapshots.publish(cwd, fs);
                 return Some(if saved.exit_code == 0 {
-                    ok_out(&text)
-                } else {
-                    saved
-                });
+                    png_pixels::Raster::publish_bytes(&output, if dest.1.is_empty() { "-" } else { dest.1 }, cwd, fs)
+                } else { saved });
             }
             if split && images.frames.len() > 1 {
                 if let Err(e) = images.stage_split(scene_name, dest, quality, limit, &mut snapshots)
@@ -13619,6 +13688,12 @@ fn cmd_magick(
                     Err(e) => fail(e),
                 },
             );
+        }
+        if info || matches!(dest.0, "rgb" | "rgba") {
+            return Some(match magick_clahe::output(&image, dest.0, output_depth, output_msb, info_format, fs.max_input_bytes()) {
+                Ok(bytes) => png_pixels::Raster::publish_bytes(&bytes, if dest.1.is_empty() { "-" } else { dest.1 }, cwd, fs),
+                Err(e) => fail(e),
+            });
         }
         Some(image.publish(dest, quality, cwd, fs))
     };
@@ -13735,6 +13810,9 @@ fn cmd_magick(
             {
                 return out;
             }
+        }
+        if ops.iter().any(|op| matches!(op, PixelOp::Clahe(..) | PixelOp::Cycle(..))) {
+            return err_out("magick: unsupported input or output for quantum processing\n", 1);
         }
         for in_rel in &pos_files[..pos_files.len() - 1] {
             if in_rel != "-" && !in_rel.contains(':') {
@@ -14070,6 +14148,7 @@ fn cmd_montage(args: &[String], cwd: &str, fs: &dyn SafeBashFs) -> BuiltinOutcom
         && let Some(dest) = destination
     {
         let mut sheet = png_pixels::Raster {
+            quantum: None,
             width: canvas_w,
             height: canvas_h,
             density: 72,
@@ -21765,6 +21844,7 @@ mod media_unit_tests {
     #[test]
     fn reads_image_ast_heif_by_content() {
         let im = png_pixels::Raster {
+            quantum: None,
             width: 4,
             height: 5,
             gray: false,
@@ -21865,6 +21945,7 @@ mod media_unit_tests {
     fn convert_gamma_corrects_samples_without_changing_alpha() {
         let fs = MemoryVfs::new();
         let im = png_pixels::Raster {
+            quantum: None,
             width: 2,
             height: 1,
             gray: false,
@@ -21905,6 +21986,7 @@ mod media_unit_tests {
     fn convert_trims_using_filtered_pixels_and_fuzz() {
         let fs = MemoryVfs::new();
         let im = png_pixels::Raster {
+            quantum: None,
             width: 9,
             height: 7,
             gray: false,
@@ -21951,6 +22033,7 @@ mod media_unit_tests {
             ),
         ] {
             let im = png_pixels::Raster {
+                quantum: None,
                 width: 9,
                 height: 7,
                 gray: false,
@@ -21981,6 +22064,7 @@ mod media_unit_tests {
     fn convert_replaces_only_pixels_inside_the_color_tolerance() {
         let fs = MemoryVfs::new();
         let im = png_pixels::Raster {
+            quantum: None,
             width: 3,
             height: 1,
             gray: false,
@@ -22038,6 +22122,7 @@ mod media_unit_tests {
     fn convert_applies_tone_curves_to_translucent_pixels() {
         let fs = MemoryVfs::new();
         let im = png_pixels::Raster {
+            quantum: None,
             width: 9,
             height: 7,
             gray: false,
@@ -22164,6 +22249,7 @@ mod media_unit_tests {
     fn convert_filters_translucent_pixels_with_clamped_edges() {
         let fs = MemoryVfs::new();
         let im = png_pixels::Raster {
+            quantum: None,
             width: 9,
             height: 7,
             gray: false,
@@ -23014,7 +23100,7 @@ mod media_unit_tests {
             ),
             (
                 "xc:none in.png -background #12345670 -gravity center -append o.png",
-                "a7b7ea0dd9dd9cf6f49202b97933e8f0372df811bc3fcb184594a66124e6c892",
+                "edd2a923fc229d62e6e465692a75178c9af88516a0d7072d366512ebc789eb53",
             ),
             (
                 "in.png -negate -size 2x3 gradient:red-blue -append o.png",
@@ -27906,6 +27992,7 @@ mod media_unit_tests {
         }) {
             let fs = MemoryVfs::new();
             let red = png_pixels::Raster {
+                quantum: None,
                 width: 1,
                 height: 1,
                 alpha: false,
@@ -28081,6 +28168,7 @@ mod media_unit_tests {
     #[test]
     fn soffice_docx_table_pictures_preserve_content_and_atomic_failure() {
         let raster = png_pixels::Raster {
+            quantum: None,
             width: 1,
             height: 1,
             alpha: false,
@@ -28180,6 +28268,7 @@ mod media_unit_tests {
     #[test]
     fn soffice_docx_picture_dimensions() {
         let raster = png_pixels::Raster {
+            quantum: None,
             width: 1,
             height: 1,
             alpha: false,
@@ -28330,6 +28419,7 @@ mod media_unit_tests {
         for format in ["png", "jpeg"] {
             let fs = MemoryVfs::new();
             let blue = png_pixels::Raster {
+                quantum: None,
                 width: 1,
                 height: 1,
                 alpha: false,
@@ -37642,6 +37732,7 @@ mod media_unit_tests {
         let fs = MemoryVfs::new();
         let pixels = vec![[230, 40, 80, 120], [10, 20, 30, 0]];
         let image = png_pixels::Raster {
+            quantum: None,
             width: 2, height: 1, alpha: true, gray: false,
             density: 72, orientation: None, pixels: pixels.clone(),
         };

@@ -451,6 +451,7 @@ pub(super) fn decode(bytes: &[u8], limit: usize) -> Result<Raster, &'static str>
         vec![[0, 0, 0, 255]; count]
     };
     Ok(Raster {
+        quantum: None,
         width,
         height,
         alpha: h.alpha,

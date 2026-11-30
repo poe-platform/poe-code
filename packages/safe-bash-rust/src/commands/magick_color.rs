@@ -25,6 +25,7 @@ impl Canvas {
             .map(|i| self.pixel(i % width, i / width, width, height))
             .collect();
         Ok(super::png_pixels::Raster {
+            quantum: None,
             width,
             height,
             density: 72,

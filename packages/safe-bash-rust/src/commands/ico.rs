@@ -177,6 +177,7 @@ fn dib(data: &[u8], width: usize, height: usize) -> Result<Raster, &'static str>
         }
     }
     Ok(Raster {
+        quantum: None,
         width,
         height,
         pixels,

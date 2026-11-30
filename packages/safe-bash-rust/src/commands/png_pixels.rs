@@ -1,6 +1,6 @@
 impl From<terminal_png_rust::image::DecodedImage> for Raster {
     fn from(image: terminal_png_rust::image::DecodedImage) -> Self {
-        Self { width: image.width, height: image.height, alpha: image.alpha, gray: image.gray,
+        Self { quantum: None, width: image.width, height: image.height, alpha: image.alpha, gray: image.gray,
             density: image.density, orientation: image.orientation, pixels: image.pixels }
     }
 }
@@ -14,6 +14,8 @@ pub(super) struct Raster {
     pub density: u32,
     pub orientation: Option<u8>,
     pub pixels: Vec<[u8; 4]>,
+    // Q16-HDRI samples retained by precision-sensitive ImageMagick operators.
+    pub quantum: Option<Box<super::magick_clahe::Quantum>>,
 }
 
 pub(super) fn still_format(bytes: &[u8]) -> Option<&'static str> {
@@ -72,6 +74,7 @@ impl Raster {
     pub fn input(spec: &str, bytes: &[u8], limit: usize) -> Result<Option<Self>, String> {
         if let Some(canvas) = super::Canvas::parse(spec) {
             return Ok(Some(Self {
+                quantum: None,
                 width: 1,
                 height: 1,
                 alpha: true,

@@ -472,7 +472,7 @@ pub(super) fn evaluate(
                         ("png", None)
                     };
                     retained = retained
-                        .saturating_add(im.pixels.len().saturating_mul(4))
+                        .saturating_add(im.pixel_bytes())
                         .saturating_add(size_of::<Scene>() + size_of::<(Rc<Scene>, usize)>());
                     if retained > limit {
                         return Err("image exceeds memory budget");
@@ -699,7 +699,7 @@ pub(super) fn evaluate(
                             retained = retained.saturating_sub(size_of::<(Rc<Scene>, usize)>());
                             if Rc::strong_count(&scene) == 1 {
                                 retained = retained.saturating_sub(
-                                    scene.image.pixels.len() * 4 + size_of::<Scene>(),
+                                    scene.image.pixel_bytes() + size_of::<Scene>(),
                                 );
                             }
                             // A later deletion cannot discard an earlier operator's error.
@@ -739,7 +739,7 @@ pub(super) fn evaluate(
                     let scene = Rc::make_mut(scene);
                     let im = &mut scene.image;
                     transform(im, *start..*at, scene.timing.is_some())?;
-                    retained = retained.saturating_add(im.pixels.len() * 4);
+                    retained = retained.saturating_add(im.pixel_bytes());
                     if retained > limit {
                         return Err("image exceeds memory budget".into());
                     }
@@ -755,6 +755,7 @@ pub(super) fn evaluate(
                     return Err("image exceeds memory budget".into());
                 }
                 let mut out = Raster {
+                    quantum: None,
                     width: w,
                     height: h,
                     gray: false,
@@ -773,9 +774,7 @@ pub(super) fn evaluate(
                     };
                     for (row, pixels) in im.pixels.chunks_exact(im.width).enumerate() {
                         let start = (row + y) * w + x;
-                        for (d, &s) in out.pixels[start..start + im.width].iter_mut().zip(pixels) {
-                            *d = super::magick_composite::blend(s, *d, "over", 1., 1.);
-                        }
+                        out.pixels[start..start + im.width].copy_from_slice(pixels);
                     }
                     cursor += if *vertical { im.height } else { im.width };
                 }
@@ -873,7 +872,7 @@ pub(super) fn evaluate(
                     }
                 }
                 scene.image.gray = false;
-                retained = scene.image.pixels.len() * 4
+                retained = scene.image.pixel_bytes()
                     + size_of::<Scene>()
                     + size_of::<(Rc<Scene>, usize)>();
             }
@@ -920,7 +919,7 @@ pub(super) fn evaluate(
                         }
                     }
                 }
-                retained = im.pixels.len() * 4 + size_of::<Scene>() + size_of::<(Rc<Scene>, usize)>();
+                retained = im.pixel_bytes() + size_of::<Scene>() + size_of::<(Rc<Scene>, usize)>();
                 stack.push((Rc::new(combined), *at));
             }
             Step::Separate(channels) => {
@@ -976,7 +975,7 @@ pub(super) fn evaluate(
         if !keep {
             scene.timing = None;
         }
-        retained = retained.saturating_add(im.pixels.len().saturating_mul(4));
+        retained = retained.saturating_add(im.pixel_bytes());
         if retained > limit {
             return Err("image exceeds memory budget".into());
         }

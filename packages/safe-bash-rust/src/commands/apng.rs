@@ -178,6 +178,7 @@ impl Document {
                             source: frame_start..p,
                             packet: std::mem::take(&mut packet),
                             image: Raster {
+                                quantum: None,
                                 width: doc.width,
                                 height: doc.height,
                                 alpha: true,

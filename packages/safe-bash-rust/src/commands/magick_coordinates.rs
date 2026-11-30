@@ -450,6 +450,7 @@ mod shadow_tests {
     #[test]
     fn fractional_shadow_reads_only_source_bytes() {
         let mut image = Raster {
+            quantum: None,
             width: 1,
             height: 1,
             pixels: vec![[1, 2, 3, 255]],

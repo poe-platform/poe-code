@@ -170,6 +170,7 @@ impl Video {
             }
         };
         Raster {
+            quantum: None,
             width: w,
             height: h,
             alpha: false,

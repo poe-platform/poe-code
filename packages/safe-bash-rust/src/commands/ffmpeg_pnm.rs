@@ -209,6 +209,7 @@ impl<'a> Image<'a> {
             })
             .collect();
         Raster {
+            quantum: None,
             width: self.width,
             height: self.height,
             pixels,

@@ -97,6 +97,7 @@ impl<'a> Image<'a> {
             pixels.resize(pixels.len() + run, output);
         }
         Raster {
+            quantum: None,
             width: self.width,
             height: self.height,
             alpha: self.alpha,

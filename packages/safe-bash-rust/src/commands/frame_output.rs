@@ -427,6 +427,7 @@ pub(super) fn decode_still(bytes: &[u8], limit: usize) -> Result<Raster, &'stati
         Err(_) => {
             let (w, h, _) = still_info(bytes, limit)?;
             Raster {
+                quantum: None,
                 width: w,
                 height: h,
                 alpha: true,

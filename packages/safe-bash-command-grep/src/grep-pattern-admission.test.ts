@@ -42,6 +42,18 @@ async function run(args: readonly string[], overrides: Partial<CommandContext> =
   }
 }
 
+test("grep zero limit admits patterns without starting a matcher or reading search input", async () => {
+  const stdin: ByteSource = { [Symbol.asyncIterator]() { assert.fail("unused search input"); } };
+  const result = await run(["-m0", "["], { stdin });
+  assert.equal(result.code, 1);
+  assert.equal(result.stderr, "");
+  assert.equal(result.created, 0);
+  const limited = await run(["-m0", "-e", "xx"], { stdin }, { maxPatternBytes: 1 });
+  assert.equal(limited.code, 2);
+  assert.match(limited.stderr, /pattern byte limit exceeded/u);
+  assert.equal(limited.created, 0);
+});
+
 for (const value of [undefined, Infinity]) test(`grep accepts explicit unlimited limits: ${String(value)}`, async () => {
   const result = await run(["x"], {}, { maxPatterns: value, maxPatternBytes: value, maxLineBytes: value, maxContextBytes: value, maxFileBytes: value });
   assert.equal(result.code, 1);

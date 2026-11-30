@@ -16,6 +16,8 @@ Regex searches skip files containing NUL or invalid UTF-8 subjects and continue 
 the remaining files; use `-a` to explicitly search binary input as text.
 `egrep` and `fgrep` select extended and fixed matching; `rgrep` enables recursive search (`grep -r`).
 Use `--version` or `-V` to identify the Safe Bash implementation without searching input.
+With `-m0`, pattern files are still read, but matching and count output are skipped.
+Unused regex validation is skipped too, except with `-L` without `-q`.
 
 ```ts
 import { Shell, agentCommands, createMemoryFileSystem } from "@poe-platform/safe-bash";

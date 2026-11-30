@@ -741,10 +741,13 @@ inspect the resulting state before repeating the action.
         for await (const line of lines(admitted(source))) patterns.push(latin1Text(line.bytes));
       }
       if (positionalPattern !== undefined) addArgument(positionalPattern);
+      const maxCountArgument = value(parsed, "m");
+      const maxCount = maxCountArgument === undefined || maxCountArgument === "-1" ? Infinity : integer(maxCountArgument);
+      const needsMatcher = maxCount > 0 || parsed.flags.has("L") && !parsed.flags.has("q");
       let vmMatcher: ErgonomicVmMatcher | undefined;
       let effectivePatterns = patterns;
       let effectiveExtended = parsed.flags.has("E") || parsed.flags.has("P");
-      if ((limits.ergonomicRegex || parsed.flags.has("P")) && (!parsed.flags.has("F") || parsed.flags.has("a"))) {
+      if (needsMatcher && (limits.ergonomicRegex || parsed.flags.has("P")) && (!parsed.flags.has("F") || parsed.flags.has("a"))) {
         try {
           // The Unicode VM consumes scalars; delegated patterns remain byte strings.
           const decoder = new TextDecoder("utf-8", { fatal: true, ignoreBOM: true });
@@ -776,8 +779,10 @@ inspect the resulting state before repeating the action.
         kind: "grep", patterns: effectivePatterns, fixed: parsed.flags.has("F"), extended: effectiveExtended,
         insensitive: ignoreCase, whole: parsed.flags.has("x"), word: parsed.flags.has("w"),
       };
-      const initRes = session.runSync(descriptor, EMPTY_GREP_ROWS);
-      if (initRes instanceof Promise) await initRes;
+      if (needsMatcher) {
+        const initRes = session.runSync(descriptor, EMPTY_GREP_ROWS);
+        if (initRes instanceof Promise) await initRes;
+      }
       const skipBinarySubjects = binaryFiles.mode === "without-match" || binaryFiles.mode === "binary" && !parsed.flags.has("F");
       let subjectLedger: EreLedger | undefined;
       const runGrepBatch = (batch: GrepLine[]) => {
@@ -790,8 +795,6 @@ inspect the resulting state before repeating the action.
         })();
         return vmMatcher ? vmMatcher.batchSync(batch) : session.runSync(descriptor, batch);
       };
-      const maxCountArgument = value(parsed, "m");
-      const maxCount = maxCountArgument === undefined || maxCountArgument === "-1" ? Infinity : integer(maxCountArgument);
       const batchSize = Number.isFinite(maxCount) || parsed.flags.has("q") || parsed.flags.has("l") || parsed.flags.has("L") ? 1 : 128;
       const delimiter = parsed.flags.has("z") ? "\0" : "\n";
       const delimiterBytes = parsed.flags.has("z") ? NUL_BYTES : NEWLINE_BYTES;
@@ -1013,7 +1016,7 @@ inspect the resulting state before repeating the action.
           if (parsed.flags.has("q")) continue;
           if (parsed.flags.has("l") && count > 0 || parsed.flags.has("L") && count === 0) {
             await output(context, named + (parsed.flags.has("Z") ? "\0" : "\n"));
-          } else if (parsed.flags.has("c") && !parsed.flags.has("l") && !parsed.flags.has("L")) await output(context, prefix() + count + delimiter);
+          } else if (maxCount > 0 && parsed.flags.has("c") && !parsed.flags.has("l") && !parsed.flags.has("L")) await output(context, prefix() + count + delimiter);
         } catch (error) {
           await flushOut();
           context.signal.throwIfAborted();

@@ -428,7 +428,7 @@ pub(super) fn run(
                     break;
                 }
             }
-        } else if cfg.count_only && !(compressed && cfg.max_count == Some(0)) {
+        } else if cfg.count_only && cfg.max_count != Some(0) {
             let mut s = String::new();
             if named {
                 s.push_str(&label);

@@ -4046,6 +4046,16 @@ fn cmd_grep(
                 .map(|row| row.strip_suffix(b"\n").unwrap_or(row).to_vec()),
         );
     }
+    let max_count = match count_arg {
+        Some(value) => match number(value) {
+            Some(n) => Some(n),
+            None => return error(format!("invalid number '{value}'")),
+        },
+        None => None,
+    };
+    if max_count == Some(0) && (invoked_as == "zgrep" || !files_without_match || quiet) {
+        raw_patterns.clear();
+    }
     let mut patterns = Vec::with_capacity(raw_patterns.len());
     for bytes in raw_patterns {
         // The fixed-string provider admits UTF-8. The ergonomic regex parser receives
@@ -4172,13 +4182,6 @@ fn cmd_grep(
             }
         }
     }
-    let max_count = match count_arg {
-        Some(value) => match number(value) {
-            Some(n) => Some(n),
-            None => return error(format!("invalid number '{value}'")),
-        },
-        None => None,
-    };
     if let Some(action) = &dir_action
         && !matches!(action.as_str(), "read" | "skip" | "recurse")
     {

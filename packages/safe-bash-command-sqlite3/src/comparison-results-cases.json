@@ -383,5 +383,27 @@
     "stdout": "'a3','3a',3\n",
     "stderr": "",
     "exitCode": 0
+  },
+  {
+    "args": [
+      "-quote",
+      ":memory:",
+      "SELECT printf('%d','4')='4',printf('%i','-7')='-7',printf('%.1f','2.5')='2.5',format('%d','4')='4',format('%.1f','2.5')='2.5';"
+    ],
+    "input": "",
+    "stdout": "1,1,1,1,1\n",
+    "stderr": "",
+    "exitCode": 0
+  },
+  {
+    "args": [
+      "-quote",
+      ":memory:",
+      "CREATE TABLE t(n); INSERT INTO t VALUES(1),(2); SELECT printf('%d',coalesce('4',sum(n)))='4',format('%.1f',coalesce('2.5',sum(n)))='2.5' FROM t;"
+    ],
+    "input": "",
+    "stdout": "1,1\n",
+    "stderr": "",
+    "exitCode": 0
   }
 ]

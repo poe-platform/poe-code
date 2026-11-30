@@ -776,6 +776,28 @@ export class Evaluator {
     return output;
   }
 
+  async stringTag(node: Node, text: string): Promise<string> {
+    const yaml = this.yaml;
+    const tag = nodeTag(node, yaml);
+    let inferred = tag;
+    if ((yaml.isScalar(node) || yaml.isAlias(node)) && !tag.startsWith("!!")) {
+      try {
+        const [document] = await decodeDocuments(text, "-", 0, "yaml", yaml, this.work, undefined, true);
+        const parsed = document?.doc.contents;
+        if (parsed) {
+          inferred = nodeTag(parsed, yaml);
+          if (yaml.isScalar(parsed) && parsed.type === "PLAIN" && !parsed.tag) {
+            inferred = customNumericTag(parsed.source ?? "") ?? inferred;
+            if (isTimestamp(parsed.source ?? "")) inferred = "!!timestamp";
+          }
+        }
+      } catch (error) {
+        if (!(error instanceof MikeError && error.message.startsWith("bad file '"))) throw error;
+      }
+    }
+    return inferred;
+  }
+
   async stringSeparator(name: "split" | "join", argument: Candidate | undefined, inputs: Candidate[]): Promise<Candidate[]> {
     const yaml = this.yaml;
     const spelling = (node: Node | undefined) => !node ? "" : this.work.emptyMapLiterals.has(node) ? "{}" : yaml.isAlias(node) ? node.source : yaml.isScalar(node) ? scalarText(node, yaml) : "";
@@ -803,22 +825,7 @@ export class Evaluator {
       if (tag === "!!null") continue;
       const text = spelling(input.node);
       { const t = this.work.tick(text.length); if (t) await t; }
-      let inferred = tag;
-      if ((yaml.isScalar(input.node) || yaml.isAlias(input.node)) && !tag.startsWith("!!")) {
-        try {
-          const [document] = await decodeDocuments(text, "-", 0, "yaml", yaml, this.work, undefined, true);
-          const node = document?.doc.contents;
-          if (node) {
-            inferred = nodeTag(node, yaml);
-            if (yaml.isScalar(node) && node.type === "PLAIN" && !node.tag) {
-              inferred = customNumericTag(node.source ?? "") ?? inferred;
-              if (isTimestamp(node.source ?? "")) inferred = "!!timestamp";
-            }
-          }
-        } catch (error) {
-          if (!(error instanceof MikeError && error.message.startsWith("bad file '"))) throw error;
-        }
-      }
+      const inferred = await this.stringTag(input.node, text);
       if (inferred !== "!!str") throw new MikeError(`cannot split ${tag}, can only split strings`);
       const node = new yaml.YAMLSeq(); this.work.node();
       if (!separator) {
@@ -1569,9 +1576,9 @@ export class Evaluator {
       }
       let result: unknown;
       if (name === "match" || name === "capture" || name === "test") {
-        if (nodeTag(base.node, yaml) !== "!!str") throw new MikeError(`cannot match with ${nodeTag(base.node, yaml)}, can only match strings. Hint: Most often you'll want to use '|=' over '=' for this operation`);
+        const text = yaml.isAlias(input.node) ? input.node.source : yaml.isScalar(input.node) ? scalarText(input.node, yaml) : "";
+        if (await this.stringTag(input.node, text) !== "!!str") throw new MikeError(`cannot match with ${nodeTag(input.node, yaml)}, can only match strings. Hint: Most often you'll want to use '|=' over '=' for this operation`);
         const params = regexOption;
-        const text = String(value(base.node, yaml));
         const budget = new Budget({ ...this.work.context, signal: this.work.signal }, { maxSteps: this.work.limits.maxSteps });
         try {
           const pattern = regexPattern!;
@@ -1626,10 +1633,11 @@ export class Evaluator {
         continue;
       }
       if (name === "sub") {
-        if (nodeTag(base.node, yaml) !== "!!str") throw new MikeError(`cannot substitute with ${nodeTag(base.node, yaml)}, can only substitute strings. Hint: Most often you'll want to use '|=' over '=' for this operation`);
-        const text = await this.substitute(String(value(base.node, yaml)),
+        const source = yaml.isAlias(input.node) ? input.node.source : yaml.isScalar(input.node) ? scalarText(input.node, yaml) : "";
+        if (await this.stringTag(input.node, source) !== "!!str") throw new MikeError(`cannot substitute with ${nodeTag(input.node, yaml)}, can only substitute strings. Hint: Most often you'll want to use '|=' over '=' for this operation`);
+        const text = await this.substitute(source,
           regexPattern!, regexOption);
-        const node = await cloneNode(base.node, yaml, this.work);
+        const node = yaml.isAlias(input.node) ? scalar(yaml, this.work, text) : await cloneNode(input.node, yaml, this.work);
         if (yaml.isScalar(node)) { node.value = text; node.source = text; }
         output.push(this.child(node, input));
         continue;

@@ -337,6 +337,36 @@ impl Candidate {
             .saturating_add(style.null.as_ref().map_or(0, |scalar| scalar.text.len()));
     }
 
+    fn string_input(&self, text: &str, tag: &str) -> bool {
+        let alias = self.style.as_ref().is_some_and(|style| style.alias.is_some());
+        if tag.starts_with("!!") {
+            tag == "!!str"
+        } else if !text.is_empty()
+            && (alias || !matches!(&*self.value, JVal::Array(_) | JVal::Object(_)))
+        {
+            use config_mutations_rust::yaml::document::{self, Kind};
+            let source: Vec<_> = text.encode_utf16().collect();
+            document::scan_yq_first(&source).is_ok_and(|syntax| {
+                let root = &syntax.nodes[syntax.root];
+                if root.kind != Kind::Scalar || root.scalar.is_some() {
+                    return false;
+                }
+                if !root.quoted && root.block.is_none() && root.tag.is_none() {
+                    let text = String::from_utf16_lossy(&root.text);
+                    if text.is_empty()
+                        || custom_numeric_tag(&text).is_some_and(|tag| tag != "!!str")
+                        || timestamp::is_timestamp(&text)
+                    {
+                        return false;
+                    }
+                }
+                true
+            })
+        } else {
+            false
+        }
+    }
+
     fn assignment_tag(&self) -> &str {
         if let Some(tag) = self
             .style
@@ -3525,6 +3555,24 @@ fn evaluate(
         let rx = super::ZeroRegex::yq(&pattern)?;
         for input in inputs {
             let input = input.current();
+            let alias = input.style.as_ref().and_then(|style| style.alias.as_ref());
+            let tag = if alias.is_some() { "" } else {
+                input.style.as_ref().and_then(|style| style.custom_tag.as_deref()
+                    .or_else(|| style.typed.as_ref().map(|(tag, _)| *tag)))
+                    .unwrap_or_else(|| super::yq_tag(&input.value))
+            };
+            let text = alias.map(|alias| alias.name.as_str())
+                .or_else(|| input.scalar_spelling())
+                .or_else(|| match &*input.value { JVal::Str(text) => Some(text.as_str()), _ => None })
+                .unwrap_or("");
+            vars.remaining_loop_iterations.set(
+                vars.remaining_loop_iterations.get().checked_sub(text.len().max(1))
+                    .ok_or(JqFault::Limit("maxSteps"))?,
+            );
+            if !input.string_input(text, tag) {
+                let verb = if name == "sub" { "substitute" } else { "match" };
+                return Err(format!("cannot {verb} with {tag}, can only {verb} strings. Hint: Most often you'll want to use '|=' over '=' for this operation").into());
+            }
             let mut output = |value: JVal| {
                 let style = if name == "sub" {
                     input
@@ -3549,15 +3597,6 @@ fn evaluate(
                 })
             };
             let flow = if name == "sub" {
-                let text = input.style.as_ref()
-                    .and_then(|style| style.alias.as_ref().map(|alias| alias.name.as_str()))
-                    .or_else(|| match &*input.value {
-                        JVal::Str(text) => Some(text.as_str()),
-                        _ => None,
-                    });
-                let Some(text) = text else {
-                    return Err("can only substitute strings".into());
-                };
                 output(JVal::Str(super::yq_sub::replace(
                     text, &pattern, &rx, &option, vars,
                 )?))?
@@ -3567,7 +3606,7 @@ fn evaluate(
                     &pattern,
                     &rx,
                     &option,
-                    &input.value,
+                    text,
                     vars,
                     &mut output,
                 )?
@@ -3641,20 +3680,7 @@ fn evaluate(
                     vars.remaining_loop_iterations.get().checked_sub(text.len())
                         .ok_or(JqFault::Limit("maxSteps"))?,
                 );
-                let string = if tag.starts_with("!!") { tag == "!!str" }
-                    else if !text.is_empty() && (alias || !matches!(&*input.value, JVal::Array(_) | JVal::Object(_))) {
-                        use config_mutations_rust::yaml::document::{self, Kind};
-                        let source: Vec<_> = text.encode_utf16().collect();
-                        document::scan_yq_first(&source).is_ok_and(|syntax| {
-                            let root = &syntax.nodes[syntax.root];
-                            if root.kind != Kind::Scalar || root.scalar.is_some() { return false; }
-                            if !root.quoted && root.block.is_none() && root.tag.is_none() {
-                                let text = String::from_utf16_lossy(&root.text);
-                                if text.is_empty() || custom_numeric_tag(&text).is_some_and(|tag| tag != "!!str") || timestamp::is_timestamp(&text) { return false; }
-                            }
-                            true
-                        })
-                    } else { false };
+                let string = input.string_input(&text, tag);
                 if !string {
                     return Err(format!("cannot split {tag}, can only split strings").into());
                 }

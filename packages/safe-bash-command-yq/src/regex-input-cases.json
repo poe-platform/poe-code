@@ -1,0 +1,640 @@
+[
+  {
+    "args": [
+      "-o=json",
+      "-I=0",
+      "test(\"b\")"
+    ],
+    "input": "!custom abc",
+    "exitCode": 0,
+    "stdout": "true\n",
+    "stderr": ""
+  },
+  {
+    "args": [
+      "-o=json",
+      "-I=0",
+      "test(\"b\")"
+    ],
+    "input": "!custom 123",
+    "exitCode": 1,
+    "stdout": "",
+    "stderr": "Error: cannot match with !custom, can only match strings. Hint: Most often you'll want to use '|=' over '=' for this operation\n"
+  },
+  {
+    "args": [
+      "-o=json",
+      "-I=0",
+      "test(\"b\")"
+    ],
+    "input": "!custom null",
+    "exitCode": 1,
+    "stdout": "",
+    "stderr": "Error: cannot match with !custom, can only match strings. Hint: Most often you'll want to use '|=' over '=' for this operation\n"
+  },
+  {
+    "args": [
+      "-o=json",
+      "-I=0",
+      "test(\"b\")"
+    ],
+    "input": "!custom \"2025-02-30\"",
+    "exitCode": 0,
+    "stdout": "false\n",
+    "stderr": ""
+  },
+  {
+    "args": [
+      "-o=json",
+      "-I=0",
+      "test(\"b\")"
+    ],
+    "input": "!custom \"2025-02-28\"",
+    "exitCode": 1,
+    "stdout": "",
+    "stderr": "Error: cannot match with !custom, can only match strings. Hint: Most often you'll want to use '|=' over '=' for this operation\n"
+  },
+  {
+    "args": [
+      "-o=json",
+      "-I=0",
+      "test(\"b\")"
+    ],
+    "input": "null",
+    "exitCode": 1,
+    "stdout": "",
+    "stderr": "Error: cannot match with !!null, can only match strings. Hint: Most often you'll want to use '|=' over '=' for this operation\n"
+  },
+  {
+    "args": [
+      "-o=json",
+      "-I=0",
+      "test(\"b\")"
+    ],
+    "input": "true",
+    "exitCode": 1,
+    "stdout": "",
+    "stderr": "Error: cannot match with !!bool, can only match strings. Hint: Most often you'll want to use '|=' over '=' for this operation\n"
+  },
+  {
+    "args": [
+      "-o=json",
+      "-I=0",
+      "test(\"b\")"
+    ],
+    "input": "1",
+    "exitCode": 1,
+    "stdout": "",
+    "stderr": "Error: cannot match with !!int, can only match strings. Hint: Most often you'll want to use '|=' over '=' for this operation\n"
+  },
+  {
+    "args": [
+      "-o=json",
+      "-I=0",
+      "test(\"b\")"
+    ],
+    "input": "[abc]",
+    "exitCode": 1,
+    "stdout": "",
+    "stderr": "Error: cannot match with !!seq, can only match strings. Hint: Most often you'll want to use '|=' over '=' for this operation\n"
+  },
+  {
+    "args": [
+      "-o=json",
+      "-I=0",
+      "test(\"b\")"
+    ],
+    "input": "{a: abc}",
+    "exitCode": 1,
+    "stdout": "",
+    "stderr": "Error: cannot match with !!map, can only match strings. Hint: Most often you'll want to use '|=' over '=' for this operation\n"
+  },
+  {
+    "args": [
+      "-o=json",
+      "-I=0",
+      "test(\"b\")"
+    ],
+    "input": "!!binary YWJj",
+    "exitCode": 1,
+    "stdout": "",
+    "stderr": "Error: cannot match with !!binary, can only match strings. Hint: Most often you'll want to use '|=' over '=' for this operation\n"
+  },
+  {
+    "args": [
+      "-o=json",
+      "-I=0",
+      ".r | test(\"b\")"
+    ],
+    "input": "a: &a abc\nr: *a",
+    "exitCode": 0,
+    "stdout": "false\n",
+    "stderr": ""
+  },
+  {
+    "args": [
+      "-o=json",
+      "-I=0",
+      ".r | test(\"b\")"
+    ],
+    "input": "a: &abc xxx\nr: *abc",
+    "exitCode": 0,
+    "stdout": "true\n",
+    "stderr": ""
+  },
+  {
+    "args": [
+      "-o=json",
+      "-I=0",
+      ".r | test(\"b\")"
+    ],
+    "input": "a: &abc [x]\nr: *abc",
+    "exitCode": 0,
+    "stdout": "true\n",
+    "stderr": ""
+  },
+  {
+    "args": [
+      "-o=json",
+      "-I=0",
+      ".r | test(\"b\")"
+    ],
+    "input": "a: &123 abc\nr: *123",
+    "exitCode": 1,
+    "stdout": "",
+    "stderr": "Error: cannot match with , can only match strings. Hint: Most often you'll want to use '|=' over '=' for this operation\n"
+  },
+  {
+    "args": [
+      "-o=json",
+      "-I=0",
+      "match(\"b\")"
+    ],
+    "input": "!custom abc",
+    "exitCode": 0,
+    "stdout": "{\"string\":\"b\",\"offset\":1,\"length\":1,\"captures\":[]}\n",
+    "stderr": ""
+  },
+  {
+    "args": [
+      "-o=json",
+      "-I=0",
+      "match(\"b\")"
+    ],
+    "input": "!custom 123",
+    "exitCode": 1,
+    "stdout": "",
+    "stderr": "Error: cannot match with !custom, can only match strings. Hint: Most often you'll want to use '|=' over '=' for this operation\n"
+  },
+  {
+    "args": [
+      "-o=json",
+      "-I=0",
+      "match(\"b\")"
+    ],
+    "input": "!custom null",
+    "exitCode": 1,
+    "stdout": "",
+    "stderr": "Error: cannot match with !custom, can only match strings. Hint: Most often you'll want to use '|=' over '=' for this operation\n"
+  },
+  {
+    "args": [
+      "-o=json",
+      "-I=0",
+      "match(\"b\")"
+    ],
+    "input": "!custom \"2025-02-30\"",
+    "exitCode": 0,
+    "stdout": "",
+    "stderr": ""
+  },
+  {
+    "args": [
+      "-o=json",
+      "-I=0",
+      "match(\"b\")"
+    ],
+    "input": "!custom \"2025-02-28\"",
+    "exitCode": 1,
+    "stdout": "",
+    "stderr": "Error: cannot match with !custom, can only match strings. Hint: Most often you'll want to use '|=' over '=' for this operation\n"
+  },
+  {
+    "args": [
+      "-o=json",
+      "-I=0",
+      "match(\"b\")"
+    ],
+    "input": "null",
+    "exitCode": 1,
+    "stdout": "",
+    "stderr": "Error: cannot match with !!null, can only match strings. Hint: Most often you'll want to use '|=' over '=' for this operation\n"
+  },
+  {
+    "args": [
+      "-o=json",
+      "-I=0",
+      "match(\"b\")"
+    ],
+    "input": "true",
+    "exitCode": 1,
+    "stdout": "",
+    "stderr": "Error: cannot match with !!bool, can only match strings. Hint: Most often you'll want to use '|=' over '=' for this operation\n"
+  },
+  {
+    "args": [
+      "-o=json",
+      "-I=0",
+      "match(\"b\")"
+    ],
+    "input": "1",
+    "exitCode": 1,
+    "stdout": "",
+    "stderr": "Error: cannot match with !!int, can only match strings. Hint: Most often you'll want to use '|=' over '=' for this operation\n"
+  },
+  {
+    "args": [
+      "-o=json",
+      "-I=0",
+      "match(\"b\")"
+    ],
+    "input": "[abc]",
+    "exitCode": 1,
+    "stdout": "",
+    "stderr": "Error: cannot match with !!seq, can only match strings. Hint: Most often you'll want to use '|=' over '=' for this operation\n"
+  },
+  {
+    "args": [
+      "-o=json",
+      "-I=0",
+      "match(\"b\")"
+    ],
+    "input": "{a: abc}",
+    "exitCode": 1,
+    "stdout": "",
+    "stderr": "Error: cannot match with !!map, can only match strings. Hint: Most often you'll want to use '|=' over '=' for this operation\n"
+  },
+  {
+    "args": [
+      "-o=json",
+      "-I=0",
+      "match(\"b\")"
+    ],
+    "input": "!!binary YWJj",
+    "exitCode": 1,
+    "stdout": "",
+    "stderr": "Error: cannot match with !!binary, can only match strings. Hint: Most often you'll want to use '|=' over '=' for this operation\n"
+  },
+  {
+    "args": [
+      "-o=json",
+      "-I=0",
+      ".r | match(\"b\")"
+    ],
+    "input": "a: &a abc\nr: *a",
+    "exitCode": 0,
+    "stdout": "",
+    "stderr": ""
+  },
+  {
+    "args": [
+      "-o=json",
+      "-I=0",
+      ".r | match(\"b\")"
+    ],
+    "input": "a: &abc xxx\nr: *abc",
+    "exitCode": 0,
+    "stdout": "{\"string\":\"b\",\"offset\":1,\"length\":1,\"captures\":[]}\n",
+    "stderr": ""
+  },
+  {
+    "args": [
+      "-o=json",
+      "-I=0",
+      ".r | match(\"b\")"
+    ],
+    "input": "a: &abc [x]\nr: *abc",
+    "exitCode": 0,
+    "stdout": "{\"string\":\"b\",\"offset\":1,\"length\":1,\"captures\":[]}\n",
+    "stderr": ""
+  },
+  {
+    "args": [
+      "-o=json",
+      "-I=0",
+      ".r | match(\"b\")"
+    ],
+    "input": "a: &123 abc\nr: *123",
+    "exitCode": 1,
+    "stdout": "",
+    "stderr": "Error: cannot match with , can only match strings. Hint: Most often you'll want to use '|=' over '=' for this operation\n"
+  },
+  {
+    "args": [
+      "-o=json",
+      "-I=0",
+      "capture(\"(?P<b>b)\")"
+    ],
+    "input": "!custom abc",
+    "exitCode": 0,
+    "stdout": "{\"b\":\"b\"}\n",
+    "stderr": ""
+  },
+  {
+    "args": [
+      "-o=json",
+      "-I=0",
+      "capture(\"(?P<b>b)\")"
+    ],
+    "input": "!custom 123",
+    "exitCode": 1,
+    "stdout": "",
+    "stderr": "Error: cannot match with !custom, can only match strings. Hint: Most often you'll want to use '|=' over '=' for this operation\n"
+  },
+  {
+    "args": [
+      "-o=json",
+      "-I=0",
+      "capture(\"(?P<b>b)\")"
+    ],
+    "input": "!custom null",
+    "exitCode": 1,
+    "stdout": "",
+    "stderr": "Error: cannot match with !custom, can only match strings. Hint: Most often you'll want to use '|=' over '=' for this operation\n"
+  },
+  {
+    "args": [
+      "-o=json",
+      "-I=0",
+      "capture(\"(?P<b>b)\")"
+    ],
+    "input": "!custom \"2025-02-30\"",
+    "exitCode": 0,
+    "stdout": "",
+    "stderr": ""
+  },
+  {
+    "args": [
+      "-o=json",
+      "-I=0",
+      "capture(\"(?P<b>b)\")"
+    ],
+    "input": "!custom \"2025-02-28\"",
+    "exitCode": 1,
+    "stdout": "",
+    "stderr": "Error: cannot match with !custom, can only match strings. Hint: Most often you'll want to use '|=' over '=' for this operation\n"
+  },
+  {
+    "args": [
+      "-o=json",
+      "-I=0",
+      "capture(\"(?P<b>b)\")"
+    ],
+    "input": "null",
+    "exitCode": 1,
+    "stdout": "",
+    "stderr": "Error: cannot match with !!null, can only match strings. Hint: Most often you'll want to use '|=' over '=' for this operation\n"
+  },
+  {
+    "args": [
+      "-o=json",
+      "-I=0",
+      "capture(\"(?P<b>b)\")"
+    ],
+    "input": "true",
+    "exitCode": 1,
+    "stdout": "",
+    "stderr": "Error: cannot match with !!bool, can only match strings. Hint: Most often you'll want to use '|=' over '=' for this operation\n"
+  },
+  {
+    "args": [
+      "-o=json",
+      "-I=0",
+      "capture(\"(?P<b>b)\")"
+    ],
+    "input": "1",
+    "exitCode": 1,
+    "stdout": "",
+    "stderr": "Error: cannot match with !!int, can only match strings. Hint: Most often you'll want to use '|=' over '=' for this operation\n"
+  },
+  {
+    "args": [
+      "-o=json",
+      "-I=0",
+      "capture(\"(?P<b>b)\")"
+    ],
+    "input": "[abc]",
+    "exitCode": 1,
+    "stdout": "",
+    "stderr": "Error: cannot match with !!seq, can only match strings. Hint: Most often you'll want to use '|=' over '=' for this operation\n"
+  },
+  {
+    "args": [
+      "-o=json",
+      "-I=0",
+      "capture(\"(?P<b>b)\")"
+    ],
+    "input": "{a: abc}",
+    "exitCode": 1,
+    "stdout": "",
+    "stderr": "Error: cannot match with !!map, can only match strings. Hint: Most often you'll want to use '|=' over '=' for this operation\n"
+  },
+  {
+    "args": [
+      "-o=json",
+      "-I=0",
+      "capture(\"(?P<b>b)\")"
+    ],
+    "input": "!!binary YWJj",
+    "exitCode": 1,
+    "stdout": "",
+    "stderr": "Error: cannot match with !!binary, can only match strings. Hint: Most often you'll want to use '|=' over '=' for this operation\n"
+  },
+  {
+    "args": [
+      "-o=json",
+      "-I=0",
+      ".r | capture(\"(?P<b>b)\")"
+    ],
+    "input": "a: &a abc\nr: *a",
+    "exitCode": 0,
+    "stdout": "",
+    "stderr": ""
+  },
+  {
+    "args": [
+      "-o=json",
+      "-I=0",
+      ".r | capture(\"(?P<b>b)\")"
+    ],
+    "input": "a: &abc xxx\nr: *abc",
+    "exitCode": 0,
+    "stdout": "{\"b\":\"b\"}\n",
+    "stderr": ""
+  },
+  {
+    "args": [
+      "-o=json",
+      "-I=0",
+      ".r | capture(\"(?P<b>b)\")"
+    ],
+    "input": "a: &abc [x]\nr: *abc",
+    "exitCode": 0,
+    "stdout": "{\"b\":\"b\"}\n",
+    "stderr": ""
+  },
+  {
+    "args": [
+      "-o=json",
+      "-I=0",
+      ".r | capture(\"(?P<b>b)\")"
+    ],
+    "input": "a: &123 abc\nr: *123",
+    "exitCode": 1,
+    "stdout": "",
+    "stderr": "Error: cannot match with , can only match strings. Hint: Most often you'll want to use '|=' over '=' for this operation\n"
+  },
+  {
+    "args": [
+      "-o=json",
+      "-I=0",
+      "sub(\"b\";\"x\")"
+    ],
+    "input": "!custom abc",
+    "exitCode": 0,
+    "stdout": "\"axc\"\n",
+    "stderr": ""
+  },
+  {
+    "args": [
+      "-o=json",
+      "-I=0",
+      "sub(\"b\";\"x\")"
+    ],
+    "input": "!custom 123",
+    "exitCode": 1,
+    "stdout": "",
+    "stderr": "Error: cannot substitute with !custom, can only substitute strings. Hint: Most often you'll want to use '|=' over '=' for this operation\n"
+  },
+  {
+    "args": [
+      "-o=json",
+      "-I=0",
+      "sub(\"b\";\"x\")"
+    ],
+    "input": "!custom null",
+    "exitCode": 1,
+    "stdout": "",
+    "stderr": "Error: cannot substitute with !custom, can only substitute strings. Hint: Most often you'll want to use '|=' over '=' for this operation\n"
+  },
+  {
+    "args": [
+      "-o=json",
+      "-I=0",
+      "sub(\"b\";\"x\")"
+    ],
+    "input": "!custom \"2025-02-30\"",
+    "exitCode": 0,
+    "stdout": "\"2025-02-30\"\n",
+    "stderr": ""
+  },
+  {
+    "args": [
+      "-o=json",
+      "-I=0",
+      "sub(\"b\";\"x\")"
+    ],
+    "input": "!custom \"2025-02-28\"",
+    "exitCode": 1,
+    "stdout": "",
+    "stderr": "Error: cannot substitute with !custom, can only substitute strings. Hint: Most often you'll want to use '|=' over '=' for this operation\n"
+  },
+  {
+    "args": [
+      "-o=json",
+      "-I=0",
+      "sub(\"b\";\"x\")"
+    ],
+    "input": "null",
+    "exitCode": 1,
+    "stdout": "",
+    "stderr": "Error: cannot substitute with !!null, can only substitute strings. Hint: Most often you'll want to use '|=' over '=' for this operation\n"
+  },
+  {
+    "args": [
+      "-o=json",
+      "-I=0",
+      "sub(\"b\";\"x\")"
+    ],
+    "input": "true",
+    "exitCode": 1,
+    "stdout": "",
+    "stderr": "Error: cannot substitute with !!bool, can only substitute strings. Hint: Most often you'll want to use '|=' over '=' for this operation\n"
+  },
+  {
+    "args": [
+      "-o=json",
+      "-I=0",
+      "sub(\"b\";\"x\")"
+    ],
+    "input": "1",
+    "exitCode": 1,
+    "stdout": "",
+    "stderr": "Error: cannot substitute with !!int, can only substitute strings. Hint: Most often you'll want to use '|=' over '=' for this operation\n"
+  },
+  {
+    "args": [
+      "-o=json",
+      "-I=0",
+      "sub(\"b\";\"x\")"
+    ],
+    "input": "[abc]",
+    "exitCode": 1,
+    "stdout": "",
+    "stderr": "Error: cannot substitute with !!seq, can only substitute strings. Hint: Most often you'll want to use '|=' over '=' for this operation\n"
+  },
+  {
+    "args": [
+      "-o=json",
+      "-I=0",
+      "sub(\"b\";\"x\")"
+    ],
+    "input": "{a: abc}",
+    "exitCode": 1,
+    "stdout": "",
+    "stderr": "Error: cannot substitute with !!map, can only substitute strings. Hint: Most often you'll want to use '|=' over '=' for this operation\n"
+  },
+  {
+    "args": [
+      "-o=json",
+      "-I=0",
+      "sub(\"b\";\"x\")"
+    ],
+    "input": "!!binary YWJj",
+    "exitCode": 1,
+    "stdout": "",
+    "stderr": "Error: cannot substitute with !!binary, can only substitute strings. Hint: Most often you'll want to use '|=' over '=' for this operation\n"
+  },
+  {
+    "args": [
+      "-o=json",
+      "-I=0",
+      ".r | sub(\"b\";\"x\")"
+    ],
+    "input": "a: &abc xxx\nr: *abc\n",
+    "exitCode": 0,
+    "stdout": "\"axc\"\n",
+    "stderr": ""
+  },
+  {
+    "args": [
+      "-o=json",
+      "-I=0",
+      ".r | sub(\"z\";\"x\")"
+    ],
+    "input": "a: &abc [1, 2]\nr: *abc\n",
+    "exitCode": 0,
+    "stdout": "\"abc\"\n",
+    "stderr": ""
+  }
+]

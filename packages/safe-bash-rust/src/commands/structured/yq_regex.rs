@@ -45,13 +45,10 @@ pub(super) fn extract(
     pattern: &str,
     rx: &ZeroRegex,
     flags: &str,
-    input: &JVal,
+    text: &str,
     vars: &JqScope<'_>,
     emit: &mut dyn FnMut(JVal) -> Result<ControlFlow<()>, JqFault>,
 ) -> Result<ControlFlow<()>, JqFault> {
-    let JVal::Str(text) = input else {
-        return Err("can only match strings".into());
-    };
     let charge = |bytes: usize| {
         let left = vars
             .remaining_loop_iterations

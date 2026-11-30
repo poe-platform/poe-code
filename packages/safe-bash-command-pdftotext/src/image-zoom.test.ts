@@ -14,7 +14,7 @@ for (const mode of [[], ["-xml"], ["-s"], ["-c", "-noframes"]]) {
       });
       const input = doc.save();
       const args = [...mode, ...(zoom === undefined ? [] : ["-zoom", String(zoom)]), "input.pdf", "report.html"];
-      const output = mode.includes("-s") ? "report-html.html" : "report.html";
+      const output = mode.includes("-s") ? "report-html.html" : mode.length === 0 ? "reports.html" : "report.html";
       const dimensions = `width="${Math.round(200 * (zoom ?? 1.5))}" height="${Math.round(100 * (zoom ?? 1.5))}"`;
       for (const run of [runPdftohtmlCli, runPdftohtmlCliSync]) {
         const files = new Map([["input.pdf", input]]);

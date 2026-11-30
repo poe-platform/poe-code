@@ -218,3 +218,18 @@ fn malformed_attributes_and_colors_cannot_inject_svg() {
             .is_err()
     );
 }
+
+#[test]
+fn custom_line_bounds_clip_segments_at_their_actual_intersections() {
+    let (book, mut group) = setup(&["-10", "10"], "line");
+    for (name, value) in [
+        ("minAxisType", "custom"),
+        ("maxAxisType", "custom"),
+        ("manualMin", "-1"),
+        ("manualMax", "1"),
+    ] {
+        group.attributes.insert(name.into(), value.into());
+    }
+    let svg = render(&book, &group);
+    assert!(svg.contains("M45.300 37.000L54.700 3.000"), "{svg}");
+}

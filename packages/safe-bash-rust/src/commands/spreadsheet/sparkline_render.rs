@@ -386,10 +386,12 @@ fn render(
     let mut path = String::new();
     let mut markers = String::new();
     let mut connected = false;
+    let mut previous: Option<(f64, f64)> = None;
     for (i, p) in points.iter().enumerate() {
         let Some(value) = p.value else {
             if p.error || group.attribute("displayEmptyCellsAs") != "span" {
                 connected = false;
+                previous = None;
             }
             continue;
         };
@@ -409,7 +411,7 @@ fn render(
             None
         };
         let x = x(p);
-        let y = y(if stacked {
+        let point_y = y(if stacked {
             if value == 0. { 0. } else { value.signum() }
         } else {
             value
@@ -417,17 +419,42 @@ fn render(
         if column {
             if value != 0. {
                 let bar_width = step * 0.7;
-                write!(svg,r#"<rect x="{:.3}" y="{:.3}" width="{bar_width:.3}" height="{:.3}" fill="{}"/>"#,x-bar_width/2.,y.min(baseline),(y-baseline).abs(),group.color(color.unwrap_or("colorSeries"))).unwrap();
+                write!(svg,r#"<rect x="{:.3}" y="{:.3}" width="{bar_width:.3}" height="{:.3}" fill="{}"/>"#,x-bar_width/2.,point_y.min(baseline),(point_y-baseline).abs(),group.color(color.unwrap_or("colorSeries"))).unwrap();
             }
         } else {
-            write!(path, "{}{x:.3} {y:.3}", if connected { 'L' } else { 'M' }).unwrap();
-            connected = true;
-            if let Some(color) = color {
+            let inside = value >= limits[0] && value <= limits[1];
+            if let Some((old_x, old_value)) = previous {
+                // Clip in data space before projection. Clamping each endpoint
+                // would change the slope where a line enters custom bounds.
+                if old_value.max(value) >= limits[0] && old_value.min(value) <= limits[1] {
+                    let start = old_value.clamp(limits[0], limits[1]);
+                    let end = value.clamp(limits[0], limits[1]);
+                    let start_x = if start == old_value {
+                        old_x
+                    } else {
+                        old_x + (x - old_x) * fraction(start, old_value, value)
+                    };
+                    let end_x = if end == value {
+                        x
+                    } else {
+                        old_x + (x - old_x) * fraction(end, old_value, value)
+                    };
+                    if !connected {
+                        write!(path, "M{start_x:.3} {:.3}", y(start)).unwrap();
+                    }
+                    write!(path, "L{end_x:.3} {:.3}", y(end)).unwrap();
+                }
+            } else if inside {
+                write!(path, "M{x:.3} {point_y:.3}").unwrap();
+            }
+            connected = inside;
+            previous = Some((x, value));
+            if let Some(color) = color.filter(|_| inside) {
                 write!(
                     markers,
                     r#"<rect x="{:.3}" y="{:.3}" width="4" height="4" fill="{}"/>"#,
                     x - 2.,
-                    y - 2.,
+                    point_y - 2.,
                     group.color(color)
                 )
                 .unwrap();

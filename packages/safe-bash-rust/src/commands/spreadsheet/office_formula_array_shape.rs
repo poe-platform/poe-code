@@ -156,9 +156,40 @@ impl Calculation<'_> {
         if slice {
             let mut ranges = [0..height, 0..width];
             let mut counts = [0.; 2];
+            let mut dimensions = [Value::Blank, Value::Blank];
+            if constrain {
+                // Univer validates both size shapes/errors before converting
+                // numeric text. Reject ranges before reading their cells.
+                for (slot, arg) in dimensions.iter_mut().zip(&args[1..]) {
+                    let value = self.eval(arg, pos, depth + 1, true)?;
+                    if lookup::dimensions(&value) != (1, 1)
+                        || matches!(&value, Value::Range(a, b) if a.0 != b.0)
+                    {
+                        return Some(Value::Error("#VALUE!"));
+                    }
+                    let value = self.scalar(value, pos, depth + 1)?;
+                    if let Value::Error(e) | Value::LiteralError(e) = value {
+                        return Some(Value::Error(e));
+                    }
+                    *slot = value;
+                }
+            }
             for (axis, arg) in args[1..].iter().enumerate() {
-                let value = self.eval(arg, pos, depth + 1, true)?;
-                let value = self.scalar(value, pos, depth + 1)?;
+                let mut value = if constrain {
+                    std::mem::replace(&mut dimensions[axis], Value::Blank)
+                } else {
+                    let value = self.eval(arg, pos, depth + 1, true)?;
+                    self.scalar(value, pos, depth + 1)?
+                };
+                if constrain && matches!(&value, Value::Text(_) | Value::UninternedText(_)) {
+                    value = super::number_text::calculate(
+                        "VALUE",
+                        &[&value],
+                        self.book.date1904,
+                        false,
+                        &mut self.work,
+                    )?;
+                }
                 if let Value::Error(e) | Value::LiteralError(e) = value {
                     return Some(Value::Error(e));
                 }

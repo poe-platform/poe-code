@@ -435,6 +435,146 @@ fn sheets_arrays_univer_constrain_dimensions_and_coercion() {
     }
 }
 
+// ARRAY_CONSTRAIN uses Univer's checkVariantsErrorIsArray followed by
+// checkVariantsErrorIsStringToNumber (same revision/license as the cases above).
+// Exercise the helper behavior through formula ASTs and actual references.
+#[test]
+fn sheets_constrain_validates_dimension_shapes_before_numeric_conversion() {
+    for (rows, cols, want) in [
+        ("{1;2}", "1", "#VALUE!"),
+        ("1", "{1,2}", "#VALUE!"),
+        ("{#N/A,2}", "1", "#VALUE!"),
+        ("A1:A2", "1", "#VALUE!"),
+        ("1", "A1:B1", "#VALUE!"),
+        ("\"bad\"", "NA()", "#N/A"),
+        ("\"bad\"", "{1;2}", "#VALUE!"),
+        ("NA()", "{1;2}", "#N/A"),
+        ("-1", "NA()", "#N/A"),
+        ("0", "-1", "#NUM!"),
+        ("{1}", "{1}", "7"),
+    ] {
+        let mut book = Spreadsheet::new();
+        book.edit(
+            &[
+                (0, 0, 0, "1"),
+                (0, 1, 0, "2"),
+                (0, 0, 1, "2"),
+                (
+                    0,
+                    0,
+                    4,
+                    &format!("=ARRAY_CONSTRAIN({{7,8;9,10}},{rows},{cols})"),
+                ),
+            ],
+            LIMIT,
+        )
+        .unwrap();
+        assert_eq!(
+            book.display(0, 0, 4, LIMIT).unwrap(),
+            want,
+            "{rows}, {cols}"
+        );
+        assert_eq!(
+            book.display(0, 1, 4, LIMIT).unwrap(),
+            "",
+            "no spill: {rows}, {cols}"
+        );
+    }
+    let mut book = Spreadsheet::new();
+    book.edit(&[(0, 0, 0, "=ARRAY_CONSTRAIN(#REF!,{1;2},0)")], LIMIT)
+        .unwrap();
+    assert_eq!(book.display(0, 0, 0, LIMIT).unwrap(), "#REF!");
+}
+
+// Formatted text and accounting cases also exercise the conversion behavior
+// in Univer engine/value-object/__tests__/primitive-object.spec.ts.
+#[test]
+fn sheets_constrain_coerces_formatted_dimension_text() {
+    for (rows, cols, expected) in [
+        ("\"$2\"", "1", vec!["1", "3"]),
+        ("\"1,000\"", "1", vec!["1", "3"]),
+        ("\"(5)\"", "1", vec!["#NUM!"]),
+        ("\"(+5)\"", "1", vec!["#VALUE!"]),
+        ("\"(1,00)\"", "1", vec!["#VALUE!"]),
+        ("\"TRUE\"", "1", vec!["#VALUE!"]),
+        ("\"\"", "1", vec!["#VALUE!"]),
+        ("\"  \"", "1", vec!["#VALUE!"]),
+        ("\"150%\"", "1", vec!["1"]),
+    ] {
+        let mut book = Spreadsheet::new();
+        let formula = format!("=ARRAY_CONSTRAIN({{1,2;3,4}},{rows},{cols})");
+        book.edit(&[(0, 0, 0, &formula)], LIMIT).unwrap();
+        let json = Spreadsheet::from_json(&book.to_json(), LIMIT).unwrap();
+        let excel = standard_excel(&book.export_xlsx(LIMIT).unwrap());
+        for reopened in [&book, &json, &excel] {
+            for (r, want) in expected.iter().enumerate() {
+                assert_eq!(
+                    reopened.display(0, r, 0, LIMIT).unwrap(),
+                    *want,
+                    "{formula}"
+                );
+            }
+            assert_eq!(
+                reopened.display(0, expected.len(), 0, LIMIT).unwrap(),
+                "",
+                "{formula}"
+            );
+        }
+    }
+}
+
+#[test]
+fn sheets_constrain_keeps_singleton_query_formats() {
+    let mut book = Spreadsheet::new();
+    book.edit(
+        &[
+            (0, 0, 0, "Amount"),
+            (0, 1, 0, "7"),
+            (
+                0,
+                0,
+                3,
+                r#"=ARRAY_CONSTRAIN(DROP(QUERY(A1:A2,"select A format A '0.00'",1),1),1,1)"#,
+            ),
+        ],
+        LIMIT,
+    )
+    .unwrap();
+    assert_eq!(book.display(0, 0, 3, LIMIT).unwrap(), "7.00");
+}
+
+#[test]
+fn sheets_constrain_keeps_date_epochs_and_bounds_dimension_reads() {
+    for (date1904, expected) in [(false, "1"), (true, "#REF!")] {
+        let mut book = Spreadsheet::new();
+        book.options.date1904 = date1904;
+        book.edit(
+            &[(0, 0, 0, "=ARRAY_CONSTRAIN({1;2},\"1904-1-1\",1)")],
+            LIMIT,
+        )
+        .unwrap();
+        assert_eq!(book.display(0, 0, 0, LIMIT).unwrap(), expected);
+        assert_eq!(
+            standard_excel(&book.export_xlsx(LIMIT).unwrap())
+                .display(0, 0, 0, LIMIT)
+                .unwrap(),
+            expected
+        );
+    }
+    for formula in [
+        "=ARRAY_CONSTRAIN({1;2},A:XFD,1)",
+        "=ARRAYFORMULA(ARRAY_CONSTRAIN({1;2},{1;2},1))",
+    ] {
+        let mut book = Spreadsheet::new();
+        book.edit(&[(0, 0, 0, formula)], 100_000).unwrap();
+        assert_eq!(
+            book.display(0, 0, 0, 100_000).unwrap(),
+            "#VALUE!",
+            "{formula}"
+        );
+    }
+}
+
 #[test]
 fn sheets_arrays_recalculate_spills_and_roundtrip() {
     let mut book = Spreadsheet::new();

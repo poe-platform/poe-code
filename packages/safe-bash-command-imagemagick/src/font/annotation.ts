@@ -16,6 +16,7 @@ export interface FontAnnotation {
     strokeWidth?: number;
     gravity?: GravityPosition | undefined;
     antialias?: boolean | undefined;
+    annotationTransform?: readonly [number, number, number, number];
     affine?: readonly [number, number, number, number, number, number];
 }
 
@@ -40,46 +41,67 @@ export function* fontAnnotationPixelSteps(image: Pick<RgbaImage, "width" | "heig
             if (!address) throw new Error("unable to render font glyph");
             const at = address / 4, values = runtime.HEAP32;
             return { width: values[at]!, height: values[at + 1]!, pitch: values[at + 2]!, bitmap: values[at + 3]!,
-                left: values[at + 4]!, top: values[at + 5]!, advance: options.kerning || options.interwordSpacing ? values[at + 6]! / 64 : Math.round(values[at + 10]! / 1024) / 64, id: values[at + 7]! };
+                left: values[at + 4]!, top: values[at + 5]!, advance: Math.round(values[at + 10]! / 1024) / 64, id: values[at + 7]!, boundsTop: values[at + 11]! / 64 };
         };
-        const [a, b, c, d, tx, ty] = options.affine ?? [1, 0, 0, 1, 0, 0];
+        const [a, b, c, d] = options.annotationTransform ?? options.affine ?? [1, 0, 0, 1];
+        const [, , , , tx, ty] = options.affine ?? [1, 0, 0, 1, 0, 0];
         const determinant = a * d - b * c;
         if (!Number.isFinite(determinant)) throw new Error("Drawing requires a finite text transform");
         const gravity = options.gravity;
         const glyphs: { color: RgbaColor; left: number; top: number; width: number; height: number; pitch: number; bitmap: Uint8Array; firstX: number; lastX: number; firstY: number; lastY: number }[] = [];
         const backgrounds: { x: number; y: number; width: number }[] = [];
-        let glyphBytes = 0;
+        let glyphBytes = 0, previousAdvance = 0, previousBoundsTop = 0;
         for (const [row, content] of lines.entries()) {
+            if (!content.length) continue;
             runtime._font_transform(1, 0, 0, 1, 0, 0, 0);
-            let width = 0, previous = 0, previousSpace = false;
+            // ImageMagick seeds its unscaled outline bounds with these font metrics.
+            let width = 0, boundsTop = (ascent + descent) / 64, previous = 0, previousSpace = false;
             for (const char of content) {
                 const values = glyph(char);
-                width += runtime._font_kerning(previous, values.id, options.kerning || options.interwordSpacing ? 0 : 1) / 64 + (previous ? options.kerning ?? 0 : 0)
+                boundsTop = Math.max(boundsTop, values.boundsTop);
+                width += runtime._font_kerning(previous, values.id, 1) / 64 + (previous ? options.kerning ?? 0 : 0)
                     + (options.interwordSpacing && !char.trim() && !previousSpace ? options.interwordSpacing : values.advance);
                 previousSpace = !char.trim();
                 previous = values.id;
             }
-            const advance = width;
+            const advance = width, currentBoundsTop = boundsTop;
+            // Native northwest annotation reuses the preceding line's metrics.
+            const reuseMetrics = options.annotationTransform && gravity === "northwest" && previousAdvance !== 0;
+            if (reuseMetrics) boundsTop = previousBoundsTop;
             width = Math.ceil(width);
             const centered = gravity === "center" || gravity === "north" || gravity === "south";
             const right = gravity === "east" || gravity === "northeast" || gravity === "southeast";
-            let x = centered ? (image.width - width) / 2 + options.x : right ? image.width - width - options.x - 1 : options.x;
-            let baseline = gravity === undefined ? options.y : ascent + options.y;
-            if (gravity === "center" || gravity === "west" || gravity === "east") baseline = (image.height + ascent + descent - (lines.length - 1) * lineHeight) / 2 + options.y;
-            else if (gravity === "south" || gravity === "southwest" || gravity === "southeast") baseline = image.height + descent - (lines.length - 1) * lineHeight - options.y;
-            baseline += row * lineHeight;
-            if (options.undercolor?.a && content.length) backgrounds.push({ x, y: baseline - ascent, width: advance });
+            const middle = gravity === "center" || gravity === "west" || gravity === "east";
+            const bottom = gravity === "south" || gravity === "southwest" || gravity === "southeast";
+            const top = gravity !== undefined && !middle && !bottom;
+            const blockHeight = (lines.length - 1) * lineHeight;
+            const localX = centered ? -width / 2 : right ? -width : 0;
+            const localY = row * lineHeight + (middle ? (ascent + descent - blockHeight) / 2
+                : bottom ? -blockHeight : top ? ascent : 0);
+            const anchorX = centered ? image.width / 2 + options.x : right ? image.width - options.x - 1 : options.x;
+            const anchorY = middle ? image.height / 2 + options.y : bottom ? image.height + descent - options.y : options.y;
+            let originX: number, originY: number;
+            if (options.annotationTransform) {
+                // Gravity anchors stay in image space; only the text's metric offsets rotate.
+                originX = anchorX + a * localX + c * (localY + (top ? descent : gravity === "south" ? blockHeight / 2 : 0));
+                originY = anchorY + b * localX + d * localY + (top ? boundsTop - ascent : 0);
+            } else {
+                originX = a * (anchorX + localX) + c * (anchorY + localY) + tx;
+                originY = b * (anchorX + localX) + d * (anchorY + localY) + ty;
+            }
+            // Native rectangle coordinates use six significant digits.
+            if (options.undercolor?.a) backgrounds.push({ x: originX, y: originY, width: Number((reuseMetrics ? previousAdvance : advance).toPrecision(6)) });
+            previousAdvance = advance; previousBoundsTop = currentBoundsTop;
             previous = 0; previousSpace = false;
-            const originX = a * x + c * baseline + tx, originY = b * x + d * baseline + ty;
-            x = 0;
+            let x = 0;
             for (const char of content) {
                 runtime._font_transform(1, 0, 0, 1, 0, 0, 0);
                 const measured = glyph(char);
-                x += runtime._font_kerning(previous, measured.id, options.kerning || options.interwordSpacing ? 0 : 1) / 64 + (previous ? options.kerning ?? 0 : 0);
+                x += runtime._font_kerning(previous, measured.id, 1) / 64 + (previous ? options.kerning ?? 0 : 0);
                 runtime._font_transform(a, b, c, d, x, 0, Number(options.antialias === false));
                 for (const stroke of options.stroke?.a && (options.strokeWidth ?? 0) > 0 ? [false, true] : [false]) {
                     const values = glyph(char, stroke);
-                    const left = Math.ceil(originX - 0.5) + values.left, top = Math.ceil(originY - 0.5) - values.top;
+                    const left = Math.ceil(originX + values.left - 0.5), top = Math.ceil(originY - values.top - 0.5);
                     const firstX = Math.max(0, left), lastX = Math.min(image.width, left + values.width);
                     const firstY = Math.max(0, top), lastY = Math.min(image.height, top + values.height);
                     if (firstX < lastX && firstY < lastY) {
@@ -107,12 +129,28 @@ export function* fontAnnotationPixelSteps(image: Pick<RgbaImage, "width" | "heig
                     samples[at + channel] = Math.fround((value * alpha + samples[at + channel]! * behind) / combined * 257) / 257;
                 samples[at + 3] = Math.fround(combined * 65535) / 257;
             };
-            for (const box of backgrounds) for (let pixel = 0; pixel < length / 4; pixel++) {
-                const x = dx + pixel - tx, y = dy - ty;
-                const localX = (d * x - c * y) / determinant - box.x;
-                const localY = (a * y - b * x) / determinant - box.y;
-                const distance = Math.hypot(Math.max(0, -localX, localX - box.width), Math.max(0, -localY, localY - ascent + descent));
-                paint(pixel, options.undercolor!, Math.max(0, 1 - distance) ** 2);
+            for (const box of backgrounds) {
+                const corners = [[0, -ascent], [box.width, -ascent], [box.width, lineHeight - ascent], [0, lineHeight - ascent]]
+                    .map(([x, y]) => [a * x! + c * y!, b * x! + d * y!] as const);
+                if (dy < box.y + Math.min(...corners.map(point => point[1])) - 1
+                    || dy > box.y + Math.max(...corners.map(point => point[1])) + 1) continue;
+                const first = Math.max(0, Math.ceil(box.x + Math.min(...corners.map(point => point[0])) - 1) - dx);
+                const last = Math.min(length / 4, Math.floor(box.x + Math.max(...corners.map(point => point[0])) + 1) - dx + 1);
+                for (let pixel = first; pixel < last; pixel++) {
+                    const x = dx + pixel - box.x, y = dy - box.y;
+                    const localX = (d * x - c * y) / determinant;
+                    const localY = (a * y - b * x) / determinant + ascent;
+                    let distance = 0;
+                    if (localX < 0 || localX > box.width || localY < 0 || localY > lineHeight) {
+                        distance = Infinity;
+                        for (const [edge, start] of corners.entries()) {
+                            const end = corners[(edge + 1) % 4]!, vx = end[0] - start[0], vy = end[1] - start[1];
+                            const t = Math.max(0, Math.min(1, ((x - start[0]) * vx + (y - start[1]) * vy) / (vx * vx + vy * vy || 1)));
+                            distance = Math.min(distance, Math.hypot(x - start[0] - t * vx, y - start[1] - t * vy));
+                        }
+                    }
+                    paint(pixel, options.undercolor!, Math.max(0, 1 - distance) ** 2);
+                }
             }
             for (const values of glyphs) {
                 if (dy < values.firstY || dy >= values.lastY || dx >= values.lastX || dx + length / 4 <= values.firstX) continue;

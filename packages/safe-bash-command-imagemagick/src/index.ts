@@ -8278,7 +8278,7 @@ function* annotatePixelSteps(img: Pick<RgbaImage, "width" | "height" | "hasAlpha
     if (!Number.isFinite(determinant) || Math.abs(determinant) < 1e-12) return;
     const g = parseMagickGeometry(offsetStart < 0 ? "" : geometry.slice(offsetStart));
     if (state.font !== undefined) return yield* fontAnnotationPixelSteps(img, decodeMagickText(text), font,
-        { ...state, x: g.x, y: g.y, affine: [a, b, c, d, g.x - a * g.x - c * g.y, g.y - b * g.x - d * g.y] }, signal);
+        { ...state, x: g.x, y: g.y, annotationTransform: [a, b, c, d] }, signal);
     const scale = (state.density || 72) / 72;
     const fontSize = state.pointsize * scale;
     const lines = decodeMagickText(text).split("\n");
@@ -24695,9 +24695,11 @@ function* parseMontageArguments<Step>(argv: readonly string[], frameCount: (path
         }
         else if (t === "-font") {
             const font = argv[++i];
-            return { exitCode: 1, stdout: "", stderr: font === undefined
-                ? "montage: missing argument for -font\n"
-                : `montage: unsupported font '${font}'; only bundled bitmap glyphs are available\n` };
+            if (font === undefined) return { exitCode: 1, stdout: "", stderr: "montage: missing argument for -font\n" };
+            state.font = font;
+        }
+        else if (t === "+font") {
+            delete state.font;
         }
         else if (isOption) {
             return { exitCode: 1, stdout: "", stderr: `montage: unrecognized option '${t}'\n` };
@@ -24746,6 +24748,9 @@ function* parseMontageArguments<Step>(argv: readonly string[], frameCount: (path
         return { exitCode: 1, stdout: "", stderr: `montage: ${(error as Error).message}\n` };
     }
     if (groups.length) return { exitCode: 1, stdout: "", stderr: "montage: unbalanced parenthesis\n" };
+    if (state.font !== undefined && (title || labels.some(Boolean))) return {
+        exitCode: 1, stdout: "", stderr: `montage: unsupported font '${state.font}' for labels or titles; only bundled bitmap glyphs are available\n`
+    };
     return { inputErrors, warnings, regardWarnings, shadow, transforms, concatenate, state, tileCols, tileRows, originX, originY, cellW, cellH, padX, padY, borderW, operands, labels, sizes, geometry, frame, matte, title, texture };
 }
 function montageProgress(phase: "mogrify" | "tile", path: string, index: number, count: number): string {

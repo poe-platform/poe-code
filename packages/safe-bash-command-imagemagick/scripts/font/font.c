@@ -7,7 +7,7 @@
 
 static FT_Library library;
 static FT_Face face;
-static int values[11];
+static int values[12];
 static FT_Glyph stroked;
 static int monochrome;
 static FT_Matrix transform;
@@ -58,6 +58,7 @@ int *font_glyph(unsigned int code) {
   values[8] = bounds.xMin;
   values[9] = bounds.xMax;
   values[10] = glyph->linearHoriAdvance;
+  values[11] = bounds.yMax;
   return values;
 }
 int *font_stroke(unsigned int code, double width) {

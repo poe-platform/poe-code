@@ -149,12 +149,12 @@ for (const mode of ["buffered", "retained", "sync"] as const) {
     {
         "option": "kerning",
         "text": "Hello",
-        "hash": "63946b75d7e32a3a891f7d67d43dcc83014c8210bd431eaa0b44551e6aa8ec75"
+        "hash": "cbd62160ec4326c78c036fbdfcf6841d1a6a6be25babbe6fe887b8969609ea60"
     },
     {
         "option": "interword-spacing",
         "text": "a b",
-        "hash": "1b2987871afb7f67194e14182dcadca455f426f6bd6a16d48c025597d94425e6"
+        "hash": "582969be5e076a760f22db4a6d2a9ed76a56f86f74c7e6e7b43fe090d79eaff3"
     },
     {
         "option": "interline-spacing",

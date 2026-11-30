@@ -14,8 +14,21 @@ export function createPrintBlankStyles(sheet: Sheet, mergeRows: (row: number) =>
   const regions: {range: Range; style: Readonly<Record<string, ImportedValue>>}[] = [];
   for (const record of sheet.unsupportedRecords ?? []) {
     tick();
-    if (record.source !== "Gnumeric_XmlIO:sax" || record.kind !== "Styles" || record.disposition !== "retained") continue;
+    if (record.disposition !== "retained") continue;
     const data = object(record.data);
+    if (record.source === "Gnumeric_OpenCalc:openoffice" && record.kind === "table-cell") {
+      const style = object(object(data?.style)?.gnumeric);
+      if (!style) continue;
+      const {row, column, rows, columns} = data!;
+      if (typeof row !== "number" || typeof column !== "number" || typeof rows !== "number" || typeof columns !== "number")
+        throw new SsconvertError("unsupported-feature", "Unsupported ssconvert feature: invalid PDF retained style region");
+      const range = {startRow: row, startColumn: column, endRow: row + rows - 1, endColumn: column + columns - 1};
+      if (!Object.values(range).every(value => Number.isSafeInteger(value) && value >= 0) || range.startRow > range.endRow || range.startColumn > range.endColumn)
+        throw new SsconvertError("unsupported-feature", "Unsupported ssconvert feature: invalid PDF retained style region");
+      regions.push({range, style});
+      continue;
+    }
+    if (record.source !== "Gnumeric_XmlIO:sax" || record.kind !== "Styles") continue;
     for (const raw of Array.isArray(data?.children) ? data.children : []) {
       tick();
       const region = object(raw);
@@ -31,17 +44,21 @@ export function createPrintBlankStyles(sheet: Sheet, mergeRows: (row: number) =>
         throw new SsconvertError("unsupported-feature", "Unsupported ssconvert feature: invalid PDF retained style region");
       const style = (Array.isArray(region.children) ? region.children : []).map(object).find(node => node?.name === "Style" && node.namespace === namespace);
       if (!style) continue;
-      // Blank cells have no font, format, alignment or text effects. Modern
-      // regions replace; the importer has already resolved legacy overlays.
-      regions.push({range, style: {gnumeric: {...style,
-        attributes: (Array.isArray(style.attributes) ? style.attributes : []).filter(raw => {
-          tick(); const attribute = object(raw);
-          return attribute?.namespace === "" && ["Shade", "Back", "PatternColor"].includes(String(attribute.name));
-        }),
-        children: (Array.isArray(style.children) ? style.children : []).filter(raw => {
-          tick(); const child = object(raw); return child?.name !== "Font" || child.namespace !== namespace;
-        })}}});
+      regions.push({range, style});
     }
+  }
+  // Blank cells have no font, format, alignment or text effects. Modern
+  // regions replace; the importer has already resolved legacy overlays.
+  for (const region of regions) {
+    tick(); const style = region.style;
+    region.style = {gnumeric: {...style,
+      attributes: (Array.isArray(style.attributes) ? style.attributes : []).filter(raw => {
+        tick(); const attribute = object(raw);
+        return attribute?.namespace === "" && ["Shade", "Back", "PatternColor"].includes(String(attribute.name));
+      }),
+      children: (Array.isArray(style.children) ? style.children : []).filter(raw => {
+        tick(); const child = object(raw); return child?.name !== "Font" || child.namespace !== namespace;
+      })}};
   }
   const intersects = (a: Range, b: Range) => a.startRow <= b.endRow && b.startRow <= a.endRow && a.startColumn <= b.endColumn && b.startColumn <= a.endColumn;
   const blankCells = (area: Range): {cell: Cell; merge: Range | undefined}[] => {

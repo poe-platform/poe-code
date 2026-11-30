@@ -662,7 +662,7 @@ export async function readOdf(bytes: Uint8Array | RangeSource, context: Capabili
                 if (stored) await stored.cells.append(index, cell); else cells.push(cell);
               }
               maxRow = Math.max(maxRow, row + count); maxColumn = Math.max(maxColumn, cellColumn + repeat);
-            } else if (cellStyle) retain(c, { row, column: cellColumn, rows: count, columns: repeat, styleName: styleName ?? "" });
+            } else if (cellStyle) retain(c, { row, column: cellColumn, rows: count, columns: repeat, styleName: styleName ?? "", style: cellStyle.style });
             if (expression) {
               const position = { sheet: id, row, column: cellColumn };
               pending.push(async book => {

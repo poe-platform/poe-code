@@ -3483,6 +3483,47 @@ fn evaluate(
     }
     for input in inputs {
         let yq = vars.yq.unwrap();
+        if expression == "tostring" {
+            let alias = input.style.as_ref().is_some_and(|style| style.alias.is_some());
+            let text = if alias || matches!(&*input.value, JVal::Array(_) | JVal::Object(_)) {
+                let mut remaining = vars.max_value_bytes;
+                charge(&input.value, &mut remaining)?;
+                charge_yaml_padding(&input.value, 0, yq.yaml_indent, &mut remaining)?;
+                super::jval_to_yaml(
+                    &input.value, 0, yq.yaml_indent, None, &[], &BTreeMap::new(), "",
+                    input.style.as_deref(), false, yq.compact_sequence, 0,
+                ).trim_end_matches('\n').to_owned()
+            } else {
+                input.scalar_spelling().map(str::to_owned)
+                    .unwrap_or_else(|| input.value.to_raw_string(true, false))
+            };
+            let string = !alias && matches!(&*input.value, JVal::Str(_))
+                && input.style.as_ref().is_none_or(|style| style.custom_tagged.is_none()
+                    && style.typed.as_ref().is_none_or(|(tag, _)| *tag == "!!str"));
+            let style = super::yq_style::Style::new(
+                (!string).then_some(super::yq_style::Quote::Double), None, None, None,
+                false, BTreeMap::new(), None, None, false, None, None, None,
+                Vec::new(), None, None, false,
+            );
+            let value = JVal::Str(text);
+            let mut remaining = vars.max_value_bytes;
+            charge(&value, &mut remaining)?;
+            if emit(Candidate {
+                source: None,
+                value: Rc::new(value),
+                path: input.replacement_path(),
+                key_node: None,
+                parsed_children: false,
+                style,
+                scalar_text: None,
+                missing: false,
+                root: false,
+                ..input.clone()
+            })?.is_break() {
+                return Ok(ControlFlow::Break(()));
+            }
+            continue;
+        }
         if matches!(expression, "tag" | "type")
             && let Some(tag) = input.style.as_ref().and_then(|style| {
                 if style.alias.is_some() {

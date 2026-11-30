@@ -536,6 +536,13 @@ pub(super) fn parse(source: &str) -> Option<Rc<Style>> {
     };
     let line_comment = |id: usize| {
         let node = &doc.nodes[id];
+        if node.flow {
+            let end = source[node.end..].iter().position(|unit| *unit == 10)
+                .map_or(source.len(), |offset| node.end + offset);
+            let tail = String::from_utf16_lossy(&source[node.end..end]);
+            let comment = tail.trim_start_matches([' ', '\t', '\r']);
+            return comment.starts_with('#').then(|| comment.to_owned());
+        }
         if node.kind != Kind::Scalar || node.block.is_some() {
             return None;
         }

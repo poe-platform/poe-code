@@ -102,6 +102,9 @@ Check lists with `any` or `all`, or apply a predicate with `any_c(. > 3)` and
 `all_c(. > 3)`. Empty lists yield `false` for `any` and `true` for `all`.
 Decode embedded documents with `.c | from_json | .d` or `.a | from_yaml | .b`.
 Format values with string interpolation, for example `"name=\(.name)"`.
+Convert with `tostring` to preserve scalar spellings such as `0x10` and `YES`.
+Maps, sequences and aliases become YAML strings, preserving their layout and
+using `-I` and `-c` for indentation.
 Join array values into a string with `join(", ")`, or select names first with
 `.items | map(.name) | join(",")`.
 Deduplicate lists with `unique` or `unique_by(.name)`, and group them with

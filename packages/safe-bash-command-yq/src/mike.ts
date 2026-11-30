@@ -98,7 +98,7 @@ async function runCommand(context: CommandContext, limits: MikeLimits, work: Nat
     const splitProgram = splitExpression !== undefined ? compileExpression(splitExpression, expressionOptions) : undefined;
     const yaml = await work.track(loadYaml());
     work.assertOpen();
-    const evaluator = new Evaluator(yaml, work, options.mergeSpec);
+    const evaluator = new Evaluator(yaml, work, options.mergeSpec, options.indent, options.compactSequence);
     let results: InPlaceOutput | undefined;
     let qualified = false;
     let splitIndex = 0;

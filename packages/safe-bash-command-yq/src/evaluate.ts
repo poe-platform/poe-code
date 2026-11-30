@@ -40,7 +40,7 @@ function scalarText(node: Node, yaml: YamlModule): string {
 export class Evaluator {
   #warnedMerge = false;
   #regex: EreLedger | undefined;
-  constructor(readonly yaml: YamlModule, readonly work: NativeWork, readonly mergeSpec = false) {}
+  constructor(readonly yaml: YamlModule, readonly work: NativeWork, readonly mergeSpec = false, readonly indent = 2, readonly compactSequence = false) {}
 
   async substitute(text: string, source: string, replacement: string): Promise<string> {
     const budget = new Budget({ ...this.work.context, signal: this.work.signal }, {
@@ -1120,6 +1120,15 @@ export class Evaluator {
           candidate = parent;
         }
         node.items.reverse();
+        output.push(this.child(node, input));
+        continue;
+      }
+      if (name === "tostring") {
+        let text = yaml.isScalar(input.node) ? scalarText(input.node, yaml)
+          : await encodeNative(input, { format: "yaml", indent: Math.max(2, this.indent), unwrap: false, compactSequence: this.compactSequence }, yaml, this.work);
+        if (!yaml.isScalar(input.node)) while (text.endsWith("\n")) text = text.slice(0, -1);
+        const node = scalar(yaml, this.work, text);
+        if (yaml.isScalar(node) && nodeTag(input.node, yaml) !== "!!str") node.type = "QUOTE_DOUBLE";
         output.push(this.child(node, input));
         continue;
       }

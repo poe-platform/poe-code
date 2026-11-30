@@ -1,0 +1,799 @@
+[
+  {
+    "name": "int-tag",
+    "input": "a: !!int \"0x10\"\n",
+    "args": [
+      "-ojson",
+      "-I0",
+      ".a | tostring"
+    ],
+    "exitCode": 0,
+    "stdout": "\"0x10\"\n",
+    "stderr": ""
+  },
+  {
+    "name": "bool-tag",
+    "input": "a: !!bool \"YES\"\n",
+    "args": [
+      "-ojson",
+      "-I0",
+      ".a | tostring"
+    ],
+    "exitCode": 0,
+    "stdout": "\"YES\"\n",
+    "stderr": ""
+  },
+  {
+    "name": "null",
+    "input": "a: null\n",
+    "args": [
+      "-ojson",
+      "-I0",
+      ".a | tostring"
+    ],
+    "exitCode": 0,
+    "stdout": "\"null\"\n",
+    "stderr": ""
+  },
+  {
+    "name": "tilde",
+    "input": "a: ~\n",
+    "args": [
+      "-ojson",
+      "-I0",
+      ".a | tostring"
+    ],
+    "exitCode": 0,
+    "stdout": "\"~\"\n",
+    "stderr": ""
+  },
+  {
+    "name": "blank",
+    "input": "a:\n",
+    "args": [
+      "-ojson",
+      "-I0",
+      ".a | tostring"
+    ],
+    "exitCode": 0,
+    "stdout": "\"\"\n",
+    "stderr": ""
+  },
+  {
+    "name": "bool",
+    "input": "a: true\n",
+    "args": [
+      "-ojson",
+      "-I0",
+      ".a | tostring"
+    ],
+    "exitCode": 0,
+    "stdout": "\"true\"\n",
+    "stderr": ""
+  },
+  {
+    "name": "hex",
+    "input": "a: 0x10\n",
+    "args": [
+      "-ojson",
+      "-I0",
+      ".a | tostring"
+    ],
+    "exitCode": 0,
+    "stdout": "\"0x10\"\n",
+    "stderr": ""
+  },
+  {
+    "name": "float",
+    "input": "a: 1.20\n",
+    "args": [
+      "-ojson",
+      "-I0",
+      ".a | tostring"
+    ],
+    "exitCode": 0,
+    "stdout": "\"1.20\"\n",
+    "stderr": ""
+  },
+  {
+    "name": "inf",
+    "input": "a: .inf\n",
+    "args": [
+      "-ojson",
+      "-I0",
+      ".a | tostring"
+    ],
+    "exitCode": 0,
+    "stdout": "\".inf\"\n",
+    "stderr": ""
+  },
+  {
+    "name": "string",
+    "input": "a: \"hello\"\n",
+    "args": [
+      "-ojson",
+      "-I0",
+      ".a | tostring"
+    ],
+    "exitCode": 0,
+    "stdout": "\"hello\"\n",
+    "stderr": ""
+  },
+  {
+    "name": "tagged-string",
+    "input": "a: !!str \"hi\"\n",
+    "args": [
+      "-ojson",
+      "-I0",
+      ".a | tostring"
+    ],
+    "exitCode": 0,
+    "stdout": "\"hi\"\n",
+    "stderr": ""
+  },
+  {
+    "name": "custom",
+    "input": "a: !foo hi\n",
+    "args": [
+      "-ojson",
+      "-I0",
+      ".a | tostring"
+    ],
+    "exitCode": 0,
+    "stdout": "\"hi\"\n",
+    "stderr": ""
+  },
+  {
+    "name": "flow-map",
+    "input": "a: {b: 1, c: [2, 3]}\n",
+    "args": [
+      "-ojson",
+      "-I0",
+      ".a | tostring"
+    ],
+    "exitCode": 0,
+    "stdout": "\"{b: 1, c: [2, 3]}\"\n",
+    "stderr": ""
+  },
+  {
+    "name": "block-map",
+    "input": "a:\n  b: 1\n  c:\n    - 2\n    - 3\n",
+    "args": [
+      "-ojson",
+      "-I0",
+      ".a | tostring"
+    ],
+    "exitCode": 0,
+    "stdout": "\"b: 1\\nc:\\n  - 2\\n  - 3\"\n",
+    "stderr": ""
+  },
+  {
+    "name": "flow-seq",
+    "input": "a: [1, true, null]\n",
+    "args": [
+      "-ojson",
+      "-I0",
+      ".a | tostring"
+    ],
+    "exitCode": 0,
+    "stdout": "\"[1, true, null]\"\n",
+    "stderr": ""
+  },
+  {
+    "name": "block-seq",
+    "input": "a:\n  - 1\n  - two\n",
+    "args": [
+      "-ojson",
+      "-I0",
+      ".a | tostring"
+    ],
+    "exitCode": 0,
+    "stdout": "\"- 1\\n- two\"\n",
+    "stderr": ""
+  },
+  {
+    "name": "empty-seq",
+    "input": "a: []\n",
+    "args": [
+      "-ojson",
+      "-I0",
+      ".a | tostring"
+    ],
+    "exitCode": 0,
+    "stdout": "\"[]\"\n",
+    "stderr": ""
+  },
+  {
+    "name": "empty-map",
+    "input": "a: {}\n",
+    "args": [
+      "-ojson",
+      "-I0",
+      ".a | tostring"
+    ],
+    "exitCode": 0,
+    "stdout": "\"{}\"\n",
+    "stderr": ""
+  },
+  {
+    "name": "scalar-alias",
+    "input": "x: &foo 0x10\na: *foo\n",
+    "args": [
+      "-ojson",
+      "-I0",
+      ".a | tostring"
+    ],
+    "exitCode": 0,
+    "stdout": "\"*foo\"\n",
+    "stderr": ""
+  },
+  {
+    "name": "map-alias",
+    "input": "x: &foo {b: 1}\na: *foo\n",
+    "args": [
+      "-ojson",
+      "-I0",
+      ".a | tostring"
+    ],
+    "exitCode": 0,
+    "stdout": "\"*foo\"\n",
+    "stderr": ""
+  },
+  {
+    "name": "anchored-map",
+    "input": "a: &foo {b: 1}\n",
+    "args": [
+      "-ojson",
+      "-I0",
+      ".a | tostring"
+    ],
+    "exitCode": 0,
+    "stdout": "\"&foo {b: 1}\"\n",
+    "stderr": ""
+  },
+  {
+    "name": "literal",
+    "input": "a: |\n  hello\n  there\n",
+    "args": [
+      "-ojson",
+      "-I0",
+      ".a | tostring"
+    ],
+    "exitCode": 0,
+    "stdout": "\"hello\\nthere\\n\"\n",
+    "stderr": ""
+  },
+  {
+    "name": "comment",
+    "input": "a: {b: 1} # comment\n",
+    "args": [
+      "-ojson",
+      "-I0",
+      ".a | tostring"
+    ],
+    "exitCode": 0,
+    "stdout": "\"{b: 1} # comment\"\n",
+    "stderr": ""
+  },
+  {
+    "name": "int-tag-style",
+    "input": "a: !!int \"0x10\"\n",
+    "args": [
+      "-ojson",
+      "-I0",
+      ".a | tostring | style"
+    ],
+    "exitCode": 0,
+    "stdout": "\"double\"\n",
+    "stderr": ""
+  },
+  {
+    "name": "int-tag-yaml",
+    "input": "a: !!int \"0x10\"\n",
+    "args": [
+      "--unwrapScalar=false",
+      ".a | tostring"
+    ],
+    "exitCode": 0,
+    "stdout": "\"0x10\"\n",
+    "stderr": ""
+  },
+  {
+    "name": "bool-tag-style",
+    "input": "a: !!bool \"YES\"\n",
+    "args": [
+      "-ojson",
+      "-I0",
+      ".a | tostring | style"
+    ],
+    "exitCode": 0,
+    "stdout": "\"double\"\n",
+    "stderr": ""
+  },
+  {
+    "name": "bool-tag-yaml",
+    "input": "a: !!bool \"YES\"\n",
+    "args": [
+      "--unwrapScalar=false",
+      ".a | tostring"
+    ],
+    "exitCode": 0,
+    "stdout": "\"YES\"\n",
+    "stderr": ""
+  },
+  {
+    "name": "string-style",
+    "input": "a: \"hello\"\n",
+    "args": [
+      "-ojson",
+      "-I0",
+      ".a | tostring | style"
+    ],
+    "exitCode": 0,
+    "stdout": "\"\"\n",
+    "stderr": ""
+  },
+  {
+    "name": "string-yaml",
+    "input": "a: \"hello\"\n",
+    "args": [
+      "--unwrapScalar=false",
+      ".a | tostring"
+    ],
+    "exitCode": 0,
+    "stdout": "hello\n",
+    "stderr": ""
+  },
+  {
+    "name": "tagged-string-style",
+    "input": "a: !!str \"hi\"\n",
+    "args": [
+      "-ojson",
+      "-I0",
+      ".a | tostring | style"
+    ],
+    "exitCode": 0,
+    "stdout": "\"\"\n",
+    "stderr": ""
+  },
+  {
+    "name": "tagged-string-yaml",
+    "input": "a: !!str \"hi\"\n",
+    "args": [
+      "--unwrapScalar=false",
+      ".a | tostring"
+    ],
+    "exitCode": 0,
+    "stdout": "hi\n",
+    "stderr": ""
+  },
+  {
+    "name": "custom-style",
+    "input": "a: !foo hi\n",
+    "args": [
+      "-ojson",
+      "-I0",
+      ".a | tostring | style"
+    ],
+    "exitCode": 0,
+    "stdout": "\"double\"\n",
+    "stderr": ""
+  },
+  {
+    "name": "custom-yaml",
+    "input": "a: !foo hi\n",
+    "args": [
+      "--unwrapScalar=false",
+      ".a | tostring"
+    ],
+    "exitCode": 0,
+    "stdout": "\"hi\"\n",
+    "stderr": ""
+  },
+  {
+    "name": "map-alias-style",
+    "input": "x: &foo {b: 1}\na: *foo\n",
+    "args": [
+      "-ojson",
+      "-I0",
+      ".a | tostring | style"
+    ],
+    "exitCode": 0,
+    "stdout": "\"double\"\n",
+    "stderr": ""
+  },
+  {
+    "name": "map-alias-yaml",
+    "input": "x: &foo {b: 1}\na: *foo\n",
+    "args": [
+      "--unwrapScalar=false",
+      ".a | tostring"
+    ],
+    "exitCode": 0,
+    "stdout": "\"*foo\"\n",
+    "stderr": ""
+  },
+  {
+    "name": "literal-style",
+    "input": "a: |\n  hello\n  there\n",
+    "args": [
+      "-ojson",
+      "-I0",
+      ".a | tostring | style"
+    ],
+    "exitCode": 0,
+    "stdout": "\"\"\n",
+    "stderr": ""
+  },
+  {
+    "name": "literal-yaml",
+    "input": "a: |\n  hello\n  there\n",
+    "args": [
+      "--unwrapScalar=false",
+      ".a | tostring"
+    ],
+    "exitCode": 0,
+    "stdout": "|\n  hello\n  there\n",
+    "stderr": ""
+  },
+  {
+    "name": "flow-map-style",
+    "input": "a: {b: 1, c: [2, 3]}\n",
+    "args": [
+      "-ojson",
+      "-I0",
+      ".a | tostring | style"
+    ],
+    "exitCode": 0,
+    "stdout": "\"double\"\n",
+    "stderr": ""
+  },
+  {
+    "name": "flow-map-yaml",
+    "input": "a: {b: 1, c: [2, 3]}\n",
+    "args": [
+      "--unwrapScalar=false",
+      ".a | tostring"
+    ],
+    "exitCode": 0,
+    "stdout": "\"{b: 1, c: [2, 3]}\"\n",
+    "stderr": ""
+  },
+  {
+    "name": "{} | tostring",
+    "input": "a: !!int \"0x10\"\n",
+    "args": [
+      "-ojson",
+      "-I0",
+      "{} | tostring"
+    ],
+    "exitCode": 0,
+    "stdout": "\"{}\"\n",
+    "stderr": ""
+  },
+  {
+    "name": "[] | tostring",
+    "input": "a: !!int \"0x10\"\n",
+    "args": [
+      "-ojson",
+      "-I0",
+      "[] | tostring"
+    ],
+    "exitCode": 0,
+    "stdout": "\"[]\"\n",
+    "stderr": ""
+  },
+  {
+    "name": "null | tostring",
+    "input": "a: !!int \"0x10\"\n",
+    "args": [
+      "-ojson",
+      "-I0",
+      "null | tostring"
+    ],
+    "exitCode": 0,
+    "stdout": "\"null\"\n",
+    "stderr": ""
+  },
+  {
+    "name": "1e3 | tostring",
+    "input": "a: !!int \"0x10\"\n",
+    "args": [
+      "-ojson",
+      "-I0",
+      "1e3 | tostring"
+    ],
+    "exitCode": 0,
+    "stdout": "\"1e3\"\n",
+    "stderr": ""
+  },
+  {
+    "name": "(1.0 + 1) | tostring",
+    "input": "a: !!int \"0x10\"\n",
+    "args": [
+      "-ojson",
+      "-I0",
+      "(1.0 + 1) | tostring"
+    ],
+    "exitCode": 0,
+    "stdout": "\"2\"\n",
+    "stderr": ""
+  },
+  {
+    "name": ".missing | tostring",
+    "input": "a: !!int \"0x10\"\n",
+    "args": [
+      "-ojson",
+      "-I0",
+      ".missing | tostring"
+    ],
+    "exitCode": 0,
+    "stdout": "\"null\"\n",
+    "stderr": ""
+  },
+  {
+    "name": ".a |= tostring",
+    "input": "a: !!int \"0x10\"\n",
+    "args": [
+      "-ojson",
+      "-I0",
+      ".a |= tostring"
+    ],
+    "exitCode": 0,
+    "stdout": "{\"a\":\"0x10\"}\n",
+    "stderr": ""
+  },
+  {
+    "name": ".a | tostring | tag",
+    "input": "a: !!int \"0x10\"\n",
+    "args": [
+      "-ojson",
+      "-I0",
+      ".a | tostring | tag"
+    ],
+    "exitCode": 0,
+    "stdout": "\"!!str\"\n",
+    "stderr": ""
+  },
+  {
+    "name": ".a | tostring | path",
+    "input": "a: !!int \"0x10\"\n",
+    "args": [
+      "-ojson",
+      "-I0",
+      ".a | tostring | path"
+    ],
+    "exitCode": 0,
+    "stdout": "[\"a\"]\n",
+    "stderr": ""
+  },
+  {
+    "name": "[.a | tostring, .a]",
+    "input": "a: !!int \"0x10\"\n",
+    "args": [
+      "-ojson",
+      "-I0",
+      "[.a | tostring, .a]"
+    ],
+    "exitCode": 0,
+    "stdout": "[\"0x10\",16]\n",
+    "stderr": ""
+  },
+  {
+    "name": "indent-['-I4']",
+    "input": "a:\n  b: 1\n  c:\n    - 2\n    - 3\n",
+    "args": [
+      "-ojson",
+      "-I4",
+      ".a | tostring"
+    ],
+    "exitCode": 0,
+    "stdout": "\"b: 1\\nc:\\n    - 2\\n    - 3\"\n",
+    "stderr": ""
+  },
+  {
+    "name": "indent-['-I4', '-c']",
+    "input": "a:\n  b: 1\n  c:\n    - 2\n    - 3\n",
+    "args": [
+      "-ojson",
+      "-I4",
+      "-c",
+      ".a | tostring"
+    ],
+    "exitCode": 0,
+    "stdout": "\"b: 1\\nc:\\n  - 2\\n  - 3\"\n",
+    "stderr": ""
+  },
+  {
+    "name": "indent-['-I0']",
+    "input": "a:\n  b: 1\n  c:\n    - 2\n    - 3\n",
+    "args": [
+      "-ojson",
+      "-I0",
+      ".a | tostring"
+    ],
+    "exitCode": 0,
+    "stdout": "\"b: 1\\nc:\\n  - 2\\n  - 3\"\n",
+    "stderr": ""
+  },
+  {
+    "name": "empty-input",
+    "input": "",
+    "args": [
+      "-ojson",
+      "-I0",
+      "tostring"
+    ],
+    "exitCode": 0,
+    "stdout": "\"\"\n",
+    "stderr": ""
+  },
+  {
+    "name": "missing",
+    "input": "{}\n",
+    "args": [
+      "-ojson",
+      "-I0",
+      ".missing | tostring"
+    ],
+    "exitCode": 0,
+    "stdout": "\"null\"\n",
+    "stderr": ""
+  },
+  {
+    "name": "null-tag",
+    "input": "a: !!null \"~\"\n",
+    "args": [
+      "-ojson",
+      "-I0",
+      ".a | tostring"
+    ],
+    "exitCode": 0,
+    "stdout": "\"~\"\n",
+    "stderr": ""
+  },
+  {
+    "name": "float-tag",
+    "input": "a: !!float \"1.20\"\n",
+    "args": [
+      "-ojson",
+      "-I0",
+      ".a | tostring"
+    ],
+    "exitCode": 0,
+    "stdout": "\"1.20\"\n",
+    "stderr": ""
+  },
+  {
+    "name": "invalid-int-tag",
+    "input": "a: !!int \"invalid\"\n",
+    "args": [
+      "-ojson",
+      "-I0",
+      ".a | tostring"
+    ],
+    "exitCode": 0,
+    "stdout": "\"invalid\"\n",
+    "stderr": ""
+  },
+  {
+    "name": "large-int",
+    "input": "a: 18446744073709551615\n",
+    "args": [
+      "-ojson",
+      "-I0",
+      ".a | tostring"
+    ],
+    "exitCode": 0,
+    "stdout": "\"18446744073709551615\"\n",
+    "stderr": ""
+  },
+  {
+    "name": "alias-in-map",
+    "input": "a: {b: &n 0x10, c: *n}\n",
+    "args": [
+      "-ojson",
+      "-I0",
+      ".a | tostring"
+    ],
+    "exitCode": 0,
+    "stdout": "\"{b: &n 0x10, c: *n}\"\n",
+    "stderr": ""
+  },
+  {
+    "name": "map-comment-space",
+    "input": "a: {b: 1} # comment  \n",
+    "args": [
+      "-ojson",
+      "-I0",
+      ".a | tostring"
+    ],
+    "exitCode": 0,
+    "stdout": "\"{b: 1} # comment  \"\n",
+    "stderr": ""
+  },
+  {
+    "name": "custom-map",
+    "input": "a: !foo {b: 1}\n",
+    "args": [
+      "-ojson",
+      "-I0",
+      ".a | tostring"
+    ],
+    "exitCode": 0,
+    "stdout": "\"!foo {b: 1}\"\n",
+    "stderr": ""
+  },
+  {
+    "name": "block-anchor",
+    "input": "a: &foo\n  b: 1\n",
+    "args": [
+      "-ojson",
+      "-I0",
+      ".a | tostring"
+    ],
+    "exitCode": 0,
+    "stdout": "\"&foo\\nb: 1\"\n",
+    "stderr": ""
+  },
+  {
+    "name": "tagged-map-values",
+    "input": "a: {b: !!int \"0x10\", c: !!bool \"YES\"}\n",
+    "args": [
+      "-ojson",
+      "-I0",
+      ".a | tostring"
+    ],
+    "exitCode": 0,
+    "stdout": "\"{b: !!int \\\"0x10\\\", c: !!bool \\\"YES\\\"}\"\n",
+    "stderr": ""
+  },
+  {
+    "name": "filtered-empty",
+    "input": "a: 1\n",
+    "args": [
+      "-ojson",
+      "-I0",
+      "select(false) | tostring"
+    ],
+    "exitCode": 0,
+    "stdout": "",
+    "stderr": ""
+  },
+  {
+    "name": "repeat-conversion",
+    "input": "a: !!int \"0x10\"\n",
+    "args": [
+      "-ojson",
+      "-I0",
+      ".a | tostring | tostring | style"
+    ],
+    "exitCode": 0,
+    "stdout": "\"\"\n",
+    "stderr": ""
+  },
+  {
+    "name": "plain-bool-collection",
+    "input": "a: {b: TRUE, c: False}\n",
+    "args": [
+      "-ojson",
+      "-I0",
+      ".a | tostring"
+    ],
+    "exitCode": 0,
+    "stdout": "\"{b: TRUE, c: False}\"\n",
+    "stderr": ""
+  },
+  {
+    "name": "flow-seq-comment",
+    "input": "a: [one, two] # tail\n",
+    "args": [
+      "-ojson",
+      "-I0",
+      ".a | tostring"
+    ],
+    "exitCode": 0,
+    "stdout": "\"[one, two] # tail\"\n",
+    "stderr": ""
+  }
+]

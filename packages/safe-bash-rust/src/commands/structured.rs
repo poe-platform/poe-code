@@ -129,6 +129,7 @@ struct YqDocuments<'a> {
     json_output: bool,
     unwrap_scalar: bool,
     yaml_indent: usize,
+    compact_sequence: bool,
     output_candidates: RefCell<Vec<yq_sequence::Candidate>>,
     remaining_output_bytes: Cell<usize>,
     any_truthy: Cell<bool>,
@@ -5484,12 +5485,10 @@ fn cmd_yq(
         output_opt
     };
     let raw_output = raw_output.unwrap_or(output_format == "yaml");
-    let yaml_indent = if matches!(output_format.as_str(), "yaml" | "y") {
-        match usize::try_from(output_indent.max(2)) {
-            Ok(indent) if indent <= fs.shell_limits().max_memory_bytes => indent,
-            _ => return err_out("Error: yq limit exceeded: maxMemoryBytes\n", 1),
-        }
-    } else { 2 };
+    let yaml_indent = match usize::try_from(output_indent.max(2)) {
+        Ok(indent) if indent <= fs.shell_limits().max_memory_bytes => indent,
+        _ => return err_out("Error: yq limit exceeded: maxMemoryBytes\n", 1),
+    };
 
     let mut final_filter = filter.unwrap_or_else(|| ".".to_string());
     if !xq_xml_mode {
@@ -5666,6 +5665,7 @@ fn cmd_yq(
         json_output: is_json_out,
         unwrap_scalar: raw_output,
         yaml_indent,
+        compact_sequence,
         output_candidates: RefCell::new(Vec::new()),
         remaining_output_bytes: Cell::new(fs.shell_limits().max_memory_bytes),
         any_truthy: Cell::new(false),
@@ -6883,6 +6883,7 @@ fn jval_to_yaml(
     compact_sequence: bool,
     parent_indent: usize,
 ) -> String {
+    let parent_flow = flow;
     let indent = if !flow && style.is_some_and(|style| style.flow.get()) { parent_indent } else { indent };
     let flow = flow || style.is_some_and(|style| style.flow.get());
     if let Some((alias, _)) = style.and_then(|style| style.alias.as_ref()) {
@@ -6923,10 +6924,15 @@ fn jval_to_yaml(
                 "null\n".into()
             }
         }
-        JVal::Bool(b) => match style.and_then(|style| style.quote.get()) {
-            Some(quote) => format!("{}\n", yq_yaml_string(&b.to_string(), Some(quote), flow)),
-            None => format!("{b}\n"),
-        },
+        JVal::Bool(b) => {
+            let text = style.and_then(|style| style.scalar_text.as_deref()
+                .or_else(|| style.typed.as_ref().map(|(_, text)| text.as_str())))
+                .map_or_else(|| b.to_string(), str::to_owned);
+            match style.and_then(|style| style.quote.get()) {
+                Some(quote) => format!("{}\n", yq_yaml_string(&text, Some(quote), flow)),
+                None => format!("{text}\n"),
+            }
+        }
         JVal::Number(_, _) => {
             if let Some((style, float)) =
                 style.and_then(|style| style.float.as_ref().map(|float| (style, float)))
@@ -7120,7 +7126,7 @@ fn jval_to_yaml(
             out
         }
     };
-    let yaml = if !flow && let Some(comment) = style.and_then(|style| style.line_comment.as_ref()) {
+    let yaml = if !parent_flow && let Some(comment) = style.and_then(|style| style.line_comment.as_ref()) {
         format!("{} {comment}\n", yaml.trim_end_matches('\n'))
     } else { yaml };
     let collection_tag = style.and_then(|style| style.custom_tagged.as_deref()).or_else(|| style.and_then(|style| style.typed.as_ref())

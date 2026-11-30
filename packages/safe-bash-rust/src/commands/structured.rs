@@ -29113,7 +29113,10 @@ fn eval_sql_select(
         };
         return Ok(SqlSelectResult {
             columns: aliases,
-            metadata: targets.iter().map(|(expr, _)| sql_expression_metadata(expr, &[], &[]).0.unwrap_or_default()).collect(),
+            metadata: targets
+                .iter()
+                .map(|(expr, _)| sql_projection_metadata(expr, &[], &[], tables, views))
+                .collect::<Result<_, _>>()?,
             rows,
             ..SqlSelectResult::default()
         });
@@ -29163,6 +29166,7 @@ fn eval_sql_select(
             &tbl.metadata,
             &filtered,
             tables,
+            views,
             group_clause,
             having_clause,
             order_clause,
@@ -30185,13 +30189,13 @@ fn eval_sql_select(
         metadata: proj_specs
             .iter()
             .map(|(_, spec)| match spec {
-                SqlProj::Col { idx, .. } => tbl.metadata.get(*idx).cloned().unwrap_or_default(),
-                SqlProj::Expr(expr) => sql_expression_metadata(expr, &tbl.columns, &tbl.metadata)
-                    .0
-                    .unwrap_or_default(),
-                SqlProj::Win { .. } => SqlColumnMetadata::default(),
+                SqlProj::Col { idx, .. } => Ok(tbl.metadata.get(*idx).cloned().unwrap_or_default()),
+                SqlProj::Expr(expr) => {
+                    sql_projection_metadata(expr, &tbl.columns, &tbl.metadata, tables, views)
+                }
+                SqlProj::Win { .. } => Ok(SqlColumnMetadata::default()),
             })
-            .collect(),
+            .collect::<Result<_, String>>()?,
         rows: only_rows,
         numeric_columns: Some(proj_is_num),
     })
@@ -30204,6 +30208,7 @@ fn exec_sql_aggregate_select(
     metadata: &[SqlColumnMetadata],
     rows: &[&Vec<String>],
     tables: &SqlDatabase,
+    views: &BTreeMap<String, String>,
     group_clause: Option<&str>,
     having_clause: Option<&str>,
     order_clause: Option<&str>,
@@ -30294,7 +30299,10 @@ fn exec_sql_aggregate_select(
     }
     if tables.preparing {
         return Ok(SqlSelectResult {
-            metadata: exprs.iter().map(|(expr, _)| sql_expression_metadata(expr, cols, metadata).0.unwrap_or_default()).collect(),
+            metadata: exprs
+                .iter()
+                .map(|(expr, _)| sql_projection_metadata(expr, cols, metadata, tables, views))
+                .collect::<Result<_, _>>()?,
             columns: exprs.into_iter().map(|(_, alias)| alias).collect(),
             ..SqlSelectResult::default()
         });
@@ -30702,12 +30710,8 @@ fn exec_sql_aggregate_select(
         columns: hdr,
         metadata: exprs
             .iter()
-            .map(|(expr, _)| {
-                sql_expression_metadata(expr, cols, metadata)
-                    .0
-                    .unwrap_or_default()
-            })
-            .collect(),
+            .map(|(expr, _)| sql_projection_metadata(expr, cols, metadata, tables, views))
+            .collect::<Result<_, _>>()?,
         rows: only_rows,
         numeric_columns: None,
     })
@@ -32768,7 +32772,8 @@ fn eval_sql_group_expr(
                 (&s[sp + op.len()..], &rv_s),
                 cols,
                 metadata,
-            );
+                tables,
+            )?;
             let result = match op {
                 "=" | "==" => order.is_eq(),
                 "!=" | "<>" => !order.is_eq(),
@@ -33707,6 +33712,40 @@ fn find_top_sql_bool_kw(upper: &str, kw: &str) -> Option<usize> {
     None
 }
 
+fn sql_projection_metadata(
+    expression: &str,
+    columns: &[String],
+    metadata: &[SqlColumnMetadata],
+    tables: &SqlDatabase,
+    views: &BTreeMap<String, String>,
+) -> Result<SqlColumnMetadata, String> {
+    let mut inner = expression.trim();
+    while inner.starts_with('(') && find_matching_paren(inner) == Some(inner.len() - 1) {
+        inner = inner[1..inner.len() - 1].trim();
+    }
+    let upper = inner.to_ascii_uppercase();
+    if upper.starts_with("SELECT ") && sql_from_clause(inner).is_none() {
+        let end = [" WHERE ", " ORDER BY ", " LIMIT "]
+            .into_iter()
+            .filter_map(|keyword| find_top_sql_bool_kw(&upper, keyword))
+            .min()
+            .unwrap_or(inner.len());
+        let target = inner[6..end].trim();
+        let target = split_sql_explicit_alias(target).map_or(target, |(expression, _)| expression);
+        return sql_projection_metadata(target, columns, metadata, tables, views);
+    }
+    if upper.starts_with("SELECT ") || upper.starts_with("WITH ") {
+        let mut definitions = tables.definitions();
+        definitions.cte_scopes = tables.cte_scopes.clone();
+        definitions.preparing_views = tables.preparing_views.clone();
+        let result = eval_sql_select(inner, &definitions, views)?;
+        return Ok(result.metadata.into_iter().next().unwrap_or_default());
+    }
+    Ok(sql_expression_metadata(expression, columns, metadata)
+        .0
+        .unwrap_or_default())
+}
+
 fn sql_expression_metadata(
     expression: &str,
     columns: &[String],
@@ -33759,17 +33798,24 @@ fn compare_sql_values(
     rhs: (&str, &str),
     columns: &[String],
     metadata: &[SqlColumnMetadata],
-) -> std::cmp::Ordering {
+    tables: &SqlDatabase,
+) -> Result<std::cmp::Ordering, String> {
     let (left, left_collation) = sql_expression_metadata(lhs.0, columns, metadata);
     let (right, right_collation) = sql_expression_metadata(rhs.0, columns, metadata);
-    let la = left.as_ref().map_or(SqlAffinity::None, |column| column.affinity);
-    let ra = right.as_ref().map_or(SqlAffinity::None, |column| column.affinity);
+    let la = match &left {
+        Some(column) => column.affinity,
+        None => sql_projection_metadata(lhs.0, columns, metadata, tables, &BTreeMap::new())?.affinity,
+    };
+    let ra = match &right {
+        Some(column) => column.affinity,
+        None => sql_projection_metadata(rhs.0, columns, metadata, tables, &BTreeMap::new())?.affinity,
+    };
     // Explicit COLLATE wins over column defaults; the left operand wins ties.
     let collation = left_collation
         .or(right_collation)
         .or_else(|| left.or(right).map(|column| column.collation))
         .unwrap_or_default();
-    compare_sql_typed_values((lhs.1, la), (rhs.1, ra), collation)
+    Ok(compare_sql_typed_values((lhs.1, la), (rhs.1, ra), collation))
 }
 
 fn compare_sql_typed_values(
@@ -33912,14 +33958,18 @@ fn eval_sql_predicate(
             let high_expr = bounds[and_p + 5..].trim();
             let low = eval_sql_row_expr(low_expr, columns, metadata, row, tables)?;
             let high = eval_sql_row_expr(high_expr, columns, metadata, row, tables)?;
-            let above_low = (lv != SQL_NULL && low != SQL_NULL).then(|| {
-                compare_sql_values((lhs, &lv), (low_expr, &low), columns, metadata)
-                    != std::cmp::Ordering::Less
-            });
-            let below_high = (lv != SQL_NULL && high != SQL_NULL).then(|| {
-                compare_sql_values((lhs, &lv), (high_expr, &high), columns, metadata)
-                    != std::cmp::Ordering::Greater
-            });
+            let above_low = if lv == SQL_NULL || low == SQL_NULL {
+                None
+            } else {
+                Some(compare_sql_values((lhs, &lv), (low_expr, &low), columns, metadata, tables)?
+                    != std::cmp::Ordering::Less)
+            };
+            let below_high = if lv == SQL_NULL || high == SQL_NULL {
+                None
+            } else {
+                Some(compare_sql_values((lhs, &lv), (high_expr, &high), columns, metadata, tables)?
+                    != std::cmp::Ordering::Greater)
+            };
             // BETWEEN is >= AND <=: a false comparison dominates an unknown one.
             let inside = match (above_low, below_high) {
                 (Some(false), _) | (_, Some(false)) => Some(false),
@@ -33992,12 +34042,18 @@ fn eval_sql_predicate(
                     {
                         let (left, explicit_collation) =
                             sql_expression_metadata(expression, columns, metadata);
+                        let affinity = match &left {
+                            Some(column) => column.affinity,
+                            None => sql_projection_metadata(
+                                expression, columns, metadata, tables, &BTreeMap::new(),
+                            )?.affinity,
+                        };
                         let left = left.unwrap_or_default();
                         let right = result.metadata.get(index).cloned().unwrap_or_default();
                         if value == SQL_NULL || other == SQL_NULL {
                             equal = None;
                         } else if compare_sql_typed_values(
-                            (value, left.affinity),
+                            (value, affinity),
                             (other, right.affinity),
                             explicit_collation.unwrap_or(left.collation),
                         ) != std::cmp::Ordering::Equal
@@ -34029,7 +34085,7 @@ fn eval_sql_predicate(
                 for item in split_top_level_comma(inner) {
                     let value = eval_sql_row_expr(item, columns, metadata, row, tables)?;
                     if value == SQL_NULL
-                        || compare_sql_values((lhs, &lv), ("", &value), columns, metadata).is_eq()
+                        || compare_sql_values((lhs, &lv), ("", &value), columns, metadata, tables)?.is_eq()
                     {
                         return Ok(Some(false));
                     }
@@ -34041,9 +34097,12 @@ fn eval_sql_predicate(
                 .map(|it| eval_sql_row_expr(it, columns, metadata, row, tables))
                 .collect::<Result<_, String>>()?;
             // IN-list candidates have no affinity or collation; use the left operand's.
-            return Ok(Some(items.iter().any(|value| {
-                compare_sql_values((lhs, &lv), ("", value), columns, metadata).is_eq()
-            })));
+            for value in &items {
+                if compare_sql_values((lhs, &lv), ("", value), columns, metadata, tables)?.is_eq() {
+                    return Ok(Some(true));
+                }
+            }
+            return Ok(Some(false));
         }
     }
 
@@ -34062,7 +34121,7 @@ fn eval_sql_predicate(
             let equal = if lv == SQL_NULL || rv == SQL_NULL {
                 lv == rv
             } else {
-                compare_sql_values((lhs, &lv), (rhs, &rv), columns, metadata)
+                compare_sql_values((lhs, &lv), (rhs, &rv), columns, metadata, tables)?
                     == std::cmp::Ordering::Equal
             };
             return Ok(Some(equal != distinct));
@@ -34190,7 +34249,7 @@ fn eval_sql_predicate(
                 unknown = true;
                 continue;
             }
-            ord = compare_sql_values((lhs, &lv), (rhs, &rv), columns, metadata);
+            ord = compare_sql_values((lhs, &lv), (rhs, &rv), columns, metadata, tables)?;
             if ord != std::cmp::Ordering::Equal {
                 // An unequal pair decides ordering and disproves equality,
                 // even if another pair was NULL.

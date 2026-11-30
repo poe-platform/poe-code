@@ -1,0 +1,145 @@
+[
+  {
+    "args": [
+      "-quote",
+      ":memory:",
+      "CREATE TABLE t(id INTEGER); CREATE VIEW v AS SELECT (SELECT id FROM t) AS value; PRAGMA table_info(v);"
+    ],
+    "input": "",
+    "stdout": "0,'value','INTEGER',0,NULL,0\n",
+    "stderr": "",
+    "exitCode": 0
+  },
+  {
+    "args": [
+      "-quote",
+      ":memory:",
+      "CREATE TABLE t(id INTEGER); CREATE VIEW v AS SELECT (SELECT id FROM t) AS value FROM t; PRAGMA table_xinfo(v);"
+    ],
+    "input": "",
+    "stdout": "0,'value','INTEGER',0,NULL,0,0\n",
+    "stderr": "",
+    "exitCode": 0
+  },
+  {
+    "args": [
+      "-quote",
+      ":memory:",
+      "CREATE TABLE t(id INTEGER); CREATE VIEW v AS SELECT (SELECT t.id) AS value FROM t; PRAGMA table_info(v);"
+    ],
+    "input": "",
+    "stdout": "0,'value','INTEGER',0,NULL,0\n",
+    "stderr": "",
+    "exitCode": 0
+  },
+  {
+    "args": [
+      "-quote",
+      ":memory:",
+      "CREATE TABLE t(n TEXT); CREATE VIEW v AS SELECT (SELECT n FROM t WHERE 0) AS value; PRAGMA table_info(v);"
+    ],
+    "input": "",
+    "stdout": "0,'value','TEXT',0,NULL,0\n",
+    "stderr": "",
+    "exitCode": 0
+  },
+  {
+    "args": [
+      "-quote",
+      ":memory:",
+      "CREATE VIEW v AS SELECT (SELECT CAST(abs(-9223372036854775808) AS TEXT)) AS value; PRAGMA table_info(v);"
+    ],
+    "input": "",
+    "stdout": "0,'value','TEXT',0,NULL,0\n",
+    "stderr": "",
+    "exitCode": 0
+  },
+  {
+    "args": [
+      "-quote",
+      ":memory:",
+      "CREATE TABLE t(n INTEGER); CREATE VIEW v AS WITH c AS (SELECT n FROM t) SELECT (SELECT n FROM c) AS value FROM c; PRAGMA table_info(v);"
+    ],
+    "input": "",
+    "stdout": "0,'value','INTEGER',0,NULL,0\n",
+    "stderr": "",
+    "exitCode": 0
+  },
+  {
+    "args": [
+      "-quote",
+      ":memory:",
+      "CREATE TABLE t(n INTEGER); CREATE VIEW v AS SELECT EXISTS(SELECT n FROM t) AS found; PRAGMA table_info(v);"
+    ],
+    "input": "",
+    "stdout": "0,'found','',0,NULL,0\n",
+    "stderr": "",
+    "exitCode": 0
+  },
+  {
+    "args": [
+      "-quote",
+      ":memory:",
+      "CREATE TABLE t(n INTEGER,s TEXT); INSERT INTO t VALUES(7,'7'); SELECT (SELECT n FROM t)='7',(SELECT s FROM t)=7;"
+    ],
+    "input": "",
+    "stdout": "1,1\n",
+    "stderr": "",
+    "exitCode": 0
+  },
+  {
+    "args": [
+      "-quote",
+      ":memory:",
+      "CREATE TABLE t(n INTEGER); CREATE VIEW v AS SELECT (SELECT t.n WHERE 0) AS value FROM t; PRAGMA table_info(v);"
+    ],
+    "input": "",
+    "stdout": "0,'value','INTEGER',0,NULL,0\n",
+    "stderr": "",
+    "exitCode": 0
+  },
+  {
+    "args": [
+      "-quote",
+      ":memory:",
+      "CREATE TABLE t(n INTEGER,s TEXT); INSERT INTO t VALUES(7,'7'); SELECT 1 WHERE (SELECT n FROM t) IN ('7'); SELECT 1 WHERE (SELECT s FROM t) NOT IN (7); SELECT (SELECT n FROM t) IS '7';"
+    ],
+    "input": "",
+    "stdout": "1\n1\n",
+    "stderr": "",
+    "exitCode": 0
+  },
+  {
+    "args": [
+      "-quote",
+      ":memory:",
+      "CREATE TABLE t(n INTEGER,s TEXT); INSERT INTO t VALUES(7,'7'); SELECT (SELECT n FROM t)='7',count(*) FROM t;"
+    ],
+    "input": "",
+    "stdout": "1,1\n",
+    "stderr": "",
+    "exitCode": 0
+  },
+  {
+    "args": [
+      "-quote",
+      ":memory:",
+      "CREATE TABLE t(s TEXT COLLATE NOCASE); INSERT INTO t VALUES('x'); SELECT (SELECT s FROM t)='X','X'=s FROM t;"
+    ],
+    "input": "",
+    "stdout": "0,1\n",
+    "stderr": "",
+    "exitCode": 0
+  },
+  {
+    "args": [
+      "-quote",
+      ":memory:",
+      "CREATE TABLE t(n INTEGER,s TEXT); INSERT INTO t VALUES(7,'7'); SELECT 1 WHERE (SELECT n FROM t) IN (SELECT '7');"
+    ],
+    "input": "",
+    "stdout": "1\n",
+    "stderr": "",
+    "exitCode": 0
+  }
+]

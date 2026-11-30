@@ -2058,6 +2058,7 @@ export class SqliteDatabase {
 
   private readonly rowTables = new WeakMap<Record<string, SqlValue>, SourceMetadata>();
   private readonly resultMetadata = new WeakMap<QueryResultSet, SourceMetadata>();
+  private readonly subqueryTypes = new WeakMap<ExprNode, string>();
 
   public tables = new Map<string, TableDef>();
   public indexes = new Map<string, IndexDef>();
@@ -5707,7 +5708,7 @@ export class SqliteDatabase {
 
     // Resolve identifiers against the schema before evaluating any rows. This
     // catches errors in empty tables and branches that evaluation never visits.
-    const bindings: Record<string, SqlValue> = {};
+    const bindings: Record<string, SqlValue> = {...collationContext};
     const ftsBindings: Record<string, TableDef> = {};
     bindings.__fts = ftsBindings as unknown as SqlValue;
     for (const source of sourceSchema) {
@@ -7869,6 +7870,9 @@ export class SqliteDatabase {
           positionalParams,
           cteScope
         );
+        if (subquery.kind === "subquery" && !subquery.exists && result) {
+          this.subqueryTypes.set(subquery, this.resultMetadata.get(result)?.columns[0]?.type ?? "");
+        }
         const width = subquery.kind === "in_subquery" && subquery.expr.kind === "row"
           ? subquery.expr.items.length : 1;
         if (
@@ -8485,6 +8489,7 @@ export class SqliteDatabase {
 
   private expressionDeclaredType(expr: ExprNode, row: Record<string, SqlValue>): string | undefined {
     if (expr.kind === "collate") return this.expressionDeclaredType(expr.expr, row);
+    if (expr.kind === "subquery" && !expr.exists) return this.subqueryTypes.get(expr);
     expr = this.resolveBooleanLiteral(expr, row);
     let type: string | undefined;
     if (expr.kind === "cast") {

@@ -1247,7 +1247,7 @@ export function* evaluateContentSteps(params: Omit<PdfContentEvaluationOptions, 
         const encoded=encoding?yield* lookup(encoding,code):font.encodingCMap?.lookup(code);
         const hasEncoding=!!(encoding||font.encodingCMap),cid=hasEncoding?(typeof encoded==="number"?encoded:0):code;
         const mapped=font.storedCMap?yield* lookup(font.storedCMap,code):font.cmap?.map.get(code);
-        const fallback=hasEncoding?((yield* difference(cid))??(cid>=0x20&&cid<=0x10ffff?String.fromCodePoint(cid):"")):font.isTwoByteCid?(code>=0x20&&code<=0x10ffff?String.fromCodePoint(code):""):((yield* difference(code))??decodeWinAnsiByte(code));
+        const fallback=(font.storedCMap||font.cmap)&&font.isTwoByteCid?"":hasEncoding?((yield* difference(cid))??(cid>=0x20&&cid<=0x10ffff?String.fromCodePoint(cid):"")):font.isTwoByteCid?(code>=0x20&&code<=0x10ffff?String.fromCodePoint(code):""):((yield* difference(code))??decodeWinAnsiByte(code));
         yield {byteLength:length,charCode:code,...(hasEncoding?{cid}:{}),isSpace:hasEncoding?length===1&&bytes[offset]===0x20:!font.isTwoByteCid&&code===0x20,unicode:typeof mapped==="string"?mapped:fallback,advance1000:(yield* fontWidth(font,cid))??font.defaultWidth};
         offset+=length;
       }
@@ -1259,7 +1259,7 @@ export function* evaluateContentSteps(params: Omit<PdfContentEvaluationOptions, 
       for (const { charCode, isSpace } of iterateCMapCharacters(encoding, bytes, length => { byteLength = length; })) {
         const value = encoding.lookup(charCode);
         const cid = typeof value === "number" ? value : 0;
-        const unicode = font.cmap?.map.get(charCode) ?? (yield* difference(cid)) ?? (cid >= 0x20 && cid <= 0x10ffff ? String.fromCodePoint(cid) : "");
+        const unicode = font.cmap ? font.cmap.map.get(charCode) ?? "" : (yield* difference(cid)) ?? (cid >= 0x20 && cid <= 0x10ffff ? String.fromCodePoint(cid) : "");
         yield { byteLength, charCode, cid, isSpace, unicode, advance1000: (yield* fontWidth(font,cid)) ?? font.defaultWidth };
       }
       return;

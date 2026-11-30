@@ -22,3 +22,24 @@ it.each(['Type1','TrueType','Type3','Type0','mixed'])('preserves retained %s gly
  expect(actual.map(({unicode,matrix})=>({unicode,matrix}))).toEqual(expected.map(({unicode,matrix})=>({unicode,matrix})));
  }finally{await storage.close();await document.close();await source.close();expect(await fs.readdir('/scratch')).toEqual([]);}
 });
+
+it.each([false,true])('omits unmapped Type0 Unicode but retains glyphs with embedded encoding %s',async encoded=>{
+ const original=PdfDocument.create(),page=original.addPage([200,100]);
+ const unicode=original.cos.allocateObject(cosStream(new TextEncoder().encode('begincodespacerange <0000> <ffff> endcodespacerange beginbfchar <005c> <09af> <0060> <00660069> endbfchar')));
+ const encoding=original.cos.allocateObject(cosStream(new TextEncoder().encode('begincodespacerange <0000> <ffff> endcodespacerange begincidrange <0000> <ffff> 0 endcidrange')));
+ const font=cosDict({Subtype:cosName('Type0'),BaseFont:cosName('Helvetica'),ToUnicode:unicode,Encoding:encoded?encoding:cosName('Identity-H'),DescendantFonts:cosArray([cosDict({Subtype:cosName('CIDFontType2'),DW:cosNumber(600)})])});
+ dictSet(page.pageDict,'Resources',cosDict({Font:cosDict({F:original.cos.allocateObject(font)})}));
+ page.setRawContentStream('BT /F 10 Tf 10 30 Td <01dc005c0060> Tj ET');
+ const bytes=original.save(),direct=PdfDocument.load(bytes).getPage(0).evaluateDisplayList().glyphs;
+ const fs=createMemoryFileSystem();await fs.mkdir('/scratch');await fs.writeFile('/input',bytes);
+ const source=await PdfFileSource.open(fs,'/input'),document=await PdfRetainedDocument.open(source,{fs,directory:'/scratch'});
+ const storage=new PagedStorage({fs,cwd:'/scratch',env:{},signal:new AbortController().signal},2);
+ try{
+ const retained=(await document.pages().next()).value!,actual=[];
+ for await(const event of retained.evaluateSteps({fs,directory:'/scratch'},{pathStorage:storage}))if(event.operation.kind==='glyph')actual.push(event.operation.value);
+ for(const glyphs of [direct,actual]){
+ expect(glyphs.map(g=>g.unicode)).toEqual(['','য','fi']);
+ expect(glyphs.map(g=>g.matrix[4])).toEqual([10,16,22]);
+ }
+ }finally{await storage.close();await document.close();await source.close();}
+});

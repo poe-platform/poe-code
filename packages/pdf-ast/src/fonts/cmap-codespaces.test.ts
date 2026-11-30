@@ -97,3 +97,12 @@ it("extracts mixed-width Unicode through the document API", async () => {
   page.setRawContentStream("BT /F1 20 Tf 20 40 Td <418001900002> Tj ET");
   expect(PdfDocument.load(doc.save()).extractText()).toBe("Afi😀");
 });
+
+it("keeps unmapped glyph codes without inventing Unicode and preserves ligatures", () => {
+  const cmap = parse("1 begincodespacerange\n<0000> <FFFF>\nendcodespacerange\n2 beginbfchar\n<005C> <09AF>\n<0060> <00660069>\nendbfchar");
+  expect(cmap.decodeBytes(Uint8Array.of(1, 0xdc, 0, 0x5c, 0, 0x60))).toEqual([
+    { charCode: 0x01dc, unicode: "" },
+    { charCode: 0x005c, unicode: "য" },
+    { charCode: 0x0060, unicode: "fi" },
+  ]);
+});

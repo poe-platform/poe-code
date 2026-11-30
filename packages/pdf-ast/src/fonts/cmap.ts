@@ -147,7 +147,7 @@ function unicodeMap(cmap:CMap,allocation:PdfFontAllocation):ParsedToUnicodeCMap{
   function* iterateBytes(bytes: Uint8Array, onCharacterLength?: (length: number) => void): Generator<{ charCode: number; unicode: string }, void, void> {
     for (const { charCode } of iterateCMapCharacters(cmap, bytes, onCharacterLength)) yield {
       charCode,
-      unicode: map.get(charCode) ?? (charCode >= 0x20 && charCode <= 0x10ffff ? String.fromCodePoint(charCode) : ""),
+      unicode: map.get(charCode) ?? "",
     };
   }
   return { map, isTwoByte, iterateBytes, decodeBytes(bytes) { return [...iterateBytes(bytes)]; } };

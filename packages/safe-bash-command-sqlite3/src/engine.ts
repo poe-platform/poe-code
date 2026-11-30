@@ -2798,31 +2798,35 @@ export class SqliteDatabase {
       };
     }
     if (name === "table_info" || name === "table_xinfo") {
+      const cols = ["cid", "name", "type", "notnull", "dflt_value", "pk"];
+      if (name === "table_xinfo") cols.push("hidden");
       const tbl = this.findTable(arg ?? "");
       if (!tbl) {
-        return { columns: ["cid", "name", "type", "notnull", "dflt_value", "pk"], rows: [] };
-      }
-      const rows: SqlValue[][] = tbl.columns.map((c, i) => {
-        const pkIdx = tbl.primaryKeyCols.findIndex((p) => {
-          return p.toLowerCase() === c.name.toLowerCase();
-        });
-        const base: SqlValue[] = [
-          i,
-          c.name,
-          c.type,
-          c.notNull ? 1 : 0,
-          c.defaultExpr ?? null,
-          pkIdx >= 0 ? pkIdx + 1 : c.primaryKey ? 1 : 0
-        ];
-        if (name === "table_xinfo") {
-          base.push(c.generatedExpr ? 2 : 0);
+        const view = this.findView(arg ?? "");
+        if (!view) return {columns: cols, rows: []};
+        const preparing = this.preparing;
+        this.preparing = true;
+        try {
+          const result = yield* this.executeStatementSteps(`SELECT * FROM "${view.name.replaceAll('"', '""')}"`);
+          const metadata = result && this.resultMetadata.get(result);
+          const rows = (result?.columns ?? []).map((column, index) => {
+            const row: SqlValue[] = [index, column, metadata?.columns[index]?.type ?? "", 0, null, 0];
+            if (name === "table_xinfo") row.push(0);
+            return row;
+          });
+          return {columns: cols, rows};
+        } finally {
+          this.preparing = preparing;
         }
-        return base;
-      });
-      const cols =
-        name === "table_xinfo"
-          ? ["cid", "name", "type", "notnull", "dflt_value", "pk", "hidden"]
-          : ["cid", "name", "type", "notnull", "dflt_value", "pk"];
+      }
+      const rows: SqlValue[][] = tbl.columns
+        .filter(c => name === "table_xinfo" || !c.generatedExpr)
+        .map((c, i) => {
+          const pkIdx = tbl.primaryKeyCols.findIndex(p => p.toLowerCase() === c.name.toLowerCase());
+          const row: SqlValue[] = [i, c.name, c.type, c.notNull ? 1 : 0, c.defaultExpr ?? null, pkIdx >= 0 ? pkIdx + 1 : c.primaryKey ? 1 : 0];
+          if (name === "table_xinfo") row.push(c.generatedExpr ? c.generatedStored ? 3 : 2 : 0);
+          return row;
+        });
       return { columns: cols, rows };
     }
     if (name === "index_list") {
@@ -3387,24 +3391,15 @@ export class SqliteDatabase {
       "CONSTRAINT",
       "AUTOINCREMENT"
     ]);
-    const typeParts: string[] = [];
     while (p < part.length && !constraintKeywords.has(part[p]!.value.toUpperCase())) {
-      const t = part[p]!;
-      if (t.value === "(") {
-        let sub = "(";
+      if (part[p]!.value === "(") {
         p += 1;
-        while (p < part.length && part[p]!.value !== ")") {
-          sub += part[p]!.raw;
-          p += 1;
-        }
-        sub += ")";
-        typeParts.push(sub);
-        p += 1;
-      } else {
-        typeParts.push(t.value);
-        p += 1;
+        while (p < part.length && part[p]!.value !== ")") p += 1;
       }
+      p += 1;
     }
+    const typeTokens = part.slice(1, p);
+    const declaredType = typeTokens.length === 1 ? typeTokens[0]!.value : reconstructTokensSql(typeTokens);
 
     let notNull = false;
     let primaryKey = false;
@@ -3517,9 +3512,10 @@ export class SqliteDatabase {
       }
     }
 
+    const canonicalType = declaredType.toUpperCase();
     return {
       name: colName,
-      type: typeParts.join(" "),
+      type: ["INT", "INTEGER", "REAL", "TEXT", "BLOB", "ANY"].includes(canonicalType) ? canonicalType : declaredType,
       notNull,
       primaryKey,
       autoIncrement,
@@ -5769,7 +5765,7 @@ export class SqliteDatabase {
     const result: QueryResultSet = { columns: selectTargets.map(target => target.alias), rows: [] };
     this.resultMetadata.set(result, { columns: selectTargets.map((target, index) => ({
       name: target.alias,
-      type: this.expressionAffinity(target.expr, collationContext) ?? "",
+      type: this.expressionDeclaredType(target.expr, collationContext) ?? "",
       collate: resultCollations[index]
     })) });
     if (this.preparing) return result;
@@ -8467,8 +8463,8 @@ export class SqliteDatabase {
     return fallback;
   }
 
-  private expressionAffinity(expr: ExprNode, row: Record<string, SqlValue>): "NUMERIC" | "TEXT" | undefined {
-    if (expr.kind === "collate") return this.expressionAffinity(expr.expr, row);
+  private expressionDeclaredType(expr: ExprNode, row: Record<string, SqlValue>): string | undefined {
+    if (expr.kind === "collate") return this.expressionDeclaredType(expr.expr, row);
     expr = this.resolveBooleanLiteral(expr, row);
     let type: string | undefined;
     if (expr.kind === "cast") {
@@ -8491,6 +8487,11 @@ export class SqliteDatabase {
         if (type !== undefined) break;
       }
     }
+    return type;
+  }
+
+  private expressionAffinity(expr: ExprNode, row: Record<string, SqlValue>): "NUMERIC" | "TEXT" | undefined {
+    const type = this.expressionDeclaredType(expr, row);
     if (type === undefined) return undefined;
     const affinity = columnAffinity(type);
     return affinity === "BLOB" ? undefined : affinity === "TEXT" ? "TEXT" : "NUMERIC";

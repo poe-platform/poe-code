@@ -19451,8 +19451,9 @@ impl SqlCollation {
     }
 }
 
-#[derive(Clone, Copy, Default)]
+#[derive(Clone, Default)]
 struct SqlColumnMetadata {
+    declared_type: String,
     strict_type: Option<&'static str>,
     affinity: SqlAffinity,
     collation: SqlCollation,
@@ -19474,11 +19475,17 @@ fn split_sql_collation(expression: &str) -> Option<(&str, SqlCollation)> {
 }
 
 fn sql_column_metadata(declaration: &str, strict: bool) -> SqlColumnMetadata {
-    let declared_type = declaration
-        .split_whitespace()
-        .skip(1)
-        .take_while(|word| {
-            !matches!(
+    let declaration = sql_identifier(declaration).map_or("", |(_, rest)| rest);
+    let mut end = declaration.len();
+    let mut depth = 0usize;
+    for (start, stop, word) in sql_identifier_tokens(declaration) {
+        if word == "(" {
+            depth += 1;
+        } else if word == ")" {
+            depth = depth.saturating_sub(1);
+        } else if depth == 0
+            && declaration[start..stop].eq_ignore_ascii_case(&word)
+            && matches!(
                 word.to_ascii_uppercase().as_str(),
                 "PRIMARY"
                     | "NOT"
@@ -19492,20 +19499,34 @@ fn sql_column_metadata(declaration: &str, strict: bool) -> SqlColumnMetadata {
                     | "AS"
                     | "CONSTRAINT"
             )
-        })
-        .collect::<Vec<_>>()
-        .join(" ")
-        .to_ascii_uppercase();
-    let affinity = if declared_type.contains("INT") {
+        {
+            end = start;
+            break;
+        }
+    }
+    let raw_type = declaration[..end].trim();
+    let declared_type = sql_identifier(raw_type)
+        .filter(|(_, rest)| rest.is_empty())
+        .map_or_else(|| raw_type.to_string(), |(name, _)| name);
+    let upper_type = declared_type.to_ascii_uppercase();
+    let declared_type = if matches!(
+        upper_type.as_str(),
+        "INT" | "INTEGER" | "REAL" | "TEXT" | "BLOB" | "ANY"
+    ) {
+        upper_type.clone()
+    } else {
+        declared_type
+    };
+    let affinity = if upper_type.contains("INT") {
         SqlAffinity::Numeric
     } else if ["CHAR", "CLOB", "TEXT"]
         .iter()
-        .any(|kind| declared_type.contains(kind))
+        .any(|kind| upper_type.contains(kind))
     {
         SqlAffinity::Text
     } else if declared_type.is_empty()
-        || declared_type.contains("BLOB")
-        || (strict && declared_type == "ANY")
+        || upper_type.contains("BLOB")
+        || (strict && upper_type == "ANY")
     {
         SqlAffinity::None
     } else {
@@ -19513,7 +19534,7 @@ fn sql_column_metadata(declaration: &str, strict: bool) -> SqlColumnMetadata {
     };
     SqlColumnMetadata {
         strict_type: if strict {
-            match declared_type.as_str() {
+            match upper_type.as_str() {
                 "INT" => Some("INT"),
                 "INTEGER" => Some("INTEGER"),
                 "REAL" => Some("REAL"),
@@ -19525,6 +19546,7 @@ fn sql_column_metadata(declaration: &str, strict: bool) -> SqlColumnMetadata {
         } else {
             None
         },
+        declared_type,
         affinity,
         collation: split_sql_collation(declaration)
             .map(|(_, collation)| collation)
@@ -19544,6 +19566,32 @@ struct SqlDatabase {
     encoding: u32,
     // Snapshots restore database contents, but SQLite retains connection state.
     last_insert_rowid: std::rc::Rc<std::cell::Cell<i64>>,
+}
+
+impl SqlDatabase {
+    fn definitions(&self) -> Self {
+        Self {
+            preparing: true,
+            tables: self
+                .tables
+                .iter()
+                .map(|(name, table)| {
+                    (
+                        name.clone(),
+                        SqlTable {
+                            columns: table.columns.clone(),
+                            create_sql: table.create_sql.clone(),
+                            hidden_star_columns: table.hidden_star_columns.clone(),
+                            metadata: table.metadata.clone(),
+                            is_fts5: table.is_fts5,
+                            ..SqlTable::default()
+                        },
+                    )
+                })
+                .collect(),
+            ..SqlDatabase::default()
+        }
+    }
 }
 
 #[derive(Default, Clone)]
@@ -19681,6 +19729,7 @@ impl SqlTable {
             self.metadata
                 .resize(self.columns.len(), SqlColumnMetadata::default());
             self.metadata.push(SqlColumnMetadata {
+                declared_type: "INTEGER".to_string(),
                 affinity: SqlAffinity::Numeric,
                 ..SqlColumnMetadata::default()
             });
@@ -21144,7 +21193,7 @@ fn synthesize_table_create_sql(tname: &str, tbl: &SqlTable) -> String {
     let mut parts: Vec<String> = Vec::new();
     for (index, col) in tbl.columns.iter().enumerate() {
         let mut def = format!("\"{}\"", col.replace('"', "\"\""));
-        let metadata = tbl.metadata.get(index).copied().unwrap_or_default();
+        let metadata = tbl.metadata.get(index).cloned().unwrap_or_default();
         if let Some(declared_type) = metadata.strict_type {
             def.push(' ');
             def.push_str(declared_type);
@@ -24211,76 +24260,140 @@ fn cmd_sqlite3(args: &[String], stdin: &str, cwd: &str, fs: &dyn SafeBashFs) -> 
                 emit_chunk(chunk, &output_path, &mut out);
             } else if pup.starts_with("INTEGRITY_CHECK") {
                 emit_chunk("ok\n".to_string(), &output_path, &mut out);
-            } else if pup.starts_with("TABLE_INFO(") {
+            } else if pup.starts_with("TABLE_INFO(") || pup.starts_with("TABLE_XINFO(") {
                 if let Some(open) = pbody.find('(')
                     && let Some(close) = pbody.rfind(')')
                 {
-                    let tname = pbody[open + 1..close]
-                        .trim()
-                        .trim_matches('\'')
-                        .trim_matches('"');
+                    let tname = pbody[open + 1..close].trim();
+                    let tname = sql_identifier(tname).map_or_else(|| tname.to_string(), |(name, _)| name);
+                    let extended = pup.starts_with("TABLE_XINFO(");
+                    let mut headers: Vec<String> = ["cid", "name", "type", "notnull", "dflt_value", "pk"]
+                        .into_iter()
+                        .map(str::to_string)
+                        .collect();
+                    if extended {
+                        headers.push("hidden".to_string());
+                    }
+                    let mut rows = Vec::new();
                     if let Some((_, tbl)) = tables
                         .tables
                         .iter()
-                        .find(|(k, _)| k.eq_ignore_ascii_case(tname))
+                        .find(|(k, _)| k.eq_ignore_ascii_case(&tname))
                     {
-                        let mut col_defs_map: BTreeMap<String, (String, i32, String, i32)> =
-                            BTreeMap::new();
                         let clean = strip_sql_comments(&tbl.create_sql);
-                        if let Some(c_open) = clean.find('(')
-                            && let Some(c_close) = clean.rfind(')')
+                        let mut constraints = BTreeMap::new();
+                        if let Some(open) = clean.find('(')
+                            && let Some(close) = find_matching_paren(&clean[open..])
                         {
-                            let defs = &clean[c_open + 1..c_close];
-                            for d in split_top_level_comma(defs) {
-                                let d_norm = d.replace(['\r', '\n', '\t'], " ");
-                                let tokens: Vec<&str> = d_norm.split_whitespace().collect();
-                                if tokens.is_empty() {
-                                    continue;
+                            for definition in split_top_level_comma(&clean[open + 1..open + close]) {
+                                if let Some((name, declaration)) = sql_identifier(definition.trim()) {
+                                    let upper = declaration
+                                        .to_ascii_uppercase()
+                                        .replace(['\r', '\n', '\t'], " ");
+                                    let notnull = upper.contains("NOT NULL") && !upper.contains("SET NULL");
+                                    let stored = split_top_level_sql_cmp(&format!(" {upper} "), " STORED ")
+                                        .is_some();
+                                    constraints.insert(name.to_ascii_lowercase(), (notnull, stored));
                                 }
-                                let cname = tokens[0].trim_matches('"').to_ascii_lowercase();
-                                let d_up = d_norm.to_ascii_uppercase();
-                                let mut ctype = String::new();
-                                if let Some(&t1) = tokens.get(1) {
-                                    let t1_up = t1.to_ascii_uppercase();
-                                    if !matches!(
-                                        t1_up.as_str(),
-                                        "PRIMARY"
-                                            | "NOT"
-                                            | "UNIQUE"
-                                            | "CHECK"
-                                            | "DEFAULT"
-                                            | "REFERENCES"
-                                            | "GENERATED"
-                                    ) {
-                                        ctype = t1.to_string();
-                                    }
-                                }
-                                let notnull = i32::from(
-                                    d_up.contains("NOT NULL") && !d_up.contains("SET NULL"),
-                                );
-                                let pk = i32::from(d_up.contains("PRIMARY KEY"));
-                                let dflt = tbl.defaults.get(&cname).cloned().unwrap_or_default();
-                                col_defs_map.insert(cname, (ctype, notnull, dflt, pk));
                             }
                         }
-                        let mut chunk = String::new();
-                        for (cid, col) in tbl.columns.iter().enumerate() {
-                            let key = col.to_ascii_lowercase();
-                            let (ctype, notnull, dflt, pk) = col_defs_map
+                        for (index, column) in tbl.columns.iter().enumerate() {
+                            let key = column.to_ascii_lowercase();
+                            let generated = tbl.generated.contains_key(&key);
+                            if generated && !extended {
+                                continue;
+                            }
+                            let (notnull, stored) = constraints.get(&key).copied().unwrap_or_default();
+                            let default = tbl
+                                .defaults
                                 .get(&key)
-                                .cloned()
-                                .unwrap_or_else(|| ("TEXT".to_string(), 0, String::new(), 0));
-                            let dflt = if dflt.starts_with('(')
-                                && find_matching_paren(&dflt) == Some(dflt.len() - 1)
-                            {
-                                &dflt[1..dflt.len() - 1]
-                            } else {
-                                &dflt
-                            };
-                            chunk.push_str(&format!("{cid}|{col}|{ctype}|{notnull}|{dflt}|{pk}\n"));
+                                .map(|value| {
+                                    let value = if value.starts_with('(')
+                                        && find_matching_paren(value) == Some(value.len() - 1)
+                                    {
+                                        &value[1..value.len() - 1]
+                                    } else {
+                                        value
+                                    };
+                                    sql_text_value(value)
+                                })
+                                .unwrap_or_else(|| SQL_NULL.to_string());
+                            let primary = tbl
+                                .primary_key_cols
+                                .iter()
+                                .position(|name| name.eq_ignore_ascii_case(column))
+                                .map_or(0, |index| index + 1);
+                            let mut row = vec![
+                                rows.len().to_string(),
+                                sql_text_value(column),
+                                tbl.metadata
+                                    .get(index)
+                                    .map(|column| sql_text_value(&column.declared_type))
+                                    .unwrap_or_default(),
+                                usize::from(notnull).to_string(),
+                                default,
+                                primary.to_string(),
+                            ];
+                            if extended {
+                                row.push(
+                                    if generated {
+                                        if stored { "3" } else { "2" }
+                                    } else {
+                                        "0"
+                                    }
+                                    .to_string(),
+                                );
+                            }
+                            rows.push(row);
                         }
-                        emit_chunk(chunk, &output_path, &mut out);
+                    } else if let Some((name, _)) = views
+                        .iter()
+                        .find(|(name, _)| name.eq_ignore_ascii_case(&tname))
+                    {
+                        let definitions = tables.definitions();
+                        let result = match eval_sql_select(
+                            &format!("SELECT * FROM \"{}\"", name.replace('"', "\"\"")),
+                            &definitions,
+                            &views,
+                        ) {
+                            Ok(result) => result,
+                            Err(error) => {
+                                errors.push_str(&error);
+                                break 'statements;
+                            }
+                        };
+                        for (index, column) in result.columns.iter().enumerate() {
+                            let mut row = vec![
+                                index.to_string(),
+                                sql_text_value(column),
+                                result
+                                    .metadata
+                                    .get(index)
+                                    .map(|column| sql_text_value(&column.declared_type))
+                                    .unwrap_or_default(),
+                                "0".to_string(),
+                                SQL_NULL.to_string(),
+                                "0".to_string(),
+                            ];
+                            if extended {
+                                row.push("0".to_string());
+                            }
+                            rows.push(row);
+                        }
                     }
+                    let chunk = format_sql_result_rows(
+                        &headers,
+                        &rows,
+                        None,
+                        &mode,
+                        insert_table.as_deref(),
+                        header_mode,
+                        &sep,
+                        &row_sep,
+                        &nullvalue,
+                        &widths,
+                    );
+                    emit_chunk(chunk, &output_path, &mut out);
                 }
             }
             continue;
@@ -25435,7 +25548,7 @@ fn sql_foreign_key_satisfied(
                         .iter()
                         .zip(&child_values)
                         .all(|(index, value)| {
-                            let metadata = parent.metadata.get(*index).copied().unwrap_or_default();
+                            let metadata = parent.metadata.get(*index).cloned().unwrap_or_default();
                             parent_row.get(*index).is_some_and(|parent_value| {
                                 sqlite_compare_index_values(
                                     &key_value(parent_value, SqlAffinity::None),
@@ -26399,7 +26512,7 @@ fn exec_sql_insert(
                 }
                 let mut u_metadata = Vec::new();
                 for affinity in &tables.tables[&tname].metadata {
-                    u_metadata.extend([*affinity, *affinity]);
+                    u_metadata.extend([affinity.clone(), affinity.clone()]);
                 }
                 u_metadata.extend_from_slice(&tables.tables[&tname].metadata);
                 let du_up = du_str.to_ascii_uppercase();
@@ -28899,6 +29012,7 @@ fn eval_sql_select(
         };
         return Ok(SqlSelectResult {
             columns: aliases,
+            metadata: targets.iter().map(|(expr, _)| sql_expression_metadata(expr, &[], &[]).0.unwrap_or_default()).collect(),
             rows,
             ..SqlSelectResult::default()
         });
@@ -30033,7 +30147,7 @@ fn eval_sql_select(
         metadata: proj_specs
             .iter()
             .map(|(_, spec)| match spec {
-                SqlProj::Col { idx, .. } => tbl.metadata.get(*idx).copied().unwrap_or_default(),
+                SqlProj::Col { idx, .. } => tbl.metadata.get(*idx).cloned().unwrap_or_default(),
                 SqlProj::Expr(expr) => sql_expression_metadata(expr, &tbl.columns, &tbl.metadata)
                     .0
                     .unwrap_or_default(),
@@ -30142,6 +30256,7 @@ fn exec_sql_aggregate_select(
     }
     if tables.preparing {
         return Ok(SqlSelectResult {
+            metadata: exprs.iter().map(|(expr, _)| sql_expression_metadata(expr, cols, metadata).0.unwrap_or_default()).collect(),
             columns: exprs.into_iter().map(|(_, alias)| alias).collect(),
             ..SqlSelectResult::default()
         });
@@ -33577,14 +33692,27 @@ fn sql_expression_metadata(
         let (column, inner_collation) = sql_expression_metadata(inner, columns, metadata);
         return (
             column.map(|column| SqlColumnMetadata {
+                declared_type: String::new(),
                 affinity: SqlAffinity::None,
                 ..column
             }),
             explicit_collation.or(inner_collation),
         );
     }
+    if expression.to_ascii_uppercase().starts_with("CAST(")
+        && find_matching_paren(&expression[4..]) == Some(expression.len() - 5)
+        && let Some((_, target)) = split_top_level_sql_cmp(
+            &expression[5..expression.len() - 1].to_ascii_uppercase(),
+            " AS ",
+        )
+    {
+        return (
+            Some(sql_column_metadata(&format!("_ {target}"), false)),
+            explicit_collation,
+        );
+    }
     let column = find_sql_col(columns, expression)
-        .map(|index| metadata.get(index).copied().unwrap_or_default());
+        .map(|index| metadata.get(index).cloned().unwrap_or_default());
     (column, explicit_collation)
 }
 
@@ -33596,8 +33724,8 @@ fn compare_sql_values(
 ) -> std::cmp::Ordering {
     let (left, left_collation) = sql_expression_metadata(lhs.0, columns, metadata);
     let (right, right_collation) = sql_expression_metadata(rhs.0, columns, metadata);
-    let la = left.unwrap_or_default().affinity;
-    let ra = right.unwrap_or_default().affinity;
+    let la = left.as_ref().map_or(SqlAffinity::None, |column| column.affinity);
+    let ra = right.as_ref().map_or(SqlAffinity::None, |column| column.affinity);
     // Explicit COLLATE wins over column defaults; the left operand wins ties.
     let collation = left_collation
         .or(right_collation)
@@ -33827,7 +33955,7 @@ fn eval_sql_predicate(
                         let (left, explicit_collation) =
                             sql_expression_metadata(expression, columns, metadata);
                         let left = left.unwrap_or_default();
-                        let right = result.metadata.get(index).copied().unwrap_or_default();
+                        let right = result.metadata.get(index).cloned().unwrap_or_default();
                         if value == SQL_NULL || other == SQL_NULL {
                             equal = None;
                         } else if compare_sql_typed_values(

@@ -294,26 +294,7 @@ pub(super) fn render(
     }
     // Resolve view columns against definitions only; schema inspection must not
     // copy table data or execute expressions and table-valued functions.
-    let definitions = SqlDatabase {
-        preparing: true,
-        tables: tables
-            .tables
-            .iter()
-            .map(|(name, table)| {
-                (
-                    name.clone(),
-                    SqlTable {
-                        columns: table.columns.clone(),
-                        hidden_star_columns: table.hidden_star_columns.clone(),
-                        metadata: table.metadata.clone(),
-                        is_fts5: table.is_fts5,
-                        ..SqlTable::default()
-                    },
-                )
-            })
-            .collect(),
-        ..SqlDatabase::default()
-    };
+    let definitions = tables.definitions();
     for (name, sql) in views {
         let mut sql = sql.trim_end_matches(';').to_string();
         if let Some((_, explicit, query)) = parse_create_view(&sql)

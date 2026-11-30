@@ -26144,35 +26144,47 @@ fn exec_sql_insert(
     });
 
     let val_end = conflict_pos.or(ret_pos).unwrap_or(norm.len());
-    let val_pos_opt = upper[..val_end].find("VALUES");
-    let default_values_pos = upper[..val_end]
-        .trim_end()
-        .strip_suffix("VALUES")
-        .and_then(|head| head.trim_end().strip_suffix(" DEFAULT"))
-        .map(str::len);
-    let select_pos_opt = if val_pos_opt.is_none() {
-        upper[into_pos..val_end]
-            .find("SELECT ")
-            .map(|p| into_pos + p)
+    let (mut tname, mut rest) = sql_identifier(&norm[into_pos..val_end])
+        .ok_or_else(|| "Error: incomplete input\n".to_string())?;
+    if let Some(tail) = rest.strip_prefix('.') {
+        let (table, tail) =
+            sql_identifier(tail).ok_or_else(|| "Error: incomplete input\n".to_string())?;
+        tname = format!("{tname}.{table}");
+        rest = tail;
+    }
+    if let Some((keyword, tail)) = sql_identifier(rest)
+        && keyword.eq_ignore_ascii_case("AS")
+    {
+        let (_, tail) =
+            sql_identifier(tail).ok_or_else(|| "Error: incomplete input\n".to_string())?;
+        rest = tail;
+    }
+    let explicit_cols = if let Some(tail) = rest.strip_prefix('(') {
+        rest = tail;
+        let mut columns = Vec::new();
+        loop {
+            let (column, tail) =
+                sql_identifier(rest).ok_or_else(|| "Error: incomplete input\n".to_string())?;
+            columns.push(column);
+            if let Some(tail) = tail.strip_prefix(')') {
+                rest = tail.trim_start();
+                break;
+            }
+            rest = tail
+                .strip_prefix(',')
+                .ok_or_else(|| "Error: malformed INSERT column list\n".to_string())?;
+        }
+        Some(columns)
     } else {
         None
     };
-    let head_end = default_values_pos
-        .or(val_pos_opt)
-        .or(select_pos_opt)
-        .unwrap_or(val_end);
-    let head = norm[into_pos..head_end].trim();
-    let (tname, explicit_cols) = if let Some(open) = head.find('(') {
-        let name = head[..open].trim().trim_matches('"').to_string();
-        let close = head.rfind(')').unwrap_or(head.len());
-        let cols: Vec<String> = head[open + 1..close]
-            .split(',')
-            .map(|c| c.trim().trim_matches('"').to_string())
-            .collect();
-        (name, Some(cols))
-    } else {
-        (head.trim_matches('"').to_string(), None)
-    };
+    let source_pos = val_end - rest.len();
+    let (source, tail) = sql_identifier(rest).unwrap_or_default();
+    let val_pos_opt = source.eq_ignore_ascii_case("VALUES").then_some(source_pos);
+    let default_values_pos = (source.eq_ignore_ascii_case("DEFAULT")
+        && tail.trim_end().eq_ignore_ascii_case("VALUES"))
+    .then_some(source_pos);
+    let select_pos_opt = source.eq_ignore_ascii_case("SELECT").then_some(source_pos);
 
     let tname = resolve_sql_table_name(tables, &tname).to_owned();
     let is_view = views.contains_key(&tname);

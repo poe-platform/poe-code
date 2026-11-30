@@ -1,0 +1,212 @@
+[
+  {
+    "name": "\"a\"\"b\" VALUES(7)",
+    "setup": "CREATE TABLE \"a\"\"b\"(n); INSERT INTO \"a\"\"b\" VALUES(7);",
+    "reopen": "SELECT * FROM \"a\"\"b\";",
+    "stdout": "7\n"
+  },
+  {
+    "name": "\"a\"\"b\" SELECT 7",
+    "setup": "CREATE TABLE \"a\"\"b\"(n); INSERT INTO \"a\"\"b\" SELECT 7;",
+    "reopen": "SELECT * FROM \"a\"\"b\";",
+    "stdout": "7\n"
+  },
+  {
+    "name": "\"a\"\"\" VALUES(7)",
+    "setup": "CREATE TABLE \"a\"\"\"(n); INSERT INTO \"a\"\"\" VALUES(7);",
+    "reopen": "SELECT * FROM \"a\"\"\";",
+    "stdout": "7\n"
+  },
+  {
+    "name": "\"a\"\"\" SELECT 7",
+    "setup": "CREATE TABLE \"a\"\"\"(n); INSERT INTO \"a\"\"\" SELECT 7;",
+    "reopen": "SELECT * FROM \"a\"\"\";",
+    "stdout": "7\n"
+  },
+  {
+    "name": "`a``b` VALUES(7)",
+    "setup": "CREATE TABLE `a``b`(n); INSERT INTO `a``b` VALUES(7);",
+    "reopen": "SELECT * FROM `a``b`;",
+    "stdout": "7\n"
+  },
+  {
+    "name": "`a``b` SELECT 7",
+    "setup": "CREATE TABLE `a``b`(n); INSERT INTO `a``b` SELECT 7;",
+    "reopen": "SELECT * FROM `a``b`;",
+    "stdout": "7\n"
+  },
+  {
+    "name": "'a''b' VALUES(7)",
+    "setup": "CREATE TABLE \"a'b\"(n); INSERT INTO 'a''b' VALUES(7);",
+    "reopen": "SELECT * FROM 'a''b';",
+    "stdout": "7\n"
+  },
+  {
+    "name": "'a''b' SELECT 7",
+    "setup": "CREATE TABLE \"a'b\"(n); INSERT INTO 'a''b' SELECT 7;",
+    "reopen": "SELECT * FROM 'a''b';",
+    "stdout": "7\n"
+  },
+  {
+    "name": "[a b] VALUES(7)",
+    "setup": "CREATE TABLE [a b](n); INSERT INTO [a b] VALUES(7);",
+    "reopen": "SELECT * FROM [a b];",
+    "stdout": "7\n"
+  },
+  {
+    "name": "[a b] SELECT 7",
+    "setup": "CREATE TABLE [a b](n); INSERT INTO [a b] SELECT 7;",
+    "reopen": "SELECT * FROM [a b];",
+    "stdout": "7\n"
+  },
+  {
+    "name": "\"λ\"\"β\" VALUES(7)",
+    "setup": "CREATE TABLE \"λ\"\"β\"(n); INSERT INTO \"λ\"\"β\" VALUES(7);",
+    "reopen": "SELECT * FROM \"λ\"\"β\";",
+    "stdout": "7\n"
+  },
+  {
+    "name": "\"λ\"\"β\" SELECT 7",
+    "setup": "CREATE TABLE \"λ\"\"β\"(n); INSERT INTO \"λ\"\"β\" SELECT 7;",
+    "reopen": "SELECT * FROM \"λ\"\"β\";",
+    "stdout": "7\n"
+  },
+  {
+    "name": "\"a VALUES b\" VALUES(7)",
+    "setup": "CREATE TABLE \"a VALUES b\"(n); INSERT INTO \"a VALUES b\" VALUES(7);",
+    "reopen": "SELECT * FROM \"a VALUES b\";",
+    "stdout": "7\n"
+  },
+  {
+    "name": "\"a VALUES b\" SELECT 7",
+    "setup": "CREATE TABLE \"a VALUES b\"(n); INSERT INTO \"a VALUES b\" SELECT 7;",
+    "reopen": "SELECT * FROM \"a VALUES b\";",
+    "stdout": "7\n"
+  },
+  {
+    "name": "\"a SELECT b\" VALUES(7)",
+    "setup": "CREATE TABLE \"a SELECT b\"(n); INSERT INTO \"a SELECT b\" VALUES(7);",
+    "reopen": "SELECT * FROM \"a SELECT b\";",
+    "stdout": "7\n"
+  },
+  {
+    "name": "\"a SELECT b\" SELECT 7",
+    "setup": "CREATE TABLE \"a SELECT b\"(n); INSERT INTO \"a SELECT b\" SELECT 7;",
+    "reopen": "SELECT * FROM \"a SELECT b\";",
+    "stdout": "7\n"
+  },
+  {
+    "name": "\"a(b\" VALUES(7)",
+    "setup": "CREATE TABLE \"a(b\"(n); INSERT INTO \"a(b\" VALUES(7);",
+    "reopen": "SELECT * FROM \"a(b\";",
+    "stdout": "7\n"
+  },
+  {
+    "name": "\"a(b\" SELECT 7",
+    "setup": "CREATE TABLE \"a(b\"(n); INSERT INTO \"a(b\" SELECT 7;",
+    "reopen": "SELECT * FROM \"a(b\";",
+    "stdout": "7\n"
+  },
+  {
+    "name": "\"a\"\"b\" VALUES(7,9)",
+    "setup": "CREATE TABLE \"a\"\"b\"(n,\"c\"\"d\");",
+    "reopen": "INSERT INTO \"a\"\"b\"(\"c\"\"d\",n) VALUES(7,9); SELECT * FROM \"a\"\"b\" AS \"source\"\"alias\";",
+    "stdout": "9|7\n"
+  },
+  {
+    "name": "\"a\"\"b\" SELECT 7,9",
+    "setup": "CREATE TABLE \"a\"\"b\"(n,\"c\"\"d\");",
+    "reopen": "INSERT INTO \"a\"\"b\"(\"c\"\"d\",n) SELECT 7,9; SELECT * FROM \"a\"\"b\" AS \"source\"\"alias\";",
+    "stdout": "9|7\n"
+  },
+  {
+    "name": "\"a\"\"b\" AS \"target\"\"alias\" VALUES(7,9)",
+    "setup": "CREATE TABLE \"a\"\"b\"(n,\"c\"\"d\");",
+    "reopen": "INSERT INTO \"a\"\"b\" AS \"target\"\"alias\"(\"c\"\"d\",n) VALUES(7,9); SELECT * FROM \"a\"\"b\" AS \"source\"\"alias\";",
+    "stdout": "9|7\n"
+  },
+  {
+    "name": "\"a\"\"b\" AS \"target\"\"alias\" SELECT 7,9",
+    "setup": "CREATE TABLE \"a\"\"b\"(n,\"c\"\"d\");",
+    "reopen": "INSERT INTO \"a\"\"b\" AS \"target\"\"alias\"(\"c\"\"d\",n) SELECT 7,9; SELECT * FROM \"a\"\"b\" AS \"source\"\"alias\";",
+    "stdout": "9|7\n"
+  },
+  {
+    "name": "main.\"a\"\"b\" VALUES(7,9)",
+    "setup": "CREATE TABLE \"a\"\"b\"(n,\"c\"\"d\");",
+    "reopen": "INSERT INTO main.\"a\"\"b\"(\"c\"\"d\",n) VALUES(7,9); SELECT * FROM \"a\"\"b\" AS \"source\"\"alias\";",
+    "stdout": "9|7\n"
+  },
+  {
+    "name": "main.\"a\"\"b\" SELECT 7,9",
+    "setup": "CREATE TABLE \"a\"\"b\"(n,\"c\"\"d\");",
+    "reopen": "INSERT INTO main.\"a\"\"b\"(\"c\"\"d\",n) SELECT 7,9; SELECT * FROM \"a\"\"b\" AS \"source\"\"alias\";",
+    "stdout": "9|7\n"
+  },
+  {
+    "name": "main.\"a\"\"b\" AS \"target\"\"alias\" VALUES(7,9)",
+    "setup": "CREATE TABLE \"a\"\"b\"(n,\"c\"\"d\");",
+    "reopen": "INSERT INTO main.\"a\"\"b\" AS \"target\"\"alias\"(\"c\"\"d\",n) VALUES(7,9); SELECT * FROM \"a\"\"b\" AS \"source\"\"alias\";",
+    "stdout": "9|7\n"
+  },
+  {
+    "name": "main.\"a\"\"b\" AS \"target\"\"alias\" SELECT 7,9",
+    "setup": "CREATE TABLE \"a\"\"b\"(n,\"c\"\"d\");",
+    "reopen": "INSERT INTO main.\"a\"\"b\" AS \"target\"\"alias\"(\"c\"\"d\",n) SELECT 7,9; SELECT * FROM \"a\"\"b\" AS \"source\"\"alias\";",
+    "stdout": "9|7\n"
+  },
+  {
+    "name": "\"main\".\"a\"\"b\" VALUES(7,9)",
+    "setup": "CREATE TABLE \"a\"\"b\"(n,\"c\"\"d\");",
+    "reopen": "INSERT INTO \"main\".\"a\"\"b\"(\"c\"\"d\",n) VALUES(7,9); SELECT * FROM \"a\"\"b\" AS \"source\"\"alias\";",
+    "stdout": "9|7\n"
+  },
+  {
+    "name": "\"main\".\"a\"\"b\" SELECT 7,9",
+    "setup": "CREATE TABLE \"a\"\"b\"(n,\"c\"\"d\");",
+    "reopen": "INSERT INTO \"main\".\"a\"\"b\"(\"c\"\"d\",n) SELECT 7,9; SELECT * FROM \"a\"\"b\" AS \"source\"\"alias\";",
+    "stdout": "9|7\n"
+  },
+  {
+    "name": "\"main\".\"a\"\"b\" AS \"target\"\"alias\" VALUES(7,9)",
+    "setup": "CREATE TABLE \"a\"\"b\"(n,\"c\"\"d\");",
+    "reopen": "INSERT INTO \"main\".\"a\"\"b\" AS \"target\"\"alias\"(\"c\"\"d\",n) VALUES(7,9); SELECT * FROM \"a\"\"b\" AS \"source\"\"alias\";",
+    "stdout": "9|7\n"
+  },
+  {
+    "name": "\"main\".\"a\"\"b\" AS \"target\"\"alias\" SELECT 7,9",
+    "setup": "CREATE TABLE \"a\"\"b\"(n,\"c\"\"d\");",
+    "reopen": "INSERT INTO \"main\".\"a\"\"b\" AS \"target\"\"alias\"(\"c\"\"d\",n) SELECT 7,9; SELECT * FROM \"a\"\"b\" AS \"source\"\"alias\";",
+    "stdout": "9|7\n"
+  },
+  {
+    "name": "default values",
+    "setup": "CREATE TABLE \"a\"\"b\"(n DEFAULT 7);",
+    "reopen": "INSERT INTO \"a\"\"b\" DEFAULT VALUES; SELECT * FROM \"a\"\"b\";",
+    "stdout": "7\n"
+  },
+  {
+    "name": "conflict and returning",
+    "setup": "CREATE TABLE \"a\"\"b\"(n PRIMARY KEY); INSERT INTO \"a\"\"b\" VALUES(7);",
+    "reopen": "INSERT OR IGNORE INTO \"a\"\"b\" VALUES(7); REPLACE INTO \"a\"\"b\" VALUES(7); INSERT INTO \"a\"\"b\" VALUES(9) RETURNING n; SELECT * FROM \"a\"\"b\" ORDER BY n;",
+    "stdout": "9\n7\n9\n"
+  },
+  {
+    "name": "default values whitespace",
+    "setup": "CREATE TABLE \"a\"\"b\"(n DEFAULT 7);",
+    "reopen": "INSERT INTO \"a\"\"b\" DEFAULT   VALUES; SELECT * FROM \"a\"\"b\";",
+    "stdout": "7\n"
+  },
+  {
+    "name": "SELECT literal containing VALUES",
+    "setup": "CREATE TABLE \"a\"\"b\"(n);",
+    "reopen": "INSERT INTO \"a\"\"b\" SELECT 'VALUES'; SELECT * FROM \"a\"\"b\";",
+    "stdout": "VALUES\n"
+  },
+  {
+    "name": "column containing comma",
+    "setup": "CREATE TABLE \"a\"\"b\"(n,\"c,d\");",
+    "reopen": "INSERT INTO \"a\"\"b\"(\"c,d\",n) VALUES(7,9); SELECT * FROM \"a\"\"b\";",
+    "stdout": "9|7\n"
+  }
+]

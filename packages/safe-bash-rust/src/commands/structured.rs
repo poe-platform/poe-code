@@ -19518,7 +19518,7 @@ fn sql_concat_operator(left: &str, right: &str) -> String {
     let mut bytes = Vec::new();
     for value in [left, right] {
         if is_sql_numeric_text(value) && value.parse::<i64>().is_err() {
-            bytes.extend(sqlite_real::format(value.parse().unwrap(), 15).into_bytes());
+            bytes.extend_from_slice(sqlite_real::format(value.parse().unwrap(), 15).as_bytes());
         } else {
             bytes.extend(sql_text_bytes(value));
         }

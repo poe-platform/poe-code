@@ -1,0 +1,157 @@
+[
+  {
+    "name": "x'61'||x'ff'",
+    "input": "SELECT hex(x'61'||x'ff'),typeof(x'61'||x'ff');\n",
+    "stdout": "61FF|text\n"
+  },
+  {
+    "name": "x'31'||x'32'",
+    "input": "SELECT hex(x'31'||x'32'),typeof(x'31'||x'32');\n",
+    "stdout": "3132|text\n"
+  },
+  {
+    "name": "1||2.0",
+    "input": "SELECT hex(1||2.0),typeof(1||2.0);\n",
+    "stdout": "31322E30|text\n"
+  },
+  {
+    "name": "1e20||1e-8",
+    "input": "SELECT hex(1e20||1e-8),typeof(1e20||1e-8);\n",
+    "stdout": "312E30652B3230312E30652D3038|text\n"
+  },
+  {
+    "name": "CAST(x'c3' AS TEXT)||CAST(x'a9' AS TEXT)",
+    "input": "SELECT hex(CAST(x'c3' AS TEXT)||CAST(x'a9' AS TEXT)),typeof(CAST(x'c3' AS TEXT)||CAST(x'a9' AS TEXT));\n",
+    "stdout": "C3A9|text\n"
+  },
+  {
+    "name": "NULL||'a'",
+    "input": "SELECT hex(NULL||'a'),typeof(NULL||'a');\n",
+    "stdout": "|null\n"
+  },
+  {
+    "name": "(char(0)||'SQL_NULL')||'b'",
+    "input": "SELECT hex((char(0)||'SQL_NULL')||'b'),typeof((char(0)||'SQL_NULL')||'b');\n",
+    "stdout": "0053514C5F4E554C4C62|text\n"
+  },
+  {
+    "name": "x'61'||'b'",
+    "input": "SELECT hex(x'61'||'b'),typeof(x'61'||'b');\n",
+    "stdout": "6162|text\n"
+  },
+  {
+    "name": "'a'||x'ff'",
+    "input": "SELECT hex('a'||x'ff'),typeof('a'||x'ff');\n",
+    "stdout": "61FF|text\n"
+  },
+  {
+    "name": "'1'||'2'",
+    "input": "SELECT hex('1'||'2'),typeof('1'||'2');\n",
+    "stdout": "3132|text\n"
+  },
+  {
+    "name": "'a'||NULL",
+    "input": "SELECT hex('a'||NULL),typeof('a'||NULL);\n",
+    "stdout": "|null\n"
+  },
+  {
+    "name": "NULL||NULL",
+    "input": "SELECT hex(NULL||NULL),typeof(NULL||NULL);\n",
+    "stdout": "|null\n"
+  },
+  {
+    "name": "''||x''",
+    "input": "SELECT hex(''||x''),typeof(''||x'');\n",
+    "stdout": "|text\n"
+  },
+  {
+    "name": "x'00ff'||x'c080'",
+    "input": "SELECT hex(x'00ff'||x'c080'),typeof(x'00ff'||x'c080');\n",
+    "stdout": "00FFC080|text\n"
+  },
+  {
+    "name": "(char(0)||'BLOB:FF')||x'00'",
+    "input": "SELECT hex((char(0)||'BLOB:FF')||x'00'),typeof((char(0)||'BLOB:FF')||x'00');\n",
+    "stdout": "00424C4F423A464600|text\n"
+  },
+  {
+    "name": "(char(0)||'TEXT:12')||'3'",
+    "input": "SELECT hex((char(0)||'TEXT:12')||'3'),typeof((char(0)||'TEXT:12')||'3');\n",
+    "stdout": "00544558543A313233|text\n"
+  },
+  {
+    "name": "'001'||2.0||9223372036854775807",
+    "input": "SELECT hex('001'||2.0||9223372036854775807),typeof('001'||2.0||9223372036854775807);\n",
+    "stdout": "303031322E3039323233333732303336383534373735383037|text\n"
+  },
+  {
+    "name": "-9223372036854775808||9223372036854775807",
+    "input": "SELECT hex(-9223372036854775808||9223372036854775807),typeof(-9223372036854775808||9223372036854775807);\n",
+    "stdout": "2D3932323333373230333638353437373538303839323233333732303336383534373735383037|text\n"
+  },
+  {
+    "name": "1e-5||1e16",
+    "input": "SELECT hex(1e-5||1e16),typeof(1e-5||1e16);\n",
+    "stdout": "312E30652D3035312E30652B3136|text\n"
+  },
+  {
+    "name": "CAST(x'ff' AS TEXT)||CAST(x'fe00' AS TEXT)",
+    "input": "SELECT hex(CAST(x'ff' AS TEXT)||CAST(x'fe00' AS TEXT)),typeof(CAST(x'ff' AS TEXT)||CAST(x'fe00' AS TEXT));\n",
+    "stdout": "FFFE00|text\n"
+  },
+  {
+    "name": "'NULL'||'null'",
+    "input": "SELECT hex('NULL'||'null'),typeof('NULL'||'null');\n",
+    "stdout": "4E554C4C6E756C6C|text\n"
+  },
+  {
+    "name": "2*3||'4'",
+    "input": "SELECT hex(2*3||'4'),typeof(2*3||'4');\n",
+    "stdout": "3638|integer\n"
+  },
+  {
+    "name": "(2*3)||'4'",
+    "input": "SELECT hex((2*3)||'4'),typeof((2*3)||'4');\n",
+    "stdout": "3634|text\n"
+  },
+  {
+    "name": "'2'||-3",
+    "input": "SELECT hex('2'||-3),typeof('2'||-3);\n",
+    "stdout": "322D33|text\n"
+  },
+  {
+    "name": "('1'||'2')=12",
+    "input": "SELECT hex(('1'||'2')=12),typeof(('1'||'2')=12);\n",
+    "stdout": "30|integer\n"
+  },
+  {
+    "name": "row operands",
+    "input": "CREATE TABLE t(g INTEGER,a,b); INSERT INTO t VALUES(1,1,2.0),(2,x'00ff',x'c080'),(3,NULL,'x'),(4,'001',9223372036854775807),(5,char(0)||'SQL_NULL','b'),(6,1e20,1e-8),(7,CAST(x'c3' AS TEXT),CAST(x'a9' AS TEXT));\nSELECT g,hex(a||b),typeof(a||b) FROM t ORDER BY g;\n",
+    "stdout": "1|31322E30|text\n2|00FFC080|text\n3||null\n4|30303139323233333732303336383534373735383037|text\n5|0053514C5F4E554C4C62|text\n6|312E30652B3230312E30652D3038|text\n7|C3A9|text\n"
+  },
+  {
+    "name": "group operands",
+    "input": "CREATE TABLE t(g INTEGER,a,b); INSERT INTO t VALUES(1,1,2.0),(2,x'00ff',x'c080'),(3,NULL,'x'),(4,'001',9223372036854775807),(5,char(0)||'SQL_NULL','b'),(6,1e20,1e-8),(7,CAST(x'c3' AS TEXT),CAST(x'a9' AS TEXT));\nSELECT g,hex(a||b),typeof(a||b),count(*) FROM t GROUP BY g ORDER BY g;\n",
+    "stdout": "1|31322E30|text|1\n2|00FFC080|text|1\n3||null|1\n4|30303139323233333732303336383534373735383037|text|1\n5|0053514C5F4E554C4C62|text|1\n6|312E30652B3230312E30652D3038|text|1\n7|C3A9|text|1\n"
+  },
+  {
+    "name": "group aggregates",
+    "input": "CREATE TABLE t(g INTEGER,a,b); INSERT INTO t VALUES(1,1,2.0),(2,x'00ff',x'c080'),(3,NULL,'x'),(4,'001',9223372036854775807),(5,char(0)||'SQL_NULL','b'),(6,1e20,1e-8),(7,CAST(x'c3' AS TEXT),CAST(x'a9' AS TEXT));\nSELECT g,hex(min(a)||max(b)),typeof(min(a)||max(b)) FROM t GROUP BY g ORDER BY g;\n",
+    "stdout": "1|31322E30|text\n2|00FFC080|text\n3||null\n4|30303139323233333732303336383534373735383037|text\n5|0053514C5F4E554C4C62|text\n6|312E30652B3230312E30652D3038|text\n7|C3A9|text\n"
+  },
+  {
+    "name": "nested group operands",
+    "input": "CREATE TABLE t(g INTEGER,a,b); INSERT INTO t VALUES(1,1,2.0),(2,x'00ff',x'c080'),(3,NULL,'x'),(4,'001',9223372036854775807),(5,char(0)||'SQL_NULL','b'),(6,1e20,1e-8),(7,CAST(x'c3' AS TEXT),CAST(x'a9' AS TEXT));\nSELECT g,hex((a||b)||x'ff'),typeof((a||b)||x'ff'),count(*) FROM t GROUP BY g ORDER BY g;\n",
+    "stdout": "1|31322E30FF|text|1\n2|00FFC080FF|text|1\n3||null|1\n4|30303139323233333732303336383534373735383037FF|text|1\n5|0053514C5F4E554C4C62FF|text|1\n6|312E30652B3230312E30652D3038FF|text|1\n7|C3A9FF|text|1\n"
+  },
+  {
+    "name": "empty aggregate",
+    "input": "CREATE TABLE t(g INTEGER,a,b); INSERT INTO t VALUES(1,1,2.0),(2,x'00ff',x'c080'),(3,NULL,'x'),(4,'001',9223372036854775807),(5,char(0)||'SQL_NULL','b'),(6,1e20,1e-8),(7,CAST(x'c3' AS TEXT),CAST(x'a9' AS TEXT));\nSELECT hex(min(a)||'x'),typeof(min(a)||'x') FROM t WHERE g=99;\n",
+    "stdout": "|null\n"
+  },
+  {
+    "name": "stored results",
+    "input": "CREATE TABLE t(g INTEGER,a,b); INSERT INTO t VALUES(1,1,2.0),(2,x'00ff',x'c080'),(3,NULL,'x'),(4,'001',9223372036854775807),(5,char(0)||'SQL_NULL','b'),(6,1e20,1e-8),(7,CAST(x'c3' AS TEXT),CAST(x'a9' AS TEXT));\nCREATE TABLE results AS SELECT g,a||b AS value FROM t; SELECT g,hex(value),typeof(value) FROM results ORDER BY g;\n",
+    "stdout": "1|31322E30|text\n2|00FFC080|text\n3||null\n4|30303139323233333732303336383534373735383037|text\n5|0053514C5F4E554C4C62|text\n6|312E30652B3230312E30652D3038|text\n7|C3A9|text\n"
+  }
+]

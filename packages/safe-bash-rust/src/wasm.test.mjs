@@ -1,5 +1,5 @@
-import "./sqlite-date-modifiers.wasm.test.mjs";
 import "./sqlite-calendar-normalization.wasm.test.mjs";
+import "./sqlite-concat-operator.wasm.test.mjs";
 import "./sqlite-implicit-aliases.wasm.test.mjs";
 import "./sqlite-printf-fixed.wasm.test.mjs";
 import "./sqlite-concat.wasm.test.mjs";
@@ -9,7 +9,6 @@ import "./sqlite-printf-text.wasm.test.mjs";
 import "./sqlite-format-strings.wasm.test.mjs";
 import "./yq-quoted-regex.wasm.test.mjs";
 import "./sqlite-raw-text.wasm.test.mjs";
-import "./sqlite-concat.wasm.test.mjs";
 import "./yq-hex-escapes.wasm.test.mjs";
 import "./yq-sub-named-captures.wasm.test.mjs";
 import "./yq-sub-replacement-unicode.wasm.test.mjs";
@@ -63,7 +62,6 @@ import "./col-overlap.wasm.test.mjs";
 import "./col-backspace.wasm.test.mjs";
 import "./col-pass-width.wasm.test.mjs";
 import "./yq-computed-style.wasm.test.mjs";
-import "./yq-computed-style.wasm.test.mjs";
 import "./yq-alias-assignment.wasm.test.mjs";
 import "./yq-assignment-results.wasm.test.mjs";
 import "./yq-tag-clobber.wasm.test.mjs";
@@ -71,7 +69,6 @@ import "./sqlite-insert-identifiers.wasm.test.mjs";
 import "./sqlite-in-predicates.wasm.test.mjs";
 import "./sqlite-between-affinity.wasm.test.mjs";
 import "./yq-scalar-equality.wasm.test.mjs";
-import "./yq-alias-assignment.wasm.test.mjs";
 import "./sqlite-empty-where.wasm.test.mjs";
 import "./sqlite-subquery-metadata.wasm.test.mjs";
 import "./yq-alias-add.wasm.test.mjs";
@@ -107,7 +104,6 @@ import "./yq-scientific-tokens.wasm.test.mjs";
 import "./yq-short-circuit.wasm.test.mjs";
 import "./yq-sub-arguments.wasm.test.mjs";
 import "./yq-match-spans.wasm.test.mjs";
-import "./yq-match-arguments.wasm.test.mjs";
 import "./yq-capture-groups.wasm.test.mjs";
 import "./yq-variable-results.wasm.test.mjs";
 import "./yq-decimal-tokens.wasm.test.mjs";
@@ -125,7 +121,6 @@ import "./yq-null-multiply.wasm.test.mjs";
 import "./yq-null-tag.wasm.test.mjs";
 import "./yq-null-add.wasm.test.mjs";
 import "./yq-negative-zero.wasm.test.mjs";
-import "./yq-alias-add.wasm.test.mjs";
 import "./yq-string-tag-output.wasm.test.mjs";
 import "./yq-empty-string-tag.wasm.test.mjs";
 import "./yq-root-block-value.wasm.test.mjs";
@@ -173,7 +168,6 @@ import "./sqlite-dotted-columns.wasm.test.mjs";
 import "./sqlite-json-each.wasm.test.mjs";
 import "./sqlite-fsdir.wasm.test.mjs";
 import "./sqlite-json-tree.wasm.test.mjs";
-import "./sqlite-fsdir.wasm.test.mjs";
 import "./sqlite-wildcard.wasm.test.mjs";
 import "./sqlite-json-quoted-path.wasm.test.mjs";
 import "./sqlite-json-arrow-operands.wasm.test.mjs";
@@ -25779,23 +25773,19 @@ import "./zgrep-binary.wasm.test.mjs";
 
 import "./yq-anchor-replacement.wasm.test.mjs";
 import "./sqlite-parameter-init.wasm.test.mjs";
-import "./yq-custom-tags.wasm.test.mjs";
 import "./sqlite-parameter-tokens.wasm.test.mjs";
 
 import "./sqlite-parameter-unbound.wasm.test.mjs";
 import "./sqlite-parameter-headers.wasm.test.mjs";
 
 import "./sqlite-parameter-number.wasm.test.mjs";
-import "./yq-merge-flags.wasm.test.mjs";
 import "./sqlite-parameter-unset.wasm.test.mjs";
 import "./sqlite-parameter-slots.wasm.test.mjs";
 import "./sqlite-parameter-list.wasm.test.mjs";
 import "./sqlite-parameter-boundary.wasm.test.mjs";
 
 import "./yq-anchor-assignment.wasm.test.mjs";
-import "./sqlite-json5.wasm.test.mjs";
 
-import "./zgrep-binary.wasm.test.mjs";
 
 import "./sqlite-parameter-usage.wasm.test.mjs";
 

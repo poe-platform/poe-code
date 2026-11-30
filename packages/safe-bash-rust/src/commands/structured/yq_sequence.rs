@@ -924,7 +924,7 @@ fn arithmetic_style(
                             },
                         ),
                         rhs.map_or_else(Vec::new, |style| style.keys.clone()),
-                        None,
+                        rhs.and_then(|style| style.scalar_text.clone()),
                         rhs.and_then(|style| style.line_comment.clone()),
                         source.is_some_and(|style| style.tagged.get()),
                     );
@@ -2950,7 +2950,7 @@ fn evaluate(
             None,
             false,
             None,
-            false,
+            None,
             None,
             Vec::new(),
             scalar_text.clone(),

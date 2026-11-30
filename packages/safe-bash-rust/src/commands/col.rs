@@ -171,7 +171,7 @@ pub(super) fn run(
                 'V' => version = true,
                 'l' => {
                     let value = attached
-                        .or_else(|| (!flags.as_str().is_empty()).then(|| flags.as_str()))
+                        .or_else(|| (!flags.as_str().is_empty()).then_some(flags.as_str()))
                         .or_else(|| arguments.next().map(String::as_str));
                     let Some(value) = value else {
                         return fail("option requires an argument -- 'l'");

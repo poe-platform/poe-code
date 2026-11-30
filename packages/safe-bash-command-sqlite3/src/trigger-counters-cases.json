@@ -1,0 +1,37 @@
+[
+  {
+    "name": "after insert restores outer rowid",
+    "input": "CREATE TABLE t(x); CREATE TABLE log(n); INSERT INTO log(rowid,n) VALUES(99,0); CREATE TRIGGER ti AFTER INSERT ON t BEGIN INSERT INTO log VALUES(new.x); END; INSERT INTO t VALUES(5),(6); SELECT last_insert_rowid(); SELECT rowid,n FROM log;\n",
+    "stdout": "2\n99|0\n100|5\n101|6\n"
+  },
+  {
+    "name": "before insert restores prior rowid",
+    "input": "CREATE TABLE t(x); CREATE TABLE log(n); INSERT INTO log(rowid,n) VALUES(99,0); CREATE TRIGGER ti BEFORE INSERT ON t BEGIN INSERT INTO log VALUES(last_insert_rowid()); END; INSERT INTO t VALUES(5),(6); SELECT last_insert_rowid(); SELECT rowid,n FROM log;\n",
+    "stdout": "2\n99|0\n100|99\n101|1\n"
+  },
+  {
+    "name": "update trigger restores prior rowid",
+    "input": "CREATE TABLE t(x); CREATE TABLE log(n); INSERT INTO log(rowid,n) VALUES(99,0); INSERT INTO t VALUES(5),(6); CREATE TRIGGER tu AFTER UPDATE ON t BEGIN INSERT INTO log VALUES(last_insert_rowid()); END; UPDATE t SET x=x+1; SELECT last_insert_rowid(); SELECT rowid,n FROM log;\n",
+    "stdout": "2\n99|0\n100|2\n101|2\n"
+  },
+  {
+    "name": "delete trigger restores prior rowid",
+    "input": "CREATE TABLE t(x); CREATE TABLE log(n); INSERT INTO log(rowid,n) VALUES(99,0); INSERT INTO t VALUES(5),(6); CREATE TRIGGER td AFTER DELETE ON t BEGIN INSERT INTO log VALUES(last_insert_rowid()); END; DELETE FROM t; SELECT last_insert_rowid(); SELECT rowid,n FROM log;\n",
+    "stdout": "2\n99|0\n100|2\n101|2\n"
+  },
+  {
+    "name": "each trigger gets caller rowid",
+    "input": "CREATE TABLE t(x); CREATE TABLE a(n); CREATE TABLE b(n); INSERT INTO a(rowid,n) VALUES(99,0); INSERT INTO b(rowid,n) VALUES(199,0); CREATE TRIGGER ta AFTER INSERT ON t BEGIN INSERT INTO a VALUES(last_insert_rowid()); END; CREATE TRIGGER tb AFTER INSERT ON t BEGIN INSERT INTO b VALUES(last_insert_rowid()); END; INSERT INTO t VALUES(5); SELECT last_insert_rowid(); SELECT rowid,n FROM a; SELECT rowid,n FROM b;\n",
+    "stdout": "1\n99|0\n100|1\n199|0\n200|1\n"
+  },
+  {
+    "name": "nested trigger restores immediate caller",
+    "input": "CREATE TABLE t(x); CREATE TABLE a(n); CREATE TABLE b(n); INSERT INTO a(rowid,n) VALUES(99,0); INSERT INTO b(rowid,n) VALUES(199,0); CREATE TRIGGER ta AFTER INSERT ON t BEGIN INSERT INTO a VALUES(last_insert_rowid()); INSERT INTO a VALUES(last_insert_rowid()); END; CREATE TRIGGER tb AFTER INSERT ON a BEGIN INSERT INTO b VALUES(last_insert_rowid()); END; INSERT INTO t VALUES(5); SELECT last_insert_rowid(); SELECT rowid,n FROM a; SELECT rowid,n FROM b;\n",
+    "stdout": "1\n99|0\n100|1\n101|100\n199|0\n200|100\n201|101\n"
+  },
+  {
+    "name": "ignore restores caller rowid",
+    "input": "CREATE TABLE t(x); CREATE TABLE log(n); INSERT INTO log(rowid,n) VALUES(99,0); CREATE TRIGGER ti BEFORE INSERT ON t BEGIN INSERT INTO log VALUES(new.x); SELECT raise(IGNORE); END; INSERT INTO t VALUES(5); SELECT last_insert_rowid(); SELECT rowid,n FROM log; SELECT count(*) FROM t;\n",
+    "stdout": "99\n99|0\n100|5\n0\n"
+  }
+]

@@ -4145,6 +4145,8 @@ export class SqliteDatabase {
           tr.event === event
         ) {
           const lookupSchema = this.lookupSchema;
+          const lastChanges = this.lastChanges;
+          const lastInsertRowid = this.lastInsertRowid;
           this.lookupSchema = tr.temporary ? undefined : "main";
           try {
             const ctx: Record<string, SqlValue> = {};
@@ -4190,6 +4192,8 @@ export class SqliteDatabase {
             throw err;
           } finally {
             this.lookupSchema = lookupSchema;
+            this.lastChanges = lastChanges;
+            this.lastInsertRowid = lastInsertRowid;
           }
         }
       }

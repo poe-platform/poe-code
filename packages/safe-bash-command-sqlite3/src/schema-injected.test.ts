@@ -6,6 +6,7 @@ import init from "@sqlite.org/sqlite-wasm";
 import {createMemoryFileSystem} from "@poe-code/safe-fs/core";
 import {createCommandArguments, toByteSource} from "safe-bash-contracts";
 import {createSqlite3Command} from "./index.js";
+import cases from "./schema-cases.json" with {type: "json"};
 
 const wasmBinary = await readFile(createRequire(import.meta.url).resolve("@sqlite.org/sqlite-wasm/sqlite3.wasm"));
 const sqlite = await init({wasmBinary} as Parameters<typeof init>[0]);
@@ -80,5 +81,26 @@ test("injected SQLite lists qualified temporary tables using bare-name patterns"
       stderr: {async write(bytes) {stderr += new TextDecoder().decode(bytes);}},
     });
     assert.deepEqual([result.exitCode, stdout, stderr], [0, "scratch       temp.scratch\n", ""]);
+  } finally {db.close();}
+});
+
+for (const c of cases.filter(c => c.name.startsWith("temporary view annotation"))) test(`injected SQLite schema: ${c.name}`, async () => {
+  const db = new sqlite.oo1.DB();
+  let stdout = "", stderr = "";
+  try {
+    const command = createSqlite3Command({engine: {exec(sql: string) {
+      const rows: (string | number | bigint | Uint8Array | null)[][] = [];
+      const columns: string[] = [];
+      db.exec({sql, rowMode: "array", resultRows: rows, columnNames: columns});
+      return [{rows, columns}];
+    }}});
+    const result = await command.execute({
+      command: "sqlite3", ...createCommandArguments([":memory:"]), cwd: "/", env: {},
+      fs: createMemoryFileSystem(), signal: new AbortController().signal,
+      stdin: toByteSource(c.input),
+      stdout: {async write(bytes) {stdout += new TextDecoder().decode(bytes);}},
+      stderr: {async write(bytes) {stderr += new TextDecoder().decode(bytes);}},
+    });
+    assert.deepEqual([result.exitCode, stdout, stderr], [0, c.stdout, ""]);
   } finally {db.close();}
 });

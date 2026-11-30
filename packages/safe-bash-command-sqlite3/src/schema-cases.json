@@ -488,5 +488,65 @@
     "name": "CREATE TEMP VIEW \"a\"\"b\" AS SELECT 1 AS x; .schema --indent",
     "input": "CREATE TEMP VIEW \"a\"\"b\" AS SELECT 1 AS x;\n.schema --indent\n",
     "stdout": "CREATE VIEW temp.\"a\"\"b\" AS SELECT 1 AS x\n/* temp.\"a\"\"b\"(x) */;\n"
+  },
+  {
+    "name": "temporary view annotation simple",
+    "input": "CREATE TEMP VIEW v AS SELECT 1 AS x;\n.schema\n",
+    "stdout": "CREATE VIEW temp.v AS SELECT 1 AS x\n/* temp.v(x) */;\n"
+  },
+  {
+    "name": "temporary view annotation qualified creation",
+    "input": "CREATE VIEW temp.v AS SELECT 1 AS x;\n.schema\n",
+    "stdout": "CREATE VIEW temp.v AS SELECT 1 AS x\n/* temp.v(x) */;\n"
+  },
+  {
+    "name": "temporary view annotation temporary keyword",
+    "input": "CREATE TEMPORARY VIEW v AS SELECT 1 AS x;\n.schema\n",
+    "stdout": "CREATE VIEW temp.v AS SELECT 1 AS x\n/* temp.v(x) */;\n"
+  },
+  {
+    "name": "temporary view annotation quoted name",
+    "input": "CREATE TEMP VIEW \"a b\" AS SELECT 1 AS \"c d\";\n.schema\n",
+    "stdout": "CREATE VIEW temp.\"a b\" AS SELECT 1 AS \"c d\"\n/* temp.\"a b\"(\"c d\") */;\n"
+  },
+  {
+    "name": "temporary view annotation escaped quote",
+    "input": "CREATE TEMP VIEW \"a\"\"b\" AS SELECT 1 AS \"c\"\"d\";\n.schema\n",
+    "stdout": "CREATE VIEW temp.\"a\"\"b\" AS SELECT 1 AS \"c\"\"d\"\n/* temp.\"a\"\"b\"(\"c\"\"d\") */;\n"
+  },
+  {
+    "name": "temporary view annotation keyword name",
+    "input": "CREATE TEMP VIEW \"select\" AS SELECT 1 AS \"from\";\n.schema\n",
+    "stdout": "CREATE VIEW temp.\"select\" AS SELECT 1 AS \"from\"\n/* temp.\"select\"(\"from\") */;\n"
+  },
+  {
+    "name": "temporary view annotation dotted name",
+    "input": "CREATE TEMP VIEW \"a.b\" AS SELECT 1 AS x;\n.schema\n",
+    "stdout": "CREATE VIEW temp.\"a.b\" AS SELECT 1 AS x\n/* temp.\"a.b\"(x) */;\n"
+  },
+  {
+    "name": "temporary view annotation explicit columns",
+    "input": "CREATE TEMP VIEW v(a,\"b c\") AS SELECT 1,2;\n.schema\n",
+    "stdout": "CREATE VIEW temp.v(a,\"b c\") AS SELECT 1,2\n/* temp.v(a,\"b c\") */;\n"
+  },
+  {
+    "name": "temporary view annotation shadowed main view",
+    "input": "CREATE VIEW v AS SELECT 1 AS main_col; CREATE TEMP VIEW v AS SELECT 2 AS temp_col;\n.schema\n",
+    "stdout": "CREATE VIEW v AS SELECT 1 AS main_col\n/* v(main_col) */;\nCREATE VIEW temp.v AS SELECT 2 AS temp_col\n/* temp.v(temp_col) */;\n"
+  },
+  {
+    "name": "temporary view annotation schema pattern",
+    "input": "CREATE VIEW v AS SELECT 1 AS main_col; CREATE TEMP VIEW v AS SELECT 2 AS temp_col;\n.schema temp.*\n",
+    "stdout": "CREATE VIEW temp.v AS SELECT 2 AS temp_col\n/* temp.v(temp_col) */;\n"
+  },
+  {
+    "name": "temporary view annotation indent",
+    "input": "CREATE TEMP VIEW \"a b\" AS SELECT 1 AS \"c d\";\n.schema --indent\n",
+    "stdout": "CREATE VIEW temp.\"a b\" AS SELECT 1 AS \"c d\"\n/* temp.\"a b\"(\"c d\") */;\n"
+  },
+  {
+    "name": "temporary view annotation bare pattern",
+    "input": "CREATE VIEW v AS SELECT 1 AS main_col; CREATE TEMP VIEW v AS SELECT 2 AS temp_col;\n.schema v\n",
+    "stdout": "CREATE VIEW v AS SELECT 1 AS main_col\n/* v(main_col) */;\nCREATE VIEW temp.v AS SELECT 2 AS temp_col\n/* temp.v(temp_col) */;\n"
   }
 ]

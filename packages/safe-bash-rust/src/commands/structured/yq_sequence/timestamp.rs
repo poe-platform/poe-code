@@ -1,5 +1,5 @@
 // Match go-yaml's four Go time layouts without normalizing invalid fields.
-pub(super) fn is_timestamp(text: &str) -> bool {
+pub(in super::super) fn is_timestamp(text: &str) -> bool {
     fn digits(bytes: &[u8], at: &mut usize, min: usize, max: usize) -> Option<u32> {
         let start = *at;
         let mut value = 0;

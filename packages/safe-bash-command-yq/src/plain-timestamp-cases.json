@@ -1,0 +1,1176 @@
+[
+  {
+    "args": [
+      "-o=json",
+      "-I=0",
+      "tag"
+    ],
+    "input": "2025-01-01",
+    "exitCode": 0,
+    "stdout": "\"!!timestamp\"\n",
+    "stderr": ""
+  },
+  {
+    "args": [
+      "-o=json",
+      "-I=0",
+      "type"
+    ],
+    "input": "2025-01-01",
+    "exitCode": 0,
+    "stdout": "\"!!timestamp\"\n",
+    "stderr": ""
+  },
+  {
+    "args": [
+      "-o=json",
+      "-I=0",
+      "trim"
+    ],
+    "input": "2025-01-01",
+    "exitCode": 1,
+    "stdout": "",
+    "stderr": "Error: cannot trim !!timestamp, can only operate on strings. \n"
+  },
+  {
+    "args": [
+      "-o=json",
+      "-I=0",
+      "upcase"
+    ],
+    "input": "2025-01-01",
+    "exitCode": 1,
+    "stdout": "",
+    "stderr": "Error: cannot change case with !!timestamp, can only operate on strings. \n"
+  },
+  {
+    "args": [
+      "-o=json",
+      "-I=0",
+      "downcase"
+    ],
+    "input": "2025-01-01",
+    "exitCode": 1,
+    "stdout": "",
+    "stderr": "Error: cannot change case with !!timestamp, can only operate on strings. \n"
+  },
+  {
+    "args": [
+      "-o=json",
+      "-I=0",
+      "split(\"-\")"
+    ],
+    "input": "2025-01-01",
+    "exitCode": 1,
+    "stdout": "",
+    "stderr": "Error: cannot split !!timestamp, can only split strings\n"
+  },
+  {
+    "args": [
+      "-o=json",
+      "-I=0",
+      "test(\"2025\")"
+    ],
+    "input": "2025-01-01",
+    "exitCode": 1,
+    "stdout": "",
+    "stderr": "Error: cannot match with !!timestamp, can only match strings. Hint: Most often you'll want to use '|=' over '=' for this operation\n"
+  },
+  {
+    "args": [
+      "-o=json",
+      "-I=0",
+      "sub(\"2025\";\"2026\")"
+    ],
+    "input": "2025-01-01",
+    "exitCode": 1,
+    "stdout": "",
+    "stderr": "Error: cannot substitute with !!timestamp, can only substitute strings. Hint: Most often you'll want to use '|=' over '=' for this operation\n"
+  },
+  {
+    "args": [
+      "-o=json",
+      "-I=0",
+      "tag"
+    ],
+    "input": "2024-02-29",
+    "exitCode": 0,
+    "stdout": "\"!!timestamp\"\n",
+    "stderr": ""
+  },
+  {
+    "args": [
+      "-o=json",
+      "-I=0",
+      "type"
+    ],
+    "input": "2024-02-29",
+    "exitCode": 0,
+    "stdout": "\"!!timestamp\"\n",
+    "stderr": ""
+  },
+  {
+    "args": [
+      "-o=json",
+      "-I=0",
+      "trim"
+    ],
+    "input": "2024-02-29",
+    "exitCode": 1,
+    "stdout": "",
+    "stderr": "Error: cannot trim !!timestamp, can only operate on strings. \n"
+  },
+  {
+    "args": [
+      "-o=json",
+      "-I=0",
+      "upcase"
+    ],
+    "input": "2024-02-29",
+    "exitCode": 1,
+    "stdout": "",
+    "stderr": "Error: cannot change case with !!timestamp, can only operate on strings. \n"
+  },
+  {
+    "args": [
+      "-o=json",
+      "-I=0",
+      "downcase"
+    ],
+    "input": "2024-02-29",
+    "exitCode": 1,
+    "stdout": "",
+    "stderr": "Error: cannot change case with !!timestamp, can only operate on strings. \n"
+  },
+  {
+    "args": [
+      "-o=json",
+      "-I=0",
+      "split(\"-\")"
+    ],
+    "input": "2024-02-29",
+    "exitCode": 1,
+    "stdout": "",
+    "stderr": "Error: cannot split !!timestamp, can only split strings\n"
+  },
+  {
+    "args": [
+      "-o=json",
+      "-I=0",
+      "test(\"2025\")"
+    ],
+    "input": "2024-02-29",
+    "exitCode": 1,
+    "stdout": "",
+    "stderr": "Error: cannot match with !!timestamp, can only match strings. Hint: Most often you'll want to use '|=' over '=' for this operation\n"
+  },
+  {
+    "args": [
+      "-o=json",
+      "-I=0",
+      "sub(\"2025\";\"2026\")"
+    ],
+    "input": "2024-02-29",
+    "exitCode": 1,
+    "stdout": "",
+    "stderr": "Error: cannot substitute with !!timestamp, can only substitute strings. Hint: Most often you'll want to use '|=' over '=' for this operation\n"
+  },
+  {
+    "args": [
+      "-o=json",
+      "-I=0",
+      "tag"
+    ],
+    "input": "2025-02-29",
+    "exitCode": 0,
+    "stdout": "\"!!str\"\n",
+    "stderr": ""
+  },
+  {
+    "args": [
+      "-o=json",
+      "-I=0",
+      "type"
+    ],
+    "input": "2025-02-29",
+    "exitCode": 0,
+    "stdout": "\"!!str\"\n",
+    "stderr": ""
+  },
+  {
+    "args": [
+      "-o=json",
+      "-I=0",
+      "trim"
+    ],
+    "input": "2025-02-29",
+    "exitCode": 0,
+    "stdout": "\"2025-02-29\"\n",
+    "stderr": ""
+  },
+  {
+    "args": [
+      "-o=json",
+      "-I=0",
+      "upcase"
+    ],
+    "input": "2025-02-29",
+    "exitCode": 0,
+    "stdout": "\"2025-02-29\"\n",
+    "stderr": ""
+  },
+  {
+    "args": [
+      "-o=json",
+      "-I=0",
+      "downcase"
+    ],
+    "input": "2025-02-29",
+    "exitCode": 0,
+    "stdout": "\"2025-02-29\"\n",
+    "stderr": ""
+  },
+  {
+    "args": [
+      "-o=json",
+      "-I=0",
+      "split(\"-\")"
+    ],
+    "input": "2025-02-29",
+    "exitCode": 0,
+    "stdout": "[\"2025\",\"02\",\"29\"]\n",
+    "stderr": ""
+  },
+  {
+    "args": [
+      "-o=json",
+      "-I=0",
+      "test(\"2025\")"
+    ],
+    "input": "2025-02-29",
+    "exitCode": 0,
+    "stdout": "true\n",
+    "stderr": ""
+  },
+  {
+    "args": [
+      "-o=json",
+      "-I=0",
+      "sub(\"2025\";\"2026\")"
+    ],
+    "input": "2025-02-29",
+    "exitCode": 0,
+    "stdout": "\"2026-02-29\"\n",
+    "stderr": ""
+  },
+  {
+    "args": [
+      "-o=json",
+      "-I=0",
+      "tag"
+    ],
+    "input": "2025-1-2",
+    "exitCode": 0,
+    "stdout": "\"!!timestamp\"\n",
+    "stderr": ""
+  },
+  {
+    "args": [
+      "-o=json",
+      "-I=0",
+      "type"
+    ],
+    "input": "2025-1-2",
+    "exitCode": 0,
+    "stdout": "\"!!timestamp\"\n",
+    "stderr": ""
+  },
+  {
+    "args": [
+      "-o=json",
+      "-I=0",
+      "trim"
+    ],
+    "input": "2025-1-2",
+    "exitCode": 1,
+    "stdout": "",
+    "stderr": "Error: cannot trim !!timestamp, can only operate on strings. \n"
+  },
+  {
+    "args": [
+      "-o=json",
+      "-I=0",
+      "upcase"
+    ],
+    "input": "2025-1-2",
+    "exitCode": 1,
+    "stdout": "",
+    "stderr": "Error: cannot change case with !!timestamp, can only operate on strings. \n"
+  },
+  {
+    "args": [
+      "-o=json",
+      "-I=0",
+      "downcase"
+    ],
+    "input": "2025-1-2",
+    "exitCode": 1,
+    "stdout": "",
+    "stderr": "Error: cannot change case with !!timestamp, can only operate on strings. \n"
+  },
+  {
+    "args": [
+      "-o=json",
+      "-I=0",
+      "split(\"-\")"
+    ],
+    "input": "2025-1-2",
+    "exitCode": 1,
+    "stdout": "",
+    "stderr": "Error: cannot split !!timestamp, can only split strings\n"
+  },
+  {
+    "args": [
+      "-o=json",
+      "-I=0",
+      "test(\"2025\")"
+    ],
+    "input": "2025-1-2",
+    "exitCode": 1,
+    "stdout": "",
+    "stderr": "Error: cannot match with !!timestamp, can only match strings. Hint: Most often you'll want to use '|=' over '=' for this operation\n"
+  },
+  {
+    "args": [
+      "-o=json",
+      "-I=0",
+      "sub(\"2025\";\"2026\")"
+    ],
+    "input": "2025-1-2",
+    "exitCode": 1,
+    "stdout": "",
+    "stderr": "Error: cannot substitute with !!timestamp, can only substitute strings. Hint: Most often you'll want to use '|=' over '=' for this operation\n"
+  },
+  {
+    "args": [
+      "-o=json",
+      "-I=0",
+      "tag"
+    ],
+    "input": "2025-01-01T12:30:45Z",
+    "exitCode": 0,
+    "stdout": "\"!!timestamp\"\n",
+    "stderr": ""
+  },
+  {
+    "args": [
+      "-o=json",
+      "-I=0",
+      "type"
+    ],
+    "input": "2025-01-01T12:30:45Z",
+    "exitCode": 0,
+    "stdout": "\"!!timestamp\"\n",
+    "stderr": ""
+  },
+  {
+    "args": [
+      "-o=json",
+      "-I=0",
+      "trim"
+    ],
+    "input": "2025-01-01T12:30:45Z",
+    "exitCode": 1,
+    "stdout": "",
+    "stderr": "Error: cannot trim !!timestamp, can only operate on strings. \n"
+  },
+  {
+    "args": [
+      "-o=json",
+      "-I=0",
+      "upcase"
+    ],
+    "input": "2025-01-01T12:30:45Z",
+    "exitCode": 1,
+    "stdout": "",
+    "stderr": "Error: cannot change case with !!timestamp, can only operate on strings. \n"
+  },
+  {
+    "args": [
+      "-o=json",
+      "-I=0",
+      "downcase"
+    ],
+    "input": "2025-01-01T12:30:45Z",
+    "exitCode": 1,
+    "stdout": "",
+    "stderr": "Error: cannot change case with !!timestamp, can only operate on strings. \n"
+  },
+  {
+    "args": [
+      "-o=json",
+      "-I=0",
+      "split(\"-\")"
+    ],
+    "input": "2025-01-01T12:30:45Z",
+    "exitCode": 1,
+    "stdout": "",
+    "stderr": "Error: cannot split !!timestamp, can only split strings\n"
+  },
+  {
+    "args": [
+      "-o=json",
+      "-I=0",
+      "test(\"2025\")"
+    ],
+    "input": "2025-01-01T12:30:45Z",
+    "exitCode": 1,
+    "stdout": "",
+    "stderr": "Error: cannot match with !!timestamp, can only match strings. Hint: Most often you'll want to use '|=' over '=' for this operation\n"
+  },
+  {
+    "args": [
+      "-o=json",
+      "-I=0",
+      "sub(\"2025\";\"2026\")"
+    ],
+    "input": "2025-01-01T12:30:45Z",
+    "exitCode": 1,
+    "stdout": "",
+    "stderr": "Error: cannot substitute with !!timestamp, can only substitute strings. Hint: Most often you'll want to use '|=' over '=' for this operation\n"
+  },
+  {
+    "args": [
+      "-o=json",
+      "-I=0",
+      "tag"
+    ],
+    "input": "2025-01-01 12:30:45",
+    "exitCode": 0,
+    "stdout": "\"!!timestamp\"\n",
+    "stderr": ""
+  },
+  {
+    "args": [
+      "-o=json",
+      "-I=0",
+      "type"
+    ],
+    "input": "2025-01-01 12:30:45",
+    "exitCode": 0,
+    "stdout": "\"!!timestamp\"\n",
+    "stderr": ""
+  },
+  {
+    "args": [
+      "-o=json",
+      "-I=0",
+      "trim"
+    ],
+    "input": "2025-01-01 12:30:45",
+    "exitCode": 1,
+    "stdout": "",
+    "stderr": "Error: cannot trim !!timestamp, can only operate on strings. \n"
+  },
+  {
+    "args": [
+      "-o=json",
+      "-I=0",
+      "upcase"
+    ],
+    "input": "2025-01-01 12:30:45",
+    "exitCode": 1,
+    "stdout": "",
+    "stderr": "Error: cannot change case with !!timestamp, can only operate on strings. \n"
+  },
+  {
+    "args": [
+      "-o=json",
+      "-I=0",
+      "downcase"
+    ],
+    "input": "2025-01-01 12:30:45",
+    "exitCode": 1,
+    "stdout": "",
+    "stderr": "Error: cannot change case with !!timestamp, can only operate on strings. \n"
+  },
+  {
+    "args": [
+      "-o=json",
+      "-I=0",
+      "split(\"-\")"
+    ],
+    "input": "2025-01-01 12:30:45",
+    "exitCode": 1,
+    "stdout": "",
+    "stderr": "Error: cannot split !!timestamp, can only split strings\n"
+  },
+  {
+    "args": [
+      "-o=json",
+      "-I=0",
+      "test(\"2025\")"
+    ],
+    "input": "2025-01-01 12:30:45",
+    "exitCode": 1,
+    "stdout": "",
+    "stderr": "Error: cannot match with !!timestamp, can only match strings. Hint: Most often you'll want to use '|=' over '=' for this operation\n"
+  },
+  {
+    "args": [
+      "-o=json",
+      "-I=0",
+      "sub(\"2025\";\"2026\")"
+    ],
+    "input": "2025-01-01 12:30:45",
+    "exitCode": 1,
+    "stdout": "",
+    "stderr": "Error: cannot substitute with !!timestamp, can only substitute strings. Hint: Most often you'll want to use '|=' over '=' for this operation\n"
+  },
+  {
+    "args": [
+      "-o=json",
+      "-I=0",
+      "tag"
+    ],
+    "input": "\"2025-01-01\"",
+    "exitCode": 0,
+    "stdout": "\"!!str\"\n",
+    "stderr": ""
+  },
+  {
+    "args": [
+      "-o=json",
+      "-I=0",
+      "type"
+    ],
+    "input": "\"2025-01-01\"",
+    "exitCode": 0,
+    "stdout": "\"!!str\"\n",
+    "stderr": ""
+  },
+  {
+    "args": [
+      "-o=json",
+      "-I=0",
+      "trim"
+    ],
+    "input": "\"2025-01-01\"",
+    "exitCode": 0,
+    "stdout": "\"2025-01-01\"\n",
+    "stderr": ""
+  },
+  {
+    "args": [
+      "-o=json",
+      "-I=0",
+      "upcase"
+    ],
+    "input": "\"2025-01-01\"",
+    "exitCode": 0,
+    "stdout": "\"2025-01-01\"\n",
+    "stderr": ""
+  },
+  {
+    "args": [
+      "-o=json",
+      "-I=0",
+      "downcase"
+    ],
+    "input": "\"2025-01-01\"",
+    "exitCode": 0,
+    "stdout": "\"2025-01-01\"\n",
+    "stderr": ""
+  },
+  {
+    "args": [
+      "-o=json",
+      "-I=0",
+      "split(\"-\")"
+    ],
+    "input": "\"2025-01-01\"",
+    "exitCode": 0,
+    "stdout": "[\"2025\",\"01\",\"01\"]\n",
+    "stderr": ""
+  },
+  {
+    "args": [
+      "-o=json",
+      "-I=0",
+      "test(\"2025\")"
+    ],
+    "input": "\"2025-01-01\"",
+    "exitCode": 0,
+    "stdout": "true\n",
+    "stderr": ""
+  },
+  {
+    "args": [
+      "-o=json",
+      "-I=0",
+      "sub(\"2025\";\"2026\")"
+    ],
+    "input": "\"2025-01-01\"",
+    "exitCode": 0,
+    "stdout": "\"2026-01-01\"\n",
+    "stderr": ""
+  },
+  {
+    "args": [
+      "-o=json",
+      "-I=0",
+      "tag"
+    ],
+    "input": "!!str 2025-01-01",
+    "exitCode": 0,
+    "stdout": "\"!!str\"\n",
+    "stderr": ""
+  },
+  {
+    "args": [
+      "-o=json",
+      "-I=0",
+      "type"
+    ],
+    "input": "!!str 2025-01-01",
+    "exitCode": 0,
+    "stdout": "\"!!str\"\n",
+    "stderr": ""
+  },
+  {
+    "args": [
+      "-o=json",
+      "-I=0",
+      "trim"
+    ],
+    "input": "!!str 2025-01-01",
+    "exitCode": 0,
+    "stdout": "\"2025-01-01\"\n",
+    "stderr": ""
+  },
+  {
+    "args": [
+      "-o=json",
+      "-I=0",
+      "upcase"
+    ],
+    "input": "!!str 2025-01-01",
+    "exitCode": 0,
+    "stdout": "\"2025-01-01\"\n",
+    "stderr": ""
+  },
+  {
+    "args": [
+      "-o=json",
+      "-I=0",
+      "downcase"
+    ],
+    "input": "!!str 2025-01-01",
+    "exitCode": 0,
+    "stdout": "\"2025-01-01\"\n",
+    "stderr": ""
+  },
+  {
+    "args": [
+      "-o=json",
+      "-I=0",
+      "split(\"-\")"
+    ],
+    "input": "!!str 2025-01-01",
+    "exitCode": 0,
+    "stdout": "[\"2025\",\"01\",\"01\"]\n",
+    "stderr": ""
+  },
+  {
+    "args": [
+      "-o=json",
+      "-I=0",
+      "test(\"2025\")"
+    ],
+    "input": "!!str 2025-01-01",
+    "exitCode": 0,
+    "stdout": "true\n",
+    "stderr": ""
+  },
+  {
+    "args": [
+      "-o=json",
+      "-I=0",
+      "sub(\"2025\";\"2026\")"
+    ],
+    "input": "!!str 2025-01-01",
+    "exitCode": 0,
+    "stdout": "\"2026-01-01\"\n",
+    "stderr": ""
+  },
+  {
+    "args": [
+      "-o=json",
+      "-I=0",
+      "tag"
+    ],
+    "input": "!!timestamp 2025-01-01",
+    "exitCode": 0,
+    "stdout": "\"!!timestamp\"\n",
+    "stderr": ""
+  },
+  {
+    "args": [
+      "-o=json",
+      "-I=0",
+      "type"
+    ],
+    "input": "!!timestamp 2025-01-01",
+    "exitCode": 0,
+    "stdout": "\"!!timestamp\"\n",
+    "stderr": ""
+  },
+  {
+    "args": [
+      "-o=json",
+      "-I=0",
+      "trim"
+    ],
+    "input": "!!timestamp 2025-01-01",
+    "exitCode": 1,
+    "stdout": "",
+    "stderr": "Error: cannot trim !!timestamp, can only operate on strings. \n"
+  },
+  {
+    "args": [
+      "-o=json",
+      "-I=0",
+      "upcase"
+    ],
+    "input": "!!timestamp 2025-01-01",
+    "exitCode": 1,
+    "stdout": "",
+    "stderr": "Error: cannot change case with !!timestamp, can only operate on strings. \n"
+  },
+  {
+    "args": [
+      "-o=json",
+      "-I=0",
+      "downcase"
+    ],
+    "input": "!!timestamp 2025-01-01",
+    "exitCode": 1,
+    "stdout": "",
+    "stderr": "Error: cannot change case with !!timestamp, can only operate on strings. \n"
+  },
+  {
+    "args": [
+      "-o=json",
+      "-I=0",
+      "split(\"-\")"
+    ],
+    "input": "!!timestamp 2025-01-01",
+    "exitCode": 1,
+    "stdout": "",
+    "stderr": "Error: cannot split !!timestamp, can only split strings\n"
+  },
+  {
+    "args": [
+      "-o=json",
+      "-I=0",
+      "test(\"2025\")"
+    ],
+    "input": "!!timestamp 2025-01-01",
+    "exitCode": 1,
+    "stdout": "",
+    "stderr": "Error: cannot match with !!timestamp, can only match strings. Hint: Most often you'll want to use '|=' over '=' for this operation\n"
+  },
+  {
+    "args": [
+      "-o=json",
+      "-I=0",
+      "sub(\"2025\";\"2026\")"
+    ],
+    "input": "!!timestamp 2025-01-01",
+    "exitCode": 1,
+    "stdout": "",
+    "stderr": "Error: cannot substitute with !!timestamp, can only substitute strings. Hint: Most often you'll want to use '|=' over '=' for this operation\n"
+  },
+  {
+    "args": [
+      "-o=json",
+      "-I=0",
+      "tag"
+    ],
+    "input": "!custom 2025-01-01",
+    "exitCode": 0,
+    "stdout": "\"!custom\"\n",
+    "stderr": ""
+  },
+  {
+    "args": [
+      "-o=json",
+      "-I=0",
+      "type"
+    ],
+    "input": "!custom 2025-01-01",
+    "exitCode": 0,
+    "stdout": "\"!custom\"\n",
+    "stderr": ""
+  },
+  {
+    "args": [
+      "-o=json",
+      "-I=0",
+      "trim"
+    ],
+    "input": "!custom 2025-01-01",
+    "exitCode": 1,
+    "stdout": "",
+    "stderr": "Error: cannot trim !custom, can only operate on strings. \n"
+  },
+  {
+    "args": [
+      "-o=json",
+      "-I=0",
+      "upcase"
+    ],
+    "input": "!custom 2025-01-01",
+    "exitCode": 1,
+    "stdout": "",
+    "stderr": "Error: cannot change case with !custom, can only operate on strings. \n"
+  },
+  {
+    "args": [
+      "-o=json",
+      "-I=0",
+      "downcase"
+    ],
+    "input": "!custom 2025-01-01",
+    "exitCode": 1,
+    "stdout": "",
+    "stderr": "Error: cannot change case with !custom, can only operate on strings. \n"
+  },
+  {
+    "args": [
+      "-o=json",
+      "-I=0",
+      "split(\"-\")"
+    ],
+    "input": "!custom 2025-01-01",
+    "exitCode": 1,
+    "stdout": "",
+    "stderr": "Error: cannot split !custom, can only split strings\n"
+  },
+  {
+    "args": [
+      "-o=json",
+      "-I=0",
+      "test(\"2025\")"
+    ],
+    "input": "!custom 2025-01-01",
+    "exitCode": 1,
+    "stdout": "",
+    "stderr": "Error: cannot match with !custom, can only match strings. Hint: Most often you'll want to use '|=' over '=' for this operation\n"
+  },
+  {
+    "args": [
+      "-o=json",
+      "-I=0",
+      "sub(\"2025\";\"2026\")"
+    ],
+    "input": "!custom 2025-01-01",
+    "exitCode": 1,
+    "stdout": "",
+    "stderr": "Error: cannot substitute with !custom, can only substitute strings. Hint: Most often you'll want to use '|=' over '=' for this operation\n"
+  },
+  {
+    "args": [
+      "-o=json",
+      "-I=0",
+      ".a | tag"
+    ],
+    "input": "a: 2025-01-01",
+    "exitCode": 0,
+    "stdout": "\"!!timestamp\"\n",
+    "stderr": ""
+  },
+  {
+    "args": [
+      "-o=json",
+      "-I=0",
+      ".a | type"
+    ],
+    "input": "a: 2025-01-01",
+    "exitCode": 0,
+    "stdout": "\"!!timestamp\"\n",
+    "stderr": ""
+  },
+  {
+    "args": [
+      "-o=json",
+      "-I=0",
+      ".a | trim"
+    ],
+    "input": "a: 2025-01-01",
+    "exitCode": 1,
+    "stdout": "",
+    "stderr": "Error: cannot trim !!timestamp, can only operate on strings. \n"
+  },
+  {
+    "args": [
+      "-o=json",
+      "-I=0",
+      ".a | upcase"
+    ],
+    "input": "a: 2025-01-01",
+    "exitCode": 1,
+    "stdout": "",
+    "stderr": "Error: cannot change case with !!timestamp, can only operate on strings. \n"
+  },
+  {
+    "args": [
+      "-o=json",
+      "-I=0",
+      ".a | downcase"
+    ],
+    "input": "a: 2025-01-01",
+    "exitCode": 1,
+    "stdout": "",
+    "stderr": "Error: cannot change case with !!timestamp, can only operate on strings. \n"
+  },
+  {
+    "args": [
+      "-o=json",
+      "-I=0",
+      ".a | split(\"-\")"
+    ],
+    "input": "a: 2025-01-01",
+    "exitCode": 1,
+    "stdout": "",
+    "stderr": "Error: cannot split !!timestamp, can only split strings\n"
+  },
+  {
+    "args": [
+      "-o=json",
+      "-I=0",
+      ".a | test(\"2025\")"
+    ],
+    "input": "a: 2025-01-01",
+    "exitCode": 1,
+    "stdout": "",
+    "stderr": "Error: cannot match with !!timestamp, can only match strings. Hint: Most often you'll want to use '|=' over '=' for this operation\n"
+  },
+  {
+    "args": [
+      "-o=json",
+      "-I=0",
+      ".a | sub(\"2025\";\"2026\")"
+    ],
+    "input": "a: 2025-01-01",
+    "exitCode": 1,
+    "stdout": "",
+    "stderr": "Error: cannot substitute with !!timestamp, can only substitute strings. Hint: Most often you'll want to use '|=' over '=' for this operation\n"
+  },
+  {
+    "args": [
+      "."
+    ],
+    "input": "2025-01-01",
+    "exitCode": 0,
+    "stdout": "2025-01-01\n",
+    "stderr": ""
+  },
+  {
+    "args": [
+      "-o=json",
+      "-I=0",
+      "."
+    ],
+    "input": "2025-01-01",
+    "exitCode": 0,
+    "stdout": "\"2025-01-01\"\n",
+    "stderr": ""
+  },
+  {
+    "args": [
+      "."
+    ],
+    "input": "a: 2025-01-01\n",
+    "exitCode": 0,
+    "stdout": "a: 2025-01-01\n",
+    "stderr": ""
+  },
+  {
+    "args": [
+      "-o=json",
+      "-I=0",
+      "."
+    ],
+    "input": "a: 2025-01-01\n",
+    "exitCode": 0,
+    "stdout": "{\"a\":\"2025-01-01\"}\n",
+    "stderr": ""
+  },
+  {
+    "args": [
+      "."
+    ],
+    "input": "2024-02-29",
+    "exitCode": 0,
+    "stdout": "2024-02-29\n",
+    "stderr": ""
+  },
+  {
+    "args": [
+      "-o=json",
+      "-I=0",
+      "."
+    ],
+    "input": "2024-02-29",
+    "exitCode": 0,
+    "stdout": "\"2024-02-29\"\n",
+    "stderr": ""
+  },
+  {
+    "args": [
+      "."
+    ],
+    "input": "a: 2024-02-29\n",
+    "exitCode": 0,
+    "stdout": "a: 2024-02-29\n",
+    "stderr": ""
+  },
+  {
+    "args": [
+      "-o=json",
+      "-I=0",
+      "."
+    ],
+    "input": "a: 2024-02-29\n",
+    "exitCode": 0,
+    "stdout": "{\"a\":\"2024-02-29\"}\n",
+    "stderr": ""
+  },
+  {
+    "args": [
+      "."
+    ],
+    "input": "2025-01-01T12:34:56.123+02:00",
+    "exitCode": 0,
+    "stdout": "2025-01-01T12:34:56.123+02:00\n",
+    "stderr": ""
+  },
+  {
+    "args": [
+      "-o=json",
+      "-I=0",
+      "."
+    ],
+    "input": "2025-01-01T12:34:56.123+02:00",
+    "exitCode": 0,
+    "stdout": "\"2025-01-01T12:34:56.123+02:00\"\n",
+    "stderr": ""
+  },
+  {
+    "args": [
+      "."
+    ],
+    "input": "a: 2025-01-01T12:34:56.123+02:00\n",
+    "exitCode": 0,
+    "stdout": "a: 2025-01-01T12:34:56.123+02:00\n",
+    "stderr": ""
+  },
+  {
+    "args": [
+      "-o=json",
+      "-I=0",
+      "."
+    ],
+    "input": "a: 2025-01-01T12:34:56.123+02:00\n",
+    "exitCode": 0,
+    "stdout": "{\"a\":\"2025-01-01T12:34:56.123+02:00\"}\n",
+    "stderr": ""
+  },
+  {
+    "args": [
+      "."
+    ],
+    "input": "2025-01-01 12:34:56",
+    "exitCode": 0,
+    "stdout": "2025-01-01 12:34:56\n",
+    "stderr": ""
+  },
+  {
+    "args": [
+      "-o=json",
+      "-I=0",
+      "."
+    ],
+    "input": "2025-01-01 12:34:56",
+    "exitCode": 0,
+    "stdout": "\"2025-01-01 12:34:56\"\n",
+    "stderr": ""
+  },
+  {
+    "args": [
+      "."
+    ],
+    "input": "a: 2025-01-01 12:34:56\n",
+    "exitCode": 0,
+    "stdout": "a: 2025-01-01 12:34:56\n",
+    "stderr": ""
+  },
+  {
+    "args": [
+      "-o=json",
+      "-I=0",
+      "."
+    ],
+    "input": "a: 2025-01-01 12:34:56\n",
+    "exitCode": 0,
+    "stdout": "{\"a\":\"2025-01-01 12:34:56\"}\n",
+    "stderr": ""
+  },
+  {
+    "args": [
+      "-p=json",
+      "tag"
+    ],
+    "input": "\"2025-01-01\"",
+    "exitCode": 0,
+    "stdout": "!!str\n",
+    "stderr": ""
+  },
+  {
+    "args": [
+      "tag"
+    ],
+    "input": "|-\n  2025-01-01",
+    "exitCode": 0,
+    "stdout": "!!str\n",
+    "stderr": ""
+  },
+  {
+    "args": [
+      "\"2025-01-01\" | tag"
+    ],
+    "input": "",
+    "exitCode": 0,
+    "stdout": "!!str\n",
+    "stderr": ""
+  },
+  {
+    "args": [
+      ". style=\"double\" | tag"
+    ],
+    "input": "2025-01-01",
+    "exitCode": 0,
+    "stdout": "!!timestamp\n",
+    "stderr": ""
+  },
+  {
+    "args": [
+      ". style=\"\" | tag"
+    ],
+    "input": "\"2025-01-01\"",
+    "exitCode": 0,
+    "stdout": "!!str\n",
+    "stderr": ""
+  }
+]

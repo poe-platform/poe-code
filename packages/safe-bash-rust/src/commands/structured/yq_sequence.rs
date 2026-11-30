@@ -14,7 +14,7 @@ mod explode;
 mod merge;
 mod properties;
 mod sort_keys;
-mod timestamp;
+pub(super) mod timestamp;
 
 pub(super) const PRETTY_PRINT: &str = r#"(... | (select(tag != "!!str"), select(tag == "!!str") | select(test("^([yY]|[yY][eE][sS]|[nN]|[nN][oO]|[oO][nN]|[oO][fF][fF])$") | not))) style = """#;
 

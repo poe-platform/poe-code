@@ -820,6 +820,16 @@ pub(super) fn parse(source: &str) -> Option<Rc<Style>> {
                             .eq(format!("tag:yaml.org,2002:{name}").encode_utf16())
                     })
                 })
+                .or_else(|| {
+                    (node.kind == Kind::Scalar
+                        && !node.quoted
+                        && node.block.is_none()
+                        && node.tag.is_none()
+                        && super::yq_sequence::timestamp::is_timestamp(&String::from_utf16_lossy(
+                            &node.text,
+                        )))
+                    .then_some("timestamp")
+                })
                 .map(|tag| {
                     (
                         match tag {

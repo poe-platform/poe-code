@@ -1,4 +1,5 @@
 import "./yq-delete-duplicates.wasm.test.mjs";
+import "./yq-plain-timestamp.wasm.test.mjs";
 import "./yq-duplicate-mapping.wasm.test.mjs";
 import "./sqlite-hour-24.wasm.test.mjs";
 import "./yq-length.wasm.test.mjs";

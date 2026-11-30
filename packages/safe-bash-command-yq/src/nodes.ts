@@ -2,6 +2,7 @@ import { utf8ByteLength, utf8Encoder, utf8Decoder } from "safe-bash-query-engine
 import type { Document, Node, Pair, YAMLMap, YAMLSeq } from "yaml";
 import { MikeError, type NativeWork } from "./native-work.js";
 import { recordHeadComments } from "./comments.js";
+import { isTimestamp } from "./timestamp.js";
 import { unicodeBreak, unicodeBlockValue, unicodeFlowSource } from "./unicode-breaks.js";
 
 export type YamlModule = typeof import("yaml");
@@ -601,6 +602,10 @@ export async function decodeDocuments(input: string | AsyncIterable<string>, fil
         }
       }
       if (format === "yaml" && yaml.isScalar(node) && node.type === "PLAIN" && !node.tag && node.source) {
+        if (typeof node.value === "string" && isTimestamp(node.value)) {
+          node.tag = "tag:yaml.org,2002:timestamp";
+          work.implicitTags.add(node);
+        }
         if (node.source === "-0") node.value = -0;
         const unsigned = node.source.startsWith("-") || node.source.startsWith("+") ? node.source.slice(1) : node.source;
         if (unsigned.startsWith("0x") || unsigned.startsWith("0X")) {

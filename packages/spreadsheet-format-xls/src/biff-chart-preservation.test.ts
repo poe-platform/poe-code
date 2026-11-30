@@ -25,3 +25,29 @@ it.each([0, 1, 2])("imports the BIFF line chart and preserves tab visibility %i"
     expect(book.unsupportedRecords?.some(r => r.kind === "non-worksheet")).toBe(false);
   }
 });
+
+it.each(["C0C0C0", "FF0000"])("preserves the plot fill %s in its own shape properties", async color => {
+  const input = new Uint8Array(original);
+  if (color === "FF0000") { input.set([255, 0, 0], 13107); input[13119] = 10; }
+  const book = await readBiff(input, { signal: new AbortController().signal, own() {}, limits: defaultSsconvertLimits,
+    environment: { env: {}, locale: "C", timezone: "UTC" } });
+  const chart = book.sheets[1]!.unsupportedRecords!.find(r => r.kind === "chart-sheet")!;
+  expect(JSON.stringify(chart)).toContain(JSON.stringify({ name: "spPr", namespace: "http://schemas.openxmlformats.org/drawingml/2006/chart",
+    attributes: {}, children: [{ name: "solidFill", namespace: "http://schemas.openxmlformats.org/drawingml/2006/main", attributes: {},
+      children: [{ name: "srgbClr", namespace: "http://schemas.openxmlformats.org/drawingml/2006/main", attributes: { val: color }, children: [], text: "" }], text: "" }], text: "" }));
+});
+
+it.each([[13115, 2], [13117, 1], [13071, 0x45]])("reports unsupported area formatting at offset %i instead of discarding it", async (offset, value) => {
+  const input = new Uint8Array(original); input[offset] = value;
+  const book = await readBiff(input, { signal: new AbortController().signal, own() {}, limits: defaultSsconvertLimits,
+    environment: { env: {}, locale: "C", timezone: "UTC" } });
+  expect(book.unsupportedRecords?.filter(r => r.kind === "non-worksheet")).toContainEqual({ source: "biff", kind: "non-worksheet", disposition: "dropped", data: { name: "Graph2", type: 0x20 } });
+});
+
+it("retains an explicit unfilled plot area", async () => {
+  const input = new Uint8Array(original); input[13115] = 0;
+  const book = await readBiff(input, { signal: new AbortController().signal, own() {}, limits: defaultSsconvertLimits,
+    environment: { env: {}, locale: "C", timezone: "UTC" } });
+  const chart = book.sheets[1]!.unsupportedRecords!.find(r => r.kind === "chart-sheet")!;
+  expect(JSON.stringify(chart)).toContain('"name":"noFill"');
+});

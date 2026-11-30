@@ -16,6 +16,8 @@ export async function readBiffChart(records: readonly BiffRecord[] | BiffRecordS
   };
   const series: { refs: Map<number, string>; label: string }[] = [];
   let current: typeof series[number] | undefined, depth = 0, seriesDepth = -1;
+  let plotFrameDepth = -1, plotAreaDepth = -1;
+  let plotFill: ImportedValue | undefined;
   let title = "", lastText = "", width = 0, height = 0, line = false, legend = false;
   // Layout, automatic axis/text styling and the cached series table are retained
   // by their semantic equivalents below. Unknown chart records must not disappear.
@@ -28,7 +30,22 @@ export async function readBiffChart(records: readonly BiffRecord[] | BiffRecordS
     const record = (await biffRecord(records, index))!, d = record.data, op = record.opcode;
     if (!supported.has(op)) unsupported();
     if (op === 0x1033) depth++;
-    if (op === 0x1034) { depth--; if (depth === seriesDepth) current = undefined; }
+    if (op === 0x1034) {
+      if (depth === plotFrameDepth) plotFrameDepth = -1;
+      depth--; if (depth === seriesDepth) current = undefined;
+      if (depth < plotAreaDepth) plotAreaDepth = -1;
+    }
+    // PlotArea introduces the following Frame group, not later legend/text frames.
+    if (op === 0x1035) plotAreaDepth = depth;
+    if (op === 0x1032 && plotAreaDepth === depth) { plotFrameDepth = depth + 1; plotAreaDepth = -1; }
+    if (op === 0x100a) {
+      const pattern = d.u16(8), flags = d.u16(10);
+      // Automatic, patterned and non-plot fills need explicit import semantics.
+      if (depth !== plotFrameDepth || pattern > 1 || flags !== 0 || plotFill) unsupported();
+      const color = Array.from(d.slice(0, 3), byte => byte.toString(16).padStart(2, "0")).join("").toUpperCase();
+      plotFill = pattern === 0 ? node("noFill", {}, [], "", a)
+        : node("solidFill", {}, [node("srgbClr", { val: color }, [], "", a)], "", a);
+    }
     if (op === 0x1002) { width = d.u32(8) / 65536; height = d.u32(12) / 65536; }
     if (op === 0x1018) { if (line || d.u16(0) !== 0) unsupported(); line = true; }
     if (op === 0x1015) legend = true;
@@ -75,7 +92,8 @@ export async function readBiffChart(records: readonly BiffRecord[] | BiffRecordS
       node("val", {}, [ref("numRef", s.refs.get(1)!)]), node("smooth", { val: 0 })])),
     node("axId", { val: 1 }), node("axId", { val: 2 })]),
     node("catAx", {}, [node("axId", { val: 1 }), node("scaling", {}, [node("orientation", { val: "minMax" })]), node("axPos", { val: "b" }), node("crossAx", { val: 2 }), node("crosses", { val: "autoZero" })]),
-    node("valAx", {}, [node("axId", { val: 2 }), node("scaling", {}, [node("orientation", { val: "minMax" })]), node("axPos", { val: "l" }), node("majorGridlines"), node("crossAx", { val: 1 }), node("crosses", { val: "autoZero" })])]);
+    node("valAx", {}, [node("axId", { val: 2 }), node("scaling", {}, [node("orientation", { val: "minMax" })]), node("axPos", { val: "l" }), node("majorGridlines"), node("crossAx", { val: 1 }), node("crosses", { val: "autoZero" })]),
+    ...(plotFill ? [node("spPr", {}, [plotFill])] : [])]);
   const xml = node("chartSpace", {}, [node("chart", {}, [
     ...(title ? [node("title", {}, [node("tx", {}, [node("rich", {}, [node("bodyPr", {}, [], "", a), node("lstStyle", {}, [], "", a), node("p", {}, [node("r", {}, [node("t", {}, [], title, a)], "", a)], "", a)])])])] : []),
     plot, ...(legend ? [node("legend", {}, [node("legendPos", { val: "r" })])] : []), node("plotVisOnly", { val: 1 }),

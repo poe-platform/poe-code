@@ -7,9 +7,10 @@ import { createCommandArguments, toByteSource } from "safe-bash-contracts";
 import { createSofficeCommand, runSofficeCli, readZipArchiveEntries } from "./index.js";
 
 const original = readFileSync(new URL("./fixtures/44010-SingleChart.xls", import.meta.url));
-for (const route of ["buffered", "command"]) for (const hidden of [false, true]) for (const format of ["pdf", "xlsx"]) {
-  test(`preserves BIFF chart sheet (${route}, hidden=${hidden}, ${format})`, async () => {
+for (const color of ["C0C0C0", "FF0000"]) for (const route of ["buffered", "command"]) for (const hidden of [false, true]) for (const format of ["pdf", "xlsx"]) {
+  test(`preserves BIFF chart sheet (${color}, ${route}, hidden=${hidden}, ${format})`, async () => {
     const input = new Uint8Array(original); if (hidden) input[5705] = 1;
+    if (color === "FF0000") { input.set([255, 0, 0], 13107); input[13119] = 10; }
     const files = new Map([["/input.xls", input]]), fs = new MemoryFileSystem();
     await fs.writeFile("/input.xls", input);
     const args = ["--convert-to", format, "/input.xls"];
@@ -20,19 +21,31 @@ for (const route of ["buffered", "command"]) for (const hidden of [false, true])
     });
     assert.equal(result.exitCode, 0, "stderr" in result ? result.stderr : stderr);
     const output = route === "buffered" ? files.get(`/input.${format}`)! : await fs.readFile(`/input.${format}`);
-    if (format === "pdf") assert.equal(PdfDocument.load(output).pageCount, hidden ? 1 : 2);
+    const checkPdf = (bytes: Uint8Array) => {
+      const pdf = PdfDocument.load(bytes);
+      assert.equal(pdf.pageCount, hidden ? 1 : 2);
+      if (hidden) return;
+      const image = pdf.getPage(1).evaluateDisplayList().images[0]!;
+      const rgb = color === "FF0000" ? [255, 0, 0] : [192, 192, 192];
+      let matching = 0;
+      for (let i = 0; i < image.decodedRgba!.length; i += 4)
+        if (rgb.every((value, channel) => image.decodedRgba![i + channel] === value)) matching++;
+      assert.ok(matching > image.width * image.height / 4, "plot rectangle retains its fill");
+    };
+    if (format === "pdf") checkPdf(output);
     else {
       const entries = readZipArchiveEntries(output), decode = (name: string) => new TextDecoder().decode(entries.get(name));
       assert.ok(decode("xl/workbook.xml").includes('name="Graph2"'));
       assert.equal(decode("xl/workbook.xml").includes('state="hidden"'), hidden);
       assert.ok(decode("xl/charts/chart2.xml").includes("lineChart"));
+      assert.ok(decode("xl/charts/chart2.xml").includes(`<c:spPr><a:solidFill><a:srgbClr val="${color}"/></a:solidFill></c:spPr></c:plotArea>`));
       assert.ok(decode("xl/charts/chart2.xml").includes("TEST"));
       assert.ok(decode("xl/charts/chart2.xml").includes('<c:dispBlanksAs val="gap"'));
       assert.ok(decode("xl/chartsheets/_rels/sheet2.xml.rels").includes("../drawings/drawing2.xml"));
       const again = new Map([["/input.xlsx", output]]);
       const pdf = await runSofficeCli(["--convert-to", "pdf", "/input.xlsx"], again);
       assert.equal(pdf.exitCode, 0, pdf.stderr);
-      assert.equal(PdfDocument.load(again.get("/input.pdf")!).pageCount, hidden ? 1 : 2);
+      checkPdf(again.get("/input.pdf")!);
       if (route === "command") {
         await fs.writeFile("/roundtrip.xlsx", output);
         stderr = "";
@@ -40,7 +53,7 @@ for (const route of ["buffered", "command"]) for (const hidden of [false, true])
           ...createCommandArguments(["--convert-to", "pdf", "/roundtrip.xlsx"]), signal: new AbortController().signal,
           stdin: toByteSource(""), stdout: { async write() {} }, stderr: { async write(bytes) { stderr += new TextDecoder().decode(bytes); } } });
         assert.equal(repeated.exitCode, 0, stderr);
-        assert.equal(PdfDocument.load(await fs.readFile("/roundtrip.pdf")).pageCount, hidden ? 1 : 2);
+        checkPdf(await fs.readFile("/roundtrip.pdf"));
       }
     }
   });

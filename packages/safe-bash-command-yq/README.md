@@ -9,6 +9,8 @@ In-place and split-file writes share the shell's configured output budget.
 `map_values(. + 10)` updates mapping values or sequence items while retaining YAML
 presentation. The first filter result replaces each value; no result removes that
 entry. Duplicate mapping keys select only their last entry, leaving earlier pairs intact.
+`pick(["a"])` selects the first matching map entry for each requested key, keeping
+request order and repeated requests. `.a` selects the last matching entry.
 `del(.a)` removes every map entry with the selected key text, regardless of scalar type
 or tag. Sequence deletion removes only the selected positions.
 `omit(["a"])` removes matching mapping keys (including duplicates); `omit([0, 2])`

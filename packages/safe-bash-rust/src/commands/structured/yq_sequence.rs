@@ -13,6 +13,7 @@ mod contains;
 mod explode;
 mod map_values;
 mod merge;
+mod pick;
 mod omit;
 mod properties;
 mod sort_keys;
@@ -3975,6 +3976,19 @@ fn evaluate(
             .ok_or("'omit' expects 1 arg but received none")?;
         let arguments = collect(argument, inputs, vars, bindings)?.0;
         return omit::evaluate(inputs, arguments.first(), vars, emit);
+    }
+    if name == "pick" {
+        let argument = argument.filter(|argument| !argument.is_empty())
+            .ok_or("'pick' expects 1 arg but received none")?;
+        for input in inputs {
+            let input = input.current();
+            for keys in collect(argument, std::slice::from_ref(&input), vars, bindings)?.0 {
+                if emit(pick::pick(&input, &keys, vars)?)?.is_break() {
+                    return Ok(ControlFlow::Break(()));
+                }
+            }
+        }
+        return Ok(ControlFlow::Continue(MatchingList::Fresh));
     }
     if name == "sort_keys" {
         let argument = argument.filter(|argument| !argument.is_empty()).ok_or("'sort_keys' expects 1 arg but received none")?;

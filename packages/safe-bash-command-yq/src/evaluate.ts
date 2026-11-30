@@ -1562,6 +1562,7 @@ export class Evaluator {
         continue;
       }
       if (name === "pick") {
+        if (yaml.isAlias(input.node)) throw new MikeError("cannot pick indices from type  (alias)");
         if (!yaml.isCollection(base.node)) throw new MikeError("pick only supports maps and arrays");
         for (const selected of await next(expression.args[0]!, [input], false)) {
           const keys = dereference(selected, yaml, this.work);
@@ -1570,18 +1571,31 @@ export class Evaluator {
           node.items = [];
           for (const key of keys.node.items) {
             { const t = this.work.tick(); if (t) await t; }
-            const requested = value(key as Node, yaml);
             if (yaml.isMap(base.node) && yaml.isMap(node)) {
               for (const pair of base.node.items) {
                 { const t = this.work.tick(); if (t) await t; }
-                if (yaml.isScalar(pair.key) && value(pair.key, yaml) === requested) node.items.push(new yaml.Pair(await cloneNode(pair.key, yaml, this.work), await cloneNode(pair.value as Node, yaml, this.work)));
+                if (await this.sameKey(pair.key as Node, key as Node, 0)) {
+                  node.items.push(new yaml.Pair(await cloneNode(pair.key as Node, yaml, this.work), await cloneNode(pair.value as Node, yaml, this.work)));
+                  break;
+                }
               }
             } else if (yaml.isSeq(base.node) && yaml.isSeq(node)) {
-              const index = nodeTag(key as Node, yaml) === "!!int" ? Number(requested) : NaN;
+              const text = scalarText(key as Node, yaml);
+              let index: number;
+              try { index = Number(parseInteger(text)); }
+              catch { throw new MikeError(`cannot index array with ${text}`); }
               if (Number.isSafeInteger(index) && index >= 0 && index < base.node.items.length) node.items.push(await cloneNode(base.node.items[index] as Node, yaml, this.work));
             }
           }
-          output.push(this.child(node, input));
+          const candidate = this.child(node, input);
+          if (input.node === input.document.doc.contents) {
+            const doc = new yaml.Document<Node>(node);
+            doc.directives = input.document.doc.directives?.clone();
+            doc.commentBefore = input.document.doc.commentBefore;
+            doc.comment = input.document.doc.comment;
+            candidate.document = { ...input.document, doc };
+          }
+          output.push(candidate);
         }
         continue;
       }

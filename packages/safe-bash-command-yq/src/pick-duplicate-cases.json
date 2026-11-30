@@ -1,0 +1,490 @@
+[
+  {
+    "name": "flow YAML first",
+    "args": [
+      "-o=json",
+      "-I=0",
+      "pick([\"a\"])"
+    ],
+    "input": "{a: 1, a: 2, b: 3}",
+    "exitCode": 0,
+    "stdout": "{\"a\":1}\n",
+    "stderr": ""
+  },
+  {
+    "name": "flow YAML repeated and reordered",
+    "args": [
+      "-o=json",
+      "-I=0",
+      "pick([\"b\", \"a\", \"a\", \"missing\"])"
+    ],
+    "input": "{a: 1, a: 2, b: 3}",
+    "exitCode": 0,
+    "stdout": "{\"b\":3,\"a\":1,\"a\":1}\n",
+    "stderr": ""
+  },
+  {
+    "name": "flow YAML lookup control",
+    "args": [
+      "-o=json",
+      "-I=0",
+      ".a"
+    ],
+    "input": "{a: 1, a: 2, b: 3}",
+    "exitCode": 0,
+    "stdout": "2\n",
+    "stderr": ""
+  },
+  {
+    "name": "flow YAML delete control",
+    "args": [
+      "-o=json",
+      "-I=0",
+      "del(.a)"
+    ],
+    "input": "{a: 1, a: 2, b: 3}",
+    "exitCode": 0,
+    "stdout": "{\"b\":3}\n",
+    "stderr": ""
+  },
+  {
+    "name": "flow YAML formatting",
+    "args": [
+      "pick([\"a\"])"
+    ],
+    "input": "{a: 1, a: 2, b: 3}",
+    "exitCode": 0,
+    "stdout": "{a: 1}\n",
+    "stderr": ""
+  },
+  {
+    "name": "JSON-shaped YAML first",
+    "args": [
+      "-o=json",
+      "-I=0",
+      "pick([\"a\"])"
+    ],
+    "input": "{\"a\":1,\"a\":2,\"b\":3}",
+    "exitCode": 0,
+    "stdout": "{\"a\":1}\n",
+    "stderr": ""
+  },
+  {
+    "name": "JSON-shaped YAML repeated and reordered",
+    "args": [
+      "-o=json",
+      "-I=0",
+      "pick([\"b\", \"a\", \"a\", \"missing\"])"
+    ],
+    "input": "{\"a\":1,\"a\":2,\"b\":3}",
+    "exitCode": 0,
+    "stdout": "{\"b\":3,\"a\":1,\"a\":1}\n",
+    "stderr": ""
+  },
+  {
+    "name": "JSON-shaped YAML lookup control",
+    "args": [
+      "-o=json",
+      "-I=0",
+      ".a"
+    ],
+    "input": "{\"a\":1,\"a\":2,\"b\":3}",
+    "exitCode": 0,
+    "stdout": "2\n",
+    "stderr": ""
+  },
+  {
+    "name": "JSON-shaped YAML delete control",
+    "args": [
+      "-o=json",
+      "-I=0",
+      "del(.a)"
+    ],
+    "input": "{\"a\":1,\"a\":2,\"b\":3}",
+    "exitCode": 0,
+    "stdout": "{\"b\":3}\n",
+    "stderr": ""
+  },
+  {
+    "name": "JSON-shaped YAML formatting",
+    "args": [
+      "pick([\"a\"])"
+    ],
+    "input": "{\"a\":1,\"a\":2,\"b\":3}",
+    "exitCode": 0,
+    "stdout": "{\"a\": 1}\n",
+    "stderr": ""
+  },
+  {
+    "name": "block YAML first",
+    "args": [
+      "-o=json",
+      "-I=0",
+      "pick([\"a\"])"
+    ],
+    "input": "a: 1\na: 2\nb: 3\n",
+    "exitCode": 0,
+    "stdout": "{\"a\":1}\n",
+    "stderr": ""
+  },
+  {
+    "name": "block YAML repeated and reordered",
+    "args": [
+      "-o=json",
+      "-I=0",
+      "pick([\"b\", \"a\", \"a\", \"missing\"])"
+    ],
+    "input": "a: 1\na: 2\nb: 3\n",
+    "exitCode": 0,
+    "stdout": "{\"b\":3,\"a\":1,\"a\":1}\n",
+    "stderr": ""
+  },
+  {
+    "name": "block YAML lookup control",
+    "args": [
+      "-o=json",
+      "-I=0",
+      ".a"
+    ],
+    "input": "a: 1\na: 2\nb: 3\n",
+    "exitCode": 0,
+    "stdout": "2\n",
+    "stderr": ""
+  },
+  {
+    "name": "block YAML delete control",
+    "args": [
+      "-o=json",
+      "-I=0",
+      "del(.a)"
+    ],
+    "input": "a: 1\na: 2\nb: 3\n",
+    "exitCode": 0,
+    "stdout": "{\"b\":3}\n",
+    "stderr": ""
+  },
+  {
+    "name": "block YAML formatting",
+    "args": [
+      "pick([\"a\"])"
+    ],
+    "input": "a: 1\na: 2\nb: 3\n",
+    "exitCode": 0,
+    "stdout": "a: 1\n",
+    "stderr": ""
+  },
+  {
+    "name": "unique keys",
+    "args": [
+      "-o=json",
+      "-I=0",
+      "pick([\"a\"])"
+    ],
+    "input": "{a: 1, b: 3}",
+    "exitCode": 0,
+    "stdout": "{\"a\":1}\n",
+    "stderr": ""
+  },
+  {
+    "name": "missing keys",
+    "args": [
+      "-o=json",
+      "-I=0",
+      "pick([\"missing\"])"
+    ],
+    "input": "{a: 1, a: 2}",
+    "exitCode": 0,
+    "stdout": "{}\n",
+    "stderr": ""
+  },
+  {
+    "name": "empty request",
+    "args": [
+      "-o=json",
+      "-I=0",
+      "pick([])"
+    ],
+    "input": "{a: 1, a: 2}",
+    "exitCode": 0,
+    "stdout": "{}\n",
+    "stderr": ""
+  },
+  {
+    "name": "numeric keys",
+    "args": [
+      "-o=json",
+      "-I=0",
+      "pick([1])"
+    ],
+    "input": "{1: first, 1: second, 2: third}",
+    "exitCode": 0,
+    "stdout": "{\"1\":\"first\"}\n",
+    "stderr": ""
+  },
+  {
+    "name": "numeric string request",
+    "args": [
+      "-o=json",
+      "-I=0",
+      "pick([\"1\"])"
+    ],
+    "input": "{1: first, 1: second, 2: third}",
+    "exitCode": 0,
+    "stdout": "{}\n",
+    "stderr": ""
+  },
+  {
+    "name": "tagged keys",
+    "args": [
+      "-o=json",
+      "-I=0",
+      "pick([\"a\"])"
+    ],
+    "input": "{!custom a: 1, !other a: 2, b: 3}",
+    "exitCode": 0,
+    "stdout": "{\"a\":1}\n",
+    "stderr": ""
+  },
+  {
+    "name": "alias value",
+    "args": [
+      "-o=json",
+      "-I=0",
+      "pick([\"a\"])"
+    ],
+    "input": "base: &base {n: 1}\na: *base\na: {n: 2}\n",
+    "exitCode": 0,
+    "stdout": "{\"a\":{\"n\":1}}\n",
+    "stderr": ""
+  },
+  {
+    "name": "alias map",
+    "args": [
+      "-o=json",
+      "-I=0",
+      ".alias | pick([\"a\"])"
+    ],
+    "input": "base: &base {a: 1, a: 2, b: 3}\nalias: *base\n",
+    "exitCode": 1,
+    "stdout": "",
+    "stderr": "Error: cannot pick indices from type  (alias)\n"
+  },
+  {
+    "name": "sequence reordered repeated",
+    "args": [
+      "-o=json",
+      "-I=0",
+      "pick([2, 0, 0, 9, -1, \"1\"])"
+    ],
+    "input": "[first, second, third]",
+    "exitCode": 0,
+    "stdout": "[\"third\",\"first\",\"first\",\"second\"]\n",
+    "stderr": ""
+  },
+  {
+    "name": "sequence empty",
+    "args": [
+      "-o=json",
+      "-I=0",
+      "pick([])"
+    ],
+    "input": "[first, second]",
+    "exitCode": 0,
+    "stdout": "[]\n",
+    "stderr": ""
+  },
+  {
+    "name": "empty map",
+    "args": [
+      "-o=json",
+      "-I=0",
+      "pick([\"a\"])"
+    ],
+    "input": "{}",
+    "exitCode": 0,
+    "stdout": "{}\n",
+    "stderr": ""
+  },
+  {
+    "name": "empty sequence",
+    "args": [
+      "-o=json",
+      "-I=0",
+      "pick([0])"
+    ],
+    "input": "[]",
+    "exitCode": 0,
+    "stdout": "[]\n",
+    "stderr": ""
+  },
+  {
+    "name": "quoted value formatting",
+    "args": [
+      "pick([\"a\"])"
+    ],
+    "input": "a: \"first\"\na: second\nb: third\n",
+    "exitCode": 0,
+    "stdout": "a: \"first\"\n",
+    "stderr": ""
+  },
+  {
+    "name": "tagged key formatting",
+    "args": [
+      "pick([\"a\"])"
+    ],
+    "input": "!custom a: \"first\"\n!other a: second\n",
+    "exitCode": 0,
+    "stdout": "!custom a: \"first\"\n",
+    "stderr": ""
+  },
+  {
+    "name": "alias value formatting",
+    "args": [
+      "pick([\"base\", \"a\"])"
+    ],
+    "input": "base: &base {n: 1}\na: *base\na: {n: 2}\n",
+    "exitCode": 0,
+    "stdout": "base: &base {n: 1}\na: *base\n",
+    "stderr": ""
+  },
+  {
+    "name": "sequence formatting",
+    "args": [
+      "pick([2, 0, 0])"
+    ],
+    "input": "- \"first\"\n- second\n- third\n",
+    "exitCode": 0,
+    "stdout": "- third\n- \"first\"\n- \"first\"\n",
+    "stderr": ""
+  },
+  {
+    "name": "tagged numeric duplicate keys",
+    "args": [
+      "pick([1])"
+    ],
+    "input": "{!custom 1: first, !other 1: second, 2: third}",
+    "exitCode": 0,
+    "stdout": "{!custom 1: first}\n",
+    "stderr": ""
+  },
+  {
+    "name": "numeric keys retain quoted first value",
+    "args": [
+      "pick([1])"
+    ],
+    "input": "1: \"first\"\n1: second\n",
+    "exitCode": 0,
+    "stdout": "1: \"first\"\n",
+    "stderr": ""
+  },
+  {
+    "name": "repeated formatting",
+    "args": [
+      "pick([\"b\", \"a\", \"a\"])"
+    ],
+    "input": "a: \"first\"\na: second\nb: third\n",
+    "exitCode": 0,
+    "stdout": "b: third\na: \"first\"\na: \"first\"\n",
+    "stderr": ""
+  },
+  {
+    "name": "invalid sequence key",
+    "args": [
+      "pick([\"bad\"])"
+    ],
+    "input": "[a,b]",
+    "exitCode": 1,
+    "stdout": "",
+    "stderr": "Error: cannot index array with bad\n"
+  },
+  {
+    "name": "hexadecimal sequence key",
+    "args": [
+      "pick([\"0x1\"])"
+    ],
+    "input": "[a,b]",
+    "exitCode": 0,
+    "stdout": "[b]\n",
+    "stderr": ""
+  },
+  {
+    "name": "numeric key type and spelling pick([1])",
+    "args": [
+      "pick([1])"
+    ],
+    "input": "{0x1: hex, 1.0: float, !custom 1: tagged, 1: int, \"1\": str}",
+    "exitCode": 0,
+    "stdout": "{!custom 1: tagged}\n",
+    "stderr": ""
+  },
+  {
+    "name": "numeric key type and spelling pick([1.0])",
+    "args": [
+      "pick([1.0])"
+    ],
+    "input": "{0x1: hex, 1.0: float, !custom 1: tagged, 1: int, \"1\": str}",
+    "exitCode": 0,
+    "stdout": "{1.0: float}\n",
+    "stderr": ""
+  },
+  {
+    "name": "numeric key type and spelling pick([0x1])",
+    "args": [
+      "pick([0x1])"
+    ],
+    "input": "{0x1: hex, 1.0: float, !custom 1: tagged, 1: int, \"1\": str}",
+    "exitCode": 0,
+    "stdout": "{0x1: hex}\n",
+    "stderr": ""
+  },
+  {
+    "name": "numeric key type and spelling pick([\"1\"])",
+    "args": [
+      "pick([\"1\"])"
+    ],
+    "input": "{0x1: hex, 1.0: float, !custom 1: tagged, 1: int, \"1\": str}",
+    "exitCode": 0,
+    "stdout": "{\"1\": str}\n",
+    "stderr": ""
+  },
+  {
+    "name": "picked alias traversal",
+    "args": [
+      "pick([\"a\"]) | .a.n"
+    ],
+    "input": "base: &base {n: 1}\na: *base\na: {n: 2}\n",
+    "exitCode": 0,
+    "stdout": "1\n",
+    "stderr": ""
+  },
+  {
+    "name": "first pair comments",
+    "args": [
+      "pick([\"a\"])"
+    ],
+    "input": "# heading\na: \"first\" # first\na: second # second\nb: third\n",
+    "exitCode": 0,
+    "stdout": "# heading\na: \"first\" # first\n",
+    "stderr": ""
+  },
+  {
+    "name": "explicit document start",
+    "args": [
+      "pick([\"a\"])"
+    ],
+    "input": "---\na: 1\na: 2\n",
+    "exitCode": 0,
+    "stdout": "---\na: 1\n",
+    "stderr": ""
+  },
+  {
+    "name": "multiple document comments",
+    "args": [
+      "pick([\"a\"])"
+    ],
+    "input": "# heading\na: 1\na: 2\n---\n# next\na: 3\na: 4\n",
+    "exitCode": 0,
+    "stdout": "# heading\na: 1\n---\n# next\na: 3\n",
+    "stderr": ""
+  }
+]

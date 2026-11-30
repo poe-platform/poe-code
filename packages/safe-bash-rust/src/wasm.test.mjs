@@ -2,6 +2,7 @@ import "./sqlite-format-strings.wasm.test.mjs";
 import "./sqlite-raw-text.wasm.test.mjs";
 import "./yq-hex-escapes.wasm.test.mjs";
 import "./yq-sub-named-captures.wasm.test.mjs";
+import "./yq-sub-replacement-unicode.wasm.test.mjs";
 import "./yq-regex-flags.wasm.test.mjs";
 import "./yq-named-regex.wasm.test.mjs";
 import "./yq-regex-repeats.wasm.test.mjs";

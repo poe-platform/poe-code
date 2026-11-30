@@ -57,7 +57,7 @@ pub(in crate::commands::spreadsheet) fn calendar(serial: i64, date1904: bool) ->
     }
 }
 
-fn days_in_month(year: i64, month: u32, date1904: bool) -> u32 {
+pub(in crate::commands::spreadsheet) fn days_in_month(year: i64, month: u32, date1904: bool) -> u32 {
     if !date1904 && (year, month) == (1900, 2) {
         return 29;
     }
@@ -65,7 +65,7 @@ fn days_in_month(year: i64, month: u32, date1904: bool) -> u32 {
         - days_from_civil(year, month.into(), 1)) as u32
 }
 
-fn shifted(year: i64, month: u32, day: u32, date1904: bool) -> i64 {
+pub(in crate::commands::spreadsheet) fn shifted(year: i64, month: u32, day: u32, date1904: bool) -> i64 {
     let day = day.min(days_in_month(year, month, date1904));
     if !date1904 && (year, month, day) == (1900, 2, 29) {
         60

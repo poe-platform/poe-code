@@ -1326,6 +1326,7 @@ pub(super) fn run_base_cmd(
     fs: &dyn SafeBashFs,
     write: &mut super::CommandWriter,
 ) -> BuiltinOutcome {
+    let usage_failure_code = if name == "basenc" { 1 } else { 2 };
     let mut encoding = if name == "basenc" { "" } else { name };
     let mut decode = false;
     let mut ignore_garbage = false;
@@ -1367,7 +1368,7 @@ pub(super) fn run_base_cmd(
                     if eq_val.is_some() {
                         return err_out(
                             &format!("{name}: option '--{opt_name}' does not take an argument\n"),
-                            2,
+                            usage_failure_code,
                         );
                     }
                     encoding = opt_name;
@@ -1376,7 +1377,7 @@ pub(super) fn run_base_cmd(
                     if eq_val.is_some() {
                         return err_out(
                             &format!("{name}: option '--{opt_name}' does not take an argument\n"),
-                            2,
+                            usage_failure_code,
                         );
                     }
                     if opt_name == "decode" {
@@ -1394,15 +1395,20 @@ pub(super) fn run_base_cmd(
                     } else {
                         return err_out(
                             &format!("{name}: option '--wrap' requires an argument\n"),
-                            2,
+                            usage_failure_code,
                         );
                     };
                     match parse_wrap(&val_str) {
                         Ok(w) => wrap_cols = w,
-                        Err(msg) => return err_out(&msg, 2),
+                        Err(msg) => return err_out(&msg, usage_failure_code),
                     }
                 }
-                _ => return err_out(&format!("{name}: unrecognized option '{a}'\n"), 2),
+                _ => {
+                    return err_out(
+                        &format!("{name}: unrecognized option '{a}'\n"),
+                        usage_failure_code,
+                    );
+                }
             }
             i += 1;
             continue;
@@ -1423,16 +1429,21 @@ pub(super) fn run_base_cmd(
                     } else {
                         return err_out(
                             &format!("{name}: option requires an argument -- 'w'\n"),
-                            2,
+                            usage_failure_code,
                         );
                     };
                     match parse_wrap(&val_str) {
                         Ok(w) => wrap_cols = w,
-                        Err(msg) => return err_out(&msg, 2),
+                        Err(msg) => return err_out(&msg, usage_failure_code),
                     }
                     break;
                 }
-                other => return err_out(&format!("{name}: invalid option -- '{other}'\n"), 2),
+                other => {
+                    return err_out(
+                        &format!("{name}: invalid option -- '{other}'\n"),
+                        usage_failure_code,
+                    );
+                }
             }
             c_idx += 1;
         }
@@ -1442,7 +1453,10 @@ pub(super) fn run_base_cmd(
         return err_out("basenc: missing encoding type\n", 1);
     }
     if files.len() > 1 {
-        return err_out(&format!("{name}: extra operand '{}'\n", files[1]), 2);
+        return err_out(
+            &format!("{name}: extra operand '{}'\n", files[1]),
+            usage_failure_code,
+        );
     }
     let (alphabet, a_bits, a_quantum, lengths): (&[u8], u32, usize, &[usize]) = match encoding {
         "base64" => (B64_CHARS, 6, 4, &[2, 3, 4]),

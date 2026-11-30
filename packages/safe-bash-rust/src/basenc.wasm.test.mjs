@@ -40,3 +40,29 @@ for (const runtime of ["TypeScript", "Rust"]) test(`${runtime} Z85 rejects NUL e
     if (runtime === "Rust") assert.equal(shell._companion, null);
   } finally {await shell.dispose();}
 });
+
+// Recorded GNU coreutils 9.4 statuses/output, including the 9.11 usage regressions.
+import usageCases from "../../safe-bash-base-encoding-engine/src/basenc-usage-cases.json" with {type: "json"};
+for (const runtime of ["TypeScript", "Rust"]) test(`${runtime} basenc GNU usage failure status`, async t => {
+  let shell;
+  if (runtime === "Rust") shell = new RustWasmBash({cwd: "/", forceNative: true});
+  else {
+    const {Shell, agentCommands, createMemoryFileSystem} = await import("@poe-platform/safe-bash");
+    shell = new Shell({fs: createMemoryFileSystem()}).use(agentCommands());
+  }
+  try {
+    for (const item of usageCases) await t.test(item.args.join(" ") || "missing encoding", async () => {
+      const result = await shell.exec(`basenc ${item.args.join(" ")}`, {stdin: item.input});
+      assert.deepEqual([result.exitCode, result.stdout], [item.exitCode, item.stdout]);
+      assert.equal(result.stderr.length > 0, item.exitCode !== 0);
+    });
+    for (const command of ["base32", "base64"]) {
+      for (const args of ["-x", "-w", "-wno", "-w-1", "--decode=bad", "a b"]) {
+        const result = await shell.exec(`${command} ${args}`, {stdin: "4142"});
+        assert.deepEqual([result.exitCode, result.stdout], [2, ""], `${command} ${args}`);
+        assert.ok(result.stderr.length > 0);
+      }
+    }
+    if (runtime === "Rust") assert.equal(shell._companion, null);
+  } finally {await shell.dispose();}
+});

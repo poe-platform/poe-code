@@ -13,7 +13,7 @@ for (const runtime of ["TypeScript", "Rust"]) test(`${runtime} short-option Unic
     for (const character of ["?", "é", "😀", "𐐀"]) {
       for (const clustered of [false, true]) {
         for (const [command, args, exitCode] of [
-          ["basenc", `--base64 '-${clustered ? "di" : ""}${character}z'`, 2],
+          ["basenc", `--base64 '-${clustered ? "di" : ""}${character}z'`, 1],
           ["col", `'-${clustered ? "bx" : ""}${character}z'`, 1],
           ["zgrep", `'-${clustered ? "in" : ""}${character}z' x`, 2],
         ]) await t.test(`${command} ${args}`, async () => {

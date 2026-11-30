@@ -161,7 +161,7 @@ export function createBaseCommand(name: "base64" | "base32" | "basenc", maxInput
     else if (parsed.flags.has("d")) await decode(context, parsed.operands, alphabets[encoding]!, parsed.flags.has("i"), maxInputBytes);
     else await encode(context, parsed.operands, alphabets[encoding]!, wrap, maxInputBytes);
     return { exitCode: 0 };
-  });
+  }, 1, name === "basenc" ? 1 : 2);
 }
 
 export function evalSyncBase32(

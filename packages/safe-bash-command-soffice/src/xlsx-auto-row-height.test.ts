@@ -4,7 +4,7 @@ import { PdfDocument } from "@poe-code/pdf-ast";
 import { MemoryFileSystem } from "@poe-code/safe-fs/core";
 import { createStoredZipArchive, runSofficeCli, runSofficeFileCli } from "./index.js";
 
-function workbook(height: string, count = 1, width = 17, size = 12): Uint8Array {
+function workbook(height: string, count = 1, width = 17, size = 12, text = "Approximate Number Format Tests", style = 0): Uint8Array {
   const entries = {
     "[Content_Types].xml": `<Types xmlns="http://schemas.openxmlformats.org/package/2006/content-types"><Override PartName="/xl/workbook.xml" ContentType="application/vnd.openxmlformats-officedocument.spreadsheetml.sheet.main+xml"/><Override PartName="/xl/styles.xml" ContentType="application/vnd.openxmlformats-officedocument.spreadsheetml.styles+xml"/><Override PartName="/xl/worksheets/sheet1.xml" ContentType="application/vnd.openxmlformats-officedocument.spreadsheetml.worksheet+xml"/></Types>`,
     "_rels/.rels": `<Relationships xmlns="http://schemas.openxmlformats.org/package/2006/relationships"><Relationship Id="rId1" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/officeDocument" Target="xl/workbook.xml"/></Relationships>`,
@@ -12,7 +12,7 @@ function workbook(height: string, count = 1, width = 17, size = 12): Uint8Array 
     "xl/_rels/workbook.xml.rels": `<Relationships xmlns="http://schemas.openxmlformats.org/package/2006/relationships"><Relationship Id="rId1" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/worksheet" Target="worksheets/sheet1.xml"/><Relationship Id="rId2" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/styles" Target="styles.xml"/></Relationships>`,
     "xl/styles.xml": `<styleSheet xmlns="http://schemas.openxmlformats.org/spreadsheetml/2006/main"><fonts count="1"><font><sz val="${size}"/><name val="Arial"/></font></fonts><cellXfs count="2"><xf fontId="0"><alignment vertical="top" wrapText="1"/></xf><xf fontId="0"><alignment vertical="top"/></xf></cellXfs></styleSheet>`,
     "xl/worksheets/sheet1.xml": `<worksheet xmlns="http://schemas.openxmlformats.org/spreadsheetml/2006/main"><sheetViews><sheetView workbookViewId="0"/></sheetViews><sheetFormatPr defaultRowHeight="13" defaultColWidth="${width}"/><sheetData>${Array.from({length: count}, (_, i) =>
-      `<row r="${2 * i + 1}" ${height}><c t="inlineStr"><is><t>Approximate Number Format Tests</t></is></c></row><row r="${2 * i + 2}"><c s="1" t="inlineStr"><is><t>Next</t></is></c></row>`).join("")}</sheetData></worksheet>`
+      `<row r="${2 * i + 1}" ${height}><c s="${style}" t="inlineStr"><is><t>${text}</t></is></c></row><row r="${2 * i + 2}"><c s="1" t="inlineStr"><is><t>Next</t></is></c></row>`).join("")}</sheetData></worksheet>`
   };
   return createStoredZipArchive(Object.fromEntries(Object.entries(entries).map(([name, xml]) => [name, new TextEncoder().encode(xml)])));
 }
@@ -75,4 +75,35 @@ it("measures the selected font and column width without expanding unwrapped rows
   }
   assert.ok(distances[0]! > distances[1]!, "wider columns should need fewer wrapped lines");
   assert.ok(distances[2]! > distances[0]!, "larger fonts should need taller rows");
+});
+
+for (const retained of [false, true]) for (const height of ["", 'ht="26"', 'ht="15" customHeight="1"']) {
+  it(`fits explicit unwrapped XLSX lines (retained=${retained}, ${height || "default"})`, async () => {
+    const pdf = await convert(workbook(height, 1, 17, 12, "Line 1_x000D_\nLine 2_x000D_\nLine 3_x000D_\nLine 4", 1), retained);
+    const glyphs = pdf.getPage(0).evaluateDisplayList().glyphs;
+    const text = glyphs.filter(glyph => glyph.unicode === "L");
+    const next = glyphs.find(glyph => glyph.unicode === "N")!;
+    assert.equal(text.length, 4);
+    const distance = text[0]!.baselineY - next.baselineY;
+    if (height.includes("customHeight")) {
+      assert.ok(Math.abs(distance - 15) < 0.01, `fixed row changed: ${distance}`);
+    } else {
+      assert.ok(distance > 52, `automatic row is only ${distance} points tall`);
+      assert.ok(text.every(glyph => !glyph.clipRect || glyph.bbox[1] >= glyph.clipRect[1] && glyph.bbox[3] <= glyph.clipRect[3]));
+      assert.ok(text[3]!.bbox[1] > next.bbox[3], "next row must not overlap explicit lines");
+    }
+  });
+}
+
+it("does not soft-wrap long unwrapped lines when fitting explicit breaks", async () => {
+  const heights: number[] = [];
+  for (const text of ["Short\nShort", "A very long line that exceeds the column width\nAnother very long line that exceeds the column width", "A very long single line that exceeds the column width"]) {
+    const pdf = await convert(workbook("", 1, 17, 12, text, 1), false);
+    const glyphs = pdf.getPage(0).evaluateDisplayList().glyphs;
+    const next = glyphs.find(glyph => glyph.unicode === "N")!;
+    heights.push(glyphs[0]!.baselineY - next.baselineY);
+  }
+  assert.ok(heights[0]! > 26);
+  assert.equal(heights[0], heights[1]);
+  assert.ok(Math.abs(heights[2]! - 13) < 0.01, "single unwrapped line keeps default height");
 });

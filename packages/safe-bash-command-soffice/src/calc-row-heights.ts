@@ -10,7 +10,7 @@ import { splitPrintLines } from "@poe-code/spreadsheet-engine/rendering/print/te
 import { wrapPrintLine } from "@poe-code/spreadsheet-engine/rendering/print/wrap-lines";
 import { calcFonts } from "./calc-fonts.js";
 
-/** XLSX automatic heights are cached hints; resolve wrapped text before pagination. */
+/** XLSX automatic heights are cached hints; resolve multiline text before pagination. */
 export async function calcRowHeights(sheet: Sheet, context: CapabilityContext): Promise<Sheet> {
   if (!sheet.view?.xlsx && !sheet.view?.xlsxDefaultStyle && !sheet.view?.xlsxFormat) return sheet;
   const displayScale = sheet.view.xlsx ? 1 : 72 / 96;
@@ -32,8 +32,12 @@ export async function calcRowHeights(sheet: Sheet, context: CapabilityContext): 
       const canonical = odfObject(cell.style?.gnumeric);
       const style = cellPrintStyle(canonical ? { gnumeric: { ...canonical,
         attributes: (Array.isArray(canonical.attributes) ? canonical.attributes : []).filter(attribute => odfObject(attribute)?.name !== "Format") } } : undefined, tick);
-      if (style.rotation || style.alignment === "fill" || !(style.wrap || style.alignment === "justify" ||
-        style.verticalAlignment === "justify" || style.verticalAlignment === "distributed")) continue;
+      if (style.rotation || style.alignment === "fill") continue;
+      const wrap = style.wrap || style.alignment === "justify" ||
+        style.verticalAlignment === "justify" || style.verticalAlignment === "distributed";
+      const value = context.formatting ? await context.formatting.format(cell.value, cell.format ?? "General", context) : cell.value.value;
+      const explicitLines = splitPrintLines(value, tick);
+      if (!wrap && explicitLines.length < 2) continue;
       const width = columns.distance(cell.column, cell.column);
       if (!width) continue;
       const key = JSON.stringify([style.family, style.bold, style.italic]);
@@ -65,9 +69,8 @@ export async function calcRowHeights(sheet: Sheet, context: CapabilityContext): 
         for (const digit of "0123456789") digits += Math.max(1, measure(digit) / displayScale);
         indent = Math.min(65535, Math.round(style.indent * Math.floor((digits * 1024 + 5) / 10) / 1024)) * displayScale;
       }
-      const value = context.formatting ? await context.formatting.format(cell.value, cell.format ?? "General", context) : cell.value.value;
       let lines = 0;
-      for (const line of splitPrintLines(value, tick)) lines += wrapPrintLine(line.text, Math.max(0, width - 5 - indent), measure, tick).length;
+      for (const line of explicitLines) lines += wrap ? wrapPrintLine(line.text, Math.max(0, width - 5 - indent), measure, tick).length : 1;
       // Match the painter's ascent/descent and reserve its one-point grid margin.
       const height = Math.ceil((metrics.ascent - metrics.descent) / metrics.unitsPerEm * style.size * displayScale * lines + 1);
       const current = row?.sizePoints ?? (typeof sheet.view.defaultRowHeight === "number" ? sheet.view.defaultRowHeight : 12.75);

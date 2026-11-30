@@ -1,4 +1,4 @@
-import {matchGlob, matchLike} from "./engine.js";
+import {matchGlob, matchLike, tokenizeSql} from "./engine.js";
 
 export function schemaSelection(parts: string[]) {
   let pattern: string | undefined;
@@ -42,7 +42,19 @@ export function schemaSelection(parts: string[]) {
   return {matches, preamble, modules, indent, debugSql};
 }
 
-export function schemaLine(sql: string, indent = false): string {
+export function schemaLine(sql: string, indent = false, temporary = false): string {
+  if (temporary) {
+    const tokens = tokenizeSql(sql);
+    const kind = tokens.findIndex(token => ["TABLE", "INDEX", "VIEW", "TRIGGER"].includes(token.raw.toUpperCase()));
+    let name = kind + 1;
+    if (tokens[name]?.raw.toUpperCase() === "IF") name += 3;
+    if (tokens[name + 1]?.value === ".") name += 2;
+    if (kind >= 0 && tokens[name]) {
+      const offset = tokens.slice(0, name).reduce((length, token) => length + (token.leading?.length ?? 0) + token.raw.length, 0) + (tokens[name]!.leading?.length ?? 0);
+      const unique = tokens.slice(0, kind).some(token => token.raw.toUpperCase() === "UNIQUE");
+      sql = `CREATE ${unique ? "UNIQUE " : ""}${tokens[kind]!.raw.toUpperCase()} temp.${sql.slice(offset)}`;
+    }
+  }
   sql = sql.trimEnd();
   while (sql.endsWith(";")) sql = sql.slice(0, -1).trimEnd();
   if (indent && !sql.startsWith("CREATE VIEW ") && !sql.startsWith("CREATE TRIGGER ")) sql = indentSchema(sql);

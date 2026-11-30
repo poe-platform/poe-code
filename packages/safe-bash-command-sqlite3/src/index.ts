@@ -1001,20 +1001,22 @@ export function createSqlite3Command(options: Sqlite3CommandsOptions = {}): Comm
         }
         if (selection.debugSql) { await emitOutput(selection.preamble + selection.debugSql); return; }
         const lines: string[] = [selection.preamble];
-        const rows = await execSingleStmt("SELECT type, name, tbl_name, sql FROM sqlite_master WHERE sql IS NOT NULL;");
-        for (const [type, rawName, rawTable, rawSql] of rows?.rows ?? []) {
-          const name = String(rawName), table = String(rawTable);
-          if (!selection.matches(name, table)) continue;
-          let sql = String(rawSql).trimEnd().replace(/;+$/, "");
-          if (type === "view") {
-            try {
-              const columns = db instanceof SqliteDatabase
-                ? await runCooperatively(db.viewColumns(name), context.signal)
-                : (await execSingleStmt(`PRAGMA table_info("${name.replaceAll('"', '""')}");`))?.rows.map(row => String(row[1]));
-              if (columns?.length) sql += `\n/* ${schemaIdentifier(name)}(${columns.map(schemaIdentifier).join(",")}) */`;
-            } catch (error) { context.signal.throwIfAborted(); if (limitExceeded) throw error; }
+        for (const schema of ["main", "temp"]) {
+          const rows = await execSingleStmt(`SELECT type, name, tbl_name, sql FROM ${schema === "main" ? "sqlite_master" : "sqlite_temp_master"} WHERE sql IS NOT NULL;`);
+          for (const [type, rawName, rawTable, rawSql] of rows?.rows ?? []) {
+            const name = String(rawName), table = String(rawTable);
+            if (!selection.matches(name, table, schema)) continue;
+            let sql = String(rawSql).trimEnd().replace(/;+$/, "");
+            if (type === "view") {
+              try {
+                const columns = db instanceof SqliteDatabase
+                  ? await runCooperatively(db.viewColumns(name), context.signal)
+                  : (await execSingleStmt(`PRAGMA table_info("${name.replaceAll('"', '""')}");`))?.rows.map(row => String(row[1]));
+                if (columns?.length) sql += `\n/* ${schemaIdentifier(name)}(${columns.map(schemaIdentifier).join(",")}) */`;
+              } catch (error) { context.signal.throwIfAborted(); if (limitExceeded) throw error; }
+            }
+            lines.push(schemaLine(sql, selection.indent, schema === "temp"));
           }
-          lines.push(schemaLine(sql, selection.indent));
         }
         lines.push(selection.modules);
         await emitOutput(lines);
@@ -1409,7 +1411,7 @@ export function createSqlite3Command(options: Sqlite3CommandsOptions = {}): Comm
         if (sub === "set" && parts.length === 4) {
           const key = parts[2]!;
           const valRaw = parts[3]!;
-          await execSingleStmt("CREATE TABLE IF NOT EXISTS temp.sqlite_parameters(key TEXT PRIMARY KEY, value) WITHOUT ROWID");
+          await execSingleStmt("CREATE TABLE IF NOT EXISTS temp.sqlite_parameters(\n  key TEXT PRIMARY KEY,\n  value\n) WITHOUT ROWID");
           let val: SqlValue = valRaw;
           try {
             val = (await execSingleStmt(parameterExpression(valRaw)))?.rows[0]?.[0] ?? null;
@@ -1435,7 +1437,7 @@ export function createSqlite3Command(options: Sqlite3CommandsOptions = {}): Comm
             await emitOutput(line);
           }
         } else if (sub === "init" && parts.length === 2) {
-          await execSingleStmt("CREATE TABLE IF NOT EXISTS temp.sqlite_parameters(key TEXT PRIMARY KEY, value) WITHOUT ROWID");
+          await execSingleStmt("CREATE TABLE IF NOT EXISTS temp.sqlite_parameters(\n  key TEXT PRIMARY KEY,\n  value\n) WITHOUT ROWID");
         } else {
           await emitOutput(parameterUsage);
         }
@@ -1900,18 +1902,20 @@ export function evalSyncSqlite3(
         const selection = schemaSelection(parts);
         emitOutput(selection.preamble);
         if (selection.debugSql) { emitOutput(selection.debugSql); return true; }
-        const rows = db.executeStatement("SELECT type, name, tbl_name, sql FROM sqlite_master WHERE sql IS NOT NULL;");
-        for (const [type, rawName, rawTable, rawSql] of rows?.rows ?? []) {
-          const name = String(rawName), table = String(rawTable);
-          if (!selection.matches(name, table)) continue;
-          let sql = String(rawSql).trimEnd().replace(/;+$/, "");
-          if (type === "view") {
-            try {
-              const columns = runSynchronously(db.viewColumns(name));
-              if (columns?.length) sql += `\n/* ${schemaIdentifier(name)}(${columns.map(schemaIdentifier).join(",")}) */`;
-            } catch { /* Invalid views still expose their stored SQL. */ }
+        for (const schema of ["main", "temp"]) {
+          const rows = db.executeStatement(`SELECT type, name, tbl_name, sql FROM ${schema === "main" ? "sqlite_master" : "sqlite_temp_master"} WHERE sql IS NOT NULL;`);
+          for (const [type, rawName, rawTable, rawSql] of rows?.rows ?? []) {
+            const name = String(rawName), table = String(rawTable);
+            if (!selection.matches(name, table, schema)) continue;
+            let sql = String(rawSql).trimEnd().replace(/;+$/, "");
+            if (type === "view") {
+              try {
+                const columns = runSynchronously(db.viewColumns(name));
+                if (columns?.length) sql += `\n/* ${schemaIdentifier(name)}(${columns.map(schemaIdentifier).join(",")}) */`;
+              } catch { /* Invalid views still expose their stored SQL. */ }
+            }
+            emitOutput(schemaLine(sql, selection.indent, schema === "temp"));
           }
-          emitOutput(schemaLine(sql, selection.indent));
         }
         emitOutput(selection.modules);
         return true;
@@ -1982,7 +1986,7 @@ export function evalSyncSqlite3(
         if (sub === "set" && parts.length === 4) {
           const key = parts[2]!;
           const valRaw = parts[3]!;
-          db.executeStatement("CREATE TABLE IF NOT EXISTS temp.sqlite_parameters(key TEXT PRIMARY KEY, value) WITHOUT ROWID");
+          db.executeStatement("CREATE TABLE IF NOT EXISTS temp.sqlite_parameters(\n  key TEXT PRIMARY KEY,\n  value\n) WITHOUT ROWID");
           let val: SqlValue = valRaw;
           try {
             val = db.executeStatement(parameterExpression(valRaw))?.rows[0]?.[0] ?? null;
@@ -2007,7 +2011,7 @@ export function evalSyncSqlite3(
             emitOutput(line);
           }
         } else if (sub === "init" && parts.length === 2) {
-          db.executeStatement("CREATE TABLE IF NOT EXISTS temp.sqlite_parameters(key TEXT PRIMARY KEY, value) WITHOUT ROWID");
+          db.executeStatement("CREATE TABLE IF NOT EXISTS temp.sqlite_parameters(\n  key TEXT PRIMARY KEY,\n  value\n) WITHOUT ROWID");
         } else {
           emitOutput(parameterUsage);
         }

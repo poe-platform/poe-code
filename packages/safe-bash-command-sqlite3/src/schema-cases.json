@@ -398,5 +398,35 @@
     "name": "GLOB [^]-a]",
     "input": "CREATE TABLE \"a\"(n);CREATE TABLE \"z\"(n);CREATE TABLE \"-\"(n);CREATE TABLE \"^\"(n);CREATE TABLE \"]\"(n);CREATE TABLE \"[\"(n);CREATE TABLE \"é\"(n);CREATE TABLE \"😀\"(n);\n.schema [^]-a]\n",
     "stdout": "CREATE TABLE IF NOT EXISTS \"z\"(n);\nCREATE TABLE IF NOT EXISTS \"^\"(n);\nCREATE TABLE IF NOT EXISTS \"[\"(n);\nCREATE TABLE IF NOT EXISTS \"é\"(n);\nCREATE TABLE IF NOT EXISTS \"😀\"(n);\n"
+  },
+  {
+    "name": "temporary schema ordering",
+    "input": "CREATE TEMP TABLE scratch(v); CREATE TABLE permanent(v); CREATE INDEX scratch_idx ON scratch(v); CREATE TEMP TRIGGER scratch_tr AFTER INSERT ON scratch BEGIN SELECT 1; END; CREATE TEMP TRIGGER main_tr AFTER INSERT ON permanent BEGIN SELECT 1; END;\n.schema\n",
+    "stdout": "CREATE TABLE permanent(v);\nCREATE TABLE temp.scratch(v);\nCREATE INDEX temp.scratch_idx ON scratch(v);\nCREATE TRIGGER temp.scratch_tr AFTER INSERT ON scratch BEGIN SELECT 1; END;\nCREATE TRIGGER temp.main_tr AFTER INSERT ON permanent BEGIN SELECT 1; END;\n"
+  },
+  {
+    "name": "temporary table owned objects",
+    "input": "CREATE TEMP TABLE scratch(v); CREATE TABLE permanent(v); CREATE INDEX scratch_idx ON scratch(v); CREATE TEMP TRIGGER scratch_tr AFTER INSERT ON scratch BEGIN SELECT 1; END; CREATE TEMP TRIGGER main_tr AFTER INSERT ON permanent BEGIN SELECT 1; END;\n.schema scratch\n",
+    "stdout": "CREATE TABLE temp.scratch(v);\nCREATE INDEX temp.scratch_idx ON scratch(v);\nCREATE TRIGGER temp.scratch_tr AFTER INSERT ON scratch BEGIN SELECT 1; END;\n"
+  },
+  {
+    "name": "temporary parameters",
+    "input": ".parameter init\n.schema\n.schema sqlite_parameters\n",
+    "stdout": "CREATE TABLE temp.sqlite_parameters(\n  key TEXT PRIMARY KEY,\n  value\n) WITHOUT ROWID;\nCREATE TABLE temp.sqlite_parameters(\n  key TEXT PRIMARY KEY,\n  value\n) WITHOUT ROWID;\n"
+  },
+  {
+    "name": "temporary system filtering",
+    "input": ".parameter init\n.schema --nosys\n",
+    "stdout": ""
+  },
+  {
+    "name": "temporary quoted names",
+    "input": "CREATE TEMP TABLE \"a\"\"b\"(v); CREATE INDEX \"i x\" ON \"a\"\"b\"(v);\n.schema\n",
+    "stdout": "CREATE TABLE temp.\"a\"\"b\"(v);\nCREATE INDEX temp.\"i x\" ON \"a\"\"b\"(v);\n"
+  },
+  {
+    "name": "temporary indent",
+    "input": "CREATE TEMP TABLE scratch(v); CREATE TABLE permanent(v); CREATE INDEX scratch_idx ON scratch(v); CREATE TEMP TRIGGER scratch_tr AFTER INSERT ON scratch BEGIN SELECT 1; END; CREATE TEMP TRIGGER main_tr AFTER INSERT ON permanent BEGIN SELECT 1; END;\n.schema --indent\n",
+    "stdout": "CREATE TABLE permanent(v);\nCREATE TABLE temp.scratch(v);\nCREATE INDEX temp.scratch_idx ON scratch(v);\nCREATE TRIGGER temp.scratch_tr AFTER INSERT ON scratch BEGIN SELECT 1; END;\nCREATE TRIGGER temp.main_tr AFTER INSERT ON permanent BEGIN SELECT 1; END;\n"
   }
 ]

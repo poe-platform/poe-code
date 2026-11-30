@@ -64,3 +64,29 @@ SQL"#).unwrap();
     assert_eq!(result.stderr, "");
     assert_eq!(result.stdout, "0\n0\n0\n9\nCREATE TABLE IF NOT EXISTS \"a\"\"b\"(n);\nCREATE INDEX idx ON \"a\"\"b\"(n);\nCREATE TABLE IF NOT EXISTS \"a b\"(n);\nCREATE TABLE audit(n);\nCREATE TRIGGER tr AFTER INSERT ON \"a b\" BEGIN INSERT INTO audit VALUES(NEW.n); END;\n");
 }
+
+#[test]
+fn sqlite_temporary_schema_replays_only_into_temp() {
+    let (mut shell, _) = Shell::with_memory_fs();
+    let schema = shell.exec("sqlite3 :memory: <<'SQL'\nCREATE TEMP TABLE scratch(v); CREATE INDEX ix ON scratch(v); CREATE TEMP TRIGGER tr AFTER INSERT ON scratch BEGIN SELECT 1; END;\n.schema\nSQL").unwrap();
+    assert_eq!(schema.exit_code, 0, "{schema:?}");
+    let result = shell.exec(&format!("sqlite3 :memory: <<'SQL'\n{}SELECT count(*) FROM sqlite_master; SELECT type,name FROM sqlite_temp_master ORDER BY type,name;\nSQL", schema.stdout)).unwrap();
+    assert_eq!(result.exit_code, 0, "{result:?}");
+    assert_eq!(result.stderr, "");
+    assert_eq!(result.stdout, "0\nindex|ix\ntable|scratch\ntrigger|tr\n");
+}
+
+#[test]
+fn sqlite_temporary_trigger_on_main_table_replays_into_temp() {
+    let (mut shell, _) = Shell::with_memory_fs();
+    let schema = shell.exec("sqlite3 :memory: <<'SQL'\nCREATE TABLE permanent(v); CREATE TEMP TRIGGER tr AFTER INSERT ON permanent BEGIN SELECT 1; END;\n.schema\nSQL").unwrap();
+    assert_eq!(schema.exit_code, 0, "{schema:?}");
+    let result = shell
+        .exec(&format!(
+            "sqlite3 :memory: <<'SQL'\n{}SELECT type,name FROM sqlite_temp_master;\nSQL",
+            schema.stdout
+        ))
+        .unwrap();
+    assert_eq!(result.exit_code, 0, "{result:?}");
+    assert_eq!(result.stdout, "trigger|tr\n");
+}

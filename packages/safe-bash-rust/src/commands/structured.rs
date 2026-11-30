@@ -24809,12 +24809,10 @@ fn cmd_sqlite3(args: &[String], stdin: &str, cwd: &str, fs: &dyn SafeBashFs) -> 
             let norm_up = norm.to_ascii_uppercase();
             let is_unique = norm_up.starts_with("CREATE UNIQUE INDEX ");
             if let Some(on_p) = norm_up.find(" ON ") {
-                let idx_name = norm[..on_p]
-                    .split_whitespace()
-                    .last()
-                    .unwrap_or("")
-                    .trim_matches('"')
-                    .to_string();
+                let declaration = sqlite_schema::declaration(&norm, "INDEX");
+                let idx_name = sql_identifier(&declaration["CREATE INDEX ".len()..])
+                    .map(|(name, _)| name)
+                    .unwrap_or_default();
                 let after_on = norm[on_p + 4..].trim();
                 if !idx_name.is_empty()
                     && !indexes.contains(&idx_name)
@@ -25462,7 +25460,14 @@ fn cmd_sqlite3(args: &[String], stdin: &str, cwd: &str, fs: &dyn SafeBashFs) -> 
             || upper.starts_with("CREATE TEMP TRIGGER")
             || upper.starts_with("CREATE TEMPORARY TRIGGER")
         {
-            let temporary = upper.starts_with("CREATE TEMP");
+            let tokens = sql_identifier_tokens(stmt);
+            let mut name = if upper.starts_with("CREATE TEMP") { 3 } else { 2 };
+            if tokens.get(name).is_some_and(|(_, _, word)| word.eq_ignore_ascii_case("IF")) {
+                name += 3;
+            }
+            let temporary = upper.starts_with("CREATE TEMP")
+                || (tokens.get(name).is_some_and(|(_, _, word)| word.eq_ignore_ascii_case("temp"))
+                    && tokens.get(name + 1).is_some_and(|(_, _, word)| word == "."));
             let declaration = sqlite_schema::declaration(stmt, "TRIGGER");
             let norm = declaration.replace(['\r', '\n', '\t'], " ");
             let norm_up = norm.to_ascii_uppercase();

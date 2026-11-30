@@ -14,7 +14,7 @@ pub(super) fn initialize(tables: &mut SqlDatabase<'_>) {
         return;
     }
     let (table, _, _) = parse_create_table_metadata(
-        "CREATE TABLE sqlite_parameters(key TEXT PRIMARY KEY, value) WITHOUT ROWID",
+        "CREATE TABLE sqlite_parameters(\n  key TEXT PRIMARY KEY,\n  value\n) WITHOUT ROWID",
     );
     tables.schema_order.push(("table".into(), name.clone()));
     tables.tables.insert(name, table);

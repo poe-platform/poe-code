@@ -207,6 +207,7 @@ pub(super) fn render(
             continue;
         }
         entries.push((
+            name.starts_with(SQL_TEMP_PREFIX),
             "table",
             name.clone(),
             name.clone(),
@@ -216,7 +217,13 @@ pub(super) fn render(
             if sql.is_empty() {
                 continue;
             }
-            entries.push(("index", index.clone(), name.clone(), sql.clone()));
+            entries.push((
+                name.starts_with(SQL_TEMP_PREFIX),
+                "index",
+                index.clone(),
+                name.clone(),
+                sql.clone(),
+            ));
         }
     }
     if tables
@@ -226,6 +233,7 @@ pub(super) fn render(
         && !tables.tables.contains_key("sqlite_sequence")
     {
         entries.push((
+            false,
             "table",
             "sqlite_sequence".into(),
             "sqlite_sequence".into(),
@@ -253,10 +261,11 @@ pub(super) fn render(
                 .join(",");
             sql.push_str(&format!("\n/* {}({columns}) */", identifier(name)));
         }
-        entries.push(("view", name.clone(), name.clone(), sql));
+        entries.push((false, "view", name.clone(), name.clone(), sql));
     }
     for trigger in triggers {
         entries.push((
+            trigger.temporary,
             "trigger",
             trigger.name.clone(),
             trigger.table.clone(),
@@ -269,9 +278,9 @@ pub(super) fn render(
         .enumerate()
         .map(|(index, (kind, name))| ((kind.as_str(), name.as_str()), index))
         .collect();
-    entries.sort_by_key(|(kind, name, owner, _)| {
+    entries.sort_by_key(|(temporary, kind, name, _, _)| {
         (
-            owner.starts_with(SQL_TEMP_PREFIX),
+            *temporary,
             order
                 .get(&(*kind, name.as_str()))
                 .copied()
@@ -287,6 +296,7 @@ pub(super) fn render(
             ("pragma_module_list", "name"),
         ] {
             entries.push((
+                false,
                 "table",
                 name.into(),
                 name.into(),
@@ -294,7 +304,8 @@ pub(super) fn render(
             ));
         }
     }
-    for (_, name, owner, mut sql) in entries {
+    for (temporary, _, name, owner, mut sql) in entries {
+        let name = name.strip_prefix(SQL_TEMP_PREFIX).unwrap_or(&name);
         if no_system
             && name
                 .get(..7)
@@ -319,6 +330,28 @@ pub(super) fn render(
             };
             if !matches {
                 continue;
+            }
+        }
+        if temporary {
+            let tokens = sql_identifier_tokens(&sql);
+            if let Some(kind) = tokens.iter().position(|(start, end, _)| {
+                ["TABLE", "INDEX", "VIEW", "TRIGGER"]
+                    .iter()
+                    .any(|word| sql[*start..*end].eq_ignore_ascii_case(word))
+            }) {
+                let mut name = kind + 1;
+                if tokens
+                    .get(name)
+                    .is_some_and(|(_, _, word)| word.eq_ignore_ascii_case("IF"))
+                {
+                    name += 3;
+                }
+                if tokens.get(name + 1).is_some_and(|(_, _, word)| word == ".") {
+                    name += 2;
+                }
+                if let Some((start, _, _)) = tokens.get(name) {
+                    sql.insert_str(*start, "temp.");
+                }
             }
         }
         if indent && !sql.starts_with("CREATE VIEW ") && !sql.starts_with("CREATE TRIGGER ") {

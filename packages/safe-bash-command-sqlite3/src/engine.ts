@@ -7201,7 +7201,7 @@ export class SqliteDatabase {
         }
         masterRows.push(entry);
       }
-      if (this.schemaOrder.includes("table:sqlite_sequence") && !this.findTable("sqlite_sequence")) {
+      if (!temporary && this.schemaOrder.includes("table:sqlite_sequence") && !this.findTable("sqlite_sequence")) {
         const row: Record<string, SqlValue> = {type: "table", name: "sqlite_sequence", tbl_name: "sqlite_sequence", rootpage: rp++, sql: "CREATE TABLE sqlite_sequence(name,seq)"};
         for (const column of cols) row[`${alias}.${column}`] = row[column]!;
         masterRows.push(row);

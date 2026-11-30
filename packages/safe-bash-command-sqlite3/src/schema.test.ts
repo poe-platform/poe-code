@@ -45,3 +45,14 @@ test("sqlite schema shows renamed foreign keys after reopening and rollback", as
   assert.deepEqual(await run(fs, ".schema\n", "/db"), {code: 0, stdout: expected, stderr: ""});
   assert.deepEqual(await run(fs, "BEGIN; ALTER TABLE renamed RENAME TO discarded; ROLLBACK;\n.schema\n", "/db"), {code: 0, stdout: expected, stderr: ""});
 });
+
+test("temporary schema replay leaves the main catalog empty", async () => {
+  const input = 'CREATE TEMP TABLE "scratch space"(v); CREATE INDEX ix ON "scratch space"(v); CREATE TEMP TRIGGER tr AFTER INSERT ON "scratch space" BEGIN SELECT 1; END;\n.schema\n';
+  const sync = evalSyncSqlite3(new TextEncoder().encode(input), [":memory:"])!;
+  const asyncResult = await run(createMemoryFileSystem(), input);
+  assert.deepEqual(asyncResult, {code: 0, stdout: sync, stderr: ""});
+  const replay = sync + "SELECT count(*) FROM sqlite_master; SELECT type,name FROM sqlite_temp_master ORDER BY type,name;\n";
+  const expected = "0\nindex|ix\ntable|scratch space\ntrigger|tr\n";
+  assert.equal(evalSyncSqlite3(new TextEncoder().encode(replay), [":memory:"]), expected);
+  assert.deepEqual(await run(createMemoryFileSystem(), replay), {code: 0, stdout: expected, stderr: ""});
+});

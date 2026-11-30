@@ -3,7 +3,7 @@ import type { CapabilityContext } from "../contracts.js";
 import { error, numeric } from "../formulas/values.js";
 import { boundedText, unsupported } from "../formulas/functions/common.js";
 import { FormatSyntaxError, parseFormatSections, selectFormatSection } from "./sections.js";
-import { numericFormat, scanFormat } from "./numeric.js";
+import { numericFormat, scanFormat, type FormatToken } from "./numeric.js";
 import { formattingLocale, localizedValueText, type FormattingLocaleProfile } from "./locale.js";
 
 export interface FormatHost {
@@ -166,37 +166,49 @@ function fractionFormat(value: number, pattern: string, host: FormatHost): CellV
   return boundedText((value < 0 ? host.unicodeMinus ? "−" : "-" : "") + wholeText + fraction + right.slice(right.trimEnd().length), host);
 }
 
-function fractionScientificFormat(value: number, pattern: string, host: FormatHost): CellValue | undefined {
-  const fraction = fractionFormat(value, pattern, host); if (fraction) return fraction;
-  const upper = pattern.toUpperCase(), exponentPosition = upper.indexOf("E");
-  if (exponentPosition >= 0 && Array.from(pattern.slice(0, exponentPosition)).every(c => "0#.".includes(c))) {
-    const mantissa = pattern.slice(0, exponentPosition), exponentPattern = pattern.slice(exponentPosition + 1);
-    if (!["+", "-"].includes(exponentPattern[0] ?? "") || !exponentPattern.slice(1) || !Array.from(exponentPattern.slice(1)).every(c => c === "0")) return error("#VALUE!");
-    const dot = mantissa.indexOf("."), width = dot < 0 ? mantissa.length : dot, decimals = dot < 0 ? 0 : mantissa.length - dot - 1;
-    if (width < 1) unsupported(`TEXT scientific format ${pattern}`);
-    // log10 can round a value just below a decimal power up to that power.
-    // Seventeen significant digits distinguish every binary64 neighbour.
-    let exponent = value ? Math.floor(Number(value.toExponential(16).split("e")[1]) / width) * width : 0;
-    let scaled = value / 10 ** exponent;
-    if (exponent < -308) {
-      const [mantissa, power] = value.toExponential(16).split("e");
-      scaled = Number(mantissa) * 10 ** (Number(power) - exponent);
-    }
-    if (!Number.isFinite(scaled)) unsupported("TEXT scientific subnormal boundary");
-    let exact = fixedNumber(value, decimals % 256, false, -exponent, host.rounding);
-    if (exact.split(".")[0]!.replace("-", "").length > width) {
-      exponent += width; scaled /= 10 ** width;
-      exact = fixedNumber(value, decimals % 256, false, -exponent, host.rounding);
-    }
-    const formatted = numericFormat(scaled, mantissa, host, exact.startsWith("-") ? exact.slice(1) : exact);
-    if (formatted.kind !== "string") return formatted;
-    return boundedText(formatted.value + "E" + (exponent < 0 ? host.unicodeMinus ? "−" : "-" : exponentPattern[0] === "+" ? "+" : "") + Math.abs(exponent).toString().padStart(exponentPattern.length - 1, "0"), host);
+function scientificFormat(value: number, tokens: readonly FormatToken[], host: FormatHost): CellValue | undefined {
+  const exponentPosition = tokens.findIndex(token => !token.literal && token.text.toUpperCase() === "E");
+  if (exponentPosition < 0) return undefined;
+  const mantissa = tokens.slice(0, exponentPosition), exponentPattern = tokens.slice(exponentPosition + 1);
+  // Keep quoted/escaped text and ordinary separators out of the numeric syntax,
+  // but retain their tokens when filling both components' digit placeholders.
+  const syntax = (tokens: readonly FormatToken[]) => tokens.filter(token => !token.literal && "0#?.,%[]_*/@EeDdMmYyHhSs+-".includes(token.text));
+  const mantissaSyntax = syntax(mantissa), exponentSyntax = syntax(exponentPattern.slice(1));
+  if (!mantissaSyntax.every(token => "0#.".includes(token.text))) return undefined;
+  if (exponentPattern[0]?.literal || !["+", "-"].includes(exponentPattern[0]?.text ?? "")
+    || !exponentSyntax.length || !exponentSyntax.every(token => token.text === "0")) return error("#VALUE!");
+  const dot = mantissaSyntax.findIndex(token => token.text === ".");
+  const width = dot < 0 ? mantissaSyntax.length : dot, decimals = dot < 0 ? 0 : mantissaSyntax.length - dot - 1;
+  if (width < 1) unsupported(`TEXT scientific format ${tokens.map(token => token.text).join("")}`);
+  // log10 can round a value just below a decimal power up to that power.
+  // Seventeen significant digits distinguish every binary64 neighbour.
+  let exponent = value ? Math.floor(Number(value.toExponential(16).split("e")[1]) / width) * width : 0;
+  let scaled = value / 10 ** exponent;
+  if (exponent < -308) {
+    const [mantissa, power] = value.toExponential(16).split("e");
+    scaled = Number(mantissa) * 10 ** (Number(power) - exponent);
   }
-  return undefined;
+  if (!Number.isFinite(scaled)) unsupported("TEXT scientific subnormal boundary");
+  let exact = fixedNumber(value, decimals % 256, false, -exponent, host.rounding);
+  if (exact.split(".")[0]!.replace("-", "").length > width) {
+    exponent += width; scaled /= 10 ** width;
+    exact = fixedNumber(value, decimals % 256, false, -exponent, host.rounding);
+  }
+  const formatted = numericFormat(scaled, mantissa, host, exact.startsWith("-") ? exact.slice(1) : exact);
+  if (formatted.kind !== "string") return formatted;
+  const exponentTokens = exponentPattern.slice(1);
+  const firstDigit = exponentTokens.findIndex(token => !token.literal && token.text === "0");
+  const sign = exponent < 0 ? host.unicodeMinus ? "−" : "-" : exponentPattern[0]!.text === "+" ? "+" : "";
+  exponentTokens.splice(firstDigit, 0, { text: sign, literal: true });
+  const formattedExponent = numericFormat(Math.abs(exponent), exponentTokens, host);
+  if (formattedExponent.kind !== "string") return formattedExponent;
+  return boundedText(formatted.value + tokens[exponentPosition]!.text + formattedExponent.value, host);
 }
 
 function specialNumericFormat(value: number, pattern: string, host: FormatHost): CellValue | undefined {
   const scanned = scanFormat(pattern, host);
+  const scientific = scientificFormat(value, scanned, host);
+  if (scientific) return scientific;
   let start = 0, end = scanned.length;
   while (start < end && scanned[start]!.literal) start++;
   while (end > start && scanned[end - 1]!.literal) end--;
@@ -204,7 +216,7 @@ function specialNumericFormat(value: number, pattern: string, host: FormatHost):
   // syntax (for example a quoted slash or exponent marker).
   const core = scanned.slice(start, end);
   if (core.every(token => !token.literal)) {
-    const formatted = fractionScientificFormat(value, core.map(token => token.text).join(""), host);
+    const formatted = fractionFormat(value, core.map(token => token.text).join(""), host);
     if (formatted) {
       if (formatted.kind !== "string") return formatted;
       const prefix = scanned.slice(0, start).map(token => token.text).join("");
@@ -352,5 +364,5 @@ export function formatText(value: CellValue, pattern: string, host: FormatHost):
   if (section.toLowerCase() === "general") return boundedText(generalText({ kind: "number", value: amount }, host), host);
   const special = specialNumericFormat(amount, section, host);
   if (special) return special;
-  return numericFormat(amount, section, host);
+  return numericFormat(amount, sectionTokens, host);
 }

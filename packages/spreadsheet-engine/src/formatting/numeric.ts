@@ -35,8 +35,7 @@ function roundedForDisplay(value: number, decimals: number): number {
 }
 
 /** Fill digit placeholders from right to left, retaining embedded literals. */
-export function numericFormat(value: number, pattern: string, host: FormatHost, exactFixed?: string): CellValue {
-  const tokens = scanFormat(pattern, host);
+export function numericFormat(value: number, tokens: readonly FormatToken[], host: FormatHost, exactFixed?: string): CellValue {
   const isDigit = (token: FormatToken) => !token.literal && "0#?".includes(token.text);
   const decimal = tokens.findIndex(token => !token.literal && token.text === ".");
   if (tokens.filter(token => !token.literal && token.text === ".").length > 1) return error("#VALUE!");
@@ -46,7 +45,7 @@ export function numericFormat(value: number, pattern: string, host: FormatHost, 
     host.tick();
     if (isDigit(token)) (decimal >= 0 && index > decimal ? fraction : whole).push(index);
     else if (!token.literal && token.text === "%") percent++;
-    else if (!token.literal && "[]_*/@EeDdMmYyHhSs".includes(token.text)) unsupported(`TEXT format ${pattern}`);
+    else if (!token.literal && "[]_*/@EeDdMmYyHhSs".includes(token.text)) unsupported(`TEXT format ${tokens.map(token => token.text).join("")}`);
   }
   if (!whole.length && !fraction.length) return boundedText(tokens.map(token => token.text).join(""), host);
   const lastWhole = whole.at(-1) ?? -1, lastDigit = fraction.at(-1) ?? lastWhole;

@@ -138,5 +138,12 @@
     "stdout": "",
     "exitCode": 1,
     "error": "view v already exists"
+  },
+  {
+    "name": "main table drop under a temporary view with foreign keys",
+    "sql": "PRAGMA foreign_keys=ON; CREATE TABLE t(n); INSERT INTO t VALUES(1); CREATE TEMP VIEW t AS SELECT 2 AS n; DROP TABLE main.t; SELECT * FROM t; SELECT count(*) FROM main.sqlite_schema;",
+    "stdout": "2\n0\n",
+    "exitCode": 0,
+    "error": ""
   }
 ]

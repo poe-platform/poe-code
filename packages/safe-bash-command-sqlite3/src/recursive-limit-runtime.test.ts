@@ -20,3 +20,10 @@ for (const c of cases) {
     assert.deepEqual({code: result.exitCode, stdout, stderr}, {code: 0, stdout: c.stdout, stderr: ""});
   });
 }
+
+for (const prefix of ["WITH", "WITH RECURSIVE"]) {
+  test(`quoted recursive CTE name after ${prefix}`, () => {
+    const query = `${prefix} "recursive"(n) AS (SELECT 1 UNION ALL SELECT n+1 FROM "recursive" LIMIT 2) SELECT n FROM "recursive";`;
+    assert.equal(evalSyncSqlite3(undefined, [":memory:", query]), "1\n2\n");
+  });
+}

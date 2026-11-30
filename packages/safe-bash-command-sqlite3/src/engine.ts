@@ -5029,7 +5029,7 @@ export class SqliteDatabase {
     const definitionRows = this.outerRows.slice();
     let outerDemand: { name: string; rows: number } | undefined;
     let idx = 1;
-    if (tokens[idx]?.value.toUpperCase() === "RECURSIVE") {
+    if (tokens[idx]?.type === "word" && tokens[idx]?.value.toUpperCase() === "RECURSIVE") {
       idx += 1;
     }
 

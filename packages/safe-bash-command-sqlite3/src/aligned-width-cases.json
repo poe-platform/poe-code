@@ -1,0 +1,282 @@
+[
+  {
+    "name": "column: explicit width",
+    "input": ".headers on\n.mode column\n.width 2\nSELECT 'abcdef' AS label;\n",
+    "stdout": "la\n--\nab\ncd\nef\n"
+  },
+  {
+    "name": "column: unequal heights and short records",
+    "input": ".headers on\n.mode column\n.width 2 -3\nSELECT 'q' AS label, 'r' AS other UNION ALL SELECT 'abcdef', '1234' UNION ALL SELECT 's', 't';\n",
+    "stdout": "la  oth\n--  ---\nq     r\n\nab  123\ncd    4\nef     \n\ns     t\n"
+  },
+  {
+    "name": "column: newlines at wrap boundaries",
+    "input": ".headers on\n.mode column\n.width 2 -3\nSELECT 'ab\n\ncd\n' AS label, '\nx\nyz\n' AS other UNION ALL SELECT '', 'q';\n",
+    "stdout": "la  oth\n--  ---\nab     \n      x\ncd   yz\n\n      q\n"
+  },
+  {
+    "name": "column: CRLF",
+    "input": ".headers on\n.mode column\n.width 2\nSELECT 'ab\r\ncd\r\n' AS label UNION ALL SELECT 'q';\n",
+    "stdout": "la\n--\nab\ncd\n\nq \n"
+  },
+  {
+    "name": "column: Unicode scalars",
+    "input": ".headers on\n.mode column\n.width -2\nSELECT '😀é😀x' AS '😀élabel' UNION ALL SELECT 'z';\n",
+    "stdout": "😀é\n--\n😀é\n😀x\n\n z\n"
+  },
+  {
+    "name": "column: wide characters",
+    "input": ".headers on\n.mode column\n.width 1\nSELECT '界界x' AS label UNION ALL SELECT 'q';\n",
+    "stdout": "l \n--\n界\n界\nx \n\nq \n"
+  },
+  {
+    "name": "column: wide character crossing boundary",
+    "input": ".headers on\n.mode column\n.width 2\nSELECT 'a界b' AS label UNION ALL SELECT 'q';\n",
+    "stdout": "la \n---\na界\nb  \n\nq  \n"
+  },
+  {
+    "name": "column: combining marks",
+    "input": ".headers on\n.mode column\n.width 1\nSELECT 'éé' AS label UNION ALL SELECT 'q';\n",
+    "stdout": "l\n-\ne\ńe\ń \n\nq\n"
+  },
+  {
+    "name": "column: header truncation only",
+    "input": ".headers on\n.mode column\n.width 2\nSELECT 'a' AS 'long\nheader' UNION ALL SELECT 'b';\n",
+    "stdout": "lo\n--\na \nb \n"
+  },
+  {
+    "name": "column: automatic width and header newline",
+    "input": ".headers on\n.mode column\n\nSELECT 'ab\ncd' AS 'h\nlonger' UNION ALL SELECT 'x';\n",
+    "stdout": "h \n--\nab\ncd\n\nx \n"
+  },
+  {
+    "name": "column: NULL and BLOB",
+    "input": ".headers on\n.mode column\n.width -2 2\n.nullvalue abcde\nSELECT NULL AS label, x'f09f9880c3a97879' AS other UNION ALL SELECT '', x'';\n",
+    "stdout": "la  ot\n--  --\nab  😀é\ncd  xy\n e    \n\n      \n"
+  },
+  {
+    "name": "column: no headers and partial widths",
+    "input": ".headers on\n.mode column\n.headers off\n.width 2 0\nSELECT 'abcde' AS label, 'uvwxyz' AS other UNION ALL SELECT 'q', 's';\n",
+    "stdout": "ab  uvwxyz\ncd        \ne         \n\nq   s     \n"
+  },
+  {
+    "name": "column: exact fit",
+    "input": ".headers on\n.mode column\n.width 2\nSELECT 'ab' AS label UNION ALL SELECT 'cd';\n",
+    "stdout": "la\n--\nab\ncd\n"
+  },
+  {
+    "name": "table: explicit width",
+    "input": ".headers on\n.mode table\n.width 2\nSELECT 'abcdef' AS label;\n",
+    "stdout": "+----+\n| la |\n+----+\n| ab |\n| cd |\n| ef |\n+----+\n"
+  },
+  {
+    "name": "table: unequal heights and short records",
+    "input": ".headers on\n.mode table\n.width 2 -3\nSELECT 'q' AS label, 'r' AS other UNION ALL SELECT 'abcdef', '1234' UNION ALL SELECT 's', 't';\n",
+    "stdout": "+----+-----+\n| la | oth |\n+----+-----+\n| q  |   r |\n+----+-----+\n| ab | 123 |\n| cd |   4 |\n| ef |     |\n+----+-----+\n| s  |   t |\n+----+-----+\n"
+  },
+  {
+    "name": "table: newlines at wrap boundaries",
+    "input": ".headers on\n.mode table\n.width 2 -3\nSELECT 'ab\n\ncd\n' AS label, '\nx\nyz\n' AS other UNION ALL SELECT '', 'q';\n",
+    "stdout": "+----+-----+\n| la | oth |\n+----+-----+\n| ab |     |\n|    |   x |\n| cd |  yz |\n+----+-----+\n|    |   q |\n+----+-----+\n"
+  },
+  {
+    "name": "table: CRLF",
+    "input": ".headers on\n.mode table\n.width 2\nSELECT 'ab\r\ncd\r\n' AS label UNION ALL SELECT 'q';\n",
+    "stdout": "+----+\n| la |\n+----+\n| ab |\n| cd |\n+----+\n| q  |\n+----+\n"
+  },
+  {
+    "name": "table: Unicode scalars",
+    "input": ".headers on\n.mode table\n.width -2\nSELECT '😀é😀x' AS '😀élabel' UNION ALL SELECT 'z';\n",
+    "stdout": "+----+\n| 😀é |\n+----+\n| 😀é |\n| 😀x |\n+----+\n|  z |\n+----+\n"
+  },
+  {
+    "name": "table: wide characters",
+    "input": ".headers on\n.mode table\n.width 1\nSELECT '界界x' AS label UNION ALL SELECT 'q';\n",
+    "stdout": "+----+\n| l  |\n+----+\n| 界 |\n| 界 |\n| x  |\n+----+\n| q  |\n+----+\n"
+  },
+  {
+    "name": "table: wide character crossing boundary",
+    "input": ".headers on\n.mode table\n.width 2\nSELECT 'a界b' AS label UNION ALL SELECT 'q';\n",
+    "stdout": "+-----+\n| la  |\n+-----+\n| a界 |\n| b   |\n+-----+\n| q   |\n+-----+\n"
+  },
+  {
+    "name": "table: combining marks",
+    "input": ".headers on\n.mode table\n.width 1\nSELECT 'éé' AS label UNION ALL SELECT 'q';\n",
+    "stdout": "+---+\n| l |\n+---+\n| e |\n| ́e |\n| ́  |\n+---+\n| q |\n+---+\n"
+  },
+  {
+    "name": "table: header truncation only",
+    "input": ".headers on\n.mode table\n.width 2\nSELECT 'a' AS 'long\nheader' UNION ALL SELECT 'b';\n",
+    "stdout": "+----+\n| lo |\n+----+\n| a  |\n| b  |\n+----+\n"
+  },
+  {
+    "name": "table: automatic width and header newline",
+    "input": ".headers on\n.mode table\n\nSELECT 'ab\ncd' AS 'h\nlonger' UNION ALL SELECT 'x';\n",
+    "stdout": "+----+\n| h  |\n+----+\n| ab |\n| cd |\n+----+\n| x  |\n+----+\n"
+  },
+  {
+    "name": "table: NULL and BLOB",
+    "input": ".headers on\n.mode table\n.width -2 2\n.nullvalue abcde\nSELECT NULL AS label, x'f09f9880c3a97879' AS other UNION ALL SELECT '', x'';\n",
+    "stdout": "+----+----+\n| la | ot |\n+----+----+\n| ab | 😀é |\n| cd | xy |\n|  e |    |\n+----+----+\n|    |    |\n+----+----+\n"
+  },
+  {
+    "name": "table: no headers and partial widths",
+    "input": ".headers on\n.mode table\n.headers off\n.width 2 0\nSELECT 'abcde' AS label, 'uvwxyz' AS other UNION ALL SELECT 'q', 's';\n",
+    "stdout": "+----+--------+\n| la | other  |\n+----+--------+\n| ab | uvwxyz |\n| cd |        |\n| e  |        |\n+----+--------+\n| q  | s      |\n+----+--------+\n"
+  },
+  {
+    "name": "table: exact fit",
+    "input": ".headers on\n.mode table\n.width 2\nSELECT 'ab' AS label UNION ALL SELECT 'cd';\n",
+    "stdout": "+----+\n| la |\n+----+\n| ab |\n| cd |\n+----+\n"
+  },
+  {
+    "name": "box: explicit width",
+    "input": ".headers on\n.mode box\n.width 2\nSELECT 'abcdef' AS label;\n",
+    "stdout": "┌────┐\n│ la │\n├────┤\n│ ab │\n│ cd │\n│ ef │\n└────┘\n"
+  },
+  {
+    "name": "box: unequal heights and short records",
+    "input": ".headers on\n.mode box\n.width 2 -3\nSELECT 'q' AS label, 'r' AS other UNION ALL SELECT 'abcdef', '1234' UNION ALL SELECT 's', 't';\n",
+    "stdout": "┌────┬─────┐\n│ la │ oth │\n├────┼─────┤\n│ q  │   r │\n├────┼─────┤\n│ ab │ 123 │\n│ cd │   4 │\n│ ef │     │\n├────┼─────┤\n│ s  │   t │\n└────┴─────┘\n"
+  },
+  {
+    "name": "box: newlines at wrap boundaries",
+    "input": ".headers on\n.mode box\n.width 2 -3\nSELECT 'ab\n\ncd\n' AS label, '\nx\nyz\n' AS other UNION ALL SELECT '', 'q';\n",
+    "stdout": "┌────┬─────┐\n│ la │ oth │\n├────┼─────┤\n│ ab │     │\n│    │   x │\n│ cd │  yz │\n├────┼─────┤\n│    │   q │\n└────┴─────┘\n"
+  },
+  {
+    "name": "box: CRLF",
+    "input": ".headers on\n.mode box\n.width 2\nSELECT 'ab\r\ncd\r\n' AS label UNION ALL SELECT 'q';\n",
+    "stdout": "┌────┐\n│ la │\n├────┤\n│ ab │\n│ cd │\n├────┤\n│ q  │\n└────┘\n"
+  },
+  {
+    "name": "box: Unicode scalars",
+    "input": ".headers on\n.mode box\n.width -2\nSELECT '😀é😀x' AS '😀élabel' UNION ALL SELECT 'z';\n",
+    "stdout": "┌────┐\n│ 😀é │\n├────┤\n│ 😀é │\n│ 😀x │\n├────┤\n│  z │\n└────┘\n"
+  },
+  {
+    "name": "box: wide characters",
+    "input": ".headers on\n.mode box\n.width 1\nSELECT '界界x' AS label UNION ALL SELECT 'q';\n",
+    "stdout": "┌────┐\n│ l  │\n├────┤\n│ 界 │\n│ 界 │\n│ x  │\n├────┤\n│ q  │\n└────┘\n"
+  },
+  {
+    "name": "box: wide character crossing boundary",
+    "input": ".headers on\n.mode box\n.width 2\nSELECT 'a界b' AS label UNION ALL SELECT 'q';\n",
+    "stdout": "┌─────┐\n│ la  │\n├─────┤\n│ a界 │\n│ b   │\n├─────┤\n│ q   │\n└─────┘\n"
+  },
+  {
+    "name": "box: combining marks",
+    "input": ".headers on\n.mode box\n.width 1\nSELECT 'éé' AS label UNION ALL SELECT 'q';\n",
+    "stdout": "┌───┐\n│ l │\n├───┤\n│ e │\n│ ́e │\n│ ́  │\n├───┤\n│ q │\n└───┘\n"
+  },
+  {
+    "name": "box: header truncation only",
+    "input": ".headers on\n.mode box\n.width 2\nSELECT 'a' AS 'long\nheader' UNION ALL SELECT 'b';\n",
+    "stdout": "┌────┐\n│ lo │\n├────┤\n│ a  │\n│ b  │\n└────┘\n"
+  },
+  {
+    "name": "box: automatic width and header newline",
+    "input": ".headers on\n.mode box\n\nSELECT 'ab\ncd' AS 'h\nlonger' UNION ALL SELECT 'x';\n",
+    "stdout": "┌────┐\n│ h  │\n├────┤\n│ ab │\n│ cd │\n├────┤\n│ x  │\n└────┘\n"
+  },
+  {
+    "name": "box: NULL and BLOB",
+    "input": ".headers on\n.mode box\n.width -2 2\n.nullvalue abcde\nSELECT NULL AS label, x'f09f9880c3a97879' AS other UNION ALL SELECT '', x'';\n",
+    "stdout": "┌────┬────┐\n│ la │ ot │\n├────┼────┤\n│ ab │ 😀é │\n│ cd │ xy │\n│  e │    │\n├────┼────┤\n│    │    │\n└────┴────┘\n"
+  },
+  {
+    "name": "box: no headers and partial widths",
+    "input": ".headers on\n.mode box\n.headers off\n.width 2 0\nSELECT 'abcde' AS label, 'uvwxyz' AS other UNION ALL SELECT 'q', 's';\n",
+    "stdout": "┌────┬────────┐\n│ la │ other  │\n├────┼────────┤\n│ ab │ uvwxyz │\n│ cd │        │\n│ e  │        │\n├────┼────────┤\n│ q  │ s      │\n└────┴────────┘\n"
+  },
+  {
+    "name": "box: exact fit",
+    "input": ".headers on\n.mode box\n.width 2\nSELECT 'ab' AS label UNION ALL SELECT 'cd';\n",
+    "stdout": "┌────┐\n│ la │\n├────┤\n│ ab │\n│ cd │\n└────┘\n"
+  },
+  {
+    "name": "markdown: explicit width",
+    "input": ".headers on\n.mode markdown\n.width 2\nSELECT 'abcdef' AS label;\n",
+    "stdout": "| la |\n|----|\n| ab |\n| cd |\n| ef |\n"
+  },
+  {
+    "name": "markdown: unequal heights and short records",
+    "input": ".headers on\n.mode markdown\n.width 2 -3\nSELECT 'q' AS label, 'r' AS other UNION ALL SELECT 'abcdef', '1234' UNION ALL SELECT 's', 't';\n",
+    "stdout": "| la | oth |\n|----|-----|\n| q  |   r |\n| ab | 123 |\n| cd |   4 |\n| ef |     |\n| s  |   t |\n"
+  },
+  {
+    "name": "markdown: newlines at wrap boundaries",
+    "input": ".headers on\n.mode markdown\n.width 2 -3\nSELECT 'ab\n\ncd\n' AS label, '\nx\nyz\n' AS other UNION ALL SELECT '', 'q';\n",
+    "stdout": "| la | oth |\n|----|-----|\n| ab |     |\n|    |   x |\n| cd |  yz |\n|    |   q |\n"
+  },
+  {
+    "name": "markdown: CRLF",
+    "input": ".headers on\n.mode markdown\n.width 2\nSELECT 'ab\r\ncd\r\n' AS label UNION ALL SELECT 'q';\n",
+    "stdout": "| la |\n|----|\n| ab |\n| cd |\n| q  |\n"
+  },
+  {
+    "name": "markdown: Unicode scalars",
+    "input": ".headers on\n.mode markdown\n.width -2\nSELECT '😀é😀x' AS '😀élabel' UNION ALL SELECT 'z';\n",
+    "stdout": "| 😀é |\n|----|\n| 😀é |\n| 😀x |\n|  z |\n"
+  },
+  {
+    "name": "markdown: wide characters",
+    "input": ".headers on\n.mode markdown\n.width 1\nSELECT '界界x' AS label UNION ALL SELECT 'q';\n",
+    "stdout": "| l  |\n|----|\n| 界 |\n| 界 |\n| x  |\n| q  |\n"
+  },
+  {
+    "name": "markdown: wide character crossing boundary",
+    "input": ".headers on\n.mode markdown\n.width 2\nSELECT 'a界b' AS label UNION ALL SELECT 'q';\n",
+    "stdout": "| la  |\n|-----|\n| a界 |\n| b   |\n| q   |\n"
+  },
+  {
+    "name": "markdown: combining marks",
+    "input": ".headers on\n.mode markdown\n.width 1\nSELECT 'éé' AS label UNION ALL SELECT 'q';\n",
+    "stdout": "| l |\n|---|\n| e |\n| ́e |\n| ́  |\n| q |\n"
+  },
+  {
+    "name": "markdown: header truncation only",
+    "input": ".headers on\n.mode markdown\n.width 2\nSELECT 'a' AS 'long\nheader' UNION ALL SELECT 'b';\n",
+    "stdout": "| lo |\n|----|\n| a  |\n| b  |\n"
+  },
+  {
+    "name": "markdown: automatic width and header newline",
+    "input": ".headers on\n.mode markdown\n\nSELECT 'ab\ncd' AS 'h\nlonger' UNION ALL SELECT 'x';\n",
+    "stdout": "| h  |\n|----|\n| ab |\n| cd |\n| x  |\n"
+  },
+  {
+    "name": "markdown: NULL and BLOB",
+    "input": ".headers on\n.mode markdown\n.width -2 2\n.nullvalue abcde\nSELECT NULL AS label, x'f09f9880c3a97879' AS other UNION ALL SELECT '', x'';\n",
+    "stdout": "| la | ot |\n|----|----|\n| ab | 😀é |\n| cd | xy |\n|  e |    |\n|    |    |\n"
+  },
+  {
+    "name": "markdown: no headers and partial widths",
+    "input": ".headers on\n.mode markdown\n.headers off\n.width 2 0\nSELECT 'abcde' AS label, 'uvwxyz' AS other UNION ALL SELECT 'q', 's';\n",
+    "stdout": "| la | other  |\n|----|--------|\n| ab | uvwxyz |\n| cd |        |\n| e  |        |\n| q  | s      |\n"
+  },
+  {
+    "name": "markdown: exact fit",
+    "input": ".headers on\n.mode markdown\n.width 2\nSELECT 'ab' AS label UNION ALL SELECT 'cd';\n",
+    "stdout": "| la |\n|----|\n| ab |\n| cd |\n"
+  },
+  {
+    "name": "column: zero-width continuation",
+    "input": ".headers on\n.mode column\n.width 1\nSELECT 'é' AS label UNION ALL SELECT 'q';\n",
+    "stdout": "l\n-\ne\ń \n\nq\n"
+  },
+  {
+    "name": "table: zero-width continuation",
+    "input": ".headers on\n.mode table\n.width 1\nSELECT 'é' AS label UNION ALL SELECT 'q';\n",
+    "stdout": "+---+\n| l |\n+---+\n| e |\n| ́  |\n+---+\n| q |\n+---+\n"
+  },
+  {
+    "name": "box: zero-width continuation",
+    "input": ".headers on\n.mode box\n.width 1\nSELECT 'é' AS label UNION ALL SELECT 'q';\n",
+    "stdout": "┌───┐\n│ l │\n├───┤\n│ e │\n│ ́  │\n├───┤\n│ q │\n└───┘\n"
+  },
+  {
+    "name": "markdown: zero-width continuation",
+    "input": ".headers on\n.mode markdown\n.width 1\nSELECT 'é' AS label UNION ALL SELECT 'q';\n",
+    "stdout": "| l |\n|---|\n| e |\n| ́  |\n| q |\n"
+  }
+]

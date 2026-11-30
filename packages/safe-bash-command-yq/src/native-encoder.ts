@@ -256,13 +256,14 @@ export async function encodeNative(candidate: Candidate, options: EncodeOptions,
   }
   work.assertOpen();
   const doc = new yaml.Document<Node>();
-  const emptyTaggedStrings = new WeakSet<Node>();
+  const emptyTaggedStrings = new WeakMap<Node, string>();
   doc.schema.tags = doc.schema.tags.map(tag => {
     if (!tag.stringify) return tag;
     const original = tag.stringify;
     const stringify: NonNullable<import("yaml").ScalarTag["stringify"]> = (item, context, onComment, onChompKeep) => {
       const node: Node = item;
-      if (emptyTaggedStrings.has(node)) return context.inFlow || context.implicitKey ? "!!str ''" : "!!str";
+      const emptyTag = emptyTaggedStrings.get(node);
+      if (emptyTag) return context.inFlow || context.implicitKey ? `${emptyTag} ''` : emptyTag;
       if (yaml.isScalar(node) && (node.tag === "tag:yaml.org,2002:float" || node.tag === "tag:yaml.org,2002:null")) {
         const text = node.source ?? primitive(node);
         return node.type === "QUOTE_SINGLE" ? `'${text.replaceAll("'", "''")}'`
@@ -271,6 +272,7 @@ export async function encodeNative(candidate: Candidate, options: EncodeOptions,
       if (yaml.isScalar(node) && typeof node.value !== "string" && node.source) return node.source;
       if (yaml.isScalar(node) && Object.is(node.value, -0)) return "-0";
       if (yaml.isScalar(node) && typeof node.value === "string") {
+        if ((!node.type || node.type === "PLAIN") && node.value.includes("\n") && !context.inFlow && !context.implicitKey) node.type = "BLOCK_LITERAL";
         if (node.type?.startsWith("BLOCK_") && !node.value) return '""';
         // Keep control characters escaped. The YAML 1.2 emitter cannot indent
         // LS/PS as YAML 1.1 breaks, so quote them to preserve round trips.
@@ -356,11 +358,12 @@ export async function encodeNative(candidate: Candidate, options: EncodeOptions,
       }
       delete node.tag;
     }
-    if (yaml.isScalar(node) && node.value === "" && node.tag === "tag:yaml.org,2002:str"
+    if (yaml.isScalar(node) && node.value === "" && node.tag
+      && (node.tag === "tag:yaml.org,2002:str" || !node.tag.startsWith("tag:yaml.org,2002:"))
       && (!node.type || node.type === "PLAIN")) {
       // The library always puts a space after node properties, even without a
       // scalar value. Emit this empty scalar's tag as its complete representation.
-      emptyTaggedStrings.add(node);
+      emptyTaggedStrings.set(node, doc.directives!.tagString(node.tag));
       delete node.tag;
     }
     if (yaml.isScalar(node) && (node.type === "QUOTE_DOUBLE" || node.type === "QUOTE_SINGLE")) node.value = node.source ?? String(node.value);

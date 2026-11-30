@@ -3425,5 +3425,6971 @@
     "stdout": "|-\n  new\n",
     "stderr": "",
     "exitCode": 0
+  },
+  {
+    "input": "|-\n  hello\n",
+    "args": [
+      "--unwrapScalar=false",
+      "."
+    ],
+    "exitCode": 0,
+    "stdout": "|-\n  hello\n",
+    "stderr": ""
+  },
+  {
+    "input": "|-\n  hello\n",
+    "args": [
+      "--unwrapScalar=false",
+      "-I4",
+      "."
+    ],
+    "exitCode": 0,
+    "stdout": "|-\n    hello\n",
+    "stderr": ""
+  },
+  {
+    "input": "|-\n  hello\n",
+    "args": [
+      "--unwrapScalar=false",
+      "-P",
+      "."
+    ],
+    "exitCode": 0,
+    "stdout": "hello\n",
+    "stderr": ""
+  },
+  {
+    "input": "|-\n  hello\n",
+    "args": [
+      "--unwrapScalar=false",
+      "-r",
+      "."
+    ],
+    "exitCode": 0,
+    "stdout": "hello\n",
+    "stderr": ""
+  },
+  {
+    "input": "a: |-\n  hello\nb: value\n",
+    "args": [
+      "--unwrapScalar=false",
+      ".a"
+    ],
+    "exitCode": 0,
+    "stdout": "|-\n  hello\n",
+    "stderr": ""
+  },
+  {
+    "input": "a: |-\n  hello\nb: value\n",
+    "args": [
+      "--unwrapScalar=false",
+      "-I4",
+      ".a"
+    ],
+    "exitCode": 0,
+    "stdout": "|-\n    hello\n",
+    "stderr": ""
+  },
+  {
+    "input": "a: |-\n  hello\nb: value\n",
+    "args": [
+      "--unwrapScalar=false",
+      "-P",
+      ".a"
+    ],
+    "exitCode": 0,
+    "stdout": "hello\n",
+    "stderr": ""
+  },
+  {
+    "input": "a: |-\n  hello\nb: value\n",
+    "args": [
+      "--unwrapScalar=false",
+      "-r",
+      ".a"
+    ],
+    "exitCode": 0,
+    "stdout": "hello\n",
+    "stderr": ""
+  },
+  {
+    "input": "a: |-\n  hello\nb: value\n",
+    "args": [
+      "--unwrapScalar=false",
+      "."
+    ],
+    "exitCode": 0,
+    "stdout": "a: |-\n  hello\nb: value\n",
+    "stderr": ""
+  },
+  {
+    "input": "a: |-\n  hello\nb: value\n",
+    "args": [
+      "--unwrapScalar=false",
+      "-I4",
+      "."
+    ],
+    "exitCode": 0,
+    "stdout": "a: |-\n    hello\nb: value\n",
+    "stderr": ""
+  },
+  {
+    "input": "a: |-\n  hello\nb: value\n",
+    "args": [
+      "--unwrapScalar=false",
+      "-P",
+      "."
+    ],
+    "exitCode": 0,
+    "stdout": "a: hello\nb: value\n",
+    "stderr": ""
+  },
+  {
+    "input": "a: |-\n  hello\nb: value\n",
+    "args": [
+      "--unwrapScalar=false",
+      "-r",
+      "."
+    ],
+    "exitCode": 0,
+    "stdout": "a: |-\n  hello\nb: value\n",
+    "stderr": ""
+  },
+  {
+    "input": "|- # note\n  hello\n",
+    "args": [
+      "--unwrapScalar=false",
+      "."
+    ],
+    "exitCode": 0,
+    "stdout": "|- # note\n  hello\n",
+    "stderr": ""
+  },
+  {
+    "input": "|- # note\n  hello\n",
+    "args": [
+      "--unwrapScalar=false",
+      "-I4",
+      "."
+    ],
+    "exitCode": 0,
+    "stdout": "|- # note\n    hello\n",
+    "stderr": ""
+  },
+  {
+    "input": "|- # note\n  hello\n",
+    "args": [
+      "--unwrapScalar=false",
+      "-P",
+      "."
+    ],
+    "exitCode": 0,
+    "stdout": "hello # note\n",
+    "stderr": ""
+  },
+  {
+    "input": "|- # note\n  hello\n",
+    "args": [
+      "--unwrapScalar=false",
+      "-r",
+      "."
+    ],
+    "exitCode": 0,
+    "stdout": "hello\n",
+    "stderr": ""
+  },
+  {
+    "input": "a: |- # note\n  hello\nb: value\n",
+    "args": [
+      "--unwrapScalar=false",
+      ".a"
+    ],
+    "exitCode": 0,
+    "stdout": "|- # note\n  hello\n",
+    "stderr": ""
+  },
+  {
+    "input": "a: |- # note\n  hello\nb: value\n",
+    "args": [
+      "--unwrapScalar=false",
+      "-I4",
+      ".a"
+    ],
+    "exitCode": 0,
+    "stdout": "|- # note\n    hello\n",
+    "stderr": ""
+  },
+  {
+    "input": "a: |- # note\n  hello\nb: value\n",
+    "args": [
+      "--unwrapScalar=false",
+      "-P",
+      ".a"
+    ],
+    "exitCode": 0,
+    "stdout": "hello # note\n",
+    "stderr": ""
+  },
+  {
+    "input": "a: |- # note\n  hello\nb: value\n",
+    "args": [
+      "--unwrapScalar=false",
+      "-r",
+      ".a"
+    ],
+    "exitCode": 0,
+    "stdout": "hello\n",
+    "stderr": ""
+  },
+  {
+    "input": "a: |- # note\n  hello\nb: value\n",
+    "args": [
+      "--unwrapScalar=false",
+      "."
+    ],
+    "exitCode": 0,
+    "stdout": "a: |- # note\n  hello\nb: value\n",
+    "stderr": ""
+  },
+  {
+    "input": "a: |- # note\n  hello\nb: value\n",
+    "args": [
+      "--unwrapScalar=false",
+      "-I4",
+      "."
+    ],
+    "exitCode": 0,
+    "stdout": "a: |- # note\n    hello\nb: value\n",
+    "stderr": ""
+  },
+  {
+    "input": "a: |- # note\n  hello\nb: value\n",
+    "args": [
+      "--unwrapScalar=false",
+      "-P",
+      "."
+    ],
+    "exitCode": 0,
+    "stdout": "a: hello # note\nb: value\n",
+    "stderr": ""
+  },
+  {
+    "input": "a: |- # note\n  hello\nb: value\n",
+    "args": [
+      "--unwrapScalar=false",
+      "-r",
+      "."
+    ],
+    "exitCode": 0,
+    "stdout": "a: |- # note\n  hello\nb: value\n",
+    "stderr": ""
+  },
+  {
+    "input": "!custom |-\n  hello\n",
+    "args": [
+      "--unwrapScalar=false",
+      "."
+    ],
+    "exitCode": 0,
+    "stdout": "!custom |-\n  hello\n",
+    "stderr": ""
+  },
+  {
+    "input": "!custom |-\n  hello\n",
+    "args": [
+      "--unwrapScalar=false",
+      "-I4",
+      "."
+    ],
+    "exitCode": 0,
+    "stdout": "!custom |-\n    hello\n",
+    "stderr": ""
+  },
+  {
+    "input": "!custom |-\n  hello\n",
+    "args": [
+      "--unwrapScalar=false",
+      "-P",
+      "."
+    ],
+    "exitCode": 0,
+    "stdout": "!custom hello\n",
+    "stderr": ""
+  },
+  {
+    "input": "!custom |-\n  hello\n",
+    "args": [
+      "--unwrapScalar=false",
+      "-r",
+      "."
+    ],
+    "exitCode": 0,
+    "stdout": "hello\n",
+    "stderr": ""
+  },
+  {
+    "input": "a: !custom |-\n  hello\nb: value\n",
+    "args": [
+      "--unwrapScalar=false",
+      ".a"
+    ],
+    "exitCode": 0,
+    "stdout": "!custom |-\n  hello\n",
+    "stderr": ""
+  },
+  {
+    "input": "a: !custom |-\n  hello\nb: value\n",
+    "args": [
+      "--unwrapScalar=false",
+      "-I4",
+      ".a"
+    ],
+    "exitCode": 0,
+    "stdout": "!custom |-\n    hello\n",
+    "stderr": ""
+  },
+  {
+    "input": "a: !custom |-\n  hello\nb: value\n",
+    "args": [
+      "--unwrapScalar=false",
+      "-P",
+      ".a"
+    ],
+    "exitCode": 0,
+    "stdout": "!custom hello\n",
+    "stderr": ""
+  },
+  {
+    "input": "a: !custom |-\n  hello\nb: value\n",
+    "args": [
+      "--unwrapScalar=false",
+      "-r",
+      ".a"
+    ],
+    "exitCode": 0,
+    "stdout": "hello\n",
+    "stderr": ""
+  },
+  {
+    "input": "a: !custom |-\n  hello\nb: value\n",
+    "args": [
+      "--unwrapScalar=false",
+      "."
+    ],
+    "exitCode": 0,
+    "stdout": "a: !custom |-\n  hello\nb: value\n",
+    "stderr": ""
+  },
+  {
+    "input": "a: !custom |-\n  hello\nb: value\n",
+    "args": [
+      "--unwrapScalar=false",
+      "-I4",
+      "."
+    ],
+    "exitCode": 0,
+    "stdout": "a: !custom |-\n    hello\nb: value\n",
+    "stderr": ""
+  },
+  {
+    "input": "a: !custom |-\n  hello\nb: value\n",
+    "args": [
+      "--unwrapScalar=false",
+      "-P",
+      "."
+    ],
+    "exitCode": 0,
+    "stdout": "a: !custom hello\nb: value\n",
+    "stderr": ""
+  },
+  {
+    "input": "a: !custom |-\n  hello\nb: value\n",
+    "args": [
+      "--unwrapScalar=false",
+      "-r",
+      "."
+    ],
+    "exitCode": 0,
+    "stdout": "a: !custom |-\n  hello\nb: value\n",
+    "stderr": ""
+  },
+  {
+    "input": "!custom |- # note\n  hello\n",
+    "args": [
+      "--unwrapScalar=false",
+      "."
+    ],
+    "exitCode": 0,
+    "stdout": "!custom |- # note\n  hello\n",
+    "stderr": ""
+  },
+  {
+    "input": "!custom |- # note\n  hello\n",
+    "args": [
+      "--unwrapScalar=false",
+      "-I4",
+      "."
+    ],
+    "exitCode": 0,
+    "stdout": "!custom |- # note\n    hello\n",
+    "stderr": ""
+  },
+  {
+    "input": "!custom |- # note\n  hello\n",
+    "args": [
+      "--unwrapScalar=false",
+      "-P",
+      "."
+    ],
+    "exitCode": 0,
+    "stdout": "!custom hello # note\n",
+    "stderr": ""
+  },
+  {
+    "input": "!custom |- # note\n  hello\n",
+    "args": [
+      "--unwrapScalar=false",
+      "-r",
+      "."
+    ],
+    "exitCode": 0,
+    "stdout": "hello\n",
+    "stderr": ""
+  },
+  {
+    "input": "a: !custom |- # note\n  hello\nb: value\n",
+    "args": [
+      "--unwrapScalar=false",
+      ".a"
+    ],
+    "exitCode": 0,
+    "stdout": "!custom |- # note\n  hello\n",
+    "stderr": ""
+  },
+  {
+    "input": "a: !custom |- # note\n  hello\nb: value\n",
+    "args": [
+      "--unwrapScalar=false",
+      "-I4",
+      ".a"
+    ],
+    "exitCode": 0,
+    "stdout": "!custom |- # note\n    hello\n",
+    "stderr": ""
+  },
+  {
+    "input": "a: !custom |- # note\n  hello\nb: value\n",
+    "args": [
+      "--unwrapScalar=false",
+      "-P",
+      ".a"
+    ],
+    "exitCode": 0,
+    "stdout": "!custom hello # note\n",
+    "stderr": ""
+  },
+  {
+    "input": "a: !custom |- # note\n  hello\nb: value\n",
+    "args": [
+      "--unwrapScalar=false",
+      "-r",
+      ".a"
+    ],
+    "exitCode": 0,
+    "stdout": "hello\n",
+    "stderr": ""
+  },
+  {
+    "input": "a: !custom |- # note\n  hello\nb: value\n",
+    "args": [
+      "--unwrapScalar=false",
+      "."
+    ],
+    "exitCode": 0,
+    "stdout": "a: !custom |- # note\n  hello\nb: value\n",
+    "stderr": ""
+  },
+  {
+    "input": "a: !custom |- # note\n  hello\nb: value\n",
+    "args": [
+      "--unwrapScalar=false",
+      "-I4",
+      "."
+    ],
+    "exitCode": 0,
+    "stdout": "a: !custom |- # note\n    hello\nb: value\n",
+    "stderr": ""
+  },
+  {
+    "input": "a: !custom |- # note\n  hello\nb: value\n",
+    "args": [
+      "--unwrapScalar=false",
+      "-P",
+      "."
+    ],
+    "exitCode": 0,
+    "stdout": "a: !custom hello # note\nb: value\n",
+    "stderr": ""
+  },
+  {
+    "input": "a: !custom |- # note\n  hello\nb: value\n",
+    "args": [
+      "--unwrapScalar=false",
+      "-r",
+      "."
+    ],
+    "exitCode": 0,
+    "stdout": "a: !custom |- # note\n  hello\nb: value\n",
+    "stderr": ""
+  },
+  {
+    "input": "!!str |-\n  hello\n",
+    "args": [
+      "--unwrapScalar=false",
+      "."
+    ],
+    "exitCode": 0,
+    "stdout": "!!str |-\n  hello\n",
+    "stderr": ""
+  },
+  {
+    "input": "!!str |-\n  hello\n",
+    "args": [
+      "--unwrapScalar=false",
+      "-I4",
+      "."
+    ],
+    "exitCode": 0,
+    "stdout": "!!str |-\n    hello\n",
+    "stderr": ""
+  },
+  {
+    "input": "!!str |-\n  hello\n",
+    "args": [
+      "--unwrapScalar=false",
+      "-P",
+      "."
+    ],
+    "exitCode": 0,
+    "stdout": "hello\n",
+    "stderr": ""
+  },
+  {
+    "input": "!!str |-\n  hello\n",
+    "args": [
+      "--unwrapScalar=false",
+      "-r",
+      "."
+    ],
+    "exitCode": 0,
+    "stdout": "hello\n",
+    "stderr": ""
+  },
+  {
+    "input": "a: !!str |-\n  hello\nb: value\n",
+    "args": [
+      "--unwrapScalar=false",
+      ".a"
+    ],
+    "exitCode": 0,
+    "stdout": "!!str |-\n  hello\n",
+    "stderr": ""
+  },
+  {
+    "input": "a: !!str |-\n  hello\nb: value\n",
+    "args": [
+      "--unwrapScalar=false",
+      "-I4",
+      ".a"
+    ],
+    "exitCode": 0,
+    "stdout": "!!str |-\n    hello\n",
+    "stderr": ""
+  },
+  {
+    "input": "a: !!str |-\n  hello\nb: value\n",
+    "args": [
+      "--unwrapScalar=false",
+      "-P",
+      ".a"
+    ],
+    "exitCode": 0,
+    "stdout": "hello\n",
+    "stderr": ""
+  },
+  {
+    "input": "a: !!str |-\n  hello\nb: value\n",
+    "args": [
+      "--unwrapScalar=false",
+      "-r",
+      ".a"
+    ],
+    "exitCode": 0,
+    "stdout": "hello\n",
+    "stderr": ""
+  },
+  {
+    "input": "a: !!str |-\n  hello\nb: value\n",
+    "args": [
+      "--unwrapScalar=false",
+      "."
+    ],
+    "exitCode": 0,
+    "stdout": "a: !!str |-\n  hello\nb: value\n",
+    "stderr": ""
+  },
+  {
+    "input": "a: !!str |-\n  hello\nb: value\n",
+    "args": [
+      "--unwrapScalar=false",
+      "-I4",
+      "."
+    ],
+    "exitCode": 0,
+    "stdout": "a: !!str |-\n    hello\nb: value\n",
+    "stderr": ""
+  },
+  {
+    "input": "a: !!str |-\n  hello\nb: value\n",
+    "args": [
+      "--unwrapScalar=false",
+      "-P",
+      "."
+    ],
+    "exitCode": 0,
+    "stdout": "a: hello\nb: value\n",
+    "stderr": ""
+  },
+  {
+    "input": "a: !!str |-\n  hello\nb: value\n",
+    "args": [
+      "--unwrapScalar=false",
+      "-r",
+      "."
+    ],
+    "exitCode": 0,
+    "stdout": "a: !!str |-\n  hello\nb: value\n",
+    "stderr": ""
+  },
+  {
+    "input": "!!str |- # note\n  hello\n",
+    "args": [
+      "--unwrapScalar=false",
+      "."
+    ],
+    "exitCode": 0,
+    "stdout": "!!str |- # note\n  hello\n",
+    "stderr": ""
+  },
+  {
+    "input": "!!str |- # note\n  hello\n",
+    "args": [
+      "--unwrapScalar=false",
+      "-I4",
+      "."
+    ],
+    "exitCode": 0,
+    "stdout": "!!str |- # note\n    hello\n",
+    "stderr": ""
+  },
+  {
+    "input": "!!str |- # note\n  hello\n",
+    "args": [
+      "--unwrapScalar=false",
+      "-P",
+      "."
+    ],
+    "exitCode": 0,
+    "stdout": "hello # note\n",
+    "stderr": ""
+  },
+  {
+    "input": "!!str |- # note\n  hello\n",
+    "args": [
+      "--unwrapScalar=false",
+      "-r",
+      "."
+    ],
+    "exitCode": 0,
+    "stdout": "hello\n",
+    "stderr": ""
+  },
+  {
+    "input": "a: !!str |- # note\n  hello\nb: value\n",
+    "args": [
+      "--unwrapScalar=false",
+      ".a"
+    ],
+    "exitCode": 0,
+    "stdout": "!!str |- # note\n  hello\n",
+    "stderr": ""
+  },
+  {
+    "input": "a: !!str |- # note\n  hello\nb: value\n",
+    "args": [
+      "--unwrapScalar=false",
+      "-I4",
+      ".a"
+    ],
+    "exitCode": 0,
+    "stdout": "!!str |- # note\n    hello\n",
+    "stderr": ""
+  },
+  {
+    "input": "a: !!str |- # note\n  hello\nb: value\n",
+    "args": [
+      "--unwrapScalar=false",
+      "-P",
+      ".a"
+    ],
+    "exitCode": 0,
+    "stdout": "hello # note\n",
+    "stderr": ""
+  },
+  {
+    "input": "a: !!str |- # note\n  hello\nb: value\n",
+    "args": [
+      "--unwrapScalar=false",
+      "-r",
+      ".a"
+    ],
+    "exitCode": 0,
+    "stdout": "hello\n",
+    "stderr": ""
+  },
+  {
+    "input": "a: !!str |- # note\n  hello\nb: value\n",
+    "args": [
+      "--unwrapScalar=false",
+      "."
+    ],
+    "exitCode": 0,
+    "stdout": "a: !!str |- # note\n  hello\nb: value\n",
+    "stderr": ""
+  },
+  {
+    "input": "a: !!str |- # note\n  hello\nb: value\n",
+    "args": [
+      "--unwrapScalar=false",
+      "-I4",
+      "."
+    ],
+    "exitCode": 0,
+    "stdout": "a: !!str |- # note\n    hello\nb: value\n",
+    "stderr": ""
+  },
+  {
+    "input": "a: !!str |- # note\n  hello\nb: value\n",
+    "args": [
+      "--unwrapScalar=false",
+      "-P",
+      "."
+    ],
+    "exitCode": 0,
+    "stdout": "a: hello # note\nb: value\n",
+    "stderr": ""
+  },
+  {
+    "input": "a: !!str |- # note\n  hello\nb: value\n",
+    "args": [
+      "--unwrapScalar=false",
+      "-r",
+      "."
+    ],
+    "exitCode": 0,
+    "stdout": "a: !!str |- # note\n  hello\nb: value\n",
+    "stderr": ""
+  },
+  {
+    "input": "|\n  hello\n",
+    "args": [
+      "--unwrapScalar=false",
+      "."
+    ],
+    "exitCode": 0,
+    "stdout": "|\n  hello\n",
+    "stderr": ""
+  },
+  {
+    "input": "|\n  hello\n",
+    "args": [
+      "--unwrapScalar=false",
+      "-I4",
+      "."
+    ],
+    "exitCode": 0,
+    "stdout": "|\n    hello\n",
+    "stderr": ""
+  },
+  {
+    "input": "|\n  hello\n",
+    "args": [
+      "--unwrapScalar=false",
+      "-P",
+      "."
+    ],
+    "exitCode": 0,
+    "stdout": "|\n  hello\n",
+    "stderr": ""
+  },
+  {
+    "input": "|\n  hello\n",
+    "args": [
+      "--unwrapScalar=false",
+      "-r",
+      "."
+    ],
+    "exitCode": 0,
+    "stdout": "hello\n\n",
+    "stderr": ""
+  },
+  {
+    "input": "a: |\n  hello\nb: value\n",
+    "args": [
+      "--unwrapScalar=false",
+      ".a"
+    ],
+    "exitCode": 0,
+    "stdout": "|\n  hello\n",
+    "stderr": ""
+  },
+  {
+    "input": "a: |\n  hello\nb: value\n",
+    "args": [
+      "--unwrapScalar=false",
+      "-I4",
+      ".a"
+    ],
+    "exitCode": 0,
+    "stdout": "|\n    hello\n",
+    "stderr": ""
+  },
+  {
+    "input": "a: |\n  hello\nb: value\n",
+    "args": [
+      "--unwrapScalar=false",
+      "-P",
+      ".a"
+    ],
+    "exitCode": 0,
+    "stdout": "|\n  hello\n",
+    "stderr": ""
+  },
+  {
+    "input": "a: |\n  hello\nb: value\n",
+    "args": [
+      "--unwrapScalar=false",
+      "-r",
+      ".a"
+    ],
+    "exitCode": 0,
+    "stdout": "hello\n\n",
+    "stderr": ""
+  },
+  {
+    "input": "a: |\n  hello\nb: value\n",
+    "args": [
+      "--unwrapScalar=false",
+      "."
+    ],
+    "exitCode": 0,
+    "stdout": "a: |\n  hello\nb: value\n",
+    "stderr": ""
+  },
+  {
+    "input": "a: |\n  hello\nb: value\n",
+    "args": [
+      "--unwrapScalar=false",
+      "-I4",
+      "."
+    ],
+    "exitCode": 0,
+    "stdout": "a: |\n    hello\nb: value\n",
+    "stderr": ""
+  },
+  {
+    "input": "a: |\n  hello\nb: value\n",
+    "args": [
+      "--unwrapScalar=false",
+      "-P",
+      "."
+    ],
+    "exitCode": 0,
+    "stdout": "a: |\n  hello\nb: value\n",
+    "stderr": ""
+  },
+  {
+    "input": "a: |\n  hello\nb: value\n",
+    "args": [
+      "--unwrapScalar=false",
+      "-r",
+      "."
+    ],
+    "exitCode": 0,
+    "stdout": "a: |\n  hello\nb: value\n",
+    "stderr": ""
+  },
+  {
+    "input": "| # note\n  hello\n",
+    "args": [
+      "--unwrapScalar=false",
+      "."
+    ],
+    "exitCode": 0,
+    "stdout": "| # note\n  hello\n",
+    "stderr": ""
+  },
+  {
+    "input": "| # note\n  hello\n",
+    "args": [
+      "--unwrapScalar=false",
+      "-I4",
+      "."
+    ],
+    "exitCode": 0,
+    "stdout": "| # note\n    hello\n",
+    "stderr": ""
+  },
+  {
+    "input": "| # note\n  hello\n",
+    "args": [
+      "--unwrapScalar=false",
+      "-P",
+      "."
+    ],
+    "exitCode": 0,
+    "stdout": "| # note\n  hello\n",
+    "stderr": ""
+  },
+  {
+    "input": "| # note\n  hello\n",
+    "args": [
+      "--unwrapScalar=false",
+      "-r",
+      "."
+    ],
+    "exitCode": 0,
+    "stdout": "hello\n\n",
+    "stderr": ""
+  },
+  {
+    "input": "a: | # note\n  hello\nb: value\n",
+    "args": [
+      "--unwrapScalar=false",
+      ".a"
+    ],
+    "exitCode": 0,
+    "stdout": "| # note\n  hello\n",
+    "stderr": ""
+  },
+  {
+    "input": "a: | # note\n  hello\nb: value\n",
+    "args": [
+      "--unwrapScalar=false",
+      "-I4",
+      ".a"
+    ],
+    "exitCode": 0,
+    "stdout": "| # note\n    hello\n",
+    "stderr": ""
+  },
+  {
+    "input": "a: | # note\n  hello\nb: value\n",
+    "args": [
+      "--unwrapScalar=false",
+      "-P",
+      ".a"
+    ],
+    "exitCode": 0,
+    "stdout": "| # note\n  hello\n",
+    "stderr": ""
+  },
+  {
+    "input": "a: | # note\n  hello\nb: value\n",
+    "args": [
+      "--unwrapScalar=false",
+      "-r",
+      ".a"
+    ],
+    "exitCode": 0,
+    "stdout": "hello\n\n",
+    "stderr": ""
+  },
+  {
+    "input": "a: | # note\n  hello\nb: value\n",
+    "args": [
+      "--unwrapScalar=false",
+      "."
+    ],
+    "exitCode": 0,
+    "stdout": "a: | # note\n  hello\nb: value\n",
+    "stderr": ""
+  },
+  {
+    "input": "a: | # note\n  hello\nb: value\n",
+    "args": [
+      "--unwrapScalar=false",
+      "-I4",
+      "."
+    ],
+    "exitCode": 0,
+    "stdout": "a: | # note\n    hello\nb: value\n",
+    "stderr": ""
+  },
+  {
+    "input": "a: | # note\n  hello\nb: value\n",
+    "args": [
+      "--unwrapScalar=false",
+      "-P",
+      "."
+    ],
+    "exitCode": 0,
+    "stdout": "a: | # note\n  hello\nb: value\n",
+    "stderr": ""
+  },
+  {
+    "input": "a: | # note\n  hello\nb: value\n",
+    "args": [
+      "--unwrapScalar=false",
+      "-r",
+      "."
+    ],
+    "exitCode": 0,
+    "stdout": "a: | # note\n  hello\nb: value\n",
+    "stderr": ""
+  },
+  {
+    "input": "!custom |\n  hello\n",
+    "args": [
+      "--unwrapScalar=false",
+      "."
+    ],
+    "exitCode": 0,
+    "stdout": "!custom |\n  hello\n",
+    "stderr": ""
+  },
+  {
+    "input": "!custom |\n  hello\n",
+    "args": [
+      "--unwrapScalar=false",
+      "-I4",
+      "."
+    ],
+    "exitCode": 0,
+    "stdout": "!custom |\n    hello\n",
+    "stderr": ""
+  },
+  {
+    "input": "!custom |\n  hello\n",
+    "args": [
+      "--unwrapScalar=false",
+      "-P",
+      "."
+    ],
+    "exitCode": 0,
+    "stdout": "!custom |\n  hello\n",
+    "stderr": ""
+  },
+  {
+    "input": "!custom |\n  hello\n",
+    "args": [
+      "--unwrapScalar=false",
+      "-r",
+      "."
+    ],
+    "exitCode": 0,
+    "stdout": "hello\n\n",
+    "stderr": ""
+  },
+  {
+    "input": "a: !custom |\n  hello\nb: value\n",
+    "args": [
+      "--unwrapScalar=false",
+      ".a"
+    ],
+    "exitCode": 0,
+    "stdout": "!custom |\n  hello\n",
+    "stderr": ""
+  },
+  {
+    "input": "a: !custom |\n  hello\nb: value\n",
+    "args": [
+      "--unwrapScalar=false",
+      "-I4",
+      ".a"
+    ],
+    "exitCode": 0,
+    "stdout": "!custom |\n    hello\n",
+    "stderr": ""
+  },
+  {
+    "input": "a: !custom |\n  hello\nb: value\n",
+    "args": [
+      "--unwrapScalar=false",
+      "-P",
+      ".a"
+    ],
+    "exitCode": 0,
+    "stdout": "!custom |\n  hello\n",
+    "stderr": ""
+  },
+  {
+    "input": "a: !custom |\n  hello\nb: value\n",
+    "args": [
+      "--unwrapScalar=false",
+      "-r",
+      ".a"
+    ],
+    "exitCode": 0,
+    "stdout": "hello\n\n",
+    "stderr": ""
+  },
+  {
+    "input": "a: !custom |\n  hello\nb: value\n",
+    "args": [
+      "--unwrapScalar=false",
+      "."
+    ],
+    "exitCode": 0,
+    "stdout": "a: !custom |\n  hello\nb: value\n",
+    "stderr": ""
+  },
+  {
+    "input": "a: !custom |\n  hello\nb: value\n",
+    "args": [
+      "--unwrapScalar=false",
+      "-I4",
+      "."
+    ],
+    "exitCode": 0,
+    "stdout": "a: !custom |\n    hello\nb: value\n",
+    "stderr": ""
+  },
+  {
+    "input": "a: !custom |\n  hello\nb: value\n",
+    "args": [
+      "--unwrapScalar=false",
+      "-P",
+      "."
+    ],
+    "exitCode": 0,
+    "stdout": "a: !custom |\n  hello\nb: value\n",
+    "stderr": ""
+  },
+  {
+    "input": "a: !custom |\n  hello\nb: value\n",
+    "args": [
+      "--unwrapScalar=false",
+      "-r",
+      "."
+    ],
+    "exitCode": 0,
+    "stdout": "a: !custom |\n  hello\nb: value\n",
+    "stderr": ""
+  },
+  {
+    "input": "!custom | # note\n  hello\n",
+    "args": [
+      "--unwrapScalar=false",
+      "."
+    ],
+    "exitCode": 0,
+    "stdout": "!custom | # note\n  hello\n",
+    "stderr": ""
+  },
+  {
+    "input": "!custom | # note\n  hello\n",
+    "args": [
+      "--unwrapScalar=false",
+      "-I4",
+      "."
+    ],
+    "exitCode": 0,
+    "stdout": "!custom | # note\n    hello\n",
+    "stderr": ""
+  },
+  {
+    "input": "!custom | # note\n  hello\n",
+    "args": [
+      "--unwrapScalar=false",
+      "-P",
+      "."
+    ],
+    "exitCode": 0,
+    "stdout": "!custom | # note\n  hello\n",
+    "stderr": ""
+  },
+  {
+    "input": "!custom | # note\n  hello\n",
+    "args": [
+      "--unwrapScalar=false",
+      "-r",
+      "."
+    ],
+    "exitCode": 0,
+    "stdout": "hello\n\n",
+    "stderr": ""
+  },
+  {
+    "input": "a: !custom | # note\n  hello\nb: value\n",
+    "args": [
+      "--unwrapScalar=false",
+      ".a"
+    ],
+    "exitCode": 0,
+    "stdout": "!custom | # note\n  hello\n",
+    "stderr": ""
+  },
+  {
+    "input": "a: !custom | # note\n  hello\nb: value\n",
+    "args": [
+      "--unwrapScalar=false",
+      "-I4",
+      ".a"
+    ],
+    "exitCode": 0,
+    "stdout": "!custom | # note\n    hello\n",
+    "stderr": ""
+  },
+  {
+    "input": "a: !custom | # note\n  hello\nb: value\n",
+    "args": [
+      "--unwrapScalar=false",
+      "-P",
+      ".a"
+    ],
+    "exitCode": 0,
+    "stdout": "!custom | # note\n  hello\n",
+    "stderr": ""
+  },
+  {
+    "input": "a: !custom | # note\n  hello\nb: value\n",
+    "args": [
+      "--unwrapScalar=false",
+      "-r",
+      ".a"
+    ],
+    "exitCode": 0,
+    "stdout": "hello\n\n",
+    "stderr": ""
+  },
+  {
+    "input": "a: !custom | # note\n  hello\nb: value\n",
+    "args": [
+      "--unwrapScalar=false",
+      "."
+    ],
+    "exitCode": 0,
+    "stdout": "a: !custom | # note\n  hello\nb: value\n",
+    "stderr": ""
+  },
+  {
+    "input": "a: !custom | # note\n  hello\nb: value\n",
+    "args": [
+      "--unwrapScalar=false",
+      "-I4",
+      "."
+    ],
+    "exitCode": 0,
+    "stdout": "a: !custom | # note\n    hello\nb: value\n",
+    "stderr": ""
+  },
+  {
+    "input": "a: !custom | # note\n  hello\nb: value\n",
+    "args": [
+      "--unwrapScalar=false",
+      "-P",
+      "."
+    ],
+    "exitCode": 0,
+    "stdout": "a: !custom | # note\n  hello\nb: value\n",
+    "stderr": ""
+  },
+  {
+    "input": "a: !custom | # note\n  hello\nb: value\n",
+    "args": [
+      "--unwrapScalar=false",
+      "-r",
+      "."
+    ],
+    "exitCode": 0,
+    "stdout": "a: !custom | # note\n  hello\nb: value\n",
+    "stderr": ""
+  },
+  {
+    "input": "!!str |\n  hello\n",
+    "args": [
+      "--unwrapScalar=false",
+      "."
+    ],
+    "exitCode": 0,
+    "stdout": "!!str |\n  hello\n",
+    "stderr": ""
+  },
+  {
+    "input": "!!str |\n  hello\n",
+    "args": [
+      "--unwrapScalar=false",
+      "-I4",
+      "."
+    ],
+    "exitCode": 0,
+    "stdout": "!!str |\n    hello\n",
+    "stderr": ""
+  },
+  {
+    "input": "!!str |\n  hello\n",
+    "args": [
+      "--unwrapScalar=false",
+      "-P",
+      "."
+    ],
+    "exitCode": 0,
+    "stdout": "|\n  hello\n",
+    "stderr": ""
+  },
+  {
+    "input": "!!str |\n  hello\n",
+    "args": [
+      "--unwrapScalar=false",
+      "-r",
+      "."
+    ],
+    "exitCode": 0,
+    "stdout": "hello\n\n",
+    "stderr": ""
+  },
+  {
+    "input": "a: !!str |\n  hello\nb: value\n",
+    "args": [
+      "--unwrapScalar=false",
+      ".a"
+    ],
+    "exitCode": 0,
+    "stdout": "!!str |\n  hello\n",
+    "stderr": ""
+  },
+  {
+    "input": "a: !!str |\n  hello\nb: value\n",
+    "args": [
+      "--unwrapScalar=false",
+      "-I4",
+      ".a"
+    ],
+    "exitCode": 0,
+    "stdout": "!!str |\n    hello\n",
+    "stderr": ""
+  },
+  {
+    "input": "a: !!str |\n  hello\nb: value\n",
+    "args": [
+      "--unwrapScalar=false",
+      "-P",
+      ".a"
+    ],
+    "exitCode": 0,
+    "stdout": "|\n  hello\n",
+    "stderr": ""
+  },
+  {
+    "input": "a: !!str |\n  hello\nb: value\n",
+    "args": [
+      "--unwrapScalar=false",
+      "-r",
+      ".a"
+    ],
+    "exitCode": 0,
+    "stdout": "hello\n\n",
+    "stderr": ""
+  },
+  {
+    "input": "a: !!str |\n  hello\nb: value\n",
+    "args": [
+      "--unwrapScalar=false",
+      "."
+    ],
+    "exitCode": 0,
+    "stdout": "a: !!str |\n  hello\nb: value\n",
+    "stderr": ""
+  },
+  {
+    "input": "a: !!str |\n  hello\nb: value\n",
+    "args": [
+      "--unwrapScalar=false",
+      "-I4",
+      "."
+    ],
+    "exitCode": 0,
+    "stdout": "a: !!str |\n    hello\nb: value\n",
+    "stderr": ""
+  },
+  {
+    "input": "a: !!str |\n  hello\nb: value\n",
+    "args": [
+      "--unwrapScalar=false",
+      "-P",
+      "."
+    ],
+    "exitCode": 0,
+    "stdout": "a: |\n  hello\nb: value\n",
+    "stderr": ""
+  },
+  {
+    "input": "a: !!str |\n  hello\nb: value\n",
+    "args": [
+      "--unwrapScalar=false",
+      "-r",
+      "."
+    ],
+    "exitCode": 0,
+    "stdout": "a: !!str |\n  hello\nb: value\n",
+    "stderr": ""
+  },
+  {
+    "input": "!!str | # note\n  hello\n",
+    "args": [
+      "--unwrapScalar=false",
+      "."
+    ],
+    "exitCode": 0,
+    "stdout": "!!str | # note\n  hello\n",
+    "stderr": ""
+  },
+  {
+    "input": "!!str | # note\n  hello\n",
+    "args": [
+      "--unwrapScalar=false",
+      "-I4",
+      "."
+    ],
+    "exitCode": 0,
+    "stdout": "!!str | # note\n    hello\n",
+    "stderr": ""
+  },
+  {
+    "input": "!!str | # note\n  hello\n",
+    "args": [
+      "--unwrapScalar=false",
+      "-P",
+      "."
+    ],
+    "exitCode": 0,
+    "stdout": "| # note\n  hello\n",
+    "stderr": ""
+  },
+  {
+    "input": "!!str | # note\n  hello\n",
+    "args": [
+      "--unwrapScalar=false",
+      "-r",
+      "."
+    ],
+    "exitCode": 0,
+    "stdout": "hello\n\n",
+    "stderr": ""
+  },
+  {
+    "input": "a: !!str | # note\n  hello\nb: value\n",
+    "args": [
+      "--unwrapScalar=false",
+      ".a"
+    ],
+    "exitCode": 0,
+    "stdout": "!!str | # note\n  hello\n",
+    "stderr": ""
+  },
+  {
+    "input": "a: !!str | # note\n  hello\nb: value\n",
+    "args": [
+      "--unwrapScalar=false",
+      "-I4",
+      ".a"
+    ],
+    "exitCode": 0,
+    "stdout": "!!str | # note\n    hello\n",
+    "stderr": ""
+  },
+  {
+    "input": "a: !!str | # note\n  hello\nb: value\n",
+    "args": [
+      "--unwrapScalar=false",
+      "-P",
+      ".a"
+    ],
+    "exitCode": 0,
+    "stdout": "| # note\n  hello\n",
+    "stderr": ""
+  },
+  {
+    "input": "a: !!str | # note\n  hello\nb: value\n",
+    "args": [
+      "--unwrapScalar=false",
+      "-r",
+      ".a"
+    ],
+    "exitCode": 0,
+    "stdout": "hello\n\n",
+    "stderr": ""
+  },
+  {
+    "input": "a: !!str | # note\n  hello\nb: value\n",
+    "args": [
+      "--unwrapScalar=false",
+      "."
+    ],
+    "exitCode": 0,
+    "stdout": "a: !!str | # note\n  hello\nb: value\n",
+    "stderr": ""
+  },
+  {
+    "input": "a: !!str | # note\n  hello\nb: value\n",
+    "args": [
+      "--unwrapScalar=false",
+      "-I4",
+      "."
+    ],
+    "exitCode": 0,
+    "stdout": "a: !!str | # note\n    hello\nb: value\n",
+    "stderr": ""
+  },
+  {
+    "input": "a: !!str | # note\n  hello\nb: value\n",
+    "args": [
+      "--unwrapScalar=false",
+      "-P",
+      "."
+    ],
+    "exitCode": 0,
+    "stdout": "a: | # note\n  hello\nb: value\n",
+    "stderr": ""
+  },
+  {
+    "input": "a: !!str | # note\n  hello\nb: value\n",
+    "args": [
+      "--unwrapScalar=false",
+      "-r",
+      "."
+    ],
+    "exitCode": 0,
+    "stdout": "a: !!str | # note\n  hello\nb: value\n",
+    "stderr": ""
+  },
+  {
+    "input": "|+\n  hello\n\n",
+    "args": [
+      "--unwrapScalar=false",
+      "."
+    ],
+    "exitCode": 0,
+    "stdout": "|+\n  hello\n\n",
+    "stderr": ""
+  },
+  {
+    "input": "|+\n  hello\n\n",
+    "args": [
+      "--unwrapScalar=false",
+      "-I4",
+      "."
+    ],
+    "exitCode": 0,
+    "stdout": "|+\n    hello\n\n",
+    "stderr": ""
+  },
+  {
+    "input": "|+\n  hello\n\n",
+    "args": [
+      "--unwrapScalar=false",
+      "-P",
+      "."
+    ],
+    "exitCode": 0,
+    "stdout": "|+\n  hello\n\n",
+    "stderr": ""
+  },
+  {
+    "input": "|+\n  hello\n\n",
+    "args": [
+      "--unwrapScalar=false",
+      "-r",
+      "."
+    ],
+    "exitCode": 0,
+    "stdout": "hello\n\n\n",
+    "stderr": ""
+  },
+  {
+    "input": "a: |+\n  hello\n\nb: value\n",
+    "args": [
+      "--unwrapScalar=false",
+      ".a"
+    ],
+    "exitCode": 0,
+    "stdout": "|+\n  hello\n\n",
+    "stderr": ""
+  },
+  {
+    "input": "a: |+\n  hello\n\nb: value\n",
+    "args": [
+      "--unwrapScalar=false",
+      "-I4",
+      ".a"
+    ],
+    "exitCode": 0,
+    "stdout": "|+\n    hello\n\n",
+    "stderr": ""
+  },
+  {
+    "input": "a: |+\n  hello\n\nb: value\n",
+    "args": [
+      "--unwrapScalar=false",
+      "-P",
+      ".a"
+    ],
+    "exitCode": 0,
+    "stdout": "|+\n  hello\n\n",
+    "stderr": ""
+  },
+  {
+    "input": "a: |+\n  hello\n\nb: value\n",
+    "args": [
+      "--unwrapScalar=false",
+      "-r",
+      ".a"
+    ],
+    "exitCode": 0,
+    "stdout": "hello\n\n\n",
+    "stderr": ""
+  },
+  {
+    "input": "a: |+\n  hello\n\nb: value\n",
+    "args": [
+      "--unwrapScalar=false",
+      "."
+    ],
+    "exitCode": 0,
+    "stdout": "a: |+\n  hello\n\nb: value\n",
+    "stderr": ""
+  },
+  {
+    "input": "a: |+\n  hello\n\nb: value\n",
+    "args": [
+      "--unwrapScalar=false",
+      "-I4",
+      "."
+    ],
+    "exitCode": 0,
+    "stdout": "a: |+\n    hello\n\nb: value\n",
+    "stderr": ""
+  },
+  {
+    "input": "a: |+\n  hello\n\nb: value\n",
+    "args": [
+      "--unwrapScalar=false",
+      "-P",
+      "."
+    ],
+    "exitCode": 0,
+    "stdout": "a: |+\n  hello\n\nb: value\n",
+    "stderr": ""
+  },
+  {
+    "input": "a: |+\n  hello\n\nb: value\n",
+    "args": [
+      "--unwrapScalar=false",
+      "-r",
+      "."
+    ],
+    "exitCode": 0,
+    "stdout": "a: |+\n  hello\n\nb: value\n",
+    "stderr": ""
+  },
+  {
+    "input": "|+ # note\n  hello\n\n",
+    "args": [
+      "--unwrapScalar=false",
+      "."
+    ],
+    "exitCode": 0,
+    "stdout": "|+ # note\n  hello\n\n",
+    "stderr": ""
+  },
+  {
+    "input": "|+ # note\n  hello\n\n",
+    "args": [
+      "--unwrapScalar=false",
+      "-I4",
+      "."
+    ],
+    "exitCode": 0,
+    "stdout": "|+ # note\n    hello\n\n",
+    "stderr": ""
+  },
+  {
+    "input": "|+ # note\n  hello\n\n",
+    "args": [
+      "--unwrapScalar=false",
+      "-P",
+      "."
+    ],
+    "exitCode": 0,
+    "stdout": "|+ # note\n  hello\n\n",
+    "stderr": ""
+  },
+  {
+    "input": "|+ # note\n  hello\n\n",
+    "args": [
+      "--unwrapScalar=false",
+      "-r",
+      "."
+    ],
+    "exitCode": 0,
+    "stdout": "hello\n\n\n",
+    "stderr": ""
+  },
+  {
+    "input": "a: |+ # note\n  hello\n\nb: value\n",
+    "args": [
+      "--unwrapScalar=false",
+      ".a"
+    ],
+    "exitCode": 0,
+    "stdout": "|+ # note\n  hello\n\n",
+    "stderr": ""
+  },
+  {
+    "input": "a: |+ # note\n  hello\n\nb: value\n",
+    "args": [
+      "--unwrapScalar=false",
+      "-I4",
+      ".a"
+    ],
+    "exitCode": 0,
+    "stdout": "|+ # note\n    hello\n\n",
+    "stderr": ""
+  },
+  {
+    "input": "a: |+ # note\n  hello\n\nb: value\n",
+    "args": [
+      "--unwrapScalar=false",
+      "-P",
+      ".a"
+    ],
+    "exitCode": 0,
+    "stdout": "|+ # note\n  hello\n\n",
+    "stderr": ""
+  },
+  {
+    "input": "a: |+ # note\n  hello\n\nb: value\n",
+    "args": [
+      "--unwrapScalar=false",
+      "-r",
+      ".a"
+    ],
+    "exitCode": 0,
+    "stdout": "hello\n\n\n",
+    "stderr": ""
+  },
+  {
+    "input": "a: |+ # note\n  hello\n\nb: value\n",
+    "args": [
+      "--unwrapScalar=false",
+      "."
+    ],
+    "exitCode": 0,
+    "stdout": "a: |+ # note\n  hello\n\nb: value\n",
+    "stderr": ""
+  },
+  {
+    "input": "a: |+ # note\n  hello\n\nb: value\n",
+    "args": [
+      "--unwrapScalar=false",
+      "-I4",
+      "."
+    ],
+    "exitCode": 0,
+    "stdout": "a: |+ # note\n    hello\n\nb: value\n",
+    "stderr": ""
+  },
+  {
+    "input": "a: |+ # note\n  hello\n\nb: value\n",
+    "args": [
+      "--unwrapScalar=false",
+      "-P",
+      "."
+    ],
+    "exitCode": 0,
+    "stdout": "a: |+ # note\n  hello\n\nb: value\n",
+    "stderr": ""
+  },
+  {
+    "input": "a: |+ # note\n  hello\n\nb: value\n",
+    "args": [
+      "--unwrapScalar=false",
+      "-r",
+      "."
+    ],
+    "exitCode": 0,
+    "stdout": "a: |+ # note\n  hello\n\nb: value\n",
+    "stderr": ""
+  },
+  {
+    "input": "!custom |+\n  hello\n\n",
+    "args": [
+      "--unwrapScalar=false",
+      "."
+    ],
+    "exitCode": 0,
+    "stdout": "!custom |+\n  hello\n\n",
+    "stderr": ""
+  },
+  {
+    "input": "!custom |+\n  hello\n\n",
+    "args": [
+      "--unwrapScalar=false",
+      "-I4",
+      "."
+    ],
+    "exitCode": 0,
+    "stdout": "!custom |+\n    hello\n\n",
+    "stderr": ""
+  },
+  {
+    "input": "!custom |+\n  hello\n\n",
+    "args": [
+      "--unwrapScalar=false",
+      "-P",
+      "."
+    ],
+    "exitCode": 0,
+    "stdout": "!custom |+\n  hello\n\n",
+    "stderr": ""
+  },
+  {
+    "input": "!custom |+\n  hello\n\n",
+    "args": [
+      "--unwrapScalar=false",
+      "-r",
+      "."
+    ],
+    "exitCode": 0,
+    "stdout": "hello\n\n\n",
+    "stderr": ""
+  },
+  {
+    "input": "a: !custom |+\n  hello\n\nb: value\n",
+    "args": [
+      "--unwrapScalar=false",
+      ".a"
+    ],
+    "exitCode": 0,
+    "stdout": "!custom |+\n  hello\n\n",
+    "stderr": ""
+  },
+  {
+    "input": "a: !custom |+\n  hello\n\nb: value\n",
+    "args": [
+      "--unwrapScalar=false",
+      "-I4",
+      ".a"
+    ],
+    "exitCode": 0,
+    "stdout": "!custom |+\n    hello\n\n",
+    "stderr": ""
+  },
+  {
+    "input": "a: !custom |+\n  hello\n\nb: value\n",
+    "args": [
+      "--unwrapScalar=false",
+      "-P",
+      ".a"
+    ],
+    "exitCode": 0,
+    "stdout": "!custom |+\n  hello\n\n",
+    "stderr": ""
+  },
+  {
+    "input": "a: !custom |+\n  hello\n\nb: value\n",
+    "args": [
+      "--unwrapScalar=false",
+      "-r",
+      ".a"
+    ],
+    "exitCode": 0,
+    "stdout": "hello\n\n\n",
+    "stderr": ""
+  },
+  {
+    "input": "a: !custom |+\n  hello\n\nb: value\n",
+    "args": [
+      "--unwrapScalar=false",
+      "."
+    ],
+    "exitCode": 0,
+    "stdout": "a: !custom |+\n  hello\n\nb: value\n",
+    "stderr": ""
+  },
+  {
+    "input": "a: !custom |+\n  hello\n\nb: value\n",
+    "args": [
+      "--unwrapScalar=false",
+      "-I4",
+      "."
+    ],
+    "exitCode": 0,
+    "stdout": "a: !custom |+\n    hello\n\nb: value\n",
+    "stderr": ""
+  },
+  {
+    "input": "a: !custom |+\n  hello\n\nb: value\n",
+    "args": [
+      "--unwrapScalar=false",
+      "-P",
+      "."
+    ],
+    "exitCode": 0,
+    "stdout": "a: !custom |+\n  hello\n\nb: value\n",
+    "stderr": ""
+  },
+  {
+    "input": "a: !custom |+\n  hello\n\nb: value\n",
+    "args": [
+      "--unwrapScalar=false",
+      "-r",
+      "."
+    ],
+    "exitCode": 0,
+    "stdout": "a: !custom |+\n  hello\n\nb: value\n",
+    "stderr": ""
+  },
+  {
+    "input": "!custom |+ # note\n  hello\n\n",
+    "args": [
+      "--unwrapScalar=false",
+      "."
+    ],
+    "exitCode": 0,
+    "stdout": "!custom |+ # note\n  hello\n\n",
+    "stderr": ""
+  },
+  {
+    "input": "!custom |+ # note\n  hello\n\n",
+    "args": [
+      "--unwrapScalar=false",
+      "-I4",
+      "."
+    ],
+    "exitCode": 0,
+    "stdout": "!custom |+ # note\n    hello\n\n",
+    "stderr": ""
+  },
+  {
+    "input": "!custom |+ # note\n  hello\n\n",
+    "args": [
+      "--unwrapScalar=false",
+      "-P",
+      "."
+    ],
+    "exitCode": 0,
+    "stdout": "!custom |+ # note\n  hello\n\n",
+    "stderr": ""
+  },
+  {
+    "input": "!custom |+ # note\n  hello\n\n",
+    "args": [
+      "--unwrapScalar=false",
+      "-r",
+      "."
+    ],
+    "exitCode": 0,
+    "stdout": "hello\n\n\n",
+    "stderr": ""
+  },
+  {
+    "input": "a: !custom |+ # note\n  hello\n\nb: value\n",
+    "args": [
+      "--unwrapScalar=false",
+      ".a"
+    ],
+    "exitCode": 0,
+    "stdout": "!custom |+ # note\n  hello\n\n",
+    "stderr": ""
+  },
+  {
+    "input": "a: !custom |+ # note\n  hello\n\nb: value\n",
+    "args": [
+      "--unwrapScalar=false",
+      "-I4",
+      ".a"
+    ],
+    "exitCode": 0,
+    "stdout": "!custom |+ # note\n    hello\n\n",
+    "stderr": ""
+  },
+  {
+    "input": "a: !custom |+ # note\n  hello\n\nb: value\n",
+    "args": [
+      "--unwrapScalar=false",
+      "-P",
+      ".a"
+    ],
+    "exitCode": 0,
+    "stdout": "!custom |+ # note\n  hello\n\n",
+    "stderr": ""
+  },
+  {
+    "input": "a: !custom |+ # note\n  hello\n\nb: value\n",
+    "args": [
+      "--unwrapScalar=false",
+      "-r",
+      ".a"
+    ],
+    "exitCode": 0,
+    "stdout": "hello\n\n\n",
+    "stderr": ""
+  },
+  {
+    "input": "a: !custom |+ # note\n  hello\n\nb: value\n",
+    "args": [
+      "--unwrapScalar=false",
+      "."
+    ],
+    "exitCode": 0,
+    "stdout": "a: !custom |+ # note\n  hello\n\nb: value\n",
+    "stderr": ""
+  },
+  {
+    "input": "a: !custom |+ # note\n  hello\n\nb: value\n",
+    "args": [
+      "--unwrapScalar=false",
+      "-I4",
+      "."
+    ],
+    "exitCode": 0,
+    "stdout": "a: !custom |+ # note\n    hello\n\nb: value\n",
+    "stderr": ""
+  },
+  {
+    "input": "a: !custom |+ # note\n  hello\n\nb: value\n",
+    "args": [
+      "--unwrapScalar=false",
+      "-P",
+      "."
+    ],
+    "exitCode": 0,
+    "stdout": "a: !custom |+ # note\n  hello\n\nb: value\n",
+    "stderr": ""
+  },
+  {
+    "input": "a: !custom |+ # note\n  hello\n\nb: value\n",
+    "args": [
+      "--unwrapScalar=false",
+      "-r",
+      "."
+    ],
+    "exitCode": 0,
+    "stdout": "a: !custom |+ # note\n  hello\n\nb: value\n",
+    "stderr": ""
+  },
+  {
+    "input": "!!str |+\n  hello\n\n",
+    "args": [
+      "--unwrapScalar=false",
+      "."
+    ],
+    "exitCode": 0,
+    "stdout": "!!str |+\n  hello\n\n",
+    "stderr": ""
+  },
+  {
+    "input": "!!str |+\n  hello\n\n",
+    "args": [
+      "--unwrapScalar=false",
+      "-I4",
+      "."
+    ],
+    "exitCode": 0,
+    "stdout": "!!str |+\n    hello\n\n",
+    "stderr": ""
+  },
+  {
+    "input": "!!str |+\n  hello\n\n",
+    "args": [
+      "--unwrapScalar=false",
+      "-P",
+      "."
+    ],
+    "exitCode": 0,
+    "stdout": "|+\n  hello\n\n",
+    "stderr": ""
+  },
+  {
+    "input": "!!str |+\n  hello\n\n",
+    "args": [
+      "--unwrapScalar=false",
+      "-r",
+      "."
+    ],
+    "exitCode": 0,
+    "stdout": "hello\n\n\n",
+    "stderr": ""
+  },
+  {
+    "input": "a: !!str |+\n  hello\n\nb: value\n",
+    "args": [
+      "--unwrapScalar=false",
+      ".a"
+    ],
+    "exitCode": 0,
+    "stdout": "!!str |+\n  hello\n\n",
+    "stderr": ""
+  },
+  {
+    "input": "a: !!str |+\n  hello\n\nb: value\n",
+    "args": [
+      "--unwrapScalar=false",
+      "-I4",
+      ".a"
+    ],
+    "exitCode": 0,
+    "stdout": "!!str |+\n    hello\n\n",
+    "stderr": ""
+  },
+  {
+    "input": "a: !!str |+\n  hello\n\nb: value\n",
+    "args": [
+      "--unwrapScalar=false",
+      "-P",
+      ".a"
+    ],
+    "exitCode": 0,
+    "stdout": "|+\n  hello\n\n",
+    "stderr": ""
+  },
+  {
+    "input": "a: !!str |+\n  hello\n\nb: value\n",
+    "args": [
+      "--unwrapScalar=false",
+      "-r",
+      ".a"
+    ],
+    "exitCode": 0,
+    "stdout": "hello\n\n\n",
+    "stderr": ""
+  },
+  {
+    "input": "a: !!str |+\n  hello\n\nb: value\n",
+    "args": [
+      "--unwrapScalar=false",
+      "."
+    ],
+    "exitCode": 0,
+    "stdout": "a: !!str |+\n  hello\n\nb: value\n",
+    "stderr": ""
+  },
+  {
+    "input": "a: !!str |+\n  hello\n\nb: value\n",
+    "args": [
+      "--unwrapScalar=false",
+      "-I4",
+      "."
+    ],
+    "exitCode": 0,
+    "stdout": "a: !!str |+\n    hello\n\nb: value\n",
+    "stderr": ""
+  },
+  {
+    "input": "a: !!str |+\n  hello\n\nb: value\n",
+    "args": [
+      "--unwrapScalar=false",
+      "-P",
+      "."
+    ],
+    "exitCode": 0,
+    "stdout": "a: |+\n  hello\n\nb: value\n",
+    "stderr": ""
+  },
+  {
+    "input": "a: !!str |+\n  hello\n\nb: value\n",
+    "args": [
+      "--unwrapScalar=false",
+      "-r",
+      "."
+    ],
+    "exitCode": 0,
+    "stdout": "a: !!str |+\n  hello\n\nb: value\n",
+    "stderr": ""
+  },
+  {
+    "input": "!!str |+ # note\n  hello\n\n",
+    "args": [
+      "--unwrapScalar=false",
+      "."
+    ],
+    "exitCode": 0,
+    "stdout": "!!str |+ # note\n  hello\n\n",
+    "stderr": ""
+  },
+  {
+    "input": "!!str |+ # note\n  hello\n\n",
+    "args": [
+      "--unwrapScalar=false",
+      "-I4",
+      "."
+    ],
+    "exitCode": 0,
+    "stdout": "!!str |+ # note\n    hello\n\n",
+    "stderr": ""
+  },
+  {
+    "input": "!!str |+ # note\n  hello\n\n",
+    "args": [
+      "--unwrapScalar=false",
+      "-P",
+      "."
+    ],
+    "exitCode": 0,
+    "stdout": "|+ # note\n  hello\n\n",
+    "stderr": ""
+  },
+  {
+    "input": "!!str |+ # note\n  hello\n\n",
+    "args": [
+      "--unwrapScalar=false",
+      "-r",
+      "."
+    ],
+    "exitCode": 0,
+    "stdout": "hello\n\n\n",
+    "stderr": ""
+  },
+  {
+    "input": "a: !!str |+ # note\n  hello\n\nb: value\n",
+    "args": [
+      "--unwrapScalar=false",
+      ".a"
+    ],
+    "exitCode": 0,
+    "stdout": "!!str |+ # note\n  hello\n\n",
+    "stderr": ""
+  },
+  {
+    "input": "a: !!str |+ # note\n  hello\n\nb: value\n",
+    "args": [
+      "--unwrapScalar=false",
+      "-I4",
+      ".a"
+    ],
+    "exitCode": 0,
+    "stdout": "!!str |+ # note\n    hello\n\n",
+    "stderr": ""
+  },
+  {
+    "input": "a: !!str |+ # note\n  hello\n\nb: value\n",
+    "args": [
+      "--unwrapScalar=false",
+      "-P",
+      ".a"
+    ],
+    "exitCode": 0,
+    "stdout": "|+ # note\n  hello\n\n",
+    "stderr": ""
+  },
+  {
+    "input": "a: !!str |+ # note\n  hello\n\nb: value\n",
+    "args": [
+      "--unwrapScalar=false",
+      "-r",
+      ".a"
+    ],
+    "exitCode": 0,
+    "stdout": "hello\n\n\n",
+    "stderr": ""
+  },
+  {
+    "input": "a: !!str |+ # note\n  hello\n\nb: value\n",
+    "args": [
+      "--unwrapScalar=false",
+      "."
+    ],
+    "exitCode": 0,
+    "stdout": "a: !!str |+ # note\n  hello\n\nb: value\n",
+    "stderr": ""
+  },
+  {
+    "input": "a: !!str |+ # note\n  hello\n\nb: value\n",
+    "args": [
+      "--unwrapScalar=false",
+      "-I4",
+      "."
+    ],
+    "exitCode": 0,
+    "stdout": "a: !!str |+ # note\n    hello\n\nb: value\n",
+    "stderr": ""
+  },
+  {
+    "input": "a: !!str |+ # note\n  hello\n\nb: value\n",
+    "args": [
+      "--unwrapScalar=false",
+      "-P",
+      "."
+    ],
+    "exitCode": 0,
+    "stdout": "a: |+ # note\n  hello\n\nb: value\n",
+    "stderr": ""
+  },
+  {
+    "input": "a: !!str |+ # note\n  hello\n\nb: value\n",
+    "args": [
+      "--unwrapScalar=false",
+      "-r",
+      "."
+    ],
+    "exitCode": 0,
+    "stdout": "a: !!str |+ # note\n  hello\n\nb: value\n",
+    "stderr": ""
+  },
+  {
+    "input": ">-\n  hello\n  world\n",
+    "args": [
+      "--unwrapScalar=false",
+      "."
+    ],
+    "exitCode": 0,
+    "stdout": ">-\n  hello world\n",
+    "stderr": ""
+  },
+  {
+    "input": ">-\n  hello\n  world\n",
+    "args": [
+      "--unwrapScalar=false",
+      "-I4",
+      "."
+    ],
+    "exitCode": 0,
+    "stdout": ">-\n    hello world\n",
+    "stderr": ""
+  },
+  {
+    "input": ">-\n  hello\n  world\n",
+    "args": [
+      "--unwrapScalar=false",
+      "-P",
+      "."
+    ],
+    "exitCode": 0,
+    "stdout": "hello world\n",
+    "stderr": ""
+  },
+  {
+    "input": ">-\n  hello\n  world\n",
+    "args": [
+      "--unwrapScalar=false",
+      "-r",
+      "."
+    ],
+    "exitCode": 0,
+    "stdout": "hello world\n",
+    "stderr": ""
+  },
+  {
+    "input": "a: >-\n  hello\n  world\nb: value\n",
+    "args": [
+      "--unwrapScalar=false",
+      ".a"
+    ],
+    "exitCode": 0,
+    "stdout": ">-\n  hello world\n",
+    "stderr": ""
+  },
+  {
+    "input": "a: >-\n  hello\n  world\nb: value\n",
+    "args": [
+      "--unwrapScalar=false",
+      "-I4",
+      ".a"
+    ],
+    "exitCode": 0,
+    "stdout": ">-\n    hello world\n",
+    "stderr": ""
+  },
+  {
+    "input": "a: >-\n  hello\n  world\nb: value\n",
+    "args": [
+      "--unwrapScalar=false",
+      "-P",
+      ".a"
+    ],
+    "exitCode": 0,
+    "stdout": "hello world\n",
+    "stderr": ""
+  },
+  {
+    "input": "a: >-\n  hello\n  world\nb: value\n",
+    "args": [
+      "--unwrapScalar=false",
+      "-r",
+      ".a"
+    ],
+    "exitCode": 0,
+    "stdout": "hello world\n",
+    "stderr": ""
+  },
+  {
+    "input": "a: >-\n  hello\n  world\nb: value\n",
+    "args": [
+      "--unwrapScalar=false",
+      "."
+    ],
+    "exitCode": 0,
+    "stdout": "a: >-\n  hello world\nb: value\n",
+    "stderr": ""
+  },
+  {
+    "input": "a: >-\n  hello\n  world\nb: value\n",
+    "args": [
+      "--unwrapScalar=false",
+      "-I4",
+      "."
+    ],
+    "exitCode": 0,
+    "stdout": "a: >-\n    hello world\nb: value\n",
+    "stderr": ""
+  },
+  {
+    "input": "a: >-\n  hello\n  world\nb: value\n",
+    "args": [
+      "--unwrapScalar=false",
+      "-P",
+      "."
+    ],
+    "exitCode": 0,
+    "stdout": "a: hello world\nb: value\n",
+    "stderr": ""
+  },
+  {
+    "input": "a: >-\n  hello\n  world\nb: value\n",
+    "args": [
+      "--unwrapScalar=false",
+      "-r",
+      "."
+    ],
+    "exitCode": 0,
+    "stdout": "a: >-\n  hello world\nb: value\n",
+    "stderr": ""
+  },
+  {
+    "input": ">- # note\n  hello\n  world\n",
+    "args": [
+      "--unwrapScalar=false",
+      "."
+    ],
+    "exitCode": 0,
+    "stdout": ">- # note\n  hello world\n",
+    "stderr": ""
+  },
+  {
+    "input": ">- # note\n  hello\n  world\n",
+    "args": [
+      "--unwrapScalar=false",
+      "-I4",
+      "."
+    ],
+    "exitCode": 0,
+    "stdout": ">- # note\n    hello world\n",
+    "stderr": ""
+  },
+  {
+    "input": ">- # note\n  hello\n  world\n",
+    "args": [
+      "--unwrapScalar=false",
+      "-P",
+      "."
+    ],
+    "exitCode": 0,
+    "stdout": "hello world # note\n",
+    "stderr": ""
+  },
+  {
+    "input": ">- # note\n  hello\n  world\n",
+    "args": [
+      "--unwrapScalar=false",
+      "-r",
+      "."
+    ],
+    "exitCode": 0,
+    "stdout": "hello world\n",
+    "stderr": ""
+  },
+  {
+    "input": "a: >- # note\n  hello\n  world\nb: value\n",
+    "args": [
+      "--unwrapScalar=false",
+      ".a"
+    ],
+    "exitCode": 0,
+    "stdout": ">- # note\n  hello world\n",
+    "stderr": ""
+  },
+  {
+    "input": "a: >- # note\n  hello\n  world\nb: value\n",
+    "args": [
+      "--unwrapScalar=false",
+      "-I4",
+      ".a"
+    ],
+    "exitCode": 0,
+    "stdout": ">- # note\n    hello world\n",
+    "stderr": ""
+  },
+  {
+    "input": "a: >- # note\n  hello\n  world\nb: value\n",
+    "args": [
+      "--unwrapScalar=false",
+      "-P",
+      ".a"
+    ],
+    "exitCode": 0,
+    "stdout": "hello world # note\n",
+    "stderr": ""
+  },
+  {
+    "input": "a: >- # note\n  hello\n  world\nb: value\n",
+    "args": [
+      "--unwrapScalar=false",
+      "-r",
+      ".a"
+    ],
+    "exitCode": 0,
+    "stdout": "hello world\n",
+    "stderr": ""
+  },
+  {
+    "input": "a: >- # note\n  hello\n  world\nb: value\n",
+    "args": [
+      "--unwrapScalar=false",
+      "."
+    ],
+    "exitCode": 0,
+    "stdout": "a: >- # note\n  hello world\nb: value\n",
+    "stderr": ""
+  },
+  {
+    "input": "a: >- # note\n  hello\n  world\nb: value\n",
+    "args": [
+      "--unwrapScalar=false",
+      "-I4",
+      "."
+    ],
+    "exitCode": 0,
+    "stdout": "a: >- # note\n    hello world\nb: value\n",
+    "stderr": ""
+  },
+  {
+    "input": "a: >- # note\n  hello\n  world\nb: value\n",
+    "args": [
+      "--unwrapScalar=false",
+      "-P",
+      "."
+    ],
+    "exitCode": 0,
+    "stdout": "a: hello world # note\nb: value\n",
+    "stderr": ""
+  },
+  {
+    "input": "a: >- # note\n  hello\n  world\nb: value\n",
+    "args": [
+      "--unwrapScalar=false",
+      "-r",
+      "."
+    ],
+    "exitCode": 0,
+    "stdout": "a: >- # note\n  hello world\nb: value\n",
+    "stderr": ""
+  },
+  {
+    "input": "!custom >-\n  hello\n  world\n",
+    "args": [
+      "--unwrapScalar=false",
+      "."
+    ],
+    "exitCode": 0,
+    "stdout": "!custom >-\n  hello world\n",
+    "stderr": ""
+  },
+  {
+    "input": "!custom >-\n  hello\n  world\n",
+    "args": [
+      "--unwrapScalar=false",
+      "-I4",
+      "."
+    ],
+    "exitCode": 0,
+    "stdout": "!custom >-\n    hello world\n",
+    "stderr": ""
+  },
+  {
+    "input": "!custom >-\n  hello\n  world\n",
+    "args": [
+      "--unwrapScalar=false",
+      "-P",
+      "."
+    ],
+    "exitCode": 0,
+    "stdout": "!custom hello world\n",
+    "stderr": ""
+  },
+  {
+    "input": "!custom >-\n  hello\n  world\n",
+    "args": [
+      "--unwrapScalar=false",
+      "-r",
+      "."
+    ],
+    "exitCode": 0,
+    "stdout": "hello world\n",
+    "stderr": ""
+  },
+  {
+    "input": "a: !custom >-\n  hello\n  world\nb: value\n",
+    "args": [
+      "--unwrapScalar=false",
+      ".a"
+    ],
+    "exitCode": 0,
+    "stdout": "!custom >-\n  hello world\n",
+    "stderr": ""
+  },
+  {
+    "input": "a: !custom >-\n  hello\n  world\nb: value\n",
+    "args": [
+      "--unwrapScalar=false",
+      "-I4",
+      ".a"
+    ],
+    "exitCode": 0,
+    "stdout": "!custom >-\n    hello world\n",
+    "stderr": ""
+  },
+  {
+    "input": "a: !custom >-\n  hello\n  world\nb: value\n",
+    "args": [
+      "--unwrapScalar=false",
+      "-P",
+      ".a"
+    ],
+    "exitCode": 0,
+    "stdout": "!custom hello world\n",
+    "stderr": ""
+  },
+  {
+    "input": "a: !custom >-\n  hello\n  world\nb: value\n",
+    "args": [
+      "--unwrapScalar=false",
+      "-r",
+      ".a"
+    ],
+    "exitCode": 0,
+    "stdout": "hello world\n",
+    "stderr": ""
+  },
+  {
+    "input": "a: !custom >-\n  hello\n  world\nb: value\n",
+    "args": [
+      "--unwrapScalar=false",
+      "."
+    ],
+    "exitCode": 0,
+    "stdout": "a: !custom >-\n  hello world\nb: value\n",
+    "stderr": ""
+  },
+  {
+    "input": "a: !custom >-\n  hello\n  world\nb: value\n",
+    "args": [
+      "--unwrapScalar=false",
+      "-I4",
+      "."
+    ],
+    "exitCode": 0,
+    "stdout": "a: !custom >-\n    hello world\nb: value\n",
+    "stderr": ""
+  },
+  {
+    "input": "a: !custom >-\n  hello\n  world\nb: value\n",
+    "args": [
+      "--unwrapScalar=false",
+      "-P",
+      "."
+    ],
+    "exitCode": 0,
+    "stdout": "a: !custom hello world\nb: value\n",
+    "stderr": ""
+  },
+  {
+    "input": "a: !custom >-\n  hello\n  world\nb: value\n",
+    "args": [
+      "--unwrapScalar=false",
+      "-r",
+      "."
+    ],
+    "exitCode": 0,
+    "stdout": "a: !custom >-\n  hello world\nb: value\n",
+    "stderr": ""
+  },
+  {
+    "input": "!custom >- # note\n  hello\n  world\n",
+    "args": [
+      "--unwrapScalar=false",
+      "."
+    ],
+    "exitCode": 0,
+    "stdout": "!custom >- # note\n  hello world\n",
+    "stderr": ""
+  },
+  {
+    "input": "!custom >- # note\n  hello\n  world\n",
+    "args": [
+      "--unwrapScalar=false",
+      "-I4",
+      "."
+    ],
+    "exitCode": 0,
+    "stdout": "!custom >- # note\n    hello world\n",
+    "stderr": ""
+  },
+  {
+    "input": "!custom >- # note\n  hello\n  world\n",
+    "args": [
+      "--unwrapScalar=false",
+      "-P",
+      "."
+    ],
+    "exitCode": 0,
+    "stdout": "!custom hello world # note\n",
+    "stderr": ""
+  },
+  {
+    "input": "!custom >- # note\n  hello\n  world\n",
+    "args": [
+      "--unwrapScalar=false",
+      "-r",
+      "."
+    ],
+    "exitCode": 0,
+    "stdout": "hello world\n",
+    "stderr": ""
+  },
+  {
+    "input": "a: !custom >- # note\n  hello\n  world\nb: value\n",
+    "args": [
+      "--unwrapScalar=false",
+      ".a"
+    ],
+    "exitCode": 0,
+    "stdout": "!custom >- # note\n  hello world\n",
+    "stderr": ""
+  },
+  {
+    "input": "a: !custom >- # note\n  hello\n  world\nb: value\n",
+    "args": [
+      "--unwrapScalar=false",
+      "-I4",
+      ".a"
+    ],
+    "exitCode": 0,
+    "stdout": "!custom >- # note\n    hello world\n",
+    "stderr": ""
+  },
+  {
+    "input": "a: !custom >- # note\n  hello\n  world\nb: value\n",
+    "args": [
+      "--unwrapScalar=false",
+      "-P",
+      ".a"
+    ],
+    "exitCode": 0,
+    "stdout": "!custom hello world # note\n",
+    "stderr": ""
+  },
+  {
+    "input": "a: !custom >- # note\n  hello\n  world\nb: value\n",
+    "args": [
+      "--unwrapScalar=false",
+      "-r",
+      ".a"
+    ],
+    "exitCode": 0,
+    "stdout": "hello world\n",
+    "stderr": ""
+  },
+  {
+    "input": "a: !custom >- # note\n  hello\n  world\nb: value\n",
+    "args": [
+      "--unwrapScalar=false",
+      "."
+    ],
+    "exitCode": 0,
+    "stdout": "a: !custom >- # note\n  hello world\nb: value\n",
+    "stderr": ""
+  },
+  {
+    "input": "a: !custom >- # note\n  hello\n  world\nb: value\n",
+    "args": [
+      "--unwrapScalar=false",
+      "-I4",
+      "."
+    ],
+    "exitCode": 0,
+    "stdout": "a: !custom >- # note\n    hello world\nb: value\n",
+    "stderr": ""
+  },
+  {
+    "input": "a: !custom >- # note\n  hello\n  world\nb: value\n",
+    "args": [
+      "--unwrapScalar=false",
+      "-P",
+      "."
+    ],
+    "exitCode": 0,
+    "stdout": "a: !custom hello world # note\nb: value\n",
+    "stderr": ""
+  },
+  {
+    "input": "a: !custom >- # note\n  hello\n  world\nb: value\n",
+    "args": [
+      "--unwrapScalar=false",
+      "-r",
+      "."
+    ],
+    "exitCode": 0,
+    "stdout": "a: !custom >- # note\n  hello world\nb: value\n",
+    "stderr": ""
+  },
+  {
+    "input": "!!str >-\n  hello\n  world\n",
+    "args": [
+      "--unwrapScalar=false",
+      "."
+    ],
+    "exitCode": 0,
+    "stdout": "!!str >-\n  hello world\n",
+    "stderr": ""
+  },
+  {
+    "input": "!!str >-\n  hello\n  world\n",
+    "args": [
+      "--unwrapScalar=false",
+      "-I4",
+      "."
+    ],
+    "exitCode": 0,
+    "stdout": "!!str >-\n    hello world\n",
+    "stderr": ""
+  },
+  {
+    "input": "!!str >-\n  hello\n  world\n",
+    "args": [
+      "--unwrapScalar=false",
+      "-P",
+      "."
+    ],
+    "exitCode": 0,
+    "stdout": "hello world\n",
+    "stderr": ""
+  },
+  {
+    "input": "!!str >-\n  hello\n  world\n",
+    "args": [
+      "--unwrapScalar=false",
+      "-r",
+      "."
+    ],
+    "exitCode": 0,
+    "stdout": "hello world\n",
+    "stderr": ""
+  },
+  {
+    "input": "a: !!str >-\n  hello\n  world\nb: value\n",
+    "args": [
+      "--unwrapScalar=false",
+      ".a"
+    ],
+    "exitCode": 0,
+    "stdout": "!!str >-\n  hello world\n",
+    "stderr": ""
+  },
+  {
+    "input": "a: !!str >-\n  hello\n  world\nb: value\n",
+    "args": [
+      "--unwrapScalar=false",
+      "-I4",
+      ".a"
+    ],
+    "exitCode": 0,
+    "stdout": "!!str >-\n    hello world\n",
+    "stderr": ""
+  },
+  {
+    "input": "a: !!str >-\n  hello\n  world\nb: value\n",
+    "args": [
+      "--unwrapScalar=false",
+      "-P",
+      ".a"
+    ],
+    "exitCode": 0,
+    "stdout": "hello world\n",
+    "stderr": ""
+  },
+  {
+    "input": "a: !!str >-\n  hello\n  world\nb: value\n",
+    "args": [
+      "--unwrapScalar=false",
+      "-r",
+      ".a"
+    ],
+    "exitCode": 0,
+    "stdout": "hello world\n",
+    "stderr": ""
+  },
+  {
+    "input": "a: !!str >-\n  hello\n  world\nb: value\n",
+    "args": [
+      "--unwrapScalar=false",
+      "."
+    ],
+    "exitCode": 0,
+    "stdout": "a: !!str >-\n  hello world\nb: value\n",
+    "stderr": ""
+  },
+  {
+    "input": "a: !!str >-\n  hello\n  world\nb: value\n",
+    "args": [
+      "--unwrapScalar=false",
+      "-I4",
+      "."
+    ],
+    "exitCode": 0,
+    "stdout": "a: !!str >-\n    hello world\nb: value\n",
+    "stderr": ""
+  },
+  {
+    "input": "a: !!str >-\n  hello\n  world\nb: value\n",
+    "args": [
+      "--unwrapScalar=false",
+      "-P",
+      "."
+    ],
+    "exitCode": 0,
+    "stdout": "a: hello world\nb: value\n",
+    "stderr": ""
+  },
+  {
+    "input": "a: !!str >-\n  hello\n  world\nb: value\n",
+    "args": [
+      "--unwrapScalar=false",
+      "-r",
+      "."
+    ],
+    "exitCode": 0,
+    "stdout": "a: !!str >-\n  hello world\nb: value\n",
+    "stderr": ""
+  },
+  {
+    "input": "!!str >- # note\n  hello\n  world\n",
+    "args": [
+      "--unwrapScalar=false",
+      "."
+    ],
+    "exitCode": 0,
+    "stdout": "!!str >- # note\n  hello world\n",
+    "stderr": ""
+  },
+  {
+    "input": "!!str >- # note\n  hello\n  world\n",
+    "args": [
+      "--unwrapScalar=false",
+      "-I4",
+      "."
+    ],
+    "exitCode": 0,
+    "stdout": "!!str >- # note\n    hello world\n",
+    "stderr": ""
+  },
+  {
+    "input": "!!str >- # note\n  hello\n  world\n",
+    "args": [
+      "--unwrapScalar=false",
+      "-P",
+      "."
+    ],
+    "exitCode": 0,
+    "stdout": "hello world # note\n",
+    "stderr": ""
+  },
+  {
+    "input": "!!str >- # note\n  hello\n  world\n",
+    "args": [
+      "--unwrapScalar=false",
+      "-r",
+      "."
+    ],
+    "exitCode": 0,
+    "stdout": "hello world\n",
+    "stderr": ""
+  },
+  {
+    "input": "a: !!str >- # note\n  hello\n  world\nb: value\n",
+    "args": [
+      "--unwrapScalar=false",
+      ".a"
+    ],
+    "exitCode": 0,
+    "stdout": "!!str >- # note\n  hello world\n",
+    "stderr": ""
+  },
+  {
+    "input": "a: !!str >- # note\n  hello\n  world\nb: value\n",
+    "args": [
+      "--unwrapScalar=false",
+      "-I4",
+      ".a"
+    ],
+    "exitCode": 0,
+    "stdout": "!!str >- # note\n    hello world\n",
+    "stderr": ""
+  },
+  {
+    "input": "a: !!str >- # note\n  hello\n  world\nb: value\n",
+    "args": [
+      "--unwrapScalar=false",
+      "-P",
+      ".a"
+    ],
+    "exitCode": 0,
+    "stdout": "hello world # note\n",
+    "stderr": ""
+  },
+  {
+    "input": "a: !!str >- # note\n  hello\n  world\nb: value\n",
+    "args": [
+      "--unwrapScalar=false",
+      "-r",
+      ".a"
+    ],
+    "exitCode": 0,
+    "stdout": "hello world\n",
+    "stderr": ""
+  },
+  {
+    "input": "a: !!str >- # note\n  hello\n  world\nb: value\n",
+    "args": [
+      "--unwrapScalar=false",
+      "."
+    ],
+    "exitCode": 0,
+    "stdout": "a: !!str >- # note\n  hello world\nb: value\n",
+    "stderr": ""
+  },
+  {
+    "input": "a: !!str >- # note\n  hello\n  world\nb: value\n",
+    "args": [
+      "--unwrapScalar=false",
+      "-I4",
+      "."
+    ],
+    "exitCode": 0,
+    "stdout": "a: !!str >- # note\n    hello world\nb: value\n",
+    "stderr": ""
+  },
+  {
+    "input": "a: !!str >- # note\n  hello\n  world\nb: value\n",
+    "args": [
+      "--unwrapScalar=false",
+      "-P",
+      "."
+    ],
+    "exitCode": 0,
+    "stdout": "a: hello world # note\nb: value\n",
+    "stderr": ""
+  },
+  {
+    "input": "a: !!str >- # note\n  hello\n  world\nb: value\n",
+    "args": [
+      "--unwrapScalar=false",
+      "-r",
+      "."
+    ],
+    "exitCode": 0,
+    "stdout": "a: !!str >- # note\n  hello world\nb: value\n",
+    "stderr": ""
+  },
+  {
+    "input": ">\n  hello\n\n  world\n",
+    "args": [
+      "--unwrapScalar=false",
+      "."
+    ],
+    "exitCode": 0,
+    "stdout": ">\n  hello\n\n  world\n",
+    "stderr": ""
+  },
+  {
+    "input": ">\n  hello\n\n  world\n",
+    "args": [
+      "--unwrapScalar=false",
+      "-I4",
+      "."
+    ],
+    "exitCode": 0,
+    "stdout": ">\n    hello\n\n    world\n",
+    "stderr": ""
+  },
+  {
+    "input": ">\n  hello\n\n  world\n",
+    "args": [
+      "--unwrapScalar=false",
+      "-P",
+      "."
+    ],
+    "exitCode": 0,
+    "stdout": "|\n  hello\n  world\n",
+    "stderr": ""
+  },
+  {
+    "input": ">\n  hello\n\n  world\n",
+    "args": [
+      "--unwrapScalar=false",
+      "-r",
+      "."
+    ],
+    "exitCode": 0,
+    "stdout": "hello\nworld\n\n",
+    "stderr": ""
+  },
+  {
+    "input": "a: >\n  hello\n\n  world\nb: value\n",
+    "args": [
+      "--unwrapScalar=false",
+      ".a"
+    ],
+    "exitCode": 0,
+    "stdout": ">\n  hello\n\n  world\n",
+    "stderr": ""
+  },
+  {
+    "input": "a: >\n  hello\n\n  world\nb: value\n",
+    "args": [
+      "--unwrapScalar=false",
+      "-I4",
+      ".a"
+    ],
+    "exitCode": 0,
+    "stdout": ">\n    hello\n\n    world\n",
+    "stderr": ""
+  },
+  {
+    "input": "a: >\n  hello\n\n  world\nb: value\n",
+    "args": [
+      "--unwrapScalar=false",
+      "-P",
+      ".a"
+    ],
+    "exitCode": 0,
+    "stdout": "|\n  hello\n  world\n",
+    "stderr": ""
+  },
+  {
+    "input": "a: >\n  hello\n\n  world\nb: value\n",
+    "args": [
+      "--unwrapScalar=false",
+      "-r",
+      ".a"
+    ],
+    "exitCode": 0,
+    "stdout": "hello\nworld\n\n",
+    "stderr": ""
+  },
+  {
+    "input": "a: >\n  hello\n\n  world\nb: value\n",
+    "args": [
+      "--unwrapScalar=false",
+      "."
+    ],
+    "exitCode": 0,
+    "stdout": "a: >\n  hello\n\n  world\nb: value\n",
+    "stderr": ""
+  },
+  {
+    "input": "a: >\n  hello\n\n  world\nb: value\n",
+    "args": [
+      "--unwrapScalar=false",
+      "-I4",
+      "."
+    ],
+    "exitCode": 0,
+    "stdout": "a: >\n    hello\n\n    world\nb: value\n",
+    "stderr": ""
+  },
+  {
+    "input": "a: >\n  hello\n\n  world\nb: value\n",
+    "args": [
+      "--unwrapScalar=false",
+      "-P",
+      "."
+    ],
+    "exitCode": 0,
+    "stdout": "a: |\n  hello\n  world\nb: value\n",
+    "stderr": ""
+  },
+  {
+    "input": "a: >\n  hello\n\n  world\nb: value\n",
+    "args": [
+      "--unwrapScalar=false",
+      "-r",
+      "."
+    ],
+    "exitCode": 0,
+    "stdout": "a: >\n  hello\n\n  world\nb: value\n",
+    "stderr": ""
+  },
+  {
+    "input": "> # note\n  hello\n\n  world\n",
+    "args": [
+      "--unwrapScalar=false",
+      "."
+    ],
+    "exitCode": 0,
+    "stdout": "> # note\n  hello\n\n  world\n",
+    "stderr": ""
+  },
+  {
+    "input": "> # note\n  hello\n\n  world\n",
+    "args": [
+      "--unwrapScalar=false",
+      "-I4",
+      "."
+    ],
+    "exitCode": 0,
+    "stdout": "> # note\n    hello\n\n    world\n",
+    "stderr": ""
+  },
+  {
+    "input": "> # note\n  hello\n\n  world\n",
+    "args": [
+      "--unwrapScalar=false",
+      "-P",
+      "."
+    ],
+    "exitCode": 0,
+    "stdout": "| # note\n  hello\n  world\n",
+    "stderr": ""
+  },
+  {
+    "input": "> # note\n  hello\n\n  world\n",
+    "args": [
+      "--unwrapScalar=false",
+      "-r",
+      "."
+    ],
+    "exitCode": 0,
+    "stdout": "hello\nworld\n\n",
+    "stderr": ""
+  },
+  {
+    "input": "a: > # note\n  hello\n\n  world\nb: value\n",
+    "args": [
+      "--unwrapScalar=false",
+      ".a"
+    ],
+    "exitCode": 0,
+    "stdout": "> # note\n  hello\n\n  world\n",
+    "stderr": ""
+  },
+  {
+    "input": "a: > # note\n  hello\n\n  world\nb: value\n",
+    "args": [
+      "--unwrapScalar=false",
+      "-I4",
+      ".a"
+    ],
+    "exitCode": 0,
+    "stdout": "> # note\n    hello\n\n    world\n",
+    "stderr": ""
+  },
+  {
+    "input": "a: > # note\n  hello\n\n  world\nb: value\n",
+    "args": [
+      "--unwrapScalar=false",
+      "-P",
+      ".a"
+    ],
+    "exitCode": 0,
+    "stdout": "| # note\n  hello\n  world\n",
+    "stderr": ""
+  },
+  {
+    "input": "a: > # note\n  hello\n\n  world\nb: value\n",
+    "args": [
+      "--unwrapScalar=false",
+      "-r",
+      ".a"
+    ],
+    "exitCode": 0,
+    "stdout": "hello\nworld\n\n",
+    "stderr": ""
+  },
+  {
+    "input": "a: > # note\n  hello\n\n  world\nb: value\n",
+    "args": [
+      "--unwrapScalar=false",
+      "."
+    ],
+    "exitCode": 0,
+    "stdout": "a: > # note\n  hello\n\n  world\nb: value\n",
+    "stderr": ""
+  },
+  {
+    "input": "a: > # note\n  hello\n\n  world\nb: value\n",
+    "args": [
+      "--unwrapScalar=false",
+      "-I4",
+      "."
+    ],
+    "exitCode": 0,
+    "stdout": "a: > # note\n    hello\n\n    world\nb: value\n",
+    "stderr": ""
+  },
+  {
+    "input": "a: > # note\n  hello\n\n  world\nb: value\n",
+    "args": [
+      "--unwrapScalar=false",
+      "-P",
+      "."
+    ],
+    "exitCode": 0,
+    "stdout": "a: | # note\n  hello\n  world\nb: value\n",
+    "stderr": ""
+  },
+  {
+    "input": "a: > # note\n  hello\n\n  world\nb: value\n",
+    "args": [
+      "--unwrapScalar=false",
+      "-r",
+      "."
+    ],
+    "exitCode": 0,
+    "stdout": "a: > # note\n  hello\n\n  world\nb: value\n",
+    "stderr": ""
+  },
+  {
+    "input": "!custom >\n  hello\n\n  world\n",
+    "args": [
+      "--unwrapScalar=false",
+      "."
+    ],
+    "exitCode": 0,
+    "stdout": "!custom >\n  hello\n\n  world\n",
+    "stderr": ""
+  },
+  {
+    "input": "!custom >\n  hello\n\n  world\n",
+    "args": [
+      "--unwrapScalar=false",
+      "-I4",
+      "."
+    ],
+    "exitCode": 0,
+    "stdout": "!custom >\n    hello\n\n    world\n",
+    "stderr": ""
+  },
+  {
+    "input": "!custom >\n  hello\n\n  world\n",
+    "args": [
+      "--unwrapScalar=false",
+      "-P",
+      "."
+    ],
+    "exitCode": 0,
+    "stdout": "!custom |\n  hello\n  world\n",
+    "stderr": ""
+  },
+  {
+    "input": "!custom >\n  hello\n\n  world\n",
+    "args": [
+      "--unwrapScalar=false",
+      "-r",
+      "."
+    ],
+    "exitCode": 0,
+    "stdout": "hello\nworld\n\n",
+    "stderr": ""
+  },
+  {
+    "input": "a: !custom >\n  hello\n\n  world\nb: value\n",
+    "args": [
+      "--unwrapScalar=false",
+      ".a"
+    ],
+    "exitCode": 0,
+    "stdout": "!custom >\n  hello\n\n  world\n",
+    "stderr": ""
+  },
+  {
+    "input": "a: !custom >\n  hello\n\n  world\nb: value\n",
+    "args": [
+      "--unwrapScalar=false",
+      "-I4",
+      ".a"
+    ],
+    "exitCode": 0,
+    "stdout": "!custom >\n    hello\n\n    world\n",
+    "stderr": ""
+  },
+  {
+    "input": "a: !custom >\n  hello\n\n  world\nb: value\n",
+    "args": [
+      "--unwrapScalar=false",
+      "-P",
+      ".a"
+    ],
+    "exitCode": 0,
+    "stdout": "!custom |\n  hello\n  world\n",
+    "stderr": ""
+  },
+  {
+    "input": "a: !custom >\n  hello\n\n  world\nb: value\n",
+    "args": [
+      "--unwrapScalar=false",
+      "-r",
+      ".a"
+    ],
+    "exitCode": 0,
+    "stdout": "hello\nworld\n\n",
+    "stderr": ""
+  },
+  {
+    "input": "a: !custom >\n  hello\n\n  world\nb: value\n",
+    "args": [
+      "--unwrapScalar=false",
+      "."
+    ],
+    "exitCode": 0,
+    "stdout": "a: !custom >\n  hello\n\n  world\nb: value\n",
+    "stderr": ""
+  },
+  {
+    "input": "a: !custom >\n  hello\n\n  world\nb: value\n",
+    "args": [
+      "--unwrapScalar=false",
+      "-I4",
+      "."
+    ],
+    "exitCode": 0,
+    "stdout": "a: !custom >\n    hello\n\n    world\nb: value\n",
+    "stderr": ""
+  },
+  {
+    "input": "a: !custom >\n  hello\n\n  world\nb: value\n",
+    "args": [
+      "--unwrapScalar=false",
+      "-P",
+      "."
+    ],
+    "exitCode": 0,
+    "stdout": "a: !custom |\n  hello\n  world\nb: value\n",
+    "stderr": ""
+  },
+  {
+    "input": "a: !custom >\n  hello\n\n  world\nb: value\n",
+    "args": [
+      "--unwrapScalar=false",
+      "-r",
+      "."
+    ],
+    "exitCode": 0,
+    "stdout": "a: !custom >\n  hello\n\n  world\nb: value\n",
+    "stderr": ""
+  },
+  {
+    "input": "!custom > # note\n  hello\n\n  world\n",
+    "args": [
+      "--unwrapScalar=false",
+      "."
+    ],
+    "exitCode": 0,
+    "stdout": "!custom > # note\n  hello\n\n  world\n",
+    "stderr": ""
+  },
+  {
+    "input": "!custom > # note\n  hello\n\n  world\n",
+    "args": [
+      "--unwrapScalar=false",
+      "-I4",
+      "."
+    ],
+    "exitCode": 0,
+    "stdout": "!custom > # note\n    hello\n\n    world\n",
+    "stderr": ""
+  },
+  {
+    "input": "!custom > # note\n  hello\n\n  world\n",
+    "args": [
+      "--unwrapScalar=false",
+      "-P",
+      "."
+    ],
+    "exitCode": 0,
+    "stdout": "!custom | # note\n  hello\n  world\n",
+    "stderr": ""
+  },
+  {
+    "input": "!custom > # note\n  hello\n\n  world\n",
+    "args": [
+      "--unwrapScalar=false",
+      "-r",
+      "."
+    ],
+    "exitCode": 0,
+    "stdout": "hello\nworld\n\n",
+    "stderr": ""
+  },
+  {
+    "input": "a: !custom > # note\n  hello\n\n  world\nb: value\n",
+    "args": [
+      "--unwrapScalar=false",
+      ".a"
+    ],
+    "exitCode": 0,
+    "stdout": "!custom > # note\n  hello\n\n  world\n",
+    "stderr": ""
+  },
+  {
+    "input": "a: !custom > # note\n  hello\n\n  world\nb: value\n",
+    "args": [
+      "--unwrapScalar=false",
+      "-I4",
+      ".a"
+    ],
+    "exitCode": 0,
+    "stdout": "!custom > # note\n    hello\n\n    world\n",
+    "stderr": ""
+  },
+  {
+    "input": "a: !custom > # note\n  hello\n\n  world\nb: value\n",
+    "args": [
+      "--unwrapScalar=false",
+      "-P",
+      ".a"
+    ],
+    "exitCode": 0,
+    "stdout": "!custom | # note\n  hello\n  world\n",
+    "stderr": ""
+  },
+  {
+    "input": "a: !custom > # note\n  hello\n\n  world\nb: value\n",
+    "args": [
+      "--unwrapScalar=false",
+      "-r",
+      ".a"
+    ],
+    "exitCode": 0,
+    "stdout": "hello\nworld\n\n",
+    "stderr": ""
+  },
+  {
+    "input": "a: !custom > # note\n  hello\n\n  world\nb: value\n",
+    "args": [
+      "--unwrapScalar=false",
+      "."
+    ],
+    "exitCode": 0,
+    "stdout": "a: !custom > # note\n  hello\n\n  world\nb: value\n",
+    "stderr": ""
+  },
+  {
+    "input": "a: !custom > # note\n  hello\n\n  world\nb: value\n",
+    "args": [
+      "--unwrapScalar=false",
+      "-I4",
+      "."
+    ],
+    "exitCode": 0,
+    "stdout": "a: !custom > # note\n    hello\n\n    world\nb: value\n",
+    "stderr": ""
+  },
+  {
+    "input": "a: !custom > # note\n  hello\n\n  world\nb: value\n",
+    "args": [
+      "--unwrapScalar=false",
+      "-P",
+      "."
+    ],
+    "exitCode": 0,
+    "stdout": "a: !custom | # note\n  hello\n  world\nb: value\n",
+    "stderr": ""
+  },
+  {
+    "input": "a: !custom > # note\n  hello\n\n  world\nb: value\n",
+    "args": [
+      "--unwrapScalar=false",
+      "-r",
+      "."
+    ],
+    "exitCode": 0,
+    "stdout": "a: !custom > # note\n  hello\n\n  world\nb: value\n",
+    "stderr": ""
+  },
+  {
+    "input": "!!str >\n  hello\n\n  world\n",
+    "args": [
+      "--unwrapScalar=false",
+      "."
+    ],
+    "exitCode": 0,
+    "stdout": "!!str >\n  hello\n\n  world\n",
+    "stderr": ""
+  },
+  {
+    "input": "!!str >\n  hello\n\n  world\n",
+    "args": [
+      "--unwrapScalar=false",
+      "-I4",
+      "."
+    ],
+    "exitCode": 0,
+    "stdout": "!!str >\n    hello\n\n    world\n",
+    "stderr": ""
+  },
+  {
+    "input": "!!str >\n  hello\n\n  world\n",
+    "args": [
+      "--unwrapScalar=false",
+      "-P",
+      "."
+    ],
+    "exitCode": 0,
+    "stdout": "|\n  hello\n  world\n",
+    "stderr": ""
+  },
+  {
+    "input": "!!str >\n  hello\n\n  world\n",
+    "args": [
+      "--unwrapScalar=false",
+      "-r",
+      "."
+    ],
+    "exitCode": 0,
+    "stdout": "hello\nworld\n\n",
+    "stderr": ""
+  },
+  {
+    "input": "a: !!str >\n  hello\n\n  world\nb: value\n",
+    "args": [
+      "--unwrapScalar=false",
+      ".a"
+    ],
+    "exitCode": 0,
+    "stdout": "!!str >\n  hello\n\n  world\n",
+    "stderr": ""
+  },
+  {
+    "input": "a: !!str >\n  hello\n\n  world\nb: value\n",
+    "args": [
+      "--unwrapScalar=false",
+      "-I4",
+      ".a"
+    ],
+    "exitCode": 0,
+    "stdout": "!!str >\n    hello\n\n    world\n",
+    "stderr": ""
+  },
+  {
+    "input": "a: !!str >\n  hello\n\n  world\nb: value\n",
+    "args": [
+      "--unwrapScalar=false",
+      "-P",
+      ".a"
+    ],
+    "exitCode": 0,
+    "stdout": "|\n  hello\n  world\n",
+    "stderr": ""
+  },
+  {
+    "input": "a: !!str >\n  hello\n\n  world\nb: value\n",
+    "args": [
+      "--unwrapScalar=false",
+      "-r",
+      ".a"
+    ],
+    "exitCode": 0,
+    "stdout": "hello\nworld\n\n",
+    "stderr": ""
+  },
+  {
+    "input": "a: !!str >\n  hello\n\n  world\nb: value\n",
+    "args": [
+      "--unwrapScalar=false",
+      "."
+    ],
+    "exitCode": 0,
+    "stdout": "a: !!str >\n  hello\n\n  world\nb: value\n",
+    "stderr": ""
+  },
+  {
+    "input": "a: !!str >\n  hello\n\n  world\nb: value\n",
+    "args": [
+      "--unwrapScalar=false",
+      "-I4",
+      "."
+    ],
+    "exitCode": 0,
+    "stdout": "a: !!str >\n    hello\n\n    world\nb: value\n",
+    "stderr": ""
+  },
+  {
+    "input": "a: !!str >\n  hello\n\n  world\nb: value\n",
+    "args": [
+      "--unwrapScalar=false",
+      "-P",
+      "."
+    ],
+    "exitCode": 0,
+    "stdout": "a: |\n  hello\n  world\nb: value\n",
+    "stderr": ""
+  },
+  {
+    "input": "a: !!str >\n  hello\n\n  world\nb: value\n",
+    "args": [
+      "--unwrapScalar=false",
+      "-r",
+      "."
+    ],
+    "exitCode": 0,
+    "stdout": "a: !!str >\n  hello\n\n  world\nb: value\n",
+    "stderr": ""
+  },
+  {
+    "input": "!!str > # note\n  hello\n\n  world\n",
+    "args": [
+      "--unwrapScalar=false",
+      "."
+    ],
+    "exitCode": 0,
+    "stdout": "!!str > # note\n  hello\n\n  world\n",
+    "stderr": ""
+  },
+  {
+    "input": "!!str > # note\n  hello\n\n  world\n",
+    "args": [
+      "--unwrapScalar=false",
+      "-I4",
+      "."
+    ],
+    "exitCode": 0,
+    "stdout": "!!str > # note\n    hello\n\n    world\n",
+    "stderr": ""
+  },
+  {
+    "input": "!!str > # note\n  hello\n\n  world\n",
+    "args": [
+      "--unwrapScalar=false",
+      "-P",
+      "."
+    ],
+    "exitCode": 0,
+    "stdout": "| # note\n  hello\n  world\n",
+    "stderr": ""
+  },
+  {
+    "input": "!!str > # note\n  hello\n\n  world\n",
+    "args": [
+      "--unwrapScalar=false",
+      "-r",
+      "."
+    ],
+    "exitCode": 0,
+    "stdout": "hello\nworld\n\n",
+    "stderr": ""
+  },
+  {
+    "input": "a: !!str > # note\n  hello\n\n  world\nb: value\n",
+    "args": [
+      "--unwrapScalar=false",
+      ".a"
+    ],
+    "exitCode": 0,
+    "stdout": "!!str > # note\n  hello\n\n  world\n",
+    "stderr": ""
+  },
+  {
+    "input": "a: !!str > # note\n  hello\n\n  world\nb: value\n",
+    "args": [
+      "--unwrapScalar=false",
+      "-I4",
+      ".a"
+    ],
+    "exitCode": 0,
+    "stdout": "!!str > # note\n    hello\n\n    world\n",
+    "stderr": ""
+  },
+  {
+    "input": "a: !!str > # note\n  hello\n\n  world\nb: value\n",
+    "args": [
+      "--unwrapScalar=false",
+      "-P",
+      ".a"
+    ],
+    "exitCode": 0,
+    "stdout": "| # note\n  hello\n  world\n",
+    "stderr": ""
+  },
+  {
+    "input": "a: !!str > # note\n  hello\n\n  world\nb: value\n",
+    "args": [
+      "--unwrapScalar=false",
+      "-r",
+      ".a"
+    ],
+    "exitCode": 0,
+    "stdout": "hello\nworld\n\n",
+    "stderr": ""
+  },
+  {
+    "input": "a: !!str > # note\n  hello\n\n  world\nb: value\n",
+    "args": [
+      "--unwrapScalar=false",
+      "."
+    ],
+    "exitCode": 0,
+    "stdout": "a: !!str > # note\n  hello\n\n  world\nb: value\n",
+    "stderr": ""
+  },
+  {
+    "input": "a: !!str > # note\n  hello\n\n  world\nb: value\n",
+    "args": [
+      "--unwrapScalar=false",
+      "-I4",
+      "."
+    ],
+    "exitCode": 0,
+    "stdout": "a: !!str > # note\n    hello\n\n    world\nb: value\n",
+    "stderr": ""
+  },
+  {
+    "input": "a: !!str > # note\n  hello\n\n  world\nb: value\n",
+    "args": [
+      "--unwrapScalar=false",
+      "-P",
+      "."
+    ],
+    "exitCode": 0,
+    "stdout": "a: | # note\n  hello\n  world\nb: value\n",
+    "stderr": ""
+  },
+  {
+    "input": "a: !!str > # note\n  hello\n\n  world\nb: value\n",
+    "args": [
+      "--unwrapScalar=false",
+      "-r",
+      "."
+    ],
+    "exitCode": 0,
+    "stdout": "a: !!str > # note\n  hello\n\n  world\nb: value\n",
+    "stderr": ""
+  },
+  {
+    "input": ">+\n  hello\n\n  world\n\n",
+    "args": [
+      "--unwrapScalar=false",
+      "."
+    ],
+    "exitCode": 0,
+    "stdout": ">+\n  hello\n\n  world\n\n",
+    "stderr": ""
+  },
+  {
+    "input": ">+\n  hello\n\n  world\n\n",
+    "args": [
+      "--unwrapScalar=false",
+      "-I4",
+      "."
+    ],
+    "exitCode": 0,
+    "stdout": ">+\n    hello\n\n    world\n\n",
+    "stderr": ""
+  },
+  {
+    "input": ">+\n  hello\n\n  world\n\n",
+    "args": [
+      "--unwrapScalar=false",
+      "-P",
+      "."
+    ],
+    "exitCode": 0,
+    "stdout": "|+\n  hello\n  world\n\n",
+    "stderr": ""
+  },
+  {
+    "input": ">+\n  hello\n\n  world\n\n",
+    "args": [
+      "--unwrapScalar=false",
+      "-r",
+      "."
+    ],
+    "exitCode": 0,
+    "stdout": "hello\nworld\n\n\n",
+    "stderr": ""
+  },
+  {
+    "input": "a: >+\n  hello\n\n  world\n\nb: value\n",
+    "args": [
+      "--unwrapScalar=false",
+      ".a"
+    ],
+    "exitCode": 0,
+    "stdout": ">+\n  hello\n\n  world\n\n",
+    "stderr": ""
+  },
+  {
+    "input": "a: >+\n  hello\n\n  world\n\nb: value\n",
+    "args": [
+      "--unwrapScalar=false",
+      "-I4",
+      ".a"
+    ],
+    "exitCode": 0,
+    "stdout": ">+\n    hello\n\n    world\n\n",
+    "stderr": ""
+  },
+  {
+    "input": "a: >+\n  hello\n\n  world\n\nb: value\n",
+    "args": [
+      "--unwrapScalar=false",
+      "-P",
+      ".a"
+    ],
+    "exitCode": 0,
+    "stdout": "|+\n  hello\n  world\n\n",
+    "stderr": ""
+  },
+  {
+    "input": "a: >+\n  hello\n\n  world\n\nb: value\n",
+    "args": [
+      "--unwrapScalar=false",
+      "-r",
+      ".a"
+    ],
+    "exitCode": 0,
+    "stdout": "hello\nworld\n\n\n",
+    "stderr": ""
+  },
+  {
+    "input": "a: >+\n  hello\n\n  world\n\nb: value\n",
+    "args": [
+      "--unwrapScalar=false",
+      "."
+    ],
+    "exitCode": 0,
+    "stdout": "a: >+\n  hello\n\n  world\n\nb: value\n",
+    "stderr": ""
+  },
+  {
+    "input": "a: >+\n  hello\n\n  world\n\nb: value\n",
+    "args": [
+      "--unwrapScalar=false",
+      "-I4",
+      "."
+    ],
+    "exitCode": 0,
+    "stdout": "a: >+\n    hello\n\n    world\n\nb: value\n",
+    "stderr": ""
+  },
+  {
+    "input": "a: >+\n  hello\n\n  world\n\nb: value\n",
+    "args": [
+      "--unwrapScalar=false",
+      "-P",
+      "."
+    ],
+    "exitCode": 0,
+    "stdout": "a: |+\n  hello\n  world\n\nb: value\n",
+    "stderr": ""
+  },
+  {
+    "input": "a: >+\n  hello\n\n  world\n\nb: value\n",
+    "args": [
+      "--unwrapScalar=false",
+      "-r",
+      "."
+    ],
+    "exitCode": 0,
+    "stdout": "a: >+\n  hello\n\n  world\n\nb: value\n",
+    "stderr": ""
+  },
+  {
+    "input": ">+ # note\n  hello\n\n  world\n\n",
+    "args": [
+      "--unwrapScalar=false",
+      "."
+    ],
+    "exitCode": 0,
+    "stdout": ">+ # note\n  hello\n\n  world\n\n",
+    "stderr": ""
+  },
+  {
+    "input": ">+ # note\n  hello\n\n  world\n\n",
+    "args": [
+      "--unwrapScalar=false",
+      "-I4",
+      "."
+    ],
+    "exitCode": 0,
+    "stdout": ">+ # note\n    hello\n\n    world\n\n",
+    "stderr": ""
+  },
+  {
+    "input": ">+ # note\n  hello\n\n  world\n\n",
+    "args": [
+      "--unwrapScalar=false",
+      "-P",
+      "."
+    ],
+    "exitCode": 0,
+    "stdout": "|+ # note\n  hello\n  world\n\n",
+    "stderr": ""
+  },
+  {
+    "input": ">+ # note\n  hello\n\n  world\n\n",
+    "args": [
+      "--unwrapScalar=false",
+      "-r",
+      "."
+    ],
+    "exitCode": 0,
+    "stdout": "hello\nworld\n\n\n",
+    "stderr": ""
+  },
+  {
+    "input": "a: >+ # note\n  hello\n\n  world\n\nb: value\n",
+    "args": [
+      "--unwrapScalar=false",
+      ".a"
+    ],
+    "exitCode": 0,
+    "stdout": ">+ # note\n  hello\n\n  world\n\n",
+    "stderr": ""
+  },
+  {
+    "input": "a: >+ # note\n  hello\n\n  world\n\nb: value\n",
+    "args": [
+      "--unwrapScalar=false",
+      "-I4",
+      ".a"
+    ],
+    "exitCode": 0,
+    "stdout": ">+ # note\n    hello\n\n    world\n\n",
+    "stderr": ""
+  },
+  {
+    "input": "a: >+ # note\n  hello\n\n  world\n\nb: value\n",
+    "args": [
+      "--unwrapScalar=false",
+      "-P",
+      ".a"
+    ],
+    "exitCode": 0,
+    "stdout": "|+ # note\n  hello\n  world\n\n",
+    "stderr": ""
+  },
+  {
+    "input": "a: >+ # note\n  hello\n\n  world\n\nb: value\n",
+    "args": [
+      "--unwrapScalar=false",
+      "-r",
+      ".a"
+    ],
+    "exitCode": 0,
+    "stdout": "hello\nworld\n\n\n",
+    "stderr": ""
+  },
+  {
+    "input": "a: >+ # note\n  hello\n\n  world\n\nb: value\n",
+    "args": [
+      "--unwrapScalar=false",
+      "."
+    ],
+    "exitCode": 0,
+    "stdout": "a: >+ # note\n  hello\n\n  world\n\nb: value\n",
+    "stderr": ""
+  },
+  {
+    "input": "a: >+ # note\n  hello\n\n  world\n\nb: value\n",
+    "args": [
+      "--unwrapScalar=false",
+      "-I4",
+      "."
+    ],
+    "exitCode": 0,
+    "stdout": "a: >+ # note\n    hello\n\n    world\n\nb: value\n",
+    "stderr": ""
+  },
+  {
+    "input": "a: >+ # note\n  hello\n\n  world\n\nb: value\n",
+    "args": [
+      "--unwrapScalar=false",
+      "-P",
+      "."
+    ],
+    "exitCode": 0,
+    "stdout": "a: |+ # note\n  hello\n  world\n\nb: value\n",
+    "stderr": ""
+  },
+  {
+    "input": "a: >+ # note\n  hello\n\n  world\n\nb: value\n",
+    "args": [
+      "--unwrapScalar=false",
+      "-r",
+      "."
+    ],
+    "exitCode": 0,
+    "stdout": "a: >+ # note\n  hello\n\n  world\n\nb: value\n",
+    "stderr": ""
+  },
+  {
+    "input": "!custom >+\n  hello\n\n  world\n\n",
+    "args": [
+      "--unwrapScalar=false",
+      "."
+    ],
+    "exitCode": 0,
+    "stdout": "!custom >+\n  hello\n\n  world\n\n",
+    "stderr": ""
+  },
+  {
+    "input": "!custom >+\n  hello\n\n  world\n\n",
+    "args": [
+      "--unwrapScalar=false",
+      "-I4",
+      "."
+    ],
+    "exitCode": 0,
+    "stdout": "!custom >+\n    hello\n\n    world\n\n",
+    "stderr": ""
+  },
+  {
+    "input": "!custom >+\n  hello\n\n  world\n\n",
+    "args": [
+      "--unwrapScalar=false",
+      "-P",
+      "."
+    ],
+    "exitCode": 0,
+    "stdout": "!custom |+\n  hello\n  world\n\n",
+    "stderr": ""
+  },
+  {
+    "input": "!custom >+\n  hello\n\n  world\n\n",
+    "args": [
+      "--unwrapScalar=false",
+      "-r",
+      "."
+    ],
+    "exitCode": 0,
+    "stdout": "hello\nworld\n\n\n",
+    "stderr": ""
+  },
+  {
+    "input": "a: !custom >+\n  hello\n\n  world\n\nb: value\n",
+    "args": [
+      "--unwrapScalar=false",
+      ".a"
+    ],
+    "exitCode": 0,
+    "stdout": "!custom >+\n  hello\n\n  world\n\n",
+    "stderr": ""
+  },
+  {
+    "input": "a: !custom >+\n  hello\n\n  world\n\nb: value\n",
+    "args": [
+      "--unwrapScalar=false",
+      "-I4",
+      ".a"
+    ],
+    "exitCode": 0,
+    "stdout": "!custom >+\n    hello\n\n    world\n\n",
+    "stderr": ""
+  },
+  {
+    "input": "a: !custom >+\n  hello\n\n  world\n\nb: value\n",
+    "args": [
+      "--unwrapScalar=false",
+      "-P",
+      ".a"
+    ],
+    "exitCode": 0,
+    "stdout": "!custom |+\n  hello\n  world\n\n",
+    "stderr": ""
+  },
+  {
+    "input": "a: !custom >+\n  hello\n\n  world\n\nb: value\n",
+    "args": [
+      "--unwrapScalar=false",
+      "-r",
+      ".a"
+    ],
+    "exitCode": 0,
+    "stdout": "hello\nworld\n\n\n",
+    "stderr": ""
+  },
+  {
+    "input": "a: !custom >+\n  hello\n\n  world\n\nb: value\n",
+    "args": [
+      "--unwrapScalar=false",
+      "."
+    ],
+    "exitCode": 0,
+    "stdout": "a: !custom >+\n  hello\n\n  world\n\nb: value\n",
+    "stderr": ""
+  },
+  {
+    "input": "a: !custom >+\n  hello\n\n  world\n\nb: value\n",
+    "args": [
+      "--unwrapScalar=false",
+      "-I4",
+      "."
+    ],
+    "exitCode": 0,
+    "stdout": "a: !custom >+\n    hello\n\n    world\n\nb: value\n",
+    "stderr": ""
+  },
+  {
+    "input": "a: !custom >+\n  hello\n\n  world\n\nb: value\n",
+    "args": [
+      "--unwrapScalar=false",
+      "-P",
+      "."
+    ],
+    "exitCode": 0,
+    "stdout": "a: !custom |+\n  hello\n  world\n\nb: value\n",
+    "stderr": ""
+  },
+  {
+    "input": "a: !custom >+\n  hello\n\n  world\n\nb: value\n",
+    "args": [
+      "--unwrapScalar=false",
+      "-r",
+      "."
+    ],
+    "exitCode": 0,
+    "stdout": "a: !custom >+\n  hello\n\n  world\n\nb: value\n",
+    "stderr": ""
+  },
+  {
+    "input": "!custom >+ # note\n  hello\n\n  world\n\n",
+    "args": [
+      "--unwrapScalar=false",
+      "."
+    ],
+    "exitCode": 0,
+    "stdout": "!custom >+ # note\n  hello\n\n  world\n\n",
+    "stderr": ""
+  },
+  {
+    "input": "!custom >+ # note\n  hello\n\n  world\n\n",
+    "args": [
+      "--unwrapScalar=false",
+      "-I4",
+      "."
+    ],
+    "exitCode": 0,
+    "stdout": "!custom >+ # note\n    hello\n\n    world\n\n",
+    "stderr": ""
+  },
+  {
+    "input": "!custom >+ # note\n  hello\n\n  world\n\n",
+    "args": [
+      "--unwrapScalar=false",
+      "-P",
+      "."
+    ],
+    "exitCode": 0,
+    "stdout": "!custom |+ # note\n  hello\n  world\n\n",
+    "stderr": ""
+  },
+  {
+    "input": "!custom >+ # note\n  hello\n\n  world\n\n",
+    "args": [
+      "--unwrapScalar=false",
+      "-r",
+      "."
+    ],
+    "exitCode": 0,
+    "stdout": "hello\nworld\n\n\n",
+    "stderr": ""
+  },
+  {
+    "input": "a: !custom >+ # note\n  hello\n\n  world\n\nb: value\n",
+    "args": [
+      "--unwrapScalar=false",
+      ".a"
+    ],
+    "exitCode": 0,
+    "stdout": "!custom >+ # note\n  hello\n\n  world\n\n",
+    "stderr": ""
+  },
+  {
+    "input": "a: !custom >+ # note\n  hello\n\n  world\n\nb: value\n",
+    "args": [
+      "--unwrapScalar=false",
+      "-I4",
+      ".a"
+    ],
+    "exitCode": 0,
+    "stdout": "!custom >+ # note\n    hello\n\n    world\n\n",
+    "stderr": ""
+  },
+  {
+    "input": "a: !custom >+ # note\n  hello\n\n  world\n\nb: value\n",
+    "args": [
+      "--unwrapScalar=false",
+      "-P",
+      ".a"
+    ],
+    "exitCode": 0,
+    "stdout": "!custom |+ # note\n  hello\n  world\n\n",
+    "stderr": ""
+  },
+  {
+    "input": "a: !custom >+ # note\n  hello\n\n  world\n\nb: value\n",
+    "args": [
+      "--unwrapScalar=false",
+      "-r",
+      ".a"
+    ],
+    "exitCode": 0,
+    "stdout": "hello\nworld\n\n\n",
+    "stderr": ""
+  },
+  {
+    "input": "a: !custom >+ # note\n  hello\n\n  world\n\nb: value\n",
+    "args": [
+      "--unwrapScalar=false",
+      "."
+    ],
+    "exitCode": 0,
+    "stdout": "a: !custom >+ # note\n  hello\n\n  world\n\nb: value\n",
+    "stderr": ""
+  },
+  {
+    "input": "a: !custom >+ # note\n  hello\n\n  world\n\nb: value\n",
+    "args": [
+      "--unwrapScalar=false",
+      "-I4",
+      "."
+    ],
+    "exitCode": 0,
+    "stdout": "a: !custom >+ # note\n    hello\n\n    world\n\nb: value\n",
+    "stderr": ""
+  },
+  {
+    "input": "a: !custom >+ # note\n  hello\n\n  world\n\nb: value\n",
+    "args": [
+      "--unwrapScalar=false",
+      "-P",
+      "."
+    ],
+    "exitCode": 0,
+    "stdout": "a: !custom |+ # note\n  hello\n  world\n\nb: value\n",
+    "stderr": ""
+  },
+  {
+    "input": "a: !custom >+ # note\n  hello\n\n  world\n\nb: value\n",
+    "args": [
+      "--unwrapScalar=false",
+      "-r",
+      "."
+    ],
+    "exitCode": 0,
+    "stdout": "a: !custom >+ # note\n  hello\n\n  world\n\nb: value\n",
+    "stderr": ""
+  },
+  {
+    "input": "!!str >+\n  hello\n\n  world\n\n",
+    "args": [
+      "--unwrapScalar=false",
+      "."
+    ],
+    "exitCode": 0,
+    "stdout": "!!str >+\n  hello\n\n  world\n\n",
+    "stderr": ""
+  },
+  {
+    "input": "!!str >+\n  hello\n\n  world\n\n",
+    "args": [
+      "--unwrapScalar=false",
+      "-I4",
+      "."
+    ],
+    "exitCode": 0,
+    "stdout": "!!str >+\n    hello\n\n    world\n\n",
+    "stderr": ""
+  },
+  {
+    "input": "!!str >+\n  hello\n\n  world\n\n",
+    "args": [
+      "--unwrapScalar=false",
+      "-P",
+      "."
+    ],
+    "exitCode": 0,
+    "stdout": "|+\n  hello\n  world\n\n",
+    "stderr": ""
+  },
+  {
+    "input": "!!str >+\n  hello\n\n  world\n\n",
+    "args": [
+      "--unwrapScalar=false",
+      "-r",
+      "."
+    ],
+    "exitCode": 0,
+    "stdout": "hello\nworld\n\n\n",
+    "stderr": ""
+  },
+  {
+    "input": "a: !!str >+\n  hello\n\n  world\n\nb: value\n",
+    "args": [
+      "--unwrapScalar=false",
+      ".a"
+    ],
+    "exitCode": 0,
+    "stdout": "!!str >+\n  hello\n\n  world\n\n",
+    "stderr": ""
+  },
+  {
+    "input": "a: !!str >+\n  hello\n\n  world\n\nb: value\n",
+    "args": [
+      "--unwrapScalar=false",
+      "-I4",
+      ".a"
+    ],
+    "exitCode": 0,
+    "stdout": "!!str >+\n    hello\n\n    world\n\n",
+    "stderr": ""
+  },
+  {
+    "input": "a: !!str >+\n  hello\n\n  world\n\nb: value\n",
+    "args": [
+      "--unwrapScalar=false",
+      "-P",
+      ".a"
+    ],
+    "exitCode": 0,
+    "stdout": "|+\n  hello\n  world\n\n",
+    "stderr": ""
+  },
+  {
+    "input": "a: !!str >+\n  hello\n\n  world\n\nb: value\n",
+    "args": [
+      "--unwrapScalar=false",
+      "-r",
+      ".a"
+    ],
+    "exitCode": 0,
+    "stdout": "hello\nworld\n\n\n",
+    "stderr": ""
+  },
+  {
+    "input": "a: !!str >+\n  hello\n\n  world\n\nb: value\n",
+    "args": [
+      "--unwrapScalar=false",
+      "."
+    ],
+    "exitCode": 0,
+    "stdout": "a: !!str >+\n  hello\n\n  world\n\nb: value\n",
+    "stderr": ""
+  },
+  {
+    "input": "a: !!str >+\n  hello\n\n  world\n\nb: value\n",
+    "args": [
+      "--unwrapScalar=false",
+      "-I4",
+      "."
+    ],
+    "exitCode": 0,
+    "stdout": "a: !!str >+\n    hello\n\n    world\n\nb: value\n",
+    "stderr": ""
+  },
+  {
+    "input": "a: !!str >+\n  hello\n\n  world\n\nb: value\n",
+    "args": [
+      "--unwrapScalar=false",
+      "-P",
+      "."
+    ],
+    "exitCode": 0,
+    "stdout": "a: |+\n  hello\n  world\n\nb: value\n",
+    "stderr": ""
+  },
+  {
+    "input": "a: !!str >+\n  hello\n\n  world\n\nb: value\n",
+    "args": [
+      "--unwrapScalar=false",
+      "-r",
+      "."
+    ],
+    "exitCode": 0,
+    "stdout": "a: !!str >+\n  hello\n\n  world\n\nb: value\n",
+    "stderr": ""
+  },
+  {
+    "input": "!!str >+ # note\n  hello\n\n  world\n\n",
+    "args": [
+      "--unwrapScalar=false",
+      "."
+    ],
+    "exitCode": 0,
+    "stdout": "!!str >+ # note\n  hello\n\n  world\n\n",
+    "stderr": ""
+  },
+  {
+    "input": "!!str >+ # note\n  hello\n\n  world\n\n",
+    "args": [
+      "--unwrapScalar=false",
+      "-I4",
+      "."
+    ],
+    "exitCode": 0,
+    "stdout": "!!str >+ # note\n    hello\n\n    world\n\n",
+    "stderr": ""
+  },
+  {
+    "input": "!!str >+ # note\n  hello\n\n  world\n\n",
+    "args": [
+      "--unwrapScalar=false",
+      "-P",
+      "."
+    ],
+    "exitCode": 0,
+    "stdout": "|+ # note\n  hello\n  world\n\n",
+    "stderr": ""
+  },
+  {
+    "input": "!!str >+ # note\n  hello\n\n  world\n\n",
+    "args": [
+      "--unwrapScalar=false",
+      "-r",
+      "."
+    ],
+    "exitCode": 0,
+    "stdout": "hello\nworld\n\n\n",
+    "stderr": ""
+  },
+  {
+    "input": "a: !!str >+ # note\n  hello\n\n  world\n\nb: value\n",
+    "args": [
+      "--unwrapScalar=false",
+      ".a"
+    ],
+    "exitCode": 0,
+    "stdout": "!!str >+ # note\n  hello\n\n  world\n\n",
+    "stderr": ""
+  },
+  {
+    "input": "a: !!str >+ # note\n  hello\n\n  world\n\nb: value\n",
+    "args": [
+      "--unwrapScalar=false",
+      "-I4",
+      ".a"
+    ],
+    "exitCode": 0,
+    "stdout": "!!str >+ # note\n    hello\n\n    world\n\n",
+    "stderr": ""
+  },
+  {
+    "input": "a: !!str >+ # note\n  hello\n\n  world\n\nb: value\n",
+    "args": [
+      "--unwrapScalar=false",
+      "-P",
+      ".a"
+    ],
+    "exitCode": 0,
+    "stdout": "|+ # note\n  hello\n  world\n\n",
+    "stderr": ""
+  },
+  {
+    "input": "a: !!str >+ # note\n  hello\n\n  world\n\nb: value\n",
+    "args": [
+      "--unwrapScalar=false",
+      "-r",
+      ".a"
+    ],
+    "exitCode": 0,
+    "stdout": "hello\nworld\n\n\n",
+    "stderr": ""
+  },
+  {
+    "input": "a: !!str >+ # note\n  hello\n\n  world\n\nb: value\n",
+    "args": [
+      "--unwrapScalar=false",
+      "."
+    ],
+    "exitCode": 0,
+    "stdout": "a: !!str >+ # note\n  hello\n\n  world\n\nb: value\n",
+    "stderr": ""
+  },
+  {
+    "input": "a: !!str >+ # note\n  hello\n\n  world\n\nb: value\n",
+    "args": [
+      "--unwrapScalar=false",
+      "-I4",
+      "."
+    ],
+    "exitCode": 0,
+    "stdout": "a: !!str >+ # note\n    hello\n\n    world\n\nb: value\n",
+    "stderr": ""
+  },
+  {
+    "input": "a: !!str >+ # note\n  hello\n\n  world\n\nb: value\n",
+    "args": [
+      "--unwrapScalar=false",
+      "-P",
+      "."
+    ],
+    "exitCode": 0,
+    "stdout": "a: |+ # note\n  hello\n  world\n\nb: value\n",
+    "stderr": ""
+  },
+  {
+    "input": "a: !!str >+ # note\n  hello\n\n  world\n\nb: value\n",
+    "args": [
+      "--unwrapScalar=false",
+      "-r",
+      "."
+    ],
+    "exitCode": 0,
+    "stdout": "a: !!str >+ # note\n  hello\n\n  world\n\nb: value\n",
+    "stderr": ""
+  },
+  {
+    "input": "|2\n    \n",
+    "args": [
+      "--unwrapScalar=false",
+      "."
+    ],
+    "exitCode": 0,
+    "stdout": "|2\n    \n",
+    "stderr": ""
+  },
+  {
+    "input": "|2\n    \n",
+    "args": [
+      "--unwrapScalar=false",
+      "-I4",
+      "."
+    ],
+    "exitCode": 0,
+    "stdout": "|4\n      \n",
+    "stderr": ""
+  },
+  {
+    "input": "|2\n    \n",
+    "args": [
+      "--unwrapScalar=false",
+      "-P",
+      "."
+    ],
+    "exitCode": 0,
+    "stdout": "|2\n    \n",
+    "stderr": ""
+  },
+  {
+    "input": "|2\n    \n",
+    "args": [
+      "--unwrapScalar=false",
+      "-r",
+      "."
+    ],
+    "exitCode": 0,
+    "stdout": "  \n\n",
+    "stderr": ""
+  },
+  {
+    "input": "a: |2\n    \nb: value\n",
+    "args": [
+      "--unwrapScalar=false",
+      ".a"
+    ],
+    "exitCode": 0,
+    "stdout": "|2\n    \n",
+    "stderr": ""
+  },
+  {
+    "input": "a: |2\n    \nb: value\n",
+    "args": [
+      "--unwrapScalar=false",
+      "-I4",
+      ".a"
+    ],
+    "exitCode": 0,
+    "stdout": "|4\n      \n",
+    "stderr": ""
+  },
+  {
+    "input": "a: |2\n    \nb: value\n",
+    "args": [
+      "--unwrapScalar=false",
+      "-P",
+      ".a"
+    ],
+    "exitCode": 0,
+    "stdout": "|2\n    \n",
+    "stderr": ""
+  },
+  {
+    "input": "a: |2\n    \nb: value\n",
+    "args": [
+      "--unwrapScalar=false",
+      "-r",
+      ".a"
+    ],
+    "exitCode": 0,
+    "stdout": "  \n\n",
+    "stderr": ""
+  },
+  {
+    "input": "a: |2\n    \nb: value\n",
+    "args": [
+      "--unwrapScalar=false",
+      "."
+    ],
+    "exitCode": 0,
+    "stdout": "a: |2\n    \nb: value\n",
+    "stderr": ""
+  },
+  {
+    "input": "a: |2\n    \nb: value\n",
+    "args": [
+      "--unwrapScalar=false",
+      "-I4",
+      "."
+    ],
+    "exitCode": 0,
+    "stdout": "a: |4\n      \nb: value\n",
+    "stderr": ""
+  },
+  {
+    "input": "a: |2\n    \nb: value\n",
+    "args": [
+      "--unwrapScalar=false",
+      "-P",
+      "."
+    ],
+    "exitCode": 0,
+    "stdout": "a: |2\n    \nb: value\n",
+    "stderr": ""
+  },
+  {
+    "input": "a: |2\n    \nb: value\n",
+    "args": [
+      "--unwrapScalar=false",
+      "-r",
+      "."
+    ],
+    "exitCode": 0,
+    "stdout": "a: |2\n    \nb: value\n",
+    "stderr": ""
+  },
+  {
+    "input": "|2 # note\n    \n",
+    "args": [
+      "--unwrapScalar=false",
+      "."
+    ],
+    "exitCode": 0,
+    "stdout": "|2 # note\n    \n",
+    "stderr": ""
+  },
+  {
+    "input": "|2 # note\n    \n",
+    "args": [
+      "--unwrapScalar=false",
+      "-I4",
+      "."
+    ],
+    "exitCode": 0,
+    "stdout": "|4 # note\n      \n",
+    "stderr": ""
+  },
+  {
+    "input": "|2 # note\n    \n",
+    "args": [
+      "--unwrapScalar=false",
+      "-P",
+      "."
+    ],
+    "exitCode": 0,
+    "stdout": "|2 # note\n    \n",
+    "stderr": ""
+  },
+  {
+    "input": "|2 # note\n    \n",
+    "args": [
+      "--unwrapScalar=false",
+      "-r",
+      "."
+    ],
+    "exitCode": 0,
+    "stdout": "  \n\n",
+    "stderr": ""
+  },
+  {
+    "input": "a: |2 # note\n    \nb: value\n",
+    "args": [
+      "--unwrapScalar=false",
+      ".a"
+    ],
+    "exitCode": 0,
+    "stdout": "|2 # note\n    \n",
+    "stderr": ""
+  },
+  {
+    "input": "a: |2 # note\n    \nb: value\n",
+    "args": [
+      "--unwrapScalar=false",
+      "-I4",
+      ".a"
+    ],
+    "exitCode": 0,
+    "stdout": "|4 # note\n      \n",
+    "stderr": ""
+  },
+  {
+    "input": "a: |2 # note\n    \nb: value\n",
+    "args": [
+      "--unwrapScalar=false",
+      "-P",
+      ".a"
+    ],
+    "exitCode": 0,
+    "stdout": "|2 # note\n    \n",
+    "stderr": ""
+  },
+  {
+    "input": "a: |2 # note\n    \nb: value\n",
+    "args": [
+      "--unwrapScalar=false",
+      "-r",
+      ".a"
+    ],
+    "exitCode": 0,
+    "stdout": "  \n\n",
+    "stderr": ""
+  },
+  {
+    "input": "a: |2 # note\n    \nb: value\n",
+    "args": [
+      "--unwrapScalar=false",
+      "."
+    ],
+    "exitCode": 0,
+    "stdout": "a: |2 # note\n    \nb: value\n",
+    "stderr": ""
+  },
+  {
+    "input": "a: |2 # note\n    \nb: value\n",
+    "args": [
+      "--unwrapScalar=false",
+      "-I4",
+      "."
+    ],
+    "exitCode": 0,
+    "stdout": "a: |4 # note\n      \nb: value\n",
+    "stderr": ""
+  },
+  {
+    "input": "a: |2 # note\n    \nb: value\n",
+    "args": [
+      "--unwrapScalar=false",
+      "-P",
+      "."
+    ],
+    "exitCode": 0,
+    "stdout": "a: |2 # note\n    \nb: value\n",
+    "stderr": ""
+  },
+  {
+    "input": "a: |2 # note\n    \nb: value\n",
+    "args": [
+      "--unwrapScalar=false",
+      "-r",
+      "."
+    ],
+    "exitCode": 0,
+    "stdout": "a: |2 # note\n    \nb: value\n",
+    "stderr": ""
+  },
+  {
+    "input": "!custom |2\n    \n",
+    "args": [
+      "--unwrapScalar=false",
+      "."
+    ],
+    "exitCode": 0,
+    "stdout": "!custom |2\n    \n",
+    "stderr": ""
+  },
+  {
+    "input": "!custom |2\n    \n",
+    "args": [
+      "--unwrapScalar=false",
+      "-I4",
+      "."
+    ],
+    "exitCode": 0,
+    "stdout": "!custom |4\n      \n",
+    "stderr": ""
+  },
+  {
+    "input": "!custom |2\n    \n",
+    "args": [
+      "--unwrapScalar=false",
+      "-P",
+      "."
+    ],
+    "exitCode": 0,
+    "stdout": "!custom |2\n    \n",
+    "stderr": ""
+  },
+  {
+    "input": "!custom |2\n    \n",
+    "args": [
+      "--unwrapScalar=false",
+      "-r",
+      "."
+    ],
+    "exitCode": 0,
+    "stdout": "  \n\n",
+    "stderr": ""
+  },
+  {
+    "input": "a: !custom |2\n    \nb: value\n",
+    "args": [
+      "--unwrapScalar=false",
+      ".a"
+    ],
+    "exitCode": 0,
+    "stdout": "!custom |2\n    \n",
+    "stderr": ""
+  },
+  {
+    "input": "a: !custom |2\n    \nb: value\n",
+    "args": [
+      "--unwrapScalar=false",
+      "-I4",
+      ".a"
+    ],
+    "exitCode": 0,
+    "stdout": "!custom |4\n      \n",
+    "stderr": ""
+  },
+  {
+    "input": "a: !custom |2\n    \nb: value\n",
+    "args": [
+      "--unwrapScalar=false",
+      "-P",
+      ".a"
+    ],
+    "exitCode": 0,
+    "stdout": "!custom |2\n    \n",
+    "stderr": ""
+  },
+  {
+    "input": "a: !custom |2\n    \nb: value\n",
+    "args": [
+      "--unwrapScalar=false",
+      "-r",
+      ".a"
+    ],
+    "exitCode": 0,
+    "stdout": "  \n\n",
+    "stderr": ""
+  },
+  {
+    "input": "a: !custom |2\n    \nb: value\n",
+    "args": [
+      "--unwrapScalar=false",
+      "."
+    ],
+    "exitCode": 0,
+    "stdout": "a: !custom |2\n    \nb: value\n",
+    "stderr": ""
+  },
+  {
+    "input": "a: !custom |2\n    \nb: value\n",
+    "args": [
+      "--unwrapScalar=false",
+      "-I4",
+      "."
+    ],
+    "exitCode": 0,
+    "stdout": "a: !custom |4\n      \nb: value\n",
+    "stderr": ""
+  },
+  {
+    "input": "a: !custom |2\n    \nb: value\n",
+    "args": [
+      "--unwrapScalar=false",
+      "-P",
+      "."
+    ],
+    "exitCode": 0,
+    "stdout": "a: !custom |2\n    \nb: value\n",
+    "stderr": ""
+  },
+  {
+    "input": "a: !custom |2\n    \nb: value\n",
+    "args": [
+      "--unwrapScalar=false",
+      "-r",
+      "."
+    ],
+    "exitCode": 0,
+    "stdout": "a: !custom |2\n    \nb: value\n",
+    "stderr": ""
+  },
+  {
+    "input": "!custom |2 # note\n    \n",
+    "args": [
+      "--unwrapScalar=false",
+      "."
+    ],
+    "exitCode": 0,
+    "stdout": "!custom |2 # note\n    \n",
+    "stderr": ""
+  },
+  {
+    "input": "!custom |2 # note\n    \n",
+    "args": [
+      "--unwrapScalar=false",
+      "-I4",
+      "."
+    ],
+    "exitCode": 0,
+    "stdout": "!custom |4 # note\n      \n",
+    "stderr": ""
+  },
+  {
+    "input": "!custom |2 # note\n    \n",
+    "args": [
+      "--unwrapScalar=false",
+      "-P",
+      "."
+    ],
+    "exitCode": 0,
+    "stdout": "!custom |2 # note\n    \n",
+    "stderr": ""
+  },
+  {
+    "input": "!custom |2 # note\n    \n",
+    "args": [
+      "--unwrapScalar=false",
+      "-r",
+      "."
+    ],
+    "exitCode": 0,
+    "stdout": "  \n\n",
+    "stderr": ""
+  },
+  {
+    "input": "a: !custom |2 # note\n    \nb: value\n",
+    "args": [
+      "--unwrapScalar=false",
+      ".a"
+    ],
+    "exitCode": 0,
+    "stdout": "!custom |2 # note\n    \n",
+    "stderr": ""
+  },
+  {
+    "input": "a: !custom |2 # note\n    \nb: value\n",
+    "args": [
+      "--unwrapScalar=false",
+      "-I4",
+      ".a"
+    ],
+    "exitCode": 0,
+    "stdout": "!custom |4 # note\n      \n",
+    "stderr": ""
+  },
+  {
+    "input": "a: !custom |2 # note\n    \nb: value\n",
+    "args": [
+      "--unwrapScalar=false",
+      "-P",
+      ".a"
+    ],
+    "exitCode": 0,
+    "stdout": "!custom |2 # note\n    \n",
+    "stderr": ""
+  },
+  {
+    "input": "a: !custom |2 # note\n    \nb: value\n",
+    "args": [
+      "--unwrapScalar=false",
+      "-r",
+      ".a"
+    ],
+    "exitCode": 0,
+    "stdout": "  \n\n",
+    "stderr": ""
+  },
+  {
+    "input": "a: !custom |2 # note\n    \nb: value\n",
+    "args": [
+      "--unwrapScalar=false",
+      "."
+    ],
+    "exitCode": 0,
+    "stdout": "a: !custom |2 # note\n    \nb: value\n",
+    "stderr": ""
+  },
+  {
+    "input": "a: !custom |2 # note\n    \nb: value\n",
+    "args": [
+      "--unwrapScalar=false",
+      "-I4",
+      "."
+    ],
+    "exitCode": 0,
+    "stdout": "a: !custom |4 # note\n      \nb: value\n",
+    "stderr": ""
+  },
+  {
+    "input": "a: !custom |2 # note\n    \nb: value\n",
+    "args": [
+      "--unwrapScalar=false",
+      "-P",
+      "."
+    ],
+    "exitCode": 0,
+    "stdout": "a: !custom |2 # note\n    \nb: value\n",
+    "stderr": ""
+  },
+  {
+    "input": "a: !custom |2 # note\n    \nb: value\n",
+    "args": [
+      "--unwrapScalar=false",
+      "-r",
+      "."
+    ],
+    "exitCode": 0,
+    "stdout": "a: !custom |2 # note\n    \nb: value\n",
+    "stderr": ""
+  },
+  {
+    "input": "!!str |2\n    \n",
+    "args": [
+      "--unwrapScalar=false",
+      "."
+    ],
+    "exitCode": 0,
+    "stdout": "!!str |2\n    \n",
+    "stderr": ""
+  },
+  {
+    "input": "!!str |2\n    \n",
+    "args": [
+      "--unwrapScalar=false",
+      "-I4",
+      "."
+    ],
+    "exitCode": 0,
+    "stdout": "!!str |4\n      \n",
+    "stderr": ""
+  },
+  {
+    "input": "!!str |2\n    \n",
+    "args": [
+      "--unwrapScalar=false",
+      "-P",
+      "."
+    ],
+    "exitCode": 0,
+    "stdout": "|2\n    \n",
+    "stderr": ""
+  },
+  {
+    "input": "!!str |2\n    \n",
+    "args": [
+      "--unwrapScalar=false",
+      "-r",
+      "."
+    ],
+    "exitCode": 0,
+    "stdout": "  \n\n",
+    "stderr": ""
+  },
+  {
+    "input": "a: !!str |2\n    \nb: value\n",
+    "args": [
+      "--unwrapScalar=false",
+      ".a"
+    ],
+    "exitCode": 0,
+    "stdout": "!!str |2\n    \n",
+    "stderr": ""
+  },
+  {
+    "input": "a: !!str |2\n    \nb: value\n",
+    "args": [
+      "--unwrapScalar=false",
+      "-I4",
+      ".a"
+    ],
+    "exitCode": 0,
+    "stdout": "!!str |4\n      \n",
+    "stderr": ""
+  },
+  {
+    "input": "a: !!str |2\n    \nb: value\n",
+    "args": [
+      "--unwrapScalar=false",
+      "-P",
+      ".a"
+    ],
+    "exitCode": 0,
+    "stdout": "|2\n    \n",
+    "stderr": ""
+  },
+  {
+    "input": "a: !!str |2\n    \nb: value\n",
+    "args": [
+      "--unwrapScalar=false",
+      "-r",
+      ".a"
+    ],
+    "exitCode": 0,
+    "stdout": "  \n\n",
+    "stderr": ""
+  },
+  {
+    "input": "a: !!str |2\n    \nb: value\n",
+    "args": [
+      "--unwrapScalar=false",
+      "."
+    ],
+    "exitCode": 0,
+    "stdout": "a: !!str |2\n    \nb: value\n",
+    "stderr": ""
+  },
+  {
+    "input": "a: !!str |2\n    \nb: value\n",
+    "args": [
+      "--unwrapScalar=false",
+      "-I4",
+      "."
+    ],
+    "exitCode": 0,
+    "stdout": "a: !!str |4\n      \nb: value\n",
+    "stderr": ""
+  },
+  {
+    "input": "a: !!str |2\n    \nb: value\n",
+    "args": [
+      "--unwrapScalar=false",
+      "-P",
+      "."
+    ],
+    "exitCode": 0,
+    "stdout": "a: |2\n    \nb: value\n",
+    "stderr": ""
+  },
+  {
+    "input": "a: !!str |2\n    \nb: value\n",
+    "args": [
+      "--unwrapScalar=false",
+      "-r",
+      "."
+    ],
+    "exitCode": 0,
+    "stdout": "a: !!str |2\n    \nb: value\n",
+    "stderr": ""
+  },
+  {
+    "input": "!!str |2 # note\n    \n",
+    "args": [
+      "--unwrapScalar=false",
+      "."
+    ],
+    "exitCode": 0,
+    "stdout": "!!str |2 # note\n    \n",
+    "stderr": ""
+  },
+  {
+    "input": "!!str |2 # note\n    \n",
+    "args": [
+      "--unwrapScalar=false",
+      "-I4",
+      "."
+    ],
+    "exitCode": 0,
+    "stdout": "!!str |4 # note\n      \n",
+    "stderr": ""
+  },
+  {
+    "input": "!!str |2 # note\n    \n",
+    "args": [
+      "--unwrapScalar=false",
+      "-P",
+      "."
+    ],
+    "exitCode": 0,
+    "stdout": "|2 # note\n    \n",
+    "stderr": ""
+  },
+  {
+    "input": "!!str |2 # note\n    \n",
+    "args": [
+      "--unwrapScalar=false",
+      "-r",
+      "."
+    ],
+    "exitCode": 0,
+    "stdout": "  \n\n",
+    "stderr": ""
+  },
+  {
+    "input": "a: !!str |2 # note\n    \nb: value\n",
+    "args": [
+      "--unwrapScalar=false",
+      ".a"
+    ],
+    "exitCode": 0,
+    "stdout": "!!str |2 # note\n    \n",
+    "stderr": ""
+  },
+  {
+    "input": "a: !!str |2 # note\n    \nb: value\n",
+    "args": [
+      "--unwrapScalar=false",
+      "-I4",
+      ".a"
+    ],
+    "exitCode": 0,
+    "stdout": "!!str |4 # note\n      \n",
+    "stderr": ""
+  },
+  {
+    "input": "a: !!str |2 # note\n    \nb: value\n",
+    "args": [
+      "--unwrapScalar=false",
+      "-P",
+      ".a"
+    ],
+    "exitCode": 0,
+    "stdout": "|2 # note\n    \n",
+    "stderr": ""
+  },
+  {
+    "input": "a: !!str |2 # note\n    \nb: value\n",
+    "args": [
+      "--unwrapScalar=false",
+      "-r",
+      ".a"
+    ],
+    "exitCode": 0,
+    "stdout": "  \n\n",
+    "stderr": ""
+  },
+  {
+    "input": "a: !!str |2 # note\n    \nb: value\n",
+    "args": [
+      "--unwrapScalar=false",
+      "."
+    ],
+    "exitCode": 0,
+    "stdout": "a: !!str |2 # note\n    \nb: value\n",
+    "stderr": ""
+  },
+  {
+    "input": "a: !!str |2 # note\n    \nb: value\n",
+    "args": [
+      "--unwrapScalar=false",
+      "-I4",
+      "."
+    ],
+    "exitCode": 0,
+    "stdout": "a: !!str |4 # note\n      \nb: value\n",
+    "stderr": ""
+  },
+  {
+    "input": "a: !!str |2 # note\n    \nb: value\n",
+    "args": [
+      "--unwrapScalar=false",
+      "-P",
+      "."
+    ],
+    "exitCode": 0,
+    "stdout": "a: |2 # note\n    \nb: value\n",
+    "stderr": ""
+  },
+  {
+    "input": "a: !!str |2 # note\n    \nb: value\n",
+    "args": [
+      "--unwrapScalar=false",
+      "-r",
+      "."
+    ],
+    "exitCode": 0,
+    "stdout": "a: !!str |2 # note\n    \nb: value\n",
+    "stderr": ""
+  },
+  {
+    "input": "|-\n",
+    "args": [
+      "--unwrapScalar=false",
+      "."
+    ],
+    "exitCode": 0,
+    "stdout": "\"\"\n",
+    "stderr": ""
+  },
+  {
+    "input": "|-\n",
+    "args": [
+      "--unwrapScalar=false",
+      "-I4",
+      "."
+    ],
+    "exitCode": 0,
+    "stdout": "\"\"\n",
+    "stderr": ""
+  },
+  {
+    "input": "|-\n",
+    "args": [
+      "--unwrapScalar=false",
+      "-P",
+      "."
+    ],
+    "exitCode": 0,
+    "stdout": "\"\"\n",
+    "stderr": ""
+  },
+  {
+    "input": "|-\n",
+    "args": [
+      "--unwrapScalar=false",
+      "-r",
+      "."
+    ],
+    "exitCode": 0,
+    "stdout": "\n",
+    "stderr": ""
+  },
+  {
+    "input": "a: |-\nb: value\n",
+    "args": [
+      "--unwrapScalar=false",
+      ".a"
+    ],
+    "exitCode": 0,
+    "stdout": "\"\"\n",
+    "stderr": ""
+  },
+  {
+    "input": "a: |-\nb: value\n",
+    "args": [
+      "--unwrapScalar=false",
+      "-I4",
+      ".a"
+    ],
+    "exitCode": 0,
+    "stdout": "\"\"\n",
+    "stderr": ""
+  },
+  {
+    "input": "a: |-\nb: value\n",
+    "args": [
+      "--unwrapScalar=false",
+      "-P",
+      ".a"
+    ],
+    "exitCode": 0,
+    "stdout": "\"\"\n",
+    "stderr": ""
+  },
+  {
+    "input": "a: |-\nb: value\n",
+    "args": [
+      "--unwrapScalar=false",
+      "-r",
+      ".a"
+    ],
+    "exitCode": 0,
+    "stdout": "\n",
+    "stderr": ""
+  },
+  {
+    "input": "a: |-\nb: value\n",
+    "args": [
+      "--unwrapScalar=false",
+      "."
+    ],
+    "exitCode": 0,
+    "stdout": "a: \"\"\nb: value\n",
+    "stderr": ""
+  },
+  {
+    "input": "a: |-\nb: value\n",
+    "args": [
+      "--unwrapScalar=false",
+      "-I4",
+      "."
+    ],
+    "exitCode": 0,
+    "stdout": "a: \"\"\nb: value\n",
+    "stderr": ""
+  },
+  {
+    "input": "a: |-\nb: value\n",
+    "args": [
+      "--unwrapScalar=false",
+      "-P",
+      "."
+    ],
+    "exitCode": 0,
+    "stdout": "a: \"\"\nb: value\n",
+    "stderr": ""
+  },
+  {
+    "input": "a: |-\nb: value\n",
+    "args": [
+      "--unwrapScalar=false",
+      "-r",
+      "."
+    ],
+    "exitCode": 0,
+    "stdout": "a: \"\"\nb: value\n",
+    "stderr": ""
+  },
+  {
+    "input": "|- # note\n",
+    "args": [
+      "--unwrapScalar=false",
+      "."
+    ],
+    "exitCode": 0,
+    "stdout": "\"\" # note\n",
+    "stderr": ""
+  },
+  {
+    "input": "|- # note\n",
+    "args": [
+      "--unwrapScalar=false",
+      "-I4",
+      "."
+    ],
+    "exitCode": 0,
+    "stdout": "\"\" # note\n",
+    "stderr": ""
+  },
+  {
+    "input": "|- # note\n",
+    "args": [
+      "--unwrapScalar=false",
+      "-P",
+      "."
+    ],
+    "exitCode": 0,
+    "stdout": "\"\" # note\n",
+    "stderr": ""
+  },
+  {
+    "input": "|- # note\n",
+    "args": [
+      "--unwrapScalar=false",
+      "-r",
+      "."
+    ],
+    "exitCode": 0,
+    "stdout": "\n",
+    "stderr": ""
+  },
+  {
+    "input": "a: |- # note\nb: value\n",
+    "args": [
+      "--unwrapScalar=false",
+      ".a"
+    ],
+    "exitCode": 0,
+    "stdout": "\"\" # note\n",
+    "stderr": ""
+  },
+  {
+    "input": "a: |- # note\nb: value\n",
+    "args": [
+      "--unwrapScalar=false",
+      "-I4",
+      ".a"
+    ],
+    "exitCode": 0,
+    "stdout": "\"\" # note\n",
+    "stderr": ""
+  },
+  {
+    "input": "a: |- # note\nb: value\n",
+    "args": [
+      "--unwrapScalar=false",
+      "-P",
+      ".a"
+    ],
+    "exitCode": 0,
+    "stdout": "\"\" # note\n",
+    "stderr": ""
+  },
+  {
+    "input": "a: |- # note\nb: value\n",
+    "args": [
+      "--unwrapScalar=false",
+      "-r",
+      ".a"
+    ],
+    "exitCode": 0,
+    "stdout": "\n",
+    "stderr": ""
+  },
+  {
+    "input": "a: |- # note\nb: value\n",
+    "args": [
+      "--unwrapScalar=false",
+      "."
+    ],
+    "exitCode": 0,
+    "stdout": "a: \"\" # note\nb: value\n",
+    "stderr": ""
+  },
+  {
+    "input": "a: |- # note\nb: value\n",
+    "args": [
+      "--unwrapScalar=false",
+      "-I4",
+      "."
+    ],
+    "exitCode": 0,
+    "stdout": "a: \"\" # note\nb: value\n",
+    "stderr": ""
+  },
+  {
+    "input": "a: |- # note\nb: value\n",
+    "args": [
+      "--unwrapScalar=false",
+      "-P",
+      "."
+    ],
+    "exitCode": 0,
+    "stdout": "a: \"\" # note\nb: value\n",
+    "stderr": ""
+  },
+  {
+    "input": "a: |- # note\nb: value\n",
+    "args": [
+      "--unwrapScalar=false",
+      "-r",
+      "."
+    ],
+    "exitCode": 0,
+    "stdout": "a: \"\" # note\nb: value\n",
+    "stderr": ""
+  },
+  {
+    "input": "!custom |-\n",
+    "args": [
+      "--unwrapScalar=false",
+      "."
+    ],
+    "exitCode": 0,
+    "stdout": "!custom \"\"\n",
+    "stderr": ""
+  },
+  {
+    "input": "!custom |-\n",
+    "args": [
+      "--unwrapScalar=false",
+      "-I4",
+      "."
+    ],
+    "exitCode": 0,
+    "stdout": "!custom \"\"\n",
+    "stderr": ""
+  },
+  {
+    "input": "!custom |-\n",
+    "args": [
+      "--unwrapScalar=false",
+      "-P",
+      "."
+    ],
+    "exitCode": 0,
+    "stdout": "!custom\n",
+    "stderr": ""
+  },
+  {
+    "input": "!custom |-\n",
+    "args": [
+      "--unwrapScalar=false",
+      "-r",
+      "."
+    ],
+    "exitCode": 0,
+    "stdout": "\n",
+    "stderr": ""
+  },
+  {
+    "input": "a: !custom |-\nb: value\n",
+    "args": [
+      "--unwrapScalar=false",
+      ".a"
+    ],
+    "exitCode": 0,
+    "stdout": "!custom \"\"\n",
+    "stderr": ""
+  },
+  {
+    "input": "a: !custom |-\nb: value\n",
+    "args": [
+      "--unwrapScalar=false",
+      "-I4",
+      ".a"
+    ],
+    "exitCode": 0,
+    "stdout": "!custom \"\"\n",
+    "stderr": ""
+  },
+  {
+    "input": "a: !custom |-\nb: value\n",
+    "args": [
+      "--unwrapScalar=false",
+      "-P",
+      ".a"
+    ],
+    "exitCode": 0,
+    "stdout": "!custom\n",
+    "stderr": ""
+  },
+  {
+    "input": "a: !custom |-\nb: value\n",
+    "args": [
+      "--unwrapScalar=false",
+      "-r",
+      ".a"
+    ],
+    "exitCode": 0,
+    "stdout": "\n",
+    "stderr": ""
+  },
+  {
+    "input": "a: !custom |-\nb: value\n",
+    "args": [
+      "--unwrapScalar=false",
+      "."
+    ],
+    "exitCode": 0,
+    "stdout": "a: !custom \"\"\nb: value\n",
+    "stderr": ""
+  },
+  {
+    "input": "a: !custom |-\nb: value\n",
+    "args": [
+      "--unwrapScalar=false",
+      "-I4",
+      "."
+    ],
+    "exitCode": 0,
+    "stdout": "a: !custom \"\"\nb: value\n",
+    "stderr": ""
+  },
+  {
+    "input": "a: !custom |-\nb: value\n",
+    "args": [
+      "--unwrapScalar=false",
+      "-P",
+      "."
+    ],
+    "exitCode": 0,
+    "stdout": "a: !custom\nb: value\n",
+    "stderr": ""
+  },
+  {
+    "input": "a: !custom |-\nb: value\n",
+    "args": [
+      "--unwrapScalar=false",
+      "-r",
+      "."
+    ],
+    "exitCode": 0,
+    "stdout": "a: !custom \"\"\nb: value\n",
+    "stderr": ""
+  },
+  {
+    "input": "!custom |- # note\n",
+    "args": [
+      "--unwrapScalar=false",
+      "."
+    ],
+    "exitCode": 0,
+    "stdout": "!custom \"\" # note\n",
+    "stderr": ""
+  },
+  {
+    "input": "!custom |- # note\n",
+    "args": [
+      "--unwrapScalar=false",
+      "-I4",
+      "."
+    ],
+    "exitCode": 0,
+    "stdout": "!custom \"\" # note\n",
+    "stderr": ""
+  },
+  {
+    "input": "!custom |- # note\n",
+    "args": [
+      "--unwrapScalar=false",
+      "-P",
+      "."
+    ],
+    "exitCode": 0,
+    "stdout": "!custom # note\n",
+    "stderr": ""
+  },
+  {
+    "input": "!custom |- # note\n",
+    "args": [
+      "--unwrapScalar=false",
+      "-r",
+      "."
+    ],
+    "exitCode": 0,
+    "stdout": "\n",
+    "stderr": ""
+  },
+  {
+    "input": "a: !custom |- # note\nb: value\n",
+    "args": [
+      "--unwrapScalar=false",
+      ".a"
+    ],
+    "exitCode": 0,
+    "stdout": "!custom \"\" # note\n",
+    "stderr": ""
+  },
+  {
+    "input": "a: !custom |- # note\nb: value\n",
+    "args": [
+      "--unwrapScalar=false",
+      "-I4",
+      ".a"
+    ],
+    "exitCode": 0,
+    "stdout": "!custom \"\" # note\n",
+    "stderr": ""
+  },
+  {
+    "input": "a: !custom |- # note\nb: value\n",
+    "args": [
+      "--unwrapScalar=false",
+      "-P",
+      ".a"
+    ],
+    "exitCode": 0,
+    "stdout": "!custom # note\n",
+    "stderr": ""
+  },
+  {
+    "input": "a: !custom |- # note\nb: value\n",
+    "args": [
+      "--unwrapScalar=false",
+      "-r",
+      ".a"
+    ],
+    "exitCode": 0,
+    "stdout": "\n",
+    "stderr": ""
+  },
+  {
+    "input": "a: !custom |- # note\nb: value\n",
+    "args": [
+      "--unwrapScalar=false",
+      "."
+    ],
+    "exitCode": 0,
+    "stdout": "a: !custom \"\" # note\nb: value\n",
+    "stderr": ""
+  },
+  {
+    "input": "a: !custom |- # note\nb: value\n",
+    "args": [
+      "--unwrapScalar=false",
+      "-I4",
+      "."
+    ],
+    "exitCode": 0,
+    "stdout": "a: !custom \"\" # note\nb: value\n",
+    "stderr": ""
+  },
+  {
+    "input": "a: !custom |- # note\nb: value\n",
+    "args": [
+      "--unwrapScalar=false",
+      "-P",
+      "."
+    ],
+    "exitCode": 0,
+    "stdout": "a: !custom # note\nb: value\n",
+    "stderr": ""
+  },
+  {
+    "input": "a: !custom |- # note\nb: value\n",
+    "args": [
+      "--unwrapScalar=false",
+      "-r",
+      "."
+    ],
+    "exitCode": 0,
+    "stdout": "a: !custom \"\" # note\nb: value\n",
+    "stderr": ""
+  },
+  {
+    "input": "!!str |-\n",
+    "args": [
+      "--unwrapScalar=false",
+      "."
+    ],
+    "exitCode": 0,
+    "stdout": "!!str \"\"\n",
+    "stderr": ""
+  },
+  {
+    "input": "!!str |-\n",
+    "args": [
+      "--unwrapScalar=false",
+      "-I4",
+      "."
+    ],
+    "exitCode": 0,
+    "stdout": "!!str \"\"\n",
+    "stderr": ""
+  },
+  {
+    "input": "!!str |-\n",
+    "args": [
+      "--unwrapScalar=false",
+      "-P",
+      "."
+    ],
+    "exitCode": 0,
+    "stdout": "\"\"\n",
+    "stderr": ""
+  },
+  {
+    "input": "!!str |-\n",
+    "args": [
+      "--unwrapScalar=false",
+      "-r",
+      "."
+    ],
+    "exitCode": 0,
+    "stdout": "\n",
+    "stderr": ""
+  },
+  {
+    "input": "a: !!str |-\nb: value\n",
+    "args": [
+      "--unwrapScalar=false",
+      ".a"
+    ],
+    "exitCode": 0,
+    "stdout": "!!str \"\"\n",
+    "stderr": ""
+  },
+  {
+    "input": "a: !!str |-\nb: value\n",
+    "args": [
+      "--unwrapScalar=false",
+      "-I4",
+      ".a"
+    ],
+    "exitCode": 0,
+    "stdout": "!!str \"\"\n",
+    "stderr": ""
+  },
+  {
+    "input": "a: !!str |-\nb: value\n",
+    "args": [
+      "--unwrapScalar=false",
+      "-P",
+      ".a"
+    ],
+    "exitCode": 0,
+    "stdout": "\"\"\n",
+    "stderr": ""
+  },
+  {
+    "input": "a: !!str |-\nb: value\n",
+    "args": [
+      "--unwrapScalar=false",
+      "-r",
+      ".a"
+    ],
+    "exitCode": 0,
+    "stdout": "\n",
+    "stderr": ""
+  },
+  {
+    "input": "a: !!str |-\nb: value\n",
+    "args": [
+      "--unwrapScalar=false",
+      "."
+    ],
+    "exitCode": 0,
+    "stdout": "a: !!str \"\"\nb: value\n",
+    "stderr": ""
+  },
+  {
+    "input": "a: !!str |-\nb: value\n",
+    "args": [
+      "--unwrapScalar=false",
+      "-I4",
+      "."
+    ],
+    "exitCode": 0,
+    "stdout": "a: !!str \"\"\nb: value\n",
+    "stderr": ""
+  },
+  {
+    "input": "a: !!str |-\nb: value\n",
+    "args": [
+      "--unwrapScalar=false",
+      "-P",
+      "."
+    ],
+    "exitCode": 0,
+    "stdout": "a: \"\"\nb: value\n",
+    "stderr": ""
+  },
+  {
+    "input": "a: !!str |-\nb: value\n",
+    "args": [
+      "--unwrapScalar=false",
+      "-r",
+      "."
+    ],
+    "exitCode": 0,
+    "stdout": "a: !!str \"\"\nb: value\n",
+    "stderr": ""
+  },
+  {
+    "input": "!!str |- # note\n",
+    "args": [
+      "--unwrapScalar=false",
+      "."
+    ],
+    "exitCode": 0,
+    "stdout": "!!str \"\" # note\n",
+    "stderr": ""
+  },
+  {
+    "input": "!!str |- # note\n",
+    "args": [
+      "--unwrapScalar=false",
+      "-I4",
+      "."
+    ],
+    "exitCode": 0,
+    "stdout": "!!str \"\" # note\n",
+    "stderr": ""
+  },
+  {
+    "input": "!!str |- # note\n",
+    "args": [
+      "--unwrapScalar=false",
+      "-P",
+      "."
+    ],
+    "exitCode": 0,
+    "stdout": "\"\" # note\n",
+    "stderr": ""
+  },
+  {
+    "input": "!!str |- # note\n",
+    "args": [
+      "--unwrapScalar=false",
+      "-r",
+      "."
+    ],
+    "exitCode": 0,
+    "stdout": "\n",
+    "stderr": ""
+  },
+  {
+    "input": "a: !!str |- # note\nb: value\n",
+    "args": [
+      "--unwrapScalar=false",
+      ".a"
+    ],
+    "exitCode": 0,
+    "stdout": "!!str \"\" # note\n",
+    "stderr": ""
+  },
+  {
+    "input": "a: !!str |- # note\nb: value\n",
+    "args": [
+      "--unwrapScalar=false",
+      "-I4",
+      ".a"
+    ],
+    "exitCode": 0,
+    "stdout": "!!str \"\" # note\n",
+    "stderr": ""
+  },
+  {
+    "input": "a: !!str |- # note\nb: value\n",
+    "args": [
+      "--unwrapScalar=false",
+      "-P",
+      ".a"
+    ],
+    "exitCode": 0,
+    "stdout": "\"\" # note\n",
+    "stderr": ""
+  },
+  {
+    "input": "a: !!str |- # note\nb: value\n",
+    "args": [
+      "--unwrapScalar=false",
+      "-r",
+      ".a"
+    ],
+    "exitCode": 0,
+    "stdout": "\n",
+    "stderr": ""
+  },
+  {
+    "input": "a: !!str |- # note\nb: value\n",
+    "args": [
+      "--unwrapScalar=false",
+      "."
+    ],
+    "exitCode": 0,
+    "stdout": "a: !!str \"\" # note\nb: value\n",
+    "stderr": ""
+  },
+  {
+    "input": "a: !!str |- # note\nb: value\n",
+    "args": [
+      "--unwrapScalar=false",
+      "-I4",
+      "."
+    ],
+    "exitCode": 0,
+    "stdout": "a: !!str \"\" # note\nb: value\n",
+    "stderr": ""
+  },
+  {
+    "input": "a: !!str |- # note\nb: value\n",
+    "args": [
+      "--unwrapScalar=false",
+      "-P",
+      "."
+    ],
+    "exitCode": 0,
+    "stdout": "a: \"\" # note\nb: value\n",
+    "stderr": ""
+  },
+  {
+    "input": "a: !!str |- # note\nb: value\n",
+    "args": [
+      "--unwrapScalar=false",
+      "-r",
+      "."
+    ],
+    "exitCode": 0,
+    "stdout": "a: !!str \"\" # note\nb: value\n",
+    "stderr": ""
+  },
+  {
+    "input": "|+\n\n\n",
+    "args": [
+      "--unwrapScalar=false",
+      "."
+    ],
+    "exitCode": 0,
+    "stdout": "|+\n\n\n",
+    "stderr": ""
+  },
+  {
+    "input": "|+\n\n\n",
+    "args": [
+      "--unwrapScalar=false",
+      "-I4",
+      "."
+    ],
+    "exitCode": 0,
+    "stdout": "|+\n\n\n",
+    "stderr": ""
+  },
+  {
+    "input": "|+\n\n\n",
+    "args": [
+      "--unwrapScalar=false",
+      "-P",
+      "."
+    ],
+    "exitCode": 0,
+    "stdout": "|+\n\n\n",
+    "stderr": ""
+  },
+  {
+    "input": "|+\n\n\n",
+    "args": [
+      "--unwrapScalar=false",
+      "-r",
+      "."
+    ],
+    "exitCode": 0,
+    "stdout": "\n\n\n",
+    "stderr": ""
+  },
+  {
+    "input": "a: |+\n\n\nb: value\n",
+    "args": [
+      "--unwrapScalar=false",
+      ".a"
+    ],
+    "exitCode": 0,
+    "stdout": "|+\n\n\n",
+    "stderr": ""
+  },
+  {
+    "input": "a: |+\n\n\nb: value\n",
+    "args": [
+      "--unwrapScalar=false",
+      "-I4",
+      ".a"
+    ],
+    "exitCode": 0,
+    "stdout": "|+\n\n\n",
+    "stderr": ""
+  },
+  {
+    "input": "a: |+\n\n\nb: value\n",
+    "args": [
+      "--unwrapScalar=false",
+      "-P",
+      ".a"
+    ],
+    "exitCode": 0,
+    "stdout": "|+\n\n\n",
+    "stderr": ""
+  },
+  {
+    "input": "a: |+\n\n\nb: value\n",
+    "args": [
+      "--unwrapScalar=false",
+      "-r",
+      ".a"
+    ],
+    "exitCode": 0,
+    "stdout": "\n\n\n",
+    "stderr": ""
+  },
+  {
+    "input": "a: |+\n\n\nb: value\n",
+    "args": [
+      "--unwrapScalar=false",
+      "."
+    ],
+    "exitCode": 0,
+    "stdout": "a: |+\n\n\nb: value\n",
+    "stderr": ""
+  },
+  {
+    "input": "a: |+\n\n\nb: value\n",
+    "args": [
+      "--unwrapScalar=false",
+      "-I4",
+      "."
+    ],
+    "exitCode": 0,
+    "stdout": "a: |+\n\n\nb: value\n",
+    "stderr": ""
+  },
+  {
+    "input": "a: |+\n\n\nb: value\n",
+    "args": [
+      "--unwrapScalar=false",
+      "-P",
+      "."
+    ],
+    "exitCode": 0,
+    "stdout": "a: |+\n\n\nb: value\n",
+    "stderr": ""
+  },
+  {
+    "input": "a: |+\n\n\nb: value\n",
+    "args": [
+      "--unwrapScalar=false",
+      "-r",
+      "."
+    ],
+    "exitCode": 0,
+    "stdout": "a: |+\n\n\nb: value\n",
+    "stderr": ""
+  },
+  {
+    "input": "|+ # note\n\n\n",
+    "args": [
+      "--unwrapScalar=false",
+      "."
+    ],
+    "exitCode": 0,
+    "stdout": "|+ # note\n\n\n",
+    "stderr": ""
+  },
+  {
+    "input": "|+ # note\n\n\n",
+    "args": [
+      "--unwrapScalar=false",
+      "-I4",
+      "."
+    ],
+    "exitCode": 0,
+    "stdout": "|+ # note\n\n\n",
+    "stderr": ""
+  },
+  {
+    "input": "|+ # note\n\n\n",
+    "args": [
+      "--unwrapScalar=false",
+      "-P",
+      "."
+    ],
+    "exitCode": 0,
+    "stdout": "|+ # note\n\n\n",
+    "stderr": ""
+  },
+  {
+    "input": "|+ # note\n\n\n",
+    "args": [
+      "--unwrapScalar=false",
+      "-r",
+      "."
+    ],
+    "exitCode": 0,
+    "stdout": "\n\n\n",
+    "stderr": ""
+  },
+  {
+    "input": "a: |+ # note\n\n\nb: value\n",
+    "args": [
+      "--unwrapScalar=false",
+      ".a"
+    ],
+    "exitCode": 0,
+    "stdout": "|+ # note\n\n\n",
+    "stderr": ""
+  },
+  {
+    "input": "a: |+ # note\n\n\nb: value\n",
+    "args": [
+      "--unwrapScalar=false",
+      "-I4",
+      ".a"
+    ],
+    "exitCode": 0,
+    "stdout": "|+ # note\n\n\n",
+    "stderr": ""
+  },
+  {
+    "input": "a: |+ # note\n\n\nb: value\n",
+    "args": [
+      "--unwrapScalar=false",
+      "-P",
+      ".a"
+    ],
+    "exitCode": 0,
+    "stdout": "|+ # note\n\n\n",
+    "stderr": ""
+  },
+  {
+    "input": "a: |+ # note\n\n\nb: value\n",
+    "args": [
+      "--unwrapScalar=false",
+      "-r",
+      ".a"
+    ],
+    "exitCode": 0,
+    "stdout": "\n\n\n",
+    "stderr": ""
+  },
+  {
+    "input": "a: |+ # note\n\n\nb: value\n",
+    "args": [
+      "--unwrapScalar=false",
+      "."
+    ],
+    "exitCode": 0,
+    "stdout": "a: |+ # note\n\n\nb: value\n",
+    "stderr": ""
+  },
+  {
+    "input": "a: |+ # note\n\n\nb: value\n",
+    "args": [
+      "--unwrapScalar=false",
+      "-I4",
+      "."
+    ],
+    "exitCode": 0,
+    "stdout": "a: |+ # note\n\n\nb: value\n",
+    "stderr": ""
+  },
+  {
+    "input": "a: |+ # note\n\n\nb: value\n",
+    "args": [
+      "--unwrapScalar=false",
+      "-P",
+      "."
+    ],
+    "exitCode": 0,
+    "stdout": "a: |+ # note\n\n\nb: value\n",
+    "stderr": ""
+  },
+  {
+    "input": "a: |+ # note\n\n\nb: value\n",
+    "args": [
+      "--unwrapScalar=false",
+      "-r",
+      "."
+    ],
+    "exitCode": 0,
+    "stdout": "a: |+ # note\n\n\nb: value\n",
+    "stderr": ""
+  },
+  {
+    "input": "!custom |+\n\n\n",
+    "args": [
+      "--unwrapScalar=false",
+      "."
+    ],
+    "exitCode": 0,
+    "stdout": "!custom |+\n\n\n",
+    "stderr": ""
+  },
+  {
+    "input": "!custom |+\n\n\n",
+    "args": [
+      "--unwrapScalar=false",
+      "-I4",
+      "."
+    ],
+    "exitCode": 0,
+    "stdout": "!custom |+\n\n\n",
+    "stderr": ""
+  },
+  {
+    "input": "!custom |+\n\n\n",
+    "args": [
+      "--unwrapScalar=false",
+      "-P",
+      "."
+    ],
+    "exitCode": 0,
+    "stdout": "!custom |+\n\n\n",
+    "stderr": ""
+  },
+  {
+    "input": "!custom |+\n\n\n",
+    "args": [
+      "--unwrapScalar=false",
+      "-r",
+      "."
+    ],
+    "exitCode": 0,
+    "stdout": "\n\n\n",
+    "stderr": ""
+  },
+  {
+    "input": "a: !custom |+\n\n\nb: value\n",
+    "args": [
+      "--unwrapScalar=false",
+      ".a"
+    ],
+    "exitCode": 0,
+    "stdout": "!custom |+\n\n\n",
+    "stderr": ""
+  },
+  {
+    "input": "a: !custom |+\n\n\nb: value\n",
+    "args": [
+      "--unwrapScalar=false",
+      "-I4",
+      ".a"
+    ],
+    "exitCode": 0,
+    "stdout": "!custom |+\n\n\n",
+    "stderr": ""
+  },
+  {
+    "input": "a: !custom |+\n\n\nb: value\n",
+    "args": [
+      "--unwrapScalar=false",
+      "-P",
+      ".a"
+    ],
+    "exitCode": 0,
+    "stdout": "!custom |+\n\n\n",
+    "stderr": ""
+  },
+  {
+    "input": "a: !custom |+\n\n\nb: value\n",
+    "args": [
+      "--unwrapScalar=false",
+      "-r",
+      ".a"
+    ],
+    "exitCode": 0,
+    "stdout": "\n\n\n",
+    "stderr": ""
+  },
+  {
+    "input": "a: !custom |+\n\n\nb: value\n",
+    "args": [
+      "--unwrapScalar=false",
+      "."
+    ],
+    "exitCode": 0,
+    "stdout": "a: !custom |+\n\n\nb: value\n",
+    "stderr": ""
+  },
+  {
+    "input": "a: !custom |+\n\n\nb: value\n",
+    "args": [
+      "--unwrapScalar=false",
+      "-I4",
+      "."
+    ],
+    "exitCode": 0,
+    "stdout": "a: !custom |+\n\n\nb: value\n",
+    "stderr": ""
+  },
+  {
+    "input": "a: !custom |+\n\n\nb: value\n",
+    "args": [
+      "--unwrapScalar=false",
+      "-P",
+      "."
+    ],
+    "exitCode": 0,
+    "stdout": "a: !custom |+\n\n\nb: value\n",
+    "stderr": ""
+  },
+  {
+    "input": "a: !custom |+\n\n\nb: value\n",
+    "args": [
+      "--unwrapScalar=false",
+      "-r",
+      "."
+    ],
+    "exitCode": 0,
+    "stdout": "a: !custom |+\n\n\nb: value\n",
+    "stderr": ""
+  },
+  {
+    "input": "!custom |+ # note\n\n\n",
+    "args": [
+      "--unwrapScalar=false",
+      "."
+    ],
+    "exitCode": 0,
+    "stdout": "!custom |+ # note\n\n\n",
+    "stderr": ""
+  },
+  {
+    "input": "!custom |+ # note\n\n\n",
+    "args": [
+      "--unwrapScalar=false",
+      "-I4",
+      "."
+    ],
+    "exitCode": 0,
+    "stdout": "!custom |+ # note\n\n\n",
+    "stderr": ""
+  },
+  {
+    "input": "!custom |+ # note\n\n\n",
+    "args": [
+      "--unwrapScalar=false",
+      "-P",
+      "."
+    ],
+    "exitCode": 0,
+    "stdout": "!custom |+ # note\n\n\n",
+    "stderr": ""
+  },
+  {
+    "input": "!custom |+ # note\n\n\n",
+    "args": [
+      "--unwrapScalar=false",
+      "-r",
+      "."
+    ],
+    "exitCode": 0,
+    "stdout": "\n\n\n",
+    "stderr": ""
+  },
+  {
+    "input": "a: !custom |+ # note\n\n\nb: value\n",
+    "args": [
+      "--unwrapScalar=false",
+      ".a"
+    ],
+    "exitCode": 0,
+    "stdout": "!custom |+ # note\n\n\n",
+    "stderr": ""
+  },
+  {
+    "input": "a: !custom |+ # note\n\n\nb: value\n",
+    "args": [
+      "--unwrapScalar=false",
+      "-I4",
+      ".a"
+    ],
+    "exitCode": 0,
+    "stdout": "!custom |+ # note\n\n\n",
+    "stderr": ""
+  },
+  {
+    "input": "a: !custom |+ # note\n\n\nb: value\n",
+    "args": [
+      "--unwrapScalar=false",
+      "-P",
+      ".a"
+    ],
+    "exitCode": 0,
+    "stdout": "!custom |+ # note\n\n\n",
+    "stderr": ""
+  },
+  {
+    "input": "a: !custom |+ # note\n\n\nb: value\n",
+    "args": [
+      "--unwrapScalar=false",
+      "-r",
+      ".a"
+    ],
+    "exitCode": 0,
+    "stdout": "\n\n\n",
+    "stderr": ""
+  },
+  {
+    "input": "a: !custom |+ # note\n\n\nb: value\n",
+    "args": [
+      "--unwrapScalar=false",
+      "."
+    ],
+    "exitCode": 0,
+    "stdout": "a: !custom |+ # note\n\n\nb: value\n",
+    "stderr": ""
+  },
+  {
+    "input": "a: !custom |+ # note\n\n\nb: value\n",
+    "args": [
+      "--unwrapScalar=false",
+      "-I4",
+      "."
+    ],
+    "exitCode": 0,
+    "stdout": "a: !custom |+ # note\n\n\nb: value\n",
+    "stderr": ""
+  },
+  {
+    "input": "a: !custom |+ # note\n\n\nb: value\n",
+    "args": [
+      "--unwrapScalar=false",
+      "-P",
+      "."
+    ],
+    "exitCode": 0,
+    "stdout": "a: !custom |+ # note\n\n\nb: value\n",
+    "stderr": ""
+  },
+  {
+    "input": "a: !custom |+ # note\n\n\nb: value\n",
+    "args": [
+      "--unwrapScalar=false",
+      "-r",
+      "."
+    ],
+    "exitCode": 0,
+    "stdout": "a: !custom |+ # note\n\n\nb: value\n",
+    "stderr": ""
+  },
+  {
+    "input": "!!str |+\n\n\n",
+    "args": [
+      "--unwrapScalar=false",
+      "."
+    ],
+    "exitCode": 0,
+    "stdout": "!!str |+\n\n\n",
+    "stderr": ""
+  },
+  {
+    "input": "!!str |+\n\n\n",
+    "args": [
+      "--unwrapScalar=false",
+      "-I4",
+      "."
+    ],
+    "exitCode": 0,
+    "stdout": "!!str |+\n\n\n",
+    "stderr": ""
+  },
+  {
+    "input": "!!str |+\n\n\n",
+    "args": [
+      "--unwrapScalar=false",
+      "-P",
+      "."
+    ],
+    "exitCode": 0,
+    "stdout": "|+\n\n\n",
+    "stderr": ""
+  },
+  {
+    "input": "!!str |+\n\n\n",
+    "args": [
+      "--unwrapScalar=false",
+      "-r",
+      "."
+    ],
+    "exitCode": 0,
+    "stdout": "\n\n\n",
+    "stderr": ""
+  },
+  {
+    "input": "a: !!str |+\n\n\nb: value\n",
+    "args": [
+      "--unwrapScalar=false",
+      ".a"
+    ],
+    "exitCode": 0,
+    "stdout": "!!str |+\n\n\n",
+    "stderr": ""
+  },
+  {
+    "input": "a: !!str |+\n\n\nb: value\n",
+    "args": [
+      "--unwrapScalar=false",
+      "-I4",
+      ".a"
+    ],
+    "exitCode": 0,
+    "stdout": "!!str |+\n\n\n",
+    "stderr": ""
+  },
+  {
+    "input": "a: !!str |+\n\n\nb: value\n",
+    "args": [
+      "--unwrapScalar=false",
+      "-P",
+      ".a"
+    ],
+    "exitCode": 0,
+    "stdout": "|+\n\n\n",
+    "stderr": ""
+  },
+  {
+    "input": "a: !!str |+\n\n\nb: value\n",
+    "args": [
+      "--unwrapScalar=false",
+      "-r",
+      ".a"
+    ],
+    "exitCode": 0,
+    "stdout": "\n\n\n",
+    "stderr": ""
+  },
+  {
+    "input": "a: !!str |+\n\n\nb: value\n",
+    "args": [
+      "--unwrapScalar=false",
+      "."
+    ],
+    "exitCode": 0,
+    "stdout": "a: !!str |+\n\n\nb: value\n",
+    "stderr": ""
+  },
+  {
+    "input": "a: !!str |+\n\n\nb: value\n",
+    "args": [
+      "--unwrapScalar=false",
+      "-I4",
+      "."
+    ],
+    "exitCode": 0,
+    "stdout": "a: !!str |+\n\n\nb: value\n",
+    "stderr": ""
+  },
+  {
+    "input": "a: !!str |+\n\n\nb: value\n",
+    "args": [
+      "--unwrapScalar=false",
+      "-P",
+      "."
+    ],
+    "exitCode": 0,
+    "stdout": "a: |+\n\n\nb: value\n",
+    "stderr": ""
+  },
+  {
+    "input": "a: !!str |+\n\n\nb: value\n",
+    "args": [
+      "--unwrapScalar=false",
+      "-r",
+      "."
+    ],
+    "exitCode": 0,
+    "stdout": "a: !!str |+\n\n\nb: value\n",
+    "stderr": ""
+  },
+  {
+    "input": "!!str |+ # note\n\n\n",
+    "args": [
+      "--unwrapScalar=false",
+      "."
+    ],
+    "exitCode": 0,
+    "stdout": "!!str |+ # note\n\n\n",
+    "stderr": ""
+  },
+  {
+    "input": "!!str |+ # note\n\n\n",
+    "args": [
+      "--unwrapScalar=false",
+      "-I4",
+      "."
+    ],
+    "exitCode": 0,
+    "stdout": "!!str |+ # note\n\n\n",
+    "stderr": ""
+  },
+  {
+    "input": "!!str |+ # note\n\n\n",
+    "args": [
+      "--unwrapScalar=false",
+      "-P",
+      "."
+    ],
+    "exitCode": 0,
+    "stdout": "|+ # note\n\n\n",
+    "stderr": ""
+  },
+  {
+    "input": "!!str |+ # note\n\n\n",
+    "args": [
+      "--unwrapScalar=false",
+      "-r",
+      "."
+    ],
+    "exitCode": 0,
+    "stdout": "\n\n\n",
+    "stderr": ""
+  },
+  {
+    "input": "a: !!str |+ # note\n\n\nb: value\n",
+    "args": [
+      "--unwrapScalar=false",
+      ".a"
+    ],
+    "exitCode": 0,
+    "stdout": "!!str |+ # note\n\n\n",
+    "stderr": ""
+  },
+  {
+    "input": "a: !!str |+ # note\n\n\nb: value\n",
+    "args": [
+      "--unwrapScalar=false",
+      "-I4",
+      ".a"
+    ],
+    "exitCode": 0,
+    "stdout": "!!str |+ # note\n\n\n",
+    "stderr": ""
+  },
+  {
+    "input": "a: !!str |+ # note\n\n\nb: value\n",
+    "args": [
+      "--unwrapScalar=false",
+      "-P",
+      ".a"
+    ],
+    "exitCode": 0,
+    "stdout": "|+ # note\n\n\n",
+    "stderr": ""
+  },
+  {
+    "input": "a: !!str |+ # note\n\n\nb: value\n",
+    "args": [
+      "--unwrapScalar=false",
+      "-r",
+      ".a"
+    ],
+    "exitCode": 0,
+    "stdout": "\n\n\n",
+    "stderr": ""
+  },
+  {
+    "input": "a: !!str |+ # note\n\n\nb: value\n",
+    "args": [
+      "--unwrapScalar=false",
+      "."
+    ],
+    "exitCode": 0,
+    "stdout": "a: !!str |+ # note\n\n\nb: value\n",
+    "stderr": ""
+  },
+  {
+    "input": "a: !!str |+ # note\n\n\nb: value\n",
+    "args": [
+      "--unwrapScalar=false",
+      "-I4",
+      "."
+    ],
+    "exitCode": 0,
+    "stdout": "a: !!str |+ # note\n\n\nb: value\n",
+    "stderr": ""
+  },
+  {
+    "input": "a: !!str |+ # note\n\n\nb: value\n",
+    "args": [
+      "--unwrapScalar=false",
+      "-P",
+      "."
+    ],
+    "exitCode": 0,
+    "stdout": "a: |+ # note\n\n\nb: value\n",
+    "stderr": ""
+  },
+  {
+    "input": "a: !!str |+ # note\n\n\nb: value\n",
+    "args": [
+      "--unwrapScalar=false",
+      "-r",
+      "."
+    ],
+    "exitCode": 0,
+    "stdout": "a: !!str |+ # note\n\n\nb: value\n",
+    "stderr": ""
   }
 ]

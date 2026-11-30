@@ -557,7 +557,7 @@ pub(super) fn parse(source: &str) -> Option<Rc<Style>> {
             let comment = tail.trim_start_matches([' ', '\t', '\r']);
             return comment.starts_with('#').then(|| comment.to_owned());
         }
-        if node.kind != Kind::Scalar || node.block.is_some() {
+        if node.kind != Kind::Scalar {
             return None;
         }
         let span = String::from_utf16_lossy(&source[node.start..node.end]);

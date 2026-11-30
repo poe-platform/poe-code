@@ -43,6 +43,9 @@ TOML-to-JSON conversion preserves float spelling (such as `1e3`, `1.20`, and
 `-0.0`) and exact signed 64-bit integers, including nested arrays and tables.
 YAML uses at least two spaces for `-I0` and `-I1`; larger values set the
 indentation width, including nested collections and in-place or split-file output.
+Root and selected literal/folded scalars retain block indentation, header comments,
+tags, and trailing newlines with `--unwrapScalar=false`, including saved files.
+`-P` selects literal blocks for multiline strings; raw scalar output stays unwrapped.
 Use `-c` to count sequence markers in YAML indentation, including anchored lists;
 use `-ojson -I0` for compact JSON.
 Boolean filters treat YAML aliases and custom-tagged values as truthy, including

@@ -16,6 +16,14 @@ for (const runtime of ["TypeScript", "Rust"]) test(`${runtime} yq preserves lite
       const args = item.args.map(arg => `'${arg.replaceAll("'", "'\\''")}'`).join(" ");
       const result = await shell.exec(`yq ${args}`, {stdin: item.input});
       assert.deepEqual([result.exitCode, result.stdout, result.stderr], [item.exitCode, item.stdout, item.stderr], `${item.args.join(" ")} on ${item.input}`);
+      if (item.args.length === 2 && item.args[1] === ".") {
+        const input = item.input.replaceAll("'", "'\\''");
+        const saved = await shell.exec(`printf '%s' '${input}' > /block.yaml; yq --unwrapScalar=false -i '.' /block.yaml; cat /block.yaml`);
+        assert.deepEqual([saved.exitCode, saved.stdout, saved.stderr], [item.exitCode, item.stdout, item.stderr], `saved ${item.input}`);
+        const original = await shell.exec("yq -ojson -I0 .", {stdin: item.input});
+        const reopened = await shell.exec("yq -ojson -I0 . /block.yaml");
+        assert.deepEqual([reopened.exitCode, reopened.stdout, reopened.stderr], [original.exitCode, original.stdout, original.stderr]);
+      }
     }
     const input = 'a: &value >-\n  one two\n\n  three\nb: *value\n';
     assert.equal((await shell.exec(`printf '%s' '${input}' > /data.yaml`)).exitCode, 0);

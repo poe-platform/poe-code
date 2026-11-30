@@ -53,6 +53,17 @@ fn yq_root_block_rendering_match_native() {
             ));
         }
         assert!(!result.used_typescript_bridge);
+        if args.len() == 2 && string(&args[1]) == "." {
+            let input = string(item.get("input").unwrap());
+            let saved = shell.exec(&format!(
+                "printf '%s' '{}' > /block.yaml; yq --unwrapScalar=false -i '.' /block.yaml; cat /block.yaml",
+                input.replace('\'', "'\\''")
+            )).unwrap();
+            assert_eq!((saved.exit_code, saved.stderr.as_str(), saved.stdout.as_str()), (code, stderr.as_str(), expected.as_str()), "saved {input:?}");
+            let original = shell.exec_with_options("yq -ojson -I0 .", ExecOptions {stdin: Some(input), ..Default::default()}).unwrap();
+            let reopened = shell.exec("yq -ojson -I0 . /block.yaml").unwrap();
+            assert_eq!((reopened.exit_code, reopened.stdout, reopened.stderr), (original.exit_code, original.stdout, original.stderr));
+        }
     }
     assert!(failures.is_empty(), "{}", failures.join("\n"));
 }

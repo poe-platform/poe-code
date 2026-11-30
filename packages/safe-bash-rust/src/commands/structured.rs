@@ -6963,7 +6963,8 @@ fn jval_to_yaml(
         JVal::Str(s) => {
             let tagged = style.is_some_and(|style| style.string_tagged.get());
             let quote = style.and_then(|style| style.quote.get());
-            let block = style.and_then(|style| style.block.get());
+            let block = style.and_then(|style| style.block.get())
+                .or_else(|| (quote.is_none() && s.contains('\n')).then_some('|'));
             let text = if !flow && let Some(text) = block.and_then(|block| yq_block_string(s, block, indent, step, parent_indent)) {
                 text
             } else if (tagged || style.is_some_and(|style| style.custom_tagged.is_some()))
@@ -7134,7 +7135,8 @@ fn jval_to_yaml(
         }
     };
     let yaml = if !parent_flow && let Some(comment) = style.and_then(|style| style.line_comment.as_ref()) {
-        format!("{} {comment}\n", yaml.trim_end_matches('\n'))
+        let (header, body) = yaml.split_once('\n').unwrap_or((&yaml, ""));
+        format!("{header}{}{comment}\n{body}", if header.is_empty() { "" } else { " " })
     } else { yaml };
     let collection_tag = style.and_then(|style| style.custom_tagged.as_deref()).or_else(|| style.and_then(|style| style.typed.as_ref())
         .filter(|(tag, _)| *tag == "!!map" && matches!(val, JVal::Array(_))

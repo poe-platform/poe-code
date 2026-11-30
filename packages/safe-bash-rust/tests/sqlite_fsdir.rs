@@ -117,11 +117,15 @@ fn fsdir_obeys_input_and_output_limits() {
             max_output_bytes: output,
             ..Default::default()
         });
-        let result = shell
-            .exec("sqlite3 :memory: \"SELECT name,hex(data) FROM fsdir('/data');\"")
-            .unwrap();
-        assert_ne!(result.exit_code, 0);
-        assert!(result.stderr.contains(expected), "{}", result.stderr);
+        let error =
+            match shell.exec("sqlite3 :memory: \"SELECT name,hex(data) FROM fsdir('/data');\"") {
+                Err(error) => error,
+                Ok(result) => {
+                    assert_ne!(result.exit_code, 0);
+                    result.stderr
+                }
+            };
+        assert!(error.contains(expected), "{error}");
     }
 }
 

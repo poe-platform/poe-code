@@ -952,28 +952,46 @@ function *fillEdgesScanline4x4Steps(
   blendMode?: string,
   clipMask?: Uint8Array,
   groupAlpha?: Float32Array,
-  adjustThinStroke = false
+  thinStrokeWidths?: readonly [number, number]
 ): Generator<void, void, void> {
   edges = yield* cacheSmallEdgesSteps(edges);
-  if (adjustThinStroke && Array.isArray(edges) && edges.length === 4 &&
-      edges.every((edge: Edge) => edge.x0 === edge.x1 || edge.y0 === edge.y1)) {
-    // Poppler aligns the edges of axis-aligned strokes to device pixels even
-    // in thin-line mode none. Retain at least one pixel when both edges round
-    // to the same coordinate; point sampling alone can miss the entire line.
+  if (thinStrokeWidths && Array.isArray(edges)) {
+    // Poppler keeps at least one device pixel between opposing stroke edges,
+    // including the inner/outer contours of a closed border. Match parallel
+    // edges locally: the complete outline need not have a narrow bounding box.
     const outline = edges as Edge[];
-    const minX = Math.min(...outline.map(edge => edge.x0)), maxX = Math.max(...outline.map(edge => edge.x0));
-    const minY = Math.min(...outline.map(edge => edge.y0)), maxY = Math.max(...outline.map(edge => edge.y0));
-    const thinX = maxX > minX && maxX - minX < 1, thinY = maxY > minY && maxY - minY < 1;
-    if (thinX || thinY) {
-      const left = Math.round(minX), right = Math.max(left + 1, Math.round(maxX));
-      const top = Math.round(minY), bottom = Math.max(top + 1, Math.round(maxY));
-      edges = outline.map(edge => ({
-        x0: thinX ? (edge.x0 === minX ? left : right) : edge.x0,
-        x1: thinX ? (edge.x1 === minX ? left : right) : edge.x1,
-        y0: thinY ? (edge.y0 === minY ? top : bottom) : edge.y0,
-        y1: thinY ? (edge.y1 === minY ? top : bottom) : edge.y1,
-      }));
+    const xs = new Map<number, number>(), ys = new Map<number, number>();
+    for (const horizontal of [false, true]) {
+      const strokeWidth = thinStrokeWidths[horizontal ? 1 : 0];
+      if (strokeWidth >= 1) continue;
+      const positions = horizontal ? ys : xs;
+      for (let i = 0; i < outline.length; i++) {
+        const a = outline[i]!;
+        const position = horizontal ? a.y0 : a.x0;
+        if (Math.abs(position - (horizontal ? a.y1 : a.x1)) > 1e-7) continue;
+        const start = horizontal ? a.x0 : a.y0, end = horizontal ? a.x1 : a.y1;
+        for (let j = i + 1; j < outline.length; j++) {
+          const b = outline[j]!;
+          const other = horizontal ? b.y0 : b.x0;
+          if (Math.abs(other - (horizontal ? b.y1 : b.x1)) > 1e-7 ||
+              Math.abs(Math.abs(position - other) - strokeWidth) > 1e-7) continue;
+          const otherStart = horizontal ? b.x0 : b.y0, otherEnd = horizontal ? b.x1 : b.y1;
+          if ((end - start) * (otherEnd - otherStart) >= 0 ||
+              Math.max(Math.min(start, end), Math.min(otherStart, otherEnd)) >= Math.min(Math.max(start, end), Math.max(otherStart, otherEnd))) continue;
+          const lower = Math.min(position, other), upper = Math.max(position, other);
+          positions.set(lower, Math.round(lower));
+          positions.set(upper, Math.max(Math.round(lower) + 1, Math.round(upper)));
+        }
+      }
     }
+    const align = (value: number, positions: Map<number, number>): number => {
+      for (const [position, aligned] of positions) if (Math.abs(value - position) < 1e-7) return aligned;
+      return value;
+    };
+    edges = outline.map(edge => ({
+      x0: align(edge.x0, xs), x1: align(edge.x1, xs),
+      y0: align(edge.y0, ys), y1: align(edge.y1, ys),
+    }));
   }
   let work = 0;
   let minY = Infinity;
@@ -1391,7 +1409,10 @@ function *renderDisplayListLayerSteps(
           ? [(path.clipRect[0] - originX) * scale - offsetX, (pageTop - path.clipRect[3]) * scale - offsetY, (path.clipRect[2] - originX) * scale - offsetX, (pageTop - path.clipRect[1]) * scale - offsetY] : undefined;
         (yield* fillEdgesScanline4x4Steps(rgba, width, height, edges, options.cairoSolidColors ? cairoColor(path.strokeColor) : path.strokeColor, strokeAlpha, "nonzero", clipScreen,
           original.kind === "glyph" ? aaTxt : aaVec, path.blendMode, clipMask, groupAlpha,
-          original.kind === "path" && path.strokeWidth > 0 && options.thinLineMode === "none"));
+          original.kind === "path" && path.strokeWidth > 0 && options.thinLineMode === "none"
+            ? [path.strokeWidth * scale * (path.strokeMatrix ? Math.hypot(path.strokeMatrix[0], path.strokeMatrix[2]) : 1),
+              path.strokeWidth * scale * (path.strokeMatrix ? Math.hypot(path.strokeMatrix[1], path.strokeMatrix[3]) : 1)]
+            : undefined));
       }
     } else if (operation.kind === "image") {
       const img = operation.value;

@@ -609,3 +609,30 @@ fn sheets_sort_direction_normalization_keeps_excel_calls_and_lexical_scopes() {
         );
     }
 }
+
+#[test]
+fn sheets_sort_boolean_directions_accept_structured_table_references() {
+    let mut book = Spreadsheet::new();
+    book.edit(
+        &[(0, 0, 0, "Points"), (0, 1, 0, "1"), (0, 2, 0, "2")],
+        LIMIT,
+    )
+    .unwrap();
+    book.add_table(0, "Scores", [0, 0, 2, 0], LIMIT).unwrap();
+    book.edit(&[(0, 0, 2, "=SUM(Scores[[#Data],[Points]])")], LIMIT)
+        .unwrap();
+    assert_eq!(book.display(0, 0, 2, LIMIT).unwrap(), "3");
+    for formula in [
+        "=SORT(Scores[Points],1,FALSE)",
+        "=SORT(Scores[[#Data],[Points]],1,FALSE)",
+        "=SORT(Scores[[#Data],[Points]],1,FALSE",
+    ] {
+        book.edit(&[(0, 0, 3, formula)], LIMIT).unwrap();
+        assert_eq!(book.display(0, 0, 3, LIMIT).unwrap(), "2", "{formula}");
+        assert_eq!(book.display(0, 1, 3, LIMIT).unwrap(), "1", "{formula}");
+    }
+    let mut reopened = Spreadsheet::import_xlsx(&book.export_xlsx(LIMIT).unwrap(), LIMIT).unwrap();
+    reopened.edit(&[(0, 1, 0, "3")], LIMIT).unwrap();
+    assert_eq!(reopened.display(0, 0, 3, LIMIT).unwrap(), "3");
+    assert_eq!(reopened.display(0, 1, 3, LIMIT).unwrap(), "2");
+}

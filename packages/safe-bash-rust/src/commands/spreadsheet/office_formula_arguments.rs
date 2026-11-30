@@ -265,12 +265,7 @@ pub(in crate::commands) fn rewrite<'a>(
                 // Only unqualified, three-argument editor calls accept Sheets'
                 // Boolean direction. Imported Excel and four-argument calls
                 // retain Excel's numeric order and by-column semantics.
-                "SORT"
-                    if syntax == Syntax::Editor
-                        && argument_count(&source[i..], in_array, work)? == 3 =>
-                {
-                    Rule::SortDirection
-                }
+                "SORT" if syntax == Syntax::Editor => Rule::SortDirection,
                 _ if matches!(syntax, Syntax::Editor | Syntax::EditorDisplay) => Rule::None,
                 "WEEKNUM"
                     if matches!(syntax, Syntax::Xlsx | Syntax::XlsxImport | Syntax::XlsxCode) =>
@@ -420,7 +415,7 @@ pub(in crate::commands) fn rewrite<'a>(
                     let end = start + trimmed.len();
                     edits.push((start, end, Cow::Borrowed(text)));
                 }
-                if matches!(call.rule, Rule::SortDirection) && call.index == 2 {
+                if c == ')' && matches!(call.rule, Rule::SortDirection) && call.index == 2 {
                     sort_direction(source, call.argument, i, &mut edits, work)?;
                 }
                 if c == ')' {

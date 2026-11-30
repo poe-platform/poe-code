@@ -1,4 +1,5 @@
 import assert from "node:assert/strict";
+import { readFile } from "node:fs/promises";
 import { it } from "node:test";
 import { MemoryFileSystem } from "@poe-code/safe-fs/core";
 import { PdfDocument } from "@poe-code/pdf-ast";
@@ -8,6 +9,39 @@ import { xlsxMetadata } from "./xlsx-parts.js";
 const ns = "http://schemas.openxmlformats.org/spreadsheetml/2006/main";
 const x14 = "http://schemas.microsoft.com/office/spreadsheetml/2009/9/main";
 const xm = "http://schemas.microsoft.com/office/excel/2006/main";
+
+// Apache POI, revision 52401ba0d834014c098a60873f24022ee401df3f:
+// test-data/spreadsheet/61060-conditional-number-formatting.xlsx
+it("prints conditional number formats by priority while preserving raw CSV values", async () => {
+  const input = await readFile(new URL("./fixtures/conditional-number-formatting.xlsx", import.meta.url));
+  const files = new Map<string, Uint8Array>([["/input.xlsx", input]]);
+  const result = await runSofficeCli(["--headless", "--convert-to", "pdf", "/input.xlsx"], files);
+  assert.equal(result.exitCode, 0, result.stderr);
+  const pdf = PdfDocument.load(files.get("/input.pdf")!);
+  assert.deepEqual(pdf.extractText().split("\n").map(line => line.trim()).filter(Boolean), ["0.10", "1.00", "−2.00E+03", "100", "$1,000"]);
+  assert.equal(pdf.getPage(0).evaluateDisplayList().paths.filter(path => path.fillColor).length, 4);
+  const csv = await runSofficeCli(["--convert-to", "csv", "/input.xlsx"], files);
+  assert.equal(csv.exitCode, 0, csv.stderr);
+  assert.equal(new TextDecoder().decode(files.get("/input.csv")!), "0.1\n1\n-2000\n100\n1000\n");
+  assert.deepEqual(files.get("/input.xlsx"), input);
+});
+
+for (const stop of [false, true]) it(`merges conditional fill and number format independently (stopIfTrue=${stop})`, async () => {
+  const input = createStoredZipArchive(Object.fromEntries(Object.entries({
+    ...xlsxMetadata("Sheet1"),
+    "xl/styles.xml": `<styleSheet xmlns="${ns}"><cellXfs><xf numFmtId="0"/></cellXfs><dxfs><dxf><fill><patternFill patternType="solid"><fgColor rgb="FFFF0000"/></patternFill></fill></dxf><dxf><numFmt numFmtId="15" formatCode="0.00"/></dxf><dxf><numFmt numFmtId="2" formatCode="0%"/><fill><patternFill patternType="solid"><fgColor rgb="FF00FF00"/></patternFill></fill></dxf></dxfs></styleSheet>`,
+    "xl/worksheets/sheet1.xml": `<worksheet xmlns="${ns}"><sheetData><row r="1"><c r="A1"><v>1</v></c></row></sheetData><conditionalFormatting sqref="A1"><cfRule type="cellIs" priority="3" operator="equal" dxfId="2"><formula>1</formula></cfRule><cfRule type="cellIs" priority="1" operator="equal" dxfId="0" stopIfTrue="${stop}"><formula>1</formula></cfRule><cfRule type="cellIs" priority="2" operator="equal" dxfId="1"><formula>1</formula></cfRule></conditionalFormatting></worksheet>`
+  }).map(([name, text]) => [name, new TextEncoder().encode(text)])));
+  const files = new Map([["/input.xlsx", input]]);
+  const result = await runSofficeCli(["--convert-to", "pdf", "/input.xlsx"], files);
+  assert.equal(result.exitCode, 0, result.stderr);
+  const pdf = PdfDocument.load(files.get("/input.pdf")!);
+  assert.equal(pdf.extractText().trim(), stop ? "1" : "1.00");
+  const fills = pdf.getPage(0).evaluateDisplayList().paths.filter(path => path.fillColor);
+  assert.equal(fills.length, 1);
+  assert.equal(fills[0]!.fillColor!.r, 1);
+  assert.equal(fills[0]!.fillColor!.g, 0);
+});
 for (const value of [1, 2, 3]) it(`prints x14 cross-sheet conditional fills for ${value} with byte/file parity`, async () => {
   const metadata = xlsxMetadata("Sheet1");
   const rule = (priority: number, formula: string, color: string) => `<x14:cfRule type="cellIs" priority="${priority}" operator="equal"><xm:f>${formula}</xm:f><x14:dxf><fill><patternFill><bgColor ${color}/></patternFill></fill></x14:dxf></x14:cfRule>`;

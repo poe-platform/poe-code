@@ -22,7 +22,7 @@ export async function xlsxConditionalSheets(book: Workbook, context: CapabilityC
   let helper = "__Calc_xlsx_conditions";
   while (book.sheets.some(sheet => sheet.name === helper || sheet.id === helper)) { tick(); helper += "_"; }
   const evaluations: Cell[] = [];
-  const pending: { cell: Cell; rule: MetadataNode; fill: Readonly<Record<string, string | number>> }[] = [];
+  const pending: { cell: Cell; rule: MetadataNode; fill: Readonly<Record<string, string | number>>; format: string | undefined }[] = [];
   const operators: Record<string, string> = { equal: "=", notEqual: "<>", lessThan: "<", lessThanOrEqual: "<=", greaterThan: ">", greaterThanOrEqual: ">=" };
   for (const sheet of book.sheets) {
     const groups: MetadataNode[] = [];
@@ -54,6 +54,7 @@ export async function xlsxConditionalSheets(book: Workbook, context: CapabilityC
       if (!formulas[0]) continue;
       const dxf = rule.children.find(node => node.name === "dxf" && node.namespace === extension) ?? dxfs?.[Number(rule.attributes.dxfId)];
       const fill = dxf ? readXlsxDifferentialFill(dxf, theme) : {};
+      const format = dxf?.children.find(node => node.name === "numFmt" && node.namespace === main)?.attributes.formatCode;
       const base = ranges[0]!.first, address = formatA1(base.row, base.column);
       const expression = operator ? `${address}${operator}(${formulas[0].text})` : formulas[1]
         ? `${rule.attributes.operator === "notBetween" ? "NOT" : ""}(AND(${address}>=(${formulas[0].text}),${address}<=(${formulas[1].text})))` : undefined;
@@ -70,7 +71,7 @@ export async function xlsxConditionalSheets(book: Workbook, context: CapabilityC
             ref.last ? { ...ref.last, sheetRelative: false, sheet: ref.last.sheet ?? ref.first.sheet ?? sheet.name } : undefined, gnumericGrammar, position)
         });
         evaluations.push({ row: evaluations.length, column: 0, value: { kind: "blank" }, formula, formulaDirty: true });
-        pending.push({ cell, rule, fill });
+        pending.push({ cell, rule, fill, format });
       }
     }
   }
@@ -79,15 +80,18 @@ export async function xlsxConditionalSheets(book: Workbook, context: CapabilityC
     cells: sheet.cells.map(cell => ({ row: cell.row, column: cell.column, value: cell.cachedResult ?? cell.value })) })),
     { id: helper, name: helper, cells: evaluations }] }, context);
   const overlays = new Map<Cell, Record<string, string | number>>(), stopped = new Set<Cell>();
+  const formats = new Map<Cell, string>();
   for (const result of calculated.sheets.at(-1)!.cells) {
     tick();
-    const { cell, rule, fill } = pending[result.row]!;
+    const { cell, rule, fill, format } = pending[result.row]!;
     if (stopped.has(cell) || result.value.kind !== "boolean" || !result.value.value) continue;
     overlays.set(cell, { ...fill, ...overlays.get(cell) });
+    if (format !== undefined && !formats.has(cell)) formats.set(cell, format);
     if (["1", "true"].includes(rule.attributes.stopIfTrue ?? "")) stopped.add(cell);
   }
   return book.sheets.map(sheet => ({ ...sheet, cells: sheet.cells.map(cell => {
     const fill = overlays.get(cell);
+    if (formats.has(cell)) cell = { ...cell, format: formats.get(cell)! };
     if (!fill || !Object.keys(fill).length) return cell;
     const canonical = cell.style?.gnumeric;
     return { ...cell, style: { ...cell.style, gnumeric: { name: "Style", namespace: "http://www.gnumeric.org/v10.dtd", text: "",

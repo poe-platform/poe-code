@@ -3,7 +3,7 @@ import { decodeSqlText, encodeSqlText } from "./text-bytes.js";
 import { renameSqlTableReferences } from "./rename-table-references.js";
 import { canonicalizeJson, JsonNumber, parseSqlJson } from "./json.js";
 import { yieldTurn } from "safe-bash-contracts/yield";
-import { formatReal } from "./real-output.js";
+import { decodeReal, formatReal } from "./real-output.js";
 import { runSynchronously, runCooperatively, stepMap, stepFlatMap, stepFilter, stepSort, stepReduce, type SqlSteps, type StepResult } from "./execution.js";
 import {
   type SqlValue,
@@ -2097,21 +2097,64 @@ function sqlPrintf(format: string, args: SqlValue[], maxBytes: number): string {
       outputBytes += size;
       out = prefix + out.padStart(digits, "0");
     } else if (spec === "f") {
-      const precMatch = /\.(\d+)/.exec(flags);
-      const prec = precMatch ? Number(precMatch[1]) : 6;
+      const prec = precision ?? 6;
       const value = toSqlNumber(raw);
-      out = value.toFixed(prec);
-      if (alternateFloat && Number.isFinite(value)) {
-        if (out.includes("e")) {
-          const [coefficient = "", power = "0"] = out.split("e");
-          const negative = coefficient.startsWith("-");
-          const digits = (negative ? coefficient.slice(1) : coefficient).replace(".", "");
-          out = `${negative ? "-" : ""}${digits.padEnd(Number(power) + 1, "0")}`;
-        }
-        if (out.includes(".")) while (out.endsWith("0")) out = out.slice(0, -1);
-        if (!out.includes(".")) out += ".";
-        if (out.endsWith(".")) out += "0";
+      const leftAlign = modifiers.includes("-");
+      const zeroPad = modifiers.includes("0");
+      const alternate = modifiers.includes("#");
+      let sign = value < 0 ? "-" : modifiers.lastIndexOf("+") > modifiers.lastIndexOf(" ") ? "+" : modifiers.includes(" ") ? " " : "";
+      // Bound width and precision before conversion or allocating padding.
+      if (!Number.isSafeInteger(prec) || !Number.isSafeInteger(width) || outputBytes + Math.max(prec, width) > maxBytes) {
+        throw new RangeError("maxOutputBytes limit exceeded");
       }
+      if (!Number.isFinite(value) && !zeroPad) {
+        out = Number.isNaN(value) ? "NaN" : sign + "Inf";
+      } else if (Number.isNaN(value)) {
+        out = "null";
+      } else {
+        const decoded = value === 0 ? { digits: "0", exponent: 0 }
+          : !Number.isFinite(value) ? { digits: "9", exponent: 999 } : decodeReal(value);
+        let { digits } = decoded;
+        let point = digits.length + decoded.exponent;
+        let round = point + prec;
+        if (round === 0 && digits[0]! >= "5") {
+          digits = "0" + digits;
+          point++;
+          round = 1;
+        }
+        const maximum = alternateFloat ? 26 : 16;
+        if (round > 0 && (round < digits.length || digits.length > maximum)) {
+          round = Math.min(round, maximum);
+          const rounded = (BigInt(digits.slice(0, round)) + (digits[round]! >= "5" ? 1n : 0n)).toString();
+          if (rounded.length > round) point++;
+          digits = rounded;
+        }
+        if (alternate && !modifiers.includes("+") && !modifiers.includes(" ") && point <= -prec) sign = "";
+        const integerLength = Math.max(1, point);
+        const commas = modifiers.includes(",") ? Math.floor((integerLength - 1) / 3) : 0;
+        const size = sign.length + integerLength + commas + (prec > 0 || alternate || alternateFloat ? 1 + Math.max(prec, alternateFloat ? 1 : 0) : 0);
+        if (outputBytes + Math.max(size, width) > maxBytes) throw new RangeError("maxOutputBytes limit exceeded");
+        out = point > 0 ? digits.slice(0, point).padEnd(point, "0") : "0";
+        if (commas) {
+          const groups = [];
+          for (let end = out.length; end > 0; end -= 3) groups.push(out.slice(Math.max(0, end - 3), end));
+          out = groups.reverse().join(",");
+        }
+        if (prec > 0 || alternate || alternateFloat) {
+          const leading = Math.min(prec, Math.max(0, -point));
+          out += "." + ("0".repeat(leading) + digits.slice(Math.max(0, point), Math.max(0, point) + prec - leading)).padEnd(prec, "0");
+        }
+        if (alternateFloat) {
+          while (out.endsWith("0")) out = out.slice(0, -1);
+          if (out.endsWith(".")) out += "0";
+        }
+        if (zeroPad && !leftAlign) out = out.padStart(Math.max(0, width - sign.length), "0");
+        out = sign + out;
+      }
+      out = leftAlign ? out.padEnd(width, " ") : out.padStart(width, " ");
+      outputBytes += out.length;
+      if (outputBytes > maxBytes) throw new RangeError("maxOutputBytes limit exceeded");
+      return out;
     } else if ("eEgG".includes(spec)) {
       const precisionIndex = flags.indexOf(".");
       const precision = precisionIndex < 0 ? 6 : Number(flags.slice(precisionIndex + 1));

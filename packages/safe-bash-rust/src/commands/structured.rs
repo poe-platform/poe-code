@@ -15,6 +15,7 @@ mod sqlite_cte;
 mod sqlite_dot;
 mod sqlite_dump;
 mod sqlite_parameters;
+mod sqlite_printf;
 mod sqlite_implicit_indexes;
 mod sqlite_json;
 mod sqlite_json5;
@@ -31690,208 +31691,6 @@ fn eval_sql_having(
     Ok(true)
 }
 
-fn eval_sql_printf(fmt: &str, args: &[String], tables: &SqlDatabase<'_>) -> Result<String, String> {
-    if fmt == SQL_NULL {
-        return Ok(SQL_NULL.to_string());
-    }
-    let fallback_budget = crate::ExecutionBudget::default();
-    let budget = tables.budget.unwrap_or(&fallback_budget);
-    let mut out = Vec::new();
-    let chs: Vec<char> = sql_value_text(fmt)
-        .split('\0')
-        .next()
-        .unwrap_or("")
-        .chars()
-        .collect();
-    let mut i = 0usize;
-    let mut arg_i = 0usize;
-    while i < chs.len() {
-        if chs[i] != '%' {
-            out.extend_from_slice(&crate::vfs::stream_string_to_bytes(&chs[i].to_string()));
-            i += 1;
-            continue;
-        }
-        if i + 1 < chs.len() && chs[i + 1] == '%' {
-            out.push(b'%');
-            i += 2;
-            continue;
-        }
-        i += 1;
-        let mut left_align = false;
-        let mut zero_pad = false;
-        let mut characters = false;
-        let mut plus = false;
-        let mut space = false;
-        let mut alternate = false;
-        while i < chs.len() && "-+ #0!,".contains(chs[i]) {
-            left_align |= chs[i] == '-';
-            zero_pad |= chs[i] == '0';
-            characters |= chs[i] == '!';
-            plus |= chs[i] == '+';
-            space |= chs[i] == ' ';
-            alternate |= chs[i] == '#';
-            i += 1;
-        }
-        let mut width_s = String::new();
-        while i < chs.len() && chs[i].is_ascii_digit() {
-            width_s.push(chs[i]);
-            i += 1;
-        }
-        let mut prec_s = String::new();
-        let has_precision = i < chs.len() && chs[i] == '.';
-        if i < chs.len() && chs[i] == '.' {
-            i += 1;
-            while i < chs.len() && chs[i].is_ascii_digit() {
-                prec_s.push(chs[i]);
-                i += 1;
-            }
-        }
-        let spec = if i < chs.len() {
-            let c = chs[i];
-            i += 1;
-            c
-        } else {
-            's'
-        };
-        let arg = args.get(arg_i).map(|s| s.as_str());
-        let raw_arg = arg.unwrap_or("");
-        arg_i += 1;
-        let width = width_s.parse::<usize>().unwrap_or(0);
-        let prec = has_precision.then(|| prec_s.parse::<usize>().unwrap_or(0));
-        if matches!(spec, 's' | 'z') {
-            let mut bytes = if raw_arg == SQL_NULL {
-                Vec::new()
-            } else {
-                sql_text_bytes(raw_arg)
-            };
-            bytes.truncate(
-                bytes
-                    .iter()
-                    .position(|&byte| byte == 0)
-                    .unwrap_or(bytes.len()),
-            );
-            let (end, length) = if characters {
-                let end = sql_text_characters(&bytes)
-                    .take(prec.unwrap_or(usize::MAX))
-                    .map(<[u8]>::len)
-                    .sum();
-                // SQLite width ignores even standalone continuation bytes.
-                (
-                    end,
-                    bytes[..end]
-                        .iter()
-                        .filter(|&&byte| byte & 0xc0 != 0x80)
-                        .count(),
-                )
-            } else {
-                let end = bytes.len().min(prec.unwrap_or(usize::MAX));
-                (end, end)
-            };
-            let padding = width.saturating_sub(length);
-            out.len()
-                .checked_add(end)
-                .and_then(|size| size.checked_add(padding))
-                .filter(|&size| size <= budget.limits.max_memory_bytes)
-                .ok_or_else(|| {
-                    budget.record_exceeded(crate::ShellLimits::limit_error(
-                        "maxMemoryBytes",
-                        budget.limits.max_memory_bytes,
-                    ))
-                })?;
-            if !left_align {
-                out.resize(out.len() + padding, b' ');
-            }
-            out.extend_from_slice(&bytes[..end]);
-            if left_align {
-                out.resize(out.len() + padding, b' ');
-            }
-            continue;
-        }
-        let formatted = match spec {
-            'e' | 'E' | 'g' | 'G' => {
-                let precision = prec.unwrap_or(6);
-                // Include coefficient, exponent, sign and existing output before allocating.
-                out.len()
-                    .checked_add(width.max(precision))
-                    .and_then(|size| size.checked_add(32))
-                    .filter(|&size| size <= budget.limits.max_memory_bytes)
-                    .ok_or_else(|| {
-                        budget.record_exceeded(crate::ShellLimits::limit_error(
-                            "maxMemoryBytes",
-                            budget.limits.max_memory_bytes,
-                        ))
-                    })?;
-                let n = raw_arg
-                    .parse::<f64>()
-                    .unwrap_or_else(|_| sqlite_real::parse_prefix(sql_value_text(raw_arg)));
-                let sign = if n < 0.0 {
-                    "-"
-                } else if plus {
-                    "+"
-                } else if space {
-                    " "
-                } else {
-                    ""
-                };
-                let number =
-                    sqlite_real::scientific(n, spec, precision, alternate, characters, zero_pad);
-                let padding = width.saturating_sub(sign.len() + number.len());
-                if left_align {
-                    format!("{sign}{number}{}", " ".repeat(padding))
-                } else if zero_pad {
-                    format!("{sign}{}{number}", "0".repeat(padding))
-                } else {
-                    format!("{}{sign}{number}", " ".repeat(padding))
-                }
-            }
-            'd' | 'i' => {
-                let n = sql_value_text(raw_arg).parse::<f64>().unwrap_or(0.0) as i64;
-                let s = n.to_string();
-                if width > s.len() {
-                    let pad = width - s.len();
-                    if left_align {
-                        format!("{s}{}", " ".repeat(pad))
-                    } else if zero_pad {
-                        format!("{}{s}", "0".repeat(pad))
-                    } else {
-                        format!("{}{s}", " ".repeat(pad))
-                    }
-                } else {
-                    s
-                }
-            }
-            'f' => {
-                let n = sql_value_text(raw_arg).parse::<f64>().unwrap_or(0.0);
-                let p = prec.unwrap_or(6);
-                format!("{n:.p$}")
-            }
-            _ => {
-                let s = if spec == 'Q' {
-                    if arg.is_none() || raw_arg == SQL_NULL {
-                        "NULL".to_string()
-                    } else {
-                        format!("'{}'", sql_value_text(raw_arg).replace('\'', "''"))
-                    }
-                } else {
-                    sql_value_text(raw_arg).to_string()
-                };
-                if width > s.len() {
-                    let pad = width - s.len();
-                    if left_align {
-                        format!("{s}{}", " ".repeat(pad))
-                    } else {
-                        format!("{}{s}", " ".repeat(pad))
-                    }
-                } else {
-                    s
-                }
-            }
-        };
-        out.extend_from_slice(formatted.as_bytes());
-    }
-    Ok(sql_text_value(&crate::vfs::bytes_to_stream_string(&out)))
-}
-
 fn parse_sql_json_path(
     path: &str,
     document: &JVal,
@@ -33198,7 +32997,7 @@ fn eval_sql_row_value(
                 .iter()
                 .map(|a| eval_sql_row_value(a, cols, metadata, row, tables))
                 .collect::<Result<_, String>>()?;
-            return eval_sql_printf(&fmt_s, &eval_args, tables);
+            return sqlite_printf::format(&fmt_s, &eval_args, tables.budget);
         }
     }
     if (upper.starts_with("CONCAT(") || upper.starts_with("CONCAT_WS(")) && s.ends_with(')') {
@@ -34120,7 +33919,7 @@ fn eval_sql_group_expr(
                 .iter()
                 .map(|a| eval_sql_group_expr(a, cols, metadata, grp, tables, source_row))
                 .collect::<Result<_, String>>()?;
-            return eval_sql_printf(&fmt_s, &eval_args, tables);
+            return sqlite_printf::format(&fmt_s, &eval_args, tables.budget);
         }
     }
     if upper.starts_with("CAST(") && upper.ends_with(')') {

@@ -4,6 +4,33 @@
 export function formatReal(value: number, precision: number): string {
   if (!Number.isFinite(value)) return Number.isNaN(value) ? 'NaN' : value < 0 ? '-Inf' : 'Inf';
   if (value === 0) return '0.0';
+  let { digits, exponent } = decodeReal(value);
+  // SQLite's scaling can itself lose a bit at extreme exponents. JSON must
+  // still recover the input double, including subnormal values.
+  if (precision === 20 && Number(`${digits}e${exponent}`) !== Math.abs(value)) {
+    const [mantissa, power] = Math.abs(value).toExponential(19).split('e');
+    digits = mantissa!.replace('.', '');
+    exponent = Number(power) - digits.length + 1;
+  }
+  let point = digits.length + exponent;
+  if (digits.length > precision) {
+    const roundUp = digits[precision]! >= '5';
+    digits = (BigInt(digits.slice(0, precision)) + (roundUp ? 1n : 0n)).toString();
+    if (digits.length > precision) point++;
+  }
+  while (digits.endsWith('0')) digits = digits.slice(0, -1);
+  const sign = value < 0 ? '-' : '';
+  exponent = point - 1;
+  if (exponent < -4 || exponent >= precision) {
+    return `${sign}${digits[0]}.${digits.slice(1) || '0'}e${exponent < 0 ? '-' : '+'}${String(Math.abs(exponent)).padStart(2, '0')}`;
+  }
+  if (point <= 0) return `${sign}0.${'0'.repeat(-point)}${digits}`;
+  if (point >= digits.length) return `${sign}${digits}${'0'.repeat(point - digits.length)}.0`;
+  return `${sign}${digits.slice(0, point)}.${digits.slice(point)}`;
+}
+
+// Unrounded decimal digits for a finite, nonzero binary64 value.
+export function decodeReal(value: number): { digits: string; exponent: number } {
   let high = Math.abs(value), low = 0, exponent = 0;
   const bits = new DataView(new ArrayBuffer(8));
   function upper(x: number): number {
@@ -29,27 +56,6 @@ export function formatReal(value: number, precision: number): string {
     while (high < 92233720.36854775) { exponent -= 10; multiply(1e10, 0); }
     while (high < 922337203685477500) { exponent--; multiply(10, 0); }
   }
-  let digits = (BigInt(Math.trunc(high)) + BigInt(Math.trunc(low))).toString();
-  // SQLite's scaling can itself lose a bit at extreme exponents. JSON must
-  // still recover the input double, including subnormal values.
-  if (precision === 20 && Number(`${digits}e${exponent}`) !== Math.abs(value)) {
-    const [mantissa, power] = Math.abs(value).toExponential(19).split('e');
-    digits = mantissa!.replace('.', '');
-    exponent = Number(power) - digits.length + 1;
-  }
-  let point = digits.length + exponent;
-  if (digits.length > precision) {
-    const roundUp = digits[precision]! >= '5';
-    digits = (BigInt(digits.slice(0, precision)) + (roundUp ? 1n : 0n)).toString();
-    if (digits.length > precision) point++;
-  }
-  while (digits.endsWith('0')) digits = digits.slice(0, -1);
-  const sign = value < 0 ? '-' : '';
-  exponent = point - 1;
-  if (exponent < -4 || exponent >= precision) {
-    return `${sign}${digits[0]}.${digits.slice(1) || '0'}e${exponent < 0 ? '-' : '+'}${String(Math.abs(exponent)).padStart(2, '0')}`;
-  }
-  if (point <= 0) return `${sign}0.${'0'.repeat(-point)}${digits}`;
-  if (point >= digits.length) return `${sign}${digits}${'0'.repeat(point - digits.length)}.0`;
-  return `${sign}${digits.slice(0, point)}.${digits.slice(point)}`;
+  const digits = (BigInt(Math.trunc(high)) + BigInt(Math.trunc(low))).toString();
+  return { digits, exponent };
 }

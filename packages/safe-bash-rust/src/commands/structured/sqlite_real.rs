@@ -13,6 +13,48 @@ pub(super) fn format(value: f64, precision: usize) -> String {
     if value == 0.0 {
         return "0.0".into();
     }
+    let (mut digits, mut exponent) = decode(value);
+    if precision == 20 && format!("{digits}e{exponent}").parse::<f64>().ok() != Some(value.abs()) {
+        let scientific = format!("{:.19e}", value.abs());
+        let (mantissa, power) = scientific.split_once('e').unwrap();
+        digits = mantissa.replace('.', "");
+        exponent = power.parse::<i32>().unwrap() - digits.len() as i32 + 1;
+    }
+    let mut point = digits.len() as i32 + exponent;
+    if digits.len() > precision {
+        let round_up = u128::from(digits.as_bytes()[precision] >= b'5');
+        digits = (digits[..precision].parse::<u128>().unwrap() + round_up).to_string();
+        if digits.len() > precision {
+            point += 1;
+        }
+    }
+    while digits.ends_with('0') {
+        digits.pop();
+    }
+    let sign = if value < 0.0 { "-" } else { "" };
+    exponent = point - 1;
+    if exponent < -4 || exponent >= precision as i32 {
+        let tail = if digits.len() > 1 { &digits[1..] } else { "0" };
+        return format!("{sign}{}.{tail}e{exponent:+03}", &digits[..1]);
+    }
+    if point <= 0 {
+        return format!("{sign}0.{}{digits}", "0".repeat(-point as usize));
+    }
+    if point as usize >= digits.len() {
+        return format!(
+            "{sign}{digits}{}.0",
+            "0".repeat(point as usize - digits.len())
+        );
+    }
+    format!(
+        "{sign}{}.{}",
+        &digits[..point as usize],
+        &digits[point as usize..]
+    )
+}
+
+// Unrounded decimal digits for a finite, nonzero binary64 value.
+pub(super) fn decode(value: f64) -> (String, i32) {
     let mut high = value.abs();
     let mut low = 0.0;
     let mut exponent = 0i32;
@@ -56,44 +98,8 @@ pub(super) fn format(value: f64, precision: usize) -> String {
             multiply(&mut high, &mut low, 10.0, 0.0);
         }
     }
-    let mut digits = ((high.trunc() as i128) + (low.trunc() as i128)).to_string();
-    if precision == 20 && format!("{digits}e{exponent}").parse::<f64>().ok() != Some(value.abs()) {
-        let scientific = format!("{:.19e}", value.abs());
-        let (mantissa, power) = scientific.split_once('e').unwrap();
-        digits = mantissa.replace('.', "");
-        exponent = power.parse::<i32>().unwrap() - digits.len() as i32 + 1;
-    }
-    let mut point = digits.len() as i32 + exponent;
-    if digits.len() > precision {
-        let round_up = u128::from(digits.as_bytes()[precision] >= b'5');
-        digits = (digits[..precision].parse::<u128>().unwrap() + round_up).to_string();
-        if digits.len() > precision {
-            point += 1;
-        }
-    }
-    while digits.ends_with('0') {
-        digits.pop();
-    }
-    let sign = if value < 0.0 { "-" } else { "" };
-    exponent = point - 1;
-    if exponent < -4 || exponent >= precision as i32 {
-        let tail = if digits.len() > 1 { &digits[1..] } else { "0" };
-        return format!("{sign}{}.{tail}e{exponent:+03}", &digits[..1]);
-    }
-    if point <= 0 {
-        return format!("{sign}0.{}{digits}", "0".repeat(-point as usize));
-    }
-    if point as usize >= digits.len() {
-        return format!(
-            "{sign}{digits}{}.0",
-            "0".repeat(point as usize - digits.len())
-        );
-    }
-    format!(
-        "{sign}{}.{}",
-        &digits[..point as usize],
-        &digits[point as usize..]
-    )
+    let digits = ((high.trunc() as i128) + (low.trunc() as i128)).to_string();
+    (digits, exponent)
 }
 
 // SQL printf's e/E/g/G share SQLite's decimal decoding and rounding above.

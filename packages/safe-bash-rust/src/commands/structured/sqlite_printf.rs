@@ -261,32 +261,135 @@ pub(super) fn format(
             if left_align {
                 out.resize(out.len() + padding, b' ');
             }
-        } else {
-            check(out.len().saturating_add(width))?;
-            let raw_arg = sql_value_text(arg);
-            let formatted = match spec {
-                b'f' => {
-                    let n = raw_arg.parse::<f64>().unwrap_or(0.0);
-                    let p = prec.unwrap_or(6);
-                    check(out.len().saturating_add(p))?;
-                    format!("{n:.p$}")
+        } else if spec == b'f' {
+            let precision = prec.unwrap_or(6);
+            check(out.len().saturating_add(width.max(precision)))?;
+            let value = real(arg);
+            let float_prefix = match positive_sign {
+                Some(b'+') => "+",
+                Some(_) => " ",
+                None => "",
+            };
+            let mut sign = if value < 0.0 { "-" } else { float_prefix };
+            let mut formatted;
+            if !value.is_finite() && !zero_pad {
+                formatted = if value.is_nan() {
+                    "NaN".into()
+                } else {
+                    format!("{sign}Inf")
+                };
+            } else if value.is_nan() {
+                formatted = "null".into();
+            } else {
+                let (mut digits, exponent) = if value == 0.0 {
+                    ("0".into(), 0)
+                } else if !value.is_finite() {
+                    ("9".into(), 999)
+                } else {
+                    super::sqlite_real::decode(value)
+                };
+                let mut point = digits.len() as i32 + exponent;
+                let mut round = i64::from(point).saturating_add(precision as i64);
+                if round == 0 && digits.as_bytes()[0] >= b'5' {
+                    digits.insert(0, '0');
+                    point += 1;
+                    round = 1;
                 }
-                _ => {
-                    let s = raw_arg.to_string();
-                    if width > s.len() {
-                        let pad = width - s.len();
-                        if left_align {
-                            format!("{s}{}", " ".repeat(pad))
-                        } else {
-                            format!("{}{s}", " ".repeat(pad))
-                        }
-                    } else {
-                        s
+                let maximum = if characters { 26 } else { 16 };
+                if round > 0 && (round < digits.len() as i64 || digits.len() > maximum) {
+                    let round = (round as usize).min(maximum);
+                    let up = u64::from(digits.as_bytes().get(round).is_some_and(|b| *b >= b'5'));
+                    digits = (digits[..round].parse::<u64>().unwrap() + up).to_string();
+                    if digits.len() > round {
+                        point += 1;
                     }
                 }
-            };
-            check(out.len().saturating_add(formatted.len()))?;
+                if alternate && float_prefix.is_empty() && i64::from(point) <= -(precision as i64) {
+                    sign = "";
+                }
+                let integer_length = point.max(1) as usize;
+                let commas = if grouping {
+                    (integer_length - 1) / 3
+                } else {
+                    0
+                };
+                let decimal = precision > 0 || alternate || characters;
+                let size = sign
+                    .len()
+                    .saturating_add(integer_length)
+                    .saturating_add(commas)
+                    .saturating_add(if decimal {
+                        1usize.saturating_add(precision.max(usize::from(characters)))
+                    } else {
+                        0
+                    });
+                check(out.len().saturating_add(size.max(width)))?;
+                formatted = String::with_capacity(size.max(width));
+                for index in 0..integer_length {
+                    if grouping && index > 0 && (integer_length - index).is_multiple_of(3) {
+                        formatted.push(',');
+                    }
+                    formatted.push(if point > 0 {
+                        digits.as_bytes().get(index).copied().unwrap_or(b'0') as char
+                    } else {
+                        '0'
+                    });
+                }
+                if decimal {
+                    formatted.push('.');
+                    for index in 0..precision {
+                        let position = i64::from(point) + index as i64;
+                        formatted.push(if position < 0 {
+                            '0'
+                        } else {
+                            digits
+                                .as_bytes()
+                                .get(position as usize)
+                                .copied()
+                                .unwrap_or(b'0') as char
+                        });
+                    }
+                }
+                if characters {
+                    while formatted.ends_with('0') {
+                        formatted.pop();
+                    }
+                    if formatted.ends_with('.') {
+                        formatted.push('0');
+                    }
+                }
+                let zeros = if zero_pad && !left_align {
+                    width.saturating_sub(sign.len() + formatted.len())
+                } else {
+                    0
+                };
+                formatted = format!("{sign}{}{formatted}", "0".repeat(zeros));
+            }
+            let padding = width.saturating_sub(formatted.len());
+            check(
+                out.len()
+                    .saturating_add(formatted.len())
+                    .saturating_add(padding),
+            )?;
+            if !left_align {
+                out.resize(out.len() + padding, b' ');
+            }
             out.extend_from_slice(formatted.as_bytes());
+            if left_align {
+                out.resize(out.len() + padding, b' ');
+            }
+        } else {
+            check(out.len().saturating_add(width))?;
+            let text = sql_value_text(arg);
+            let padding = width.saturating_sub(text.len());
+            check(out.len().saturating_add(text.len()).saturating_add(padding))?;
+            if !left_align {
+                out.resize(out.len() + padding, b' ');
+            }
+            out.extend_from_slice(text.as_bytes());
+            if left_align {
+                out.resize(out.len() + padding, b' ');
+            }
         }
     }
     Ok(sql_text_value(&crate::vfs::bytes_to_stream_string(&out)))
@@ -345,3 +448,45 @@ fn integer(value: &str) -> i64 {
 }
 
 // Numeric storage preserves infinities; text/blob storage consumes a numeric prefix.
+fn real(value: &str) -> f64 {
+    if !value.starts_with(super::SQL_TEXT_PREFIX)
+        && let Ok(number) = value.parse::<f64>()
+    {
+        return number;
+    }
+    let bytes = sql_text_bytes(value);
+    let bytes = bytes.trim_ascii_start();
+    let mut end = usize::from(matches!(bytes.first(), Some(b'+' | b'-')));
+    let mut count = 0;
+    while bytes.get(end).is_some_and(u8::is_ascii_digit) {
+        end += 1;
+        count += 1;
+    }
+    if bytes.get(end) == Some(&b'.') {
+        end += 1;
+        while bytes.get(end).is_some_and(u8::is_ascii_digit) {
+            end += 1;
+            count += 1;
+        }
+    }
+    if count == 0 {
+        return 0.0;
+    }
+    if matches!(bytes.get(end), Some(b'e' | b'E')) {
+        let mut exponent = end + 1;
+        if matches!(bytes.get(exponent), Some(b'+' | b'-')) {
+            exponent += 1;
+        }
+        let start = exponent;
+        while bytes.get(exponent).is_some_and(u8::is_ascii_digit) {
+            exponent += 1;
+        }
+        if exponent > start {
+            end = exponent;
+        }
+    }
+    std::str::from_utf8(&bytes[..end])
+        .unwrap()
+        .parse()
+        .unwrap_or(0.0)
+}

@@ -1,3 +1,4 @@
+import "./sqlite-printf-fixed.wasm.test.mjs";
 import "./sqlite-printf-decimal.wasm.test.mjs";
 import "./sqlite-printf-char.wasm.test.mjs";
 import "./sqlite-printf-text.wasm.test.mjs";

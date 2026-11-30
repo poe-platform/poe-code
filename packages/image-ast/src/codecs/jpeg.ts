@@ -4,7 +4,7 @@ import { bytesToHex } from "@noble/hashes/utils.js";
 import { createJpegArithmeticEncoder } from "./jpeg-arithmetic.js";
 import {readJpegFrame} from "./jpeg-frame.js";
 import {JpegTables} from "./jpeg-tables.js";
-import {applyJpegMetadata,type JpegMetadataState} from "./jpeg-metadata.js";
+import {applyJpegMetadata,JPEG_XMP_NAMESPACE,type JpegMetadataState} from "./jpeg-metadata.js";
 import {jpegCmyk, jpegColor, JpegColorEncoding} from "./jpeg-color.js";
 import {createJpegScan} from "./jpeg-decode-kernel.js";
 import type { ImageMetadata, RgbaImage, SharpInputOptions } from "../ast.js";
@@ -133,6 +133,7 @@ export function readJpegMetadata(bytes: Uint8Array): ImageMetadata {
     ...(state.icc === undefined ? {} : {icc: state.icc}),
     ...(state.iptc === undefined ? {} : {iptc: state.iptc}),
     ...(state.exif === undefined ? {} : {exif: state.exif}),
+    ...(state.xmp === undefined ? {} : {xmp: state.xmp}),
     format: "jpeg",
     ...(state.jpegSamplingFactor === undefined ? {} : { jpegSamplingFactor: state.jpegSamplingFactor }),
     width,
@@ -628,6 +629,7 @@ export function decodeJpegImage(bytes: Uint8Array, options?: SharpInputOptions):
       ...(meta.icc === undefined ? {} : {icc: meta.icc}),
       ...(meta.iptc === undefined ? {} : {iptc: meta.iptc}),
       ...(meta.exif === undefined ? {} : {exif: meta.exif}),
+      ...(meta.xmp === undefined ? {} : {xmp: meta.xmp}),
       ...(meta.orientation !== undefined ? { orientation: meta.orientation } : {}),
       ...(meta.isProgressive !== undefined ? { isProgressive: meta.isProgressive } : {})
     };
@@ -740,6 +742,7 @@ export function decodeJpegImage(bytes: Uint8Array, options?: SharpInputOptions):
     ...(meta.icc === undefined ? {} : {icc: meta.icc}),
     ...(meta.iptc === undefined ? {} : {iptc: meta.iptc}),
     ...(meta.exif === undefined ? {} : {exif: meta.exif}),
+    ...(meta.xmp === undefined ? {} : {xmp: meta.xmp}),
     ...(meta.orientation !== undefined ? { orientation: meta.orientation } : {}),
     ...(meta.isProgressive !== undefined ? { isProgressive: meta.isProgressive } : {})
   };
@@ -937,7 +940,7 @@ function scaleQuantTable(base: Uint8Array, quality: number): Uint8Array {
 }
 
 export function createJpegEncoder(
-  img: Pick<RgbaImage,"space"|"width"|"height"|"density"|"resolution"|"orientation"|"exif"|"icc"|"iptc"|"properties">,
+  img: Pick<RgbaImage,"space"|"width"|"height"|"density"|"resolution"|"orientation"|"exif"|"xmp"|"icc"|"iptc"|"properties">,
   options?: {
     readonly synthesizeExif?: boolean;
     readonly jpegProgressive?: boolean;
@@ -1045,6 +1048,14 @@ export function createJpegEncoder(
   // Optional APP1 Exif
   if (img.exif || (options?.synthesizeExif !== false && orientation !== undefined && orientation >= 1 && orientation <= 8)) {
     writeSegment(0xe1, buildExifApp1Segment({ exif: img.exif, orientation, density, resolution }));
+  }
+
+  if (img.xmp) {
+    if (img.xmp.length > 65533 - JPEG_XMP_NAMESPACE.length) throw new Error("JPEG segment exceeds 65533 bytes");
+    const payload = new Uint8Array(JPEG_XMP_NAMESPACE.length + img.xmp.length);
+    payload.set(new TextEncoder().encode(JPEG_XMP_NAMESPACE));
+    payload.set(img.xmp, JPEG_XMP_NAMESPACE.length);
+    writeSegment(0xe1, payload);
   }
 
   // DQT

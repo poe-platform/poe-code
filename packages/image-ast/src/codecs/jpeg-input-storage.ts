@@ -244,6 +244,7 @@ export async function readJpegMetadataFromSource(source:ImageByteSource,signal:A
     ...(state.icc === undefined ? {} : {icc: state.icc}),
     ...(state.iptc === undefined ? {} : {iptc: state.iptc}),
     ...(state.exif === undefined ? {} : {exif: state.exif}),
+    ...(state.xmp === undefined ? {} : {xmp: state.xmp}),
     format: "jpeg",
     ...(state.jpegSamplingFactor === undefined ? {} : { jpegSamplingFactor: state.jpegSamplingFactor }),
     width,
@@ -590,6 +591,7 @@ export async function decodeJpegToStorage(
       ...(meta.icc === undefined ? {} : {icc: meta.icc}),
       ...(meta.iptc === undefined ? {} : {iptc: meta.iptc}),
       ...(meta.exif === undefined ? {} : {exif: meta.exif}),
+      ...(meta.xmp === undefined ? {} : {xmp: meta.xmp}),
       ...(meta.orientation !== undefined ? { orientation: meta.orientation } : {}),
       ...(meta.isProgressive !== undefined ? { isProgressive: meta.isProgressive } : {})
     };
@@ -714,6 +716,7 @@ export async function decodeJpegToStorage(
     ...(meta.icc === undefined ? {} : {icc: meta.icc}),
     ...(meta.iptc === undefined ? {} : {iptc: meta.iptc}),
     ...(meta.exif === undefined ? {} : {exif: meta.exif}),
+    ...(meta.xmp === undefined ? {} : {xmp: meta.xmp}),
     ...(meta.orientation !== undefined ? { orientation: meta.orientation } : {}),
     ...(meta.isProgressive !== undefined ? { isProgressive: meta.isProgressive } : {})
   };

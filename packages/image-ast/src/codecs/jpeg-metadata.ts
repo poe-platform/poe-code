@@ -2,11 +2,14 @@ import { readJpegIptc } from "./iptc.js";
 import type { ImageMetadata } from "../ast.js";
 import { JpegTables } from "./jpeg-tables.js";
 import { parseExifBuffer } from "./exif.js";
+export const JPEG_XMP_NAMESPACE = "http://ns.adobe.com/xap/1.0/\0";
+
 export interface JpegMetadataState {
   properties?: Record<string, string>;
   icc?: Uint8Array;
   iptc?: Uint8Array;
   exif?: Uint8Array;
+  xmp?: Uint8Array;
   iccParts?: Map<number, Uint8Array>;
   iccCount?: number;
   jpegSamplingFactor?: string;
@@ -80,6 +83,9 @@ export function applyJpegMetadata(
       }
     }
   } else if (marker === 0xe1 && payload.length >= 8) {
+    if (new TextDecoder().decode(payload.subarray(0, JPEG_XMP_NAMESPACE.length)) === JPEG_XMP_NAMESPACE) {
+      state.xmp = payload.slice(JPEG_XMP_NAMESPACE.length);
+    }
     // EXIF APP1
     if (payload[0] === 69 && payload[1] === 120 && payload[2] === 105 && payload[3] === 102 && payload[4] === 0 && payload[5] === 0) state.exif = payload.slice(6);
     const exif = parseExifBuffer(payload);

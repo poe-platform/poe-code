@@ -105,7 +105,10 @@ fn sqlite_blob_output_and_exports_preserve_values() {
             "CREATE TABLE t(b BLOB); INSERT INTO t VALUES(X'00ff10'),(X'');\n.dump",
             "PRAGMA foreign_keys=OFF;\nBEGIN TRANSACTION;\nCREATE TABLE t(b BLOB);\nINSERT INTO \"t\" (\"b\") VALUES (X'00FF10');\nINSERT INTO \"t\" (\"b\") VALUES (X'');\nCOMMIT;\n",
         ),
-        (".mode json\nSELECT X'4142' AS b;", "[{\"b\":\"AB\"}]\n"),
+        (
+            ".mode json\nSELECT X'4142' AS b;",
+            "[{\"b\":\"\\u0041\\u0042\"}]\n",
+        ),
     ] {
         let result = shell()
             .exec_with_options(

@@ -108,7 +108,7 @@ it("resolves column defaults separately across repeated cells and sizes axis met
     '<number:number-style style:name="N0"><number:number number:decimal-places="0"/></number:number-style><number:number-style style:name="N2"><number:number number:decimal-places="2"/></number:number-style><style:style style:name="Whole" style:family="table-cell" style:data-style-name="N0"/><style:style style:name="Decimal" style:family="table-cell" style:data-style-name="N2"/>') }), context);
   expect(book.sheets[0]!.cells.map(c => c.format)).toEqual(["0", "0.00"]);
   expect(book.sheets[0]!.size?.columns).toBe(512);
-  expect(book.sheets[0]!.columns?.at(-1)?.index).toBe(256);
+  expect(book.sheets[0]!.columns?.at(-1)).toMatchObject({ index: 2, repetitions: 255, hidden: true });
 });
 it("bounds materialized repeats, XML and ZIP, and observes cancellation without external I/O", async () => {
   const bytes = await fixture({ mimetype: "application/vnd.oasis.opendocument.spreadsheet", "content.xml": content(

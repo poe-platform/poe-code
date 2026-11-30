@@ -11,13 +11,14 @@ const tags: Readonly<Record<number, string>> = {
   37377: "ShutterSpeedValue", 37378: "ApertureValue", 37379: "BrightnessValue",
   37380: "ExposureBiasValue", 37381: "MaxApertureValue", 37382: "SubjectDistance",
   37383: "MeteringMode", 37384: "LightSource", 37385: "Flash", 37386: "FocalLength",
+  37396: "SubjectArea",
   37510: "UserComment", 37520: "SubSecTime", 37521: "SubSecTimeOriginal", 37522: "SubSecTimeDigitized",
   40960: "FlashPixVersion", 40961: "ColorSpace", 40962: "PixelXDimension", 40963: "PixelYDimension",
   40965: "InteroperabilityOffset", 41486: "FocalPlaneXResolution", 41487: "FocalPlaneYResolution",
   41488: "FocalPlaneResolutionUnit", 41728: "FileSource", 41729: "SceneType",
   41985: "CustomRendered", 41986: "ExposureMode", 41987: "WhiteBalance", 41988: "DigitalZoomRatio",
   41989: "FocalLengthIn35mmFilm", 41990: "SceneCaptureType", 41991: "GainControl",
-  41992: "Contrast", 41993: "Saturation", 41994: "Sharpness", 42016: "ImageUniqueID",
+  41992: "Contrast", 41993: "Saturation", 41994: "Sharpness", 41996: "SubjectDistanceRange", 42016: "ImageUniqueID",
   42032: "CameraOwnerName", 42033: "BodySerialNumber", 42034: "LensSpecification",
   42035: "LensMake", 42036: "LensModel", 42037: "LensSerialNumber"
 };

@@ -5951,7 +5951,7 @@ fn cmd_yq(
 
     if exit_status && input_error.is_none() && !candidates.iter().enumerate().any(|(index, candidate)| {
         let value = &*candidate.value;
-        style_at(index).is_some_and(|style| style.custom_tagged.is_some())
+        style_at(index).is_some_and(|style| style.custom_tag.is_some())
             || style_at(index).and_then(|style| style.typed.as_ref())
             .filter(|(tag, _)| *tag == "!!bool")
             .map_or_else(|| value.is_truthy(), |(_, text)| text != "false")
@@ -6898,7 +6898,7 @@ fn jval_to_yaml(
     }
     if let Some(tag) = tags.and_then(|tags| tags.get(tag_path))
         && !matches!(val, JVal::Array(_) | JVal::Object(_))
-        && style.is_none_or(|style| style.custom_tagged.is_none())
+        && style.is_none_or(|style| style.custom_tag.is_none())
     {
         return format!(
             "{tag} {}",
@@ -6967,7 +6967,7 @@ fn jval_to_yaml(
                 .or_else(|| (quote.is_none() && s.contains('\n')).then_some('|'));
             let text = if !flow && let Some(text) = block.and_then(|block| yq_block_string(s, block, indent, step, parent_indent)) {
                 text
-            } else if (tagged || style.is_some_and(|style| style.custom_tagged.is_some()))
+            } else if (tagged || style.is_some_and(|style| style.custom_tag.is_some()))
                 && quote.is_none()
                 && block.is_none()
                 && (s.is_empty()
@@ -7121,7 +7121,7 @@ fn jval_to_yaml(
                     && child_style.is_none_or(|style| {
                         style.alias.is_none() && style.anchor.is_none() && !style.flow.get()
                             && style.typed.is_none()
-                            && style.custom_tagged.is_none()
+                            && style.custom_tag.is_none()
                     })
                 {
                     out.push_str(&format!("{pad}{k_fmt}:\n{child}"));
@@ -7138,7 +7138,7 @@ fn jval_to_yaml(
         let (header, body) = yaml.split_once('\n').unwrap_or((&yaml, ""));
         format!("{header}{}{comment}\n{body}", if header.is_empty() { "" } else { " " })
     } else { yaml };
-    let collection_tag = style.and_then(|style| style.custom_tagged.as_deref()).or_else(|| style.and_then(|style| style.typed.as_ref())
+    let collection_tag = style.and_then(|style| style.custom_tag.as_deref()).or_else(|| style.and_then(|style| style.typed.as_ref())
         .filter(|(tag, _)| *tag == "!!map" && matches!(val, JVal::Array(_))
             || matches!(*tag, "!!int" | "!!bool") && matches!(val, JVal::Number(_, _) | JVal::Bool(_)))
         .map(|(tag, _)| *tag));

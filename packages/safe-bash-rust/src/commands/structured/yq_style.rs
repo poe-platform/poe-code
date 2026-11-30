@@ -33,7 +33,7 @@ pub(super) struct Style {
     pub float: Option<ScalarStyle>,
     pub null: Option<ScalarStyle>,
     pub string_tagged: Cell<bool>,
-    pub custom_tagged: Option<String>,
+    pub custom_tag: Option<String>,
     pub typed: Option<(&'static str, String)>,
     pub children: BTreeMap<String, Rc<Style>>,
     pub bytes: usize,
@@ -159,7 +159,7 @@ impl Style {
                 })
                 .filter(|_| matches!(value, JVal::Null)),
             matches!(value, JVal::Str(_))
-                && !target.is_some_and(|style| style.custom_tagged.is_some())
+                && !target.is_some_and(|style| style.custom_tag.is_some())
                 && (presentation.is_some_and(|style| style.string_tagged.get())
                     || source.is_some_and(|style| style.string_tagged.get())),
             presentation
@@ -170,8 +170,8 @@ impl Style {
                         .filter(|_| presentation.is_none_or(|style| style.quote.get().is_none()))
                 }),
             target
-                .and_then(|style| style.custom_tagged.clone())
-                .or_else(|| source.and_then(|style| style.custom_tagged.clone())),
+                .and_then(|style| style.custom_tag.clone())
+                .or_else(|| source.and_then(|style| style.custom_tag.clone())),
             source.and_then(|style| style.typed.clone()).or_else(|| {
                 presentation
                     .and_then(|style| style.typed.as_ref())
@@ -199,7 +199,7 @@ impl Style {
         null: Option<ScalarStyle>,
         string_tagged: bool,
         block: Option<char>,
-        custom_tagged: Option<String>,
+        custom_tag: Option<String>,
         typed: Option<(&'static str, String)>,
         keys: Vec<Key>,
         scalar_text: Option<Rc<str>>,
@@ -217,7 +217,7 @@ impl Style {
             && null.is_none()
             && !string_tagged
             && block.is_none()
-            && custom_tagged.is_none()
+            && custom_tag.is_none()
             && typed.is_none()
             && keys.is_empty()
             && scalar_text.is_none()
@@ -252,7 +252,7 @@ impl Style {
         );
         let bytes = bytes.saturating_add(float.as_ref().map_or(0, |float| float.text.len()));
         let bytes = bytes.saturating_add(null.as_ref().map_or(0, |null| null.text.len()));
-        let bytes = bytes.saturating_add(custom_tagged.as_ref().map_or(0, String::len));
+        let bytes = bytes.saturating_add(custom_tag.as_ref().map_or(0, String::len));
         let bytes = bytes.saturating_add(typed.as_ref().map_or(0, |(_, text)| text.len()));
         let bytes = keys.iter().fold(bytes, |bytes, key| {
             bytes
@@ -276,7 +276,7 @@ impl Style {
             float,
             null,
             string_tagged: Cell::new(string_tagged),
-            custom_tagged,
+            custom_tag,
             typed,
             line_comment,
             children,
@@ -301,7 +301,7 @@ impl Style {
             self.null.clone(),
             self.string_tagged.get(),
             self.block.get(),
-            self.custom_tagged.clone(),
+            self.custom_tag.clone(),
             self.typed.clone(),
             self.keys.clone(),
             self.scalar_text.clone(),
@@ -335,7 +335,7 @@ impl Style {
             None,
             false,
             None,
-            self.custom_tagged.clone(),
+            self.custom_tag.clone(),
             self.typed.clone(),
             self.keys.clone(),
             self.scalar_text.clone(),
@@ -498,7 +498,7 @@ impl Style {
             } else {
                 None
             },
-            self.custom_tagged.clone(),
+            self.custom_tag.clone(),
             self.typed
                 .as_ref()
                 .filter(|(tag, _)| *tag == super::yq_tag(after))
@@ -629,7 +629,7 @@ pub(super) fn parse(source: &str) -> Option<Rc<Style>> {
                             value.as_ref().and_then(|v| v.null.clone()),
                             value.as_ref().is_some_and(|v| v.string_tagged.get()),
                             value.as_ref().and_then(|v| v.block.get()),
-                            value.as_ref().and_then(|v| v.custom_tagged.clone()),
+                            value.as_ref().and_then(|v| v.custom_tag.clone()),
                             value.as_ref().and_then(|v| v.typed.clone()),
                             value
                                 .as_ref()
@@ -674,7 +674,7 @@ pub(super) fn parse(source: &str) -> Option<Rc<Style>> {
                     target.and_then(|style| style.null.clone()),
                     target.is_some_and(|style| style.string_tagged.get()),
                     target.and_then(|style| style.block.get()),
-                    target.and_then(|style| style.custom_tagged.clone()),
+                    target.and_then(|style| style.custom_tag.clone()),
                     target.and_then(|style| style.typed.clone()),
                     target.map_or_else(Vec::new, |style| style.keys.clone()),
                     target.and_then(|style| style.scalar_text.clone()),

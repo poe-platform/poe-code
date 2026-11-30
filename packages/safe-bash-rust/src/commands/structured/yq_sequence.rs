@@ -251,7 +251,7 @@ impl Candidate {
     fn truthy(&self) -> bool {
         self.style
             .as_ref()
-            .is_some_and(|style| style.custom_tagged.is_some() || style.alias.is_some())
+            .is_some_and(|style| style.custom_tag.is_some() || style.alias.is_some())
             || self.value.is_truthy()
     }
 
@@ -387,7 +387,7 @@ impl Candidate {
                 None,
                 false,
                 None,
-                style.as_ref().and_then(|style| style.custom_tagged.clone()),
+                style.as_ref().and_then(|style| style.custom_tag.clone()),
                 None,
                 style
                     .as_ref()
@@ -693,7 +693,7 @@ impl Candidate {
                 None,
                 false,
                 None,
-                style.custom_tagged.clone(),
+                style.custom_tag.clone(),
                 style.typed.clone(),
                 Vec::new(),
                 None,
@@ -914,7 +914,7 @@ fn arithmetic_style(
                         None,
                         tagged && matches!(&*right.value, JVal::Str(_)),
                         first.and_then(|style| style.block.get()),
-                        rhs.and_then(|style| style.custom_tagged.clone()),
+                        rhs.and_then(|style| style.custom_tag.clone()),
                         (tagged && matches!(super::yq_tag(&right.value), "!!int" | "!!bool")).then(
                             || {
                                 (
@@ -945,7 +945,7 @@ fn arithmetic_style(
             None,
             false,
             None,
-            source.and_then(|style| style.custom_tagged.clone()),
+            source.and_then(|style| style.custom_tag.clone()),
             None,
             Vec::new(),
             None,
@@ -987,7 +987,7 @@ fn arithmetic_style(
             None,
             left.style
                 .as_ref()
-                .and_then(|style| style.custom_tagged.clone()),
+                .and_then(|style| style.custom_tag.clone()),
             None,
             Vec::new(),
             None,
@@ -1012,7 +1012,7 @@ fn arithmetic_style(
             None,
             source.is_some_and(|style| {
                 style.string_tagged.get()
-                    || style.custom_tagged.is_some()
+                    || style.custom_tag.is_some()
                     || style.typed.is_some()
                     || style
                         .float
@@ -1402,7 +1402,7 @@ pub(super) fn visit(
             let qualified = candidate
                 .style
                 .as_ref()
-                .is_some_and(|style| style.custom_tagged.is_some())
+                .is_some_and(|style| style.custom_tag.is_some())
                 || candidate
                     .style
                     .as_ref()
@@ -1831,7 +1831,7 @@ pub(super) fn json_value(
                 })
         });
         if !matches!(value, JVal::Array(_) | JVal::Object(_)) {
-            if style.is_some_and(|style| style.custom_tagged.is_some()) {
+            if style.is_some_and(|style| style.custom_tag.is_some()) {
                 // Assignment keeps the target custom tag and the source scalar text.
                 *value = JVal::Str(
                     typed
@@ -1855,7 +1855,7 @@ pub(super) fn json_value(
                 *value = JVal::Number(0.0, None);
             }
             JVal::Str(text)
-                if style.is_some_and(|style| style.custom_tagged.is_some()) && !text.is_empty() =>
+                if style.is_some_and(|style| style.custom_tag.is_some()) && !text.is_empty() =>
             {
                 use config_mutations_rust::{
                     value::Value,
@@ -2855,7 +2855,7 @@ fn evaluate(
                                         && candidate
                                             .style
                                             .as_ref()
-                                            .is_none_or(|style| style.custom_tagged.is_none())
+                                            .is_none_or(|style| style.custom_tag.is_none())
                             };
                             let equal = !aliases
                                 && match (l, r) {
@@ -3561,7 +3561,7 @@ fn evaluate(
                     .unwrap_or_else(|| input.value.to_raw_string(true, false))
             };
             let string = !alias && matches!(&*input.value, JVal::Str(_))
-                && input.style.as_ref().is_none_or(|style| style.custom_tagged.is_none()
+                && input.style.as_ref().is_none_or(|style| style.custom_tag.is_none()
                     && style.typed.as_ref().is_none_or(|(tag, _)| *tag == "!!str"));
             let style = super::yq_style::Style::new(
                 (!string).then_some(super::yq_style::Quote::Double), None, None, None,
@@ -3593,7 +3593,7 @@ fn evaluate(
                     return Some("");
                 }
                 style
-                    .custom_tagged
+                    .custom_tag
                     .as_deref()
                     .or_else(|| style.typed.as_ref().map(|(tag, _)| *tag))
                     .or_else(|| style.float.as_ref().map(|_| "!!float"))

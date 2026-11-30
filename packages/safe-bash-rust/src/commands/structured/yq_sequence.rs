@@ -13,6 +13,7 @@ mod contains;
 mod explode;
 mod map_values;
 mod merge;
+mod omit;
 mod properties;
 mod sort_keys;
 pub(super) mod timestamp;
@@ -2287,7 +2288,7 @@ fn charge_yaml_padding(
     Ok(())
 }
 
-fn charge(value: &JVal, remaining: &mut usize) -> Result<(), JqFault> {
+pub(super) fn charge(value: &JVal, remaining: &mut usize) -> Result<(), JqFault> {
     let bytes = size_of::<Candidate>()
         + match value {
             JVal::Str(value) => value.len(),
@@ -3968,6 +3969,12 @@ fn evaluate(
             }
         }
         return Ok(ControlFlow::Continue(MatchingList::Fresh));
+    }
+    if name == "omit" {
+        let argument = argument.filter(|argument| !argument.is_empty())
+            .ok_or("'omit' expects 1 arg but received none")?;
+        let arguments = collect(argument, inputs, vars, bindings)?.0;
+        return omit::evaluate(inputs, arguments.first(), vars, emit);
     }
     if name == "sort_keys" {
         let argument = argument.filter(|argument| !argument.is_empty()).ok_or("'sort_keys' expects 1 arg but received none")?;

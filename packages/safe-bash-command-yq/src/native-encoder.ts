@@ -252,7 +252,7 @@ export async function encodeNative(candidate: Candidate, options: EncodeOptions,
         if (map) {
           const pair = node.items[index]!;
           if (!yaml.isScalar(pair.key)) throw new MikeError("cannot encode complex YAML key as JSON");
-          append(quoteJsonString(String(pair.key.value))); append(spacing ? ": " : ":"); child = pair.value as Node;
+          append(quoteJsonString(pair.key.source ?? String(pair.key.value))); append(spacing ? ": " : ":"); child = pair.value as Node;
         } else child = items[index] as Node;
         await write({ node: child, document: current.document }, depth + 1);
       }

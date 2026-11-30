@@ -11,6 +11,9 @@ presentation. The first filter result replaces each value; no result removes tha
 entry. Duplicate mapping keys select only their last entry, leaving earlier pairs intact.
 `del(.a)` removes every map entry with the selected key text, regardless of scalar type
 or tag. Sequence deletion removes only the selected positions.
+`omit(["a"])` removes matching mapping keys (including duplicates); `omit([0, 2])`
+removes sequence positions. Retained entries keep their order, comments and style.
+Omission matches key types and spelling and uses the first argument result.
 Split-file names use the first expression result's scalar spelling; an empty result
 uses only the output extension, such as `.yml`. A literal `{}` keeps its `{}.yml`
 name through selections and edits; deleting all entries from another mapping uses

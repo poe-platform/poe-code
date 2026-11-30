@@ -50,7 +50,7 @@ function lexerError(source: string, offset: number): MikeError {
 }
 
 const priorities: Readonly<Record<string, number>> = { ",": 1, "|": 2, "=": 3, "=c": 3, "|=": 3, "+=": 3, "-=": 3, "*=": 3, "//": 4, or: 5, and: 6, "==": 7, "!=": 7, ">": 7, "<": 7, ">=": 7, "<=": 7, "+": 8, "-": 8, "*": 8, "/": 8, "%": 8 };
-const functions = new Set(["to_json", "@json", "tostring", "error", "any", "all", "path", "parent", "key", "select", "map", "map_values", "any_c", "all_c", "contains", "has", "length", "keys", "tag", "type", "kind", "style", "head_comment", "anchor", "alias", "documentIndex", "document_index", "di", "fileIndex", "file_index", "fi", "filename", "env", "strenv", "del", "explode", "sort_keys", "not", "sort", "sort_by", "unique", "unique_by", "group_by", "flatten", "min", "max", "reverse", "to_entries", "from_entries", "from_json", "from_yaml", "with_entries", "pick", "upcase", "downcase", "trim", "test", "split", "join"]);
+const functions = new Set(["to_json", "@json", "tostring", "error", "any", "all", "path", "parent", "key", "select", "map", "map_values", "any_c", "all_c", "contains", "has", "length", "keys", "tag", "type", "kind", "style", "head_comment", "anchor", "alias", "documentIndex", "document_index", "di", "fileIndex", "file_index", "fi", "filename", "env", "strenv", "del", "explode", "sort_keys", "not", "sort", "sort_by", "unique", "unique_by", "group_by", "flatten", "min", "max", "reverse", "to_entries", "from_entries", "from_json", "from_yaml", "with_entries", "pick", "omit", "upcase", "downcase", "trim", "test", "split", "join"]);
 
 export function compileExpression(source: string, security: { readonly disableEnvOps?: boolean; readonly disableFileOps?: boolean; readonly maxExpressionBytes?: number; readonly maxExpressionDepth?: number } = {}): Expression {
   if (utf8ByteLength(source) > (security.maxExpressionBytes ?? Infinity)) throw new MikeError("yq limit exceeded: expression bytes");
@@ -242,7 +242,7 @@ export function compileExpression(source: string, security: { readonly disableEn
           throw new MikeError("bad expression, please check expression syntax");
         }
       }
-      const needsArgument = ["error", "select", "map", "map_values", "any_c", "all_c", "contains", "has", "env", "strenv", "del", "explode", "sort_keys", "sort_by", "unique_by", "group_by", "with_entries", "pick", "test", "split", "join"].includes(token.text);
+      const needsArgument = ["error", "select", "map", "map_values", "any_c", "all_c", "contains", "has", "env", "strenv", "del", "explode", "sort_keys", "sort_by", "unique_by", "group_by", "with_entries", "pick", "omit", "test", "split", "join"].includes(token.text);
       if (needsArgument && args.length === 0) throw new MikeError(`'${token.text}' expects 1 arg but received none`);
       if (token.text === "parent" && args.length) {
         const level = args[0]!;

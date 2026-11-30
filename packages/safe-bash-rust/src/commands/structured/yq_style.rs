@@ -315,6 +315,11 @@ impl Style {
                 .saturating_add(match &key.value {
                     JVal::Str(value) => value.len(),
                     JVal::Number(_, Some(text)) => text.text().len(),
+                    JVal::Array(_) | JVal::Object(_) => {
+                        let mut remaining = usize::MAX;
+                        super::yq_sequence::charge(&key.value, &mut remaining)
+                            .map_or(usize::MAX, |()| usize::MAX - remaining)
+                    }
                     _ => 0,
                 })
                 .saturating_add(key.style.as_ref().map_or(0, |style| style.bytes))
@@ -656,25 +661,8 @@ pub(super) fn parse(source: &str) -> Option<Rc<Style>> {
                 }
                 for pair in node.children.as_chunks::<2>().0 {
                     let key = &doc.nodes[pair[0]];
-                    if key.kind != Kind::Scalar {
-                        continue;
-                    }
                     let text = String::from_utf16_lossy(&key.text);
-                    let value = match &key.scalar {
-                        Some(config_mutations_rust::value::Value::Null) => JVal::Null,
-                        Some(config_mutations_rust::value::Value::Bool(value)) => {
-                            JVal::Bool(*value)
-                        }
-                        Some(config_mutations_rust::value::Value::Number(number)) => {
-                            let value = super::parse_yaml_scalar(&text, &mut BTreeMap::new());
-                            if matches!(value, JVal::Number(_, _)) {
-                                value
-                            } else {
-                                JVal::Number(*number, None)
-                            }
-                        }
-                        _ => JVal::Str(text.clone()),
-                    };
+                    let value = super::yaml_document_value(pair[0], doc, &mut BTreeMap::new());
                     let mut key_style = build(pair[0], doc, quoted, &|_| None, head_comment, anchors, path);
                     if text == "<<" && !key.quoted && key.block.is_none() && key.tag.is_none()
                         && let Some(style) = &mut key_style

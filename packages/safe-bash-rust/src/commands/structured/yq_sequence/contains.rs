@@ -4,10 +4,10 @@ use std::borrow::Cow;
 
 // Borrow children so recursive comparisons never clone whole subtrees.
 #[derive(Clone, Copy)]
-struct Node<'a> {
-    value: &'a JVal,
-    style: Option<&'a Style>,
-    spelling: Option<&'a str>,
+pub(super) struct Node<'a> {
+    pub(super) value: &'a JVal,
+    pub(super) style: Option<&'a Style>,
+    pub(super) spelling: Option<&'a str>,
 }
 
 impl<'a> Node<'a> {
@@ -55,7 +55,7 @@ impl<'a> Node<'a> {
             )
     }
 
-    fn child(self, key: &str, value: &'a JVal) -> Self {
+    pub(super) fn child(self, key: &str, value: &'a JVal) -> Self {
         Self {
             value,
             style: self
@@ -65,7 +65,7 @@ impl<'a> Node<'a> {
         }
     }
 
-    fn key(self, index: usize, fallback: &'a JVal) -> Self {
+    pub(super) fn key(self, index: usize, fallback: &'a JVal) -> Self {
         self.style.and_then(|style| style.keys.get(index)).map_or(
             Self {
                 value: fallback,
@@ -91,9 +91,9 @@ fn step(vars: &JqScope<'_>, amount: usize) -> Result<(), JqFault> {
     Ok(())
 }
 
-fn matches(
-    left: Node<'_>,
-    right: Node<'_>,
+pub(super) fn matches<'a>(
+    left: Node<'a>,
+    right: Node<'a>,
     exact: bool,
     vars: &JqScope<'_>,
     depth: usize,
@@ -108,15 +108,27 @@ fn matches(
     }
     match (left.kind(), left.value) {
         ("scalar", _) => {
-            if right.kind() != "scalar" || left.tag() != right.tag() {
+            if right.kind() != "scalar" {
+                return Ok(false);
+            }
+            let first = left.text();
+            let second = right.text();
+            step(vars, first.len().saturating_add(second.len()))?;
+            let inferred = |node: Node<'a>, text: &str| {
+                if exact && node.style.is_some_and(|style| style.custom_tag.is_some()) {
+                    super::custom_numeric_tag(text).unwrap_or_else(|| {
+                        super::super::yq_tag(&super::super::parse_nested_yaml(text))
+                    })
+                } else {
+                    node.tag()
+                }
+            };
+            if inferred(left, &first) != inferred(right, &second) {
                 return Ok(false);
             }
             if left.tag() == "!!null" {
                 return Ok(true);
             }
-            let first = left.text();
-            let second = right.text();
-            step(vars, first.len().saturating_add(second.len()))?;
             Ok(if !exact && left.tag() == "!!str" {
                 first.contains(second.as_ref())
             } else {

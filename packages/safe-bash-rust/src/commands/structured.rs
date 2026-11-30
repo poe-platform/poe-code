@@ -6616,37 +6616,13 @@ fn parse_yq_input_docs_with_meta(
         meta.document_start = document_start;
         // Line splitting cannot represent explicit or multiline scalar mapping keys.
         // Use the parser's decoded keys and scalar text for these documents.
-        use config_mutations_rust::{value::Value, yaml::document::{self, Kind}};
+        use config_mutations_rust::yaml::document::Kind;
         let value = if let Ok(doc) = &syntax
             && (unicode_breaks || doc.nodes.iter().any(|node| node.kind == Kind::Mapping
                 && node.children.as_chunks::<2>().0.iter().any(|pair|
-                    doc.nodes[pair[0]].text.iter().any(|c| matches!(*c, 10 | 13 | 133 | 0x2028 | 0x2029)))))
+                    doc.nodes[pair[0]].kind != Kind::Scalar || doc.nodes[pair[0]].text.iter().any(|c| matches!(*c, 10 | 13 | 133 | 0x2028 | 0x2029)))))
         {
-            fn value(id: usize, doc: &document::Document, anchors: &mut BTreeMap<String, JVal>) -> JVal {
-                let node = &doc.nodes[id];
-                let text = String::from_utf16_lossy(&node.text);
-                let result = match node.kind {
-                    Kind::Mapping => JVal::Object(node.children.as_chunks::<2>().0.iter().map(|pair| {
-                        (String::from_utf16_lossy(&doc.nodes[pair[0]].text), value(pair[1], doc, anchors))
-                    }).collect()),
-                    Kind::Sequence => JVal::Array(node.children.iter().map(|id| value(*id, doc, anchors)).collect()),
-                    Kind::Alias => anchors.get(&text).cloned().unwrap_or(JVal::Null),
-                    Kind::Scalar => match &node.scalar {
-                        Some(Value::Null) => JVal::Null,
-                        Some(Value::Bool(boolean)) => JVal::Bool(*boolean),
-                        Some(Value::Number(number)) => {
-                            let parsed = parse_yaml_scalar(&text, anchors);
-                            if matches!(parsed, JVal::Number(_, _)) { parsed } else { JVal::Number(*number, None) }
-                        },
-                        _ => JVal::Str(text),
-                    },
-                };
-                if let Some(anchor) = &node.anchor {
-                    anchors.insert(String::from_utf16_lossy(anchor), result.clone());
-                }
-                result
-            }
-            value(doc.root, doc, &mut BTreeMap::new())
+            yaml_document_value(doc.root, doc, &mut BTreeMap::new())
         } else { parse_nested_yaml(doc) };
         if matches!(value, JVal::Number(_, _)) {
             meta.scalar_text = scalar_text.or_else(|| {
@@ -7084,7 +7060,9 @@ fn jval_to_yaml(
                     }
                 }
                 let child_style = style.and_then(|s| s.entry_style(k, index)).map(Rc::as_ref);
-                let explicit = k.contains(['\n', '\r', '\u{85}', '\u{2028}', '\u{2029}']);
+                let explicit = k.contains(['\n', '\r', '\u{85}', '\u{2028}', '\u{2029}'])
+                    || style.and_then(|style| style.keys.get(index)).is_some_and(|key|
+                        matches!(key.value, JVal::Array(_) | JVal::Object(_)));
                 let key_quote = child_style.and_then(|style| style.key_quote.get());
                 let key_indent = (indent / step + 1) * step;
                 let k_fmt = if k.contains('\n') && !k.chars().any(|c| c != '\n' && yaml_needs_escape(c)) {
@@ -7644,6 +7622,32 @@ fn strip_yaml_comment(raw: &str) -> &str {
         }
     }
     s
+}
+
+fn yaml_document_value(id: usize, doc: &config_mutations_rust::yaml::document::Document, anchors: &mut BTreeMap<String, JVal>) -> JVal {
+    use config_mutations_rust::{value::Value, yaml::document::Kind};
+    let node = &doc.nodes[id];
+    let text = String::from_utf16_lossy(&node.text);
+    let result = match node.kind {
+        Kind::Mapping => JVal::Object(node.children.as_chunks::<2>().0.iter().map(|pair| {
+            (String::from_utf16_lossy(&doc.nodes[pair[0]].text), yaml_document_value(pair[1], doc, anchors))
+        }).collect()),
+        Kind::Sequence => JVal::Array(node.children.iter().map(|id| yaml_document_value(*id, doc, anchors)).collect()),
+        Kind::Alias => anchors.get(&text).cloned().unwrap_or(JVal::Null),
+        Kind::Scalar => match &node.scalar {
+            Some(Value::Null) => JVal::Null,
+            Some(Value::Bool(boolean)) => JVal::Bool(*boolean),
+            Some(Value::Number(number)) => {
+                let parsed = parse_yaml_scalar(&text, anchors);
+                if matches!(parsed, JVal::Number(_, _)) { parsed } else { JVal::Number(*number, None) }
+            },
+            _ => JVal::Str(text),
+        },
+    };
+    if let Some(anchor) = &node.anchor {
+        anchors.insert(String::from_utf16_lossy(anchor), result.clone());
+    }
+    result
 }
 
 fn parse_nested_yaml(input: &str) -> JVal {

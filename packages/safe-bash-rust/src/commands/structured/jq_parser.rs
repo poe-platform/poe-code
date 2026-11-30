@@ -380,6 +380,7 @@ pub(super) fn prepare_yq(source: &str, depth: usize) -> Result<Cow<'_, str>, Str
                     | "parent"
                     | "key"
                     | "sort_keys"
+                    | "omit"
                     | "strenv"
                     | "envsubst"
                     | "any_c"

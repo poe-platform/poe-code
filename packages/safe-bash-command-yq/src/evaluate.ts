@@ -296,10 +296,10 @@ export class Evaluator {
   async sameKey(left: Node, right: Node, depth: number): Promise<boolean> {
     this.work.depth(depth);
     { const t = this.work.tick(); if (t) await t; }
-    if (nodeTag(left, this.yaml) !== nodeTag(right, this.yaml)) return false;
     if (this.yaml.isScalar(left) && this.yaml.isScalar(right)) {
-      if (nodeTag(left, this.yaml) === "!!null") return true;
       const first = scalarText(left, this.yaml), second = scalarText(right, this.yaml);
+      if (await this.stringTag(left, first) !== await this.stringTag(right, second)) return false;
+      if (nodeTag(left, this.yaml) === "!!null") return true;
       { const t = this.work.tick(first.length + second.length); if (t) await t; }
       return first === second;
     }
@@ -312,10 +312,15 @@ export class Evaluator {
     }
     if (this.yaml.isMap(left) && this.yaml.isMap(right)) {
       if (left.items.length !== right.items.length) return false;
-      for (let index = 0; index < left.items.length; index++) {
-        const first = left.items[index]!, second = right.items[index]!;
-        if (!await this.sameKey(first.key as Node, second.key as Node, depth + 1) ||
-          !await this.sameKey(first.value as Node, second.value as Node, depth + 1)) return false;
+      for (const first of left.items) {
+        let found = false;
+        for (const second of right.items) {
+          if (await this.sameKey(first.key as Node, second.key as Node, depth + 1)) {
+            found = await this.sameKey(first.value as Node, second.value as Node, depth + 1);
+            break;
+          }
+        }
+        if (!found) return false;
       }
       return true;
     }
@@ -1207,6 +1212,39 @@ export class Evaluator {
       return output;
     }
     if (expression.kind !== "call") throw new MikeError("bad expression, please check expression syntax");
+    if (expression.name === "omit") {
+      // Native yq evaluates the whole argument stream, then shares its first result.
+      const argument = (await next(expression.args[0]!, inputs, false))[0]?.node;
+      const keys = yaml.isSeq(argument) ? argument.items as Node[] : [];
+      if (yaml.isMap(argument)) for (const pair of argument.items) {
+        { const t = this.work.tick(); if (t) await t; }
+        this.work.node(2);
+        keys.push(pair.key as Node, pair.value as Node);
+      }
+      if (!keys.length || inputs.some(input => !yaml.isCollection(input.node))) return inputs;
+      const output: Candidate[] = [];
+      for (const input of inputs) {
+        const node = await cloneNode(input.node, yaml, this.work) as YAMLMap | YAMLSeq;
+        const first = node.items[0];
+        let kept = 0;
+        for (let index = 0; index < node.items.length; index++) {
+          { const t = this.work.tick(); if (t) await t; }
+          const key = yaml.isMap(node) ? node.items[index]!.key as Node : scalar(yaml, this.work, index);
+          let omitted = false;
+          for (const requested of keys) {
+            if (await this.sameKey(requested, key, 0)) { omitted = true; break; }
+          }
+          if (!omitted) node.items[kept++] = node.items[index]!;
+        }
+        node.items.length = kept;
+        if (first && node.items[0] !== first && input.node === input.document.doc.contents && input.document.documentIndex === 0) {
+          const leading = yaml.isPair(first) ? first.key : first;
+          if (yaml.isNode(leading) && leading.commentBefore) node.commentBefore = leading.commentBefore;
+        }
+        output.push(this.child(node, input));
+      }
+      return output;
+    }
     if (expression.name === "has") return this.has((await next(expression.args[0]!))[0], inputs);
     if (expression.name === "split" || expression.name === "join") return this.stringSeparator(expression.name, (await next(expression.args[0]!, inputs, false))[0], inputs);
     if (expression.name === "error") {

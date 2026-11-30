@@ -1,0 +1,569 @@
+{
+  "native": "Mike yq 4.54.3",
+  "cases": [
+    {
+      "args": [
+        "-o=json",
+        "-I=0",
+        "omit([\"a\"])"
+      ],
+      "input": "{a: 1, a: 2, b: 3}",
+      "exitCode": 0,
+      "stdout": "{\"b\":3}\n",
+      "stderr": "",
+      "name": "duplicate input 0"
+    },
+    {
+      "args": [
+        "-o=json",
+        "-I=0",
+        "omit([\"a\"])"
+      ],
+      "input": "{\"a\":1,\"a\":2,\"b\":3}",
+      "exitCode": 0,
+      "stdout": "{\"b\":3}\n",
+      "stderr": "",
+      "name": "duplicate input 1"
+    },
+    {
+      "args": [
+        "-o=json",
+        "-I=0",
+        "omit([\"a\"])"
+      ],
+      "input": "a: 1\na: 2\nb: 3",
+      "exitCode": 0,
+      "stdout": "{\"b\":3}\n",
+      "stderr": "",
+      "name": "duplicate input 2"
+    },
+    {
+      "args": [
+        "-o=json",
+        "-I=0",
+        "omit([\"a\"])"
+      ],
+      "input": "{a: 1, b: 3}",
+      "exitCode": 0,
+      "stdout": "{\"b\":3}\n",
+      "stderr": "",
+      "name": "duplicate input 3"
+    },
+    {
+      "name": "omit([])",
+      "args": [
+        "-o=json",
+        "-I=0",
+        "omit([])"
+      ],
+      "input": "{a: 1, a: 2, b: 3, c: 4}",
+      "exitCode": 0,
+      "stdout": "{\"a\":1,\"a\":2,\"b\":3,\"c\":4}\n",
+      "stderr": ""
+    },
+    {
+      "name": "omit([\"missing\",\"a\",\"a\"])",
+      "args": [
+        "-o=json",
+        "-I=0",
+        "omit([\"missing\",\"a\",\"a\"])"
+      ],
+      "input": "{a: 1, a: 2, b: 3, c: 4}",
+      "exitCode": 0,
+      "stdout": "{\"b\":3,\"c\":4}\n",
+      "stderr": ""
+    },
+    {
+      "name": "omit(([\"a\"],[\"b\"]))",
+      "args": [
+        "-o=json",
+        "-I=0",
+        "omit(([\"a\"],[\"b\"]))"
+      ],
+      "input": "{a: 1, a: 2, b: 3, c: 4}",
+      "exitCode": 0,
+      "stdout": "{\"b\":3,\"c\":4}\n",
+      "stderr": ""
+    },
+    {
+      "name": "omit(select(false))",
+      "args": [
+        "-o=json",
+        "-I=0",
+        "omit(select(false))"
+      ],
+      "input": "{a: 1, a: 2, b: 3, c: 4}",
+      "exitCode": 0,
+      "stdout": "{\"a\":1,\"a\":2,\"b\":3,\"c\":4}\n",
+      "stderr": ""
+    },
+    {
+      "name": "omit(\"a\")",
+      "args": [
+        "-o=json",
+        "-I=0",
+        "omit(\"a\")"
+      ],
+      "input": "{a: 1, a: 2, b: 3, c: 4}",
+      "exitCode": 0,
+      "stdout": "{\"a\":1,\"a\":2,\"b\":3,\"c\":4}\n",
+      "stderr": ""
+    },
+    {
+      "name": "omit(1)",
+      "args": [
+        "-o=json",
+        "-I=0",
+        "omit(1)"
+      ],
+      "input": "{a: 1, a: 2, b: 3, c: 4}",
+      "exitCode": 0,
+      "stdout": "{\"a\":1,\"a\":2,\"b\":3,\"c\":4}\n",
+      "stderr": ""
+    },
+    {
+      "name": "omit(null)",
+      "args": [
+        "-o=json",
+        "-I=0",
+        "omit(null)"
+      ],
+      "input": "{a: 1, a: 2, b: 3, c: 4}",
+      "exitCode": 0,
+      "stdout": "{\"a\":1,\"a\":2,\"b\":3,\"c\":4}\n",
+      "stderr": ""
+    },
+    {
+      "name": "omit({\"a\": \"b\"})",
+      "args": [
+        "-o=json",
+        "-I=0",
+        "omit({\"a\": \"b\"})"
+      ],
+      "input": "{a: 1, a: 2, b: 3, c: 4}",
+      "exitCode": 0,
+      "stdout": "{\"c\":4}\n",
+      "stderr": ""
+    },
+    {
+      "name": "omit(([],error(\"later\")))",
+      "args": [
+        "-o=json",
+        "-I=0",
+        "omit(([],error(\"later\")))"
+      ],
+      "input": "{a: 1, a: 2, b: 3, c: 4}",
+      "exitCode": 1,
+      "stdout": "",
+      "stderr": "Error: later\n"
+    },
+    {
+      "name": "omit",
+      "args": [
+        "-o=json",
+        "-I=0",
+        "omit"
+      ],
+      "input": "{a: 1, a: 2, b: 3, c: 4}",
+      "exitCode": 1,
+      "stdout": "",
+      "stderr": "Error: 'omit' expects 1 arg but received none\n"
+    },
+    {
+      "name": "omit()",
+      "args": [
+        "-o=json",
+        "-I=0",
+        "omit()"
+      ],
+      "input": "{a: 1, a: 2, b: 3, c: 4}",
+      "exitCode": 1,
+      "stdout": "",
+      "stderr": "Error: 'omit' expects 1 arg but received none\n"
+    },
+    {
+      "name": "sequence omit([0,2,2,9,-1])",
+      "args": [
+        "-o=json",
+        "-I=0",
+        "omit([0,2,2,9,-1])"
+      ],
+      "input": "[a, b, c]",
+      "exitCode": 0,
+      "stdout": "[\"b\"]\n",
+      "stderr": ""
+    },
+    {
+      "name": "sequence omit([\"1\",1.0,true,null,{},[1]])",
+      "args": [
+        "-o=json",
+        "-I=0",
+        "omit([\"1\",1.0,true,null,{},[1]])"
+      ],
+      "input": "[a, b, c]",
+      "exitCode": 0,
+      "stdout": "[\"a\",\"b\",\"c\"]\n",
+      "stderr": ""
+    },
+    {
+      "name": "sequence omit([1])",
+      "args": [
+        "-o=json",
+        "-I=0",
+        "omit([1])"
+      ],
+      "input": "[a, b, c]",
+      "exitCode": 0,
+      "stdout": "[\"a\",\"c\"]\n",
+      "stderr": ""
+    },
+    {
+      "name": "sequence omit([0x1])",
+      "args": [
+        "-o=json",
+        "-I=0",
+        "omit([0x1])"
+      ],
+      "input": "[a, b, c]",
+      "exitCode": 0,
+      "stdout": "[\"a\",\"b\",\"c\"]\n",
+      "stderr": ""
+    },
+    {
+      "name": "sequence omit({\"a\": 1})",
+      "args": [
+        "-o=json",
+        "-I=0",
+        "omit({\"a\": 1})"
+      ],
+      "input": "[a, b, c]",
+      "exitCode": 0,
+      "stdout": "[\"a\",\"c\"]\n",
+      "stderr": ""
+    },
+    {
+      "name": "typed keys omit([1])",
+      "args": [
+        "-o=json",
+        "-I=0",
+        "omit([1])"
+      ],
+      "input": "{1: int, \"1\": str, true: bool, null: nil, \"\": empty, 1.0: float, 0x1: hex}",
+      "exitCode": 0,
+      "stdout": "{\"1\":\"str\",\"true\":\"bool\",\"null\":\"nil\",\"\":\"empty\",\"1.0\":\"float\",\"0x1\":\"hex\"}\n",
+      "stderr": ""
+    },
+    {
+      "name": "typed keys omit([\"1\"])",
+      "args": [
+        "-o=json",
+        "-I=0",
+        "omit([\"1\"])"
+      ],
+      "input": "{1: int, \"1\": str, true: bool, null: nil, \"\": empty, 1.0: float, 0x1: hex}",
+      "exitCode": 0,
+      "stdout": "{\"1\":\"int\",\"true\":\"bool\",\"null\":\"nil\",\"\":\"empty\",\"1.0\":\"float\",\"0x1\":\"hex\"}\n",
+      "stderr": ""
+    },
+    {
+      "name": "typed keys omit([1.0])",
+      "args": [
+        "-o=json",
+        "-I=0",
+        "omit([1.0])"
+      ],
+      "input": "{1: int, \"1\": str, true: bool, null: nil, \"\": empty, 1.0: float, 0x1: hex}",
+      "exitCode": 0,
+      "stdout": "{\"1\":\"int\",\"1\":\"str\",\"true\":\"bool\",\"null\":\"nil\",\"\":\"empty\",\"0x1\":\"hex\"}\n",
+      "stderr": ""
+    },
+    {
+      "name": "typed keys omit([true,null])",
+      "args": [
+        "-o=json",
+        "-I=0",
+        "omit([true,null])"
+      ],
+      "input": "{1: int, \"1\": str, true: bool, null: nil, \"\": empty, 1.0: float, 0x1: hex}",
+      "exitCode": 0,
+      "stdout": "{\"1\":\"int\",\"1\":\"str\",\"\":\"empty\",\"1.0\":\"float\",\"0x1\":\"hex\"}\n",
+      "stderr": ""
+    },
+    {
+      "name": "typed keys omit([\"\",0x1])",
+      "args": [
+        "-o=json",
+        "-I=0",
+        "omit([\"\",0x1])"
+      ],
+      "input": "{1: int, \"1\": str, true: bool, null: nil, \"\": empty, 1.0: float, 0x1: hex}",
+      "exitCode": 0,
+      "stdout": "{\"1\":\"int\",\"1\":\"str\",\"true\":\"bool\",\"null\":\"nil\",\"1.0\":\"float\"}\n",
+      "stderr": ""
+    },
+    {
+      "name": "scalar 7",
+      "args": [
+        "-o=json",
+        "-I=0",
+        "omit([0,\"a\"])"
+      ],
+      "input": "7",
+      "exitCode": 0,
+      "stdout": "7\n",
+      "stderr": ""
+    },
+    {
+      "name": "scalar null",
+      "args": [
+        "-o=json",
+        "-I=0",
+        "omit([0,\"a\"])"
+      ],
+      "input": "null",
+      "exitCode": 0,
+      "stdout": "null\n",
+      "stderr": ""
+    },
+    {
+      "name": "scalar true",
+      "args": [
+        "-o=json",
+        "-I=0",
+        "omit([0,\"a\"])"
+      ],
+      "input": "true",
+      "exitCode": 0,
+      "stdout": "true\n",
+      "stderr": ""
+    },
+    {
+      "name": "scalar hello",
+      "args": [
+        "-o=json",
+        "-I=0",
+        "omit([0,\"a\"])"
+      ],
+      "input": "hello",
+      "exitCode": 0,
+      "stdout": "\"hello\"\n",
+      "stderr": ""
+    },
+    {
+      "name": "complex sequence key",
+      "args": [
+        "omit([[1,2]])"
+      ],
+      "input": "? [1, 2]\n: seq\n? [2, 1]\n: other\na: keep\n",
+      "exitCode": 0,
+      "stdout": "? [2, 1]\n: other\na: keep\n",
+      "stderr": ""
+    },
+    {
+      "name": "complex map key",
+      "args": [
+        "omit([{\"b\": 2, \"a\": 1}])"
+      ],
+      "input": "? {a: 1, b: 2}\n: map\nc: keep\n",
+      "exitCode": 0,
+      "stdout": "c: keep\n",
+      "stderr": ""
+    },
+    {
+      "name": "custom key tags",
+      "args": [
+        "omit([1,true,\"word\",null])"
+      ],
+      "input": "!foo 1: int\n!foo true: bool\n!foo word: string\n!foo null: custom-null\nother: stay\n",
+      "exitCode": 0,
+      "stdout": "other: stay\n",
+      "stderr": ""
+    },
+    {
+      "name": "custom collection tags",
+      "args": [
+        "omit([[1,2]])"
+      ],
+      "input": "? !foo [1, 2]\n: seq\na: keep\n",
+      "exitCode": 0,
+      "stdout": "a: keep\n",
+      "stderr": ""
+    },
+    {
+      "name": "first argument across inputs",
+      "args": [
+        "-o=json",
+        "-I=0",
+        ".[] | omit(.drop)"
+      ],
+      "input": "- {drop: [a], a: 1, b: 2}\n- {drop: [b], a: 3, b: 4}\n",
+      "exitCode": 0,
+      "stdout": "{\"drop\":[\"a\"],\"b\":2}\n{\"drop\":[\"b\"],\"b\":4}\n",
+      "stderr": ""
+    },
+    {
+      "name": "mixed input no-op",
+      "args": [
+        "-o=json",
+        "-I=0",
+        ".[] | omit([\"a\"])"
+      ],
+      "input": "[{a: 1, b: 2}, 7, {a: 3, b: 4}]",
+      "exitCode": 0,
+      "stdout": "{\"a\":1,\"b\":2}\n7\n{\"a\":3,\"b\":4}\n",
+      "stderr": ""
+    },
+    {
+      "name": "alias no-op",
+      "args": [
+        ".[] | omit([\"a\"])"
+      ],
+      "input": "base: &base {a: 1, b: 2}\ncopy: *base\n",
+      "exitCode": 0,
+      "stdout": "&base {a: 1, b: 2}\n*base\n",
+      "stderr": ""
+    },
+    {
+      "name": "alias argument",
+      "args": [
+        "omit(.drop)"
+      ],
+      "input": "keys: &keys [a]\ndrop: *keys\na: 1\nb: 2\n",
+      "exitCode": 0,
+      "stdout": "keys: &keys [a]\ndrop: *keys\na: 1\nb: 2\n",
+      "stderr": ""
+    },
+    {
+      "name": "retained presentation",
+      "args": [
+        "omit([\"a\"])"
+      ],
+      "input": "# heading\na: remove\n# keep key\n\"b\": 'quoted' # keep line\nc: &items [one, \"two\"]\nd: *items\n",
+      "exitCode": 0,
+      "stdout": "# heading\n# keep key\n\"b\": 'quoted' # keep line\nc: &items [one, \"two\"]\nd: *items\n",
+      "stderr": ""
+    },
+    {
+      "name": "duplicate presentation",
+      "args": [
+        "omit([\"a\"])"
+      ],
+      "input": "{a: 1, b: 'one', b: \"two\", c: 03}",
+      "exitCode": 0,
+      "stdout": "{b: 'one', b: \"two\", c: 03}\n",
+      "stderr": ""
+    },
+    {
+      "name": "sequence presentation",
+      "args": [
+        "omit([0])"
+      ],
+      "input": "[remove, 'one', \"two\", 03]",
+      "exitCode": 0,
+      "stdout": "['one', \"two\", 03]\n",
+      "stderr": ""
+    },
+    {
+      "name": "nested update",
+      "args": [
+        ".nested |= omit([\"a\"])"
+      ],
+      "input": "outer: keep\nnested: {a: 1, b: \"two\"}\n",
+      "exitCode": 0,
+      "stdout": "outer: keep\nnested: {b: \"two\"}\n",
+      "stderr": ""
+    },
+    {
+      "name": "derived path",
+      "args": [
+        "-o=json",
+        "-I=0",
+        ".nested | omit([\"a\"]) | path"
+      ],
+      "input": "nested: {a: 1, b: 2}",
+      "exitCode": 0,
+      "stdout": "[\"nested\"]\n",
+      "stderr": ""
+    },
+    {
+      "name": "derived keys",
+      "args": [
+        "-o=json",
+        "-I=0",
+        ".nested | omit([0]) | .[] | key"
+      ],
+      "input": "nested: [a,b,c]",
+      "exitCode": 0,
+      "stdout": "0\n1\n",
+      "stderr": ""
+    },
+    {
+      "name": "original unchanged",
+      "args": [
+        "-o=json",
+        "-I=0",
+        "(omit([\"a\"])), ."
+      ],
+      "input": "{a: 1, b: 2}",
+      "exitCode": 0,
+      "stdout": "{\"b\":2}\n{\"a\":1,\"b\":2}\n",
+      "stderr": ""
+    },
+    {
+      "name": "mapping from JSON",
+      "args": [
+        "-o=json",
+        "-I=0",
+        "omit((\"{\\\"a\\\":\\\"b\\\"}\" | from_json))"
+      ],
+      "input": "{a: 1, b: 2, c: 3}",
+      "exitCode": 0,
+      "stdout": "{\"c\":3}\n",
+      "stderr": ""
+    },
+    {
+      "name": "argument mutation",
+      "args": [
+        "-o=json",
+        "-I=0",
+        "omit((.a = 4 | [\"b\"]))"
+      ],
+      "input": "{a: 1, b: 2, c: 3}",
+      "exitCode": 0,
+      "stdout": "{\"a\":4,\"c\":3}\n",
+      "stderr": ""
+    },
+    {
+      "name": "copy metadata",
+      "args": [
+        "-o=json",
+        "-I=0",
+        "omit([\"a\"]) | .[] | path"
+      ],
+      "input": "{a: 1, b: 2, c: 3}",
+      "exitCode": 0,
+      "stdout": "[\"b\"]\n[\"c\"]\n",
+      "stderr": ""
+    },
+    {
+      "name": "empty retained map",
+      "args": [
+        "omit([\"a\"])"
+      ],
+      "input": "# heading\na: 1\n",
+      "exitCode": 0,
+      "stdout": "# heading\n{}\n",
+      "stderr": ""
+    },
+    {
+      "name": "empty retained sequence",
+      "args": [
+        "omit([0])"
+      ],
+      "input": "# heading\n- one\n",
+      "exitCode": 0,
+      "stdout": "# heading\n[]\n",
+      "stderr": ""
+    }
+  ]
+}

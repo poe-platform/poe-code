@@ -100,9 +100,13 @@ export function encodePdfImage(img: RgbaImage): Uint8Array {
     const { resolution, density } = image;
     const scale = resolution?.unit === "cm" ? 2.54 : resolution?.unit === "meter" ? 0.0254 : 1;
     const x = (resolution?.x ?? density) * scale, y = (resolution?.y ?? density) * scale;
-    const width = image.width * 72 / (x > 0 ? x : 72), height = image.height * 72 / (y > 0 ? y : 72);
     const canvas = image.virtualCanvas;
-    const page = doc.addPage([canvas?.width || width, canvas?.height || height]);
+    const pageWidth = canvas?.width || image.width, pageHeight = canvas?.height || image.height;
+    // Fit in pixel geometry first, then convert both page and image to points.
+    const fit = Math.min(1, pageWidth / image.width, pageHeight / image.height);
+    const width = Math.max(1, Math.round(image.width * fit)) * 72 / (x > 0 ? x : 72);
+    const height = Math.max(1, Math.round(image.height * fit)) * 72 / (y > 0 ? y : 72);
+    const page = doc.addPage([pageWidth * 72 / (x > 0 ? x : 72), pageHeight * 72 / (y > 0 ? y : 72)]);
     page.drawImage(embedded, {
       x: canvas?.x ?? 0,
       y: canvas?.y ?? 0,

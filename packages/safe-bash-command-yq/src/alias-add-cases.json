@@ -1,0 +1,2022 @@
+[
+  {
+    "args": [
+      ".b + \"tail\""
+    ],
+    "input": "a: &v \"same\"\nb: *v\n",
+    "exitCode": 0,
+    "stdout": "*v\n",
+    "stderr": ""
+  },
+  {
+    "args": [
+      "-o=json",
+      "-I=0",
+      ".b + \"tail\""
+    ],
+    "input": "a: &v \"same\"\nb: *v\n",
+    "exitCode": 0,
+    "stdout": "\"same\"\n",
+    "stderr": ""
+  },
+  {
+    "args": [
+      "\"head\" + .b"
+    ],
+    "input": "a: &v \"same\"\nb: *v\n",
+    "exitCode": 1,
+    "stdout": "",
+    "stderr": "Error:  (b) cannot be added to a !!str ()\n"
+  },
+  {
+    "args": [
+      "-o=json",
+      "-I=0",
+      "\"head\" + .b"
+    ],
+    "input": "a: &v \"same\"\nb: *v\n",
+    "exitCode": 1,
+    "stdout": "",
+    "stderr": "Error:  (b) cannot be added to a !!str ()\n"
+  },
+  {
+    "args": [
+      ".b + 2"
+    ],
+    "input": "a: &v \"same\"\nb: *v\n",
+    "exitCode": 0,
+    "stdout": "*v\n",
+    "stderr": ""
+  },
+  {
+    "args": [
+      "-o=json",
+      "-I=0",
+      ".b + 2"
+    ],
+    "input": "a: &v \"same\"\nb: *v\n",
+    "exitCode": 0,
+    "stdout": "\"same\"\n",
+    "stderr": ""
+  },
+  {
+    "args": [
+      "2 + .b"
+    ],
+    "input": "a: &v \"same\"\nb: *v\n",
+    "exitCode": 1,
+    "stdout": "",
+    "stderr": "Error:  (b) cannot be added to a !!int ()\n"
+  },
+  {
+    "args": [
+      "-o=json",
+      "-I=0",
+      "2 + .b"
+    ],
+    "input": "a: &v \"same\"\nb: *v\n",
+    "exitCode": 1,
+    "stdout": "",
+    "stderr": "Error:  (b) cannot be added to a !!int ()\n"
+  },
+  {
+    "args": [
+      ".b + null"
+    ],
+    "input": "a: &v \"same\"\nb: *v\n",
+    "exitCode": 0,
+    "stdout": "*v\n",
+    "stderr": ""
+  },
+  {
+    "args": [
+      "-o=json",
+      "-I=0",
+      ".b + null"
+    ],
+    "input": "a: &v \"same\"\nb: *v\n",
+    "exitCode": 0,
+    "stdout": "\"same\"\n",
+    "stderr": ""
+  },
+  {
+    "args": [
+      "null + .b"
+    ],
+    "input": "a: &v \"same\"\nb: *v\n",
+    "exitCode": 0,
+    "stdout": "*v\n",
+    "stderr": ""
+  },
+  {
+    "args": [
+      "-o=json",
+      "-I=0",
+      "null + .b"
+    ],
+    "input": "a: &v \"same\"\nb: *v\n",
+    "exitCode": 0,
+    "stdout": "\"same\"\n",
+    "stderr": ""
+  },
+  {
+    "args": [
+      ".b + [3]"
+    ],
+    "input": "a: &v \"same\"\nb: *v\n",
+    "exitCode": 0,
+    "stdout": "*v\n",
+    "stderr": ""
+  },
+  {
+    "args": [
+      "-o=json",
+      "-I=0",
+      ".b + [3]"
+    ],
+    "input": "a: &v \"same\"\nb: *v\n",
+    "exitCode": 0,
+    "stdout": "\"same\"\n",
+    "stderr": ""
+  },
+  {
+    "args": [
+      "[3] + .b"
+    ],
+    "input": "a: &v \"same\"\nb: *v\n",
+    "exitCode": 0,
+    "stdout": "- 3\n- *v\n",
+    "stderr": ""
+  },
+  {
+    "args": [
+      "-o=json",
+      "-I=0",
+      "[3] + .b"
+    ],
+    "input": "a: &v \"same\"\nb: *v\n",
+    "exitCode": 0,
+    "stdout": "[3,\"same\"]\n",
+    "stderr": ""
+  },
+  {
+    "args": [
+      ".b + {\"y\": 2}"
+    ],
+    "input": "a: &v \"same\"\nb: *v\n",
+    "exitCode": 0,
+    "stdout": "*v\n",
+    "stderr": ""
+  },
+  {
+    "args": [
+      "-o=json",
+      "-I=0",
+      ".b + {\"y\": 2}"
+    ],
+    "input": "a: &v \"same\"\nb: *v\n",
+    "exitCode": 0,
+    "stdout": "\"same\"\n",
+    "stderr": ""
+  },
+  {
+    "args": [
+      "{\"y\": 2} + .b"
+    ],
+    "input": "a: &v \"same\"\nb: *v\n",
+    "exitCode": 1,
+    "stdout": "",
+    "stderr": "Error:  (b) cannot be added to a !!map ()\n"
+  },
+  {
+    "args": [
+      "-o=json",
+      "-I=0",
+      "{\"y\": 2} + .b"
+    ],
+    "input": "a: &v \"same\"\nb: *v\n",
+    "exitCode": 1,
+    "stdout": "",
+    "stderr": "Error:  (b) cannot be added to a !!map ()\n"
+  },
+  {
+    "args": [
+      ".b + .b"
+    ],
+    "input": "a: &v \"same\"\nb: *v\n",
+    "exitCode": 0,
+    "stdout": "*v\n",
+    "stderr": ""
+  },
+  {
+    "args": [
+      "-o=json",
+      "-I=0",
+      ".b + .b"
+    ],
+    "input": "a: &v \"same\"\nb: *v\n",
+    "exitCode": 0,
+    "stdout": "\"same\"\n",
+    "stderr": ""
+  },
+  {
+    "args": [
+      ".b |= . + \"tail\""
+    ],
+    "input": "a: &v \"same\"\nb: *v\n",
+    "exitCode": 0,
+    "stdout": "a: &v \"same\"\nb: *v\n",
+    "stderr": ""
+  },
+  {
+    "args": [
+      "-o=json",
+      "-I=0",
+      ".b |= . + \"tail\""
+    ],
+    "input": "a: &v \"same\"\nb: *v\n",
+    "exitCode": 0,
+    "stdout": "{\"a\":\"same\",\"b\":\"same\"}\n",
+    "stderr": ""
+  },
+  {
+    "args": [
+      ".b += \"tail\""
+    ],
+    "input": "a: &v \"same\"\nb: *v\n",
+    "exitCode": 0,
+    "stdout": "a: &v \"same\"\nb: *v\n",
+    "stderr": ""
+  },
+  {
+    "args": [
+      "-o=json",
+      "-I=0",
+      ".b += \"tail\""
+    ],
+    "input": "a: &v \"same\"\nb: *v\n",
+    "exitCode": 0,
+    "stdout": "{\"a\":\"same\",\"b\":\"same\"}\n",
+    "stderr": ""
+  },
+  {
+    "args": [
+      ".b += [3]"
+    ],
+    "input": "a: &v \"same\"\nb: *v\n",
+    "exitCode": 0,
+    "stdout": "a: &v \"same\"\nb: *v\n",
+    "stderr": ""
+  },
+  {
+    "args": [
+      "-o=json",
+      "-I=0",
+      ".b += [3]"
+    ],
+    "input": "a: &v \"same\"\nb: *v\n",
+    "exitCode": 0,
+    "stdout": "{\"a\":\"same\",\"b\":\"same\"}\n",
+    "stderr": ""
+  },
+  {
+    "args": [
+      ".b + \"tail\""
+    ],
+    "input": "a: &v 7\nb: *v\n",
+    "exitCode": 0,
+    "stdout": "*v\n",
+    "stderr": ""
+  },
+  {
+    "args": [
+      "-o=json",
+      "-I=0",
+      ".b + \"tail\""
+    ],
+    "input": "a: &v 7\nb: *v\n",
+    "exitCode": 0,
+    "stdout": "7\n",
+    "stderr": ""
+  },
+  {
+    "args": [
+      "\"head\" + .b"
+    ],
+    "input": "a: &v 7\nb: *v\n",
+    "exitCode": 1,
+    "stdout": "",
+    "stderr": "Error:  (b) cannot be added to a !!str ()\n"
+  },
+  {
+    "args": [
+      "-o=json",
+      "-I=0",
+      "\"head\" + .b"
+    ],
+    "input": "a: &v 7\nb: *v\n",
+    "exitCode": 1,
+    "stdout": "",
+    "stderr": "Error:  (b) cannot be added to a !!str ()\n"
+  },
+  {
+    "args": [
+      ".b + 2"
+    ],
+    "input": "a: &v 7\nb: *v\n",
+    "exitCode": 0,
+    "stdout": "*v\n",
+    "stderr": ""
+  },
+  {
+    "args": [
+      "-o=json",
+      "-I=0",
+      ".b + 2"
+    ],
+    "input": "a: &v 7\nb: *v\n",
+    "exitCode": 0,
+    "stdout": "7\n",
+    "stderr": ""
+  },
+  {
+    "args": [
+      "2 + .b"
+    ],
+    "input": "a: &v 7\nb: *v\n",
+    "exitCode": 1,
+    "stdout": "",
+    "stderr": "Error:  (b) cannot be added to a !!int ()\n"
+  },
+  {
+    "args": [
+      "-o=json",
+      "-I=0",
+      "2 + .b"
+    ],
+    "input": "a: &v 7\nb: *v\n",
+    "exitCode": 1,
+    "stdout": "",
+    "stderr": "Error:  (b) cannot be added to a !!int ()\n"
+  },
+  {
+    "args": [
+      ".b + null"
+    ],
+    "input": "a: &v 7\nb: *v\n",
+    "exitCode": 0,
+    "stdout": "*v\n",
+    "stderr": ""
+  },
+  {
+    "args": [
+      "-o=json",
+      "-I=0",
+      ".b + null"
+    ],
+    "input": "a: &v 7\nb: *v\n",
+    "exitCode": 0,
+    "stdout": "7\n",
+    "stderr": ""
+  },
+  {
+    "args": [
+      "null + .b"
+    ],
+    "input": "a: &v 7\nb: *v\n",
+    "exitCode": 0,
+    "stdout": "*v\n",
+    "stderr": ""
+  },
+  {
+    "args": [
+      "-o=json",
+      "-I=0",
+      "null + .b"
+    ],
+    "input": "a: &v 7\nb: *v\n",
+    "exitCode": 0,
+    "stdout": "7\n",
+    "stderr": ""
+  },
+  {
+    "args": [
+      ".b + [3]"
+    ],
+    "input": "a: &v 7\nb: *v\n",
+    "exitCode": 0,
+    "stdout": "*v\n",
+    "stderr": ""
+  },
+  {
+    "args": [
+      "-o=json",
+      "-I=0",
+      ".b + [3]"
+    ],
+    "input": "a: &v 7\nb: *v\n",
+    "exitCode": 0,
+    "stdout": "7\n",
+    "stderr": ""
+  },
+  {
+    "args": [
+      "[3] + .b"
+    ],
+    "input": "a: &v 7\nb: *v\n",
+    "exitCode": 0,
+    "stdout": "- 3\n- *v\n",
+    "stderr": ""
+  },
+  {
+    "args": [
+      "-o=json",
+      "-I=0",
+      "[3] + .b"
+    ],
+    "input": "a: &v 7\nb: *v\n",
+    "exitCode": 0,
+    "stdout": "[3,7]\n",
+    "stderr": ""
+  },
+  {
+    "args": [
+      ".b + {\"y\": 2}"
+    ],
+    "input": "a: &v 7\nb: *v\n",
+    "exitCode": 0,
+    "stdout": "*v\n",
+    "stderr": ""
+  },
+  {
+    "args": [
+      "-o=json",
+      "-I=0",
+      ".b + {\"y\": 2}"
+    ],
+    "input": "a: &v 7\nb: *v\n",
+    "exitCode": 0,
+    "stdout": "7\n",
+    "stderr": ""
+  },
+  {
+    "args": [
+      "{\"y\": 2} + .b"
+    ],
+    "input": "a: &v 7\nb: *v\n",
+    "exitCode": 1,
+    "stdout": "",
+    "stderr": "Error:  (b) cannot be added to a !!map ()\n"
+  },
+  {
+    "args": [
+      "-o=json",
+      "-I=0",
+      "{\"y\": 2} + .b"
+    ],
+    "input": "a: &v 7\nb: *v\n",
+    "exitCode": 1,
+    "stdout": "",
+    "stderr": "Error:  (b) cannot be added to a !!map ()\n"
+  },
+  {
+    "args": [
+      ".b + .b"
+    ],
+    "input": "a: &v 7\nb: *v\n",
+    "exitCode": 0,
+    "stdout": "*v\n",
+    "stderr": ""
+  },
+  {
+    "args": [
+      "-o=json",
+      "-I=0",
+      ".b + .b"
+    ],
+    "input": "a: &v 7\nb: *v\n",
+    "exitCode": 0,
+    "stdout": "7\n",
+    "stderr": ""
+  },
+  {
+    "args": [
+      ".b |= . + \"tail\""
+    ],
+    "input": "a: &v 7\nb: *v\n",
+    "exitCode": 0,
+    "stdout": "a: &v 7\nb: *v\n",
+    "stderr": ""
+  },
+  {
+    "args": [
+      "-o=json",
+      "-I=0",
+      ".b |= . + \"tail\""
+    ],
+    "input": "a: &v 7\nb: *v\n",
+    "exitCode": 0,
+    "stdout": "{\"a\":7,\"b\":7}\n",
+    "stderr": ""
+  },
+  {
+    "args": [
+      ".b += \"tail\""
+    ],
+    "input": "a: &v 7\nb: *v\n",
+    "exitCode": 0,
+    "stdout": "a: &v 7\nb: *v\n",
+    "stderr": ""
+  },
+  {
+    "args": [
+      "-o=json",
+      "-I=0",
+      ".b += \"tail\""
+    ],
+    "input": "a: &v 7\nb: *v\n",
+    "exitCode": 0,
+    "stdout": "{\"a\":7,\"b\":7}\n",
+    "stderr": ""
+  },
+  {
+    "args": [
+      ".b += [3]"
+    ],
+    "input": "a: &v 7\nb: *v\n",
+    "exitCode": 0,
+    "stdout": "a: &v 7\nb: *v\n",
+    "stderr": ""
+  },
+  {
+    "args": [
+      "-o=json",
+      "-I=0",
+      ".b += [3]"
+    ],
+    "input": "a: &v 7\nb: *v\n",
+    "exitCode": 0,
+    "stdout": "{\"a\":7,\"b\":7}\n",
+    "stderr": ""
+  },
+  {
+    "args": [
+      ".b + \"tail\""
+    ],
+    "input": "a: &v 1.5\nb: *v\n",
+    "exitCode": 0,
+    "stdout": "*v\n",
+    "stderr": ""
+  },
+  {
+    "args": [
+      "-o=json",
+      "-I=0",
+      ".b + \"tail\""
+    ],
+    "input": "a: &v 1.5\nb: *v\n",
+    "exitCode": 0,
+    "stdout": "1.5\n",
+    "stderr": ""
+  },
+  {
+    "args": [
+      "\"head\" + .b"
+    ],
+    "input": "a: &v 1.5\nb: *v\n",
+    "exitCode": 1,
+    "stdout": "",
+    "stderr": "Error:  (b) cannot be added to a !!str ()\n"
+  },
+  {
+    "args": [
+      "-o=json",
+      "-I=0",
+      "\"head\" + .b"
+    ],
+    "input": "a: &v 1.5\nb: *v\n",
+    "exitCode": 1,
+    "stdout": "",
+    "stderr": "Error:  (b) cannot be added to a !!str ()\n"
+  },
+  {
+    "args": [
+      ".b + 2"
+    ],
+    "input": "a: &v 1.5\nb: *v\n",
+    "exitCode": 0,
+    "stdout": "*v\n",
+    "stderr": ""
+  },
+  {
+    "args": [
+      "-o=json",
+      "-I=0",
+      ".b + 2"
+    ],
+    "input": "a: &v 1.5\nb: *v\n",
+    "exitCode": 0,
+    "stdout": "1.5\n",
+    "stderr": ""
+  },
+  {
+    "args": [
+      "2 + .b"
+    ],
+    "input": "a: &v 1.5\nb: *v\n",
+    "exitCode": 1,
+    "stdout": "",
+    "stderr": "Error:  (b) cannot be added to a !!int ()\n"
+  },
+  {
+    "args": [
+      "-o=json",
+      "-I=0",
+      "2 + .b"
+    ],
+    "input": "a: &v 1.5\nb: *v\n",
+    "exitCode": 1,
+    "stdout": "",
+    "stderr": "Error:  (b) cannot be added to a !!int ()\n"
+  },
+  {
+    "args": [
+      ".b + null"
+    ],
+    "input": "a: &v 1.5\nb: *v\n",
+    "exitCode": 0,
+    "stdout": "*v\n",
+    "stderr": ""
+  },
+  {
+    "args": [
+      "-o=json",
+      "-I=0",
+      ".b + null"
+    ],
+    "input": "a: &v 1.5\nb: *v\n",
+    "exitCode": 0,
+    "stdout": "1.5\n",
+    "stderr": ""
+  },
+  {
+    "args": [
+      "null + .b"
+    ],
+    "input": "a: &v 1.5\nb: *v\n",
+    "exitCode": 0,
+    "stdout": "*v\n",
+    "stderr": ""
+  },
+  {
+    "args": [
+      "-o=json",
+      "-I=0",
+      "null + .b"
+    ],
+    "input": "a: &v 1.5\nb: *v\n",
+    "exitCode": 0,
+    "stdout": "1.5\n",
+    "stderr": ""
+  },
+  {
+    "args": [
+      ".b + [3]"
+    ],
+    "input": "a: &v 1.5\nb: *v\n",
+    "exitCode": 0,
+    "stdout": "*v\n",
+    "stderr": ""
+  },
+  {
+    "args": [
+      "-o=json",
+      "-I=0",
+      ".b + [3]"
+    ],
+    "input": "a: &v 1.5\nb: *v\n",
+    "exitCode": 0,
+    "stdout": "1.5\n",
+    "stderr": ""
+  },
+  {
+    "args": [
+      "[3] + .b"
+    ],
+    "input": "a: &v 1.5\nb: *v\n",
+    "exitCode": 0,
+    "stdout": "- 3\n- *v\n",
+    "stderr": ""
+  },
+  {
+    "args": [
+      "-o=json",
+      "-I=0",
+      "[3] + .b"
+    ],
+    "input": "a: &v 1.5\nb: *v\n",
+    "exitCode": 0,
+    "stdout": "[3,1.5]\n",
+    "stderr": ""
+  },
+  {
+    "args": [
+      ".b + {\"y\": 2}"
+    ],
+    "input": "a: &v 1.5\nb: *v\n",
+    "exitCode": 0,
+    "stdout": "*v\n",
+    "stderr": ""
+  },
+  {
+    "args": [
+      "-o=json",
+      "-I=0",
+      ".b + {\"y\": 2}"
+    ],
+    "input": "a: &v 1.5\nb: *v\n",
+    "exitCode": 0,
+    "stdout": "1.5\n",
+    "stderr": ""
+  },
+  {
+    "args": [
+      "{\"y\": 2} + .b"
+    ],
+    "input": "a: &v 1.5\nb: *v\n",
+    "exitCode": 1,
+    "stdout": "",
+    "stderr": "Error:  (b) cannot be added to a !!map ()\n"
+  },
+  {
+    "args": [
+      "-o=json",
+      "-I=0",
+      "{\"y\": 2} + .b"
+    ],
+    "input": "a: &v 1.5\nb: *v\n",
+    "exitCode": 1,
+    "stdout": "",
+    "stderr": "Error:  (b) cannot be added to a !!map ()\n"
+  },
+  {
+    "args": [
+      ".b + .b"
+    ],
+    "input": "a: &v 1.5\nb: *v\n",
+    "exitCode": 0,
+    "stdout": "*v\n",
+    "stderr": ""
+  },
+  {
+    "args": [
+      "-o=json",
+      "-I=0",
+      ".b + .b"
+    ],
+    "input": "a: &v 1.5\nb: *v\n",
+    "exitCode": 0,
+    "stdout": "1.5\n",
+    "stderr": ""
+  },
+  {
+    "args": [
+      ".b |= . + \"tail\""
+    ],
+    "input": "a: &v 1.5\nb: *v\n",
+    "exitCode": 0,
+    "stdout": "a: &v 1.5\nb: *v\n",
+    "stderr": ""
+  },
+  {
+    "args": [
+      "-o=json",
+      "-I=0",
+      ".b |= . + \"tail\""
+    ],
+    "input": "a: &v 1.5\nb: *v\n",
+    "exitCode": 0,
+    "stdout": "{\"a\":1.5,\"b\":1.5}\n",
+    "stderr": ""
+  },
+  {
+    "args": [
+      ".b += \"tail\""
+    ],
+    "input": "a: &v 1.5\nb: *v\n",
+    "exitCode": 0,
+    "stdout": "a: &v 1.5\nb: *v\n",
+    "stderr": ""
+  },
+  {
+    "args": [
+      "-o=json",
+      "-I=0",
+      ".b += \"tail\""
+    ],
+    "input": "a: &v 1.5\nb: *v\n",
+    "exitCode": 0,
+    "stdout": "{\"a\":1.5,\"b\":1.5}\n",
+    "stderr": ""
+  },
+  {
+    "args": [
+      ".b += [3]"
+    ],
+    "input": "a: &v 1.5\nb: *v\n",
+    "exitCode": 0,
+    "stdout": "a: &v 1.5\nb: *v\n",
+    "stderr": ""
+  },
+  {
+    "args": [
+      "-o=json",
+      "-I=0",
+      ".b += [3]"
+    ],
+    "input": "a: &v 1.5\nb: *v\n",
+    "exitCode": 0,
+    "stdout": "{\"a\":1.5,\"b\":1.5}\n",
+    "stderr": ""
+  },
+  {
+    "args": [
+      ".b + \"tail\""
+    ],
+    "input": "a: &v true\nb: *v\n",
+    "exitCode": 0,
+    "stdout": "*v\n",
+    "stderr": ""
+  },
+  {
+    "args": [
+      "-o=json",
+      "-I=0",
+      ".b + \"tail\""
+    ],
+    "input": "a: &v true\nb: *v\n",
+    "exitCode": 0,
+    "stdout": "true\n",
+    "stderr": ""
+  },
+  {
+    "args": [
+      "\"head\" + .b"
+    ],
+    "input": "a: &v true\nb: *v\n",
+    "exitCode": 1,
+    "stdout": "",
+    "stderr": "Error:  (b) cannot be added to a !!str ()\n"
+  },
+  {
+    "args": [
+      "-o=json",
+      "-I=0",
+      "\"head\" + .b"
+    ],
+    "input": "a: &v true\nb: *v\n",
+    "exitCode": 1,
+    "stdout": "",
+    "stderr": "Error:  (b) cannot be added to a !!str ()\n"
+  },
+  {
+    "args": [
+      ".b + 2"
+    ],
+    "input": "a: &v true\nb: *v\n",
+    "exitCode": 0,
+    "stdout": "*v\n",
+    "stderr": ""
+  },
+  {
+    "args": [
+      "-o=json",
+      "-I=0",
+      ".b + 2"
+    ],
+    "input": "a: &v true\nb: *v\n",
+    "exitCode": 0,
+    "stdout": "true\n",
+    "stderr": ""
+  },
+  {
+    "args": [
+      "2 + .b"
+    ],
+    "input": "a: &v true\nb: *v\n",
+    "exitCode": 1,
+    "stdout": "",
+    "stderr": "Error:  (b) cannot be added to a !!int ()\n"
+  },
+  {
+    "args": [
+      "-o=json",
+      "-I=0",
+      "2 + .b"
+    ],
+    "input": "a: &v true\nb: *v\n",
+    "exitCode": 1,
+    "stdout": "",
+    "stderr": "Error:  (b) cannot be added to a !!int ()\n"
+  },
+  {
+    "args": [
+      ".b + null"
+    ],
+    "input": "a: &v true\nb: *v\n",
+    "exitCode": 0,
+    "stdout": "*v\n",
+    "stderr": ""
+  },
+  {
+    "args": [
+      "-o=json",
+      "-I=0",
+      ".b + null"
+    ],
+    "input": "a: &v true\nb: *v\n",
+    "exitCode": 0,
+    "stdout": "true\n",
+    "stderr": ""
+  },
+  {
+    "args": [
+      "null + .b"
+    ],
+    "input": "a: &v true\nb: *v\n",
+    "exitCode": 0,
+    "stdout": "*v\n",
+    "stderr": ""
+  },
+  {
+    "args": [
+      "-o=json",
+      "-I=0",
+      "null + .b"
+    ],
+    "input": "a: &v true\nb: *v\n",
+    "exitCode": 0,
+    "stdout": "true\n",
+    "stderr": ""
+  },
+  {
+    "args": [
+      ".b + [3]"
+    ],
+    "input": "a: &v true\nb: *v\n",
+    "exitCode": 0,
+    "stdout": "*v\n",
+    "stderr": ""
+  },
+  {
+    "args": [
+      "-o=json",
+      "-I=0",
+      ".b + [3]"
+    ],
+    "input": "a: &v true\nb: *v\n",
+    "exitCode": 0,
+    "stdout": "true\n",
+    "stderr": ""
+  },
+  {
+    "args": [
+      "[3] + .b"
+    ],
+    "input": "a: &v true\nb: *v\n",
+    "exitCode": 0,
+    "stdout": "- 3\n- *v\n",
+    "stderr": ""
+  },
+  {
+    "args": [
+      "-o=json",
+      "-I=0",
+      "[3] + .b"
+    ],
+    "input": "a: &v true\nb: *v\n",
+    "exitCode": 0,
+    "stdout": "[3,true]\n",
+    "stderr": ""
+  },
+  {
+    "args": [
+      ".b + {\"y\": 2}"
+    ],
+    "input": "a: &v true\nb: *v\n",
+    "exitCode": 0,
+    "stdout": "*v\n",
+    "stderr": ""
+  },
+  {
+    "args": [
+      "-o=json",
+      "-I=0",
+      ".b + {\"y\": 2}"
+    ],
+    "input": "a: &v true\nb: *v\n",
+    "exitCode": 0,
+    "stdout": "true\n",
+    "stderr": ""
+  },
+  {
+    "args": [
+      "{\"y\": 2} + .b"
+    ],
+    "input": "a: &v true\nb: *v\n",
+    "exitCode": 1,
+    "stdout": "",
+    "stderr": "Error:  (b) cannot be added to a !!map ()\n"
+  },
+  {
+    "args": [
+      "-o=json",
+      "-I=0",
+      "{\"y\": 2} + .b"
+    ],
+    "input": "a: &v true\nb: *v\n",
+    "exitCode": 1,
+    "stdout": "",
+    "stderr": "Error:  (b) cannot be added to a !!map ()\n"
+  },
+  {
+    "args": [
+      ".b + .b"
+    ],
+    "input": "a: &v true\nb: *v\n",
+    "exitCode": 0,
+    "stdout": "*v\n",
+    "stderr": ""
+  },
+  {
+    "args": [
+      "-o=json",
+      "-I=0",
+      ".b + .b"
+    ],
+    "input": "a: &v true\nb: *v\n",
+    "exitCode": 0,
+    "stdout": "true\n",
+    "stderr": ""
+  },
+  {
+    "args": [
+      ".b |= . + \"tail\""
+    ],
+    "input": "a: &v true\nb: *v\n",
+    "exitCode": 0,
+    "stdout": "a: &v true\nb: *v\n",
+    "stderr": ""
+  },
+  {
+    "args": [
+      "-o=json",
+      "-I=0",
+      ".b |= . + \"tail\""
+    ],
+    "input": "a: &v true\nb: *v\n",
+    "exitCode": 0,
+    "stdout": "{\"a\":true,\"b\":true}\n",
+    "stderr": ""
+  },
+  {
+    "args": [
+      ".b += \"tail\""
+    ],
+    "input": "a: &v true\nb: *v\n",
+    "exitCode": 0,
+    "stdout": "a: &v true\nb: *v\n",
+    "stderr": ""
+  },
+  {
+    "args": [
+      "-o=json",
+      "-I=0",
+      ".b += \"tail\""
+    ],
+    "input": "a: &v true\nb: *v\n",
+    "exitCode": 0,
+    "stdout": "{\"a\":true,\"b\":true}\n",
+    "stderr": ""
+  },
+  {
+    "args": [
+      ".b += [3]"
+    ],
+    "input": "a: &v true\nb: *v\n",
+    "exitCode": 0,
+    "stdout": "a: &v true\nb: *v\n",
+    "stderr": ""
+  },
+  {
+    "args": [
+      "-o=json",
+      "-I=0",
+      ".b += [3]"
+    ],
+    "input": "a: &v true\nb: *v\n",
+    "exitCode": 0,
+    "stdout": "{\"a\":true,\"b\":true}\n",
+    "stderr": ""
+  },
+  {
+    "args": [
+      ".b + \"tail\""
+    ],
+    "input": "a: &v null\nb: *v\n",
+    "exitCode": 0,
+    "stdout": "*v\n",
+    "stderr": ""
+  },
+  {
+    "args": [
+      "-o=json",
+      "-I=0",
+      ".b + \"tail\""
+    ],
+    "input": "a: &v null\nb: *v\n",
+    "exitCode": 0,
+    "stdout": "null\n",
+    "stderr": ""
+  },
+  {
+    "args": [
+      "\"head\" + .b"
+    ],
+    "input": "a: &v null\nb: *v\n",
+    "exitCode": 1,
+    "stdout": "",
+    "stderr": "Error:  (b) cannot be added to a !!str ()\n"
+  },
+  {
+    "args": [
+      "-o=json",
+      "-I=0",
+      "\"head\" + .b"
+    ],
+    "input": "a: &v null\nb: *v\n",
+    "exitCode": 1,
+    "stdout": "",
+    "stderr": "Error:  (b) cannot be added to a !!str ()\n"
+  },
+  {
+    "args": [
+      ".b + 2"
+    ],
+    "input": "a: &v null\nb: *v\n",
+    "exitCode": 0,
+    "stdout": "*v\n",
+    "stderr": ""
+  },
+  {
+    "args": [
+      "-o=json",
+      "-I=0",
+      ".b + 2"
+    ],
+    "input": "a: &v null\nb: *v\n",
+    "exitCode": 0,
+    "stdout": "null\n",
+    "stderr": ""
+  },
+  {
+    "args": [
+      "2 + .b"
+    ],
+    "input": "a: &v null\nb: *v\n",
+    "exitCode": 1,
+    "stdout": "",
+    "stderr": "Error:  (b) cannot be added to a !!int ()\n"
+  },
+  {
+    "args": [
+      "-o=json",
+      "-I=0",
+      "2 + .b"
+    ],
+    "input": "a: &v null\nb: *v\n",
+    "exitCode": 1,
+    "stdout": "",
+    "stderr": "Error:  (b) cannot be added to a !!int ()\n"
+  },
+  {
+    "args": [
+      ".b + null"
+    ],
+    "input": "a: &v null\nb: *v\n",
+    "exitCode": 0,
+    "stdout": "*v\n",
+    "stderr": ""
+  },
+  {
+    "args": [
+      "-o=json",
+      "-I=0",
+      ".b + null"
+    ],
+    "input": "a: &v null\nb: *v\n",
+    "exitCode": 0,
+    "stdout": "null\n",
+    "stderr": ""
+  },
+  {
+    "args": [
+      "null + .b"
+    ],
+    "input": "a: &v null\nb: *v\n",
+    "exitCode": 0,
+    "stdout": "*v\n",
+    "stderr": ""
+  },
+  {
+    "args": [
+      "-o=json",
+      "-I=0",
+      "null + .b"
+    ],
+    "input": "a: &v null\nb: *v\n",
+    "exitCode": 0,
+    "stdout": "null\n",
+    "stderr": ""
+  },
+  {
+    "args": [
+      ".b + [3]"
+    ],
+    "input": "a: &v null\nb: *v\n",
+    "exitCode": 0,
+    "stdout": "*v\n",
+    "stderr": ""
+  },
+  {
+    "args": [
+      "-o=json",
+      "-I=0",
+      ".b + [3]"
+    ],
+    "input": "a: &v null\nb: *v\n",
+    "exitCode": 0,
+    "stdout": "null\n",
+    "stderr": ""
+  },
+  {
+    "args": [
+      "[3] + .b"
+    ],
+    "input": "a: &v null\nb: *v\n",
+    "exitCode": 0,
+    "stdout": "- 3\n- *v\n",
+    "stderr": ""
+  },
+  {
+    "args": [
+      "-o=json",
+      "-I=0",
+      "[3] + .b"
+    ],
+    "input": "a: &v null\nb: *v\n",
+    "exitCode": 0,
+    "stdout": "[3,null]\n",
+    "stderr": ""
+  },
+  {
+    "args": [
+      ".b + {\"y\": 2}"
+    ],
+    "input": "a: &v null\nb: *v\n",
+    "exitCode": 0,
+    "stdout": "*v\n",
+    "stderr": ""
+  },
+  {
+    "args": [
+      "-o=json",
+      "-I=0",
+      ".b + {\"y\": 2}"
+    ],
+    "input": "a: &v null\nb: *v\n",
+    "exitCode": 0,
+    "stdout": "null\n",
+    "stderr": ""
+  },
+  {
+    "args": [
+      "{\"y\": 2} + .b"
+    ],
+    "input": "a: &v null\nb: *v\n",
+    "exitCode": 1,
+    "stdout": "",
+    "stderr": "Error:  (b) cannot be added to a !!map ()\n"
+  },
+  {
+    "args": [
+      "-o=json",
+      "-I=0",
+      "{\"y\": 2} + .b"
+    ],
+    "input": "a: &v null\nb: *v\n",
+    "exitCode": 1,
+    "stdout": "",
+    "stderr": "Error:  (b) cannot be added to a !!map ()\n"
+  },
+  {
+    "args": [
+      ".b + .b"
+    ],
+    "input": "a: &v null\nb: *v\n",
+    "exitCode": 0,
+    "stdout": "*v\n",
+    "stderr": ""
+  },
+  {
+    "args": [
+      "-o=json",
+      "-I=0",
+      ".b + .b"
+    ],
+    "input": "a: &v null\nb: *v\n",
+    "exitCode": 0,
+    "stdout": "null\n",
+    "stderr": ""
+  },
+  {
+    "args": [
+      ".b |= . + \"tail\""
+    ],
+    "input": "a: &v null\nb: *v\n",
+    "exitCode": 0,
+    "stdout": "a: &v null\nb: *v\n",
+    "stderr": ""
+  },
+  {
+    "args": [
+      "-o=json",
+      "-I=0",
+      ".b |= . + \"tail\""
+    ],
+    "input": "a: &v null\nb: *v\n",
+    "exitCode": 0,
+    "stdout": "{\"a\":null,\"b\":null}\n",
+    "stderr": ""
+  },
+  {
+    "args": [
+      ".b += \"tail\""
+    ],
+    "input": "a: &v null\nb: *v\n",
+    "exitCode": 0,
+    "stdout": "a: &v null\nb: *v\n",
+    "stderr": ""
+  },
+  {
+    "args": [
+      "-o=json",
+      "-I=0",
+      ".b += \"tail\""
+    ],
+    "input": "a: &v null\nb: *v\n",
+    "exitCode": 0,
+    "stdout": "{\"a\":null,\"b\":null}\n",
+    "stderr": ""
+  },
+  {
+    "args": [
+      ".b += [3]"
+    ],
+    "input": "a: &v null\nb: *v\n",
+    "exitCode": 0,
+    "stdout": "a: &v null\nb: *v\n",
+    "stderr": ""
+  },
+  {
+    "args": [
+      "-o=json",
+      "-I=0",
+      ".b += [3]"
+    ],
+    "input": "a: &v null\nb: *v\n",
+    "exitCode": 0,
+    "stdout": "{\"a\":null,\"b\":null}\n",
+    "stderr": ""
+  },
+  {
+    "args": [
+      ".b + \"tail\""
+    ],
+    "input": "a: &v [1, 2]\nb: *v\n",
+    "exitCode": 0,
+    "stdout": "*v\n",
+    "stderr": ""
+  },
+  {
+    "args": [
+      "-o=json",
+      "-I=0",
+      ".b + \"tail\""
+    ],
+    "input": "a: &v [1, 2]\nb: *v\n",
+    "exitCode": 0,
+    "stdout": "[1,2]\n",
+    "stderr": ""
+  },
+  {
+    "args": [
+      "\"head\" + .b"
+    ],
+    "input": "a: &v [1, 2]\nb: *v\n",
+    "exitCode": 1,
+    "stdout": "",
+    "stderr": "Error:  (b) cannot be added to a !!str ()\n"
+  },
+  {
+    "args": [
+      "-o=json",
+      "-I=0",
+      "\"head\" + .b"
+    ],
+    "input": "a: &v [1, 2]\nb: *v\n",
+    "exitCode": 1,
+    "stdout": "",
+    "stderr": "Error:  (b) cannot be added to a !!str ()\n"
+  },
+  {
+    "args": [
+      ".b + 2"
+    ],
+    "input": "a: &v [1, 2]\nb: *v\n",
+    "exitCode": 0,
+    "stdout": "*v\n",
+    "stderr": ""
+  },
+  {
+    "args": [
+      "-o=json",
+      "-I=0",
+      ".b + 2"
+    ],
+    "input": "a: &v [1, 2]\nb: *v\n",
+    "exitCode": 0,
+    "stdout": "[1,2]\n",
+    "stderr": ""
+  },
+  {
+    "args": [
+      "2 + .b"
+    ],
+    "input": "a: &v [1, 2]\nb: *v\n",
+    "exitCode": 1,
+    "stdout": "",
+    "stderr": "Error:  (b) cannot be added to a !!int ()\n"
+  },
+  {
+    "args": [
+      "-o=json",
+      "-I=0",
+      "2 + .b"
+    ],
+    "input": "a: &v [1, 2]\nb: *v\n",
+    "exitCode": 1,
+    "stdout": "",
+    "stderr": "Error:  (b) cannot be added to a !!int ()\n"
+  },
+  {
+    "args": [
+      ".b + null"
+    ],
+    "input": "a: &v [1, 2]\nb: *v\n",
+    "exitCode": 0,
+    "stdout": "*v\n",
+    "stderr": ""
+  },
+  {
+    "args": [
+      "-o=json",
+      "-I=0",
+      ".b + null"
+    ],
+    "input": "a: &v [1, 2]\nb: *v\n",
+    "exitCode": 0,
+    "stdout": "[1,2]\n",
+    "stderr": ""
+  },
+  {
+    "args": [
+      "null + .b"
+    ],
+    "input": "a: &v [1, 2]\nb: *v\n",
+    "exitCode": 0,
+    "stdout": "*v\n",
+    "stderr": ""
+  },
+  {
+    "args": [
+      "-o=json",
+      "-I=0",
+      "null + .b"
+    ],
+    "input": "a: &v [1, 2]\nb: *v\n",
+    "exitCode": 0,
+    "stdout": "[1,2]\n",
+    "stderr": ""
+  },
+  {
+    "args": [
+      ".b + [3]"
+    ],
+    "input": "a: &v [1, 2]\nb: *v\n",
+    "exitCode": 0,
+    "stdout": "*v\n",
+    "stderr": ""
+  },
+  {
+    "args": [
+      "-o=json",
+      "-I=0",
+      ".b + [3]"
+    ],
+    "input": "a: &v [1, 2]\nb: *v\n",
+    "exitCode": 0,
+    "stdout": "[1,2]\n",
+    "stderr": ""
+  },
+  {
+    "args": [
+      "[3] + .b"
+    ],
+    "input": "a: &v [1, 2]\nb: *v\n",
+    "exitCode": 0,
+    "stdout": "- 3\n- *v\n",
+    "stderr": ""
+  },
+  {
+    "args": [
+      "-o=json",
+      "-I=0",
+      "[3] + .b"
+    ],
+    "input": "a: &v [1, 2]\nb: *v\n",
+    "exitCode": 0,
+    "stdout": "[3,[1,2]]\n",
+    "stderr": ""
+  },
+  {
+    "args": [
+      ".b + {\"y\": 2}"
+    ],
+    "input": "a: &v [1, 2]\nb: *v\n",
+    "exitCode": 0,
+    "stdout": "*v\n",
+    "stderr": ""
+  },
+  {
+    "args": [
+      "-o=json",
+      "-I=0",
+      ".b + {\"y\": 2}"
+    ],
+    "input": "a: &v [1, 2]\nb: *v\n",
+    "exitCode": 0,
+    "stdout": "[1,2]\n",
+    "stderr": ""
+  },
+  {
+    "args": [
+      "{\"y\": 2} + .b"
+    ],
+    "input": "a: &v [1, 2]\nb: *v\n",
+    "exitCode": 1,
+    "stdout": "",
+    "stderr": "Error:  (b) cannot be added to a !!map ()\n"
+  },
+  {
+    "args": [
+      "-o=json",
+      "-I=0",
+      "{\"y\": 2} + .b"
+    ],
+    "input": "a: &v [1, 2]\nb: *v\n",
+    "exitCode": 1,
+    "stdout": "",
+    "stderr": "Error:  (b) cannot be added to a !!map ()\n"
+  },
+  {
+    "args": [
+      ".b + .b"
+    ],
+    "input": "a: &v [1, 2]\nb: *v\n",
+    "exitCode": 0,
+    "stdout": "*v\n",
+    "stderr": ""
+  },
+  {
+    "args": [
+      "-o=json",
+      "-I=0",
+      ".b + .b"
+    ],
+    "input": "a: &v [1, 2]\nb: *v\n",
+    "exitCode": 0,
+    "stdout": "[1,2]\n",
+    "stderr": ""
+  },
+  {
+    "args": [
+      ".b |= . + \"tail\""
+    ],
+    "input": "a: &v [1, 2]\nb: *v\n",
+    "exitCode": 0,
+    "stdout": "a: &v [1, 2]\nb: *v\n",
+    "stderr": ""
+  },
+  {
+    "args": [
+      "-o=json",
+      "-I=0",
+      ".b |= . + \"tail\""
+    ],
+    "input": "a: &v [1, 2]\nb: *v\n",
+    "exitCode": 0,
+    "stdout": "{\"a\":[1,2],\"b\":[1,2]}\n",
+    "stderr": ""
+  },
+  {
+    "args": [
+      ".b += \"tail\""
+    ],
+    "input": "a: &v [1, 2]\nb: *v\n",
+    "exitCode": 0,
+    "stdout": "a: &v [1, 2]\nb: *v\n",
+    "stderr": ""
+  },
+  {
+    "args": [
+      "-o=json",
+      "-I=0",
+      ".b += \"tail\""
+    ],
+    "input": "a: &v [1, 2]\nb: *v\n",
+    "exitCode": 0,
+    "stdout": "{\"a\":[1,2],\"b\":[1,2]}\n",
+    "stderr": ""
+  },
+  {
+    "args": [
+      ".b += [3]"
+    ],
+    "input": "a: &v [1, 2]\nb: *v\n",
+    "exitCode": 0,
+    "stdout": "a: &v [1, 2]\nb: *v\n",
+    "stderr": ""
+  },
+  {
+    "args": [
+      "-o=json",
+      "-I=0",
+      ".b += [3]"
+    ],
+    "input": "a: &v [1, 2]\nb: *v\n",
+    "exitCode": 0,
+    "stdout": "{\"a\":[1,2],\"b\":[1,2]}\n",
+    "stderr": ""
+  },
+  {
+    "args": [
+      ".b + \"tail\""
+    ],
+    "input": "a: &v {x: 1}\nb: *v\n",
+    "exitCode": 0,
+    "stdout": "*v\n",
+    "stderr": ""
+  },
+  {
+    "args": [
+      "-o=json",
+      "-I=0",
+      ".b + \"tail\""
+    ],
+    "input": "a: &v {x: 1}\nb: *v\n",
+    "exitCode": 0,
+    "stdout": "{\"x\":1}\n",
+    "stderr": ""
+  },
+  {
+    "args": [
+      "\"head\" + .b"
+    ],
+    "input": "a: &v {x: 1}\nb: *v\n",
+    "exitCode": 1,
+    "stdout": "",
+    "stderr": "Error:  (b) cannot be added to a !!str ()\n"
+  },
+  {
+    "args": [
+      "-o=json",
+      "-I=0",
+      "\"head\" + .b"
+    ],
+    "input": "a: &v {x: 1}\nb: *v\n",
+    "exitCode": 1,
+    "stdout": "",
+    "stderr": "Error:  (b) cannot be added to a !!str ()\n"
+  },
+  {
+    "args": [
+      ".b + 2"
+    ],
+    "input": "a: &v {x: 1}\nb: *v\n",
+    "exitCode": 0,
+    "stdout": "*v\n",
+    "stderr": ""
+  },
+  {
+    "args": [
+      "-o=json",
+      "-I=0",
+      ".b + 2"
+    ],
+    "input": "a: &v {x: 1}\nb: *v\n",
+    "exitCode": 0,
+    "stdout": "{\"x\":1}\n",
+    "stderr": ""
+  },
+  {
+    "args": [
+      "2 + .b"
+    ],
+    "input": "a: &v {x: 1}\nb: *v\n",
+    "exitCode": 1,
+    "stdout": "",
+    "stderr": "Error:  (b) cannot be added to a !!int ()\n"
+  },
+  {
+    "args": [
+      "-o=json",
+      "-I=0",
+      "2 + .b"
+    ],
+    "input": "a: &v {x: 1}\nb: *v\n",
+    "exitCode": 1,
+    "stdout": "",
+    "stderr": "Error:  (b) cannot be added to a !!int ()\n"
+  },
+  {
+    "args": [
+      ".b + null"
+    ],
+    "input": "a: &v {x: 1}\nb: *v\n",
+    "exitCode": 0,
+    "stdout": "*v\n",
+    "stderr": ""
+  },
+  {
+    "args": [
+      "-o=json",
+      "-I=0",
+      ".b + null"
+    ],
+    "input": "a: &v {x: 1}\nb: *v\n",
+    "exitCode": 0,
+    "stdout": "{\"x\":1}\n",
+    "stderr": ""
+  },
+  {
+    "args": [
+      "null + .b"
+    ],
+    "input": "a: &v {x: 1}\nb: *v\n",
+    "exitCode": 0,
+    "stdout": "*v\n",
+    "stderr": ""
+  },
+  {
+    "args": [
+      "-o=json",
+      "-I=0",
+      "null + .b"
+    ],
+    "input": "a: &v {x: 1}\nb: *v\n",
+    "exitCode": 0,
+    "stdout": "{\"x\":1}\n",
+    "stderr": ""
+  },
+  {
+    "args": [
+      ".b + [3]"
+    ],
+    "input": "a: &v {x: 1}\nb: *v\n",
+    "exitCode": 0,
+    "stdout": "*v\n",
+    "stderr": ""
+  },
+  {
+    "args": [
+      "-o=json",
+      "-I=0",
+      ".b + [3]"
+    ],
+    "input": "a: &v {x: 1}\nb: *v\n",
+    "exitCode": 0,
+    "stdout": "{\"x\":1}\n",
+    "stderr": ""
+  },
+  {
+    "args": [
+      "[3] + .b"
+    ],
+    "input": "a: &v {x: 1}\nb: *v\n",
+    "exitCode": 0,
+    "stdout": "- 3\n- *v\n",
+    "stderr": ""
+  },
+  {
+    "args": [
+      "-o=json",
+      "-I=0",
+      "[3] + .b"
+    ],
+    "input": "a: &v {x: 1}\nb: *v\n",
+    "exitCode": 0,
+    "stdout": "[3,{\"x\":1}]\n",
+    "stderr": ""
+  },
+  {
+    "args": [
+      ".b + {\"y\": 2}"
+    ],
+    "input": "a: &v {x: 1}\nb: *v\n",
+    "exitCode": 0,
+    "stdout": "*v\n",
+    "stderr": ""
+  },
+  {
+    "args": [
+      "-o=json",
+      "-I=0",
+      ".b + {\"y\": 2}"
+    ],
+    "input": "a: &v {x: 1}\nb: *v\n",
+    "exitCode": 0,
+    "stdout": "{\"x\":1}\n",
+    "stderr": ""
+  },
+  {
+    "args": [
+      "{\"y\": 2} + .b"
+    ],
+    "input": "a: &v {x: 1}\nb: *v\n",
+    "exitCode": 1,
+    "stdout": "",
+    "stderr": "Error:  (b) cannot be added to a !!map ()\n"
+  },
+  {
+    "args": [
+      "-o=json",
+      "-I=0",
+      "{\"y\": 2} + .b"
+    ],
+    "input": "a: &v {x: 1}\nb: *v\n",
+    "exitCode": 1,
+    "stdout": "",
+    "stderr": "Error:  (b) cannot be added to a !!map ()\n"
+  },
+  {
+    "args": [
+      ".b + .b"
+    ],
+    "input": "a: &v {x: 1}\nb: *v\n",
+    "exitCode": 0,
+    "stdout": "*v\n",
+    "stderr": ""
+  },
+  {
+    "args": [
+      "-o=json",
+      "-I=0",
+      ".b + .b"
+    ],
+    "input": "a: &v {x: 1}\nb: *v\n",
+    "exitCode": 0,
+    "stdout": "{\"x\":1}\n",
+    "stderr": ""
+  },
+  {
+    "args": [
+      ".b |= . + \"tail\""
+    ],
+    "input": "a: &v {x: 1}\nb: *v\n",
+    "exitCode": 0,
+    "stdout": "a: &v {x: 1}\nb: *v\n",
+    "stderr": ""
+  },
+  {
+    "args": [
+      "-o=json",
+      "-I=0",
+      ".b |= . + \"tail\""
+    ],
+    "input": "a: &v {x: 1}\nb: *v\n",
+    "exitCode": 0,
+    "stdout": "{\"a\":{\"x\":1},\"b\":{\"x\":1}}\n",
+    "stderr": ""
+  },
+  {
+    "args": [
+      ".b += \"tail\""
+    ],
+    "input": "a: &v {x: 1}\nb: *v\n",
+    "exitCode": 0,
+    "stdout": "a: &v {x: 1}\nb: *v\n",
+    "stderr": ""
+  },
+  {
+    "args": [
+      "-o=json",
+      "-I=0",
+      ".b += \"tail\""
+    ],
+    "input": "a: &v {x: 1}\nb: *v\n",
+    "exitCode": 0,
+    "stdout": "{\"a\":{\"x\":1},\"b\":{\"x\":1}}\n",
+    "stderr": ""
+  },
+  {
+    "args": [
+      ".b += [3]"
+    ],
+    "input": "a: &v {x: 1}\nb: *v\n",
+    "exitCode": 0,
+    "stdout": "a: &v {x: 1}\nb: *v\n",
+    "stderr": ""
+  },
+  {
+    "args": [
+      "-o=json",
+      "-I=0",
+      ".b += [3]"
+    ],
+    "input": "a: &v {x: 1}\nb: *v\n",
+    "exitCode": 0,
+    "stdout": "{\"a\":{\"x\":1},\"b\":{\"x\":1}}\n",
+    "stderr": ""
+  },
+  {
+    "args": [
+      "-n",
+      "1 + 2"
+    ],
+    "input": "",
+    "exitCode": 0,
+    "stdout": "3\n",
+    "stderr": ""
+  },
+  {
+    "args": [
+      "-n",
+      "\"same\" + \"tail\""
+    ],
+    "input": "",
+    "exitCode": 0,
+    "stdout": "sametail\n",
+    "stderr": ""
+  },
+  {
+    "args": [
+      "-n",
+      "[1] + [2]"
+    ],
+    "input": "",
+    "exitCode": 0,
+    "stdout": "- 1\n- 2\n",
+    "stderr": ""
+  },
+  {
+    "args": [
+      "-n",
+      "{\"x\": 1} + {\"y\": 2}"
+    ],
+    "input": "",
+    "exitCode": 0,
+    "stdout": "x: 1\ny: 2\n",
+    "stderr": ""
+  },
+  {
+    "args": [
+      ".b + \"tail\""
+    ],
+    "input": "a: &v first\nb: *v\n---\na: &v second\nb: *v\n",
+    "exitCode": 0,
+    "stdout": "*v\n---\n*v\n",
+    "stderr": ""
+  },
+  {
+    "args": [
+      "-o=json",
+      "-I=0",
+      ".b + \"tail\""
+    ],
+    "input": "a: &v first\nb: *v\n---\na: &v second\nb: *v\n",
+    "exitCode": 0,
+    "stdout": "\"first\"\n\"second\"\n",
+    "stderr": ""
+  }
+]

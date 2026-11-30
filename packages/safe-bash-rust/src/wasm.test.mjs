@@ -42,6 +42,7 @@ import "./yq-null-subtraction.wasm.test.mjs";
 import "./yq-null-multiply.wasm.test.mjs";
 import "./yq-null-tag.wasm.test.mjs";
 import "./yq-null-add.wasm.test.mjs";
+import "./yq-alias-add.wasm.test.mjs";
 import "./yq-string-tag-output.wasm.test.mjs";
 import "./yq-empty-string-tag.wasm.test.mjs";
 import "./yq-root-block-value.wasm.test.mjs";

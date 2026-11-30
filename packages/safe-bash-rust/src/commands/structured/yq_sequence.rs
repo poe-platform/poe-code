@@ -74,6 +74,76 @@ struct Source {
 }
 
 impl Candidate {
+    // Addition dispatches on the alias node, not the referenced value's kind.
+    fn add_alias(&self, right: &Self, limit: usize) -> Result<Option<Self>, JqFault> {
+        if self
+            .style
+            .as_ref()
+            .is_some_and(|style| style.alias.is_some())
+        {
+            return Ok(Some(self.clone()));
+        }
+        if !right
+            .style
+            .as_ref()
+            .is_some_and(|style| style.alias.is_some())
+        {
+            return Ok(None);
+        }
+        if matches!(&*self.value, JVal::Null) {
+            return Ok(Some(right.clone()));
+        }
+        let JVal::Array(items) = &*self.value else {
+            return Err(format!(
+                " ({}) cannot be added to a {} ({})",
+                right.nice_path(),
+                super::yq_tag(&self.value),
+                self.nice_path(),
+            )
+            .into());
+        };
+        let mut remaining = limit;
+        charge(&self.value, &mut remaining)?;
+        charge(&right.value, &mut remaining)?;
+        for candidate in [self, right] {
+            remaining = remaining
+                .checked_sub(candidate.style.as_ref().map_or(0, |style| style.bytes))
+                .ok_or(JqFault::Limit("maxMemoryBytes"))?;
+        }
+        let mut children = self
+            .style
+            .as_ref()
+            .map_or_else(BTreeMap::new, |style| style.children.clone());
+        children.insert(items.len().to_string(), right.style.clone().unwrap());
+        let style = super::yq_style::Style::new(
+            None,
+            None,
+            None,
+            self.style.as_ref().and_then(|style| style.anchor.clone()),
+            !items.is_empty() && self.style.as_ref().is_some_and(|style| style.flow.get()),
+            children,
+            None,
+            None,
+            false,
+            None,
+            false,
+            None,
+            Vec::new(),
+            None,
+        );
+        let mut items = items.clone();
+        items.push((*right.value).clone());
+        Ok(Some(Self {
+            source: None,
+            value: Rc::new(JVal::Array(items)),
+            style,
+            scalar_text: None,
+            parsed_children: false,
+            root: false,
+            ..self.clone()
+        }))
+    }
+
     fn current(&self) -> Self {
         let Some(source) = &self.source else {
             let mut candidate = self.clone();
@@ -1990,6 +2060,10 @@ fn evaluate(
                     } else if let Some(rhs) = rhs {
                         if op == "=" {
                             rhs.clone()
+                        } else if op == "+="
+                            && let Some(alias) = old.add_alias(rhs, vars.max_value_bytes)?
+                        {
+                            alias
                         } else {
                             let value = arithmetic(
                                 &old.value,
@@ -2247,6 +2321,14 @@ fn evaluate(
                             .ok_or(JqFault::Limit("maxSteps"))?,
                     );
                     let (l, r) = (&*first.value, &*second.value);
+                    if op == "+"
+                        && let Some(alias) = first.add_alias(second, vars.max_value_bytes)?
+                    {
+                        if emit(alias)?.is_break() {
+                            return Ok(ControlFlow::Break(()));
+                        }
+                        continue;
+                    }
                     let value = match op {
                         "==" | "!=" => {
                             let aliases = first

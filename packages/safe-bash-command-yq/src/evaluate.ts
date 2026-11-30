@@ -518,19 +518,23 @@ export class Evaluator {
     { const t = this.work.tick(); if (t) await t; }
     const yaml = this.yaml;
     const left = firstCandidate.node, right = secondCandidate.node;
+    if (operator === "+" && yaml.isAlias(left)) return cloneNode(left, yaml, this.work);
     if ((operator === "+" || operator === "-") && nodeTag(left, yaml) === "!!null") return cloneNode(right, yaml, this.work);
+    const path = async (candidate: Candidate) => {
+      const keys: (string | number)[] = [];
+      while (candidate.ancestry) {
+        { const t = this.work.tick(); if (t) await t; }
+        const { parent, key } = candidate.ancestry;
+        keys.push(typeof key === "number" ? key : scalarText(key, yaml));
+        candidate = parent;
+      }
+      return keys.reverse().map((key, index) => typeof key === "number" ? `[${key}]` : `${index ? "." : ""}${key}`).join("");
+    };
+    if (operator === "+" && yaml.isAlias(right) && !yaml.isSeq(left)) {
+      throw new MikeError(` (${await path(secondCandidate)}) cannot be added to a ${nodeTag(left, yaml)} (${await path(firstCandidate)})`);
+    }
     if (operator === "+" && nodeTag(right, yaml) === "!!null") {
       if (yaml.isMap(left)) {
-        const path = async (candidate: Candidate) => {
-          const keys: (string | number)[] = [];
-          while (candidate.ancestry) {
-            { const t = this.work.tick(); if (t) await t; }
-            const { parent, key } = candidate.ancestry;
-            keys.push(typeof key === "number" ? key : scalarText(key, yaml));
-            candidate = parent;
-          }
-          return keys.reverse().map((key, index) => typeof key === "number" ? `[${key}]` : `${index ? "." : ""}${key}`).join("");
-        };
         throw new MikeError(`!!null (${await path(secondCandidate)}) cannot be added to a ${nodeTag(left, yaml)} (${await path(firstCandidate)})`);
       }
       if (["!!bool", "!!int", "!!float"].includes(nodeTag(left, yaml))) throw new MikeError(`${nodeTag(left, yaml)} cannot be added to !!null`);
@@ -979,6 +983,7 @@ export class Evaluator {
         for (const first of left) for (const second of right) {
           const node = await this.binary(operator, first, second);
           const result = this.child(node, first);
+          if (operator === "+" && yaml.isAlias(node) && !yaml.isAlias(first.node)) result.document = second.document;
           if (["==", "!=", "<", "<=", ">", ">="].includes(operator) && !result.ancestry) {
             this.work.node();
             result.document = { doc: new yaml.Document(node), filename: "", fileIndex: 0, documentIndex: 0, format: "yaml" };

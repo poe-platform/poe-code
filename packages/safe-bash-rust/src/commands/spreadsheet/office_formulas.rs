@@ -2643,6 +2643,11 @@ impl<'a> Calculation<'a> {
                 self.result_format = match name.as_str() {
                     "DATE" | "TODAY" => FormatKind::Date.standard(),
                     "NOW" => FormatKind::DateTime.standard(),
+                    "TO_DATE" if matches!(value, Value::Number(_)) => FormatKind::DateTime.standard(),
+                    "EPOCHTODATE" if matches!(value, Value::Number(_)) => Some(Format {
+                        pattern: FormatPattern::Borrowed("yyyy-mm-dd hh:mm:ss"),
+                        kind: FormatKind::DateTime,
+                    }),
                     "TIME" => FormatKind::Time.standard(),
                     // Financial amount categories agree with IronCalc units.rs
                     // and LibreOffice 24.8 interpr2.cxx. Explicit cell formats
@@ -2719,6 +2724,9 @@ impl<'a> Calculation<'a> {
                 }),
                 None => Value::Error("#NUM!"),
             });
+        }
+        if matches!(name, "EPOCHTODATE" | "TO_DATE") {
+            return self.epoch_date(name, args, pos, depth);
         }
         // IronCalc/Univer: PERCENTOF is SUM(subset) / SUM(total), with
         // aggregate coercion and errors rather than element-wise division.

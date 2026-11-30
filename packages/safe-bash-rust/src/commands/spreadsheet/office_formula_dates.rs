@@ -85,6 +85,78 @@ fn week(year: i64, month: u32, day: u32, start: i64, iso: bool) -> i64 {
 }
 
 impl Calculation<'_> {
+    // Google Sheets date helpers, adapted from Univer a7479314 date/{epochtodate,
+    // to-date} (Apache-2.0, LICENSE.Univer). Keep timestamps in UTC and retain
+    // typed TO_DATE inputs; formatting is applied by the function evaluator.
+    pub(super) fn epoch_date(
+        &mut self,
+        name: &str,
+        args: &[Expr],
+        pos: Coord,
+        depth: usize,
+    ) -> Option<Value> {
+        if args.is_empty() || args.len() > if name == "TO_DATE" { 1 } else { 2 } {
+            return Some(Value::Error("#ERROR!"));
+        }
+        let mut values = Vec::with_capacity(args.len());
+        for arg in args {
+            let value = self.eval(arg, pos, depth + 1, true)?;
+            // Reject large ranges before reading/materializing them.
+            if super::lookup::dimensions(&value) != (1, 1)
+                || matches!(&value, Value::Range(a, b) if a.0 != b.0)
+            {
+                return Some(Value::Error("#VALUE!"));
+            }
+            let value = self.scalar(value, pos, depth + 1)?;
+            if matches!(value, Value::Error(_) | Value::LiteralError(_)) {
+                return Some(value);
+            }
+            values.push(value);
+        }
+        let value = values.remove(0);
+        if name == "TO_DATE" {
+            return Some(value);
+        }
+        let Value::Number(timestamp) = value else {
+            return Some(Value::Error("#VALUE!"));
+        };
+        let unit = match values.first() {
+            None => 1.,
+            Some(value) => {
+                let n = match value {
+                    Value::Text(text) | Value::UninternedText(text) => {
+                        self.work = self.work.checked_sub(text.len())?;
+                        number::parse(text, self.book.date1904)
+                    }
+                    _ => value.numeric(),
+                };
+                let Some(n) = n else {
+                    return Some(Value::Error("#VALUE!"));
+                };
+                n.floor()
+            }
+        };
+        if !timestamp.is_finite() || timestamp < 0. || !(1. ..=3.).contains(&unit) {
+            return Some(Value::Error("#NUM!"));
+        }
+        // Sheets truncates sub-millisecond precision. Divide before adding the
+        // epoch; even a finite timestamp whose millisecond scaling overflows
+        // still has a representable day count.
+        let milliseconds = match unit as u8 {
+            1 => timestamp * 1000.,
+            2 => timestamp,
+            _ => timestamp / 1000.,
+        };
+        let days = if milliseconds.is_finite() {
+            milliseconds.trunc() / 86_400_000.
+        } else {
+            timestamp / 86_400.
+        };
+        Some(Value::number(
+            days + if self.book.date1904 { 24_107. } else { 25_569. },
+        ))
+    }
+
     pub(super) fn date_function(
         &mut self,
         name: &str,

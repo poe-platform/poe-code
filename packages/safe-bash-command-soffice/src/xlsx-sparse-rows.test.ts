@@ -23,7 +23,7 @@ for (const retained of [false, true]) for (const format of ["csv", "html"]) {
       output = files.get(`/gaps.${format}`)!;
     }
     const text = new TextDecoder().decode(output);
-    if (format === "csv") assert.equal(text, `${leading ? "" : "Quarterly report"},\n,\nitem,\napples,3\npears,4\n,\ntotal,7\n,\n`);
+    if (format === "csv") assert.equal(text, `${leading ? "" : "Quarterly report"},\n,\nitem,\napples,3\npears,4\n,\ntotal,7\n`);
     else {
       const rows = text.split("<tr>").slice(1).map(row => row.split("</tr>")[0]);
       assert.equal(rows.length, 8);

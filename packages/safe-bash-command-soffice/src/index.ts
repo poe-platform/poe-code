@@ -241,6 +241,7 @@ function parseXlsxRows(zipBytes: Uint8Array, signal: AbortSignal, displayFormats
 
   const rows: string[][] = [];
   const sheet = parseXml(sheetXml);
+  let contentRows = 0;
   for (const row of (sheet.children.find(node => node.localName === "sheetData") ?? sheet).children) {
     if (row.localName !== "row") continue;
     const number = Number(row.attributes.find(attr => attr.localName === "r")?.value);
@@ -281,7 +282,9 @@ function parseXlsxRows(zipBytes: Uint8Array, signal: AbortSignal, displayFormats
     }
     if (textCells) rowCells.length = contentColumns;
     rows.push(rowCells.length ? rowCells : [""]);
+    if (contentColumns) contentRows = rows.length;
   }
+  if (textCells) rows.length = contentRows;
   return rows;
 }
 

@@ -222,7 +222,7 @@ export async function retainXlsxText(storage: PagedStorage, source: SofficeSnaps
       sheetNames?.push(selected.name);
       document?.beginTable();
       const equals = exportFormulas ? { position: await storage.append(Uint8Array.of(61)), size: 1 } : undefined;
-      let rows = 0;
+      let rows = 0, contentRows = 0;
       for await (const row of xml.elements(xml.root)) {
         if (await elementName(xml, row) !== "row") continue;
         let number = rows + 1;
@@ -310,8 +310,9 @@ export async function retainXlsxText(storage: PagedStorage, source: SofficeSnaps
         }
         if (!columns) await document?.cell(empty, false, false);
         await document?.endRow(contentExtent ? Math.max(1, contentColumns) : undefined);
+        if (contentColumns) contentRows = rows;
       }
-      await document?.endTable(true);
+      await document?.endTable(true, contentExtent ? contentRows : undefined);
     });
   }
   if (!selectedSheets.length) { document?.beginTable(); await document?.endTable(true); }

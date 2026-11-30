@@ -43,66 +43,6 @@ fn identifier(name: &str) -> String {
     }
 }
 
-fn glob(text: &str, pattern: &str) -> bool {
-    let text: Vec<_> = text.chars().collect();
-    let pattern: Vec<_> = pattern.chars().collect();
-    let (mut t, mut p) = (0, 0);
-    let mut retry = None;
-    loop {
-        if pattern.get(p) == Some(&'*') {
-            p += 1;
-            retry = Some((t, p));
-            continue;
-        }
-        if t == text.len() && p == pattern.len() {
-            return true;
-        }
-        let mut next = p + 1;
-        let matches = match (text.get(t), pattern.get(p)) {
-            (Some(_), Some('?')) => true,
-            (Some(value), Some('[')) => {
-                let negate = pattern.get(next) == Some(&'^');
-                next += usize::from(negate);
-                let start = next;
-                let mut matched = false;
-                while let Some(&c) = pattern.get(next) {
-                    if c == ']' && next > start {
-                        break;
-                    }
-                    if pattern.get(next + 1) == Some(&'-')
-                        && pattern.get(next + 2).is_some_and(|&end| end != ']')
-                    {
-                        matched |= c == *value || c <= *value && *value <= pattern[next + 2];
-                        next += 3;
-                    } else {
-                        matched |= c == *value;
-                        next += 1;
-                    }
-                }
-                let closed = pattern.get(next) == Some(&']');
-                next += 1;
-                closed && matched != negate
-            }
-            (Some(value), Some(c)) => value == c,
-            _ => false,
-        };
-        if matches {
-            t += 1;
-            p = next;
-            continue;
-        }
-        let Some((retry_t, retry_p)) = &mut retry else {
-            return false;
-        };
-        if *retry_t == text.len() {
-            return false;
-        }
-        *retry_t += 1;
-        t = *retry_t;
-        p = *retry_p;
-    }
-}
-
 fn indent_schema(sql: &str) -> String {
     let space = |c: char| matches!(c, ' ' | '\t'..='\r');
     let mut normalized = Vec::new();
@@ -373,7 +313,7 @@ pub(super) fn render(
             }
             .to_ascii_lowercase();
             let matches = if pattern.contains(['*', '?', '[']) {
-                glob(&value, pattern)
+                sql_glob_match(&value, pattern)
             } else {
                 sql_like_match(&value, pattern, Some('\\'))
             };

@@ -1488,7 +1488,7 @@ export function matchGlob(str: string, pattern: string): boolean {
       for (let k = 0; k < chars.length; k++) {
         const start = chars[k]!.codePointAt(0)!;
         ranges += `\\u{${start.toString(16)}}`;
-        if (chars[k + 1] === "-" && chars[k + 2] !== undefined) {
+        if ((k !== 0 || chars[k] !== "]") && chars[k + 1] === "-" && chars[k + 2] !== undefined) {
           const end = chars[k + 2]!.codePointAt(0)!;
           if (start <= end) ranges += `-\\u{${end.toString(16)}}`;
           k += 2;

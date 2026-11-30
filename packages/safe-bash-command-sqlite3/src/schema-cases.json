@@ -388,5 +388,15 @@
     "name": "quoted IF view name",
     "input": "CREATE VIEW \"IF\" AS SELECT 1 AS n;\n.schema\n",
     "stdout": "CREATE VIEW \"IF\" AS SELECT 1 AS n\n/* \"IF\"(n) */;\n"
+  },
+  {
+    "name": "GLOB []-a]",
+    "input": "CREATE TABLE \"a\"(n);CREATE TABLE \"z\"(n);CREATE TABLE \"-\"(n);CREATE TABLE \"^\"(n);CREATE TABLE \"]\"(n);CREATE TABLE \"[\"(n);CREATE TABLE \"é\"(n);CREATE TABLE \"😀\"(n);\n.schema []-a]\n",
+    "stdout": "CREATE TABLE IF NOT EXISTS \"a\"(n);\nCREATE TABLE IF NOT EXISTS \"-\"(n);\nCREATE TABLE IF NOT EXISTS \"]\"(n);\n"
+  },
+  {
+    "name": "GLOB [^]-a]",
+    "input": "CREATE TABLE \"a\"(n);CREATE TABLE \"z\"(n);CREATE TABLE \"-\"(n);CREATE TABLE \"^\"(n);CREATE TABLE \"]\"(n);CREATE TABLE \"[\"(n);CREATE TABLE \"é\"(n);CREATE TABLE \"😀\"(n);\n.schema [^]-a]\n",
+    "stdout": "CREATE TABLE IF NOT EXISTS \"z\"(n);\nCREATE TABLE IF NOT EXISTS \"^\"(n);\nCREATE TABLE IF NOT EXISTS \"[\"(n);\nCREATE TABLE IF NOT EXISTS \"é\"(n);\nCREATE TABLE IF NOT EXISTS \"😀\"(n);\n"
   }
 ]

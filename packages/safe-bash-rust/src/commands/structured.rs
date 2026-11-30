@@ -24025,14 +24025,7 @@ fn cmd_sqlite3(args: &[String], stdin: &str, cwd: &str, fs: &dyn SafeBashFs) -> 
             names.sort();
             names.dedup();
             if !pat.is_empty() {
-                names.retain(|n| {
-                    sql_wildcard_match(
-                        n.to_ascii_lowercase().as_bytes(),
-                        pat.as_bytes(),
-                        b'%',
-                        b'_',
-                    )
-                });
+                names.retain(|n| sql_like_match(n, &pat, None));
             }
             if !names.is_empty() {
                 let max_len = names.iter().map(|s| s.len()).max().unwrap_or(1);
@@ -31453,6 +31446,14 @@ fn eval_sql_row_value(
             .to_string());
         }
     }
+    if !upper.starts_with("CASE ") && find_top_sql_bool_kw(&upper, " GLOB ").is_some() {
+        return Ok(match eval_sql_predicate(s, cols, metadata, row, tables)? {
+            Some(true) => "1",
+            Some(false) => "0",
+            None => SQL_NULL,
+        }
+        .to_string());
+    }
     // Split the lowest-precedence operator; concatenation binds above arithmetic.
     if let Some((sp, op)) = find_sql_binary_operator(s) {
         if matches!(op, "=" | "==" | "!=" | "<>" | "<" | "<=" | ">" | ">=") {
@@ -31999,6 +32000,26 @@ fn eval_sql_row_value(
             })
             .collect::<Result<_, String>>()?;
         return Ok(JVal::Array(items).to_json_string(true, false, 0));
+    }
+    if let Some(arguments) = upper.strip_prefix("GLOB")
+        && arguments.trim_start().starts_with('(')
+        && find_matching_paren(arguments.trim_start()) == Some(arguments.trim_start().len() - 1)
+    {
+        let arguments = s[4..].trim_start();
+        let args = split_top_level_comma(&arguments[1..arguments.len() - 1]);
+        if args.len() != 2 {
+            return Err("wrong number of arguments to function glob()".to_string());
+        }
+        let pattern = eval_sql_row_expr(args[0], cols, metadata, row, tables)?;
+        let value = eval_sql_row_expr(args[1], cols, metadata, row, tables)?;
+        return Ok(if value == SQL_NULL || pattern == SQL_NULL {
+            SQL_NULL
+        } else if sql_glob_match(&value, &pattern) {
+            "1"
+        } else {
+            "0"
+        }
+        .to_string());
     }
     if upper.starts_with("NULLIF(") && s.ends_with(')') {
         let args = split_top_level_comma(&s[7..s.len() - 1]);
@@ -33645,48 +33666,65 @@ fn sql_like_match(text: &str, pattern: &str, escape: Option<char>) -> bool {
     }
 }
 
-fn sql_wildcard_match(text: &[u8], pat: &[u8], many: u8, single: u8) -> bool {
-    if pat.is_empty() {
-        return text.is_empty();
-    }
-    if pat[0] == many {
-        return sql_wildcard_match(text, &pat[1..], many, single)
-            || (!text.is_empty() && sql_wildcard_match(&text[1..], pat, many, single));
-    }
-    if many == b'*' && pat[0] == b'[' && !text.is_empty() {
-        if let Some(close_rel) = pat[1..].iter().position(|&b| b == b']') {
-            let class = &pat[1..1 + close_rel];
-            let (neg, body) = if class.starts_with(b"^") || class.starts_with(b"!") {
-                (true, &class[1..])
-            } else {
-                (false, class)
-            };
-            let ch = text[0];
-            let mut matched = false;
-            let mut idx = 0usize;
-            while idx < body.len() {
-                if idx + 2 < body.len() && body[idx + 1] == b'-' {
-                    if ch >= body[idx] && ch <= body[idx + 2] {
-                        matched = true;
+fn sql_glob_match(text: &str, pattern: &str) -> bool {
+    let text: Vec<_> = text.chars().collect();
+    let pattern: Vec<_> = pattern.chars().collect();
+    let (mut t, mut p) = (0, 0);
+    let mut retry = None;
+    loop {
+        if pattern.get(p) == Some(&'*') {
+            p += 1;
+            retry = Some((t, p));
+            continue;
+        }
+        if t == text.len() && p == pattern.len() {
+            return true;
+        }
+        let mut next = p + 1;
+        let matches = match (text.get(t), pattern.get(p)) {
+            (Some(_), Some('?')) => true,
+            (Some(value), Some('[')) => {
+                let negate = pattern.get(next) == Some(&'^');
+                next += usize::from(negate);
+                let start = next;
+                let mut matched = false;
+                while let Some(&c) = pattern.get(next) {
+                    if c == ']' && next > start {
+                        break;
                     }
-                    idx += 3;
-                } else {
-                    if ch == body[idx] {
-                        matched = true;
+                    if (next != start || c != ']')
+                        && pattern.get(next + 1) == Some(&'-')
+                        && pattern.get(next + 2).is_some_and(|&end| end != ']')
+                    {
+                        matched |= c == *value || c <= *value && *value <= pattern[next + 2];
+                        next += 3;
+                    } else {
+                        matched |= c == *value;
+                        next += 1;
                     }
-                    idx += 1;
                 }
+                let closed = pattern.get(next) == Some(&']');
+                next += 1;
+                closed && matched != negate
             }
-            if matched != neg {
-                return sql_wildcard_match(&text[1..], &pat[2 + close_rel..], many, single);
-            }
+            (Some(value), Some(c)) => value == c,
+            _ => false,
+        };
+        if matches {
+            t += 1;
+            p = next;
+            continue;
+        }
+        let Some((retry_t, retry_p)) = &mut retry else {
+            return false;
+        };
+        if *retry_t == text.len() {
             return false;
         }
+        *retry_t += 1;
+        t = *retry_t;
+        p = *retry_p;
     }
-    if !text.is_empty() && (pat[0] == single || pat[0] == text[0]) {
-        return sql_wildcard_match(&text[1..], &pat[1..], many, single);
-    }
-    false
 }
 
 fn find_top_sql_bool_kw(upper: &str, kw: &str) -> Option<usize> {
@@ -34155,25 +34193,24 @@ fn eval_sql_predicate(
                 && (sql_like_match(&value, &pattern, escape) != negate),
         ));
     }
-    if let Some(ngp) = find_top_sql_bool_kw(&upper, " NOT GLOB ") {
-        let lv = eval_sql_row_expr(&trimmed[..ngp], columns, metadata, row, tables)?;
-        let pat = eval_sql_row_expr(&trimmed[ngp + 10..], columns, metadata, row, tables)?;
-        return Ok(Some(!sql_wildcard_match(
-            lv.as_bytes(),
-            pat.as_bytes(),
-            b'*',
-            b'?',
-        )));
-    }
-    if let Some(gp) = find_top_sql_bool_kw(&upper, " GLOB ") {
-        let lv = eval_sql_row_expr(&trimmed[..gp], columns, metadata, row, tables)?;
-        let pat = eval_sql_row_expr(&trimmed[gp + 6..], columns, metadata, row, tables)?;
-        return Ok(Some(sql_wildcard_match(
-            lv.as_bytes(),
-            pat.as_bytes(),
-            b'*',
-            b'?',
-        )));
+    if let Some((position, keyword, negate)) = [(" NOT GLOB ", true), (" GLOB ", false)]
+        .into_iter()
+        .find_map(|(keyword, negate)| {
+            find_top_sql_bool_kw(&upper, keyword).map(|position| (position, keyword, negate))
+        })
+    {
+        let value = eval_sql_row_expr(&trimmed[..position], columns, metadata, row, tables)?;
+        let pattern = eval_sql_row_expr(
+            &trimmed[position + keyword.len()..],
+            columns,
+            metadata,
+            row,
+            tables,
+        )?;
+        return Ok(
+            (value != SQL_NULL && pattern != SQL_NULL)
+                .then(|| sql_glob_match(&value, &pattern) != negate),
+        );
     }
     if let Some(mp) = find_top_sql_bool_kw(&upper, " MATCH ") {
         let lhs_name = trimmed[..mp].trim();

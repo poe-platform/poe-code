@@ -19725,6 +19725,7 @@ fn sql_column_metadata(declaration: &str, strict: bool) -> SqlColumnMetadata {
 
 #[derive(Default, Clone)]
 struct SqlDatabase<'fs> {
+    budget: Option<&'fs crate::ExecutionBudget>,
     fsdir: Option<std::rc::Rc<sqlite_fsdir::Context<'fs>>>,
     indirect_sql: std::cell::Cell<bool>,
     triggers: Vec<SqlTrigger>,
@@ -19745,6 +19746,7 @@ impl SqlDatabase<'_> {
     fn definitions(&self) -> Self {
         Self {
             preparing: true,
+            budget: self.budget,
             parameters: self.parameters.clone(),
             parameter_names: self.parameter_names.clone(),
             indirect_sql: self.indirect_sql.clone(),
@@ -23440,8 +23442,10 @@ fn cmd_sqlite3(args: &[String], stdin: &str, cwd: &str, fs: &dyn SafeBashFs) -> 
     };
 
     let mut db_filename = db_path.clone();
+    let fallback_budget = crate::ExecutionBudget::new(fs.shell_limits(), None);
+    let budget = fs.execution_budget().unwrap_or(&fallback_budget);
     let fsdir = std::rc::Rc::new(sqlite_fsdir::Context::new(fs, cwd));
-    let mut tables = SqlDatabase { fsdir: Some(fsdir.clone()), ..SqlDatabase::default() };
+    let mut tables = SqlDatabase { budget: Some(budget), fsdir: Some(fsdir.clone()), ..SqlDatabase::default() };
     let mut views: BTreeMap<String, String> = BTreeMap::new();
     let mut indexes: Vec<String> = Vec::new();
     let mut user_version: i64 = 0;
@@ -23534,6 +23538,9 @@ fn cmd_sqlite3(args: &[String], stdin: &str, cwd: &str, fs: &dyn SafeBashFs) -> 
 
     let mut failed_batch = None;
     'statements: for (batch_id, source_line, raw_stmt) in sqlite_dot::statements(&cleaned_sql) {
+        if let Err(error) = budget.check_cancelled() {
+            return err_out(&format!("{error}\n"), 1);
+        }
         if failed_batch == Some(batch_id) {
             continue;
         }
@@ -23699,7 +23706,7 @@ fn cmd_sqlite3(args: &[String], stdin: &str, cwd: &str, fs: &dyn SafeBashFs) -> 
                 db_filename.clone()
             };
             readonly_mode = readonly;
-            tables = SqlDatabase { fsdir: Some(fsdir.clone()), ..SqlDatabase::default() };
+            tables = SqlDatabase { budget: Some(budget), fsdir: Some(fsdir.clone()), ..SqlDatabase::default() };
             views.clear();
             indexes.clear();
             params.clear();
@@ -25715,6 +25722,10 @@ fn cmd_sqlite3(args: &[String], stdin: &str, cwd: &str, fs: &dyn SafeBashFs) -> 
             };
             emit_chunk(chunk, &output_path, &mut out);
         }
+    }
+
+    if let Err(error) = budget.check_cancelled() {
+        return err_out(&format!("{error}\n"), 1);
     }
 
     // Closing the connection rolls back any transaction that did not commit.

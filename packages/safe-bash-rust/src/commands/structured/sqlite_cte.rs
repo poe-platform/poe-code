@@ -216,16 +216,41 @@ pub(super) fn resolve(
             }
             scoped.preparing = tables.preparing;
             let mut next = std::mem::take(&mut result.rows);
-            let mut queue: VecDeque<(Vec<String>, usize)> = VecDeque::new();
+            let mut queue: VecDeque<Vec<String>> = VecDeque::new();
             let mut seen = BTreeSet::new();
-            let mut generation = 0;
+            let fallback_budget = crate::ExecutionBudget::default();
+            let budget = tables.budget.unwrap_or(&fallback_budget);
+            let mut retained_bytes = 0usize;
             while !scoped.preparing && result.rows.len() < allowance {
+                budget.check_cancelled()?;
                 for row in next {
-                    if !all && !seen.insert(row.clone()) {
+                    budget.tick_iteration()?;
+                    if !all && seen.contains(&row) {
                         continue;
                     }
+                    // Accepted rows stay in the queue or result; UNION also retains a copy.
+                    let bytes = row
+                        .iter()
+                        .fold(size_of::<Vec<String>>(), |bytes, value| {
+                            bytes
+                                .saturating_add(size_of::<String>())
+                                .saturating_add(value.len())
+                        })
+                        .saturating_mul(if all { 1 } else { 2 });
+                    retained_bytes = retained_bytes
+                        .checked_add(bytes)
+                        .filter(|&bytes| bytes <= budget.limits.max_memory_bytes)
+                        .ok_or_else(|| {
+                            budget.record_exceeded(crate::ShellLimits::limit_error(
+                                "maxMemoryBytes",
+                                budget.limits.max_memory_bytes,
+                            ))
+                        })?;
+                    if !all {
+                        seen.insert(row.clone());
+                    }
                     // Insert after equal keys so ties retain their enqueue order.
-                    let index = queue.partition_point(|(pending, _)| {
+                    let index = queue.partition_point(|pending| {
                         for &(column, desc, nulls_first) in &order_keys {
                             let order = compare_sql_order_values(
                                 &pending[column],
@@ -239,18 +264,14 @@ pub(super) fn resolve(
                         }
                         true
                     });
-                    queue.insert(index, (row, generation));
+                    queue.insert(index, row);
                 }
-                let Some((row, depth)) = queue.pop_front() else {
+                let Some(row) = queue.pop_front() else {
                     break;
                 };
                 result.rows.push(row.clone());
                 if result.rows.len() >= allowance {
                     break;
-                }
-                // Bound recursion depth, not the number of siblings in the queue.
-                if depth == 256 {
-                    return Err("Error: recursive CTE iteration limit exceeded\n".to_string());
                 }
                 scoped.cte_scopes[level].insert(
                     key.clone(),
@@ -262,7 +283,6 @@ pub(super) fn resolve(
                     })),
                 );
                 next = table(recursive_query, &scoped, views)?.rows;
-                generation = depth + 1;
             }
             result.rows = result.rows.into_iter().skip(offset).take(limit).collect();
             result
@@ -281,4 +301,28 @@ pub(super) fn resolve(
     }
     result.columns = sql_derived_column_names(result.columns);
     Ok(Some(result))
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn recursive_ctes_check_cancellation_during_evaluation() {
+        let budget = crate::ExecutionBudget::default();
+        let tables = SqlDatabase {
+            budget: Some(&budget),
+            ..Default::default()
+        };
+        budget.cancel_token.cancel();
+        let error = match eval_sql_select(
+            "WITH RECURSIVE t(n) AS (VALUES(1) UNION ALL SELECT n+1 FROM t) SELECT count(*) FROM t",
+            &tables,
+            &BTreeMap::new(),
+        ) {
+            Err(error) => error,
+            Ok(_) => panic!("cancelled recursion succeeded"),
+        };
+        assert_eq!(error, "Execution aborted: cancelled");
+    }
 }

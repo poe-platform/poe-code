@@ -44,7 +44,7 @@ fn recursive_cte_limits_match_sqlite() {
 }
 
 #[test]
-fn recursive_limits_preserve_schema_validation_and_iteration_bound() {
+fn recursive_limits_preserve_schema_validation() {
     for (query, error) in [
         (
             "WITH RECURSIVE t(n) AS (SELECT 1 UNION ALL SELECT missing FROM t LIMIT 0) SELECT n FROM t",
@@ -61,14 +61,6 @@ fn recursive_limits_preserve_schema_validation_and_iteration_bound() {
         (
             "WITH RECURSIVE t(n,m) AS (SELECT 1 UNION ALL SELECT n+1 FROM t LIMIT 0) SELECT n FROM t",
             "values for 2 columns",
-        ),
-        (
-            "WITH RECURSIVE t(n) AS (SELECT 1 UNION ALL SELECT n+1 FROM t LIMIT -1) SELECT n FROM t",
-            "iteration limit exceeded",
-        ),
-        (
-            "WITH RECURSIVE t(n) AS (SELECT 1 UNION ALL SELECT n+1 FROM t LIMIT 1 OFFSET 1000) SELECT n FROM t",
-            "iteration limit exceeded",
         ),
     ] {
         let (mut shell, _) = Shell::with_memory_fs();

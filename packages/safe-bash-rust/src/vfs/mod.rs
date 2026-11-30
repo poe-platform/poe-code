@@ -1136,6 +1136,10 @@ pub trait SafeBashFs: Send + Sync {
     fn export_entries(&self) -> Result<Vec<VfsFileEntry>, String>;
     fn replace_entries(&self, entries: &[VfsFileEntry]) -> Result<(), String>;
 
+    fn execution_budget(&self) -> Option<&crate::budget::ExecutionBudget> {
+        None
+    }
+
     fn shell_limits(&self) -> crate::budget::ShellLimits {
         crate::budget::ShellLimits::default()
     }

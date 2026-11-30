@@ -131,6 +131,10 @@ impl<'a> SafeBashFs for BudgetedFs<'a> {
         self.inner.trash(&host_text(path)).map_err(quote_host_text)
     }
 
+    fn execution_budget(&self) -> Option<&ExecutionBudget> {
+        Some(self.budget)
+    }
+
     fn shell_limits(&self) -> ShellLimits {
         self.budget.limits.clone()
     }

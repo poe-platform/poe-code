@@ -65,7 +65,7 @@ export function numericFormat(value: number, tokens: readonly FormatToken[], hos
   const fixed = exactFixed ?? fixedNumber(host.rounding === "decimal" ? roundedForDisplay(Math.abs(amount), precision) : Math.abs(amount), precision, false, 0, host.rounding);
   const parts = fixed.split(".");
   let integer = parts[0]!;
-  if (integer === "0" && decimal >= 0 && !whole.some(index => tokens[index]!.text === "0")) integer = "";
+  if (integer === "0" && !whole.some(index => tokens[index]!.text === "0")) integer = "";
   const replacements = new Map<number, string>();
   let digits = 0;
   for (let position = whole.length - 1; position >= 0; position--) {

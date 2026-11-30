@@ -9,6 +9,12 @@ const context: CapabilityContext = {
 const host = { context, book: {}, tick() { context.signal.throwIfAborted(); } };
 
 it.each<[number, string, string]>([
+  [0, '#', ''],
+  [0, '?', ' '],
+  [0, '#,##0', '0'],
+  [0, '"-"#" Ft "', '- Ft '],
+  [0.4, '"-"#" Ft "', '- Ft '],
+  [1234, '#,###" Ft"', '1,234 Ft'],
   [.123456, '"format="000 ?/?', 'format=000 1/8'],
   [-.123456, '"format="000 ?/?', '-format=000 1/8'],
   [2, '"format="000 ?/?" units"', 'format=002     units'],

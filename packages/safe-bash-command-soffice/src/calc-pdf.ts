@@ -184,6 +184,14 @@ export const calcPdf: Codec = {
             return typeof width === "number" ? { ...column, sizePoints: Math.round(width * digitWidth * 20) / 20 } : column;
           }) };
       }
+      if (sheet.unsupportedRecords?.some(record => record.kind === "chart-sheet")) {
+        // A chart tab is one full-page drawing, with no worksheet cell grid.
+        sheet = { ...sheet, unsupportedRecords: [...sheet.unsupportedRecords.filter(record => record.kind !== "PrintInformation"),
+          { source: "Gnumeric_XmlIO:sax", kind: "PrintInformation", disposition: "retained", data: node("PrintInformation", {}, [
+            node("paper", { width: 595.28, height: 841.89 }), node("orientation", {}, [], "landscape"),
+            node("Scale", { type: "fit", cols: 1, rows: 1 }), node("Margins", {}, ["top", "bottom", "left", "right"].map(name => node(name, { Points: 36 })))
+          ]) }] };
+      }
       if (!sheet.view?.odf) {
         sheet = { ...sheet, cells: sheet.cells.map(cell => {
           tick();

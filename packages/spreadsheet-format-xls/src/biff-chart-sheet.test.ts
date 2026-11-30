@@ -7,6 +7,9 @@ const original = readFileSync(new URL("../../safe-bash-command-soffice/src/fixtu
 
 it.each([0, 1, 2])("marks BIFF chart sheets as unrepresented even without a diagnostic callback (visibility %i)", async visibility => {
   const input = new Uint8Array(original);
+      // Change the line-chart record to an unsupported pie chart.
+      expect(input[13155]).toBe(0x18);
+      input[13155] = 0x19;
   expect(input[5705]).toBe(0);
   input[5705] = visibility;
   const context = { signal: new AbortController().signal, own() {}, limits: defaultSsconvertLimits,

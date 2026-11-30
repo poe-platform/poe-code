@@ -15,6 +15,9 @@ for (const route of ["buffered", "command"]) for (const hidden of [false, true])
   for (const format of ["pdf", "xlsx"]) for (const existing of [false, true]) {
     test(`XLS chart sheet fails without losing output (${route}, ${hidden ? "hidden" : "visible"}, ${format}, existing=${existing})`, async () => {
       const input = new Uint8Array(original);
+      // Change the line-chart record to an unsupported pie chart.
+      assert.equal(input[13155], 0x18);
+      input[13155] = 0x19;
       // Only Graph2's BOUNDSHEET visibility changes in the hidden control.
       assert.equal(input[5705], 0);
       if (hidden) input[5705] = 1;

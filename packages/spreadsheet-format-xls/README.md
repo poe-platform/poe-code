@@ -18,6 +18,9 @@ try {
 ```
 
 Compose additional format modules explicitly to convert between file types.
+BIFF8 standard line-chart sheets retain their source ranges, titles and series
+for XLSX conversion and Calc PDF printing, including hidden chart tabs.
+Unsupported charts remain explicitly marked as unrepresented.
 With the engine's `workingFiles` capability, retained XLS imports keep CFB FAT,
 sector-chain and directory traversal indexes in caller storage. Compound stream
 payloads are read in bounded ranges with one FAT and one data sector cached;

@@ -505,6 +505,29 @@ export async function readXlsx(bytes: Uint8Array | RangeSource, context: Capabil
       const name = attr(sheetNode, "name") ?? "Sheet" + (sheets.length + 1), id = "sheet-" + (sheets.length + 1);
       const relation = workbookRelations.find(r => r.id === attr(sheetNode, "id", relationships));
       if (!relation || relation.external) invalid("missing worksheet relationship");
+      if (relation.type === relationships + "/chartsheet") {
+        const source = await opc.document(relation.target);
+        const drawingId = attr(child(source, "drawing"), "id", relationships);
+        const drawingRelation = (await opc.relations(relation.target)).find(r => r.id === drawingId && !r.external && r.type === relationships + "/drawing");
+        if (drawingRelation) {
+          const drawing = await opc.document(drawingRelation.target);
+          const anchors = children(drawing, "absoluteAnchor");
+          const reference = child(child(child(anchors[0], "graphicFrame"), "graphic"), "graphicData");
+          const chartId = attr(child(reference, "chart"), "id", relationships);
+          const chartRelation = (await opc.relations(drawingRelation.target)).find(r => r.id === chartId && !r.external && r.type === relationships + "/chart");
+          if (anchors.length === 1 && drawing.children.length === 1 && chartRelation && !(await opc.relations(chartRelation.target)).length) {
+            const chart = await opc.document(chartRelation.target);
+            const width = Number(attr(child(anchors[0], "ext"), "cx")) / 12700;
+            const height = Number(attr(child(anchors[0], "ext"), "cy")) / 12700;
+            if (width > 0 && height > 0 && child(child(child(chart, "chart"), "plotArea"), "lineChart")) {
+              sheets.push({ id, name, cells: [], visibility: attr(sheetNode, "state") === "hidden" ? "hidden" : attr(sheetNode, "state") === "veryHidden" ? "very-hidden" : "visible",
+                unsupportedRecords: [{ source: relation.target, kind: "chart-sheet", disposition: "retained", data: { xml: data(chart), width, height } }] });
+              if (deferredAxes) axisSources.push({ indexes: storedIndexes!.sheet(), defaultRowHeight: 15 });
+              continue;
+            }
+          }
+        }
+      }
       if (relation.type !== relationships + "/worksheet") {
         workbookRecords.push({ source: relation.target, kind: "non-worksheet", disposition: "dropped" }); continue;
       }
@@ -1183,6 +1206,39 @@ export function createXlsxStreamWriter(edition: "2006" | "2008"): NonNullable<Co
     const sheetNodes: string[] = [];
     for (const [index, sheet] of book.sheets.entries()) {
       context.signal.throwIfAborted();
+      const chartSheet = sheet.unsupportedRecords?.find(record => record.kind === "chart-sheet");
+      if (chartSheet) {
+        if ((sourceCounts?.get(sheet.id) ?? sheet.cells.length) > 0) throw new SsconvertError("unsupported-feature", "Chart sheets cannot contain worksheet cells");
+        const value = chartSheet.data;
+        if (!value || typeof value !== "object" || !("xml" in value) || !("width" in value) || !("height" in value)) invalid("invalid chart sheet");
+        const chart = metadataNode(value.xml, charge), width = Number(value.width), height = Number(value.height);
+        if (!chart || chart.name !== "chartSpace" || !(width > 0 && height > 0) || !Number.isFinite(width + height)) invalid("invalid chart sheet");
+        const namespaces = new Map([["http://schemas.openxmlformats.org/drawingml/2006/chart", "c"], ["http://schemas.openxmlformats.org/drawingml/2006/main", "a"]]);
+        const render = (node: NonNullable<typeof chart>): string => {
+          charge(); const prefix = namespaces.get(node.namespace);
+          if (!prefix || Object.keys(node.attributes).some(name => name.includes(":") && name !== "xml:space"))
+            throw new SsconvertError("unsupported-feature", "Unsupported chart sheet namespace or relationship");
+          return xml(prefix + ":" + node.name, node.attributes, escapeXlsx(node.text) + node.children.map(render).join(""));
+        };
+        const number = index + 1;
+        await add(`xl/charts/chart${number}.xml`, xml("c:chartSpace", { "xmlns:c": "http://schemas.openxmlformats.org/drawingml/2006/chart", "xmlns:a": "http://schemas.openxmlformats.org/drawingml/2006/main" }, chart.children.map(render).join("")), "application/vnd.openxmlformats-officedocument.drawingml.chart+xml");
+        const drawing = xml("xdr:wsDr", { "xmlns:xdr": "http://schemas.openxmlformats.org/drawingml/2006/spreadsheetDrawing", "xmlns:a": "http://schemas.openxmlformats.org/drawingml/2006/main", "xmlns:r": relationships },
+          xml("xdr:absoluteAnchor", {}, xml("xdr:pos", { x: 0, y: 0 }) + xml("xdr:ext", { cx: Math.round(width * 12700), cy: Math.round(height * 12700) }) +
+            xml("xdr:graphicFrame", { macro: "" }, xml("xdr:nvGraphicFramePr", {}, xml("xdr:cNvPr", { id: 1, name: sheet.name }) + xml("xdr:cNvGraphicFramePr")) +
+              xml("xdr:xfrm", {}, xml("a:off", { x: 0, y: 0 }) + xml("a:ext", { cx: 0, cy: 0 })) +
+              xml("a:graphic", {}, xml("a:graphicData", { uri: "http://schemas.openxmlformats.org/drawingml/2006/chart" }, xml("c:chart", { "xmlns:c": "http://schemas.openxmlformats.org/drawingml/2006/chart", "r:id": "rId1" })))) + xml("xdr:clientData")));
+        await add(`xl/drawings/drawing${number}.xml`, drawing, "application/vnd.openxmlformats-officedocument.drawing+xml");
+        await add(`xl/drawings/_rels/drawing${number}.xml.rels`, relationshipXml([{ id: "rId1", type: relationships + "/chart", target: `../charts/chart${number}.xml` }]));
+        const partName = `chartsheets/sheet${number}.xml`;
+        await add("xl/" + partName, xml("chartsheet", { xmlns: namespace, "xmlns:r": relationships },
+          xml("sheetViews", {}, xml("sheetView", { workbookViewId: 0 })) + xml("pageMargins", { left: 0.3, right: 0.3, top: 0.3, bottom: 0.3, header: 0, footer: 0 }) +
+          xml("pageSetup", { orientation: width > height ? "landscape" : "portrait", paperSize: 9 }) + xml("drawing", { "r:id": "rId1" })), "application/vnd.openxmlformats-officedocument.spreadsheetml.chartsheet+xml");
+        await add(`xl/chartsheets/_rels/sheet${number}.xml.rels`, relationshipXml([{ id: "rId1", type: relationships + "/drawing", target: `../drawings/drawing${number}.xml` }]));
+        const id = `rId${workbookRelations.length + 1}`;
+        workbookRelations.push({ id, type: relationships + "/chartsheet", target: partName });
+        sheetNodes.push(xml("sheet", { name: sheet.name, sheetId: number, "r:id": id, state: sheet.visibility === "very-hidden" ? "veryHidden" : sheet.visibility === "hidden" ? "hidden" : undefined }));
+        continue;
+      }
       types.push({ name: `xl/worksheets/sheet${index + 1}.xml`, type: "application/vnd.openxmlformats-officedocument.spreadsheetml.worksheet+xml" });
       const rows = Math.min(sheet.size?.rows ?? 65536, 1048576), columns = Math.min(sheet.size?.columns ?? 256, 16384);
       const validateRange = (r: Range) => {
@@ -1483,8 +1539,7 @@ export function createXlsxStreamWriter(edition: "2006" | "2008"): NonNullable<Co
       await add("xl/" + partName, sheetXml);
       if (rels.length) await add(`xl/worksheets/_rels/sheet${index + 1}.xml.rels`, relationshipXml(rels));
       const id = `rId${workbookRelations.length + 1}`; workbookRelations.push({ id, type: relationships + "/worksheet", target: partName });
-      // Upstream writes no visibility attribute, even for hidden sheets.
-      sheetNodes.push(xml("sheet", { name: sheet.name, sheetId: index + 1, "r:id": id }));
+      sheetNodes.push(xml("sheet", { name: sheet.name, sheetId: index + 1, "r:id": id, state: sheet.visibility === "very-hidden" ? "veryHidden" : sheet.visibility === "hidden" ? "hidden" : undefined }));
     }
     if (sharedCount) {
       if (sharedTape && sharedBytes) await sharedTape.append([sharedBuffer.subarray(0, sharedBytes)], sharedBytes);

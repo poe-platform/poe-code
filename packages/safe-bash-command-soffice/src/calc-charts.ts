@@ -94,6 +94,11 @@ export async function calcCharts(book: Workbook, sheet: Sheet, context: Capabili
       const a = attributes(frame), anchor = odfObject(record.data);
       charts.push({ xml: chart, x: axis("column", Number(anchor?.column ?? 0)) + length(a.x), y: axis("row", Number(anchor?.row ?? 0)) + length(a.y), width: length(a.width), height: length(a.height), odf: true, base: path.slice(0, -11), document: document!, definitions: odfObject(book.unsupportedRecords?.find(r => r.kind === "embedded-document" && odfObject(r.data)?.path === path.slice(0, -11) + "styles.xml")?.data)?.xml });
     }
+    if (record.kind === "chart-sheet") {
+      const data = odfObject(record.data), xml = data?.xml;
+      if (!xml) throw new Error("Missing Calc chart data");
+      charts.push({ xml, x: 0, y: 0, width: Number(data?.width), height: Number(data?.height), odf: false, document: xml });
+    }
     if (record.kind === "wsDr") for (const anchor of children(record.data)) {
       const reference = descendants(anchor, "chart")[0];
       if (!reference) continue;

@@ -1,3 +1,4 @@
+import { readBiffChart } from "./biff-chart.js";
 import { propertyRange } from "./biff-property-range.js";
 import { BiffStagedOutput } from "./biff-staged-output.js";
 import { createBiffCatalogs } from "./biff-catalogs.js";
@@ -149,7 +150,7 @@ interface PendingCell { cell: Cell; xf: number; tokens?: FormulaTokens; arrays?:
 interface PendingExternalName { name: string; sheetIndex: number; tokens: FormulaTokens; arrays?: FormulaTail | undefined; revision: number; codepage: number; supported: boolean; record: FormulaRecord; }
 interface LegacyExternalLink { workbook?: string; sheet?: string; addin: boolean; names: PendingExternalName[]; }
 interface PendingSheet {
-  ordinal: number; id: string; name: string; offset: number; visibility: "visible" | "hidden" | "very-hidden";
+  chart: boolean; ordinal: number; id: string; name: string; offset: number; visibility: "visible" | "hidden" | "very-hidden";
   modernCells?: boolean; cells: PendingCell[]; merges: Range[]; rows: Map<number, AxisMetadata & { hardSize?: boolean }> | ReturnType<ReturnType<typeof createBiffCellSource>["rows"]>; columns: AxisMetadata[] | ReturnType<ReturnType<typeof createBiffCellSource>["columns"]>; labelRanges: LabelRange[];
   unsupportedRecords: UnsupportedRecord[]; view: Record<string, ImportedValue>;
   records: BiffRecord[] | BiffRecordSelection; revision: number; codepage: number;
@@ -376,7 +377,7 @@ async function readBiffContents(records: BiffRecords, streamSize: number, stream
     const record = (await biffRecord(records, index))!, data = record.data, opcode = record.opcode;
     if (bofOpcodes.has(opcode)) {
       ver = revision(record); const type = data.u16(2);
-      if (type === 0x20) await context.diagnostic?.({ code: "biff-chart-loss", severity: "warning",
+      if (type === 0x20 && scopes.length) await context.diagnostic?.({ code: "biff-chart-loss", severity: "warning",
         message: "Unsupported BIFF chart: chart content cannot be preserved during conversion" });
       const bound = boundSheets.find(sheet => sheet.offset === record.offset);
       let sheet: PendingSheet | undefined;
@@ -384,10 +385,8 @@ async function readBiffContents(records: BiffRecords, streamSize: number, stream
         if (sheets.length >= context.limits.sheets) throw new SsconvertError("resource-limit", "ssconvert sheets limit exceeded");
         const name = accountText(bound?.name ?? (sheets.length ? `Worksheet${sheets.length + 1}` : "Worksheet"));
         if (sheets.some(sheet => sheet.name === name)) invalidBiff("duplicate worksheet name");
-        sheet = { ordinal: sheets.length, id: name, name, offset: record.offset, visibility: bound?.visibility ?? "visible", cells: [],
+        sheet = { chart: type === 0x20, ordinal: sheets.length, id: name, name, offset: record.offset, visibility: bound?.visibility ?? "visible", cells: [],
           merges: [], rows: source ? source.store.rows(sheets.length) : new Map(), columns: source ? source.store.columns() : [], labelRanges: [], unsupportedRecords: [], view: {}, records: selection ? selection() : [], revision: ver, codepage, groups: [], legacyExternalSheets: [], legacyExternalLinks: new Map() }; sheets.push(sheet);
-        if (type === 0x20) unsupported.push({ source: "biff", kind: "non-worksheet", disposition: "dropped",
-          data: { name, type } });
       }
       scopes.push({ type, ...(sheet ? { sheet } : {}), revision: ver }); lastFormula = undefined;
       if (![5, 0x10, 0x40, 0x100].includes(type)) await retain(record, sheet?.unsupportedRecords ?? unsupported);
@@ -947,6 +946,16 @@ async function readBiffContents(records: BiffRecords, streamSize: number, stream
   const resultSheets = [];
   let activeSheet: string | undefined;
   for (const sheet of sheets) {
+    if (sheet.chart) {
+      try {
+        if (sheet.revision !== 8) throw new SsconvertError("unsupported-feature", "Unsupported BIFF chart revision");
+        sheet.unsupportedRecords.push(await readBiffChart(sheet.records, externalSheets, palette, context));
+      } catch (error) {
+        if (!(error instanceof SsconvertError) || error.code !== "unsupported-feature") throw error;
+        unsupported.push({ source: "biff", kind: "non-worksheet", disposition: "dropped", data: { name: sheet.name, type: 0x20 } });
+        await context.diagnostic?.({ code: "biff-chart-loss", severity: "warning", message: error.message });
+      }
+    }
     const metadata = "get" in sheet.records ? await readBiffMetadataSource(sheet.records, sheet.revision, sheet.codepage, context) :
       readBiffMetadata(sheet.records, sheet.revision, sheet.codepage, context);
     sheet.unsupportedRecords.push(...metadata.records); Object.assign(sheet.view, metadata.view);

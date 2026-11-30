@@ -22,8 +22,10 @@ and recalculate when scenario values change.
 XLSX export rejects imported worksheet drawings (including text boxes and charts),
 including embedded ODF chart frames,
 with an unsupported-feature error instead of saving a workbook that loses them.
-Workbooks with chart sheets (including imported BIFF/XLS charts) or other non-worksheet tabs also reject XLSX export
-before producing output, keeping existing files and their printable reports intact.
+Standard BIFF/XLS line-chart sheets retain their source ranges, titles, series markers,
+tab order and visibility through XLSX saves. Standalone XLSX line-chart sheets using
+absolute drawing anchors also survive saves. Other non-worksheet tabs and unsupported
+charts reject export before producing output.
 The same protection applies to extended (x14) data validation rules, including
 approved-value lists and their stop messages.
 Named Excel tables and column formulas such as `SUM(PaidInvoices[Revenue])`

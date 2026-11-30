@@ -23,8 +23,25 @@ function pointSize(source: string | undefined) {
   return factor && Number.isFinite(size) && size >= 0 ? size * factor : undefined;
 }
 
+export function readOdfFontFaces(roots: readonly XmlElement[], charge: (amount?: number) => void) {
+  const fonts = new Map<string, string>();
+  for (const root of roots) for (const container of root.children) {
+    if (!["font-face-decls", "font-decls"].includes(container.localName)) continue;
+    for (const node of container.children) {
+      charge();
+      if (!namespaces.style.includes(node.namespace)) continue;
+      const name = attribute(node, "name", "style");
+      if (!name) continue;
+      const family = attribute(node, "font-family", "svg") ?? attribute(node, "font-family", "fo");
+      if (family !== undefined) fonts.set(name, family.length >= 2 && ["'", '"'].includes(family[0]!) && family.at(-1) === family[0]
+        ? family.slice(1, -1) : family);
+    }
+  }
+  return fonts;
+}
+
 export function createOdfTextReader(roots: readonly XmlElement[], charge: (amount?: number) => void) {
-  const styles = new Map<string, XmlElement>(), fonts = new Map<string, string>();
+  const styles = new Map<string, XmlElement>(), fonts = readOdfFontFaces(roots, charge);
   for (const root of roots) for (const container of root.children) for (const node of container.children) {
     charge();
     if (!namespaces.style.includes(node.namespace)) continue;
@@ -32,12 +49,8 @@ export function createOdfTextReader(roots: readonly XmlElement[], charge: (amoun
     if (!name) continue;
     if (["styles", "automatic-styles"].includes(container.localName) && node.localName === "style")
       styles.set(attribute(node, "family", "style") + ":" + name, node);
-    if (["font-face-decls", "font-decls"].includes(container.localName)) {
-      const family = attribute(node, "font-family", "svg") ?? attribute(node, "font-family", "fo");
-      if (family !== undefined) fonts.set(name, family.length >= 2 && ["'", '"'].includes(family[0]!) && family.at(-1) === family[0]
-        ? family.slice(1, -1) : family);
-    }
   }
+
   const cache = new Map<string, Readonly<Record<string, ImportedValue>>>(), active = new Set<string>();
   function resolve(name: string | undefined, family: string): Readonly<Record<string, ImportedValue>> {
     if (!name) return {};

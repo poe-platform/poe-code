@@ -39,7 +39,7 @@ import { odfWriterFunctionNames } from "./odf-function-names.js";
 import { writeOdfRegion } from "./odf-write-regions.js";
 import type { FormulaNode } from "@poe-code/spreadsheet-engine/formulas/ast";
 import { serialDate } from "@poe-code/spreadsheet-engine/formulas/functions/dates";
-import { createOdfTextReader, writeOdfRichText } from "./odf-rich-text.js";
+import { readOdfFontFaces, createOdfTextReader, writeOdfRichText } from "./odf-rich-text.js";
 import { readGnumericRichText } from "@poe-code/spreadsheet-engine/codecs/gnumeric-rich-text";
 
 const urn = "urn:oasis:names:tc:opendocument:xmlns:";
@@ -862,6 +862,7 @@ export async function readOdf(bytes: Uint8Array | RangeSource, context: Capabili
 
 interface OdfStyle { readonly format?: string; readonly style: Readonly<Record<string, ImportedValue>>; readonly display?: string; }
 export function readOdfStyles(roots: readonly XmlElement[], charge: (n?: number) => void) {
+  const fonts = readOdfFontFaces(roots, charge);
   const aliases = new Map<string, string>();
   const nodes = new Map<string, XmlElement>(), formatNodes = new Map<string, XmlElement>(), formats = new Map<string, string>(); let defaultNode: XmlElement | undefined;
   for (const root of roots) for (const container of root.children) if (["styles", "automatic-styles"].includes(container.localName)) for (const n of container.children) {
@@ -905,7 +906,7 @@ export function readOdfStyles(roots: readonly XmlElement[], charge: (n?: number)
     charge(format.length); formats.set(name, format);
   }
   const defaultFormat = formats.get(attr(defaultNode, "data-style-name", style) ?? "");
-  const defaultCell: OdfStyle | undefined = defaultNode ? { style: { odf: data(defaultNode), gnumeric: odfCellStyle(defaultNode, undefined, charge) }, ...(defaultFormat !== undefined ? { format: defaultFormat } : {}) } : undefined;
+  const defaultCell: OdfStyle | undefined = defaultNode ? { style: { odf: data(defaultNode), gnumeric: odfCellStyle(defaultNode, undefined, charge, fonts) }, ...(defaultFormat !== undefined ? { format: defaultFormat } : {}) } : undefined;
   const cache = new Map<string, OdfStyle>();
   function resolve(name: string | undefined, family = "table-cell", ancestors = new Set<string>()): OdfStyle | undefined {
     if (!name) return undefined;
@@ -917,7 +918,7 @@ export function readOdfStyles(roots: readonly XmlElement[], charge: (n?: number)
     const parent = resolve(attr(node, "parent-style-name", style), family, next) ?? (family === "table-cell" ? defaultCell : undefined);
     const format = formats.get(attr(node, "data-style-name", style) ?? "") ?? parent?.format;
     const display = node.children.map(n => attr(n, "display", table)).find(v => v !== undefined) ?? parent?.display;
-    const result = { ...(format ? { format } : {}), style: { ...parent?.style, odf: data(node), gnumeric: odfCellStyle(node, parent?.style.gnumeric, charge) }, ...(display ? { display } : {}) };
+    const result = { ...(format ? { format } : {}), style: { ...parent?.style, odf: data(node), gnumeric: odfCellStyle(node, parent?.style.gnumeric, charge, fonts) }, ...(display ? { display } : {}) };
     cache.set(key, result); return result;
   }
   function axisSize(name: string | undefined, axis: "row" | "column"): number | undefined {

@@ -58,7 +58,7 @@ export function readOdfAnnotation(node: XmlElement, readText: ReturnType<typeof 
     ...(text.richText?.length && representable ? { TextFormat: writeGnumericRichText(text.richText) } : {}) };
 }
 /** Exportable style representation; source XML remains independently retained. */
-export function odfCellStyle(node: XmlElement, parent: ImportedValue | undefined, charge: (n?: number) => void): ImportedValue {
+export function odfCellStyle(node: XmlElement, parent: ImportedValue | undefined, charge: (n?: number) => void, fonts: ReadonlyMap<string, string>): ImportedValue {
   const values: Record<string, string | number> = attributes(parent);
   const parentChildren = object(parent)?.children;
   const inheritedFont = Array.isArray(parentChildren) ? parentChildren.find(c => object(c)?.name === "Font") : undefined;
@@ -97,7 +97,8 @@ export function odfCellStyle(node: XmlElement, parent: ImportedValue | undefined
     }
     const strike = attr(p, "text-line-through-style", "style"); if (strike !== undefined) font.StrikeThrough = strike === "none" ? 0 : 1;
     const script = readOdfScriptPosition(attr(p, "text-position", "style"), charge); if (script !== undefined) font.Script = script;
-    family = attr(p, "font-family", "fo") ?? attr(p, "font-name", "style") ?? family;
+    const fontName = attr(p, "font-name", "style");
+    family = attr(p, "font-family", "fo") ?? (fontName ? fonts.get(fontName) ?? fontName : family);
     for (const [side, target] of [["top", "Top"], ["bottom", "Bottom"], ["left", "Left"], ["right", "Right"]] as const) {
       const border = attr(p, "border-" + side, "fo") ?? attr(p, "border", "fo"); if (!border) continue;
       const parts = border.split(" ").filter(Boolean), line = border === "none" ? "none" : parts[1], width = distance(parts[0]), shade = color(parts[2]);

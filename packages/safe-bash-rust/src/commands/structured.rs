@@ -6352,6 +6352,52 @@ fn parse_yq_input_docs_with_meta(
     file_index: usize,
     use_plus_xml: bool,
 ) -> Result<Vec<(String, YqDocMeta)>, String> {
+    fn decode_json_numbers(value: &mut JVal) -> Result<(), &'static str> {
+        match value {
+            JVal::Number(number, text) => {
+                // JSON decoding uses float64 even for integer tokens. Read the
+                // decimal text directly, bypassing jq's coefficient rounding.
+                if let Some(text) = text {
+                    *number = text.text().parse().map_err(|_| "invalid JSON input")?;
+                }
+                if !number.is_finite() {
+                    return Err("invalid JSON input");
+                }
+                let spelling = if number.fract() == 0.0
+                    && *number >= i64::MIN as f64
+                    && *number < -(i64::MIN as f64)
+                {
+                    NumberText::Literal((*number as i64).to_string().into_boxed_str())
+                } else {
+                    let scientific = format!("{number:e}");
+                    let (coefficient, exponent) = scientific.split_once('e').unwrap();
+                    let exponent = exponent.parse::<i32>().unwrap();
+                    NumberText::YqFloat(
+                        (if (-4..6).contains(&exponent) {
+                            number.to_string()
+                        } else {
+                            format!("{coefficient}e{exponent:+03}")
+                        })
+                        .into_boxed_str(),
+                    )
+                };
+                *text = Some(std::sync::Arc::new(spelling));
+            }
+            JVal::Array(items) => {
+                for value in items {
+                    decode_json_numbers(value)?;
+                }
+            }
+            JVal::Object(items) => {
+                for (_, value) in items {
+                    decode_json_numbers(value)?;
+                }
+            }
+            _ => {}
+        }
+        Ok(())
+    }
+
     let fname = filename.unwrap_or("-");
     let single_meta = || YqDocMeta {
         file_index,
@@ -6434,11 +6480,15 @@ fn parse_yq_input_docs_with_meta(
         } else {
             None
         };
-        return Ok(vals
+        return vals
             .into_iter()
             .enumerate()
-            .map(|(d_idx, v)| {
-                (
+            .map(|(d_idx, mut v)| {
+                if json_input {
+                    decode_json_numbers(&mut v)
+                        .map_err(|error| format!("bad file '{fname}': {error}"))?;
+                }
+                Ok((
                     v.to_json_string(true, false, 0),
                     YqDocMeta {
                         value: Some(Rc::new(v)),
@@ -6448,9 +6498,9 @@ fn parse_yq_input_docs_with_meta(
                         filename: fname.to_string(),
                         ..Default::default()
                     },
-                )
+                ))
             })
-            .collect());
+            .collect();
     }
     let mut docs = Vec::new();
     let mut current_doc = String::new();

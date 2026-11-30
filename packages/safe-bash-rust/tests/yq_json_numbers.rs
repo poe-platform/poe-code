@@ -114,3 +114,115 @@ fn jq_keeps_its_own_number_formatting() {
     assert_eq!(result.exit_code, 0, "{result:?}");
     assert_eq!(result.stdout, "[1E+3,1E+3,-0]\n");
 }
+
+#[test]
+fn yq_decodes_json_numbers_without_changing_yaml_spelling() {
+    // Byte expectations checked against Mike yq 4.54.3.
+    let (mut shell, fs) = Shell::with_memory_fs();
+    for (input, expected) in [
+        ("[1.20,1e+03,-0.0]", "[1.2,1000,0]"),
+        ("1.20", "1.2"),
+        ("1e+03", "1000"),
+        ("-0.0", "0"),
+        ("-0", "0"),
+        (
+            "{\"nested\":[1.20,{\"n\":1e+03,\"z\":-0.0}],\"s\":\"1.20\"}",
+            "{\"nested\":[1.2,{\"n\":1000,\"z\":0}],\"s\":\"1.20\"}",
+        ),
+        (
+            "[9007199254740993,9223372036854775807,9223372036854774784,-9223372036854775809,18446744073709551615]",
+            "[9007199254740992,9.223372036854776e+18,9223372036854774784,-9223372036854775808,1.8446744073709552e+19]",
+        ),
+        (
+            "[1e-7,1e-6,1e20,1.234567890123456789,5e-324,-0e3,1e-400]",
+            "[1e-07,1e-06,1e+20,1.2345678901234567,5e-324,0,0]",
+        ),
+    ] {
+        fs.write_file("/numbers.json", input.as_bytes()).unwrap();
+        for command in [
+            "yq -p=json -ojson -I0 .",
+            "yq -p=j -ojson -I0 .",
+            "yq -ojson -I0 . /numbers.json",
+            "yq -p=json -ojson -I0 '. as $n | [$n] | .[]'",
+        ] {
+            let result = shell
+                .exec_with_options(
+                    command,
+                    ExecOptions {
+                        stdin: Some(input.into()),
+                        ..Default::default()
+                    },
+                )
+                .unwrap();
+            assert_eq!(
+                (result.exit_code, result.stdout, result.stderr),
+                (0, format!("{expected}\n"), String::new()),
+                "{command} on {input}"
+            );
+            assert!(!result.used_typescript_bridge);
+        }
+    }
+    let input = "[1.20,1e+03,-0.0,9007199254740993]";
+    fs.write_file("/numbers.json", input.as_bytes()).unwrap();
+    for command in [
+        "yq -ojson -I0 .",
+        "yq -p=yaml -ojson -I0 .",
+        "yq -p=yaml -ojson -I0 . /numbers.json",
+    ] {
+        let result = shell
+            .exec_with_options(
+                command,
+                ExecOptions {
+                    stdin: Some(input.into()),
+                    ..Default::default()
+                },
+            )
+            .unwrap();
+        assert_eq!(
+            (result.exit_code, result.stdout, result.stderr),
+            (0, format!("{input}\n"), String::new()),
+            "{command}"
+        );
+    }
+}
+
+#[test]
+fn yq_json_number_tags_and_overflow_match_decoded_values() {
+    let (mut shell, _) = Shell::with_memory_fs();
+    let tags = shell
+        .exec_with_options(
+            "yq -p=json -ojson -I0 '[.[] | tag]'",
+            ExecOptions {
+                stdin: Some("[1.20,1e+03,-0.0,9223372036854775807,-9223372036854775808]".into()),
+                ..Default::default()
+            },
+        )
+        .unwrap();
+    assert_eq!(
+        (tags.exit_code, tags.stdout.as_str(), tags.stderr.as_str()),
+        (
+            0,
+            "[\"!!float\",\"!!int\",\"!!int\",\"!!float\",\"!!int\"]\n",
+            ""
+        )
+    );
+    for input in ["1e309".to_owned(), "9".repeat(400)] {
+        let result = shell
+            .exec_with_options(
+                "yq -p=json -ojson -I0 .",
+                ExecOptions {
+                    stdin: Some(input),
+                    ..Default::default()
+                },
+            )
+            .unwrap();
+        assert_eq!(
+            (
+                result.exit_code,
+                result.stdout.as_str(),
+                result.stderr.as_str()
+            ),
+            (1, "", "Error: bad file '-': invalid JSON input\n")
+        );
+    }
+}

@@ -1,0 +1,202 @@
+[
+  {
+    "script": "printf 4142 | basenc --base64u -w0",
+    "stdout": "NDE0Mg==",
+    "success": true
+  },
+  {
+    "script": "printf 4142 | basenc --base2m -w0",
+    "stdout": "00110100001100010011010000110010",
+    "success": true
+  },
+  {
+    "script": "printf 4142 | basenc --base2l -w0",
+    "stdout": "00101100100011000010110001001100",
+    "success": true
+  },
+  {
+    "script": "printf 4142 | basenc --z -w0",
+    "stdout": "g+**x",
+    "success": true
+  },
+  {
+    "script": "printf 4142 | basenc --base16 --dec",
+    "stdout": "AB",
+    "success": true
+  },
+  {
+    "script": "printf 4142 | basenc --base16 --de --ign",
+    "stdout": "AB",
+    "success": true
+  },
+  {
+    "script": "printf 4142 | basenc --base16 --wr=0",
+    "stdout": "34313432",
+    "success": true
+  },
+  {
+    "script": "printf 4142 | basenc --base16 --w 0",
+    "stdout": "34313432",
+    "success": true
+  },
+  {
+    "script": "printf 4142 | basenc --base64 -w0",
+    "stdout": "NDE0Mg==",
+    "success": true
+  },
+  {
+    "script": "printf 4142 | basenc --base32 -w0",
+    "stdout": "GQYTIMQ=",
+    "success": true
+  },
+  {
+    "script": "printf 4142 | basenc --base32h -w0",
+    "stdout": "6GOJ8CG=",
+    "success": true
+  },
+  {
+    "script": "printf 4142 | basenc --base16 --base64u -w0",
+    "stdout": "NDE0Mg==",
+    "success": true
+  },
+  {
+    "script": "printf 4142 | basenc --base64u --base16 -w0",
+    "stdout": "34313432",
+    "success": true
+  },
+  {
+    "script": "printf 4142 | basenc --base",
+    "stdout": "",
+    "success": false
+  },
+  {
+    "script": "printf 4142 | basenc --base2",
+    "stdout": "",
+    "success": false
+  },
+  {
+    "script": "printf 4142 | basenc --base3",
+    "stdout": "",
+    "success": false
+  },
+  {
+    "script": "printf 4142 | basenc --base6",
+    "stdout": "",
+    "success": false
+  },
+  {
+    "script": "printf 4142 | basenc --b",
+    "stdout": "",
+    "success": false
+  },
+  {
+    "script": "printf 4142 | basenc --unknown",
+    "stdout": "",
+    "success": false
+  },
+  {
+    "script": "printf 4142 | basenc --base64u=bad",
+    "stdout": "",
+    "success": false
+  },
+  {
+    "script": "printf 4142 | basenc --base16 --de=yes",
+    "stdout": "",
+    "success": false
+  },
+  {
+    "script": "printf 4142 | basenc --base16 --wr",
+    "stdout": "",
+    "success": false
+  },
+  {
+    "script": "printf 4142 | basenc --base16 --wr=no",
+    "stdout": "",
+    "success": false
+  },
+  {
+    "script": "printf 4142 | basenc --base16 --w=-1",
+    "stdout": "",
+    "success": false
+  },
+  {
+    "script": "printf 4142 | basenc --base16 --=0",
+    "stdout": "",
+    "success": false
+  },
+  {
+    "script": "printf 4142 | basenc --base16 -- -",
+    "stdout": "34313432\n",
+    "success": true
+  },
+  {
+    "script": "printf QQ== | base64 --d",
+    "stdout": "A",
+    "success": true
+  },
+  {
+    "script": "printf IE====== | base32 --de",
+    "stdout": "A",
+    "success": true
+  },
+  {
+    "script": "printf A | base64 --w=0",
+    "stdout": "QQ==",
+    "success": true
+  },
+  {
+    "script": "printf A | base32 --wr 0",
+    "stdout": "IE======",
+    "success": true
+  },
+  {
+    "script": "printf A | base64 --base64u",
+    "stdout": "",
+    "success": false
+  },
+  {
+    "script": "printf A | base32 --base32h",
+    "stdout": "",
+    "success": false
+  },
+  {
+    "script": "printf '\\000\\001\\376\\377' | basenc --base64u --w=0",
+    "stdout": "AAH-_w==",
+    "success": true
+  },
+  {
+    "script": "printf 00FF | basenc --base16 --d | basenc --base16 --w=0",
+    "stdout": "00FF",
+    "success": true
+  },
+  {
+    "script": "printf 4142 > ./--dec; basenc --base16 --w=0 -- --dec",
+    "stdout": "34313432",
+    "success": true
+  },
+  {
+    "script": "printf '4!1?42' | basenc --base1 --de --ign",
+    "stdout": "AB",
+    "success": true
+  },
+  {
+    "script": "printf 4142 | basenc --base64 -x",
+    "stdout": "",
+    "success": false
+  },
+  {
+    "script": "printf 4142 | basenc --base64 -w",
+    "stdout": "",
+    "success": false
+  },
+  {
+    "script": "printf 4142 | basenc --base64 -wno",
+    "stdout": "",
+    "success": false
+  },
+  {
+    "script": "printf 4142 | basenc --base16 a b",
+    "stdout": "",
+    "success": false
+  }
+]

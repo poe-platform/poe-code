@@ -66,3 +66,20 @@ for (const runtime of ["TypeScript", "Rust"]) test(`${runtime} basenc GNU usage 
     if (runtime === "Rust") assert.equal(shell._companion, null);
   } finally {await shell.dispose();}
 });
+
+for (const runtime of ["TypeScript", "Rust"]) test(`${runtime} accepts unique base option prefixes`, async () => {
+  const {default: cases} = await import("../tests/base-option-cases.json", {with: {type: "json"}});
+  let shell;
+  if (runtime === "Rust") shell = new RustWasmBash({cwd: "/", forceNative: true});
+  else {
+    const {Shell, agentCommands, createMemoryFileSystem} = await import("@poe-platform/safe-bash");
+    shell = new Shell({fs: createMemoryFileSystem()}).use(agentCommands());
+  }
+  try {
+    for (const item of cases) {
+      const result = await shell.exec(item.script);
+      assert.deepEqual([result.exitCode === 0, result.stdout, result.stderr === ""], [item.success, item.stdout, item.success], item.script);
+    }
+    if (runtime === "Rust") assert.equal(shell._companion, null);
+  } finally {await shell.dispose();}
+});

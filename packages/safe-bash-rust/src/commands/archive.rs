@@ -1360,6 +1360,40 @@ pub(super) fn run_base_cmd(
                 Some((n, v)) => (n, Some(v)),
                 None => (&a[2..], None),
             };
+            let options: &[&str] = if name == "basenc" {
+                &[
+                    "base64",
+                    "base64url",
+                    "base32",
+                    "base32hex",
+                    "base16",
+                    "base2msbf",
+                    "base2lsbf",
+                    "z85",
+                    "decode",
+                    "ignore-garbage",
+                    "wrap",
+                ]
+            } else {
+                &["decode", "ignore-garbage", "wrap"]
+            };
+            let opt_name = if options.contains(&opt_name) {
+                opt_name
+            } else {
+                let mut matches = options
+                    .iter()
+                    .copied()
+                    .filter(|option| option.starts_with(opt_name));
+                match (matches.next(), matches.next()) {
+                    (Some(option), None) if !opt_name.is_empty() => option,
+                    _ => {
+                        return err_out(
+                            &format!("{name}: unrecognized option '{a}'\n"),
+                            usage_failure_code,
+                        );
+                    }
+                }
+            };
             match opt_name {
                 "base64" | "base64url" | "base32" | "base32hex" | "base16" | "base2msbf"
                 | "base2lsbf" | "z85"

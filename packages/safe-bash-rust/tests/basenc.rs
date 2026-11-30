@@ -178,3 +178,43 @@ fn z85_decode_rejects_nul_even_when_ignoring_garbage() {
         assert!(!result.used_typescript_bridge);
     }
 }
+
+#[test]
+fn base_long_option_prefixes() {
+    use mcp_protocol_rust::json::{self, Value};
+    let Value::Array(cases) =
+        json::parse(include_bytes!("base-option-cases.json"), Default::default()).unwrap()
+    else {
+        panic!("cases")
+    };
+    for case in cases {
+        let Value::String(script) = case.get("script").unwrap() else {
+            panic!("script")
+        };
+        let Value::String(stdout) = case.get("stdout").unwrap() else {
+            panic!("stdout")
+        };
+        let script = String::from_utf16(script).unwrap();
+        let (mut shell, _) = Shell::with_memory_fs();
+        let result = shell.exec(&script).unwrap();
+        assert_eq!(
+            result.exit_code == 0,
+            case.get("success") == Some(&Value::Bool(true)),
+            "{script}: {result:?}"
+        );
+        assert_eq!(
+            result.stdout,
+            String::from_utf16(stdout).unwrap(),
+            "{script}"
+        );
+        if case.get("success") == Some(&Value::Bool(false)) {
+            assert_eq!(
+                result.exit_code,
+                if script.contains(" | basenc ") { 1 } else { 2 },
+                "{script}"
+            );
+        }
+        assert_eq!(result.stderr.is_empty(), result.exit_code == 0, "{script}");
+        assert!(!result.used_typescript_bridge);
+    }
+}

@@ -1601,7 +1601,7 @@ export const jpegInputVectors: JpegInputVector[] = [
       orientation: 6,
       isProgressive: false
     },
-    hash: "d1cf55b06631803ddff01cb742e6441b962251f8afa005e7ebb85c0ff4ae7bd0"
+    hash: "b53a2f189e9da31e7f016005cd236344c90f14e0d9904277f4903fd1ec73cb2f"
   },
   {
     name: "encoded 511x512 shrink256",
@@ -1706,7 +1706,7 @@ export const jpegInputVectors: JpegInputVector[] = [
       orientation: 6,
       isProgressive: false
     },
-    hash: "1e722eba6ce59f08ae60f514e49bdf0eb4c09aef870732745ae98946c686e8dd"
+    hash: "69d39d02f7d6d5e0632c1ceb37bc0be6df268dd5a28367e0c0c4022d2a8b8052"
   },
   {
     name: "encoded 512x512 shrink256",
@@ -1811,7 +1811,7 @@ export const jpegInputVectors: JpegInputVector[] = [
       orientation: 6,
       isProgressive: false
     },
-    hash: "923bc10a6760459f187148c308147d61309084ee5ee849082694bdb95252dcd5"
+    hash: "bedbb64cf073ad2b9d70deab73aa0fd482b1299909e572cf79d6168fc8b1a058"
   },
   {
     name: "encoded 513x512 shrink256",
@@ -2021,7 +2021,7 @@ export const jpegInputVectors: JpegInputVector[] = [
       orientation: 6,
       isProgressive: false
     },
-    hash: "5c2a9851ee313656d75c11c6b083d04c9ac34a2375dc0f016b1171caac2ec624"
+    hash: "9f47025bb5ce8f59db91e0905757a7367e6aaabc4426871749c689865b49fb7c"
   },
   {
     name: "encoded 513x256 shrink256",

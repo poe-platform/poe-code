@@ -338,21 +338,12 @@ export function idctScaledBlock(
       IDCT_TEMP[y * 2 + 1] = evenTerm - oddTerm;
     }
     for (let qx = 0; qx < 2; qx++) {
-      const evenCol =
-        (IDCT_TEMP[qx]! +
-          IDCT_TEMP[2 + qx]! +
-          IDCT_TEMP[4 + qx]! +
-          IDCT_TEMP[6 + qx]! +
-          IDCT_TEMP[8 + qx]! +
-          IDCT_TEMP[10 + qx]! +
-          IDCT_TEMP[12 + qx]! +
-          IDCT_TEMP[14 + qx]!) *
-        BOX2_TABLE[0]!;
+      const evenCol = IDCT_TEMP[qx]! * BOX2_TABLE[0]!;
       const oddCol =
-        (IDCT_TEMP[qx]! - IDCT_TEMP[14 + qx]!) * BOX2_TABLE[1]! +
-        (IDCT_TEMP[2 + qx]! - IDCT_TEMP[12 + qx]!) * BOX2_TABLE[3]! +
-        (IDCT_TEMP[4 + qx]! - IDCT_TEMP[10 + qx]!) * BOX2_TABLE[5]! +
-        (IDCT_TEMP[6 + qx]! - IDCT_TEMP[8 + qx]!) * BOX2_TABLE[7]!;
+        IDCT_TEMP[2 + qx]! * BOX2_TABLE[1]! +
+        IDCT_TEMP[6 + qx]! * BOX2_TABLE[3]! +
+        IDCT_TEMP[10 + qx]! * BOX2_TABLE[5]! +
+        IDCT_TEMP[14 + qx]! * BOX2_TABLE[7]!;
       const v0 = Math.round(evenCol + oddCol + 128);
       const v1 = Math.round(evenCol - oddCol + 128);
       out[qx] = v0 < 0 ? 0 : v0 > 255 ? 255 : v0;

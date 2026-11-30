@@ -23099,7 +23099,7 @@ fn resolve_sql_relation_name<'a>(
     let main = schema.is_some_and(|(schema, _)| schema.eq_ignore_ascii_case("main"));
     let temp = schema.is_some_and(|(schema, _)| schema.eq_ignore_ascii_case("temp"));
     let unqualified = if main || temp {
-        schema.unwrap().1
+        schema.unwrap().1.trim_matches('"')
     } else {
         name
     };

@@ -129,3 +129,16 @@ for (const native of [false, true]) it(`paints XLSX chart-space gradient and sol
     }
   }
 });
+
+it("resolves chart background colors from the workbook theme", async () => {
+  const source = readFileSync(new URL("./fixtures/chartTitle_withTitleFormula.xlsx", import.meta.url));
+  const entries = readZipArchiveEntries(source), encode = new TextEncoder(), decode = new TextDecoder();
+  const theme = decode.decode(entries.get("xl/theme/theme1.xml")!);
+  entries.set("xl/theme/theme1.xml", encode.encode(theme.replace('lastClr="FFFFFF"', 'lastClr="112233"')));
+  const files = new Map([["/input.xlsx", createStoredZipArchive(Object.fromEntries(entries))]]);
+  const result = await runSofficeCli(["--convert-to", "pdf", "/input.xlsx"], files);
+  assert.equal(result.exitCode, 0, result.stderr);
+  const image = PdfDocument.load(files.get("/input.pdf")!).getPage(0).evaluateDisplayList().images[0]!;
+  const offset = (2 * image.width + 2) * 4;
+  assert.deepEqual([...image.decodedRgba!.slice(offset, offset + 3)], [17, 34, 51]);
+});

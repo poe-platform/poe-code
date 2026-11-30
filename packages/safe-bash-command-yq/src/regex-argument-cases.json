@@ -492,6 +492,534 @@
       "exitCode": 0,
       "stdout": "[\"aa\"]\n",
       "stderr": ""
+    },
+    {
+      "name": "match literal map",
+      "args": [
+        "-ojson",
+        "-I0",
+        "[match({})]"
+      ],
+      "input": "abc{}12nulltrue\n",
+      "exitCode": 0,
+      "stdout": "[{\"string\":\"{}\",\"offset\":3,\"length\":2,\"captures\":[]}]\n",
+      "stderr": ""
+    },
+    {
+      "name": "match array",
+      "args": [
+        "-ojson",
+        "-I0",
+        "[match([])]"
+      ],
+      "input": "abc{}12nulltrue\n",
+      "exitCode": 0,
+      "stdout": "[{\"string\":\"\",\"offset\":0,\"length\":0,\"captures\":[]}]\n",
+      "stderr": ""
+    },
+    {
+      "name": "match nonempty map",
+      "args": [
+        "-ojson",
+        "-I0",
+        "[match({\"x\":1})]"
+      ],
+      "input": "abc{}12nulltrue\n",
+      "exitCode": 0,
+      "stdout": "[{\"string\":\"\",\"offset\":0,\"length\":0,\"captures\":[]}]\n",
+      "stderr": ""
+    },
+    {
+      "name": "match number",
+      "args": [
+        "-ojson",
+        "-I0",
+        "[match(12)]"
+      ],
+      "input": "abc{}12nulltrue\n",
+      "exitCode": 0,
+      "stdout": "[{\"string\":\"12\",\"offset\":5,\"length\":2,\"captures\":[]}]\n",
+      "stderr": ""
+    },
+    {
+      "name": "match null",
+      "args": [
+        "-ojson",
+        "-I0",
+        "[match(null)]"
+      ],
+      "input": "abc{}12nulltrue\n",
+      "exitCode": 0,
+      "stdout": "[{\"string\":\"null\",\"offset\":7,\"length\":4,\"captures\":[]}]\n",
+      "stderr": ""
+    },
+    {
+      "name": "match boolean",
+      "args": [
+        "-ojson",
+        "-I0",
+        "[match(true)]"
+      ],
+      "input": "abc{}12nulltrue\n",
+      "exitCode": 0,
+      "stdout": "[{\"string\":\"true\",\"offset\":11,\"length\":4,\"captures\":[]}]\n",
+      "stderr": ""
+    },
+    {
+      "name": "match unmatched literal map",
+      "args": [
+        "-ojson",
+        "-I0",
+        "[match({})]"
+      ],
+      "input": "aaa\n",
+      "exitCode": 0,
+      "stdout": "[]\n",
+      "stderr": ""
+    },
+    {
+      "name": "match map flags",
+      "args": [
+        "-ojson",
+        "-I0",
+        "match(\"a\";{})"
+      ],
+      "input": "aaa\n",
+      "exitCode": 1,
+      "stdout": "",
+      "stderr": "Error: unrecognised match params '{}', please see docs at https://mikefarah.gitbook.io/yq/operators/string-operators\n"
+    },
+    {
+      "name": "match array flags",
+      "args": [
+        "-ojson",
+        "-I0",
+        "match(\"a\";[])"
+      ],
+      "input": "aaa\n",
+      "exitCode": 0,
+      "stdout": "{\"string\":\"a\",\"offset\":0,\"length\":1,\"captures\":[]}\n",
+      "stderr": ""
+    },
+    {
+      "name": "match first pattern",
+      "args": [
+        "-ojson",
+        "-I0",
+        "match(\"a\",\"b\")"
+      ],
+      "input": "abc\n",
+      "exitCode": 0,
+      "stdout": "{\"string\":\"a\",\"offset\":0,\"length\":1,\"captures\":[]}\n",
+      "stderr": ""
+    },
+    {
+      "name": "match literal through variable",
+      "args": [
+        "-ojson",
+        "-I0",
+        "{} as $p | match($p)"
+      ],
+      "input": "aaa\n",
+      "exitCode": 0,
+      "stdout": "",
+      "stderr": ""
+    },
+    {
+      "name": "match literal through assignment",
+      "args": [
+        "-ojson",
+        "-I0",
+        ".pattern = {} | . as $r | .text | match($r.pattern)"
+      ],
+      "input": "text: abc{}\n",
+      "exitCode": 0,
+      "stdout": "{\"string\":\"{}\",\"offset\":3,\"length\":2,\"captures\":[]}\n",
+      "stderr": ""
+    },
+    {
+      "name": "match literal through selection",
+      "args": [
+        "-ojson",
+        "-I0",
+        "[{}] | .[0] as $p | \"abc{}\" | match($p)"
+      ],
+      "input": "aaa\n",
+      "exitCode": 0,
+      "stdout": "{\"string\":\"{}\",\"offset\":3,\"length\":2,\"captures\":[]}\n",
+      "stderr": ""
+    },
+    {
+      "name": "match parsed empty map",
+      "args": [
+        "-ojson",
+        "-I0",
+        ". as $r | .text | match($r.pattern)"
+      ],
+      "input": "pattern: {}\ntext: aaa\n",
+      "exitCode": 0,
+      "stdout": "{\"string\":\"\",\"offset\":0,\"length\":0,\"captures\":[]}\n",
+      "stderr": ""
+    },
+    {
+      "name": "match emptied map",
+      "args": [
+        "-ojson",
+        "-I0",
+        "del(.pattern.x) | . as $r | .text | match($r.pattern)"
+      ],
+      "input": "pattern: {x: 1}\ntext: aaa\n",
+      "exitCode": 0,
+      "stdout": "{\"string\":\"\",\"offset\":0,\"length\":0,\"captures\":[]}\n",
+      "stderr": ""
+    },
+    {
+      "name": "match alias",
+      "args": [
+        "-ojson",
+        "-I0",
+        ". as $r | .text | match($r.ref)"
+      ],
+      "input": "pattern: &p a\nref: *p\ntext: apple\n",
+      "exitCode": 0,
+      "stdout": "{\"string\":\"p\",\"offset\":1,\"length\":1,\"captures\":[]}\n",
+      "stderr": ""
+    },
+    {
+      "name": "match alias flags",
+      "args": [
+        "-ojson",
+        "-I0",
+        ". as $r | .text | match(\"a\"; $r.ref)"
+      ],
+      "input": "flags: &g z\nref: *g\ntext: aaa\n",
+      "exitCode": 0,
+      "stdout": "{\"string\":\"a\",\"offset\":0,\"length\":1,\"captures\":[]}\n{\"string\":\"a\",\"offset\":1,\"length\":1,\"captures\":[]}\n{\"string\":\"a\",\"offset\":2,\"length\":1,\"captures\":[]}\n",
+      "stderr": ""
+    },
+    {
+      "name": "match hex",
+      "args": [
+        "-ojson",
+        "-I0",
+        ". as $r | .text | match($r.pattern)"
+      ],
+      "input": "pattern: 0x12\ntext: \"0x12~True\"\n",
+      "exitCode": 0,
+      "stdout": "{\"string\":\"0x12\",\"offset\":0,\"length\":4,\"captures\":[]}\n",
+      "stderr": ""
+    },
+    {
+      "name": "match null spelling",
+      "args": [
+        "-ojson",
+        "-I0",
+        ". as $r | .text | match($r.pattern)"
+      ],
+      "input": "pattern: ~\ntext: \"0x12~True\"\n",
+      "exitCode": 0,
+      "stdout": "{\"string\":\"~\",\"offset\":4,\"length\":1,\"captures\":[]}\n",
+      "stderr": ""
+    },
+    {
+      "name": "match boolean spelling",
+      "args": [
+        "-ojson",
+        "-I0",
+        ". as $r | .text | match($r.pattern)"
+      ],
+      "input": "pattern: True\ntext: \"0x12~True\"\n",
+      "exitCode": 0,
+      "stdout": "{\"string\":\"True\",\"offset\":5,\"length\":4,\"captures\":[]}\n",
+      "stderr": ""
+    },
+    {
+      "name": "capture literal map",
+      "args": [
+        "-ojson",
+        "-I0",
+        "[capture({})]"
+      ],
+      "input": "abc{}12nulltrue\n",
+      "exitCode": 0,
+      "stdout": "[{}]\n",
+      "stderr": ""
+    },
+    {
+      "name": "capture array",
+      "args": [
+        "-ojson",
+        "-I0",
+        "[capture([])]"
+      ],
+      "input": "abc{}12nulltrue\n",
+      "exitCode": 0,
+      "stdout": "[{}]\n",
+      "stderr": ""
+    },
+    {
+      "name": "capture nonempty map",
+      "args": [
+        "-ojson",
+        "-I0",
+        "[capture({\"x\":1})]"
+      ],
+      "input": "abc{}12nulltrue\n",
+      "exitCode": 0,
+      "stdout": "[{}]\n",
+      "stderr": ""
+    },
+    {
+      "name": "capture number",
+      "args": [
+        "-ojson",
+        "-I0",
+        "[capture(12)]"
+      ],
+      "input": "abc{}12nulltrue\n",
+      "exitCode": 0,
+      "stdout": "[{}]\n",
+      "stderr": ""
+    },
+    {
+      "name": "capture null",
+      "args": [
+        "-ojson",
+        "-I0",
+        "[capture(null)]"
+      ],
+      "input": "abc{}12nulltrue\n",
+      "exitCode": 0,
+      "stdout": "[{}]\n",
+      "stderr": ""
+    },
+    {
+      "name": "capture boolean",
+      "args": [
+        "-ojson",
+        "-I0",
+        "[capture(true)]"
+      ],
+      "input": "abc{}12nulltrue\n",
+      "exitCode": 0,
+      "stdout": "[{}]\n",
+      "stderr": ""
+    },
+    {
+      "name": "capture unmatched literal map",
+      "args": [
+        "-ojson",
+        "-I0",
+        "[capture({})]"
+      ],
+      "input": "aaa\n",
+      "exitCode": 0,
+      "stdout": "[]\n",
+      "stderr": ""
+    },
+    {
+      "name": "capture map flags",
+      "args": [
+        "-ojson",
+        "-I0",
+        "capture(\"a\";{})"
+      ],
+      "input": "aaa\n",
+      "exitCode": 1,
+      "stdout": "",
+      "stderr": "Error: unrecognised match params '{}', please see docs at https://mikefarah.gitbook.io/yq/operators/string-operators\n"
+    },
+    {
+      "name": "capture array flags",
+      "args": [
+        "-ojson",
+        "-I0",
+        "capture(\"a\";[])"
+      ],
+      "input": "aaa\n",
+      "exitCode": 0,
+      "stdout": "{}\n",
+      "stderr": ""
+    },
+    {
+      "name": "capture first pattern",
+      "args": [
+        "-ojson",
+        "-I0",
+        "capture(\"a\",\"b\")"
+      ],
+      "input": "abc\n",
+      "exitCode": 0,
+      "stdout": "{}\n",
+      "stderr": ""
+    },
+    {
+      "name": "capture literal through variable",
+      "args": [
+        "-ojson",
+        "-I0",
+        "{} as $p | capture($p)"
+      ],
+      "input": "aaa\n",
+      "exitCode": 0,
+      "stdout": "",
+      "stderr": ""
+    },
+    {
+      "name": "capture literal through assignment",
+      "args": [
+        "-ojson",
+        "-I0",
+        ".pattern = {} | . as $r | .text | capture($r.pattern)"
+      ],
+      "input": "text: abc{}\n",
+      "exitCode": 0,
+      "stdout": "{}\n",
+      "stderr": ""
+    },
+    {
+      "name": "capture literal through selection",
+      "args": [
+        "-ojson",
+        "-I0",
+        "[{}] | .[0] as $p | \"abc{}\" | capture($p)"
+      ],
+      "input": "aaa\n",
+      "exitCode": 0,
+      "stdout": "{}\n",
+      "stderr": ""
+    },
+    {
+      "name": "capture parsed empty map",
+      "args": [
+        "-ojson",
+        "-I0",
+        ". as $r | .text | capture($r.pattern)"
+      ],
+      "input": "pattern: {}\ntext: aaa\n",
+      "exitCode": 0,
+      "stdout": "{}\n",
+      "stderr": ""
+    },
+    {
+      "name": "capture emptied map",
+      "args": [
+        "-ojson",
+        "-I0",
+        "del(.pattern.x) | . as $r | .text | capture($r.pattern)"
+      ],
+      "input": "pattern: {x: 1}\ntext: aaa\n",
+      "exitCode": 0,
+      "stdout": "{}\n",
+      "stderr": ""
+    },
+    {
+      "name": "capture alias",
+      "args": [
+        "-ojson",
+        "-I0",
+        ". as $r | .text | capture($r.ref)"
+      ],
+      "input": "pattern: &p a\nref: *p\ntext: apple\n",
+      "exitCode": 0,
+      "stdout": "{}\n",
+      "stderr": ""
+    },
+    {
+      "name": "capture alias flags",
+      "args": [
+        "-ojson",
+        "-I0",
+        ". as $r | .text | capture(\"a\"; $r.ref)"
+      ],
+      "input": "flags: &g z\nref: *g\ntext: aaa\n",
+      "exitCode": 0,
+      "stdout": "{}\n{}\n{}\n",
+      "stderr": ""
+    },
+    {
+      "name": "capture hex",
+      "args": [
+        "-ojson",
+        "-I0",
+        ". as $r | .text | capture($r.pattern)"
+      ],
+      "input": "pattern: 0x12\ntext: \"0x12~True\"\n",
+      "exitCode": 0,
+      "stdout": "{}\n",
+      "stderr": ""
+    },
+    {
+      "name": "capture null spelling",
+      "args": [
+        "-ojson",
+        "-I0",
+        ". as $r | .text | capture($r.pattern)"
+      ],
+      "input": "pattern: ~\ntext: \"0x12~True\"\n",
+      "exitCode": 0,
+      "stdout": "{}\n",
+      "stderr": ""
+    },
+    {
+      "name": "capture boolean spelling",
+      "args": [
+        "-ojson",
+        "-I0",
+        ". as $r | .text | capture($r.pattern)"
+      ],
+      "input": "pattern: True\ntext: \"0x12~True\"\n",
+      "exitCode": 0,
+      "stdout": "{}\n",
+      "stderr": ""
+    },
+    {
+      "name": "literal map string",
+      "args": [
+        "-ojson",
+        "-I0",
+        "match({}) | .string"
+      ],
+      "input": "abc{}\n",
+      "exitCode": 0,
+      "stdout": "\"{}\"\n",
+      "stderr": ""
+    },
+    {
+      "name": "literal brace pattern {}",
+      "args": [
+        "-ojson",
+        "-I0",
+        "match(\"{}\") | .string"
+      ],
+      "input": "a{}\n",
+      "exitCode": 0,
+      "stdout": "\"{}\"\n",
+      "stderr": ""
+    },
+    {
+      "name": "literal brace pattern a{}",
+      "args": [
+        "-ojson",
+        "-I0",
+        "match(\"a{}\") | .string"
+      ],
+      "input": "a{}\n",
+      "exitCode": 0,
+      "stdout": "\"a{}\"\n",
+      "stderr": ""
+    },
+    {
+      "name": "literal brace pattern }",
+      "args": [
+        "-ojson",
+        "-I0",
+        "match(\"}\") | .string"
+      ],
+      "input": "a{}\n",
+      "exitCode": 0,
+      "stdout": "\"}\"\n",
+      "stderr": ""
     }
   ]
 }

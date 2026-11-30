@@ -35,7 +35,11 @@ for (const retained of [false, true]) it(`exports the original million-row ODS c
   assert.ok(Math.abs(Number(attr(xml.children.find(n => n.localName === "sheetFormatPr")!, "defaultRowHeight")) - 12.1) < 0.01);
   const rows = xml.children.find(n => n.localName === "sheetData")!.children;
   assert.ok(rows.length <= 7);
-  assert.equal(rows.reduce((sum, row) => sum + row.children.length, 0), 11);
+  const cells = rows.flatMap(row => row.children);
+  assert.ok(cells.length <= 14, "only the used A1:B7 range is materialized");
+  assert.equal(cells.filter(cell => cell.children.some(node => ["v", "is", "f"].includes(node.localName))).length, 11);
+  assert.deepEqual(cells.filter(cell => !cell.children.length).map(cell => attr(cell, "r")), ["A6", "B6", "B7"]);
+  assert.ok(cells.filter(cell => !cell.children.length).every(cell => attr(cell, "s")), "blank cells retain their style");
   const book = XLSX.read(output, { type: "array" });
   assert.deepEqual(book.SheetNames, ["Sheet1"]);
   assert.deepEqual(XLSX.utils.sheet_to_json(book.Sheets.Sheet1!, { header: 1 }), expected);

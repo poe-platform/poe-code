@@ -10,7 +10,7 @@ const LIMIT: usize = 32 * 1024 * 1024;
 fn check(formula: &str, expected: &str) {
     let mut book = Spreadsheet::new();
     book.edit(&[(0, 0, 7, formula)], LIMIT).unwrap();
-    for mut reopened in [
+    for reopened in [
         Spreadsheet::from_json(&book.to_json(), LIMIT).unwrap(),
         Spreadsheet::import_xlsx(&book.export_xlsx(LIMIT).unwrap(), LIMIT).unwrap(),
         book,
@@ -75,7 +75,7 @@ fn range_is_array() {
         LIMIT,
     )
     .unwrap();
-    for mut reopened in [
+    for reopened in [
         Spreadsheet::from_json(&book.to_json(), LIMIT).unwrap(),
         Spreadsheet::import_xlsx(&book.export_xlsx(LIMIT).unwrap(), LIMIT).unwrap(),
         book,

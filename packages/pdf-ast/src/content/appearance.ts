@@ -717,7 +717,7 @@ export function* preparePageAppearanceSteps(pageDict: PdfCosDict, pageRes: PdfCo
 
 /** PDF markup dictionaries are sufficient to draw common annotations without /AP. */
 function* markupAppearance(annot: PdfCosDict, subtype: string, onAllocation?: (bytes: number) => void): AppearanceWork<PdfContentNode | undefined> {
-  if (!["Highlight", "Underline", "StrikeOut", "Squiggly", "Square", "Circle", "Ink", "Line", "Text"].includes(subtype)) return;
+  if (!["Highlight", "Underline", "StrikeOut", "Squiggly", "Square", "Circle", "Ink", "Line", "Text", "Link"].includes(subtype)) return;
   let remaining = 65536;
   function* numbers(node: PdfCosNode | undefined): AppearanceWork<number[] | undefined> {
     if (!node) return;
@@ -809,7 +809,14 @@ function* markupAppearance(annot: PdfCosDict, subtype: string, onAllocation?: (b
       if (dash.some(v=>v<0) || (dash.length>0 && !dash.some(v=>v>0))) throw new PdfError("E_PARSE","Invalid PDF markup dash");
       ops.push({kind:"state-op",operator:"d",operands:[cosArray(dash.map(v=>cosNumber(v))),cosNumber(0)]});
     }
-    if (subtype === "Line") {
+    if (subtype === "Link") {
+      if (!stroke) return;
+      const x=bounds[0]!, y=bounds[1]!, right=bounds[2]!, top=bounds[3]!;
+      if (style?.kind === "name" && style.decoded === "U")
+        path([{kind:"move",x,y},{kind:"line",x:right,y}],"S");
+      else path([{kind:"rect",x,y,width:right-x,height:top-y}],"S");
+      bounds=bounds.map((v,i)=>v+(i<2 ? -width/2 : width/2));
+    } else if (subtype === "Line") {
       const points = yield* numbers(dictGet(annot, "L"));
       if (!points || points.length !== 4) throw new PdfError("E_PARSE", "Invalid PDF markup line");
       if (stroke) path([{kind:"move",x:points[0]!,y:points[1]!},{kind:"line",x:points[2]!,y:points[3]!}],"S");

@@ -31456,6 +31456,8 @@ fn eval_sql_row_value(
         " IS ",
         " NOT BETWEEN ",
         " BETWEEN ",
+        " NOT IN (",
+        " IN (",
     ] {
         if !upper.starts_with("CASE ") && split_top_level_sql_cmp(&upper, operator).is_some() {
             return Ok(match eval_sql_predicate(s, cols, metadata, row, tables)? {
@@ -34106,14 +34108,15 @@ fn eval_sql_predicate(
                                 expression, columns, metadata, tables, &BTreeMap::new(),
                             )?.affinity,
                         };
-                        let left = left.unwrap_or_default();
                         let right = result.metadata.get(index).cloned().unwrap_or_default();
                         if value == SQL_NULL || other == SQL_NULL {
                             equal = None;
                         } else if compare_sql_typed_values(
                             (value, affinity),
                             (other, right.affinity),
-                            explicit_collation.unwrap_or(left.collation),
+                            explicit_collation
+                                .or_else(|| left.as_ref().map(|column| column.collation))
+                                .unwrap_or(right.collation),
                         ) != std::cmp::Ordering::Equal
                         {
                             equal = Some(false);
@@ -34131,36 +34134,24 @@ fn eval_sql_predicate(
                 }
                 return Ok(found.map(|value| value != negated));
             }
-            let lv = eval_sql_row_expr(lhs, columns, metadata, row, tables)?;
-            if negated {
-                if inner.is_empty() {
-                    return Ok(Some(true));
-                }
-                // A NULL operand or candidate excludes an unmatched NOT IN row.
-                if lv == SQL_NULL {
-                    return Ok(Some(false));
-                }
-                for item in split_top_level_comma(inner) {
-                    let value = eval_sql_row_expr(item, columns, metadata, row, tables)?;
-                    if value == SQL_NULL
-                        || compare_sql_values((lhs, &lv), ("", &value), columns, metadata, tables)?.is_eq()
-                    {
-                        return Ok(Some(false));
-                    }
-                }
-                return Ok(Some(true));
+            if inner.is_empty() {
+                return Ok(Some(negated));
             }
-            let items: Vec<String> = split_top_level_comma(inner)
-                .into_iter()
-                .map(|it| eval_sql_row_expr(it, columns, metadata, row, tables))
-                .collect::<Result<_, String>>()?;
+            let lv = eval_sql_row_value(lhs, columns, metadata, row, tables)?;
+            if lv == SQL_NULL {
+                return Ok(None);
+            }
+            let mut saw_null = false;
             // IN-list candidates have no affinity or collation; use the left operand's.
-            for value in &items {
-                if compare_sql_values((lhs, &lv), ("", value), columns, metadata, tables)?.is_eq() {
-                    return Ok(Some(true));
+            for item in split_top_level_comma(inner) {
+                let value = eval_sql_row_value(item, columns, metadata, row, tables)?;
+                if value == SQL_NULL {
+                    saw_null = true;
+                } else if compare_sql_values((lhs, &lv), ("", &value), columns, metadata, tables)?.is_eq() {
+                    return Ok(Some(!negated));
                 }
             }
-            return Ok(Some(false));
+            return Ok(if saw_null { None } else { Some(negated) });
         }
     }
 

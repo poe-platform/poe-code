@@ -8302,7 +8302,7 @@ export class SqliteDatabase {
           const iv = yield* this.evalExprSteps(item, row, positionalParams, cteScope, evaluation);
           if (iv === null) {
             sawNull = true;
-          } else if (sqlEquals(v, iv, collation) === true) {
+          } else if (this.applyComparison("=", expr.expr, {kind: "literal", value: iv}, v, iv, row, collation) === 1) {
             return expr.not ? 0 : 1;
           }
         }
@@ -8314,7 +8314,7 @@ export class SqliteDatabase {
       case "in_subquery": {
         const items = expr.expr.kind === "row" ? expr.expr.items : [expr.expr];
         const values: SqlValue[] = [];
-        const collations = items.map((item) => this.expressionCollation(item, row));
+        const collations = items.map((item) => this.expressionCollation(item, row, ""));
         for (const item of items) {
           yield;
           values.push(yield* this.evalExprSteps(item, row, positionalParams, cteScope, evaluation));
@@ -8339,7 +8339,16 @@ export class SqliteDatabase {
           let unknown = false;
           for (let i = 0; i < values.length; i++) {
             yield;
-            const equal = sqlEquals(values[i]!, r[i] ?? null, collations[i]);
+            let left: SqlValue = values[i] ?? null, right: SqlValue = r[i] ?? null;
+            const leftAffinity = this.expressionAffinity(items[i]!, row);
+            const rightAffinity = columnAffinity(this.resultMetadata.get(res)?.columns[i]?.type ?? "");
+            const rightNumeric = rightAffinity !== "TEXT" && rightAffinity !== "BLOB";
+            if (leftAffinity === "NUMERIC" && !rightNumeric) right = applyColumnAffinity(right, "NUMERIC", false);
+            else if (rightNumeric && leftAffinity !== "NUMERIC") left = applyColumnAffinity(left, "NUMERIC", false);
+            else if (leftAffinity === "TEXT" && rightAffinity === "BLOB") right = applyColumnAffinity(right, "TEXT", false);
+            else if (rightAffinity === "TEXT" && leftAffinity === undefined) left = applyColumnAffinity(left, "TEXT", false);
+            const collation = collations[i] || this.resultMetadata.get(res)?.columns[i]?.collate || "BINARY";
+            const equal = left === null || right === null ? null : compareSqlValues(left, right, collation) === 0;
             if (equal === false) {
               matched = false;
               break;
@@ -8397,6 +8406,7 @@ export class SqliteDatabase {
         }
         if (res.columns.length !== 1)
           throw new Error(`sub-select returns ${res.columns.length} columns - expected 1`);
+        this.subqueryTypes.set(expr, this.resultMetadata.get(res)?.columns[0]?.type ?? "");
         return res.rows[0]?.[0] ?? null;
       }
       case "func": {

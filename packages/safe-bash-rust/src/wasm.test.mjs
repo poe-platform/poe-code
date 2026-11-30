@@ -1,5 +1,6 @@
 import "./yq-alias-assignment.wasm.test.mjs";
 import "./sqlite-insert-identifiers.wasm.test.mjs";
+import "./sqlite-in-predicates.wasm.test.mjs";
 import "./sqlite-between-affinity.wasm.test.mjs";
 import "./sqlite-empty-where.wasm.test.mjs";
 import "./sqlite-subquery-metadata.wasm.test.mjs";

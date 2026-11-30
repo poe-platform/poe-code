@@ -1,0 +1,134 @@
+[
+  {
+    "args": [
+      "-quote",
+      ":memory:",
+      "SELECT 1 IN ('1'),'1' IN (1),1 IN (1);"
+    ],
+    "input": "",
+    "stdout": "0,0,1\n",
+    "stderr": "",
+    "exitCode": 0
+  },
+  {
+    "args": [
+      "-quote",
+      ":memory:",
+      "SELECT NULL IN (),NULL NOT IN (),1 IN (NULL,2),1 NOT IN (NULL,2),2 IN (NULL,2),2 NOT IN (NULL,2),NULL IN (NULL),NULL NOT IN (NULL);"
+    ],
+    "input": "",
+    "stdout": "0,1,NULL,NULL,1,0,NULL,NULL\n",
+    "stderr": "",
+    "exitCode": 0
+  },
+  {
+    "args": [
+      "-quote",
+      ":memory:",
+      "CREATE TABLE t(n INTEGER,s TEXT); INSERT INTO t VALUES(7,'7'); SELECT n IN ('7'),s IN (7),(SELECT n FROM t) IN ('7'),(SELECT s FROM t) NOT IN (7) FROM t;"
+    ],
+    "input": "",
+    "stdout": "1,1,1,0\n",
+    "stderr": "",
+    "exitCode": 0
+  },
+  {
+    "args": [
+      "-quote",
+      ":memory:",
+      "CREATE TABLE t(s TEXT COLLATE NOCASE); INSERT INTO t VALUES('x'); SELECT s IN ('X'),'X' IN (s),'X' COLLATE NOCASE IN (s) FROM t;"
+    ],
+    "input": "",
+    "stdout": "1,0,1\n",
+    "stderr": "",
+    "exitCode": 0
+  },
+  {
+    "args": [
+      "-quote",
+      ":memory:",
+      "SELECT 1 IN (SELECT '1'),'1' IN (SELECT 1),NULL IN (SELECT 1 WHERE 0),NULL NOT IN (SELECT 1 WHERE 0);"
+    ],
+    "input": "",
+    "stdout": "0,0,0,1\n",
+    "stderr": "",
+    "exitCode": 0
+  },
+  {
+    "args": [
+      "-quote",
+      ":memory:",
+      "SELECT 1 IN (SELECT NULL),1 NOT IN (SELECT NULL),2 IN (SELECT NULL UNION ALL SELECT 2);"
+    ],
+    "input": "",
+    "stdout": "NULL,NULL,1\n",
+    "stderr": "",
+    "exitCode": 0
+  },
+  {
+    "args": [
+      "-quote",
+      ":memory:",
+      "CREATE TABLE t(n INTEGER,s TEXT); INSERT INTO t VALUES(7,'7'); SELECT '7' IN (SELECT n FROM t),7 IN (SELECT s FROM t),(SELECT n FROM t) IN (SELECT '7');"
+    ],
+    "input": "",
+    "stdout": "1,1,1\n",
+    "stderr": "",
+    "exitCode": 0
+  },
+  {
+    "args": [
+      "-quote",
+      ":memory:",
+      "SELECT 1 WHERE 1 IN ('1'); SELECT 1 WHERE 1 NOT IN ('1'); SELECT 1 WHERE 1 NOT IN (NULL);"
+    ],
+    "input": "",
+    "stdout": "1\n",
+    "stderr": "",
+    "exitCode": 0
+  },
+  {
+    "args": [
+      "-quote",
+      ":memory:",
+      "CREATE TABLE t(s TEXT COLLATE NOCASE); INSERT INTO t VALUES('x'); SELECT 'X' IN (SELECT s FROM t),'X' COLLATE BINARY IN (SELECT s FROM t),'X' COLLATE NOCASE IN (SELECT s FROM t);"
+    ],
+    "input": "",
+    "stdout": "1,0,1\n",
+    "stderr": "",
+    "exitCode": 0
+  },
+  {
+    "args": [
+      "-quote",
+      ":memory:",
+      "CREATE TABLE t(n INTEGER,s TEXT COLLATE NOCASE); INSERT INTO t VALUES(7,'x'); SELECT ('7','X') IN (SELECT n,s FROM t),(NULL,'no') IN (SELECT n,s FROM t),(NULL,'x') IN (SELECT n,s FROM t);"
+    ],
+    "input": "",
+    "stdout": "1,0,NULL\n",
+    "stderr": "",
+    "exitCode": 0
+  },
+  {
+    "args": [
+      "-quote",
+      ":memory:",
+      "SELECT (1,2) IN (SELECT '1',2),(1,NULL) IN (SELECT 2,NULL),(1,NULL) IN (SELECT 1,2);"
+    ],
+    "input": "",
+    "stdout": "0,0,NULL\n",
+    "stderr": "",
+    "exitCode": 0
+  },
+  {
+    "args": [
+      "-quote",
+      ":memory:",
+      "SELECT 1 IN (1,abs(-9223372036854775808));"
+    ],
+    "input": "",
+    "stdout": "1\n",
+    "stderr": "",
+    "exitCode": 0
+  }
+]

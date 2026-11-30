@@ -4921,19 +4921,18 @@ export class SqliteDatabase {
       yield* this.fireTriggers(tbl, "AFTER", "INSERT", undefined, candidate.data);
     }
 
+    const result = returningIdx !== -1
+      ? yield* this.evaluateReturning(
+          tbl,
+          affectedRows,
+          tokens.slice(returningIdx + 1),
+          positionalParams,
+          cteScope
+        )
+      : null;
     this.lastChanges = insertedCount;
     this.totalChanges += insertedCount;
-
-    if (returningIdx !== -1) {
-      return yield* this.evaluateReturning(
-        tbl,
-        affectedRows,
-        tokens.slice(returningIdx + 1),
-        positionalParams,
-        cteScope
-      );
-    }
-    return null;
+    return result;
   }
 
   private parseSetAssignments(tokens: Token[]): {
@@ -5213,19 +5212,18 @@ export class SqliteDatabase {
       yield* this.fireTriggers(tbl, "AFTER", "UPDATE", oldData, newData);
     }
 
+    const result = returningIdx !== -1
+      ? yield* this.evaluateReturning(
+          tbl,
+          affectedRows,
+          tokens.slice(returningIdx + 1),
+          positionalParams,
+          _cteScope
+        )
+      : null;
     this.lastChanges = updated;
     this.totalChanges += updated;
-
-    if (returningIdx !== -1) {
-      return yield* this.evaluateReturning(
-        tbl,
-        affectedRows,
-        tokens.slice(returningIdx + 1),
-        positionalParams,
-        _cteScope
-      );
-    }
-    return null;
+    return result;
   }
 
   private *executeDelete(
@@ -5326,19 +5324,18 @@ export class SqliteDatabase {
       yield* this.fireTriggers(tbl, "AFTER", "DELETE", row.data, undefined);
     }
 
+    const result = returningIdx !== -1
+      ? yield* this.evaluateReturning(
+          tbl,
+          deletedRows,
+          tokens.slice(returningIdx + 1),
+          positionalParams,
+          _cteScope
+        )
+      : null;
     this.lastChanges = isView ? 0 : deletedRows.length;
     this.totalChanges += this.lastChanges;
-
-    if (returningIdx !== -1) {
-      return yield* this.evaluateReturning(
-        tbl,
-        deletedRows,
-        tokens.slice(returningIdx + 1),
-        positionalParams,
-        _cteScope
-      );
-    }
-    return null;
+    return result;
   }
 
   private *evaluateReturning(

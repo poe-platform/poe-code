@@ -6,7 +6,7 @@ import {createSqlite3Command, evalSyncSqlite3} from "./index.js";
 import cases from "./change-counters-cases.json" with {type: "json"};
 
 // SQLite 3.43.2 native reference; prepare errors use the command's diagnostic format.
-for (const item of cases) test(`sqlite3 change counters: ${item.name}`, {todo: ["returning", "fk-trigger-totals"].includes(item.name) ? "Separate TypeScript counter timing defect" : false}, async () => {
+for (const item of cases) test(`sqlite3 change counters: ${item.name}`, {todo: item.name === "fk-trigger-totals" ? "Separate TypeScript counter timing defect" : false}, async () => {
   let stdout = "", stderr = "";
   const result = await createSqlite3Command().execute({
     command: "sqlite3", ...createCommandArguments(item.args),

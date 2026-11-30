@@ -927,8 +927,11 @@ fn alias_addition(
         .as_ref()
         .is_some_and(|style| style.alias.is_some())
     {
+        let mut right = right.clone();
+        aliases::retain_source(left, &mut right);
         match &*left.value {
             JVal::Null => Candidate {
+                source: right.source.clone(),
                 value: right.value.clone(),
                 style: right.style.clone(),
                 scalar_text: right.scalar_text.clone(),
@@ -939,7 +942,7 @@ fn alias_addition(
                 charge(&left.value, &mut remaining)?;
                 charge(&right.value, &mut remaining)?;
                 let result =
-                    left.assign(&[JVal::Number(items.len() as f64, None)], right, false)?;
+                    left.assign(&[JVal::Number(items.len() as f64, None)], &right, false)?;
                 if items.is_empty()
                     && let Some(style) = &result.style
                 {
@@ -973,6 +976,13 @@ fn alias_addition(
         }
         return Ok(None);
     };
+    aliases::retain_source(
+        &Candidate {
+            source: None,
+            ..result.clone()
+        },
+        &mut result,
+    );
     result.source = None;
     result.root = false;
     result.missing = false;

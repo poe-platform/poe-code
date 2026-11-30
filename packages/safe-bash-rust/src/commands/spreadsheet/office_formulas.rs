@@ -2642,6 +2642,12 @@ impl<'a> Calculation<'a> {
                     "DATE" | "TODAY" => FormatKind::Date.standard(),
                     "NOW" => FormatKind::DateTime.standard(),
                     "TIME" => FormatKind::Time.standard(),
+                    // Financial amount categories agree with IronCalc units.rs
+                    // and LibreOffice 24.8 interpr2.cxx. Explicit cell formats
+                    // still take precedence over this inferred editor format.
+                    "NPV" | "PV" | "FV" | "PMT" | "IPMT" | "PPMT" | "CUMIPMT"
+                    | "CUMPRINC" | "SLN" | "SYD" | "DB" | "DDB" | "VDB"
+                        if self.dynamic.is_some() => FormatKind::Currency.standard(),
                     "LET" | "IF" | "IFERROR" | "IFNA" | "CHOOSE" | "SUM" | "AVERAGE" | "MIN"
                     | "MAX" | "PRODUCT" | "SUM.XLSX" | "AVERAGE.XLSX" | "MIN.XLSX" | "MAX.XLSX"
                     | "PRODUCT.XLSX" | "AVERAGEA" | "MINA" | "MAXA" => self.result_format,

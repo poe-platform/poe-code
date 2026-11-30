@@ -92,3 +92,25 @@ fn jq_multiplication_keeps_json_number_and_string_semantics() {
         assert!(!result.used_typescript_bridge);
     }
 }
+
+#[test]
+fn yq_alias_repetition_is_bounded_before_allocation() {
+    let (mut shell, _) = Shell::with_memory_fs();
+    shell.set_limits(safe_bash_rust::ShellLimits {
+        max_memory_bytes: 4096,
+        ..Default::default()
+    });
+    let result = shell
+        .exec_with_options(
+            "yq '1000000 * .b'",
+            ExecOptions {
+                stdin: Some("a: &n 7\nb: *n\n".into()),
+                ..Default::default()
+            },
+        )
+        .unwrap();
+    assert_ne!(result.exit_code, 0);
+    assert!(result.stdout.is_empty());
+    assert!(result.stderr.contains("maxValueBytes"), "{result:?}");
+    assert!(!result.used_typescript_bridge);
+}

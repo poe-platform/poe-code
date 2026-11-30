@@ -19,3 +19,14 @@ for (const item of cases) for (const saved of [false, true]) test(`yq alias mult
   assert.deepEqual([result.exitCode, stdout, stderr], [item.exitCode, saved ? "" : item.stdout, item.stderr]);
   if (saved) assert.equal(new TextDecoder().decode(await fs.readFile("/data.yaml")), item.exitCode ? item.input : item.stdout);
 });
+
+test("yq alias repetition is bounded before allocation", async () => {
+  let stdout = "", stderr = "";
+  const result = await createYqCommand({limits: {maxScalarBytes: 16}}).execute({
+    command: "yq", ...createCommandArguments(["1000000 * .b"]), cwd: "/", env: {}, fs: createMemoryFileSystem(),
+    stdin: toByteSource("a: &n 7\nb: *n\n"), signal: new AbortController().signal,
+    stdout: {async write(bytes) {stdout += new TextDecoder().decode(bytes);}},
+    stderr: {async write(bytes) {stderr += new TextDecoder().decode(bytes);}},
+  });
+  assert.deepEqual([result.exitCode, stdout, stderr], [1, "", "Error: yq limit exceeded: maxScalarBytes\n"]);
+});

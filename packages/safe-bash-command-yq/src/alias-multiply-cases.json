@@ -466,5 +466,545 @@
     "exitCode": 0,
     "stdout": "1.3835058055282164e+19\n",
     "stderr": ""
+  },
+  {
+    "input": "a: &n 7\nb: *n\n",
+    "args": [
+      "--",
+      ".b * 2"
+    ],
+    "exitCode": 1,
+    "stdout": "",
+    "stderr": "Error: strconv.ParseInt: parsing \"n\": invalid syntax\n"
+  },
+  {
+    "input": "a: &n 7\nb: *n\n",
+    "args": [
+      "--",
+      "2 * .b"
+    ],
+    "exitCode": 0,
+    "stdout": "*nn\n",
+    "stderr": ""
+  },
+  {
+    "input": "a: &n 7\nb: *n\n",
+    "args": [
+      "--",
+      ".b * 1.5"
+    ],
+    "exitCode": 1,
+    "stdout": "",
+    "stderr": "Error: cannot multiply  with !!float\n"
+  },
+  {
+    "input": "a: &n 7\nb: *n\n",
+    "args": [
+      "--",
+      "1.5 * .b"
+    ],
+    "exitCode": 1,
+    "stdout": "",
+    "stderr": "Error: cannot multiply !!float with \n"
+  },
+  {
+    "input": "a: &2 7\nb: *2\n",
+    "args": [
+      "--",
+      ".b * 2"
+    ],
+    "exitCode": 0,
+    "stdout": "4\n",
+    "stderr": ""
+  },
+  {
+    "input": "a: &2 7\nb: *2\n",
+    "args": [
+      "--",
+      "2 * .b"
+    ],
+    "exitCode": 0,
+    "stdout": "4\n",
+    "stderr": ""
+  },
+  {
+    "input": "a: &2 7\nb: *2\n",
+    "args": [
+      "--",
+      ".b * 1.5"
+    ],
+    "exitCode": 0,
+    "stdout": "3\n",
+    "stderr": ""
+  },
+  {
+    "input": "a: &2 7\nb: *2\n",
+    "args": [
+      "--",
+      "1.5 * .b"
+    ],
+    "exitCode": 0,
+    "stdout": "3\n",
+    "stderr": ""
+  },
+  {
+    "input": "a: &1.5 7\nb: *1.5\n",
+    "args": [
+      "--",
+      ".b * 2"
+    ],
+    "exitCode": 0,
+    "stdout": "3\n",
+    "stderr": ""
+  },
+  {
+    "input": "a: &1.5 7\nb: *1.5\n",
+    "args": [
+      "--",
+      "2 * .b"
+    ],
+    "exitCode": 0,
+    "stdout": "3\n",
+    "stderr": ""
+  },
+  {
+    "input": "a: &1.5 7\nb: *1.5\n",
+    "args": [
+      "--",
+      ".b * 1.5"
+    ],
+    "exitCode": 0,
+    "stdout": "2.25\n",
+    "stderr": ""
+  },
+  {
+    "input": "a: &1.5 7\nb: *1.5\n",
+    "args": [
+      "--",
+      "1.5 * .b"
+    ],
+    "exitCode": 0,
+    "stdout": "2.25\n",
+    "stderr": ""
+  },
+  {
+    "input": "a: &0x2 7\nb: *0x2\n",
+    "args": [
+      "--",
+      ".b * 2"
+    ],
+    "exitCode": 0,
+    "stdout": "0x4\n",
+    "stderr": ""
+  },
+  {
+    "input": "a: &0x2 7\nb: *0x2\n",
+    "args": [
+      "--",
+      "2 * .b"
+    ],
+    "exitCode": 0,
+    "stdout": "4\n",
+    "stderr": ""
+  },
+  {
+    "input": "a: &0x2 7\nb: *0x2\n",
+    "args": [
+      "--",
+      ".b * 1.5"
+    ],
+    "exitCode": 1,
+    "stdout": "",
+    "stderr": "Error: strconv.ParseFloat: parsing \"0x2\": invalid syntax\n"
+  },
+  {
+    "input": "a: &0x2 7\nb: *0x2\n",
+    "args": [
+      "--",
+      "1.5 * .b"
+    ],
+    "exitCode": 1,
+    "stdout": "",
+    "stderr": "Error: strconv.ParseFloat: parsing \"0x2\": invalid syntax\n"
+  },
+  {
+    "input": "a: &-2 7\nb: *-2\n",
+    "args": [
+      "--",
+      ".b * 2"
+    ],
+    "exitCode": 0,
+    "stdout": "-4\n",
+    "stderr": ""
+  },
+  {
+    "input": "a: &-2 7\nb: *-2\n",
+    "args": [
+      "--",
+      "2 * .b"
+    ],
+    "exitCode": 0,
+    "stdout": "-4\n",
+    "stderr": ""
+  },
+  {
+    "input": "a: &-2 7\nb: *-2\n",
+    "args": [
+      "--",
+      ".b * 1.5"
+    ],
+    "exitCode": 0,
+    "stdout": "-3\n",
+    "stderr": ""
+  },
+  {
+    "input": "a: &-2 7\nb: *-2\n",
+    "args": [
+      "--",
+      "1.5 * .b"
+    ],
+    "exitCode": 0,
+    "stdout": "-3\n",
+    "stderr": ""
+  },
+  {
+    "input": "a: &n !!null \"null\"\nb: *n\n",
+    "args": [
+      "--",
+      ".b * 2"
+    ],
+    "exitCode": 1,
+    "stdout": "",
+    "stderr": "Error: strconv.ParseInt: parsing \"n\": invalid syntax\n"
+  },
+  {
+    "input": "a: &n !!null \"null\"\nb: *n\n",
+    "args": [
+      "--",
+      "2 * .b"
+    ],
+    "exitCode": 0,
+    "stdout": "*nn\n",
+    "stderr": ""
+  },
+  {
+    "input": "a: &n !!null \"null\"\nb: *n\n",
+    "args": [
+      "--",
+      ".b * 1.5"
+    ],
+    "exitCode": 1,
+    "stdout": "",
+    "stderr": "Error: cannot multiply  with !!float\n"
+  },
+  {
+    "input": "a: &n !!null \"null\"\nb: *n\n",
+    "args": [
+      "--",
+      "1.5 * .b"
+    ],
+    "exitCode": 1,
+    "stdout": "",
+    "stderr": "Error: cannot multiply !!float with \n"
+  },
+  {
+    "input": "a: &2 !!null \"null\"\nb: *2\n",
+    "args": [
+      "--",
+      ".b * 2"
+    ],
+    "exitCode": 0,
+    "stdout": "4\n",
+    "stderr": ""
+  },
+  {
+    "input": "a: &2 !!null \"null\"\nb: *2\n",
+    "args": [
+      "--",
+      "2 * .b"
+    ],
+    "exitCode": 0,
+    "stdout": "4\n",
+    "stderr": ""
+  },
+  {
+    "input": "a: &2 !!null \"null\"\nb: *2\n",
+    "args": [
+      "--",
+      ".b * 1.5"
+    ],
+    "exitCode": 0,
+    "stdout": "3\n",
+    "stderr": ""
+  },
+  {
+    "input": "a: &2 !!null \"null\"\nb: *2\n",
+    "args": [
+      "--",
+      "1.5 * .b"
+    ],
+    "exitCode": 0,
+    "stdout": "3\n",
+    "stderr": ""
+  },
+  {
+    "input": "a: &1.5 !!null \"null\"\nb: *1.5\n",
+    "args": [
+      "--",
+      ".b * 2"
+    ],
+    "exitCode": 0,
+    "stdout": "3\n",
+    "stderr": ""
+  },
+  {
+    "input": "a: &1.5 !!null \"null\"\nb: *1.5\n",
+    "args": [
+      "--",
+      "2 * .b"
+    ],
+    "exitCode": 0,
+    "stdout": "3\n",
+    "stderr": ""
+  },
+  {
+    "input": "a: &1.5 !!null \"null\"\nb: *1.5\n",
+    "args": [
+      "--",
+      ".b * 1.5"
+    ],
+    "exitCode": 0,
+    "stdout": "2.25\n",
+    "stderr": ""
+  },
+  {
+    "input": "a: &1.5 !!null \"null\"\nb: *1.5\n",
+    "args": [
+      "--",
+      "1.5 * .b"
+    ],
+    "exitCode": 0,
+    "stdout": "2.25\n",
+    "stderr": ""
+  },
+  {
+    "input": "a: &0x2 !!null \"null\"\nb: *0x2\n",
+    "args": [
+      "--",
+      ".b * 2"
+    ],
+    "exitCode": 0,
+    "stdout": "0x4\n",
+    "stderr": ""
+  },
+  {
+    "input": "a: &0x2 !!null \"null\"\nb: *0x2\n",
+    "args": [
+      "--",
+      "2 * .b"
+    ],
+    "exitCode": 0,
+    "stdout": "4\n",
+    "stderr": ""
+  },
+  {
+    "input": "a: &0x2 !!null \"null\"\nb: *0x2\n",
+    "args": [
+      "--",
+      ".b * 1.5"
+    ],
+    "exitCode": 1,
+    "stdout": "",
+    "stderr": "Error: strconv.ParseFloat: parsing \"0x2\": invalid syntax\n"
+  },
+  {
+    "input": "a: &0x2 !!null \"null\"\nb: *0x2\n",
+    "args": [
+      "--",
+      "1.5 * .b"
+    ],
+    "exitCode": 1,
+    "stdout": "",
+    "stderr": "Error: strconv.ParseFloat: parsing \"0x2\": invalid syntax\n"
+  },
+  {
+    "input": "a: &-2 !!null \"null\"\nb: *-2\n",
+    "args": [
+      "--",
+      ".b * 2"
+    ],
+    "exitCode": 0,
+    "stdout": "-4\n",
+    "stderr": ""
+  },
+  {
+    "input": "a: &-2 !!null \"null\"\nb: *-2\n",
+    "args": [
+      "--",
+      "2 * .b"
+    ],
+    "exitCode": 0,
+    "stdout": "-4\n",
+    "stderr": ""
+  },
+  {
+    "input": "a: &-2 !!null \"null\"\nb: *-2\n",
+    "args": [
+      "--",
+      ".b * 1.5"
+    ],
+    "exitCode": 0,
+    "stdout": "-3\n",
+    "stderr": ""
+  },
+  {
+    "input": "a: &-2 !!null \"null\"\nb: *-2\n",
+    "args": [
+      "--",
+      "1.5 * .b"
+    ],
+    "exitCode": 0,
+    "stdout": "-3\n",
+    "stderr": ""
+  },
+  {
+    "input": "a: &n 7\nb: *n\n",
+    "args": [
+      "--",
+      "0 * .b"
+    ],
+    "exitCode": 1,
+    "stdout": "",
+    "stderr": "Error: yaml: alias value must not be empty\n"
+  },
+  {
+    "input": "a: &n 7\nb: *n\n",
+    "args": [
+      "--",
+      "-2 * .b"
+    ],
+    "exitCode": 1,
+    "stdout": "",
+    "stderr": "Error: cannot repeat string by a negative number (-2)\n"
+  },
+  {
+    "input": "a: &2 7\nb: *2\n",
+    "args": [
+      "--",
+      ".b *= 2"
+    ],
+    "exitCode": 0,
+    "stdout": "a: &2 7\nb: 4\n",
+    "stderr": ""
+  },
+  {
+    "input": "a: &n 7\nb: *n\n",
+    "args": [
+      "--",
+      ".b *= 2"
+    ],
+    "exitCode": 1,
+    "stdout": "",
+    "stderr": "Error: strconv.ParseInt: parsing \"n\": invalid syntax\n"
+  },
+  {
+    "input": "a: &02 7\nb: *02\n",
+    "args": [
+      "--",
+      ".b * 2"
+    ],
+    "exitCode": 0,
+    "stdout": "4\n",
+    "stderr": ""
+  },
+  {
+    "input": "a: &02 7\nb: *02\n",
+    "args": [
+      "--",
+      "2 * .b"
+    ],
+    "exitCode": 0,
+    "stdout": "4\n",
+    "stderr": ""
+  },
+  {
+    "input": "a: &02 7\nb: *02\n",
+    "args": [
+      "--",
+      ".b * 1.5"
+    ],
+    "exitCode": 0,
+    "stdout": "3\n",
+    "stderr": ""
+  },
+  {
+    "input": "a: &02 7\nb: *02\n",
+    "args": [
+      "--",
+      "1.5 * .b"
+    ],
+    "exitCode": 0,
+    "stdout": "3\n",
+    "stderr": ""
+  },
+  {
+    "input": "a: &9223372036854775808 7\nb: *9223372036854775808\n",
+    "args": [
+      "--",
+      ".b * 2"
+    ],
+    "exitCode": 1,
+    "stdout": "",
+    "stderr": "Error: strconv.ParseInt: parsing \"9223372036854775808\": value out of range\n"
+  },
+  {
+    "input": "a: &9223372036854775808 7\nb: *9223372036854775808\n",
+    "args": [
+      "--",
+      "2 * .b"
+    ],
+    "exitCode": 1,
+    "stdout": "",
+    "stderr": "Error: strconv.ParseInt: parsing \"9223372036854775808\": value out of range\n"
+  },
+  {
+    "input": "a: &9223372036854775808 7\nb: *9223372036854775808\n",
+    "args": [
+      "--",
+      ".b * 1.5"
+    ],
+    "exitCode": 0,
+    "stdout": "1.3835058055282164e+19\n",
+    "stderr": ""
+  },
+  {
+    "input": "a: &9223372036854775808 7\nb: *9223372036854775808\n",
+    "args": [
+      "--",
+      "1.5 * .b"
+    ],
+    "exitCode": 0,
+    "stdout": "1.3835058055282164e+19\n",
+    "stderr": ""
+  },
+  {
+    "input": "a: &2 7\nb: *2\n",
+    "args": [
+      "--",
+      "\"ab\" * .b"
+    ],
+    "exitCode": 0,
+    "stdout": "abab\n",
+    "stderr": ""
+  },
+  {
+    "input": "a: &2 7\nb: *2\n",
+    "args": [
+      "--",
+      ".b * \"ab\""
+    ],
+    "exitCode": 0,
+    "stdout": "abab\n",
+    "stderr": ""
   }
 ]

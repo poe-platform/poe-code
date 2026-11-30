@@ -22190,7 +22190,7 @@ export async function runMogrifyCli(argv: readonly string[], files: Map<string, 
                 if (staging) await files.filesystem.mkdir(staging, { signal: active, mode: 0o700 });
                 const output = staging ? `${staging}/${target.slice(target.lastIndexOf("/") + 1)}` : undefined;
                 const conversionArgs = output ? [...args.slice(0, -1), output] : args;
-                const result = await runImageCli(conversionArgs, { ...conversionInput, inputBudget: { check(total) { files.inputBudget?.check(accounted + total); current = total; } } }, undefined, active);
+                const result = await runConversionCli(conversionArgs, { ...conversionInput, inputBudget: { check(total) { files.inputBudget?.check(accounted + total); current = total; } } }, undefined, active);
                 combined.stdout += result.stdout;
                 if (files.stderr) await writeIdentifyText(files.stderr, result.stderr, active);
                 else combined.stderr += result.stderr;

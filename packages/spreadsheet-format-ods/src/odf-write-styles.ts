@@ -245,7 +245,9 @@ export function odfPrintProperties(records: readonly ImportedValue[], xml: Retur
     if (v?.name === "orientation" && typeof v.text === "string") properties["style:print-orientation"] = v.text;
     if (v?.name === "Margins") for (const margin of odfChildren(n)) {
       const side = odfObject(margin)?.name, a = odfAttributes(margin);
-      if (typeof side === "string" && ["top", "bottom", "left", "right"].includes(side) && a.Points) properties["fo:margin-" + side] = a.Points + "pt";
+      // Keep implicit Calc defaults implicit so read/write cycles reuse page styles.
+      if (typeof side === "string" && ["top", "bottom", "left", "right"].includes(side) && a.Points && Number(a.Points) !== 2 * 72 / 2.54)
+        properties["fo:margin-" + side] = a.Points + "pt";
     }
     if (v?.name === "Scale") {
       if (a.type === "fit") {

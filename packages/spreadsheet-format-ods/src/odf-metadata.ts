@@ -17,6 +17,7 @@ const ns = {
   text: [urn + "text:1.0", "http://openoffice.org/2000/text"],
   style: [urn + "style:1.0", "http://openoffice.org/2000/style"],
   fo: [urn + "xsl-fo-compatible:1.0", "http://www.w3.org/1999/XSL/Format"],
+  svg: [urn + "svg-compatible:1.0", "http://www.w3.org/2000/svg"],
   dc: ["http://purl.org/dc/elements/1.1/"], xlink: ["http://www.w3.org/1999/xlink"],
   gnm: ["http://www.gnumeric.org/odf-extension/1.0"],
   calcext: ["urn:org:documentfoundation:names:experimental:calc:xmlns:calcext:1.0"]
@@ -182,6 +183,8 @@ export async function odfSheetMetadata(sheet: XmlElement, charge: (n?: number) =
   function paragraphs(node: XmlElement | undefined): string {
     return (node?.children ?? []).filter(n => ns.text.includes(n.namespace) && n.localName === "p").map(headerText).join("\n");
   }
+  const layout = styles.find(n => ["page-layout", "page-master"].includes(n.localName) && attr(n, "name", "style") === attr(master, "page-layout-name", "style"));
+  const heights = { header: 0, footer: 0 };
   for (const [kind, name] of [["header", "Header"], ["footer", "Footer"]] as const) {
     const content = master?.children.find(n => ns.style.includes(n.namespace) && n.localName === kind);
     const regions = { Left: "", Middle: "", Right: "" };
@@ -191,19 +194,39 @@ export async function odfSheetMetadata(sheet: XmlElement, charge: (n?: number) =
         const node = content.children.find(n => ns.style.includes(n.namespace) && n.localName === region);
         if (node) regions[key] = paragraphs(node);
       }
+      const style = layout?.children.find(n => ns.style.includes(n.namespace) && n.localName === kind + "-style");
+      const properties = style?.children.find(n => ns.style.includes(n.namespace) && n.localName === "header-footer-properties");
+      const minimum = distance(attr(properties, "min-height", "fo")) ?? 0.75 * 72 / 2.54;
+      const fixed = distance(attr(properties, "height", "svg"));
+      // XLSX's unformatted header text uses 10pt lines. Regions share vertical space.
+      const textHeight = Math.max(...Object.values(regions).map(text => text ? text.split("\n").length * 10 : 0));
+      let height = fixed ?? textHeight;
+      let gap = distance(attr(properties, kind === "header" ? "margin-bottom" : "margin-top", "fo")) ?? 0;
+      if (["true", "1"].includes(attr(properties, "dynamic-spacing", "style") ?? "")) {
+        if (fixed === undefined) height = Math.max(minimum, height);
+        gap = Math.max(0, gap - Math.max(0, height - minimum));
+        heights[kind] = height + gap;
+      } else {
+        // Calc's minimum includes the gap; a fixed height excludes it.
+        heights[kind] = fixed === undefined ? Math.max(minimum, height + gap) : height + gap;
+      }
     }
     // Explicit blank records prevent an exporter's default decorations from appearing.
     print.push(gnode(name, regions));
   }
-  const layout = styles.find(n => ["page-layout", "page-master"].includes(n.localName) && attr(n, "name", "style") === attr(master, "page-layout-name", "style"));
   for (const p of layout?.children ?? []) {
     charge();
+    if (!ns.style.includes(p.namespace) || !["page-layout-properties", "properties"].includes(p.localName)) continue;
     const orientation = attr(p, "print-orientation", "style"); if (orientation === "portrait" || orientation === "landscape") print.push(gnode("orientation", {}, [], orientation));
     const margins: Record<string, number> = {};
     for (const side of ["top", "bottom", "left", "right"]) {
-      const points = distance(attr(p, "margin-" + side, "fo") ?? attr(p, "margin", "fo")); if (points !== undefined) margins[side] = points;
+      margins[side] = distance(attr(p, "margin-" + side, "fo") ?? attr(p, "margin", "fo")) ?? 2 * 72 / 2.54;
     }
-    if (Object.keys(margins).length) print.push(gnode("Margins", {}, Object.entries(margins).map(([name, Points]) => gnode(name, { Points, PrefUnit: "cm" }))));
+    margins.header = margins.top!;
+    margins.footer = margins.bottom!;
+    margins.top! += heights.header;
+    margins.bottom! += heights.footer;
+    print.push(gnode("Margins", {}, Object.entries(margins).map(([name, Points]) => gnode(name, { Points, PrefUnit: "cm" }))));
     const pages = attr(p, "scale-to-pages", "style");
     const x = attr(p, "scale-to-X", "style") ?? attr(p, "scale-to-X", "gnm") ?? pages,
       y = attr(p, "scale-to-Y", "style") ?? attr(p, "scale-to-Y", "gnm") ?? pages, scale = attr(p, "scale-to", "style");

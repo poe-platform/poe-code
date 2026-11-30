@@ -10,7 +10,7 @@ import {encodeTiffFloatSamples} from "./tiff-float.js";
 import { BmpRleEncoder } from "./bmp-rle-encoder.js";
 import {BmpPalette} from "./bmp-palette.js";
 import {BmpRle,bmpRlePacketSize} from "./bmp-rle.js";
-import {tiffLabToRgb} from "./tiff-lab.js";
+import {tiffLabSamples,tiffLabToRgb} from "./tiff-lab.js";
 import {tiffYCbCrToRgb} from "./tiff-ycbcr.js";
 import {readTiffFloat} from "./tiff-float.js";
 import {createTiffCompressor,tiffReversedBytes} from "./tiff-compression.js";
@@ -623,7 +623,7 @@ function decodeTiffLzw(src: Uint8Array, expectedLen: number): Uint8Array {
   return out;
 }
 
-export function decodeTiffImage(bytes: Uint8Array, page = 0): RgbaImage {
+export function decodeTiffImage(bytes: Uint8Array, page = 0): RgbaImage & { magickColorspace?: "CIELab" } {
   const le = bytes[0] === 0x49;
   const view = new DataView(bytes.buffer, bytes.byteOffset, bytes.byteLength);
   const steps = tiffPageSteps(bytes.length, page);
@@ -897,7 +897,7 @@ export function decodeTiffImage(bytes: Uint8Array, page = 0): RgbaImage {
   const hasAlpha = samplesPerPixel > colorSamples && (extraSample === undefined || extraSample === 1 || extraSample === 2);
   const rgba = new Uint8Array(width * height * 4);
   const data16 = bitsPerSample === 16 && sampleFormat !== 3 ? new Uint16Array(rgba.length) : undefined;
-  const hueSamples = cmyk ? new Float64Array(rgba.length) : undefined;
+  const hueSamples = cmyk || photometric === 8 ? new Float64Array(rgba.length) : undefined;
   const evaluateSamples = sampleFormat === 3 ? new Float64Array(rgba.length) : undefined;
   if (evaluateSamples) properties["quantum:format"] = "floating-point";
   for (const target of evaluateSamples ? [evaluateSamples] : data16 ? [rgba, data16] : [rgba]) {
@@ -922,9 +922,13 @@ export function decodeTiffImage(bytes: Uint8Array, page = 0): RgbaImage {
         target.set(tiffYCbCrToRgb(readSample(i, 0, high), readSample(i, 1, high), readSample(i, 2, high), max), i * 4);
         target[i * 4 + 3] = hasAlpha ? readSample(i, 3, high) : max;
       } else if (photometric === 8 && samplesPerPixel >= 3) {
-        const rgb = tiffLabToRgb(readSample(i, 0, high), readSample(i, 1, high), readSample(i, 2, high), max);
-        target.set(rgb, i * 4);
-        target[i * 4 + 3] = hasAlpha ? readSample(i, 3, high) : max;
+        const alpha = hasAlpha ? readSample(i, 3, high) : max;
+        const scale = hasAlpha && extraSample === 1 ? max / Math.max(alpha, Number.EPSILON) : 1;
+        const l = readSample(i, 0, high) * scale, a = readSample(i, 1, high) * scale, b = readSample(i, 2, high) * scale;
+        hueSamples!.set(tiffLabSamples(l, a, b, max), i * 4);
+        hueSamples![i * 4 + 3] = alpha / max;
+        target.set(tiffLabToRgb(l, a, b, max), i * 4);
+        target[i * 4 + 3] = alpha;
       } else if (colorSamples === 1 && !hasAlpha) {
         let g = readSample(i, 0, high);
         if (photometric === 0) g = max - g;
@@ -945,7 +949,7 @@ export function decodeTiffImage(bytes: Uint8Array, page = 0): RgbaImage {
         target[i * 4 + 2] = readSample(i, 2, high);
         target[i * 4 + 3] = hasAlpha ? readSample(i, 3, high) : max;
       }
-      if (!cmyk && hasAlpha && extraSample === 1) {
+      if (!cmyk && photometric !== 8 && hasAlpha && extraSample === 1) {
         const alpha = target[i * 4 + 3]!;
         for (let c = 0; c < 3; c++) target[i * 4 + c] = sampleFormat === 3 ? target[i * 4 + c]! * max / Math.max(alpha, Number.EPSILON) : Math.min(max, Math.round(target[i * 4 + c]! * max / Math.max(alpha, Number.EPSILON)));
       }
@@ -975,6 +979,7 @@ export function decodeTiffImage(bytes: Uint8Array, page = 0): RgbaImage {
     ...(icc === undefined ? {} : { icc }),
     ...(iptc === undefined ? {} : { iptc }),
     ...(hueSamples ? { hueSamples } : {}),
+    ...(photometric === 8 ? { magickColorspace: "CIELab" as const } : {}),
     ...(evaluateSamples ? { evaluateSamples } : {}),
     ...(metaChannels.length ? { metaChannels } : {}),
     ...(data16 ? {data16} : {}),

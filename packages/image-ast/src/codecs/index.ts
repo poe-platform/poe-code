@@ -274,6 +274,7 @@ export function readImageMetadata(
         ...(decoded.properties ? {properties:decoded.properties} : {}),
         format: "tiff",
         tiffCompression: decoded.tiffCompression,
+        ...(decoded.magickColorspace ? { magickColorspace: decoded.magickColorspace } : {}),
         ...(decoded.pages === undefined ? {} : {pages: decoded.pages}),
         width: decoded.width,
         height: decoded.height,

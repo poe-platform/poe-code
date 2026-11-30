@@ -3,7 +3,7 @@ import {normalizeTiffIptc} from "./iptc.js";
 import {tiffTextProperties,tiffPhotometricNames} from "./tiff-properties.js";
 import {decodeCcittFaxChunks} from "@poe-code/pdf-ast";
 import {tiffPageSteps} from "./tiff-pages.js";
-import {tiffLabToRgb} from "./tiff-lab.js";
+import {tiffLabSamples,tiffLabToRgb} from "./tiff-lab.js";
 import {tiffYCbCrToRgb} from "./tiff-ycbcr.js";
 import {readTiffFloat} from "./tiff-float.js";
 import {BackingArena} from "./backing-arena.js";
@@ -72,7 +72,7 @@ async function* packBits(readByte:(at:number)=>Promise<number>,start:number,leng
 }
 
 /** Classic TIFF and BigTIFF strips/tiles and tags stay in the caller's source and scratch storage. */
-export async function decodeTiffToStorage(source:ImageByteSource,storage:ImageByteStorage,signal:AbortSignal,options?:SharpInputOptions):Promise<StoredRgbaImage> {
+export async function decodeTiffToStorage(source:ImageByteSource,storage:ImageByteStorage,signal:AbortSignal,options?:SharpInputOptions):Promise<StoredRgbaImage & {magickColorspace?:"CIELab"}> {
  signal.throwIfAborted();const reader=new SourceBytes(source,signal,"TIFF");
  const byte=async(at:number)=>{const value=await reader.at(at);if(value===undefined)throw new RangeError("Truncated TIFF directory");return value;};
  const le=(await byte(0))===73;
@@ -322,7 +322,7 @@ export async function decodeTiffToStorage(source:ImageByteSource,storage:ImageBy
  const storedEvaluateSamples=sampleFormat===3?allocate(width*height*32):undefined;
  const evaluated=new Float64Array(storedEvaluateSamples===undefined?0:512);
  let evaluatedUsed=0,evaluatedOffset=0;
- const storedHueSamples=cmyk&&!meta?allocate(width*height*32):undefined;
+ const storedHueSamples=(cmyk||photometric===8)&&!meta?allocate(width*height*32):undefined;
  const inks=new Float64Array(storedHueSamples===undefined?0:2048);
  for(const high of storedData16?[false,true]:[false]) {
   const max=high?65535:255,buffer=new Uint16Array(2048);
@@ -361,7 +361,16 @@ export async function decodeTiffToStorage(source:ImageByteSource,storage:ImageBy
    }
    else if(colorSamples===1){const gray=straight(photometric===0?max-r:r);await pixel(gray,gray,gray,alpha);}
    else if(photometric===6&&compression!==6&&compression!==7){const rgb=tiffYCbCrToRgb(r,await readSample(base+channelStep,high),await readSample(base+channelStep*2,high),max);await pixel(straight(rgb[0]),straight(rgb[1]),straight(rgb[2]),alpha);}
-   else if(photometric===8){const rgb=tiffLabToRgb(r,await readSample(base+channelStep,high),await readSample(base+channelStep*2,high),max);await pixel(straight(rgb[0]),straight(rgb[1]),straight(rgb[2]),alpha);}
+   else if(photometric===8){
+    const scale=hasAlpha&&extraSample===1?max/Math.max(alpha,Number.EPSILON):1;
+    const l=r*scale,a=(await readSample(base+channelStep,high))*scale,b=(await readSample(base+channelStep*2,high))*scale;
+    if(storedHueSamples!==undefined&&(high||!storedData16)){
+     const offset=(i*4)%inks.length;
+     inks.set(tiffLabSamples(l,a,b,max),offset);inks[offset+3]=alpha/max;
+     if(offset+4===inks.length||i+1===width*height)await write(storedHueSamples+(i*4-offset)*8,new Uint8Array(inks.buffer,0,(offset+4)*8));
+    }
+    const rgb=tiffLabToRgb(l,a,b,max);await pixel(rgb[0],rgb[1],rgb[2],alpha);
+   }
    else await pixel(straight(r),straight(await readSample(base+channelStep,high)),straight(await readSample(base+channelStep*2,high)),alpha);
   }
   if(high&&used)await write(storedData16!.position+offset,new Uint8Array(buffer.buffer,0,used*2));
@@ -370,5 +379,5 @@ export async function decodeTiffToStorage(source:ImageByteSource,storage:ImageBy
  images.push({...await output.finish(),...(storedEvaluateSamples===undefined?{}:{storedEvaluateSamples}),...(storedData16?{storedData16}:{}),...(storedHueSamples===undefined?{}:{storedHueSamples})});
  }
  const [image,...storedMetaChannels]=images;
- return {...image!,...(storedMetaChannels.length?{storedMetaChannels}:{})};
+ return {...image!,...(photometric===8?{magickColorspace:"CIELab" as const}:{}),...(storedMetaChannels.length?{storedMetaChannels}:{})};
 }

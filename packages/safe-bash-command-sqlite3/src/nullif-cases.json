@@ -1,0 +1,519 @@
+[
+  {
+    "name": "literal '1', 1",
+    "args": [
+      ":memory:",
+      "SELECT nullif('1',1),typeof(nullif('1',1)),hex(nullif('1',1));"
+    ],
+    "input": "",
+    "stdout": "1|text|31\n",
+    "stderr": "",
+    "exitCode": 0
+  },
+  {
+    "name": "literal 1, '1'",
+    "args": [
+      ":memory:",
+      "SELECT nullif(1,'1'),typeof(nullif(1,'1')),hex(nullif(1,'1'));"
+    ],
+    "input": "",
+    "stdout": "1|integer|31\n",
+    "stderr": "",
+    "exitCode": 0
+  },
+  {
+    "name": "literal 1, 1.0",
+    "args": [
+      ":memory:",
+      "SELECT nullif(1,1.0),typeof(nullif(1,1.0)),hex(nullif(1,1.0));"
+    ],
+    "input": "",
+    "stdout": "|null|\n",
+    "stderr": "",
+    "exitCode": 0
+  },
+  {
+    "name": "literal 1.0, 1",
+    "args": [
+      ":memory:",
+      "SELECT nullif(1.0,1),typeof(nullif(1.0,1)),hex(nullif(1.0,1));"
+    ],
+    "input": "",
+    "stdout": "|null|\n",
+    "stderr": "",
+    "exitCode": 0
+  },
+  {
+    "name": "literal 1.5, 2",
+    "args": [
+      ":memory:",
+      "SELECT nullif(1.5,2),typeof(nullif(1.5,2)),hex(nullif(1.5,2));"
+    ],
+    "input": "",
+    "stdout": "1.5|real|312E35\n",
+    "stderr": "",
+    "exitCode": 0
+  },
+  {
+    "name": "literal '001', 1",
+    "args": [
+      ":memory:",
+      "SELECT nullif('001',1),typeof(nullif('001',1)),hex(nullif('001',1));"
+    ],
+    "input": "",
+    "stdout": "001|text|303031\n",
+    "stderr": "",
+    "exitCode": 0
+  },
+  {
+    "name": "literal 'a', 'b'",
+    "args": [
+      ":memory:",
+      "SELECT nullif('a','b'),typeof(nullif('a','b')),hex(nullif('a','b'));"
+    ],
+    "input": "",
+    "stdout": "a|text|61\n",
+    "stderr": "",
+    "exitCode": 0
+  },
+  {
+    "name": "literal X'31', '1'",
+    "args": [
+      ":memory:",
+      "SELECT nullif(X'31','1'),typeof(nullif(X'31','1')),hex(nullif(X'31','1'));"
+    ],
+    "input": "",
+    "stdout": "1|blob|31\n",
+    "stderr": "",
+    "exitCode": 0
+  },
+  {
+    "name": "literal '1', X'31'",
+    "args": [
+      ":memory:",
+      "SELECT nullif('1',X'31'),typeof(nullif('1',X'31')),hex(nullif('1',X'31'));"
+    ],
+    "input": "",
+    "stdout": "1|text|31\n",
+    "stderr": "",
+    "exitCode": 0
+  },
+  {
+    "name": "literal X'31', 1",
+    "args": [
+      ":memory:",
+      "SELECT nullif(X'31',1),typeof(nullif(X'31',1)),hex(nullif(X'31',1));"
+    ],
+    "input": "",
+    "stdout": "1|blob|31\n",
+    "stderr": "",
+    "exitCode": 0
+  },
+  {
+    "name": "literal X'31', X'31'",
+    "args": [
+      ":memory:",
+      "SELECT nullif(X'31',X'31'),typeof(nullif(X'31',X'31')),hex(nullif(X'31',X'31'));"
+    ],
+    "input": "",
+    "stdout": "|null|\n",
+    "stderr": "",
+    "exitCode": 0
+  },
+  {
+    "name": "literal X'31', X'32'",
+    "args": [
+      ":memory:",
+      "SELECT nullif(X'31',X'32'),typeof(nullif(X'31',X'32')),hex(nullif(X'31',X'32'));"
+    ],
+    "input": "",
+    "stdout": "1|blob|31\n",
+    "stderr": "",
+    "exitCode": 0
+  },
+  {
+    "name": "literal NULL, 1",
+    "args": [
+      ":memory:",
+      "SELECT nullif(NULL,1),typeof(nullif(NULL,1)),hex(nullif(NULL,1));"
+    ],
+    "input": "",
+    "stdout": "|null|\n",
+    "stderr": "",
+    "exitCode": 0
+  },
+  {
+    "name": "literal 1, NULL",
+    "args": [
+      ":memory:",
+      "SELECT nullif(1,NULL),typeof(nullif(1,NULL)),hex(nullif(1,NULL));"
+    ],
+    "input": "",
+    "stdout": "1|integer|31\n",
+    "stderr": "",
+    "exitCode": 0
+  },
+  {
+    "name": "literal NULL, NULL",
+    "args": [
+      ":memory:",
+      "SELECT nullif(NULL,NULL),typeof(nullif(NULL,NULL)),hex(nullif(NULL,NULL));"
+    ],
+    "input": "",
+    "stdout": "|null|\n",
+    "stderr": "",
+    "exitCode": 0
+  },
+  {
+    "name": "literal '', NULL",
+    "args": [
+      ":memory:",
+      "SELECT nullif('',NULL),typeof(nullif('',NULL)),hex(nullif('',NULL));"
+    ],
+    "input": "",
+    "stdout": "|text|\n",
+    "stderr": "",
+    "exitCode": 0
+  },
+  {
+    "name": "literal '', X''",
+    "args": [
+      ":memory:",
+      "SELECT nullif('',X''),typeof(nullif('',X'')),hex(nullif('',X''));"
+    ],
+    "input": "",
+    "stdout": "|text|\n",
+    "stderr": "",
+    "exitCode": 0
+  },
+  {
+    "name": "literal 9007199254740993, 9007199254740992.0",
+    "args": [
+      ":memory:",
+      "SELECT nullif(9007199254740993,9007199254740992.0),typeof(nullif(9007199254740993,9007199254740992.0)),hex(nullif(9007199254740993,9007199254740992.0));"
+    ],
+    "input": "",
+    "stdout": "9007199254740993|integer|39303037313939323534373430393933\n",
+    "stderr": "",
+    "exitCode": 0
+  },
+  {
+    "name": "literal 9223372036854775807, 9223372036854775808.0",
+    "args": [
+      ":memory:",
+      "SELECT nullif(9223372036854775807,9223372036854775808.0),typeof(nullif(9223372036854775807,9223372036854775808.0)),hex(nullif(9223372036854775807,9223372036854775808.0));"
+    ],
+    "input": "",
+    "stdout": "9223372036854775807|integer|39323233333732303336383534373735383037\n",
+    "stderr": "",
+    "exitCode": 0
+  },
+  {
+    "name": "collation 'a' COLLATE NOCASE, 'A'",
+    "args": [
+      ":memory:",
+      "SELECT nullif('a' COLLATE NOCASE,'A'),typeof(nullif('a' COLLATE NOCASE,'A')),hex(nullif('a' COLLATE NOCASE,'A'));"
+    ],
+    "input": "",
+    "stdout": "|null|\n",
+    "stderr": "",
+    "exitCode": 0
+  },
+  {
+    "name": "collation 'a', 'A' COLLATE NOCASE",
+    "args": [
+      ":memory:",
+      "SELECT nullif('a','A' COLLATE NOCASE),typeof(nullif('a','A' COLLATE NOCASE)),hex(nullif('a','A' COLLATE NOCASE));"
+    ],
+    "input": "",
+    "stdout": "|null|\n",
+    "stderr": "",
+    "exitCode": 0
+  },
+  {
+    "name": "collation 'a' COLLATE BINARY, 'A' COLLATE NOCASE",
+    "args": [
+      ":memory:",
+      "SELECT nullif('a' COLLATE BINARY,'A' COLLATE NOCASE),typeof(nullif('a' COLLATE BINARY,'A' COLLATE NOCASE)),hex(nullif('a' COLLATE BINARY,'A' COLLATE NOCASE));"
+    ],
+    "input": "",
+    "stdout": "a|text|61\n",
+    "stderr": "",
+    "exitCode": 0
+  },
+  {
+    "name": "collation 'a ', 'a' COLLATE RTRIM",
+    "args": [
+      ":memory:",
+      "SELECT nullif('a ','a' COLLATE RTRIM),typeof(nullif('a ','a' COLLATE RTRIM)),hex(nullif('a ','a' COLLATE RTRIM));"
+    ],
+    "input": "",
+    "stdout": "|null|\n",
+    "stderr": "",
+    "exitCode": 0
+  },
+  {
+    "name": "collation 'é' COLLATE NOCASE, 'É'",
+    "args": [
+      ":memory:",
+      "SELECT nullif('é' COLLATE NOCASE,'É'),typeof(nullif('é' COLLATE NOCASE,'É')),hex(nullif('é' COLLATE NOCASE,'É'));"
+    ],
+    "input": "",
+    "stdout": "é|text|C3A9\n",
+    "stderr": "",
+    "exitCode": 0
+  },
+  {
+    "name": "collation X'61' COLLATE NOCASE, X'41'",
+    "args": [
+      ":memory:",
+      "SELECT nullif(X'61' COLLATE NOCASE,X'41'),typeof(nullif(X'61' COLLATE NOCASE,X'41')),hex(nullif(X'61' COLLATE NOCASE,X'41'));"
+    ],
+    "input": "",
+    "stdout": "a|blob|61\n",
+    "stderr": "",
+    "exitCode": 0
+  },
+  {
+    "name": "collation 'a'||char(0)||'x', 'a'||char(0)||'y'",
+    "args": [
+      ":memory:",
+      "SELECT nullif('a'||char(0)||'x','a'||char(0)||'y'),typeof(nullif('a'||char(0)||'x','a'||char(0)||'y')),hex(nullif('a'||char(0)||'x','a'||char(0)||'y'));"
+    ],
+    "input": "",
+    "stdout": "a|text|610078\n",
+    "stderr": "",
+    "exitCode": 0
+  },
+  {
+    "name": "collation ('a'||char(0)||'x') COLLATE NOCASE, 'A'||char(0)||'y'",
+    "args": [
+      ":memory:",
+      "SELECT nullif(('a'||char(0)||'x') COLLATE NOCASE,'A'||char(0)||'y'),typeof(nullif(('a'||char(0)||'x') COLLATE NOCASE,'A'||char(0)||'y')),hex(nullif(('a'||char(0)||'x') COLLATE NOCASE,'A'||char(0)||'y'));"
+    ],
+    "input": "",
+    "stdout": "|null|\n",
+    "stderr": "",
+    "exitCode": 0
+  },
+  {
+    "name": "collation ('a'||char(0)||'x') COLLATE NOCASE, 'A'||char(0)||'yy'",
+    "args": [
+      ":memory:",
+      "SELECT nullif(('a'||char(0)||'x') COLLATE NOCASE,'A'||char(0)||'yy'),typeof(nullif(('a'||char(0)||'x') COLLATE NOCASE,'A'||char(0)||'yy')),hex(nullif(('a'||char(0)||'x') COLLATE NOCASE,'A'||char(0)||'yy'));"
+    ],
+    "input": "",
+    "stdout": "a|text|610078\n",
+    "stderr": "",
+    "exitCode": 0
+  },
+  {
+    "name": "marker SQL_NULL",
+    "args": [
+      ":memory:",
+      "SELECT nullif(char(0)||'SQL_NULL','x'),typeof(nullif(char(0)||'SQL_NULL','x')),hex(nullif(char(0)||'SQL_NULL','x'));"
+    ],
+    "input": "",
+    "stdout": "|text|0053514C5F4E554C4C\n",
+    "stderr": "",
+    "exitCode": 0
+  },
+  {
+    "name": "marker TEXT:1",
+    "args": [
+      ":memory:",
+      "SELECT nullif(char(0)||'TEXT:1','x'),typeof(nullif(char(0)||'TEXT:1','x')),hex(nullif(char(0)||'TEXT:1','x'));"
+    ],
+    "input": "",
+    "stdout": "|text|00544558543A31\n",
+    "stderr": "",
+    "exitCode": 0
+  },
+  {
+    "name": "marker BLOB:31",
+    "args": [
+      ":memory:",
+      "SELECT nullif(char(0)||'BLOB:31','x'),typeof(nullif(char(0)||'BLOB:31','x')),hex(nullif(char(0)||'BLOB:31','x'));"
+    ],
+    "input": "",
+    "stdout": "|text|00424C4F423A3331\n",
+    "stderr": "",
+    "exitCode": 0
+  },
+  {
+    "name": "column n, 'A' COLLATE BINARY",
+    "args": [
+      ":memory:",
+      "CREATE TABLE t(n TEXT COLLATE NOCASE,b TEXT,i INTEGER,r REAL,v BLOB); INSERT INTO t VALUES('a','a',1,1.0,X'31');SELECT nullif(n,'A' COLLATE BINARY),typeof(nullif(n,'A' COLLATE BINARY)),hex(nullif(n,'A' COLLATE BINARY)) FROM t;"
+    ],
+    "input": "",
+    "stdout": "|null|\n",
+    "stderr": "",
+    "exitCode": 0
+  },
+  {
+    "name": "column b, 'A' COLLATE NOCASE",
+    "args": [
+      ":memory:",
+      "CREATE TABLE t(n TEXT COLLATE NOCASE,b TEXT,i INTEGER,r REAL,v BLOB); INSERT INTO t VALUES('a','a',1,1.0,X'31');SELECT nullif(b,'A' COLLATE NOCASE),typeof(nullif(b,'A' COLLATE NOCASE)),hex(nullif(b,'A' COLLATE NOCASE)) FROM t;"
+    ],
+    "input": "",
+    "stdout": "a|text|61\n",
+    "stderr": "",
+    "exitCode": 0
+  },
+  {
+    "name": "column 'A', n",
+    "args": [
+      ":memory:",
+      "CREATE TABLE t(n TEXT COLLATE NOCASE,b TEXT,i INTEGER,r REAL,v BLOB); INSERT INTO t VALUES('a','a',1,1.0,X'31');SELECT nullif('A',n),typeof(nullif('A',n)),hex(nullif('A',n)) FROM t;"
+    ],
+    "input": "",
+    "stdout": "|null|\n",
+    "stderr": "",
+    "exitCode": 0
+  },
+  {
+    "name": "column n COLLATE BINARY, 'A'",
+    "args": [
+      ":memory:",
+      "CREATE TABLE t(n TEXT COLLATE NOCASE,b TEXT,i INTEGER,r REAL,v BLOB); INSERT INTO t VALUES('a','a',1,1.0,X'31');SELECT nullif(n COLLATE BINARY,'A'),typeof(nullif(n COLLATE BINARY,'A')),hex(nullif(n COLLATE BINARY,'A')) FROM t;"
+    ],
+    "input": "",
+    "stdout": "a|text|61\n",
+    "stderr": "",
+    "exitCode": 0
+  },
+  {
+    "name": "column i, '1'",
+    "args": [
+      ":memory:",
+      "CREATE TABLE t(n TEXT COLLATE NOCASE,b TEXT,i INTEGER,r REAL,v BLOB); INSERT INTO t VALUES('a','a',1,1.0,X'31');SELECT nullif(i,'1'),typeof(nullif(i,'1')),hex(nullif(i,'1')) FROM t;"
+    ],
+    "input": "",
+    "stdout": "1|integer|31\n",
+    "stderr": "",
+    "exitCode": 0
+  },
+  {
+    "name": "column b, 1",
+    "args": [
+      ":memory:",
+      "CREATE TABLE t(n TEXT COLLATE NOCASE,b TEXT,i INTEGER,r REAL,v BLOB); INSERT INTO t VALUES('a','a',1,1.0,X'31');SELECT nullif(b,1),typeof(nullif(b,1)),hex(nullif(b,1)) FROM t;"
+    ],
+    "input": "",
+    "stdout": "a|text|61\n",
+    "stderr": "",
+    "exitCode": 0
+  },
+  {
+    "name": "column i, r",
+    "args": [
+      ":memory:",
+      "CREATE TABLE t(n TEXT COLLATE NOCASE,b TEXT,i INTEGER,r REAL,v BLOB); INSERT INTO t VALUES('a','a',1,1.0,X'31');SELECT nullif(i,r),typeof(nullif(i,r)),hex(nullif(i,r)) FROM t;"
+    ],
+    "input": "",
+    "stdout": "|null|\n",
+    "stderr": "",
+    "exitCode": 0
+  },
+  {
+    "name": "column r, 2",
+    "args": [
+      ":memory:",
+      "CREATE TABLE t(n TEXT COLLATE NOCASE,b TEXT,i INTEGER,r REAL,v BLOB); INSERT INTO t VALUES('a','a',1,1.0,X'31');SELECT nullif(r,2),typeof(nullif(r,2)),hex(nullif(r,2)) FROM t;"
+    ],
+    "input": "",
+    "stdout": "1.0|real|312E30\n",
+    "stderr": "",
+    "exitCode": 0
+  },
+  {
+    "name": "column v, '1'",
+    "args": [
+      ":memory:",
+      "CREATE TABLE t(n TEXT COLLATE NOCASE,b TEXT,i INTEGER,r REAL,v BLOB); INSERT INTO t VALUES('a','a',1,1.0,X'31');SELECT nullif(v,'1'),typeof(nullif(v,'1')),hex(nullif(v,'1')) FROM t;"
+    ],
+    "input": "",
+    "stdout": "1|blob|31\n",
+    "stderr": "",
+    "exitCode": 0
+  },
+  {
+    "name": "column '1', v",
+    "args": [
+      ":memory:",
+      "CREATE TABLE t(n TEXT COLLATE NOCASE,b TEXT,i INTEGER,r REAL,v BLOB); INSERT INTO t VALUES('a','a',1,1.0,X'31');SELECT nullif('1',v),typeof(nullif('1',v)),hex(nullif('1',v)) FROM t;"
+    ],
+    "input": "",
+    "stdout": "1|text|31\n",
+    "stderr": "",
+    "exitCode": 0
+  },
+  {
+    "name": "group nullif(sum(v),'3')",
+    "args": [
+      ":memory:",
+      "CREATE TABLE t(g INTEGER,v INTEGER,n TEXT COLLATE NOCASE); INSERT INTO t VALUES(1,1,'a'),(1,2,'a'),(2,2,'a');SELECT nullif(sum(v),'3'),typeof(nullif(sum(v),'3')),hex(nullif(sum(v),'3')) FROM t GROUP BY g ORDER BY g;"
+    ],
+    "input": "",
+    "stdout": "3|integer|33\n2|integer|32\n",
+    "stderr": "",
+    "exitCode": 0
+  },
+  {
+    "name": "group nullif(sum(v),3.0)",
+    "args": [
+      ":memory:",
+      "CREATE TABLE t(g INTEGER,v INTEGER,n TEXT COLLATE NOCASE); INSERT INTO t VALUES(1,1,'a'),(1,2,'a'),(2,2,'a');SELECT nullif(sum(v),3.0),typeof(nullif(sum(v),3.0)),hex(nullif(sum(v),3.0)) FROM t GROUP BY g ORDER BY g;"
+    ],
+    "input": "",
+    "stdout": "|null|\n2|integer|32\n",
+    "stderr": "",
+    "exitCode": 0
+  },
+  {
+    "name": "group nullif('3',sum(v))",
+    "args": [
+      ":memory:",
+      "CREATE TABLE t(g INTEGER,v INTEGER,n TEXT COLLATE NOCASE); INSERT INTO t VALUES(1,1,'a'),(1,2,'a'),(2,2,'a');SELECT nullif('3',sum(v)),typeof(nullif('3',sum(v))),hex(nullif('3',sum(v))) FROM t GROUP BY g ORDER BY g;"
+    ],
+    "input": "",
+    "stdout": "3|text|33\n3|text|33\n",
+    "stderr": "",
+    "exitCode": 0
+  },
+  {
+    "name": "group nullif(n,'A' COLLATE BINARY)",
+    "args": [
+      ":memory:",
+      "CREATE TABLE t(g INTEGER,v INTEGER,n TEXT COLLATE NOCASE); INSERT INTO t VALUES(1,1,'a'),(1,2,'a'),(2,2,'a');SELECT nullif(n,'A' COLLATE BINARY),typeof(nullif(n,'A' COLLATE BINARY)),hex(nullif(n,'A' COLLATE BINARY)) FROM t GROUP BY g ORDER BY g;"
+    ],
+    "input": "",
+    "stdout": "|null|\n|null|\n",
+    "stderr": "",
+    "exitCode": 0
+  },
+  {
+    "name": "group nullif(min(n) COLLATE NOCASE,'A')",
+    "args": [
+      ":memory:",
+      "CREATE TABLE t(g INTEGER,v INTEGER,n TEXT COLLATE NOCASE); INSERT INTO t VALUES(1,1,'a'),(1,2,'a'),(2,2,'a');SELECT nullif(min(n) COLLATE NOCASE,'A'),typeof(nullif(min(n) COLLATE NOCASE,'A')),hex(nullif(min(n) COLLATE NOCASE,'A')) FROM t GROUP BY g ORDER BY g;"
+    ],
+    "input": "",
+    "stdout": "|null|\n|null|\n",
+    "stderr": "",
+    "exitCode": 0
+  },
+  {
+    "name": "group nullif(hex(sum(v)),'33')",
+    "args": [
+      ":memory:",
+      "CREATE TABLE t(g INTEGER,v INTEGER,n TEXT COLLATE NOCASE); INSERT INTO t VALUES(1,1,'a'),(1,2,'a'),(2,2,'a');SELECT nullif(hex(sum(v)),'33'),typeof(nullif(hex(sum(v)),'33')),hex(nullif(hex(sum(v)),'33')) FROM t GROUP BY g ORDER BY g;"
+    ],
+    "input": "",
+    "stdout": "|null|\n32|text|3332\n",
+    "stderr": "",
+    "exitCode": 0
+  }
+]

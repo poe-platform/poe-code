@@ -19679,10 +19679,18 @@ impl SqlCollation {
     fn compare(self, a: &str, b: &str) -> std::cmp::Ordering {
         match self {
             Self::Binary => a.cmp(b),
-            Self::NoCase => a
-                .bytes()
-                .map(|b| b.to_ascii_lowercase())
-                .cmp(b.bytes().map(|b| b.to_ascii_lowercase())),
+            Self::NoCase => {
+                for (left, right) in a.bytes().zip(b.bytes()) {
+                    let order = left.to_ascii_lowercase().cmp(&right.to_ascii_lowercase());
+                    if !order.is_eq() {
+                        return order;
+                    }
+                    if left == 0 {
+                        break;
+                    }
+                }
+                a.len().cmp(&b.len())
+            }
             Self::RTrim => a.trim_end_matches(' ').cmp(b.trim_end_matches(' ')),
         }
     }
@@ -32884,13 +32892,17 @@ fn eval_sql_row_value(
         }
         .to_string());
     }
-    if upper.starts_with("NULLIF(") && s.ends_with(')') {
-        let args = split_top_level_comma(&s[7..s.len() - 1]);
-        if args.len() >= 2 {
-            let a = eval_sql_row_expr(args[0], cols, metadata, row, tables)?;
-            let b = eval_sql_row_expr(args[1], cols, metadata, row, tables)?;
-            return Ok(if a == b { SQL_NULL.to_string() } else { a });
+    if let Some(open) = s.find('(')
+        && upper[..open].trim() == "NULLIF"
+        && find_matching_paren(&s[open..]) == Some(s.len() - open - 1)
+    {
+        let args = split_top_level_comma(&s[open + 1..s.len() - 1]);
+        if args.len() != 2 {
+            return Err("wrong number of arguments to function nullif()".to_string());
         }
+        let first = eval_sql_row_value(args[0], cols, metadata, row, tables)?;
+        let second = eval_sql_row_value(args[1], cols, metadata, row, tables)?;
+        return Ok(sql_nullif(first, &second, &args, cols, metadata));
     }
     if (upper.starts_with("UPPER(") || upper.starts_with("LOWER(")) && s.ends_with(')') {
         let value = eval_sql_row_value(&s[6..s.len() - 1], cols, metadata, row, tables)?;
@@ -33677,6 +33689,18 @@ fn eval_sql_group_expr(
     let s = expr.trim();
     let upper = s.to_ascii_uppercase();
     if let Some(open) = s.find('(')
+        && upper[..open].trim() == "NULLIF"
+        && find_matching_paren(&s[open..]) == Some(s.len() - open - 1)
+    {
+        let args = split_top_level_comma(&s[open + 1..s.len() - 1]);
+        if args.len() != 2 {
+            return Err("wrong number of arguments to function nullif()".to_string());
+        }
+        let first = eval_sql_group_expr(args[0], cols, metadata, grp, tables, source_row)?;
+        let second = eval_sql_group_expr(args[1], cols, metadata, grp, tables, source_row)?;
+        return Ok(sql_nullif(first, &second, &args, cols, metadata));
+    }
+    if let Some(open) = s.find('(')
         && ["CONCAT", "CONCAT_WS", "HEX", "TYPEOF"].contains(&upper[..open].trim())
         && find_matching_paren(&s[open..]) == Some(s.len() - open - 1)
     {
@@ -33773,6 +33797,12 @@ fn eval_sql_group_expr(
             return Ok(sql_bitwise_and(lv_s, rv_s));
         }
         return Ok(sql_arithmetic(lv_s, op, rv_s));
+    }
+    if s.starts_with('(') && find_matching_paren(s) == Some(s.len() - 1) {
+        return eval_sql_group_expr(&s[1..s.len() - 1], cols, metadata, grp, tables, source_row);
+    }
+    if let Some((inner, _)) = split_sql_collation(s) {
+        return eval_sql_group_expr(inner, cols, metadata, grp, tables, source_row);
     }
     if (s.starts_with('\'') && s.ends_with('\'')) || (s.starts_with('"') && s.ends_with('"')) {
         return Ok(sql_text_value(&s[1..s.len() - 1].replace("''", "'")));
@@ -34826,6 +34856,51 @@ fn compare_sql_values(
     Ok(compare_sql_typed_values((lhs.1, la), (rhs.1, ra), collation))
 }
 
+fn sql_nullif(
+    first: String,
+    second: &str,
+    args: &[&str],
+    columns: &[String],
+    metadata: &[SqlColumnMetadata],
+) -> String {
+    // Unlike comparison operators, NULLIF uses no affinity and takes the first
+    // argument that defines a collation, including a column's default BINARY.
+    let collation = args
+        .iter()
+        .find_map(|arg| {
+            let (column, explicit) = sql_expression_metadata(arg, columns, metadata);
+            explicit.or_else(|| column.map(|column| column.collation))
+        })
+        .unwrap_or_default();
+    if first != SQL_NULL
+        && second != SQL_NULL
+        && compare_sql_typed_values(
+            (&first, SqlAffinity::None),
+            (second, SqlAffinity::None),
+            collation,
+        )
+        .is_eq()
+    {
+        SQL_NULL.to_string()
+    } else {
+        first
+    }
+}
+
+fn compare_sql_integer_real(integer: i64, real: f64) -> std::cmp::Ordering {
+    if real < i64::MIN as f64 {
+        return std::cmp::Ordering::Greater;
+    }
+    if real >= -(i64::MIN as f64) {
+        return std::cmp::Ordering::Less;
+    }
+    integer.cmp(&(real as i64)).then_with(|| {
+        (integer as f64)
+            .partial_cmp(&real)
+            .unwrap_or(std::cmp::Ordering::Equal)
+    })
+}
+
 fn compare_sql_typed_values(
     lhs: (&str, SqlAffinity),
     rhs: (&str, SqlAffinity),
@@ -34854,7 +34929,15 @@ fn compare_sql_typed_values(
         return a.cmp(&b);
     }
     match (left.parse::<f64>(), right.parse::<f64>()) {
-        (Ok(a), Ok(b)) => a.partial_cmp(&b).unwrap_or(std::cmp::Ordering::Equal),
+        (Ok(a), Ok(b)) => {
+            if let Ok(integer) = left.parse::<i64>() {
+                compare_sql_integer_real(integer, b)
+            } else if let Ok(integer) = right.parse::<i64>() {
+                compare_sql_integer_real(integer, a).reverse()
+            } else {
+                a.partial_cmp(&b).unwrap_or(std::cmp::Ordering::Equal)
+            }
+        }
         (Ok(_), Err(_)) => std::cmp::Ordering::Less,
         (Err(_), Ok(_)) => std::cmp::Ordering::Greater,
         _ => collation.compare(sql_value_text(left), sql_value_text(right)),

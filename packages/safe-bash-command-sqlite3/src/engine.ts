@@ -1295,11 +1295,8 @@ export function compareSqlValues(a: SqlValue, b: SqlValue, collation = "BINARY")
     return 0;
   }
   if (rA === 1) {
-    if (typeof a === "bigint" && typeof b === "bigint") {
-      return a < b ? -1 : a > b ? 1 : 0;
-    }
-    const nA = typeof a === "bigint" ? Number(a) : a instanceof Number ? a.valueOf() : (a as number);
-    const nB = typeof b === "bigint" ? Number(b) : b instanceof Number ? b.valueOf() : (b as number);
+    const nA = a instanceof Number ? a.valueOf() : (a as number | bigint);
+    const nB = b instanceof Number ? b.valueOf() : (b as number | bigint);
     return nA < nB ? -1 : nA > nB ? 1 : 0;
   }
   if (rA === 2) {
@@ -1319,10 +1316,13 @@ export function compareSqlValues(a: SqlValue, b: SqlValue, collation = "BINARY")
   const uA = a as Uint8Array;
   const uB = b as Uint8Array;
   const minLen = Math.min(uA.byteLength, uB.byteLength);
+  const noCase = rA === 2 && collation.toUpperCase() === "NOCASE";
   for (let i = 0; i < minLen; i += 1) {
     if (uA[i]! !== uB[i]!) {
       return uA[i]! - uB[i]!;
     }
+    // SQLite's NOCASE stops at NUL, then breaks ties by the full byte length.
+    if (noCase && uA[i] === 0) break;
   }
   return uA.byteLength - uB.byteLength;
 }
@@ -8719,7 +8719,7 @@ export class SqliteDatabase {
           const collation = expr.args.map(arg => this.expressionCollation(arg, row, ""))
             .find(Boolean) || "BINARY";
           const first = args[0] ?? null;
-          return sqlEquals(first, args[1] ?? null, collation) === true ? null : first;
+          return compareSqlValues(first, args[1] ?? null, collation) === 0 ? null : first;
         }
         return yield* this.evalScalarFunction(expr.name, args);
       }

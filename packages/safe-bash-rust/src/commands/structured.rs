@@ -33186,15 +33186,21 @@ fn eval_sql_row_value(
         return Ok(out_s);
     }
     if upper.starts_with("UNICODE(") && s.ends_with(')') {
-        let base = eval_sql_row_expr(&s[8..s.len() - 1], cols, metadata, row, tables)?;
+        let base = eval_sql_row_value(&s[8..s.len() - 1], cols, metadata, row, tables)?;
         if base == SQL_NULL {
             return Ok(SQL_NULL.to_string());
         }
-        return Ok(base
+        let text = if let Some(bytes) = sql_blob_bytes(&base) {
+            String::from_utf8_lossy(&bytes).into_owned()
+        } else {
+            sql_value_text(&base).to_string()
+        };
+        return Ok(text
             .chars()
             .next()
+            .filter(|&c| c != '\0')
             .map(|c| (c as u32).to_string())
-            .unwrap_or_default());
+            .unwrap_or_else(|| SQL_NULL.to_string()));
     }
     if upper.starts_with("UNHEX(") && s.ends_with(')') {
         let h: String = eval_sql_row_expr(&s[6..s.len() - 1], cols, metadata, row, tables)?

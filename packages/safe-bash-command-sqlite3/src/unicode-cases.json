@@ -1,0 +1,117 @@
+[
+  {
+    "name": "NULL",
+    "input": "SELECT unicode(NULL),typeof(unicode(NULL)),unicode(NULL) IS NULL;\nCREATE TABLE operands(value); INSERT INTO operands VALUES(NULL);\nSELECT unicode(value),typeof(unicode(value)),unicode(value) IS NULL FROM operands;\n",
+    "stdout": "|null|1\n|null|1\n"
+  },
+  {
+    "name": "empty text",
+    "input": "SELECT unicode(''),typeof(unicode('')),unicode('') IS NULL;\nCREATE TABLE operands(value); INSERT INTO operands VALUES('');\nSELECT unicode(value),typeof(unicode(value)),unicode(value) IS NULL FROM operands;\n",
+    "stdout": "|null|1\n|null|1\n"
+  },
+  {
+    "name": "empty blob",
+    "input": "SELECT unicode(x''),typeof(unicode(x'')),unicode(x'') IS NULL;\nCREATE TABLE operands(value); INSERT INTO operands VALUES(x'');\nSELECT unicode(value),typeof(unicode(value)),unicode(value) IS NULL FROM operands;\n",
+    "stdout": "|null|1\n|null|1\n"
+  },
+  {
+    "name": "NUL text",
+    "input": "SELECT unicode(char(0)),typeof(unicode(char(0))),unicode(char(0)) IS NULL;\nCREATE TABLE operands(value); INSERT INTO operands VALUES(char(0));\nSELECT unicode(value),typeof(unicode(value)),unicode(value) IS NULL FROM operands;\n",
+    "stdout": "|null|1\n|null|1\n"
+  },
+  {
+    "name": "NUL-leading text",
+    "input": "SELECT unicode(char(0)||'abc'),typeof(unicode(char(0)||'abc')),unicode(char(0)||'abc') IS NULL;\nCREATE TABLE operands(value); INSERT INTO operands VALUES(char(0)||'abc');\nSELECT unicode(value),typeof(unicode(value)),unicode(value) IS NULL FROM operands;\n",
+    "stdout": "|null|1\n|null|1\n"
+  },
+  {
+    "name": "NUL blob",
+    "input": "SELECT unicode(x'00'),typeof(unicode(x'00')),unicode(x'00') IS NULL;\nCREATE TABLE operands(value); INSERT INTO operands VALUES(x'00');\nSELECT unicode(value),typeof(unicode(value)),unicode(value) IS NULL FROM operands;\n",
+    "stdout": "|null|1\n|null|1\n"
+  },
+  {
+    "name": "NUL-leading blob",
+    "input": "SELECT unicode(x'0061'),typeof(unicode(x'0061')),unicode(x'0061') IS NULL;\nCREATE TABLE operands(value); INSERT INTO operands VALUES(x'0061');\nSELECT unicode(value),typeof(unicode(value)),unicode(value) IS NULL FROM operands;\n",
+    "stdout": "|null|1\n|null|1\n"
+  },
+  {
+    "name": "ASCII text",
+    "input": "SELECT unicode('abc'),typeof(unicode('abc')),unicode('abc') IS NULL;\nCREATE TABLE operands(value); INSERT INTO operands VALUES('abc');\nSELECT unicode(value),typeof(unicode(value)),unicode(value) IS NULL FROM operands;\n",
+    "stdout": "97|integer|0\n97|integer|0\n"
+  },
+  {
+    "name": "text with interior NUL",
+    "input": "SELECT unicode('a'||char(0)||'b'),typeof(unicode('a'||char(0)||'b')),unicode('a'||char(0)||'b') IS NULL;\nCREATE TABLE operands(value); INSERT INTO operands VALUES('a'||char(0)||'b');\nSELECT unicode(value),typeof(unicode(value)),unicode(value) IS NULL FROM operands;\n",
+    "stdout": "97|integer|0\n97|integer|0\n"
+  },
+  {
+    "name": "blob with interior NUL",
+    "input": "SELECT unicode(x'610062'),typeof(unicode(x'610062')),unicode(x'610062') IS NULL;\nCREATE TABLE operands(value); INSERT INTO operands VALUES(x'610062');\nSELECT unicode(value),typeof(unicode(value)),unicode(value) IS NULL FROM operands;\n",
+    "stdout": "97|integer|0\n97|integer|0\n"
+  },
+  {
+    "name": "multibyte text",
+    "input": "SELECT unicode('é界'),typeof(unicode('é界')),unicode('é界') IS NULL;\nCREATE TABLE operands(value); INSERT INTO operands VALUES('é界');\nSELECT unicode(value),typeof(unicode(value)),unicode(value) IS NULL FROM operands;\n",
+    "stdout": "233|integer|0\n233|integer|0\n"
+  },
+  {
+    "name": "multibyte blob",
+    "input": "SELECT unicode(x'c3a9e7958c'),typeof(unicode(x'c3a9e7958c')),unicode(x'c3a9e7958c') IS NULL;\nCREATE TABLE operands(value); INSERT INTO operands VALUES(x'c3a9e7958c');\nSELECT unicode(value),typeof(unicode(value)),unicode(value) IS NULL FROM operands;\n",
+    "stdout": "233|integer|0\n233|integer|0\n"
+  },
+  {
+    "name": "supplementary text",
+    "input": "SELECT unicode('😀ab'),typeof(unicode('😀ab')),unicode('😀ab') IS NULL;\nCREATE TABLE operands(value); INSERT INTO operands VALUES('😀ab');\nSELECT unicode(value),typeof(unicode(value)),unicode(value) IS NULL FROM operands;\n",
+    "stdout": "128512|integer|0\n128512|integer|0\n"
+  },
+  {
+    "name": "supplementary blob",
+    "input": "SELECT unicode(x'f09f98806162'),typeof(unicode(x'f09f98806162')),unicode(x'f09f98806162') IS NULL;\nCREATE TABLE operands(value); INSERT INTO operands VALUES(x'f09f98806162');\nSELECT unicode(value),typeof(unicode(value)),unicode(value) IS NULL FROM operands;\n",
+    "stdout": "128512|integer|0\n128512|integer|0\n"
+  },
+  {
+    "name": "integer",
+    "input": "SELECT unicode(123),typeof(unicode(123)),unicode(123) IS NULL;\nCREATE TABLE operands(value); INSERT INTO operands VALUES(123);\nSELECT unicode(value),typeof(unicode(value)),unicode(value) IS NULL FROM operands;\n",
+    "stdout": "49|integer|0\n49|integer|0\n"
+  },
+  {
+    "name": "negative integer",
+    "input": "SELECT unicode(-123),typeof(unicode(-123)),unicode(-123) IS NULL;\nCREATE TABLE operands(value); INSERT INTO operands VALUES(-123);\nSELECT unicode(value),typeof(unicode(value)),unicode(value) IS NULL FROM operands;\n",
+    "stdout": "45|integer|0\n45|integer|0\n"
+  },
+  {
+    "name": "real",
+    "input": "SELECT unicode(12.5),typeof(unicode(12.5)),unicode(12.5) IS NULL;\nCREATE TABLE operands(value); INSERT INTO operands VALUES(12.5);\nSELECT unicode(value),typeof(unicode(value)),unicode(value) IS NULL FROM operands;\n",
+    "stdout": "49|integer|0\n49|integer|0\n"
+  },
+  {
+    "name": "zero",
+    "input": "SELECT unicode(0),typeof(unicode(0)),unicode(0) IS NULL;\nCREATE TABLE operands(value); INSERT INTO operands VALUES(0);\nSELECT unicode(value),typeof(unicode(value)),unicode(value) IS NULL FROM operands;\n",
+    "stdout": "48|integer|0\n48|integer|0\n"
+  },
+  {
+    "name": "numeric text",
+    "input": "SELECT unicode('123'),typeof(unicode('123')),unicode('123') IS NULL;\nCREATE TABLE operands(value); INSERT INTO operands VALUES('123');\nSELECT unicode(value),typeof(unicode(value)),unicode(value) IS NULL FROM operands;\n",
+    "stdout": "49|integer|0\n49|integer|0\n"
+  },
+  {
+    "name": "blob marker text",
+    "input": "SELECT unicode(char(0)||'BLOB:6100'),typeof(unicode(char(0)||'BLOB:6100')),unicode(char(0)||'BLOB:6100') IS NULL;\nCREATE TABLE operands(value); INSERT INTO operands VALUES(char(0)||'BLOB:6100');\nSELECT unicode(value),typeof(unicode(value)),unicode(value) IS NULL FROM operands;\n",
+    "stdout": "|null|1\n|null|1\n"
+  },
+  {
+    "name": "NULL marker text",
+    "input": "SELECT unicode(char(0)||'SQL_NULL'),typeof(unicode(char(0)||'SQL_NULL')),unicode(char(0)||'SQL_NULL') IS NULL;\nCREATE TABLE operands(value); INSERT INTO operands VALUES(char(0)||'SQL_NULL');\nSELECT unicode(value),typeof(unicode(value)),unicode(value) IS NULL FROM operands;\n",
+    "stdout": "|null|1\n|null|1\n"
+  },
+  {
+    "name": "text marker text",
+    "input": "SELECT unicode(char(0)||'TEXT:123'),typeof(unicode(char(0)||'TEXT:123')),unicode(char(0)||'TEXT:123') IS NULL;\nCREATE TABLE operands(value); INSERT INTO operands VALUES(char(0)||'TEXT:123');\nSELECT unicode(value),typeof(unicode(value)),unicode(value) IS NULL FROM operands;\n",
+    "stdout": "|null|1\n|null|1\n"
+  },
+  {
+    "name": "literal marker name",
+    "input": "SELECT unicode('BLOB:6100'),typeof(unicode('BLOB:6100')),unicode('BLOB:6100') IS NULL;\nCREATE TABLE operands(value); INSERT INTO operands VALUES('BLOB:6100');\nSELECT unicode(value),typeof(unicode(value)),unicode(value) IS NULL FROM operands;\n",
+    "stdout": "66|integer|0\n66|integer|0\n"
+  }
+]

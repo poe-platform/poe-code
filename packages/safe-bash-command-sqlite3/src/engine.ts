@@ -9084,7 +9084,7 @@ export class SqliteDatabase {
         if (a0 === null) {
           return null;
         }
-        return toSqlString(a0).codePointAt(0) ?? null;
+        return toSqlString(a0).codePointAt(0) || null;
       case "HEX": {
         if (a0 === null) {
           return "";

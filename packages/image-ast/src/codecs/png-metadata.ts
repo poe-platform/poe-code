@@ -5,7 +5,7 @@ import {exifMetadataSteps,type MetadataRead} from "./exif-metadata.js";
 import {parseXmpOrientation} from "./xmp-orientation.js";
 import {parseExifBuffer} from "./exif.js";
 
-export function* pngMetadataSteps(size:number):Generator<MetadataRead,ImageMetadata,Uint8Array> {
+export function* pngMetadataSteps(size:number):Generator<MetadataRead,ImageMetadata & {magickColorspace?: "RGB"},Uint8Array> {
   const signature=size>=8?yield {position:0,length:8}:new Uint8Array();
   if (size < 24 || !PNG_SIGNATURE.every((byte,index)=>signature[index]===byte)) {
     throw new Error("Invalid PNG header");
@@ -17,6 +17,7 @@ export function* pngMetadataSteps(size:number):Generator<MetadataRead,ImageMetad
   let interlace = 0;
   let density = 72;
   let gamma: number | undefined;
+  let hasSrgb = false;
   let chromaticity: Partial<Record<keyof NonNullable<ImageMetadata["chromaticity"]>, readonly [number, number]>> | undefined;
   let resolution: ImageMetadata["resolution"];
   let hasPhys = false;
@@ -82,6 +83,9 @@ export function* pngMetadataSteps(size:number):Generator<MetadataRead,ImageMetad
       for (const [index, key] of (["white-point", "red-primary", "green-primary", "blue-primary"] as const).entries()) {
         chromaticity[key] = [view.getUint32(index * 8) / 100000, view.getUint32(index * 8 + 4) / 100000];
       }
+    } else if (type === "sRGB" && len === 1 && !hasIdat && !palette) {
+      const intent = yield {position:dataStart,length:1};
+      if (intent[0]! <= 3) hasSrgb = true;
     } else if (type === "gAMA" && len === 4) {
       const chunk = yield {position:dataStart,length:4};
       const value = new DataView(chunk.buffer,chunk.byteOffset,4).getUint32(0);
@@ -357,6 +361,8 @@ export function* pngMetadataSteps(size:number):Generator<MetadataRead,ImageMetad
     width,
     height,
     space,
+    // Interpret the samples; conversion belongs to the colorspace operation.
+    ...(gamma === 1 && !hasSrgb && !icc && colorType !== 0 && colorType !== 4 ? {magickColorspace: "RGB" as const} : {}),
     channels,
     depth,
     bitsPerSample: bitDepth,

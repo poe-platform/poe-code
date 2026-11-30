@@ -26,7 +26,7 @@ function inflatePngIdat(compressed: Uint8Array, target: Uint8Array): Uint8Array 
   return output;
 }
 
-import type { ImageMetadata, RgbaImage } from "../ast.js";
+import type { RgbaImage } from "../ast.js";
 import { buildExifApp1Segment } from "./exif.js";
 
 
@@ -38,7 +38,7 @@ export function isPngBytes(bytes: Uint8Array): boolean {
   return true;
 }
 
-export function readPngMetadata(bytes:Uint8Array):ImageMetadata {
+export function readPngMetadata(bytes:Uint8Array) {
   const steps=pngMetadataSteps(bytes.length);let next=steps.next();
   while(!next.done)next=steps.next(bytes.subarray(next.value.position,next.value.position+next.value.length));
   return next.value;
@@ -235,6 +235,7 @@ export function decodePngImage(bytes: Uint8Array): RgbaImage {
     ...(meta.backgroundColor === undefined ? {} : {backgroundColor: meta.backgroundColor}),
     density: meta.density,
     ...(meta.gamma === undefined ? {} : {gamma: meta.gamma}),
+    ...(meta.magickColorspace === undefined ? {} : {magickColorspace: meta.magickColorspace}),
     ...(meta.chromaticity === undefined ? {} : {chromaticity: meta.chromaticity}),
     ...(meta.resolution ? {resolution: meta.resolution} : {}),
     hasAlpha: meta.hasAlpha,

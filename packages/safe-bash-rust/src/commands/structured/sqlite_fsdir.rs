@@ -1,10 +1,105 @@
 use super::*;
+use crate::VfsEntryKind;
+use std::cell::Cell;
+
+pub(super) struct Context<'fs> {
+    fs: &'fs dyn SafeBashFs,
+    cwd: &'fs str,
+    input: Cell<usize>,
+}
+
+impl<'fs> Context<'fs> {
+    pub(super) fn new(fs: &'fs dyn SafeBashFs, cwd: &'fs str) -> Self {
+        Self {
+            fs,
+            cwd,
+            input: Cell::new(0),
+        }
+    }
+
+    fn account(&self, bytes: usize) -> Result<(), String> {
+        let limit = self.fs.max_input_bytes();
+        let size = self
+            .input
+            .get()
+            .checked_add(bytes)
+            .filter(|&size| size <= limit)
+            .ok_or_else(|| self.fs.limit_error("maxInputBytes", limit))?;
+        self.input.set(size);
+        Ok(())
+    }
+
+    fn rows(&self, path: &str, base: Option<&str>) -> Result<Vec<Vec<String>>, String> {
+        let root = base.map_or_else(|| path.to_string(), |base| format!("{base}/{path}"));
+        self.account(root.len().saturating_add(32))?;
+        let mut pending = vec![(root, 1usize)];
+        let mut rows = Vec::new();
+        while let Some((path, level)) = pending.pop() {
+            let full = if path.starts_with('/') {
+                path.clone()
+            } else {
+                format!("{}/{path}", self.cwd)
+            };
+            let stat = if path.is_empty() {
+                None
+            } else {
+                self.fs.lstat(&full).ok()
+            }
+            .ok_or_else(|| format!("Error: stepping, cannot stat file: {path}\n"))?;
+            let data = match stat.kind {
+                VfsEntryKind::File => {
+                    self.account(stat.size)?;
+                    let bytes = self.fs.read_file(&full)?;
+                    if bytes.len() > stat.size {
+                        self.account(bytes.len() - stat.size)?;
+                    }
+                    sql_blob_value(&bytes)
+                }
+                VfsEntryKind::Symlink => {
+                    let target = self.fs.readlink(&full)?;
+                    self.account(target.len())?;
+                    sql_text_value(&target)
+                }
+                _ => SQL_NULL.to_string(),
+            };
+            let name = base.map_or(path.as_str(), |base| &path[base.len() + 1..]);
+            rows.push(vec![
+                sql_text_value(name),
+                stat.mode.to_string(),
+                ((stat.mtime_ms / 1000.0).floor() as i64).to_string(),
+                data,
+                level.to_string(),
+            ]);
+            if stat.kind == VfsEntryKind::Directory {
+                let remaining = self.fs.max_input_bytes().saturating_sub(self.input.get()) / 32;
+                let children = self.fs.directory_entries(&full, remaining)?;
+                for (name, _) in children.into_iter().rev() {
+                    if name != "." && name != ".." {
+                        // Bound the traversal frontier before retaining its paths.
+                        self.account(path.len().saturating_add(name.len()).saturating_add(33))?;
+                        pending.push((format!("{path}/{name}"), level + 1));
+                    }
+                }
+            }
+        }
+        Ok(rows)
+    }
+}
+
+pub(super) fn is_source(source: &str) -> bool {
+    sql_identifier(source.trim()).is_some_and(|(name, rest)| {
+        name.eq_ignore_ascii_case("fsdir") && rest.trim_start().starts_with('(')
+    })
+}
 
 pub(super) fn table(
     source: &str,
     left: Option<SqlTable>,
     tables: &SqlDatabase,
 ) -> Result<SqlTable, String> {
+    if tables.indirect_sql.get() {
+        return Err("Error: in prepare, unsafe use of virtual table \"fsdir\"\n".into());
+    }
     let open = source.find('(').ok_or("Error: incomplete input\n")?;
     let close = open + find_matching_paren(&source[open..]).ok_or("Error: incomplete input\n")?;
     let args = if source[open + 1..close].trim().is_empty() {
@@ -13,7 +108,7 @@ pub(super) fn table(
         split_top_level_comma(&source[open + 1..close])
     };
     if args.len() > 2 {
-        return Err("Error: too many arguments on fsdir() - max 2\n".into());
+        return Err("Error: in prepare, too many arguments on fsdir() - max 2\n".into());
     }
     let aliases = sql_identifier_tokens(source[close + 1..].trim());
     let alias = aliases
@@ -26,126 +121,57 @@ pub(super) fn table(
             }
         })
         .map_or("fsdir", |token| token.2.as_str());
-    let labels: Vec<String> = ["name", "mode", "mtime", "data", "level"]
-        .map(String::from)
-        .to_vec();
     let left = left.unwrap_or_else(|| SqlTable {
         rows: vec![Vec::new()],
         ..SqlTable::default()
     });
-    let mut columns = left.columns.clone();
-    columns.extend(labels.iter().map(|label| format!("{alias}.{label}")));
+    let mut rows = Vec::new();
+    if !tables.preparing {
+        for row in &left.rows {
+            if args.is_empty() {
+                return Err("Error: stepping, table function fsdir requires an argument\n".into());
+            }
+            let values = args
+                .iter()
+                .map(|arg| {
+                    let value = eval_sql_row_expr(arg, &left.columns, &left.metadata, row, tables)?;
+                    if value == SQL_NULL {
+                        return Ok(None);
+                    }
+                    let text = sql_blob_bytes(&value).map_or_else(
+                        || sql_value_text(&value).to_string(),
+                        |bytes| String::from_utf8_lossy(&bytes).into_owned(),
+                    );
+                    Ok(Some(text.split('\0').next().unwrap().to_string()))
+                })
+                .collect::<Result<Vec<_>, String>>()?;
+            let path = values[0]
+                .as_deref()
+                .ok_or("Error: stepping, table function fsdir requires a non-NULL argument\n")?;
+            let base = values.get(1).and_then(|value| value.as_deref());
+            let context = tables
+                .fsdir
+                .as_ref()
+                .ok_or("Error: fsdir requires a command filesystem\n")?;
+            for values in context.rows(path, base)? {
+                let mut combined = row.clone();
+                combined.extend(values);
+                rows.push(combined);
+            }
+        }
+    }
     let mut column_labels = left.column_labels().to_vec();
-    column_labels.extend(labels);
-    let mut table = SqlTable {
+    let mut columns = left.columns;
+    for name in ["name", "mode", "mtime", "data", "level"] {
+        columns.push(format!("{alias}.{name}"));
+        column_labels.push(name.to_string());
+    }
+    Ok(SqlTable {
         columns,
         column_labels,
+        rows,
+        metadata: left.metadata,
+        hidden_star_columns: left.hidden_star_columns,
         ..SqlTable::default()
-    };
-    if tables.in_trigger || !tables.preparing_views.borrow().is_empty() {
-        return Err("Error: unsafe use of virtual table \"fsdir\"\n".into());
-    }
-    if tables.preparing {
-        return Ok(table);
-    }
-    let Some(arg) = args.first() else {
-        return Err("Error: table function fsdir requires an argument\n".into());
-    };
-    for row in &left.rows {
-        let name = eval_sql_row_expr(arg, &left.columns, &left.metadata, row, tables)?;
-        if name == SQL_NULL {
-            return Err("Error: table function fsdir requires a non-NULL argument\n".into());
-        }
-        let base = args
-            .get(1)
-            .map(|arg| eval_sql_row_expr(arg, &left.columns, &left.metadata, row, tables))
-            .transpose()?;
-        let base = base
-            .as_deref()
-            .filter(|value| *value != SQL_NULL)
-            .map(path_text);
-        let (fs, cwd) = tables
-            .filesystem
-            .ok_or("Error: fsdir requires a command filesystem\n")?;
-        let limits = fs.shell_limits();
-        let mut input_bytes = tables.fsdir_input_bytes.get();
-        let mut pending = vec![(path_text(&name), 1usize)];
-        while let Some((name, level)) = pending.pop() {
-            if table.rows.len().saturating_add(pending.len()) >= limits.max_loop_iterations {
-                return Err(fs.limit_error("maxLoopIterations", limits.max_loop_iterations));
-            }
-            let operand = match base.as_deref() {
-                Some(base) => format!("{base}/{name}"),
-                None => name.clone(),
-            };
-            if operand.is_empty() {
-                return Err("Error: cannot stat file: \n".into());
-            }
-            let path = crate::vfs::path::absolute_operand(cwd, &operand);
-            let stat = (if operand.ends_with('/') {
-                fs.stat(&path)
-            } else {
-                fs.lstat(&path)
-            })
-            .map_err(|error| {
-                if error.starts_with("Execution aborted:") {
-                    error
-                } else {
-                    format!("Error: cannot stat file: {operand}\n")
-                }
-            })?;
-            if operand.ends_with('/') && stat.kind != crate::vfs::VfsEntryKind::Directory {
-                return Err(format!("Error: cannot stat file: {operand}\n"));
-            }
-            input_bytes = input_bytes.saturating_add(name.len()).saturating_add(
-                if stat.kind == crate::vfs::VfsEntryKind::Directory {
-                    0
-                } else {
-                    stat.size
-                },
-            );
-            if input_bytes > limits.max_input_bytes {
-                return Err(fs.limit_error("maxInputBytes", limits.max_input_bytes));
-            }
-            let data = match stat.kind {
-                crate::vfs::VfsEntryKind::File => sql_blob_value(&fs.read_file(&path)?),
-                crate::vfs::VfsEntryKind::Symlink => sql_text_value(&fs.readlink(&path)?),
-                _ => SQL_NULL.to_string(),
-            };
-            tables.fsdir_input_bytes.set(input_bytes);
-            let mut result = row.clone();
-            result.extend([
-                sql_text_value(&name),
-                stat.mode.to_string(),
-                ((stat.mtime_ms / 1000.0).floor() as i64).to_string(),
-                data,
-                level.to_string(),
-            ]);
-            table.rows.push(result);
-            if stat.kind == crate::vfs::VfsEntryKind::Directory {
-                let children = fs.read_dir(&path)?;
-                if table
-                    .rows
-                    .len()
-                    .saturating_add(pending.len())
-                    .saturating_add(children.len())
-                    > limits.max_loop_iterations
-                {
-                    return Err(fs.limit_error("maxLoopIterations", limits.max_loop_iterations));
-                }
-                for child in children.into_iter().rev() {
-                    pending.push((format!("{name}/{child}"), level + 1));
-                }
-            }
-        }
-    }
-    Ok(table)
-}
-
-fn path_text(value: &str) -> String {
-    let text = sql_blob_bytes(value).map_or_else(
-        || sql_value_text(value).to_string(),
-        |bytes| String::from_utf8_lossy(&bytes).into_owned(),
-    );
-    text.split('\0').next().unwrap_or("").to_string()
+    })
 }

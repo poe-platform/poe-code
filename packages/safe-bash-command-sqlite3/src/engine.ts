@@ -2061,7 +2061,7 @@ function sqlPrintf(format: string, args: SqlValue[]): string {
 export class SqliteDatabase {
   constructor(
     private readonly maxRows = Infinity,
-    private readonly fsdir?: (name: string, base: string | null) => Promise<SqlValue[][]>
+    private readonly fsdir?: (path: string, base?: string) => Promise<SqlValue[][]>
   ) {}
 
   private checkRowCount(count: number): void {
@@ -2101,7 +2101,7 @@ export class SqliteDatabase {
   private foreignKeyDepth = 0;
   private outerRows: Record<string, SqlValue>[] = [];
   private preparing = false;
-  private inTrigger = false;
+  private indirectSqlDepth = 0;
   private readonly preparingViews = new Set<string>();
   private txSnapshot: SnapshotState | null = null;
   private savepoints = new Map<string, SnapshotState>();
@@ -3828,63 +3828,64 @@ export class SqliteDatabase {
     oldRow?: Record<string, SqlValue>,
     newRow?: Record<string, SqlValue>
   ): SqlSteps<boolean> {
-    const previous = this.inTrigger;
-    this.inTrigger = true;
+    this.indirectSqlDepth++;
     try {
-    for (const tr of this.triggers.values()) {
-      yield;
-      if (
-        tr.tableName.toLowerCase() === tableName.toLowerCase() &&
-        tr.timing === timing &&
-        tr.event === event
-      ) {
-        const ctx: Record<string, SqlValue> = {};
-        if (oldRow) {
-          for (const [k, v] of Object.entries(oldRow)) {
-            yield;
-            ctx[`OLD.${k}`] = v;
-            ctx[`old.${k}`] = v;
-          }
-        }
-        if (newRow) {
-          for (const [k, v] of Object.entries(newRow)) {
-            yield;
-            ctx[`NEW.${k}`] = v;
-            ctx[`new.${k}`] = v;
-          }
-        }
-        if (tr.whenExpr) {
-          const cond = yield* this.evalExprSteps(parseExprSql(tr.whenExpr), ctx, []);
-          if (!isTruthy(cond)) {
-            continue;
-          }
-        }
-        let body = tr.bodySql;
-        // Substitute NEW.col and OLD.col references with SQL literals in trigger body
-        body = body.replace(
-          /\b(NEW|OLD)\.([A-Za-z0-9_]+)\b/gi,
-          (_, prefix: string, col: string) => {
-            const source = prefix.toUpperCase() === "NEW" ? newRow : oldRow;
-            if (!source) {
-              return "NULL";
+      for (const tr of this.triggers.values()) {
+        yield;
+        if (
+          tr.tableName.toLowerCase() === tableName.toLowerCase() &&
+          tr.timing === timing &&
+          tr.event === event
+        ) {
+          const ctx: Record<string, SqlValue> = {};
+          if (oldRow) {
+            for (const [k, v] of Object.entries(oldRow)) {
+              yield;
+              ctx[`OLD.${k}`] = v;
+              ctx[`old.${k}`] = v;
             }
-            const matchKey = Object.keys(source).find((k) => k.toLowerCase() === col.toLowerCase());
-            const val = matchKey ? source[matchKey] : null;
-            return this.toSqlLiteral(val ?? null);
           }
-        );
-        try {
-          yield* this.execSteps(body);
-        } catch (err) {
-          if (err instanceof SqliteRaiseError && err.action === "IGNORE") {
-            return false;
+          if (newRow) {
+            for (const [k, v] of Object.entries(newRow)) {
+              yield;
+              ctx[`NEW.${k}`] = v;
+              ctx[`new.${k}`] = v;
+            }
           }
-          throw err;
+          if (tr.whenExpr) {
+            const cond = yield* this.evalExprSteps(parseExprSql(tr.whenExpr), ctx, []);
+            if (!isTruthy(cond)) {
+              continue;
+            }
+          }
+          let body = tr.bodySql;
+          // Substitute NEW.col and OLD.col references with SQL literals in trigger body
+          body = body.replace(
+            /\b(NEW|OLD)\.([A-Za-z0-9_]+)\b/gi,
+            (_, prefix: string, col: string) => {
+              const source = prefix.toUpperCase() === "NEW" ? newRow : oldRow;
+              if (!source) {
+                return "NULL";
+              }
+              const matchKey = Object.keys(source).find((k) => k.toLowerCase() === col.toLowerCase());
+              const val = matchKey ? source[matchKey] : null;
+              return this.toSqlLiteral(val ?? null);
+            }
+          );
+          try {
+            yield* this.execSteps(body);
+          } catch (err) {
+            if (err instanceof SqliteRaiseError && err.action === "IGNORE") {
+              return false;
+            }
+            throw err;
+          }
         }
       }
+      return true;
+    } finally {
+      this.indirectSqlDepth--;
     }
-    return true;
-    } finally { this.inTrigger = previous; }
   }
 
   private toSqlLiteral(val: SqlValue): string {
@@ -7144,15 +7145,17 @@ export class SqliteDatabase {
     // Check Views
     const view = this.findView(name);
     if (view) {
-      if (this.preparingViews.has(view.name)) {
+      if (this.preparing && this.preparingViews.has(view.name)) {
         throw new Error(`view ${view.name} is circularly defined`);
       }
-      this.preparingViews.add(view.name);
+      if (this.preparing) this.preparingViews.add(view.name);
       let res: QueryResultSet;
+      this.indirectSqlDepth++;
       try {
         res = (yield* this.executeStatementSteps(view.selectSql, positionalParams, new Map())) ?? {columns: [], rows: []};
       } finally {
-        this.preparingViews.delete(view.name);
+        this.indirectSqlDepth--;
+        if (this.preparing) this.preparingViews.delete(view.name);
       }
       const cols = view.columns && view.columns.length > 0 ? view.columns : res.columns;
       return { ...(yield* this.bindQuerySource(res, alias, cols)), qualifiedAlias: `${schemaName ?? "main"}.${alias}` };
@@ -7185,15 +7188,17 @@ export class SqliteDatabase {
   ): SqlSteps<{ columns: string[]; rows: SqlValue[][] }> {
     const lower = fnName.toLowerCase();
     if (lower === "fsdir") {
+      if (this.indirectSqlDepth) throw new Error('unsafe use of virtual table "fsdir"');
       const columns = ["name", "mode", "mtime", "data", "level"];
-      if (this.preparingViews.size || this.inTrigger) throw new Error('unsafe use of virtual table "fsdir"');
       if (args.length > 2) throw new Error("too many arguments on fsdir() - max 2");
       if (this.preparing) return {columns, rows: []};
-      if (!args.length) throw new Error("table function fsdir requires an argument");
-      if (args[0] === null) throw new Error("table function fsdir requires a non-NULL argument");
+      if (!args.length) throw new Error("stepping, table function fsdir requires an argument");
+      if (args[0] === null) throw new Error("stepping, table function fsdir requires a non-NULL argument");
       if (!this.fsdir) throw new Error("fsdir requires a command filesystem");
+      const path = toSqlString(args[0]!).split("\0")[0]!;
+      const base = args[1] == null ? undefined : toSqlString(args[1]).split("\0")[0]!;
       let rows: SqlValue[][] = [];
-      yield this.fsdir(toSqlString(args[0]!), args[1] == null ? null : toSqlString(args[1])).then(result => { rows = result; });
+      yield () => this.fsdir!(path, base).then(value => { rows = value; });
       return {columns, rows};
     }
     if (lower === "generate_series") {

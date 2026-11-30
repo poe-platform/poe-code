@@ -1,69 +1,148 @@
-use mcp_protocol_rust::json::{self, Value};
-use safe_bash_rust::Shell;
+use safe_bash_rust::{ExecOptions, SafeBashFs, Shell};
 
-#[test]
-fn sqlite_fsdir_matches_native() {
-    let Value::Array(cases) = json::parse(
-        include_bytes!("../../safe-bash-command-sqlite3/src/fsdir-cases.json"),
-        Default::default(),
-    )
-    .unwrap() else {
-        panic!("array")
-    };
-    let string = |value: &Value| {
-        let Value::String(value) = value else {
-            panic!("string")
-        };
-        String::from_utf16(value).unwrap()
-    };
-    let mut failures = Vec::new();
-    for item in cases {
-        let command = format!(
-            "sqlite3 :memory: '{}'",
-            string(item.get("sql").unwrap()).replace('\'', "'\\''")
-        );
-        let (mut shell, _) = Shell::with_memory_fs();
-        let setup = shell.exec("mkdir -p /work/data/sub; printf 'row\\n' > /work/data/row.txt; printf '\\000\\377' > /work/data/sub/bin; ln -s sub /work/data/link; cd /work").unwrap();
-        assert_eq!(setup.exit_code, 0, "{setup:?}");
-        let result = shell.exec(&command).unwrap();
-        let expected = string(item.get("stdout").unwrap());
-        let code = if let Some(Value::Number(code)) = item.get("exitCode") {
-            code.to_string().parse::<i32>().unwrap()
-        } else {
-            0
-        };
-        let error = string(item.get("error").unwrap());
-        let message = error
-            .split_once(": ")
-            .map_or(error.as_str(), |(_, message)| message);
-        if result.exit_code != code || !result.stderr.contains(message) || result.stdout != expected
-        {
-            failures.push(format!(
-                "{command}: {result:?}, expected {expected:?} and {message:?}"
-            ));
-        }
-        assert!(!result.used_typescript_bridge);
-    }
-    assert!(failures.is_empty(), "{}", failures.join("\n"));
+fn run(sql: &str) -> safe_bash_rust::ExecOutput {
+    let (mut shell, fs) = Shell::with_memory_fs();
+    fs.mkdir("/work/data/sub", true, 0o755).unwrap();
+    fs.write_file("/work/data/row.txt", b"abc\n").unwrap();
+    fs.write_file("/work/data/sub/bin", &[0, 255, 128]).unwrap();
+    fs.write_file("/work/data/empty", &[]).unwrap();
+    fs.symlink("row.txt", "/work/data/link").unwrap();
+    fs.symlink(".", "/work/data/loop").unwrap();
+    fs.symlink("absent", "/work/data/dangling").unwrap();
+    shell
+        .exec_with_options(
+            "cd /work; sqlite3 :memory:",
+            ExecOptions {
+                stdin: Some(sql.into()),
+                ..Default::default()
+            },
+        )
+        .unwrap()
 }
 
 #[test]
-fn fsdir_traversal_and_input_are_bounded() {
-    for (input, loops, expected) in [(8, 100, "maxInputBytes"), (1024, 2, "maxLoopIterations")] {
-        let (mut shell, _) = Shell::with_memory_fs();
-        shell
-            .exec("mkdir -p /data/a /data/b; printf 'contents' > /data/file")
-            .unwrap();
+fn fsdir_traverses_files_directories_binary_data_and_links() {
+    let result = run(
+        "SELECT name,mode & 61440,typeof(data),hex(data),level FROM fsdir('data') ORDER BY name;",
+    );
+    assert_eq!((result.exit_code, result.stderr.as_str()), (0, ""));
+    assert_eq!(
+        result.stdout,
+        "data|16384|null||1\ndata/dangling|40960|text|616273656E74|2\ndata/empty|32768|blob||2\ndata/link|40960|text|726F772E747874|2\ndata/loop|40960|text|2E|2\ndata/row.txt|32768|blob|6162630A|2\ndata/sub|16384|null||2\ndata/sub/bin|32768|blob|00FF80|3\n"
+    );
+    assert!(!result.used_typescript_bridge);
+}
+
+#[test]
+fn fsdir_arguments_and_correlations() {
+    for (sql, expected) in [
+        (
+            "SELECT count(*) FROM fsdir('data') WHERE name LIKE '%row.txt';",
+            "1\n",
+        ),
+        (
+            "SELECT name,level FROM fsdir('row.txt','data');",
+            "row.txt|1\n",
+        ),
+        (
+            "SELECT name,level FROM fsdir('/row.txt','data');",
+            "/row.txt|1\n",
+        ),
+        ("SELECT count(*) FROM fsdir('data',NULL);", "8\n"),
+        ("SELECT count(*) FROM fsdir(X'64617461');", "8\n"),
+        (
+            "SELECT name FROM fsdir(X'726F772E747874',X'64617461');",
+            "row.txt\n",
+        ),
+        (
+            "WITH p(n) AS (VALUES('data/row.txt'),('data/empty')) SELECT f.name FROM p,fsdir(p.n) AS f ORDER BY f.name;",
+            "data/empty\ndata/row.txt\n",
+        ),
+        ("SELECT name FROM fsdir('data') WHERE level <= 1;", "data\n"),
+    ] {
+        let result = run(sql);
+        assert_eq!((result.exit_code, result.stderr.as_str()), (0, ""), "{sql}");
+        assert_eq!(result.stdout, expected, "{sql}");
+    }
+}
+
+#[test]
+fn fsdir_rejects_invalid_arguments_and_missing_paths() {
+    for (sql, error) in [
+        ("SELECT * FROM fsdir();", "requires an argument"),
+        ("SELECT * FROM fsdir(NULL);", "requires a non-NULL argument"),
+        (
+            "SELECT * FROM fsdir('missing');",
+            "cannot stat file: missing",
+        ),
+        ("SELECT * FROM fsdir('');", "cannot stat file:"),
+        (
+            "SELECT * FROM fsdir('data',NULL,1);",
+            "too many arguments on fsdir() - max 2",
+        ),
+    ] {
+        let result = run(sql);
+        assert_eq!(result.exit_code, 1, "{sql}");
+        assert!(result.stderr.contains(error), "{}", result.stderr);
+    }
+}
+
+#[test]
+fn fsdir_rejects_stored_sql() {
+    for sql in [
+        "CREATE VIEW v AS SELECT name FROM fsdir('data'); SELECT * FROM v;",
+        "CREATE TABLE t(n); CREATE TRIGGER tr AFTER INSERT ON t BEGIN SELECT * FROM fsdir('data'); END; INSERT INTO t VALUES(1);",
+        "CREATE TABLE t(n); CREATE TRIGGER tr AFTER INSERT ON t WHEN EXISTS(SELECT * FROM fsdir('data')) BEGIN SELECT 1; END; INSERT INTO t VALUES(1);",
+    ] {
+        let result = run(sql);
+        assert_eq!(result.exit_code, 1, "{sql}");
+        assert!(
+            result
+                .stderr
+                .contains("unsafe use of virtual table \"fsdir\""),
+            "{}",
+            result.stderr
+        );
+    }
+}
+
+#[test]
+fn fsdir_obeys_input_and_output_limits() {
+    for (input, output, expected) in [(128, 4096, "maxInputBytes"), (4096, 2, "maxOutputBytes")] {
+        let (mut shell, fs) = Shell::with_memory_fs();
+        fs.mkdir("/data", true, 0o755).unwrap();
+        fs.write_file("/data/blob", &[0; 1024]).unwrap();
         shell.set_limits(safe_bash_rust::ShellLimits {
             max_input_bytes: input,
-            max_loop_iterations: loops,
+            max_output_bytes: output,
             ..Default::default()
         });
-        let result = shell.exec("sqlite3 :memory: \"SELECT count(*) FROM fsdir('/data');\"");
-        let error = match result {
-            Ok(result) => result.stderr,
-            Err(error) => error.to_string(),
-        };
-        assert!(error.contains(expected), "{error}");
+        let result = shell
+            .exec("sqlite3 :memory: \"SELECT name,hex(data) FROM fsdir('/data');\"")
+            .unwrap();
+        assert_ne!(result.exit_code, 0);
+        assert!(result.stderr.contains(expected), "{}", result.stderr);
     }
+}
+
+#[test]
+fn fsdir_reports_filesystem_metadata() {
+    let (mut shell, fs) = Shell::with_memory_fs();
+    fs.write_file("/f", b"x").unwrap();
+    fs.chmod("/f", 0o640).unwrap();
+    fs.set_mtime("/f", 1_700_000_123_456).unwrap();
+    let result = shell
+        .exec("sqlite3 :memory: \"SELECT mode,mtime FROM fsdir('/f');\"")
+        .unwrap();
+    assert_eq!((result.exit_code, result.stderr.as_str()), (0, ""));
+    assert_eq!(result.stdout, "33184|1700000123\n");
+}
+
+#[test]
+fn fsdir_hex_results_retain_text_storage() {
+    let result = run(
+        "SELECT hex(data),typeof(hex(data)) FROM fsdir('data/dangling'); SELECT hex(X'1234'),typeof(hex(X'1234'));",
+    );
+    assert_eq!((result.exit_code, result.stderr.as_str()), (0, ""));
+    assert_eq!(result.stdout, "616273656E74|text\n1234|text\n");
 }

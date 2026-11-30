@@ -130,3 +130,38 @@ for (const expression of ["Sheet2!$A$1:$B$2", "(Sheet2!$A$1:$B$2,Sheet2!$D$1:$E$
     assert.equal(pdf.pageCount, 2);
   });
 }
+
+for (const [format, zero] of [["@", "0"], ["0.00", "0.00"], ["yyyy-mm-dd", "1899-12-31"]]) {
+  it(`prints allocated ${format} blanks like absent cells while retaining zero and decoration`, async () => {
+    const styles = `<styleSheet xmlns="${ns}"><numFmts><numFmt numFmtId="164" formatCode="${format}"/></numFmts><fonts><font/></fonts><fills><fill><patternFill patternType="none"/></fill><fill><patternFill patternType="solid"><fgColor rgb="FF00FF00"/></patternFill></fill></fills><borders><border/><border><bottom style="thin"><color rgb="FF000000"/></bottom></border></borders><cellXfs><xf fontId="0" fillId="0" borderId="0"/><xf numFmtId="164" fontId="0" fillId="0" borderId="0"/><xf numFmtId="164" fontId="0" fillId="1" borderId="1"/></cellXfs></styleSheet>`;
+    const parts = { "xl/styles.xml": styles };
+    const first = '<c r="A1" t="inlineStr"><is><t>Categories</t></is></c>';
+    const last = '<c r="C1" t="inlineStr"><is><t>Details</t></is></c>';
+    const extra = '<cols><col min="2" max="2" style="1" width="20" customWidth="1"/></cols>';
+    const allocated = await convert(workbook([{ cells: `<row r="1">${first}<c r="B1" s="1"/>${last}</row>`, extra }], parts));
+    const absent = await convert(workbook([{ cells: `<row r="1">${first}${last}</row>`, extra }], parts));
+    assert.equal(allocated.extractText(), absent.extractText());
+    assert.deepEqual(allocated.extractText().trim().split("\n").filter(Boolean), ["Categories", "Details"]);
+
+    const decorated = await convert(workbook([{ cells: '<row r="1"><c r="A1" s="2"/></row>',
+      extra: '<mergeCells><mergeCell ref="A1:B1"/></mergeCells>' }], parts));
+    assert.equal(decorated.extractText().trim(), "");
+    const paths = decorated.getPage(0).evaluateDisplayList().paths;
+    assert.ok(paths.some(path => path.fillColor?.g === 1));
+    assert.ok(paths.some(path => path.strokeColor));
+
+    const numeric = await convert(workbook([{ cells: '<row r="1"><c r="A1" s="1"><v>0</v></c></row>',
+      extra: '<cols><col min="1" max="1" width="20" customWidth="1"/></cols>' }], parts));
+    assert.equal(numeric.extractText().trim(), zero);
+  });
+}
+
+it("keeps blank CSV fields and TEXT coercion when recalculating XLSX formulas", async () => {
+  const input = workbook([{ cells: '<row r="1"><c r="A1" s="1"/><c r="B1"><f>TEXT(A1,"0.00")</f></c><c r="C1"><f>A1+1</f></c></row>' }]);
+  const files = new Map([["/input.xlsx", input]]);
+  const result = await runSofficeCli(["--headless", "--convert-to", "csv", "/input.xlsx"], files);
+  assert.equal(result.exitCode, 0, result.stderr);
+  assert.equal(new TextDecoder().decode(files.get("/input.csv")), ',0.00,1\n');
+  const pdf = await convert(input);
+  assert.deepEqual(pdf.extractText().trim().split("\n").filter(Boolean), ["0.00", "1"]);
+});

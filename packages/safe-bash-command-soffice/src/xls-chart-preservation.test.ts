@@ -27,6 +27,7 @@ for (const route of ["buffered", "command"]) for (const hidden of [false, true])
       assert.equal(decode("xl/workbook.xml").includes('state="hidden"'), hidden);
       assert.ok(decode("xl/charts/chart2.xml").includes("lineChart"));
       assert.ok(decode("xl/charts/chart2.xml").includes("TEST"));
+      assert.ok(decode("xl/charts/chart2.xml").includes('<c:dispBlanksAs val="gap"'));
       assert.ok(decode("xl/chartsheets/_rels/sheet2.xml.rels").includes("../drawings/drawing2.xml"));
       const again = new Map([["/input.xlsx", output]]);
       const pdf = await runSofficeCli(["--convert-to", "pdf", "/input.xlsx"], again);

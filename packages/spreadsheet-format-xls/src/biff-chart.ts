@@ -78,6 +78,8 @@ export async function readBiffChart(records: readonly BiffRecord[] | BiffRecordS
     node("valAx", {}, [node("axId", { val: 2 }), node("scaling", {}, [node("orientation", { val: "minMax" })]), node("axPos", { val: "l" }), node("majorGridlines"), node("crossAx", { val: 1 }), node("crosses", { val: "autoZero" })])]);
   const xml = node("chartSpace", {}, [node("chart", {}, [
     ...(title ? [node("title", {}, [node("tx", {}, [node("rich", {}, [node("bodyPr", {}, [], "", a), node("lstStyle", {}, [], "", a), node("p", {}, [node("r", {}, [node("t", {}, [], title, a)], "", a)], "", a)])])])] : []),
-    plot, ...(legend ? [node("legend", {}, [node("legendPos", { val: "r" })])] : []), node("plotVisOnly", { val: 1 })])]);
+    plot, ...(legend ? [node("legend", {}, [node("legendPos", { val: "r" })])] : []), node("plotVisOnly", { val: 1 }),
+    // LibreOffice otherwise interprets missing values as zero on XLSX import.
+    node("dispBlanksAs", { val: "gap" })])]);
   return { source: "biff", kind: "chart-sheet", disposition: "retained", data: { xml, width, height } };
 }

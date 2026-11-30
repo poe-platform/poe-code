@@ -17,6 +17,8 @@ it.each([0, 1, 2])("imports the BIFF line chart and preserves tab visibility %i"
     expect(chart).toBeDefined();
     expect(JSON.stringify(chart)).toContain("lineChart");
     expect(JSON.stringify(chart)).toContain("TEST");
+    expect(JSON.stringify(chart)).toContain('"name":"dispBlanksAs"');
+    expect(JSON.stringify(chart)).toContain('"attributes":{"val":"gap"}');
     expect(JSON.stringify(chart)).toContain("'auto_1'!$C$2:$C$10");
     expect(JSON.stringify(chart)).toContain("'auto_1'!$D$2:$D$10");
     expect(diagnostics).not.toContain("biff-chart-loss");

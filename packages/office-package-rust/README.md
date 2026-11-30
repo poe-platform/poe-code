@@ -26,6 +26,10 @@ allocation are bounded, and malformed or unknown geometry returns an error.
 `geometry::line_ends` produces independent vector paths for open, triangular,
 stealth, diamond and oval markers using straight or Bézier endpoint tangents.
 It reuses the presentation engine’s marker sizing and keeps thin arrows visible.
+`geometry::compound_line` expands double, thick/thin and triple outlines into
+filled paths, including curved/open paths, caps, joins, dashes and closed seams.
+Gaps remain transparent. It shares the caller’s work budget and preserves the
+source geometry and XML; single lines keep the existing stroke renderer.
 
 The 187 preset definitions and guide/arc semantics are ported from Apache POI
 at `52401ba0d834014c098a60873f24022ee401df3f` (`poi/src/main/resources/org/apache/poi/sl/draw/geom/presetShapeDefinitions.xml`

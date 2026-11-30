@@ -85,3 +85,15 @@ Custom dash expectations reuse the Rust presentation reader's
 `source_lines_retain_preset_and_custom_dash_lengths` cases. Native tests also
 cover direct overrides of malformed inherited properties, invalid/empty/oversize
 patterns, unused invisible outlines, antialiasing bounds and exact Excel saves.
+
+
+`compound-outlines.xlsx` derives from textbox01 with eighteen generated cases:
+single, double, thick/thin, thin/thick and triple lines; round/square caps;
+custom dots and preset dashes; bent and curved connectors; filled rectangles,
+ellipses, gradients, transparency, theme inheritance, grouped lines and arrowheads.
+DrawingML compound kinds follow Apache POI's `StrokeStyle.LineCompound` at the
+pinned commit above. These are generated regression inputs, not original
+Excel-rendered reference images. Native geometry tests verify transparent gaps,
+cap/join geometry, dash seams, curve samples, degenerate paths and work limits.
+The shared Rust compound renderer reuses the bounded dash traversal rules from
+Poe Code's existing PDF stroke implementation.

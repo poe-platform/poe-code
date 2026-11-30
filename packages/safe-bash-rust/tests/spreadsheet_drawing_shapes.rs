@@ -1700,3 +1700,119 @@ fn outline_gallery_renders_every_style_and_preserves_original_excel() {
     assert_eq!(book.to_json(), before);
     assert_eq!(book.export_xlsx(LIMIT).unwrap(), bytes);
 }
+
+#[test]
+fn compound_outlines_do_not_render_as_single_strokes() {
+    let mut images = Vec::new();
+    let mut bounds = None;
+    for compound in ["sng", "dbl", "thickThin", "thinThick", "tri"] {
+        let book = connector(
+            "line",
+            [192, 0],
+            &format!(
+                r#"<a:ln w="228600" cmpd="{compound}"><a:solidFill><a:srgbClr val="2455DD"/></a:solidFill></a:ln>"#
+            ),
+            "",
+            "",
+        );
+        let before = book.to_json();
+        let bytes = book.export_xlsx(LIMIT).unwrap();
+        let view = render(&book, 0);
+        if let Some(bounds) = bounds {
+            assert_eq!(
+                view[0].bounds, bounds,
+                "Compound bands stay inside the original stroke envelope"
+            );
+        }
+        bounds = Some(view[0].bounds);
+        let svg = view[0].svg.clone().unwrap();
+        assert!(
+            !images.contains(&svg),
+            "{compound} lost its compound geometry"
+        );
+        images.push(svg);
+        assert_eq!(book.to_json(), before);
+        assert_eq!(book.export_xlsx(LIMIT).unwrap(), bytes);
+    }
+}
+
+#[test]
+fn compound_outline_inheritance_and_overrides_preserve_excel() {
+    for (authored, inherited, valid, compound) in [
+        ("", "dbl", true, true),
+        ("cmpd=\"tri\"", "invalid", true, true),
+        ("cmpd=\"sng\"", "invalid", true, false),
+        ("cmpd=\"invalid\"", "dbl", false, false),
+        ("", "invalid", false, false),
+    ] {
+        let mut book = connector(
+            "line",
+            [192, 0],
+            &format!(r#"<a:ln w="114300" {authored}/>"#),
+            r#"<a:lnRef idx="2"><a:schemeClr val="accent2"/></a:lnRef>"#,
+            "",
+        );
+        book.options.theme = book
+            .options
+            .theme
+            .map(|s| s.replace("cmpd=\"sng\"", &format!("cmpd=\"{inherited}\"")));
+        let before = book.to_json();
+        let bytes = book.export_xlsx(LIMIT).unwrap();
+        let view = render(&book, 0);
+        assert_eq!(view[0].svg.is_ok(), valid, "{authored} {inherited}");
+        if valid {
+            assert_eq!(
+                view[0]
+                    .svg
+                    .as_ref()
+                    .unwrap()
+                    .contains("fill-rule=\"nonzero\""),
+                compound
+            );
+        }
+        assert_eq!(book.to_json(), before);
+        assert_eq!(book.export_xlsx(LIMIT).unwrap(), bytes);
+    }
+    let hidden = connector(
+        "line",
+        [192, 0],
+        r#"<a:ln cmpd="invalid"><a:noFill/></a:ln>"#,
+        "",
+        "",
+    );
+    assert!(render(&hidden, 0).iter().all(|view| view.svg.is_ok()));
+}
+
+#[test]
+fn compound_outline_gallery_preserves_shapes_groups_and_original_excel() {
+    let bytes = include_bytes!("fixtures/drawings/compound-outlines.xlsx");
+    let book = Spreadsheet::import_xlsx(bytes, LIMIT).unwrap();
+    let before = book.to_json();
+    let views = render(&book, 0);
+    assert_eq!(views.len(), 18);
+    for view in &views {
+        let svg = view
+            .svg
+            .as_ref()
+            .unwrap_or_else(|e| panic!("{}: {e}", view.label));
+        assert!(view.bounds[2] >= 1. && view.bounds[3] >= 1.);
+        if view.label != "Single" {
+            assert!(svg.contains("fill-rule=\"nonzero\""), "{}", view.label);
+        }
+    }
+    assert_eq!(book.to_json(), before);
+    assert_eq!(book.export_xlsx(LIMIT).unwrap(), bytes);
+    let mut edited = book;
+    edited.edit(&[(0, 0, 0, "42")], LIMIT).unwrap();
+    let reopened = Spreadsheet::import_xlsx(&edited.export_xlsx(LIMIT).unwrap(), LIMIT).unwrap();
+    assert_eq!(
+        render(&reopened, 0)
+            .into_iter()
+            .map(|v| v.svg.unwrap())
+            .collect::<Vec<_>>(),
+        views
+            .into_iter()
+            .map(|v| v.svg.unwrap())
+            .collect::<Vec<_>>()
+    );
+}

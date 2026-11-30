@@ -267,7 +267,7 @@ fn theme_entry<'a>(
 
 pub(super) struct Shape<'a> {
     pub geometry: office_package_rust::geometry::Geometry,
-    markers: Vec<office_package_rust::geometry::PaintedPath>,
+    outlines: Vec<office_package_rust::geometry::PaintedPath>,
     line: Option<&'a Element>,
     inherited_line: Option<&'a Element>,
     stroke: document_ast_rust::vector::Stroke,
@@ -330,17 +330,34 @@ pub(super) fn prepare<'a>(
             ..Default::default()
         }
     };
+    let mut outlines = Vec::new();
     let mut markers = Vec::new();
     if visible {
-        for path in geometry.paths.iter().filter(|p| p.stroke) {
+        let compound = line
+            .and_then(|e| attr(e, "cmpd"))
+            .or_else(|| inherited_line.and_then(|e| attr(e, "cmpd")))
+            .unwrap_or("sng");
+        for path in geometry.paths.iter_mut().filter(|p| p.stroke) {
             markers.extend(office_package_rust::geometry::line_ends(
                 &path.path,
                 stroke.width,
                 ends,
                 work,
             )?);
+            if let Some(contour) =
+                office_package_rust::geometry::compound_line(&path.path, &stroke, compound, work)?
+            {
+                outlines.push(office_package_rust::geometry::PaintedPath {
+                    path: contour,
+                    fill: office_package_rust::geometry::Fill::Normal,
+                    stroke: false,
+                });
+                path.stroke = false;
+            }
         }
     }
+    // Compound bands fit inside the existing stroke envelope. Only line ends
+    // can extend it; counting the filled bands here would pad the stroke twice.
     for marker in &markers {
         for segment in &marker.path.segments {
             use document_ast_rust::vector::PathSegment;
@@ -358,6 +375,7 @@ pub(super) fn prepare<'a>(
             }
         }
     }
+    outlines.extend(markers);
     if visible {
         // The raster bounds include caps and the chosen join's maximum reach.
         let mut reach = if stroke.line_join == document_ast_rust::vector::LineJoin::Miter {
@@ -378,7 +396,7 @@ pub(super) fn prepare<'a>(
     }
     Ok(Shape {
         geometry,
-        markers,
+        outlines,
         line,
         inherited_line,
         stroke,
@@ -455,7 +473,7 @@ pub(super) fn render(
         .paths
         .iter()
         .map(|p| (p, false))
-        .chain(prepared.markers.iter().map(|p| (p, true)))
+        .chain(prepared.outlines.iter().map(|p| (p, true)))
         .enumerate()
     {
         use document_ast_rust::vector::PathSegment;
@@ -492,6 +510,11 @@ pub(super) fn render(
             &paint
         };
         let alpha = if marker { stroke_alpha } else { alpha };
+        let rule = if part.path.rule == document_ast_rust::vector::FillRule::EvenOdd {
+            "evenodd"
+        } else {
+            "nonzero"
+        };
         let dash = if marker { "" } else { &dash };
         let stroke = if part.stroke { &stroke } else { "none" };
         let shade = match part.fill {
@@ -520,13 +543,13 @@ pub(super) fn render(
                 .unwrap();
             }
             defs.push_str("</feComponentTransfer></filter>");
-            write!(paths,r#"<path d="{data}" fill="{fill}" fill-rule="evenodd" fill-opacity="{alpha:.6}" stroke="none" filter="url(#{id})"/>"#).unwrap();
+            write!(paths,r#"<path d="{data}" fill="{fill}" fill-rule="{rule}" fill-opacity="{alpha:.6}" stroke="none" filter="url(#{id})"/>"#).unwrap();
             if stroke != "none" {
                 write!(paths, r#"<path d="{data}" fill="none" {outline}/>"#).unwrap();
             }
         } else {
             pay(work, 512 + data.len())?;
-            write!(paths,r#"<path d="{data}" fill="{fill}" fill-rule="evenodd" fill-opacity="{alpha:.6}" {outline}/>"#).unwrap();
+            write!(paths,r#"<path d="{data}" fill="{fill}" fill-rule="{rule}" fill-opacity="{alpha:.6}" {outline}/>"#).unwrap();
         }
     }
     let body = text::render(

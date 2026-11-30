@@ -403,3 +403,332 @@ fn line_end_types_sizes_and_work_are_bounded() {
         .is_err()
     );
 }
+
+#[test]
+fn compound_bands_keep_transparent_gaps_and_direction() {
+    use document_ast_rust::vector::Stroke;
+    let path = Path {
+        segments: vec![
+            PathSegment::MoveTo([0., 0.]),
+            PathSegment::LineTo([100., 0.]),
+        ],
+        ..Default::default()
+    };
+    let stroke = Stroke {
+        width: 12.,
+        ..Default::default()
+    };
+    // DrawingML: equal double lines; thick/thin double lines in opposite
+    // orders; and a thin/thick/thin triple (POI StrokeStyle.LineCompound).
+    for (kind, samples) in [
+        ("dbl", [true, true, false, false, true, true]),
+        ("thickThin", [true, true, true, false, false, true]),
+        ("thinThick", [true, false, false, true, true, true]),
+        ("tri", [true, false, true, true, false, true]),
+    ] {
+        let result = compound_line(&path, &stroke, kind, &mut { LIMIT })
+            .unwrap()
+            .unwrap();
+        for (y, expected) in [-5., -2.5, -1., 1., 2.5, 5.].into_iter().zip(samples) {
+            // Avoid testing exactly on the asymmetric band boundaries.
+            assert_eq!(
+                compound_ink(&result, [50., y + 0.1]),
+                expected,
+                "{kind} y={y}"
+            );
+        }
+        assert!(!compound_ink(&result, [50., -6.1]));
+        assert!(!compound_ink(&result, [50., 6.1]));
+    }
+    assert!(
+        compound_line(&path, &stroke, "sng", &mut { LIMIT })
+            .unwrap()
+            .is_none()
+    );
+    assert!(compound_line(&path, &stroke, "invalid", &mut { LIMIT }).is_err());
+}
+
+fn compound_ink(path: &Path, point: [f64; 2]) -> bool {
+    let mut winding = 0i32;
+    let mut pen = [0.; 2];
+    let mut start = pen;
+    for segment in &path.segments {
+        let next = match segment {
+            PathSegment::MoveTo(p) => {
+                pen = *p;
+                start = *p;
+                continue;
+            }
+            PathSegment::LineTo(p) => *p,
+            PathSegment::Close => start,
+            _ => panic!("Compound contours are flattened with bounded accuracy"),
+        };
+        if (pen[1] <= point[1] && next[1] > point[1]) || (next[1] <= point[1] && pen[1] > point[1])
+        {
+            let x = pen[0] + (next[0] - pen[0]) * (point[1] - pen[1]) / (next[1] - pen[1]);
+            if x > point[0] {
+                winding += if next[1] > pen[1] { 1 } else { -1 };
+            }
+        }
+        pen = next;
+    }
+    winding != 0
+}
+
+#[test]
+fn compound_caps_and_closed_seams_do_not_bridge_gaps() {
+    use document_ast_rust::vector::{LineCap, LineJoin, Stroke};
+    let path = Path {
+        segments: vec![
+            PathSegment::MoveTo([0., 0.]),
+            PathSegment::LineTo([100., 0.]),
+        ],
+        ..Default::default()
+    };
+    for cap in [LineCap::Butt, LineCap::Round, LineCap::Square] {
+        let stroke = Stroke {
+            width: 12.,
+            line_cap: cap,
+            ..Default::default()
+        };
+        let result = compound_line(&path, &stroke, "dbl", &mut { LIMIT })
+            .unwrap()
+            .unwrap();
+        assert_eq!(compound_ink(&result, [-1., -4.]), cap != LineCap::Butt);
+        assert_eq!(compound_ink(&result, [-1.8, -5.8]), cap == LineCap::Square);
+        for x in [-1., 0.1, 99.9, 101.] {
+            assert!(!compound_ink(&result, [x, 0.]));
+        }
+    }
+    let rectangle = Path {
+        segments: vec![
+            PathSegment::MoveTo([0., 0.]),
+            PathSegment::LineTo([100., 0.]),
+            PathSegment::LineTo([100., 100.]),
+            PathSegment::LineTo([0., 100.]),
+            PathSegment::Close,
+        ],
+        ..Default::default()
+    };
+    for join in [LineJoin::Miter, LineJoin::Round, LineJoin::Bevel] {
+        let stroke = Stroke {
+            width: 12.,
+            line_join: join,
+            ..Default::default()
+        };
+        let result = compound_line(&rectangle, &stroke, "dbl", &mut { LIMIT })
+            .unwrap()
+            .unwrap();
+        for p in [[50., 0.], [100., 50.], [50., 100.], [0., 50.], [50., 50.]] {
+            assert!(!compound_ink(&result, p), "{join:?} {p:?}");
+        }
+        for p in [[50., -4.], [96., 50.], [50., 104.], [4., 50.]] {
+            assert!(compound_ink(&result, p));
+        }
+        assert_eq!(compound_ink(&result, [-5., -5.]), join == LineJoin::Miter);
+    }
+}
+
+#[test]
+fn compound_dashes_reuse_centerline_lengths_and_are_bounded() {
+    use document_ast_rust::vector::{LineCap, Stroke};
+    let path = Path {
+        segments: vec![
+            PathSegment::MoveTo([0., 0.]),
+            PathSegment::LineTo([100., 0.]),
+        ],
+        ..Default::default()
+    };
+    let stroke = Stroke {
+        width: 12.,
+        dash: vec![10., 10.],
+        ..Default::default()
+    };
+    let result = compound_line(&path, &stroke, "dbl", &mut { LIMIT })
+        .unwrap()
+        .unwrap();
+    for x in [5., 25., 45., 65., 85.] {
+        for y in [-4., 4.] {
+            assert!(compound_ink(&result, [x, y]));
+            assert!(!compound_ink(&result, [x + 10., y]));
+        }
+    }
+    let dots = Stroke {
+        dash: vec![0., 10.],
+        line_cap: LineCap::Round,
+        ..stroke.clone()
+    };
+    let result = compound_line(&path, &dots, "dbl", &mut { LIMIT })
+        .unwrap()
+        .unwrap();
+    for y in [-4., 4.] {
+        assert!(compound_ink(&result, [10., y]));
+        assert!(!compound_ink(&result, [5., y]));
+    }
+    assert!(compound_line(&path, &stroke, "dbl", &mut 8).is_err());
+    let tiny = Stroke {
+        dash: vec![1e-100, 1e-100],
+        ..stroke
+    };
+    assert!(compound_line(&path, &tiny, "dbl", &mut { LIMIT }).is_err());
+}
+
+#[test]
+fn compound_dash_crossing_a_closed_seam_keeps_the_join() {
+    use document_ast_rust::vector::{LineCap, Stroke};
+    let path = Path {
+        segments: vec![
+            PathSegment::MoveTo([0., 0.]),
+            PathSegment::LineTo([100., 0.]),
+            PathSegment::LineTo([100., 100.]),
+            PathSegment::LineTo([0., 100.]),
+            PathSegment::Close,
+        ],
+        ..Default::default()
+    };
+    let stroke = Stroke {
+        width: 12.,
+        dash: vec![150., 100.],
+        dash_offset: 125.,
+        line_cap: LineCap::Round,
+        ..Default::default()
+    };
+    let result = compound_line(&path, &stroke, "dbl", &mut { LIMIT })
+        .unwrap()
+        .unwrap();
+    assert!(
+        compound_ink(&result, [-5., -5.]),
+        "A dash crossing the start point must have a miter there"
+    );
+    assert!(!compound_ink(&result, [-1., -1.]));
+    assert!(!compound_ink(&result, [50., -4.]));
+    let line = Path {
+        segments: vec![
+            PathSegment::MoveTo([0., 0.]),
+            PathSegment::LineTo([1000000., 0.]),
+        ],
+        ..Default::default()
+    };
+    let square = Stroke {
+        width: 12.,
+        line_cap: LineCap::Square,
+        ..Default::default()
+    };
+    assert!(compound_line(&line, &square, "dbl", &mut { LIMIT }).is_err());
+}
+
+#[test]
+fn compound_curves_keep_bands_at_their_endpoints_and_reject_invalid_paths() {
+    use document_ast_rust::vector::Stroke;
+    let curve = Path {
+        segments: vec![
+            PathSegment::MoveTo([0., 0.]),
+            PathSegment::CurveTo([0., 100., 100., 100., 100., 0.]),
+        ],
+        ..Default::default()
+    };
+    let original = curve.clone();
+    let stroke = Stroke {
+        width: 12.,
+        ..Default::default()
+    };
+    let result = compound_line(&curve, &stroke, "dbl", &mut { LIMIT })
+        .unwrap()
+        .unwrap();
+    assert_eq!(curve, original);
+    assert!(!compound_ink(&result, [50., 75.]));
+    assert!(compound_ink(&result, [50., 71.]));
+    assert!(compound_ink(&result, [50., 79.]));
+    assert!(!compound_ink(&result, [50., 81.1]));
+    for i in 1..100 {
+        let t = i as f64 / 100.;
+        let p = [300. * t * t - 200. * t * t * t, 300. * t * (1. - t)];
+        let tangent = [600. * t * (1. - t), 300. * (1. - 2. * t)];
+        let length = tangent[0].hypot(tangent[1]);
+        assert!(
+            !compound_ink(&result, p),
+            "The curve's gap must stay open at t={t}"
+        );
+        for offset in [-4., 4.] {
+            assert!(
+                compound_ink(
+                    &result,
+                    [
+                        p[0] - tangent[1] / length * offset,
+                        p[1] + tangent[0] / length * offset
+                    ]
+                ),
+                "Missing curve band at t={t} offset={offset}"
+            );
+        }
+    }
+    for p in [
+        Path {
+            segments: vec![PathSegment::LineTo([1., 2.])],
+            ..Default::default()
+        },
+        Path {
+            segments: vec![PathSegment::MoveTo([f64::NAN, 0.])],
+            ..Default::default()
+        },
+    ] {
+        assert!(compound_line(&p, &stroke, "dbl", &mut { LIMIT }).is_err());
+    }
+}
+
+#[test]
+fn compound_degenerate_subpaths_and_short_reversals_stay_bounded() {
+    use document_ast_rust::vector::{LineCap, LineJoin, Stroke};
+    let stroke = Stroke {
+        width: 12.,
+        line_cap: LineCap::Round,
+        line_join: LineJoin::Miter,
+        ..Default::default()
+    };
+    let path = Path {
+        segments: vec![
+            PathSegment::MoveTo([0., 0.]),
+            PathSegment::MoveTo([100., 100.]),
+        ],
+        ..Default::default()
+    };
+    assert!(
+        compound_line(&path, &stroke, "dbl", &mut { LIMIT })
+            .unwrap()
+            .unwrap()
+            .segments
+            .is_empty(),
+        "Moves alone must not paint dots"
+    );
+    let path = Path {
+        segments: vec![
+            PathSegment::MoveTo([0., 0.]),
+            PathSegment::LineTo([1., 0.]),
+            PathSegment::LineTo([0.01, 0.001]),
+        ],
+        ..Default::default()
+    };
+    let result = compound_line(&path, &stroke, "dbl", &mut { LIMIT })
+        .unwrap()
+        .unwrap();
+    for segment in result.segments {
+        match segment {
+            PathSegment::MoveTo(p) | PathSegment::LineTo(p) => assert!(
+                p.into_iter().all(|n| n.abs() <= 25.),
+                "A short reversal must not create a huge inner miter: {p:?}"
+            ),
+            _ => {}
+        }
+    }
+    let cusp = Path {
+        segments: vec![
+            PathSegment::MoveTo([0., 0.]),
+            PathSegment::CurveTo([100., 0., -100., 0., 0., 0.]),
+        ],
+        ..Default::default()
+    };
+    assert!(
+        compound_line(&cusp, &stroke, "dbl", &mut { LIMIT }).is_ok(),
+        "A collinear cubic may reverse direction at its extrema"
+    );
+}

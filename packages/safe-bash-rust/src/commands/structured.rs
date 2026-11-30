@@ -19597,7 +19597,17 @@ fn apply_sql_row_affinity(
                 }
             }
             SqlAffinity::Numeric => {
-                if let Some(text) = value.strip_prefix(SQL_TEXT_PREFIX) {
+                let declared = column.declared_type.to_ascii_uppercase();
+                let real = !declared.contains("INT")
+                    && ["REAL", "FLOA", "DOUB"]
+                        .iter()
+                        .any(|part| declared.contains(part));
+                if real {
+                    let text = value.strip_prefix(SQL_TEXT_PREFIX).unwrap_or(value);
+                    if let Ok(number) = text.parse::<f64>() {
+                        *value = format!("{number:?}");
+                    }
+                } else if let Some(text) = value.strip_prefix(SQL_TEXT_PREFIX) {
                     if let Ok(number) = text.parse::<i64>() {
                         *value = number.to_string();
                     } else if let Ok(number) = text.parse::<f64>() {
@@ -25304,9 +25314,50 @@ fn cmd_sqlite3(args: &[String], stdin: &str, cwd: &str, fs: &dyn SafeBashFs) -> 
                 match resolve_sql_from_table(&format!("({query})"), &tables, &views) {
                     Ok(Some(mut table)) => {
                         for column in &mut table.metadata {
-                            column.strict_type = None;
+                            let declared = column.declared_type.to_ascii_uppercase();
+                            let declared_type = if declared.contains("INT") {
+                                "INT"
+                            } else if ["CHAR", "CLOB", "TEXT"]
+                                .iter()
+                                .any(|part| declared.contains(part))
+                            {
+                                "TEXT"
+                            } else if declared.is_empty() || declared.contains("BLOB") {
+                                ""
+                            } else if ["REAL", "FLOA", "DOUB"]
+                                .iter()
+                                .any(|part| declared.contains(part))
+                            {
+                                "REAL"
+                            } else {
+                                "NUM"
+                            };
+                            *column = sql_column_metadata(&format!("_ {declared_type}"), false);
                         }
-                        table.create_sql = synthesize_table_create_sql(name, &table);
+                        let columns = table
+                            .columns
+                            .iter()
+                            .zip(&table.metadata)
+                            .map(|(name, column)| {
+                                let mut definition = sqlite_schema::identifier(name);
+                                if !column.declared_type.is_empty() {
+                                    definition.push(' ');
+                                    definition.push_str(&column.declared_type);
+                                }
+                                definition
+                            })
+                            .collect::<Vec<_>>();
+                        let schema_length = std::iter::once(name)
+                            .chain(table.columns.iter())
+                            .map(|name| name.len() + name.bytes().filter(|byte| *byte == b'"').count() + 2)
+                            .sum::<usize>()
+                            + columns.len() * 5;
+                        let body = if schema_length >= 50 {
+                            format!("\n  {}\n", columns.join(",\n  "))
+                        } else {
+                            columns.join(",")
+                        };
+                        table.create_sql = format!("CREATE TABLE {}({body})", sqlite_schema::identifier(name));
                         tables.schema_order.push(("table".into(), key.clone()));
                         tables.tables.insert(key, table);
                     }

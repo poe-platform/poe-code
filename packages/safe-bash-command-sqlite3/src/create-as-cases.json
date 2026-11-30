@@ -1,0 +1,83 @@
+[
+  {
+    "args": [
+      ":memory:"
+    ],
+    "input": "CREATE TABLE t(n INTEGER, s TEXT); INSERT INTO t VALUES(7,'ok'); CREATE TABLE copy AS SELECT * FROM t;\n.schema copy\nPRAGMA table_info(copy); INSERT INTO copy VALUES(8,9); SELECT typeof(n),typeof(s) FROM copy ORDER BY rowid;",
+    "stdout": "CREATE TABLE copy(n INT,s TEXT);\n0|n|INT|0||0\n1|s|TEXT|0||0\ninteger|text\ninteger|text\n",
+    "stderr": "",
+    "exitCode": 0
+  },
+  {
+    "args": [
+      ":memory:"
+    ],
+    "input": "CREATE TABLE t(i INT,r DOUBLE,t VARCHAR,b BLOB,n DECIMAL); CREATE TABLE copy AS SELECT i,r,t,b,n FROM t;\n.schema copy\nPRAGMA table_info(copy); INSERT INTO copy VALUES('7','2.5',9,4,'5'); SELECT typeof(i),typeof(r),typeof(t),typeof(b),typeof(n) FROM copy;",
+    "stdout": "CREATE TABLE copy(i INT,r REAL,t TEXT,b,n NUM);\n0|i|INT|0||0\n1|r|REAL|0||0\n2|t|TEXT|0||0\n3|b||0||0\n4|n|NUM|0||0\ninteger|real|text|integer|integer\n",
+    "stderr": "",
+    "exitCode": 0
+  },
+  {
+    "args": [
+      ":memory:"
+    ],
+    "input": "CREATE TABLE copy AS SELECT CAST(7 AS INTEGER) AS i,CAST(7 AS REAL) AS r,CAST(7 AS TEXT) AS t,CAST(7 AS NUMERIC) AS n,CAST(7 AS BLOB) AS b;\n.schema copy\nPRAGMA table_info(copy);",
+    "stdout": "CREATE TABLE copy(i INT,r REAL,t TEXT,n NUM,b);\n0|i|INT|0||0\n1|r|REAL|0||0\n2|t|TEXT|0||0\n3|n|NUM|0||0\n4|b||0||0\n",
+    "stderr": "",
+    "exitCode": 0
+  },
+  {
+    "args": [
+      ":memory:"
+    ],
+    "input": "CREATE TABLE t(n INTEGER,s TEXT COLLATE NOCASE); INSERT INTO t VALUES(7,'ok'); CREATE TABLE copy AS SELECT +n AS n,n+1 AS v,s||s AS s,42 AS c FROM t;\n.schema copy\nPRAGMA table_info(copy); INSERT INTO copy VALUES('8','9',10,'11'); SELECT typeof(n),typeof(v),typeof(s),typeof(c) FROM copy ORDER BY rowid;",
+    "stdout": "CREATE TABLE copy(n,v,s,c);\n0|n||0||0\n1|v||0||0\n2|s||0||0\n3|c||0||0\ninteger|integer|text|integer\ntext|text|integer|text\n",
+    "stderr": "",
+    "exitCode": 0
+  },
+  {
+    "args": [
+      ":memory:"
+    ],
+    "input": "CREATE TABLE \"a\"\"b\" AS SELECT CAST(1 AS INTEGER) AS \"x\"\"y\", CAST('z' AS TEXT) AS \"select\";\n.schema\nPRAGMA table_info('a\"b');",
+    "stdout": "CREATE TABLE IF NOT EXISTS \"a\"\"b\"(\"x\"\"y\" INT,\"select\" TEXT);\n0|x\"y|INT|0||0\n1|select|TEXT|0||0\n",
+    "stderr": "",
+    "exitCode": 0
+  },
+  {
+    "args": [
+      ":memory:"
+    ],
+    "input": "CREATE TABLE t(n INTEGER,s TEXT COLLATE NOCASE); CREATE TABLE copy AS SELECT n,s FROM t WHERE 0;\n.schema copy\nPRAGMA table_info(copy);",
+    "stdout": "CREATE TABLE copy(n INT,s TEXT);\n0|n|INT|0||0\n1|s|TEXT|0||0\n",
+    "stderr": "",
+    "exitCode": 0
+  },
+  {
+    "args": [
+      ":memory:"
+    ],
+    "input": "CREATE TABLE t(n INTEGER,s TEXT); INSERT INTO t VALUES(7,'ok'); CREATE TABLE copy AS SELECT n,s FROM t;\n.backup /ctas.db\n.open /ctas.db\n.schema copy\nPRAGMA table_info(copy); INSERT INTO copy VALUES(8,9); SELECT typeof(n),typeof(s) FROM copy ORDER BY rowid;",
+    "stdout": "CREATE TABLE copy(n INT,s TEXT);\n0|n|INT|0||0\n1|s|TEXT|0||0\ninteger|text\ninteger|text\n",
+    "stderr": "",
+    "exitCode": 0
+  },
+  {
+    "args": [
+      ":memory:"
+    ],
+    "input": "CREATE TABLE long_table_name AS SELECT CAST(1 AS INTEGER) AS long_column_name, CAST(2 AS TEXT) AS other_long_column_name;\n.schema\nPRAGMA table_info(long_table_name);",
+    "stdout": "CREATE TABLE long_table_name(\n  long_column_name INT,\n  other_long_column_name TEXT\n);\n0|long_column_name|INT|0||0\n1|other_long_column_name|TEXT|0||0\n",
+    "stderr": "",
+    "exitCode": 0
+  },
+  {
+    "args": [
+      ":memory:"
+    ],
+    "input": "CREATE TABLE copy AS SELECT CAST(7 AS REAL) AS r; INSERT INTO copy VALUES('8'); SELECT typeof(r) FROM copy;\n.backup /ctas.db\n.open /ctas.db\nSELECT typeof(r) FROM copy;",
+    "stdout": "real\nreal\nreal\nreal\n",
+    "stderr": "",
+    "exitCode": 0
+  }
+]

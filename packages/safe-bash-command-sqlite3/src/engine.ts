@@ -1,3 +1,4 @@
+import { schemaIdentifier } from "./schema.js";
 import { decodeSqlText, encodeSqlText } from "./text-bytes.js";
 import { renameSqlTableReferences } from "./rename-table-references.js";
 import { canonicalizeJson, JsonNumber, parseSqlJson } from "./json.js";
@@ -2998,10 +2999,12 @@ export class SqliteDatabase {
           positionalParams,
           new Map()
         );
-        const columns: ColumnDef[] = res.columns.map((c) => {
+        const metadata = this.resultMetadata.get(res);
+        const columns: ColumnDef[] = res.columns.map((c, index) => {
+          const affinity = columnAffinity(metadata?.columns[index]?.type ?? "");
           return {
             name: c,
-            type: "TEXT",
+            type: affinity === "INTEGER" ? "INT" : affinity === "NUMERIC" ? "NUM" : affinity === "BLOB" ? "" : affinity,
             notNull: false,
             primaryKey: false,
             autoIncrement: false,
@@ -3015,15 +3018,19 @@ export class SqliteDatabase {
           });
           return { rowid: rIdx + 1, data };
         }, this);
+        // SQLite estimates identifier bytes (including quotes) to choose line breaks.
+        const schemaLength = [objName, ...res.columns].reduce((length, name) =>
+          length + new TextEncoder().encode(name.replaceAll('"', '""')).length + 2, columns.length * 5);
+        const multiline = schemaLength >= 50;
         this.schemaOrder.push(`table:${objName}`);
         this.tables.set(objName, {
         temporary,
           name: objName,
-          sql: `CREATE TABLE ${objName}(${columns
+          sql: `CREATE TABLE ${schemaIdentifier(objName)}(${multiline ? "\n  " : ""}${columns
             .map((c) => {
-              return `"${c.name}"`;
+              return `${schemaIdentifier(c.name)}${c.type ? ` ${c.type}` : ""}`;
             })
-            .join(",")})`,
+            .join(multiline ? ",\n  " : ",")}${multiline ? "\n" : ""})`,
           columns,
           rows,
           nextRowId: rows.length + 1,

@@ -117,3 +117,19 @@ export function formatSqlQuote(v: SqlValue): string {
   return `X'${hex}'`;
 }
 
+export function* parameterList(parameters?: ReadonlyMap<string, SqlValue>): Generator<string> {
+  const entries = [...(parameters ?? [])].map(([key, value]) => ({key, value, bytes: encodeSqlText(key)}));
+  // The shell measures characters (capped at 40), then pads UTF-8 bytes.
+  let width = 0;
+  for (const {key} of entries) width = Math.min(40, Math.max(width, [...key].length));
+  entries.sort((a, b) => {
+    for (let i = 0; i < Math.min(a.bytes.length, b.bytes.length); i++) {
+      const difference = a.bytes[i]! - b.bytes[i]!;
+      if (difference) return difference;
+    }
+    return a.bytes.length - b.bytes.length;
+  });
+  for (const {key, value, bytes} of entries) {
+    yield `${key}${" ".repeat(Math.max(0, width - bytes.length))} ${formatSqlQuote(value)}\n`;
+  }
+}

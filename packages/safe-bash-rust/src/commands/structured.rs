@@ -23993,6 +23993,22 @@ fn cmd_sqlite3(args: &[String], stdin: &str, cwd: &str, fs: &dyn SafeBashFs) -> 
                     params.remove(&parts[2]);
                 }
                 Some("clear") => params.clear(),
+                Some("list") => {
+                    let width = params
+                        .keys()
+                        .map(|key| key.chars().count())
+                        .max()
+                        .unwrap_or(0)
+                        .min(40);
+                    for (key, value) in &params {
+                        let padding = " ".repeat(width.saturating_sub(key.len()));
+                        emit_chunk(
+                            format!("{key}{padding} {}\n", sqlite_quote_value(value)),
+                            &output_path,
+                            &mut out,
+                        );
+                    }
+                }
                 _ => {}
             }
             continue;
@@ -28614,6 +28630,22 @@ fn is_sql_numeric_text(s: &str) -> bool {
     s.parse::<f64>().is_ok()
 }
 
+fn sqlite_quote_value(value: &str) -> String {
+    if let Some(hex) = value.strip_prefix(SQL_BLOB_PREFIX) {
+        format!("X'{hex}'")
+    } else if value == SQL_NULL {
+        "NULL".to_string()
+    } else if is_sql_numeric_text(value) {
+        if value.parse::<i64>().is_ok() {
+            value.to_string()
+        } else {
+            sqlite_real::format(value.parse().unwrap(), 20)
+        }
+    } else {
+        format!("'{}'", sql_output_text(value).replace('\'', "''"))
+    }
+}
+
 #[allow(clippy::too_many_arguments)]
 fn format_sql_result_rows(
     headers: &[String],
@@ -28894,17 +28926,7 @@ fn format_sql_result_rows(
         for vals in rows {
             let quoted: Vec<String> = vals
                 .iter()
-                .map(|v| {
-                    if let Some(hex) = v.strip_prefix(SQL_BLOB_PREFIX) {
-                        format!("X'{hex}'")
-                    } else if v == SQL_NULL {
-                        "NULL".to_string()
-                    } else if is_sql_numeric_text(v) {
-                        if v.parse::<i64>().is_ok() { v.clone() } else { sqlite_real::format(v.parse().unwrap(), 20) }
-                    } else {
-                        format!("'{}'", sql_output_text(v).replace('\'', "''"))
-                    }
-                })
+                .map(|v| sqlite_quote_value(v))
                 .collect();
             out.push_str(&format!("{}\n", quoted.join(",")));
         }

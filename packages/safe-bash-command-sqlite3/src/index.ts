@@ -2,7 +2,7 @@ import {readFsdir} from "./fsdir.js";
 import {runCooperatively, runSynchronously} from "./execution.js";
 import {schemaSelection, schemaLine, schemaIdentifier} from "./schema.js";
 import {formatQueryParts, type QueryOutputOptions} from "./query-output.js";
-import {encodeOutput, formatSqlQuote, publishSqliteOutput, sqlQuoteParts} from "./stream-output.js";
+import {encodeOutput, formatSqlQuote, parameterList, publishSqliteOutput, sqlQuoteParts} from "./stream-output.js";
 import {decodeSqlText, encodeSqlText} from "./text-bytes.js";
 import { CsvRows } from "./csv-rows.js";
 import { retainInput } from "./retained-input.js";
@@ -1401,8 +1401,8 @@ export function createSqlite3Command(options: Sqlite3CommandsOptions = {}): Comm
         } else if (sub === "clear") {
           db.parameters?.clear();
         } else if (sub === "list") {
-          for (const [k, v] of (db.parameters?.entries() ?? [])) {
-            await emitOutput(`${k} ${formatSqlQuote(v)}\n`);
+          for (const line of parameterList(db.parameters)) {
+            await emitOutput(line);
           }
         }
         return;
@@ -1962,8 +1962,8 @@ export function evalSyncSqlite3(
         } else if (sub === "clear") {
           db.parameters?.clear();
         } else if (sub === "list") {
-          for (const [k, v] of (db.parameters?.entries() ?? [])) {
-            emitOutput(`${k} ${formatSqlQuote(v)}\n`);
+          for (const line of parameterList(db.parameters)) {
+            emitOutput(line);
           }
         }
         return true;

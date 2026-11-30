@@ -1,0 +1,62 @@
+[
+  {
+    "sql": ".parameter set @x 7\n.parameter list\n",
+    "stdout": "@x 7\n",
+    "stderr": "",
+    "exitCode": 0
+  },
+  {
+    "sql": ".parameter set @longer 3\n.parameter set @a hello\n.parameter list\n",
+    "stdout": "@a      'hello'\n@longer 3\n",
+    "stderr": "",
+    "exitCode": 0
+  },
+  {
+    "sql": ".param set @z 7\n.param set ?12 8\n.param set :b hello\n.param set $a world\n.param list\n",
+    "stdout": "$a  'world'\n:b  'hello'\n?12 8\n@z  7\n",
+    "stderr": "",
+    "exitCode": 0
+  },
+  {
+    "sql": ".parameter set @é hi\n.parameter set @😀 yo\n.parameter set @abc 3\n.parameter list\n",
+    "stdout": "@abc 3\n@é  'hi'\n@😀 'yo'\n",
+    "stderr": "",
+    "exitCode": 0
+  },
+  {
+    "sql": ".parameter set @x O'Brien\n.parameter list\n",
+    "stdout": "@x 'O''Brien'\n",
+    "stderr": "",
+    "exitCode": 0
+  },
+  {
+    "sql": ".parameter list\n.param list\n",
+    "stdout": "",
+    "stderr": "",
+    "exitCode": 0
+  },
+  {
+    "sql": ".parameter set @longer 3\n.parameter set @a hello\n.parameter unset @longer\n.parameter list\n.parameter clear\n.parameter list\n",
+    "stdout": "@a 'hello'\n",
+    "stderr": "",
+    "exitCode": 0
+  },
+  {
+    "sql": ".parameter set @x \"'007'\"\n.parameter set @n NULL\n.parameter set @r 1.0\n.parameter set @b \"X'ab01'\"\n.parameter list\n",
+    "stdout": "@b X'AB01'\n@n NULL\n@r 1.0\n@x '007'\n",
+    "stderr": "",
+    "exitCode": 0
+  },
+  {
+    "sql": ".param set @xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx 3\n.param set @a 7\n.param list\n",
+    "stdout": "@a                                       7\n@xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx 3\n",
+    "stderr": "",
+    "exitCode": 0
+  },
+  {
+    "sql": ".param set @😀 smile\n.param set @ private\n.param list\n",
+    "stdout": "@ 'private'\n@😀 'smile'\n",
+    "stderr": "",
+    "exitCode": 0
+  }
+]

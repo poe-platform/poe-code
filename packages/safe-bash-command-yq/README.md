@@ -5,6 +5,8 @@ use the Mike-yq profile with document, comment, alias and in-place editing suppo
 against the shell's virtual filesystem, using Web APIs in Workers without a global `Buffer`.
 YAML recognizes NEL, LS and PS line breaks with Go YAML folding and chomping semantics.
 Valid unquoted dates and timestamps have `!!timestamp` tags; quoted dates stay strings.
+Explicit timestamps preserve their original text, including offsets, in JSON and YAML.
+Generated date strings are quoted in YAML so they stay strings when read again.
 In-place and split-file writes share the shell's configured output budget.
 `map_values(. + 10)` updates mapping values or sequence items while retaining YAML
 presentation. The first filter result replaces each value; no result removes that

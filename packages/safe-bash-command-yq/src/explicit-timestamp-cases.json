@@ -1,0 +1,1102 @@
+[
+  {
+    "args": [
+      "-o=json",
+      "-I=0",
+      "."
+    ],
+    "input": "!!timestamp 2025-01-01",
+    "exitCode": 0,
+    "stdout": "\"2025-01-01\"\n",
+    "stderr": ""
+  },
+  {
+    "args": [
+      "-o=yaml",
+      "-I=0",
+      "."
+    ],
+    "input": "!!timestamp 2025-01-01",
+    "exitCode": 0,
+    "stdout": "2025-01-01\n",
+    "stderr": ""
+  },
+  {
+    "args": [
+      "-o=json",
+      "-I=0",
+      "tag"
+    ],
+    "input": "!!timestamp 2025-01-01",
+    "exitCode": 0,
+    "stdout": "\"!!timestamp\"\n",
+    "stderr": ""
+  },
+  {
+    "args": [
+      "-o=yaml",
+      "-I=0",
+      "tag"
+    ],
+    "input": "!!timestamp 2025-01-01",
+    "exitCode": 0,
+    "stdout": "!!timestamp\n",
+    "stderr": ""
+  },
+  {
+    "args": [
+      "-o=json",
+      "-I=0",
+      "kind"
+    ],
+    "input": "!!timestamp 2025-01-01",
+    "exitCode": 0,
+    "stdout": "\"scalar\"\n",
+    "stderr": ""
+  },
+  {
+    "args": [
+      "-o=yaml",
+      "-I=0",
+      "kind"
+    ],
+    "input": "!!timestamp 2025-01-01",
+    "exitCode": 0,
+    "stdout": "scalar\n",
+    "stderr": ""
+  },
+  {
+    "args": [
+      "-o=json",
+      "-I=0",
+      "style"
+    ],
+    "input": "!!timestamp 2025-01-01",
+    "exitCode": 0,
+    "stdout": "\"tagged\"\n",
+    "stderr": ""
+  },
+  {
+    "args": [
+      "-o=yaml",
+      "-I=0",
+      "style"
+    ],
+    "input": "!!timestamp 2025-01-01",
+    "exitCode": 0,
+    "stdout": "tagged\n",
+    "stderr": ""
+  },
+  {
+    "args": [
+      "-o=json",
+      "-I=0",
+      "tostring"
+    ],
+    "input": "!!timestamp 2025-01-01",
+    "exitCode": 0,
+    "stdout": "\"2025-01-01\"\n",
+    "stderr": ""
+  },
+  {
+    "args": [
+      "-o=yaml",
+      "-I=0",
+      "tostring"
+    ],
+    "input": "!!timestamp 2025-01-01",
+    "exitCode": 0,
+    "stdout": "2025-01-01\n",
+    "stderr": ""
+  },
+  {
+    "args": [
+      "-o=json",
+      "-I=0",
+      "length"
+    ],
+    "input": "!!timestamp 2025-01-01",
+    "exitCode": 0,
+    "stdout": "10\n",
+    "stderr": ""
+  },
+  {
+    "args": [
+      "-o=yaml",
+      "-I=0",
+      "length"
+    ],
+    "input": "!!timestamp 2025-01-01",
+    "exitCode": 0,
+    "stdout": "10\n",
+    "stderr": ""
+  },
+  {
+    "args": [
+      "-o=json",
+      "-I=0",
+      ". < \"2026-01-01\""
+    ],
+    "input": "!!timestamp 2025-01-01",
+    "exitCode": 0,
+    "stdout": "true\n",
+    "stderr": ""
+  },
+  {
+    "args": [
+      "-o=yaml",
+      "-I=0",
+      ". < \"2026-01-01\""
+    ],
+    "input": "!!timestamp 2025-01-01",
+    "exitCode": 0,
+    "stdout": "true\n",
+    "stderr": ""
+  },
+  {
+    "args": [
+      "-o=json",
+      "-I=0",
+      "[., \"2024-01-01\"] | sort"
+    ],
+    "input": "!!timestamp 2025-01-01",
+    "exitCode": 0,
+    "stdout": "[\"2024-01-01\",\"2025-01-01\"]\n",
+    "stderr": ""
+  },
+  {
+    "args": [
+      "-o=yaml",
+      "-I=0",
+      "[., \"2024-01-01\"] | sort"
+    ],
+    "input": "!!timestamp 2025-01-01",
+    "exitCode": 0,
+    "stdout": "- \"2024-01-01\"\n- !!timestamp 2025-01-01\n",
+    "stderr": ""
+  },
+  {
+    "args": [
+      "-o=json",
+      "-I=0",
+      "."
+    ],
+    "input": "!!timestamp 2025-01-01T12:30:45Z",
+    "exitCode": 0,
+    "stdout": "\"2025-01-01T12:30:45Z\"\n",
+    "stderr": ""
+  },
+  {
+    "args": [
+      "-o=yaml",
+      "-I=0",
+      "."
+    ],
+    "input": "!!timestamp 2025-01-01T12:30:45Z",
+    "exitCode": 0,
+    "stdout": "2025-01-01T12:30:45Z\n",
+    "stderr": ""
+  },
+  {
+    "args": [
+      "-o=json",
+      "-I=0",
+      "tag"
+    ],
+    "input": "!!timestamp 2025-01-01T12:30:45Z",
+    "exitCode": 0,
+    "stdout": "\"!!timestamp\"\n",
+    "stderr": ""
+  },
+  {
+    "args": [
+      "-o=yaml",
+      "-I=0",
+      "tag"
+    ],
+    "input": "!!timestamp 2025-01-01T12:30:45Z",
+    "exitCode": 0,
+    "stdout": "!!timestamp\n",
+    "stderr": ""
+  },
+  {
+    "args": [
+      "-o=json",
+      "-I=0",
+      "kind"
+    ],
+    "input": "!!timestamp 2025-01-01T12:30:45Z",
+    "exitCode": 0,
+    "stdout": "\"scalar\"\n",
+    "stderr": ""
+  },
+  {
+    "args": [
+      "-o=yaml",
+      "-I=0",
+      "kind"
+    ],
+    "input": "!!timestamp 2025-01-01T12:30:45Z",
+    "exitCode": 0,
+    "stdout": "scalar\n",
+    "stderr": ""
+  },
+  {
+    "args": [
+      "-o=json",
+      "-I=0",
+      "style"
+    ],
+    "input": "!!timestamp 2025-01-01T12:30:45Z",
+    "exitCode": 0,
+    "stdout": "\"tagged\"\n",
+    "stderr": ""
+  },
+  {
+    "args": [
+      "-o=yaml",
+      "-I=0",
+      "style"
+    ],
+    "input": "!!timestamp 2025-01-01T12:30:45Z",
+    "exitCode": 0,
+    "stdout": "tagged\n",
+    "stderr": ""
+  },
+  {
+    "args": [
+      "-o=json",
+      "-I=0",
+      "tostring"
+    ],
+    "input": "!!timestamp 2025-01-01T12:30:45Z",
+    "exitCode": 0,
+    "stdout": "\"2025-01-01T12:30:45Z\"\n",
+    "stderr": ""
+  },
+  {
+    "args": [
+      "-o=yaml",
+      "-I=0",
+      "tostring"
+    ],
+    "input": "!!timestamp 2025-01-01T12:30:45Z",
+    "exitCode": 0,
+    "stdout": "2025-01-01T12:30:45Z\n",
+    "stderr": ""
+  },
+  {
+    "args": [
+      "-o=json",
+      "-I=0",
+      "length"
+    ],
+    "input": "!!timestamp 2025-01-01T12:30:45Z",
+    "exitCode": 0,
+    "stdout": "20\n",
+    "stderr": ""
+  },
+  {
+    "args": [
+      "-o=yaml",
+      "-I=0",
+      "length"
+    ],
+    "input": "!!timestamp 2025-01-01T12:30:45Z",
+    "exitCode": 0,
+    "stdout": "20\n",
+    "stderr": ""
+  },
+  {
+    "args": [
+      "-o=json",
+      "-I=0",
+      ". < \"2026-01-01\""
+    ],
+    "input": "!!timestamp 2025-01-01T12:30:45Z",
+    "exitCode": 0,
+    "stdout": "true\n",
+    "stderr": ""
+  },
+  {
+    "args": [
+      "-o=yaml",
+      "-I=0",
+      ". < \"2026-01-01\""
+    ],
+    "input": "!!timestamp 2025-01-01T12:30:45Z",
+    "exitCode": 0,
+    "stdout": "true\n",
+    "stderr": ""
+  },
+  {
+    "args": [
+      "-o=json",
+      "-I=0",
+      "[., \"2024-01-01\"] | sort"
+    ],
+    "input": "!!timestamp 2025-01-01T12:30:45Z",
+    "exitCode": 0,
+    "stdout": "[\"2024-01-01\",\"2025-01-01T12:30:45Z\"]\n",
+    "stderr": ""
+  },
+  {
+    "args": [
+      "-o=yaml",
+      "-I=0",
+      "[., \"2024-01-01\"] | sort"
+    ],
+    "input": "!!timestamp 2025-01-01T12:30:45Z",
+    "exitCode": 0,
+    "stdout": "- \"2024-01-01\"\n- !!timestamp 2025-01-01T12:30:45Z\n",
+    "stderr": ""
+  },
+  {
+    "args": [
+      "-o=json",
+      "-I=0",
+      "."
+    ],
+    "input": "!!timestamp 2025-01-01T12:30:45+05:30",
+    "exitCode": 0,
+    "stdout": "\"2025-01-01T12:30:45+05:30\"\n",
+    "stderr": ""
+  },
+  {
+    "args": [
+      "-o=yaml",
+      "-I=0",
+      "."
+    ],
+    "input": "!!timestamp 2025-01-01T12:30:45+05:30",
+    "exitCode": 0,
+    "stdout": "2025-01-01T12:30:45+05:30\n",
+    "stderr": ""
+  },
+  {
+    "args": [
+      "-o=json",
+      "-I=0",
+      "tag"
+    ],
+    "input": "!!timestamp 2025-01-01T12:30:45+05:30",
+    "exitCode": 0,
+    "stdout": "\"!!timestamp\"\n",
+    "stderr": ""
+  },
+  {
+    "args": [
+      "-o=yaml",
+      "-I=0",
+      "tag"
+    ],
+    "input": "!!timestamp 2025-01-01T12:30:45+05:30",
+    "exitCode": 0,
+    "stdout": "!!timestamp\n",
+    "stderr": ""
+  },
+  {
+    "args": [
+      "-o=json",
+      "-I=0",
+      "kind"
+    ],
+    "input": "!!timestamp 2025-01-01T12:30:45+05:30",
+    "exitCode": 0,
+    "stdout": "\"scalar\"\n",
+    "stderr": ""
+  },
+  {
+    "args": [
+      "-o=yaml",
+      "-I=0",
+      "kind"
+    ],
+    "input": "!!timestamp 2025-01-01T12:30:45+05:30",
+    "exitCode": 0,
+    "stdout": "scalar\n",
+    "stderr": ""
+  },
+  {
+    "args": [
+      "-o=json",
+      "-I=0",
+      "style"
+    ],
+    "input": "!!timestamp 2025-01-01T12:30:45+05:30",
+    "exitCode": 0,
+    "stdout": "\"tagged\"\n",
+    "stderr": ""
+  },
+  {
+    "args": [
+      "-o=yaml",
+      "-I=0",
+      "style"
+    ],
+    "input": "!!timestamp 2025-01-01T12:30:45+05:30",
+    "exitCode": 0,
+    "stdout": "tagged\n",
+    "stderr": ""
+  },
+  {
+    "args": [
+      "-o=json",
+      "-I=0",
+      "tostring"
+    ],
+    "input": "!!timestamp 2025-01-01T12:30:45+05:30",
+    "exitCode": 0,
+    "stdout": "\"2025-01-01T12:30:45+05:30\"\n",
+    "stderr": ""
+  },
+  {
+    "args": [
+      "-o=yaml",
+      "-I=0",
+      "tostring"
+    ],
+    "input": "!!timestamp 2025-01-01T12:30:45+05:30",
+    "exitCode": 0,
+    "stdout": "2025-01-01T12:30:45+05:30\n",
+    "stderr": ""
+  },
+  {
+    "args": [
+      "-o=json",
+      "-I=0",
+      "length"
+    ],
+    "input": "!!timestamp 2025-01-01T12:30:45+05:30",
+    "exitCode": 0,
+    "stdout": "25\n",
+    "stderr": ""
+  },
+  {
+    "args": [
+      "-o=yaml",
+      "-I=0",
+      "length"
+    ],
+    "input": "!!timestamp 2025-01-01T12:30:45+05:30",
+    "exitCode": 0,
+    "stdout": "25\n",
+    "stderr": ""
+  },
+  {
+    "args": [
+      "-o=json",
+      "-I=0",
+      ". < \"2026-01-01\""
+    ],
+    "input": "!!timestamp 2025-01-01T12:30:45+05:30",
+    "exitCode": 0,
+    "stdout": "true\n",
+    "stderr": ""
+  },
+  {
+    "args": [
+      "-o=yaml",
+      "-I=0",
+      ". < \"2026-01-01\""
+    ],
+    "input": "!!timestamp 2025-01-01T12:30:45+05:30",
+    "exitCode": 0,
+    "stdout": "true\n",
+    "stderr": ""
+  },
+  {
+    "args": [
+      "-o=json",
+      "-I=0",
+      "[., \"2024-01-01\"] | sort"
+    ],
+    "input": "!!timestamp 2025-01-01T12:30:45+05:30",
+    "exitCode": 0,
+    "stdout": "[\"2024-01-01\",\"2025-01-01T12:30:45+05:30\"]\n",
+    "stderr": ""
+  },
+  {
+    "args": [
+      "-o=yaml",
+      "-I=0",
+      "[., \"2024-01-01\"] | sort"
+    ],
+    "input": "!!timestamp 2025-01-01T12:30:45+05:30",
+    "exitCode": 0,
+    "stdout": "- \"2024-01-01\"\n- !!timestamp 2025-01-01T12:30:45+05:30\n",
+    "stderr": ""
+  },
+  {
+    "args": [
+      "-o=json",
+      "-I=0",
+      "."
+    ],
+    "input": "!!timestamp \"2025-01-01\"",
+    "exitCode": 0,
+    "stdout": "\"2025-01-01\"\n",
+    "stderr": ""
+  },
+  {
+    "args": [
+      "-o=yaml",
+      "-I=0",
+      "."
+    ],
+    "input": "!!timestamp \"2025-01-01\"",
+    "exitCode": 0,
+    "stdout": "2025-01-01\n",
+    "stderr": ""
+  },
+  {
+    "args": [
+      "-o=json",
+      "-I=0",
+      "tag"
+    ],
+    "input": "!!timestamp \"2025-01-01\"",
+    "exitCode": 0,
+    "stdout": "\"!!timestamp\"\n",
+    "stderr": ""
+  },
+  {
+    "args": [
+      "-o=yaml",
+      "-I=0",
+      "tag"
+    ],
+    "input": "!!timestamp \"2025-01-01\"",
+    "exitCode": 0,
+    "stdout": "!!timestamp\n",
+    "stderr": ""
+  },
+  {
+    "args": [
+      "-o=json",
+      "-I=0",
+      "kind"
+    ],
+    "input": "!!timestamp \"2025-01-01\"",
+    "exitCode": 0,
+    "stdout": "\"scalar\"\n",
+    "stderr": ""
+  },
+  {
+    "args": [
+      "-o=yaml",
+      "-I=0",
+      "kind"
+    ],
+    "input": "!!timestamp \"2025-01-01\"",
+    "exitCode": 0,
+    "stdout": "scalar\n",
+    "stderr": ""
+  },
+  {
+    "args": [
+      "-o=json",
+      "-I=0",
+      "style"
+    ],
+    "input": "!!timestamp \"2025-01-01\"",
+    "exitCode": 0,
+    "stdout": "\"<unknown>\"\n",
+    "stderr": ""
+  },
+  {
+    "args": [
+      "-o=yaml",
+      "-I=0",
+      "style"
+    ],
+    "input": "!!timestamp \"2025-01-01\"",
+    "exitCode": 0,
+    "stdout": "<unknown>\n",
+    "stderr": ""
+  },
+  {
+    "args": [
+      "-o=json",
+      "-I=0",
+      "tostring"
+    ],
+    "input": "!!timestamp \"2025-01-01\"",
+    "exitCode": 0,
+    "stdout": "\"2025-01-01\"\n",
+    "stderr": ""
+  },
+  {
+    "args": [
+      "-o=yaml",
+      "-I=0",
+      "tostring"
+    ],
+    "input": "!!timestamp \"2025-01-01\"",
+    "exitCode": 0,
+    "stdout": "2025-01-01\n",
+    "stderr": ""
+  },
+  {
+    "args": [
+      "-o=json",
+      "-I=0",
+      "length"
+    ],
+    "input": "!!timestamp \"2025-01-01\"",
+    "exitCode": 0,
+    "stdout": "10\n",
+    "stderr": ""
+  },
+  {
+    "args": [
+      "-o=yaml",
+      "-I=0",
+      "length"
+    ],
+    "input": "!!timestamp \"2025-01-01\"",
+    "exitCode": 0,
+    "stdout": "10\n",
+    "stderr": ""
+  },
+  {
+    "args": [
+      "-o=json",
+      "-I=0",
+      ". < \"2026-01-01\""
+    ],
+    "input": "!!timestamp \"2025-01-01\"",
+    "exitCode": 0,
+    "stdout": "true\n",
+    "stderr": ""
+  },
+  {
+    "args": [
+      "-o=yaml",
+      "-I=0",
+      ". < \"2026-01-01\""
+    ],
+    "input": "!!timestamp \"2025-01-01\"",
+    "exitCode": 0,
+    "stdout": "true\n",
+    "stderr": ""
+  },
+  {
+    "args": [
+      "-o=json",
+      "-I=0",
+      "[., \"2024-01-01\"] | sort"
+    ],
+    "input": "!!timestamp \"2025-01-01\"",
+    "exitCode": 0,
+    "stdout": "[\"2024-01-01\",\"2025-01-01\"]\n",
+    "stderr": ""
+  },
+  {
+    "args": [
+      "-o=yaml",
+      "-I=0",
+      "[., \"2024-01-01\"] | sort"
+    ],
+    "input": "!!timestamp \"2025-01-01\"",
+    "exitCode": 0,
+    "stdout": "- \"2024-01-01\"\n- !!timestamp \"2025-01-01\"\n",
+    "stderr": ""
+  },
+  {
+    "args": [
+      "-o=json",
+      "-I=0",
+      "."
+    ],
+    "input": "2025-01-01",
+    "exitCode": 0,
+    "stdout": "\"2025-01-01\"\n",
+    "stderr": ""
+  },
+  {
+    "args": [
+      "-o=yaml",
+      "-I=0",
+      "."
+    ],
+    "input": "2025-01-01",
+    "exitCode": 0,
+    "stdout": "2025-01-01\n",
+    "stderr": ""
+  },
+  {
+    "args": [
+      "-o=json",
+      "-I=0",
+      "tag"
+    ],
+    "input": "2025-01-01",
+    "exitCode": 0,
+    "stdout": "\"!!timestamp\"\n",
+    "stderr": ""
+  },
+  {
+    "args": [
+      "-o=yaml",
+      "-I=0",
+      "tag"
+    ],
+    "input": "2025-01-01",
+    "exitCode": 0,
+    "stdout": "!!timestamp\n",
+    "stderr": ""
+  },
+  {
+    "args": [
+      "-o=json",
+      "-I=0",
+      "kind"
+    ],
+    "input": "2025-01-01",
+    "exitCode": 0,
+    "stdout": "\"scalar\"\n",
+    "stderr": ""
+  },
+  {
+    "args": [
+      "-o=yaml",
+      "-I=0",
+      "kind"
+    ],
+    "input": "2025-01-01",
+    "exitCode": 0,
+    "stdout": "scalar\n",
+    "stderr": ""
+  },
+  {
+    "args": [
+      "-o=json",
+      "-I=0",
+      "style"
+    ],
+    "input": "2025-01-01",
+    "exitCode": 0,
+    "stdout": "\"\"\n",
+    "stderr": ""
+  },
+  {
+    "args": [
+      "-o=yaml",
+      "-I=0",
+      "style"
+    ],
+    "input": "2025-01-01",
+    "exitCode": 0,
+    "stdout": "\n",
+    "stderr": ""
+  },
+  {
+    "args": [
+      "-o=json",
+      "-I=0",
+      "tostring"
+    ],
+    "input": "2025-01-01",
+    "exitCode": 0,
+    "stdout": "\"2025-01-01\"\n",
+    "stderr": ""
+  },
+  {
+    "args": [
+      "-o=yaml",
+      "-I=0",
+      "tostring"
+    ],
+    "input": "2025-01-01",
+    "exitCode": 0,
+    "stdout": "2025-01-01\n",
+    "stderr": ""
+  },
+  {
+    "args": [
+      "-o=json",
+      "-I=0",
+      "length"
+    ],
+    "input": "2025-01-01",
+    "exitCode": 0,
+    "stdout": "10\n",
+    "stderr": ""
+  },
+  {
+    "args": [
+      "-o=yaml",
+      "-I=0",
+      "length"
+    ],
+    "input": "2025-01-01",
+    "exitCode": 0,
+    "stdout": "10\n",
+    "stderr": ""
+  },
+  {
+    "args": [
+      "-o=json",
+      "-I=0",
+      ". < \"2026-01-01\""
+    ],
+    "input": "2025-01-01",
+    "exitCode": 0,
+    "stdout": "true\n",
+    "stderr": ""
+  },
+  {
+    "args": [
+      "-o=yaml",
+      "-I=0",
+      ". < \"2026-01-01\""
+    ],
+    "input": "2025-01-01",
+    "exitCode": 0,
+    "stdout": "true\n",
+    "stderr": ""
+  },
+  {
+    "args": [
+      "-o=json",
+      "-I=0",
+      "[., \"2024-01-01\"] | sort"
+    ],
+    "input": "2025-01-01",
+    "exitCode": 0,
+    "stdout": "[\"2024-01-01\",\"2025-01-01\"]\n",
+    "stderr": ""
+  },
+  {
+    "args": [
+      "-o=yaml",
+      "-I=0",
+      "[., \"2024-01-01\"] | sort"
+    ],
+    "input": "2025-01-01",
+    "exitCode": 0,
+    "stdout": "- \"2024-01-01\"\n- 2025-01-01\n",
+    "stderr": ""
+  },
+  {
+    "args": [
+      "-o=json",
+      "-I=0",
+      "."
+    ],
+    "input": "\"2025-01-01\"",
+    "exitCode": 0,
+    "stdout": "\"2025-01-01\"\n",
+    "stderr": ""
+  },
+  {
+    "args": [
+      "-o=yaml",
+      "-I=0",
+      "."
+    ],
+    "input": "\"2025-01-01\"",
+    "exitCode": 0,
+    "stdout": "2025-01-01\n",
+    "stderr": ""
+  },
+  {
+    "args": [
+      "-o=json",
+      "-I=0",
+      "tag"
+    ],
+    "input": "\"2025-01-01\"",
+    "exitCode": 0,
+    "stdout": "\"!!str\"\n",
+    "stderr": ""
+  },
+  {
+    "args": [
+      "-o=yaml",
+      "-I=0",
+      "tag"
+    ],
+    "input": "\"2025-01-01\"",
+    "exitCode": 0,
+    "stdout": "!!str\n",
+    "stderr": ""
+  },
+  {
+    "args": [
+      "-o=json",
+      "-I=0",
+      "kind"
+    ],
+    "input": "\"2025-01-01\"",
+    "exitCode": 0,
+    "stdout": "\"scalar\"\n",
+    "stderr": ""
+  },
+  {
+    "args": [
+      "-o=yaml",
+      "-I=0",
+      "kind"
+    ],
+    "input": "\"2025-01-01\"",
+    "exitCode": 0,
+    "stdout": "scalar\n",
+    "stderr": ""
+  },
+  {
+    "args": [
+      "-o=json",
+      "-I=0",
+      "style"
+    ],
+    "input": "\"2025-01-01\"",
+    "exitCode": 0,
+    "stdout": "\"double\"\n",
+    "stderr": ""
+  },
+  {
+    "args": [
+      "-o=yaml",
+      "-I=0",
+      "style"
+    ],
+    "input": "\"2025-01-01\"",
+    "exitCode": 0,
+    "stdout": "double\n",
+    "stderr": ""
+  },
+  {
+    "args": [
+      "-o=json",
+      "-I=0",
+      "tostring"
+    ],
+    "input": "\"2025-01-01\"",
+    "exitCode": 0,
+    "stdout": "\"2025-01-01\"\n",
+    "stderr": ""
+  },
+  {
+    "args": [
+      "-o=yaml",
+      "-I=0",
+      "tostring"
+    ],
+    "input": "\"2025-01-01\"",
+    "exitCode": 0,
+    "stdout": "2025-01-01\n",
+    "stderr": ""
+  },
+  {
+    "args": [
+      "-o=json",
+      "-I=0",
+      "length"
+    ],
+    "input": "\"2025-01-01\"",
+    "exitCode": 0,
+    "stdout": "10\n",
+    "stderr": ""
+  },
+  {
+    "args": [
+      "-o=yaml",
+      "-I=0",
+      "length"
+    ],
+    "input": "\"2025-01-01\"",
+    "exitCode": 0,
+    "stdout": "10\n",
+    "stderr": ""
+  },
+  {
+    "args": [
+      "-o=json",
+      "-I=0",
+      ". < \"2026-01-01\""
+    ],
+    "input": "\"2025-01-01\"",
+    "exitCode": 0,
+    "stdout": "true\n",
+    "stderr": ""
+  },
+  {
+    "args": [
+      "-o=yaml",
+      "-I=0",
+      ". < \"2026-01-01\""
+    ],
+    "input": "\"2025-01-01\"",
+    "exitCode": 0,
+    "stdout": "true\n",
+    "stderr": ""
+  },
+  {
+    "args": [
+      "-o=json",
+      "-I=0",
+      "[., \"2024-01-01\"] | sort"
+    ],
+    "input": "\"2025-01-01\"",
+    "exitCode": 0,
+    "stdout": "[\"2024-01-01\",\"2025-01-01\"]\n",
+    "stderr": ""
+  },
+  {
+    "args": [
+      "-o=yaml",
+      "-I=0",
+      "[., \"2024-01-01\"] | sort"
+    ],
+    "input": "\"2025-01-01\"",
+    "exitCode": 0,
+    "stdout": "- \"2024-01-01\"\n- \"2025-01-01\"\n",
+    "stderr": ""
+  },
+  {
+    "args": [
+      "-o=json",
+      "-I=0",
+      "."
+    ],
+    "input": "a: !!timestamp 2025-01-01",
+    "exitCode": 0,
+    "stdout": "{\"a\":\"2025-01-01\"}\n",
+    "stderr": ""
+  },
+  {
+    "args": [
+      "-o=json",
+      "-I=0",
+      "."
+    ],
+    "input": "[!!timestamp 2025-01-01, !!timestamp 2025-02-01]",
+    "exitCode": 0,
+    "stdout": "[\"2025-01-01\",\"2025-02-01\"]\n",
+    "stderr": ""
+  },
+  {
+    "args": [
+      "-o=json",
+      "-I=0",
+      ".r"
+    ],
+    "input": "a: &date !!timestamp 2025-01-01\nr: *date",
+    "exitCode": 0,
+    "stdout": "\"2025-01-01\"\n",
+    "stderr": ""
+  },
+  {
+    "args": [
+      "-o=json",
+      "-I=0",
+      ".a"
+    ],
+    "input": "a: !!timestamp 2025-01-01",
+    "exitCode": 0,
+    "stdout": "\"2025-01-01\"\n",
+    "stderr": ""
+  }
+]

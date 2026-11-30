@@ -3,13 +3,17 @@ use safe_bash_rust::{ExecOptions, Shell};
 
 #[test]
 fn yq_plain_timestamp_matches_native() {
-    let Value::Array(cases) = json::parse(
-        include_bytes!("../../safe-bash-command-yq/src/plain-timestamp-cases.json"),
-        Default::default(),
-    )
-    .unwrap() else {
-        panic!("array")
-    };
+    let cases = [
+        include_bytes!("../../safe-bash-command-yq/src/plain-timestamp-cases.json").as_slice(),
+        include_bytes!("../../safe-bash-command-yq/src/explicit-timestamp-cases.json").as_slice(),
+    ]
+    .into_iter()
+    .flat_map(|bytes| {
+        let Value::Array(cases) = json::parse(bytes, Default::default()).unwrap() else {
+            panic!("array")
+        };
+        cases
+    });
     let string = |value: &Value| {
         let Value::String(value) = value else {
             panic!("string")

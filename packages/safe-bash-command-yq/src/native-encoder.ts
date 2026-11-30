@@ -2,6 +2,7 @@ import { utf8ByteLength } from "safe-bash-query-engine/bytes";
 import type { Node } from "yaml";
 import { cloneNode, decodeDocuments, dereference, hexIntegerError, inspectNode, nodeTag, type Candidate, type YamlModule } from "./nodes.js";
 import { mikeLimits, MikeError, type NativeWork } from "./native-work.js";
+import { isTimestamp } from "./timestamp.js";
 
 export interface EncodeOptions { format: "yaml" | "json"; indent: number; unwrap: boolean; compactSequence: boolean; preserveDocumentStart?: boolean }
 
@@ -376,6 +377,10 @@ export async function encodeNative(candidate: Candidate, options: EncodeOptions,
     const node = formatting.pop()!;
     { const t = work.tick(); if (t) await t; }
     if (node.comment || node.commentBefore) for (let parent = parents.get(node); parent; parent = parents.get(parent)) flowComments.add(parent);
+    // Core YAML does not recognize dates as ambiguous strings. Check before
+    // removing implicit tags so timestamp values keep their plain presentation.
+    if (yaml.isScalar(node) && typeof node.value === "string" && !node.tag
+      && (!node.type || node.type === "PLAIN") && isTimestamp(node.value)) node.type = "QUOTE_DOUBLE";
     if (work.implicitTags.has(node) && node.tag?.startsWith("tag:yaml.org,2002:")
       && !(yaml.isSeq(node) && node.tag === "tag:yaml.org,2002:map")
       && !(yaml.isMap(node) && node.tag === "tag:yaml.org,2002:seq")) {

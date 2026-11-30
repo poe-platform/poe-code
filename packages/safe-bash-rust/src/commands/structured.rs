@@ -6751,6 +6751,7 @@ fn yq_yaml_string(value: &str, quote: Option<yq_style::Quote>, flow: bool) -> St
     } else if quote == Some(yq_style::Quote::Double)
         || value.chars().any(yaml_needs_escape)
         || value.parse::<f64>().is_ok()
+        || yq_sequence::timestamp::is_timestamp(value)
         || matches!(value, "true" | "false" | "null" | "~" | "")
     {
         quote_yaml_string(value)
@@ -6950,11 +6951,13 @@ fn jval_to_yaml(
                 .or_else(|| (quote.is_none() && s.contains('\n')).then_some('|'));
             let text = if !flow && let Some(text) = block.and_then(|block| yq_block_string(s, block, indent, step, parent_indent)) {
                 text
-            } else if (tagged || style.is_some_and(|style| style.custom_tag.is_some()))
+            } else if (tagged || style.is_some_and(|style| style.custom_tag.is_some()
+                || style.typed.as_ref().is_some_and(|(tag, _)| *tag == "!!timestamp")))
                 && quote.is_none()
                 && block.is_none()
                 && (s.is_empty()
                     || s.parse::<f64>().is_ok()
+                    || yq_sequence::timestamp::is_timestamp(s)
                     || matches!(s.as_str(), "true" | "false" | "null" | "~"))
             {
                 s.clone()

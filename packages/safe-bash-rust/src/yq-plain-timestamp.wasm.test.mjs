@@ -2,9 +2,12 @@ import assert from "node:assert/strict";
 import {readFile} from "node:fs/promises";
 import test from "node:test";
 import {RustWasmBash} from "./index.js";
-const cases = JSON.parse(await readFile(new URL("../../safe-bash-command-yq/src/plain-timestamp-cases.json", import.meta.url), "utf8"));
+const cases = [];
+for (const name of ["plain-timestamp", "explicit-timestamp"]) {
+  cases.push(...JSON.parse(await readFile(new URL(`../../safe-bash-command-yq/src/${name}-cases.json`, import.meta.url), "utf8")));
+}
 
-for (const runtime of ["TypeScript", "Rust"]) test(`${runtime} yq infers plain timestamps and preserves string tags`, async () => {
+for (const runtime of ["TypeScript", "Rust"]) test(`${runtime} yq preserves timestamp text and string types`, async () => {
   let shell;
   if (runtime === "Rust") shell = new RustWasmBash({cwd: "/", forceNative: true});
   else {

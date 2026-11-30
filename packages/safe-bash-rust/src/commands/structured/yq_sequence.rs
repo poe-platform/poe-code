@@ -4847,7 +4847,7 @@ fn evaluate(
                     | "filename"
             );
         if visit_jq(expression, &input.value, vars, &mut |value| {
-            let style = if expression == "reverse" && matches!(&*input.value, JVal::Array(_)) {
+            let style = if matches!(expression, "reverse" | "sort") && matches!(&*input.value, JVal::Array(_)) {
                 let JVal::Array(items) = &*input.value else {
                     unreachable!()
                 };
@@ -4858,11 +4858,17 @@ fn evaluate(
                     None,
                     false,
                     input.style.as_ref().map_or_else(BTreeMap::new, |style| {
-                        (0..items.len())
-                            .filter_map(|index| {
+                        let mut order: Vec<_> = (0..items.len()).collect();
+                        if expression == "reverse" {
+                            order.reverse();
+                        } else {
+                            order.sort_by(|a, b| super::sort_jval(&items[*a], &items[*b]));
+                        }
+                        order.into_iter().enumerate()
+                            .filter_map(|(index, original)| {
                                 style
                                     .children
-                                    .get(&(items.len() - index - 1).to_string())
+                                    .get(&original.to_string())
                                     .map(|child| (index.to_string(), child.clone()))
                             })
                             .collect()

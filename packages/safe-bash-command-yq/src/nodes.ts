@@ -507,6 +507,11 @@ export async function decodeDocuments(input: string | AsyncIterable<string>, fil
     while (pending.length) {
       { const t = work.tick(); if (t) await t; }
       const node = pending.pop()!;
+      if (yaml.isScalar(node) && node.value instanceof Date && node.source !== undefined) {
+        // Timestamp values retain their YAML spelling, not a timezone-converted Date.
+        node.value = node.source;
+        if (utf8ByteLength(node.source) > work.limits.maxScalarBytes) throw new MikeError("yq limit exceeded: maxScalarBytes");
+      }
       // Native YAML defers comments on absent sequence values until the next
       // concrete node, even across a collection boundary.
       const emptyEntry = format === "yaml" && yaml.isScalar(node) && node.value === null

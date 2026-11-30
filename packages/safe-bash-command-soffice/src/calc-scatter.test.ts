@@ -137,10 +137,12 @@ for (const route of ["bytes", "filesystem"]) for (const middleX of [2, 9]) {
     const pdf = PdfDocument.load(route === "bytes" ? files.get("/chart.pdf")! : await filesystem.readFile("/chart.pdf"));
     assert.equal(pdf.pageCount, 2);
     assert.ok(labels.includes("200%") && labels.includes("2.00 "), `axis number formats are retained: ${JSON.stringify(labels)}`);
-    assert.equal(markers.length, 3);
+    assert.equal(markers.length, 4, "three plot markers and one legend marker");
+    markers.pop();
     const blue = { r: 0, g: 69 / 255, b: 134 / 255 };
     const lines = paths.filter(([, options]) => options?.stroke?.b === blue.b);
-    assert.equal(lines.length, 1);
+    assert.equal(lines.length, 2, "plot connection and legend stroke");
+    assert.deepEqual(lines[1]![1], lines[0]![1], "legend uses the plot stroke color and width");
     const [segments, options] = lines[0]!;
     assert.equal(options!.strokeWidth, 0.08 * 72 / 2.54);
     assert.deepEqual(options!.stroke, blue);
@@ -153,3 +155,24 @@ for (const route of ["bytes", "filesystem"]) for (const middleX of [2, 9]) {
       "connecting path follows numeric domains in source order, including backward segments");
   });
 }
+
+for (const stroke of ["solid", "none"]) it(`renders the scatter legend with its ${stroke} series stroke`, async () => {
+  const entries = readZipArchiveEntries(connected);
+  entries.set("Object 1/content.xml", new TextEncoder().encode(new TextDecoder().decode(entries.get("Object 1/content.xml")!)
+    .replace('svg:stroke-width="0.08cm"', `draw:stroke="${stroke}" svg:stroke-width="0.08cm"`)));
+  const files = new Map([["/chart.ods", createStoredZipArchive(Object.fromEntries(entries))]]);
+  const result = await runSofficeCli(["--convert-to", "pdf", "/chart.ods"], files);
+  assert.equal(result.exitCode, 0, result.stderr);
+  const pdf = PdfDocument.load(files.get("/chart.pdf")!);
+  assert.equal(pdf.pageCount, 2);
+  const chart = pdf.getPage(1).evaluateDisplayList().images[0]!;
+  const left = 13.28 * 72 / 2.54 * 2, centerY = (4.201 * 72 / 2.54 + 2) * 2;
+  const blue = (x: number, y: number) => {
+    const offset = (Math.round(y) * chart.width + Math.round(x)) * 4;
+    return chart.decodedRgba![offset] === 0 && chart.decodedRgba![offset + 1] === 69 && chart.decodedRgba![offset + 2] === 134;
+  };
+  assert.equal(blue(left + 2, centerY), stroke === "solid", "connecting stroke extends left of the square");
+  assert.equal(blue(left + 34, centerY), stroke === "solid", "connecting stroke extends right of the square");
+  assert.ok(blue(left + 18, centerY - 5), "square marker is centered on the stroke");
+  assert.ok(!blue(left + 2, centerY - 5), "stroke is thinner than the marker");
+});

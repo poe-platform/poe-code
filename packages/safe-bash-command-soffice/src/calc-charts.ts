@@ -374,6 +374,7 @@ export async function calcCharts(book: Workbook, sheet: Sheet, context: Capabili
     if (legend) {
       const a = attributes(legend), left = odf ? length(a.x, width - 40) : 12, top = odf ? length(a.y, 20) : height - colors.length * 12 - 8;
       const legendLabels = colors.map((_, index) => labels[index] || String(index + 1));
+      const swatchWidth = scatter ? 18 : 6;
       if (odf && colors.length) {
         const paint = attributes(child(styles.get(a["style-name"]), "graphic-properties"));
         if (paint.fill !== undefined) {
@@ -381,15 +382,24 @@ export async function calcCharts(book: Workbook, sheet: Sheet, context: Capabili
           let labelWidth = 0;
           for (const label of legendLabels) { tick(); labelWidth = Math.max(labelWidth, measureStandard14TextWidth(label, "Helvetica", 8)); }
           // Include the swatches, text, and 3pt of padding around all entries.
-          drawFill(left - 3, height - top - (colors.length - 1) * 12 - 8, labelWidth + 15, colors.length * 12,
+          drawFill(left - 3, height - top - (colors.length - 1) * 12 - 8, labelWidth + swatchWidth + 9, colors.length * 12,
             paint, rgb(paint["fill-color"] ?? "#ffffff"));
         }
       }
       for (const [index, color] of colors.entries()) {
         const row = height - top - index * 12;
         if (bar) drawFill(left, row - 5, 6, 6, paints[index] ?? {}, color);
+        else if (scatter) {
+          const paint = paints[index]!;
+          const properties = attributes(child(styles.get(attributes(data[index]!.series)["style-name"]), "chart-properties"));
+          const markerWidth = length(properties["symbol-width"], 7), markerHeight = length(properties["symbol-height"], 7);
+          if (paint.stroke !== "none") page.drawLine({ x1: left, y1: row - 2, x2: left + swatchWidth, y2: row - 2,
+            stroke: paint["stroke-color"] ? rgb(paint["stroke-color"]) : color, strokeWidth: length(paint["stroke-width"], 1.5) });
+          page.drawRect({ x: left + (swatchWidth - markerWidth) / 2, y: row - 2 - markerHeight / 2,
+            width: markerWidth, height: markerHeight, fill: color });
+        }
         else page.drawRect({ x: left, y: row - 5, width: 6, height: 6, fill: color });
-        page.drawText(legendLabels[index]!, { x: left + 9, y: row - 5, size: 8 });
+        page.drawText(legendLabels[index]!, { x: left + swatchWidth + 3, y: row - 5, size: 8 });
       }
     }
     context.signal.throwIfAborted();

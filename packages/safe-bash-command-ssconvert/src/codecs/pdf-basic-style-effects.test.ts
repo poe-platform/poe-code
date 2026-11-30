@@ -423,3 +423,13 @@ it.each([
   expect(runs.map(run => run.text)).toEqual(["visible"]);
   expect(book).toEqual(before);
 });
+
+it("keeps Gnumeric hard breaks when XLSX explicit-style metadata is present", async () => {
+  const book = await fixture([{text: "Line1\nLine2\nLine3"}]);
+  const render = async (explicit: boolean) => pdfText(await writePdf({ ...book, sheets: book.sheets.map(sheet => ({
+    ...sheet, cells: sheet.cells.map(cell => ({ ...cell, style: { ...cell.style, xlsx: {}, ...(explicit ? { xlsxCellStyle: "0" } : {}) } }))
+  })) }, [], { ...context, fonts: { async resolve() { return suppliedDefaultFont().bytes; } } }));
+  const baseline = await render(false), explicit = await render(true);
+  expect(explicit.runs).toEqual(baseline.runs);
+  expect(new Set(explicit.runs.flatMap(run => run.glyphs.map(glyph => glyph.y))).size).toBe(3);
+});

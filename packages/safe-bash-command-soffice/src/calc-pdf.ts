@@ -6,6 +6,7 @@ import { SsconvertError } from "@poe-code/spreadsheet-engine/contracts";
 import { createOdfXml, odfAttributes, odfChildren, odfObject, odfNamespaces } from "@poe-code/spreadsheet-engine/codecs/odf-write-support";
 import { parseXml } from "@poe-code/safe-fs/xml";
 import { cellPrintStyle } from "@poe-code/spreadsheet-engine/rendering/print/cell-style";
+import { richTextSegments } from "@poe-code/spreadsheet-engine/codecs/rich-text-runs";
 import { splitPrintLines } from "@poe-code/spreadsheet-engine/rendering/print/text-lines";
 import { printWork } from "@poe-code/spreadsheet-engine/rendering/print/pagination";
 import { formatText } from "@poe-code/spreadsheet-engine/formatting/number-format";
@@ -515,6 +516,22 @@ export const calcPdf: Codec = {
     }
     const { needsUnicodeFont } = await import("./calc-fonts.js");
     const paintedSheets = sheets.map(sheet => ({ ...sheet, cells: sheet.cells.map(cell => {
+      // Calc imports explicit, unwrapped XLSX cell styles through a single-line
+      // edit engine. An omitted cell style retains hard breaks (even with style 0
+      // inherited). Normalize only the PDF copy, before measurement and painting.
+      if (!cell.formula && cell.style?.xlsxCellStyle !== undefined && cell.value.kind === "string" &&
+        odfAttributes(cell.style.gnumeric).WrapText !== "1" && (cell.value.value.includes("\n") || cell.value.value.includes("\r"))) {
+        let value = "", offset = 0;
+        const richText: NonNullable<Cell["richText"]>[number][] = [];
+        for (const segment of richTextSegments(cell.value.value, cell.richText ?? [], tick)) {
+          const text = segment.text.split("\r").join("").split("\n").join("");
+          const end = offset + new TextEncoder().encode(text).length;
+          if (end > offset && Object.keys(segment.attributes).length) richText.push({ start: offset, end, attributes: segment.attributes });
+          value += text;
+          offset = end;
+        }
+        cell = { ...cell, value: { kind: "string", value }, ...(cell.richText ? { richText } : {}) };
+      }
       if (cell.value.kind !== "string" || !needsUnicodeFont(cell.value.value)) return cell;
       const canonical = cell.style?.gnumeric, font = odfChildren(canonical).find(child => odfObject(child)?.name === "Font");
       return { ...cell, style: { ...cell.style, gnumeric: node("Style", odfAttributes(canonical), [

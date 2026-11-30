@@ -2,18 +2,23 @@ import assert from "node:assert/strict";
 import { it } from "node:test";
 import { PdfDocument } from "@poe-code/pdf-ast";
 import { MemoryFileSystem } from "@poe-code/safe-fs/core";
-import { createStoredZipArchive, runSofficeCli, runSofficeFileCli } from "./index.js";
+import { createCommandArguments, toByteSource } from "safe-bash-contracts";
+import { createSofficeCommand, createStoredZipArchive, runSofficeCli } from "./index.js";
 
-function workbook(height: string, count = 1, width = 17, size = 12, text = "Approximate Number Format Tests", style = 0): Uint8Array {
+function workbook(height: string, count = 1, width = 17, size = 12, text = "Approximate Number Format Tests", style = 0, shared = false, merged = false): Uint8Array {
   const entries = {
     "[Content_Types].xml": `<Types xmlns="http://schemas.openxmlformats.org/package/2006/content-types"><Override PartName="/xl/workbook.xml" ContentType="application/vnd.openxmlformats-officedocument.spreadsheetml.sheet.main+xml"/><Override PartName="/xl/styles.xml" ContentType="application/vnd.openxmlformats-officedocument.spreadsheetml.styles+xml"/><Override PartName="/xl/worksheets/sheet1.xml" ContentType="application/vnd.openxmlformats-officedocument.spreadsheetml.worksheet+xml"/></Types>`,
     "_rels/.rels": `<Relationships xmlns="http://schemas.openxmlformats.org/package/2006/relationships"><Relationship Id="rId1" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/officeDocument" Target="xl/workbook.xml"/></Relationships>`,
     "xl/workbook.xml": `<workbook xmlns="http://schemas.openxmlformats.org/spreadsheetml/2006/main" xmlns:r="http://schemas.openxmlformats.org/officeDocument/2006/relationships"><sheets><sheet name="Flags" sheetId="1" r:id="rId1"/></sheets></workbook>`,
     "xl/_rels/workbook.xml.rels": `<Relationships xmlns="http://schemas.openxmlformats.org/package/2006/relationships"><Relationship Id="rId1" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/worksheet" Target="worksheets/sheet1.xml"/><Relationship Id="rId2" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/styles" Target="styles.xml"/></Relationships>`,
-    "xl/styles.xml": `<styleSheet xmlns="http://schemas.openxmlformats.org/spreadsheetml/2006/main"><fonts count="1"><font><sz val="${size}"/><name val="Arial"/></font></fonts><cellXfs count="2"><xf fontId="0"><alignment vertical="top" wrapText="1"/></xf><xf fontId="0"><alignment vertical="top"/></xf></cellXfs></styleSheet>`,
+    "xl/styles.xml": `<styleSheet xmlns="http://schemas.openxmlformats.org/spreadsheetml/2006/main"><fonts count="1"><font><sz val="${size}"/><name val="Arial"/></font></fonts><cellXfs count="3"><xf fontId="0"><alignment vertical="top"${style < 0 ? "" : ' wrapText="1"'}/></xf><xf fontId="0"><alignment vertical="top"/></xf><xf fontId="0"><alignment vertical="top" wrapText="0"/></xf></cellXfs></styleSheet>`,
     "xl/worksheets/sheet1.xml": `<worksheet xmlns="http://schemas.openxmlformats.org/spreadsheetml/2006/main"><sheetViews><sheetView workbookViewId="0"/></sheetViews><sheetFormatPr defaultRowHeight="13" defaultColWidth="${width}"/><sheetData>${Array.from({length: count}, (_, i) =>
-      `<row r="${2 * i + 1}" ${height}><c s="${style}" t="inlineStr"><is><t>${text}</t></is></c></row><row r="${2 * i + 2}"><c s="1" t="inlineStr"><is><t>Next</t></is></c></row>`).join("")}</sheetData></worksheet>`
+      `<row r="${2 * i + 1}" ${height}><c ${style < 0 ? "" : `s="${style}"`} t="${shared ? "s" : "inlineStr"}">${shared ? "<v>0</v>" : `<is><t>${text}</t></is>`}</c></row><row r="${2 * i + 2}"><c s="1" t="inlineStr"><is><t>Next</t></is></c></row>`).join("")}</sheetData>${merged ? '<mergeCells><mergeCell ref="A1:B1"/></mergeCells>' : ""}</worksheet>`
   };
+  if (shared) {
+    Object.assign(entries, { "xl/sharedStrings.xml": `<sst xmlns="http://schemas.openxmlformats.org/spreadsheetml/2006/main"><si><t>${text}</t></si></sst>` });
+    entries["xl/_rels/workbook.xml.rels"] = entries["xl/_rels/workbook.xml.rels"].replace("</Relationships>", '<Relationship Id="strings" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/sharedStrings" Target="sharedStrings.xml"/></Relationships>');
+  }
   return createStoredZipArchive(Object.fromEntries(Object.entries(entries).map(([name, xml]) => [name, new TextEncoder().encode(xml)])));
 }
 
@@ -23,7 +28,8 @@ async function convert(input: Uint8Array, retained: boolean) {
     const filesystem = new MemoryFileSystem();
     await filesystem.writeFile("/input.xlsx", input);
     let stderr = "";
-    const result = await runSofficeFileCli(args, {filesystem, stdout: {async write() {}},
+    const result = await createSofficeCommand().execute({command: "soffice", cwd: "/", env: {}, fs: filesystem,
+      ...createCommandArguments(args), signal: new AbortController().signal, stdin: toByteSource(""), stdout: {async write() {}},
       stderr: {async write(bytes) { stderr += new TextDecoder().decode(bytes); }}});
     assert.equal(result.exitCode, 0, stderr);
     assert.deepEqual(await filesystem.readFile("/input.xlsx"), input);
@@ -79,7 +85,7 @@ it("measures the selected font and column width without expanding unwrapped rows
 
 for (const retained of [false, true]) for (const height of ["", 'ht="26"', 'ht="15" customHeight="1"']) {
   it(`fits explicit unwrapped XLSX lines (retained=${retained}, ${height || "default"})`, async () => {
-    const pdf = await convert(workbook(height, 1, 17, 12, "Line 1_x000D_\nLine 2_x000D_\nLine 3_x000D_\nLine 4", 1), retained);
+    const pdf = await convert(workbook(height, 1, 17, 12, "Line 1_x000D_\nLine 2_x000D_\nLine 3_x000D_\nLine 4", -1), retained);
     const glyphs = pdf.getPage(0).evaluateDisplayList().glyphs;
     const text = glyphs.filter(glyph => glyph.unicode === "L");
     const next = glyphs.find(glyph => glyph.unicode === "N")!;
@@ -98,7 +104,7 @@ for (const retained of [false, true]) for (const height of ["", 'ht="26"', 'ht="
 it("does not soft-wrap long unwrapped lines when fitting explicit breaks", async () => {
   const heights: number[] = [];
   for (const text of ["Short\nShort", "A very long line that exceeds the column width\nAnother very long line that exceeds the column width", "A very long single line that exceeds the column width"]) {
-    const pdf = await convert(workbook("", 1, 17, 12, text, 1), false);
+    const pdf = await convert(workbook("", 1, 17, 12, text, -1), false);
     const glyphs = pdf.getPage(0).evaluateDisplayList().glyphs;
     const next = glyphs.find(glyph => glyph.unicode === "N")!;
     heights.push(glyphs[0]!.baselineY - next.baselineY);
@@ -107,3 +113,40 @@ it("does not soft-wrap long unwrapped lines when fitting explicit breaks", async
   assert.equal(heights[0], heights[1]);
   assert.ok(Math.abs(heights[2]! - 13) < 0.01, "single unwrapped line keeps default height");
 });
+
+for (const retained of [false, true]) for (const shared of [false, true]) {
+  it(`honors explicit XLSX wrap-off without losing cell data (retained=${retained}, shared=${shared})`, async () => {
+    for (const separator of ["\r\n", "_x000A_", "_x000D_\n"]) for (const style of [1, 2]) {
+      const input = workbook("", 1, 40, 12, `Line1${separator}Line2${separator}Line3`, style, shared);
+      const pdf = await convert(input, retained);
+      const glyphs = pdf.getPage(0).evaluateDisplayList().glyphs;
+      const lines = glyphs.filter(glyph => glyph.unicode === "L");
+      assert.equal(lines.length, 3);
+      assert.equal(new Set(lines.map(glyph => glyph.baselineY)).size, 1);
+      assert.ok(Math.abs(lines[0]!.baselineY - glyphs.find(glyph => glyph.unicode === "N")!.baselineY - 13) < 0.01);
+      const files = new Map([["/input.xlsx", input]]);
+      const csv = await runSofficeCli(["--convert-to", "csv", "/input.xlsx"], files);
+      assert.equal(csv.exitCode, 0, csv.stderr);
+      assert.ok(new TextDecoder().decode(files.get("/input.csv")).includes('"Line1\nLine2\nLine3"'));
+    }
+  });
+  it(`expands wrapped automatic rows but preserves merged geometry (retained=${retained}, shared=${shared})`, async () => {
+    for (const merged of [false, true]) {
+      const pdf = await convert(workbook("", 1, 40, 12, "Line1_x000A_Line2_x000A_Line3", 0, shared, merged), retained);
+      const glyphs = pdf.getPage(0).evaluateDisplayList().glyphs;
+      const lines = glyphs.filter(glyph => glyph.unicode === "L");
+      assert.equal(new Set(lines.map(glyph => glyph.baselineY)).size, 3);
+      const distance = lines[0]!.baselineY - glyphs.find(glyph => glyph.unicode === "N")!.baselineY;
+      assert.ok(merged ? Math.abs(distance - 13) < 0.01 : distance > 39);
+    }
+  });
+  for (const merged of [false, true]) for (const style of [0, 1]) {
+    it(`keeps fixed and merged XLSX geometry (retained=${retained}, shared=${shared}, merged=${merged}, style=${style})`, async () => {
+      const pdf = await convert(workbook('ht="45" customHeight="1"', 1, 40, 12, "Line1_x000A_Line2_x000A_Line3", style, shared, merged), retained);
+      const glyphs = pdf.getPage(0).evaluateDisplayList().glyphs;
+      const lines = glyphs.filter(glyph => glyph.unicode === "L");
+      assert.equal(new Set(lines.map(glyph => glyph.baselineY)).size, style === 0 ? 3 : 1);
+      assert.ok(Math.abs(lines[0]!.baselineY - glyphs.find(glyph => glyph.unicode === "N")!.baselineY - 45) < 0.01);
+    });
+  }
+}

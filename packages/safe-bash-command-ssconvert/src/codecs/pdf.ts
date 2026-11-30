@@ -60,7 +60,7 @@ function normalizePdfCellStyle(cell: Workbook["sheets"][number]["cells"][number]
   ) {
     return undefined;
   }
-  if (Object.keys(style).length === 2 && Object.hasOwn(style, "xlsx") && Object.hasOwn(style, "gnumeric")) {
+  if (Object.keys(style).every(key => ["xlsx", "gnumeric", "xlsxCellStyle"].includes(key)) && Object.hasOwn(style, "xlsx") && Object.hasOwn(style, "gnumeric")) {
     if (g && typeof g === "object" && !Array.isArray(g) && Array.isArray(g.attributes)) {
       const hasFormat = g.attributes.some((a: any) => a && typeof a === "object" && a.name === "Format");
       const normalizedAttrs = hasFormat

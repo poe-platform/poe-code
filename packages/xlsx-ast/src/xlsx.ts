@@ -611,6 +611,9 @@ export async function readXlsx(bytes: Uint8Array | RangeSource, context: Capabil
             let inheritedStyle = cellStyles[columnStyles?.[position.column] ?? -1];
             if (boolean(attr(row, "customFormat")) && attr(row, "s") !== undefined) inheritedStyle = cellStyles[integer(attr(row, "s"))];
             const styleId = attr(node, "s"), style = styleId === undefined ? inheritedStyle : cellStyles[integer(styleId)];
+            // Calc distinguishes explicit cell styles from inherited styles when
+            // importing rich/inline strings with hard breaks.
+            const stringStyle = (type === "s" || type === "inlineStr") && styleId !== undefined && style;
             const f = child(node, "f"); let expression: string | undefined, groupId: string | undefined, arrayRange: Range | undefined;
             let semantics = readFormulaSemantics(f);
             if (f) {
@@ -723,9 +726,10 @@ export async function readXlsx(bytes: Uint8Array | RangeSource, context: Capabil
                 : { formula: expression, ...semantics, formulaDirty: !hasCache, ...(cache === undefined ? {} : { cachedResult: cache }) }),
               ...(f && expression === undefined && !hasCache && previous?.formula ? { formulaDirty: true } : {}),
               ...(groupId ? { formulaGroup: groupId } : {}), ...(style ?? {}), ...(richText ? { richText } : {}),
-              ...(cellMetadata && attr(node, "cm") !== undefined ? {
+              ...(stringStyle || cellMetadata && attr(node, "cm") !== undefined ? {
                 style: { ...(previous ? {} : cellStyles[0]?.style), ...retained.style, ...style?.style,
-                  xlsxCellMetadata: attr(node, "cm")! }
+                  ...(stringStyle ? { xlsxCellStyle: styleId! } : {}),
+                  ...(cellMetadata && attr(node, "cm") !== undefined ? { xlsxCellMetadata: attr(node, "cm")! } : {}) }
               } : {}) };
             if (index === undefined) { await cellIndexes.set(key, cells.size); await cells.set(cells.size, cell); }
             else await cells.set(index, cell);

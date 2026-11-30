@@ -943,7 +943,7 @@ class ExprParser {
       const expr = this.parseUnary();
       // SQLite folds unary plus and parentheses before negating integer literals.
       let literal = expr;
-      while (literal.kind === "unary" && literal.op === "+") literal = literal.expr;
+      while (tok.value === "-" && literal.kind === "unary" && literal.op === "+") literal = literal.expr;
       if (tok.value === "-" && literal.kind === "literal" && literal.integerLiteral !== undefined) {
         const exact = BigInt(literal.integerLiteral);
         if (exact === -INT64_MIN) {

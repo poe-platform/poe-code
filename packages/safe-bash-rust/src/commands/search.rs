@@ -3741,7 +3741,7 @@ fn cmd_grep(
     let mut quiet = false;
     let mut no_messages = false;
     let mut no_filename = false;
-    let mut ignore_binary = false;
+    let mut binary_files = "binary";
     let mut text = false;
     let mut with_filename = false;
     let mut initial_tab = false;
@@ -3908,8 +3908,7 @@ fn cmd_grep(
                     "group-separator" => context_separator = Some(value.to_owned()),
                     "color" => color = Some(value),
                     "binary-files" => match value {
-                        "without-match" => ignore_binary = true,
-                        "text" | "binary" => ignore_binary = false,
+                        "without-match" | "text" | "binary" => binary_files = value,
                         _ => {
                             return error(format!(
                                 "unsupported binary-files mode '{value}'; use text"
@@ -3968,9 +3967,9 @@ fn cmd_grep(
                 "s" => no_messages = true,
                 "a" => {
                     text = true;
-                    ignore_binary = false;
+                    binary_files = "text";
                 }
-                "I" => ignore_binary = true,
+                "I" => binary_files = "without-match",
                 "h" | "H" => {
                     no_filename = key == "h";
                     with_filename = key == "H";
@@ -4242,7 +4241,8 @@ fn cmd_grep(
         replace: None,
         multiline: false,
         show_column: false,
-        ignore_binary,
+        ignore_binary: binary_files == "without-match"
+            || invoked_as == "zgrep" && binary_files == "binary" && !fixed_strings,
         count_matches: false,
         include_zero: true,
         trim: false,

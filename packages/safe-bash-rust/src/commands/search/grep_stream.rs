@@ -87,8 +87,11 @@ impl Records<'_> {
         selected: &mut bool,
         out: &mut Output,
     ) -> Result<bool, String> {
-        if cfg.ignore_binary && rows.iter().any(|r| r.contains(&0)) {
-            self.count = 0;
+        if cfg.ignore_binary
+            && rows
+                .iter()
+                .any(|r| r.contains(&0) || std::str::from_utf8(r).is_err())
+        {
             return Ok(false);
         }
         if matches!(cfg.grep_input, GrepInput::Bounded(_))

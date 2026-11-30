@@ -10,7 +10,7 @@ const tags: Readonly<Record<number, string>> = {
   37380: "ExposureBiasValue", 37381: "MaxApertureValue", 37382: "SubjectDistance",
   37383: "MeteringMode", 37384: "LightSource", 37385: "Flash", 37386: "FocalLength",
   37510: "UserComment", 37520: "SubSecTime", 37521: "SubSecTimeOriginal", 37522: "SubSecTimeDigitized",
-  40960: "FlashPixVersion", 40961: "ColorSpace", 40962: "ExifImageWidth", 40963: "ExifImageLength",
+  40960: "FlashPixVersion", 40961: "ColorSpace", 40962: "PixelXDimension", 40963: "PixelYDimension",
   40965: "InteroperabilityOffset", 41486: "FocalPlaneXResolution", 41487: "FocalPlaneYResolution",
   41488: "FocalPlaneResolutionUnit", 41728: "FileSource", 41729: "SceneType",
   41985: "CustomRendered", 41986: "ExposureMode", 41987: "WhiteBalance", 41988: "DigitalZoomRatio",

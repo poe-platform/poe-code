@@ -2086,7 +2086,7 @@ function* formatMagickPropertyStringSteps<Step=never>(
           }
           continue;
         }
-        const exifKey = key === "exif:pixelxdimension" ? "exif:exifimagewidth" : key === "exif:pixelydimension" ? "exif:exifimagelength" : key;
+        const exifKey = key === "exif:exifimagewidth" ? "exif:pixelxdimension" : key === "exif:exifimagelength" ? "exif:pixelydimension" : key;
         const name = Object.keys(exifProperties).find(name => name.toLowerCase() === exifKey);
         const value = name === undefined ? undefined : exifProperties[name];
         if (value !== undefined) parts.push(value);

@@ -4,9 +4,10 @@ import {createMemoryFileSystem} from "@poe-code/safe-fs";
 import {createCommandArguments, toByteSource} from "safe-bash-contracts";
 import {createSqlite3Command, evalSyncSqlite3} from "./index.js";
 import cases from "./change-counters-cases.json" with {type: "json"};
+import foreignKeyCases from "./foreign-key-counter-cases.json" with {type: "json"};
 
-// SQLite 3.43.2 native reference; prepare errors use the command's diagnostic format.
-for (const item of cases) test(`sqlite3 change counters: ${item.name}`, {todo: item.name === "fk-trigger-totals" ? "Separate TypeScript counter timing defect" : false}, async () => {
+// Native SQLite reference; prepare errors use the command's diagnostic format.
+for (const item of [...cases, ...foreignKeyCases]) test(`sqlite3 change counters: ${item.name}`, async () => {
   let stdout = "", stderr = "";
   const result = await createSqlite3Command().execute({
     command: "sqlite3", ...createCommandArguments(item.args),

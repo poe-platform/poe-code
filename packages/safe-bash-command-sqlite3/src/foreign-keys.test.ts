@@ -49,3 +49,45 @@ test("composite metadata, nullable keys, default actions and deferred rejection"
   ]);
   assert.throws(() => db.exec("CREATE TABLE deferred(pid REFERENCES p DEFERRABLE INITIALLY DEFERRED)"), /unsupported deferred foreign key/);
 });
+
+for (const failure of ["constraint", "trigger"] as const) {
+  test(`failed batched cascade rolls back earlier child writes and triggers: ${failure}`, () => {
+    const db = new SqliteDatabase();
+    db.exec(`PRAGMA foreign_keys=ON;
+      CREATE TABLE p(id INTEGER PRIMARY KEY);
+      CREATE TABLE c(id INTEGER PRIMARY KEY CHECK(id<>2 OR pid IS NOT NULL),
+        pid REFERENCES p ON DELETE SET NULL);
+      CREATE TABLE log(c,n);
+      CREATE TRIGGER child AFTER UPDATE ON c BEGIN
+        INSERT INTO log VALUES(changes(),total_changes());
+      END;
+      INSERT INTO p VALUES(1);
+      INSERT INTO c VALUES(1,1),(2,1);`);
+    if (failure === "trigger") {
+      db.exec(`CREATE TRIGGER stop BEFORE UPDATE ON c WHEN old.id=2 BEGIN
+        SELECT RAISE(ABORT,'stop');
+      END;`);
+    }
+    assert.throws(() => db.exec("DELETE FROM p"), failure === "constraint" ? /CHECK constraint failed/ : /stop/);
+    assert.deepEqual(db.exec("SELECT * FROM p")[0]!.rows, [[1]]);
+    assert.deepEqual(db.exec("SELECT * FROM c ORDER BY id")[0]!.rows, [[1, 1], [2, 1]]);
+    assert.deepEqual(db.exec("SELECT * FROM log")[0]!.rows, []);
+    assert.deepEqual(db.exec("SELECT changes(),total_changes(),last_insert_rowid()")[0]!.rows, [[2, 3, 2]]);
+    db.exec("DELETE FROM c WHERE id=2; DELETE FROM p");
+    assert.deepEqual(db.exec("SELECT * FROM c")[0]!.rows, [[1, null]]);
+    assert.deepEqual(db.exec("SELECT * FROM log")[0]!.rows, [[1, 4]]);
+    assert.deepEqual(db.exec("SELECT changes(),total_changes(),last_insert_rowid()")[0]!.rows, [[1, 7, 2]]);
+  });
+}
+
+test("batched WITHOUT ROWID cascades do not grow expression depth with the row count", () => {
+  const db = new SqliteDatabase();
+  db.exec(`PRAGMA foreign_keys=ON;
+    CREATE TABLE p(id PRIMARY KEY);
+    CREATE TABLE c(id PRIMARY KEY,pid REFERENCES p ON DELETE CASCADE) WITHOUT ROWID;
+    INSERT INTO p VALUES(1);`);
+  db.exec("INSERT INTO c VALUES" + Array.from({length: 1024}, (_, id) => `(${id},1)`).join(","));
+  db.exec("DELETE FROM p");
+  assert.deepEqual(db.exec("SELECT count(*) FROM c")[0]!.rows, [[0]]);
+  assert.deepEqual(db.exec("SELECT changes(),total_changes()")[0]!.rows, [[1, 2050]]);
+});

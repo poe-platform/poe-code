@@ -2850,7 +2850,8 @@ export class SqliteDatabase {
     rawSql: string,
     positionalParams: SqlValue[] = [],
     cteScope: CteScope = new Map(),
-    preparedTokens?: Token[]
+    preparedTokens?: Token[],
+    targetRows?: TableRow[]
   ): SqlSteps<QueryResultSet | null> {
     const sql = rawSql.trim().replace(/;+\s*$/, "");
     if (!sql) {
@@ -2999,8 +3000,8 @@ export class SqliteDatabase {
       this.foreignKeyDepth++;
       try {
         let result: QueryResultSet | null;
-        if (first === "UPDATE") result = yield* this.executeUpdate(tokens, positionalParams, cteScope);
-        else if (first === "DELETE") result = yield* this.executeDelete(tokens, positionalParams, cteScope);
+        if (first === "UPDATE") result = yield* this.executeUpdate(tokens, positionalParams, cteScope, targetRows);
+        else if (first === "DELETE") result = yield* this.executeDelete(tokens, positionalParams, cteScope, targetRows);
         else result = yield* this.executeInsert(sql, tokens, positionalParams, cteScope);
         if (this.foreignKeys && snapshot) yield* this.validateForeignKeys(snapshot, existingRows);
         return result;
@@ -4323,14 +4324,13 @@ export class SqliteDatabase {
           if (this.foreignKeyMatches(child, row, key, columns, oldData)) matches.push(row);
         }
         if (action === "RESTRICT" && matches.length) throw new SqliteConstraintError("FOREIGN KEY constraint failed");
-        for (const row of matches) {
-          yield;
-          // Use ordinary writes so cascades obey constraints and fire triggers.
-          const where = child.withoutRowId
-            ? child.primaryKeyCols.map(name => `${quote(name)} IS ${this.toSqlLiteral(row.data[name] ?? null)}`).join(" AND ")
-            : `rowid = ${row.rowid}`;
+        if (!matches.length) continue;
+        // Execute all matches as one ordinary write so constraints and triggers run
+        // before its counters are published, without building a predicate per row.
+        const lastChanges = this.lastChanges;
+        try {
           if (action === "CASCADE" && !newData) {
-            yield* this.executeStatementSteps(`DELETE FROM ${child.temporary ? "temp" : "main"}.${quote(child.name)} WHERE ${where}`);
+            yield* this.executeStatementSteps(`DELETE FROM ${child.temporary ? "temp" : "main"}.${quote(child.name)}`, [], undefined, undefined, matches);
           } else {
             const assignments = key.columns.map((name, i) => {
               const column = child.columns.find(column => column.name.toLowerCase() === name.toLowerCase())!;
@@ -4338,8 +4338,10 @@ export class SqliteDatabase {
                 : action === "SET DEFAULT" ? column.defaultExpr ?? "NULL" : "NULL";
               return `${quote(name)} = ${value}`;
             });
-            yield* this.executeStatementSteps(`UPDATE ${child.temporary ? "temp" : "main"}.${quote(child.name)} SET ${assignments.join(", ")} WHERE ${where}`);
+            yield* this.executeStatementSteps(`UPDATE ${child.temporary ? "temp" : "main"}.${quote(child.name)} SET ${assignments.join(", ")}`, [], undefined, undefined, matches);
           }
+        } finally {
+          this.lastChanges = lastChanges;
         }
       }
     }
@@ -5035,7 +5037,8 @@ export class SqliteDatabase {
   private *executeUpdate(
     tokens: Token[],
     positionalParams: SqlValue[],
-    _cteScope: CteScope
+    _cteScope: CteScope,
+    targetRows?: TableRow[]
   ): SqlSteps<QueryResultSet | null> {
     let idx = 1;
     let conflictAction = "ABORT";
@@ -5133,7 +5136,7 @@ export class SqliteDatabase {
     const affectedRows: TableRow[] = [];
 
     // Materialize matching contexts before writes, including self-joins.
-    const matches = yield* stepFlatMap(tbl.rows, function* (row) {
+    const matches = yield* stepFlatMap(targetRows ?? tbl.rows, function* (row) {
       const target = this.tableBindings(tbl, row, alias);
       for (const other of source.rows) {
         yield;
@@ -5229,7 +5232,8 @@ export class SqliteDatabase {
   private *executeDelete(
     tokens: Token[],
     positionalParams: SqlValue[],
-    _cteScope: CteScope
+    _cteScope: CteScope,
+    targetRows?: TableRow[]
   ): SqlSteps<QueryResultSet | null> {
     let idx = 1;
     if (tokens[idx]?.value.toUpperCase() === "FROM") {
@@ -5296,7 +5300,7 @@ export class SqliteDatabase {
 
     const deletedRows: TableRow[] = [];
 
-    for (const row of [...tbl.rows]) {
+    for (const row of [...(targetRows ?? tbl.rows)]) {
       yield;
       if (!tbl.rows.includes(row)) continue;
       const ctx = this.tableBindings(tbl, row, alias);

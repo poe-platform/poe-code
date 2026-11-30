@@ -251,5 +251,228 @@
     "files": {
       "{}.yml": "42\n"
     }
+  },
+  {
+    "args": [
+      "-n",
+      "-s",
+      "{\"a\":1} | del(.a)",
+      "42"
+    ],
+    "input": "",
+    "exitCode": 0,
+    "stdout": "",
+    "stderr": "",
+    "files": {
+      ".yml": "42\n"
+    }
+  },
+  {
+    "args": [
+      "-n",
+      "-s",
+      "[{\"a\":1} | del(.a)] | .[0]",
+      "42"
+    ],
+    "input": "",
+    "exitCode": 0,
+    "stdout": "",
+    "stderr": "",
+    "files": {
+      ".yml": "42\n"
+    }
+  },
+  {
+    "args": [
+      "-n",
+      "-s",
+      "{\"nested\": {\"a\":1}} | del(.nested.a) | .nested",
+      "42"
+    ],
+    "input": "",
+    "exitCode": 0,
+    "stdout": "",
+    "stderr": "",
+    "files": {
+      ".yml": "42\n"
+    }
+  },
+  {
+    "args": [
+      "-n",
+      "-s",
+      "{\"nested\": {}} | .nested",
+      "42"
+    ],
+    "input": "",
+    "exitCode": 0,
+    "stdout": "",
+    "stderr": "",
+    "files": {
+      "{}.yml": "42\n"
+    }
+  },
+  {
+    "args": [
+      "-n",
+      "-s",
+      "[[{}]] | .[0][0]",
+      "42"
+    ],
+    "input": "",
+    "exitCode": 0,
+    "stdout": "",
+    "stderr": "",
+    "files": {
+      "{}.yml": "42\n"
+    }
+  },
+  {
+    "args": [
+      "-n",
+      "-s",
+      "{} | .a = 1 | del(.a)",
+      "42"
+    ],
+    "input": "",
+    "exitCode": 0,
+    "stdout": "",
+    "stderr": "",
+    "files": {
+      "{}.yml": "42\n"
+    }
+  },
+  {
+    "args": [
+      "-n",
+      "-s",
+      "{} | .a = 1",
+      "42"
+    ],
+    "input": "",
+    "exitCode": 0,
+    "stdout": "",
+    "stderr": "",
+    "files": {
+      "{}.yml": "42\n"
+    }
+  },
+  {
+    "args": [
+      "-n",
+      "-s",
+      "[{}, {\"a\":1} | del(.a)] | .[]",
+      "42"
+    ],
+    "input": "",
+    "exitCode": 0,
+    "stdout": "",
+    "stderr": "",
+    "files": {
+      "{}.yml": "42\n"
+    }
+  },
+  {
+    "args": [
+      "-n",
+      "-s",
+      "[{\"a\":1} | del(.a), {}] | .[]",
+      "42"
+    ],
+    "input": "",
+    "exitCode": 0,
+    "stdout": "",
+    "stderr": "",
+    "files": {
+      ".yml": "42\n"
+    }
+  },
+  {
+    "args": [
+      "-n",
+      "-s",
+      "[0x10] | .[0]",
+      "42"
+    ],
+    "input": "",
+    "exitCode": 0,
+    "stdout": "",
+    "stderr": "",
+    "files": {
+      "0x10.yml": "42\n"
+    }
+  },
+  {
+    "args": [
+      "-n",
+      "-s",
+      "{\"nested\": {}} | .nested.a = 1 | .nested",
+      "42"
+    ],
+    "input": "",
+    "exitCode": 0,
+    "stdout": "",
+    "stderr": "",
+    "files": {
+      "{}.yml": "42\n"
+    }
+  },
+  {
+    "args": [
+      "-n",
+      "-s",
+      "{\"nested\": {}} | .nested.a = 1 | del(.nested.a) | .nested",
+      "42"
+    ],
+    "input": "",
+    "exitCode": 0,
+    "stdout": "",
+    "stderr": "",
+    "files": {
+      "{}.yml": "42\n"
+    }
+  },
+  {
+    "args": [
+      "-n",
+      "-s",
+      "{} | .a = 1 | [.] | .[0]",
+      "42"
+    ],
+    "input": "",
+    "exitCode": 0,
+    "stdout": "",
+    "stderr": "",
+    "files": {
+      "{}.yml": "42\n"
+    }
+  },
+  {
+    "args": [
+      "-s",
+      ".",
+      "."
+    ],
+    "input": "{}\n",
+    "exitCode": 0,
+    "stdout": "",
+    "stderr": "",
+    "files": {
+      ".yml": "{}\n"
+    }
+  },
+  {
+    "args": [
+      "-s",
+      ".nested",
+      "."
+    ],
+    "input": "nested: {}\n",
+    "exitCode": 0,
+    "stdout": "",
+    "stderr": "",
+    "files": {
+      ".yml": "nested: {}\n"
+    }
   }
 ]

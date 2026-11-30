@@ -6,7 +6,9 @@ against the shell's virtual filesystem, using Web APIs in Workers without a glob
 YAML recognizes NEL, LS and PS line breaks with Go YAML folding and chomping semantics.
 In-place and split-file writes share the shell's configured output budget.
 Split-file names use the first expression result's scalar spelling; an empty result
-uses only the output extension, such as `.yml`. Filename expressions can use the
+uses only the output extension, such as `.yml`. A literal `{}` keeps its `{}.yml`
+name through selections and edits; deleting all entries from another mapping uses
+`.yml`. Filename expressions can use the
 selected value's `path` or `key`; `$index` numbers emitted values from zero across
 documents.
 JSON input is decoded incrementally from stdin or the injected filesystem: ordinary

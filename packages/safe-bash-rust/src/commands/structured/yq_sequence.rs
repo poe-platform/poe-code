@@ -132,6 +132,7 @@ impl Candidate {
             None,
             Vec::new(),
             None,
+            None,
             self.style.as_ref().is_some_and(|style| style.tagged.get()),
         );
         let mut items = items.clone();
@@ -224,9 +225,9 @@ impl Candidate {
         self.scalar_text.as_deref().or_else(|| {
             self.style.as_ref().and_then(|style| {
                 style
-                    .typed
-                    .as_ref()
-                    .map(|(_, text)| text.as_str())
+                    .scalar_text
+                    .as_deref()
+                    .or_else(|| style.typed.as_ref().map(|(_, text)| text.as_str()))
                     .or_else(|| style.float.as_ref().map(|scalar| scalar.text.as_str()))
                     .or_else(|| style.null.as_ref().map(|scalar| scalar.text.as_str()))
             })
@@ -377,6 +378,7 @@ impl Candidate {
                 style
                     .as_ref()
                     .map_or_else(Vec::new, |style| style.keys.clone()),
+                style.as_ref().and_then(|style| style.scalar_text.clone()),
                 None,
                 false,
             ),
@@ -605,6 +607,7 @@ impl Candidate {
                         None,
                         Vec::new(),
                         None,
+                        None,
                         false,
                     )
                 } else {
@@ -632,6 +635,7 @@ impl Candidate {
                     None,
                     Some((if alias { "" } else { "!!map" }, String::new())),
                     Vec::new(),
+                    None,
                     None,
                     false,
                 ),
@@ -675,6 +679,7 @@ impl Candidate {
                 None,
                 style.typed.clone(),
                 Vec::new(),
+                None,
                 None,
                 style.tagged.get(),
             )
@@ -828,6 +833,7 @@ fn arithmetic_style(
                             },
                         ),
                         rhs.map_or_else(Vec::new, |style| style.keys.clone()),
+                        None,
                         rhs.and_then(|style| style.line_comment.clone()),
                         source.is_some_and(|style| style.tagged.get()),
                     );
@@ -851,6 +857,7 @@ fn arithmetic_style(
             None,
             None,
             Vec::new(),
+            None,
             None,
             left.style.as_ref().is_some_and(|style| style.tagged.get()),
         ));
@@ -891,6 +898,7 @@ fn arithmetic_style(
             None,
             Vec::new(),
             None,
+            None,
             source.is_some_and(|style| style.tagged.get()),
         ));
     }
@@ -922,6 +930,7 @@ fn arithmetic_style(
             None,
             None,
             Vec::new(),
+            None,
             None,
             false,
         ));
@@ -1397,13 +1406,15 @@ pub(super) fn split_name(
         &BTreeMap::from([("index".into(), index)]),
     )?
     .0;
-    Ok(candidates
-        .first()
-        .map_or_else(String::new, |candidate| match &*candidate.value {
-            JVal::Array(_) => String::new(),
-            JVal::Object(items) if !items.is_empty() => String::new(),
-            value => value.to_raw_string(true, false),
-        }))
+    Ok(candidates.first().map_or_else(String::new, |candidate| {
+        candidate
+            .scalar_spelling()
+            .map(str::to_owned)
+            .unwrap_or_else(|| match &*candidate.value {
+                JVal::Array(_) | JVal::Object(_) => String::new(),
+                value => value.to_raw_string(true, false),
+            })
+    }))
 }
 
 fn custom_numeric_tag(source: &str) -> Option<&'static str> {
@@ -1619,7 +1630,8 @@ fn scalar_json(text: &str, tag: &str, depth: usize, custom: bool) -> Result<JVal
             value = integer(text).map_err(|error| {
                 format!(
                     "{}{error}",
-                    "json: error calling MarshalJSON for type *yqlib.CandidateNode: ".repeat(depth + 1)
+                    "json: error calling MarshalJSON for type *yqlib.CandidateNode: "
+                        .repeat(depth + 1)
                 )
             })?;
         }
@@ -2175,6 +2187,7 @@ fn evaluate(
                     None,
                     Vec::new(),
                     None,
+                    None,
                     false,
                 ),
                 root: false,
@@ -2215,6 +2228,24 @@ fn evaluate(
                 source: None,
                 value: Rc::new(JVal::Object(Vec::new())),
                 scalar_text: Some(Rc::from("{}")),
+                style: super::yq_style::Style::new(
+                    None,
+                    None,
+                    None,
+                    None,
+                    false,
+                    BTreeMap::new(),
+                    None,
+                    None,
+                    false,
+                    None,
+                    None,
+                    None,
+                    Vec::new(),
+                    Some(Rc::from("{}")),
+                    None,
+                    false,
+                ),
                 ..empty
             })
             .map(|flow| flow.map_continue(|()| MatchingList::Fresh));
@@ -2304,6 +2335,7 @@ fn evaluate(
                                 None,
                                 None,
                                 mapping_keys,
+                                None,
                                 None,
                                 false,
                             );
@@ -2788,6 +2820,7 @@ fn evaluate(
                         None,
                         Vec::new(),
                         None,
+                        None,
                         false,
                     ),
                     key: None,
@@ -2867,6 +2900,7 @@ fn evaluate(
                                 None,
                                 None,
                                 Vec::new(),
+                                None,
                                 None,
                                 false,
                             )
@@ -3317,7 +3351,7 @@ fn evaluate(
         if visit_jq(expression, &input.value, vars, &mut |value| {
             let style = if explodes_input {
                 input.style.as_ref().and_then(|style| style.exploded())
-            } else if preserves_input {
+            } else if preserves_input || name == "del" {
                 input
                     .style
                     .as_ref()
@@ -3361,7 +3395,7 @@ fn evaluate(
                 root: input.root && preserves_input,
                 origin: if default_origin { 0 } else { input.origin },
                 style,
-                scalar_text: if preserves_input {
+                scalar_text: if preserves_input || name == "del" {
                     input.scalar_text.clone()
                 } else {
                     None

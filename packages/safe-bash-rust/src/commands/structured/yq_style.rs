@@ -37,6 +37,7 @@ pub(super) struct Style {
     pub typed: Option<(&'static str, String)>,
     pub children: BTreeMap<String, Rc<Style>>,
     pub bytes: usize,
+    pub scalar_text: Option<Rc<str>>,
     // Entry order preserves distinct YAML keys with the same JSON spelling.
     pub keys: Vec<Key>,
     pub line_comment: Option<String>,
@@ -125,6 +126,7 @@ impl Style {
                     .map(|(tag, _)| (*tag, value.to_raw_string(true, false)))
             }),
             source.map_or_else(Vec::new, |style| style.keys.clone()),
+            source.and_then(|style| style.scalar_text.clone()),
             target
                 .and_then(|s| s.line_comment.clone())
                 .or_else(|| source.and_then(|s| s.line_comment.clone())),
@@ -147,6 +149,7 @@ impl Style {
         custom_tagged: Option<String>,
         typed: Option<(&'static str, String)>,
         keys: Vec<Key>,
+        scalar_text: Option<Rc<str>>,
         line_comment: Option<String>,
         tagged: bool,
     ) -> Option<Rc<Self>> {
@@ -164,12 +167,14 @@ impl Style {
             && custom_tagged.is_none()
             && typed.is_none()
             && keys.is_empty()
+            && scalar_text.is_none()
             && line_comment.is_none()
         {
             return None;
         }
         let bytes = children.iter().fold(
             size_of::<Self>()
+                + scalar_text.as_ref().map_or(0, |text| text.len())
                 + alias.as_ref().map_or(0, |(name, path)| {
                     name.len().saturating_add(
                         path.iter()
@@ -223,6 +228,7 @@ impl Style {
             line_comment,
             children,
             bytes,
+            scalar_text,
             keys,
         }))
     }
@@ -245,6 +251,7 @@ impl Style {
             self.custom_tagged.clone(),
             self.typed.clone(),
             self.keys.clone(),
+            self.scalar_text.clone(),
             self.line_comment.clone(),
             self.tagged.get(),
         )
@@ -278,6 +285,7 @@ impl Style {
             self.custom_tagged.clone(),
             self.typed.clone(),
             self.keys.clone(),
+            self.scalar_text.clone(),
             self.line_comment.clone(),
             self.tagged.get(),
         )
@@ -450,6 +458,9 @@ impl Style {
                     )
                 }),
             keys,
+            (unchanged || matches!((before, after), (JVal::Object(_), JVal::Object(_))))
+                .then(|| self.scalar_text.clone())
+                .flatten(),
             self.line_comment.clone(),
             self.tagged.get(),
         )
@@ -549,6 +560,7 @@ pub(super) fn parse(source: &str) -> Option<Rc<Style>> {
                             value
                                 .as_ref()
                                 .map_or_else(Vec::new, |style| style.keys.clone()),
+                            None,
                             value.as_ref().and_then(|v| v.line_comment.clone()),
                             value.as_ref().is_some_and(|style| style.tagged.get()),
                         )
@@ -591,6 +603,7 @@ pub(super) fn parse(source: &str) -> Option<Rc<Style>> {
                     target.and_then(|style| style.custom_tagged.clone()),
                     target.and_then(|style| style.typed.clone()),
                     target.map_or_else(Vec::new, |style| style.keys.clone()),
+                    None,
                     line_comment(id),
                     target.is_some_and(|style| style.tagged.get()),
                 );
@@ -662,6 +675,7 @@ pub(super) fn parse(source: &str) -> Option<Rc<Style>> {
                     )
                 }),
             keys,
+            None,
             line_comment(id),
             node.tag.is_some(),
         );

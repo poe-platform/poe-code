@@ -34263,6 +34263,11 @@ fn days_in_month(y: i32, m: i32) -> i32 {
     }
 }
 
+struct SqlDateTime {
+    fields: (i32, i32, i32, i32, i32, f64),
+    milliseconds: i64,
+}
+
 fn sql_datetime_value(name: &str, args: &[String]) -> String {
     let base_index = usize::from(name == "STRFTIME");
     let Some(base) = args.get(base_index) else {
@@ -34272,22 +34277,20 @@ fn sql_datetime_value(name: &str, args: &[String]) -> String {
         return SQL_NULL.to_string();
     }
     let modifiers: Vec<_> = args[base_index + 1..].iter().map(String::as_str).collect();
-    let Some(datetime @ (y, m, d, hh, mm, ss)) = apply_sql_datetime_modifiers(base, &modifiers) else {
+    let Some(datetime) = apply_sql_datetime_modifiers(base, &modifiers) else {
         return SQL_NULL.to_string();
     };
-    let days = super::coreutils::days_from_civil(y.into(), m.into(), d.into());
+    let (y, m, d, hh, mm, ss) = datetime.fields;
     let subsec = modifiers.iter().any(|modifier| matches!(modifier.to_ascii_lowercase().as_str(), "subsec" | "subsecond"));
     match name {
         "JULIANDAY" => {
-            let julian = (days as f64 * 86_400_000.0 + 210_866_760_000_000.0
-                + f64::from(hh * 3600 + mm * 60) * 1000.0 + (ss * 1000.0).round()) / 86_400_000.0;
+            let julian = (datetime.milliseconds + 210_866_760_000_000) as f64 / 86_400_000.0;
             if julian.fract() == 0.0 { format!("{julian:.1}") } else { julian.to_string() }
         }
         "UNIXEPOCH" => {
-            let epoch = days * 86400 + i64::from(hh * 3600 + mm * 60) + ss as i64;
-            if subsec { format!("{:.3}", epoch as f64 + (ss * 1000.0 + 0.5).floor().rem_euclid(1000.0) / 1000.0) } else { epoch.to_string() }
+            if subsec { format!("{:.3}", datetime.milliseconds as f64 / 1000.0) } else { datetime.milliseconds.div_euclid(1000).to_string() }
         },
-        "STRFTIME" => sql_strftime(&args[0], datetime)
+        "STRFTIME" => sql_strftime(&args[0], datetime, subsec)
             .map(|value| sql_text_value(&value)).unwrap_or_else(|| SQL_NULL.to_string()),
         _ => {
             let date = format!("{}{:04}-{m:02}-{d:02}", if y < 0 { "-" } else { "" }, y.abs());
@@ -34308,7 +34311,9 @@ fn sql_datetime_value(name: &str, args: &[String]) -> String {
 fn apply_sql_datetime_modifiers(
     base: &str,
     modifiers: &[&str],
-) -> Option<(i32, i32, i32, i32, i32, f64)> {
+) -> Option<SqlDateTime> {
+    let unmodified = modifiers.is_empty();
+    let mut has_calendar = base.trim().as_bytes().get(2) != Some(&b':');
     // Callers pass evaluated values, so whitespace and quotes are modifier text.
     let mut modifiers = modifiers.iter().map(|modifier| modifier.to_ascii_lowercase()).peekable();
     let interpretation =
@@ -34417,12 +34422,15 @@ fn apply_sql_datetime_modifiers(
         }
     };
 
-    let in_range = |y: i32, m: i32, d: i32, hh: i32, mm: i32, ss: f64| {
+    let timestamp = |y: i32, m: i32, d: i32, hh: i32, mm: i32, ss: f64| {
         let days = super::coreutils::days_from_civil(y.into(), m.into(), d.into());
-        let millis = days * 86_400_000 + i64::from(hh * 3600 + mm * 60) * 1000
-            + (ss * 1000.0).round() as i64;
-        (-210_866_760_000_000..253_402_300_800_000).contains(&millis)
+        days * 86_400_000 + i64::from(hh * 3600 + mm * 60) * 1000
+            + (ss * 1000.0).round() as i64
     };
+    let in_range = |y, m, d, hh, mm, ss| {
+        (-210_866_760_000_000..253_402_300_800_000).contains(&timestamp(y, m, d, hh, mm, ss))
+    };
+    let mut instant = timestamp(y, m, d, hh, mm, ss);
     let mut floor_days = (d - days_in_month(y, m)).max(0);
     for md in modifiers {
         if md == "subsec" || md == "subsecond" { continue; }
@@ -34502,6 +34510,12 @@ fn apply_sql_datetime_modifiers(
                 if !in_range(y, m, d, hh, mm, ss) {
                     return None;
                 }
+                if !has_calendar {
+                    let (year, month, day) = super::coreutils::civil_from_days(instant.div_euclid(86_400_000));
+                    y = year as i32;
+                    m = month as i32;
+                    d = day as i32;
+                }
                 let whole = amount as i32;
                 if unit == "month" {
                     let months = m - 1 + whole;
@@ -34537,25 +34551,20 @@ fn apply_sql_datetime_modifiers(
         mm = (time / 60_000 % 60) as i32;
         ss = (time % 60_000) as f64 / 1000.0;
         milliseconds = 0;
+        has_calendar = true;
+        instant = timestamp(y, m, d, hh, mm, ss);
     }
-    // Keep the input calendar fields until month/year modifiers have used them.
-    // An unmodified day can overflow February or a 30-day month, but never December.
-    let dim = days_in_month(y, m);
-    if d > dim {
-        d -= dim;
-        m += 1;
-    }
-    if !in_range(y, m, d, hh, mm, ss) {
+    if !(-210_866_760_000_000..253_402_300_800_000).contains(&instant) {
         return None;
     }
-    // Keep the input calendar fields until month/year modifiers have used them.
-    // An unmodified day can overflow February or a 30-day month, but never December.
-    let dim = days_in_month(y, m);
-    if d > dim {
-        d -= dim;
-        m += 1;
+    // SQLite recalculates YMD without discarding retained HMS or its Julian instant.
+    if !has_calendar || (unmodified && d > 28) {
+        let (year, month, day) = super::coreutils::civil_from_days(instant.div_euclid(86_400_000));
+        y = year as i32;
+        m = month as i32;
+        d = day as i32;
     }
-    Some((y, m, d, hh, mm, ss))
+    Some(SqlDateTime { fields: (y, m, d, hh, mm, ss), milliseconds: instant })
 }
 
 fn sql_substr(value: &str, position: &str, length: Option<&str>) -> String {
@@ -34608,10 +34617,14 @@ fn sql_substr(value: &str, position: &str, length: Option<&str>) -> String {
 
 fn sql_strftime(
     fmt: &str,
-    (y, m, d, hh, mm, ss): (i32, i32, i32, i32, i32, f64),
+    datetime: SqlDateTime,
+    subsec: bool,
 ) -> Option<String> {
-    let days = super::coreutils::days_from_civil(y.into(), m.into(), d.into());
-    let doy = days - super::coreutils::days_from_civil(y.into(), 1, 1) + 1;
+    let (y, m, d, hh, mm, ss) = datetime.fields;
+    let days = datetime.milliseconds.div_euclid(86_400_000);
+    let january = super::coreutils::days_from_civil(y.into(), 1, 1) * 86_400_000
+        + i64::from(hh * 3600 + mm * 60) * 1000 + (ss * 1000.0).round() as i64;
+    let doy = (datetime.milliseconds - january + 43_200_000) / 86_400_000 + 1;
     let dow = (days + 4).rem_euclid(7);
     // The Thursday in an ISO week determines its year.
     let thursday = days + 3 - (days + 3).rem_euclid(7);
@@ -34636,9 +34649,7 @@ fn sql_strftime(
             'I' => format!("{:02}", (hh + 11) % 12 + 1),
             'j' => format!("{doy:03}"),
             'J' => {
-                let millis = (days * 86400 + i64::from(hh * 3600 + mm * 60)) * 1000
-                    + (ss * 1000.0).round() as i64;
-                let julian = (millis + 210_866_760_000_000) as f64 / 86_400_000.0;
+                let julian = (datetime.milliseconds + 210_866_760_000_000) as f64 / 86_400_000.0;
                 sqlite_real::scientific(julian, 'g', 16, false, false, false)
             }
             'k' => format!("{hh:2}"),
@@ -34648,7 +34659,7 @@ fn sql_strftime(
             'p' => if hh < 12 { "AM" } else { "PM" }.to_string(),
             'P' => if hh < 12 { "am" } else { "pm" }.to_string(),
             'R' => format!("{hh:02}:{mm:02}"),
-            's' => (days * 86400 + i64::from(hh * 3600 + mm * 60) + ss as i64).to_string(),
+            's' => if subsec { format!("{:.3}", datetime.milliseconds as f64 / 1000.0) } else { datetime.milliseconds.div_euclid(1000).to_string() },
             'S' => format!("{:02}", ss as i32),
             'T' => format!("{hh:02}:{mm:02}:{:02}", ss as i32),
             'U' => format!("{:02}", (doy + 6 - dow) / 7),

@@ -1600,7 +1600,7 @@ function validSqliteDate(date: Date): boolean {
   return date.getTime() >= -210866760000000 && date.getTime() < 253402300800000;
 }
 
-function parseSqliteDateTime(args: SqlValue[]): { date: Date; seconds: number; hours: number; subsec: boolean } | null {
+function parseSqliteDateTime(args: SqlValue[]): { date: Date; calendar: [number, number, number]; seconds: number; hours: number; subsec: boolean } | null {
   let d: Date;
   let seconds: number | undefined;
   let hours: number | undefined;
@@ -1648,16 +1648,16 @@ function parseSqliteDateTime(args: SqlValue[]): { date: Date; seconds: number; h
       str = `${parts[1] ?? "2000-01-01"}T${time}${parts[3]?.toUpperCase() ?? "Z"}`;
     }
     d = new Date(str);
-    if (endOfDay) d.setUTCDate(d.getUTCDate() + 1);
     const month = Number(str.slice(5, 7)) - 1;
     const day = Number(str.slice(8, 10));
     const zoneStart = Math.max(str.indexOf("+", 16), str.indexOf("-", 16));
     const offset = zoneStart < 0 ? 0 : Number(str.slice(zoneStart + 1).replace(":", ""));
-    if (offset === 0 && Number(str.slice(11, 13)) < 24 && !Number.isNaN(d.getTime()) && d.getUTCMonth() !== month && day > 28) {
-      // Date normalizes on construction; retain the supplied fields for calendar shifts.
+    if (offset === 0 && String(first).trim()[2] !== ":" && !Number.isNaN(d.getTime())) {
+      // Keep SQLite's display/calendar fields separate from the normalized instant.
       calendar = [Number(str.slice(0, 4)), month, day];
-      floorDays = d.getUTCDate();
+      floorDays = d.getUTCMonth() === month ? 0 : d.getUTCDate();
     }
+    if (endOfDay) d.setUTCDate(d.getUTCDate() + 1);
     if (str[16] === ":" && str[19] === ".") {
       let fraction = 0;
       let scale = 1;
@@ -1696,6 +1696,7 @@ function parseSqliteDateTime(args: SqlValue[]): { date: Date; seconds: number; h
       return null;
     }
     if (modRaw === "auto") continue;
+    const retainedHours = hours;
     seconds = undefined;
     hours = undefined;
     if (modRaw === "floor") {
@@ -1742,6 +1743,7 @@ function parseSqliteDateTime(args: SqlValue[]): { date: Date; seconds: number; h
     calendar = undefined;
     if (modRaw === "start of day") {
       if (!validSqliteDate(d)) return null;
+      d.setUTCFullYear(year, month, day);
       d.setUTCHours(0, 0, 0, 0);
       continue;
     }
@@ -1781,13 +1783,15 @@ function parseSqliteDateTime(args: SqlValue[]): { date: Date; seconds: number; h
       }
       // Normalize once after shifting both calendar fields, preserving leap days
       // until the target year and month have both been selected.
+      floorDays = 0;
       if (shift[2]) {
         if (!validSqliteDate(d)) return null;
         const targetYear = year + sign * years + Math.floor((month + sign * months) / 12);
         if (targetYear < -4713 || targetYear > 9999) return null;
+        d.setUTCFullYear(year + sign * years, month + sign * months, day);
+        floorDays = d.getUTCDate() === day ? 0 : d.getUTCDate();
+        if (retainedHours === 24) d.setUTCDate(d.getUTCDate() + 1);
       }
-      d.setUTCFullYear(year + sign * years, month + sign * months, day);
-      floorDays = d.getUTCDate() === day ? 0 : d.getUTCDate();
       const milliseconds = Math.round((wholeSeconds + fraction) * 1000);
       d = new Date(d.getTime() + sign * (days * 86400000 + (hours % 24) * 3600000 + minutes * 60000 + milliseconds));
       continue;
@@ -1810,6 +1814,7 @@ function parseSqliteDateTime(args: SqlValue[]): { date: Date; seconds: number; h
         floorDays = d.getUTCDate() === day ? 0 : d.getUTCDate();
         amount -= Math.trunc(amount);
       }
+      if (retainedHours === 24) d.setUTCDate(d.getUTCDate() + 1);
       // Round the shift, not the resulting timestamp; negative ties round away from zero.
       const milliseconds = Math.trunc(amount * shiftUnit[1] * 1000 + (amount < 0 ? -0.5 : 0.5));
       d = new Date(d.getTime() + milliseconds);
@@ -1822,7 +1827,9 @@ function parseSqliteDateTime(args: SqlValue[]): { date: Date; seconds: number; h
   }
   // Fixed-duration shifts may leave the range and return before final formatting.
   if (!validSqliteDate(d)) return null;
-  return { date: d, seconds: seconds ?? d.getUTCSeconds() + d.getUTCMilliseconds() / 1000, hours: hours ?? d.getUTCHours(), subsec };
+  // SQLite only invalidates an unmodified input calendar when its day exceeds 28.
+  if (args.length === 1 && calendar && calendar[2] > 28) calendar = undefined;
+  return { date: d, calendar: calendar ?? [d.getUTCFullYear(), d.getUTCMonth(), d.getUTCDate()], seconds: seconds ?? d.getUTCSeconds() + d.getUTCMilliseconds() / 1000, hours: hours ?? d.getUTCHours(), subsec };
 }
 
 function pad2(n: number): string {
@@ -1833,17 +1840,14 @@ function pad4(n: number): string {
   return n < 0 ? `-${String(-n).padStart(3, "0")}` : String(n).padStart(4, "0");
 }
 
-function formatStrftime(fmt: string, { date: d, seconds }: { date: Date; seconds: number }): string | null {
-  const Y = d.getUTCFullYear();
-  const m = d.getUTCMonth() + 1;
-  const day = d.getUTCDate();
-  const H = d.getUTCHours();
+function formatStrftime(fmt: string, { date: d, calendar: [Y, month, day], seconds, hours: H, subsec }: { date: Date; calendar: [number, number, number]; seconds: number; hours: number; subsec: boolean }): string | null {
+  const m = month + 1;
   const M = d.getUTCMinutes();
   const S = d.getUTCSeconds();
   const january = new Date(d.getTime());
-  january.setUTCMonth(0, 1);
-  january.setUTCHours(0, 0, 0, 0);
-  const doy = Math.floor((d.getTime() - january.getTime()) / 86400000) + 1;
+  january.setUTCFullYear(Y, 0, 1);
+  january.setUTCHours(H);
+  const doy = Math.trunc((d.getTime() - january.getTime() + 43200000) / 86400000) + 1;
   const dow = d.getUTCDay();
   let output = "";
   for (let i = 0; i < fmt.length; i++) {
@@ -1860,7 +1864,7 @@ function formatStrftime(fmt: string, { date: d, seconds }: { date: Date; seconds
       case "V": {
         // The Thursday in an ISO week determines its year.
         const thursday = new Date(d.getTime());
-        thursday.setUTCDate(day + 3 - ((dow + 6) % 7));
+        thursday.setUTCDate(d.getUTCDate() + 3 - ((dow + 6) % 7));
         const isoYear = thursday.getUTCFullYear();
         if (spec === "G") output += pad4(isoYear);
         else if (spec === "g") output += pad2(isoYear % 100);
@@ -1892,7 +1896,7 @@ function formatStrftime(fmt: string, { date: d, seconds }: { date: Date; seconds
       case "R": output += `${pad2(H)}:${pad2(M)}`; break;
       case "p": output += H < 12 ? "AM" : "PM"; break;
       case "P": output += H < 12 ? "am" : "pm"; break;
-      case "s": output += String(Math.floor(d.getTime() / 1000)); break;
+      case "s": output += subsec ? (d.getTime() / 1000).toFixed(3) : String(Math.floor(d.getTime() / 1000)); break;
       case "J": output += sqlPrintf("%.16g", [(d.getTime() + 210866760000000) / 86400000], Infinity); break;
       case "%": output += "%"; break;
       default: return null;
@@ -9525,7 +9529,7 @@ export class SqliteDatabase {
       case "DATETIME": {
         const d = parseSqliteDateTime(args.length === 0 ? ["now"] : args);
         if (!d) return null;
-        const year = d.date.getUTCFullYear();
+        const year = d.calendar[0];
         const date = `${year < 0 ? "-" : ""}${String(Math.abs(year)).padStart(4, "0")}${formatStrftime("-%m-%d", d)}`;
         return u === "DATE" ? date : `${date} ${formatStrftime("%H:%M:%S", d)}${d.subsec ? `.${String(d.date.getUTCMilliseconds()).padStart(3, "0")}` : ""}`;
       }

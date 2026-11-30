@@ -207,6 +207,19 @@ impl Calculation<'_> {
                     return Some(Value::Error("#REF!"));
                 }
                 Value::Error(error) => return Some(Value::Error(error)),
+                Value::LiteralError(error) if self.dynamic.is_some() => {
+                    return Some(Value::Error(error));
+                }
+                value @ (Value::Blank
+                | Value::Empty
+                | Value::Number(_)
+                | Value::Bool(_)
+                | Value::Text(_)
+                | Value::UninternedText(_))
+                    if self.dynamic.is_some() =>
+                {
+                    count = count.checked_add(u64::from(blank(&value)))?;
+                }
                 _ => return Some(Value::Error("Err:504")),
             }
         }

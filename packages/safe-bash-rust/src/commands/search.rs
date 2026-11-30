@@ -1594,7 +1594,7 @@ fn parse_rx_branches(
                         't' => RxAtom::Char('\t'),
                         'r' => RxAtom::Char('\r'),
                         'A' if mdq => RxAtom::Begin,
-                        'z' if mdq => RxAtom::End,
+                        'z' if mdq || yq => RxAtom::End,
                         c @ ('Z' | 'G' | 'K') if mdq => RxAtom::MdqPosition(c),
                         '0'..='9' if mdq => {
                             let start = idx - 1;

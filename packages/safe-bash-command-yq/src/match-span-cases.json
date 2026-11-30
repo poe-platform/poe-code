@@ -130,5 +130,192 @@
     "stdout": "{\"string\":\"ab\",\"offset\":0,\"length\":2,\"captures\":[{\"string\":\"a\",\"offset\":0,\"length\":1},{\"string\":\"b\",\"offset\":1,\"length\":1}]}\n",
     "stderr": "",
     "exitCode": 0
+  },
+  {
+    "args": [
+      "-o=json",
+      "-I=0",
+      "match(\"\\\\z\";\"g\")"
+    ],
+    "input": "\"aAé\"\n",
+    "stdout": "{\"string\":\"\",\"offset\":4,\"length\":0,\"captures\":[]}\n",
+    "stderr": "",
+    "exitCode": 0
+  },
+  {
+    "args": [
+      "-o=json",
+      "-I=0",
+      "match(\"\\\\z\";\"g\")"
+    ],
+    "input": "\"\"\n",
+    "stdout": "{\"string\":\"\",\"offset\":0,\"length\":0,\"captures\":[]}\n",
+    "stderr": "",
+    "exitCode": 0
+  },
+  {
+    "args": [
+      "-o=json",
+      "-I=0",
+      "match(\"\\\\z\";\"g\")"
+    ],
+    "input": "\"é\\n\"\n",
+    "stdout": "{\"string\":\"\",\"offset\":3,\"length\":0,\"captures\":[]}\n",
+    "stderr": "",
+    "exitCode": 0
+  },
+  {
+    "args": [
+      "-o=json",
+      "-I=0",
+      "match(\"(?m)\\\\z\";\"g\")"
+    ],
+    "input": "\"a\\né\\n\"\n",
+    "stdout": "{\"string\":\"\",\"offset\":5,\"length\":0,\"captures\":[]}\n",
+    "stderr": "",
+    "exitCode": 0
+  },
+  {
+    "args": [
+      "-o=json",
+      "-I=0",
+      "match(\"(?m)é\\\\z\";\"g\")"
+    ],
+    "input": "\"a\\né\\n\"\n",
+    "stdout": "",
+    "stderr": "",
+    "exitCode": 0
+  },
+  {
+    "args": [
+      "-o=json",
+      "-I=0",
+      "match(\"(?m)é\\\\z\";\"g\")"
+    ],
+    "input": "\"a\\né\"\n",
+    "stdout": "{\"string\":\"é\",\"offset\":2,\"length\":2,\"captures\":[]}\n",
+    "stderr": "",
+    "exitCode": 0
+  },
+  {
+    "args": [
+      "-o=json",
+      "-I=0",
+      "match(\"(?m)$|\\\\z\";\"g\")"
+    ],
+    "input": "\"a\\né\\n\"\n",
+    "stdout": "{\"string\":\"\",\"offset\":1,\"length\":0,\"captures\":[]}\n{\"string\":\"\",\"offset\":4,\"length\":0,\"captures\":[]}\n{\"string\":\"\",\"offset\":5,\"length\":0,\"captures\":[]}\n",
+    "stderr": "",
+    "exitCode": 0
+  },
+  {
+    "args": [
+      "-o=json",
+      "-I=0",
+      "match(\"a|\\\\z\";\"g\")"
+    ],
+    "input": "\"aé\"\n",
+    "stdout": "{\"string\":\"a\",\"offset\":0,\"length\":1,\"captures\":[]}\n{\"string\":\"\",\"offset\":3,\"length\":0,\"captures\":[]}\n",
+    "stderr": "",
+    "exitCode": 0
+  },
+  {
+    "args": [
+      "-o=json",
+      "-I=0",
+      "match(\"é|\\\\z\";\"g\")"
+    ],
+    "input": "\"aé\"\n",
+    "stdout": "{\"string\":\"é\",\"offset\":1,\"length\":2,\"captures\":[]}\n",
+    "stderr": "",
+    "exitCode": 0
+  },
+  {
+    "args": [
+      "-o=json",
+      "-I=0",
+      "match(\"\\\\\\\\\\\\\\\\z\";\"g\")"
+    ],
+    "input": "\"é\\\\z\"\n",
+    "stdout": "{\"string\":\"\\\\z\",\"offset\":2,\"length\":2,\"captures\":[]}\n",
+    "stderr": "",
+    "exitCode": 0
+  },
+  {
+    "args": [
+      "-o=json",
+      "-I=0",
+      "match(\"\\\\\\\\\\\\\\\\z\\\\z\";\"g\")"
+    ],
+    "input": "\"é\\\\z\"\n",
+    "stdout": "{\"string\":\"\\\\z\",\"offset\":2,\"length\":2,\"captures\":[]}\n",
+    "stderr": "",
+    "exitCode": 0
+  },
+  {
+    "args": [
+      "-o=json",
+      "-I=0",
+      "match(\"\\\\\\\\\\\\\\\\z\\\\z\";\"g\")"
+    ],
+    "input": "\"é\\\\z\\n\"\n",
+    "stdout": "",
+    "stderr": "",
+    "exitCode": 0
+  },
+  {
+    "args": [
+      "-o=json",
+      "-I=0",
+      "match(\"(?P<end>\\\\z)\")"
+    ],
+    "input": "\"aAé\"\n",
+    "stdout": "{\"string\":\"\",\"offset\":4,\"length\":0,\"captures\":[{\"string\":\"\",\"offset\":4,\"length\":0,\"name\":\"end\"}]}\n",
+    "stderr": "",
+    "exitCode": 0
+  },
+  {
+    "args": [
+      "-o=json",
+      "-I=0",
+      "capture(\"(?P<end>\\\\z)\")"
+    ],
+    "input": "\"aAé\"\n",
+    "stdout": "{\"end\":\"\"}\n",
+    "stderr": "",
+    "exitCode": 0
+  },
+  {
+    "args": [
+      "-o=json",
+      "-I=0",
+      "capture(\"(?P<end>\\\\z)\";\"g\")"
+    ],
+    "input": "\"\"\n",
+    "stdout": "{\"end\":\"\"}\n",
+    "stderr": "",
+    "exitCode": 0
+  },
+  {
+    "args": [
+      "-o=json",
+      "-I=0",
+      "capture(\"(?m)(?P<last>é)\\\\z\")"
+    ],
+    "input": "\"a\\né\"\n",
+    "stdout": "{\"last\":\"é\"}\n",
+    "stderr": "",
+    "exitCode": 0
+  },
+  {
+    "args": [
+      "-o=json",
+      "-I=0",
+      "capture(\"(?m)(?P<last>é)\\\\z\")"
+    ],
+    "input": "\"a\\né\\n\"\n",
+    "stdout": "",
+    "stderr": "",
+    "exitCode": 0
   }
 ]

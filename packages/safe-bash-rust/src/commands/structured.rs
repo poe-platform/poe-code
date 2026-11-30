@@ -18615,7 +18615,22 @@ fn xpath_item_string_value(item: &XPathItem) -> String {
         XPathItem::Text(t) | XPathItem::Cdata(t) => return (*t).clone(),
         XPathItem::Attr((_, v), _) => return v.clone(),
         XPathItem::Namespace(_, uri) => return (*uri).into(),
-        XPathItem::Markup(_) => return String::new(),
+        XPathItem::Markup(markup) => {
+            return markup
+                .strip_prefix("<!--")
+                .and_then(|comment| comment.strip_suffix("-->"))
+                .or_else(|| {
+                    markup
+                        .strip_prefix("<?")
+                        .and_then(|pi| pi.strip_suffix("?>"))
+                        .map(|pi| {
+                            pi.find(xpath_space)
+                                .map_or("", |at| pi[at..].trim_start_matches(xpath_space))
+                        })
+                })
+                .unwrap_or("")
+                .into();
+        }
     };
     let mut buf = String::new();
     let mut stack = vec![nodes.iter()];

@@ -307,6 +307,11 @@ export async function* stringValue(
     else yield node.value.value;
     return;
   }
+  if (node.kind === "comment" || node.kind === "processing-instruction") {
+    if (node.stored) yield* node.stored.document.text(node.stored.reference);
+    else yield node.value.text;
+    return;
+  }
   if (node.stored) {
     const { document, reference } = node.stored;
     for await (const event of document.walk(node.kind === "document" ? document.root : reference)) {

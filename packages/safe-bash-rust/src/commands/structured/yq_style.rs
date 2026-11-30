@@ -652,6 +652,13 @@ pub(super) fn parse(source: &str) -> Option<Rc<Style>> {
                         _ => JVal::Str(text.clone()),
                     };
                     let mut key_style = build(pair[0], doc, quoted, &|_| None, head_comment, anchors, path);
+                    if text == "<<" && !key.quoted && key.block.is_none() && key.tag.is_none()
+                        && let Some(style) = &mut key_style
+                    {
+                        let style = Rc::make_mut(style);
+                        style.custom_tag = Some("!!merge".into());
+                        style.bytes = style.bytes.saturating_add("!!merge".len());
+                    }
                     if !node.flow && (id != doc.root || !keys.is_empty()) && let Some(style) = &mut key_style {
                         let style = Rc::make_mut(style);
                         style.head_comment = head_comment(pair[0]);

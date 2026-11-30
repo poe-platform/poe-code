@@ -268,5 +268,380 @@
       "z:\n  a: &x {n: 1}\n  b: {!custom <<: *x, m: 2}\n",
       ""
     ]
+  },
+  {
+    "args": [
+      "--yaml-fix-merge-anchor-to-spec=true",
+      ".b | keys | .[0] | tag"
+    ],
+    "input": "a: &x {n: 1}\nb: {<<: *x, m: 2}\n",
+    "env": {},
+    "expected": [
+      0,
+      "!!merge\n",
+      ""
+    ]
+  },
+  {
+    "args": [
+      "--yaml-fix-merge-anchor-to-spec=true",
+      "-n",
+      "env(YQ_PARITY_VALUE) | .b | keys | .[0] | tag"
+    ],
+    "input": "",
+    "env": {
+      "YQ_PARITY_VALUE": "a: &x {n: 1}\nb: {<<: *x, m: 2}\n"
+    },
+    "expected": [
+      0,
+      "!!merge\n",
+      ""
+    ]
+  },
+  {
+    "args": [
+      "--yaml-fix-merge-anchor-to-spec=true",
+      ".b | keys | .[0] | tag"
+    ],
+    "input": "a: &x {n: 1}\nb:\n  <<: *x\n  m: 2\n",
+    "env": {},
+    "expected": [
+      0,
+      "!!merge\n",
+      ""
+    ]
+  },
+  {
+    "args": [
+      "--yaml-fix-merge-anchor-to-spec=true",
+      "-n",
+      "env(YQ_PARITY_VALUE) | .b | keys | .[0] | tag"
+    ],
+    "input": "",
+    "env": {
+      "YQ_PARITY_VALUE": "a: &x {n: 1}\nb:\n  <<: *x\n  m: 2\n"
+    },
+    "expected": [
+      0,
+      "!!merge\n",
+      ""
+    ]
+  },
+  {
+    "args": [
+      "--yaml-fix-merge-anchor-to-spec=true",
+      ".b | keys | .[0] | tag"
+    ],
+    "input": "a: &x {n: 1}\nb: {!!merge <<: *x, m: 2}\n",
+    "env": {},
+    "expected": [
+      0,
+      "!!merge\n",
+      ""
+    ]
+  },
+  {
+    "args": [
+      "--yaml-fix-merge-anchor-to-spec=true",
+      "-n",
+      "env(YQ_PARITY_VALUE) | .b | keys | .[0] | tag"
+    ],
+    "input": "",
+    "env": {
+      "YQ_PARITY_VALUE": "a: &x {n: 1}\nb: {!!merge <<: *x, m: 2}\n"
+    },
+    "expected": [
+      0,
+      "!!merge\n",
+      ""
+    ]
+  },
+  {
+    "args": [
+      "--yaml-fix-merge-anchor-to-spec=true",
+      ".b | keys | .[0] | tag"
+    ],
+    "input": "a: &x {n: 1}\nb:\n  !!merge <<: *x\n  m: 2\n",
+    "env": {},
+    "expected": [
+      0,
+      "!!merge\n",
+      ""
+    ]
+  },
+  {
+    "args": [
+      "--yaml-fix-merge-anchor-to-spec=true",
+      "-n",
+      "env(YQ_PARITY_VALUE) | .b | keys | .[0] | tag"
+    ],
+    "input": "",
+    "env": {
+      "YQ_PARITY_VALUE": "a: &x {n: 1}\nb:\n  !!merge <<: *x\n  m: 2\n"
+    },
+    "expected": [
+      0,
+      "!!merge\n",
+      ""
+    ]
+  },
+  {
+    "args": [
+      "--yaml-fix-merge-anchor-to-spec=true",
+      ".b | keys | .[0] | tag"
+    ],
+    "input": "a: &x {n: 1}\nb: {\"<<\": *x, m: 2}\n",
+    "env": {},
+    "expected": [
+      0,
+      "!!str\n",
+      ""
+    ]
+  },
+  {
+    "args": [
+      "--yaml-fix-merge-anchor-to-spec=true",
+      "-n",
+      "env(YQ_PARITY_VALUE) | .b | keys | .[0] | tag"
+    ],
+    "input": "",
+    "env": {
+      "YQ_PARITY_VALUE": "a: &x {n: 1}\nb: {\"<<\": *x, m: 2}\n"
+    },
+    "expected": [
+      0,
+      "!!str\n",
+      ""
+    ]
+  },
+  {
+    "args": [
+      "--yaml-fix-merge-anchor-to-spec=true",
+      ".b | keys | .[0] | tag"
+    ],
+    "input": "a: &x {n: 1}\nb:\n  \"<<\": *x\n  m: 2\n",
+    "env": {},
+    "expected": [
+      0,
+      "!!str\n",
+      ""
+    ]
+  },
+  {
+    "args": [
+      "--yaml-fix-merge-anchor-to-spec=true",
+      "-n",
+      "env(YQ_PARITY_VALUE) | .b | keys | .[0] | tag"
+    ],
+    "input": "",
+    "env": {
+      "YQ_PARITY_VALUE": "a: &x {n: 1}\nb:\n  \"<<\": *x\n  m: 2\n"
+    },
+    "expected": [
+      0,
+      "!!str\n",
+      ""
+    ]
+  },
+  {
+    "args": [
+      "--yaml-fix-merge-anchor-to-spec=true",
+      ".b | keys | .[0] | tag"
+    ],
+    "input": "a: &x {n: 1}\nb: {'<<': *x, m: 2}\n",
+    "env": {},
+    "expected": [
+      0,
+      "!!str\n",
+      ""
+    ]
+  },
+  {
+    "args": [
+      "--yaml-fix-merge-anchor-to-spec=true",
+      "-n",
+      "env(YQ_PARITY_VALUE) | .b | keys | .[0] | tag"
+    ],
+    "input": "",
+    "env": {
+      "YQ_PARITY_VALUE": "a: &x {n: 1}\nb: {'<<': *x, m: 2}\n"
+    },
+    "expected": [
+      0,
+      "!!str\n",
+      ""
+    ]
+  },
+  {
+    "args": [
+      "--yaml-fix-merge-anchor-to-spec=true",
+      ".b | keys | .[0] | tag"
+    ],
+    "input": "a: &x {n: 1}\nb:\n  '<<': *x\n  m: 2\n",
+    "env": {},
+    "expected": [
+      0,
+      "!!str\n",
+      ""
+    ]
+  },
+  {
+    "args": [
+      "--yaml-fix-merge-anchor-to-spec=true",
+      "-n",
+      "env(YQ_PARITY_VALUE) | .b | keys | .[0] | tag"
+    ],
+    "input": "",
+    "env": {
+      "YQ_PARITY_VALUE": "a: &x {n: 1}\nb:\n  '<<': *x\n  m: 2\n"
+    },
+    "expected": [
+      0,
+      "!!str\n",
+      ""
+    ]
+  },
+  {
+    "args": [
+      "--yaml-fix-merge-anchor-to-spec=true",
+      ".b | keys | .[0] | tag"
+    ],
+    "input": "a: &x {n: 1}\nb: {!!str <<: *x, m: 2}\n",
+    "env": {},
+    "expected": [
+      0,
+      "!!str\n",
+      ""
+    ]
+  },
+  {
+    "args": [
+      "--yaml-fix-merge-anchor-to-spec=true",
+      "-n",
+      "env(YQ_PARITY_VALUE) | .b | keys | .[0] | tag"
+    ],
+    "input": "",
+    "env": {
+      "YQ_PARITY_VALUE": "a: &x {n: 1}\nb: {!!str <<: *x, m: 2}\n"
+    },
+    "expected": [
+      0,
+      "!!str\n",
+      ""
+    ]
+  },
+  {
+    "args": [
+      "--yaml-fix-merge-anchor-to-spec=true",
+      ".b | keys | .[0] | tag"
+    ],
+    "input": "a: &x {n: 1}\nb:\n  !!str <<: *x\n  m: 2\n",
+    "env": {},
+    "expected": [
+      0,
+      "!!str\n",
+      ""
+    ]
+  },
+  {
+    "args": [
+      "--yaml-fix-merge-anchor-to-spec=true",
+      "-n",
+      "env(YQ_PARITY_VALUE) | .b | keys | .[0] | tag"
+    ],
+    "input": "",
+    "env": {
+      "YQ_PARITY_VALUE": "a: &x {n: 1}\nb:\n  !!str <<: *x\n  m: 2\n"
+    },
+    "expected": [
+      0,
+      "!!str\n",
+      ""
+    ]
+  },
+  {
+    "args": [
+      "--yaml-fix-merge-anchor-to-spec=true",
+      ".b | keys | .[0] | tag"
+    ],
+    "input": "a: &x {n: 1}\nb: {!custom <<: *x, m: 2}\n",
+    "env": {},
+    "expected": [
+      0,
+      "!custom\n",
+      ""
+    ]
+  },
+  {
+    "args": [
+      "--yaml-fix-merge-anchor-to-spec=true",
+      "-n",
+      "env(YQ_PARITY_VALUE) | .b | keys | .[0] | tag"
+    ],
+    "input": "",
+    "env": {
+      "YQ_PARITY_VALUE": "a: &x {n: 1}\nb: {!custom <<: *x, m: 2}\n"
+    },
+    "expected": [
+      0,
+      "!custom\n",
+      ""
+    ]
+  },
+  {
+    "args": [
+      "--yaml-fix-merge-anchor-to-spec=true",
+      ".b | keys | .[0] | tag"
+    ],
+    "input": "a: &x {n: 1}\nb:\n  !custom <<: *x\n  m: 2\n",
+    "env": {},
+    "expected": [
+      0,
+      "!custom\n",
+      ""
+    ]
+  },
+  {
+    "args": [
+      "--yaml-fix-merge-anchor-to-spec=true",
+      "-n",
+      "env(YQ_PARITY_VALUE) | .b | keys | .[0] | tag"
+    ],
+    "input": "",
+    "env": {
+      "YQ_PARITY_VALUE": "a: &x {n: 1}\nb:\n  !custom <<: *x\n  m: 2\n"
+    },
+    "expected": [
+      0,
+      "!custom\n",
+      ""
+    ]
+  },
+  {
+    "args": [
+      ".x | tag"
+    ],
+    "input": "x: <<\n",
+    "env": {},
+    "expected": [
+      0,
+      "!!str\n",
+      ""
+    ]
+  },
+  {
+    "args": [
+      "-n",
+      "env(YQ_PARITY_VALUE) | .x | tag"
+    ],
+    "input": "",
+    "env": {
+      "YQ_PARITY_VALUE": "x: <<\n"
+    },
+    "expected": [
+      0,
+      "!!str\n",
+      ""
+    ]
   }
 ]

@@ -1,0 +1,32 @@
+[
+  {
+    "name": "id INTEGER PRIMARY KEY, x prior=false",
+    "input": "CREATE TABLE t(id INTEGER PRIMARY KEY, x) WITHOUT ROWID;\nINSERT INTO t VALUES(10,1),(20,2);\nSELECT last_insert_rowid();\nINSERT OR REPLACE INTO t VALUES(10,1);\nSELECT last_insert_rowid();\nSELECT * FROM t ORDER BY id;\n",
+    "stdout": "0\n0\n10|1\n20|2\n"
+  },
+  {
+    "name": "id INTEGER PRIMARY KEY, x prior=true",
+    "input": "CREATE TABLE p(x); INSERT INTO p(rowid,x) VALUES(41,0);\nCREATE TABLE t(id INTEGER PRIMARY KEY, x) WITHOUT ROWID;\nINSERT INTO t VALUES(10,1),(20,2);\nSELECT last_insert_rowid();\nINSERT OR REPLACE INTO t VALUES(10,1);\nSELECT last_insert_rowid();\nSELECT * FROM t ORDER BY id;\n",
+    "stdout": "41\n41\n10|1\n20|2\n"
+  },
+  {
+    "name": "id TEXT PRIMARY KEY, x prior=false",
+    "input": "CREATE TABLE t(id TEXT PRIMARY KEY, x) WITHOUT ROWID;\nINSERT INTO t VALUES(10,1),(20,2);\nSELECT last_insert_rowid();\nINSERT OR REPLACE INTO t VALUES(10,1);\nSELECT last_insert_rowid();\nSELECT * FROM t ORDER BY id;\n",
+    "stdout": "0\n0\n10|1\n20|2\n"
+  },
+  {
+    "name": "id TEXT PRIMARY KEY, x prior=true",
+    "input": "CREATE TABLE p(x); INSERT INTO p(rowid,x) VALUES(41,0);\nCREATE TABLE t(id TEXT PRIMARY KEY, x) WITHOUT ROWID;\nINSERT INTO t VALUES(10,1),(20,2);\nSELECT last_insert_rowid();\nINSERT OR REPLACE INTO t VALUES(10,1);\nSELECT last_insert_rowid();\nSELECT * FROM t ORDER BY id;\n",
+    "stdout": "41\n41\n10|1\n20|2\n"
+  },
+  {
+    "name": "id INTEGER, x, PRIMARY KEY(id,x) prior=false",
+    "input": "CREATE TABLE t(id INTEGER, x, PRIMARY KEY(id,x)) WITHOUT ROWID;\nINSERT INTO t VALUES(10,1),(20,2);\nSELECT last_insert_rowid();\nINSERT OR REPLACE INTO t VALUES(10,1);\nSELECT last_insert_rowid();\nSELECT * FROM t ORDER BY id;\n",
+    "stdout": "0\n0\n10|1\n20|2\n"
+  },
+  {
+    "name": "id INTEGER, x, PRIMARY KEY(id,x) prior=true",
+    "input": "CREATE TABLE p(x); INSERT INTO p(rowid,x) VALUES(41,0);\nCREATE TABLE t(id INTEGER, x, PRIMARY KEY(id,x)) WITHOUT ROWID;\nINSERT INTO t VALUES(10,1),(20,2);\nSELECT last_insert_rowid();\nINSERT OR REPLACE INTO t VALUES(10,1);\nSELECT last_insert_rowid();\nSELECT * FROM t ORDER BY id;\n",
+    "stdout": "41\n41\n10|1\n20|2\n"
+  }
+]

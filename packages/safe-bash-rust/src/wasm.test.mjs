@@ -1,5 +1,6 @@
 import "./sqlite-hour-24.wasm.test.mjs";
 import "./sqlite-trigger-counters.wasm.test.mjs";
+import "./sqlite-without-rowid-counter.wasm.test.mjs";
 import "./sqlite-datetime-range.wasm.test.mjs";
 import "./sqlite-date-modifiers.wasm.test.mjs";
 import "./sqlite-numeric-date-shifts.wasm.test.mjs";

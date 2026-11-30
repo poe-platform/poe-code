@@ -40,6 +40,7 @@ import "./yq-sub-arguments.wasm.test.mjs";
 import "./yq-variable-results.wasm.test.mjs";
 import "./yq-decimal-tokens.wasm.test.mjs";
 import "./yq-assignment-tokens.wasm.test.mjs";
+import "./yq-assignment-stream.wasm.test.mjs";
 import "./yq-fallback-precedence.wasm.test.mjs";
 import "./yq-literal-null.wasm.test.mjs";
 import "./yq-commented-sequence.wasm.test.mjs";

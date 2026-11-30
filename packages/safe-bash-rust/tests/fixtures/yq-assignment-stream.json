@@ -1,0 +1,57 @@
+[
+  {
+    "input": "a: ~\nb: null\nc:\n",
+    "expression": ".a = (.b, .c)",
+    "stdout": "a:\nb: null\nc:\n"
+  },
+  {
+    "input": "a: 5\nb: 10\n",
+    "expression": ".a = (1,2,3)",
+    "stdout": "a: 3\nb: 10\n"
+  },
+  {
+    "input": "a: 5\nb: 10\n",
+    "expression": ".a = ([1,2], {\"z\":3})",
+    "stdout": "a:\n  z: 3\nb: 10\n"
+  },
+  {
+    "input": "a: 5\nb: 10\n",
+    "expression": "(.a,.b) = (1,2)",
+    "stdout": "a: 2\nb: 2\n"
+  },
+  {
+    "input": "a: 5\nb: 10\n",
+    "expression": ".a = (1,.a)",
+    "stdout": "a: 1\nb: 10\n"
+  },
+  {
+    "input": "a: 5\nb: 10\n",
+    "expression": ".a |= (1,2,3)",
+    "stdout": "a: 1\nb: 10\n"
+  },
+  {
+    "input": "a: 5\nb: 10\n",
+    "expression": "(.a,.b) |= (. + 1, . + 2)",
+    "stdout": "a: 6\nb: 11\n"
+  },
+  {
+    "input": "a: 5\nb: 10\n",
+    "expression": ".a = select(false)",
+    "stdout": "a: 5\nb: 10\n"
+  },
+  {
+    "input": "a: 5\nb: 10\n",
+    "expression": ".a |= select(false)",
+    "stdout": "a: 5\nb: 10\n"
+  },
+  {
+    "input": "a: 5\nb: 10\n",
+    "expression": "{} | .a = (1,2)",
+    "stdout": "a: 2\n"
+  },
+  {
+    "input": "a: 5\nb: 10\n",
+    "expression": ".a = (\"one\", \"two\")",
+    "stdout": "a: two\nb: 10\n"
+  }
+]

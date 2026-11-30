@@ -2203,8 +2203,8 @@ fn evaluate(
             yq.next
                 .set(input.document.map_or(yq.docs.len() + 1, |index| index + 1));
             let paths = super::resolve_jq_lhs_paths(left, &input.value, vars)?;
-            let mut apply = |rhs: Option<&Candidate>| {
-                let mut updated = input.current();
+            let mut updated = input.current();
+            let mut apply = |rhs: Option<&Candidate>| -> Result<(), JqFault> {
                 for path in &paths {
                     vars.remaining_loop_iterations.set(
                         vars.remaining_loop_iterations
@@ -2269,16 +2269,13 @@ fn evaluate(
                         return Err(JqFault::Limit("maxMemoryBytes"));
                     }
                 }
-                updated.root = input.root && super::yq_references::keeps_root(expression);
-                emit(updated)
+                Ok(())
             };
             if op == "|=" {
-                if apply(None)?.is_break() {
-                    return Ok(ControlFlow::Break(()));
-                }
+                apply(None)?;
             } else {
                 let mut matched = false;
-                if evaluate(
+                let _ = evaluate(
                     right,
                     std::slice::from_ref(input),
                     vars,
@@ -2288,16 +2285,17 @@ fn evaluate(
                             return Ok(ControlFlow::Continue(()));
                         }
                         matched = true;
-                        apply(Some(&rhs))
+                        apply(Some(&rhs))?;
+                        Ok(ControlFlow::Continue(()))
                     },
-                )?
-                .is_break()
-                {
-                    return Ok(ControlFlow::Break(()));
+                )?;
+                if !matched {
+                    apply(None)?;
                 }
-                if !matched && apply(None)?.is_break() {
-                    return Ok(ControlFlow::Break(()));
-                }
+            }
+            updated.root = input.root && super::yq_references::keeps_root(expression);
+            if emit(updated)?.is_break() {
+                return Ok(ControlFlow::Break(()));
             }
         }
         return Ok(ControlFlow::Continue(MatchingList::Fresh));

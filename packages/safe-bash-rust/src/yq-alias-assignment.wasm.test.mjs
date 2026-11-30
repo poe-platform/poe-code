@@ -13,8 +13,6 @@ for (const runtime of ["TypeScript", "Rust"]) test(`${runtime} yq matches native
   }
   try {
     for (const item of cases) {
-      // TypeScript scalar-anchor replacement is tracked separately.
-      if (runtime === "TypeScript" && item.rustOnly) continue;
       const args = item.args.map(arg => `'${arg.replaceAll("'", "'\\''")}'`).join(" ");
       const result = await shell.exec(`yq ${args}`, {stdin: item.input});
       assert.deepEqual([result.exitCode, result.stdout, result.stderr], [0, item.stdout, ""], `${item.args.join(" ")} on ${item.input}`);

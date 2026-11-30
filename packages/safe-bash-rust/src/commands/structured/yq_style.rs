@@ -87,8 +87,22 @@ impl Style {
             target.and_then(|style| style.key_quote.get()),
             presentation.and_then(|style| style.alias.clone()),
             presentation.and_then(|style| style.anchor.clone()),
-            presentation.is_some_and(|style| style.flow.get())
-                || source.is_some_and(|style| style.flow.get()),
+            presentation.is_some_and(|style| {
+                style.flow.get()
+                    && (style.custom_tagged.is_some()
+                        || style
+                            .typed
+                            .as_ref()
+                            .map_or(super::yq_tag(value), |(tag, _)| *tag)
+                            == source.map_or(super::yq_tag(value), |source| {
+                                source.custom_tagged.as_deref().unwrap_or_else(|| {
+                                    source
+                                        .typed
+                                        .as_ref()
+                                        .map_or(super::yq_tag(value), |(tag, _)| *tag)
+                                })
+                            }))
+            }) || source.is_some_and(|style| style.flow.get()),
             source.map_or_else(BTreeMap::new, |style| style.children.clone()),
             source.and_then(|style| style.float.clone()).or_else(|| {
                 presentation

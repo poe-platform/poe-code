@@ -90,8 +90,7 @@
     "args": [
       ".a = \"new\""
     ],
-    "stdout": "a: &v new\nb: *v\n",
-    "rustOnly": true
+    "stdout": "a: &v new\nb: *v\n"
   },
   {
     "input": "rates: &standard\n  amount: 7\ninvoice: *standard\nother: *standard\n---\nrates: &standard\n  amount: 20\ninvoice: *standard\nother: *standard\n",
@@ -134,7 +133,6 @@
     "args": [
       ".a = 2.3 | explode(.)"
     ],
-    "stdout": "a: 2.3\nb: 2.3\n",
-    "rustOnly": true
+    "stdout": "a: 2.3\nb: 2.3\n"
   }
 ]

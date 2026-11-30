@@ -1,0 +1,384 @@
+[
+  {
+    "input": "a: &v old\nb: *v\n",
+    "args": [
+      ".a = \"new\""
+    ],
+    "exitCode": 0,
+    "stdout": "a: &v new\nb: *v\n",
+    "stderr": ""
+  },
+  {
+    "input": "a: &v old\nb: *v\n",
+    "args": [
+      "-ojson",
+      "-I0",
+      ".a = \"new\""
+    ],
+    "exitCode": 0,
+    "stdout": "{\"a\":\"new\",\"b\":\"new\"}\n",
+    "stderr": ""
+  },
+  {
+    "input": "a: &v !custom old\nb: *v\n",
+    "args": [
+      ".a = \"new\""
+    ],
+    "exitCode": 0,
+    "stdout": "a: &v !custom new\nb: *v\n",
+    "stderr": ""
+  },
+  {
+    "input": "a: &v !custom old\nb: *v\n",
+    "args": [
+      "-ojson",
+      "-I0",
+      ".a = \"new\""
+    ],
+    "exitCode": 0,
+    "stdout": "{\"a\":\"new\",\"b\":\"new\"}\n",
+    "stderr": ""
+  },
+  {
+    "input": "a: &v old\nb: *v\n",
+    "args": [
+      ".a = \"new\" | .b"
+    ],
+    "exitCode": 0,
+    "stdout": "*v\n",
+    "stderr": ""
+  },
+  {
+    "input": "a: &v old\nb: *v\n",
+    "args": [
+      "-ojson",
+      "-I0",
+      ".a = \"new\" | .b"
+    ],
+    "exitCode": 0,
+    "stdout": "\"new\"\n",
+    "stderr": ""
+  },
+  {
+    "input": "a: &v old\nb: *v\nc: *v\n",
+    "args": [
+      ".a = \"new\" | [.a, .b, .c]"
+    ],
+    "exitCode": 0,
+    "stdout": "- &v new\n- *v\n- *v\n",
+    "stderr": ""
+  },
+  {
+    "input": "a: &v old\nb: *v\nc: *v\n",
+    "args": [
+      "-ojson",
+      "-I0",
+      ".a = \"new\" | [.a, .b, .c]"
+    ],
+    "exitCode": 0,
+    "stdout": "[\"new\",\"new\",\"new\"]\n",
+    "stderr": ""
+  },
+  {
+    "input": "- &v old\n- *v\n- *v\n",
+    "args": [
+      ".[0] = \"new\""
+    ],
+    "exitCode": 0,
+    "stdout": "- &v new\n- *v\n- *v\n",
+    "stderr": ""
+  },
+  {
+    "input": "- &v old\n- *v\n- *v\n",
+    "args": [
+      "-ojson",
+      "-I0",
+      ".[0] = \"new\""
+    ],
+    "exitCode": 0,
+    "stdout": "[\"new\",\"new\",\"new\"]\n",
+    "stderr": ""
+  },
+  {
+    "input": "a: &v first\nb: *v\n---\na: &v second\nb: *v\n",
+    "args": [
+      ".a += \"!\""
+    ],
+    "exitCode": 0,
+    "stdout": "a: &v first!\nb: *v\n---\na: &v second!\nb: *v\n",
+    "stderr": ""
+  },
+  {
+    "input": "a: &v first\nb: *v\n---\na: &v second\nb: *v\n",
+    "args": [
+      "-ojson",
+      "-I0",
+      ".a += \"!\""
+    ],
+    "exitCode": 0,
+    "stdout": "{\"a\":\"first!\",\"b\":\"first!\"}\n{\"a\":\"second!\",\"b\":\"second!\"}\n",
+    "stderr": ""
+  },
+  {
+    "input": "a: &v first\nb: *v\n---\na: &v second\nb: *v\n",
+    "args": [
+      "eval-all",
+      "(select(documentIndex == 0) | .a) = \"new\""
+    ],
+    "exitCode": 0,
+    "stdout": "a: &v new\nb: *v\n---\na: &v second\nb: *v\n",
+    "stderr": ""
+  },
+  {
+    "input": "a: &v first\nb: *v\n---\na: &v second\nb: *v\n",
+    "args": [
+      "eval-all",
+      "-ojson",
+      "-I0",
+      "(select(documentIndex == 0) | .a) = \"new\""
+    ],
+    "exitCode": 0,
+    "stdout": "{\"a\":\"new\",\"b\":\"new\"}\n{\"a\":\"second\",\"b\":\"second\"}\n",
+    "stderr": ""
+  },
+  {
+    "input": "a: {b: 1, c: 2}\ntarget: &saved [old]\n",
+    "args": [
+      ".target = .a[0:2]"
+    ],
+    "exitCode": 0,
+    "stdout": "a: {b: 1, c: 2}\ntarget: &saved !!map\n  - b\n  - 1\n",
+    "stderr": ""
+  },
+  {
+    "input": "a: {b: 1, c: 2}\ntarget: &saved [old]\n",
+    "args": [
+      "-ojson",
+      "-I0",
+      ".target = .a[0:2]"
+    ],
+    "exitCode": 0,
+    "stdout": "{\"a\":{\"b\":1,\"c\":2},\"target\":[\"b\",1]}\n",
+    "stderr": ""
+  },
+  {
+    "input": "a: {b: 1, c: 2}\ntarget: &saved\n  - old\n",
+    "args": [
+      ".target = .a[0:2]"
+    ],
+    "exitCode": 0,
+    "stdout": "a: {b: 1, c: 2}\ntarget: &saved !!map\n  - b\n  - 1\n",
+    "stderr": ""
+  },
+  {
+    "input": "a: {b: 1, c: 2}\ntarget: &saved\n  - old\n",
+    "args": [
+      "-ojson",
+      "-I0",
+      ".target = .a[0:2]"
+    ],
+    "exitCode": 0,
+    "stdout": "{\"a\":{\"b\":1,\"c\":2},\"target\":[\"b\",1]}\n",
+    "stderr": ""
+  },
+  {
+    "input": "a: &v old\nb: *v\n",
+    "args": [
+      ".a = [1, 2]"
+    ],
+    "exitCode": 0,
+    "stdout": "a: &v\n  - 1\n  - 2\nb: *v\n",
+    "stderr": ""
+  },
+  {
+    "input": "a: &v old\nb: *v\n",
+    "args": [
+      "-ojson",
+      "-I0",
+      ".a = [1, 2]"
+    ],
+    "exitCode": 0,
+    "stdout": "{\"a\":[1,2],\"b\":[1,2]}\n",
+    "stderr": ""
+  },
+  {
+    "input": "a: &v [old]\nb: *v\n",
+    "args": [
+      ".a = \"new\""
+    ],
+    "exitCode": 0,
+    "stdout": "a: &v new\nb: *v\n",
+    "stderr": ""
+  },
+  {
+    "input": "a: &v [old]\nb: *v\n",
+    "args": [
+      "-ojson",
+      "-I0",
+      ".a = \"new\""
+    ],
+    "exitCode": 0,
+    "stdout": "{\"a\":\"new\",\"b\":\"new\"}\n",
+    "stderr": ""
+  },
+  {
+    "input": "a: &v old\nb: *v\n",
+    "args": [
+      ".a = {\"x\": 2}"
+    ],
+    "exitCode": 0,
+    "stdout": "a: &v\n  x: 2\nb: *v\n",
+    "stderr": ""
+  },
+  {
+    "input": "a: &v old\nb: *v\n",
+    "args": [
+      "-ojson",
+      "-I0",
+      ".a = {\"x\": 2}"
+    ],
+    "exitCode": 0,
+    "stdout": "{\"a\":{\"x\":2},\"b\":{\"x\":2}}\n",
+    "stderr": ""
+  },
+  {
+    "input": "a: &v {x: 1}\nb: *v\n",
+    "args": [
+      ".a = {\"x\": 2} | .b.x"
+    ],
+    "exitCode": 0,
+    "stdout": "2\n",
+    "stderr": ""
+  },
+  {
+    "input": "a: &v {x: 1}\nb: *v\n",
+    "args": [
+      "-ojson",
+      "-I0",
+      ".a = {\"x\": 2} | .b.x"
+    ],
+    "exitCode": 0,
+    "stdout": "2\n",
+    "stderr": ""
+  },
+  {
+    "input": "a: &v old\nb: plain\nc: *v\n",
+    "args": [
+      ".b = .a | .b = \"unrelated\""
+    ],
+    "exitCode": 0,
+    "stdout": "a: &v old\nb: unrelated\nc: *v\n",
+    "stderr": ""
+  },
+  {
+    "input": "a: &v old\nb: plain\nc: *v\n",
+    "args": [
+      "-ojson",
+      "-I0",
+      ".b = .a | .b = \"unrelated\""
+    ],
+    "exitCode": 0,
+    "stdout": "{\"a\":\"old\",\"b\":\"unrelated\",\"c\":\"old\"}\n",
+    "stderr": ""
+  },
+  {
+    "input": "a: &v old\nb: &target prior\nc: *v\nd: *target\n",
+    "args": [
+      ".b = .a | .a = \"new\""
+    ],
+    "exitCode": 0,
+    "stdout": "a: &v new\nb: &target old\nc: *v\nd: *target\n",
+    "stderr": ""
+  },
+  {
+    "input": "a: &v old\nb: &target prior\nc: *v\nd: *target\n",
+    "args": [
+      "-ojson",
+      "-I0",
+      ".b = .a | .a = \"new\""
+    ],
+    "exitCode": 0,
+    "stdout": "{\"a\":\"new\",\"b\":\"old\",\"c\":\"new\",\"d\":\"old\"}\n",
+    "stderr": ""
+  },
+  {
+    "input": "a: &v old\nb: *v\n",
+    "args": [
+      ".a |= \"new\""
+    ],
+    "exitCode": 0,
+    "stdout": "a: &v new\nb: *v\n",
+    "stderr": ""
+  },
+  {
+    "input": "a: &v old\nb: *v\n",
+    "args": [
+      "-ojson",
+      "-I0",
+      ".a |= \"new\""
+    ],
+    "exitCode": 0,
+    "stdout": "{\"a\":\"new\",\"b\":\"new\"}\n",
+    "stderr": ""
+  },
+  {
+    "input": "a: &v 1\nb: *v\n",
+    "args": [
+      ".a += 2"
+    ],
+    "exitCode": 0,
+    "stdout": "a: &v 3\nb: *v\n",
+    "stderr": ""
+  },
+  {
+    "input": "a: &v 1\nb: *v\n",
+    "args": [
+      "-ojson",
+      "-I0",
+      ".a += 2"
+    ],
+    "exitCode": 0,
+    "stdout": "{\"a\":3,\"b\":3}\n",
+    "stderr": ""
+  },
+  {
+    "input": "a: &v old\nb: plain\nc: *v\n",
+    "args": [
+      ".b = .a"
+    ],
+    "exitCode": 0,
+    "stdout": "a: &v old\nb: old\nc: *v\n",
+    "stderr": ""
+  },
+  {
+    "input": "a: &v old\nb: plain\nc: *v\n",
+    "args": [
+      "-ojson",
+      "-I0",
+      ".b = .a"
+    ],
+    "exitCode": 0,
+    "stdout": "{\"a\":\"old\",\"b\":\"old\",\"c\":\"old\"}\n",
+    "stderr": ""
+  },
+  {
+    "input": "a: &v old\nb: *v\nc: *v\n",
+    "args": [
+      ".b = .a | .b = \"unrelated\""
+    ],
+    "exitCode": 0,
+    "stdout": "a: &v old\nb: unrelated\nc: *v\n",
+    "stderr": ""
+  },
+  {
+    "input": "a: &v old\nb: *v\nc: *v\n",
+    "args": [
+      "-ojson",
+      "-I0",
+      ".b = .a | .b = \"unrelated\""
+    ],
+    "exitCode": 0,
+    "stdout": "{\"a\":\"old\",\"b\":\"unrelated\",\"c\":\"old\"}\n",
+    "stderr": ""
+  }
+]

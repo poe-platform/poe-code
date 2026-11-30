@@ -931,7 +931,10 @@ export class Evaluator {
               for (const updated of values) {
                 await replace(target, updated, yaml, this.work);
                 if (operator === "+=" && yaml.isSeq(updated) && updated.items.length > 0 && yaml.isSeq(target.node)) target.node.flow = updated.flow === true;
-                if ("anchor" in updated && "anchor" in target.node) target.node.anchor = updated.anchor;
+                if (!yaml.isAlias(target.node)) {
+                  if ("anchor" in updated) target.node.anchor = updated.anchor;
+                  else if (operator === "*=" && yaml.isCollection(updated)) delete target.node.anchor;
+                }
               }
             }
             continue;

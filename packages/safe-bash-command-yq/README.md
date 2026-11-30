@@ -51,8 +51,10 @@ aliases to `false` or `null` and custom-tagged values assigned either scalar.
 and duplicates. If the fallback emits nothing, the original result is retained.
 With `-e`, YAML aliases count as matches; JSON resolves aliases before checking
 whether any result is neither `false` nor `null`.
-Selected YAML collections retain anchors and flow style. Use `explode(.)` to expand
-aliases and remove anchors, or `-P` to print a selected collection in block style.
+Selected YAML collections retain anchors and flow style. Replacing an anchored value keeps
+its anchor and updates aliases to that value; copying it into another field keeps
+the destination anchor. Use `explode(.)` to expand aliases and remove anchors, or
+`-P` to print a selected collection in block style.
 Automatic scalar quoting matches native yq; explicit quotes are retained without `-P`.
 Explicit string, float and null tags and their scalar spelling survive selection, arithmetic and saved-file
 edits. `... style = ""` clears their tags and quotes. `-P` also clears styles, except

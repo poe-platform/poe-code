@@ -8141,14 +8141,17 @@ fn parse_yaml_key_value(
         }
         return value;
     }
-    if val_s.is_empty()
-        || matches!(
-            val_s,
-            "!!seq" | "!!map" | "!<tag:yaml.org,2002:seq>" | "!<tag:yaml.org,2002:map>"
-        )
-        || (val_s.starts_with('&') && !val_s.contains(' '))
-    {
-        let anchor = val_s.strip_prefix('&').map(|s| s.trim().to_string());
+    if val_s.split_whitespace().all(|property| {
+        property.starts_with('&')
+            || matches!(
+                property,
+                "!!seq" | "!!map" | "!<tag:yaml.org,2002:seq>" | "!<tag:yaml.org,2002:map>"
+            )
+    }) {
+        let anchor = val_s
+            .split_whitespace()
+            .find_map(|property| property.strip_prefix('&'))
+            .map(str::to_string);
         let child = if *idx < lines.len()
             && (lines[*idx].0 > parent_indent
                 || (allow_indentless_sequence

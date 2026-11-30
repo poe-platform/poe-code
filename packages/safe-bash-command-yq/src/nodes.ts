@@ -170,7 +170,10 @@ export async function replace(candidate: Candidate, incoming: Node, yaml: YamlMo
   if (previous.comment !== undefined) node.comment = previous.comment;
   if (previous.commentBefore !== undefined) node.commentBefore = previous.commentBefore;
   if (previous.spaceBefore !== undefined) node.spaceBefore = previous.spaceBefore;
-  if ("anchor" in previous && "anchor" in node) node.anchor = previous.anchor;
+  if (!yaml.isAlias(node)) {
+    if (!yaml.isAlias(previous) && previous.anchor !== undefined) node.anchor = previous.anchor;
+    else delete node.anchor;
+  }
   if (!clobber && previous.tag && (!previous.tag.startsWith("tag:yaml.org,2002:") || nodeTag(node, yaml) === nodeTag(previous, yaml))) {
     node.tag = previous.tag;
     if (work.implicitTags.has(previous)) work.implicitTags.add(node);

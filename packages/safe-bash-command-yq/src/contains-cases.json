@@ -1,0 +1,628 @@
+{
+  "native": "Mike yq 4.54.3",
+  "cases": [
+    {
+      "expression": "contains(null)",
+      "input": "null",
+      "exitCode": 0,
+      "stdout": "true\n",
+      "stderr": ""
+    },
+    {
+      "expression": "contains(true)",
+      "input": "null",
+      "exitCode": 0,
+      "stdout": "false\n",
+      "stderr": ""
+    },
+    {
+      "expression": "contains(1)",
+      "input": "null",
+      "exitCode": 0,
+      "stdout": "false\n",
+      "stderr": ""
+    },
+    {
+      "expression": "contains(1.0)",
+      "input": "null",
+      "exitCode": 0,
+      "stdout": "false\n",
+      "stderr": ""
+    },
+    {
+      "expression": "contains(\"a\")",
+      "input": "null",
+      "exitCode": 0,
+      "stdout": "false\n",
+      "stderr": ""
+    },
+    {
+      "expression": "contains([1])",
+      "input": "null",
+      "exitCode": 1,
+      "stdout": "",
+      "stderr": "Error: !!seq cannot check contained in !!null\n"
+    },
+    {
+      "expression": "contains({\"a\": 1})",
+      "input": "null",
+      "exitCode": 1,
+      "stdout": "",
+      "stderr": "Error: !!map cannot check contained in !!null\n"
+    },
+    {
+      "expression": "contains(null)",
+      "input": "true",
+      "exitCode": 0,
+      "stdout": "false\n",
+      "stderr": ""
+    },
+    {
+      "expression": "contains(true)",
+      "input": "true",
+      "exitCode": 0,
+      "stdout": "true\n",
+      "stderr": ""
+    },
+    {
+      "expression": "contains(1)",
+      "input": "true",
+      "exitCode": 0,
+      "stdout": "false\n",
+      "stderr": ""
+    },
+    {
+      "expression": "contains(1.0)",
+      "input": "true",
+      "exitCode": 0,
+      "stdout": "false\n",
+      "stderr": ""
+    },
+    {
+      "expression": "contains(\"a\")",
+      "input": "true",
+      "exitCode": 0,
+      "stdout": "false\n",
+      "stderr": ""
+    },
+    {
+      "expression": "contains([1])",
+      "input": "true",
+      "exitCode": 1,
+      "stdout": "",
+      "stderr": "Error: !!seq cannot check contained in !!bool\n"
+    },
+    {
+      "expression": "contains({\"a\": 1})",
+      "input": "true",
+      "exitCode": 1,
+      "stdout": "",
+      "stderr": "Error: !!map cannot check contained in !!bool\n"
+    },
+    {
+      "expression": "contains(null)",
+      "input": "1",
+      "exitCode": 0,
+      "stdout": "false\n",
+      "stderr": ""
+    },
+    {
+      "expression": "contains(true)",
+      "input": "1",
+      "exitCode": 0,
+      "stdout": "false\n",
+      "stderr": ""
+    },
+    {
+      "expression": "contains(1)",
+      "input": "1",
+      "exitCode": 0,
+      "stdout": "true\n",
+      "stderr": ""
+    },
+    {
+      "expression": "contains(1.0)",
+      "input": "1",
+      "exitCode": 0,
+      "stdout": "false\n",
+      "stderr": ""
+    },
+    {
+      "expression": "contains(\"a\")",
+      "input": "1",
+      "exitCode": 0,
+      "stdout": "false\n",
+      "stderr": ""
+    },
+    {
+      "expression": "contains([1])",
+      "input": "1",
+      "exitCode": 1,
+      "stdout": "",
+      "stderr": "Error: !!seq cannot check contained in !!int\n"
+    },
+    {
+      "expression": "contains({\"a\": 1})",
+      "input": "1",
+      "exitCode": 1,
+      "stdout": "",
+      "stderr": "Error: !!map cannot check contained in !!int\n"
+    },
+    {
+      "expression": "contains(null)",
+      "input": "1.0",
+      "exitCode": 0,
+      "stdout": "false\n",
+      "stderr": ""
+    },
+    {
+      "expression": "contains(true)",
+      "input": "1.0",
+      "exitCode": 0,
+      "stdout": "false\n",
+      "stderr": ""
+    },
+    {
+      "expression": "contains(1)",
+      "input": "1.0",
+      "exitCode": 0,
+      "stdout": "false\n",
+      "stderr": ""
+    },
+    {
+      "expression": "contains(1.0)",
+      "input": "1.0",
+      "exitCode": 0,
+      "stdout": "true\n",
+      "stderr": ""
+    },
+    {
+      "expression": "contains(\"a\")",
+      "input": "1.0",
+      "exitCode": 0,
+      "stdout": "false\n",
+      "stderr": ""
+    },
+    {
+      "expression": "contains([1])",
+      "input": "1.0",
+      "exitCode": 1,
+      "stdout": "",
+      "stderr": "Error: !!seq cannot check contained in !!float\n"
+    },
+    {
+      "expression": "contains({\"a\": 1})",
+      "input": "1.0",
+      "exitCode": 1,
+      "stdout": "",
+      "stderr": "Error: !!map cannot check contained in !!float\n"
+    },
+    {
+      "expression": "contains(null)",
+      "input": "\"abc\"",
+      "exitCode": 0,
+      "stdout": "false\n",
+      "stderr": ""
+    },
+    {
+      "expression": "contains(true)",
+      "input": "\"abc\"",
+      "exitCode": 0,
+      "stdout": "false\n",
+      "stderr": ""
+    },
+    {
+      "expression": "contains(1)",
+      "input": "\"abc\"",
+      "exitCode": 0,
+      "stdout": "false\n",
+      "stderr": ""
+    },
+    {
+      "expression": "contains(1.0)",
+      "input": "\"abc\"",
+      "exitCode": 0,
+      "stdout": "false\n",
+      "stderr": ""
+    },
+    {
+      "expression": "contains(\"a\")",
+      "input": "\"abc\"",
+      "exitCode": 0,
+      "stdout": "true\n",
+      "stderr": ""
+    },
+    {
+      "expression": "contains([1])",
+      "input": "\"abc\"",
+      "exitCode": 1,
+      "stdout": "",
+      "stderr": "Error: !!seq cannot check contained in !!str\n"
+    },
+    {
+      "expression": "contains({\"a\": 1})",
+      "input": "\"abc\"",
+      "exitCode": 1,
+      "stdout": "",
+      "stderr": "Error: !!map cannot check contained in !!str\n"
+    },
+    {
+      "expression": "contains(null)",
+      "input": "[1,\"abc\"]",
+      "exitCode": 1,
+      "stdout": "",
+      "stderr": "Error: !!null cannot check contained in !!seq\n"
+    },
+    {
+      "expression": "contains(true)",
+      "input": "[1,\"abc\"]",
+      "exitCode": 1,
+      "stdout": "",
+      "stderr": "Error: !!bool cannot check contained in !!seq\n"
+    },
+    {
+      "expression": "contains(1)",
+      "input": "[1,\"abc\"]",
+      "exitCode": 1,
+      "stdout": "",
+      "stderr": "Error: !!int cannot check contained in !!seq\n"
+    },
+    {
+      "expression": "contains(1.0)",
+      "input": "[1,\"abc\"]",
+      "exitCode": 1,
+      "stdout": "",
+      "stderr": "Error: !!float cannot check contained in !!seq\n"
+    },
+    {
+      "expression": "contains(\"a\")",
+      "input": "[1,\"abc\"]",
+      "exitCode": 1,
+      "stdout": "",
+      "stderr": "Error: !!str cannot check contained in !!seq\n"
+    },
+    {
+      "expression": "contains([1])",
+      "input": "[1,\"abc\"]",
+      "exitCode": 0,
+      "stdout": "true\n",
+      "stderr": ""
+    },
+    {
+      "expression": "contains({\"a\": 1})",
+      "input": "[1,\"abc\"]",
+      "exitCode": 1,
+      "stdout": "",
+      "stderr": "Error: !!map cannot check contained in !!seq\n"
+    },
+    {
+      "expression": "contains(null)",
+      "input": "{a: 1}",
+      "exitCode": 1,
+      "stdout": "",
+      "stderr": "Error: !!null cannot check contained in !!map\n"
+    },
+    {
+      "expression": "contains(true)",
+      "input": "{a: 1}",
+      "exitCode": 1,
+      "stdout": "",
+      "stderr": "Error: !!bool cannot check contained in !!map\n"
+    },
+    {
+      "expression": "contains(1)",
+      "input": "{a: 1}",
+      "exitCode": 1,
+      "stdout": "",
+      "stderr": "Error: !!int cannot check contained in !!map\n"
+    },
+    {
+      "expression": "contains(1.0)",
+      "input": "{a: 1}",
+      "exitCode": 1,
+      "stdout": "",
+      "stderr": "Error: !!float cannot check contained in !!map\n"
+    },
+    {
+      "expression": "contains(\"a\")",
+      "input": "{a: 1}",
+      "exitCode": 1,
+      "stdout": "",
+      "stderr": "Error: !!str cannot check contained in !!map\n"
+    },
+    {
+      "expression": "contains([1])",
+      "input": "{a: 1}",
+      "exitCode": 1,
+      "stdout": "",
+      "stderr": "Error: !!seq cannot check contained in !!map\n"
+    },
+    {
+      "expression": "contains({\"a\": 1})",
+      "input": "{a: 1}",
+      "exitCode": 0,
+      "stdout": "true\n",
+      "stderr": ""
+    },
+    {
+      "expression": ".[] | contains(.[0])",
+      "input": "[[\"x\",\"a\"],[\"y\",\"b\"]]",
+      "exitCode": 1,
+      "stdout": "",
+      "stderr": "Error: !!str cannot check contained in !!seq\n"
+    },
+    {
+      "expression": ".[] | contains([.[0]])",
+      "input": "[[\"x\",\"a\"],[\"y\",\"b\"]]",
+      "exitCode": 0,
+      "stdout": "true\ntrue\n",
+      "stderr": ""
+    },
+    {
+      "expression": "contains((1,\"a\"))",
+      "input": "abc",
+      "exitCode": 0,
+      "stdout": "false\ntrue\n",
+      "stderr": ""
+    },
+    {
+      "expression": "contains(select(false))",
+      "input": "abc",
+      "exitCode": 0,
+      "stdout": "",
+      "stderr": ""
+    },
+    {
+      "expression": "contains([])",
+      "input": "[]",
+      "exitCode": 0,
+      "stdout": "true\n",
+      "stderr": ""
+    },
+    {
+      "expression": "contains({})",
+      "input": "{}",
+      "exitCode": 0,
+      "stdout": "true\n",
+      "stderr": ""
+    },
+    {
+      "expression": "contains(\"\")",
+      "input": "abc",
+      "exitCode": 0,
+      "stdout": "true\n",
+      "stderr": ""
+    },
+    {
+      "expression": "contains([\"x\"])",
+      "input": "[1,\"xyz\"]",
+      "exitCode": 0,
+      "stdout": "true\n",
+      "stderr": ""
+    },
+    {
+      "expression": "contains([1])",
+      "input": "[[1]]",
+      "exitCode": 0,
+      "stdout": "true\n",
+      "stderr": ""
+    },
+    {
+      "expression": "contains([[1]])",
+      "input": "[1]",
+      "exitCode": 0,
+      "stdout": "false\n",
+      "stderr": ""
+    },
+    {
+      "expression": "contains([{\"a\": \"b\"}])",
+      "input": "[1, {a: abc}]",
+      "exitCode": 0,
+      "stdout": "true\n",
+      "stderr": ""
+    },
+    {
+      "expression": "contains([1])",
+      "input": "[{a: 1}, 1]",
+      "exitCode": 0,
+      "stdout": "true\n",
+      "stderr": ""
+    },
+    {
+      "expression": "contains({\"a\": [1]})",
+      "input": "{a: [[1]], b: 2}",
+      "exitCode": 0,
+      "stdout": "true\n",
+      "stderr": ""
+    },
+    {
+      "expression": "contains({\"a\": \"x\"})",
+      "input": "{a: [xyz]}",
+      "exitCode": 0,
+      "stdout": "true\n",
+      "stderr": ""
+    },
+    {
+      "expression": "contains({\"a\": [1]})",
+      "input": "{a: 1}",
+      "exitCode": 0,
+      "stdout": "false\n",
+      "stderr": ""
+    },
+    {
+      "expression": "contains({\"a\": {}})",
+      "input": "{a: 1}",
+      "exitCode": 0,
+      "stdout": "false\n",
+      "stderr": ""
+    },
+    {
+      "expression": "contains({\"a\": 1})",
+      "input": "{a: {}}",
+      "exitCode": 0,
+      "stdout": "false\n",
+      "stderr": ""
+    },
+    {
+      "expression": "contains({\"missing\": null})",
+      "input": "{}",
+      "exitCode": 0,
+      "stdout": "false\n",
+      "stderr": ""
+    },
+    {
+      "expression": "contains(1)",
+      "input": "01",
+      "exitCode": 0,
+      "stdout": "false\n",
+      "stderr": ""
+    },
+    {
+      "expression": "contains(1)",
+      "input": "0x1",
+      "exitCode": 0,
+      "stdout": "false\n",
+      "stderr": ""
+    },
+    {
+      "expression": "contains(true)",
+      "input": "True",
+      "exitCode": 0,
+      "stdout": "false\n",
+      "stderr": ""
+    },
+    {
+      "expression": "contains(1.0)",
+      "input": "1.00",
+      "exitCode": 0,
+      "stdout": "false\n",
+      "stderr": ""
+    },
+    {
+      "expression": "contains(null)",
+      "input": "~",
+      "exitCode": 0,
+      "stdout": "true\n",
+      "stderr": ""
+    },
+    {
+      "expression": ".a | contains(.b)",
+      "input": "a: 1\nb: 1",
+      "exitCode": 0,
+      "stdout": "",
+      "stderr": ""
+    },
+    {
+      "expression": ".a as $a | .b | contains($a)",
+      "input": "a: !cat abc\nb: !cat abc",
+      "exitCode": 0,
+      "stdout": "true\n",
+      "stderr": ""
+    },
+    {
+      "expression": ".a as $a | .b | contains($a)",
+      "input": "a: !cat a\nb: !cat abc",
+      "exitCode": 0,
+      "stdout": "false\n",
+      "stderr": ""
+    },
+    {
+      "expression": ".a as $a | .b | contains($a)",
+      "input": "a: !cat abc\nb: !dog abc",
+      "exitCode": 0,
+      "stdout": "false\n",
+      "stderr": ""
+    },
+    {
+      "expression": ".a as $a | .b | contains($a)",
+      "input": "a: !cat [1]\nb: !dog [1,2]",
+      "exitCode": 0,
+      "stdout": "true\n",
+      "stderr": ""
+    },
+    {
+      "expression": ".a as $a | .b | contains($a)",
+      "input": "a: !cat {x: 1}\nb: !dog {x: 1, y: 2}",
+      "exitCode": 0,
+      "stdout": "true\n",
+      "stderr": ""
+    },
+    {
+      "expression": ".ref | contains(\"a\")",
+      "input": "a: &a abc\nref: *a",
+      "exitCode": 1,
+      "stdout": "",
+      "stderr": "Error: !!str cannot check contained in \n"
+    },
+    {
+      "expression": ".ref | contains(.)",
+      "input": "a: &a abc\nref: *a",
+      "exitCode": 1,
+      "stdout": "",
+      "stderr": "Error:  not yet supported for contains\n"
+    },
+    {
+      "expression": ".a as $a | .ref | contains($a)",
+      "input": "a: &a [1]\nref: *a",
+      "exitCode": 1,
+      "stdout": "",
+      "stderr": "Error: !!seq cannot check contained in \n"
+    },
+    {
+      "expression": ".ref as $r | .a | contains($r)",
+      "input": "a: &a abc\nref: *a",
+      "exitCode": 1,
+      "stdout": "",
+      "stderr": "Error:  cannot check contained in !!str\n"
+    },
+    {
+      "expression": ".a | contains([\"bar\"])",
+      "input": "x: &x foobar\na: [*x]",
+      "exitCode": 1,
+      "stdout": "",
+      "stderr": "Error:  not yet supported for contains\n"
+    },
+    {
+      "expression": ".a | contains([\"bar\"])",
+      "input": "x: &x foobar\na: [foobar, *x]",
+      "exitCode": 0,
+      "stdout": "true\n",
+      "stderr": ""
+    },
+    {
+      "expression": ".b as $b | .a | contains($b)",
+      "input": "x: &x foobar\na: [foobar]\nb: [*x]",
+      "exitCode": 0,
+      "stdout": "false\n",
+      "stderr": ""
+    },
+    {
+      "expression": "contains({\"a\": \"x\"})",
+      "input": "x: &x xyz\na: *x",
+      "exitCode": 1,
+      "stdout": "",
+      "stderr": "Error:  not yet supported for contains\n"
+    },
+    {
+      "expression": "contains({\"1\": \"x\"})",
+      "input": "1: xyz",
+      "exitCode": 0,
+      "stdout": "false\n",
+      "stderr": ""
+    },
+    {
+      "expression": ".b as $b | .a | contains($b)",
+      "input": "a: {01: xyz}\nb: {1: x}",
+      "exitCode": 0,
+      "stdout": "false\n",
+      "stderr": ""
+    },
+    {
+      "expression": ".b as $b | .a | contains($b)",
+      "input": "a: {true: xyz}\nb: {\"true\": x}",
+      "exitCode": 0,
+      "stdout": "false\n",
+      "stderr": ""
+    }
+  ]
+}

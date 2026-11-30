@@ -9,6 +9,7 @@ use std::{
 };
 
 mod aliases;
+mod contains;
 mod explode;
 mod merge;
 mod properties;
@@ -3657,6 +3658,30 @@ fn evaluate(
                 missing: false, root: false, ..input
             })?.is_break() {
                 return Ok(ControlFlow::Break(()));
+            }
+        }
+        return Ok(ControlFlow::Continue(MatchingList::Fresh));
+    }
+    if name == "contains" {
+        let argument = argument.filter(|argument| !argument.is_empty())
+            .ok_or("'contains' expects 1 arg but received none")?;
+        for input in inputs {
+            for argument in collect(argument, std::slice::from_ref(input), vars, bindings)?.0 {
+                let result = contains::contains(input, &argument, vars)?;
+                if emit(Candidate {
+                    source: None,
+                    value: Rc::new(JVal::Bool(result)),
+                    path: input.replacement_path(),
+                    key_node: None,
+                    parsed_children: false,
+                    style: None,
+                    scalar_text: None,
+                    missing: false,
+                    root: false,
+                    ..input.clone()
+                })?.is_break() {
+                    return Ok(ControlFlow::Break(()));
+                }
             }
         }
         return Ok(ControlFlow::Continue(MatchingList::Fresh));

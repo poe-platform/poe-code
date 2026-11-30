@@ -251,49 +251,57 @@ export class Evaluator {
     this.work.depth(depth);
     { const t = this.work.tick(); if (t) await t; }
     const yaml = this.yaml;
-    const base = dereference(input, yaml, this.work);
-    const target = dereference(requested, yaml, this.work);
-    const left = base.node, right = target.node;
-    if (nodeTag(left, yaml) !== nodeTag(right, yaml)) return false;
-    if (yaml.isScalar(left) && yaml.isScalar(right)) {
-      const first = value(left, yaml), second = value(right, yaml);
-      if (typeof first === "string" && typeof second === "string") {
-        { const t = this.work.tick(first.length + second.length); if (t) await t; }
-        return first.includes(second);
-      }
-      return first === second;
+    const left = input.node, right = requested.node;
+    if (depth === 0 && (yaml.isScalar(left) !== yaml.isScalar(right) ||
+      yaml.isSeq(left) !== yaml.isSeq(right) || yaml.isMap(left) !== yaml.isMap(right))) {
+      throw new MikeError(`${nodeTag(right, yaml)} cannot check contained in ${nodeTag(left, yaml)}`);
     }
-    if (yaml.isSeq(left) && yaml.isSeq(right)) {
-      for (const wanted of right.items) {
+    if (yaml.isScalar(left)) {
+      if (!yaml.isScalar(right) || nodeTag(left, yaml) !== nodeTag(right, yaml)) return false;
+      if (nodeTag(left, yaml) === "!!null") return true;
+      const first = scalarText(left, yaml), second = scalarText(right, yaml);
+      { const t = this.work.tick(first.length + second.length); if (t) await t; }
+      return nodeTag(left, yaml) === "!!str" ? first.includes(second) : first === second;
+    }
+    if (yaml.isSeq(left)) {
+      for (const wanted of yaml.isSeq(right) ? right.items : [right]) {
         { const t = this.work.tick(); if (t) await t; }
         let found = false;
         for (const item of left.items) {
-          if (await this.contains(this.child(item as Node, base), this.child(wanted as Node, target), depth + 1)) { found = true; break; }
+          if (await this.contains(this.child(item as Node, input), this.child(wanted as Node, requested), depth + 1)) { found = true; break; }
         }
         if (!found) return false;
       }
       return true;
     }
-    if (yaml.isMap(left) && yaml.isMap(right)) {
+    if (yaml.isMap(left)) {
+      if (!yaml.isMap(right)) return false;
       for (const wanted of right.items) {
         { const t = this.work.tick(); if (t) await t; }
         let found = false;
         for (const item of left.items) {
-          if (await this.sameKey(item.key as Node, wanted.key as Node, depth + 1) &&
-            await this.contains(this.child(item.value as Node, base), this.child(wanted.value as Node, target), depth + 1)) { found = true; break; }
+          if (await this.sameKey(item.key as Node, wanted.key as Node, depth + 1)) {
+            found = await this.contains(this.child(item.value as Node, input), this.child(wanted.value as Node, requested), depth + 1);
+            break;
+          }
         }
         if (!found) return false;
       }
       return true;
     }
-    return false;
+    throw new MikeError(`${nodeTag(left, yaml)} not yet supported for contains`);
   }
 
   async sameKey(left: Node, right: Node, depth: number): Promise<boolean> {
     this.work.depth(depth);
     { const t = this.work.tick(); if (t) await t; }
     if (nodeTag(left, this.yaml) !== nodeTag(right, this.yaml)) return false;
-    if (this.yaml.isScalar(left) && this.yaml.isScalar(right)) return left.value === right.value;
+    if (this.yaml.isScalar(left) && this.yaml.isScalar(right)) {
+      if (nodeTag(left, this.yaml) === "!!null") return true;
+      const first = scalarText(left, this.yaml), second = scalarText(right, this.yaml);
+      { const t = this.work.tick(first.length + second.length); if (t) await t; }
+      return first === second;
+    }
     if (this.yaml.isSeq(left) && this.yaml.isSeq(right)) {
       if (left.items.length !== right.items.length) return false;
       for (let index = 0; index < left.items.length; index++) {
@@ -1333,6 +1341,12 @@ export class Evaluator {
         output.push(this.child(scalar(yaml, this.work, text), input));
         continue;
       }
+      if (name === "contains") {
+        for (const argument of await next(expression.args[0]!, [input], false)) {
+          output.push(this.child(scalar(yaml, this.work, await this.contains(input, argument)), input));
+        }
+        continue;
+      }
       const base = dereference(input, yaml, this.work);
       if (name === "any" || name === "all" || name === "any_c" || name === "all_c") {
         const all = name === "all" || name === "all_c";
@@ -1348,12 +1362,6 @@ export class Evaluator {
           }
         }
         output.push(this.child(scalar(yaml, this.work, result), input));
-        continue;
-      }
-      if (name === "contains") {
-        for (const argument of await next(expression.args[0]!, [input], false)) {
-          output.push(this.child(scalar(yaml, this.work, await this.contains(base, argument)), input));
-        }
         continue;
       }
       if (name === "sort" || name === "sort_by") {

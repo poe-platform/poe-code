@@ -25833,3 +25833,5 @@ import "./sqlite-real-coercion.wasm.test.mjs";
 import "./yq-regex-stream.wasm.test.mjs";
 
 import "./yq-plain-colon.wasm.test.mjs";
+
+import "./yq-contains.wasm.test.mjs";

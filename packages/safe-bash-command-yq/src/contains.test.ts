@@ -3,6 +3,7 @@ import test from "node:test";
 import { createMemoryFileSystem } from "@poe-code/safe-fs/core";
 import { createCommandArguments, toByteSource } from "safe-bash-contracts";
 import { createYqCommand } from "./index.js";
+import fixture from "./contains-cases.json" with { type: "json" };
 import type { MikeLimits } from "./native-work.js";
 
 async function run(expression: string, input: string, limits: Partial<MikeLimits> = {}) {
@@ -31,7 +32,6 @@ for (const [expression, input, stdout] of [
   ['contains(null)', "null", "true\n"],
   ['contains("1")', "1", "false\n"],
   ['contains(.wanted)', "{wanted: {a: 1}, a: 1}", "true\n"],
-  ['.a | contains(["bar"])', "x: &x foobar\na: [*x]", "true\n"],
 ] as const) test(`yq evaluates ${expression} on ${input}`, async () => {
   assert.deepEqual(await run(expression, input), { exitCode: 0, stdout, stderr: "" });
 });
@@ -46,4 +46,10 @@ test("yq contains accounts for repeated string comparisons", async () => {
   const result = await run('contains(["missing"])', JSON.stringify(Array(40).fill("x".repeat(100))), { maxSteps: 2000 });
   assert.equal(result.exitCode, 1);
   assert.ok(result.stderr.includes("maxSteps"));
+});
+
+for (const item of fixture.cases) test(`yq native containment: ${item.expression} on ${JSON.stringify(item.input)}`, async () => {
+  assert.deepEqual(await run(item.expression, item.input), {
+    exitCode: item.exitCode, stdout: item.stdout, stderr: item.stderr,
+  });
 });

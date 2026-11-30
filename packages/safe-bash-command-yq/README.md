@@ -118,7 +118,10 @@ root array. Use `parent` or `parent(n)` to select a containing node or an ancest
 Check array values with `any` and `all`, or apply a condition with `any_c(. > 3)`
 and `all_c(. > 3)`. Empty arrays return `false` for `any` and `true` for `all`.
 Filter with `select(.tags | contains(["x"]))`; `contains` matches string substrings,
-array subsets, and recursively contained map values.
+array subsets, and recursively contained map values. The outer values must have
+the same YAML kind. Scalar comparisons preserve tags and spelling (`1` differs
+from `1.0`), and aliases are not dereferenced. Each selected argument produces
+a result; an empty argument selection produces none.
 Abort evaluation with `error("message")`; `error(.)` uses the first selected node's
 scalar spelling, and an empty selection reports `aborted`.
 Check lists with `any` or `all`, or apply a predicate with `any_c(. > 3)` and

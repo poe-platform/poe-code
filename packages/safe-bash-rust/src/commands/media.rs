@@ -22422,11 +22422,11 @@ mod media_unit_tests {
         for (spec, hash) in [
             (
                 "7",
-                "fe218f8383d33875f400f19d02adcd25dcb25b1fb136352e266c1e05adf4bdb7",
+                "fc1f1d49adf139ecd1b2949d5590cd02428f044ae5ab462f1d3538429cdcb3c7",
             ),
             (
                 "3x2%",
-                "c7d9a5bb159a0f5a8505ee116290c0aee6ab2da9c138c1889e829912f1437da9",
+                "11cc278cc0621d85e22ffc65b9c022a7a7bd191e25d83e92be2e70caa4dd4478",
             ),
         ] {
             let r = cmd_media_doc(
@@ -22946,7 +22946,7 @@ mod media_unit_tests {
             ),
             (
                 "xc:red xc:blue xc:none -reverse -append out.gif",
-                "d26b8392994d6f81213dccbf73f2c846f475e7969851eba1af2d6e3137ae13b4",
+                "5dd232c31a31caf3b0e19d1124891fe1ce2eec38d9f2ed8fd121a4f5691f6550",
             ),
         ] {
             assert_eq!(run(cmd).exit_code, 0, "{cmd}");

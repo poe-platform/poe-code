@@ -13,7 +13,7 @@ export function numericTextPart(text: string): boolean {
 
 /** Partition local whitespace before ordering columns. Geometry stays on the
  * driver's storage; only the pending spatial partitions live in memory. */
-export function* logicalTextOrder(count: number, colSpacing?: number): Generator<LogicalOrderRequest, void, LogicalOrderReply> {
+export function* logicalTextOrder(count: number, colSpacing?: number, primaryLR = true): Generator<LogicalOrderRequest, void, LogicalOrderReply> {
   let region = 0;
   const pending = [{ first: 0, end: count, left: -Infinity, right: Infinity }];
   while (pending.length) {
@@ -126,7 +126,8 @@ export function* logicalTextOrder(count: number, colSpacing?: number): Generator
         }
       }
       if (connected && Math.max(leftBottom, rightBottom) <= Math.min(leftTop, rightTop) + 4) {
-        pending.push({ ...area, left: gapRight }, { ...area, right: gapRight });
+        const left = { ...area, right: gapRight }, right = { ...area, left: gapRight };
+        pending.push(...(primaryLR ? [right, left] : [left, right]));
         continue;
       }
     }
@@ -137,9 +138,22 @@ export function* logicalTextOrder(count: number, colSpacing?: number): Generator
       continue;
     }
     let previous: LogicalLine | undefined;
+    let rowBaseline = Infinity, rowRegion = region, remaining = 0, previousRegion = region;
     for (let index = area.first; index < area.end; index++) {
       const line = (yield { kind: 'line', index }) as LogicalLine;
       if (line.bbox[0] < area.left || line.bbox[0] >= area.right) continue;
+      // Reserve ranks for this row, then assign them right-to-left. Joined
+      // fragments share a rank so their visual glyph order remains intact.
+      if (!primaryLR && Math.abs(rowBaseline - line.baseline) > 4) {
+        rowBaseline = line.baseline; rowRegion = region; remaining = 0;
+        for (let j = index; j < area.end; j++) {
+          const next = (yield { kind: 'line', index: j }) as LogicalLine;
+          if (next.bbox[0] < area.left || next.bbox[0] >= area.right) continue;
+          if (Math.abs(rowBaseline - next.baseline) > 4) break;
+          remaining++;
+        }
+        region += remaining;
+      }
       let join = false;
       // A recurring gutter already separates regions. Within a region, a
       // nearby prose line crossing a modest word gap identifies justification.
@@ -160,9 +174,11 @@ export function* logicalTextOrder(count: number, colSpacing?: number): Generator
           if (join) break;
         }
       }
-      yield { kind: 'assign', index, region, join };
+      const rank = primaryLR ? region : rowRegion + --remaining;
+      previousRegion = join ? previousRegion : rank;
+      yield { kind: 'assign', index, region: previousRegion, join };
       previous = line;
     }
-    region++;
+    if (primaryLR) region++;
   }
 }

@@ -190,9 +190,10 @@ export function extractPageFromDisplayList(
 
   }
 
-  if (!type3 && options.mode === "logical" && lines.length > 2) {
+  if (!type3 && options.mode === "logical" && lines.length > 1) {
     const assignments: number[] = [], joins: boolean[] = [];
-    const program = logicalTextOrder(lines.length, options.colSpacing); let reply: LogicalOrderReply;
+    const primaryLR = lines.reduce((sum, line) => sum + textDirectionBalance(line.text), 0) >= 0;
+    const program = logicalTextOrder(lines.length, options.colSpacing, primaryLR); let reply: LogicalOrderReply;
     for (let step = program.next(); !step.done; step = program.next(reply)) {
       const request = step.value; reply = undefined;
       if (request.kind === "line") { const line = lines[request.index]!; reply = { bbox: line.bbox, baseline: line.baselineY, numeric: numericTextPart(line.text), fontSize: line.words[0]?.fontSize ?? 12 }; }

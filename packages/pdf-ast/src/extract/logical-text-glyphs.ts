@@ -5,18 +5,19 @@ import {mergeBBox} from './text-glyphs.js';
 import {PdfTextRecordOrder,type PdfTextRecordOrderOptions} from './text-record-order.js';
 import {glyphText} from './stored-text-glyphs.js';
 import {numericTextPart,logicalTextOrder,type LogicalOrderReply} from './logical-text-order.js';
+import {textDirectionBalance} from './bidi-text.js';
 import type {PdfOrderedTextGlyph} from './ordered-text-glyphs.js';
 interface Line {first:number;bbox:PdfRect;baseline:number;fontSize:number;numeric:boolean}
 /** Glyph chains, learned columns and region assignments all use caller backing. */
 export async function* logicalTextGlyphs(input:AsyncIterable<PdfOrderedTextGlyph>,backing:PdfPixelStorage,storage:PdfIndexStorage,options:PdfTextRecordOrderOptions&{readonly colSpacing?:number|undefined}={}):AsyncGenerator<PdfOrderedTextGlyph,void,void>{
   const signal=options.signal??new AbortController().signal;
-  let firstLine=-1,lastLine=-1,count=0;
+  let firstLine=-1,lastLine=-1,count=0,directionBalance=0;
   let first=-1,last=-1,box:PdfRect|undefined,baseline=0,fontSize=0,numeric=true;
   async function finish(){if(!box)return;lastLine=await appendStoredRecord(backing,{first,bbox:box,baseline,fontSize,numeric},lastLine,options.signal);if(firstLine===-1)firstLine=lastLine;count++;}
   for await(const glyph of input){
     options.signal?.throwIfAborted();
     if(glyph.lineStart){await finish();first=last=-1;box=undefined;numeric=true;baseline=glyph.baselineY;fontSize=glyph.fontSize;}
-    if(numeric)for await(const part of glyphText(glyph,signal)){if(!numericTextPart(part)){numeric=false;break;}}
+    for await(const part of glyphText(glyph,signal)){directionBalance+=textDirectionBalance(part);if(numeric&&!numericTextPart(part))numeric=false;}
     last=await appendStoredRecord(backing,glyph,last,options.signal);if(first===-1)first=last;
     if(glyph.unicode!==' '&&glyph.unicode!=='\t')box=box?mergeBBox(box,glyph.bbox):[...glyph.bbox];
   }
@@ -27,7 +28,7 @@ export async function* logicalTextGlyphs(input:AsyncIterable<PdfOrderedTextGlyph
   const lines=backing.allocate(count*24);
   let position=firstLine;
   for(let i=0;i<count;i++){await write(lines+i*24,[position,0,0]);position=(await readStoredRecord<Line>(backing,position,options.signal)).next;}
-  const program=logicalTextOrder(count,options.colSpacing);let reply:LogicalOrderReply,work=0;
+  const program=logicalTextOrder(count,options.colSpacing,directionBalance>=0);let reply:LogicalOrderReply,work=0;
   for(let step=program.next();!step.done;step=program.next(reply)){
     options.signal?.throwIfAborted();if(++work%256===0)await new Promise<void>(resolve=>setTimeout(resolve,0));
     const request=step.value;reply=undefined;

@@ -34,7 +34,10 @@ pub(super) fn render(
         String::from("PRAGMA foreign_keys=OFF;\nBEGIN TRANSACTION;\n")
     };
     for (name, table) in &tables.tables {
-        if name.starts_with(SQL_TEMP_PREFIX) || !selected(name) {
+        if name.starts_with(SQL_TEMP_PREFIX)
+            || (name.starts_with("sqlite_") && name != "sqlite_stat1")
+            || !selected(name)
+        {
             continue;
         }
         if !data_only {

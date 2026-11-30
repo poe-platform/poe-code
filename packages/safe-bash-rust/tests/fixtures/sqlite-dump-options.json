@@ -205,7 +205,8 @@
   },
   {
     "name": "statistics ",
-    "source": "CREATE TABLE stats(v); INSERT INTO stats VALUES(42); ANALYZE;\n",
+    "absent": ["sqlite_stat4"],
+    "source": "CREATE TABLE stats(v); INSERT INTO stats VALUES(42); ANALYZE; PRAGMA writable_schema=ON; CREATE TABLE IF NOT EXISTS sqlite_stat4(tbl,idx,neq,nlt,ndlt,sample); PRAGMA writable_schema=OFF;\n",
     "args": "",
     "imported": true,
     "restore": "",
@@ -217,25 +218,25 @@
   },
   {
     "name": "statistics --nosys",
-    "source": "CREATE TABLE stats(v); INSERT INTO stats VALUES(42); ANALYZE;\n",
+    "source": "CREATE TABLE stats(v); INSERT INTO stats VALUES(42); ANALYZE; PRAGMA writable_schema=ON; CREATE TABLE IF NOT EXISTS sqlite_stat4(tbl,idx,neq,nlt,ndlt,sample); PRAGMA writable_schema=OFF;\n",
     "args": "--nosys",
     "imported": true,
     "restore": "",
     "checks": [
       {"sql": "SELECT * FROM stats", "rows": [[42]]}
     ],
-    "absent": ["sqlite_stat1"]
+    "absent": ["sqlite_stat1", "sqlite_stat4"]
   },
   {
     "name": "statistics --data-only --nosys",
-    "source": "CREATE TABLE stats(v); INSERT INTO stats VALUES(42); ANALYZE;\n",
+    "source": "CREATE TABLE stats(v); INSERT INTO stats VALUES(42); ANALYZE; PRAGMA writable_schema=ON; CREATE TABLE IF NOT EXISTS sqlite_stat4(tbl,idx,neq,nlt,ndlt,sample); PRAGMA writable_schema=OFF;\n",
     "args": "--data-only --nosys",
     "imported": true,
     "restore": "CREATE TABLE stats(v);",
     "checks": [
       {"sql": "SELECT * FROM stats", "rows": [[42]]}
     ],
-    "absent": ["sqlite_stat1"]
+    "absent": ["sqlite_stat1", "sqlite_stat4"]
   },
   {
     "name": ".dump --invalid",

@@ -1069,7 +1069,7 @@ export function createSqlite3Command(options: Sqlite3CommandsOptions = {}): Comm
               if (!options.dataOnly && selected(name)) yield schema;
             }
             for (const tbl of db.tables.values()) {
-              if (tbl.temporary || virtualTables.has(tbl.name)) continue;
+              if (tbl.temporary || virtualTables.has(tbl.name) || tbl.name.startsWith("sqlite_") && tbl.name !== "sqlite_stat1") continue;
               if (!selected(tbl.name)) {
                 continue;
               }
@@ -1947,7 +1947,7 @@ export function evalSyncSqlite3(
           if (!options.dataOnly && selected(name)) dumpLines.push(schema.trimEnd());
         }
         for (const tbl of db.tables.values()) {
-          if (tbl.temporary || virtualTables.has(tbl.name)) continue;
+          if (tbl.temporary || virtualTables.has(tbl.name) || tbl.name.startsWith("sqlite_") && tbl.name !== "sqlite_stat1") continue;
           if (!selected(tbl.name)) continue;
           if (!options.dataOnly) dumpLines.push(tbl.name === "sqlite_stat1" ? "ANALYZE sqlite_schema;" : `${tbl.sql.replace(/;*\s*$/, "")};`);
           const columns = tbl.columns.filter(column => !column.generatedExpr);

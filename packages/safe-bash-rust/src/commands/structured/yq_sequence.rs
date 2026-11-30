@@ -1496,6 +1496,12 @@ pub(super) fn visit(
             } else {
                 value.clone()
             };
+            if !yq.json_output
+                && (!yq.unwrap_scalar || matches!(value, JVal::Array(_) | JVal::Object(_)))
+                && let Some(style) = &candidate.style
+            {
+                style.validate_anchors()?;
+            }
             yq.output_candidates.borrow_mut().push(candidate);
             let result = emit(output);
             if result.is_err() {
@@ -2155,10 +2161,7 @@ fn evaluate(
         }
         return Ok(ControlFlow::Continue(MatchingList::Fresh));
     }
-    if let Some(stages) = split_jq_top(expression, '|')
-        // Anchor and alias metadata still need the expression before the pipe.
-        && !(stages.len() == 2 && matches!(stages[1].as_str(), "anchor" | "alias"))
-    {
+    if let Some(stages) = split_jq_top(expression, '|') {
         let mut current = inputs.to_vec();
         let mut matching = MatchingList::Input;
         for (index, stage) in stages[..stages.len() - 1].iter().enumerate() {
@@ -2225,9 +2228,13 @@ fn evaluate(
         }
         return Ok(ControlFlow::Continue(MatchingList::Input));
     }
-    if expression == "style" {
+    if matches!(expression, "style" | "anchor" | "alias") {
         for input in inputs {
-            let style = input.style.as_ref().map_or("", |style| style.name());
+            let style = input.style.as_ref().map_or("", |style| match expression {
+                "anchor" => style.anchor.as_deref().unwrap_or(""),
+                "alias" => style.alias.as_ref().map_or("", |(name, _)| name.as_str()),
+                _ => style.name(),
+            });
             if emit(Candidate {
                 source: None,
                 value: Rc::new(JVal::Str(style.into())),
@@ -2511,6 +2518,60 @@ fn evaluate(
     if let Some(jq_parser::Binary::Pair(left, op, right)) = jq_parser::binary(expression, true)
         && matches!(op, "=" | "=c" | "|=" | "+=" | "-=" | "*=" | "%=")
     {
+        if matches!(op, "=" | "|=")
+            && let Some(selector) = jq_parser::yq_anchor_target(left)
+        {
+            if left.trim() == "anchor" {
+                return Err("'anchor' expects 2 args but there is 1".into());
+            }
+            for input in inputs {
+                let targets = collect(selector, std::slice::from_ref(input), vars, bindings)?.0;
+                let values = if op == "=" {
+                    Some(collect(right, std::slice::from_ref(input), vars, bindings)?.0)
+                } else {
+                    None
+                };
+                for target in targets {
+                    let values = match &values {
+                        Some(values) => values.clone(),
+                        None => collect(right, std::slice::from_ref(&target), vars, bindings)?.0,
+                    };
+                    if let Some(value) = values.first() {
+                        let name = value
+                            .style
+                            .as_ref()
+                            .and_then(|style| style.alias.as_ref())
+                            .map(|(name, _)| name.clone())
+                            .or_else(|| value.scalar_spelling().map(str::to_owned))
+                            .unwrap_or_else(|| {
+                                if matches!(&*value.value, JVal::Array(_) | JVal::Object(_)) {
+                                    String::new()
+                                } else {
+                                    value.value.to_raw_string(true, false)
+                                }
+                            });
+                        let mut target = target.current();
+                        let style = target.style.get_or_insert_with(|| {
+                            Rc::new(super::yq_style::Style {
+                                bytes: size_of::<super::yq_style::Style>(),
+                                ..Default::default()
+                            })
+                        });
+                        let style = Rc::make_mut(style);
+                        style.bytes = style
+                            .bytes
+                            .saturating_sub(style.anchor.as_ref().map_or(0, String::len))
+                            .saturating_add(name.len());
+                        style.anchor = (!name.is_empty()).then_some(name);
+                        target.commit(vars)?;
+                    }
+                }
+                if emit(input.current())?.is_break() {
+                    return Ok(ControlFlow::Break(()));
+                }
+            }
+            return Ok(ControlFlow::Continue(MatchingList::Fresh));
+        }
         if let Some(selector) = left.trim().strip_suffix(" style") {
             for input in inputs {
                 let (targets, _) =

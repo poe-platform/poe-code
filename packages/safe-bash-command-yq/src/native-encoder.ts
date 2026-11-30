@@ -259,6 +259,9 @@ export async function encodeNative(candidate: Candidate, options: EncodeOptions,
   while (pending.length) {
     const { node, depth } = pending.pop()!;
     { const t = work.tick(); if (t) await t; }
+    if (!yaml.isAlias(node) && node.anchor) for (const char of node.anchor) {
+      if (char < "!" || char > "~" || ",[]{}".includes(char)) throw new MikeError("yaml: anchor value must contain valid characters only");
+    }
     projected += 32 + depth * Math.max(options.indent, 2) + 6 * utf8ByteLength(node.comment ?? "") + 6 * utf8ByteLength(node.commentBefore ?? "");
     if (yaml.isScalar(node)) projected += 6 * utf8ByteLength(String(node.value));
     else if (yaml.isMap(node)) for (const pair of node.items) {
@@ -323,6 +326,7 @@ export async function encodeNative(candidate: Candidate, options: EncodeOptions,
           }
           if (punctuation && !value.includes("\n")) return `'${value.replaceAll("'", "''")}'`;
         }
+        if ((!node.type || node.type === "PLAIN") && node.value.includes("\n") && !context.inFlow && !context.implicitKey) node.type = "BLOCK_LITERAL";
         const rootBlock = !context.indent && !context.inFlow && node.type?.startsWith("BLOCK_");
         const width = Math.max(2, options.indent);
         const blockIndent = rootBlock ? width : context.indent.length % width || context.indentStep.length;
@@ -365,7 +369,9 @@ export async function encodeNative(candidate: Candidate, options: EncodeOptions,
     const node = formatting.pop()!;
     { const t = work.tick(); if (t) await t; }
     if (node.comment || node.commentBefore) for (let parent = parents.get(node); parent; parent = parents.get(parent)) flowComments.add(parent);
-    if (work.implicitTags.has(node) && node.tag?.startsWith("tag:yaml.org,2002:")) {
+    if (work.implicitTags.has(node) && node.tag?.startsWith("tag:yaml.org,2002:")
+      && !(yaml.isSeq(node) && node.tag === "tag:yaml.org,2002:map")
+      && !(yaml.isMap(node) && node.tag === "tag:yaml.org,2002:seq")) {
       if (yaml.isScalar(node) && node.tag === "tag:yaml.org,2002:float" && typeof node.value === "string") {
         node.value = Number(node.value);
         node.minFractionDigits = 0;

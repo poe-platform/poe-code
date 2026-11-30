@@ -25724,3 +25724,5 @@ import "./yq-merge-flags.wasm.test.mjs";
 import "./sqlite-parameter-unset.wasm.test.mjs";
 import "./sqlite-parameter-slots.wasm.test.mjs";
 import "./sqlite-parameter-list.wasm.test.mjs";
+
+import "./yq-anchor-assignment.wasm.test.mjs";

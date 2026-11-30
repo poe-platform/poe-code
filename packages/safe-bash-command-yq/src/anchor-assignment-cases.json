@@ -1,0 +1,587 @@
+[
+  {
+    "args": [
+      "--unwrapScalar=false",
+      ".a[0:2] | . anchor = \"saved\""
+    ],
+    "input": "a: {b: 1, c: 2}\n",
+    "stdout": "&saved !!map\n- b\n- 1\n",
+    "stderr": "",
+    "exitCode": 0
+  },
+  {
+    "args": [
+      "--unwrapScalar=false",
+      ".a[0:2] | . anchor = \"saved\" | (. style = \"flow\")"
+    ],
+    "input": "a: {b: 1, c: 2}\n",
+    "stdout": "&saved !!map [b, 1]\n",
+    "stderr": "",
+    "exitCode": 0
+  },
+  {
+    "args": [
+      "--unwrapScalar=false",
+      ". anchor = \"saved\""
+    ],
+    "input": "hello\n",
+    "stdout": "&saved hello\n",
+    "stderr": "",
+    "exitCode": 0
+  },
+  {
+    "args": [
+      "--unwrapScalar=false",
+      ". anchor = \"saved\""
+    ],
+    "input": "a: 1\n",
+    "stdout": "&saved\na: 1\n",
+    "stderr": "",
+    "exitCode": 0
+  },
+  {
+    "args": [
+      "--unwrapScalar=false",
+      ". anchor = \"saved\""
+    ],
+    "input": "- 1\n- 2\n",
+    "stdout": "&saved\n- 1\n- 2\n",
+    "stderr": "",
+    "exitCode": 0
+  },
+  {
+    "args": [
+      "--unwrapScalar=false",
+      ".a anchor = \"saved\""
+    ],
+    "input": "a: \"hello\"\n",
+    "stdout": "a: &saved \"hello\"\n",
+    "stderr": "",
+    "exitCode": 0
+  },
+  {
+    "args": [
+      "--unwrapScalar=false",
+      ".a anchor = \"saved\""
+    ],
+    "input": "a: !custom \"hello\"\n",
+    "stdout": "a: &saved !custom \"hello\"\n",
+    "stderr": "",
+    "exitCode": 0
+  },
+  {
+    "args": [
+      "--unwrapScalar=false",
+      ".a anchor = \"saved\""
+    ],
+    "input": "a: !!int 012\n",
+    "stdout": "a: &saved !!int 012\n",
+    "stderr": "",
+    "exitCode": 0
+  },
+  {
+    "args": [
+      "--unwrapScalar=false",
+      ".a anchor = \"saved\""
+    ],
+    "input": "a: |\n  hello\n",
+    "stdout": "a: &saved |\n  hello\n",
+    "stderr": "",
+    "exitCode": 0
+  },
+  {
+    "args": [
+      "--unwrapScalar=false",
+      ".a anchor = \"saved\""
+    ],
+    "input": "a: [1, 2]\n",
+    "stdout": "a: &saved [1, 2]\n",
+    "stderr": "",
+    "exitCode": 0
+  },
+  {
+    "args": [
+      "--unwrapScalar=false",
+      ".a anchor = \"saved\""
+    ],
+    "input": "a: {b: 1}\n",
+    "stdout": "a: &saved {b: 1}\n",
+    "stderr": "",
+    "exitCode": 0
+  },
+  {
+    "args": [
+      "--unwrapScalar=false",
+      ".a anchor = \"new\""
+    ],
+    "input": "a: &old 1\nb: *old\n",
+    "stdout": "a: &new 1\nb: *old\n",
+    "stderr": "",
+    "exitCode": 0
+  },
+  {
+    "args": [
+      "--unwrapScalar=false",
+      ".a anchor = \"\""
+    ],
+    "input": "a: &old 1\nb: *old\n",
+    "stdout": "a: 1\nb: *old\n",
+    "stderr": "",
+    "exitCode": 0
+  },
+  {
+    "args": [
+      "--unwrapScalar=false",
+      ".b anchor = \"new\""
+    ],
+    "input": "a: &old 1\nb: *old\n",
+    "stdout": "a: &old 1\nb: *old\n",
+    "stderr": "",
+    "exitCode": 0
+  },
+  {
+    "args": [
+      "--unwrapScalar=false",
+      ".a anchor = \"new\" | .a | anchor"
+    ],
+    "input": "a: &old 1\nb: *old\n",
+    "stdout": "new\n",
+    "stderr": "",
+    "exitCode": 0
+  },
+  {
+    "args": [
+      "--unwrapScalar=false",
+      ".b anchor = \"new\" | .b | anchor"
+    ],
+    "input": "a: &old 1\nb: *old\n",
+    "stdout": "new\n",
+    "stderr": "",
+    "exitCode": 0
+  },
+  {
+    "args": [
+      "--unwrapScalar=false",
+      ".a anchor = \"new\" | .b"
+    ],
+    "input": "a: &old 1\nb: *old\n",
+    "stdout": "*old\n",
+    "stderr": "",
+    "exitCode": 0
+  },
+  {
+    "args": [
+      "--unwrapScalar=false",
+      ".a anchor = \"new\" | .b | alias"
+    ],
+    "input": "a: &old 1\nb: *old\n",
+    "stdout": "old\n",
+    "stderr": "",
+    "exitCode": 0
+  },
+  {
+    "args": [
+      "--unwrapScalar=false",
+      ".a anchor = \"new\" | .b + 1"
+    ],
+    "input": "a: &old 1\nb: *old\n",
+    "stdout": "*old\n",
+    "stderr": "",
+    "exitCode": 0
+  },
+  {
+    "args": [
+      "--unwrapScalar=false",
+      "[.a] | . anchor = \"saved\""
+    ],
+    "input": "a: 1\n",
+    "stdout": "&saved\n- 1\n",
+    "stderr": "",
+    "exitCode": 0
+  },
+  {
+    "args": [
+      "--unwrapScalar=false",
+      "{\"b\": .a} | . anchor = \"saved\""
+    ],
+    "input": "a: 1\n",
+    "stdout": "&saved\nb: 1\n",
+    "stderr": "",
+    "exitCode": 0
+  },
+  {
+    "args": [
+      "--unwrapScalar=false",
+      "anchor = \"saved\""
+    ],
+    "input": "a: 1\n",
+    "stdout": "",
+    "stderr": "Error: 'anchor' expects 2 args but there is 1\n",
+    "exitCode": 1
+  },
+  {
+    "args": [
+      "--unwrapScalar=false",
+      ".a anchor |= \"saved\""
+    ],
+    "input": "a: 1\n",
+    "stdout": "a: &saved 1\n",
+    "stderr": "",
+    "exitCode": 0
+  },
+  {
+    "args": [
+      "--unwrapScalar=false",
+      ".[] anchor |= ."
+    ],
+    "input": "a: first\nb: second\n",
+    "stdout": "a: &first first\nb: &second second\n",
+    "stderr": "",
+    "exitCode": 0
+  },
+  {
+    "args": [
+      "--unwrapScalar=false",
+      ".[] anchor = .a"
+    ],
+    "input": "a: first\nb: second\n",
+    "stdout": "a: &first first\nb: &first second\n",
+    "stderr": "",
+    "exitCode": 0
+  },
+  {
+    "args": [
+      "--unwrapScalar=false",
+      ".a anchor |= anchor + \"new\""
+    ],
+    "input": "a: &old 1\n",
+    "stdout": "a: &oldnew 1\n",
+    "stderr": "",
+    "exitCode": 0
+  },
+  {
+    "args": [
+      "--unwrapScalar=false",
+      ".a anchor = \"x\" | .a anchor = \"\""
+    ],
+    "input": "a: 1\n",
+    "stdout": "a: 1\n",
+    "stderr": "",
+    "exitCode": 0
+  },
+  {
+    "args": [
+      "--unwrapScalar=false",
+      ".a anchor = \"x\" | .a anchor = \"y\""
+    ],
+    "input": "a: 1\n",
+    "stdout": "a: &y 1\n",
+    "stderr": "",
+    "exitCode": 0
+  },
+  {
+    "args": [
+      "--unwrapScalar=false",
+      ".a anchor = (\"x\", \"y\")"
+    ],
+    "input": "a: 1\n",
+    "stdout": "a: &x 1\n",
+    "stderr": "",
+    "exitCode": 0
+  },
+  {
+    "args": [
+      "--unwrapScalar=false",
+      ".a anchor |= (\"x\", \"y\")"
+    ],
+    "input": "a: 1\n",
+    "stdout": "a: &x 1\n",
+    "stderr": "",
+    "exitCode": 0
+  },
+  {
+    "args": [
+      "--unwrapScalar=false",
+      ".a anchor = \"x\" | .a anchor = []"
+    ],
+    "input": "a: 1\n",
+    "stdout": "a: 1\n",
+    "stderr": "",
+    "exitCode": 0
+  },
+  {
+    "args": [
+      "--unwrapScalar=false",
+      ".a anchor = \"x\" | .a anchor = {}"
+    ],
+    "input": "a: 1\n",
+    "stdout": "",
+    "stderr": "Error: yaml: anchor value must contain valid characters only\n",
+    "exitCode": 1
+  },
+  {
+    "args": [
+      ".a anchor = 12"
+    ],
+    "input": "a: &old 1\n",
+    "stdout": "a: &12 1\n",
+    "stderr": "",
+    "exitCode": 0
+  },
+  {
+    "args": [
+      ".a anchor = true"
+    ],
+    "input": "a: &old 1\n",
+    "stdout": "a: &true 1\n",
+    "stderr": "",
+    "exitCode": 0
+  },
+  {
+    "args": [
+      ".a anchor = false"
+    ],
+    "input": "a: &old 1\n",
+    "stdout": "a: &false 1\n",
+    "stderr": "",
+    "exitCode": 0
+  },
+  {
+    "args": [
+      ".a anchor = null"
+    ],
+    "input": "a: &old 1\n",
+    "stdout": "a: &null 1\n",
+    "stderr": "",
+    "exitCode": 0
+  },
+  {
+    "args": [
+      ".a anchor = 0x10"
+    ],
+    "input": "a: &old 1\n",
+    "stdout": "a: &0x10 1\n",
+    "stderr": "",
+    "exitCode": 0
+  },
+  {
+    "args": [
+      ".a anchor = [\"x\"]"
+    ],
+    "input": "a: &old 1\n",
+    "stdout": "a: 1\n",
+    "stderr": "",
+    "exitCode": 0
+  },
+  {
+    "args": [
+      ".a anchor = {\"x\": 1}"
+    ],
+    "input": "a: &old 1\n",
+    "stdout": "a: 1\n",
+    "stderr": "",
+    "exitCode": 0
+  },
+  {
+    "args": [
+      ".a anchor = \"two words\""
+    ],
+    "input": "a: &old 1\n",
+    "stdout": "",
+    "stderr": "Error: yaml: anchor value must contain valid characters only\n",
+    "exitCode": 1
+  },
+  {
+    "args": [
+      ".a anchor = \"a,b\""
+    ],
+    "input": "a: &old 1\n",
+    "stdout": "",
+    "stderr": "Error: yaml: anchor value must contain valid characters only\n",
+    "exitCode": 1
+  },
+  {
+    "args": [
+      ".a anchor = \"a[b\""
+    ],
+    "input": "a: &old 1\n",
+    "stdout": "",
+    "stderr": "Error: yaml: anchor value must contain valid characters only\n",
+    "exitCode": 1
+  },
+  {
+    "args": [
+      "-ojson",
+      "-I0",
+      ".a anchor = \"two words\""
+    ],
+    "input": "a: 1\n",
+    "stdout": "{\"a\":1}\n",
+    "stderr": "",
+    "exitCode": 0
+  },
+  {
+    "args": [
+      "--unwrapScalar=false",
+      ".a anchor = \"a.b/c:d+e@f\""
+    ],
+    "input": "a: 1\n",
+    "stdout": "a: &a.b/c:d+e@f 1\n",
+    "stderr": "",
+    "exitCode": 0
+  },
+  {
+    "args": [
+      "--unwrapScalar=false",
+      ".a anchor = \"\u00e9\""
+    ],
+    "input": "a: 1\n",
+    "stdout": "",
+    "stderr": "Error: yaml: anchor value must contain valid characters only\n",
+    "exitCode": 1
+  },
+  {
+    "args": [
+      "--unwrapScalar=false",
+      ".a anchor = \"a\\tb\""
+    ],
+    "input": "a: 1\n",
+    "stdout": "",
+    "stderr": "Error: yaml: anchor value must contain valid characters only\n",
+    "exitCode": 1
+  },
+  {
+    "args": [
+      "--unwrapScalar=false",
+      ".a anchor = \"a\\u007fb\""
+    ],
+    "input": "a: 1\n",
+    "stdout": "a: &a\\u007fb 1\n",
+    "stderr": "",
+    "exitCode": 0
+  },
+  {
+    "args": [
+      "--unwrapScalar=false",
+      ".a[0:2] | . anchor = \"saved\" | anchor"
+    ],
+    "input": "a: {b: 1, c: 2}\n",
+    "stdout": "saved\n",
+    "stderr": "",
+    "exitCode": 0
+  },
+  {
+    "args": [
+      "--unwrapScalar=false",
+      ".missing anchor = \"saved\""
+    ],
+    "input": "a: 1\n",
+    "stdout": "a: 1\nmissing: &saved null\n",
+    "stderr": "",
+    "exitCode": 0
+  },
+  {
+    "args": [
+      "--unwrapScalar=false",
+      ".anchor = \"new\""
+    ],
+    "input": "anchor: old\n",
+    "stdout": "anchor: new\n",
+    "stderr": "",
+    "exitCode": 0
+  },
+  {
+    "args": [
+      "--unwrapScalar=false",
+      ".a anchor = \"new\" | .a | [., anchor, style, tag]"
+    ],
+    "input": "a: &old 1\n",
+    "stdout": "- &new 1\n- new\n- \"\"\n- '!!int'\n",
+    "stderr": "",
+    "exitCode": 0
+  },
+  {
+    "args": [
+      "-ojson",
+      "-I0",
+      ".a anchor = \"new\""
+    ],
+    "input": "a: &old 1\nb: *old\n",
+    "stdout": "{\"a\":1,\"b\":1}\n",
+    "stderr": "",
+    "exitCode": 0
+  },
+  {
+    "args": [
+      "-ojson",
+      "-I0",
+      ".a anchor = \"\""
+    ],
+    "input": "a: &old 1\nb: *old\n",
+    "stdout": "{\"a\":1,\"b\":1}\n",
+    "stderr": "",
+    "exitCode": 0
+  },
+  {
+    "args": [
+      "-ojson",
+      "-I0",
+      ".a anchor = \"new\" | .a = 2"
+    ],
+    "input": "a: &old 1\nb: *old\n",
+    "stdout": "{\"a\":2,\"b\":2}\n",
+    "stderr": "",
+    "exitCode": 0
+  },
+  {
+    "args": [
+      "-ojson",
+      "-I0",
+      ".c anchor = \"new\""
+    ],
+    "input": "a: &same 1\nb: *same\nc: &same 2\nd: *same\n",
+    "stdout": "{\"a\":1,\"b\":1,\"c\":2,\"d\":2}\n",
+    "stderr": "",
+    "exitCode": 0
+  },
+  {
+    "args": [
+      "--unwrapScalar=false",
+      "\"hello\\nthere\\n\" | . anchor = \"saved\""
+    ],
+    "input": "a: 1\n",
+    "exitCode": 0,
+    "stdout": "&saved |\n  hello\n  there\n",
+    "stderr": ""
+  },
+  {
+    "args": [
+      "--unwrapScalar=false",
+      "\"hello\\nthere\\n\" | tostring | . anchor = \"saved\""
+    ],
+    "input": "a: 1\n",
+    "exitCode": 0,
+    "stdout": "&saved |\n  hello\n  there\n",
+    "stderr": ""
+  },
+  {
+    "args": [
+      "--unwrapScalar=false",
+      ".a anchor = .c"
+    ],
+    "input": "a: 0\nb: &foo 9\nc: *foo\n",
+    "stdout": "a: &foo 0\nb: &foo 9\nc: *foo\n",
+    "stderr": "",
+    "exitCode": 0
+  },
+  {
+    "args": [
+      "--unwrapScalar=false",
+      ".c anchor |= . | .c | anchor"
+    ],
+    "input": "a: 0\nb: &foo 9\nc: *foo\n",
+    "stdout": "foo\n",
+    "stderr": "",
+    "exitCode": 0
+  }
+]

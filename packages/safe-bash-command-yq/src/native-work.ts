@@ -31,6 +31,7 @@ export function limitsFor(options: Partial<MikeLimits> = {}): MikeLimits {
 
 export class NativeWork {
   capturePositions = false;
+  readonly aliasTargets = new WeakMap<Node, Node>();
   readonly sourceParents = new WeakMap<Node, { parent: YAMLMap | YAMLSeq; key: Node | number; slot: number }>();
   readonly positions = new WeakMap<object, { line: number; column: number }>();
   readonly implicitTags = new WeakSet<object>();

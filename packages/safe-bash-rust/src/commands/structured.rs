@@ -6922,7 +6922,9 @@ fn jval_to_yaml(
                 };
                 format!("{}{text}\n", if float.tagged.get() { "!!float " } else { "" })
             } else {
-                let text = val.to_raw_string(true, false);
+                let text = style
+                    .and_then(|style| style.typed.as_ref())
+                    .map_or_else(|| val.to_raw_string(true, false), |(_, text)| text.clone());
                 match style.and_then(|style| style.quote.get()) {
                     Some(quote) => format!("{}\n", yq_yaml_string(&text, Some(quote), flow)),
                     None => format!("{text}\n"),

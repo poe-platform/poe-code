@@ -942,7 +942,8 @@ export class Evaluator {
         return left === right ? [...left] : [...left, ...right];
       }
       if (["=", "=c", "|=", "+=", "-=", "*="].includes(operator)) {
-        const attribute = expression.left.kind === "pipe" && expression.left.right.kind === "call" && ["tag", "style"].includes(expression.left.right.name) ? expression.left.right.name : undefined;
+        const attribute = expression.left.kind === "pipe" && expression.left.right.kind === "call" && ["tag", "style", "anchor"].includes(expression.left.right.name) ? expression.left.right.name : undefined;
+        if (expression.left.kind === "call" && expression.left.name === "anchor") throw new MikeError("'anchor' expects 2 args but there is 1");
         const lhs = attribute && expression.left.kind === "pipe" ? expression.left.left : expression.left;
         const targets = await next(lhs, inputs, true);
         const compound = ["+=", "-=", "*="].includes(operator);
@@ -973,6 +974,11 @@ export class Evaluator {
           const candidates = updates ?? (await next(expression.right, [target], false)).slice(0, 1);
           for (const candidate of candidates) {
             if (attribute) {
+              if (attribute === "anchor") {
+                const name = this.work.emptyMapLiterals.has(candidate.node) ? "{}" : yaml.isAlias(candidate.node) ? candidate.node.source : yaml.isScalar(candidate.node) ? scalarText(candidate.node, yaml) : "";
+                Object.assign(target.node, {anchor: name});
+                break;
+              }
               const text = String(value(candidate.node, yaml));
               if (attribute === "tag") {
                 if (!target.node.tag || this.work.implicitTags.has(target.node)) this.work.implicitTags.add(target.node);

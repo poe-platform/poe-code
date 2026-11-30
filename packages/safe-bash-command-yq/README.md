@@ -57,7 +57,9 @@ whether any result is neither `false` nor `null`.
 Selected YAML collections retain anchors and flow style. Replacing an anchored value keeps
 its anchor and updates aliases to that value; copying it into another field keeps
 the destination anchor. Use `explode(.)` to expand aliases and remove anchors, or
-`-P` to print a selected collection in block style.
+`-P` to print a selected collection in block style. Set or remove anchor metadata with
+`.a anchor = "name"` or `.a anchor = ""`; use `|=` to compute the name from the
+selected node. Renaming an anchor leaves existing alias names unchanged.
 Addition preserves a left-hand alias unchanged. A right-hand alias is appended as
 one sequence item, passes through a null left operand, or fails for scalar and map
 left operands. Use `explode(.)` before adding to the referenced values.

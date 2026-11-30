@@ -44,6 +44,26 @@ pub(super) struct Style {
 }
 
 impl Style {
+    pub fn validate_anchors(&self) -> Result<(), String> {
+        if self.alias.is_some() {
+            return Ok(());
+        }
+        if self.anchor.as_ref().is_some_and(|name| {
+            name.chars()
+                .any(|c| !c.is_ascii_graphic() || matches!(c, ',' | '[' | ']' | '{' | '}'))
+        }) {
+            return Err("yaml: anchor value must contain valid characters only".into());
+        }
+        for style in self
+            .children
+            .values()
+            .chain(self.keys.iter().filter_map(|key| key.style.as_ref()))
+        {
+            style.validate_anchors()?;
+        }
+        Ok(())
+    }
+
     pub fn with_name(
         source: Option<&Self>,
         value: &JVal,

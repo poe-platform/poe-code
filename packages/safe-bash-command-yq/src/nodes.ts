@@ -90,7 +90,9 @@ export function dereference(candidate: Candidate, yaml: YamlModule, work: Native
     work.alias();
     if (seen.has(node)) throw new MikeError("cyclic YAML alias");
     seen.add(node);
-    const resolved = node.resolve(candidate.document.doc);
+    let resolved = work.aliasTargets.get(node) ?? node.resolve(candidate.document.doc);
+    const edge = resolved && work.sourceParents.get(resolved);
+    if (edge) resolved = (yaml.isMap(edge.parent) ? edge.parent.items[edge.slot]!.value : edge.parent.items[edge.slot]) as Node;
     if (!resolved) throw new MikeError(`unknown anchor '${node.source}' referenced`);
     node = resolved;
   }
@@ -143,6 +145,8 @@ export async function cloneNode(node: Node, yaml: YamlModule, work: NativeWork):
     { const t = work.tick(); if (t) await t; }
     if (work.implicitTags.has(current.original)) work.implicitTags.add(current.cloned);
     if (work.emptyMapLiterals.has(current.original)) work.emptyMapLiterals.add(current.cloned);
+    const aliasTarget = work.aliasTargets.get(current.original);
+    if (aliasTarget) work.aliasTargets.set(current.cloned, aliasTarget);
     const position = work.positions.get(current.original);
     if (position) work.positions.set(current.cloned, position);
     const head = work.headComments.get(current.original);
@@ -474,7 +478,7 @@ export async function decodeDocuments(input: string | AsyncIterable<string>, fil
     await inspectNode(doc.contents, yaml, work, true);
     const source = sources.shift();
     if (format === "yaml") await recordHeadComments(doc.contents, source ? [...source.prefix, ...source.token.start] : [], documentCount === 0 ? text : undefined, yaml, work);
-    const anchors = new Set<string>();
+    const anchors = new Map<string, Node>();
     const pending: Node[] = [doc.contents];
     const emptyEntryComments: string[] = [];
     while (pending.length) {
@@ -601,10 +605,12 @@ export async function decodeDocuments(input: string | AsyncIterable<string>, fil
         }
         work.positions.set(node, position(offset));
       }
-      if ("anchor" in node && node.anchor) anchors.add(node.anchor);
+      if ("anchor" in node && node.anchor) anchors.set(node.anchor, node);
       if (yaml.isAlias(node)) {
         work.alias();
-        if (!anchors.has(node.source)) {
+        const target = anchors.get(node.source);
+        if (target) work.aliasTargets.set(node, target);
+        else {
           const location = position((node.range?.[0] ?? 0) + 1);
           throw new MikeError(`bad file '${filename}': yaml: line ${location.line}, column ${location.column}: unknown anchor '${node.source}' referenced`);
         }

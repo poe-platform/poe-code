@@ -269,7 +269,7 @@ export function compileExpression(source: string, security: { readonly disableEn
         }
         continue;
       }
-      if ((peek().text === "tag" || peek().text === "style") && minimum <= 3) {
+      if (["tag", "style", "anchor"].includes(peek().text) && minimum <= 3) {
         result = { kind: "pipe", operator: "|", left: result, right: { kind: "call", name: take().text, args: [] } }; continue;
       }
       if (peek().text === "as" && minimum <= 3) {

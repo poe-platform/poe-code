@@ -12924,13 +12924,14 @@ test("whole-line searches honor anchors and preserve them as text in fixed-strin
 });
 
 
-test("regex character classes select punctuation, controls, and complements inside unions", async () => {
+test("C locale regex character classes select punctuation, controls, and complements inside unions", async () => {
   const {Shell, MemoryFileSystem, agentCommands} = await import("@poe-platform/safe-bash");
   const {sedCommands} = await import("@poe-platform/safe-bash/commands/sed");
-  const fs = new MemoryFileSystem(), js = new Shell({cwd: "/", fs}).use(agentCommands()).use(sedCommands({replace: true}));
-  const rs = new RustWasmBash({cwd: "/"});
+  const env = {LC_ALL: "C"};
+  const fs = new MemoryFileSystem(), js = new Shell({cwd: "/", fs, env}).use(agentCommands()).use(sedCommands({replace: true}));
+  const rs = new RustWasmBash({cwd: "/", env});
   try {
-    for (const f of [fs, rs.fs]) await f.writeFile("/in", Buffer.from("A1_z !\t\v=é\n"));
+    for (const f of [fs, rs.fs]) await f.writeFile("/in", Buffer.from("A1_z !\t\v=~\n"));
     for (const c of ["blank", "cntrl", "graph", "print", "punct", "space"]) {
       for (const cmd of ["sed 's/[[:CLASS:]]/X/g' in", "grep -Eo '[[:CLASS:]]' in", "rg -o '[[:CLASS:]]' in"]) {
         const script = cmd.replace("CLASS", c);

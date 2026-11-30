@@ -1584,7 +1584,7 @@ impl<T: Iterator<Item = u16>, const UNICODE: bool> Scanner<T, UNICODE> {
                 ));
             }
 
-            if (self.mark.col as isize) < self.indent {
+            if !UNICODE && (self.mark.col as isize) < self.indent {
                 return Err(ScanError::new(
                     start_mark,
                     "invalid indentation in quoted scalar",

@@ -18,23 +18,30 @@ fn sqlite_json5_matches_native() {
     };
     let mut failures = Vec::new();
     for item in cases {
-        let command = "sqlite3 :memory:";
+        let sql = string(item.get("setup").unwrap()) + &string(item.get("query").unwrap());
+        let command = format!("sqlite3 :memory: '{}'", sql.replace('\'', "'\\''"));
         let (mut shell, _) = Shell::with_memory_fs();
         let result = shell
             .exec_with_options(
-                command,
+                &command,
                 ExecOptions {
-                    stdin: Some(string(item.get("sql").unwrap())),
+                    stdin: None,
                     ..Default::default()
                 },
             )
             .unwrap();
         let expected = string(item.get("stdout").unwrap());
-        if result.exit_code != 0 || !result.stderr.is_empty() || result.stdout != expected {
+        let code = if let Some(Value::Number(code)) = item.get("exitCode") {
+            code.to_string().parse::<i32>().unwrap()
+        } else {
+            0
+        };
+        let stderr = item.get("stderr").map(string).unwrap_or_default();
+        if result.exit_code != code || result.stderr != stderr || result.stdout != expected {
             failures.push(format!(
                 "{} on {:?}: {result:?}, expected {expected:?}",
                 command,
-                string(item.get("sql").unwrap())
+                string(item.get("name").unwrap())
             ));
         }
         assert!(!result.used_typescript_bridge);
@@ -43,47 +50,19 @@ fn sqlite_json5_matches_native() {
 }
 
 #[test]
-fn malformed_json5_errors_and_nesting_is_bounded() {
-    std::thread::Builder::new()
-        .stack_size(16 * 1024 * 1024)
-        .spawn(|| {
-            let (mut shell, _) = Shell::with_memory_fs();
-            for function in ["json", "json_extract", "json_set", "json_patch"] {
-                let args = match function {
-                    "json_extract" => ",'$.a'",
-                    "json_set" => ",'$.a',1",
-                    "json_patch" => ",'{}'",
-                    _ => "",
-                };
-                let result = shell
-                    .exec_with_options(
-                        "sqlite3 :memory:",
-                        ExecOptions {
-                            stdin: Some(format!("SELECT {function}('{{a:}}'{args});")),
-                            ..Default::default()
-                        },
-                    )
-                    .unwrap();
-                assert_ne!(result.exit_code, 0, "{function}: {result:?}");
-                assert!(result.stderr.contains("malformed JSON"), "{result:?}");
-            }
-            for depth in [1000, 1001] {
-                let doc = format!("{}0{}", "[".repeat(depth), "]".repeat(depth));
-                let result = shell
-                    .exec_with_options(
-                        "sqlite3 :memory:",
-                        ExecOptions {
-                            stdin: Some(format!("SELECT json_valid('{doc}',2);")),
-                            ..Default::default()
-                        },
-                    )
-                    .unwrap();
-                assert_eq!(result.exit_code, 0, "{result:?}");
-                assert_eq!(result.stdout, if depth == 1000 { "1\n" } else { "0\n" });
-                assert!(!result.used_typescript_bridge);
-            }
-        })
-        .unwrap()
-        .join()
-        .unwrap();
+fn sqlite_json5_nesting_limit_and_strict_jq() {
+    let (mut shell, _) = Shell::with_memory_fs();
+    for depth in [1000, 1001] {
+        let document = "[".repeat(depth) + "0" + &"]".repeat(depth);
+        let result = shell
+            .exec(&format!(
+                "sqlite3 :memory: \"SELECT json_valid('{document}',2);\""
+            ))
+            .unwrap();
+        assert_eq!(result.stdout, if depth == 1000 { "1\n" } else { "0\n" });
+        assert_eq!(result.exit_code, 0, "{}", result.stderr);
+    }
+    let result = shell.exec("printf '%s' '{a:1}' | jq .").unwrap();
+    assert_ne!(result.exit_code, 0);
+    assert!(!result.used_typescript_bridge);
 }

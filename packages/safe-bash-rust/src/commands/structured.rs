@@ -32865,34 +32865,41 @@ fn eval_sql_row_value(
     }
     if upper.starts_with("JSON(") && s.ends_with(')') {
         let doc_s = eval_sql_row_expr(&s[5..s.len() - 1], cols, metadata, row, tables)?;
-        return Ok(match sqlite_json::document(&doc_s)? {
-            Some(value) => sql_text_value(&value.to_json_string(true, false, 0)),
-            None => SQL_NULL.to_string(),
-        });
+        if doc_s == SQL_NULL {
+            return Ok(doc_s);
+        }
+        return Ok(sql_text_value(&sqlite_json::canonicalize(
+            sql_value_text(&doc_s),
+            true,
+            false,
+        )?));
     }
-
     if upper.starts_with("JSON_VALID(") && s.ends_with(')') {
         let args = split_top_level_comma(&s[11..s.len() - 1]);
-        if args.is_empty() || args.len() > 2 {
-            return Err("Error: wrong number of arguments to function json_valid()\n".into());
+        if !(1..=2).contains(&args.len()) {
+            return Err(
+                "Error: in prepare, wrong number of arguments to function json_valid()\n".into(),
+            );
         }
         let doc_s = eval_sql_row_expr(args[0], cols, metadata, row, tables)?;
-        let flags = if let Some(arg) = args.get(1) {
-            eval_sql_row_expr(arg, cols, metadata, row, tables)?
-                .parse::<u8>()
-                .unwrap_or(0)
-        } else {
-            1
-        };
+        let flags = args
+            .get(1)
+            .map(|arg| eval_sql_row_expr(arg, cols, metadata, row, tables))
+            .transpose()?
+            .unwrap_or_else(|| "1".into());
+        let flags = sql_value_text(&flags).trim().parse::<f64>().unwrap_or(0.0) as i64;
         if !(1..=15).contains(&flags) {
-            return Err("Error: stepping, FLAGS parameter to json_valid() must be between 1 and 15\n".into());
+            return Err(
+                "Error: stepping, FLAGS parameter to json_valid() must be between 1 and 15\n"
+                    .into(),
+            );
         }
         if doc_s == SQL_NULL {
-            return Ok(SQL_NULL.to_string());
+            return Ok(doc_s);
         }
         let valid = flags & 3 != 0
-            && sqlite_json5::parse(sql_value_text(&doc_s), flags & 2 != 0).is_ok();
-        return Ok(if valid { "1" } else { "0" }.to_string());
+            && sqlite_json::canonicalize(sql_value_text(&doc_s), flags & 2 != 0, false).is_ok();
+        return Ok(u8::from(valid).to_string());
     }
 
     if (upper.starts_with("JSON_SET(")

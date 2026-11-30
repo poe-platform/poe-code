@@ -1,5 +1,5 @@
 // Convert SQLite's JSON5 text to JSON without losing duplicate keys or number spelling.
-export function canonicalizeJson(text: string): string {
+export function canonicalizeJson(text: string, decode = false): string {
   let offset = 0;
   const fail = (): never => { throw new SyntaxError("stepping, malformed JSON"); };
   const space = (): void => {
@@ -25,7 +25,7 @@ export function canonicalizeJson(text: string): string {
       if (char.charCodeAt(0) < 32) { value += JSON.stringify(char).slice(1, -1); continue; }
       if (char !== "\\") { value += char === '"' ? '\\"' : char; continue; }
       const escape = text[offset++];
-      if (escape === "\n" || escape === "\r") {
+      if (escape === "\n" || escape === "\r" || escape === "\u2028" || escape === "\u2029") {
         if (escape === "\r" && text[offset] === "\n") offset++;
         continue;
       }
@@ -36,7 +36,7 @@ export function canonicalizeJson(text: string): string {
         value += escape === "u" ? `\\u${hex}` : `\\u00${hex}`;
         offset += length;
       } else if (escape === "'") value += "'";
-      else if (escape === "v") value += "\\u000b";
+      else if (escape === "v") value += decode ? "\\u000b" : "\\u0009";
       else if (escape === "0" && !/[0-9]/.test(text[offset] ?? "")) value += "\\u0000";
       else if (escape !== undefined && '\\"/bfnrt'.includes(escape)) value += "\\" + escape;
       else fail();
@@ -117,7 +117,7 @@ export class JsonNumber extends Number {
 }
 
 export function parseSqlJson(text: string): any {
-  const json = canonicalizeJson(text);
+  const json = canonicalizeJson(text, true);
   let offset = 0;
   const string = (): string => {
     const start = offset++;

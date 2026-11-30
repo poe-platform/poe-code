@@ -1,134 +1,2130 @@
 [
   {
-    "sql": "SELECT json_valid('{a:1,}'),json_valid('{a:1,}',2); SELECT json('{a:1,}'); SELECT key,value,type FROM json_each('{a:1,}'); SELECT key,type FROM json_tree('{a:1,}');",
-    "stdout": "0|1\n{\"a\":1}\na|1|integer\n|object\na|integer\n"
+    "name": "canonical {a:1,}",
+    "setup": "",
+    "query": "SELECT json('{a:1,}');",
+    "stdout": "{\"a\":1}\n",
+    "stderr": "",
+    "exitCode": 0
   },
   {
-    "sql": "SELECT json_valid('[/* comment */1,2,]'),json_valid('[/* comment */1,2,]',2); SELECT json('[/* comment */1,2,]'); SELECT key,value,type FROM json_each('[/* comment */1,2,]'); SELECT key,type FROM json_tree('[/* comment */1,2,]');",
-    "stdout": "0|1\n[1,2]\n0|1|integer\n1|2|integer\n|array\n0|integer\n1|integer\n"
+    "name": "valid {a:1,}",
+    "setup": "",
+    "query": "SELECT json_valid('{a:1,}'),json_valid('{a:1,}',1),json_valid('{a:1,}',2),json_valid('{a:1,}',3),json_valid('{a:1,}',4),json_valid('{a:1,}',6);",
+    "stdout": "0|0|1|1|0|1\n",
+    "stderr": "",
+    "exitCode": 0
   },
   {
-    "sql": "SELECT json_valid('{''a'':''hello'',}'),json_valid('{''a'':''hello'',}',2); SELECT json('{''a'':''hello'',}'); SELECT key,value,type FROM json_each('{''a'':''hello'',}'); SELECT key,type FROM json_tree('{''a'':''hello'',}');",
-    "stdout": "0|1\n{\"a\":\"hello\"}\na|hello|text\n|object\na|text\n"
+    "name": "each {a:1,}",
+    "setup": "",
+    "query": "SELECT key,value,type FROM json_each('{a:1,}') WHERE type NOT IN ('real');",
+    "stdout": "a|1|integer\n",
+    "stderr": "",
+    "exitCode": 0
   },
   {
-    "sql": "SELECT json_valid('{é:1,世界:2,$x:3,_x:4}'),json_valid('{é:1,世界:2,$x:3,_x:4}',2); SELECT json('{é:1,世界:2,$x:3,_x:4}'); SELECT key,value,type FROM json_each('{é:1,世界:2,$x:3,_x:4}'); SELECT key,type FROM json_tree('{é:1,世界:2,$x:3,_x:4}');",
-    "stdout": "0|1\n{\"é\":1,\"世界\":2,\"$x\":3,\"_x\":4}\né|1|integer\n世界|2|integer\n$x|3|integer\n_x|4|integer\n|object\né|integer\n世界|integer\n$x|integer\n_x|integer\n"
+    "name": "canonical [/* comment */1,2,]",
+    "setup": "",
+    "query": "SELECT json('[/* comment */1,2,]');",
+    "stdout": "[1,2]\n",
+    "stderr": "",
+    "exitCode": 0
   },
   {
-    "sql": "SELECT json_valid('[0x10,-0Xf,+12,.5,1.,2.e2,9007199254740993,1e0]'),json_valid('[0x10,-0Xf,+12,.5,1.,2.e2,9007199254740993,1e0]',2); SELECT json('[0x10,-0Xf,+12,.5,1.,2.e2,9007199254740993,1e0]'); SELECT key,value,type FROM json_each('[0x10,-0Xf,+12,.5,1.,2.e2,9007199254740993,1e0]'); SELECT key,type FROM json_tree('[0x10,-0Xf,+12,.5,1.,2.e2,9007199254740993,1e0]');",
-    "stdout": "0|1\n[16,-15,12,0.5,1.0,2.0e2,9007199254740993,1e0]\n0|16|integer\n1|-15|integer\n2|12|integer\n3|0.5|real\n4|1.0|real\n5|200.0|real\n6|9007199254740993|integer\n7|1.0|real\n|array\n0|integer\n1|integer\n2|integer\n3|real\n4|real\n5|real\n6|integer\n7|real\n"
+    "name": "valid [/* comment */1,2,]",
+    "setup": "",
+    "query": "SELECT json_valid('[/* comment */1,2,]'),json_valid('[/* comment */1,2,]',1),json_valid('[/* comment */1,2,]',2),json_valid('[/* comment */1,2,]',3),json_valid('[/* comment */1,2,]',4),json_valid('[/* comment */1,2,]',6);",
+    "stdout": "0|0|1|1|0|1\n",
+    "stderr": "",
+    "exitCode": 0
   },
   {
-    "sql": "SELECT json_valid('[Infinity,-Inf,inf,NaN,QNaN,sNaN]'),json_valid('[Infinity,-Inf,inf,NaN,QNaN,sNaN]',2); SELECT json('[Infinity,-Inf,inf,NaN,QNaN,sNaN]'); SELECT key,value,type FROM json_each('[Infinity,-Inf,inf,NaN,QNaN,sNaN]'); SELECT key,type FROM json_tree('[Infinity,-Inf,inf,NaN,QNaN,sNaN]');",
-    "stdout": "0|1\n[9e999,-9e999,9e999,null,null,null]\n0|Inf|real\n1|-Inf|real\n2|Inf|real\n3||null\n4||null\n5||null\n|array\n0|real\n1|real\n2|real\n3|null\n4|null\n5|null\n"
+    "name": "each [/* comment */1,2,]",
+    "setup": "",
+    "query": "SELECT key,value,type FROM json_each('[/* comment */1,2,]') WHERE type NOT IN ('real');",
+    "stdout": "0|1|integer\n1|2|integer\n",
+    "stderr": "",
+    "exitCode": 0
   },
   {
-    "sql": "SELECT json_valid('{a:\"\\x41\\v\\0\"}'),json_valid('{a:\"\\x41\\v\\0\"}',2),hex(json_extract('{a:\"\\x41\\v\\0\"}','$.a'));",
-    "stdout": "0|1|410B00\n"
+    "name": "canonical // line\n{a:1}//end",
+    "setup": "",
+    "query": "SELECT json('// line\n{a:1}//end');",
+    "stdout": "{\"a\":1}\n",
+    "stderr": "",
+    "exitCode": 0
   },
   {
-    "sql": "SELECT json_valid('{''a'':''line\\\nnext''}'),json_valid('{''a'':''line\\\nnext''}',2); SELECT json('{''a'':''line\\\nnext''}'); SELECT key,value,type FROM json_each('{''a'':''line\\\nnext''}'); SELECT key,type FROM json_tree('{''a'':''line\\\nnext''}');",
-    "stdout": "0|1\n{\"a\":\"linenext\"}\na|linenext|text\n|object\na|text\n"
+    "name": "valid // line\n{a:1}//end",
+    "setup": "",
+    "query": "SELECT json_valid('// line\n{a:1}//end'),json_valid('// line\n{a:1}//end',1),json_valid('// line\n{a:1}//end',2),json_valid('// line\n{a:1}//end',3),json_valid('// line\n{a:1}//end',4),json_valid('// line\n{a:1}//end',6);",
+    "stdout": "0|0|1|1|0|1\n",
+    "stderr": "",
+    "exitCode": 0
   },
   {
-    "sql": "SELECT json_valid('[1,// hi\n2]'),json_valid('[1,// hi\n2]',2); SELECT json('[1,// hi\n2]'); SELECT key,value,type FROM json_each('[1,// hi\n2]'); SELECT key,type FROM json_tree('[1,// hi\n2]');",
-    "stdout": "0|1\n[1,2]\n0|1|integer\n1|2|integer\n|array\n0|integer\n1|integer\n"
+    "name": "each // line\n{a:1}//end",
+    "setup": "",
+    "query": "SELECT key,value,type FROM json_each('// line\n{a:1}//end') WHERE type NOT IN ('real');",
+    "stdout": "a|1|integer\n",
+    "stderr": "",
+    "exitCode": 0
   },
   {
-    "sql": "SELECT json_valid('{a:[{b:true,},null,],}'),json_valid('{a:[{b:true,},null,],}',2); SELECT json('{a:[{b:true,},null,],}'); SELECT key,value,type FROM json_each('{a:[{b:true,},null,],}'); SELECT key,type FROM json_tree('{a:[{b:true,},null,],}');",
-    "stdout": "0|1\n{\"a\":[{\"b\":true},null]}\na|[{\"b\":true},null]|array\n|object\na|array\n0|object\nb|true\n1|null\n"
+    "name": "canonical {'a':'hello','b':'line\\\ncontinued'}",
+    "setup": "",
+    "query": "SELECT json('{''a'':''hello'',''b'':''line\\\ncontinued''}');",
+    "stdout": "{\"a\":\"hello\",\"b\":\"linecontinued\"}\n",
+    "stderr": "",
+    "exitCode": 0
   },
   {
-    "sql": "SELECT json_valid('[1,,2]'),json_valid('[1,,2]',2);",
-    "stdout": "0|0\n"
+    "name": "valid {'a':'hello','b':'line\\\ncontinued'}",
+    "setup": "",
+    "query": "SELECT json_valid('{''a'':''hello'',''b'':''line\\\ncontinued''}'),json_valid('{''a'':''hello'',''b'':''line\\\ncontinued''}',1),json_valid('{''a'':''hello'',''b'':''line\\\ncontinued''}',2),json_valid('{''a'':''hello'',''b'':''line\\\ncontinued''}',3),json_valid('{''a'':''hello'',''b'':''line\\\ncontinued''}',4),json_valid('{''a'':''hello'',''b'':''line\\\ncontinued''}',6);",
+    "stdout": "0|0|1|1|0|1\n",
+    "stderr": "",
+    "exitCode": 0
   },
   {
-    "sql": "SELECT json_valid('01'),json_valid('01',2);",
-    "stdout": "0|0\n"
+    "name": "each {'a':'hello','b':'line\\\ncontinued'}",
+    "setup": "",
+    "query": "SELECT key,value,type FROM json_each('{''a'':''hello'',''b'':''line\\\ncontinued''}') WHERE type NOT IN ('real');",
+    "stdout": "a|hello|text\nb|linecontinued|text\n",
+    "stderr": "",
+    "exitCode": 0
   },
   {
-    "sql": "SELECT json_valid('+NaN'),json_valid('+NaN',2);",
-    "stdout": "0|0\n"
+    "name": "canonical {\u00e9:1,\u4e2d\u6587:2,$key:3,_k9:4}",
+    "setup": "",
+    "query": "SELECT json('{\u00e9:1,\u4e2d\u6587:2,$key:3,_k9:4}');",
+    "stdout": "{\"\u00e9\":1,\"\u4e2d\u6587\":2,\"$key\":3,\"_k9\":4}\n",
+    "stderr": "",
+    "exitCode": 0
   },
   {
-    "sql": "SELECT json_valid('0x'),json_valid('0x',2);",
-    "stdout": "0|0\n"
+    "name": "valid {\u00e9:1,\u4e2d\u6587:2,$key:3,_k9:4}",
+    "setup": "",
+    "query": "SELECT json_valid('{\u00e9:1,\u4e2d\u6587:2,$key:3,_k9:4}'),json_valid('{\u00e9:1,\u4e2d\u6587:2,$key:3,_k9:4}',1),json_valid('{\u00e9:1,\u4e2d\u6587:2,$key:3,_k9:4}',2),json_valid('{\u00e9:1,\u4e2d\u6587:2,$key:3,_k9:4}',3),json_valid('{\u00e9:1,\u4e2d\u6587:2,$key:3,_k9:4}',4),json_valid('{\u00e9:1,\u4e2d\u6587:2,$key:3,_k9:4}',6);",
+    "stdout": "0|0|1|1|0|1\n",
+    "stderr": "",
+    "exitCode": 0
   },
   {
-    "sql": "SELECT json_valid('[1] [2]'),json_valid('[1] [2]',2);",
-    "stdout": "0|0\n"
+    "name": "each {\u00e9:1,\u4e2d\u6587:2,$key:3,_k9:4}",
+    "setup": "",
+    "query": "SELECT key,value,type FROM json_each('{\u00e9:1,\u4e2d\u6587:2,$key:3,_k9:4}') WHERE type NOT IN ('real');",
+    "stdout": "\u00e9|1|integer\n\u4e2d\u6587|2|integer\n$key|3|integer\n_k9|4|integer\n",
+    "stderr": "",
+    "exitCode": 0
   },
   {
-    "sql": "SELECT json_valid('/* unclosed'),json_valid('/* unclosed',2);",
-    "stdout": "0|0\n"
+    "name": "canonical {\\u0061:'\\u0062',x:'\\x41',v:'\\v',zero:'\\0',slash:'\\/',quote:'\\''}",
+    "setup": "",
+    "query": "SELECT json('{\\u0061:''\\u0062'',x:''\\x41'',v:''\\v'',zero:''\\0'',slash:''\\/'',quote:''\\''''}');",
+    "stdout": "{\"\\u0061\":\"\\u0062\",\"x\":\"\\u0041\",\"v\":\"\\u0009\",\"zero\":\"\\u0000\",\"slash\":\"\\/\",\"quote\":\"'\"}\n",
+    "stderr": "",
+    "exitCode": 0
   },
   {
-    "sql": "SELECT json_valid('{a:}'),json_valid('{a:}',2);",
-    "stdout": "0|0\n"
+    "name": "valid {\\u0061:'\\u0062',x:'\\x41',v:'\\v',zero:'\\0',slash:'\\/',quote:'\\''}",
+    "setup": "",
+    "query": "SELECT json_valid('{\\u0061:''\\u0062'',x:''\\x41'',v:''\\v'',zero:''\\0'',slash:''\\/'',quote:''\\''''}'),json_valid('{\\u0061:''\\u0062'',x:''\\x41'',v:''\\v'',zero:''\\0'',slash:''\\/'',quote:''\\''''}',1),json_valid('{\\u0061:''\\u0062'',x:''\\x41'',v:''\\v'',zero:''\\0'',slash:''\\/'',quote:''\\''''}',2),json_valid('{\\u0061:''\\u0062'',x:''\\x41'',v:''\\v'',zero:''\\0'',slash:''\\/'',quote:''\\''''}',3),json_valid('{\\u0061:''\\u0062'',x:''\\x41'',v:''\\v'',zero:''\\0'',slash:''\\/'',quote:''\\''''}',4),json_valid('{\\u0061:''\\u0062'',x:''\\x41'',v:''\\v'',zero:''\\0'',slash:''\\/'',quote:''\\''''}',6);",
+    "stdout": "0|0|1|1|0|1\n",
+    "stderr": "",
+    "exitCode": 0
   },
   {
-    "sql": "SELECT json_valid('[1e]'),json_valid('[1e]',2);",
-    "stdout": "0|0\n"
+    "name": "each {\\u0061:'\\u0062',x:'\\x41',v:'\\v',zero:'\\0',slash:'\\/',quote:'\\''}",
+    "setup": "",
+    "query": "SELECT key,value,type FROM json_each('{\\u0061:''\\u0062'',x:''\\x41'',v:''\\v'',zero:''\\0'',slash:''\\/'',quote:''\\''''}') WHERE type NOT IN ('real');",
+    "stdout": "a|b|text\nx|A|text\nv|\u000b|text\nzero||text\nslash|/|text\nquote|'|text\n",
+    "stderr": "",
+    "exitCode": 0
   },
   {
-    "sql": "SELECT json_valid('{\"a\":\"bad\\q\"}'),json_valid('{\"a\":\"bad\\q\"}',2);",
-    "stdout": "0|0\n"
+    "name": "canonical [0x10,-0x20,+0Xff,+2,.5,-.5,2.,2.e+2,9007199254740993]",
+    "setup": "",
+    "query": "SELECT json('[0x10,-0x20,+0Xff,+2,.5,-.5,2.,2.e+2,9007199254740993]');",
+    "stdout": "[16,-32,255,2,0.5,-0.5,2.0,2.0e+2,9007199254740993]\n",
+    "stderr": "",
+    "exitCode": 0
   },
   {
-    "sql": "SELECT json_valid('{\"a\":\"bad\ny\"}'),json_valid('{\"a\":\"bad\ny\"}',2); SELECT json('{\"a\":\"bad\ny\"}'); SELECT key,value,type FROM json_each('{\"a\":\"bad\ny\"}'); SELECT key,type FROM json_tree('{\"a\":\"bad\ny\"}');",
-    "stdout": "0|1\n{\"a\":\"bad\\ny\"}\na|bad\ny|text\n|object\na|text\n"
+    "name": "valid [0x10,-0x20,+0Xff,+2,.5,-.5,2.,2.e+2,9007199254740993]",
+    "setup": "",
+    "query": "SELECT json_valid('[0x10,-0x20,+0Xff,+2,.5,-.5,2.,2.e+2,9007199254740993]'),json_valid('[0x10,-0x20,+0Xff,+2,.5,-.5,2.,2.e+2,9007199254740993]',1),json_valid('[0x10,-0x20,+0Xff,+2,.5,-.5,2.,2.e+2,9007199254740993]',2),json_valid('[0x10,-0x20,+0Xff,+2,.5,-.5,2.,2.e+2,9007199254740993]',3),json_valid('[0x10,-0x20,+0Xff,+2,.5,-.5,2.,2.e+2,9007199254740993]',4),json_valid('[0x10,-0x20,+0Xff,+2,.5,-.5,2.,2.e+2,9007199254740993]',6);",
+    "stdout": "0|0|1|1|0|1\n",
+    "stderr": "",
+    "exitCode": 0
   },
   {
-    "sql": "CREATE TABLE t(doc); INSERT INTO t VALUES('{a:[1,2,],}'); SELECT json_extract(doc,'$.a[1]'),json_type(doc,'$.a') FROM t; UPDATE t SET doc=json_set(doc,'$.b',3); SELECT doc FROM t; SELECT json_remove('{a:1,b:2,}','$.a'); SELECT json_patch('{a:1,}','{b:2,}');",
-    "stdout": "2|array\n{\"a\":[1,2],\"b\":3}\n{\"b\":2}\n{\"a\":1,\"b\":2}\n"
+    "name": "each [0x10,-0x20,+0Xff,+2,.5,-.5,2.,2.e+2,9007199254740993]",
+    "setup": "",
+    "query": "SELECT key,value,type FROM json_each('[0x10,-0x20,+0Xff,+2,.5,-.5,2.,2.e+2,9007199254740993]') WHERE type NOT IN ('real');",
+    "stdout": "0|16|integer\n1|-32|integer\n2|255|integer\n3|2|integer\n8|9007199254740993|integer\n",
+    "stderr": "",
+    "exitCode": 0
   },
   {
-    "sql": "SELECT json_valid('[0,-0,1.00,1E+02,9007199254740993]'),json_valid('[0,-0,1.00,1E+02,9007199254740993]',2);",
-    "stdout": "1|1\n"
+    "name": "canonical [Infinity,-Inf,NaN,QNaN,sNaN]",
+    "setup": "",
+    "query": "SELECT json('[Infinity,-Inf,NaN,QNaN,sNaN]');",
+    "stdout": "[9e999,-9e999,null,null,null]\n",
+    "stderr": "",
+    "exitCode": 0
   },
   {
-    "sql": "SELECT json_valid('{a:1,a:2}'),json_valid('{a:1,a:2}',2);",
-    "stdout": "0|1\n"
+    "name": "valid [Infinity,-Inf,NaN,QNaN,sNaN]",
+    "setup": "",
+    "query": "SELECT json_valid('[Infinity,-Inf,NaN,QNaN,sNaN]'),json_valid('[Infinity,-Inf,NaN,QNaN,sNaN]',1),json_valid('[Infinity,-Inf,NaN,QNaN,sNaN]',2),json_valid('[Infinity,-Inf,NaN,QNaN,sNaN]',3),json_valid('[Infinity,-Inf,NaN,QNaN,sNaN]',4),json_valid('[Infinity,-Inf,NaN,QNaN,sNaN]',6);",
+    "stdout": "0|0|1|1|0|1\n",
+    "stderr": "",
+    "exitCode": 0
   },
   {
-    "sql": "SELECT json_valid('{a:\"\\u0041\\uD83D\\uDE00\"}'),json_valid('{a:\"\\u0041\\uD83D\\uDE00\"}',2); SELECT hex(json_extract('{a:\"\\u0041\\uD83D\\uDE00\"}','$.a'));",
-    "stdout": "0|1\n41F09F9880\n"
+    "name": "each [Infinity,-Inf,NaN,QNaN,sNaN]",
+    "setup": "",
+    "query": "SELECT key,value,type FROM json_each('[Infinity,-Inf,NaN,QNaN,sNaN]') WHERE type NOT IN ('real');",
+    "stdout": "2||null\n3||null\n4||null\n",
+    "stderr": "",
+    "exitCode": 0
   },
   {
-    "sql": "SELECT json_valid('[1,]'),json_valid('[1,]',2);",
-    "stdout": "0|1\n"
+    "name": "canonical {\"x\":1.00,\"y\":1e+02,\"z\":-0}",
+    "setup": "",
+    "query": "SELECT json('{\"x\":1.00,\"y\":1e+02,\"z\":-0}');",
+    "stdout": "{\"x\":1.00,\"y\":1e+02,\"z\":-0}\n",
+    "stderr": "",
+    "exitCode": 0
   },
   {
-    "sql": "SELECT json_valid('[truefalse]'),json_valid('[truefalse]',2);",
-    "stdout": "0|0\n"
+    "name": "valid {\"x\":1.00,\"y\":1e+02,\"z\":-0}",
+    "setup": "",
+    "query": "SELECT json_valid('{\"x\":1.00,\"y\":1e+02,\"z\":-0}'),json_valid('{\"x\":1.00,\"y\":1e+02,\"z\":-0}',1),json_valid('{\"x\":1.00,\"y\":1e+02,\"z\":-0}',2),json_valid('{\"x\":1.00,\"y\":1e+02,\"z\":-0}',3),json_valid('{\"x\":1.00,\"y\":1e+02,\"z\":-0}',4),json_valid('{\"x\":1.00,\"y\":1e+02,\"z\":-0}',6);",
+    "stdout": "1|1|1|1|0|1\n",
+    "stderr": "",
+    "exitCode": 0
   },
   {
-    "sql": "SELECT json_valid('\"\\01\"'),json_valid('\"\\01\"',2);",
-    "stdout": "0|0\n"
+    "name": "each {\"x\":1.00,\"y\":1e+02,\"z\":-0}",
+    "setup": "",
+    "query": "SELECT key,value,type FROM json_each('{\"x\":1.00,\"y\":1e+02,\"z\":-0}') WHERE type NOT IN ('real');",
+    "stdout": "z|0|integer\n",
+    "stderr": "",
+    "exitCode": 0
   },
   {
-    "sql": "SELECT json_valid('\"bad\\x0g\"'),json_valid('\"bad\\x0g\"',2);",
-    "stdout": "0|0\n"
+    "name": "canonical {a:[1,{b:true},null],c:false}",
+    "setup": "",
+    "query": "SELECT json('{a:[1,{b:true},null],c:false}');",
+    "stdout": "{\"a\":[1,{\"b\":true},null],\"c\":false}\n",
+    "stderr": "",
+    "exitCode": 0
   },
   {
-    "sql": "SELECT json_valid('[1,2]'),json_valid('[1,2]',2);",
-    "stdout": "0|0\n"
+    "name": "valid {a:[1,{b:true},null],c:false}",
+    "setup": "",
+    "query": "SELECT json_valid('{a:[1,{b:true},null],c:false}'),json_valid('{a:[1,{b:true},null],c:false}',1),json_valid('{a:[1,{b:true},null],c:false}',2),json_valid('{a:[1,{b:true},null],c:false}',3),json_valid('{a:[1,{b:true},null],c:false}',4),json_valid('{a:[1,{b:true},null],c:false}',6);",
+    "stdout": "0|0|1|1|0|1\n",
+    "stderr": "",
+    "exitCode": 0
   },
   {
-    "sql": "SELECT json_valid('[+Infinity,-infinity,SNaN]'),json_valid('[+Infinity,-infinity,SNaN]',2);",
-    "stdout": "0|1\n"
+    "name": "each {a:[1,{b:true},null],c:false}",
+    "setup": "",
+    "query": "SELECT key,value,type FROM json_each('{a:[1,{b:true},null],c:false}') WHERE type NOT IN ('real');",
+    "stdout": "a|[1,{\"b\":true},null]|array\nc|0|false\n",
+    "stderr": "",
+    "exitCode": 0
   },
   {
-    "sql": "SELECT json_valid('[0x10000000000000000]'),json_valid('[0x10000000000000000]',2);",
-    "stdout": "0|1\n"
+    "name": "tree",
+    "setup": "",
+    "query": "SELECT key,value,type FROM json_tree('{a:[1,2,],b:{c:3,},}') WHERE type NOT IN ('array','object');",
+    "stdout": "0|1|integer\n1|2|integer\nc|3|integer\n",
+    "stderr": "",
+    "exitCode": 0
   },
   {
-    "sql": "SELECT json_valid(NULL),json_valid(NULL,2),json_valid('{a:1}',1),json_valid('{a:1}',3),json_valid('{}',1),json_valid('{}',4);",
-    "stdout": "||0|1|1|0\n"
+    "name": "scalars",
+    "setup": "",
+    "query": "SELECT json_extract('{a:1,}','$.a'),json_type('{a:1,}','$.a'),json_array_length('{a:[1,2,]}','$.a'),'{a:1}' -> '$.a','{a:1}' ->> '$.a';",
+    "stdout": "1|integer|2|1|1\n",
+    "stderr": "",
+    "exitCode": 0
   },
   {
-    "sql": "SELECT json_extract('{a:1,}','$.a'),json_array_length('[1,2,]'),json_type('{a:1,}','$.a');",
-    "stdout": "1|2|integer\n"
+    "name": "mutation",
+    "setup": "",
+    "query": "SELECT json_set('{a:Inf}', '$.b', 1),json_insert('{a:1,}', '$.b', json('{c:2}')),json_replace('{a:1}', '$.a', 2),json_remove('{a:1,b:2}', '$.a'),json_patch('{a:Inf}', '{b:NaN}'),json_extract('{a:Inf,b:-Inf}', '$.a', '$.b');",
+    "stdout": "{\"a\":9e999,\"b\":1}|{\"a\":1,\"b\":{\"c\":2}}|{\"a\":2}|{\"b\":2}|{\"a\":9e999}|[9e999,-9e999]\n",
+    "stderr": "",
+    "exitCode": 0
+  },
+  {
+    "name": "stored",
+    "setup": "CREATE TABLE docs(doc TEXT);INSERT INTO docs VALUES('{a:9007199254740993,}');",
+    "query": "SELECT json_extract(doc,'$.a'),json_type(doc,'$.a'),json_set(doc,'$.b',2) FROM docs;",
+    "stdout": "9007199254740993|integer|{\"a\":9007199254740993,\"b\":2}\n",
+    "stderr": "",
+    "exitCode": 0
+  },
+  {
+    "name": "stored each",
+    "setup": "DROP TABLE IF EXISTS docs;CREATE TABLE docs(doc TEXT);INSERT INTO docs VALUES('{a:9007199254740993,}');",
+    "query": "SELECT key,value,type FROM docs,json_each(docs.doc);",
+    "stdout": "a|9007199254740993|integer\n",
+    "stderr": "",
+    "exitCode": 0
+  },
+  {
+    "name": "valid malformed/extended \"\\q\"",
+    "setup": "",
+    "query": "SELECT json_valid('\"\\q\"'),json_valid('\"\\q\"',2);",
+    "stdout": "0|0\n",
+    "stderr": "",
+    "exitCode": 0
+  },
+  {
+    "name": "reject json('\"\\q\"')",
+    "setup": "",
+    "query": "SELECT json('\"\\q\"');",
+    "stdout": "",
+    "stderr": "Error: stepping, malformed JSON\n",
+    "exitCode": 1
+  },
+  {
+    "name": "reject json_extract('\"\\q\"','$')",
+    "setup": "",
+    "query": "SELECT json_extract('\"\\q\"','$');",
+    "stdout": "",
+    "stderr": "Error: stepping, malformed JSON\n",
+    "exitCode": 1
+  },
+  {
+    "name": "reject json_set('\"\\q\"','$.x',1)",
+    "setup": "",
+    "query": "SELECT json_set('\"\\q\"','$.x',1);",
+    "stdout": "",
+    "stderr": "Error: stepping, malformed JSON\n",
+    "exitCode": 1
+  },
+  {
+    "name": "reject json_type('\"\\q\"')",
+    "setup": "",
+    "query": "SELECT json_type('\"\\q\"');",
+    "stdout": "",
+    "stderr": "Error: stepping, malformed JSON\n",
+    "exitCode": 1
+  },
+  {
+    "name": "reject json_array_length('\"\\q\"')",
+    "setup": "",
+    "query": "SELECT json_array_length('\"\\q\"');",
+    "stdout": "",
+    "stderr": "Error: stepping, malformed JSON\n",
+    "exitCode": 1
+  },
+  {
+    "name": "reject json_insert('\"\\q\"','$.x',1)",
+    "setup": "",
+    "query": "SELECT json_insert('\"\\q\"','$.x',1);",
+    "stdout": "",
+    "stderr": "Error: stepping, malformed JSON\n",
+    "exitCode": 1
+  },
+  {
+    "name": "reject json_replace('\"\\q\"','$.x',1)",
+    "setup": "",
+    "query": "SELECT json_replace('\"\\q\"','$.x',1);",
+    "stdout": "",
+    "stderr": "Error: stepping, malformed JSON\n",
+    "exitCode": 1
+  },
+  {
+    "name": "reject json_remove('\"\\q\"','$.x')",
+    "setup": "",
+    "query": "SELECT json_remove('\"\\q\"','$.x');",
+    "stdout": "",
+    "stderr": "Error: stepping, malformed JSON\n",
+    "exitCode": 1
+  },
+  {
+    "name": "reject json_patch('\"\\q\"','{}')",
+    "setup": "",
+    "query": "SELECT json_patch('\"\\q\"','{}');",
+    "stdout": "",
+    "stderr": "Error: stepping, malformed JSON\n",
+    "exitCode": 1
+  },
+  {
+    "name": "reject '\"\\q\"' -> '$'",
+    "setup": "",
+    "query": "SELECT '\"\\q\"' -> '$';",
+    "stdout": "",
+    "stderr": "Error: stepping, malformed JSON\n",
+    "exitCode": 1
+  },
+  {
+    "name": "reject '\"\\q\"' ->> '$'",
+    "setup": "",
+    "query": "SELECT '\"\\q\"' ->> '$';",
+    "stdout": "",
+    "stderr": "Error: stepping, malformed JSON\n",
+    "exitCode": 1
+  },
+  {
+    "name": "valid malformed/extended [1,,2]",
+    "setup": "",
+    "query": "SELECT json_valid('[1,,2]'),json_valid('[1,,2]',2);",
+    "stdout": "0|0\n",
+    "stderr": "",
+    "exitCode": 0
+  },
+  {
+    "name": "reject json('[1,,2]')",
+    "setup": "",
+    "query": "SELECT json('[1,,2]');",
+    "stdout": "",
+    "stderr": "Error: stepping, malformed JSON\n",
+    "exitCode": 1
+  },
+  {
+    "name": "reject json_extract('[1,,2]','$')",
+    "setup": "",
+    "query": "SELECT json_extract('[1,,2]','$');",
+    "stdout": "",
+    "stderr": "Error: stepping, malformed JSON\n",
+    "exitCode": 1
+  },
+  {
+    "name": "reject json_set('[1,,2]','$.x',1)",
+    "setup": "",
+    "query": "SELECT json_set('[1,,2]','$.x',1);",
+    "stdout": "",
+    "stderr": "Error: stepping, malformed JSON\n",
+    "exitCode": 1
+  },
+  {
+    "name": "reject json_type('[1,,2]')",
+    "setup": "",
+    "query": "SELECT json_type('[1,,2]');",
+    "stdout": "",
+    "stderr": "Error: stepping, malformed JSON\n",
+    "exitCode": 1
+  },
+  {
+    "name": "reject json_array_length('[1,,2]')",
+    "setup": "",
+    "query": "SELECT json_array_length('[1,,2]');",
+    "stdout": "",
+    "stderr": "Error: stepping, malformed JSON\n",
+    "exitCode": 1
+  },
+  {
+    "name": "reject json_insert('[1,,2]','$.x',1)",
+    "setup": "",
+    "query": "SELECT json_insert('[1,,2]','$.x',1);",
+    "stdout": "",
+    "stderr": "Error: stepping, malformed JSON\n",
+    "exitCode": 1
+  },
+  {
+    "name": "reject json_replace('[1,,2]','$.x',1)",
+    "setup": "",
+    "query": "SELECT json_replace('[1,,2]','$.x',1);",
+    "stdout": "",
+    "stderr": "Error: stepping, malformed JSON\n",
+    "exitCode": 1
+  },
+  {
+    "name": "reject json_remove('[1,,2]','$.x')",
+    "setup": "",
+    "query": "SELECT json_remove('[1,,2]','$.x');",
+    "stdout": "",
+    "stderr": "Error: stepping, malformed JSON\n",
+    "exitCode": 1
+  },
+  {
+    "name": "reject json_patch('[1,,2]','{}')",
+    "setup": "",
+    "query": "SELECT json_patch('[1,,2]','{}');",
+    "stdout": "",
+    "stderr": "Error: stepping, malformed JSON\n",
+    "exitCode": 1
+  },
+  {
+    "name": "reject '[1,,2]' -> '$'",
+    "setup": "",
+    "query": "SELECT '[1,,2]' -> '$';",
+    "stdout": "",
+    "stderr": "Error: stepping, malformed JSON\n",
+    "exitCode": 1
+  },
+  {
+    "name": "reject '[1,,2]' ->> '$'",
+    "setup": "",
+    "query": "SELECT '[1,,2]' ->> '$';",
+    "stdout": "",
+    "stderr": "Error: stepping, malformed JSON\n",
+    "exitCode": 1
+  },
+  {
+    "name": "valid malformed/extended {a:01}",
+    "setup": "",
+    "query": "SELECT json_valid('{a:01}'),json_valid('{a:01}',2);",
+    "stdout": "0|0\n",
+    "stderr": "",
+    "exitCode": 0
+  },
+  {
+    "name": "reject json('{a:01}')",
+    "setup": "",
+    "query": "SELECT json('{a:01}');",
+    "stdout": "",
+    "stderr": "Error: stepping, malformed JSON\n",
+    "exitCode": 1
+  },
+  {
+    "name": "reject json_extract('{a:01}','$')",
+    "setup": "",
+    "query": "SELECT json_extract('{a:01}','$');",
+    "stdout": "",
+    "stderr": "Error: stepping, malformed JSON\n",
+    "exitCode": 1
+  },
+  {
+    "name": "reject json_set('{a:01}','$.x',1)",
+    "setup": "",
+    "query": "SELECT json_set('{a:01}','$.x',1);",
+    "stdout": "",
+    "stderr": "Error: stepping, malformed JSON\n",
+    "exitCode": 1
+  },
+  {
+    "name": "reject json_type('{a:01}')",
+    "setup": "",
+    "query": "SELECT json_type('{a:01}');",
+    "stdout": "",
+    "stderr": "Error: stepping, malformed JSON\n",
+    "exitCode": 1
+  },
+  {
+    "name": "reject json_array_length('{a:01}')",
+    "setup": "",
+    "query": "SELECT json_array_length('{a:01}');",
+    "stdout": "",
+    "stderr": "Error: stepping, malformed JSON\n",
+    "exitCode": 1
+  },
+  {
+    "name": "reject json_insert('{a:01}','$.x',1)",
+    "setup": "",
+    "query": "SELECT json_insert('{a:01}','$.x',1);",
+    "stdout": "",
+    "stderr": "Error: stepping, malformed JSON\n",
+    "exitCode": 1
+  },
+  {
+    "name": "reject json_replace('{a:01}','$.x',1)",
+    "setup": "",
+    "query": "SELECT json_replace('{a:01}','$.x',1);",
+    "stdout": "",
+    "stderr": "Error: stepping, malformed JSON\n",
+    "exitCode": 1
+  },
+  {
+    "name": "reject json_remove('{a:01}','$.x')",
+    "setup": "",
+    "query": "SELECT json_remove('{a:01}','$.x');",
+    "stdout": "",
+    "stderr": "Error: stepping, malformed JSON\n",
+    "exitCode": 1
+  },
+  {
+    "name": "reject json_patch('{a:01}','{}')",
+    "setup": "",
+    "query": "SELECT json_patch('{a:01}','{}');",
+    "stdout": "",
+    "stderr": "Error: stepping, malformed JSON\n",
+    "exitCode": 1
+  },
+  {
+    "name": "reject '{a:01}' -> '$'",
+    "setup": "",
+    "query": "SELECT '{a:01}' -> '$';",
+    "stdout": "",
+    "stderr": "Error: stepping, malformed JSON\n",
+    "exitCode": 1
+  },
+  {
+    "name": "reject '{a:01}' ->> '$'",
+    "setup": "",
+    "query": "SELECT '{a:01}' ->> '$';",
+    "stdout": "",
+    "stderr": "Error: stepping, malformed JSON\n",
+    "exitCode": 1
+  },
+  {
+    "name": "valid malformed/extended {a:}",
+    "setup": "",
+    "query": "SELECT json_valid('{a:}'),json_valid('{a:}',2);",
+    "stdout": "0|0\n",
+    "stderr": "",
+    "exitCode": 0
+  },
+  {
+    "name": "reject json('{a:}')",
+    "setup": "",
+    "query": "SELECT json('{a:}');",
+    "stdout": "",
+    "stderr": "Error: stepping, malformed JSON\n",
+    "exitCode": 1
+  },
+  {
+    "name": "reject json_extract('{a:}','$')",
+    "setup": "",
+    "query": "SELECT json_extract('{a:}','$');",
+    "stdout": "",
+    "stderr": "Error: stepping, malformed JSON\n",
+    "exitCode": 1
+  },
+  {
+    "name": "reject json_set('{a:}','$.x',1)",
+    "setup": "",
+    "query": "SELECT json_set('{a:}','$.x',1);",
+    "stdout": "",
+    "stderr": "Error: stepping, malformed JSON\n",
+    "exitCode": 1
+  },
+  {
+    "name": "reject json_type('{a:}')",
+    "setup": "",
+    "query": "SELECT json_type('{a:}');",
+    "stdout": "",
+    "stderr": "Error: stepping, malformed JSON\n",
+    "exitCode": 1
+  },
+  {
+    "name": "reject json_array_length('{a:}')",
+    "setup": "",
+    "query": "SELECT json_array_length('{a:}');",
+    "stdout": "",
+    "stderr": "Error: stepping, malformed JSON\n",
+    "exitCode": 1
+  },
+  {
+    "name": "reject json_insert('{a:}','$.x',1)",
+    "setup": "",
+    "query": "SELECT json_insert('{a:}','$.x',1);",
+    "stdout": "",
+    "stderr": "Error: stepping, malformed JSON\n",
+    "exitCode": 1
+  },
+  {
+    "name": "reject json_replace('{a:}','$.x',1)",
+    "setup": "",
+    "query": "SELECT json_replace('{a:}','$.x',1);",
+    "stdout": "",
+    "stderr": "Error: stepping, malformed JSON\n",
+    "exitCode": 1
+  },
+  {
+    "name": "reject json_remove('{a:}','$.x')",
+    "setup": "",
+    "query": "SELECT json_remove('{a:}','$.x');",
+    "stdout": "",
+    "stderr": "Error: stepping, malformed JSON\n",
+    "exitCode": 1
+  },
+  {
+    "name": "reject json_patch('{a:}','{}')",
+    "setup": "",
+    "query": "SELECT json_patch('{a:}','{}');",
+    "stdout": "",
+    "stderr": "Error: stepping, malformed JSON\n",
+    "exitCode": 1
+  },
+  {
+    "name": "reject '{a:}' -> '$'",
+    "setup": "",
+    "query": "SELECT '{a:}' -> '$';",
+    "stdout": "",
+    "stderr": "Error: stepping, malformed JSON\n",
+    "exitCode": 1
+  },
+  {
+    "name": "reject '{a:}' ->> '$'",
+    "setup": "",
+    "query": "SELECT '{a:}' ->> '$';",
+    "stdout": "",
+    "stderr": "Error: stepping, malformed JSON\n",
+    "exitCode": 1
+  },
+  {
+    "name": "valid malformed/extended /* unterminated",
+    "setup": "",
+    "query": "SELECT json_valid('/* unterminated'),json_valid('/* unterminated',2);",
+    "stdout": "0|0\n",
+    "stderr": "",
+    "exitCode": 0
+  },
+  {
+    "name": "reject json('/* unterminated')",
+    "setup": "",
+    "query": "SELECT json('/* unterminated');",
+    "stdout": "",
+    "stderr": "Error: stepping, malformed JSON\n",
+    "exitCode": 1
+  },
+  {
+    "name": "reject json_extract('/* unterminated','$')",
+    "setup": "",
+    "query": "SELECT json_extract('/* unterminated','$');",
+    "stdout": "",
+    "stderr": "Error: stepping, malformed JSON\n",
+    "exitCode": 1
+  },
+  {
+    "name": "reject json_set('/* unterminated','$.x',1)",
+    "setup": "",
+    "query": "SELECT json_set('/* unterminated','$.x',1);",
+    "stdout": "",
+    "stderr": "Error: stepping, malformed JSON\n",
+    "exitCode": 1
+  },
+  {
+    "name": "reject json_type('/* unterminated')",
+    "setup": "",
+    "query": "SELECT json_type('/* unterminated');",
+    "stdout": "",
+    "stderr": "Error: stepping, malformed JSON\n",
+    "exitCode": 1
+  },
+  {
+    "name": "reject json_array_length('/* unterminated')",
+    "setup": "",
+    "query": "SELECT json_array_length('/* unterminated');",
+    "stdout": "",
+    "stderr": "Error: stepping, malformed JSON\n",
+    "exitCode": 1
+  },
+  {
+    "name": "reject json_insert('/* unterminated','$.x',1)",
+    "setup": "",
+    "query": "SELECT json_insert('/* unterminated','$.x',1);",
+    "stdout": "",
+    "stderr": "Error: stepping, malformed JSON\n",
+    "exitCode": 1
+  },
+  {
+    "name": "reject json_replace('/* unterminated','$.x',1)",
+    "setup": "",
+    "query": "SELECT json_replace('/* unterminated','$.x',1);",
+    "stdout": "",
+    "stderr": "Error: stepping, malformed JSON\n",
+    "exitCode": 1
+  },
+  {
+    "name": "reject json_remove('/* unterminated','$.x')",
+    "setup": "",
+    "query": "SELECT json_remove('/* unterminated','$.x');",
+    "stdout": "",
+    "stderr": "Error: stepping, malformed JSON\n",
+    "exitCode": 1
+  },
+  {
+    "name": "reject json_patch('/* unterminated','{}')",
+    "setup": "",
+    "query": "SELECT json_patch('/* unterminated','{}');",
+    "stdout": "",
+    "stderr": "Error: stepping, malformed JSON\n",
+    "exitCode": 1
+  },
+  {
+    "name": "reject '/* unterminated' -> '$'",
+    "setup": "",
+    "query": "SELECT '/* unterminated' -> '$';",
+    "stdout": "",
+    "stderr": "Error: stepping, malformed JSON\n",
+    "exitCode": 1
+  },
+  {
+    "name": "reject '/* unterminated' ->> '$'",
+    "setup": "",
+    "query": "SELECT '/* unterminated' ->> '$';",
+    "stdout": "",
+    "stderr": "Error: stepping, malformed JSON\n",
+    "exitCode": 1
+  },
+  {
+    "name": "valid malformed/extended [1",
+    "setup": "",
+    "query": "SELECT json_valid('[1'),json_valid('[1',2);",
+    "stdout": "0|0\n",
+    "stderr": "",
+    "exitCode": 0
+  },
+  {
+    "name": "reject json('[1')",
+    "setup": "",
+    "query": "SELECT json('[1');",
+    "stdout": "",
+    "stderr": "Error: stepping, malformed JSON\n",
+    "exitCode": 1
+  },
+  {
+    "name": "reject json_extract('[1','$')",
+    "setup": "",
+    "query": "SELECT json_extract('[1','$');",
+    "stdout": "",
+    "stderr": "Error: stepping, malformed JSON\n",
+    "exitCode": 1
+  },
+  {
+    "name": "reject json_set('[1','$.x',1)",
+    "setup": "",
+    "query": "SELECT json_set('[1','$.x',1);",
+    "stdout": "",
+    "stderr": "Error: stepping, malformed JSON\n",
+    "exitCode": 1
+  },
+  {
+    "name": "reject json_type('[1')",
+    "setup": "",
+    "query": "SELECT json_type('[1');",
+    "stdout": "",
+    "stderr": "Error: stepping, malformed JSON\n",
+    "exitCode": 1
+  },
+  {
+    "name": "reject json_array_length('[1')",
+    "setup": "",
+    "query": "SELECT json_array_length('[1');",
+    "stdout": "",
+    "stderr": "Error: stepping, malformed JSON\n",
+    "exitCode": 1
+  },
+  {
+    "name": "reject json_insert('[1','$.x',1)",
+    "setup": "",
+    "query": "SELECT json_insert('[1','$.x',1);",
+    "stdout": "",
+    "stderr": "Error: stepping, malformed JSON\n",
+    "exitCode": 1
+  },
+  {
+    "name": "reject json_replace('[1','$.x',1)",
+    "setup": "",
+    "query": "SELECT json_replace('[1','$.x',1);",
+    "stdout": "",
+    "stderr": "Error: stepping, malformed JSON\n",
+    "exitCode": 1
+  },
+  {
+    "name": "reject json_remove('[1','$.x')",
+    "setup": "",
+    "query": "SELECT json_remove('[1','$.x');",
+    "stdout": "",
+    "stderr": "Error: stepping, malformed JSON\n",
+    "exitCode": 1
+  },
+  {
+    "name": "reject json_patch('[1','{}')",
+    "setup": "",
+    "query": "SELECT json_patch('[1','{}');",
+    "stdout": "",
+    "stderr": "Error: stepping, malformed JSON\n",
+    "exitCode": 1
+  },
+  {
+    "name": "reject '[1' -> '$'",
+    "setup": "",
+    "query": "SELECT '[1' -> '$';",
+    "stdout": "",
+    "stderr": "Error: stepping, malformed JSON\n",
+    "exitCode": 1
+  },
+  {
+    "name": "reject '[1' ->> '$'",
+    "setup": "",
+    "query": "SELECT '[1' ->> '$';",
+    "stdout": "",
+    "stderr": "Error: stepping, malformed JSON\n",
+    "exitCode": 1
+  },
+  {
+    "name": "valid malformed/extended true false",
+    "setup": "",
+    "query": "SELECT json_valid('true false'),json_valid('true false',2);",
+    "stdout": "0|0\n",
+    "stderr": "",
+    "exitCode": 0
+  },
+  {
+    "name": "reject json('true false')",
+    "setup": "",
+    "query": "SELECT json('true false');",
+    "stdout": "",
+    "stderr": "Error: stepping, malformed JSON\n",
+    "exitCode": 1
+  },
+  {
+    "name": "reject json_extract('true false','$')",
+    "setup": "",
+    "query": "SELECT json_extract('true false','$');",
+    "stdout": "",
+    "stderr": "Error: stepping, malformed JSON\n",
+    "exitCode": 1
+  },
+  {
+    "name": "reject json_set('true false','$.x',1)",
+    "setup": "",
+    "query": "SELECT json_set('true false','$.x',1);",
+    "stdout": "",
+    "stderr": "Error: stepping, malformed JSON\n",
+    "exitCode": 1
+  },
+  {
+    "name": "reject json_type('true false')",
+    "setup": "",
+    "query": "SELECT json_type('true false');",
+    "stdout": "",
+    "stderr": "Error: stepping, malformed JSON\n",
+    "exitCode": 1
+  },
+  {
+    "name": "reject json_array_length('true false')",
+    "setup": "",
+    "query": "SELECT json_array_length('true false');",
+    "stdout": "",
+    "stderr": "Error: stepping, malformed JSON\n",
+    "exitCode": 1
+  },
+  {
+    "name": "reject json_insert('true false','$.x',1)",
+    "setup": "",
+    "query": "SELECT json_insert('true false','$.x',1);",
+    "stdout": "",
+    "stderr": "Error: stepping, malformed JSON\n",
+    "exitCode": 1
+  },
+  {
+    "name": "reject json_replace('true false','$.x',1)",
+    "setup": "",
+    "query": "SELECT json_replace('true false','$.x',1);",
+    "stdout": "",
+    "stderr": "Error: stepping, malformed JSON\n",
+    "exitCode": 1
+  },
+  {
+    "name": "reject json_remove('true false','$.x')",
+    "setup": "",
+    "query": "SELECT json_remove('true false','$.x');",
+    "stdout": "",
+    "stderr": "Error: stepping, malformed JSON\n",
+    "exitCode": 1
+  },
+  {
+    "name": "reject json_patch('true false','{}')",
+    "setup": "",
+    "query": "SELECT json_patch('true false','{}');",
+    "stdout": "",
+    "stderr": "Error: stepping, malformed JSON\n",
+    "exitCode": 1
+  },
+  {
+    "name": "reject 'true false' -> '$'",
+    "setup": "",
+    "query": "SELECT 'true false' -> '$';",
+    "stdout": "",
+    "stderr": "Error: stepping, malformed JSON\n",
+    "exitCode": 1
+  },
+  {
+    "name": "reject 'true false' ->> '$'",
+    "setup": "",
+    "query": "SELECT 'true false' ->> '$';",
+    "stdout": "",
+    "stderr": "Error: stepping, malformed JSON\n",
+    "exitCode": 1
+  },
+  {
+    "name": "valid malformed/extended \u0001{}",
+    "setup": "",
+    "query": "SELECT json_valid('\u0001{}'),json_valid('\u0001{}',2);",
+    "stdout": "0|0\n",
+    "stderr": "",
+    "exitCode": 0
+  },
+  {
+    "name": "reject json('\u0001{}')",
+    "setup": "",
+    "query": "SELECT json('\u0001{}');",
+    "stdout": "",
+    "stderr": "Error: stepping, malformed JSON\n",
+    "exitCode": 1
+  },
+  {
+    "name": "reject json_extract('\u0001{}','$')",
+    "setup": "",
+    "query": "SELECT json_extract('\u0001{}','$');",
+    "stdout": "",
+    "stderr": "Error: stepping, malformed JSON\n",
+    "exitCode": 1
+  },
+  {
+    "name": "reject json_set('\u0001{}','$.x',1)",
+    "setup": "",
+    "query": "SELECT json_set('\u0001{}','$.x',1);",
+    "stdout": "",
+    "stderr": "Error: stepping, malformed JSON\n",
+    "exitCode": 1
+  },
+  {
+    "name": "reject json_type('\u0001{}')",
+    "setup": "",
+    "query": "SELECT json_type('\u0001{}');",
+    "stdout": "",
+    "stderr": "Error: stepping, malformed JSON\n",
+    "exitCode": 1
+  },
+  {
+    "name": "reject json_array_length('\u0001{}')",
+    "setup": "",
+    "query": "SELECT json_array_length('\u0001{}');",
+    "stdout": "",
+    "stderr": "Error: stepping, malformed JSON\n",
+    "exitCode": 1
+  },
+  {
+    "name": "reject json_insert('\u0001{}','$.x',1)",
+    "setup": "",
+    "query": "SELECT json_insert('\u0001{}','$.x',1);",
+    "stdout": "",
+    "stderr": "Error: stepping, malformed JSON\n",
+    "exitCode": 1
+  },
+  {
+    "name": "reject json_replace('\u0001{}','$.x',1)",
+    "setup": "",
+    "query": "SELECT json_replace('\u0001{}','$.x',1);",
+    "stdout": "",
+    "stderr": "Error: stepping, malformed JSON\n",
+    "exitCode": 1
+  },
+  {
+    "name": "reject json_remove('\u0001{}','$.x')",
+    "setup": "",
+    "query": "SELECT json_remove('\u0001{}','$.x');",
+    "stdout": "",
+    "stderr": "Error: stepping, malformed JSON\n",
+    "exitCode": 1
+  },
+  {
+    "name": "reject json_patch('\u0001{}','{}')",
+    "setup": "",
+    "query": "SELECT json_patch('\u0001{}','{}');",
+    "stdout": "",
+    "stderr": "Error: stepping, malformed JSON\n",
+    "exitCode": 1
+  },
+  {
+    "name": "reject '\u0001{}' -> '$'",
+    "setup": "",
+    "query": "SELECT '\u0001{}' -> '$';",
+    "stdout": "",
+    "stderr": "Error: stepping, malformed JSON\n",
+    "exitCode": 1
+  },
+  {
+    "name": "reject '\u0001{}' ->> '$'",
+    "setup": "",
+    "query": "SELECT '\u0001{}' ->> '$';",
+    "stdout": "",
+    "stderr": "Error: stepping, malformed JSON\n",
+    "exitCode": 1
+  },
+  {
+    "name": "valid malformed/extended \u0085{}",
+    "setup": "",
+    "query": "SELECT json_valid('\u0085{}'),json_valid('\u0085{}',2);",
+    "stdout": "0|0\n",
+    "stderr": "",
+    "exitCode": 0
+  },
+  {
+    "name": "reject json('\u0085{}')",
+    "setup": "",
+    "query": "SELECT json('\u0085{}');",
+    "stdout": "",
+    "stderr": "Error: stepping, malformed JSON\n",
+    "exitCode": 1
+  },
+  {
+    "name": "reject json_extract('\u0085{}','$')",
+    "setup": "",
+    "query": "SELECT json_extract('\u0085{}','$');",
+    "stdout": "",
+    "stderr": "Error: stepping, malformed JSON\n",
+    "exitCode": 1
+  },
+  {
+    "name": "reject json_set('\u0085{}','$.x',1)",
+    "setup": "",
+    "query": "SELECT json_set('\u0085{}','$.x',1);",
+    "stdout": "",
+    "stderr": "Error: stepping, malformed JSON\n",
+    "exitCode": 1
+  },
+  {
+    "name": "reject json_type('\u0085{}')",
+    "setup": "",
+    "query": "SELECT json_type('\u0085{}');",
+    "stdout": "",
+    "stderr": "Error: stepping, malformed JSON\n",
+    "exitCode": 1
+  },
+  {
+    "name": "reject json_array_length('\u0085{}')",
+    "setup": "",
+    "query": "SELECT json_array_length('\u0085{}');",
+    "stdout": "",
+    "stderr": "Error: stepping, malformed JSON\n",
+    "exitCode": 1
+  },
+  {
+    "name": "reject json_insert('\u0085{}','$.x',1)",
+    "setup": "",
+    "query": "SELECT json_insert('\u0085{}','$.x',1);",
+    "stdout": "",
+    "stderr": "Error: stepping, malformed JSON\n",
+    "exitCode": 1
+  },
+  {
+    "name": "reject json_replace('\u0085{}','$.x',1)",
+    "setup": "",
+    "query": "SELECT json_replace('\u0085{}','$.x',1);",
+    "stdout": "",
+    "stderr": "Error: stepping, malformed JSON\n",
+    "exitCode": 1
+  },
+  {
+    "name": "reject json_remove('\u0085{}','$.x')",
+    "setup": "",
+    "query": "SELECT json_remove('\u0085{}','$.x');",
+    "stdout": "",
+    "stderr": "Error: stepping, malformed JSON\n",
+    "exitCode": 1
+  },
+  {
+    "name": "reject json_patch('\u0085{}','{}')",
+    "setup": "",
+    "query": "SELECT json_patch('\u0085{}','{}');",
+    "stdout": "",
+    "stderr": "Error: stepping, malformed JSON\n",
+    "exitCode": 1
+  },
+  {
+    "name": "reject '\u0085{}' -> '$'",
+    "setup": "",
+    "query": "SELECT '\u0085{}' -> '$';",
+    "stdout": "",
+    "stderr": "Error: stepping, malformed JSON\n",
+    "exitCode": 1
+  },
+  {
+    "name": "reject '\u0085{}' ->> '$'",
+    "setup": "",
+    "query": "SELECT '\u0085{}' ->> '$';",
+    "stdout": "",
+    "stderr": "Error: stepping, malformed JSON\n",
+    "exitCode": 1
+  },
+  {
+    "name": "valid malformed/extended \"control\n\"",
+    "setup": "",
+    "query": "SELECT json_valid('\"control\n\"'),json_valid('\"control\n\"',2);",
+    "stdout": "0|1\n",
+    "stderr": "",
+    "exitCode": 0
+  },
+  {
+    "name": "valid malformed/extended \"\t\"",
+    "setup": "",
+    "query": "SELECT json_valid('\"\t\"'),json_valid('\"\t\"',2);",
+    "stdout": "0|1\n",
+    "stderr": "",
+    "exitCode": 0
+  },
+  {
+    "name": "valid malformed/extended [+NaN]",
+    "setup": "",
+    "query": "SELECT json_valid('[+NaN]'),json_valid('[+NaN]',2);",
+    "stdout": "0|0\n",
+    "stderr": "",
+    "exitCode": 0
+  },
+  {
+    "name": "reject json('[+NaN]')",
+    "setup": "",
+    "query": "SELECT json('[+NaN]');",
+    "stdout": "",
+    "stderr": "Error: stepping, malformed JSON\n",
+    "exitCode": 1
+  },
+  {
+    "name": "reject json_extract('[+NaN]','$')",
+    "setup": "",
+    "query": "SELECT json_extract('[+NaN]','$');",
+    "stdout": "",
+    "stderr": "Error: stepping, malformed JSON\n",
+    "exitCode": 1
+  },
+  {
+    "name": "reject json_set('[+NaN]','$.x',1)",
+    "setup": "",
+    "query": "SELECT json_set('[+NaN]','$.x',1);",
+    "stdout": "",
+    "stderr": "Error: stepping, malformed JSON\n",
+    "exitCode": 1
+  },
+  {
+    "name": "reject json_type('[+NaN]')",
+    "setup": "",
+    "query": "SELECT json_type('[+NaN]');",
+    "stdout": "",
+    "stderr": "Error: stepping, malformed JSON\n",
+    "exitCode": 1
+  },
+  {
+    "name": "reject json_array_length('[+NaN]')",
+    "setup": "",
+    "query": "SELECT json_array_length('[+NaN]');",
+    "stdout": "",
+    "stderr": "Error: stepping, malformed JSON\n",
+    "exitCode": 1
+  },
+  {
+    "name": "reject json_insert('[+NaN]','$.x',1)",
+    "setup": "",
+    "query": "SELECT json_insert('[+NaN]','$.x',1);",
+    "stdout": "",
+    "stderr": "Error: stepping, malformed JSON\n",
+    "exitCode": 1
+  },
+  {
+    "name": "reject json_replace('[+NaN]','$.x',1)",
+    "setup": "",
+    "query": "SELECT json_replace('[+NaN]','$.x',1);",
+    "stdout": "",
+    "stderr": "Error: stepping, malformed JSON\n",
+    "exitCode": 1
+  },
+  {
+    "name": "reject json_remove('[+NaN]','$.x')",
+    "setup": "",
+    "query": "SELECT json_remove('[+NaN]','$.x');",
+    "stdout": "",
+    "stderr": "Error: stepping, malformed JSON\n",
+    "exitCode": 1
+  },
+  {
+    "name": "reject json_patch('[+NaN]','{}')",
+    "setup": "",
+    "query": "SELECT json_patch('[+NaN]','{}');",
+    "stdout": "",
+    "stderr": "Error: stepping, malformed JSON\n",
+    "exitCode": 1
+  },
+  {
+    "name": "reject '[+NaN]' -> '$'",
+    "setup": "",
+    "query": "SELECT '[+NaN]' -> '$';",
+    "stdout": "",
+    "stderr": "Error: stepping, malformed JSON\n",
+    "exitCode": 1
+  },
+  {
+    "name": "reject '[+NaN]' ->> '$'",
+    "setup": "",
+    "query": "SELECT '[+NaN]' ->> '$';",
+    "stdout": "",
+    "stderr": "Error: stepping, malformed JSON\n",
+    "exitCode": 1
+  },
+  {
+    "name": "valid malformed/extended [-NaN]",
+    "setup": "",
+    "query": "SELECT json_valid('[-NaN]'),json_valid('[-NaN]',2);",
+    "stdout": "0|0\n",
+    "stderr": "",
+    "exitCode": 0
+  },
+  {
+    "name": "reject json('[-NaN]')",
+    "setup": "",
+    "query": "SELECT json('[-NaN]');",
+    "stdout": "",
+    "stderr": "Error: stepping, malformed JSON\n",
+    "exitCode": 1
+  },
+  {
+    "name": "reject json_extract('[-NaN]','$')",
+    "setup": "",
+    "query": "SELECT json_extract('[-NaN]','$');",
+    "stdout": "",
+    "stderr": "Error: stepping, malformed JSON\n",
+    "exitCode": 1
+  },
+  {
+    "name": "reject json_set('[-NaN]','$.x',1)",
+    "setup": "",
+    "query": "SELECT json_set('[-NaN]','$.x',1);",
+    "stdout": "",
+    "stderr": "Error: stepping, malformed JSON\n",
+    "exitCode": 1
+  },
+  {
+    "name": "reject json_type('[-NaN]')",
+    "setup": "",
+    "query": "SELECT json_type('[-NaN]');",
+    "stdout": "",
+    "stderr": "Error: stepping, malformed JSON\n",
+    "exitCode": 1
+  },
+  {
+    "name": "reject json_array_length('[-NaN]')",
+    "setup": "",
+    "query": "SELECT json_array_length('[-NaN]');",
+    "stdout": "",
+    "stderr": "Error: stepping, malformed JSON\n",
+    "exitCode": 1
+  },
+  {
+    "name": "reject json_insert('[-NaN]','$.x',1)",
+    "setup": "",
+    "query": "SELECT json_insert('[-NaN]','$.x',1);",
+    "stdout": "",
+    "stderr": "Error: stepping, malformed JSON\n",
+    "exitCode": 1
+  },
+  {
+    "name": "reject json_replace('[-NaN]','$.x',1)",
+    "setup": "",
+    "query": "SELECT json_replace('[-NaN]','$.x',1);",
+    "stdout": "",
+    "stderr": "Error: stepping, malformed JSON\n",
+    "exitCode": 1
+  },
+  {
+    "name": "reject json_remove('[-NaN]','$.x')",
+    "setup": "",
+    "query": "SELECT json_remove('[-NaN]','$.x');",
+    "stdout": "",
+    "stderr": "Error: stepping, malformed JSON\n",
+    "exitCode": 1
+  },
+  {
+    "name": "reject json_patch('[-NaN]','{}')",
+    "setup": "",
+    "query": "SELECT json_patch('[-NaN]','{}');",
+    "stdout": "",
+    "stderr": "Error: stepping, malformed JSON\n",
+    "exitCode": 1
+  },
+  {
+    "name": "reject '[-NaN]' -> '$'",
+    "setup": "",
+    "query": "SELECT '[-NaN]' -> '$';",
+    "stdout": "",
+    "stderr": "Error: stepping, malformed JSON\n",
+    "exitCode": 1
+  },
+  {
+    "name": "reject '[-NaN]' ->> '$'",
+    "setup": "",
+    "query": "SELECT '[-NaN]' ->> '$';",
+    "stdout": "",
+    "stderr": "Error: stepping, malformed JSON\n",
+    "exitCode": 1
+  },
+  {
+    "name": "valid malformed/extended [0x]",
+    "setup": "",
+    "query": "SELECT json_valid('[0x]'),json_valid('[0x]',2);",
+    "stdout": "0|0\n",
+    "stderr": "",
+    "exitCode": 0
+  },
+  {
+    "name": "reject json('[0x]')",
+    "setup": "",
+    "query": "SELECT json('[0x]');",
+    "stdout": "",
+    "stderr": "Error: stepping, malformed JSON\n",
+    "exitCode": 1
+  },
+  {
+    "name": "reject json_extract('[0x]','$')",
+    "setup": "",
+    "query": "SELECT json_extract('[0x]','$');",
+    "stdout": "",
+    "stderr": "Error: stepping, malformed JSON\n",
+    "exitCode": 1
+  },
+  {
+    "name": "reject json_set('[0x]','$.x',1)",
+    "setup": "",
+    "query": "SELECT json_set('[0x]','$.x',1);",
+    "stdout": "",
+    "stderr": "Error: stepping, malformed JSON\n",
+    "exitCode": 1
+  },
+  {
+    "name": "reject json_type('[0x]')",
+    "setup": "",
+    "query": "SELECT json_type('[0x]');",
+    "stdout": "",
+    "stderr": "Error: stepping, malformed JSON\n",
+    "exitCode": 1
+  },
+  {
+    "name": "reject json_array_length('[0x]')",
+    "setup": "",
+    "query": "SELECT json_array_length('[0x]');",
+    "stdout": "",
+    "stderr": "Error: stepping, malformed JSON\n",
+    "exitCode": 1
+  },
+  {
+    "name": "reject json_insert('[0x]','$.x',1)",
+    "setup": "",
+    "query": "SELECT json_insert('[0x]','$.x',1);",
+    "stdout": "",
+    "stderr": "Error: stepping, malformed JSON\n",
+    "exitCode": 1
+  },
+  {
+    "name": "reject json_replace('[0x]','$.x',1)",
+    "setup": "",
+    "query": "SELECT json_replace('[0x]','$.x',1);",
+    "stdout": "",
+    "stderr": "Error: stepping, malformed JSON\n",
+    "exitCode": 1
+  },
+  {
+    "name": "reject json_remove('[0x]','$.x')",
+    "setup": "",
+    "query": "SELECT json_remove('[0x]','$.x');",
+    "stdout": "",
+    "stderr": "Error: stepping, malformed JSON\n",
+    "exitCode": 1
+  },
+  {
+    "name": "reject json_patch('[0x]','{}')",
+    "setup": "",
+    "query": "SELECT json_patch('[0x]','{}');",
+    "stdout": "",
+    "stderr": "Error: stepping, malformed JSON\n",
+    "exitCode": 1
+  },
+  {
+    "name": "reject '[0x]' -> '$'",
+    "setup": "",
+    "query": "SELECT '[0x]' -> '$';",
+    "stdout": "",
+    "stderr": "Error: stepping, malformed JSON\n",
+    "exitCode": 1
+  },
+  {
+    "name": "reject '[0x]' ->> '$'",
+    "setup": "",
+    "query": "SELECT '[0x]' ->> '$';",
+    "stdout": "",
+    "stderr": "Error: stepping, malformed JSON\n",
+    "exitCode": 1
+  },
+  {
+    "name": "valid malformed/extended [1e+]",
+    "setup": "",
+    "query": "SELECT json_valid('[1e+]'),json_valid('[1e+]',2);",
+    "stdout": "0|0\n",
+    "stderr": "",
+    "exitCode": 0
+  },
+  {
+    "name": "reject json('[1e+]')",
+    "setup": "",
+    "query": "SELECT json('[1e+]');",
+    "stdout": "",
+    "stderr": "Error: stepping, malformed JSON\n",
+    "exitCode": 1
+  },
+  {
+    "name": "reject json_extract('[1e+]','$')",
+    "setup": "",
+    "query": "SELECT json_extract('[1e+]','$');",
+    "stdout": "",
+    "stderr": "Error: stepping, malformed JSON\n",
+    "exitCode": 1
+  },
+  {
+    "name": "reject json_set('[1e+]','$.x',1)",
+    "setup": "",
+    "query": "SELECT json_set('[1e+]','$.x',1);",
+    "stdout": "",
+    "stderr": "Error: stepping, malformed JSON\n",
+    "exitCode": 1
+  },
+  {
+    "name": "reject json_type('[1e+]')",
+    "setup": "",
+    "query": "SELECT json_type('[1e+]');",
+    "stdout": "",
+    "stderr": "Error: stepping, malformed JSON\n",
+    "exitCode": 1
+  },
+  {
+    "name": "reject json_array_length('[1e+]')",
+    "setup": "",
+    "query": "SELECT json_array_length('[1e+]');",
+    "stdout": "",
+    "stderr": "Error: stepping, malformed JSON\n",
+    "exitCode": 1
+  },
+  {
+    "name": "reject json_insert('[1e+]','$.x',1)",
+    "setup": "",
+    "query": "SELECT json_insert('[1e+]','$.x',1);",
+    "stdout": "",
+    "stderr": "Error: stepping, malformed JSON\n",
+    "exitCode": 1
+  },
+  {
+    "name": "reject json_replace('[1e+]','$.x',1)",
+    "setup": "",
+    "query": "SELECT json_replace('[1e+]','$.x',1);",
+    "stdout": "",
+    "stderr": "Error: stepping, malformed JSON\n",
+    "exitCode": 1
+  },
+  {
+    "name": "reject json_remove('[1e+]','$.x')",
+    "setup": "",
+    "query": "SELECT json_remove('[1e+]','$.x');",
+    "stdout": "",
+    "stderr": "Error: stepping, malformed JSON\n",
+    "exitCode": 1
+  },
+  {
+    "name": "reject json_patch('[1e+]','{}')",
+    "setup": "",
+    "query": "SELECT json_patch('[1e+]','{}');",
+    "stdout": "",
+    "stderr": "Error: stepping, malformed JSON\n",
+    "exitCode": 1
+  },
+  {
+    "name": "reject '[1e+]' -> '$'",
+    "setup": "",
+    "query": "SELECT '[1e+]' -> '$';",
+    "stdout": "",
+    "stderr": "Error: stepping, malformed JSON\n",
+    "exitCode": 1
+  },
+  {
+    "name": "reject '[1e+]' ->> '$'",
+    "setup": "",
+    "query": "SELECT '[1e+]' ->> '$';",
+    "stdout": "",
+    "stderr": "Error: stepping, malformed JSON\n",
+    "exitCode": 1
+  },
+  {
+    "name": "valid malformed/extended [. ]",
+    "setup": "",
+    "query": "SELECT json_valid('[. ]'),json_valid('[. ]',2);",
+    "stdout": "0|0\n",
+    "stderr": "",
+    "exitCode": 0
+  },
+  {
+    "name": "reject json('[. ]')",
+    "setup": "",
+    "query": "SELECT json('[. ]');",
+    "stdout": "",
+    "stderr": "Error: stepping, malformed JSON\n",
+    "exitCode": 1
+  },
+  {
+    "name": "reject json_extract('[. ]','$')",
+    "setup": "",
+    "query": "SELECT json_extract('[. ]','$');",
+    "stdout": "",
+    "stderr": "Error: stepping, malformed JSON\n",
+    "exitCode": 1
+  },
+  {
+    "name": "reject json_set('[. ]','$.x',1)",
+    "setup": "",
+    "query": "SELECT json_set('[. ]','$.x',1);",
+    "stdout": "",
+    "stderr": "Error: stepping, malformed JSON\n",
+    "exitCode": 1
+  },
+  {
+    "name": "reject json_type('[. ]')",
+    "setup": "",
+    "query": "SELECT json_type('[. ]');",
+    "stdout": "",
+    "stderr": "Error: stepping, malformed JSON\n",
+    "exitCode": 1
+  },
+  {
+    "name": "reject json_array_length('[. ]')",
+    "setup": "",
+    "query": "SELECT json_array_length('[. ]');",
+    "stdout": "",
+    "stderr": "Error: stepping, malformed JSON\n",
+    "exitCode": 1
+  },
+  {
+    "name": "reject json_insert('[. ]','$.x',1)",
+    "setup": "",
+    "query": "SELECT json_insert('[. ]','$.x',1);",
+    "stdout": "",
+    "stderr": "Error: stepping, malformed JSON\n",
+    "exitCode": 1
+  },
+  {
+    "name": "reject json_replace('[. ]','$.x',1)",
+    "setup": "",
+    "query": "SELECT json_replace('[. ]','$.x',1);",
+    "stdout": "",
+    "stderr": "Error: stepping, malformed JSON\n",
+    "exitCode": 1
+  },
+  {
+    "name": "reject json_remove('[. ]','$.x')",
+    "setup": "",
+    "query": "SELECT json_remove('[. ]','$.x');",
+    "stdout": "",
+    "stderr": "Error: stepping, malformed JSON\n",
+    "exitCode": 1
+  },
+  {
+    "name": "reject json_patch('[. ]','{}')",
+    "setup": "",
+    "query": "SELECT json_patch('[. ]','{}');",
+    "stdout": "",
+    "stderr": "Error: stepping, malformed JSON\n",
+    "exitCode": 1
+  },
+  {
+    "name": "reject '[. ]' -> '$'",
+    "setup": "",
+    "query": "SELECT '[. ]' -> '$';",
+    "stdout": "",
+    "stderr": "Error: stepping, malformed JSON\n",
+    "exitCode": 1
+  },
+  {
+    "name": "reject '[. ]' ->> '$'",
+    "setup": "",
+    "query": "SELECT '[. ]' ->> '$';",
+    "stdout": "",
+    "stderr": "Error: stepping, malformed JSON\n",
+    "exitCode": 1
+  },
+  {
+    "name": "valid malformed/extended {1a:1}",
+    "setup": "",
+    "query": "SELECT json_valid('{1a:1}'),json_valid('{1a:1}',2);",
+    "stdout": "0|0\n",
+    "stderr": "",
+    "exitCode": 0
+  },
+  {
+    "name": "reject json('{1a:1}')",
+    "setup": "",
+    "query": "SELECT json('{1a:1}');",
+    "stdout": "",
+    "stderr": "Error: stepping, malformed JSON\n",
+    "exitCode": 1
+  },
+  {
+    "name": "reject json_extract('{1a:1}','$')",
+    "setup": "",
+    "query": "SELECT json_extract('{1a:1}','$');",
+    "stdout": "",
+    "stderr": "Error: stepping, malformed JSON\n",
+    "exitCode": 1
+  },
+  {
+    "name": "reject json_set('{1a:1}','$.x',1)",
+    "setup": "",
+    "query": "SELECT json_set('{1a:1}','$.x',1);",
+    "stdout": "",
+    "stderr": "Error: stepping, malformed JSON\n",
+    "exitCode": 1
+  },
+  {
+    "name": "reject json_type('{1a:1}')",
+    "setup": "",
+    "query": "SELECT json_type('{1a:1}');",
+    "stdout": "",
+    "stderr": "Error: stepping, malformed JSON\n",
+    "exitCode": 1
+  },
+  {
+    "name": "reject json_array_length('{1a:1}')",
+    "setup": "",
+    "query": "SELECT json_array_length('{1a:1}');",
+    "stdout": "",
+    "stderr": "Error: stepping, malformed JSON\n",
+    "exitCode": 1
+  },
+  {
+    "name": "reject json_insert('{1a:1}','$.x',1)",
+    "setup": "",
+    "query": "SELECT json_insert('{1a:1}','$.x',1);",
+    "stdout": "",
+    "stderr": "Error: stepping, malformed JSON\n",
+    "exitCode": 1
+  },
+  {
+    "name": "reject json_replace('{1a:1}','$.x',1)",
+    "setup": "",
+    "query": "SELECT json_replace('{1a:1}','$.x',1);",
+    "stdout": "",
+    "stderr": "Error: stepping, malformed JSON\n",
+    "exitCode": 1
+  },
+  {
+    "name": "reject json_remove('{1a:1}','$.x')",
+    "setup": "",
+    "query": "SELECT json_remove('{1a:1}','$.x');",
+    "stdout": "",
+    "stderr": "Error: stepping, malformed JSON\n",
+    "exitCode": 1
+  },
+  {
+    "name": "reject json_patch('{1a:1}','{}')",
+    "setup": "",
+    "query": "SELECT json_patch('{1a:1}','{}');",
+    "stdout": "",
+    "stderr": "Error: stepping, malformed JSON\n",
+    "exitCode": 1
+  },
+  {
+    "name": "reject '{1a:1}' -> '$'",
+    "setup": "",
+    "query": "SELECT '{1a:1}' -> '$';",
+    "stdout": "",
+    "stderr": "Error: stepping, malformed JSON\n",
+    "exitCode": 1
+  },
+  {
+    "name": "reject '{1a:1}' ->> '$'",
+    "setup": "",
+    "query": "SELECT '{1a:1}' ->> '$';",
+    "stdout": "",
+    "stderr": "Error: stepping, malformed JSON\n",
+    "exitCode": 1
+  },
+  {
+    "name": "valid malformed/extended [1 2]",
+    "setup": "",
+    "query": "SELECT json_valid('[1 2]'),json_valid('[1 2]',2);",
+    "stdout": "0|0\n",
+    "stderr": "",
+    "exitCode": 0
+  },
+  {
+    "name": "reject json('[1 2]')",
+    "setup": "",
+    "query": "SELECT json('[1 2]');",
+    "stdout": "",
+    "stderr": "Error: stepping, malformed JSON\n",
+    "exitCode": 1
+  },
+  {
+    "name": "reject json_extract('[1 2]','$')",
+    "setup": "",
+    "query": "SELECT json_extract('[1 2]','$');",
+    "stdout": "",
+    "stderr": "Error: stepping, malformed JSON\n",
+    "exitCode": 1
+  },
+  {
+    "name": "reject json_set('[1 2]','$.x',1)",
+    "setup": "",
+    "query": "SELECT json_set('[1 2]','$.x',1);",
+    "stdout": "",
+    "stderr": "Error: stepping, malformed JSON\n",
+    "exitCode": 1
+  },
+  {
+    "name": "reject json_type('[1 2]')",
+    "setup": "",
+    "query": "SELECT json_type('[1 2]');",
+    "stdout": "",
+    "stderr": "Error: stepping, malformed JSON\n",
+    "exitCode": 1
+  },
+  {
+    "name": "reject json_array_length('[1 2]')",
+    "setup": "",
+    "query": "SELECT json_array_length('[1 2]');",
+    "stdout": "",
+    "stderr": "Error: stepping, malformed JSON\n",
+    "exitCode": 1
+  },
+  {
+    "name": "reject json_insert('[1 2]','$.x',1)",
+    "setup": "",
+    "query": "SELECT json_insert('[1 2]','$.x',1);",
+    "stdout": "",
+    "stderr": "Error: stepping, malformed JSON\n",
+    "exitCode": 1
+  },
+  {
+    "name": "reject json_replace('[1 2]','$.x',1)",
+    "setup": "",
+    "query": "SELECT json_replace('[1 2]','$.x',1);",
+    "stdout": "",
+    "stderr": "Error: stepping, malformed JSON\n",
+    "exitCode": 1
+  },
+  {
+    "name": "reject json_remove('[1 2]','$.x')",
+    "setup": "",
+    "query": "SELECT json_remove('[1 2]','$.x');",
+    "stdout": "",
+    "stderr": "Error: stepping, malformed JSON\n",
+    "exitCode": 1
+  },
+  {
+    "name": "reject json_patch('[1 2]','{}')",
+    "setup": "",
+    "query": "SELECT json_patch('[1 2]','{}');",
+    "stdout": "",
+    "stderr": "Error: stepping, malformed JSON\n",
+    "exitCode": 1
+  },
+  {
+    "name": "reject '[1 2]' -> '$'",
+    "setup": "",
+    "query": "SELECT '[1 2]' -> '$';",
+    "stdout": "",
+    "stderr": "Error: stepping, malformed JSON\n",
+    "exitCode": 1
+  },
+  {
+    "name": "reject '[1 2]' ->> '$'",
+    "setup": "",
+    "query": "SELECT '[1 2]' ->> '$';",
+    "stdout": "",
+    "stderr": "Error: stepping, malformed JSON\n",
+    "exitCode": 1
+  },
+  {
+    "name": "valid malformed/extended {\"a\":1,}",
+    "setup": "",
+    "query": "SELECT json_valid('{\"a\":1,}'),json_valid('{\"a\":1,}',2);",
+    "stdout": "0|1\n",
+    "stderr": "",
+    "exitCode": 0
+  },
+  {
+    "name": "valid malformed/extended [1,]",
+    "setup": "",
+    "query": "SELECT json_valid('[1,]'),json_valid('[1,]',2);",
+    "stdout": "0|1\n",
+    "stderr": "",
+    "exitCode": 0
+  },
+  {
+    "name": "valid malformed/extended \u000b{}",
+    "setup": "",
+    "query": "SELECT json_valid('\u000b{}'),json_valid('\u000b{}',2);",
+    "stdout": "0|1\n",
+    "stderr": "",
+    "exitCode": 0
+  },
+  {
+    "name": "invalid flags 0",
+    "setup": "",
+    "query": "SELECT json_valid('{}',0);",
+    "stdout": "",
+    "stderr": "Error: stepping, FLAGS parameter to json_valid() must be between 1 and 15\n",
+    "exitCode": 1
+  },
+  {
+    "name": "invalid flags 16",
+    "setup": "",
+    "query": "SELECT json_valid('{}',16);",
+    "stdout": "",
+    "stderr": "Error: stepping, FLAGS parameter to json_valid() must be between 1 and 15\n",
+    "exitCode": 1
+  },
+  {
+    "name": "invalid flags -1",
+    "setup": "",
+    "query": "SELECT json_valid('{}',-1);",
+    "stdout": "",
+    "stderr": "Error: stepping, FLAGS parameter to json_valid() must be between 1 and 15\n",
+    "exitCode": 1
+  },
+  {
+    "name": "nulls",
+    "setup": "",
+    "query": "SELECT json(NULL),json_valid(NULL),json_valid(NULL,2),json_extract(NULL,'$'),json_type(NULL),json_array_length(NULL),json_set(NULL,'$.a',1);",
+    "stdout": "||||||\n",
+    "stderr": "",
+    "exitCode": 0
+  },
+  {
+    "name": "upstream SELECT json_valid('{a:1,}'),json_valid('{a:1,}',2); SELECT json('{a:1,}'); SELECT key,value,type FROM json_each('{a:1,}'); SELECT key,type FROM json_tree('{a:1,}');",
+    "setup": "",
+    "query": "SELECT json_valid('{a:1,}'),json_valid('{a:1,}',2); SELECT json('{a:1,}'); SELECT key,value,type FROM json_each('{a:1,}'); SELECT key,type FROM json_tree('{a:1,}');",
+    "exitCode": 0,
+    "stdout": "0|1\n{\"a\":1}\na|1|integer\n|object\na|integer\n",
+    "stderr": ""
+  },
+  {
+    "name": "upstream SELECT json_valid('[/* comment */1,2,]'),json_valid('[/* comment */1,2,]',2); SELECT json('[/* comment */1,2,]'); SELECT key,value,type FROM json_each('[/* comment */1,2,]'); SELECT key,type FROM json_tree('[/* comment */1,2,]');",
+    "setup": "",
+    "query": "SELECT json_valid('[/* comment */1,2,]'),json_valid('[/* comment */1,2,]',2); SELECT json('[/* comment */1,2,]'); SELECT key,value,type FROM json_each('[/* comment */1,2,]'); SELECT key,type FROM json_tree('[/* comment */1,2,]');",
+    "exitCode": 0,
+    "stdout": "0|1\n[1,2]\n0|1|integer\n1|2|integer\n|array\n0|integer\n1|integer\n",
+    "stderr": ""
+  },
+  {
+    "name": "upstream SELECT json_valid('{''a'':''hello'',}'),json_valid('{''a'':''hello'',}',2); SELECT json('{''a'':''hello'',}'); SELECT key,value,type FROM json_each('{''a'':''hello'',}'); SELECT key,type FROM json_tree('{''a'':''hello'',}');",
+    "setup": "",
+    "query": "SELECT json_valid('{''a'':''hello'',}'),json_valid('{''a'':''hello'',}',2); SELECT json('{''a'':''hello'',}'); SELECT key,value,type FROM json_each('{''a'':''hello'',}'); SELECT key,type FROM json_tree('{''a'':''hello'',}');",
+    "exitCode": 0,
+    "stdout": "0|1\n{\"a\":\"hello\"}\na|hello|text\n|object\na|text\n",
+    "stderr": ""
+  },
+  {
+    "name": "upstream SELECT json_valid('{\u00e9:1,\u4e16\u754c:2,$x:3,_x:4}'),json_valid('{\u00e9:1,\u4e16\u754c:2,$x:3,_x:4}',2); SELECT json('{\u00e9:1,\u4e16\u754c:2,$x:3,_x:4}'); SELECT key,value,type FROM json_each('{\u00e9:1,\u4e16\u754c:2,$x:3,_x:4}'); SELECT key,type FROM json_tree('{\u00e9:1,\u4e16\u754c:2,$x:3,_x:4}');",
+    "setup": "",
+    "query": "SELECT json_valid('{\u00e9:1,\u4e16\u754c:2,$x:3,_x:4}'),json_valid('{\u00e9:1,\u4e16\u754c:2,$x:3,_x:4}',2); SELECT json('{\u00e9:1,\u4e16\u754c:2,$x:3,_x:4}'); SELECT key,value,type FROM json_each('{\u00e9:1,\u4e16\u754c:2,$x:3,_x:4}'); SELECT key,type FROM json_tree('{\u00e9:1,\u4e16\u754c:2,$x:3,_x:4}');",
+    "exitCode": 0,
+    "stdout": "0|1\n{\"\u00e9\":1,\"\u4e16\u754c\":2,\"$x\":3,\"_x\":4}\n\u00e9|1|integer\n\u4e16\u754c|2|integer\n$x|3|integer\n_x|4|integer\n|object\n\u00e9|integer\n\u4e16\u754c|integer\n$x|integer\n_x|integer\n",
+    "stderr": ""
+  },
+  {
+    "name": "upstream SELECT json_valid('[0x10,-0Xf,+12,.5,1.,2.e2,9007199254740993,1e0]'),json_valid('[0x10,-0Xf,+12,.5,1.,2.e2,9007199254740993,1e0]',2); SELECT json('[0x10,-0Xf,+12,.5,1.,2.e2,9007199254740993,1e0]'); SELECT key,value,type FROM json_each('[0x10,-0Xf,+12,.5,1.,2.e2,9007199254740993,1e0]'); SELECT key,type FROM json_tree('[0x10,-0Xf,+12,.5,1.,2.e2,9007199254740993,1e0]');",
+    "setup": "",
+    "query": "SELECT json_valid('[0x10,-0Xf,+12,.5,1.,2.e2,9007199254740993,1e0]'),json_valid('[0x10,-0Xf,+12,.5,1.,2.e2,9007199254740993,1e0]',2); SELECT json('[0x10,-0Xf,+12,.5,1.,2.e2,9007199254740993,1e0]'); SELECT key,value,type FROM json_each('[0x10,-0Xf,+12,.5,1.,2.e2,9007199254740993,1e0]'); SELECT key,type FROM json_tree('[0x10,-0Xf,+12,.5,1.,2.e2,9007199254740993,1e0]');",
+    "exitCode": 0,
+    "stdout": "0|1\n[16,-15,12,0.5,1.0,2.0e2,9007199254740993,1e0]\n0|16|integer\n1|-15|integer\n2|12|integer\n3|0.5|real\n4|1.0|real\n5|200.0|real\n6|9007199254740993|integer\n7|1.0|real\n|array\n0|integer\n1|integer\n2|integer\n3|real\n4|real\n5|real\n6|integer\n7|real\n",
+    "stderr": ""
+  },
+  {
+    "name": "upstream SELECT json_valid('[Infinity,-Inf,inf,NaN,QNaN,sNaN]'),json_valid('[Infinity,-Inf,inf,NaN,QNaN,sNaN]',2); SELECT json('[Infinity,-Inf,inf,NaN,QNaN,sNaN]'); SELECT key,value,type FROM json_each('[Infinity,-Inf,inf,NaN,QNaN,sNaN]'); SELECT key,type FROM json_tree('[Infinity,-Inf,inf,NaN,QNaN,sNaN]');",
+    "setup": "",
+    "query": "SELECT json_valid('[Infinity,-Inf,inf,NaN,QNaN,sNaN]'),json_valid('[Infinity,-Inf,inf,NaN,QNaN,sNaN]',2); SELECT json('[Infinity,-Inf,inf,NaN,QNaN,sNaN]'); SELECT key,value,type FROM json_each('[Infinity,-Inf,inf,NaN,QNaN,sNaN]'); SELECT key,type FROM json_tree('[Infinity,-Inf,inf,NaN,QNaN,sNaN]');",
+    "exitCode": 0,
+    "stdout": "0|1\n[9e999,-9e999,9e999,null,null,null]\n0|Inf|real\n1|-Inf|real\n2|Inf|real\n3||null\n4||null\n5||null\n|array\n0|real\n1|real\n2|real\n3|null\n4|null\n5|null\n",
+    "stderr": ""
+  },
+  {
+    "name": "upstream SELECT json_valid('{a:\"\\x41\\v\\0\"}'),json_valid('{a:\"\\x41\\v\\0\"}',2),hex(json_extract('{a:\"\\x41\\v\\0\"}','$.a'));",
+    "setup": "",
+    "query": "SELECT json_valid('{a:\"\\x41\\v\\0\"}'),json_valid('{a:\"\\x41\\v\\0\"}',2),hex(json_extract('{a:\"\\x41\\v\\0\"}','$.a'));",
+    "exitCode": 0,
+    "stdout": "0|1|410B00\n",
+    "stderr": ""
+  },
+  {
+    "name": "upstream SELECT json_valid('{''a'':''line\\\nnext''}'),json_valid('{''a'':''line\\\nnext''}',2); SELECT json('{''a'':''line\\\nnext''}'); SELECT key,value,type FROM json_each('{''a'':''line\\\nnext''}'); SELECT key,type FROM json_tree('{''a'':''line\\\nnext''}');",
+    "setup": "",
+    "query": "SELECT json_valid('{''a'':''line\\\nnext''}'),json_valid('{''a'':''line\\\nnext''}',2); SELECT json('{''a'':''line\\\nnext''}'); SELECT key,value,type FROM json_each('{''a'':''line\\\nnext''}'); SELECT key,type FROM json_tree('{''a'':''line\\\nnext''}');",
+    "exitCode": 0,
+    "stdout": "0|1\n{\"a\":\"linenext\"}\na|linenext|text\n|object\na|text\n",
+    "stderr": ""
+  },
+  {
+    "name": "upstream SELECT json_valid('[1,// hi\n2]'),json_valid('[1,// hi\n2]',2); SELECT json('[1,// hi\n2]'); SELECT key,value,type FROM json_each('[1,// hi\n2]'); SELECT key,type FROM json_tree('[1,// hi\n2]');",
+    "setup": "",
+    "query": "SELECT json_valid('[1,// hi\n2]'),json_valid('[1,// hi\n2]',2); SELECT json('[1,// hi\n2]'); SELECT key,value,type FROM json_each('[1,// hi\n2]'); SELECT key,type FROM json_tree('[1,// hi\n2]');",
+    "exitCode": 0,
+    "stdout": "0|1\n[1,2]\n0|1|integer\n1|2|integer\n|array\n0|integer\n1|integer\n",
+    "stderr": ""
+  },
+  {
+    "name": "upstream SELECT json_valid('{a:[{b:true,},null,],}'),json_valid('{a:[{b:true,},null,],}',2); SELECT json('{a:[{b:true,},null,],}'); SELECT key,value,type FROM json_each('{a:[{b:true,},null,],}'); SELECT key,type FROM json_tree('{a:[{b:true,},null,],}');",
+    "setup": "",
+    "query": "SELECT json_valid('{a:[{b:true,},null,],}'),json_valid('{a:[{b:true,},null,],}',2); SELECT json('{a:[{b:true,},null,],}'); SELECT key,value,type FROM json_each('{a:[{b:true,},null,],}'); SELECT key,type FROM json_tree('{a:[{b:true,},null,],}');",
+    "exitCode": 0,
+    "stdout": "0|1\n{\"a\":[{\"b\":true},null]}\na|[{\"b\":true},null]|array\n|object\na|array\n0|object\nb|true\n1|null\n",
+    "stderr": ""
+  },
+  {
+    "name": "upstream SELECT json_valid('01'),json_valid('01',2);",
+    "setup": "",
+    "query": "SELECT json_valid('01'),json_valid('01',2);",
+    "exitCode": 0,
+    "stdout": "0|0\n",
+    "stderr": ""
+  },
+  {
+    "name": "upstream SELECT json_valid('+NaN'),json_valid('+NaN',2);",
+    "setup": "",
+    "query": "SELECT json_valid('+NaN'),json_valid('+NaN',2);",
+    "exitCode": 0,
+    "stdout": "0|0\n",
+    "stderr": ""
+  },
+  {
+    "name": "upstream SELECT json_valid('0x'),json_valid('0x',2);",
+    "setup": "",
+    "query": "SELECT json_valid('0x'),json_valid('0x',2);",
+    "exitCode": 0,
+    "stdout": "0|0\n",
+    "stderr": ""
+  },
+  {
+    "name": "upstream SELECT json_valid('[1] [2]'),json_valid('[1] [2]',2);",
+    "setup": "",
+    "query": "SELECT json_valid('[1] [2]'),json_valid('[1] [2]',2);",
+    "exitCode": 0,
+    "stdout": "0|0\n",
+    "stderr": ""
+  },
+  {
+    "name": "upstream SELECT json_valid('/* unclosed'),json_valid('/* unclosed',2);",
+    "setup": "",
+    "query": "SELECT json_valid('/* unclosed'),json_valid('/* unclosed',2);",
+    "exitCode": 0,
+    "stdout": "0|0\n",
+    "stderr": ""
+  },
+  {
+    "name": "upstream SELECT json_valid('[1e]'),json_valid('[1e]',2);",
+    "setup": "",
+    "query": "SELECT json_valid('[1e]'),json_valid('[1e]',2);",
+    "exitCode": 0,
+    "stdout": "0|0\n",
+    "stderr": ""
+  },
+  {
+    "name": "upstream SELECT json_valid('{\"a\":\"bad\\q\"}'),json_valid('{\"a\":\"bad\\q\"}',2);",
+    "setup": "",
+    "query": "SELECT json_valid('{\"a\":\"bad\\q\"}'),json_valid('{\"a\":\"bad\\q\"}',2);",
+    "exitCode": 0,
+    "stdout": "0|0\n",
+    "stderr": ""
+  },
+  {
+    "name": "upstream SELECT json_valid('{\"a\":\"bad\ny\"}'),json_valid('{\"a\":\"bad\ny\"}',2); SELECT json('{\"a\":\"bad\ny\"}'); SELECT key,value,type FROM json_each('{\"a\":\"bad\ny\"}'); SELECT key,type FROM json_tree('{\"a\":\"bad\ny\"}');",
+    "setup": "",
+    "query": "SELECT json_valid('{\"a\":\"bad\ny\"}'),json_valid('{\"a\":\"bad\ny\"}',2); SELECT json('{\"a\":\"bad\ny\"}'); SELECT key,value,type FROM json_each('{\"a\":\"bad\ny\"}'); SELECT key,type FROM json_tree('{\"a\":\"bad\ny\"}');",
+    "exitCode": 0,
+    "stdout": "0|1\n{\"a\":\"bad\\ny\"}\na|bad\ny|text\n|object\na|text\n",
+    "stderr": ""
+  },
+  {
+    "name": "upstream CREATE TABLE t(doc); INSERT INTO t VALUES('{a:[1,2,],}'); SELECT json_extract(doc,'$.a[1]'),json_type(doc,'$.a') FROM t; UPDATE t SET doc=json_set(doc,'$.b',3); SELECT doc FROM t; SELECT json_remove('{a:1,b:2,}','$.a'); SELECT json_patch('{a:1,}','{b:2,}');",
+    "setup": "",
+    "query": "CREATE TABLE t(doc); INSERT INTO t VALUES('{a:[1,2,],}'); SELECT json_extract(doc,'$.a[1]'),json_type(doc,'$.a') FROM t; UPDATE t SET doc=json_set(doc,'$.b',3); SELECT doc FROM t; SELECT json_remove('{a:1,b:2,}','$.a'); SELECT json_patch('{a:1,}','{b:2,}');",
+    "exitCode": 0,
+    "stdout": "2|array\n{\"a\":[1,2],\"b\":3}\n{\"b\":2}\n{\"a\":1,\"b\":2}\n",
+    "stderr": ""
+  },
+  {
+    "name": "upstream SELECT json_valid('[0,-0,1.00,1E+02,9007199254740993]'),json_valid('[0,-0,1.00,1E+02,9007199254740993]',2);",
+    "setup": "",
+    "query": "SELECT json_valid('[0,-0,1.00,1E+02,9007199254740993]'),json_valid('[0,-0,1.00,1E+02,9007199254740993]',2);",
+    "exitCode": 0,
+    "stdout": "1|1\n",
+    "stderr": ""
+  },
+  {
+    "name": "upstream SELECT json_valid('{a:1,a:2}'),json_valid('{a:1,a:2}',2);",
+    "setup": "",
+    "query": "SELECT json_valid('{a:1,a:2}'),json_valid('{a:1,a:2}',2);",
+    "exitCode": 0,
+    "stdout": "0|1\n",
+    "stderr": ""
+  },
+  {
+    "name": "upstream SELECT json_valid('{a:\"\\u0041\\uD83D\\uDE00\"}'),json_valid('{a:\"\\u0041\\uD83D\\uDE00\"}',2); SELECT hex(json_extract('{a:\"\\u0041\\uD83D\\uDE00\"}','$.a'));",
+    "setup": "",
+    "query": "SELECT json_valid('{a:\"\\u0041\\uD83D\\uDE00\"}'),json_valid('{a:\"\\u0041\\uD83D\\uDE00\"}',2); SELECT hex(json_extract('{a:\"\\u0041\\uD83D\\uDE00\"}','$.a'));",
+    "exitCode": 0,
+    "stdout": "0|1\n41F09F9880\n",
+    "stderr": ""
+  },
+  {
+    "name": "upstream SELECT json_valid('[truefalse]'),json_valid('[truefalse]',2);",
+    "setup": "",
+    "query": "SELECT json_valid('[truefalse]'),json_valid('[truefalse]',2);",
+    "exitCode": 0,
+    "stdout": "0|0\n",
+    "stderr": ""
+  },
+  {
+    "name": "upstream SELECT json_valid('\"\\01\"'),json_valid('\"\\01\"',2);",
+    "setup": "",
+    "query": "SELECT json_valid('\"\\01\"'),json_valid('\"\\01\"',2);",
+    "exitCode": 0,
+    "stdout": "0|0\n",
+    "stderr": ""
+  },
+  {
+    "name": "upstream SELECT json_valid('\"bad\\x0g\"'),json_valid('\"bad\\x0g\"',2);",
+    "setup": "",
+    "query": "SELECT json_valid('\"bad\\x0g\"'),json_valid('\"bad\\x0g\"',2);",
+    "exitCode": 0,
+    "stdout": "0|0\n",
+    "stderr": ""
+  },
+  {
+    "name": "upstream SELECT json_valid('[1\u0085,2]'),json_valid('[1\u0085,2]',2);",
+    "setup": "",
+    "query": "SELECT json_valid('[1\u0085,2]'),json_valid('[1\u0085,2]',2);",
+    "exitCode": 0,
+    "stdout": "0|0\n",
+    "stderr": ""
+  },
+  {
+    "name": "upstream SELECT json_valid('[+Infinity,-infinity,SNaN]'),json_valid('[+Infinity,-infinity,SNaN]',2);",
+    "setup": "",
+    "query": "SELECT json_valid('[+Infinity,-infinity,SNaN]'),json_valid('[+Infinity,-infinity,SNaN]',2);",
+    "exitCode": 0,
+    "stdout": "0|1\n",
+    "stderr": ""
+  },
+  {
+    "name": "upstream SELECT json_valid('[0x10000000000000000]'),json_valid('[0x10000000000000000]',2);",
+    "setup": "",
+    "query": "SELECT json_valid('[0x10000000000000000]'),json_valid('[0x10000000000000000]',2);",
+    "exitCode": 0,
+    "stdout": "0|1\n",
+    "stderr": ""
+  },
+  {
+    "name": "upstream SELECT json_valid(NULL),json_valid(NULL,2),json_valid('{a:1}',1),json_valid('{a:1}',3),json_valid('{}',1),json_valid('{}',4);",
+    "setup": "",
+    "query": "SELECT json_valid(NULL),json_valid(NULL,2),json_valid('{a:1}',1),json_valid('{a:1}',3),json_valid('{}',1),json_valid('{}',4);",
+    "exitCode": 0,
+    "stdout": "||0|1|1|0\n",
+    "stderr": ""
+  },
+  {
+    "name": "upstream SELECT json_extract('{a:1,}','$.a'),json_array_length('[1,2,]'),json_type('{a:1,}','$.a');",
+    "setup": "",
+    "query": "SELECT json_extract('{a:1,}','$.a'),json_array_length('[1,2,]'),json_type('{a:1,}','$.a');",
+    "exitCode": 0,
+    "stdout": "1|2|integer\n",
+    "stderr": ""
   }
 ]

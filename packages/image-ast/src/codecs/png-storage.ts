@@ -310,7 +310,7 @@ export async function* encodePngFromStorage(image: StoredRgbaImage, storage: Ima
     for (let offset = 0; offset < chunk.length; offset += 4096) {signal.throwIfAborted(); yield chunk.subarray(offset, offset + 4096);}
   }
   if (image.xmp && !excludePngChunk("iTXt", options.pngExcludeChunks)) {
-    const chunk = xmpChunk(image.xmp);
+    const chunk = xmpChunk(image.xmp, options.orientation ?? image.orientation);
     for (let offset = 0; offset < chunk.length; offset += 4096) {signal.throwIfAborted(); yield chunk.subarray(offset, offset + 4096);}
   }
   const orientation = options.orientation ?? image.orientation;

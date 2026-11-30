@@ -1,3 +1,4 @@
+import { syncXmpOrientation } from "./xmp-orientation.js";
 import type {ImageMetadata} from "../ast.js";
 import {ByteCodecError, createByteCodec, transformBytes} from "@poe-code/compression";
 export const PNG_SIGNATURE = new Uint8Array([137, 80, 78, 71, 13, 10, 26, 10]);
@@ -60,7 +61,8 @@ export function* textChunks(properties: Readonly<Record<string, string>> | undef
   }
 }
 
-export function xmpChunk(xmp: Uint8Array): Uint8Array {
+export function xmpChunk(xmp: Uint8Array, orientation?: number): Uint8Array {
+  xmp = syncXmpOrientation(xmp, orientation);
   const header = new TextEncoder().encode("XML:com.adobe.xmp\0\0\0\0\0");
   const payload = new Uint8Array(header.length + xmp.length);
   payload.set(header);

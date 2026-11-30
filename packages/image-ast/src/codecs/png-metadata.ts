@@ -2,6 +2,7 @@ import {ByteCodecError, createByteCodec} from "@poe-code/compression";
 import type {ImageMetadata} from "../ast.js";
 import {PNG_SIGNATURE, validPngTransparencyLength, pngCrc32, decodePngIcc} from "./png-chunks.js";
 import {exifMetadataSteps,type MetadataRead} from "./exif-metadata.js";
+import {parseXmpOrientation} from "./xmp-orientation.js";
 import {parseExifBuffer} from "./exif.js";
 
 export function* pngMetadataSteps(size:number):Generator<MetadataRead,ImageMetadata,Uint8Array> {
@@ -301,6 +302,8 @@ export function* pngMetadataSteps(size:number):Generator<MetadataRead,ImageMetad
     pos = dataStart + len + 4;
   }
   if (!hasEnd) throw new Error("Missing PNG IEND");
+
+  if (orientation === undefined && xmp) orientation = parseXmpOrientation(xmp)?.orientation;
 
   if (pixelOffset) {
     virtualCanvas = {width:virtualCanvas?.width ?? width,height:virtualCanvas?.height ?? height,...pixelOffset};

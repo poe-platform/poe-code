@@ -102,3 +102,54 @@ it("keeps unsupported chart types explicit and preserves an existing PDF", async
   assert.ok(result.stderr.includes("Unsupported Calc chart type"));
   assert.deepEqual(files.get("/chart.pdf"), existing);
 });
+
+// Same LibreOffice revision and license as above, axis-numformats-linked.ods.
+// SHA256: 0acdb38054b314e9d835ed117768ce2dfb842516ad46039ed1e73774dfe40088.
+const connected = readFileSync(new URL("./fixtures/axis-numformats-linked.ods", import.meta.url));
+for (const route of ["bytes", "filesystem"]) for (const middleX of [2, 9]) {
+  it(`connects scatter squares in data order with numeric X positions (${route}, X=1,${middleX},3)`, async t => {
+    const entries = readZipArchiveEntries(connected);
+    if (middleX !== 2) entries.set("content.xml", new TextEncoder().encode(new TextDecoder().decode(entries.get("content.xml")!)
+      .replace('office:value="2" calcext:value-type="percentage"', `office:value="${middleX}" calcext:value-type="percentage"`)));
+    const paths: Parameters<PdfPage["drawPath"]>[] = [], markers: Parameters<PdfPage["drawRect"]>[0][] = [], labels: string[] = [];
+    const drawPath = PdfPage.prototype.drawPath, drawRect = PdfPage.prototype.drawRect, drawText = PdfPage.prototype.drawText;
+    t.mock.method(PdfPage.prototype, "drawPath", function (this: PdfPage, ...args: Parameters<typeof drawPath>) {
+      paths.push(args);
+      return drawPath.apply(this, args);
+    });
+    t.mock.method(PdfPage.prototype, "drawRect", function (this: PdfPage, ...args: Parameters<typeof drawRect>) {
+      if (args[0].width === 0.25 * 72 / 2.54) markers.push(args[0]);
+      return drawRect.apply(this, args);
+    });
+    t.mock.method(PdfPage.prototype, "drawText", function (this: PdfPage, ...args: Parameters<typeof drawText>) {
+      labels.push(args[0]);
+      return drawText.apply(this, args);
+    });
+    const source = createStoredZipArchive(Object.fromEntries(entries));
+    const files = new Map([["/chart.ods", source]]), filesystem = new MemoryFileSystem();
+    await filesystem.writeFile("/chart.ods", source);
+    let stderr = "";
+    const args = ["--headless", "--convert-to", "pdf", "/chart.ods"];
+    const result = route === "bytes" ? await runSofficeCli(args, files) : await runSofficeFileCli(args, {
+      filesystem, stdout: { async write() {} }, stderr: { async write(bytes) { stderr += new TextDecoder().decode(bytes); } }
+    });
+    assert.equal(result.exitCode, 0, "stderr" in result ? result.stderr : stderr);
+    const pdf = PdfDocument.load(route === "bytes" ? files.get("/chart.pdf")! : await filesystem.readFile("/chart.pdf"));
+    assert.equal(pdf.pageCount, 2);
+    assert.ok(labels.includes("200%") && labels.includes("2.00 "), `axis number formats are retained: ${JSON.stringify(labels)}`);
+    assert.equal(markers.length, 3);
+    const blue = { r: 0, g: 69 / 255, b: 134 / 255 };
+    const lines = paths.filter(([, options]) => options?.stroke?.b === blue.b);
+    assert.equal(lines.length, 1);
+    const [segments, options] = lines[0]!;
+    assert.equal(options!.strokeWidth, 0.08 * 72 / 2.54);
+    assert.deepEqual(options!.stroke, blue);
+    assert.deepEqual(segments, markers.map((marker, i) => ({ kind: i ? "line" : "move", x: marker.x + marker.width / 2, y: marker.y + marker.height / 2 })));
+    for (const marker of markers) {
+      assert.equal(marker.height, 0.25 * 72 / 2.54);
+      assert.deepEqual(marker.fill, blue);
+    }
+    assert.ok(Math.abs((markers[1]!.x - markers[0]!.x) / (markers[2]!.x - markers[0]!.x) - (middleX - 1) / 2) < 1e-10,
+      "connecting path follows numeric domains in source order, including backward segments");
+  });
+}

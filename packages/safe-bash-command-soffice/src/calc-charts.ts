@@ -272,8 +272,16 @@ export async function calcCharts(book: Workbook, sheet: Sheet, context: Capabili
       page.drawRect({ x: left, y: bottom, width: right - left, height: top - bottom, stroke: { r: 0.7, g: 0.7, b: 0.7 }, strokeWidth: 0.5 });
       for (const [index, item] of data.entries()) {
         const properties = attributes(child(styles.get(attributes(item.series)["style-name"]), "chart-properties"));
-        if (properties["symbol-type"] !== "named-symbol" || properties["symbol-name"] !== "square" || paints[index]?.stroke !== "none")
+        const paint = paints[index]!;
+        if (properties["symbol-type"] !== "named-symbol" || properties["symbol-name"] !== "square" || !["none", "solid"].includes(paint.stroke ?? "solid"))
           throw new Error("Unsupported Calc scatter series style");
+        if (paint.stroke !== "none") {
+          const segments: PdfPathSegment[] = item.numbers.map((value, i) => {
+            tick(); return { kind: i ? "line" : "move", x: horizontal(item.domain[i]!), y: vertical(value) };
+          });
+          page.drawPath(segments, { stroke: paint["stroke-color"] ? rgb(paint["stroke-color"]) : colors[index]!,
+            strokeWidth: length(paint["stroke-width"], 1.5) });
+        }
         const markerWidth = length(properties["symbol-width"], 7), markerHeight = length(properties["symbol-height"], 7);
         for (const [i, value] of item.numbers.entries()) {
           tick();

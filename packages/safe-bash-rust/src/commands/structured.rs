@@ -24178,7 +24178,7 @@ fn cmd_sqlite3(args: &[String], stdin: &str, cwd: &str, fs: &dyn SafeBashFs) -> 
             }
             continue;
         }
-        if let Some(rest) = stmt.strip_prefix(".backup") {
+        if let Some(rest) = stmt.strip_prefix(".backup").or_else(|| stmt.strip_prefix(".save")) {
             let target = rest.trim().trim_matches('\'').trim_matches('"');
             if !target.is_empty() {
                 let full = resolve_posix_path(cwd, target);

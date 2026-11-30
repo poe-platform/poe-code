@@ -37204,6 +37204,30 @@ fn eval_jq_interpolated_strings_with_fmt(
     input: &JVal,
     vars: &JqScope<'_>,
 ) -> Result<Vec<String>, JqFault> {
+    interpolate_string(inner, |expr| {
+        let vals = eval_jq(expr, input, vars)?;
+        let mut rhs_strs = Vec::new();
+        for val in &vals {
+            if let Some(fmt) = fmt_opt {
+                if let Some(formatted) = try_eval_jq_builtin(fmt, val, vars)? {
+                    for fv in formatted {
+                        rhs_strs.push(fv.to_raw_string(true, false));
+                    }
+                } else {
+                    rhs_strs.push(val.to_raw_string(true, false));
+                }
+            } else {
+                rhs_strs.push(val.to_raw_string(true, false));
+            }
+        }
+        Ok(rhs_strs)
+    })
+}
+
+fn interpolate_string(
+    inner: &str,
+    mut evaluate: impl FnMut(&str) -> Result<Vec<String>, JqFault>,
+) -> Result<Vec<String>, JqFault> {
     let chars: Vec<char> = inner.chars().collect();
     let mut i = 0usize;
     let mut acc: Vec<String> = vec![String::new()];
@@ -37233,21 +37257,7 @@ fn eval_jq_interpolated_strings_with_fmt(
                     if i < chars.len() && chars[i] == ')' {
                         i += 1;
                     }
-                    let vals = eval_jq(&expr, input, vars)?;
-                    let mut rhs_strs = Vec::new();
-                    for val in &vals {
-                        if let Some(fmt) = fmt_opt {
-                            if let Some(formatted) = try_eval_jq_builtin(fmt, val, vars)? {
-                                for fv in formatted {
-                                    rhs_strs.push(fv.to_raw_string(true, false));
-                                }
-                            } else {
-                                rhs_strs.push(val.to_raw_string(true, false));
-                            }
-                        } else {
-                            rhs_strs.push(val.to_raw_string(true, false));
-                        }
-                    }
+                    let rhs_strs = evaluate(&expr)?;
                     let mut next_acc = Vec::new();
                     for rhs in &rhs_strs {
                         for lhs in &acc {

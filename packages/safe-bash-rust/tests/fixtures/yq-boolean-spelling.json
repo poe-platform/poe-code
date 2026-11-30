@@ -1,0 +1,1124 @@
+[
+  {
+    "input": "a: &flag !!bool \"YES\"\nb: *flag\n",
+    "args": [
+      "-ojson",
+      "-I0",
+      ".a | error(.)"
+    ],
+    "stdout": "",
+    "stderr": "Error: YES\n",
+    "exitCode": 1
+  },
+  {
+    "input": "a: &flag !!bool \"YES\"\nb: *flag\n",
+    "args": [
+      "-ojson",
+      "-I0",
+      "\"value=\\(.a)\""
+    ],
+    "stdout": "\"value=YES\"\n",
+    "stderr": "",
+    "exitCode": 0
+  },
+  {
+    "input": "a: &flag !!bool \"YES\"\nb: *flag\n",
+    "args": [
+      "-ojson",
+      "-I0",
+      ".a | \"value=\\(.)\""
+    ],
+    "stdout": "\"value=YES\"\n",
+    "stderr": "",
+    "exitCode": 0
+  },
+  {
+    "input": "a: &flag !!bool \"YES\"\nb: *flag\n",
+    "args": [
+      "-ojson",
+      "-I0",
+      ".b | error(.)"
+    ],
+    "stdout": "",
+    "stderr": "Error: flag\n",
+    "exitCode": 1
+  },
+  {
+    "input": "a: &flag !!bool \"YES\"\nb: *flag\n",
+    "args": [
+      "-ojson",
+      "-I0",
+      "\"alias=\\(.b)\""
+    ],
+    "stdout": "\"alias=*flag\"\n",
+    "stderr": "",
+    "exitCode": 0
+  },
+  {
+    "input": "a: &flag !!bool \"YES\"\nb: *flag\n",
+    "args": [
+      "-ojson",
+      "-I0",
+      ".copy = .a | .copy | error(.)"
+    ],
+    "stdout": "",
+    "stderr": "Error: YES\n",
+    "exitCode": 1
+  },
+  {
+    "input": "a: &flag !!bool \"YES\"\nb: *flag\n",
+    "args": [
+      "-ojson",
+      "-I0",
+      ".copy = .a | \"copy=\\(.copy)\""
+    ],
+    "stdout": "\"copy=YES\"\n",
+    "stderr": "",
+    "exitCode": 0
+  },
+  {
+    "input": "a: &flag !!bool \"YES\"\nb: *flag\n",
+    "args": [
+      "-ojson",
+      "-I0",
+      "[.a] | .[0] | error(.)"
+    ],
+    "stdout": "",
+    "stderr": "Error: YES\n",
+    "exitCode": 1
+  },
+  {
+    "input": "a: &flag !!bool \"YES\"\nb: *flag\n",
+    "args": [
+      "-ojson",
+      "-I0",
+      "{\"nested\": [.a]} | \"nested=\\(.nested[0])\""
+    ],
+    "stdout": "\"nested=YES\"\n",
+    "stderr": "",
+    "exitCode": 0
+  },
+  {
+    "input": "a: &flag !!bool \"YES\"\nb: *flag\n",
+    "args": [
+      "-ojson",
+      "-I0",
+      ".a as $v | \"bound=\\($v)\""
+    ],
+    "stdout": "\"bound=YES\"\n",
+    "stderr": "",
+    "exitCode": 0
+  },
+  {
+    "input": "a: &flag !!bool \"YES\"\nb: *flag\n",
+    "args": [
+      "-ojson",
+      "-I0",
+      ".a | select(.) | \"selected=\\(.)\""
+    ],
+    "stdout": "\"selected=YES\"\n",
+    "stderr": "",
+    "exitCode": 0
+  },
+  {
+    "input": "a: &flag !!bool \"YES\"\nb: *flag\n",
+    "args": [
+      "-ojson",
+      "-I0",
+      "[.a, (.a | not), (.a and true), (.a or false)]"
+    ],
+    "stdout": "[true,false,true,true]\n",
+    "stderr": "",
+    "exitCode": 0
+  },
+  {
+    "input": "a: &flag !!bool \"YES\"\nb: *flag\n",
+    "args": [
+      "-ojson",
+      "-I0",
+      "[.a, .b, {\"nested\": [.a]}]"
+    ],
+    "stdout": "[true,true,{\"nested\":[true]}]\n",
+    "stderr": "",
+    "exitCode": 0
+  },
+  {
+    "input": "a: &flag !!bool \"yes\"\nb: *flag\n",
+    "args": [
+      "-ojson",
+      "-I0",
+      ".a | error(.)"
+    ],
+    "stdout": "",
+    "stderr": "Error: yes\n",
+    "exitCode": 1
+  },
+  {
+    "input": "a: &flag !!bool \"yes\"\nb: *flag\n",
+    "args": [
+      "-ojson",
+      "-I0",
+      "\"value=\\(.a)\""
+    ],
+    "stdout": "\"value=yes\"\n",
+    "stderr": "",
+    "exitCode": 0
+  },
+  {
+    "input": "a: &flag !!bool \"yes\"\nb: *flag\n",
+    "args": [
+      "-ojson",
+      "-I0",
+      ".a | \"value=\\(.)\""
+    ],
+    "stdout": "\"value=yes\"\n",
+    "stderr": "",
+    "exitCode": 0
+  },
+  {
+    "input": "a: &flag !!bool \"yes\"\nb: *flag\n",
+    "args": [
+      "-ojson",
+      "-I0",
+      ".b | error(.)"
+    ],
+    "stdout": "",
+    "stderr": "Error: flag\n",
+    "exitCode": 1
+  },
+  {
+    "input": "a: &flag !!bool \"yes\"\nb: *flag\n",
+    "args": [
+      "-ojson",
+      "-I0",
+      "\"alias=\\(.b)\""
+    ],
+    "stdout": "\"alias=*flag\"\n",
+    "stderr": "",
+    "exitCode": 0
+  },
+  {
+    "input": "a: &flag !!bool \"yes\"\nb: *flag\n",
+    "args": [
+      "-ojson",
+      "-I0",
+      ".copy = .a | .copy | error(.)"
+    ],
+    "stdout": "",
+    "stderr": "Error: yes\n",
+    "exitCode": 1
+  },
+  {
+    "input": "a: &flag !!bool \"yes\"\nb: *flag\n",
+    "args": [
+      "-ojson",
+      "-I0",
+      ".copy = .a | \"copy=\\(.copy)\""
+    ],
+    "stdout": "\"copy=yes\"\n",
+    "stderr": "",
+    "exitCode": 0
+  },
+  {
+    "input": "a: &flag !!bool \"yes\"\nb: *flag\n",
+    "args": [
+      "-ojson",
+      "-I0",
+      "[.a] | .[0] | error(.)"
+    ],
+    "stdout": "",
+    "stderr": "Error: yes\n",
+    "exitCode": 1
+  },
+  {
+    "input": "a: &flag !!bool \"yes\"\nb: *flag\n",
+    "args": [
+      "-ojson",
+      "-I0",
+      "{\"nested\": [.a]} | \"nested=\\(.nested[0])\""
+    ],
+    "stdout": "\"nested=yes\"\n",
+    "stderr": "",
+    "exitCode": 0
+  },
+  {
+    "input": "a: &flag !!bool \"yes\"\nb: *flag\n",
+    "args": [
+      "-ojson",
+      "-I0",
+      ".a as $v | \"bound=\\($v)\""
+    ],
+    "stdout": "\"bound=yes\"\n",
+    "stderr": "",
+    "exitCode": 0
+  },
+  {
+    "input": "a: &flag !!bool \"yes\"\nb: *flag\n",
+    "args": [
+      "-ojson",
+      "-I0",
+      ".a | select(.) | \"selected=\\(.)\""
+    ],
+    "stdout": "\"selected=yes\"\n",
+    "stderr": "",
+    "exitCode": 0
+  },
+  {
+    "input": "a: &flag !!bool \"yes\"\nb: *flag\n",
+    "args": [
+      "-ojson",
+      "-I0",
+      "[.a, (.a | not), (.a and true), (.a or false)]"
+    ],
+    "stdout": "[true,false,true,true]\n",
+    "stderr": "",
+    "exitCode": 0
+  },
+  {
+    "input": "a: &flag !!bool \"yes\"\nb: *flag\n",
+    "args": [
+      "-ojson",
+      "-I0",
+      "[.a, .b, {\"nested\": [.a]}]"
+    ],
+    "stdout": "[true,true,{\"nested\":[true]}]\n",
+    "stderr": "",
+    "exitCode": 0
+  },
+  {
+    "input": "a: &flag !!bool \"NO\"\nb: *flag\n",
+    "args": [
+      "-ojson",
+      "-I0",
+      ".a | error(.)"
+    ],
+    "stdout": "",
+    "stderr": "Error: NO\n",
+    "exitCode": 1
+  },
+  {
+    "input": "a: &flag !!bool \"NO\"\nb: *flag\n",
+    "args": [
+      "-ojson",
+      "-I0",
+      "\"value=\\(.a)\""
+    ],
+    "stdout": "\"value=NO\"\n",
+    "stderr": "",
+    "exitCode": 0
+  },
+  {
+    "input": "a: &flag !!bool \"NO\"\nb: *flag\n",
+    "args": [
+      "-ojson",
+      "-I0",
+      ".a | \"value=\\(.)\""
+    ],
+    "stdout": "\"value=NO\"\n",
+    "stderr": "",
+    "exitCode": 0
+  },
+  {
+    "input": "a: &flag !!bool \"NO\"\nb: *flag\n",
+    "args": [
+      "-ojson",
+      "-I0",
+      ".b | error(.)"
+    ],
+    "stdout": "",
+    "stderr": "Error: flag\n",
+    "exitCode": 1
+  },
+  {
+    "input": "a: &flag !!bool \"NO\"\nb: *flag\n",
+    "args": [
+      "-ojson",
+      "-I0",
+      "\"alias=\\(.b)\""
+    ],
+    "stdout": "\"alias=*flag\"\n",
+    "stderr": "",
+    "exitCode": 0
+  },
+  {
+    "input": "a: &flag !!bool \"NO\"\nb: *flag\n",
+    "args": [
+      "-ojson",
+      "-I0",
+      ".copy = .a | .copy | error(.)"
+    ],
+    "stdout": "",
+    "stderr": "Error: NO\n",
+    "exitCode": 1
+  },
+  {
+    "input": "a: &flag !!bool \"NO\"\nb: *flag\n",
+    "args": [
+      "-ojson",
+      "-I0",
+      ".copy = .a | \"copy=\\(.copy)\""
+    ],
+    "stdout": "\"copy=NO\"\n",
+    "stderr": "",
+    "exitCode": 0
+  },
+  {
+    "input": "a: &flag !!bool \"NO\"\nb: *flag\n",
+    "args": [
+      "-ojson",
+      "-I0",
+      "[.a] | .[0] | error(.)"
+    ],
+    "stdout": "",
+    "stderr": "Error: NO\n",
+    "exitCode": 1
+  },
+  {
+    "input": "a: &flag !!bool \"NO\"\nb: *flag\n",
+    "args": [
+      "-ojson",
+      "-I0",
+      "{\"nested\": [.a]} | \"nested=\\(.nested[0])\""
+    ],
+    "stdout": "\"nested=NO\"\n",
+    "stderr": "",
+    "exitCode": 0
+  },
+  {
+    "input": "a: &flag !!bool \"NO\"\nb: *flag\n",
+    "args": [
+      "-ojson",
+      "-I0",
+      ".a as $v | \"bound=\\($v)\""
+    ],
+    "stdout": "\"bound=NO\"\n",
+    "stderr": "",
+    "exitCode": 0
+  },
+  {
+    "input": "a: &flag !!bool \"NO\"\nb: *flag\n",
+    "args": [
+      "-ojson",
+      "-I0",
+      ".a | select(.) | \"selected=\\(.)\""
+    ],
+    "stdout": "\"selected=\"\n",
+    "stderr": "",
+    "exitCode": 0
+  },
+  {
+    "input": "a: &flag !!bool \"NO\"\nb: *flag\n",
+    "args": [
+      "-ojson",
+      "-I0",
+      "[.a, (.a | not), (.a and true), (.a or false)]"
+    ],
+    "stdout": "[false,true,false,false]\n",
+    "stderr": "",
+    "exitCode": 0
+  },
+  {
+    "input": "a: &flag !!bool \"NO\"\nb: *flag\n",
+    "args": [
+      "-ojson",
+      "-I0",
+      "[.a, .b, {\"nested\": [.a]}]"
+    ],
+    "stdout": "[false,false,{\"nested\":[false]}]\n",
+    "stderr": "",
+    "exitCode": 0
+  },
+  {
+    "input": "a: &flag !!bool \"no\"\nb: *flag\n",
+    "args": [
+      "-ojson",
+      "-I0",
+      ".a | error(.)"
+    ],
+    "stdout": "",
+    "stderr": "Error: no\n",
+    "exitCode": 1
+  },
+  {
+    "input": "a: &flag !!bool \"no\"\nb: *flag\n",
+    "args": [
+      "-ojson",
+      "-I0",
+      "\"value=\\(.a)\""
+    ],
+    "stdout": "\"value=no\"\n",
+    "stderr": "",
+    "exitCode": 0
+  },
+  {
+    "input": "a: &flag !!bool \"no\"\nb: *flag\n",
+    "args": [
+      "-ojson",
+      "-I0",
+      ".a | \"value=\\(.)\""
+    ],
+    "stdout": "\"value=no\"\n",
+    "stderr": "",
+    "exitCode": 0
+  },
+  {
+    "input": "a: &flag !!bool \"no\"\nb: *flag\n",
+    "args": [
+      "-ojson",
+      "-I0",
+      ".b | error(.)"
+    ],
+    "stdout": "",
+    "stderr": "Error: flag\n",
+    "exitCode": 1
+  },
+  {
+    "input": "a: &flag !!bool \"no\"\nb: *flag\n",
+    "args": [
+      "-ojson",
+      "-I0",
+      "\"alias=\\(.b)\""
+    ],
+    "stdout": "\"alias=*flag\"\n",
+    "stderr": "",
+    "exitCode": 0
+  },
+  {
+    "input": "a: &flag !!bool \"no\"\nb: *flag\n",
+    "args": [
+      "-ojson",
+      "-I0",
+      ".copy = .a | .copy | error(.)"
+    ],
+    "stdout": "",
+    "stderr": "Error: no\n",
+    "exitCode": 1
+  },
+  {
+    "input": "a: &flag !!bool \"no\"\nb: *flag\n",
+    "args": [
+      "-ojson",
+      "-I0",
+      ".copy = .a | \"copy=\\(.copy)\""
+    ],
+    "stdout": "\"copy=no\"\n",
+    "stderr": "",
+    "exitCode": 0
+  },
+  {
+    "input": "a: &flag !!bool \"no\"\nb: *flag\n",
+    "args": [
+      "-ojson",
+      "-I0",
+      "[.a] | .[0] | error(.)"
+    ],
+    "stdout": "",
+    "stderr": "Error: no\n",
+    "exitCode": 1
+  },
+  {
+    "input": "a: &flag !!bool \"no\"\nb: *flag\n",
+    "args": [
+      "-ojson",
+      "-I0",
+      "{\"nested\": [.a]} | \"nested=\\(.nested[0])\""
+    ],
+    "stdout": "\"nested=no\"\n",
+    "stderr": "",
+    "exitCode": 0
+  },
+  {
+    "input": "a: &flag !!bool \"no\"\nb: *flag\n",
+    "args": [
+      "-ojson",
+      "-I0",
+      ".a as $v | \"bound=\\($v)\""
+    ],
+    "stdout": "\"bound=no\"\n",
+    "stderr": "",
+    "exitCode": 0
+  },
+  {
+    "input": "a: &flag !!bool \"no\"\nb: *flag\n",
+    "args": [
+      "-ojson",
+      "-I0",
+      ".a | select(.) | \"selected=\\(.)\""
+    ],
+    "stdout": "\"selected=\"\n",
+    "stderr": "",
+    "exitCode": 0
+  },
+  {
+    "input": "a: &flag !!bool \"no\"\nb: *flag\n",
+    "args": [
+      "-ojson",
+      "-I0",
+      "[.a, (.a | not), (.a and true), (.a or false)]"
+    ],
+    "stdout": "[false,true,false,false]\n",
+    "stderr": "",
+    "exitCode": 0
+  },
+  {
+    "input": "a: &flag !!bool \"no\"\nb: *flag\n",
+    "args": [
+      "-ojson",
+      "-I0",
+      "[.a, .b, {\"nested\": [.a]}]"
+    ],
+    "stdout": "[false,false,{\"nested\":[false]}]\n",
+    "stderr": "",
+    "exitCode": 0
+  },
+  {
+    "input": "a: &flag !!bool \"True\"\nb: *flag\n",
+    "args": [
+      "-ojson",
+      "-I0",
+      ".a | error(.)"
+    ],
+    "stdout": "",
+    "stderr": "Error: True\n",
+    "exitCode": 1
+  },
+  {
+    "input": "a: &flag !!bool \"True\"\nb: *flag\n",
+    "args": [
+      "-ojson",
+      "-I0",
+      "\"value=\\(.a)\""
+    ],
+    "stdout": "\"value=True\"\n",
+    "stderr": "",
+    "exitCode": 0
+  },
+  {
+    "input": "a: &flag !!bool \"True\"\nb: *flag\n",
+    "args": [
+      "-ojson",
+      "-I0",
+      ".a | \"value=\\(.)\""
+    ],
+    "stdout": "\"value=True\"\n",
+    "stderr": "",
+    "exitCode": 0
+  },
+  {
+    "input": "a: &flag !!bool \"True\"\nb: *flag\n",
+    "args": [
+      "-ojson",
+      "-I0",
+      ".b | error(.)"
+    ],
+    "stdout": "",
+    "stderr": "Error: flag\n",
+    "exitCode": 1
+  },
+  {
+    "input": "a: &flag !!bool \"True\"\nb: *flag\n",
+    "args": [
+      "-ojson",
+      "-I0",
+      "\"alias=\\(.b)\""
+    ],
+    "stdout": "\"alias=*flag\"\n",
+    "stderr": "",
+    "exitCode": 0
+  },
+  {
+    "input": "a: &flag !!bool \"True\"\nb: *flag\n",
+    "args": [
+      "-ojson",
+      "-I0",
+      ".copy = .a | .copy | error(.)"
+    ],
+    "stdout": "",
+    "stderr": "Error: True\n",
+    "exitCode": 1
+  },
+  {
+    "input": "a: &flag !!bool \"True\"\nb: *flag\n",
+    "args": [
+      "-ojson",
+      "-I0",
+      ".copy = .a | \"copy=\\(.copy)\""
+    ],
+    "stdout": "\"copy=True\"\n",
+    "stderr": "",
+    "exitCode": 0
+  },
+  {
+    "input": "a: &flag !!bool \"True\"\nb: *flag\n",
+    "args": [
+      "-ojson",
+      "-I0",
+      "[.a] | .[0] | error(.)"
+    ],
+    "stdout": "",
+    "stderr": "Error: True\n",
+    "exitCode": 1
+  },
+  {
+    "input": "a: &flag !!bool \"True\"\nb: *flag\n",
+    "args": [
+      "-ojson",
+      "-I0",
+      "{\"nested\": [.a]} | \"nested=\\(.nested[0])\""
+    ],
+    "stdout": "\"nested=True\"\n",
+    "stderr": "",
+    "exitCode": 0
+  },
+  {
+    "input": "a: &flag !!bool \"True\"\nb: *flag\n",
+    "args": [
+      "-ojson",
+      "-I0",
+      ".a as $v | \"bound=\\($v)\""
+    ],
+    "stdout": "\"bound=True\"\n",
+    "stderr": "",
+    "exitCode": 0
+  },
+  {
+    "input": "a: &flag !!bool \"True\"\nb: *flag\n",
+    "args": [
+      "-ojson",
+      "-I0",
+      ".a | select(.) | \"selected=\\(.)\""
+    ],
+    "stdout": "\"selected=True\"\n",
+    "stderr": "",
+    "exitCode": 0
+  },
+  {
+    "input": "a: &flag !!bool \"True\"\nb: *flag\n",
+    "args": [
+      "-ojson",
+      "-I0",
+      "[.a, (.a | not), (.a and true), (.a or false)]"
+    ],
+    "stdout": "[true,false,true,true]\n",
+    "stderr": "",
+    "exitCode": 0
+  },
+  {
+    "input": "a: &flag !!bool \"True\"\nb: *flag\n",
+    "args": [
+      "-ojson",
+      "-I0",
+      "[.a, .b, {\"nested\": [.a]}]"
+    ],
+    "stdout": "[true,true,{\"nested\":[true]}]\n",
+    "stderr": "",
+    "exitCode": 0
+  },
+  {
+    "input": "a: &flag !!bool \"FALSE\"\nb: *flag\n",
+    "args": [
+      "-ojson",
+      "-I0",
+      ".a | error(.)"
+    ],
+    "stdout": "",
+    "stderr": "Error: FALSE\n",
+    "exitCode": 1
+  },
+  {
+    "input": "a: &flag !!bool \"FALSE\"\nb: *flag\n",
+    "args": [
+      "-ojson",
+      "-I0",
+      "\"value=\\(.a)\""
+    ],
+    "stdout": "\"value=FALSE\"\n",
+    "stderr": "",
+    "exitCode": 0
+  },
+  {
+    "input": "a: &flag !!bool \"FALSE\"\nb: *flag\n",
+    "args": [
+      "-ojson",
+      "-I0",
+      ".a | \"value=\\(.)\""
+    ],
+    "stdout": "\"value=FALSE\"\n",
+    "stderr": "",
+    "exitCode": 0
+  },
+  {
+    "input": "a: &flag !!bool \"FALSE\"\nb: *flag\n",
+    "args": [
+      "-ojson",
+      "-I0",
+      ".b | error(.)"
+    ],
+    "stdout": "",
+    "stderr": "Error: flag\n",
+    "exitCode": 1
+  },
+  {
+    "input": "a: &flag !!bool \"FALSE\"\nb: *flag\n",
+    "args": [
+      "-ojson",
+      "-I0",
+      "\"alias=\\(.b)\""
+    ],
+    "stdout": "\"alias=*flag\"\n",
+    "stderr": "",
+    "exitCode": 0
+  },
+  {
+    "input": "a: &flag !!bool \"FALSE\"\nb: *flag\n",
+    "args": [
+      "-ojson",
+      "-I0",
+      ".copy = .a | .copy | error(.)"
+    ],
+    "stdout": "",
+    "stderr": "Error: FALSE\n",
+    "exitCode": 1
+  },
+  {
+    "input": "a: &flag !!bool \"FALSE\"\nb: *flag\n",
+    "args": [
+      "-ojson",
+      "-I0",
+      ".copy = .a | \"copy=\\(.copy)\""
+    ],
+    "stdout": "\"copy=FALSE\"\n",
+    "stderr": "",
+    "exitCode": 0
+  },
+  {
+    "input": "a: &flag !!bool \"FALSE\"\nb: *flag\n",
+    "args": [
+      "-ojson",
+      "-I0",
+      "[.a] | .[0] | error(.)"
+    ],
+    "stdout": "",
+    "stderr": "Error: FALSE\n",
+    "exitCode": 1
+  },
+  {
+    "input": "a: &flag !!bool \"FALSE\"\nb: *flag\n",
+    "args": [
+      "-ojson",
+      "-I0",
+      "{\"nested\": [.a]} | \"nested=\\(.nested[0])\""
+    ],
+    "stdout": "\"nested=FALSE\"\n",
+    "stderr": "",
+    "exitCode": 0
+  },
+  {
+    "input": "a: &flag !!bool \"FALSE\"\nb: *flag\n",
+    "args": [
+      "-ojson",
+      "-I0",
+      ".a as $v | \"bound=\\($v)\""
+    ],
+    "stdout": "\"bound=FALSE\"\n",
+    "stderr": "",
+    "exitCode": 0
+  },
+  {
+    "input": "a: &flag !!bool \"FALSE\"\nb: *flag\n",
+    "args": [
+      "-ojson",
+      "-I0",
+      ".a | select(.) | \"selected=\\(.)\""
+    ],
+    "stdout": "\"selected=\"\n",
+    "stderr": "",
+    "exitCode": 0
+  },
+  {
+    "input": "a: &flag !!bool \"FALSE\"\nb: *flag\n",
+    "args": [
+      "-ojson",
+      "-I0",
+      "[.a, (.a | not), (.a and true), (.a or false)]"
+    ],
+    "stdout": "[false,true,false,false]\n",
+    "stderr": "",
+    "exitCode": 0
+  },
+  {
+    "input": "a: &flag !!bool \"FALSE\"\nb: *flag\n",
+    "args": [
+      "-ojson",
+      "-I0",
+      "[.a, .b, {\"nested\": [.a]}]"
+    ],
+    "stdout": "[false,false,{\"nested\":[false]}]\n",
+    "stderr": "",
+    "exitCode": 0
+  },
+  {
+    "input": "a: &flag !!bool \"false\"\nb: *flag\n",
+    "args": [
+      "-ojson",
+      "-I0",
+      ".a | error(.)"
+    ],
+    "stdout": "",
+    "stderr": "Error: false\n",
+    "exitCode": 1
+  },
+  {
+    "input": "a: &flag !!bool \"false\"\nb: *flag\n",
+    "args": [
+      "-ojson",
+      "-I0",
+      "\"value=\\(.a)\""
+    ],
+    "stdout": "\"value=false\"\n",
+    "stderr": "",
+    "exitCode": 0
+  },
+  {
+    "input": "a: &flag !!bool \"false\"\nb: *flag\n",
+    "args": [
+      "-ojson",
+      "-I0",
+      ".a | \"value=\\(.)\""
+    ],
+    "stdout": "\"value=false\"\n",
+    "stderr": "",
+    "exitCode": 0
+  },
+  {
+    "input": "a: &flag !!bool \"false\"\nb: *flag\n",
+    "args": [
+      "-ojson",
+      "-I0",
+      ".b | error(.)"
+    ],
+    "stdout": "",
+    "stderr": "Error: flag\n",
+    "exitCode": 1
+  },
+  {
+    "input": "a: &flag !!bool \"false\"\nb: *flag\n",
+    "args": [
+      "-ojson",
+      "-I0",
+      "\"alias=\\(.b)\""
+    ],
+    "stdout": "\"alias=*flag\"\n",
+    "stderr": "",
+    "exitCode": 0
+  },
+  {
+    "input": "a: &flag !!bool \"false\"\nb: *flag\n",
+    "args": [
+      "-ojson",
+      "-I0",
+      ".copy = .a | .copy | error(.)"
+    ],
+    "stdout": "",
+    "stderr": "Error: false\n",
+    "exitCode": 1
+  },
+  {
+    "input": "a: &flag !!bool \"false\"\nb: *flag\n",
+    "args": [
+      "-ojson",
+      "-I0",
+      ".copy = .a | \"copy=\\(.copy)\""
+    ],
+    "stdout": "\"copy=false\"\n",
+    "stderr": "",
+    "exitCode": 0
+  },
+  {
+    "input": "a: &flag !!bool \"false\"\nb: *flag\n",
+    "args": [
+      "-ojson",
+      "-I0",
+      "[.a] | .[0] | error(.)"
+    ],
+    "stdout": "",
+    "stderr": "Error: false\n",
+    "exitCode": 1
+  },
+  {
+    "input": "a: &flag !!bool \"false\"\nb: *flag\n",
+    "args": [
+      "-ojson",
+      "-I0",
+      "{\"nested\": [.a]} | \"nested=\\(.nested[0])\""
+    ],
+    "stdout": "\"nested=false\"\n",
+    "stderr": "",
+    "exitCode": 0
+  },
+  {
+    "input": "a: &flag !!bool \"false\"\nb: *flag\n",
+    "args": [
+      "-ojson",
+      "-I0",
+      ".a as $v | \"bound=\\($v)\""
+    ],
+    "stdout": "\"bound=false\"\n",
+    "stderr": "",
+    "exitCode": 0
+  },
+  {
+    "input": "a: &flag !!bool \"false\"\nb: *flag\n",
+    "args": [
+      "-ojson",
+      "-I0",
+      ".a | select(.) | \"selected=\\(.)\""
+    ],
+    "stdout": "\"selected=\"\n",
+    "stderr": "",
+    "exitCode": 0
+  },
+  {
+    "input": "a: &flag !!bool \"false\"\nb: *flag\n",
+    "args": [
+      "-ojson",
+      "-I0",
+      "[.a, (.a | not), (.a and true), (.a or false)]"
+    ],
+    "stdout": "[false,true,false,false]\n",
+    "stderr": "",
+    "exitCode": 0
+  },
+  {
+    "input": "a: &flag !!bool \"false\"\nb: *flag\n",
+    "args": [
+      "-ojson",
+      "-I0",
+      "[.a, .b, {\"nested\": [.a]}]"
+    ],
+    "stdout": "[false,false,{\"nested\":[false]}]\n",
+    "stderr": "",
+    "exitCode": 0
+  },
+  {
+    "input": "!!bool \"YES\"\n",
+    "args": [
+      "-ojson",
+      "-I0",
+      "error(.)"
+    ],
+    "stdout": "",
+    "stderr": "Error: YES\n",
+    "exitCode": 1
+  },
+  {
+    "input": "!!bool \"no\"\n",
+    "args": [
+      "-ojson",
+      "-I0",
+      "\"root=\\(.)\""
+    ],
+    "stdout": "\"root=no\"\n",
+    "stderr": "",
+    "exitCode": 0
+  },
+  {
+    "input": "a: !!bool \"YES\"\n",
+    "args": [
+      "-ojson",
+      "-I0",
+      ".a = false | \"value=\\(.a)\""
+    ],
+    "stdout": "\"value=false\"\n",
+    "stderr": "",
+    "exitCode": 0
+  },
+  {
+    "input": "a: !!bool \"YES\"\n",
+    "args": [
+      "-ojson",
+      "-I0",
+      "\"first=\\(.a) second=\\(.a | not)\""
+    ],
+    "stdout": "\"first=YES second=false\"\n",
+    "stderr": "",
+    "exitCode": 0
+  },
+  {
+    "input": "a: !!bool \"YES\"\n",
+    "args": [
+      "-ojson",
+      "-I0",
+      "{\"nested\": [\"value=\\(.a)\"]}"
+    ],
+    "stdout": "{\"nested\":[\"value=YES\"]}\n",
+    "stderr": "",
+    "exitCode": 0
+  },
+  {
+    "input": "a: !!bool \"YES\"\n",
+    "args": [
+      "-ojson",
+      "-I0",
+      "error(\"value=\\(.a)\")"
+    ],
+    "stdout": "",
+    "stderr": "Error: value=YES\n",
+    "exitCode": 1
+  },
+  {
+    "input": "a: !!bool \"YES\"\n",
+    "args": [
+      "-ojson",
+      "-I0",
+      "\"literal=\\\\(.a) actual=\\(.a)\""
+    ],
+    "stdout": "\"literal=\\\\(.a) actual=YES\"\n",
+    "stderr": "",
+    "exitCode": 0
+  },
+  {
+    "input": "a: !!bool \"YES\"\n",
+    "args": [
+      "-ojson",
+      "-I0",
+      "\"values=\\(.a, false)\""
+    ],
+    "stdout": "\"values=YES\"\n",
+    "stderr": "",
+    "exitCode": 0
+  },
+  {
+    "input": "a: !!bool \"YES\"\n",
+    "args": [
+      "-ojson",
+      "-I0",
+      "\"empty=\\(select(false))\""
+    ],
+    "stdout": "\"empty=\"\n",
+    "stderr": "",
+    "exitCode": 0
+  },
+  {
+    "input": "a: 1.20\n",
+    "args": [
+      "-ojson",
+      "-I0",
+      "\"number=\\(.a)\""
+    ],
+    "stdout": "\"number=1.20\"\n",
+    "stderr": "",
+    "exitCode": 0
+  },
+  {
+    "input": "a: [true, false]\n",
+    "args": [
+      "-ojson",
+      "-I0",
+      "\"array=\\(.a)\""
+    ],
+    "stdout": "\"array=[true, false]\"\n",
+    "stderr": "",
+    "exitCode": 0
+  }
+]

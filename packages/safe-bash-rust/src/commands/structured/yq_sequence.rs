@@ -2948,6 +2948,83 @@ fn evaluate(
         }
         return Ok(ControlFlow::Continue(MatchingList::Fresh));
     }
+    if expression.starts_with('"') && expression.ends_with('"') && expression.contains("\\(") {
+        for group in inputs.chunks(1).chain(inputs.is_empty().then_some(&[][..])) {
+            let input = group.first();
+            let strings =
+                super::interpolate_string(&expression[1..expression.len() - 1], |expr| {
+                    let candidates = collect(expr, group, vars, bindings)?.0;
+                    let text = if let Some(candidate) = candidates.first() {
+                        if let Some(alias) = candidate
+                            .style
+                            .as_ref()
+                            .and_then(|style| style.alias.as_ref())
+                        {
+                            format!("*{}", alias.0)
+                        } else if matches!(&*candidate.value, JVal::Array(_) | JVal::Object(_)) {
+                            let yq = vars.yq.unwrap();
+                            let mut remaining = vars.max_value_bytes;
+                            charge(&candidate.value, &mut remaining)?;
+                            charge_yaml_padding(
+                                &candidate.value,
+                                0,
+                                yq.yaml_indent,
+                                &mut remaining,
+                            )?;
+                            super::jval_to_yaml(
+                                &candidate.value,
+                                0,
+                                yq.yaml_indent,
+                                None,
+                                &[],
+                                &BTreeMap::new(),
+                                "",
+                                candidate.style.as_deref(),
+                                false,
+                                false,
+                                0,
+                            )
+                            .trim_end_matches('\n')
+                            .to_owned()
+                        } else {
+                            candidate
+                                .scalar_spelling()
+                                .map(str::to_owned)
+                                .unwrap_or_else(|| candidate.value.to_raw_string(true, false))
+                        }
+                    } else {
+                        String::new()
+                    };
+                    Ok(vec![text])
+                })?;
+            for text in strings {
+                let value = JVal::Str(text);
+                let mut remaining = vars.max_value_bytes;
+                charge(&value, &mut remaining)?;
+                if emit(Candidate {
+                    source: None,
+                    value: Rc::new(value),
+                    path: input.map_or_else(Vec::new, Candidate::replacement_path),
+                    key_node: None,
+                    key_parsed: input.is_some_and(|input| input.key_parsed),
+                    key_quote: input.and_then(|input| input.key_quote),
+                    key: input.and_then(|input| input.key.clone()),
+                    document: input.and_then(|input| input.document),
+                    origin: input.map_or(0, |input| input.origin),
+                    parsed_children: false,
+                    style: None,
+                    scalar_text: None,
+                    missing: false,
+                    root: false,
+                })?
+                .is_break()
+                {
+                    return Ok(ControlFlow::Break(()));
+                }
+            }
+        }
+        return Ok(ControlFlow::Continue(MatchingList::Fresh));
+    }
     if let Some(value) =
         number(expression).or_else(|| super::parse_single_json_strict(expression).ok())
         && !matches!(value, JVal::Array(_) | JVal::Object(_))
@@ -3301,8 +3378,10 @@ fn evaluate(
             return Err("aborted".into());
         };
         let message = candidate
-            .scalar_text
-            .as_deref()
+            .style
+            .as_ref()
+            .and_then(|style| style.alias.as_ref().map(|(name, _)| name.as_str()))
+            .or_else(|| candidate.scalar_spelling())
             .map(str::to_owned)
             .unwrap_or_else(|| match &*candidate.value {
                 JVal::Array(_) | JVal::Object(_) => String::new(),

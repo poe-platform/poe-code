@@ -1,4 +1,93 @@
-use safe_bash_rust::{ExecOptions, Shell};
+use mcp_protocol_rust::json::{self, Value};
+use safe_bash_rust::{BackendMode, ExecOptions, MemoryVfs, Shell, ShellOptions};
+use std::sync::Arc;
+
+#[test]
+fn yq_boolean_spelling_matches_native() {
+    let Value::Array(cases) = json::parse(
+        include_bytes!("fixtures/yq-boolean-spelling.json"),
+        Default::default(),
+    )
+    .unwrap() else {
+        panic!("array")
+    };
+    let string = |value: &Value| {
+        let Value::String(value) = value else {
+            panic!("string")
+        };
+        String::from_utf16(value).unwrap()
+    };
+    let mut failures = Vec::new();
+    for mode in ["eval", "eval-all"] {
+        for item in &cases {
+            let Value::Array(args) = item.get("args").unwrap() else {
+                panic!("args")
+            };
+            let command = format!(
+                "yq {mode} {}",
+                args.iter()
+                    .map(|arg| format!("'{}'", string(arg).replace('\'', "'\\''")))
+                    .collect::<Vec<_>>()
+                    .join(" ")
+            );
+            let mut shell = Shell::new(
+                Arc::new(MemoryVfs::new()),
+                ShellOptions {
+                    mode: BackendMode::NativeOnly,
+                    ..Default::default()
+                },
+            );
+            let result = shell
+                .exec_with_options(
+                    &command,
+                    ExecOptions {
+                        stdin: Some(string(item.get("input").unwrap())),
+                        ..Default::default()
+                    },
+                )
+                .unwrap();
+            let expected = string(item.get("stdout").unwrap());
+            let code = if let Some(Value::Number(code)) = item.get("exitCode") {
+                code.to_string().parse::<i32>().unwrap()
+            } else {
+                0
+            };
+            let stderr = item.get("stderr").map(string).unwrap_or_default();
+            if result.exit_code != code || result.stderr != stderr || result.stdout != expected {
+                failures.push(format!(
+                    "{} on {:?}: {result:?}, expected {expected:?}",
+                    command,
+                    string(item.get("input").unwrap())
+                ));
+            }
+            assert!(!result.used_typescript_bridge);
+        }
+    }
+    assert!(failures.is_empty(), "{}", failures.join("\n"));
+}
+
+#[test]
+fn jq_interpolation_preserves_streams_and_formatting() {
+    let (mut shell, _) = Shell::with_memory_fs();
+    for (expression, expected) in [
+        (r#""value=\(true)""#, "\"value=true\"\n"),
+        (r#""value=\(1, 2)""#, "\"value=1\"\n\"value=2\"\n"),
+        (r#""value=\(empty)""#, ""),
+        (r#""value=\([true,false])""#, "\"value=[true,false]\"\n"),
+        (r#"@uri "value=\("a b")""#, "\"value=a%20b\"\n"),
+    ] {
+        let result = shell.exec(&format!("jq -nc '{expression}'")).unwrap();
+        assert_eq!(
+            (
+                result.exit_code,
+                result.stdout.as_str(),
+                result.stderr.as_str()
+            ),
+            (0, expected, ""),
+            "{expression}"
+        );
+    }
+}
 
 #[test]
 fn boolean_spelling_preserves_semantics_and_presentation() {

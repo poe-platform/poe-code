@@ -84,6 +84,7 @@ import "./yq-scalar-concat.wasm.test.mjs";
 import "./yq-arithmetic-associativity.wasm.test.mjs";
 import "./yq-scalar-traversal.wasm.test.mjs";
 import "./yq-error.wasm.test.mjs";
+import "./yq-boolean-spelling.wasm.test.mjs";
 import "./yq-empty-collections.wasm.test.mjs";
 import "./yq-floats.wasm.test.mjs";
 import "./yq-json-numbers.wasm.test.mjs";

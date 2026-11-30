@@ -86,7 +86,10 @@ export function* pngMetadataSteps(size:number):Generator<MetadataRead,ImageMetad
       const value = new DataView(chunk.buffer,chunk.byteOffset,4).getUint32(0);
       if (value > 0) {
         gamma = value / 100000;
-        properties["png:gAMA"] = `gamma=${Number(gamma.toPrecision(6))} (See Gamma, above)`;
+        // libpng accepts file gamma from 0.00016 through 6250.
+        if (!hasIdat && !palette && value >= 16 && value <= 625000000) {
+          properties["png:gAMA"] = `gamma=${Number(gamma.toPrecision(8))} (See Gamma, above)`;
+        }
       }
     } else if (type === "tEXt" || type === "zTXt" || type === "iTXt") {
       if (len > 16 * 1024 * 1024) throw new Error("PNG text exceeds 16 MiB");
@@ -244,12 +247,12 @@ export function* pngMetadataSteps(size:number):Generator<MetadataRead,ImageMetad
       const view = new DataView(chunk.buffer,chunk.byteOffset,chunk.byteLength);
       const ppuX = view.getUint32(0, false);
       const ppuY = view.getUint32(4, false);
+      const unit = chunk[8]!;
+      properties["png:pHYs"] = `x_res=${ppuX}, y_res=${ppuY}, units=${unit}`;
       if (ppuX === 0 || ppuY === 0) {
         pos = dataStart + len + 4;
         continue;
       }
-      const unit = chunk[8]!;
-      if (unit === 0 || unit === 1) properties["png:pHYs"] = `x_res=${ppuX}, y_res=${ppuY}, units=${unit}`;
       resolution = { x: ppuX, y: ppuY, unit: unit === 1 ? "meter" : "unknown" };
       if (unit === 1 && ppuX > 0) {
         density = Math.max(1, Math.round(ppuX * 0.0254));

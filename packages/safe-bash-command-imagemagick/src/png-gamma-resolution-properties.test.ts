@@ -1,8 +1,9 @@
 import { deflateSync } from "node:zlib";
 import { expect, it } from "vitest";
+import { encodePngImage } from "@poe-code/image-ast";
 import { MemoryFileSystem } from "@poe-code/safe-fs/core";
 import { makeChunk, PNG_SIGNATURE } from "../../image-ast/src/codecs/png-chunks.js";
-import { runMagickCli, runMagickCliSync } from "./index.js";
+import { runIdentifyCli, runMagickCli, runMagickCliSync } from "./index.js";
 
 function png(chunks: Uint8Array[]) {
   return new Uint8Array(Buffer.concat([
@@ -52,5 +53,31 @@ for (const mode of ["buffered", "retained", "sync"] as const) {
     expect(explicit.stdout).toBe("|");
     expect(explicit.stderr).toContain("unknown image property '%[png:gAMA]'");
     expect(explicit.stderr).toContain("unknown image property '%[png:pHYs]'");
+  });
+}
+
+for (const unit of [0, 1]) {
+  it(`exposes source PNG gamma and resolution properties with unit ${unit}`, async () => {
+    const png = encodePngImage({ width: 1, height: 1, data: Uint8Array.of(17, 34, 51, 255),
+      format: "png", space: "srgb", channels: 3, depth: "uchar", density: 72, hasAlpha: false });
+    const input = Buffer.concat([png.subarray(0, 33),
+      makeChunk("gAMA", Uint8Array.of(0, 0, 177, 143)),
+      makeChunk("pHYs", Uint8Array.of(0, 0, 11, 18, 0, 0, 22, 36, unit)),
+      png.subarray(33)]);
+    const fs = new MemoryFileSystem();
+    await fs.writeFile("/input.png", input);
+    const gamma = "gamma=0.45455 (See Gamma, above)";
+    const physical = `x_res=2834, y_res=5668, units=${unit}`;
+    const generic = unit === 1 ? "28.34 56.68 PixelsPerCentimeter 0.45455" : "2834 5668 Undefined 0.45455";
+    for (const files of [new Map([["/input.png", input]]), { filesystem: fs, cwd: "/" }]) {
+      for (const ping of [[], ["-ping"]]) {
+        expect(await runIdentifyCli([...ping, "-format", "%x %y %U %[gamma]|%[png:gAMA]|%[png:pHYs]\n", "/input.png"], files))
+          .toEqual({ exitCode: 0, stdout: `${generic}|${gamma}|${physical}\n`, stderr: "" });
+        const wildcard = await runIdentifyCli([...ping, "-format", "%[png:*]", "/input.png"], files);
+        expect(wildcard).toMatchObject({ exitCode: 0, stderr: "" });
+        expect(wildcard.stdout.split("\n")).toContain(`png:gAMA=${gamma}`);
+        expect(wildcard.stdout.split("\n")).toContain(`png:pHYs=${physical}`);
+      }
+    }
   });
 }

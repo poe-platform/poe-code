@@ -32924,7 +32924,7 @@ fn eval_sql_row_value(
         return Ok(format!("'{}'", sql_output_text(&v).replace('\'', "''")));
     }
     if upper.starts_with("HEX(") && s.ends_with(')') {
-        let inner = eval_sql_row_expr(&s[4..s.len() - 1], cols, metadata, row, tables)?;
+        let inner = eval_sql_row_value(&s[4..s.len() - 1], cols, metadata, row, tables)?;
         if inner == SQL_NULL {
             return Ok(String::new());
         }

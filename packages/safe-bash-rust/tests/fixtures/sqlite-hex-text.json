@@ -1,0 +1,27 @@
+[
+  {
+    "name": "literal internal markers",
+    "input": "SELECT hex(char(0)||'SQL_NULL'),hex(char(0)||'BLOB:6100'),hex(char(0)||'TEXT:123');\n",
+    "stdout": "0053514C5F4E554C4C|00424C4F423A36313030|00544558543A313233\n"
+  },
+  {
+    "name": "nested text markers",
+    "input": "SELECT hex(char(0)||'TEXT:'||char(0)||'SQL_NULL'),hex(char(0)||'TEXT:'||char(0)||'BLOB:6100'),hex(char(0)||'TEXT:'||char(0)||'TEXT:123');\n",
+    "stdout": "00544558543A0053514C5F4E554C4C|00544558543A00424C4F423A36313030|00544558543A00544558543A313233\n"
+  },
+  {
+    "name": "types and embedded NUL",
+    "input": "SELECT hex(NULL),hex(x'6100'),hex('123'),hex('00123'),hex(123),hex(''),hex(char(0)),hex('a'||char(0)||'b');\n",
+    "stdout": "|6100|313233|3030313233|313233||00|610062\n"
+  },
+  {
+    "name": "table values",
+    "input": "CREATE TABLE t(v); INSERT INTO t VALUES(char(0)||'SQL_NULL'),(char(0)||'BLOB:6100'),(char(0)||'TEXT:123'),(char(0)||'TEXT:'||char(0)||'TEXT:123'),(NULL),(x'6100'),('00123'),(123),('a'||char(0)||'b'); SELECT typeof(v),hex(v) FROM t;\n",
+    "stdout": "text|0053514C5F4E554C4C\ntext|00424C4F423A36313030\ntext|00544558543A313233\ntext|00544558543A00544558543A313233\nnull|\nblob|6100\ntext|3030313233\ninteger|313233\ntext|610062\n"
+  },
+  {
+    "name": "nested scalar expressions",
+    "input": "SELECT hex(substr('00123',1)),substr(hex(char(0)||'BLOB:6100'),1),hex(CAST('00123' AS TEXT)),hex(CAST(char(0)||'TEXT:123' AS TEXT));\n",
+    "stdout": "3030313233|00424C4F423A36313030|3030313233|00544558543A313233\n"
+  }
+]

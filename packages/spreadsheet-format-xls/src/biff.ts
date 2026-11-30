@@ -376,6 +376,8 @@ async function readBiffContents(records: BiffRecords, streamSize: number, stream
     const record = (await biffRecord(records, index))!, data = record.data, opcode = record.opcode;
     if (bofOpcodes.has(opcode)) {
       ver = revision(record); const type = data.u16(2);
+      if (type === 0x20) await context.diagnostic?.({ code: "biff-chart-loss", severity: "warning",
+        message: "Unsupported BIFF chart: chart content cannot be preserved during conversion" });
       const bound = boundSheets.find(sheet => sheet.offset === record.offset);
       let sheet: PendingSheet | undefined;
       if (type === 0x10 || type === 0x40 || type === 0x20 && !scopes.length) {

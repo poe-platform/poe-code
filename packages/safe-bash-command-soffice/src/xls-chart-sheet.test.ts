@@ -1,0 +1,41 @@
+import assert from "node:assert/strict";
+import { createHash } from "node:crypto";
+import { readFileSync } from "node:fs";
+import { test } from "node:test";
+import { MemoryFileSystem } from "@poe-code/safe-fs/core";
+import { createCommandArguments, toByteSource } from "safe-bash-contracts";
+import { createSofficeCommand, runSofficeCli } from "./index.js";
+
+// Apache POI (Apache-2.0), test-data/spreadsheet/44010-SingleChart.xls,
+// revision 52401ba0d834014c098a60873f24022ee401df3f.
+const original = readFileSync(new URL("./fixtures/44010-SingleChart.xls", import.meta.url));
+assert.equal(createHash("sha256").update(original).digest("hex"), "ada058980e702715d28204ef2001aca2e53c35c2b1d3668f19c7a40ac1886ee0");
+
+for (const route of ["buffered", "command"]) for (const hidden of [false, true]) {
+  for (const format of ["pdf", "xlsx"]) for (const existing of [false, true]) {
+    test(`XLS chart sheet fails without losing output (${route}, ${hidden ? "hidden" : "visible"}, ${format}, existing=${existing})`, async () => {
+      const input = new Uint8Array(original);
+      // Only Graph2's BOUNDSHEET visibility changes in the hidden control.
+      assert.equal(input[5705], 0);
+      if (hidden) input[5705] = 1;
+      const output = `/out/input.${format}`, saved = new TextEncoder().encode("existing output");
+      const files = new Map<string, Uint8Array>([["/input.xls", input]]), fs = new MemoryFileSystem();
+      await fs.writeFile("/input.xls", input);
+      await fs.mkdir("/out");
+      if (existing) { files.set(output, saved); await fs.writeFile(output, saved); }
+      const args = ["--convert-to", format, "--outdir", "/out", "/input.xls"];
+      let stderr = "";
+      const result = route === "buffered" ? await runSofficeCli(args, files) : await createSofficeCommand().execute({
+        command: "soffice", cwd: "/", env: {}, fs, ...createCommandArguments(args),
+        signal: new AbortController().signal, stdin: toByteSource(""),
+        stdout: { async write() {} }, stderr: { async write(bytes) { stderr += new TextDecoder().decode(bytes); } }
+      });
+      assert.equal(result.exitCode, 1);
+      assert.ok(("stderr" in result ? result.stderr : stderr).includes("Unsupported BIFF chart"));
+      if (existing) assert.deepEqual(route === "buffered" ? files.get(output) : await fs.readFile(output), saved);
+      else if (route === "buffered") assert.equal(files.has(output), false);
+      else assert.deepEqual(await fs.readdir("/out"), []);
+      assert.deepEqual(route === "buffered" ? files.get("/input.xls") : await fs.readFile("/input.xls"), input);
+    });
+  }
+}

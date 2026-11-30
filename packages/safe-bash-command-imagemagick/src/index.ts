@@ -162,7 +162,7 @@ import {
 import { readBytes, writeBytes, type ByteSink } from "safe-bash-contracts/io";
 import { createOutputOperation } from "safe-bash-contracts/output";
 import type { VirtualShellPlugin } from "safe-bash-contracts/plugin";
-import { resolveMagickPageGeometry, readImageMetadataFromSource, decodeImageToStorage, transformStoredImage,type StoredRgbaImage as BaseStoredRgbaImage, UnsupportedStoredResource, decodePngToCanvas, FONT_5X7, readImageMetadata, parseColor as baseParseColor, type BlendMode, type CompositeLayer, type GravityPosition, type ImageMetadata as BaseImageMetadata, type ImageByteSource, type RgbaColor, type RgbaImage as BaseRgbaImage, applyExifOrientationSteps, compositeImageSteps, computeImageStatsSteps, computeStoredImageStats, ensureAlphaImageSteps, extractChannelImageSteps, extractImageSteps, flipImageSteps, flopImageSteps, resizeImageSteps, rotateImageSteps } from "@poe-code/image-ast/portable";
+import { resolveMagickPageGeometry, readImageMetadataFromSource, decodeImageToStorage, transformStoredImage,type StoredRgbaImage as BaseStoredRgbaImage, UnsupportedStoredResource, decodePngToCanvas, FONT_5X7, readImageMetadata, parseColor as baseParseColor, type BlendMode, type CompositeLayer, type GravityPosition, type ImageMetadata as BaseImageMetadata, type ImageByteSource, type RgbaColor, type RgbaImage as BaseRgbaImage, applyExifOrientationSteps, compositeImageSteps, ensureAlphaImageSteps, extractChannelImageSteps, extractImageSteps, flipImageSteps, flopImageSteps, resizeImageSteps, rotateImageSteps } from "@poe-code/image-ast/portable";
 
 import { combineMetaPixelSteps, type MetaChannels } from "./combine-meta.js";
 import { negateMetaPixelSteps } from "./negate-meta.js";
@@ -1577,10 +1577,9 @@ function* formatVerboseIdentifySteps(image: MagickImage, scene: number | undefin
     const context = { ...source, outputScene: scene ?? source?.outputScene ?? source?.sceneIdx ?? 0, sceneCount, precision };
     const attributes = yield* formatMagickPropertyStringSteps(identifyVerboseFormat(image), image, () => image, context);
     const signature = yield* formatMagickPropertyStringSteps("%#", image, () => image, context);
-    const stats = yield* computeImageStatsSteps(image);
     const histogram = yield* formatHistogramOutputSteps(image, precision, identifyHistogramColorLimit);
     let text = identifyVerboseDetails(image, source?.filePath ?? "", attributes, signature) +
-        `  Filesize: ${source?.byteLen ?? 0}B\n  Entropy: ${stats.entropy.toFixed(4)}\n`;
+        `  Filesize: ${source?.byteLen ?? 0}B\n`;
     if (histogram) text += `  Colors: ${histogram.trimEnd().split("\n").length}\n  Histogram:\n${histogram}`;
     const steps = identifyStatisticsSteps(image, precision);
     let next = steps.next();
@@ -1597,11 +1596,10 @@ async function formatStoredVerboseIdentify(image: StoredMagickImage, storage: Pa
     const pixels = async () => ({ image, storage });
     const attributes = await formatRetainedIdentify(identifyVerboseFormat(image), image, context, pixels, signal);
     const signature = await formatRetainedIdentify("%#", image, context, pixels, signal);
-    const stats = await computeStoredImageStats(image, storage, signal);
     let histogram = "";
     for await (const line of storedHistogram(image, storage, signal, precision, identifyHistogramColorLimit)) histogram += line;
     let text = identifyVerboseDetails(image, source?.filePath ?? "", attributes, signature) +
-        `  Filesize: ${source?.byteLen ?? 0}B\n  Entropy: ${stats.entropy.toFixed(4)}\n`;
+        `  Filesize: ${source?.byteLen ?? 0}B\n`;
     if (histogram) text += `  Colors: ${histogram.trimEnd().split("\n").length}\n  Histogram:\n${histogram}`;
     return (text + await identifyStoredStatistics(image, storage, precision, signal)).trimEnd();
 }
@@ -9921,7 +9919,6 @@ function* runIdentifyCliSteps(argv: readonly string[], files: Map<string, Uint8A
                 }
             }
             else if (verbose) {
-                const stats = inspected?.stats??(yield* computeImageStatsSteps(inlineImage ?? decodeImage(encoded!, inputOptions)));
                 const histogram = inspected?.histogram ?? (yield* formatHistogramOutputSteps(inlineImage ?? decodeImage(encoded!, inputOptions), precision, identifyHistogramColorLimit));
                 const colors = histogram.trim() ? histogram.trimEnd().split("\n").length : 0;
                 if (inspected?.details !== undefined) outParts.push(inspected.details);
@@ -9934,7 +9931,6 @@ function* runIdentifyCliSteps(argv: readonly string[], files: Map<string, Uint8A
                 }
                 outParts.push(
                     `  Filesize: ${size}B\n` +
-                    `  Entropy: ${stats.entropy.toFixed(4)}\n` +
                     (histogram ? `  Colors: ${colors}\n  Histogram:\n${histogram}` : ""));
                 if (inspected?.statistics !== undefined) outParts.push(inspected.statistics);
                 else {

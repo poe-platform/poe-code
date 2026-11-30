@@ -1,15 +1,13 @@
 import type { rawRasterInput } from "./raw-rgb.js";
-import { decodeMagickImage as decodeImage } from "./image-raster.js";
 import { storedHistogram, identifyHistogramColorLimit } from "./text-output.js";
 import { identifyStoredStatistics } from "./identify-statistics.js";
 import { identifyStoredHull } from "./identify-hull.js";
 import { identifyStoredMoments } from "./identify-moments.js";
 import { decodeFileImage } from "./image-raster.js";
 import { withImageInputs, type ImageFileInput, type ImageInputReader } from "./image-input.js";
-import { readImageMetadataFromSource, tryPdfMetadata, computeStoredImageStats, readImageMetadata, computeImageStatsSteps, UnsupportedStoredResource, UnsupportedImageFormat, type ImageMetadata, type ImageStats, type ImageByteSource, type StoredRgbaImage, type ImageByteStorage } from "@poe-code/image-ast/portable";
+import { readImageMetadataFromSource, tryPdfMetadata, readImageMetadata, UnsupportedStoredResource, UnsupportedImageFormat, type ImageMetadata, type ImageByteSource, type StoredRgbaImage, type ImageByteStorage } from "@poe-code/image-ast/portable";
 import { PagedStorage } from "@poe-code/safe-fs/storage";
 import { FsError } from "@poe-code/safe-fs/contracts";
-import { drainCooperativeSteps } from "safe-bash-contracts/yield";
 import { resolvePath } from "safe-bash-contracts/path";
 import type { ByteSink } from "safe-bash-contracts/io";
 export interface IdentifyFileInput extends ImageFileInput {
@@ -19,7 +17,6 @@ export interface IdentifyFileInput extends ImageFileInput {
 export type IdentifyInspection = {
     readonly metadata: ImageMetadata;
     readonly size: number;
-    readonly stats?: ImageStats;
     readonly histogram?: string;
     readonly details?: string;
     readonly statistics?: string;
@@ -96,7 +93,6 @@ export async function withIdentifyFiles<T>(input: IdentifyFileInput, stdinBytes:
                                     return { metadata, size, formatted: await custom(metadata, size, async () => ({ image: transformed ?? await decodeFileImage(checked, storage, fs, cwd, signal, options), storage })) };
                                 const image = verbose ? transformed ?? await decodeFileImage(checked, storage, fs, cwd, signal, options) : undefined;
                                 const statistics = image ? await identifyStoredStatistics(image, storage, statisticsPrecision ?? 6, signal) : undefined;
-                                const stats = image ? await computeStoredImageStats(image, storage, signal) : undefined;
                                 let histogram: string | undefined;
                                 if (image) {
                                     histogram = "";
@@ -105,7 +101,7 @@ export async function withIdentifyFiles<T>(input: IdentifyFileInput, stdinBytes:
                                 const hull = image && hullPrecision !== undefined ? await identifyStoredHull(image, storage, hullPrecision, signal) : undefined;
                                 const moments = image && momentsPrecision !== undefined ? await identifyStoredMoments(image, storage, momentsPrecision, signal) : undefined;
                                 const details = image && describe ? await describe({ ...image, ...metadata, properties: { ...dates, ...metadata.properties } }, async () => ({ image, storage })) : undefined;
-                                return { metadata, size, ...(details === undefined ? {} : { details }), ...(statistics === undefined ? {} : { statistics }), ...(histogram === undefined ? {} : { histogram }), ...(stats ? { stats } : {}), ...(moments === undefined ? {} : { moments }), ...(hull === undefined ? {} : { hull }) };
+                                return { metadata, size, ...(details === undefined ? {} : { details }), ...(statistics === undefined ? {} : { statistics }), ...(histogram === undefined ? {} : { histogram }), ...(moments === undefined ? {} : { moments }), ...(hull === undefined ? {} : { hull }) };
                             }
                             catch (error) {
                                 if (!(error instanceof UnsupportedStoredResource) || error instanceof UnsupportedImageFormat)
@@ -117,8 +113,8 @@ export async function withIdentifyFiles<T>(input: IdentifyFileInput, stdinBytes:
                             signal.throwIfAborted();
                             bytes.set(await checked.read(position, Math.min(16384, source.size - position), io), position);
                         }
-                        const metadata = identifyDisplayMetadata(readImageMetadata(bytes, options)), stats = verbose && !transform ? await drainCooperativeSteps(computeImageStatsSteps(decodeImage(bytes, options)), signal) : undefined;
-                        return { metadata: dates ? { ...metadata, properties: { ...dates, ...metadata.properties } } : metadata, size, bytes, ...(stats ? { stats } : {}) };
+                        const metadata = identifyDisplayMetadata(readImageMetadata(bytes, options));
+                        return { metadata: dates ? { ...metadata, properties: { ...dates, ...metadata.properties } } : metadata, size, bytes };
                     }
                     catch (error) {
                         signal.throwIfAborted();

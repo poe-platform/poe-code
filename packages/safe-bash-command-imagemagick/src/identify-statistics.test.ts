@@ -1,7 +1,7 @@
 import { expect, it } from "vitest";
 import { MemoryFileSystem } from "@poe-code/safe-fs/core";
 import { createCommandArguments } from "safe-bash-contracts/command";
-import { createMagickCommand, runIdentifyCli, runIdentifyCliSync } from "./index.js";
+import { createMagickCommand, runIdentifyCli, runIdentifyCliSync, runMagickCli } from "./index.js";
 import fixtures from "./identify-statistics-fixtures.json" with { type: "json" };
 
 // ImageMagick 7.1.2 Q16-HDRI, identical encoded inputs. Allow rounding and tiny
@@ -10,6 +10,9 @@ it.each(fixtures)("reports native verbose statistics for $name through every rou
     const bytes = Buffer.from(png, "base64"), fs = new MemoryFileSystem();
     await fs.writeFile("/input.png", bytes);
     const verify = (stdout: string) => {
+        expect(stdout).not.toContain("  Entropy:");
+        expect(stdout.split("\n").filter(line => line.trimStart().startsWith("entropy:")))
+            .toEqual(statistics.trimEnd().split("\n").filter(line => line.trimStart().startsWith("entropy:")));
         const start = stdout.indexOf("  Channel statistics:\n");
         expect(start).toBeGreaterThanOrEqual(0);
         const actual = stdout.slice(start).split("\n"), expected = statistics.trimEnd().split("\n");
@@ -30,6 +33,12 @@ it.each(fixtures)("reports native verbose statistics for $name through every rou
             expect(result.exitCode, result.stderr).toBe(0);
             expect(result.stderr).toBe("");
             verify(result.stdout);
+            const formatted = await runIdentifyCli(["-format", "%[entropy]", "/input.png"], input);
+            expect(formatted).toMatchObject({ exitCode: 0, stderr: "" });
+            expect(statistics.trimEnd().split("\n").at(-1)?.trim()).toBe(`entropy: ${formatted.stdout}`);
+            const inline = await runMagickCli(["/input.png", "-verbose", "-identify", "null:"], input);
+            expect(inline).toMatchObject({ exitCode: 0, stderr: "" });
+            verify(inline.stdout);
         }
         const argumentValues = createCommandArguments(["identify", ...args]);
         let stdout = "";

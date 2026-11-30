@@ -19790,6 +19790,7 @@ struct SqlDatabase<'fs> {
     encoding: u32,
     // Snapshots restore database contents, but SQLite retains connection state.
     last_insert_rowid: std::rc::Rc<std::cell::Cell<i64>>,
+    temp_schema_opened: std::rc::Rc<std::cell::Cell<bool>>,
 }
 
 impl SqlDatabase<'_> {
@@ -19801,6 +19802,7 @@ impl SqlDatabase<'_> {
             parameter_names: self.parameter_names.clone(),
             indirect_sql: self.indirect_sql.clone(),
             view_main_schema: self.view_main_schema.clone(),
+            temp_schema_opened: self.temp_schema_opened.clone(),
             tables: self
                 .tables
                 .iter()
@@ -24074,6 +24076,9 @@ fn cmd_sqlite3(args: &[String], stdin: &str, cwd: &str, fs: &dyn SafeBashFs) -> 
                 format!("{full} {}", if readonly_mode { "r/o" } else { "r/w" })
             };
             emit_chunk(format!("main: {db_disp}\n"), &output_path, &mut out);
+            if tables.temp_schema_opened.get() {
+                emit_chunk("temp: \"\" r/w\n".into(), &output_path, &mut out);
+            }
             continue;
         }
         if dot_command == Some(".separator") {
@@ -24583,6 +24588,25 @@ fn cmd_sqlite3(args: &[String], stdin: &str, cwd: &str, fs: &dyn SafeBashFs) -> 
                     let rv = rhs.trim().to_ascii_uppercase();
                     foreign_keys_enabled = matches!(rv.as_str(), "ON" | "1" | "TRUE" | "YES");
                 }
+            } else if pup == "DATABASE_LIST" {
+                let mut rows = vec![vec![
+                    "0".into(),
+                    "main".into(),
+                    if db_path == ":memory:" {
+                        String::new()
+                    } else {
+                        resolve_posix_path(cwd, &db_path)
+                    },
+                ]];
+                if tables.temp_schema_opened.get() {
+                    rows.push(vec!["1".into(), "temp".into(), String::new()]);
+                }
+                let chunk = format_sql_result_rows(
+                    &["seq".into(), "name".into(), "file".into()],
+                    &rows, None, &mode, insert_table.as_deref(), header_mode,
+                    &sep, &row_sep, &nullvalue, &widths,
+                );
+                emit_chunk(chunk, &output_path, &mut out);
             } else if pup == "DEFER_FOREIGN_KEYS" {
                 emit_chunk(
                     format!("{}\n", u8::from(defer_foreign_keys)),
@@ -25548,6 +25572,9 @@ fn cmd_sqlite3(args: &[String], stdin: &str, cwd: &str, fs: &dyn SafeBashFs) -> 
             let Some((_, name_end, name)) = tokens.get(name_index) else {
                 continue;
             };
+            if temporary {
+                tables.temp_schema_opened.set(true);
+            }
             let key = if temporary {
                 format!("{SQL_TEMP_PREFIX}{name}")
             } else {
@@ -25675,6 +25702,9 @@ fn cmd_sqlite3(args: &[String], stdin: &str, cwd: &str, fs: &dyn SafeBashFs) -> 
             let temporary = upper.starts_with("CREATE TEMP")
                 || (tokens.get(name).is_some_and(|(_, _, word)| word.eq_ignore_ascii_case("temp"))
                     && tokens.get(name + 1).is_some_and(|(_, _, word)| word == "."));
+            if temporary {
+                tables.temp_schema_opened.set(true);
+            }
             let declaration = sqlite_schema::declaration(stmt, "TRIGGER");
             let norm = declaration.replace(['\r', '\n', '\t'], " ");
             let norm_up = norm.to_ascii_uppercase();
@@ -25779,6 +25809,9 @@ fn cmd_sqlite3(args: &[String], stdin: &str, cwd: &str, fs: &dyn SafeBashFs) -> 
                         failed_batch = Some(batch_id);
                         continue 'statements;
                     }
+                }
+                if vname.starts_with(SQL_TEMP_PREFIX) {
+                    tables.temp_schema_opened.set(true);
                 }
                 let display_name = vname.strip_prefix(SQL_TEMP_PREFIX).unwrap_or(&vname);
                 let existing = if views.keys().any(|name| name.eq_ignore_ascii_case(&vname)) {
@@ -28882,6 +28915,9 @@ fn resolve_sql_from_table(
     {
         let temporary = raw_tname.to_ascii_lowercase().starts_with("temp.")
             || raw_tname.to_ascii_lowercase().contains("sqlite_temp_");
+        if temporary {
+            tables.temp_schema_opened.set(true);
+        }
         let mut rows = Vec::new();
         for (tname, tbl) in &tables.tables {
             if tname.starts_with(SQL_TEMP_PREFIX) != temporary {

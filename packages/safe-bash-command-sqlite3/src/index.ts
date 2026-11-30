@@ -1054,6 +1054,9 @@ export function createSqlite3Command(options: Sqlite3CommandsOptions = {}): Comm
 
       if (cmd === ".databases") {
         await emitOutput(`main: ${state.dbPath === ":memory:" ? '"" r/w' : `${state.dbPath} ${state.readonly ? "r/o" : "r/w"}`}\n`);
+        if ((await execSingleStmt("PRAGMA database_list"))?.rows.some(row => row[1] === "temp")) {
+          await emitOutput('temp: "" r/w\n');
+        }
         return;
       }
 
@@ -1920,6 +1923,9 @@ export function evalSyncSqlite3(
       }
       if (cmd === ".databases") {
         emitOutput(`main: ${state.dbPath === ":memory:" ? "\"\" r/w" : `${state.dbPath} ${state.readonly ? "r/o" : "r/w"}`}\n`);
+        if (db.executeStatement("PRAGMA database_list")?.rows.some(row => row[1] === "temp")) {
+          emitOutput('temp: "" r/w\n');
+        }
         return true;
       }
       if (cmd === ".dump") {

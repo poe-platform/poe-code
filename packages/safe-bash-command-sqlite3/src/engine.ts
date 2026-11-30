@@ -2133,6 +2133,7 @@ export class SqliteDatabase {
   public triggers = new Map<string, TriggerDef>();
   public loadedMaster: StoredTableMeta[] | null = null;
   private schemaOrder: string[] = [];
+  private tempSchemaOpened = false;
   public parameters = new Map<string, SqlValue>();
   public userVersion = 0;
   public applicationId = 0;
@@ -2825,6 +2826,7 @@ export class SqliteDatabase {
     let idx = 1;
     const schema = tokens[idx + 1]?.value === "." ? tokens[idx]!.value : undefined;
     if (schema !== undefined) idx += 2;
+    if (schema?.toLowerCase() === "temp") this.tempSchemaOpened = true;
     const name = (tokens[idx]?.value ?? "").toLowerCase();
     idx += 1;
     let arg: string | undefined;
@@ -2892,7 +2894,7 @@ export class SqliteDatabase {
     if (name === "database_list") {
       return {
         columns: ["seq", "name", "file"],
-        rows: [[0, "main", ""]]
+        rows: this.tempSchemaOpened ? [[0, "main", ""], [1, "temp", ""]] : [[0, "main", ""]]
       };
     }
     if (name === "table_info" || name === "table_xinfo") {
@@ -3018,6 +3020,7 @@ export class SqliteDatabase {
       temporary ||= schema === "temp";
       idx += 2;
     }
+    if (temporary) this.tempSchemaOpened = true;
     const objName = tokens[idx]?.value ?? "";
     sql = `CREATE ${virtual ? "VIRTUAL " : unique ? "UNIQUE " : ""}${kind} ${reconstructTokensSql(tokens.slice(idx))}`;
     idx += 1;
@@ -7157,6 +7160,7 @@ export class SqliteDatabase {
       lowerName === "sqlite_temp_schema"
     ) {
       const temporary = schemaName?.toLowerCase() === "temp" || lowerName.startsWith("sqlite_temp_");
+      if (temporary) this.tempSchemaOpened = true;
       const cols = ["type", "name", "tbl_name", "rootpage", "sql"];
       const masterRows: Record<string, SqlValue>[] = [];
       if (this.loadedMaster && !temporary) {

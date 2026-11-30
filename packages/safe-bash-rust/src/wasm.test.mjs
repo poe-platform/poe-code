@@ -1,3 +1,4 @@
+import "./sqlite-databases.wasm.test.mjs";
 import "./yq-inherited-properties.wasm.test.mjs";
 import "./sqlite-tables.wasm.test.mjs";
 import "./sqlite-indexes.wasm.test.mjs";

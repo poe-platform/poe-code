@@ -1,0 +1,97 @@
+[
+  {
+    "name": "initial state",
+    "sql": ".databases\nPRAGMA database_list;\n.databases\n",
+    "stdout": "main: \"\" r/w\n0|main|\nmain: \"\" r/w\n"
+  },
+  {
+    "name": "create table",
+    "sql": "CREATE TEMP TABLE t(v);\n.databases\nPRAGMA database_list;\n",
+    "stdout": "main: \"\" r/w\ntemp: \"\" r/w\n0|main|\n1|temp|\n"
+  },
+  {
+    "name": "qualified table",
+    "sql": "CREATE TABLE temp.t(v);\n.databases\nPRAGMA database_list;\n",
+    "stdout": "main: \"\" r/w\ntemp: \"\" r/w\n0|main|\n1|temp|\n"
+  },
+  {
+    "name": "view",
+    "sql": "CREATE TEMP VIEW v AS SELECT 1;\n.databases\nPRAGMA database_list;\n",
+    "stdout": "main: \"\" r/w\ntemp: \"\" r/w\n0|main|\n1|temp|\n"
+  },
+  {
+    "name": "qualified view",
+    "sql": "CREATE VIEW temp.v AS SELECT 1;\n.databases\nPRAGMA database_list;\n",
+    "stdout": "main: \"\" r/w\ntemp: \"\" r/w\n0|main|\n1|temp|\n"
+  },
+  {
+    "name": "catalog read",
+    "sql": "SELECT count(*) FROM temp.sqlite_master;\n.databases\nPRAGMA database_list;\n",
+    "stdout": "0\nmain: \"\" r/w\ntemp: \"\" r/w\n0|main|\n1|temp|\n"
+  },
+  {
+    "name": "catalog alias",
+    "sql": "SELECT count(*) FROM sqlite_temp_schema;\n.databases\nPRAGMA database_list;\n",
+    "stdout": "0\nmain: \"\" r/w\ntemp: \"\" r/w\n0|main|\n1|temp|\n"
+  },
+  {
+    "name": "drop",
+    "sql": "CREATE TEMP TABLE t(v); DROP TABLE t;\n.databases\nPRAGMA database_list;\n",
+    "stdout": "main: \"\" r/w\ntemp: \"\" r/w\n0|main|\n1|temp|\n"
+  },
+  {
+    "name": "rollback",
+    "sql": "BEGIN; CREATE TEMP TABLE t(v); ROLLBACK;\n.databases\nPRAGMA database_list;\n",
+    "stdout": "main: \"\" r/w\ntemp: \"\" r/w\n0|main|\n1|temp|\n"
+  },
+  {
+    "name": "savepoint rollback",
+    "sql": "SAVEPOINT s; CREATE TEMP VIEW v AS SELECT 1; ROLLBACK TO s; RELEASE s;\n.databases\nPRAGMA database_list;\n",
+    "stdout": "main: \"\" r/w\ntemp: \"\" r/w\n0|main|\n1|temp|\n"
+  },
+  {
+    "name": "parameter clear",
+    "sql": ".parameter set @x 1\n.parameter clear\n.databases\nPRAGMA database_list;\n",
+    "stdout": "main: \"\" r/w\ntemp: \"\" r/w\n0|main|\n1|temp|\n"
+  },
+  {
+    "name": "parameter init",
+    "sql": ".parameter init\n.databases\nPRAGMA database_list;\n",
+    "stdout": "main: \"\" r/w\ntemp: \"\" r/w\n0|main|\n1|temp|\n"
+  },
+  {
+    "name": "trigger",
+    "sql": "CREATE TABLE t(v); CREATE TEMP TRIGGER tr AFTER INSERT ON t BEGIN SELECT 1; END; DROP TRIGGER tr;\n.databases\nPRAGMA database_list;\n",
+    "stdout": "main: \"\" r/w\ntemp: \"\" r/w\n0|main|\n1|temp|\n"
+  },
+  {
+    "name": "main activity",
+    "sql": "CREATE TABLE t(v); CREATE VIEW v AS SELECT * FROM t; SELECT count(*) FROM main.sqlite_master;\n.databases\n",
+    "stdout": "2\nmain: \"\" r/w\n"
+  },
+  {
+    "name": "literals do not open temp",
+    "sql": "SELECT 'temp.sqlite_master', 'CREATE TEMP TABLE t(v)'; -- temp.sqlite_schema\n.databases\n",
+    "stdout": "temp.sqlite_master|CREATE TEMP TABLE t(v)\nmain: \"\" r/w\n"
+  },
+  {
+    "name": "connection reset",
+    "sql": "CREATE TEMP TABLE t(v);\n.databases\n.open :memory:\n.databases\nPRAGMA database_list;\n",
+    "stdout": "main: \"\" r/w\ntemp: \"\" r/w\nmain: \"\" r/w\n0|main|\n"
+  },
+  {
+    "name": "saved bytes exclude temporary state",
+    "sql": "CREATE TABLE saved(v); CREATE TEMP TABLE scratch(v);\n.save /saved.db\n.open /saved.db\n.databases\nSELECT count(*) FROM sqlite_master;\n",
+    "stdout": "main: /saved.db r/w\n1\n"
+  },
+  {
+    "name": "readonly filename",
+    "sql": "CREATE TABLE saved(v);\n.save /saved.db\n.open --readonly /saved.db\nSELECT count(*) FROM temp.sqlite_master;\n.databases\n",
+    "stdout": "0\nmain: /saved.db r/o\ntemp: \"\" r/w\n"
+  },
+  {
+    "name": "output mode",
+    "sql": "CREATE TEMP TABLE t(v);\n.headers on\n.mode json\n.databases\nPRAGMA database_list;\n",
+    "stdout": "main: \"\" r/w\ntemp: \"\" r/w\n[{\"seq\":0,\"name\":\"main\",\"file\":\"\"},\n{\"seq\":1,\"name\":\"temp\",\"file\":\"\"}]\n"
+  }
+]

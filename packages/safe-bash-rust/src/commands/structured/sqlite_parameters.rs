@@ -6,6 +6,7 @@ use super::{
 };
 
 pub(super) fn initialize(tables: &mut SqlDatabase<'_>) {
+    tables.temp_schema_opened.set(true);
     let name = format!("{SQL_TEMP_PREFIX}sqlite_parameters");
     if tables
         .tables

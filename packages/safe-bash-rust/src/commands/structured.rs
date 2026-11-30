@@ -33944,6 +33944,50 @@ fn eval_sql_group_expr(
             .to_string());
         }
     }
+    if !upper.starts_with("CASE ") {
+        for operator in [
+            " IS NOT DISTINCT FROM ",
+            " IS DISTINCT FROM ",
+            " IS NOT ",
+            " IS ",
+            " NOT BETWEEN ",
+            " BETWEEN ",
+        ] {
+            if let Some((left, _)) = split_top_level_sql_cmp(&upper, operator) {
+                let left = &s[..left.len()];
+                let right = &s[left.len() + operator.len()..];
+                let mut expressions = vec![left, right];
+                let mut predicate = format!("arg0{operator}arg1");
+                if operator.contains("BETWEEN") {
+                    let Some(position) = find_top_sql_bool_kw(&right.to_ascii_uppercase(), " AND ")
+                    else {
+                        continue;
+                    };
+                    expressions = vec![left, &right[..position], &right[position + 5..]];
+                    predicate.push_str(" AND arg2");
+                }
+                let values = expressions
+                    .iter()
+                    .map(|expression| {
+                        eval_sql_group_expr(expression, cols, metadata, grp, tables, source_row)
+                    })
+                    .collect::<Result<Vec<_>, _>>()?;
+                let columns: Vec<_> = (0..values.len()).map(|i| format!("arg{i}")).collect();
+                let metadata: Vec<_> = expressions
+                    .iter()
+                    .map(|expression| {
+                        let (mut column, collation) =
+                            sql_expression_metadata(expression, cols, metadata);
+                        if let Some(collation) = collation {
+                            column.get_or_insert_with(SqlColumnMetadata::default).collation = collation;
+                        }
+                        column.unwrap_or_default()
+                    })
+                    .collect();
+                return eval_sql_row_value(&predicate, &columns, &metadata, &values, tables);
+            }
+        }
+    }
     // Split the lowest-precedence operator; concatenation binds above arithmetic.
     if let Some((sp, op)) = find_sql_binary_operator(s) {
         let lv_s = eval_sql_group_expr(&s[..sp], cols, metadata, grp, tables, source_row)?;
@@ -34430,12 +34474,13 @@ fn eval_sql_group_expr(
             .get(source_row)
             .and_then(|r| r.get(c_idx))
             .cloned()
-            .unwrap_or_default());
+            .unwrap_or_else(|| SQL_NULL.to_string()));
     }
     if let Some(first_row) = grp.get(source_row) {
         return eval_sql_row_value(s, cols, metadata, first_row, &empty_tables);
     }
-    eval_sql_row_value(s, &[], &[], &[], &empty_tables)
+    let null_row = vec![SQL_NULL.to_string(); cols.len()];
+    eval_sql_row_value(s, cols, metadata, &null_row, &empty_tables)
 }
 
 fn days_in_month(y: i32, m: i32) -> i32 {

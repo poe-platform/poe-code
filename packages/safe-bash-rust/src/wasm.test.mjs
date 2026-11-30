@@ -1,3 +1,4 @@
+import "./sqlite-empty-aggregate.wasm.test.mjs";
 import "./yq-delete-duplicates.wasm.test.mjs";
 import "./yq-plain-timestamp.wasm.test.mjs";
 import "./yq-duplicate-mapping.wasm.test.mjs";

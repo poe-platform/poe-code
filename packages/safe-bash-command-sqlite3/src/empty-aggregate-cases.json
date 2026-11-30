@@ -1,0 +1,332 @@
+[
+  {
+    "args": [
+      ":memory:",
+      "CREATE TABLE t(x);  SELECT count(*),coalesce(x,'empty') FROM t;"
+    ],
+    "input": "",
+    "exitCode": 0,
+    "stdout": "0|empty\n",
+    "stderr": ""
+  },
+  {
+    "args": [
+      ":memory:",
+      "CREATE TABLE t(x);  SELECT count(*),ifnull(x,42) FROM t;"
+    ],
+    "input": "",
+    "exitCode": 0,
+    "stdout": "0|42\n",
+    "stderr": ""
+  },
+  {
+    "args": [
+      ":memory:",
+      "CREATE TABLE t(x);  SELECT count(*),x IS NULL FROM t;"
+    ],
+    "input": "",
+    "exitCode": 0,
+    "stdout": "0|1\n",
+    "stderr": ""
+  },
+  {
+    "args": [
+      ":memory:",
+      "CREATE TABLE t(x);  SELECT count(*),CASE WHEN x IS NULL THEN 'empty' ELSE 'value' END FROM t;"
+    ],
+    "input": "",
+    "exitCode": 0,
+    "stdout": "0|empty\n",
+    "stderr": ""
+  },
+  {
+    "args": [
+      ":memory:",
+      "CREATE TABLE t(x);  SELECT count(*),length(coalesce(x,'abc')) FROM t;"
+    ],
+    "input": "",
+    "exitCode": 0,
+    "stdout": "0|3\n",
+    "stderr": ""
+  },
+  {
+    "args": [
+      ":memory:",
+      "CREATE TABLE t(x);  SELECT count(*),upper('abc') FROM t;"
+    ],
+    "input": "",
+    "exitCode": 0,
+    "stdout": "0|ABC\n",
+    "stderr": ""
+  },
+  {
+    "args": [
+      ":memory:",
+      "CREATE TABLE t(x);  SELECT count(*),1+2 FROM t;"
+    ],
+    "input": "",
+    "exitCode": 0,
+    "stdout": "0|3\n",
+    "stderr": ""
+  },
+  {
+    "args": [
+      ":memory:",
+      "CREATE TABLE t(x);  SELECT count(*),x+1 FROM t;"
+    ],
+    "input": "",
+    "exitCode": 0,
+    "stdout": "0|\n",
+    "stderr": ""
+  },
+  {
+    "args": [
+      ":memory:",
+      "CREATE TABLE t(x);  SELECT count(*),NULL FROM t;"
+    ],
+    "input": "",
+    "exitCode": 0,
+    "stdout": "0|\n",
+    "stderr": ""
+  },
+  {
+    "args": [
+      ":memory:",
+      "CREATE TABLE t(x);  SELECT count(*),min(x) FROM t;"
+    ],
+    "input": "",
+    "exitCode": 0,
+    "stdout": "0|\n",
+    "stderr": ""
+  },
+  {
+    "args": [
+      ":memory:",
+      "CREATE TABLE t(x); INSERT INTO t VALUES(1); SELECT count(*),coalesce(x,'empty') FROM t;"
+    ],
+    "input": "",
+    "exitCode": 0,
+    "stdout": "1|1\n",
+    "stderr": ""
+  },
+  {
+    "args": [
+      ":memory:",
+      "CREATE TABLE t(x); INSERT INTO t VALUES(1); SELECT count(*),ifnull(x,42) FROM t;"
+    ],
+    "input": "",
+    "exitCode": 0,
+    "stdout": "1|1\n",
+    "stderr": ""
+  },
+  {
+    "args": [
+      ":memory:",
+      "CREATE TABLE t(x); INSERT INTO t VALUES(1); SELECT count(*),x IS NULL FROM t;"
+    ],
+    "input": "",
+    "exitCode": 0,
+    "stdout": "1|0\n",
+    "stderr": ""
+  },
+  {
+    "args": [
+      ":memory:",
+      "CREATE TABLE t(x); INSERT INTO t VALUES(1); SELECT count(*),CASE WHEN x IS NULL THEN 'empty' ELSE 'value' END FROM t;"
+    ],
+    "input": "",
+    "exitCode": 0,
+    "stdout": "1|value\n",
+    "stderr": ""
+  },
+  {
+    "args": [
+      ":memory:",
+      "CREATE TABLE t(x); INSERT INTO t VALUES(1); SELECT count(*),length(coalesce(x,'abc')) FROM t;"
+    ],
+    "input": "",
+    "exitCode": 0,
+    "stdout": "1|1\n",
+    "stderr": ""
+  },
+  {
+    "args": [
+      ":memory:",
+      "CREATE TABLE t(x); INSERT INTO t VALUES(1); SELECT count(*),upper('abc') FROM t;"
+    ],
+    "input": "",
+    "exitCode": 0,
+    "stdout": "1|ABC\n",
+    "stderr": ""
+  },
+  {
+    "args": [
+      ":memory:",
+      "CREATE TABLE t(x); INSERT INTO t VALUES(1); SELECT count(*),1+2 FROM t;"
+    ],
+    "input": "",
+    "exitCode": 0,
+    "stdout": "1|3\n",
+    "stderr": ""
+  },
+  {
+    "args": [
+      ":memory:",
+      "CREATE TABLE t(x); INSERT INTO t VALUES(1); SELECT count(*),x+1 FROM t;"
+    ],
+    "input": "",
+    "exitCode": 0,
+    "stdout": "1|2\n",
+    "stderr": ""
+  },
+  {
+    "args": [
+      ":memory:",
+      "CREATE TABLE t(x); INSERT INTO t VALUES(1); SELECT count(*),NULL FROM t;"
+    ],
+    "input": "",
+    "exitCode": 0,
+    "stdout": "1|\n",
+    "stderr": ""
+  },
+  {
+    "args": [
+      ":memory:",
+      "CREATE TABLE t(x); INSERT INTO t VALUES(1); SELECT count(*),min(x) FROM t;"
+    ],
+    "input": "",
+    "exitCode": 0,
+    "stdout": "1|1\n",
+    "stderr": ""
+  },
+  {
+    "args": [
+      ":memory:",
+      "CREATE TABLE t(x); SELECT count(*),x FROM t;"
+    ],
+    "input": "",
+    "exitCode": 0,
+    "stdout": "0|\n",
+    "stderr": ""
+  },
+  {
+    "args": [
+      ":memory:",
+      "CREATE TABLE t(x); SELECT count(*),coalesce(t.x,'empty') FROM t;"
+    ],
+    "input": "",
+    "exitCode": 0,
+    "stdout": "0|empty\n",
+    "stderr": ""
+  },
+  {
+    "args": [
+      ":memory:",
+      "CREATE TABLE t(x); SELECT count(*) FROM t HAVING x IS NULL;"
+    ],
+    "input": "",
+    "exitCode": 0,
+    "stdout": "0\n",
+    "stderr": ""
+  },
+  {
+    "args": [
+      ":memory:",
+      "CREATE TABLE t(x); SELECT count(*) FROM t HAVING x IS NOT NULL;"
+    ],
+    "input": "",
+    "exitCode": 0,
+    "stdout": "",
+    "stderr": ""
+  },
+  {
+    "args": [
+      ":memory:",
+      "CREATE TABLE t(x); SELECT count(*),coalesce(x,'empty') FROM t ORDER BY x IS NULL;"
+    ],
+    "input": "",
+    "exitCode": 0,
+    "stdout": "0|empty\n",
+    "stderr": ""
+  },
+  {
+    "args": [
+      ":memory:",
+      "CREATE TABLE t(x); SELECT count(*),coalesce(x,'empty') FROM t GROUP BY x;"
+    ],
+    "input": "",
+    "exitCode": 0,
+    "stdout": "",
+    "stderr": ""
+  },
+  {
+    "args": [
+      ":memory:",
+      "CREATE TABLE t(x); SELECT count(*),x IS NOT NULL,NOT (x IS NULL) FROM t;"
+    ],
+    "input": "",
+    "exitCode": 0,
+    "stdout": "0|0|0\n",
+    "stderr": ""
+  },
+  {
+    "args": [
+      ":memory:",
+      "CREATE TABLE t(x); SELECT count(*),sum(x),avg(x),total(x) FROM t;"
+    ],
+    "input": "",
+    "exitCode": 0,
+    "stdout": "0|||0.0\n",
+    "stderr": ""
+  },
+  {
+    "args": [
+      ":memory:",
+      "CREATE TABLE t(x); SELECT count(*),coalesce(x,'empty') FROM t WHERE 0;"
+    ],
+    "input": "",
+    "exitCode": 0,
+    "stdout": "0|empty\n",
+    "stderr": ""
+  },
+  {
+    "args": [
+      ":memory:",
+      "CREATE TABLE t(x);  SELECT sum(x) IS NULL,sum(x) IS NOT NULL,sum(x) BETWEEN 1 AND 6 FROM t;"
+    ],
+    "input": "",
+    "exitCode": 0,
+    "stdout": "1|0|\n",
+    "stderr": ""
+  },
+  {
+    "args": [
+      ":memory:",
+      "CREATE TABLE t(x);  SELECT sum(x) IS NOT DISTINCT FROM NULL,sum(x) IS DISTINCT FROM NULL,sum(x) NOT BETWEEN 1 AND 6 FROM t;"
+    ],
+    "input": "",
+    "exitCode": 0,
+    "stdout": "1|0|\n",
+    "stderr": ""
+  },
+  {
+    "args": [
+      ":memory:",
+      "CREATE TABLE t(x); INSERT INTO t VALUES(2),(3); SELECT sum(x) IS NULL,sum(x) IS NOT NULL,sum(x) BETWEEN 1 AND 6 FROM t;"
+    ],
+    "input": "",
+    "exitCode": 0,
+    "stdout": "0|1|1\n",
+    "stderr": ""
+  },
+  {
+    "args": [
+      ":memory:",
+      "CREATE TABLE t(x); INSERT INTO t VALUES(2),(3); SELECT sum(x) IS NOT DISTINCT FROM NULL,sum(x) IS DISTINCT FROM NULL,sum(x) NOT BETWEEN 1 AND 6 FROM t;"
+    ],
+    "input": "",
+    "exitCode": 0,
+    "stdout": "0|1|0\n",
+    "stderr": ""
+  }
+]

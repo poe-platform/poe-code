@@ -52,11 +52,13 @@ function* cellParts(value: SqlValue, nullValue: string): Generator<string> {
 
 /** Null marks a physical line boundary; text fragments remain bounded. */
 function* cellSegments(value: SqlValue, nullValue: string, width: number, header: boolean): Generator<string | null> {
-  let length = 0, pendingBreak = false;
+  let length = 0, pendingBreak = false, carriageReturn = false;
   for (const part of cellParts(value, nullValue)) {
     let fragment = '';
     for (const character of part) {
-      if (character === '\n') {
+      if (carriageReturn && character === '\n') { carriageReturn = false; continue; }
+      carriageReturn = character === '\r';
+      if (character === '\n' || carriageReturn) {
         if (fragment) { yield fragment; fragment = ''; }
         if (header) return;
         yield null;
@@ -190,7 +192,7 @@ export function* formatQueryParts({columns, rows}: QueryResultSet, state: QueryO
         for (const part of cellSegments(value, state.nullValue, explicitWidth || Infinity, row < 0)) {
           if (part === null) { width = Math.max(width, length); length = 0; lines++; }
           else { length += sqliteDisplayWidth(part); }
-          if (lines > 1 || (lines > 0 && length > 0)) multiline = true;
+          if (lines > 1 || (lines > 0 && part !== null && part.length > 0)) multiline = true;
           yield '';
         }
         width = Math.max(width, length);

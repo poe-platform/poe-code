@@ -13,7 +13,7 @@ const main = "http://schemas.openxmlformats.org/spreadsheetml/2006/main";
 const extension = "http://schemas.microsoft.com/office/spreadsheetml/2009/9/main";
 const excel = "http://schemas.microsoft.com/office/excel/2006/main";
 
-/** Evaluate retained OOXML cell comparisons before painting, without changing source styles. */
+/** Evaluate retained OOXML conditional formulas before painting, without changing source styles. */
 export async function xlsxConditionalSheets(book: Workbook, context: CapabilityContext): Promise<readonly Sheet[]> {
   const tick = printWork(context);
   const metadata = (book.unsupportedRecords ?? []).filter(record => ["theme", "dxfs"].includes(record.kind)).map(record => metadataNode(record.data, tick));
@@ -49,14 +49,14 @@ export async function xlsxConditionalSheets(book: Workbook, context: CapabilityC
     for (const { rule, ranges } of rules) {
       tick();
       const operator = operators[rule.attributes.operator ?? ""], type = rule.attributes.type;
-      if (type !== "cellIs" || !ranges.length || !operator && !["between", "notBetween"].includes(rule.attributes.operator ?? "")) continue;
+      if (!ranges.length || type !== "containsText" && (type !== "cellIs" || !operator && !["between", "notBetween"].includes(rule.attributes.operator ?? ""))) continue;
       const formulas = rule.children.filter(node => node.name === "formula" && node.namespace === main || node.name === "f" && node.namespace === excel);
       if (!formulas[0]) continue;
       const dxf = rule.children.find(node => node.name === "dxf" && node.namespace === extension) ?? dxfs?.[Number(rule.attributes.dxfId)];
       const fill = dxf ? readXlsxDifferentialFill(dxf, theme) : {};
       const format = dxf?.children.find(node => node.name === "numFmt" && node.namespace === main)?.attributes.formatCode;
       const base = ranges[0]!.first, address = formatA1(base.row, base.column);
-      const expression = operator ? `${address}${operator}(${formulas[0].text})` : formulas[1]
+      const expression = type === "containsText" ? formulas[0].text : operator ? `${address}${operator}(${formulas[0].text})` : formulas[1]
         ? `${rule.attributes.operator === "notBetween" ? "NOT" : ""}(AND(${address}>=(${formulas[0].text}),${address}<=(${formulas[1].text})))` : undefined;
       if (!expression) continue;
       const parsed = parseExpression("=" + expression, { grammar: excelGrammar, workbook: book, position: { sheet: sheet.id, ...base },

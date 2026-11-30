@@ -1,0 +1,142 @@
+[
+  {
+    "name": "one unnamed group",
+    "args": [
+      "-ojson",
+      "-I0",
+      "capture(\"(a)\")"
+    ],
+    "input": "a\n",
+    "exitCode": 0,
+    "stdout": "{\"\":\"a\"}\n",
+    "stderr": ""
+  },
+  {
+    "name": "duplicate empty keys",
+    "args": [
+      "-ojson",
+      "-I0",
+      "capture(\"(a)(b)\")"
+    ],
+    "input": "ab\n",
+    "exitCode": 0,
+    "stdout": "{\"\":\"a\",\"\":\"b\"}\n",
+    "stderr": ""
+  },
+  {
+    "name": "mixed named and unnamed groups",
+    "args": [
+      "-ojson",
+      "-I0",
+      "capture(\"(a)(?P<middle>b)(c)\")"
+    ],
+    "input": "abc\n",
+    "exitCode": 0,
+    "stdout": "{\"\":\"a\",\"middle\":\"b\",\"\":\"c\"}\n",
+    "stderr": ""
+  },
+  {
+    "name": "unmatched unnamed and named groups",
+    "args": [
+      "-ojson",
+      "-I0",
+      "capture(\"(a)?(?P<middle>b)?(c)\")"
+    ],
+    "input": "c\n",
+    "exitCode": 0,
+    "stdout": "{\"\":null,\"middle\":null,\"\":\"c\"}\n",
+    "stderr": ""
+  },
+  {
+    "name": "nested groups in capture order",
+    "args": [
+      "-ojson",
+      "-I0",
+      "capture(\"(?P<outer>(a)(?P<inner>b))(c)\")"
+    ],
+    "input": "abc\n",
+    "exitCode": 0,
+    "stdout": "{\"outer\":\"ab\",\"\":\"a\",\"inner\":\"b\",\"\":\"c\"}\n",
+    "stderr": ""
+  },
+  {
+    "name": "empty matched group",
+    "args": [
+      "-ojson",
+      "-I0",
+      "capture(\"()(a)\")"
+    ],
+    "input": "a\n",
+    "exitCode": 0,
+    "stdout": "{\"\":\"\",\"\":\"a\"}\n",
+    "stderr": ""
+  },
+  {
+    "name": "no captures",
+    "args": [
+      "-ojson",
+      "-I0",
+      "capture(\"a\")"
+    ],
+    "input": "a\n",
+    "exitCode": 0,
+    "stdout": "{}\n",
+    "stderr": ""
+  },
+  {
+    "name": "no match",
+    "args": [
+      "-ojson",
+      "-I0",
+      "[capture(\"(z)\")]"
+    ],
+    "input": "a\n",
+    "exitCode": 0,
+    "stdout": "[]\n",
+    "stderr": ""
+  },
+  {
+    "name": "global captures",
+    "args": [
+      "-ojson",
+      "-I0",
+      "[capture(\"(a)(?P<last>b)?\"; \"g\")]"
+    ],
+    "input": "aba\n",
+    "exitCode": 0,
+    "stdout": "[{\"\":\"a\",\"last\":\"b\"},{\"\":\"a\",\"last\":null}]\n",
+    "stderr": ""
+  },
+  {
+    "name": "unicode groups",
+    "args": [
+      "-ojson",
+      "-I0",
+      "capture(\"(é)(?P<emoji>😀)\")"
+    ],
+    "input": "é😀\n",
+    "exitCode": 0,
+    "stdout": "{\"\":\"é\",\"emoji\":\"😀\"}\n",
+    "stderr": ""
+  },
+  {
+    "name": "yaml duplicate empty keys",
+    "args": [
+      "capture(\"(a)(b)\")"
+    ],
+    "input": "ab\n",
+    "exitCode": 0,
+    "stdout": "\"\": a\n\"\": b\n",
+    "stderr": ""
+  },
+  {
+    "name": "yaml unmatched group",
+    "args": [
+      "capture(\"(a)?(?P<last>b)\")"
+    ],
+    "input": "b\n",
+    "exitCode": 0,
+    "stdout": "\"\": null\nlast: b\n",
+    "stderr": ""
+  }
+]

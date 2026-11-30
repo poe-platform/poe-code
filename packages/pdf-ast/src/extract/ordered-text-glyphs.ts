@@ -23,6 +23,7 @@ export async function* orderedTextGlyphs(input:Iterable<PdfTextGlyph>|AsyncItera
     const seen = new IntegerTable(backing, 64);
     async function* stage(glyph:PdfTextGlyph){
       let prefix='';for await(const text of glyphText(glyph,signal)){prefix+=text.slice(0,2-prefix.length);if(prefix.length===2)break;}
+      if(!prefix.length&&(glyph.actualText!==undefined||glyph.storedActualText))return;
       if(!textGlyphVisible({...glyph,unicode:prefix},options))return;
       if(textDirection(glyph).diagonal&&(prefix===' '||prefix==='\t'))return;
       let textHash = 0;
@@ -101,15 +102,17 @@ export async function* orderedTextGlyphs(input:Iterable<PdfTextGlyph>|AsyncItera
       try {
         let previous: PdfTextGlyph | undefined, count = 0, spacing = new PdfTextWordSpacing();
         async function* emit(): AsyncGenerator<PdfOrderedTextGlyph> {
-          let prior: PdfTextGlyph | undefined, first: PdfTextGlyph | undefined;
+          let prior: PdfTextGlyph | undefined, first: PdfTextGlyph | undefined, emitted = false;
           for (let i = 0; i < count; i++) {
             const position = await output.next();
             if (position.done) throw new Error("Missing ordered text glyph");
             const glyph = await read(position.value), space = glyph.unicode === ' ' || glyph.unicode === '\t';
-            if (i === 0) first = glyph;
+            if (!glyph.unicode.length) continue;
+            if (!emitted) first = glyph;
             const wordStart = !prior || textWordBreak(prior, glyph, false, options.wordBreakThreshold, spacing.gap, first);
             if (prior && (wordStart || space)) first = undefined;
-            yield { ...glyph, lineStart: !prior, wordStart };
+            yield { ...glyph, lineStart: !emitted, wordStart };
+            emitted = true;
             if (!space || options.preserveSpaces) prior = glyph;
           }
         }
@@ -122,7 +125,7 @@ export async function* orderedTextGlyphs(input:Iterable<PdfTextGlyph>|AsyncItera
             yield* emit(); count = 0; spacing = new PdfTextWordSpacing();
           }
           count++;
-          if (options.wordBreakThreshold === undefined) spacing.observe(glyph);
+          if (glyph.unicode.length && options.wordBreakThreshold === undefined) spacing.observe(glyph);
           if (!space || options.preserveSpaces) previous = glyph;
         }
         yield* emit();

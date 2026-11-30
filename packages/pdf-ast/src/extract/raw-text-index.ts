@@ -179,8 +179,8 @@ export class PdfRawTextIndex {
     };
     const accept = async (glyph: PdfRawTextGlyph) => {
       this.assertOpen();
-      // Stored text is decoded below; visibility only needs a nonempty placeholder.
-      if (!textGlyphVisible({ ...glyph, unicode: " " }, this.options)) return;
+      // Stored text is decoded below; visibility only inspects geometry.
+      if (!textGlyphVisible(glyph, this.options)) return;
       const text = glyphText(glyph, this.signal);
       try {
         let part = await text.next(); if (part.done) return;

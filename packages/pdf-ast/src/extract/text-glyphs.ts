@@ -130,7 +130,6 @@ export class PdfTextGlyphOrder {
 }
 
 export function textGlyphVisible(g: PdfPlacedGlyph, options: ExtractTextOptions): boolean {
-  if (!g.unicode.length) return false;
   if (options.discardInvisible && (g.renderMode === 3 || g.renderMode === 7)) return false;
   if (options.pageBounds) {
     const [x0, y0, x1, y1] = options.pageBounds;
@@ -187,6 +186,9 @@ export class PdfTextGlyphNormalizer {
     if (value && this.accept(value)) yield value;
   }
   private accept(glyph: PdfPlacedGlyph): boolean {
+    // Unmapped painted glyphs still occupy space in a geometric line.
+    // Empty ActualText is an explicit omission, and raw mode keeps its text-only path.
+    if (!glyph.unicode.length && (this.options.mode === "raw" || glyph.actualText !== undefined)) return false;
     if (!textGlyphVisible(glyph, this.options)) return false;
     if (this.options.mode === "raw") return true;
     let ownKey: string | undefined;

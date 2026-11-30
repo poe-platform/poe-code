@@ -544,3 +544,9 @@ https://raw.githubusercontent.com/mozilla/pdf.js/9e2f31c8438ce32e38c4ef686c46987
 SHA-256: `386a9969ea8387b99ee328e9a646d36f0037057318870b181f6b2120b2e6d4e8`.
 It covers visible soft hyphens in a nonembedded ArialMT CID font, while preserving
 U+00AD text extraction. The ASCII control changes only the final CMap mapping.
+
+`pdfbox-GlyphLayoutBidi.pdf` is the unmodified Apache PDFBox fixture at revision
+`289a0b2c5bb15f5657ec8caa12da34532bf72cb9` (Apache-2.0):
+https://raw.githubusercontent.com/apache/pdfbox/289a0b2c5bb15f5657ec8caa12da34532bf72cb9/pdfbox-layout-awt/src/test/resources/pdf/GlyphLayoutBidi.pdf
+SHA-256: `3139601afdb18c0686607d718469f4a10ed9500380e923aa9fd3aaa7ba0e2af5`.
+It covers continuous Arabic text containing a painted CID without a Unicode mapping.

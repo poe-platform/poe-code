@@ -131,7 +131,8 @@ export function extractPageFromDisplayList(
       }
     }
 
-    for (const sl of subLines) {
+    for (const subLine of subLines) {
+      const sl = subLine.filter(glyph => glyph.unicode.length);
       const spacing = new PdfTextWordSpacing();
       if (options.mode !== "raw" && options.wordBreakThreshold === undefined) for (const glyph of sl) spacing.observe(glyph);
       const words: PdfTextWord[] = [];

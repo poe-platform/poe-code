@@ -46,7 +46,7 @@ export async function* streamRawTextChunks(glyphs: AsyncIterable<PdfPlacedGlyph>
         for await (const part of glyphText(g, signal)) { unicode += part.slice(0, 2 - unicode.length); if (unicode.length === 2) break; }
       }
       const value = { ...g, unicode };
-      if (textGlyphVisible(value, options)) yield value;
+      if (unicode.length && textGlyphVisible(value, options)) yield value;
     }
     const upstream = Symbol.asyncIterator in glyphs ? glyphs[Symbol.asyncIterator]() : glyphs[Symbol.iterator]();
     let failed = false;

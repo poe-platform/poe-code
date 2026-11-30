@@ -110,3 +110,59 @@ it("omits orphan close segments for width-only CFF space glyphs in outlines and 
   const svg = renderDisplayListToSvg(display);
   expect(svg).not.toContain('d="Z"');
 });
+
+it.each([false, true])("keeps printable empty CFF glyphs blank (retained=%s)", async retained => {
+  const { createMemoryFileSystem } = await import("@poe-code/safe-fs");
+  const { PagedStorage } = await import("@poe-code/safe-fs/storage");
+  const { PdfFileSource } = await import("../source.js");
+  const { PdfRetainedDocument } = await import("../retained-document.js");
+  const { renderOperationStreamWindow } = await import("../render/raster.js");
+  const doc = PdfDocument.create(), page = doc.addPage([100, 50]);
+  const program = doc.cos.allocateObject(cosStream(Uint8Array.from(atob(STANDARD_FONT_CFF_BASE64.Helvetica), char => char.charCodeAt(0)), { dict: cosDict({ Subtype: cosName("Type1C") }) }));
+  const font = doc.cos.allocateObject(cosDict({
+    Type: cosName("Font"), Subtype: cosName("Type1"), BaseFont: cosName("BlankLetter"),
+    Encoding: cosDict({ BaseEncoding: cosName("WinAnsiEncoding"), Differences: cosArray([cosNumber(65), cosName("space")]) }),
+    ToUnicode: doc.cos.allocateObject(cosStream(new TextEncoder().encode("1 begincodespacerange <00> <FF> endcodespacerange 1 beginbfchar <41> <0041> endbfchar"))),
+    FirstChar: cosNumber(65), LastChar: cosNumber(66),
+    Widths: cosArray(Array.from({ length: 2 }, () => cosNumber(700))),
+    FontDescriptor: cosDict({ Type: cosName("FontDescriptor"), FontName: cosName("BlankLetter"), FontFile3: program })
+  }));
+  dictSet(page.pageDict, "Resources", cosDict({ Font: cosDict({ F1: font }) }));
+  page.setRawContentStream("BT /F1 20 Tf 1 0 0 rg 5 15 Td (BAB) Tj ET");
+  const bytes = doc.save(), loaded = PdfDocument.load(bytes);
+  const display = loaded.getPage(0).evaluateDisplayList();
+  const expected = renderDisplayListToBitmap(display, { scale: 1, transparent: true });
+  let bitmap = expected;
+  if (retained) {
+    const fs = createMemoryFileSystem(); await fs.mkdir("/scratch"); await fs.writeFile("/input", bytes);
+    const resources = { fs, directory: "/scratch" }, source = await PdfFileSource.open(fs, "/input");
+    const retainedDoc = await PdfRetainedDocument.open(source, resources);
+    const backing = new PagedStorage({ fs, cwd: "/scratch", env: {}, signal: new AbortController().signal }, 2);
+    try {
+      const retainedPage = (await retainedDoc.pages().next()).value!;
+      bitmap = await renderOperationStreamWindow(display, async function* () {
+        for await (const event of retainedPage.evaluateSteps(resources, { imageStorage: backing }))
+          if (!event.captured) yield event.operation;
+      }, { x: 0, y: 0, width: 100, height: 50 }, { scale: 1, transparent: true });
+    } finally { await backing.close(); await retainedDoc.close(); await source.close(); }
+  }
+  const painted = (left: number, right: number) => {
+    let count = 0;
+    for (let y = 0; y < bitmap.height; y++) for (let x = left; x < right; x++) {
+      const offset = (y * bitmap.width + x) * 4;
+      if (bitmap.data[offset + 3]! > 0) {
+        expect(bitmap.data[offset]).toBe(255);
+        expect(bitmap.data[offset + 1]).toBe(0);
+        count++;
+      }
+    }
+    return count;
+  };
+  expect(painted(19, 33)).toBe(0);
+  expect(painted(5, 19)).toBeGreaterThan(10);
+  expect(painted(33, 47)).toBeGreaterThan(10);
+  expect(display.glyphs[1]!.outline?.segments).toEqual([]);
+  expect(display.glyphs.map(glyph => glyph.matrix[4])).toEqual([5, 19, 33]);
+  expect(loaded.extractText()).toContain("BAB");
+  expect(bitmap.data).toEqual(expected.data);
+});

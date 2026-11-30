@@ -53,6 +53,10 @@ it.each(["pdfjs-cff_bluescale_small_zones.pdf", "pdfjs-text_clip_cff_cid.pdf"])(
         expect(actual.bbox).toEqual(reference.bbox);
         if (!reference.outline) continue;
         expect(actual.outline?.segments).toEqual([]);
+        if (reference.outline.segments.length === 0) {
+          expect(actual.outline?.storedSegments).toBeUndefined();
+          continue;
+        }
         const stored = actual.outline?.storedSegments;
         expect(stored).toBeDefined();
         const segments = [];

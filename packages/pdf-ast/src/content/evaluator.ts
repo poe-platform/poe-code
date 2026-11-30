@@ -2207,7 +2207,7 @@ export function* evaluateContentSteps(params: Omit<PdfContentEvaluationOptions, 
               } else if ((font?.embeddedTrueType || font?.storedTrueType || font?.embeddedCff || font?.standardOutlines) && st.textRenderMode !== 3) {
                 const cp = item.unicode ? item.unicode.codePointAt(0) : undefined;
                 const cidFont = font.subtype === "Type0" && (font.embeddedTrueType ?? font.storedTrueType);
-                if (font.embeddedTrueType || font.storedTrueType) evaluatedType3 = true; // An empty mapped glyph must not fall back to standard text.
+                if (font.embeddedTrueType || font.storedTrueType || font.embeddedCff) evaluatedType3 = true; // An empty mapped glyph must not fall back to standard text.
                 const glyphCode = item.cid ?? item.charCode;
                 let glyphId = font.cidToGid ? font.cidToGid[glyphCode] ?? 0 : glyphCode;
                 if(font.storedCidToGid){

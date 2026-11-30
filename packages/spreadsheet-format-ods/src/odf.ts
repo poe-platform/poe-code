@@ -837,12 +837,17 @@ export async function readOdf(bytes: Uint8Array | RangeSource, context: Capabili
 
 interface OdfStyle { readonly format?: string; readonly style: Readonly<Record<string, ImportedValue>>; readonly display?: string; }
 export function readOdfStyles(roots: readonly XmlElement[], charge: (n?: number) => void) {
+  const aliases = new Map<string, string>();
   const nodes = new Map<string, XmlElement>(), formatNodes = new Map<string, XmlElement>(), formats = new Map<string, string>(); let defaultNode: XmlElement | undefined;
   for (const root of roots) for (const container of root.children) if (["styles", "automatic-styles"].includes(container.localName)) for (const n of container.children) {
     charge();
     const name = attr(n, "name", style);
     const family = attr(n, "family", style);
-    if (style.includes(n.namespace) && n.localName === "style" && name && family) nodes.set(family + ":" + name, n);
+    if (style.includes(n.namespace) && n.localName === "style" && name && family) {
+      nodes.set(family + ":" + name, n);
+      const display = attr(n, "display-name", style);
+      if (display) aliases.set(family + ":" + display, family + ":" + name);
+    }
     if (style.includes(n.namespace) && n.localName === "default-style" && attr(n, "family", style) === "table-cell") defaultNode = n;
     if (numberNs.includes(n.namespace) && name) formatNodes.set(name, n);
   }
@@ -879,7 +884,8 @@ export function readOdfStyles(roots: readonly XmlElement[], charge: (n?: number)
   const cache = new Map<string, OdfStyle>();
   function resolve(name: string | undefined, family = "table-cell", ancestors = new Set<string>()): OdfStyle | undefined {
     if (!name) return undefined;
-    const key = family + ":" + name, cached = cache.get(key); if (cached) return cached;
+    const requested = family + ":" + name;
+    const key = nodes.has(requested) ? requested : aliases.get(requested) ?? requested, cached = cache.get(key); if (cached) return cached;
     const node = nodes.get(key); if (!node) return undefined; charge();
     if (ancestors.has(key)) invalid("cyclic style inheritance");
     const next = new Set(ancestors); next.add(key);

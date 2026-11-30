@@ -1,3 +1,5 @@
+import { odfRangeAddresses, odfStatisticalExpression } from "@poe-code/spreadsheet-format-ods/odf-statistical";
+import { formatA1 } from "@poe-code/spreadsheet-engine";
 import { xlsxConditionalSheets } from "./xlsx-conditional.js";
 import { calcCharts } from "./calc-charts.js";
 import { calcShapes } from "./calc-shapes.js";
@@ -35,15 +37,15 @@ function matches(condition: string, value: CellValue): boolean {
     const text = condition.slice(15, -2).replaceAll('""', '"');
     return value.kind === "string" && value.value.toLowerCase().includes(text.toLowerCase());
   }
-  if (value.kind !== "number") return false;
   const between = ["cell-content-is-between(", "cell-content-is-not-between("].find(prefix => condition.startsWith(prefix));
   if (between && condition.endsWith(")")) {
+    if (value.kind !== "number") return false;
     const [low, high] = condition.slice(between.length, -1).split(",").map(Number);
     if (low === undefined || high === undefined || !Number.isFinite(low) || !Number.isFinite(high)) return false;
     const inside = value.value >= low && value.value <= high;
     return between === "cell-content-is-between(" ? inside : !inside;
   }
-  return false;
+  throw new SsconvertError("unsupported-feature", `Unsupported Calc conditional formatting rule: ${condition}`);
 }
 
 const node = (name: string, attributes: Record<string, string | number> = {}, children: ImportedValue[] = [], text = ""): ImportedValue => ({
@@ -84,7 +86,8 @@ export const calcPdf: Codec = {
       else {
         const comparison = (expression.startsWith("cell-content()") ? expression.slice(14) : expression).trim();
         const operator = ["<=", ">=", "!=", "<>", "=", "<", ">"].find(op => comparison.startsWith(op));
-        if (!operator || value.kind !== "number") return matches(expression, value);
+        if (!operator) return matches(expression, value);
+        if (value.kind !== "number") return false;
         source = String(value.value) + (operator === "!=" ? "<>" : operator) + comparison.slice(operator.length);
       }
       const evaluated = await evaluate(source, properties, sheet, cell);
@@ -223,17 +226,24 @@ export const calcPdf: Codec = {
           tick();
           const address = odfAttributes(group, odfNamespaces.calcext)["target-range-address"];
           if (!address) return [];
-          const parsed = parseExpression("=[" + address + "]", { grammar: odfGrammar,
-            position: { sheet: sheet.id, row: 0, column: 0 }, workbook: calculation, signal: context.signal, onWork: tick });
-          if (!parsed.ok || parsed.document.root.kind !== "reference") return [];
-          const first = parsed.document.root.first, last = parsed.document.root.last ?? first;
-          if (first.workbook || last.workbook || (first.sheet ?? sheet.name) !== sheet.name || (last.sheet ?? first.sheet ?? sheet.name) !== sheet.name
-            || !first.row || !first.column || !last.row || !last.column) return [];
-          return [{ firstRow: first.row.value, lastRow: last.row.value, firstColumn: first.column.value, lastColumn: last.column.value,
+          const addresses = odfRangeAddresses(address, tick);
+          const ranges = addresses.map(address => {
+            const parsed = parseExpression("=[" + address + "]", { grammar: odfGrammar,
+              position: { sheet: sheet.id, row: 0, column: 0 }, workbook: calculation, signal: context.signal, onWork: tick });
+            if (!parsed.ok || parsed.document.root.kind !== "reference") throw new SsconvertError("unsupported-feature", "Unsupported Calc conditional formatting range");
+            const first = parsed.document.root.first, last = parsed.document.root.last ?? first;
+            if (first.workbook || last.workbook || (first.sheet ?? sheet.name) !== sheet.name || (last.sheet ?? first.sheet ?? sheet.name) !== sheet.name
+              || !first.row || !first.column || !last.row || !last.column) throw new SsconvertError("unsupported-feature", "Unsupported Calc conditional formatting range");
+            return { first, last };
+          });
+          if (!ranges.length) throw new SsconvertError("unsupported-feature", "Unsupported Calc conditional formatting range");
+          const population = ranges.map(({ first, last }) => `[.$${formatA1(0, first.column!.value).slice(0, -1)}$${first.row!.value + 1}:.$${formatA1(0, last.column!.value).slice(0, -1)}$${last.row!.value + 1}]`);
+          return ranges.map(({ first, last }) => ({ firstRow: Math.min(first.row!.value, last.row!.value), lastRow: Math.max(first.row!.value, last.row!.value), firstColumn: Math.min(first.column!.value, last.column!.value), lastColumn: Math.max(first.column!.value, last.column!.value),
+            population,
             scales: odfChildren(group).filter(child => odfObject(child)?.name === "color-scale" && odfObject(child)?.namespace === odfNamespaces.calcext),
             stops: [] as { value: number; color: number[]; type: string }[][],
             conditions: odfChildren(group).filter(child => odfObject(child)?.name === "condition" && odfObject(child)?.namespace === odfNamespaces.calcext)
-              .map((child): Record<string, string> => { const attributes = odfAttributes(child, odfNamespaces.calcext); return { ...attributes, condition: attributes.value ?? "" }; }) }];
+              .map((child): Record<string, string> => { const attributes = odfAttributes(child, odfNamespaces.calcext); return { ...attributes, condition: attributes.value ?? "" }; }) }));
         });
       });
       for (const range of conditionalRanges) {
@@ -356,9 +366,15 @@ export const calcPdf: Codec = {
             background = low.color.map((channel, i) => ((channel + Math.trunc(fraction * (high.color[i]! - channel))) * 257).toString(16)).join(":");
             break;
           }
-          for (const properties of range.conditions) if (await condition(properties, sheet, cell)) {
-            display = styles.resolve(properties["apply-style-name"]) ?? display;
-            break;
+          for (const properties of range.conditions) {
+            const statistical = odfStatisticalExpression(properties.condition ?? "", range.population, `[.${formatA1(cell.row, cell.column)}]`);
+            const active = statistical ? { ...properties, condition: `is-true-formula(${statistical})`, "base-cell-address": "" } : properties;
+            if (await condition(active, sheet, cell)) {
+              const applied = styles.resolve(properties["apply-style-name"]);
+              if (!applied) throw new SsconvertError("unsupported-feature", "Unsupported Calc conditional formatting style");
+              display = applied;
+              break;
+            }
           }
         }
         if (background) {

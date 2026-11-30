@@ -1,3 +1,4 @@
+import { odfRangeAddresses, odfStatisticalExpression } from "./odf-statistical.js";
 import type { XmlElement } from "@poe-code/safe-fs/xml";
 import { formatA1, type ImportedValue, type UnsupportedRecord } from "@poe-code/spreadsheet-ast";
 import { SsconvertError } from "@poe-code/spreadsheet-engine/contracts";
@@ -293,27 +294,17 @@ export async function odfConditionalRegions(sheet: XmlElement, sheetName: string
     for await (const group of children(container)) {
       charge();
       const address = attr(group, "target-range-address", "calcext") ?? "";
-      const addresses: string[] = []; let start = 0, quoted = false;
-      // ODF range lists use spaces outside single-quoted (possibly escaped) sheet names.
-      for (let i = 0; i <= address.length; i++) {
-        charge(); const c = address[i];
-        if (c === "'") {
-          if (quoted && address[i + 1] === "'") i++;
-          else quoted = !quoted;
-        }
-        if (i === address.length || !quoted && c !== undefined && " \t\r\n".includes(c)) {
-          if (i > start) addresses.push(address.slice(start, i));
-          start = i + 1;
-        }
-      }
-      const ranges = addresses.map(range);
-      if (quoted || !ranges.length || ranges.some(r => !r)) { await loss(`range '${address}'`); continue; }
+      const ranges = odfRangeAddresses(address, charge).map(range);
+      if (!ranges.length || ranges.some(r => !r)) { await loss(`range '${address}'`); continue; }
+      const absoluteRanges = ranges.map(r => `[.$${formatA1(0, r!.startCol).slice(0, -1)}$${r!.startRow + 1}:.$${formatA1(0, r!.endCol).slice(0, -1)}$${r!.endRow + 1}]`);
       const rules = ranges.map(() => [] as ImportedValue[]);
       for await (const condition of children(group)) {
         charge();
         const value = attr(condition, "value", "calcext") ?? "";
         const operator = ["!=", "<>", "<=", ">=", "=", "<", ">"].find(op => value.startsWith(op));
-        const expression = value.startsWith("is-true-formula(") && value.endsWith(")") ? value.slice(16, -1) : undefined;
+        let expression = value.startsWith("is-true-formula(") && value.endsWith(")") ? value.slice(16, -1) : undefined;
+        const statistical = odfStatisticalExpression(value, absoluteRanges, `[.${formatA1(ranges[0]!.startRow, ranges[0]!.startCol)}]`);
+        expression ??= statistical;
         const applied = resolve(attr(condition, "apply-style-name", "calcext"));
         const overlay = object(applied?.style.gnumeric);
         if (condition.localName !== "condition" || !ns.calcext.includes(condition.namespace) || (!operator && expression === undefined) || !overlay) {
@@ -322,7 +313,7 @@ export async function odfConditionalRegions(sheet: XmlElement, sheetName: string
         const baseAddress = attr(condition, "base-cell-address", "calcext"), base = baseAddress === undefined ? ranges[0] : range(baseAddress);
         if (!base || baseAddress !== undefined && (base.startRow !== base.endRow || base.startCol !== base.endCol)) { await loss(`base '${baseAddress}'`); continue; }
         const parsed = parseExpression("=" + (expression ?? value.slice(operator!.length)), {
-          ...options, position: { sheet: sheetName, row: base.startRow, column: base.startCol }
+          ...options, position: { sheet: sheetName, row: statistical ? ranges[0]!.startRow : base.startRow, column: statistical ? ranges[0]!.startCol : base.startCol }
         });
         if (!parsed.ok) { await loss(`expression '${value}'`); continue; }
         const op = expression !== undefined ? 8 : ({ "=": 2, "!=": 3, "<>": 3, ">": 4, "<": 5, ">=": 6, "<=": 7 } as Record<string, number>)[operator!]!;

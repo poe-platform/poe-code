@@ -293,7 +293,7 @@ export async function encodeNative(candidate: Candidate, options: EncodeOptions,
           const resolvingTag = context.doc.schema.tags.find(tag =>
             tag.default && tag.tag !== "tag:yaml.org,2002:str" && "test" in tag && tag.test?.test(value));
           if (resolvingTag?.format === "HEX" && BigInt(value) >= (1n << 64n)) return value;
-          if (resolvingTag && node.tag === "tag:yaml.org,2002:str") return value;
+          if (resolvingTag && node.tag && (node.tag === "tag:yaml.org,2002:str" || !node.tag.startsWith("tag:yaml.org,2002:"))) return value;
           if (value === "" || resolvingTag) return quoteYamlString(value);
           const whitespace = (char: string | undefined) => char === undefined || char === " " || char === "\t" || char === "\n" || char === "\r";
           let punctuation = ",[]{}#&*!|>'\"%@`".includes(value[0]!)

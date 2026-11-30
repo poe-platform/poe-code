@@ -1,0 +1,102 @@
+[
+  {
+    "name": "mapping .a[0:99]",
+    "args": [
+      ".a[0:99]"
+    ],
+    "input": "a: {\"b\": 'one', c: !custom 2}\n",
+    "exitCode": 0,
+    "stdout": "!!map\n- \"b\"\n- 'one'\n- c\n- !custom 2\n",
+    "stderr": ""
+  },
+  {
+    "name": "mapping [.a.c]",
+    "args": [
+      "[.a.c]"
+    ],
+    "input": "a: {\"b\": 'one', c: !custom 2}\n",
+    "exitCode": 0,
+    "stdout": "- !custom 2\n",
+    "stderr": ""
+  },
+  {
+    "name": "mapping {\"value\": .a.c}",
+    "args": [
+      "{\"value\": .a.c}"
+    ],
+    "input": "a: {\"b\": 'one', c: !custom 2}\n",
+    "exitCode": 0,
+    "stdout": "value: !custom 2\n",
+    "stderr": ""
+  },
+  {
+    "name": "numeric boolean null controls [.[]]",
+    "args": [
+      "[.[]]"
+    ],
+    "input": "plain0: !custom 2\nsingle0: !custom '2'\ndouble0: !custom \"2\"\nplain1: !custom true\nsingle1: !custom 'true'\ndouble1: !custom \"true\"\nplain2: !custom false\nsingle2: !custom 'false'\ndouble2: !custom \"false\"\nplain3: !custom null\nsingle3: !custom 'null'\ndouble3: !custom \"null\"\nplain4: !custom ~\nsingle4: !custom '~'\ndouble4: !custom \"~\"\nplain5: !custom 1.5\nsingle5: !custom '1.5'\ndouble5: !custom \"1.5\"\nplain6: !custom 0x10\nsingle6: !custom '0x10'\ndouble6: !custom \"0x10\"\nplain7: !custom .inf\nsingle7: !custom '.inf'\ndouble7: !custom \".inf\"\n",
+    "exitCode": 0,
+    "stdout": "- !custom 2\n- !custom '2'\n- !custom \"2\"\n- !custom true\n- !custom 'true'\n- !custom \"true\"\n- !custom false\n- !custom 'false'\n- !custom \"false\"\n- !custom null\n- !custom 'null'\n- !custom \"null\"\n- !custom ~\n- !custom '~'\n- !custom \"~\"\n- !custom 1.5\n- !custom '1.5'\n- !custom \"1.5\"\n- !custom 0x10\n- !custom '0x10'\n- !custom \"0x10\"\n- !custom .inf\n- !custom '.inf'\n- !custom \".inf\"\n",
+    "stderr": ""
+  },
+  {
+    "name": "numeric boolean null controls [.[]][0:99]",
+    "args": [
+      "[.[]][0:99]"
+    ],
+    "input": "plain0: !custom 2\nsingle0: !custom '2'\ndouble0: !custom \"2\"\nplain1: !custom true\nsingle1: !custom 'true'\ndouble1: !custom \"true\"\nplain2: !custom false\nsingle2: !custom 'false'\ndouble2: !custom \"false\"\nplain3: !custom null\nsingle3: !custom 'null'\ndouble3: !custom \"null\"\nplain4: !custom ~\nsingle4: !custom '~'\ndouble4: !custom \"~\"\nplain5: !custom 1.5\nsingle5: !custom '1.5'\ndouble5: !custom \"1.5\"\nplain6: !custom 0x10\nsingle6: !custom '0x10'\ndouble6: !custom \"0x10\"\nplain7: !custom .inf\nsingle7: !custom '.inf'\ndouble7: !custom \".inf\"\n",
+    "exitCode": 0,
+    "stdout": "- !custom 2\n- !custom '2'\n- !custom \"2\"\n- !custom true\n- !custom 'true'\n- !custom \"true\"\n- !custom false\n- !custom 'false'\n- !custom \"false\"\n- !custom null\n- !custom 'null'\n- !custom \"null\"\n- !custom ~\n- !custom '~'\n- !custom \"~\"\n- !custom 1.5\n- !custom '1.5'\n- !custom \"1.5\"\n- !custom 0x10\n- !custom '0x10'\n- !custom \"0x10\"\n- !custom .inf\n- !custom '.inf'\n- !custom \".inf\"\n",
+    "stderr": ""
+  },
+  {
+    "name": "numeric boolean null controls .[0:99]",
+    "args": [
+      ".[0:99]"
+    ],
+    "input": "plain0: !custom 2\nsingle0: !custom '2'\ndouble0: !custom \"2\"\nplain1: !custom true\nsingle1: !custom 'true'\ndouble1: !custom \"true\"\nplain2: !custom false\nsingle2: !custom 'false'\ndouble2: !custom \"false\"\nplain3: !custom null\nsingle3: !custom 'null'\ndouble3: !custom \"null\"\nplain4: !custom ~\nsingle4: !custom '~'\ndouble4: !custom \"~\"\nplain5: !custom 1.5\nsingle5: !custom '1.5'\ndouble5: !custom \"1.5\"\nplain6: !custom 0x10\nsingle6: !custom '0x10'\ndouble6: !custom \"0x10\"\nplain7: !custom .inf\nsingle7: !custom '.inf'\ndouble7: !custom \".inf\"\n",
+    "exitCode": 0,
+    "stdout": "!!map\n- plain0\n- !custom 2\n- single0\n- !custom '2'\n- double0\n- !custom \"2\"\n- plain1\n- !custom true\n- single1\n- !custom 'true'\n- double1\n- !custom \"true\"\n- plain2\n- !custom false\n- single2\n- !custom 'false'\n- double2\n- !custom \"false\"\n- plain3\n- !custom null\n- single3\n- !custom 'null'\n- double3\n- !custom \"null\"\n- plain4\n- !custom ~\n- single4\n- !custom '~'\n- double4\n- !custom \"~\"\n- plain5\n- !custom 1.5\n- single5\n- !custom '1.5'\n- double5\n- !custom \"1.5\"\n- plain6\n- !custom 0x10\n- single6\n- !custom '0x10'\n- double6\n- !custom \"0x10\"\n- plain7\n- !custom .inf\n- single7\n- !custom '.inf'\n- double7\n- !custom \".inf\"\n",
+    "stderr": ""
+  },
+  {
+    "name": "numeric boolean null controls {\"values\": [.[]]}",
+    "args": [
+      "{\"values\": [.[]]}"
+    ],
+    "input": "plain0: !custom 2\nsingle0: !custom '2'\ndouble0: !custom \"2\"\nplain1: !custom true\nsingle1: !custom 'true'\ndouble1: !custom \"true\"\nplain2: !custom false\nsingle2: !custom 'false'\ndouble2: !custom \"false\"\nplain3: !custom null\nsingle3: !custom 'null'\ndouble3: !custom \"null\"\nplain4: !custom ~\nsingle4: !custom '~'\ndouble4: !custom \"~\"\nplain5: !custom 1.5\nsingle5: !custom '1.5'\ndouble5: !custom \"1.5\"\nplain6: !custom 0x10\nsingle6: !custom '0x10'\ndouble6: !custom \"0x10\"\nplain7: !custom .inf\nsingle7: !custom '.inf'\ndouble7: !custom \".inf\"\n",
+    "exitCode": 0,
+    "stdout": "values:\n  - !custom 2\n  - !custom '2'\n  - !custom \"2\"\n  - !custom true\n  - !custom 'true'\n  - !custom \"true\"\n  - !custom false\n  - !custom 'false'\n  - !custom \"false\"\n  - !custom null\n  - !custom 'null'\n  - !custom \"null\"\n  - !custom ~\n  - !custom '~'\n  - !custom \"~\"\n  - !custom 1.5\n  - !custom '1.5'\n  - !custom \"1.5\"\n  - !custom 0x10\n  - !custom '0x10'\n  - !custom \"0x10\"\n  - !custom .inf\n  - !custom '.inf'\n  - !custom \".inf\"\n",
+    "stderr": ""
+  },
+  {
+    "name": "sequence .values[0:99]",
+    "args": [
+      ".values[0:99]"
+    ],
+    "input": "values:\n  - !custom 2\n  - !custom '2'\n  - !custom \"2\"\n  - !custom true\n  - !custom 'true'\n  - !custom \"true\"\n  - !custom false\n  - !custom 'false'\n  - !custom \"false\"\n  - !custom null\n  - !custom 'null'\n  - !custom \"null\"\n  - !custom ~\n  - !custom '~'\n  - !custom \"~\"\n  - !custom 1.5\n  - !custom '1.5'\n  - !custom \"1.5\"\n  - !custom 0x10\n  - !custom '0x10'\n  - !custom \"0x10\"\n  - !custom .inf\n  - !custom '.inf'\n  - !custom \".inf\"\n",
+    "exitCode": 0,
+    "stdout": "- !custom 2\n- !custom '2'\n- !custom \"2\"\n- !custom true\n- !custom 'true'\n- !custom \"true\"\n- !custom false\n- !custom 'false'\n- !custom \"false\"\n- !custom null\n- !custom 'null'\n- !custom \"null\"\n- !custom ~\n- !custom '~'\n- !custom \"~\"\n- !custom 1.5\n- !custom '1.5'\n- !custom \"1.5\"\n- !custom 0x10\n- !custom '0x10'\n- !custom \"0x10\"\n- !custom .inf\n- !custom '.inf'\n- !custom \".inf\"\n",
+    "stderr": ""
+  },
+  {
+    "name": "sequence [.values[]]",
+    "args": [
+      "[.values[]]"
+    ],
+    "input": "values:\n  - !custom 2\n  - !custom '2'\n  - !custom \"2\"\n  - !custom true\n  - !custom 'true'\n  - !custom \"true\"\n  - !custom false\n  - !custom 'false'\n  - !custom \"false\"\n  - !custom null\n  - !custom 'null'\n  - !custom \"null\"\n  - !custom ~\n  - !custom '~'\n  - !custom \"~\"\n  - !custom 1.5\n  - !custom '1.5'\n  - !custom \"1.5\"\n  - !custom 0x10\n  - !custom '0x10'\n  - !custom \"0x10\"\n  - !custom .inf\n  - !custom '.inf'\n  - !custom \".inf\"\n",
+    "exitCode": 0,
+    "stdout": "- !custom 2\n- !custom '2'\n- !custom \"2\"\n- !custom true\n- !custom 'true'\n- !custom \"true\"\n- !custom false\n- !custom 'false'\n- !custom \"false\"\n- !custom null\n- !custom 'null'\n- !custom \"null\"\n- !custom ~\n- !custom '~'\n- !custom \"~\"\n- !custom 1.5\n- !custom '1.5'\n- !custom \"1.5\"\n- !custom 0x10\n- !custom '0x10'\n- !custom \"0x10\"\n- !custom .inf\n- !custom '.inf'\n- !custom \".inf\"\n",
+    "stderr": ""
+  },
+  {
+    "name": "sequence {\"values\": .values[0:99]}",
+    "args": [
+      "{\"values\": .values[0:99]}"
+    ],
+    "input": "values:\n  - !custom 2\n  - !custom '2'\n  - !custom \"2\"\n  - !custom true\n  - !custom 'true'\n  - !custom \"true\"\n  - !custom false\n  - !custom 'false'\n  - !custom \"false\"\n  - !custom null\n  - !custom 'null'\n  - !custom \"null\"\n  - !custom ~\n  - !custom '~'\n  - !custom \"~\"\n  - !custom 1.5\n  - !custom '1.5'\n  - !custom \"1.5\"\n  - !custom 0x10\n  - !custom '0x10'\n  - !custom \"0x10\"\n  - !custom .inf\n  - !custom '.inf'\n  - !custom \".inf\"\n",
+    "exitCode": 0,
+    "stdout": "values:\n  - !custom 2\n  - !custom '2'\n  - !custom \"2\"\n  - !custom true\n  - !custom 'true'\n  - !custom \"true\"\n  - !custom false\n  - !custom 'false'\n  - !custom \"false\"\n  - !custom null\n  - !custom 'null'\n  - !custom \"null\"\n  - !custom ~\n  - !custom '~'\n  - !custom \"~\"\n  - !custom 1.5\n  - !custom '1.5'\n  - !custom \"1.5\"\n  - !custom 0x10\n  - !custom '0x10'\n  - !custom \"0x10\"\n  - !custom .inf\n  - !custom '.inf'\n  - !custom \".inf\"\n",
+    "stderr": ""
+  }
+]

@@ -1,0 +1,134 @@
+[
+  {
+    "sql": "SELECT json_valid('{a:1,}'),json_valid('{a:1,}',2); SELECT json('{a:1,}'); SELECT key,value,type FROM json_each('{a:1,}'); SELECT key,type FROM json_tree('{a:1,}');",
+    "stdout": "0|1\n{\"a\":1}\na|1|integer\n|object\na|integer\n"
+  },
+  {
+    "sql": "SELECT json_valid('[/* comment */1,2,]'),json_valid('[/* comment */1,2,]',2); SELECT json('[/* comment */1,2,]'); SELECT key,value,type FROM json_each('[/* comment */1,2,]'); SELECT key,type FROM json_tree('[/* comment */1,2,]');",
+    "stdout": "0|1\n[1,2]\n0|1|integer\n1|2|integer\n|array\n0|integer\n1|integer\n"
+  },
+  {
+    "sql": "SELECT json_valid('{''a'':''hello'',}'),json_valid('{''a'':''hello'',}',2); SELECT json('{''a'':''hello'',}'); SELECT key,value,type FROM json_each('{''a'':''hello'',}'); SELECT key,type FROM json_tree('{''a'':''hello'',}');",
+    "stdout": "0|1\n{\"a\":\"hello\"}\na|hello|text\n|object\na|text\n"
+  },
+  {
+    "sql": "SELECT json_valid('{é:1,世界:2,$x:3,_x:4}'),json_valid('{é:1,世界:2,$x:3,_x:4}',2); SELECT json('{é:1,世界:2,$x:3,_x:4}'); SELECT key,value,type FROM json_each('{é:1,世界:2,$x:3,_x:4}'); SELECT key,type FROM json_tree('{é:1,世界:2,$x:3,_x:4}');",
+    "stdout": "0|1\n{\"é\":1,\"世界\":2,\"$x\":3,\"_x\":4}\né|1|integer\n世界|2|integer\n$x|3|integer\n_x|4|integer\n|object\né|integer\n世界|integer\n$x|integer\n_x|integer\n"
+  },
+  {
+    "sql": "SELECT json_valid('[0x10,-0Xf,+12,.5,1.,2.e2,9007199254740993,1e0]'),json_valid('[0x10,-0Xf,+12,.5,1.,2.e2,9007199254740993,1e0]',2); SELECT json('[0x10,-0Xf,+12,.5,1.,2.e2,9007199254740993,1e0]'); SELECT key,value,type FROM json_each('[0x10,-0Xf,+12,.5,1.,2.e2,9007199254740993,1e0]'); SELECT key,type FROM json_tree('[0x10,-0Xf,+12,.5,1.,2.e2,9007199254740993,1e0]');",
+    "stdout": "0|1\n[16,-15,12,0.5,1.0,2.0e2,9007199254740993,1e0]\n0|16|integer\n1|-15|integer\n2|12|integer\n3|0.5|real\n4|1.0|real\n5|200.0|real\n6|9007199254740993|integer\n7|1.0|real\n|array\n0|integer\n1|integer\n2|integer\n3|real\n4|real\n5|real\n6|integer\n7|real\n"
+  },
+  {
+    "sql": "SELECT json_valid('[Infinity,-Inf,inf,NaN,QNaN,sNaN]'),json_valid('[Infinity,-Inf,inf,NaN,QNaN,sNaN]',2); SELECT json('[Infinity,-Inf,inf,NaN,QNaN,sNaN]'); SELECT key,value,type FROM json_each('[Infinity,-Inf,inf,NaN,QNaN,sNaN]'); SELECT key,type FROM json_tree('[Infinity,-Inf,inf,NaN,QNaN,sNaN]');",
+    "stdout": "0|1\n[9e999,-9e999,9e999,null,null,null]\n0|Inf|real\n1|-Inf|real\n2|Inf|real\n3||null\n4||null\n5||null\n|array\n0|real\n1|real\n2|real\n3|null\n4|null\n5|null\n"
+  },
+  {
+    "sql": "SELECT json_valid('{a:\"\\x41\\v\\0\"}'),json_valid('{a:\"\\x41\\v\\0\"}',2),hex(json_extract('{a:\"\\x41\\v\\0\"}','$.a'));",
+    "stdout": "0|1|410B00\n"
+  },
+  {
+    "sql": "SELECT json_valid('{''a'':''line\\\nnext''}'),json_valid('{''a'':''line\\\nnext''}',2); SELECT json('{''a'':''line\\\nnext''}'); SELECT key,value,type FROM json_each('{''a'':''line\\\nnext''}'); SELECT key,type FROM json_tree('{''a'':''line\\\nnext''}');",
+    "stdout": "0|1\n{\"a\":\"linenext\"}\na|linenext|text\n|object\na|text\n"
+  },
+  {
+    "sql": "SELECT json_valid('[1,// hi\n2]'),json_valid('[1,// hi\n2]',2); SELECT json('[1,// hi\n2]'); SELECT key,value,type FROM json_each('[1,// hi\n2]'); SELECT key,type FROM json_tree('[1,// hi\n2]');",
+    "stdout": "0|1\n[1,2]\n0|1|integer\n1|2|integer\n|array\n0|integer\n1|integer\n"
+  },
+  {
+    "sql": "SELECT json_valid('{a:[{b:true,},null,],}'),json_valid('{a:[{b:true,},null,],}',2); SELECT json('{a:[{b:true,},null,],}'); SELECT key,value,type FROM json_each('{a:[{b:true,},null,],}'); SELECT key,type FROM json_tree('{a:[{b:true,},null,],}');",
+    "stdout": "0|1\n{\"a\":[{\"b\":true},null]}\na|[{\"b\":true},null]|array\n|object\na|array\n0|object\nb|true\n1|null\n"
+  },
+  {
+    "sql": "SELECT json_valid('[1,,2]'),json_valid('[1,,2]',2);",
+    "stdout": "0|0\n"
+  },
+  {
+    "sql": "SELECT json_valid('01'),json_valid('01',2);",
+    "stdout": "0|0\n"
+  },
+  {
+    "sql": "SELECT json_valid('+NaN'),json_valid('+NaN',2);",
+    "stdout": "0|0\n"
+  },
+  {
+    "sql": "SELECT json_valid('0x'),json_valid('0x',2);",
+    "stdout": "0|0\n"
+  },
+  {
+    "sql": "SELECT json_valid('[1] [2]'),json_valid('[1] [2]',2);",
+    "stdout": "0|0\n"
+  },
+  {
+    "sql": "SELECT json_valid('/* unclosed'),json_valid('/* unclosed',2);",
+    "stdout": "0|0\n"
+  },
+  {
+    "sql": "SELECT json_valid('{a:}'),json_valid('{a:}',2);",
+    "stdout": "0|0\n"
+  },
+  {
+    "sql": "SELECT json_valid('[1e]'),json_valid('[1e]',2);",
+    "stdout": "0|0\n"
+  },
+  {
+    "sql": "SELECT json_valid('{\"a\":\"bad\\q\"}'),json_valid('{\"a\":\"bad\\q\"}',2);",
+    "stdout": "0|0\n"
+  },
+  {
+    "sql": "SELECT json_valid('{\"a\":\"bad\ny\"}'),json_valid('{\"a\":\"bad\ny\"}',2); SELECT json('{\"a\":\"bad\ny\"}'); SELECT key,value,type FROM json_each('{\"a\":\"bad\ny\"}'); SELECT key,type FROM json_tree('{\"a\":\"bad\ny\"}');",
+    "stdout": "0|1\n{\"a\":\"bad\\ny\"}\na|bad\ny|text\n|object\na|text\n"
+  },
+  {
+    "sql": "CREATE TABLE t(doc); INSERT INTO t VALUES('{a:[1,2,],}'); SELECT json_extract(doc,'$.a[1]'),json_type(doc,'$.a') FROM t; UPDATE t SET doc=json_set(doc,'$.b',3); SELECT doc FROM t; SELECT json_remove('{a:1,b:2,}','$.a'); SELECT json_patch('{a:1,}','{b:2,}');",
+    "stdout": "2|array\n{\"a\":[1,2],\"b\":3}\n{\"b\":2}\n{\"a\":1,\"b\":2}\n"
+  },
+  {
+    "sql": "SELECT json_valid('[0,-0,1.00,1E+02,9007199254740993]'),json_valid('[0,-0,1.00,1E+02,9007199254740993]',2);",
+    "stdout": "1|1\n"
+  },
+  {
+    "sql": "SELECT json_valid('{a:1,a:2}'),json_valid('{a:1,a:2}',2);",
+    "stdout": "0|1\n"
+  },
+  {
+    "sql": "SELECT json_valid('{a:\"\\u0041\\uD83D\\uDE00\"}'),json_valid('{a:\"\\u0041\\uD83D\\uDE00\"}',2); SELECT hex(json_extract('{a:\"\\u0041\\uD83D\\uDE00\"}','$.a'));",
+    "stdout": "0|1\n41F09F9880\n"
+  },
+  {
+    "sql": "SELECT json_valid('[1,]'),json_valid('[1,]',2);",
+    "stdout": "0|1\n"
+  },
+  {
+    "sql": "SELECT json_valid('[truefalse]'),json_valid('[truefalse]',2);",
+    "stdout": "0|0\n"
+  },
+  {
+    "sql": "SELECT json_valid('\"\\01\"'),json_valid('\"\\01\"',2);",
+    "stdout": "0|0\n"
+  },
+  {
+    "sql": "SELECT json_valid('\"bad\\x0g\"'),json_valid('\"bad\\x0g\"',2);",
+    "stdout": "0|0\n"
+  },
+  {
+    "sql": "SELECT json_valid('[1,2]'),json_valid('[1,2]',2);",
+    "stdout": "0|0\n"
+  },
+  {
+    "sql": "SELECT json_valid('[+Infinity,-infinity,SNaN]'),json_valid('[+Infinity,-infinity,SNaN]',2);",
+    "stdout": "0|1\n"
+  },
+  {
+    "sql": "SELECT json_valid('[0x10000000000000000]'),json_valid('[0x10000000000000000]',2);",
+    "stdout": "0|1\n"
+  },
+  {
+    "sql": "SELECT json_valid(NULL),json_valid(NULL,2),json_valid('{a:1}',1),json_valid('{a:1}',3),json_valid('{}',1),json_valid('{}',4);",
+    "stdout": "||0|1|1|0\n"
+  },
+  {
+    "sql": "SELECT json_extract('{a:1,}','$.a'),json_array_length('[1,2,]'),json_type('{a:1,}','$.a');",
+    "stdout": "1|2|integer\n"
+  }
+]

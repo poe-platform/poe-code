@@ -1,36 +1,12 @@
 use super::*;
 
-pub(super) fn parse(input: &str) -> Result<Vec<JVal>, String> {
-    let chars: Vec<_> = input.chars().collect();
-    let mut index = 0;
-    let mut values = Vec::new();
-    while index < chars.len() {
-        while index < chars.len() && chars[index].is_whitespace() {
-            index += 1;
-        }
-        if index == chars.len() {
-            break;
-        }
-        values.push(parse_json_value(&chars, &mut index, 1000, |token| {
-            Some(JVal::Number(
-                token.parse().ok()?,
-                Some(std::sync::Arc::new(NumberText::Literal(token.into()))),
-            ))
-        })?);
-    }
-    Ok(values)
-}
-
 pub(super) fn document(input: &str) -> Result<Option<JVal>, String> {
     if input == SQL_NULL {
         return Ok(None);
     }
-    let mut values = parse(sql_value_text(input))
-        .map_err(|_| "Error: stepping, malformed JSON\n".to_string())?;
-    if values.len() != 1 {
-        return Err("Error: stepping, malformed JSON\n".to_string());
-    }
-    Ok(values.pop())
+    sqlite_json5::parse(sql_value_text(input), true)
+        .map(Some)
+        .map_err(|_| "Error: stepping, malformed JSON\n".to_string())
 }
 
 pub(super) fn number_type(value: &JVal) -> &'static str {

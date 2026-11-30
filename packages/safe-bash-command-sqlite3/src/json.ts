@@ -21,7 +21,8 @@ export function canonicalizeJson(text: string): string {
     while (offset < text.length) {
       const char = text[offset++]!;
       if (char === quote) return value + '"';
-      if (char.charCodeAt(0) < 32) fail();
+      if (char === "\0") fail();
+      if (char.charCodeAt(0) < 32) { value += JSON.stringify(char).slice(1, -1); continue; }
       if (char !== "\\") { value += char === '"' ? '\\"' : char; continue; }
       const escape = text[offset++];
       if (escape === "\n" || escape === "\r") {
@@ -35,7 +36,7 @@ export function canonicalizeJson(text: string): string {
         value += escape === "u" ? `\\u${hex}` : `\\u00${hex}`;
         offset += length;
       } else if (escape === "'") value += "'";
-      else if (escape === "v") value += "\\u0009";
+      else if (escape === "v") value += "\\u000b";
       else if (escape === "0" && !/[0-9]/.test(text[offset] ?? "")) value += "\\u0000";
       else if (escape !== undefined && '\\"/bfnrt'.includes(escape)) value += "\\" + escape;
       else fail();
@@ -85,6 +86,7 @@ export function canonicalizeJson(text: string): string {
     if (literal) { offset += literal[0].length; return literal[0]; }
     const special = /^[+-]?(?:infinity|inf|qnan|snan|nan)/i.exec(rest);
     if (special) {
+      if (special[0].toLowerCase().includes("nan") && "+-".includes(special[0][0]!)) fail();
       offset += special[0].length;
       return special[0].toLowerCase().includes("nan") ? "null" : special[0][0] === "-" ? "-9e999" : "9e999";
     }

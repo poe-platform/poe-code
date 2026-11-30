@@ -16,6 +16,7 @@ mod sqlite_dot;
 mod sqlite_parameters;
 mod sqlite_implicit_indexes;
 mod sqlite_json;
+mod sqlite_json5;
 mod sqlite_json_table;
 mod sqlite_fsdir;
 mod sqlite_real;
@@ -31455,8 +31456,7 @@ fn parse_sql_arg_to_jval(val_s: &str, raw_expr: &str, text_constructor: bool) ->
     if ((upper.starts_with("JSON(") || upper.starts_with("JSON_QUOTE("))
         && rt.ends_with(')')
         || find_sql_binary_operator(rt).is_some_and(|(_, op)| op == "->"))
-        && let Ok(mut p) = sqlite_json::parse(sql_value_text(val_s))
-        && let Some(jv) = p.pop()
+        && let Ok(jv) = sqlite_json5::parse(sql_value_text(val_s), true)
     {
         return jv;
     }
@@ -31502,8 +31502,7 @@ fn parse_sql_arg_to_jval(val_s: &str, raw_expr: &str, text_constructor: bool) ->
         );
     }
     if (val_s.starts_with('{') || val_s.starts_with('['))
-        && let Ok(mut p) = sqlite_json::parse(val_s)
-        && let Some(jv) = p.pop()
+        && let Ok(jv) = sqlite_json5::parse(val_s, true)
     {
         return jv;
     }
@@ -32868,21 +32867,36 @@ fn eval_sql_row_value(
     }
     if upper.starts_with("JSON(") && s.ends_with(')') {
         let doc_s = eval_sql_row_expr(&s[5..s.len() - 1], cols, metadata, row, tables)?;
-        if let Ok(mut parsed) = sqlite_json::parse(&doc_s)
-            && let Some(jv) = parsed.pop()
-        {
-            return Ok(sql_text_value(&jv.to_json_string(true, false, 0)));
-        }
-        return Ok(doc_s);
-    }
-    if upper.starts_with("JSON_VALID(") && s.ends_with(')') {
-        let doc_s = eval_sql_row_expr(&s[11..s.len() - 1], cols, metadata, row, tables)?;
-        return Ok(if sqlite_json::parse(&doc_s).is_ok_and(|v| !v.is_empty()) {
-            "1".to_string()
-        } else {
-            "0".to_string()
+        return Ok(match sqlite_json::document(&doc_s)? {
+            Some(value) => sql_text_value(&value.to_json_string(true, false, 0)),
+            None => SQL_NULL.to_string(),
         });
     }
+
+    if upper.starts_with("JSON_VALID(") && s.ends_with(')') {
+        let args = split_top_level_comma(&s[11..s.len() - 1]);
+        if args.is_empty() || args.len() > 2 {
+            return Err("Error: wrong number of arguments to function json_valid()\n".into());
+        }
+        let doc_s = eval_sql_row_expr(args[0], cols, metadata, row, tables)?;
+        let flags = if let Some(arg) = args.get(1) {
+            eval_sql_row_expr(arg, cols, metadata, row, tables)?
+                .parse::<u8>()
+                .unwrap_or(0)
+        } else {
+            1
+        };
+        if !(1..=15).contains(&flags) {
+            return Err("Error: stepping, FLAGS parameter to json_valid() must be between 1 and 15\n".into());
+        }
+        if doc_s == SQL_NULL {
+            return Ok(SQL_NULL.to_string());
+        }
+        let valid = flags & 3 != 0
+            && sqlite_json5::parse(sql_value_text(&doc_s), flags & 2 != 0).is_ok();
+        return Ok(if valid { "1" } else { "0" }.to_string());
+    }
+
     if (upper.starts_with("JSON_SET(")
         || upper.starts_with("JSON_INSERT(")
         || upper.starts_with("JSON_REPLACE("))
@@ -32955,9 +32969,8 @@ fn eval_sql_row_value(
         if args.len() >= 2 {
             let doc_s = eval_sql_row_expr(args[0], cols, metadata, row, tables)?;
             let patch_s = eval_sql_row_expr(args[1], cols, metadata, row, tables)?;
-            if let (Ok(mut pd), Ok(mut pp)) =
-                (sqlite_json::parse(&doc_s), sqlite_json::parse(&patch_s))
-                && let (Some(mut jdoc), Some(jpatch)) = (pd.pop(), pp.pop())
+            if let (Some(mut jdoc), Some(jpatch)) =
+                (sqlite_json::document(&doc_s)?, sqlite_json::document(&patch_s)?)
             {
                 apply_json_merge_patch(&mut jdoc, jpatch);
                 return Ok(sql_text_value(&jdoc.to_json_string(true, false, 0)));

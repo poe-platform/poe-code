@@ -1,0 +1,86 @@
+[
+  {
+    "sql": ".headers on\n.parameter set ?01 7\n.parameter set ?1 7\nSELECT ?01,?1;\n",
+    "stdout": "?01|?1\n7|7\n",
+    "stderr": "",
+    "exitCode": 0
+  },
+  {
+    "sql": ".headers on\nSELECT @x,:x,$x,?1,?;\n",
+    "stdout": "@x|:x|$x|?1|?\n||||\n",
+    "stderr": "",
+    "exitCode": 0
+  },
+  {
+    "sql": ".headers on\n.parameter set @x hello\n.parameter set :y world\nSELECT @x,:y,@x || :y, length(@x), @x AS explicit, :y AS named;\n",
+    "stdout": "@x|:y|@x || :y|length(@x)|explicit|named\nhello|world|helloworld|5|hello|world\n",
+    "stderr": "",
+    "exitCode": 0
+  },
+  {
+    "sql": ".headers on\n.parameter set @x hello\nSELECT (SELECT @x),* FROM (SELECT @x, :unbound);\n",
+    "stdout": "(SELECT @x)|@x|:unbound\nhello|hello|\n",
+    "stderr": "",
+    "exitCode": 0
+  },
+  {
+    "sql": ".headers on\n.parameter set @x hello\nSELECT \"@x\" FROM (SELECT @x);\n",
+    "stdout": "@x\nhello\n",
+    "stderr": "",
+    "exitCode": 0
+  },
+  {
+    "sql": ".mode json\n.parameter set @x hello\nSELECT @x, :unbound, (SELECT @x);\n",
+    "stdout": "[{\"@x\":\"hello\",\":unbound\":null,\"(SELECT @x)\":\"hello\"}]\n",
+    "stderr": "",
+    "exitCode": 0
+  },
+  {
+    "sql": ".headers on\n.parameter set ?1 hello\nSELECT ?1,?;\n",
+    "stdout": "?1|?\nhello|\n",
+    "stderr": "",
+    "exitCode": 0
+  },
+  {
+    "sql": ".headers on\n.parameter set @x hello\nSELECT @x FROM (SELECT 1) WHERE @x IS NOT NULL;\n",
+    "stdout": "@x\nhello\n",
+    "stderr": "",
+    "exitCode": 0
+  },
+  {
+    "sql": ".headers on\n.parameter set @x hello\nWITH c AS (SELECT @x) SELECT * FROM c;\n",
+    "stdout": "@x\nhello\n",
+    "stderr": "",
+    "exitCode": 0
+  },
+  {
+    "sql": ".headers on\n.parameter set @x hello\nSELECT max(@x),count(@missing) FROM (SELECT 1);\n",
+    "stdout": "max(@x)|count(@missing)\nhello|0\n",
+    "stderr": "",
+    "exitCode": 0
+  },
+  {
+    "sql": ".headers on\n.parameter set @x hello\nSELECT '@x',@x AS \"@alias\", @x || '!';\n",
+    "stdout": "'@x'|@alias|@x || '!'\n@x|hello|hello!\n",
+    "stderr": "",
+    "exitCode": 0
+  },
+  {
+    "sql": ".headers on\n.parameter set @x hello\nCREATE TABLE t AS SELECT @x; SELECT * FROM t;\n",
+    "stdout": "@x\nhello\n",
+    "stderr": "",
+    "exitCode": 0
+  },
+  {
+    "sql": ".headers on\n.parameter set @a(b(c) hello\n.parameter set $a(b,c) world\nSELECT @a(b(c), $a(b,c);\n",
+    "stdout": "@a(b(c)|$a(b,c)\nhello|world\n",
+    "stderr": "",
+    "exitCode": 0
+  },
+  {
+    "sql": ".headers on\n.parameter set @x hello\nCREATE TABLE t(v); INSERT INTO t VALUES(@x); SELECT v FROM t;\n.parameter set @x world\nUPDATE t SET v=@x; SELECT v FROM t; DELETE FROM t WHERE v=@x; SELECT count(*) FROM t;\n",
+    "stdout": "v\nhello\nv\nworld\ncount(*)\n0\n",
+    "stderr": "",
+    "exitCode": 0
+  }
+]

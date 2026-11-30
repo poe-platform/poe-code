@@ -19699,6 +19699,7 @@ struct SqlDatabase<'fs> {
     indirect_sql: std::cell::Cell<bool>,
     triggers: Vec<SqlTrigger>,
     cte_scopes: Vec<BTreeMap<String, sqlite_cte::Binding>>,
+    parameters: BTreeMap<String, String>,
     preparing: bool,
     preparing_views: std::cell::RefCell<BTreeSet<String>>,
     schema_order: Vec<(String, String)>,
@@ -19713,6 +19714,7 @@ impl SqlDatabase<'_> {
     fn definitions(&self) -> Self {
         Self {
             preparing: true,
+            parameters: self.parameters.clone(),
             indirect_sql: self.indirect_sql.clone(),
             tables: self
                 .tables
@@ -23512,7 +23514,7 @@ fn cmd_sqlite3(args: &[String], stdin: &str, cwd: &str, fs: &dyn SafeBashFs) -> 
             }
             batch = Some(batch_id);
         }
-        let mut stmt_owned = if raw_stmt.trim_start().starts_with('.') {
+        let stmt_owned = if raw_stmt.trim_start().starts_with('.') {
             raw_stmt.clone()
         } else {
             strip_sql_comments(&raw_stmt)
@@ -23522,18 +23524,7 @@ fn cmd_sqlite3(args: &[String], stdin: &str, cwd: &str, fs: &dyn SafeBashFs) -> 
         if stmt_owned.is_empty() {
             continue;
         }
-        if !stmt_owned.starts_with('.') {
-            for (start, end, _) in sql_identifier_tokens(&stmt_owned).into_iter().rev() {
-                let token = &stmt_owned[start..end];
-                if token.starts_with(['@', ':', '$', '?']) {
-                    if let Some(value) = params.get(token) {
-                        stmt_owned.replace_range(start..end, &format!("'{}'", value.replace('\'', "''")));
-                    } else {
-                        stmt_owned.replace_range(start..end, "NULL");
-                    }
-                }
-            }
-        }
+        tables.parameters.clone_from(&params);
         let stmt = stmt_owned.as_str();
         let emit_chunk = |chunk: String, output_path: &Option<String>, out: &mut String| {
             let file_bytes = || {
@@ -29314,7 +29305,7 @@ fn eval_sql_select(
 
     let Some((from_pos, from_end)) = sql_from_clause(stmt) else {
         let select_end = clauses.first().map_or(stmt.len(), |(_, start, _)| *start);
-        let targets: Vec<_> = split_top_level_comma(&stmt[6..select_end])
+        let targets: Vec<_> = split_sql_projection(&stmt[6..select_end])
             .into_iter()
             .map(|raw| {
                 let trimmed = raw.trim();
@@ -29447,7 +29438,7 @@ fn eval_sql_select(
     }
 
     let proj_specs: Vec<(String, SqlProj)> = {
-        let specs = split_top_level_comma(select_part)
+        let specs = split_sql_projection(select_part)
             .into_iter()
             .map(|raw| {
                 let trimmed = raw.trim();
@@ -29699,7 +29690,7 @@ fn eval_sql_select(
                     && !col_lookup.contains('*')
                     && !col_lookup.contains('/')
                     && !col_lookup.contains('%')
-                    && !col_lookup.starts_with('\'')
+                    && !col_lookup.starts_with(['\'', '@', ':', '$', '?'])
                     && let Some(idx) = find_sql_col(&tbl.columns, col_lookup)
                 {
                     Ok(vec![(alias, SqlProj::Col { idx, force_num })])
@@ -30472,7 +30463,7 @@ fn exec_sql_aggregate_select(
     limit: usize,
     offset: usize,
 ) -> Result<SqlSelectResult, String> {
-    let raw_items = split_top_level_comma(select_part);
+    let raw_items = split_sql_projection(select_part);
     let mut exprs: Vec<(String, String)> = Vec::new();
     for item in raw_items {
         let trimmed = item.trim();
@@ -30972,6 +30963,27 @@ fn exec_sql_aggregate_select(
         rows: only_rows,
         numeric_columns: None,
     })
+}
+
+// Parameter suffixes may contain commas and unmatched opening parentheses.
+// Only punctuation tokens delimit SQL expressions.
+fn split_sql_projection(query: &str) -> Vec<&str> {
+    let mut items = Vec::new();
+    let mut depth = 0;
+    let mut previous = 0;
+    for (start, end, _) in sql_identifier_tokens(query) {
+        match &query[start..end] {
+            "(" => depth += 1,
+            ")" => depth -= 1,
+            "," if depth == 0 => {
+                items.push(&query[previous..start]);
+                previous = end;
+            }
+            _ => {}
+        }
+    }
+    items.push(&query[previous..]);
+    items
 }
 
 fn split_sql_explicit_alias(expression: &str) -> Option<(&str, String)> {
@@ -31763,6 +31775,13 @@ fn eval_sql_row_value(
     let s = expr.trim();
     if s.is_empty() {
         return Ok(SQL_NULL.to_string());
+    }
+    if s.starts_with(['@', ':', '$', '?']) && sql_identifier_tokens(s).len() == 1 {
+        return Ok(tables
+            .parameters
+            .get(s)
+            .map(|value| sql_text_value(value))
+            .unwrap_or_else(|| SQL_NULL.to_string()));
     }
     let upper = s.to_ascii_uppercase();
     if let Some(arguments) = upper.strip_prefix("LAST_INSERT_ROWID")

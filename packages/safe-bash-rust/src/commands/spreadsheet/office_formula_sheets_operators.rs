@@ -31,6 +31,12 @@ impl Calculation<'_> {
                 return Some(Value::Error("#VALUE!"));
             }
             let rows = self.matrix(value, depth + 1)?;
+            if !self.sheets_array
+                && let Some(Value::Error(error) | Value::LiteralError(error)) =
+                    rows.first()?.first()
+            {
+                return Some(Value::Error(error));
+            }
             height = height.max(rows.len());
             width = width.max(rows.first()?.len());
             arrays.push(rows);

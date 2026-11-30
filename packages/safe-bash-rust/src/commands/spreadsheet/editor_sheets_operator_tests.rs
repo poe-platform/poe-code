@@ -35,6 +35,8 @@ fn sheets_operators_scalar_examples_and_typed_comparisons() {
         ("=UPLUS(\"text\")", "text"),
         ("=UMINUS(TRUE)", "-1"),
         ("=ADD(#N/A,#REF!)", "#N/A"),
+        ("=ADD(#N/A,A:XFD)", "#N/A"),
+        ("=ISBETWEEN(#REF!,A:XFD,2)", "#REF!"),
         ("=NE(1,#REF!)", "#REF!"),
         ("=UMINUS(#DIV/0!)", "#DIV/0!"),
     ] {

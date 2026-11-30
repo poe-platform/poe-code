@@ -201,6 +201,9 @@ in YAML and interpolation; JSON emits their decimal value within signed 64-bit b
 Larger hexadecimal integers fail arithmetic and JSON conversion without replacing output files.
 YAML input also accepts
 signed, uppercase-prefix, and underscored forms such as `-0x10`, `0XFF`, and `0x1_0`.
+Octal integers retain the left operand’s `0o` spelling in addition, subtraction,
+multiplication, and remainder, including after `to_number`; JSON stays decimal.
+For example, `0o12` with `. + 1` produces `0o13`. Division rejects octal spellings.
 Integer addition, subtraction, and multiplication
 reject overflow and preserve exact values beyond JavaScript's safe integer range.
 Multiplication uses numeric alias names as operands, regardless of the anchor target.

@@ -1,0 +1,1334 @@
+[
+  {
+    "args": [
+      "-o=yaml",
+      "-I=0",
+      ". + 1"
+    ],
+    "input": "0o12",
+    "exitCode": 0,
+    "stdout": "0o13\n",
+    "stderr": ""
+  },
+  {
+    "args": [
+      "-o=json",
+      "-I=0",
+      ". + 1"
+    ],
+    "input": "0o12",
+    "exitCode": 0,
+    "stdout": "11\n",
+    "stderr": ""
+  },
+  {
+    "args": [
+      "-o=yaml",
+      "-I=0",
+      ". - 1"
+    ],
+    "input": "0o12",
+    "exitCode": 0,
+    "stdout": "0o11\n",
+    "stderr": ""
+  },
+  {
+    "args": [
+      "-o=json",
+      "-I=0",
+      ". - 1"
+    ],
+    "input": "0o12",
+    "exitCode": 0,
+    "stdout": "9\n",
+    "stderr": ""
+  },
+  {
+    "args": [
+      "-o=yaml",
+      "-I=0",
+      ". * 2"
+    ],
+    "input": "0o12",
+    "exitCode": 0,
+    "stdout": "0o24\n",
+    "stderr": ""
+  },
+  {
+    "args": [
+      "-o=json",
+      "-I=0",
+      ". * 2"
+    ],
+    "input": "0o12",
+    "exitCode": 0,
+    "stdout": "20\n",
+    "stderr": ""
+  },
+  {
+    "args": [
+      "-o=yaml",
+      "-I=0",
+      ". % 3"
+    ],
+    "input": "0o12",
+    "exitCode": 0,
+    "stdout": "0o1\n",
+    "stderr": ""
+  },
+  {
+    "args": [
+      "-o=json",
+      "-I=0",
+      ". % 3"
+    ],
+    "input": "0o12",
+    "exitCode": 0,
+    "stdout": "1\n",
+    "stderr": ""
+  },
+  {
+    "args": [
+      "-o=yaml",
+      "-I=0",
+      ". / 2"
+    ],
+    "input": "0o12",
+    "exitCode": 1,
+    "stdout": "",
+    "stderr": "Error: strconv.ParseFloat: parsing \"0o12\": invalid syntax\n"
+  },
+  {
+    "args": [
+      "-o=json",
+      "-I=0",
+      ". / 2"
+    ],
+    "input": "0o12",
+    "exitCode": 1,
+    "stdout": "",
+    "stderr": "Error: strconv.ParseFloat: parsing \"0o12\": invalid syntax\n"
+  },
+  {
+    "args": [
+      "-o=yaml",
+      "-I=0",
+      "(. + 1) + 1"
+    ],
+    "input": "0o12",
+    "exitCode": 0,
+    "stdout": "0o14\n",
+    "stderr": ""
+  },
+  {
+    "args": [
+      "-o=json",
+      "-I=0",
+      "(. + 1) + 1"
+    ],
+    "input": "0o12",
+    "exitCode": 0,
+    "stdout": "12\n",
+    "stderr": ""
+  },
+  {
+    "args": [
+      "-o=yaml",
+      "-I=0",
+      ". + 1"
+    ],
+    "input": "-0o12",
+    "exitCode": 0,
+    "stdout": "0o-11\n",
+    "stderr": ""
+  },
+  {
+    "args": [
+      "-o=json",
+      "-I=0",
+      ". + 1"
+    ],
+    "input": "-0o12",
+    "exitCode": 0,
+    "stdout": "-9\n",
+    "stderr": ""
+  },
+  {
+    "args": [
+      "-o=yaml",
+      "-I=0",
+      ". - 1"
+    ],
+    "input": "-0o12",
+    "exitCode": 0,
+    "stdout": "0o-13\n",
+    "stderr": ""
+  },
+  {
+    "args": [
+      "-o=json",
+      "-I=0",
+      ". - 1"
+    ],
+    "input": "-0o12",
+    "exitCode": 0,
+    "stdout": "-11\n",
+    "stderr": ""
+  },
+  {
+    "args": [
+      "-o=yaml",
+      "-I=0",
+      ". * 2"
+    ],
+    "input": "-0o12",
+    "exitCode": 0,
+    "stdout": "0o-24\n",
+    "stderr": ""
+  },
+  {
+    "args": [
+      "-o=json",
+      "-I=0",
+      ". * 2"
+    ],
+    "input": "-0o12",
+    "exitCode": 0,
+    "stdout": "-20\n",
+    "stderr": ""
+  },
+  {
+    "args": [
+      "-o=yaml",
+      "-I=0",
+      ". % 3"
+    ],
+    "input": "-0o12",
+    "exitCode": 0,
+    "stdout": "0o-1\n",
+    "stderr": ""
+  },
+  {
+    "args": [
+      "-o=json",
+      "-I=0",
+      ". % 3"
+    ],
+    "input": "-0o12",
+    "exitCode": 0,
+    "stdout": "-1\n",
+    "stderr": ""
+  },
+  {
+    "args": [
+      "-o=yaml",
+      "-I=0",
+      ". / 2"
+    ],
+    "input": "-0o12",
+    "exitCode": 1,
+    "stdout": "",
+    "stderr": "Error: strconv.ParseFloat: parsing \"-0o12\": invalid syntax\n"
+  },
+  {
+    "args": [
+      "-o=json",
+      "-I=0",
+      ". / 2"
+    ],
+    "input": "-0o12",
+    "exitCode": 1,
+    "stdout": "",
+    "stderr": "Error: strconv.ParseFloat: parsing \"-0o12\": invalid syntax\n"
+  },
+  {
+    "args": [
+      "-o=yaml",
+      "-I=0",
+      "(. + 1) + 1"
+    ],
+    "input": "-0o12",
+    "exitCode": 0,
+    "stdout": "0o-10\n",
+    "stderr": ""
+  },
+  {
+    "args": [
+      "-o=json",
+      "-I=0",
+      "(. + 1) + 1"
+    ],
+    "input": "-0o12",
+    "exitCode": 0,
+    "stdout": "-8\n",
+    "stderr": ""
+  },
+  {
+    "args": [
+      "-o=yaml",
+      "-I=0",
+      ". + 1"
+    ],
+    "input": "+0o12",
+    "exitCode": 0,
+    "stdout": "0o13\n",
+    "stderr": ""
+  },
+  {
+    "args": [
+      "-o=json",
+      "-I=0",
+      ". + 1"
+    ],
+    "input": "+0o12",
+    "exitCode": 0,
+    "stdout": "11\n",
+    "stderr": ""
+  },
+  {
+    "args": [
+      "-o=yaml",
+      "-I=0",
+      ". - 1"
+    ],
+    "input": "+0o12",
+    "exitCode": 0,
+    "stdout": "0o11\n",
+    "stderr": ""
+  },
+  {
+    "args": [
+      "-o=json",
+      "-I=0",
+      ". - 1"
+    ],
+    "input": "+0o12",
+    "exitCode": 0,
+    "stdout": "9\n",
+    "stderr": ""
+  },
+  {
+    "args": [
+      "-o=yaml",
+      "-I=0",
+      ". * 2"
+    ],
+    "input": "+0o12",
+    "exitCode": 0,
+    "stdout": "0o24\n",
+    "stderr": ""
+  },
+  {
+    "args": [
+      "-o=json",
+      "-I=0",
+      ". * 2"
+    ],
+    "input": "+0o12",
+    "exitCode": 0,
+    "stdout": "20\n",
+    "stderr": ""
+  },
+  {
+    "args": [
+      "-o=yaml",
+      "-I=0",
+      ". % 3"
+    ],
+    "input": "+0o12",
+    "exitCode": 0,
+    "stdout": "0o1\n",
+    "stderr": ""
+  },
+  {
+    "args": [
+      "-o=json",
+      "-I=0",
+      ". % 3"
+    ],
+    "input": "+0o12",
+    "exitCode": 0,
+    "stdout": "1\n",
+    "stderr": ""
+  },
+  {
+    "args": [
+      "-o=yaml",
+      "-I=0",
+      ". / 2"
+    ],
+    "input": "+0o12",
+    "exitCode": 1,
+    "stdout": "",
+    "stderr": "Error: strconv.ParseFloat: parsing \"+0o12\": invalid syntax\n"
+  },
+  {
+    "args": [
+      "-o=json",
+      "-I=0",
+      ". / 2"
+    ],
+    "input": "+0o12",
+    "exitCode": 1,
+    "stdout": "",
+    "stderr": "Error: strconv.ParseFloat: parsing \"+0o12\": invalid syntax\n"
+  },
+  {
+    "args": [
+      "-o=yaml",
+      "-I=0",
+      "(. + 1) + 1"
+    ],
+    "input": "+0o12",
+    "exitCode": 0,
+    "stdout": "0o14\n",
+    "stderr": ""
+  },
+  {
+    "args": [
+      "-o=json",
+      "-I=0",
+      "(. + 1) + 1"
+    ],
+    "input": "+0o12",
+    "exitCode": 0,
+    "stdout": "12\n",
+    "stderr": ""
+  },
+  {
+    "args": [
+      "-o=yaml",
+      "-I=0",
+      ". + 1"
+    ],
+    "input": "0o0",
+    "exitCode": 0,
+    "stdout": "0o1\n",
+    "stderr": ""
+  },
+  {
+    "args": [
+      "-o=json",
+      "-I=0",
+      ". + 1"
+    ],
+    "input": "0o0",
+    "exitCode": 0,
+    "stdout": "1\n",
+    "stderr": ""
+  },
+  {
+    "args": [
+      "-o=yaml",
+      "-I=0",
+      ". - 1"
+    ],
+    "input": "0o0",
+    "exitCode": 0,
+    "stdout": "0o-1\n",
+    "stderr": ""
+  },
+  {
+    "args": [
+      "-o=json",
+      "-I=0",
+      ". - 1"
+    ],
+    "input": "0o0",
+    "exitCode": 0,
+    "stdout": "-1\n",
+    "stderr": ""
+  },
+  {
+    "args": [
+      "-o=yaml",
+      "-I=0",
+      ". * 2"
+    ],
+    "input": "0o0",
+    "exitCode": 0,
+    "stdout": "0o0\n",
+    "stderr": ""
+  },
+  {
+    "args": [
+      "-o=json",
+      "-I=0",
+      ". * 2"
+    ],
+    "input": "0o0",
+    "exitCode": 0,
+    "stdout": "0\n",
+    "stderr": ""
+  },
+  {
+    "args": [
+      "-o=yaml",
+      "-I=0",
+      ". % 3"
+    ],
+    "input": "0o0",
+    "exitCode": 0,
+    "stdout": "0o0\n",
+    "stderr": ""
+  },
+  {
+    "args": [
+      "-o=json",
+      "-I=0",
+      ". % 3"
+    ],
+    "input": "0o0",
+    "exitCode": 0,
+    "stdout": "0\n",
+    "stderr": ""
+  },
+  {
+    "args": [
+      "-o=yaml",
+      "-I=0",
+      ". / 2"
+    ],
+    "input": "0o0",
+    "exitCode": 1,
+    "stdout": "",
+    "stderr": "Error: strconv.ParseFloat: parsing \"0o0\": invalid syntax\n"
+  },
+  {
+    "args": [
+      "-o=json",
+      "-I=0",
+      ". / 2"
+    ],
+    "input": "0o0",
+    "exitCode": 1,
+    "stdout": "",
+    "stderr": "Error: strconv.ParseFloat: parsing \"0o0\": invalid syntax\n"
+  },
+  {
+    "args": [
+      "-o=yaml",
+      "-I=0",
+      "(. + 1) + 1"
+    ],
+    "input": "0o0",
+    "exitCode": 0,
+    "stdout": "0o2\n",
+    "stderr": ""
+  },
+  {
+    "args": [
+      "-o=json",
+      "-I=0",
+      "(. + 1) + 1"
+    ],
+    "input": "0o0",
+    "exitCode": 0,
+    "stdout": "2\n",
+    "stderr": ""
+  },
+  {
+    "args": [
+      "-o=yaml",
+      "-I=0",
+      ". + 1"
+    ],
+    "input": "0o7",
+    "exitCode": 0,
+    "stdout": "0o10\n",
+    "stderr": ""
+  },
+  {
+    "args": [
+      "-o=json",
+      "-I=0",
+      ". + 1"
+    ],
+    "input": "0o7",
+    "exitCode": 0,
+    "stdout": "8\n",
+    "stderr": ""
+  },
+  {
+    "args": [
+      "-o=yaml",
+      "-I=0",
+      ". - 1"
+    ],
+    "input": "0o7",
+    "exitCode": 0,
+    "stdout": "0o6\n",
+    "stderr": ""
+  },
+  {
+    "args": [
+      "-o=json",
+      "-I=0",
+      ". - 1"
+    ],
+    "input": "0o7",
+    "exitCode": 0,
+    "stdout": "6\n",
+    "stderr": ""
+  },
+  {
+    "args": [
+      "-o=yaml",
+      "-I=0",
+      ". * 2"
+    ],
+    "input": "0o7",
+    "exitCode": 0,
+    "stdout": "0o16\n",
+    "stderr": ""
+  },
+  {
+    "args": [
+      "-o=json",
+      "-I=0",
+      ". * 2"
+    ],
+    "input": "0o7",
+    "exitCode": 0,
+    "stdout": "14\n",
+    "stderr": ""
+  },
+  {
+    "args": [
+      "-o=yaml",
+      "-I=0",
+      ". % 3"
+    ],
+    "input": "0o7",
+    "exitCode": 0,
+    "stdout": "0o1\n",
+    "stderr": ""
+  },
+  {
+    "args": [
+      "-o=json",
+      "-I=0",
+      ". % 3"
+    ],
+    "input": "0o7",
+    "exitCode": 0,
+    "stdout": "1\n",
+    "stderr": ""
+  },
+  {
+    "args": [
+      "-o=yaml",
+      "-I=0",
+      ". / 2"
+    ],
+    "input": "0o7",
+    "exitCode": 1,
+    "stdout": "",
+    "stderr": "Error: strconv.ParseFloat: parsing \"0o7\": invalid syntax\n"
+  },
+  {
+    "args": [
+      "-o=json",
+      "-I=0",
+      ". / 2"
+    ],
+    "input": "0o7",
+    "exitCode": 1,
+    "stdout": "",
+    "stderr": "Error: strconv.ParseFloat: parsing \"0o7\": invalid syntax\n"
+  },
+  {
+    "args": [
+      "-o=yaml",
+      "-I=0",
+      "(. + 1) + 1"
+    ],
+    "input": "0o7",
+    "exitCode": 0,
+    "stdout": "0o11\n",
+    "stderr": ""
+  },
+  {
+    "args": [
+      "-o=json",
+      "-I=0",
+      "(. + 1) + 1"
+    ],
+    "input": "0o7",
+    "exitCode": 0,
+    "stdout": "9\n",
+    "stderr": ""
+  },
+  {
+    "args": [
+      "-o=yaml",
+      "-I=0",
+      ". + 1"
+    ],
+    "input": "!!int 0o12",
+    "exitCode": 0,
+    "stdout": "0o13\n",
+    "stderr": ""
+  },
+  {
+    "args": [
+      "-o=json",
+      "-I=0",
+      ". + 1"
+    ],
+    "input": "!!int 0o12",
+    "exitCode": 0,
+    "stdout": "11\n",
+    "stderr": ""
+  },
+  {
+    "args": [
+      "-o=yaml",
+      "-I=0",
+      ". - 1"
+    ],
+    "input": "!!int 0o12",
+    "exitCode": 0,
+    "stdout": "0o11\n",
+    "stderr": ""
+  },
+  {
+    "args": [
+      "-o=json",
+      "-I=0",
+      ". - 1"
+    ],
+    "input": "!!int 0o12",
+    "exitCode": 0,
+    "stdout": "9\n",
+    "stderr": ""
+  },
+  {
+    "args": [
+      "-o=yaml",
+      "-I=0",
+      ". * 2"
+    ],
+    "input": "!!int 0o12",
+    "exitCode": 0,
+    "stdout": "0o24\n",
+    "stderr": ""
+  },
+  {
+    "args": [
+      "-o=json",
+      "-I=0",
+      ". * 2"
+    ],
+    "input": "!!int 0o12",
+    "exitCode": 0,
+    "stdout": "20\n",
+    "stderr": ""
+  },
+  {
+    "args": [
+      "-o=yaml",
+      "-I=0",
+      ". % 3"
+    ],
+    "input": "!!int 0o12",
+    "exitCode": 0,
+    "stdout": "0o1\n",
+    "stderr": ""
+  },
+  {
+    "args": [
+      "-o=json",
+      "-I=0",
+      ". % 3"
+    ],
+    "input": "!!int 0o12",
+    "exitCode": 0,
+    "stdout": "1\n",
+    "stderr": ""
+  },
+  {
+    "args": [
+      "-o=yaml",
+      "-I=0",
+      ". / 2"
+    ],
+    "input": "!!int 0o12",
+    "exitCode": 1,
+    "stdout": "",
+    "stderr": "Error: strconv.ParseFloat: parsing \"0o12\": invalid syntax\n"
+  },
+  {
+    "args": [
+      "-o=json",
+      "-I=0",
+      ". / 2"
+    ],
+    "input": "!!int 0o12",
+    "exitCode": 1,
+    "stdout": "",
+    "stderr": "Error: strconv.ParseFloat: parsing \"0o12\": invalid syntax\n"
+  },
+  {
+    "args": [
+      "-o=yaml",
+      "-I=0",
+      "(. + 1) + 1"
+    ],
+    "input": "!!int 0o12",
+    "exitCode": 0,
+    "stdout": "0o14\n",
+    "stderr": ""
+  },
+  {
+    "args": [
+      "-o=json",
+      "-I=0",
+      "(. + 1) + 1"
+    ],
+    "input": "!!int 0o12",
+    "exitCode": 0,
+    "stdout": "12\n",
+    "stderr": ""
+  },
+  {
+    "args": [
+      "-o=yaml",
+      "-I=0",
+      ". + 1"
+    ],
+    "input": "0xA",
+    "exitCode": 0,
+    "stdout": "0xB\n",
+    "stderr": ""
+  },
+  {
+    "args": [
+      "-o=json",
+      "-I=0",
+      ". + 1"
+    ],
+    "input": "0xA",
+    "exitCode": 0,
+    "stdout": "11\n",
+    "stderr": ""
+  },
+  {
+    "args": [
+      "-o=yaml",
+      "-I=0",
+      ". - 1"
+    ],
+    "input": "0xA",
+    "exitCode": 0,
+    "stdout": "0x9\n",
+    "stderr": ""
+  },
+  {
+    "args": [
+      "-o=json",
+      "-I=0",
+      ". - 1"
+    ],
+    "input": "0xA",
+    "exitCode": 0,
+    "stdout": "9\n",
+    "stderr": ""
+  },
+  {
+    "args": [
+      "-o=yaml",
+      "-I=0",
+      ". * 2"
+    ],
+    "input": "0xA",
+    "exitCode": 0,
+    "stdout": "0x14\n",
+    "stderr": ""
+  },
+  {
+    "args": [
+      "-o=json",
+      "-I=0",
+      ". * 2"
+    ],
+    "input": "0xA",
+    "exitCode": 0,
+    "stdout": "20\n",
+    "stderr": ""
+  },
+  {
+    "args": [
+      "-o=yaml",
+      "-I=0",
+      ". % 3"
+    ],
+    "input": "0xA",
+    "exitCode": 0,
+    "stdout": "0x1\n",
+    "stderr": ""
+  },
+  {
+    "args": [
+      "-o=json",
+      "-I=0",
+      ". % 3"
+    ],
+    "input": "0xA",
+    "exitCode": 0,
+    "stdout": "1\n",
+    "stderr": ""
+  },
+  {
+    "args": [
+      "-o=yaml",
+      "-I=0",
+      ". / 2"
+    ],
+    "input": "0xA",
+    "exitCode": 1,
+    "stdout": "",
+    "stderr": "Error: strconv.ParseFloat: parsing \"0xA\": invalid syntax\n"
+  },
+  {
+    "args": [
+      "-o=json",
+      "-I=0",
+      ". / 2"
+    ],
+    "input": "0xA",
+    "exitCode": 1,
+    "stdout": "",
+    "stderr": "Error: strconv.ParseFloat: parsing \"0xA\": invalid syntax\n"
+  },
+  {
+    "args": [
+      "-o=yaml",
+      "-I=0",
+      "(. + 1) + 1"
+    ],
+    "input": "0xA",
+    "exitCode": 0,
+    "stdout": "0xC\n",
+    "stderr": ""
+  },
+  {
+    "args": [
+      "-o=json",
+      "-I=0",
+      "(. + 1) + 1"
+    ],
+    "input": "0xA",
+    "exitCode": 0,
+    "stdout": "12\n",
+    "stderr": ""
+  },
+  {
+    "args": [
+      "-o=yaml",
+      "-I=0",
+      ". + 1"
+    ],
+    "input": "012",
+    "exitCode": 0,
+    "stdout": "13\n",
+    "stderr": ""
+  },
+  {
+    "args": [
+      "-o=json",
+      "-I=0",
+      ". + 1"
+    ],
+    "input": "012",
+    "exitCode": 0,
+    "stdout": "13\n",
+    "stderr": ""
+  },
+  {
+    "args": [
+      "-o=yaml",
+      "-I=0",
+      ". - 1"
+    ],
+    "input": "012",
+    "exitCode": 0,
+    "stdout": "11\n",
+    "stderr": ""
+  },
+  {
+    "args": [
+      "-o=json",
+      "-I=0",
+      ". - 1"
+    ],
+    "input": "012",
+    "exitCode": 0,
+    "stdout": "11\n",
+    "stderr": ""
+  },
+  {
+    "args": [
+      "-o=yaml",
+      "-I=0",
+      ". * 2"
+    ],
+    "input": "012",
+    "exitCode": 0,
+    "stdout": "24\n",
+    "stderr": ""
+  },
+  {
+    "args": [
+      "-o=json",
+      "-I=0",
+      ". * 2"
+    ],
+    "input": "012",
+    "exitCode": 0,
+    "stdout": "24\n",
+    "stderr": ""
+  },
+  {
+    "args": [
+      "-o=yaml",
+      "-I=0",
+      ". % 3"
+    ],
+    "input": "012",
+    "exitCode": 0,
+    "stdout": "0\n",
+    "stderr": ""
+  },
+  {
+    "args": [
+      "-o=json",
+      "-I=0",
+      ". % 3"
+    ],
+    "input": "012",
+    "exitCode": 0,
+    "stdout": "0\n",
+    "stderr": ""
+  },
+  {
+    "args": [
+      "-o=yaml",
+      "-I=0",
+      ". / 2"
+    ],
+    "input": "012",
+    "exitCode": 0,
+    "stdout": "6\n",
+    "stderr": ""
+  },
+  {
+    "args": [
+      "-o=json",
+      "-I=0",
+      ". / 2"
+    ],
+    "input": "012",
+    "exitCode": 0,
+    "stdout": "6.0\n",
+    "stderr": ""
+  },
+  {
+    "args": [
+      "-o=yaml",
+      "-I=0",
+      "(. + 1) + 1"
+    ],
+    "input": "012",
+    "exitCode": 0,
+    "stdout": "14\n",
+    "stderr": ""
+  },
+  {
+    "args": [
+      "-o=json",
+      "-I=0",
+      "(. + 1) + 1"
+    ],
+    "input": "012",
+    "exitCode": 0,
+    "stdout": "14\n",
+    "stderr": ""
+  },
+  {
+    "args": [
+      "-o=yaml",
+      "-I=0",
+      ". + 1"
+    ],
+    "input": "10",
+    "exitCode": 0,
+    "stdout": "11\n",
+    "stderr": ""
+  },
+  {
+    "args": [
+      "-o=json",
+      "-I=0",
+      ". + 1"
+    ],
+    "input": "10",
+    "exitCode": 0,
+    "stdout": "11\n",
+    "stderr": ""
+  },
+  {
+    "args": [
+      "-o=yaml",
+      "-I=0",
+      ". - 1"
+    ],
+    "input": "10",
+    "exitCode": 0,
+    "stdout": "9\n",
+    "stderr": ""
+  },
+  {
+    "args": [
+      "-o=json",
+      "-I=0",
+      ". - 1"
+    ],
+    "input": "10",
+    "exitCode": 0,
+    "stdout": "9\n",
+    "stderr": ""
+  },
+  {
+    "args": [
+      "-o=yaml",
+      "-I=0",
+      ". * 2"
+    ],
+    "input": "10",
+    "exitCode": 0,
+    "stdout": "20\n",
+    "stderr": ""
+  },
+  {
+    "args": [
+      "-o=json",
+      "-I=0",
+      ". * 2"
+    ],
+    "input": "10",
+    "exitCode": 0,
+    "stdout": "20\n",
+    "stderr": ""
+  },
+  {
+    "args": [
+      "-o=yaml",
+      "-I=0",
+      ". % 3"
+    ],
+    "input": "10",
+    "exitCode": 0,
+    "stdout": "1\n",
+    "stderr": ""
+  },
+  {
+    "args": [
+      "-o=json",
+      "-I=0",
+      ". % 3"
+    ],
+    "input": "10",
+    "exitCode": 0,
+    "stdout": "1\n",
+    "stderr": ""
+  },
+  {
+    "args": [
+      "-o=yaml",
+      "-I=0",
+      ". / 2"
+    ],
+    "input": "10",
+    "exitCode": 0,
+    "stdout": "5\n",
+    "stderr": ""
+  },
+  {
+    "args": [
+      "-o=json",
+      "-I=0",
+      ". / 2"
+    ],
+    "input": "10",
+    "exitCode": 0,
+    "stdout": "5.0\n",
+    "stderr": ""
+  },
+  {
+    "args": [
+      "-o=yaml",
+      "-I=0",
+      "(. + 1) + 1"
+    ],
+    "input": "10",
+    "exitCode": 0,
+    "stdout": "12\n",
+    "stderr": ""
+  },
+  {
+    "args": [
+      "-o=json",
+      "-I=0",
+      "(. + 1) + 1"
+    ],
+    "input": "10",
+    "exitCode": 0,
+    "stdout": "12\n",
+    "stderr": ""
+  },
+  {
+    "args": [
+      "to_number + 1"
+    ],
+    "input": "\"0o12\"",
+    "exitCode": 0,
+    "stdout": "0o13\n",
+    "stderr": ""
+  },
+  {
+    "args": [
+      "to_number - 1"
+    ],
+    "input": "\"0o12\"",
+    "exitCode": 0,
+    "stdout": "0o11\n",
+    "stderr": ""
+  },
+  {
+    "args": [
+      "to_number * 2"
+    ],
+    "input": "\"0o12\"",
+    "exitCode": 0,
+    "stdout": "0o24\n",
+    "stderr": ""
+  },
+  {
+    "args": [
+      "to_number % 3"
+    ],
+    "input": "\"0o12\"",
+    "exitCode": 0,
+    "stdout": "0o1\n",
+    "stderr": ""
+  },
+  {
+    "args": [
+      "to_number + 1"
+    ],
+    "input": "\"-0o12\"",
+    "exitCode": 0,
+    "stdout": "0o-11\n",
+    "stderr": ""
+  },
+  {
+    "args": [
+      "to_number - 1"
+    ],
+    "input": "\"-0o12\"",
+    "exitCode": 0,
+    "stdout": "0o-13\n",
+    "stderr": ""
+  },
+  {
+    "args": [
+      "to_number * 2"
+    ],
+    "input": "\"-0o12\"",
+    "exitCode": 0,
+    "stdout": "0o-24\n",
+    "stderr": ""
+  },
+  {
+    "args": [
+      "to_number % 3"
+    ],
+    "input": "\"-0o12\"",
+    "exitCode": 0,
+    "stdout": "0o-1\n",
+    "stderr": ""
+  },
+  {
+    "args": [
+      "to_number + 1"
+    ],
+    "input": "\"0O12\"",
+    "exitCode": 1,
+    "stdout": "",
+    "stderr": "Error: cannot convert node value [0O12] at path  of tag !!str to number\n"
+  },
+  {
+    "args": [
+      "to_number - 1"
+    ],
+    "input": "\"0O12\"",
+    "exitCode": 1,
+    "stdout": "",
+    "stderr": "Error: cannot convert node value [0O12] at path  of tag !!str to number\n"
+  },
+  {
+    "args": [
+      "to_number * 2"
+    ],
+    "input": "\"0O12\"",
+    "exitCode": 1,
+    "stdout": "",
+    "stderr": "Error: cannot convert node value [0O12] at path  of tag !!str to number\n"
+  },
+  {
+    "args": [
+      "to_number % 3"
+    ],
+    "input": "\"0O12\"",
+    "exitCode": 1,
+    "stdout": "",
+    "stderr": "Error: cannot convert node value [0O12] at path  of tag !!str to number\n"
+  },
+  {
+    "args": [
+      "to_number + 1"
+    ],
+    "input": "\"0b101\"",
+    "exitCode": 1,
+    "stdout": "",
+    "stderr": "Error: cannot convert node value [0b101] at path  of tag !!str to number\n"
+  },
+  {
+    "args": [
+      "to_number - 1"
+    ],
+    "input": "\"0b101\"",
+    "exitCode": 1,
+    "stdout": "",
+    "stderr": "Error: cannot convert node value [0b101] at path  of tag !!str to number\n"
+  },
+  {
+    "args": [
+      "to_number * 2"
+    ],
+    "input": "\"0b101\"",
+    "exitCode": 1,
+    "stdout": "",
+    "stderr": "Error: cannot convert node value [0b101] at path  of tag !!str to number\n"
+  },
+  {
+    "args": [
+      "to_number % 3"
+    ],
+    "input": "\"0b101\"",
+    "exitCode": 1,
+    "stdout": "",
+    "stderr": "Error: cannot convert node value [0b101] at path  of tag !!str to number\n"
+  }
+]

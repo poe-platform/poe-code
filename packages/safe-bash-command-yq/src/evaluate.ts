@@ -785,6 +785,7 @@ export class Evaluator {
           const text = scalarText(left, yaml);
           const spelling = text.startsWith("-") || text.startsWith("+") ? text.slice(1) : text;
           if (spelling.startsWith("0x") || spelling.startsWith("0X")) { result.format = "HEX"; result.source = `0x${sum.toString(16).toUpperCase()}`; }
+          else if (spelling.startsWith("0o")) { result.format = "OCT"; result.source = `0o${sum.toString(8)}`; }
         }
         return result;
       }

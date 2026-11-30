@@ -1523,7 +1523,7 @@ pub(super) fn arithmetic(
         if op == "/" || super::yq_tag(left) == "!!float" || super::yq_tag(right) == "!!float" {
             for text in [a_text, b_text].into_iter().flatten() {
                 parse_scalar_float(match text.as_ref() {
-                    super::NumberText::YqHex { source, .. } => source,
+                    super::NumberText::YqHex { source, .. } | super::NumberText::YqOctal { source, .. } => source,
                     _ => text.text(),
                 })?;
             }
@@ -1559,6 +1559,15 @@ pub(super) fn arithmetic(
                     super::NumberText::YqHex {
                         decimal,
                         source: format!("0x{sign}{:X}", integer.unsigned_abs()).into_boxed_str(),
+                    }
+                } else if a_text
+                    .as_ref()
+                    .is_some_and(|text| matches!(text.as_ref(), super::NumberText::YqOctal { .. }))
+                {
+                    let sign = if integer < 0 { "-" } else { "" };
+                    super::NumberText::YqOctal {
+                        decimal,
+                        source: format!("0o{sign}{:o}", integer.unsigned_abs()).into_boxed_str(),
                     }
                 } else {
                     super::NumberText::Literal(decimal)
@@ -1981,9 +1990,14 @@ fn integer(text: &str) -> Result<JVal, String> {
     })?;
     Ok(JVal::Number(
         integer as f64,
-        Some(std::sync::Arc::new(super::NumberText::Literal(
-            integer.to_string().into_boxed_str(),
-        ))),
+        Some(std::sync::Arc::new(if radix == 8 {
+            super::NumberText::YqOctal {
+                decimal: integer.to_string().into_boxed_str(),
+                source: text.into(),
+            }
+        } else {
+            super::NumberText::Literal(integer.to_string().into_boxed_str())
+        })),
     ))
 }
 
@@ -2314,7 +2328,7 @@ pub(super) fn charge(value: &JVal, remaining: &mut usize) -> Result<(), JqFault>
                 size_of::<super::NumberText>()
                     + value.text().len()
                     + match value.as_ref() {
-                        super::NumberText::YqHex { source, .. } => source.len(),
+                        super::NumberText::YqHex { source, .. } | super::NumberText::YqOctal { source, .. } => source.len(),
                         _ => 0,
                     }
             }

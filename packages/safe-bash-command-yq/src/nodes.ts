@@ -613,14 +613,15 @@ export async function decodeDocuments(input: string | AsyncIterable<string>, fil
         }
         if (node.source === "-0") node.value = -0;
         const unsigned = node.source.startsWith("-") || node.source.startsWith("+") ? node.source.slice(1) : node.source;
-        if (unsigned.startsWith("0x") || unsigned.startsWith("0X")) {
+        if (unsigned.startsWith("0x") || unsigned.startsWith("0X") || unsigned.startsWith("0o")) {
+          const octal = unsigned.startsWith("0o");
           { const t = work.tick(unsigned.length); if (t) await t; }
           const digits = unsigned.slice(2).replaceAll("_", "");
-          if (digits.length && [...digits].every(character => "0123456789abcdefABCDEF".includes(character))) {
-            const value = BigInt(`0x${digits}`) * (node.source.startsWith("-") ? -1n : 1n);
+          if (digits.length && [...digits].every(character => (octal ? "01234567" : "0123456789abcdefABCDEF").includes(character))) {
+            const value = BigInt(`${octal ? "0o" : "0x"}${digits}`) * (node.source.startsWith("-") ? -1n : 1n);
             if (value >= -(1n << 63n) && value < (1n << 64n)) {
               node.value = value;
-              node.format = "HEX";
+              node.format = octal ? "OCT" : "HEX";
             } else {
               node.value = node.source;
               delete node.format;

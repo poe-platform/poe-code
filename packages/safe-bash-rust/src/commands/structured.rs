@@ -513,13 +513,14 @@ pub enum NumberText {
     Literal(Box<str>),
     YqFloat(Box<str>),
     YqHex { decimal: Box<str>, source: Box<str> },
+    YqOctal { decimal: Box<str>, source: Box<str> },
 }
 
 impl NumberText {
     fn text(&self) -> &str {
         match self {
             Self::Literal(text) | Self::YqFloat(text) => text,
-            Self::YqHex { decimal, .. } => decimal,
+            Self::YqHex { decimal, .. } | Self::YqOctal { decimal, .. } => decimal,
         }
     }
 }
@@ -560,7 +561,7 @@ impl JVal {
         match self {
             JVal::Str(s) => s.clone(),
             JVal::Number(_, Some(text)) => match text.as_ref() {
-                NumberText::YqHex { source, .. } => source.to_string(),
+                NumberText::YqHex { source, .. } | NumberText::YqOctal { source, .. } => source.to_string(),
                 NumberText::YqFloat(text) => text.to_string(),
                 _ => self.to_json_string(compact, sort_keys, 0),
             },
@@ -7903,7 +7904,7 @@ fn parse_yaml_scalar(raw: &str, anchors: &mut BTreeMap<String, JVal>) -> JVal {
             .strip_prefix("0x")
             .or_else(|| s.strip_prefix(['+', '-']).unwrap_or(s).strip_prefix("0X"))
             .map(|digits| (digits, 16))
-            .or_else(|| s.strip_prefix("0o").map(|digits| (digits, 8)))
+            .or_else(|| s.strip_prefix(['+', '-']).unwrap_or(s).strip_prefix("0o").map(|digits| (digits, 8)))
             && digits.chars().all(|c| c == '_' || c.is_digit(radix))
             && let Ok(n) = u64::from_str_radix(&digits.replace('_', ""), radix)
             && (!s.starts_with('-') || n <= 1_u64 << 63)
@@ -7913,7 +7914,7 @@ fn parse_yaml_scalar(raw: &str, anchors: &mut BTreeMap<String, JVal>) -> JVal {
             let text = if radix == 16 {
                 NumberText::YqHex { decimal, source: s.into() }
             } else {
-                NumberText::Literal(decimal)
+                NumberText::YqOctal { decimal, source: s.into() }
             };
             JVal::Number(n as f64, Some(std::sync::Arc::new(text)))
         } else if matches!(clean, ".inf" | ".Inf" | ".INF" | "+.inf" | "+.Inf" | "+.INF"

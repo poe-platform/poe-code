@@ -137,8 +137,8 @@ fn binary_value(l: &JVal, r: &JVal, op: &str, vars: &JqScope<'_>) -> Result<JVal
                 (JVal::Str(a), JVal::Str(b)) if vars.yq.is_some() && b.contains(['*', '?']) => {
                     super::yq_glob_match(a, b)
                 }
-                _ if vars.yq.is_some() && (matches!(l, JVal::Number(_, Some(text)) if matches!(text.as_ref(), super::NumberText::YqHex { .. }))
-                    || matches!(r, JVal::Number(_, Some(text)) if matches!(text.as_ref(), super::NumberText::YqHex { .. }))) => {
+                _ if vars.yq.is_some() && (matches!(l, JVal::Number(_, Some(text)) if matches!(text.as_ref(), super::NumberText::YqHex { .. } | super::NumberText::YqOctal { .. }))
+                    || matches!(r, JVal::Number(_, Some(text)) if matches!(text.as_ref(), super::NumberText::YqHex { .. } | super::NumberText::YqOctal { .. }))) => {
                     !matches!(l, JVal::Null | JVal::Array(_) | JVal::Object(_))
                         && !matches!(r, JVal::Null | JVal::Array(_) | JVal::Object(_))
                         && super::yq_glob_match(&l.to_raw_string(true, false), &r.to_raw_string(true, false))

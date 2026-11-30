@@ -16,6 +16,7 @@ export interface JpegMetadataState {
   isProgressive: boolean;
   density: number;
   resolution?: ImageMetadata["resolution"];
+  magickUnits?: ImageMetadata["magickUnits"];
   orientation: number | undefined;
 }
 /** Read headers through SOS: quantization tables can follow the frame header. */
@@ -78,6 +79,7 @@ export function applyJpegMetadata(
     const exif = parseExifBuffer(payload);
     if (exif.orientation !== undefined) orientation = exif.orientation;
     if (exif.resolution !== undefined) state.resolution = exif.resolution;
+    if (exif.magickUnits !== undefined) state.magickUnits = exif.magickUnits;
     if (exif.density !== undefined) density = exif.density;
   } else if (marker === 0xc0 || marker === 0xc1 || marker === 0xc2) {
     isProgressive = marker === 0xc2;

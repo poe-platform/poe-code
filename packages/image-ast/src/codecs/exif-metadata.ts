@@ -3,6 +3,7 @@ export interface ExifMetadata {
   readonly orientation?: number;
   readonly density?: number;
   readonly resolution?: ImageMetadata["resolution"];
+  readonly magickUnits?: ImageMetadata["magickUnits"];
 }
 export interface MetadataRead {readonly position:number;readonly length:number;}
 
@@ -23,7 +24,7 @@ export function* exifMetadataSteps(size:number,base=0):Generator<MetadataRead,Ex
   if(ifd+2>length)return {};
   const countBytes=yield {position:start+ifd,length:2};
   const count=new DataView(countBytes.buffer,countBytes.byteOffset,countBytes.byteLength).getUint16(0,little);
-  let orientation:number|undefined,xRes:number|undefined,yRes:number|undefined,unit=2;
+  let orientation:number|undefined,xRes:number|undefined,yRes:number|undefined,unit:number|undefined;
   for(let i=0;i<count;i++) {
     const position=ifd+2+i*12;if(position+12>length)break;
     const bytes=yield {position:start+position,length:12};
@@ -42,5 +43,10 @@ export function* exifMetadataSteps(size:number,base=0):Generator<MetadataRead,Ex
     }
   }
   const density=xRes!==undefined && xRes>0?Math.round(xRes*(unit===3?2.54:1)):undefined;
-  return {...(xRes!==undefined && yRes!==undefined ? {resolution:{x:xRes,y:yRes,unit:unit===3?"cm" as const:unit===1?"unknown" as const:"inch" as const}} : {}),...(orientation===undefined?{}:{orientation}),...(density===undefined?{}:{density})};
+  const units=unit===3?"cm":unit===1?"unknown":"inch";
+  return {
+    ...(xRes!==undefined && yRes!==undefined ? {resolution:{x:xRes,y:yRes,unit:units}} : unit===undefined ? {} : {magickUnits:units}),
+    ...(orientation===undefined?{}:{orientation}),
+    ...(density===undefined?{}:{density})
+  };
 }
